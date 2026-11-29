@@ -35,14 +35,15 @@ import { RiderSoles, soleOffsets } from "../../../shared/anim/rider-soles.ts";
 import { RiderGrips } from "../../../shared/anim/rider-grips.ts";
 import { BEARD_STYLES, HAIR_STYLES, LOOK_BEARD, LOOK_BEARD_LENGTH, LOOK_BODY_BYTES, LOOK_BYTES, LOOK_HAIR, LOOK_HAIR_LENGTH, LOOK_SEX, REGION_MAIN, REGION_SECOND, REGION_TRIM, SEX_IDS, defaultLook, lookColors, lookJoints, plantLookFeet, lookScales } from "../../../shared/anim/look.ts";
 import { EMOTES, EMOTE_GROUP, emoteClipId, emoteOf } from "../../../shared/anim/emotes.ts";
-import { AnimState, CUE_TORPOR, DIR_STEPS, HumanAnim, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, advanceHuman, humanPose, launcherReloadShare, standsToTurn, trailShift } from "../../../shared/anim/pose.ts";
+import { AnimState, CUE_TORPOR, DIR_STEPS, HumanAnim, PITCH_STEPS, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, advanceHuman, humanPose, launcherReloadShare, standsToTurn, trailShift } from "../../../shared/anim/pose.ts";
 import type { Planted, PlantTable } from "./planted.ts";
 import { PLANT_DROP, PLANT_EASE, PLANT_HOLD, PLANTING } from "./planting.ts";
 import { ROUND_HELD, ROUND_SLIDE } from "../../../shared/anim/launcher-pose.ts";
 import { wield } from "../../../shared/anim/wield.ts";
 import { HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
 import { handsAt } from "../../../shared/anim/hold.ts";
-import { ACT_COOL, ACT_NONE, ACT_RELOAD, HOLD_CARRY } from "../../../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_NONE, ACT_RELOAD, HOLD_CARRY, POSE_BALL } from "../../../shared/sim/weapon.ts";
+import { castAt, castAway } from "../../../shared/anim/ball-cast.ts";
 import { MODE_FLYER, MODE_SWIM, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
 import { Solved, boneToModel, solve, type Skeleton } from "../../../shared/anim/skeleton.ts";
 import { CreatureAnim, advanceCreature, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
@@ -81,6 +82,7 @@ import { PatrolLights } from "./patrol-lights.ts";
 import { solidOf } from "../../../shared/sim/vehicle-movers.ts";
 import { sortU32 } from "../../../shared/sort.ts";
 import { shimmerSwell } from "./shimmer-glsl.ts";
+import { DIGIT_HALF, DIGIT_RAGGED, DIGIT_TINT, digitFront } from "./digitize.ts";
 
 /** A body is culled when its origin is farther than this outside the view. No pose reaches farther from its origin. */
 /** The places of a held item that has none. */
@@ -301,6 +303,58 @@ const HELD_NOTES = 64;
 /** Kept for each: where it stood, its item's muzzle, vent and loaded round, then the forward direction of the held mesh. */
 const NOTE_AXIS = 12;
 const NOTE_FLOATS = NOTE_AXIS + 3;
+/** Bodies holding a soul ball whose hands are kept from frame to frame (Characters.ballNote); the viewer's own takes the last. */
+export const BALL_NOTES = 16;
+/** What a soul ball's show reads of a body that holds one, as it was posed this frame (client/core/soul-show.ts). */
+export interface BallNote {
+  id: number;
+  /** The tick of the ball's act it is drawn at, 0 to BALL_TICKS (castAt), or -1 out of one; the low byte of the act's first tick. */
+  tick: number;
+  start: number;
+  /** The item in its hand, and whether that is a soul ball. */
+  item: number;
+  ball: boolean;
+  /** Its feet, the palm of its right hand and the unit way it looks, in the world. */
+  readonly feet: Float64Array;
+  readonly palm: Float64Array;
+  readonly look: Float64Array;
+}
+export const ballNote = (): BallNote => ({ id: 0, tick: -1, start: 0, item: 0, ball: false, feet: new Float64Array(3), palm: new Float64Array(3), look: new Float64Array(3) });
+/**
+ * The bodies digitizing in a frame (Characters.digits): their ids, amounts and balls in the world, and, written back by
+ * the drawing, up to DIGIT_EDGES points in the world on each body's front, which its stream starts from.
+ */
+export interface Digits {
+  readonly count: number;
+  readonly ids: Int32Array;
+  readonly amount: Float32Array;
+  readonly ball: Float64Array;
+  readonly edges?: Int32Array;
+  readonly edge?: Float64Array;
+}
+/** Still copies of tames kept into a ball (Characters.keepGhost), and the frames and metres within which one may be copied. */
+export const GHOSTS = 4;
+export const GHOST_FRAMES = 12;
+export const GHOST_NEAR = 3;
+/** Metres over its feet a body drawn on one bone is taken to hold its ball. */
+const RIGID_PALM = 1.1;
+/** A still copy drawn digitizing away, as the dead are drawn: no id, so nothing aims at it, prompts it or hears it. */
+class Ghost {
+  live = false;
+  kind = 0;
+  x = 0;
+  y = 0;
+  z = 0;
+  yaw = 0;
+  size = 1;
+  saddled = false;
+  worn = -1;
+  readonly colors = new Uint8Array(6);
+  solved: Solved | null = null;
+  /** Its joints in the world as it stands, worked out the first time it is drawn: its pose never changes. */
+  joints = new Float64Array(0);
+  jointed = false;
+}
 /** Metres a shooter may stand from where its shot is said to have left, level and upright, to be taken for its shooter. */
 const SHOOTER_NEAR = 1.6;
 const SHOOTER_TALL = 2.6;
@@ -366,6 +420,15 @@ class Stride extends Gait {
   shownFrame = -1;
   shownTick = Number.NaN;
   shownRigid = false;
+  /** A creature as it was drawn with `shown`: its place in the world, yaw, size, saddle and colours (Characters.keepGhost). */
+  shownX = 0;
+  shownY = 0;
+  shownZ = 0;
+  shownYaw = 0;
+  shownSize = 1;
+  shownSaddled = false;
+  shownWorn = -1;
+  readonly shownColors = new Uint8Array(6);
   readonly grips = new RiderGrips();
   punchGuard?: PunchGuard;
   armRest?: Solved;
@@ -404,8 +467,18 @@ const FORGET_GAIT = 600;
 const HELD_FIELDS = 10;
 /** Draws a frame may have of bodies whose layer shows or that stand in a pose, each a mesh, level, layer and pose of its own. */
 const EXTRA_KEYS = 1024;
-/** Per extra key: its mesh level, layer, standing bone, hidden zones, shimmering body and made head. */
+/** Per extra key: its mesh level, layer, standing bone, hidden zones, shimmering or digitizing body and made head. */
 const EXTRA_FIELDS = 6;
+/** Bodies digitizing at once at the most (Characters.digits), and where their numbers begin in a key's shimmer field, past the shimmers'. */
+const DIGITS = 8;
+const DIGIT_KEY = 16;
+/** A digitizing body more than this share gone casts no shadow. */
+const DIGIT_DARK = 0.5;
+/** Metres of flesh a digitizing body is taken to have past its joints, at its size. */
+const DIGIT_FLESH = 0.2;
+/** Points on a digitizing body's front kept for its stream (Characters.digits `edge`), and the metres from the front a joint may be to be one. */
+export const DIGIT_EDGES = 6;
+const DIGIT_EDGE_BAND = 0.3;
 const ONES = new Float32Array(HUMAN_BONES * 3).fill(1);
 /**
  * A body is posed every frame while a metre of it covers FULL_RATE_PIXELS, then every 2nd, 4th or 8th frame as that halves,
@@ -516,6 +589,10 @@ export class Characters {
   private readonly noteHas = new Uint8Array(HELD_NOTES);
   private readonly noteAt = new Float64Array(HELD_NOTES * NOTE_FLOATS);
   private notes = 0;
+  /** The bodies posed holding a soul ball, or lately so, and the frame each was noted in. */
+  private readonly balls: BallNote[] = Array.from({ length: BALL_NOTES }, ballNote);
+  private readonly ballFrame = new Int32Array(BALL_NOTES).fill(-9);
+  private readonly ghosts: Ghost[] = Array.from({ length: GHOSTS }, () => new Ghost());
   /** The rounds loaded in the viewer's own gun, which whoever knows them sets; below 0 while they are not known. */
   ownRounds = -1;
   /** The viewer’s body in either camera mode. */
@@ -571,6 +648,27 @@ export class Characters {
   /** Per shimmering body, its origin's height from the eye and how far it reaches from there, set as it is queued. */
   private readonly glowFoot = new Float32Array(8);
   private readonly glowTall = new Float32Array(8);
+  /**
+   * The bodies drawn into a soul ball or out of it this frame (digitize.ts), by id, each with how far it has gone, 0 to
+   * 1, and the ball's place in the world, three numbers a body. A body going runs its amount from 0 to 1, and one forming
+   * from 1 to 0. Each is drawn apart from its mesh's others, with its saddle, and never shimmers then. A body with no
+   * id, as a still copy is, is listed with id 0 and named by setting `digitNext` just before it is queued. Null for none.
+   */
+  digits: Digits | null = null;
+  /** Whether a show flies body `id`'s soul ball, so it is not drawn in the hand too; null until the shows' code has come. */
+  ballFlown: ((id: number) => boolean) | null = null;
+  /** One more than the place in `digits` of the body the next queued creature is, whatever its id; 0 for none. Each queue takes it. */
+  digitNext = 0;
+  /** While `group` gives a draw: the digitizing body it is of, counting from 1, or 0. */
+  digitNow = 0;
+  /** Per digitizing body as it was queued: its middle from the eye and its amount, then the ball from its middle and the front's distance from the ball (packet.ts drawDigit). */
+  private readonly digitRows = new Float32Array(DIGITS * 8);
+  /** The key field (`keyOf` glow) of the creature queued last, which its saddle takes, and whether it is gone past casting a shadow. */
+  private lastDigit = 0;
+  private digitDark = false;
+  /** The still copy being queued, whose joints are kept (`jointsOf`), or null; and the joints of any other body digitizing. */
+  private ghostNow: Ghost | null = null;
+  private digitJoints = new Float64Array(0);
   private extraKeys = 0;
   /** An open hash of those keys: one more than each one's place in `extra`, and 0 where there is none. */
   private readonly extraAt = new Int32Array(EXTRA_KEYS * 4);
@@ -1487,12 +1585,15 @@ export class Characters {
     if (!c.vehicle) {
       const g = this.gaitOf(id);
       g.kind = kind; g.shown = solved; g.shownFrame = this.frame; g.shownTick = tick; g.shownRigid = rigid;
+      g.shownX = x + p.camX; g.shownY = y + p.camY; g.shownZ = z + p.camZ; g.shownYaw = yaw; g.shownSize = size;
+      g.shownSaddled = saddled; g.shownWorn = worn;
+      for (let q = 0; q < 6; q++) g.shownColors[q] = colors[colorAt + q]!;
     }
     const carrier = st.held ? this.carriedBy.get(id) : undefined;
     if (carrier !== undefined) this.inArms.push(first, rigid ? 1 : rig.bones, x, y, z, yaw, size, carrier, kind, id);
     const layer = unseen || !this.assets.tier.lit ? 0 : this.layers.level(id, layerWanted(st), tick, this.last.has(id));
     const body = this.count;
-    const lod = saddled ? this.queueCreature(c, c.saddled, c.saddledError, first, x, y, z, colors, colorAt, id, size, stand, unseen, layer) : this.queueCreature(c, c.mesh, c.error, first, x, y, z, colors, colorAt, id, size, stand, unseen, layer);
+    const lod = saddled ? this.queueCreature(c, c.saddled, c.saddledError, first, x, y, z, colors, colorAt, id, size, stand, unseen, layer, yaw) : this.queueCreature(c, c.mesh, c.error, first, x, y, z, colors, colorAt, id, size, stand, unseen, layer, yaw);
     if (worn >= 0) this.queueWorn(c, worn, lod, x, y, z, size, stand, colors, colorAt);
     if (st.rivalry && !st.out) {
       const region = c.anim.combat?.rivalry?.signalRegion;
@@ -1561,9 +1662,10 @@ export class Characters {
    * Queues a creature's `mesh`, whose levels lie `error` from its finest, on the bones from `first`, at the level its
    * distance and size call for, and with its layer at `layer` where that level is drawn with materials, worn as its
    * colours say where it is a road vehicle. One `unseen`
-   * only casts, and asks for nothing. `stand` is the first bone of the pose it stands in on one bone, or -1. Returns the level.
+   * only casts, and asks for nothing. `stand` is the first bone of the pose it stands in on one bone, or -1. `yaw` turns
+   * its box where it digitizes. Returns the level.
    */
-  private queueCreature(c: Creature, mesh: number, error: readonly number[], first: number, x: number, y: number, z: number, colors: Uint8Array, colorAt: number, id: number, size: number, stand: number, unseen: boolean, layer = 0): number {
+  private queueCreature(c: Creature, mesh: number, error: readonly number[], first: number, x: number, y: number, z: number, colors: Uint8Array, colorAt: number, id: number, size: number, stand: number, unseen: boolean, layer = 0, yaw = 0): number {
     const n = this.count++;
     if (c.heat !== HEAT_WARM) this.meshHeat.set(mesh, c.heat);
     // A young one is the same mesh drawn smaller, and so are its errors.
@@ -1572,8 +1674,11 @@ export class Characters {
     if (!unseen) this.assets.wantTextured(mesh, lod, far);
     if (!unseen && c.clips >= 0) this.assets.wantClips(c.clips);
     const shown = layer > 0 && this.assets.wantLayers(mesh, lod, far) ? layer + (c.wear ? wearOf(colors, colorAt, c.wear) * WEAR_KEY : 0) : 0;
+    const digit = this.digitizing(c, first, mesh, id, x, y, z, yaw, size, unseen);
+    this.lastDigit = digit > 0 ? DIGIT_KEY + digit - 1 : 0;
     const sweep = this.sweep?.group(id, x, y, z) ?? 0;
-    const effect = sweep ? -sweep : unseen ? 0 : this.glowing(id, y, c.anim.rig.reach * size);
+    // One effect a body: digitizing, else a transfer's sweep, else a shimmer.
+    const effect = digit > 0 ? this.lastDigit : sweep ? -sweep : unseen ? 0 : this.glowing(id, y, c.anim.rig.reach * size);
     const key = this.keyOf(mesh * this.levels + lod, shown, stand, 0, effect);
     this.key[n] = key < 0 ? 0 : key;
     this.firstBone[n] = first;
@@ -1582,7 +1687,7 @@ export class Characters {
     this.id[n] = id;
     this.near[n] = key < 0 ? NONE : unseen ? CASTS : SEEN;
     const s = this.shadows;
-    this.mask[n] = s ? s.body(x, y, z, c.anim.rig.reach * size) & s.mesh(mesh) : 0;
+    this.mask[n] = s && !this.digitDark ? s.body(x, y, z, c.anim.rig.reach * size) & s.mesh(mesh) : 0;
     this.offset.fill(0, n * 3, n * 3 + 3);
     return lod;
   }
@@ -1609,6 +1714,86 @@ export class Characters {
     out[3] = this.glowTall[which - 1]!;
   }
 
+  /**
+   * Which of the digitizing bodies the creature queued now is, counting from 1, or 0: the one `digitNext` names, else
+   * the one listed by `id`; 0 for one `unseen`. Its middle, the ball from it and the front are kept for its draw: the
+   * front sweeps the posed body, from its joints (on its bones from `first`) nearest and farthest from the ball, within the
+   * box of `mesh` at (x, y, z) from the eye turned by `yaw`. The joints nearest the front go back as its edge. One more
+   * than half gone casts no shadow (`digitDark`).
+   */
+  private digitizing(c: Creature, first: number, mesh: number, id: number, x: number, y: number, z: number, yaw: number, size: number, unseen: boolean): number {
+    const g = this.digits, next = this.digitNext;
+    this.digitNext = 0;
+    this.digitDark = false;
+    if (g === null) return 0;
+    let k = next - 1;
+    if (k < 0 && id !== 0) for (let i = 0; i < g.count && i < DIGITS; i++) if (g.ids[i] === id) k = i;
+    if (k < 0 || k >= g.count || k >= DIGITS || !(g.amount[k]! > 0)) return 0;
+    this.digitDark = g.amount[k]! > DIGIT_DARK;
+    if (unseen) return 0;
+    const { center, half } = this.assets.manifest.meshes[mesh]!, p = this.packet!, o = k * 8;
+    const co = Math.cos(yaw), s = Math.sin(yaw), amount = Math.min(g.amount[k]!, 1);
+    const mx = x + (co * center[0] + s * center[2]) * size, my = y + center[1] * size, mz = z + (co * center[2] - s * center[0]) * size;
+    const bx = g.ball[k * 3]! - p.camX - mx, by = g.ball[k * 3 + 1]! - p.camY - my, bz = g.ball[k * 3 + 2]! - p.camZ - mz;
+    // The ball in the box's own frame, and the nearest and farthest the box lies from it.
+    const ax = Math.abs(co * bx - s * bz), ay = Math.abs(by), az = Math.abs(s * bx + co * bz);
+    const hx = half[0] * size, hy = half[1] * size, hz = half[2] * size;
+    const outer = Math.hypot(ax + hx, ay + hy, az + hz);
+    let near = Math.hypot(Math.max(ax - hx, 0), Math.max(ay - hy, 0), Math.max(az - hz, 0)), far = outer;
+    // Within the box, the joints as posed, so the front spends its time on the body and not on the air about it.
+    const joints = this.jointsOf(c, first), count = c.anim.rig.bones, flesh = DIGIT_FLESH * size;
+    const wx = g.ball[k * 3]!, wy = g.ball[k * 3 + 1]!, wz = g.ball[k * 3 + 2]!;
+    let least = Infinity, most = 0;
+    for (let b = 0; b < count; b++) {
+      const d = Math.hypot(joints[b * 3]! - wx, joints[b * 3 + 1]! - wy, joints[b * 3 + 2]! - wz);
+      if (d < least) least = d;
+      if (d > most) most = d;
+    }
+    // Half the flesh on the near side, so the mass nearest the ball is not gone before the end.
+    if (count > 0) {
+      near = Math.max(near, Math.min(least - 0.5 * flesh, far));
+      far = Math.max(near, Math.min(far, most + flesh));
+    }
+    const front = digitFront(amount, Math.max(near - DIGIT_HALF, 0), far + DIGIT_HALF, outer + DIGIT_HALF);
+    if (g.edges && g.edge) g.edges[k] = digitEdge(joints, count, wx, wy, wz, front - 0.5 * DIGIT_RAGGED, amount, g.edge, k * DIGIT_EDGES);
+    this.digitRows[o] = mx;
+    this.digitRows[o + 1] = my;
+    this.digitRows[o + 2] = mz;
+    this.digitRows[o + 3] = amount;
+    this.digitRows[o + 4] = bx;
+    this.digitRows[o + 5] = by;
+    this.digitRows[o + 6] = bz;
+    this.digitRows[o + 7] = front;
+    return k + 1;
+  }
+
+  /** The joints of the body on the bones from `first`, as written to the packet, in the world: a still copy's kept from its first frame. */
+  private jointsOf(c: Creature, first: number): Float64Array {
+    const h = this.ghostNow, count = c.anim.rig.bones;
+    if (h?.jointed && h.joints.length >= count * 3) return h.joints;
+    if (h && h.joints.length < count * 3) h.joints = new Float64Array(count * 3);
+    if (!h && this.digitJoints.length < count * 3) this.digitJoints = new Float64Array(count * 3);
+    const out = h ? h.joints : this.digitJoints;
+    const p = this.packet!, m = p.bones, rest = c.anim.rig.rest;
+    for (let b = 0; b < count; b++) {
+      const o = (first + b) * BONE_FLOATS, rx = rest[b * 3]!, ry = rest[b * 3 + 1]!, rz = rest[b * 3 + 2]!;
+      out[b * 3] = m[o]! * rx + m[o + 1]! * ry + m[o + 2]! * rz + m[o + 3]! + p.camX;
+      out[b * 3 + 1] = m[o + 4]! * rx + m[o + 5]! * ry + m[o + 6]! * rz + m[o + 7]! + p.camY;
+      out[b * 3 + 2] = m[o + 8]! * rx + m[o + 9]! * ry + m[o + 10]! * rz + m[o + 11]! + p.camZ;
+    }
+    if (h) h.jointed = true;
+    return out;
+  }
+
+  /** The digitizing of the body `digitNow` names, to `at` and `ball` as a draw carries it (packet.ts drawDigit, drawDigitBall). */
+  digitOf(which: number, at: Float32Array, ball: Float32Array): void {
+    const o = (which - 1) * 8;
+    for (let k = 0; k < 4; k++) {
+      at[k] = this.digitRows[o + k]!;
+      ball[k] = this.digitRows[o + 4 + k]!;
+    }
+  }
+
   /** Zero is undyed in the surface shader. A flat region vertex needs a real palette index for the same gene. */
   private bodyColors(n: number, c: Creature, mesh: number, lod: number, genome: Uint8Array, at: number, visible: boolean): void {
     const defaults = c.flatColors;
@@ -1633,7 +1818,8 @@ export class Characters {
     const n = this.count++;
     const level = Math.min(lod, this.assets.table.error[mesh]!.length - 1);
     if (this.near[body] !== CASTS) this.assets.wantTextured(mesh, level, Math.sqrt(x * x + y * y + z * z) / size);
-    const key = this.keyOf(mesh * this.levels + level, 0, stand, 0, -(this.sweep?.group(this.id[body]!, x, y, z) ?? 0));
+    // It digitizes with its creature, on the same cells, or sweeps with it.
+    const key = this.keyOf(mesh * this.levels + level, 0, stand, 0, this.lastDigit || -(this.sweep?.group(this.id[body]!, x, y, z) ?? 0));
     this.key[n] = key < 0 ? 0 : key;
     this.firstBone[n] = this.firstBone[body]!;
     this.region0[n] = this.region0[body]!;
@@ -1641,8 +1827,125 @@ export class Characters {
     this.id[n] = this.id[body]!;
     this.near[n] = key < 0 ? NONE : this.near[body]!;
     const s = this.shadows;
-    this.mask[n] = s ? s.body(x, y, z, c.anim.rig.reach * size) & s.mesh(mesh) : 0;
+    this.mask[n] = s && !this.digitDark ? s.body(x, y, z, c.anim.rig.reach * size) & s.mesh(mesh) : 0;
     this.offset.fill(0, n * 3, n * 3 + 3);
+  }
+
+  /**
+   * Copies body `id` of `kind` into a still copy as it was last drawn, for a tame kept into a soul ball at its feet (x, y,
+   * z), whose body the snapshot soon drops. Refused, -1, where it was not drawn as that kind in the last GHOST_FRAMES
+   * frames or stood more than GHOST_NEAR metres from there, or where every copy is taken. Returns the copy's slot.
+   */
+  keepGhost(id: number, kind: number, x: number, y: number, z: number): number {
+    const g = this.gaits.get(id), c = this.creatures[kind];
+    if (!g || !c || g.kind !== kind || !g.shown || g.shownRigid || this.frame - g.shownFrame > GHOST_FRAMES) return -1;
+    if (Math.hypot(g.shownX - x, g.shownY - y, g.shownZ - z) > GHOST_NEAR) return -1;
+    const slot = this.ghosts.findIndex((h) => !h.live);
+    if (slot < 0) return -1;
+    const h = this.ghosts[slot]!, bones = c.anim.rig.bones;
+    if (!h.solved || h.solved.pos.length < bones * 3) h.solved = new Solved(bones);
+    h.solved.rot.set(g.shown.rot.subarray(0, bones * 4));
+    h.solved.pos.set(g.shown.pos.subarray(0, bones * 3));
+    h.live = true;
+    h.kind = kind;
+    h.x = g.shownX; h.y = g.shownY; h.z = g.shownZ; h.yaw = g.shownYaw; h.size = g.shownSize;
+    h.saddled = g.shownSaddled;
+    h.worn = g.shownWorn;
+    h.colors.set(g.shownColors);
+    h.jointed = false;
+    return slot;
+  }
+
+  /** Lets the still copy in `slot` go. */
+  dropGhost(slot: number): void {
+    if (slot >= 0 && slot < GHOSTS) this.ghosts[slot]!.live = false;
+  }
+
+  /** The bones the still copies take a frame, which the bodies in view leave them. */
+  ghostBones(): number {
+    let n = 0;
+    for (const h of this.ghosts) if (h.live) n += this.creatures[h.kind]!.anim.rig.bones;
+    return n;
+  }
+
+  /**
+   * Draws the still copy in `slot` as the dead are drawn, with no id, digitizing as entry `digit` of `digits` (counting
+   * from 1, 0 for none) says. False where the frame has no room for it.
+   */
+  poseGhost(p: FramePacket, slot: number, digit: number): boolean {
+    const h = this.ghosts[slot];
+    const c = h?.live ? this.creatures[h.kind] : null;
+    if (!h || !c || !h.solved) return false;
+    this.packet = p;
+    const first = this.room(p, c.anim.rig.bones, h.worn >= 0 ? 2 : 1);
+    if (first < 0) return false;
+    const x = h.x - p.camX, y = h.y - p.camY, z = h.z - p.camZ;
+    writeBones(p.bones, first * BONE_FLOATS, h.solved, c.anim.rig.rest, null, x, y, z, h.yaw, h.size);
+    this.digitNext = digit;
+    this.ghostNow = h;
+    const lod = h.saddled ? this.queueCreature(c, c.saddled, c.saddledError, first, x, y, z, h.colors, 0, 0, h.size, -1, false, 0, h.yaw) : this.queueCreature(c, c.mesh, c.error, first, x, y, z, h.colors, 0, 0, h.size, -1, false, 0, h.yaw);
+    this.ghostNow = null;
+    if (h.worn >= 0) this.queueWorn(c, h.worn, lod, x, y, z, h.size, -1, h.colors, 0);
+    return true;
+  }
+
+  /**
+   * The note of body `id` holding a soul ball as it was posed this frame, into `out`; false where it was not. A body noted
+   * once is noted on while it is drawn, holding a ball or not, so a show sees its act end.
+   */
+  ballNote(id: number, out: BallNote): boolean {
+    for (let k = 0; k < BALL_NOTES; k++) if (this.balls[k]!.id === id && this.ballNoteAt(k, out)) return true;
+    return false;
+  }
+
+  /** Note `k` of the BALL_NOTES, into `out`, where it was made this frame. */
+  ballNoteAt(k: number, out: BallNote): boolean {
+    if (this.ballFrame[k] !== this.frame) return false;
+    const b = this.balls[k]!;
+    out.id = b.id; out.tick = b.tick; out.start = b.start; out.item = b.item; out.ball = b.ball;
+    for (let a = 0; a < 3; a++) {
+      out.feet[a] = b.feet[a]!;
+      out.palm[a] = b.palm[a]!;
+      out.look[a] = b.look[a]!;
+    }
+    return true;
+  }
+
+  /**
+   * Notes survivor `id` posed from `first` at (x, y, z) from the eye, facing `yaw`, holding `item` on `bone` or none, where
+   * that is a soul ball or the body was noted before: its act, its palm through its posed bone, and its look.
+   */
+  private noteBall(p: FramePacket, st: AnimState, tick: number, item: number, bone: number, rest: Float32Array, first: number, rigid: boolean, id: number, yaw: number, x: number, y: number, z: number): void {
+    const ball = bone >= 0 && this.reg.holdPose[item] === POSE_BALL;
+    let n = -1, old = -1;
+    for (let k = 0; k < BALL_NOTES - 1; k++) {
+      if (this.balls[k]!.id === id && this.ballFrame[k]! >= this.frame - 1) { n = k; break; }
+      if (old < 0 && this.ballFrame[k]! < this.frame - 1) old = k;
+    }
+    if (id === this.ownBodyId) n = BALL_NOTES - 1;
+    if (n < 0 && !ball) return;
+    if (n < 0) n = old;
+    if (n < 0) return;
+    const b = this.balls[n]!;
+    this.ballFrame[n] = this.frame;
+    b.id = id;
+    b.ball = ball;
+    b.item = item;
+    b.tick = ball ? castAt(st, tick) : -1;
+    b.start = st.actionStart;
+    b.feet[0] = x + p.camX; b.feet[1] = y + p.camY; b.feet[2] = z + p.camZ;
+    const pitch = (st.pitch / PITCH_STEPS) * (Math.PI / 2), level = Math.cos(pitch);
+    b.look[0] = Math.sin(yaw) * level; b.look[1] = Math.sin(pitch); b.look[2] = Math.cos(yaw) * level;
+    if (rigid || bone < 0) {
+      // On one bone the hand is not posed: about where it is held.
+      b.palm[0] = b.feet[0] + b.look[0] * 0.3; b.palm[1] = b.feet[1] + RIGID_PALM; b.palm[2] = b.feet[2] + b.look[2] * 0.3;
+      return;
+    }
+    // The held mesh's grip, its origin, goes through its bone from where the bone rests (holding).
+    const bones = p.bones, m = (first + bone) * BONE_FLOATS, vx = rest[bone * 3]!, vy = rest[bone * 3 + 1]!, vz = rest[bone * 3 + 2]!;
+    b.palm[0] = bones[m]! * vx + bones[m + 1]! * vy + bones[m + 2]! * vz + bones[m + 3]! + p.camX;
+    b.palm[1] = bones[m + 4]! * vx + bones[m + 5]! * vy + bones[m + 6]! * vz + bones[m + 7]! + p.camY;
+    b.palm[2] = bones[m + 8]! * vx + bones[m + 9]! * vy + bones[m + 10]! * vz + bones[m + 11]! + p.camZ;
   }
 
   /**
@@ -1704,12 +2007,13 @@ export class Characters {
       orientSolved(d.solved, this.rotation, c.oriented);
       writeBones(p.bones, first * BONE_FLOATS, c.oriented, c.anim.rig.rest, null, x, y, z, 0, d.size);
     } else writeBones(p.bones, first * BONE_FLOATS, d.solved, c.anim.rig.rest, null, x, y, z, d.yaw, d.size);
-    this.queueCreature(c, c.wreck >= 0 ? c.wreck : c.mesh, c.wreck >= 0 ? c.wreckError : c.error, first, x, y, z, d.colors, 0, d.id, d.size, -1, unseen, layer);
+    this.queueCreature(c, c.wreck >= 0 ? c.wreck : c.mesh, c.wreck >= 0 ? c.wreckError : c.error, first, x, y, z, d.colors, 0, d.id, d.size, -1, unseen, layer, d.yaw);
   }
 
   /**
    * The key of `key`'s bodies whose layer is at `layer`, with its wear story, that stand in the pose at bone `stand` (-1
-   * for none), leave the skin zones `hide` undrawn and shimmer as body `glow` (0 for none). With no key left those with a
+   * for none), leave the skin zones `hide` undrawn and shimmer as body `glow` (0 for none), or digitize as body `glow`
+   * less DIGIT_KEY, counting from 0, where it is that or more. With no key left those with a
    * layer, a mask or a shimmer are drawn as `key`'s,
    * without them, and those standing in a pose not at all: -1, counted dropped.
    */
@@ -2278,7 +2582,10 @@ export class Characters {
       if (wings.left >= 0) this.queuePart(wings.left, tint, tintAt, B_PROP_L, unseen);
     }
     const inHand = gear && !wings && !impaled && vehicleSeat?.weapons !== false ? this.held[gear[gearAt + GEAR_HELD]!] : null;
-    if (inHand) this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen);
+    // A soul ball is out of the hand from its release to its catch where a show draws it (client/core/soul-show.ts).
+    const ball = inHand !== null && this.reg.holdPose[inHand.item] === POSE_BALL;
+    if (inHand && !(ball && castAway(st, tick) && this.ballFlown?.(id) === true)) this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen);
+    if (!unseen) this.noteBall(p, st, tick, inHand?.item ?? 0, ball ? inHand.bone : -1, set.rest, first, rigid, id, yaw, x, y, z);
     if (inHand && inHand.has !== 0 && !rigid) this.holding(p, inHand, st, tick, set.rest, first, id, own, unseen, x, y, z);
     return true;
   }
@@ -2674,10 +2981,12 @@ export class Characters {
       // Bodies standing in a pose on one bone are a draw of their own. Each shows as hot as its kind in a heat view.
       const f = (stand >= 0 ? flags | DRAW_ONE_BONE : flags) | (this.heatView ? (this.meshHeat.get(mesh) ?? HEAT_WARM) << DRAW_HEAT_SHIFT : 0) | (printed[k] === 1 ? DRAW_PRINTED : 0);
       printed[k] = 0;
-      this.glowNow = x < 0 ? 0 : this.extra[x + 4]!;
+      const effect = x < 0 ? 0 : this.extra[x + 4]!;
+      this.glowNow = effect < DIGIT_KEY ? effect : 0;
+      this.digitNow = effect < DIGIT_KEY ? 0 : effect - DIGIT_KEY + 1;
       const sweep = this.glowNow < 0 ? this.sweep!.heights[-this.glowNow] : undefined;
       draw?.(mesh, lod, total, counts[k]!, f, x < 0 ? 0 : this.extra[x + 1]!, stand < 0 ? 0 : stand, x < 0 ? 0 : this.extra[x + 3]!, x < 0 ? 0 : this.extra[x + 5]!, sweep);
-      this.glowNow = 0;
+      this.glowNow = this.digitNow = 0;
       if (byMask) {
         for (let m = 0, at = total; m < MASKS; m++) {
           const n = byMask[k * MASKS + m]!;
@@ -2935,3 +3244,27 @@ export function writeBones(out: Float32Array, at: number, solved: Solved, rest: 
     out[o + 11] = c * tz - s * tx + z;
   }
 }
+
+/**
+ * Up to DIGIT_EDGES of the `count` joints in `joints` within DIGIT_EDGE_BAND of `at` metres from the ball at (bx, by, bz),
+ * the nearest to it first, into `out` from point `from`, while the front sweeps (`amount` past the wash). Returns how many.
+ */
+function digitEdge(joints: Float64Array, count: number, bx: number, by: number, bz: number, at: number, amount: number, out: Float64Array, from: number): number {
+  if (!(amount > DIGIT_TINT && amount < 1)) return 0;
+  let n = 0;
+  const off = edgeOff;
+  for (let b = 0; b < count; b++) {
+    const d = Math.abs(Math.hypot(joints[b * 3]! - bx, joints[b * 3 + 1]! - by, joints[b * 3 + 2]! - bz) - at);
+    if (d > DIGIT_EDGE_BAND || (n === DIGIT_EDGES && d >= off[n - 1]!)) continue;
+    // Kept in order of nearness, the farthest let go when full.
+    let i = n < DIGIT_EDGES ? n++ : n - 1;
+    for (; i > 0 && off[i - 1]! > d; i--) {
+      off[i] = off[i - 1]!;
+      for (let a = 0; a < 3; a++) out[(from + i) * 3 + a] = out[(from + i - 1) * 3 + a]!;
+    }
+    off[i] = d;
+    for (let a = 0; a < 3; a++) out[(from + i) * 3 + a] = joints[b * 3 + a]!;
+  }
+  return n;
+}
+const edgeOff = new Float64Array(DIGIT_EDGES);

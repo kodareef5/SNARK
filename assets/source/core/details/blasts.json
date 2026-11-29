@@ -75,5 +75,24 @@
     "speed": [9, 13], "up": 0.12, "size": [2, 2.8], "grow": 2, "life": [2.2, 3], "fade": 1.2,
     "drag": 2.6, "gravity": -0.01, "wind": 0.6, "flutter": {"turn": 0.4}, "colour": [228, 236, 240],
     "vary": 0.04, "face": "camera", "pass": "blend", "reach": 250, "opacity": 0.7, "thick": true
+  },
+  "soul_flash": {
+    "pictures": ["dust_1"], "count": 1, "size": 2.4, "life": 0.1, "fade": 0.08, "drag": 0, "gravity": 0,
+    "colour": [210, 248, 255], "face": "camera", "pass": "blend", "lit": false, "reach": 200, "glow": 5
+  },
+  "soul_ring": {
+    "pictures": ["grit"], "count": [18, 22], "shape": {"ring": 0.2}, "speed": [6, 8], "up": 0,
+    "size": [0.2, 0.3], "aspect": 0.14, "life": [0.2, 0.26], "fade": 0.2, "drag": 2, "gravity": 0,
+    "colour": [110, 226, 255], "face": "streak", "pass": "blend", "lit": false, "reach": 150, "glow": 5
+  },
+  "soul_shut_ring": {
+    "pictures": ["grit"], "count": [10, 12], "shape": {"ring": 0.12}, "speed": [6, 8], "up": 0,
+    "size": [0.12, 0.18], "aspect": 0.18, "life": [0.1, 0.13], "fade": 0.1, "drag": 0.5, "gravity": 0,
+    "colour": [140, 236, 255], "face": "streak", "pass": "blend", "lit": false, "reach": 120, "glow": 4
+  },
+  "soul_sparks": {
+    "pictures": ["grit"], "count": [10, 14], "shape": {"sphere": 0.2}, "speed": [4, 9], "up": 0.3,
+    "size": [0.26, 0.46], "aspect": 0.12, "life": [0.3, 0.6], "fade": 0.25, "drag": 1.5, "gravity": 0.3,
+    "colour": [170, 240, 255], "face": "streak", "pass": "blend", "lit": false, "reach": 120, "glow": 8
   }
 }
