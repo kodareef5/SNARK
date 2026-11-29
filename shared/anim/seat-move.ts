@@ -105,10 +105,10 @@ function emptyJackPath(): JackExitPath {
 const drawnExit = emptyJackPath();
 
 /** The driver crosses the sill, passes the thief along the flank, and falls toward the rear wheel. */
-export function jackExitPath(def: VehicleDefinition, seat: Seat, radius: number, carrier?: VehicleFrame, out = emptyJackPath()): JackExitPath {
+export function jackExitPath(def: VehicleDefinition, seat: Seat, carrier?: VehicleFrame, out = emptyJackPath()): JackExitPath {
   const side = Math.sign(seat.entry[0]), { caught, sill, release, landing } = out;
-  doorStand(def, seat, radius, release, carrier);
-  const across = Math.max(def.spec.halfWidth + radius + .14, side * release[0]);
+  doorStand(def, seat, .4, release, carrier);
+  const across = Math.max(def.spec.halfWidth + .54, side * release[0]);
   const aft = seat.anchor[2] + release[2] - seat.entry[2];
   caught[0] = side * (def.spec.halfWidth - .28); caught[1] = seat.entry[1]; caught[2] = seat.anchor[2] + .06;
   sill[0] = side * (across - .31); sill[1] = release[1]; sill[2] = aft - .20;
@@ -167,7 +167,7 @@ export function seatMovePlace(def: VehicleDefinition, seat: Seat, word: number, 
 /** Hips clear the open doorway before the pull turns down the side of the car. */
 function ejectedHips(def: VehicleDefinition, seat: Seat, t: number, out: Numbers, carrier?: VehicleFrame): void {
   const a = seat.anchor;
-  const { caught, sill, release } = jackExitPath(def, seat, .4, carrier, drawnExit);
+  const { caught, sill, release } = jackExitPath(def, seat, carrier, drawnExit);
   const across = ease(2 * t), aft = clamp(2 * t - 1, 0, 1);
   const swing = aft * aft * (2 - aft);
   out[0] = caught[0] + (sill[0] - caught[0]) * across + (release[0] - sill[0]) * swing;
