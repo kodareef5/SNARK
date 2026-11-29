@@ -173,8 +173,8 @@ export function stepBoat(s: BoatState, input: Readonly<BoatInput>, def: BoatVehi
       const px = s.x + point[0]!, py = s.y + point[1]!, pz = s.z + point[2]!, radius = drive.propeller.radius;
       const wet = immersion(world, px, py, pz, radius * 2);
       const clearance = clamp((py - world.groundAt(px, pz) - radius * .6) / radius, 0, 1);
-      // Past its top speed a boat's drive pushes it on no further.
-      const governor = s.gear > 0 && along > p.maxForward ? clamp(1 - (along - p.maxForward) / Math.max(.5, p.maxForward * .05), 0, 1) : 1;
+      // A boat given a top speed of its own is pushed no further past it. The others run as their hulls and engines make them.
+      const governor = p.governed && s.gear > 0 && along > p.maxForward ? clamp(1 - (along - p.maxForward) / Math.max(.5, p.maxForward * .05), 0, 1) : 1;
       const thrust = available * wet * clearance * governor;
       addForce(propellerPoint[0]! - p.centerOfMass[0], propellerPoint[1]! - p.centerOfMass[1], propellerPoint[2]! - p.centerOfMass[2], -detSin(s.steering) * thrust, 0, detCos(s.steering) * thrust);
     }

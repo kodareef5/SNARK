@@ -140,6 +140,27 @@ test("a car driving takes its new top speed and its ground's new rolling at once
   }
 });
 
+test("a boat no setting names runs as its hull and engine make it, and the multiplier scales that", () => {
+  const top = (gus: string): number => {
+    const reg = tuned(gus).reg, d = reg.vehicle[reg.index.get("core:jon_boat")!] as BoatVehicleDefinition;
+    const s = createBoat(d.spec, 96, boatRestY(d.spec, 0), 96);
+    const sea: BoatWorld = { waterAt: () => 0, groundAt: () => -20, blocked: () => null, penetration: () => null };
+    for (let t = 0; t < 1200; t++) stepBoat(s, { throttle: 1, steer: 0, neutral: false, pilot: true }, d, sea);
+    return Math.hypot(s.vx, s.vz);
+  };
+  // The jon boat's drive takes it well past the speed its table sets, as it always has: nothing holds it there.
+  const own = top("");
+  expect(boat(base, "core:jon_boat").maxForward).toBe(11);
+  expect(own).toBeGreaterThan(17);
+  expect(boat(tuned("").reg, "core:jon_boat").governed).toBeUndefined();
+  // Every vehicle faster or slower moves it with them.
+  expect(top("VehicleSpeedMultiplier=1.5")).toBeGreaterThan(own * 1.25);
+  expect(top("VehicleSpeedMultiplier=0.5")).toBeLessThan(own * 0.75);
+  // A top speed of its own is held to.
+  expect(top('ConfigOverrideVehicle=(VehicleClass="core:jon_boat",TopSpeed=12)')).toBeLessThan(12.7);
+  expect(boat(tuned('ConfigOverrideVehicle=(VehicleClass="core:jon_boat",TopSpeed=12)').reg, "core:jon_boat").governed).toBe(true);
+});
+
 test("a boat's TopSpeed holds it there at full throttle, and a higher one gives it the thrust to reach it", () => {
   const top = (gus: string): number => {
     const reg = tuned(gus).reg, k = reg.index.get("core:boat")!, d = reg.vehicle[k] as BoatVehicleDefinition;

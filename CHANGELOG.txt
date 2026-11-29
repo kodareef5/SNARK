@@ -3,6 +3,12 @@ v0.0.16 — 2026-11-29
 Start a fresh world
 - Every city is rebuilt as map version 17. Build your cities again from the new kits and start a fresh world: earlier maps and worlds do not open.
 
+The decider
+- Creatures and city people now make their small choices through one engine: which way round an obstacle, whether a way is worth trying, where to make for, how to take a turn.
+- Each choice has a hand-written rule today. A lab in the repository trains tiny models for the same choices from the game playing itself, and a model takes a choice over only when it beats the rule. The first are close.
+- City drivers already drive by it: they read the ground, plan their turns, back up only as fast as they can see, and drive by intent, from a cruise to a chase.
+- Hosts choose who decides each choice with DecidePolicy (off, watch, rule or model) and see the answers on the Decider page.
+
 Cities
 - Tower tops stand on their towers, and distant low roofs keep the posts that hold them up.
 - Freeway interchanges keep their levels. Rail decks come down onto their embankments.
@@ -26,12 +32,11 @@ Survivors and creatures
 
 Water
 - Splashes rise where a car, a hull or a body meets the water, and shed spray. Footsteps and shots make smaller ones.
-- Boats hold to their top speed, so the jon boat and the riptide are slower than before.
 
 People of the city
 - Hosts can turn on Cast, the city’s background people, with CastEnabled.
 - Press E to talk. Vendors buy and sell, and locals give directions and rumours as map pins.
-- City people drive, sail, fly, ride, work and fight back. They remember how you treated them.
+- City people sail, fly, ride, work and fight back. They remember how you treated them.
 - Stories play out near survivors and can end with a reward. A named pet follows, guards and fetches for its owner.
 
 Helpers

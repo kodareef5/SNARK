@@ -265,6 +265,8 @@ export interface BoatDrive {
 
 /** Boat tuning in metres, kilograms, seconds and radians. Water geometry comes from the world. */
 export interface BoatSpec extends VehicleHullSpec, BoatDrive {
+  /** Its drive stops pushing past `maxForward`: set where a server's settings give this boat a top speed of its own. Left alone, a boat runs as fast as its hull and engine make it. */
+  readonly governed?: boolean;
   readonly mass: number;
   /** Maximum kilograms of water displaced by the intact dry hull, never an unlimited height servo. */
   readonly displacement: number;

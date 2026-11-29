@@ -182,12 +182,15 @@ function tunedHandling(d: SpeciesDef, vt: VehicleTuning | undefined, all: Handli
   if (vehicle.movement === "boat") {
     const s = vehicle.spec;
     const top = pick("top", s.maxForward * all.speed, 1, 70);
-    // Drag grows with the square of speed, so a boat made faster is given the thrust to reach it.
-    const faster = top > s.maxForward ? (top / s.maxForward) ** 2 : 1;
+    // Drag grows with the square of speed. A boat given a faster top speed of its own is given the thrust to reach
+    // it; the every-vehicle multiplier scales the thrust both ways, and with it the speed the boat settles at.
+    const faster = has("top") ? (top > s.maxForward ? (top / s.maxForward) ** 2 : 1) : all.speed ** 2;
     const power = (has("power") ? within(own.power!, 0.1, 10) : 1) * faster;
     const spec = {
       ...s,
       maxForward: top,
+      // Only a top speed set for this boat is held to. The every-vehicle multiplier scales its thrust, and so its speed.
+      ...(has("top") ? { governed: true } : {}),
       maxReverse: pick("reverse", s.maxReverse * all.speed, 0.5, 15),
       maxSteer: pick("steer", s.maxSteer * all.steer, 0.05, 0.95),
       steerRate: pick("steerRate", s.steerRate, 0.1, 20),
