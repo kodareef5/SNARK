@@ -17,8 +17,10 @@ import { HOLD_RIFLE } from "../../shared/sim/weapon.ts";
 import { lookDirection } from "../../shared/world/ray.ts";
 import { cast } from "../fixtures/gun-cast.ts";
 import { corePack } from "../fixtures/pack.ts";
-import { Harness } from "../fixtures/net.ts";
 import { coreRegistry, flatWorld } from "../fixtures/world.ts";
+
+const reg = coreRegistry();
+const item = (name: string): number => reg.index.get(`core:${name}`)!;
 
 type Vec = number[];
 const sub = (a: Vec, b: Vec): Vec => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
@@ -32,9 +34,9 @@ function offLine(p: Vec, a: Vec, b: Vec): number {
 
 interface Range { mine?: boolean; ended?: number; pistol?: boolean; gunDrawn?: boolean; pitch?: number; emitter?: (shots: Shots, ammo: number) => void }
 
-/** One plasma round fired north from 20 m up, `pitch` wire units above level, seen by its shooter (`mine`) or by another. */
+/** One plasma round fired north from 20 m up over flat ground, `pitch` wire units above level, seen by its shooter (`mine`) or by another. */
 function range({ mine = true, ended = 0, pistol = false, gunDrawn = true, pitch = 0, emitter }: Range = {}) {
-  const h = new Harness({}, 11), shots = new Shots(h.reg, corePack());
+  const h = { reg, world: flatWorld(8) }, shots = new Shots(h.reg, corePack());
   const ammo = h.reg.index.get(pistol ? "core:plasma_charge" : "core:plasma_cell")!;
   const gun = h.reg.index.get(pistol ? "core:pistol_plasma" : "core:rifle_plasma")!;
   const shooter = mine ? -1 : 0;
@@ -220,8 +222,6 @@ test("a turret's round whose head is not drawn starts where its line starts", ()
   expect([flash.x, flash.y, flash.z]).toEqual([x, y, z]);
 });
 
-const reg = coreRegistry();
-const item = (name: string): number => reg.index.get(`core:${name}`)!;
 const EYE = [100, 1.62, 100];
 
 interface Drawn { mesh: string; at: Vec; way: Vec; long: number; wide: number; roll: number }
