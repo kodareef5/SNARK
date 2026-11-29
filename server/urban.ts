@@ -3,7 +3,7 @@
 import { reachBarred } from './place.ts';
 import { LAUNCH_BOARDING } from '../content/vehicles/boat-art.ts';
 import { doorRecoil, JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, packJackHeld, packSeatMove, reactFrames, seatMoveOf, JACK_SETTLE_TICKS, packJackSettle } from '../shared/anim/reactions.ts';
-import { doorStand, jackStyle, seatApproach, seatMovePlace, seatMovePhase, seatRecoil } from '../shared/anim/seat-move.ts';
+import { doorStand, jackExitPath, jackStyle, seatApproach, seatMovePlace, seatMovePhase, seatRecoil } from '../shared/anim/seat-move.ts';
 import { atDoor, DOOR_SLOT, seatIndexOf } from '../shared/sim/seats.ts';
 import { wield } from '../shared/anim/wield.ts';
 import { Pose } from '../shared/anim/clip.ts';
@@ -20,7 +20,7 @@ import { detAtan2, detCos, detSin, TAU } from '../shared/math/scalar.ts';
 import { quatRotate, quatUnrotate } from '../shared/math/quat.ts';
 import { RESULT_BUSY, RESULT_COOLDOWN, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_TOO_HIGH, RESULT_WAIT, SESSION_ALIVE, TEXT_NOTICE } from '../shared/net/protocol.ts';
 import { bodyMass } from '../shared/sim/body-mass.ts';
-import { BTN_JUMP, Body, MF_DOWN, MF_OUT, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND, stanceHeight } from '../shared/sim/character.ts';
+import { BTN_JUMP, Body, MF_DOWN, MF_OUT, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND, stanceHeight, type MoveParams } from '../shared/sim/character.ts';
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_PLAYER, F_PROP, GEAR_HELD } from '../shared/sim/entities.ts';
 import { stepRotorBody, stepVehicleBody, vehicleDoor, withVehicleDoor, vehicleStep } from '../shared/sim/vehicle-body.ts';
 import type { FieldSet } from '../shared/sim/field-set.ts';
@@ -107,8 +107,17 @@ const JACK_FAILURE = new Map([
 ]);
 
 interface Jack { id: number; x: number; y: number; z: number; slip: number; health: number; posed: boolean; yaw: number; anim: number; approach?: number[] }
+function jackRoute(def: VehicleDefinition, seat: VehicleSeat, state: VehicleState) {
+  const route = jackExitPath(def, seat, state), point = [0, 0, 0];
+  const at = (local: ArrayLike<number>): Point => {
+    vehiclePoint(state, local, point);
+    return { x: point[0]!, y: point[1]!, z: point[2]! };
+  };
+  return { caught: at(route.caught), sill: at(route.sill), release: at(route.release), landing: at(route.landing) };
+}
+
 interface ExitCheck {
-  reg: ServerWorld['reg']; state: VehicleState; terrain: number; foot: Point; stand: Point; inputs: number[];
+  reg: ServerWorld['reg']; state: VehicleState; terrain: number; route: ReturnType<typeof jackRoute>; inputs: number[];
 }
 interface Finish {
   action: Readonly<OccupancyAction>; seat: VehicleSeat; move: number; until: number;
@@ -1282,27 +1291,22 @@ export class Urban {
     if (!check || check.reg !== world.reg || check.terrain !== world.hf.changes.length ||
         check.state.x !== ents.x[car] || check.state.y !== ents.y[car] || check.state.z !== ents.z[car] ||
         check.state.qx !== ents.vehicleQx[v] || check.state.qy !== ents.vehicleQy[v] || check.state.qz !== ents.vehicleQz[v] || check.state.qw !== ents.vehicleQw[v]) {
-      const state = this.state(car), point = [0, 0, 0];
-      vehiclePoint(state, doorStand(host.definition, finish.seat, move.radius, undefined, state), point);
-      const stand = { x: point[0]!, y: point[1]!, z: point[2]! };
-      vehiclePoint(state, [finish.seat.anchor[0], 0, finish.seat.anchor[2]], point);
-      const foot = { x: point[0]!, y: Math.max(point[1]!, groundUnder(world.hf, point[0]!, point[2]!, move.radius)), z: point[2]! };
-      finish.exitCheck = check = { reg: world.reg, state, terrain: world.hf.changes.length, foot, stand, inputs: [] };
+      const state = this.state(car), route = jackRoute(host.definition, finish.seat, state);
+      finish.exitCheck = check = { reg: world.reg, state, terrain: world.hf.changes.length, route, inputs: [] };
     }
     if (this.exitUnchanged(check, action, car, driver, end, move.radius, move.height)) return true;
-    const { foot, stand } = check, ignored = [action.victim, action.actor];
-    return this.seating.free(end, action.victim, [action.victim]) && this.seating.corridor(foot, stand, action.victim, ignored, action.host) &&
-      this.seating.corridor(stand, end, action.victim, ignored, action.host);
+    return this.jackRouteClear(check.route, end, action, move);
   }
 
   /** Only the nine ticks at a door use this record of the last clear sweep. */
   private exitUnchanged(check: ExitCheck, action: Readonly<OccupancyAction>, car: number, driver: number, end: Point, radius: number, height: number): boolean {
-    const { world, records } = this.ctx, ents = world.ents, { foot, stand, reg } = check;
+    const { world, records } = this.ctx, ents = world.ents, { reg } = check, { caught, sill, release } = check.route;
     if (world.shells?.rows) {
-      const reach = Math.max(Math.hypot(stand.x - foot.x, stand.y - foot.y, stand.z - foot.z),
-        Math.hypot(end.x - foot.x, end.y - foot.y, end.z - foot.z),
-        Math.hypot(ents.x[driver]! - foot.x, ents.y[driver]! - foot.y, ents.z[driver]! - foot.z)) + height + radius + 1;
-      if (world.shells.gather(foot.x, foot.y, foot.z, reach, world.tick, ents.team[driver]!, world.standingOf?.(driver) ?? null)) {
+      const reach = Math.max(Math.hypot(sill.x - caught.x, sill.y - caught.y, sill.z - caught.z),
+        Math.hypot(release.x - caught.x, release.y - caught.y, release.z - caught.z),
+        Math.hypot(end.x - caught.x, end.y - caught.y, end.z - caught.z),
+        Math.hypot(ents.x[driver]! - caught.x, ents.y[driver]! - caught.y, ents.z[driver]! - caught.z)) + height + radius + 1;
+      if (world.shells.gather(caught.x, caught.y, caught.z, reach, world.tick, ents.team[driver]!, world.standingOf?.(driver) ?? null)) {
         check.inputs.length = 0;
         return false;
       }
@@ -1311,8 +1315,8 @@ export class Urban {
     inputs.length = 0;
     inputs.push(world.structs.shapes, world.nodes?.shapes ?? 0);
     const pad = radius * CAPSULE_EXTENT;
-    const x0 = Math.min(foot.x, stand.x, end.x) - pad, x1 = Math.max(foot.x, stand.x, end.x) + pad;
-    const z0 = Math.min(foot.z, stand.z, end.z) - pad, z1 = Math.max(foot.z, stand.z, end.z) + pad;
+    const x0 = Math.min(caught.x, sill.x, release.x, end.x) - pad, x1 = Math.max(caught.x, sill.x, release.x, end.x) + pad;
+    const z0 = Math.min(caught.z, sill.z, release.z, end.z) - pad, z1 = Math.max(caught.z, sill.z, release.z, end.z) + pad;
     const reach = this.seating.reach, cols = world.dims.chunksX;
     const cx0 = Math.max(0, Math.floor((x0 - reach) / CHUNK_SIZE)), cx1 = Math.min(cols - 1, Math.floor((x1 + reach) / CHUNK_SIZE));
     const cz0 = Math.max(0, Math.floor((z0 - reach) / CHUNK_SIZE)), cz1 = Math.min(world.dims.chunksZ - 1, Math.floor((z1 + reach) / CHUNK_SIZE));
@@ -1323,10 +1327,11 @@ export class Urban {
       if (x < x0 - r || x > x1 + r || z < z0 - r || z > z1 + r) continue;
       const pid = ents.pid[e]!;
       if (!pid || records.entOf.get(pid) !== e || (ents.flags[e]! & F_ALIVE) === 0) continue;
-      // Only the landing tests the crew and the thief.
-      const landingOnly = ents.seat[e] === car + 1 || pid === action.actor;
-      if (landingOnly && (Math.abs(x - end.x) > r + pad || Math.abs(z - end.z) > r + pad)) continue;
-      inputs.push(e, kind, x, ents.y[e]!, z, Number(landingOnly));
+      if (pid === action.actor && (Math.abs(x - end.x) > r + pad || Math.abs(z - end.z) > r + pad)) continue;
+      const aboard = ents.seat[e] === car + 1;
+      if (aboard && (x < Math.min(release.x, end.x) - pad - r || x > Math.max(release.x, end.x) + pad + r ||
+          z < Math.min(release.z, end.z) - pad - r || z > Math.max(release.z, end.z) + pad + r)) continue;
+      inputs.push(e, kind, x, ents.y[e]!, z, Number(aboard));
       if (vehicle) {
         const v = ents.vrow[e]!;
         inputs.push(ents.vehicleYaw[v]!, ents.vehiclePitch[v]!, ents.vehicleRoll[v]!, ents.vehicleQx[v]!, ents.vehicleQy[v]!,
@@ -1811,6 +1816,43 @@ export class Urban {
     return this.granted.every(q => Math.hypot(q.x - p.x, q.z - p.z) >= radius * 2 || Math.abs(q.y - p.y) >= height);
   }
 
+  /** A lower slab can support the step while a blocked upper capsule stops it. */
+  private seatFloor(p: Point, move: MoveParams): Point | null {
+    const { world } = this.ctx;
+    const low = p.y - move.stepDown, ground = groundUnder(world.hf, p.x, p.z, move.radius);
+    if (ground > p.y + move.stepUp) return null;
+    let high = Math.max(p.y, ground);
+    const wasFree = capsuleFree(world, p.x, high, p.z, move.radius, move.height);
+    if (!wasFree) {
+      high += move.stepUp;
+      if (!capsuleFree(world, p.x, high, p.z, move.radius, move.height)) return null;
+    }
+    const on = stepOnto(world, p.x, p.z, low, high, move.radius, move.height, move.slopeCos);
+    if (!wasFree && Number.isNaN(on)) return null;
+    return { x: p.x, y: Number.isNaN(on) ? high : on, z: p.z };
+  }
+
+  private seatCorridor(from: Point, to: Point, move: MoveParams, actor: number, ignoreBodies: readonly number[], ignoredHost: number, maxLength = 6.4): boolean {
+    const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / .1));
+    if (n > Math.ceil(maxLength * 10)) return false;
+    let previous = from;
+    for (let i = 1; i <= n; i++) {
+      const next = this.seatFloor({ x: from.x + (to.x - from.x) * i / n, y: from.y + (to.y - from.y) * i / n, z: from.z + (to.z - from.z) * i / n }, move);
+      if (!next || !this.seating.corridor(previous, next, actor, ignoreBodies, ignoredHost)) return false;
+      previous = next;
+    }
+    return true;
+  }
+
+  private jackRouteClear(route: ReturnType<typeof jackRoute>, landing: Point, action: Readonly<OccupancyAction>, move: MoveParams): boolean {
+    const victim = action.victim, ignored = [victim, action.actor];
+    const caught = this.seatFloor(route.caught, move), sill = this.seatFloor(route.sill, move), release = this.seatFloor(route.release, move);
+    return !!caught && !!sill && !!release && this.seating.free(landing, victim, [victim]) &&
+      this.seatCorridor(caught, sill, move, victim, ignored, action.host) &&
+      this.seatCorridor(sill, release, move, victim, ignored, action.host) &&
+      this.seatCorridor(release, landing, move, victim, ignored, 0);
+  }
+
   private check(action: Readonly<OccupancyAction>): OccupancyApproval {
     const { world, game } = this.ctx, ents = world.ents;
     const host = this.hosts.get(action.host), ae = this.entity(action.actor);
@@ -1844,22 +1886,7 @@ export class Urban {
     if (isAircraft(host.definition) && !state.grounded) return { ok: false, reason: 'airborne' };
     const move = world.reg.move[ents.kind[ae]!]!;
     this.door(host.entity, seat, move.radius, out);
-    // Resolve the posed floor against nearby walkable support, including city slabs. A blocked upper capsule
-    // rejects the step, and every resulting segment is swept below; a wall or ceiling cannot become a new route.
-    const supported = (p: Point): Point | null => {
-      const low = p.y - move.stepDown, ground = groundUnder(world.hf, p.x, p.z, move.radius);
-      if (ground > p.y + move.stepUp) return null;
-      let high = Math.max(p.y, ground);
-      const wasFree = capsuleFree(world, p.x, high, p.z, move.radius, move.height);
-      if (!wasFree) {
-        high += move.stepUp;
-        if (!capsuleFree(world, p.x, high, p.z, move.radius, move.height)) return null;
-      }
-      const on = stepOnto(world, p.x, p.z, low, high, move.radius, move.height, move.slopeCos);
-      if (!wasFree && Number.isNaN(on)) return null;
-      return { x: p.x, y: Number.isNaN(on) ? high : on, z: p.z };
-    };
-    const entry = supported({ x: out[0]!, y: out[1]!, z: out[2]! });
+    const entry = this.seatFloor({ x: out[0]!, y: out[1]!, z: out[2]! }, move);
     if (!entry) return { ok: false, reason: 'door-blocked' };
     const ignored = action.victim ? [action.actor, action.victim] : [action.actor];
     const start = { x: ents.x[ae]!, y: ents.y[ae]!, z: ents.z[ae]! };
@@ -1871,24 +1898,15 @@ export class Urban {
     }
     if (action.kind === 'exit') {
       vehiclePoint(state, [seat.anchor[0], 0, seat.anchor[2]], out);
-      const floor = supported({ x: out[0]!, y: out[1]!, z: out[2]! });
+      const floor = this.seatFloor({ x: out[0]!, y: out[1]!, z: out[2]! }, move);
       if (!floor) return { ok: false, reason: 'seat-blocked' };
       start.x = floor.x; start.y = floor.y; start.z = floor.z;
     }
     // Within reach of the door: 2 m across the ground, and no more than a step above or below it.
     if (action.kind !== 'exit' && (Math.hypot(start.x - entry.x, start.z - entry.z) > 2 || Math.abs(start.y - entry.y) > 1.2)) return { ok: false, reason: 'too-far' };
     const seating = this.seating;
-    const corridor = (from: Point, to: Point, actor: number, ignoredHost = 0, ignoreBodies = ignored, maxLength = 6.4): boolean => {
-      const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / .1));
-      if (n > Math.ceil(maxLength * 10)) return false;
-      let previous = from;
-      for (let i = 1; i <= n; i++) {
-        const next = supported({ x: from.x + (to.x - from.x) * i / n, y: from.y + (to.y - from.y) * i / n, z: from.z + (to.z - from.z) * i / n });
-        if (!next || !seating.corridor(previous, next, actor, ignoreBodies, ignoredHost)) return false;
-        previous = next;
-      }
-      return true;
-    };
+    const corridor = (from: Point, to: Point, actor: number, ignoredHost = 0, ignoreBodies = ignored, maxLength = 6.4): boolean =>
+      this.seatCorridor(from, to, move, actor, ignoreBodies, ignoredHost, maxLength);
     if (!seating.free(entry, action.actor, ignored)) return { ok: false, reason: 'door-blocked' };
     const aisle = isWheelVehicle(host.definition) && !seat.driver ? host.definition.passengerAisle : undefined;
     // Exit checks the same interior route in reverse. The door and exterior landing
@@ -1909,10 +1927,19 @@ export class Urban {
     } else if (!corridor(entry, foot, action.actor, action.host)) return { ok: false, reason: 'seat-blocked' };
     if (action.kind === 'enter') return { ok: true };
     const landed = action.victim || action.actor;
+    if (action.kind === 'carjack' && jackStyle(host.definition, seat)) {
+      const victim = this.entity(landed);
+      if (victim < 0) return { ok: false, reason: 'victim-invalid' };
+      const body = world.reg.move[ents.kind[victim]!]!, route = jackRoute(host.definition, seat, state);
+      const landing = this.seatFloor(route.landing, body);
+      if (!landing || !this.spare(landing, body.radius, body.height) || !this.jackRouteClear(route, landing, action, body))
+        return { ok: false, reason: 'landing-blocked' };
+      return { ok: true, landing: { ...landing, yaw: state.yaw } };
+    }
     // Out by the door, then further out: a crowd leaving by one door at once is set down beside each other.
     for (const out1 of [1.1, 1.9, 2.7]) for (const offset of [0, 0.8, -0.8, 1.6, -1.6]) {
       vehiclePoint(state, [seat.entry[0] + (seat.entry[0] >= 0 ? out1 : -out1), 0, seat.entry[2] + offset], out);
-      const landing = supported({ x: out[0]!, y: out[1]!, z: out[2]! });
+      const landing = this.seatFloor({ x: out[0]!, y: out[1]!, z: out[2]! }, move);
       if (landing && this.spare(landing, move.radius, move.height) && seating.free(landing, landed, [landed]) && corridor(entry, landing, landed, action.host)) return { ok: true, landing: { ...landing, yaw: state.yaw } };
     }
     return { ok: false, reason: 'landing-blocked' };

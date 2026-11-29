@@ -4,6 +4,7 @@ import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { slopeShape, slopedSlab, staticOf } from "../../shared/content/slopes.ts";
 import { RESULT_OBSTRUCTED, RESULT_OK } from "../../shared/net/protocol.ts";
+import { BTN_JUMP } from "../../shared/sim/character.ts";
 import { capsuleFree, stepOnto } from "../../shared/world/collide.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -74,5 +75,33 @@ test("graded entry rechecks a newly obstructed door at its native action commit"
     h.world.structs.add(h.reg.index.get("door:ceiling")!, point[0]!, stand(point[0]!, point[2]!) + move.height - .1, point[2]!, 0, 0, 16000);
     h.run(800);
     expect(h.host.urban.occupancy.pending(c.pid)).toBeNull(); expect(ents.seat[c.ent]).toBe(0); expect(c.drive).toBe(-1);
+  } finally { h.host.shutdown(); }
+});
+
+test("a driver lands alongside the rear wheel on a graded slab", () => {
+  const { h, c, car, ents, move, point, stand } = camp(Math.PI);
+  try {
+    const thiefSession = h.join("graded-thief");
+    h.run(400);
+    const thief = h.client(thiefSession)!;
+    expect(h.host.urban.mount(c, car)).toBe(RESULT_OK);
+    h.run(650);
+    expect(c.drive).toBe(car);
+    h.pilots[0]!.buttons = BTN_JUMP;
+    h.run(100);
+    h.host.urban.door(car, h.reg.vehicle[ents.kind[car]!]!.seats[0]!, move.radius, point);
+    ents.setPosition(thief.ent, point[0]!, stand(point[0]!, point[2]!), point[2]!);
+    h.world.history.discontinuity(thief.ent);
+    expect(h.host.urban.mount(thief, car)).toBe(RESULT_OK);
+    const action = h.host.urban.occupancy.pending(thief.pid)!;
+    while (h.world.tick < action.dueAt + 8) h.run(33);
+    expect(ents.seat[c.ent]).toBe(car + 1);
+    while (h.world.tick < action.dueAt + 29) h.server.tick();
+    const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
+    expect(ents.seat[c.ent]).toBe(0);
+    expect(z - ents.z[car]!).toBeGreaterThan(1.3);
+    expect(x).toBeLessThan(ents.x[car]! - h.reg.vehicle[ents.kind[car]!]!.spec.halfWidth);
+    expect(capsuleFree(h.world, x, y, z, move.radius, move.height)).toBe(true);
+    expect(y).toBeCloseTo(stand(x, z), 2);
   } finally { h.host.shutdown(); }
 });

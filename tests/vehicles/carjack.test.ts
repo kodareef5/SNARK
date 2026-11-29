@@ -1,5 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { isDoorRecoil, jackSettleFrom, JACK_SETTLE_TICKS, JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, REACT_FALL, REACT_STAGGER, reactFrames, reactKind, seatMoveOf } from "../../shared/anim/reactions.ts";
+import { jackExitPath } from "../../shared/anim/seat-move.ts";
+import { vehiclePoint } from "../../shared/sim/vehicle-frame.ts";
 import { DOOR_SLOT } from "../../shared/sim/seats.ts";
 import { FALL_UNITS_MOST } from "../../server/falls.ts";
 import { Seating } from "../../server/seating.ts";
@@ -12,7 +14,7 @@ import { AnimState } from "../../shared/anim/pose.ts";
 import { boneToModel, Solved, solve } from "../../shared/anim/skeleton.ts";
 import { humanHitPose } from "../../shared/anim/zones.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { RESULT_COOLDOWN, RESULT_DENIED, RESULT_OK } from "../../shared/net/protocol.ts";
+import { RESULT_COOLDOWN, RESULT_DENIED, RESULT_OBSTRUCTED, RESULT_OK } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY, BTN_USE } from "../../shared/sim/character.ts";
 import { DMG_BULLET, DMG_MELEE } from "../../shared/sim/damage.ts";
 import { TIER_STAGGER } from "../../shared/sim/react.ts";
@@ -33,12 +35,12 @@ function door(h: Harness, c: Client, car: number, slot = 0): void {
   h.world.history.discontinuity(c.ent);
 }
 
-function parked(kind = "core:compact", lingerTicks = 0) {
+function parked(kind = "core:compact", lingerTicks = 0, yaw = 0) {
   const h = new Harness({ lingerTicks }, 1, 30, { dev: true, clips: NO_CLIPS, rigs: [], map });
   const ada = h.join("Ada"), bea = h.join("Bea");
   h.run(450);
   const driver = h.client(ada)!, thief = h.client(bea)!, urban = h.host.urban, ents = h.world.ents;
-  const car = h.host.spawnVehicle(kind, 32, 32, ents.team[driver.ent]!, 0);
+  const car = h.host.spawnVehicle(kind, 32, 32, ents.team[driver.ent]!, yaw);
   door(h, driver, car);
   expect(urban.mount(driver, car)).toBe(RESULT_OK);
   h.run(900);
@@ -51,6 +53,19 @@ function parked(kind = "core:compact", lingerTicks = 0) {
     return action;
   };
   return { h, ada, bea, driver, thief, car, urban, ents, pull };
+}
+
+function exitRoute(h: Harness, car: number) {
+  const ents = h.world.ents, v = ents.vrow[car]!, def = h.reg.vehicle[ents.kind[car]!]!;
+  const frame = { x: ents.x[car]!, y: ents.y[car]!, z: ents.z[car]!, yaw: ents.vehicleYaw[v]!, pitch: ents.vehiclePitch[v]!, roll: ents.vehicleRoll[v]!,
+    qx: ents.vehicleQx[v]!, qy: ents.vehicleQy[v]!, qz: ents.vehicleQz[v]!, qw: ents.vehicleQw[v]! };
+  const route = jackExitPath(def, def.seats[0]!, frame);
+  const point = (local: ArrayLike<number>) => {
+    const out = new Float64Array(3);
+    vehiclePoint(frame, local, out);
+    return { x: out[0]!, y: out[1]!, z: out[2]! };
+  };
+  return { sill: point(route.sill), release: point(route.release), landing: point(route.landing) };
 }
 
 function pressE(h: Harness, player: number): void {
@@ -137,6 +152,39 @@ test("a body entering the outside approach stops the pull at commit", () => {
     ents.setPosition(h.client(bystander)!.ent, 48, 0, 48);
     door(h, thief, car);
     expect(urban.mount(thief, car)).toBe(RESULT_COOLDOWN);
+  } finally { h.host.shutdown(); }
+});
+
+test("a rearward landing must stay clear from approach through commit", () => {
+  const { h, driver, thief, car, ents, urban, pull } = parked("core:compact", 0, Math.PI / 4);
+  try {
+    const { landing } = exitRoute(h, car);
+    const other = h.host.spawnCreature("core:civilian", landing.x, landing.z, 1);
+    expect(urban.mount(thief, car)).toBe(RESULT_OBSTRUCTED);
+    expect(driver.drive).toBe(car);
+    ents.setPosition(other, 44, 0, 44);
+    const action = pull();
+    while (h.world.tick < action.dueAt - 1) h.server.tick();
+    ents.setPosition(other, landing.x, landing.y, landing.z);
+    h.server.tick();
+    expect(driver.drive).toBe(car);
+    expect(urban.occupancy.pending(thief.pid)).toBeNull();
+    expect(ents.seatSlot[thief.ent]).toBe(0);
+  } finally { h.host.shutdown(); }
+});
+
+test("a bystander directly outside the thrower leaves the rearward throw clear", () => {
+  const { h, driver, thief, car, ents, pull } = parked();
+  try {
+    const seat = h.reg.vehicle[ents.kind[car]!]!.seats[0]!, x = ents.x[car]!, z = ents.z[car]!;
+    ents.setPosition(thief.ent, x + seat.entry[0] + .15, 0, z + seat.entry[2] + .85);
+    const other = h.host.spawnCreature("core:civilian", x + seat.entry[0] + 1.1, z + seat.entry[2], 1);
+    expect(other).toBeGreaterThanOrEqual(0);
+    const action = pull();
+    while (h.world.tick < action.dueAt + 8) h.server.tick();
+    expect(ents.seatSlot[driver.ent]).toBe(DOOR_SLOT);
+    h.server.tick();
+    expect(h.host.falls.isDown(driver.ent)).toBe(true);
   } finally { h.host.shutdown(); }
 });
 
@@ -376,7 +424,7 @@ test("a passenger can fire during a pull on the driver", () => {
 });
 
 for (const end of ["ragdoll", "topple", "stumble"] as const) {
-  test(`the driver leaves the door on its checked side with a ${end}`, () => {
+  test(`the driver falls toward the rear on the door side with a ${end}`, () => {
     const { h, driver, thief, car, urban, ents, pull } = parked();
     try {
       h.host.setSetting("Knockdowns", String(end !== "stumble"));
@@ -384,9 +432,16 @@ for (const end of ["ragdoll", "topple", "stumble"] as const) {
       const action = pull();
       while (h.world.tick < action.dueAt + 8) h.server.tick();
       expect([ents.seatSlot[driver.ent], seatMoveOf(ents.react[driver.ent]!)]).toEqual([DOOR_SLOT, JACKED_OUT]);
+      const { landing } = exitRoute(h, car);
+      const launch = urban.onJackOut!;
+      urban.onJackOut = (...args) => {
+        expect(ents.vz[driver.ent]!).toBeLessThan(-2 * Math.abs(ents.vx[driver.ent]!));
+        return launch(...args);
+      };
       h.server.tick();
       expect([ents.seatSlot[driver.ent], urban.occupancy.occupant(ents.pid[car]!, "driver")]).toEqual([0, thief.pid]);
-      expect(ents.x[driver.ent]!).toBeGreaterThan(ents.x[car]!);
+      expect(ents.x[driver.ent]! - ents.x[car]!).toBeGreaterThan(h.reg.vehicle[ents.kind[car]!]!.spec.halfWidth);
+      expect(ents.z[driver.ent]!).toBeLessThan(ents.z[car]! - .6);
       expect(h.host.falls.isDown(driver.ent)).toBe(end === "ragdoll");
       if (end === "topple") {
         expect(h.host.falls.stats.refused).toBe(1);
@@ -394,9 +449,9 @@ for (const end of ["ragdoll", "topple", "stumble"] as const) {
       }
       if (end === "stumble") {
         expect(reactKind(ents.react[driver.ent]!)).toBe(REACT_STAGGER);
-        const out = ents.x[driver.ent]!;
         for (let i = 0; i < 20; i++) h.server.tick();
-        expect(ents.x[driver.ent]!).toBeGreaterThan(out);
+        expect(ents.x[driver.ent]!).toBeCloseTo(landing.x, 2);
+        expect(ents.z[driver.ent]!).toBeCloseTo(landing.z, 2);
         expect(ents.react[driver.ent]).toBe(0);
       }
     } finally { h.host.shutdown(); }
@@ -434,7 +489,7 @@ for (const interference of ["blocked landing", "full fall cap", "shoved car", "t
     try {
       const e = driver.ent, seat = h.reg.vehicle[ents.kind[car]!]!.seats[0]!, action = pull();
       while (h.world.tick < action.dueAt + (interference === "full fall cap" ? 8 : 2)) h.server.tick();
-      const from = ents.x[e]!, x = ents.x[car]!, z = ents.z[car]!, end = x + seat.entry[0] + 1.1;
+      const from = ents.x[e]!, x = ents.x[car]!, z = ents.z[car]!, { landing, sill } = exitRoute(h, car);
       if (interference === "shot driver") {
         const launch = urban.onJackOut!;
         urban.onJackOut = (...args) => {
@@ -455,8 +510,8 @@ for (const interference of ["blocked landing", "full fall cap", "shoved car", "t
             return result;
           };
         }
-        const wall = h.reg.index.get("core:wall")!, at = interference === "blocked doorway" ? x + seat.entry[0] : end;
-        h.world.structs.add(wall, at, h.reg.halfY[wall]!, z + seat.entry[2], 16384, 0, h.reg.maxHp[wall]!);
+        const wall = h.reg.index.get("core:wall")!, at = interference === "blocked doorway" ? sill : landing;
+        h.world.structs.add(wall, at.x, h.reg.halfY[wall]!, at.z, 0, 0, h.reg.maxHp[wall]!);
       } else if (interference === "shoved car") ents.setPosition(car, x - .7, ents.y[car]!, z);
       else if (interference === "tipping car") ents.vehiclePitchRate[ents.vrow[car]!] = .4;
       else if (interference === "shot driver" || interference === "struck car") shot(h, interference === "shot driver" ? e : car, 4);
@@ -471,7 +526,7 @@ for (const interference of ["blocked landing", "full fall cap", "shoved car", "t
         expect(reactKind(ents.react[e]!)).toBe(REACT_FALL);
         expect(h.host.falls.stats.refused).toBe(1);
         expect(Math.abs(ents.x[e]! - from)).toBeLessThan(.32);
-        expect(end - ents.x[e]!).toBeGreaterThan(.55);
+        expect(ents.z[e]! - landing.z).toBeGreaterThan(.55);
       } else {
         expect(h.host.falls.isDown(e)).toBe(true);
         if (interference === "shoved car" || interference === "struck car" || interference === "tipping car") {
@@ -485,11 +540,11 @@ for (const interference of ["blocked landing", "full fall cap", "shoved car", "t
   });
 }
 
-test("a clear doorway is swept again when a bystander steps into it", () => {
+test("a clear rearward pull is swept again when a bystander steps into it", () => {
   const { h, driver, car, ents, pull } = parked();
   const sweeps = spyOn(Seating.prototype, "corridor");
   try {
-    const action = pull(), seat = h.reg.vehicle[ents.kind[car]!]!.seats[0]!;
+    const action = pull(), { release } = exitRoute(h, car);
     const bystander = h.host.spawnCreature("core:civilian", 42, 32, 1);
     expect(bystander).toBeGreaterThanOrEqual(0);
     while (h.world.tick < action.dueAt + 2) h.server.tick();
@@ -498,7 +553,7 @@ test("a clear doorway is swept again when a bystander steps into it", () => {
     h.server.tick();
     expect(sweeps).toHaveBeenCalledTimes(0);
     expect(ents.seatSlot[driver.ent]).toBe(DOOR_SLOT);
-    ents.setPosition(bystander, ents.x[car]! + seat.entry[0], 0, ents.z[car]! + seat.entry[2]);
+    ents.setPosition(bystander, release.x, release.y, release.z);
     h.server.tick();
     expect(sweeps).toHaveBeenCalled();
     expect(h.host.falls.isDown(driver.ent)).toBe(true);
@@ -508,8 +563,8 @@ test("a clear doorway is swept again when a bystander steps into it", () => {
 test("a parked car turning its bumper into the landing releases the driver", () => {
   const { h, driver, car, ents, pull } = parked();
   try {
-    const seat = h.reg.vehicle[ents.kind[car]!]!.seats[0]!, end = ents.x[car]! + seat.entry[0] + 1.1;
-    const other = h.host.spawnVehicle("core:compact", end + 1.7, ents.z[car]! + seat.entry[2]);
+    const { landing } = exitRoute(h, car);
+    const other = h.host.spawnVehicle("core:compact", landing.x + 1.7, landing.z);
     expect(other).toBeGreaterThanOrEqual(0);
     const action = pull();
     while (h.world.tick < action.dueAt + 2) h.server.tick();
@@ -574,19 +629,19 @@ test("a stumbling driver stops on this side of a wall built during the stumble",
   const { h, driver, car, ents, pull } = parked();
   try {
     h.host.setSetting("Knockdowns", "false");
-    const action = pull(), e = driver.ent, seat = h.reg.vehicle[ents.kind[car]!]!.seats[0]!;
+    const action = pull(), e = driver.ent, { landing } = exitRoute(h, car);
     while (h.world.tick < action.dueAt + 12) h.server.tick();
     expect(reactKind(ents.react[e]!)).toBe(REACT_STAGGER);
     const x = ents.x[e]!, z = ents.z[e]!, move = h.reg.move[ents.kind[e]!]!;
-    const wall = h.reg.index.get("core:wall")!, end = ents.x[car]! + seat.entry[0] + 1.1;
-    h.world.structs.add(wall, end + h.reg.halfX[wall]!, h.reg.halfY[wall]!, z, 0, 0, h.reg.maxHp[wall]!);
+    const wall = h.reg.index.get("core:wall")!;
+    h.world.structs.add(wall, landing.x, h.reg.halfY[wall]!, landing.z - h.reg.halfZ[wall]!, 0, 0, h.reg.maxHp[wall]!);
     while (h.world.tick < action.dueAt + 29) {
       h.server.tick();
       expect(capsuleFree(h.world, ents.x[e]!, ents.y[e]!, ents.z[e]!, move.radius, move.height)).toBe(true);
     }
-    expect(ents.x[e]!).toBeGreaterThanOrEqual(x - .05);
-    expect(ents.x[e]!).toBeLessThan(end - move.radius + .03);
-    expect(Math.abs(ents.z[e]! - z)).toBeLessThan(.1);
+    expect(ents.z[e]!).toBeLessThan(z - .10);
+    expect(ents.z[e]!).toBeGreaterThan(landing.z + move.radius - .03);
+    expect(Math.abs(ents.x[e]! - x)).toBeLessThan(.30);
     expect(ents.react[e]).toBe(0);
   } finally { h.host.shutdown(); }
 });
