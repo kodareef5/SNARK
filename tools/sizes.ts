@@ -25,9 +25,11 @@ const MB = 1024 * KB;
  * for 1,039. It was 1,088 KB until building's pieces and the Vegas orb came (planning/workstreams/first-download.md):
  * Miami's client waits for 1,098. It was 1,104 KB until the soul ball's cast and digitize came
  * (planning/workstreams/soul-show.md), and 1,112 KB until the live tuning, the flight suit's rows and the turret family
- * came on 11-29: Miami's client waits for 1,115. The rest are waste the build can always avoid.
+ * came on 11-29: Miami's client waits for 1,115. It was 1,120 KB until every shot was drawn from its barrel
+ * (planning/workstreams/shots.md): Miami's client waits for 1,125, and a study of the first frame is to follow. The rest
+ * are waste the build can always avoid.
  */
-export const FIRST_FRAME_BUDGET = 1120 * KB;
+export const FIRST_FRAME_BUDGET = 1128 * KB;
 /** The reaction curves, which a page fetches after its first frame and waits for before it joins a world. */
 export const REACTION_CURVES_BUDGET = 96 * KB;
 /** What a page that boots the renderer for one subject, the wiki's studio or the person stage, fetches before it draws. */
