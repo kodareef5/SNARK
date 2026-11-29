@@ -574,7 +574,7 @@ test("a draw or caster is marked as the one before it only where it repeats it",
 
 /** A city maker whose threads answer as the city worker does, at once on this thread, so a test's frames see each answer. */
 function inlineThreads(): ThreadedCityMaker {
-  return new ThreadedCityMaker(() => {
+  const open = (): CityThread => {
     let kinds: CityKinds | null = null;
     const thread: CityThread = {
       onmessage: null,
@@ -585,7 +585,8 @@ function inlineThreads(): ThreadedCityMaker {
       },
     };
     return thread;
-  }, 2);
+  };
+  return new ThreadedCityMaker(open, 2);
 }
 
 test("bands made on the city's threads give the same meshes as those made on the page, every chunk", () => {
