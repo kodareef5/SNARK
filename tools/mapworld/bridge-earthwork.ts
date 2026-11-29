@@ -166,7 +166,7 @@ export function gradeRoadEntrances(site: Site, entrances: readonly RoadEntrance[
       const along = (x - e.x) * e.dx + (z - e.z) * e.dz, side = Math.abs((z - e.z) * e.dx - (x - e.x) * e.dz);
       const fade = Math.min(1, (along + 8) / 4, (16 - along) / 4, (e.width / 2 + 6 - side) / 4);
       if (fade <= 0) continue;
-      let nearest = Infinity, top = -Infinity, nearTop = -Infinity;
+      let nearest = Infinity, top = -Infinity, nearTop = -Infinity, nearLow = Infinity;
       for (const p of slabs) {
         const u = ((x - p.x) * p.c - (z - p.z) * p.s) / p.stretch;
         const v = ((x - p.x) * p.s + (z - p.z) * p.c) / p.stretch;
@@ -174,11 +174,13 @@ export function gradeRoadEntrances(site: Site, entrances: readonly RoadEntrance[
         const y = p.y + .2 + v * p.grade;
         // Any slab meeting this sample's adjacent cells can define their upper road surface. This avoids
         // interpolating a low first slab under the vertical edge of the next quantised grade.
-        if (distance <= 2 * g.cell * g.cell) nearTop = Math.max(nearTop, y);
+        if (distance <= 2 * g.cell * g.cell) { nearTop = Math.max(nearTop, y); nearLow = Math.min(nearLow, y); }
         if (distance < nearest - 1e-6) { nearest = distance; top = y; }
         else if (distance <= nearest + 1e-6) top = Math.max(top, y);
       }
       top = Math.max(top, nearTop);
+      // From a slab's length in, past the first seam, no ground stands over the lowest slab round it: a body walks there.
+      if (along > 4) top = Math.min(top, nearLow);
       const old = site.ground.height[index]!, rise = top - .02 - old;
       if (rise <= 0) continue;
       if (rise > 1.25) {
