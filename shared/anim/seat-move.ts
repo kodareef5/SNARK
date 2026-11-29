@@ -149,7 +149,7 @@ export function seatMovePlace(def: VehicleDefinition, seat: Seat, word: number, 
     } else {
       const pull = ease(t * 21 / 6.6), round = ease((t * 21 - 3) / 5), enter = ease((t * 21 - 9) / 12);
       const x = grabX + (sx + side * .36 - grabX) * pull, y = grabY + (sy - .08 - grabY) * round;
-      const z = grabZ + (sz - .10 - grabZ) * round;
+      const z = grabZ + (sz - grabZ) * ease(t * 21 / 4);
       out[0] = x + (a[0] - x) * enter;
       out[1] = y + (a[1] - y) * enter - .10 * 4 * enter * (1 - enter);
       out[2] = z + (a[2] - z) * enter;
