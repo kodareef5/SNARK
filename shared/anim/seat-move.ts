@@ -1,12 +1,13 @@
-import { quatAxis, quatRotate, quatUnrotate, type Numbers } from "../math/quat.ts";
+import { quatAxis, quatCopy, quatMul, quatNlerp, quatRotate, quatUnrotate, type Numbers } from "../math/quat.ts";
 import { clamp } from "../math/scalar.ts";
 import type { Seat } from "../sim/seats.ts";
 import { vehicleRotation, type VehicleFrame } from "../sim/vehicle-frame.ts";
 import { isJetVehicle, isWheelVehicle, type VehicleDefinition } from "../sim/vehicle.ts";
 import { Pose } from "./clip.ts";
-import { B_HAND_L, B_HAND_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST, HUMAN, HUMAN_BONES } from "./human.ts";
+import { B_HAND_L, B_HAND_R, B_PROP_L, B_PROP_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST, HUMAN, HUMAN_BONES } from "./human.ts";
 import { HAUL, HELD, jackPose, OUT, WIND } from "./jack-poses.ts";
 import { fitDoorFeet, HEAD_MARGIN, headClearance, headDoorSide, reachSeatWrists } from "./seat-fit.ts";
+import { gripRotation } from "./strikes.ts";
 import { Solved, solve } from "./skeleton.ts";
 import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, heldRecoilOf, jackSettleFrom, jackSettleShare, reactAge, reactFrames, seatMoveOf, seatOffsetX, seatOffsetZ } from "./reactions.ts";
 
@@ -202,7 +203,7 @@ const windGrips: readonly GripKey[] = [
   [.54,0,.16,0,0], [.66,0,.62,.38,0], [.82,0,1,1,0], [1,0,1,1,0],
 ];
 const haulGrips: readonly GripKey[] = [
-  [0,0,1,1,0], [4,0,1,1,0], [8,0,0,0,0], [15,0,0,0,0], [19,0,0,0,.8], [21,0,0,0,1],
+  [0,0,1,1,0], [4,0,1,1,0], [6,0,.35,.9,0], [8,0,0,0,0], [15,0,0,0,0], [19,0,0,0,.8], [21,0,0,0,1],
 ];
 const weights = new Float64Array(4);
 function gripWeights(keys: readonly GripKey[], time: number): void {
@@ -215,6 +216,16 @@ function gripWeights(keys: readonly GripKey[], time: number): void {
 const driverPose = new Pose(HUMAN_BONES), driverJoints = new Solved(HUMAN_BONES);
 const pavement = new Float64Array(3), driverHips = new Float64Array(3), contacts = new Float64Array(6), handle = new Float64Array(3), wrists = new Float64Array(6);
 
+const palmTurns = new Float64Array(8), sleeveEdge = new Float64Array(3), pad = new Float64Array(3), hands = new Float64Array(8), gripping = new Float64Array(2);
+
+// The near fingers cross the jacket and the far palm cups the sleeve from below.
+const gripTurns = ([1, -1] as const).map(side => {
+  const chest = new Float64Array(4), sleeve = new Float64Array(4);
+  gripRotation(side, side * .30, .94, -.14, -side * .85, .33, .40, chest);
+  gripRotation(side > 0 ? -1 : 1, side * -.93, -.32, -.17, -side * .14, .11, .98, sleeve);
+  return [chest, sleeve] as const;
+});
+
 function driverContacts(def: VehicleDefinition, seat: Seat, side: 1 | -1, outPhase: number, carrier: VehicleFrame): void {
   jackPose(OUT, 8 * outPhase, side, driverPose);
   solve(HUMAN, driverPose, driverJoints);
@@ -222,10 +233,18 @@ function driverContacts(def: VehicleDefinition, seat: Seat, side: 1 | -1, outPha
   driverHips[1] = seat.anchor[1] - jackHeadDrop(def, seat, JACKED_OUT, outPhase, driverJoints, null, seat.anchor[1] - driverHips[1]!,
     driverHips[0]! - seat.anchor[0], driverHips[2]! - seat.anchor[2]);
   const sleeve = side > 0 ? B_UPPER_ARM_L : B_UPPER_ARM_R;
-  for (const [bone, at, x, y, z] of [[B_UPPER_CHEST,0,.06,.015,.065],[sleeve,3,.033,-.035,.018]] as const) {
+  const [jacket, cuff] = gripTurns[side > 0 ? 0 : 1]!;
+  quatMul(palmTurns, 0, driverJoints.rot, B_UPPER_CHEST * 4, jacket, 0);
+  quatMul(palmTurns, 4, driverJoints.rot, B_UPPER_CHEST * 4, cuff, 0);
+  // The sleeve rolls across the supporting palm as the driver swings past the thief.
+  quatAxis(q, 0, 0, 1, 0, side * 1.98 * ease((outPhase * 8 - 1.5) / 4));
+  quatMul(palmTurns, 4, palmTurns, 4, q, 0);
+  for (const [bone, at, x, y, z] of [[B_UPPER_CHEST,0,.10,.06,.08],[sleeve,3,.055,-.008,-.016]] as const) {
     quatRotate(driverJoints.rot, bone * 4, side * x, y, z, contacts, at);
     for (let j = 0; j < 3; j++) contacts[at+j]! += driverHips[j]! + driverJoints.pos[bone*3+j]! - driverJoints.pos[j]!;
   }
+  quatRotate(palmTurns, 4, 0, .055, 0, sleeveEdge, 0);
+  for (let j = 0; j < 3; j++) contacts[3 + j]! += sleeveEdge[j]!;
 }
 
 /** The thief bears weight through the pull and reaches from the latch to the driver and the wheel. */
@@ -235,7 +254,8 @@ export function fitSeatMove(def: VehicleDefinition, seat: Seat, carrier: Vehicle
   if (move !== JACK_WIND && move !== JACK_HAUL) return;
   const wind = move === JACK_WIND, age = reactAge(word, tick);
   doorStand(def, seat, .4, pavement, carrier);
-  pavement[2]! -= .39;
+  pavement[0]! += side * .19;
+  pavement[2]! -= .14;
   for (let j = 0; j < 3; j++) pavement[j]! += solved.pos[j]! - hips[j]!;
   const planted = wind ? ease((t - .56) / .26) : 1 - ease((21 * t - 9) / 4);
   const step = wind ? 0 : .08 * ease((21 * t - 1) / 3) * (1 - ease((21 * t - 5) / 3));
@@ -248,17 +268,27 @@ export function fitSeatMove(def: VehicleDefinition, seat: Seat, carrier: Vehicle
   for (const s of [1, -1] as const) {
     const near = s === side, wrist = s > 0 ? B_HAND_L : B_HAND_R, at = s > 0 ? 0 : 3;
     const touch = near ? latch : 0, grab = near ? chest : sleeve;
+    gripping[s > 0 ? 0 : 1] = grab;
     wrists[at] = NaN;
     if (!touch && !grab && !rim) continue;
+    const turn = s > 0 ? 0 : 4;
+    quatCopy(hands, turn, solved.rot, wrist * 4);
+    if (grab) {
+      const grip = near ? 0 : 4, prop = s > 0 ? B_PROP_L : B_PROP_R;
+      quatNlerp(hands, turn, hands, turn, palmTurns, grip, grab);
+      const offset = wrist * 3, socket = prop * 3;
+      for (let j = 0; j < 3; j++) pad[j] = (rest[socket + j]! - rest[offset + j]!) * (scale?.[offset + j] ?? 1);
+      quatRotate(hands, turn, pad[0]!, pad[1]!, pad[2]!, pad, 0);
+    }
     for (let j = 0; j < 3; j++) {
       const place = hips[j]! + solved.pos[wrist * 3 + j]! - solved.pos[j]!;
       let target = place + (handle[j]! - place) * touch;
-      target += (contacts[(near ? 0 : 3) + j]! - target) * grab;
+      if (grab) target += (contacts[(near ? 0 : 3) + j]! - pad[j]! - target) * grab;
       target += (wheel[at + j]! - target) * rim;
       wrists[at + j] = solved.pos[j]! - hips[j]! + target;
     }
   }
-  reachSeatWrists(pose, solved, rest, scale, wrists);
+  reachSeatWrists(pose, solved, rest, scale, wrists, hands, gripping);
 }
 
 /** The capsule keeps its roof margin while under the rail, then the driver can unfold outside it. */
