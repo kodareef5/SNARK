@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
-import { DRAW_SKINNED } from "../../client/core/render/packet.ts";
 import { slopeKind } from "../../content/slopes.ts";
 import { dress } from "../../server/commands/combat.ts";
 import { ZONE_NONE } from "../../shared/anim/human.ts";
@@ -340,10 +339,9 @@ test("a sloped piece takes a blast by its nearest part, not by the air its box h
 
 test("damage to something built is saved with it, and a client is shown a blast", () => {
   const h = new Harness({}, 1, 60, { dev: true });
-  const pack = corePack();
-  const app = new App(h.join("ada", {}, { manual: true }), h.reg, pack);
-  let packet = app.frame(0, 1280, 720);
-  const run = (ms: number): void => h.run(ms, (now) => (packet = app.frame(now, 1280, 720)));
+  const app = new App(h.join("ada", {}, { manual: true }), h.reg, corePack());
+  app.frame(0, 1280, 720);
+  const run = (ms: number): void => h.run(ms, (now) => void app.frame(now, 1280, 720));
   const say = (line: string): void => {
     app.session.text(line);
     run(200);
@@ -386,17 +384,15 @@ test("damage to something built is saved with it, and a client is shown a blast"
   run(400);
   app.controls.mouseButton(0, false);
   expect(h.host.projectiles.thrownCount).toBe(1);
-  const meshes = (): string[] => [...packet!.drawMesh.subarray(0, packet!.drawCount)].filter((_, d) => (packet!.drawFlags[d]! & DRAW_SKINNED) !== 0).map((m) => pack.header.meshes[m]!.id);
   app.controls.pitch = -0.6;
   run(4000);
-  // The blast is the scene's fire now, a lobe mesh and not the cube, and is out when its fire's time has run.
+  // The blast is the scene's fire, and is out when its fire's time has run.
   const fire = app.shots.fire!;
   expect(fire.alight).toBe(0);
   for (let n = 0; n < 60 && h.host.projectiles.bursts === 0; n++) run(1000 / 30);
   expect(h.host.projectiles.bursts).toBe(1);
   run(50);
-  expect([fire.alight, app.shots.blasts.length]).toEqual([1, 0]);
-  expect(meshes()).not.toContain("core:blast");
+  expect(fire.alight).toBe(1);
   run(3000);
   expect(fire.alight).toBe(0);
   expect(structs.chunks[chunk]!.kind[ref & 0xffff] === 0 || structs.chunks[chunk]!.hp[ref & 0xffff]! < 9900).toBe(true);

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
 import { DRAW_SKINNED } from "../../client/core/render/packet.ts";
 import { RemoteSample, type ClientSession, type CombatEvent } from "../../client/core/session.ts";
-import { TRACER_MS } from "../../client/core/shots.ts";
+import { TRACER_MS } from "../../client/core/tracer.ts";
 import { KEY_ACTION, KEY_AMMO } from "../../client/core/ui/hud.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { corePack } from "../fixtures/pack.ts";

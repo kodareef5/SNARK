@@ -9,7 +9,8 @@ import type { Characters } from "../../client/core/render/characters.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
 import { ClientSession, RemoteSample } from "../../client/core/session.ts";
 import { AWAIT_MS, Shots } from "../../client/core/shots.ts";
-import { SOURCE_BODY, type ShotSource } from "../../client/core/emitters.ts";
+import { SOURCE_BODY, SOURCE_MOUNT, type Emitter, type ShotSource } from "../../client/core/emitters.ts";
+import { PLASMA_CATCH_MS } from "../../client/core/plasma-flight.ts";
 import { HELD_MUZZLE, HELD_VENT } from "../../shared/content/kinds/weapons.ts";
 import { ZONE_NONE } from "../../shared/anim/human.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -162,14 +163,16 @@ test("a told rocket is flown ahead by its age, and its fire is told when it left
   expect(c.session.events.length).toBe(0);
 });
 
-test("a rocket told as it leaves flashes its launcher, ahead of the eye", () => {
+test("a rocket told as it leaves, its launcher not drawn, flashes at a hand point by the eye", () => {
   const c = client();
   c.send(rocket(3, 1));
   c.shots.absorb(c.session, c.world, 100);
   const [mx, my, mz, , , vz, dx, dy, dz, seed, own] = c.fire.of("launch")[0]!;
   expect([dx, own]).toEqual([0, 0]);
   expect([dy, dz]).toEqual([expect.closeTo(0, 3), expect.closeTo(1, 6)]);
-  expect([mx, mz! > 100.5, my! < 20, vz! < 100]).toEqual([100, true, true, true]);
+  // 0.75 m ahead of the eye, 0.12 to its right and 0.2 below: never at the face.
+  expect([mx, my, mz]).toEqual([expect.closeTo(99.88, 3), expect.closeTo(19.8, 3), expect.closeTo(100.75, 3)]);
+  expect(vz!).toBeLessThan(100);
   expect(seed).toBe(blastSeed(0, 100, 20, 100));
 });
 
@@ -352,14 +355,12 @@ test("every blast reaches the fire, with one seed for the same round and place",
   const first = a.fire.of("burst")[0]!;
   expect(first[10]).toBe(blastSeed(17, first[1]!, first[2]!, first[3]!));
   expect(a.fire.of("burst").map((x) => x[0])).toEqual([reg.burstLook[ROCKET]!, reg.burstLook[GRENADE]!, reg.burstLook[ROCKET]!]);
-  // With the fire drawn, the old cube is not.
-  expect(a.shots.blasts.length).toBe(0);
-  // Without it, the cube stands in.
+  // A client with no fire takes the blast and draws nothing for it.
   const bare = client();
   bare.shots.fire = null;
   bare.send(blast(0, 60, 0, 61, GRENADE));
   bare.shots.absorb(bare.session, bare.world, 40);
-  expect(bare.shots.blasts.map((x) => x.radius)).toEqual([6]);
+  expect([bare.session.events.length, bare.shots.bursts.length]).toEqual([0, 0]);
 });
 
 test("a flying rocket's fire is told each frame where its tail is drawn", () => {
@@ -394,4 +395,109 @@ test("a downward Tek bolt leaves its own turret and stops at a different structu
   run(c, 17, 100);
   expect(bolt.waits).toBeGreaterThan(0);
   expect(bolt.y).toBeCloseTo(6.5, 2);
+});
+
+const TEK = reg.index.get("core:bolt_tek_turret")!;
+/** A Tek turret's bolt told as the server tells it: number `id`, from its structure `ref` at (100, 12, 100), straight down or level north. */
+const tekBolt = (id: number, age: number, ref: number, down = true) => (w: BitWriter): void => {
+  w.u8(EVENT_ROCKET);
+  packBolt(100, 12, 100, 0, down ? -1 : 0, down ? 0 : 1, packed, 0);
+  writeRocket(w, packed, 0, TEK, id, age, false, ref);
+};
+
+/** A client with a Tek turret over a wall whose top is `drop` metres under its barrel, and the turret's emitter: its lens is 30 cm south of where its bolts' lines start. */
+function turret(drop: number) {
+  const c = client(), lens = [100, 12, 99.7], calls: string[] = [], sources: ShotSource[] = [];
+  const ref = c.world.structs.add(c.world.kind("core:turret_tek"), 100, 12, 100, 0, 0, 1000);
+  c.world.structs.add(c.world.kind("core:wall"), 100, 12 - drop - 1.5, 100, 0, 0, 1000);
+  const head: Emitter = {
+    fired: (source, dx, dy, dz) => {
+      calls.push(`fired ${Math.round(dx)} ${Math.round(dy)} ${Math.round(dz)}`);
+      sources.push({ ...source });
+    },
+    firedFrom: (_source, _which, out, axis) => {
+      calls.push("firedFrom");
+      for (let k = 0; k < 3; k++) out[k] = lens[k]!;
+      if (axis) [axis[0], axis[1], axis[2]] = [0, -1, 0];
+      return true;
+    },
+  };
+  c.shots.emitFrom(SOURCE_MOUNT, head, [TEK]);
+  const drawn: number[][] = [], bolt = corePack().meshIndex.get("core:plasma_bolt")!;
+  const bodies = { loose: (_p: FramePacket, mesh: number, x: number, y: number, z: number) => (mesh === bolt && drawn.push([x, y, z]), true), poseLoose: () => {}, ownRounds: -1 } as unknown as Characters;
+  const cam = { x: 0, y: 0, z: 0, fovY: 1.2217, zoom: 1, boxVisible: () => true } as unknown as Camera;
+  /** A frame at `ms`, and where it drew the bolt's head. */
+  const frame = (ms: number): number[] | undefined => {
+    c.shots.absorb(c.session, c.world, ms);
+    c.shots.step(c.world, null, 1000 + ms / TICK_MS, ms);
+    drawn.length = 0;
+    c.shots.draw(bodies, {} as FramePacket, cam, 1000 + ms / TICK_MS);
+    return drawn[0];
+  };
+  return { ...c, ref, lens, calls, sources, frame };
+}
+
+test("a mounted round seen to leave tells its emitter, which turns before its muzzle is asked for", () => {
+  const c = turret(6);
+  c.send(tekBolt(7, 0, c.ref));
+  c.frame(0);
+  expect(c.calls.slice(0, 2)).toEqual(["fired 0 -1 0", "firedFrom"]);
+  expect(c.calls.filter((call) => call.startsWith("fired ")).length).toBe(1);
+  expect(c.sources[0]).toEqual({ kind: SOURCE_MOUNT, id: c.ref, own: false, ammo: TEK, x: 100, y: 12, z: 100 });
+  // Its bolt and its flash leave the lens.
+  const bolt = c.shots.flying[0]!;
+  expect([bolt.bore!.posed, bolt.bore!.mz]).toEqual([true, 99.7]);
+  expect(c.shots.flashes.map((f) => [f.x, f.y, f.z])).toEqual([c.lens]);
+});
+
+test("a mounted round told late does not leave its lens again: no flash, and it is drawn on its line", () => {
+  const c = turret(6);
+  c.send(tekBolt(7, 20, c.ref, false));
+  const head = c.frame(0)!;
+  expect(c.calls).toEqual([]);
+  expect([c.shots.flashes.length, c.shots.flying.length, c.shots.flying[0]!.bore]).toEqual([0, 1, null]);
+  // Twenty ticks at 120 m/s: 80 m along its line already, on it, and nowhere near the lens.
+  expect([head[0], head[1], head[2]! > 175]).toEqual([expect.closeTo(100, 1), expect.closeTo(12, 1), true]);
+  expect(c.fire.of("launch").length).toBe(0);
+});
+
+test("a posed bolt that ends in its first tick still flies to its end before its blast shows", () => {
+  const c = turret(3);
+  // The server's word of the bolt and of its blast come together: it ended 3 m out, a tick's flight.
+  c.send(tekBolt(7, 0, c.ref));
+  c.send(blast(7, 100, 9, 100, TEK, SURFACE_BUILT));
+  let head = c.frame(0);
+  expect([c.shots.flying.length, c.fire.of("burst").length, c.shots.bursts.length]).toEqual([0, 0, 0]);
+  // Its picture leaves the lens at its own 120 m/s and is seen on its way down.
+  expect(head![1]!).toBeGreaterThan(11.8);
+  head = c.frame(16);
+  expect([head![1]! < 11, head![1]! > 9, c.fire.of("burst").length]).toEqual([true, true, 0]);
+  // 3 m takes it 25 ms: then the blast is drawn, and the bolt is not.
+  head = c.frame(33);
+  expect([head, c.fire.of("burst").length, c.shots.bursts.length]).toEqual([undefined, 1, 1]);
+  expect(c.fire.of("burst")[0]![11]).toBe(33);
+});
+
+test("a blast never waits longer for its bolt than the bolt's picture takes to catch its flight", () => {
+  const c = turret(60);
+  c.send(tekBolt(7, 0, c.ref));
+  c.frame(0);
+  // Its blast is told 50 m down its line, half a second's flight, a moment after it left.
+  c.send(blast(7, 100, -38, 100, TEK));
+  c.frame(16);
+  expect(c.fire.of("burst").length).toBe(0);
+  c.frame(PLASMA_CATCH_MS - 1);
+  expect(c.fire.of("burst").length).toBe(0);
+  c.frame(PLASMA_CATCH_MS);
+  expect(c.fire.of("burst").length).toBe(1);
+});
+
+test("an energy blast draws its round's burst as wide as it harms, and a rocket's blast draws none", () => {
+  const c = turret(6), burst = corePack().meshIndex.get("core:plasma_burst")!;
+  c.send(blast(0, 100, 20, 125, TEK));
+  c.send(blast(0, 100, 20, 140, ROCKET));
+  c.frame(0);
+  expect(c.fire.of("burst").map((b) => b[0])).toEqual([reg.burstLook[TEK]!, reg.burstLook[ROCKET]!]);
+  // The burst's mesh is a metre across: twice the blast's 3 m radius.
+  expect(c.shots.bursts).toEqual([{ x: 100, y: 20, z: 125, born: 0, mesh: burst, size: 2 * reg.ammoBlast[TEK]! }]);
 });

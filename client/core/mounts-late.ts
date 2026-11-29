@@ -23,7 +23,8 @@ import { MOUNTS_CODE, MOUNTS_NEAR, type MountsApp } from "./mounts-load.ts";
 import { ROW_NUMBERS, takeRows } from "./mounts-told.ts";
 import { MountPass, pivotOf } from "./render/passes/mounts.ts";
 import type { Scene } from "./render/scene.ts";
-import { FLASH_MS, FLASH_SIZE, TRACER_MS, type ShotLines, type Tracer } from "./shots.ts";
+import { FLASH_MS, type ShotLines, type Tracer } from "./shots.ts";
+import { TRACER_MS, streak } from "./tracer.ts";
 import type { Camera } from "./render/camera.ts";
 import type { Characters } from "./render/characters.ts";
 import type { FramePacket } from "./render/packet.ts";
@@ -32,16 +33,23 @@ import type { ClientSession, RemoteSample } from "./session.ts";
 import { MountSounds, type MountsHeard } from "./sound/mounts.ts";
 import type { Sounds } from "./sound/sounds.ts";
 
-/** Mounts' tracers, kept apart from the players' MAX_TRACERS: the first `count`, each flashing at its start. */
+/** Metres long a mount's muzzle flash is, a rifle round's, and its share of that across. */
+const MOUNT_FLASH = 0.34;
+const MOUNT_FLASH_WIDE = 0.6;
+const span = [0, 0];
+
+/** Mounts' streaks, kept apart from the players': the first `count`, each flashing at its start along its line. */
 export class MountLines implements ShotLines {
   readonly ring: (Tracer & { born: number; far: number })[] = [];
   count = 0;
 
-  draw(ch: Characters, p: FramePacket, cam: Camera, tracer: number, blast: number, now: number): void {
+  draw(ch: Characters, p: FramePacket, cam: Camera, tracer: number, flash: number, now: number): void {
     for (let i = 0; i < this.count; i++) {
-      const t = this.ring[i]!, x = t.x - cam.x, y = t.y - cam.y, z = t.z - cam.z;
-      if (now - t.born < FLASH_MS && blast >= 0 && !ch.loose(p, blast, x, y, z, 0, 0, 1, FLASH_SIZE, FLASH_SIZE)) return;
-      if (now < t.until && !ch.loose(p, tracer, x, y, z, t.dx, t.dy, t.dz, t.length)) return;
+      const t = this.ring[i]!, x = t.x - cam.x, y = t.y - cam.y, z = t.z - cam.z, age = now - t.born;
+      if (age < FLASH_MS && flash >= 0 && !ch.loose(p, flash, x, y, z, t.dx, t.dy, t.dz, MOUNT_FLASH, MOUNT_FLASH * MOUNT_FLASH_WIDE)) return;
+      if (!streak(t.length, age, span)) continue;
+      const tail = span[0]!;
+      if (!ch.loose(p, tracer, x + t.dx * tail, y + t.dy * tail, z + t.dz * tail, t.dx, t.dy, t.dz, span[1]! - tail)) return;
     }
   }
 }

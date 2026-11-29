@@ -6,16 +6,17 @@ import { Assets } from "./assets/assets.ts";
 import type { ItemDef } from "../../shared/content/defs.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
-import { HELD_MUZZLE, HELD_VENT } from "../../shared/content/kinds/weapons.ts";
+import { BURST_LOOKS, HELD_MUZZLE, HELD_VENT } from "../../shared/content/kinds/weapons.ts";
+import { handleIndex } from "../../shared/ids.ts";
 import { EVENT_BLAST, EVENT_ROCKET, EVENT_SHOT } from "../../shared/net/protocol.ts";
-import { blastSeed } from "../../shared/net/rockets.ts";
+import { SURFACE_AIR, SURFACE_BODY, SURFACE_BUILT, SURFACE_GROUND, SURFACE_VEHICLE, SURFACE_WATER, blastSeed } from "../../shared/net/rockets.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { STANCE_STAND, stanceHeight } from "../../shared/sim/character.ts";
 import { FLIGHT_TICKS, HITSCAN_RANGE, WATER_SPEED, flyEnd, flyStep, launchSpeed, piece, type Flight } from "../../shared/sim/projectiles.ts";
 import { TICK_DT, TICK_RATE } from "../../shared/coords.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { Heightfield } from "../../shared/world/heightfield.ts";
-import { HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayBox, rayHit } from "../../shared/world/ray.ts";
+import { HIT_NONE, HIT_NODE, HIT_STRUCTURE, castWorld, rayBox, rayHit } from "../../shared/world/ray.ts";
 import { bodyAlong, seaHere } from "../../shared/world/water.ts";
 import { shotDir } from "../../shared/sim/aim.ts";
 import { shotRays } from "../../shared/content/registry.ts";
@@ -27,18 +28,20 @@ import type { FramePacket } from "./render/packet.ts";
 import { SOURCE_BODY, SOURCE_MOUNT, type Emitter, type ShotSource } from "./emitters.ts";
 import { PLASMA_CATCH_MS, PLASMA_FAR, boreFrom, plasmaSegment, type PlasmaBore } from "./plasma-flight.ts";
 import type { ShotEnd } from "./occasions.ts";
-import type { ClientSession, RemoteSample } from "./session.ts";
+import type { ClientSession, CombatEvent, RemoteSample } from "./session.ts";
+import { TRACER_MS, crossMs, streak, streakWide } from "./tracer.ts";
 import { MAX_VIEW } from "../../shared/net/view.ts";
 import { FIELDS_SEEN, type FieldsSeen } from "./fields-seen.ts";
 
-export const TRACER_MS = 90;
-export const BLAST_MS = 220;
 /**
- * A round from a gun flashes at the muzzle, unless its gun has a silencer: others see "no muzzle flash" (Silencer
- * Attachment). The flash is the blast's cube at this many metres across, for FLASH_MS (ours).
+ * A round from a gun flashes at the muzzle for this long, unless its gun has a silencer: others see "no muzzle flash"
+ * (Silencer Attachment). The flash is its round's `ammo.flash` metres long, this share of that across (a shot of
+ * pellets' this), and shrinks by this share as it lives.
  */
 export const FLASH_MS = 50;
-export const FLASH_SIZE = 0.14;
+const FLASH_WIDE = 0.6;
+const FLASH_WIDE_PELLETS = 0.85;
+const FLASH_SHRINK = 0.45;
 /** A bolt of light (ammo.bolt): its flash and its burst, in milliseconds and in metres across at a size of 1, and its tail's length. */
 export const BOLT_FLASH_MS = 80;
 export const BOLT_BURST_MS = 160;
@@ -59,13 +62,26 @@ const SHOOTER = 1;
 const NEAR_CELL = 8;
 const NEAR_CELLS = 2048;
 const MAX_FLYING = 256;
-/** Two shotguns' worth of pellets and a few more. */
-const MAX_TRACERS = 48;
-/** Its own shot is drawn from ahead of the eye and a little below, so it is seen to leave. Metres. */
-const AHEAD = 0.7;
-const BELOW = 0.1;
-/** Longest tracer drawn, in metres. */
-const TRACER_REACH = 300;
+/** Flashes and streaks kept at once: a tenth of a second of 500 shots a second. */
+const MAX_FLASHES = 48;
+const MAX_STREAKS = 96;
+/** A shot of many rays draws this many streaks and strikes at most, and a pellet's streak is no longer than this, in metres. */
+const PELLET_STREAKS = 6;
+const PELLET_STRIKES = 4;
+const PELLET_TAIL = 3;
+/** Metres across the tracer's mesh, and the seconds of flight a round drawn with it trails. */
+const TRACER_WIDE = 0.025;
+const STREAK_S = 0.02;
+/** Another's round whose gun is not drawn leaves a hand point: this far ahead of its eye, to its right and below. Metres. */
+const HAND_AHEAD = 0.75;
+const HAND_RIGHT = 0.12;
+const HAND_BELOW = 0.2;
+/** The viewer's own leaves this far along its shot, clear of the face. */
+const OWN_AHEAD = 2;
+/** What a struck round met, as `OnStrike` is told it: a SURFACE_ of shared/net/rockets.ts, a field's shell, or a tree or rock. */
+export const STRIKE_SHELL = 6;
+export const STRIKE_NODE = 7;
+const ENERGY = BURST_LOOKS.indexOf("energy");
 /** Metres a second a tracer is told crossing the water at: a rifle round's, about. */
 const HITSCAN_SPEED = 400;
 /** Milliseconds a round that goes off is kept, once it has met something here, for the blast that ends it. */
@@ -77,8 +93,9 @@ export const LEAVE = 8;
  * muzzle. A round just fired is already as old as the server looked back for its shooter (BOLT_BACK_MOST).
  */
 const LEFT_NOW = 16;
-/** Metres behind the eye a launcher's vent is taken to be, where its body is not drawn. */
+/** Metres behind the eye and below it a launcher's vent is taken to be, where its body is not drawn. */
 const VENT_BEHIND = 0.5;
+const VENT_BELOW = 0.1;
 /** Ticks its own round may fly with no number told: past them it was told as any round is, and ends by this client's judgement. */
 const UNTOLD_TICKS = 30;
 /** Turns a second a round with a motor rolls as it flies. */
@@ -140,11 +157,12 @@ interface Flying extends Flight {
   waits: number;
 }
 
-/** Lines of shots drawn after the players' tracers, with the tracer's and the blast's meshes (-1 for none). */
+/** Lines of shots drawn after the players' streaks, with the tracer's and the muzzle flash's meshes (-1 for none). */
 export interface ShotLines {
-  draw(ch: Characters, p: FramePacket, cam: Camera, tracer: number, blast: number, now: number): void;
+  draw(ch: Characters, p: FramePacket, cam: Camera, tracer: number, flash: number, now: number): void;
 }
 
+/** A line a streak crosses: where it starts, its unit way, its metres, and when it is over. */
 export interface Tracer {
   x: number;
   y: number;
@@ -156,6 +174,69 @@ export interface Tracer {
   until: number;
 }
 
+/**
+ * Told once, when a struck round's streak reaches its end: where that is, snapped to the face a probe found there; the
+ * unit way out of what it met, or back the way it came where that is not known; what it met and which; its ammunition;
+ * and the moment, in milliseconds. `surface` is SURFACE_GROUND, SURFACE_BUILT (`ref` the structure's), STRIKE_NODE
+ * (`ref` the tree's or rock's), SURFACE_WATER, SURFACE_BODY or SURFACE_VEHICLE (`ref` its entity's index) or
+ * STRIKE_SHELL; `ref` is -1 for the rest. A round that met nothing is not told.
+ */
+export type OnStrike = (x: number, y: number, z: number, nx: number, ny: number, nz: number, surface: number, ref: number, ammo: number, atMs: number) => void;
+
+/** A struck round's streak, from the muzzle it left to its end. Its record is used again. */
+export interface Streak extends Tracer {
+  born: number;
+  /** Where it ends. */
+  ex: number;
+  ey: number;
+  ez: number;
+  /** Metres across as modelled, and the most metres of it shown. */
+  wide: number;
+  tail: number;
+  /** What fired it: its start is put on that gun's muzzle through its first frame, and kept. */
+  source: ShotSource;
+  row: number;
+  /** When its head arrives and its strike is told, 0 for none left to tell; and what the strike says. */
+  strike: number;
+  surface: number;
+  ref: number;
+  nx: number;
+  ny: number;
+  nz: number;
+}
+
+/** A flash where a round left. It follows the gun of its `source` while that is drawn. Its record is used again. */
+export interface Flash {
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  born: number;
+  until: number;
+  mesh: number;
+  /** Metres along its way and across, and the radians it is rolled about it. */
+  long: number;
+  wide: number;
+  roll: number;
+  source: ShotSource;
+  /** A bolt of light's. */
+  bore: PlasmaBore | null;
+  row: number;
+}
+
+const newSource = (): ShotSource => ({ kind: SOURCE_BODY, id: -1, own: false, ammo: 0, x: 0, y: 0, z: 0 });
+const newFlash = (): Flash => ({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, born: 0, until: 0, mesh: -1, long: 0, wide: 0, roll: 0, source: newSource(), bore: null, row: -1 });
+const newStreak = (): Streak => ({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, length: 0, until: 0, born: 0, ex: 0, ey: 0, ez: 0, wide: 0, tail: 0, source: newSource(), row: -1, strike: 0, surface: 0, ref: -1, nx: 0, ny: 1, nz: 0 });
+
+/** A record for `live`, put last in it: one from `spare`, the oldest of `live` once that holds `most`, else a new one. */
+function take<T>(live: T[], spare: T[], most: number, make: () => T): T {
+  const t = live.length >= most ? live.shift()! : spare.pop() ?? make();
+  live.push(t);
+  return t;
+}
+
 /** The square of the sort that the cell (cx, cz) falls in: cells far apart may share one, and are then searched together. */
 function nearSquare(cx: number, cz: number): number {
   return ((cx * 73) ^ (cz * 151)) & (NEAR_CELLS - 1);
@@ -164,16 +245,23 @@ function nearSquare(cx: number, cz: number): number {
 /** Shot ends kept for small details, which find what a shot struck (client/core/occasions.ts). */
 const ENDS = 32;
 
-interface Flash { x: number; y: number; z: number; dx: number; dy: number; dz: number; born: number; until: number; mesh: number; size: number; bore?: PlasmaBore; row: number }
-
 export class Shots {
   /** Where shots lately ended, newest last: where the last piece began, its way, and when, in milliseconds. */
   readonly ends: ShotEnd[] = [];
   readonly flying: Flying[] = [];
-  readonly tracers: Tracer[] = [];
-  readonly blasts: { x: number; y: number; z: number; radius: number; born: number }[] = [];
-  /** Muzzle flashes of rounds from guns with no silencer: the blast's cube, or a bolt's own mesh at its size. */
+  /** Streaks of rounds that struck as they were fired, oldest first. */
+  readonly tracers: Streak[] = [];
+  /** Flashes of rounds from guns with no silencer, oldest first: the muzzle flash, or a bolt's own mesh at its size. */
   readonly flashes: Flash[] = [];
+  private readonly spareStreaks: Streak[] = [];
+  private readonly spareFlashes: Flash[] = [];
+  /** Told when a struck round's streak reaches what it met (shot-strikes-late.ts). */
+  onStrike: OnStrike | null = null;
+  /**
+   * What the last struck round cast or probed here met, as `OnStrike` says it, SURFACE_AIR for nothing; and for an end
+   * the server told, where: snapped to the face found there.
+   */
+  readonly met = { surface: SURFACE_AIR, ref: -1, x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0 };
   /** Where a bolt of light ended on something: its burst's mesh and size. */
   readonly bursts: { x: number; y: number; z: number; born: number; mesh: number; size: number }[] = [];
   private flashOfAmmo: Int32Array = new Int32Array(0);
@@ -184,15 +272,21 @@ export class Shots {
   /** The widest of them, which a flight's search is widened by. */
   private nearWide = 0;
   private bodiesSorted = false;
-  private blastMesh = -1;
+  /** The body the last `bodyReach` ended on: its place in the sample, -2 for the viewer's own, -1 for none. */
+  private hit = -1;
+  /** The vehicles of the sample last sorted, by their place in it. */
+  private readonly cars: number[] = [];
+  private flashMesh = -1;
   private now = 0;
+  /** Metres a pixel is wide a metre from the eye, in the frame being drawn. */
+  private pixel = 0;
   private meshOfAmmo: Int32Array = new Int32Array(0);
   private tracerMesh = -1;
   /**
    * The client's own body as last absorbed, which another's round may meet: its feet, how wide it is and how tall as it
    * stands, crouches or lies. No width while it has none in the world to meet: spectating, dead, or sat in something.
    */
-  private readonly me = { x: 0, y: 0, z: 0, r: 0, h: 0 };
+  private readonly me = { x: 0, y: 0, z: 0, r: 0, h: 0, id: 0 };
   /** A body's state as it is sent, read to find how tall it stands (`tall`). */
   private readonly posed = new AnimState();
   /** The scene's assets, once it has named them (`bind`), and every mesh a shot is drawn with: few and small, and kept asked for. */
@@ -204,7 +298,6 @@ export class Shots {
   fire: Blasts | null = null;
   /** Told where a round that is not a rocket crosses the water's surface, going at (vx, vy, vz) (water-hits.ts). */
   onWater: ((x: number, y: number, z: number, vx: number, vy: number, vz: number, ammo: number) => void) | null = null;
-  private hf: Heightfield | null = null;
   /** Who says where the gun of each kind of source is drawn (emitters.ts). `draw` puts the bodies it is given at SOURCE_BODY. */
   private readonly emitters: (Emitter | undefined)[] = [];
   /** The kind of source that fires an ammunition, by content index. None for a body's gun. */
@@ -214,9 +307,15 @@ export class Shots {
   private readonly boreAxis: [number, number, number] = [0, 0, 0];
   private readonly boltHead = [0, 0, 0];
   private readonly boltTail = [0, 0, 0];
+  private readonly span = [0, 0];
+  /** The struck round being laid, which its flash and streaks copy. */
+  private readonly shot = newSource();
   private readonly launchesToPose: Flying[] = [];
   private readonly flashesToPose: Flash[] = [];
+  private readonly streaksToPose: Streak[] = [];
   private readonly closing: { flight: Flying; distance: number; until: number }[] = [];
+  /** Blasts whose round's picture is still on its way to them, and when it arrives. */
+  private readonly late: { ev: CombatEvent; at: number }[] = [];
   private readonly vent = [0, 0, 0];
   /** Rounds kept that have met something and wait for their blast. */
   private waiting = 0;
@@ -255,15 +354,14 @@ export class Shots {
     this.flashOfAmmo = Int32Array.from(reg.defs, (d) => (d?.type === "item" && d.ammo?.bolt ? bind.own(d.id, "flash") : -1));
     this.burstOfAmmo = Int32Array.from(reg.defs, (d) => (d?.type === "item" && d.ammo?.bolt ? bind.own(d.id, "burst") : -1));
     this.tracerMesh = table.find("core:tracer");
-    this.blastMesh = table.find("core:blast");
-    this.kept = [...new Set([...this.meshOfAmmo, ...this.flashOfAmmo, ...this.burstOfAmmo, this.tracerMesh, this.blastMesh])].filter((m) => m >= 0);
+    this.flashMesh = table.find("core:muzzle_flash");
+    this.kept = [...new Set([...this.meshOfAmmo, ...this.flashOfAmmo, ...this.burstOfAmmo, this.tracerMesh, this.flashMesh])].filter((m) => m >= 0);
   }
 
   absorb(session: ClientSession, world: CollisionWorld, nowMs: number, remote: RemoteSample | null = null): void {
     this.bodiesSorted = false;
     const fields = (this.fieldsSeen = FIELDS_SEEN.of?.(session) ?? null);
     fields?.frame(session, nowMs);
-    this.hf = world.hf;
     const reg = this.reg;
     const d = this.dir;
     // Its own gun's silencer is on its own books.
@@ -280,32 +378,20 @@ export class Shots {
     me.z = own.z;
     me.r = move && session.ownHandle !== 0 && session.driving < 0 && own.seat === 0 ? reg.bodyRadius[own.kind]! : 0;
     me.h = move ? stanceHeight(move, own.stance) : 0;
+    me.id = handleIndex(session.ownHandle);
     for (const s of session.fired) {
       // Its own shot leaves along the server's ray: the same aim, cone and seed (shared/sim/aim.ts).
       const full = reg.ammoSpeed[s.ammo]!;
-      const rays = shotRays(reg, s.weapon, s.ammo);
-      if (rays > 1) {
+      if (full <= 0) {
         // A shot of many rays is laid from its aim and cone as 32-bit floats, as the server lays and sends it.
-        if (!silenced) {
-          lookDirection(s.yaw, s.pitch, d);
-          this.flash(s.x + d[0]! * AHEAD, s.y - BELOW + d[1]! * AHEAD, s.z + d[2]! * AHEAD, nowMs);
-        }
-        this.pellets(world, s.x, s.y, s.z, Math.fround(s.yaw), Math.fround(s.pitch), Math.fround(s.cone), s.seed, rays, true, nowMs, remote);
+        const rays = shotRays(reg, s.weapon, s.ammo), many = rays > 1;
+        this.fired(world, remote, nowMs, s.x, s.y, s.z, s.ammo, -1, true, silenced, s.seed, rays, many ? Math.fround(s.yaw) : s.yaw, many ? Math.fround(s.pitch) : s.pitch, many ? Math.fround(s.cone) : s.cone);
         continue;
       }
       shotDir(s.seed, 0, s.yaw, s.pitch, s.cone, d);
-      if (full <= 0) {
-        const reach = this.castTracer(world, s.x, s.y, s.z, d, true, remote, nowMs);
-        if (!silenced) this.flash(s.x + d[0]! * AHEAD, s.y - BELOW + d[1]! * AHEAD, s.z + d[2]! * AHEAD, nowMs);
-        this.line(s.x + d[0]! * AHEAD, s.y - BELOW + d[1]! * AHEAD, s.z + d[2]! * AHEAD, s.x + d[0]! * reach, s.y + d[1]! * reach, s.z + d[2]! * reach, nowMs, s.ammo);
-      } else {
-        const speed = launchSpeed(full, s.draw);
-        const wet = reg.weapon[s.weapon]?.wet ?? false;
-        // A round that goes off flies its true path from the eye, and is drawn from the muzzle onto it.
-        const rocket = reg.ammoBlast[s.ammo]! > 0;
-        if (rocket || reg.ammoBoltSize[s.ammo]! > 0) this.fly(world, s.x, s.y, s.z, d[0]! * speed, d[1]! * speed, d[2]! * speed, s.ammo, -1, silenced, nowMs, 0, wet, true, rocket);
-        else this.fly(world, s.x + d[0]! * AHEAD, s.y - BELOW + d[1]! * AHEAD, s.z + d[2]! * AHEAD, d[0]! * speed, d[1]! * speed, d[2]! * speed, s.ammo, -1, silenced, nowMs, 0, wet, true);
-      }
+      const speed = launchSpeed(full, s.draw);
+      // It flies its true path from the eye, and is drawn from its gun's muzzle onto it.
+      this.fly(world, s.x, s.y, s.z, d[0]! * speed, d[1]! * speed, d[2]! * speed, s.ammo, -1, silenced, nowMs, 0, reg.weapon[s.weapon]?.wet ?? false, true, reg.ammoBlast[s.ammo]! > 0);
     }
     session.fired.length = 0;
     // Shot and blast events are taken here. The rest stay for Feedback.absorb.
@@ -313,14 +399,10 @@ export class Shots {
     let kept = 0;
     for (const ev of events) {
       if (ev.kind === EVENT_BLAST) {
-        // Its round ends here, wherever this client had flown it to.
-        if (ev.id !== 0) this.finish(ev.id, nowMs);
-        fields?.blast(ev.x, ev.y, ev.z, ev.far, nowMs);
-        if (this.fire) this.fire.burst(reg.burstLook[ev.item] ?? 0, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, ev.far, ev.surface, ev.made, blastSeed(ev.id, ev.x, ev.y, ev.z), nowMs);
-        else {
-          if (this.blasts.length >= MAX_TRACERS) this.blasts.shift();
-          this.blasts.push({ x: ev.x, y: ev.y, z: ev.z, radius: ev.far, born: nowMs });
-        }
+        // Its round ends here, wherever this client had flown it to. A bolt's picture may still be on its way: its blast waits for it.
+        const at = ev.id !== 0 ? this.finish(ev.id, ev.x, ev.y, ev.z, nowMs) : nowMs;
+        if (at > nowMs) this.late.push({ ev, at });
+        else this.blast(ev, nowMs);
         continue;
       }
       if (ev.kind === EVENT_ROCKET) {
@@ -332,27 +414,180 @@ export class Shots {
         continue;
       }
       if (ev.flies) this.fly(world, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, ev.item, ev.back, ev.silenced, nowMs, ev.far, ev.wet ?? false, ev.mine ?? false, false, 0, ev.shooter);
-      else if (ev.rays > 1) {
-        // The first ray's way stands for the muzzle's, as a silencer hides the flash of any shot.
-        if (!ev.silenced) {
-          lookDirection(ev.vx, ev.vy, d);
-          this.flash(ev.x + d[0]! * AHEAD, ev.y - BELOW + d[1]! * AHEAD, ev.z + d[2]! * AHEAD, nowMs);
-        }
-        this.pellets(world, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, ev.seed, ev.rays, false, nowMs, remote);
-      } else {
-        if (!ev.silenced) {
-          const dx = ev.vx - ev.x;
-          const dy = ev.vy - ev.y;
-          const dz = ev.vz - ev.z;
-          const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-          const k = l > AHEAD ? AHEAD / l : 0;
-          this.flash(ev.x + dx * k, ev.y - BELOW + dy * k, ev.z + dz * k, nowMs);
-        }
-        this.terminalContact(world, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, nowMs);
-        this.line(ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, nowMs, ev.item);
-      }
+      else this.fired(world, remote, nowMs, ev.x, ev.y, ev.z, ev.item, ev.shooter ?? -1, ev.mine ?? false, ev.silenced, ev.seed, ev.rays > 1 ? ev.rays : 0, ev.vx, ev.vy, ev.vz);
     }
     events.length = kept;
+  }
+
+  /** A blast is drawn: by the fire, and one of the energy look as its round's burst too, as wide as it harms. */
+  private blast(ev: CombatEvent, nowMs: number): void {
+    const look = this.reg.burstLook[ev.item] ?? 0, burst = this.burstOfAmmo[ev.item] ?? -1;
+    this.fieldsSeen?.blast(ev.x, ev.y, ev.z, ev.far, nowMs);
+    this.fire?.burst(look, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, ev.far, ev.surface, ev.made, blastSeed(ev.id, ev.x, ev.y, ev.z), nowMs);
+    if (look === ENERGY && burst >= 0) this.burst(ev.x, ev.y, ev.z, nowMs, burst, 2 * ev.far);
+  }
+
+  private burst(x: number, y: number, z: number, born: number, mesh: number, size: number): void {
+    if (this.bursts.length >= MAX_BURSTS) this.bursts.shift();
+    this.bursts.push({ x, y, z, born, mesh, size });
+  }
+
+  /**
+   * A shot that struck in the tick it was fired: its flash, a streak for each ray it draws, and the strike each will
+   * tell. With `rays`, each is laid from `seed` about the aim (a, b) within the cone `c`, and cast here; with none,
+   * the server told where its one ray ended, (a, b, c).
+   */
+  private fired(world: CollisionWorld, remote: RemoteSample | null, nowMs: number, x: number, y: number, z: number, ammo: number, shooter: number, own: boolean, silenced: boolean, seed: number, rays: number, a: number, b: number, c: number): void {
+    const d = this.dir, m = this.met, from = this.muzzle, axis = this.boreAxis, lines = this.tracers, s = this.shot;
+    const long = this.reg.ammoFlash[ammo]!;
+    s.kind = this.sourceOfAmmo[ammo] ?? SOURCE_BODY;
+    s.id = shooter;
+    s.own = own;
+    s.ammo = ammo;
+    s.x = x;
+    s.y = y;
+    s.z = z;
+    // Pistols, rifles and a cannon by their flash; a pellet is thinner than any.
+    const wide = rays > 1 ? 0.015 : long < 0.18 ? 0.02 : long > 0.45 ? 0.04 : TRACER_WIDE;
+    let strikes = PELLET_STRIKES;
+    for (let k = 0; k < (rays || 1); k++) {
+      let length = 0;
+      if (rays === 0) {
+        this.terminalContact(world, x, y, z, a, b, c, nowMs);
+        d[0] = m.x - x;
+        d[1] = m.y - y;
+        d[2] = m.z - z;
+        length = Math.hypot(d[0], d[1], d[2]);
+        if (!(length > 0.01)) return;
+        d[0] /= length;
+        d[1] /= length;
+        d[2] /= length;
+        if (m.surface === SURFACE_AIR) this.probeBody(remote, own, d[0], d[1], d[2], length);
+      } else {
+        shotDir(seed, k, a, b, c, d);
+        if (k < PELLET_STREAKS) {
+          length = this.castTracer(world, x, y, z, d, own, remote, nowMs);
+          const body = this.bodyReach(own, !own, x, z, x, y, z, d[0]!, d[1]!, d[2]!, length, remote);
+          if (body < length) {
+            length = body;
+            this.metBody(remote, d[0]!, d[1]!, d[2]!);
+          }
+        }
+      }
+      const dx = d[0]!, dy = d[1]!, dz = d[2]!;
+      this.ended(x, y, z, dx, dy, dz, nowMs);
+      // The rest of a shot's rays are not drawn.
+      if (k >= PELLET_STREAKS) continue;
+      // Water stops a round fired from above it, as the server stops it: a told end that nothing explains may be a little short of it.
+      const wet = surfaceAlong(world.hf, x, y, z, dx, dy, dz, length + (rays === 0 && m.surface === SURFACE_AIR ? 0.4 : 0));
+      if (wet < Infinity) {
+        length = wet;
+        m.surface = SURFACE_WATER;
+        m.ref = -1;
+        m.nx = m.nz = 0;
+        m.ny = 1;
+        this.onWater?.(x + dx * wet, y + dy * wet, z + dz * wet, dx * HITSCAN_SPEED, dy * HITSCAN_SPEED, dz * HITSCAN_SPEED, ammo);
+      }
+      if (k === 0) {
+        this.emitters[s.kind]?.fired?.(s, dx, dy, dz, nowMs);
+        const drawn = this.leaves(s, dx, dy, dz, from, axis);
+        if (!silenced) this.flare(s, from, axis, drawn, rays > 1, seed, nowMs);
+      }
+      // The oldest streak makes room, and tells its strike first.
+      if (lines.length >= MAX_STREAKS && lines[0]!.strike !== 0) this.struck(lines[0]!);
+      const t = take(lines, this.spareStreaks, MAX_STREAKS, newStreak);
+      Object.assign(t.source, s);
+      t.x = from[0];
+      t.y = from[1];
+      t.z = from[2];
+      t.ex = x + dx * length;
+      t.ey = y + dy * length;
+      t.ez = z + dz * length;
+      t.born = nowMs;
+      t.until = nowMs + TRACER_MS;
+      t.wide = wide;
+      t.tail = rays > 1 ? PELLET_TAIL : Infinity;
+      t.row = -1;
+      this.aim(t);
+      t.strike = m.surface !== SURFACE_AIR && strikes-- > 0 ? nowMs + crossMs(t.length) : 0;
+      t.surface = m.surface;
+      t.ref = m.ref;
+      t.nx = m.nx;
+      t.ny = m.ny;
+      t.nz = m.nz;
+    }
+  }
+
+  /** Points streak `t` from where it starts to its end. One that starts past its end, seen from its shooter, has no length. */
+  private aim(t: Streak): void {
+    const s = t.source, vx = t.ex - t.x, vy = t.ey - t.y, vz = t.ez - t.z, length = Math.hypot(vx, vy, vz);
+    t.length = length > 0.01 && vx * (t.ex - s.x) + vy * (t.ey - s.y) + vz * (t.ez - s.z) > 0 ? length : 0;
+    if (t.length === 0) return;
+    t.dx = vx / length;
+    t.dy = vy / length;
+    t.dz = vz / length;
+  }
+
+  /** The strike of `t` is told, once. */
+  private struck(t: Streak): void {
+    this.onStrike?.(t.ex, t.ey, t.ez, t.nx, t.ny, t.nz, t.surface, t.ref, t.source.ammo, t.strike);
+    t.strike = 0;
+  }
+
+  /**
+   * Where a round of `s` going the unit (dx, dy, dz) is seen to leave, into `out`, and the way its barrel points, into
+   * `axis`: its gun's muzzle where that is drawn. With none drawn, false: another body's leaves a hand point by its eye,
+   * the viewer's own leaves a little along its shot and never its face, and any other source's leaves where its line starts.
+   */
+  private leaves(s: ShotSource, dx: number, dy: number, dz: number, out: number[], axis: number[]): boolean {
+    if (this.placeOnGun(s, HELD_MUZZLE, out, axis)) return true;
+    const body = s.kind === SOURCE_BODY, hand = body && !s.own, ahead = hand ? HAND_AHEAD : body ? OWN_AHEAD : 0;
+    const side = hand ? HAND_RIGHT / (Math.hypot(dx, dz) || 1) : 0;
+    out[0] = s.x + dx * ahead - dz * side;
+    out[1] = s.y + dy * ahead - (hand ? HAND_BELOW : 0);
+    out[2] = s.z + dz * ahead + dx * side;
+    axis[0] = dx;
+    axis[1] = dy;
+    axis[2] = dz;
+    return false;
+  }
+
+  /**
+   * The flash of a round of `s` that left `at` along `axis`: a bolt of light's own, else the muzzle flash at its round's
+   * size, rolled and stretched from `seed`. The viewer's own whose gun is not drawn has none. One that no gun carries
+   * and no body fired lives a frame: what fired it moves on.
+   */
+  private flare(s: ShotSource, at: number[], axis: number[], drawn: boolean, pellets: boolean, seed: number, nowMs: number, bore: PlasmaBore | null = null): void {
+    const body = s.kind === SOURCE_BODY;
+    if (!drawn && body && s.own) return;
+    const reg = this.reg, lit = bore ? this.flashOfAmmo[s.ammo]! : -1;
+    let mesh = lit, long = BOLT_FLASH * reg.ammoBoltSize[s.ammo]!, wide = long, ms = BOLT_FLASH_MS, roll = 0;
+    if (lit < 0) {
+      const h = Math.imul(seed ^ Math.imul(nowMs * 8 + s.x * 16 + s.z, 0x9e3779b1), 0x85ebca6b) >>> 0;
+      mesh = this.flashMesh;
+      ms = FLASH_MS;
+      roll = (h & 1023) * (Math.PI / 512);
+      long = reg.ammoFlash[s.ammo]!;
+      wide = long * (pellets ? FLASH_WIDE_PELLETS : FLASH_WIDE) * (0.85 + ((h >>> 10) & 1023) * (0.3 / 1023));
+      long *= 0.8 + (h >>> 22) * (0.45 / 1023);
+    }
+    if (mesh < 0 || !(long > 0)) return;
+    const f = take(this.flashes, this.spareFlashes, MAX_FLASHES, newFlash);
+    Object.assign(f.source, s);
+    f.x = at[0]!;
+    f.y = at[1]!;
+    f.z = at[2]!;
+    f.dx = axis[0]!;
+    f.dy = axis[1]!;
+    f.dz = axis[2]!;
+    f.born = nowMs;
+    f.until = nowMs + (drawn || body ? ms : 1);
+    f.mesh = mesh;
+    f.long = long;
+    f.wide = wide;
+    f.roll = roll;
+    f.bore = bore;
+    f.row = -1;
   }
 
   private nearImpact(x: number, y: number, z: number): boolean {
@@ -360,15 +595,28 @@ export class Shots {
     return (x - me.x) ** 2 + (y - me.y) ** 2 + (z - me.z) ** 2 <= (TEK_IMPACT_REACH + 3) ** 2;
   }
 
+  /**
+   * Metres a struck round goes along the unit `d` from (x, y, z) before a shell or the world ends it. What that is, is
+   * left in `met`. A body in the way is its caller's to find (`bodyReach`).
+   */
   castTracer(world: CollisionWorld, x: number, y: number, z: number, d: readonly number[], own: boolean, remote: RemoteSample | null, now: number, skipStructure = -1): number {
-    const dx = d[0]!, dy = d[1]!, dz = d[2]!;
+    const dx = d[0]!, dy = d[1]!, dz = d[2]!, m = this.met;
+    m.surface = SURFACE_AIR;
+    m.ref = -1;
+    m.nx = -dx;
+    m.ny = -dy;
+    m.nz = -dz;
     // A shell that stops the round ends it first, unless the world or a body is nearer.
     const fields = this.fieldsSeen, shell = fields ? fields.stop(x, y, z, dx, dy, dz, HITSCAN_RANGE, own) : Infinity;
     const range = shell < HITSCAN_RANGE ? shell : HITSCAN_RANGE;
     if (castWorld(world, x, y, z, dx, dy, dz, range, false, skipStructure) === HIT_NONE) {
-      if (range < HITSCAN_RANGE && this.bodyReach(own, !own, x, z, x, y, z, dx, dy, dz, range, remote) >= range) fields!.ended(x + dx * range, y + dy * range, z + dz * range, now);
+      if (range < HITSCAN_RANGE) {
+        m.surface = STRIKE_SHELL;
+        if (this.bodyReach(own, !own, x, z, x, y, z, dx, dy, dz, range, remote) >= range) fields!.ended(x + dx * range, y + dy * range, z + dz * range, now);
+      }
       return range;
     }
+    this.metWorld();
     const { kind, ref, t, nx, nz } = rayHit;
     const ex = x + dx * t, ey = y + dy * t, ez = z + dz * t;
     if (kind !== HIT_STRUCTURE || !this.tekImpacts.accepts(world.structs.chunks[ref >>> 16]?.kind[ref & 65535]) || !this.nearImpact(ex, ey, ez)) return t;
@@ -381,46 +629,85 @@ export class Shots {
 
   /**
    * The server supplies another shooter's endpoint as its message packs it (shared/net/bolts.ts): off by centimetres near
-   * and by more the longer the shot. A probe along the line about the end recovers the struck shell or face.
+   * and by more the longer the shot. A probe along the line about the end recovers the struck shell or face, and leaves
+   * in `met` what is there and where: the end as told, where it finds nothing.
    */
   private terminalContact(world: CollisionWorld, x: number, y: number, z: number, ex: number, ey: number, ez: number, now: number): void {
-    const fields = this.fieldsSeen;
+    const fields = this.fieldsSeen, m = this.met;
+    m.surface = SURFACE_AIR;
+    m.ref = -1;
+    m.x = ex;
+    m.y = ey;
+    m.z = ez;
     const length = Math.hypot(ex - x, ey - y, ez - z);
     if (length < 0.03) {
       fields?.ended(ex, ey, ez, now);
       return;
     }
     const dx = (ex - x) / length, dy = (ey - y) / length, dz = (ez - z) / length;
+    m.nx = -dx;
+    m.ny = -dy;
+    m.nz = -dz;
     // What the packing can move the end along its line where it meets a face aslant: 6 cm, and 6 more each 100 m.
     const slack = Math.min(0.4, 0.06 + length * 0.0006), back = Math.min(slack, length), reach = back + slack;
     const ox = ex - dx * back, oy = ey - dy * back, oz = ez - dz * back;
+    let at = reach;
     if (fields) {
       const shell = fields.stop(ox, oy, oz, dx, dy, dz, reach, false);
-      if (shell < reach) fields.ended(ox + dx * shell, oy + dy * shell, oz + dz * shell, now);
-      else fields.ended(ex, ey, ez, now);
+      if (shell < reach) {
+        fields.ended(ox + dx * shell, oy + dy * shell, oz + dz * shell, now);
+        m.surface = STRIKE_SHELL;
+        at = shell;
+      } else fields.ended(ex, ey, ez, now);
     }
-    if (!this.tekImpacts.kinds.solid || !this.nearImpact(ex, ey, ez)) return;
-    if (castWorld(world, ox, oy, oz, dx, dy, dz, reach) !== HIT_STRUCTURE) return;
-    this.tekImpacts.hit(world.structs, rayHit.ref, ox + dx * rayHit.t, oy + dy * rayHit.t, oz + dz * rayHit.t, rayHit.nx, rayHit.nz, dx, dy, dz, now);
+    const kind = castWorld(world, ox, oy, oz, dx, dy, dz, reach);
+    if (kind !== HIT_NONE && rayHit.t <= at) {
+      this.metWorld();
+      at = rayHit.t;
+    }
+    if (at < reach) {
+      m.x = ox + dx * at;
+      m.y = oy + dy * at;
+      m.z = oz + dz * at;
+    }
+    if (kind === HIT_STRUCTURE && this.tekImpacts.kinds.solid && this.nearImpact(ex, ey, ez)) this.tekImpacts.hit(world.structs, rayHit.ref, ox + dx * rayHit.t, oy + dy * rayHit.t, oz + dz * rayHit.t, rayHit.nx, rayHit.nz, dx, dy, dz, now);
   }
 
-  /** A flash at (x, y, z). The blast's cube looks the same every way; a bolt's own points along (dx, dy, dz), the way its shot left. */
-  private flash(x: number, y: number, z: number, nowMs: number, mesh = this.blastMesh, size = FLASH_SIZE, ms = FLASH_MS, dx = 0, dy = 0, dz = 1, bore?: PlasmaBore): void {
-    if (this.flashes.length >= MAX_TRACERS) this.flashes.shift();
-    this.flashes.push({ x, y, z, dx, dy, dz, born: nowMs, until: nowMs + ms, mesh, size, bore, row: -1 });
+  /** What castWorld last found is what the round met, with its way out where the cast says one. */
+  private metWorld(): void {
+    const m = this.met, { kind, ref, nx, ny, nz } = rayHit;
+    m.surface = kind === HIT_STRUCTURE ? SURFACE_BUILT : kind === HIT_NODE ? STRIKE_NODE : SURFACE_GROUND;
+    m.ref = m.surface === SURFACE_GROUND ? -1 : ref;
+    if (!(nx * nx + ny * ny + nz * nz > 0.25)) return;
+    m.nx = nx;
+    m.ny = ny;
+    m.nz = nz;
+  }
+
+  /** The body `bodyReach` last ended on is what the round met, going (dx, dy, dz). */
+  private metBody(remote: RemoteSample | null, dx: number, dy: number, dz: number): void {
+    const m = this.met;
+    m.surface = SURFACE_BODY;
+    m.ref = this.hit < 0 ? this.me.id : remote!.id[this.hit]!;
+    m.nx = -dx;
+    m.ny = -dy;
+    m.nz = -dz;
   }
 
   /**
-   * A tracer for each of a shot's `rays` from (x, y, z), each shotDir(seed, k, ...) about the aim `yaw`, `pitch` within
-   * `cone`, as the server cast them, to the world it meets. `own`: drawn from ahead of the eye, as its own shot is.
+   * An end the server told, `length` along (dx, dy, dz), that no shell or face explains: a body drawn there, else a
+   * vehicle that stands about it. An end that still nothing explains met nothing this client knows of.
    */
-  private pellets(world: CollisionWorld, x: number, y: number, z: number, yaw: number, pitch: number, cone: number, seed: number, rays: number, own: boolean, nowMs: number, remote: RemoteSample | null): void {
-    const d = this.dir;
-    for (let k = 0; k < rays; k++) {
-      shotDir(seed, k, yaw, pitch, cone, d);
-      const reach = this.castTracer(world, x, y, z, d, own, remote, nowMs);
-      const ahead = own ? AHEAD : 0;
-      this.line(x + d[0]! * ahead, y - (own ? BELOW : 0) + d[1]! * ahead, z + d[2]! * ahead, x + d[0]! * reach, y + d[1]! * reach, z + d[2]! * reach, nowMs);
+  private probeBody(remote: RemoteSample | null, own: boolean, dx: number, dy: number, dz: number, length: number): void {
+    const m = this.met, back = Math.min(length, 1.5), reach = back + 0.4;
+    if (this.bodyReach(own, false, 0, 0, m.x - dx * back, m.y - dy * back, m.z - dz * back, dx, dy, dz, reach, remote) < reach) return this.metBody(remote, dx, dy, dz);
+    if (!remote) return;
+    for (const i of this.cars) {
+      const spec = this.reg.vehicle[remote.kind[i]!]!.spec, r = spec.halfLength + 0.5, up = m.y - remote.y[i]!;
+      if ((m.x - remote.x[i]!) ** 2 + (m.z - remote.z[i]!) ** 2 > r * r || up < -1 || up > spec.height + 1) continue;
+      m.surface = SURFACE_VEHICLE;
+      m.ref = remote.id[i]!;
+      return;
     }
   }
 
@@ -444,13 +731,14 @@ export class Shots {
     this.fly(world, x, y, z, vx, vy, vz, ammo, age, false, nowMs, 0, false, own, true, id, undefined, mount);
   }
 
-  /** Round `id` went off: it is gone, flying or waiting. */
-  private finish(id: number, nowMs: number): void {
+  /** Round `id` went off at (x, y, z): it is gone, flying or waiting. The moment its picture is there: `nowMs`, or later for a bolt still on its way. */
+  private finish(id: number, x: number, y: number, z: number, nowMs: number): number {
     const flying = this.flying;
     for (let i = 0; i < flying.length; i++) {
       const f = flying[i]!;
       if (!f.rocket || f.id !== id) continue;
-      if (f.waits !== 0) this.waiting--;
+      const flew = f.waits === 0;
+      if (!flew) this.waiting--;
       else {
         const speed = Math.sqrt(f.vx * f.vx + f.vy * f.vy + f.vz * f.vz) || 1;
         this.ended(f.x, f.y, f.z, f.vx / speed, f.vy / speed, f.vz / speed, nowMs);
@@ -458,8 +746,27 @@ export class Shots {
       }
       for (let k = i + 1; k < flying.length; k++) flying[k - 1] = flying[k]!;
       flying.length--;
-      return;
+      // One that waited put its picture on its way when it met something here.
+      return this.close(f, x, y, z, nowMs, flew);
     }
+    return nowMs;
+  }
+
+  /**
+   * Bolt `f` ended at (x, y, z). Its picture left the muzzle later than its flight did and may not be there yet: to
+   * `keep`, it flies on to that end. The moment it arrives, `nowMs` if it has.
+   */
+  private close(f: Flying, x: number, y: number, z: number, nowMs: number, keep = true): number {
+    const b = f.bore;
+    if (!b?.posed) return nowMs;
+    const o = b.source, distance = (x - o.x) * b.dx + (y - o.y) * b.dy + (z - o.z) * b.dz;
+    const until = b.born + Math.min((distance * 1000) / b.speed, PLASMA_CATCH_MS);
+    if (!(until > nowMs)) return nowMs;
+    if (keep) {
+      if (this.closing.length >= MAX_BURSTS) this.closing.shift();
+      this.closing.push({ flight: f, distance, until });
+    }
+    return until;
   }
 
   /** The fire is told that `f` flies no more. */
@@ -473,57 +780,54 @@ export class Shots {
    * A round of `ammo` left (x, y, z) `back` ticks ago, as its shooter saw it. The server has flown it that far already
    * and met no body, so it is flown that far at once against the world alone: it is then drawn where the server's is and
    * comes when its harm does. One the server flew to its end in that time is told with the metres it had gone, `ended`,
-   * and bursts there. `back` is -1 for one that leaves now from ahead of the eye. `mine` is this client's own, which
-   * does not meet its own body: its own shot, or its throw told back to it. A `rocket` goes off where it ends: it has
-   * the number `id`, 0 where none is told yet, starts at its shooter's eye whoever shot it, and is drawn from the muzzle
-   * of the gun that is drawn there.
+   * and bursts there. `back` is -1 for one that leaves now. `mine` is this client's own, which does not meet its own
+   * body: its own shot, or its throw told back to it. A `rocket` goes off where it ends: it has the number `id`, 0 where
+   * none is told yet. Its path starts at its shooter's eye whoever shot it: one seen to leave is drawn from the muzzle of
+   * the gun that is drawn there, and comes onto its path.
    */
   private fly(world: CollisionWorld, x: number, y: number, z: number, vx: number, vy: number, vz: number, ammo: number, back: number, silenced: boolean, nowMs: number, ended = 0, wet = false, mine = false, rocket = false, id = 0, shooter?: number, mount = -1): void {
-    const mesh = this.meshOfAmmo[ammo] ?? -1;
+    // A round with no mesh of its own flies as a streak: the sniper's.
+    let mesh = this.meshOfAmmo[ammo] ?? -1;
+    if (mesh < 0) mesh = this.tracerMesh;
     if (mesh < 0) return;
     const reg = this.reg;
-    const size = reg.ammoBoltSize[ammo]!;
-    const lit = this.flashOfAmmo[ammo]!;
     const speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
     const source: ShotSource = { kind: mount >= 0 ? SOURCE_MOUNT : this.sourceOfAmmo[ammo] ?? SOURCE_BODY, id: mount >= 0 ? mount : shooter ?? -1, own: mine, ammo, x, y, z };
-    // Until its gun is found a body's round leaves from ahead of the eye and a little below. Any other starts at its barrel.
-    const ahead = source.kind === SOURCE_BODY ? AHEAD : 0, below = source.kind === SOURCE_BODY ? BELOW : 0;
-    let bore: PlasmaBore | null = null;
-    if (size > 0 && speed > 0) {
-      const dx = vx / speed, dy = vy / speed, dz = vz / speed;
-      bore = boreFrom(source, dx, dy, dz, x + dx * ahead, y + dy * ahead - below, z + dz * ahead, speed, nowMs);
-      this.poseLaunch(bore);
-    }
-    if (lit >= 0 && !silenced && bore) {
-      this.flash(bore.mx, bore.my, bore.mz, nowMs, lit, BOLT_FLASH * size, BOLT_FLASH_MS, bore.bx, bore.by, bore.bz, bore);
-    }
     const f: Flying = {
-      x, y, z, vx, vy, vz, bore, gravity: reg.ammoGravity[ammo]!, mesh, ammo, left: FLIGHT_TICKS, age: 0, flown: 0, reach: reg.ammoReach[ammo]!, sx: x, sz: z,
+      x, y, z, vx, vy, vz, bore: null, gravity: reg.ammoGravity[ammo]!, mesh, ammo, left: FLIGHT_TICKS, age: 0, flown: 0, reach: reg.ammoReach[ammo]!, sx: x, sz: z,
       own: mine, wet, under: y < world.hf.waterAt(x, z), clear: 0, lead: 0, met: false, gone: false, splash: false, water: false, fresh: !rocket,
       mount, fieldRef: -1, fieldNx: 0, fieldNz: 0, shell: false, rocket, id, key: id, lit: false, ox: 0, oy: 0, oz: 0, waits: 0,
     };
     const flame = reg.ammoFlame[ammo]!;
-    if (rocket && speed > 0) {
-      if (mine && id === 0) f.key = --this.ownKey;
-      if (back < LEFT_NOW) {
-        // Seen to leave: from its gun's muzzle where that is drawn, else from ahead of the eye as every shot was.
-        const dx = vx / speed, dy = vy / speed, dz = vz / speed, m = this.muzzle, v = this.vent;
-        const drawn = this.placeOnGun(source, HELD_MUZZLE, m);
-        if (!drawn) {
-          m[0] = x + dx * ahead;
-          m[1] = y + dy * ahead - below;
-          m[2] = z + dz * ahead;
-        }
+    if (rocket && speed > 0 && mine && id === 0) f.key = --this.ownKey;
+    // A round told late is not seen to leave: a bolt a listener comes into range of does not leave its gun again.
+    if (back < LEFT_NOW && speed > 0) {
+      const dx = vx / speed, dy = vy / speed, dz = vz / speed, m = this.muzzle, axis = this.boreAxis, v = this.vent;
+      this.emitters[source.kind]?.fired?.(source, dx, dy, dz, nowMs);
+      const drawn = this.leaves(source, dx, dy, dz, m, axis);
+      if (reg.ammoBoltSize[ammo]! > 0) {
+        // A bolt of light flies a line of its own from the muzzle (plasma-flight.ts).
+        const b = (f.bore = boreFrom(source, dx, dy, dz, m[0], m[1], m[2], speed, nowMs));
+        b.bx = axis[0];
+        b.by = axis[1];
+        b.bz = axis[2];
+        b.posed = drawn;
+      }
+      if (!silenced) this.flare(source, m, axis, drawn, false, 0, nowMs, f.bore);
+      // Any other comes onto its path from the muzzle. A thrown thing, and an arrow whose bow is not drawn, start on it.
+      if (drawn || rocket || (!mine && reg.ammoFlash[ammo]! > 0)) {
+        f.ox = m[0] - x;
+        f.oy = m[1] - y;
+        f.oz = m[2] - z;
+      }
+      if (rocket) {
         if (!drawn || !this.placeOnGun(source, HELD_VENT, v)) {
           v[0] = x - dx * VENT_BEHIND;
-          v[1] = y - dy * VENT_BEHIND - BELOW;
+          v[1] = y - dy * VENT_BEHIND - VENT_BELOW;
           v[2] = z - dz * VENT_BEHIND;
         }
-        f.ox = m[0]! - x;
-        f.oy = m[1]! - y;
-        f.oz = m[2]! - z;
         // A round with a motor leaves a launcher, which flashes ahead and blows out behind. Every client draws it from one seed.
-        if (flame > 0) this.fire?.launch(m[0]!, m[1]!, m[2]!, v[0]!, v[1]!, v[2]!, dx, dy, dz, blastSeed(0, x, y, z), mine, nowMs);
+        if (flame > 0) this.fire?.launch(m[0], m[1], m[2], v[0]!, v[1]!, v[2]!, dx, dy, dz, blastSeed(0, x, y, z), mine, nowMs);
       }
     }
     // The ticks the server flew are flown on its word: it met nothing in them, so only the water a wet round goes on
@@ -564,18 +868,11 @@ export class Shots {
     this.ended(x, y, z, dx, dy, dz, nowMs);
     const burst = this.burstOfAmmo[f.ammo]!;
     if (burst < 0) return;
-    if (this.bursts.length >= MAX_BURSTS) this.bursts.shift();
-    if (f.bore?.posed) {
-      const distance = f.flown + length;
-      // Its burst waits for its picture, which is still on its way to an end this near.
-      const until = f.bore.born + Math.min((distance * 1000) / f.bore.speed, PLASMA_CATCH_MS);
-      if (until > nowMs) {
-        if (this.closing.length >= MAX_BURSTS) this.closing.shift();
-        this.closing.push({ flight: f, distance, until });
-        nowMs = until;
-      }
-    }
-    this.bursts.push({ x: x + dx * length, y: y + dy * length, z: z + dz * length, born: nowMs, mesh: burst, size: BOLT_BURST * this.reg.ammoBoltSize[f.ammo]! });
+    x += dx * length;
+    y += dy * length;
+    z += dz * length;
+    // Its burst waits for its picture, which may still be on its way to an end this near.
+    this.burst(x, y, z, this.close(f, x, y, z, nowMs), burst, BOLT_BURST * this.reg.ammoBoltSize[f.ammo]!);
   }
 
   /** Sorts the bodies of `remote` that a shot can meet into squares, for `advance` to find those near a flight's piece. */
@@ -583,10 +880,12 @@ export class Shots {
     const reg = this.reg;
     const heads = this.nearHead;
     heads.fill(-1);
+    this.cars.length = 0;
     let wide = 0;
     for (let i = remote.count - 1; i >= 0; i--) {
       const kind = remote.kind[i]!;
       const r = reg.bodyRadius[kind]!;
+      if (reg.vehicle[kind]) this.cars.push(i);
       if (reg.move[kind] === null || r <= 0) continue;
       if (r > wide) wide = r;
       const c = nearSquare(Math.floor(remote.x[i]! / NEAR_CELL), Math.floor(remote.z[i]! / NEAR_CELL));
@@ -690,9 +989,13 @@ export class Shots {
 
   private bodyReach(own: boolean, near: boolean, sx: number, sz: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, length: number, remote: RemoteSample | null): number {
     const me = this.me;
+    this.hit = -1;
     if (!own && me.r > 0) {
       const t = rayBox(x, y, z, dx, dy, dz, me.x - me.r, me.y, me.z - me.r, me.x + me.r, me.y + me.h, me.z + me.r);
-      if (t < length) length = t;
+      if (t < length) {
+        length = t;
+        this.hit = -2;
+      }
     }
     if (remote && remote.count > 0) {
       if (!this.bodiesSorted) {
@@ -726,7 +1029,10 @@ export class Shots {
             const tall = this.tall(remote, i, kind);
             if (!(tall > 0)) continue;
             if (tall < full) t = rayBox(x, y, z, dx, dy, dz, bx - r, remote.y[i]!, bz - r, bx + r, remote.y[i]! + tall, bz + r);
-            if (t < length) length = t;
+            if (t < length) {
+              length = t;
+              this.hit = i;
+            }
           }
         }
       }
@@ -784,20 +1090,9 @@ export class Shots {
     f.waits = nowMs + AWAIT_MS;
     this.waiting++;
     this.out(f, nowMs);
+    // A bolt's picture flies on to where it met something.
+    this.close(f, f.x, f.y, f.z, nowMs);
     return true;
-  }
-
-  private line(x: number, y: number, z: number, ex: number, ey: number, ez: number, nowMs: number, ammo = -1): void {
-    const dx = ex - x;
-    const dy = ey - y;
-    const dz = ez - z;
-    const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    if (!(length > 0.01)) return;
-    const wet = this.onWater && this.hf ? surfaceAlong(this.hf, x, y, z, dx / length, dy / length, dz / length, length) : Infinity;
-    if (wet < Infinity) this.onWater!(x + (dx * wet) / length, y + (dy * wet) / length, z + (dz * wet) / length, (dx / length) * HITSCAN_SPEED, (dy / length) * HITSCAN_SPEED, (dz / length) * HITSCAN_SPEED, ammo);
-    if (this.tracers.length >= MAX_TRACERS) this.tracers.shift();
-    this.ended(x, y, z, dx / length, dy / length, dz / length, nowMs);
-    this.tracers.push({ x, y, z, dx: dx / length, dy: dy / length, dz: dz / length, length: length > TRACER_REACH ? TRACER_REACH : length, until: nowMs + TRACER_MS });
   }
 
   /**
@@ -805,10 +1100,23 @@ export class Shots {
    * that goes off ends when its blast is told, and waits for it AWAIT_MS where it met the world here.
    */
   step(world: CollisionWorld, remote: RemoteSample | null, tick: number, nowMs: number): void {
-    while (this.tracers.length > 0 && nowMs >= this.tracers[0]!.until) this.tracers.shift();
-    while (this.blasts.length > 0 && nowMs >= this.blasts[0]!.born + BLAST_MS) this.blasts.shift();
-    // The flashes are not all as long, so the first out is found among them.
-    for (let i = this.flashes.length - 1; i >= 0; i--) if (nowMs >= this.flashes[i]!.until) this.flashes.splice(i, 1);
+    const lines = this.tracers, flashes = this.flashes;
+    let live = 0;
+    for (const t of lines) {
+      // Its strike is told when its head arrives, and it is kept until its tail has.
+      const over = !streak(t.length, nowMs - t.born, this.span);
+      if (t.strike !== 0 && (over || nowMs >= t.strike)) this.struck(t);
+      if (over) this.spareStreaks.push(t);
+      else lines[live++] = t;
+    }
+    lines.length = live;
+    live = 0;
+    for (const f of flashes) {
+      if (nowMs >= f.until) this.spareFlashes.push(f);
+      else flashes[live++] = f;
+    }
+    flashes.length = live;
+    for (let i = this.late.length - 1; i >= 0; i--) if (nowMs >= this.late[i]!.at) this.blast(this.late.splice(i, 1)[0]!.ev, nowMs);
     for (let i = this.closing.length - 1; i >= 0; i--) if (nowMs >= this.closing[i]!.until) this.closing.splice(i, 1);
     for (let i = this.bursts.length - 1; i >= 0; i--) if (nowMs >= this.bursts[i]!.born + BOLT_BURST_MS) this.bursts.splice(i, 1);
     this.now = nowMs;
@@ -871,14 +1179,14 @@ export class Shots {
     return f.met || f.gone ? f.flown + f.clear : f.reach > 0 ? f.reach : PLASMA_FAR;
   }
 
-  /** Metres of tail a bolt of light is drawn with. */
-  private tailOf(f: Flying): number {
-    return Math.max(BOLT_TAIL * this.reg.ammoBoltSize[f.ammo]!, (f.bore?.speed ?? 0) * BOLT_TRAIL_MS * 0.001);
+  /** Metres of tail a bolt of light going `speed` is drawn with. */
+  private tailOf(f: Flying, speed: number): number {
+    return Math.max(BOLT_TAIL * this.reg.ammoBoltSize[f.ammo]!, speed * BOLT_TRAIL_MS * 0.001);
   }
 
   private drawPlasma(ch: Characters, p: FramePacket, cam: Camera, f: Flying, travelled: number, end: number, row = -1): boolean {
     const size = this.reg.ammoBoltSize[f.ammo]!, head = this.boltHead, tail = this.boltTail;
-    plasmaSegment(f.bore!, travelled, end, this.tailOf(f), this.now, head, tail);
+    plasmaSegment(f.bore!, travelled, end, this.tailOf(f, f.bore!.speed), this.now, head, tail);
     const x = head[0]! - cam.x, y = head[1]! - cam.y, z = head[2]! - cam.z;
     const dx = head[0]! - tail[0]!, dy = head[1]! - tail[1]!, dz = head[2]! - tail[2]!;
     // In view if any of it is: its tail is long, and may be all of it that is.
@@ -901,27 +1209,85 @@ export class Shots {
     this.launchesToPose.push(f);
   }
 
-  /** Effects keep their bone slots while the scene poses the guns which carry them. */
-  posePlasma(ch: Characters, p: FramePacket, cam: Camera): void {
+  /**
+   * Queues flash `f` on its gun as that is drawn, or poses it again in the bone row it has. It shrinks as it lives, if
+   * it is a muzzle's; the viewer's own is as large through a sight as without one. False when the frame has no room.
+   */
+  private drawFlash(ch: Characters, p: FramePacket, cam: Camera, f: Flash, again = false): boolean {
+    const m = this.muzzle, a = this.boreAxis;
+    if (this.placeOnGun(f.source, HELD_MUZZLE, m, a)) {
+      f.x = m[0];
+      f.y = m[1];
+      f.z = m[2];
+      f.dx = a[0];
+      f.dy = a[1];
+      f.dz = a[2];
+    }
+    const x = f.x - cam.x, y = f.y - cam.y, z = f.z - cam.z;
+    const k = (f.mesh === this.flashMesh ? 1 - FLASH_SHRINK * Math.min(1, (this.now - f.born) / FLASH_MS) : 1) / (f.source.own ? cam.zoom || 1 : 1);
+    if (again) ch.poseLoose(p, f.row, x, y, z, f.dx, f.dy, f.dz, f.long * k, f.wide * k, f.roll);
+    else {
+      // One too far to be half a pixel long is not drawn: a round may be told whose gun is out of sight.
+      f.row = -1;
+      if (f.long * k * 2 < this.pixel * Math.sqrt(x * x + y * y + z * z)) return true;
+      const row = p.boneCount;
+      if (!ch.loose(p, f.mesh, x, y, z, f.dx, f.dy, f.dz, f.long * k, f.wide * k, 0, f.roll)) return false;
+      f.row = row;
+    }
+    return true;
+  }
+
+  /** On its first frame streak `t` starts at its gun's muzzle as that is drawn. It keeps where it was last put. */
+  private start(t: Streak): void {
+    const m = this.muzzle;
+    if (!this.placeOnGun(t.source, HELD_MUZZLE, m)) return;
+    t.x = m[0];
+    t.y = m[1];
+    t.z = m[2];
+    this.aim(t);
+  }
+
+  /** Queues streak `t` where it is along its line now, or poses it again in the bone row it has. False when the frame has no room. */
+  private drawStreak(ch: Characters, p: FramePacket, cam: Camera, t: Streak, again = false): boolean {
+    const s = this.span;
+    if (!again) t.row = -1;
+    if (!streak(t.length, this.now - t.born, s)) return true;
+    const tail = Math.max(s[0]!, s[1]! - t.tail), long = s[1]! - tail;
+    const x = t.x + t.dx * tail - cam.x, y = t.y + t.dy * tail - cam.y, z = t.z + t.dz * tail - cam.z;
+    const hx = x + t.dx * long, hy = y + t.dy * long, hz = z + t.dz * long;
+    // No thinner than a pixel and a half where its nearer end is.
+    const wide = streakWide(t.wide, Math.sqrt(Math.min(x * x + y * y + z * z, hx * hx + hy * hy + hz * hz)), this.pixel) / TRACER_WIDE;
+    if (again) ch.poseLoose(p, t.row, x, y, z, t.dx, t.dy, t.dz, long, wide);
+    else {
+      const row = p.boneCount;
+      if (!ch.loose(p, this.tracerMesh, x, y, z, t.dx, t.dy, t.dz, long, wide)) return false;
+      t.row = row;
+    }
+    return true;
+  }
+
+  /** Effects keep their bone rows while the scene poses the guns that carry them: each is put on its gun as posed this frame. */
+  poseOnGuns(ch: Characters, p: FramePacket, cam: Camera): void {
     for (const f of this.launchesToPose) {
       const b = f.bore!;
       this.poseLaunch(b);
       if (b.posed) this.drawPlasma(ch, p, cam, f, 0, b.aim > 0 ? b.aim : this.aimOf(f), b.row);
     }
-    for (const f of this.flashesToPose) {
-      if (!this.placeOnGun(f.bore!.source, HELD_MUZZLE, this.muzzle, this.boreAxis)) continue;
-      [f.x, f.y, f.z] = this.muzzle;
-      [f.dx, f.dy, f.dz] = this.boreAxis;
-      ch.poseLoose(p, f.row, f.x - cam.x, f.y - cam.y, f.z - cam.z, f.dx, f.dy, f.dz, f.size, f.size);
+    for (const f of this.flashesToPose) this.drawFlash(ch, p, cam, f, true);
+    for (const t of this.streaksToPose) {
+      this.start(t);
+      this.drawStreak(ch, p, cam, t, true);
     }
   }
 
-  /** `tick` may be fractional. A flight is drawn that far along its next piece. */
-  draw(ch: Characters, p: FramePacket, cam: Camera, tick: number): void {
+  /** `tick` may be fractional. A flight is drawn that far along its next piece. `viewHeight` is the view's pixels. */
+  draw(ch: Characters, p: FramePacket, cam: Camera, tick: number, viewHeight = 720): void {
     this.emitters[SOURCE_BODY] = ch;
     this.launchesToPose.length = 0;
     this.flashesToPose.length = 0;
+    this.streaksToPose.length = 0;
     ch.ownRounds = this.ownRounds;
+    const pixel = (this.pixel = (2 * Math.tan(cam.fovY / 2)) / viewHeight);
     // Asked for every frame as a draw asks, shot or no shot, so that each mesh is on the card with its surface and its
     // materials before the first shot needs them: a surface is not sent for until its level is there.
     const assets = this.assets;
@@ -943,30 +1309,29 @@ export class Shots {
       if (!(speed > 0)) continue;
       // Between ticks it is drawn along its next piece, and no further than that was found free: not past a wall, the
       // water or its reach, which the next tick ends it at.
-      const along = Math.min(speed * ahead, f.lead) / speed;
+      const along = Math.min(speed * ahead, f.lead) / speed, gone = f.flown + speed * along;
       if (f.bore && f.bore.born === this.now) this.poseLaunch(f.bore);
       if (f.bore?.posed) {
-        if (room) room = this.drawPlasma(ch, p, cam, f, f.flown + speed * along, this.aimOf(f));
+        if (room) room = this.drawPlasma(ch, p, cam, f, gone, this.aimOf(f));
         continue;
       }
+      const dx = f.vx / speed, dy = f.vy / speed, dz = f.vz / speed;
       let x = f.x + f.vx * along;
       let y = f.y + f.vy * along;
       let z = f.z + f.vz * along;
       let roll = 0;
-      if (f.rocket) {
-        // It leaves its muzzle and comes onto its path over its first metres.
-        const k = 1 - (f.flown + speed * along) / LEAVE;
-        if (k > 0) {
-          const share = k * k * (3 - 2 * k);
-          x += f.ox * share;
-          y += f.oy * share;
-          z += f.oz * share;
-        }
-        // The fire is told where it is drawn whether or not the meshes have room.
-        if (f.lit) {
-          fire!.at(f.key, x, y, z, f.vx / speed, f.vy / speed, f.vz / speed);
-          roll = (this.now / 1000) * ROLL * 2 * Math.PI + f.key;
-        }
+      // One seen to leave its gun's muzzle comes onto its path over its first metres.
+      const k = 1 - gone / LEAVE;
+      if (k > 0) {
+        const share = k * k * (3 - 2 * k);
+        x += f.ox * share;
+        y += f.oy * share;
+        z += f.oz * share;
+      }
+      // The fire is told where it is drawn whether or not the meshes have room.
+      if (f.lit) {
+        fire!.at(f.key, x, y, z, dx, dy, dz);
+        roll = (this.now / 1000) * ROLL * 2 * Math.PI + f.key;
       }
       x -= cam.x;
       y -= cam.y;
@@ -974,9 +1339,17 @@ export class Shots {
       if (!room || !cam.boxVisible(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1)) continue;
       // A bolt of light is its head with a tail behind it, no longer than it has flown.
       const size = this.reg.ammoBoltSize[f.ammo]!;
-      const tail = size > 0 ? Math.max(0.2 * size, Math.min(this.tailOf(f), f.flown + speed * along)) : 1;
+      let tail = size > 0 ? Math.max(0.2 * size, Math.min(this.tailOf(f, speed), gone)) : 1, wide = size > 0 ? size * BOLT_WIDE : 1;
+      if (f.mesh === this.tracerMesh) {
+        // A streak's mesh starts at its tail: it trails a little of its flight, and is no thinner than a streak is.
+        tail = Math.max(0.01, Math.min(speed * STREAK_S, gone));
+        wide = streakWide(TRACER_WIDE, Math.sqrt(x * x + y * y + z * z), pixel) / TRACER_WIDE;
+        x -= dx * tail;
+        y -= dy * tail;
+        z -= dz * tail;
+      }
       const first = p.boneCount;
-      room = ch.loose(p, f.mesh, x, y, z, f.vx / speed, f.vy / speed, f.vz / speed, tail, size > 0 ? size * BOLT_WIDE : 1, 0, roll);
+      room = ch.loose(p, f.mesh, x, y, z, dx, dy, dz, tail, wide, 0, roll);
       if (room && f.bore) this.keepLaunch(f, first);
     }
     if (!room) return;
@@ -985,20 +1358,9 @@ export class Shots {
       if (bore.born === this.now) this.poseLaunch(bore);
       if (!this.drawPlasma(ch, p, cam, b.flight, b.distance, b.distance)) return;
     }
-    // A blast is a flash that swells from a quarter of its reach to most of it.
-    for (const b of this.blasts) {
-      const size = b.radius * (0.25 + 0.75 * Math.min(1, (this.now - b.born) / BLAST_MS)) * 0.9;
-      if (this.blastMesh >= 0 && !ch.loose(p, this.blastMesh, b.x - cam.x, b.y - cam.y, b.z - cam.z, 0, 0, 1, size, size)) return;
-    }
     for (const f of this.flashes) {
-      if (f.bore && this.placeOnGun(f.bore.source, HELD_MUZZLE, this.muzzle, this.boreAxis)) {
-        [f.x, f.y, f.z] = this.muzzle;
-        [f.dx, f.dy, f.dz] = this.boreAxis;
-      }
-      if (f.mesh < 0) continue;
-      f.row = p.boneCount;
-      if (!ch.loose(p, f.mesh, f.x - cam.x, f.y - cam.y, f.z - cam.z, f.dx, f.dy, f.dz, f.size, f.size)) return;
-      if (f.bore) this.flashesToPose.push(f);
+      if (!this.drawFlash(ch, p, cam, f)) return;
+      if (f.row >= 0) this.flashesToPose.push(f);
     }
     // A burst swells from a third of its size to all of it, turning a quarter turn.
     for (const b of this.bursts) {
@@ -1009,8 +1371,13 @@ export class Shots {
       if (!ch.loose(p, b.mesh, b.x - cam.x, b.y - cam.y, b.z - cam.z, Math.sin(a), 0, Math.cos(a), size, size)) return;
     }
     if (this.tracerMesh < 0) return;
-    for (const t of this.tracers) if (!ch.loose(p, this.tracerMesh, t.x - cam.x, t.y - cam.y, t.z - cam.z, t.dx, t.dy, t.dz, t.length)) return;
-    this.mountLines?.draw(ch, p, cam, this.tracerMesh, this.blastMesh, this.now);
+    for (const t of this.tracers) {
+      const first = t.born === this.now;
+      if (first) this.start(t);
+      if (!this.drawStreak(ch, p, cam, t)) return;
+      if (first && t.row >= 0) this.streaksToPose.push(t);
+    }
+    this.mountLines?.draw(ch, p, cam, this.tracerMesh, this.flashMesh, this.now);
   }
 }
 

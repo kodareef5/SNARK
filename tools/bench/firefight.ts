@@ -343,8 +343,8 @@ export function benchShots(section: Section, record: Row, scene: Scene, cam: Cam
       const events: unknown[] = [];
       const session = { fired: [], inventory: null, held: -1, events, ownHandle: 1, driving: -1, own: { x: cam.x, y: world.hf.heightAt(cam.x, cam.z), z: cam.z, kind: survivor, stance: 0, seat: 0 } } as unknown as ClientSession;
       const aim = new Rng(707);
-      const ms = { draw: 0, posePlasma: 0 };
-      const undo = timed(shots, "draw", ms), undoPose = timed(shots, "posePlasma", ms);
+      const ms = { draw: 0, poseOnGuns: 0 };
+      const undo = timed(shots, "draw", ms), undoPose = timed(shots, "poseOnGuns", ms);
       let objects = 0;
       let id = 0;
       const blasts = round.blasts ?? 0;
@@ -389,12 +389,12 @@ export function benchShots(section: Section, record: Row, scene: Scene, cam: Cam
         const flown = performance.now() - t;
         const used = worked() - c;
         most = Math.max(most, shots.flying.length);
-        ms.draw = ms.posePlasma = 0;
+        ms.draw = ms.poseOnGuns = 0;
         scene.build(cam, crowd);
         if (f < FRAMES) continue;
         stepped.push(flown);
-        drawn.push(ms.draw + ms.posePlasma);
-        whole.push(flown + ms.draw + ms.posePlasma);
+        drawn.push(ms.draw + ms.poseOnGuns);
+        whole.push(flown + ms.draw + ms.poseOnGuns);
         cpu += used;
       }
       Bun.gc(true);

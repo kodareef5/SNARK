@@ -53,7 +53,6 @@ test("the first frame draws a queued rocket trail and blast with the scene's fir
   expect(app.shots.flying.map((f) => [f.id, f.lit])).toEqual([[7, true]]);
   expect(app.scene!.blasts.trails).toBe(1);
   expect(app.scene!.blasts.alight).toBe(1);
-  expect(app.shots.blasts).toHaveLength(0);
 });
 
 test("a rocket one client fires flies on both and ends on both at its blast", () => {

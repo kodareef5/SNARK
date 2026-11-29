@@ -1368,7 +1368,7 @@ export class Scene {
       ch.corpses(p, cam, remote, this.world, own ? makeHandle(own.id, own.generation ?? 0) : 0, own?.down === true);
     }
     // Then the shots in the air, and the supply drops' shafts and capsules.
-    this.shots?.draw(ch, p, cam, this.shotTick);
+    this.shots?.draw(ch, p, cam, this.shotTick, this.viewHeight);
     this.supply?.draw(ch, p, cam);
     if (remote) {
       this.vehicleSeats.fill(undefined, 0, remote.count);
@@ -1460,7 +1460,7 @@ export class Scene {
         ch.add(p, own.kind, own.x - cam.x, own.y - cam.y, own.z - cam.z, own.yaw, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, null, 0, own.vehicle, seat);
       }
     }
-    this.shots?.posePlasma(ch, p, cam);
+    this.shots?.poseOnGuns(ch, p, cam);
     // Every body is posed: a soul ball meets the palm drawn this frame, and its still copies are drawn digitizing.
     this.souled?.pose(ch, p, cam, remote, this.world, this.soulsOn ? this.details : null, this.now);
     if (remote && unseen > 0) this.poseUnseen(remote, unseen);

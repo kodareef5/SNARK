@@ -54,7 +54,8 @@ test("the flash lies ahead of its origin in a unit box; the tracer is 1 m by 2.5
   expect(far).toBeCloseTo(0.2, 2);
 });
 
-test("the weapons' meshes carry the three and keep the blast until its last user goes", () => {
+test("the weapons' meshes carry the three, and the cube that stood in for them is gone", () => {
   const ids = weaponMeshes().map((m) => m.id);
-  for (const id of ["core:muzzle_flash", "core:tracer", "core:flare", "core:blast"]) expect(ids.filter((i) => i === id)).toEqual([id]);
+  for (const id of ["core:muzzle_flash", "core:tracer", "core:flare"]) expect(ids.filter((i) => i === id)).toEqual([id]);
+  expect(ids).not.toContain("core:blast");
 });
