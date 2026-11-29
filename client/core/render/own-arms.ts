@@ -4,16 +4,17 @@
 // or stance.
 // Only what this client draws of itself: the server and every other client keep the shared pose.
 
+import { toward } from "../../../shared/anim/ik.ts";
 import { reach } from "../../../shared/anim/limb-pose.ts";
 import { PoseBuilder } from "../../../shared/anim/pose-builder.ts";
 import { blendPose, type Pose } from "../../../shared/anim/clip.ts";
 import { B_FINGERS_L, B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN } from "../../../shared/anim/human.ts";
 import { WIND_TICKS, actElapsed, castShare, castTick, holdsBall, smooth, swingShare, type AnimState } from "../../../shared/anim/pose.ts";
-import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_AT, S_BEND, S_CURL, S_EYE, S_JOIN, S_LEFT, S_POLE, S_RIGHT, S_ROLL, gripRotation, poseArm, sampleMove, strikeMove, type EyeFrame } from "../../../shared/anim/strikes.ts";
+import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_AT, S_BEND, S_CURL, S_EYE, S_JOIN, S_LEFT, S_POLE, S_RIGHT, S_ROLL, gripRotation, poseArm, sampleMove, strikeMove, type EyeFrame, type Move } from "../../../shared/anim/strikes.ts";
 import { JACK_HAUL, jackSettleFrom, jackSettleShare, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import { seatEyeKeys } from "../../../shared/anim/seat-eye.ts";
 import { seatMovePhase } from "../../../shared/anim/seat-move.ts";
-import { quatRotate, quatUnrotate } from "../../../shared/math/quat.ts";
+import { quatAxis, quatMul, quatNormalize, quatRotate, quatUnrotate } from "../../../shared/math/quat.ts";
 import type { Camera } from "./camera.ts";
 import { JET_FIST, MODE_WALK } from "../../../shared/sim/character.ts";
 import { ACT_EQUIP, ACT_SWING, EQUIP_TICKS, HOLD_HANDS, HOLD_TOOL, SWING_TICKS } from "../../../shared/sim/weapon.ts";
@@ -122,6 +123,34 @@ export class PunchGuard {
   }
 }
 
+/** Below this pitch the right forearm can point opposite its rest axis during the catch. */
+const BALL_PITCH = -Math.PI / 9;
+const forearm = new Float64Array(4), swing = new Float64Array(4), along = new Float64Array(3);
+
+/** Carries the forearm roll from a shallow throw into the same reach at a steep pitch. */
+function downwardBallArm(b: PoseBuilder, move: Move, pitch: number): void {
+  eye.sin = Math.sin(BALL_PITCH); eye.cos = Math.cos(BALL_PITCH);
+  poseArm(b, move, sample, -1, eye);
+  b.rotation(B_LOWER_ARM_R, forearm, 0);
+  b.rotation(B_HAND_R, palm, 0);
+  quatAxis(swing, 0, 1, 0, 0, BALL_PITCH - pitch);
+  quatMul(forearm, 0, swing, 0, forearm, 0);
+  quatMul(palm, 0, swing, 0, palm, 0);
+
+  eye.sin = Math.sin(pitch); eye.cos = Math.cos(pitch);
+  poseArm(b, move, sample, -1, eye);
+  const elbow = b.joint(B_LOWER_ARM_R), hand = b.joint(B_HAND_R);
+  const e = B_LOWER_ARM_R * 3, h = B_HAND_R * 3, rest = b.rest;
+  quatRotate(forearm, 0, rest[h]! - rest[e]!, rest[h + 1]! - rest[e + 1]!, rest[h + 2]! - rest[e + 2]!, along, 0);
+  toward(swing, 0, along[0]!, along[1]!, along[2]!, hand[0] - elbow[0], hand[1] - elbow[1], hand[2] - elbow[2]);
+  quatMul(forearm, 0, swing, 0, forearm, 0);
+  // The wrist takes half the reach correction so the palm keeps its cup as the elbow moves.
+  swing[3]! += 1;
+  quatNormalize(swing, 0);
+  quatMul(palm, 0, swing, 0, palm, 0);
+  b.rotate(B_LOWER_ARM_R, forearm, 0).rotate(B_HAND_R, palm, 0);
+}
+
 /**
  * Puts the arms of `pose` where its own eye sees them, for a blow, a carried tool or a ball, and says whether it changed
  * any. The eye is `eyeY` over the body's origin and `ahead` of it, pitched `pitch` radians up; `phase` and `speed` are
@@ -166,7 +195,8 @@ export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, a
   eye.up = Math.sin(phase * 4 * Math.PI) * RIDE_UP * ride;
   eye.left = Math.sin(phase * 2 * Math.PI) * RIDE_SIDE * ride;
   const b = builder.from(pose, rest);
-  poseArm(b, move, sample, -1, eye);
+  if (ball && pitch < BALL_PITCH) downwardBallArm(b, move, pitch);
+  else poseArm(b, move, sample, -1, eye);
   if (left > 0) poseArm(b, move, sample, 1, eye);
   arm(pose, b.pose, right, B_SHOULDER_R, B_UPPER_LEG_L, B_FINGERS_R, B_PROP_R, B_FINGERTIPS_R);
   arm(pose, b.pose, left, B_SHOULDER_L, B_SHOULDER_R, B_FINGERS_L, B_PROP_L, B_FINGERTIPS_L);
