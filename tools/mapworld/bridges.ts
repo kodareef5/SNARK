@@ -291,9 +291,8 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
   // How each pair of decks near each other stands, by their places in `planned`.
   const order = new Map<Path, number>(planned.map(({ p }, k) => [p, k]));
   // `at`: the middles of the 32 m squares where they touch.
-  // `overlaps`: they share a deck somewhere, along each other; `meeting`: their centre lines cross where the levels each
-  // meets nearby reach the other's, as at a junction.
-  interface Relation { a: number; b: number; how: "apart" | "continues" | "joins" | "near" | "fused"; at: Point[]; squares: Set<string>; overlaps: boolean; meeting: boolean }
+  // `overlaps`: they share a deck somewhere, along each other.
+  interface Relation { a: number; b: number; how: "apart" | "continues" | "joins" | "near" | "fused"; at: Point[]; squares: Set<string>; overlaps: boolean }
   const relations = new Map<number, Relation>();
   const relation = (k: number, m: number) => relations.get(Math.min(k, m) * planned.length + Math.max(k, m));
   planned.forEach(({ p, deck }, k) => { for (const d of deck) {
@@ -305,7 +304,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
       if (!r) {
         const met = meets.get(pairKey(p, other.path));
         const how = apart(p, other.path) ? "apart" : met === "continues" ? "continues" : met === "joins" && levelOf(other.path) !== levelOf(p) ? "joins" : "near";
-        relations.set(Math.min(k, m) * planned.length + Math.max(k, m), r = { a: k, b: m, how, at: [], squares: new Set(), overlaps: false, meeting: how === "near" && levelOf(p) !== levelOf(other.path) && crossesAt(p, other.path).length > 0 });
+        relations.set(Math.min(k, m) * planned.length + Math.max(k, m), r = { a: k, b: m, how, at: [], squares: new Set(), overlaps: false });
       }
       // Decks of two levels share a deck where they run along each other overlapping a metre or more.
       const depth = (p.width + other.width) / 2 - plan;
@@ -343,7 +342,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
         const level = levelOf(planned[w]!.p) === levelOf(planned[v]!.p), up = levelOf(planned[w]!.p) > levelOf(planned[v]!.p);
         const ends = s.how === "joins" ? joiner.get(pairKey(planned[v]!.p, planned[w]!.p)) : undefined;
         // A way ending on another lifts it no more, but where it lies on the other they settle both ways.
-        const lifts = s.how === "continues" || s.how === "fused" || (s.how === "near" && (level || s.overlaps || s.meeting)) || (ends ? ends === planned[w]!.p || (s.overlaps && ends === planned[v]!.p) : up);
+        const lifts = s.how === "continues" || s.how === "fused" || (s.how === "near" && (level || s.overlaps)) || (ends ? ends === planned[w]!.p || (s.overlaps && ends === planned[v]!.p) : up);
         if (!lifts || !within(s)) continue;
         from.set(w, [v, s]);
         if (w === lo) {
@@ -396,7 +395,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
           else if (r.how === "fused" || levelOf(other.path) === levelOf(p)) take(m, other.d, plan, near);
           else {
             if (lowerLevel && plan < (rise.get(m)?.plan ?? Infinity)) rise.set(m, { o: other.d, plan });
-            take(m, other.d, plan, (r.overlaps || r.meeting) && plan < (p.width + other.width) / 2 ? near : undefined);
+            take(m, other.d, plan, r.overlaps && plan < (p.width + other.width) / 2 ? near : undefined);
           }
         }
         for (const { o, list } of nearest.values()) list?.push(o);
@@ -629,7 +628,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
       if (blocked || swimmer) m.pieces.splice(i, 1);
     }
     const record: BridgeRecord = { id: p.way.id, name: p.way.name, kind: p.way.kind, class: p.way.class, layer: p.way.layer, width: p.width,
-      length: Number(length.toFixed(1)), blocks: m.pieces.length, status: "built", heightRule: "class clearance; a layer 5.5 m over a lower one it crosses, is stacked over or ends on, unless a way leads back down to it within 250 m; shared vertices at their lowest through level, higher ways rising from them; dry terminal at ground, a rail one on its embankment; target grade 10% before 1/16 m quantization; deck steps <=0.3125 m; decks of one level joined where they touch; across levels a deck rises to a lower one beside it, and two that overlap along each other or cross at a junction settle together",
+      length: Number(length.toFixed(1)), blocks: m.pieces.length, status: "built", heightRule: "class clearance; a layer 5.5 m over a lower one it crosses, is stacked over or ends on, unless a way leads back down to it within 250 m; shared vertices at their lowest through level, higher ways rising from them; dry terminal at ground, a rail one on its embankment; target grade 10% before 1/16 m quantization; deck steps <=0.3125 m; decks of one level joined where they touch; across levels a deck rises to a lower one beside it, and two that overlap along each other settle together",
       low: Math.min(...deck.map((d) => d.y)), high: Math.max(...deck.map((d) => d.y)), deck, swim: [], access: [], approaches: approaches.get(p) ?? 0, entrances: [] };
     if (!m.pieces.length) record.status = "no pieces";
     else if (!accept(m)) record.status = "budget rejected";

@@ -738,18 +738,6 @@ test("a level two up stands over a road beside where the road changes layer", ()
   } finally { done(); }
 });
 
-test("decks of two levels crossing near where one comes down to the other's end flat", () => {
-  // A link of layer 2 comes down to layer 1 at a joint 40 m from where a street of layer 1 crosses it 2 m under it: a junction.
-  const { site, done } = waySite([road(1, 2, "motorway_link", [[-150, 0], [0, 0]]), road(2, 1, "motorway_link", [[0, 0], [150, 0]]),
-    road(4, 2, "motorway_link", [[-230, 0], [-150, 0]]), road(3, 1, "residential", [[-40, -100], [-40, -50], [-40, 5], [-40, 50], [-40, 100]])]);
-  try {
-    const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
-    const at = crossing(deck(1), deck(3));
-    expect(at.plan).toBeLessThan(3);
-    expect(Math.abs(at.a - at.b)).toBeLessThan(.3);
-  } finally { done(); }
-});
-
 test("a street ending under a freeway of the layer over it stands a level under it", () => {
   // The street's bridge ends 1 m inside the freeway's deck, as 22nd Street's does under the Southern Embarcadero Freeway.
   const { site, done } = waySite([{ ...road(1, 2, "motorway", [[-150, 0], [-50, 0], [50, 0], [150, 0]]), lanes: 4 },
