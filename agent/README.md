@@ -93,7 +93,7 @@ left, ten a sector); a storey is chosen with `y`.
 | --- | --- |
 | `observe` | The floor about you in letters and the nearest things of each kind by id: nodes, terminals, stations (lit or out), boxes, beds, doors, stairs with the heights they join, creatures (saddled, named), cars (who drives), bodies, eggs, players, and the team's pins in range. `list` is how many of a kind (10) |
 | `status` | You (where, lat and lon, height above the ground, vitals, level and points, what is in hand, what you ride and its fuel), inventory with uses left and rounds loaded, what is worn, buffs, the open box, station (fire, firing lanes, queue) or creature (taming, effectiveness, torpor, saddled), hand jobs, news (hits, kills, wounds, tames), the tribe and an invitation waiting, the team's pins, chat heard; `choosing` with no body |
-| `go_to` | Walks, climbs, swims; riding it rides, on a flyer it flies and lands (`land` false hovers), in a car it drives, in a helicopter it flies by the self-flown helicopters' autopilot and sets down (a jet is refused). `run` sprints (a ridden creature runs unless `run` is false), `swim` false keeps out of water |
+| `go_to` | Walks, climbs, swims; riding it rides, on a flyer it flies and lands (`land` false hovers), in a car it uses the Cast road driver, and in a helicopter it flies to a clear landing pad. With `suit: true`, a survivor on foot uses a charged Tek chestpiece to reach a landing site. `run` sprints (a ridden creature runs unless `run` is false), `swim` false keeps out of water |
 | `harvest` | A tree, rock, bush or dead body, until used up or `until` an item count, with a `tool` |
 | `attack` | Melee or bare hands, or from range with a bow, crossbow, slingshot, gun or bola: it loads `ammo`, keeps its distance and leads the target. `until` out, dead or an item count. Riding, the mount bites |
 | `open` | A box, bag, station or door; a knocked-out creature, or one of your tribe's, opens its inventory |
@@ -173,14 +173,13 @@ The way finders see what is built and what grows, not bodies, so every car in
 view and a body's width round it are kept off. A goal on a floor more than
 80 m off is walked toward on the ground, and climbed to once near.
 
-Flying, it holds jump, climbs to 20 m over the ground, water and skyline ahead
-(the near rows, and the map's own pieces from the map file), climbs nearly
-straight up past anything tall close ahead, slows near the place, brakes to a
-hover and lets go of jump over dry ground it may stand on, looking up to 20 m
-round for one. Driving, it finds a way for a body as wide as the car on ground a
-car climbs, steers at a point along it, backs round first when the way is
-behind it, slows for bends, brakes with the throttle against the motion, backs
-off what it runs into, and holds the handbrake once there.
+Wheeled vehicles follow the same routes and steering rules as Cast drivers.
+The driver checks nearby traffic when choosing a steering arc and brakes at the
+destination. Helicopters, saddled flyers and an equipped flight suit use the
+slalom pilot in `shared/flight`. It simulates candidate manoeuvres against the
+map and nearby bodies, then turns its choice into ordinary player inputs.
+Helicopters check for level ground, rotor clearance and parked vehicles before
+setting down. A ridden flyer can also end its trip in a hover.
 
 ## Danger
 

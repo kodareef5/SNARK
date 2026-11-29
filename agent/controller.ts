@@ -7,11 +7,10 @@ import type { ItemDef, NodeDef } from "../shared/content/defs.ts";
 import type { Registry } from "../shared/content/registry.ts";
 import { PI, TAU } from "../shared/math/scalar.ts";
 import { BOX_SELF, CHOOSE_ARRIVED, CHOOSE_DIED, CMD_CLOSE, CMD_MOVE, CMD_SELECT, CMD_STRUCT, RESULT_OK, SESSION_ALIVE, SESSION_DEAD } from "../shared/net/protocol.ts";
-import { BTN_BRAKE, BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, BTN_USE, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, STAMINA_UNITS, stanceEye, type MoveParams } from "../shared/sim/character.ts";
+import { BTN_BRAKE, BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, BTN_USE, JET_CUIRASS, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, STAMINA_UNITS, stanceEye, type MoveParams } from "../shared/sim/character.ts";
 import { CHUNK_SIZE } from "../shared/coords.ts";
-import { autopilot } from "../shared/autopilot.ts";
-import type { HelicopterInput, HelicopterWorld } from "../shared/sim/helicopter.ts";
-import type { RotorVehicleDefinition } from "../shared/sim/vehicle.ts";
+import type { HelicopterWorld } from "../shared/sim/helicopter.ts";
+import { isWheelVehicle, type RotorVehicleDefinition } from "../shared/sim/vehicle.ts";
 import { helicopterAirspace, helicopterWorld } from "../shared/world/helicopter.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
 import { LayeredFinder } from "../shared/world/layers.ts";
@@ -23,6 +22,8 @@ import type { NodeForms } from "../shared/world/nodes.ts";
 import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayHit } from "../shared/world/ray.ts";
 import { NO_PIN, STRUCT_NAME, STRUCT_PIN, STRUCT_USE } from "../shared/world/upkeep.ts";
 import { resultWords, type Commands } from "./commands.ts";
+import { AgentFlightPilot, type FlightMode } from "./flight-pilot.ts";
+import { RoadPilot } from "./road-pilot.ts";
 import type { Answer } from "./mcp.ts";
 import { VIEW_PLAYER, VIEW_PROP, compass, shortName } from "./observe.ts";
 
@@ -101,6 +102,7 @@ interface Task {
   wheel: number;
   /** Going on a flyer: whether to fly, and to land at the end. */
   fly: boolean;
+  suit: boolean;
   land: boolean;
 }
 
@@ -244,14 +246,11 @@ export class Controller {
   private stuck = 0;
   private stuckFar = Infinity;
   private nearest = 0;
-  /** Flying a helicopter: the autopilot's order, and how much of a key press each of yaw and climb has saved up. */
-  private readonly heli: HelicopterInput = { right: 0, forward: 0, yaw: 0, climb: 0, brake: false, cruise: false, direct: false, pilot: true };
-  private readonly duty = [0, 0];
+  private readonly flightPilot: AgentFlightPilot;
+  private roadPilot: RoadPilot | null = null;
   /** Where the helicopter sets down: x, z and the height of the ground there. */
   private readonly pad = [0, 0, 0];
   private land: HelicopterWorld | null = null;
-  /** The flight under way, by when its task began, and the height it set off from. */
-  private flight = -1;
   private liftFrom = 0;
   // Gathering.
   private readonly had = new Map<number, number>();
@@ -273,6 +272,7 @@ export class Controller {
     this.session = session;
     this.remote = remote;
     this.commands = commands;
+    this.flightPilot = new AgentFlightPilot(session, remote);
   }
 
   /** The name of the task that is running, or null. */
@@ -330,9 +330,9 @@ export class Controller {
    * Starts going: walking, or riding, flying or driving what is steered. `near` is how close to come: to the place, or to the
    * thing's side. On a flyer `fly` flies there, and `land` sets down at the end.
    */
-  walkTo(now: number, target: Target, near: number, fly = true, land = true): void {
+  walkTo(now: number, target: Target, near: number, fly = true, land = true, suit = false): void {
     const own = this.session.registry.move[this.session.bodyKind]!.radius;
-    this.begin(now, { kind: "go_to", target, stop: target.id === "" ? near : near + target.half + own, fly, land });
+    this.begin(now, { kind: "go_to", target, stop: target.id === "" ? near : near + target.half + own, fly, land, suit });
   }
 
   /** Starts gathering from a node, until `count` more of `item` are carried, or with 0 until the node is gone. `tool` is an item to take in hand first, or 0. */
@@ -467,7 +467,8 @@ export class Controller {
     if (t?.kind === "act" && t.step === 1 && s.sessionState !== SESSION_ALIVE) return this.actOn(now, t);
     // With nothing to do, a flyer kept in the air hovers, and a car stands on its handbrake. A rotor's jump is its
     // collective and a jet's its climb, so an aircraft is left alone, holding where it is.
-    const flown = s.registry.vehicle[s.bodyKind]?.movement;
+    const vehicle = s.registry.vehicle[s.bodyKind];
+    const flown = vehicle?.movement;
     if (!t && s.driving >= 0 && ((this.hover && s.own.mode === MODE_FLYER) || (s.own.vehicle && flown !== "rotor" && flown !== "jet"))) this.buttons |= BTN_JUMP;
     if (!t || s.sessionState !== SESSION_ALIVE) return;
     const b = s.own;
@@ -478,9 +479,11 @@ export class Controller {
       t.gz = t.target.z;
     }
     if (t.phase === "waiting") this.ready(now, t);
-    else if (t.phase === "walking" && t.kind === "go_to" && s.driving >= 0 && b.vehicle && this.rotor()) this.pilot(now, t);
+    else if (t.phase === "walking" && t.kind === "go_to" && t.suit) this.flySuit(now, t);
+    else if (t.phase === "walking" && t.kind === "go_to" && s.driving >= 0 && b.vehicle && vehicle?.movement === "rotor") this.pilot(now, t);
+    else if (t.phase === "walking" && t.kind === "go_to" && s.driving >= 0 && b.vehicle && vehicle && isWheelVehicle(vehicle)) this.driveRoad(now, t);
     else if (t.phase === "walking" && t.kind === "go_to" && s.driving >= 0 && b.vehicle) this.drive(now, dt, t);
-    else if (t.phase === "walking" && t.kind === "go_to" && this.flies() && (t.fly || b.mode === MODE_FLYER)) this.fly(now, dt, t);
+    else if (t.phase === "walking" && t.kind === "go_to" && this.flies() && (t.fly || b.mode === MODE_FLYER)) this.fly(now, t);
     else if (t.phase === "walking") this.walk(now, dt, t);
     else if (t.phase === "approaching") this.approach(now, dt, t);
     else if (t.phase === "facing") this.face(now, dt, t);
@@ -491,8 +494,11 @@ export class Controller {
 
   private begin(now: number, task: Partial<Task> & Pick<Task, "kind" | "target">): void {
     this.started++;
-    this.task = { phase: "walking", gx: task.target.x, gz: task.target.z, stop: 0, stood: false, item: 0, count: 0, tool: 0, out: false, pin: NO_PIN, action: 0, words: "", step: 0, tries: 0, asides: 0, aimYaw: 0, aimPitch: 0, seq: 0, hold: 0, since: now, began: now, ranged: false, range: 0, shots: 0, hits: 0, seenX: task.target.x, seenY: task.target.y, seenZ: task.target.z, seenTick: -1, until: null, wheel: 0, fly: false, land: true, ...task };
+    this.task = { phase: "walking", gx: task.target.x, gz: task.target.z, stop: 0, stood: false, item: 0, count: 0, tool: 0, out: false, pin: NO_PIN, action: 0, words: "", step: 0, tries: 0, asides: 0, aimYaw: 0, aimPitch: 0, seq: 0, hold: 0, since: now, began: now, ranged: false, range: 0, shots: 0, hits: 0, seenX: task.target.x, seenY: task.target.y, seenZ: task.target.z, seenTick: -1, until: null, wheel: 0, fly: false, suit: false, land: true, ...task };
     this.hover = false;
+    this.roadPilot = null;
+    this.flightPilot.reset();
+    this.liftFrom = this.session.own.grounded ? this.session.own.y : NaN;
     this.ended = null;
     this.planned = false;
     this.plans = this.replans = this.stuck = 0;
@@ -538,12 +544,6 @@ export class Controller {
   private move(): MoveParams {
     const s = this.session;
     return (s.driving >= 0 ? s.registry.tamedMove[s.bodyKind] : null) ?? s.registry.move[s.bodyKind]!;
-  }
-
-  /** Whether the body steered is a helicopter. */
-  private rotor(): boolean {
-    const s = this.session;
-    return s.driving >= 0 && s.registry.vehicle[s.bodyKind]?.movement === "rotor";
   }
 
   /** Whether the body steered is a flyer. */
@@ -856,7 +856,7 @@ export class Controller {
    * at its heading, slows near the place, brakes to a hover over it, and lets go of jump to set down where a body may stand
    * dry, as the wild flyers land.
    */
-  private fly(now: number, dt: number, t: Task): void {
+  private fly(now: number, t: Task): void {
     const s = this.session;
     const b = s.own;
     const dx = t.gx - b.x;
@@ -887,13 +887,8 @@ export class Controller {
       const floor = this.floorAhead(b.x, b.z, heading, Math.max(12, 2.5 * speed));
       const slow = flat < 15;
       const ty = slow ? Math.max(floor + 4, this.groundTop(t.gx, t.gz) + LAND_UP) : floor + CRUISE_UP;
-      this.yaw = wrap(heading);
-      this.pitch = within(Math.atan2(ty - b.y, Math.max(6, 1.2 * speed)), 0.87);
-      if (this.pitch < -0.61) this.pitch = -0.61;
-      // Something tall close ahead: it climbs nearly straight up, as the wish follows the look, and goes over it.
-      if (b.y < this.floorAhead(b.x, b.z, heading, 10) + 4) this.pitch = 1.4;
-      this.moveZ = slow ? 0.5 : 1;
-      if (flat > 80 && b.stamina > 0.4 * b.staminaMax * STAMINA_UNITS && (b.mflags & (MF_NO_SPRINT | MF_WINDED)) === 0) this.buttons |= BTN_SPRINT;
+      const climb = b.y < this.floorAhead(b.x, b.z, heading, 10) + 4;
+      this.flyKeys("creature", climb ? b.x : t.gx, ty, climb ? b.z : t.gz, Math.min(t.stop, 2));
       return;
     }
     // Over the place: brake to a hover.
@@ -922,24 +917,22 @@ export class Controller {
     t.since = now;
   }
 
-  /**
-   * Flying a helicopter there, by the autopilot the self-flown helicopters use, through a pilot's keys: the stick as the
-   * cyclic, and jump and crouch, the yaw keys and sprint held for the share of ticks the autopilot asks. It climbs off the
-   * ground before it leans, cruises over what is ahead, stops over the place, and comes down onto it.
-   */
+  /** The pilot flies a helicopter to a clear pad and holds it down until the skids settle. */
   private pilot(now: number, t: Task): void {
     const s = this.session;
     const b = s.own;
     const def = s.registry.vehicle[s.bodyKind] as RotorVehicleDefinition;
-    const p = def.spec;
     if (now - t.began > FLIGHT_MS) return this.end({ state: "blocked", reason: "five minutes have passed: go_to again from here" });
     if (b.fuel <= 0) return this.end({ state: "blocked", reason: "the helicopter is out of fuel" });
     if (b.vehicleRotorCondition < 0.05) return this.end({ state: "blocked", reason: "its rotor is broken: get out and vehicle repair it" });
-    if (this.flight !== t.began) {
-      this.flight = t.began;
-      this.liftFrom = b.y;
+    if (b.y >= this.liftFrom + 1) this.liftFrom = NaN;
+    if (t.step === 0 && now - t.began > 15000 && Number.isFinite(this.liftFrom)) return this.end({ state: "blocked", reason: `it does not lift off: its rotor is at ${Math.round(b.vehicleRotorCondition * 100)}% and its engine at ${Math.round(b.vehicleEngineCondition * 100)}%; get out and vehicle repair it` });
+    if (t.stood && t.target.entity >= 0 && Math.hypot(t.target.x - t.seenX, t.target.z - t.seenZ) > Math.max(3, t.stop)) {
+      t.stood = false;
+      t.gx = t.target.x;
+      t.gz = t.target.z;
+      t.step = 0;
     }
-    if (t.step === 0 && now - t.began > 15000 && b.y < this.liftFrom + 1) return this.end({ state: "blocked", reason: `it does not lift off: its rotor is at ${Math.round(b.vehicleRotorCondition * 100)}% and its engine at ${Math.round(b.vehicleEngineCondition * 100)}%; get out and vehicle repair it` });
     const dx = t.gx - b.x;
     const dz = t.gz - b.z;
     const flat = Math.hypot(dx, dz);
@@ -965,24 +958,54 @@ export class Controller {
       if (!this.padNear(t.gx, t.gz, b.y, b.vehicleYaw, def)) return this.end({ state: "blocked", reason: "there is nowhere level and dry to set down within 20 m of there" });
       t.gx = this.pad[0]!;
       t.gz = this.pad[1]!;
+      t.seenX = t.target.x;
+      t.seenZ = t.target.z;
       t.stood = true;
       t.step = 2;
       t.since = now;
     }
+    if (t.step === 2) {
+      const overPad = Math.hypot(t.gx - b.x, t.gz - b.z) <= 1.5;
+      this.flyKeys("rotor", t.gx, overPad ? this.pad[2]! : b.y, t.gz, 1, overPad);
+      return;
+    }
     const heading = flat > 0.5 ? Math.atan2(dx, dz) : b.vehicleYaw;
     const clear = Math.max(this.floorAhead(b.x, b.z, heading, Math.max(40, 4 * speed)), below);
-    // Coming down only once over the place, so that it does not drift onto what stands beside it.
-    const y = t.step === 2 ? (flat > 1.5 ? b.y : this.pad[2]! - 1) : flat < 40 ? Math.max(below + LAND_UP, clear + 6) : clear + CRUISE_UP;
-    const h = this.heli;
-    // Below what stands ahead it holds where it is and climbs: it goes on once clear of it.
-    const low = t.step !== 2 && b.y < Math.max(this.groundTop(b.x, b.z) + 4, clear + 3);
-    autopilot(b, p, { x: low ? b.x : t.gx, y, z: low ? b.z : t.gz, yaw: b.vehicleYaw, vx: 0, vz: 0, speed: p.maxForward * p.cruiseMultiplier, precise: low || flat < 40 }, h);
-    if (b.grounded) h.forward = h.right = 0;
-    this.moveX = h.right;
-    this.moveZ = h.forward;
-    this.held(h.yaw, BTN_PRIMARY, BTN_SECONDARY, 0);
-    this.held(h.climb, BTN_JUMP, BTN_CROUCH, 1);
-    if (h.cruise) this.buttons |= BTN_SPRINT;
+    const y = flat < 40 ? Math.max(below + LAND_UP, clear + 6) : clear + CRUISE_UP;
+    const low = b.y < Math.max(this.groundTop(b.x, b.z) + 4, clear + 3);
+    this.flyKeys("rotor", low ? b.x : t.gx, y, low ? b.z : t.gz, Math.min(t.stop, 2));
+  }
+
+  private flyKeys(mode: FlightMode, x: number, y: number, z: number, radius: number, land = false): void {
+    const input = this.flightPilot.step(mode, x, y, z, radius, land);
+    if (!input) return this.end({ state: "blocked", reason: "the flight controls are no longer available" });
+    this.moveX = input.moveX;
+    this.moveZ = input.moveZ;
+    this.yaw = input.yaw;
+    this.pitch = input.pitch;
+    this.buttons = input.buttons;
+  }
+
+  private flySuit(now: number, t: Task): void {
+    const s = this.session;
+    const b = s.own;
+    if (s.driving >= 0 || !(b.jetGear & JET_CUIRASS)) return this.end({ state: "blocked", reason: "the tek chestpiece is no longer available" });
+    if (now - t.began > FLIGHT_MS) return this.end({ state: "blocked", reason: "five minutes have passed: go_to again from here" });
+    const y = Math.max(t.target.y, s.world!.hf.heightAt(t.gx, t.gz));
+    if (b.grounded && Math.abs(b.y - y) < 1.5 && Math.hypot(t.gx - b.x, t.gz - b.z) <= t.stop) return this.end({ state: "done", landed: true });
+    this.flyKeys("suit", t.gx, y, t.gz, t.stop, true);
+  }
+
+  private driveRoad(now: number, t: Task): void {
+    if (now - t.began > FLIGHT_MS) return this.end({ state: "blocked", reason: "five minutes have passed: go_to again from here" });
+    const pilot = this.roadPilot ??= new RoadPilot(this.session, this.remote);
+    const state = pilot.step(t.gx, t.gz, t.stop);
+    this.moveX = pilot.moveX;
+    this.moveZ = pilot.moveZ;
+    if (pilot.handbrake) this.buttons |= BTN_JUMP;
+    if (state === "done") return this.end({ state: "done" });
+    if (this.session.own.fuel <= 0) return this.end({ state: "blocked", reason: "the car is out of fuel" });
+    if (state === "blocked") this.end({ state: "blocked", reason: "there is no way there a car can drive" });
   }
 
   /**
@@ -993,12 +1016,13 @@ export class Controller {
     const w = this.session.world!;
     const p = def.spec;
     const land = (this.land ??= helicopterWorld(w));
+    const rotor = Math.max(p.halfWidth, ...def.rotors.map((r) => r.radius));
     for (let r = 0; r <= 20; r += 4) {
       for (let k = 0; k < (r === 0 ? 1 : 16); k++) {
         const px = x + Math.sin((k * TAU) / 16) * r;
         const pz = z + Math.cos((k * TAU) / 16) * r;
         const under = land.support(px, from, pz, yaw, from + 100, p);
-        if (!under || under.y < w.hf.waterAt(px, pz) + 0.2 || this.byVehicle(px, pz, PAD_ROOM)) continue;
+        if (!under || under.y < w.hf.waterAt(px, pz) + 0.2 || this.padOccupied(px, under.y, pz, from + p.height, rotor)) continue;
         let clear = true;
         for (let up = 0.3; clear && up < from - under.y; up += 3) clear = helicopterAirspace(w, px, under.y + up, pz, yaw, def);
         if (!clear) continue;
@@ -1011,20 +1035,18 @@ export class Controller {
     return false;
   }
 
-  /** Whether another vehicle in view stands within `room` metres of (x, z): the map's shapes do not hold them. */
-  private byVehicle(x: number, z: number, room: number): boolean {
-    const s = this.session;
-    const r = this.remote;
-    for (let i = 0; i < r.count; i++) if (r.id[i] !== s.driving && s.registry.vehicle[r.kind[i]!] && Math.hypot(r.x[i]! - x, r.z[i]! - z) < room) return true;
+  /** A descent needs room for the rotor beside players, mounts and other vehicles. */
+  private padOccupied(x: number, floor: number, z: number, top: number, rotor: number): boolean {
+    const s = this.session, r = this.remote;
+    for (let i = 0; i < r.count; i++) {
+      if (r.id[i] === s.driving || r.id[i] === ownIndex(s) || r.seat[i]) continue;
+      const k = r.kind[i]!, move = s.registry.move[k];
+      if (!move || r.y[i]! > top || r.y[i]! + move.height < floor) continue;
+      const vehicle = s.registry.vehicle[k];
+      const room = vehicle ? Math.max(PAD_ROOM, rotor + vehicle.spec.halfWidth) : rotor + move.radius;
+      if (Math.hypot(r.x[i]! - x, r.z[i]! - z) < room) return true;
+    }
     return false;
-  }
-
-  /** A share from -1 to 1 as a key held that share of the ticks: `up` for one over 0, `down` for one under. */
-  private held(share: number, up: number, down: number, which: number): void {
-    this.duty[which]! += Math.min(1, Math.abs(share));
-    if (this.duty[which]! < 1) return;
-    this.duty[which]! -= 1;
-    this.buttons |= share > 0 ? up : down;
   }
 
   /** The top of what is under (x, z) and three points ahead along `yaw`: the ground, water and what is built or grows. */

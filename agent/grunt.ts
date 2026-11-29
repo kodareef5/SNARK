@@ -16,6 +16,7 @@ import { ownIndex } from "../client/core/session.ts";
 import type { ItemDef } from "../shared/content/defs.ts";
 import { TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE, SESSION_ALIVE } from "../shared/net/protocol.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, STAMINA_UNITS } from "../shared/sim/character.ts";
+import { isWheelVehicle } from "../shared/sim/vehicle.ts";
 import { STAT_NAMES } from "../shared/sim/genome.ts";
 import { V_FOOD, V_HEALTH, V_WATER } from "../shared/sim/vitals.ts";
 import type { Answer } from "./mcp.ts";
@@ -82,7 +83,7 @@ export class SnarkWorld implements GameWorld {
   /** Held controls: a move, a look, a jump, a press of a hand, each until its time. */
   private readonly held = new Map<string, Running>();
   /** The one task the Agent runs for an action (a skill's hands): its command and index, ended when another starts. */
-  private task: { command: string; index: number; id: number } | null = null;
+  private task: { command: string; index: number; id: number; pilot?: string } | null = null;
   private tasks = 0;
   private crouching = false;
   private logSeen = 0;
@@ -153,6 +154,11 @@ export class SnarkWorld implements GameWorld {
           this.outcome({ ...r, done: { moved_m: moved } }, "completed");
         } else this.outcome(r, "completed");
       }
+    }
+    if (this.task?.pilot) {
+      const steering = s.driving >= 0 ? `e${s.driving}` : s.own.seat ? null : this.me.id;
+      if (!this.me.alive) this.endTask("died");
+      else if (this.task.pilot !== steering) this.endTask("mounted");
     }
     this.agent.manual = this.inputs();
     this.agent.tick(now);
@@ -259,6 +265,7 @@ export class SnarkWorld implements GameWorld {
       case "jump":
         return held("jump", a.hold_ms ?? 100);
       case "crouch":
+        if (a.on) this.endTask("replaced");
         this.crouching = a.on;
         return instant({ on: a.on });
       case "use":
@@ -282,7 +289,7 @@ export class SnarkWorld implements GameWorld {
       case "interact": {
         if (a.verb === "open") return this.call(command, index, "open", { id: a.target, wait_s: 50 }, () => (this.openedId = a.target));
         if (a.verb === "harvest") return this.call(command, index, "harvest", { id: a.target, wait_s: 50 });
-        if (a.verb === "mount") return this.call(command, index, "mount", { id: a.target, wait_s: 50 });
+        if (a.verb === "mount") return this.call(command, index, "mount", { id: a.target, wait_s: 50 }, undefined, true);
         if (a.verb === "dismount") return this.call(command, index, "mount", { off: true, wait_s: 25 });
         if (a.verb === "close") return (this.openedId = null), instant();
         if (a.verb === "lock" || a.verb === "unlock") return this.call(command, index, "structure", { id: a.target, do: a.verb, wait_s: 25 });
@@ -307,6 +314,15 @@ export class SnarkWorld implements GameWorld {
           const item = a.until?.item ?? (kind === "rock" ? "stone" : kind === "tree" ? "wood" : "fiber");
           const until = a.until?.count ? { item, count: Math.min(a.until.count, 10000) } : undefined;
           return this.call(command, index, "harvest", { id: a.target, ...(tool ? { tool } : {}), ...(until ? { until } : {}), wait_s: 50 }, undefined, true);
+        }
+        if (a.kind === "pilot") {
+          const suit = a.target === this.me.id && this.agent.canPilotSuit();
+          if (!suit && (s.driving < 0 || a.target !== `e${s.driving}` || !this.rideTags(s.bodyKind).includes("pilot"))) return "not_permitted";
+          const dest = a.destination;
+          if (typeof dest !== "string" && !(Array.isArray(dest) && dest.length === 2 && dest.every(Number.isFinite))) return "bad_arguments";
+          const at = typeof dest === "string" ? { id: dest } : { x: -dest[0], z: -dest[1] };
+          this.releaseAll("replaced");
+          return this.call(command, index, "go_to", { ...at, within: a.within ?? 3, fly: true, land: true, suit, wait_s: 50 }, undefined, true);
         }
         if (a.kind === "follow") return this.follow(command, index, a);
         if (a.kind === "repair") return this.repairBase(command, index, a.target);
@@ -340,9 +356,12 @@ export class SnarkWorld implements GameWorld {
   private call(command: string, index: number, tool: string, args: Record<string, unknown>, onDone?: () => void, task = false): RejectCode | null {
     if (task) this.endTask("replaced");
     const id = ++this.tasks;
-    if (task) this.task = { command, index, id };
+    if (task) this.task = { command, index, id, ...(tool === "go_to" ? { pilot: this.s.driving >= 0 ? `e${this.s.driving}` : this.me.id } : {}) };
     const first = this.agent.call(tool, args);
-    if (!first) return "unknown_control";
+    if (!first) {
+      if (task) this.task = null;
+      return "unknown_control";
+    }
     void (async () => {
       let a: Answer = await first;
       // A long task answers "running" at its wait; it is waited on until it ends.
@@ -350,14 +369,14 @@ export class SnarkWorld implements GameWorld {
       if (task && this.task?.id !== id) return;
       if (task) this.task = null;
       // A node already used up is done with, not in the way.
-      if (a.state !== "done" && /used up|never there/.test(String(a.reason ?? ""))) a = { state: "done", node: "gone", gained: {} };
+      if (tool === "harvest" && a.state !== "done" && /used up|never there/.test(String(a.reason ?? ""))) a = { state: "done", node: "gone", gained: {} };
       const { state, ...rest } = a;
       if (state === "done") onDone?.();
       this.emit({
         type: "outcome", command, index, status: state === "done" ? "completed" : "failed",
         ...(state === "done" ? {} : { code: state === "refused" ? "not_permitted" : "blocked" }),
         // The agent says "gathered"; the protocol, "gained".
-        detail: { ...rest, ...(tool === "use_item" && rest.held ? { item: rest.held } : {}), ...(rest.gathered ? { gained: rest.gathered } : {}), ...(task ? { result: resultOf(tool, state, rest) } : {}) },
+        detail: { ...rest, ...(tool === "use_item" && rest.held ? { item: rest.held } : {}), ...(rest.gathered ? { gained: rest.gathered } : {}), ...(task && tool !== "mount" ? { result: resultOf(tool, state, rest) } : {}) },
       });
     })();
     return null;
@@ -412,7 +431,7 @@ export class SnarkWorld implements GameWorld {
   }
 
   private follow(command: string, index: number, a: Extract<Action, { control: "assist" }>): RejectCode | null {
-    this.endTask("replaced");
+    this.releaseAll("replaced");
     const id = ++this.tasks;
     this.task = { command, index, id };
     const [near, far] = a.range ?? [2.5, 6];
@@ -420,14 +439,20 @@ export class SnarkWorld implements GameWorld {
     void (async () => {
       let result = "seconds";
       while (this.task?.id === id && this.t < until) {
+        if (this.away(a.target) <= far) {
+          await this.sleep(Math.min(until - this.t, 600 + Math.random() * 1200));
+          continue;
+        }
         const within = near + Math.random() * (far - near);
-        const r = (await this.agent.call("go_to", { id: a.target, within, run: true, wait_s: 10 })) ?? { state: "blocked" };
-        if (r.state === "refused" || (r.state === "blocked" && /sight|gone/.test(String(r.reason)))) {
-          result = "lost";
+        const wait = () => Math.min(10, (until - this.t) / 1000);
+        let r = await this.agent.call("go_to", { id: a.target, within, run: true, land: false, wait_s: wait() });
+        while (r?.state === "running" && this.task?.id === id && this.t < until) r = await this.agent.call("status", { wait_s: wait() });
+        if (this.task?.id !== id) return;
+        if (r?.state === "running") this.agent.controller.cancel();
+        else if (r?.state !== "done") {
+          result = resultOf("go_to", String(r?.state), r ?? {});
           break;
         }
-        // Waiting a moment before following on, unless the one followed is already off again.
-        if (this.away(a.target) <= far) await this.sleep(600 + Math.random() * 1200);
       }
       if (this.task?.id !== id) return;
       this.task = null;
@@ -739,11 +764,15 @@ export class SnarkWorld implements GameWorld {
     const weight = this.load();
     const v = (i: number) => this.vital(i) ?? [100, 100];
     const ride = s.driving >= 0 ? s.driving : b.seat !== 0 ? b.seat - 1 : -1;
+    const ridingVehicle = s.driving >= 0 && !!s.registry.vehicle[s.bodyKind];
+    const status: string[] = [];
+    if (s.driving < 0 && weight && weight[0] >= weight[1]) status.push("overloaded");
+    if (this.agent.canPilotSuit()) status.push("flight_suit_ready");
     return {
       id: this.me.id, name: this.me.name, alive: this.me.alive, pos: [x, b.y, z], yaw: wrap(-s.ownYaw), pitch: 0, vel: [0, 0, 0],
-      on: ride >= 0 ? "mount" : b.y - (s.world?.hf.heightAt(b.x, b.z) ?? b.y) > 1.5 ? "air" : "ground",
+      on: ridingVehicle ? "vehicle" : ride >= 0 ? "mount" : b.y - (s.world?.hf.heightAt(b.x, b.z) ?? b.y) > 1.5 ? "air" : "ground",
       held: heldItem ? { item: shortName(s.registry.ids[heldItem]), slot: s.held } : null,
-      mount: ride >= 0 ? `e${ride}` : null, status: s.driving < 0 && weight && weight[0] >= weight[1] ? ["overloaded"] : [],
+      mount: ride >= 0 ? `e${ride}` : null, ...(ride >= 0 ? { steering: s.driving >= 0 } : {}), status,
       level: s.progress.level, xp: s.progress.xp, stat_points: s.progress.statPoints, engram_points: s.progress.engramPoints,
       vitals: { health: v(V_HEALTH), stamina: [b.stamina / STAMINA_UNITS, b.staminaMax], food: v(V_FOOD), water: v(V_WATER), ...(weight ? { weight } : {}) },
       ...(s.world ? { map_ref: `${latOf(s.world.hf.dims, b.z).toFixed(1)} ${lonOf(s.world.hf.dims, b.x).toFixed(1)}` } : {}),
@@ -766,11 +795,29 @@ export class SnarkWorld implements GameWorld {
     };
   }
 
+  private rideTags(kind: number): string[] {
+    const def = this.s.registry.vehicle[kind];
+    if (def && isWheelVehicle(def)) return ["car", "pilot"];
+    if (def?.movement === "rotor" || (!def && this.s.registry.flies[kind])) return ["flyer", "pilot"];
+    if (def?.movement === "boat") return ["boat"];
+    return [];
+  }
+
   /** The things about, from the agent's own view of them (agent/observe.ts), as protocol entities. */
   entitiesChannel(radius = 60, max = 40): EntitiesChannel {
     const s = this.s, b = s.own;
     const seen = observe(s, this.agent.remote, Math.min(96, Math.max(8, radius)), 4, undefined, Math.min(40, max)) as Record<string, unknown>;
     const items: Entity[] = [];
+    const speciesById = new Map<string, number>();
+    const remote = this.agent.remote;
+    for (let i = 0; i < remote.count; i++) speciesById.set(`e${remote.id[i]}`, remote.kind[i]!);
+    // The ordinary look omits the body the player steers. Grunt needs it when it joins already riding.
+    if (s.driving >= 0) {
+      const [x, z] = toG(b.x, b.z);
+      const kind = s.registry.vehicle[s.bodyKind] ? "vehicle" : "creature";
+      items.push({ id: `e${s.driving}`, kind, type: shortName(s.registry.ids[s.bodyKind]), pos: [x, b.y, z], distance: 0,
+        bearing: 0, tags: ["rideable", ...this.rideTags(s.bodyKind)], affords: ["dismount"] });
+    }
     for (const [list, rows] of Object.entries(seen)) {
       if (!Array.isArray(rows) || list === "grid") continue;
       const kind = KIND_OF_LIST[list] ?? "resource";
@@ -786,14 +833,17 @@ export class SnarkWorld implements GameWorld {
         const hostile = kind === "creature" && more.includes("hunts");
         const own = more.includes("yours");
         const hurt = more.find((m) => /hurt|near death/.test(m));
+        const species = kind === "vehicle" || kind === "creature" ? speciesById.get(id) ?? 0 : 0;
+        const free = kind === "vehicle" && more.includes("empty") && !more.includes("another tribe's");
+        const tame = kind === "creature" && own && more.includes("saddled");
         items.push({
-          id, kind, type: kind === "resource" ? material! : name, ...(kind === "resource" ? { name: list } : named ? { name } : {}),
+          id, kind, type: kind === "resource" ? material! : species ? shortName(s.registry.ids[species]) : name, ...(kind === "resource" ? { name: list } : named ? { name } : {}),
           pos: [x, 0, z], distance: far, bearing: wrap(yaw - wrap(-s.ownYaw)),
           ...(kind === "creature" ? { disposition: hostile ? "hostile" : own ? "own" : "neutral", health: hurt === "near death" ? 0.1 : hurt === "badly hurt" ? 0.35 : hurt === "hurt" ? 0.7 : 1, tags: more } : {}),
           ...(kind === "player" ? { disposition: "neutral" as const, ...this.playerTags(id) } : {}),
-          ...(kind === "vehicle" ? { disposition: more.includes("yours") ? "own" : "neutral", tags: ["car", "rideable", ...more] } : {}),
-          ...(own && kind === "creature" && more.includes("saddled") ? { tags: [...more, "mount", "rideable"] } : {}),
-          affords: kind === "container" || kind === "structure" ? ["open"] : kind === "resource" ? ["harvest"] : own && more.includes("saddled") ? ["mount", "open"] : [],
+          ...(kind === "vehicle" ? { disposition: more.includes("yours") ? "own" : "neutral", tags: [...this.rideTags(species), ...(free ? ["rideable"] : []), ...more] } : {}),
+          ...(tame ? { tags: [...more, "mount", "rideable", ...this.rideTags(species)] } : {}),
+          affords: kind === "container" || kind === "structure" ? ["open"] : kind === "resource" ? ["harvest"] : tame ? ["mount", "open"] : free ? ["mount"] : [],
         } as Entity);
       }
     }
@@ -923,11 +973,12 @@ function kindOf(def: ItemDef | null): string {
 
 /** What an assist's end was, from the tool's answer. */
 function resultOf(tool: string, state: string, a: Record<string, unknown>): string {
+  if (state === "done" && tool === "go_to") return "arrived";
   if (state === "done" && tool === "harvest" && a.node === "standing") return "count";
   if (state === "done") return tool === "attack" ? (a.target === "gone" ? "gone" : "killed") : "gone";
   const why = String(a.reason ?? "");
   if (/too much to move/.test(why)) return "weight";
-  if (/sight|gone/.test(why)) return "lost";
+  if (/sight|gone|away to see|used up|never there/.test(why)) return "lost";
   if (/ammo|arrow/.test(why)) return "ammo";
   if (/health|hurt|danger/.test(why)) return "health";
   return "obstructed";

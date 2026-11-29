@@ -12,7 +12,7 @@ import { STRUCT_UNITS, TICK_RATE, YAW_UNITS } from "../shared/coords.ts";
 import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, MAX_TRIBE_NAME, CMD_CRAFT_BLUEPRINT, CMD_THROW, CMD_VEHICLE, VEHICLE_INSPECT, VEHICLE_REFUEL, VEHICLE_REPAIR, RESULT_SHORT, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, PIN_LABEL_BYTES, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
 import { CUE_DEAD } from "../shared/anim/pose.ts";
 import { makeHandle } from "../shared/ids.ts";
-import { STAMINA_UNITS } from "../shared/sim/character.ts";
+import { JET_CAPACITY, JET_CUIRASS, STAMINA_UNITS } from "../shared/sim/character.ts";
 import { STAT_NAMES } from "../shared/sim/genome.ts";
 import { FLAG_BLUEPRINT, QUALITY_NAMES, blueprintCost, type Inventory } from "../shared/sim/items.ts";
 import { V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR, V_WATER } from "../shared/sim/vitals.ts";
@@ -496,12 +496,20 @@ export class Agent implements ToolHost {
     return [amount(a, "x", 0, hf.sizeX, 0), amount(a, "z", 0, hf.sizeZ, 0)];
   }
 
+  canPilotSuit(): boolean {
+    const s = this.session;
+    return s.driving < 0 && !s.own.seat && (s.own.jetGear & JET_CUIRASS) !== 0 && s.own.jetSpent < JET_CAPACITY;
+  }
+
   private goTo(a: Record<string, unknown>, ctx: CallContext): Promise<Answer> {
     const c = this.controller;
     const near = amount(a, "within", 0.3, 50, 0.6);
     const seconds = amount(a, "wait_s", 0, 50, 25);
     const at = this.where(a);
     if (a.id === undefined && !at) throw new Bad("give x and z, lat and lon, or an id");
+    const suit = a.suit === true;
+    if (suit && !this.canPilotSuit()) return Promise.resolve(refused("suit flight needs a charged tek chestpiece and a survivor on foot"));
+    if (suit && a.land === false) return Promise.resolve(refused("suit travel needs a place to land"));
     const reg = this.session.registry;
     const flown = this.session.driving >= 0 ? reg.vehicle[this.session.bodyKind]?.movement : undefined;
     if (flown === "jet") return Promise.resolve(refused("flying a jet is not one of your ways yet: land it and mount with off"));
@@ -518,7 +526,7 @@ export class Agent implements ToolHost {
     c.sprint = typeof a.run === "boolean" ? a.run : this.session.driving >= 0 && !reg.vehicle[this.session.bodyKind];
     c.swim = a.swim !== false;
     const vehicle = this.session.driving >= 0 && this.session.own.vehicle;
-    c.walkTo(this.now, target, a.within === undefined && (vehicle || this.flying()) ? 4 : near, a.fly !== false, a.land !== false);
+    c.walkTo(this.now, target, a.within === undefined && (vehicle || this.flying() || suit) ? 4 : near, a.fly !== false, a.land !== false, suit);
     return this.finish(seconds, ctx);
   }
 

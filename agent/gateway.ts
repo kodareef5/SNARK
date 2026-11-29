@@ -23,7 +23,7 @@ export const SNARK_CAPABILITIES: Capabilities = {
   events: ["hurt", "died", "chat", "notice", "struck", "built", "damaged", "repaired", "emoted", "invited", "team_invite"],
   verbs: ["open", "close", "harvest", "mount", "dismount", "lock", "unlock"],
   // The agent's own tasks, worked with a player's inputs a tick at a time: its turning and its aim are its controller's.
-  assists: { kinds: ["attack", "harvest", "follow", "repair"], reaction_ms: 100, spread_deg: 2 },
+  assists: { kinds: ["attack", "harvest", "follow", "repair", "pilot"], reaction_ms: 100, spread_deg: 2 },
 };
 
 /** What a new player is told of SNARK before they set foot in it (grunt/protocol.md, welcome's game.about): facts about

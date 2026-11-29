@@ -60,6 +60,17 @@ export class Body {
     return a.state.outcomes;
   }
 
+  /** A long body action ends with its skill, even when the Director cancels it between ticks. */
+  *perform(action: Action, why: string, ms: number): Run<Outcome | undefined> {
+    const request = this.act([action], why);
+    try {
+      const [outcome] = yield* this.settle(request, ms);
+      return outcome;
+    } finally {
+      if (!request.state.done) this.stop(why);
+    }
+  }
+
   stop(why = "stop"): void {
     this.act([{ control: "stop" }], why);
   }
