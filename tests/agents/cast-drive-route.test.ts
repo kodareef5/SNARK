@@ -43,12 +43,18 @@ test("a driver waits longer each time before asking again for a route that is no
   const w = world([[150, 100, 151, 160], [190, 100, 191, 160], [150, 100, 191, 101], [150, 159, 191, 160]]);
   const d = new Driver(), car: CarState = { x: 40, z: 128, yaw: 0, speed: 0 };
   const turns: number[] = [];
+  let coasted = 0;
   for (let tick = 0; tick < 30 * 20; tick += 3) {
     const before = d.routes;
-    expect(d.turn(w, tick, car, 170, 130, () => false)).toBe("none");
+    // It coasts ("drive") while its search runs in slices, and has no route ("none") once the search is over.
+    const turn = d.turn(w, tick, car, 170, 130, () => false);
+    expect(["none", "drive"]).toContain(turn);
+    if (turn === "drive") coasted++;
     if (d.routes > before) turns.push(tick);
   }
-  // Asked at once, then 2, 4 and 8 seconds on: four searches in twenty seconds, not one every turn.
+  expect(coasted).toBeGreaterThan(0);
+  expect(coasted).toBeLessThan(60);
+  // Asked at once, then 2, 4 and 8 seconds after each search ends: four searches in twenty seconds, not one every turn.
   expect(turns.length).toBe(4);
   expect(turns[1]! - turns[0]!).toBeGreaterThanOrEqual(60);
   expect(turns[2]! - turns[1]!).toBeGreaterThanOrEqual(120);

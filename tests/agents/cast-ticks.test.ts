@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { CAST_CATALOGUE } from "../../content/cast/index.ts";
 import { castState } from "../../server/admin/cast.ts";
 import { Governor } from "../../server/cast/density.ts";
-import { seaRoute, seaSearch } from "../../server/cast/drive.ts";
+import { route, routeSearch, seaRoute, seaSearch } from "../../server/cast/drive.ts";
 import { Cast } from "../../server/cast/engine.ts";
 import { Spots } from "../../server/cast/spots.ts";
 import { CastStage, type CastBodies } from "../../server/cast/stage.ts";
@@ -13,7 +13,7 @@ import type { Capability } from "../../shared/cast/catalogue.ts";
 import { DEFAULT_SETTINGS, type CastSettings } from "../../shared/cast/state.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { FakeBodies } from "../fixtures/castbodies.ts";
-import { CastCity } from "../fixtures/castworld.ts";
+import { CastCity, SEA } from "../fixtures/castworld.ts";
 import { COAST, coastMap } from "../fixtures/coast.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -27,8 +27,36 @@ function engine(seed = 3, settings: Partial<CastSettings> = {}) {
   return { city, c };
 }
 
-// A car's route is its driver's: found whole, a few a tick, and asked for again after a longer wait each time it finds
-// none (drive.ts Driver; tests/agents/cast-drive-route.test.ts).
+test("a road route search run in slices of 50 new cells finds the same route as one run in one go", () => {
+  const city = new CastCity();
+  const whole = route(city, 70, 70, 900, 644)!;
+  expect(whole).not.toBeNull();
+  const s = routeSearch(city, 70, 70, 900, 644)!;
+  let slices = 0;
+  while (!s.run(50)) slices++;
+  expect(slices).toBeGreaterThan(2);
+  expect(s.route()).toEqual(whole);
+  // The same search gives the same route every time.
+  expect(route(city, 70, 70, 900, 644)).toEqual(whole);
+});
+
+test("a route search to a place no car can reach ends with no route within its cell limit", () => {
+  const city = new CastCity();
+  const s = routeSearch(city, 1700, 900, SEA + 40, 900)!;
+  expect(s.route()).toBeNull();
+  // One slice stops soon after it has looked at 200 new cells: at most one more cell's eight neighbours.
+  const before = s.looks;
+  expect(s.run(200)).toBe(false);
+  expect(s.looks - before).toBeGreaterThanOrEqual(200);
+  expect(s.looks - before).toBeLessThan(208);
+  while (!s.run(1000));
+  expect(s.cells).toBeLessThanOrEqual(40_000);
+  expect(s.route()).toBeNull();
+  expect(route(city, 1700, 900, SEA + 40, 900)).toBeNull();
+});
+
+// A driver runs its search a slice a turn and asks again after a longer wait each time it finds no route (drive.ts
+// Driver; tests/agents/cast-drive-route.test.ts).
 
 test("a boat route search run in slices finds the same route as one run in one go", () => {
   const h = new Harness({ entityRadius: 1 }, 5, 30, { cast: { model: "", activity: 0 }, wakeRadius: 1, map: writeMap(coastMap()) });

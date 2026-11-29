@@ -64,6 +64,20 @@ export interface Avoid {
  * that on the surface it starts on, more off the road and on walks as its style says.
  */
 export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: number, avoid: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise, cruise = style.wish): Route | null {
+  const s = routeSearch(w, x0, z0, x1, z1, avoid, size, style, cruise);
+  if (!s) return null;
+  s.run(Infinity);
+  return s.route();
+}
+
+/**
+ * Starts the search `route` makes, to be run in slices: a route over 400 m of Miami takes 13 ms, and one that finds no
+ * way looks at up to 40,000 cells. It stops only between two cells, so it does the same work in the same order as one
+ * run whole and finds the same route. Null if the area between the two points is too big to search.
+ */
+export function routeSearch(w: CastWorld, x0: number, z0: number, x1: number, z1: number, avoided0: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise, cruise = style.wish): RouteSearch | null {
+  // The places to keep out of as they were when it began: its driver may clear its list while the search runs.
+  const avoid = avoided0.slice();
   const carR = size.halfWidth + style.room, spec = specOf(size), CELL = style.cell;
   const pad = 96;
   const minX = Math.max(0, Math.min(x0, x1) - pad), minZ = Math.max(0, Math.min(z0, z1) - pad);
@@ -78,8 +92,10 @@ export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: numb
     if (walls[i] === -1) walls[i] = w.blocked(cx(c), cz(r), carR) ? 1 : 0;
     return walls[i] === 1;
   };
+  let looked = 0;
   const cost = (i: number): number => {
     if (costs[i] !== -1) return costs[i]!;
+    looked++;
     const c = i % cols, r = Math.floor(i / cols), x = cx(c), z = cz(r);
     const g = w.ground(x, z);
     let k = Infinity;
@@ -136,15 +152,30 @@ export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: numb
   const h = (i: number) => Math.hypot((i % cols) - gc, Math.floor(i / cols) - gr);
   g[start] = 0;
   f[start] = h(start);
-  let expanded = 0;
-  while (open.length && expanded < MOST_CELLS) {
+  let expanded = 0, over = false;
+  const run = (looks: number): boolean => {
+    const stop = looked + looks;
+    while (!over && looked < stop) {
+      if (!(open.length && expanded < MOST_CELLS)) {
+        over = true;
+        break;
+      }
+      step();
+    }
+    return over;
+  };
+  /** Takes the open cell of least f and looks at the eight about it. */
+  const step = (): void => {
     // The open cell of least f; a plain scan is enough for a few hundred metres.
     let bi = 0;
     for (let k = 1; k < open.length; k++) if (f[open[k]!]! < f[open[bi]!]!) bi = k;
     const cur = open[bi]!;
     open[bi] = open[open.length - 1]!;
     open.pop();
-    if (cur === goal) break;
+    if (cur === goal) {
+      over = true;
+      return;
+    }
     expanded++;
     const c = cur % cols, r = Math.floor(cur / cols);
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -153,39 +184,53 @@ export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: numb
       if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
       const n = nr * cols + nc, k = cost(n);
       if (k === Infinity || (avoid.length && n !== goal && avoided(n))) continue;
-      const step = (dx && dz ? Math.SQRT2 : 1) * k;
-      if (g[cur]! + step >= g[n]!) continue;
+      const far = (dx && dz ? Math.SQRT2 : 1) * k;
+      if (g[cur]! + far >= g[n]!) continue;
       if (g[n] === Infinity) open.push(n);
-      g[n] = g[cur]! + step;
+      g[n] = g[cur]! + far;
       f[n] = g[n]! + h(n);
       from[n] = cur;
     }
-  }
-  if (from[goal] === -1 && goal !== start) return null;
-  const cells: number[] = [];
-  for (let i = goal; i !== -1; i = from[i]!) cells.push(i);
-  cells.reverse();
-  const out: Route = { x: [], z: [] };
-  for (let k = 0; k < cells.length; k += 2) {
-    out.x.push(cx(cells[k]! % cols));
-    out.z.push(cz(Math.floor(cells[k]! / cols)));
-  }
-  // A goal no car fits at (inside a building): the route ends at the free cell nearest it, and its driver walks the rest.
-  if (goal !== cell(x1, z1) && w.blocked(x1, z1, size.halfWidth)) {
-    if (cells.length % 2 === 0) {
-      out.x.push(cx(goal % cols));
-      out.z.push(cz(Math.floor(goal / cols)));
+  };
+  let made: Route | null | undefined;
+  return {
+    get cells() {
+      return expanded;
+    },
+    get looks() {
+      return looked;
+    },
+    run,
+    route: () => (over ? (made === undefined ? (made = found()) : made) : null),
+  };
+  /** The route the finished search found, laid out and planned, once. */
+  function found(): Route | null {
+    if (from[goal] === -1 && goal !== start) return null;
+    const cells: number[] = [];
+    for (let i = goal; i !== -1; i = from[i]!) cells.push(i);
+    cells.reverse();
+    const out: Route = { x: [], z: [] };
+    for (let k = 0; k < cells.length; k += 2) {
+      out.x.push(cx(cells[k]! % cols));
+      out.z.push(cz(Math.floor(cells[k]! / cols)));
     }
-  } else {
-    out.x.push(x1);
-    out.z.push(z1);
+    // A goal no car fits at (inside a building): the route ends at the free cell nearest it, and its driver walks the rest.
+    if (goal !== cell(x1, z1) && w.blocked(x1, z1, size.halfWidth)) {
+      if (cells.length % 2 === 0) {
+        out.x.push(cx(goal % cols));
+        out.z.push(cz(Math.floor(goal / cols)));
+      }
+    } else {
+      out.x.push(x1);
+      out.z.push(z1);
+    }
+    if (style.side > 0) keepSide(w, out.x, out.z, size.halfWidth, style.side);
+    out.surf = [];
+    out.pace = [];
+    out.every = cruise > CRUISE;
+    planRoute(w, out.x, out.z, spec, style, out.surf, out.pace, out.every);
+    return out;
   }
-  if (style.side > 0) keepSide(w, out.x, out.z, size.halfWidth, style.side);
-  out.surf = [];
-  out.pace = [];
-  out.every = cruise > CRUISE;
-  planRoute(w, out.x, out.z, spec, style, out.surf, out.pace, out.every);
-  return out;
 }
 
 /** A car as the driver sees it: where it is, its heading (radians, along (sin, cos)), its speed in metres a second, its
@@ -418,6 +463,11 @@ export class Driver {
   heldSince = 0;
   /** Where it was stopped since it set off, which its routes keep out of. */
   readonly avoid: Avoid[] = [];
+  /** Its route search still running, the goal it is for, and whether it keeps out of nowhere. */
+  private seek: RouteSearch | null = null;
+  private seekX = 0;
+  private seekZ = 0;
+  private seekFree = true;
   /** The steer it backs off with, -1 to 1, chosen for the room behind it; where it was stuck. */
   backSteer = 0;
   stuckX = 0;
@@ -446,6 +496,7 @@ export class Driver {
   /** Starts again: the next turn asks for a route. */
   reset(): void {
     this.route = null;
+    this.seek = null;
     this.avoid.length = 0;
     this.retryAt = 0;
     this.wait = RETRY_S;
@@ -470,20 +521,34 @@ export class Driver {
     }
     if (!this.route) {
       if (tick < this.retryAt) return "none";
-      // Routes are the dearest thing a driver does: a few a tick for every driver there is, the rest coast a turn.
+      // Routes are the dearest thing a driver does. A search runs in slices: a world has so many new cells a tick for
+      // all its drivers, a driver so many a turn, and one whose search is not over coasts.
       let budget = budgets.get(w);
       if (!budget) budgets.set(w, (budget = { tick: -1, left: 0 }));
-      if (tick !== budget.tick) [budget.tick, budget.left] = [tick, ROUTES_A_TICK];
+      if (tick !== budget.tick) [budget.tick, budget.left] = [tick, LOOKS_A_TICK];
+      // A goal that moved off (a quarry's, a walker picked up) is searched for anew.
+      if (this.seek && Math.hypot(this.seekX - tx, this.seekZ - tz) > SEEK_SAME_M) this.seek = null;
       if (budget.left <= 0) return this.press(0, 0, car.speed < 0.5, "drive");
-      budget.left--;
-      this.route = route(w, car.x, car.z, tx, tz, this.avoid, car.size, this.style, cruise ?? this.style.wish);
-      // Kept out of every way there is: what stopped it may have moved, so it tries the way through again.
-      if (!this.route && this.avoid.length) {
-        this.avoid.length = 0;
-        this.route = route(w, car.x, car.z, tx, tz, undefined, car.size, this.style, cruise ?? this.style.wish);
+      if (!this.seek) {
+        this.seekFree = this.avoid.length === 0;
+        this.seek = routeSearch(w, car.x, car.z, tx, tz, this.avoid, car.size, this.style, cruise ?? this.style.wish);
+        [this.seekX, this.seekZ] = [tx, tz];
         this.routes++;
       }
-      this.routes++;
+      let found: Route | null = null;
+      if (this.seek) {
+        const before = this.seek.looks, over = this.seek.run(Math.min(LOOKS_A_TURN, budget.left));
+        budget.left -= Math.max(1, this.seek.looks - before);
+        if (!over) return this.press(0, 0, car.speed < 0.5, "drive");
+        found = this.seek.route();
+        this.seek = null;
+      }
+      // Kept out of every way there is: what stopped it may have moved, so it tries the way through again.
+      if (!found && !this.seekFree) {
+        this.avoid.length = 0;
+        return this.press(0, 0, car.speed < 0.5, "drive");
+      }
+      this.route = found;
       this.next = 0;
       this.lastX = car.x;
       this.lastZ = car.z;
@@ -657,8 +722,14 @@ export class Driver {
   }
 }
 
-/** Routes all drivers of a world may ask for in one tick, and how many each world has left this tick. */
-const ROUTES_A_TICK = 4;
+/**
+ * New cells all the drivers of a world may look at in one tick, and one driver in one turn, so four searches go on at
+ * once; and how many each world has left this tick. A cell is about 2.5 us on an M5: 2.5 ms a tick at most. It was four
+ * whole routes a tick, up to 27 ms of one tick on Miami. Counted in cells, not time, so the same seed drives the same.
+ */
+const LOOKS_A_TICK = 1000, LOOKS_A_TURN = 250;
+/** Metres a goal may move and the search for it still stand. */
+const SEEK_SAME_M = 12;
 const budgets = new WeakMap<CastWorld, { tick: number; left: number }>();
 
 /** The goal a pursuing driver's quarry gives it this turn. */
