@@ -7,7 +7,7 @@ import type { ItemDef } from "../../shared/content/defs.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
 import { HELD_MUZZLE, HELD_VENT } from "../../shared/content/kinds/weapons.ts";
-import { EVENT_BALL, EVENT_BLAST, EVENT_ROCKET, EVENT_SHOT } from "../../shared/net/protocol.ts";
+import { EVENT_BLAST, EVENT_ROCKET, EVENT_SHOT } from "../../shared/net/protocol.ts";
 import { blastSeed } from "../../shared/net/rockets.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { STANCE_STAND, stanceHeight } from "../../shared/sim/character.ts";
@@ -33,8 +33,6 @@ import { FIELDS_SEEN, type FieldsSeen } from "./fields-seen.ts";
 
 export const TRACER_MS = 90;
 export const BLAST_MS = 220;
-/** Milliseconds the flash of a tame going into a soul ball or coming out is drawn. */
-export const BALL_MS = 320;
 /**
  * A round from a gun flashes at the muzzle, unless its gun has a silencer: others see "no muzzle flash" (Silencer
  * Attachment). The flash is the blast's cube at this many metres across, for FLASH_MS (ours).
@@ -173,8 +171,6 @@ export class Shots {
   readonly flying: Flying[] = [];
   readonly tracers: Tracer[] = [];
   readonly blasts: { x: number; y: number; z: number; radius: number; born: number }[] = [];
-  /** A tame going into a soul ball or coming out of one (EVENT_BALL): the middle of its body and its size. */
-  readonly balls: { x: number; y: number; z: number; size: number; into: boolean; born: number }[] = [];
   /** Muzzle flashes of rounds from guns with no silencer: the blast's cube, or a bolt's own mesh at its size. */
   readonly flashes: Flash[] = [];
   /** Where a bolt of light ended on something: its burst's mesh and size. */
@@ -188,8 +184,6 @@ export class Shots {
   private nearWide = 0;
   private bodiesSorted = false;
   private blastMesh = -1;
-  /** The flash of a tame going into a soul ball or coming out (tools/pack/balls.ts), or the blast's where a pack has none. */
-  private ballMesh = -1;
   private now = 0;
   private meshOfAmmo: Int32Array = new Int32Array(0);
   private tracerMesh = -1;
@@ -261,9 +255,7 @@ export class Shots {
     this.burstOfAmmo = Int32Array.from(reg.defs, (d) => (d?.type === "item" && d.ammo?.bolt ? bind.own(d.id, "burst") : -1));
     this.tracerMesh = table.find("core:tracer");
     this.blastMesh = table.find("core:blast");
-    const flash = table.find("core:soul_flash");
-    this.ballMesh = flash >= 0 ? flash : this.blastMesh;
-    this.kept = [...new Set([...this.meshOfAmmo, ...this.flashOfAmmo, ...this.burstOfAmmo, this.tracerMesh, this.blastMesh, this.ballMesh])].filter((m) => m >= 0);
+    this.kept = [...new Set([...this.meshOfAmmo, ...this.flashOfAmmo, ...this.burstOfAmmo, this.tracerMesh, this.blastMesh])].filter((m) => m >= 0);
   }
 
   absorb(session: ClientSession, world: CollisionWorld, nowMs: number, remote: RemoteSample | null = null): void {
@@ -332,12 +324,6 @@ export class Shots {
       }
       if (ev.kind === EVENT_ROCKET) {
         this.told(world, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, ev.item, ev.back, ev.id, ev.own, nowMs);
-        continue;
-      }
-      if (ev.kind === EVENT_BALL) {
-        if (this.balls.length >= MAX_TRACERS) this.balls.shift();
-        // Half as large again as the body, so that it closes over it or opens round it.
-        this.balls.push({ x: ev.x, y: ev.y + ev.vy / 2, z: ev.z, size: 1.5 * Math.max(2 * ev.far, ev.vy), into: ev.kill, born: nowMs });
         continue;
       }
       if (ev.kind !== EVENT_SHOT) {
@@ -807,7 +793,6 @@ export class Shots {
   step(world: CollisionWorld, remote: RemoteSample | null, tick: number, nowMs: number): void {
     while (this.tracers.length > 0 && nowMs >= this.tracers[0]!.until) this.tracers.shift();
     while (this.blasts.length > 0 && nowMs >= this.blasts[0]!.born + BLAST_MS) this.blasts.shift();
-    while (this.balls.length > 0 && nowMs >= this.balls[0]!.born + BALL_MS) this.balls.shift();
     // The flashes are not all as long, so the first out is found among them.
     for (let i = this.flashes.length - 1; i >= 0; i--) if (nowMs >= this.flashes[i]!.until) this.flashes.splice(i, 1);
     for (let i = this.closing.length - 1; i >= 0; i--) if (nowMs >= this.closing[i]!.until) this.closing.splice(i, 1);
@@ -990,14 +975,6 @@ export class Shots {
     for (const b of this.blasts) {
       const size = b.radius * (0.25 + 0.75 * Math.min(1, (this.now - b.born) / BLAST_MS)) * 0.9;
       if (this.blastMesh >= 0 && !ch.loose(p, this.blastMesh, b.x - cam.x, b.y - cam.y, b.z - cam.z, 0, 0, 1, size, size)) return;
-    }
-    // A tame into a ball is a flash its size that closes to nothing; one out of a ball opens from nothing to its size.
-    for (const b of this.balls) {
-      const t = Math.min(1, (this.now - b.born) / BALL_MS);
-      const size = b.size * (b.into ? 1 - t : t);
-      // It turns as it goes, a quarter turn over its life.
-      const a = (t * Math.PI) / 2;
-      if (this.ballMesh >= 0 && size > 0.01 && !ch.loose(p, this.ballMesh, b.x - cam.x, b.y - cam.y, b.z - cam.z, Math.sin(a), 0, Math.cos(a), size, size)) return;
     }
     for (const f of this.flashes) {
       if (f.bore && this.placeOnGun(f.bore.source, HELD_MUZZLE, this.muzzle, this.boreAxis)) {

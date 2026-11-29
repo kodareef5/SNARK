@@ -180,7 +180,7 @@ export const BENCH_TURN_MS = 15000;
  * bow or a rooster tail. "splashmesh" draws no hit's crown, column or bow sheet as a mesh (render/splash-meshes.ts),
  * and its particles' crown and column are thrown up whole in their place.
  */
-export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "taps", "cascades", "wakes", "splash", "splashmesh"] as const;
+export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "taps", "cascades", "wakes", "splash", "splashmesh", "souls"] as const;
 export type Effect = (typeof EFFECTS)[number];
 
 export function effectsOff(text: string | null): ReadonlySet<Effect> {
@@ -219,13 +219,14 @@ export function tierWithout(tier: Tier, off: ReadonlySet<Effect>): Tier {
 }
 
 /** The effects that live in how the scene builds a frame: what is hidden left out, the opaque draws nearest first, and the near city's meshes. */
-export function sceneWithout(scene: { hide: boolean; nearFirst: boolean; nearMesh: boolean; bursts?: boolean; burning?: boolean; splashing?: boolean }, off: ReadonlySet<Effect>): void {
+export function sceneWithout(scene: { hide: boolean; nearFirst: boolean; nearMesh: boolean; bursts?: boolean; burning?: boolean; splashing?: boolean; souls?: boolean }, off: ReadonlySet<Effect>): void {
   scene.hide = !off.has("hide");
   scene.nearFirst = !off.has("order");
   scene.nearMesh = !off.has("nearmesh");
   if (scene.bursts !== undefined) scene.bursts = !off.has("bursts");
   if (scene.burning !== undefined) scene.burning = !off.has("fires");
   if (scene.splashing !== undefined) scene.splashing = !off.has("splash");
+  if (scene.souls !== undefined) scene.souls = !off.has("souls");
 }
 
 /** The effects that live in a built frame: the haze, the ball in what mirrors, bodies' contact, what stands overhead, the facades, the edges and the road's wear in its block, the sea's detail, the hand-over's discard, bodies' layers and vehicles' glass in its draws. */

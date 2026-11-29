@@ -3,7 +3,7 @@
 
 import { TICK_RATE } from "../../coords.ts";
 import { DAMAGE_TYPES } from "../../sim/damage.ts";
-import { HOLD_BOW, HOLD_HANDS, HOLD_PISTOL, HOLD_RIFLE, HOLD_SPEAR, HOLD_THROW, HOLD_TOOL, POSE_LAUNCHER, POSE_PLAIN, POSE_SIGHTED, SWING_TICKS, W_BOW, W_GUN, W_MELEE, W_THROWN, type WeaponParams } from "../../sim/weapon.ts";
+import { HOLD_BOW, HOLD_HANDS, HOLD_PISTOL, HOLD_RIFLE, HOLD_SPEAR, HOLD_THROW, HOLD_TOOL, POSE_BALL, POSE_LAUNCHER, POSE_PLAIN, POSE_SIGHTED, SWING_TICKS, W_BOW, W_GUN, W_MELEE, W_THROWN, type WeaponParams } from "../../sim/weapon.ts";
 import type { Content } from "../defs.ts";
 import { f, f32, f64, list, paletteIndex, u16, u32, u8, type Checking, type Fields, type Kind } from "../kind.ts";
 import type { Registry } from "../registry.ts";
@@ -56,6 +56,10 @@ export interface WeaponFacet {
   readonly reload?: number;
   readonly draw?: number;
   readonly interval?: number;
+  /** Melee and thrown: seconds into the swing it lands or leaves the hand. Omitted, a third of it, or 0.45 for a throw. */
+  readonly strike?: number;
+  /** Melee and thrown without a draw: one swing a press, where a held button would swing again and again. */
+  readonly once?: boolean;
   /** Thrown: metres per second off the hand, seconds until it goes off, and how far its blast reaches in metres. */
   readonly speed?: number;
   readonly fuse?: number;
@@ -203,12 +207,13 @@ export function weaponFaults(d: ItemDef, { errors, positive }: Checking): void {
     if (w.kind === "bow" && !(w.draw! > 0)) errors.push(`${d.id}: a bow needs a draw time`);
     if (w.clip !== undefined && !(Number.isInteger(w.clip) && w.clip >= 1 && w.clip <= 255)) errors.push(`${d.id}: weapon.clip must be a whole number from 1 to 255`);
     if (w.torpor !== undefined && !(w.kind === "melee" && w.torpor >= 0)) errors.push(`${d.id}: weapon.torpor is a melee weapon's, and not negative`);
-    for (const [name, v] of [["reload", w.reload], ["draw", w.draw], ["interval", w.interval]] as const) {
+    for (const [name, v] of [["reload", w.reload], ["draw", w.draw], ["interval", w.interval], ["strike", w.strike]] as const) {
       if (v !== undefined && !(v > 0 && v * TICK_RATE <= MAX_ACT_TICKS)) errors.push(`${d.id}: weapon.${name} must be above 0 and at most ${MAX_ACT_TICKS / TICK_RATE} seconds`);
     }
     // The stubs of planning/reference/weapons-plan.md are checked before anything reads them.
     if ((w.auto || w.reloadEach || w.spread || w.recoil || w.melee) && w.kind !== "bow" && w.kind !== "gun") errors.push(`${d.id}: weapon.auto, reloadEach, spread, recoil and melee are a bow's or gun's`);
     if (w.draw !== undefined && w.kind !== "bow" && w.kind !== "thrown") errors.push(`${d.id}: weapon.draw is a bow's, or a thrown weapon's that is charged`);
+    if ((w.strike !== undefined || w.once) && (w.kind === "bow" || w.kind === "gun" || w.draw !== undefined)) errors.push(`${d.id}: weapon.strike and once are a melee weapon's, or a thrown one's without a draw`);
     // A round at a time counts the round under way past its reload once it is the last, within a byte (shared/sim/weapon.ts).
     if (w.reloadEach && !((w.reload ?? 0) * TICK_RATE <= MAX_ACT_TICKS / 2)) errors.push(`${d.id}: weapon.reload of a round at a time must be at most ${Math.floor((MAX_ACT_TICKS / 2 / TICK_RATE) * 10) / 10} seconds`);
     if (w.melee) {
@@ -287,7 +292,8 @@ export function shotRays(reg: Registry, weapon: number, ammo: number): number {
 
 const HOLDS: Readonly<Record<WeaponFacet["hold"], number>> = { tool: HOLD_TOOL, spear: HOLD_SPEAR, bow: HOLD_BOW, rifle: HOLD_RIFLE, pistol: HOLD_PISTOL };
 
-function weaponParams(w: WeaponFacet): WeaponParams {
+/** The timings of a weapon facet, as Registry.weapon has them. */
+export function weaponParams(w: WeaponFacet): WeaponParams {
   const ticks = (seconds: number | undefined, fallback: number): number => (seconds === undefined ? fallback : Math.max(1, Math.round(seconds * TICK_RATE)));
   const kind = w.kind === "melee" ? W_MELEE : w.kind === "bow" ? W_BOW : w.kind === "gun" ? W_GUN : W_THROWN;
   // A swing, or the pause after a shot. A bow or a single-round gun pauses briefly, because the reload that follows is the wait.
@@ -299,13 +305,14 @@ function weaponParams(w: WeaponFacet): WeaponParams {
     hold: kind === W_THROWN ? HOLD_THROW : (HOLDS[w.hold] ?? HOLD_HANDS),
     swingTicks,
     // A blow lands a third of the way through its swing. A throw leaves the hand a little later.
-    strikeTick: Math.max(1, Math.min(swingTicks - 1, Math.round(swingTicks * (kind === W_THROWN ? 0.45 : 1 / 3)))),
+    strikeTick: Math.max(1, Math.min(swingTicks - 1, w.strike !== undefined ? ticks(w.strike, 1) : Math.round(swingTicks * (kind === W_THROWN ? 0.45 : 1 / 3)))),
     drawTicks,
     minDrawTicks: Math.round(drawTicks / 4),
     reloadTicks: kind === W_BOW || kind === W_GUN ? ticks(w.reload, 1) : 0,
     clip: kind === W_BOW || kind === W_GUN ? (w.clip ?? 1) : 0,
     wet: w.wet ?? (kind === W_MELEE),
     ...(w.swing === "pick" ? { pick: true } : {}),
+    ...(w.once ? { once: true } : {}),
     // Fire modes and the blow (planning/reference/weapons-plan.md, M4), only where the facet says.
     ...(w.auto ? { auto: true } : {}),
     ...(w.reloadEach ? { reloadEach: true } : {}),
@@ -410,7 +417,7 @@ export const weapons: Kind<ItemDef, ReturnType<typeof columns>> = {
       reg.structureMul[i] = d.weapon.structures ?? 1;
       reg.weaponPellets[i] = d.weapon.pellets ?? 0;
       if (d.weapon.cloud) reg.cloudTicks[i] = Math.max(1, Math.round(d.weapon.cloud.seconds * TICK_RATE));
-      reg.holdPose[i] = d.weapon.pose === "launcher" ? POSE_LAUNCHER : d.weapon.muzzle ? POSE_SIGHTED : POSE_PLAIN;
+      reg.holdPose[i] = d.ball ? POSE_BALL : d.weapon.pose === "launcher" ? POSE_LAUNCHER : d.weapon.muzzle ? POSE_SIGHTED : POSE_PLAIN;
       if (d.weapon.kick) {
         reg.kickAngle[i] = (d.weapon.kick.degrees * Math.PI) / 180;
         reg.kickTicks[i] = Math.max(1, Math.round(d.weapon.kick.seconds * TICK_RATE));

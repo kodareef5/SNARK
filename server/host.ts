@@ -2605,8 +2605,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       ents.hold[e] = arms >= 0 ? HOLD_CARRY : poseHold(params);
       ents.rounds[e] = loaded;
       ents.reloadTo[e] = works ? Math.min(params.clip, (ammo === inv.ammo[slot] ? loaded : 0) + (ammo !== 0 ? inv.total(ammo) : 0)) : 0;
-      // A change of held item stops its action and starts the equip delay.
-      if (item !== was || slot !== (inHand.get(rec.pid) ?? -1)) {
+      // A change of held item stops its action and starts the equip delay. A soul ball turned in its slot by its click is
+      // the same ball, and its act goes on.
+      const sameSlot = slot === (inHand.get(rec.pid) ?? -1);
+      const turned = sameSlot && item !== 0 && (reg.ballFull[was] === item || reg.ballEmpty[was] === item);
+      if ((item !== was || !sameSlot) && !turned) {
         ents.act[e] = item !== 0 ? ACT_EQUIP : ACT_NONE;
         ents.actTicks[e] = 0;
         // What this tick's action step decided was decided for the thing it held before. Combat resolves it after commands run.
@@ -2794,6 +2797,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     mark(PART.flight),
     courses,
     creatures,
+    balls,
     mark(PART.creatures),
     decide,
     ...(decideCopy ? [decideCopy] : []),

@@ -12,7 +12,7 @@ import { StructureStore } from "../../shared/world/structures.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { defaultLook, LOOK_SEX, LOOK_BEARD, LOOK_HAIR, setRegion } from "../../shared/anim/look.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
-import { JET_DASH, JET_FIST, JET_FULL_SUIT, JET_HOVER, JET_LIFT, JET_UP, STANCE_CROUCH } from "../../shared/sim/character.ts";
+import { JET_BOOST, JET_FIST, JET_FULL_SUIT, JET_HOVER, JET_LIFT, JET_UP, STANCE_CROUCH } from "../../shared/sim/character.ts";
 import { ACT_SWING, HOLD_TOOL } from "../../shared/sim/weapon.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
 import { B_HAND_R } from "../../shared/anim/human.ts";
@@ -193,7 +193,7 @@ async function run() {
     const cycle = t % 216;
     const flight = !sequence ? pose.value : cycle < 35 ? "air" : cycle < 86 ? "cruise" : cycle < 95 ? "bank" :
       cycle < 133 ? "cruise" : cycle < 142 ? "lunge" : cycle < 181 ? "cruise" : cycle < 190 ? "rise" : "air";
-    const mode = flight === "air" ? JET_LIFT : flight === "cruise" ? JET_HOVER : flight === "bank" ? JET_DASH :
+    const mode = flight === "air" ? JET_LIFT : flight === "cruise" ? JET_HOVER : flight === "bank" ? JET_BOOST :
       flight === "lunge" ? JET_FIST : flight === "rise" ? JET_UP : 0;
     anim.grounded = mode === 0;
     actor.flags[0] = anim.grounded ? 1 : 0;
@@ -201,7 +201,7 @@ async function run() {
     anim.speed = pose.value === "run" ? 16 : 0;
     anim.dir = 0;
     if (mode) {
-      anim.speed = mode === JET_HOVER || mode === JET_DASH || mode === JET_FIST ? 15 : 0;
+      anim.speed = mode === JET_HOVER || mode === JET_BOOST || mode === JET_FIST ? 15 : 0;
       anim.dir = flight === "bank" ? 12 : 0;
       if (sequence && flight === "cruise") {
         const ramp = cycle < 86 ? (cycle-35)/19 : cycle < 133 ? (cycle-95)/32 : (181-cycle)/23;

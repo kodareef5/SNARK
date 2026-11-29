@@ -58,13 +58,19 @@ function drawn(dress: Dress): { hash: number; triangles: number } {
   for (let f = 0; f < 6; f++) p = scene.build(cam, remote);
   let h = 0, triangles = 0;
   const add = (a: ArrayBufferView & { BYTES_PER_ELEMENT: number }, d: number): void => void (h = hashBytes(new Uint8Array(a.buffer, a.byteOffset + d * a.BYTES_PER_ELEMENT, a.BYTES_PER_ELEMENT), h));
+  // The draws as a set: two bodies' parts may be queued in either order.
+  const each: number[] = [];
   for (let d = 0; d < p.drawCount; d++) {
     if (p.drawBuffer[d] !== TRANSIENT_BUFFER || (p.drawFlags[d]! & DRAW_SKINNED) === 0) continue;
     const ranged = (p.drawFlags[d]! & (DRAW_TEXTURED | DRAW_RANGED)) !== 0;
+    h = 0;
     for (const a of [p.drawMesh, p.drawLod, p.drawFlags, p.drawInstances]) add(a, d);
     if (ranged) for (const a of [p.drawFirstIndex, p.drawIndexCount]) add(a, d);
+    each.push(h >>> 0);
     triangles += (ranged ? p.drawIndexCount[d]! / 3 : scene.assets.table.tris[p.drawMesh[d]!]![p.drawLod[d]!]!) * p.drawInstances[d]!;
   }
+  h = 0;
+  for (const one of each.sort((a, b) => a - b)) h = hashBytes(new Uint8Array(Uint32Array.of(one).buffer), h);
   return { hash: h >>> 0, triangles };
 }
 
