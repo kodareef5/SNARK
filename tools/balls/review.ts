@@ -6,7 +6,8 @@
 // landing clip plays it as the loosed body finishes forming. --vehicle parks an owned vehicle for the same two throws.
 // --resident uses the installed meshes and palette in memory to review the motion without preparing streamed textures.
 //
-//   bun tools/balls/review.ts [--out var/balls/review] [--size 960x600] [--tier high] [--species pteranodon | --vehicle compact] [--resident]
+//   bun tools/balls/review.ts [--out var/balls/review] [--size 960x600] [--tier high] [--species pteranodon | --vehicle compact] [--resident] [--frames]
+// --frames also writes every picture whole, one a tick, under film-<throw>-<view>/, for a video.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { App } from "../../client/core/app.ts";
@@ -32,7 +33,7 @@ import type { InventoryScreen } from "../../client/core/ui/inventory.ts";
 import type { NamePrompt } from "../../client/core/ui/tame.ts";
 
 /** A film strip's pictures: every STRIP_EVERY ticks of the act, from its release to its catch, STRIP_ACROSS to a row of the sheet. */
-const STRIP_EVERY = 2;
+let STRIP_EVERY = 2;
 const STRIP_ACROSS = 6;
 
 /** `color`, `width` by `height`, at half its size: each pixel the mean of four. */
@@ -61,6 +62,8 @@ function sheet(pictures: readonly Uint8Array[], w: number, h: number): { width: 
 if (import.meta.main) {
   const args = process.argv.slice(2), value = (name: string) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
   const out = resolve(value("--out") ?? "var/balls/review");
+  const frames = args.includes("--frames");
+  if (frames) STRIP_EVERY = 1;
   const [width, height] = (value("--size") ?? "960x600").split("x").map(Number) as [number, number];
   const tier = (value("--tier") ?? "high") as "high";
   const vehicle = value("--vehicle");
@@ -152,6 +155,11 @@ if (import.meta.main) {
           }
         }
         s.c.raster.render(s.c.packet);
+        if (frames) {
+          const dir = resolve(out, `film-${name}-${s.c === me ? "eye" : "side"}`);
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(resolve(dir, `${String(s.pictures.length).padStart(4, "0")}.png`), encodePng(width, height, s.c.raster.color.slice()));
+        }
         s.pictures.push(halved(s.c.raster.color, width, height));
         s.ticks.push(Math.round(show.tick * 10) / 10);
         while (s.next <= show.tick) s.next += STRIP_EVERY;

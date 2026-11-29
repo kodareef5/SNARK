@@ -30,12 +30,12 @@ function driverSide(id: string, side: string): Registry | undefined {
   return registry;
 }
 
-export function carjackSheet(kind: string, side: string, cancel: number | undefined, width: number, height: number, eye?: "thief" | "driver", near = false, rear = false): Uint8ClampedArray {
+export function carjackSheet(kind: string, side: string, cancel: number | undefined, width: number, height: number, eye?: "thief" | "driver", near = false, rear = false, each?: (i: number, tile: Uint8ClampedArray) => void): Uint8ClampedArray {
   if (cancel !== undefined && (!Number.isInteger(cancel) || cancel < 0 || cancel >= 30)) throw new Error("Cancel at wind-up tick 0 to 29");
   const id = kind.startsWith("core:") ? kind : "core:" + kind;
-  const beats = cancel === undefined ? [0, 6, 15, 21, 27, 30, 34, 38, 42, 47, 52, 60]
+  const beats = each ? Array.from({ length: 72 }, (_, i) => i) : cancel === undefined ? [0, 6, 15, 21, 27, 30, 34, 38, 42, 47, 52, 60]
     : [0, Math.floor(cancel / 3), Math.floor(2 * cancel / 3), Math.max(0, cancel - 1), cancel, cancel + 1, cancel + 2, cancel + 4, cancel + 7, cancel + 9, cancel + 14, cancel + 20];
-  const pixels = new Uint8ClampedArray(width * height * beats.length * 4);
+  const pixels = new Uint8ClampedArray(each ? 0 : width * height * beats.length * 4);
   let h: Harness, car = -1, thief = -1;
   clientFilm(width, height, defaultLook(), (app, run, harness) => {
     h = harness;
@@ -93,6 +93,7 @@ export function carjackSheet(kind: string, side: string, cancel: number | undefi
         run(1000 / 60);
       }
       const tile = shot();
+      if (each) { each(i, tile); continue; }
       for (let row = 0; row < height; row++) {
         const dest = ((Math.floor(i / 4) * height + row) * 4 * width + (i % 4) * width) * 4;
         pixels.set(tile.subarray(row * width * 4, (row + 1) * width * 4), dest);

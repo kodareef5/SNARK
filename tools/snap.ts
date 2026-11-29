@@ -1288,7 +1288,11 @@ if (import.meta.main) {
     const cancel = arg("cancel");
     const eye = args.includes("--eye") ? arg("eye") ?? "" : undefined;
     if (eye !== undefined && eye !== "thief" && eye !== "driver") throw new Error("Choose thief or driver for the eye");
-    const pixels = carjackSheet(kind, side, cancel === undefined ? undefined : Number(cancel), w, h, eye, args.includes("--near"), args.includes("--rear"));
+    const frames = arg("frames");
+    if (frames) mkdirSync(resolve(frames), { recursive: true });
+    const each = frames ? (i: number, tile: Uint8ClampedArray) => writeFileSync(resolve(frames, `${String(i).padStart(4, "0")}.png`), encodePng(w, h, tile)) : undefined;
+    const pixels = carjackSheet(kind, side, cancel === undefined ? undefined : Number(cancel), w, h, eye, args.includes("--near"), args.includes("--rear"), each);
+    if (frames) { console.log(resolve(frames)); process.exit(0); }
     const out = resolve(arg("out") ?? `artifacts/carjack-${kind}-${side}${eye ? "-" + eye : ""}.png`);
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, encodePng(w * 4, h * 3, pixels));

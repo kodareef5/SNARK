@@ -207,6 +207,32 @@ The P rows are the fight-tick lane's ([fight-tick](../workstreams/fight-tick.md)
 budgets are a server's with 3,000 creatures awake; the firefight and collapse run with 9,000 to 13,000, so their misses
 say the load, not the change. The counts were the same in both runs.
 
+**Sixteen occupied compacts, 2026-11-29.** Each car had a survivor at the wheel and a civilian at the door.
+The server ran without client sessions or art. Each row used the same standalone scene in a fresh Bun 1.4.3
+process on the i9-13980HX, pinned with `taskset -c 8-11 nice -n 5 bun tools/bench/carjack.ts` and either
+`--quiet` or `--active`. Main used a copy of the branch's bench file and its own game code. After 18 ticks
+for the drivers to enter and 45 to warm up, each run timed 90 consecutive ticks. The 99th is the longest of 90.
+
+| Scene | One-minute load | Tick median (ms) | Tick 99th (ms) |
+| --- | ---: | ---: | ---: |
+| Main quiet, `75aee808e` | 11.62 | 1.210 | 4.899 |
+| Branch quiet, `6472f0b5e` | 11.44 | 1.328 | 3.092 |
+| Branch, 16 pulls, `6472f0b5e` | 10.96 | 3.743 | 50.232 |
+
+The timers ran inside the measured tick. Each cell gives the mean exclusive ms per tick and the share of total
+tick time over the run. Falls includes starting and stepping the ragdolls.
+
+| Scene | Urban.beforeStep | Finish moves | Seat pins | Falls |
+| --- | ---: | ---: | ---: | ---: |
+| Main quiet | 0.0746 (5.62%) | 0 | 0.4620 (34.82%) | 0.0022 (0.16%) |
+| Branch quiet | 0.0767 (5.47%) | 0 | 0.5729 (40.82%) | 0.0020 (0.14%) |
+| Branch, 16 pulls | 0.4481 (8.75%) | 0.8994 (17.57%) | 0.8147 (15.91%) | 1.7951 (35.06%) |
+
+All 16 pulls committed, and all 16 drivers fell and got up. The active run made 23 passes through
+`finishMoves` and pinned seats 2,128 times. Each quiet run pinned seats 1,440 times and made no finish passes.
+The pulls added 2.415 ms to the branch median against a budget of 0.05 ms. The branch's quiet median was
+0.119 ms (9.8%) higher than main's. One run per scene leaves the source of that difference unresolved.
+
 ### Saves and starts
 
 | Row | Result | Budget |

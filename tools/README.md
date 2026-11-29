@@ -21,6 +21,7 @@ here. Each tool says in its first lines how to run it and what its flags do.
 | --- | --- |
 | `bun run ci` | Checks a commit on its own, in a fresh folder, from the lockfile |
 | `bun run bench` | Measurements against budgets. Writes `artifacts/bench.json` and fails on a miss. Record results in [performance](../planning/quality/performance.md) |
+| `taskset -c 8-11 nice -n 5 bun run bench --carjack` | Times 16 occupied compacts at rest and through simultaneous pulls. `--quiet` or `--active` selects one scene. `--proof` measures three ticks. Pin the quiet run on main to the same cores |
 | `bun run probe` | Opens Chrome headless on the self-check page and passes or fails on its report |
 | `bun run device` | A throwaway server a phone opens, for measuring the phone. `--tunnel` gives it a public link |
 | `bun run snap` | Draws a scene to a PNG with the software rasterizer, no browser |
