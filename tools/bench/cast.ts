@@ -16,6 +16,7 @@
 // walks and then moves at car speed. It prints Cast's time per server tick, the whole tick and its creatures part (the
 // walkers and their path searches), the engine's time per think round, region reads, route searches, the worst ticks and
 // the start-up time of Cast.load.
+// turrets [off|unaware|aware]: walkers in a busy view go round a base or try to reach a stop ringed by guns.
 
 import { readFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
@@ -24,7 +25,9 @@ import type { Scene, Step } from "../../shared/cast/catalogue.ts";
 import { DEFAULT_SETTINGS, type CastSettings, type Story } from "../../shared/cast/state.ts";
 import { LEVELS } from "../../server/cast/density.ts";
 import { Cast, THINK_S, type CastSave } from "../../server/cast/engine.ts";
-import { route } from "../../server/cast/drive.ts";
+import { GridSearch, route } from "../../server/cast/drive.ts";
+import { Footways } from "../../server/cast/footways.ts";
+import { turretsModule } from "../../modules/turrets.ts";
 import { knownOf, readLibrary } from "../../server/cast/library.ts";
 import type { CastBodies } from "../../server/cast/stage.ts";
 import { PART } from "../../server/admin/parts.ts";
@@ -36,6 +39,7 @@ import { writeMap, type MapData, type NodeScatter } from "../../shared/world/map
 import { COAST, coastMap } from "../../tests/fixtures/coast.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
 import { Harness } from "../../tests/fixtures/net.ts";
+import { plant } from "../../tests/fixtures/turrets.ts";
 
 const WARM_S = 240, MEASURE_S = 60, CROWD = 200, STAMPEDE_S = 20;
 const quantile = (v: number[], q: number) => v.slice().sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * q))]!;
@@ -689,9 +693,100 @@ function city(path: string): void {
   h.host.shutdown();
 }
 
+/** The same crowd and delivery legs against the same structures, with or without a defence. */
+function turretView(mode: "off" | "unaware" | "aware"): void {
+  const h = new Harness({}, 3, 30, { modules: [turretsModule().def], map: writeMap(flatMap(16)), cast: { activity: 0, size: 0, crowdMax: 200, maxBodies: 200, walkersMost: 200, hostility: 0, model: "" } });
+  h.host.setSetting("TurretsRequirePower", "False");
+  for (const name of ["a", "b"]) h.join(name);
+  h.run(1000);
+  const { cast, stage } = h.host.cast, w = cast.world, gun = h.host.mounts;
+  const start = { x: 545, z: 565 }, open = { x: 686, z: 565 }, closed = { x: 642, z: 680 };
+  const guns = [{ x: 594, z: 565 }, { x: 608, z: 565 }];
+  for (let k = 0; k < 6; k++) guns.push({ x: closed.x + 32 * Math.cos(k * Math.PI / 3), z: closed.z + 32 * Math.sin(k * Math.PI / 3) });
+  const mounts = guns.map(p => plant(h, "core:turret_auto", p.x, p.z, 98765, 1000));
+  h.run(200);
+  for (const m of mounts) {
+    gun.api().set(m.id, { range: 0 });
+    gun.api().enable(m.id, mode !== "off");
+  }
+  h.run(200);
+  const exposure = w.exposure!.bind(w);
+  const cross = exposure(start, open), ring = exposure(closed);
+  if (gun.defended !== (mode !== "off") || ring > 0 || ((cross > 0) !== (mode !== "off"))) throw new Error(`The turret layout is wrong in ${mode}: defended ${gun.defended}, crossing ${cross}, stop ${ring}.`);
+  // The unaware comparison bypasses Cast's reads while the same loaded turrets still fire.
+  if (mode === "unaware") w.defended = () => false;
+  benchScene(h, "bench:onlookers", [{ do: "wait", s: [HOLD_S, HOLD_S] }, { do: "leave" }]);
+  cast.play("bench:onlookers", { x: 525, z: 505 }, { count: 128, now: true });
+  h.run(4000);
+  const queued: Story[] = [], rerouted: Story[] = [];
+  const stops = ["helipad", "bench", "quiet", "busy", "shore", "beat", "marina"] as const;
+  for (const [k, tag] of stops.entries()) {
+    const enclosed = tag === "marina";
+    const goal = enclosed ? closed : { x: open.x, z: open.z + (k - 2) * 5 };
+    cast.spots.add({ ...goal, tags: [tag], cap: 12 });
+    const id = `bench:delivery_${tag}`;
+    benchScene(h, id, [{ do: "goto", to: { spot: tag }, pace: "run" }, { do: "wait", s: [HOLD_S, HOLD_S] }, { do: "leave" }]);
+    const trips = enclosed ? queued : rerouted;
+    for (let i = 0; i < (enclosed ? 3 : 1); i++) trips.push(cast.play(id, { x: start.x, z: start.z + (k - 2) * 4 + i * 2 }, { count: 1, now: true })!);
+  }
+  const tick = h.server.tick.bind(h.server), feet = Footways.prototype.next, grid = GridSearch.prototype.run;
+  const tickMs: number[] = [], castMs: number[] = [], awake: number[] = [], cells: number[] = [], queries: number[] = [], sights: number[] = [];
+  const grids = new WeakSet<GridSearch>(), starts = new Map<number, number>();
+  let walker = 0, looked = 0, asked = 0, castRays = 0;
+  // Each new sight result records one world ray in the mount's cover cache.
+  const cover = (gun as unknown as { routeCover: Map<string, boolean> }).routeCover;
+  const remember = cover.set.bind(cover);
+  cover.set = (key, value) => { castRays++; return remember(key, value); };
+  Footways.prototype.next = function (...args) {
+    walker = args[1];
+    try { return feet.apply(this, args); } finally { walker = 0; }
+  };
+  GridSearch.prototype.run = function (n) {
+    const before = this.looked, done = grid.call(this, n);
+    if (walker) {
+      if (!grids.has(this)) {
+        grids.add(this);
+        starts.set(walker, 1 + (starts.get(walker) ?? 0));
+      }
+      looked += this.looked - before;
+    }
+    return done;
+  };
+  w.exposure = (...args) => { asked++; return exposure(...args); };
+  h.server.tick = () => {
+    const before = h.server.parts.all[PART.cast]!, t = performance.now();
+    looked = asked = castRays = 0;
+    tick();
+    tickMs.push(performance.now() - t);
+    castMs.push(h.server.parts.all[PART.cast]! - before);
+    cells.push(looked);
+    queries.push(asked);
+    sights.push(castRays);
+    if (h.world.tick % TICK_RATE === 0) awake.push(stage.census(535, 535, 250).awake);
+  };
+  try {
+    h.run(60_000);
+    const stats = (v: number[]) => [0.5, 0.99, 1].map(q => Number(quantile(v, q).toFixed(3)));
+    const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
+    const arrived = (s: Story) => s.parts[0]?.step === 1 && s.phase !== "done";
+    const refused = (s: Story) => s.history.some(l => l.includes("approach was covered"));
+    console.log(JSON.stringify({ mode, ticks: tickMs.length, awake: stats(awake), castMs: stats(castMs), tickMs: stats(tickMs), queries: stats(queries), sights: stats(sights), cells: stats(cells), totalCells: sum(cells),
+      footSearches: sum([...starts.values()]), searchingPeople: starts.size, mostSearchesOnePerson: Math.max(0, ...starts.values()), aroundArrived: rerouted.filter(arrived).length, closedArrived: queued.filter(arrived).length,
+      closedRefused: queued.filter(refused).length, shots: gun.shots }));
+  } finally {
+    GridSearch.prototype.run = grid;
+    Footways.prototype.next = feet;
+    h.host.shutdown();
+  }
+}
+
 const only = process.argv[2];
 console.log(`Cast bench on ${cpus()[0]?.model ?? "?"} x${cpus().length}, ${TICK_RATE} Hz; load ${loadavg().map((n) => n.toFixed(2)).join(" ")}`);
 if (only === "city") city(process.argv[3] ?? process.env.CITY_MAP ?? "var/maps/miami.snmap");
+else if (only === "turrets") {
+  console.log("60 simulated seconds, 128 onlookers, 6 detours and 3 enclosed stops. Triples give median, p99 and peak.");
+  for (const mode of ["off", "unaware", "aware"] as const) if (!process.argv[3] || process.argv[3] === mode) turretView(mode);
+}
 else {
   if (only !== "crowd" && only !== "levels" && only !== "work" && only !== "vessels" && only !== "animals" && only !== "riders") beach();
   if (only !== "beach") crowds(only === "levels", only === "work", only === "vessels", only === "animals", only === "riders");

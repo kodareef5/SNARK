@@ -1437,6 +1437,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const mounts = new Mounts({ world, game, records, items, projectiles, combat, devices, rules, bus,
     awake: () => creatures.awake, awakeCount: () => creatures.awakeCount, ridden: (e) => riding.occupied(e),
     tribeName: (team) => tribes.byId.get(team)?.name ?? "", spill: (x, y, z, name) => death.spill(x, y, z, name) });
+  castHost.mounts = mounts;
   build.onLeaving.on((ref, rec, how, byPid) => mounts.leaving(ref, rec, how, byPid));
   build.onLanded.on((rec) => mounts.landed(rec));
   const clouds = new Clouds({ world, records, buffs, rules });

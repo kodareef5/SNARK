@@ -39,6 +39,25 @@ import type { ServerWorld } from "./world.ts";
 
 /** Metres a grid cell is across. */
 export const MOUNT_CELL = 32;
+/** Sight probes for proposed routes have their own budget per tick. Unchecked approaches stay suspect. */
+const ROUTE_SIGHTS = 48;
+/** A route can reuse its sight probes for a second while the same cover stands. */
+const ROUTE_MEMORY = 30;
+/** One route leg checks the terrain and cover along runs no longer than these metres. */
+const ROUTE_STEP = 8;
+
+/** The target rules and aim height a traveler would have at a proposed point. */
+export interface MountTraveler {
+  kind: number;
+  team: number;
+  cls: number;
+  low: number;
+  high: number;
+  height: number;
+}
+
+interface RoutePoint { x: number; z: number; y?: number }
+
 /** Ticks between a hot mount's picks, and the share of bodies that offer themselves each tick (one in this many). */
 export const ACQUIRE_TICKS = 6;
 /** Ticks a mount stays hot after it was last offered something. */
@@ -347,6 +366,163 @@ export class Mounts {
   /** How many mounts there are. */
   get count(): number {
     return this.byId.size;
+  }
+
+  private coverageCount = 0;
+  private readonly defenseTiles = new Map<number, number>();
+  private routeStamp = 0;
+  private routeSeen = new Uint32Array(0);
+  private routeTick = -1;
+  private routeSights = 0;
+  private routeShape = -1;
+  private readonly routeCover = new Map<string, boolean>();
+
+  get defended(): boolean {
+    return this.coverageCount !== 0;
+  }
+
+  /** Whether a ready gun could reach the area that Cast searches for entrances. */
+  defendedNear(x: number, z: number, radius: number): boolean {
+    if (!this.defended) return false;
+    const reach = radius + MOUNT_RANGES[2] * this.tuning.range;
+    const tile = 8 * MOUNT_CELL, cols = Math.ceil(this.cellsX / 8), rows = Math.ceil(this.cellsZ / 8);
+    for (let j = Math.max(0, Math.floor((z - reach) / tile)); j <= Math.min(rows - 1, Math.floor((z + reach) / tile)); j++) {
+      for (let i = Math.max(0, Math.floor((x - reach) / tile)); i <= Math.min(cols - 1, Math.floor((x + reach) / tile)); i++) {
+        if (this.defenseTiles.has(j * cols + i)) return true;
+      }
+    }
+    return false;
+  }
+
+  private tallyDefense(s: number, by: number): void {
+    const cell = this.cellOf(this.px[s]!, this.pz[s]!);
+    const tile = Math.floor(Math.floor(cell / this.cellsX) / 8) * Math.ceil(this.cellsX / 8) + Math.floor(cell % this.cellsX / 8);
+    const n = (this.defenseTiles.get(tile) ?? 0) + by;
+    if (n) this.defenseTiles.set(tile, n);
+    else this.defenseTiles.delete(tile);
+    this.coverageCount += by;
+  }
+
+  /** The same body class and centre used when the firing pass offers this kind. */
+  traveler(kind: number, team: number, low: number, high = low, e = -1, ridden = false): MountTraveler | null {
+    const world = this.ctx.world, human = this.human[kind] === 1;
+    if (!human && this.creature[kind] !== 1) return null;
+    const cls = human ? TARGET_SURVIVOR : team === 0 ? TARGET_WILD : ridden ? TARGET_RIDDEN : TARGET_TAME;
+    const move = world.reg.move[kind];
+    const height = e >= 0 ? this.middle(e) - world.ents.y[e]! : human && move ? move.eyeHeight * AIM_SHARE
+      : world.anims[kind]?.rig.mid ?? world.reg.bodyHeight[kind]! * AIM_SHARE;
+    return { kind, team, cls, low, high, height };
+  }
+
+  /** The greatest depth of exposed travel. A dry gun still has a field of fire if someone reloads it. */
+  exposure(from: RoutePoint, to: RoutePoint, who: MountTraveler): number {
+    if (!this.defended) return 0;
+    const world = this.ctx.world, dx = to.x - from.x, dz = to.z - from.z;
+    const length2 = dx * dx + dz * dz;
+    if (!Number.isFinite(length2) || !Number.isFinite(from.y ?? 0) || !Number.isFinite(to.y ?? 0)) return Infinity;
+    const crossings = Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / MOUNT_CELL);
+    const steps = Math.max(1, Math.min(crossings, Math.max(this.cellsX, this.cellsZ)));
+    const surface = (x: number, z: number) => Math.max(world.hf.heightAt(x, z), world.hf.waterAt(x, z));
+    const flying = from.y !== undefined && to.y !== undefined;
+    const ay = (from.y ?? 0) - (!flying && from.y !== undefined ? surface(from.x, from.z) : 0);
+    const by = (to.y ?? 0) - (!flying && to.y !== undefined ? surface(to.x, to.z) : 0);
+    const heightAt = (t: number) => who.height + ay + (by - ay) * t + (flying ? 0 : surface(from.x + dx * t, from.z + dz * t));
+    if (this.routeStamp === 0xffffffff) {
+      this.routeSeen.fill(0);
+      this.routeStamp = 0;
+    }
+    const stamp = ++this.routeStamp, point = length2 === 0 && from.y === to.y;
+    let pointY: number | undefined;
+    let best = 0, x = from.x, z = from.z;
+    for (let i = 1; i <= steps; i++) {
+      const u = i / steps, nx = from.x + dx * u, nz = from.z + dz * u;
+      const first = this.cellOf(Math.min(x, nx), Math.min(z, nz)), last = this.cellOf(Math.max(x, nx), Math.max(z, nz));
+      const columns = last % this.cellsX - first % this.cellsX;
+      for (let row = first; row <= last; row += this.cellsX) {
+        for (let cell = row; cell <= row + columns; cell++) {
+          if (!(this.cellMask[cell]! & who.cls) || !world.trust.isTarget(this.cellTeam[cell]!, who.team)) continue;
+          for (const s of this.cellList[cell]!) {
+            if (this.routeSeen[s] === stamp) continue;
+            this.routeSeen[s] = stamp;
+            if (!(this.mask[s]! & who.cls) || !world.trust.isTarget(this.team[s]!, who.team)) continue;
+            if (this.picky[s] && !this.wants(s, who.kind, who.low, who.high)) continue;
+            best = point ? this.depthAt(s, x, pointY ??= heightAt(0), z, best) : this.legExposure(s, from, dx, dz, length2, heightAt, best);
+          }
+        }
+      }
+      x = nx;
+      z = nz;
+    }
+    return best;
+  }
+
+  /** Only the part of the leg that could exceed the depth already found needs sight checks. */
+  private legExposure(s: number, from: RoutePoint, dx: number, dz: number, length2: number, heightAt: (t: number) => number, best: number): number {
+    const mx = this.px[s]! - from.x, mz = this.pz[s]! - from.z, reach = this.reach[s]!;
+    const along = length2 ? (mx * dx + mz * dz) / length2 : 0;
+    const nearest = Math.max(0, Math.min(1, along));
+    const hx = mx - dx * nearest, hz = mz - dz * nearest, horizontal2 = hx * hx + hz * hz;
+    const radius = reach - best;
+    if (radius <= 0 || horizontal2 > radius * radius) return best;
+    const consider = (t: number, y: number) => { best = this.depthAt(s, from.x + t * dx, y, from.z + t * dz, best); };
+    consider(nearest, heightAt(nearest));
+    if (best >= reach - Math.sqrt(horizontal2)) return best;
+    const offsetX = mx - along * dx, offsetZ = mz - along * dz;
+    const span = length2 ? Math.sqrt(Math.max(0, radius * radius - offsetX * offsetX - offsetZ * offsetZ) / length2) : 1;
+    const start = Math.max(0, along - span), end = Math.min(1, along + span);
+    let t = start, y = heightAt(start);
+    const n = Math.max(1, Math.ceil((end - start) * Math.sqrt(length2) / ROUTE_STEP));
+    for (let i = 1; i <= n; i++) {
+      const next = start + (end - start) * (i / n), ny = heightAt(next);
+      const vx = (next - t) * dx, vy = ny - y, vz = (next - t) * dz, run2 = vx * vx + vy * vy + vz * vz;
+      if (run2 > 0) {
+        const u = Math.max(0, Math.min(1, ((mx - dx * t) * vx + (this.py[s]! - y) * vy + (mz - dz * t) * vz) / run2));
+        consider(t + (next - t) * u, y + vy * u);
+        // A corner can hide the closest point and leave the approach on either side in sight.
+        consider(t, y);
+        consider((t + next) * 0.5, (y + ny) * 0.5);
+        consider(next, ny);
+      }
+      t = next;
+      y = ny;
+    }
+    return best;
+  }
+
+  private depthAt(s: number, x: number, y: number, z: number, best: number): number {
+    const reach = this.reach[s]!, radius = reach - best;
+    const dx = this.px[s]! - x, dy = this.py[s]! - y, dz = this.pz[s]! - z;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (radius <= 0 || d2 > radius * radius) return best;
+    const depth = Math.max(0.001, reach - Math.sqrt(d2));
+    return depth > best && this.exposed(s, x, y, z) ? depth : best;
+  }
+
+  /** A route's sight starts at the same pivot as a firing check and uses its own allowance. */
+  private exposed(s: number, x: number, y: number, z: number): boolean {
+    const { world, combat } = this.ctx, fields = combat.fields.table;
+    if (this.safe(s) || (fields.safe > 0 && fields.safeAt(x, y, z, world.tick))) return false;
+    const ox = this.px[s]!, oy = this.py[s]! + this.up[s]!, oz = this.pz[s]!;
+    const dx = x - ox, dy = y - oy, dz = z - oz, d = Math.hypot(dx, dy, dz);
+    if (d <= this.fwd[s]!) return true;
+    if (fields.rows && fields.ray(combat.passOf(this.recs[s]!), ox, oy, oz, dx / d, dy / d, dz / d, d, world.tick) < d) return false;
+    if (this.routeTick !== world.tick) {
+      if (Math.floor(this.routeTick / ROUTE_MEMORY) !== Math.floor(world.tick / ROUTE_MEMORY)) this.routeCover.clear();
+      this.routeSights = ROUTE_SIGHTS;
+      this.routeTick = world.tick;
+    }
+    const shape = world.structs.shapes + (world.nodes?.shapes ?? 0);
+    if (this.routeShape !== shape) {
+      this.routeCover.clear();
+      this.routeShape = shape;
+    }
+    const key = `${this.recs[s]!.pid}/${x}/${y}/${z}`, known = this.routeCover.get(key);
+    if (known !== undefined) return known;
+    if (!this.routeSights) return true;
+    this.routeSights--;
+    const clear = castWorld(world, ox, oy, oz, dx / d, dy / d, dz / d, d, false, this.ref[s]!) === HIT_NONE || rayHit.t >= d;
+    this.routeCover.set(key, clear);
+    return clear;
   }
 
   /** The number of hot mounts, for tests. */
@@ -763,7 +939,7 @@ export class Mounts {
       const dx = x - px[s]!, dy = y - py[s]!, dz = z - pz[s]!, r = reach[s]!;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > r * r) continue;
-      if (this.picky[s] === 1 && !this.wants(s, e)) continue;
+      if (this.picky[s] === 1 && !this.wants(s, ents.kind[e]!, ents.level[e]!, ents.level[e]!)) continue;
       if (this.blinds[s] === 1 && this.unseen(s, e, handle, tick)) continue;
       const score = this.weigh(cls, Math.sqrt(d2), r);
       // The target it holds is only kept warm; anything else may challenge it at the next pick.
@@ -775,16 +951,11 @@ export class Mounts {
   }
 
   /** Species and level rules a Tek mount may have. */
-  private wants(s: number, e: number): boolean {
-    const inc = this.include[s], exc = this.exclude[s], ents = this.ctx.world.ents, kind = ents.kind[e]!;
+  private wants(s: number, kind: number, low: number, high: number): boolean {
+    const inc = this.include[s], exc = this.exclude[s];
     if (inc && !inc.has(kind)) return false;
     if (exc && exc.has(kind)) return false;
-    const hi = this.hi[s]!;
-    if (hi > 0) {
-      const level = ents.level[e]!;
-      if (level < this.lo[s]! || level > hi) return false;
-    }
-    return true;
+    return this.hi[s] === 0 || (high >= this.lo[s]! && low <= this.hi[s]!);
   }
 
   /** Class first, then nearness: a class outweighs any distance in the one below it, and a quarter more. */
@@ -1497,6 +1668,7 @@ export class Mounts {
   private place(s: number): void {
     if (this.placed[s] === 1 || !this.ready(s) || this.mask[s] === 0) return;
     this.placed[s] = 1;
+    this.tallyDefense(s, 1);
     const cells = (this.slotCells[s] ??= []), at = (this.slotAt[s] ??= []);
     cells.length = 0;
     at.length = 0;
@@ -1521,6 +1693,7 @@ export class Mounts {
   private unplace(s: number): void {
     if (this.placed[s] !== 1) return;
     this.placed[s] = 0;
+    this.tallyDefense(s, -1);
     const cells = this.slotCells[s]!, at = this.slotAt[s]!, team = this.filedTeam[s]!, mask = this.filedMask[s]!;
     for (let i = 0; i < cells.length; i++) {
       const cell = cells[i]!, list = this.cellList[cell]!, last = list.pop()!;
@@ -1798,6 +1971,7 @@ export class Mounts {
     this.blindZ = wide(this.blindZ, BLIND);
     this.picky = wide(this.picky);
     this.marks = wide(this.marks);
+    this.routeSeen = wide(this.routeSeen);
     const was = this.cap;
     this.standCell = wide(this.standCell);
     this.standCell.fill(-1, was);

@@ -4,6 +4,16 @@
 import type { DrivingWorld } from "../../shared/driving/world.ts";
 export type { ArcAsk, ArcQuestion, Mover } from "../../shared/driving/world.ts";
 
+export interface CastPoint {
+  x: number;
+  z: number;
+  /** Height of the traveler above the world origin. Omit it for travel on land or water. */
+  y?: number;
+}
+
+/** A live body's pid, a survivor's name, or a species Cast has yet to bring in. */
+export type CastTraveler = number | string | { species: string; level?: number; levels?: readonly [number, number] };
+
 export interface CastPlayer {
   name: string;
   x: number;
@@ -19,6 +29,10 @@ export interface CastPlace {
 }
 
 export interface CastWorld extends DrivingWorld {
+  /** Whether a ready turret could cover any of the world, or the area within metres of a point. */
+  defended?(at?: CastPoint, within?: number): boolean;
+  /** The greatest depth in hostile turret reach along a leg, in metres. An empty party means one civilian. */
+  exposure?(from: CastPoint, to?: CastPoint, party?: readonly CastTraveler[]): number;
   tick(): number;
   /** The game's hour, 0 to 24. */
   hour(): number;

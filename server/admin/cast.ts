@@ -177,9 +177,10 @@ export function castAct(host: Host, body: unknown, by: Actor = PAGE_ACTOR): stri
     let at = { x: p.x + 40, z: p.z + 40 };
     for (const i of cast.spots.tagged(region, sc.place.tags)) {
       const s = cast.spots.all[i]!, d = Math.hypot(s.x - p.x, s.z - p.z);
-      if (d > 30 && d < 160) at = { x: s.x, z: s.z };
+      if (d > 30 && d < 160 && !cast.exposed(sc, s)) at = { x: s.x, z: s.z };
     }
-    const story = cast.play(sc.id, at, { why: "asked for on the admin page" })!;
+    const story = cast.play(sc.id, at, { why: "asked for on the admin page" });
+    if (!story) return "Turrets cover the available places for this scene.";
     ch.saved.dirty = true;
     // A story with no room yet stays planned, and may start later.
     const waits = story.phase === "planned";

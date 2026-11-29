@@ -22,7 +22,8 @@ import type { ItemDef, SpeciesDef } from "../../shared/content/defs.ts";
 import type { CarState } from "./drive.ts";
 import { CastTalk } from "./talk.ts";
 import { castBeast, castTag, COMP_CAST } from "./mark.ts";
-import type { CastPlace, CastWorld, Mover } from "./world.ts";
+import type { CastPlace, CastPoint, CastTraveler, CastWorld, Mover } from "./world.ts";
+import type { Mounts, MountTraveler } from "../mounts.ts";
 import type { Chat } from "../chat.ts";
 import type { Combat } from "../combat.ts";
 import type { Client } from "../game.ts";
@@ -114,7 +115,7 @@ export interface CastHostContext {
   corpses?: Pick<Corpses, "bodies" | "struck"> | null;
   death?: Pick<Death, "drop" | "remove"> | null;
   /** Creatures' seats, for Cast's riders; without it scenes that mount wait. */
-  riding?: Pick<Riding, "seatNpc" | "alightNpc" | "mountOf" | "boardingNpc" | "reaches" | "standDown"> | null;
+  riding?: Pick<Riding, "seatNpc" | "alightNpc" | "mountOf" | "boardingNpc" | "reaches" | "standDown" | "riders"> | null;
 }
 
 /** Of a killed person's bag, the share of each stack kept, the rounds kept at most, and the chance its weapon is damaged and
@@ -626,6 +627,76 @@ export class CastHost {
     return this.players;
   }
 
+  /** The server connects its mounts after both systems exist. */
+  mounts: Mounts | null = null;
+  private travelerTick = -1;
+  private readonly tripBodies = new Map<number | string, readonly MountTraveler[]>();
+  private readonly tripGroups = new Set<readonly MountTraveler[]>();
+  private readonly civilians: readonly CastTraveler[] = [{ species: CIVILIAN }];
+
+  /** The people in a moving vehicle and the animal under a rider can draw different guns. */
+  private liveTravelers(id: string | number, mounts: Mounts): readonly MountTraveler[] {
+    const { records, world, urban, riding, game } = this.ctx, ents = world.ents;
+    if (this.travelerTick !== world.tick) {
+      this.tripBodies.clear();
+      this.travelerTick = world.tick;
+    }
+    const cached = this.tripBodies.get(id);
+    if (cached) return cached;
+    const e = typeof id === "number" ? records.entOf.get(id) : game.clients.find(c => c?.active && !c.closed && c.name === id)?.ent;
+    const party: MountTraveler[] = [];
+    if (e !== undefined && e >= 0 && (ents.flags[e]! & F_ALIVE)) {
+      const seat = ents.seat[e]! - 1, carrier = seat >= 0 ? seat : e;
+      const aboard = this.tripBodies.get(ents.pid[carrier]!);
+      if (aboard) {
+        this.tripBodies.set(id, aboard);
+        return aboard;
+      }
+      this.tripBodies.set(ents.pid[carrier]!, party);
+      const vehicle = world.reg.vehicle[ents.kind[carrier]!];
+      const riders = vehicle ? urban.riders(carrier) : riding?.riders(carrier).map(r => r.pid) ?? [];
+      const add = (body: number, ridden = false) => {
+        const level = ents.level[body]!;
+        const profile = mounts.traveler(ents.kind[body]!, ents.team[body]!, level, level, body, ridden);
+        if (!profile) return;
+        profile.height += ents.y[body]! - ents.y[carrier]!;
+        party.push(profile);
+      };
+      if (!vehicle) add(carrier, riders.length > 0);
+      for (const pid of riders) {
+        const rider = records.entOf.get(pid);
+        if (rider !== undefined && ents.seat[rider] === carrier + 1) add(rider);
+      }
+      if (seat >= 0 && !riders.includes(ents.pid[e]!)) add(e);
+    }
+    this.tripBodies.set(id, party);
+    return party;
+  }
+
+  private tripExposure(from: CastPoint, to = from, party?: readonly CastTraveler[]): number {
+    const mounts = this.mounts;
+    if (!mounts?.defended) return 0;
+    const { reg } = this.ctx.world;
+    this.tripGroups.clear();
+    let depth = 0;
+    for (const member of party?.length ? party : this.civilians) {
+      if (typeof member === "object") {
+        const kind = reg.index.get(member.species);
+        if (kind === undefined) continue;
+        const low = member.level ?? member.levels?.[0] ?? 1;
+        const high = member.level ?? member.levels?.[1] ?? (kind === this.kind ? 1 : Infinity);
+        const profile = mounts.traveler(kind, 0, low, high);
+        if (profile) depth = Math.max(depth, mounts.exposure(from, to, profile));
+      } else {
+        const group = this.liveTravelers(member, mounts);
+        if (this.tripGroups.has(group)) continue;
+        this.tripGroups.add(group);
+        for (const profile of group) depth = Math.max(depth, mounts.exposure(from, to, profile));
+      }
+    }
+    return depth;
+  }
+
   private worldView(): CastWorld {
     const { world, game } = this.ctx;
     const self = this;
@@ -634,6 +705,8 @@ export class CastHost {
       ...roadTerrain(world, (x, y, z, r, h) => placeFree(world, x, y, z, r, h)),
       tick: () => world.tick,
       hour: () => worldHour(world),
+      defended: (at, within = 0) => (at ? this.mounts?.defendedNear(at.x, at.z, within) : this.mounts?.defended) ?? false,
+      exposure: (from, to, party) => this.tripExposure(from, to, party),
       players: () => (self.players.length ? self.players : self.livePlayers()),
       seen: (x, z) => {
         const w = world.dims.chunksX, reach = game.opts.entityRadius + 1;

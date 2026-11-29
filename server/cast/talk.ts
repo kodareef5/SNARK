@@ -149,7 +149,8 @@ export class CastTalk {
       if (why) return { code: RESULT_INVALID, why: "" };
     }
     const pid = t.pid;
-    for (const out of o.then ?? []) this.stage.giveFor(pid, out, player);
+    let reply: string | undefined;
+    for (const out of o.then ?? []) reply = this.stage.giveFor(pid, out, player) ?? reply;
     t.since = this.cast.world.tick();
     // The person may have been let go by an outcome (its story ended); the talk goes on with it as long as it stands.
     const who = this.stage.talkable(pid);
@@ -169,7 +170,7 @@ export class CastTalk {
       this.close(player);
     } else {
       this.stage.gesture(pid, paid ? "thumbs_up" : pinned ? "point" : "nod");
-      this.goTo(t, to);
+      this.goTo(t, to, reply);
     }
     return { code: RESULT_OK, why: "" };
   }
@@ -216,7 +217,7 @@ export class CastTalk {
   }
 
   /** The talk moves to a node: its line said out loud and shown, and the answers whose `if` holds for the player. */
-  private goTo(t: Talk, node: string): void {
+  private goTo(t: Talk, node: string, reply?: string): void {
     const n = t.exchange.nodes[node];
     if (!n) return this.close(t.player);
     const m = this.cast.survivors.memory(t.player);
@@ -230,7 +231,7 @@ export class CastTalk {
     if (!t.shown.length) t.shown = [{ label: "Bye." }];
     const short = this.shortOf(t.player, t.shown, t.pid);
     t.options = t.shown.map((o, i) => ({ label: o.label, short: short[i]! }));
-    t.line = this.stage.lineFor(t.pid, n.line, t.exchange.lines?.[n.line]);
+    t.line = reply ?? this.stage.lineFor(t.pid, n.line, t.exchange.lines?.[n.line]);
     t.serial = ++this.serial;
     this.stage.sayOut(t.pid, t.line);
     this.changed(t.player);

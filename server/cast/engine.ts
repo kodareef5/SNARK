@@ -14,10 +14,12 @@ import { DUE_MOST, KeptSurvivors, meets, saw, type CastSurvivors, type FollowUp 
 import { People } from "./people.ts";
 import { PACE_SHARE, Regions } from "./regions.ts";
 import { REGION_SIZE, Spots } from "./spots.ts";
-import type { CastPlayer, CastWorld } from "./world.ts";
+import type { CastPlayer, CastTraveler, CastWorld } from "./world.ts";
 
 /** Seconds between the engine's thinking (planning, waking, pacing): cheap, and it is never per tick. */
 export const THINK_S = 5;
+/** The level range for an animal whose role leaves it open. */
+export const CAST_BEAST_LEVEL: readonly [number, number] = [5, 15];
 /** Stories planned in one think, at most, so a big map fills over a minute or two and no think is long. */
 const PLAN_PER_THINK = 12;
 /** Regions each way about a player that are read ahead of need: its own and two more. */
@@ -28,6 +30,7 @@ const READ_AHEAD = 2;
  * people ahead of one fast player.
  */
 type Job = { kind: "plan"; region: number } | { kind: "fill" | "ahead"; name: string };
+type PlannedTarget = Extract<CastTraveler, { species: string }>;
 /** Metres from a player within which a planned story may wake for it, and beyond which a woken one no longer counts as
  * its (and runs on by the clock). */
 export const WAKE_M = 300, AWAY_M = 600;
@@ -129,6 +132,8 @@ export interface Stage {
   takers?(sc: Scene, s: Story, role: Role, most: number, not: ReadonlySet<string>): Character[];
   /** Whether a person's body is in a story it may be taken from (idling, or its part over). */
   interruptible?(character: string): boolean;
+  /** Whether its prospective cast has an entrance the local defenses allow. */
+  admits?(story: Story, parts: Part[], players: readonly CastPlayer[]): boolean;
   /** A story wakes for players: its people should come in from where no one is. */
   enter(story: Story): void;
   /** A story is over or let go: any bodies still in it walk on, or leave with `home`. */
@@ -157,6 +162,7 @@ export class Cast {
   /** What the engine can do now: a scene needing more is never cast. */
   readonly can: Set<Capability>;
   stage: Stage | null = null;
+  private readonly heldAtEntry = new WeakSet<Story>();
   /** What an admin chose of who plays what (server/admin/cast.ts). */
   casting: Casting = { looks: {}, roles: {} };
   /** An admin's verdict on each scene auditioned (the console's cast rate): it scales how often the scene plays. */
@@ -182,6 +188,7 @@ export class Cast {
   private nextStory = 1;
   private lastThink = -Infinity;
   private readonly rng: Rng;
+  private readonly targets = new WeakMap<Scene, { members: PlannedTarget[]; key: string }>();
 
   constructor(world: CastWorld, cat: Catalogue, seed: number, can: Iterable<Capability>, settings: CastSettings = DEFAULT_SETTINGS) {
     this.world = world;
@@ -342,6 +349,19 @@ export class Cast {
   /** Follow-ups due to a player about now: each a story near it, for the caller to wake whatever the pace. */
   private followUps(tick: number, p: CastPlayer): Story[] {
     const made: Story[] = [];
+    if (this.world.exposure && this.world.defended?.() !== false) {
+      for (const s of this.stories.values()) {
+        if (s.phase !== "planned" || s.due === undefined || s.lead !== p.name) continue;
+        const sc = this.scenes.get(s.scene)!;
+        if (!this.heldAtEntry.has(s) && !this.exposed(sc, s)) continue;
+        const spot = this.spotFor(sc, this.spots.regionAt(p.x, p.z), p);
+        if (spot < 0) continue;
+        const at = this.spots.all[spot]!;
+        Object.assign(s, { spot, x: at.x, z: at.z, region: this.spots.regionAt(at.x, at.z) });
+        this.heldAtEntry.delete(s);
+        made.push(s);
+      }
+    }
     const m = this.survivors.memory(p.name);
     if (!m?.due.length) return made;
     for (const f of [...m.due]) {
@@ -473,6 +493,11 @@ export class Cast {
         if (d > VIEW_M || d >= bestD || this.alarmed(s.x, s.z)) continue;
         const sc = this.scenes.get(s.scene)!;
         if (least(sc) > short + FILL_OVER || (sc.hostile && !this.hostileFor(p.name, tick)) || (!everyday(sc) && !this.fits(sc, p.name, tick, m))) continue;
+        if (!s.asked?.now && this.exposed(sc, s)) {
+          this.forget(s);
+          this.counts.letGo++;
+          continue;
+        }
         best = s;
         bestD = d;
       }
@@ -485,6 +510,7 @@ export class Cast {
       }
       best.filled = true;
       this.wake(best, tick, players, Math.ceil(short));
+      if (!this.stories.has(best.id)) continue;
       if (best.phase === "planned") return;
       short -= best.parts.length;
     }
@@ -534,6 +560,7 @@ export class Cast {
       s.history.push(`stood ahead of ${p.name}`);
       this.counts.ahead++;
       this.wake(s, tick, players, Math.ceil(short));
+      if (!this.stories.has(s.id)) continue;
       if (s.phase === "planned") return;
       short -= s.parts.length;
     }
@@ -630,15 +657,22 @@ export class Cast {
         continue;
       }
       const options: [Scene, number, Record<string, string> | undefined][] = [];
+      const checked = this.world.exposure && this.world.defended?.() !== false ? new Map<string, boolean>() : null;
+      let guarded = false;
+      const safe = (sc: Scene): boolean => {
+        if (!checked || !this.exposed(sc, at, checked)) return true;
+        guarded = true;
+        return false;
+      };
       for (const e of mix?.scenes ?? []) {
         const sc = this.scenes.get(e.scene);
-        if (sc && usable(sc, true) && this.suits(sc, at, region)) options.push([sc, e.w * fit(sc) * this.rated(sc), e.choices]);
+        if (sc && usable(sc, true) && this.suits(sc, at, region) && safe(sc)) options.push([sc, e.w * fit(sc) * this.rated(sc), e.choices]);
       }
       // A mix with nothing it can play here (a road's, with no driving) leaves the spot to every scene.
       const mixed = options.length > 0;
-      if (!mixed) for (const sc of this.scenes.values()) if (usable(sc, false) && this.suits(sc, at, region)) options.push([sc, sc.weight * fit(sc) * this.rated(sc), undefined]);
+      if (!mixed) for (const sc of this.scenes.values()) if (usable(sc, false) && this.suits(sc, at, region) && safe(sc)) options.push([sc, sc.weight * fit(sc) * this.rated(sc), undefined]);
       if (!options.length) {
-        failed.add(kind);
+        if (!guarded) failed.add(kind);
         continue;
       }
       // Any that fits, by its weight: a rare one comes up now and then, and never always the same thing.
@@ -664,6 +698,32 @@ export class Cast {
   /** Whether a scene has a kind of humour this world switched off. */
   toneOff(sc: Scene): boolean {
     return !!sc.tone?.some((t) => this.settings.tonesOff.includes(t));
+  }
+
+  /** Scenes with the same kinds of people share one check at this spot. */
+  exposed(sc: Scene, at: { x: number; z: number }, checked?: Map<string, boolean>): boolean {
+    if (!this.world.exposure || this.world.defended?.() === false) return false;
+    let party = this.targets.get(sc);
+    if (!party) {
+      const kinds = new Map<string, PlannedTarget>();
+      for (const role of sc.roles) {
+        if (role.creature) {
+          const levels = role.creature.level ?? CAST_BEAST_LEVEL;
+          for (const species of role.creature.species) kinds.set(`${species}/${levels.join("-")}`, { species, levels });
+        } else {
+          for (const id of role.archetypes) {
+            const species = this.people.archetype(id)?.species;
+            if (species) kinds.set(species, { species, level: 1 });
+          }
+        }
+      }
+      this.targets.set(sc, (party = { members: [...kinds.values()], key: [...kinds.keys()].sort().join(",") }));
+    }
+    const known = checked?.get(party.key);
+    if (known !== undefined) return known;
+    const exposed = this.world.exposure(at, undefined, party.members) > 0;
+    checked?.set(party.key, exposed);
+    return exposed;
   }
 
   /** Whether a scene plays at a spot: one of its place's tags (but quiet and busy, which only say when) is the spot's,
@@ -718,7 +778,13 @@ export class Cast {
       for (const s of this.stories.values()) if (s.phase !== "done") taken.add(s.spot);
       found = found.filter((i) => !taken.has(i));
     }
-    return found.length ? found[this.rng.int(found.length)]! : -1;
+    while (found.length) {
+      const k = this.rng.int(found.length), i = found[k]!;
+      if (!this.exposed(sc, this.spots.all[i]!)) return i;
+      found[k] = found[found.length - 1]!;
+      found.pop();
+    }
+    return -1;
   }
 
   private around(x: number, z: number): number[] {
@@ -743,9 +809,18 @@ export class Cast {
    * of it first (one walking on to it). */
   wake(s: Story, tick: number, players: readonly CastPlayer[], want?: number, own?: { role: string; c: Character }): void {
     const sc = this.scenes.get(s.scene)!;
+    if (!s.asked?.now && this.exposed(sc, s)) return;
     const near = players.filter((p) => Math.hypot(p.x - s.x, p.z - s.z) < AWAY_M).map((p) => p.name);
     const room = Math.max(0, this.settings.maxBodies - this.bodies());
-    const parts = this.castRoles(sc, s, tick, room, near, want, own);
+    const parts = this.castRoles(sc, s, tick, room, near, players, want, own);
+    if (parts === null) {
+      if (s.due !== undefined) this.heldAtEntry.add(s);
+      else {
+        this.forget(s);
+        this.counts.letGo++;
+      }
+      return;
+    }
     if (!parts.length) return;
     s.parts = parts;
     s.for = near;
@@ -829,7 +904,7 @@ export class Cast {
       const sc = this.scenes.get(s.scene);
       if (!sc?.idle || this.rated(sc) === 0 || (e.scene !== undefined && e.scene !== sc.id) || (e.tags && !sc.place.tags.some((t) => e.tags!.includes(t)))) continue;
       const d = Math.hypot(s.x - x, s.z - z);
-      if (d >= bestD) continue;
+      if (d >= bestD || this.exposed(sc, s)) continue;
       const role = this.roleFor(sc, archetype);
       if (!role || s.parts.filter((p) => p.role === role.role && !p.gone).length >= role.count[1]) continue;
       if (faction && s.parts.some((p) => !p.gone && stanceOf(this.cat, faction, this.people.archetype(this.people.byId.get(p.character)?.archetype ?? "")?.faction) === "hostile")) continue;
@@ -860,10 +935,14 @@ export class Cast {
       if (e.tags && !e.tags.some((t) => at.tags.includes(t))) continue;
       let sc: Scene | undefined = named, held: Record<string, string> | undefined;
       if (sc) {
-        if (!this.suits(sc, at, this.spots.regionAt(at.x, at.z))) continue;
+        if (!this.suits(sc, at, this.spots.regionAt(at.x, at.z)) || this.exposed(sc, at)) continue;
       } else {
         const mix = mixFor(this.cat.mixes ?? [], at.tags, hour);
-        const options = (mix?.scenes ?? []).filter((m) => m.w > 0 && this.walkable(this.scenes.get(m.scene), archetype));
+        const checked = new Map<string, boolean>();
+        const options = (mix?.scenes ?? []).filter((m) => {
+          const scene = this.scenes.get(m.scene);
+          return m.w > 0 && this.walkable(scene, archetype) && !this.exposed(scene, at, checked);
+        });
         if (!options.length) continue;
         const m = options[weightedIndex(this.rng, options.map((o) => o.w))]!;
         sc = this.scenes.get(m.scene)!;
@@ -904,12 +983,13 @@ export class Cast {
     const region = this.spots.regionAt(x, z);
     if ((this.regions.get(region, tick).cooldowns[sc.id] ?? 0) > tick || this.alarmed(x, z)) return null;
     if (sc.hostile && players.some((p) => Math.hypot(p.x - x, p.z - z) < AWAY_M && !this.hostileFor(p.name, tick))) return null;
-    if (this.stories.size >= this.settings.size && !this.letOldestGo()) return null;
     let spot = -1, bestD = CLASH_M;
     for (const i of this.openSpots(this.around(x, z), { x, z, player: "", from: 0, to: CLASH_M })) {
       const at = this.spots.all[i]!, d = Math.hypot(at.x - x, at.z - z);
-      if (d < bestD && this.suits(sc, at, region)) (spot = i), (bestD = d);
+      if (d < bestD && this.suits(sc, at, region) && !this.exposed(sc, at)) (spot = i), (bestD = d);
     }
+    if (spot < 0 && this.exposed(sc, { x, z })) return null;
+    if (this.stories.size >= this.settings.size && !this.letOldestGo()) return null;
     if (spot < 0) spot = this.spots.add({ x, z, tags: sc.place.tags, cap: 12 });
     const at = this.spots.all[spot]!;
     const story: Story = {
@@ -932,7 +1012,7 @@ export class Cast {
    * body caps; people taken from about need no room. Nobody is cast twice, and a cast that cannot be filled takes nobody
    * and leaves no one new behind.
    */
-  private castRoles(sc: Scene, s: Story, tick: number, room: number, players: readonly string[], want?: number, own?: { role: string; c: Character }): Part[] {
+  private castRoles(sc: Scene, s: Story, tick: number, room: number, players: readonly string[], nearby: readonly CastPlayer[], want?: number, own?: { role: string; c: Character }): Part[] | null {
     const parts: Part[] = [];
     const chosen = new Set<string>(), minted: string[] = [];
     // Nobody already in the world in another body, nor cast twice here (chosen ones join it as they are cast). People
@@ -1014,8 +1094,12 @@ export class Cast {
         take(c, role);
       }
     }
-    for (const id of chosen) this.people.byId.get(id)!.story = s.id;
     this.dress(sc, s, parts, tick);
+    if (!s.asked?.now && this.stage?.admits?.(s, parts, nearby) === false) {
+      undo();
+      return null;
+    }
+    for (const id of chosen) this.people.byId.get(id)!.story = s.id;
     return parts;
   }
 
@@ -1053,8 +1137,9 @@ export class Cast {
     let spot = -1, best = Infinity;
     for (const i of this.around(at.x, at.z).flatMap((r) => [...this.spots.tagged(r, sc.place.tags)])) {
       const p = this.spots.all[i]!, d = Math.hypot(p.x - at.x, p.z - at.z);
-      if (d < 25 && d < best) (spot = i), (best = d);
+      if (d < 25 && d < best && (opts.now || !this.exposed(sc, p))) (spot = i), (best = d);
     }
+    if (spot < 0 && !opts.now && this.exposed(sc, at)) return null;
     if (spot < 0) spot = this.spots.add({ x: at.x, z: at.z, tags: sc.place.tags, cap: 60 });
     const where = this.spots.all[spot]!;
     const choices: Record<string, string> = {};
@@ -1070,7 +1155,7 @@ export class Cast {
     this.stories.set(story.id, story);
     this.counts.planned++;
     this.wake(story, tick, this.world.players());
-    return story;
+    return this.stories.has(story.id) ? story : null;
   }
 
   /**
@@ -1082,16 +1167,20 @@ export class Cast {
     const out: Story[] = [];
     if (!mix) return out;
     let left = count;
+    const declined = new Set<string>();
     for (let k = 0; left > 0 && k < 12; k++) {
       const options = mix.scenes.flatMap((e) => {
         const sc = this.scenes.get(e.scene);
-        if (!sc || e.w <= 0 || sc.placeholder || !sc.needs.every((n) => this.can.has(n)) || (sc.hostile && this.settings.hostility === 0) || least(sc) > left) return [];
+        if (!sc || declined.has(sc.id) || e.w <= 0 || sc.placeholder || !sc.needs.every((n) => this.can.has(n)) || (sc.hostile && this.settings.hostility === 0) || least(sc) > left) return [];
         return [{ sc, e, w: e.w * (sc.tags.includes("crowd") && left >= 10 ? 4 : 1) }];
       });
       if (!options.length) break;
       const { sc, e } = options[weightedIndex(this.rng, options.map((o) => o.w))]!;
       const s = this.play(sc.id, at, { ...(sc.tags.includes("crowd") ? { count: left } : {}), ...(e.choices ? { choices: e.choices } : {}), now, why: `the ${mix.name.toLowerCase()} mix, asked for by an admin` });
-      if (!s) break;
+      if (!s) {
+        declined.add(sc.id);
+        continue;
+      }
       out.push(s);
       if (s.phase === "planned") break;
       left -= s.parts.length;
@@ -1168,6 +1257,7 @@ export class Cast {
   respond(x: number, z: number, culprit: string | null, tick: number, scene = POLICE): Story | null {
     const sc = this.scenes.get(scene);
     if (!sc || !sc.needs.every((n) => this.can.has(n)) || this.rated(sc) === 0) return null;
+    if (this.exposed(sc, { x, z })) return null;
     for (const s of this.stories.values()) if (s.scene === scene && Math.hypot(s.x - x, s.z - z) < POLICE_M && tick - s.made < POLICE_S * this.world.rate) return null;
     const spot = this.spots.add({ x, z, tags: ["plaza"], cap: 12 });
     const pursue = !!culprit && this.settings.hostility >= 1;
