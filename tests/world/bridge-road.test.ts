@@ -270,7 +270,22 @@ test("a deep fill along a surveyed road stops at the deck's first slab", () => {
     gradeRoadEntrances(site, [e]);
     expect(height[index(128, 128)]).toBeGreaterThan(9.9);
     expect(height[index(132, 128)]).toBe(8);
+    // Nor beside a slab, where the cracks between lane slabs lie.
+    expect(height[index(132, 132)]).toBe(8);
   } finally { rmSync(source, { recursive: true, force: true }); }
+});
+
+test("ground past a deck's first seam stops at the lowest slab round it", () => {
+  const grid = gridAt([-128, -128, 128, 128]), n = grid.nx * grid.nz;
+  const height = new Float32Array(n).fill(9.5), water = new Uint8Array(n), gaps = new Uint8Array(n);
+  const site = { ground: { grid, height, water, gaps } } as unknown as Site;
+  const index = (x: number, z: number) => (grid.z1 - z) / 2 * grid.nx + (grid.x1 - x) / 2;
+  // Two lanes 6 m in, one 0.2 m over the other, meeting on a row of samples.
+  const e: RoadEntrance = { x: 128, y: 10, z: 128, dx: 1, dz: 0, width: 8, slabs: [{ kind: "core:zruin_floor4_concrete", x: 128, y: 9.8, z: 128, yaw: 0 },
+    { kind: "core:zruin_floor4_concrete", x: 134, y: 9.8, z: 126, yaw: 0 }, { kind: "core:zruin_floor4_concrete", x: 134, y: 10, z: 130, yaw: 0 }] };
+  gradeRoadEntrances(site, [e]);
+  expect(height[index(134, 128)]).toBeCloseTo(9.98, 2);
+  expect(height[index(128, 128)]).toBeCloseTo(9.98, 2);
 });
 
 test("a dry uphill outer foot above the former half-metre gate still anchors the terminal slab", () => {
