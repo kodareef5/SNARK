@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "769f6d782f0d88f4",
+    "id": "1536fdb3e9cea125",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -202,6 +202,7 @@
       {"name": "core-structures-supply-capsule", "file": "core-structures-supply-capsule.d1ba341c9aea.tar.zst", "bytes": 15560275, "sha256": "d1ba341c9aea1cf36a26f4393a5c0df0a0028965830668ad8738f88a1479ed87"},
       {"name": "core-structures-thatch", "file": "core-structures-thatch.9999d8d4fc72.tar.zst", "bytes": 185431350, "sha256": "9999d8d4fc72ef89b6588aa8ba049377d651042ff23e4516fd70e0f11b070082"},
       {"name": "core-structures-tide-eye", "file": "core-structures-tide-eye.4d4260fbe384.tar.zst", "bytes": 43417605, "sha256": "4d4260fbe38408f6da55e18d053b6a887ff46fe1d1dfe10a4030d9cd375ca433"},
+      {"name": "core-structures-turrets", "file": "core-structures-turrets.e07e22880a78.tar.zst", "bytes": 1065823, "sha256": "e07e22880a78c9f0f2753880cbd757ee859098c31c68848511b70b42a8af5629"},
       {"name": "core-structures-wood", "file": "core-structures-wood.062ac5fdfa2d.tar.zst", "bytes": 111813617, "sha256": "062ac5fdfa2d1c5dc1b0d858453848400466bce47f2e34b87dccfee60a32a9a9"},
       {"name": "core-vehicles-belvedere", "file": "core-vehicles-belvedere.d889f00cd392.tar.zst", "bytes": 48319648, "sha256": "d889f00cd392779650690630ca126b81d085e7b0619534df987755ad644be58d"},
       {"name": "core-vehicles-belvedere_damaged", "file": "core-vehicles-belvedere_damaged.08f29a289bca.tar.zst", "bytes": 23873939, "sha256": "08f29a289bcae79238101d7305033e625e715200d4a05eb42200bc0ce2074147"},
