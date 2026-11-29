@@ -52,7 +52,7 @@ const SOFT_LANDING = 4;
 
 /** Manoeuvre ids, in the order of SUIT_MANOEUVRES: held boosts and the coast, then the bursts (UP to FIST), then the rest. */
 export const SEEK = 0, CENTRE = 1, WIDE_L = 2, WIDE_R = 3, CLIMB_UP = 4, DROP = 5, BRAKE = 6, SLOW = 7, BOOST = 8, BOOST_L = 9,
-  BOOST_R = 10, COAST = 11, UP = 12, FIST = 13, HOLD = 14, LEVEL = 15, KITE = 16, KITE_DIVE = 17;
+  BOOST_R = 10, COAST = 11, UP = 12, FIST = 13, HOLD = 14, LEVEL = 15, KITE = 16, KITE_DIVE = 17, RUN = 18;
 
 export const SUIT_MANOEUVRES: readonly Manoeuvre[] = [
   { id: SEEK, name: "seek", horizon: 30 },
@@ -73,13 +73,14 @@ export const SUIT_MANOEUVRES: readonly Manoeuvre[] = [
   { id: LEVEL, name: "level", horizon: 30 },
   { id: KITE, name: "kite", horizon: 30 },
   { id: KITE_DIVE, name: "kite dive", horizon: 30 },
+  { id: RUN, name: "run", horizon: 30 },
 ];
 
 /** Ticks a manoeuvre's own part lasts before it seeks the gate as the plain seek does. */
 const WIDE_TICKS = 12, CLIMB_TICKS = 15, DROP_TICKS = 9, BRAKE_TICKS = 10, SLOW_TICKS = 20, LEVEL_TICKS = 18, KITE_DIVE_TICKS = 15,
   BOOST_SIDE_TICKS = 15, COAST_TICKS = 15;
 /** Radians a wide line swings off the way, and a boost's line to the side. */
-const WIDE_ANGLE = 0.5, BOOST_SIDE = 0.5;
+const WIDE_ANGLE = 0.5, BOOST_SIDE = 1.1;
 /** Ticks of boost a reserve must hold for one to begin. */
 const BOOST_LEAST = 10;
 /** Ticks of hovering kept beyond a burst's own cost for the presses that make it. */
@@ -109,6 +110,8 @@ export class SuitState extends BodyState {
   ty = NaN;
   burstCost = 0;
   loose = false;
+  /** A boost that has come within its braking of a stop: it brakes from then on, as a seek does. */
+  braked = false;
 }
 
 export class SuitCraft implements BodyCraft {
@@ -142,6 +145,11 @@ export class SuitCraft implements BodyCraft {
     return VIEW.rate > 0 ? VIEW.rate * TICK_RATE * TO_RAD : Infinity;
   }
 
+  /** Hopping and bumping short of a stop it cannot reach straight is held still, for the way round or over. */
+  stallsUnmoving(): boolean {
+    return true;
+  }
+
   state(): BodyState {
     return new SuitState();
   }
@@ -163,6 +171,7 @@ export class SuitCraft implements BodyCraft {
     a.ty = f.ty;
     a.burstCost = f.burstCost;
     a.loose = f.loose;
+    a.braked = f.braked;
   }
 
   open(m: Manoeuvre, s: BodyState, w?: CollisionWorld): boolean {
@@ -171,10 +180,9 @@ export class SuitCraft implements BodyCraft {
     // A closed kite is opened only with a body's height of air under it.
     if (id === KITE || id === KITE_DIVE) return kiteOpen(b, this.env) && (b.glide !== 0 || !w || castWorld(w, b.x, b.y, b.z, 0, -1, 0, this.p.height, true) === 0);
     // Standing on the ground with its reserve full, holding is waiting for nothing: off it goes, for a place that stands still.
-    if (id === HOLD) {
-      const kind = (s as SuitState).kind;
-      return !(b.grounded && b.jetSpent === 0 && kind !== GATE_CATCH && kind !== GATE_FLEE);
-    }
+    if (id === HOLD) return !waiting(s);
+    // On foot, it runs: off a ledge, or out from under something too low to take off under.
+    if (id === RUN) return b.grounded;
     if (id < BOOST || id >= HOLD) return true;
     if ((b.jetGear & JET_CUIRASS) === 0 || !jetReady(b)) return false;
     const env = this.env;
@@ -193,9 +201,11 @@ export class SuitCraft implements BodyCraft {
     // Past its own part, or its burst gone off, a manoeuvre seeks as the plain seek does, or boosts as the plain boost
     // does; with no pass gate ahead the line through a gate is its middle.
     if (id === CENTRE) return passing ? -1 : SEEK;
-    if (id === HOLD || id === SEEK || id === KITE || id === BOOST) return -1;
+    if (id === BOOST) return (s as SuitState).braked && t > 0 ? SEEK : -1;
+    if (id === HOLD) return waiting(s) ? SEEK : -1;
+    if (id === SEEK || id === KITE || id === RUN) return -1;
     if (id === KITE_DIVE) return t >= KITE_DIVE_TICKS ? KITE : -1;
-    if (id === BOOST_L || id === BOOST_R) return t >= BOOST_SIDE_TICKS ? BOOST : -1;
+    if (id === BOOST_L || id === BOOST_R) return (s as SuitState).braked && t > 0 ? SEEK : t >= BOOST_SIDE_TICKS ? BOOST : -1;
     if (id === UP || id === FIST) return t > 0 && s.fired ? SEEK : -1;
     const part = id === WIDE_L || id === WIDE_R ? WIDE_TICKS : id === CLIMB_UP ? CLIMB_TICKS : id === DROP ? DROP_TICKS : id === BRAKE ? BRAKE_TICKS : id === SLOW ? SLOW_TICKS : id === COAST ? COAST_TICKS : LEVEL_TICKS;
     return t >= part ? SEEK : -1;
@@ -203,6 +213,7 @@ export class SuitCraft implements BodyCraft {
 
   begin(_m: Manoeuvre, s: BodyState): void {
     s.fired = false;
+    (s as SuitState).braked = false;
   }
 
   program(m: Manoeuvre, t: number, s: BodyState, aim: Aim, ref: Ref): void {
@@ -216,20 +227,27 @@ export class SuitCraft implements BodyCraft {
       kite(s, aim, this.p, this.env.kite!, id === KITE_DIVE && t < KITE_DIVE_TICKS, ref);
       return;
     }
-    if (id === HOLD) {
+    if (id === HOLD && !waiting(s)) {
       hold(s.body, aim, this.p, this.env, ref);
       s.landing = false;
       return;
     }
     const env = this.env, tr = s.traits, b = s.body;
-    if (id >= BOOST && id <= BOOST_R) {
-      boostSeek(b, aim, this.p, env, tr, ref);
+    if (id === RUN && b.grounded) {
+      run(b, aim, this.p, ref);
+      s.landing = true;
+      s.chasing = aim.kind === GATE_CATCH || aim.kind === GATE_FLEE;
+      return;
+    }
+    if (id >= BOOST && id <= BOOST_R && !st.braked) {
+      st.braked = !boostSeek(b, aim, this.p, env, tr, ref);
       if (id !== BOOST && t < BOOST_SIDE_TICKS) turnRef(ref, id === BOOST_L ? BOOST_SIDE : -BOOST_SIDE);
       s.chasing = aim.kind === GATE_CATCH || aim.kind === GATE_FLEE;
       s.landing = ref.land;
       return;
     }
     // The pace it wishes, never past what the suit holds; not much under it either, as the jet burns by the second.
+    // A boost braked for its stop seeks as the plain seek does.
     const cruise = Math.min(env.hover, scaled(env.hover, tr.pace, 0.85, 1.2));
     const coasting = id === COAST && t < COAST_TICKS;
     // A coast keeps the speed it has along the way, braking only for a stop.
@@ -312,7 +330,8 @@ export class SuitCraft implements BodyCraft {
     const b = s.body;
     if (b.grounded || (b.jetGear & JET_CUIRASS) === 0) return false;
     const env = this.env, left = JET_CAPACITY - b.jetSpent;
-    if (left >= need * TICK_RATE * env.hoverCost) return false;
+    // With nothing to fly (a flight already out of reach) it still keeps what coming down takes.
+    if (need > 0 && left >= need * TICK_RATE * env.hoverCost) return false;
     return left <= descent(b.y - groundUnder(w.hf, b.x, b.z, this.p.radius), env) + DESCENT_SPARE * env.hoverCost;
   }
 
@@ -472,6 +491,26 @@ function jetReady(b: Body): boolean {
   return (b.jetGear & JET_CUIRASS) !== 0 && b.seat === 0 && b.stance === STANCE_STAND && (b.mflags & (MF_OUT | MF_ROOTED | MF_NO_JUMP)) === 0;
 }
 
+/** Standing on the ground with its reserve full, holding is waiting for nothing: off it goes, for a place that stands still. */
+function waiting(s: BodyState): boolean {
+  const b = s.body, kind = (s as SuitState).kind;
+  return b.grounded && b.jetSpent === 0 && kind !== GATE_CATCH && kind !== GATE_FLEE;
+}
+
+/** On foot toward the aim's point at a run with the greaves' stride, easing off for a stop. */
+function run(b: Body, aim: Aim, p: MoveParams, ref: Ref): void {
+  const pace = p.walkSpeed * (b.speedQ / 1000) * p.sprintMul * ((b.jetGear & JET_GREAVES) !== 0 ? JET_STRIDE : 1);
+  const dx = aim.tx - b.x, dz = aim.tz - b.z, d = Math.sqrt(dx * dx + dz * dz);
+  const stop = aim.kind === GATE_STOP || aim.kind === GATE_LAND;
+  const v = d < 0.5 ? 0 : stop ? Math.min(pace, Math.sqrt(2 * p.accelGround * 0.5 * d)) : pace;
+  if (d > 1e-6) {
+    ref.vx = (dx / d) * v;
+    ref.vz = (dz / d) * v;
+  }
+  ref.ground = true;
+  if (d > VIEW.ahead) ref.look = Math.atan2(dx, dz);
+}
+
 /** Whether the suit boosts for this body: the greaves on and sprinting allowed. */
 function boostable(b: Body): boolean {
   return (b.jetGear & JET_GREAVES) !== 0 && (b.mflags & MF_NO_SPRINT) === 0;
@@ -479,10 +518,10 @@ function boostable(b: Body): boolean {
 
 /**
  * Boosts for the aim's point at the boost's speed, held under what stops in time for a stop or a landing, the climb or
- * dive wanted its share of the way. Where that pace is under the hover's, or under the speed it has, it asks no boost:
- * the jet modes brake, and a seek's reference is the way.
+ * dive wanted its share of the way. False where that pace is under the hover's, or under the speed it has: it asks no
+ * boost, and the reference is a seek's.
  */
-function boostSeek(b: Body, aim: Aim, p: MoveParams, env: SuitEnvelope, tr: Traits, ref: Ref): void {
+function boostSeek(b: Body, aim: Aim, p: MoveParams, env: SuitEnvelope, tr: Traits, ref: Ref): boolean {
   const mid = b.y + p.height * 0.5;
   const dx = aim.tx - b.x, dz = aim.tz - b.z, dist = Math.sqrt(dx * dx + dz * dz), rise = aim.ty - mid;
   const kind = aim.kind, stop = kind === GATE_STOP || kind === GATE_LAND;
@@ -491,7 +530,7 @@ function boostSeek(b: Body, aim: Aim, p: MoveParams, env: SuitEnvelope, tr: Trai
   const level = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
   if (pace < env.hover || pace < level - env.accel * TICK_DT) {
     seek(b, aim, p, env, tr, Math.min(env.hover, pace), true, ref);
-    return;
+    return false;
   }
   const ux = dist > 1e-6 ? dx / dist : Math.sin(b.yaw * TO_RAD), uz = dist > 1e-6 ? dz / dist : Math.cos(b.yaw * TO_RAD);
   ref.vx = ux * pace;
@@ -500,6 +539,7 @@ function boostSeek(b: Body, aim: Aim, p: MoveParams, env: SuitEnvelope, tr: Trai
   const most = env.boostVy[BOOST_PITCHES.length - 1]!, least = env.boostVy[0]!;
   ref.vy = clamp(rise / Math.max(dist / pace, 0.35), least, most);
   ref.burst = BURST_BOOST;
+  return true;
 }
 
 /** Turns the level velocity wanted by `a` radians toward +x of the way (left as the yaw circle runs). */
@@ -692,13 +732,11 @@ export function suitReflex(s: BodyState, ref: Ref, fair: Fair, p: MoveParams, en
     // every mode is a change.
     const now = jumpHeld ? (sprintHeld ? HOVER : LIFT) : sprintHeld && b.jetThrust === JET_BOOST ? BOOST_HELD : FALL;
     const fallCap = p.walkSpeed * q;
-    // A fall faster than a lift's climb and a half is a danger the jet takes up, burst or no.
-    const danger = -env.climb * 1.5;
     let best = -1, bestJ = Infinity;
     for (let m = FALL; m <= HOVER; m++) {
       if (m !== FALL && !jet) continue;
-      // Engaging the jet from a fall is a press of jump: not where it would be a burst, unless the fall is a danger.
-      if (m !== FALL && !jumpHeld && upLive && b.vy > danger) continue;
+      // A lift from a fall is a press of jump: not where it would be a burst. A hover's press, Shift with it, never is.
+      if (m === LIFT && !jumpHeld && upLive) continue;
       const k = m === HOVER ? 0 : coast;
       const cap = m === HOVER ? (boostable(b) ? env.hover : env.hoverBare) : m === LIFT ? env.lift : fallCap;
       const acc = (m === FALL ? p.accelAir : env.accel) * TICK_DT;
@@ -730,11 +768,7 @@ export function suitReflex(s: BodyState, ref: Ref, fair: Fair, p: MoveParams, en
       }
     }
     mode = best;
-    // A kite carried brakes a fall the jet cannot take up without a burst: opened for a tick, then folded into the jet.
-    if (mode !== FALL && !jumpHeld && upLive && env.kite && kiteOpen(b, env) && (b.glideKeys & GLIDE_KEY_CROUCH) === 0) {
-      buttons = BTN_CROUCH;
-      mode = -3;
-    } else if (mode === HOVER) buttons = BTN_JUMP | BTN_SPRINT;
+    if (mode === HOVER) buttons = BTN_JUMP | BTN_SPRINT;
     else if (mode === LIFT) buttons = BTN_JUMP;
     if ((mode === FALL || mode === LIFT) && coast >= 0.5) stick = STICK_COAST;
   }

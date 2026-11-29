@@ -376,7 +376,7 @@ export class Pilot<S extends CraftState, K> {
     }
     // Short of what is left to fly, with no more than it takes to come down: down, and up again once the craft has its fill.
     const need = this.course.done(this.gate) ? 0 : this.course.toGo(w, this.gate, b, 0, this.aim2);
-    if (!this.resting && need > 0 && this.craft.short?.(w, this.now, need)) {
+    if (!this.resting && !this.course.done(this.gate) && this.craft.short?.(w, this.now, need)) {
       this.resting = true;
       this.detour = false;
       this.counts.rests++;
