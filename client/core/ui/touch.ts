@@ -203,6 +203,7 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
   // Above the hotbar and the line over it that says what is loaded, where the cluster would reach them.
   if (hotbarRight + GAP > right - CLUSTER_W) bottom = hotbarTop - GAP - 22;
   t.rim = !driving;
+  t.aloft = !driving && m.jetGear !== 0 && !m.jetGrounded;
   t.worldAction = !driving;
   touchContacts(f, t, m.hotbar[m.held]?.id);
   if (!controlsVisible) return 0;

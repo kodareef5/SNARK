@@ -114,6 +114,12 @@ export class TouchPlay {
   shifted = false;
   /** Whether the stick's rim sprints: on foot and on a mount, not at a wheel or a helm, where Shift means something else. */
   rim = true;
+  /**
+   * In the air in a working cuirass, where Shift alone boosts: the rim then sends it only while Jump is held, which hovers.
+   * The Shift button boosts.
+   */
+  aloft = false;
+  private atRim = false;
 
   get stick(): boolean { return this.moveFinger !== 0; }
   held(button: number): boolean { return this.finger[button] !== 0; }
@@ -161,6 +167,7 @@ export class TouchPlay {
       else if (HELD[b]) {
         t.key(HELD[b]!, true);
         if (b === T_FOLLOW_ONE) [this.formX, this.formY] = [x, y];
+        if (b === T_JUMP) this.rimShift(t);
       }
     } else if (who !== this.finger[b]) return true;
     else if (kind === 2 && b === T_ATTACK) {
@@ -209,13 +216,15 @@ export class TouchPlay {
     if (this.aiming && (shown & (1 << T_AIM)) === 0) t.mouse(this.aimedWith, (this.aiming = false));
     if (this.shifted && (shown & (1 << T_SHIFT)) === 0) t.key("ShiftLeft", (this.shifted = false));
     if (this.more && (shown & (1 << T_MORE)) === 0) this.more = false;
+    // Jump pressed or let go with the thumb at the rim, or the body taking off or landing.
+    if (this.moveFinger !== 0) this.rimShift(t);
   }
 
   /** Forgets every finger, as the controls forget every key (App.blur): a menu opened, or the page lost its focus. */
   reset(): void {
     this.moveFinger = this.lookFinger = 0;
     this.knobX = this.knobY = 0;
-    this.sprinting = this.aiming = this.shifted = this.more = this.primaryPulse = false;
+    this.sprinting = this.aiming = this.shifted = this.more = this.primaryPulse = this.atRim = false;
     this.tools = false;
     this.finger.fill(0);
   }
@@ -231,7 +240,11 @@ export class TouchPlay {
       if (gone) this.cancelPrimary(t);
       else t.mouse(0, false);
     }
-    else if (HELD[b]) t.key(HELD[b]!, false);
+    else if (HELD[b]) {
+      t.key(HELD[b]!, false);
+      // Let go together, so a hover at the rim never boosts for a tick.
+      if (b === T_JUMP) this.rimShift(t);
+    }
     else if (gone) return;
     else if (b === T_AIM) {
       if (!this.aiming) this.aimedWith = this.aimButton;
@@ -254,13 +267,19 @@ export class TouchPlay {
     this.knobX = dx; this.knobY = dy;
     const out = Math.min(far, reach), push = out <= dead ? 0 : (out - dead) / (reach - dead);
     t.move(push > 0 ? (dx / out) * push : 0, push > 0 ? ((0 - dy) / out) * push : 0);
-    const sprint = this.rim && out >= reach * SPRINT_AT;
+    this.atRim = out >= reach * SPRINT_AT;
+    this.rimShift(t);
+  }
+
+  private rimShift(t: TouchTarget): void {
+    const sprint = this.rim && this.atRim && (!this.aloft || this.finger[T_JUMP] !== 0);
     if (sprint !== this.sprinting) t.key("ShiftLeft", (this.sprinting = sprint));
   }
 
   private letGo(t: TouchTarget): void {
     this.moveFinger = 0;
     this.knobX = this.knobY = 0;
+    this.atRim = false;
     t.move(0, 0);
     if (this.sprinting) t.key("ShiftLeft", (this.sprinting = false));
   }

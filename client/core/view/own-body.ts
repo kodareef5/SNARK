@@ -5,7 +5,7 @@
 import { creatureHold } from "../../../shared/sim/creature-actions.ts";
 import { handleGen, handleIndex } from "../../../shared/ids.ts";
 import { PI, TAU } from "../../../shared/math/scalar.ts";
-import { MF_DOWN, glidePhase } from "../../../shared/sim/character.ts";
+import { MF_DOWN, glidePhase, suitCoasting } from "../../../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, carriageRate } from "../../../shared/sim/entities.ts";
 import { TURN_STEPS, predictedStride, turnSteps } from "../../../shared/anim/pose.ts";
 import { ARMOR_SLOTS, WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
@@ -70,8 +70,11 @@ export function ownBody(d: Director, f: AppFrame): void {
   body.state.setMotion(session.own.vx, session.own.vz, c.yaw, c.pitch);
   body.state.setJet(session.own.jetThrust, session.own.jetGear);
   body.state.setGlide(session.own.glide !== 0, glidePhase(session.own.vx, session.own.vy, session.own.vz));
+  const moves = session.registry.tamedMove[session.own.kind];
+  body.state.setCoast(moves != null && suitCoasting(session.own, moves));
   // The action comes from the prediction, so a swing shows the moment it is asked for. Arms full hold what is in them.
   body.state.setAction(session.own.act, f.holding >= 0 ? HOLD_CARRY : poseHold(reg.weapon[session.own.held] ?? FISTS), session.simTick - session.own.actTicks);
+  body.state.setWind(session.own.jetCharge, session.simTick);
   body.state.seed = bodySeed(body.id);
   body.state.stride = session.driving < 0 && !session.own.seat ? predictedStride(session.ownStride, body.state) : -1;
   body.state.unpackEmote(r.ownEmote);
