@@ -103,9 +103,9 @@ test("a kite folds on one press of jump and the jet holds it level within a few 
   expect(got.bursts).toBe(0);
 });
 
-test("opening and folding again and again makes no burst, and no open unasked but as a brake", () => {
+test("opening and folding again and again makes no burst, and no open unasked", () => {
   const { craft, s } = suited(aloft(120));
-  const asked: boolean[] = [], fall: number[] = [];
+  const asked: boolean[] = [];
   const got = fly(craft, s, 900, (t, ref) => {
     const want = Math.floor(t / [7, 11, 5, 13, 9][Math.floor(t / 37) % 5]!) % 2 === 0;
     ref.vy = [3, -4, 0, 4, -2][Math.floor(t / 7) % 5]!;
@@ -113,17 +113,13 @@ test("opening and folding again and again makes no burst, and no open unasked bu
     ref.vz = [10, 4, -8][Math.floor(t / 13) % 3]!;
     if (want) ref.burst = KITE_TRIM;
     asked.push(want);
-    fall.push(s.body.vy);
   });
   let opens = 0, unasked = 0, folds = 0;
   for (let t = 1; t < got.open.length; t++) {
     if (got.open[t] === 1 && got.open[t - 1] === 0) {
       opens++;
-      // Opened unasked only to brake a fall the jet could not take up without a burst.
-      if (!asked[t]) {
-        unasked++;
-        expect(fall[t]!).toBeLessThan(-5.9);
-      }
+      // The jet takes up any fall by a hover, so a kite is never opened unasked.
+      if (!asked[t]) unasked++;
     }
     if (got.open[t] === 0 && got.open[t - 1] === 1) {
       folds++;
@@ -133,7 +129,7 @@ test("opening and folding again and again makes no burst, and no open unasked bu
   expect(got.bursts).toBe(0);
   expect(opens).toBeGreaterThan(20);
   expect(folds).toBeGreaterThan(20);
-  expect(unasked).toBeLessThan(opens / 4);
+  expect(unasked).toBe(0);
 });
 
 test("without a kite the same ask presses no crouch and the jet flies on", () => {
@@ -208,7 +204,7 @@ test("its reserve spent high up, a pilot with a kite glides down along the way, 
     b.z = 20;
     b.y = 25;
     b.jetGear = JET_FULL_SUIT & ~JET_BOOTS;
-    b.jetSpent = JET_CAPACITY - 30;
+    b.jetSpent = JET_CAPACITY - 30 * env.hoverCost;
     b.glideGear = glider;
     b.stamina = b.staminaMax * STAMINA_UNITS;
     const crowd = new Crowd(), budget = new Budget();

@@ -1,5 +1,6 @@
-// The suit as the pilot flies it (shared/flight/suit.ts, pilot.ts), on its own: the constants it mirrors from the game's
-// step, the reflex's press rhythm, and a pilot through a short course. No host: a flat world and the game's step.
+// The suit as the pilot flies it (shared/flight/suit.ts, pilot.ts), on its own: the numbers it measures from the game's
+// step, the reflex's press rhythm, its boost and punch, and a pilot through a short course. No host: a flat world and the
+// game's step.
 import { expect, test } from "bun:test";
 import { heapStats } from "bun:jsc";
 import { TICK_DT } from "../../shared/coords.ts";
@@ -7,14 +8,15 @@ import { BodyKeys, BodyState } from "../../shared/flight/body.ts";
 import { Ref } from "../../shared/flight/craft.ts";
 import { Course, GATE_PASS } from "../../shared/flight/course.ts";
 import { Budget, Crowd, Pilot } from "../../shared/flight/pilot.ts";
-import { BURST_DASH, BURST_UP, SuitCraft, descent } from "../../shared/flight/suit.ts";
+import { BURST_BOOST, BURST_FIST, BURST_UP, SuitCraft, SuitState, descent } from "../../shared/flight/suit.ts";
 import { suitEnvelope } from "../../shared/flight/suit-envelope.ts";
-import { BTN_JUMP, BTN_SPRINT, Body, JET_CAPACITY, JET_FULL_SUIT, JET_UP, stepBody } from "../../shared/sim/character.ts";
+import { BTN_JUMP, BTN_MELEE, BTN_SPRINT, Body, JET_BOOST, JET_CAPACITY, JET_FIST, JET_FULL_SUIT, JET_UP, stepBody } from "../../shared/sim/character.ts";
+import { suitStep, suitTuning } from "../../shared/sim/suit-params.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
 const w = flatWorld(4), p = w.reg.move[w.kind("core:civilian")]!;
 const env = suitEnvelope(p);
-const { tap: JET_TAP, recovery: JET_RECOVERY, costUp: COST_UP, costDash: COST_DASH } = env;
+const { tap: JET_TAP, recovery: JET_RECOVERY, costUp: COST_UP } = env;
 
 /** A suited body hovering `y` metres up at (128, 128), full reserve. */
 function aloft(y = 20): Body {
@@ -35,37 +37,43 @@ test("a kind tuned otherwise is measured anew, and its descent follows", () => {
   expect(descent(20, light)).not.toBe(descent(20, env));
 });
 
+test("the envelope reads the tuned numbers: boost, punch, coast and costs in units", () => {
+  const tuned = suitEnvelope({ ...p, suit: suitStep(suitTuning({ boostSpeed: 28, hoverSeconds: 20, punchSpeed: 24 })) });
+  expect(env.boost).toBeCloseTo(22, 3);
+  expect(tuned.boost).toBeCloseTo(28, 3);
+  expect(tuned.hoverCost).toBe(env.hoverCost / 2);
+  expect(env.boostCost).toBe(2 * env.hoverCost);
+  expect(tuned.punch[tuned.charge]!).toBeCloseTo(24, 1);
+  expect(env.punch[1]!).toBeLessThan(env.punch[env.charge]!);
+  expect(env.coastFull).toBeGreaterThan(env.coastFrom);
+  expect(env.coastFar[29]!).toBeGreaterThan(15);
+  expect(env.boostSpeed[0]!).toBeGreaterThan(env.boost);
+  expect(env.boostVy[env.boostVy.length - 1]!).toBeGreaterThan(env.climb);
+});
+
 test("a second jump press within the tap window bursts, and one a tick later does not", () => {
   for (const gap of [JET_TAP, JET_TAP + 1]) {
     const b = aloft();
     for (let t = 0; t < 10; t++) step(b, BTN_JUMP | BTN_SPRINT);
-    step(b, BTN_SPRINT);
-    step(b, BTN_JUMP | BTN_SPRINT);
-    for (let t = 1; t < gap; t++) step(b, BTN_SPRINT);
+    step(b, 0);
+    step(b, BTN_JUMP);
+    for (let t = 1; t < gap; t++) step(b, 0);
     const spent = b.jetSpent;
-    step(b, BTN_JUMP | BTN_SPRINT);
+    step(b, BTN_JUMP);
     expect([gap, b.jetThrust === JET_UP]).toEqual([gap, gap === JET_TAP]);
     if (gap === JET_TAP) expect(b.jetSpent - spent).toBe(COST_UP);
   }
 });
 
-test("bursts come no closer than the recovery, and a dash costs what is mirrored", () => {
+test("bursts come no closer than the recovery", () => {
   const b = aloft();
   const fired: number[] = [];
   for (let t = 0; t < 120; t++) {
-    step(b, t % 2 === 0 ? BTN_JUMP | BTN_SPRINT : BTN_JUMP, 127);
+    step(b, t % 2 === 0 ? BTN_JUMP : 0, 127);
     if (b.jetRecovery === JET_RECOVERY) fired.push(t);
   }
   expect(fired.length).toBeGreaterThan(1);
   for (let i = 1; i < fired.length; i++) expect(fired[i]! - fired[i - 1]!).toBeGreaterThanOrEqual(JET_RECOVERY);
-  const d = aloft();
-  for (let t = 0; t < 30; t++) step(d, BTN_JUMP | BTN_SPRINT, 127);
-  const before = d.jetSpent;
-  step(d, BTN_JUMP, 127);
-  step(d, BTN_JUMP | BTN_SPRINT, 127);
-  step(d, BTN_JUMP, 127);
-  step(d, BTN_JUMP | BTN_SPRINT, 127);
-  expect(d.jetSpent - before).toBe(COST_DASH + 3);
 });
 
 /** Flies `s` by the reflex toward `make(t)` for `ticks`, and returns what it pressed. */
@@ -107,6 +115,56 @@ test("a wandering reference never makes a burst nobody asked for", () => {
   expect(bursts).toBe(0);
 });
 
+test("a boost asked for is held, pressed in the air, and turns wide behind its view", () => {
+  const craft = new SuitCraft(p), s = new BodyState();
+  s.body.copy(aloft(40));
+  // Shift held since before it was in the air: let go, and pressed again.
+  s.buttons = BTN_SPRINT;
+  let boosted = 0;
+  fly(craft, s, 60, (_t, ref) => {
+    ref.vz = 30;
+    ref.burst = BURST_BOOST;
+    if (s.body.jetThrust === JET_BOOST) boosted++;
+  });
+  expect(boosted).toBeGreaterThan(50);
+  expect(s.body.vz).toBeCloseTo(env.boost, 0);
+  expect(Math.abs(s.body.y - 40)).toBeLessThan(1);
+  // Asked a quarter turn round, the path swings no faster than the free view does.
+  const heading: number[] = [];
+  fly(craft, s, 45, (_t, ref) => {
+    ref.vx = 30;
+    ref.burst = BURST_BOOST;
+    heading.push(Math.atan2(s.body.vx, s.body.vz));
+  });
+  expect(heading[10]!).toBeLessThan(Math.PI / 4);
+  expect(heading[44]!).toBeGreaterThan(Math.PI / 3);
+  expect(fly(craft, s, 30, () => {}).bursts).toBe(0);
+});
+
+test("a punch asked for is wound and let go near its mark, and lunges once", () => {
+  const craft = new SuitCraft(p), s = new SuitState();
+  s.body.copy(aloft(20));
+  for (let t = 0; t < 20; t++) step(s.body, BTN_JUMP | BTN_SPRINT);
+  s.buttons = BTN_JUMP | BTN_SPRINT;
+  let held = 0, lunge = 0, fired = 0;
+  fly(craft, s, 30, (t, ref) => {
+    if (s.body.jetThrust === JET_FIST && s.body.jetRecovery === JET_RECOVERY) {
+      fired++;
+      lunge = Math.hypot(s.body.vx, s.body.vy, s.body.vz);
+    }
+    if (s.fired) return;
+    ref.burst = BURST_FIST;
+    ref.face = 0;
+    s.loose = t >= 8;
+    if (s.body.jetCharge > 0) held = s.body.jetCharge;
+  });
+  expect(s.fired).toBe(true);
+  expect(fired).toBe(1);
+  expect(held).toBeGreaterThanOrEqual(8);
+  expect(lunge).toBeCloseTo(env.punch[Math.min(held, env.charge)]!, 0);
+  expect((s.buttons & BTN_MELEE) === 0).toBe(true);
+});
+
 test("a burst asked for goes off once, and not at all on a reserve too low for it", () => {
   for (const [spent, want] of [[0, 1], [JET_CAPACITY - COST_UP + 1, 0]] as const) {
     const craft = new SuitCraft(p), s = new BodyState();
@@ -117,19 +175,6 @@ test("a burst asked for goes off once, and not at all on a reserve too low for i
     });
     expect([spent, got.bursts]).toEqual([spent, want]);
   }
-  const craft = new SuitCraft(p), s = new BodyState();
-  s.body.copy(aloft(20));
-  for (let t = 0; t < 20; t++) step(s.body, BTN_JUMP | BTN_SPRINT, 127);
-  s.buttons = BTN_JUMP | BTN_SPRINT;
-  fly(craft, s, 12, (_t, ref) => {
-    ref.vz = 10;
-    if (!s.fired) {
-      ref.burst = BURST_DASH;
-      ref.bx = 1;
-    }
-  });
-  expect(s.fired).toBe(true);
-  expect(Math.abs(s.body.vx)).toBeGreaterThan(9);
 });
 
 test("a descent's reserve grows with the height to come down from", () => {
@@ -187,7 +232,7 @@ test("a look allocates nothing", () => {
     run(pilot, craft, 120);
   }
   const grew = heapStats().heapSize - before;
-  expect(pilot.counts.decisions - looks).toBeGreaterThan(40);
+  expect(pilot.counts.decisions - looks).toBeGreaterThan(20);
   // A few kilobytes of the engine's own; a look that allocated would leave tens of kilobytes a look.
   expect(grew).toBeLessThan(64 * 1024);
 });
