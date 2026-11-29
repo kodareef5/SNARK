@@ -311,6 +311,8 @@ export interface Impact {
 const MAX_IMPACTS = 64;
 
 export class RemoteSample {
+  /** Metres per second between the two snapshots, when a flying projectile mount asks for motion. */
+  velocity: Float32Array | null = null;
   count = 0;
   /** The bodies the server said died, by id, with the tick of the snapshot that said so. Kept for a few seconds. */
   died: ReadonlyMap<number, number> = new Map();
@@ -1391,6 +1393,15 @@ export class ClientSession {
       } else if (out.bare[n] === 0) {
         noVehicle(out, n);
         out.bare[n] = 1;
+      }
+      if (out.velocity) {
+        const v = out.velocity, at = n * 3;
+        if (sameSeat && !switched && !across) {
+          const scale = TICK_RATE / ((b.tick - a!.tick) * POS_UNITS);
+          v[at] = (b.qx[j]! - a!.qx[i]!) * scale;
+          v[at + 1] = (b.qy[j]! - a!.qy[i]!) * scale;
+          v[at + 2] = (b.qz[j]! - a!.qz[i]!) * scale;
+        } else v.fill(0, at, at + 3);
       }
       if (sameSeat && !switched && !across) {
         out.x[n] = dequantX(a!.qx[i]! + (b.qx[j]! - a!.qx[i]!) * k);

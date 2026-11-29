@@ -90,7 +90,7 @@ export class MountPass implements Pass {
       this.parkedSlot[kind] = parked < 0 && light < 0 ? this.slotOf[kind]! :
         this.headsBySlot.push({ mesh: parked < 0 ? mesh : parked, light: -1, up }) - 1;
     }
-    this.counts = new Int32Array(Math.max(1, this.headsBySlot.length) * LEVELS);
+    this.counts = new Int32Array(Math.max(1, this.headsBySlot.length) * LEVELS * 2);
     this.starts = new Int32Array(this.counts.length);
     this.sphere = table.find(MOUNT_RANGE_MESH);
     this.any = this.headsBySlot.length > 0;
@@ -163,7 +163,7 @@ export class MountPass implements Pass {
             slide += motion.retract * Math.cos(pitch);
           }
         }
-        const o = n * SEEN, bucket = head * LEVELS + Math.min(level, LEVELS - 1);
+        const o = n * SEEN, bucket = (head * LEVELS + Math.min(level, LEVELS - 1)) * 2 + (rigid && pitch === 0 ? 1 : 0);
         seen[o] = bucket;
         seen[o + 1] = x;
         seen[o + 2] = y;
@@ -178,12 +178,12 @@ export class MountPass implements Pass {
         n++;
       }
     }
-    if (n > 0) this.batch(f, n, rigid);
+    if (n > 0) this.batch(f, n);
     this.reach(f);
   }
 
   /** The heads in view, a draw for each mesh and level, nearest first within it. */
-  private batch(f: Frame, n: number, rigid: boolean): void {
+  private batch(f: Frame, n: number): void {
     const p = f.packet, cam = f.cam, seen = this.seen, order = this.order, counts = this.counts, starts = this.starts, table = f.assets.table;
     let sum = 0;
     for (let b = 0; b < counts.length; b++) {
@@ -192,18 +192,18 @@ export class MountPass implements Pass {
     }
     for (let k = 0; k < n; k++) order[starts[seen[k * SEEN]!]!++] = k;
     const bones = Math.min(p.tier.bones, MAX_BONES), draws = Math.min(f.put.limit, p.tier.budget.draws), room = p.transientIds.length;
-    const each = rigid ? 0 : 2;
     let from = 0;
     for (let b = 0; b < counts.length; b++) {
       const count = counts[b]!;
       if (count === 0) continue;
+      const rigid = (b & 1) === 1, each = rigid ? 0 : 2;
       const list = from;
       from += count;
       if (p.drawCount + f.put.doubled >= draws) {
         p.dropped++;
         continue;
       }
-      const { mesh, up, light } = this.headsBySlot[Math.floor(b / LEVELS)]!, rad = table.radius[mesh]!;
+      const { mesh, up, light } = this.headsBySlot[Math.floor(b / (2 * LEVELS))]!, rad = table.radius[mesh]!;
       const first = p.transientCount;
       let made = 0, x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, near = Infinity, level = 0, casts = 0;
       for (let q = list; q < list + count; q++) {

@@ -28,6 +28,19 @@ export function shotAt(began: number, tick: number, period: number): number {
   return k > 0 ? k : 0;
 }
 
+/** Places the muzzle along the barrel from its pitch joint to the aim point. Returns metres left to the point. */
+export function aimMount(x: number, y: number, z: number, ahead: number, point: ArrayLike<number>, muzzle: number[] | Float64Array, direction: number[]): number {
+  const dx = point[0]! - x, dy = point[1]! - y, dz = point[2]! - z;
+  const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  direction[0] = length > 0 ? dx / length : 0;
+  direction[1] = length > 0 ? dy / length : 0;
+  direction[2] = length > 0 ? dz / length : 1;
+  muzzle[0] = x + direction[0]! * ahead;
+  muzzle[1] = y + direction[1]! * ahead;
+  muzzle[2] = z + direction[2]! * ahead;
+  return length - ahead;
+}
+
 /** Longest lead, in seconds: past it the round is aimed where the target is. */
 export const LEAD_MOST = 3;
 

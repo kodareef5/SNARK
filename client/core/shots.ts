@@ -359,12 +359,12 @@ export class Shots {
     return (x - me.x) ** 2 + (y - me.y) ** 2 + (z - me.z) ** 2 <= (TEK_IMPACT_REACH + 3) ** 2;
   }
 
-  castTracer(world: CollisionWorld, x: number, y: number, z: number, d: readonly number[], own: boolean, remote: RemoteSample | null, now: number): number {
+  castTracer(world: CollisionWorld, x: number, y: number, z: number, d: readonly number[], own: boolean, remote: RemoteSample | null, now: number, skipStructure = -1): number {
     const dx = d[0]!, dy = d[1]!, dz = d[2]!;
     // A shell that stops the round ends it first, unless the world or a body is nearer.
     const fields = this.fieldsSeen, shell = fields ? fields.stop(x, y, z, dx, dy, dz, HITSCAN_RANGE, own) : Infinity;
     const range = shell < HITSCAN_RANGE ? shell : HITSCAN_RANGE;
-    if (castWorld(world, x, y, z, dx, dy, dz, range) === HIT_NONE) {
+    if (castWorld(world, x, y, z, dx, dy, dz, range, false, skipStructure) === HIT_NONE) {
       if (range < HITSCAN_RANGE && this.bodyReach(own, !own, x, z, x, y, z, dx, dy, dz, range, remote) >= range) fields!.ended(x + dx * range, y + dy * range, z + dz * range, now);
       return range;
     }

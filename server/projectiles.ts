@@ -463,7 +463,7 @@ export class Projectiles {
    * Where one ray along `d` from the origin ends, against fields, the world, water and the bodies of the view tick, into
    * `at`. `self` is skipped, and so are the bodies of `spareTeam` if not 0. `pass` goes through the fields it passes.
    */
-  private cast(self: number, ox: number, oy: number, oz: number, d: readonly number[], view: number, pass: number, most = HITSCAN_RANGE, spareTeam = 0): typeof this.at {
+  private cast(self: number, ox: number, oy: number, oz: number, d: readonly number[], view: number, pass: number, most = HITSCAN_RANGE, spareTeam = 0, skipStructure = -1, clearWorld = false): typeof this.at {
     const { world, combat } = this.ctx;
     const hf = world.hf;
     const sea = hf.seaLevel;
@@ -496,7 +496,7 @@ export class Projectiles {
         a.nz = table.nz;
       }
     }
-    const what = castWorld(world, ox, oy, oz, d[0]!, d[1]!, d[2]!, reach);
+    const what = clearWorld ? HIT_NONE : castWorld(world, ox, oy, oz, d[0]!, d[1]!, d[2]!, reach, false, skipStructure);
     a.what = what;
     if (what !== HIT_NONE) {
       reach = rayHit.t;
@@ -900,7 +900,8 @@ export class Projectiles {
         splash = false;
       }
     }
-    const what = castWorld(world, x, y, z, dx, dy, dz, length);
+    const source = f.mount ? records.byPid.get(f.by)?.at ?? -1 : -1;
+    const what = castWorld(world, x, y, z, dx, dy, dz, length, false, source);
     if (what !== HIT_NONE) {
       length = rayHit.t;
       on = -1;
@@ -1186,9 +1187,9 @@ export class Projectiles {
   /**
    * A mount fires one round of `ammo` from `weapon` along the unit `d` from (ox, oy, oz), out to `reach` metres, judged now:
    * a mount has no view to rewind to. `by` is its structure's record, credited with the blow; the bodies of `team` are
-   * not in the round's way. Nothing is told: clients draw a mount's rounds from its feed. Returns the metres it went.
+   * not in the round's way. clearWorld reuses the mount's sight cast through reach. Returns the metres the round went.
    */
-  mountRound(by: EntityRecord, team: number, weapon: number, ammo: number, ox: number, oy: number, oz: number, d: readonly number[], reach: number): number {
+  mountRound(by: EntityRecord, team: number, weapon: number, ammo: number, ox: number, oy: number, oz: number, d: readonly number[], reach: number, clearWorld = false): number {
     if (ammo === 0) return 0;
     this.fired++;
     this.lastShot.rays = 1;
@@ -1196,7 +1197,7 @@ export class Projectiles {
     this.silencedShot = false;
     const was = this.mounting;
     this.mounting = true;
-    const a = this.cast(-1, ox, oy, oz, d, this.ctx.world.tick, team, reach, team);
+    const a = this.cast(-1, ox, oy, oz, d, this.ctx.world.tick, team, reach, team, by.at, clearWorld);
     const went = a.t;
     this.strike(by, weapon, 0, ammo, ox, oy, oz);
     this.mounting = was;

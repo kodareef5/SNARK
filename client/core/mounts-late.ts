@@ -15,7 +15,7 @@ import { handleGen, handleIndex } from "../../shared/ids.ts";
 import { aimPoint } from "../../shared/anim/aim-point.ts";
 import { AnimState, bodySeed } from "../../shared/anim/pose.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
-import { MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, periodUnits, shotAt, shotTick } from "../../shared/sim/mount.ts";
+import { MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, aimMount, lead, periodUnits, shotAt, shotTick } from "../../shared/sim/mount.ts";
 import { MAX_VIEW } from "../../shared/net/view.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
@@ -100,6 +100,9 @@ export class Mount {
   pitch = 0;
   /** The rows not yet past, oldest first: the first is in force at the tick shown once its `from` is reached. */
   readonly rows: MountRow[] = [];
+  /** A row seen before power returned cannot start a new burst. */
+  suspended: MountRow | null = null;
+  online = false;
   /** When it was first told, in ms, while it waits for its structure; the fire-rate multiplier last told, in 256ths. */
   toldMs = 0;
   rate = 256;
@@ -119,15 +122,12 @@ export class Mount {
 
 /** Per kind, what its mount fires: whether a flying round (told as rockets are), and how hard its round rocks a body. */
 interface Fires {
-  bolt: boolean;
+  speed: number;
   strength: number;
 }
 
 const wrap = (a: number): number => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
-const toward = (from: number, to: number, most: number): number => {
-  const d = wrap(to - from);
-  return from + (d > most ? most : d < -most ? -most : d);
-};
+const stepAngle = (delta: number, most: number): number => Math.min(most, Math.max(-most, delta));
 
 export class MountsLate implements FramePart, MountsHeard {
   /** The mounts told of, by structure ref: also the pass's aims. */
@@ -152,8 +152,10 @@ export class MountsLate implements FramePart, MountsHeard {
   private readonly keys = new Int32Array(SLOTS).fill(-1);
   private readonly slots = new Int32Array(SLOTS);
   private readonly p3 = [0, 0, 0];
+  private readonly muzzle = [0, 0, 0];
   private readonly t3 = [0, 0, 0];
   private readonly st = new AnimState();
+  private readonly velocity = [0, 0, 0];
   private readonly d3 = [0, 0, 0];
   private target = -1;
   /** The squared metres from the eye of the shot last given a place in the ring. */
@@ -179,7 +181,7 @@ export class MountsLate implements FramePart, MountsHeard {
       const gun = m ? (reg.defs[reg.index.get(m.weapon) ?? 0] as ItemDef | null) : null;
       if (!m || !gun?.weapon) return null;
       const round = reg.index.get(gun.weapon.ammo?.[0] ?? m.ammo) ?? 0;
-      return { bolt: reg.ammoSpeed[round]! > 0, strength: Math.min(1, (gun.weapon.power ?? 1) / 6) };
+      return { speed: reg.ammoSpeed[round]!, strength: Math.min(1, (gun.weapon.power ?? 1) / 6) };
     });
   }
 
@@ -267,9 +269,10 @@ export class MountsLate implements FramePart, MountsHeard {
   private middle(f: AppFrame, handle: number): boolean {
     const r = f.remote, e = handleIndex(handle), reg = f.reg, t = this.t3;
     if (handle !== 0 && handle === f.session.ownHandle && f.alive) {
-      t[0] = f.bx;
-      t[1] = f.by + reg.bodyHeight[f.session.bodyKind]! * 0.6;
-      t[2] = f.bz;
+      const b = f.session.own, kind = f.session.bodyKind;
+      this.st.mode = b.mode;
+      this.st.stance = b.stance;
+      aimPoint(reg, null, kind, this.st, f.session.shown, f.world, f.bx, f.by, f.bz, 0, 1, f.world.hf.waterAt(f.bx, f.bz), t);
       this.target = -2;
       return true;
     }
@@ -307,9 +310,11 @@ export class MountsLate implements FramePart, MountsHeard {
         continue;
       }
       const online = t?.mountOnline?.has(slot) === true;
+      if (m.online && !online) m.suspended = m.at(shown);
+      m.online = online;
       this.fire(f, m, shown, now, online);
       while (m.rows.length > 1 && m.rows[1]!.from <= shown) m.rows.shift();
-      const row = m.at(shown), state = row ? row.state : MOUNT_IDLE, facet = m.facet!;
+      const row = m.at(shown), state = row && row !== m.suspended ? row.state : MOUNT_IDLE, facet = m.facet!;
       const most = facet.turn >= TURN_AT_ONCE ? Math.PI : facet.turn * dt;
       let yaw = m.rest, pitch = 0;
       if (online && state === MOUNT_EMPTY) {
@@ -318,20 +323,35 @@ export class MountsLate implements FramePart, MountsHeard {
       } else if (online && (state === MOUNT_HOLDING || state === MOUNT_FIRING)) {
         if (this.middle(f, row!.target)) {
           const t3 = this.t3, up = facet.muzzle[1] - facet.pivot[1];
-          yaw = Math.atan2(t3[0]! - m.x, t3[2]! - m.z);
-          pitch = Math.atan2(t3[1]! - (m.y + up), Math.hypot(t3[0]! - m.x, t3[2]! - m.z));
-        } else {
-          yaw = m.yaw;
-          pitch = m.pitch;
+          const speed = this.fires[m.kind]!.speed;
+          if (speed > 0) this.lead(f, m, up, speed);
+          const dx = t3[0]! - m.x, dz = t3[2]! - m.z, flat = Math.hypot(dx, dz);
+          yaw = flat > 1e-6 ? Math.atan2(dx, dz) : m.yaw;
+          pitch = Math.atan2(t3[1]! - (m.y + up), flat);
+          if (state === MOUNT_FIRING && speed <= 0) this.firing.push(ref, m.x, m.y, m.z);
         }
-        if (state === MOUNT_FIRING && !this.fires[m.kind]!.bolt) this.firing.push(ref, m.x, m.y, m.z);
       }
-      m.yaw = wrap(toward(m.yaw, yaw, most));
-      m.pitch = toward(m.pitch, pitch, most);
+      m.yaw = wrap(m.yaw + stepAngle(wrap(yaw - m.yaw), most));
+      m.pitch += stepAngle(pitch - m.pitch, most);
       // A row still to come keeps it: one that begins firing past the tick shown is drawn when that tick is reached.
       const waiting = m.rows.length > (row ? 1 : 0);
-      if (state === MOUNT_IDLE && !waiting && Math.abs(wrap(m.yaw - m.rest)) < AT_REST && Math.abs(m.pitch) < AT_REST) this.mounts.delete(ref);
+      if (state === MOUNT_IDLE && (!row || row.state === MOUNT_IDLE) && !waiting && Math.abs(wrap(m.yaw - m.rest)) < AT_REST && Math.abs(m.pitch) < AT_REST) this.mounts.delete(ref);
     }
+  }
+
+  /** Leads a flying round with the sampled body motion, from the same pitch joint as the server. */
+  private lead(f: AppFrame, m: Mount, up: number, speed: number): void {
+    const v = this.velocity;
+    if (this.target === -2) {
+      const b = f.session.own;
+      v[0] = b.vx; v[1] = b.vy; v[2] = b.vz;
+    } else {
+      const motion = f.remote.velocity ??= new Float32Array(MAX_VIEW * 3);
+      const i = this.target * 3;
+      v[0] = motion[i]!; v[1] = motion[i + 1]!; v[2] = motion[i + 2]!;
+    }
+    this.p3[0] = m.x; this.p3[1] = m.y + up; this.p3[2] = m.z;
+    lead(this.p3, this.t3, v, speed, this.t3);
   }
 
   private stand(m: Mount, kind: number, facet: MountFacet, x: number, y: number, z: number, yaw: number, shown: number): void {
@@ -356,7 +376,7 @@ export class MountsLate implements FramePart, MountsHeard {
       for (; ; r.next++) {
         const tick = shotTick(r.began, r.next, r.period);
         if (tick > last) break;
-        if (online) this.shot(f, m, r, tick, now);
+        if (online && r !== m.suspended) this.shot(f, m, r, tick, now);
       }
     }
   }
@@ -365,45 +385,21 @@ export class MountsLate implements FramePart, MountsHeard {
   private shot(f: AppFrame, m: Mount, r: MountRow, tick: number, now: number): void {
     this.log?.push(m.ref, tick);
     const fires = this.fires[m.kind]!;
-    if (fires.bolt) return;
+    if (fires.speed > 0) return;
     const facet = m.facet!, up = facet.muzzle[1] - facet.pivot[1], ahead = Math.hypot(facet.muzzle[0] - facet.pivot[0], facet.muzzle[2] - facet.pivot[2]);
-    const known = this.middle(f, r.target), t = this.t3;
-    // From where the drawn barrel ends, or where it would end aimed at the target if it is drawn.
-    let yaw = m.yaw, pitch = m.pitch;
-    if (known) {
-      yaw = Math.atan2(t[0]! - m.x, t[2]! - m.z);
-      pitch = Math.atan2(t[1]! - (m.y + up), Math.hypot(t[0]! - m.x, t[2]! - m.z));
-    }
-    const cp = Math.cos(pitch), mx = m.x + Math.sin(yaw) * cp * ahead, my = m.y + up + Math.sin(pitch) * ahead, mz = m.z + Math.cos(yaw) * cp * ahead;
+    if (!this.middle(f, r.target)) return;
+    const d = this.d3, muzzle = this.muzzle;
+    const length = aimMount(m.x, m.y + up, m.z, ahead, this.t3, muzzle, d);
+    if (length <= 0) return;
+    const mx = muzzle[0]!, my = muzzle[1]!, mz = muzzle[2]!;
     this.shots.push(m.ref, mx, my, mz);
     const shots = f.scene.shots;
     if (!shots) return;
-    const d = this.d3;
-    let length = 0;
-    if (known) {
-      d[0] = t[0]! - mx;
-      d[1] = t[1]! - my;
-      d[2] = t[2]! - mz;
-      length = Math.hypot(d[0]!, d[1]!, d[2]!);
-    }
-    if (!(length > 0.05)) {
-      d[0] = Math.sin(yaw) * cp;
-      d[1] = Math.sin(pitch);
-      d[2] = Math.cos(yaw) * cp;
-      const at = this.slot(f, mx, my, mz);
-      if (at >= 0) this.line(f, at, mx, my, mz, d, 0, now);
-      return;
-    }
-    d[0] = d[0]! / length;
-    d[1] = d[1]! / length;
-    d[2] = d[2]! / length;
-    // A shot whose tracer is not kept is not cast: its blow is drawn as if it reached.
     const at = this.slot(f, mx, my, mz);
-    if (at >= 0) {
-      const reach = Math.min(length, shots.castTracer(f.world as CollisionWorld, mx, my, mz, d, false, null, now));
-      this.line(f, at, mx, my, mz, d, reach, now);
-      if (reach < length - 0.5) return;
-    }
+    if (at < 0) return;
+    const reach = Math.min(length, shots.castTracer(f.world as CollisionWorld, mx, my, mz, d, false, null, now, m.ref));
+    this.line(f, at, mx, my, mz, d, reach, now);
+    if (reach < length - 0.5) return;
     const ch = f.scene.characters, target = this.target, remote = f.remote;
     if (target === -2) ch.impact(f.session.bodyKind, handleIndex(f.session.ownHandle), f.body.yaw, -1, d[0]!, d[1]!, d[2]!, fires.strength);
     else if (target >= 0) ch.impact(remote.kind[target]!, remote.id[target]!, remote.yaw[target]!, -1, d[0]!, d[1]!, d[2]!, fires.strength);

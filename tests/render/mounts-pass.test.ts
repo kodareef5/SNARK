@@ -214,3 +214,24 @@ test("frames of a hundred heads turning make nothing new", () => {
   Bun.gc(true);
   expect(heapStats().objectCount - before).toBeLessThan(40);
 });
+
+test("low poly pitches a tracking barrel to either pole beside rigid idle heads", () => {
+  const { scene, pass, cam, refs } = line(2);
+  scene.assets.tier = tierOf("lowpoly");
+  for (const pitch of [Math.PI / 2, -Math.PI / 2]) {
+    pass.aims = new Map([[refs[0]!, { yaw: -Math.PI, pitch }]]);
+    const p = scene.build(cam, null);
+    let posed = 0, idle = 0;
+    for (let d = 0; d < p.drawCount; d++) if (p.drawMesh[d] === head) {
+      if (!(p.drawFlags[d]! & DRAW_SKINNED)) { idle += p.drawInstances[d]!; continue; }
+      const at = p.drawFirst[d]! * INSTANCE_BYTES + 12;
+      const bone = new DataView(p.transient.buffer, p.transient.byteOffset).getUint16(at, true);
+      const gun = (bone + 1) * BONE_FLOATS;
+      expect(p.bones[gun + 6]!).toBeCloseTo(Math.sign(pitch), 5);
+      expect(p.bones[gun + 2]!).toBeCloseTo(0, 5);
+      expect(p.bones[gun + 10]!).toBeCloseTo(0, 5);
+      posed += p.drawInstances[d]!;
+    }
+    expect([posed, idle]).toEqual([1, 1]);
+  }
+});
