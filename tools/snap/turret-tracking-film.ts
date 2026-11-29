@@ -3,7 +3,7 @@ import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, 
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { tierOf } from "../../client/core/assets/tiers.ts";
-import { linesOf } from "../../client/core/mounts-late.ts";
+import { linesOf, newLine } from "../../client/core/mounts-late.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { DRAW_TEXTURED } from "../../client/core/render/packet.ts";
 import { MountPass } from "../../client/core/render/passes/mounts.ts";
@@ -104,7 +104,8 @@ function take(trace: Trace, files: GameFiles, panel: typeof panels[number], star
       if (age < 0 || age >= Math.max(FLASH_MS, TRACER_MS)) continue;
       const [mx, my, mz] = s.from, dx = s.to[0] - mx, dy = s.to[1] - my, dz = s.to[2] - mz, length = Math.hypot(dx, dy, dz);
       const born = now - age;
-      lines.ring[lines.count++] = { x: mx, y: my, z: mz, dx: dx / length, dy: dy / length, dz: dz / length, length, until: born + TRACER_MS, born, far: 0 };
+      // An auto turret's flash and streak, at their middle size.
+      Object.assign((lines.ring[lines.count++] ??= newLine()), { x: mx, y: my, z: mz, dx: dx / length, dy: dy / length, dz: dz / length, length, until: born + TRACER_MS, born, far: 0, long: 0.3, wide: 0.18, thick: 0.025 });
       if (s.hit && s.tick === f.tick) scene.characters.impact(remote.kind[0]!, target.id, f.targetYaw, -1, dx / length, dy / length, dz / length, 0.5);
     }
     scene.shotTick = f.tick;

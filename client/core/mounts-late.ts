@@ -6,7 +6,9 @@
 // the rest as one loop (sound/mounts.ts). The reach of the turret looked at, or of one held to be set down, is shown.
 // A row whose structure has not come yet waits for it; a mount whose structure is gone, or farther than the server tells
 // rows, is forgotten, as the server forgets what it told. It is the emitter of SOURCE_MOUNT (emitters.ts): a round a head
-// fires leaves the drawn muzzle, and one seen to leave turns the head to the way it was told, which kicks back.
+// fires leaves the drawn muzzle, and one seen to leave turns the head to the way it was told, which kicks back. A bullet
+// is a muzzle flash on the drawn head, a streak (tracer.ts) and a strike where it ends; a Tek lens gathers a glow over
+// the ticks before each bolt after the first, which the rows tell a period ahead, and the glow peaks as the bolt leaves.
 
 import { TURN_AT_ONCE } from "../../shared/content/tuning.ts";
 import type { ItemDef } from "../../shared/content/kinds/items.ts";
@@ -19,6 +21,7 @@ import { AnimState, bodySeed } from "../../shared/anim/pose.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
 import { MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, aimMount, lead, periodUnits, shotAt, shotTick } from "../../shared/sim/mount.ts";
 import { MAX_VIEW } from "../../shared/net/view.ts";
+import { SURFACE_AIR, SURFACE_BODY } from "../../shared/net/rockets.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { ChunkTable } from "../../shared/world/structures.ts";
 import { SOURCE_MOUNT, type Emitter, type ShotSource } from "./emitters.ts";
@@ -28,7 +31,7 @@ import { ROW_NUMBERS, takeRows } from "./mounts-told.ts";
 import { MountPass, pivotOf } from "./render/passes/mounts.ts";
 import type { Scene } from "./render/scene.ts";
 import { FLASH_MS, type ShotLines, type Tracer } from "./shots.ts";
-import { TRACER_MS, streak } from "./tracer.ts";
+import { TRACER_MS, crossMs, streak, streakWide } from "./tracer.ts";
 import type { Camera } from "./render/camera.ts";
 import type { Characters } from "./render/characters.ts";
 import type { FramePacket } from "./render/packet.ts";
@@ -37,23 +40,92 @@ import type { ClientSession, RemoteSample } from "./session.ts";
 import { MountSounds, type MountsHeard } from "./sound/mounts.ts";
 import type { Sounds } from "./sound/sounds.ts";
 
-/** Metres long a mount's muzzle flash is, a rifle round's, and its share of that across. */
-const MOUNT_FLASH = 0.34;
-const MOUNT_FLASH_WIDE = 0.6;
+/** A flash's length past its round's own, by the root of the rounds a shot spends; its share across; and its shrink over its life, as a held gun's (shots.ts). */
+const MOUNT_FLASH = 1.5;
+const FLASH_WIDE = 0.6;
+const FLASH_SHRINK = 0.45;
+/** Metres across the tracer mesh is, and a turret's streak as modelled; a shot of many rounds is this much wider. */
+const TRACER_WIDE = 0.025;
+const HEAVY_WIDE = 1.6;
+/** Ticks a Tek lens gathers its glow before a bolt, metres across the glow at its full, and seconds a glow whose bolt never comes takes to fade. */
+export const CHARGE_TICKS = 18;
+export const CHARGE_MOST = 0.16;
+const CHARGE_FADE = 0.2;
 const span = [0, 0];
 
-/** Mounts' streaks, kept apart from the players': the first `count`, each flashing at its start along its line. */
+/** A mount's shot as its ring keeps it: its line, its turret, round and shot's seed, its flash, and the strike still to tell. */
+export interface MountLine extends Tracer {
+  born: number;
+  far: number;
+  ref: number;
+  ammo: number;
+  rounds: number;
+  seed: number;
+  /** Its flash's metres along and across and its roll; its streak's metres across as modelled. */
+  long: number;
+  wide: number;
+  roll: number;
+  thick: number;
+  /** When its strike is told, 0 once it is or for none; what it met (OnStrike), and the way out of it. */
+  strike: number;
+  surface: number;
+  hit: number;
+  nx: number;
+  ny: number;
+  nz: number;
+}
+
+/** A record for the ring, made once and used again. */
+export const newLine = (): MountLine => ({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, length: 0, until: 0, born: 0, far: 0, ref: -1, ammo: 0, rounds: 1, seed: 0, long: 0, wide: 0, roll: 0, thick: 0, strike: 0, surface: SURFACE_AIR, hit: -1, nx: 0, ny: 1, nz: 0 });
+
+/**
+ * Mounts' shots, kept apart from the players': the first `count`, each a flash on its head's muzzle along the barrel
+ * while it lives and a streak across its line; and the Tek lenses charging this frame.
+ */
 export class MountLines implements ShotLines {
-  readonly ring: (Tracer & { born: number; far: number })[] = [];
+  readonly ring: MountLine[] = [];
   count = 0;
+  /** Metres a pixel is wide a metre from the eye, in the frame drawn. */
+  pixel = 0;
+  /** Who places the heads' muzzles, the lenses charging this frame, and by kind the mesh a lens charges as (-1 for none). */
+  late: MountsLate | null = null;
+  readonly charging: Mount[] = [];
+  chargeOf: Int32Array = new Int32Array(0);
+  private readonly m3 = [0, 0, 0];
+  private readonly a3 = [0, 0, 0];
 
   draw(ch: Characters, p: FramePacket, cam: Camera, tracer: number, flash: number, now: number): void {
+    const late = this.late, m3 = this.m3, a3 = this.a3;
     for (let i = 0; i < this.count; i++) {
-      const t = this.ring[i]!, x = t.x - cam.x, y = t.y - cam.y, z = t.z - cam.z, age = now - t.born;
-      if (age < FLASH_MS && flash >= 0 && !ch.loose(p, flash, x, y, z, t.dx, t.dy, t.dz, MOUNT_FLASH, MOUNT_FLASH * MOUNT_FLASH_WIDE)) return;
-      if (!streak(t.length, age, span)) continue;
-      const tail = span[0]!;
-      if (!ch.loose(p, tracer, x + t.dx * tail, y + t.dy * tail, z + t.dz * tail, t.dx, t.dy, t.dz, span[1]! - tail)) return;
+      const t = this.ring[i]!, age = now - t.born;
+      if (age < FLASH_MS && flash >= 0) {
+        // On the head as it is drawn now, kicking back; where the shot left once the head is not drawn.
+        if (!late?.muzzleAt(t.ref, m3, a3)) {
+          m3[0] = t.x;
+          m3[1] = t.y;
+          m3[2] = t.z;
+          a3[0] = t.dx;
+          a3[1] = t.dy;
+          a3[2] = t.dz;
+        }
+        const k = 1 - FLASH_SHRINK * Math.min(1, age / FLASH_MS);
+        if (!ch.loose(p, flash, m3[0]! - cam.x, m3[1]! - cam.y, m3[2]! - cam.z, a3[0]!, a3[1]!, a3[2]!, t.long * k, t.wide * k, 0, t.roll)) return;
+      }
+      if (tracer < 0 || !streak(t.length, age, span)) continue;
+      const tail = span[0]!, long = span[1]! - tail;
+      const x = t.x + t.dx * tail - cam.x, y = t.y + t.dy * tail - cam.y, z = t.z + t.dz * tail - cam.z;
+      const hx = x + t.dx * long, hy = y + t.dy * long, hz = z + t.dz * long;
+      const wide = streakWide(t.thick, Math.sqrt(Math.min(x * x + y * y + z * z, hx * hx + hy * hy + hz * hz)), this.pixel) / TRACER_WIDE;
+      if (!ch.loose(p, tracer, x, y, z, t.dx, t.dy, t.dz, long, wide)) return;
+    }
+    if (!late) return;
+    for (const m of this.charging) {
+      const mesh = this.chargeOf[m.kind] ?? -1;
+      if (mesh < 0) continue;
+      late.muzzleOf(m, m3, a3);
+      // Centred on the lens, turning slowly.
+      const size = CHARGE_MOST * m.charge, back = size * 0.5;
+      if (!ch.loose(p, mesh, m3[0]! - a3[0]! * back - cam.x, m3[1]! - a3[1]! * back - cam.y, m3[2]! - a3[2]! * back - cam.z, a3[0]!, a3[1]!, a3[2]!, size, size, 0, now * 0.004 + m.ref)) return;
     }
   }
 }
@@ -119,6 +191,8 @@ export class Mount {
   yaw = 0;
   pitch = 0;
   kick = 0;
+  /** Its lens's glow before a bolt, 0 to 1. */
+  charge = 0;
   /** When it last fired, and until when it holds a told aim, in ms. */
   firedMs = -Infinity;
   holdMs = -Infinity;
@@ -152,6 +226,10 @@ export class Mount {
 
 /** Per kind, what its mount fires: whether a flying round (told as rockets are), how hard its round rocks a body, and its kick. */
 interface Fires {
+  /** Its round, the rounds a shot spends, and the flash's metres along. */
+  round: number;
+  rounds: number;
+  flash: number;
   speed: number;
   strength: number;
   kick: number;
@@ -183,6 +261,7 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
   private readonly rowsTold: number[] = [];
   private heard: Sounds | null = null;
   private emitting: Shots | null = null;
+  private charged: unknown = null;
   private world: AppFrame["world"] | null = null;
   private shown = 0;
   private lastMs = -1;
@@ -222,7 +301,7 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
       if (!m || !gun?.weapon) return null;
       const round = reg.index.get(gun.weapon.ammo?.[0] ?? m.ammo) ?? 0;
       const speed = reg.ammoSpeed[round]!;
-      return { speed, strength: Math.min(1, (gun.weapon.power ?? 1) / 6), kick: speed > 0 ? KICK_BOLT : KICK_BULLET * Math.sqrt(m.rounds), kickMs: speed > 0 ? KICK_BOLT_MS : KICK_BULLET_MS };
+      return { round, rounds: m.rounds, flash: reg.ammoFlash[round]! * MOUNT_FLASH * Math.sqrt(m.rounds), speed, strength: Math.min(1, (gun.weapon.power ?? 1) / 6), kick: speed > 0 ? KICK_BOLT : KICK_BULLET * Math.sqrt(m.rounds), kickMs: speed > 0 ? KICK_BOLT_MS : KICK_BULLET_MS };
     });
   }
 
@@ -251,13 +330,25 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
       this.emitting = shots;
       shots.emitFrom(SOURCE_MOUNT, this);
     }
+    const lines = shots ? linesOf(shots) : null;
+    if (lines) {
+      lines.late = this;
+      lines.pixel = (2 * Math.tan(f.cam.fovY / 2)) / (f.height || 720);
+      lines.charging.length = 0;
+      if (lines.chargeOf.length !== this.fires.length || this.charged !== f.scene.assets) {
+        // A Tek lens charges as its bolt's own flash.
+        const bind = f.scene.assets.bind, reg = f.reg;
+        this.charged = f.scene.assets;
+        lines.chargeOf = Int32Array.from(this.fires, (k) => (k && k.speed > 0 && bind ? bind.own(reg.ids[k.round]!, "flash") : -1));
+      }
+    }
     const dt = this.lastMs < 0 ? 0 : Math.min(0.1, Math.max(0, (now - this.lastMs) / 1000));
     this.lastMs = now;
     this.sounds.now = now;
     this.take(s, this.shown, now);
     this.index(f.remote);
     this.shots.length = this.bolts.length = this.firing.length = 0;
-    this.turn(f, dt, now);
+    this.turn(f, dt, now, lines);
     const pass = this.passOf(f.scene, f.reg);
     this.lines(f, now);
     this.reach(f, pass);
@@ -337,7 +428,7 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
   }
 
   /** Finds each mount's structure, forgets the gone and the far, turns each head, and draws the shots now due. */
-  private turn(f: AppFrame, dt: number, now: number): void {
+  private turn(f: AppFrame, dt: number, now: number, lines: MountLines | null): void {
     const s = f.session, shown = Math.floor(s.shown), bx = s.own.x, bz = s.own.z;
     for (const [ref, m] of this.mounts) {
       const t = this.tableOf(ref), slot = ref & 65535, stood = this.standing(m, t, slot, shown);
@@ -371,11 +462,12 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
         m.pitch += stepAngle(pitch - m.pitch, most);
       }
       m.kick = kickAt(fires, now - m.firedMs);
+      if (fires.speed > 0) this.charge(m, f.session.renderClock, online, dt, lines);
       this.fire(f, m, shown, now, online);
       while (m.rows.length > 1 && m.rows[1]!.from <= shown) m.rows.shift();
       // A row still to come keeps it: one that begins firing past the tick shown is drawn when that tick is reached.
       const waiting = m.rows.length > (m.at(shown) ? 1 : 0);
-      const still = now >= m.holdMs && m.kick === 0 && Math.abs(wrap(m.yaw - m.rest)) < AT_REST && Math.abs(m.pitch) < AT_REST;
+      const still = now >= m.holdMs && m.kick === 0 && m.charge === 0 && Math.abs(wrap(m.yaw - m.rest)) < AT_REST && Math.abs(m.pitch) < AT_REST;
       if (state === MOUNT_IDLE && (!row || row.state === MOUNT_IDLE) && !waiting && still) this.mounts.delete(ref);
     }
   }
@@ -454,11 +546,31 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
 
   /** The drawn muzzle of the turret `source.id` names; false while its structure has not come, or its head is parked. */
   firedFrom(source: ShotSource, which: number, out: Float64Array | number[], axis?: Float64Array | number[]): boolean {
-    if (which !== HELD_MUZZLE) return false;
-    const m = this.mounts.get(source.id), t = this.tableOf(source.id);
-    if (!m || m.kind < 0 || t !== m.table || t!.shape !== m.shape || t!.mountOnline?.has(source.id & 65535) !== true) return false;
+    return which === HELD_MUZZLE && this.muzzleAt(source.id, out, axis);
+  }
+
+  /** The drawn muzzle of the turret of structure `ref`, as `firedFrom` gives it. */
+  muzzleAt(ref: number, out: Float64Array | number[], axis?: Float64Array | number[]): boolean {
+    const m = this.mounts.get(ref), t = this.tableOf(ref);
+    if (!m || m.kind < 0 || t !== m.table || t!.shape !== m.shape || t!.mountOnline?.has(ref & 65535) !== true) return false;
     this.muzzleOf(m, out, axis);
     return true;
+  }
+
+  /**
+   * The glow of the lens of `m` at the render clock `clock`, the tick a bolt told now left at: it grows over the
+   * CHARGE_TICKS before each bolt of the row in force after its first, and is gone as the bolt leaves. One whose bolt will
+   * not come, its row idle or its power gone, fades.
+   */
+  private charge(m: Mount, clock: number, online: boolean, dt: number, lines: MountLines | null): void {
+    const r = online ? m.at(clock) : null;
+    let want = -1;
+    if (r && r !== m.suspended && r.state === MOUNT_FIRING && r.period > 0) {
+      const k = shotAt(r.began, Math.ceil(clock), r.period);
+      want = k > 0 ? Math.max(0, Math.min(1, 1 - (shotTick(r.began, k, r.period) - clock) / CHARGE_TICKS)) : 0;
+    }
+    m.charge = want >= 0 ? want : Math.max(0, m.charge - dt / CHARGE_FADE);
+    if (m.charge > 0) lines?.charging.push(m);
   }
 
   /**
@@ -527,9 +639,25 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
     const at = this.slot(f, mx, my, mz);
     if (at < 0) return;
     const reach = Math.min(length, shots.castTracer(f.world as CollisionWorld, mx, my, mz, d, false, null, now, m.ref));
-    this.line(f, at, mx, my, mz, d, reach, now);
-    if (reach < length - 0.5) return;
-    const ch = f.scene.characters, target = this.target, remote = f.remote;
+    const t = this.line(f, at, mx, my, mz, d, reach, now);
+    t.ref = m.ref;
+    t.ammo = fires.round;
+    t.rounds = fires.rounds;
+    // Every client rolls and stretches the flash alike, from the turret and the shot's number.
+    const h = (t.seed = Math.imul(m.ref ^ Math.imul(r.next, 0x9e3779b1), 0x85ebca6b) >>> 0);
+    t.roll = (h & 1023) * (Math.PI / 512);
+    t.wide = fires.flash * FLASH_WIDE * (0.85 + ((h >>> 10) & 1023) * (0.3 / 1023));
+    t.long = fires.flash * (0.8 + (h >>> 22) * (0.45 / 1023));
+    t.thick = TRACER_WIDE * (fires.rounds > 1 ? HEAVY_WIDE : 1);
+    const met = shots.met, body = reach >= length - 0.5, target = this.target, remote = f.remote;
+    t.surface = body ? SURFACE_BODY : met.surface;
+    t.hit = body ? (target === -2 ? handleIndex(f.session.ownHandle) : target >= 0 ? remote.id[target]! : -1) : met.ref;
+    t.nx = body ? -d[0]! : met.nx;
+    t.ny = body ? -d[1]! : met.ny;
+    t.nz = body ? -d[2]! : met.nz;
+    t.strike = t.surface !== SURFACE_AIR && t.length > 0 ? now + crossMs(t.length) : 0;
+    if (!body) return;
+    const ch = f.scene.characters;
     if (target === -2) ch.impact(f.session.bodyKind, handleIndex(f.session.ownHandle), f.body.yaw, -1, d[0]!, d[1]!, d[2]!, fires.strength);
     else if (target >= 0) ch.impact(remote.kind[target]!, remote.id[target]!, remote.yaw[target]!, -1, d[0]!, d[1]!, d[2]!, fires.strength);
   }
@@ -540,7 +668,7 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
     const far = (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2;
     this.far = far;
     if (shots.count < MOUNT_LINES[f.scene.assets.tier.name]) {
-      if (shots.count === ring.length) ring.push({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, length: 0, until: 0, born: 0, far: 0 });
+      if (shots.count === ring.length) ring.push(newLine());
       return shots.count++;
     }
     let at = -1, worst = far;
@@ -548,11 +676,13 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
       worst = ring[i]!.far;
       at = i;
     }
+    // The shot that makes room tells its strike first.
+    if (at >= 0) this.strike(f.scene.shots!, ring[at]!);
     return at;
   }
 
   /** A shot's flash at (x, y, z) and its tracer `length` metres along `d`, at place `at` of the mounts' ring. */
-  private line(f: AppFrame, at: number, x: number, y: number, z: number, d: readonly number[], length: number, now: number): void {
+  private line(f: AppFrame, at: number, x: number, y: number, z: number, d: readonly number[], length: number, now: number): MountLine {
     const t = linesOf(f.scene.shots!).ring[at]!;
     t.x = x;
     t.y = y;
@@ -564,6 +694,15 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
     t.born = now;
     t.until = length > 0 ? now + TRACER_MS : now;
     t.far = this.far;
+    return t;
+  }
+
+  /** The strike of `t` at its line's end, told once. */
+  private strike(shots: Shots, t: MountLine): void {
+    if (t.strike === 0) return;
+    const l = t.length;
+    shots.onStrike?.(t.x + t.dx * l, t.y + t.dy * l, t.z + t.dz * l, t.nx, t.ny, t.nz, t.surface, t.hit, t.ammo, t.strike);
+    t.strike = 0;
   }
 
   /** The mounts' tracers and flashes that are over leave the ring. */
@@ -573,7 +712,10 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
     const lines = linesOf(shots), ring = lines.ring;
     for (let i = lines.count - 1; i >= 0; i--) {
       const t = ring[i]!;
+      // Its strike is told as its streak's head arrives.
+      if (t.strike !== 0 && now >= t.strike) this.strike(shots, t);
       if (now < t.until || now - t.born < FLASH_MS) continue;
+      this.strike(shots, t);
       const last = --lines.count;
       ring[i] = ring[last]!;
       ring[last] = t;

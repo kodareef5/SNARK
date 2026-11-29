@@ -460,18 +460,24 @@ test("a Tek bolt that comes before its row stands its turret, turned and kicked 
   const mounts = new BareMounts(reg, c.world, c.shots, undefined, c.session), late = mounts.late;
   mounts.step(0);
   expect(late.mounts.has(ref)).toBe(false);
-  const source: ShotSource = { kind: SOURCE_MOUNT, id: ref, own: false, ammo: TEK_BOLT, x: SERVER[0]!, y: SERVER[1]!, z: SERVER[2]! };
-  late.fired(source, 0.6, 0, 0.8, 0);
+  c.send(tekBolt(ref, 7, SERVER[0]!, SERVER[1]!, SERVER[2]!, 0.6, 0, 0.8));
+  c.shots.absorb(c.session, c.world, 0);
   expect(late.mounts.get(ref)!.kind).toBe(TEK);
+  const source: ShotSource = { kind: SOURCE_MOUNT, id: ref, own: false, ammo: TEK_BOLT, x: 0, y: 0, z: 0 };
   const lens = [0, 0, 0], axis = [0, 0, 0];
   expect(late.firedFrom(source, HELD_MUZZLE, lens, axis)).toBe(true);
-  closeTo(axis, [0.6, 0, 0.8]);
-  // The drawn lens is the server's muzzle, kicked back along the barrel.
-  closeTo(lens.map((v, k) => v + KICK_BOLT * axis[k]!), SERVER);
+  closeTo(axis, [0.6, 0, 0.8], 3);
+  // The drawn lens is the server's muzzle, kicked back along the barrel, and the bolt leaves it.
+  closeTo(lens.map((v, k) => v + KICK_BOLT * axis[k]!), SERVER, 2);
+  const bore = c.shots.flying[0]!.bore!;
+  expect(bore.posed).toBe(true);
+  closeTo([bore.mx, bore.my, bore.mz], lens);
+  // It is heard as the turret's bolt.
+  expect(late.bolts[0]).toBe(ref);
   // It holds that aim while no row says otherwise, then goes back to rest.
   mounts.step(HOLD_MS - 20);
   late.firedFrom(source, HELD_MUZZLE, lens, axis);
-  closeTo(axis, [0.6, 0, 0.8]);
+  closeTo(axis, [0.6, 0, 0.8], 3);
   mounts.step(HOLD_MS + 20);
   late.firedFrom(source, HELD_MUZZLE, lens, axis);
   closeTo(axis, [0, 0, 1]);
@@ -482,11 +488,12 @@ test("a turret's ref taken by another structure is stood again, not trusted", ()
   const mounts = new BareMounts(reg, c.world, c.shots, undefined, c.session), late = mounts.late;
   firing(c, ref, 0, 77);
   mounts.step(0);
-  const source: ShotSource = { kind: SOURCE_MOUNT, id: ref, own: false, ammo: TEK_BOLT, x: SERVER[0]!, y: SERVER[1]!, z: SERVER[2]! };
-  late.fired(source, 0.6, 0, 0.8, 0);
+  c.send(tekBolt(ref, 7, SERVER[0]!, SERVER[1]!, SERVER[2]!, 0.6, 0, 0.8));
+  c.shots.absorb(c.session, c.world, 0);
   c.world.structs.remove(ref);
   expect(c.world.structs.add(TEK, 104, 12, 103, 16384, 0, 1000)).toBe(ref);
   c.world.structs.setMountOnline(ref, true);
+  const source: ShotSource = { kind: SOURCE_MOUNT, id: ref, own: false, ammo: TEK_BOLT, x: 0, y: 0, z: 0 };
   const lens = [0, 0, 0], axis = [0, 0, 0];
   expect(late.firedFrom(source, HELD_MUZZLE, lens, axis)).toBe(false);
   mounts.step(16);
@@ -494,6 +501,11 @@ test("a turret's ref taken by another structure is stood again, not trusted", ()
   expect(late.firedFrom(source, HELD_MUZZLE, lens, axis)).toBe(true);
   closeTo(axis, [1, 0, 0]);
   closeTo(lens, [104.6, 12.65, 103]);
+  // Its next bolt leaves the new lens.
+  c.send(tekBolt(ref, 8, 104.6, 12.65, 103, 1, 0, 0));
+  c.shots.absorb(c.session, c.world, 32);
+  const bore = c.shots.flying.find((f) => f.id === 8)!.bore!;
+  closeTo([bore.mx, bore.my, bore.mz], [104.6 - KICK_BOLT, 12.65, 103], 2);
 });
 
 test("a Tek bolt fired as its power goes leaves its true line, and its head stays parked", () => {
@@ -508,7 +520,6 @@ test("a Tek bolt fired as its power goes leaves its true line, and its head stay
   const bore = c.shots.flying[0]!.bore!;
   expect(bore.posed).toBe(false);
   closeTo([bore.mx, bore.my, bore.mz], SERVER, 1);
-  late.fired(bore.source, 0.6, 0, 0.8, 16);
   const m = late.mounts.get(ref)!;
   expect([m.kick, m.holdMs, m.yaw]).toEqual([0, -Infinity, 0]);
 });
