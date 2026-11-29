@@ -1335,21 +1335,19 @@ export class Shots {
       if (!(speed > 0)) continue;
       // Between ticks it is drawn along its next piece, and no further than that was found free: not past a wall, the
       // water or its reach, which the next tick ends it at.
-      const along = Math.min(speed * ahead, f.lead) / speed, gone = f.flown + speed * along;
+      const per = 1 / speed, along = Math.min(speed * ahead, f.lead) * per, gone = f.flown + speed * along;
       if (f.bore && f.bore.born === this.now) this.poseLaunch(f.bore);
       if (f.bore?.posed) {
         if (room) room = this.drawPlasma(ch, p, cam, f, gone, this.aimOf(f));
         continue;
       }
-      const per = 1 / speed;
       let x = f.x + f.vx * along;
       let y = f.y + f.vy * along;
       let z = f.z + f.vz * along;
       let roll = 0;
       // One seen to leave its gun's muzzle comes onto its path over its first metres.
-      const k = 1 - gone / LEAVE;
-      if (k > 0) {
-        const share = k * k * (3 - 2 * k);
+      if (gone < LEAVE) {
+        const k = 1 - gone / LEAVE, share = k * k * (3 - 2 * k);
         x += f.ox * share;
         y += f.oy * share;
         z += f.oz * share;
