@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
-import { DRAW_SKINNED } from "../../client/core/render/packet.ts";
+import { DRAW_SKINNED, FramePacket } from "../../client/core/render/packet.ts";
 import { RemoteSample, type ClientSession, type CombatEvent } from "../../client/core/session.ts";
 import { Shots } from "../../client/core/shots.ts";
+import { ShotStrikes } from "../../client/core/shot-strikes-late.ts";
+import { tierOf } from "../../client/core/assets/tiers.ts";
+import { Details } from "../../client/core/details/details.ts";
 import { TRACER_MS, crossMs } from "../../client/core/tracer.ts";
 import { KEY_ACTION, KEY_AMMO } from "../../client/core/ui/hud.ts";
 import { artTest } from "../fixtures/needs-art.ts";
@@ -26,7 +29,7 @@ import { compileContent } from "../../shared/content/registry.ts";
 import { CHUNK_SIZE, TICK_DT } from "../../shared/coords.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { BOX_SELF, CMD_MOVE, CMD_SELECT, EVENT_BOLTS, EVENT_HIT, EVENT_SHOT, SHOT_HEARD, S_EVENT } from "../../shared/net/protocol.ts";
-import { SURFACE_BODY, SURFACE_GROUND } from "../../shared/net/rockets.ts";
+import { SURFACE_BODY, SURFACE_BUILT, SURFACE_GROUND } from "../../shared/net/rockets.ts";
 import { Rng } from "../../shared/rng.ts";
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT } from "../../shared/sim/character.ts";
 import { DRAW_SPEED_MIN, HITSCAN_RANGE, flyEnd, flyStep, launchSpeed, piece, type Flight } from "../../shared/sim/projectiles.ts";
@@ -928,7 +931,7 @@ function strikes() {
   };
   /** Its own rifle round, `pitch` wire units above level. */
   const own = (pitch: number): void => void fired.push({ x: 100, y: 1.62, z: 100, yaw: 0, pitch, cone: 0, seed: 1, draw: 1, ammo: id("round_rifle"), weapon: id("rifle") });
-  return { shots, told, events, run, own };
+  return { shots, told, events, run, own, world, remote, fired };
 }
 
 test("the viewer's own shot ends at the body it hits, and tells its strike once, when its streak arrives", () => {
@@ -979,4 +982,73 @@ test("another's round told to end a little off the ground strikes on the ground;
   told(0, 100, 1.2, 119.8);
   c.run(800);
   expect(c.told[2]!.slice(6, 8)).toEqual([SURFACE_BODY, 5]);
+});
+
+/**
+ * The strikes of a client's shots drawn among its details (shot-strikes-late.ts), a stone and a wooden half wall standing
+ * 10 m north of the eye 4 m apart, and every burst the details are asked for: its effect's name and where.
+ */
+function drawnStrikes() {
+  const c = strikes(), pack = corePack(), tier = tierOf("medium");
+  const stone = c.world.structs.add(id("half_wall_stone"), 96, 0, 110, 0, 0, 1), wood = c.world.structs.add(id("half_wall_wood"), 104, 0, 110, 0, 0, 1);
+  const details = new Details(reg, pack.header.details, pack.palette, () => null), cam = new Camera(), p = new FramePacket();
+  [cam.x, cam.y, cam.z] = [100, 1.62, 100];
+  cam.update();
+  p.tier = tier;
+  p.beginFrame();
+  details.frame(p, cam, null, [], [], null, c.world.hf, tier, 0);
+  const asked: { effect: string; x: number; y: number; z: number }[] = [];
+  const burst = details.burst.bind(details);
+  details.burst = (effect, x, y, z, ...rest) => {
+    asked.push({ effect: details.effectAt(effect)!.id.split("/")[1]!, x, y, z });
+    return burst(effect, x, y, z, ...rest);
+  };
+  const drawn = new ShotStrikes(reg, { details, cam, tier, world: c.world });
+  c.shots.onStrike = (...a) => {
+    c.told.push(a);
+    drawn.tell(...a);
+    drawn.flush();
+  };
+  return { ...c, stone, wood, asked };
+}
+
+test("a rifle round on stone, wood, the ground and a body asks once at the snapped point", () => {
+  const c = drawnStrikes();
+  /** Another's round from (100, 1.62, 100) told to end `past` metres beyond (ex, ey, ez), as a message packs it. */
+  const told = (ex: number, ey: number, ez: number, past: number): void => {
+    const d = [ex - 100, ey - 1.62, ez - 100], k = past / Math.hypot(d[0]!, d[1]!, d[2]!);
+    c.events.push({ kind: EVENT_SHOT, flies: false, item: id("round_rifle"), x: 100, y: 1.62, z: 100, vx: ex + d[0]! * k, vy: ey + d[1]! * k, vz: ez + d[2]! * k, rays: 1, seed: 0, silenced: false, shooter: 9 } as CombatEvent);
+  };
+  // The walls' near faces are 9.9 m out; each end is told 3 cm through the face.
+  told(96, 0.5, 109.9, 0.03);
+  c.run(200);
+  told(104, 0.5, 109.9, 0.03);
+  c.run(400);
+  // Its own round down onto the ground 3 m ahead, and its own at the survivor 20 m north.
+  c.own(-5215);
+  c.run(600);
+  c.own(-200);
+  c.run(1000);
+  expect(c.told.map((s) => s[6])).toEqual([SURFACE_BUILT, SURFACE_BUILT, SURFACE_GROUND, SURFACE_BODY]);
+  expect(c.told.slice(0, 2).map((s) => s[7])).toEqual([c.stone, c.wood]);
+  // Both walls' strikes are on their faces, not where the message put them.
+  expect(c.told.slice(0, 2).map((s) => s[2])).toEqual([expect.closeTo(109.9, 3), expect.closeTo(109.9, 3)]);
+  const at = (k: number): { x: number; y: number; z: number } => ({ x: c.told[k]![0]!, y: c.told[k]![1]!, z: c.told[k]![2]! });
+  expect(c.asked).toEqual([
+    { effect: "blast_wisps", ...at(0) }, { effect: "blast_sparks", ...at(0) },
+    { effect: "blast_wisps", ...at(1) },
+    { effect: "backblast_dust", ...at(2) },
+    { effect: "blast_wisps", ...at(3) },
+  ]);
+});
+
+test("a strike told before the strikes' file has come is dropped, not kept for it", () => {
+  const c = strikes();
+  c.shots.onStrike = null;
+  c.own(-5215);
+  c.run(400);
+  expect(c.shots.tracers.length).toBe(0);
+  c.shots.onStrike = (...a) => void c.told.push(a);
+  c.run(800);
+  expect(c.told).toEqual([]);
 });

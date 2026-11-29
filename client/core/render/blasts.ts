@@ -131,7 +131,7 @@ const LOBE_ENDS = 0.88;
 /** The share of a blast's fire's life from which the smoke nearer than it is drawn over it. */
 const VEIL_FROM = 0.3;
 /** The colour of the dust off something built, by what it is made of (MADE_): unknown, thatch, wood, stone, metal; and of its debris, which is darker. */
-const MADE_TINT: readonly number[] = [word(150, 146, 138), word(176, 150, 96), word(128, 96, 64), word(150, 146, 138), word(96, 100, 108)];
+export const MADE_TINT: readonly number[] = [word(150, 146, 138), word(176, 150, 96), word(128, 96, 64), word(150, 146, 138), word(96, 100, 108)];
 const MADE_CHUNK: readonly number[] = [word(84, 80, 74), word(112, 92, 54), word(74, 52, 32), word(88, 84, 78), word(52, 56, 62)];
 /** The colour of the clods a blast throws off the ground, and of the shards off a body or a vehicle. */
 const CLOD_TINT = word(56, 44, 34);
