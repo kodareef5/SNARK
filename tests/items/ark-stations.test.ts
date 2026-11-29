@@ -186,6 +186,8 @@ test("the fabricator makes the shock dart, the flashlight and laser, the poison 
   const expected = [...Object.keys(FABRICATOR), "electronics", "polymer", "helicopter_assembly", "boat_assembly", "soul_ball", "piece_soul_vault", "freight_order", ...tekBuildings,
     "plasma_cell", "plasma_charge", "rocket_launcher", "rocket", "piece_workstation", "element", "element_shard", "piece_tek_generator", "piece_teleporter_large", "piece_tek_shield",
     "piece_turret_auto", "piece_turret_heavy", "piece_turret_tek",
+    // The turret collection's two other styles, an Auto, a Heavy and a Tek each (content/items/turrets.ts).
+    ...["transit", "architect"].flatMap(style => ["auto", "heavy", "tek"].map(tier => `piece_turret_${style}_${tier}`)),
     ...["hat", "shirt", "gloves", "pants", "boots"].map(piece => `meridian_${piece}`)].sort();
   expect([makes("fabricator"), makes("fabricator_lit")]).toEqual([expected, expected]);
   // The vault weighs 20 and stacks to 1 (Vault).

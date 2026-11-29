@@ -22,7 +22,7 @@ import { ZONE_TORSO } from "../../shared/anim/human.ts";
 import type { Def, ItemDef } from "../../shared/content/defs.ts";
 import { compileContent, type Registry } from "../../shared/content/registry.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
-import { CMD_ATTACH, CMD_LOAD, CMD_MOVE, CMD_SELECT, BOX_SELF, EVENT_DEATH, EVENT_HURT, EVENT_SHOT, RESULT_INVALID, RESULT_OK, SLOT_ON } from "../../shared/net/protocol.ts";
+import { CMD_ATTACH, CMD_LOAD, CMD_MOVE, CMD_SELECT, BOX_SELF, EVENT_BOLTS, EVENT_DEATH, EVENT_HURT, EVENT_SHOT, RESULT_INVALID, RESULT_OK, SLOT_ON, S_EVENT } from "../../shared/net/protocol.ts";
 import { aimShot, shotAim } from "../../shared/sim/aim.ts";
 import { BTN_MOD, BTN_PRIMARY, BTN_SECONDARY, Body, STANCE_PRONE, STANCE_STAND } from "../../shared/sim/character.ts";
 import { DMG_MELEE } from "../../shared/sim/damage.ts";
@@ -202,6 +202,13 @@ test("a silenced round is told to others as silenced, and the survivor it hits i
   const shots: CombatEvent[] = [];
   const hurts: CombatEvent[] = [];
   const pa = h.pilots[0]!;
+  // The kinds of the shot messages the server sends Cy.
+  const kinds: number[] = [];
+  const conn = h.client(cy)!.conn, sendCy = conn.send.bind(conn);
+  conn.send = (channel: number, data: Uint8Array): void => {
+    if (data[0] === S_EVENT && (data[1] === EVENT_SHOT || data[1] === EVENT_BOLTS)) kinds.push(data[1]);
+    sendCy(channel, data);
+  };
   const frame = (): void => {
     for (const ev of cy.events) if (ev.kind === EVENT_SHOT) shots.push({ ...ev });
     cy.events.length = 0;
@@ -222,7 +229,9 @@ test("a silenced round is told to others as silenced, and the survivor it hits i
   pa.buttons = BTN_SECONDARY;
   h.run(800, frame);
   expect(shots.length).toBe(1);
-  expect(shots[0]!.silenced).toBe(true);
+  // The round came in the tick's batch, its silencer and its shooter with it.
+  expect(kinds).toEqual([EVENT_BOLTS]);
+  expect([shots[0]!.silenced, shots[0]!.flies, shots[0]!.shooter]).toEqual([true, false, h.ent(ada)]);
   expect(hurts.length).toBe(1);
   expect([hurts[0]!.side, hurts[0]!.bearing]).toEqual([false, 0]);
   // Eve's screen reddens and shows no side.
@@ -251,7 +260,7 @@ test("a silenced round is told to others as silenced, and the survivor it hits i
   pa.buttons = 0;
   h.run(800, frame);
   expect(shots.length).toBe(2);
-  expect(shots[1]!.silenced).toBe(false);
+  expect([shots[1]!.silenced, shots[1]!.shooter]).toEqual([false, h.ent(ada)]);
   expect(items.audit()).toEqual([]);
 });
 

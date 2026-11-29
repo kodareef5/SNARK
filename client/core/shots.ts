@@ -379,15 +379,28 @@ export class Shots {
     return t;
   }
 
-  /** The server supplies another shooter's endpoint. A short probe recovers the struck face. */
+  /**
+   * The server supplies another shooter's endpoint as its message packs it (shared/net/bolts.ts): off by centimetres near
+   * and by more the longer the shot. A probe along the line about the end recovers the struck shell or face.
+   */
   private terminalContact(world: CollisionWorld, x: number, y: number, z: number, ex: number, ey: number, ez: number, now: number): void {
-    this.fieldsSeen?.ended(ex, ey, ez, now);
-    if (!this.tekImpacts.kinds.solid || !this.nearImpact(ex, ey, ez)) return;
+    const fields = this.fieldsSeen;
     const length = Math.hypot(ex - x, ey - y, ez - z);
-    if (length < 0.03) return;
+    if (length < 0.03) {
+      fields?.ended(ex, ey, ez, now);
+      return;
+    }
     const dx = (ex - x) / length, dy = (ey - y) / length, dz = (ez - z) / length;
-    const ox = ex - dx * 0.03, oy = ey - dy * 0.03, oz = ez - dz * 0.03;
-    if (castWorld(world, ox, oy, oz, dx, dy, dz, 0.033) !== HIT_STRUCTURE || Math.abs(rayHit.t - 0.03) > 0.003) return;
+    // What the packing can move the end along its line where it meets a face aslant: 6 cm, and 6 more each 100 m.
+    const slack = Math.min(0.4, 0.06 + length * 0.0006), back = Math.min(slack, length), reach = back + slack;
+    const ox = ex - dx * back, oy = ey - dy * back, oz = ez - dz * back;
+    if (fields) {
+      const shell = fields.stop(ox, oy, oz, dx, dy, dz, reach, false);
+      if (shell < reach) fields.ended(ox + dx * shell, oy + dy * shell, oz + dz * shell, now);
+      else fields.ended(ex, ey, ez, now);
+    }
+    if (!this.tekImpacts.kinds.solid || !this.nearImpact(ex, ey, ez)) return;
+    if (castWorld(world, ox, oy, oz, dx, dy, dz, reach) !== HIT_STRUCTURE) return;
     this.tekImpacts.hit(world.structs, rayHit.ref, ox + dx * rayHit.t, oy + dy * rayHit.t, oz + dz * rayHit.t, rayHit.nx, rayHit.nz, dx, dy, dz, now);
   }
 

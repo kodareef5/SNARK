@@ -7,14 +7,17 @@ import { ClientSession, RemoteSample } from "../../client/core/session.ts";
 import { Shots } from "../../client/core/shots.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
 import { corePack } from "../fixtures/pack.ts";
-import { EVENT_SHOT } from "../../shared/net/protocol.ts";
+import { packBolt, writeBolt } from "../../shared/net/bolts.ts";
+import { BitWriter } from "../../shared/net/codec.ts";
+import { EVENT_BOLTS, EVENT_SHOT, S_EVENT } from "../../shared/net/protocol.ts";
+import type { Connection } from "../../shared/net/transport.ts";
 import { set, start } from "../fixtures/slots.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
 function setup(pack?: Pack) {
   const world = flatWorld(), reg = world.reg;
-  const session = new ClientSession({ open: true, send() {}, close() {}, onMessage: null, onClose: null },
-    { name: "field", key: new Uint8Array(16), registry: reg, resolveMap: () => null });
+  const conn: Connection = { open: true, send() {}, close() {}, onMessage: null, onClose: null };
+  const session = new ClientSession(conn, { name: "field", key: new Uint8Array(16), registry: reg, resolveMap: () => null });
   const cam = new Camera(), p = new FramePacket(), shots = new Shots(reg, pack);
   cam.x = session.own.x = 31;
   cam.y = session.own.y = 1.5;
@@ -35,7 +38,20 @@ function setup(pack?: Pack) {
         x: cam.x + p.details[at]!, z: cam.z + p.details[at + 2]!, radius: p.details[at + DETAIL.floor]! };
     });
   };
-  return { wall, fire, cards, world, cam, session, shots };
+  /** Another's rifle round from `from` that ended at `to`, as the server tells it: packed in a batch of the tick's rounds. */
+  const told = (from: readonly number[], to: readonly number[], time = 0) => {
+    const d = to.map((v, k) => v - from[k]!), far = Math.hypot(...d), packed = new Uint32Array(5), w = new BitWriter(64);
+    packBolt(from[0]!, from[1]!, from[2]!, d[0]! / far, d[1]! / far, d[2]! / far, packed, 0);
+    w.u8(S_EVENT);
+    w.u8(EVENT_BOLTS);
+    w.u8(1);
+    writeBolt(w, packed, 0, world.kind("core:round_rifle"), 0, 0, 0, far, 1, 7);
+    conn.onMessage!(0, w.bytes().slice());
+    const end = session.events.at(-1)!;
+    shots.absorb(session, world, time);
+    return Math.hypot(end.vx - to[0]!, end.vy - to[1]!, end.vz - to[2]!);
+  };
+  return { wall, fire, cards, world, cam, session, shots, told };
 }
 
 test("a pistol starts a field ripple at its hit on the plate", () => {
@@ -117,6 +133,25 @@ test("a remote shot ending on the rear face stays on that face", () => {
   expect(cards(20)[0]!.z).toBeCloseTo(32 + TEK_WALL.fieldZ);
   cam.z = 26;
   expect(cards(30)).toBeEmpty();
+});
+
+test("another's bullet told with a packed end lights the Tek plate it struck", () => {
+  for (const from of [[32.25, 1.5, 38], [182.25, 21.5, 292.1]] as const) {
+    const { wall, cards, cam, told } = setup();
+    wall(32);
+    cam.z = 38;
+    // One that ended on a body 40 cm short of the rear face leaves the plate dark.
+    told(from, [32.25, 1.5, 32.5]);
+    expect(cards(0)).toBeEmpty();
+    // The told end lies off the true one, by more than the 3 mm an exact end was once held to.
+    const off = told(from, [32.25, 1.5, 32.1], 20);
+    expect(off).toBeGreaterThan(0.003);
+    expect(off).toBeLessThan(0.1);
+    const [mark] = cards(20);
+    expect(mark?.flag).toBe(DETAIL_TEK);
+    expect(mark!.z).toBeCloseTo(32 + TEK_WALL.fieldZ);
+    expect(Math.abs(mark!.x - 32.25)).toBeLessThan(0.1);
+  }
 });
 
 test("a flying plasma bolt reacts when its flight reaches the plate", () => {
