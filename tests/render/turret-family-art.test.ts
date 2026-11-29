@@ -1,12 +1,15 @@
 import { expect, test } from "bun:test";
 import { TURRETS } from "../../content/items/turrets.ts";
+import { TURRET_MODELS } from "../../shared/content/turret-models.ts";
+import { collectionTurretMeshes } from "../../tools/pack/turret-collection.ts";
 import { REGION_BASE } from "../../shared/pack/palette.ts";
 import { DOCK } from "../../tools/pack/turret-castings.ts";
 import { turretMeshes } from "../../tools/pack/turrets.ts";
 import type { SourceLod } from "../../tools/pack/write.ts";
 
 const meshes = new Map(turretMeshes().map((mesh) => [mesh.id, mesh]));
-const structures = TURRETS.flatMap((d) => (d.type === "structure" && d.mount ? [{ id: d.id, mesh: d.mesh, half: d.half, mount: d.mount }] : []));
+const collection = new Map(collectionTurretMeshes().map(m => [m.id, m]));
+const structures = TURRETS.flatMap((d) => (d.type === "structure" && d.mount && meshes.has(d.mesh) ? [{ id: d.id, mesh: d.mesh, half: d.half, mount: d.mount }] : []));
 
 /** A signed side excludes points beyond an edge of the triangle in the selected view. */
 function crosses(lod: SourceLod, x: number, y: number, axes: readonly [number, number] = [1, 2]): boolean {
@@ -66,10 +69,10 @@ test("the working face meets the emitter on every tier", () => {
   }
 });
 
-test("the Auto arm and Tek arch keep daylight through their openings", () => {
+test("the Auto arm and Dockyard Tek jaws keep daylight through their openings", () => {
   for (const [id, y, z] of [
     ["auto", -0.064, 0.15],
-    ["tek", 0.174, 0.105],
+    ["tek", 0.076, 0.45],
   ] as const) {
     const head = meshes.get(`core:turret_${id}_head`)!;
     for (const lod of head.lods) expect(crosses(lod, y, z)).toBe(false);
@@ -119,5 +122,37 @@ test("the parked lens closes and the rigid preview follows the parked head", () 
       );
       expect(hasPose).toBe(true);
     }
+  }
+});
+
+test("the Dockyard prism sits between two forward jaws at every distance", () => {
+  const head = meshes.get("core:turret_tek_head")!;
+  for (const level of head.lods) {
+    expect(crosses(level, 0.20, 0.45)).toBe(true);
+    expect(crosses(level, 0.10, 0.45)).toBe(true);
+    expect(crosses(level, 0.06, 0.45)).toBe(false);
+    expect(crosses(level, -0.078, 0.45)).toBe(true);
+    expect(crosses(level, 0.52, 0.45)).toBe(false);
+  }
+});
+
+test("collection bases fit their placement bounds and optics meet the live muzzle", () => {
+  for (const model of TURRET_MODELS.filter(m => m.collection !== "dockyard")) {
+    const def = TURRETS.find(d => d.id === model.id)!;
+    if (def.type !== "structure" || !def.mount) throw new Error(model.label);
+    const base = collection.get(def.mesh)!, head = collection.get(def.mount.head)!;
+    expect(extent(base.lods[0]!, 1, false)).toBeCloseTo(-def.half[1], 5);
+    for (const axis of [0, 2]) {
+      expect(extent(base.lods[0]!, axis, true)).toBeLessThanOrEqual(def.half[axis]! + 0.01);
+      expect(extent(base.lods[0]!, axis, false)).toBeGreaterThanOrEqual(-def.half[axis]! - 0.01);
+    }
+    const dy = def.mount.muzzle[1] - def.mount.pivot[1], dz = def.mount.muzzle[2] - def.mount.pivot[2];
+    const near = head.lods[0]!;
+    const closest = near.bones!.reduce((best, bone, i) => {
+      if (bone !== 1) return best;
+      const p = i * 3;
+      return Math.min(best, Math.hypot(near.positions[p]!, near.positions[p+1]! - dy, near.positions[p+2]! - dz));
+    }, Infinity);
+    expect(closest).toBeLessThan(0.15);
   }
 });

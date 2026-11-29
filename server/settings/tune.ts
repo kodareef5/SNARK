@@ -1,6 +1,7 @@
 // Turns the settings that change content into a Tuning (shared/content/tuning.ts). Names are content ids (DEV81). An entry that names
 // something this build does not have, or that makes no sense, is skipped and reported. It never stops the server.
 
+import { TURRET_MODELS, type TurretTier } from "../../shared/content/turret-models.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { TURN_AT_ONCE, type Tuning, type VehicleTuning, type WeaponTuning } from "../../shared/content/tuning.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -29,11 +30,13 @@ export const WEAPON_SETTINGS: readonly (readonly [setting: string, item: string,
 
 /** The turrets' rows, by the prefix each of their names takes and the structure each tunes (modules/turrets.ts). */
 export interface TurretRows { readonly damage: string; readonly rate: string; readonly rounds: string; readonly slots: string; readonly hp: string; readonly turn: string }
-export const TURRET_KINDS: readonly (readonly [id: string, rows: TurretRows])[] = [
-  ["core:turret_auto", { damage: "AutoTurretDamage", rate: "AutoTurretShotsPerSecond", rounds: "AutoTurretAmmoPerShot", slots: "AutoTurretAmmoSlots", hp: "AutoTurretHealth", turn: "AutoTurretTurnDegreesPerSecond" }],
-  ["core:turret_heavy", { damage: "HeavyTurretDamage", rate: "HeavyTurretShotsPerSecond", rounds: "HeavyTurretAmmoPerShot", slots: "HeavyTurretAmmoSlots", hp: "HeavyTurretHealth", turn: "HeavyTurretTurnDegreesPerSecond" }],
-  ["core:turret_tek", { damage: "TekTurretDamage", rate: "TekTurretShotsPerSecond", rounds: "TekTurretAmmoPerShot", slots: "TekTurretAmmoSlots", hp: "TekTurretHealth", turn: "TekTurretTurnDegreesPerSecond" }],
-];
+const turretRows = (tier: TurretTier): TurretRows => {
+  const prefix = { auto: "AutoTurret", heavy: "HeavyTurret", tek: "TekTurret" }[tier];
+  return { damage: prefix + "Damage", rate: prefix + "ShotsPerSecond", rounds: prefix + "AmmoPerShot",
+    slots: prefix + "AmmoSlots", hp: prefix + "Health", turn: prefix + "TurnDegreesPerSecond" };
+};
+export const TURRET_KINDS: readonly (readonly [id: string, rows: TurretRows])[] =
+  TURRET_MODELS.map(m => [m.id, turretRows(m.tier)]);
 /** The round a tek turret fires, and the shield generator in both its forms (modules/tekshield.ts). */
 const TEK_BOLT = "core:bolt_tek_turret";
 const SHIELD_GENERATORS = ["core:tek_shield", "core:tek_shield_on"];

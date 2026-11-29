@@ -1,7 +1,7 @@
 // The materials an asset names in its asset.ts: where their pictures are, what a pack says of each, the colour each is
 // drawn flat in, and the mips of each of their textures for the texture build.
 
-import { installedTurrets, turretMaterial, turretTextures } from "../pack/turret-finish.ts";
+import { turretFinishes } from "../pack/turret-materials.ts";
 import { airMaterial, airTextures } from "../pack/air-support.ts";
 import { HAS_SURFACES, worldMaterials, worldSurfaceMeshes } from "../surfaces/build.ts";
 import { HAS_FACADES, facadeMaterials, facadeMeshes } from "../facade/build.ts";
@@ -239,9 +239,10 @@ export async function gameTextures(source: string = SOURCE, landmark: string | n
     }
   }
   if (resolve(source) === resolve(SOURCE) && landmark === null) for (const t of airTextures) out.set(t.id, { ...t, mips: () => mipsOf(airMaterial, t.role, t.top), key: () => materialKey(airMaterial, t.role, t.top) });
-  const turrets = landmark === null ? installedTurrets(source) : undefined;
-  if (landmark === null && (turrets || resolve(source) === resolve(SOURCE))) {
-    for (const t of turretTextures) if (!out.has(t.id)) out.set(t.id, { ...t, mips: () => mipsOf(turretMaterial(turrets), t.role, t.top), key: () => materialKey(turretMaterial(turrets), t.role, t.top) });
+  if (landmark === null) for (const finish of turretFinishes(source)) {
+    for (const t of finish.textures) if (!out.has(t.id)) out.set(t.id, {
+      ...t, mips: () => mipsOf(finish.get(), t.role, t.top), key: () => materialKey(finish.get(), t.role, t.top),
+    });
   }
   if (HAS_SURFACES && resolve(source) === resolve(SOURCE) && landmark === null) {
     let materials: Material[] | undefined;

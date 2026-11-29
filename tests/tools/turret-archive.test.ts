@@ -38,3 +38,33 @@ test("the optional turret archive supplies the core meshes and their atlas", asy
     rmSync(source, { recursive: true, force: true });
   }
 });
+
+test("the old release keeps approved art and the collection supplies the new Tek", () => {
+  const root = mkdtempSync(join(tmpdir(), "snark-turret-upgrade-"));
+  try {
+    const save = (folder: string, file: string, names: string[], half: number) => {
+      const dir = join(root, "core", "structures", folder);
+      mkdirSync(dir, { recursive: true });
+      const models = names.map(id => ({ id, lods: [boxMesh([half,half,half], 6)] }));
+      writeFileSync(join(dir, file), buildPack(models, defaultPalette()));
+    };
+    const heavy = "core:turret_heavy_head", tek = "core:turret_tek_head";
+    const coloured = "core:turret_transit_tek_head";
+    save("turrets", "turrets.snpk", [heavy, tek], 2);
+    const farX = (id: string, models: ReturnType<typeof coreTurretMeshes>) => {
+      const p = models.find(m => m.id === id)!.lods[0]!.positions;
+      return Math.max(...p.filter((_, i) => i % 3 === 0));
+    };
+    const old = coreTurretMeshes(root);
+    expect(farX(heavy, old)).toBeCloseTo(2);
+    expect(farX(tek, old)).toBeLessThan(1);
+    expect(old.some(m => m.id === coloured)).toBe(true);
+    save("turret-collection", "turret-collection.snpk", [tek, coloured], 3);
+    const current = coreTurretMeshes(root);
+    expect(farX(heavy, current)).toBeCloseTo(2);
+    expect(farX(tek, current)).toBeCloseTo(3);
+    expect(farX(coloured, current)).toBeCloseTo(3);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

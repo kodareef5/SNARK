@@ -27,6 +27,7 @@ import { namedTextures, rgbaOf, type GameFiles } from "./files.ts";
 import { encodePng } from "./png.ts";
 
 const KINDS = ["auto", "heavy", "tek"] as const;
+type Collection = "dockyard" | "transit" | "architect";
 type Turret = (typeof KINDS)[number];
 type Corner = readonly [number, number, number];
 const WIDTH = 1280,
@@ -37,13 +38,13 @@ const CENTER = 128;
 const CONCRETE_TINT = 104;
 
 /** The whole pack supplies its real level and material tables. Only stage textures need a streaming file. */
-async function stageFiles(file: string): Promise<GameFiles> {
+export async function stageFiles(file: string, extraMeshes: readonly string[] = []): Promise<GameFiles> {
   const split = splitPack(Bun.mmap(file, { shared: false }), "core");
   const { manifest } = split;
   const sources = await namedTextures();
   const used = new Set<number>();
   for (const mesh of manifest.meshes)
-    if (mesh.id.startsWith("core:turret_")) {
+    if (mesh.id.startsWith("core:turret_") || extraMeshes.includes(mesh.id)) {
       for (const level of mesh.levels) {
         const sections = level.sections ?? [];
         for (let i = 0; i < sections.length; i += 3) {
@@ -115,11 +116,12 @@ function ffmpeg(args: string[]): void {
   if (run.exitCode !== 0) throw new Error("ffmpeg could not finish the turret review");
 }
 
-function proof(kind: Turret | "lineup", files: GameFiles, out: string, work: string, film: boolean): LitCheck {
+function proof(kind: Turret | "lineup", files: GameFiles, out: string, work: string, film: boolean, collection: Collection): LitCheck {
   const lineup = kind === "lineup";
   const width = lineup ? 2160 : WIDTH;
   const height = lineup ? 1020 : HEIGHT;
-  const home = kind === "heavy" ? 0.62 : kind === "tek" ? 0.855 : 0.9;
+  const bearings = { auto: 0.98, heavy: 0.46, tek: collection === "dockyard" ? 1.29 : collection === "transit" ? 0.34 : 0.66 };
+  const home = lineup ? 0.78 : bearings[kind];
   const map = flatMap();
   map.tint.fill(CONCRETE_TINT);
   const hf = mapHeightfield(map);
@@ -129,14 +131,15 @@ function proof(kind: Turret | "lineup", files: GameFiles, out: string, work: str
   const byId = new Map(manifest.meshes.map((m) => [m.id, m]));
   const points: Corner[] = [];
   const subjects = (kind === "lineup" ? KINDS : [kind]).map((name, index) => {
-    const k = reg.index.get("core:turret_" + name)!;
+    const k = reg.index.get("core:turret_" + (collection === "dockyard" ? "" : collection + "_") + name)!;
     const def = reg.defs[k] as StructureDef;
     const mount = def.mount!;
     const base = reg.halfY[k]!;
-    const side = lineup ? [-1.76, 0, 1.85][index]! : 0;
+    const spacing = collection === "dockyard" ? 1.88 : 2.18;
+    const side = lineup ? (index - 1) * spacing : 0;
     const dx = side * Math.cos(home),
       dz = -side * Math.sin(home);
-    const ref = structs.add(k, CENTER + dx, base, CENTER + dz, 0, 1, def.hp);
+    const ref = structs.add(k, CENTER + dx, base, CENTER + dz, lineup ? Math.round((home - bearings[name]) * 65536 / (2 * Math.PI)) & 65535 : 0, 1, def.hp);
     for (const [i, id] of [def.mesh!, mount.parked!, mount.head, mount.light!].entries()) {
       const part = byId.get(id);
       if (!part) throw new Error("pack lacks " + id);
@@ -173,7 +176,7 @@ function proof(kind: Turret | "lineup", files: GameFiles, out: string, work: str
 
   const frame = (angle: number, online: boolean): FramePacket => {
     for (const { ref } of subjects) structs.setMountOnline(ref, online);
-    frameModel(cam, points, angle, lineup ? 0.091 : 0.255);
+    frameModel(cam, points, angle, lineup ? 0.091 : collection === "transit" ? 0.14 : 0.155);
     scene.now += 1000 / FPS;
     port.advance(scene.now);
     cam.update();
@@ -280,9 +283,11 @@ function proof(kind: Turret | "lineup", files: GameFiles, out: string, work: str
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
-    options: { pack: { type: "string" }, out: { type: "string", default: "var/turret-review" }, film: { type: "boolean" } },
+    options: { collection: { type: "string", default: "dockyard" }, pack: { type: "string" }, out: { type: "string", default: "var/turret-review" }, film: { type: "boolean" } },
   });
   if (!values.pack) throw new Error("expected --pack <current whole core pack>");
+  const collection = values.collection;
+  if (collection !== "dockyard" && collection !== "transit" && collection !== "architect") throw new Error("unknown turret collection " + collection);
   const chrome = findChrome();
   if (!chrome) throw new Error("Chrome is required");
   const out = resolve(values.out!);
@@ -291,8 +296,8 @@ async function main(): Promise<void> {
   try {
     const files = await stageFiles(values.pack);
     const passed = await litProbe(chrome, [
-      ...KINDS.map((kind) => proof(kind, files, out, work, !!values.film)),
-      proof("lineup", files, out, work, false),
+      ...KINDS.map((kind) => proof(kind, files, out, work, !!values.film, collection)),
+      proof("lineup", files, out, work, false, collection),
     ]);
     if (!passed) throw new Error("GPU refused a turret frame");
     const inputs: string[] = [],

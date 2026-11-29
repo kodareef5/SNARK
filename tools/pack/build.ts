@@ -24,7 +24,8 @@ import { ballMeshes } from "./balls.ts";
 import { airSupportMeshes } from "./air-support.ts";
 import { supplyMeshes } from "./supply.ts";
 import { mapEventMeshes } from "./mapevent.ts";
-import { installedTurrets } from "./turret-finish.ts";
+import { installedTurretCollection, installedTurrets } from "./turret-finish.ts";
+import { collectionTurretMeshes } from "./turret-collection.ts";
 import { turretMeshes } from "./turrets.ts";
 import { teleporterMeshes } from "./teleporter.ts";
 import { blockoutMeshes } from "./blockout.ts";
@@ -230,9 +231,11 @@ export function withArt(made: readonly SourceMesh[], art: readonly SourceMesh[])
 
 /** The installed family replaces matching generated parts, including in a checkout with only this archive. */
 export function coreTurretMeshes(source = SOURCE): SourceMesh[] {
-  const archive = installedTurrets(source);
-  const made = turretMeshes();
-  return archive ? withArt(made, readPacks(archive).meshes) : made;
+  const legacy = installedTurrets(source);
+  const collection = installedTurretCollection(source);
+  const original = legacy ? readPacks(legacy).meshes.filter(m => !m.id.startsWith("core:turret_tek")) : [];
+  const made = withArt([...turretMeshes(), ...collectionTurretMeshes()], original);
+  return collection ? withArt(made, readPacks(collection).meshes) : made;
 }
 
 /** `landmarks` are the rows of landmark far meshes among `extra` (tools/pack/far.ts). */

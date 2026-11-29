@@ -24,10 +24,12 @@ const FINISHES = [
 ] as const;
 const cellOf = new Map<number, number>(FINISHES.map((f, i) => [f[0], i]));
 export const turretTextures = (["base", "normal", "mro"] as const).map(role => ({ id: `${ID}/${role}`, role, top: SIDE }));
+const PRISM_ID = "core:turret_dockyard/prism";
+export const prismTextures = turretTextures.map(t => ({ ...t, id: PRISM_ID + "/" + t.role }));
 const material: PackMaterial = { id: ID, base: 0, normal: 1, mro: 2, mask: -1, mask2: -1, tint: [1, 1, 1], grey: 1, emissive: 0, flags: 0, cutoff: 0, span: 5 };
 
 /** The projection stays in model space across adjacent triangles, including both halves of a panel. */
-function surface(lod: SourceLod): SourceLod {
+export function turretSurface(lod: SourceLod, cellByColour: ReadonlyMap<number, number>): SourceLod {
   const p = lod.positions, positions: number[] = [], normals: number[] = [], uvs: number[] = [], colors: number[] = [], bones: number[] = [], indices: number[] = [];
   const vertices = new Map<string, number>();
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -55,7 +57,7 @@ function surface(lod: SourceLod): SourceLod {
         vertices.set(vertex, v);
         positions.push(p[at]!, p[at+1]!, p[at+2]!);
         normals.push(...face);
-        const color = lod.colors[source]!, cell = cellOf.get(color);
+        const color = lod.colors[source]!, cell = cellByColour.get(color);
         if (cell === undefined) throw new Error(`turret finish missing palette colour ${color}`);
         colors.push(color);
         bones.push(lod.bones?.[source] ?? 0);
@@ -68,8 +70,8 @@ function surface(lod: SourceLod): SourceLod {
   return { ...lod, positions: Float32Array.from(positions), normals: Float32Array.from(normals), uvs: Float32Array.from(uvs), indices: Uint32Array.from(indices), colors: Uint8Array.from(colors), bones: Uint8Array.from(bones) };
 }
 
-export function finishTurret(mesh: SourceMesh): SourceMesh {
-  return { ...mesh, flat: 1, lods: [surface(mesh.lods[0]!), ...mesh.lods.slice(1)], materials: [material], textures: turretTextures };
+export function finishTurret(mesh: SourceMesh, prism = false): SourceMesh {
+  return { ...mesh, flat: 1, lods: [turretSurface(mesh.lods[0]!, cellOf), ...mesh.lods.slice(1)], materials: [prism ? { ...material, id: PRISM_ID } : material], textures: prism ? prismTextures : turretTextures };
 }
 
 function noise(x: number, y: number, seed: number): number {
@@ -85,7 +87,18 @@ function mottling(x: number, y: number, scale: number, seed: number): number {
   return a * (1 - fy) + b * fy;
 }
 
-function pictures(): Uint8Array[] {
+/** Striations and small cloudy inclusions run through the Dockyard optical wedge. */
+function prismGlass(x: number, y: number, tile: number): number[] {
+  const layers = mottling(x, y, 28, 43) * 0.54 + mottling(x, y, 8, 16) * 0.32 + mottling(x, y, 3, 39) * 0.14;
+  const plane = Math.sin(x * 0.097 + y * 0.163) + 0.26 * Math.sin(x * 0.050 - y * 0.042);
+  const fold = Math.max(0, 1 - Math.abs(plane) * 3.5);
+  const fracture = Math.max(0, 1 - Math.abs(x * 0.051 + y * 0.062 + layers * 2.2 - 6.0) * 4);
+  const interior = Math.max(0, Math.min(1, (layers - 0.28) * 1.65 + fold * 0.24 + fracture * 0.35));
+  const brightness = [0.34, 0.88, 1.1][tile - 12]!;
+  return [13 + 69 * interior * brightness, 49 + (79 + 153 * interior) * brightness, 55 + (71 + 132 * interior) * brightness, 255];
+}
+
+function pictures(prism: boolean): Uint8Array[] {
   const maps = Array.from({ length: 3 }, () => new Uint8ClampedArray(SIDE * SIDE * 4));
   for (let tile = 0; tile < FINISHES.length; tile++) {
     const [, r, g, b, rough, metal] = FINISHES[tile]!;
@@ -100,6 +113,7 @@ function pictures(): Uint8Array[] {
       const relief = glass ? .08 : chip ? 1.7 : .65;
       const change = ((grain - .5) * 13 + (stain - .5) * 27 + (brush - .5) * 9) * (glass ? .22 : 1);
       maps[0]!.set([r + (124 - r) * scuff + change, g + (117 - g) * scuff + change, b + (102 - b) * scuff + change, 255], at);
+      if (prism && tile >= 12 && tile <= 14) maps[0]!.set(prismGlass(x, y, tile), at);
       maps[1]!.set([128 + relief * (noise(x+1, y, tile) - grain) * 17, 128 + relief * (noise(x, y+1, tile) - grain) * 17, 255, 255], at);
       maps[2]!.set([246 + grain * 9, (chip ? 145 : rough) + change * .8, chip ? 165 : metal, 255], at);
     }
@@ -113,22 +127,32 @@ export function installedTurrets(source: string): string | undefined {
   return existsSync(join(dir, "turrets.snpk")) ? dir : undefined;
 }
 
+/** The collection archive supersedes the first release's upright Dockyard Tek. */
+export function installedTurretCollection(source: string): string | undefined {
+  const dir = join(source, "core", "structures", "turret-collection");
+  return existsSync(join(dir, "turret-collection.snpk")) ? dir : undefined;
+}
+
 const maps = { base: "paint.png", normal: "normal.png", packed: "finish.png" };
-let baked: Material | undefined;
-export function turretMaterial(archive?: string): Material {
-  if (archive) return { id: ID, name: "finish", dir: join(archive, "textures"), spec: maps };
-  if (baked) return baked;
+const baked = new Map<string, Material>();
+export function turretMaterial(archive?: string, prism = false): Material {
+  const id = prism ? PRISM_ID : ID;
+  if (archive) return { id, name: "finish", dir: prism ? join(archive, "textures", "prism") : join(archive, "textures"), spec: maps };
+  const cached = baked.get(id);
+  if (cached) return cached;
   const hash = createHash("sha256").update(readFileSync(import.meta.filename)).update(JSON.stringify(FINISHES)).digest("hex").slice(0, 16);
-  const dir = resolve(import.meta.dir, "../../var/turret-art", hash);
+  const dir = resolve(import.meta.dir, "../../var/turret-art", hash, prism ? "prism" : "dockyard");
   const files = [maps.base, maps.normal, maps.packed];
   if (!files.every(file => existsSync(join(dir, file)))) {
     mkdirSync(dir, { recursive: true });
-    const made = pictures();
+    const made = pictures(prism);
     files.forEach((file, index) => {
       const final = join(dir, file), writing = `${final}.${process.pid}.tmp`;
       writeFileSync(writing, made[index]!);
       renameSync(writing, final);
     });
   }
-  return baked = { id: ID, name: "finish", dir, spec: maps };
+  const finish = { id, name: "finish", dir, spec: maps };
+  baked.set(id, finish);
+  return finish;
 }

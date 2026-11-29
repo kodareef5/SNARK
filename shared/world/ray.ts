@@ -223,7 +223,7 @@ function metAt(i: number, j: number, upper: boolean, t: number): number {
 
 /** The direction must be a unit vector, and `maxT` is in metres. Fills `rayHit` and returns the HIT_ kind. */
 /** solidOnly excludes nonblocking vegetation from support queries; normal targeting rays retain their existing hits. */
-export function castWorld(w: CollisionWorld, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, solidOnly = false): number {
+export function castWorld(w: CollisionWorld, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, solidOnly = false, skipStructure = -1): number {
   const hf = w.hf;
   let best = maxT;
   let kind = HIT_NONE;
@@ -259,6 +259,7 @@ export function castWorld(w: CollisionWorld, ox: number, oy: number, oz: number,
       const n = structs.query(ax < bx ? ax : bx, az < bz ? az : bz, ax > bx ? ax : bx, az > bz ? az : bz, found, (ay < by ? ay : by) - PAD, (ay > by ? ay : by) + PAD);
       for (let i = 0; i < n; i++) {
         const r = found.refs[i]!;
+        if (pass === 0 && r === skipStructure) continue;
         const t = structs.chunks[Math.floor(r / 65536)]!;
         const slot = r & 0xffff;
         const k = t.kind[slot]!;
