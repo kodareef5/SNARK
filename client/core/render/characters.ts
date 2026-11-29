@@ -541,7 +541,7 @@ export class Characters {
   private readonly creatures: (Creature | null)[];
   private groundWorld: CollisionWorld | null = null;
   /** What each kind of creature plays, by content index, which its dead are posed by too; and the kinds whose clips have not come. */
-  private readonly anims: (CreatureAnim | null)[];
+  readonly anims: (CreatureAnim | null)[];
   private readonly waiting: number[];
   private readonly rigs: readonly PackRig[];
   /** Per content index. */
@@ -580,6 +580,8 @@ export class Characters {
   ownRounds = -1;
   /** The viewer’s body in either camera mode. */
   ownBodyId = -1;
+  /** A teleport's squash and stretch of the rows from `from` that body `id` wrote about its feet at (x, y, z), camera-relative. */
+  stretch: ((p: FramePacket, id: number, from: number, x: number, y: number, z: number) => void) | null = null;
   /** The meshes of a glider's two wings, -1 for one not there, or null where no glider has any. */
   private wings: { right: number; left: number } | null;
   /** 1 for each content index that is a saddle. */
@@ -1536,7 +1538,7 @@ export class Characters {
       if (!unseen) this.keepHead(c, solved, id, p.camX + x, p.camY + y, p.camZ + z, yaw, size);
     }
     const def = c.vehicle?.def;
-    if (def && !unseen && !st.dead) this.windscreens.add(p, first, def.id, id, st.hurt, vehicle?.missingPanels, rigid ? undefined : c.vehicle?.panels);
+    if (def && !unseen && !st.dead) this.windscreens.add(p, first, def.id, id, st.hurt, vehicle?.missingPanels, rigid ? undefined : c.vehicle?.panels, this.groundWorld?.hf);
     if (!unseen && vehicle?.lightMode && def && isWheelVehicle(def) && def.emergencyLights) {
       this.patrolLights.add(p, first, def.emergencyLights, vehicle.lightMode, tick, id, size);
     }
@@ -2272,7 +2274,12 @@ export class Characters {
    */
   add(p: FramePacket, kind: number, x: number, y: number, z: number, yaw: number, st: AnimState, tick: number, look: Uint8Array | null, lookAt: number, colors: Uint8Array, colorAt: number, gear: Uint16Array | null, gearAt: number, id: number, own: boolean, headless: boolean, size = 1, rigid = false, unseen = false, seat: Float64Array | null = null, seatAt = 0, vehicle?: VehicleRenderPose, vehicleSeat?: VehicleSeatPose, steers = true, impaled = false, rider?: RiderFit, rank = -1): boolean {
     const creature = this.creatures[kind];
-    if (creature) return this.addCreature(p, kind, creature, x, y, z, yaw, st, tick, colors, colorAt, gear, gearAt, id, size, rigid, unseen, vehicle);
+    if (creature) {
+      const from = p.boneCount;
+      const drawn = this.addCreature(p, kind, creature, x, y, z, yaw, st, tick, colors, colorAt, gear, gearAt, id, size, rigid, unseen, vehicle);
+      if (drawn) this.stretch?.(p, id, from, x, y, z);
+      return drawn;
+    }
     const k = this.kinds[kind];
     if (!k) return false;
     // An enclosed passenger must retain a seated pose even under the distant-body budget.
@@ -2414,6 +2421,7 @@ export class Characters {
         this.palms.set(id, at);
       }
     }
+    this.stretch?.(p, id, first, x, y, z);
     // The viewer's own body is as fine as the tier draws anything.
     const far = own ? 0 : Math.sqrt(x * x + y * y + z * z);
     // A tier that draws bodies flat starts at the first level every part has flat.

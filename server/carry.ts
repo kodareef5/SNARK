@@ -9,6 +9,7 @@
 // Clients see it held by CUE_HELD in its cue word and its carrier by its seat (EntityStore.seat), and draw it at the
 // carrier's palms (shared/anim/hold.ts). The server keeps it on the carrier's side of anything the arms reach into.
 
+import { reachBarred, reachBarredTo, shellBetween } from "./place.ts";
 import { AnimState, CUE_HELD, humanPose, type HumanAnim } from "../shared/anim/pose.ts";
 import { handsAt } from "../shared/anim/hold.ts";
 import { HUMAN } from "../shared/anim/human.ts";
@@ -178,7 +179,8 @@ export class Carry {
     const ny = Math.max(ents.y[e]!, Math.min(oy, ents.y[e]! + h));
     const nz = Math.max(ents.z[e]! - r, Math.min(oz, ents.z[e]! + r));
     if (Math.hypot(nx - ox, ny - oy, nz - oz) > REACH) return RESULT_FAR;
-    if (!seen && !this.inSight(ox, oy, oz, ents.x[e]!, ents.y[e]! + h * 0.5, ents.z[e]!) && !this.inSight(ox, oy, oz, ents.x[e]!, ents.y[e]! + h * 0.9, ents.z[e]!)) return RESULT_OBSTRUCTED;
+    if (reachBarredTo(world, body, ox, oy, oz, ents.x[e]!, ents.y[e]! + h * 0.5, ents.z[e]!)) return RESULT_OBSTRUCTED;
+    if (!seen && !this.inSight(ox, oy, oz, ents.x[e]!, ents.y[e]! + h * 0.5, ents.z[e]!, body) && !this.inSight(ox, oy, oz, ents.x[e]!, ents.y[e]! + h * 0.9, ents.z[e]!, body)) return RESULT_OBSTRUCTED;
     const hold: Hold = { c, by: me.pid, e, gen: ents.gen[e]!, pid: rec.pid, god: survival.gods.has(rec.pid), x: 0, y: 0, z: 0, yaw: 0, stance: STANCE_STAND, target: -1 };
     this.holds.set(e, hold);
     this.of.set(c, hold);
@@ -196,6 +198,16 @@ export class Carry {
     this.pin(hold, world.tick);
     this.picked++;
     return RESULT_OK;
+  }
+
+  /** A carrier set elsewhere at once, as a teleport sets it: what it holds goes with it. The held body, or -1. */
+  moved(carrier: number): number {
+    for (const hold of this.of.values()) {
+      if (hold.c.ent !== carrier || !this.whole(hold)) continue;
+      this.pin(hold, this.ctx.world.tick);
+      return hold.e;
+    }
+    return -1;
   }
 
   /** Sets down what the session holds, beside it. False if it holds nothing. */
@@ -366,7 +378,7 @@ export class Carry {
       const x = hold.x + dx * off;
       const z = hold.z + dz * off;
       const y = Math.max(groundUnder(world.hf, x, z, r), hold.y);
-      if (!capsuleFree(world, x, y, z, r, h)) continue;
+      if (!capsuleFree(world, x, y, z, r, h) || shellBetween(world, hold.x, hold.y, hold.z, x, y, z, r, h, ents.team[e]!)) continue;
       // All the way from the carrier, or a carrier against a wall would set it down on the far side.
       let clear = true;
       for (let k = 1, steps = Math.ceil(off / (r * 0.5)); k < steps && clear; k++) {
@@ -439,7 +451,7 @@ export class Carry {
     for (let k = 4; k > 0; k--) {
       const cx = hold.x + ((tx - hold.x) * k) / 4;
       const cz = hold.z + ((tz - hold.z) * k) / 4;
-      if (capsuleFree(world, cx, ty, cz, r, h) && this.inSight(hold.x, eye, hold.z, cx, ty + h * 0.5, cz)) {
+      if (capsuleFree(world, cx, ty, cz, r, h) && this.inSight(hold.x, eye, hold.z, cx, ty + h * 0.5, cz, body)) {
         x = cx;
         z = cz;
         break;
@@ -456,7 +468,8 @@ export class Carry {
     ents.pose(e, tick);
   }
 
-  private inSight(ox: number, oy: number, oz: number, tx: number, ty: number, tz: number): boolean {
+  private inSight(ox: number, oy: number, oz: number, tx: number, ty: number, tz: number, by = -1): boolean {
+    if (reachBarredTo(this.ctx.world, by, ox, oy, oz, tx, ty, tz)) return false;
     const dx = tx - ox;
     const dy = ty - oy;
     const dz = tz - oz;
@@ -529,6 +542,8 @@ export class Carry {
       const top = ents.y[o]! + reg.bodyHeight[ents.kind[o]!]!;
       const dy = beak < ents.y[o]! ? ents.y[o]! - beak : beak > top ? beak - top : 0;
       if (Math.hypot(dx, dz, dy) > reg.reach[kind]! + reg.bodyRadius[ents.kind[o]!]! * 0.5) return false;
+      // Never across a shell that bars the bird.
+      if (reachBarred(world, e, o)) return false;
       // In front of the carrier, and in its sight.
       const ox = ents.x[o]! - hold.x;
       const oz = ents.z[o]! - hold.z;

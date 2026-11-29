@@ -1,6 +1,8 @@
 import { PREDICTED_REACH } from "./map-first.ts";
 export { PREDICTED_REACH } from "./map-first.ts";
 import { Blockers, survivorKind } from "../../shared/sim/blockers.ts";
+import "./fields-load.ts";
+import type { SessionFields } from "./fields-load.ts";
 import { CUE_DEAD, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, fallFrameChanged } from "../../shared/anim/pose.ts";
 import { IMPALE_SLOT } from "../../shared/sim/seats.ts";
 // One client's connection, with no DOM, clock or socket. The shell or a test supplies a Connection and calls update().
@@ -193,6 +195,8 @@ import { GONE_BLAST, GONE_TAKEN, PUT_AS_IS, PUT_FREE, StructureStore, withSurfac
 import { CMD_CHUNK_AGAIN, CMD_FAR, CMD_HAVE, CMD_SELECT, CMD_STATICS, HAVE_MOST, HAVE_REACH, RESULT_BUSY, RESULT_OK, S_FAR, S_MARKS, S_TACTICAL } from "../../shared/net/protocol.ts";
 import { FarStore } from "./farcells.ts";
 import { GoneStore } from "./gonelists.ts";
+// Read by every session, so the cut holds headless too.
+import "./teleport-load.ts";
 import { ArmsState } from "./arms.ts";
 import type { FarSource } from "./render/far.ts";
 import type { CityMaker } from "./render/citymake.ts";
@@ -411,6 +415,8 @@ const MARGIN_CAP = 5;
 const STALL_TICKS = 4;
 const MARGIN_WINDOW = 90;
 const MAX_STEPS_PER_UPDATE = 8;
+/** Ticks a teleport's cut is kept past the tick drawn. */
+const CUT_PAST = 10;
 /** Time constant of the fade that hides a correction, and the largest correction hidden, in metres. */
 const SMOOTH_MS = CORRECTION_FADE_MS;
 const SMOOTH_LIMIT = 3;
@@ -857,6 +863,10 @@ export class ClientSession {
   onNode: ((chunk: number, index: number, used: boolean, crushed: boolean, form?: number) => void) | null = null;
   /** Predicted local body after the latest simulated tick; while its ground is not held, the body the server last told. */
   readonly own = new Body();
+  /** The fields once their code has come (fields-load.ts), else null: nothing to meet. */
+  fields: SessionFields | null = null;
+  /** Field news reached ticks already stepped: the next snapshot replays from itself. */
+  private fieldsReplay = false;
   /** The ground within PREDICTED_REACH of the body is the map's own and its nodes held, so the body is predicted on it. */
   predicting = false;
   /** Settles once the welcome has come or the session has closed. */
@@ -877,6 +887,8 @@ export class ClientSession {
   remoteDelay = REMOTE_DELAY;
   /** The tick sampleRemote last drew remote entities at, which is what was on screen when the next input is sampled. 0 before the first. */
   shown = 0;
+  /** Bodies moved at once by a teleport, by entity index: the tick of the move, across which they are not blended. */
+  readonly cuts = new Map<number, number>();
   latestSnapshot = 0;
   /** The snapshot before the newest, which a correction was compared from. */
   private previousSnapshot = 0;
@@ -1362,7 +1374,9 @@ export class ClientSession {
       const sameSeat = both && a!.seat[i] === b.seat[j] && a!.seatGen[i] === b.seatGen[j] && a!.seatSlot[i] === b.seatSlot[j];
       // A fall switches between feet and hips only at the first snapshot in its new frame.
       const switched = both && fallFrameChanged(this.registry.ids[b.kind[j]!] === "core:survivor", a!.cue[i]!, a!.react[i]!, b.cue[j]!, b.react[j]!);
-      const attachment = both && (switched || k < .5) ? a! : b, attachmentRow = attachment === a ? i : j;
+      const cut = this.cuts.size > 0 ? this.cuts.get(id) : undefined;
+      const across = cut !== undefined && both && a!.tick < cut && b.tick >= cut;
+      const attachment = across ? (at < cut ? a! : b) : both && (switched || k < .5) ? a! : b, attachmentRow = attachment === a ? i : j;
       out.stride[n] = attachment.stride[attachmentRow]!;
       out.seat[n] = attachment.seat[attachmentRow]!; out.seatSlot[n] = attachment.seatSlot[attachmentRow]!; out.seatGen[n] = attachment.seatGen[attachmentRow]!;
       const vehicle = this.registry.vehicle[b.kind[j]!];
@@ -1373,7 +1387,7 @@ export class ClientSession {
         noVehicle(out, n);
         out.bare[n] = 1;
       }
-      if (sameSeat && !switched) {
+      if (sameSeat && !switched && !across) {
         out.x[n] = dequantX(a!.qx[i]! + (b.qx[j]! - a!.qx[i]!) * k);
         out.y[n] = dequantY(a!.qy[i]! + (b.qy[j]! - a!.qy[i]!) * k);
         out.z[n] = dequantX(a!.qz[i]! + (b.qz[j]! - a!.qz[i]!) * k);
@@ -1526,6 +1540,11 @@ export class ClientSession {
     this.impacts.push({ id: handleIndex(this.ownHandle), bone: B_CHEST, dx: stepOut.wallNx, dy: 0, dz: stepOut.wallNz, strength: Math.min(0.4, into / 8), kind: IMPACT_MELEE });
   }
 
+  /** The fields changed from tick `at`: a prediction already past it is stepped again at the next snapshot. */
+  fieldNews(at: number): void {
+    if (at <= this.simTick) this.fieldsReplay = true;
+  }
+
   private step(t: number, pilot = true): void {
     const i = t & this.inputs.mask;
     const inp = this.inputs;
@@ -1541,6 +1560,7 @@ export class ClientSession {
     const vehicle = this.registry.vehicle[this.own.kind];
     const combat = this.registry.combat[this.own.kind];
     const was = inp.has(t - 1) ? inp.buttons[(t - 1) & inp.mask]! : 0;
+    this.world!.fields = this.fields ? this.fields.near(t) : null;
     if (vehicle) {
       this.contactBefore.copy(this.own);
       this.vehicleTrees?.begin(t, this.treeDriver);
@@ -1563,6 +1583,7 @@ export class ClientSession {
       this.own.yaw = inp.yaw[i]!;
       this.own.jetThrust = this.own.jetKeys = this.own.jetJumpTap = this.own.jetSprintTap = 0;
     }
+    this.world!.fields = null;
     if (this.driving >= 0) {
       // A mount's bite is stepped here as the server steps it, so both agree on the body's action.
       const jaws = this.registry.weapon[this.own.kind];
@@ -2736,6 +2757,8 @@ export class ClientSession {
     this.ownEmote = next.ownEmote = emote ?? base?.ownEmote ?? 0;
     this.previousSnapshot = this.latestSnapshot;
     this.latestSnapshot = tick;
+    // A cut long behind what is drawn spans no two views any more.
+    if (this.cuts.size > 0) for (const [id, at] of this.cuts) if (at + CUT_PAST < tick - this.remoteDelay) this.cuts.delete(id);
     this.needFull = false;
     this.sessionState = state;
     this.driving = driving;
@@ -2902,7 +2925,8 @@ export class ClientSession {
     const matches = predicted && compared.equals(sb);
     // Even an exact own-body baseline can have newer target facts that change the future replay.
     const replayContacts = this.registry.vehicle[sb.kind] && this.vehicleContacts?.needsReplay;
-    if (matches && !passenger && !replayContacts) return;
+    if (matches && !passenger && !replayContacts && !this.fieldsReplay) return;
+    this.fieldsReplay = false;
     const moved = !predicted || !compared.samePosition(sb);
     // The server changed which body this is or where it sits (a mount, a seat, getting out, being pulled out), or what the
     // vehicle it drives carries (someone getting in or out of it, its hold changed). Nothing

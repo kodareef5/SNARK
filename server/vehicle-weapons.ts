@@ -10,6 +10,7 @@
 // vehicle service rearms it. The pilot is told its weapons (OWN_ARMS), and whoever drives or sits in what a seeker looks
 // at is warned (OWN_WARNED).
 
+import { BLAST_OUT } from "./projectiles.ts";
 import { TICK_DT, TICK_RATE } from "../shared/coords.ts";
 import { makeHandle } from "../shared/ids.ts";
 import { quatRotate } from "../shared/math/quat.ts";
@@ -446,6 +447,10 @@ export class VehicleWeapons {
       else if (gap - radius <= s.fuse) fuseAt = t * s.speed;
     }
     let reach = Math.min(length, fuseAt);
+    // A shell its shooter does not pass: it goes off just outside, and the blast strikes the pool.
+    const fields = combat.fields.table;
+    const shell = fields.rows > 0 ? fields.ray(combat.passOf(by), m.x, m.y, m.z, dx, dy, dz, reach, now) : Infinity;
+    if (shell < reach) reach = shell;
     const what = castWorld(world, m.x, m.y, m.z, dx, dy, dz, reach);
     if (what !== HIT_NONE) {
       reach = rayHit.t; end.what = what; end.ref = rayHit.ref; end.nx = rayHit.nx; end.ny = rayHit.ny; end.nz = rayHit.nz; end.sky = false;
@@ -456,10 +461,11 @@ export class VehicleWeapons {
     if (body >= 0) { reach = combat.t; end.body = body; end.what = HIT_NONE; end.sky = false; }
     const sea = world.hf.waterAt(m.x + dx * reach, m.z + dz * reach);
     const wet = m.y + dy * reach <= sea;
-    if (end.what !== HIT_NONE || end.body >= 0 || fuseAt <= length || wet) {
+    const walled = shell <= reach && end.what === HIT_NONE && end.body < 0;
+    if (end.what !== HIT_NONE || end.body >= 0 || fuseAt <= length || wet || walled) {
       if (wet && end.what === HIT_NONE && end.body < 0 && fuseAt > length) end.water = true;
       // Off what it met it goes off a little short, on the near side.
-      const back = end.what !== HIT_NONE ? Math.min(.05, reach) : 0;
+      const back = end.what !== HIT_NONE || walled ? Math.min(BLAST_OUT, reach) : 0;
       this.burst(m, by, m.x + dx * (reach - back), m.y + dy * (reach - back), m.z + dz * (reach - back));
       return false;
     }

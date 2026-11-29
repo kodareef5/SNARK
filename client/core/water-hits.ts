@@ -7,8 +7,11 @@ import { AnimState, CUE_DEAD } from "../../shared/anim/pose.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { handleGen } from "../../shared/ids.ts";
+import { quatRotate } from "../../shared/math/quat.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
+import { isWheelVehicle } from "../../shared/sim/vehicle.ts";
+import { vehicleRotation, type VehicleFrame } from "../../shared/sim/vehicle-frame.ts";
 import type { Heightfield } from "../../shared/world/heightfield.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
 import { washDepth } from "./render/swash.ts";
@@ -44,6 +47,10 @@ export class WaterHit {
   across = 0;
   dx = 0;
   dz = 0;
+  /** A car's long axis toward the lower end, half-length in half-widths, and share reaching that end. */
+  contactYaw = 0;
+  contactAspect = 1;
+  contactLead = 0;
   /** The body's entity id and its registry kind; -1 and the ammo's kind for a shot. */
   id = -1;
   body = -1;
@@ -99,6 +106,9 @@ export class WaterHitRing {
     h.across = across;
     h.dx = across > 0.1 ? vx / across : 0;
     h.dz = across > 0.1 ? vz / across : 0;
+    h.contactYaw = 0;
+    h.contactAspect = 1;
+    h.contactLead = 0;
     h.id = id;
     h.body = body;
     h.seed = waterHitSeed(id, kind, tick);
@@ -178,6 +188,10 @@ class Track {
   y = 0;
   z = 0;
   level = 0;
+  /** The chassis forward axis at the last sample for interpolating first contact. */
+  frontX = 0;
+  frontY = 0;
+  frontZ = 1;
   /** Two older samples: the velocity is taken from `old` to now, at least SPAN back. */
   oldT = 0;
   oldX = 0;
@@ -222,11 +236,19 @@ export function footInWater(ring: WaterHitRing, hf: Heightfield, reg: Registry, 
   ring.push("step", x, z, level, sceneMs, tick, Math.max(FOOT, reg.bodyRadius[kind]! * size * CREATURE_FOOT), across * 0.5, across * Math.sin(yaw), across * Math.cos(yaw), id, kind);
 }
 
+/** A level car wets its floor together. Half a width of tilt puts the splash at the lower bumper. */
+function roadLead(forwardY: number, halfLength: number, halfWidth: number): number {
+  return Math.max(-1, Math.min(1, -2 * forwardY * halfLength / halfWidth));
+}
+
 export class WaterHits implements FramePart {
   readonly ring: WaterHitRing;
   private readonly tracks = new Map<number, Track>();
   private readonly spare: Track[] = [];
   private readonly st = new AnimState();
+  private readonly carPose: VehicleFrame = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
+  private readonly carRotation = new Float64Array(4);
+  private readonly carFront = new Float64Array(3);
   private readonly gait: Gait = { walker: false, grounded: false, swimming: false, stance: 0 };
   private frameNo = 0;
   private reg: Registry | null = null;
@@ -304,7 +326,7 @@ export class WaterHits implements FramePart {
           g.stance = st.stance;
         }
         const scale = remote.grown[i] !== 0 ? youngScale(reg.birthScale[kind]!, remote.span[i]!, remote.grown[i]!, tick) : 1;
-        this.follow(id, remote.gen[i]!, REMOTE, tick, kind, remote.x[i]!, remote.y[i]!, remote.z[i]!, scale, g);
+        this.follow(id, remote.gen[i]!, REMOTE, tick, kind, remote.x[i]!, remote.y[i]!, remote.z[i]!, scale, g, remote, i);
       }
       for (const c of corpses) {
         // One come upon dead, or still being laid to rest, is no splash.
@@ -336,11 +358,31 @@ export class WaterHits implements FramePart {
     this.spare.push(s);
   }
 
+  private roadForward(r: RemoteSample, i: number): void {
+    const p = this.carPose;
+    p.yaw = r.yaw[i]!; p.pitch = r.vehiclePitch[i]!; p.roll = r.vehicleRoll[i]!;
+    p.qx = r.vehicleQx[i]!; p.qy = r.vehicleQy[i]!; p.qz = r.vehicleQz[i]!; p.qw = r.vehicleQw[i]!;
+    if (!(p.qx || p.qy || p.qz || p.qw)) p.qx = undefined;
+    vehicleRotation(p, this.carRotation);
+    quatRotate(this.carRotation, 0, 0, 0, 1, this.carFront, 0);
+  }
+
   /** Body `id` of `kind` is at (x, y, z) at `tick` of its `clock`; `scale` is its size as drawn. */
-  private follow(id: number, gen: number, clock: number, tick: number, kind: number, x: number, y: number, z: number, scale: number, g: Gait): void {
+  private follow(id: number, gen: number, clock: number, tick: number, kind: number, x: number, y: number, z: number, scale: number, g: Gait, sample?: RemoteSample, index = 0): void {
     const hf = this.hf!;
     if ((x - this.eyeX) ** 2 + (y - this.eyeY) ** 2 + (z - this.eyeZ) ** 2 > REACH * REACH) return;
-    const level = hf.waterAt(x, z);
+    const reg = this.reg!, vehicle = reg.vehicle[kind];
+    const road = sample && vehicle && isWheelVehicle(vehicle) && vehicle.frame !== "skateboard" ? vehicle.spec : null;
+    let probeX = x, probeZ = z, aspect = 1;
+    if (road) {
+      this.roadForward(sample!, index);
+      const fy = this.carFront[1]!;
+      aspect = Math.min(3, Math.max(1, road.halfLength / road.halfWidth));
+      const arm = road.halfWidth * aspect * roadLead(fy, road.halfLength, road.halfWidth);
+      probeX += this.carFront[0]! * arm; probeZ += this.carFront[2]! * arm;
+      y -= Math.abs(fy) * road.halfLength;
+    }
+    const level = hf.waterAt(probeX, probeZ);
     // No water here at all: nothing to meet.
     if (!Number.isFinite(level)) return;
     const t = tick / TICK_RATE;
@@ -373,10 +415,9 @@ export class WaterHits implements FramePart {
     }
     const span = t - s.oldT;
     const vx = (x - s.oldX) / span, vy = (y - s.oldY) / span, vz = (z - s.oldZ) / span;
-    const reg = this.reg!, vehicle = reg.vehicle[kind];
     if (s.armed && s.y > s.level && y <= level && Math.abs(level - s.level) < LEVEL_JUMP) {
       const k = (s.y - s.level) / (s.y - s.level - (y - level));
-      const px = s.x + (x - s.x) * k, pz = s.z + (z - s.z) * k;
+      let px = s.x + (x - s.x) * k, pz = s.z + (z - s.z) * k;
       const down = -vy, across = Math.hypot(vx, vz);
       let hit: WaterHitKind | null = null;
       if (vehicle?.movement === "boat") {
@@ -384,11 +425,29 @@ export class WaterHits implements FramePart {
         if (down >= HULL_SPEED) hit = down < HULL_PLUNGE || across >= SLAP_RATIO * down ? "slap" : "plunge";
       } else if (down >= PLUNGE_SPEED && across < SKIM_RATIO * down) hit = "plunge";
       else if (across >= SKIM_SPEED && down > 0) hit = "skim";
+      let yaw = 0, lead = 0;
+      if (hit && road) {
+        const fx = s.frontX + k * (this.carFront[0]! - s.frontX);
+        const fy = s.frontY + k * (this.carFront[1]! - s.frontY);
+        const fz = s.frontZ + k * (this.carFront[2]! - s.frontZ);
+        const end = roadLead(fy, road.halfLength, road.halfWidth);
+        const arm = road.halfWidth * aspect * end;
+        px += fx * arm; pz += fz * arm;
+        const forward = fy > 0 ? -1 : 1;
+        yaw = Math.atan2(forward * fx, forward * fz);
+        lead = Math.min(1, Math.abs(end) * Math.hypot(fx, fz));
+      }
       if (hit && level - hf.heightAt(px, pz) > MIN_DEPTH) {
         const size = vehicle ? vehicle.spec.halfWidth : Math.max(0.05, reg.bodyRadius[kind]! * scale);
-        this.ring.push(hit, px, pz, level, this.sceneMs, tick, size, down, vx, vz, id, kind);
+        const h = this.ring.push(hit, px, pz, level, this.sceneMs, tick, size, down, vx, vz, id, kind);
+        h.contactYaw = yaw;
+        h.contactAspect = aspect;
+        h.contactLead = lead;
         s.armed = false;
       }
+    }
+    if (road) {
+      s.frontX = this.carFront[0]!; s.frontY = this.carFront[1]!; s.frontZ = this.carFront[2]!;
     }
     if (y > level + REARM) s.armed = true;
     if (g.walker) this.wade(s, g, kind, x, y, z, level, tick, Math.hypot(vx, vz), vx, vz);

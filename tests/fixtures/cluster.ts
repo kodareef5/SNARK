@@ -11,7 +11,7 @@ import type { HostOptions } from "../../server/host.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { loadConfig } from "../../server/settings/config.ts";
 import type { Registry } from "../../shared/content/registry.ts";
-import { CMD_RESPAWN, CMD_TRAVEL } from "../../shared/net/protocol.ts";
+import { CMD_RESPAWN, CMD_TRAVEL, RESULT_OK } from "../../shared/net/protocol.ts";
 import { TRAVEL_TERMINAL } from "../../shared/world/obelisks.ts";
 import { Harness, testKey } from "./net.ts";
 import { coreRegistry } from "./world.ts";
@@ -155,7 +155,9 @@ export function travel(s: Server, session: ClientSession, to: number, at = termi
     w.u16(to);
     w.u32(at >>> 0);
   });
+  // The leaving half of the teleport show plays for 1.5 s before the survivor goes.
   s.h.run(400);
+  if (code === RESULT_OK) s.h.run(1700);
   return session.travelled ? session.travelled.ticket : code;
 }
 

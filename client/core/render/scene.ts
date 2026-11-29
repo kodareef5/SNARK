@@ -45,6 +45,7 @@ import type { ShotEnd } from "../occasions.ts";
 import type { Shots } from "../shots.ts";
 import type { SoulShow } from "../soul-show.ts";
 import { SoulStream } from "./soul-stream.ts";
+import type { FieldsSeen } from "../fields-seen.ts";
 import type { WaterHitRing } from "../water-hits.ts";
 import type { SupplyView } from "../supply.ts";
 import { writeDropSky } from "./supply-sky.ts";
@@ -56,7 +57,6 @@ import { exhaustPhase } from "./suit-finish.ts";
 import { Blasts } from "./blasts.ts";
 import { Splashes } from "./splashes.ts";
 import type { SplashMeshes } from "./splash-meshes.ts";
-import type { SplashFlipbook } from "./splash-flipbook.ts";
 import { Fires } from "./fires.ts";
 import { FireLights } from "./fire-lights.ts";
 import { Mirage } from "./mirage.ts";
@@ -75,7 +75,7 @@ import { MADE_AT, OPTIC_AT, OPTIC_HEAT } from "./packet.ts";
 import { SLOT_HEAD } from "../../../shared/anim/human.ts";
 import { FACE_ROWS } from "../../../shared/people/faces.ts";
 import { HAIR_ROWS } from "./hair-motion.ts";
-import { BONE_FLOATS, GLASS_AT, DRAW_BENT, DRAW_BLEND, DRAW_CUTOUT, DRAW_GROUND, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, FRAME, FramePacket, InstanceWriter, MAX_BONES, MAX_DRAWS, MAX_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, markJoins, texturedFlags, quadIndexCount, SHORE_AT } from "./packet.ts";
+import { BONE_FLOATS, GLASS_AT, DRAW_BENT, DRAW_BLEND, DRAW_CUTOUT, DRAW_GROUND, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, FRAME, FramePacket, InstanceWriter, MAX_BONES, MAX_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, markJoins, texturedFlags, quadIndexCount, SHORE_AT } from "./packet.ts";
 import { MADE_MARK, WorldFinishes, citySurface, finishTaps, surfaceCity } from "./world-surfaces.ts";
 import { FIELD_PHASE, fieldPhase } from "./tek-field.ts";
 import { madePhase, materialIndex, noMade, texgenBytes } from "../texgen/layers.ts";
@@ -104,6 +104,7 @@ import { SupplyDrops } from "./passes/supply-drops.ts";
 import { TideEyes } from "./passes/tide-eyes.ts";
 import type { Orbs } from "./passes/orb.ts";
 import type { MapEventPass } from "./passes/map-events.ts";
+import type { TeleportPass } from "./passes/teleports.ts";
 import type { MapEventsCode, MapEventsShown } from "../mapevent/shown.ts";
 import type { OrbScreen, writeOrb } from "./orb.ts";
 import type { ScreenPlayer } from "../video/player.ts";
@@ -144,6 +145,12 @@ export interface RenderWorld {
   readonly motion?: MotionSource;
   /** The map's landmarks, drawn far from their far meshes with the far city (farlandmarks.ts). */
   readonly landmarks?: readonly MapLandmark[];
+}
+
+/** The fields' pass as a scene holds it (passes/fields.ts): what it draws, and the light the nearest orb casts (orb.ts OrbCast). */
+export interface FieldPass extends Required<Pass> {
+  seen: FieldsSeen | null;
+  orbLight: Float64Array | null;
 }
 
 /** The viewer's own body, which is not among the remote entities. */
@@ -430,7 +437,6 @@ export class Scene {
     this.details.hits = ring;
     this.splashes.hits = ring;
     if (this.splashMeshes) this.splashMeshes.hits = ring;
-    if (this.splashFlipbook) this.splashFlipbook.hits = ring;
   }
   private hitsRing: WaterHitRing | null = null;
   shotTick = 0;
@@ -439,20 +445,17 @@ export class Scene {
   /** The water each hit throws into the air, among the details. */
   readonly splashes: Splashes;
   /**
-   * The passes of water thrown up as meshes and of baked splashes (splash-late.ts), which come after the first frame.
+   * The water mesh pass loads after the first frame.
    * Until then a hit is drawn by its particles alone, whole.
    */
-  static splash: { SplashMeshes: typeof SplashMeshes; SplashFlipbook: typeof SplashFlipbook } | null = null;
+  static splash: { SplashMeshes: typeof SplashMeshes } | null = null;
   /** The water each hit throws up as meshes, on the tiers that draw them, once its code has come. */
   splashMeshes: SplashMeshes | null = null;
-  /** The largest hits seen near, drawn from baked books on the tiers that draw them, once its code has come. */
-  splashFlipbook: SplashFlipbook | null = null;
   /** Whether hits throw water up, which a page turns off for a before and after (passes.ts "splash"). */
   get splashing(): boolean { return this.splashes.on; }
   set splashing(on: boolean) {
     this.splashes.on = on;
     if (this.splashMeshes) this.splashMeshes.on = on;
-    if (this.splashFlipbook) this.splashFlipbook.on = on;
   }
   /** The screens on props (passes/screens.ts), which the app tells each frame what each type shows. */
   readonly screens: Screens;
@@ -678,9 +681,20 @@ export class Scene {
   set supply(view: SupplyView | null) { this.supplyDrops.view = view; }
   /** The map events' code (mapevent-late.ts), which comes once a session is told of one. Until then a scene draws none. */
   static mapEvents: MapEventsCode | null = null;
+  /** The turrets' heads, once their code has come (mounts-late.ts). */
+  mountPass: Pass | null = null;
   /** The map events told and the tick to draw them at, which the app sets (mapevent/part.ts); null before any. */
   mapEventsShown: MapEventsShown | null = null;
   private eventPass: MapEventPass | null = null;
+  /** The teleports' show (teleport-late.ts), which its code sets once a session is told of one; null before. */
+  teleportPass: TeleportPass | null = null;
+  /** The fields' pass (field-sight.ts), which comes with their code. Until then a scene draws no shell. */
+  static fields: ((assets: Assets) => FieldPass) | null = null;
+  /** What the fields' pass draws where a tool sets it; else the shots' view of the session's (fields-seen.ts). */
+  fieldsSeen: FieldsSeen | null = null;
+  private fieldsPass: FieldPass | null = null;
+  /** The fields' pass once made, for what measures it. */
+  get fieldShells(): FieldPass | null { return this.fieldsPass; }
   private readonly palette: Uint8Array;
   get cascades(): Cascades {
     return this.casting.cascades;
@@ -1122,8 +1136,10 @@ export class Scene {
       ...this.layers.rows,
       ["ground casters", this.casting.ground],
       ["loose entities", this.looseEntities],
+      ["teleports", { update: (f) => this.teleportPass?.update(f) }],
       ["bodies", { draw: (f) => this.bodies(f.cam, f.remote) }],
       ["air support", this.airSupport],
+      ["mounts", { draw: (f) => this.mountPass?.draw?.(f) }],
       ["map events", { update: (f) => this.mapEventPass?.update(f), draw: (f) => this.mapEventPass?.draw(f) }],
       ["beams", this.marks],
       ["rubble", this.looseEntities.rubble],
@@ -1131,14 +1147,14 @@ export class Scene {
       ["ghost", this.placing],
       ["things", this.loose],
       // Before the details, so a plunge's drops and mist are drawn over its sheets.
-      // First of the water in the air, so the hits it takes are known to the meshes and particles in the same frame.
-      ["splash flipbook", { draw: (f) => this.splashPasses()?.splashFlipbook!.draw(f) }],
       ["splash meshes", { draw: (f) => this.splashMeshes?.draw(f) }],
       ["details", { draw: (f) => this.showDetails(f.cam, f.remote) }],
       // After the details, so a fire's flames are drawn over its own smoke and what lies round it.
       ["fires", { draw: (f) => this.fires.draw(p, f.cam, f.now) }],
       // After the details, so fire is drawn over the dust and smoke round it.
       ["blasts", { draw: (f) => { this.blasts.draw(p, f.cam, f.now, this.veiled); this.veiled(0); } }],
+      // After what is see-through inside or behind a shell, which it veils.
+      ["fields", { update: (f) => this.fieldPass()?.update(f), draw: (f) => this.fieldPass()?.draw(f) }],
       // Last but the viewer's own body: screens are the least of a frame.
       ["screens", this.screens],
       [
@@ -1183,18 +1199,27 @@ export class Scene {
     return pass;
   }
 
-  /** The splash meshes' pass and the baked splashes', made once their code has come (splash-late.ts), or null until then. */
-  private splashPasses(): this | null {
-    if (this.splashMeshes) return this;
+  /** The fields' pass, made once their code has come, with what it draws and the light the nearest orb casts. */
+  private fieldPass(): FieldPass | null {
+    const seen = this.fieldsSeen ?? this.shotsDrawn?.fieldsSeen ?? null;
+    if (!seen || !Scene.fields) return null;
+    const pass = (this.fieldsPass ??= Scene.fields(this.assets));
+    pass.seen = seen;
+    pass.orbLight = this.orbs?.cast.shown ?? pass.orbLight;
+    return pass;
+  }
+
+  /** Start the readers after particles have answered the hits already in the ring. */
+  private splashPasses(): void {
     const late = Scene.splash;
-    if (!late) return null;
-    this.splashMeshes = new late.SplashMeshes(this.splashReg, this.assets, this.put, (kind) => this.characters.creature(kind));
-    const cards = (this.splashFlipbook = new late.SplashFlipbook(this.assets, this.put));
-    // A hit drawn from a book near is not drawn again as a crown and column of particles; its meshes come in past it.
-    this.splashes.flipbook = (h) => cards.claim(h);
-    this.splashMeshes.hits = cards.hits = this.hitsRing;
-    this.splashMeshes.on = cards.on = this.splashes.on;
-    return this;
+    if (!late) return;
+    if (!this.splashMeshes) {
+      this.splashMeshes = new late.SplashMeshes(this.splashReg, this.assets, this.put, (kind) => this.characters.creature(kind));
+      this.splashMeshes.hits = this.hitsRing;
+      this.splashMeshes.on = this.splashes.on;
+      this.splashes.meshShare = (hit) => this.splashMeshes!.claimed(hit);
+    }
+
   }
   private splashReg!: Registry;
 
@@ -1232,9 +1257,10 @@ export class Scene {
     this.soulShow?.light(fireLights, p.tier, cam);
     if (p.tier.post?.mirage) this.blasts.waver(mirage, cam, this.now);
     fireLights.write(p.frame, p.tier.lit ? p.tier.fires.lights : 0, this.now, lampsOn(p.frame));
-    const beacons = this.supplyDrops.beacons;
-    this.splashes.frame(this.now, this.assets.tier, cam.x, cam.y, cam.z);
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + this.soulStream.count + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0));
+    const beacons = this.supplyDrops.beacons, teleports = this.teleportPass?.cards;
+    this.splashes.frame(this.now, this.assets.tier);
+    this.splashPasses();
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + this.soulStream.count + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
@@ -1264,6 +1290,7 @@ export class Scene {
     tireContacts.write(p);
     windscreens.write(p);
     fields?.write(p);
+    teleports?.write(p);
     // The damage numbers' cards, drawn last of all below, over the clouds too.
     const numbers = p.detailCount;
     this.damage.write(p);
@@ -1293,7 +1320,9 @@ export class Scene {
     if (soulStream.count > 0) this.put.drawDetails(souls, dust - souls, DRAW_BLEND, soulStream.passes(cam));
     this.put.drawDetails(dust, smoke - dust, DRAW_BLEND, this.dust.passes(cam));
     this.put.drawDetails(smoke, wheelsAndGlass - smoke, DRAW_BLEND, this.blasts.passes(cam));
-    this.put.drawDetails(wheelsAndGlass, numbers - wheelsAndGlass, DRAW_BLEND, tireContacts.passes(cam) | windscreens.passes(cam) | (fields?.count ? fields.passes(cam) : 0));
+    // The room kept for the teleports' light is theirs now, in this draw (TeleportPass.update).
+    this.put.release(this.teleportPass?.held ?? 0);
+    this.put.drawDetails(wheelsAndGlass, numbers - wheelsAndGlass, DRAW_BLEND, tireContacts.passes(cam) | windscreens.passes(cam) | (fields?.count ? fields.passes(cam) : 0) | (teleports?.count ? teleports.passes(cam) : 0));
     this.put.drawDetails(seen, solid, DRAW_CUTOUT, far);
     this.put.drawDetails(seen + solid, p.detailCount - seen - solid, DRAW_BLEND, far);
     veil.numbers = numbers;
@@ -1670,7 +1699,7 @@ export class Scene {
       if (passes === (NEAR | FAR)) {
         let sections = 1;
         while (d + sections < p.drawCount && p.drawFirst[d + sections] === first && p.drawMesh[d + sections] === p.drawMesh[d]) sections++;
-        if (p.drawCount + this.put.doubled + sections > MAX_DRAWS) {
+        if (p.drawCount + this.put.doubled + sections > this.put.limit) {
           p.dropped++;
           passes = NEAR;
         } else {

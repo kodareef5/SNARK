@@ -14,20 +14,21 @@ import { backlog, MESSAGE_BYTES_MAX, VOICE_BACKLOG, type Connection } from "../s
 import { RESTART_GO, stampWire } from "../shared/net/protocol.ts";
 import { PROBE_BODY, PROBE_CREATURE } from "../shared/world/proving.ts";
 import { createHost, type Host, type HostOptions } from "./host.ts";
-import { LIVE_FILE, formatReport, loadConfigFolder } from "./settings/config.ts";
+import { LIVE_FILE, formatReport } from "./settings/config.ts";
+import { startupConfig } from "./events/load.ts";
 import { publicValues, type Rules } from "./settings/rules.ts";
 import type { ModuleDef } from "./api/module.ts";
 import { restoreBackup } from "./persist/backup.ts";
 import { stopOnSignals } from "./signals.ts";
 import type { VoicePeer } from "./voice.ts";
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { gzip, inflateRawSync } from "node:zlib";
 import { parsePack, rigsWithHits } from "../shared/pack/pack.ts";
 import { allClips } from "../shared/pack/clips.ts";
 import { parseManifest } from "../shared/pack/manifest.ts";
-import { serveFile } from "./files.ts";
+import { fixedFiles, serveFile } from "./files.ts";
 import { BODY_BYTES_MAX, clientAddress } from "./front.ts";
 import { VideoLibrary } from "./video/library.ts";
 import { screensAdmin } from "./video/routes.ts";
@@ -354,34 +355,6 @@ function timed<A extends unknown[], R>(parts: TickParts, part: number, fn: (...a
   };
 }
 
-/** The game's own modules: each file at the top of this folder is one, named for its file. */
-export const OWN_MODULES = resolve(import.meta.dir, "../modules");
-
-/**
- * The modules a server runs: the game's own (modules/*.ts) but those `off` names (ModulesOff) or `--no-module` names,
- * then each `--module <file>`, then every file of the config folder's `modules`, each by name.
- */
-export async function loadModules(args: readonly string[], folder: string, off = ""): Promise<ModuleDef[]> {
-  const skip = new Set([...off.split(/[\s,]+/), ...args.flatMap((a, i) => (a === "--no-module" && args[i + 1] ? [args[i + 1]!] : []))].filter((n) => n !== ""));
-  const files: string[] = [];
-  const own = existsSync(OWN_MODULES) ? readdirSync(OWN_MODULES).sort().filter((n) => n.endsWith(".ts")) : [];
-  for (const name of own) if (!skip.has(name.slice(0, -3))) files.push(resolve(OWN_MODULES, name));
-  files.push(...args.flatMap((a, i) => (a === "--module" && args[i + 1] ? [resolve(args[i + 1]!)] : [])));
-  const beside = folder === "" ? "" : join(folder, "modules");
-  if (beside !== "" && existsSync(beside)) for (const name of readdirSync(beside).sort()) if (name.endsWith(".ts")) files.push(resolve(beside, name));
-  const modules: ModuleDef[] = [];
-  for (const file of files) {
-    const def = ((await import(file)) as { default?: ModuleDef }).default;
-    if (!def || typeof def.setup !== "function") throw new Error(`${file} is not a module: it exports no default with a setup`);
-    // One of the game's own is named for its file, so it can be left out by that name before it is read.
-    if (file.startsWith(OWN_MODULES) && `${def.name}.ts` !== file.slice(OWN_MODULES.length + 1)) throw new Error(`${file}: the game's own module is named for its file, and this one is called ${def.name}`);
-    if (skip.has(def.name)) continue;
-    modules.push(def);
-  }
-  if (modules.length > 0) console.log(`modules: ${modules.map((m) => m.name).join(", ")}${skip.size > 0 ? `; left out: ${[...skip].join(", ")}` : ""}`);
-  return modules;
-}
-
 export function startServer(opts: ServerOptions = {}): RunningServer {
   // First, so that the lines of the start are kept.
   const log = opts.log ?? new ServerLog();
@@ -633,6 +606,8 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
       }
       // What a waiting page asks to know the server is back (client/core/waiting.ts): this start, the version it speaks,
       // and the version of the page on disk now, which is another until the client is built.
+      // The scripts a page of an older build fetches afresh before it loads again (files.ts fixedFiles).
+      if (path === "/fixed.json") return new Response(JSON.stringify(fixedFiles(clientDir)), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
       if (path === "/ready.json") return new Response(JSON.stringify({ started: meter.startedAt, wire, page: builtWire(clientDir), map: host.world.mapId } satisfies Ready), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
       if (path === "/entry-world.json") return entryReply({ name:host.rules.text("SessionName") || mapLabel(registry,host.world.mapId), map:mapLabel(registry,host.world.mapId), mapId:host.world.mapId, password:!!host.game.opts.password, ...(host.signin.entry() ? { signin: host.signin.entry() } : {}), players:host.game.playerCount, max:host.game.opts.maxClients, listed, pve:host.rules.on("serverPVE"), about:plain(host.rules.text("ServerDescription")).slice(0,ABOUT_MAX), discord:discordOf(host.rules.text("DiscordUrl")), tags:tagsOf(host.rules.text("ServerTags")), spawns:host.world.spawns.map(p=>({name:p.name,x:p.x,z:p.z})), width:host.world.hf.sizeX,height:host.world.hf.sizeZ });
       if (entryBuilt && (path === "/" || path === "/index.html") && [...url.searchParams.keys()].every(k => ["screen","invite","survivor","signin"].includes(k))) return htmlResponse(startPage(worlds(req.headers.get("host") ?? ""),links(),{world:true,directory}));
@@ -857,10 +832,9 @@ if (import.meta.main) {
   };
   const dev = args.includes("--dev");
   const folder = value("--config") ?? (dev ? DEV_CONFIG : "");
-  const { rules, report } = loadConfigFolder(folder, args);
+  const { rules, report, modules } = await startupConfig(folder, args);
   for (const line of formatReport(report, rules)) console.log(line);
   const live = liveFileOf(folder);
-  const modules = await loadModules(args, folder, rules.text("ModulesOff"));
   const restore = value("--restore");
   if (restore !== undefined) {
     if (!value("--db")) throw new Error("--restore needs --db: the save to put the backup in place of");

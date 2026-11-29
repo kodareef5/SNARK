@@ -8,7 +8,7 @@ import { nearestColour } from "../../../../shared/pack/palette.ts";
 import { newCraftPose } from "../../../../shared/sim/craft.ts";
 import type { Frame, Pass } from "../pass.ts";
 import { packEffect } from "../supply-light.ts";
-import { BONE_FLOATS, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, MAX_DRAWS, TRANSIENT_BUFFER } from "../packet.ts";
+import { BONE_FLOATS, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, TRANSIENT_BUFFER } from "../packet.ts";
 import type { MapEventsShown, ShownPart } from "../../mapevent/shown.ts";
 import { PART_VIEWS, type PartView } from "../../mapevent/views.ts";
 
@@ -130,7 +130,7 @@ export class EventKit {
    */
   put(mesh: number, x: number, y: number, z: number, wide: number, tall: number, reach: number, mid: number, dye: number, flags: number, fade = 0): boolean {
     const f = this.f, p = f.packet, a = this.axes;
-    if (mesh < 0 || p.transientCount >= p.transientIds.length || p.drawCount + f.put.doubled >= Math.min(f.tier.budget.draws, MAX_DRAWS) || p.boneCount >= Math.min(f.tier.bones, MAX_BONES)) return false;
+    if (mesh < 0 || p.transientCount >= p.transientIds.length || p.drawCount + f.put.doubled >= Math.min(f.tier.budget.draws, f.put.limit) || p.boneCount >= Math.min(f.tier.bones, MAX_BONES)) return false;
     const cx = x + a[3]! * tall * mid, cy = y + a[4]! * tall * mid, cz = z + a[5]! * tall * mid;
     const x0 = cx - reach, y0 = cy - reach, z0 = cz - reach, x1 = cx + reach, y1 = cy + reach, z1 = cz + reach;
     if (!f.cam.boxVisible(x0, y0, z0, x1, y1, z1)) return false;

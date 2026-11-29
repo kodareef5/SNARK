@@ -7,6 +7,8 @@
 // topples the body by its reaction instead (server/reactions.ts). A fall among structures costs more units than one in
 // the open, as its ragdoll meets more of them each substep.
 
+import { fieldOut } from "../shared/sim/field-set.ts";
+import { placeFree, shellsFor } from "./place.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../shared/coords.ts";
 import { Fall, corpseSize, layCorpse, sizeSpan, wireX, wireY, yawOf16, type FallenState } from "../shared/anim/corpse.ts";
 import { brace, layHuman, RISE_BLEND, type FallenPose } from "../shared/anim/human-fall.ts";
@@ -329,7 +331,10 @@ export class Falls {
       if (d.ticks === 0 && d.motion?.tick === this.world.tick) continue;
       const was = d.fall.still, r = d.fall.ragdoll;
       r.movers = this.cars.near(r);
+      // Its limbs may not carry it across a shell it does not pass.
+      this.world.fields = shellsFor(this.world, d.e, ents.x[d.e]!, ents.y[d.e]! + 1, ents.z[d.e]!, 8);
       d.fall.tick(this.world);
+      this.world.fields = null;
       d.ticks++;
       if ((d.fall.still && d.ticks >= DOWN_LEAST) || d.ticks >= DOWN_MOST) {
         this.rise(d);
@@ -383,7 +388,12 @@ export class Falls {
     else this.risen.set(d.e, [d]);
     const r = d.fall.ragdoll;
     const feet = d.creature ? Math.max(this.world.hf.heightAt(root[0]!, root[2]!), root[1]! - r.skel.capR[r.def.bone[0]!]! * d.size) : root[1]! - HIPS_UP;
-    ents.setPosition(d.e, root[0]!, feet, root[2]!);
+    let [x, y, z] = [root[0]!, feet, root[2]!];
+    // Up against a shell that bars it, it stands wholly outside, so it counts as outside, if there is room.
+    const kind = ents.kind[d.e]!, rad = this.world.reg.bodyRadius[kind]!, tall = this.world.reg.bodyHeight[kind]!;
+    const shells = shellsFor(this.world, d.e, x, y + tall * 0.5, z, tall + rad + 1);
+    if (shells && shells.setOut(x, y, z, rad, tall) && placeFree(this.world, fieldOut.x, fieldOut.y, fieldOut.z, rad, tall)) [x, y, z] = [fieldOut.x, fieldOut.y, fieldOut.z];
+    ents.setPosition(d.e, x, y, z);
     ents.vx[d.e] = ents.vy[d.e] = ents.vz[d.e] = 0;
     if (d.creature) {
       ents.react[d.e] = 0;

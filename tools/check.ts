@@ -134,7 +134,7 @@ function zoneOf(rel: string): Zone | undefined {
 const OWN_TIMEOUT = /^\s*\}\s*,\s*(\d[\d_]*\s*\)|\{\s*timeout\b)|\b(setDefaultTimeout|jest\.setTimeout)\s*\(/m;
 
 /** The one file that may load a file it is given the name of: an operator's modules. */
-const MAY_LOAD_BY_NAME = new Set(["server/main.ts"]);
+const MAY_LOAD_BY_NAME = new Set(["server/events/load.ts"]);
 
 
 /** The READMEs the public copy keeps, as paths from the repository's top. */

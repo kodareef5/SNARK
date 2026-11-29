@@ -12,7 +12,7 @@ import type { ClipSpec } from "../pack/anim.ts";
 import type { CookMaterial } from "../pack/body.ts";
 import type { FittedBody } from "../makehuman/fit.ts";
 
-export type AssetSpec = CreatureAsset | PiecesAsset | HumanClipsAsset | HumanBodiesAsset | SkyAsset | WaterAsset | FlipbookAsset | DetailsAsset;
+export type AssetSpec = CreatureAsset | PiecesAsset | HumanClipsAsset | HumanBodiesAsset | SkyAsset | WaterAsset | DetailsAsset;
 
 /** The zones a hit can land in. Content multiplies damage by zone (SpeciesDef.zones). */
 export const ZONES = { head: ZONE_HEAD, torso: ZONE_TORSO, armL: ZONE_ARM_L, armR: ZONE_ARM_R, handL: ZONE_HAND_L, handR: ZONE_HAND_R, legL: ZONE_LEG_L, legR: ZONE_LEG_R, footL: ZONE_FOOT_L, footR: ZONE_FOOT_R, tail: ZONE_TAIL } as const;
@@ -564,16 +564,6 @@ export interface WaterAsset {
   readonly kind: "water";
   readonly long: string;
   readonly short: string;
-}
-
-/**
- * The splash flipbooks (client/core/render/splash-flipbook.ts), each baked in Blender by the folder's bake.py and
- * assemble.py: its atlas of frames as a material's base colour and two masks, the normal and thickness and the motion,
- * on a mesh of one triangle that is never drawn, as the sea's pictures are.
- */
-export interface FlipbookAsset {
-  readonly kind: "flipbook";
-  readonly books: readonly { readonly name: string; readonly base: string; readonly mask: string; readonly motion: string }[];
 }
 
 /**

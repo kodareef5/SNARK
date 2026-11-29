@@ -2,6 +2,7 @@
 // tick the input for that tick steps the session's body, or the creature or vehicle it drives, then its action and its aim;
 // and its commands run, a few a tick, through the table the systems fill with `handle`.
 
+import { fieldRadiusOf } from "../shared/sim/field-set.ts";
 import { TICK_DT, TICK_RATE, chunkAt } from "../shared/coords.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { IMPALE_SLOT } from "../shared/sim/seats.ts";
@@ -38,6 +39,7 @@ import { ACT_NONE, FISTS, actionOut, biteCost, stepAction } from "../shared/sim/
 import { stepAim } from "../shared/sim/aim.ts";
 import { F_ALIVE, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
 import { BodyBlocking } from "./blocking.ts";
+import { bodyFields, type FieldStanding, type Fields } from "../shared/sim/fields.ts";
 import { ServerFootContacts } from "./foot-contacts.ts";
 import type { Client, GameStats } from "./game.ts";
 import { FAULT_REFUSED_TICKS } from "./sessions.ts";
@@ -136,6 +138,9 @@ export class Players {
   readonly feet: ServerFootContacts;
   /** Bodies a walker cannot walk through (server/blocking.ts). */
   readonly blocking: BodyBlocking;
+  /** The shells bodies may not cross (server/fields.ts), and what a session's body passes, as its client was told. */
+  fieldTable: Fields | null = null;
+  standingOf: ((c: Client) => FieldStanding) | null = null;
   /** Whether a survivor's body lies knocked down, which its session's step leaves be. The host sets it. */
   isDown: (e: number) => boolean = () => false;
   /** The bodies besides the sessions' that may block a walker this tick: the awake creatures (server/creatures.ts). */
@@ -248,6 +253,8 @@ export class Players {
         const parent = ents.seat[e]! - 1;
         // Who sits in a seat of a car or a saddle and does not steer it is held there; a carried body has no seat slot.
         const passenger = !driving && parent >= 0 && ents.seatSlot[e] !== 0 && ents.gen[parent] === ents.seatGen[e];
+        const fields = this.fieldTable;
+        world.fields = fields !== null && fields.rows > 0 ? bodyFields(fields, b.x, b.y, b.z, world.reg.bodyHeight[b.kind]!, fieldRadiusOf(world.reg, b.kind), b.vx, b.vy, b.vz, T, 0, this.standingOf!(c)) : null;
         if (vehicle) {
           const quiet = remote || c.closed || T - c.inputAt > VEHICLE_HOLD_TICKS;
           const moveX = quiet ? 0 : c.heldX, moveZ = quiet ? 0 : c.heldZ, buttons = quiet ? letGoButtons(vehicle, c.heldButtons) : c.heldButtons;
@@ -273,6 +280,7 @@ export class Players {
           b.jetThrust = b.jetKeys = b.jetJumpTap = b.jetSprintTap = 0;
           stepOut.landSpeed = 0;
         }
+        world.fields = null;
         if (!driving) {
           // Enclosed cabins stow weapons while preserving the held inventory slot for exit.
           // Both hands are on an open glider, which stows what they held as a cabin does.

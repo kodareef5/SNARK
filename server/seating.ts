@@ -2,6 +2,7 @@
 // another, and where it can stand when it leaves a seat. A car's (server/urban.ts) and a creature's (server/riding.ts)
 // share these, so getting out of either is tested alike.
 
+import { shellBetween } from "./place.ts";
 import { CHUNK_SIZE } from "../shared/coords.ts";
 import { STANCE_CROUCH, STANCE_PRONE, STANCE_STAND, stanceHeight } from "../shared/sim/character.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
@@ -49,6 +50,8 @@ export class Seating {
     const { world, records } = this, ents = world.ents;
     const ae = this.entity(actor), move = ae >= 0 ? world.reg.move[ents.kind[ae]!] : kind >= 0 ? world.reg.move[kind] : null;
     if (!move || !capsuleFree(world, p.x, p.y, p.z, move.radius, height ?? move.height)) return false;
+    // Out of a seat, never across a shell the body does not pass.
+    if (ae >= 0 && shellBetween(world, ents.x[ae]!, ents.y[ae]!, ents.z[ae]!, p.x, p.y, p.z, move.radius, height ?? move.height, ents.team[ae]!, world.standingOf?.(ae) ?? null)) return false;
     const on = ignoredHost ? this.entity(ignoredHost) + 1 : 0;
     const pad = move.radius + this.reach;
     const x0 = Math.max(0, Math.floor((p.x - pad) / CHUNK_SIZE)), x1 = Math.min(world.dims.chunksX - 1, Math.floor((p.x + pad) / CHUNK_SIZE));

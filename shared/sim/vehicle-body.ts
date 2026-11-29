@@ -30,7 +30,11 @@ export function stepVehicleBody(w: CollisionWorld, b: Body, moveX: number, moveZ
   if (b.mode === MODE_NONE) { b.vx = b.vy = b.vz = 0; return; }
   const family = familyOf(def);
   if (!family) throw new Error(`no vehicle family moves by ${String(def.movement)}`);
+  // The shells it may not cross (shared/sim/field-set.ts) hold its hull after its own step.
+  const fs = w.fields;
+  fs?.begin(b);
   family.step(w, b, moveX, moveZ, buttons, def, pilot, environment, yaw, pitch);
+  fs?.vehicle(b, def);
 }
 
 /**
@@ -41,6 +45,8 @@ export const trailerStep: { impactSpeed: number; landSpeed: number; blocked: str
 export function stepHitchedBodies(w: CollisionWorld, b: Body, moveX: number, moveZ: number, buttons: number, def: WheelVehicleDefinition, trailer: Body, trailerDef: WheelVehicleDefinition, pilot = true, environment?: VehicleWorld): void {
   clearStep();
   const world = staticWorld(w);
+  const fs = w.fields;
+  fs?.beginPair(b, trailer);
   loadState(state, b); loadState(trailerState, trailer);
   const [own, towed] = stepHitched(state, { throttle: moveZ / 127, steer: -moveX / 127, brake: 0, handbrake: (buttons & BTN_JUMP) !== 0, pilot,
     boost: (buttons & BTN_SPRINT) !== 0, burst: (buttons & BTN_BURST) !== 0 }, def.spec, trailerState, trailerDef.towed ?? trailerDef.spec, environment ?? world, world);
@@ -48,13 +54,17 @@ export function stepHitchedBodies(w: CollisionWorld, b: Body, moveX: number, mov
   trailerStep.impactSpeed = towed.impactSpeed; trailerStep.landSpeed = towed.landSpeed; trailerStep.blocked = towed.blocked;
   stepOut.landSpeed = vehicleStep.landSpeed;
   storeState(b, state); storeState(trailer, trailerState);
+  fs?.pair(b, def, trailer, trailerDef);
 }
 
 /** A rotor vehicle flown by analog commands rather than keys: an autopilot (shared/autopilot.ts). */
 export function stepRotorBody(w: CollisionWorld, b: Body, input: HelicopterInput, def: RotorVehicleDefinition): void {
   clearStep();
   if (b.mode === MODE_NONE) { b.vx = b.vy = b.vz = 0; return; }
+  const fs = w.fields;
+  fs?.begin(b);
   ROTOR.fly(w, b, input, def);
+  fs?.vehicle(b, def);
   stepOut.landSpeed = vehicleStep.landSpeed;
 }
 

@@ -1,6 +1,6 @@
 // The drop range: bodies dropped, driven, sailed, walked and shot into water on a bay cut into the proving ground's
 // west side, drawn as a client draws them from what the server would send, at moments after each hit and from three
-// cameras. Each case is one line of RANGE. The splash work is judged by these pictures (.cache/splashes/plan.md).
+// cameras. RANGE holds the cases used to check the water effects in planning/workstreams/splashes.md.
 // `bun tools/snap/range.ts [--cases rex-6m,boat-planing] [--graphics medium] [--off splashmesh] [--cameras eye-5m,eye-15m] [--size 640x360] [--out DIR]` writes a
 // sheet per case and camera into DIR (artifacts/range by default) and DIR/index.txt, which lists them.
 
@@ -20,7 +20,6 @@ import { WaterHitRing, WaterHits } from "../../client/core/water-hits.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { WATER_MARK_COUNT, WATER_MARKS, type FramePacket } from "../../client/core/render/packet.ts";
 import type { ProvingView } from "../snap.ts";
-import { sendFlipbooks } from "./flipbook.ts";
 import "../../client/core/render/splash-late.ts";
 
 /** Where a case happens, by the water's depth there. */
@@ -344,7 +343,6 @@ export function playRange(view: ProvingView, c: RangeCase, sites: Record<Spot, S
   const frames: Uint8ClampedArray[][] = cameras.map(() => []);
   const counts: string[][] = cameras.map(() => []);
   const aim = [site.x, site.sea + (c.aimUp ?? 0.5), site.z];
-  let booksSent = false;
   cameras.forEach((v, row) => {
     cam.fovY = 70 * (Math.PI / 180);
     cam.aspect = raster.width / raster.height;
@@ -390,8 +388,6 @@ export function playRange(view: ProvingView, c: RangeCase, sites: Record<Spot, S
       }
       hits.frame(reg, hf, r, null, -1, scene.characters.fallen, cam.x, cam.y, cam.z, scene.now);
       const p = scene.build(cam, r);
-      // The baked splashes' books, sent once as the sea's waves are where a tool draws without streaming.
-      if (!booksSent) booksSent = sendFlipbooks(p, scene.assets.table.materials) || true;
       const moment = t >= c.moments[next]! - 1e-9;
       const moved = p.uploads.length + p.drops.length + p.assetUploads.length + p.assetDrops.length + p.texUploads.length + p.texDrops.length > 0;
       if (!noRaster && (moment || moved)) raster.render(p);

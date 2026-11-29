@@ -105,8 +105,7 @@ function measure(asset: Asset, m: Material, pack: Pack, deep: boolean, faults: s
 
   const read = (what: string): Picture | undefined => (files[what] === undefined ? undefined : readPicture(files[what]));
   if (m.spec.data) {
-    // Pictures that are data: the masks are layers of the sky or the sea that tile, and nothing else is measured. A
-    // flipbook's, the one cut out, are cells of an atlas, which do not.
+    // The sky and water masks tile across the view.
     for (const layer of out.layers.filter((l) => l.what.startsWith("mask") && !m.spec.cutout)) {
       layer.seam = seam(read(layer.what)!);
       if (Math.max(...layer.seam) > SEAM) faults.push(`${m.id}: its ${layer.what} picture does not wrap: it jumps ${layer.seam.map((v) => v.toFixed(2)).join(" and ")} times as hard across its edge as inside it`);

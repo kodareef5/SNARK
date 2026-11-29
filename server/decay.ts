@@ -14,8 +14,9 @@ const SWEEP_MAX = 256;
 
 export class Decay {
   dirty = false;
-  /** Pieces auto-destroy has removed. */
+  /** Pieces auto-destroy has removed. `removing` is true while it removes one. */
   destroyed = 0;
+  removing = false;
   /** Whether a root piece has nothing joined to it. */
   lone: ((ref: number) => boolean) | null = null;
   private readonly world: ServerWorld;
@@ -109,7 +110,9 @@ export class Decay {
           const whole = this.period(t.kind[s]!, false);
           const mine = tick - last >= whole ? whole : this.period(t.kind[s]!, true);
           if (tick - last < mine * after) continue;
+          this.removing = true;
           structs.remove(ref, GONE_TAKEN, tick);
+          this.removing = false;
           taken++;
         }
       }

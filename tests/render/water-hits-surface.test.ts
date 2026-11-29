@@ -2,7 +2,7 @@
 // the frame block gives them.
 import { expect, test } from "bun:test";
 import { FRAME_FLOATS, MAX_WATER_HITS, WATER_HIT_COUNT, WATER_HITS_AT, WATER_HIT_LANES } from "../../client/core/render/packet.ts";
-import { BOOT, GRAVITY, KMAX, WaterRings, foamLeft, foamLife, foamLobes, foamPatch, foamRadius, rainLife, rainSlope, rainSpan, ringLife, ringSlope, ringWave, waterHitsAt } from "../../client/core/render/water-rings.ts";
+import { BOOT, GRAVITY, KMAX, WaterRings, cavitySlope, foamLeft, foamLife, foamLobes, foamPatch, foamRadius, rainLife, rainSlope, rainSpan, ringLife, ringSlope, ringWave, waterHitsAt } from "../../client/core/render/water-rings.ts";
 import { WaterHitRing } from "../../client/core/water-hits.ts";
 
 /** The radius where the packet's share is most at age `t`, over water `depth` deep, seen finely. */
@@ -90,6 +90,17 @@ test("a foam patch is an uneven blotch: its outline wanders, its core is off the
   expect(foamLobes(78)).not.toEqual(lobes);
 });
 
+test("the impact depression closes and lifts the returning sheet", () => {
+  for (const size of [0.4, 1.7]) {
+    const t = Math.sqrt(size / GRAVITY), r = 0.45 * size;
+    expect(cavitySlope(r, 0, size, 1)).toBe(0);
+    expect(cavitySlope(r, 0.6 * t, size, 1)).toBeGreaterThan(0.2);
+    expect(cavitySlope(r, 2.1 * t, size, 1)).toBeLessThan(-0.1);
+    expect(cavitySlope(r, 3.1 * t, size, 1)).toBe(0);
+    expect(cavitySlope(2 * size, t, size, 1)).toBe(0);
+  }
+});
+
 test("drops land round a plunge for a second or so, inside 3 sizes, and stop after their time", () => {
   const size = 1.7, out = [0, 0];
   const count = (t: number, from = 0, to = 3.2): number => {
@@ -155,4 +166,19 @@ test("with no slots no hit is kept, and a hit read while none drew still shows w
   ring.push("plunge", 0, 0, 0, 200, 0, 0.4, 5, 0, 0, 1, 1);
   for (let now = 216; now < 3000; now += 16) rings.take(ring, now, 4);
   expect(rings.write(f, { x: 0, y: 2, z: 0 }, 3000, 4)).toBe(1);
+});
+
+
+test("foam moves from the first end of a car to the centre as it settles", () => {
+  const ring = new WaterHitRing(), rings = new WaterRings();
+  const f = new Float32Array(FRAME_FLOATS), eye = {x: 0, y: 2, z: 0};
+  rings.take(ring, 1000, 4);
+  const hit = ring.push("plunge", 0, 12, 0, 1000, 30, 1, 10, 0, 0, 7, 1);
+  hit.contactAspect = 2;
+  hit.contactLead = 1;
+  rings.take(ring, 1000, 4);
+  for (const [ms, z] of [[1000, 12], [1180, 11], [1400, 10]] as const) {
+    expect(rings.write(f, eye, ms, 4)).toBe(1);
+    expect(f[WATER_HITS_AT + 1]).toBeCloseTo(z);
+  }
 });

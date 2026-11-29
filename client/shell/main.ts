@@ -3,7 +3,7 @@ import type { ReportBuild } from "../../shared/report.ts";
 import { launchKey, readLaunch } from "../core/entry-state.ts";
 import { SETTLED_MS, backAddress, readComeback, readReady, waitKey, waitOut, type Comeback } from "../core/waiting.ts";
 import type { Ready } from "../../shared/ready.ts";
-import { SESSION_CREATING, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, RESULT_OK, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { SESSION_CREATING, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_OK, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 // Browser entry point. Each frame it asks the app what to draw, and hands the world to WebGL and the interface to the DOM binder.
 
 import { defaultLook } from "../../shared/anim/look.ts";
@@ -310,7 +310,31 @@ async function boot(): Promise<void> {
   const drivingCheck = checks ? new checks.ActivitySelfcheck(params) : null;
   const drive = drivingCheck?.vehicle?.data;
 
+  /**
+   * The server refused this page as of another build: its scripts are copies the browser kept. Those whose names stay
+   * the same from build to build are fetched afresh, past the kept copies, and the page is loaded again. Once in two
+   * minutes for a tab, so a page that is still refused says so and does not go round. Whether it is on its way.
+   */
+  let freshening = false;
+  const freshen = (): boolean => {
+    if (freshening) return true;
+    try {
+      if (Date.now() - Number(sessionStorage.getItem("snark.fresh") ?? 0) < 120_000) return false;
+      sessionStorage.setItem("snark.fresh", String(Date.now()));
+    } catch {
+      return false;
+    }
+    freshening = true;
+    void fetch("fixed.json", { cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+      .then((r) => (r.ok ? (r.json() as Promise<string[]>) : []))
+      .then((names) => Promise.all(names.filter((n) => typeof n === "string" && /^[\w.-]+$/.test(n)).map((n) => fetch(n, { cache: "reload" }).then((r) => r.arrayBuffer()).catch(() => null))))
+      .catch(() => null)
+      .then(() => location.reload());
+    return true;
+  };
+
   function showEntryProblem(){
+    if (session.closeReason === REJECT_VERSION) return void bootError(freshen() ? "This page was an older build. Loading the new one." : "This page is an older build than the server. Close the tab and open the game again.");
     bootError(createFailed ? "This spawn is unavailable. Choose another starting area."
       : session.closeReason === REJECT_PASSWORD ? "Incorrect server password."
       : session.closeReason === REJECT_SIGNIN ? "This server asks you to sign in first."
@@ -342,6 +366,8 @@ async function boot(): Promise<void> {
   if (bench) Object.assign(globalThis, { snarkWarm: () => ({ firstFrame, warmedAt: renderer.warmedAt, warmDraws: renderer.warmDraws, errors: renderer.errors, firsts }) });
   const frame = (now: number): void => {
     if(launch && (session.state==="closed" || createFailed)){showEntryProblem();return;}
+    // A page that came straight in, with no launch, is refused the same way.
+    if (session.state === "closed" && session.closeReason === REJECT_VERSION) freshen();
     if(launch && session.state==="active" && session.sessionState!==SESSION_CREATING){
       try {sessionStorage.setItem(entryKey,JSON.stringify({intent:"resume",password:launch.password,name:launch.name}));localStorage.setItem("snark.name",launch.name);localStorage.setItem("snark.played."+new URL("./",location.href).href,JSON.stringify({name:launch.name,time:Date.now()}));} catch {}
       launch=null;

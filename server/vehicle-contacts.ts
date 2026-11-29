@@ -1,5 +1,6 @@
 // Authoritative moving-vehicle contacts. Inputs select controls; only the server's
 // completed body sweeps can select a victim or submit damage to native Combat.
+import { movedAcross } from './place.ts';
 import type { CorpseImpact } from '../shared/anim/corpse.ts';
 import { ZONE_NONE } from '../shared/anim/human.ts';
 import { CHUNK_SIZE, TICK_DT } from '../shared/coords.ts';
@@ -428,6 +429,11 @@ export class VehicleContacts {
 
   private store(e: number, s: DynamicState, vehicle: boolean): void {
     const ents = this.ctx.world.ents, v = ents.vrow[e]!;
+    // A shove never sets what it meets, nor itself, across a shell that bars it: it stops where it was.
+    if (movedAcross(this.ctx.world, e, s.x, s.y, s.z)) {
+      [s.x, s.y, s.z] = [ents.x[e]!, ents.y[e]!, ents.z[e]!];
+      s.vx = s.vy = s.vz = 0;
+    }
     ents.setPosition(e, s.x, s.y, s.z);
     ents.vx[e] = Math.fround(s.vx); ents.vy[e] = Math.fround(s.vy); ents.vz[e] = Math.fround(s.vz);
     if (vehicle) {

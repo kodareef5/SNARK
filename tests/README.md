@@ -11,6 +11,7 @@ stays in its area.
 | Area | Holds |
 | --- | --- |
 | `agents` | Players that are programs: the agent and its tools, grunt, the cast |
+| `anim` | Clips and poses: the same bits in every engine, written as code or brought in |
 | `assets` | Packs, textures, the art tool, streaming and what the page stores |
 | `build` | Pieces: placing, joins, support, collapse, doors and boxes, upkeep |
 | `combat` | Weapons, shots, blows, buffs, damage |
@@ -21,6 +22,7 @@ stays in its area.
 | `net` | The wire, sessions, prediction under latency and loss |
 | `render` | The frame: what is drawn, lit, shadowed and left out, on every tier |
 | `server` | The tick, saves, settings, content packs, admin, clusters |
+| `sim` | Shared tables every engine must answer alike: fields |
 | `sound` | Sounds, music, voice |
 | `survivor` | A survivor's body: walking, swimming, gliding, vitals, death, emotes |
 | `tools` | The check, the build, the wiki, the device probe |

@@ -309,13 +309,10 @@ export class Cluster {
     return far <= ACT_REACH && Math.abs(e.y[c.ent]! - t.y[slot]!) <= ACT_REACH;
   }
 
-  /**
-   * The session's survivor leaves for world `to`. Returns why it cannot, or "" once it has gone: it is sealed in the folder, out
-   * of this world, and its ticket goes to the session once that is saved. Refused before anything moves where it can be known.
-   */
-  leave(c: Client, to: number): string {
+  /** Why the session's survivor may not leave for world `to` now, or "": every check of `leave` but a module's. */
+  whyNotLeave(c: Client, to: number): string {
     const ctx = this.ctx!;
-    const { records, items, rules, reg, persistence, tribes } = ctx;
+    const { records, items, rules, reg, persistence } = ctx;
     const rec = records.byPid.get(c.pid);
     if (!rec || c.ent < 0 || c.state !== SESSION_ALIVE || rec.dead) return "only a survivor in the world can travel";
     if (persistence.failing) return "this server cannot save just now, so nobody may leave it";
@@ -342,6 +339,23 @@ export class Cluster {
     if (held.size > 0 && !dest.items) return `${dest.name} takes no things from other servers: drop what you carry and try again`;
     const there = this.folder.names(to)?.get(rec.name);
     if (there !== undefined && there !== rec.pid) return `the name ${rec.name} belongs to another survivor on ${dest.name}`;
+    return "";
+  }
+
+  /**
+   * The session's survivor leaves for world `to`. Returns why it cannot, or "" once it has gone: it is sealed in the folder, out
+   * of this world, and its ticket goes to the session once that is saved. Refused before anything moves where it can be known.
+   */
+  leave(c: Client, to: number): string {
+    const ctx = this.ctx!;
+    const { records, tribes, reg, persistence, items } = ctx;
+    const no = this.whyNotLeave(c, to);
+    if (no !== "") return no;
+    const rec = records.byPid.get(c.pid)!;
+    const dest = this.folder.announcement(to)!;
+    const recs = this.carried(rec);
+    const held = new Map<number, number>();
+    for (const r of recs) items.held(r, held);
     const refused = ctx.bus.before(TRANSFER_OUT_EVENT, { op: "survivor", pid: rec.pid, what: rec.name });
     if (refused !== "") return refused;
 

@@ -1,4 +1,5 @@
 import type { BodyBlocking } from "./blocking.ts";
+import { bodyFields, type Fields } from "../shared/sim/fields.ts";
 import { LANE_ROW, type Lane } from "./lane.ts";
 import { IMPALE_SLOT } from "../shared/sim/seats.ts";
 import { creatureHold, stepCreature } from "../shared/sim/creature-actions.ts";
@@ -71,6 +72,8 @@ export class Creatures {
   private readonly world: ServerWorld;
   /** Bodies a creature cannot walk through (server/blocking.ts). */
   private readonly blocking: BodyBlocking;
+  /** The shells bodies may not cross (server/fields.ts). */
+  fieldTable: Fields | null = null;
   /** The tick's physics time (server/lane.ts): the creatures' steps are physics, their thinking and searching are not. */
   private readonly lane: Lane;
   private readonly records: Records;
@@ -181,16 +184,17 @@ export class Creatures {
   }
 
   /** Sets a CUE_ of `e`'s whole body, or with `layer` a LAYER_ over it, beginning now. */
-  cue(e: number, kind: number, layer: boolean): void {
+  /** `ago` ticks before now is its first, so a group cued at once is not in step. */
+  cue(e: number, kind: number, layer: boolean, ago = 0): void {
     const st = this.cues;
     const ents = this.world.ents;
     st.unpack(0, ents.cue[e]!);
     if (layer) {
       st.layer = kind;
-      st.layerStart = this.world.tick & 255;
+      st.layerStart = (this.world.tick - ago) & 255;
     } else {
       st.cue = kind;
-      st.cueStart = this.world.tick & 255;
+      st.cueStart = (this.world.tick - ago) & 255;
     }
     ents.cue[e] = st.packCue();
     this.world.history.cued(e);
@@ -407,9 +411,13 @@ export class Creatures {
       // It meets the bodies about it (server/blocking.ts), and gives way to every one a client predicts.
       // What it hunts or fights it presses into, as its reach is counted from its middle.
       world.blockers = this.blocking.around(e, b.x, b.y, b.z, p.radius, ents.team[e]!, true, mind.targetOf(e));
+      // A shell it does not pass it may not cross; a wild one passes none.
+      const fields = this.fieldTable;
+      world.fields = fields !== null && fields.rows > 0 ? bodyFields(fields, b.x, b.y, b.z, world.reg.bodyHeight[kind]!, world.reg.bodyRadius[kind]!, b.vx, b.vy, b.vz, world.tick, ents.team[e]!, null) : null;
       if (combat) stepCreature(world, b, 0, move, input.yaw, input.pitch, buttons, pressed, p, combat, TICK_DT, false);
       else stepBody(world, b, 0, move, input.yaw, input.pitch, buttons, p, TICK_DT);
       world.blockers = null;
+      world.fields = null;
       // The tactic chose a mirrored strike from the actual target bearing before the shared action began.
       if (previousAct === ACT_NONE && b.act === ACT_SWING && input.side >= 0) b.creatureSide = input.side;
       const landing = stepOut.landSpeed;

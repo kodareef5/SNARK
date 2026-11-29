@@ -39,6 +39,8 @@ export interface Tuning {
   /** Multipliers on spoil time and on fuel burn time. */
   readonly spoil?: number;
   readonly fuel?: number;
+  /** A station's own fuels' seconds, by the station's id and the fuel's id, before `fuel` multiplies them. */
+  readonly burns?: Readonly<Record<string, Readonly<Record<string, number>>>>;
   /** Multiplies the hits a node takes. */
   readonly nodeHits?: number;
   /** Seconds between a thruster car's boosts and between its flips (shared/sim/vehicle-thrusters.ts); 0 is none. */
@@ -216,6 +218,7 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
   const staminaOf = record<unknown>(t.staminaOf);
   const gains = record<unknown>(t.gains);
   const gainsOf = record<unknown>(t.gainsOf);
+  const burns = record<unknown>(t.burns);
   /** A base multiplier below 1e-6 is ignored, because no body can have a stat base of 0. */
   const curved = (curve: readonly [number, number, number], stat: string, g: Readonly<Record<string, unknown>>): readonly [number, number, number] => {
     const of = (part: string, least: number): number => {
@@ -324,9 +327,12 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
       // A road piece grips as its surface is tuned to.
       const grip = d.vehicleSurface && grips ? grips[d.vehicleSurface.id] : undefined;
       const surfaced: StructureDef = grip !== undefined && grip !== d.vehicleSurface!.grip ? { ...d, vehicleSurface: { ...d.vehicleSurface!, grip } } : d;
-      if (!surfaced.burns || fuel === 1) return surfaced;
+      const own = record<unknown>(Object.hasOwn(burns, d.id) ? burns[d.id] : undefined);
+      const timed = surfaced.burns?.some((b) => isNumber(own[b.item]));
+      if (!surfaced.burns || (fuel === 1 && !timed)) return surfaced;
       // A station's own fuel burns as much longer as every item's fuel does.
-      const out: StructureDef = { ...surfaced, burns: surfaced.burns.map((b) => ({ ...b, seconds: within(b.seconds * fuel, 0.05, MAX_BURN_SECONDS) })) };
+      const seconds = (b: { item: string; seconds: number }): number => (isNumber(own[b.item]) ? (own[b.item] as number) : b.seconds);
+      const out: StructureDef = { ...surfaced, burns: surfaced.burns.map((b) => ({ ...b, seconds: within(seconds(b) * fuel, 0.05, MAX_BURN_SECONDS) })) };
       return out;
     }
     if (d.type === "node") {

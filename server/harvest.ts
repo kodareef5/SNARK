@@ -1,6 +1,7 @@
 // The server keeps only the nodes that were touched: the hits each has left and, once it is used up, the tick it grows back.
 // That is saved per chunk, and clients are sent the used-up slots. Everything else about nodes comes from the map on both sides.
 
+import { keptClear } from "./keep-clear.ts";
 import type { CreatureHarvestFacet, ItemDef, NodeDef } from "../shared/content/defs.ts";
 import { stanceEye } from "../shared/sim/character.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
@@ -322,7 +323,8 @@ export class Harvest {
     const chunk = key >> 8;
     const index = key & 255;
     this.field.source.at(chunk, index, this.spot);
-    if ((!t.crushed && this.held(this.spot.x, this.spot.z, this.field.store.spread[this.spot.form]!)) || this.clearance.blocked(this.spot, t.crushed)) {
+    const reach = this.field.store.spread[this.spot.form]!;
+    if ((!t.crushed && this.held(this.spot.x, this.spot.z, reach)) || keptClear(this.world, this.spot.x, this.spot.z, reach) || this.clearance.blocked(this.spot, t.crushed)) {
       t.respawnAt = this.world.tick + RETRY_TICKS;
       this.deadlines.push(t.respawnAt, this.deadline, key, t.respawnAt);
       this.dirty.add(chunk);

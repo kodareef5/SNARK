@@ -32,8 +32,6 @@ export function materialsOf(asset: Asset): Material[] {
   const spec = asset.spec;
   if (spec.kind === "sky") return [{ name: "sky", id: `${asset.id}/sky`, spec: { base: spec.moon, regions: { mask: spec.low, mask2: spec.high }, data: true }, dir: asset.dir }];
   if (spec.kind === "water") return [{ name: "waves", id: `${asset.id}/waves`, spec: { regions: { mask: spec.long, mask2: spec.short }, data: true }, dir: asset.dir }];
-  // A flipbook's alpha is read, so it is stored as a cut-out's is.
-  if (spec.kind === "flipbook") return spec.books.map((b) => ({ name: b.name, id: `${asset.id}/${b.name}`, spec: { base: b.base, regions: { mask: b.mask, mask2: b.motion }, data: true, cutout: true }, dir: asset.dir }));
   if (spec.kind !== "creature" && spec.kind !== "pieces" && spec.kind !== "human-bodies") return [];
   // A creature's worn saddles and its saddled model name their materials as its body does, in the one list.
   const named: Readonly<Record<string, MaterialSpec>> = spec.kind === "creature" ? Object.assign({}, spec.materials, ...(spec.worn ?? []).map((w) => w.materials ?? {}), spec.saddled?.materials) : (spec.materials ?? {});
