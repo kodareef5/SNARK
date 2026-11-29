@@ -49,7 +49,7 @@ const TRACER_WIDE = 0.025;
 const HEAVY_WIDE = 1.6;
 /** Ticks a Tek lens gathers its glow before a bolt, metres across the glow at its full, and seconds a glow whose bolt never comes takes to fade. */
 export const CHARGE_TICKS = 18;
-export const CHARGE_MOST = 0.16;
+export const CHARGE_MOST = 0.42;
 const CHARGE_FADE = 0.2;
 const span = [0, 0];
 
