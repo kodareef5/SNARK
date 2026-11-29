@@ -1,5 +1,5 @@
 // How a survivor holds the rocket launcher (shared/anim/pose.ts): the pose set comes from the held item, which the
-// server and every client know, so a rifle is posed as it always was. Its reload passes its keys in order, its kick is
+// server and every client know, so a rifle keeps its own hold. Its reload passes its keys in order, its kick is
 // its own, and the places on the held launcher follow the prop bone it hangs on (client/core/render/characters.ts).
 
 import { expect, test } from "bun:test";
@@ -10,13 +10,13 @@ import "../../client/core/render/city-late.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { SOURCE_BODY, type ShotSource } from "../../client/core/emitters.ts";
 import { Pose, sampleClip, type Clip } from "../../shared/anim/clip.ts";
-import { B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_PROP_L, B_PROP_R, B_SHOULDER_R, B_UPPER_ARM_L, B_UPPER_ARM_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_PROP_L, B_PROP_R, B_SHOULDER_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { AnimState, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, humanPose } from "../../shared/anim/pose.ts";
 import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { wield } from "../../shared/anim/wield.ts";
 import { HELD_MUZZLE, HELD_ROUND, HELD_VENT } from "../../shared/content/kinds/weapons.ts";
 import { GEAR_COUNT, GEAR_HELD } from "../../shared/sim/entities.ts";
-import { ACT_COOL, ACT_EQUIP, ACT_NONE, ACT_RELOAD, HOLD_RIFLE, POSE_LAUNCHER, POSE_PLAIN } from "../../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_EQUIP, ACT_NONE, ACT_RELOAD, HOLD_RIFLE, POSE_LAUNCHER, POSE_PLAIN, POSE_SIGHTED } from "../../shared/sim/weapon.ts";
 import { coreAnim, corePack } from "../fixtures/pack.ts";
 import { coreRegistry, flatWorld } from "../fixtures/world.ts";
 
@@ -47,20 +47,21 @@ function as(p: Pose, bone: number, id: string): boolean {
 }
 const ARMS = [B_UPPER_ARM_R, B_LOWER_ARM_L, B_UPPER_ARM_L] as const;
 
-test("the launcher's pose is a tube on the shoulder, and a rifle's is as it was", () => {
-  expect([reg.holdPose[LAUNCHER], reg.holdPose[RIFLE]]).toEqual([POSE_LAUNCHER, POSE_PLAIN]);
+test("the launcher's pose is a tube on the shoulder, and a rifle's is its sighted hold", () => {
+  expect([reg.holdPose[LAUNCHER], reg.holdPose[RIFLE]]).toEqual([POSE_LAUNCHER, POSE_SIGHTED]);
   const tube = posed(LAUNCHER), rifle = posed(RIFLE);
   for (const bone of ARMS) {
     expect(as(tube, bone, "human/launcher_aimed")).toBe(true);
     expect(as(rifle, bone, "human/gun_aimed")).toBe(true);
     expect(as(tube, bone, "human/gun_aimed")).toBe(false);
   }
-  // A rifle's pose is the same bits whether or not its item is given, at rest, firing, loading and coming up.
+  // Sighting a rifle turns its upper chest alone, at rest, firing, loading and coming up.
+  const unchest = (p: Pose): number[] => [...p.rot].filter((_, k) => k >> 2 !== B_UPPER_CHEST);
   for (const [act, into] of [[ACT_NONE, 0], [ACT_COOL, 2], [ACT_RELOAD, 3], [ACT_EQUIP, 6]] as const) {
-    expect([...posed(RIFLE, act, into).rot]).toEqual([...posed(RIFLE, act, into, false).rot]);
+    expect(unchest(posed(RIFLE, act, into))).toEqual(unchest(posed(RIFLE, act, into, false)));
   }
-  // A launcher whose item is not given poses as a rifle: the word alone does not say which.
-  expect([...posed(LAUNCHER, ACT_NONE, 0, false).rot]).toEqual([...rifle.rot]);
+  // A launcher whose item is not given poses as a plain rifle hold: the word alone does not say which.
+  expect([...posed(LAUNCHER, ACT_NONE, 0, false).rot]).toEqual([...posed(RIFLE, ACT_NONE, 0, false).rot]);
   // Unpacking the word forgets the item.
   const st = new AnimState();
   wield(st, reg, LAUNCHER);
@@ -170,10 +171,11 @@ test("a held launcher's muzzle and vent follow the prop bone it hangs on", () =>
   const low = at(0, ACT_RELOAD, 70);
   expect(low.m[1]).toBeLessThan(1.4);
   expect(low.m[1]! - low.v[1]!).toBeGreaterThan(0.15);
-  // A rifle has no such places.
+  // A rifle has a muzzle and no vent.
   const rifle = drawn(RIFLE, 0);
   rifle.meshes();
-  expect(rifle.scene.characters.heldPoint(77, HELD_MUZZLE, [0, 0, 0])).toBe(false);
+  expect(rifle.scene.characters.heldPoint(77, HELD_MUZZLE, [0, 0, 0])).toBe(true);
+  expect(rifle.scene.characters.heldPoint(77, HELD_VENT, [0, 0, 0])).toBe(false);
 });
 
 test("the round is drawn in a loaded tube and in the hand, not in a tube just fired", () => {
