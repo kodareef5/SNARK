@@ -65,7 +65,7 @@ export interface RegionKinds {
 
 /** What regions read of a structure store. */
 export interface RegionRows {
-  readonly chunks: readonly ({ readonly kind: Uint16Array; readonly k0: Uint32Array | null; readonly k1: Uint32Array | null } | null)[];
+  readonly chunks: readonly ({ readonly high: number; readonly kind: Uint16Array; readonly fr: Uint32Array | null; readonly k0: Uint32Array | null; readonly k1: Uint32Array | null } | null)[];
   rowsOf(fr: number, out: { refs: Uint32Array }): number;
 }
 
@@ -76,6 +76,8 @@ interface Row {
 }
 
 const found = { refs: new Uint32Array(0) };
+const CELL_SPAN = 2 ** 21;
+const moved: number[] = [];
 const pose: LatticePose = { x: 0, y: 0, z: 0, yaw: 0, tw: 0 };
 const tuples = new Int32Array(16);
 const point = new Int32Array(2);
@@ -103,10 +105,20 @@ export class BaseRegions {
   rooms = 0;
   private readonly kinds: RegionKinds;
   private readonly rows = new Map<number, Row>();
+  /** Its rows by chunk, for a chunk's rows to be brought up to date alone. */
+  private readonly byChunk = new Map<number, Set<number>>();
   private readonly breaches = new Map<string, Row & { ref: number }>();
   private breachNext = 1;
-  /** Per piece in a room, its rooms: the first plus 1, and the second plus 1 shifted up 16; a piece not here is shell. */
+  /**
+   * Per piece not touching outside air, the air cells its sides (or its middle) stand in: the first plus 1, and the
+   * second plus 1 times CELL_SPAN. Cells stand from one flood to the next unless it rebuilt them, and their rooms are
+   * looked up as asked, so a flood that only moved rooms tags again only the pieces beside what moved.
+   */
   private readonly tags = new Map<number, number>();
+  /** Pieces come since the last flood, to be tagged; and the apertures and leaves among the rows. */
+  private readonly fresh = new Set<number>();
+  private readonly apertures = new Set<number>();
+  private readonly leaves = new Map<string, number>();
   /** The faces with room air, by bucket: each a polygon in metres and its cells. */
   private polys = new Float64Array(0);
   private faceCorners = new Uint8Array(0);
@@ -122,6 +134,11 @@ export class BaseRegions {
   /** Pieces the frame has as rows, keyed. */
   get pieces(): number {
     return this.rows.size;
+  }
+
+  /** Whether it has rows in `chunk`. */
+  holds(chunk: number): boolean {
+    return (this.byChunk.get(chunk)?.size ?? 0) > 0;
   }
 
   get breachCount(): number {
@@ -144,7 +161,7 @@ export class BaseRegions {
       seen.add(ref);
       const had = this.rows.get(ref);
       if (had && had.kind === kind && had.k0 === k0 && had.k1 === k1) continue;
-      if (had) this.enc.remove(had.kind, had.k0, had.k1, ref);
+      if (had) this.went(ref, had);
       this.came(ref, kind, k0, k1);
       changed = true;
     }
@@ -157,9 +174,44 @@ export class BaseRegions {
     return changed;
   }
 
+  /** As `sync`, for the rows of one chunk alone: a chunk whose pieces changed. */
+  syncChunk(store: RegionRows, chunk: number): boolean {
+    const t = store.chunks[chunk], gid = this.frame.gid, mine = this.byChunk.get(chunk);
+    let changed = false;
+    const seen = new Set<number>();
+    if (t && t.fr && t.k0 && t.k1) {
+      for (let s = 0; s < t.high; s++) {
+        if (t.kind[s] === 0 || t.fr[s] !== gid) continue;
+        const ref = chunk * 65536 + s, kind = t.kind[s]!, k0 = t.k0[s]!, k1 = t.k1[s]!;
+        seen.add(ref);
+        const had = this.rows.get(ref);
+        if (had && had.kind === kind && had.k0 === k0 && had.k1 === k1) continue;
+        if (had) this.went(ref, had);
+        this.came(ref, kind, k0, k1);
+        changed = true;
+      }
+    }
+    for (const ref of mine ?? []) {
+      if (seen.has(ref)) continue;
+      this.went(ref, this.rows.get(ref)!);
+      changed = true;
+    }
+    if (changed) this.flooding = true;
+    return changed;
+  }
+
   private came(ref: number, kind: number, k0: number, k1: number): void {
     this.rows.set(ref, { kind, k0, k1 });
+    const chunk = Math.floor(ref / 65536);
+    let mine = this.byChunk.get(chunk);
+    if (!mine) this.byChunk.set(chunk, (mine = new Set()));
+    mine.add(ref);
     this.enc.add(kind, k0, k1, ref);
+    this.fresh.add(ref);
+    const f = this.kinds.forms.def[kind];
+    if (f?.closes === "window" || f?.closes === "doorway") this.apertures.add(ref);
+    else this.apertures.delete(ref);
+    if (f?.layer === "leaf" && f.closes === "full") this.leaves.set(placeOf(k0, k1), ref);
     // A piece set where a breach is closes it.
     const at = placeOf(k0, k1), breach = this.breaches.get(at);
     if (breach && this.closes(kind)) {
@@ -170,7 +222,13 @@ export class BaseRegions {
 
   private went(ref: number, row: Row): void {
     this.rows.delete(ref);
+    this.byChunk.get(Math.floor(ref / 65536))?.delete(ref);
     this.enc.remove(row.kind, row.k0, row.k1, ref);
+    this.tags.delete(ref);
+    this.fresh.delete(ref);
+    this.apertures.delete(ref);
+    const place = placeOf(row.k0, row.k1);
+    if (this.leaves.get(place) === ref) this.leaves.delete(place);
     if (!this.closes(row.kind)) return;
     const at = placeOf(row.k0, row.k1);
     if (this.breaches.has(at)) return;
@@ -199,24 +257,31 @@ export class BaseRegions {
     if (!this.enc.flood(limit)) return false;
     this.flooding = false;
     this.rooms = this.enc.found.rooms;
-    this.index();
+    const whole = this.enc.rebuilt || this.version === 0;
+    if (whole) this.index();
     this.findPortals();
-    this.tagPieces();
+    this.tagPieces(whole);
     this.version++;
     return true;
   }
 
   /** The room at (x, y, z) metres, or OUTSIDE. */
   roomAt(x: number, y: number, z: number): number {
+    const c = this.cellAt(x, y, z);
+    return c < 0 ? OUTSIDE : this.enc.found.room[c]!;
+  }
+
+  /** The air cell at (x, y, z) metres, or -1. */
+  cellAt(x: number, y: number, z: number): number {
     const list = this.buckets.get(this.bucket(Math.floor(x / BUCKET), Math.floor(z / BUCKET)));
-    if (!list) return OUTSIDE;
+    if (!list) return -1;
     const w = this.enc.found, f = this.frame, level = (y * STRUCT_UNITS - f.oy) / ((STRUCT_UNITS * 3) / 4);
     for (const g of list) {
       if (!inside(this.polys, g * 8, this.faceCorners[g]!, x, z)) continue;
       const first = w.first[g]!;
-      for (let c = first; c >= 0 && c < first + w.count[g]!; c++) if (level >= w.lo[c]! && level < w.hi[c]!) return w.room[c]!;
+      for (let c = first; c >= 0 && c < first + w.count[g]!; c++) if (level >= w.lo[c]! && level < w.hi[c]!) return c;
     }
-    return OUTSIDE;
+    return -1;
   }
 
   /** The rooms piece `ref` belongs to, into `out`: none for shell. */
@@ -224,14 +289,17 @@ export class BaseRegions {
     out.length = 0;
     const tag = this.tags.get(ref);
     if (tag === undefined) return out;
-    if ((tag & 0xffff) !== 0) out.push((tag & 0xffff) - 1);
-    if (tag >>> 16 !== 0) out.push((tag >>> 16) - 1);
+    const room = this.enc.found.room, a = (tag % CELL_SPAN) - 1, b = Math.floor(tag / CELL_SPAN) - 1;
+    if (a >= 0 && room[a]! >= 0) out.push(room[a]!);
+    if (b >= 0 && room[b]! >= 0 && room[b] !== room[a]) out.push(room[b]!);
     return out;
   }
 
+  private readonly scratch: number[] = [];
+
   /** Whether piece `ref` is shell: outside air touches it, or it is in no room. */
   shell(ref: number): boolean {
-    return !this.tags.has(ref);
+    return this.roomsOf(ref, this.scratch).length === 0;
   }
 
   private bucket(i: number, j: number): number {
@@ -247,10 +315,7 @@ export class BaseRegions {
       this.faceCorners = new Uint8Array(w.faces);
     }
     for (let g = 0; g < w.faces; g++) {
-      const first = w.first[g]!;
-      let any = false;
-      for (let c = first; c >= 0 && c < first + w.count[g]! && !any; c++) any = w.room[c]! >= 0;
-      if (!any) continue;
+      if (w.first[g]! < 0) continue;
       const n = this.enc.faceCorners(g, tuples);
       this.faceCorners[g] = n;
       let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -285,11 +350,7 @@ export class BaseRegions {
   private findPortals(): void {
     const forms = this.kinds.forms, out: Portal[] = [];
     // A doorway is open while no leaf that shuts it fully hangs in its place.
-    const shutAt = new Set<string>();
-    for (const row of this.rows.values()) {
-      const f = forms.def[row.kind];
-      if (f?.layer === "leaf" && f.closes === "full") shutAt.add(placeOf(row.k0, row.k1));
-    }
+    const shutAt = this.leaves;
     const add = (ref: number, row: Row, breach: boolean): void => {
       const f = forms.def[row.kind];
       if (!f) return;
@@ -307,34 +368,44 @@ export class BaseRegions {
       const open = what !== PORTAL_DOOR && what !== PORTAL_HATCH ? true : !shutAt.has(placeOf(row.k0, row.k1));
       out.push({ ref, kind: row.kind, what, open, cx: p.x, cy: p.y, cz: p.z, ux, uy, uz, vx, vy, vz, hu: hx, hv: flat ? hz : hy, nx, ny, nz, front, back });
     };
-    for (const [ref, row] of this.rows) add(ref, row, false);
+    for (const ref of this.apertures) add(ref, this.rows.get(ref)!, false);
     for (const b of this.breaches.values()) add(b.ref, b, true);
     this.portals = out;
   }
 
-  /** Each piece's rooms: none where outside air touches it, else those its sides, or its middle, stand in. */
-  private tagPieces(): void {
-    const forms = this.kinds.forms;
-    this.tags.clear();
-    if (this.rooms === 0) return;
-    for (const [ref, row] of this.rows) {
-      if (this.enc.borders(row.kind, row.k0, row.k1)) continue;
-      const f = forms.def[row.kind];
-      const p = this.place(row.kind, row.k0, row.k1);
-      let a = OUTSIDE, b = OUTSIDE;
-      if (keyCls(row.k0) === CLS_EDGE) {
-        a = this.roomAt(p.x + p.nx * PROBE_SIDE, p.y + 0.2, p.z + p.nz * PROBE_SIDE);
-        b = this.roomAt(p.x - p.nx * PROBE_SIDE, p.y + 0.2, p.z - p.nz * PROBE_SIDE);
-      } else if (f?.layer === "slab") {
-        a = this.roomAt(p.x, p.y + PROBE_SLAB, p.z);
-        b = this.roomAt(p.x, p.y - PROBE_SLAB, p.z);
-      } else a = this.roomAt(p.x, p.y + 0.2, p.z);
-      // A piece with outside air on a side, or none found, is shell: an error toward seen.
-      if (a === OUTSIDE && b === OUTSIDE) continue;
-      if ((a === OUTSIDE || b === OUTSIDE) && keyCls(row.k0) === CLS_EDGE) continue;
-      if (a === OUTSIDE) [a, b] = [b, OUTSIDE];
-      if (b === a) b = OUTSIDE;
-      this.tags.set(ref, (a + 1) | ((b + 1) << 16));
+  /**
+   * Tags each piece with the air cells its sides, or its middle, stand in: every piece where the flood rebuilt its
+   * cells, else those come since and those beside air that moved. A piece outside air touches is not tagged: shell.
+   */
+  private tagPieces(whole: boolean): void {
+    if (whole) {
+      this.tags.clear();
+      for (const ref of this.rows.keys()) this.tag(ref);
+    } else {
+      moved.length = 0;
+      this.enc.movedRefs(moved);
+      for (const ref of moved) if (this.rows.has(ref)) this.tag(ref);
+      for (const ref of this.fresh) this.tag(ref);
     }
+    this.fresh.clear();
+  }
+
+  private tag(ref: number): void {
+    const row = this.rows.get(ref)!, f = this.kinds.forms.def[row.kind];
+    this.tags.delete(ref);
+    if (this.enc.borders(row.kind, row.k0, row.k1)) return;
+    const p = this.place(row.kind, row.k0, row.k1);
+    let a = -1, b = -1;
+    if (keyCls(row.k0) === CLS_EDGE) {
+      a = this.cellAt(p.x + p.nx * PROBE_SIDE, p.y + 0.2, p.z + p.nz * PROBE_SIDE);
+      b = this.cellAt(p.x - p.nx * PROBE_SIDE, p.y + 0.2, p.z - p.nz * PROBE_SIDE);
+      // A side with no air cell is outside: an error toward seen.
+      if (a < 0 || b < 0) return;
+    } else if (f?.layer === "slab") {
+      a = this.cellAt(p.x, p.y + PROBE_SLAB, p.z);
+      b = this.cellAt(p.x, p.y - PROBE_SLAB, p.z);
+    } else a = this.cellAt(p.x, p.y + 0.2, p.z);
+    if (a < 0 && b < 0) return;
+    this.tags.set(ref, a + 1 + (b + 1) * CELL_SPAN);
   }
 }
