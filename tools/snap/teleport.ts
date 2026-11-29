@@ -66,9 +66,8 @@ function setUp(view: ProvingView): { pass: TeleportPass; shows: Shows } {
   m.op = TP_GO;
   m.went.push(...BODIES.filter((b) => b.listed).sort((a, b) => a.id - b.id).map((b) => b.goes));
   shows.read(m, AT);
-  const pass = new TeleportPass(view.scene.assets, view.reg, shows);
+  const pass = new TeleportPass(shows);
   view.scene.teleportPass = pass;
-  view.scene.characters.stretch = pass.stretchRows;
   return { pass, shows };
 }
 
@@ -118,14 +117,14 @@ export function teleportSheet(view: ProvingView, w: number, h: number, moments: 
       while (t < AT + u - 1e-6) {
         t = Math.min(AT + u, t + 1);
         scene.now += 1000 / 30;
-        remote.tick = pass.tick = pass.ownTick = t;
+        remote.tick = pass.tick = t;
         place(view, t);
         raster.take(scene.build(cam, remote));
       }
       raster.render(scene.packet);
       for (let py = 0; py < h; py++) pixels.set(raster.color.subarray(py * w * 4, (py + 1) * w * 4), ((r * h + py) * W + col * w) * 4);
       label(pixels, W, u === 0 ? "T" : u < 0 ? `T${u}` : `T+${u}`, col * w + 6, r * h + 6);
-      lines.push(`${row.name} T${u >= 0 ? "+" : ""}${u}: ${pass.cards.count} cards, ${pass.particles} particles, ${pass.flashing} flashes`);
+      lines.push(`${row.name} T${u >= 0 ? "+" : ""}${u}: ${pass.cards.count} cards`);
     });
     label(pixels, W, `${row.name}, ${scene.assets.tier.name}`, 6, (r + 1) * h - 22);
   });
@@ -236,7 +235,7 @@ export function teleportReal(arg: (name: string) => string | undefined): void {
       for (let py = 0; py < h; py++) pixels.set(raster.color.subarray(py * w * 4, (py + 1) * w * 4), ((k * h + py) * W + col * w) * 4);
       label(pixels, W, u === 0 ? "T" : u < 0 ? `T${u}` : `T+${u}`, col * w + 6, k * h + 6);
       const pass = view.app.scene?.teleportPass;
-      lines.push(`${r.name} T${u >= 0 ? "+" : ""}${u} (shown ${shown.toFixed(1)}): ${pass?.cards.count ?? 0} cards, ${pass?.particles ?? 0} particles, ${pass?.flashing ?? 0} flashes, ${view.packet.drawCount} draws`);
+      lines.push(`${r.name} T${u >= 0 ? "+" : ""}${u} (shown ${shown.toFixed(1)}): ${pass?.cards.count ?? 0} cards, ${view.packet.drawCount} draws`);
     });
   }
   rows.forEach((r, k) => label(pixels, W, `${r.name}, ${tier}`, 6, (k + 1) * h - 22));

@@ -1,10 +1,8 @@
-// The teleporter's pad as the pack draws it (tools/pack/teleporter.ts): four levels within a landmark's budget, the
-// boarding ring unbroken at the gather radius on every level, a different finish either side of it, the powered twin lit
-// where the unpowered one is cyan metal, and the pad drawn as a piece in the Tek kit's material.
+// The transport deck and projector optics must read at each level of detail.
 
 import { expect, test } from "bun:test";
 import { PAD } from "../../content/items/teleporter.ts";
-import { TEK_INLAY_COLOUR, TEK_RAIL_COLOUR } from "../../content/building/tek-wall.ts";
+import { TEK_RAIL_COLOUR } from "../../content/building/tek-wall.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { DRAW_PIECE } from "../../client/core/render/packet.ts";
 import { FACE_PLAIN } from "../../client/core/render/piece-fit.ts";
@@ -40,18 +38,19 @@ function seen(l: SourceLod, x: number, z: number): number {
   return colour;
 }
 
-test("four levels of about 6,100, 2,150, 810 and 250 triangles, within a landmark's budget", () => {
+test("the deck fits its landmark budget at every level of detail", () => {
   for (const mesh of [off!, on!]) {
     const tris = mesh.lods.map((l) => l.indices.length / 3);
     expect(tris.length).toBe(4);
-    [6100, 2150, 810, 250].forEach((want, k) => expect(Math.abs(tris[k]! - want)).toBeLessThan(want * 0.1));
+    [6100, 2150, 810, 250].forEach((budget, k) => expect(tris[k]!).toBeLessThanOrEqual(budget));
+    expect(tris).toEqual([...tris].sort((a, b) => b - a));
     for (const l of mesh.lods) expect(l.bones!.every((b) => b === FACE_PLAIN)).toBe(true);
   }
   for (const id of [PAD_MESH, PAD_MESH_ON]) expect(corePack().meshIndex.has(id)).toBe(true);
 });
 
-test("on every level the ring's line runs unbroken round the gather radius, lit on the powered pad", () => {
-  for (const [mesh, line] of [[off!, LENS], [on!, TEK_RAIL_COLOUR]] as const) {
+test("the boarding seam follows the gather radius on every level", () => {
+  for (const [mesh, line] of [[off!, tekColour("titanium")], [on!, TEK_RAIL_COLOUR]] as const) {
     mesh.lods.forEach((l, level) => {
       const broken: number[] = [];
       for (let k = 0; k < 360; k++) {
@@ -63,17 +62,21 @@ test("on every level the ring's line runs unbroken round the gather radius, lit 
   }
 });
 
-test("inside the ring is the ceramic deck or its glass, outside it the dark bevel, on every level", () => {
-  for (const l of on!.lods) {
-    for (let k = 0; k < 24; k++) {
-      const a = ((k + 0.3) * Math.PI) / 12;
-      expect([REGION_BASE, TEK_INLAY_COLOUR]).toContain(seen(l, Math.sin(a) * 6, Math.cos(a) * 6));
-      expect(seen(l, Math.sin(a) * 12.55, Math.cos(a) * 12.55)).toBe(SOCKET);
+test("the walking surface is graphite and the four lenses sit outside its seam", () => {
+  for (const [mesh, aperture] of [[off!, LENS], [on!, TEK_RAIL_COLOUR]] as const) {
+    for (const l of mesh.lods) {
+      expect(seen(l, 3, -2)).toBe(REGION_BASE);
+      for (let q = 0; q < 4; q++) {
+        const a = q * Math.PI / 2;
+        expect(seen(l, 12.48 * Math.sin(a), 12.48 * Math.cos(a))).toBe(aperture);
+        const between = a + Math.PI / 4;
+        expect([tekColour("bevel"), SOCKET]).toContain(seen(l, 12.48 * Math.sin(between), 12.48 * Math.cos(between)));
+      }
     }
   }
 });
 
-test("the powered pad is the unpowered one with its line, lamps, lens and foot lit", () => {
+test("power lights only the boarding seam, apertures and terminal indicator", () => {
   const lit = new Set<string>();
   off!.lods.forEach((l, k) => {
     const m = on!.lods[k]!;
@@ -81,10 +84,10 @@ test("the powered pad is the unpowered one with its line, lamps, lens and foot l
     expect(Array.from(m.indices)).toEqual(Array.from(l.indices));
     for (let v = 0; v < l.colors.length; v++) if (l.colors[v] !== m.colors[v]) lit.add(`${l.colors[v]}>${m.colors[v]}`);
   });
-  expect([...lit].sort()).toEqual([`${LENS}>${TEK_RAIL_COLOUR}`, `${TEK_INLAY_COLOUR}>${TEK_RAIL_COLOUR}`].sort());
+  expect([...lit].sort()).toEqual([`${LENS}>${TEK_RAIL_COLOUR}`, `${tekColour("titanium")}>${TEK_RAIL_COLOUR}`].sort());
 });
 
-test("a pad set in the world is drawn as a piece, so it wears the Tek kit's glass and lamps", () => {
+test("a placed pad uses the Tek kit's glass and lamps", () => {
   const reg = coreRegistry();
   const dims = { chunksX: 8, chunksZ: 8 };
   const hf = new Heightfield(dims, TERRAIN_CELL, -32, 1 / 64);

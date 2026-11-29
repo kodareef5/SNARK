@@ -2,12 +2,12 @@
 // lock sounds at both; at the move the near pad whooshes and the far one thumps; a cancel for a blocked far pad is heard
 // refused at the near one. At most three voices an end: the hum, and one of the others over it.
 
-import { TP_LOCK_TICKS, TP_LOOK_PLAIN, TP_WHY_BLOCKED, TP_WHY_REFUSED, type TeleportEnd } from "../../../shared/net/teleport.ts";
+import { TP_LOCK_TICKS, TP_LOOK_PAD, TP_LOOK_PLAIN, TP_WHY_BLOCKED, TP_WHY_REFUSED, type TeleportEnd } from "../../../shared/net/teleport.ts";
 import { cueKey } from "../../../shared/sound/cues.ts";
 import type { Hear } from "../sound/bodies.ts";
 import type { Ear } from "../sound/mixer.ts";
 import type { OwnedLoop, SoundProducer } from "../sound/sounds.ts";
-import type { Show, Shows } from "./show.ts";
+import { ARRIVAL_TICKS, type Show, type Shows } from "./show.ts";
 
 const K = {
   hum: cueKey("teleport/hum"),
@@ -28,6 +28,7 @@ export const HEARD_MOVE = 2;
 export const HEARD_CANCEL = 4;
 export const HEARD_SEEN = 8;
 export const HEARD_HUM = 16;
+const HEARD_ARRIVAL = 32;
 
 export class TeleportHearing implements SoundProducer {
   private readonly from: { readonly shows: Shows; readonly tick: number };
@@ -46,9 +47,10 @@ export class TeleportHearing implements SoundProducer {
         continue;
       }
       const u = tick - s.at;
+      const landing = s.look === TP_LOOK_PAD ? ARRIVAL_TICKS : 0;
       if (!(s.heard & HEARD_SEEN)) {
         // Told of it late: what has passed is not heard now.
-        s.heard |= HEARD_SEEN | (u >= -TP_LOCK_TICKS ? HEARD_LOCK : 0) | (u > 2 ? HEARD_MOVE : 0);
+        s.heard |= HEARD_SEEN | (u >= -TP_LOCK_TICKS ? HEARD_LOCK : 0) | (u > 2 ? HEARD_MOVE : 0) | (u > landing + 2 ? HEARD_ARRIVAL : 0);
       }
       const charging = s.look !== TP_LOOK_PLAIN && s.cancelAt < 0 && s.charge > 0 && u >= -s.charge && u < 0;
       const q = charging ? (u + s.charge) / s.charge : 0;
@@ -69,7 +71,10 @@ export class TeleportHearing implements SoundProducer {
         s.heard |= HEARD_MOVE;
         // An admin's move is one cue, where the body comes.
         if (s.leaves && s.look !== TP_LOOK_PLAIN) at(hear, who, K.out, s.from);
-        if (s.arrives) at(hear, who, K.in, s.to);
+      }
+      if (!(s.heard & HEARD_ARRIVAL) && s.arrives && u >= landing) {
+        s.heard |= HEARD_ARRIVAL;
+        at(hear, who, K.in, s.to);
       }
     }
   }

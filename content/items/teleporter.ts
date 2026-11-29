@@ -59,12 +59,12 @@ function shape(id: string): ShapeDef {
 function pads(): StructureDef[] {
   const s = shape("core:shape_teleporter_large");
   const both = {
-    type: "structure", class: "station", shape: s.id, half: shapeHalf(s.boxes, s.hulls), hp: 15000, material: "core:mat_metal", made: "tek_field", decayDays: 16,
+    type: "structure", class: "station", shape: s.id, half: shapeHalf(s.boxes, s.hulls), hp: 15000, material: "core:mat_metal", made: "tek_field", decayDays: 16, color: 230,
     device: { use: "Teleport", clear: { radius: PAD.radius, height: 12, floor: PAD_FLOOR } },
   } as const;
   return [
-    { ...both, id: "core:teleporter_large", mesh: "core:teleporter_pad", color: 88 },
-    { ...both, id: "core:teleporter_large_on", mesh: "core:teleporter_pad_on", color: 88 },
+    { ...both, id: "core:teleporter_large", mesh: "core:teleporter_pad" },
+    { ...both, id: "core:teleporter_large_on", mesh: "core:teleporter_pad_on" },
   ];
 }
 

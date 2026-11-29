@@ -315,9 +315,9 @@ interface BodyKind {
  * the skin zones its bodies leave undrawn, a bit each (shared/anim/skin-zones.ts), 0 for none. `made` is the slot of the
  * made head (faces.ts) its bodies draw in place of the level's own, 0 for none.
  */
-export type DrawFn = (mesh: number, lod: number, first: number, count: number, flags: number, layer: number, standIn: number, hide: number, made: number) => void;
+export type DrawFn = (mesh: number, lod: number, first: number, count: number, flags: number, layer: number, standIn: number, hide: number, made: number, sweep?: number) => void;
 /** Puts instances into the shadow caster list for `cascades`, a bit each. `lod` is the level the view would draw them at. */
-export type CastFn = (mesh: number, lod: number, first: number, count: number, flags: number, cascades: number, standIn: number) => void;
+export type CastFn = (mesh: number, lod: number, first: number, count: number, flags: number, cascades: number, standIn: number, sweep?: number) => void;
 
 /** What a body's shadow takes, while the sun casts: the cascades a body within `radius` of a camera-relative point can shade, and those a mesh is large enough for. */
 export interface BodyShadows {
@@ -503,8 +503,8 @@ export class Characters {
   ownRounds = -1;
   /** The viewer’s body in either camera mode. */
   ownBodyId = -1;
-  /** A teleport's squash and stretch of the rows from `from` that body `id` wrote about its feet at (x, y, z), camera-relative. */
-  stretch: ((p: FramePacket, id: number, from: number, x: number, y: number, z: number) => void) | null = null;
+  /** Each active transfer groups travellers by the plane cutting their meshes and shadows. */
+  sweep: { group(id: number, x: number, y: number, z: number): number; readonly heights: Float32Array } | null = null;
   /** The meshes of a glider's two wings, -1 for one not there, or null where no glider has any. */
   private wings: { right: number; left: number } | null;
   /** 1 for each content index that is a saddle. */
@@ -528,7 +528,7 @@ export class Characters {
   private readonly seatPlace = new Float64Array(3);
   private readonly seating: { role: MountMotionRole; tick: number; startTick: number; durationTicks: number; steering: number | undefined; upper: Pose | undefined } = { role: "ride", tick: 0, startTick: 0, durationTicks: 1, steering: undefined, upper: undefined };
   /** What the meshes of the survivor being added share (queuePart). `stand` is its stand-in's first bone, or -1 posed. */
-  private readonly part = { lod: 0, far: 0, stand: -1, first: 0, color: 0, id: 0, own: false, casts: 0, rest: null as Float32Array | null, made: 0 };
+  private readonly part = { lod: 0, far: 0, stand: -1, first: 0, color: 0, id: 0, own: false, casts: 0, rest: null as Float32Array | null, made: 0, sweep: 0 };
   /** The level each slot of the survivor being added is drawn at: its body's level, or the next where the tier's finestBodies leave it out. */
   private readonly slotLod = new Uint8Array(SLOT_COUNT);
   /** The frame each survivor last drew a slot at its finest level, by its id, which keeps its place in the near ranks (finestKept). */
@@ -1537,7 +1537,9 @@ export class Characters {
     if (!unseen) this.assets.wantTextured(mesh, lod, far);
     if (!unseen && c.clips >= 0) this.assets.wantClips(c.clips);
     const shown = layer > 0 && this.assets.wantLayers(mesh, lod, far) ? layer + (c.wear ? wearOf(colors, colorAt, c.wear) * WEAR_KEY : 0) : 0;
-    const key = this.keyOf(mesh * this.levels + lod, shown, stand, 0, unseen ? 0 : this.glowing(id, y, c.anim.rig.reach * size));
+    const sweep = this.sweep?.group(id, x, y, z) ?? 0;
+    const effect = sweep ? -sweep : unseen ? 0 : this.glowing(id, y, c.anim.rig.reach * size);
+    const key = this.keyOf(mesh * this.levels + lod, shown, stand, 0, effect);
     this.key[n] = key < 0 ? 0 : key;
     this.firstBone[n] = first;
     this.region0[n] = c.flatColors?.[0] ? 0 : c.color;
@@ -1596,7 +1598,7 @@ export class Characters {
     const n = this.count++;
     const level = Math.min(lod, this.assets.table.error[mesh]!.length - 1);
     if (this.near[body] !== CASTS) this.assets.wantTextured(mesh, level, Math.sqrt(x * x + y * y + z * z) / size);
-    const key = this.keyOf(mesh * this.levels + level, 0, stand);
+    const key = this.keyOf(mesh * this.levels + level, 0, stand, 0, -(this.sweep?.group(this.id[body]!, x, y, z) ?? 0));
     this.key[n] = key < 0 ? 0 : key;
     this.firstBone[n] = this.firstBone[body]!;
     this.region0[n] = this.region0[body]!;
@@ -1973,12 +1975,7 @@ export class Characters {
    */
   add(p: FramePacket, kind: number, x: number, y: number, z: number, yaw: number, st: AnimState, tick: number, look: Uint8Array | null, lookAt: number, colors: Uint8Array, colorAt: number, gear: Uint16Array | null, gearAt: number, id: number, own: boolean, headless: boolean, size = 1, rigid = false, unseen = false, seat: Float64Array | null = null, seatAt = 0, vehicle?: VehicleRenderPose, vehicleSeat?: VehicleSeatPose, steers = true, impaled = false, rider?: RiderFit, rank = -1): boolean {
     const creature = this.creatures[kind];
-    if (creature) {
-      const from = p.boneCount;
-      const drawn = this.addCreature(p, kind, creature, x, y, z, yaw, st, tick, colors, colorAt, gear, gearAt, id, size, rigid, unseen, vehicle);
-      if (drawn) this.stretch?.(p, id, from, x, y, z);
-      return drawn;
-    }
+    if (creature) return this.addCreature(p, kind, creature, x, y, z, yaw, st, tick, colors, colorAt, gear, gearAt, id, size, rigid, unseen, vehicle);
     const k = this.kinds[kind];
     if (!k) return false;
     // An enclosed passenger must retain a seated pose even under the distant-body budget.
@@ -2120,7 +2117,6 @@ export class Characters {
         this.palms.set(id, at);
       }
     }
-    this.stretch?.(p, id, first, x, y, z);
     // The viewer's own body is as fine as the tier draws anything.
     const far = own ? 0 : Math.sqrt(x * x + y * y + z * z);
     // A tier that draws bodies flat starts at the first level every part has flat.
@@ -2145,6 +2141,7 @@ export class Characters {
     part.far = far;
     part.stand = stand;
     part.first = first;
+    part.sweep = -(this.sweep?.group(id, x, y, z) ?? 0);
     part.color = k.color;
     part.id = id;
     part.own = own;
@@ -2469,7 +2466,7 @@ export class Characters {
     }
     const n = this.count++;
     if (!only) this.assets.wantTextured(m, part.lod, part.far);
-    const key = this.keyOf(m * this.levels + part.lod, 0, part.stand, only ? 0 : hide, 0, only ? 0 : part.made);
+    const key = this.keyOf(m * this.levels + part.lod, 0, part.stand, only ? 0 : hide, part.sweep, only ? 0 : part.made);
     this.key[n] = key < 0 ? 0 : key;
     this.firstBone[n] = part.first;
     this.region0[n] = part.color;
@@ -2615,13 +2612,14 @@ export class Characters {
       const f = (stand >= 0 ? flags | DRAW_ONE_BONE : flags) | (this.heatView ? (this.meshHeat.get(mesh) ?? HEAT_WARM) << DRAW_HEAT_SHIFT : 0) | (printed[k] === 1 ? DRAW_PRINTED : 0);
       printed[k] = 0;
       this.glowNow = x < 0 ? 0 : this.extra[x + 4]!;
-      draw?.(mesh, lod, total, counts[k]!, f, x < 0 ? 0 : this.extra[x + 1]!, stand < 0 ? 0 : stand, x < 0 ? 0 : this.extra[x + 3]!, x < 0 ? 0 : this.extra[x + 5]!);
+      const sweep = this.glowNow < 0 ? this.sweep!.heights[-this.glowNow] : undefined;
+      draw?.(mesh, lod, total, counts[k]!, f, x < 0 ? 0 : this.extra[x + 1]!, stand < 0 ? 0 : stand, x < 0 ? 0 : this.extra[x + 3]!, x < 0 ? 0 : this.extra[x + 5]!, sweep);
       this.glowNow = 0;
       if (byMask) {
         for (let m = 0, at = total; m < MASKS; m++) {
           const n = byMask[k * MASKS + m]!;
           this.maskCursor[k * MASKS + m] = at;
-          if (n > 0 && m > 0) cast!(mesh, lod, at, n, f, m, stand < 0 ? 0 : stand);
+          if (n > 0 && m > 0) cast!(mesh, lod, at, n, f, m, stand < 0 ? 0 : stand, sweep);
           byMask[k * MASKS + m] = 0;
           at += n;
         }

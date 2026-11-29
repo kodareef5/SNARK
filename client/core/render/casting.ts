@@ -87,7 +87,7 @@ export class Casting {
    * The characters' casters: in each cascade the coarsest held level within what its filter blurs, but none finer than
    * the held level nearest the one the view draws.
    */
-  readonly castBody: CastFn = (mesh, lod, first, count, flags, cascades, standIn) => {
+  readonly castBody: CastFn = (mesh, lod, first, count, flags, cascades, standIn, sweep) => {
     const view = this.assets.heldLevel(mesh, lod);
     if (view < 0) return;
     const out = this.pairs;
@@ -95,10 +95,10 @@ export class Casting {
     let left = cascades;
     for (let e = 0; e < n; e++) {
       if (out[e * 2]! <= view) continue;
-      this.cast(mesh, out[e * 2]!, TRANSIENT_BUFFER, first, count, standIn, 0, 0, flags, out[e * 2 + 1]!);
+      this.cast(mesh, out[e * 2]!, TRANSIENT_BUFFER, first, count, standIn, sweep === undefined ? 0 : 1, sweep ?? 0, flags, out[e * 2 + 1]!);
       left &= ~out[e * 2 + 1]!;
     }
-    if (left !== 0) this.cast(mesh, view, TRANSIENT_BUFFER, first, count, standIn, 0, 0, flags, left);
+    if (left !== 0) this.cast(mesh, view, TRANSIENT_BUFFER, first, count, standIn, sweep === undefined ? 0 : 1, sweep ?? 0, flags, left);
   };
   private castFrame = 0;
   private readonly leafyOf: Uint16Array;

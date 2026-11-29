@@ -203,7 +203,7 @@ const FINEST_KEPT = 0.8;
 const EXTRA_ROWS = FACE_ROWS + HAIR_ROWS;
 
 /** The index among the remote entities, which are sorted by id, of the one with this id, or -1. */
-function indexOfId(remote: RemoteSample, id: number): number {
+export function indexOfId(remote: RemoteSample, id: number): number {
   let lo = 0;
   let hi = remote.count - 1;
   while (lo <= hi) {
@@ -524,11 +524,11 @@ export class Scene {
   private readonly mountState = new AnimState();
   private readonly state = new AnimState();
   /** The characters' draws, given their depth ranges once their instances are written (bodyPasses). A one-bone draw's offset holds its stand-in's first bone. */
-  private readonly drawBody = (mesh: number, lod: number, first: number, count: number, flags: number, layer: number, standIn: number, hide: number, made: number): void => {
+  private readonly drawBody = (mesh: number, lod: number, first: number, count: number, flags: number, layer: number, standIn: number, hide: number, made: number, sweep?: number): void => {
     // A body that shimmers carries it on its own draw, and no other does.
     const glow = this.characters.glowNow;
     if (glow > 0) this.characters.glowOf(glow, this.put.glow);
-    this.put.draw(mesh, lod, TRANSIENT_BUFFER, first, count, standIn, 0, 0, flags, NEAR, 0, layer, lod, 1, hide, made);
+    this.put.draw(mesh, lod, TRANSIENT_BUFFER, first, count, standIn, sweep === undefined ? 0 : 1, sweep ?? 0, flags, NEAR, 0, layer, lod, 1, hide, made);
     if (glow > 0) this.put.glow.fill(0);
   };
   /** Per content index, 1 for a kind a landmark brings, which the far city leaves to the landmark's far mesh. */
@@ -1079,7 +1079,10 @@ export class Scene {
       ...this.layers.rows,
       ["ground casters", this.casting.ground],
       ["loose entities", this.looseEntities],
-      ["teleports", { update: (f) => this.teleportPass?.update(f) }],
+      ["teleports", { update: (f) => {
+        this.teleportPass?.update(f);
+        this.characters.sweep = this.teleportPass?.sweeping ? this.teleportPass : null;
+      } }],
       ["bodies", { draw: (f) => this.bodies(f.cam, f.remote) }],
       ["air support", this.airSupport],
       ["mounts", { draw: (f) => this.mountPass?.draw?.(f) }],

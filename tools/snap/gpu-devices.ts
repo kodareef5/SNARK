@@ -280,8 +280,13 @@ async function padShots(): Promise<Shot[]> {
       }
       scene.now = base;
       stage.at(t);
-      const p = scene.build(cam, view.remote);
-      if (!feed(shot, p, [{ sheet: `pad-${tier}`, row: c.row, col: c.col }])) notes.push(`pad ${tier} ${c.row} ${c.col}: the frame drawn still uploaded`);
+      for (let frame = 0; ; frame++) {
+        const p = scene.build(cam, view.remote);
+        if (feed(shot, p, [{ sheet: `pad-${tier}`, row: c.row, col: c.col }])) break;
+        if (frame >= 120) throw new Error(`Pad view did not settle for ${c.row}, ${c.col}`);
+        scene.now += 1000 / 60;
+        view.port?.advance(scene.now);
+      }
     }
     console.log(`  pad ${tier}: ${shot.frames.length} frames, ${(process.memoryUsage().rss / 1e9).toFixed(1)} GB`);
     shots.push(shot);
