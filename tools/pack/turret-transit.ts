@@ -295,24 +295,22 @@ function auto(m: Castings, off: boolean, light: boolean): void {
   if (light) {
     strip(m, "z", z + 0.001, panel(-0.014, y - 0.018, 0.008, y - 0.014, 0), C.amber);
     strip(m, "z", 0.3555, panel(-0.089, -0.067, 0.089, -0.054, far ? 0 : 0.005), C.lamp);
-    if (!far) {
-      for (const s of [-1, 1])
-        m.patch(
-          raised(
-            [
-              [-0.259, 0.117],
-              [0.032, 0.117],
-              [0.022, 0.123],
-              [-0.25, 0.123],
-            ],
-            0.35,
-            s,
-          ),
-          C.amber,
-          [s, 0, 0],
-        );
-      strip(m, "y", -0.053, panel(-0.084, -0.055, 0.084, 0.045, 0), C.lamp, -1);
-    }
+    for (const s of [-1, 1])
+      m.patch(
+        raised(
+          [
+            [-0.259, 0.117],
+            [0.032, 0.117],
+            [0.022, 0.123],
+            [-0.25, 0.123],
+          ],
+          0.35,
+          s,
+        ),
+        C.amber,
+        [s, 0, 0],
+      );
+    strip(m, "y", -0.053, panel(-0.084, -0.055, 0.084, 0.045, 0), C.lamp, -1);
     return;
   }
   if (far) {

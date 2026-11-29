@@ -65,7 +65,7 @@ function crystal(m: Castings, parked: boolean, light: boolean): void {
         m.patch([lift(u), lift(v), lift(corner)], paint, outward);
       };
       streak(d, tip, c, k === 0 || k === 5 ? 0.057 : 0.026, k % 3 === 1 ? C.cyan : C.jade);
-      if (m.level === 0) streak(a, d, b, 0.054, C.jade);
+      streak(a, d, b, 0.054, C.jade);
     } else {
       const face = parked ? C.glass : k === 2 || k === 3 ? C.glass : C.jade;
       m.patch([a, b, c], face, outward);

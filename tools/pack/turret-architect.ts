@@ -473,6 +473,23 @@ function autoHead(m: Castings, parked: boolean, light: boolean): void {
     0.002,
   );
 }
+// The heavy head's lens frame, mirrored each side, and the depth of its front at a given x.
+const lensOuter: readonly Point[] = [
+  [0.012, -0.142],
+  [0.696, -0.109],
+  [0.927, 0.175],
+  [0.849, 0.303],
+  [0.01, 0.294],
+];
+const lensInner: readonly Point[] = [
+  [0.085, -0.057],
+  [0.61, -0.032],
+  [0.774, 0.17],
+  [0.781, 0.219],
+  [0.093, 0.217],
+];
+const lensFront = (x: number): number => 0.809 - 0.097 * Math.abs(x);
+
 function heavyHead(m: Castings, parked: boolean, light: boolean): void {
   if (light) {
     m.bone = 1;
@@ -659,23 +676,10 @@ function heavyHead(m: Castings, parked: boolean, light: boolean): void {
   ];
   for (const s of [-1, 1]) plaque(m, s, 0.547, 0.004, insetRoof, C.teal, C.patina, 0.001);
   // The glass is recessed behind the entire stone lip, including the central divided mullion.
-  const outer: Point[] = [
-    [0.012, -0.142],
-    [0.696, -0.109],
-    [0.927, 0.175],
-    [0.849, 0.303],
-    [0.01, 0.294],
-  ];
-  const inner: Point[] = [
-    [0.085, -0.057],
-    [0.61, -0.032],
-    [0.774, 0.17],
-    [0.781, 0.219],
-    [0.093, 0.217],
-  ];
-  const edge = (x: number) => 0.809 - 0.097 * Math.abs(x);
+  const outer = lensOuter,
+    inner = lensInner;
   for (const s of [-1, 1]) {
-    const plane = (p: Point, d: number): Vertex => [s * p[0], p[1], edge(p[0]) + d];
+    const plane = (p: Point, d: number): Vertex => [s * p[0], p[1], lensFront(p[0]) + d];
     const between = (a: Point, b: Point, k: number): Point => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
     for (let j = 0; j < outer.length; j++) {
       const k = (j + 1) % outer.length,
@@ -896,7 +900,19 @@ function distantBase(m: Castings, kind: Family): void {
       [-0.085, 0, -0.01, 0.755, 0.44],
     ];
     pier(m, body, C.ivory, C.ashlar, 0.44);
-    for (const s of [-1, 1]) faceRibbon(m, body, s * 0.48, s * 0.712, C.patina, 0.002);
+    for (const s of [-1, 1]) {
+      faceRibbon(m, body, s * 0.48, s * 0.712, C.patina, 0.002);
+      pier(
+        m,
+        [
+          [-0.6, s * 0.766, 0.283, 0.222, 0.271],
+          [-0.284, s * 0.686, 0.212, 0.175, 0.226],
+        ],
+        C.ashlar,
+        C.ivory,
+        0.46,
+      );
+    }
     const center: Station[] = [
       [-0.598, 0, 0.535, 0.13, 0.1],
       [-0.074, 0, 0.36, 0.12, 0.1],
@@ -995,52 +1011,94 @@ function distantHead(m: Castings, kind: Family, parked: boolean): void {
       0,
     );
   } else if (kind === "heavy") {
-    m.wheel(
-      "y",
-      0,
-      0,
+    pier(
+      m,
       [
-        [-0.448, 0.57, C.bronze],
-        [-0.38, 0.6, C.bronze],
-        [-0.113, 0.47, C.basalt],
+        [-0.448, 0, -0.01, 0.63, 0.37],
+        [-0.114, 0, -0.005, 0.6, 0.39],
       ],
-      8,
+      C.bronze,
       C.basalt,
+      0,
     );
     m.bone = 1;
+    pier(
+      m,
+      [
+        [-0.276, 0, 0.014, 0.595, 0.342],
+        [-0.106, 0, 0.029, 0.769, 0.457],
+      ],
+      C.ashlar,
+      C.bronze,
+      0,
+    );
     const shell: Point[] = [
-      [-0.436, -0.153],
-      [0.68, -0.122],
-      [0.8, -0.081],
-      [0.8, 0.296],
-      [0.244, 0.36],
-      [-0.081, 0.489],
-      [-0.335, 0.53],
-      [-0.474, 0.29],
+      [-0.435, -0.155],
+      [0.437, -0.13],
+      [0.646, -0.11],
+      [0.68, -0.053],
+      [0.516, 0.248],
+      [-0.053, 0.375],
+      [-0.421, 0.3],
+      [-0.5, 0.024],
     ];
-    m.casting("x", -0.835, 0.835, shell, C.ivory, C.chalk, 0);
+    m.casting("x", -0.83, 0.83, shell, C.ivory, C.chalk, 0);
+    const hood: Point[] = [
+      [-0.43, 0.23],
+      [0.63, 0.13],
+      [0.49, 0.37],
+      [-0.1, 0.48],
+      [-0.35, 0.51],
+      [-0.43, 0.45],
+    ];
+    m.casting("x", -0.73, 0.73, hood, C.ivory, C.chalk, 0);
+    m.casting("z", -0.13, 0.49, panel(-0.18, 0.3, 0.18, 0.534, 0), C.ivory, C.chalk, 0);
+    // The brow's inlay lies on the hood's sloping front, a millimetre proud.
+    const slope = (y: number): number => 0.631 - (0.14 * (y - 0.13)) / 0.24;
+    m.patch(
+      [
+        [-0.69, 0.33, slope(0.33)],
+        [0.69, 0.33, slope(0.33)],
+        [0.69, 0.36, slope(0.36)],
+        [-0.69, 0.36, slope(0.36)],
+      ],
+      C.patina,
+      [0, 0.5, 0.86],
+    );
+    m.patch(
+      [
+        [-0.17, 0.452, 0.4905],
+        [0.17, 0.452, 0.4905],
+        [0.17, 0.494, 0.4905],
+        [-0.17, 0.494, 0.4905],
+      ],
+      C.patina,
+      [0, 0, 1],
+    );
     for (const s of [-1, 1]) {
-      const lens: Point[] = [
-        [s * 0.073, -0.044],
-        [s * 0.61, -0.026],
-        [s * 0.784, 0.221],
-        [s * 0.1, 0.23],
-      ];
-      m.casting("z", 0.799, 0.801, lens, parked ? C.iris : C.smoke, C.bronze, 0);
-      const stripe: Point[] = [
-        [-0.39, 0.412],
-        [-0.155, 0.386],
-        [-0.085, 0.309],
-        [0.32, 0.259],
-        [0.39, 0.283],
-        [-0.04, 0.35],
-        [-0.12, 0.448],
-        [-0.366, 0.477],
-      ];
       m.patch(
-        stripe.map(([z, y]) => [s * 0.836, y, z]),
+        [
+          [s * 0.731, 0.411, -0.377],
+          [s * 0.731, 0.205, 0.47],
+          [s * 0.731, 0.235, 0.47],
+          [s * 0.731, 0.465, -0.357],
+        ],
         C.patina,
         [s, 0, 0],
+      );
+      // The glass sits behind the lit optics, which are the same mesh at every level.
+      const plane = (p: Point, d: number): Vertex => [s * p[0], p[1], lensFront(p[0]) + d];
+      for (let j = 0; j < lensOuter.length; j++) {
+        const k = (j + 1) % lensOuter.length,
+          a = lensOuter[j]!,
+          b = lensOuter[k]!;
+        m.patch([plane(a, -0.16), plane(b, -0.16), plane(b, -0.007), plane(a, -0.007)], C.ivory, [s * (j === 1 ? 1 : 0), j === 0 ? -1 : 1, 0.05]);
+        m.patch([plane(a, -0.007), plane(b, -0.007), plane(lensInner[k]!, -0.06), plane(lensInner[j]!, -0.06)], C.ivory, [0, 0, 1]);
+      }
+      m.patch(
+        lensInner.map((p) => plane(p, -0.06)),
+        parked ? C.iris : C.smoke,
+        [0, 0, 1],
       );
     }
   } else {
