@@ -7,8 +7,8 @@
 import { PoseBuilder } from "../../../shared/anim/pose-builder.ts";
 import { blendPose, type Pose } from "../../../shared/anim/clip.ts";
 import { B_FINGERS_L, B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_LEG_L, HUMAN } from "../../../shared/anim/human.ts";
-import { actElapsed, castShare, castTick, holdsBall, smooth, swingShare, type AnimState } from "../../../shared/anim/pose.ts";
-import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, poseArm, sampleMove, strikeMove, type EyeFrame } from "../../../shared/anim/strikes.ts";
+import { WIND_TICKS, actElapsed, castShare, castTick, holdsBall, smooth, swingShare, type AnimState } from "../../../shared/anim/pose.ts";
+import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_EYE, S_RIGHT, poseArm, sampleMove, strikeMove, type EyeFrame } from "../../../shared/anim/strikes.ts";
 import { JET_FIST, MODE_WALK } from "../../../shared/sim/character.ts";
 import { ACT_EQUIP, ACT_SWING, EQUIP_TICKS, HOLD_HANDS, HOLD_TOOL, SWING_TICKS } from "../../../shared/sim/weapon.ts";
 
@@ -50,6 +50,8 @@ export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, a
   const act = st.action & 7, hold = st.action >>> 3;
   const bare = hold === HOLD_HANDS;
   const fist = bare && !(st.jet && st.jetMode === JET_FIST);
+  // A flying punch winding holds both fists up, the right drawn back toward the edge of the view as it charges.
+  const wind = fist && st.wind && !st.grounded;
   const canPose = st.mode === MODE_WALK && !st.emote && !(st.glide && !st.grounded);
   if (!canPose || !fist) guard?.lower();
   const ball = holdsBall(st);
@@ -59,11 +61,19 @@ export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, a
   const at = act === ACT_SWING ? (ball ? castTick(st, e) : e) : 0;
   const swing = act !== ACT_SWING ? null : ball ? BALL_CAST_MOVE : strikeMove(hold, st.pick, (st.actionStart & 1) !== 0);
   const k = swing ? (ball ? castShare(at) : swingShare(e)) : 0;
-  const left = fist ? (guard?.step(tick, !!swing, e) ?? k) : k;
+  const left = wind ? (guard?.step(tick, true, SWING_TICKS), 1) : fist ? (guard?.step(tick, !!swing, e) ?? k) : k;
   const right = bare ? left : act === ACT_EQUIP ? smooth(e / EQUIP_TICKS) : 1;
   if (right <= 0 && left <= 0) return false;
   const move = swing ?? (fist ? strikeMove(HOLD_HANDS, false, false)! : ball ? BALL_CARRY_MOVE : CARRY_MOVE);
   sampleMove(move, swing ? at : 0, sample);
+  if (wind) {
+    let held = (tick - st.actionStart) % 256;
+    if (held < 0) held += 256;
+    const c = smooth(Math.min(1, held / WIND_TICKS));
+    sample[S_RIGHT + S_EYE]! -= 0.06 * c;
+    sample[S_RIGHT + S_EYE + 1]! -= 0.07 * c;
+    sample[S_RIGHT + S_EYE + 2]! -= 0.16 * c;
+  }
   const ride = Math.min(1, speed / RIDE_SPEED) * (st.grounded ? 1 : 0);
   const aperture = Math.tan(halfFov) / Math.tan(35 * Math.PI / 180);
   eye.width = Math.min(1, aperture * aspect / (16 / 9));

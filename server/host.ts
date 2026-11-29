@@ -110,7 +110,7 @@ import { Death, OP_DEATH } from "./death.ts";
 import { Harvest } from "./harvest.ts";
 import { VehicleTrees } from "./vehicle-trees.ts";
 import { Progression } from "./progression.ts";
-import { JET_BOOTS, JET_CUIRASS, JET_HELMET, MODE_WALK, stanceEye } from "../shared/sim/character.ts";
+import { JET_BOOTS, JET_CUIRASS, JET_HELMET, JET_KEYS_HELD, MODE_WALK, stanceEye } from "../shared/sim/character.ts";
 import { V_HEALTH } from "../shared/sim/vitals.ts";
 import { ACT_EQUIP, ACT_NONE, FISTS, HOLD_CARRY, poseHold } from "../shared/sim/weapon.ts";
 import { GameServer, type Client, type GameOptions } from "./game.ts";
@@ -1681,6 +1681,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     game.players.feet.retable();
     // A turret's rate, spending and turn are its facet's.
     mounts.retable();
+    flight.retable();
     // A body's limits are worked out from its species' numbers, so each body in the world is worked out again.
     wornSeen.clear();
     for (const pid of [...records.entOf.keys()]) {
@@ -2592,7 +2593,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       // The glider it flies is the best serviceable one it carries, wherever it lies. Arms round a creature fly none.
       const flown = arms < 0 ? gliderSlot(rec) : -1;
       ents.glideGear[e] = flown >= 0 ? reg.glide[inv.item[flown]!]! : 0;
-      if (!(suit & JET_CUIRASS)) ents.jetThrust[e] = ents.jetKeys[e] = ents.jetJumpTap[e] = ents.jetSprintTap[e] = 0;
+      if (!(suit & JET_CUIRASS)) {
+        ents.jetThrust[e] = ents.jetJumpTap[e] = ents.jetArmed[e] = ents.jetCharge[e] = ents.jetCoast[e] = 0;
+        ents.jetKeys[e] = suit !== 0 ? JET_KEYS_HELD : 0;
+      }
       ents.setGear(e, gear);
       // Only the thing in hand has its attachment on, and taking another in hand switches it off: "it does require you to
       // press N each time you switch" (Flashlight Attachment). Others see a laser on (weapons-plan.md, M10).

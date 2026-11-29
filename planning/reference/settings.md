@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 760 of them: 404 take effect,
+is listed here, 792 of them: 436 take effect,
 166 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -238,6 +238,38 @@ the admin's settings page may change a setting without a restart.
 | `VehicleSteerMultiplier` | 1 | Multiplies every car's and boat's steering lock: higher turns tighter. *Ours. ARK has no cars. A vehicle's own ConfigOverrideVehicle wins.* | yes |
 | `ConfigOverrideVehicle` | none | One car's or boat's handling, on a line each: `(VehicleClass="core:compact",TopSpeed=40,ReverseSpeed=6,Power=1.2,Brake=13,Steer=0.55,SteerRate=2.4,FrontGrip=1.2,RearGrip=1.25,HandbrakeGrip=0.18,Mass=1100)`. Speeds in metres a second, steering in radians and radians a second, Power multiplies the engine's torque (a boat's thrust). Any field may be left out. A boat takes TopSpeed, ReverseSpeed, Power, Steer and SteerRate. A boat's TopSpeed caps its drive, and one above its own is given the thrust to reach it. It wins over the multipliers above. *Ours. ARK has no cars. A car's gearing still tops out where it does, about 60 to 87 m/s for most.* | yes |
 | `FoundBoatReturnDays` | 3 | Days of the game's clock after a berth where the map moors a vessel has lost it, sunk or sailed off, before another of its kind is moored there, owned by nobody, its condition and fuel rolled again. One comes as a car does, and only while the berth still has water enough under its keel. 0 brings none back. *Ours. ARK's rafts and boats are only built. Its own setting, so the yachts can be made rarer than the cars.* | yes |
+| `SuitHoverSeconds` | 10 | Seconds of climbing or hovering on a full reserve. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitBoostSeconds` | 5 | Seconds of boost (Shift in the air) on a full reserve. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitRechargeSeconds` | 5 | Seconds on the ground to refill an empty reserve in the whole suit; twice that with a piece missing. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitBurstCost` | 0.8 | Reserve an up-burst (Space twice) takes, in seconds of hovering. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitPunchCost` | 0.7 | Reserve a flying punch takes, in seconds of hovering. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitBurstRecovery` | 1.1 | Seconds from one up-burst or punch before the next may fire. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitTapSeconds` | 0.3 | Seconds between two presses of Space that make an up-burst. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitClimbSpeed` | 4 | Metres a second the suit climbs with Space held. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitHoverSpeed` | 6 | Metres a second over the ground climbing or hovering, in the cuirass alone. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitHoverFastSpeed` | 10 | Metres a second over the ground hovering in the greaves. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitHoverAccel` | 18 | How sharply climbing and hovering answer the stick, and how hard hovering brakes, in metres a second squared. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitLiftAccel` | 24 | How sharply the suit takes up its climb or holds level, in metres a second squared. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitBurstSpeed` | 12 | Metres a second upward an up-burst gives. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitBoostSpeed` | 22 | Metres a second of a level boost. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitBoostAccel` | 30 | How fast a boost reaches its speed, in metres a second squared. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitBoostGrip` | 2.5 | How fast a boost's path follows the aim: the share of the gap closed each second. Low drifts wide, high turns as the view turns. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitBoostClimbLoss` | 0.7 | Share of a boost's speed lost aimed straight up; the most it aims is 49 degrees. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitBoostDiveGain` | 0.25 | Share of a boost's speed gained aimed straight down. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitCoastFrom` | 1.1 | Times the wearer's own sprint speed above which the suit coasts after thrust ends. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitCoastDrag` | 0.35 | Share of its speed a coast loses each second. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitCoastSink` | 3 | Metres a second a coast sinks at boost speed. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitCoastStall` | 0.8 | Metres a second of sink a coast's trim adds for each metre a second it is slower than boost speed: with the drag, where it settles into its steady glide. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitCoastControl` | 20 | How hard A and D bend a coast's way, in metres a second squared across it. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitCoastPull` | 55 | Degrees S pulls a coast's path up at boost speed, trading speed for height; less as it slows, so a slow pull stalls. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitCoastDive` | 35 | Degrees W tips a coast's path down, trading height for speed. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitCoastPitch` | 120 | Degrees a second a coast's path follows the stick and its trim. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitPunchSpeed` | 18 | Metres a second of a flying punch's lunge at full charge. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitPunchTapSpeed` | 9 | Metres a second of a flying punch's lunge on a tap. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitPunchCharge` | 0.5 | Seconds of holding G in the air to charge a flying punch fully. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitPunchDamage` | 2 | Times a fist's damage a fully charged flying punch does; a tap does a fist's. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitViewWiden` | 12 | Degrees the view widens at boost speed. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitViewBack` | 1.5 | Metres the third-person view stands back at boost speed. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `JetHealth` | 2400 | The jet's health. *Ours. ARK has no jets.* | yes |
 | `JetCruiseSpeed` | 120 | Metres a second the jet flies at on full military thrust. Kept below its top speed and above its stall. *Ours. ARK has no jets. Clamped between the stall and the top speed.* | yes |
 | `JetTopSpeed` | 160 | Metres a second the jet flies at on its burner (Shift), 180 at the most. *Ours. ARK has no jets. The faster it flies, the further back a shot at it is judged.* | yes |

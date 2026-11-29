@@ -1,15 +1,28 @@
 // The suit's numbers as the game's own step gives them, measured by playing it on a flat world of its own when a craft
-// is first made for a kind's moves. The pilot copies none of them: a server that tunes the kind, or a build that changes
-// the suit's step, is flown as it is. What the step keeps to itself (the tap window, the recovery between bursts, what
-// each burst costs and gives, the jet's speeds and rates) is only found so.
+// is first made for a kind's moves. The pilot copies none of them: a server that tunes the kind or the suit's settings
+// (a new MoveParams, so a new envelope), or a build that changes the suit's step, is flown as it is. What the step keeps
+// to itself (the tap window, the recovery between bursts, what each mode costs and gives, the boost, the coast and the
+// punch) is only found so.
 
 import { TICK_DT } from "../coords.ts";
 import {
-  BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_SPRINT, Body, JET_FULL_SUIT, JET_GREAVES, JET_UP, STAMINA_UNITS, stepBody, type MoveParams,
+  BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_SPRINT, Body, JET_COAST_EARNED, JET_FIST, JET_FULL_SUIT, JET_GREAVES, JET_UP, STAMINA_UNITS, stepBody,
+  type MoveParams,
 } from "../sim/character.ts";
 import type { CollisionWorld } from "../world/collide.ts";
 import { Heightfield, TERRAIN_CELL } from "../world/heightfield.ts";
 import { StructureStore } from "../world/structures.ts";
+
+/** Pitches, in radians up, a boost is measured at; the step holds an aim to the outermost. */
+export const BOOST_PITCHES = [-0.85, -0.6, -0.3, 0, 0.3, 0.6, 0.85] as const;
+/** Ticks the coast tables run. */
+export const COAST_TICKS = 60;
+/** Level speeds the coast's answer to the stick is measured at, and the sticks: let go, ahead, back, across. */
+export const COAST_SPEEDS = 6;
+export const STICK_NONE = 0, STICK_AHEAD = 1, STICK_BACK = 2, STICK_ACROSS = 3;
+const STICKS = [[0, 0], [0, 127], [0, -127], [127, 0]] as const;
+/** Ticks a stick is held for the coast's table. */
+const COAST_HOLD = 12;
 
 export interface SuitEnvelope {
   /** Level metres a second hovering with the greaves on and off, and under lift (climbing). */
@@ -21,17 +34,45 @@ export interface SuitEnvelope {
   vertical: number;
   /** How fast the jet changes the level velocity, metres a second squared. */
   accel: number;
-  /** The most ticks between two presses that still make a burst; ticks a burst holds; the ticks of recovery after one. */
+  /** The most ticks between two presses of jump that still make a burst; ticks a burst holds; the ticks of recovery after one. */
   tap: number;
   burstTicks: number;
   recovery: number;
-  /** Reserve ticks each burst costs, and the speed it gives. */
+  /** Reserve units a tick hovering or climbing, and boosting; units an up-burst and a punch take; units a tick standing fills. */
+  hoverCost: number;
+  boostCost: number;
   costUp: number;
-  costDash: number;
   costFist: number;
+  refill: number;
+  /** Metres a second up an up-burst gives. */
   upSpeed: number;
-  dashSpeed: number;
-  fistSpeed: number;
+  /** A punch's lunge, metres a second, by the ticks melee was held before it was let go (index 1 on); the ticks of a full wind. */
+  punch: Float64Array;
+  charge: number;
+  /** A level boost's speed, and how fast it gets there from still, m/s². */
+  boost: number;
+  boostAccel: number;
+  /** At each of BOOST_PITCHES aimed, the speed a boost settles at and its share upward. */
+  boostSpeed: Float64Array;
+  boostVy: Float64Array;
+  /** Of the angle between a boost's path and its aim, the share closed in a tick. */
+  boostGrip: number;
+  /**
+   * The coast: the level metres a second above which a body let go keeps its line. At each of `coastAt` (level speeds,
+   * rising), by stick held in the frame of its way (STICK_ order, 4 a speed): a tick's change of level speed, the radians
+   * its way turns toward the stick (across pushes to the left of the way), and the vertical speed it settles at.
+   */
+  coastFrom: number;
+  coastAt: Float64Array;
+  coastDv: Float64Array;
+  coastTurn: Float64Array;
+  coastVy: Float64Array;
+  /** Let go from a level boost, and from a hover at its best: by tick, metres along and metres down, and the level speed. */
+  coastFar: Float64Array;
+  coastDrop: Float64Array;
+  coastSpeed: Float64Array;
+  hoverCoastFar: Float64Array;
+  hoverCoastDrop: Float64Array;
   /** The body's gravity, metres a second squared, as its moves give it. */
   gravity: number;
   /** A kite carried with the suit on, opened from a hover at cruise; null where the step opens none. */
@@ -70,36 +111,54 @@ export function suitEnvelope(p: MoveParams): SuitEnvelope {
   return env;
 }
 
-/** Flat ground of 2 by 2 chunks with nothing built. */
+/** Flat ground of 8 by 8 chunks with nothing built: room for seconds of boost from its middle. */
 function flat(): CollisionWorld {
-  const dims = { chunksX: 2, chunksZ: 2 };
+  const dims = { chunksX: 8, chunksZ: 8 };
   const hf = new Heightfield(dims, TERRAIN_CELL, -32, 1 / 256);
   for (let j = 0; j < hf.nz; j++) for (let i = 0; i < hf.nx; i++) hf.setSample(i, j, 0);
   const none = new Float32Array(1);
   return { hf, structs: new StructureStore(dims, none, none, none) };
 }
 
+/** Metres up a body is measured at: a dive of seconds stays clear of the ground. */
+const UP = 200;
+const TO_UNITS = 65536 / (2 * Math.PI);
+/** Ticks of boost after which it has settled, well inside a full reserve. */
+const BOOST_TICKS = 75;
+
 function measure(p: MoveParams): SuitEnvelope {
   const w = flat();
   const aloft = (gear = JET_FULL_SUIT): Body => {
     const b = new Body();
-    b.x = b.z = w.hf.sizeX / 2;
-    b.y = 60;
+    b.x = w.hf.sizeX / 2;
+    b.z = w.hf.sizeZ / 4;
+    b.y = UP;
     b.jetGear = gear;
     return b;
   };
-  const step = (b: Body, buttons: number, mz = 0, mx = 0, pitch = 0): void => stepBody(w, b, mx, mz, 0, pitch, buttons, p, TICK_DT);
+  const step = (b: Body, buttons: number, mz = 0, mx = 0, pitch = 0, yaw = 0): void => stepBody(w, b, mx, mz, yaw, pitch, buttons, p, TICK_DT);
   const level = (b: Body): number => Math.sqrt(b.vx * b.vx + b.vz * b.vz);
+  const speed = (b: Body): number => Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
   const settle = (b: Body, buttons: number, mz = 0): void => {
     for (let t = 0; t < 90; t++) step(b, buttons, mz);
   };
-  // Level speeds, and the jet's level acceleration from a hover at rest.
+  // Level speeds, and the jet's level acceleration from a hover at rest. Shift pressed in the air arms the boost.
   let b = aloft();
   settle(b, BTN_JUMP | BTN_SPRINT);
+  let spent = b.jetSpent;
   step(b, BTN_JUMP | BTN_SPRINT, 127);
+  const hoverCost = b.jetSpent - spent;
   const accel = level(b) / TICK_DT;
   settle(b, BTN_JUMP | BTN_SPRINT, 127);
   const hover = level(b);
+  // Let go at the hover's best, it coasts or falls.
+  const hoverCoastFar = new Float64Array(COAST_TICKS), hoverCoastDrop = new Float64Array(COAST_TICKS);
+  const hz = b.z, hy = b.y;
+  for (let t = 0; t < COAST_TICKS; t++) {
+    step(b, 0);
+    hoverCoastFar[t] = b.z - hz;
+    hoverCoastDrop[t] = hy - b.y;
+  }
   b = aloft(JET_FULL_SUIT & ~JET_GREAVES);
   settle(b, BTN_JUMP | BTN_SPRINT, 127);
   const hoverBare = level(b);
@@ -111,60 +170,167 @@ function measure(p: MoveParams): SuitEnvelope {
   settle(b, BTN_JUMP | BTN_SPRINT);
   step(b, BTN_JUMP);
   const vertical = b.vy / TICK_DT;
-  // The tap window: the widest gap between two jump presses that is still a burst.
+  // The tap window: the widest gap between two presses of jump, Shift up, that is still a burst.
   let tap = 0;
   for (let gap = 1; gap <= 40; gap++) {
     b = aloft();
     settle(b, BTN_JUMP | BTN_SPRINT);
-    step(b, BTN_SPRINT);
-    step(b, BTN_JUMP | BTN_SPRINT);
-    for (let t = 1; t < gap; t++) step(b, BTN_SPRINT);
-    step(b, BTN_JUMP | BTN_SPRINT);
+    step(b, 0);
+    step(b, BTN_JUMP);
+    for (let t = 1; t < gap; t++) step(b, 0);
+    step(b, BTN_JUMP);
     if (b.jetThrust >= JET_UP) tap = gap;
     else if (tap > 0) break;
   }
   // A burst up: what it costs and gives, how long it holds, and the recovery it leaves.
   b = aloft();
   settle(b, BTN_JUMP | BTN_SPRINT);
-  step(b, BTN_SPRINT);
-  step(b, BTN_JUMP | BTN_SPRINT);
-  step(b, BTN_SPRINT);
-  let spent = b.jetSpent;
-  step(b, BTN_JUMP | BTN_SPRINT);
+  step(b, 0);
+  step(b, BTN_JUMP);
+  step(b, 0);
+  spent = b.jetSpent;
+  step(b, BTN_JUMP);
   const costUp = b.jetSpent - spent, upSpeed = b.vy, recovery = b.jetRecovery;
   let burstTicks = 1;
   while (burstTicks < 60) {
-    step(b, BTN_JUMP | BTN_SPRINT);
+    step(b, BTN_JUMP);
     if (b.jetThrust < JET_UP) break;
     burstTicks++;
   }
-  // A dash from a hover at cruise: sprint let go and pressed twice.
-  b = aloft();
-  settle(b, BTN_JUMP | BTN_SPRINT, 127);
-  step(b, BTN_JUMP, 127);
-  step(b, BTN_JUMP | BTN_SPRINT, 127);
-  step(b, BTN_JUMP, 127);
+  // The punch from a hover at rest, aimed level: melee held for `held` ticks, then let go.
+  const punchOf = (held: number): { speed: number; cost: number } => {
+    const f = aloft();
+    settle(f, BTN_JUMP | BTN_SPRINT);
+    for (let t = 0; t < held; t++) step(f, BTN_JUMP | BTN_SPRINT | BTN_MELEE);
+    const before = f.jetSpent;
+    step(f, BTN_JUMP | BTN_SPRINT);
+    return f.jetThrust === JET_FIST ? { speed: speed(f), cost: f.jetSpent - before } : { speed: 0, cost: 0 };
+  };
+  const speeds: number[] = [0];
+  const first = punchOf(1);
+  for (let held = 1; held <= 120; held++) {
+    const got = held === 1 ? first : punchOf(held);
+    speeds.push(got.speed);
+    if (held > 1 && got.speed <= speeds[held - 1]! + 1e-6) break;
+  }
+  // The last held tick added nothing: the wind was full a tick before.
+  const charge = Math.max(1, speeds.length - 2);
+  const punch = Float64Array.from(speeds.slice(0, charge + 1));
+  const costFist = first.cost;
+  // A boost from a hover at rest: its speed, cost and pickup, then let go along its line.
+  const boosted = (pitch: number, ticks: number): Body => {
+    const f = aloft();
+    for (let t = 0; t < 30; t++) step(f, BTN_JUMP | BTN_SPRINT);
+    for (let t = 0; t < ticks; t++) step(f, BTN_SPRINT, 127, 0, Math.round(pitch * TO_UNITS));
+    return f;
+  };
+  b = boosted(0, 1);
+  const boostAccel = speed(b) / TICK_DT;
   spent = b.jetSpent;
-  step(b, BTN_JUMP | BTN_SPRINT, 127);
-  const costDash = b.jetSpent - spent, dashSpeed = level(b);
-  // The fist from a hover at rest, aimed level.
+  step(b, BTN_SPRINT, 127);
+  const boostCost = b.jetSpent - spent;
+  const boostSpeed = new Float64Array(BOOST_PITCHES.length), boostVy = new Float64Array(BOOST_PITCHES.length);
+  BOOST_PITCHES.forEach((pitch, i) => {
+    const f = boosted(pitch, BOOST_TICKS);
+    boostSpeed[i] = speed(f);
+    boostVy[i] = f.vy;
+  });
+  b = boosted(0, BOOST_TICKS);
+  const boost = level(b);
+  // How hard its path follows an aim a little off it.
+  const off = 0.2;
+  const g = boosted(0, BOOST_TICKS);
+  step(g, BTN_SPRINT, 127, 0, 0, Math.round(off * TO_UNITS));
+  const boostGrip = Math.atan2(g.vx, g.vz) / off;
+  // Let go at a level boost's speed: the coast's line by tick, its drag and its sink.
+  const coastFar = new Float64Array(COAST_TICKS), coastDrop = new Float64Array(COAST_TICKS), coastSpeed = new Float64Array(COAST_TICKS);
+  const cz = b.z, cy = b.y;
+  for (let t = 0; t < COAST_TICKS; t++) {
+    step(b, 0);
+    coastFar[t] = b.z - cz;
+    coastDrop[t] = cy - b.y;
+    coastSpeed[t] = level(b);
+  }
+  // Where a body let go no longer falls as it would: from a fast fall at a level speed, a tick's fall unlike free fall's.
+  let coastFrom = Infinity;
+  for (let v = 0; v <= boost + 1e-6; v += 0.1) {
+    const f = aloft();
+    f.vz = v;
+    f.vy = -40;
+    // Its speed as the suit's own thrust gave it, which a coast needs.
+    f.jetCoast = JET_COAST_EARNED;
+    step(f, 0);
+    if (Math.abs(f.vy - (-40 - p.gravity * TICK_DT)) > 0.01 * p.gravity * TICK_DT) {
+      coastFrom = v;
+      break;
+    }
+  }
+  // The coast's answer to the stick, from a coast of a third of a second at each speed.
+  const coastAt = new Float64Array(COAST_SPEEDS), coastDv = new Float64Array(COAST_SPEEDS * 4), coastTurn = new Float64Array(COAST_SPEEDS * 4), coastVy = new Float64Array(COAST_SPEEDS * 4);
+  const top = boost * 1.2, low = Math.min(coastFrom * 1.1, top);
+  const settled = new Body(), f = new Body();
+  for (let i = 0; i < COAST_SPEEDS; i++) {
+    settled.copy(aloft());
+    settled.vz = low + ((top - low) * i) / (COAST_SPEEDS - 1) + 1;
+    settled.jetCoast = JET_COAST_EARNED;
+    for (let t = 0; t < 10; t++) step(settled, 0);
+    const v0 = level(settled);
+    coastAt[i] = v0;
+    STICKS.forEach(([mx, mz], k) => {
+      // Held for COAST_HOLD ticks: the mean a tick of its change of speed and of heading, and the climb it ends at.
+      f.copy(settled);
+      for (let t = 0; t < COAST_HOLD; t++) step(f, 0, mz, mx);
+      const ux = settled.vx / v0, uz = settled.vz / v0;
+      coastDv[i * 4 + k] = (level(f) - v0) / COAST_HOLD;
+      // Toward the left of the way, where the across stick pushes with the view along it.
+      coastTurn[i * 4 + k] = Math.atan2(f.vx * -uz + f.vz * ux, f.vx * ux + f.vz * uz) / COAST_HOLD;
+      coastVy[i * 4 + k] = f.vy;
+    });
+  }
+  // Standing on the ground in the whole suit, what a tick fills.
   b = aloft();
-  settle(b, BTN_JUMP | BTN_SPRINT);
+  b.y = 0;
+  b.jetSpent = 30000;
+  step(b, 0);
+  step(b, 0);
   spent = b.jetSpent;
-  step(b, BTN_JUMP | BTN_SPRINT | BTN_MELEE);
-  const costFist = b.jetSpent - spent, fistSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
-  const env: SuitEnvelope = { hover, hoverBare, lift, climb, vertical, accel, tap, burstTicks, recovery, costUp, costDash, costFist, upSpeed, dashSpeed, fistSpeed, gravity: p.gravity, kite: kiteOf(w, p) };
+  step(b, 0);
+  const refill = spent - b.jetSpent;
+  const env: SuitEnvelope = {
+    hover, hoverBare, lift, climb, vertical, accel, tap, burstTicks, recovery, hoverCost, boostCost, costUp, costFist, refill, upSpeed, punch, charge,
+    boost, boostAccel, boostSpeed, boostVy, boostGrip, coastFrom, coastAt, coastDv, coastTurn, coastVy,
+    coastFar, coastDrop, coastSpeed, hoverCoastFar, hoverCoastDrop, gravity: p.gravity, kite: kiteOf(w, p),
+  };
   // A suit that measured as no jet at all is a body whose moves the step will not fly.
-  if (!(hover > 0 && climb > 0 && tap > 0)) throw new Error("the suit's step gave no flight to measure");
+  if (!(hover > 0 && climb > 0 && tap > 0 && hoverCost > 0 && refill > 0)) throw new Error("the suit's step gave no flight to measure");
   return env;
+}
+
+/** The boost's settled speed and climb at `pitch` radians up, between the pitches measured. */
+export function boostAt(env: SuitEnvelope, pitch: number, out: { speed: number; vy: number }): void {
+  const n = BOOST_PITCHES.length;
+  if (pitch <= BOOST_PITCHES[0]) {
+    out.speed = env.boostSpeed[0]!;
+    out.vy = env.boostVy[0]!;
+    return;
+  }
+  for (let i = 1; i < n; i++) {
+    if (pitch <= BOOST_PITCHES[i]! || i === n - 1) {
+      const lo = BOOST_PITCHES[i - 1]!, hi = BOOST_PITCHES[i]!, k = Math.min(1, (pitch - lo) / (hi - lo));
+      out.speed = env.boostSpeed[i - 1]! + (env.boostSpeed[i]! - env.boostSpeed[i - 1]!) * k;
+      out.vy = env.boostVy[i - 1]! + (env.boostVy[i]! - env.boostVy[i - 1]!) * k;
+      return;
+    }
+  }
 }
 
 /** The kite with the suit on: opened by a press of crouch from a hover, flown at trim, dived, flared, turned and folded. */
 function kiteOf(w: CollisionWorld, p: MoveParams): KiteEnvelope | null {
   const kited = (): Body => {
     const b = new Body();
-    b.x = b.z = w.hf.sizeX / 2;
-    b.y = 60;
+    b.x = w.hf.sizeX / 2;
+    b.z = w.hf.sizeZ / 4;
+    b.y = UP;
     b.jetGear = JET_FULL_SUIT;
     b.glideGear = 1;
     b.stamina = b.staminaMax * STAMINA_UNITS;
@@ -214,3 +380,4 @@ function kiteOf(w: CollisionWorld, p: MoveParams): KiteEnvelope | null {
   for (n = 1, step(b, BTN_JUMP | BTN_SPRINT, 127); b.vy < 0 && n < 60; n++) step(b, BTN_JUMP | BTN_SPRINT, 127);
   return { speed, sink, side, dive, diveSink, stamina, flare, flareStop, turn, stillMetres, stillDrop, fold: n };
 }
+

@@ -6,8 +6,8 @@ import { TICK_DT } from "../../shared/coords.ts";
 import { BodyKeys, BodyState } from "../../shared/flight/body.ts";
 import { Course, GATE_PASS, GATE_STOP } from "../../shared/flight/course.ts";
 import { Budget, Crowd, Pilot, PRICES, type Prices } from "../../shared/flight/pilot.ts";
-import { DASH, FIST, SuitCraft, VIEW } from "../../shared/flight/suit.ts";
-import { Body, JET_FULL_SUIT, stepBody } from "../../shared/sim/character.ts";
+import { FIST, SuitCraft, UP, VIEW } from "../../shared/flight/suit.ts";
+import { Body, JET_CAPACITY, JET_FULL_SUIT, stepBody } from "../../shared/sim/character.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
 const w = flatWorld(4), p = w.reg.move[w.kind("core:civilian")]!;
@@ -86,7 +86,7 @@ test("the crowd keeps the nearest bodies once full", () => {
 test("the free view swings no faster than its rate and changes its swing gently", () => {
   // No bursts, so no fist aims the view.
   let off = 0;
-  for (let id = DASH; id <= FIST; id++) off |= 1 << id;
+  for (let id = UP; id <= FIST; id++) off |= 1 << id;
   const a = pilot({ off });
   const keys = fly(a.pilot, a.craft, 300);
   // The body starts facing yaw 0, at rest.
@@ -113,7 +113,7 @@ test("short of reserve, the suit comes down and runs on toward its stop", () => 
   b.x = b.z = 128;
   b.y = 3;
   b.jetGear = JET_FULL_SUIT;
-  b.jetSpent = 270;
+  b.jetSpent = JET_CAPACITY - 30 * craft.env.hoverCost;
   pl.now.body.copy(b);
   const crowd = new Crowd(), budget = new Budget();
   let grounded = 0, standing = 0, zDown = NaN;

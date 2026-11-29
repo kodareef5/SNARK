@@ -23,6 +23,11 @@ const LOOKS_MOST = 65536;
 /** Metres: the side of a cell of the grid bodies are found in. */
 const BLOCK_CELL = 1;
 
+/** How far `e` goes this tick at the speed it set out with, as its client reckons it from the same body. */
+export function travel(ents: { vx: Float32Array; vy: Float32Array; vz: Float32Array }, e: number): number {
+  return Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!) * TICK_DT + 0.05;
+}
+
 /** Whether body `j` blocks a walker of team `team`, as the snapshot shows it: the client's rule too. */
 export function blocks(world: ServerWorld, j: number, team: number): boolean {
   const ents = world.ents, reg = world.reg;
@@ -135,7 +140,8 @@ export class BodyBlocking {
     if (creature && ents.grown[e] !== 0) return null;
     // A body is met where the two stadiums, each as far as it reaches, come within a stride of the walker's. They were put
     // in the grid where they stood at the start of the tick, each with room for its own stride since.
-    const own = Math.max(r, this.reachOf[ents.kind[e]!]!) + this.strideOf[ents.kind[e]!]!;
+    // Its own travel this tick too, for a body that goes faster than its kind runs (a boost, a fall, a shove).
+    const own = Math.max(r, this.reachOf[ents.kind[e]!]!) + Math.max(this.strideOf[ents.kind[e]!]!, travel(ents, e));
     const n = grid.touching(x, z, own);
     if (n === 0) return null;
     const found = grid.found, reachOf = this.reachOf;
@@ -184,7 +190,7 @@ export class BodyBlocking {
   inView(e: number, view: SentView, x: number, y: number, z: number, r: number, team: number): Blockers | null {
     const world = this.world, ents = world.ents, reg = world.reg, list = this.list;
     list.clear();
-    const far = this.reach + r + 1;
+    const far = this.reach + r + 1 + travel(ents, e);
     for (let j = 0; j < view.count; j++) {
       const id = view.id[j]!, kind = view.kind[j]!;
       if (id === e || !(reg.footRadius[kind]! > 0) || reg.vehicle[kind] || (view.flags[j]! & (F_PROP >>> 1)) !== 0) continue;

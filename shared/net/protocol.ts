@@ -73,7 +73,7 @@ export function stampWire(version: number): void {
   PROTOCOL_VERSION = version;
 }
 /** Bits the owner body's spent reserve travels in: JET_CAPACITY (shared/sim/character.ts) must fit, which a test holds. */
-export const JET_SPENT_BITS = 9;
+export const JET_SPENT_BITS = 16;
 
 // Protocol 16: the flyers' contracts (planning/reference/flyers-plan.md, FL0). Each is read by nothing until the package
 // named builds it; the server refuses the new codes until then. Besides these: MODE_FLYER (5) in a body's mode bits, the
@@ -1053,8 +1053,10 @@ export function writeBody(w: BitWriter, b: Body): void {
     w.bits(b.jetThrust, 3);
     w.bits(b.jetKeys, 3);
     w.bits(b.jetJumpTap, 4);
-    w.bits(b.jetSprintTap, 4);
     w.bits(b.jetRecovery, 6);
+    w.bits(b.jetArmed, 1);
+    w.bits(b.jetCharge, 6);
+    w.bits(b.jetCoast, 2);
   }
   // A blow it reels from: a body standing steady pays the one bit.
   const reeling = b.react !== 0 || b.reactTicks !== 0;
@@ -1104,9 +1106,11 @@ export function readBody(r: BitReader, b: Body): void {
     b.jetThrust = r.bits(3);
     b.jetKeys = r.bits(3);
     b.jetJumpTap = r.bits(4);
-    b.jetSprintTap = r.bits(4);
     b.jetRecovery = r.bits(6);
-  } else b.jetGear = b.jetSpent = b.jetThrust = b.jetKeys = b.jetJumpTap = b.jetSprintTap = b.jetRecovery = 0;
+    b.jetArmed = r.bits(1);
+    b.jetCharge = r.bits(6);
+    b.jetCoast = r.bits(2);
+  } else b.jetGear = b.jetSpent = b.jetThrust = b.jetKeys = b.jetJumpTap = b.jetRecovery = b.jetArmed = b.jetCharge = b.jetCoast = 0;
   if (r.bool()) { b.react = r.bits(REACT_BITS); b.reactTicks = r.u8(); }
   else b.react = b.reactTicks = 0;
   if (r.bool()) {

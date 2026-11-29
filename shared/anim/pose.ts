@@ -3,14 +3,14 @@
 // may also give it a Gait, which puts the legs where the ground the body covered says (shared/anim/gait.ts).
 
 import { PI, TAU, clamp, detAtan2, detCos, detSin } from "../math/scalar.ts";
-import { quatAxis, quatIdentity, quatMul, quatMulConj, quatNlerp, quatRotate, quatUnrotate } from "../math/quat.ts";
+import { quatAxis, quatIdentity, quatMul, quatMulConj, quatNlerp, quatNormalize, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { Pose, blendPose, sampleClip, type Clip, type ClipSet } from "./clip.ts";
 import { FlightJoints, footStart, gaitClip, gaitShares, playGaits, tickPhase, type Gait, type GaitClip } from "./gait.ts";
 import { B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_PROP_L, B_PROP_R, B_FOOT_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_CHEST, B_HAND_L, B_HAND_R, B_FINGERS_L, B_FOOT_L, B_HEAD, B_HIPS, B_LOWER_LEG_L, B_LOWER_LEG_R, B_NECK, B_SHOULDER_L, B_SHOULDER_R, B_SPINE, B_UPPER_CHEST, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES } from "./human.ts";
 import { Solved } from "./skeleton.ts";
 
 import { TICK_RATE } from "../coords.ts";
-import { bootThrust, GLIDE_DIVING, GLIDE_FLARED, GLIDE_TRIM, JET_DASH, JET_FIST, JET_UP, JET_HOVER, JET_LIFT, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../sim/character.ts";
+import { bootThrust, GLIDE_DIVING, GLIDE_FLARED, GLIDE_TRIM, JET_AIM_MOST, JET_BOOST, JET_FIST, JET_UP, JET_HOVER, JET_LIFT, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../sim/character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, EQUIP_TICKS, HOLD_BOW, HOLD_CARRY, HOLD_HANDS, HOLD_PICK, HOLD_PISTOL, HOLD_RIFLE, HOLD_THROW, HOLD_TOOL, POSE_BALL, POSE_LAUNCHER, POSE_PLAIN, POSE_SIGHTED, SWING_TICKS } from "../sim/weapon.ts";
 import { BALL_TICKS } from "../sim/balls.ts";
 import { toward } from "./ik.ts";
@@ -125,6 +125,8 @@ export const CUE_SCOPED = 1 << CUE_DECAY_SHIFT;
 export const CUE_JET = 1 << (CUE_DECAY_SHIFT + 1);
 /** The mode field's value for a glider at trim; the two above it are its dive and its flare. The jet's modes end at 4. */
 export const ANIM_GLIDE = 5;
+/** Bit 11 of the glider's layout, which a glider leaves clear: a suit coasting on its line, with no thrust and no wings. */
+export const ANIM_COAST = 1 << 11;
 export const CUE_MATING_SHIFT = 28;
 /** On a living survivor, the first mating bit: knocked off its feet, it lies as its ragdoll does (shared/anim/human-fall.ts). */
 export const CUE_DOWN = 1 << CUE_MATING_SHIFT;
@@ -190,7 +192,10 @@ export function hurtStage(health: number, max: number): number {
   return health >= max * 0.5 ? 1 : health >= max * 0.25 ? 2 : 3;
 }
 
-/** In the word alone: a swing that is a pick's blow. No body's act is ever this (shared/sim/weapon.ts stops at ACT_COOL). */
+/**
+ * In the word alone: a swing that is a pick's blow, with a tool in hand; with empty hands, a flying punch winding. No body's
+ * act is ever this (shared/sim/weapon.ts stops at ACT_COOL).
+ */
 const ACT_PICK = 7;
 
 /** Everything a pose depends on besides the tick, as whole numbers. */
@@ -212,6 +217,8 @@ export class AnimState {
   actionStart = 0;
   /** A swing that is a pick's blow. The word says so with the act no body has, ACT_PICK, in place of the swing's. */
   pick = false;
+  /** A flying punch winding in empty hands, since actionStart (setWind). The word says so with ACT_PICK and HOLD_HANDS. */
+  wind = false;
   /** Ticks added to the clock so that bodies are out of step. Not replicated. It comes from the entity's index (bodySeed). */
   seed = 0;
   /** A creature's cues, as the word CUE_BITS describes. */
@@ -231,6 +238,8 @@ export class AnimState {
   /** Under an open glider (planning/workstreams/glider.md), and how it flies: GLIDE_TRIM, GLIDE_DIVING or GLIDE_FLARED. */
   glide = false;
   glidePhase = GLIDE_TRIM;
+  /** The flight suit coasting on its line (shared/sim/character.ts suitCoasting): in the air, no thrust, no plume. */
+  coast = false;
 
   setJet(mode: number, gear: number): void {
     this.jet = mode !== 0;
@@ -243,6 +252,17 @@ export class AnimState {
     this.glide = open;
     this.glidePhase = open ? phase : GLIDE_TRIM;
     if (open) this.jet = false;
+  }
+
+  /** Call it after setGlide: a coast is shown only in the air on foot, with no thrust and no glider. */
+  setCoast(on: boolean): void {
+    this.coast = on && !this.jet && !this.glide && !this.grounded && this.mode === MODE_WALK;
+  }
+
+  /** Call it after setAction: a punch's charge as Body.jetCharge counts it, shown only with empty hands and nothing begun. */
+  setWind(charge: number, tick: number): void {
+    this.wind = charge > 0 && this.action === HOLD_HANDS << 3;
+    if (this.wind) this.actionStart = (tick - (charge - 1)) & 255;
   }
   rivalry = false;
   /** 0, or 1 to MATING_STEPS. */
@@ -277,12 +297,14 @@ export class AnimState {
     const motion =
       this.glide && !this.grounded && this.mode === MODE_WALK
         ? this.speed | (this.dir << 4) | ((ANIM_GLIDE + this.glidePhase) << 8)
+        : this.coast
+        ? this.speed | (this.dir << 4) | (ANIM_GLIDE << 8) | ANIM_COAST
         : this.jet && !this.grounded && this.mode === MODE_WALK
         ? this.speed | (this.dir << 4) | ((this.jetMode-1) << 8) | (this.bootJets ? 1 << 11 : 0)
         : this.mode === MODE_FLYER
         ? this.speed | ((this.bank & 15) << 4) | (ANIM_FLYING << 8) | ((this.climb & 3) << 10)
         : this.speed | (this.dir << 4) | (this.stance << 8) | (this.mode === MODE_SWIM ? 1 << 10 : 0) | (this.grounded ? 0 : 1 << 11);
-    const action = this.pick ? (this.action & ~7) | ACT_PICK : this.action;
+    const action = this.pick || this.wind ? (this.action & ~7) | ACT_PICK : this.action;
     return (motion | ((this.pitch & 63) << ANIM_LOOK_SHIFT) | (action << ANIM_ACTION_SHIFT) | ((this.actionStart & 255) << (ANIM_ACTION_SHIFT + 6))) >>> 0;
   }
 
@@ -290,7 +312,7 @@ export class AnimState {
   packCue(): number {
     const cue = this.cue === CUE_NONE ? 0 : (this.cue << 1) | ((this.cueStart & 255) << 4);
     const layer = this.layer === LAYER_NONE ? 0 : (this.layer << 12) | ((this.layerStart & 255) << 14);
-    const condition = this.dead ? (this.decay & 3) << CUE_DECAY_SHIFT : (this.rivalry ? CUE_RIVALRY : 0) | (this.jet || this.glide ? CUE_JET : 0);
+    const condition = this.dead ? (this.decay & 3) << CUE_DECAY_SHIFT : (this.rivalry ? CUE_RIVALRY : 0) | (this.jet || this.glide || this.coast ? CUE_JET : 0);
     const lasting = (this.held ? CUE_HELD : 0) | (this.dead ? CUE_DEAD : 0) | ((this.hurt & 3) << CUE_HURT_SHIFT) | condition | ((this.mating & 7) << CUE_MATING_SHIFT);
     return ((this.out ? CUE_OUT : 0) | cue | layer | lasting) >>> 0;
   }
@@ -299,6 +321,7 @@ export class AnimState {
   setAction(act: number, hold: number, start: number): void {
     this.action = (act & 7) | ((hold & 7) << 3);
     this.pick = act === ACT_SWING && (hold & HOLD_PICK) !== 0;
+    this.wind = false;
     this.actionStart = act === ACT_NONE ? 0 : start & 255;
   }
 
@@ -326,7 +349,7 @@ export class AnimState {
     this.hurt = (cue >>> CUE_HURT_SHIFT) & 3;
     this.decay = this.dead ? (cue >>> CUE_DECAY_SHIFT) & 3 : 0;
     this.jet = !this.dead && (cue & CUE_JET) !== 0;
-    this.glide = false;
+    this.glide = this.coast = false;
     this.rivalry = !this.dead && (cue & CUE_RIVALRY) !== 0;
     this.mating = (cue >>> CUE_MATING_SHIFT) & 7;
   }
@@ -347,10 +370,11 @@ export class AnimState {
       this.dir = (word >>> 4) & 15;
       const air = (word >>> 8) & 7;
       if (air >= ANIM_GLIDE) {
-        // The same bit, and the modes the jet leaves free: under a glider, with no thrust.
+        // The same bit, and the modes the jet leaves free: under a glider, or coasting in the suit, with no thrust.
         this.jet = false;
-        this.glide = true;
-        this.glidePhase = air - ANIM_GLIDE;
+        this.coast = (word & ANIM_COAST) !== 0;
+        this.glide = !this.coast;
+        this.glidePhase = this.coast ? GLIDE_TRIM : air - ANIM_GLIDE;
       } else {
         this.jetMode = air + 1;
         this.bootJets = (word & (1 << 11)) !== 0;
@@ -378,8 +402,10 @@ export class AnimState {
     const look = (word >>> ANIM_LOOK_SHIFT) & 63;
     this.pitch = look >= 32 ? look - 64 : look;
     this.action = (word >>> ANIM_ACTION_SHIFT) & 63;
-    this.pick = (this.action & 7) === ACT_PICK;
-    if (this.pick) this.action = (this.action & ~7) | ACT_SWING;
+    const marked = (this.action & 7) === ACT_PICK;
+    this.wind = marked && this.action >>> 3 === HOLD_HANDS;
+    this.pick = marked && !this.wind;
+    if (marked) this.action = (this.action & ~7) | (this.wind ? ACT_NONE : ACT_SWING);
     this.actionStart = (word >>> (ANIM_ACTION_SHIFT + 6)) & 255;
   }
 
@@ -736,6 +762,11 @@ const WING_BANK = 0.3;
 const WING_TURN_MOST = 3;
 const WING_TURN_EASE = 0.2;
 const WING_MOVED = 0.02;
+/** A boost's and a coast's roll for each radian a second their way turns, and the most a boost or a coast leans or rolls. */
+const BOOST_BANK = 0.25;
+const BOOST_LEAN = 0.96;
+/** Ticks a flying punch takes to wind fully as it is drawn; the setting's own may differ, which only the wearer's step reads. */
+export const WIND_TICKS = 15;
 /** A gliding body rolls about its wings' lashing (GLIDER_LASHING's height). */
 const GLIDE_PIVOT = 1.99;
 
@@ -754,7 +785,7 @@ export function advanceHuman(anim: HumanAnim, g: Gait, st: AnimState, tick: numb
   const fromX = g.x, fromZ = g.z;
   // Its feet stay planted as it turns on the spot (client/core/render/planted.ts), so a turn is no walk.
   const metres = g.track(x, z, yaw, tick, st.speed * SPEED_STEP, 0, 1);
-  if ((st.jet || st.glide) && !st.grounded) {
+  if ((st.jet || st.glide || st.coast) && !st.grounded) {
     const travel = st.speed / SPEED_MAX, direction = st.dir * TAU / DIR_STEPS;
     const fresh = !g.flightJoints || metres < 0;
     const joints = g.flightJoints ??= new FlightJoints();
@@ -771,6 +802,9 @@ export function advanceHuman(anim: HumanAnim, g: Gait, st: AnimState, tick: numb
       const was = g.wingLean === g.wingLean ? g.wingLean : lean;
       g.wingLean = was + clamp(lean - was, -elapsed * WING_LEAN_RATE, elapsed * WING_LEAN_RATE);
     }
+  } else g.wingOpen = g.wingLean = Number.NaN;
+  // A glider, a boost and a coast roll into a turn by how fast their way turns.
+  if ((st.glide || st.coast || (st.jet && st.jetMode === JET_BOOST)) && !st.grounded) {
     // How fast its way over the ground turns, for the roll into a turn: from where it was drawn last to where it is now.
     const dx = x - fromX, dz = z - fromZ;
     let rate = 0;
@@ -789,7 +823,7 @@ export function advanceHuman(anim: HumanAnim, g: Gait, st: AnimState, tick: numb
     }
     if (elapsed > 0) g.wingTurn += ((rate - g.wingTurn) * elapsed) / (WING_TURN_EASE + elapsed);
   } else {
-    g.wingOpen = g.wingLean = g.wingHeading = Number.NaN;
+    g.wingHeading = Number.NaN;
     g.wingTurn = 0;
   }
   if (st.stride >= 0 && st.grounded && st.mode === MODE_WALK) {
@@ -857,7 +891,7 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
     // A swimmer's whole body tips toward its look, more the faster it goes.
     bodyPitch = pitch * k;
     twistAngle = 0;
-  } else if (st.jet && !st.grounded) {
+  } else if ((st.jet || st.coast) && !st.grounded) {
     loop(anim.idle, t, out);
     const travel = st.speed / SPEED_MAX, direction = st.dir * TAU / DIR_STEPS;
     const forward = travel*detCos(direction), left = travel*detSin(direction);
@@ -867,10 +901,29 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
     const legLag = clamp((joints?.[2] ?? forward)-forward,-0.32,0.32);
     const sideLag = clamp((joints?.[3] ?? left)-left,-0.32,0.32);
     const drift = detSin(t*0.12), sway = detSin(t*0.077+1.2);
-    const up = st.jetMode === JET_UP, fist = st.jetMode === JET_FIST, dash = st.jetMode === JET_DASH;
-    const bank = -(left*(dash ? 0.78 : 0.49) + 0.55*rollLag + 0.025*sway);
-    bodyPitch = -(forward*(dash || fist ? 0.96 : st.jetMode === JET_HOVER ? 0.73 : 0.51) + 0.45*pitchLag + 0.035*drift);
-    turnRoot(out, 0, 0, 1, bank, 1.14);
+    const coast = !st.jet, up = st.jet && st.jetMode === JET_UP, fist = st.jet && st.jetMode === JET_FIST, dash = st.jet && st.jetMode === JET_BOOST;
+    const carve = gait && (dash || coast) ? clamp(gait.wingTurn * BOOST_BANK, -0.5, 0.5) : 0;
+    // A coast faces its way, so only its lag and its turn roll it.
+    const bank = clamp(-((coast ? 0 : left*(dash ? 0.78 : 0.49)) + carve + 0.55*rollLag + 0.025*sway), -BOOST_LEAN, BOOST_LEAN);
+    // A boost leans over along its aim: further diving, less climbing. A coast lies along its way, whatever the look.
+    const aim = clamp(pitch, -JET_AIM_MOST, JET_AIM_MOST);
+    const lean = dash ? clamp(forward*0.8 - 0.34*aim + 0.45*pitchLag + 0.035*drift, -0.3, BOOST_LEAN)
+      : coast ? clamp(travel*0.82 + 0.45*pitchLag, -0.3, BOOST_LEAN)
+      : forward*(fist ? 0.96 : st.jetMode === JET_HOVER ? 0.73 : 0.51) + 0.45*pitchLag + 0.035*drift;
+    if (coast) {
+      // Pitched and rolled about its own way, then turned to face it: the head turns back toward the look.
+      const way = coastWay(st);
+      turnRoot(out, 0, 0, 1, bank, 1.14);
+      turnRoot(out, 1, 0, 0, lean, SWIM_PIVOT);
+      turnRoot(out, 0, 1, 0, way, 0);
+      turn(out, B_NECK, 0, 1, 0, -way * 0.3);
+      turn(out, B_HEAD, 0, 1, 0, -way * 0.3);
+      turn(out, B_NECK, 1, 0, 0, -lean * 0.4);
+      turn(out, B_HEAD, 1, 0, 0, -lean * 0.3);
+    } else {
+      bodyPitch = -lean;
+      turnRoot(out, 0, 0, 1, bank, 1.14);
+    }
     turn(out, B_NECK, 0, 0, 1, -bank*0.38);
     turn(out, B_HEAD, 0, 0, 1, -bank*0.23);
     out.root[1]! += 0.012*drift*(1-travel);
@@ -882,9 +935,9 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
       const tuck = (up ? 0.43 : 0.0) + 0.08*side + 0.08*drift*side;
       turn(out, hip, 1,0,0, -0.18 - tuck + 0.39*forward - 0.30*legLag);
       turn(out, hip, 0,0,1, side*0.065 - 0.20*left - 0.28*sideLag);
-      turn(out, side > 0 ? B_LOWER_LEG_L : B_LOWER_LEG_R, 1,0,0, 0.46 + tuck + (dash ? 0.23 : 0) - 0.12*forward);
+      turn(out, side > 0 ? B_LOWER_LEG_L : B_LOWER_LEG_R, 1,0,0, 0.46 + tuck + (dash ? 0.23 : coast ? -0.2 : 0) - 0.12*forward);
       turn(out, side > 0 ? B_FOOT_L : B_FOOT_R, 1,0,0, 0.16 + 0.22*tuck - 0.15*legLag);
-      if (handFree) {
+      if (handFree && !coast) {
         turn(out, arm, 0,0,1, side*(0.14 + 0.06*sway + 0.12*travel) - 0.16*sideLag);
         turn(out, arm, 1,0,0, 0.25*forward - 0.13*legLag - side*0.055*drift);
         turn(out, side > 0 ? B_LOWER_ARM_L : B_LOWER_ARM_R, 1,0,0, -0.18 - 0.12*side*sway - 0.15*travel);
@@ -1091,6 +1144,8 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
   // Arms round a creature hold it where they hold it, however the back has turned.
   if (hold === HOLD_CARRY) cradle(out, st.stance);
   if (st.jet && st.jetMode === JET_FIST && hold === HOLD_HANDS) jetPunch(out, st, e, pitch);
+  else if (st.wind && !st.grounded && hold === HOLD_HANDS) windPunch(out, st, tick, pitch);
+  else if (!st.grounded && hold === HOLD_HANDS && (st.coast || (st.jet && st.jetMode === JET_BOOST))) flightArms(out, st, pitch);
   // Reeling from a blow, last, over whatever it was doing.
   if (lieAt >= 0) lieStep(out, lieAt, travel);
   else if (st.react !== 0) reactPose(out, st.react, tick, travel, st.facing);
@@ -1169,6 +1224,62 @@ function jetPunch(out: Pose, st: AnimState, elapsed: number, pitch: number): voi
   quatNlerp(out.rot, elbow*4, out.rot, elbow*4, q, 0, weight);
   quatIdentity(q, 0);
   quatNlerp(out.rot, hand*4, out.rot, hand*4, q, 0, weight);
+}
+
+const aimParent = new Float64Array(4);
+const aimTo = new Float64Array(4);
+
+/**
+ * Turns `bone` of an arm, by `weight`, so the line it rests along (+X on the left, -X on the right) points along (dx, dy,
+ * dz) in model space, whatever its parents' turns.
+ */
+function aimBone(out: Pose, bone: number, left: boolean, dx: number, dy: number, dz: number, weight: number): void {
+  quatIdentity(aimParent, 0);
+  for (let p = HUMAN.parent[bone]!; p >= 0; p = HUMAN.parent[p]!) quatMul(aimParent, 0, out.rot, p * 4, aimParent, 0);
+  const n = Math.sqrt(dx * dx + dy * dy + dz * dz), s = left ? 1 : -1;
+  // The shortest turn from the rest line to the wanted one.
+  aimTo[0] = 0;
+  aimTo[1] = (-s * dz) / n;
+  aimTo[2] = (s * dy) / n;
+  aimTo[3] = 1 + (s * dx) / n;
+  quatNormalize(aimTo, 0);
+  quatMulConj(q, 0, aimParent, 0, aimTo, 0);
+  quatNlerp(out.rot, bone * 4, out.rot, bone * 4, q, 0, weight);
+}
+
+/** The turn, toward its left, from where a coasting body faces to its way, at most a quarter: it is drawn facing that way. */
+function coastWay(st: AnimState): number {
+  const way = st.dir > DIR_STEPS / 2 ? st.dir - DIR_STEPS : st.dir;
+  return clamp((way * TAU) / DIR_STEPS, -PI / 2, PI / 2);
+}
+
+/** Free hands in a boost reach ahead along the aim; in a coast they sweep back along the body. */
+function flightArms(out: Pose, st: AnimState, pitch: number): void {
+  const coast = st.coast, aim = clamp(pitch, -JET_AIM_MOST, JET_AIM_MOST), up = detSin(aim), ahead = detCos(aim);
+  const c = coast ? detCos(coastWay(st)) : 1, sn = coast ? detSin(coastWay(st)) : 0;
+  for (let side = -1; side <= 1; side += 2) {
+    const left = side > 0;
+    const arm = left ? B_UPPER_ARM_L : B_UPPER_ARM_R, elbow = left ? B_LOWER_ARM_L : B_LOWER_ARM_R;
+    if (coast) {
+      aimBone(out, arm, left, side * 0.5 * c - 0.75 * sn, -0.55, -side * 0.5 * sn - 0.75 * c, 0.85);
+      aimBone(out, elbow, left, side * 0.35 * c - 0.85 * sn, -0.5, -side * 0.35 * sn - 0.85 * c, 0.85);
+    } else {
+      // A little apart and below the line of sight, so they do not cover it.
+      aimBone(out, arm, left, side * 0.2, up - 0.25 * ahead, ahead + 0.25 * up, 0.9);
+      aimBone(out, elbow, left, side * 0.12, up - 0.12 * ahead, ahead + 0.12 * up, 0.9);
+    }
+  }
+}
+
+/** A flying punch winding: the right fist drawn back by the shoulder and the left up as a guard, more the longer it is held. */
+function windPunch(out: Pose, st: AnimState, tick: number, pitch: number): void {
+  let e = (tick - st.actionStart) % 256;
+  if (e < 0) e += 256;
+  const k = smooth(clamp(e / WIND_TICKS, 0, 1)), aim = clamp(pitch, -JET_AIM_MOST, JET_AIM_MOST), up = detSin(aim), ahead = detCos(aim);
+  aimBone(out, B_UPPER_ARM_R, false, -0.45, -0.35 - 0.2 * k, -0.35 - 0.5 * k, 0.4 + 0.6 * k);
+  aimBone(out, B_LOWER_ARM_R, false, 0.15, 0.25 + 0.2 * k, 0.9, 0.4 + 0.6 * k);
+  aimBone(out, B_UPPER_ARM_L, true, 0.35, up - 0.6, ahead * 0.8, 0.5 + 0.4 * k);
+  aimBone(out, B_LOWER_ARM_L, true, -0.25, up + 0.5, ahead, 0.5 + 0.4 * k);
 }
 
 /** Turns the whole body about an axis through (0, pivotY, 0) in model space. */

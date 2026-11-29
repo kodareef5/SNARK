@@ -3,7 +3,8 @@
 import { expect, test } from "bun:test";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { GATE_LAND, GATE_PASS } from "../../shared/flight/course.ts";
-import { JET_BOOTS, JET_FULL_SUIT } from "../../shared/sim/character.ts";
+import { SuitCraft } from "../../shared/flight/suit.ts";
+import { JET_BOOTS, JET_CAPACITY, JET_FULL_SUIT } from "../../shared/sim/character.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { lab, stateHash } from "../../tools/decide/world.ts";
@@ -37,7 +38,7 @@ test("a suited civilian flown by the server passes its gates in order, unhurt", 
 function drop(gear: number, y: number): number {
   const l = lab(flatMap(4), 2);
   try {
-    const e = suitUp(l, 100, y, 100, true, 0, gear, 300);
+    const e = suitUp(l, 100, y, 100, true, 0, gear, JET_CAPACITY);
     const f = l.host.flight.fly(e)!;
     f.course.add(GATE_LAND, 100, 0, 100, 0, 1, 2, 2, 3);
     const rec = l.host.records.byPid.get(l.world.ents.pid[e]!)!;
@@ -136,4 +137,27 @@ test("FlightTurnRate holds the flyer's view to its rate, and FlightStepsPerTick 
   } finally {
     l.host.shutdown();
   }
+});
+
+test("a suit setting changed while a flyer is in the air reaches its pilot on its gate", () => {
+  const h = new Harness({}, 1, 60, { dev: true });
+  const admin = h.join("admin");
+  h.run(500);
+  h.say(admin, "enablecheats");
+  h.say(admin, "flyer slalom 4");
+  h.run(2500);
+  const f = h.host.flight.get(h.host.flight.report().list[0]!.e)!;
+  const craft = f.craft as SuitCraft, gate = f.pilot.gate;
+  expect(craft.env.boost).toBeCloseTo(22, 1);
+  expect((h.world.ents.flags[f.e]! & F_GROUNDED) === 0).toBe(true);
+  expect(h.host.setSetting("SuitBoostSpeed", "28")).toBe("");
+  h.run(100);
+  expect(f.craft).not.toBe(craft);
+  expect(f.pilot.craft).toBe(f.craft);
+  expect((f.craft as SuitCraft).env.boost).toBeCloseTo(28, 1);
+  expect(f.course.fast).toBeCloseTo(28, 1);
+  expect(f.pilot.gate).toBeGreaterThanOrEqual(gate);
+  h.run(6000);
+  expect(f.pilot.counts.gates).toBeGreaterThan(gate);
+  expect(f.pilot.counts.hits).toBe(0);
 });

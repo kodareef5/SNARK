@@ -8,7 +8,7 @@ import {
 import { gaitShares } from "../../shared/anim/gait.ts";
 import { AnimState, HumanAnim, SPEED_STEP, humanPose } from "../../shared/anim/pose.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { JET_FULL_SUIT, JET_DASH, JET_FIST, JET_UP, JET_LIFT, JET_HOVER, STANCE_CROUCH, STANCE_PRONE } from "../../shared/sim/character.ts";
+import { JET_FULL_SUIT, JET_BOOST, JET_FIST, JET_UP, JET_LIFT, JET_HOVER, STANCE_CROUCH, STANCE_PRONE } from "../../shared/sim/character.ts";
 import { Solved, boneToModel, rayCapsule, rayZones, solve, zoneHit } from "../../shared/anim/skeleton.ts";
 import { Rng } from "../../shared/rng.ts";
 import { quatAxis, quatMul, quatMulConj, quatNlerp, quatRotate, quatUnrotate } from "../../shared/math/quat.ts";
@@ -374,7 +374,7 @@ test("a ray meets a capsule where stepping along the ray first comes within its 
 test("a spotter decodes powered motion, boot emission, and the original action and emote together", () => {
   const pilot = new AnimState(), spotter = new AnimState();
   pilot.grounded = false;
-  for (const mode of [JET_LIFT, JET_HOVER, JET_UP, JET_FIST, JET_DASH]) for (const gear of [JET_FULL_SUIT, 2]) {
+  for (const mode of [JET_LIFT, JET_HOVER, JET_BOOST, JET_UP, JET_FIST]) for (const gear of [JET_FULL_SUIT, 2]) {
     pilot.setMotion(-9, 3, 0, 0.25);
     pilot.setJet(mode, gear);
     pilot.setAction(2, 0, 27);

@@ -5,9 +5,10 @@ import { copySkate, sameSkate, type SkateState } from "./skate-state.ts";
 import { flags } from "../codes.ts";
 import { BLOCK_SOFT_SPEED, blockOut, pushOut, turnFree } from "./blockers.ts";
 import type { FieldSet } from "./field-set.ts";
-import { TICK_RATE, WORLD_MAX_Y, WORLD_MIN_Y, YAW_UNITS } from "../coords.ts";
+import { WORLD_MAX_Y, WORLD_MIN_Y, YAW_UNITS } from "../coords.ts";
 import { PI, TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { sortU32 } from "../sort.ts";
+import { SUIT_RESERVE, SUIT_STEP_DEFAULT, type SuitStep } from "./suit-params.ts";
 import { REACT_CONTROL_TICKS, REACT_FRAMES, reactClass } from "./react.ts";
 import { withTurn } from "../anim/reactions.ts";
 import { PAD, SKIN, wallDepth, wallOut, capsuleBox, capsuleFree, groundStands, groundUnder, nothingBuilt, push, restingAt, settleOnto, steepGround, stepOnto, type CollisionWorld } from "../world/collide.ts";
@@ -21,7 +22,8 @@ export const JET_GLOVES = 1 << 2;
 export const JET_GREAVES = 1 << 3;
 export const JET_BOOTS = 1 << 4;
 export const JET_FULL_SUIT = 31;
-export const JET_CAPACITY = 10 * TICK_RATE;
+/** The reserve in units (shared/sim/suit-params.ts): each mode spends a whole number of them a tick, by its setting. */
+export const JET_CAPACITY = SUIT_RESERVE;
 /**
  * What the pieces add on the ground and in the water, as ARK's Tek suit does (ark.wiki.gg, Tek Armor and Tek
  * Chestpiece, 2026-11-18): the leggings "allow powerful forward movement", and under water "the jetpack boosts
@@ -29,13 +31,17 @@ export const JET_CAPACITY = 10 * TICK_RATE;
  */
 export const JET_STRIDE = 1.5;
 export const JET_SWIM = 1.5;
+// Held modes first, bursts last, so `>= JET_UP` is a burst.
 export const JET_LIFT = 1;
 export const JET_HOVER = 2;
-export const JET_UP = 3, JET_FIST = 4, JET_DASH = 5;
-const JET_TAP = 9, JET_RECOVERY = 33, JET_BURST_TICKS = 9;
+export const JET_BOOST = 3;
+export const JET_UP = 4, JET_FIST = 5;
+const JET_BURST_TICKS = 9;
+/** Pitch a boost or a punch aims at most, up or down, in radians. */
+export const JET_AIM_MOST = 0.85;
 
 export function bootThrust(mode: number, gear: number, speed: number): boolean {
-  return (gear & JET_BOOTS) !== 0 && (mode >= JET_UP || (mode === JET_HOVER && (gear & JET_GREAVES) !== 0 && speed > 6));
+  return (gear & JET_BOOTS) !== 0 && (mode >= JET_BOOST || (mode === JET_HOVER && (gear & JET_GREAVES) !== 0 && speed > 6));
 }
 
 /** A button's bit is its place among these lines. A new button is one more line, and the wire widens for it. */
@@ -176,6 +182,8 @@ export const stepOut = {
   /** A glider opened this tick, or folded: by its keys, on landing, in water, or with its stamina spent. */
   glideOpened: false,
   glideFolded: false,
+  /** A flying punch left this tick: its charge from 0 (a tap) to 1 (full). -1 on any other tick. */
+  punch: -1,
   /**
    * The wall a walking body met hardest this tick, all 0 where it met none: the level unit way out of it, the speed in
    * metres a second it was moving into it before it slid, at least 0, and how high above its feet it touched.
@@ -267,6 +275,8 @@ export interface MoveParams {
   /** Metres per second a barrel roll adds to its speed, and the ticks from one roll to the next (Body.rollWait). */
   readonly rollBurst: number;
   readonly rollTicks: number;
+  /** The flight suit's numbers, from the server's settings; absent, the defaults. */
+  readonly suit?: SuitStep;
 }
 
 /**
@@ -363,11 +373,21 @@ export class Body {
   /** Ticks of thrust spent from this survivor's rechargeable reserve. */
   jetSpent = 0;
   jetThrust = 0;
-  /** Last sampled Jump, Sprint and Melee, their tap windows, and the shared burst recovery in simulation ticks. */
+  /**
+   * Last sampled Jump, Sprint and Melee (sampled every tick, so a key held through a seat or a swim is no press), the jump's
+   * tap window, the shared burst recovery in ticks, whether Shift was pressed in the air and is still held (which a boost
+   * needs), and a flying punch's charge: 0 for none, else one more than the ticks it has been held, up to the full charge.
+   */
   jetKeys = 0;
   jetJumpTap = 0;
-  jetSprintTap = 0;
   jetRecovery = 0;
+  jetArmed = 0;
+  jetCharge = 0;
+  /**
+   * The coast: 0, JET_COAST_EARNED once the suit has thrust since the body left the ground, JET_COAST_ON once a coast has
+   * begun. Either lasts until it lands, hovers, swims, opens a glider or is knocked from it.
+   */
+  jetCoast = 0;
   /**
    * Flight state (planning/reference/flyers-plan.md): the ticks before stamina may come back, held full in the air and
    * counted down on the ground and in water after it lands, and the ticks before it may roll again. Each is 0 for a body
@@ -459,8 +479,10 @@ export class Body {
     this.jetThrust = o.jetThrust;
     this.jetKeys = o.jetKeys;
     this.jetJumpTap = o.jetJumpTap;
-    this.jetSprintTap = o.jetSprintTap;
     this.jetRecovery = o.jetRecovery;
+    this.jetArmed = o.jetArmed;
+    this.jetCharge = o.jetCharge;
+    this.jetCoast = o.jetCoast;
     this.regenWait = o.regenWait;
     this.rollWait = o.rollWait;
     this.glideGear = o.glideGear;
@@ -537,7 +559,7 @@ export class Body {
       this.bloom === o.bloom &&
       this.kick === o.kick &&
       this.jetGear === o.jetGear && this.jetSpent === o.jetSpent && this.jetThrust === o.jetThrust &&
-      this.jetKeys === o.jetKeys && this.jetJumpTap === o.jetJumpTap && this.jetSprintTap === o.jetSprintTap && this.jetRecovery === o.jetRecovery &&
+      this.jetKeys === o.jetKeys && this.jetJumpTap === o.jetJumpTap && this.jetRecovery === o.jetRecovery && this.jetArmed === o.jetArmed && this.jetCharge === o.jetCharge && this.jetCoast === o.jetCoast &&
       this.regenWait === o.regenWait &&
       this.glideGear === o.glideGear && this.glide === o.glide && this.glideKeys === o.glideKeys &&
       this.creatureMode === o.creatureMode &&
@@ -587,36 +609,167 @@ const DESCENT = 2;
 const BRAKE = 60;
 const found = new Found();
 
-/** Movement, replay and the server use the same edge detector. Recovery survives taking a piece off. */
-function jetMode(b: Body, prior: number, buttons: number, ready: boolean, moving: boolean): number {
-  if (!ready) {
-    b.jetJumpTap = b.jetSprintTap = 0;
+/** Jump, Sprint and Melee as the suit samples them. */
+const JET_KEY_MELEE = 4;
+export const JET_COAST_EARNED = 1, JET_COAST_ON = 2;
+/** Every jet key taken as held, so none is a press until it has been seen up. */
+export const JET_KEYS_HELD = BTN_JUMP | BTN_SPRINT | JET_KEY_MELEE;
+
+/** A body in the suit that is not stepped this tick (a passenger), or lost its cuirass: no thrust, and no key a press. */
+export function stillJet(b: { jetGear: number; jetThrust: number; jetKeys: number; jetJumpTap: number; jetArmed: number; jetCharge: number; jetCoast: number }): void {
+  b.jetThrust = b.jetJumpTap = b.jetArmed = b.jetCharge = b.jetCoast = 0;
+  b.jetKeys = b.jetGear !== 0 ? JET_KEYS_HELD : 0;
+}
+function jetKeysOf(buttons: number): number {
+  return (buttons & (BTN_JUMP | BTN_SPRINT)) | ((buttons & BTN_MELEE) !== 0 ? JET_KEY_MELEE : 0);
+}
+
+/** The punch's charge from 0 (a tap) to 1 (full) as `jetCharge` counts it. */
+export function punchShare(charge: number, sp: SuitStep): number {
+  const held = charge - 1;
+  return held <= 0 ? 0 : held >= sp.chargeTicks ? 1 : held / sp.chargeTicks;
+}
+
+/**
+ * The suit's mode this tick. Movement, replay and the server use the same edge detector; `pressed` are the jet keys that went
+ * down this tick. Recovery survives taking a piece off. A Shift pressed in the air arms the boost while it is held, so a
+ * sprint carried off the ground never boosts. Space taps count toward an up-burst only while Shift is up, so feathering
+ * Space between hover and boost never bursts. Melee pressed in the air with empty hands winds a punch, which leaves on release.
+ */
+function jetMode(b: Body, prior: number, buttons: number, pressed: number, ready: boolean, sp: SuitStep): number {
+  burstFired = false;
+  if (!ready || b.grounded) {
+    b.jetJumpTap = ready && (pressed & BTN_JUMP) !== 0 ? sp.tapTicks : 0;
+    b.jetArmed = b.jetCharge = 0;
     return 0;
   }
-  const keys = (buttons & (BTN_JUMP | BTN_SPRINT)) | ((buttons & BTN_MELEE) ? 4 : 0);
-  const pressed = keys & ~b.jetKeys;
-  b.jetKeys = keys;
-  const up = (pressed & BTN_JUMP) !== 0 && b.jetJumpTap > 0;
-  const dash = (pressed & BTN_SPRINT) !== 0 && b.jetSprintTap > 0 && moving;
-  b.jetJumpTap = pressed & BTN_JUMP ? JET_TAP : Math.max(0, b.jetJumpTap-1);
-  b.jetSprintTap = pressed & BTN_SPRINT ? JET_TAP : Math.max(0, b.jetSprintTap-1);
-  if (b.grounded) return 0;
-  const fist = (pressed & 4) !== 0 && !b.held && !b.act && (b.jetGear & JET_GLOVES) !== 0;
-  const mode = up ? JET_UP : fist ? JET_FIST : dash && (b.jetGear & JET_GREAVES) && !(b.mflags & MF_NO_SPRINT) ? JET_DASH : 0;
-  const cost = mode === JET_UP ? 24 : mode === JET_FIST ? 21 : 27;
-  if (mode && b.jetRecovery === 0 && b.jetSpent + cost <= JET_CAPACITY) {
+  const shift = (buttons & BTN_SPRINT) !== 0;
+  if ((pressed & BTN_SPRINT) !== 0) b.jetArmed = 1;
+  if (!shift) b.jetArmed = 0;
+  const up = (pressed & BTN_JUMP) !== 0 && b.jetJumpTap > 0 && !shift;
+  b.jetJumpTap = (pressed & BTN_JUMP) !== 0 && !shift ? sp.tapTicks : Math.max(0, b.jetJumpTap - 1);
+  // The punch: wound by Melee held, let go to leave. Anything taken in hand, begun, or the gloves lost lets it down.
+  const gloved = (b.jetGear & JET_GLOVES) !== 0 && b.held === 0;
+  let fist = false;
+  if (b.jetCharge > 0 && (!gloved || b.act !== 0)) b.jetCharge = 0;
+  else if (b.jetCharge > 0) {
+    if ((buttons & BTN_MELEE) !== 0) {
+      if (b.jetCharge <= sp.chargeTicks) b.jetCharge++;
+    } else fist = true;
+  } else if ((pressed & JET_KEY_MELEE) !== 0 && gloved && b.act === 0) b.jetCharge = 1;
+  const mode = up ? JET_UP : fist ? JET_FIST : 0;
+  const cost = mode === JET_UP ? sp.burstCost : sp.punchCost;
+  if (fist) {
+    const share = punchShare(b.jetCharge, sp);
+    b.jetCharge = 0;
+    if (b.jetRecovery === 0 && b.jetSpent + cost <= JET_CAPACITY) {
+      b.jetSpent += cost;
+      b.jetRecovery = sp.recoveryTicks;
+      stepOut.punch = share;
+      fistShare = share;
+      burstFired = true;
+      return JET_FIST;
+    }
+    // Spent or too soon, it is a fist's blow and no lunge.
+    stepOut.punch = 0;
+  } else if (mode && b.jetRecovery === 0 && b.jetSpent + cost <= JET_CAPACITY) {
     b.jetSpent += cost;
-    b.jetRecovery = JET_RECOVERY;
-    b.jetJumpTap = b.jetSprintTap = 0;
+    b.jetRecovery = sp.recoveryTicks;
+    b.jetJumpTap = 0;
+    burstFired = true;
     return mode;
   }
-  if (prior >= JET_UP && b.jetRecovery > JET_RECOVERY-JET_BURST_TICKS
-    && (prior !== JET_FIST || (!b.held && (b.jetGear & JET_GLOVES)))
-    && (prior !== JET_DASH || ((b.jetGear & JET_GREAVES) && !(b.mflags & MF_NO_SPRINT)))) return prior;
-  if (!(buttons & BTN_JUMP) || b.jetSpent >= JET_CAPACITY) return 0;
-  b.jetSpent++;
-  return buttons & BTN_SPRINT ? JET_HOVER : JET_LIFT;
+  // A burst runs its ticks after it fires (its recovery is longer, held so by its row's range).
+  if (prior >= JET_UP && b.jetRecovery > 0 && sp.recoveryTicks - b.jetRecovery < JET_BURST_TICKS && (prior !== JET_FIST || gloved)) return prior;
+  if (b.jetSpent >= JET_CAPACITY) return 0;
+  const jump = (buttons & BTN_JUMP) !== 0;
+  const held = jump ? (shift ? JET_HOVER : JET_LIFT) : b.jetArmed !== 0 && (b.jetGear & JET_GREAVES) !== 0 && (b.mflags & MF_NO_SPRINT) === 0 ? JET_BOOST : 0;
+  if (held !== 0) b.jetSpent = Math.min(JET_CAPACITY, b.jetSpent + (held === JET_BOOST ? sp.boostCost : sp.hoverCost));
+  return held;
 }
+/** The charge of the punch that left this tick, for its lunge, and whether a burst or punch left this tick. */
+let fistShare = 0;
+let burstFired = false;
+
+const COAST_FROM_MOST = 0.75;
+/** How far into a coast a body's level speed puts it, 0 to 1: from coastFrom times its own sprint, over a quarter of that sprint. */
+export function coastShare(b: Body, p: MoveParams): number {
+  const sp = p.suit ?? SUIT_STEP_DEFAULT;
+  const sprintTop = p.walkSpeed * (b.speedQ / 1000) * p.sprintMul * ((b.jetGear & JET_GREAVES) !== 0 ? JET_STRIDE : 1);
+  // Never above three quarters of the boost's speed, so a fast build still coasts out of one.
+  const from = Math.min(sp.coastFrom * sprintTop, COAST_FROM_MOST * sp.boostSpeed);
+  const over = (Math.sqrt(b.vx * b.vx + b.vz * b.vz) - from) / ((0.25 * from) / sp.coastFrom);
+  return over <= 0 ? 0 : over >= 1 ? 1 : over;
+}
+
+/** Whether a stepped body coasts, as others are shown it: a coast begun and no thrust over it. */
+export function suitCoasting(b: Body, _p?: MoveParams): boolean {
+  return b.jetCoast === JET_COAST_ON && b.jetThrust === 0 && !b.grounded;
+}
+
+function clampAim(pitch: number): number {
+  const aim = pitch * YAW_TO_RAD;
+  return aim > JET_AIM_MOST ? JET_AIM_MOST : aim < -JET_AIM_MOST ? -JET_AIM_MOST : aim;
+}
+
+const coastOut = { x: 0, z: 0 };
+/**
+ * A coast over the ground: the stick's wish (wx, wz, at most a unit) pushes at coastControl and the speed is then held to
+ * what it was, so sideways turns it, back brakes it and forward adds nothing; drag then takes its share.
+ */
+function coastLevel(vx: number, vz: number, wx: number, wz: number, sp: SuitStep, dt: number): void {
+  const have = Math.sqrt(vx * vx + vz * vz);
+  let nx = vx + wx * sp.coastControl * dt;
+  let nz = vz + wz * sp.coastControl * dt;
+  const n = Math.sqrt(nx * nx + nz * nz);
+  const kept = 1 - sp.coastDrag * dt;
+  const speed = (n < have ? n : have) * (kept > 0 ? kept : 0);
+  if (n > 1e-6) {
+    nx *= speed / n;
+    nz *= speed / n;
+  } else nx = nz = 0;
+  coastOut.x = nx;
+  coastOut.z = nz;
+}
+
+const glideOut = { x: 0, y: 0, z: 0 };
+/**
+ * A coast flown as a glide, by its path's angle. Its speed along the path is gained diving and spent climbing, as
+ * gravity gives it, less its drag. Its trim, the angle it eases to with the stick free, steepens as it slows, so it settles
+ * into a steady glide. W tips the path down, S pulls it up as far as its speed allows: fast, a pull climbs; slow, it
+ * stalls and the nose drops. A and D bend its way. The view does not turn it. `mx` and `mz` are the stick, a unit at most.
+ */
+function glideCoast(b: Body, mx: number, mz: number, sp: SuitStep, gravity: number, dt: number): void {
+  const h = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
+  const v = Math.sqrt(h * h + b.vy * b.vy);
+  let path = detAtan2(b.vy, h);
+  const sink = sp.coastSink + sp.coastStall * (sp.boostSpeed > v ? sp.boostSpeed - v : 0);
+  const trim = sink >= v ? -PI / 2 : -detAtan2(sink, Math.sqrt(v * v - sink * sink));
+  const authority = v >= sp.boostSpeed ? 1 : v / sp.boostSpeed;
+  let want = trim + (mz < 0 ? -mz * sp.coastPull * authority : -mz * sp.coastDive);
+  if (want < -PI / 2) want = -PI / 2;
+  else if (want > GLIDE_PATH_MOST) want = GLIDE_PATH_MOST;
+  const most = sp.coastPitch * dt;
+  path += want - path > most ? most : want - path < -most ? -most : want - path;
+  let speed = v + (-gravity * detSin(path) - sp.coastDrag * v) * dt;
+  if (speed < 0) speed = 0;
+  else if (speed > TERMINAL_SPEED) speed = TERMINAL_SPEED;
+  let ux = h > 1e-3 ? b.vx / h : 0, uz = h > 1e-3 ? b.vz / h : 0;
+  // Across its way, as a lateral push of coastControl at this speed.
+  const across = (mx * sp.coastControl * dt) / (h > 2 ? h : 2);
+  const tx = ux - uz * across, tz = uz + ux * across;
+  const t = Math.sqrt(tx * tx + tz * tz);
+  if (t > 1e-9) {
+    ux = tx / t;
+    uz = tz / t;
+  }
+  const level = speed * detCos(path);
+  glideOut.x = ux * level;
+  glideOut.z = uz * level;
+  glideOut.y = speed * detSin(path);
+}
+/** The steepest a coast's path climbs, in radians. */
+const GLIDE_PATH_MOST = 1.4;
 
 /**
  * `moveX` (strafe right) and `moveZ` (forward) are -127 to 127. `yaw` and `pitch` are in 1/65536 turns, and pitch 16384 is
@@ -871,10 +1024,15 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   stepOut.landSpeed = 0;
   stepOut.wallNx = stepOut.wallNz = stepOut.wallInto = stepOut.wallY = 0;
   wallMost = 0;
+  stepOut.punch = -1;
   const priorThrust = b.jetThrust;
   b.jetThrust = 0;
   if (b.jetRecovery > 0) b.jetRecovery--;
-  if (b.mode !== MODE_WALK || b.seat || !(b.jetGear & JET_CUIRASS)) b.jetKeys = b.jetJumpTap = b.jetSprintTap = 0;
+  // Sampled every tick, so a key held into the air from a swim or an open glider is not a press when it gets there.
+  const jetKeys = b.jetGear !== 0 ? jetKeysOf(buttons) : 0;
+  const jetPressed = jetKeys & ~b.jetKeys;
+  b.jetKeys = jetKeys;
+  if (b.mode !== MODE_WALK || b.seat || !(b.jetGear & JET_CUIRASS)) b.jetJumpTap = b.jetArmed = b.jetCharge = b.jetCoast = 0;
   stepOut.tookOff = false;
   stepOut.setDown = false;
   stepOut.rolled = false;
@@ -950,6 +1108,8 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
       else if (((pressed & GLIDE_KEY_CROUCH) !== 0 || ((pressed & GLIDE_KEY_JUMP) !== 0 && (b.jetGear & JET_CUIRASS) === 0)) && b.stance === STANCE_STAND && (flags & MF_WINDED) === 0 && b.stamina > 0) glide = 1;
     }
   } else b.glideKeys = 0;
+  // In the air a working cuirass keeps the body standing, so a stray crouch never cuts its thrust.
+  if ((b.jetGear & JET_CUIRASS) !== 0 && !b.seat && !b.grounded && (flags & (MF_OUT | MF_ROOTED)) === 0) buttons &= ~(BTN_CROUCH | BTN_PRONE);
   // The same buttons are a flyer's roll/brake in the air; only suppress their ground stance meaning.
   if (!p.lowStance) buttons &= ~(BTN_CROUCH | BTN_PRONE);
   const want = out || (buttons & BTN_PRONE) !== 0 ? STANCE_PRONE : (buttons & BTN_CROUCH) !== 0 ? STANCE_CROUCH : STANCE_STAND;
@@ -973,27 +1133,28 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   const a = yaw * YAW_TO_RAD;
   const s = detSin(a);
   const c = detCos(a);
+  const sp = p.suit ?? SUIT_STEP_DEFAULT;
   const jetEquipped = (b.jetGear & JET_CUIRASS) !== 0 && !b.seat;
   const jetReady = jetEquipped && standing && (flags & (MF_OUT | MF_ROOTED | MF_NO_JUMP)) === 0;
-  if (jetEquipped && b.grounded) b.jetSpent = Math.max(0, b.jetSpent - (b.jetGear === JET_FULL_SUIT ? 2 : 1));
+  if (jetEquipped && b.grounded) b.jetSpent = Math.max(0, b.jetSpent - (b.jetGear === JET_FULL_SUIT ? sp.rechargeFull : sp.rechargePart));
   // An open glider keeps the jet quiet. Jump folds it, and the jet answers that same press.
-  b.jetThrust = jetMode(b, priorThrust, buttons, jetReady && glide === 0, m2 > 0.025);
+  b.jetThrust = jetMode(b, priorThrust, buttons, jetPressed, jetReady && glide === 0, sp);
   const diving = glide !== 0 && (buttons & BTN_SPRINT) !== 0;
   const sprint = glide === 0 && !b.jetThrust && m2 > 0 && standing && canSprint(b, buttons);
   // None comes back in the air once it has glided, nor for a moment after it lands.
   if (glide !== 0 && b.regenWait < GLIDE_REGEN_WAIT) b.regenWait = GLIDE_REGEN_WAIT;
   // Aimed and still with the sprint key held, the breath is held (shared/sim/aim.ts holdsBreath, D1085): it costs stamina,
   // and as it runs out the body is winded.
-  const breath = glide === 0 && m2 === 0 && (buttons & (BTN_SPRINT | BTN_SECONDARY)) === (BTN_SPRINT | BTN_SECONDARY) && b.stamina > 0 && (b.mflags & MF_WINDED) === 0;
+  const breath = glide === 0 && !b.jetThrust && m2 === 0 && (buttons & (BTN_SPRINT | BTN_SECONDARY)) === (BTN_SPRINT | BTN_SECONDARY) && b.stamina > 0 && (b.mflags & MF_WINDED) === 0;
   let stamina = spendStamina(b, p, sprint, glide !== 0 ? (diving ? GLIDE_DIVE_STAMINA : GLIDE_STAMINA) : m2 > 0 ? p.staminaWalk : breath ? BREATH_STAMINA : 0);
   // Spent, it folds, and the body falls.
   if (glide !== 0 && stamina <= 0) glide = 0;
   const fastCruise = b.jetThrust === JET_HOVER && (b.jetGear & JET_GREAVES) !== 0 && !(flags & MF_NO_SPRINT);
-  const speed = b.jetThrust ? (fastCruise ? 10 : 6) :
+  const speed = b.jetThrust ? (fastCruise ? sp.hoverFastSpeed : sp.hoverSpeed) :
     p.walkSpeed * (b.speedQ / 1000) * (sprint ? p.sprintMul * ((b.jetGear & JET_GREAVES) !== 0 ? JET_STRIDE : 1) : standing ? 1 : stance === STANCE_CROUCH ? p.crouchMul : p.proneMul);
   let dvx = (s * mz - c * mx) * speed - b.vx;
   let dvz = (c * mz + s * mx) * speed - b.vz;
-  let maxDv = (b.jetThrust ? 18 : b.grounded ? p.accelGround : p.accelAir) * dt;
+  let maxDv = (b.jetThrust ? sp.hoverAccel : b.grounded ? p.accelGround : p.accelAir) * dt;
   // Knocked off balance, it keeps going the way it was shoved and has little say in it until it finds its feet. The
   // reaction ends on the same tick on the server and in prediction.
   if (b.reactTicks > 0) {
@@ -1055,23 +1216,58 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
       stamina -= p.staminaJump;
     } else vy = 0;
   }
+  // Let go above the wearer's own sprint, the suit coasts as a glide (glideCoast), so an ordinary jump at any speed is the
+  // same as without the suit. Climbing that fast keeps its level speed by coastLevel, blended in over a quarter of that sprint.
+  const coastable = jetEquipped && glide === 0 && !wasGrounded && b.reactTicks === 0 && (flags & (MF_OUT | MF_ROOTED)) === 0;
+  // Begun above that speed with no thrust, a coast lasts until something ends it, so it glides on as it slows.
+  // Only speed the suit's own thrust gave this time in the air is coasted on: a bail from a car or a shove falls as any.
+  if (!coastable || b.jetThrust === JET_HOVER) b.jetCoast = 0;
+  else if (b.jetCoast === 0 && b.jetThrust !== 0) b.jetCoast = JET_COAST_EARNED;
+  if (b.jetCoast === JET_COAST_EARNED && (b.jetThrust === 0 || b.jetThrust === JET_LIFT) && coastShare(b, p) > 0) b.jetCoast = JET_COAST_ON;
+  const gliding = b.jetCoast === JET_COAST_ON && b.jetThrust === 0;
+  // Climbing on a coast keeps all its level speed; climbing faster than a sprint before one, a share by that speed.
+  const coast = coastable && b.jetThrust === JET_LIFT ? (b.jetCoast === JET_COAST_ON ? 1 : coastShare(b, p)) : 0;
+  if (coast > 0) {
+    coastLevel(b.vx, b.vz, s * mz - c * mx, c * mz + s * mx, sp, dt);
+    vx += (coastOut.x - vx) * coast;
+    vz += (coastOut.z - vz) * coast;
+  }
   if (b.jetThrust >= JET_UP) {
     // Commit the impulse once. Turning the camera cannot turn a burst or reinstate velocity stopped by a wall.
     vx = b.vx; vy = b.vy; vz = b.vz;
-    if (b.jetRecovery === JET_RECOVERY) {
-      if (b.jetThrust === JET_UP) vy = Math.max(12, vy);
-      else if (b.jetThrust === JET_FIST) {
-        const aim = Math.max(-0.85, Math.min(0.85, pitch * YAW_TO_RAD));
-        vx = 15 * s * detCos(aim); vz = 15 * c * detCos(aim); vy = 15 * detSin(aim);
-      } else {
-        const power = 18 / Math.sqrt(mx * mx + mz * mz);
-        vx = (s*mz - c*mx)*power; vz = (c*mz + s*mx)*power; vy *= 0.28;
+    if (burstFired) {
+      if (b.jetThrust === JET_UP) vy = Math.max(sp.burstSpeed, vy);
+      else {
+        // Along the aim, faster the longer it was wound, and never slower than it was going, so a punch out of a boost
+        // turns it and does not brake it.
+        const aim = clampAim(pitch);
+        const have = Math.sqrt(vx * vx + vy * vy + vz * vz);
+        const lunge = sp.punchTapSpeed + (sp.punchSpeed - sp.punchTapSpeed) * fistShare;
+        const speed = lunge > have ? lunge : have;
+        vx = speed * s * detCos(aim); vz = speed * c * detCos(aim); vy = speed * detSin(aim);
       }
     }
     vy -= p.gravity * dt * 0.25;
+  } else if (b.jetThrust === JET_BOOST) {
+    // Thrust along the aim. The path then eases toward it at its grip and keeps its speed, which is held to the boost's for
+    // that pitch: slower climbing, faster diving. No gravity. A turn is flown wide at speed.
+    const aim = clampAim(pitch);
+    const cp = detCos(aim), ay = detSin(aim), ax = s * cp, az = c * cp;
+    const top = sp.boostSpeed * (ay > 0 ? 1 - sp.boostClimbLoss * ay : 1 - sp.boostDiveGain * ay);
+    const thrust = sp.boostAccel * dt;
+    const before = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
+    vx = b.vx + ax * thrust; vy = b.vy + ay * thrust; vz = b.vz + az * thrust;
+    const have = Math.sqrt(vx * vx + vy * vy + vz * vz);
+    const speed = have > top ? (before - thrust > top ? before - thrust : top) : have;
+    const k = sp.boostGrip * dt < 1 ? sp.boostGrip * dt : 1;
+    let ux = vx / have, uy = vy / have, uz = vz / have;
+    ux += (ax - ux) * k; uy += (ay - uy) * k; uz += (az - uz) * k;
+    const u = Math.sqrt(ux * ux + uy * uy + uz * uz);
+    if (u > 1e-6) { ux /= u; uy /= u; uz /= u; } else { ux = ax; uy = ay; uz = az; }
+    vx = ux * speed; vy = uy * speed; vz = uz * speed;
   } else if (b.jetThrust) {
-    const target = b.jetThrust === JET_HOVER ? 0 : 4;
-    const impulse = 24 * dt;
+    const target = b.jetThrust === JET_HOVER ? 0 : sp.climbSpeed;
+    const impulse = sp.liftAccel * dt;
     vy += Math.max(-impulse, Math.min(impulse, target - vy));
   } else if (glide !== 0) {
     // It sinks at its trim, less in a flare and more in a dive, and what speed a dive left it floats it level for a moment.
@@ -1089,6 +1285,11 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
       vy += (vy < -sink - GLIDE_HARD ? GLIDE_BRAKE : GLIDE_SETTLE) * dt;
       if (vy > -sink) vy = -sink;
     }
+  } else if (gliding) {
+    glideCoast(b, mx, mz, sp, p.gravity, dt);
+    vx = glideOut.x;
+    vy = glideOut.y;
+    vz = glideOut.z;
   } else if (!wasGrounded || jumped) {
     vy -= p.gravity * dt;
     if (vy < -TERMINAL_SPEED) vy = -TERMINAL_SPEED;
@@ -1460,7 +1661,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     }
   }
   if (grounded) {
-    b.jetThrust = 0;
+    b.jetThrust = b.jetCoast = 0;
     glide = 0;
   }
   if (grounded && !wasGrounded) stepOut.landSpeed = fall;
@@ -1476,7 +1677,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     b.mode = MODE_SWIM;
     stance = STANCE_STAND;
     grounded = false;
-    b.jetThrust = 0;
+    b.jetThrust = b.jetCoast = 0;
     glide = 0;
     stepOut.landSpeed = 0;
   }
