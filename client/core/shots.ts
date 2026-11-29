@@ -29,7 +29,7 @@ import { SOURCE_BODY, SOURCE_MOUNT, type Emitter, type ShotSource } from "./emit
 import { PLASMA_CATCH_MS, PLASMA_FAR, boreFrom, plasmaSegment, type PlasmaBore } from "./plasma-flight.ts";
 import type { ShotEnd } from "./occasions.ts";
 import type { ClientSession, CombatEvent, RemoteSample } from "./session.ts";
-import { TRACER_MS, crossMs, streak, streakWide } from "./tracer.ts";
+import { crossMs, streak, streakWide } from "./tracer.ts";
 import { MAX_VIEW } from "../../shared/net/view.ts";
 import { FIELDS_SEEN, type FieldsSeen } from "./fields-seen.ts";
 
@@ -62,7 +62,7 @@ const SHOOTER = 1;
 const NEAR_CELL = 8;
 const NEAR_CELLS = 2048;
 const MAX_FLYING = 256;
-/** Flashes and streaks kept at once: a tenth of a second of 500 shots a second. */
+/** Flashes and streaks kept at once: what 500 shots a second have alive. */
 const MAX_FLASHES = 48;
 const MAX_STREAKS = 96;
 /** A shot of many rays draws this many streaks and strikes at most, and a pellet's streak is no longer than this, in metres. */
@@ -162,7 +162,7 @@ export interface ShotLines {
   draw(ch: Characters, p: FramePacket, cam: Camera, tracer: number, flash: number, now: number): void;
 }
 
-/** A line a streak crosses: where it starts, its unit way, its metres, and when it is over. */
+/** A line a mount's streak crosses (mounts-late.ts): where it starts, its unit way, its metres, and when it is over. */
 export interface Tracer {
   x: number;
   y: number;
@@ -183,8 +183,15 @@ export interface Tracer {
  */
 export type OnStrike = (x: number, y: number, z: number, nx: number, ny: number, nz: number, surface: number, ref: number, ammo: number, atMs: number) => void;
 
-/** A struck round's streak, from the muzzle it left to its end. Its record is used again. */
-export interface Streak extends Tracer {
+/** A struck round's streak: where it starts, the muzzle it left; its unit way and its metres to its end; and when it was fired. Its record is used again. */
+export interface Streak {
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  length: number;
   born: number;
   /** Where it ends. */
   ex: number;
@@ -227,12 +234,14 @@ export interface Flash {
 }
 
 const newSource = (): ShotSource => ({ kind: SOURCE_BODY, id: -1, own: false, ammo: 0, x: 0, y: 0, z: 0 });
+/** Every record a ring will use is made with it, so a firefight makes none. */
+const ring = <T>(most: number, make: () => T): T[] => Array.from({ length: most }, make);
 const newFlash = (): Flash => ({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, born: 0, until: 0, mesh: -1, long: 0, wide: 0, roll: 0, source: newSource(), bore: null, row: -1 });
-const newStreak = (): Streak => ({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, length: 0, until: 0, born: 0, ex: 0, ey: 0, ez: 0, wide: 0, tail: 0, source: newSource(), row: -1, strike: 0, surface: 0, ref: -1, nx: 0, ny: 1, nz: 0 });
+const newStreak = (): Streak => ({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, length: 0, born: 0, ex: 0, ey: 0, ez: 0, wide: 0, tail: 0, source: newSource(), row: -1, strike: 0, surface: 0, ref: -1, nx: 0, ny: 1, nz: 0 });
 
-/** A record for `live`, put last in it: one from `spare`, the oldest of `live` once that holds `most`, else a new one. */
-function take<T>(live: T[], spare: T[], most: number, make: () => T): T {
-  const t = live.length >= most ? live.shift()! : spare.pop() ?? make();
+/** A record for `live`, put last in it: one of `spare`, or the oldest of `live` when none is. */
+function take<T>(live: T[], spare: T[]): T {
+  const t = spare.pop() ?? live.shift()!;
   live.push(t);
   return t;
 }
@@ -253,15 +262,15 @@ export class Shots {
   readonly tracers: Streak[] = [];
   /** Flashes of rounds from guns with no silencer, oldest first: the muzzle flash, or a bolt's own mesh at its size. */
   readonly flashes: Flash[] = [];
-  private readonly spareStreaks: Streak[] = [];
-  private readonly spareFlashes: Flash[] = [];
+  private readonly spareStreaks = ring(MAX_STREAKS, newStreak);
+  private readonly spareFlashes = ring(MAX_FLASHES, newFlash);
   /** Told when a struck round's streak reaches what it met (shot-strikes-late.ts). */
   onStrike: OnStrike | null = null;
   /**
-   * What the last struck round cast or probed here met, as `OnStrike` says it, SURFACE_AIR for nothing; and for an end
-   * the server told, where: snapped to the face found there.
+   * What the last struck round cast or probed here met, as `OnStrike` says it, SURFACE_AIR for nothing; and where it
+   * ended, once `fired` or `terminalContact` has said: an end the server told is snapped to the face found there.
    */
-  readonly met = { surface: SURFACE_AIR, ref: -1, x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0 };
+  readonly met = { surface: SURFACE_AIR, ref: -1, ex: 0, ey: 0, ez: 0, nx: 0, ny: 1, nz: 0 };
   /** Where a bolt of light ended on something: its burst's mesh and size. */
   readonly bursts: { x: number; y: number; z: number; born: number; mesh: number; size: number }[] = [];
   private flashOfAmmo: Int32Array = new Int32Array(0);
@@ -329,7 +338,7 @@ export class Shots {
   readonly tekImpacts: TekImpacts;
   /** The session's fields as this frame sees them, or null while it has none (fields-seen.ts). */
   fieldsSeen: FieldsSeen | null = null;
-  /** Mounts' tracers and flashes, which mounts-late.ts keeps apart from the players' MAX_TRACERS; null until it has come. */
+  /** Mounts' streaks and flashes, which mounts-late.ts keeps apart from the players'; null until it has come. */
   mountLines: ShotLines | null = null;
 
   constructor(reg: Registry, pack?: Pack) {
@@ -454,15 +463,16 @@ export class Shots {
       let length = 0;
       if (rays === 0) {
         this.terminalContact(world, x, y, z, a, b, c, nowMs);
-        d[0] = m.x - x;
-        d[1] = m.y - y;
-        d[2] = m.z - z;
+        d[0] = m.ex - x;
+        d[1] = m.ey - y;
+        d[2] = m.ez - z;
         length = Math.hypot(d[0], d[1], d[2]);
         if (!(length > 0.01)) return;
         d[0] /= length;
         d[1] /= length;
         d[2] /= length;
-        if (m.surface === SURFACE_AIR) this.probeBody(remote, own, d[0], d[1], d[2], length);
+        // One that ran out its range met nothing.
+        if (m.surface === SURFACE_AIR && length < HITSCAN_RANGE - 1) this.probeBody(remote, own, d[0], d[1], d[2], length);
       } else {
         shotDir(seed, k, a, b, c, d);
         if (k < PELLET_STREAKS) {
@@ -495,26 +505,22 @@ export class Shots {
       }
       // The oldest streak makes room, and tells its strike first.
       if (lines.length >= MAX_STREAKS && lines[0]!.strike !== 0) this.struck(lines[0]!);
-      const t = take(lines, this.spareStreaks, MAX_STREAKS, newStreak);
+      m.ex = x + dx * length;
+      m.ey = y + dy * length;
+      m.ez = z + dz * length;
+      const t = take(lines, this.spareStreaks);
+      // Its end and what it met there.
+      Object.assign(t, m);
       Object.assign(t.source, s);
       t.x = from[0];
       t.y = from[1];
       t.z = from[2];
-      t.ex = x + dx * length;
-      t.ey = y + dy * length;
-      t.ez = z + dz * length;
       t.born = nowMs;
-      t.until = nowMs + TRACER_MS;
       t.wide = wide;
       t.tail = rays > 1 ? PELLET_TAIL : Infinity;
       t.row = -1;
       this.aim(t);
       t.strike = m.surface !== SURFACE_AIR && strikes-- > 0 ? nowMs + crossMs(t.length) : 0;
-      t.surface = m.surface;
-      t.ref = m.ref;
-      t.nx = m.nx;
-      t.ny = m.ny;
-      t.nz = m.nz;
     }
   }
 
@@ -572,7 +578,7 @@ export class Shots {
       long *= 0.8 + (h >>> 22) * (0.45 / 1023);
     }
     if (mesh < 0 || !(long > 0)) return;
-    const f = take(this.flashes, this.spareFlashes, MAX_FLASHES, newFlash);
+    const f = take(this.flashes, this.spareFlashes);
     Object.assign(f.source, s);
     f.x = at[0]!;
     f.y = at[1]!;
@@ -636,9 +642,9 @@ export class Shots {
     const fields = this.fieldsSeen, m = this.met;
     m.surface = SURFACE_AIR;
     m.ref = -1;
-    m.x = ex;
-    m.y = ey;
-    m.z = ez;
+    m.ex = ex;
+    m.ey = ey;
+    m.ez = ez;
     const length = Math.hypot(ex - x, ey - y, ez - z);
     if (length < 0.03) {
       fields?.ended(ex, ey, ez, now);
@@ -666,9 +672,9 @@ export class Shots {
       at = rayHit.t;
     }
     if (at < reach) {
-      m.x = ox + dx * at;
-      m.y = oy + dy * at;
-      m.z = oz + dz * at;
+      m.ex = ox + dx * at;
+      m.ey = oy + dy * at;
+      m.ez = oz + dz * at;
     }
     if (kind === HIT_STRUCTURE && this.tekImpacts.kinds.solid && this.nearImpact(ex, ey, ez)) this.tekImpacts.hit(world.structs, rayHit.ref, ox + dx * rayHit.t, oy + dy * rayHit.t, oz + dz * rayHit.t, rayHit.nx, rayHit.nz, dx, dy, dz, now);
   }
@@ -700,11 +706,11 @@ export class Shots {
    */
   private probeBody(remote: RemoteSample | null, own: boolean, dx: number, dy: number, dz: number, length: number): void {
     const m = this.met, back = Math.min(length, 1.5), reach = back + 0.4;
-    if (this.bodyReach(own, false, 0, 0, m.x - dx * back, m.y - dy * back, m.z - dz * back, dx, dy, dz, reach, remote) < reach) return this.metBody(remote, dx, dy, dz);
+    if (this.bodyReach(own, false, 0, 0, m.ex - dx * back, m.ey - dy * back, m.ez - dz * back, dx, dy, dz, reach, remote) < reach) return this.metBody(remote, dx, dy, dz);
     if (!remote) return;
     for (const i of this.cars) {
-      const spec = this.reg.vehicle[remote.kind[i]!]!.spec, r = spec.halfLength + 0.5, up = m.y - remote.y[i]!;
-      if ((m.x - remote.x[i]!) ** 2 + (m.z - remote.z[i]!) ** 2 > r * r || up < -1 || up > spec.height + 1) continue;
+      const spec = this.reg.vehicle[remote.kind[i]!]!.spec, r = spec.halfLength + 0.5, up = m.ey - remote.y[i]!;
+      if ((m.ex - remote.x[i]!) ** 2 + (m.ez - remote.z[i]!) ** 2 > r * r || up < -1 || up > spec.height + 1) continue;
       m.surface = SURFACE_VEHICLE;
       m.ref = remote.id[i]!;
       return;
@@ -1210,12 +1216,13 @@ export class Shots {
   }
 
   /**
-   * Queues flash `f` on its gun as that is drawn, or poses it again in the bone row it has. It shrinks as it lives, if
-   * it is a muzzle's; the viewer's own is as large through a sight as without one. False when the frame has no room.
+   * Queues flash `f` where it was last put; or, the guns posed, puts it on its gun as that is drawn now and poses it
+   * `again` in the bone row it has. It shrinks as it lives, if it is a muzzle's; the viewer's own is as large through a
+   * sight as without one. False when the frame has no room.
    */
   private drawFlash(ch: Characters, p: FramePacket, cam: Camera, f: Flash, again = false): boolean {
     const m = this.muzzle, a = this.boreAxis;
-    if (this.placeOnGun(f.source, HELD_MUZZLE, m, a)) {
+    if (again && this.placeOnGun(f.source, HELD_MUZZLE, m, a)) {
       f.x = m[0];
       f.y = m[1];
       f.z = m[2];
@@ -1237,7 +1244,7 @@ export class Shots {
     return true;
   }
 
-  /** On its first frame streak `t` starts at its gun's muzzle as that is drawn. It keeps where it was last put. */
+  /** Streak `t` starts at its gun's muzzle as that is drawn now. It keeps where it was last put. */
   private start(t: Streak): void {
     const m = this.muzzle;
     if (!this.placeOnGun(t.source, HELD_MUZZLE, m)) return;
@@ -1372,10 +1379,9 @@ export class Shots {
     }
     if (this.tracerMesh < 0) return;
     for (const t of this.tracers) {
-      const first = t.born === this.now;
-      if (first) this.start(t);
       if (!this.drawStreak(ch, p, cam, t)) return;
-      if (first && t.row >= 0) this.streaksToPose.push(t);
+      // Through its first frame its start is put on the muzzle, once that is posed.
+      if (t.born === this.now && t.row >= 0) this.streaksToPose.push(t);
     }
     this.mountLines?.draw(ch, p, cam, this.tracerMesh, this.flashMesh, this.now);
   }

@@ -373,10 +373,10 @@ export function benchShots(section: Section, record: Row, scene: Scene, cam: Cam
           events.push({ kind: numbered ? EVENT_ROCKET : EVENT_SHOT, x, y: world.hf.heightAt(x, z) + 1.5, z, item, flies: true, vx: Math.sin(yaw) * speed, vy: speed * 0.02, vz: Math.cos(yaw) * speed, back: 2, rays: 1, seed: 0, silenced: false, id: numbered ? id : 0, own: false, surface: 0, made: 0, far: 0 });
         }
         for (let n = Math.floor((f * struck) / 60); n < Math.floor(((f + 1) * struck) / 60); n++) {
-          // From a body's eye to a point 20 to 120 m off: one in four into the air, the rest onto the ground.
-          const i = aim.int(BODIES), yaw = aim.float() * Math.PI * 2, far = aim.range(20, 120);
+          // From a body's eye: three in four onto the ground 20 to 120 m off, the rest a miss that ran out its 600 m range.
+          const i = aim.int(BODIES), yaw = aim.float() * Math.PI * 2, miss = n % 4 === 0, far = miss ? 600 : aim.range(20, 120);
           const ex = crowd.x[i]! + Math.sin(yaw) * far, ez = crowd.z[i]! + Math.cos(yaw) * far;
-          events.push({ kind: EVENT_SHOT, x: crowd.x[i]!, y: crowd.y[i]! + 1.62, z: crowd.z[i]!, item: ammo, flies: false, vx: ex, vy: n % 4 === 0 ? crowd.y[i]! + 30 : world.hf.heightAt(ex, ez), vz: ez, back: 0, rays: 1, seed: 0, silenced: false, shooter: crowd.id[i]!, id: 0, own: false, surface: 0, made: 0, far: 0 });
+          events.push({ kind: EVENT_SHOT, x: crowd.x[i]!, y: crowd.y[i]! + 1.62, z: crowd.z[i]!, item: ammo, flies: false, vx: ex, vy: miss ? crowd.y[i]! + 60 : world.hf.heightAt(ex, ez), vz: ez, back: 0, rays: 1, seed: 0, silenced: false, shooter: crowd.id[i]!, id: 0, own: false, surface: 0, made: 0, far: 0 });
         }
         if (Math.floor(f * blasts / 60) > Math.floor((f - 1) * blasts / 60)) {
           const o = shots.flying.find((shot) => shot.rocket);

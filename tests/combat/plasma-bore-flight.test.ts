@@ -55,21 +55,26 @@ function range({ mine = true, ended = 0, pistol = false, gunDrawn = true, pitch 
       barrel?.splice(0, 3, ...axis);
       return true;
     },
-    loose: (_p: FramePacket, mesh: number, xx: number, yy: number, zz: number, dx: number, dy: number, dz: number, long: number, wide: number) => {
+    loose: (p: FramePacket, mesh: number, xx: number, yy: number, zz: number, dx: number, dy: number, dz: number, long: number, wide: number) => {
       if (mesh === bolt) draws.push({ head: [xx, yy, zz], tail: [xx - dx * long, yy - dy * long, zz - dz * long], wide });
+      p.boneCount++;
       return true;
     },
+    poseLoose: () => {},
   } as unknown as Characters;
   emitter?.(shots, ammo);
   const cam = { x: 0, y: 0, z: 0, boxVisible: () => true } as unknown as Camera;
   const fired = mine ? [{ x, y, z, yaw: 0, pitch, cone: 0, seed: 1, ammo, weapon: gun, draw: 1 }] : [];
   const events = mine ? [] : [{ kind: EVENT_SHOT, flies: true, item: ammo, shooter, x, y, z, vx: way[0]! * speed, vy: way[1]! * speed, vz: way[2]! * speed, back: 1, far: ended } as CombatEvent];
   const session = { own: { x, y: y - 1.62, z, kind: h.reg.index.get("core:survivor")! }, events, fired } as unknown as ClientSession;
+  const packet = { boneCount: 0 } as FramePacket;
+  /** A frame at `ms`: the shots are drawn, then put on the guns as the scene poses them. The bolt as it was first drawn. */
   const draw = (ms: number) => {
     const tick = 100 + ms * 0.03;
     shots.step(h.world, null, tick, ms);
-    draws.length = 0;
-    shots.draw(actors, {} as FramePacket, cam, tick);
+    draws.length = packet.boneCount = 0;
+    shots.draw(actors, packet, cam, tick);
+    shots.poseOnGuns(actors, packet, cam);
     return draws.at(-1);
   };
   draw(0);
@@ -516,7 +521,7 @@ test("the viewer's gun switched away on the firing frame: its flash stays where 
   const c = crowd("rifle");
   const was = c.muzzle(8);
   c.fired.push({ x: 100, y: 1.62, z: 100, yaw: 0, pitch: 0, cone: 0, seed: 3, draw: 1, ammo: item("round_rifle"), weapon: item("rifle") });
-  c.scene.own!.gear = new Uint16Array(GEAR_COUNT);
+  c.scene.own = { ...c.scene.own!, gear: new Uint16Array(GEAR_COUNT) };
   for (let n = 0; n < 3; n++) {
     c.frame();
     const [flash] = c.shots.flashes;

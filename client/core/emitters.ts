@@ -31,6 +31,9 @@ export interface Emitter {
    * points. False when the gun is not drawn or has no such place.
    */
   firedFrom(source: ShotSource, which: number, out: Float64Array | number[], axis?: Float64Array | number[]): boolean;
-  /** A round of `source` was seen to leave along the unit (dx, dy, dz), before its muzzle is asked for: a head may turn to it. */
+  /**
+   * A round of `source` was seen to leave along the unit (dx, dy, dz): told once, before its muzzle is asked for, so a
+   * head may turn to it. Never for a round told late. `source` is to be read in the call, not kept.
+   */
   fired?(source: ShotSource, dx: number, dy: number, dz: number, nowMs: number): void;
 }
