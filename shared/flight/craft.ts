@@ -78,6 +78,10 @@ export interface Craft<S extends CraftState, K> {
   readonly accel: number;
   /** Metres a second it climbs at its steady best. */
   readonly climb: number;
+  /** Metres a second it reaches on a long straight beyond its cruise, how fast it gets there, and the fastest its way swings there (rad/s). */
+  readonly fast?: number;
+  readonly fastAccel?: number;
+  readonly fastTurn?: number;
   /** Its own of the pilot's prices (PRICES): how often it looks and how far (a horizon of 0 is each manoeuvre's), and any other. */
   readonly looks?: Partial<Prices>;
   /** Manoeuvres, as bits by id, whose coming open is no change worth a look of its own (a kite with room under it). */

@@ -83,13 +83,25 @@ export class Course {
   readonly vx = new Float64Array(MOST);
   readonly vy = new Float64Array(MOST);
   readonly vz = new Float64Array(MOST);
-  /** The flyer's radius and height, and the craft's cruise, climb, level acceleration and descent (Infinity: it drops). */
+  /**
+   * The flyer's radius and height, and the craft's cruise, climb, level acceleration and descent (Infinity: it drops), as
+   * `fit` sets them; a course not fitted counts no seconds.
+   */
   r = 0.4;
   h = 1.8;
-  cruise = 10;
-  climb = 4;
-  accel = 18;
+  cruise = 0;
+  climb = 0;
+  accel = 0;
   descent = Infinity;
+  /**
+   * A craft that goes faster than its cruise on a long straight (the suit's boost): that speed, how fast it gets there,
+   * and in radians a second the fastest its way swings at it. Equal to the cruise for a craft with none.
+   */
+  fast = 0;
+  fastAccel = 0;
+  fastTurn = Infinity;
+  /** Whether `fit` was given a fast speed beyond the cruise: a cruise set after it alone changes nothing of this. */
+  private fasts = false;
   /** Whether a body past a pass gate's face, or at it over or under its opening, is sent back round, as one beside it always is. */
   backPast = false;
   /** Bumped when the course is set again: a pilot takes a new course as a change to plan for at once. */
@@ -97,16 +109,65 @@ export class Course {
   /** By gate, the metres through the middles of those after it, as of version `restOf`. */
   private readonly rest = new Float64Array(MOST + 1);
   private restOf = -1;
+  /** For a fast craft, by gate: the speed it may pass at, and the seconds through every gate after it, as of version `paceOf`. */
+  private readonly pace = new Float64Array(MOST + 1);
+  private readonly restTime = new Float64Array(MOST + 1);
+  private paceOf = -1;
 
   /** The flyer's size and its craft's pace. */
-  fit(r: number, h: number, cruise: number, climb: number, accel: number, descent = Infinity): this {
+  fit(r: number, h: number, cruise: number, climb: number, accel: number, descent = Infinity, fast = cruise, fastAccel = accel, fastTurn = Infinity): this {
     this.r = r;
     this.h = h;
     this.cruise = cruise;
     this.climb = climb;
     this.accel = accel;
     this.descent = descent;
+    this.fast = fast;
+    this.fastAccel = fastAccel;
+    this.fastTurn = fastTurn;
+    this.fasts = fast > cruise;
+    this.paceOf = -1;
     return this;
+  }
+
+  /** Seconds a fast craft takes over a leg of `len` metres from `v0` to `v1` metres a second: up to its fast speed and braked in time. */
+  leg(len: number, v0: number, v1: number): number {
+    const c = this.cruise, f = this.fast, a1 = this.fastAccel, a2 = this.accel;
+    if (v0 < c) v0 = c;
+    if (v0 > f) v0 = f;
+    if (v1 > f) v1 = f;
+    // Too fast to slow to v1 in the leg: it overshoots, and comes back.
+    const can = Math.sqrt(v1 * v1 + 2 * a2 * len);
+    if (v0 > can) return len / v0 + (v0 - can) / a2;
+    const vp = Math.min(f, Math.sqrt((2 * len * a1 * a2 + v0 * v0 * a2 + v1 * v1 * a1) / (a1 + a2)));
+    const up = (vp * vp - v0 * v0) / (2 * a1), down = (vp * vp - v1 * v1) / (2 * a2);
+    return (vp - v0) / a1 + (vp - v1) / a2 + Math.max(0, len - up - down) / vp;
+  }
+
+  /** For a fast craft: the speed it may pass gate `i` at, and the seconds from it through every gate after. */
+  private paces(): void {
+    if (this.paceOf === this.version) return;
+    this.paceOf = this.version;
+    const n = this.n;
+    for (let i = 0; i < n; i++) {
+      const kind = this.kind[i]!;
+      if (kind === GATE_STOP || kind === GATE_LAND) this.pace[i] = 0;
+      else if (kind !== GATE_PASS) this.pace[i] = this.cruise;
+      else if (i === n - 1) this.pace[i] = this.fast;
+      else {
+        // A turn through the gate is flown at a speed whose arc fits in a share of the leg out.
+        const ox = this.gx[i + 1]! - this.gx[i]!, oz = this.gz[i + 1]! - this.gz[i]!, out = Math.sqrt(ox * ox + oz * oz) || 1;
+        const turn = 2 * Math.acos(clamp((ox * this.nx[i]! + oz * this.nz[i]!) / out, -1, 1));
+        this.pace[i] = clamp(turn > 1e-3 ? (TURN_ROOM * out * this.fastTurn) / turn : this.fast, this.cruise, this.fast);
+      }
+    }
+    this.pace[n] = 0;
+    this.restTime[n] = 0;
+    if (n > 0) this.restTime[n - 1] = 0;
+    for (let j = n - 2; j >= 0; j--) {
+      const len = Math.sqrt(sq(this.gx[j + 1]! - this.gx[j]!) + sq(this.gy[j + 1]! - this.gy[j]!) + sq(this.gz[j + 1]! - this.gz[j]!));
+      this.restTime[j] = this.restTime[j + 1]! + this.leg(len, this.pace[j]!, this.pace[j + 1]!);
+    }
   }
 
   clear(): this {
@@ -319,6 +380,7 @@ export class Course {
    */
   toGo(w: CollisionWorld, i: number, b: Moving, t: number, aim: Aim): number {
     if (i >= this.n) return 0;
+    if (this.fasts) return this.toGoFast(w, i, b, t, aim);
     this.aim(i, b, t, aim);
     const kind = aim.kind, mid = b.y + this.h * 0.5;
     if (kind === GATE_FLEE) {
@@ -347,7 +409,42 @@ export class Course {
     if (kind === GATE_LAND && level < this.radius[i]!) left += Math.abs(b.vy) / this.accel;
     return left;
   }
+
+  /**
+   * `toGo` for a craft that goes faster than its cruise: each leg at the speed it can reach in it and still slow for the
+   * gate at its end, the speed it has along the way kept; the velocity off the way, and any short of cruise, to swing on.
+   */
+  private toGoFast(w: CollisionWorld, i: number, b: Moving, t: number, aim: Aim): number {
+    this.aim(i, b, t, aim);
+    this.paces();
+    const kind = aim.kind, mid = b.y + this.h * 0.5, c = this.cruise;
+    if (kind === GATE_FLEE) {
+      const r = this.radius[i]!;
+      const dx = b.x - aim.fx, dy = mid - aim.fy, dz = b.z - aim.fz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+      const away = (b.vx * dx + b.vz * dz) / d;
+      let left = r > d ? this.leg(r - d, away, this.fast) : 0;
+      if (castWorld(w, aim.fx, aim.fy, aim.fz, -dx / d, -dy / d, -dz / d, d, true) !== 0) left -= SIGHT_WORTH;
+      return left + Math.max(0, c - away) / this.accel;
+    }
+    const dx = aim.tx - b.x, dz = aim.tz - b.z, rise = aim.ty - mid;
+    const level = Math.sqrt(dx * dx + dz * dz), way = Math.sqrt(level * level + rise * rise);
+    const ux = level > 1e-6 ? dx / level : aim.nx, uz = level > 1e-6 ? dz / level : aim.nz;
+    const along = b.vx * ux + b.vz * uz, side = -b.vx * uz + b.vz * ux;
+    const here = this.pace[i]!;
+    let time = this.leg(way, along, here);
+    if (kind === GATE_PASS && !aim.last) time += this.leg(Math.sqrt(sq(aim.ax - aim.tx) + sq(aim.ay - aim.ty) + sq(aim.az - aim.tz)), here, this.pace[i + 1]!) + this.restTime[i + 1]!;
+    let left = Math.max(time, rise > 0 ? rise / this.climb : -rise / this.descent);
+    // Slower than it should be: up to cruise, or to the pace that stops in time.
+    const want = kind === GATE_STOP || kind === GATE_LAND ? Math.min(c, Math.sqrt(2 * this.accel * 0.5 * level)) : c;
+    const under = Math.max(0, want - along);
+    left += Math.sqrt(side * side + under * under) / this.accel;
+    if (kind === GATE_LAND && level < this.radius[i]!) left += Math.abs(b.vy) / this.accel;
+    return left;
+  }
 }
+
+/** Of the leg out of a pass gate, the share a fast craft's turn through it may take. */
+const TURN_ROOM = 0.5;
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;

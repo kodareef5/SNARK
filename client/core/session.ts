@@ -160,7 +160,7 @@ import type { MotionSource } from "./render/motion.ts";
 import { TOKEN_BYTES } from "../../shared/voice/packet.ts";
 import { CH_RELIABLE, CH_UNRELIABLE, type Connection } from "../../shared/net/transport.ts";
 import { EntityView, MAX_VIEW, POS_UNITS, VIEW_RING, ViewRing, dequantX, dequantY, readViewDelta, type MakePerson } from "../../shared/net/view.ts";
-import { BTN_AIR_REMOTE, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, stanceEye, stepBody, stepOut, type MoveParams } from "../../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
 import { REACT_RULES } from "../../shared/sim/react.ts";
 import { B_CHEST, ZONE_NONE } from "../../shared/anim/human.ts";
 import { quatNlerp } from "../../shared/math/quat.ts";
@@ -171,7 +171,7 @@ import { jetSpoolOfRpm, unpackJetNozzle } from "../../shared/sim/jet-gauge.ts";
 import { PredictionTrace } from "./diagnostics.ts";
 import { stepVehicleBody, unpackVehiclePitch, unpackVehicleRoll, unpackVehicleSteering, unpackVehicleWheel, unpackVehicleGroundPitch, unpackVehicleGroundRoll, unpackVehicleRideOffset, vehicleRideGrounded, unpackVehicleGear, unpackVehicleRpm, vehicleShifting, unpackVehicleLightMode, unpackVehicleMissingPanels } from "../../shared/sim/vehicle-body.ts";
 import { stepCreature } from "../../shared/sim/creature-actions.ts";
-import { ACT_NONE, FISTS, actionOut, biteCost, stepAction } from "../../shared/sim/weapon.ts";
+import { ACT_NONE, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../../shared/sim/weapon.ts";
 import { aimSeed, aimShot, scopeFitted, shotAim, stepAim, zeroUnits } from "../../shared/sim/aim.ts";
 import { F_PROP, GEAR_COUNT, WORN_LENGTH } from "../../shared/sim/entities.ts";
 import { FootContacts, FootVehicles } from "../../shared/sim/foot-contact.ts";
@@ -423,6 +423,8 @@ const CUT_PAST = 10;
 /** Time constant of the fade that hides a correction, and the largest correction hidden, in metres. */
 const SMOOTH_MS = CORRECTION_FADE_MS;
 const SMOOTH_LIMIT = 3;
+/** A fast body's largest hidden correction is its travel over this many seconds, so a boost's few ticks are eased. */
+const SMOOTH_TRAVEL = 0.2;
 /** The largest correction hidden of a vehicle driven: at its speed a tick's disagreement is metres. */
 const VEHICLE_SMOOTH_LIMIT = 12;
 /** Chunks around the body whose nodes stay filled until the tier says how many (assets/tiers.ts `nodes`). Collision needs one, drawing wants more. */
@@ -1578,6 +1580,8 @@ export class ClientSession {
     const vehicle = this.registry.vehicle[this.own.kind];
     const combat = this.registry.combat[this.own.kind];
     const was = inp.has(t - 1) ? inp.buttons[(t - 1) & inp.mask]! : 0;
+    // This body's own punch this tick, for the action step.
+    let punch = -1;
     this.world!.fields = this.fields ? this.fields.near(t) : null;
     if (vehicle) {
       this.contactBefore.copy(this.own);
@@ -1593,13 +1597,16 @@ export class ClientSession {
       this.footBefore.copy(this.own);
       this.world!.blockers = this.gatherBlockers(t, p);
       if (combat && this.driving >= 0) stepCreature(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, inp.yaw[i]!, inp.pitch[i]!, buttons, buttons & ~was, p, combat, TICK_DT, true, !pilot);
-      else stepBody(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, inp.yaw[i]!, inp.pitch[i]!, buttons, p, TICK_DT);
+      else {
+        stepBody(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, inp.yaw[i]!, inp.pitch[i]!, buttons, p, TICK_DT);
+        punch = stepOut.punch;
+      }
       this.world!.blockers = null;
       this.bumped(t);
       this.meetVehicles(t, p);
     } else {
       this.own.yaw = inp.yaw[i]!;
-      this.own.jetThrust = this.own.jetKeys = this.own.jetJumpTap = this.own.jetSprintTap = 0;
+      stillJet(this.own);
     }
     this.world!.fields = null;
     if (this.driving >= 0) {
@@ -1620,7 +1627,8 @@ export class ClientSession {
     const armed = this.weaponsAllowed && this.own.glide === 0;
     if (!armed) { this.own.act = ACT_NONE; this.own.actTicks = 0; }
     const w = armed ? this.registry.weapon[this.own.held] ?? FISTS : FISTS;
-    stepAction(this.own, armed ? buttons : 0, armed ? buttons & ~before : 0, w);
+    const acts = armed ? suitButtons(this.own, buttons, punch) : 0;
+    stepAction(this.own, acts, acts & ~before, w);
     stepAim(this.own, w, t);
     // A replay after a correction steps old ticks again, so a shot is noted only on a tick's first step.
     if (actionOut.fire && t > this.firedTick) {
@@ -1715,7 +1723,8 @@ export class ClientSession {
     }
     // The own body is not in its view: its team is the survivor's, which the server meets bodies by too.
     const own = this.driving >= 0 ? this.driving : handleIndex(this.ownHandle), team = this.tribe.team;
-    const x = this.own.x, z = this.own.z, far = this.blockReach + p.radius + 1;
+    // As the server gathers them (server/blocking.ts inView), with the own body's travel this tick.
+    const x = this.own.x, z = this.own.z, far = this.blockReach + p.radius + 1 + Math.hypot(this.own.vx, this.own.vy, this.own.vz) * TICK_DT + 0.05;
     for (let j = 0; j < v.count; j++) {
       const id = v.id[j]!, kind = v.kind[j]!;
       if (id === own || !(reg.footRadius[kind]! > 0) || reg.vehicle[kind] || (v.flags[j]! & (F_PROP >>> 1)) !== 0) continue;
@@ -3013,7 +3022,7 @@ export class ClientSession {
     const dx = wasX - (this.ownPrev.x + (this.own.x - this.ownPrev.x) * alpha) + this.smoothX;
     const dy = wasY - (this.ownPrev.y + (this.own.y - this.ownPrev.y) * alpha) + this.smoothY;
     const dz = wasZ - (this.ownPrev.z + (this.own.z - this.ownPrev.z) * alpha) + this.smoothZ;
-    const limit = vehicle ? VEHICLE_SMOOTH_LIMIT : SMOOTH_LIMIT;
+    const limit = vehicle ? VEHICLE_SMOOTH_LIMIT : Math.max(SMOOTH_LIMIT, Math.hypot(this.own.vx, this.own.vy, this.own.vz) * SMOOTH_TRAVEL);
     const hidden = predicted && dx * dx + dy * dy + dz * dz < limit * limit;
     if (hidden) {
       this.smoothX = dx;

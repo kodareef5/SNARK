@@ -526,7 +526,8 @@ export class Agent implements ToolHost {
     c.sprint = typeof a.run === "boolean" ? a.run : this.session.driving >= 0 && !reg.vehicle[this.session.bodyKind];
     c.swim = a.swim !== false;
     const vehicle = this.session.driving >= 0 && this.session.own.vehicle;
-    c.walkTo(this.now, target, a.within === undefined && (vehicle || this.flying() || suit) ? 4 : near, a.fly !== false, a.land !== false, suit);
+    // In the suit the pilot chooses to run or fly unless flying is asked for; a flyer flies unless told to walk.
+    c.walkTo(this.now, target, a.within === undefined && (vehicle || this.flying() || suit) ? 4 : near, suit ? a.fly === true : a.fly !== false, a.land !== false, suit);
     return this.finish(seconds, ctx);
   }
 

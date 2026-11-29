@@ -10,7 +10,8 @@ import { type Clock, Session } from "../../grunt/session.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
 
-async function trip(vehicle: "compact" | "helicopter") {
+/** Scout and its owner on level ground, with a `vehicle` parked ahead or, with none, Scout in the whole flight suit. */
+async function trip(vehicle?: "compact" | "helicopter") {
   const h = new Harness({}, 1, 60, { dev: true });
   const g = flatGround(h, 40, 80);
   const s = h.join("Scout", {}, { manual: true });
@@ -47,14 +48,15 @@ async function trip(vehicle: "compact" | "helicopter") {
   for (const who of [s, owner]) h.say(who, "enablecheats");
   h.say(s, `tp ${x} ${z + 4}`);
   h.say(owner, `tp ${x + 8} ${z + 35}`);
-  const e = h.host.spawnVehicle(`core:${vehicle}`, x, z + 12, 0, 0);
+  const e = vehicle ? h.host.spawnVehicle(`core:${vehicle}`, x, z + 12, 0, 0) : -1;
+  if (!vehicle) h.say(s, "armor meridian");
   run(500);
   const session = new Session(memoryLink((send) => ep.connect(send)), clock);
   const rt = new Runtime({ session, clock, owners: ["Mako"], lively: false });
   await rt.connect("Scout");
   rt.run();
   const acts = () => rt.trace.of("act").flatMap((r) => r.actions as Action[]);
-  return { h, owner, x, z, agent, rt, e, ride: `e${e}`, run, until, acts };
+  return { h, s, g, owner, x, z, agent, rt, e, ride: `e${e}`, run, until, acts };
 }
 
 test("Grunt chooses a car, drives to its destination and can cancel the next trip", async () => {
@@ -90,4 +92,22 @@ test("Grunt flies to a moving survivor and lands its helicopter", async () => {
   const distance = Math.hypot(ents.x[t.e]! - (t.x - 5), ents.z[t.e]! - (t.z + 68));
   expect(distance).toBeGreaterThan(4);
   expect(distance).toBeLessThan(12);
+});
+
+test("Grunt travels in the suit by its pilot's choice: over open ground it runs", async () => {
+  const t = await trip();
+  const dest = { x: -t.x, z: -(t.z + 68) };
+  const travel = t.rt.start("travel", { ...dest, by: "suit" });
+  let top = 0, spent = 0;
+  const watched = (): boolean => {
+    top = Math.max(top, t.s.own.y - t.g.y);
+    spent = Math.max(spent, t.s.own.jetSpent);
+    return travel.status !== "running";
+  };
+  expect(await t.until(watched, 60_000)).toBe(true);
+  expect(travel.result).toMatchObject({ status: "done", data: { way: "suit" } });
+  expect(t.acts()).toContainEqual(expect.objectContaining({ control: "assist", kind: "pilot", destination: [dest.x, dest.z] }));
+  expect(top).toBeLessThan(0.1);
+  expect(spent).toBe(0);
+  expect(Math.hypot(t.s.own.x + dest.x, t.s.own.z + dest.z)).toBeLessThan(4);
 });

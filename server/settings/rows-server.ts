@@ -13,6 +13,7 @@ import { MAX_CONE } from "../../shared/sim/aim.ts";
 import { FLIGHT_TICKS } from "../../shared/sim/projectiles.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { PLASMA } from "../../content/items/plasma.ts";
+import { SUIT_ROWS } from "../../shared/sim/suit-params.ts";
 
 export const SERVER_ROWS: Row[] = [];
 
@@ -415,6 +416,11 @@ new Sheet(SERVER_ROWS, "snark", "Vehicles")
   .f("VehicleSteerMultiplier", 1, "Multiplies every car's and boat's steering lock: higher turns tighter.", handling(0.1, 3))
   .s("ConfigOverrideVehicle", "One car's or boat's handling, on a line each: `(VehicleClass=\"core:compact\",TopSpeed=40,ReverseSpeed=6,Power=1.2,Brake=13,Steer=0.55,SteerRate=2.4,FrontGrip=1.2,RearGrip=1.25,HandbrakeGrip=0.18,Mass=1100)`. Speeds in metres a second, steering in radians and radians a second, Power multiplies the engine's torque (a boat's thrust). Any field may be left out. A boat takes TopSpeed, ReverseSpeed, Power, Steer and SteerRate. A boat's TopSpeed caps its drive, and one above its own is given the thrust to reach it. It wins over the multipliers above.", live({ live: true, public: true, note: "Ours. ARK has no cars. A car's gearing still tops out where it does, about 60 to 87 m/s for most." }))
   .f("FoundBoatReturnDays", 3, "Days of the game's clock after a berth where the map moors a vessel has lost it, sunk or sailed off, before another of its kind is moored there, owned by nobody, its condition and fuel rolled again. One comes as a car does, and only while the berth still has water enough under its keel. 0 brings none back.", live({ live: true, max: 365, note: "Ours. ARK's rafts and boats are only built. Its own setting, so the yachts can be made rarer than the cars." }));
+
+// The flight suit's numbers, each from its table (shared/sim/suit-params.ts), where the defaults are changed. A change
+// reaches every wearer in the air and every page's prediction at once (shared/content/tuning.ts, suit).
+const suitSheet = new Sheet(SERVER_ROWS, "snark", "Flight suit");
+for (const r of SUIT_ROWS) suitSheet.f(r.name, r.def, r.doc, live({ live: true, public: true, min: r.min, max: r.max, note: "Ours. ARK gives no figure for its Tek suit's flight." }));
 
 // The jet's numbers, each the content's where left alone (content/vehicles/jet.ts). A change is made at once, to the jet
 // in the air and to every client's prediction of it (shared/content/tuning.ts, vehicles).

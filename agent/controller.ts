@@ -100,7 +100,7 @@ interface Task {
   until: Until | null;
   /** Driving: which way the wheel is turned while it backs off, -1 to 1. */
   wheel: number;
-  /** Going on a flyer: whether to fly, and to land at the end. */
+  /** Going on a flyer: whether to fly, and to land at the end. In the suit, `fly` flies where its pilot would run. */
   fly: boolean;
   suit: boolean;
   land: boolean;
@@ -328,7 +328,7 @@ export class Controller {
 
   /**
    * Starts going: walking, or riding, flying or driving what is steered. `near` is how close to come: to the place, or to the
-   * thing's side. On a flyer `fly` flies there, and `land` sets down at the end.
+   * thing's side. On a flyer `fly` flies there, and `land` sets down at the end. In the suit, `fly` flies where its pilot would run.
    */
   walkTo(now: number, target: Target, near: number, fly = true, land = true, suit = false): void {
     const own = this.session.registry.move[this.session.bodyKind]!.radius;
@@ -976,8 +976,8 @@ export class Controller {
     this.flyKeys("rotor", low ? b.x : t.gx, y, low ? b.z : t.gz, Math.min(t.stop, 2));
   }
 
-  private flyKeys(mode: FlightMode, x: number, y: number, z: number, radius: number, land = false): void {
-    const input = this.flightPilot.step(mode, x, y, z, radius, land);
+  private flyKeys(mode: FlightMode, x: number, y: number, z: number, radius: number, land = false, fly = false): void {
+    const input = this.flightPilot.step(mode, x, y, z, radius, land, fly);
     if (!input) return this.end({ state: "blocked", reason: "the flight controls are no longer available" });
     this.moveX = input.moveX;
     this.moveZ = input.moveZ;
@@ -993,7 +993,7 @@ export class Controller {
     if (now - t.began > FLIGHT_MS) return this.end({ state: "blocked", reason: "five minutes have passed: go_to again from here" });
     const y = Math.max(t.target.y, s.world!.hf.heightAt(t.gx, t.gz));
     if (b.grounded && Math.abs(b.y - y) < 1.5 && Math.hypot(t.gx - b.x, t.gz - b.z) <= t.stop) return this.end({ state: "done", landed: true });
-    this.flyKeys("suit", t.gx, y, t.gz, t.stop, true);
+    this.flyKeys("suit", t.gx, y, t.gz, t.stop, true, t.fly);
   }
 
   private driveRoad(now: number, t: Task): void {

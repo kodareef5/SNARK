@@ -1,7 +1,7 @@
 // The action state machine, stepped once a tick from the same button bits on the server and on the client that predicts its body.
 // It decides only when a swing lands, a shot leaves or a reload ends. What they hit is decided in server/combat.ts.
 
-import { BTN_MELEE, BTN_PRIMARY, BTN_RELOAD, MF_OUT, MODE_FLYER, MODE_SWIM, MODE_WALK, type Body } from "./character.ts";
+import { BTN_MELEE, BTN_PRIMARY, BTN_RELOAD, JET_BOOST, MF_OUT, MODE_FLYER, MODE_SWIM, MODE_WALK, type Body } from "./character.ts";
 
 export const ACT_NONE = 0;
 export const ACT_EQUIP = 1;
@@ -111,6 +111,25 @@ export const actionOut = {
  */
 export function biteCost(b: Body, units: number): void {
   if (units > 0 && b.act === ACT_SWING && b.actTicks === 0) b.stamina = b.stamina > units ? b.stamina - units : 0;
+}
+
+/**
+ * The buttons the action step takes, after the step, from a body in the flight suit; `punch` is the step's stepOut.punch
+ * for this body this tick, or -1 where it was not stepped. Boosting with a weapon in hand it takes none: a swing or a
+ * pause under way runs out, then the weapon is held at the start of its draw, so it comes back up over EQUIP_TICKS once
+ * the boost ends and no pause is cut short. While a flying punch winds it takes no Melee; on the tick the punch leaves it
+ * takes Melee, which swings it.
+ */
+export function suitButtons(b: Body, buttons: number, punch: number): number {
+  if (b.jetThrust === JET_BOOST && b.held !== 0) {
+    if (b.act !== ACT_COOL && b.act !== ACT_SWING) {
+      b.act = ACT_EQUIP;
+      b.actTicks = 0;
+    }
+    return 0;
+  }
+  if (b.jetCharge > 0) return buttons & ~BTN_MELEE;
+  return punch >= 0 ? buttons | BTN_MELEE : buttons;
 }
 
 /**

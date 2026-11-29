@@ -25,6 +25,7 @@ export function soundView(session: ClientSession, sky: SkyClock | null = null): 
   return {
     ownId: handleIndex(session.ownHandle),
     body: alive && session.driving < 0 ? own : null,
+    suit: alive && session.driving < 0 ? own : null,
     own: {
       alive,
       x: own.x,

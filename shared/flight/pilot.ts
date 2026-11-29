@@ -184,7 +184,8 @@ export class PilotCounts {
 }
 
 export class Pilot<S extends CraftState, K> {
-  readonly craft: Craft<S, K>;
+  /** The craft flown; `recraft` puts one made anew in its place. */
+  craft: Craft<S, K>;
   readonly course: Course;
   /** The craft's state now, which the host loads each tick before `tick`. */
   readonly now: S;
@@ -279,8 +280,8 @@ export class Pilot<S extends CraftState, K> {
   private readonly aim = new Aim();
   private readonly aim2 = new Aim();
   /** The flyer's radius and height, for room and for bodies met. */
-  private readonly r: number;
-  private readonly h: number;
+  private r: number;
+  private h: number;
 
   constructor(craft: Craft<S, K>, course: Course, r: number, h: number) {
     this.craft = craft;
@@ -297,7 +298,21 @@ export class Pilot<S extends CraftState, K> {
     this.counts.held = new Uint32Array(craft.manoeuvres.length);
     this.r = r;
     this.h = h;
-    this.down = new Course().fit(r, h, course.cruise, course.climb, course.accel);
+    this.down = new Course().fit(r, h, course.cruise, course.climb, course.accel, Infinity, course.fast, course.fastAccel, course.fastTurn);
+  }
+
+  /**
+   * Flies `craft` from now on in place of the one it had: one of the same kind made anew for moves that changed (a
+   * server's setting), on the same course, gate and counts. The next tick looks afresh.
+   */
+  recraft(craft: Craft<S, K>, r: number, h: number): void {
+    this.craft = craft;
+    this.r = r;
+    this.h = h;
+    const c = this.course;
+    this.down.fit(r, h, c.cruise, c.climb, c.accel, Infinity, c.fast, c.fastAccel, c.fastTurn);
+    this.pending = 0;
+    this.urgent = this.restart = true;
   }
 
   /** What the real flight struck this tick, 0 for nothing: a new contact is counted, and the plan looked at again. */
@@ -361,7 +376,7 @@ export class Pilot<S extends CraftState, K> {
     }
     // Short of what is left to fly, with no more than it takes to come down: down, and up again once the craft has its fill.
     const need = this.course.done(this.gate) ? 0 : this.course.toGo(w, this.gate, b, 0, this.aim2);
-    if (!this.resting && need > 0 && this.craft.short?.(w, this.now, need)) {
+    if (!this.resting && !this.course.done(this.gate) && this.craft.short?.(w, this.now, need)) {
       this.resting = true;
       this.detour = false;
       this.counts.rests++;

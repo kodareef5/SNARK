@@ -173,6 +173,9 @@ export class Client {
   /** DID_ bits for this tick, and how far a shot was drawn. */
   did = 0;
   drawn = 0;
+  /** The charge, 0 to 1, of the last flying punch to leave, and the tick it left (stepOut.punch), for its blow's damage. */
+  punch = 0;
+  punchAt = -1e9;
   private before = 0;
   newestInput = 0;
   /** What Replication.given was at its welcome: a snapshot tells it the ticks given up since. */

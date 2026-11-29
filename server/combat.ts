@@ -32,7 +32,8 @@ import { DAMAGE_TYPES, DMG_EXPLOSIVE, DMG_MELEE, PIECE_SCALE, harm, hit, resetHi
 import { F_ALIVE, F_HELD, F_PROP, GEAR_HELD } from "../shared/sim/entities.ts";
 import { ARMOR_SLOTS, FLAG_ON, QUALITY_MUL } from "../shared/sim/items.ts";
 import { TICK_DT, TICK_RATE } from "../shared/coords.ts";
-import { W_BOW, W_GUN, W_MELEE, W_THROWN } from "../shared/sim/weapon.ts";
+import { SWING_TICKS, W_BOW, W_GUN, W_MELEE, W_THROWN } from "../shared/sim/weapon.ts";
+import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
 import { capsuleKind, push } from "../shared/world/collide.ts";
 import { capsuleHull, hullPush } from "../shared/world/convex.ts";
 import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayBox, rayHit } from "../shared/world/ray.ts";
@@ -615,6 +616,8 @@ export class Combat {
     src.z = oz;
     src.item = item;
     src.base = butt ? reg.blowDamage[item]! : reg.damage[item !== 0 ? item : kind]!;
+    // A flying punch's blow hits harder the longer it was wound (shared/sim/suit-params.ts, SuitPunchDamage).
+    if (c && item === 0 && world.tick - c.punchAt < SWING_TICKS) src.base *= 1 + ((reg.move[kind]!.suit ?? SUIT_STEP_DEFAULT).punchDamage - 1) * c.punch;
     src.type = item !== 0 && !butt ? reg.damageType[item]! : DMG_MELEE;
     src.quality = inv && item !== 0 ? (QUALITY_MUL[inv.quality[slot]!] ?? 1) : 1;
     src.draw = 1;

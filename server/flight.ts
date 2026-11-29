@@ -38,6 +38,11 @@ export const BODY_CRAFTS: Readonly<Record<string, (p: MoveParams) => BodyCraft>>
   creature: (p) => new CreatureCraft(p),
 };
 
+/** A course fitted to a flyer of moves `p` and its craft's pace. */
+export function fitted(c: Course, p: MoveParams, craft: BodyCraft): Course {
+  return c.fit(p.radius, p.height, craft.cruise, craft.climb, craft.accel, Infinity, craft.fast, craft.fastAccel, craft.fastTurn);
+}
+
 /** The craft a flying kind flies by its own flight: the one craft flown for a body of any team. */
 const OWN_FLIGHT = "creature";
 
@@ -70,7 +75,8 @@ export class Flown {
   vy0 = 0;
   grounded0 = false;
 
-  readonly craft: BodyCraft;
+  /** The craft it is flown as, made anew when its moves change (Flight.retable). */
+  craft: BodyCraft;
 
   constructor(e: number, gen: number, craft: BodyCraft, pilot: Pilot<BodyState, BodyKeys>) {
     this.e = e;
@@ -145,13 +151,10 @@ export class Flight {
     if ((ents.flags[e]! & (F_ALIVE | F_PLAYER)) !== F_ALIVE || reg.vehicle[kind] || reg.combat[kind] || (ents.team[e] !== 0 && !own) || (own && !reg.flies[kind]) || ents.grown[e] !== 0) return null;
     const had = this.flown.get(e);
     if (had && had.gen === ents.gen[e] && had.craft.name === name) return had;
-    const p = own ? this.moves(e) : this.world.reg.move[ents.kind[e]!], make = BODY_CRAFTS[name];
-    if (!p || !make) return null;
-    let byMove = this.crafts.get(name);
-    if (!byMove) this.crafts.set(name, (byMove = new Map()));
-    let craft = byMove.get(p);
-    if (!craft) byMove.set(p, (craft = make(p)));
-    const course = new Course().fit(p.radius, p.height, craft.cruise, craft.climb, craft.accel);
+    const p = own ? this.moves(e) : this.world.reg.move[ents.kind[e]!];
+    const craft = p ? this.craftFor(name, p) : null;
+    if (!p || !craft) return null;
+    const course = fitted(new Course(), p, craft);
     const f = new Flown(e, ents.gen[e]!, craft, new Pilot(craft, course, p.radius, p.height));
     // Its character from who it is, so that no two fly alike.
     f.pilot.traits = traitsOf(ents.pid[e]!);
@@ -159,6 +162,36 @@ export class Flight {
     this.flown.set(e, f);
     this.order.push(f);
     return f;
+  }
+
+  /** The craft `name` for moves `p`, made once; null where there is no such craft. */
+  private craftFor(name: string, p: MoveParams): BodyCraft | null {
+    const make = BODY_CRAFTS[name];
+    if (!make) return null;
+    let byMove = this.crafts.get(name);
+    if (!byMove) this.crafts.set(name, (byMove = new Map()));
+    let craft = byMove.get(p);
+    if (!craft) byMove.set(p, (craft = make(p)));
+    return craft;
+  }
+
+  /**
+   * The registry was replaced (a setting changed the content, so every kind's moves are new): each flyer takes the craft
+   * made for its moves now, measured anew, and flies on along its own course from the gate it had reached.
+   */
+  retable(): void {
+    this.crafts.clear();
+    const ents = this.world.ents;
+    for (const f of this.order) {
+      const e = f.e;
+      if (ents.gen[e] !== f.gen || (ents.flags[e]! & F_ALIVE) === 0) continue;
+      const name = f.craft.name, p = name === OWN_FLIGHT ? this.moves(e) : this.world.reg.move[ents.kind[e]!];
+      const craft = p ? this.craftFor(name, p) : null;
+      if (!p || !craft || craft === f.craft) continue;
+      f.craft = craft;
+      fitted(f.course, p, craft);
+      f.pilot.recraft(craft, p.radius, p.height);
+    }
   }
 
   /** Lets `e` go: it moves by its mind again. */

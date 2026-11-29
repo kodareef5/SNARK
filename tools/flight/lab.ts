@@ -22,7 +22,8 @@ import { miamiSlice } from "../../tests/fixtures/cityslice.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
 import { lab, stateHash, type Lab } from "../decide/world.ts";
 import type { Mode, Played } from "./played.ts";
-import type { MoveParams } from "../../shared/sim/character.ts";
+import { JET_CAPACITY, type MoveParams } from "../../shared/sim/character.ts";
+import { SUIT_ROWS } from "../../shared/sim/suit-params.ts";
 import { PACE, type Scene } from "./scenes.ts";
 
 export const SPECIES = "core:civilian";
@@ -82,7 +83,7 @@ export interface BuiltScene {
   kite: boolean;
 }
 
-/** A suited civilian at (x, y above the ground, z), its gear, reserve and kite as the scene says; -1 where it could not be set down. */
+/** A suited civilian at (x, y above the ground, z), its gear, reserve units spent and kite as the scene says; -1 where it could not be set down. */
 export function suitUp(l: Lab, x: number, y: number, z: number, aloft: boolean, yaw: number, gear: number, spent: number, kite = false): number {
   const host = l.host, ents = l.world.ents, reg = l.world.reg;
   const ground = l.world.hf.heightAt(x, z);
@@ -118,6 +119,8 @@ export function build(s0: Scene, mode: Mode): BuiltScene {
   const s: Scene = structuredClone(s0);
   const l = lab(mapOf(s), s.seed);
   for (const [name, value] of Object.entries(LAB_RULES)) l.host.rules.assign(name, value, "console");
+  // A suit's setting gives new content, which a tick puts in force before the scene is set down.
+  if (Object.keys(LAB_RULES).some((name) => SUIT_ROWS.some((r) => r.name === name))) l.tick();
   const w = l.world, reg = w.reg, faults: string[] = [];
   for (const p of s.pieces) {
     const kind = reg.index.get(p.id);
@@ -163,7 +166,8 @@ export function build(s0: Scene, mode: Mode): BuiltScene {
   // The bound at the pace this body's suit really hovers at.
   s.bound = Math.round(s.bound * (PACE / suitEnvelope(pm).hover) * 100) / 100;
   const kite = LAB_KITE.mode === "all" || (LAB_KITE.mode === "scene" && s.kite === true);
-  const e = suitUp(l, s.start.x, s.start.y, s.start.z, s.start.aloft, s.start.yaw, s.gear, s.spent, kite);
+  const spent = s.left === undefined ? 0 : Math.max(0, JET_CAPACITY - Math.round(s.left * TICK_RATE * suitEnvelope(pm).hoverCost));
+  const e = suitUp(l, s.start.x, s.start.y, s.start.z, s.start.aloft, s.start.yaw, s.gear, spent, kite);
   if (e < 0) throw new Error(`${s.family} ${s.seed}: no room for the flyer`);
   const flight = l.host.flight;
   let other: Flown | null = null, oe = -1;

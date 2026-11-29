@@ -31,11 +31,11 @@ import {
   readInputs,
 } from "../shared/net/protocol.ts";
 import { CH_RELIABLE } from "../shared/net/transport.ts";
-import { BTN_AIR_REMOTE, BTN_SECONDARY, Body, stepBody, stepOut } from "../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_SECONDARY, Body, stepBody, stepOut, stillJet, suitCoasting } from "../shared/sim/character.ts";
 import { stepVehicleBody } from "../shared/sim/vehicle-body.ts";
 import type { VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { cancelCreatureAction, creatureHold, stepCreature } from "../shared/sim/creature-actions.ts";
-import { ACT_NONE, FISTS, actionOut, biteCost, stepAction } from "../shared/sim/weapon.ts";
+import { ACT_NONE, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../shared/sim/weapon.ts";
 import { stepAim } from "../shared/sim/aim.ts";
 import { F_ALIVE, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
 import { BodyBlocking } from "./blocking.ts";
@@ -248,7 +248,11 @@ export class Players {
         c.chunk = chunkAt(world.dims, ents.x[e]!, ents.z[e]!);
       } else if (e >= 0) {
         ents.loadBody(e, b);
+        // Input cut by the server (gone quiet, closed, flown from afar) lets a wound punch down: a cut is not a release.
+        if (b.jetCharge !== 0 && (remote || c.closed || T - c.inputAt > this.holdTicks(c))) b.jetCharge = 0;
         const vehicle = world.reg.vehicle[b.kind];
+        // This body's own punch this tick: stepOut holds whichever body stepped last.
+        let punch = -1;
         const combat = world.reg.combat[b.kind];
         const parent = ents.seat[e]! - 1;
         // Who sits in a seat of a car or a saddle and does not steer it is held there; a carried body has no seat slot.
@@ -272,12 +276,15 @@ export class Players {
           const team = c.ent >= 0 ? ents.team[c.ent]! : ents.team[e]!;
           world.blockers = seen ? this.blocking.inView(e, seen, b.x, b.y, b.z, moving.radius, team) : this.blocking.around(e, b.x, b.y, b.z, moving.radius, team);
           if (combat && driving) stepCreature(world, b, c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons, c.pressed, world.reg.tamedMove[b.kind]!, combat, TICK_DT, true, c.closed || T - c.inputAt > INPUT_HOLD_TICKS);
-          else stepBody(world, b, c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons, world.reg.tamedMove[b.kind]!, TICK_DT);
+          else {
+            stepBody(world, b, c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons, world.reg.tamedMove[b.kind]!, TICK_DT);
+            punch = stepOut.punch;
+          }
           world.blockers = null;
           this.feet.meet(e, this.footBefore, b, world.reg.tamedMove[b.kind]!);
         } else {
           b.yaw = c.heldYaw;
-          b.jetThrust = b.jetKeys = b.jetJumpTap = b.jetSprintTap = 0;
+          stillJet(b);
           stepOut.landSpeed = 0;
         }
         world.fields = null;
@@ -287,7 +294,9 @@ export class Players {
           const stowed = remote || b.glide !== 0 || (passenger && (ents.seatSlot[e] === IMPALE_SLOT || world.reg.vehicle[ents.kind[parent]!]?.seats[ents.seatSlot[e]! - 1]?.weapons === false));
           if (stowed) { b.act = ACT_NONE; b.actTicks = 0; }
           // Hits are resolved later, once every body has moved.
-          stepAction(b, stowed ? 0 : c.heldButtons, stowed ? 0 : c.pressed, stowed ? FISTS : world.reg.weapon[b.held] ?? FISTS);
+          if (punch >= 0) { c.punch = punch; c.punchAt = T; }
+          const acts = stowed ? 0 : suitButtons(b, c.heldButtons, punch);
+          stepAction(b, acts, c.pressed & acts, stowed ? FISTS : world.reg.weapon[b.held] ?? FISTS);
           c.did = (actionOut.strike ? DID_STRIKE : 0) | (actionOut.fire ? DID_FIRE : 0) | (actionOut.reloaded ? DID_RELOAD : 0);
           c.drawn = actionOut.draw;
           stepAim(b, stowed ? FISTS : world.reg.weapon[b.held] ?? FISTS, T);
@@ -306,6 +315,7 @@ export class Players {
         if (driving && !vehicle && (c.pressed & BTN_SECONDARY) !== 0 && b.act === ACT_NONE) this.onMountSecondary.emit(e);
         if (vehicle) this.onVehicleStep.emit(e);
         ents.pitch[e] = c.heldPitch;
+        ents.coast[e] = !driving && !passenger && suitCoasting(b, world.reg.tamedMove[b.kind]!) ? 1 : 0;
         ents.pose(e, T);
         if (driving && (stepOut.tookOff || stepOut.setDown || stepOut.rolled)) this.onMountFlight.emit(e);
         if (!driving && (stepOut.glideOpened || stepOut.glideFolded)) this.onGlide.emit(c, stepOut.glideOpened);

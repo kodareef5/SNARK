@@ -44,7 +44,7 @@ import { HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
 import { handsAt } from "../../../shared/anim/hold.ts";
 import { ACT_COOL, ACT_NONE, ACT_RELOAD, HOLD_CARRY, POSE_BALL } from "../../../shared/sim/weapon.ts";
 import { castAt, castAway } from "../../../shared/anim/ball-cast.ts";
-import { MODE_FLYER, MODE_SWIM, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
+import { JET_BOOST, MODE_FLYER, MODE_SWIM, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
 import { Solved, boneToModel, solve, type Skeleton } from "../../../shared/anim/skeleton.ts";
 import { CreatureAnim, advanceCreature, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
@@ -2508,7 +2508,7 @@ export class Characters {
     const hide = unseen ? 0 : this.hideOf(id, gear, gearAt);
     const tint = view ? this.lookColor : colors;
     const tintAt = view ? 0 : colorAt;
-    let sealed = false;
+    let sealed = false, trail = false;
     for (let slot = 0; slot < SLOT_COUNT; slot++) {
       const worn = gear ? this.worn[gear[gearAt + GEAR_WORN + slot]!] : null;
       const cut = worn && worn.slot === slot ? (set.armor[worn.set]?.[slot] ?? -1) : -1;
@@ -2543,6 +2543,7 @@ export class Characters {
         this.queuePart(piece, c, 0, -1, unseen || hidden);
         part.lod = this.slotLod[slot]!;
         if (worn!.vented && (slot !== SLOT_FEET || st.bootJets) && st.jet && !st.grounded && st.mode !== MODE_SWIM && !seat && !vehicleSeat && !st.dead && !st.out) {
+          if (slot !== SLOT_FEET) trail = st.jetMode === JET_BOOST && !unseen && !hidden;
           const vents = set.vents[worn!.set * SLOT_COUNT + slot]!;
           if (vents >= 0 && !unseen && !hidden && this.assets.known(vents)) {
             // The fixed housings already cast with the cuirass. Exhaust never enters a shadow cascade.
@@ -2562,6 +2563,7 @@ export class Characters {
         part.made = 0;
       }
     }
+    if (trail) this.thrusterPlumes.addSuit(p, first, set.rest, st.bootJets, tick, id, 1);
     this.queueGarments(tint, tintAt);
     // Hair and a beard go with the head, made with a made head at its finest level; wings and what is held with the hands.
     part.lod = this.slotLod[SLOT_HEAD]!;

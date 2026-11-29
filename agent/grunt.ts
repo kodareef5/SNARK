@@ -322,7 +322,8 @@ export class SnarkWorld implements GameWorld {
           if (typeof dest !== "string" && !(Array.isArray(dest) && dest.length === 2 && dest.every(Number.isFinite))) return "bad_arguments";
           const at = typeof dest === "string" ? { id: dest } : { x: -dest[0], z: -dest[1] };
           this.releaseAll("replaced");
-          return this.call(command, index, "go_to", { ...at, within: a.within ?? 3, fly: true, land: true, suit, wait_s: 50 }, undefined, true);
+          // No `fly`: a ride flies by default, and in the suit it would fly where the pilot would rather run.
+          return this.call(command, index, "go_to", { ...at, within: a.within ?? 3, land: true, suit, wait_s: 50 }, undefined, true);
         }
         if (a.kind === "follow") return this.follow(command, index, a);
         if (a.kind === "repair") return this.repairBase(command, index, a.target);

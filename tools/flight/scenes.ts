@@ -6,6 +6,7 @@ import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
 import { Course, GATE_CATCH, GATE_FLEE, GATE_LAND, GATE_PASS, GATE_STOP } from "../../shared/flight/course.ts";
 import { JET_BOOTS, JET_FULL_SUIT } from "../../shared/sim/character.ts";
 import { Rng } from "../../shared/rng.ts";
+import { SUIT_DEFAULT as SUIT } from "../../shared/sim/suit-params.ts";
 
 /** A structure set down by its content id, its middle and yaw in radians. */
 export interface Piece {
@@ -45,9 +46,9 @@ export interface Scene {
   map: { kind: "flat" | "wood" | "miami"; chunks: number; trees?: number };
   pieces: Piece[];
   start: { x: number; y: number; z: number; yaw: number; aloft: boolean };
-  /** JET_ bits worn, and ticks of the reserve already spent. */
+  /** JET_ bits worn, and seconds of hovering left in the reserve where it is not full (the lab counts them in the flyer's own units). */
   gear: number;
-  spent: number;
+  left?: number;
   /** The body carries a kite in its bag. */
   kite?: boolean;
   gates: GateSpec[];
@@ -59,7 +60,7 @@ export interface Scene {
   way: number;
 }
 
-export const FAMILIES = ["slalom", "window", "bridge", "canyon", "wood", "streets", "wall", "chase", "flee", "roof", "spent", "duel", "getaway", "sky", "mixed", "long", "laps", "kitespent"] as const;
+export const FAMILIES = ["slalom", "window", "bridge", "canyon", "wood", "streets", "wall", "chase", "flee", "roof", "spent", "duel", "getaway", "sky", "mixed", "long", "laps", "kitespent", "reach", "stretch"] as const;
 export type Family = (typeof FAMILIES)[number];
 
 /** Seeds of each family start here, so two families never share a scene's seed. */
@@ -184,7 +185,7 @@ function base(family: string, seed: number, rng: Rng, map: Scene["map"] = { kind
   const quarter = rng.int(4);
   // The way starts 40 m in from the edge it leaves, so a course of 260 m fits.
   const fr = new Frame(side / 2 - [0, 1, 0, -1][quarter]! * (side / 2 - 40), side / 2 - [1, 0, -1, 0][quarter]! * (side / 2 - 40), quarter);
-  return { fr, s: { family, seed, map, pieces: [], start: { x: fr.x(0, 0), y: 0, z: fr.z(0, 0), yaw: fr.yaw, aloft: false }, gear: JET_FULL_SUIT, spent: 0, gates: [] } };
+  return { fr, s: { family, seed, map, pieces: [], start: { x: fr.x(0, 0), y: 0, z: fr.z(0, 0), yaw: fr.yaw, aloft: false }, gear: JET_FULL_SUIT, gates: [] } };
 }
 
 const MAKERS: Record<Family, (rng: Rng, seed: number) => Scene> = {
@@ -309,9 +310,9 @@ const MAKERS: Record<Family, (rng: Rng, seed: number) => Scene> = {
     wall(s.pieces, fr, at, -half, half, storeys, 0);
     const top = 3 * storeys;
     s.start.aloft = false;
-    // The climb at lift costs a reserve tick a tick at 4 m/s; it is left a fifth to a half more than that.
-    const climb = Math.ceil(((top + 1.5) / 4) * TICK_RATE) + 2 * ((at / 6) * TICK_RATE);
-    s.spent = Math.max(0, 300 - Math.round(climb * rng.range(1.0, 1.4)));
+    // The climb at lift, and twice the way to the wall at its level speed, left a fifth to a half more, in ticks of hovering.
+    const climb = Math.ceil(((top + 1.5) / SUIT.climbSpeed) * TICK_RATE) + 2 * ((at / SUIT.hoverSpeed) * TICK_RATE);
+    s.left = Math.min(SUIT.hoverSeconds * TICK_RATE, Math.round(climb * rng.range(1.0, 1.4))) / TICK_RATE;
     const beyond = at + rng.range(12, 25), l = rng.range(-5, 5);
     s.gates = [
       { kind: GATE_PASS, x: fr.x(at, 0), y: top + 2.5, z: fr.z(at, 0), hw: half, hh: 2.5, radius: 0 },
@@ -468,6 +469,40 @@ const MAKERS: Record<Family, (rng: Rng, seed: number) => Scene> = {
     return { ...sc, family: "kitespent", kite: true };
   },
 
+  // Open sky with long legs, 80 to 200 m, between two or three wide gates: the pace on a straight is what it judges.
+  reach(rng, seed) {
+    const { fr, s } = base("reach", seed, rng, { kind: "flat", chunks: 10 });
+    let f = 0;
+    for (let i = 0, n = 2 + rng.int(2); i < n && f < 320; i++) {
+      f += rng.range(80, 200);
+      s.gates.push({ kind: GATE_PASS, x: fr.x(f, rng.range(-20, 20)), y: rng.range(6, 20), z: fr.z(f, 0), hw: 3, hh: 3, radius: 0 });
+    }
+    s.start.aloft = rng.int(2) === 0;
+    if (s.start.aloft) s.start.y = rng.range(3, 10);
+    return finish(s);
+  },
+
+  // A slalom of framed gates with long legs between them, 80 to 200 m, the flyer carrying a kite: as fast as it may on each
+  // leg and slow enough to thread the next frame.
+  stretch(rng, seed) {
+    const { fr, s } = base("stretch", seed, rng, { kind: "flat", chunks: 10 });
+    let f = 0, left = rng.int(2) === 0 ? 1 : -1;
+    const specs: GateSpec[] = [];
+    for (let i = 0, n = 2 + rng.int(2); i < n && f < 320; i++) {
+      const leg = rng.range(80, 200), across = rng.range(10, 40);
+      f += Math.sqrt(Math.max(0, leg * leg - across * across));
+      specs.push({ kind: GATE_PASS, x: fr.x(f, left * across / 2), y: rng.range(3, 9), z: fr.z(f, left * across / 2), hw: rng.range(2, 3), hh: rng.range(1.6, 2.4), radius: 0 });
+      left = -left;
+    }
+    s.start.aloft = rng.int(2) === 0;
+    if (s.start.aloft) s.start.y = rng.range(2, 5);
+    const ns = facings(s.start.x, s.start.z, specs);
+    specs.forEach((g, i) => frame(s.pieces, g.x, g.y, g.z, ns[i]!.nx, ns[i]!.nz, g.hw, g.hh));
+    s.gates = specs;
+    s.kite = true;
+    return finish(s);
+  },
+
   // A landing on a small roof at low speed.
   roof(rng, seed) {
     const { fr, s } = base("roof", seed, rng);
@@ -486,7 +521,7 @@ const MAKERS: Record<Family, (rng: Rng, seed: number) => Scene> = {
     s.start.aloft = true;
     s.start.y = rng.range(12, 30);
     s.gear = JET_FULL_SUIT & ~JET_BOOTS;
-    s.spent = 300 - Math.round(rng.range(25, 45));
+    s.left = Math.round(rng.range(25, 45)) / TICK_RATE;
     const far = rng.range(150, 220);
     s.gates = [{ kind: GATE_LAND, x: fr.x(far, 0), y: 0, z: fr.z(far, 0), hw: 2, hh: 2, radius: 3 }];
     const sc = finish(s, 0);
