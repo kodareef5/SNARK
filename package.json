@@ -1,6 +1,6 @@
 {
   "name": "snark",
-  "version": "0.0.15",
+  "version": "0.0.16",
   "private": true,
   "type": "module",
   "keywords": ["pi-package"],

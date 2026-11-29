@@ -1,3 +1,58 @@
+v0.0.16 — 2026-11-29
+
+Start a fresh world
+- Every city is rebuilt as map version 17. Build your cities again from the new kits and start a fresh world: earlier maps and worlds do not open.
+
+Cities
+- Tower tops stand on their towers, and distant low roofs keep the posts that hold them up.
+- Freeway interchanges keep their levels. Rail decks come down onto their embankments.
+- A tower on a podium falls alone when its own supports go.
+- Patches on sand and grass hold still as you walk. Far shadows no longer step under a low sun.
+
+Base defence
+- Auto, Heavy and Tek turrets guard a base. Load them with ammunition, and switch one off at its panel. Without power the head parks and its optics go dark.
+- A Tek shield raises a dome that stops shots at its shell and keeps strangers out.
+- Teleporters carry survivors between pads. Pick a destination from the list. The large Tek pad takes a group, and nobody arrives on top of anything.
+
+Soul balls
+- Throw a soul ball: it pops open and draws your tame in along a stream of light. Loosing one runs the other way, and the tame lands.
+- One press is one throw. With nothing to keep, the ball blinks grey and comes back.
+
+Survivors and creatures
+- A survivor turning on the spot turns its head, then its hips, then steps. Creatures keep their feet planted too.
+- Tame flyers follow move and patrol orders to a pin, as ground tames do. Orders and stances are in the tame’s menu too.
+- A hunter stops within reach of small prey and bites where the prey is.
+- What you say in local chat shows over your head for a few seconds.
+
+Water
+- Splashes rise where a car, a hull or a body meets the water, and shed spray. Footsteps and shots make smaller ones.
+- Boats hold to their top speed, so the jon boat and the riptide are slower than before.
+
+People of the city
+- Hosts can turn on Cast, the city’s background people, with CastEnabled.
+- Press E to talk. Vendors buy and sell, and locals give directions and rumours as map pins.
+- City people drive, sail, fly, ride, work and fight back. They remember how you treated them.
+- Stories play out near survivors and can end with a reward. A named pet follows, guards and fetches for its owner.
+
+Helpers
+- Run `bun run grunt` for a teammate that joins your tribe, works your pins, gathers, drives and flies.
+- Headless agents can read and drop pins, join tribes, service and fly vehicles, throw, and craft from blueprints.
+
+Touch and joining
+- The touch wheels show their gestures, and taps and shelf drags stay in the game.
+- You can name your survivor while the world loads.
+
+Hosts
+- New live settings cover rocket and plasma guns, each turret, the Tek shield, splashes, and the handling of each car, boat and road surface.
+- The tek turret’s head snaps to its target. Set TekTurretTurnDegreesPerSecond to slow it.
+- Each orb holds a shield the world owns, and admins can raise their own.
+- A debug capture now covers three minutes, with the server’s ticks beside the client’s frames.
+
+Performance
+- Fewer long frames while flying over a city: ground, far buildings and nearby pieces arrive a little each frame.
+- Fixed a freeze on phones at the first dust underfoot.
+- A rebuild with unchanged art takes about a minute instead of five.
+
 v0.0.15 — 2026-11-27
 
 Waypoints and tames
