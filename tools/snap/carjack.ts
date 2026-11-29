@@ -30,7 +30,7 @@ function driverSide(id: string, side: string): Registry | undefined {
   return registry;
 }
 
-export function carjackSheet(kind: string, side: string, cancel: number | undefined, width: number, height: number, eye?: "thief" | "driver"): Uint8ClampedArray {
+export function carjackSheet(kind: string, side: string, cancel: number | undefined, width: number, height: number, eye?: "thief" | "driver", near = false): Uint8ClampedArray {
   if (cancel !== undefined && (!Number.isInteger(cancel) || cancel < 0 || cancel >= 30)) throw new Error("Cancel at wind-up tick 0 to 29");
   const id = kind.startsWith("core:") ? kind : "core:" + kind;
   const beats = cancel === undefined ? [0, 6, 10, 15, 21, 27, 30, 34, 38, 42, 47, 52]
@@ -65,7 +65,7 @@ export function carjackSheet(kind: string, side: string, cancel: number | undefi
       h.host.creatures.mind.stay(thief, 0xffffffff);
       if (eye === "driver") app.controls.yaw = 0;
       else {
-        const eyeX = x + across * (def.spec.halfWidth + 4.3), eyeZ = z + 2.5;
+        const eyeX = x + across * (def.spec.halfWidth + (near ? 2.4 : 4.3)), eyeZ = z + (near ? .9 : 2.5);
         ents.setPosition(viewer, eyeX, h.world.hf.heightAt(eyeX, eyeZ), eyeZ);
         app.controls.yaw = Math.atan2(x + across * def.spec.halfWidth - eyeX, z - eyeZ);
       }
