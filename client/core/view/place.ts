@@ -199,6 +199,7 @@ function preview(d: Director, f: AppFrame): void {
   body.y = session.own.y;
   body.z = session.own.z;
   body.yaw = creator.turn;
+  body.turntable = true;
   body.tick = f.nowMs / (1000 / 30);
   body.firstPerson = false;
   body.id = 0;

@@ -165,6 +165,8 @@ export interface OwnBody {
   tick: number;
   /** Drawn over everything, without its head. */
   firstPerson: boolean;
+  /** Turned as a whole on a stand, as the creator shows it: its feet turn with it. */
+  turntable?: boolean;
   /** Six colour regions. Zero leaves the species' own. Used when it has no look. */
   readonly colors: Uint8Array;
   look: Uint8Array | null;
@@ -1411,7 +1413,10 @@ export class Scene {
       }
       if (impaled) ch.add(p, own.kind, at[0]!, at[1]!, at[2]!, remote!.yaw[j]!, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, null, 0, undefined, undefined, false, true);
       else if (saddled) ch.add(p, own.kind, at[0]!, at[1]!, at[2]!, own.yaw, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, at, 3, undefined, undefined, false, false, this.ownRiderFit);
-      else ch.add(p, own.kind, own.x - cam.x, own.y - cam.y, own.z - cam.z, own.yaw, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, null, 0, own.vehicle, seat);
+      else {
+        ch.turntable = own.turntable === true;
+        ch.add(p, own.kind, own.x - cam.x, own.y - cam.y, own.z - cam.z, own.yaw, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, null, 0, own.vehicle, seat);
+      }
     }
     this.shots?.posePlasma(ch, p, cam);
     if (remote && unseen > 0) this.poseUnseen(remote, unseen);

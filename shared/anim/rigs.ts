@@ -41,6 +41,9 @@ export interface GroundRig {
   readonly legs: readonly GroundLeg[];
 }
 
+/** A leg whose foot stays planted as the body turns: the joint at its top, the knee, and the bone it stands on. */
+export interface PlantLeg { readonly root: number; readonly knee: number; readonly end: number }
+
 export interface Rig extends Skeleton {
   /** Its clips, by the name its asset gives each: "walk", "attack", "idle_look". */
   readonly clips: ReadonlyMap<string, Clip>;
@@ -59,6 +62,8 @@ export interface Rig extends Skeleton {
   readonly turn: number;
   readonly ragdoll: RagdollDef | null;
   readonly ground: GroundRig | null;
+  /** The legs it plants as it turns on the spot, or none where fewer than two can be told (plantLegs). */
+  readonly planted: readonly PlantLeg[];
   /** Its spine, neck, head, jaw, tail and legs, by bone. */
   readonly sections: RigSections;
   /** The ragdoll of its living body, for reactions; a corpse lies as `ragdoll`. */
@@ -135,6 +140,7 @@ export function buildRig(r: PackRig, clips: ClipSet): Rig | null {
     turn: footRadius(skeleton, feet),
     ragdoll: ragdollOf(r, skeleton),
     ground,
+    planted: plantLegs(skeleton, feet, ground, sections),
     sections,
     live: liveRagdoll(skeleton, sections),
     a: new Pose(bones),
@@ -158,6 +164,19 @@ function breathOf(r: PackRig, sockets: ReadonlyMap<string, Socket>, bones: numbe
     if (!s || !Number.isInteger(s.bone) || s.bone < 0 || s.bone >= bones || !Number.isFinite(s.x + s.y + s.z)) return null;
   }
   return [sockets.get(pair[0])!, sockets.get(pair[1])!];
+}
+
+/**
+ * The legs a rig plants: its ground support's where it has one, else for each leg the bone it stands on, the bone above
+ * that and the one above again, all within the leg. A rig that gives fewer than two plants none.
+ */
+export function plantLegs(skel: Skeleton, feet: readonly number[], ground: GroundRig | null, sections: RigSections): PlantLeg[] {
+  const legs: PlantLeg[] = ground ? ground.legs.map((l) => ({ root: l.upper, knee: l.lower, end: l.end })) : [];
+  if (!ground) for (const chain of sections.legs) {
+    const at = chain.findIndex((b) => feet.includes(b));
+    if (at >= 2 && skel.parent[chain[at]!] === chain[at - 1] && skel.parent[chain[at - 1]!] === chain[at - 2]) legs.push({ root: chain[at - 2]!, knee: chain[at - 1]!, end: chain[at]! });
+  }
+  return legs.length >= 2 ? legs : [];
 }
 
 /** Malformed optional support metadata never changes an otherwise usable legacy rig. */

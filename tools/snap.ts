@@ -15,6 +15,7 @@
 // --strikes fists|hatchet|pick draws a blow as a sheet of its moments (tools/snap/strikes.ts).
 // --teleport draws a teleport's beats at both pads and from afar (tools/snap/teleport.ts).
 // --pad draws the teleporter's pad, unpowered and powered, by day and night, near and far (tools/snap/pad.ts).
+// --turn survivor|trike|rex draws a body turning where it stands, its feet planted, as a sheet of moments (tools/snap/turn.ts).
 
 import { zoomed } from "../client/core/optics.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -99,6 +100,7 @@ import { HUD_MODES, hudScene, type HudMode } from "./snap/hud.ts";
 import { saddleAsset, saddleMeshes, type Ways } from "../tests/fixtures/saddles.ts";
 import { frame as frameFlight, moments, recordFlight, stage } from "./snap/flight.ts";
 import { strikeSheet } from "./snap/strikes.ts";
+import { turnSheet } from "./snap/turn.ts";
 import { frozenPack } from "../tests/fixtures/pack.ts";
 import type { InventoryScreen } from "../client/core/ui/inventory.ts";
 
@@ -1249,6 +1251,19 @@ if (import.meta.main) {
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, encodePng(W, H, pixels));
     console.log(`${out}\n${W}x${H}  ${shots.length} moments of ${f.ticks.length} ticks  ${(performance.now() - t0).toFixed(0)} ms`);
+    process.exit(0);
+  }
+  if (args.includes("--turn")) {
+    // A body turning where it stands, its feet planted (tools/snap/turn.ts).
+    const [tw, th] = (arg("size") ?? "240x300").split("x").map(Number) as [number, number];
+    const columns = Number(arg("columns") ?? 10), what = arg("turn") ?? "survivor";
+    const pixels = new Uint8ClampedArray(tw * columns * th * 2 * 4);
+    const view = provingView(tw, th);
+    turnSheet(view, { what, by: (Number(arg("by") ?? 90) * Math.PI) / 180, over: Number(arg("over") ?? 0.6), columns, every: Number(arg("every") ?? 6), far: Number(arg("far") ?? (what === "survivor" ? 4.5 : 12)), width: tw, height: th }, pixels);
+    const out = resolve(arg("out") ?? `artifacts/turn-${what}.png`);
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, encodePng(tw * columns, th * 2, pixels));
+    console.log(out);
     process.exit(0);
   }
   if (args.includes("--strikes")) {
