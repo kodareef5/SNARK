@@ -364,6 +364,8 @@ export class Mounts {
     for (const [, s] of this.byId) {
       const def = reg.defs[this.kind[s]!] as StructureDef | null;
       if (def?.mount) this.facets[s] = def.mount;
+      // Its ammunition's slots too: never fewer than reach what it holds.
+      if (def?.slots !== undefined) this.ctx.items.resize(this.recs[s]!, def.slots);
       this.settle(s);
     }
   }

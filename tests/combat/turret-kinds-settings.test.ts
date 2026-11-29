@@ -6,6 +6,7 @@ import { rowOf } from "../../server/settings/catalog.ts";
 import { TURRET_KINDS } from "../../server/settings/tune.ts";
 import type { ItemDef, StructureDef } from "../../shared/content/defs.ts";
 import type { Registry } from "../../shared/content/registry.ts";
+import { TURN_AT_ONCE } from "../../shared/content/tuning.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { creature, until } from "../kit/kit.ts";
 import { turret, turretCamp } from "../fixtures/turrets.ts";
@@ -21,12 +22,13 @@ const damage = (reg: Registry, id: string): number => {
 test("each turret's rows default to the content's own numbers, and a camp at the defaults tunes no turret", () => {
   const { h } = turretCamp();
   const reg = h.world.reg;
-  for (const [prefix, id] of TURRET_KINDS) {
-    const d = def(reg, id), m = d.mount!;
-    const defs = ["Damage", "ShotsPerSecond", "AmmoPerShot", "AmmoSlots", "Health", "TurnDegreesPerSecond"].map((n) => rowOf(`${prefix}${n}`)!.def as number);
+  for (const [id, rows] of TURRET_KINDS) {
+    const d = def(reg, id), m = d.mount!, prefix = id;
+    const defs = [rows.damage, rows.rate, rows.rounds, rows.slots, rows.hp, rows.turn].map((n) => rowOf(n)!.def as number);
     expect([prefix, defs[1], defs[2], defs[3], defs[4]]).toEqual([prefix, TICK_RATE / m.period, m.rounds, d.slots!, d.hp!]);
     expect(defs[0]!).toBeCloseTo(damage(reg, id), 3);
-    expect(defs[5]!).toBeCloseTo((m.turn * 180) / Math.PI, 6);
+    // A head that turns as fast as a mount may is told as 0: at once.
+    expect(defs[5]!).toBeCloseTo(m.turn >= TURN_AT_ONCE ? 0 : (m.turn * 180) / Math.PI, 6);
   }
   expect(rowOf("TekTurretBoltSpeed")!.def).toBe(reg.ammoSpeed[reg.index.get("core:bolt_tek_turret")!]);
   expect(rowOf("TekTurretBlastRadius")!.def).toBe(reg.ammoBlast[reg.index.get("core:bolt_tek_turret")!]);
@@ -35,15 +37,14 @@ test("each turret's rows default to the content's own numbers, and a camp at the
 
 test("a turret's rate, spending, slots, health, turn and the tek bolt follow their rows, on the server and in a client", () => {
   const { h, ada } = turretCamp();
-  for (const [name, words] of [["AutoTurretShotsPerSecond", "6"], ["AutoTurretAmmoPerShot", "2"], ["AutoTurretAmmoSlots", "40"], ["HeavyTurretHealth", "50000"], ["TekTurretTurnDegreesPerSecond", "0"], ["TekTurretBoltSpeed", "400"], ["TekTurretBlastRadius", "6"], ["TekTurretDamage", "1000"]] as const) expect([name, h.host.setSetting(name, words)]).toEqual([name, ""]);
+  for (const [name, words] of [["AutoTurretShotsPerSecond", "6"], ["AutoTurretAmmoPerShot", "2"], ["AutoTurretAmmoSlots", "40"], ["HeavyTurretHealth", "50000"], ["TekTurretTurnDegreesPerSecond", "90"], ["TekTurretBoltSpeed", "400"], ["TekTurretBlastRadius", "6"], ["TekTurretDamage", "1000"]] as const) expect([name, h.host.setSetting(name, words)]).toEqual([name, ""]);
   h.run(300);
   for (const reg of [h.world.reg, ada.registry]) {
     const auto = def(reg, "core:turret_auto"), tek = def(reg, "core:turret_tek");
     expect([auto.mount!.period, auto.mount!.rounds, auto.slots]).toEqual([5, 2, 40]);
     expect(def(reg, "core:turret_heavy").hp).toBe(50000);
     expect(reg.maxHp[reg.index.get("core:turret_heavy")!]).toBe(50000);
-    // 0 turns the head at once: the most a mount may turn.
-    expect(tek.mount!.turn).toBe(100);
+    expect(tek.mount!.turn).toBeCloseTo(Math.PI / 2, 6);
     const bolt = reg.index.get("core:bolt_tek_turret")!;
     expect([reg.ammoSpeed[bolt], reg.ammoBlast[bolt]]).toEqual([400, 6]);
     expect(damage(reg, "core:turret_tek")).toBeCloseTo(1000, 3);
@@ -85,4 +86,36 @@ test("a firing turret takes a new rate at once", () => {
   const fast = rate();
   expect(slow).toBeCloseTo(30 / 10.5, 0);
   expect(fast).toBeGreaterThan(slow * 2.5);
+});
+
+test("a turret standing keeps its share of its health under a new AutoTurretHealth", () => {
+  const { h, ada } = turretCamp();
+  const t = turret(h, ada, 0, 3, 0);
+  const hp = (): number => {
+    const tab = h.world.structs.chunks[Math.floor(t.ref / 65536)]!;
+    return tab.hp[t.ref & 65535]!;
+  };
+  expect(hp()).toBe(3000);
+  expect(h.host.setSetting("AutoTurretHealth", "1000")).toBe("");
+  h.run(300);
+  expect(hp()).toBe(1000);
+  expect(h.host.setSetting("AutoTurretHealth", "6000")).toBe("");
+  h.run(300);
+  expect(hp()).toBe(6000);
+});
+
+test("a turret standing takes new ammo slots, never fewer than reach what it holds", () => {
+  const { h, ada } = turretCamp();
+  const t = turret(h, ada, 0, 3, 200);
+  expect(h.host.items.inv(t.rec).cap).toBe(24);
+  expect(h.host.setSetting("AutoTurretAmmoSlots", "60")).toBe("");
+  h.run(300);
+  const inv = h.host.items.inv(t.rec);
+  expect(inv.cap).toBe(60);
+  expect(inv.total(h.reg.index.get("core:round_advanced_rifle")!) + (h.host.mounts.api().get(t.id)?.ammo ?? 0)).toBe(200);
+  // Two hundred rounds fill two slots at their stack of 100: it goes down to two at the least.
+  expect(h.host.setSetting("AutoTurretAmmoSlots", "1")).toBe("");
+  h.run(300);
+  expect(h.host.items.inv(t.rec).cap).toBeGreaterThanOrEqual(1);
+  expect(h.host.items.inv(t.rec).total(h.reg.index.get("core:round_advanced_rifle")!) + (h.host.mounts.api().get(t.id)?.ammo ?? 0)).toBe(200);
 });

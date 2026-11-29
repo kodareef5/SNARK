@@ -335,6 +335,8 @@ export class FieldEngine {
       t.setRule(id, ROW_OF[rule], patch.owner ?? life.spec.owner, this.now);
     }
     if (patch.flags !== undefined) t.setFlags(id, patch.flags & 127, this.now);
+    // What its break does to its device, and whether it sets strangers out, are read when they happen.
+    if (patch.wound !== undefined || patch.eject !== undefined) life.spec = { ...life.spec, ...(patch.wound !== undefined ? { wound: patch.wound } : {}), ...(patch.eject !== undefined ? { eject: patch.eject } : {}) };
     if (patch.perm !== undefined) {
       t.perm[id] = patch.perm;
       t.restyle(id);

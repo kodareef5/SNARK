@@ -43,8 +43,8 @@ const ROWS: readonly SettingDecl[] = [
   { name: "TurretAmmoBoxRange", kind: "number", default: 30, min: 1, max: 200, doc: "Metres within which an ammo box tops up its tribe's turrets.", live: true },
   ...kindRows("AutoTurret", "auto turret", { damage: 77, rate: TICKS / 10.5, rounds: 1, slots: 24, health: 3000, turn: 6 }),
   ...kindRows("HeavyTurret", "heavy auto turret", { damage: 300, rate: TICKS / 10.5, rounds: 4, slots: 58, health: 20000, turn: 4 }),
-  ...kindRows("TekTurret", "tek turret", { damage: 500, rate: TICKS / 30, rounds: 2, slots: 5, health: 9000, turn: 5 }),
-  { name: "TekTurretBoltSpeed", kind: "number", default: 120, min: 1, max: 1000, doc: "Metres a second a tek turret's bolt flies. The turret leads a moving target by it; the bolt still ends 160 m out.", public: true, live: true },
+  ...kindRows("TekTurret", "tek turret", { damage: 500, rate: TICKS / 30, rounds: 2, slots: 5, health: 9000, turn: 0 }),
+  { name: "TekTurretBoltSpeed", kind: "number", default: 120, min: 16, max: 1000, doc: "Metres a second a tek turret's bolt flies. The turret leads a moving target by it. The bolt ends 160 m out, and so flies at least 16 m/s to get there in its 10 s.", public: true, live: true },
   { name: "TekTurretBlastRadius", kind: "number", default: 3, min: 0.5, max: 60, doc: "Metres a tek turret's bolt bursts across where it lands.", public: true, live: true },
 ];
 
@@ -52,14 +52,15 @@ const ROWS: readonly SettingDecl[] = [
  * One turret's own numbers, each the content's where left alone (content/items/turrets.ts). Its rounds still strike
  * at once along the sight; a turn of 0 turns the head at once.
  */
+/** `turn` is in radians a second, 0 for a head that snaps. */
 function kindRows(prefix: string, label: string, own: { damage: number; rate: number; rounds: number; slots: number; health: number; turn: number }): SettingDecl[] {
   return [
     { name: `${prefix}Damage`, kind: "number", default: own.damage, min: 0, max: 100000, doc: `Damage one ${label} round does to a body. TurretDamageMultiplier multiplies it.`, public: true, live: true },
     { name: `${prefix}ShotsPerSecond`, kind: "number", default: own.rate, min: 30 / 3600, max: 30, doc: `Shots a ${label} fires a second, at most one a tick. TurretFireRateMultiplier multiplies it.`, public: true, live: true },
     { name: `${prefix}AmmoPerShot`, kind: "whole", default: own.rounds, min: 1, max: 100, doc: `Ammunition one ${label} shot spends. TurretAmmoPerShotMultiplier multiplies it.`, live: true },
-    { name: `${prefix}AmmoSlots`, kind: "whole", default: own.slots, min: 1, max: 300, doc: `Slots a ${label} holds ammunition in. A ${label} set down before a change keeps its own.`, public: true, live: true },
-    { name: `${prefix}Health`, kind: "number", default: own.health, min: 1, max: 1e9, doc: `A ${label}'s health. One standing is mended up to a new value, and never above it.`, public: true, live: true },
-    { name: `${prefix}TurnDegreesPerSecond`, kind: "number", default: (own.turn * 180) / Math.PI, min: 0, max: 5729, doc: `How fast a ${label}'s head turns, and so which rockets it can follow down. 0 turns it at once. It fires the moment it sees its target either way.`, public: true, live: true },
+    { name: `${prefix}AmmoSlots`, kind: "whole", default: own.slots, min: 1, max: 300, doc: `Slots a ${label} holds ammunition in. One standing takes the new number too, but never fewer than reach what it holds.`, public: true, live: true },
+    { name: `${prefix}Health`, kind: "number", default: own.health, min: 1, max: 1e9, doc: `A ${label}'s health. One standing keeps its share of it: at half health, it is at half the new value.`, public: true, live: true },
+    { name: `${prefix}TurnDegreesPerSecond`, kind: "number", default: (own.turn * 180) / Math.PI, min: 0, max: 5729, doc: `Degrees a second a ${label}'s head turns, and so which rockets it can follow down. 0 snaps it to its target at once. It fires the moment it sees its target either way.`, public: true, live: true },
   ];
 }
 

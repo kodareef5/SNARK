@@ -28,7 +28,12 @@ export const WEAPON_SETTINGS: readonly (readonly [setting: string, item: string,
 ];
 
 /** The turrets' rows, by the prefix each of their names takes and the structure each tunes (modules/turrets.ts). */
-export const TURRET_KINDS: readonly (readonly [prefix: string, id: string])[] = [["AutoTurret", "core:turret_auto"], ["HeavyTurret", "core:turret_heavy"], ["TekTurret", "core:turret_tek"]];
+export interface TurretRows { readonly damage: string; readonly rate: string; readonly rounds: string; readonly slots: string; readonly hp: string; readonly turn: string }
+export const TURRET_KINDS: readonly (readonly [id: string, rows: TurretRows])[] = [
+  ["core:turret_auto", { damage: "AutoTurretDamage", rate: "AutoTurretShotsPerSecond", rounds: "AutoTurretAmmoPerShot", slots: "AutoTurretAmmoSlots", hp: "AutoTurretHealth", turn: "AutoTurretTurnDegreesPerSecond" }],
+  ["core:turret_heavy", { damage: "HeavyTurretDamage", rate: "HeavyTurretShotsPerSecond", rounds: "HeavyTurretAmmoPerShot", slots: "HeavyTurretAmmoSlots", hp: "HeavyTurretHealth", turn: "HeavyTurretTurnDegreesPerSecond" }],
+  ["core:turret_tek", { damage: "TekTurretDamage", rate: "TekTurretShotsPerSecond", rounds: "TekTurretAmmoPerShot", slots: "TekTurretAmmoSlots", hp: "TekTurretHealth", turn: "TekTurretTurnDegreesPerSecond" }],
+];
 /** The round a tek turret fires, and the shield generator in both its forms (modules/tekshield.ts). */
 const TEK_BOLT = "core:bolt_tek_turret";
 const SHIELD_GENERATORS = ["core:tek_shield", "core:tek_shield_on"];
@@ -202,10 +207,10 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     const row = rowOf(name);
     return row && rules.num(name) !== row.def ? rules.num(name) : undefined;
   };
-  for (const [prefix, id] of TURRET_KINDS) {
+  for (const [id, rows] of TURRET_KINDS) {
     const own: Record<string, number> = {};
-    const damage = changed(`${prefix}Damage`), rate = changed(`${prefix}ShotsPerSecond`), rounds = changed(`${prefix}AmmoPerShot`);
-    const slots = changed(`${prefix}AmmoSlots`), hp = changed(`${prefix}Health`), turn = changed(`${prefix}TurnDegreesPerSecond`);
+    const damage = changed(rows.damage), rate = changed(rows.rate), rounds = changed(rows.rounds);
+    const slots = changed(rows.slots), hp = changed(rows.hp), turn = changed(rows.turn);
     if (damage !== undefined) own.damage = damage;
     if (rate !== undefined) own.period = TICK_RATE / rate;
     if (rounds !== undefined) own.rounds = rounds;

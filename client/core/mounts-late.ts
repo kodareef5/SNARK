@@ -7,6 +7,7 @@
 // A row whose structure has not come yet waits for it; a mount whose structure is gone, or farther than the server tells
 // rows, is forgotten, as the server forgets what it told.
 
+import { TURN_AT_ONCE } from "../../shared/content/tuning.ts";
 import type { ItemDef } from "../../shared/content/kinds/items.ts";
 import type { MountFacet, StructureDef } from "../../shared/content/kinds/structures.ts";
 import type { Registry } from "../../shared/content/registry.ts";
@@ -172,6 +173,8 @@ export class MountsLate implements FramePart, MountsHeard {
     if (reg === this.reg) return;
     this.reg = reg;
     this.facets = reg.defs.map((d) => (d?.type === "structure" ? ((d as StructureDef).mount ?? null) : null));
+    // A head already followed turns at its kind's new rate.
+    for (const m of this.mounts.values()) if (m.facet && this.facets[m.kind]) m.facet = this.facets[m.kind]!;
     this.fires = this.facets.map((m) => {
       const gun = m ? (reg.defs[reg.index.get(m.weapon) ?? 0] as ItemDef | null) : null;
       if (!m || !gun?.weapon) return null;
@@ -306,7 +309,7 @@ export class MountsLate implements FramePart, MountsHeard {
       this.fire(f, m, shown, now);
       while (m.rows.length > 1 && m.rows[1]!.from <= shown) m.rows.shift();
       const row = m.at(shown), state = row ? row.state : MOUNT_IDLE, facet = m.facet!;
-      const most = facet.turn * dt;
+      const most = facet.turn >= TURN_AT_ONCE ? Math.PI : facet.turn * dt;
       let yaw = m.rest, pitch = 0;
       if (state === MOUNT_EMPTY) {
         yaw = m.yaw;

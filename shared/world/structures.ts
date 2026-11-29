@@ -995,6 +995,26 @@ export class StructureStore {
     return true;
   }
 
+  /**
+   * Keeps each standing piece's share of its health where its kind's most health changed from `was` to `now`, as a
+   * server's settings change it. Returns the pieces changed. Authority only.
+   */
+  rescale(was: ArrayLike<number>, now: ArrayLike<number>): number {
+    let changed = false;
+    for (let k = 0; k < now.length && !changed; k++) changed = was[k] !== now[k];
+    if (!changed) return 0;
+    let n = 0;
+    for (const chunk of this.held) {
+      const t = this.chunks[chunk]!;
+      for (let slot = 0; slot < t.high; slot++) {
+        const k = t.kind[slot]!, from = was[k]!, to = now[k]!;
+        if (k === 0 || from === to || !(from > 0) || !(to > 0)) continue;
+        if (this.mend(chunk * 65536 + slot, Math.max(1, Math.round(t.hp[slot]! * (to / from))))) n++;
+      }
+    }
+    return n;
+  }
+
   /** False if there is no such structure. Authority only. */
   mend(ref: number, hp: number): boolean {
     const chunk = Math.floor(ref / 65536);

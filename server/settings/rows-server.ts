@@ -9,6 +9,9 @@ import { Sheet, live, none, plan, type Row } from "./row.ts";
 import { JET_ARMS, JET_SPECIES, JET_VEHICLE } from "../../content/vehicles/jet.ts";
 import { ELEMENT_HOURS } from "../../content/items/tek-power.ts";
 import { LAUNCHER } from "../../content/items/launcher.ts";
+import { MAX_CONE } from "../../shared/sim/aim.ts";
+import { FLIGHT_TICKS } from "../../shared/sim/projectiles.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { PLASMA } from "../../content/items/plasma.ts";
 
 export const SERVER_ROWS: Row[] = [];
@@ -410,7 +413,7 @@ new Sheet(SERVER_ROWS, "snark", "Vehicles")
   .f("VehicleSpeedMultiplier", 1, "Multiplies every car's and boat's top speed and reverse speed.", handling(0.1, 3))
   .f("VehicleGripMultiplier", 1, "Multiplies every car's tyre grip, front and rear, on every surface.", handling(0.1, 5))
   .f("VehicleSteerMultiplier", 1, "Multiplies every car's and boat's steering lock: higher turns tighter.", handling(0.1, 3))
-  .s("ConfigOverrideVehicle", "One car's or boat's handling, on a line each: `(VehicleClass=\"core:compact\",TopSpeed=40,ReverseSpeed=6,Power=1.2,Brake=13,Steer=0.55,SteerRate=2.4,FrontGrip=1.2,RearGrip=1.25,HandbrakeGrip=0.18,Mass=1100)`. Speeds in metres a second, steering in radians and radians a second, Power multiplies the engine's torque (a boat's thrust). Any field may be left out. A boat takes TopSpeed, ReverseSpeed, Power, Steer and SteerRate. It wins over the multipliers above.", live({ live: true, public: true, note: "Ours. ARK has no cars. A car's gearing still tops out where it does, about 60 to 87 m/s for most." }))
+  .s("ConfigOverrideVehicle", "One car's or boat's handling, on a line each: `(VehicleClass=\"core:compact\",TopSpeed=40,ReverseSpeed=6,Power=1.2,Brake=13,Steer=0.55,SteerRate=2.4,FrontGrip=1.2,RearGrip=1.25,HandbrakeGrip=0.18,Mass=1100)`. Speeds in metres a second, steering in radians and radians a second, Power multiplies the engine's torque (a boat's thrust). Any field may be left out. A boat takes TopSpeed, ReverseSpeed, Power, Steer and SteerRate. A boat's TopSpeed caps its drive, and one above its own is given the thrust to reach it. It wins over the multipliers above.", live({ live: true, public: true, note: "Ours. ARK has no cars. A car's gearing still tops out where it does, about 60 to 87 m/s for most." }))
   .f("FoundBoatReturnDays", 3, "Days of the game's clock after a berth where the map moors a vessel has lost it, sunk or sailed off, before another of its kind is moored there, owned by nobody, its condition and fuel rolled again. One comes as a car does, and only while the berth still has water enough under its keel. 0 brings none back.", live({ live: true, max: 365, note: "Ours. ARK's rafts and boats are only built. Its own setting, so the yachts can be made rarer than the cars." }));
 
 // The jet's numbers, each the content's where left alone (content/vehicles/jet.ts). A change is made at once, to the jet
@@ -439,24 +442,26 @@ new Sheet(SERVER_ROWS, "snark", "Jet")
 
 // The hand weapons that fire rounds which fly, each number the content's where left alone (content/items/launcher.ts,
 // plasma.ts). A change reaches the server and every client's prediction at once (shared/content/tuning.ts, arms).
-const handItem = (id: string) => [...LAUNCHER, ...PLASMA].find((d) => d.id === id) as { weapon?: { spread?: { hip: number; aim: number } }; ammo?: { damage: number; speed?: number; blast?: number } };
+const handItem = (id: string) => [...LAUNCHER, ...PLASMA].find((d) => d.id === id) as { weapon?: { spread?: { hip: number; aim: number } }; ammo?: { damage: number; speed?: number; blast?: number; reach?: number } };
+/** A round must cross its whole reach before its flight's time is up, so its slowest is its reach over that time. */
+const slowest = (id: string): number => Math.ceil(roundOf(id).reach! / (FLIGHT_TICKS / TICK_RATE));
 const roundOf = (id: string) => handItem(id).ammo!;
 const coneOf = (id: string) => handItem(id).weapon!.spread!;
 const armRow = (min: number, max: number) => live({ live: true, public: true, min, max, note: "Ours." });
 new Sheet(SERVER_ROWS, "snark", "Weapons")
-  .f("RocketSpeed", roundOf("core:rocket").speed!, "Metres a second a rocket flies. It still bursts 300 m out.", armRow(1, 1000))
+  .f("RocketSpeed", roundOf("core:rocket").speed!, "Metres a second a rocket flies. It bursts 300 m out, and so flies at least 30 m/s to get there in its 10 s.", armRow(slowest("core:rocket"), 1000))
   .f("RocketDamage", roundOf("core:rocket").damage, "Damage of a rocket's blast at its middle, to a body. A building takes the launcher's own multiple of it.", armRow(0, 100000))
   .f("RocketBlast", roundOf("core:rocket").blast!, "Metres a rocket's blast reaches.", armRow(0.5, 60))
-  .f("RocketSpreadHip", coneOf("core:rocket_launcher").hip, "Degrees a rocket may stray from the aim, fired from the hip: half the cone's width.", armRow(0, 90))
-  .f("RocketSpreadAim", coneOf("core:rocket_launcher").aim, "Degrees a rocket may stray, aimed down the sights and standing.", armRow(0, 90))
-  .f("PlasmaRifleBoltSpeed", roundOf("core:plasma_cell").speed!, "Metres a second a plasma rifle's bolt flies. It still ends 300 m out.", armRow(1, 1000))
+  .f("RocketSpreadHip", coneOf("core:rocket_launcher").hip, "Degrees a rocket may stray from the aim, fired from the hip: half the cone's width. With sprinting and stance, a cone is 45° at most.", armRow(0, MAX_CONE))
+  .f("RocketSpreadAim", coneOf("core:rocket_launcher").aim, "Degrees a rocket may stray, aimed down the sights and standing.", armRow(0, MAX_CONE))
+  .f("PlasmaRifleBoltSpeed", roundOf("core:plasma_cell").speed!, "Metres a second a plasma rifle's bolt flies. It ends 300 m out, and so flies at least 30 m/s to get there in its 10 s.", armRow(slowest("core:plasma_cell"), 1000))
   .f("PlasmaRifleBoltDamage", roundOf("core:plasma_cell").damage, "Damage of one plasma rifle bolt.", armRow(0, 100000))
-  .f("PlasmaRifleSpreadHip", coneOf("core:rifle_plasma").hip, "Degrees a plasma rifle's bolt may stray, from the hip. Sprinting and firing fast still widen it.", armRow(0, 90))
-  .f("PlasmaRifleSpreadAim", coneOf("core:rifle_plasma").aim, "Degrees a plasma rifle's bolt may stray, aimed and standing.", armRow(0, 90))
-  .f("PlasmaPistolBoltSpeed", roundOf("core:plasma_charge").speed!, "Metres a second a plasma pistol's bolt flies. It still ends 150 m out.", armRow(1, 1000))
+  .f("PlasmaRifleSpreadHip", coneOf("core:rifle_plasma").hip, "Degrees a plasma rifle's bolt may stray, from the hip. Sprinting and firing fast still widen it.", armRow(0, MAX_CONE))
+  .f("PlasmaRifleSpreadAim", coneOf("core:rifle_plasma").aim, "Degrees a plasma rifle's bolt may stray, aimed and standing.", armRow(0, MAX_CONE))
+  .f("PlasmaPistolBoltSpeed", roundOf("core:plasma_charge").speed!, "Metres a second a plasma pistol's bolt flies. It ends 150 m out, and so flies at least 15 m/s to get there in its 10 s.", armRow(slowest("core:plasma_charge"), 1000))
   .f("PlasmaPistolBoltDamage", roundOf("core:plasma_charge").damage, "Damage of one plasma pistol bolt.", armRow(0, 100000))
-  .f("PlasmaPistolSpreadHip", coneOf("core:pistol_plasma").hip, "Degrees a plasma pistol's bolt may stray, from the hip.", armRow(0, 90))
-  .f("PlasmaPistolSpreadAim", coneOf("core:pistol_plasma").aim, "Degrees a plasma pistol's bolt may stray, aimed and standing.", armRow(0, 90));
+  .f("PlasmaPistolSpreadHip", coneOf("core:pistol_plasma").hip, "Degrees a plasma pistol's bolt may stray, from the hip.", armRow(0, MAX_CONE))
+  .f("PlasmaPistolSpreadAim", coneOf("core:pistol_plasma").aim, "Degrees a plasma pistol's bolt may stray, aimed and standing.", armRow(0, MAX_CONE));
 
 // How readily water splashes, drawn by each client from what it sees (client/core/water-hits.ts, render/splashes.ts).
 const splashRow = (min: number, max: number) => live({ live: true, client: true, public: true, min, max, note: "Ours. Drawn by each client; the server simulates no water." });

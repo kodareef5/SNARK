@@ -124,6 +124,33 @@ export class Items {
     this.dirty = true;
   }
 
+  /**
+   * Gives a bag with no equipment `bag` slots, or as many as reach its last filled slot if that is more, so nothing in it
+   * is lost. Every filled slot counts as changed, so a client sees the whole of it. False where nothing changed.
+   */
+  resize(rec: EntityRecord, bag: number): boolean {
+    const inv = this.inv(rec);
+    if (inv.cap !== inv.bag) return false;
+    let high = 0;
+    for (let s = 0; s < inv.cap; s++) if (inv.item[s] !== 0) high = s + 1;
+    const n = Math.max(1, bag, high);
+    if (n === inv.cap) return false;
+    const next = new Inventory(n, n);
+    next.version = inv.version;
+    next.keep = inv.keep;
+    next.charges = inv.charges;
+    for (let s = 0; s < high; s++) {
+      if (inv.item[s] === 0) continue;
+      next.set(s, inv.item[s]!, inv.count[s]!, inv.quality[s]!, inv.dur[s]!, inv.spoilAt[s]!, inv.flags[s]!);
+      next.setGear(s, inv.ammo[s]!, inv.loaded[s]!, inv.attach[s]!);
+      if (inv.refOf(s) !== 0) next.setRef(s, inv.refOf(s));
+      if (inv.editionOf(s) !== 0 || inv.dyeOf(s) !== 0) next.setStyle(s, inv.editionOf(s), inv.dyeOf(s));
+    }
+    rec.inv = next;
+    this.records.dirty.add(rec.pid);
+    return true;
+  }
+
   /** The record's inventory, settled for spoilage up to this tick. Created on first use. */
   inv(rec: EntityRecord): Inventory {
     let inv = rec.inv;

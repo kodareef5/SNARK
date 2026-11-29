@@ -187,7 +187,7 @@ export class Splashes {
       if (rings) this.part("ring", at, h, x, h.level + 0.01, z, 0, 1, 0, 0.4, 1, 1, 0.4);
     } else if (h.kind === "slap") {
       // Flat on the water: a wide low sheet all round, a low spray and drops, and on a large hull a little mist.
-      const full = Math.min(1, Math.max(0.3, v / 4));
+      const full = Math.min(1, Math.max(0.3, (v * this.strength) / 4));
       const n = (share: number): number => Math.max(1, Math.floor(share * cap * full));
       if (tier.lit) {
         const sheets = 1 - (this.meshShare?.(h) ?? 0);

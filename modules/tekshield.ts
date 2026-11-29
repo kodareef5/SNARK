@@ -22,7 +22,7 @@ const CLOCK_MOST = 3600;
 const SETTINGS: readonly SettingDecl[] = [
   { name: "TekShieldHealth", kind: "number", default: 250000, min: 1, max: 1e9, doc: "Points a shield's pool soaks before it breaks.", public: true, live: true },
   { name: "TekShieldUnbreakable", kind: "bool", default: false, doc: "A shield's pool never runs out: it stops what it takes until its generator is switched off, loses power or is destroyed.", public: true, live: true },
-  { name: "TekShieldGeneratorHealth", kind: "number", default: 5000, min: 1, max: 1e9, doc: "A shield generator's own health. One standing is mended up to a new value, and never above it.", public: true, live: true },
+  { name: "TekShieldGeneratorHealth", kind: "number", default: 5000, min: 1, max: 1e9, doc: "A shield generator's own health. One standing keeps its share of it: at half health, it is at half the new value.", public: true, live: true },
   { name: "TekShieldTakes", kind: "list", default: ["0", "0", "0", "1", "1", "1"], doc: "The share of each damage type its pool takes: melee, pierce, bullet, fire, explosive, energy. The others stop at the shell and take nothing.", public: true, live: true },
   { name: "ShieldRegenDelayInSeconds", kind: "number", default: 300, min: 0, max: 86400, doc: "Seconds after a blow before a shield's pool regrows.", live: true },
   { name: "TekShieldRegenPerSecond", kind: "number", default: 0, min: 0, max: 1e7, doc: "Points a shield's pool regrows a second. 0 is none, as ARK has it.", live: true },
@@ -54,6 +54,7 @@ interface Bag {
 function tekShield(m: ModuleContext): void {
   const num = (k: string): number => m.rules.num(k);
   const minR = (): number => num("TekShieldMinRadius");
+  const wound = (): number => (m.rules.on("TekShieldBreaksGenerator") ? 0 : 0.1);
   const pool = (): number => (m.rules.on("TekShieldUnbreakable") ? Infinity : num("TekShieldHealth"));
   const maxR = (): number => Math.max(minR(), num("TekShieldMaxRadius"));
   const takes = (): number[] => {
@@ -85,7 +86,7 @@ function tekShield(m: ModuleContext): void {
     x: d.x, y: d.y, z: d.z, radius: bag.radius, owner: d.team, rule: "team", flags: flagsOf(bag),
     pool: pool(), takes: takes(), regen: num("TekShieldRegenPerSecond"), regenDelay: num("ShieldRegenDelayInSeconds"),
     charge: num("ShieldPowerUpTimeInSeconds"), burn: { item: ELEMENT, perHour: perHour(bag.radius) }, tag: TAG, device: d.id,
-    wound: m.rules.on("TekShieldBreaksGenerator") ? 0 : 0.1, eject: m.rules.on("TekShieldEjectsOnLogin"),
+    wound: wound(), eject: m.rules.on("TekShieldEjectsOnLogin"),
   });
 
   /** Looks at a broken shield again as its wait ends: timers are not saved, so a restart asks again through resume. */
@@ -104,6 +105,8 @@ function tekShield(m: ModuleContext): void {
       flags: flagsOf(bag), takes: takes(), pool: pool(), regen: num("TekShieldRegenPerSecond"),
       charge: num("ShieldPowerUpTimeInSeconds"), burn: { item: ELEMENT, perHour: perHour(bag.radius) },
     };
+    // What a break does to the generator, and the ejection at a login, are kept on the field and so told every time.
+    m.fields.set(f.id, { wound: wound(), eject: m.rules.on("TekShieldEjectsOnLogin") });
     const same = f.owner === d.team && f.flags === patch.flags && f.pool === patch.pool && f.regen === patch.regen && f.charge === patch.charge &&
       f.takes.every((v, k) => v === patch.takes![k]) && f.burn?.perHour === patch.burn!.perHour;
     if (!same) m.fields.set(f.id, patch);

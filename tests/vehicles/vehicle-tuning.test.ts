@@ -6,7 +6,8 @@ import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { deriveRegistry, tuningText } from "../../shared/content/tuning.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
-import type { BoatSpec, VehicleSpec } from "../../shared/sim/vehicle.ts";
+import { boatRestY, createBoat, stepBoat, type BoatWorld } from "../../shared/sim/boat.ts";
+import type { BoatSpec, BoatVehicleDefinition, VehicleSpec } from "../../shared/sim/vehicle.ts";
 import { HIT_TERRAIN } from "../../shared/world/ray.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
@@ -49,7 +50,9 @@ test("ConfigOverrideVehicle sets one car's handling, and a boat's speed and stee
   // Every other car is as it was.
   expect(car(reg, "core:taxi")).toBe(car(base, "core:taxi"));
   const b = boat(reg, "core:boat");
-  expect([b.maxForward, b.maxSteer, b.thrust]).toEqual([30, 0.6, boat(base, "core:boat").thrust]);
+  // Made faster, it is given the thrust to reach the speed against drag that grows with its square.
+  expect([b.maxForward, b.maxSteer]).toEqual([30, 0.6]);
+  expect(b.thrust).toBeCloseTo(boat(base, "core:boat").thrust * (30 / 24) ** 2, 3);
   expect(passed).toEqual(["ConfigOverrideVehicle: core:boat is a boat, which takes no Brake", "ConfigOverrideVehicle: core:jet is no car or boat"]);
   expect(lists.missing).toEqual([{ setting: "ConfigOverrideVehicle", name: "core:hovercraft" }]);
 });
@@ -121,4 +124,18 @@ test("a car driving takes its new top speed and its ground's new rolling at once
   } finally {
     h.host.shutdown();
   }
+});
+
+test("a boat's TopSpeed holds it there at full throttle, and a higher one gives it the thrust to reach it", () => {
+  const top = (gus: string): number => {
+    const reg = tuned(gus).reg, k = reg.index.get("core:boat")!, d = reg.vehicle[k] as BoatVehicleDefinition;
+    const s = createBoat(d.spec, 96, boatRestY(d.spec, 0), 96);
+    const sea: BoatWorld = { waterAt: () => 0, groundAt: () => -20, blocked: () => null, penetration: () => null };
+    for (let t = 0; t < 600; t++) stepBoat(s, { throttle: 1, steer: 0, neutral: false, pilot: true }, d, sea);
+    return Math.hypot(s.vx, s.vz);
+  };
+  const own = top("");
+  expect(own).toBeGreaterThan(20);
+  expect(top('ConfigOverrideVehicle=(VehicleClass="core:boat",TopSpeed=5)')).toBeLessThan(5.5);
+  expect(top('ConfigOverrideVehicle=(VehicleClass="core:boat",TopSpeed=34)')).toBeGreaterThan(own + 5);
 });

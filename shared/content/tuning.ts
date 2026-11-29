@@ -6,6 +6,9 @@ import { MAX_BURN_SECONDS, MAX_LEVELS, MAX_NODE_HITS, MAX_SPOIL_HOURS, STAMINA_D
 import { cooldownTicks } from "../sim/vehicle-thrusters.ts";
 import { JET_SPEED_CAP, type JetSpec, type VehicleDefinition, type VehicleWeapons } from "../sim/vehicle.ts";
 import { hashString } from "../hash.ts";
+import { TICK_RATE } from "../coords.ts";
+import { MAX_CONE } from "../sim/aim.ts";
+import { FLIGHT_TICKS } from "../sim/projectiles.ts";
 
 export interface Tuning {
   /** Multiplies every stack larger than one. */
@@ -178,10 +181,13 @@ function tunedHandling(d: SpeciesDef, vt: VehicleTuning | undefined, all: Handli
   const pick = (k: keyof VehicleTuning, scaled: number, least: number, most: number): number => within(has(k) ? (own[k] as number) : scaled, least, most);
   if (vehicle.movement === "boat") {
     const s = vehicle.spec;
-    const power = has("power") ? within(own.power!, 0.1, 10) : 1;
+    const top = pick("top", s.maxForward * all.speed, 1, 70);
+    // Drag grows with the square of speed, so a boat made faster is given the thrust to reach it.
+    const faster = top > s.maxForward ? (top / s.maxForward) ** 2 : 1;
+    const power = (has("power") ? within(own.power!, 0.1, 10) : 1) * faster;
     const spec = {
       ...s,
-      maxForward: pick("top", s.maxForward * all.speed, 1, 70),
+      maxForward: top,
       maxReverse: pick("reverse", s.maxReverse * all.speed, 0.5, 15),
       maxSteer: pick("steer", s.maxSteer * all.steer, 0.05, 0.95),
       steerRate: pick("steerRate", s.steerRate, 0.1, 20),
@@ -220,13 +226,14 @@ function tunedArm(d: ItemDef, a: WeaponTuning): ItemDef {
       ...am,
       ...(isNumber(a.damage) ? { damage: within(a.damage, 0, 100000) } : {}),
       // A round with no speed lands the tick it is fired, and one with no blast has none: neither is given one here.
-      ...(isNumber(a.speed) && am.speed !== undefined ? { speed: within(a.speed, 1, 1000) } : {}),
+      // Never so slow its flight's time runs out short of its reach.
+      ...(isNumber(a.speed) && am.speed !== undefined ? { speed: within(a.speed, Math.max(1, (am.reach ?? 0) / (FLIGHT_TICKS / TICK_RATE)), 1000) } : {}),
       ...(isNumber(a.blast) && am.blast !== undefined ? { blast: within(a.blast, 0.5, 60) } : {}),
     };
   }
   if (d.weapon && (d.weapon.kind === "gun" || d.weapon.kind === "bow") && (isNumber(a.spreadHip) || isNumber(a.spreadAim))) {
     const sp = d.weapon.spread ?? { hip: 0, aim: 0 };
-    out.weapon = { ...d.weapon, spread: { ...sp, ...(isNumber(a.spreadHip) ? { hip: within(a.spreadHip, 0, 90) } : {}), ...(isNumber(a.spreadAim) ? { aim: within(a.spreadAim, 0, 90) } : {}) } };
+    out.weapon = { ...d.weapon, spread: { ...sp, ...(isNumber(a.spreadHip) ? { hip: within(a.spreadHip, 0, MAX_CONE) } : {}), ...(isNumber(a.spreadAim) ? { aim: within(a.spreadAim, 0, MAX_CONE) } : {}) } };
   }
   return out;
 }

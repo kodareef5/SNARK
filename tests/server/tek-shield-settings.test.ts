@@ -49,3 +49,21 @@ test("TekShieldGeneratorHealth is the generator's health, lit or not", () => {
   h.run(300);
   for (const id of ["core:tek_shield", "core:tek_shield_on"]) expect([id, h.world.reg.maxHp[h.world.reg.index.get(id)!]]).toEqual([id, 40000]);
 });
+
+test("TekShieldBreaksGenerator turned on reaches a shield already standing", () => {
+  const { h, ref } = standing();
+  expect(h.host.setSetting("TekShieldBreaksGenerator", "True")).toBe("");
+  h.run(300);
+  h.host.fieldEngine.breakRow(fieldAt(h, ref)!.id, 0);
+  h.run(300);
+  expect(h.host.devices.at(ref) ?? null).toBeNull();
+});
+
+test("a generator standing keeps its share of its health under a new TekShieldGeneratorHealth", () => {
+  const { h, ref } = standing();
+  const hp = (): number => h.world.structs.chunks[Math.floor(ref / 65536)]!.hp[ref & 65535]!;
+  const full = hp();
+  expect(h.host.setSetting("TekShieldGeneratorHealth", "2500")).toBe("");
+  h.run(300);
+  expect(hp()).toBe(full / 2);
+});

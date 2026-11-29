@@ -1662,6 +1662,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (next.reg === null) return void say(`the content settings give content that does not compile, so the content stays as it was: ${next.fault}`);
     contentPassed = next.passed;
     if (next.reg === reg) return;
+    const wasMaxHp = reg.maxHp;
     reg = world.reg = next.reg;
     tuning = next.tuning;
     // Unless the spoiling or burning times changed, which the re-time settles by the old registry, the new one times them.
@@ -1672,6 +1673,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // A wheel's ray reads each road piece's surface, and the ground's grips, from the parts.
     world.structs.parts = withSurfaces(world.structs.parts, reg.parts);
     world.structs.fullHp = reg.maxHp;
+    // A piece standing keeps its share of its health under a new most.
+    world.structs.rescale(wasMaxHp, reg.maxHp);
     progression.rebuild();
     supply.retable();
     urban.retable();
