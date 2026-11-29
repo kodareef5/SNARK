@@ -73,7 +73,7 @@ export class Ghost implements Pass {
   /** The bases this frame's pieces stand in. */
   private readonly frames = new FrameTable();
 
-  /** `meshOfKind` and `colorOfKind` are the scene's: the pack mesh and the palette colour of each content index. */
+  /** Each kind supplies its placement mesh and its palette colour. */
   constructor(assets: Assets, meshOfKind: Uint16Array, colorOfKind: Uint8Array) {
     this.meshOfKind = meshOfKind;
     this.colorOfKind = colorOfKind;
@@ -184,6 +184,7 @@ export class Ghost implements Pass {
         from = Math.min(from, cam.depth(x, y, z) - r);
         to = Math.max(to, cam.depth(x, y, z) + r);
       }
+      f.assets.want(mesh, 0, Math.max(0, from));
       put.tint = m.color + 1;
       put.fade = m.fade;
       put.draw(mesh, 0, TRANSIENT_BUFFER, first, n, 0, 0, 0, framed ? DRAW_BLEND | DRAW_PIECE : DRAW_BLEND, cam.passesOf(from, to));
@@ -206,6 +207,7 @@ export class Ghost implements Pass {
     }
     p.transientIds[first] = 0;
     const r = this.radius[mesh]!;
+    f.assets.want(mesh, 0, Math.hypot(x, y, z));
     put.tint = tint;
     put.fade = fade;
     put.draw(mesh, 0, TRANSIENT_BUFFER, first, 1, 0, 0, 0, flags, cam.passes(x - r, y - r, z - r, x + r, y + r, z + r));

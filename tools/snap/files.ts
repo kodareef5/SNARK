@@ -2,6 +2,7 @@
 // textures in the rgba variant, the one variant the rasterizer reads. The textures are made from the pictures in the
 // asset folders. That takes seconds, so each texture is kept under .cache/snap by the bytes it was made from.
 
+import { turretMaterial, turretTextures } from "../pack/turret-finish.ts";
 import { HAS_SURFACES, worldMaterials, worldSurfaceMeshes } from "../surfaces/build.ts";
 import { HAS_FACADES, facadeMaterials, facadeMeshes } from "../facade/build.ts";
 import { createHash } from "node:crypto";
@@ -95,6 +96,7 @@ export async function namedTextures(source: string = SOURCE): Promise<Map<string
     }
   }
   if (resolve(source) === resolve(SOURCE)) for (const t of airTextures) out.set(t.id, { material: airMaterial, role: t.role, top: t.top });
+  if (resolve(source) === resolve(SOURCE)) for (const t of turretTextures) out.set(t.id, { material: turretMaterial(), role: t.role, top: t.top });
   if (HAS_SURFACES && resolve(source) === resolve(SOURCE)) {
     const materials = worldMaterials();
     worldSurfaceMeshes().forEach((mesh, k) => {

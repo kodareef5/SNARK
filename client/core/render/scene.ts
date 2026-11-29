@@ -763,7 +763,14 @@ export class Scene {
     this.eyes = new TideEyes(this.assets);
     this.movingStatics = new MovingStatics(reg, this.assets, this.flatFlags, this.landmarkKinds);
     this.marks = new Beams(this.assets);
-    this.placing = new Ghost(this.assets, this.meshOfKind, this.colorOfKind);
+    const previews = this.meshOfKind.slice();
+    for (let k = 1; k < reg.defs.length; k++) {
+      const def = reg.defs[k];
+      if (def?.type !== "structure") continue;
+      const preview = bind.own(def.id, "preview");
+      if (preview >= 0) previews[k] = preview;
+    }
+    this.placing = new Ghost(this.assets, previews, this.colorOfKind);
     this.loose = new Things(this.assets);
     this.airSupport = new AirSupport(this.assets, this.characters.rotorBlur, this.details);
     this.characters.hiddenBones = (_kind, id) => this.airSupport.hidden(id);

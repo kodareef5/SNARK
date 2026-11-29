@@ -1,7 +1,4 @@
-// The turrets' heads (tools/pack/turrets.ts): every structure with a mount facet in the near store gets its head, a ring
-// on bone 0 and a gun on bone 1, aimed as the mounts' code turns it (mounts-late.ts) or at rest along its piece. The heads
-// of a mesh at a level are one skinned draw of many instances, each on its own two bones; low poly draws the coarsest
-// rigid, turned only. And one wire sphere of light for the reach of the turret looked at or held.
+// The powered head and its optics share a pose. A parked head draws in its piece's rest frame.
 
 import type { Registry } from "../../../../shared/content/registry.ts";
 import type { MountFacet, StructureDef } from "../../../../shared/content/kinds/structures.ts";
@@ -19,8 +16,9 @@ export const HEAD_REACH = 300;
 export const HEADS_MOST = 1024;
 /** Levels a head has. */
 const LEVELS = 3;
-/** Floats a head in view takes in the frame's list: bucket, x, y, z from the eye, yaw, pitch, distance, its list's row. */
-const SEEN = 8;
+/** Floats a head in view takes in the frame's list: bucket, x, y, z from the eye, yaw, pitch, distance, level, lift and forward travel. */
+const SEEN = 10;
+const PARK_MS = 450;
 /** Floats a chunk's list holds a mount by: x, y, z of its pivot, its rest yaw, its kind, its slot. */
 const HELD = 6;
 
@@ -34,6 +32,8 @@ interface Held {
   shape: number;
   at: Float32Array;
   levels: Uint8Array;
+  deployment: Float32Array;
+  lastSeen: Float64Array;
 }
 
 const NONE = new Float32Array(0);
@@ -56,12 +56,11 @@ export class MountPass implements Pass {
   /** Heads and draws of the last frame, for the tests. */
   heads = 0;
   draws = 0;
-  /** Per content kind, its mount facet or null, and the slot of its head's mesh in `meshes`, or -1. */
+  /** Each content kind has a mount facet or null. */
   readonly facets: (MountFacet | null)[];
   private readonly slotOf: Int16Array;
-  private readonly meshes: number[] = [];
-  /** Per head mesh, the first kind that names it: the facet its gun's trunnion is read from. */
-  private readonly kindOf: number[] = [];
+  private readonly parkedSlot: Int16Array;
+  private readonly headsBySlot: { mesh: number; light: number; up: number }[] = [];
   private readonly sphere: number;
   private readonly any: boolean;
   private readonly lists = new WeakMap<ChunkTable, Held>();
@@ -77,17 +76,24 @@ export class MountPass implements Pass {
     const table = assets.table;
     this.reg = reg;
     this.facets = reg.defs.map((d) => (d?.type === "structure" ? ((d as StructureDef).mount ?? null) : null));
-    this.slotOf = Int16Array.from(this.facets, (m) => {
-      const mesh = m ? table.find(m.head) : -1;
-      if (mesh < 0) return -1;
-      const at = this.meshes.indexOf(mesh);
-      return at >= 0 ? at : this.meshes.push(mesh) - 1;
-    });
-    for (let k = this.facets.length - 1; k >= 0; k--) if (this.slotOf[k]! >= 0) this.kindOf[this.slotOf[k]!] = k;
-    this.counts = new Int32Array(Math.max(1, this.meshes.length) * LEVELS);
+    this.slotOf = new Int16Array(this.facets.length).fill(-1);
+    this.parkedSlot = this.slotOf.slice();
+    for (let kind = 0; kind < this.facets.length; kind++) {
+      const facet = this.facets[kind];
+      if (!facet) continue;
+      const mesh = table.find(facet.head);
+      if (mesh < 0) continue;
+      const light = facet.light ? table.find(facet.light) : -1;
+      const up = facet.muzzle[1] - facet.pivot[1];
+      this.slotOf[kind] = this.headsBySlot.push({ mesh, light, up }) - 1;
+      const parked = facet.parked ? table.find(facet.parked) : -1;
+      this.parkedSlot[kind] = parked < 0 && light < 0 ? this.slotOf[kind]! :
+        this.headsBySlot.push({ mesh: parked < 0 ? mesh : parked, light: -1, up }) - 1;
+    }
+    this.counts = new Int32Array(Math.max(1, this.headsBySlot.length) * LEVELS);
     this.starts = new Int32Array(this.counts.length);
     this.sphere = table.find(MOUNT_RANGE_MESH);
-    this.any = this.meshes.length > 0;
+    this.any = this.headsBySlot.length > 0;
   }
 
   /** The mounts of one chunk: HELD floats each, kept while its shapes are as they were. */
@@ -102,7 +108,9 @@ export class MountPass implements Pass {
       pivotOf(facet, t.x[s]!, t.y[s]!, t.z[s]!, yaw, p);
       at.push(p[0]!, p[1]!, p[2]!, yaw, kind, s);
     }
-    const made: Held = { shape: t.shape, at: at.length ? Float32Array.from(at) : NONE, levels: at.length ? new Uint8Array(at.length / HELD) : NO_LEVELS };
+    const count = at.length / HELD;
+    const made: Held = { shape: t.shape, at: count ? Float32Array.from(at) : NONE, levels: count ? new Uint8Array(count) : NO_LEVELS,
+      deployment: new Float32Array(count), lastSeen: new Float64Array(count).fill(-Infinity) };
     this.lists.set(t, made);
     return made;
   }
@@ -124,21 +132,48 @@ export class MountPass implements Pass {
       for (let i = 0; i < at.length && n < HEADS_MOST; i += HELD) {
         const x = at[i]! - cam.x, y = at[i + 1]! - cam.y, z = at[i + 2]! - cam.z;
         const far = Math.sqrt(x * x + y * y + z * z);
-        const kind = at[i + 4]!, mesh = this.meshes[this.slotOf[kind]!]!, rad = table.radius[mesh]!;
+        const kind = at[i + 4]!, slot = at[i + 5]!;
+        const online = t.mountOnline?.has(slot) === true;
+        const head = online ? this.slotOf[kind]! : this.parkedSlot[kind]!;
+        const mesh = this.headsBySlot[head]!.mesh, rad = table.radius[mesh]!;
         if (far - rad > reach || !cam.boxVisible(x - rad, y - rad, z - rad, x + rad, y + rad, z + rad)) continue;
         const errors = table.error[mesh]!, row = i / HELD;
         const level = rigid ? errors.length - 1 : f.assets.choose(errors, far, held.levels[row]!);
         held.levels[row] = level;
-        const aim = aims.get((r * dims.chunksX + c) * 65536 + at[i + 5]!);
-        const o = n * SEEN, bucket = this.slotOf[kind]! * LEVELS + Math.min(level, LEVELS - 1);
+        const aim = aims.get((r * dims.chunksX + c) * 65536 + slot);
+        const motion = this.facets[kind]!.parkMotion;
+        const target = online ? 1 : 0, previous = held.deployment[row]!;
+        const elapsed = Math.max(0, f.now - held.lastSeen[row]!);
+        // A tracking head goes straight to its live aim so effects leave the drawn muzzle.
+        const progress = rigid || !motion || (online && aim) ? target :
+          previous + Math.sign(target - previous) * Math.min(Math.abs(target - previous), elapsed / PARK_MS);
+        held.deployment[row] = progress;
+        held.lastSeen[row] = f.now;
+        const forward = progress * progress * (3 - 2 * progress);
+        const rest = at[i + 3]!, useAim = online || forward > 0 || this.slotOf[kind] === this.parkedSlot[kind];
+        let pitch = aim && useAim ? aim.pitch : 0, lift = 0, slide = 0;
+        if (motion && progress !== target) {
+          const travel = -motion.retract * (1 - forward);
+          lift = travel * Math.sin(pitch);
+          slide = travel * Math.cos(pitch);
+          pitch += motion.pitch * (target - forward);
+          if (!online) {
+            // Undo the offset baked into the parked mesh before applying the moving pose.
+            lift += motion.retract * Math.sin(pitch);
+            slide += motion.retract * Math.cos(pitch);
+          }
+        }
+        const o = n * SEEN, bucket = head * LEVELS + Math.min(level, LEVELS - 1);
         seen[o] = bucket;
         seen[o + 1] = x;
         seen[o + 2] = y;
         seen[o + 3] = z;
-        seen[o + 4] = aim ? aim.yaw : at[i + 3]!;
-        seen[o + 5] = aim ? aim.pitch : 0;
+        seen[o + 4] = aim && useAim ? aim.yaw : rest;
+        seen[o + 5] = pitch;
         seen[o + 6] = far;
         seen[o + 7] = level;
+        seen[o + 8] = lift;
+        seen[o + 9] = slide;
         counts[bucket]!++;
         n++;
       }
@@ -168,8 +203,7 @@ export class MountPass implements Pass {
         p.dropped++;
         continue;
       }
-      const mesh = this.meshes[Math.floor(b / LEVELS)]!, rad = table.radius[mesh]!, kind = this.kindOf[Math.floor(b / LEVELS)]!;
-      const facet = this.facets[kind]!, up = facet.muzzle[1] - facet.pivot[1];
+      const { mesh, up, light } = this.headsBySlot[Math.floor(b / LEVELS)]!, rad = table.radius[mesh]!;
       const first = p.transientCount;
       let made = 0, x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, near = Infinity, level = 0, casts = 0;
       for (let q = list; q < list + count; q++) {
@@ -183,7 +217,7 @@ export class MountPass implements Pass {
         else {
           const bone = p.boneCount;
           p.boneCount += 2;
-          this.pose(p.bones, bone, x, y, z, yaw, pitch, up);
+          this.pose(p.bones, bone, x, y, z, yaw, pitch, up, seen[o + 8]!, seen[o + 9]!);
           f.transient.setSkinned(first + made, bone, 0);
         }
         p.transientIds[first + made] = 0;
@@ -201,7 +235,13 @@ export class MountPass implements Pass {
       p.transientCount = first + made;
       f.assets.wantTextured(mesh, level, near);
       const flags = rigid ? DRAW_PLAIN : DRAW_PLAIN | DRAW_SKINNED, d = p.drawCount;
-      f.put.draw(mesh, level, TRANSIENT_BUFFER, first, made, 0, 0, 0, flags, cam.passes(x0, y0, z0, x1, y1, z1));
+      const passes = cam.passes(x0, y0, z0, x1, y1, z1);
+      f.put.draw(mesh, level, TRANSIENT_BUFFER, first, made, 0, 0, 0, flags, passes);
+      if (light >= 0) {
+        const lightLevel = Math.min(level, table.error[light]!.length - 1);
+        f.assets.want(light, lightLevel, near);
+        if (p.drawCount > d) f.put.draw(light, lightLevel, TRANSIENT_BUFFER, first, made, 0, 0, 0, flags | DRAW_EMISSIVE, passes);
+      }
       f.put.boxRows(d, p.drawCount, x0, y0, z0, x1, y1, z1);
       if (casts !== 0) f.casting.castBody(mesh, level, first, made, flags, casts, 0);
       this.draws += p.drawCount - d;
@@ -210,16 +250,16 @@ export class MountPass implements Pass {
   }
 
   /** The ring's bone at `bone` and the gun's after it: turned by `yaw`, the gun pitched about its trunnion `up` over the pivot. */
-  private pose(m: Float32Array, bone: number, x: number, y: number, z: number, yaw: number, pitch: number, up: number): void {
+  private pose(m: Float32Array, bone: number, x: number, y: number, z: number, yaw: number, pitch: number, up: number, lift: number, slide: number): void {
     const c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     let b = bone * BONE_FLOATS;
     m[b] = c; m[b + 1] = 0; m[b + 2] = s; m[b + 3] = x;
     m[b + 4] = 0; m[b + 5] = 1; m[b + 6] = 0; m[b + 7] = y;
     m[b + 8] = -s; m[b + 9] = 0; m[b + 10] = c; m[b + 11] = z;
     b += BONE_FLOATS;
-    m[b] = c; m[b + 1] = -s * sp; m[b + 2] = s * cp; m[b + 3] = x + up * s * sp;
-    m[b + 4] = 0; m[b + 5] = cp; m[b + 6] = sp; m[b + 7] = y + up - up * cp;
-    m[b + 8] = -s; m[b + 9] = -c * sp; m[b + 10] = c * cp; m[b + 11] = z + up * c * sp;
+    m[b] = c; m[b + 1] = -s * sp; m[b + 2] = s * cp; m[b + 3] = x + s * (up * sp + slide);
+    m[b + 4] = 0; m[b + 5] = cp; m[b + 6] = sp; m[b + 7] = y + up - up * cp + lift;
+    m[b + 8] = -s; m[b + 9] = -c * sp; m[b + 10] = c * cp; m[b + 11] = z + c * (up * sp + slide);
   }
 
   /** The reach shown as lines of light on its sphere, one bone that sizes it: never a filled tint over the sky. */

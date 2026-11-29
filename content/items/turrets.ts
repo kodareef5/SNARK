@@ -2,7 +2,7 @@ import type { Def, StructureDef } from "../../shared/content/defs.ts";
 import { making } from "../craft.ts";
 
 // ARK's three powered turrets and the ammo box (ark.wiki.gg Auto_Turret, Heavy_Auto_Turret, Tek_Turret, Ammo_Box, read
-// 2026-11-28). The base is a shape; the head is its own mesh, turned by the client (client/core/render/passes/mounts.ts).
+// 2026-11-28). Each mount has a fixed base, an articulated head and a parked head.
 // What they do is the mounts engine's (server/mounts.ts) and the turrets module's (modules/turrets.ts).
 
 const engram = (name: string): string => `core:engram-${name}`;
@@ -23,7 +23,14 @@ const gun = (id: string, label: string, ammo: string, power: number): Def =>
   ({ type: "item", class: "weapon", id, label, stack: 1, weight: 0, color: 11, weapon: { kind: "gun", ammo: [ammo], power, clip: 1, uses: 1, mesh: "core:blockout", hold: "rifle" } }) as Def;
 
 const turret = (id: string, half: readonly [number, number, number], more: Partial<StructureDef>): StructureDef =>
-  ({ type: "structure", class: "defence", id, mesh: "shape", shape: `core:shape_${id.slice(5)}`, half, decayDays: 12, device: { use: "Turret" }, ...more }) as StructureDef;
+  ({ type: "structure", class: "defence", id, mesh: `${id}_base`, shape: `core:shape_${id.slice(5)}`, half, decayDays: 12, device: { use: "Turret" }, ...more }) as StructureDef;
+
+/** The parked heads tip below their trunnions and slide back along their housings. */
+export const TURRET_PARK = {
+  auto: { pitch: -0.52, retract: 0.03 },
+  heavy: { pitch: -0.13, retract: 0.20 },
+  tek: { pitch: -0.25, retract: 0.105 },
+} as const;
 
 const AUTO_HALF = [0.45, 0.45, 0.45] as const;
 const HEAVY_HALF = [0.6, 0.6, 0.6] as const;
@@ -45,15 +52,15 @@ export const TURRETS: readonly Def[] = [
   // Turrets take damage as stone, though they look like metal (Auto Turret). The Tek turret is of the Tek tier, metal's.
   turret("core:turret_auto", AUTO_HALF, {
     color: 7, hp: 3000, material: "core:mat_stone", slots: 24,
-    mount: { weapon: "core:turret_auto_gun", ammo: "core:round_advanced_rifle", period: PERIOD, rounds: 1, pivot: [0, 0.45, 0], muzzle: [0, 0.55, 0.55], head: "core:turret_auto_head", turn: 6, intercepts: true },
+    mount: { weapon: "core:turret_auto_gun", ammo: "core:round_advanced_rifle", period: PERIOD, rounds: 1, pivot: [0, 0.45, 0], muzzle: [0, 0.55, 0.55], head: "core:turret_auto_head", parked: "core:turret_auto_head_off", light: "core:turret_auto_light", parkMotion: TURRET_PARK.auto, turn: 6, intercepts: true },
   }),
   turret("core:turret_heavy", HEAVY_HALF, {
     color: 6, hp: 20000, material: "core:mat_stone", slots: 58,
-    mount: { weapon: "core:turret_heavy_gun", ammo: "core:round_advanced_rifle", period: PERIOD, rounds: 4, pivot: [0, 0.6, 0], muzzle: [0, 0.75, 0.8], head: "core:turret_heavy_head", turn: 4, intercepts: true },
+    mount: { weapon: "core:turret_heavy_gun", ammo: "core:round_advanced_rifle", period: PERIOD, rounds: 4, pivot: [0, 0.6, 0], muzzle: [0, 0.75, 0.8], head: "core:turret_heavy_head", parked: "core:turret_heavy_head_off", light: "core:turret_heavy_light", parkMotion: TURRET_PARK.heavy, turn: 4, intercepts: true },
   }),
   turret("core:turret_tek", TEK_HALF, {
     color: 9, hp: 9000, material: "core:mat_metal", slots: 5,
-    mount: { weapon: "core:turret_tek_gun", ammo: "core:element_shard", period: 30, rounds: 2, pivot: [0, 0.55, 0], muzzle: [0, 0.65, 0.6], head: "core:turret_tek_head", turn: 5, intercepts: false, blast: { radius: 3, damage: 400 } },
+    mount: { weapon: "core:turret_tek_gun", ammo: "core:element_shard", period: 30, rounds: 2, pivot: [0, 0.55, 0], muzzle: [0, 0.65, 0.6], head: "core:turret_tek_head", parked: "core:turret_tek_head_off", light: "core:turret_tek_light", parkMotion: TURRET_PARK.tek, turn: 5, intercepts: false, blast: { radius: 3, damage: 400 } },
   }),
   { type: "item", class: "structure", id: "core:piece_turret_auto", stack: 1, weight: 4, label: "auto turret", color: 7, places: ["core:turret_auto"] },
   { type: "item", class: "structure", id: "core:piece_turret_heavy", stack: 1, weight: 16, label: "heavy auto turret", color: 6, places: ["core:turret_heavy"] },

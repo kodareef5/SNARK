@@ -72,8 +72,8 @@ export interface IconSubject {
 /**
  * The items of `defs` that get a picture, in content order: each whose own `#dropped` mesh is in the pack, else whose
  * own `#held` mesh is. A slot's stand-in (the bag a dropped stack is drawn as) does not count. An item that is set down
- * as a structure and has neither is drawn as it will stand: from its own `#preview` mesh, else from the mesh of the
- * first structure it places (that slot's stand-in, `#mesh`), in that structure's colour (stations-plan.md, S5).
+ * as a structure and has neither is drawn as it will stand: from its own `#preview` mesh, else from the preview or
+ * mesh of the first structure it places, in that structure's colour (stations-plan.md, S5).
  */
 export function iconSubjects(defs: readonly (Def | null)[], has: (mesh: string) => boolean, meshes?: ReadonlyMap<string, string>): IconSubject[] {
   const items = defs.filter((d): d is ItemDef => d !== null && d.type === "item");
@@ -98,7 +98,7 @@ export function iconSubjects(defs: readonly (Def | null)[], has: (mesh: string) 
     const shell = egg?.item ? eggColours(egg.item, d.id === egg.fertile) : undefined;
     if (mesh === "" && egg && shell) mesh = own(egg.id, "mesh");
     const placed = mesh === "" && d.class === "structure" ? structures.get(d.places?.[0] ?? "") : undefined;
-    if (placed) [mesh, colors] = [own(d.id, "preview") || own(placed.id, "mesh"), colour(placed)];
+    if (placed) [mesh, colors] = [own(d.id, "preview") || own(placed.id, "preview") || own(placed.id, "mesh"), colour(placed)];
     // An assembly shows the vehicle it will deploy, using the same authored preview/body slots as placement.
     const deployed = mesh === "" && d.class === "vehicle" ? vehicles.get(d.deploys ?? "") : undefined;
     if (deployed) mesh = own(d.id, "preview") || own(deployed.id, "body");

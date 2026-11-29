@@ -303,15 +303,16 @@ export class MountsLate implements FramePart, MountsHeard {
         this.mounts.delete(ref);
         continue;
       }
-      this.fire(f, m, shown, now);
+      const online = t?.mountOnline?.has(slot) === true;
+      this.fire(f, m, shown, now, online);
       while (m.rows.length > 1 && m.rows[1]!.from <= shown) m.rows.shift();
       const row = m.at(shown), state = row ? row.state : MOUNT_IDLE, facet = m.facet!;
       const most = facet.turn * dt;
       let yaw = m.rest, pitch = 0;
-      if (state === MOUNT_EMPTY) {
+      if (online && state === MOUNT_EMPTY) {
         yaw = m.yaw;
         pitch = EMPTY_DROOP;
-      } else if (state === MOUNT_HOLDING || state === MOUNT_FIRING) {
+      } else if (online && (state === MOUNT_HOLDING || state === MOUNT_FIRING)) {
         if (this.middle(f, row!.target)) {
           const t3 = this.t3, up = facet.muzzle[1] - facet.pivot[1];
           yaw = Math.atan2(t3[0]! - m.x, t3[2]! - m.z);
@@ -342,7 +343,7 @@ export class MountsLate implements FramePart, MountsHeard {
   }
 
   /** The shots of `m` whose ticks the shown tick has reached, each drawn once, none more than DRAWN_BACK ticks old. */
-  private fire(f: AppFrame, m: Mount, shown: number, now: number): void {
+  private fire(f: AppFrame, m: Mount, shown: number, now: number, online: boolean): void {
     const rows = m.rows;
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]!;
@@ -352,7 +353,7 @@ export class MountsLate implements FramePart, MountsHeard {
       for (; ; r.next++) {
         const tick = shotTick(r.began, r.next, r.period);
         if (tick > last) break;
-        this.shot(f, m, r, tick, now);
+        if (online) this.shot(f, m, r, tick, now);
       }
     }
   }

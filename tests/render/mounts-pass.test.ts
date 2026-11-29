@@ -13,7 +13,8 @@ import type { StructureDef } from "../../shared/content/kinds/structures.ts";
 import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
 import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
-import { MOUNT_RANGE_MESH, headTriangles, turretMeshes } from "../../tools/pack/turrets.ts";
+import { MOUNT_RANGE_MESH, turretMeshes } from "../../tools/pack/turrets.ts";
+import { iconSubjects } from "../../tools/pack/icons.ts";
 import { corePack } from "../fixtures/pack.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
@@ -27,20 +28,21 @@ const sphere = corePack().meshIndex.get(MOUNT_RANGE_MESH)!;
 const x0 = (n: number): number => 512 - (Math.min(n, 20) - 1) * 0.9;
 
 /** A flat map with rows of `n` auto turrets 25 metres ahead of a camera at (512, 3, 485) looking north. */
-function line(n: number): { scene: Scene; pass: MountPass; cam: Camera; refs: number[] } {
+function line(n: number): { scene: Scene; pass: MountPass; cam: Camera; structs: StructureStore; refs: number[] } {
   const dims = { chunksX: 16, chunksZ: 16 };
   const hf = new Heightfield(dims, TERRAIN_CELL, -32, 1 / 64);
   hf.heights.fill(32 * 64);
   const structs = new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
   const refs: number[] = [];
   for (let k = 0; k < n; k++) refs.push(structs.add(AUTO, x0(n) + (k % 20) * 1.8, 0.45, 510 + Math.floor(k / 20) * 2, 0, 0, 3000));
+  for (const ref of refs) structs.setMountOnline(ref, true);
   const scene = new Scene({ dims, hf, structs }, reg, corePack());
   const pass = new MountPass(reg, scene.assets);
   scene.mountPass = pass;
   const cam = new Camera();
   [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [512, 3, 485, 0, -0.08];
   cam.update();
-  return { scene, pass, cam, refs };
+  return { scene, pass, cam, structs, refs };
 }
 
 const heads = (p: FramePacket, mesh = head): { draws: number; instances: number; skinned: boolean } => {
@@ -53,18 +55,21 @@ const heads = (p: FramePacket, mesh = head): { draws: number; instances: number;
   return { draws, instances, skinned };
 };
 
-test("the pack holds the three heads at about 400, 120 and 40 triangles, and the reach's sphere", () => {
-  for (const levels of headTriangles()) {
-    expect(levels.length).toBe(3);
-    expect(Math.abs(levels[0]! - 400)).toBeLessThan(90);
-    expect(Math.abs(levels[1]! - 120)).toBeLessThan(30);
-    expect(Math.abs(levels[2]! - 40)).toBeLessThan(10);
+test("every turret binds its base, both heads, its optics and the full kit icon", () => {
+  const pack = corePack(), icons = iconSubjects(reg.defs, id => pack.meshIndex.has(id));
+  for (const name of ["auto", "heavy", "tek"]) {
+    const id = `core:turret_${name}`, def = reg.defs[reg.index.get(id)!] as StructureDef;
+    for (const mesh of [def.mesh, def.mount!.head, def.mount!.parked!, def.mount!.light!]) {
+      expect(pack.meshIndex.has(mesh)).toBe(true);
+      expect(pack.header.meshes[pack.meshIndex.get(mesh)!]!.lods.length).toBe(3);
+    }
+    expect(icons.find(icon => icon.owner === `core:piece_turret_${name}`)?.mesh).toBe(`${id}/preview`);
   }
-  for (const id of ["core:turret_auto_head", "core:turret_heavy_head", "core:turret_tek_head", MOUNT_RANGE_MESH]) expect(corePack().meshIndex.has(id)).toBe(true);
+  expect(pack.meshIndex.has(MOUNT_RANGE_MESH)).toBe(true);
   expect(PASS_RANGE).toBe(MOUNT_RANGE_MESH);
 });
 
-test("a hundred heads in view are a few skinned draws, two bones each; low poly draws them rigid at the coarsest", () => {
+test("a hundred powered heads share draws and poses for their optics", () => {
   const { scene, pass, cam } = line(100);
   for (const name of ["medium", "high", "ultra"]) {
     scene.assets.tier = tierOf(name);
@@ -72,13 +77,78 @@ test("a hundred heads in view are a few skinned draws, two bones each; low poly 
     const p = scene.build(cam, null), h = heads(p);
     expect([name, h.instances, h.skinned]).toEqual([name, 100, true]);
     expect(h.draws).toBeLessThanOrEqual(3);
-    expect(pass.draws).toBe(h.draws);
+    expect(pass.draws).toBe(h.draws + heads(p, corePack().meshIndex.get(facet.light!)!).draws);
   }
   scene.assets.tier = tierOf("lowpoly");
   scene.build(cam, null);
   const p = scene.build(cam, null), h = heads(p);
   expect([h.instances, h.draws, h.skinned]).toEqual([100, 1, false]);
   for (let d = 0; d < p.drawCount; d++) if (p.drawMesh[d] === head) expect(p.drawLod[d]).toBe(corePack().header.meshes[head]!.lods.length - 1);
+});
+
+test("switching a placed turret parks its head and extinguishes its optics", () => {
+  const { scene, pass, cam, structs, refs } = line(2), parked = corePack().meshIndex.get(facet.parked!)!;
+  const light = corePack().meshIndex.get(facet.light!)!;
+  const aims = new Map<number, HeadAim>(refs.map(ref => [ref, { yaw: 1, pitch: 0.3 }]));
+  pass.aims = aims;
+  for (const tier of ["high", "lowpoly"] as const) {
+    scene.assets.tier = tierOf(tier);
+    structs.setMountOnline(refs[0]!, false);
+    const p = scene.build(cam, null);
+    expect([heads(p, head).instances, heads(p, parked).instances, heads(p, light).instances]).toEqual([1, 1, 1]);
+    for (let d = 0; d < p.drawCount; d++) {
+      if (p.drawMesh[d] === light) expect(p.drawFlags[d]! & DRAW_EMISSIVE).toBe(DRAW_EMISSIVE);
+      if (p.drawMesh[d] === parked && tier === "high") {
+        const bone = new DataView(p.transient.buffer, p.transient.byteOffset).getUint16(p.drawFirst[d]! * INSTANCE_BYTES + 12, true);
+        expect(p.bones[bone * BONE_FLOATS]).toBeCloseTo(1, 5);
+        expect(p.bones[(bone + 1) * BONE_FLOATS + 5]).toBeCloseTo(1, 5);
+      }
+    }
+    structs.setMountOnline(refs[0]!, true);
+    const on = scene.build(cam, null);
+    expect([heads(on, head).instances, heads(on, parked).instances, heads(on, light).instances]).toEqual([2, 0, 2]);
+  }
+});
+
+test("an idle head rises out of its parked pose and reverses smoothly", () => {
+  const { scene, cam, structs, refs } = line(1);
+  const parked = corePack().meshIndex.get(facet.parked!)!;
+  scene.assets.tier = tierOf("high");
+  const angle = (mesh: number): number => {
+    const p = scene.build(cam, null);
+    const draw = p.drawMesh.subarray(0, p.drawCount).indexOf(mesh);
+    expect(draw).toBeGreaterThanOrEqual(0);
+    const at = p.drawFirst[draw]! * INSTANCE_BYTES + 12;
+    const root = new DataView(p.transient.buffer, p.transient.byteOffset).getUint16(at, true);
+    const b = (root + 1) * BONE_FLOATS;
+    return Math.atan2(p.bones[b + 6]!, p.bones[b + 5]!) + (mesh === parked ? facet.parkMotion!.pitch : 0);
+  };
+  structs.setMountOnline(refs[0]!, false);
+  const folded = angle(parked);
+  structs.setMountOnline(refs[0]!, true);
+  expect(angle(head)).toBeCloseTo(folded, 5);
+  scene.now += 225;
+  const moving = angle(head);
+  expect(moving).toBeGreaterThan(folded);
+  expect(moving).toBeLessThan(0);
+  structs.setMountOnline(refs[0]!, false);
+  expect(angle(parked)).toBeCloseTo(moving, 5);
+  scene.now += 450;
+  expect(angle(parked)).toBeCloseTo(folded, 5);
+  structs.setMountOnline(refs[0]!, true);
+  scene.now += 450;
+  expect(angle(head)).toBeCloseTo(0, 5);
+});
+
+test("placement and prediction show the complete parked turret", () => {
+  const { scene, cam } = line(0);
+  const preview = corePack().meshIndex.get("core:turret_auto/preview")!;
+  Object.assign(scene.ghost, { kind: AUTO, x: 512, y: 0.45, z: 510, color: 7 });
+  expect(heads(scene.build(cam, null), preview).instances).toBe(1);
+  Object.assign(scene.predicted.pieces[0]!, scene.ghost);
+  scene.predicted.predicted = 1;
+  scene.ghost.kind = 0;
+  expect(heads(scene.build(cam, null), preview).instances).toBe(1);
 });
 
 test("a head's gun points where its aim says, its barrel ending at the muzzle", () => {

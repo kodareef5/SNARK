@@ -30,6 +30,12 @@ function mountFacet(d: StructureDef): string[] {
   if (!(Number.isInteger(m.rounds) && m.rounds >= 1 && m.rounds <= 1000)) out.push(`${d.id}: a mount spends 1 to 1000 items a shot`);
   if (!near(m.pivot) || !near(m.muzzle)) out.push(`${d.id}: a mount's pivot and muzzle are within ${MAX_STRUCTURE_HALF} m of its middle`);
   if (typeof m.head !== "string" || !ID.test(m.head)) out.push(`${d.id}: a mount's head is a mesh`);
+  for (const mesh of [m.parked, m.light]) {
+    if (mesh !== undefined && (typeof mesh !== "string" || !ID.test(mesh))) out.push(`${d.id}: a mount's parked head and light name meshes`);
+  }
+  if (m.parkMotion && (!m.parked || !(Math.abs(m.parkMotion.pitch) <= Math.PI && m.parkMotion.retract >= 0 && m.parkMotion.retract <= MAX_STRUCTURE_HALF))) {
+    out.push(`${d.id}: a parking motion needs a parked head, a pitch within half a turn and a valid travel`);
+  }
   if (!(m.turn > 0 && m.turn <= 100)) out.push(`${d.id}: a mount's head turns more than 0 and at most 100 radians a second`);
   if (typeof m.intercepts !== "boolean") out.push(`${d.id}: a mount says whether it shoots rockets down`);
   if (m.blast !== undefined && !(m.blast.radius > 0 && m.blast.radius <= 50 && m.blast.damage > 0)) out.push(`${d.id}: a mount's blast reaches more than 0 and at most 50 m, and harms`);
