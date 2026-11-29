@@ -3,14 +3,17 @@ import { RemoteSample } from "../../client/core/session.ts";
 import { REWIND_TICKS } from "../../server/combat.ts";
 import { HISTORY_TICKS, History, Past } from "../../server/history.ts";
 import { Pose } from "../../shared/anim/clip.ts";
-import { HUMAN, HUMAN_BONES, ZONE_COUNT, ZONE_HEAD, ZONE_LEG_L, ZONE_TORSO } from "../../shared/anim/human.ts";
+import { B_FOOT_L, B_HAND_L, B_HEAD, B_HIPS, HUMAN, HUMAN_BONES, ZONE_COUNT, ZONE_HEAD, ZONE_LEG_L, ZONE_TORSO } from "../../shared/anim/human.ts";
 import { AnimState, humanPose } from "../../shared/anim/pose.ts";
+import { LIE_WAYS, packLie, REACT_RISE } from "../../shared/anim/reactions.ts";
 import { Solved, boneToModel, solve, zoneHit } from "../../shared/anim/skeleton.ts";
 import { BODY_REACH, BODY_REACH_Y, rayBody } from "../../shared/anim/zones.ts";
 import { handleIndex } from "../../shared/ids.ts";
+import { parsePack } from "../../shared/pack/pack.ts";
 import { Rng } from "../../shared/rng.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_PRONE, BTN_SPRINT, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND, stanceEye } from "../../shared/sim/character.ts";
 import { EntityStore } from "../../shared/sim/entities.ts";
+import { unpackMeshes, type SourceLod } from "../../tools/pack/write.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { Harness } from "../fixtures/net.ts";
 import { coreAnim } from "../fixtures/pack.ts";
@@ -342,4 +345,66 @@ artTest("no pose reaches outside the sphere the hit test rejects by, and a body 
   }
   expect(hits).toBeGreaterThan(rounds * 0.4);
   expect(zoneHit.t).toBeGreaterThan(3);
+});
+
+artTest("a survivor braces a palm and steps onto a planted foot to rise", async () => {
+  const file = new URL("../../assets/source/core/humans/human-bodies/human-bodies.snpk", import.meta.url);
+  const pack = parsePack(await Bun.file(file).bytes()), meshes = unpackMeshes(pack);
+  const pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES), anim = coreAnim(), st = new AnimState();
+  st.facing = 0;
+  const point = new Float64Array(3);
+
+  function floor(part: SourceLod, rest: Float32Array): number {
+    let lowest = Infinity;
+    for (let i = 0; i < part.bones!.length; i++) {
+      let height = 0;
+      for (let j = 0; j < (part.joints ? 4 : 1); j++) {
+        const b = part.joints?.[i * 4 + j] ?? part.bones![i]!, weight = part.weights?.[i * 4 + j] ?? 1;
+        if (weight === 0) continue;
+        const p = part.positions;
+        boneToModel(solved, b, p[i * 3]! - rest[b * 3]!, p[i * 3 + 1]! - rest[b * 3 + 1]!, p[i * 3 + 2]! - rest[b * 3 + 2]!, point);
+        height += point[1]! * weight;
+      }
+      lowest = Math.min(lowest, height);
+    }
+    return lowest;
+  }
+
+  for (const sex of ["m", "f"]) {
+    const rest = Float32Array.from(pack.header.rigs.find(r => r.id === "human_" + sex)!.rest);
+    const part = (name: string) => meshes.find(m => m.id === "core:human_" + sex + "/" + name)!.lods[0]!;
+    const hands = part("hands"), feet = part("feet");
+    for (const up of [true, false]) {
+      st.react = packLie(REACT_RISE, 0, up, up ? LIE_WAYS / 2 : 0, 0);
+      const draw = (tick: number): void => {
+        humanPose(anim, st, tick, pose);
+        solve(HUMAN, pose, solved, rest);
+      };
+      const joint = (b: number) => solved.pos.slice(b * 3, b * 3 + 3);
+      const gap = (a: Float32Array, b: Float32Array) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+      st.stance = STANCE_STAND;
+      draw(4);
+      const palm = joint(B_HAND_L), head = joint(B_HEAD)[1]!;
+      draw(7);
+      expect(gap(joint(B_HAND_L), palm)).toBeLessThan(.015);
+      expect(joint(B_HEAD)[1]! - head).toBeGreaterThan(.09);
+      expect(floor(hands, rest)).toBeLessThan(.045);
+      draw(15);
+      const foot = joint(B_FOOT_L), hip = joint(B_HIPS)[1]!;
+      draw(17);
+      expect(gap(joint(B_FOOT_L), foot)).toBeLessThan(.025);
+      expect(joint(B_HIPS)[1]! - hip).toBeGreaterThan(.035);
+      expect(floor(feet, rest)).toBeLessThan(.025);
+      for (const tick of [4, 8.5, 12, 16.5, 21, 24]) {
+        draw(tick);
+        expect(Math.min(floor(hands, rest), floor(feet, rest))).toBeGreaterThan(-.022);
+      }
+      st.stance = STANCE_PRONE;
+      for (const tick of [7, 12.5, 16, 21.5, 25]) {
+        draw(tick);
+        expect(joint(B_HEAD)[1]!).toBeLessThan(.69);
+        expect(Math.min(floor(hands, rest), floor(feet, rest))).toBeGreaterThan(-.025);
+      }
+    }
+  }
 });
