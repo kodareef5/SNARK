@@ -112,6 +112,8 @@ export class SuitState extends BodyState {
   loose = false;
   /** A boost that has come within its braking of a stop: it brakes from then on, as a seek does. */
   braked = false;
+  /** Reserve units coming down from here takes, with the spare: the last a look's prices keep dear (SuitCraft.needs). */
+  keep = 0;
 }
 
 export class SuitCraft implements BodyCraft {
@@ -172,6 +174,7 @@ export class SuitCraft implements BodyCraft {
     a.burstCost = f.burstCost;
     a.loose = f.loose;
     a.braked = f.braked;
+    a.keep = f.keep;
   }
 
   open(m: Manoeuvre, s: BodyState, w?: CollisionWorld): boolean {
@@ -337,9 +340,10 @@ export class SuitCraft implements BodyCraft {
   }
 
   needs(w: CollisionWorld, s: BodyState, need: number): number {
-    const b = s.body, env = this.env;
+    const b = s.body, env = this.env, st = s as SuitState;
+    st.keep = b.grounded ? 0 : descent(b.y - groundUnder(w.hf, b.x, b.z, this.p.radius), env) + DESCENT_SPARE * env.hoverCost;
     if (b.grounded) return need;
-    return Math.max(need, (descent(b.y - groundUnder(w.hf, b.x, b.z, this.p.radius), env) / env.hoverCost + DESCENT_SPARE) / TICK_RATE);
+    return Math.max(need, st.keep / env.hoverCost / TICK_RATE);
   }
 
   rested(s: BodyState, need: number): boolean {
@@ -348,7 +352,7 @@ export class SuitCraft implements BodyCraft {
   }
 
   price(from: BodyState, to: BodyState, need: number): number {
-    const spent = to.body.jetSpent - from.body.jetSpent, price = reservePrice(from.body, need, this.env);
+    const spent = to.body.jetSpent - from.body.jetSpent, price = reservePrice(from.body, need, this.env, (from as SuitState).keep);
     // A burst gone off is dearer to a pilot slow to use one and cheaper to an eager one, by what that burst costs.
     const burst = to.fired && !from.fired ? (to as SuitState).burstCost * price * (scaled(1, from.traits.eagerness, 2.2, 0.35) - 1) + (to.chasing ? 0 : BURST.price) : 0;
     const kite = this.env.kite;
@@ -461,13 +465,18 @@ export function descent(h: number, env: SuitEnvelope): number {
  * Seconds a unit of the reserve is worth with `need` seconds of the course left: little while it is plenty, a tick's
  * flight for a tick's hovering once it is short. Counted in ticks of hovering, so a tuned reserve is priced alike.
  */
-export function reservePrice(b: Body, need: number, env: SuitEnvelope): number {
+export function reservePrice(b: Body, need: number, env: SuitEnvelope, keep = 0): number {
   const left = Math.max(1, JET_CAPACITY - b.jetSpent) / env.hoverCost;
   const share = (need * TICK_RATE) / left;
   // Cheap while the reserve is twice what is left to fly; a tick's flight as the two meet; more again past it.
   const tight = clamp((share - 0.4) / 0.6, 0, 1);
-  return (0.002 + (TICK_DT - 0.002) * tight * tight + 0.03 * clamp(share - 1, 0, 3)) / env.hoverCost;
+  const price = (0.002 + (TICK_DT - 0.002) * tight * tight + 0.03 * clamp(share - 1, 0, 3)) / env.hoverCost;
+  // Beyond what coming down takes, never dearer than standing to fill it again: short of all it needs, it rests anyway.
+  return JET_CAPACITY - b.jetSpent > 2 * keep ? Math.min(price, (REFILL_WORTH * TICK_DT) / env.refill) : price;
 }
+
+/** Of the seconds standing fills a unit of the reserve in, the share a unit is worth at most. */
+const REFILL_WORTH = 0.5;
 
 /** After a step with `buttons`: what is held, whether the burst asked for went off, and the speed of anything struck. */
 export function suitAfter(s: BodyState, env: SuitEnvelope, buttons: number, vy0: number, grounded0: boolean): number {

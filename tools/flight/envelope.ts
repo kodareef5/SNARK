@@ -44,26 +44,27 @@ export function envelope(w: CollisionWorld, p: MoveParams): Record<string, numbe
   b = aloft();
   run(w, p, b, 90, () => ({ mz: 127, buttons: BTN_JUMP }));
   out.liftSpeed = r2(Math.hypot(b.vx, b.vz));
-  // Hover with the stick forward: level speed, and how long to reach it.
+  // Hover with the stick forward: level speed, and how long to reach within a tenth of it.
   b = aloft();
-  let reach = -1;
-  run(w, p, b, 90, () => ({ mz: 127, buttons: BTN_JUMP | BTN_SPRINT }), (t, b) => { if (reach < 0 && Math.hypot(b.vx, b.vz) > 9.9) reach = t + 1; });
+  let reach = -1, best = 0;
+  run(w, p, b, 90, () => ({ mz: 127, buttons: BTN_JUMP | BTN_SPRINT }), (_t, b) => { best = Math.max(best, Math.hypot(b.vx, b.vz)); });
+  const hover = best;
+  b = aloft();
+  run(w, p, b, 90, () => ({ mz: 127, buttons: BTN_JUMP | BTN_SPRINT }), (t, b) => { if (reach < 0 && Math.hypot(b.vx, b.vz) > hover * 0.99) reach = t + 1; });
   out.hoverSpeed = r2(Math.hypot(b.vx, b.vz));
   out.hoverVy = r2(b.vy);
-  out.hoverTicksTo10 = reach;
+  out.hoverTicksToBest = reach;
   // Strafe and back at hover.
   b = aloft();
   run(w, p, b, 60, () => ({ mx: 127, buttons: BTN_JUMP | BTN_SPRINT }));
   out.hoverStrafe = r2(Math.hypot(b.vx, b.vz));
   // Stopping from hover speed with the stick let go, still hovering.
-  const zStop = b.z;
   b = aloft();
   run(w, p, b, 60, () => ({ mz: 127, buttons: BTN_JUMP | BTN_SPRINT }));
   const zs = b.z; let stopT = -1;
   run(w, p, b, 60, () => ({ buttons: BTN_JUMP | BTN_SPRINT }), (t, b) => { if (stopT < 0 && Math.hypot(b.vx, b.vz) < 0.05) stopT = t + 1; });
   out.stopTicks = stopT;
   out.stopMetres = r2(b.z - zs);
-  void zStop;
   // Falling from a hover: the drop in a second, and arresting it.
   b = aloft(60);
   const yf = b.y;
@@ -74,20 +75,25 @@ export function envelope(w: CollisionWorld, p: MoveParams): Record<string, numbe
   run(w, p, b, 60, () => ({ buttons: BTN_JUMP | BTN_SPRINT }), (t, b) => { if (arrestT < 0 && b.vy >= -0.01) arrestT = t + 1; });
   out.arrestTicks = arrestT;
   out.arrestMetres = r2(ya - b.y);
-  // Falling with sprint held: the level speed without the jet.
-  b = aloft(80);
-  run(w, p, b, 40, () => ({ mz: 127, buttons: BTN_SPRINT }));
-  out.fallSprintSpeed = r2(Math.hypot(b.vx, b.vz));
-  // A burst up from a hover: jump held, let go a tick, pressed again.
+  // A hover's reserve a tick, the unit the rest are counted against.
+  b = aloft();
+  run(w, p, b, 10, () => ({ buttons: BTN_JUMP | BTN_SPRINT }));
+  let spent = b.jetSpent;
+  run(w, p, b, 1, () => ({ buttons: BTN_JUMP | BTN_SPRINT }));
+  const hoverCost = b.jetSpent - spent;
+  out.hoverCost = hoverCost;
+  // A burst up from a hover: let go, pressed, let go and pressed again with Shift up; the second press is the burst.
   b = aloft();
   run(w, p, b, 30, () => ({ buttons: BTN_JUMP | BTN_SPRINT }));
-  let spent = b.jetSpent, y0 = b.y, peak = b.y;
-  // Jump let go, pressed, let go and pressed again: the second press within the tap window is the burst.
-  run(w, p, b, 4, (t) => ({ buttons: t % 2 === 0 ? BTN_SPRINT : BTN_JUMP | BTN_SPRINT }));
+  spent = b.jetSpent;
+  let y0 = b.y, peak = b.y, recovery = 0;
+  run(w, p, b, 4, (t) => ({ buttons: t % 2 === 0 ? 0 : BTN_JUMP }), (_t, b) => { recovery = Math.max(recovery, b.jetRecovery); });
   out.burstUpVy = r2(b.vy);
-  out.burstUpCost = b.jetSpent - spent - 1;
+  // One press of lift before the burst.
+  out.burstUpCost = b.jetSpent - spent - hoverCost;
   run(w, p, b, 40, () => ({ buttons: BTN_JUMP | BTN_SPRINT }), (_t, b) => { peak = Math.max(peak, b.y); });
   out.burstUpRise = r2(peak - y0);
+  out.recoveryTicks = recovery;
   // The same burst with the jet let go after it: how high it carries.
   b = aloft();
   run(w, p, b, 30, () => ({ buttons: BTN_JUMP | BTN_SPRINT }));
@@ -97,38 +103,41 @@ export function envelope(w: CollisionWorld, p: MoveParams): Record<string, numbe
   // Two bursts as fast as the recovery allows.
   b = aloft();
   run(w, p, b, 30, () => ({ buttons: BTN_JUMP | BTN_SPRINT }));
-  let fired: number[] = [], last = 0;
-  run(w, p, b, 80, (t) => ({ buttons: t % 2 === 0 ? BTN_JUMP | BTN_SPRINT : BTN_SPRINT }), (t, b) => { if (b.jetRecovery === 33 && last !== 33) fired.push(t); last = b.jetRecovery; });
+  const fired: number[] = [];
+  let last = 0;
+  run(w, p, b, 80, (t) => ({ buttons: t % 2 === 0 ? BTN_JUMP : 0 }), (t, b) => { if (b.jetRecovery === recovery && last !== recovery) fired.push(t); last = b.jetRecovery; });
   out.burstEvery = fired.length > 1 ? fired[1]! - fired[0]! : -1;
-  // A dash forward from a hover at cruise: sprint let go a tick and pressed again.
+  // A boost from a hover at rest: Shift pressed in the air and held, jump let go. Its speed, pickup and reserve.
   b = aloft();
-  run(w, p, b, 60, () => ({ mz: 127, buttons: BTN_JUMP | BTN_SPRINT }));
+  run(w, p, b, 20, () => ({ buttons: BTN_JUMP | BTN_SPRINT }));
+  let up = -1;
   spent = b.jetSpent;
-  const zd = b.z;
-  run(w, p, b, 4, (t) => ({ mz: 127, buttons: t % 2 === 0 ? BTN_JUMP : BTN_JUMP | BTN_SPRINT }));
-  out.dashSpeed = r2(Math.hypot(b.vx, b.vz));
-  out.dashCost = b.jetSpent - spent - 3;
-  let back = -1;
-  run(w, p, b, 60, () => ({ mz: 127, buttons: BTN_JUMP | BTN_SPRINT }), (t, b) => { if (back < 0 && Math.hypot(b.vx, b.vz) < 10.05) back = t + 4; });
-  out.dashTicksBackTo10 = back;
-  out.dashGain = r2(b.z - zd - 64 * TICK_DT * 10);
-  out.dashDrop = 0;
-  // A sideways dash from a hover at rest.
-  b = aloft();
-  run(w, p, b, 20, () => ({ buttons: BTN_JUMP | BTN_SPRINT }));
-  run(w, p, b, 4, (t) => ({ mx: 127, buttons: t % 2 === 0 ? BTN_JUMP : BTN_JUMP | BTN_SPRINT }));
-  out.dashSideSpeed = r2(Math.hypot(b.vx, b.vz));
-  // The fist from a hover, aimed level, and 30 degrees up.
-  b = aloft();
-  run(w, p, b, 20, () => ({ buttons: BTN_JUMP | BTN_SPRINT }));
-  spent = b.jetSpent;
-  run(w, p, b, 2, (t) => ({ buttons: (t === 1 ? BTN_MELEE : 0) | BTN_JUMP | BTN_SPRINT }));
-  out.fistSpeed = r2(Math.hypot(b.vx, b.vy, b.vz));
-  out.fistCost = b.jetSpent - spent - 2;
-  b = aloft();
-  run(w, p, b, 20, () => ({ buttons: BTN_JUMP | BTN_SPRINT }));
-  run(w, p, b, 2, (t) => ({ pitch: Math.round(65536 / 12), buttons: (t === 1 ? BTN_MELEE : 0) | BTN_JUMP | BTN_SPRINT }));
-  out.fistUpVy = r2(b.vy);
+  const zb = b.z;
+  run(w, p, b, 60, () => ({ mz: 127, buttons: BTN_SPRINT }), (t, b) => { if (up < 0 && Math.hypot(b.vx, b.vz) > hover * 2) up = t + 1; });
+  out.boostSpeed = r2(Math.hypot(b.vx, b.vz));
+  out.boostTicksToTwiceHover = up;
+  out.boostCostPerTick = r2((b.jetSpent - spent) / 60);
+  out.boostMetres2s = r2(b.z - zb);
+  // Let go at boost speed: the coast's first second.
+  const zc = b.z, yc = b.y;
+  run(w, p, b, 30, () => ({}));
+  out.coastMetres1s = r2(b.z - zc);
+  out.coastDrop1s = r2(yc - b.y);
+  out.coastSpeed1s = r2(Math.hypot(b.vx, b.vz));
+  // The punch from a hover, tapped and wound full, aimed level, and wound full 30 degrees up.
+  const punch = (held: number, pitch = 0): Body => {
+    const f = aloft();
+    run(w, p, f, 20, () => ({ buttons: BTN_JUMP | BTN_SPRINT }));
+    run(w, p, f, held, () => ({ pitch, buttons: BTN_JUMP | BTN_SPRINT | BTN_MELEE }));
+    run(w, p, f, 1, () => ({ pitch, buttons: BTN_JUMP | BTN_SPRINT }));
+    return f;
+  };
+  b = punch(1);
+  out.punchTapSpeed = r2(Math.hypot(b.vx, b.vy, b.vz));
+  b = punch(TICK_RATE * 2);
+  out.punchFullSpeed = r2(Math.hypot(b.vx, b.vy, b.vz));
+  b = punch(TICK_RATE * 2, Math.round(65536 / 12));
+  out.punchUpVy = r2(b.vy);
   // A full reserve in thrust, and on the ground again.
   b = aloft(200);
   let gone = -1;

@@ -31,11 +31,12 @@ export interface SuitEnvelope {
   tap: number;
   burstTicks: number;
   recovery: number;
-  /** Reserve units a tick hovering or climbing, and boosting; units an up-burst and a punch take. */
+  /** Reserve units a tick hovering or climbing, and boosting; units an up-burst and a punch take; units a tick standing fills. */
   hoverCost: number;
   boostCost: number;
   costUp: number;
   costFist: number;
+  refill: number;
   /** Metres a second up an up-burst gives. */
   upSpeed: number;
   /** A punch's lunge, metres a second, by the ticks melee was held before it was let go (index 1 on); the ticks of a full wind. */
@@ -268,13 +269,22 @@ function measure(p: MoveParams): SuitEnvelope {
       break;
     }
   }
+  // Standing on the ground in the whole suit, what a tick fills.
+  b = aloft();
+  b.y = 0;
+  b.jetSpent = 30000;
+  step(b, 0);
+  step(b, 0);
+  spent = b.jetSpent;
+  step(b, 0);
+  const refill = spent - b.jetSpent;
   const env: SuitEnvelope = {
-    hover, hoverBare, lift, climb, vertical, accel, tap, burstTicks, recovery, hoverCost, boostCost, costUp, costFist, upSpeed, punch, charge,
+    hover, hoverBare, lift, climb, vertical, accel, tap, burstTicks, recovery, hoverCost, boostCost, costUp, costFist, refill, upSpeed, punch, charge,
     boost, boostAccel, boostSpeed, boostVy, boostGrip, coastFrom, coastFull, coastDrag, coastSink, coastStall, coastControl,
     coastFar, coastDrop, coastSpeed, hoverCoastFar, hoverCoastDrop, gravity: p.gravity, kite: kiteOf(w, p),
   };
   // A suit that measured as no jet at all is a body whose moves the step will not fly.
-  if (!(hover > 0 && climb > 0 && tap > 0 && hoverCost > 0)) throw new Error("the suit's step gave no flight to measure");
+  if (!(hover > 0 && climb > 0 && tap > 0 && hoverCost > 0 && refill > 0)) throw new Error("the suit's step gave no flight to measure");
   return env;
 }
 
