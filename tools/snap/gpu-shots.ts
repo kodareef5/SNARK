@@ -4,8 +4,11 @@
 // the server's events, the mounts' feed), the app's frames are handed to the lit probe's page (tools/probe-lit.ts), and
 // the firing frame, the frame 60 ms on and the impact are read back from each view.
 //
-//   SNARK_GPU=nvidia bun tools/snap/gpu-shots.ts [--label before] [--rows rifle,turret_tek] [--tiers high] [--hours 13] [--size 800x450] [--dry]
+//   SNARK_GPU=nvidia bun tools/snap/gpu-shots.ts [--label before] [--rows rifle,turret_tek] [--tiers high] [--hours 13] [--size 800x450]
 //   bun tools/snap/gpu-shots.ts --compare before after
+//
+// --dry makes the frames and names the pictures without a card; --debug prints the meshes each picture's frame draws;
+// --untimed skips the frames' timing. The probe can pass 10 GB: run it alone, in a scope capped at 14 GB.
 //
 // Pictures go under var/gpu-shots/<label>/, the sheet to .cache/shots/<label>.html with every picture inside it, and
 // --compare writes .cache/shots/compare.html. A run of a few rows or columns replaces only those in its label's set.
@@ -32,7 +35,7 @@ import { encodePng } from "./png.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 
-// The game asks for its late files as it needs them; the harness runs too fast for that, so each is loaded up front.
+// The game imports its late files when first needed; the harness never yields for an import to land, so all come up front.
 for (const f of readdirSync(join(ROOT, "client/core")).filter((f) => f.endsWith("-late.ts") && f !== "sound-late.ts")) await import(join(ROOT, "client/core", f));
 /** The late programs the page loads beside its own: every render late file it does not load, and the fields' sight. */
 const PAGE_LATE = [...readdirSync(join(ROOT, "client/core/render")).filter((f) => f.endsWith("-late.ts") && f !== "orb-late.ts" && f !== "splash-late.ts").map((f) => `client/core/render/${f}`), "client/core/render/field-sight.ts"];
@@ -350,7 +353,8 @@ export function heldShots(tier: string, at: number, sources: Source[]): Shot[] {
           aimAt(h, wes, SIDE_AT, 1.2);
         };
         // Into the hand again where it was spent, loaded, steadied, and for a scope raised to its zoom.
-        if (record(h, sam) && h.host.items.inv(record(h, sam)).item[h.host.items.inv(record(h, sam)).hotbar] === 0) arm(h, sam, src.item, ammo, src.attach);
+        const inv = h.host.items.inv(record(h, sam));
+        if (inv.item[inv.hotbar] === 0) arm(h, sam, src.item, ammo, src.attach);
         reload(h, sam, ammo);
         const ctl = pilot(h, sam);
         if (zoom > 0) ctl.buttons |= BTN_SECONDARY;
