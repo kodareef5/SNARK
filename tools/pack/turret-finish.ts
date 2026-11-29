@@ -107,12 +107,20 @@ function pictures(): Uint8Array[] {
   return maps.map(data => encodePng(asPicture(new Uint8Array(data.buffer))));
 }
 
+/** The optional release uses the same mesh names and shared atlas as the source-built family. */
+export function installedTurrets(source: string): string | undefined {
+  const dir = join(source, "core", "structures", "turrets");
+  return existsSync(join(dir, "turrets.snpk")) ? dir : undefined;
+}
+
+const maps = { base: "paint.png", normal: "normal.png", packed: "finish.png" };
 let baked: Material | undefined;
-export function turretMaterial(): Material {
+export function turretMaterial(archive?: string): Material {
+  if (archive) return { id: ID, name: "finish", dir: join(archive, "textures"), spec: maps };
   if (baked) return baked;
   const hash = createHash("sha256").update(readFileSync(import.meta.filename)).update(JSON.stringify(FINISHES)).digest("hex").slice(0, 16);
   const dir = resolve(import.meta.dir, "../../var/turret-art", hash);
-  const files = ["paint.png", "normal.png", "finish.png"];
+  const files = [maps.base, maps.normal, maps.packed];
   if (!files.every(file => existsSync(join(dir, file)))) {
     mkdirSync(dir, { recursive: true });
     const made = pictures();
@@ -122,5 +130,5 @@ export function turretMaterial(): Material {
       renameSync(writing, final);
     });
   }
-  return baked = { id: ID, name: "finish", dir, spec: { base: files[0]!, normal: files[1]!, packed: files[2]! } };
+  return baked = { id: ID, name: "finish", dir, spec: maps };
 }
