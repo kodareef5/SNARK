@@ -365,7 +365,7 @@ function legKey(rest: Float32Array, scale: Float32Array | null, drop: number, as
  * where the standard body's is: a shot through the drawn head is a head shot. Looks keep that shift to a few
  * centimetres (shared/anim/look.ts HEAD_SLACK).
  */
-export function fitSeated(pose: Pose, solved: Solved, rest: Float32Array, scale: Float32Array | null, seat: Seat, standard: Float32Array = rest): number {
+export function fitSeated(pose: Pose, solved: Solved, rest: Float32Array, scale: Float32Array | null, seat: Seat, standard: Float32Array = rest, spineOnly = false): number {
   seatFit.recline = seatFit.level = seatFit.drop = seatFit.head = seatFit.feet = seatFit.side = seatFit.ahead = 0;
   const room = seat.room;
   if (!room) return 0;
@@ -379,6 +379,11 @@ export function fitSeated(pose: Pose, solved: Solved, rest: Float32Array, scale:
   const matchHands = !own && !seat.driver;
   // A body drawn with other proportions always moves, to put its head on the standard one's.
   const turned = recline !== 0 || seatFit.drop !== 0 || !own;
+  // A physical pin needs the fitted back for a door blend and the drop for the hips.
+  if (spineOnly && own) {
+    if (turned) lean(pose, solved, recline, level);
+    return standardDrop;
+  }
   if (turned) {
     // The hands as the pose put them, before the lean moves them.
     const from = matchHands ? standardSolved : solved;

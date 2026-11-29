@@ -17,7 +17,7 @@ import { jackHeadDrop, jackStyle, seatApproach, fitSeatMove, seatMovePhase, seat
 import { fitSeatControls } from "./seat-controls.ts";
 import { fitSeated, passengerRest, seatFit } from "./seat-fit.ts";
 import { SEAT_DROP, SEAT_FLOATS } from "./seat.ts";
-import { boneToModel, rayZones, Solved, solve } from "./skeleton.ts";
+import { boneToModel, rayZones, Solved, solve, type Skeleton } from "./skeleton.ts";
 import { wieldAs } from "./wield.ts";
 
 /** Vehicle x/y/z are the world pelvis target, not the chassis origin. */
@@ -37,6 +37,37 @@ const motion = createMountMotion(), state = new AnimState();
 const rotation = new Float64Array(4), turn = new Float64Array(4), direction = new Float64Array(3), sunk = new Float64Array(3);
 const seatedPose = new Pose(HUMAN_BONES);
 const doorPose = new Pose(HUMAN_BONES), startingPose = new Pose(HUMAN_BONES), movingHips = new Float64Array(3), wheel = new Float64Array(6);
+// The hips through the head are the first chain in HUMAN. Only that chain can move the pin under a roof.
+const spine = { ...HUMAN, bones: B_HEAD + 1 }, doorSpine = new Pose(spine.bones);
+const driverPins = new WeakMap<Seat, { rest: Float32Array; room: Seat["room"]; input: Pose; hips: Float32Array; fit: typeof seatFit }>();
+
+function sameJoints(saved: Float32Array, posed: Float32Array): boolean {
+  for (let i = 0; i < saved.length; i++) if (saved[i] !== posed[i]) return false;
+  return true;
+}
+
+/** The last ordinary driver with the same torso in this seat already measured its hip drop. */
+function driverPin(pose: Pose, solved: Solved, rest: Float32Array, seat: Seat): number {
+  let last = driverPins.get(seat);
+  if (last && last.rest === rest && last.room === seat.room && sameJoints(last.input.rot, pose.rot) && sameJoints(last.input.root, pose.root)) {
+    solved.pos.set(last.hips);
+    Object.assign(seatFit, last.fit);
+    return seatFit.drop;
+  }
+  if (!last) {
+    last = { rest, room: seat.room, input: new Pose(spine.bones), hips: new Float32Array(3), fit: { ...seatFit } };
+    driverPins.set(seat, last);
+  }
+  last.rest = rest;
+  last.room = seat.room;
+  last.input.rot.set(pose.rot.subarray(0, spine.bones * 4));
+  last.input.root.set(pose.root);
+  solve(spine, pose, solved, rest);
+  fitSeated(pose, solved, rest, null, seat, rest, true);
+  last.hips.set(solved.pos.subarray(0, 3));
+  Object.assign(last.fit, seatFit);
+  return seatFit.drop;
+}
 
 export function createOccupantSeat(): OccupantSeat {
   return { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, driver: false, steer: 0, steering: 0 };
@@ -61,39 +92,50 @@ export function occupantSeat(def: VehicleDefinition, seat: Seat, carrier: Vehicl
  * metres its hips sink below the seat's anchor, which seatOrigin takes. Server and client pose seated bodies only here.
  */
 export function poseSeated(anim: HumanAnim, st: AnimState, tick: number, seat: OccupantSeat, rest: Float32Array, scale: Float32Array | null,
-  pose: Pose, solved: Solved, profile: MountMotionProfile = motion, perturb?: (pose: Pose, solved: Solved) => void, standard: Float32Array = rest): number {
+  pose: Pose, solved: Solved, profile: MountMotionProfile = motion, perturb?: (pose: Pose, solved: Solved) => void, standard: Float32Array = rest, pinOnly = false): number {
+  const rig = pinOnly && scale === null && standard === rest ? spine : HUMAN;
+  if (!st.react || !seatMoveOf(st.react)) return cabinPose(anim, st, tick, seat, rest, scale, pose, solved, profile, perturb, standard, 0, rig);
   const from = jackSettleFrom(st.react);
-  if (from < 0) return fitSeatPose(anim, st, tick, seat, rest, scale, pose, solved, profile, perturb, standard, st.react);
+  if (from < 0) return fitSeatPose(anim, st, tick, seat, rest, scale, pose, solved, profile, perturb, standard, st.react, rig);
   const share = jackSettleShare(st.react, tick);
-  if (share === 1) return fitSeatPose(anim, st, tick, seat, rest, scale, pose, solved, profile, perturb, standard, 0);
+  if (share === 1) return cabinPose(anim, st, tick, seat, rest, scale, pose, solved, profile, perturb, standard, 0, rig);
   const began = tick - reactAge(st.react, tick), haul = packSeatMove(JACK_HAUL, began - from, 22);
-  const drop = fitSeatPose(anim, st, began, seat, rest, scale, pose, solved, profile, perturb, standard, haul);
+  const drop = fitSeatPose(anim, st, began, seat, rest, scale, pose, solved, profile, perturb, standard, haul, rig);
   if (share === 0) return drop;
   const side = seatFit.side, ahead = seatFit.ahead;
-  const seatedDrop = fitSeatPose(anim, st, tick, seat, rest, scale, seatedPose, solved, profile, perturb, standard, 0);
-  blendPose(pose, pose, seatedPose, share);
-  solve(HUMAN, pose, solved, rest, scale);
+  const seatedDrop = cabinPose(anim, st, tick, seat, rest, scale, seatedPose, solved, profile, perturb, standard, 0, rig);
+  blendPose(pose, pose, seatedPose, share, 0, rig.bones);
+  solve(rig, pose, solved, rest, scale);
   seatFit.side = side + (seatFit.side - side) * share;
   seatFit.ahead = ahead + (seatFit.ahead - ahead) * share;
   return drop + (seatedDrop - drop) * share;
 }
 
+function cabinPose(anim: HumanAnim, st: AnimState, tick: number, seat: OccupantSeat, rest: Float32Array, scale: Float32Array | null,
+  pose: Pose, solved: Solved, profile: MountMotionProfile, perturb: ((pose: Pose, solved: Solved) => void) | undefined, standard: Float32Array, word: number, rig: Skeleton): number {
+  occupantPose(anim, st, tick, pose, seat, null, 0, seat.aimYaw ?? seat.yaw, seat.driver, profile, 0, word);
+  perturb?.(pose, solved);
+  if (rig === spine && seat.driver && seat.definition?.room && (!st.react || !seatMoveOf(st.react))) return driverPin(pose, solved, rest, seat.definition);
+  if (seat.definition?.room && !seat.driver) rest = passengerRest(rest, standard);
+  solve(rig, pose, solved, rest, scale);
+  if (!seat.definition) return 0;
+  const drop = fitSeated(pose, solved, rest, scale, seat.definition, standard, rig === spine);
+  if (rig !== spine) fitSeatControls(pose, solved, rest, scale, seat.definition, seat.steering ?? 0, drop, seatFit.side, seatFit.ahead);
+  return drop;
+}
+
 function fitSeatPose(anim: HumanAnim, st: AnimState, tick: number, seat: OccupantSeat, rest: Float32Array, scale: Float32Array | null,
-  pose: Pose, solved: Solved, profile: MountMotionProfile, perturb: ((pose: Pose, solved: Solved) => void) | undefined, standard: Float32Array, word: number): number {
+  pose: Pose, solved: Solved, profile: MountMotionProfile, perturb: ((pose: Pose, solved: Solved) => void) | undefined, standard: Float32Array, word: number, rig: Skeleton): number {
   const move = seatMoveOf(word), def = seat.definition;
   const door = move && def && seat.vehicle && jackStyle(seat.vehicle, def) ? seat.vehicle.doors[def.door!] : undefined;
   const t = door ? seatMovePhase(word, tick, door.openTicks) : 0;
-  const weight = door ? seatMovePose(def!, word, tick, t, doorPose) : 0;
-  if (seat.definition?.room && !seat.driver) rest = passengerRest(rest, standard);
+  const movingPose = rig === spine ? doorSpine : doorPose;
+  const weight = door ? seatMovePose(def!, word, tick, t, movingPose) : 0;
   let drop = 0;
   if (weight < 1) {
-    occupantPose(anim, st, tick, pose, seat, null, 0, seat.aimYaw ?? seat.yaw, seat.driver, profile, 0, word);
-    perturb?.(pose, solved);
-    solve(HUMAN, pose, solved, rest, scale);
+    drop = cabinPose(anim, st, tick, seat, rest, scale, pose, solved, profile, perturb, standard, word, rig);
     if (!def) return 0;
-    drop = fitSeated(pose, solved, rest, scale, def, standard);
-    fitSeatControls(pose, solved, rest, scale, def, seat.steering ?? 0, drop, seatFit.side, seatFit.ahead);
-    if (move === JACK_HAUL && weight > 0) {
+    if (rig !== spine && move === JACK_HAUL && weight > 0) {
       for (const [at, wrist] of [[0, B_HAND_L], [3, B_HAND_R]] as const) {
         wheel[at] = def.anchor[0] + seatFit.side + solved.pos[wrist * 3]! - solved.pos[0]!;
         wheel[at + 1] = def.anchor[1] - drop + solved.pos[wrist * 3 + 1]! - solved.pos[1]!;
@@ -114,14 +156,15 @@ function fitSeatPose(anim: HumanAnim, st: AnimState, tick: number, seat: Occupan
       movingHips[0]! += direction[0]! * approach;
       movingHips[1]! += (direction[1]! - HUMAN.rest[1]!) * approach;
       movingHips[2]! += direction[2]! * approach;
-      blendPose(doorPose, doorPose, startingPose, approach);
+      blendPose(movingPose, movingPose, startingPose, approach);
     }
-    blendPose(pose, pose, doorPose, weight);
-    solve(HUMAN, pose, solved, rest, scale);
+    blendPose(pose, pose, movingPose, weight, 0, rig.bones);
+    solve(rig, pose, solved, rest, scale);
     seatFit.side = seatFit.side * (1 - weight) + movingHips[0]! - def.anchor[0];
     seatFit.ahead = seatFit.ahead * (1 - weight) + movingHips[2]! - def.anchor[2];
     drop = drop * (1 - weight) - (movingHips[1]! - def.anchor[1]);
     drop = jackHeadDrop(seat.vehicle, def, move, t, solved, scale, drop, seatFit.side, seatFit.ahead);
+    if (rig === spine) return drop;
     movingHips[0] = def.anchor[0] + seatFit.side;
     movingHips[1] = def.anchor[1] - drop;
     movingHips[2] = def.anchor[2] + seatFit.ahead;
@@ -141,10 +184,10 @@ export function seatOrigin(solved: Solved, seat: OccupantSeat, drop: number, rot
   mountOrigin(solved, sunk, rotation, out, seat.role === "skate" ? rest : undefined);
 }
 
-/** poseSeated, then seatOrigin with the vehicle's turn written to `rotation`. Returns the hips' drop. */
+/** A pin needs only the torso and roof fit. Eyes, hit zones and falls use the whole solved body. */
 export function seatBody(anim: HumanAnim, st: AnimState, tick: number, seat: OccupantSeat, rest: Float32Array, scale: Float32Array | null,
-  pose: Pose, solved: Solved, rotation: Float64Array, origin: Float64Array | number[], profile: MountMotionProfile = motion): number {
-  const drop = poseSeated(anim, st, tick, seat, rest, scale, pose, solved, profile);
+  pose: Pose, solved: Solved, rotation: Float64Array, origin: Float64Array | number[], profile: MountMotionProfile = motion, pinOnly = false): number {
+  const drop = poseSeated(anim, st, tick, seat, rest, scale, pose, solved, profile, undefined, rest, pinOnly);
   vehicleRotation(seat, rotation);
   seatOrigin(solved, seat, drop, rotation, origin, rest, seat.definition ? seatFit.side : 0, seat.definition ? seatFit.ahead : 0);
   return drop;
@@ -165,7 +208,6 @@ export function occupantPose(anim: HumanAnim, st: AnimState, tick: number, out: 
   // Cabins and a personal watercraft's saddle hold the torso still; only the neck and head follow a look.
   const fixedTorso = role === "pilot" || role === "cabin" || role === "pwc", steers = vehicle?.driver ?? driver;
   const aim = vehicle ? vehicle.aimYaw : yaw, looks = !steers || role === "pilot" || !!vehicle?.definition?.controls;
-  state.unpack(st.pack(), st.packCue(), 0, seatMoveOf(word) ? word : 0); state.seed = st.seed; wieldAs(state, st);
   let localYaw = 0, localPitch = 0;
   if (looks && aim !== undefined) {
     const pitch = st.pitch / PITCH_STEPS * Math.PI / 2, cp = detCos(pitch);
@@ -181,11 +223,17 @@ export function occupantPose(anim: HumanAnim, st: AnimState, tick: number, out: 
     }
     localYaw = detAtan2(direction[0]!, direction[2]!);
     localPitch = detAtan2(direction[1]!, Math.sqrt(direction[0]! * direction[0]! + direction[2]! * direction[2]!));
-    state.pitch = localPitch / (Math.PI / 2) * PITCH_STEPS;
   }
-  humanPose(anim, state, tick, out);
+  const upper = !fixedTorso && !steers;
+  if (upper) {
+    state.unpack(st.pack(), st.packCue(), 0, word && seatMoveOf(word) ? word : 0);
+    state.seed = st.seed;
+    wieldAs(state, st);
+    if (looks && aim !== undefined) state.pitch = localPitch / (Math.PI / 2) * PITCH_STEPS;
+    humanPose(anim, state, tick, out);
+  }
   mountPose(profile, { role, tick: vehicle ? tick : 0, startTick: 0, durationTicks: 1,
-    skateMove: vehicle?.skateMove, skateTrick: vehicle?.skateTrick, crouch: vehicle?.crouch, skatePhase: vehicle?.wheelAngle, switched: vehicle?.switched, steering: vehicle?.steer, upper: !fixedTorso && !steers ? out : undefined }, out);
+    skateMove: vehicle?.skateMove, skateTrick: vehicle?.skateTrick, crouch: vehicle?.crouch, skatePhase: vehicle?.wheelAngle, switched: vehicle?.switched, steering: vehicle?.steer, upper: upper ? out : undefined }, out);
   if (saddle && headTurn) {
     quatAxis(turn, 0, 0, 1, 0, headTurn * .35); quatMul(out.rot, B_NECK * 4, turn, 0, out.rot, B_NECK * 4);
     quatAxis(turn, 0, 0, 1, 0, headTurn * .65); quatMul(out.rot, B_HEAD * 4, turn, 0, out.rot, B_HEAD * 4);

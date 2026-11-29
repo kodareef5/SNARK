@@ -1,7 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { isDoorRecoil, jackSettleFrom, JACK_SETTLE_TICKS, JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, REACT_FALL, REACT_STAGGER, reactFrames, reactKind, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { DOOR_SLOT } from "../../shared/sim/seats.ts";
 import { FALL_UNITS_MOST } from "../../server/falls.ts";
+import { Seating } from "../../server/seating.ts";
 import { seatWords } from "../../client/core/seat-notice.ts";
 import { ACTION_NONE, ACTION_PULL, ACTION_PULLED, fillAction } from "../../client/core/hud/action.ts";
 import type { Client } from "../../server/game.ts";
@@ -483,6 +484,43 @@ for (const interference of ["blocked landing", "full fall cap", "shoved car", "t
     } finally { h.host.shutdown(); }
   });
 }
+
+test("a clear doorway is swept again when a bystander steps into it", () => {
+  const { h, driver, car, ents, pull } = parked();
+  const sweeps = spyOn(Seating.prototype, "corridor");
+  try {
+    const action = pull(), seat = h.reg.vehicle[ents.kind[car]!]!.seats[0]!;
+    const bystander = h.host.spawnCreature("core:civilian", 42, 32, 1);
+    expect(bystander).toBeGreaterThanOrEqual(0);
+    while (h.world.tick < action.dueAt + 2) h.server.tick();
+    sweeps.mockClear();
+    ents.setPosition(bystander, 43, 0, 32);
+    h.server.tick();
+    expect(sweeps).toHaveBeenCalledTimes(0);
+    expect(ents.seatSlot[driver.ent]).toBe(DOOR_SLOT);
+    ents.setPosition(bystander, ents.x[car]! + seat.entry[0], 0, ents.z[car]! + seat.entry[2]);
+    h.server.tick();
+    expect(sweeps).toHaveBeenCalled();
+    expect(h.host.falls.isDown(driver.ent)).toBe(true);
+  } finally { sweeps.mockRestore(); h.host.shutdown(); }
+});
+
+test("a parked car turning its bumper into the landing releases the driver", () => {
+  const { h, driver, car, ents, pull } = parked();
+  try {
+    const seat = h.reg.vehicle[ents.kind[car]!]!.seats[0]!, end = ents.x[car]! + seat.entry[0] + 1.1;
+    const other = h.host.spawnVehicle("core:compact", end + 1.7, ents.z[car]! + seat.entry[2]);
+    expect(other).toBeGreaterThanOrEqual(0);
+    const action = pull();
+    while (h.world.tick < action.dueAt + 2) h.server.tick();
+    expect(ents.seatSlot[driver.ent]).toBe(DOOR_SLOT);
+    const v = ents.vrow[other]!;
+    ents.vehicleYaw[v] = Math.PI / 2;
+    ents.vehicleQy[v] = ents.vehicleQw[v] = Math.SQRT1_2;
+    h.server.tick();
+    expect(h.host.falls.isDown(driver.ent)).toBe(true);
+  } finally { h.host.shutdown(); }
+});
 
 test("a shove releases the driver where the door last carried them", () => {
   const { h, driver, car, ents, urban, pull } = parked();

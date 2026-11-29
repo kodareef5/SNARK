@@ -16,6 +16,45 @@ const reg = coreRegistry(), compact = reg.vehicle[reg.index.get("core:compact")!
 const carrier = { x: 12, y: 1, z: 12, yaw: .5, pitch: .1, roll: -.1 };
 const body = new OccupantBody(), anim = new HumanAnim(NO_CLIPS);
 
+test("each seat pin lands at the fully fitted body's origin", () => {
+  const seat = createOccupantSeat(), st = new AnimState(), pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
+  const rotation = new Float64Array(4), full = new Float64Array(3), pin = new Float64Array(3);
+  const tilted = { ...carrier, steering: .4 };
+  for (const [def, word, age] of [
+    [driver, 0, 0], [compact.seats[1]!, 0, 5], [driver, packSeatMove(JACK_WIND, 10, 30, .5, -.25), 2],
+    [driver, packSeatMove(JACK_HELD, 10, 30), 3], [driver, packSeatMove(JACK_HAUL, 10, 22), 18],
+    [driver, packSeatMove(JACKED_OUT, 10, 9), 4], [driver, packJackSettle(10, 4), 3],
+  ] as const) {
+    occupantSeat(compact, def, tilted, .8, seat);
+    st.react = word;
+    st.pitch = -7;
+    seatBody(anim, st, 10 + age, seat, HUMAN.rest, null, pose, solved, rotation, full);
+    seatBody(anim, st, 10 + age, seat, HUMAN.rest, null, pose, solved, rotation, pin, undefined, true);
+    expect(pin).toEqual(full);
+  }
+});
+
+test("an unchanged driver reuses the roof fit and a new look refits it", () => {
+  let reads = 0;
+  const room = driver.room!;
+  const def = { ...driver, room: { ...room, get roof() { reads++; return room.roof; } } };
+  const seat = createOccupantSeat(), st = new AnimState(), pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
+  const turn = new Float64Array(4), pin = new Float64Array(3), full = new Float64Array(3);
+  function check(yaw: number, steering: number, pitch: number, x: number): number {
+    occupantSeat(compact, def, { ...carrier, steering, pitch, x }, yaw, seat);
+    seatBody(anim, st, 10, seat, HUMAN.rest, null, pose, solved, turn, full);
+    reads = 0;
+    seatBody(anim, st, 10, seat, HUMAN.rest, null, pose, solved, turn, pin, undefined, true);
+    expect(pin).toEqual(full);
+    return reads;
+  }
+  expect(check(.5, 0, 0, 12)).toBeGreaterThan(0);
+  expect(check(.5, 0, 0, 14)).toBe(0);
+  expect(check(.85, 0, 0, 14)).toBeGreaterThan(0);
+  check(.85, .4, -.2, 16);
+  expect(check(.85, .4, -.2, 16)).toBe(0);
+});
+
 function joints(seat: Seat, word: number, tick: number, yaw = carrier.yaw): Float64Array {
   const mount = createOccupantSeat(), state = new AnimState(), points = new Float64Array(HUMAN_BONES * 3);
   occupantSeat(compact, seat, carrier, yaw, mount);
