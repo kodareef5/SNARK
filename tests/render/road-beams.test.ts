@@ -4,6 +4,11 @@ import { Camera } from "../../client/core/render/camera.ts";
 import { FRAME, FramePacket } from "../../client/core/render/packet.ts";
 import { PROGRAMS, withDefines } from "../../client/core/render/programs.ts";
 import { HEADLIGHT_RANGE, REVERSE_RANGE, RoadBeams, roadLight } from "../../client/core/render/road-beams.ts";
+import { skyFrame, theSky } from "../../client/core/render/sky.ts";
+import { parsePack } from "../../shared/pack/pack.ts";
+import { defaultPalette } from "../../shared/pack/palette.ts";
+import { buildPack } from "../../tools/pack/write.ts";
+import { Stage, squareMesh } from "../fixtures/stage.ts";
 import { compileErrors, linkErrors } from "../fixtures/glsl.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
@@ -81,4 +86,22 @@ test("a phone's road lights link in the ground, body and building programs", () 
   const phone = forTouch(tierOf("medium"), true);
   check("terrain", phone); check("flat", phone); check("surface", phone);
   check("flat", tierOf("lowpoly")); check("terrain", tierOf("lowpoly"));
+});
+
+test("the software renderer lights both palette and textured faces in the beam", () => {
+  const mesh = squareMesh("test:wall", 4, ["base"]);
+  const stage = new Stage(parsePack(buildPack([mesh], defaultPalette())), 65, 65);
+  const world = flatWorld(3), beams = new RoadBeams(), m = chassis(), { cam, packet } = stage;
+  cam.x = 96; cam.y = .8; cam.z = 64;
+  m[7] = -cam.y;
+  for (const flat of [true, false]) {
+    stage.begin();
+    skyFrame(22, theSky(), packet.frame);
+    beams.begin(packet);
+    stage.texture(0, "base", [Uint8Array.of(128, 128, 128, 255)]);
+    stage.add("test:wall", 0, { x: 96, y: 0, z: 86, yaw: Math.PI, flat });
+    const at = (32 * 65 + 32) * 4, unlit = stage.render()[at]!;
+    beams.write(packet, 0, 1, m, head, rear, 1, 0, cam, world, 0);
+    expect(stage.render()[at]!).toBeGreaterThan(unlit + 20);
+  }
 });
