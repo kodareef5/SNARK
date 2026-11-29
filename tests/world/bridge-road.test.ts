@@ -702,3 +702,72 @@ test("the Four Level Interchange's decks stand a level apart where they cross an
     expect(Math.max(...records.flatMap((r) => r.deck.map((d) => d.y)))).toBeLessThan(1 + 5 + 3 * LEVEL + 3);
   } finally { done(); }
 });
+
+test("a road's end stays on the ground where the carriageway beside it turned away", () => {
+  // A street and a freeway side by side, the freeway higher; 70 m on the freeway turns north, 30 m short of the street's end.
+  const street = road(1, 1, "residential", [[-100, 0], [0, 0], [100, 0]]);
+  const freeway = { ...road(2, 1, "motorway", [[-100, 9], [30, 9], [70, 40], [100, 80]]), lanes: 3 };
+  const { site, done } = waySite([street, freeway]);
+  try {
+    const deck = makeBridges(site, () => true).records.find((r) => r.id === 1)!.deck;
+    expect(Math.abs(deck.at(-1)!.y - 1.1)).toBeLessThan(.5);
+  } finally { done(); }
+});
+
+test("a road continuing another keeps its grade toward the joint, not a flat run", () => {
+  // Two streets end to end, each down to the ground at its far end: the deck falls from the joint at its grade on each side.
+  const { site, done } = waySite([road(1, 1, "secondary", [[-100, 0], [0, 0]]), road(2, 1, "secondary", [[0, 0], [100, 0]])]);
+  try {
+    const deck = makeBridges(site, () => true).records.find((r) => r.id === 1)!.deck;
+    const joint = deck.reduce((a, b) => Math.hypot(b.x - 256, b.z - 256) < Math.hypot(a.x - 256, a.z - 256) ? b : a);
+    const off = deck.reduce((a, b) => Math.abs(Math.hypot(b.x - 256, b.z - 256) - 30) < Math.abs(Math.hypot(a.x - 256, a.z - 256) - 30) ? b : a);
+    expect(joint.y - off.y).toBeGreaterThan(.6);
+  } finally { done(); }
+});
+
+test("a level two up stands over a road beside where the road changes layer", () => {
+  // A freeway changes from layer 1 to 2 at a joint 60 m from where a connector of layer 3 crosses it.
+  const { site, done } = waySite([road(1, 1, "motorway", [[-150, 0], [0, 0]]), road(2, 2, "motorway", [[0, 0], [150, 0]]),
+    road(3, 3, "motorway", [[-60, -100], [-60, 100]])]);
+  try {
+    const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
+    const at = crossing(deck(1), deck(3));
+    expect(at.plan).toBeLessThan(2);
+    expect(at.b - at.a).toBeGreaterThanOrEqual(5);
+  } finally { done(); }
+});
+
+test("decks of two levels crossing near where one comes down to the other's end flat", () => {
+  // A link of layer 2 comes down to layer 1 at a joint 40 m from where a street of layer 1 crosses it 2 m under it: a junction.
+  const { site, done } = waySite([road(1, 2, "motorway_link", [[-150, 0], [0, 0]]), road(2, 1, "motorway_link", [[0, 0], [150, 0]]),
+    road(4, 2, "motorway_link", [[-230, 0], [-150, 0]]), road(3, 1, "residential", [[-40, -100], [-40, -50], [-40, 5], [-40, 50], [-40, 100]])]);
+  try {
+    const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
+    const at = crossing(deck(1), deck(3));
+    expect(at.plan).toBeLessThan(3);
+    expect(Math.abs(at.a - at.b)).toBeLessThan(.3);
+  } finally { done(); }
+});
+
+test("a street ending under a freeway of the layer over it stands a level under it", () => {
+  // The street's bridge ends 1 m inside the freeway's deck, as 22nd Street's does under the Southern Embarcadero Freeway.
+  const { site, done } = waySite([{ ...road(1, 2, "motorway", [[-150, 0], [-50, 0], [50, 0], [150, 0]]), lanes: 4 },
+    road(2, 1, "residential", [[0, -100], [0, -60], [0, -20], [0, -1]])]);
+  try {
+    const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
+    const at = crossing(deck(2), deck(1));
+    expect(at.plan).toBeLessThan(2);
+    expect(at.b - at.a).toBeGreaterThanOrEqual(5);
+  } finally { done(); }
+});
+
+test("a ramp ending on a lower road and lying along it settles onto it", () => {
+  // The ramp of layer 2 runs beside the road's edge for 60 m to their joint, where the road falls toward its end.
+  const { site, done } = waySite([{ ...road(1, 1, "motorway", [[-150, 0], [0, 0], [150, 0]]), lanes: 3 },
+    road(2, 2, "motorway_link", [[0, 0], [-30, 8], [-60, 10], [-120, 30], [-200, 60]])]);
+  try {
+    const decks = makeBridges(site, () => true).records.sort((a, b) => a.id - b.id).map((r) => r.deck);
+    // Along the ramp, where the two decks overlap a metre or more.
+    expect(clash(decks[1]!, decks[0]!, 9)).toBe(0);
+  } finally { done(); }
+});
