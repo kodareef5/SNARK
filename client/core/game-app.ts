@@ -54,6 +54,7 @@ import type { FaceScreens } from "./video/faces.ts";
 import type { PrintHost } from "./render/prints.ts";
 import { Feedback } from "./feedback.ts";
 import { Shots } from "./shots.ts";
+import { SoulShow } from "./soul-show.ts";
 import { SupplyView } from "./supply.ts";
 import { Falling } from "./rubble.ts";
 import { isSkateboard } from "../../shared/sim/vehicle.ts";
@@ -155,6 +156,8 @@ export class GameApp {
   readonly lasers = new Lasers();
   private readonly shotSample = new RemoteSample();
   readonly shots: Shots;
+  /** The soul balls thrown, opened, streaming and caught (soul-show.ts). */
+  readonly souls: SoulShow;
   readonly supply: SupplyView;
   /** Dust, chips and sounds for what breaks, a cell of pieces at a time (break-effects.ts). */
   readonly breaks: BreakEffects;
@@ -330,6 +333,8 @@ export class GameApp {
     void import("./ui/storage.ts").then((m) => (this.ui.screen<MenuScreen>("menu").storage = new m.StoragePage({ textWidth, wrapText, glass })), () => {});
     this.shots = new Shots(reg);
     this.shots.onWater = this.waterHits.shot;
+    this.souls = new SoulShow(reg);
+    this.souls.heard = (keep, x, y, z, gain) => this.sounds?.actions.ball(keep, x, y, z, gain);
     this.supply = new SupplyView(reg, pack);
     this.breaks = new BreakEffects(reg, pack.palette);
     // Whoever else follows structure rows adds itself the same way; each is told in the order it was added.
@@ -896,6 +901,8 @@ export class GameApp {
       ["shine", this.shine],
       // What the session brought is handed to what draws it, and the frame is built at the tier chosen.
       ["absorb", { step: (f) => this.absorb(f) }],
+      // The soul balls' events, kept for their shows, which the bodies' pass draws.
+      ["soul show", this.souls],
       // What met the water this frame, for the water, the details and the sound to read.
       ["water hits", this.waterHits],
       // A guided missile's smoke, from the missile drawn.
@@ -1019,12 +1026,14 @@ export class GameApp {
       f.seatedAim = new SeatedAim(this.shown, this.pack);
       this.ui.registry = this.shown;
       this.shots.reg = this.shown;
+      this.souls.reg = this.shown;
     }
     if (!this.scene) {
       // Sounds share the asset port, each side taking only what it asked for.
       this.split = this.sound && this.stream ? new SplitPort(this.stream.port) : null;
       this.scene = new Scene(world, this.reg, this.pack, this.split ? { manifest: this.stream!.manifest, port: this.split.assets } : this.stream, { farPalms: this.tools?.farPalms ?? false });
       this.scene.shots = this.shots;
+      this.scene.soulShow = this.souls;
       this.scene.waterHits = this.f.waterHits;
       this.scene.supply = this.supply;
       this.scene.characters.edition = session.peopleBook.editionColours;

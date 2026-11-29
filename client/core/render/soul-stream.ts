@@ -1,7 +1,7 @@
 // The soul ball's light stream (planning/workstreams/soul-show.md): thin streaks of cyan and white on curved paths from
 // the front of a body into the ball's open lens while the body digitizes away, or out of the lens into a body that
 // forms, a brighter core line with pulses running along it, and a halo at the lens. Also a short trail behind the
-// flying ball. Glow cards with no physics: every card is worked out from the two ends, a seed and the act's tick, so
+// flying ball, and a grey blink round one refused. Glow cards with no physics: every card is worked out from the two ends, a seed and the act's tick, so
 // every client draws the same. Glow is written as a display shows it, so it is the same by night as by day.
 
 import { TICK_RATE } from "../../../shared/coords.ts";
@@ -30,7 +30,7 @@ const STREAK_SPEED = 1.1, STREAK_SPEED_MORE = 0.8, PULSE_SPEED = 1.6;
 /** The half width of a pixel at a metre: no streak is drawn thinner. */
 const PIXEL = 0.0009;
 /** Colours as RGBA bytes least significant first: white, the stream's cyan, its pale core. */
-const WHITE = 0xfffff8f0, CYAN = 0xffffdc5a, PALE = 0xfffff4b4, DEEP = 0xffffd26e;
+const WHITE = 0xfffff8f0, CYAN = 0xffffdc5a, PALE = 0xfffff4b4, DEEP = 0xffffd26e, GREY = 0xff8c8c8c;
 
 const MOST_POOL = Math.max(...TIERS.map((t) => t.details.pool));
 
@@ -217,6 +217,14 @@ export class SoulStream extends VehicleCards {
       const back = len * (0.3 + 0.4 * rand(seed, j, 7)), off = 0.06 * (rand(seed, j, 8) - 0.5);
       this.dot(x - dx * back + sx * off, y - dy * back + sy * off, z - dz * back + sz * off, 0.025, WHITE, 6, 0.7);
     }
+    return this.count - before;
+  }
+
+  /** A dull grey blink round a refused ball at (x, y, z) from the camera, `shows` of it. Returns the cards it made. */
+  blink(x: number, y: number, z: number, shows: number): number {
+    if (!this.on || this.room() < 1) return 0;
+    const before = this.count;
+    this.dot(x, y, z, 0.16, GREY, 1, shows);
     return this.count - before;
   }
 

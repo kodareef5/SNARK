@@ -35,12 +35,13 @@ import { RiderSoles, soleOffsets } from "../../../shared/anim/rider-soles.ts";
 import { RiderGrips } from "../../../shared/anim/rider-grips.ts";
 import { BEARD_STYLES, HAIR_STYLES, LOOK_BEARD, LOOK_BEARD_LENGTH, LOOK_BODY_BYTES, LOOK_BYTES, LOOK_HAIR, LOOK_HAIR_LENGTH, LOOK_SEX, REGION_MAIN, REGION_SECOND, REGION_TRIM, SEX_IDS, defaultLook, lookColors, lookJoints, plantLookFeet, lookScales } from "../../../shared/anim/look.ts";
 import { EMOTES, EMOTE_GROUP, emoteClipId, emoteOf } from "../../../shared/anim/emotes.ts";
-import { AnimState, CUE_TORPOR, DIR_STEPS, HumanAnim, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, advanceHuman, humanPose, launcherReloadShare } from "../../../shared/anim/pose.ts";
+import { AnimState, CUE_TORPOR, DIR_STEPS, HumanAnim, PITCH_STEPS, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, advanceHuman, humanPose, launcherReloadShare } from "../../../shared/anim/pose.ts";
 import { ROUND_HELD, ROUND_SLIDE } from "../../../shared/anim/launcher-pose.ts";
 import { wield } from "../../../shared/anim/wield.ts";
 import { HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
 import { handsAt } from "../../../shared/anim/hold.ts";
-import { ACT_COOL, ACT_NONE, ACT_RELOAD, HOLD_CARRY } from "../../../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_NONE, ACT_RELOAD, HOLD_CARRY, POSE_BALL } from "../../../shared/sim/weapon.ts";
+import { castAt, castAway } from "../../../shared/anim/ball-cast.ts";
 import { MODE_FLYER, MODE_SWIM, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
 import { Solved, boneToModel, solve } from "../../../shared/anim/skeleton.ts";
 import { CreatureAnim, advanceCreature, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
@@ -300,6 +301,43 @@ const HELD_NOTES = 64;
 /** Kept for each: where it stood, its item's muzzle, vent and loaded round, then the forward direction of the held mesh. */
 const NOTE_AXIS = 12;
 const NOTE_FLOATS = NOTE_AXIS + 3;
+/** Bodies holding a soul ball whose hands are kept from frame to frame (Characters.ballNote); the viewer's own takes the last. */
+export const BALL_NOTES = 16;
+/** What a soul ball's show reads of a body that holds one, as it was posed this frame (client/core/soul-show.ts). */
+export interface BallNote {
+  id: number;
+  /** The tick of the ball's act it is drawn at, 0 to BALL_TICKS (castAt), or -1 out of one; the low byte of the act's first tick. */
+  tick: number;
+  start: number;
+  /** The item in its hand, and whether that is a soul ball. */
+  item: number;
+  ball: boolean;
+  /** Its feet, the palm of its right hand and the unit way it looks, in the world. */
+  readonly feet: Float64Array;
+  readonly palm: Float64Array;
+  readonly look: Float64Array;
+}
+export const ballNote = (): BallNote => ({ id: 0, tick: -1, start: 0, item: 0, ball: false, feet: new Float64Array(3), palm: new Float64Array(3), look: new Float64Array(3) });
+/** Still copies of tames kept into a ball (Characters.keepGhost), and the frames and metres within which one may be copied. */
+export const GHOSTS = 4;
+export const GHOST_FRAMES = 12;
+export const GHOST_NEAR = 3;
+/** Metres over its feet a body drawn on one bone is taken to hold its ball. */
+const RIGID_PALM = 1.1;
+/** A still copy drawn digitizing away, as the dead are drawn: no id, so nothing aims at it, prompts it or hears it. */
+class Ghost {
+  live = false;
+  kind = 0;
+  x = 0;
+  y = 0;
+  z = 0;
+  yaw = 0;
+  size = 1;
+  saddled = false;
+  worn = -1;
+  readonly colors = new Uint8Array(6);
+  solved: Solved | null = null;
+}
 /** Metres a shooter may stand from where its shot is said to have left, level and upright, to be taken for its shooter. */
 const SHOOTER_NEAR = 1.6;
 const SHOOTER_TALL = 2.6;
@@ -365,6 +403,15 @@ class Stride extends Gait {
   shownFrame = -1;
   shownTick = Number.NaN;
   shownRigid = false;
+  /** A creature as it was drawn with `shown`: its place in the world, yaw, size, saddle and colours (Characters.keepGhost). */
+  shownX = 0;
+  shownY = 0;
+  shownZ = 0;
+  shownYaw = 0;
+  shownSize = 1;
+  shownSaddled = false;
+  shownWorn = -1;
+  readonly shownColors = new Uint8Array(6);
   readonly grips = new RiderGrips();
   punchGuard?: PunchGuard;
   armRest?: Solved;
@@ -406,6 +453,8 @@ const EXTRA_FIELDS = 6;
 /** Bodies digitizing at once at the most (Characters.digits), and where their numbers begin in a key's shimmer field, past the shimmers'. */
 const DIGITS = 8;
 const DIGIT_KEY = 16;
+/** A digitizing body more than this share gone casts no shadow. */
+const DIGIT_DARK = 0.5;
 const ONES = new Float32Array(HUMAN_BONES * 3).fill(1);
 /**
  * A body is posed every frame while a metre of it covers FULL_RATE_PIXELS, then every 2nd, 4th or 8th frame as that halves,
@@ -503,6 +552,10 @@ export class Characters {
   private readonly noteHas = new Uint8Array(HELD_NOTES);
   private readonly noteAt = new Float64Array(HELD_NOTES * NOTE_FLOATS);
   private notes = 0;
+  /** The bodies posed holding a soul ball, or lately so, and the frame each was noted in. */
+  private readonly balls: BallNote[] = Array.from({ length: BALL_NOTES }, ballNote);
+  private readonly ballFrame = new Int32Array(BALL_NOTES).fill(-9);
+  private readonly ghosts: Ghost[] = Array.from({ length: GHOSTS }, () => new Ghost());
   /** The rounds loaded in the viewer's own gun, which whoever knows them sets; below 0 while they are not known. */
   ownRounds = -1;
   /** The viewer’s body in either camera mode. */
@@ -569,8 +622,9 @@ export class Characters {
   digitNow = 0;
   /** Per digitizing body as it was queued: its middle from the eye and its amount, then the ball from its middle and the front's distance from the ball (packet.ts drawDigit). */
   private readonly digitRows = new Float32Array(DIGITS * 8);
-  /** The key field (`keyOf` glow) of the creature queued last, which its saddle takes. */
+  /** The key field (`keyOf` glow) of the creature queued last, which its saddle takes, and whether it is gone past casting a shadow. */
   private lastDigit = 0;
+  private digitDark = false;
   private extraKeys = 0;
   /** An open hash of those keys: one more than each one's place in `extra`, and 0 where there is none. */
   private readonly extraAt = new Int32Array(EXTRA_KEYS * 4);
@@ -1469,6 +1523,9 @@ export class Characters {
     if (!c.vehicle) {
       const g = this.gaitOf(id);
       g.kind = kind; g.shown = solved; g.shownFrame = this.frame; g.shownTick = tick; g.shownRigid = rigid;
+      g.shownX = x + p.camX; g.shownY = y + p.camY; g.shownZ = z + p.camZ; g.shownYaw = yaw; g.shownSize = size;
+      g.shownSaddled = saddled; g.shownWorn = worn;
+      for (let q = 0; q < 6; q++) g.shownColors[q] = colors[colorAt + q]!;
     }
     const carrier = st.held ? this.carriedBy.get(id) : undefined;
     if (carrier !== undefined) this.inArms.push(first, rigid ? 1 : rig.bones, x, y, z, yaw, size, carrier, kind, id);
@@ -1565,7 +1622,7 @@ export class Characters {
     this.id[n] = id;
     this.near[n] = key < 0 ? NONE : unseen ? CASTS : SEEN;
     const s = this.shadows;
-    this.mask[n] = s ? s.body(x, y, z, c.anim.rig.reach * size) & s.mesh(mesh) : 0;
+    this.mask[n] = s && !this.digitDark ? s.body(x, y, z, c.anim.rig.reach * size) & s.mesh(mesh) : 0;
     this.offset.fill(0, n * 3, n * 3 + 3);
     return lod;
   }
@@ -1595,15 +1652,18 @@ export class Characters {
   /**
    * Which of the digitizing bodies the creature queued now is, counting from 1, or 0: the one `digitNext` names, else
    * the one listed by `id`; 0 for one `unseen`. Its middle, the ball from it and the front, from the box of `mesh` at
-   * (x, y, z) from the eye turned by `yaw`, are kept for its draw.
+   * (x, y, z) from the eye turned by `yaw`, are kept for its draw. One more than half gone casts no shadow (`digitDark`).
    */
   private digitizing(mesh: number, id: number, x: number, y: number, z: number, yaw: number, size: number, unseen: boolean): number {
     const g = this.digits, next = this.digitNext;
     this.digitNext = 0;
-    if (g === null || unseen) return 0;
+    this.digitDark = false;
+    if (g === null) return 0;
     let k = next - 1;
     if (k < 0 && id !== 0) for (let i = 0; i < g.count && i < DIGITS; i++) if (g.ids[i] === id) k = i;
     if (k < 0 || k >= g.count || k >= DIGITS || !(g.amount[k]! > 0)) return 0;
+    this.digitDark = g.amount[k]! > DIGIT_DARK;
+    if (unseen) return 0;
     const { center, half } = this.assets.manifest.meshes[mesh]!, p = this.packet!, o = k * 8;
     const co = Math.cos(yaw), s = Math.sin(yaw), amount = Math.min(g.amount[k]!, 1);
     const mx = x + (co * center[0] + s * center[2]) * size, my = y + center[1] * size, mz = z + (co * center[2] - s * center[0]) * size;
@@ -1665,8 +1725,122 @@ export class Characters {
     this.id[n] = this.id[body]!;
     this.near[n] = key < 0 ? NONE : this.near[body]!;
     const s = this.shadows;
-    this.mask[n] = s ? s.body(x, y, z, c.anim.rig.reach * size) & s.mesh(mesh) : 0;
+    this.mask[n] = s && !this.digitDark ? s.body(x, y, z, c.anim.rig.reach * size) & s.mesh(mesh) : 0;
     this.offset.fill(0, n * 3, n * 3 + 3);
+  }
+
+  /**
+   * Copies body `id` of `kind` into a still copy as it was last drawn, for a tame kept into a soul ball at its feet (x, y,
+   * z), whose body the snapshot soon drops. Refused, -1, where it was not drawn as that kind in the last GHOST_FRAMES
+   * frames or stood more than GHOST_NEAR metres from there, or where every copy is taken. Returns the copy's slot.
+   */
+  keepGhost(id: number, kind: number, x: number, y: number, z: number): number {
+    const g = this.gaits.get(id), c = this.creatures[kind];
+    if (!g || !c || g.kind !== kind || !g.shown || g.shownRigid || this.frame - g.shownFrame > GHOST_FRAMES) return -1;
+    if (Math.hypot(g.shownX - x, g.shownY - y, g.shownZ - z) > GHOST_NEAR) return -1;
+    const slot = this.ghosts.findIndex((h) => !h.live);
+    if (slot < 0) return -1;
+    const h = this.ghosts[slot]!, bones = c.anim.rig.bones;
+    if (!h.solved || h.solved.pos.length < bones * 3) h.solved = new Solved(bones);
+    h.solved.rot.set(g.shown.rot.subarray(0, bones * 4));
+    h.solved.pos.set(g.shown.pos.subarray(0, bones * 3));
+    h.live = true;
+    h.kind = kind;
+    h.x = g.shownX; h.y = g.shownY; h.z = g.shownZ; h.yaw = g.shownYaw; h.size = g.shownSize;
+    h.saddled = g.shownSaddled;
+    h.worn = g.shownWorn;
+    h.colors.set(g.shownColors);
+    return slot;
+  }
+
+  /** Lets the still copy in `slot` go. */
+  dropGhost(slot: number): void {
+    if (slot >= 0 && slot < GHOSTS) this.ghosts[slot]!.live = false;
+  }
+
+  /** The bones the still copies take a frame, which the bodies in view leave them. */
+  ghostBones(): number {
+    let n = 0;
+    for (const h of this.ghosts) if (h.live) n += this.creatures[h.kind]!.anim.rig.bones;
+    return n;
+  }
+
+  /**
+   * Draws the still copy in `slot` as the dead are drawn, with no id, digitizing as entry `digit` of `digits` (counting
+   * from 1, 0 for none) says. False where the frame has no room for it.
+   */
+  poseGhost(p: FramePacket, slot: number, digit: number): boolean {
+    const h = this.ghosts[slot];
+    const c = h?.live ? this.creatures[h.kind] : null;
+    if (!h || !c || !h.solved) return false;
+    this.packet = p;
+    const first = this.room(p, c.anim.rig.bones, h.worn >= 0 ? 2 : 1);
+    if (first < 0) return false;
+    const x = h.x - p.camX, y = h.y - p.camY, z = h.z - p.camZ;
+    writeBones(p.bones, first * BONE_FLOATS, h.solved, c.anim.rig.rest, null, x, y, z, h.yaw, h.size);
+    this.digitNext = digit;
+    const lod = h.saddled ? this.queueCreature(c, c.saddled, c.saddledError, first, x, y, z, h.colors, 0, 0, h.size, -1, false, 0, h.yaw) : this.queueCreature(c, c.mesh, c.error, first, x, y, z, h.colors, 0, 0, h.size, -1, false, 0, h.yaw);
+    if (h.worn >= 0) this.queueWorn(c, h.worn, lod, x, y, z, h.size, -1, h.colors, 0);
+    return true;
+  }
+
+  /**
+   * The note of body `id` holding a soul ball as it was posed this frame, into `out`; false where it was not. A body noted
+   * once is noted on while it is drawn, holding a ball or not, so a show sees its act end.
+   */
+  ballNote(id: number, out: BallNote): boolean {
+    for (let k = 0; k < BALL_NOTES; k++) if (this.balls[k]!.id === id && this.ballNoteAt(k, out)) return true;
+    return false;
+  }
+
+  /** Note `k` of the BALL_NOTES, into `out`, where it was made this frame. */
+  ballNoteAt(k: number, out: BallNote): boolean {
+    if (this.ballFrame[k] !== this.frame) return false;
+    const b = this.balls[k]!;
+    out.id = b.id; out.tick = b.tick; out.start = b.start; out.item = b.item; out.ball = b.ball;
+    for (let a = 0; a < 3; a++) {
+      out.feet[a] = b.feet[a]!;
+      out.palm[a] = b.palm[a]!;
+      out.look[a] = b.look[a]!;
+    }
+    return true;
+  }
+
+  /**
+   * Notes survivor `id` posed from `first` at (x, y, z) from the eye, facing `yaw`, holding `item` on `bone` or none, where
+   * that is a soul ball or the body was noted before: its act, its palm through its posed bone, and its look.
+   */
+  private noteBall(p: FramePacket, st: AnimState, tick: number, item: number, bone: number, rest: Float32Array, first: number, rigid: boolean, id: number, yaw: number, x: number, y: number, z: number): void {
+    const ball = bone >= 0 && this.reg.holdPose[item] === POSE_BALL;
+    let n = -1, old = -1;
+    for (let k = 0; k < BALL_NOTES - 1; k++) {
+      if (this.balls[k]!.id === id && this.ballFrame[k]! >= this.frame - 1) { n = k; break; }
+      if (old < 0 && this.ballFrame[k]! < this.frame - 1) old = k;
+    }
+    if (id === this.ownBodyId) n = BALL_NOTES - 1;
+    if (n < 0 && !ball) return;
+    if (n < 0) n = old;
+    if (n < 0) return;
+    const b = this.balls[n]!;
+    this.ballFrame[n] = this.frame;
+    b.id = id;
+    b.ball = ball;
+    b.item = item;
+    b.tick = ball ? castAt(st, tick) : -1;
+    b.start = st.actionStart;
+    b.feet[0] = x + p.camX; b.feet[1] = y + p.camY; b.feet[2] = z + p.camZ;
+    const pitch = (st.pitch / PITCH_STEPS) * (Math.PI / 2), level = Math.cos(pitch);
+    b.look[0] = Math.sin(yaw) * level; b.look[1] = Math.sin(pitch); b.look[2] = Math.cos(yaw) * level;
+    if (rigid || bone < 0) {
+      // On one bone the hand is not posed: about where it is held.
+      b.palm[0] = b.feet[0] + b.look[0] * 0.3; b.palm[1] = b.feet[1] + RIGID_PALM; b.palm[2] = b.feet[2] + b.look[2] * 0.3;
+      return;
+    }
+    // The held mesh's grip, its origin, goes through its bone from where the bone rests (holding).
+    const bones = p.bones, m = (first + bone) * BONE_FLOATS, vx = rest[bone * 3]!, vy = rest[bone * 3 + 1]!, vz = rest[bone * 3 + 2]!;
+    b.palm[0] = bones[m]! * vx + bones[m + 1]! * vy + bones[m + 2]! * vz + bones[m + 3]! + p.camX;
+    b.palm[1] = bones[m + 4]! * vx + bones[m + 5]! * vy + bones[m + 6]! * vz + bones[m + 7]! + p.camY;
+    b.palm[2] = bones[m + 8]! * vx + bones[m + 9]! * vy + bones[m + 10]! * vz + bones[m + 11]! + p.camZ;
   }
 
   /**
@@ -2296,7 +2470,10 @@ export class Characters {
       if (wings.left >= 0) this.queuePart(wings.left, tint, tintAt, B_PROP_L, unseen);
     }
     const inHand = gear && !wings && !impaled && vehicleSeat?.weapons !== false ? this.held[gear[gearAt + GEAR_HELD]!] : null;
-    if (inHand) this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen);
+    // A soul ball is out of the hand from its release to its catch: the show draws it (client/core/soul-show.ts).
+    const ball = inHand !== null && this.reg.holdPose[inHand.item] === POSE_BALL;
+    if (inHand && !(ball && castAway(st, tick))) this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen);
+    if (!unseen) this.noteBall(p, st, tick, inHand?.item ?? 0, ball ? inHand.bone : -1, set.rest, first, rigid, id, yaw, x, y, z);
     if (inHand && inHand.has !== 0 && !rigid) this.holding(p, inHand, st, tick, set.rest, first, id, own, unseen, x, y, z);
     return true;
   }
