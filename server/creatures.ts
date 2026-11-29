@@ -12,7 +12,7 @@ import { posedSubmerged } from "../shared/anim/breath.ts";
 import { TICK_DT, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
 import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, Body, JET_BOOTS, MF_DOWN, MF_NO_JUMP, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stanceEye, stepBody, stepOut, swimDepth, type MoveParams } from "../shared/sim/character.ts";
 import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_SWING, actionOut, stepAction } from "../shared/sim/weapon.ts";
-import { Behavior } from "./behavior.ts";
+import { Behavior, GOAL_NONE } from "./behavior.ts";
 import type { GameServer } from "./game.ts";
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_HELD, F_PLAYER, F_PROP, wider } from "../shared/sim/entities.ts";
 import { rollWild } from "../shared/sim/genome.ts";
@@ -55,6 +55,7 @@ export class Creatures {
   /** A body is about to leave the world: it is still whole when this is told. */
   readonly onRemove = new Signal<[e: number]>();
   /** A body was made for a creature's record, new or loaded. */
+  readonly onSpawn = new Signal<[e: number, rec: EntityRecord, why: string]>();
   readonly onAdopt = new Signal<[e: number, rec: EntityRecord]>();
   /** In chunks. */
   readonly wakeRadius: number;
@@ -84,6 +85,7 @@ export class Creatures {
   awake = new Int32Array(1024);
   /** By entity index, its place in `awake`, or -1. It grows with the entity store. */
   private awakeSlot: Int32Array;
+  private readonly travelling = new Set<number>();
   /** The slot being stepped, or -1 outside a step. Those above it have been stepped this tick and those below have not. */
   private cursor = -1;
   /** Players keeping each chunk awake. */
@@ -259,6 +261,7 @@ export class Creatures {
     const e = this.adopt(rec);
     // With no body it keeps no record. A record left behind would be saved, and be a creature at the next start.
     if (e < 0) this.records.delete(rec.pid);
+    else this.onSpawn.emit(e, rec, why);
     return e;
   }
 
@@ -298,6 +301,7 @@ export class Creatures {
 
   /** The caller deletes its record. */
   remove(e: number): void {
+    this.travelling.delete(e);
     this.onRemove.emit(e);
     // Its record goes with it, and may be dying: Survival is not told it left the water.
     this.wet[e] = 0;
@@ -305,6 +309,14 @@ export class Creatures {
     forgetYoungMove(this.world, e);
     this.records.entOf.delete(this.world.ents.pid[e]!);
     this.world.ents.destroy(e);
+  }
+
+  /** One creature keeps walking its route outside the chunks watched by players. */
+  keepMoving(e: number, on: boolean): void {
+    if (on) {
+      this.travelling.add(e);
+      this.wake(e);
+    } else if (this.travelling.delete(e)) this.relocated(e);
   }
 
   /** Wakes `e` if it is now in an awake chunk: one put there by something other than its own steps (Cast's stage walks a
@@ -371,7 +383,7 @@ export class Creatures {
       const flown = this.flight !== null ? this.flight.keysFor(e) : null;
       const combat = flown ? undefined : world.reg.combat[kind];
       // Once a second, an owned creature with no leader checks whether the entity its record says to follow is back in the world.
-      if (ents.team[e] !== 0 && mind.leader[e]! < 0 && (tick + e) % 30 === 0) this.relink(e);
+      if (ents.team[e] !== 0 && mind.goalPace[e] === GOAL_NONE && mind.leader[e]! < 0 && (tick + e) % 30 === 0) this.relink(e);
       if (this.still[kind]) {
         // A still kind only falls, if it was put down in the air.
         if ((ents.flags[e]! & F_GROUNDED) !== 0) continue;
@@ -713,6 +725,7 @@ export class Creatures {
   }
 
   private sleep(e: number): void {
+    if (this.travelling.has(e)) return;
     this.tactics.delete(e);
     let slot = this.awakeSlot[e]!;
     if (slot < 0) return;

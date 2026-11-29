@@ -1,0 +1,12 @@
+{
+  "sounds": {
+    "roar": {
+      "range": 35, "level": -19, "vary": 0.5,
+      "takes": [
+        { "file": "takes/bark-1.wav" },
+        { "file": "takes/bark-2.wav" },
+        { "file": "takes/bark-3.wav" }
+      ]
+    }
+  }
+}

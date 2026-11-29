@@ -348,7 +348,7 @@ export class Combat {
       return Math.hypot(marine.halfWidth + .5, reach + .5, h);
     });
     this.targetReach = Math.max(BODY_REACH + BODY_REACH_Y, ...this.vehicleReach,
-      ...reg.bodyHeight.map((h, kind) => Math.max(h * .5 + reg.bodyRadius[kind]!, ctx.world.anims[kind]?.rig.reach ?? 0)));
+      ...reg.bodyHeight.map((h, kind) => Math.max(h * .5 + reg.bodyRadius[kind]!, ctx.world.anims[kind]?.rig.reach ?? 0, ctx.world.anims[kind]?.puppy?.rig.reach ?? 0)));
     // A creature whose skeleton came with its model is hit on that rig's capsules, as posed.
     this.anims = ctx.world.anims;
     this.dose = reg.index.get("core:tranquilized") ?? 0;
@@ -868,11 +868,13 @@ export class Combat {
           if (spareTeam !== 0 && !world.trust.isTarget(spareTeam, ents.team[i]!)) continue;
           const kind = ents.kind[i]!;
           const h = reg.bodyHeight[kind]!;
-          const rig = this.anims[kind]?.rig;
+          const adult = this.anims[kind];
+          const size = adult?.puppy ? creatureSize(world, i) : 1;
+          const rig = adult?.atSize(size).rig;
           const car = reg.vehicle[kind];
           const bodyReach = car ? this.vehicleReach[kind]! : this.human[kind] ? BODY_REACH + BODY_REACH_Y : rig ? rig.reach + (kind === this.dodo ? Math.abs(rig.mid) : 0) : Math.max(BODY_REACH, h * .5 + reg.bodyRadius[kind]!);
           const px = ents.x[i]! - ox;
-          const py = ents.y[i]! + (car || this.human[kind] || kind === this.dodo ? 0 : rig ? rig.mid : h * .5) - oy;
+          const py = ents.y[i]! + (car || this.human[kind] || kind === this.dodo ? 0 : rig ? rig.mid * size : h * .5) - oy;
           const pz = ents.z[i]! - oz;
           const t = px * dx + py * dy + pz * dz;
           const off2 = px * px + py * py + pz * pz - t * t;
@@ -1140,10 +1142,11 @@ export class Combat {
         const fallen = past.react === REACT_CREATURE_DOWN ? this.downPose(i, Math.floor(tick)) : null;
         const size = fallen ? this.downSize(i, Math.floor(tick)) : world.ents.grown[i] !== 0
           ? youngScale(reg.birthScale[kind]!, world.ents.span[i]!, world.ents.grown[i]!, tick) : 1;
+        const anim = this.anims[kind]!.atSize(size);
         const zone =
           size === 1
-            ? rayCreature(this.anims[kind]!, st, tick, past.x, past.y, past.z, past.yaw, rx, ry, rz, ux, uy, uz, reach, this.contactPadding, world, 1, fallen)
-            : rayCreature(this.anims[kind]!, st, tick, past.x, past.y, past.z, past.yaw, past.x + (rx - past.x) / size, past.y + (ry - past.y) / size, past.z + (rz - past.z) / size, ux, uy, uz, reach / size, this.contactPadding / size, world, size, fallen);
+            ? rayCreature(anim, st, tick, past.x, past.y, past.z, past.yaw, rx, ry, rz, ux, uy, uz, reach, this.contactPadding, world, 1, fallen)
+            : rayCreature(anim, st, tick, past.x, past.y, past.z, past.yaw, past.x + (rx - past.x) / size, past.y + (ry - past.y) / size, past.z + (rz - past.z) / size, ux, uy, uz, reach / size, this.contactPadding / size, world, size, fallen);
         if (zone !== ZONE_NONE && zoneHit.t * size < reach) {
           this.t = zoneHit.t * size * scale;
           this.zone = zone;

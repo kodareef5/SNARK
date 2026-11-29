@@ -493,6 +493,9 @@ export class Prompts implements FramePart {
         if (r.grown[hit] !== 0) return `${r.name[hit]}  hatches in ${left}`;
         return this.dropPrompt(s, r, hit, reg.takeOnly[r.kind[hit]!] === 1);
       }
+      if (reg.ids[r.kind[hit]!] === "core:pitbull" && (r.cue[hit]! & CUE_OUT) === 0) {
+        return r.team[hit] === 0 ? "E  offer meat / pet the stray" : "E  greet / answer dog    F  inventory";
+      }
       if (r.team[hit] === 0 && r.grown[hit] !== 0) return `E  take the young ${speciesOf(reg, r.kind[hit]!)}`;
       // A small creature, wild or the tribe's, awake, is picked up. F still opens it.
       if (reg.carriable[r.kind[hit]!] === 1 && (r.team[hit] === 0 || (s.tribe.team !== 0 && r.team[hit] === s.tribe.team)) && (r.cue[hit]! & CUE_OUT) === 0) {

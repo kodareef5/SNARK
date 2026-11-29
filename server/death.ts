@@ -51,6 +51,7 @@ const DEATH_CACHE = event("death.cache");
 
 export class Death {
   count = 0;
+  onSurvivorCache: ((owner: EntityRecord, cachePid: number) => void) | null = null;
   /** Where a creature's body goes when it dies. Without it the creature leaves a cache of what it carried. */
   corpses: Corpses | null = null;
   private readonly ctx: DeathContext;
@@ -343,6 +344,7 @@ export class Death {
     if (rec.markers.length > MAX_MARKERS) rec.markers.shift();
     rec.markersVersion++;
     rec.dead = true;
+    this.onSurvivorCache?.(rec, cachePid);
     rec.held = -1;
     records.dirty.add(rec.pid);
     this.count++;

@@ -6,7 +6,7 @@ import type { ItemDef } from "../../../shared/content/defs.ts";
 import { CMD_STRUCT, MAX_NAME_BYTES, SESSION_CREATING, SESSION_DEAD, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_SEARCHED, RESULT_SHORT, RESULT_WAIT } from "../../../shared/net/protocol.ts";
 import type { StructureStore } from "../../../shared/world/structures.ts";
 import { FALL_MOST, Support } from "../../../shared/world/support.ts";
-import { NO_PIN, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf } from "../../../shared/world/upkeep.ts";
+import { NO_PIN, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_TRAVEL, STRUCT_DOG_HOME, STRUCT_TEK_DOOR, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf } from "../../../shared/world/upkeep.ts";
 import { fitBytes } from "./tame.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BAR, K_BUTTON, K_INPUT, K_PANEL, fitText, lineHeight, textWidth, type UiFrame } from "./nodes.ts";
@@ -37,7 +37,7 @@ export const KEY_STRUCT_NAME_INPUT = 2451;
 export const STRUCT_UNDO = 255;
 
 /** The actions a piece of `kind` lists, in order: digit n + 1 chooses the nth. */
-export function actionsOf(reg: Registry, kind: number): number[] {
+export function actionsOf(reg: Registry, kind: number, companion = false): number[] {
   const out = [STRUCT_PICKUP, STRUCT_REPAIR, STRUCT_DEMOLISH];
   const id = reg.ids[kind];
   if (id === "core:wall_tek") out.unshift(STRUCT_TEK_DOOR);
@@ -47,7 +47,11 @@ export function actionsOf(reg: Registry, kind: number): number[] {
   if (device) out.unshift(STRUCT_DEVICE);
   if (reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0 || device) out.push(STRUCT_LOCK, STRUCT_UNLOCK, STRUCT_PIN);
   if ((reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0) && reg.lights[kind] !== 0) out.push(STRUCT_LIGHT);
-  if (reg.isBed[kind] === 1) out.push(STRUCT_NAME, STRUCT_TRAVEL);
+  if (reg.isBed[kind] === 1) {
+    out.push(STRUCT_NAME, STRUCT_TRAVEL);
+    const def = reg.defs[kind];
+    if (companion && def?.type === "structure" && !def.once) out.push(STRUCT_DOG_HOME);
+  }
   else if (device) out.push(STRUCT_NAME);
   return out;
 }
@@ -404,7 +408,7 @@ export class StructMenu implements Screen {
       }
       return;
     }
-    this.actions = actionsOf(reg, kind);
+    this.actions = actionsOf(reg, kind, session.hasCompanion && t.owner[slot] === session.tribe.team);
     if (this.undoable) this.actions.push(STRUCT_UNDO);
     // Taking away a piece of the tribe's own: what it holds up is counted, and the app shows those pieces.
     const mine = session.tribe.team !== 0 && t.owner[slot] === session.tribe.team;
@@ -442,6 +446,7 @@ export class StructMenu implements Screen {
       [STRUCT_PIN]: ["Give it a PIN", "four digits let others in"],
       [STRUCT_LIGHT]: reg.burning[kind] === 1 ? ["Put it out", "what is half cooked starts again"] : ["Light it", "it burns what fuel lies on it"],
       [STRUCT_NAME]: ["Name it", "as its tribe sees it on the map"],
+      [STRUCT_DOG_HOME]: ["Set dog’s home", "your companion brings recovered gear here"],
       [STRUCT_TRAVEL]: ["Travel from it", "to another of your tribe's beds"],
       [STRUCT_UNDO]: ["Undo your last piece", ""],
       [STRUCT_DEVICE]: [reg.device[kind]?.use ?? "Use it", ""],

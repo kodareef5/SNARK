@@ -107,6 +107,8 @@ export class PathFinder {
    * still stops a way; at 0, such water stops a way, as it stops a walker's.
    */
   swim = 0;
+  /** A mover can leave hazardous ground out of this search. */
+  avoids: ((x: number, z: number) => boolean) | undefined;
   /** The last way found: `count` points in metres, the first where it began. */
   readonly x: number[] = [];
   readonly z: number[] = [];
@@ -160,6 +162,7 @@ export class PathFinder {
    * in it where the body floats, whatever is on the bed below.
    */
   private ground(x: number, z: number, r = this.body.radius): number {
+    if (this.avoids?.(x, z)) return GROUND_SOLID;
     const g = groundAt(this.world, this.body, x, z, r);
     if (g !== GROUND_WATER || this.swim <= 0) return g;
     const b = this.body, y = Math.max(groundUnder(this.world.hf, x, z, r), this.world.hf.waterAt(x, z) - swimDepth(b));

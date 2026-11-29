@@ -48,6 +48,7 @@ import { JET_BOOST, MODE_FLYER, MODE_SWIM, STANCE_CROUCH, STANCE_PRONE, STANCE_S
 import { Solved, boneToModel, solve, type Skeleton } from "../../../shared/anim/skeleton.ts";
 import { CreatureAnim, advanceCreature, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
+import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../../../shared/pitbull.ts";
 import { buildRig, buildRigs, type PlantLeg } from "../../../shared/anim/rigs.ts";
 import { fallenPose, blendFromFall } from "../../../shared/anim/human-fall.ts";
 import { BODY_REACH } from "../../../shared/anim/zones.ts";
@@ -570,10 +571,12 @@ export class Characters {
   private readonly kinds: (BodyKind | null)[];
   /** Per content index. Set for a species with a non-human skeleton whose rig and mesh are in the pack. */
   private readonly creatures: (Creature | null)[];
+  private readonly dogKind: number;
+  private readonly puppy: Creature | null;
   private groundWorld: CollisionWorld | null = null;
   /** What each kind of creature plays, by content index, which its dead are posed by too; and the kinds whose clips have not come. */
   readonly anims: (CreatureAnim | null)[];
-  private readonly waiting: number[];
+  private readonly waiting: { kind: number; body: Creature }[];
   private readonly rigs: readonly PackRig[];
   /** Per content index. */
   private readonly worn: (Worn | null)[];
@@ -900,6 +903,13 @@ export class Characters {
       const flatColors = d.class === "creature" && d.regions ? Uint8Array.from(d.regions, (r) => r?.colors[0]?.[0] ?? 0) : null;
       return { flatColors, heat: kindHeat(reg, i), wreck, wreckError: wreck >= 0 ? table.error[wreck]! : [], anim: speciesAnim(reg, i, rig), clips: table.skeletons.get(id) ?? -1, mesh, color: d.color, error: table.bodyError[mesh]!, saddled, saddledError: saddled >= 0 ? table.error[saddled]! : [], worn, vehicle: vehicleRig(reg.vehicle[i] ?? null, rig.names), wear: storiesOf(reg.vehicle[i] ?? null), oriented: new Solved(rig.bones) };
     });
+    this.dogKind = reg.index.get(PITBULL_BODY) ?? -1;
+    const dog = this.creatures[this.dogKind], pupRig = rigs.get(PITBULL_PUP), pupMesh = table.find(PITBULL_PUP);
+    this.puppy = dog && pupRig && pupMesh >= 0 && pack.header.rigs[table.rig[pupMesh]!]?.id === pupRig.id
+      ? { ...dog, mesh: pupMesh, anim: speciesAnim(reg, this.dogKind, pupRig), clips: table.skeletons.get(PITBULL_PUP) ?? -1,
+          error: table.bodyError[pupMesh]!, oriented: new Solved(pupRig.bones) }
+      : null;
+    if (dog && this.puppy) dog.anim.puppy = this.puppy.anim;
     this.kinds = reg.defs.map((d) => {
       if (d?.type !== "species" || d.skeleton !== HUMAN.id) return null;
       // A body for each sex. Where both are the same stand-in (a species with no art of its own) there is one body.
@@ -922,7 +932,8 @@ export class Characters {
       for (const m of set.beard) this.faces.wear(head, m, true);
     }
     this.anims = this.creatures.map((c) => c?.anim ?? null);
-    this.waiting = this.creatures.flatMap((c, kind) => (c && c.clips >= 0 ? [kind] : []));
+    this.waiting = this.creatures.flatMap((body, kind) => body && body.clips >= 0 ? [{ kind, body }] : []);
+    if (this.puppy && this.puppy.clips >= 0) this.waiting.push({ kind: this.dogKind, body: this.puppy });
     this.dead = new Corpses(this.anims, reg.birthScale, (kind) => survivorKind(reg, kind), (kind) => solidOf(reg, kind));
     const st = new AnimState();
     for (const stance of [STANCE_STAND, STANCE_CROUCH]) {
@@ -965,8 +976,13 @@ export class Characters {
   }
 
   /** What a creature of this kind plays, or null for a kind not drawn on a rig of its own. */
-  creature(kind: number): CreatureAnim | null {
-    return this.creatures[kind]?.anim ?? null;
+  private bodyAtSize(kind: number, size: number): Creature | null {
+    const adult = this.creatures[kind] ?? null;
+    return kind === this.dogKind ? pitbullForm(adult, this.puppy, size) : adult;
+  }
+
+  creature(kind: number, size = 1): CreatureAnim | null {
+    return this.bodyAtSize(kind, size)?.anim ?? null;
   }
 
   /** The current visible pose's gait, for effects to keep their origins and footfalls on the drawn body. */
@@ -1119,16 +1135,17 @@ export class Characters {
       if (legs) this.turnFeet(g, legs, yaw, tick, this.override?.id === id || creatureFootfallDomain(c.anim, st, tick) === FOOTFALL_NONE ? PLANT_DROP : st.speed > 0 ? PLANT_EASE : PLANT_HOLD);
     }
     const solved = this.kept(g, rig.bones);
+    const form = kind * 4 + (c === this.puppy ? 1 : 0);
     const aloft = st.mode === MODE_FLYER && !st.grounded;
     g.kind = kind;
     const over = this.override !== null && this.override.id === id ? this.override : null;
     if (over) {
-      if (this.due(g, kind * 4, id, distance, unseen, 0, true)) {
+      if (this.due(g, form, id, distance, unseen, 0, true)) {
         sampleClip(over.clip, over.frame, rig.a);
         solve(rig, rig.a, solved);
         conformCreature(rig, st, rig.a, solved, this.groundWorld, worldX, worldY, worldZ, yaw, size);
       }
-    } else if (this.due(g, kind * 4, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), always || this.springs.active(id))) {
+    } else if (this.due(g, form, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), always || this.springs.active(id))) {
       const springs = this.springs;
       poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, springs.active(id) ? (pose) => springs.apply(id, rig, pose, solved) : null);
       const legs = g.planted ? plantLegs(rig, rig.planted) : null;
@@ -1187,7 +1204,7 @@ export class Characters {
    * once, the first time it is asked for. A vehicle stands in its rest pose.
    */
   private standIn(kind: number, set: number, st: AnimState, seated: boolean, tick = 0, impaled = false, rider?: RiderFit, foot = -1, hand = -1, missingPanels = 0): StandIn {
-    const c = this.creatures[kind];
+    const c = kind === this.dogKind && set === 1 ? this.puppy : this.creatures[kind];
     // A survivor in a whole-body emote (sitting, lying, dancing) stands in at the middle of it.
     const emote = !c && !seated && !impaled ? emoteOf(st.emote) : null;
     if (st.emote !== 0 && !this.anim.emotes[st.emote]) this.wantEmotes();
@@ -1211,7 +1228,8 @@ export class Characters {
     const age = c && st.cue === CUE_TORPOR && !st.out && st.react !== REACT_CREATURE_DOWN ? (Math.floor(tick) - st.cueStart) & 255 : Infinity;
     const duration = c?.anim.torporOut?.frames ?? 30;
     const rising = age < duration ? 1 + Math.floor(age * 8 / duration) : 0;
-    const doing = c?.vehicle ? missingPanels : this.standState(st, seated, impaled, !c) | (rising << 10);
+    const sitting = kind === this.dogKind && st.rivalry && st.speed === 0;
+    const doing = c?.vehicle ? missingPanels : this.standState(st, seated, impaled, !c) | (rising << 10) | (sitting ? 1 << 14 : 0);
     const of = (this.standIns[kind * 2 + set] ??= []);
     // Content indices are 16-bit and seats at most 16: this numeric key stays exactly representable and bounded by content.
     const fitKey = this.standKey(kind, set, rider?.profile ?? 0, doing);
@@ -1224,6 +1242,7 @@ export class Characters {
     like.stance = st.stance;
     like.out = st.out || st.react === REACT_CREATURE_DOWN;
     like.held = st.held;
+    like.rivalry = sitting;
     if (rising) like.cue = CUE_TORPOR;
     if (!c) moving(like, doing >>> 10);
     let solved: Solved;
@@ -1350,10 +1369,10 @@ export class Characters {
    * The bones the pose a body would stand in takes, the first time this frame it is asked for, and 0 after: what a frame
    * short of bones keeps for those it leaves unposed (Scene). `seated` as add() is given a saddle seat.
    */
-  standInBones(kind: number, look: Uint8Array | null, lookAt: number, st: AnimState, seated: boolean, impaled = false, profile = 0, gear: Uint16Array | null = null, gearAt = 0, id = -1, tick = 0, missingPanels = 0): number {
+  standInBones(kind: number, look: Uint8Array | null, lookAt: number, st: AnimState, seated: boolean, impaled = false, profile = 0, gear: Uint16Array | null = null, gearAt = 0, id = -1, tick = 0, missingPanels = 0, size = 1): number {
     const k = this.kinds[kind];
     if (!k && !this.creatures[kind]) return 0;
-    const set = k ? this.setOf(k, look, lookAt) : 0;
+    const set = k ? this.setOf(k, look, lookAt) : this.puppy && this.bodyAtSize(kind, size) === this.puppy ? 1 : 0;
     // As add() draws it: a laid fall lying, a body toppled or getting up, or one down before its fall's checkpoint, on a
     // shared lying pose.
     const fall = k && !seated && !impaled ? this.dead.humans.of(id) : undefined;
@@ -1466,7 +1485,6 @@ export class Characters {
   }
 
   private addCreature(p: FramePacket, kind: number, c: Creature, x: number, y: number, z: number, yaw: number, st: AnimState, tick: number, colors: Uint8Array, colorAt: number, gear: Uint16Array | null, gearAt: number, id: number, size: number, rigid: boolean, unseen: boolean, vehicle: VehicleRenderPose | undefined, generation: number): boolean {
-    const rig = c.anim.rig;
     const down = st.react === REACT_CREATURE_DOWN;
     const fallen = down ? this.dead.humans.of(id) : undefined;
     if (fallen) {
@@ -1476,12 +1494,14 @@ export class Characters {
       yaw = fallen.yaw;
       size = fallen.size ?? size;
     }
+    if (kind === this.dogKind) c = pitbullForm(c, this.puppy, size);
+    const rig = c.anim.rig, set = c === this.puppy ? 1 : 0;
     // A saddle is drawn as the saddled model in place of the body, or else as its own mesh on the body's bones (D491).
     const saddle = gear ? gear[gearAt + GEAR_WORN]! : 0;
     const saddled = saddle !== 0 && this.saddle[saddle] === 1 && c.saddled >= 0;
     const worn = saddle === 0 || saddled ? -1 : (c.worn.get(saddle) ?? -1);
     this.packet = p;
-    const standing = rigid ? this.standIn(kind, 0, st, false, tick, false, undefined, -1, -1, vehicle?.missingPanels) : null;
+    const standing = rigid ? this.standIn(kind, set, st, false, tick, false, undefined, -1, -1, vehicle?.missingPanels) : null;
     const stand = standing ? this.standInAt(p, standing) : -1;
     const first = rigid && stand < 0 ? -1 : this.room(p, rigid ? 1 : rig.bones, worn >= 0 ? 2 : 1, !unseen);
     if (first < 0) {
@@ -1547,7 +1567,7 @@ export class Characters {
         solve(rig, rig.a, rig.solved, rig.rest, null, v.slideOffsets);
         this.fresh++;
       } else if (fallen) solved = fallen.solved;
-      else if (down) solved = this.standIn(kind, 0, st, false).solved;
+      else if (down) solved = this.standIn(kind, set, st, false).solved;
       else solved = this.creatureSolved(kind, c, id, x, y, z, yaw, st, tick, size, unseen);
       if (v) {
         this.turn(vehicle, yaw, vehicle?.pitch ?? 0, vehicle?.roll ?? 0, this.rotation);
@@ -1944,7 +1964,7 @@ export class Characters {
    */
   poseGhost(p: FramePacket, slot: number, digit: number): boolean {
     const h = this.ghosts[slot];
-    const c = h?.live ? this.creatures[h.kind] : null;
+    const c = h?.live ? this.bodyAtSize(h.kind, h.size) : null;
     if (!h || !c || !h.solved) return false;
     this.packet = p;
     const first = this.room(p, c.anim.rig.bones, h.worn >= 0 ? 2 : 1);
@@ -2032,7 +2052,7 @@ export class Characters {
     const list = this.dead.list;
     for (let i = 0; i < list.length; i++) {
       const d = list[i]!;
-      const c = this.creatures[d.kind]!;
+      const c = this.bodyAtSize(d.kind, d.size)!;
       const x = (d.drawn?.[0] ?? d.x) - cam.x;
       const y = (d.drawn?.[1] ?? d.y) - cam.y;
       const z = (d.drawn?.[2] ?? d.z) - cam.z;
@@ -2064,7 +2084,7 @@ export class Characters {
     const list = this.dead.list;
     for (let o = 0; o < count; o++) {
       const d = list[this.unseenDeadAt[this.unseenDeadOrder[o]! % UNSEEN_DEAD]!]!;
-      const c = this.creatures[d.kind]!;
+      const c = this.bodyAtSize(d.kind, d.size)!;
       const first = this.room(p, c.anim.rig.bones, 1, false);
       if (first < 0) continue;
       this.poseCorpse(p, d, c, first, (d.drawn?.[0] ?? d.x) - cam.x, (d.drawn?.[1] ?? d.y) - cam.y, (d.drawn?.[2] ?? d.z) - cam.z, true, 0);
@@ -2339,17 +2359,20 @@ export class Characters {
    */
   private takeClips(): void {
     let kept = 0;
-    for (const kind of this.waiting) {
-      const c = this.creatures[kind]!;
+    for (const entry of this.waiting) {
+      const { kind, body: c } = entry;
       const set = this.assets.clips(c.clips);
       if (!set) {
-        this.waiting[kept++] = kind;
+        this.waiting[kept++] = entry;
         continue;
       }
       const rig = buildRig(this.rigs.find((r) => r.id === c.anim.rig.id)!, set)!;
-      c.anim = this.anims[kind] = speciesAnim(this.reg, kind, rig);
+      c.anim = speciesAnim(this.reg, kind, rig);
+      if (c !== this.puppy) this.anims[kind] = c.anim;
+      const dog = this.creatures[this.dogKind];
+      if (kind === this.dogKind && dog && this.puppy) dog.anim.puppy = this.puppy.anim;
       c.clips = -1;
-      this.standIns[kind * 2] = [];
+      this.standIns[kind * 2 + (c === this.puppy ? 1 : 0)] = [];
       this.riderStandIns.clear();
       for (const id of this.gaits.keys()) {
         const gait = this.gaits.get(id)!;

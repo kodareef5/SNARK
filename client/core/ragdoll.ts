@@ -598,7 +598,7 @@ export class Corpses {
   /** A body first seen. It is a creature this client saw die if one like it, near it, was said to have died just now. */
   private meet(r: RemoteSample, i: number, tick: number, gaits: ReadonlyMap<number, Gait>, world: CollisionWorld): Corpse {
     const kind = r.kind[i]!;
-    const m = this.mortal[kind]!;
+    const m = this.mortal[kind]!.atSize(corpseSize(r.span[i]!));
     const rig = m.rig;
     // One still falling is where the sample has it, and lies where it lands.
     const falling = bodyFalls(r.anim[i]!);
@@ -669,7 +669,7 @@ export class Corpses {
   }
 
   private applyMotion(c: Corpse, motion: CorpseMotion, tick: number): void {
-    const checkpoint = decodeCorpseCheckpoint(motion.data), anim = this.mortal[c.kind]!;
+    const checkpoint = decodeCorpseCheckpoint(motion.data), anim = this.mortal[c.kind]!.atSize(c.size);
     if (!checkpoint || checkpoint.size !== c.size || checkpoint.out !== c.lying || checkpoint.air !== c.air || checkpoint.yaw !== c.yaw) return;
     if (checkpoint.awake && tick - motion.tick > CHECKPOINT_AGE) { this.needsCheckpoint.add(c.handle); return; }
     const r = layCorpse(anim, c.lying, c.air, checkpoint.x, checkpoint.y, checkpoint.z, c.yaw, c.size, c.solved, checkpoint.standing);
@@ -709,7 +709,7 @@ export class Corpses {
 
   /** The pose a body not watched is drawn in while it falls: the one its ragdoll will start from, or the one it lies in without. */
   private held(c: Corpse): void {
-    const m = this.mortal[c.kind]!;
+    const m = this.mortal[c.kind]!.atSize(c.size);
     if (c.rigid) { this.lie(c); return; }
     if (m.rig.ragdoll) limpPose(m, c.lying, c.air, c.solved, this.scratch(m.rig.bones));
     else this.lie(c);
@@ -717,7 +717,7 @@ export class Corpses {
 
   /** A rig without a ragdoll lies as its clip ends, or as it lay. */
   private lie(c: Corpse): void {
-    const m = this.mortal[c.kind]!;
+    const m = this.mortal[c.kind]!.atSize(c.size);
     const rig = m.rig;
     if (c.rigid) { const pose = this.posed(rig.bones); pose.rest(); solve(rig, pose, c.solved); return; }
     const clip = deathOf(m, c.air);
@@ -740,7 +740,7 @@ export class Corpses {
 
   /** The pose `frame` ticks into dying: the death clip, blended in from the last pose alive. Lying, or without a clip, that pose. */
   private dying(c: Corpse, frame: number, out: Pose): void {
-    const clip = deathOf(this.mortal[c.kind]!, c.air);
+    const clip = deathOf(this.mortal[c.kind]!.atSize(c.size), c.air);
     if (!clip || c.lying) {
       blendPose(out, c.alive!, c.alive!, 0);
       return;
@@ -751,7 +751,7 @@ export class Corpses {
 
   /** It goes limp at whole tick `at`. One this client did not see fall is laid to rest before it is drawn moving. */
   private goLimp(c: Corpse, at: number): void {
-    const m = this.mortal[c.kind]!;
+    const m = this.mortal[c.kind]!.atSize(c.size);
     c.limp = true;
     c.clock = at;
     if (c.rigid) { this.lie(c); return; }
@@ -778,7 +778,7 @@ export class Corpses {
   }
 
   private move(c: Corpse, world: CollisionWorld, tick: number): void {
-    const m = this.mortal[c.kind]!;
+    const m = this.mortal[c.kind]!.atSize(c.size);
     const rig = m.rig;
     if (!c.limp) {
       // Not watched, it is held as it goes limp until it lands, and is then laid to rest.

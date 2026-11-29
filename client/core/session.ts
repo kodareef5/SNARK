@@ -88,6 +88,7 @@ import {
   OWN_PROGRESSION,
   OWN_XP,
   OWN_WEIGHT,
+  OWN_COMPANION,
   OWN_STRUCTURES,
   OWN_RESPAWN,
   CHOOSE_ARRIVED,
@@ -855,6 +856,7 @@ export class ClientSession {
   /** The frames the server has defined to this session, for one this store let go with its last row and a row names again. */
   private readonly framesTold = new FramesTold();
   carryWeight: [number, number] | null = null;
+  hasCompanion = false;
   readonly progress = { xp: 0, level: 1, statPoints: 0, engramPoints: 0, engrams: [] as number[], jobs: [] as { item: number; left: number; doneAt: number }[], version: 0 };
   /** Resource nodes around the body, filled from the map minus those the server reports used up. */
   nodeField: NodeField | null = null;
@@ -2467,6 +2469,7 @@ export class ClientSession {
         }
       },
     });
+    ownKinds.add({ kind: OWN_COMPANION, read(s, r) { const has = r.bool(); if (!r.overflow) s.hasCompanion = has; } });
     ownKinds.add({
       kind: OWN_WEIGHT,
       read(s, r) {
@@ -2680,6 +2683,7 @@ export class ClientSession {
   private welcome(r: BitReader): void {
     // A new connection is told its weapons and warnings afresh, and only when it has some.
     this.arms.now = null; this.arms.warned = 0;
+    this.hasCompanion = false;
     this.motions.clear(); this.corpseMotions.clear(); this.corpseRetryAt = -TICK_RATE;
     const version = r.u32();
     const tick = r.u32();

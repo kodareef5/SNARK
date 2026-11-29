@@ -126,6 +126,17 @@ export class Breeding {
     for (const young of [...this.ctx.records.byPid.values()]) if (young.egg !== null && young.egg.carrier === rec.pid && young.pid !== rec.pid) this.discard(young);
   }
 
+  /** A newborn stray takes the same growth steps as a young animal born to a tame. */
+  newborn(rec: EntityRecord, e: number): void {
+    const { world, records, rules } = this.ctx;
+    rec.span = Math.max(GROWN, Math.ceil(world.reg.matureTicks[rec.kind]! / speed(rules.num("BabyMatureSpeedMultiplier"))));
+    rec.grown = world.tick + rec.span;
+    world.ents.setYoung(e, rec.span, rec.grown);
+    records.dirty.add(rec.pid);
+    this.ctx.refresh(rec);
+    this.next(rec);
+  }
+
   /** `rec` is back in the world from a soul ball: if it is growing, its next step is due again. */
   loosed(rec: EntityRecord): void {
     if (rec.grown !== 0 && rec.egg === null) this.next(rec);

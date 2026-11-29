@@ -13,7 +13,7 @@ import { BTN_BRAKE, BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, MF_OUT, MODE_FLY, MODE_FL
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_HELD, F_PLAYER, wider } from "../shared/sim/entities.ts";
 import { ACT_NONE } from "../shared/sim/weapon.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
-import { GROUND_FREE, PATH_FOUND, PATH_LEG, PATH_NONE, PATH_REACH, PATH_SHORT, ROUTE_MARGIN, PathFinder, groundAt, shapeStamp } from "../shared/world/path.ts";
+import { GROUND_FREE, GROUND_SOLID, PATH_FOUND, PATH_LEG, PATH_NONE, PATH_REACH, PATH_SHORT, ROUTE_MARGIN, PathFinder, groundAt, shapeStamp } from "../shared/world/path.ts";
 import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, rayHit } from "../shared/world/ray.ts";
 import { BodyGrid } from "./bodies.ts";
 import type { Decide } from "./decide/decide.ts";
@@ -495,6 +495,8 @@ export class Behavior {
   private readonly urgent = new Queue();
   private readonly later = new Queue();
   private readonly finder: PathFinder;
+  /** A careful ground mover avoids hazards on both its direct approach and its route. */
+  avoidsGround?: (e: number) => ((x: number, z: number) => boolean) | undefined;
   private searchGrowing = false;
   /** The creature whose search is under way, or -1, and the shape stamp of the search's grid when it began. */
   private searching = -1;
@@ -1246,6 +1248,10 @@ export class Behavior {
   private between(e: number, o: number): number {
     const ents = this.world.ents;
     return this.line(e, ents.x[o]!, ents.y[o]! + this.reg.bodyHeight[ents.kind[o]!]! * creatureSize(this.world, o) * 0.55, ents.z[o]!);
+  }
+
+  sees(e: number, o: number): boolean {
+    return this.between(e, o) === HIT_NONE;
   }
 
   /** What castWorld meets first on the line from the eye of `e` to (x, y, z), or at eye height when `y` is NaN. */
@@ -2101,7 +2107,7 @@ export class Behavior {
     if (this.way[e] !== WAY_STRAIGHT || this.asked[e] !== 0 || tick < this.askAfter[e]!) return false;
     const hit = o >= 0 ? this.between(e, o) : this.line(e, this.homeX[e]!, NaN, this.homeZ[e]!);
     if (hit === HIT_STRUCTURE || hit === HIT_NODE) return true;
-    if (!this.steers(e)) return false;
+    if (!this.steers(e) && !this.avoidsGround?.(e)) return false;
     const ents = this.world.ents;
     // One after a body tries only for water: in a wood its own body would graze a trunk every step.
     return o >= 0 ? !this.swathFree(e, ents.x[o]!, ents.z[o]!, true) : !this.swathFree(e, this.homeX[e]!, this.homeZ[e]!, false);
@@ -2164,10 +2170,10 @@ export class Behavior {
     if (!p) return true;
     const ents = this.world.ents, ex = ents.x[e]!, ez = ents.z[e]!, d = Math.hypot(x - ex, z - ez);
     const step = p.radius > SWATH_STEP ? p.radius : SWATH_STEP, far = (d < PATH_REACH ? d : PATH_REACH) - p.radius - step;
-    const hf = this.world.hf, deep = swimDepth(p, SWIM_SHARE);
+    const hf = this.world.hf, deep = swimDepth(p, SWIM_SHARE), avoids = this.avoidsGround?.(e);
     for (let t = step; t < far; t += step) {
       const px = ex + ((x - ex) * t) / d, pz = ez + ((z - ez) * t) / d;
-      if (wet ? hf.waterAt(px, pz) - groundUnder(hf, px, pz, p.radius) > deep : groundAt(this.world, p, px, pz) !== GROUND_FREE) return false;
+      if (avoids?.(px, pz) || (wet ? hf.waterAt(px, pz) - groundUnder(hf, px, pz, p.radius) > deep : groundAt(this.world, p, px, pz) !== GROUND_FREE)) return false;
     }
     return true;
   }
@@ -2187,6 +2193,23 @@ export class Behavior {
    * way yet, it stands rather than press into the wall. False when there is none.
    */
   private head(e: number, tick: number, gx: number, gz: number, blocked: boolean): boolean {
+    const moving = this.headWay(e, tick, gx, gz, blocked);
+    const avoids = this.avoidsGround?.(e);
+    if (moving && this.move[e] && avoids) {
+      const ents = this.world.ents, body = this.walker(e)!;
+      const a = this.look[e]! * Math.PI / 32768, lead = body.radius + 0.75;
+      const x = ents.x[e]! + Math.sin(a) * lead, z = ents.z[e]! + Math.cos(a) * lead;
+      const ground = groundAt(this.world, body, x, z);
+      const dangerous = (ground !== GROUND_FREE && ground !== GROUND_SOLID) || avoids(x, z);
+      if (dangerous && groundAt(this.world, body, ents.x[e]!, ents.z[e]!) === GROUND_FREE && !avoids(ents.x[e]!, ents.z[e]!)) {
+        this.move[e] = this.buttons[e] = 0;
+        this.ask(e, tick, ASK_NOW);
+      }
+    }
+    return moving;
+  }
+
+  private headWay(e: number, tick: number, gx: number, gz: number, blocked: boolean): boolean {
     if (this.way[e] === WAY_NONE) {
       if (tick < this.askAfter[e]! && !this.climbs(e, tick)) return false;
       this.way[e] = WAY_STRAIGHT;
@@ -2301,7 +2324,8 @@ export class Behavior {
     f.budget = this.rung[e]! >= 3 && this.game.lane.may() ? LONG_SEARCH : SEARCH_CELLS;
     // Where the decider steers, and on the patient rung, the search crosses water it would swim, priced at its walk over
     // its swim, never under dry ground's.
-    f.swim = (this.rung[e]! >= 3 || this.steers(e)) && p.swimSpeed > 0 ? Math.max(1, p.walkSpeed / p.swimSpeed) : 0;
+    f.avoids = this.avoidsGround?.(e);
+    f.swim = !f.avoids && (this.rung[e]! >= 3 || this.steers(e)) && p.swimSpeed > 0 ? Math.max(1, p.walkSpeed / p.swimSpeed) : 0;
     // The search freezes a slightly wider/taller footprint, capped at adult size. Its step capability and water
     // tolerance remain the young's actual ones: padding must not invent a climb or make deep water walkable.
     this.searchGrowing = ents.grown[e]! > this.world.tick;

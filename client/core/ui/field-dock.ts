@@ -6,7 +6,8 @@
 import { EMOTE_NUMBER } from "../../../shared/anim/emotes.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
-import { CMD_SELECT, CMD_USE } from "../../../shared/net/protocol.ts";
+import { DOG_HELP, DOG_RECALL, DOG_STATUS } from "../../../shared/pitbull.ts";
+import { CMD_COMPANION, CMD_SELECT, CMD_USE } from "../../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS, type Inventory } from "../../../shared/sim/items.ts";
 import { hotbarCell, hotbarLeft, hotbarTop } from "../hud/layout.ts";
 import { line, tile } from "./dock-visual.ts";
@@ -42,6 +43,7 @@ interface Leaf {
 }
 
 const press = (id: string, label: string, art: string, code: string): Leaf => ({ id, label, art, run: (c) => c.pressKey(code) });
+const dog = (id: string, label: string, action: number): Leaf => ({ id, label, art: "whistles", run: c => { c.session?.command(CMD_COMPANION, w => w.u8(action)); } });
 const page = (id: DockPage, label: string, art: string): Leaf => ({ id, label, art, page: id });
 /**
  * The touch sheet's glyphs these use, by number (touch-art.ts I_JUMP and the rest). Written out, as a value imported from
@@ -65,7 +67,7 @@ const OWN: Record<Exclude<DockPage, "emblem">, readonly Leaf[]> = {
     move("jump", "Jump", I_JUMP, "Space", true), move("crouch", "Crouch", I_CROUCH, "KeyC"), move("prone", "Lie prone", I_PRONE, "KeyX"),
     move("reload", "Reload", I_RELOAD, "KeyR"), move("melee", "Melee", I_MELEE, "KeyG"), move("view", "Change view", I_VIEW, "KeyV"),
   ],
-  whistles: [press("follow", "Follow", "follow", "KeyJ"), press("stay", "Stay", "stay", "KeyU"), press("attack-target", "Attack target", "attack-target", "Period")],
+  whistles: [press("follow", "Follow", "follow", "KeyJ"), press("stay", "Stay", "stay", "KeyU"), press("attack-target", "Attack target", "attack-target", "Period"), dog("dog-help", "Send dog for help", DOG_HELP), dog("dog-recall", "Call your dog", DOG_RECALL), dog("dog-status", "Find your dog", DOG_STATUS)],
   kit: [
     { id: "drink", label: "Drink", art: "drink" }, { id: "eat", label: "Eat berries", art: "eat" }, { id: "spyglass", label: "Equip spyglass", art: "spyglass" },
     { id: "controls", label: "Play controls", art: "settings", touchOnly: true, setting: true, run: (c) => { c.settings.playControls = !c.settings.playControls; c.settings.changed(); } },
@@ -81,6 +83,7 @@ const FAN: readonly Leaf[] = [page("moves", "Moves", "glyph-" + I_JUMP), OWN.act
 
 /** The desktop's hubs beside the hotbar, left then right, as leaves of the field menu or the action families. */
 const LEFT_HUBS = ["emblem", "bag", "craft"];
+const BASE_WHISTLES = OWN.whistles.filter(l => !l.id.startsWith("dog-"));
 const RIGHT_HUBS = ["whistles", "kit", "gestures"];
 
 /** The first slot of the stack each field kit leaf uses, or -1. */
@@ -156,6 +159,7 @@ export class FieldDock implements Screen {
   }
 
   private leaves(p: DockPage, c: ScreenCtx): readonly Leaf[] {
+    if (p === "whistles" && !c.session?.hasCompanion) return BASE_WHISTLES;
     if (p !== "emblem") return OWN[p];
     if (!this.menu) {
       const entries: (Leaf & DockEntry)[] = [RADIO];

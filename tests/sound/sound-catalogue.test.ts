@@ -2,11 +2,11 @@
 // voices, the producers of survivors, building and the world, the loops that fade, and the board's coverage.
 
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { VARIANTS, CUES, KEYS, candidates, cueFaults, cueKey, vehicleFamilies } from "../../shared/sound/cues.ts";
-import { AnimState } from "../../shared/anim/pose.ts";
+import { AnimState, CUE_ROAR } from "../../shared/anim/pose.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
 import { V_COUNT, Vitals } from "../../shared/sim/vitals.ts";
 import { buildProvingHeightfield } from "../../shared/world/proving.ts";
@@ -27,7 +27,9 @@ import { Sounds, type SoundView } from "../../client/core/sound/sounds.ts";
 import { WORLD_LOOPS, WorldSounds } from "../../client/core/sound/world.ts";
 import { SplashSounds } from "../../client/core/sound/splashes.ts";
 import { WaterHitRing } from "../../client/core/water-hits.ts";
-import { buildSounds, writeWav } from "../../tools/pack/sound.ts";
+import { soundsHeard } from "../../shared/sound/reach.ts";
+import { SOURCE } from "../../tools/art/source.ts";
+import { buildSounds, findSheets, writeWav } from "../../tools/pack/sound.ts";
 import { FakeNet } from "../fixtures/assetnet.ts";
 import { chirp } from "../fixtures/sounds.ts";
 import { coreRegistry } from "../fixtures/world.ts";
@@ -259,6 +261,42 @@ test("the world's bed follows the place and the clock: a beach by the sea, grass
   expect(on(12, 150, hf.heightAt(150, 300) + 1.6, 300)).toEqual(["bed/beach/day", "shore"]);
   expect(on(12, inland[0], hf.seaLevel - 2, inland[2])).toEqual(["underwater"]);
   expect(WORLD_LOOPS).toBeGreaterThan(10);
+});
+
+test("a fresh sound pack streams the pit bull's bark when its alert fires", () => {
+  const root = mkdtempSync(join(tmpdir(), "snark-pitbull-bark-"));
+  try {
+    const owner = "core:pitbull", id = owner + "/sound/roar";
+    const folder = "core/creatures/pitbull/sound";
+    cpSync(join(SOURCE, folder), join(root, folder), { recursive: true });
+    const ids = findSheets(root).flatMap(s => Object.keys(s.sheet.sounds).map(key => s.owner + "/sound/" + key));
+    const built = buildSounds(1, root, null, soundsHeard(ids, reg))!;
+    expect(built.sounds.map(s => s.id)).toEqual([id]);
+    expect(built.sounds[0]!.takes.length).toBeGreaterThan(1);
+    const net = new FakeNet([new Uint8Array(0), built.bytes], { latencyMs: 1, bytesPerSecond: 1e8 });
+    const sounds = new Sounds({ sounds: built.sounds }, net, reg, () => null);
+    const remote = new RemoteSample(), state = new AnimState(), emitted: number[] = [];
+    remote.count = 1;
+    remote.id[0] = 7;
+    remote.kind[0] = reg.index.get(owner)!;
+    const frame = (ms: number) => {
+      net.advance(ms);
+      sounds.library.begin(ms, sounds.packet);
+      sounds.creatures.update(remote, hf, 0, 0, 0, s => emitted.push(s), s => sounds.library.want(s, 1));
+      sounds.library.end(sounds.packet);
+    };
+    for (let ms = 10; ms <= 100; ms += 10) frame(ms);
+    expect(sounds.library.ready(0)).toBe(true);
+    expect(emitted).toEqual([]);
+    state.cue = CUE_ROAR;
+    state.cueStart = 8;
+    remote.cue[0] = state.packCue();
+    frame(110);
+    frame(120);
+    expect(emitted).toEqual([0]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("a creature's book holds the occasions of its class: a survivor's only its body's going down, and a vehicle has none", () => {
