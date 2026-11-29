@@ -209,7 +209,7 @@ export async function buildClient(opts: { stress?: boolean; quick?: boolean; dis
   const textures = await writeTextures(manifest, sources, "core", join(dist, "assets"));
   if (textures.raw > 0) {
     const { pictures, encoded, megapixels } = textures.report;
-    console.log(`textures     ${manifest.textures!.length} in ${TEXTURE_FORMATS.length} variants, ${textures.raw} bytes: ${encoded} of ${pictures} pictures encoded (${megapixels.toFixed(1)} megapixels), ${(performance.now() - t0).toFixed(0)} ms`);
+    console.log(`textures     ${manifest.textures!.length} in ${TEXTURE_FORMATS.length} variants, ${textures.raw} bytes: ${textures.report.taken ? `the last build's files, as every picture is what it was` : `${encoded} of ${pictures} pictures encoded (${megapixels.toFixed(1)} megapixels)`}, ${(performance.now() - t0).toFixed(0)} ms`);
   }
   t0 = performance.now();
   const first = await storeParts(split.files, manifest, { only: split.files.flatMap((f, i) => (f.role === "page" ? [] : [i])) });

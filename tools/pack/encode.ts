@@ -3,7 +3,7 @@
 // picture encoded is kept under .cache/ by what went into it, so a build encodes only what it has not seen before.
 
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -26,6 +26,12 @@ export interface TextureSource {
   top: number;
   /** Its pictures as RGBA8, smallest first, from one pixel across up to `top`: what materialMips makes, cut at `top`. Asked for once, when the build reaches the texture. */
   mips(): Uint8Array[];
+  /**
+   * What its pictures are made from, as a hash: the same hash is the same pictures. Cheap beside `mips`, which decodes
+   * them. Where every texture of a build has one, a build whose textures are all the last one's takes its files
+   * (writeTextures) and asks for no pictures.
+   */
+  key?(): string;
 }
 
 type BlockFormat = Exclude<TextureFormat, "rgba">;
@@ -143,6 +149,11 @@ export interface EncodeOptions {
    * its role's neutral in every texel a shader reads, which a material without that map is drawn with.
    */
   share?: boolean;
+  /**
+   * The folder a build's finished texture files are kept in (writeTextures), or null to keep none. Beside the
+   * pictures in the repo's own cache where neither is given; none where `cache` is given and this is not.
+   */
+  built?: string | null;
 }
 
 export interface EncodeReport {
@@ -151,6 +162,8 @@ export interface EncodeReport {
   encoded: number;
   /** Megapixels encoded. */
   megapixels: number;
+  /** The files are a build's before this one, kept whole: no picture was asked for (writeTextures). */
+  taken?: boolean;
 }
 
 /** One texture in each variant. */
@@ -325,6 +338,94 @@ function writeAt(fd: number, bytes: Uint8Array, at: number): void {
   for (let done = 0; done < bytes.length; ) done += writeSync(fd, bytes, done, bytes.length - done, at + done);
 }
 
+/** Raised when what a kept build holds, or how it is read back, changes. */
+const BUILT_VERSION = 1;
+/** Builds of one name whose texture files are kept: each is some gigabytes, shared with the build's own by hard link. */
+const BUILT_KEPT = 2;
+
+/** What a build's texture step made, beside its files: enough to list them in a manifest again. */
+interface Built {
+  files: { name: string; bytes: number; format: TextureFormat }[];
+  places: number[];
+  placed: PlacedTexture[][];
+  raw: number;
+  pictures: number;
+  stored: StoreReport;
+}
+
+let packing: string | undefined;
+
+/**
+ * Everything but the pictures that decides a texture file's bytes, as a hash: the runtime, the lockfile, and the text
+ * of this folder, of the pack's formats and of the folder that makes a material's pictures. Wider than it need be, so
+ * that a change to any of them makes the files again.
+ */
+function packingCode(): string {
+  if (packing !== undefined) return packing;
+  const h = createHash("sha256").update(Bun.version);
+  for (const dir of [import.meta.dir, resolve(import.meta.dir, "../../shared/pack"), resolve(import.meta.dir, "../art")]) {
+    for (const f of readdirSync(dir).filter((f) => f.endsWith(".ts")).sort()) h.update(f).update(readFileSync(join(dir, f)));
+  }
+  const lock = resolve(import.meta.dir, "../../bun.lock");
+  if (existsSync(lock)) h.update(readFileSync(lock));
+  return (packing = h.digest("hex"));
+}
+
+/** What a build's texture files are kept under, or null where a texture cannot say what it is made from. */
+function builtKey(name: string, all: readonly TextureSource[], alpha: ReadonlySet<string>): string | null {
+  if (!all.every((s) => s.key)) return null;
+  return sha(JSON.stringify([BUILT_VERSION, packingCode(), name, [...alpha].sort(), all.map((s) => [s.id, s.role, s.top, s.key!()])]));
+}
+
+/** `from` at `to`: the same file where the two are on one disk, a copy where not. */
+function place(from: string, to: string): void {
+  rmSync(to, { force: true });
+  try {
+    linkSync(from, to);
+  } catch {
+    copyFileSync(from, to);
+  }
+}
+
+/** Puts a kept build's files in `dir` and gives what it made, or null where it is not there whole. */
+function takeBuilt(kept: string, dir: string): Built | null {
+  try {
+    const made = JSON.parse(readFileSync(join(kept, "built.json"), "utf8")) as Built;
+    if (made.files.some((f) => statSync(join(kept, f.name)).size !== f.bytes)) return null;
+    for (const f of made.files) place(join(kept, f.name), join(dir, f.name));
+    // Used now: of a name's kept builds the one used longest ago gives way.
+    writeFileSync(join(kept, "used"), String(Date.now()));
+    return made;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the files a build wrote in `dir` under `key`, and drops what `name` kept beyond its newest. A build that cannot keep them is still a build. */
+function keepBuilt(root: string, name: string, key: string, dir: string, made: Built): void {
+  try {
+    const making = join(root, `${name}.${key}.${process.pid}.making`);
+    rmSync(making, { recursive: true, force: true });
+    mkdirSync(making, { recursive: true });
+    for (const f of made.files) place(join(dir, f.name), join(making, f.name));
+    writeFileSync(join(making, "built.json"), JSON.stringify(made));
+    writeFileSync(join(making, "used"), String(Date.now()));
+    rmSync(join(root, `${name}.${key}`), { recursive: true, force: true });
+    renameSync(making, join(root, `${name}.${key}`));
+    const used = (entry: string): number => {
+      try {
+        return statSync(join(root, entry, "used")).mtimeMs;
+      } catch {
+        return 0;
+      }
+    };
+    const mine = readdirSync(root).filter((e) => e.startsWith(`${name}.`) && !e.endsWith(".making")).sort((a, b) => used(b) - used(a));
+    for (const old of mine.slice(BUILT_KEPT)) rmSync(join(root, old), { recursive: true, force: true });
+  } catch {
+    // Nothing to do: the next build makes its files as this one did.
+  }
+}
+
 /**
  * The three texture files of buildTextures, stored as storeParts stores them, written to `dir`, named after their hash
  * as a build serves them, and listed so in the manifest. Each texture is stored as soon as it is encoded and written
@@ -336,6 +437,17 @@ export async function writeTextures(manifest: Manifest, sources: readonly Textur
   const { all, alpha } = buildOrder(manifest, sources);
   const stored: StoreReport = { parts: 0, deflated: 0, made: 0, raw: 0, stored: 0 };
   if (all.length === 0) return { raw: 0, report: { pictures: 0, encoded: 0, megapixels: 0 }, stored };
+  // Where every texture is made from what the last build's was, its files are this build's: no picture is decoded,
+  // hashed or stored again, which was four fifths of a build with nothing new in it.
+  const built = opts.built !== undefined ? opts.built : opts.cache === undefined ? join(TEXTURE_CACHE, "built") : null;
+  const safe = name.replace(/[^\w-]/g, "_");
+  const key = built ? builtKey(name, all, alpha) : null;
+  const had = key ? takeBuilt(join(built!, `${safe}.${key}`), dir) : null;
+  if (had) {
+    listTextures(manifest, all, had.places, had.placed, manifest.files.length);
+    for (const f of had.files) manifest.files.push({ name: f.name, bytes: f.bytes, role: "tex", format: f.format });
+    return { raw: had.raw, report: { pictures: had.pictures, encoded: 0, megapixels: 0, taken: true }, stored: { ...had.stored, made: 0 } };
+  }
   const store = new PartStore({ workers: opts.workers, cache: opts.parts });
   const files = TEXTURE_FORMATS.map((format) => {
     const path = join(dir, `${name}.tex.${format}.sntx`);
@@ -404,12 +516,16 @@ export async function writeTextures(manifest: Manifest, sources: readonly Textur
       file.fd = -1;
     }
     listTextures(manifest, all, places, files.map((f) => f.placed), manifest.files.length);
+    const written: Built["files"] = [];
     for (const file of files) {
       const named = `${name}.tex.${file.format}.${fileHash(file.path)}.sntx`;
       renameSync(file.path, join(dir, named));
       manifest.files.push({ name: named, bytes: file.at, role: "tex", format: file.format });
+      written.push({ name: named, bytes: file.at, format: file.format });
     }
-    return { raw: files.reduce((sum, f) => sum + f.raw, 0), report, stored };
+    const raw = files.reduce((sum, f) => sum + f.raw, 0);
+    if (key) keepBuilt(built!, safe, key, dir, { files: written, places, placed: files.map((f) => f.placed), raw, pictures: report.pictures, stored });
+    return { raw, report, stored };
   } finally {
     await writing.catch(() => undefined);
     for (const file of files) if (file.fd >= 0) closeSync(file.fd);

@@ -6,6 +6,7 @@ import { airMaterial, airTextures } from "../pack/air-support.ts";
 import { HAS_SURFACES, worldMaterials, worldSurfaceMeshes } from "../surfaces/build.ts";
 import { HAS_FACADES, facadeMaterials, facadeMeshes } from "../facade/build.ts";
 import { resolve } from "node:path";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MATERIAL_BLEND, MATERIAL_CUTOUT, MATERIAL_INDICATOR, MATERIAL_NIGHT, MATERIAL_SHADOWLESS, MATERIAL_TWO_SIDED, parsePack, type PackMaterial, type PackTexture } from "../../shared/pack/pack.ts";
@@ -190,6 +191,23 @@ function describeData(m: Material): Described {
   return { material, textures, maps: {}, flat: 0, faults: [] };
 }
 
+const pictureHash = new Map<string, string>();
+
+/**
+ * What one of a material's textures is made from, as a hash: its spec, the role and the size, and the bytes of every
+ * picture its spec names. The same hash is the same pictures (mipsOf), which a build keeps its texture files by
+ * (tools/pack/encode.ts writeTextures). A picture file is read once a build.
+ */
+export function materialKey(m: Material, role: TextureRole, top: number): string {
+  const h = createHash("sha256").update(JSON.stringify([m.spec, role, top]));
+  for (const [what, file] of Object.entries(pictureFiles(m)).sort(([a], [b]) => (a < b ? -1 : 1))) {
+    let own = pictureHash.get(file);
+    if (own === undefined) pictureHash.set(file, (own = existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "none"));
+    h.update(what).update(own);
+  }
+  return h.digest("hex");
+}
+
 /** The mips of one of a material's textures: RGBA8, smallest first, from one pixel across up to `top`. */
 export function mipsOf(m: Material, role: TextureRole, top: number): Uint8Array[] {
   if (m.spec.data) {
@@ -217,23 +235,25 @@ export async function gameTextures(source: string = SOURCE, landmark: string | n
       if (!m) throw new Error(`${asset.id}: its pack names the texture ${t.id}, which no material in its asset.ts has. Build it again`);
       const had = out.get(t.id);
       if (had && had.top !== t.top) throw new Error(`texture ${t.id} is ${had.top} pixels across in one pack and ${t.top} in ${asset.id}: assets that share a material give it one size`);
-      out.set(t.id, { id: t.id, role: t.role, top: t.top, mips: () => mipsOf(m, t.role, t.top) });
+      out.set(t.id, { id: t.id, role: t.role, top: t.top, mips: () => mipsOf(m, t.role, t.top), key: () => materialKey(m, t.role, t.top) });
     }
   }
-  if (resolve(source) === resolve(SOURCE) && landmark === null) for (const t of airTextures) out.set(t.id, { ...t, mips: () => mipsOf(airMaterial, t.role, t.top) });
+  if (resolve(source) === resolve(SOURCE) && landmark === null) for (const t of airTextures) out.set(t.id, { ...t, mips: () => mipsOf(airMaterial, t.role, t.top), key: () => materialKey(airMaterial, t.role, t.top) });
   if (landmark === null) for (const finish of turretFinishes(source)) {
-    for (const t of finish.textures) if (!out.has(t.id)) out.set(t.id, { ...t, mips: () => mipsOf(finish.get(), t.role, t.top) });
+    for (const t of finish.textures) if (!out.has(t.id)) out.set(t.id, {
+      ...t, mips: () => mipsOf(finish.get(), t.role, t.top), key: () => materialKey(finish.get(), t.role, t.top),
+    });
   }
   if (HAS_SURFACES && resolve(source) === resolve(SOURCE) && landmark === null) {
     let materials: Material[] | undefined;
     worldSurfaceMeshes().forEach((mesh, k) => {
-      for (const t of mesh.textures!) out.set(t.id, { id: t.id, role: t.role, top: t.top, mips: () => mipsOf((materials ??= worldMaterials())[k]!, t.role, t.top) });
+      for (const t of mesh.textures!) out.set(t.id, { id: t.id, role: t.role, top: t.top, mips: () => mipsOf((materials ??= worldMaterials())[k]!, t.role, t.top), key: () => materialKey((materials ??= worldMaterials())[k]!, t.role, t.top) });
     });
   }
   if (HAS_FACADES && resolve(source) === resolve(SOURCE) && landmark === null) {
     let materials: Material[] | undefined;
     facadeMeshes().forEach((mesh, k) => {
-      for (const t of mesh.textures!) out.set(t.id, { id: t.id, role: t.role, top: t.top, mips: () => mipsOf((materials ??= facadeMaterials())[k]!, t.role, t.top) });
+      for (const t of mesh.textures!) out.set(t.id, { id: t.id, role: t.role, top: t.top, mips: () => mipsOf((materials ??= facadeMaterials())[k]!, t.role, t.top), key: () => materialKey((materials ??= facadeMaterials())[k]!, t.role, t.top) });
     });
   }
   return [...out.values()];
