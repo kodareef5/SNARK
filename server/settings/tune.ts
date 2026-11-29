@@ -31,13 +31,14 @@ export const WEAPON_SETTINGS: readonly (readonly [setting: string, item: string,
 
 /** The turrets' rows, by the prefix each of their names takes and the structure each tunes (modules/turrets.ts). */
 export interface TurretRows { readonly damage: string; readonly rate: string; readonly rounds: string; readonly slots: string; readonly hp: string; readonly turn: string }
-const turretRows = (tier: TurretTier): TurretRows => {
-  const prefix = { auto: "AutoTurret", heavy: "HeavyTurret", tek: "TekTurret" }[tier];
-  return { damage: prefix + "Damage", rate: prefix + "ShotsPerSecond", rounds: prefix + "AmmoPerShot",
-    slots: prefix + "AmmoSlots", hp: prefix + "Health", turn: prefix + "TurnDegreesPerSecond" };
+/** Each tier's rows by name, written out: a setting that takes effect is found by its name where it is read. */
+const TIER_ROWS: Readonly<Record<TurretTier, TurretRows>> = {
+  auto: { damage: "AutoTurretDamage", rate: "AutoTurretShotsPerSecond", rounds: "AutoTurretAmmoPerShot", slots: "AutoTurretAmmoSlots", hp: "AutoTurretHealth", turn: "AutoTurretTurnDegreesPerSecond" },
+  heavy: { damage: "HeavyTurretDamage", rate: "HeavyTurretShotsPerSecond", rounds: "HeavyTurretAmmoPerShot", slots: "HeavyTurretAmmoSlots", hp: "HeavyTurretHealth", turn: "HeavyTurretTurnDegreesPerSecond" },
+  tek: { damage: "TekTurretDamage", rate: "TekTurretShotsPerSecond", rounds: "TekTurretAmmoPerShot", slots: "TekTurretAmmoSlots", hp: "TekTurretHealth", turn: "TekTurretTurnDegreesPerSecond" },
 };
-export const TURRET_KINDS: readonly (readonly [id: string, rows: TurretRows])[] =
-  TURRET_MODELS.map(m => [m.id, turretRows(m.tier)]);
+/** Every turret of the three styles takes its tier's rows. */
+export const TURRET_KINDS: readonly (readonly [id: string, rows: TurretRows])[] = TURRET_MODELS.map((m) => [m.id, TIER_ROWS[m.tier]]);
 /** The round a tek turret fires, and the shield generator in both its forms (modules/tekshield.ts). */
 const TEK_BOLT = "core:bolt_tek_turret";
 const SHIELD_GENERATORS = ["core:tek_shield", "core:tek_shield_on"];
