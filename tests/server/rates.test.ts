@@ -152,9 +152,9 @@ test("taming: nothing is tamed if the server says so, nor a kind it names; and a
   const told = ada.logVersion;
   const second = feed("raptor", 6);
   expect([second.team, second.tame !== null, second.tame!.by]).toEqual([0, true, 0]);
-  expect(notices(ada, told)).toEqual(["Your tribe has as many tamed creatures as it may (1)."]);
-  expect(h.host.taming.full(me.team)).toBe("Your tribe has as many tamed creatures as it may (1).");
-  expect(world(["MaxTamedDinos=0"]).h.host.taming.full(7)).toBe("This server has as many tamed creatures as it may (0).");
+  expect(notices(ada, told)).toEqual(["Your tribe has 1 of 1 tamed creatures."]);
+  expect(h.host.taming.full(me.team)).toBe("Your tribe has 1 of 1 tamed creatures.");
+  expect(world(["MaxTamedDinos=0"]).h.host.taming.full(7)).toBe("This server has 0 of 0 tamed creatures.");
   expect(world().h.host.taming.full(7)).toBe("");
 });
 
@@ -224,7 +224,7 @@ test("riding and breeding are switched off by the server, breeding also for a ki
   const told = ada.logVersion;
   h.say(ada, `tp ${at.x.toFixed(3)} ${at.z.toFixed(3)}`);
   expect([press(h, ada, e, 0.08), baby.team]).toEqual([RESULT_FULL, 0]);
-  expect(notices(ada, told)).toEqual(["Your tribe has as many tamed creatures as it may (2)."]);
+  expect(notices(ada, told)).toEqual(["Your tribe has 2 of 2 tamed creatures."]);
   void f;
   void me;
 });

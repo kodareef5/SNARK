@@ -27,6 +27,7 @@ import type { Lists } from "./settings/lists.ts";
 import type { Survival } from "./survival.ts";
 import type { Tribes } from "./tribes.ts";
 import type { ServerWorld } from "./world.ts";
+import type { TameLimits } from "./tame-limits.ts";
 import { event } from "./events/bus.ts";
 import { castBeast } from "./cast/mark.ts";
 import { HIT_NONE, castWorld } from "../shared/world/ray.ts";
@@ -39,6 +40,7 @@ const NAME_SET = event("name.set");
 const ATTACK_REACH = 100;
 
 export interface TamingContext {
+  readonly limits: TameLimits;
   readonly world: ServerWorld;
   readonly game: GameServer;
   readonly records: Records;
@@ -94,6 +96,7 @@ export interface Subject {
 const NO_BREEDING = { mating: false, female: false, stage: 3, maturity: 1, mate: 0, wait: 0 };
 
 export class Taming {
+  readonly limits: TameLimits;
   /** Counters. `lost` is tames lost to waking. `bites` are pieces eaten during a tame, `meals` pieces an owned creature ate. */
   tamed = 0;
   bites = 0;
@@ -102,7 +105,7 @@ export class Taming {
   orders = 0;
   meals = 0;
   /** Breeding hooks. `onMate` gets ORDER_MATE or ORDER_UNMATE and returns a RESULT code. `bred` fills a Subject's breeding fields. */
-  onMate: ((rec: EntityRecord, what: number) => number) | null = null;
+  onMate: ((rec: EntityRecord, what: number, by: number) => number) | null = null;
   bred: ((rec: EntityRecord) => typeof NO_BREEDING) | null = null;
   /** Whether anyone sits on creature `e` or is getting on or off it, steering or not (server/riding.ts). */
   ridden: ((e: number) => boolean) | null = null;
@@ -122,6 +125,7 @@ export class Taming {
 
   constructor(ctx: TamingContext, seed: number) {
     this.ctx = ctx;
+    this.limits = ctx.limits;
     this.deadline = ctx.deadlines.kind("tame", (a, stamp) => this.due(a, stamp));
     this.rng = new Rng(seed);
     this.drugged = ctx.world.reg.index.get("core:drugged") ?? 0;
@@ -343,7 +347,7 @@ export class Taming {
       return;
     }
     // The tribe or the server is at its tame limit, so it waits the same way until someone opens it again.
-    const full = this.full(owner.team);
+    const full = this.full(owner.team, rec);
     if (full !== "") {
       tame.by = 0;
       tame.due = 0;
@@ -362,39 +366,32 @@ export class Taming {
         if (g.wild[s]! < POINT_CAP) g.wild[s]!++;
       }
     }
-    this.give(rec, owner, te);
+    const refused = this.join(rec, owner, te, "fed");
+    if (refused) this.ctx.onNotice?.(owner.pid, refused);
   }
 
   count(team: number): { all: number; ours: number } {
-    const reg = this.ctx.world.reg;
-    let all = 0;
-    let ours = 0;
-    for (const r of this.ctx.records.byPid.values()) {
-      // One kept in a soul ball is not counted until it is loosed, as ARK counts none in a cryopod (server/balls.ts).
-      if (r.team === 0 || r.keyHash !== null || r.egg !== null || r.dead || r.stored !== 0 || reg.defs[r.kind]?.type !== "species" || !r.vitals) continue;
-      all++;
-      if (r.team === team) ours++;
-    }
-    return { all, ours };
+    return this.limits.count(team);
   }
 
   /** Returns why `team` may have no more tamed creatures, or "" if it may. */
-  full(team: number): string {
-    const rules = this.ctx.rules;
-    const most = rules.num("MaxTamedDinos");
-    const each = rules.num("MaxPersonalTamedDinos");
-    const n = this.count(team);
-    if (n.all >= most) return `This server has as many tamed creatures as it may (${most}).`;
-    if (each > 0 && n.ours >= each) return `Your tribe has as many tamed creatures as it may (${each}).`;
-    return "";
+  full(team: number, rec?: EntityRecord): string {
+    return this.limits.full(team, rec);
   }
 
-  /**
-   * `rec` joins `owner`'s team with effectiveness `te` (0 to 1), and wakes. Its levels are left alone, so the caller adds
-   * any it earned. `how` is "fed" for a tame that was earned and "forced" for an admin's. False if a module refused it:
-   * the taming is then lost, and the owner is told why.
-   */
+  /** Gives a creature to its owner and tells the owner if it cannot join. */
   give(rec: EntityRecord, owner: EntityRecord, te: number, how = "fed"): boolean {
+    const refused = this.tryGive(rec, owner, te, how);
+    if (refused) this.ctx.onNotice?.(owner.pid, refused);
+    return refused === "";
+  }
+
+  /** A command can return the reason to its caller. */
+  tryGive(rec: EntityRecord, owner: EntityRecord, te: number, how = "fed"): string {
+    return this.full(owner.team, rec) || this.join(rec, owner, te, how);
+  }
+
+  private join(rec: EntityRecord, owner: EntityRecord, te: number, how: string): string {
     const { world, records, survival, game } = this.ctx;
     const g = rec.genome;
     const told = { pid: rec.pid, kind: world.reg.ids[rec.kind]!, level: g ? g.level : 1, byPid: owner.pid, team: owner.team, how };
@@ -403,13 +400,13 @@ export class Taming {
     if (refused !== "") {
       rec.tame = null;
       records.dirty.add(rec.pid);
-      this.ctx.onNotice?.(owner.pid, refused);
-      return false;
+      return refused;
     }
     rec.tame = null;
     // Older saves can hold experience from a wild kill.
     if (rec.team === 0) rec.xp = 0;
     rec.te = te;
+    if (rec.team !== owner.team) this.limits.admitted(rec);
     rec.team = owner.team;
     this.lying.delete(rec.pid);
     this.held.delete(rec.pid);
@@ -434,7 +431,7 @@ export class Taming {
       game.endOwn(to);
     }
     game.bus.after(TAME_DONE, { ...told, te });
-    return true;
+    return "";
   }
 
   /**
@@ -549,7 +546,7 @@ export class Taming {
         rec.saddle = 0;
         this.ctx.refresh(rec);
       } else if (mate) {
-        const done = this.onMate ? this.onMate(rec, what) : RESULT_INVALID;
+        const done = this.onMate ? this.onMate(rec, what, me.pid) : RESULT_INVALID;
         if (done !== RESULT_OK) return done;
       } else if (course) {
         // A ridden creature goes where its rider takes it.

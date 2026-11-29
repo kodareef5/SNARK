@@ -5,6 +5,7 @@
 // survivor looks. A full ball's spoil clock is its charge: run out, or the ball lost any other way, the tame is gone too.
 
 import { rebaseTicks } from "./persist/codec.ts";
+import { TICK_RATE } from "../shared/coords.ts";
 import { CUE_LAND } from "../shared/anim/pose.ts";
 import { EVENT_BALL, OWN_KEPT, S_EVENT } from "../shared/net/protocol.ts";
 import { BALL_RELEASE, BALL_SHUT, KEEP_REACH, LOOSE_REACH } from "../shared/sim/balls.ts";
@@ -123,6 +124,8 @@ export class Balls {
   private readonly dir = [0, 0, 0];
   /** Tames loosed whose landing is still to come: the record, its body, and the tick it lands. */
   private readonly landing: { pid: number; e: number; at: number }[] = [];
+  /** Kept tames whose ball was missing from the save and whose tribe still needs room. */
+  private readonly missingBall = new Set<number>();
 
   constructor(ctx: BallsContext) {
     this.ctx = ctx;
@@ -218,6 +221,7 @@ export class Balls {
     survival.forget(rec.pid);
     rec.flying = false;
     rec.stored = tick;
+    this.ctx.taming.limits.clearMark(rec);
     this.ctx.records.dirty.add(rec.pid);
     this.show(true, false, by, body, rec.kind, x, y, z);
     return cargo;
@@ -271,7 +275,7 @@ export class Balls {
       this.mended++;
       return "";
     }
-    const limit = taming.full(me.team);
+    const limit = taming.full(me.team, rec);
     if (limit !== "") return limit;
     if (ents.room < STORE_RESERVE) return NO_BODY;
     const p = reg.tamedMove[rec.kind] ?? reg.move[rec.kind];
@@ -312,7 +316,7 @@ export class Balls {
       rec.follow = 0;
       ents.setTeam(e, rec.team);
     }
-    records.dirty.add(rec.pid);
+    taming.limits.admitted(rec);
     buffs.restore(rec, false);
     breeding.loosed(rec);
     taming.meal(rec);
@@ -340,6 +344,18 @@ export class Balls {
   /** Each tick: a loosed tame whose landing is due plays it, if its body is still there, awake and on the ground. */
   step(tick: number): void {
     const { world, records, creatures, buffs } = this.ctx;
+    if (this.missingBall.size && tick % (60 * TICK_RATE) === 0) {
+      for (const pid of this.missingBall) {
+        const rec = records.byPid.get(pid);
+        if (rec?.stored) {
+          if (!this.recover(rec)) continue;
+          buffs.restore(rec, false);
+          this.ctx.breeding.loosed(rec);
+          this.ctx.taming.meal(rec);
+        }
+        this.missingBall.delete(pid);
+      }
+    }
     const ents = world.ents;
     for (let i = this.landing.length - 1; i >= 0; i--) {
       const l = this.landing[i]!;
@@ -403,14 +419,9 @@ export class Balls {
     if (team !== 0) this.ctx.tell(team, `${what} was lost with the soul ball that held it.`);
   }
 
-  /**
-   * Call after a load, once every body is back and before anything else resumes. Each full ball must name one kept tame
-   * that no other names, and each kept tame must be named by a ball. A ball that names none becomes an empty one. A kept
-   * tame no ball names is set back in the world where it was kept, since nothing else could ever loose it: it is then a
-   * tame with a body, whose meals, growth and buffs the modules that resume after this take up as they do any other's.
-   */
+  /** Repairs broken ball references after a load. A tame missing its ball returns where it was kept once it fits the limits. */
   resume(): void {
-    const { world, records, items, creatures } = this.ctx;
+    const { world, records, items } = this.ctx;
     const reg = world.reg;
     const named = new Set<number>();
     for (const rec of [...records.byPid.values()]) {
@@ -432,12 +443,19 @@ export class Balls {
     }
     for (const rec of [...records.byPid.values()]) {
       if (rec.stored === 0 || named.has(rec.pid)) continue;
-      const p = reg.tamedMove[rec.kind] ?? reg.move[rec.kind];
-      rebaseTicks(rec, Math.max(0, world.tick - rec.stored));
-      rec.stored = 0;
-      records.dirty.add(rec.pid);
-      this.mended++;
-      if (records.entOf.has(rec.pid) || !p) continue;
+      if (!this.recover(rec)) this.missingBall.add(rec.pid);
+    }
+  }
+
+  private recover(rec: EntityRecord): boolean {
+    const { world, records, creatures, taming } = this.ctx;
+    if (taming.full(rec.team, rec)) return false;
+    const p = world.reg.tamedMove[rec.kind] ?? world.reg.move[rec.kind];
+    rebaseTicks(rec, Math.max(0, world.tick - rec.stored));
+    rec.stored = 0;
+    taming.limits.admitted(rec);
+    this.mended++;
+    if (!records.entOf.has(rec.pid) && p) {
       if (freePlace(world, rec.x, rec.y, rec.z, p.radius, p.height, rec.team, p.stepUp, p.slopeCos)) {
         rec.x = freeAt.x;
         rec.y = freeAt.y;
@@ -446,6 +464,7 @@ export class Balls {
       const e = creatures.adopt(rec);
       if (e >= 0) this.ctx.attach(rec, e);
     }
+    return true;
   }
 }
 

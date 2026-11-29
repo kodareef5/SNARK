@@ -154,7 +154,7 @@ test("loosed, it is the tribe's and saddled, and counts against the tame limit",
   h.run(300);
   const from = s.logVersion;
   expect(loose(h, s, pilot, second, 1)).toBe(-1);
-  expect(notices(s, from)).toEqual(["Your tribe has as many tamed creatures as it may (1)."]);
+  expect(notices(s, from)).toEqual(["Your tribe has 1 of 1 tamed creatures."]);
   expect([second.stored > 0, inv().refOf(hotbar + 1), h.host.items.audit()]).toEqual([true, second.pid, []]);
   h.host.shutdown();
 });

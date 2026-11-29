@@ -533,7 +533,7 @@ test("whoever looses it has it; and a tribe's limit is met when a tame comes out
   h.run(200);
   let from = ada.logVersion;
   click(h, pilot);
-  expect(notices(ada, from)).toEqual(["Your tribe has as many tamed creatures as it may (1)."]);
+  expect(notices(ada, from)).toEqual(["Your tribe has 1 of 1 tamed creatures."]);
   expect([rec.stored > 0, h.host.records.entOf.has(rec.pid), h.host.items.inv(me).item[slot], h.host.items.inv(me).refOf(slot), h.host.balls.loosed]).toEqual([true, false, FULL, rec.pid, 0]);
 
   // Bob, of another tribe, is handed the full ball, and looses it: it is his.
@@ -714,7 +714,7 @@ test("a full ball on a survivor who dies lies in her cache with its tame in it, 
   h.host.shutdown();
 });
 
-test("a load puts right a full ball that names no kept tame, and a kept tame no ball names: an empty ball, and the tame back where it was kept", () => {
+test("a tame missing its ball after a restart waits for room to return", () => {
   const dbPath = join(dir, "mended.db");
   let { h, ada, at, me, pilot } = pen({ dbPath });
   const { e, rec } = tame(h, me, at.x, at.z + 3);
@@ -726,6 +726,7 @@ test("a load puts right a full ball that names no kept tame, and a kept tame no 
   // As if a save had been cut between the two: the ball names nothing.
   h.host.items.inv(me).setRef(slot, 0);
   h.host.records.dirty.add(me.pid);
+  expect(h.host.setSetting("MaxTamedDinos", "0")).toBe("");
   h.run(500);
   h.host.shutdown();
 
@@ -734,6 +735,10 @@ test("a load puts right a full ball that names no kept tame, and a kept tame no 
   h.run(1000);
   const again = h.host.records.byPid.get(rec.pid)!;
   const inv = h.host.items.inv(h.host.records.byPid.get(me.pid)!);
+  expect([inv.item[slot], again.stored > 0, h.host.records.entOf.has(rec.pid)]).toEqual([BALL, true, false]);
+  expect(h.host.setSetting("MaxTamedDinos", "1")).toBe("");
+  h.world.tick = Math.ceil((h.world.tick + 1) / (60 * TICK_RATE)) * 60 * TICK_RATE - 1;
+  h.run(100);
   const body = h.host.records.entOf.get(rec.pid)!;
   // The ball is an empty one, and the tame stands where it was kept: nothing is lost and nothing is doubled.
   expect([inv.item[slot], inv.refOf(slot), again.stored, body >= 0, h.host.balls.mended, h.host.items.audit()]).toEqual([BALL, 0, 0, true, 2, []]);

@@ -5,8 +5,8 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 792 of them: 436 take effect,
-166 wait for a feature that is not built yet, and 190 have no meaning in this
+is listed here, 793 of them: 443 take effect,
+160 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
 
@@ -56,7 +56,11 @@ the admin's settings page may change a setting without a restart.
 | `OxygenSwimSpeedStatMultiplier` | 1 | Swimming speed gained by each level of oxygen. Higher is more. | yes |
 | `StructurePreventResourceRadiusMultiplier` | 1 | How far from a foundation or pillar nodes will not grow back. Higher is further. | yes |
 | `MaxTamedDinos` | 5000 | Tamed creatures the whole server may hold. | yes |
-| `MaxPersonalTamedDinos` | 0 | Tamed creatures one tribe may hold. 0 is no limit. *Official servers use 500 in PvE and 300 in PvP.* | yes |
+| `MaxPersonalTamedDinos` | 500 | Tamed creatures one tribe may hold. Official PvE servers use 500 and official PvP servers use 300. Zero lifts the tribe limit. | yes |
+| `PersonalTamedDinosSaddleStructureCost` | 0 | Extra places a tame carrying a built platform uses against tame limits. | yes |
+| `MaxTamedDinos_SoftTameLimit` | 5000 | The server marks the newest tames above this limit and warns their owners. | yes |
+| `MaxTamedDinos_SoftTameLimit_CountdownForDeletionDuration` | 604800 | Seconds a tame may stay marked before the server can remove it. | yes |
+| `DestroyTamesOverTheSoftTameLimit` | False | Remove marked tames once their countdown ends. | yes |
 | `EnableCryoSicknessPVE` | False | On PvE, a tame loosed from a soul ball within five minutes of the last is knocked out and takes ten times the harm, as it always is on PvP. | yes |
 | `DisableStructureDecayPvE` | False | Nothing built decays. | yes |
 | `PvEStructureDecayPeriodMultiplier` | 1 | Time before something built that its tribe has not come near decays. Higher is longer. *Applies in PvP too when decay is on there, despite the name.* | yes |
@@ -67,12 +71,14 @@ the admin's settings page may change a setting without a restart.
 | `StructurePickupTimeAfterPlacement` | 30 | Seconds after it is set down that a piece may be taken back. | yes |
 | `ForceAllStructureLocking` | False | Everything that can be locked is locked when it is built. | yes |
 | `PreventOutOfTribePinCodeUse` | False | A PIN opens nothing for those outside the tribe. | yes |
-| `TheMaxStructuresInRange` | 10500 | The most things built within about 100 m of each other, whoever built them. 0 is no limit. *ARK's distance is fixed and unpublished. Here it is the 16 m squares whose middle is within 96 m.* | yes |
+| `TheMaxStructuresInRange` | 10500 | Up to 10,500 pieces by default across all tribes within about 96 m. The count covers 16 m squares whose middles lie within 96 m of the new piece's square. 0 turns this limit off. *ARK's distance is fixed and unpublished.* | yes |
 | `MaxPlansPerTribe` | 4 | Plans a tribe may have standing at once: templates set down with the template hammer and not yet built. *Ours. ARK's Template Hammer has no such limit that its pages give.* | yes |
 | `MaxPlanPieces` | 2000 | The most pieces one plan may have. *Ours. A template holds 2,000 at most, as ARK's does.* | yes |
 | `MaxPlansPerChunk` | 8 | Plans that may stand in one 64 m square of the map, whoever set them down. *Ours.* | yes |
 | `PlanPasteCooldown` | 10 | Seconds a tribe waits between setting down two plans. *Ours.* | yes |
 | `PlanExpiryHours` | 24 | Hours a plan stands after the last piece of it was built. 0 is for good. *Ours. Real hours, while the server runs.* | yes |
+| `MaxStructuresInSmallRadius` | 40 | By default you can build up to 40 pieces within 2.25 m of the new piece. It counts each built piece owned by your tribe or by nobody, even on the same base. RadiusStructuresInSmallRadius sets the distance. 0 turns this limit off. *Official servers use 40.* | yes |
+| `RadiusStructuresInSmallRadius` | 225 | The small-radius limit measures between the middles of pieces in any direction. It rounds to the nearest centimetre. The default of 225 cm gives 2.25 m. 0 turns this limit off. *Official servers use 225.* | yes |
 | `PvEAllowStructuresAtSupplyDrops` | False | On a PvE server, building within 30 m of a place the drop book lands drops at. | yes |
 | `AllowCrateSpawnsOnTopOfStructures` | False | Supply drops may land on what a tribe built, and near it: a floor there counts as ground, and the drop book's distance from a base is not asked. | yes |
 | `serverPVE` | False | Survivors, their tames and what they build cannot be harmed by other tribes. What is built decays when its tribe stays away. | yes |
@@ -148,6 +154,7 @@ the admin's settings page may change a setting without a restart.
 | `BackupKeepHours` | 0 | Keep the newest backup in each of this many hours with backups. 0 turns off hourly retention. *Takes effect at the next backup.* | yes |
 | `BackupMaxGigabytes` | 0 | Disk limit for one world's backups in GiB. 0 leaves retention to the copy counts. When backups exceed this limit the oldest hourly copies go first, then daily and recent copies. The newest stays. *Each backup removes at most 24 old copies.* | yes |
 | `CreativeForAll` | True | While bShowCreativeMode is on, every survivor who joins has the admin role without the password, as enablecheats gives it, and so has cheats from the moment it is in the world. A server open to strangers sets this False, or bShowCreativeMode False. Switched on while the server runs, those already in get it too; switched off, those with no other reason for it lose it at once, with whatever a cheat left running. *Ours. ARK has no key; off is its behaviour, and was ours until D956 made it on unless set. It gives the role in the game only: the admin pages still ask for the password. Each grant is told to modules as session.admin, and who shows it.* | yes |
+| `MaxStructuresPerChunk` | 12000 | Up to 12,000 built pieces by default in each 64 m square, across all tribes. 0 turns this limit off. A chunk has 65,535 slots in total, including those kept for the map. *Ours.* | yes |
 | `HeadMultipliers` | True | Where a hit lands matters: a head counts for more. Off, every part counts once. *Ours. ARK has no key; this is its behaviour.* | yes |
 | `SelfDamageMultiplier` | 1 | What a survivor's own blast does to them. *Ours. ARK has no key; 1 is its behaviour.* | yes |
 | `FullFriendlyFire` | False | Members of a tribe can hurt each other, their tames and what they built with anything, not only with blasts. *Ours. ARK has no key; off is its behaviour as far as the research could tell.* | yes |
@@ -543,7 +550,6 @@ what is built next.
 
 | Setting | Default | What it does | Where |
 | --- | --- | --- | --- |
-| `PersonalTamedDinosSaddleStructureCost` | 0 | Places a platform saddle takes against the tame limit. | GameUserSettings.ini |
 | `IgnoreLimitMaxStructuresInRangeTypeFlag` | False | No separate limit on decorations. | GameUserSettings.ini |
 | `MaxPlatformSaddleStructureLimit` | 75 | Platform saddles and rafts on the whole map. | GameUserSettings.ini |
 | `PerPlatformMaxStructuresMultiplier` | 1 | Pieces one platform may carry. Higher is more. | GameUserSettings.ini |
@@ -553,8 +559,6 @@ what is built next.
 | `AllowCaveBuildingPvE` | False | Building in caves in PvE. | GameUserSettings.ini |
 | `AllowCaveBuildingPvP` | True | Building in caves in PvP. | GameUserSettings.ini |
 | `EnableExtraStructurePreventionVolumes` | False | No building where resources are rich. | GameUserSettings.ini |
-| `MaxStructuresInSmallRadius` | 0 | The most things built within a small distance. *Undocumented; official servers use 40.* | GameUserSettings.ini |
-| `RadiusStructuresInSmallRadius` | 0 | That small distance. *Undocumented; official servers use 225.* | GameUserSettings.ini |
 | `PvPZoneStructureDamageMultiplier` | 6 | Damage things built take in caves. | Game.ini |
 | `bAllowPlatformSaddleMultiFloors` | False | Platforms, and where and how pieces may be set. | Game.ini |
 | `bUseTameLimitForStructuresOnly` | False | Platforms, and where and how pieces may be set. | Game.ini |
@@ -565,9 +569,6 @@ what is built next.
 
 | Setting | Default | What it does | Where |
 | --- | --- | --- | --- |
-| `MaxTamedDinos_SoftTameLimit` | 5000 | A softer tame limit, above which tames are marked. | GameUserSettings.ini |
-| `MaxTamedDinos_SoftTameLimit_CountdownForDeletionDuration` | 604800 | Seconds before tames over the soft limit are removed. | GameUserSettings.ini |
-| `DestroyTamesOverTheSoftTameLimit` | False | Tames over the soft limit are removed. | GameUserSettings.ini |
 | `OnlyAutoDestroyCoreStructures` | False | Only core pieces are taken down by the server. | GameUserSettings.ini |
 | `OnlyDecayUnsnappedCoreStructures` | False | Only core pieces joined to nothing decay. | GameUserSettings.ini |
 | `DisableDinoDecayPvE` | False | Tamed creatures are never left unclaimed by neglect. | GameUserSettings.ini |

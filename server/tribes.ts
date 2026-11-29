@@ -88,6 +88,7 @@ export class Tribes {
   /** Called with a record whose team changed, so its body can show it. */
   onTeam: ((rec: EntityRecord) => void) | null = null;
   onNotice: ((pid: number, text: string) => void) | null = null;
+  tameMerge: ((from: number, to: number) => string) | null = null;
   /** Called when everything of team `from` becomes team `to`'s, and when a team's last member has left it. */
   onMerged: ((from: number, to: number) => void) | null = null;
   onGone: ((team: number) => void) | null = null;
@@ -209,6 +210,8 @@ export class Tribes {
     if (most > 0 && tribe.members.length >= most) return `${tribe.name} has as many members as a tribe may here (${most})`;
     const refused = this.bus.before(TRIBE_JOIN, { pid: rec.pid, team: tribe.id });
     if (refused !== "") return refused;
+    const limit = this.tameMerge?.(rec.team, tribe.id) ?? "";
+    if (limit !== "") return limit;
     this.invites.delete(rec.pid);
     const was = rec.team;
     // What it built and tamed joins the tribe, and stays if it later leaves.

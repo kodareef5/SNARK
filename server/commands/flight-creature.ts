@@ -62,12 +62,16 @@ export function addCreatureFlightCommands(con: Console): void {
           for (const side of [1, -1]) {
             const sx = c.body.x - Math.cos(a) * BESIDE * side, sz = c.body.z + Math.sin(a) * BESIDE * side;
             if (!capsuleFree(w, sx, c.body.y + 0.1, sz, p.radius + 0.3, p.height)) continue;
-            made = host.creatures.spawn(kind, sx, sz, 1, "admin");
+            made = host.spawnCreature(reg.ids[kind]!, sx, sz, 1, "admin");
             if (made >= 0) break;
           }
           if (made < 0) return "no room beside you for a pteranodon";
           const rec = host.records.byPid.get(ents.pid[made]!)!;
-          if (!host.taming.give(rec, me, 0.9, "forced")) return "it could not be tamed to you";
+          const why = host.taming.tryGive(rec, me, 0.9, "forced");
+          if (why !== "") {
+            host.discardCreature(rec);
+            return why;
+          }
           near.push(made);
         }
         let sent = 0;

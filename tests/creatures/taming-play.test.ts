@@ -404,7 +404,7 @@ test("at its tribe's limit a creature fed full waits, and whoever is looking int
   const { e, rec } = knockOut(h, at, "raptor", 2.6, 1);
   press(h, ada, e);
   expect(ada.open).not.toBeNull();
-  const notices = (): number => ada.log.filter((l) => l.text === "Your tribe has as many tamed creatures as it may (1).").length;
+  const notices = (): number => ada.log.filter((l) => l.text === "Your tribe has 1 of 1 tamed creatures.").length;
   // One piece is all it needs at this server's rate. It eats it with her looking on.
   h.host.survival.add(rec, V_FOOD, -80);
   give(h, ada, "meat", 1, 0);

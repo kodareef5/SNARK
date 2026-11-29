@@ -24,6 +24,7 @@ import { event } from "./events/bus.ts";
 
 /** In ticks. Pairs are sought and rechecked this often. */
 export const PAIR_TICKS = TICK_RATE;
+const LIMIT_RETRY = 60 * TICK_RATE;
 /** In EVENT_TAMED, marks a creature claimed as young, not tamed. */
 export const CLAIMED = 255;
 
@@ -48,7 +49,9 @@ export interface BreedingContext {
   meal(rec: EntityRecord): void;
   readonly lists: Lists;
   /** The reason a team may have no more tamed creatures, or "" if it may. */
-  full(team: number): string;
+  full(team: number, rec?: EntityRecord): string;
+  admitted(rec: EntityRecord): void;
+  tell(team: number, text: string): void;
   /** Does nothing if the survivor is not connected. */
   notice(pid: number, text: string): void;
 }
@@ -64,8 +67,8 @@ const speed = (rule: number): number => (rule > 0.001 ? rule : 0.001);
 export const fertile = (rec: EntityRecord): boolean => rec.egg !== null && rec.genome !== null;
 export const held = (rec: EntityRecord): boolean => rec.egg !== null && rec.egg.carrier === rec.pid;
 
-/** Breeding's own state on a record: the tick from which a female may mate again, 0 for now. */
-export const BREEDING = part(() => ({ mateReadyAt: 0 }));
+/** A female's rest is saved. A pair or egg waiting for room tries again in a minute. */
+export const BREEDING = part(() => ({ mateReadyAt: 0, retryAt: 0 }));
 
 export function mateReadyAt(rec: EntityRecord): number {
   return rec.part(BREEDING)?.mateReadyAt ?? 0;
@@ -145,6 +148,16 @@ export class Breeding {
     return dx * dx + dz * dz <= range * range;
   }
 
+  private checkRoom(rec: EntityRecord, team: number): string {
+    const why = this.ctx.full(team);
+    const wait = rec.part(BREEDING)?.retryAt ?? 0;
+    if (why) {
+      if (wait === 0) this.ctx.tell(team, why);
+      if (wait <= this.ctx.world.tick) rec.own(BREEDING).retryAt = this.ctx.world.tick + LIMIT_RETRY;
+    } else if (wait !== 0) rec.own(BREEDING).retryAt = 0;
+    return why;
+  }
+
   /**
    * Works once every PAIR_TICKS. Each willing female with no pair takes the nearest willing male of her kind and tribe
    * within her species' mating range. A pair is parted when either one has gone, moved out of range, or is no longer willing.
@@ -163,7 +176,7 @@ export class Breeding {
       const rec = records.byPid.get(ents.pid[e]!);
       if (!rec || !rec.mating || !this.able(rec, e)) continue;
       if (!rec.genome!.female) males.push(e);
-      else if (tick >= mateReadyAt(rec)) females.push(e);
+      else if (tick >= mateReadyAt(rec) && tick >= (rec.part(BREEDING)?.retryAt ?? 0)) females.push(e);
     }
     for (const f of females) {
       const pid = ents.pid[f]!;
@@ -194,6 +207,7 @@ export class Breeding {
         this.parted++;
       }
       if (best < 0) continue;
+      if (this.checkRoom(records.byPid.get(pid)!, ents.team[f]!)) continue;
       if (this.ctx.game.bus.before(BREED_MATE, { mother: pid, father: ents.pid[best]! }) !== "") continue;
       const span = Math.max(1, Math.ceil(MATE_TICKS / speed(this.ctx.rules.num("MatingSpeedMultiplier"))));
       const due = tick + span;
@@ -236,7 +250,7 @@ export class Breeding {
     const father = records.byPid.get(pair.male);
     const fe = records.entOf.get(pid);
     const me = father ? records.entOf.get(father.pid) : undefined;
-    if (!father || fe === undefined || me === undefined || !this.able(rec, fe) || !this.able(father, me) || !this.together(fe, me) || world.tick < mateReadyAt(rec) || father.kind !== rec.kind || father.team !== rec.team) {
+    if (!father || fe === undefined || me === undefined || !this.able(rec, fe) || !this.able(father, me) || !this.together(fe, me) || world.tick < mateReadyAt(rec) || father.kind !== rec.kind || father.team !== rec.team || this.checkRoom(rec, rec.team)) {
       this.parted++;
       return;
     }
@@ -302,7 +316,9 @@ export class Breeding {
   /** The egg was taken up into an inventory, and its body is gone. It keeps the time it has left. */
   takenUp(egg: EntityRecord): void {
     const info = egg.egg!;
-    info.hatchAt = Math.max(1, info.hatchAt - this.ctx.world.tick);
+    const waiting = egg.part(BREEDING);
+    info.hatchAt = waiting?.retryAt ? 1 : Math.max(1, info.hatchAt - this.ctx.world.tick);
+    if (waiting) waiting.retryAt = 0;
     info.carrier = egg.pid;
     this.ctx.records.dirty.add(egg.pid);
   }
@@ -320,8 +336,8 @@ export class Breeding {
   }
 
   /** The young creature enters the world unclaimed. */
-  private hatch(egg: EntityRecord): void {
-    const { world, records, creatures, rules, deadlines, persistence } = this.ctx;
+  private hatch(egg: EntityRecord, refused?: (why: string) => void): boolean {
+    const { world, records, creatures, rules, persistence } = this.ctx;
     const reg = world.reg;
     const ents = world.ents;
     const tick = world.tick;
@@ -329,16 +345,30 @@ export class Breeding {
     let x = egg.x;
     let y = egg.y;
     let z = egg.z;
+    let team = egg.team;
     if (info.carrier !== 0) {
       // A carried young is born where its mother now stands. If she is gone, so is the young.
       const mother = records.byPid.get(info.carrier);
       const me = mother ? records.entOf.get(mother.pid) : undefined;
-      if (!mother || mother.dead || me === undefined) return this.discard(egg);
+      if (!mother || mother.dead || me === undefined) {
+        this.discard(egg);
+        return false;
+      }
+      team = mother.team;
       x = ents.x[me]!;
       y = ents.y[me]!;
       z = ents.z[me]!;
     }
-    if (!egg.genome || reg.defs[info.species]?.type !== "species" || reg.breedEgg[info.species] === 0xffff) return this.discard(egg);
+    if (!egg.genome || reg.defs[info.species]?.type !== "species" || reg.breedEgg[info.species] === 0xffff) {
+      this.discard(egg);
+      return false;
+    }
+    const why = refused ? this.ctx.full(team) : this.checkRoom(egg, team);
+    if (why) {
+      if (refused) refused(why);
+      else this.retryHatch(egg, egg.part(BREEDING)!.retryAt);
+      return false;
+    }
     const rec = records.create(info.species);
     rec.genome = egg.genome;
     rec.x = x;
@@ -350,18 +380,27 @@ export class Breeding {
     rec.grown = tick + rec.span;
     const e = creatures.adopt(rec);
     if (e < 0) {
-      // No room for another body, so the egg waits PAIR_TICKS and tries again.
       records.delete(rec.pid);
-      info.hatchAt = tick + PAIR_TICKS;
-      records.dirty.add(egg.pid);
-      deadlines.push(info.hatchAt, this.deadline, egg.pid, info.hatchAt);
-      return;
+      this.retryHatch(egg, tick + PAIR_TICKS);
+      return false;
     }
     persistence?.attach(rec, e);
     this.discard(egg);
     this.hatched++;
     this.ctx.game.bus.after(BREED_HATCH, { pid: rec.pid, kind: reg.ids[info.species]! });
     this.next(rec);
+    return true;
+  }
+
+  private retryHatch(egg: EntityRecord, at: number): void {
+    const { world, records, deadlines } = this.ctx;
+    const info = egg.egg!;
+    if (info.hatchAt === at) return;
+    info.hatchAt = at;
+    records.dirty.add(egg.pid);
+    const e = records.entOf.get(egg.pid);
+    if (e !== undefined) world.ents.setYoung(e, info.span, at);
+    deadlines.push(at, this.deadline, egg.pid, at);
   }
 
   /** Schedules the young creature's next growth step. */
@@ -414,7 +453,7 @@ export class Breeding {
         continue;
       }
       if (egg) {
-        if (hatch === speed(was.hatch) || egg.hatchAt <= tick || !fertile(rec)) continue;
+        if (hatch === speed(was.hatch) || egg.hatchAt <= tick || !fertile(rec) || rec.part(BREEDING)?.retryAt) continue;
         egg.span = Math.max(1, Math.round((egg.span * speed(was.hatch)) / hatch));
         egg.hatchAt = tick + leftAtSpeed(egg.hatchAt - tick, speed(was.hatch), hatch);
         deadlines.push(egg.hatchAt, this.deadline, rec.pid, egg.hatchAt);
@@ -454,12 +493,10 @@ export class Breeding {
     }
   }
 
-  /** A cheat. False if it is not an egg that hatches where it lies. */
-  hatchNow(egg: EntityRecord): boolean {
+  /** A cheat. True if the young hatched. */
+  hatchNow(egg: EntityRecord, refused: (why: string) => void = () => {}): boolean {
     if (!egg.egg || !fertile(egg) || held(egg)) return false;
-    egg.egg.hatchAt = this.ctx.world.tick;
-    this.hatch(egg);
-    return true;
+    return this.hatch(egg, refused);
   }
 
   /** A cheat. False if it is not young. */
@@ -481,12 +518,13 @@ export class Breeding {
     const me = records.byPid.get(c.pid);
     if (!me || me.team === 0 || me.dead || me.out) return RESULT_DENIED;
     if (!this.unclaimed(rec)) return RESULT_INVALID;
-    const full = this.ctx.full(me.team);
+    const full = this.ctx.full(me.team, rec);
     if (full !== "") {
       this.ctx.notice(c.pid, full);
       return RESULT_FULL;
     }
     rec.team = me.team;
+    this.ctx.admitted(rec);
     records.dirty.add(rec.pid);
     this.ctx.refresh(rec);
     const e = records.entOf.get(rec.pid);
@@ -510,13 +548,23 @@ export class Breeding {
   }
 
   /** `what` is an ORDER_ value. The caller checks who may give the order. Invalid for the young and for species that do not breed. */
-  order(rec: EntityRecord, what: number): number {
+  order(rec: EntityRecord, what: number, by?: number): number {
     const { world, records } = this.ctx;
     if (world.reg.breedEgg[rec.kind] === 0xffff || rec.grown !== 0 || rec.team === 0) return RESULT_INVALID;
     const on = what === ORDER_MATE;
     if (on && (this.ctx.rules.on("bDisableDinoBreeding") || this.ctx.lists.kinds("PreventBreedingForClassNames").has(rec.kind))) return RESULT_DENIED;
     if (rec.mating === on) return RESULT_OK;
+    if (on) {
+      const why = this.ctx.full(rec.team);
+      if (why) {
+        if (by === undefined) this.ctx.tell(rec.team, why);
+        else this.ctx.notice(by, why);
+        return RESULT_FULL;
+      }
+    }
     rec.mating = on;
+    const waiting = rec.part(BREEDING);
+    if (waiting) waiting.retryAt = 0;
     records.dirty.add(rec.pid);
     // Disabling parts its pairs now, not at the next pass.
     if (!on) {

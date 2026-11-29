@@ -20,7 +20,8 @@ export function addCreatureCommands(con: Console): void {
         const rec = hit >= 0 ? host.records.byPid.get(host.world.ents.pid[hit]!) : undefined;
         if (!rec || rec.keyHash !== null || rec.egg !== null || !rec.vitals || host.world.reg.defs[rec.kind]?.type !== "species") return "no creature there";
         if (rec.team === me.team) return "it is yours already";
-        if (!host.taming.give(rec, me, 0, "forced")) return "a module refused it";
+        const why = host.taming.tryGive(rec, me, 0, "forced");
+        if (why !== "") return why;
         return `tamed ${host.world.reg.ids[rec.kind]} level ${rec.genome ? rec.genome.level : 1}`;
       },
     },
@@ -48,8 +49,12 @@ export function addCreatureCommands(con: Console): void {
         const a = (c.heldYaw / 65536) * 2 * Math.PI;
         const e = host.spawnCreature(id, c.body.x + Math.sin(a) * 4, c.body.z + Math.cos(a) * 4, level, "admin");
         if (e < 0) return "no room for it there";
-        const rec = host.records.byPid.get(host.world.ents.pid[e]!);
-        if (!rec || !host.taming.give(rec, me, 0, "forced")) return "a module refused it";
+        const rec = host.records.byPid.get(host.world.ents.pid[e]!)!;
+        const why = host.taming.tryGive(rec, me, 0, "forced");
+        if (why !== "") {
+          host.discardCreature(rec);
+          return why;
+        }
         const saddle = reg.saddleFits.indexOf(kind);
         const tamed = `summoned ${id} level ${rec.genome ? rec.genome.level : level}, tamed`;
         if (saddle <= 0 || rec.grown !== 0) return tamed;
@@ -67,16 +72,19 @@ export function addCreatureCommands(con: Console): void {
       admin: true,
       run(ctx, args) {
         const host = ctx.host;
+        let why = "";
+        const refused = (reason: string) => { if (why === "") why = reason; };
         if (args[0] === "all") {
           let n = 0;
-          for (const rec of [...host.records.byPid.values()]) if (rec.egg && host.breeding.hatchNow(rec)) n++;
-          return `${n} hatched`;
+          for (const rec of [...host.records.byPid.values()]) if (rec.egg && host.breeding.hatchNow(rec, refused)) n++;
+          return why === "" ? `${n} hatched` : `${n} hatched. ${why}`;
         }
         const c = ctx.client;
         if (!c || c.ent < 0) return needsBody;
         const hit = host.containers.target(c, 8);
         const rec = hit >= 0 ? host.records.byPid.get(host.world.ents.pid[hit]!) : undefined;
-        return rec && host.breeding.hatchNow(rec) ? "hatched" : "no egg there";
+        if (rec && host.breeding.hatchNow(rec, refused)) return "hatched";
+        return why || "no egg there";
       },
     },
     {

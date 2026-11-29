@@ -177,6 +177,7 @@ export class Eggs {
       egg.y = at[1]!;
       egg.z = at[2]!;
       egg.yaw = ents.yaw[e]!;
+      egg.team = rec.team;
       this.ctx.place(egg);
       breeding.setDown(egg);
       this.setDown++;

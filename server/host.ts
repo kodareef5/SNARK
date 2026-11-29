@@ -43,6 +43,7 @@ import { Reach } from "./decide/nav-reach.ts";
 import { DecideCopy, settingsOf } from "./decide/shared.ts";
 import type { CastSettings } from "../shared/cast/state.ts";
 import { Taming } from "./taming.ts";
+import { TameLimits } from "./tame-limits.ts";
 import { Riding } from "./riding.ts";
 import { Urban } from "./urban.ts";
 import { foundVehicle, vehiclePlaceFree, VehicleService, VEHICLE_ORIGIN, type VehicleStart } from "./vehicle-service.ts";
@@ -473,6 +474,7 @@ export interface Host {
   /** `id` is a content id. Returns the entity index, or -1. */
   /** A creature at (x, z), on the ground there or with its feet at `y`. Its entity index, or -1 where there is no room. */
   spawnCreature(id: string, x: number, z: number, level: number, why?: string, y?: number): number;
+  discardCreature(rec: EntityRecord): void;
   /** Creates a normal vehicle record/entity; ownerTeam is legal title, separate from its driver. */
   spawnVehicle(id: string, x: number, z: number, ownerTeam?: number, yaw?: number, start?: VehicleStart): number;
   /** Recomputes a body's vitals' maxima, movement modifiers, level and gear. Call it after changing its stat points or what it carries. */
@@ -904,7 +906,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }
   register.write();
   if (behindFrom >= 0) tellLost(permissions, records.worldId, behindFrom, (id) => ids.find(id) !== null, say);
-  const taming = new Taming({ world, game, records, items, survival, buffs, rules, lists, tribes, deadlines, creatures, progression, onNotice: (pid, text) => notice(pid, text), openOf: (c) => containers.openOf(c), refresh: (rec) => refreshBody(rec), onTamed: (rec) => {
+  const tameLimits = new TameLimits({ world, records, rules, remove: discardCreature, tell: (team, text) => {
+    tribes.writeLog(team, text);
+    tellTeam(team, text);
+  } });
+  tribes.tameMerge = (from, to) => tameLimits.mergeFull(from, to);
+  const taming = new Taming({ world, game, records, items, survival, buffs, rules, lists, tribes, deadlines, creatures, progression, limits: tameLimits, onNotice: notice, openOf: (c) => containers.openOf(c), refresh: (rec) => refreshBody(rec), onTamed: (rec) => {
     const e = records.entOf.get(rec.pid);
     spawner?.left(rec);
     // A new tame stays where it woke until ordered otherwise.
@@ -991,8 +998,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // The use button gets off a mount, and sets down what is in the arms.
   containers.riding = (c) => impale.held(c.pid) || urban.riding(c) || riding.riding(c) || carry.holding(c) >= 0;
   containers.offMount = (c) => (impale.held(c.pid) ? undefined : urban.riding(c) ? urban.dismount(c, true) : riding.riding(c) ? riding.dismount(c) : void carry.drop(c));
-  const breeding = new Breeding({ world, game, records, rules, lists, deadlines, creatures, persistence, full: (team) => taming.full(team), notice: (pid, text) => notice(pid, text), place: (rec) => death.place(rec), refresh: (rec) => refreshBody(rec), meal: (rec) => taming.meal(rec) }, (opts.seed ?? 1) + 89);
-  taming.onMate = (rec, what) => breeding.order(rec, what);
+  const breeding = new Breeding({ world, game, records, rules, lists, deadlines, creatures, persistence,
+    full: (team, rec) => taming.full(team, rec), admitted: (rec) => tameLimits.admitted(rec), notice, tell: tellTeam,
+    place: (rec) => death.place(rec), refresh: (rec) => refreshBody(rec), meal: (rec) => taming.meal(rec) }, (opts.seed ?? 1) + 89);
+  taming.onMate = (rec, what, by) => breeding.order(rec, what, by);
   const corpses = new Corpses({ world, game, records, items, deadlines, rules, lists, progression, death, containers, moved: () => movedSolids() }, (opts.seed ?? 1) + 103);
   // The vehicles that moved this tick and the heavy creatures walking, which wake the bodies near them.
   const solidsMoved: number[] = [];
@@ -1019,6 +1028,25 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     riderOf: (rec) => combat.riderOf?.(rec) ?? null,
   });
   const eggs = new Eggs({ world, game, records, items, rules, deadlines, creatures, breeding, place: (rec) => death.place(rec) });
+  function releaseCreature(rec: EntityRecord): void {
+    impale.release(rec.pid);
+    carry.release(rec.pid);
+    creatureTraits.remove(rec);
+  }
+
+  function discardCreature(rec: EntityRecord): void {
+    const e = records.entOf.get(rec.pid);
+    releaseCreature(rec);
+    for (const c of game.clients) if (c?.active && c.open === rec.pid) containers.close(c);
+    if (rec.inv) items.burnAll(rec);
+    buffs.died(rec);
+    spawner?.left(rec);
+    persistence?.detach(rec.pid);
+    if (e !== undefined) creatures.remove(e);
+    survival.forget(rec.pid);
+    records.delete(rec.pid);
+  }
+
   const balls = new Balls({
     world, game, records, items, rules, creatures, survival, buffs, taming, breeding, tribes, riding, carry, death, containers,
     detach: (rec, e) => {
@@ -1035,16 +1063,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       // What its body's load makes of it is worked out at the next tick, as it is for every body a load brings back.
       inventoryChanged.add(rec);
     },
-    release: (rec) => {
-      impale.release(rec.pid);
-      carry.release(rec.pid);
-      creatureTraits.remove(rec);
-    },
+    release: releaseCreature,
     refresh: (rec) => refreshBody(rec),
     notice: (pid, text) => notice(pid, text),
-    tell: (team, text) => {
-      for (const c of game.clients) if (c?.active && !c.closed && records.byPid.get(c.pid)?.team === team) game.sendText(c, TEXT_NOTICE, text);
-    },
+    tell: tellTeam,
   });
   // What a slot stood for goes with its item: an egg's young (server/eggs.ts), or a soul ball's tame.
   items.onRefGone.on((ref) => balls.gone(ref));
@@ -1272,6 +1294,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   function notice(pid: number, text: string): void {
     const to = sessionOf(pid);
     if (to) game.sendText(to, TEXT_NOTICE, text);
+  }
+  function tellTeam(team: number, text: string): void {
+    for (const c of game.clients) if (c?.active && !c.closed && records.byPid.get(c.pid)?.team === team) game.sendText(c, TEXT_NOTICE, text);
   }
   const tribesSaved = { dirty: false, serialize: () => tribes.serialize() };
   persistence?.sidecar("tribes", tribesSaved);
@@ -2153,6 +2178,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   // A tribe's groups are its members'.
   tribes.onTeam = (rec) => {
+    tameLimits.clearMark(rec);
     register.knows(rec);
     refreshBody(rec);
     const c = sessionOf(rec.pid);
@@ -2838,6 +2864,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     mark(PART.build),
     taming,
     breeding,
+    tameLimits,
     feces,
     overhead,
     physics(corpses, LANE_ROW.corpses),
@@ -3042,6 +3069,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     },
     dev: opts.dev ?? false,
     spawnCreature,
+    discardCreature,
     spawnVehicle,
     refreshBody,
     flight,
