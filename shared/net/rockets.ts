@@ -28,20 +28,21 @@ export const MADE_METAL = 4;
 const REACH_STEPS = 4;
 
 /** A round as read: where it left, its unit way, its ammunition, its number, the ticks since it left, and whether it is the reader's own. */
-export const rocket = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, ammo: 0, id: 0, age: 0, own: false };
+export const rocket = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, ammo: 0, id: 0, age: 0, own: false, mount: -1 };
 
 /** A blast as read: where, the unit way out of what it went off on, its reach, the item that blew (0 for none), its round's number, and what it met. */
 export const blast = { x: 0, y: 0, z: 0, dx: 0, dy: 1, dz: 0, radius: 0, item: 0, id: 0, surface: 0, made: 0 };
 
 const packed = new Uint32Array(5);
 
-/** Writes a round whose start and way are packed at `at` of `from` (packBolt): 16 bytes. */
-export function writeRocket(w: BitWriter, from: Uint32Array, at: number, ammo: number, id: number, age: number, own: boolean): void {
+/** Writes a round whose start and way are packed at `at` of `from` (packBolt), with the structure ref for a mounted launch. */
+export function writeRocket(w: BitWriter, from: Uint32Array, at: number, ammo: number, id: number, age: number, own: boolean, mount = -1): void {
   writeStart(w, from, at);
   w.u16(ammo);
   w.bits(id, ID_BITS);
   w.bits(age < 0 ? 0 : age > ROCKET_AGE_MOST ? ROCKET_AGE_MOST : Math.round(age), 8);
   w.bool(own);
+  if (mount >= 0) w.u32(mount);
 }
 
 export function readRocket(r: BitReader): void {
@@ -50,6 +51,7 @@ export function readRocket(r: BitReader): void {
   rocket.id = r.bits(ID_BITS);
   rocket.age = r.bits(8);
   rocket.own = r.bool();
+  rocket.mount = r.remainingBits >= 32 ? r.u32() : -1;
 }
 
 /** Writes a blast at (x, y, z) on a surface whose unit way out is (nx, ny, nz): 17 bytes. */

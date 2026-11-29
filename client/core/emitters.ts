@@ -3,6 +3,8 @@
 
 /** A body's held gun. Characters answers for it. */
 export const SOURCE_BODY = 0;
+/** A mounted barrel, whose launch coordinates already describe its muzzle. */
+export const SOURCE_MOUNT = 1;
 
 /** What fired a round, as far as this client is told. */
 export interface ShotSource {

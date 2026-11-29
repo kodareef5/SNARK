@@ -2,11 +2,13 @@ import { expect, test } from "bun:test";
 import { recordTracking } from "../../tools/snap/turret-tracking.ts";
 import { turret, turretCamp } from "../fixtures/turrets.ts";
 import { id, survivor, until } from "../kit/kit.ts";
+import { EVENT_BLAST, EVENT_ROCKET } from "../../shared/net/protocol.ts";
+import { TURRET_MODELS } from "../../shared/content/turret-models.ts";
 import { MOUNT_FIRING, MOUNT_IDLE } from "../../shared/sim/mount.ts";
 
-for (const tier of ["auto", "heavy", "tek"]) {
-  test(tier + " tracks a survivor behind it and directly above and below", () => {
-    const r = recordTracking("core:turret_" + tier);
+for (const { id, tier, label } of TURRET_MODELS) {
+  test(label + " tracks a survivor behind it and directly above and below", () => {
+    const r = recordTracking(id);
     const frames = r.frames, fired = tier === "tek" ? r.bolts : r.shots;
     expect(frames.map(f => f.tick)).toEqual(Array.from({ length: frames.length }, (_, i) => i));
     const rear = frames[110]!, up = frames[185]!, down = frames[280]!;
@@ -21,6 +23,9 @@ for (const tier of ["auto", "heavy", "tek"]) {
       expect(shot.from[2]).toBeCloseTo(r.mount.at[2], 3);
       if ("direction" in shot) {
         expect(shot.direction[1]).toBeCloseTo(sign, 4);
+        const launch = r.events.find(q => q.tick === shot.tick && q.event.kind === EVENT_ROCKET)?.event;
+        expect(launch?.mount).toBe(r.mount.ref);
+        expect(r.events.some(q => q.event.kind === EVENT_BLAST && q.event.id === launch!.id && q.tick <= shot.tick + 4)).toBe(true);
         expect(r.impacts.some(p => p.tick >= shot.tick && p.tick <= shot.tick + 4 && p.hit)).toBe(true);
       } else {
         expect(shot.hit).toBe(true);

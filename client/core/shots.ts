@@ -24,7 +24,7 @@ import type { Blasts } from "./render/blasts.ts";
 import type { Camera } from "./render/camera.ts";
 import type { Characters } from "./render/characters.ts";
 import type { FramePacket } from "./render/packet.ts";
-import { SOURCE_BODY, type Emitter, type ShotSource } from "./emitters.ts";
+import { SOURCE_BODY, SOURCE_MOUNT, type Emitter, type ShotSource } from "./emitters.ts";
 import { PLASMA_CATCH_MS, PLASMA_FAR, boreFrom, plasmaSegment, type PlasmaBore } from "./plasma-flight.ts";
 import type { ShotEnd } from "./occasions.ts";
 import type { ClientSession, RemoteSample } from "./session.ts";
@@ -85,6 +85,7 @@ const UNTOLD_TICKS = 30;
 const ROLL = 0.6;
 
 interface Flying extends Flight {
+  mount: number;
   bore: PlasmaBore | null;
   gravity: number;
   mesh: number;
@@ -323,7 +324,7 @@ export class Shots {
         continue;
       }
       if (ev.kind === EVENT_ROCKET) {
-        this.told(world, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, ev.item, ev.back, ev.id, ev.own, nowMs);
+        this.told(world, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, ev.item, ev.back, ev.id, ev.own, nowMs, ev.mount);
         continue;
       }
       if (ev.kind !== EVENT_SHOT) {
@@ -415,7 +416,7 @@ export class Shots {
    * number is not started again. The viewer's `own` was drawn when it was fired, and takes the number: the newest of
    * its rounds of that ammunition that has none.
    */
-  private told(world: CollisionWorld, x: number, y: number, z: number, vx: number, vy: number, vz: number, ammo: number, age: number, id: number, own: boolean, nowMs: number): void {
+  private told(world: CollisionWorld, x: number, y: number, z: number, vx: number, vy: number, vz: number, ammo: number, age: number, id: number, own: boolean, nowMs: number, mount = -1): void {
     const flying = this.flying;
     for (let i = 0; i < flying.length; i++) if (flying[i]!.rocket && flying[i]!.id === id) return;
     if (own) {
@@ -427,7 +428,7 @@ export class Shots {
         }
       }
     }
-    this.fly(world, x, y, z, vx, vy, vz, ammo, age, false, nowMs, 0, false, own, true, id);
+    this.fly(world, x, y, z, vx, vy, vz, ammo, age, false, nowMs, 0, false, own, true, id, undefined, mount);
   }
 
   /** Round `id` went off: it is gone, flying or waiting. */
@@ -464,14 +465,14 @@ export class Shots {
    * the number `id`, 0 where none is told yet, starts at its shooter's eye whoever shot it, and is drawn from the muzzle
    * of the gun that is drawn there.
    */
-  private fly(world: CollisionWorld, x: number, y: number, z: number, vx: number, vy: number, vz: number, ammo: number, back: number, silenced: boolean, nowMs: number, ended = 0, wet = false, mine = false, rocket = false, id = 0, shooter?: number): void {
+  private fly(world: CollisionWorld, x: number, y: number, z: number, vx: number, vy: number, vz: number, ammo: number, back: number, silenced: boolean, nowMs: number, ended = 0, wet = false, mine = false, rocket = false, id = 0, shooter?: number, mount = -1): void {
     const mesh = this.meshOfAmmo[ammo] ?? -1;
     if (mesh < 0) return;
     const reg = this.reg;
     const size = reg.ammoBoltSize[ammo]!;
     const lit = this.flashOfAmmo[ammo]!;
     const speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
-    const source: ShotSource = { kind: this.sourceOfAmmo[ammo] ?? SOURCE_BODY, id: shooter ?? -1, own: mine, ammo, x, y, z };
+    const source: ShotSource = { kind: mount >= 0 ? SOURCE_MOUNT : this.sourceOfAmmo[ammo] ?? SOURCE_BODY, id: mount >= 0 ? mount : shooter ?? -1, own: mine, ammo, x, y, z };
     // Until its gun is found a body's round leaves from ahead of the eye and a little below. Any other starts at its barrel.
     const ahead = source.kind === SOURCE_BODY ? AHEAD : 0, below = source.kind === SOURCE_BODY ? BELOW : 0;
     let bore: PlasmaBore | null = null;
@@ -486,7 +487,7 @@ export class Shots {
     const f: Flying = {
       x, y, z, vx, vy, vz, bore, gravity: reg.ammoGravity[ammo]!, mesh, ammo, left: FLIGHT_TICKS, age: 0, flown: 0, reach: reg.ammoReach[ammo]!, sx: x, sz: z,
       own: mine, wet, under: y < world.hf.waterAt(x, z), clear: 0, lead: 0, met: false, gone: false, splash: false, water: false, fresh: !rocket,
-      fieldRef: -1, fieldNx: 0, fieldNz: 0, shell: false, rocket, id, key: id, lit: false, ox: 0, oy: 0, oz: 0, waits: 0,
+      mount, fieldRef: -1, fieldNx: 0, fieldNz: 0, shell: false, rocket, id, key: id, lit: false, ox: 0, oy: 0, oz: 0, waits: 0,
     };
     const flame = reg.ammoFlame[ammo]!;
     if (rocket && speed > 0) {
@@ -638,7 +639,7 @@ export class Shots {
         f.splash = f.water = false;
       }
     }
-    if (whole && length > 0 && castWorld(world, x, y, z, dx, dy, dz, length) !== HIT_NONE) {
+    if (whole && length > 0 && castWorld(world, x, y, z, dx, dy, dz, length, false, f.mount) !== HIT_NONE) {
       f.shell = false;
       length = rayHit.t;
       if (rayHit.kind === HIT_STRUCTURE && this.tekImpacts.accepts(world.structs.chunks[rayHit.ref >>> 16]?.kind[rayHit.ref & 65535])) {

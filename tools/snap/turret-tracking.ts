@@ -1,6 +1,10 @@
 // Records a scripted flying survivor on a loopback server and the turret head drawn by its observer.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { parseArgs } from "node:util";
+import type { CombatEvent } from "../../client/core/session.ts";
+import { TURRET_MODELS } from "../../shared/content/turret-models.ts";
+import { EVENT_BLAST, EVENT_ROCKET } from "../../shared/net/protocol.ts";
 import { LOOK_BYTES } from "../../shared/anim/look.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { writeMap, type MapStatic } from "../../shared/world/mapfile.ts";
@@ -68,6 +72,8 @@ export function recordTracking(kind = "core:turret_auto") {
   const view = new MountView(ada);
   h.run(1200, (now) => view.step(now));
   const start = h.world.tick + 1;
+  ada.events.length = 0;
+  const events: { tick: number; event: CombatEvent }[] = [];
   const shots: { tick: number; from: Point; to: Point; hit: boolean }[] = [];
   const frames: { tick: number; phase: string; target: Point; targetYaw: number; anim: number; cue: number; yaw: number; pitch: number; state: number; online: boolean }[] = [];
   const projectiles = h.host.projectiles, round = projectiles.mountRound.bind(projectiles);
@@ -90,6 +96,11 @@ export function recordTracking(kind = "core:turret_auto") {
   let last = -1;
   const target = { kind: targetKind, id: e, gen: h.world.ents.gen[e]!, flags: 0, look: [] as number[], colors: [] as number[] };
   h.run((duration + 24) * 1000 / TICK_RATE, (now) => {
+    for (const event of ada.events) {
+      const tick = h.world.tick - start;
+      if (tick >= 0 && tick < duration && (event.kind === EVENT_ROCKET || event.kind === EVENT_BLAST)) events.push({ tick, event });
+    }
+    ada.events.length = 0;
     if (projectiles.blasts !== blasts) {
       blasts = projectiles.blasts;
       const tick = h.world.tick - start;
@@ -119,13 +130,16 @@ export function recordTracking(kind = "core:turret_auto") {
     frames.push({ tick, phase: course(tick, point), target: [r.x[j]!, r.y[j]!, r.z[j]!], targetYaw: r.yaw[j]!, anim: r.anim[j]!, cue: r.cue[j]!, yaw: m?.yaw ?? 0, pitch: m?.pitch ?? 0, state: m?.at(shown)?.state ?? 0, online: chunk.mountOnline?.has(ref & 65535) === true });
   });
   h.host.shutdown();
-  return { tickRate: TICK_RATE, mount: { kind, ref, at: stand, yaw: 0 }, target, cover, frames, shots, bolts, impacts };
+  return { tickRate: TICK_RATE, mount: { kind, ref, at: stand, yaw: 0 }, target, cover, frames, shots, bolts, impacts, events };
 }
 
 if (import.meta.main) {
-  const file = process.argv[2] ?? "var/turret-tracking.json";
-  const capture = recordTracking();
+  const {values, positionals} = parseArgs({ options: {kind: {type:"string",default:"core:turret_auto"}}, allowPositionals:true });
+  const model = TURRET_MODELS.find(m => m.id === values.kind);
+  if (!model) throw new Error("Unknown turret " + values.kind);
+  const file = positionals[0] ?? "var/turret-tracking.json";
+  const capture = recordTracking(model.id);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(capture) + "\n");
-  console.log(`${file}: ${capture.frames.length} frames, ${capture.shots.length} server shots`);
+  console.log(`${file}: ${capture.frames.length} frames, ${capture.shots.length + capture.bolts.length} server shots`);
 }

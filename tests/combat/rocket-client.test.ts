@@ -376,3 +376,22 @@ test("a flying rocket's fire is told each frame where its tail is drawn", () => 
   expect(drawn[0]!.map((v, k) => v + [1, 2, 3][k]!)).toEqual(at[0]!.slice(1, 4));
   expect(at[0]![6]).toBeCloseTo(1, 3);
 });
+
+test("a downward Tek bolt leaves its own turret and stops at a different structure", () => {
+  const c = client(), ammo = reg.index.get("core:bolt_tek_turret")!;
+  const ref = c.world.structs.add(c.world.kind("core:turret_tek"), 100, 12, 100, 0, 0, 1000);
+  c.world.structs.add(c.world.kind("core:wall"), 100, 5, 100, 0, 0, 1000);
+  c.send(w => {
+    w.u8(EVENT_ROCKET);
+    packBolt(100, 12, 100, 0, -1, 0, packed, 0);
+    writeRocket(w, packed, 0, ammo, 7, 0, false, ref);
+  });
+  expect(c.session.events[0]!.mount).toBe(ref);
+  run(c, 0, 17);
+  const bolt = c.shots.flying[0]!;
+  expect(bolt.y).toBeLessThan(9);
+  expect(bolt.bore!.my).toBeCloseTo(12, 2);
+  run(c, 17, 100);
+  expect(bolt.waits).toBeGreaterThan(0);
+  expect(bolt.y).toBeCloseTo(6.5, 2);
+});

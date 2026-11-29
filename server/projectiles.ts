@@ -684,7 +684,7 @@ export class Projectiles {
       told[row + other.id] = 1;
       const w = game.begin(S_EVENT);
       w.u8(EVENT_ROCKET);
-      writeRocket(w, this.numberPacked, f.id * 5, f.ammo, f.id, back, other === c && !this.toShooter);
+      writeRocket(w, this.numberPacked, f.id * 5, f.ammo, f.id, back, other === c && !this.toShooter, f.mount ? this.ctx.records.byPid.get(f.by)?.at : -1);
       game.endOwn(other);
     }
   }
@@ -706,7 +706,7 @@ export class Projectiles {
       told[row + other.id] = 1;
       const w = game.begin(S_EVENT);
       w.u8(EVENT_ROCKET);
-      writeRocket(w, this.numberPacked, f.id * 5, f.ammo, f.id, age, false);
+      writeRocket(w, this.numberPacked, f.id * 5, f.ammo, f.id, age, false, f.mount ? this.ctx.records.byPid.get(f.by)?.at : -1);
       game.endOwn(other);
     }
   }

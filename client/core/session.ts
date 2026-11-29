@@ -495,6 +495,8 @@ export interface CombatEvent {
   mine?: boolean;
   /** The entity holding the weapon that fired a visible plasma round. */
   shooter?: number;
+  /** A structure whose barrel launched this numbered round. */
+  mount?: number;
   /** A soul ball's (EVENT_BALL): the handle of the body that threw it (0 for none), and the tame's. */
   thrower?: number;
   tame?: number;
@@ -2479,6 +2481,7 @@ export class ClientSession {
       ev.back = rocket.age;
       ev.id = rocket.id;
       ev.own = rocket.own;
+      if (rocket.mount >= 0) ev.mount = rocket.mount;
     } else if (kind === EVENT_BLAST) {
       readBlast(r);
       ev.x = blast.x;

@@ -8,8 +8,10 @@ import { Camera } from "../../client/core/render/camera.ts";
 import { DRAW_TEXTURED } from "../../client/core/render/packet.ts";
 import { MountPass } from "../../client/core/render/passes/mounts.ts";
 import { Scene } from "../../client/core/render/scene.ts";
-import { RemoteSample } from "../../client/core/session.ts";
+import { ClientSession, RemoteSample } from "../../client/core/session.ts";
 import { FLASH_MS, Shots, TRACER_MS } from "../../client/core/shots.ts";
+import { TURRET_MODELS } from "../../shared/content/turret-models.ts";
+import { LoopbackNet } from "../../shared/net/loopback.ts";
 import type { StructureDef } from "../../shared/content/kinds/structures.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { mapHeightfield } from "../../shared/world/mapfile.ts";
@@ -22,14 +24,14 @@ import { litProbe } from "../probe-lit.ts";
 import { Shot, type LitCheck } from "../probe-lit/shot.ts";
 import type { GameFiles } from "./files.ts";
 import { stageFiles } from "./turret-family.ts";
-import type { recordTracking } from "./turret-tracking.ts";
+import { recordTracking } from "./turret-tracking.ts";
 
 type Trace = ReturnType<typeof recordTracking>;
 const panels = [{ key: "course", width: 908 }, { key: "mount", width: 584 }] as const;
 const height = 618;
 const batch = 100;
 
-function take(trace: Trace, files: GameFiles, panel: typeof panels[number], start: number, work: string): LitCheck {
+function take(trace: Trace, files: GameFiles, panel: typeof panels[number], start: number, stop: number, work: string): LitCheck {
   const key = panel.key + start;
   const map = flatMap();
   map.tint.fill(104);
@@ -46,7 +48,7 @@ function take(trace: Trace, files: GameFiles, panel: typeof panels[number], star
   pass.aims = new Map([[ref, aim]]);
   scene.mountPass = pass;
   scene.shots = new Shots(reg);
-  scene.shots.bind(scene.assets);
+  const session = new ClientSession(new LoopbackNet().connect(), { name: "observer", key: new Uint8Array(16), registry: reg, resolveMap: () => hf });
   const lines = linesOf(scene.shots);
   const remote = new RemoteSample(), target = trace.target;
   remote.count = 1;
@@ -67,8 +69,9 @@ function take(trace: Trace, files: GameFiles, panel: typeof panels[number], star
   cam.aspect = panel.width / height;
   const [x, y, z] = trace.mount.at;
   const wide = panel.key === "course";
-  cam.x = x + (wide ? 27 : 2.48);
-  cam.z = z + (wide ? -9 : -2.34);
+  const distance = trace.mount.kind.includes("heavy") ? 1.42 : trace.mount.kind.endsWith("tek") ? 1.24 : 1;
+  cam.x = x + (wide ? 27 : 2.48 * distance);
+  cam.z = z + (wide ? -9 : -2.34 * distance);
   cam.y = y + (wide ? 3.2 : 1.24);
   const dx = x - cam.x, dz = z - cam.z;
   cam.yaw = Math.atan2(dx, dz);
@@ -103,6 +106,11 @@ function take(trace: Trace, files: GameFiles, panel: typeof panels[number], star
       lines.ring[lines.count++] = { x: mx, y: my, z: mz, dx: dx / length, dy: dy / length, dz: dz / length, length, until: born + TRACER_MS, born, far: 0 };
       if (s.hit && s.tick === f.tick) scene.characters.impact(remote.kind[0]!, target.id, f.targetYaw, -1, dx / length, dy / length, dz / length, 0.5);
     }
+    scene.shotTick = f.tick;
+    if (!warming && trace.events?.length) {
+      for (const row of trace.events) if (row.tick === f.tick) session.events.push(row.event);
+      scene.shots!.absorb(session, world, now, remote);
+    }
     scene.shots!.step(world, remote, f.tick, now);
     const p = scene.build(cam, remote, focus);
     if (!wide && !warming) {
@@ -124,7 +132,7 @@ function take(trace: Trace, files: GameFiles, panel: typeof panels[number], star
         if (p.uploads.length || p.drops.length || p.assetUploads.length || p.assetDrops.length || p.texUploads.length || p.texDrops.length || p.pieceUploads || p.faceUploads || p.printUploads) shot.add(p, false);
         else if (n >= 20 && !scene.assets.residency.waiting && !scene.assets.residency.flying) break;
       }
-      for (let i = warm; i < Math.min(start + batch, trace.frames.length); i++) shot.add(frame(i), i >= start);
+      for (let i = warm; i < stop; i++) shot.add(frame(i), i >= start);
       return [shot];
     },
     judge(back) {
@@ -141,9 +149,9 @@ function take(trace: Trace, files: GameFiles, panel: typeof panels[number], star
   };
 }
 
-function captions(t: Trace): string {
+function captions(t: Trace, ticks: number[], fps: number): string {
   const clock = (tick: number) => {
-    const cs = Math.round(tick * 100 / t.tickRate);
+    const cs = Math.round(tick * 100 / fps);
     return "0:00:" + String(Math.floor(cs / 100)).padStart(2, "0") + "." + String(cs % 100).padStart(2, "0");
   };
   const headers = {"front":"Initial lock","right":"Right traverse","rear":"Rear traverse","rising":"Climbing target","overhead":"Overhead target","descending":"Descending target","underneath":"Under the mount","approach":"Approach to cover","cover":"Crossing behind cover","reacquire":"Leaving cover","off":"Owner switch off","online":"Owner switch on"};
@@ -160,25 +168,33 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   const add = (a: number, b: number, x: number, y: number, text: string, style = "") => {
     s += `Dialogue: 0,${clock(a)},${clock(b)},Label,,0,0,0,,{\\pos(${x},${y})${style}}${text}\n`;
   };
-  const end = t.frames.length;
-  add(0, end, 20, 11, "AUTO TURRET", "\\b1\\fs34");
-  add(0, end, 283, 21, "TRACKING & LINE OF SIGHT", "\\fs18\\fsp2\\c&HCFC4A0&");
+  const end = ticks.length;
+  const model = TURRET_MODELS.find(m => m.id === t.mount.kind)!;
+  add(0, end, 20, 11, model.label.toUpperCase(), "\\b1\\fs32");
+  const tagline = fps === t.tickRate ? "TRACKING & LINE OF SIGHT" : "VERTICAL TRACKING   /   HALF SPEED";
+  add(0, end, 887, 21, tagline, "\\fs18\\fsp2\\c&HCFC4A0&");
   add(0, end, 18, 687, "TARGET COURSE", "\\fs16\\fsp2\\c&HCFC4A0&");
   add(0, end, 944, 687, "MOUNT CAMERA", "\\fs16\\fsp2\\c&HCFC4A0&");
-  let hits = 0;
-  for (const f of t.frames) {
-    hits += t.shots.filter(s => s.tick === f.tick && s.hit).length;
+  const impacts = model.tier === "tek" ? t.impacts : t.shots;
+  for (const [i, tick] of ticks.entries()) {
+    const f = t.frames[tick]!, hits = impacts.filter(s => s.tick <= tick && s.hit).length;
     const phase = headers[f.phase as keyof typeof headers] ?? f.phase;
-    add(f.tick, f.tick + 1, 18, 715, phase, "\\b1");
+    add(i, i + 1, 18, 715, phase, "\\b1");
     const state = !f.online ? "OFF" : f.state === 2 ? "TRACKING" : "IDLE";
-    add(f.tick, f.tick + 1, 944, 715, state + "    /    " + Math.round(f.pitch * 180 / Math.PI) + "° pitch    /    " + hits + " hits", "\\fs23");
+    add(i, i + 1, 944, 715, state + "    /    " + Math.round(f.pitch * 180 / Math.PI) + "° pitch    /    " + hits + " hits", "\\fs23");
   }
   return s;
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { pack: {type:"string",default:"var/collection.pack"}, trace: {type:"string",default:"var/turret-tracking.json"}, out: {type:"string",default:"var/tracking-fire.mp4"} } });
-  const trace: Trace = JSON.parse(readFileSync(values.trace!, "utf8"));
+  const { values } = parseArgs({ options: { pack: {type:"string",default:"var/collection.pack"}, kind: {type:"string"}, trace: {type:"string"}, vertical: {type:"boolean"}, out: {type:"string",default:"var/tracking-fire.mp4"} } });
+  const trace: Trace = values.trace || !values.kind
+    ? JSON.parse(readFileSync(values.trace ?? "var/turret-tracking.json", "utf8"))
+    : recordTracking(values.kind);
+  if (values.kind && trace.mount.kind !== values.kind) throw new Error("trace does not match " + values.kind);
+  const ranges = values.vertical ? [[151, 205], [240, 292]] : [[0, trace.frames.length]];
+  const ticks = ranges.flatMap(([start, stop]) => Array.from({length:stop! - start!}, (_, i) => start! + i));
+  const fps = values.vertical ? trace.tickRate / 2 : trace.tickRate;
   const chrome = findChrome();
   if (!chrome) throw new Error("Chrome is required");
   const out = resolve(values.out!);
@@ -187,12 +203,12 @@ async function main() {
   try {
     const files = await stageFiles(values.pack!, [trace.target.kind, ...trace.cover.map(o => o.kind)]);
     const checks: LitCheck[] = [];
-    for (const p of panels) for (let i = 0; i < trace.frames.length; i += batch) {
+    for (const p of panels) for (const [first, last] of ranges) for (let i = first!; i < last!; i += batch) {
       let active: LitCheck | null = null;
       checks.push({
         name: p.key + i,
         shots() {
-          active = take(trace, files, p, i, work);
+          active = take(trace, files, p, i, Math.min(i + batch, last!), work);
           return active.shots();
         },
         judge(back) {
@@ -203,10 +219,10 @@ async function main() {
       });
     }
     if (!(await litProbe(chrome, checks))) throw new Error("WebGL refused a tracking frame");
-    writeFileSync(join(work, "legend.ass"), captions(trace));
-    const input = (p: typeof panels[number]) => ["-f","rawvideo","-pix_fmt","rgba","-s",p.width+"x"+height,"-framerate",String(trace.tickRate),"-i",p.key+".rgba"];
+    writeFileSync(join(work, "legend.ass"), captions(trace, ticks, fps));
+    const input = (p: typeof panels[number]) => ["-f","rawvideo","-pix_fmt","rgba","-s",p.width+"x"+height,"-framerate",String(fps),"-i",p.key+".rgba"];
     const r = Bun.spawnSync(["ffmpeg","-nostdin","-loglevel","error","-y",...panels.flatMap(input),"-filter_complex_threads","2","-filter_complex",
-      "[0:v]pad=1536:780:16:59:color=0x182128[base];[base][1:v]overlay=936:59,ass=legend.ass[v]","-map","[v]","-c:v","libx264","-crf","17","-threads","4","-pix_fmt","yuv420p","-movflags","+faststart","out.mp4"], {cwd:work,stderr:"inherit"});
+      "[0:v]pad=1536:780:16:59:color=0x182128[base];[base][1:v]overlay=936:59,ass=legend.ass[v]","-map","[v]","-r",String(trace.tickRate),"-c:v","libx264","-crf","17","-threads","4","-pix_fmt","yuv420p","-movflags","+faststart","out.mp4"], {cwd:work,stderr:"inherit"});
     if (r.exitCode) throw new Error("tracking movie encode failed");
     renameSync(join(work,"out.mp4"),out);
   } finally { rmSync(work, { recursive: true, force:true }); }
