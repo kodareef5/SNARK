@@ -94,7 +94,7 @@ export class SightFeed {
 
   /** Whether `c` sees everything of a base its tribe `team` owns. */
   private trusts(c: Client, team: number): boolean {
-    return c.admin || this.friendly(this.teamOf(c), team);
+    return (c.admin && !c.strangerSight) || this.friendly(this.teamOf(c), team);
   }
 
   /** Whether what `c` saw of `b` was asked where it stands now, of the base as it is. */
@@ -150,7 +150,7 @@ export class SightFeed {
    * base that `c` does not see into is left out. Returns `cur` itself where none is.
    */
   view(c: Client, cur: SentView, tick: number): SentView {
-    if (c.admin) return cur;
+    if (c.admin && !c.strangerSight) return cur;
     if (tick !== this.bodyTick) {
       this.bodyIn.clear();
       this.bodyTick = tick;

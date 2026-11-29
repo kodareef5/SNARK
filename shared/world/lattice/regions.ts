@@ -137,6 +137,25 @@ export class BaseRegions {
     return this.rows.size;
   }
 
+  /** A place on the floor of each room, its lowest cell's middle, in metres: for a tool to set things in rooms. */
+  roomFloors(): { room: number; x: number; y: number; z: number }[] {
+    const w = this.enc.found, out: { room: number; x: number; y: number; z: number }[] = [], done = new Set<number>();
+    for (let c = 0; c < w.cells; c++) {
+      const room = w.room[c]!;
+      if (room < 0 || done.has(room)) continue;
+      const g = w.face[c]!, n = this.faceCorners[g]!;
+      if (n === 0) continue;
+      let x = 0, z = 0;
+      for (let k = 0; k < n; k++) {
+        x += this.polys[g * 8 + 2 * k]!;
+        z += this.polys[g * 8 + 2 * k + 1]!;
+      }
+      done.add(room);
+      out.push({ room, x: x / n, y: (this.frame.oy + w.lo[c]! * ((STRUCT_UNITS * 3) / 4)) / STRUCT_UNITS, z: z / n });
+    }
+    return out;
+  }
+
   /** Whether it has rows in `chunk`. */
   holds(chunk: number): boolean {
     return (this.byChunk.get(chunk)?.size ?? 0) > 0;

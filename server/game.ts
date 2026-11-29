@@ -109,6 +109,8 @@ export class Client {
   state = SESSION_ALIVE;
   /** Cheats enabled. Belongs to the connection, never saved. */
   admin = false;
+  /** An admin who asked to be sent bases as a stranger is (the `sight` command), to test what one sees. */
+  strangerSight = false;
   /** How far its word reaches (shared/ranks.ts). Belongs to the connection, as `admin` does. */
   rank = 0;
   /** The survivor gave their own password on this connection. */

@@ -850,6 +850,26 @@ export class Replication {
     }
   }
 
+  /**
+   * Makes session `c` let go of every chunk it holds, and forgets what it kept of them, so that it is sent each again
+   * from nothing, as it may now be sent it (an admin turned to a stranger's sight).
+   */
+  refillAll(c: Client): void {
+    const w = this.w;
+    for (const chunk of c.subscribed) {
+      c.known[chunk] = 0;
+      this.sight?.dropped(c, chunk);
+      w.reset();
+      w.u8(S_CHUNK_DROP);
+      w.u16(chunk);
+      c.conn.send(CH_RELIABLE, w.bytes());
+    }
+    c.subscribed.length = 0;
+    c.parked.clear();
+    c.coneKept.clear();
+    c.syncChunk = -1;
+  }
+
   /** Returns the budget left, or 0 if the chunk is unfinished. */
   private sendChunk(c: Client, chunk: number, t: ChunkTable, budget: number): number {
     // One unfinished chunk keeps its place across ticks. A chunk that finishes within the tick leaves that

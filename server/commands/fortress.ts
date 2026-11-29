@@ -110,6 +110,61 @@ export function layFortress(host: Host, cx: number, cz: number, side: number, st
   return out;
 }
 
+/** Sets a box of `kind` on the floor of every closed room of the base nearest (x, z) within 300 m. Returns how many, and the rooms. */
+export function furnish(host: Host, x: number, z: number, kind: number): { boxes: number; rooms: number } {
+  const reg = host.world.reg;
+  let best = null as ReturnType<Host["baseRooms"]["of"]> | null, far = 300;
+  for (const b of host.baseRooms.all()) {
+    const f = b.frame, d = Math.hypot(f.ox / STRUCT_UNITS - x, f.oz / STRUCT_UNITS - z);
+    if (d < far && b.rooms > 0) [best, far] = [b, d];
+  }
+  if (!best) return { boxes: 0, rooms: 0 };
+  let boxes = 0;
+  for (const spot of best.roomFloors()) {
+    const ref = host.world.structs.add(kind, spot.x, spot.y + reg.halfY[kind]! + 0.01, spot.z, 0, best.frame.team, (reg.defs[kind] as StructureDef).hp ?? 100);
+    if (ref < 0) continue;
+    host.fixtures.ensure(ref);
+    boxes++;
+  }
+  return { boxes, rooms: best.rooms };
+}
+
+export const furnishCommand: ConsoleCommand = {
+  name: "furnish",
+  usage: "[structure]",
+  examples: ["furnish", "furnish storage_box"],
+  help: "Set a storage box (or the structure named) on the floor of every closed room of the base nearest you, to test what a stranger is sent of it.",
+  admin: true,
+  run(ctx, args) {
+    const c = ctx.client;
+    if (!c) return "this needs a body";
+    const kind = ctx.host.world.reg.index.get(`core:${args[0] ?? "storage_box"}`) ?? ctx.host.world.reg.index.get(args[0] ?? "");
+    if (kind === undefined) return `no structure ${args[0]}`;
+    const f = furnish(ctx.host, c.body.x, c.body.z, kind);
+    return f.rooms === 0 ? "no base with closed rooms within 300 m" : `set ${f.boxes} in ${f.rooms} closed rooms`;
+  },
+};
+
+export const sightCommand: ConsoleCommand = {
+  name: "sight",
+  usage: "stranger | all",
+  examples: ["sight stranger", "sight all"],
+  help: "As an admin, be sent other tribes' bases as a stranger is (only what you can see into), or everything again.",
+  admin: true,
+  run(ctx, args) {
+    const c = ctx.client;
+    if (!c) return "this needs a session";
+    if (args[0] !== "stranger" && args[0] !== "all") {
+      const s = ctx.host.sight.stats;
+      return `you are sent ${c.strangerSight ? "what a stranger sees" : "everything"}; withheld ${s.withheld} rows, revealed ${s.revealed}, bodies hidden ${s.hiddenBodies}, sight asked ${s.asked} times`;
+    }
+    c.strangerSight = args[0] === "stranger";
+    // What it holds was sent it as it was: it takes every chunk again, as it may be sent it now.
+    ctx.host.game.replication.refillAll(c);
+    return c.strangerSight ? "sent bases as a stranger is; your chunks are sent again" : "sent everything";
+  },
+};
+
 export const fortressCommand: ConsoleCommand = {
   name: "fortress",
   usage: "[at <x> <z>] [side] [storeys] [turrets]",

@@ -99,3 +99,17 @@ test("a survivor hiding in a shut room is not in a stranger's view until the doo
   h.run(1000);
   expect(sees()).toBe(true);
 });
+
+test("an admin turned to a stranger's sight lets go of what is in a shut room, and gets it back turned again", () => {
+  const { h, ada, box, crate } = shutHouse();
+  h.client(ada)!.admin = true;
+  go(h, ada, { x: 144.5, z: 128 });
+  h.run(1500);
+  expect(holds(ada, box, crate)).toBe(true);
+  expect(h.say(ada, "sight stranger").at(-1)).toContain("as a stranger");
+  h.run(3000);
+  expect(holds(ada, box, crate)).toBe(false);
+  expect(h.say(ada, "sight all").at(-1)).toBe("sent everything");
+  h.run(1500);
+  expect(holds(ada, box, crate)).toBe(true);
+});

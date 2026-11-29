@@ -32,3 +32,17 @@ test("fortress lays walls storeys high, a keep and turrets, every piece of its o
   // Off the map it refuses.
   expect(h.say(ada, "fortress at 5 5 40").at(-1)).toBe("it would stand off the map there");
 });
+
+test("furnish sets a box on the floor of every closed room of the base, and none falls", () => {
+  const { h, ada } = camp({ place: clearing(80, 80, 0) });
+  h.say(ada, "fortress 12 4 0");
+  h.run(200);
+  const said = h.say(ada, "furnish").at(-1)!;
+  const [, boxes, rooms] = /^set (\d+) in (\d+) closed rooms$/.exec(said)!.map(Number);
+  expect(rooms).toBeGreaterThan(4);
+  expect(boxes).toBe(rooms);
+  const kind = h.reg.index.get("core:storage_box")!;
+  const count = (): number => [...h.world.structs.held].reduce((n, c) => n + [...h.world.structs.chunks[c]!.kind].filter((k) => k === kind).length, 0);
+  h.run(3000);
+  expect(count()).toBe(boxes);
+});
