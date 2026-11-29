@@ -2,7 +2,7 @@
 // is encoded and written once those before it are, to the files and manifest that encoding every texture and storing
 // the files whole make. What it holds is counted here in textures; the build's measured footprint is the proof at scale.
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
@@ -133,5 +133,56 @@ test("with nothing left to be stored, every texture is in its file by the time t
     expect(sizes).toEqual(counted.map((_, k) => (k < 2 ? [0, 0, 0] : starts[k - 1]!)));
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a build whose textures are all made from what the last one's were takes its files and asks for no pictures", async () => {
+  const root = mkdtempSync(join(tmpdir(), "snark-built-"));
+  try {
+    const built = join(root, "built");
+    let asked = 0;
+    /** The sources with what each is made from; `changed` names one whose pictures are others now. */
+    const keyed = (changed = ""): TextureSource[] => sources().map((s) => ({ ...s, mips: () => (asked++, s.mips()), key: () => `${s.id} ${s.id === changed ? "painted again" : "as painted"}` }));
+    const build = async (to: string, list: TextureSource[], opts: { built?: string | null } = { built }) => {
+      const dir = join(root, to);
+      mkdirSync(dir);
+      const manifest = structuredClone(splitPack(tubePack(), "tube").manifest);
+      const out = await writeTextures(manifest, list, "tube", dir, { workers: 2, cache: null, parts: null, ...opts });
+      const files = readdirSync(dir).sort().map((f) => [f, partHash(new Uint8Array(readFileSync(join(dir, f))))]);
+      return { manifest, files, out, dir };
+    };
+    const first = await build("first", keyed());
+    expect(asked).toBe(sources().length);
+    expect(first.out.report.taken).toBeUndefined();
+    // The same again: its files and its manifest are the first's, and no picture was decoded.
+    const second = await build("second", keyed());
+    expect(asked).toBe(sources().length);
+    expect([second.out.report.taken, second.out.report.encoded, second.out.report.pictures]).toEqual([true, 0, first.out.report.pictures]);
+    expect(second.files).toEqual(first.files);
+    expect(second.manifest).toEqual(first.manifest);
+    expect(second.out.raw).toBe(first.out.raw);
+    // They are the kept files themselves where the disk allows, not copies.
+    expect(statSync(join(second.dir, second.files[0]![0]!)).nlink).toBeGreaterThan(1);
+    // One texture painted again: every picture is asked for, and the files are made anew.
+    const third = await build("third", keyed(`${TUBE}/base`));
+    expect(asked).toBe(sources().length * 2);
+    expect(third.out.report.taken).toBeUndefined();
+    expect(third.manifest).toEqual(first.manifest);
+    // A texture that cannot say what it is made from keeps the build from being taken, and from being kept.
+    const plain = await build("plain", sources());
+    expect(plain.out.report.taken).toBeUndefined();
+    expect(plain.files).toEqual(first.files);
+    // With nowhere to keep them, nothing is taken.
+    const none = await build("none", keyed(), { built: null });
+    expect(none.out.report.taken).toBeUndefined();
+    // Two builds of a name are kept, the two used last.
+    await build("fourth", keyed("test:large_base"));
+    await build("fifth", keyed("test:large_normal"));
+    expect(readdirSync(built).filter((e) => e.startsWith("tube.")).length).toBe(2);
+    asked = 0;
+    await build("again", keyed("test:large_normal"));
+    expect(asked).toBe(0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
