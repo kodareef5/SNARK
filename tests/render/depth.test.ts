@@ -56,6 +56,21 @@ function rangesOf(p: FramePacket, mesh: number): number[] {
   return [...by.values()];
 }
 
+test("the rasterizer clips nearby ground at the active camera plane", () => {
+  const { scene, cam, raster } = world(() => 0, 0);
+  [cam.x, cam.y, cam.z, cam.pitch, cam.yaw] = [512, .14, 300, -Math.PI / 2, .7];
+  cam.near = .06;
+  const frame = scene.build(cam, null);
+  raster.render(frame);
+  const center = Math.floor(H / 2) * W + Math.floor(W / 2);
+  expect(raster.pickKind[center]).toBe(PICK_TERRAIN);
+  cam.near = .25;
+  cam.update();
+  frame.viewProj.set(cam.viewProj);
+  raster.render(frame);
+  expect(raster.pickKind[center]).toBe(PICK_SKY);
+});
+
 test("the sea 0.2 m deep, 1.5 km off and seen from 1 km up: at 24 bits one depth range loses it in many pixels, two in none", () => {
   const { scene, cam, raster, hf } = world(() => -0.2);
   // Looking 45 degrees down at ground 1.5 km off, along a view 10 degrees high: every pixel is ground 1.4 to 1.7 km off.
