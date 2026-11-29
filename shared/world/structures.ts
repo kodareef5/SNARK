@@ -24,6 +24,9 @@ export interface PartTable {
   readonly vehicleSurface?: readonly (VehicleSurface | null)[];
   /** The grip a server's settings give a surface, by its id, where they give one (shared/content/tuning.ts `surfaces`). */
   readonly surfaceGrip?: Readonly<Record<string, number>>;
+  /** The same for a surface's rolling resistance and its drag (`surfaceRolling`, `surfaceDrag`). */
+  readonly surfaceRolling?: Readonly<Record<string, number>>;
+  readonly surfaceDrag?: Readonly<Record<string, number>>;
   readonly start: Uint32Array;
   readonly box: Float32Array;
   /** Convex parts, for kinds with sloped or three-sided forms. */
@@ -293,8 +296,14 @@ export class Found {
 
 /** A store's parts with the surfaces of content a server's settings have changed: the boxes are as they were. */
 export function withSurfaces(parts: PartTable, of: PartTable): PartTable {
-  const { vehicleSurface: _was, surfaceGrip: _grip, ...boxes } = parts;
-  return { ...boxes, ...(of.vehicleSurface ? { vehicleSurface: of.vehicleSurface } : {}), ...(of.surfaceGrip ? { surfaceGrip: of.surfaceGrip } : {}) };
+  const { vehicleSurface: _was, surfaceGrip: _grip, surfaceRolling: _rolling, surfaceDrag: _drag, ...boxes } = parts;
+  return {
+    ...boxes,
+    ...(of.vehicleSurface ? { vehicleSurface: of.vehicleSurface } : {}),
+    ...(of.surfaceGrip ? { surfaceGrip: of.surfaceGrip } : {}),
+    ...(of.surfaceRolling ? { surfaceRolling: of.surfaceRolling } : {}),
+    ...(of.surfaceDrag ? { surfaceDrag: of.surfaceDrag } : {}),
+  };
 }
 
 export class StructureStore {

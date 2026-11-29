@@ -50,20 +50,49 @@ export interface Tuning {
    * (shared/world/vehicle-surface.ts) and every road piece of that surface.
    */
   readonly surfaces?: Readonly<Record<string, number>>;
-  /** A vehicle's health, flight and fitted weapons, by its content id, where the server's settings change them (the jet). */
+  /** The same surfaces' rolling resistance (a share of weight) and air-like drag (per (m/s)²), by the surface's id. */
+  readonly surfaceRolling?: Readonly<Record<string, number>>;
+  readonly surfaceDrag?: Readonly<Record<string, number>>;
+  /** A vehicle's health, flight, handling and fitted weapons, by its content id, where the server's settings change them. */
   readonly vehicles?: Readonly<Record<string, VehicleTuning>>;
+  /** Multipliers for every car and boat: top and reverse speed, tyre grip, and steering lock. A vehicle's own tuning wins. */
+  readonly vehicleSpeed?: number;
+  readonly vehicleGrip?: number;
+  readonly vehicleSteer?: number;
+  /** A hand weapon's or its round's flight, harm and cone, by the item's id. */
+  readonly arms?: Readonly<Record<string, WeaponTuning>>;
 }
 
 /** What may be tuned of a vehicle. Each is left as the content has it where not given. */
 export interface VehicleTuning {
   readonly health?: number;
-  /** A jet's speeds, metres a second: on military thrust, on its burner, and where it stalls. */
+  /** A jet's speeds, metres a second: on military thrust, on its burner, and where it stalls. A car's or boat's top speed is `top`. */
   readonly cruise?: number;
   readonly top?: number;
   readonly stall?: number;
   readonly gLimit?: number;
   readonly cannon?: { readonly rounds?: number; readonly damage?: number; readonly interval?: number };
   readonly missiles?: { readonly count?: number; readonly damage?: number; readonly blast?: number; readonly lock?: number; readonly range?: number; readonly speed?: number; readonly reload?: number };
+  /** A car or boat: metres a second backwards, and a multiplier on its engine's torque or its boat's thrust. */
+  readonly reverse?: number;
+  readonly power?: number;
+  /** A car: braking, steering lock in radians and how fast it turns to it, tyre grip front and rear, handbrake grip, kilograms. */
+  readonly brake?: number;
+  readonly steer?: number;
+  readonly steerRate?: number;
+  readonly frontGrip?: number;
+  readonly rearGrip?: number;
+  readonly handbrakeGrip?: number;
+  readonly mass?: number;
+}
+
+/** What may be tuned of a hand weapon (its cone, in degrees) or of its round (metres a second, damage, blast metres). */
+export interface WeaponTuning {
+  readonly speed?: number;
+  readonly damage?: number;
+  readonly blast?: number;
+  readonly spreadHip?: number;
+  readonly spreadAim?: number;
 }
 
 /** What a vehicle's tuning makes of the items it fires, by the item's id. */
@@ -117,15 +146,93 @@ function tunedVehicle(d: SpeciesDef, vt: VehicleTuning, arms: Map<string, ArmTun
   return { ...d, ...(stats ? { stats } : {}), vehicle: next };
 }
 
+/** The every-vehicle multipliers, each 1 where not given. */
+interface Handling { speed: number; grip: number; steer: number }
+
+/**
+ * A car's or boat's handling: the every-vehicle multipliers, then its own tuning, which is taken as it is. Kept within what
+ * validateVehicleSpec and validateBoatSpec accept. A jet, a rotor, or a vehicle nothing tunes is returned as it was.
+ */
+function tunedHandling(d: SpeciesDef, vt: VehicleTuning | undefined, all: Handling): SpeciesDef {
+  const vehicle = d.vehicle;
+  if (!vehicle || vehicle.movement === "jet" || vehicle.movement === "rotor") return d;
+  const plain = all.speed === 1 && all.grip === 1 && all.steer === 1;
+  const own = vt ?? {};
+  const has = (k: keyof VehicleTuning): boolean => isNumber(own[k]);
+  if (plain && !["top", "reverse", "power", "brake", "steer", "steerRate", "frontGrip", "rearGrip", "handbrakeGrip", "mass"].some((k) => has(k as keyof VehicleTuning))) return d;
+  const pick = (k: keyof VehicleTuning, scaled: number, least: number, most: number): number => within(has(k) ? (own[k] as number) : scaled, least, most);
+  if (vehicle.movement === "boat") {
+    const s = vehicle.spec;
+    const power = has("power") ? within(own.power!, 0.1, 10) : 1;
+    const spec = {
+      ...s,
+      maxForward: pick("top", s.maxForward * all.speed, 1, 70),
+      maxReverse: pick("reverse", s.maxReverse * all.speed, 0.5, 15),
+      maxSteer: pick("steer", s.maxSteer * all.steer, 0.05, 0.95),
+      steerRate: pick("steerRate", s.steerRate, 0.1, 20),
+      ...(power !== 1 ? { thrust: s.thrust * power, reverseThrust: s.reverseThrust * power } : {}),
+    };
+    return { ...d, vehicle: { ...vehicle, spec } };
+  }
+  const s = vehicle.spec;
+  const skateboard = vehicle.frame === "skateboard";
+  const power = has("power") ? within(own.power!, 0.1, 10) : 1;
+  const drivetrain = s.drivetrain && power !== 1 ? { ...s.drivetrain, torqueCurve: s.drivetrain.torqueCurve.map(([rpm, nm]) => [rpm, Math.min(10000, nm * power)] as const) } : s.drivetrain;
+  const spec = {
+    ...s,
+    maxForward: pick("top", s.maxForward * all.speed, 1, 90),
+    maxReverse: skateboard && s.maxReverse === 0 ? 0 : pick("reverse", s.maxReverse * all.speed, 0.5, 30),
+    // A car without a drivetrain takes its push from `acceleration`.
+    ...(s.drivetrain ? {} : { acceleration: within(s.acceleration * power, 0.1, 100) }),
+    ...(drivetrain ? { drivetrain } : {}),
+    brake: pick("brake", s.brake, 0.5, 100),
+    maxSteer: pick("steer", s.maxSteer * all.steer, 0.05, 1.15),
+    steerRate: pick("steerRate", s.steerRate, 0.1, 20),
+    frontGrip: pick("frontGrip", (s.frontGrip ?? 1.08) * all.grip, 0.05, 10),
+    rearGrip: pick("rearGrip", (s.rearGrip ?? 1.05) * all.grip, 0.05, 10),
+    ...(has("handbrakeGrip") ? { handbrakeGrip: within(own.handbrakeGrip!, 0.01, 1) } : {}),
+    ...(has("mass") && s.mass !== undefined ? { mass: within(own.mass!, skateboard ? 1 : 50, 1000000) } : {}),
+  };
+  return { ...d, vehicle: { ...vehicle, spec } };
+}
+
+/** An item as the hand weapons' tuning makes it: its round's flight and harm, or its own cone. */
+function tunedArm(d: ItemDef, a: WeaponTuning): ItemDef {
+  const out: { -readonly [K in keyof ItemDef]: ItemDef[K] } = { ...d };
+  if (d.ammo) {
+    const am = d.ammo;
+    out.ammo = {
+      ...am,
+      ...(isNumber(a.damage) ? { damage: within(a.damage, 0, 100000) } : {}),
+      // A round with no speed lands the tick it is fired, and one with no blast has none: neither is given one here.
+      ...(isNumber(a.speed) && am.speed !== undefined ? { speed: within(a.speed, 1, 1000) } : {}),
+      ...(isNumber(a.blast) && am.blast !== undefined ? { blast: within(a.blast, 0.5, 60) } : {}),
+    };
+  }
+  if (d.weapon && (d.weapon.kind === "gun" || d.weapon.kind === "bow") && (isNumber(a.spreadHip) || isNumber(a.spreadAim))) {
+    const sp = d.weapon.spread ?? { hip: 0, aim: 0 };
+    out.weapon = { ...d.weapon, spread: { ...sp, ...(isNumber(a.spreadHip) ? { hip: within(a.spreadHip, 0, 90) } : {}), ...(isNumber(a.spreadAim) ? { aim: within(a.spreadAim, 0, 90) } : {}) } };
+  }
+  return out;
+}
+
 /** The least and the most grip a surface may be tuned to, as a surface's own check has them (validVehicleSurface). */
 export const GRIP_LEAST = 0.05, GRIP_MOST = 30;
 
 /** The grips of a tuning's surfaces that are numbers, each within its range. Null if there are none. */
 function surfaceGrips(t: Tuning): Record<string, number> | null {
-  const of = t.surfaces;
+  return surfaceTable(t.surfaces, GRIP_LEAST, GRIP_MOST);
+}
+
+/** The most rolling resistance and drag a surface may be tuned to, as validVehicleSurface has them. */
+export const ROLLING_MOST = 10, DRAG_MOST = 1;
+
+/** A tuning's numbers by surface id, each within its range. Null if there are none. */
+function surfaceTable(of: unknown, least: number, most: number): Record<string, number> | null {
   if (of === null || typeof of !== "object" || Array.isArray(of)) return null;
+  const given = of as Record<string, unknown>;
   const out: Record<string, number> = {};
-  for (const id of Object.keys(of).sort()) if (isNumber(of[id])) out[id] = within(of[id]!, GRIP_LEAST, GRIP_MOST);
+  for (const id of Object.keys(given).sort()) if (isNumber(given[id])) out[id] = within(given[id], least, most);
   return Object.keys(out).length > 0 ? out : null;
 }
 
@@ -135,7 +242,7 @@ export interface Gains {
   readonly tamed?: Readonly<Record<string, number>>;
 }
 
-const MULTIPLIERS: readonly (keyof Tuning)[] = ["stack", "stamina", "spoil", "fuel", "nodeHits"];
+const MULTIPLIERS: readonly (keyof Tuning)[] = ["stack", "stamina", "spoil", "fuel", "nodeHits", "vehicleSpeed", "vehicleGrip", "vehicleSteer"];
 
 /** Key-sorted JSON, so the same tuning gives the same text regardless of property order. */
 function canonical(v: unknown): string {
@@ -233,6 +340,10 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
   const xp = levelTable(t.xp);
   const tameXp = levelTable(t.tameXp);
   const grips = surfaceGrips(t);
+  const rolling = surfaceTable(t.surfaceRolling, 0, ROLLING_MOST);
+  const drag = surfaceTable(t.surfaceDrag, 0, DRAG_MOST);
+  const handling: Handling = { speed: factor(t.vehicleSpeed), grip: factor(t.vehicleGrip), steer: factor(t.vehicleSteer) };
+  const weapons = record<WeaponTuning>(t.arms);
   // Vehicles first: what their tuning makes of the items they fire is applied to those items below.
   const vehicles = record<VehicleTuning>(t.vehicles);
   const arms = new Map<string, ArmTuning>();
@@ -250,7 +361,8 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
   };
 
   return defs.map((given): Def => {
-    const d = given.type === "item" ? armed(given) : given;
+    const vehicleArmed = given.type === "item" ? armed(given) : given;
+    const d = vehicleArmed.type === "item" && Object.hasOwn(weapons, vehicleArmed.id) ? tunedArm(vehicleArmed, weapons[vehicleArmed.id]!) : vehicleArmed;
     if (d.type === "item") {
       // An item that cannot stack because it wears out or holds rounds stays so. A stack above 1 never tunes down to 1.
       const single = (d.weapon !== undefined || d.wear !== undefined || d.tool !== undefined) && d.weapon?.kind !== "thrown";
@@ -304,7 +416,7 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
       return out;
     }
     if (d.type === "species") {
-      const sp = tunedThrusters(tunedVehicles.get(d.id) ?? d, t.thrusters);
+      const sp = tunedHandling(tunedThrusters(tunedVehicles.get(d.id) ?? d, t.thrusters), Object.hasOwn(vehicles, d.id) ? vehicles[d.id] : undefined, handling);
       const own = Object.hasOwn(staminaOf, sp.id) ? staminaOf[sp.id] : undefined;
       const m = isNumber(own) && own >= 0 ? own : stamina;
       const g = record<unknown>(Object.hasOwn(gainsOf, sp.id) ? gainsOf[sp.id] : gains);
@@ -324,9 +436,12 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
       return out;
     }
     if (d.type === "structure") {
-      // A road piece grips as its surface is tuned to.
-      const grip = d.vehicleSurface && grips ? grips[d.vehicleSurface.id] : undefined;
-      const surfaced: StructureDef = grip !== undefined && grip !== d.vehicleSurface!.grip ? { ...d, vehicleSurface: { ...d.vehicleSurface!, grip } } : d;
+      // A road piece grips, rolls and drags as its surface is tuned to.
+      const vs = d.vehicleSurface;
+      const grip = vs && grips ? grips[vs.id] : undefined, roll = vs && rolling ? rolling[vs.id] : undefined, dr = vs && drag ? drag[vs.id] : undefined;
+      const surfaced: StructureDef = vs && ((grip !== undefined && grip !== vs.grip) || (roll !== undefined && roll !== vs.rolling) || (dr !== undefined && dr !== vs.drag))
+        ? { ...d, vehicleSurface: { ...vs, ...(grip !== undefined ? { grip } : {}), ...(roll !== undefined ? { rolling: roll } : {}), ...(dr !== undefined ? { drag: dr } : {}) } }
+        : d;
       const own = record<unknown>(Object.hasOwn(burns, d.id) ? burns[d.id] : undefined);
       const timed = surfaced.burns?.some((b) => isNumber(own[b.item]));
       if (!surfaced.burns || (fuel === 1 && !timed)) return surfaced;
@@ -357,6 +472,10 @@ export function deriveRegistry(reg: Registry, tuning: Tuning): Registry {
   if (!made.registry) throw new Error("content does not compile as tuned:\n" + made.errors.join("\n"));
   // The ground's surfaces are no definitions, so their grips ride in the parts a wheel's ray reads, and in the hash.
   const grips = surfaceGrips(tuning);
-  const tuned = grips ? { parts: { ...made.registry.parts, surfaceGrip: grips }, hash: hashString(JSON.stringify(grips), made.registry.hash) } : {};
+  const rolling = surfaceTable(tuning.surfaceRolling, 0, ROLLING_MOST), drag = surfaceTable(tuning.surfaceDrag, 0, DRAG_MOST);
+  const ground = { ...(grips ? { surfaceGrip: grips } : {}), ...(rolling ? { surfaceRolling: rolling } : {}), ...(drag ? { surfaceDrag: drag } : {}) };
+  // The grips alone hash as they always have, so a tuning of grip alone keeps its hash.
+  const hashed = grips && !rolling && !drag ? JSON.stringify(grips) : JSON.stringify(ground);
+  const tuned = Object.keys(ground).length > 0 ? { parts: { ...made.registry.parts, ...ground }, hash: hashString(hashed, made.registry.hash) } : {};
   return { ...made.registry, ...tuned, baseHash: base.hash, coreHash: base.coreHash, own: base.own, tuning: text, source: base };
 }

@@ -2,7 +2,7 @@
 // something this build does not have, or that makes no sense, is skipped and reported. It never stops the server.
 
 import type { Registry } from "../../shared/content/registry.ts";
-import type { Tuning, VehicleTuning } from "../../shared/content/tuning.ts";
+import type { Tuning, VehicleTuning, WeaponTuning } from "../../shared/content/tuning.ts";
 import { field, isList, toNumber, toSwitch, unquote, type IniList, type IniNode } from "./ini.ts";
 import type { Lists } from "./lists.ts";
 import type { Rules } from "./rules.ts";
@@ -12,6 +12,26 @@ import { difficulty } from "../../shared/content/wild.ts";
 
 /** The setting that gives each of the ground's surfaces its grip, by the surface's id (shared/world/vehicle-surface.ts). */
 export const SURFACE_GRIPS: Readonly<Record<string, string>> = { asphalt: "SurfaceGripAsphalt", paving: "SurfaceGripPaving", ground: "SurfaceGripGround", gravel: "SurfaceGripGravel", sand: "SurfaceGripSand", mud: "SurfaceGripMud" };
+/** The same for rolling resistance and drag. */
+export const SURFACE_ROLLING: Readonly<Record<string, string>> = { asphalt: "SurfaceRollingAsphalt", paving: "SurfaceRollingPaving", ground: "SurfaceRollingGround", gravel: "SurfaceRollingGravel", sand: "SurfaceRollingSand", mud: "SurfaceRollingMud" };
+export const SURFACE_DRAG: Readonly<Record<string, string>> = { asphalt: "SurfaceDragAsphalt", paving: "SurfaceDragPaving", ground: "SurfaceDragGround", gravel: "SurfaceDragGravel", sand: "SurfaceDragSand", mud: "SurfaceDragMud" };
+
+/** The hand weapons' settings, by the item each tunes and what of it. */
+export const WEAPON_SETTINGS: readonly (readonly [setting: string, item: string, what: keyof WeaponTuning])[] = [
+  ["RocketSpeed", "core:rocket", "speed"], ["RocketDamage", "core:rocket", "damage"], ["RocketBlast", "core:rocket", "blast"],
+  ["RocketSpreadHip", "core:rocket_launcher", "spreadHip"], ["RocketSpreadAim", "core:rocket_launcher", "spreadAim"],
+  ["PlasmaRifleBoltSpeed", "core:plasma_cell", "speed"], ["PlasmaRifleBoltDamage", "core:plasma_cell", "damage"],
+  ["PlasmaRifleSpreadHip", "core:rifle_plasma", "spreadHip"], ["PlasmaRifleSpreadAim", "core:rifle_plasma", "spreadAim"],
+  ["PlasmaPistolBoltSpeed", "core:plasma_charge", "speed"], ["PlasmaPistolBoltDamage", "core:plasma_charge", "damage"],
+  ["PlasmaPistolSpreadHip", "core:pistol_plasma", "spreadHip"], ["PlasmaPistolSpreadAim", "core:pistol_plasma", "spreadAim"],
+];
+
+/** ConfigOverrideVehicle's fields and what each tunes. */
+const VEHICLE_FIELDS: readonly (readonly [field: string, what: keyof VehicleTuning])[] = [
+  ["TopSpeed", "top"], ["ReverseSpeed", "reverse"], ["Power", "power"], ["Brake", "brake"], ["Steer", "steer"], ["SteerRate", "steerRate"],
+  ["FrontGrip", "frontGrip"], ["RearGrip", "rearGrip"], ["HandbrakeGrip", "handbrakeGrip"], ["Mass", "mass"],
+];
+const BOAT_FIELDS = new Set(["TopSpeed", "ReverseSpeed", "Power", "Steer", "SteerRate"]);
 
 /** ARK's player settings apply to this species, and its creature settings to every other. */
 const SURVIVOR = "core:survivor";
@@ -140,6 +160,41 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     missiles: { count: jetSet("JetMissiles"), damage: jetSet("JetMissileDamage"), blast: jetSet("JetMissileBlast"), lock: jetSet("JetMissileLockSeconds"), range: jetSet("JetMissileRange"), speed: jetSet("JetMissileSpeed"), reload: jetSet("JetMissileReloadSeconds") },
   };
   const jetTuned = JSON.stringify(jet) !== JSON.stringify({ cannon: {}, missiles: {} });
+  // A car's or boat's own handling, a line each; a later line for the same vehicle adds to an earlier one.
+  const handled: Record<string, Record<string, number>> = {};
+  for (const entry of rules.list("ConfigOverrideVehicle")) {
+    if (!isList(entry)) continue;
+    const name = words(field(entry, "VehicleClass"));
+    for (const id of lists.ids("ConfigOverrideVehicle", name, "species")) {
+      const v = reg.vehicle[reg.index.get(id)!];
+      if (!v || v.movement === "jet" || v.movement === "rotor") {
+        passed.push(`ConfigOverrideVehicle: ${name} is no car or boat`);
+        continue;
+      }
+      const own: Record<string, number> = (handled[id] ??= {});
+      for (const item of entry.items) {
+        if (item.key.toLowerCase() === "vehicleclass") continue;
+        const known = VEHICLE_FIELDS.find(([f]) => f.toLowerCase() === item.key.toLowerCase());
+        const n = number(item.value);
+        if (!known) passed.push(`ConfigOverrideVehicle: ${name} has no field ${item.key}`);
+        else if (v.movement === "boat" && !BOAT_FIELDS.has(known[0])) passed.push(`ConfigOverrideVehicle: ${name} is a boat, which takes no ${known[0]}`);
+        else if (!(n > 0)) passed.push(`ConfigOverrideVehicle: ${name} wants ${known[0]} above 0`);
+        else own[known[1]] = n;
+      }
+    }
+  }
+  const vehicles: Record<string, VehicleTuning> = {};
+  for (const [id, own] of Object.entries(handled)) if (Object.keys(own).length > 0) vehicles[id] = own;
+  if (jetTuned) vehicles["core:jet"] = JSON.parse(JSON.stringify(jet)) as VehicleTuning;
+  // The hand weapons' numbers, sent only where one differs from the content.
+  const arms: Record<string, Record<string, number>> = {};
+  for (const [name, item, what] of WEAPON_SETTINGS) if (rules.num(name) !== rowOf(name)!.def) (arms[item] ??= {})[what] = rules.num(name);
+  const surfaceNumbers = (names: Readonly<Record<string, string>>): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const [surface, name] of Object.entries(names)) if (rules.num(name) !== rowOf(name)!.def) out[surface] = rules.num(name);
+    return out;
+  };
+  const surfaceRolling = surfaceNumbers(SURFACE_ROLLING), surfaceDrag = surfaceNumbers(SURFACE_DRAG);
   // Only the surfaces whose grip is set, so a server at the defaults keeps the tuning that changes nothing.
   const surfaces: Record<string, number> = {};
   for (const [surface, name] of Object.entries(SURFACE_GRIPS)) if (rules.num(name) !== rowOf(name)!.def) surfaces[surface] = rules.num(name);
@@ -170,7 +225,13 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     surfaces,
     // Sent only when set, so a server at the defaults keeps the tuning that changes nothing.
     ...(thrusterBoost !== rowOf("ThrusterBoostCooldown")!.def || thrusterFlip !== rowOf("ThrusterFlipCooldown")!.def ? { thrusters: { boost: thrusterBoost, flip: thrusterFlip } } : {}),
-    ...(jetTuned ? { vehicles: { "core:jet": JSON.parse(JSON.stringify(jet)) as VehicleTuning } } : {}),
+    ...(Object.keys(vehicles).length > 0 ? { vehicles } : {}),
+    ...(Object.keys(surfaceRolling).length > 0 ? { surfaceRolling } : {}),
+    ...(Object.keys(surfaceDrag).length > 0 ? { surfaceDrag } : {}),
+    vehicleSpeed: rules.num("VehicleSpeedMultiplier"),
+    vehicleGrip: rules.num("VehicleGripMultiplier"),
+    vehicleSteer: rules.num("VehicleSteerMultiplier"),
+    ...(Object.keys(arms).length > 0 ? { arms } : {}),
   };
   return { tuning, passed };
 }

@@ -1,13 +1,15 @@
 // The catalogue rows for GameUserSettings.ini and the command line. Names, defaults and meanings are ARK's, from its server
 // configuration reference (planning/reference/round5-settings.md). Where the reference gives no default, the row's note says so.
 
-import { GRIP_MOST } from "../../shared/content/tuning.ts";
+import { DRAG_MOST, GRIP_MOST, ROLLING_MOST } from "../../shared/content/tuning.ts";
 import { GONE_RADIUS } from "../../shared/world/gone.ts";
 import { FAR_RADIUS } from "../../shared/world/tactical.ts";
 import { ASPHALT, GRAVEL, MUD, OFFROAD, PAVING, SAND } from "../../shared/world/vehicle-surface.ts";
 import { Sheet, live, none, plan, type Row } from "./row.ts";
 import { JET_ARMS, JET_SPECIES, JET_VEHICLE } from "../../content/vehicles/jet.ts";
 import { ELEMENT_HOURS } from "../../content/items/tek-power.ts";
+import { LAUNCHER } from "../../content/items/launcher.ts";
+import { PLASMA } from "../../content/items/plasma.ts";
 
 export const SERVER_ROWS: Row[] = [];
 
@@ -379,6 +381,9 @@ new Sheet(SERVER_ROWS, "snark", "Vehicles")
 
 /** A surface's grip: a car on it takes the new value at once, and its driver's page with it. */
 const grip = live({ live: true, public: true, min: 0.1, max: GRIP_MOST, note: "Ours. ARK has no cars." });
+const rolling = live({ live: true, public: true, min: 0, max: ROLLING_MOST, note: "Ours. ARK has no cars." });
+const drag = live({ live: true, public: true, min: 0, max: DRAG_MOST, note: "Ours. ARK has no cars." });
+const handling = (min: number, max: number) => live({ live: true, public: true, min, max, note: "Ours. ARK has no cars. A vehicle's own ConfigOverrideVehicle wins." });
 new Sheet(SERVER_ROWS, "snark", "Vehicles")
   .f("FoundCarReturnDays", 3, "Days of the game's clock after a place where the map parks a car has lost its car, destroyed or driven off, before another is parked there, owned by nobody, its condition and fuel rolled again. One comes only while no survivor is near enough to see it come, nothing a tribe built stands within 60 m, and no body stands where it would. 0 brings none back.", live({ live: true, max: 365, note: "Ours. ARK has no cars. A place is looked at every ten minutes." }))
   .f("JetReturnHours", 6, "Real hours after the last jet from a map's hangar is destroyed before another is parked there, owned by nobody. While one lives anywhere, flown off or kept by a tribe, none comes. One comes whether or not anyone is near, once nothing stands where it would. 0 brings none back.", live({ live: true, max: 8760, note: "Ours. ARK has no jets. The hangar is looked at every ten minutes." }))
@@ -390,6 +395,22 @@ new Sheet(SERVER_ROWS, "snark", "Vehicles")
   .f("SurfaceGripGravel", GRAVEL.grip, "Grip a wheel finds on gravel: walkways, yards, desert, and road pieces of gravel.", grip)
   .f("SurfaceGripSand", SAND.grip, "Grip a wheel finds on sand: beaches and dunes.", grip)
   .f("SurfaceGripMud", MUD.grip, "Grip a wheel finds on mud: marsh, pools, fords, and road pieces of mud.", grip)
+  .f("SurfaceRollingAsphalt", ASPHALT.rolling, "Rolling resistance on asphalt, as a share of a car's weight: higher slows a car that coasts and takes more engine to hold speed.", rolling)
+  .f("SurfaceRollingPaving", PAVING.rolling, "Rolling resistance on paving.", rolling)
+  .f("SurfaceRollingGround", OFFROAD.rolling, "Rolling resistance on plain ground.", rolling)
+  .f("SurfaceRollingGravel", GRAVEL.rolling, "Rolling resistance on gravel.", rolling)
+  .f("SurfaceRollingSand", SAND.rolling, "Rolling resistance on sand.", rolling)
+  .f("SurfaceRollingMud", MUD.rolling, "Rolling resistance on mud.", rolling)
+  .f("SurfaceDragAsphalt", ASPHALT.drag, "Drag on asphalt, growing with the square of speed: higher lowers the speed a car can reach there.", drag)
+  .f("SurfaceDragPaving", PAVING.drag, "Drag on paving.", drag)
+  .f("SurfaceDragGround", OFFROAD.drag, "Drag on plain ground.", drag)
+  .f("SurfaceDragGravel", GRAVEL.drag, "Drag on gravel.", drag)
+  .f("SurfaceDragSand", SAND.drag, "Drag on sand.", drag)
+  .f("SurfaceDragMud", MUD.drag, "Drag on mud.", drag)
+  .f("VehicleSpeedMultiplier", 1, "Multiplies every car's and boat's top speed and reverse speed.", handling(0.1, 3))
+  .f("VehicleGripMultiplier", 1, "Multiplies every car's tyre grip, front and rear, on every surface.", handling(0.1, 5))
+  .f("VehicleSteerMultiplier", 1, "Multiplies every car's and boat's steering lock: higher turns tighter.", handling(0.1, 3))
+  .s("ConfigOverrideVehicle", "One car's or boat's handling, on a line each: `(VehicleClass=\"core:compact\",TopSpeed=40,ReverseSpeed=6,Power=1.2,Brake=13,Steer=0.55,SteerRate=2.4,FrontGrip=1.2,RearGrip=1.25,HandbrakeGrip=0.18,Mass=1100)`. Speeds in metres a second, steering in radians and radians a second, Power multiplies the engine's torque (a boat's thrust). Any field may be left out. A boat takes TopSpeed, ReverseSpeed, Power, Steer and SteerRate. It wins over the multipliers above.", live({ live: true, public: true, note: "Ours. ARK has no cars. A car's gearing still tops out where it does, about 60 to 87 m/s for most." }))
   .f("FoundBoatReturnDays", 3, "Days of the game's clock after a berth where the map moors a vessel has lost it, sunk or sailed off, before another of its kind is moored there, owned by nobody, its condition and fuel rolled again. One comes as a car does, and only while the berth still has water enough under its keel. 0 brings none back.", live({ live: true, max: 365, note: "Ours. ARK's rafts and boats are only built. Its own setting, so the yachts can be made rarer than the cars." }));
 
 // The jet's numbers, each the content's where left alone (content/vehicles/jet.ts). A change is made at once, to the jet
@@ -415,6 +436,27 @@ new Sheet(SERVER_ROWS, "snark", "Jet")
   .f("JetMissileRange", missiles.range, "Metres out a missile may lock a target.", jetRow(50, 3000))
   .f("JetMissileSpeed", missiles.speed, "Metres a second a missile flies.", jetRow(20, 400))
   .f("JetMissileReloadSeconds", missiles.reload, "Seconds between one missile's launch and the next one's being ready.", jetRow(0.1, 3600));
+
+// The hand weapons that fire rounds which fly, each number the content's where left alone (content/items/launcher.ts,
+// plasma.ts). A change reaches the server and every client's prediction at once (shared/content/tuning.ts, arms).
+const handItem = (id: string) => [...LAUNCHER, ...PLASMA].find((d) => d.id === id) as { weapon?: { spread?: { hip: number; aim: number } }; ammo?: { damage: number; speed?: number; blast?: number } };
+const roundOf = (id: string) => handItem(id).ammo!;
+const coneOf = (id: string) => handItem(id).weapon!.spread!;
+const armRow = (min: number, max: number) => live({ live: true, public: true, min, max, note: "Ours." });
+new Sheet(SERVER_ROWS, "snark", "Weapons")
+  .f("RocketSpeed", roundOf("core:rocket").speed!, "Metres a second a rocket flies. It still bursts 300 m out.", armRow(1, 1000))
+  .f("RocketDamage", roundOf("core:rocket").damage, "Damage of a rocket's blast at its middle, to a body. A building takes the launcher's own multiple of it.", armRow(0, 100000))
+  .f("RocketBlast", roundOf("core:rocket").blast!, "Metres a rocket's blast reaches.", armRow(0.5, 60))
+  .f("RocketSpreadHip", coneOf("core:rocket_launcher").hip, "Degrees a rocket may stray from the aim, fired from the hip: half the cone's width.", armRow(0, 90))
+  .f("RocketSpreadAim", coneOf("core:rocket_launcher").aim, "Degrees a rocket may stray, aimed down the sights and standing.", armRow(0, 90))
+  .f("PlasmaRifleBoltSpeed", roundOf("core:plasma_cell").speed!, "Metres a second a plasma rifle's bolt flies. It still ends 300 m out.", armRow(1, 1000))
+  .f("PlasmaRifleBoltDamage", roundOf("core:plasma_cell").damage, "Damage of one plasma rifle bolt.", armRow(0, 100000))
+  .f("PlasmaRifleSpreadHip", coneOf("core:rifle_plasma").hip, "Degrees a plasma rifle's bolt may stray, from the hip. Sprinting and firing fast still widen it.", armRow(0, 90))
+  .f("PlasmaRifleSpreadAim", coneOf("core:rifle_plasma").aim, "Degrees a plasma rifle's bolt may stray, aimed and standing.", armRow(0, 90))
+  .f("PlasmaPistolBoltSpeed", roundOf("core:plasma_charge").speed!, "Metres a second a plasma pistol's bolt flies. It still ends 150 m out.", armRow(1, 1000))
+  .f("PlasmaPistolBoltDamage", roundOf("core:plasma_charge").damage, "Damage of one plasma pistol bolt.", armRow(0, 100000))
+  .f("PlasmaPistolSpreadHip", coneOf("core:pistol_plasma").hip, "Degrees a plasma pistol's bolt may stray, from the hip.", armRow(0, 90))
+  .f("PlasmaPistolSpreadAim", coneOf("core:pistol_plasma").aim, "Degrees a plasma pistol's bolt may stray, aimed and standing.", armRow(0, 90));
 
 new Sheet(SERVER_ROWS, "snark", "City")
   .b("AllowCityDamage", true, "The map's buildings break: a piece is worn, breached in the half that was hit, opened, and falls to a heap or to nothing; tools, bullets, fire and ramming harm what its material takes. Off, only explosives harm a piece of the map, heaps included, and one out of health is gone at once: none takes a broken form, none leaves a heap, and nothing is rammed through or mined. What already stands broken stays as it is.", live({ live: true, public: true, note: "Ours. ARK's maps do not break." }))
