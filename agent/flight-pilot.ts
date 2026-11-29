@@ -110,7 +110,8 @@ export class AgentFlightPilot {
       k.moveZ = order.moveZ / 127;
       k.yaw = order.yaw * RAD;
       k.pitch = order.pitch * RAD;
-      k.buttons = order.buttons;
+      // A landing counts as made a hand over the ground, where the pilot would hover on: the keys are let go, and it sets down.
+      k.buttons = land && f.pilot.done ? 0 : order.buttons;
     }
     return k;
   }

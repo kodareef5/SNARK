@@ -34,7 +34,7 @@ async function trip(args: Record<string, unknown>, o: { hover?: number; wall?: b
   const far = (): number => Math.hypot(p.s.own.x - x, p.s.own.z - z);
   const from = far();
   const going = p.call("go_to", { x, z, suit: true, within: WITHIN, wait_s: 50, ...args });
-  let top = 0, spent = 0, aloft = 0, stood = 0, ran = NaN;
+  let top = 0, spent = 0, aloft = 0, stood = 0, ran = NaN, hung = 0;
   // The fastest it was falling in its last frame off the ground, of every time it came down.
   let touch = 0, falling = 0, reserve = p.s.own.jetSpent;
   for (let i = 0; i < 3000 && p.agent.controller.busy; i++) {
@@ -50,6 +50,7 @@ async function trip(args: Record<string, unknown>, o: { hover?: number; wall?: b
     } else {
       aloft++;
       falling = -b.vy;
+      if (Math.hypot(b.vx, b.vy, b.vz) < 0.5 && far() <= WITHIN) hung++;
       if (ran !== ran) ran = from - far();
     }
   }
@@ -57,6 +58,8 @@ async function trip(args: Record<string, unknown>, o: { hover?: number; wall?: b
   p.run(500);
   expect([p.s.own.grounded, far() < WITHIN + 0.5]).toEqual([true, true]);
   expect(touch).toBeLessThan(SOFT_LANDING);
+  // Over the goal it sets down: under half a second hanging still in the air there.
+  expect(hung).toBeLessThan(30);
   expect(p.s.vitals.at(V_HEALTH, p.s.serverTick)).toBeGreaterThanOrEqual(health);
   return { top, spent, aloft, stood, ran };
 }
