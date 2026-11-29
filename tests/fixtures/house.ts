@@ -1,5 +1,5 @@
 // A base set down by slot on a store, for tests of its rooms and of who sees into them: pieces by (i, j) half-cells
-// from its corner at (100, 100), a level and a way, and rooms of cells with each side's pieces named.
+// from its corner (at (100, 100) unless given), a level and a way, and rooms of cells with each side's pieces named.
 import { expect } from "bun:test";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
 import type { Registry } from "../../shared/content/registry.ts";
@@ -20,7 +20,7 @@ export function keyOf(name: string, i: number, j: number, lvl: number, own: numb
 }
 
 /** A store and one base on it at (100, 0, 100), pieces set by slot: (i, j) half-cells from its corner, a level and a way. */
-export function house(structs: StructureStore = new StructureStore({ chunksX: 8, chunksZ: 8 }, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts), ground = 0) {
+export function house(structs: StructureStore = new StructureStore({ chunksX: 8, chunksZ: 8 }, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts), ground = 0, ox = 100, oz = 100, team = 7) {
   const at = new Int32Array(4), key = { fr: 0, k0: 0, k1: 0 };
   let fr = 0;
   const put = (name: string, i: number, j: number, lvl: number, own: number): number => {
@@ -28,8 +28,8 @@ export function house(structs: StructureStore = new StructureStore({ chunksX: 8,
     at.set([i, 0, 0, j]);
     if (!keyAt(reg.forms!, kind, at, 0, lvl, own, key)) throw new Error(`no slot for ${name}`);
     const ref = fr === 0
-      ? startBase(structs, kind, { x: Math.round((100 + i * 1.5) * STRUCT_UNITS), y: Math.round((ground + reg.halfY[kind]!) * STRUCT_UNITS), z: Math.round((100 + j * 1.5) * STRUCT_UNITS), yaw: own === 0 ? 0 : 16384 }, 7, 1000)
-      : structs.place(kind, fr, key.k0, key.k1, 7, 1000);
+      ? startBase(structs, kind, { x: Math.round((ox + i * 1.5) * STRUCT_UNITS), y: Math.round((ground + reg.halfY[kind]!) * STRUCT_UNITS), z: Math.round((oz + j * 1.5) * STRUCT_UNITS), yaw: own === 0 ? 0 : 16384 }, team, 1000)
+      : structs.place(kind, fr, key.k0, key.k1, team, 1000);
     if (ref < 0) throw new Error(`${name} does not go at ${i} ${j} ${lvl}`);
     if (fr === 0) fr = structs.frameAt(ref);
     return ref;

@@ -98,6 +98,7 @@ import {
   SESSION_ALIVE,
   SESSION_DEAD,
   S_CHUNK,
+  S_CHUNK_SEEN,
   S_CHUNK_DROP,
   S_EVENT,
   S_NODES,
@@ -1789,6 +1790,7 @@ export class ClientSession {
       },
     });
     messages.add({ kind: S_CHUNK, read: (s, r) => s.chunkOrKeep(r) });
+    messages.add({ kind: S_CHUNK_SEEN, read: (s, r) => s.chunkSeen(r) });
     messages.add({
       kind: S_CHUNK_DROP,
       read(s, r) {
@@ -3077,6 +3079,17 @@ export class ClientSession {
    * sector is held (readWaiting). No other message waits for them. Rows sent for a chunk kept aside mean it comes whole,
    * so that is let go at once.
    */
+  /** Rows long in a chunk that came into sight (S_CHUNK_SEEN): read as a chunk's, but heard as nothing new. One kept to read later is heard. */
+  private chunkSeen(r: BitReader): void {
+    this.quietRows = true;
+    try {
+      this.chunkOrKeep(r);
+    } finally {
+      this.quietRows = false;
+    }
+  }
+  private quietRows = false;
+
   private chunkOrKeep(r: BitReader): void {
     if (!this.world) return;
     const start = r.pos;
@@ -3350,7 +3363,7 @@ export class ClientSession {
     const x0 = chunkCx(world.dims, chunk) * CHUNK_SIZE;
     const z0 = chunkCz(world.dims, chunk) * CHUNK_SIZE;
     const kinds = this.registry.defs.length;
-    const told = this.onStructure && this.whole[chunk] === 1 ? this.onStructure : null;
+    const told = this.onStructure && this.whole[chunk] === 1 && !this.quietRows ? this.onStructure : null;
     const rows = structs.chunks[chunk];
     const row = this.rowCoder(structs);
     row.begin(x0, z0);

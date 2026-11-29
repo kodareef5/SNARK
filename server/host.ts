@@ -170,6 +170,8 @@ import { LoadoutStore } from "./loadout/store.ts";
 import { spawnTables } from "./settings/spawns.ts";
 import { parseMap, type MapFile, type MapVehicle } from "../shared/world/mapfile.ts";
 import { Tactical } from "./tactical.ts";
+import { BaseRooms } from "./base-rooms.ts";
+import { SightFeed } from "./sight-feed.ts";
 import type { ClipSet } from "../shared/anim/clip.ts";
 import { defaultLook } from "../shared/anim/look.ts";
 import { F_ALIVE, GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../shared/sim/entities.ts";
@@ -336,6 +338,9 @@ export interface Host {
   readonly entangle: Entangle;
   readonly breeding: Breeding;
   readonly tactical: Tactical;
+  /** Every base's closed rooms and openings, and what of them each session may be sent (server/sight-feed.ts). */
+  readonly baseRooms: BaseRooms;
+  readonly sight: SightFeed;
   /** The creature packages' modules, each still doing nothing. */
   readonly corpses: Corpses;
   /** Changes to a made survivor's look: cuts, dyes and remakes (server/people/look.ts). */
@@ -2505,6 +2510,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     drop: (rec, slot, n) => eggs.put(rec, slot, n) ?? death.drop(rec, slot, n),
   };
   const tactical = new Tactical(world, game, records, rules);
+  const baseRooms = new BaseRooms(world.structs, world.reg);
+  const sight = new SightFeed(world, baseRooms, (c) => records.byPid.get(c.pid)?.team ?? 0, friendly);
+  game.replication.sight = sight;
   game.replication.contactProxies = (c, out) => { if (c.drive >= 0) urban.contacts?.proxies(c.drive, out); };
   const corpseReplication = new CorpseReplication(game, [corpses, falls]);
   game.handle(CMD_CORPSE, (c, r) => corpseReplication.request(c, r));
@@ -2824,6 +2832,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     devices,
     { step: () => teleports.step() },
     fieldEngine,
+    // After the tick's building and breaking, so a room opened this tick is seen into before its rows are sent.
+    { step: () => baseRooms.step() },
     mark(PART.build),
     taming,
     breeding,
@@ -2850,6 +2860,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     { replicate: (c) => syncOwn(own, c) },
     ...(harvest ? [{ replicate: (c: Client) => harvest.sync(c) }] : []),
     { replicate: (c) => tactical.sync(c) },
+    { replicate: (c) => sight.sync(c) },
     { replicate: (c) => supply.sync(c) },
     { replicate: (c) => airSupport.sync(c) },
     { replicate: (c) => mapEvents.sync(c) },
@@ -2903,6 +2914,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     entangle,
     breeding,
     tactical,
+    baseRooms,
+    sight,
     corpses,
     relook,
     loot,

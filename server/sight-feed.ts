@@ -1,0 +1,171 @@
+// What each session may be sent of other tribes' bases: a piece in a closed room goes to a stranger only once they can
+// see into that room (server/sight.ts); until then its rows are owed, and the room's slots are sent when it comes into
+// sight. What a session was sent stays with it: a room it saw and that shut again keeps what it held then, and what
+// changes inside while it cannot see is owed. Its own tribe's bases, and an admin, are sent everything.
+
+import type { Registry } from "../shared/content/registry.ts";
+import { STRUCT_UNITS } from "../shared/coords.ts";
+import type { CollisionWorld } from "../shared/world/collide.ts";
+import type { BaseRegions } from "../shared/world/lattice/regions.ts";
+import type { StructureStore } from "../shared/world/structures.ts";
+import { inBase, type BaseRooms } from "./base-rooms.ts";
+import type { Client } from "./game.ts";
+import { SIGHT_REACH, Sight, type Eye } from "./sight.ts";
+
+/** Metres an eye moves before what it sees is asked again; and how many bases' sight a tick asks again at most. */
+export const SIGHT_MOVE = 2;
+export const SIGHT_BASES = 24;
+/** Metres over a body its eyes stand: its own, and a camera's over its shoulder, which sees over what the eye does not. */
+const EYE_UP = 1.6;
+const CAMERA_UP = 3.5;
+
+interface Seen {
+  version: number;
+  x: number;
+  y: number;
+  z: number;
+  rooms: Uint8Array;
+}
+
+/** A session's sight: what it sees into each base near it, and the rows it is owed by chunk. */
+interface Watch {
+  readonly bases: Map<number, Seen>;
+  readonly owed: Map<number, Set<number>>;
+  /** Chunks with owed rows it may now be sent. */
+  readonly reveal: Set<number>;
+}
+
+export class SightFeed {
+  private readonly structs: StructureStore;
+  private readonly rooms: BaseRooms;
+  private readonly sight: Sight;
+  private readonly teamOf: (c: Client) => number;
+  private readonly friendly: (a: number, b: number) => boolean;
+  private readonly watches = new WeakMap<Client, Watch>();
+  private readonly where = inBase();
+  private readonly eyes: Eye[] = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
+  /** Last tick's work, for the bench. */
+  readonly stats = { asked: 0, withheld: 0, revealed: 0 };
+
+  constructor(world: CollisionWorld & { readonly structs: StructureStore; readonly reg: Registry }, rooms: BaseRooms, teamOf: (c: Client) => number, friendly: (a: number, b: number) => boolean) {
+    this.structs = world.structs;
+    this.rooms = rooms;
+    this.teamOf = teamOf;
+    this.friendly = friendly;
+    const forms = world.reg.forms;
+    // A line sees through a door's leaf, open or shut: a shut one's portal is never looked through.
+    this.sight = new Sight(world, (ref) => {
+      const t = this.structs.chunks[Math.floor(ref / 65536)];
+      return !!t && forms?.def[t.kind[ref & 0xffff]!]?.layer === "leaf";
+    });
+  }
+
+  private watch(c: Client): Watch {
+    let w = this.watches.get(c);
+    if (!w) this.watches.set(c, (w = { bases: new Map(), owed: new Map(), reveal: new Set() }));
+    return w;
+  }
+
+  /** Whether `c` sees everything of a base its tribe `team` owns. */
+  private trusts(c: Client, team: number): boolean {
+    return c.admin || this.friendly(this.teamOf(c), team);
+  }
+
+  /** The rooms of `b` session `c` sees into, asked again when its eye moved or the base changed. */
+  private seen(c: Client, b: BaseRegions, w: Watch): Uint8Array {
+    const body = c.body;
+    let s = w.bases.get(b.frame.gid);
+    if (s && s.version === b.version && Math.hypot(body.x - s.x, body.y - s.y, body.z - s.z) < SIGHT_MOVE) return s.rooms;
+    const [eye, camera] = this.eyes as [Eye, Eye];
+    [eye.x, eye.y, eye.z] = [body.x, body.y + EYE_UP, body.z];
+    [camera.x, camera.y, camera.z] = [body.x, body.y + CAMERA_UP, body.z];
+    const was = s?.version === b.version ? s.rooms : null;
+    let rooms = this.sight.rooms(eye, b, new Uint8Array(b.rooms));
+    if (rooms.includes(0)) {
+      const over = this.sight.rooms(camera, b, new Uint8Array(b.rooms));
+      for (let k = 0; k < b.rooms; k++) rooms[k] = rooms[k]! | over[k]!;
+    }
+    rooms = rooms.subarray(0, b.rooms);
+    this.stats.asked++;
+    if (!s) w.bases.set(b.frame.gid, (s = { version: 0, x: 0, y: 0, z: 0, rooms }));
+    [s.version, s.x, s.y, s.z, s.rooms] = [b.version, body.x, body.y, body.z, rooms];
+    // A room come into sight, or a base flooded again, may free rows it is owed.
+    if (!was || rooms.some((v, k) => v === 1 && was[k] !== 1)) for (const chunk of w.owed.keys()) if (b.holds(chunk)) w.reveal.add(chunk);
+    return rooms;
+  }
+
+  /** Whether the row of `slot` in `chunk` is not to be sent `c` now: a piece of another tribe's base in a room it does not see. */
+  withhold(c: Client, chunk: number, slot: number): boolean {
+    const t = this.structs.chunks[chunk];
+    if (!t || t.kind[slot] === 0 || this.trusts(c, t.owner[slot]!)) return false;
+    const at = this.rooms.pieceIn(chunk * 65536 + slot, this.where);
+    if (!at.base || at.rooms.length === 0 || this.trusts(c, at.base.frame.team)) return false;
+    const rooms = this.seen(c, at.base, this.watch(c));
+    for (const r of at.rooms) if (rooms[r] === 1) return false;
+    return true;
+  }
+
+  /** Notes that `c` was not sent the row of `slot` in `chunk`. */
+  owe(c: Client, chunk: number, slot: number): void {
+    const owed = this.watch(c).owed;
+    let set = owed.get(chunk);
+    if (!set) owed.set(chunk, (set = new Set()));
+    set.add(slot);
+    this.stats.withheld++;
+  }
+
+  /** Whether `slot` of `chunk` was owed `c`; it is not from now. */
+  paid(c: Client, chunk: number, slot: number): boolean {
+    const set = this.watches.get(c)?.owed.get(chunk);
+    if (!set?.delete(slot)) return false;
+    if (set.size === 0) this.watches.get(c)!.owed.delete(chunk);
+    return true;
+  }
+
+  /** `c` let go of `chunk`: what it is owed there it will be sent with the chunk, or not, when it takes it again. */
+  dropped(c: Client, chunk: number): void {
+    const w = this.watches.get(c);
+    w?.owed.delete(chunk);
+    w?.reveal.delete(chunk);
+  }
+
+  /** Before `c`'s chunks are sent: asks again what it sees of the bases with rows it is owed, nearest first, a few a tick. */
+  sync(c: Client): void {
+    const w = this.watches.get(c);
+    if (!w || w.owed.size === 0) return;
+    const body = c.body;
+    let asked = 0;
+    for (const b of this.rooms.all()) {
+      if (asked >= SIGHT_BASES) break;
+      const s = w.bases.get(b.frame.gid);
+      if (!s && ![...w.owed.keys()].some((chunk) => b.holds(chunk))) continue;
+      if (s && s.version === b.version && Math.hypot(body.x - s.x, body.y - s.y, body.z - s.z) < SIGHT_MOVE) continue;
+      const f = b.frame;
+      if (Math.hypot(f.ox / STRUCT_UNITS - body.x, f.oz / STRUCT_UNITS - body.z) > SIGHT_REACH * 2) continue;
+      this.seen(c, b, w);
+      asked++;
+    }
+  }
+
+  /**
+   * The owed slots of chunks that may be sent `c` now, by chunk, each taken from what it is owed. A slot still out of
+   * sight stays owed.
+   */
+  revealed(c: Client, out: Map<number, number[]>): Map<number, number[]> {
+    out.clear();
+    const w = this.watches.get(c);
+    if (!w || w.reveal.size === 0) return out;
+    for (const chunk of w.reveal) {
+      const set = w.owed.get(chunk);
+      if (!set) continue;
+      const slots: number[] = [];
+      for (const slot of set) if (!this.withhold(c, chunk, slot)) slots.push(slot);
+      for (const slot of slots) set.delete(slot);
+      if (set.size === 0) w.owed.delete(chunk);
+      if (slots.length > 0) out.set(chunk, slots.sort((a, b) => a - b));
+      this.stats.revealed += slots.length;
+    }
+    w.reveal.clear();
+    return out;
+  }
+}

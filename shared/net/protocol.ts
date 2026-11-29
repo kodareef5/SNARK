@@ -317,6 +317,8 @@ export const S_TELEPORT = serverKind();
 export const S_FIELDS = serverKind();
 /** Mount rows changed since the session was told: ref, state, target and the tick it began (server/api/mounts.ts). Reliable. */
 export const S_MOUNTS = serverKind();
+/** Rows of a base's room come into a session's sight, owed it until then (server/sight-feed.ts): S_CHUNK's form, at the version it holds. Reliable. */
+export const S_CHUNK_SEEN = serverKind();
 
 export const REJECT_VERSION = 1;
 export const REJECT_CONTENT = 2;
