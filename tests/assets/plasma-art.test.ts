@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { PLASMA } from "../../content/items/plasma.ts";
 import { B_PROP_R, HUMAN } from "../../shared/anim/human.ts";
-import { parsePack } from "../../shared/pack/pack.ts";
+import { MATERIAL_INDICATOR, parsePack } from "../../shared/pack/pack.ts";
 import { findAssets } from "../../tools/art/assets.ts";
 import { checkAsset } from "../../tools/art/check.ts";
 import { fromAssets } from "../../tools/wiki/credits.ts";
@@ -67,13 +67,13 @@ test("the plasma guns share one small set of pictures", () => {
   for (const top of textures.values()) expect(top).toBeLessThanOrEqual(512);
 });
 
-test("the bolt, flash and burst are one glowing level each, under 100 triangles", () => {
+test("the bolt, flash and burst are one level that glows and keeps its colour by night", () => {
   for (const id of ["core:plasma_bolt", "core:plasma_flash", "core:plasma_burst"]) {
     const mesh = meshes.find((m) => m.id === id)!;
     expect(mesh.lods.length).toBe(1);
     expect(mesh.flat).toBe(1);
     expect(mesh.lods[0]!.indices.length / 3).toBeLessThan(100);
-    expect(mesh.materials!.map((m) => [m.id, m.emissive > 2, m.flags])).toEqual([["core:plasma/plasma", true, 0]]);
+    expect(mesh.materials!.map((m) => [m.id, m.emissive > 2, m.flags])).toEqual([["core:plasma/plasma", true, MATERIAL_INDICATOR]]);
   }
 });
 

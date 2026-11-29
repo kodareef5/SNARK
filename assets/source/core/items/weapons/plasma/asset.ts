@@ -34,8 +34,8 @@ export default {
     tek: { base: "tex/tek_base.png", normal: "tex/tek_normal.png", packed: "tex/tek_orm.png" },
     // Cyan, sRGB 80, 220, 255, as light: a lens just past where bloom starts (client/core/render/post.ts, BLOOM_FROM).
     glow: { tint: [0.08, 0.72, 1], emissive: 2.4, flat: [80, 220, 255] },
-    // Cyan-white and four times a sunlit white wall, so a bolt blooms by day.
-    plasma: { tint: [0.3, 0.85, 1], emissive: 6, flat: [150, 235, 255] },
+    // Cyan-white and four times a sunlit white wall, so a bolt blooms by day; held down in the dark, where it burnt out white.
+    plasma: { tint: [0.3, 0.85, 1], emissive: 6, flat: [150, 235, 255], indicator: true },
   },
   // The held item's budget, as the firearms'. The 480 level is made only if the simplifier gets a fifth off the finest.
   flat: 2,
