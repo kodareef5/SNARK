@@ -143,7 +143,7 @@ export class FallenView implements FramePart {
     if (door) this.thrownFromDoor = move === JACKED_OUT;
     else if (!h && !down) this.thrownFromDoor = false;
     const heldWord = s.survivorReact, length = reactFrames(heldWord);
-    const caught = seatMoveOf(heldWord) === JACK_HELD && (!length || reactAge(heldWord, s.renderClock) > .54 * (length - 1));
+    const caught = seatMoveOf(heldWord) === JACK_HELD && (!length || reactAge(heldWord, s.renderClock) > .44 * (length - 1));
     ch.doorFallActor = !third && this.thrownFromDoor ? f.body.id : !third && caught ? f.body.cockpitActor ?? -1 : -1;
     // Where the camera would be standing, which a knock starts from and getting up goes back to; toppled or getting up,
     // where the body's reaction has its eye, toward the standing eye as it stands.
@@ -162,7 +162,7 @@ export class FallenView implements FramePart {
       const age = from >= 0 ? from : reactAge(s.own.react, tick), index = seatIndexOf(s.own.seatSlot);
       if (move === JACKED_OUT && f.cockpitFrame) {
         const frame = f.cockpitFrame, point = this.doorAt;
-        vehiclePoint(frame, [0, .04, .27], point);
+        vehiclePoint(frame, [0, .06, -.48 * smooth(age / 2)], point);
         this.eye[0]! += point[0]! - frame.x; this.eye[1]! += point[1]! - frame.y; this.eye[2]! += point[2]! - frame.z;
         vehiclePoint(frame, [0, .92, 0], point);
         this.landingMs = 0;
@@ -177,7 +177,7 @@ export class FallenView implements FramePart {
         this.look[0]! += Math.max(-.9, Math.min(.9, angle(this.handleLook[0]! - this.look[0]!))) * latch;
         this.look[1]! += Math.max(-.88, Math.min(.5, this.handleLook[1]! - this.look[1]!)) * latch;
       }
-      const grip = f.cockpitFrame && move !== JACKED_OUT ? f.seatedAim.pullLook(s.own.react, tick, this.eye, this.gripLook) : 0;
+      const grip = f.cockpitFrame && move !== JACKED_OUT ? f.seatedAim.pullLook(s.own.react, tick, this.eye, this.gripLook, f.cam.fovY) : 0;
       const reach = move === JACK_HAUL ? smooth((12 - age) / 5) * (1 - returning) : move === JACKED_OUT ? smooth((9 - age) / 5) : reactFrames(s.own.react) ? (1 - latch) * smooth((age - 5) / 8) : 1;
       const slot = move === JACK_HAUL ? DOOR_SLOT + index : index + 1;
       if (f.cockpitFrame && grip < 1 && reach && f.seatedAim.partnerLook(f.remote, s.own.seat - 1, s.own.seatGen, slot, this.eye, this.other)) {

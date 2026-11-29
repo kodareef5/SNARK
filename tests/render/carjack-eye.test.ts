@@ -89,7 +89,9 @@ test("the thief's hands stay on the driver through the rearward pull", () => {
       body.vehicle(anim, st, tick, slot, HUMAN.rest);
       expect(aim.pose(remote, survivor, 3, 1, DOOR_SLOT, st, yaw, tick)).toBe(true);
       aim.eye(null as unknown as CollisionWorld, eye, false);
-      expect(aim.pullLook(word, tick, eye, look)).toBeCloseTo(1);
+      const before = eye.slice();
+      expect(aim.pullLook(word, tick, eye, look, cam.fovY)).toBeCloseTo(1);
+      expect(Math.hypot(eye[0]! - before[0]!, eye[1]! - before[1]!, eye[2]! - before[2]!)).toBeLessThan(.17);
       const shared = body.pose.rot.slice();
       for (const aspect of [16 / 9, .65]) {
         cam.x = eye[0]!; cam.y = eye[1]!; cam.z = eye[2]!; cam.yaw = look[0]!; cam.pitch = look[1]!; cam.aspect = aspect; cam.update();
@@ -172,7 +174,7 @@ test("the ejected eye clears the arms and settles facing the car", () => {
   frame.body.tick = frame.session.renderClock;
   view.step(frame);
   expect(out.x).toBeGreaterThanOrEqual(3 - .045);
-  expect(out.z).toBeGreaterThan(.22);
+  expect(out.z).toBeLessThan(-.42);
   expect(frame.scene.characters.doorFallActor).toBe(1);
   for (let i = 0; i < 16; i++) view.step(frame);
   expect(out.x).toBeCloseTo(3, 1);

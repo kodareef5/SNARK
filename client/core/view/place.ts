@@ -1,4 +1,4 @@
-import { JACK_FREE, JACK_HAUL, JACK_HELD, seatMoveOf } from "../../../shared/anim/reactions.ts";
+import { JACKED_OUT, JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import { seatRecoil } from "../../../shared/anim/seat-move.ts";
 import { isSkateboard, isWheelVehicle } from "../../../shared/sim/vehicle.ts";
 // Where the camera goes, by what the view's subject is: behind or inside a vehicle the body drives, behind the mount it
@@ -37,6 +37,8 @@ export function place(d: Director, f: AppFrame): void {
   else if (f.alive && session.driving >= 0) riding(d, f);
   else if (f.passenger) seated(d, f);
   else onFoot(d, f);
+  const doorMove = f.passenger && !f.third && !f.chase && seatMoveOf(session.own.react);
+  if (doorMove === JACKED_OUT || doorMove === JACK_WIND || doorMove === JACK_HAUL) f.cam.nearLimit = Math.min(f.cam.nearLimit, .06);
   if (f.passenger && !f.chase && seatMoveOf(session.own.react) === JACK_HAUL) {
     const cam = f.cam, last = d.lastHaulEye;
     last[0] = cam.x; last[1] = cam.y; last[2] = cam.z; last[3] = cam.yaw; last[4] = cam.pitch;
