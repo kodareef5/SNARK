@@ -20,7 +20,7 @@ import { createMountMotion, mountPose, type MountMotionRole } from "../../../sha
 import { occupantPose, poseSeated, seatBody, seatOrigin, type OccupantSeat } from "../../../shared/anim/occupant.ts";
 import { toward } from "../../../shared/anim/ik.ts";
 import { seatFit } from "../../../shared/anim/seat-fit.ts";
-import { JACK_HAUL, JACKED_OUT, reactAge, reactFrames, seatMoveOf, facingOf, LIE_STEPS, lyingOff, lyingStep, REACT_CREATURE_DOWN, REACT_DIRS, REACT_FALL, reactKind, stepShare } from "../../../shared/anim/reactions.ts";
+import { JACK_HAUL, JACK_WIND, JACKED_OUT, reactAge, reactFrames, seatMoveOf, facingOf, LIE_STEPS, lyingOff, lyingStep, REACT_CREATURE_DOWN, REACT_DIRS, REACT_FALL, reactKind, stepShare } from "../../../shared/anim/reactions.ts";
 import { fitSeatControls } from "../../../shared/anim/seat-controls.ts";
 import { vehicleRotation, type VehicleFrame } from "../../../shared/sim/vehicle-frame.ts";
 import { vehicleDoor } from "../../../shared/sim/vehicle-body.ts";
@@ -2583,7 +2583,9 @@ export class Characters {
     part.sweep = -(this.sweep?.group(id, x, y, z) ?? 0);
     part.color = k.color;
     part.id = id;
-    part.own = own;
+    const atDoor = vehicleSeat && seatMoveOf(st.react);
+    // The door and driver's coat occlude a hand reaching into the cabin.
+    part.own = own && atDoor !== JACK_WIND && atDoor !== JACK_HAUL;
     part.casts = casts;
     part.rest = set.rest;
     for (let slot = 0; slot < SLOT_COUNT; slot++) {

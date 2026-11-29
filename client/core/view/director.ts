@@ -103,6 +103,7 @@ export class Director implements FramePart {
   readonly posedEye = new Float64Array(3);
   readonly lastHaulEye = new Float64Array(5);
   haulCar = -1;
+  haulLag = 0;
   cockpitBlendMs = 0;
   readonly flinchLook = new Float64Array(2);
   /** The own body as it is drawn, and the camera placed: rows of the frame after the sight's. */

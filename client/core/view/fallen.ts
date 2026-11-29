@@ -101,6 +101,7 @@ export class FallenView implements FramePart {
   private readonly eye = new Float64Array(3);
   private readonly look = new Float64Array(3);
   private readonly handleLook = new Float64Array(2);
+  private readonly gripLook = new Float64Array(2);
   private readonly other = new Float64Array(2);
   /** Last frame held the look to the head. */
   private wasHeld = false;
@@ -176,12 +177,17 @@ export class FallenView implements FramePart {
         this.look[0]! += Math.max(-.9, Math.min(.9, angle(this.handleLook[0]! - this.look[0]!))) * latch;
         this.look[1]! += Math.max(-.88, Math.min(.5, this.handleLook[1]! - this.look[1]!)) * latch;
       }
+      const grip = f.cockpitFrame && move !== JACKED_OUT ? f.seatedAim.pullLook(s.own.react, tick, this.eye, this.gripLook) : 0;
       const reach = move === JACK_HAUL ? smooth((12 - age) / 5) * (1 - returning) : move === JACKED_OUT ? smooth((9 - age) / 5) : reactFrames(s.own.react) ? (1 - latch) * smooth((age - 5) / 8) : 1;
       const slot = move === JACK_HAUL ? DOOR_SLOT + index : index + 1;
-      if (f.cockpitFrame && reach && f.seatedAim.partnerLook(f.remote, s.own.seat - 1, s.own.seatGen, slot, this.eye, this.other)) {
+      if (f.cockpitFrame && grip < 1 && reach && f.seatedAim.partnerLook(f.remote, s.own.seat - 1, s.own.seatGen, slot, this.eye, this.other)) {
         const limit = move === JACKED_OUT ? 1.35 : .75;
         this.look[0]! += Math.max(-limit, Math.min(limit, angle(this.other[0]! - this.look[0]!))) * reach;
         this.look[1]! += Math.max(-.6, Math.min(.6, this.other[1]! - this.look[1]!)) * reach;
+      }
+      if (grip) {
+        this.look[0]! += angle(this.gripLook[0]! - this.look[0]!) * grip;
+        this.look[1]! += (this.gripLook[1]! - this.look[1]!) * grip;
       }
       tx = this.eye[0]!; ty = this.eye[1]!; tz = this.eye[2]!;
       held = true;

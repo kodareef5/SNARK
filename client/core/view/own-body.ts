@@ -2,9 +2,10 @@
 // the app's frame, after the sight has said whether the view is at the eye and before the camera is placed
 // (director.ts).
 
-import { atDoor } from "../../../shared/sim/seats.ts";
+import { atDoor, DOOR_SLOT, seatIndexOf } from "../../../shared/sim/seats.ts";
 import { creatureHold } from "../../../shared/sim/creature-actions.ts";
 import { handleGen, handleIndex } from "../../../shared/ids.ts";
+import { TICK_RATE } from "../../../shared/coords.ts";
 import { PI, TAU } from "../../../shared/math/scalar.ts";
 import { MF_DOWN, glidePhase, suitCoasting } from "../../../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, carriageRate } from "../../../shared/sim/entities.ts";
@@ -15,7 +16,7 @@ import { lengthAt } from "../../../shared/people/hair.ts";
 import { FISTS, HOLD_CARRY, poseHold } from "../../../shared/sim/weapon.ts";
 import type { AppFrame } from "../frame.ts";
 import { bodySeed } from "../render/scene.ts";
-import { JACK_WIND, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
+import { JACKED_OUT, JACK_HAUL, JACK_HELD, JACK_WIND, jackSettleFrom, reactAge, reactStart, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import type { Director } from "./director.ts";
 
 const grown = new Uint8Array(LOOK_BYTES);
@@ -30,12 +31,30 @@ export function ownBody(d: Director, f: AppFrame): void {
   body.yaw = atDoor(session.own.seatSlot) ? session.own.yaw * TAU / 65536 : c.yaw;
   body.turntable = false;
   const word = session.own.react, move = passenger ? seatMoveOf(word) : 0;
+  const previousTick = body.tick;
   body.tick = move ? session.renderClock : session.tickClock;
   if (move === JACK_WIND && reactFrames(word)) {
     // The hand travels with the painted door, then catches the owner's clock as it reaches into the cabin.
     const t = Math.max(0, Math.min(1, (reactAge(word, r.tick) / (reactFrames(word) - 1) - .33) / .24));
     body.tick = r.tick + (body.tick - r.tick) * t * t * (3 - 2 * t);
   }
+  if (move === JACK_HAUL && jackSettleFrom(word) < 0) {
+    const age = reactAge(word, body.tick), start = body.tick - age, index = seatIndexOf(session.own.seatSlot);
+    const same = word === body.state.react && body.attachment?.host === session.own.seat - 1 && body.attachment.generation === session.own.seatGen;
+    let lag = same ? Math.max(0, d.haulLag - f.dt * TICK_RATE / 1000) : 0;
+    for (let i = 0; i < r.count; i++) {
+      if (r.seat[i] !== session.own.seat || r.seatGen[i] !== session.own.seatGen) continue;
+      const other = r.react[i]!, slot = r.seatSlot[i]!, kind = seatMoveOf(other);
+      if (r.tick <= start && kind === JACK_HELD && slot === index + 1 ||
+          kind === JACKED_OUT && slot === DOOR_SLOT + index && reactStart(other) === reactStart(word)) {
+        lag = Math.max(0, body.tick - r.tick);
+        break;
+      }
+    }
+    // The hands follow the displayed driver until release, then regain the cockpit clock.
+    d.haulLag = lag;
+    body.tick = Math.max(same ? Math.min(previousTick, body.tick) : start, body.tick - Math.min(age, lag));
+  } else d.haulLag = 0;
   body.firstPerson = !(f.third && !d.view.atEye) && !f.chase;
   body.id = handleIndex(session.ownHandle);
   body.generation = handleGen(session.ownHandle);
