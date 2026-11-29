@@ -747,6 +747,9 @@ test("a textured draw needs its level's surface, its base colour and its masks o
   expect(() => frame(stage)).toThrow("whose base texture is not on the graphics card");
   expect(() => frame(stage, () => stage.packet.texUploads.push(...uploads.filter((_, k) => k !== end)))).toThrow("whose base texture is not on the graphics card");
   expect(frame(stage, () => stage.packet.texUploads.push(uploads[end]!))).toEqual(all);
+  // The recorder can photograph this frame after receiving the final texture rows.
+  stage.raster.drawFrame(stage.packet);
+  expect(stage.raster.color).toEqual(all);
   // A texture is made again a few rows at a time while the old one goes on being drawn. Here the base colour turns white.
   const white = new Uint8Array(64 * 64 * 4).fill(255);
   const rows = (row: number, n: number, last: boolean) => ({ slot: slot("base"), role: "base" as const, format: "rgba" as const, top: 64, size: 64, row, rows: n, data: white.subarray(0, n * 256), last });
