@@ -21,7 +21,7 @@ import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { ClientFields } from "../../client/core/fields-late.ts";
 import { FIELDS_SEEN } from "../../client/core/fields-seen.ts";
 import { ClientSession } from "../../client/core/session.ts";
-import { Shots } from "../../client/core/shots.ts";
+import { STRIKE_SHELL, Shots } from "../../client/core/shots.ts";
 import { packBolt, writeBolt } from "../../shared/net/bolts.ts";
 import { BitWriter } from "../../shared/net/codec.ts";
 import { EVENT_BOLTS, S_EVENT } from "../../shared/net/protocol.ts";
@@ -254,6 +254,8 @@ test("another's bullet from 500 m aslant strikes the shell, its packed end off i
   session.shown = TICK;
   const shots = new Shots(world.reg), sight = FIELDS_SEEN.of!(session)!;
   const packed = new Uint32Array(5), rifle = world.kind("core:round_rifle"), lean = (55 * Math.PI) / 180;
+  const strikes: number[][] = [];
+  shots.onStrike = (...a) => void strikes.push(a);
   let off = 0;
   for (let k = 0; k < 8; k++) {
     // It ends on the shell 6 m up, having come 500 m down a way 55 degrees off the shell's own way out there.
@@ -277,6 +279,10 @@ test("another's bullet from 500 m aslant strikes the shell, its packed end off i
   }
   // Some end was told further off the shell than a told end may lie and be its.
   expect(off).toBeGreaterThan(TOLD_NEAR);
+  // Each round's streak tells its strike on the shell, where the shell is and not where its message put the end.
+  shots.step(world, null, 0, 1000);
+  expect(strikes.map((s) => s[6])).toEqual(Array(8).fill(STRIKE_SHELL));
+  for (const s of strikes) expect(Math.hypot(s[0]! - X, s[1]!, s[2]! - Z)).toBeCloseTo(10, 6);
 });
 
 test("the shells make no objects frame to frame, struck all the while", () => {

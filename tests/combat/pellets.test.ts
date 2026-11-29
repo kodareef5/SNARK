@@ -3,7 +3,8 @@
 // share of its damage its distance leaves it. The shooter's client draws its own rays, a third client lays the same rays
 // from the seed the server sends with who fired, and every hit lies on one of them.
 import { expect, test } from "bun:test";
-import type { CombatEvent, LocalShot } from "../../client/core/session.ts";
+import type { ClientSession, CombatEvent, LocalShot } from "../../client/core/session.ts";
+import { Shots } from "../../client/core/shots.ts";
 import { CORE_CONTENT, CORE_PACK } from "../../content/core.ts";
 import type { Def, ItemDef } from "../../shared/content/defs.ts";
 import { compilePacks, type ContentPack } from "../../shared/content/packs.ts";
@@ -17,6 +18,8 @@ import { flatGround } from "../fixtures/arena.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { Harness } from "../fixtures/net.ts";
+import { corePack } from "../fixtures/pack.ts";
+import { flatWorld } from "../fixtures/world.ts";
 
 const TICK_MS = 1000 / 30;
 const EYE = 1.62;
@@ -256,4 +259,31 @@ test("at 100 ms with loss, shells fired aimed and from the hip at 8 m land on th
   // Aimed, the cone is the narrower.
   expect(mine.filter((_, i) => i % 4 < 2).every((s) => Math.abs(s.cone - 3.75) < 1e-6)).toBe(true);
   expect(mine.filter((_, i) => i % 4 >= 2).every((s) => Math.abs(s.cone - 5) < 1e-6)).toBe(true);
+});
+
+test("a shotgun's shot draws one flash, six streaks and four strikes, whoever fired it", () => {
+  for (const mine of [true, false]) {
+    const world = flatWorld(4), shots = new Shots(reg, corePack());
+    // A frame drawn tells the shots who places the guns: here the shotgun's muzzle is drawn by its holder's eye.
+    const bodies = { firedFrom: (_s: unknown, _which: number, out: number[], axis?: number[]) => (out.splice(0, 3, 99.8, 1.3, 100.7), axis?.splice(0, 3, 0, 0, 1), true), loose: () => true, poseLoose: () => {} };
+    shots.draw(bodies as never, {} as never, { x: 100, y: 1.62, z: 96, fovY: 1.2217, zoom: 1, boxVisible: () => true } as never, 0);
+    let struck = 0;
+    shots.onStrike = () => void struck++;
+    // About 29 degrees down from the eye, in wire units: every pellet meets the ground some 3 m ahead.
+    const shell = at("core:round_shotgun"), rays = shotRays(reg, at("core:shotgun"), shell), down = -5215;
+    const fired = mine ? [{ x: 100, y: 1.62, z: 100, yaw: 0, pitch: down, cone: 7, seed: 77, draw: 1, ammo: shell, weapon: at("core:shotgun") }] : [];
+    const events = mine ? [] : [{ kind: EVENT_SHOT, flies: false, item: shell, x: 100, y: 1.62, z: 100, vx: 0, vy: down, vz: 7, rays, seed: 77, silenced: false, shooter: 4 } as CombatEvent];
+    const session = { own: { x: 100, y: 0, z: 90, kind: at("core:survivor"), stance: 0, seat: 0 }, ownHandle: 1, driving: -1, events, fired, inventory: null, held: -1 } as unknown as ClientSession;
+    shots.absorb(session, world, 0);
+    expect([rays, shots.flashes.length, shots.tracers.length]).toEqual([10, 1, 6]);
+    // The flash is a shot of pellets' wide one, at the muzzle; each streak leaves it, and is a pellet's thin one.
+    const flash = shots.flashes[0]!;
+    expect([flash.x, flash.y, flash.z, flash.wide / flash.long > 0.5]).toEqual([99.8, 1.3, 100.7, true]);
+    for (const t of shots.tracers) expect([t.x, t.y, t.z, t.wide, t.ey]).toEqual([99.8, 1.3, 100.7, 0.015, expect.closeTo(0, 6)]);
+    expect(new Set(shots.tracers.map((t) => t.ex)).size).toBe(6);
+    // Every ray's way is kept for what reads where shots went, drawn or not.
+    expect(shots.ends.length).toBe(rays);
+    for (let ms = 16; ms < 300; ms += 16) shots.step(world, null, ms * 0.03, ms);
+    expect([struck, shots.tracers.length]).toEqual([4, 0]);
+  }
 });

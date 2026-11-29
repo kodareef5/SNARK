@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
 import { DRAW_SKINNED } from "../../client/core/render/packet.ts";
 import { RemoteSample, type ClientSession, type CombatEvent } from "../../client/core/session.ts";
-import { TRACER_MS } from "../../client/core/tracer.ts";
+import { Shots } from "../../client/core/shots.ts";
+import { TRACER_MS, crossMs } from "../../client/core/tracer.ts";
 import { KEY_ACTION, KEY_AMMO } from "../../client/core/ui/hud.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { corePack } from "../fixtures/pack.ts";
@@ -25,6 +26,7 @@ import { compileContent } from "../../shared/content/registry.ts";
 import { CHUNK_SIZE, TICK_DT } from "../../shared/coords.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { BOX_SELF, CMD_MOVE, CMD_SELECT, EVENT_BOLTS, EVENT_HIT, EVENT_SHOT, SHOT_HEARD, S_EVENT } from "../../shared/net/protocol.ts";
+import { SURFACE_BODY, SURFACE_GROUND } from "../../shared/net/rockets.ts";
 import { Rng } from "../../shared/rng.ts";
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT } from "../../shared/sim/character.ts";
 import { DRAW_SPEED_MIN, HITSCAN_RANGE, flyEnd, flyStep, launchSpeed, piece, type Flight } from "../../shared/sim/projectiles.ts";
@@ -34,7 +36,7 @@ import { flatGround } from "../fixtures/arena.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness, type Pilot } from "../fixtures/net.ts";
-import { coreRegistry } from "../fixtures/world.ts";
+import { coreRegistry, flatWorld } from "../fixtures/world.ts";
 
 const reg = coreRegistry();
 const id = (name: string): number => reg.index.get(`core:${name}`)!;
@@ -792,11 +794,17 @@ test("the client shows shots: its own arrow at once, another's when told, the li
   app.controls.mouseButton(0, true);
   run(50);
   app.controls.mouseButton(0, false);
-  expect(app.shots.tracers.length).toBe(1);
+  // Her round flashes at her rifle's muzzle and streaks from it: both are gone when the longest streak's time is up.
+  expect([app.shots.tracers.length, app.shots.flashes.length]).toEqual([1, 1]);
   expect(meshes(packet)).toContain("core:tracer");
-  run(TRACER_MS + 120);
-  expect(app.shots.tracers.length).toBe(0);
+  expect(meshes(packet)).toContain("core:muzzle_flash");
+  const muzzle = [0, 0, 0], flash = app.shots.flashes[0]!;
+  expect(app.scene!.characters.heldPoint(h.ent(s), 0, muzzle)).toBe(true);
+  expect([flash.x, flash.y, flash.z]).toEqual(muzzle);
+  run(TRACER_MS);
+  expect([app.shots.tracers.length, app.shots.flashes.length]).toEqual([0, 0]);
   expect(meshes(packet)).not.toContain("core:tracer");
+  expect(meshes(packet)).not.toContain("core:muzzle_flash");
   // The action bar also shows the reload.
   expect(f.find(KEY_ACTION)).not.toBeNull();
   expect(eve.session.events.length).toBe(0);
@@ -881,4 +889,79 @@ artTest("a creature that came as a model is hit where its capsules are, in the p
   let drawn = 0;
   for (let d = 0; d < packet.drawCount; d++) if (packet.drawMesh[d] === mesh && (packet.drawFlags[d]! & DRAW_SKINNED) !== 0) drawn += packet.drawInstances[d]!;
   expect([drawn, packet.boneCount >= rig.bones, scene.characters.has(kind)]).toEqual([1, true, true]);
+});
+
+/** A client's shots alone on flat ground, its eye at (100, 1.62, 100) and a survivor 20 m north of it, and every strike they tell. */
+function strikes() {
+  const world = flatWorld(4), shots = new Shots(reg, corePack());
+  const remote = new RemoteSample();
+  remote.count = 1;
+  remote.id[0] = 5;
+  remote.kind[0] = id("survivor");
+  [remote.x[0], remote.y[0], remote.z[0]] = [100, 0, 120];
+  const told: number[][] = [];
+  shots.onStrike = (...a) => void told.push(a);
+  const events: CombatEvent[] = [], fired: ClientSession["fired"] = [];
+  const session = { own: { x: 100, y: 0, z: 100, kind: id("survivor"), stance: 0, seat: 0 }, ownHandle: 1, driving: -1, events, fired, inventory: null, held: -1 } as unknown as ClientSession;
+  /** Frames of 60 a second up to `ms`. */
+  let now = 0;
+  const run = (ms: number): void => {
+    for (; now <= ms; now += 1000 / 60) {
+      shots.absorb(session, world, now, remote);
+      shots.step(world, remote, 1000 + now * 0.03, now);
+    }
+  };
+  /** Its own rifle round, `pitch` wire units above level. */
+  const own = (pitch: number): void => void fired.push({ x: 100, y: 1.62, z: 100, yaw: 0, pitch, cone: 0, seed: 1, draw: 1, ammo: id("round_rifle"), weapon: id("rifle") });
+  return { shots, told, events, run, own };
+}
+
+test("the viewer's own shot ends at the body it hits, and tells its strike once, when its streak arrives", () => {
+  const c = strikes();
+  c.own(-200);
+  c.run(0);
+  // The survivor's box is met 20 m out: the streak stops on it, where it once ran on through.
+  const streak = c.shots.tracers[0]!, far = streak.ez - 100;
+  expect([far > 19.4, far < 20, streak.ex, streak.ey > 1, c.told.length]).toEqual([true, true, 100, true, 0]);
+  // Its head takes 34 ms to cross 20 m: the strike is told then, the way back out of the body, and never again.
+  c.run(30);
+  expect(c.told.length).toBe(0);
+  c.run(400);
+  expect(c.told.length).toBe(1);
+  const [x, y, z, nx, ny, nz, surface, ref, ammo, at] = c.told[0]!;
+  expect([x, y, z, surface, ref, ammo, at]).toEqual([streak.ex, streak.ey, streak.ez, SURFACE_BODY, 5, id("round_rifle"), crossMs(streak.length)]);
+  expect([nx, ny, nz]).toEqual([expect.closeTo(0, 6), expect.closeTo(0.019, 2), expect.closeTo(-1, 3)]);
+  expect(c.shots.tracers.length).toBe(0);
+});
+
+test("a shot onto the ground strikes it with the ground's way out, and one into the air tells nothing", () => {
+  const c = strikes();
+  // About 29 degrees down: the ground is 3 m ahead.
+  c.own(-5215);
+  c.own(5215);
+  c.run(400);
+  expect(c.told.length).toBe(1);
+  const [x, y, z, nx, ny, nz, surface, ref] = c.told[0]!;
+  expect([x, surface, ref, nx, ny, nz]).toEqual([100, SURFACE_GROUND, -1, expect.closeTo(0, 9), 1, expect.closeTo(0, 9)]);
+  expect([y, z]).toEqual([expect.closeTo(0, 6), expect.closeTo(100 + 1.62 / Math.tan((5215 / 65536) * 2 * Math.PI), 2)]);
+});
+
+test("another's round told to end a little off the ground strikes on the ground; one told to end in the open air tells nothing", () => {
+  const c = strikes();
+  /** A round from an eye at (110, 1.62, 100) that met the ground 30 m north, told `off` metres further along its line. */
+  const told = (off: number, ex = 110, ey = 0, ez = 130): void => {
+    const d = [ex - 110, ey - 1.62, ez - 100], k = off / Math.hypot(d[0]!, d[1]!, d[2]!);
+    c.events.push({ kind: EVENT_SHOT, flies: false, item: id("round_rifle"), x: 110, y: 1.62, z: 100, vx: ex + d[0]! * k, vy: ey + d[1]! * k, vz: ez + d[2]! * k, rays: 1, seed: 0, silenced: false, shooter: 9 } as CombatEvent);
+  };
+  // The message packs an end to within 3 cm at this range: one is short of the ground it met, one under it.
+  told(-0.03);
+  told(0.03);
+  // A miss ends where its range does, in the air.
+  told(0, 110, 40, 640);
+  c.run(400);
+  expect(c.told.map((s) => [s[0], s[1], s[2], s[4], s[6], s[7]])).toEqual(Array(2).fill([110, expect.closeTo(0, 6), expect.closeTo(130, 3), 1, SURFACE_GROUND, -1]));
+  // One that ends on the survivor names it.
+  told(0, 100, 1.2, 119.8);
+  c.run(800);
+  expect(c.told[2]!.slice(6, 8)).toEqual([SURFACE_BODY, 5]);
 });
