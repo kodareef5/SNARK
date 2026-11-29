@@ -282,3 +282,29 @@ test("with no room for the ball no tame is made", () => {
   expect([h.host.records.byPid.size, inv().used()]).toEqual([records, 0]);
   h.host.shutdown();
 });
+
+test("a vehicle entry is a full soul ball naming a kept car of the tribe, let out as any kept vehicle", () => {
+  const { h, s, me, pilot, inv } = setup((book) => {
+    book.loadouts.push(loadout([{ tame: "core:zephyr", level: 1, saddled: false, place: "hotbar" }]));
+    book.assign.player = "one";
+  });
+  const ZEPHYR = id("zephyr");
+  const car = [...h.host.records.byPid.values()].find((r) => r.kind === ZEPHYR)!;
+  const at = inv().refOf(inv().hotbar) === car.pid ? inv().hotbar : -1;
+  // Kept at once: no body in the world, the tribe's, and the ball names it.
+  expect([at >= 0, car.team, car.stored > 0, h.host.records.entOf.has(car.pid), h.host.items.audit()]).toEqual([true, me.team, true, false, []]);
+  // Let out a little way up the ground, it stands as the tribe's car.
+  const e = loose(h, s, pilot, car, 0);
+  expect([e >= 0, e >= 0 ? h.world.ents.team[e] : -1, car.stored]).toEqual([true, me.team, 0]);
+  h.host.shutdown();
+});
+
+test("the book takes a vehicle in a ball, with no saddle", () => {
+  const { h } = setup();
+  const store = h.host.loadoutBook;
+  const next = JSON.parse(JSON.stringify(store.book)) as LoadoutBook;
+  next.loadouts.push(loadout([{ tame: "core:zephyr", level: 1, saddled: true, place: "bag" }]));
+  const said = store.save(next, store.book.revision, "test", "");
+  expect(said.ok).toBe(true);
+  h.host.shutdown();
+});

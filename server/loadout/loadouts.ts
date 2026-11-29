@@ -22,6 +22,8 @@ export interface LoadoutsContext {
   readonly store: LoadoutStore;
   /** What a body's load and gear make of it is worked out again (the host's refreshBody). */
   refresh(rec: EntityRecord): void;
+  /** A vehicle set down by `owner` and kept in a ball's way (TameContext.keptVehicle). */
+  keptVehicle?: (owner: EntityRecord, kind: number) => EntityRecord | string;
 }
 
 export class Loadouts {
@@ -35,7 +37,7 @@ export class Loadouts {
   constructor(ctx: LoadoutsContext, seed: number) {
     this.ctx = ctx;
     this.store = ctx.store;
-    this.giving = { world: ctx.world, records: ctx.records, items: ctx.items, rng: new Rng(seed) };
+    this.giving = { world: ctx.world, records: ctx.records, items: ctx.items, rng: new Rng(seed), ...(ctx.keptVehicle ? { keptVehicle: ctx.keptVehicle } : {}) };
   }
 
   /**

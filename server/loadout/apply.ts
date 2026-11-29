@@ -5,7 +5,7 @@ import type { ItemDef } from "../../shared/content/defs.ts";
 import { isTame, type ItemEntry, type Loadout } from "../../shared/loadout/book.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS, type Inventory } from "../../shared/sim/items.ts";
 import type { EntityRecord } from "../records.ts";
-import { giveTame, type TameContext } from "./tame.ts";
+import { giveTame, giveVehicle, type TameContext } from "./tame.ts";
 
 /** The reason a module is given for each stack (item.gain). */
 export const WHY_LOADOUT = "loadout";
@@ -122,9 +122,10 @@ export function apply(ctx: TameContext, rec: EntityRecord, loadout: Loadout, opt
       continue;
     }
     if (!opts.tames) continue;
-    const name = `${short(e.tame)} ${e.level}`;
     const kind = world.reg.index.get(e.tame);
-    const got = kind === undefined ? "" : giveTame(ctx, rec, kind, e.level, e.saddled, e.place, WHY_LOADOUT);
+    const vehicle = kind !== undefined && !!world.reg.vehicle[kind];
+    const name = vehicle ? short(e.tame) : `${short(e.tame)} ${e.level}`;
+    const got = kind === undefined ? "" : vehicle ? giveVehicle(ctx, rec, kind, e.place, WHY_LOADOUT) : giveTame(ctx, rec, kind, e.level, e.saddled, e.place, WHY_LOADOUT);
     (typeof got === "string" ? out.missed : out.given).push(name);
   }
   return out;

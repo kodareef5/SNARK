@@ -16,10 +16,16 @@ export interface TameContext {
   readonly items: Items;
   /** Draws each tame's wild points, colours and sex. */
   readonly rng: Rng;
+  /**
+   * A vehicle of `kind` set down by `owner`, of its tribe, then kept as a soul ball keeps one (the host's): its record,
+   * or why none. Without it no vehicle is given.
+   */
+  readonly keptVehicle?: (owner: EntityRecord, kind: number) => EntityRecord | string;
 }
 
 /** Why no tame was given. */
 export const NOT_A_CREATURE = "not a creature";
+export const NO_VEHICLES = "this world sets down no vehicle for a loadout";
 export const NO_BALL = "the game has no soul ball";
 export const NO_ROOM = "no room for its ball";
 export const REFUSED = "its ball was refused";
@@ -80,4 +86,22 @@ export function giveTame(ctx: TameContext, owner: EntityRecord, kind: number, le
     return REFUSED;
   }
   return tame;
+}
+
+/** As giveTame, for a vehicle: set down by `owner`, kept at once, and a full soul ball that names it. */
+export function giveVehicle(ctx: TameContext, owner: EntityRecord, kind: number, place: "hotbar" | "bag", why = "loadout"): EntityRecord | string {
+  const { world, records, items } = ctx;
+  if (!world.reg.vehicle[kind]) return NOT_A_CREATURE;
+  if (!ctx.keptVehicle) return NO_VEHICLES;
+  const full = fullBall(world.reg);
+  if (full === 0) return NO_BALL;
+  const slot = slotFor(items.inv(owner), place === "hotbar");
+  if (slot < 0) return NO_ROOM;
+  const car = ctx.keptVehicle(owner, kind);
+  if (typeof car === "string") return car;
+  if (items.mintRef(owner, full, car.pid, slot, why) < 0) {
+    records.delete(car.pid);
+    return REFUSED;
+  }
+  return car;
 }

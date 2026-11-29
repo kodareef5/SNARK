@@ -24,7 +24,7 @@ export interface ItemEntry {
   attach?: string;
 }
 
-/** A tame of a species, handed over in a soul ball. */
+/** A tame of a species, or a vehicle, handed over in a soul ball. A vehicle's level and saddle are not asked. */
 export interface TameEntry {
   tame: string;
   level: number;
@@ -157,7 +157,12 @@ export function loadoutFaults(book: unknown, reg?: Registry): LoadoutFault[] {
     const k = game.reg.index.get(e.tame);
     if (k === undefined) return warn(`${at}.tame`, lacking(game.reg, e.tame));
     const def = game.reg.defs[k]!;
-    if (def.type !== "species" || def.class !== "creature") return bad(`${at}.tame`, `${e.tame} is not a creature`);
+    if (game.reg.vehicle[k]) {
+      if (game.reg.vehicle[k]!.noBall) return bad(`${at}.tame`, `${e.tame} cannot go into a soul ball`);
+      if (e.saddled === true) warn(`${at}.saddled`, `${e.tame} is a vehicle and takes no saddle`);
+      return;
+    }
+    if (def.type !== "species" || def.class !== "creature") return bad(`${at}.tame`, `${e.tame} is not a creature or a vehicle`);
     if (e.saddled === true && !game.saddled.has(k)) warn(`${at}.saddled`, `no saddle fits ${e.tame}`);
   };
 

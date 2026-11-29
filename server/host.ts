@@ -2222,7 +2222,18 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       refillAlliedSight(c, rec.team);
     }
   };
-  const loadouts = new Loadouts({ world, records, items, creative, store: loadoutBook, refresh: (rec) => refreshBody(rec) }, (opts.seed ?? 1) + 113);
+  // A loadout's vehicle is set down beside its owner and kept at once, as a soul ball keeps one in play.
+  const keptVehicle = (owner: EntityRecord, kind: number): EntityRecord | string => {
+    const e = records.entOf.get(owner.pid);
+    const x = e !== undefined ? world.ents.x[e]! : owner.x, z = e !== undefined ? world.ents.z[e]! : owner.z;
+    const car = spawnVehicle(reg.ids[kind]!, x, z, owner.team, 0);
+    if (car < 0) return "no room for the vehicle";
+    const rec = records.byPid.get(world.ents.pid[car]!);
+    if (!rec) return "no room for the vehicle";
+    balls.stow(rec, car);
+    return rec;
+  };
+  const loadouts = new Loadouts({ world, records, items, creative, store: loadoutBook, refresh: (rec) => refreshBody(rec), keptVehicle }, (opts.seed ?? 1) + 113);
   game.sessions.onEnter.on((c) => {
     // A survivor that joins dead gets no onBody call, so its pid is set here.
     if (c.pid === 0) c.pid = recordOf(c.name)?.pid ?? 0;
