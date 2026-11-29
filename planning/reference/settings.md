@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 706 of them: 350 take effect,
+is listed here, 760 of them: 404 take effect,
 166 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -221,6 +221,22 @@ the admin's settings page may change a setting without a restart.
 | `SurfaceGripGravel` | 3.5 | Grip a wheel finds on gravel: walkways, yards, desert, and road pieces of gravel. *Ours. ARK has no cars.* | yes |
 | `SurfaceGripSand` | 2.6 | Grip a wheel finds on sand: beaches and dunes. *Ours. ARK has no cars.* | yes |
 | `SurfaceGripMud` | 1.8 | Grip a wheel finds on mud: marsh, pools, fords, and road pieces of mud. *Ours. ARK has no cars.* | yes |
+| `SurfaceRollingAsphalt` | 0.15 | Rolling resistance on asphalt, as a share of a car's weight: higher slows a car that coasts and takes more engine to hold speed. *Ours. ARK has no cars.* | yes |
+| `SurfaceRollingPaving` | 0.2 | Rolling resistance on paving. *Ours. ARK has no cars.* | yes |
+| `SurfaceRollingGround` | 0.45 | Rolling resistance on plain ground. *Ours. ARK has no cars.* | yes |
+| `SurfaceRollingGravel` | 0.5 | Rolling resistance on gravel. *Ours. ARK has no cars.* | yes |
+| `SurfaceRollingSand` | 0.9 | Rolling resistance on sand. *Ours. ARK has no cars.* | yes |
+| `SurfaceRollingMud` | 1.1 | Rolling resistance on mud. *Ours. ARK has no cars.* | yes |
+| `SurfaceDragAsphalt` | 0.009 | Drag on asphalt, growing with the square of speed: higher lowers the speed a car can reach there. *Ours. ARK has no cars.* | yes |
+| `SurfaceDragPaving` | 0.01 | Drag on paving. *Ours. ARK has no cars.* | yes |
+| `SurfaceDragGround` | 0.012 | Drag on plain ground. *Ours. ARK has no cars.* | yes |
+| `SurfaceDragGravel` | 0.018 | Drag on gravel. *Ours. ARK has no cars.* | yes |
+| `SurfaceDragSand` | 0.03 | Drag on sand. *Ours. ARK has no cars.* | yes |
+| `SurfaceDragMud` | 0.035 | Drag on mud. *Ours. ARK has no cars.* | yes |
+| `VehicleSpeedMultiplier` | 1 | Multiplies every car's and boat's top speed and reverse speed. *Ours. ARK has no cars. A vehicle's own ConfigOverrideVehicle wins.* | yes |
+| `VehicleGripMultiplier` | 1 | Multiplies every car's tyre grip, front and rear, on every surface. *Ours. ARK has no cars. A vehicle's own ConfigOverrideVehicle wins.* | yes |
+| `VehicleSteerMultiplier` | 1 | Multiplies every car's and boat's steering lock: higher turns tighter. *Ours. ARK has no cars. A vehicle's own ConfigOverrideVehicle wins.* | yes |
+| `ConfigOverrideVehicle` | none | One car's or boat's handling, on a line each: `(VehicleClass="core:compact",TopSpeed=40,ReverseSpeed=6,Power=1.2,Brake=13,Steer=0.55,SteerRate=2.4,FrontGrip=1.2,RearGrip=1.25,HandbrakeGrip=0.18,Mass=1100)`. Speeds in metres a second, steering in radians and radians a second, Power multiplies the engine's torque (a boat's thrust). Any field may be left out. A boat takes TopSpeed, ReverseSpeed, Power, Steer and SteerRate. A boat's TopSpeed caps its drive, and one above its own is given the thrust to reach it. It wins over the multipliers above. *Ours. ARK has no cars. A car's gearing still tops out where it does, about 60 to 87 m/s for most.* | yes |
 | `FoundBoatReturnDays` | 3 | Days of the game's clock after a berth where the map moors a vessel has lost it, sunk or sailed off, before another of its kind is moored there, owned by nobody, its condition and fuel rolled again. One comes as a car does, and only while the berth still has water enough under its keel. 0 brings none back. *Ours. ARK's rafts and boats are only built. Its own setting, so the yachts can be made rarer than the cars.* | yes |
 | `JetHealth` | 2400 | The jet's health. *Ours. ARK has no jets.* | yes |
 | `JetCruiseSpeed` | 120 | Metres a second the jet flies at on full military thrust. Kept below its top speed and above its stall. *Ours. ARK has no jets. Clamped between the stall and the top speed.* | yes |
@@ -237,6 +253,22 @@ the admin's settings page may change a setting without a restart.
 | `JetMissileRange` | 1800 | Metres out a missile may lock a target. *Ours. ARK has no jets.* | yes |
 | `JetMissileSpeed` | 240 | Metres a second a missile flies. *Ours. ARK has no jets.* | yes |
 | `JetMissileReloadSeconds` | 1.5 | Seconds between one missile's launch and the next one's being ready. *Ours. ARK has no jets.* | yes |
+| `RocketSpeed` | 60 | Metres a second a rocket flies. It bursts 300 m out, and so flies at least 30 m/s to get there in its 10 s. *Ours.* | yes |
+| `RocketDamage` | 250 | Damage of a rocket's blast at its middle, to a body. A building takes the launcher's own multiple of it. *Ours.* | yes |
+| `RocketBlast` | 7.5 | Metres a rocket's blast reaches. *Ours.* | yes |
+| `RocketSpreadHip` | 2.5 | Degrees a rocket may stray from the aim, fired from the hip: half the cone's width. With sprinting and stance, a cone is 45° at most. *Ours.* | yes |
+| `RocketSpreadAim` | 0 | Degrees a rocket may stray, aimed down the sights and standing. *Ours.* | yes |
+| `PlasmaRifleBoltSpeed` | 240 | Metres a second a plasma rifle's bolt flies. It ends 300 m out, and so flies at least 30 m/s to get there in its 10 s. *Ours.* | yes |
+| `PlasmaRifleBoltDamage` | 150 | Damage of one plasma rifle bolt. *Ours.* | yes |
+| `PlasmaRifleSpreadHip` | 2 | Degrees a plasma rifle's bolt may stray, from the hip. Sprinting and firing fast still widen it. *Ours.* | yes |
+| `PlasmaRifleSpreadAim` | 0.15 | Degrees a plasma rifle's bolt may stray, aimed and standing. *Ours.* | yes |
+| `PlasmaPistolBoltSpeed` | 200 | Metres a second a plasma pistol's bolt flies. It ends 150 m out, and so flies at least 15 m/s to get there in its 10 s. *Ours.* | yes |
+| `PlasmaPistolBoltDamage` | 40 | Damage of one plasma pistol bolt. *Ours.* | yes |
+| `PlasmaPistolSpreadHip` | 1.2 | Degrees a plasma pistol's bolt may stray, from the hip. *Ours.* | yes |
+| `PlasmaPistolSpreadAim` | 0.3 | Degrees a plasma pistol's bolt may stray, aimed and standing. *Ours.* | yes |
+| `SplashSensitivity` | 1 | How slow a body, car or hull may meet water and still splash: the speeds that make a splash (1.5 m/s down, 4 m/s across) are divided by it. 2 splashes at half the speed; 0.5 only at twice it. *Ours. Drawn by each client; the server simulates no water.* | yes; clients are told |
+| `SplashStrength` | 1 | How much water a splash throws for how fast it came in: higher throws a hit's whole share at a slower entry. *Ours. Drawn by each client; the server simulates no water.* | yes; clients are told |
+| `SplashMeshSize` | 0.35 | Metres. A splash at least this big is drawn as moving sheets of water, where the detail setting allows, and smaller ones as spray. It takes over fully 0.15 m above. *Ours. Drawn by each client; the server simulates no water.* | yes; clients are told |
 | `AllowCityDamage` | True | The map's buildings break: a piece is worn, breached in the half that was hit, opened, and falls to a heap or to nothing; tools, bullets, fire and ramming harm what its material takes. Off, only explosives harm a piece of the map, heaps included, and one out of health is gone at once: none takes a broken form, none leaves a heap, and nothing is rammed through or mined. What already stands broken stays as it is. *Ours. ARK's maps do not break.* | yes |
 | `CityResistanceMultiplier` | 1 | How much the map's pieces stand. Higher takes more: at 2 every hit on one does half, and ramming through one takes twice the energy. *Ours. It divides, where StructureResistanceMultiplier multiplies; both apply to a piece of the map.* | yes |
 | `CityRamming` | True | A car that hits a piece of the map with its material's energy for one half breaks through that half, panes first, and loses that energy. Concrete that holds a building up is never rammed through. *Ours. Creatures do not ram.* | yes |
@@ -361,6 +393,8 @@ the admin's settings page may change a setting without a restart.
 | Setting | Default | What it does | While running |
 | --- | --- | --- | --- |
 | `TekShieldHealth` | 250000 | Points a shield's pool soaks before it breaks. | yes |
+| `TekShieldUnbreakable` | False | A shield's pool never runs out: it stops what it takes until its generator is switched off, loses power or is destroyed. | yes |
+| `TekShieldGeneratorHealth` | 5000 | A shield generator's own health. One standing keeps its share of it: at half health, it is at half the new value. | yes |
 | `TekShieldTakes` | `0,0,0,1,1,1` | The share of each damage type its pool takes: melee, pierce, bullet, fire, explosive, energy. The others stop at the shell and take nothing. | yes |
 | `ShieldRegenDelayInSeconds` | 300 | Seconds after a blow before a shield's pool regrows. | yes |
 | `TekShieldRegenPerSecond` | 0 | Points a shield's pool regrows a second. 0 is none, as ARK has it. | yes |
@@ -415,6 +449,26 @@ the admin's settings page may change a setting without a restart.
 | `TurretInterceptsRockets` | True | Bullet turrets shoot down rockets and grenades their heads can follow. | yes |
 | `TurretsHarmStructures` | False | Turret rounds harm what is built. | yes |
 | `TurretAmmoBoxRange` | 30 | Metres within which an ammo box tops up its tribe's turrets. | yes |
+| `AutoTurretDamage` | 77 | Damage one auto turret round does to a body. TurretDamageMultiplier multiplies it. | yes |
+| `AutoTurretShotsPerSecond` | 2.857142857142857 | Shots a auto turret fires a second, at most one a tick. TurretFireRateMultiplier multiplies it. | yes |
+| `AutoTurretAmmoPerShot` | 1 | Ammunition one auto turret shot spends. TurretAmmoPerShotMultiplier multiplies it. | yes |
+| `AutoTurretAmmoSlots` | 24 | Slots a auto turret holds ammunition in. One standing takes the new number too, but never fewer than reach what it holds. | yes |
+| `AutoTurretHealth` | 3000 | A auto turret's health. One standing keeps its share of it: at half health, it is at half the new value. | yes |
+| `AutoTurretTurnDegreesPerSecond` | 343.77467707849394 | Degrees a second a auto turret's head turns, and so which rockets it can follow down. 0 snaps it to its target at once. It fires the moment it sees its target either way. | yes |
+| `HeavyTurretDamage` | 300 | Damage one heavy auto turret round does to a body. TurretDamageMultiplier multiplies it. | yes |
+| `HeavyTurretShotsPerSecond` | 2.857142857142857 | Shots a heavy auto turret fires a second, at most one a tick. TurretFireRateMultiplier multiplies it. | yes |
+| `HeavyTurretAmmoPerShot` | 4 | Ammunition one heavy auto turret shot spends. TurretAmmoPerShotMultiplier multiplies it. | yes |
+| `HeavyTurretAmmoSlots` | 58 | Slots a heavy auto turret holds ammunition in. One standing takes the new number too, but never fewer than reach what it holds. | yes |
+| `HeavyTurretHealth` | 20000 | A heavy auto turret's health. One standing keeps its share of it: at half health, it is at half the new value. | yes |
+| `HeavyTurretTurnDegreesPerSecond` | 229.1831180523293 | Degrees a second a heavy auto turret's head turns, and so which rockets it can follow down. 0 snaps it to its target at once. It fires the moment it sees its target either way. | yes |
+| `TekTurretDamage` | 500 | Damage one tek turret round does to a body. TurretDamageMultiplier multiplies it. | yes |
+| `TekTurretShotsPerSecond` | 1 | Shots a tek turret fires a second, at most one a tick. TurretFireRateMultiplier multiplies it. | yes |
+| `TekTurretAmmoPerShot` | 2 | Ammunition one tek turret shot spends. TurretAmmoPerShotMultiplier multiplies it. | yes |
+| `TekTurretAmmoSlots` | 5 | Slots a tek turret holds ammunition in. One standing takes the new number too, but never fewer than reach what it holds. | yes |
+| `TekTurretHealth` | 9000 | A tek turret's health. One standing keeps its share of it: at half health, it is at half the new value. | yes |
+| `TekTurretTurnDegreesPerSecond` | 0 | Degrees a second a tek turret's head turns, and so which rockets it can follow down. 0 snaps it to its target at once. It fires the moment it sees its target either way. | yes |
+| `TekTurretBoltSpeed` | 120 | Metres a second a tek turret's bolt flies. The turret leads a moving target by it. The bolt ends 160 m out, and so flies at least 16 m/s to get there in its 10 s. | yes |
+| `TekTurretBlastRadius` | 3 | Metres a tek turret's bolt bursts across where it lands. | yes |
 
 ## What waits for a feature
 

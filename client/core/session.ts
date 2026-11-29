@@ -56,6 +56,7 @@ import {
   OWN_RULES,
   OWN_SCREEN,
   RULE_CORPSE_LOCATOR,
+  SPLASH_UNITS,
   RULE_CREATIVE,
   RULE_SEARCH_STREET,
   RULE_SEARCH_WRECKS,
@@ -183,6 +184,7 @@ import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { Heightfield } from "../../shared/world/heightfield.ts";
 import type { TideEyeSite } from "../../shared/world/tide-eye.ts";
 import { ORB_GAIN_UNITS, type OrbSite } from "../../shared/world/orb.ts";
+import { MESH_LEAST } from "./render/splash-weight.ts";
 import { readScreens, type ScreenState } from "../../shared/video/screen.ts";
 import { staticKinds, type MapLandmark, type MapPart, type MapSpawn, type MapStatics } from "../../shared/world/mapfile.ts";
 import type { Buildings } from "../../shared/world/buildings.ts";
@@ -492,12 +494,17 @@ export interface CombatEvent {
   mine?: boolean;
   /** The entity holding the weapon that fired a visible plasma round. */
   shooter?: number;
+  /** A soul ball's (EVENT_BALL): the handle of the body that threw it (0 for none), and the tame's. */
+  thrower?: number;
+  tame?: number;
+  /** A soul ball's: the tame came out ball sick. */
+  sick?: boolean;
   /** Who killed this body, or what this body killed. */
   name: string;
   /**
    * The killing item's content index (0 for bare hands), and the range in metres. For a blast, `far` is its reach, `item`
    * what blew (0 for none) and (vx, vy, vz) the unit way out of what it went off on. For a soul ball's (EVENT_BALL),
-   * (x, y, z) is the tame's feet, `far` its body's radius, `vy` its height, and `kill` whether it went in.
+   * (x, y, z) is the tame's feet, `item` its kind, `far` its body's radius, `vy` its height, and `kill` whether it went in.
    */
   item: number;
   far: number;
@@ -933,6 +940,10 @@ export class ClientSession {
   /** What the server holds an orb's screen to: a scene's number or -1 for its programme, and its brightness. */
   orbOnly = -1;
   orbGain = 1;
+  /** The server's water settings: how slow a hit may be and still splash, how much it throws, and where geometry starts. */
+  splashSensitivity = 1;
+  splashStrength = 1;
+  splashMeshSize = MESH_LEAST;
   /** What each screen plays (shared/video/screen.ts), in SCREENS order: the orb's first. */
   screens: ScreenState[] = [];
   private blockReach = -1;
@@ -2221,6 +2232,7 @@ export class ClientSession {
       kind: OWN_RULES,
       read(s, r) {
         const flags = r.u16(), only = r.u8() - 1, gain = r.u8() / ORB_GAIN_UNITS;
+        const sensitivity = r.u16() / SPLASH_UNITS, strength = r.u16() / SPLASH_UNITS, meshSize = r.u16() / SPLASH_UNITS;
         if (r.overflow) return;
         s.damageNumbers = (flags & RULE_DAMAGE_NUMBERS) !== 0;
         s.globalChat = (flags & RULE_GLOBAL_CHAT) !== 0;
@@ -2235,6 +2247,9 @@ export class ClientSession {
         s.searchWrecks = (flags & RULE_SEARCH_WRECKS) !== 0;
         s.orbOnly = only;
         s.orbGain = gain;
+        s.splashSensitivity = sensitivity;
+        s.splashStrength = strength;
+        s.splashMeshSize = meshSize;
       },
     });
     ownKinds.add({
@@ -2468,13 +2483,17 @@ export class ClientSession {
       ev.surface = blast.surface;
       ev.made = blast.made;
     } else if (kind === EVENT_BALL) {
-      // A tame into a soul ball (`kill`: it left the world) or out of one: its feet, its body's radius and its height.
+      // A tame into a soul ball (`kill`: it left the world) or out of one: who threw it, the tame and its feet.
       ev.kill = r.bool();
+      ev.sick = r.bool();
+      ev.thrower = r.u32();
+      ev.tame = r.u32();
+      ev.item = r.u16();
       ev.x = r.f32();
       ev.y = r.f32();
       ev.z = r.f32();
-      ev.far = r.f32();
-      ev.vy = r.f32();
+      ev.far = this.registry.bodyRadius[ev.item] ?? 0;
+      ev.vy = this.registry.bodyHeight[ev.item] ?? 0;
     } else if (kind === EVENT_HIT) {
       ev.x = r.f32();
       ev.y = r.f32();

@@ -54,6 +54,7 @@ import type { FaceScreens } from "./video/faces.ts";
 import type { PrintHost } from "./render/prints.ts";
 import { Feedback } from "./feedback.ts";
 import { Shots } from "./shots.ts";
+import type { SoulShow } from "./soul-show.ts";
 import { SupplyView } from "./supply.ts";
 import { Falling } from "./rubble.ts";
 import { isSkateboard } from "../../shared/sim/vehicle.ts";
@@ -157,6 +158,8 @@ export class GameApp {
   readonly lasers = new Lasers();
   private readonly shotSample = new RemoteSample();
   readonly shots: Shots;
+  /** The soul balls thrown, opened, streaming and caught (soul-show.ts), made once their code has come (soul-late.ts); null before. */
+  souls: SoulShow | null = null;
   readonly supply: SupplyView;
   /** Dust, chips and sounds for what breaks, a cell of pieces at a time (break-effects.ts). */
   readonly breaks: BreakEffects;
@@ -905,6 +908,8 @@ export class GameApp {
       ["shine", this.shine],
       // What the session brought is handed to what draws it, and the frame is built at the tier chosen.
       ["absorb", { step: (f) => this.absorb(f) }],
+      // The soul balls' events, kept for their shows, which the bodies' pass draws.
+      ["soul show", { step: (f) => this.soulShow()?.step(f) }],
       // What met the water this frame, for the water, the details and the sound to read.
       ["water hits", this.waterHits],
       // A guided missile's smoke, from the missile drawn.
@@ -1020,6 +1025,16 @@ export class GameApp {
     return true;
   }
 
+  /** The soul balls' shows, made once their code has come and handed to the scene once there is one. */
+  private soulShow(): SoulShow | null {
+    if (!this.souls && Scene.soul) {
+      this.souls = new Scene.soul.SoulShow(this.shown);
+      this.souls.heard = (keep, x, y, z, gain) => this.sounds?.actions.ball(keep, x, y, z, gain);
+    }
+    if (this.souls && this.scene && this.scene.soulShow !== this.souls) this.scene.soulShow = this.souls;
+    return this.souls;
+  }
+
   /** With a world: the scene made for it once, the sounds once their code has come, and the others sampled for the frame. */
   private arrive(f: AppFrame, world: NonNullable<ClientSession["world"]>): void {
     const session = this.session, hud = this.hud;
@@ -1028,6 +1043,7 @@ export class GameApp {
       f.seatedAim = new SeatedAim(this.shown, this.pack);
       this.ui.registry = this.shown;
       this.shots.reg = this.shown;
+      if (this.souls) this.souls.reg = this.shown;
     }
     if (!this.scene) {
       // Sounds share the asset port, each side taking only what it asked for.
@@ -1182,6 +1198,9 @@ export class GameApp {
     // A scene the Screens page holds the ball to comes before the world's own setting.
     scene.orbOnly = heldScene(session.screens[0], session.orbOnly);
     scene.orbGain = session.orbGain;
+    this.waterHits.sensitivity = session.splashSensitivity;
+    scene.splashes.strength = session.splashStrength;
+    if (scene.splashMeshes) scene.splashMeshes.least = session.splashMeshSize;
     const player = this.screenHost && Scene.orb ? (this.screenPlayer ??= new Scene.orb.ScreenPlayer(this.screenHost)) : null;
     scene.orbScreen = player?.step({ state: session.screens[0], tick: session.renderClock, option: this.ui.settings.videoScreens, tierVideo: scene.assets.tier.orb.video, sites: session.world?.orbs, cam: this.cam, height, now: nowMs, artIdle: scene.assets.residency.flying + scene.assets.residency.waiting === 0 }) ?? null;
     const screens = scene.screens;

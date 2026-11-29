@@ -51,9 +51,10 @@ export const TURRETS: readonly Def[] = [
     color: 6, hp: 20000, material: "core:mat_stone", slots: 58,
     mount: { weapon: "core:turret_heavy_gun", ammo: "core:round_advanced_rifle", period: PERIOD, rounds: 4, pivot: [0, 0.6, 0], muzzle: [0, 0.75, 0.8], head: "core:turret_heavy_head", turn: 4, intercepts: true },
   }),
+  // Its head snaps to what it fires on: 100 rad/s is the most a mount may turn, drawn as at once.
   turret("core:turret_tek", TEK_HALF, {
     color: 9, hp: 9000, material: "core:mat_metal", slots: 5,
-    mount: { weapon: "core:turret_tek_gun", ammo: "core:element_shard", period: 30, rounds: 2, pivot: [0, 0.55, 0], muzzle: [0, 0.65, 0.6], head: "core:turret_tek_head", turn: 5, intercepts: false, blast: { radius: 3, damage: 400 } },
+    mount: { weapon: "core:turret_tek_gun", ammo: "core:element_shard", period: 30, rounds: 2, pivot: [0, 0.55, 0], muzzle: [0, 0.65, 0.6], head: "core:turret_tek_head", turn: 100, intercepts: false, blast: { radius: 3, damage: 400 } },
   }),
   { type: "item", class: "structure", id: "core:piece_turret_auto", stack: 1, weight: 4, label: "auto turret", color: 7, places: ["core:turret_auto"] },
   { type: "item", class: "structure", id: "core:piece_turret_heavy", stack: 1, weight: 16, label: "heavy auto turret", color: 6, places: ["core:turret_heavy"] },

@@ -24,6 +24,9 @@ export interface PartTable {
   readonly vehicleSurface?: readonly (VehicleSurface | null)[];
   /** The grip a server's settings give a surface, by its id, where they give one (shared/content/tuning.ts `surfaces`). */
   readonly surfaceGrip?: Readonly<Record<string, number>>;
+  /** The same for a surface's rolling resistance and its drag (`surfaceRolling`, `surfaceDrag`). */
+  readonly surfaceRolling?: Readonly<Record<string, number>>;
+  readonly surfaceDrag?: Readonly<Record<string, number>>;
   readonly start: Uint32Array;
   readonly box: Float32Array;
   /** Convex parts, for kinds with sloped or three-sided forms. */
@@ -293,8 +296,14 @@ export class Found {
 
 /** A store's parts with the surfaces of content a server's settings have changed: the boxes are as they were. */
 export function withSurfaces(parts: PartTable, of: PartTable): PartTable {
-  const { vehicleSurface: _was, surfaceGrip: _grip, ...boxes } = parts;
-  return { ...boxes, ...(of.vehicleSurface ? { vehicleSurface: of.vehicleSurface } : {}), ...(of.surfaceGrip ? { surfaceGrip: of.surfaceGrip } : {}) };
+  const { vehicleSurface: _was, surfaceGrip: _grip, surfaceRolling: _rolling, surfaceDrag: _drag, ...boxes } = parts;
+  return {
+    ...boxes,
+    ...(of.vehicleSurface ? { vehicleSurface: of.vehicleSurface } : {}),
+    ...(of.surfaceGrip ? { surfaceGrip: of.surfaceGrip } : {}),
+    ...(of.surfaceRolling ? { surfaceRolling: of.surfaceRolling } : {}),
+    ...(of.surfaceDrag ? { surfaceDrag: of.surfaceDrag } : {}),
+  };
 }
 
 export class StructureStore {
@@ -984,6 +993,26 @@ export class StructureStore {
     this.tally(t, slot, was);
     this.onChunkChanged?.(chunk, true);
     return true;
+  }
+
+  /**
+   * Keeps each standing piece's share of its health where its kind's most health changed from `was` to `now`, as a
+   * server's settings change it. Returns the pieces changed. Authority only.
+   */
+  rescale(was: ArrayLike<number>, now: ArrayLike<number>): number {
+    let changed = false;
+    for (let k = 0; k < now.length && !changed; k++) changed = was[k] !== now[k];
+    if (!changed) return 0;
+    let n = 0;
+    for (const chunk of this.held) {
+      const t = this.chunks[chunk]!;
+      for (let slot = 0; slot < t.high; slot++) {
+        const k = t.kind[slot]!, from = was[k]!, to = now[k]!;
+        if (k === 0 || from === to || !(from > 0) || !(to > 0)) continue;
+        if (this.mend(chunk * 65536 + slot, Math.max(1, Math.round(t.hp[slot]! * (to / from))))) n++;
+      }
+    }
+    return n;
   }
 
   /** False if there is no such structure. Authority only. */

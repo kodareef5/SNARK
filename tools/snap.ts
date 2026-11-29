@@ -12,7 +12,7 @@
 // --blast LOOK (--surface WHAT, --at MS,MS) draws a blast at moments after it went off, --rocket a rocket in flight and --bolt a plasma bolt leaving its gun (tools/snap/blast.ts).
 // --fire draws a lit campfire and burning hulls from near, farther, far off and over them (tools/snap/fires.ts).
 // --fields draws fields' shells from outside and within, struck, spent, rising and falling (tools/snap/fields.ts).
-// --strikes fists|hatchet|pick draws a blow as a sheet of its moments (tools/snap/strikes.ts).
+// --strikes fists|hatchet|pick|soul_ball draws a blow as a sheet of its moments (tools/snap/strikes.ts).
 // --teleport draws a teleport's beats at both pads and from afar (tools/snap/teleport.ts).
 // --pad draws the teleporter's pad, unpowered and powered, by day and night, near and far (tools/snap/pad.ts).
 // --turn survivor|trike|rex draws a body turning where it stands, its feet planted, as a sheet of moments (tools/snap/turn.ts).
@@ -51,7 +51,7 @@ import { Inventory } from "../shared/sim/items.ts";
 import { stationRecipes } from "../client/core/ui/station.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { V_TORPOR } from "../shared/sim/vitals.ts";
-import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, HOLD_BOW, HOLD_HANDS, HOLD_PISTOL, HOLD_RIFLE, HOLD_TOOL, SWING_TICKS } from "../shared/sim/weapon.ts";
+import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, HOLD_BOW, HOLD_HANDS, HOLD_PISTOL, HOLD_RIFLE, HOLD_TOOL, POSE_BALL, SWING_TICKS } from "../shared/sim/weapon.ts";
 import { DOOR_HEIGHT, FLOOR_THICK, FOUNDATION_THICK, WALL_HEIGHT } from "../content/building.ts";
 import { CORE_CONTENT } from "../content/core.ts";
 import { compileContent, withContent, type Registry } from "../shared/content/registry.ts";
@@ -1276,10 +1276,13 @@ if (import.meta.main) {
     if (args.includes("--eye")) {
       // From the striker's own eye, in the whole client: --look DEGREES pitches the view, --crouch, --walk.
       const frames = Math.max(1, Math.round(step * 2));
+      // A soul ball's cast is one long act: its second row goes on in it.
+      let onward = false;
       clientFilm(tw, th, defaultLook(), (app, run, hh) => {
         const s = app.session;
         if (what !== "fists") {
           const item = hh.reg.index.get(`core:${what}`)!;
+          onward = hh.reg.holdPose[item] === POSE_BALL;
           const rec = hh.host.records.byPid.get(hh.world.ents.pid[hh.ent(s)]!)!;
           hh.host.items.mint(rec, item, 1);
           run(200);
@@ -1301,13 +1304,13 @@ if (import.meta.main) {
         const own = app.session.own;
         for (let row = 0; row < 2; row++) {
           // From the frame its own predicted swing is `from` ticks old, and no swing left over from the row before.
-          for (let i = 0; i < 120 && !(own.act === ACT_SWING && own.actTicks === from); i++) run(1000 / 60);
+          for (let i = 0; i < 120 && !(row > 0 && onward) && !(own.act === ACT_SWING && own.actTicks === from); i++) run(1000 / 60);
           for (let c = 0; c < columns; c++) {
             const from_ = shot();
             for (let py = 0; py < th; py++) pixels.set(from_.subarray(py * tw * 4, (py + 1) * tw * 4), ((row * th + py) * tw * columns + c * tw) * 4);
             run((frames * 1000) / 60);
           }
-          for (let i = 0; i < 120 && own.act === ACT_SWING && own.actTicks >= from && own.actTicks < SWING_TICKS - 1; i++) run(1000 / 60);
+          for (let i = 0; i < 120 && !onward && own.act === ACT_SWING && own.actTicks >= from && own.actTicks < SWING_TICKS - 1; i++) run(1000 / 60);
         }
       });
       const out = resolve(arg("out") ?? `artifacts/strikes-${what}-eye.png`);

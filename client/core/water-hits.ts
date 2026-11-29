@@ -243,6 +243,8 @@ function roadLead(forwardY: number, halfLength: number, halfWidth: number): numb
 
 export class WaterHits implements FramePart {
   readonly ring: WaterHitRing;
+  /** The server's SplashSensitivity: the speeds that make a hit are divided by it. */
+  sensitivity = 1;
   private readonly tracks = new Map<number, Track>();
   private readonly spare: Track[] = [];
   private readonly st = new AnimState();
@@ -422,9 +424,9 @@ export class WaterHits implements FramePart {
       let hit: WaterHitKind | null = null;
       if (vehicle?.movement === "boat") {
         // A hull that rocks or bobs where it floats meets the water slowly: only a landing counts.
-        if (down >= HULL_SPEED) hit = down < HULL_PLUNGE || across >= SLAP_RATIO * down ? "slap" : "plunge";
-      } else if (down >= PLUNGE_SPEED && across < SKIM_RATIO * down) hit = "plunge";
-      else if (across >= SKIM_SPEED && down > 0) hit = "skim";
+        if (down * this.sensitivity >= HULL_SPEED) hit = down < HULL_PLUNGE || across >= SLAP_RATIO * down ? "slap" : "plunge";
+      } else if (down * this.sensitivity >= PLUNGE_SPEED && across < SKIM_RATIO * down) hit = "plunge";
+      else if (across * this.sensitivity >= SKIM_SPEED && down > 0) hit = "skim";
       let yaw = 0, lead = 0;
       if (hit && road) {
         const fx = s.frontX + k * (this.carFront[0]! - s.frontX);

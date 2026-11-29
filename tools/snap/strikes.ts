@@ -1,16 +1,17 @@
 // A blow as a sheet of moments, one body a tile: a row for each of the two moves a hold strikes with by turns, a column
-// every half tick or tick of the swing. `bun tools/snap.ts --strikes fists|hatchet|pick` writes it.
+// every half tick or tick of the swing. `bun tools/snap.ts --strikes fists|hatchet|pick|soul_ball` writes it. A soul
+// ball's cast is one long act, so its second row goes on where the first ends.
 // Seen from outside: --face DEGREES turns the body from the camera, --look STEPS pitches its look, --crouch, --speed N, --close.
 // --columns N tiles a row, the first at tick --from, each --step ticks on; --size WxH is a tile.
 
 import { AnimState } from "../../shared/anim/pose.ts";
 import { STANCE_CROUCH, STANCE_STAND } from "../../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_HELD } from "../../shared/sim/entities.ts";
-import { ACT_NONE, ACT_SWING, FISTS, SWING_TICKS, poseHold } from "../../shared/sim/weapon.ts";
+import { ACT_NONE, ACT_SWING, FISTS, POSE_BALL, SWING_TICKS, poseHold } from "../../shared/sim/weapon.ts";
 import { settle, type ProvingView } from "../snap.ts";
 
 export interface StrikeSheet {
-  /** "fists", or an item's name in the core content: "hatchet", "pick". */
+  /** "fists", or an item's name in the core content: "hatchet", "pick", "soul_ball". */
   what: string;
   /** Radians the body is turned from facing the camera. */
   face: number;
@@ -37,6 +38,8 @@ export function strikeSheet(view: ProvingView, o: StrikeSheet, pixels: Uint8Clam
   const kind = view.reg.index.get("core:survivor")!;
   const item = o.what === "fists" ? 0 : view.reg.index.get(`core:${o.what}`)!;
   const weapon = view.reg.weapon[item] ?? FISTS;
+  const ball = view.reg.holdPose[item] === POSE_BALL;
+  const length = ball ? weapon.swingTicks : SWING_TICKS;
   const st = new AnimState();
   const x = 256, z = 228;
   const y = view.hf.heightAt(x, z);
@@ -52,9 +55,9 @@ export function strikeSheet(view: ProvingView, o: StrikeSheet, pixels: Uint8Clam
   const W = o.width * o.columns;
   for (let row = 0; row < 2; row++) {
     for (let c = 0; c < o.columns; c++) {
-      const e = o.from + c * o.step;
+      const e = o.from + (ball ? row * o.columns + c : c) * o.step;
       // An even first tick strikes with the first move and an odd one with the second.
-      const start = BASE_TICK + row;
+      const start = BASE_TICK + (ball ? 0 : row);
       r.count = 1;
       r.tick = start + e;
       r.id[0] = 1024;
@@ -68,7 +71,7 @@ export function strikeSheet(view: ProvingView, o: StrikeSheet, pixels: Uint8Clam
       st.pitch = o.look;
       st.stance = o.crouch ? STANCE_CROUCH : STANCE_STAND;
       st.grounded = true;
-      if (e > SWING_TICKS) st.setAction(ACT_NONE, poseHold(weapon), 0);
+      if (e > length) st.setAction(ACT_NONE, poseHold(weapon), 0);
       else st.setAction(ACT_SWING, poseHold(weapon), start);
       r.gear.fill(0, 0, GEAR_COUNT);
       r.gear[GEAR_HELD] = item;

@@ -57,6 +57,8 @@ export function apex(u: number, drag: number, g: number): number {
 export class Splashes {
   /** Off, no hit throws anything up: a page's before and after (client/core/passes.ts "splash"). */
   on = true;
+  /** The server's SplashStrength: higher throws up a hit's whole share at a slower entry. */
+  strength = 1;
   /** Particles made in the last frame, and bursts left out because the ring of waiting ones was full. */
   made = 0;
   lost = 0;
@@ -127,7 +129,7 @@ export class Splashes {
     const cap = tier.bursts.particles, x = h.x, y = h.level + 0.02, z = h.z, at = h.at;
     const rings = !ringsOnWater(tier);
     if (h.kind === "plunge") {
-      const full = Math.min(1, Math.max(0.25, s * Math.min(1, v / FULL_SPEED)));
+      const full = Math.min(1, Math.max(0.25, s * Math.min(1, (v * this.strength) / FULL_SPEED)));
       const n = (part: SplashPart): number => Math.max(1, Math.floor(PLUNGE[part]! * cap * full));
       // It leans the way the body went in.
       const lean = Math.min(0.35, h.across / Math.max(v, 0.1)) * 0.5;
@@ -185,7 +187,7 @@ export class Splashes {
       if (rings) this.part("ring", at, h, x, h.level + 0.01, z, 0, 1, 0, 0.4, 1, 1, 0.4);
     } else if (h.kind === "slap") {
       // Flat on the water: a wide low sheet all round, a low spray and drops, and on a large hull a little mist.
-      const full = Math.min(1, Math.max(0.3, v / 4));
+      const full = Math.min(1, Math.max(0.3, (v * this.strength) / 4));
       const n = (share: number): number => Math.max(1, Math.floor(share * cap * full));
       if (tier.lit) {
         const sheets = 1 - (this.meshShare?.(h) ?? 0);
@@ -197,7 +199,8 @@ export class Splashes {
       if (rings) this.part("ring", at, h, x, h.level + 0.01, z, 0, 1, 0, k, 2, 1, k);
     } else {
       // A skim: a fan of spray thrown on along its way, and a few drops.
-      const full = Math.min(1, Math.max(0.3, h.across / SKIM_FULL)), fast = Math.min(1.6, Math.max(0.5, h.across / SKIM_FULL));
+      const across = h.across * this.strength;
+      const full = Math.min(1, Math.max(0.3, across / SKIM_FULL)), fast = Math.min(1.6, Math.max(0.5, across / SKIM_FULL));
       const moving = h.dx !== 0 || h.dz !== 0, wl = Math.hypot(h.dx, 0.45, h.dz);
       const wx = moving ? h.dx / wl : 0, wy = moving ? 0.45 / wl : 1, wz = moving ? h.dz / wl : 0;
       if (tier.lit) this.part("fan", at, h, x, y, z, wx, wy, wz, Math.min(k, 1.5), Math.max(1, Math.floor(0.25 * cap * full)), fast, Math.min(k, 1.5));

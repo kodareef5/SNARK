@@ -239,6 +239,8 @@ async function boot(): Promise<void> {
   if (head.orbs?.length) void import("../core/render/orb-late.ts").then(() => renderer.late(), () => {});
   // Water thrown up as meshes and the baked splashes come as a file of their own: until it lands a hit is its particles alone.
   void import("../core/render/splash-late.ts").then(() => renderer.late(), () => {});
+  // A soul ball's show comes as a file of its own: until it lands a throw is the hands alone.
+  void import("../core/soul-late.ts").catch(() => {});
   // Feet that stay planted as a body turns come as a file of their own: until it lands a body turns as one piece.
   void import("../core/render/planted-late.ts").catch(() => {});
   // What the screen's own edges take (a notch, a home bar), which the page's padding measures: the interface keeps clear of them.

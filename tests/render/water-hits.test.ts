@@ -384,3 +384,18 @@ test("the ring overflows without breaking readers; the oldest are lost, counted"
   expect(ring.push("slap", 1, 0, 0, 5, 1000.7, 1, 5, 0, 0, 9, 1).seed).not.toBe(a);
   expect(ring.push("plunge", 1, 0, 0, 5, 1001, 1, 5, 0, 0, 9, 1).seed).not.toBe(a);
 });
+
+test("a body going in at 1 m/s makes no hit, and one at the server's SplashSensitivity of 2", () => {
+  const sink = (sensitivity: number): string[] => {
+    const { part, seen, step } = bay();
+    part.sensitivity = sensitivity;
+    const b: Body = { id: 7, kind: "core:dodo", x: 40, y: 4, z: 40 };
+    for (let n = 0; n < 150; n++) {
+      step(n, [b]);
+      b.y -= 1 * FRAME;
+    }
+    return seen.map((h) => h.kind);
+  };
+  expect(sink(1)).toEqual([]);
+  expect(sink(2)).toEqual(["plunge"]);
+});

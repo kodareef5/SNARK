@@ -61,7 +61,7 @@ export interface FieldView extends FieldSpec {
 }
 
 /** What `set` may change of a raised field. */
-export type FieldPatch = Partial<Pick<FieldSpec, "owner" | "rule" | "perm" | "flags" | "pool" | "takes" | "regen" | "charge" | "look">> & {
+export type FieldPatch = Partial<Pick<FieldSpec, "owner" | "rule" | "perm" | "flags" | "pool" | "takes" | "regen" | "charge" | "look" | "wound" | "eject">> & {
   /** A new rate or item of fuel, null to burn none. */
   readonly burn?: FieldSpec["burn"] | null;
 };

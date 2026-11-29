@@ -713,9 +713,12 @@ export const OWN_HELD = ownKind();
 export const OWN_BUFFS = ownKind();
 /**
  * The server rules a client acts on, which may change while it runs: flags u16 of RULE_ bits, then what an orb shows u8
- * (0 for its programme, else a scene's number and one) and its brightness u8 (shared/world/orb.ts ORB_GAIN_UNITS).
+ * (0 for its programme, else a scene's number and one) and its brightness u8 (shared/world/orb.ts ORB_GAIN_UNITS), then
+ * the water's SplashSensitivity, SplashStrength and SplashMeshSize, each u16 in SPLASH_UNITS.
  */
 export const OWN_RULES = ownKind();
+/** A splash setting is sent in thousandths. */
+export const SPLASH_UNITS = 1000;
 const ruleFlag = flags();
 export const RULE_DAMAGE_NUMBERS = ruleFlag();
 export const RULE_GLOBAL_CHAT = ruleFlag();
@@ -845,8 +848,9 @@ export const EVENT_BLAST = eventKind();
  */
 export const EVENT_TAMED = eventKind();
 /**
- * Protocol 40. BALL, to clients nearby: a tame went into a soul ball (1 bit set) or came out of one, the place of its feet
- * (3 x f32), and its body's radius and height in metres (2 x f32).
+ * Protocol 40. BALL, to clients nearby: a tame went into a soul ball (1 bit set) or came out of one, whether it came out ball sick (1
+ * bit), the handle of the body that threw the ball (u32, 0 for none) and the tame's (u32), its kind (u16), and the place of
+ * its feet (3 x f32). The client reads its radius and height from the kind. A refused click sends none.
  */
 export const EVENT_BALL = eventKind();
 /**

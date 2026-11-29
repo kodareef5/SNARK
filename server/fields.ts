@@ -335,6 +335,8 @@ export class FieldEngine {
       t.setRule(id, ROW_OF[rule], patch.owner ?? life.spec.owner, this.now);
     }
     if (patch.flags !== undefined) t.setFlags(id, patch.flags & 127, this.now);
+    // What its break does to its device, and whether it sets strangers out, are read when they happen.
+    if (patch.wound !== undefined || patch.eject !== undefined) life.spec = { ...life.spec, ...(patch.wound !== undefined ? { wound: patch.wound } : {}), ...(patch.eject !== undefined ? { eject: patch.eject } : {}) };
     if (patch.perm !== undefined) {
       t.perm[id] = patch.perm;
       t.restyle(id);
@@ -347,7 +349,8 @@ export class FieldEngine {
     if (patch.pool !== undefined && patch.pool > 0) {
       // A new most keeps the share of the pool left.
       const left = this.poolNow(id), was = t.most[id]!;
-      this.setPool(id, Number.isFinite(was) && was > 0 && Number.isFinite(patch.pool) ? (left / was) * patch.pool : Math.min(left, patch.pool), patch.pool);
+      // An unbreakable pool is whole; one made breakable again starts full.
+      this.setPool(id, !Number.isFinite(patch.pool) ? Infinity : Number.isFinite(was) && was > 0 ? (left / was) * patch.pool : Math.min(left, patch.pool), patch.pool);
     }
     if (patch.burn !== undefined) {
       if (patch.burn === null) {

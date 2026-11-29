@@ -717,6 +717,8 @@ interface Hull {
 export class SplashMeshes implements Pass {
   /** Off, nothing is drawn: a page's before and after (passes.ts "splash"). */
   on = true;
+  /** The impact radius where geometry first appears: the server's SplashMeshSize. */
+  least = MESH_LEAST;
   /** Instances drawn in the last frame, its draws, and the share of the screen its crowns and columns may cover. */
   drawn = 0;
   draws = 0;
@@ -824,7 +826,7 @@ export class SplashMeshes implements Pass {
     if (!reader) return;
     const pending = this.pending, cam = f.cam;
     for (let h = reader.next(); h; h = reader.next()) {
-      if (this.on && meshesDraw(f.tier) && h.size > MESH_LEAST && (h.kind === "plunge" || h.kind === "slap")) pending.push(h);
+      if (this.on && meshesDraw(f.tier) && h.size > this.least && (h.kind === "plunge" || h.kind === "slap")) pending.push(h);
     }
     if (pending.length === 0) return;
     const distance = (h: WaterHit): number => (h.x - cam.x) ** 2 + (h.level - cam.y) ** 2 + (h.z - cam.z) ** 2;
@@ -841,7 +843,7 @@ export class SplashMeshes implements Pass {
           !cam.boxVisible(x - reach, y, z - reach, x + reach, y + high * 1.2, z + reach)) continue;
       // An eye within reach of the rising rim sees the individual drops and sheets around it.
       const clear = Math.hypot(x, z) - h.size * 1.2 - crownHigh(h.size, h.speed, h.kind === "slap") * 0.8 - h.size * (h.contactAspect - 1) * 0.5;
-      const weight = meshWeight(f.tier, h.size) * (y + high * 1.2 < 0 ? 1 : clamp((clear - 0.65) / 0.8));
+      const weight = meshWeight(f.tier, h.size, this.least) * (y + high * 1.2 < 0 ? 1 : clamp((clear - 0.65) / 0.8));
       if (weight <= 0.02) continue;
       const crown = this.ready(SPLASH_CROWN, d);
       const column = h.kind !== "plunge" || this.ready(SPLASH_COLUMN, d);

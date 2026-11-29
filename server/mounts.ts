@@ -358,6 +358,18 @@ export class Mounts {
     };
   }
 
+  /** Takes each mount's facet from the registry now in force, as a change of the content settings makes it. */
+  retable(): void {
+    const reg = this.ctx.world.reg;
+    for (const [, s] of this.byId) {
+      const def = reg.defs[this.kind[s]!] as StructureDef | null;
+      if (def?.mount) this.facets[s] = def.mount;
+      // Its ammunition's slots too: never fewer than reach what it holds.
+      if (def?.slots !== undefined) this.ctx.items.resize(this.recs[s]!, def.slots);
+      this.settle(s);
+    }
+  }
+
   /** Arms a device as a mount, with its saved settings if it has them. "" or why not. */
   arm(device: number, settings: MountSettings): string {
     const d = this.ctx.devices.byId.get(device);

@@ -1662,6 +1662,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (next.reg === null) return void say(`the content settings give content that does not compile, so the content stays as it was: ${next.fault}`);
     contentPassed = next.passed;
     if (next.reg === reg) return;
+    const wasMaxHp = reg.maxHp;
     reg = world.reg = next.reg;
     tuning = next.tuning;
     // Unless the spoiling or burning times changed, which the re-time settles by the old registry, the new one times them.
@@ -1672,10 +1673,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // A wheel's ray reads each road piece's surface, and the ground's grips, from the parts.
     world.structs.parts = withSurfaces(world.structs.parts, reg.parts);
     world.structs.fullHp = reg.maxHp;
+    // A piece standing keeps its share of its health under a new most.
+    world.structs.rescale(wasMaxHp, reg.maxHp);
     progression.rebuild();
     supply.retable();
     urban.retable();
     game.players.feet.retable();
+    // A turret's rate, spending and turn are its facet's.
+    mounts.retable();
     // A body's limits are worked out from its species' numbers, so each body in the world is worked out again.
     wornSeen.clear();
     for (const pid of [...records.entOf.keys()]) {
@@ -2602,8 +2607,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       ents.hold[e] = arms >= 0 ? HOLD_CARRY : poseHold(params);
       ents.rounds[e] = loaded;
       ents.reloadTo[e] = works ? Math.min(params.clip, (ammo === inv.ammo[slot] ? loaded : 0) + (ammo !== 0 ? inv.total(ammo) : 0)) : 0;
-      // A change of held item stops its action and starts the equip delay.
-      if (item !== was || slot !== (inHand.get(rec.pid) ?? -1)) {
+      // A change of held item stops its action and starts the equip delay. A soul ball turned in its slot by its click is
+      // the same ball, and its act goes on.
+      const sameSlot = slot === (inHand.get(rec.pid) ?? -1);
+      const turned = sameSlot && item !== 0 && (reg.ballFull[was] === item || reg.ballEmpty[was] === item);
+      if ((item !== was || !sameSlot) && !turned) {
         ents.act[e] = item !== 0 ? ACT_EQUIP : ACT_NONE;
         ents.actTicks[e] = 0;
         // What this tick's action step decided was decided for the thing it held before. Combat resolves it after commands run.
@@ -2791,6 +2799,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     mark(PART.flight),
     courses,
     creatures,
+    balls,
     mark(PART.creatures),
     decide,
     ...(decideCopy ? [decideCopy] : []),

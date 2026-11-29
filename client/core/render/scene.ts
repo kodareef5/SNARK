@@ -43,6 +43,8 @@ import { StreetWires } from "./street-wires.ts";
 import type { Falling } from "../rubble.ts";
 import type { ShotEnd } from "../occasions.ts";
 import type { Shots } from "../shots.ts";
+import type { SoulShow } from "../soul-show.ts";
+import type { SoulStream } from "./soul-stream.ts";
 import type { FieldsSeen } from "../fields-seen.ts";
 import type { WaterHitRing } from "../water-hits.ts";
 import type { SupplyView } from "../supply.ts";
@@ -380,6 +382,25 @@ export class Scene {
     }
   }
   private shotsDrawn: Shots | null = null;
+  /** The soul balls' shows (client/core/soul-show.ts), which come after the first frame (soul-late.ts). Until then none is drawn. */
+  static soul: { SoulShow: typeof SoulShow } | null = null;
+  /** The soul balls' shows, which the app sets once their code has come: drawn after every body is posed, and their light in the details. */
+  get soulShow(): SoulShow | null { return this.souled; }
+  set soulShow(show: SoulShow | null) {
+    this.souled = show;
+    show?.bind(this.assets);
+    if (show) show.stream.on = this.soulsOn;
+  }
+  private souled: SoulShow | null = null;
+  /** The soul balls' light streams and trails, as cards; null until their code has come. */
+  get soulStream(): SoulStream | null { return this.souled?.stream ?? null; }
+  /** Whether a soul ball's light is drawn: its stream, its trail and its pops (passes.ts "souls"). */
+  get souls(): boolean { return this.soulsOn; }
+  set souls(on: boolean) {
+    this.soulsOn = on;
+    if (this.souled) this.souled.stream.on = on;
+  }
+  private soulsOn = true;
   /** Things meeting water, which the app finds (water-hits.ts): the passes read them from the frame, the details here. */
   get waterHits(): WaterHitRing | null { return this.hitsRing; }
   set waterHits(ring: WaterHitRing | null) {
@@ -527,11 +548,16 @@ export class Scene {
   private readonly state = new AnimState();
   /** The characters' draws, given their depth ranges once their instances are written (bodyPasses). A one-bone draw's offset holds its stand-in's first bone. */
   private readonly drawBody = (mesh: number, lod: number, first: number, count: number, flags: number, layer: number, standIn: number, hide: number, made: number, sweep?: number): void => {
-    // A body that shimmers carries it on its own draw, and no other does.
-    const glow = this.characters.glowNow;
+    // A body that shimmers or digitizes carries it on its own draw, and no other does.
+    const glow = this.characters.glowNow, digit = this.characters.digitNow;
     if (glow > 0) this.characters.glowOf(glow, this.put.glow);
+    if (digit > 0) this.characters.digitOf(digit, this.put.digit, this.put.digitBall);
     this.put.draw(mesh, lod, TRANSIENT_BUFFER, first, count, standIn, sweep === undefined ? 0 : 1, sweep ?? 0, flags, NEAR, 0, layer, lod, 1, hide, made);
     if (glow > 0) this.put.glow.fill(0);
+    if (digit > 0) {
+      this.put.digit.fill(0);
+      this.put.digitBall.fill(0);
+    }
   };
   /** Per content index, 1 for a kind a landmark brings, which the far city leaves to the landmark's far mesh. */
   private readonly landmarkKinds: Uint8Array;
@@ -1183,8 +1209,13 @@ export class Scene {
   private showDetails(cam: Camera, remote: RemoteSample | null): void {
     const p = this.packet;
     const { rotorBlur, patrolLights, thrusterPlumes, windscreens, tireContacts } = this.characters;
-    const { streetLamps, streetWires, fires, fireLights } = this;
+    const { streetLamps, streetWires, fires, fireLights, souled } = this;
+    const soulStream = souled?.stream ?? null;
     fireLights.begin(cam.x, cam.y, cam.z);
+    if (souled) {
+      souled.stream.begin(p.tier.details.pool);
+      souled.cards(souled.stream, cam);
+    }
     fires.hour = this.hour;
     const mirage = this.mirage;
     mirage.begin();
@@ -1200,12 +1231,13 @@ export class Scene {
     this.blasts.viewHeight = this.viewHeight;
     this.blasts.cards(cam, this.now, this.own?.firstPerson);
     this.blasts.light(fireLights, cam, this.now);
+    this.soulShow?.light(fireLights, p.tier, cam);
     if (p.tier.post?.mirage) this.blasts.waver(mirage, cam, this.now);
     fireLights.write(p.frame, p.tier.lit ? p.tier.fires.lights : 0, this.now, lampsOn(p.frame));
     const beacons = this.supplyDrops.beacons, teleports = this.teleportPass?.cards;
     this.splashes.frame(this.now, this.assets.tier);
     this.splashPasses();
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + (soulStream?.count ?? 0) + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
@@ -1223,6 +1255,8 @@ export class Scene {
     streetLamps.write(p);
     const burning = p.detailCount;
     fires.write(p);
+    const souls = p.detailCount;
+    soulStream?.write(p);
     const dust = p.detailCount;
     this.dust.write(p);
     const smoke = p.detailCount;
@@ -1259,7 +1293,8 @@ export class Scene {
     this.put.drawDetails(plumes, wires - plumes, DRAW_BLEND, thrusterPlumes.passes(cam));
     this.put.drawDetails(wires, street - wires, DRAW_BLEND, streetWires.passes(cam));
     this.put.drawDetails(street, burning - street, DRAW_BLEND, streetLamps.passes(cam));
-    if (fires.count > 0) this.put.drawDetails(burning, dust - burning, DRAW_BLEND, fires.passes(cam));
+    if (fires.count > 0) this.put.drawDetails(burning, souls - burning, DRAW_BLEND, fires.passes(cam));
+    if (soulStream && soulStream.count > 0) this.put.drawDetails(souls, dust - souls, DRAW_BLEND, soulStream.passes(cam));
     this.put.drawDetails(dust, smoke - dust, DRAW_BLEND, this.dust.passes(cam));
     this.put.drawDetails(smoke, wheelsAndGlass - smoke, DRAW_BLEND, this.blasts.passes(cam));
     // The room kept for the teleports' light is theirs now, in this draw (TeleportPass.update).
@@ -1341,7 +1376,7 @@ export class Scene {
       for (let i = 0; i < remote.count; i++) {
         const kind = remote.kind[i]!;
         // A dead creature's body is drawn where it lies, by ch.corpses; a survivor's here, as its ragdoll lies.
-        if (!ch.has(kind) || remote.id[i] === this.skip || ((remote.cue[i]! & CUE_DEAD) !== 0 && !ch.lyingHuman(remote.id[i]!))) continue;
+        if (!ch.has(kind) || remote.id[i] === this.skip || this.souled?.hidden.has(remote.id[i]!, this.now) || ((remote.cue[i]! & CUE_DEAD) !== 0 && !ch.lyingHuman(remote.id[i]!))) continue;
         let x = remote.x[i]! - cam.x;
         let y = remote.y[i]! - cam.y;
         let z = remote.z[i]! - cam.z;
@@ -1384,7 +1419,7 @@ export class Scene {
       wanted += this.rankNear(remote, n, finest);
       // The tier's bones less those taken, and those of the viewer's own body, which comes last.
       const ownFace = own?.look && !own.firstPerson && ch.human(own.kind) && finest > 0 ? EXTRA_ROWS : 0;
-      const budget = Math.min(p.tier.bones, MAX_BONES) - p.boneCount - (own && ch.has(own.kind) ? ch.bones(own.kind) + ownFace : 0);
+      const budget = Math.min(p.tier.bones, MAX_BONES) - p.boneCount - (own && ch.has(own.kind) ? ch.bones(own.kind) + ownFace : 0) - ch.ghostBones();
       this.bodyRigid.fill(0, 0, n);
       if (wanted > budget) this.thin(remote, n, wanted, budget);
       for (let k = 0; k < n; k++) if (this.bodyMount[k] !== -1) this.seatIn(remote, from[k]!, this.bodyMount[k]!, place, k);
@@ -1419,6 +1454,8 @@ export class Scene {
       }
     }
     this.shots?.posePlasma(ch, p, cam);
+    // Every body is posed: a soul ball meets the palm drawn this frame, and its still copies are drawn digitizing.
+    this.souled?.pose(ch, p, cam, remote, this.world, this.soulsOn ? this.details : null, this.now);
     if (remote && unseen > 0) this.poseUnseen(remote, unseen);
     if (remote) ch.unseenCorpses(p, cam);
     const from = p.drawCount;
