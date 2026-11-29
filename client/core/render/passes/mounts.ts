@@ -22,10 +22,11 @@ const PARK_MS = 450;
 /** Floats a chunk's list holds a mount by: x, y, z of its pivot, its rest yaw, its kind, its slot. */
 const HELD = 6;
 
-/** A head's aim: its yaw about the vertical, the way +Z faces, and its gun's pitch up, in radians. */
+/** A head's aim: its yaw about the vertical, the way +Z faces, and its gun's pitch up, in radians; its gun kicked back, in metres. */
 export interface HeadAim {
   yaw: number;
   pitch: number;
+  kick?: number;
 }
 
 interface Held {
@@ -163,7 +164,10 @@ export class MountPass implements Pass {
             slide += motion.retract * Math.cos(pitch);
           }
         }
-        const o = n * SEEN, bucket = (head * LEVELS + Math.min(level, LEVELS - 1)) * 2 + (rigid && pitch === 0 ? 1 : 0);
+        const kick = aim && useAim ? aim.kick ?? 0 : 0;
+        lift -= kick * Math.sin(pitch);
+        slide -= kick * Math.cos(pitch);
+        const o = n * SEEN, bucket = (head * LEVELS + Math.min(level, LEVELS - 1)) * 2 + (rigid && pitch === 0 && kick === 0 ? 1 : 0);
         seen[o] = bucket;
         seen[o + 1] = x;
         seen[o + 2] = y;
