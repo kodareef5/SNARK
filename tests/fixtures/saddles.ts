@@ -177,15 +177,21 @@ export function saddleMeshes(pack: Pack, ways: Ways): SourceMesh[] {
 }
 
 let frozen: Pack | null = null;
+const saddled = new Map<Ways, Pack>();
 
 /**
  * The frozen pack (tests/fixtures/pack.ts) with the raptor's saddle meshes for `ways` after every mesh of its own, so
- * those are numbered as they were.
+ * those are numbered as they were. Made once for each `ways` in a test file: a pack is only read, and making one is
+ * most of what a test that asks for it costs.
  */
 export function saddledFrozenPack(ways: Ways): Pack {
+  const made = saddled.get(ways);
+  if (made) return made;
   const art = readPacks(join(import.meta.dir, "art"));
   const meshes = withArt([...grayboxMeshes(CORE_CONTENT), ...mannequinMeshes(), ...weaponMeshes()], art.meshes);
   const clips = [...art.clips, ...authoredClips()];
   frozen ??= parsePack(buildPack(meshes, defaultPalette(), clips, art.rigs));
-  return parsePack(buildPack([...meshes, ...saddleMeshes(frozen, ways)], defaultPalette(), clips, art.rigs));
+  const pack = parsePack(buildPack([...meshes, ...saddleMeshes(frozen, ways)], defaultPalette(), clips, art.rigs));
+  saddled.set(ways, pack);
+  return pack;
 }

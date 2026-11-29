@@ -161,7 +161,7 @@ try {
     })) === 0;
 
   if (installed) {
-    checkStatus = await step("check", async () => exited(await bun(["run", "check", ...(wants("slow") ? ["--slow"] : []), ...(noArt ? ["--no-art"] : [])])));
+    checkStatus = await step("check", async () => exited(await bun(["run", "check", wants("slow") ? "--slow" : "--gate", ...(noArt ? ["--no-art"] : [])])));
     await step("tree after check", async () => {
       const left = changed();
       return left.length === 0 ? { status: 0, note: "as committed" } : { status: 1, note: `the check changed or left files that are not ignored:\n${left.join("\n")}` };

@@ -1,10 +1,12 @@
-// `bun run check`: the policy rules, the type checks and the tests. Whole, it is the gate a branch passes to land. Given
-// folders or files, or the smoke set, it is a look while building.
+// `bun run check`: the policy rules, the type checks and the tests. Whole, it is the gate run before a publish: every
+// core for ten minutes, so it must be asked for by name. Given files or folders, the smoke set or --types, it is a look
+// while building, which is all a branch or a merge owes.
 //
-//   bun run check                      policy, types and every fast test: the gate. One runs at a time on a machine
-//   bun run check -- tests/vehicles    policy, types and the fast tests of those folders and files; not the gate
-//   bun run check -- --smoke           policy, types and the twenty files of tests/smoke.txt; not the gate
-//   bun run check -- --slow            the gate, then the slow tier (`*.slow.test.ts`); the integrator runs it on main
+//   bun run check -- tests/vehicles/boat.test.ts   policy, types and the fast tests of those files and folders; a look
+//   bun run check -- --smoke           policy, types and the twenty files of tests/smoke.txt; a look
+//   bun run check -- --types           policy and types alone, with the type checks' kept results; a look
+//   bun run check -- --gate            policy, types and every fast test: the gate. One runs at a time on a machine
+//   bun run check -- --slow            the gate, then the slow tier (`*.slow.test.ts`)
 //   bun run slow                       the slow tier alone
 //   --workers=N or SNARK_CHECK_WORKERS=N sets the test workers. Unset, the gate takes the least of 16, the cores less
 //                                      two and free memory over 0.6 GB; a look takes four at most
@@ -300,20 +302,36 @@ const SEED_TIMES = join(ROOT, "tools/test-times.json");
 
 const args = process.argv.slice(2);
 const WORKERS_ARG = /^--workers=([1-9]\d*)$/;
-const FLAGS = new Set(["--slow", "--slow-only", "--strict", "--no-art", "--smoke"]);
+const FLAGS = new Set(["--gate", "--slow", "--slow-only", "--strict", "--no-art", "--smoke", "--types"]);
 const usage = (why: string): never => {
-  console.error(`${why}\nusage: bun run check -- [tests/<area> | tests/<area>/<file>.test.ts ...] [--smoke] [--slow | --slow-only] [--strict] [--no-art] [--workers=N]   (or SNARK_CHECK_WORKERS=N)`);
+  console.error(`${why}\nusage: bun run check -- [tests/<area>/<file>.test.ts | tests/<area> ...] [--smoke] [--types] [--gate | --slow | --slow-only] [--strict] [--no-art] [--workers=N]   (or SNARK_CHECK_WORKERS=N)`);
   process.exit(2);
 };
 /** Folders and files of tests to run in place of the whole fast tier. */
 const asked = args.filter((a) => !a.startsWith("--")).map((a) => repoPath(resolve(ROOT, a)));
 const smoke = args.includes("--smoke");
-/** A look while building: some tests, at most four workers, no lock. Not the gate. */
-const look = smoke || asked.length > 0;
+/** Policy and types with no test: what an edit to code no test of yours covers still owes. */
+const typesOnly = args.includes("--types") && !smoke && asked.length === 0;
+/** A look while building: some tests or none, at most four workers, no lock. Not the gate. */
+const look = smoke || asked.length > 0 || typesOnly;
 const unknown = args.filter((a) => a.startsWith("--") && !FLAGS.has(a) && !WORKERS_ARG.test(a));
 if (unknown.length > 0) usage(`${unknown.join(" ")}: not an option`);
 if (!/^([1-9]\d*)?$/.test(process.env.SNARK_CHECK_WORKERS ?? "")) usage("SNARK_CHECK_WORKERS is not a count");
-if (look && args.some((a) => a === "--slow" || a === "--slow-only" || a === "--strict")) usage("--slow, --slow-only and --strict go with the whole check: name a slow file to run it");
+if (look && args.some((a) => a === "--gate" || a === "--slow" || a === "--slow-only" || a === "--strict")) usage("--gate, --slow, --slow-only and --strict go with the whole check: name a slow file to run it");
+// The whole fast tier is every core for ten minutes and holds the machine's lock. No change or merge owes it, so a
+// bare `bun run check`, which habit and old notes still type, runs nothing and says what to run.
+if (!look && !args.some((a) => a === "--gate" || a === "--slow" || a === "--slow-only")) {
+  console.error([
+    "The whole check runs before a publish: every fast test, every core for about ten minutes, one at a time on a machine.",
+    "A change or a merge runs the tests it touched and the smoke set:",
+    "  bun test tests/<area>/<file>.test.ts                 one file, in seconds",
+    "  bun run check -- tests/<area>/<file>.test.ts ...     policy, types and those files",
+    "  bun run check -- --smoke                             policy, types and twenty files across the game",
+    "  bun run check -- --types                             policy and types alone",
+    "Before a publish, or when the owner asks:  bun run check -- --gate   (--slow for the slow tier too)",
+  ].join("\n"));
+  process.exit(2);
+}
 const slowOnly = args.includes("--slow-only");
 /** A fast tier over this machine's baseline fails instead of only saying so: for a coordinator or CI that wants it. */
 const strict = args.includes("--strict");
@@ -577,12 +595,12 @@ if (!look) unlock = await oneAtATime();
 const t0 = performance.now();
 try {
   let env: Record<string, string> = {};
-  if (testFiles.length > 0) await step("pack", async () => void (env = await sharedPack()));
+  if (testFiles.length > 0 && !typesOnly) await step("pack", async () => void (env = await sharedPack()));
   if (!slowOnly) {
     const types = step("types", checkTypes);
     // The page's script is built whole by the gate alone: a look leaves it out.
     const script = look ? undefined : step("script", checkScript);
-    const tests = step("tests", () => checkTests("fast", dir, env));
+    const tests = typesOnly ? undefined : step("tests", () => checkTests("fast", dir, env));
     // The type check, the script's build and the tests have started in processes of their own; the policy runs here beside them.
     await step("policy", checkPolicy);
     await Promise.all([types, script, tests]);
@@ -601,7 +619,7 @@ const kept = `${logs.map((log) => `\ntests' output: ${log}`).join("")}\nfailing 
 // Art built here and put in no release: this checkout's tests of it pass and nobody else's can.
 const homemade = noArt ? [] : unreleasedHere();
 const unpublished = homemade.length > 0 ? `\nWARNING ${homemade.length === 1 ? "one asset's art is" : `${homemade.length} assets' art is`} in no release, so its tests fail in any other checkout: ${homemade.join(", ")}. Publish its archive.` : "";
-const notGate = picked ? `\nNot the gate: ${picked.length} of ${testFiles.filter((f) => !SLOW_TEST.test(f)).length} fast test files ran. To land, run the whole check once: bun run check` : "";
+const notGate = picked ? `\nA look, not the gate: ${picked.length} of ${testFiles.filter((f) => !SLOW_TEST.test(f)).length} fast test files ran. That is all a branch or a merge owes; the whole check runs before a publish.` : "";
 if (!end.pass) {
   console.error(end.text + kept + unpublished + notGate);
   process.exit(1);
