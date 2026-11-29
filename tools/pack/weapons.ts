@@ -2,6 +2,7 @@
 // runs along +Z and +Y is its top. A bow in the left hand has its limbs along Y and shoots along +X. Projectiles point along +Z.
 
 import { B_PROP_L, B_PROP_R, HUMAN } from "../../shared/anim/human.ts";
+import { ball } from "./fire.ts";
 import { boxMesh, type SourceLod, type SourceMesh } from "./write.ts";
 
 const WOOD = 228;
@@ -34,6 +35,21 @@ function build(boxes: readonly Box[], bone: number | null): SourceLod {
 
 function held(id: string, bone: number, boxes: readonly Box[]): SourceMesh {
   return { id, lods: [build(boxes, bone)], skeleton: HUMAN.id };
+}
+
+/** A bolt, flash or burst that can be drawn glowing before its first streamed frame. */
+function plasmaEffect(id: string, radius: number, halfLength: number, center: number): SourceMesh {
+  const lod = ball(1, 0);
+  lod.normals = new Float32Array(lod.positions.length);
+  lod.uvs = new Float32Array(lod.colors.length * 2);
+  lod.colors.fill(14);
+  for (let v = 0; v < lod.positions.length; v += 3) {
+    const x = lod.positions[v]!, y = lod.positions[v + 1]!, z = lod.positions[v + 2]!;
+    lod.positions.set([x * radius, y * radius, z * halfLength + center], v);
+    const length = Math.hypot(x / radius, y / radius, z / halfLength);
+    lod.normals.set([x / radius / length, y / radius / length, z / halfLength / length], v);
+  }
+  return { id, lods: [lod], flat: 1, materials: [{ id: "core:plasma/plasma", base: -1, normal: -1, mro: -1, mask: -1, mask2: -1, tint: [0.3, 0.85, 1], grey: 1, emissive: 6, flags: 0, cutoff: 0, span: 0 }] };
 }
 
 /** The limbs are short straight pieces along Y, with their ends drawn back toward the archer at -X. */
@@ -98,6 +114,11 @@ export function weaponMeshes(): SourceMesh[] {
       [0.03, 0.03, -0.03, 0.02, 0.008, 0.008, DARK],
     ]),
     held("core:pistol", B_PROP_R, [[0, -0.035, 0, 0.014, 0.055, 0.02, WOOD], [0, 0.035, 0.07, 0.014, 0.022, 0.11, SLATE], [0, 0.04, 0.2, 0.008, 0.008, 0.03, DARK]]),
+    held("core:rifle_plasma", B_PROP_R, [[0, -0.01, -0.13, 0.026, 0.05, 0.19, DARK], [0, 0.052, 0.28, 0.03, 0.036, 0.3645, SLATE]]),
+    held("core:pistol_plasma", B_PROP_R, [[0, -0.025, 0, 0.017, 0.06, 0.024, DARK], [0, 0.06, 0.1, 0.02, 0.025, 0.147, SLATE]]),
+    plasmaEffect("core:plasma_bolt", 0.035, 0.5, -0.5),
+    plasmaEffect("core:plasma_flash", 0.5, 0.5, 0.5),
+    plasmaEffect("core:plasma_burst", 0.5, 0.5, 0),
     held("core:grenade", B_PROP_R, [[0, 0, 0.03, 0.04, 0.05, 0.04, 7], [0, 0.06, 0.03, 0.014, 0.014, 0.014, METAL]]),
     // The origin is at the head, so a stuck arrow stands out of what it hit.
     { id: "core:arrow", lods: [build([[0, 0, -0.36, 0.006, 0.006, 0.36, WOOD_LIGHT], [0, 0, 0.02, 0.014, 0.004, 0.03, STONE], [0, 0, -0.66, 0.003, 0.03, 0.05, STRING], [0, 0, -0.66, 0.03, 0.003, 0.05, STRING]], null)] },

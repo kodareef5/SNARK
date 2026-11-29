@@ -25,6 +25,30 @@ import { tubeGlb, tubePictures, writeGlb } from "../fixtures/textured.ts";
 
 const built = (): Built => ({ meshes: [], rigs: [], clips: [], lines: [], warnings: [], faults: [] });
 
+test("the plasma stand-ins hold the muzzle in place and draw a bolt behind its head", () => {
+  const meshes = weaponMeshes();
+  for (const id of ["core:rifle_plasma", "core:pistol_plasma"]) {
+    const gun = CORE_CONTENT.find(d => d.id === id);
+    if (gun?.type !== "item" || !gun.weapon?.muzzle) throw Error("missing muzzle " + id);
+    const lod = meshes.find(m => m.id === id)!.lods[0]!;
+    const [lo, hi] = boundsOf(lod), [x, y, z] = gun.weapon.muzzle;
+    expect(new Set(lod.bones)).toEqual(new Set([B_PROP_R]));
+    expect(x).toBeGreaterThan(lo[0]!);
+    expect(x).toBeLessThan(hi[0]!);
+    expect(y).toBeGreaterThan(lo[1]!);
+    expect(y).toBeLessThan(hi[1]!);
+    expect(hi[2]!).toBeCloseTo(z, 3);
+  }
+  const effects = ["core:plasma_bolt", "core:plasma_flash", "core:plasma_burst"].map(id => meshes.find(m => m.id === id)!);
+  const [tail, head] = boundsOf(effects[0]!.lods[0]!);
+  expect([tail[2], head[2]]).toEqual([-1, 0]);
+  const pack = parsePack(buildPack(effects, defaultPalette()));
+  for (const mesh of pack.header.meshes) {
+    const section = mesh.lods[0]!.sections![0]!;
+    expect(pack.header.materials![section]!.emissive).toBeGreaterThan(0);
+  }
+});
+
 /** A box of half sizes `half`, its centre at `at`. */
 function box(half: readonly [number, number, number], at: readonly [number, number, number] = [0, 0, 0], color = 228): SourceLod {
   const lod = boxMesh(half, color);
