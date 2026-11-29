@@ -283,8 +283,9 @@ export class Shots {
   private bodiesSorted = false;
   /** The body the last `bodyReach` ended on: its place in the sample, -2 for the viewer's own, -1 for none. */
   private hit = -1;
-  /** The vehicles of the sample last sorted, by their place in it. */
+  /** The vehicles of the sample, by their place in it: found when a told end needs them, once a frame. */
   private readonly cars: number[] = [];
+  private carsFound = false;
   private flashMesh = -1;
   private now = 0;
   /** Metres a pixel is wide a metre from the eye, in the frame being drawn. */
@@ -368,7 +369,7 @@ export class Shots {
   }
 
   absorb(session: ClientSession, world: CollisionWorld, nowMs: number, remote: RemoteSample | null = null): void {
-    this.bodiesSorted = false;
+    this.bodiesSorted = this.carsFound = false;
     const fields = (this.fieldsSeen = FIELDS_SEEN.of?.(session) ?? null);
     fields?.frame(session, nowMs);
     const reg = this.reg;
@@ -708,8 +709,14 @@ export class Shots {
     const m = this.met, back = Math.min(length, 1.5), reach = back + 0.4;
     if (this.bodyReach(own, false, 0, 0, m.ex - dx * back, m.ey - dy * back, m.ez - dz * back, dx, dy, dz, reach, remote) < reach) return this.metBody(remote, dx, dy, dz);
     if (!remote) return;
-    for (const i of this.cars) {
-      const spec = this.reg.vehicle[remote.kind[i]!]!.spec, r = spec.halfLength + 0.5, up = m.ey - remote.y[i]!;
+    const cars = this.cars, vehicle = this.reg.vehicle;
+    if (!this.carsFound) {
+      this.carsFound = true;
+      cars.length = 0;
+      for (let i = 0; i < remote.count; i++) if (vehicle[remote.kind[i]!]) cars.push(i);
+    }
+    for (const i of cars) {
+      const spec = vehicle[remote.kind[i]!]!.spec, r = spec.halfLength + 0.5, up = m.ey - remote.y[i]!;
       if ((m.ex - remote.x[i]!) ** 2 + (m.ez - remote.z[i]!) ** 2 > r * r || up < -1 || up > spec.height + 1) continue;
       m.surface = SURFACE_VEHICLE;
       m.ref = remote.id[i]!;
@@ -886,12 +893,10 @@ export class Shots {
     const reg = this.reg;
     const heads = this.nearHead;
     heads.fill(-1);
-    this.cars.length = 0;
     let wide = 0;
     for (let i = remote.count - 1; i >= 0; i--) {
       const kind = remote.kind[i]!;
       const r = reg.bodyRadius[kind]!;
-      if (reg.vehicle[kind]) this.cars.push(i);
       if (reg.move[kind] === null || r <= 0) continue;
       if (r > wide) wide = r;
       const c = nearSquare(Math.floor(remote.x[i]! / NEAR_CELL), Math.floor(remote.z[i]! / NEAR_CELL));
@@ -1322,7 +1327,7 @@ export class Shots {
         if (room) room = this.drawPlasma(ch, p, cam, f, gone, this.aimOf(f));
         continue;
       }
-      const dx = f.vx / speed, dy = f.vy / speed, dz = f.vz / speed;
+      const per = 1 / speed;
       let x = f.x + f.vx * along;
       let y = f.y + f.vy * along;
       let z = f.z + f.vz * along;
@@ -1337,7 +1342,7 @@ export class Shots {
       }
       // The fire is told where it is drawn whether or not the meshes have room.
       if (f.lit) {
-        fire!.at(f.key, x, y, z, dx, dy, dz);
+        fire!.at(f.key, x, y, z, f.vx * per, f.vy * per, f.vz * per);
         roll = (this.now / 1000) * ROLL * 2 * Math.PI + f.key;
       }
       x -= cam.x;
@@ -1346,6 +1351,7 @@ export class Shots {
       if (!room || !cam.boxVisible(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1)) continue;
       // A bolt of light is its head with a tail behind it, no longer than it has flown.
       const size = this.reg.ammoBoltSize[f.ammo]!;
+      const dx = f.vx * per, dy = f.vy * per, dz = f.vz * per;
       let tail = size > 0 ? Math.max(0.2 * size, Math.min(this.tailOf(f, speed), gone)) : 1, wide = size > 0 ? size * BOLT_WIDE : 1;
       if (f.mesh === this.tracerMesh) {
         // A streak's mesh starts at its tail: it trails a little of its flight, and is no thinner than a streak is.
