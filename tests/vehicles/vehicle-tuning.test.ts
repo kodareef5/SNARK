@@ -80,6 +80,20 @@ test("a surface's rolling and drag settings reach the ground and the road pieces
   for (const [k, s] of reg.parts.vehicleSurface!.entries()) if (s?.id === "asphalt") expect([reg.ids[k], s.rolling]).toEqual([reg.ids[k], 2]);
 });
 
+test("each surface's own rolling and drag setting reaches that ground and no other", () => {
+  const rolling = { SurfaceRollingAsphalt: 0.11, SurfaceRollingPaving: 0.12, SurfaceRollingGround: 0.13, SurfaceRollingGravel: 0.14, SurfaceRollingSand: 0.15, SurfaceRollingMud: 0.16 };
+  const drag = { SurfaceDragAsphalt: 0.021, SurfaceDragPaving: 0.022, SurfaceDragGround: 0.023, SurfaceDragGravel: 0.024, SurfaceDragSand: 0.025, SurfaceDragMud: 0.026 };
+  const { reg } = tuned(Object.entries({ ...rolling, ...drag }).map(([name, n]) => `${name}=${n}`).join("\n"));
+  const dims = { chunksX: 1, chunksZ: 1 };
+  const world = (cls: number): CollisionWorld => ({ hf: { groundClassAt: () => cls }, structs: new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts) }) as unknown as CollisionWorld;
+  const on = (cls: number) => vehicleSurfaceAt(world(cls), HIT_TERRAIN, 0, 1, 1);
+  const seen = [GROUND_CLASS.ASPHALT, GROUND_CLASS.PAVING, GROUND_CLASS.GROUND, GROUND_CLASS.GRAVEL, GROUND_CLASS.SAND, GROUND_CLASS.MUD].map((cls) => [on(cls).id, on(cls).rolling, on(cls).drag]);
+  expect(seen).toEqual([["asphalt", 0.11, 0.021], ["paving", 0.12, 0.022], ["ground", 0.13, 0.023], ["gravel", 0.14, 0.024], ["sand", 0.15, 0.025], ["mud", 0.16, 0.026]]);
+  // Every name here is a row, and the tables that carry them name the same rows.
+  expect(Object.keys(rolling).sort()).toEqual(Object.values(SURFACE_ROLLING).sort());
+  expect(Object.keys(drag).sort()).toEqual(Object.values(SURFACE_DRAG).sort());
+});
+
 test("a car driving takes its new top speed and its ground's new rolling at once, its page without a correction", () => {
   const map = flatMap(4);
   const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(map) });

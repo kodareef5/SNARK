@@ -54,6 +54,27 @@ test("a turret's rate, spending, slots, health, turn and the tek bolt follow the
   expect(h.host.items.inv(t.rec).bag).toBe(40);
 });
 
+test("the heavy and tek turrets' own rows, and the auto turret's turn, reach each turret on the server and in a client", () => {
+  const { h, ada } = turretCamp();
+  const rows: [string, string][] = [
+    ["AutoTurretTurnDegreesPerSecond", "180"],
+    ["HeavyTurretDamage", "600"], ["HeavyTurretShotsPerSecond", "5"], ["HeavyTurretAmmoPerShot", "3"], ["HeavyTurretAmmoSlots", "30"], ["HeavyTurretTurnDegreesPerSecond", "45"],
+    ["TekTurretShotsPerSecond", "2"], ["TekTurretAmmoPerShot", "5"], ["TekTurretAmmoSlots", "9"], ["TekTurretHealth", "12000"],
+  ];
+  for (const [name, words] of rows) expect([name, h.host.setSetting(name, words)]).toEqual([name, ""]);
+  h.run(300);
+  for (const reg of [h.world.reg, ada.registry]) {
+    const auto = def(reg, "core:turret_auto"), heavy = def(reg, "core:turret_heavy"), tek = def(reg, "core:turret_tek");
+    expect(auto.mount!.turn).toBeCloseTo(Math.PI, 6);
+    expect(damage(reg, "core:turret_heavy")).toBeCloseTo(600, 3);
+    expect([heavy.mount!.period, heavy.mount!.rounds, heavy.slots]).toEqual([TICK_RATE / 5, 3, 30]);
+    expect(heavy.mount!.turn).toBeCloseTo(Math.PI / 4, 6);
+    expect([tek.mount!.period, tek.mount!.rounds, tek.slots, tek.hp]).toEqual([TICK_RATE / 2, 5, 9, 12000]);
+    // What was left alone stays the content's.
+    expect([auto.hp, auto.slots, heavy.hp]).toEqual([3000, 24, 20000]);
+  }
+});
+
 test("AutoTurretDamage sets what one round does to a body, at once", () => {
   const { h, ada, at } = turretCamp({ tribe: "Reds" });
   turret(h, ada, 0, 3);

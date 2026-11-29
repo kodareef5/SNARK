@@ -52,6 +52,17 @@ test("rocket and plasma speed, damage, blast and cone follow their settings on t
   h.host.shutdown();
 });
 
+test("the plasma pistol's bolt damage and its hip cone follow their settings", () => {
+  const { h, ada, set } = served();
+  const was = round(h.world.reg, "core:plasma_charge");
+  expect([set("PlasmaPistolBoltDamage", "75"), set("PlasmaPistolSpreadHip", "3")]).toEqual(["", ""]);
+  for (const reg of [h.world.reg, ada.registry]) {
+    expect(round(reg, "core:plasma_charge")).toEqual({ ...was, damage: 75 });
+    expect(cone(reg, "core:pistol_plasma")[0]).toBe(3);
+  }
+  h.host.shutdown();
+});
+
 test("a weapon setting past its range is refused and the content's number kept", () => {
   const { h, set } = served();
   expect(set("RocketSpeed", "5000")).not.toBe("");
