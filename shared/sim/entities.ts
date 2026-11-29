@@ -201,6 +201,7 @@ export class EntityStore {
   jetRecovery: Uint8Array;
   jetArmed: Uint8Array;
   jetCharge: Uint8Array;
+  jetCoast: Uint8Array;
   /** 1 while a survivor coasts in the suit (shared/sim/character.ts suitCoasting), set by whoever steps it; shown in its pose. */
   coast: Uint8Array;
   regenWait: Uint16Array;
@@ -361,6 +362,7 @@ export class EntityStore {
     this.jetRecovery = new Uint8Array(cap);
     this.jetArmed = new Uint8Array(cap);
     this.jetCharge = new Uint8Array(cap);
+    this.jetCoast = new Uint8Array(cap);
     this.coast = new Uint8Array(cap);
     this.regenWait = new Uint16Array(cap);
     this.rollWait = new Uint16Array(cap);
@@ -459,7 +461,7 @@ export class EntityStore {
     this.bloom[i] = 0;
     this.kick[i] = 0;
     this.jetGear[i] = this.jetSpent[i] = this.jetThrust[i] = 0;
-    this.jetKeys[i] = this.jetJumpTap[i] = this.jetRecovery[i] = this.jetArmed[i] = this.jetCharge[i] = this.coast[i] = 0;
+    this.jetKeys[i] = this.jetJumpTap[i] = this.jetRecovery[i] = this.jetArmed[i] = this.jetCharge[i] = this.jetCoast[i] = this.coast[i] = 0;
     this.regenWait[i] = 0;
     this.rollWait[i] = 0;
     this.glideGear[i] = this.glide[i] = this.glideKeys[i] = 0;
@@ -541,6 +543,7 @@ export class EntityStore {
     this.jetRecovery = wider(this.jetRecovery, cap);
     this.jetArmed = wider(this.jetArmed, cap);
     this.jetCharge = wider(this.jetCharge, cap);
+    this.jetCoast = wider(this.jetCoast, cap);
     this.coast = wider(this.coast, cap);
     this.regenWait = wider(this.regenWait, cap);
     this.rollWait = wider(this.rollWait, cap);
@@ -875,6 +878,7 @@ export class EntityStore {
     b.jetRecovery = this.jetRecovery[i]!;
     b.jetArmed = this.jetArmed[i]!;
     b.jetCharge = this.jetCharge[i]!;
+    b.jetCoast = this.jetCoast[i]!;
     b.regenWait = this.regenWait[i]!;
     b.rollWait = this.rollWait[i]!;
     b.glideGear = this.glideGear[i]!;
@@ -918,6 +922,7 @@ export class EntityStore {
     this.jetRecovery[i] = b.jetRecovery;
     this.jetArmed[i] = b.jetArmed;
     this.jetCharge[i] = b.jetCharge;
+    this.jetCoast[i] = b.jetCoast;
     this.regenWait[i] = b.regenWait;
     this.rollWait[i] = b.rollWait;
     this.glide[i] = b.glide;

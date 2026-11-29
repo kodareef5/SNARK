@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 735 of them: 379 take effect,
+is listed here, 738 of them: 382 take effect,
 166 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -243,8 +243,11 @@ the admin's settings page may change a setting without a restart.
 | `SuitCoastFrom` | 1.1 | Times the wearer's own sprint speed above which the suit coasts after thrust ends. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitCoastDrag` | 0.35 | Share of its speed a coast loses each second. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitCoastSink` | 3 | Metres a second a coast sinks at boost speed. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
-| `SuitCoastStall` | 0.8 | Metres a second of sink a coast adds for each metre a second it is slower than boost speed. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
-| `SuitCoastControl` | 20 | How hard the stick bends a coast sideways or brakes it, in metres a second squared. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitCoastStall` | 0.8 | Metres a second of sink a coast's trim adds for each metre a second it is slower than boost speed: with the drag, where it settles into its steady glide. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitCoastControl` | 20 | How hard A and D bend a coast's way, in metres a second squared across it. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitCoastPull` | 55 | Degrees S pulls a coast's path up at boost speed, trading speed for height; less as it slows, so a slow pull stalls. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitCoastDive` | 35 | Degrees W tips a coast's path down, trading height for speed. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitCoastPitch` | 120 | Degrees a second a coast's path follows the stick and its trim. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitPunchSpeed` | 18 | Metres a second of a flying punch's lunge at full charge. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitPunchTapSpeed` | 9 | Metres a second of a flying punch's lunge on a tap. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitPunchCharge` | 0.5 | Seconds of holding G in the air to charge a flying punch fully. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |

@@ -2588,7 +2588,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       const flown = arms < 0 ? gliderSlot(rec) : -1;
       ents.glideGear[e] = flown >= 0 ? reg.glide[inv.item[flown]!]! : 0;
       if (!(suit & JET_CUIRASS)) {
-        ents.jetThrust[e] = ents.jetJumpTap[e] = ents.jetArmed[e] = ents.jetCharge[e] = 0;
+        ents.jetThrust[e] = ents.jetJumpTap[e] = ents.jetArmed[e] = ents.jetCharge[e] = ents.jetCoast[e] = 0;
         ents.jetKeys[e] = suit !== 0 ? JET_KEYS_HELD : 0;
       }
       ents.setGear(e, gear);

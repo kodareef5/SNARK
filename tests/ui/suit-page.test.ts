@@ -58,14 +58,14 @@ test("a boost stands the view back and widens it, and both ease out after", () =
   expect(p.app.view.boosting).toBeLessThan(0.05);
 });
 
-test("the gauge says Coasting, and shows a punch's charge as it winds", () => {
+test("the gauge says Gliding, and shows a punch's charge as it winds", () => {
   const p = page();
   const status = () => p.app.ui.frame.find(KEY_JET_FUEL + 3)?.text ?? "";
   boost(p);
   expect(status()).toBe("Boost");
   p.hold("ShiftLeft", false);
   p.run(300);
-  expect(status()).toContain("Coasting");
+  expect(status()).toContain("Gliding");
   p.hold("Space", true);
   p.hold("KeyG", true);
   p.run(250);

@@ -131,7 +131,7 @@ test("a stray crouch in the air does not cut the thrust", () => {
   expect([b.stance, b.jetThrust !== 0]).toEqual([STANCE_STAND, true]);
 });
 
-test("let go at boost speed it coasts on its line, 18 m in the first second for under 7 m of height", () => {
+test("let go at boost speed it coasts on its line, 18 m in the first second for under 6 m of height", () => {
   const b = aloft();
   boosting(b, 60);
   const x = b.x, y = b.y, z = b.z;
@@ -139,25 +139,71 @@ test("let go at boost speed it coasts on its line, 18 m in the first second for 
   expect(b.jetThrust).toBe(0);
   expect(b.z - z).toBeGreaterThan(17);
   expect(b.z - z).toBeLessThan(21);
-  expect(y - b.y).toBeLessThan(7);
+  expect(y - b.y).toBeLessThan(6);
   expect(y - b.y).toBeGreaterThan(2);
   expect(Math.abs(b.x - x)).toBeLessThan(1e-3);
 });
 
-test("looking round does not turn a coast; the stick does, and back brakes it", () => {
-  const free = aloft(), steered = aloft(), braked = aloft();
-  for (const b of [free, steered, braked]) boosting(b, 60);
+test("looking round does not turn a coast; A and D bend its way", () => {
+  const free = aloft(), steered = aloft();
+  for (const b of [free, steered]) boosting(b, 60);
   const z0 = free.z;
   for (let t = 0; t < 30; t++) {
-    // Each looks a quarter turn right. The free one keeps its line; the steered one pushes the stick ahead of its look.
     step(free, 0, { yaw: TURN / 4 });
-    step(steered, 0, { yaw: TURN / 4, mz: 127 });
-    step(braked, 0, { mz: -127 });
+    step(steered, 0, { mx: 127 });
   }
   expect(Math.abs(free.x - 128)).toBeLessThan(1e-3);
   expect(free.z - z0).toBeGreaterThan(17);
-  expect(steered.x - 128).toBeGreaterThan(3);
-  expect(level(braked)).toBeLessThan(level(free) - 7);
+  // D bends it right of its way: toward -x for a body flying +z.
+  expect(steered.x - 128).toBeLessThan(-3);
+});
+
+test("a coast settles into a steady glide and keeps flying until it lands", () => {
+  const b = aloft(150);
+  boosting(b, 60);
+  for (let t = 0; t < 90; t++) step(b, 0);
+  const z = b.z, y = b.y;
+  for (let t = 0; t < 60; t++) step(b, 0);
+  expect(b.jetCoast).toBe(1);
+  expect(speed(b)).toBeGreaterThan(15);
+  // Better than two and a half metres on for each one down, two seconds after its first three.
+  expect((b.z - z) / (y - b.y)).toBeGreaterThan(2.5);
+  for (let t = 0; t < 900 && !b.grounded; t++) step(b, 0);
+  expect([b.grounded, b.jetCoast]).toEqual([true, 0]);
+});
+
+test("S pulls a fast coast up over a ledge, and a slow pull stalls", () => {
+  const climb = (from: Body): number => {
+    const y = from.y;
+    let top = y;
+    for (let t = 0; t < 24; t++) {
+      step(from, 0, { mz: -127 });
+      top = Math.max(top, from.y);
+    }
+    return top - y;
+  };
+  const fast = aloft();
+  boosting(fast, 60);
+  expect(climb(fast)).toBeGreaterThan(2);
+  // At the coast's lowest speed a pull only slows its fall.
+  const slow = aloft();
+  boosting(slow, 60);
+  for (let t = 0; t < 30; t++) step(slow, 0);
+  slow.vx = 0;
+  slow.vz = 12.5;
+  slow.vy = -4;
+  expect(climb(slow)).toBe(0);
+});
+
+test("W dives a coast for speed, which carries it further after", () => {
+  const level = aloft(150), dived = aloft(150);
+  for (const b of [level, dived]) boosting(b, 60);
+  for (let t = 0; t < 30; t++) {
+    step(level, 0);
+    step(dived, 0, { mz: 127 });
+  }
+  expect(speed(dived)).toBeGreaterThan(speed(level) + 4);
+  expect(level.y - dived.y).toBeGreaterThan(5);
 });
 
 test("an empty reserve in a boost drops to a coast, not a stop", () => {

@@ -48,7 +48,7 @@ export const JET: HudWidget<JetModel> = {
       const winding = m.charge >= 0;
       const status = winding ? (m.charge >= 1 ? "Punch charged · let go" : `Punch charge ${Math.round(m.charge * 100)}%`) :
         m.jetThrust === JET_UP ? "Vertical burst" : m.jetThrust === JET_BOOST ? "Boost" : m.jetThrust === JET_FIST ? "Gauntlet lunge" : m.jetThrust === JET_HOVER ? "Level flight" : m.jetThrust ? "Climbing" :
-        m.coasting ? (touch ? "Coasting · Jump at rim brakes" : "Coasting · Space+Shift brakes") :
+        m.coasting ? (touch ? "Gliding · Jump at rim brakes" : "Gliding · S pulls up, W dives") :
         m.jetGrounded && m.jetSpent ? "Recharging" : !left ? "Empty · land to recharge" : touch ? "Hold Jump to climb · Shift to boost" : "Space climbs · Shift aloft boosts";
       const linked = m.jetGear === JET_FULL_SUIT && W >= NARROW;
       glass(f, KEY_JET_FUEL, x, y, width, dashH);
