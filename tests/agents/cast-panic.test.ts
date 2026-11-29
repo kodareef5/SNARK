@@ -4,6 +4,7 @@
 
 import { expect, test } from "bun:test";
 import type { Story } from "../../shared/cast/state.ts";
+import { F_ALIVE } from "../../shared/sim/entities.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -80,7 +81,7 @@ test("a shot brings the police: they come after a while, go after the survivor w
   // Meanwhile no everyday scene started near the trouble.
   const near = [...t.ch.cast.stories.values()].filter((s) => s.scene !== "cast:police_response" && s.phase !== "planned" && s.made > police.made && Math.hypot(s.x - fx, s.z - fz) < 100);
   expect(near).toEqual([]);
-  // The officers come and go for her: one of them hunts her body.
+  // The officers come and go for her: one of them hunts her body, or their shots bring her down first.
   const ana = t.h.client(t.h.sessions[0]!)!.ent;
   let hunted = false;
   t.h.run(120_000, () => {
@@ -88,6 +89,7 @@ test("a shot brings the police: they come after a while, go after the survivor w
       const e = p.pid === undefined ? undefined : t.h.host.records.entOf.get(p.pid);
       if (e !== undefined && t.h.host.creatures.mind.targetOf(e) === ana) hunted = true;
     }
+    if ((t.h.world.ents.flags[ana]! & F_ALIVE) === 0) hunted = true;
   });
   expect(hunted).toBe(true);
 });

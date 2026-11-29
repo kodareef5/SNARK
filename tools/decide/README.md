@@ -22,7 +22,9 @@ scorer is a line of weights or one hidden layer. The engine and most of the lab 
    scene's horizon is three times that, or as drawn where that is longer. `audit.ts` says, by family, how many have no
    way, how many today's code solves without the ladder ever asking, and who arrives; `--against` an earlier audit lists
    each scene gained and lost, by family and creature, which every change to scenes, columns, rules or movement is
-   measured by.
+   measured by, and so are routes: a route is sensible where the mover takes at most 1.5 times the oracle's seconds.
+   An audit's file says what clips it played with (the built art's; hunts and flights move by them, walks do not) and
+   the revision; `--against` an audit made with other clips is refused unless `--unlike`.
 4. **Make situations** that teach, beside the families (`SITUATIONS` in `catalog.ts`), which leave what the families
    draw as it was:
    - Pairs: one layout played twice with one fact changed, so the right way flips. `ford` is a U with a flooded gap in
@@ -33,6 +35,10 @@ scorer is a line of weights or one hidden layer. The engine and most of the lab 
    - Intents: `intentU` and `intentTrees` put a U or a wood in front of a walk, a chase (of a dodo standing at the
      goal, arriving at the first bite) and an escape (from a threat that comes after the mover; arriving once clear,
      ending if caught), with the same body. Seeds 3n - 2, 3n - 1 and 3n are layout n. Costs follow the intent.
+   - Chases: `chaseLine` (the prey walks a line across the hunter's front) and `chaseFlee` (the prey runs from the
+     hunter), the prey driven by the scene until it is bitten, on open ground, in a wood and round a wall: seeds 3n - 2,
+     3n - 1 and 3n. The audit plays on to the hunt's end and counts the first bite, the bites landed and the hunts
+     that end unbitten.
 5. **Generate and label.** Each scene is played with the chooser, one of its answers is drawn, and the scene is replayed
    from its start once for each open candidate and each of three seeds, that candidate forced there, the mover's luck
    reseeded (`Behavior.reseed`). Today's code is the same replay with the answer spared (`SPARE`): nothing is done for
@@ -54,6 +60,8 @@ bun tools/decide/audit.ts --scenes 40 --first 500001 --out <new.json> --against 
                                                        what a change gained and lost, scene by scene
 bun tools/decide/audit.ts --families ford,gap,intentU,intentTrees --scenes 120
                                                        the pairs and the intents
+bun tools/decide/audit.ts --families chaseLine,chaseFlee --scenes 90
+                                                       hunts of moving prey
 bun tools/decide/generate.ts --point nav.ring --families water --scenes 600 --workers 9
 bun tools/decide/generate.ts --point nav.snag --scenes 150 --yeses 30
 bun tools/decide/generate.ts --point nav.ring --first 100001 --under <weights.json>[,<more.json>]
@@ -77,6 +85,29 @@ did before playing it again on layouts nobody has looked at (a new seed range), 
 Wrap long runs in `systemd-run --user --scope -q -p MemoryMax=22G -p MemorySwapMax=0`. Workers are separate
 processes, at most 20, each kept for 300 scenes or until it holds 2 GB. Each holds about 1.7 GB once the content is
 loaded, so 9 fit under a 22 GB cap. Where the cap kills a run (exit 137 or 143), halve the workers.
+
+## Driving
+
+Cast's cars have a lab of their own ([decide-cars](../../planning/workstreams/decide-cars.md)): street scenes driven by
+the driver in `server/cast/drive.ts`, and the steering point `drive.arc`. The 16 street families are the town at shipped
+grips; `--set surfaces` plays 17 more of ground, settings, pairs, slopes, road pieces and car kinds. The intent lab
+(`intents.ts`) plays a family for each intent (cruise, hurry, highway, chase, getaway, park, creep). Seeds 101 to 124
+of the surface and intent families are held out. `drive-grip.ts` plays the vehicle model to check `server/cast/pace.ts`.
+
+```
+bun tools/decide/drive-audit.ts --scenes 24 --workers 5 [--arc rule] [--out <new.json>] [--against <old.json>]
+bun tools/decide/drive-audit.ts --scene oncoming:9 --trace --twice       one scene, twice a second, played twice
+bun tools/decide/drive-audit.ts --causes <audit.json>                    failures and contacts by kind
+taskset -c 2 bun tools/decide/drive-bench.ts                             a turn, a tick, an answer, a route
+bun tools/decide/arc-headroom.ts --scenes 48 --answers 3 --workers 6     the best arc against the rule, forced, tabulated
+bun tools/decide/arc-headroom.ts --report <headroom.json>               the table again
+taskset -c 2 bun tools/decide/drive-bench.ts --miami                     fifty cars on the Miami slice in a crowd
+bun tools/decide/drive-audit.ts --set surfaces --scenes 24 --workers 6   ground, grips, pairs, slopes, pieces, kinds
+bun tools/decide/drive-audit.ts --report <audit.json>                    by family, class, setting, kind; the pairs
+bun tools/decide/drive-audit.ts --scenes 24 --workers 6 --style bold     every scene driven by a character
+bun tools/decide/intent-audit.ts --scenes 24 --workers 6 [--regoal]      a family per intent and its own counts
+bun tools/decide/drive-grip.ts [--kinds] [--surfaces] [--quick]          what each car holds on each surface, played
+```
 
 ## Where files go
 

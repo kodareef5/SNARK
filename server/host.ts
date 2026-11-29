@@ -33,8 +33,11 @@ import { Fixtures } from "./fixtures.ts";
 import { Beds, type Place } from "./beds.ts";
 import { CastHost } from "./cast/host.ts";
 import { Decide } from "./decide/decide.ts";
+import { Flight } from "./flight.ts";
+import { Skating } from "./flight-skate.ts";
 import { LineLog } from "./decide/log.ts";
 import { addNav } from "./decide/nav.ts";
+import { addDriveArc } from "./decide/drive-arc.ts";
 import { addPick, pullToward } from "./decide/nav-pick.ts";
 import { Reach } from "./decide/nav-reach.ts";
 import { DecideCopy, settingsOf } from "./decide/shared.ts";
@@ -284,6 +287,10 @@ export interface Host {
   readonly survivorLog: SurvivorLog;
   readonly game: GameServer;
   readonly creatures: Creatures;
+  /** Bodies the server flies with a player's keys (server/flight.ts). */
+  readonly flight: Flight;
+  /** Boards the server rides with a player's keys (server/flight-skate.ts). */
+  readonly skating: Skating;
   readonly impale: CreatureImpale;
   readonly items: Items;
   readonly survival: Survival;
@@ -1297,6 +1304,20 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   taming.courses = tameOrders;
   creatures.onAdopt.on((e, rec) => tameOrders.adopted(e, rec));
   creatures.onRemove.on((e) => void courses.stop(e));
+  // Bodies the server flies (server/flight.ts): none until something is asked to fly. Made before the world loads, so a
+  // tame flyer's saved order is flown as it is adopted.
+  const flightSettings = { reaction: 0, turnRate: 0, steps: 0 };
+  const flight = new Flight(world, game.lane, () => {
+    flightSettings.reaction = rules.num("FlightReactionTicks");
+    flightSettings.turnRate = rules.num("FlightTurnRate");
+    flightSettings.steps = rules.num("FlightStepsPerTick");
+    return flightSettings;
+  });
+  creatures.flight = flight;
+  // A flying kind's own flight is flown by the moves its step takes, and tames on a course fly by it (server/courses.ts).
+  flight.moves = (e) => creatures.movesOf(e);
+  courses.flight = flight;
+  flight.safeLanding = (kind) => survival.safeLanding(kind);
   if (persistence) {
     if (!loaded!.fresh) plans.load(persistence.store.loadPlans());
     persistence.plans = plans;
@@ -2178,6 +2199,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     settings: () => ({ policy: rules.text("DecidePolicy"), sample: rules.num("DecideSample"), megabytes: rules.num("DecideLogMegabytes") }),
     log: opts.dbPath ? new LineLog(join(dirname(resolve(opts.dbPath)), "decide"), `decide-w${records.worldId}`) : null,
   });
+  const skating = new Skating(world, urban, lane, () => rules.num("FlightSkateStepsPerTick"));
   // The stuck ladder's points (server/decide/nav.ts): movers that are snagged or stuck get out.
   creatures.mind.decide = decide;
   const nav = addNav(decide, world, creatures.mind, game.players.blocking);
@@ -2190,6 +2212,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     courses.reach = (e) => reacher.placeOf(e);
     courses.legEnded = (e, ok, x, z) => reacher.ended(e, ok, x, z);
   }
+  // Cast's cars ask which arc to take when something that moves is in their way (server/decide/drive-arc.ts).
+  addDriveArc(decide, world, castHost.cast.world, (pid) => records.entOf.get(pid) ?? -1, (x, z) => !castHost.cast.world.seen(x, z));
   // A cluster's worlds take the Decide settings one of them copies to its folder (server/decide/shared.ts).
   const decideCopy = cluster ? new DecideCopy({
     root: cluster.folder.root, world: cluster.world, now: () => cluster.now(), say,
@@ -2743,6 +2767,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     supply,
     mark(PART.life),
     // Riders move with their mounts before combat aims at either.
+    skating,
     urban,
     { step: () => hitches.latch() },
     { step: (tick) => airSupport.step(tick) },
@@ -2762,6 +2787,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     physics(loose, LANE_ROW.loose),
     clouds,
     mark(PART.combat),
+    flight,
+    mark(PART.flight),
     courses,
     creatures,
     mark(PART.creatures),
@@ -2987,6 +3014,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     spawnCreature,
     spawnVehicle,
     refreshBody,
+    flight,
+    skating,
     exec: (line, client) => con.exec({ host, client: client ?? null }, line),
     idle: (spareMs = 0) => {
       persistence?.idle();

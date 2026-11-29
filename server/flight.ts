@@ -1,0 +1,324 @@
+// Bodies the server flies (shared/flight): a suited body nobody drives, given a course, is flown by a pilot that presses a
+// player's keys. This row runs just before the creatures step: each flyer's state is loaded, the pilot takes its look
+// ahead if one is due and the tick has room for it, and the keys it chose wait for the creatures' step, which steps the
+// body with them as a player's (server/creatures.ts asks `keysFor`). After that step `stepped` hears what the body met.
+//
+// It is a system beside the decider, not one of its points: a point answers one table of candidates in a tick and acts
+// once, where a flight is a program of keys over many ticks, scored by stepping the game itself. It shares the decider's
+// ways: a cap on the look-ahead's steps a tick, the lane's say on work that can wait, a cut that keeps what is in hand,
+// counts an admin can read (/admin/ticks.json, `flight`), and nothing at all done where nothing flies.
+
+import { TICK_RATE } from "../shared/coords.ts";
+import { Course, GATE_CATCH, GATE_FLEE, GATE_STOP } from "../shared/flight/course.ts";
+import { Budget, Crowd, Pilot } from "../shared/flight/pilot.ts";
+import { traitsOf } from "../shared/flight/traits.ts";
+import type { BodyCraft, BodyKeys, BodyState } from "../shared/flight/body.ts";
+import { CreatureCraft } from "../shared/flight/creature.ts";
+import { GliderCraft } from "../shared/flight/glider.ts";
+import { SuitCraft } from "../shared/flight/suit.ts";
+import { type Body, type MoveParams } from "../shared/sim/character.ts";
+import { F_ALIVE, F_AWAKE, F_PLAYER } from "../shared/sim/entities.ts";
+import type { Lane } from "./lane.ts";
+import type { ServerWorld } from "./world.ts";
+
+/** Settings rows FlightReactionTicks, FlightTurnRate and FlightStepsPerTick (server/settings/rows-server.ts). */
+export interface FlightSettings {
+  /** Ticks before a body newly seen, or a body's move, may change a plan. */
+  reaction: number;
+  /** The most a flyer's view turns, degrees a second; 0 for no limit. */
+  turnRate: number;
+  /** Look-ahead steps all flyers together may take in a tick. */
+  steps: number;
+}
+
+/** The crafts flown on foot, by name: each made for the moves of a kind. A new one is a line here. */
+export const BODY_CRAFTS: Readonly<Record<string, (p: MoveParams) => BodyCraft>> = {
+  suit: (p) => new SuitCraft(p),
+  glider: (p) => new GliderCraft(p),
+  creature: (p) => new CreatureCraft(p),
+};
+
+/** The craft a flying kind flies by its own flight: the one craft flown for a body of any team. */
+const OWN_FLIGHT = "creature";
+
+/** The most ticks a reaction may be, and the metres round a flyer it looks for bodies in. */
+export const REACTION_MOST = 15;
+const SEEN = 24;
+
+/** A body being flown: its pilot, its keys as the creatures' step reads them, and what it sees, a reaction behind. */
+export class Flown {
+  readonly e: number;
+  readonly gen: number;
+  readonly pilot: Pilot<BodyState, BodyKeys>;
+  /** The keys of this tick, and those pressed this tick (for actions), as a player's. */
+  moveX = 0;
+  moveZ = 0;
+  yaw = 0;
+  pitch = 0;
+  buttons = 0;
+  pressed = 0;
+  /** Flown again from its first gate each time it reaches its last. */
+  loop = false;
+  /** A body chased or fled (by entity and generation), or -1. */
+  target = -1;
+  targetGen = 0;
+  /** What it saw each of the last ticks, a ring by tick. */
+  readonly seen: Crowd[];
+  readonly targetSeen: Float64Array;
+  /** The last tick it was flown, and before the step its vertical speed and whether it stood, for what the step met. */
+  lastTick = -2;
+  vy0 = 0;
+  grounded0 = false;
+
+  readonly craft: BodyCraft;
+
+  constructor(e: number, gen: number, craft: BodyCraft, pilot: Pilot<BodyState, BodyKeys>) {
+    this.e = e;
+    this.gen = gen;
+    this.craft = craft;
+    this.pilot = pilot;
+    this.seen = Array.from({ length: REACTION_MOST + 1 }, () => new Crowd());
+    this.targetSeen = new Float64Array((REACTION_MOST + 1) * 6);
+  }
+
+  get course(): Course {
+    return this.pilot.course;
+  }
+}
+
+export interface FlightReport {
+  flyers: number;
+  decisions: number;
+  steps: number;
+  /** Looks a probe ended, and runs given up as worse than the best. */
+  probes: number;
+  pruned: number;
+  /** Looks cut by the cap and by the lane, which kept the manoeuvre in hand. */
+  cutCap: number;
+  cutLane: number;
+  /** Steps of the last tick and the most in one tick. */
+  lastSteps: number;
+  mostSteps: number;
+  settings: FlightSettings;
+  /** By craft: flyers, look-ahead steps, looks and probes, over every tick. */
+  crafts: Record<string, { flyers: number; steps: number; decisions: number; probes: number }>;
+  list: { e: number; craft: string; gate: number; gates: number; hand: string; reserve: number; hits: number; decisions: number; switches: number; steps: number; probes: number }[];
+}
+
+export class Flight {
+  private readonly world: ServerWorld;
+  private readonly lane: Lane;
+  private readonly settings: () => FlightSettings;
+  private readonly flown = new Map<number, Flown>();
+  /** The same flyers in a list, which each tick is walked from a different one, so that none always has the budget first. */
+  private readonly order: Flown[] = [];
+  /** Crafts by name and by the moves of the kind that flies them, made once. */
+  private readonly crafts = new Map<string, Map<MoveParams, BodyCraft>>();
+  readonly budget = new Budget();
+  private lastSteps = 0;
+  private mostSteps = 0;
+  private settled: FlightSettings = { reaction: 6, turnRate: 720, steps: 300 };
+  /** Metres a second down a body of a kind may land at unhurt (Survival.safeLanding), told to each craft's state. */
+  safeLanding: (kind: number) => number = () => Infinity;
+  /** The moves the creatures' step steps `e` by (Creatures.movesOf), which a flying kind's own flight is flown by. */
+  moves: (e: number) => MoveParams | null = (e) => this.world.reg.move[this.world.ents.kind[e]!] ?? null;
+
+  constructor(world: ServerWorld, lane: Lane, settings: () => FlightSettings) {
+    this.world = world;
+    this.lane = lane;
+    this.settings = settings;
+    this.budget.may = () => this.lane.may();
+  }
+
+  get count(): number {
+    return this.flown.size;
+  }
+
+  /**
+   * Flies `e` from now on by craft `name` (BODY_CRAFTS) with an empty course (it holds where it is); null for a body that is
+   * not alive, a craft there is none of, or a body the creatures' step does not move by its plain moves (a player, a
+   * vehicle, a tame or a young one, a fighting kind). A flying kind flown by its own flight (OWN_FLIGHT) may be a tame.
+   * Its course is the caller's to set.
+   */
+  fly(e: number, name = "suit"): Flown | null {
+    const ents = this.world.ents, reg = this.world.reg, kind = ents.kind[e]!, own = name === OWN_FLIGHT;
+    if ((ents.flags[e]! & (F_ALIVE | F_PLAYER)) !== F_ALIVE || reg.vehicle[kind] || reg.combat[kind] || (ents.team[e] !== 0 && !own) || (own && !reg.flies[kind]) || ents.grown[e] !== 0) return null;
+    const had = this.flown.get(e);
+    if (had && had.gen === ents.gen[e] && had.craft.name === name) return had;
+    const p = own ? this.moves(e) : this.world.reg.move[ents.kind[e]!], make = BODY_CRAFTS[name];
+    if (!p || !make) return null;
+    let byMove = this.crafts.get(name);
+    if (!byMove) this.crafts.set(name, (byMove = new Map()));
+    let craft = byMove.get(p);
+    if (!craft) byMove.set(p, (craft = make(p)));
+    const course = new Course().fit(p.radius, p.height, craft.cruise, craft.climb, craft.accel);
+    const f = new Flown(e, ents.gen[e]!, craft, new Pilot(craft, course, p.radius, p.height));
+    // Its character from who it is, so that no two fly alike.
+    f.pilot.traits = traitsOf(ents.pid[e]!);
+    if (had) this.drop(had);
+    this.flown.set(e, f);
+    this.order.push(f);
+    return f;
+  }
+
+  /** Lets `e` go: it moves by its mind again. */
+  stop(e: number): void {
+    const f = this.flown.get(e);
+    if (f) this.drop(f);
+  }
+
+  private drop(f: Flown): void {
+    if (this.flown.get(f.e) === f) this.flown.delete(f.e);
+    const i = this.order.indexOf(f);
+    if (i >= 0) this.order.splice(i, 1);
+  }
+
+  get(e: number): Flown | undefined {
+    const f = this.flown.get(e);
+    return f && f.gen === this.world.ents.gen[e] ? f : undefined;
+  }
+
+  /** Chase (`flee` false) or get away from body `target`, `radius` metres from it. */
+  follow(f: Flown, target: number, flee: boolean, radius: number): void {
+    const ents = this.world.ents;
+    f.target = target;
+    f.targetGen = ents.gen[target]!;
+    f.course.clear();
+    f.course.add(flee ? GATE_FLEE : GATE_CATCH, ents.x[target]!, ents.y[target]! + 1, ents.z[target]!, 0, 1, 2, 2, radius);
+    for (let k = 0; k <= REACTION_MOST; k++) this.note(f, k);
+  }
+
+  /** The keys the creatures' step flies `e` with this tick, or null for a body nobody flies. */
+  keysFor(e: number): Flown | null {
+    if (this.flown.size === 0) return null;
+    const f = this.flown.get(e);
+    // One given its pilot since the flight's row moves by its mind until the pilot has chosen its keys.
+    return f && f.gen === this.world.ents.gen[e] && f.lastTick >= 0 ? f : null;
+  }
+
+  /** After the creatures' step of a flown body: whether it struck something. */
+  stepped(f: Flown, b: Body): void {
+    const now = f.pilot.now;
+    now.body.copy(b);
+    f.pilot.struck(f.craft.after(now, f.buttons, f.vy0, f.grounded0));
+  }
+
+  step(tick: number): void {
+    if (this.flown.size === 0) return;
+    const ents = this.world.ents, budget = this.budget;
+    const s = this.settings();
+    this.settled = s;
+    const reaction = Math.max(0, Math.min(REACTION_MOST, Math.round(s.reaction)));
+    const turn = s.turnRate > 0 ? Math.max(1, Math.round(((s.turnRate / 360) * 65536) / TICK_RATE)) : 0;
+    budget.left = budget.full = Math.max(0, s.steps);
+    const before = budget.steps;
+    const order = this.order, n = order.length;
+    for (let k = 0; k < n; k++) {
+      const f = order[(tick + k) % n]!;
+      const e = f.e;
+      if (ents.gen[e] !== f.gen || (ents.flags[e]! & F_ALIVE) === 0) continue;
+      if ((ents.flags[e]! & F_AWAKE) === 0) continue;
+      const pilot = f.pilot;
+      if (f.loop && pilot.done) f.course.version++;
+      ents.loadBody(e, pilot.now.body);
+      pilot.now.safeLanding = this.safeLanding(ents.kind[e]!);
+      f.vy0 = pilot.now.body.vy;
+      f.grounded0 = pilot.now.body.grounded;
+      pilot.fair.turn = turn;
+      // Back from asleep, what it saw before is no use: it sees afresh, a reaction from now.
+      if (f.lastTick !== tick - 1) this.forget(f, tick);
+      f.lastTick = tick;
+      this.look(f, tick);
+      const ring = REACTION_MOST + 1;
+      const crowd = f.seen[(tick - reaction + ring * 1024) % ring]!;
+      pilot.crowdAge = reaction / TICK_RATE;
+      if (f.target >= 0 && !this.alive(f.target, f.targetGen)) {
+        // What it chased or fled is gone: it holds where it is.
+        f.target = -1;
+        f.course.clear().add(GATE_STOP, ents.x[e]!, ents.y[e]! + 1.5, ents.z[e]!, 0, 1, 2, 2, 1.5);
+      }
+      if (f.target >= 0) this.targetAt(f, tick, reaction);
+      const keys = pilot.tick(this.world, tick, crowd, budget);
+      f.pressed = keys.buttons & ~f.buttons;
+      f.moveX = keys.moveX;
+      f.moveZ = keys.moveZ;
+      f.yaw = keys.yaw;
+      f.pitch = keys.pitch;
+      f.buttons = keys.buttons;
+    }
+    for (let k = order.length - 1; k >= 0; k--) {
+      const f = order[k]!;
+      if (ents.gen[f.e] !== f.gen || (ents.flags[f.e]! & F_ALIVE) === 0) this.drop(f);
+    }
+    this.lastSteps = budget.steps - before;
+    if (this.lastSteps > this.mostSteps) this.mostSteps = this.lastSteps;
+  }
+
+  /** What `f` sees this tick, into its ring: the bodies within SEEN metres, and its target. */
+  private look(f: Flown, tick: number): void {
+    const ring = REACTION_MOST + 1, crowd = f.seen[tick % ring]!;
+    const ents = this.world.ents, reg = this.world.reg, dims = this.world.dims;
+    crowd.clear();
+    const x = ents.x[f.e]!, z = ents.z[f.e]!;
+    const size = this.world.hf.sizeX / dims.chunksX;
+    const c0x = Math.max(0, Math.floor((x - SEEN) / size)), c1x = Math.min(dims.chunksX - 1, Math.floor((x + SEEN) / size));
+    const c0z = Math.max(0, Math.floor((z - SEEN) / size)), c1z = Math.min(dims.chunksZ - 1, Math.floor((z + SEEN) / size));
+    for (let cz = c0z; cz <= c1z; cz++) {
+      for (let cx = c0x; cx <= c1x; cx++) {
+        for (let o = ents.chunkHead[cz * dims.chunksX + cx]!; o >= 0; o = ents.next[o]!) {
+          if (o === f.e || (o === f.target && ents.gen[o] === f.targetGen) || (ents.flags[o]! & F_ALIVE) === 0) continue;
+          const dx = ents.x[o]! - x, dz = ents.z[o]! - z;
+          if (dx * dx + dz * dz > SEEN * SEEN) continue;
+          const p = reg.move[ents.kind[o]!];
+          if (!p) continue;
+          crowd.near(dx * dx + dz * dz, ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius, p.height);
+        }
+      }
+    }
+    this.note(f, tick);
+  }
+
+  private alive(e: number, gen: number): boolean {
+    const ents = this.world.ents;
+    return ents.gen[e] === gen && (ents.flags[e]! & F_ALIVE) !== 0;
+  }
+
+  /** Empties what `f` saw, and notes its target where it is now in every slot. */
+  private forget(f: Flown, tick: number): void {
+    for (const c of f.seen) c.clear();
+    for (let k = 0; k <= REACTION_MOST; k++) this.note(f, tick + k);
+  }
+
+  /** Notes where `f`'s target is at `tick`, into its ring. */
+  private note(f: Flown, tick: number): void {
+    const t = f.target, ents = this.world.ents;
+    if (t < 0 || ents.gen[t] !== f.targetGen || (ents.flags[t]! & F_ALIVE) === 0) return;
+    const at = (tick % (REACTION_MOST + 1)) * 6, ts = f.targetSeen;
+    ts[at] = ents.x[t]!;
+    ts[at + 1] = ents.y[t]! + (this.world.reg.move[ents.kind[t]!]?.height ?? 1.8) * 0.5;
+    ts[at + 2] = ents.z[t]!;
+    ts[at + 3] = ents.vx[t]!;
+    ts[at + 4] = ents.vy[t]!;
+    ts[at + 5] = ents.vz[t]!;
+  }
+
+  /** Moves `f`'s catch or flight gate to where its target was a reaction ago, carried on by the velocity it had. */
+  private targetAt(f: Flown, tick: number, reaction: number): void {
+    const ring = REACTION_MOST + 1, at = ((tick - reaction + ring * 1024) % ring) * 6, ts = f.targetSeen, age = reaction / TICK_RATE;
+    f.course.move(0, ts[at]! + ts[at + 3]! * age, ts[at + 1]! + ts[at + 4]! * age, ts[at + 2]! + ts[at + 5]! * age, ts[at + 3]!, ts[at + 4]!, ts[at + 5]!);
+  }
+
+  report(): FlightReport {
+    const b = this.budget, list: FlightReport["list"] = [], crafts: FlightReport["crafts"] = {};
+    for (const f of this.flown.values()) {
+      const p = f.pilot, c = p.counts, name = f.craft.name;
+      list.push({ e: f.e, craft: name, gate: p.gate, gates: p.course.n, hand: p.hand >= 0 ? p.craft.manoeuvres[p.hand]!.name : "", reserve: p.now.body.jetSpent, hits: c.hits, decisions: c.decisions, switches: c.switches, steps: c.steps, probes: c.probes });
+      const k = (crafts[name] ??= { flyers: 0, steps: 0, decisions: 0, probes: 0 });
+      k.flyers++;
+      k.steps += c.steps;
+      k.decisions += c.decisions;
+      k.probes += c.probes;
+    }
+    return { flyers: this.flown.size, decisions: b.decisions, steps: b.steps, probes: b.probes, pruned: b.pruned, cutCap: b.cutCap, cutLane: b.cutLane, lastSteps: this.lastSteps, mostSteps: this.mostSteps, settings: this.settled, crafts, list };
+  }
+}

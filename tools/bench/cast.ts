@@ -24,7 +24,7 @@ import type { Scene, Step } from "../../shared/cast/catalogue.ts";
 import { DEFAULT_SETTINGS, type CastSettings, type Story } from "../../shared/cast/state.ts";
 import { LEVELS } from "../../server/cast/density.ts";
 import { Cast, THINK_S, type CastSave } from "../../server/cast/engine.ts";
-import { routeSearch } from "../../server/cast/drive.ts";
+import { route } from "../../server/cast/drive.ts";
 import { knownOf, readLibrary } from "../../server/cast/library.ts";
 import type { CastBodies } from "../../server/cast/stage.ts";
 import { PART } from "../../server/admin/parts.ts";
@@ -656,11 +656,11 @@ function city(path: string): void {
   for (const t of ticks.slice().sort((x, y) => y.ms - x.ms).slice(0, 8)) {
     console.log(`  tick ${String(t.tick).padStart(5)} ${t.phase.padEnd(5)} ${t.ms.toFixed(2).padStart(7)} = engine ${t.think.toFixed(2)} (${t.reads} read, ${t.read.toFixed(2)}) + ${t.made} spawned (${t.spawn.toFixed(2)}) + driving ${t.drive.toFixed(2)} (${t.cells}) + ${t.cars} cars (${t.carMs.toFixed(2)}) + hiding ${t.hide.toFixed(2)} + ${restOf(t).toFixed(2)}`);
   }
-  // What one route search costs: north along the street from where players a (the beach island) and c (downtown) are.
+  // What one road route costs, found whole in one go as a driver finds it (drive.ts route): north along the street from
+  // where players a (the beach island) and c (downtown) are.
   for (const name of ["a", "c"]) for (const m of [150, 400]) {
-    const e = client(name).ent, x = ents.x[e]!, z = ents.z[e]!, t = performance.now(), s = routeSearch(cast.world, x, z - m, x, z);
-    const over = s?.run(Infinity), ms = performance.now() - t;
-    console.log(`a road route search over ${m} m by player ${name}: ${ms.toFixed(2)} ms, ${s?.cells ?? 0} cells expanded, ${s?.looks ?? 0} new cells looked at (${((ms * 1000) / Math.max(1, s?.looks ?? 0)).toFixed(2)} us each), ${over && s?.route() ? "found" : "no route"}`);
+    const e = client(name).ent, x = ents.x[e]!, z = ents.z[e]!, t = performance.now(), r = route(cast.world, x, z - m, x, z), ms = performance.now() - t;
+    console.log(`a road route over ${m} m by player ${name}: ${ms.toFixed(2)} ms, ${r ? `${r.x.length} points` : "none found"}`);
   }
   // Start-up cost: load this run's save, then a worst-case save with CastSize planned stories, each in a different region.
   let t0 = performance.now();

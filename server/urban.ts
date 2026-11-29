@@ -89,6 +89,8 @@ const MAX_HOSTS = 1 << 16;
 const MAX_ACTORS = 1 << 16;
 /** How often a car at rest that nobody drives is stepped, to find the ground gone from under it. */
 const REST_TICKS = 30;
+/** Metres a second of a strike, and of an aircraft's or a boat's landing, under which a vehicle takes no health. */
+export const HURT_IMPACT = 5, HURT_LANDING = 6;
 /** Ticks a vehicle has nothing to do before it sleeps: two heartbeats, and longer than History keeps. */
 const SLEEP_AFTER = 2 * REST_TICKS;
 /** Metres past the reach of the contact sweeps within which nothing may be awake round a sleeping vehicle. */
@@ -164,6 +166,9 @@ export class Urban {
   external: ((e: number) => boolean) | null = null;
   /** Commands for an aircraft nobody sits in that flies itself (shared/autopilot.ts), or null to leave it unflown. */
   autopilot: ((e: number, b: Body) => HelicopterInput | null) | null = null;
+  /** Hears each step `autopilot` flew, with what it met in vehicleStep; and says which aircraft it flies even from cold. */
+  autopiloted: ((e: number, b: Body) => void) | null = null;
+  autopiloting: ((e: number) => boolean) | null = null;
   /** Rotorcraft the world's people fly (Cast's pilots), by vehicle entity: the commands for this tick, read before
    * `autopilot` and only while one who is not a survivor holds its controls. Many fly at once. */
   private readonly pilots = new Map<number, (b: Body) => HelicopterInput | null>();
@@ -821,7 +826,7 @@ export class Urban {
       return true;
     }
     const boat = isBoatVehicle(host.definition), rotor = isRotorVehicle(host.definition);
-    const speed = Math.max(0, report.speed - (boat ? 3 : 5), report.landing - (isWheelVehicle(host.definition) ? 12 : isJetVehicle(host.definition) ? JET_GEAR_SINK : 6));
+    const speed = Math.max(0, report.speed - (boat ? 3 : HURT_IMPACT), report.landing - (isWheelVehicle(host.definition) ? 12 : isJetVehicle(host.definition) ? JET_GEAR_SINK : HURT_LANDING));
     const fresh = world.tick - (this.hurtAt.get(pid) ?? -1000) >= 12;
     let damage = fresh ? speed * speed * (isWheelVehicle(host.definition) ? .8 : 7) : 0;
     if (rotor && report.rotor && fresh && ents.vehicleRotorRpm[v]! > 30) {
@@ -1199,7 +1204,7 @@ export class Urban {
         else {
           beat?.begin(this.body);
           const flown = isRotorVehicle(host.definition) ? pilot?.(this.body) ?? this.autopilot?.(e, this.body) ?? null : null;
-          if (flown) stepRotorBody(world, this.body, flown, host.definition as RotorVehicleDefinition);
+          if (flown) { stepRotorBody(world, this.body, flown, host.definition as RotorVehicleDefinition); this.autopiloted?.(e, this.body); }
           else if (npc) {
             if (!this.pairStep?.(e, this.body, npc.x, npc.z, npc.buttons, host.definition, true)) (this.ctx.vehicleStep ?? stepVehicleBody)(world, this.body, npc.x, npc.z, npc.buttons, host.definition, TICK_DT, this.body.yaw, true);
           } else {
@@ -1719,7 +1724,7 @@ export class Urban {
       return ents.vehicleEngineOn[v] === 0 && ents.vehicleRpm[v] === 0 && ents.steering[v] === 0 && ents.vehicleShiftTime[v] === 0 && ents.vehicleFlooding[v] === 0 && ents.vehicleHullCondition[v]! >= .5 &&
         still(ents.vx[e]!) && still(ents.vy[e]!) && still(ents.vz[e]!) && still(ents.vehicleYawRate[v]!) && still(ents.vehiclePitchRate[v]!) && still(ents.vehicleRollRate[v]!);
     }
-    if (movement === 'rotor' && (ents.vehicleEngineOn[v] !== 0 || ents.vehicleRotorRpm[v]! > 0)) return false;
+    if (movement === 'rotor' && (ents.vehicleEngineOn[v] !== 0 || ents.vehicleRotorRpm[v]! > 0 || this.autopiloting?.(e))) return false;
     if (movement === 'jet' && (ents.vehicleEngineOn[v] !== 0 || jetSpoolAt(ents, v) > 0)) return false;
     return (ents.flags[e]! & F_GROUNDED) !== 0 && ents.vx[e] === 0 && ents.vz[e] === 0 && still(ents.vy[e]!) &&
       still(ents.vehicleYawRate[v]!) && still(ents.vehiclePitchRate[v]!) && still(ents.vehicleRollRate[v]!) && still(ents.vehicleRideVelocity[v]!);

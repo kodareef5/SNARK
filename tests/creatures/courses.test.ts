@@ -221,13 +221,15 @@ test("the runner steps only movers with a course, and costs nothing with none", 
   expect(courses.stepped - from).toBe(TICK_RATE);
 });
 
-test("a flyer is refused a course with a plain reason", () => {
+test("a wild flyer is refused a course with a plain reason, and a tame one is flown it", () => {
   const { h, ada, me, at } = ground();
+  const wild = h.host.spawnCreature("core:pteranodon", at.x - 3, at.z, 1);
+  expect(h.host.courses.refuse(wild)).toContain("wild flyer");
   const ptera = tameAt(h, me, at.x + 3, at.z, "core:pteranodon");
-  expect(h.host.courses.refuse(ptera.e)).toContain("flyer");
+  expect(h.host.courses.refuse(ptera.e)).toBe("");
   orderMove(ada, ptera.e, pin(h, me, at.x, at.z + 20).id);
   h.run(300);
-  expect([h.host.courses.has(ptera.e), ptera.rec.part(ORDERED)?.what ?? 0]).toEqual([false, 0]);
+  expect([h.host.courses.has(ptera.e), ptera.rec.part(ORDERED)?.what ?? 0, h.host.flight.get(ptera.e) !== undefined]).toEqual([true, ORDER_MOVE, true]);
 });
 
 test("a reach under its floor for five seconds gives a leg up early", () => {

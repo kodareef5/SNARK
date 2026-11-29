@@ -19,9 +19,10 @@ import type { Corpses } from "../corpses.ts";
 import type { Death } from "../death.ts";
 import type { Harvest } from "../harvest.ts";
 import type { ItemDef, SpeciesDef } from "../../shared/content/defs.ts";
+import type { CarState } from "./drive.ts";
 import { CastTalk } from "./talk.ts";
 import { castBeast, castTag, COMP_CAST } from "./mark.ts";
-import type { CastPlace, CastWorld } from "./world.ts";
+import type { CastPlace, CastWorld, Mover } from "./world.ts";
 import type { Chat } from "../chat.ts";
 import type { Combat } from "../combat.ts";
 import type { Client } from "../game.ts";
@@ -51,15 +52,17 @@ import { CMD_TALK, OWN_TALK, RESULT_INVALID, RESULT_OK, TALK_BYE, TALK_LABEL_BYT
 import { fitBytes, type BitWriter } from "../../shared/net/codec.ts";
 import { holdWord } from "../../shared/sim/loot.ts";
 import { BTN_JUMP, type Body as SimBody } from "../../shared/sim/character.ts";
-import { F_ALIVE, F_AWAKE, F_GROUNDED, F_PLAYER, F_PROP, GEAR_HELD } from "../../shared/sim/entities.ts";
+import { F_ALIVE, F_AWAKE, F_GROUNDED, F_HELD, F_PLAYER, F_PROP, GEAR_HELD } from "../../shared/sim/entities.ts";
 import type { HelicopterInput } from "../../shared/sim/helicopter.ts";
 import { isBoatVehicle, isRotorVehicle, type BoatVehicleDefinition } from "../../shared/sim/vehicle.ts";
 import { vehiclePoint, type VehicleFrame } from "../../shared/sim/vehicle-frame.ts";
 import { autopilot, type CarrierGoal } from "../../shared/autopilot.ts";
 import type { Bodies, Revision, RevisedKind } from "../../shared/people/doc.ts";
 import { W_GUN } from "../../shared/sim/weapon.ts";
+import { isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
-import { HIT_NONE, castWorld, rayHit } from "../../shared/world/ray.ts";
+import { HIT_NONE, HIT_STRUCTURE, HIT_TERRAIN, castWorld, rayHit } from "../../shared/world/ray.ts";
+import { vehicleSurfaceAt } from "../../shared/world/vehicle-surface.ts";
 
 export { COMP_CAST };
 /** What the engine can do in this build: a scene needing more waits. Harvesting and hunting need the world's nodes and
@@ -71,6 +74,8 @@ const CIVILIAN = "core:civilian";
 const SAID_KEPT_S = 120;
 /** Reading regions between ticks: milliseconds kept free before the next tick, and the most one idle call spends. */
 const IDLE_MARGIN_MS = 8, IDLE_MOST_MS = 10;
+/** Metres above and below the ground a wheel's ray is looked along for a road piece. */
+const SURFACE_REACH = 1;
 /** Metres from a survivor's own building it counts as home, where no scene starts a fight with it. */
 const HOME_M = 60;
 /** Bodies wild hunters may take as prey at once, and the ticks between fillings of that set. */
@@ -130,6 +135,12 @@ export class CastHost {
   private readonly kind: number;
   private readonly players: StagePlayer[] = [];
   private readonly pool: StagePlayer[] = [];
+  /** What a driver's look about it found, reused. */
+  private readonly movers: Mover[] = [];
+  /** A car's state as the stage reads it, reused. */
+  private readonly carState: CarState = { x: 0, z: 0, yaw: 0, speed: 0 };
+  /** The objects `movers` hands out, kept however short the list it last gave. */
+  private readonly moverPool: Mover[] = [];
   /** The store as Cast reads it, or null. */
   readonly store: CastStore | null;
   /** The survivors' memory of Cast, on their records, and the outcomes it gives them. */
@@ -620,6 +631,8 @@ export class CastHost {
   private worldView(): CastWorld {
     const { world, game } = this.ctx, hf = world.hf;
     const self = this;
+    // What a wheel's ray meets: the ground and what is built, never trees or rocks.
+    const support = { hf, structs: world.structs };
     return {
       rate: TICK_RATE,
       sizeX: hf.sizeX,
@@ -628,6 +641,14 @@ export class CastHost {
       hour: () => worldHour(world),
       players: () => (self.players.length ? self.players : self.livePlayers()),
       ground: (x, z) => (x < 0 || z < 0 || x >= hf.sizeX || z >= hf.sizeZ ? -1 : hf.groundClassAt(x, z)),
+      surface: (x, z) => {
+        if (x < 0 || z < 0 || x >= hf.sizeX || z >= hf.sizeZ) return vehicleSurfaceAt(world, HIT_TERRAIN, 0, NaN, NaN);
+        // A wheel's ray down from a little above the ground: a road piece there gives its own surface. A kerb or a step that
+        // names none is taken as the ground it stands on, which is what the place is (a walk), not as bare ground.
+        const hit = castWorld(support, x, hf.heightAt(x, z) + SURFACE_REACH, z, 0, -1, 0, 2 * SURFACE_REACH, true);
+        const own = hit === HIT_STRUCTURE && world.structs.parts.vehicleSurface?.[world.structs.chunks[Math.floor(rayHit.ref / 65536)]?.kind[rayHit.ref & 65535] ?? 0];
+        return vehicleSurfaceAt(world, own ? hit : HIT_TERRAIN, rayHit.ref, x, z);
+      },
       water: (x, z) => (x < 0 || z < 0 || x >= hf.sizeX || z >= hf.sizeZ ? 0 : hf.waterAt(x, z) - hf.heightAt(x, z)),
       blocked: (x, z, r = 0.35) => x < 1 || z < 1 || x >= hf.sizeX - 1 || z >= hf.sizeZ - 1 || !placeFree(world, x, groundUnder(hf, x, z, r) + 0.3, z, r, 1.5),
       seen: (x, z) => {
@@ -640,6 +661,32 @@ export class CastHost {
         return false;
       },
       places: () => [...world.spawns.map((s) => ({ name: s.name, kind: "spawn", x: s.x, z: s.z })), ...this.ctx.places],
+      movers: (x, z, r, self) => {
+        const ents = world.ents, reg = world.reg, dims = world.dims, out = this.movers, pool = this.moverPool, own = this.ctx.records.entOf.get(self) ?? -1;
+        let n = 0;
+        const x0 = Math.max(0, Math.floor((x - r) / CHUNK_SIZE)), x1 = Math.min(dims.chunksX - 1, Math.floor((x + r) / CHUNK_SIZE));
+        const z0 = Math.max(0, Math.floor((z - r) / CHUNK_SIZE)), z1 = Math.min(dims.chunksZ - 1, Math.floor((z + r) / CHUNK_SIZE));
+        for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
+          for (let e = ents.chunkHead[cz * dims.chunksX + cx]!; e >= 0; e = ents.next[e]!) {
+            if (e === own || (ents.flags[e]! & (F_ALIVE | F_PROP | F_HELD)) !== F_ALIVE || ents.seat[e]! > 0) continue;
+            const move = reg.move[ents.kind[e]!];
+            if (!move || Math.abs(ents.x[e]! - x) > r || Math.abs(ents.z[e]! - z) > r) continue;
+            const def = reg.vehicle[ents.kind[e]!], m = (pool[n] ??= { x: 0, z: 0, vx: 0, vz: 0, r: 0, car: false, yaw: 0, halfLength: 0 });
+            out[n] = m;
+            m.x = ents.x[e]!;
+            m.z = ents.z[e]!;
+            m.vx = ents.vx[e]!;
+            m.vz = ents.vz[e]!;
+            m.car = !!def;
+            m.r = def ? def.spec.halfWidth : move.radius;
+            m.yaw = def ? ents.vehicleYaw[ents.vrow[e]!]! : 0;
+            m.halfLength = def ? def.spec.halfLength : 0;
+            n++;
+          }
+        }
+        out.length = n;
+        return out;
+      },
       find: (what, x, z, r) => (what === "wild" ? this.wild(x, z, r) : this.loot(x, z, r)),
     };
   }
@@ -1301,7 +1348,17 @@ export class CastHost {
       car: (car) => {
         const e = ent(car);
         if (e < 0 || ents.vrow[e]! < 0) return null;
-        return { x: ents.x[e]!, z: ents.z[e]!, yaw: ents.vehicleYaw[ents.vrow[e]!]!, speed: Math.hypot(ents.vx[e]!, ents.vz[e]!) };
+        // One object, filled again each call: the stage reads a car's state before it asks for another's.
+        const yaw = ents.vehicleYaw[ents.vrow[e]!]!, out = this.carState;
+        out.x = ents.x[e]!;
+        out.z = ents.z[e]!;
+        out.yaw = yaw;
+        out.speed = Math.hypot(ents.vx[e]!, ents.vz[e]!);
+        out.self = car;
+        out.along = ents.vx[e]! * Math.sin(yaw) + ents.vz[e]! * Math.cos(yaw);
+        const def = reg.vehicle[ents.kind[e]!];
+        out.size = def && isWheelVehicle(def) ? def.spec : undefined;
+        return out;
       },
       drive: (car, moveX, moveZ, handbrake) => {
         const e = ent(car);
