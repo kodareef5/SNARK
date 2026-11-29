@@ -106,7 +106,7 @@ const JACK_FAILURE = new Map([
   ['landing-blocked', 'There is no room to pull the driver out.'],
 ]);
 
-interface Jack { id: number; x: number; y: number; z: number; slip: number; health: number; posed: boolean; yaw: number; anim: number; approach?: number[] }
+interface Jack { id: number; x: number; y: number; z: number; slip: number; health: number; posed: boolean; yaw: number; anim: number; approach?: number[]; exitCheck?: ExitCheck }
 function jackRoute(def: VehicleDefinition, seat: VehicleSeat, state: VehicleState) {
   const route = jackExitPath(def, seat, state), point = [0, 0, 0];
   const at = (local: ArrayLike<number>): Point => {
@@ -1372,8 +1372,10 @@ export class Urban {
       const scale = Math.min(1, 2.8 / (Math.hypot(dx, dy, dz) || 1));
       quatRotate(this.seatRotation, 0, dx * scale, dy * scale, dz * scale, launch, 0);
     } else {
-      const end = finish.landing!, x = end.x - ents.x[e]!, z = end.z - ents.z[e]!, length = Math.hypot(x, z) || 1;
-      launch[0] = 2.8 * x / length; launch[2] = 2.8 * z / length;
+      const end = finish.landing!, x = end.x - ents.x[e]!, z = end.z - ents.z[e]!;
+      // The driver carries the release speed for about a third of a second before settling on level ground.
+      const scale = Math.min(1 / .34, 2.8 / (Math.hypot(x, z) || 1));
+      launch[0] = x * scale; launch[2] = z * scale;
     }
     const car = host.entity;
     ents.vx[e] = launch[0]! + ents.vx[car]!; ents.vy[e] = launch[1]! + ents.vy[car]!; ents.vz[e] = launch[2]! + ents.vz[car]!;
@@ -1934,6 +1936,13 @@ export class Urban {
       const landing = this.seatFloor(route.landing, body);
       if (!landing || !this.spare(landing, body.radius, body.height) || !this.jackRouteClear(route, landing, action, body))
         return { ok: false, reason: 'landing-blocked' };
+      const jack = this.jacks.get(action.actor);
+      if (jack?.id === action.id) {
+        // The first haul tick can reuse the commit sweep while its obstacles stay put.
+        const check = { reg: world.reg, state, terrain: world.hf.changes.length, route, inputs: [] };
+        this.exitUnchanged(check, action, host.entity, victim, landing, body.radius, body.height);
+        jack.exitCheck = check;
+      }
       return { ok: true, landing: { ...landing, yaw: state.yaw } };
     }
     // Out by the door, then further out: a crowd leaving by one door at once is set down beside each other.
@@ -2155,7 +2164,7 @@ export class Urban {
         this.word(e, packSeatMove(JACKED_OUT, effect.tick, 9));
         const frame = this.pin(e, host.entity, seat);
         host.haulDoor = { door: seat.door!, until: effect.tick + 16, action, committed: frame, pinned: frame };
-        this.finishes.set(removed, { action, seat, move: JACKED_OUT, until: effect.tick + 9, landing: effect.landing });
+        this.finishes.set(removed, { action, seat, move: JACKED_OUT, until: effect.tick + 9, landing: effect.landing, exitCheck: jack.exitCheck });
       } else if (e >= 0 && makeHandle(e, ents.gen[e]!) === expected && effect.landing) {
         ents.setSeat(e, -1); ents.driven[e] = 0; ents.stance[e] = STANCE_STAND;
         ents.setPosition(e, effect.landing.x, effect.landing.y, effect.landing.z);

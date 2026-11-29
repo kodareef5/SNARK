@@ -443,6 +443,16 @@ for (const end of ["ragdoll", "topple", "stumble"] as const) {
       expect(ents.x[driver.ent]! - ents.x[car]!).toBeGreaterThan(h.reg.vehicle[ents.kind[car]!]!.spec.halfWidth);
       expect(ents.z[driver.ent]!).toBeLessThan(ents.z[car]! - .6);
       expect(h.host.falls.isDown(driver.ent)).toBe(end === "ragdoll");
+      if (end === "ragdoll") {
+        while (h.world.tick < action.dueAt + 40) h.server.tick();
+        const beforeX = ents.x[driver.ent]!, beforeZ = ents.z[driver.ent]!;
+        while (h.world.tick < action.dueAt + 48) h.server.tick();
+        const x = ents.x[driver.ent]!, y = ents.y[driver.ent]!, z = ents.z[driver.ent]!;
+        expect(Math.hypot(x - beforeX, z - beforeZ)).toBeLessThan(.08);
+        expect(y - h.world.hf.heightAt(x, z)).toBeLessThan(.35);
+        expect(Math.hypot(x - landing.x, z - landing.z)).toBeLessThan(.20);
+        expect(z).toBeGreaterThan(ents.z[car]! - h.reg.vehicle[ents.kind[car]!]!.spec.halfLength);
+      }
       if (end === "topple") {
         expect(h.host.falls.stats.refused).toBe(1);
         expect(reactKind(ents.react[driver.ent]!)).toBe(REACT_FALL);
@@ -544,20 +554,48 @@ test("a clear rearward pull is swept again when a bystander steps into it", () =
   const { h, driver, car, ents, pull } = parked();
   const sweeps = spyOn(Seating.prototype, "corridor");
   try {
-    const action = pull(), { release } = exitRoute(h, car);
+    const action = pull(), { sill, release } = exitRoute(h, car);
     const bystander = h.host.spawnCreature("core:civilian", 42, 32, 1);
     expect(bystander).toBeGreaterThanOrEqual(0);
+    while (h.world.tick < action.dueAt - 1) h.server.tick();
+    const commit = h.host.urban.occupancy.step.bind(h.host.urban.occupancy);
+    spyOn(h.host.urban.occupancy, "step").mockImplementationOnce(tick => {
+      const effects = commit(tick);
+      sweeps.mockClear();
+      return effects;
+    });
+    h.server.tick();
+    expect(sweeps).toHaveBeenCalledTimes(0);
+    expect(ents.seatSlot[driver.ent]).toBe(DOOR_SLOT);
     while (h.world.tick < action.dueAt + 2) h.server.tick();
     sweeps.mockClear();
     ents.setPosition(bystander, 43, 0, 32);
     h.server.tick();
     expect(sweeps).toHaveBeenCalledTimes(0);
     expect(ents.seatSlot[driver.ent]).toBe(DOOR_SLOT);
-    ents.setPosition(bystander, release.x, release.y, release.z);
+    ents.setPosition(bystander, (sill.x + release.x) / 2, release.y, (sill.z + release.z) / 2);
     h.server.tick();
     expect(sweeps).toHaveBeenCalled();
     expect(h.host.falls.isDown(driver.ent)).toBe(true);
   } finally { sweeps.mockRestore(); h.host.shutdown(); }
+});
+
+test("a body entering the release path on the commit tick drops the driver", () => {
+  const { h, driver, car, ents, urban, pull } = parked();
+  try {
+    const action = pull(), { release } = exitRoute(h, car);
+    const other = h.host.spawnCreature("core:civilian", 43, 32, 1);
+    while (h.world.tick < action.dueAt - 1) h.server.tick();
+    const commit = urban.occupancy.step.bind(urban.occupancy);
+    spyOn(urban.occupancy, "step").mockImplementationOnce(tick => {
+      const effects = commit(tick);
+      ents.setPosition(other, release.x, release.y, release.z);
+      return effects;
+    });
+    h.server.tick();
+    expect(urban.occupancy.occupant(ents.pid[car]!, "driver")).toBe(action.actor);
+    expect(h.host.falls.isDown(driver.ent)).toBe(true);
+  } finally { h.host.shutdown(); }
 });
 
 test("a parked car turning its bumper into the landing releases the driver", () => {
