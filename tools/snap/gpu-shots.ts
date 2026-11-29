@@ -78,7 +78,7 @@ const HELD: [string, string][] = [
   ["shotgun", "shotgun"], ["shotgun_pump", "pump shotgun"], ["pistol_fabricated", "fabricated pistol"], ["rifle_assault", "assault rifle"],
   ["rifle_sniper", "sniper rifle"], ["crossbow", "crossbow"], ["bow", "bow"], ["rocket_launcher", "rocket launcher"], ["flare_gun", "flare gun"],
 ];
-const SOURCES: Source[] = [
+export const SOURCES: Source[] = [
   ...HELD.map(([k, label]): Source => ({ key: k, label, kind: "held", item: `core:${k}` })),
   { key: "rifle_plasma_scope", label: "plasma rifle, scoped", kind: "scoped", item: "core:rifle_plasma" },
   { key: "rifle_scope", label: "long rifle with its scope", kind: "scoped", item: "core:rifle", attach: "core:scope" },
@@ -90,7 +90,7 @@ const SOURCES: Source[] = [
 const REFERENCE = "rifle_plasma";
 const ROWS = new Set(list("rows", SOURCES.map((s) => s.key).join(",")));
 const unknown = [...ROWS].filter((r) => !SOURCES.some((s) => s.key === r));
-if (unknown.length > 0 && !args.includes("--compare")) throw new Error(`no such rows: ${unknown.join(", ")}; the rows are ${SOURCES.map((s) => s.key).join(", ")}`);
+if (unknown.length > 0 && import.meta.main && !args.includes("--compare")) throw new Error(`no such rows: ${unknown.join(", ")}; the rows are ${SOURCES.map((s) => s.key).join(", ")}`);
 const chosen = SOURCES.filter((s) => ROWS.has(s.key));
 
 /** The moments of a strip: the frame a shot is first drawn, 60 ms on, and when it has struck. */
@@ -102,9 +102,9 @@ type Strip = (typeof STRIPS)[number];
 /** One picture: where it goes in the sheet and where its pixels come back. */
 interface Pic { source: string; view: string; col: string; strip: Strip; moment: Moment; key: string; frame: number; ms: number }
 /** A picture as the set keeps it. */
-interface Kept { source: string; view: string; col: string; strip: Strip; moment: Moment; file: string; thumb: string; gpuMs: number | null; late: number }
-const pics: Pic[] = [];
-const notes: string[] = [];
+export interface Kept { source: string; view: string; col: string; strip: Strip; moment: Moment; file: string; thumb: string; gpuMs: number | null; late: number }
+export const pics: Pic[] = [];
+export const notes: string[] = [];
 
 // ---------------------------------------------------------------- filming a screen
 
@@ -323,7 +323,7 @@ function pull(h: ScreenHarness, s: ClientSession, item: string, each: () => void
 // ---------------------------------------------------------------- held and scoped
 
 /** One column of held and scoped rows: a shooter's own view, and a watcher's from the side for the held. */
-function heldShots(tier: string, at: number, sources: Source[]): Shot[] {
+export function heldShots(tier: string, at: number, sources: Source[]): Shot[] {
   const col = `${tier} ${at}:00`;
   const c = camp({ god: true, at: { x: S.x - 30, z: S.z - 30 } });
   const h = c.h as ScreenHarness, ada = c.ada;
@@ -376,7 +376,7 @@ function heldShots(tier: string, at: number, sources: Source[]): Shot[] {
     }
     console.log(`  ${col} ${src.key}: ${own.shot.frames.length} + ${side.shot.frames.length} frames, ${(process.memoryUsage().rss / 1e9).toFixed(1)} GB`);
   }
-  notes.push(`held ${col}: ${h.host.combat.hits} hits`);
+  h.host.shutdown();
   return films.map((f) => f.shot);
 }
 
@@ -395,7 +395,7 @@ const T = { x: 128, z: 110 };
 const RAID_WALL = { x: T.x, z: T.z + 16 }, RAID_OPEN = { x: T.x + 22, z: T.z + 10 };
 const T_SIDE = { x: T.x - 8, z: T.z + 2 }, FAR = { x: T.x, z: T.z + 125 };
 
-function turretShots(tier: string, at: number, sources: Source[]): Shot[] {
+export function turretShots(tier: string, at: number, sources: Source[]): Shot[] {
   const col = `${tier} ${at}:00`;
   const c = turretCamp({ tribe: "Reds", at: { x: T.x - 30, z: T.z - 30 } });
   const h = c.h as ScreenHarness, ada = c.ada, team = c.me.team;
@@ -437,13 +437,14 @@ function turretShots(tier: string, at: number, sources: Source[]): Shot[] {
     h.run(500);
     console.log(`  ${col} ${src.key}: ${film.shot.frames.length} frames, ${h.host.mounts.shots} turret shots, ${(process.memoryUsage().rss / 1e9).toFixed(1)} GB`);
   }
+  h.host.shutdown();
   return [film.shot];
 }
 
 // ---------------------------------------------------------------- the jet
 
 /** The jet parked facing +z with its cannon on a stone wall ahead and on the ground; its pilot's view and a watcher's 8 m off. */
-function jetShots(tier: string, at: number): Shot[] {
+export function jetShots(tier: string, at: number): Shot[] {
   const col = `${tier} ${at}:00`;
   const c = camp({ god: true, at: { x: S.x - 30, z: S.z - 30 } });
   const h = c.h as ScreenHarness, ada = c.ada;
@@ -477,6 +478,7 @@ function jetShots(tier: string, at: number): Shot[] {
     h.run(600, steady);
   }
   console.log(`  ${col} jet: ${films[0]!.shot.frames.length} + ${films[1]!.shot.frames.length} frames`);
+  h.host.shutdown();
   return films.map((f) => f.shot);
 }
 
@@ -612,8 +614,7 @@ function head(): string {
 }
 
 /** The set's sheet: one block a row, its columns down the side, each cell a strip of moments at the wall and the ground. */
-function sheet(label: string): string {
-  const set = readSet(label);
+export function sheet(label: string, set: Kept[]): string {
   const rows = rowsOf([set]);
   const body = rows.map((r) => {
     const cols = COLS().filter((c) => set.some((k) => k.source === r.source && k.view === r.view && k.col === c));
@@ -627,9 +628,7 @@ function page(title: string, intro: string, rows: { name: string; source: string
 }
 
 /** Two sets side by side: each column's line from the first set, then the same line from the second. */
-function compare(a: string, b: string): string {
-  const A = readSet(a), B = readSet(b);
-  if (A.length === 0 || B.length === 0) throw new Error(`--compare needs two sets that exist: ${a} has ${A.length} pictures, ${b} ${B.length}`);
+export function compare(a: string, A: Kept[], b: string, B: Kept[]): string {
   const rows = rowsOf([A, B]);
   const body = rows.map((r) => {
     const cols = COLS().filter((c) => [...A, ...B].some((k) => k.source === r.source && k.view === r.view && k.col === c));
@@ -640,57 +639,74 @@ function compare(a: string, b: string): string {
 
 // ---------------------------------------------------------------- the run
 
-if (args.includes("--compare")) {
-  const i = args.indexOf("--compare");
-  const [a, b] = [args[i + 1], args[i + 2]];
-  if (!a || !b) throw new Error("--compare takes two labels: --compare before after");
+/** Writes the comparison of two sets to .cache/shots/compare.html. */
+function compareSets(a: string, b: string): void {
+  const A = readSet(a), B = readSet(b);
+  if (A.length === 0 || B.length === 0) throw new Error(`--compare needs two sets that exist: ${a} has ${A.length} pictures, ${b} ${B.length}`);
   mkdirSync(SHEETS, { recursive: true });
   const file = join(SHEETS, "compare.html");
-  writeFileSync(file, compare(a, b));
+  writeFileSync(file, compare(a, A, b, B));
   console.log(`${file}: ${(readFileSync(file).length / 1e6).toFixed(1)} MB`);
-  process.exit(0);
 }
 
-const columns = TIERS.flatMap((tier) => HOURS.map((at) => ({ tier, at })));
-const held = chosen.filter((s) => s.kind === "held" || s.kind === "scoped"), turrets = chosen.filter((s) => s.kind === "turret");
-const check = (name: string, prefix: string, shots: () => Shot[]): LitCheck => ({
-  name,
-  shots() {
-    console.log(`${name}: making frames, load ${load()}`);
-    const t0 = performance.now();
-    const made = shots();
-    console.log(`  ${name}: ${made.map((s) => `${s.key} ${s.frames.length} frames, ${s.read.length} read`).join("; ")}; ${((performance.now() - t0) / 1000).toFixed(0)} s`);
-    return made;
-  },
-  judge: (back) => ({ ok: true, lines: keep(back, prefix) }),
-});
-const checks: LitCheck[] = [];
-for (const { tier, at } of columns) {
-  if (held.length > 0) checks.push(check(`held ${tier} ${at}`, `held-${tier}-${at}-`, () => heldShots(tier, at, held)));
-  if (turrets.length > 0) checks.push(check(`turrets ${tier} ${at}`, `turrets-${tier}-${at}`, () => turretShots(tier, at, turrets)));
-  if (chosen.some((s) => s.kind === "jet")) checks.push(check(`jet ${tier} ${at}`, `jet-${tier}-${at}-`, () => jetShots(tier, at)));
-}
-
-const t0 = performance.now();
-let ok = true;
-if (DRY) {
-  // Frames made and pictures chosen, with no card: for working on the staging.
-  for (const c of checks) {
-    const shots = await c.shots();
-    for (const s of shots) console.log(`  ${s.key}: ${s.frames.length} frames, ${s.read.length} read`);
+/** The checks for the lit probe: for each column, its held and scoped rows, its turrets and the jet, each a camp of its own. */
+function checksOf(): LitCheck[] {
+  const columns = TIERS.flatMap((tier) => HOURS.map((at) => ({ tier, at })));
+  const held = chosen.filter((s) => s.kind === "held" || s.kind === "scoped"), turrets = chosen.filter((s) => s.kind === "turret");
+  const check = (name: string, prefix: string, shots: () => Shot[]): LitCheck => ({
+    name,
+    shots() {
+      console.log(`${name}: making frames, load ${load()}`);
+      const t0 = performance.now();
+      const made = shots();
+      console.log(`  ${name}: ${made.map((s) => `${s.key} ${s.frames.length} frames, ${s.read.length} read`).join("; ")}; ${((performance.now() - t0) / 1000).toFixed(0)} s`);
+      return made;
+    },
+    judge: (back) => ({ ok: true, lines: keep(back, prefix) }),
+  });
+  const checks: LitCheck[] = [];
+  for (const { tier, at } of columns) {
+    if (held.length > 0) checks.push(check(`held ${tier} ${at}`, `held-${tier}-${at}-`, () => heldShots(tier, at, held)));
+    if (turrets.length > 0) checks.push(check(`turrets ${tier} ${at}`, `turrets-${tier}-${at}-`, () => turretShots(tier, at, turrets)));
+    if (chosen.some((s) => s.kind === "jet")) checks.push(check(`jet ${tier} ${at}`, `jet-${tier}-${at}-`, () => jetShots(tier, at)));
   }
-  for (const p of pics) console.log(`  ${p.source} | ${p.view} | ${p.col} | ${p.strip} | ${p.moment}: ${p.key} frame ${p.frame}, +${p.ms.toFixed(0)} ms`);
-} else {
+  return checks;
+}
+
+async function run(): Promise<boolean> {
+  const checks = checksOf();
+  if (DRY) {
+    // Frames made and pictures chosen, with no card: for working on the staging.
+    for (const c of checks) {
+      const shots = await c.shots();
+      for (const s of shots) console.log(`  ${s.key}: ${s.frames.length} frames, ${s.read.length} read`);
+    }
+    for (const p of pics) console.log(`  ${p.source} | ${p.view} | ${p.col} | ${p.strip} | ${p.moment}: ${p.key} frame ${p.frame}, +${p.ms.toFixed(0)} ms`);
+    return true;
+  }
   const chrome = findChrome();
   if (!chrome) throw new Error("no Chrome");
-  ok = await litProbe(chrome, checks, PAGE_LATE);
+  const ok = await litProbe(chrome, checks, PAGE_LATE);
   mkdirSync(SHEETS, { recursive: true });
   const file = join(SHEETS, `${LABEL}.html`);
-  writeFileSync(file, sheet(LABEL));
+  writeFileSync(file, sheet(LABEL, readSet(LABEL)));
   console.log(`\n${file}: ${(readFileSync(file).length / 1e6).toFixed(1)} MB`);
+  return ok;
 }
-console.log("\nnotes:");
-for (const n of notes) console.log(`  ${n}`);
-console.log(`${((performance.now() - t0) / 1000).toFixed(0)} s; Bun's peak ${(process.resourceUsage().maxRSS / 1e6).toFixed(1)} GB`);
-console.log(ok ? "done" : "FAILED");
-process.exit(ok ? 0 : 1);
+
+if (import.meta.main) {
+  if (args.includes("--compare")) {
+    const i = args.indexOf("--compare");
+    const [a, b] = [args[i + 1], args[i + 2]];
+    if (!a || !b) throw new Error("--compare takes two labels: --compare before after");
+    compareSets(a, b);
+    process.exit(0);
+  }
+  const t0 = performance.now();
+  const ok = await run();
+  console.log("\nnotes:");
+  for (const n of notes) console.log(`  ${n}`);
+  console.log(`${((performance.now() - t0) / 1000).toFixed(0)} s; Bun's peak ${(process.resourceUsage().maxRSS / 1e6).toFixed(1)} GB`);
+  console.log(ok ? "done" : "FAILED");
+  process.exit(ok ? 0 : 1);
+}
