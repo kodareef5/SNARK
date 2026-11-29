@@ -61,6 +61,8 @@ export const LATCH_TICKS = 3;
 const LATCH_OVER = 0.12, LATCH_PAST = 0.55;
 /** Metres from the eye within which a flying ball has no glint at its lens. */
 const GLINT_NEAR = 0.6;
+/** Within a hand length the shell and fingers use the same depth buffer. */
+const HAND_LENGTH = 0.2;
 /** The share a ball is drawn larger by while it is away from the hand, so it is seen, and the ticks it takes to grow and shrink. */
 export const AWAY = 0.25;
 const AWAY_TICKS = 2;
@@ -255,7 +257,7 @@ export class SoulShow implements FramePart {
    * each ball drawn where its show has it, the pops burst into `details` (null for none), and the kept tames' copies
    * drawn digitizing. Tames loosed are left out of the bodies (`hidden`) until their ball opens. `now` is in ms.
    */
-  pose(ch: Characters, p: FramePacket, cam: Camera, remote: RemoteSample | null, world: CollisionWorld, details: Details | null, now: number): void {
+  pose(ch: Characters, p: FramePacket, cam: Camera, remote: RemoteSample | null, world: CollisionWorld, details: Details | null, now: number, eyeBody: number): void {
     const hidden = this.hidden;
     const dt = this.lastMs < 0 ? 0 : (Math.max(0, Math.min(250, now - this.lastMs)) * TICK_RATE) / 1000;
     this.lastMs = now;
@@ -303,7 +305,7 @@ export class SoulShow implements FramePart {
         s.ghost = -1;
       }
       if (s.ghost >= 0) ch.poseGhost(p, s.ghost, s.digit + 1);
-      if (s.shown) this.drawBall(ch, p, cam, s);
+      if (s.shown) this.drawBall(ch, p, cam, s, eyeBody);
     }
   }
 
@@ -362,6 +364,7 @@ export class SoulShow implements FramePart {
     const fresh = !s;
     if (!s) s = this.begin(note.id, note.start, Math.hypot(note.feet[0]! - cam.x, note.feet[1]! - cam.y, note.feet[2]! - cam.z), ch, hidden);
     if (!s) return;
+    const previous = s.tick;
     s.tick = note.tick;
     s.seenFrame = this.frame;
     s.seenMs = now;
@@ -374,6 +377,10 @@ export class SoulShow implements FramePart {
     if (s.tick < BALL_RELEASE || fresh) {
       s.from.set(s.palm);
       s.out = note.item;
+    } else if (previous < BALL_RELEASE) {
+      // Two drawn frames can straddle release while the hand is still moving.
+      const u = (BALL_RELEASE - previous) / (s.tick - previous);
+      for (let a = 0; a < 3; a++) s.from[a] = s.from[a]! + (s.palm[a]! - s.from[a]!) * u;
     }
     s.back = note.item;
   }
@@ -619,7 +626,7 @@ export class SoulShow implements FramePart {
   }
 
   /** The ball as it lies, flown as a rigid mesh: its middle at its place, though the mesh's origin is its base. */
-  private drawBall(ch: Characters, p: FramePacket, cam: Camera, s: Show): void {
+  private drawBall(ch: Characters, p: FramePacket, cam: Camera, s: Show, eyeBody: number): void {
     const mesh = this.meshOf[s.tick < BALL_SHUT ? s.out : s.back] ?? -1, m = mesh >= 0 ? this.assets?.manifest.meshes[mesh] : undefined;
     if (!m) return;
     const dx = s.face[0]!, dz = s.face[2]!, k = s.scale;
@@ -630,10 +637,11 @@ export class SoulShow implements FramePart {
     const x = s.at[0]! - (rx * cx + ux * cy + dx * cz) * k - cam.x;
     const y = s.at[1]! - uy * cy * k - cam.y;
     const z = s.at[2]! - (rz * cx + uz * cy + dz * cz) * k - cam.z;
-    ch.loose(p, mesh, x, y, z, dx, 0, dz, k, k);
+    const near = s.flies && s.thrower === eyeBody && Math.hypot(s.at[0]! - s.palm[0]!, s.at[1]! - s.palm[1]!, s.at[2]! - s.palm[2]!) < HAND_LENGTH;
+    ch.loose(p, mesh, x, y, z, dx, 0, dz, k, k, 0, 0, near);
     // The latch about the ball's middle, turned about its lens.
     s.latch = latchTurn(s.tick, s.told ? s.pop : -1, s.keep);
-    if (this.latch >= 0 && this.assets?.known(this.latch)) ch.loose(p, this.latch, s.at[0]! - cam.x, s.at[1]! - cam.y, s.at[2]! - cam.z, dx, 0, dz, k, k, 0, s.latch);
+    if (this.latch >= 0 && this.assets?.known(this.latch)) ch.loose(p, this.latch, s.at[0]! - cam.x, s.at[1]! - cam.y, s.at[2]! - cam.z, dx, 0, dz, k, k, 0, s.latch, near);
   }
 
   /** The balls' meshes are asked for every frame, so each is on the card with its materials before a ball flies. */

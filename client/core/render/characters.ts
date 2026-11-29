@@ -28,7 +28,7 @@ import type { Seat } from "../../../shared/sim/seats.ts";
 import { isAircraft, isSkateboard, isBoatVehicle, isWheelVehicle, type VehicleDefinition } from "../../../shared/sim/vehicle.ts";
 import { quatAxis, quatMul, quatRotate } from "../../../shared/math/quat.ts";
 import { TAU } from "../../../shared/math/scalar.ts";
-import { B_HEAD, B_HIPS, B_NECK, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_CHEST, SOCKET_EYE, HUMAN, HUMAN_BONES, HUMAN_PLANT, SLOT_COUNT, SLOT_HEAD, SLOT_FEET, SLOT_HANDS, SLOT_LEGS, SLOT_NAMES, SLOT_TORSO } from "../../../shared/anim/human.ts";
+import { B_FINGERS_R, B_HEAD, B_HIPS, B_NECK, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_CHEST, SOCKET_EYE, HUMAN, HUMAN_BONES, HUMAN_PLANT, SLOT_COUNT, SLOT_HEAD, SLOT_FEET, SLOT_HANDS, SLOT_LEGS, SLOT_NAMES, SLOT_TORSO } from "../../../shared/anim/human.ts";
 import { WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
 import { cutMesh } from "../../../shared/people/cuts.ts";
 import { RiderSoles, soleOffsets } from "../../../shared/anim/rider-soles.ts";
@@ -341,8 +341,6 @@ export interface Digits {
 export const GHOSTS = 4;
 export const GHOST_FRAMES = 12;
 export const GHOST_NEAR = 3;
-/** Metres over its feet a body drawn on one bone is taken to hold its ball. */
-const RIGID_PALM = 1.1;
 /** A still copy drawn digitizing away, as the dead are drawn: no id, so nothing aims at it, prompts it or hears it. */
 class Ghost {
   live = false;
@@ -596,6 +594,7 @@ export class Characters {
   /** Per slot of the body being added: the mesh drawn for its worn piece, -1 for its own part. */
   private readonly pieceAt = new Int32Array(SLOT_COUNT);
   private readonly held: (Held | null)[];
+  private readonly ballGrip = new Float64Array(3);
   /** The bodies posed holding an item with places on it: each one's id, the frame it was last posed in, and its floats. */
   private readonly noteId = new Int32Array(HELD_NOTES);
   private readonly noteFrame = new Int32Array(HELD_NOTES).fill(-9);
@@ -1986,7 +1985,7 @@ export class Characters {
    * Notes survivor `id` posed from `first` at (x, y, z) from the eye, facing `yaw`, holding `item` on `bone` or none, where
    * that is a soul ball or the body was noted before: its act, its palm through its posed bone, and its look.
    */
-  private noteBall(p: FramePacket, st: AnimState, tick: number, item: number, bone: number, rest: Float32Array, first: number, rigid: boolean, id: number, yaw: number, x: number, y: number, z: number): void {
+  private noteBall(p: FramePacket, st: AnimState, tick: number, item: number, bone: number, first: number, stand: number, id: number, yaw: number, x: number, y: number, z: number): void {
     const ball = bone >= 0 && this.reg.holdPose[item] === POSE_BALL;
     let n = -1, old = -1;
     for (let k = 0; k < BALL_NOTES - 1; k++) {
@@ -2007,16 +2006,13 @@ export class Characters {
     b.feet[0] = x + p.camX; b.feet[1] = y + p.camY; b.feet[2] = z + p.camZ;
     const pitch = (st.pitch / PITCH_STEPS) * (Math.PI / 2), level = Math.cos(pitch);
     b.look[0] = Math.sin(yaw) * level; b.look[1] = Math.sin(pitch); b.look[2] = Math.cos(yaw) * level;
-    if (rigid || bone < 0) {
-      // On one bone the hand is not posed: about where it is held.
-      b.palm[0] = b.feet[0] + b.look[0] * 0.3; b.palm[1] = b.feet[1] + RIGID_PALM; b.palm[2] = b.feet[2] + b.look[2] * 0.3;
-      return;
-    }
-    // The held mesh's grip, its origin, goes through its bone from where the bone rests (holding).
-    const bones = p.bones, m = (first + bone) * BONE_FLOATS, vx = rest[bone * 3]!, vy = rest[bone * 3 + 1]!, vz = rest[bone * 3 + 2]!;
-    b.palm[0] = bones[m]! * vx + bones[m + 1]! * vy + bones[m + 2]! * vz + bones[m + 3]! + p.camX;
-    b.palm[1] = bones[m + 4]! * vx + bones[m + 5]! * vy + bones[m + 6]! * vz + bones[m + 7]! + p.camY;
-    b.palm[2] = bones[m + 8]! * vx + bones[m + 9]! * vy + bones[m + 10]! * vz + bones[m + 11]! + p.camZ;
+    if (!ball) return;
+    const posed = stand < 0 ? first : stand;
+    pointOnBone(p.bones, posed + bone, this.ballGrip, b.palm);
+    if (stand >= 0) pointOnBone(p.bones, first, b.palm, b.palm);
+    b.palm[0] = b.palm[0]! + p.camX;
+    b.palm[1] = b.palm[1]! + p.camY;
+    b.palm[2] = b.palm[2]! + p.camZ;
   }
 
   /**
@@ -2680,8 +2676,17 @@ export class Characters {
     const inHand = gear && !wings && !impaled && vehicleSeat?.weapons !== false && seatMoveOf(st.react) !== JACK_HAUL ? this.held[gear[gearAt + GEAR_HELD]!] : null;
     // A soul ball is out of the hand from its release to its catch where a show draws it (client/core/soul-show.ts).
     const ball = inHand !== null && this.reg.holdPose[inHand.item] === POSE_BALL;
-    if (inHand && !(ball && castAway(st, tick) && this.ballFlown?.(id) === true)) this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen);
-    if (!unseen) this.noteBall(p, st, tick, inHand?.item ?? 0, ball ? inHand.bone : -1, set.rest, first, rigid, id, yaw, x, y, z);
+    if (ball) {
+      const knuckle = B_FINGERS_R * 3, shell = this.assets.manifest.meshes[inHand.mesh]!;
+      // The pads touch the shell four centimetres behind the knuckles and two below their joints.
+      this.ballGrip[0] = set.rest[knuckle]! + 0.04;
+      this.ballGrip[1] = set.rest[knuckle + 1]! - 0.02 - shell.half[1];
+      this.ballGrip[2] = set.rest[knuckle + 2]! - 0.006;
+    }
+    if (inHand && !(ball && castAway(st, tick) && this.ballFlown?.(id) === true)) {
+      this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen, 0, ball ? this.ballGrip : undefined);
+    }
+    if (!unseen) this.noteBall(p, st, tick, inHand?.item ?? 0, ball ? inHand.bone : -1, first, stand, id, yaw, x, y, z);
     if (inHand && inHand.has !== 0 && !rigid) this.holding(p, inHand, st, tick, set.rest, first, id, own, unseen, x, y, z);
     return true;
   }
@@ -2921,7 +2926,7 @@ export class Characters {
    * Queues mesh `m` of the survivor `add` is adding, tinted from `tint` at `tintAt`, hung on `bone` for a held item, and
    * for its shadow `only`, its skin zones `hide` left undrawn. It casts whole.
    */
-  private queuePart(m: number, tint: Uint8Array | null, tintAt: number, bone: number, only: boolean, hide = 0): void {
+  private queuePart(m: number, tint: Uint8Array | null, tintAt: number, bone: number, only: boolean, hide = 0, centerAt?: Float64Array): void {
     const part = this.part;
     // Only the zones this level holds split its draw, and a mesh hidden whole is drawn into the shadows alone.
     if (hide !== 0) {
@@ -2942,8 +2947,12 @@ export class Characters {
     this.id[n] = part.id;
     this.near[n] = key < 0 ? NONE : only ? CASTS : part.own ? OWN : SEEN;
     this.mask[n] = part.casts === 0 ? 0 : part.casts & this.shadows!.mesh(m);
-    // A held item is modelled around its grip, so it is offset to where its bone rests on this body.
-    for (let a = 0; a < 3; a++) this.offset[n * 3 + a] = bone < 0 ? 0 : part.rest![bone * 3 + a]!;
+    if (centerAt) {
+      const center = this.assets.manifest.meshes[m]!.center;
+      for (let a = 0; a < 3; a++) this.offset[n * 3 + a] = centerAt[a]! - center[a]!;
+    } else {
+      for (let a = 0; a < 3; a++) this.offset[n * 3 + a] = bone < 0 ? 0 : part.rest![bone * 3 + a]!;
+    }
   }
 
   /** Snaps the body being posed back where a blow landed (impact-springs.ts), from the pose it was last solved in. */
@@ -2981,7 +2990,7 @@ export class Characters {
    * `region0` is the palette colour of its first colour region, for a mesh that has one. `roll` turns it about its direction.
    * False when the frame has no room left, and then it is counted dropped.
    */
-  loose(p: FramePacket, mesh: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, length: number, wide = 1, region0 = 0, roll = 0): boolean {
+  loose(p: FramePacket, mesh: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, length: number, wide = 1, region0 = 0, roll = 0, near = false): boolean {
     const first = this.room(p, 1, 1);
     if (first < 0) return false;
     this.poseLoose(p, first, x, y, z, dx, dy, dz, length, wide, roll);
@@ -2993,7 +3002,7 @@ export class Characters {
     this.colors.fill(0, n * 6, n * 6 + 6);
     this.colors[n * 6] = region0;
     this.id[n] = 0;
-    this.near[n] = SEEN;
+    this.near[n] = near ? OWN : SEEN;
     this.mask[n] = 0;
     this.offset.fill(0, n * 3, n * 3 + 3);
     return true;
@@ -3104,6 +3113,14 @@ export class Characters {
       p.transientIds[at] = this.id[i]!;
     }
     p.transientCount = total;
+  }
+}
+
+function pointOnBone(bones: Float32Array, bone: number, point: Float64Array, out: Float64Array): void {
+  const x = point[0]!, y = point[1]!, z = point[2]!;
+  for (let a = 0; a < 3; a++) {
+    const row = bone * BONE_FLOATS + a * 4;
+    out[a] = bones[row]! * x + bones[row + 1]! * y + bones[row + 2]! * z + bones[row + 3]!;
   }
 }
 
