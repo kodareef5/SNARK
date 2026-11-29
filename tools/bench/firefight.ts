@@ -4,13 +4,14 @@
 // hits add to a listener's line. Those hit are harmed, a fiftieth as much, and mended each tick. Then a client's work on
 // 256 rounds in the air among 2,048 bodies, and on 500 rifle rounds a second that strike as they are fired.
 // `bun tools/bench/firefight.ts` runs these alone, on a small world of its own; with `--shots`, the client's rows alone,
-// and with `--only <label>` one of them.
+// and with `--only <label>` one of them; `--strikes` draws where struck rounds land.
 
 import { heapStats } from "bun:jsc";
 import { Camera } from "../../client/core/render/camera.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { Shots } from "../../client/core/shots.ts";
+import { ShotStrikes } from "../../client/core/shot-strikes-late.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import type { Client } from "../../server/game.ts";
 import { contentFor, createHost, type Host } from "../../server/host.ts";
@@ -301,8 +302,8 @@ const FRAMES = 300;
  * A client's work on shots: `FLYING` rounds of each ammunition kept in the air among `BODIES` survivors, 60 frames a
  * second. The step that flies them and the draw that queues them are timed apart from the frame that holds them.
  */
-export function benchShots(section: Section, record: Row, scene: Scene, cam: Camera, world: CollisionWorld, reg: Registry, pack: Pack, rounds: readonly ShotRound[]): void {
-  section(`Client shots (headless): ${FLYING} rounds in the air among ${BODIES} survivors in view, or as many as a row says`);
+export function benchShots(section: Section, record: Row, scene: Scene, cam: Camera, world: CollisionWorld, reg: Registry, pack: Pack, rounds: readonly ShotRound[], strikes = false): void {
+  section(`Client shots (headless): ${FLYING} rounds in the air among ${BODIES} survivors in view, or as many as a row says${strikes ? ", their strikes drawn" : ""}`);
   const survivor = reg.index.get("core:survivor")!;
   const crowd = new RemoteSample();
   const put = new Rng(606);
@@ -338,9 +339,13 @@ export function benchShots(section: Section, record: Row, scene: Scene, cam: Cam
     const retained: number[] = [];
     let cpu = 0;
     let most = 0;
+    let strikesDrawn = 0;
     for (let pass = 0; pass < 3; pass++) {
       const shots = new Shots(reg, pack);
       scene.shots = shots;
+      // With `strikes`, where they land is drawn among the scene's details, as the late file does once it has come.
+      const landed = strikes ? new ShotStrikes(reg, { details: scene.details, cam, tier: scene.assets.tier, world }) : null;
+      if (landed) shots.onStrike = landed.tell;
       const events: unknown[] = [];
       const session = { fired: [], inventory: null, held: -1, events, ownHandle: 1, driving: -1, own: { x: cam.x, y: world.hf.heightAt(cam.x, cam.z), z: cam.z, kind: survivor, stance: 0, seat: 0 } } as unknown as ClientSession;
       const aim = new Rng(707);
@@ -387,6 +392,7 @@ export function benchShots(section: Section, record: Row, scene: Scene, cam: Cam
         const t = performance.now();
         shots.absorb(session, world, now);
         shots.step(world, crowd, tick, now);
+        landed?.flush();
         const flown = performance.now() - t;
         const used = worked() - c;
         most = Math.max(most, shots.flying.length);
@@ -400,6 +406,7 @@ export function benchShots(section: Section, record: Row, scene: Scene, cam: Cam
       }
       Bun.gc(true);
       retained.push(Math.max(0, heapStats().objectCount - objects));
+      strikesDrawn += landed?.drawn ?? 0;
       undo();
       undoPose();
       for (const shot of shots.flying) if (shot.lit) scene.blasts.end(shot.key, scene.now);
@@ -411,6 +418,7 @@ export function benchShots(section: Section, record: Row, scene: Scene, cam: Cam
     record(`${round.label}: a frame's shots in all, mean`, mean(whole), "ms", round.mean ?? null);
     record(`${round.label}: a frame's shots in all, 99th percentile`, high(whole), "ms", round.budget ?? null);
     record(`${round.label}: objects retained over ${FRAMES} frames, median`, median(retained), "");
+    if (strikes) record(`${round.label}: strikes drawn a second`, strikesDrawn / (3 * FRAMES * 2 / 60), "");
   }
   scene.shots = kept;
 }
@@ -471,7 +479,7 @@ if (import.meta.main) {
   cam.z = centre[1];
   cam.y = hf.heightAt(cam.x, cam.z) + 1.7;
   const only = process.argv.indexOf("--only");
-  benchShots(section, record, scene, cam, world, reg, pack, only < 0 ? SHOT_ROUNDS : SHOT_ROUNDS.filter((r) => r.label === process.argv[only + 1]));
+  benchShots(section, record, scene, cam, world, reg, pack, only < 0 ? SHOT_ROUNDS : SHOT_ROUNDS.filter((r) => r.label === process.argv[only + 1]), process.argv.includes("--strikes"));
   host.shutdown();
   process.exit(rows.some((r) => r.budget !== null && r.value > r.budget) ? 1 : 0);
 }

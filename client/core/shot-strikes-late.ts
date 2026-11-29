@@ -43,14 +43,14 @@ const BLOOD = word(92, 16, 14);
 
 /** One effect of a look: which, how many, its scale, its tint, and the shares of its speed and life. */
 type Part = readonly [effect: number, count: number, scale: number, tint: number, speed: number, life: number];
-/** Each look's parts, by LOOK_. The ground's dust takes the ground's own colour; sparks their own. */
+/** Each look's parts, by LOOK_. The ground's dust takes the ground's own colour; sparks their own. Puffs live 0.8 of a blast's, so thirty a second stay under a hundred particles. */
 export const LOOKS: readonly (readonly Part[])[] = [
   [],
-  [[DUST, 2, 0.2, OWN, 0.2, 1]],
-  [[WISPS, 2, 0.25, MADE, 0.25, 1]],
-  [[WISPS, 1, 0.25, MADE, 0.25, 1], [SPARKS, 2, 0.07, OWN, 0.3, 0.4]],
+  [[DUST, 2, 0.2, OWN, 0.2, 0.8]],
+  [[WISPS, 2, 0.25, MADE, 0.25, 0.8]],
+  [[WISPS, 1, 0.25, MADE, 0.25, 0.8], [SPARKS, 2, 0.07, OWN, 0.3, 0.4]],
   [[SPARKS, 4, 0.07, OWN, 0.3, 0.4]],
-  [[WISPS, 1, 0.18, BLOOD, 0.18, 1]],
+  [[WISPS, 1, 0.18, BLOOD, 0.18, 0.8]],
 ];
 
 /** What the strikes read of the frame: the details they ask, the view and tier they are judged by, and the world struck. */
@@ -84,6 +84,8 @@ export class ShotStrikes {
   private readonly far = new Float64Array(STRIKES_A_FRAME);
   private readonly when = new Float64Array(STRIKES_A_FRAME);
   private waiting = 0;
+  /** Whether the end of this task is to draw them: only one such wait is ever pending, though a caller may draw them first. */
+  private settling = false;
   /** When each of the last STRIKES_A_SECOND strikes was drawn, a ring whose next slot is its oldest. */
   private readonly times = new Float64Array(STRIKES_A_SECOND).fill(-Infinity);
   private oldest = 0;
@@ -111,7 +113,10 @@ export class ShotStrikes {
       k = 0;
       for (let j = 1; j < STRIKES_A_FRAME; j++) if (this.far[j]! > this.far[k]!) k = j;
       if (this.far[k]! <= far) return;
-    } else if (this.waiting++ === 0) void SETTLED.then(this.flush);
+    } else if (this.waiting++ === 0 && !this.settling) {
+      this.settling = true;
+      void SETTLED.then(this.settle);
+    }
     const a = this.at, o = k * 6;
     a[o] = x;
     a[o + 1] = y;
@@ -125,7 +130,16 @@ export class ShotStrikes {
     this.when[k] = atMs;
   };
 
-  /** The frame's strikes are drawn, nearest first, as many as the second has left. Run once the frame's are all told. */
+  /** The frame's task is done, and every source has told its strikes. */
+  private readonly settle = (): void => {
+    this.settling = false;
+    this.flush();
+  };
+
+  /**
+   * The frame's strikes are drawn, nearest first, as many as the second has left. A caller whose frames are not tasks of
+   * their own, a bench or a test, calls this at each frame's end.
+   */
   readonly flush = (): void => {
     const n = this.waiting;
     this.waiting = 0;

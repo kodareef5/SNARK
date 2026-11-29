@@ -1,7 +1,8 @@
 // Rows for small details (client/core/details/): forty dodos landing at once 5 to 25 m off, and a hundred going down at
 // once within 40 m, as a client sees them: its own work a frame (reading what they did, making the bursts, moving the
 // particles and writing them into the packet), the particles alive and drawn, the draws, triangles and bytes sent, and
-// the share of the screen the see-through dust covers. `bun tools/bench/details.ts` runs these alone.
+// the share of the screen the see-through dust covers; and a firefight's strikes landing 5 to 40 m off, drawn and not
+// (client/core/shot-strikes-late.ts). `bun tools/bench/details.ts` runs these alone.
 
 import { CORE_CONTENT } from "../../content/core.ts";
 import { Assets } from "../../client/core/assets/assets.ts";
@@ -12,6 +13,9 @@ import { Characters } from "../../client/core/render/characters.ts";
 import { DETAIL_FLOATS, FramePacket } from "../../client/core/render/packet.ts";
 import { Splashes } from "../../client/core/render/splashes.ts";
 import { WaterHitRing } from "../../client/core/water-hits.ts";
+import { ShotStrikes } from "../../client/core/shot-strikes-late.ts";
+import { SURFACE_BODY, SURFACE_BUILT, SURFACE_GROUND, SURFACE_VEHICLE } from "../../shared/net/rockets.ts";
+import { StructureStore } from "../../shared/world/structures.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { AnimState, CUE_LAND, CUE_TORPOR } from "../../shared/anim/pose.ts";
 import { compileContent } from "../../shared/content/registry.ts";
@@ -37,7 +41,11 @@ export function benchDetails(section: Section, record: Row): void {
   const dodo = reg.index.get("core:dodo")!;
   const [X, Z] = [256, 362];
 
-  const run = (title: string, tier: string, birds: number, place: (k: number) => [number, number], set: (s: AnimState, t: number) => void, out: { section: Section; record: Row } = { section, record }, plunges = false): void => {
+  // A stone and a wooden half wall to strike, side by side 12 m ahead.
+  const structs = new StructureStore({ chunksX: 32, chunksZ: 32 }, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
+  const walls = ["core:half_wall_stone", "core:half_wall_wood"].map((id, k) => structs.add(reg.index.get(id)!, X - 2 + k * 4, hf.heightAt(X, Z + 12), Z + 12, 0, 0, 1));
+  /** With `strikes`, that many a second are told, in turn on the ground, a wall, a vehicle and a body; drawn when `drawing`. */
+  const run = (title: string, tier: string, birds: number, place: (k: number) => [number, number], set: (s: AnimState, t: number) => void, out: { section: Section; record: Row } = { section, record }, plunges = false, strikes = 0, drawing = true): void => {
     out.section(title);
     const details = new Details(reg, pack.header.details, pack.palette, (k) => characters.creature(k));
     // With plunges: a body falls into water every half second, a dodo to a rex in turn, 10 to 30 m off (render/splashes.ts).
@@ -52,6 +60,8 @@ export function benchDetails(section: Section, record: Row): void {
     const r = new RemoteSample();
     const st = new AnimState();
     const spots = Array.from({ length: birds }, (_, k) => place(k));
+    const struck = strikes > 0 && drawing ? new ShotStrikes(reg, { details, cam, tier: p.tier, world: { hf, structs } }) : null;
+    let told = 0;
     const times: number[] = [];
     let [alive, drawn, fill, bytes] = [0, 0, 0, 0];
     // Ten seconds at sixty frames a second, the occasion a second in.
@@ -81,6 +91,13 @@ export function benchDetails(section: Section, record: Row): void {
       }
       const t0 = performance.now();
       splashes?.frame(ms, p.tier);
+      // The strikes due by this frame, each told where a shot ended: what a frame of shots tells, then drawn at its end.
+      for (; strikes > 0 && told < f * (strikes / 60); told++) {
+        const kind = told % 4, [x, z] = ahead(told % 23, 5, 40, 23), wall = kind === 1;
+        const sx = wall ? X - 2 + (told % 2) * 4 : x, sz = wall ? Z + 11.9 : z, sy = hf.heightAt(sx, sz) + (kind === 0 ? 0 : 1);
+        struck?.tell(sx, sy, sz, 0, kind === 0 ? 1 : 0, kind === 0 ? 0 : -1, [SURFACE_GROUND, SURFACE_BUILT, SURFACE_VEHICLE, SURFACE_BODY][kind]!, wall ? walls[told % 2]! : 3, 0, ms);
+      }
+      struck?.flush();
       details.frame(p, cam, r, [], [], null, hf, p.tier, ms);
       times.push(performance.now() - t0);
       alive = Math.max(alive, details.pool.count);
@@ -96,6 +113,8 @@ export function benchDetails(section: Section, record: Row): void {
     out.record("bytes of particles sent in a frame, at most", bytes / 1024, "KB", 160);
     out.record(`see-through dust's share of the screen at most (the tier's ${p.tier.details.fill})`, fill, "screens", p.tier.details.fill * 1.25);
     out.record("bursts thinned for the screen's fill", details.thinned, "particles");
+    if (strikes > 0) out.record("strikes' particles alive at most", alive, "", 100);
+    if (struck) out.record(`strikes drawn of ${told} told`, struck.drawn, "");
   };
 
   // Forty in a ring 5 to 25 m ahead, all landing from a throw's height at once.
@@ -118,6 +137,11 @@ export function benchDetails(section: Section, record: Row): void {
     run(`Small details (${tier}): forty dodos landing at once, 5 to 25 m off`, tier, 40, (k) => ahead(k, 5, 25, 40), landing);
     run(`Small details (${tier}): a hundred dodos going down at once within 40 m`, tier, 100, (k) => ahead(k, 2, 40, 100), down);
     run(`Small details (${tier}): a hundred going down, and a plunge every half second`, tier, 100, (k) => ahead(k, 2, 40, 100), down, { section, record }, true);
+  }
+  // A firefight's strikes over ten seconds, with no bodies: told and none drawn, at the cap, and at eight times it.
+  run("", "medium", 0, () => [X, Z], landing, quiet, false, 240, true);
+  for (const [told, drawing] of [[30, false], [30, true], [240, true]] as const) {
+    run(`Small details (medium): ${told} strikes a second 5 to 40 m off${drawing ? "" : ", none drawn"}`, "medium", 0, () => [X, Z], landing, { section, record }, false, told, drawing);
   }
 }
 
