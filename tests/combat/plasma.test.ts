@@ -183,7 +183,7 @@ test("a batch names each round's shooter, and none for a round that has none", (
   }
 });
 
-test("a bullet in a batch is 135 bits after another of its kind, and its end is read to 599 m", () => {
+test("a bullet in a batch is 135 bits after another, and its end reads to 599 m", () => {
   const rifle = id("round_rifle");
   expect(reg.ammoSpeed[rifle]).toBe(0);
   const w = new BitWriter(96);
@@ -210,7 +210,7 @@ test("a bullet in a batch is 135 bits after another of its kind, and its end is 
   expect(r.overflow).toBe(false);
 });
 
-test("a round of ammunition a client does not know ends the read of its batch, and those before it stand", () => {
+test("a round of unknown ammunition ends a batch's read, and those before it stand", () => {
   const conn: Connection = { send: () => {}, close: () => {}, open: true, onMessage: null, onClose: null };
   const session = new ClientSession(conn, { name: "ada", key: new Uint8Array(16), registry: reg, resolveMap: () => null });
   const rifle = id("round_rifle"), cell = id("plasma_cell");

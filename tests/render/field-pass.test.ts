@@ -242,7 +242,7 @@ test("a round's end on a shell strikes it, one ten centimetres off does not, and
   expect(Math.hypot(sight.strikes[6]! - X, sight.strikes[7]!, sight.strikes[8]! - Z)).toBeCloseTo(10, 6);
 });
 
-test("another's bullets told from 500 m aslant strike the shell on it, though their packed ends lie off it", () => {
+test("another's bullet from 500 m aslant strikes the shell, its packed end off it", () => {
   const t = table();
   stranger(t, X, Z, 10);
   const world = flatWorld();

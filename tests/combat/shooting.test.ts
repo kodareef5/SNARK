@@ -538,7 +538,7 @@ function batches(h: Harness, s: ClientSession): { tick: number; rounds: number; 
 /** The shots `s` has been told of that arrived the tick they were fired. */
 const bullets = (s: ClientSession): CombatEvent[] => s.events.filter((ev) => ev.kind === EVENT_SHOT && !ev.flies);
 
-test("a watcher of a rifle shot is told one round in a batch: who fired it, and its end to 3.5 cm", () => {
+test("a rifle shot is one batched round to a watcher: its shooter, its end to 3.5 cm", () => {
   const { h, s, pilot, dummy, arm, at } = range(44);
   const other = h.join("cyd");
   h.run(500);
@@ -565,7 +565,7 @@ test("a watcher of a rifle shot is told one round in a batch: who fired it, and 
   expect(s.events.some((ev) => ev.kind === EVENT_SHOT)).toBe(false);
 });
 
-test("three rifle rounds fired in one tick are one message to a watcher, and each shooter is told the other two", () => {
+test("three rifle rounds fired in one tick are one message to a watcher", () => {
   const { h, s, at } = range(44);
   const place = (name: string, dx: number): ClientSession => {
     const o = h.join(name);
@@ -589,7 +589,18 @@ test("three rifle rounds fired in one tick are one message to a watcher, and eac
   shooters.forEach((o, k) => expect(bullets(o).map((ev) => ev.shooter).sort()).toEqual(ents.filter((_, j) => j !== k).sort()));
 });
 
-test("a round one of Cast's people fires, late in the tick, is told to a watcher in that tick", () => {
+test("those about hear each shot once: a rifle's round, a shotgun's ten pellets", () => {
+  const { h, s } = range(44);
+  const heard: string[] = [];
+  h.host.projectiles.heard.push((kind, _x, _z, _by, _silenced, from) => void heard.push(`${kind} ${from}`));
+  const c = h.client(s)!, rec = h.host.records.byPid.get(c.pid)!;
+  h.host.projectiles.launch(c, rec, id("rifle"), 0, id("round_rifle"), 1);
+  h.host.projectiles.launch(c, rec, id("shotgun"), 0, id("round_shotgun"), 1);
+  expect(h.host.projectiles.lastShot.rays).toBe(10);
+  expect(heard).toEqual([`shot ${h.ent(s)}`, `shot ${h.ent(s)}`]);
+});
+
+test("a round one of Cast's people fires late in a tick is told in that tick", () => {
   const { h, s, at } = range(44);
   const eve = h.join("eve");
   h.run(500);
@@ -638,7 +649,7 @@ function open(weapon: string, give: readonly string[]) {
   return { h, s, pilot, at, place };
 }
 
-test("one out of hearing of a rifle is told a round that passes within 100 m, at its whole range if it met nothing", () => {
+test("one out of hearing is told a rifle round that passes within 100 m of them", () => {
   const { h, s, pilot, at, place } = open("rifle", ["kit rifle"]);
   // 240 m up the range hears the muzzle. 400 m does not: the round passes 40 m from one there, and far from one 300 m
   // to the side or 120 m past where it is gone.
@@ -655,7 +666,7 @@ test("one out of hearing of a rifle is told a round that passes within 100 m, at
   expect(Math.abs(Math.hypot(shot.vx - shot.x, shot.vy - shot.y, shot.vz - shot.z) - HITSCAN_RANGE)).toBeLessThan(1 / 32);
 });
 
-test("one who comes within hearing mid-burst is told the rounds fired from then, and none from before", () => {
+test("one who comes within hearing mid-burst is told only the rounds from then on", () => {
   const { h, s, pilot, at, place } = open("rifle_assault", ["give rifle_assault 1", "give round_advanced_rifle 90"]);
   const eve = place("eve", at.x + 400, at.z);
   h.run(500);

@@ -74,7 +74,7 @@ test("the cannon's rounds are judged where the pilot saw its target, and credite
   }
 });
 
-test("a cannon round is told the tick it is fired, as the jet's: to its pilot as their own, to another as not", () => {
+test("a cannon round is told the tick it fires as the jet's, and to its pilot as own", () => {
   const h = new Harness({}, 12, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(8)) });
   try {
     const pilot = h.join("pilot"), watcher = h.join("watcher"); h.run(1200);

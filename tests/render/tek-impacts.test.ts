@@ -135,7 +135,7 @@ test("a remote shot ending on the rear face stays on that face", () => {
   expect(cards(30)).toBeEmpty();
 });
 
-test("another's bullet told with a packed end lights the plate it struck, from near and from 300 m aslant", () => {
+test("another's bullet told with a packed end lights the Tek plate it struck", () => {
   for (const from of [[32.25, 1.5, 38], [182.25, 21.5, 292.1]] as const) {
     const { wall, cards, cam, told } = setup();
     wall(32);
