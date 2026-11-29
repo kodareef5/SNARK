@@ -48,11 +48,13 @@ export class MountView {
   }
 }
 
-/** What the turrets' part reads of a session: the tick shown, the own body and its handle. */
+/** What the turrets' part reads of a session: the tick shown and the render clock, the own body, its handle and kind. */
 export interface MountsSession {
   shown: number;
-  own: { x: number; z: number };
+  renderClock?: number;
+  own: { x: number; z: number; mode?: number; stance?: number };
   ownHandle: number;
+  bodyKind?: number;
 }
 
 /**
@@ -62,11 +64,12 @@ export interface MountsSession {
 export class BareMounts {
   readonly late: MountsLate;
   readonly session: MountsSession;
-  private readonly frame: Record<string, unknown>;
+  /** The frame it is stepped with: a test may make the own body alive at (bx, by, bz) to be fired on. */
+  readonly frame: Record<string, unknown>;
 
   constructor(reg: Registry, world: RenderWorld, shots: Shots | null, scene?: Scene, session?: MountsSession) {
     this.late = MOUNTS_CODE.part!({ sounds: null, prompts: { aimed: -1 } } as MountsApp) as MountsLate;
-    this.session = session ?? { shown: 0, own: { x: 0, z: 0 }, ownHandle: 0 };
+    this.session = session ?? { shown: 0, renderClock: 0, own: { x: 0, z: 0 }, ownHandle: 0 };
     const bare = { shots, assets: { table: { find: () => -1 }, tier: { name: "high" } }, ghost: { kind: 0 }, characters: null };
     this.frame = { session: this.session, remote: new RemoteSample(), world, scene: scene ?? bare, cam: new Camera(), reg, alive: false, bx: 0, by: 0, bz: 0, body: { yaw: 0 }, sceneMs: 0 };
   }
