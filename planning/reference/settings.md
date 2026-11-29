@@ -486,13 +486,13 @@ the admin's settings page may change a setting without a restart.
 | `AutoTurretAmmoPerShot` | 1 | Ammunition one auto turret shot spends. TurretAmmoPerShotMultiplier multiplies it. | yes |
 | `AutoTurretAmmoSlots` | 24 | Slots a auto turret holds ammunition in. One standing takes the new number too, but never fewer than reach what it holds. | yes |
 | `AutoTurretHealth` | 3000 | A auto turret's health. One standing keeps its share of it: at half health, it is at half the new value. | yes |
-| `AutoTurretTurnDegreesPerSecond` | 343.77467707849394 | Degrees a second a auto turret's head turns, and so which rockets it can follow down. 0 snaps it to its target at once. It fires the moment it sees its target either way. | yes |
+| `AutoTurretTurnDegreesPerSecond` | 0 | Degrees a second a auto turret's head turns, and so which rockets it can follow down. 0 snaps it to its target at once. It fires the moment it sees its target either way. | yes |
 | `HeavyTurretDamage` | 300 | Damage one heavy auto turret round does to a body. TurretDamageMultiplier multiplies it. | yes |
 | `HeavyTurretShotsPerSecond` | 2.857142857142857 | Shots a heavy auto turret fires a second, at most one a tick. TurretFireRateMultiplier multiplies it. | yes |
 | `HeavyTurretAmmoPerShot` | 4 | Ammunition one heavy auto turret shot spends. TurretAmmoPerShotMultiplier multiplies it. | yes |
 | `HeavyTurretAmmoSlots` | 58 | Slots a heavy auto turret holds ammunition in. One standing takes the new number too, but never fewer than reach what it holds. | yes |
 | `HeavyTurretHealth` | 20000 | A heavy auto turret's health. One standing keeps its share of it: at half health, it is at half the new value. | yes |
-| `HeavyTurretTurnDegreesPerSecond` | 229.1831180523293 | Degrees a second a heavy auto turret's head turns, and so which rockets it can follow down. 0 snaps it to its target at once. It fires the moment it sees its target either way. | yes |
+| `HeavyTurretTurnDegreesPerSecond` | 0 | Degrees a second a heavy auto turret's head turns, and so which rockets it can follow down. 0 snaps it to its target at once. It fires the moment it sees its target either way. | yes |
 | `TekTurretDamage` | 500 | Damage one tek turret round does to a body. TurretDamageMultiplier multiplies it. | yes |
 | `TekTurretShotsPerSecond` | 1 | Shots a tek turret fires a second, at most one a tick. TurretFireRateMultiplier multiplies it. | yes |
 | `TekTurretAmmoPerShot` | 2 | Ammunition one tek turret shot spends. TurretAmmoPerShotMultiplier multiplies it. | yes |
