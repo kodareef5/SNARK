@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import { AnimState, CUE_JET } from "../../shared/anim/pose.ts";
-import { BTN_JUMP, BTN_MELEE, BTN_SPRINT, JET_UP, JET_FIST, JET_BOOST, JET_CAPACITY, JET_CUIRASS, JET_FULL_SUIT, JET_HOVER, JET_LIFT, JET_STRIDE } from "../../shared/sim/character.ts";
+import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SPRINT, JET_UP, JET_FIST, JET_BOOST, JET_CAPACITY, JET_CUIRASS, JET_FULL_SUIT, JET_HOVER, JET_LIFT, JET_STRIDE } from "../../shared/sim/character.ts";
 import { SUIT_STEP_DEFAULT as SUIT } from "../../shared/sim/suit-params.ts";
 import { JET_SPENT_BITS } from "../../shared/net/protocol.ts";
 import { V_HEALTH, V_OXYGEN } from "../../shared/sim/vitals.ts";
 import { RemoteSample } from "../../client/core/session.ts";
+import { ACT_EQUIP } from "../../shared/sim/weapon.ts";
+import { takeInHand } from "../fixtures/gather.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -320,4 +322,33 @@ test("flight is each piece's own jet property, not its set's name", () => {
   h.run(2000);
   expect(wearer.own.jetThrust).toBe(JET_LIFT);
   expect(wearer.own.y).toBeGreaterThan(floor + 4);
+});
+
+test("a gun in hand cannot fire in a boost, and comes back up over its draw after", () => {
+  const { h, wearer, input } = fitted();
+  h.say(wearer, "kit pistol");
+  takeInHand(h, wearer, h.world.reg.index.get("core:pistol")!);
+  h.run(3000);
+  const shots = h.host.projectiles;
+  const corrections = () => wearer.stats.corrections + wearer.stats.stateCorrections;
+  input.buttons = BTN_JUMP; h.run(700);
+  input.buttons = BTN_JUMP | BTN_SPRINT; h.run(300);
+  input.buttons = BTN_SPRINT; h.run(300);
+  expect(wearer.own.jetThrust).toBe(JET_BOOST);
+  const fired = shots.fired, before = corrections();
+  for (let i = 0; i < 4; i++) {
+    input.buttons = BTN_SPRINT | BTN_PRIMARY; h.run(67);
+    input.buttons = BTN_SPRINT; h.run(100);
+  }
+  expect([shots.fired, wearer.own.act]).toEqual([fired, ACT_EQUIP]);
+  // Let go, it coasts with the pistol coming back: a press inside the draw does nothing, one after it fires.
+  input.buttons = 0; h.run(100);
+  input.buttons = BTN_PRIMARY; h.run(67);
+  input.buttons = 0; h.run(300);
+  expect(shots.fired).toBe(fired);
+  h.run(400);
+  input.buttons = BTN_PRIMARY; h.run(67);
+  input.buttons = 0; h.run(300);
+  expect(shots.fired).toBe(fired + 1);
+  expect(corrections()).toBe(before);
 });
