@@ -1,4 +1,4 @@
-// EVENT_BOLTS batches each tick’s rounds. Plasma includes the entity holding the visible gun.
+// EVENT_BOLTS batches each tick’s rounds of one ray, each with the entity that fired it. A bullet is a round with no speed.
 
 import type { BitReader, BitWriter } from "./codec.ts";
 
@@ -19,14 +19,15 @@ const YAW_STEPS = 1 << YAW_BITS;
 const PITCH_STEPS = (1 << PITCH_BITS) - 1;
 const clamp = (v: number, most: number): number => (v < 0 ? 0 : v > most ? most : v);
 
-/** Steps to a metre of the way a round had gone when it ended, and the bits they are said in: to 500 m. */
-const ENDED = 16;
-const ENDED_BITS = 13;
+/** Steps to a metre of the way a round had gone when it ended, and the bits they are said in: to 1,024 m. */
+const ENDED = 32;
+const ENDED_BITS = 15;
 
 /**
  * One round as read: where it left, the unit way it went, its ammunition, the whole ticks since it left, whether its gun
- * is silenced, the metres it had gone when it ended, if it ended before it was told (0 if it flies on), and the share
- * of its ammunition's speed it left at.
+ * is silenced, the metres it had gone when it ended, if it ended before it was told (0 if it flies on), the share
+ * of its ammunition's speed it left at, and the entity that fired it (-1 for none told). A round whose ammunition has
+ * no speed always ended: `ended` is the metres to what it met.
  */
 export const bolt = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, ammo: 0, back: 0, silenced: false, wet: false, mine: false, shooter: -1, ended: 0, speed: 1 };
 /** What a round is besides: its gun is silenced; its gun works under water, so it goes on there, slowed; it is the reader's own. */
@@ -70,7 +71,8 @@ export function readStart(r: BitReader, out: { x: number; y: number; z: number; 
 /**
  * Writes the round packed at `at` of `packed`. `last` is the ammunition of the round written before it in this message, 0
  * for the first: a round of the same is said in one bit. `flags` are BOLT_ bits. `ended` is the metres it had gone when
- * it ended, where the server flew it to its end as it looked back to its shooter's view, or 0.
+ * it ended, where the server flew it to its end as it looked back to its shooter's view, or 0; for a round with no
+ * speed, the metres to what it met. `shooter` is the entity that fired it, -1 for none.
  */
 export function writeBolt(w: BitWriter, packed: Uint32Array, at: number, ammo: number, back: number, flags: number, last: number, ended = 0, speed = 1, shooter = -1): void {
   writeStart(w, packed, at);
