@@ -14,6 +14,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { CAST_CATALOGUE } from "../../content/cast/index.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
+import { TURRET_GUNS } from "../../content/items/turrets.ts";
 import { EMOTES } from "../../shared/anim/emotes.ts";
 import { CARD_PLACES, ITEM_KINDS, MECHANISMS, NEEDS, PLANNED_NEEDS, REPEATS, SIZES, SIZES_2, TONES, cardDupes, checkCard, needWorks, tallyCards, wishedItems, type Card, type CardKnown } from "../../shared/cast/card.ts";
 import { BEAST_TEMPLATE, CAPABILITIES, SPOT_TAGS } from "../../shared/cast/catalogue.ts";
@@ -124,16 +125,21 @@ export function kit(): string {
   out.push(wrap("tone", TONES), `size: ${SIZES.join(" | ")}    repeat: ${REPEATS.join(" | ")}    hours: [from, to), wraps past midnight`, "");
   out.push("archetypes (name one in a role's who, or describe someone new):");
   for (const a of CAST_CATALOGUE.archetypes.filter((x) => x.id !== BEAST_TEMPLATE)) out.push(`  ${a.id}: ${a.name.toLowerCase()}; wants ${a.wants.join(", ")}; struggles with ${a.struggles.join(", ")}`);
-  out.push("", wrap("emotes", EMOTES.map((e) => e.id)));
+  // An emote with no name is one the game plays by itself (a teleport's), not one a person chooses.
+  out.push("", wrap("emotes", EMOTES.filter((e) => e.name !== "").map((e) => e.id)));
   const species = (cls: string) => defs.filter((d) => d.type === "species" && (d as { class?: string }).class === cls).map((d) => d.id.replace(/^core:/, "")).filter((n) => !n.startsWith("zz"));
   out.push(wrap("creatures", species("creature")), wrap("vehicles", species("vehicle")), "");
   out.push("items (ids are core:<name>, by kind):");
   const groups = new Map<string, string[]>();
   const sets = new Set<string>();
+  // A turret's own gun is held by no hand, and neither is a round only such a gun fires.
+  const rounds = (ids: (id: string) => boolean): string[] => defs.flatMap((d) => (d.type === "item" && ids(d.id) ? ((d as { weapon?: { ammo?: string[] } }).weapon?.ammo ?? []) : []));
+  const handRounds = new Set(rounds((id) => !TURRET_GUNS.includes(id)));
+  const fitted = new Set([...TURRET_GUNS, ...rounds((id) => TURRET_GUNS.includes(id)).filter((a) => !handRounds.has(a))]);
   for (const d of defs) if (d.type === "item") {
     const name = d.id.replace(/^core:/, "");
     const cls = (d as { class?: string }).class ?? "other";
-    if (name.startsWith("zz") || name.endsWith("_fertile") || cls === "dye") continue;
+    if (name.startsWith("zz") || name.endsWith("_fertile") || cls === "dye" || fitted.has(d.id)) continue;
     if (cls === "armor") sets.add(name.replace(/_[a-z]+$/, ""));
     else (groups.get(cls) ?? groups.set(cls, []).get(cls)!).push(name);
   }
