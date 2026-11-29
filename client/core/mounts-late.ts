@@ -191,6 +191,7 @@ export class MountsLate implements FramePart, MountsHeard {
     if (!pass || pass.reg !== reg) {
       this.passes.set(scene, (pass = new MountPass(reg, scene.assets)));
       pass.aims = this.mounts;
+      pass.drawnNear = (chunk) => scene.drawnNear(chunk);
       scene.mountPass = pass;
     }
     return pass;

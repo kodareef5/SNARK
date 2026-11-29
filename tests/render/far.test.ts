@@ -46,6 +46,8 @@ test("a castle 600 m off with no rows is drawn as blocks over 90% or more of wha
       w.frame();
       const far = w.covered().far;
       w.rows(chunk);
+      // Laid out in the frame its rows are whole, it is drawn near from the next.
+      w.frame();
       w.frame();
       const { near, far: none } = w.covered();
       w.drop(chunk);
@@ -70,6 +72,7 @@ test("far wood matches the near pieces in both graybox and painted builds", () =
   const far = mean(w.covered().far);
   w.rows(chunk);
   w.frame();
+  w.frame();
   const near = mean(w.covered().near);
   // The wood pieces are listed orange (palette 3) and drawn brown; the blocks are brown too, and on average within a few levels.
   const listed = (w.reg.defs[w.id("core:wall_wood")] as { color: number }).color;
@@ -78,7 +81,7 @@ test("far wood matches the near pieces in both graybox and painted builds", () =
   if (ART) expect(Math.max(...[0, 1, 2].map((c) => Math.abs(pal[listed * 4 + c]! - near[c]!)))).toBeGreaterThan(40);
 });
 
-test("a chunk whose rows come over five ticks is drawn far until its last row and near after, never both and never neither", () => {
+test("a chunk whose rows come over five ticks is drawn far until laid out after its last row, never both nor neither", () => {
   const w = farWorld({ chunks: 24 });
   const chunk = castle(w, MID, MID);
   w.send(chunk);
@@ -100,13 +103,15 @@ test("a chunk whose rows come over five ticks is drawn far until its last row an
     w.rows(chunk, Math.floor((high * k) / 5), Math.floor((high * (k + 1)) / 5), k === 4);
     frame();
   }
+  // Its last row's frame lays it out near while the blocks still draw it; the next draws it near.
+  frame();
   // A raid's rows do not send it back; letting go of it does, in the same frame.
   const t = w.structs.chunks[chunk]!;
   for (let s = 0; s < 40; s++) w.structs.put(chunk, s, 0, 0, 0, 0, 0, 0, 0, t.version + 1);
   frame();
   w.drop(chunk);
   frame();
-  expect(seen).toEqual(["far", "far", "far", "far", "far", "near", "near", "far"]);
+  expect(seen).toEqual(["far", "far", "far", "far", "far", "far", "near", "near", "far"]);
 });
 
 test("no far block stands in a chunk the near store holds whole, and a tile is made of the chunks in it drawn far", () => {
@@ -115,6 +120,8 @@ test("no far block stands in a chunk the near store holds whole, and a tile is m
   w.sendAll();
   w.rows(a);
   w.look(MID + 32, 10, MID, 500, 0.8 * Math.PI);
+  // The frame that lays chunk a out still draws it far; the one after draws it near.
+  w.frame();
   const p = w.frame();
   const vertices = tileVertices(w, p);
   expect(vertices.length).toBeGreaterThan(0);
@@ -276,4 +283,38 @@ test("tiles a tile past the tier's reach are let go, what is on the card is rese
   w.look(400, 10, 400, 300, 0);
   const none = w.frame();
   expect([none.assetDrops.length, farDraws(none), nearDraws(none, near) > 0, residency.reserved]).toEqual([1, 0, true, before - onCard[0]!.data.length + 50 * INSTANCE_BYTES]);
+});
+
+test("a base's chunks whole at once are laid out one a frame at the least, a turret's first, each far until then", () => {
+  const w = farWorld({ chunks: 24 });
+  // Four castles in a row eastward, the camera south-west of the first; a turret stands in the farthest.
+  const chunks = [0, 1, 2, 3].map((k) => castle(w, MID + k * CHUNK_SIZE, MID));
+  const turret = w.id("core:turret_auto");
+  w.server.add(turret, MID + 3 * CHUNK_SIZE + 20, w.reg.halfY[turret]! + 1, MID + 20, 0, 1, w.reg.maxHp[turret]!);
+  w.sendAll();
+  w.scene.lazyLayout = false;
+  w.scene.layOutMs = 0;
+  w.look(MID + 96, 10, MID, 400, 0.8 * Math.PI, 60);
+  w.frame();
+  for (const chunk of chunks) w.rows(chunk);
+  const near: number[][] = [];
+  for (let f = 0; f < 6; f++) {
+    w.frame();
+    near.push(chunks.filter((c) => w.scene.drawnNear(c)));
+  }
+  // The turret's chunk first, then the nearest; each drawn near the frame after it is laid out.
+  const [a, b, c, d] = chunks as [number, number, number, number];
+  expect(near).toEqual([[], [d], [a, d], [a, b, d], [a, b, c, d], [a, b, c, d]]);
+  // With time enough, all four in one frame, and near from the next.
+  const all = farWorld({ chunks: 24 });
+  const more = [0, 1, 2, 3].map((k) => castle(all, MID + k * CHUNK_SIZE, MID));
+  all.sendAll();
+  all.scene.lazyLayout = false;
+  all.scene.layOutMs = Infinity;
+  all.look(MID + 96, 10, MID, 400, 0.8 * Math.PI, 60);
+  all.frame();
+  for (const chunk of more) all.rows(chunk);
+  all.frame();
+  all.frame();
+  expect(more.filter((c) => all.scene.drawnNear(c))).toEqual(more);
 });

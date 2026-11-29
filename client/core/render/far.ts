@@ -286,6 +286,17 @@ export class FarBlocks {
     return this.on && this.far[chunk] === 1;
   }
 
+  /** Whether `chunk`'s rows have not all come, so nothing near can be made of it yet. */
+  waits(chunk: number): boolean {
+    return this.on && this.far[chunk] === 1 && !this.source.complete(chunk);
+  }
+
+  /**
+   * Whether the near store has laid `chunk` out, where the scene says: a chunk whose rows are whole is drawn far until
+   * then, so a base laid out a few chunks a frame shows its blocks, not a hole. Null hands over as the rows complete.
+   */
+  laid: ((chunk: number) => boolean) | null = null;
+
   /** After a lost context: every tile and the instance buffer go on the card again. */
   reset(): void {
     for (const tile of this.tiles.values()) tile.slot = -1;
@@ -311,7 +322,7 @@ export class FarBlocks {
     }
     const cells = this.source.cells;
     for (const chunk of cells.chunks.keys()) {
-      const far = this.source.complete(chunk) ? 0 : 1;
+      const far = this.source.complete(chunk) && (this.laid === null || this.laid(chunk)) ? 0 : 1;
       const stamp = cells.changed[chunk]!;
       const cityStamp = this.city?.goneVersion[chunk] ?? 0;
       if (far === this.far[chunk] && stamp === this.stamp[chunk] && cityStamp === this.cityStamp[chunk]) continue;

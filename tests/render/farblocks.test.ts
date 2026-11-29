@@ -40,7 +40,8 @@ test("a base the survivor stands by is drawn near once its rows are whole, and a
     const near = p.drawBuffer.subarray(0, p.drawCount).includes(chunk);
     return far === near ? "both or neither" : far ? "far" : "near";
   };
-  expect(drawn()).toBe("near");
+  // Laid out near in the frame its rows are whole, it is drawn near from the next, as the blocks let it go.
+  expect([drawn(), drawn()]).toEqual(["far", "near"]);
   // Taken 1.4 km east, past the rows a client is sent, the chunk is let go and drawn as blocks.
   h.say(s, "tp 1550 100");
   until(() => !s.world!.far.complete(chunk));
@@ -48,5 +49,5 @@ test("a base the survivor stands by is drawn near once its rows are whole, and a
   expect(drawn()).toBe("far");
   h.say(s, "tp 120 100");
   until(() => s.world!.far.complete(chunk));
-  expect(drawn()).toBe("near");
+  expect([drawn(), drawn()]).toEqual(["far", "near"]);
 });

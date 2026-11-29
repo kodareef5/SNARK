@@ -410,6 +410,12 @@ function view(city: CityStatics, chunk: number, own: readonly number[], beside: 
 export const FRAME_PIECES = BAND_PIECES;
 export const LAID_SHARE = 1 / 16;
 /**
+ * Milliseconds a frame spends making meshes, after its first band: pieces are no measure of time, and over Las Vegas a
+ * frame's 400 took up to 19 ms. The far city spends the same (farcity.ts MAKE_MS).
+ */
+export const NEAR_MS = 2;
+const clock = (): number => (globalThis as { performance?: { now(): number } }).performance?.now() ?? Date.now();
+/**
  * A mesh that draws other than one made of what stands would is made again once its chunk has stood unchanged QUIET_MS,
  * or after SETTLED_MS where the faces it keeps and draws pass KEPT_SHARE of those it shows or the kinds standing in for
  * pieces it lacks pass STAND_INS; never within REMAKE_MS of its chunk's last. A building coming down changes its chunk
@@ -660,11 +666,13 @@ export class NearCity {
   paint?: (kind: number) => PartPaint | null;
   /** Pieces a frame makes the faces of (FRAME_PIECES); Infinity makes every mesh wanted in the frame it is. */
   pieces = FRAME_PIECES;
+  /** Milliseconds a frame makes meshes for once a band is made (NEAR_MS); Infinity holds the frame to its pieces alone. */
+  makeMs = NEAR_MS;
   /**
    * Last frame: pieces laid out as instances, bands made and the pieces whose faces they made, meshes put on the card and
    * those of them made again of a chunk that had one, chunks drawn near with no mesh, and bytes of states put on the card.
    */
-  readonly stats = { laid: 0, steps: 0, made: 0, taken: 0, remade: 0, waiting: 0, states: 0 };
+  readonly stats = { laid: 0, steps: 0, made: 0, taken: 0, remade: 0, waiting: 0, states: 0, ms: 0, stepMs: 0 };
   /** Bytes of meshes on the card. */
   bytes = 0;
   /** The pack mesh a draw of a mesh names, whose bounds its own stand in for. */
@@ -784,7 +792,7 @@ export class NearCity {
    */
   end(budget: { spend(bytes: number): void; reserve(name: string, bytes: number): void }, city: CityStatics, standing: Standing, ground: Ground, side: number, laid: number): void {
     const stats = this.stats;
-    stats.steps = stats.made = stats.taken = stats.remade = stats.waiting = 0;
+    stats.steps = stats.made = stats.taken = stats.remade = stats.waiting = stats.ms = stats.stepMs = 0;
     stats.laid = laid;
     let bytes = 0;
     for (const chunk of this.chunks.keys()) {
@@ -805,7 +813,12 @@ export class NearCity {
     const mk = this.making;
     if (mk && (this.chunks.get(mk.chunk) !== mk.of || mk.of.row === 0 || mk.side !== side)) this.making = null;
     let made = 0;
+    const began = clock();
+    // A frame asked to make every mesh it wants (pieces Infinity) is asked for no time limit either.
+    const spend = this.pieces === Infinity ? Infinity : this.makeMs;
     while (true) {
+      // Once something is made, a frame past its time makes no more, nor starts the next chunk.
+      if ((made > 0 || laid > 0) && clock() - began >= spend) break;
       if (!this.making) {
         const best = this.wanted();
         if (best < 0) break;
@@ -827,16 +840,22 @@ export class NearCity {
       // A chunk with a mesh waits for nothing: its new one is made a band a frame.
       if ((made > 0 || laid > 0) && (made + mk.m.next + laid * LAID_SHARE > this.pieces || (made > 0 && mk.of.mesh !== null && this.pieces !== Infinity))) break;
       made += mk.m.next;
+      const stepped = clock();
       mk.m.step();
       stats.steps++;
-      if (!mk.m.done) continue;
+      if (!mk.m.done) {
+        stats.stepMs = Math.max(stats.stepMs, clock() - stepped);
+        continue;
+      }
       this.making = null;
       if (mk.of.mesh) stats.remade++;
       else stats.waiting--;
       bytes += this.take(mk, budget);
       stats.taken++;
+      stats.stepMs = Math.max(stats.stepMs, clock() - stepped);
     }
     stats.made = made;
+    stats.ms = clock() - began;
     this.rows(city.dims);
     this.states.flush();
     stats.states = this.states.bytes;

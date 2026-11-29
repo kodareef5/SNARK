@@ -614,6 +614,10 @@ export class Scene {
   /** Whether a chunk of pieces is laid out only once it may be seen or cast (NearStore.lazy); off lays out every chunk held. */
   get lazyLayout(): boolean { return this.nearStore.lazy; }
   set lazyLayout(on: boolean) { this.nearStore.lazy = on; }
+  /** Milliseconds a frame lays out chunks never laid out (near-store.ts LAY_MS); 0 lays out one a frame, Infinity all. */
+  set layOutMs(ms: number) { this.nearStore.layOutMs = ms; }
+  /** Last frame's first layouts: chunks laid out, chunks left for a later frame, and their ms (near-store.ts). */
+  get layStats(): { readonly first: number; readonly left: number; readonly ms: number } { return this.nearStore.layStats; }
   hideNode(ref: number, hide: boolean): void { this.nearStore.hideNode(ref, hide); }
   /** The chunks' batches and the rooms' finder, which the rooms' tests read. */
   get batches(): NearStore["batches"] { return this.nearStore.batches; }
@@ -654,6 +658,10 @@ export class Scene {
   static mapEvents: MapEventsCode | null = null;
   /** The turrets' heads, once their code has come (mounts-late.ts). */
   mountPass: Pass | null = null;
+  /** Whether chunk `chunk`'s built pieces are drawn near this frame: laid out, and not left to the far blocks. */
+  drawnNear(chunk: number): boolean {
+    return this.nearStore.batches.has(chunk) && !(this.layers.far?.isFar(chunk) ?? false);
+  }
   /** The map events told and the tick to draw them at, which the app sets (mapevent/part.ts); null before any. */
   mapEventsShown: MapEventsShown | null = null;
   private eventPass: MapEventPass | null = null;
@@ -830,6 +838,8 @@ export class Scene {
     this.placing.looks = this.nearStore.pieces;
     this.looseEntities.pieces = this.nearStore.pieces;
     this.nearStore.far = this.layers.far;
+    // A chunk whose rows are whole is drawn far until the near store lays it out (near-store.ts LAY_MS).
+    if (this.layers.far) this.layers.far.laid = (chunk) => this.nearStore.batches.has(chunk);
     this.occlusion = new Occlusion(world, this.assets, this.packet, this.put, this.casting, this.terrain, this.hiding, this.nearStore);
     this.layers.onCity = (code) => {
       this.nearStore.startMeshes(code.NearCity);

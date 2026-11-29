@@ -82,6 +82,12 @@ const UNLAID_PAD = 8;
 /** A chunk never laid out that nothing of could be seen or cast waits, and is laid out ahead within this many metres, nearest first, up to this many pieces a frame. */
 const AHEAD_M = 384;
 const AHEAD_PIECES = 2048;
+/**
+ * Milliseconds a frame lays out chunks never laid out, once one is: a chunk of about 800 pieces takes 1.35 ms, and a
+ * base's rows can complete many chunks in a frame. A chunk that holds a turret goes first, then the nearest.
+ */
+export const LAY_MS = 2;
+const clock = (): number => (globalThis as { performance?: { now(): number } }).performance?.now() ?? Date.now();
 /** Numbers a run of cells takes in `runs` (ranges), and in `castRuns` (castChunk). */
 const RUN = 13;
 const CAST_RUN = 5;
@@ -242,6 +248,15 @@ export class NearStore implements Pass {
   readonly cover: CrownCover;
   private readonly coverLooks: CoverLooks;
   structureDistance = Infinity;
+  /** Milliseconds a frame lays out new chunks for (LAY_MS); Infinity lays out every chunk the frame wants. */
+  layOutMs = LAY_MS;
+  /** Per kind, 1 for a turret or any mount, whose chunk is laid out before others. */
+  private readonly mountKind: Uint8Array;
+  /** This frame: chunks waiting for their first layout, and those of them it left for a later frame. */
+  private readonly firsts: number[] = [];
+  private readonly leftover = new Set<number>();
+  /** Last frame: chunks laid out for the first time, those left for a later frame, and the ms laying them out took. */
+  readonly layStats = { first: 0, left: 0, ms: 0 };
   /** The chunks whose bends' buffers the card holds (BEND_BUFFERS). */
   private readonly bendsOnCard = new Set<number>();
   readonly batches = new Map<number, ChunkBatch>();
@@ -354,6 +369,7 @@ export class NearStore implements Pass {
   /** `meshes` is the manifest's, `farMesh` the far mesh or -1, and `street` is told of each chunk drawn where the tier reflects. */
   constructor(world: RenderWorld, reg: Registry, assets: Assets, packet: FramePacket, put: Draws, casting: Casting, budget: FrameBudget, hiding: Hiding, street: StreetReflections, meshes: ConstructorParameters<typeof RoomFinder>[2], farMesh: number, looks: NearLooks) {
     this.world = world;
+    this.mountKind = Uint8Array.from(reg.defs, (d) => (d && "mount" in d && d.mount ? 1 : 0));
     this.assets = assets;
     this.packet = packet;
     this.put = put;
@@ -570,6 +586,9 @@ export class NearStore implements Pass {
       const sooner = cam.zoom > 1 && cam.boxVisible(x0 - cam.x, -CHUNK_COLUMN - cam.y, z0 - cam.z, x0 + CHUNK_SIZE - cam.x, CHUNK_COLUMN - cam.y, z0 + CHUNK_SIZE - cam.z) ? cam.zoom : 1;
       near.of(chunk, chunks[chunk]!, statics!, this.chunkCells, across / sooner);
     }
+    const waitFirst = this.leftover;
+    waitFirst.clear();
+    if (base === 0) laid += this.layFirsts(cam, store, meshOf, colorOf, near);
     for (let h = 0; h < held.length; h++) {
       const chunk = held[h]!;
       const t = chunks[chunk]!;
@@ -586,6 +605,8 @@ export class NearStore implements Pass {
       const own = near?.chunk(chunk) ?? null;
       const mesh = own?.mesh ?? null;
       let batch = this.batches.get(id);
+      // A chunk this frame's time had no room for is drawn far, or waits, until a later frame lays it out.
+      if (!batch && waitFirst.has(chunk)) continue;
       if (!batch && base === 0 && !mesh && this.lazy && !this.mayShow(cam, t, chunk, meshOf)) {
         waiting.push(chunk);
         continue;
@@ -681,7 +702,7 @@ export class NearStore implements Pass {
       this.chunkCasts.push(castFrom, p.casterCount, Math.min(ax, ax + sx), Math.min(ay, ay + sy), Math.min(az, az + sz), Math.max(bx, bx + sx), Math.max(by, by + sy), Math.max(bz, bz + sz));
     }
     const probe = this.probe, from = probe ? probe.now() : 0;
-    if (waiting.length > 0) laid = this.ahead(cam, store, waiting, laid, meshOf, colorOf);
+    if (waiting.length > 0 && !(base === 0 && this.layStats.left > 0)) laid = this.ahead(cam, store, waiting, laid, meshOf, colorOf);
     const mid = probe ? probe.now() : 0;
     near?.end(this.assets.residency, statics!, this.city!, world.hf, this.chunkCells, laid);
     if (probe) {
@@ -740,6 +761,57 @@ export class NearStore implements Pass {
     if (!this.unlaid[chunk]) return;
     this.unlaid[chunk] = undefined;
     this.unlaidCount--;
+  }
+
+  /**
+   * Lays out the chunks never laid out that this frame would show, a chunk that holds a turret first, then the nearest,
+   * while layMs lasts and at least one; the rest are left in `leftover` for a later frame. A chunk the far blocks draw
+   * because it was never laid out is laid out here and drawn near from the next frame, as the far blocks let it go.
+   * A chunk nothing of could be seen waits for `ahead`. Returns the slots laid out.
+   */
+  private layFirsts(cam: Camera, store: StructureStore, meshOf: Uint16Array, colorOf: Uint8Array, near: NearCity | null): number {
+    const chunks = store.chunks, dims = this.world.dims, firsts = this.firsts, waiting = this.waiting;
+    firsts.length = 0;
+    for (const chunk of store.held) {
+      const t = chunks[chunk]!;
+      if (t.live === 0 || this.batches.has(chunk) || this.far?.waits(chunk) || this.city?.isFar(chunk) || this.landmarks?.isFar(chunk)) continue;
+      const mesh = near?.chunk(chunk)?.mesh ?? null;
+      if (!mesh && this.lazy && !this.mayShow(cam, t, chunk, meshOf)) {
+        // Drawn far, the main walk passes it by: it waits here for `ahead` instead.
+        if (this.far?.isFar(chunk)) waiting.push(chunk);
+        continue;
+      }
+      firsts.push(chunk);
+    }
+    const left = this.leftover, stats = this.layStats;
+    stats.first = stats.left = stats.ms = 0;
+    if (firsts.length === 0) return 0;
+    const turret = (chunk: number): number => {
+      const t = chunks[chunk]!, kinds = this.mountKind;
+      for (let s = 0; s < t.high; s++) if (kinds[t.kind[s]!] === 1) return 0;
+      return 1;
+    };
+    const across = (chunk: number): number => Math.hypot((chunkCx(dims, chunk) + 0.5) * CHUNK_SIZE - cam.x, (chunkCz(dims, chunk) + 0.5) * CHUNK_SIZE - cam.z);
+    const rank = new Map(firsts.map((c) => [c, turret(c) * 1e7 + across(c)]));
+    firsts.sort((a, b) => rank.get(a)! - rank.get(b)!);
+    const began = clock();
+    let laid = 0;
+    for (const chunk of firsts) {
+      if (stats.first > 0 && clock() - began >= this.layOutMs) {
+        left.add(chunk);
+        stats.left++;
+        continue;
+      }
+      const own = near?.chunk(chunk) ?? null;
+      const from = this.probe ? this.probe.now() : 0;
+      this.rebuild(store, chunk, chunk, undefined, meshOf, colorOf, null, own?.mesh ?? null, own?.drawn ?? null);
+      if (this.probe) this.layMs += this.probe.now() - from;
+      this.tekWalls.layouts.delete(chunk);
+      laid += chunks[chunk]!.high;
+      stats.first++;
+    }
+    stats.ms = clock() - began;
+    return laid;
   }
 
   /**

@@ -4,7 +4,7 @@
 //
 //   bun tools/bench/flight.ts <world url> --route x,y,z:x,y,z[:...] --out <folder>
 //       [--speed 300] [--settle 15] [--hover 10] [--hour 15] [--tier high] [--canvas 1800x962@2] [--name perfbench]
-//       [--profile <client dist folder>] [--trace] [--no-pictures]
+//       [--profile <client dist folder>] [--trace] [--no-pictures] [--run <expression>] [--headless]
 //
 // With `--profile` the page's main thread is sampled from the first move to the end, kept as flight.cpuprofile (Chrome's
 // DevTools opens it), and the time is printed by the source's own files and lines, read through the build's source maps
@@ -16,7 +16,10 @@
 //
 // The survivor is put at the route's first point as a ghost, waits `--settle` seconds, is moved along the route at
 // `--speed` metres a second (ten moves a second, looking the way it goes), and stays `--hover` seconds at the end. The
-// page is the game's own, not a bench page: the governor runs and frames keep the display's pace. A capture reaches
+// page is the game's own, not a bench page: the governor runs and frames keep the display's pace. `--run` evaluates an
+// expression in the page once it has joined, for a before and after on one build (`snarkTrip.app.scene.layOutMs =
+// Infinity`). `--headless` draws with no window, for a run while the screen is locked or asleep, which stops a window's
+// frames; its frames are the card's, not the display's. A capture reaches
 // back three minutes, so keep the whole flight under that. The world must be a `--dev` one.
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -33,8 +36,10 @@ const flag = (name: string, fallback: string): string => {
 };
 const route = flag("route", "").split(":").map((p) => p.split(",").map(Number));
 const out = flag("out", ""), speed = Number(flag("speed", "300")), settle = Number(flag("settle", "15")), hover = Number(flag("hover", "10"));
-const hour = flag("hour", "15"), tier = flag("tier", "high"), name = flag("name", "perfbench"), dist = flag("profile", "");
+const hour = flag("hour", "15"), tier = flag("tier", "high"), name = flag("name", "perfbench"), dist = flag("profile", ""), run = flag("run", "");
 const traced = args.includes("--trace");
+const headless = args.includes("--headless");
+if (headless) args.splice(args.indexOf("--headless"), 1);
 if (traced) args.splice(args.indexOf("--trace"), 1);
 // The bar's own pictures cost frames. Without them a flight shows what is left.
 const pictures = !args.includes("--no-pictures");
@@ -53,7 +58,7 @@ if (!chrome) throw new Error("Set CHROME to an installed Chrome.");
 const profile = join(process.env.SNARK_CACHE || join(homedir(), ".cache/snark"), "live-bench-profile");
 mkdirSync(profile, { recursive: true });
 rmSync(join(profile, "DevToolsActivePort"), { force: true });
-const browser = Bun.spawn([chrome, "--no-first-run", "--no-default-browser-check", "--mute-audio", "--window-size=1500,900", "--window-position=40,40", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdout: "ignore", stderr: "ignore" });
+const browser = Bun.spawn([chrome, ...(headless ? ["--headless=new", "--use-angle=metal"] : []), "--no-first-run", "--no-default-browser-check", "--mute-audio", "--window-size=1500,900", "--window-position=40,40", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdout: "ignore", stderr: "ignore" });
 try {
   const tab = await devtools(profile);
   await tab.send("Page.enable");
@@ -88,6 +93,7 @@ try {
     if (said.includes("god on")) break;
     if (k === 5) throw new Error(`"god" did not take: ${said.join(" / ")}`);
   }
+  if (run) await tab.value(`(() => { ${run}; return true; })()`);
   await say("ghost", "o.mode === 3");
   await say(`settime ${hour}`, "true");
   const [x0, y0, z0] = route[0]!;
