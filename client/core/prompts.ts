@@ -10,8 +10,9 @@ import { isMoored } from "../../content/vehicles/mooring.ts";
 import { FORM_BREACH_A, FORM_OPEN } from "../../shared/content/breaks.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { handleIndex } from "../../shared/ids.ts";
+import { handleIndex, makeHandle } from "../../shared/ids.ts";
 import { PI, TAU } from "../../shared/math/scalar.ts";
+import { inFlight } from "../../shared/sim/loose.ts";
 import { KEEP_REACH } from "../../shared/sim/balls.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
 import { JET_CUIRASS, MF_WINDED, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
@@ -479,6 +480,12 @@ export class Prompts implements FramePart {
       if (seats && s.tribe.team !== 0 && r.team[hit] === s.tribe.team && r.grown[hit] === 0 && (r.cue[hit]! & CUE_OUT) === 0) return this.ridePrompt(r, hit, seats, r.name[hit] || `the ${speciesOf(reg, r.kind[hit]!)}`);
       if ((r.flags[hit]! & VIEW_FLAG_PROP) !== 0) {
         // A bag of one stack, as a thing thrown or let fall lies, is taken up whole (server/loose.ts); F still opens it.
+        const sport = reg.sportItem[r.kind[hit]!]!;
+        if (sport) {
+          if (inFlight(r.anim[hit]!)) return "";
+          this.eggAimed = makeHandle(r.id[hit]!, r.gen[hit]!);
+          return `E  take ${itemLabel(reg, sport)}`;
+        }
         const lying = r.kind[hit] === this.bagKind ? r.gear[hit * GEAR_COUNT + GEAR_HELD]! : 0;
         if (lying !== 0) {
           this.eggAimed = r.id[hit]!;

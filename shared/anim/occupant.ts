@@ -307,9 +307,18 @@ export class OccupantBody {
     }
   }
 
-  ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, padding = 0): number {
+  ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, padding = 0, normal?: Float64Array): number {
     const f = this.frame, x = ox - f[0]!, y = oy - f[1]!, z = oz - f[2]!;
-    return rayZones(HUMAN, this.solved, f[3]! * x + f[6]! * y + f[9]! * z, f[4]! * x + f[7]! * y + f[10]! * z, f[5]! * x + f[8]! * y + f[11]! * z,
-      f[3]! * dx + f[6]! * dy + f[9]! * dz, f[4]! * dx + f[7]! * dy + f[10]! * dz, f[5]! * dx + f[8]! * dy + f[11]! * dz, maxT, padding);
+    const zone = rayZones(HUMAN, this.solved, f[3]! * x + f[6]! * y + f[9]! * z, f[4]! * x + f[7]! * y + f[10]! * z, f[5]! * x + f[8]! * y + f[11]! * z,
+      f[3]! * dx + f[6]! * dy + f[9]! * dz, f[4]! * dx + f[7]! * dy + f[10]! * dz, f[5]! * dx + f[8]! * dy + f[11]! * dz,
+      maxT, padding, normal ? "capsules" : "skin", normal);
+    if (normal && zone) {
+      const nx = normal[0]!, ny = normal[1]!, nz = normal[2]!;
+      for (let axis = 0; axis < 3; axis++) {
+        const row = 3 + axis * 3;
+        normal[axis] = f[row]! * nx + f[row + 1]! * ny + f[row + 2]! * nz;
+      }
+    }
+    return zone;
   }
 }

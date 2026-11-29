@@ -3,7 +3,7 @@
 
 import { fieldRadiusOf, hullShape, type FieldSet } from "../shared/sim/field-set.ts";
 import type { FieldStanding } from "../shared/sim/fields.ts";
-import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_STOP_IN, FIELD_STOP_OUT } from "../shared/sim/field-flags.ts";
+import { projectileBarriers, FIELD_BAR_IN, FIELD_BAR_OUT } from "../shared/sim/field-flags.ts";
 import { CHUNK_SIZE, chunkCount, chunkCx, chunkCz, type MapDims } from "../shared/coords.ts";
 import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
 import { MODE_GHOST, stanceHeight } from "../shared/sim/character.ts";
@@ -145,7 +145,7 @@ export function shellsStopping(world: ServerWorld, team: number, x: number, y: n
   if (!set) return null;
   for (let k = 0; k < set.n; k++) {
     const f = set.flags[k]!;
-    set.flags[k] = (f & ~(FIELD_BAR_IN | FIELD_BAR_OUT)) | ((f & FIELD_STOP_IN) !== 0 ? FIELD_BAR_IN : 0) | ((f & FIELD_STOP_OUT) !== 0 ? FIELD_BAR_OUT : 0);
+    set.flags[k] = projectileBarriers(f);
   }
   return set;
 }

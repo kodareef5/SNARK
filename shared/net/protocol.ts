@@ -594,6 +594,8 @@ export const TALK_BYE = 255;
 export const TALK_LINE_BYTES = 240, TALK_LABEL_BYTES = 96;
 /** The aimed piece's kind u16, middle in lattice units (3 x i32) and frame varint. OWN_STRUCTURES carries the answer. */
 export const CMD_BUILD_PREVIEW = command();
+/** Optional sports aim target handle, zero clears it. */
+export const CMD_SPORT_AIM = command();
 /** Chunks from its own within which a client says what it kept: the server's structRadius and the one more it lets go at. */
 export const HAVE_REACH = 4;
 export const SPOT_TICKS = 1800;
@@ -907,6 +909,8 @@ export const SHOT_HEARD = 260;
 export const EVENT_ROCKET = eventKind();
 /** A survivor's own swing landed: server tick u32, node kind varint (0 for other targets), then world position (3 x f32) for a node. */
 export const EVENT_STRIKE = eventKind();
+/** Item, contact position, normal speed in eighths of a metre per second and body flag. */
+export const EVENT_SPORT_CONTACT = eventKind();
 
 /** A removal older than this many ticks is sent as taken, without its cause. */
 export const REMOVAL_NEWS_TICKS = 60;
@@ -1053,6 +1057,8 @@ export function writeBody(w: BitWriter, b: Body): void {
   w.u8(b.actTicks);
   w.u8(b.rounds);
   w.u8(b.reloadTo);
+  w.bool(b.sportGrip !== 0);
+  if (b.sportGrip) { w.bits(b.sportGrip - 1, 2); w.u8(b.sportPower); }
   w.u8(b.bloom);
   w.u8(b.kick);
   // Ground ability prediction counters; ordinary bodies pay only the presence bit.
@@ -1110,6 +1116,8 @@ export function readBody(r: BitReader, b: Body): void {
   b.actTicks = r.u8();
   b.rounds = r.u8();
   b.reloadTo = r.u8();
+  if (r.bool()) { b.sportGrip = r.bits(2) + 1; b.sportPower = r.u8(); }
+  else b.sportGrip = b.sportPower = 0;
   b.bloom = r.u8();
   b.kick = r.u8();
   if (r.bool()) { b.creatureMode = r.bits(2); b.creatureCooldown = r.bits(10); b.creaturePower = r.u8(); b.creatureSide = r.bits(1); b.creaturePrimaryCooldown = r.bits(10); }

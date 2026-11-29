@@ -132,7 +132,7 @@ export function rayCapsule(ox: number, oy: number, oz: number, dx: number, dy: n
  * Tests a model-space ray from (ox, oy, oz) along the unit direction (dx, dy, dz), no farther than `maxT`. Returns the
  * zone id of the first contact, or 0 for a miss, and fills `zoneHit`. A ray starting inside a volume hits it at 0. Camera clearance and physics diagnostics can request the original capsules.
  */
-export function rayZones(skel: Skeleton, pose: Solved, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, padding = 0, shape: "skin" | "capsules" = "skin"): number {
+export function rayZones(skel: Skeleton, pose: Solved, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, padding = 0, shape: "skin" | "capsules" = "skin", capsuleNormal?: Float64Array): number {
   let best = maxT;
   let zone = 0;
   let bone = -1;
@@ -155,6 +155,18 @@ export function rayZones(skel: Skeleton, pose: Solved, ox: number, oy: number, o
   zoneHit.zone = zone;
   zoneHit.bone = bone;
   zoneHit.t = best;
+  if (capsuleNormal && bone >= 0 && shape === "capsules") {
+    const b = bone * 3;
+    boneToModel(pose, bone, A[b]!, A[b + 1]!, A[b + 2]!, o);
+    boneToModel(pose, bone, B[b]!, B[b + 1]!, B[b + 2]!, d);
+    const ax = d[0]! - o[0]!, ay = d[1]! - o[1]!, az = d[2]! - o[2]!;
+    const x = ox + dx * best - o[0]!, y = oy + dy * best - o[1]!, z = oz + dz * best - o[2]!;
+    const s = Math.max(0, Math.min(1, (x * ax + y * ay + z * az) / (ax * ax + ay * ay + az * az || 1)));
+    const nx = x - ax * s, ny = y - ay * s, nz = z - az * s, length = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    capsuleNormal[0] = length > 1e-8 ? nx / length : -dx;
+    capsuleNormal[1] = length > 1e-8 ? ny / length : -dy;
+    capsuleNormal[2] = length > 1e-8 ? nz / length : -dz;
+  }
   return zone;
 }
 

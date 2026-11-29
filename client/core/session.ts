@@ -121,6 +121,7 @@ import {
   EVENT_COLLAPSE,
   EVENT_GROAN,
   EVENT_IMPACT,
+  EVENT_SPORT_CONTACT,
   EVENT_BALL,
   OWN_KEPT,
   S_OWN,
@@ -477,6 +478,10 @@ const MAX_ROCKET_EVENTS = 256;
 /** One S_EVENT as received. Fields its kind does not carry are zero. See EVENT_* in shared/net/protocol.ts. */
 export interface CombatEvent {
   kind: number;
+  /** Ball contact speed in metres per second. Only the server reports a bounce. */
+  contactSpeed?: number;
+  contactBody?: boolean;
+  sportHit?: boolean;
   /** Where a hit landed. */
   x: number;
   y: number;
@@ -1298,7 +1303,7 @@ export class ClientSession {
     if (body.seat || body.kind !== this.ownKind) return;
     st.stance = body.stance; st.mode = body.mode; st.grounded = body.grounded;
     st.setMotion(body.vx, body.vz, this.own.yaw * TAU / 65536, this.inputs.pitch[tick & this.inputs.mask]! * PI / 32768, body.vy);
-    st.setAction(body.act, poseHold(this.registry.weapon[body.held] ?? FISTS), tick - body.actTicks);
+    st.setAction(body.act, poseHold(this.registry.weapon[body.held] ?? FISTS), tick - body.actTicks, body.sportGrip, body.sportPower);
     st.stride = predictedStride(this.ownStride, st);
   }
 
@@ -1704,7 +1709,7 @@ export class ClientSession {
     stepAction(this.own, acts, acts & ~before, w);
     stepAim(this.own, w, t);
     // A replay after a correction steps old ticks again, so a shot is noted only on a tick's first step.
-    if (actionOut.fire && t > this.firedTick) {
+    if (actionOut.fire && !w.sport && t > this.firedTick) {
       this.firedTick = t;
       const inv = this.inventory;
       const slot = inv && inv.hotbar >= 0 && this.held >= 0 ? inv.hotbar + this.held : -1;
@@ -2595,6 +2600,14 @@ export class ClientSession {
       ev.z = r.f32();
       ev.far = this.registry.bodyRadius[ev.item] ?? 0;
       ev.vy = this.registry.bodyHeight[ev.item] ?? 0;
+    } else if (kind === EVENT_SPORT_CONTACT) {
+      ev.item = r.u16();
+      ev.x = r.f32();
+      ev.y = r.f32();
+      ev.z = r.f32();
+      ev.contactSpeed = r.u8() / 8;
+      ev.contactBody = r.bool();
+      if (!this.registry.sportBall[ev.item]) return;
     } else if (kind === EVENT_HIT) {
       ev.x = r.f32();
       ev.y = r.f32();
@@ -2604,6 +2617,7 @@ export class ClientSession {
       ev.kill = r.bool();
       ev.blocked = r.bool();
       if (ev.zone === ZONE_NONE) ev.struck = r.u16();
+      else if (r.bool()) ev.sportHit = true;
     } else if (kind === EVENT_HURT || kind === EVENT_DEATH) {
       ev.damage = r.u16();
       ev.bearing = r.u8();

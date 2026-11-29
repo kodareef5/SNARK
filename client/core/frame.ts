@@ -185,7 +185,7 @@ export class AppFrame implements HudFrame {
     if (atDoor(b.seatSlot)) yaw = b.yaw * Math.PI / 32768;
     st.mode = b.mode; st.grounded = b.grounded; st.stance = b.stance;
     st.setMotion(b.vx, b.vz, yaw, pitch, b.vy);
-    st.setAction(b.act, poseHold(this.reg.weapon[b.held] ?? FISTS), actionTick - b.actTicks);
+    st.setAction(b.act, poseHold(this.reg.weapon[b.held] ?? FISTS), actionTick - b.actTicks, b.sportGrip, b.sportPower);
     st.seed = bodySeed(handleIndex(s.ownHandle));
     st.react = b.react;
     if (atDoor(b.seatSlot)) s.doorApproach(st);

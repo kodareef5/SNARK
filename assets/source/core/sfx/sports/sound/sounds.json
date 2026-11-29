@@ -1,0 +1,12 @@
+{
+  "sounds": {
+    "bounce/basketball": { "range": 35, "level": -19, "vary": 0.9, "takes": [{ "file": "foley.json", "voice": "basketball" }] },
+    "bounce/soccer_ball": { "range": 30, "level": -20, "vary": 1.1, "takes": [{ "file": "foley.json", "voice": "soccer_ball" }] },
+    "bounce/beach_ball": { "range": 17, "level": -24, "vary": 1.2, "takes": [{ "file": "foley.json", "voice": "beach_ball" }] },
+    "bounce/baseball": { "range": 24, "level": -21, "vary": 0.7, "takes": [{ "file": "foley.json", "voice": "baseball" }] },
+    "bounce/bowling_ball": { "range": 42, "level": -17, "vary": 0.5, "takes": [{ "file": "foley.json", "voice": "bowling_ball" }] },
+    "bounce/tennis_ball": { "range": 19, "level": -24, "vary": 1.2, "takes": [{ "file": "foley.json", "voice": "tennis_ball" }] },
+    "body": { "range": 17, "level": -23, "vary": 1.5, "takes": [{ "file": "foley.json", "voice": "body" }] },
+    "release": { "range": 10, "level": -29, "vary": 1, "takes": [{ "file": "foley.json", "voice": "release" }] }
+  }
+}

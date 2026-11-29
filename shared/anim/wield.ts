@@ -7,6 +7,7 @@ import type { AnimState } from "./pose.ts";
 /** Sets what `st` poses from its held item, the content index `item` (0 for none): how the hold is posed, its kick and its reload. */
 export function wield(st: AnimState, reg: Registry, item: number): void {
   const w = reg.weapon[item];
+  st.sportRadius = reg.sportBall[item]?.radius ?? 0.12;
   st.wields = reg.holdPose[item] ?? 0;
   st.kick = reg.kickAngle[item] ?? 0;
   st.kickTicks = reg.kickTicks[item] ?? 0;
@@ -17,6 +18,7 @@ export function wield(st: AnimState, reg: Registry, item: number): void {
 /** Copies what `from` poses from its held item to `to`. */
 export function wieldAs(to: AnimState, from: AnimState): void {
   to.wields = from.wields;
+  to.sportRadius = from.sportRadius;
   to.kick = from.kick;
   to.kickTicks = from.kickTicks;
   to.coolTicks = from.coolTicks;

@@ -15,7 +15,7 @@ export const LANE_RESERVE_MS = 6;
 const PEAK_FALL = 1 - 1 / (2 * TICK_RATE);
 
 /** The systems whose time is the lane's, each a row its time is kept in. `react` is kept for bodies that answer a blow. */
-export const LANE_ROWS = ["players", "creatures", "loose", "contacts", "corpses", "falls", "react"] as const;
+export const LANE_ROWS = ["players", "creatures", "loose", "contacts", "corpses", "falls", "react", "sports"] as const;
 export type LaneRowName = (typeof LANE_ROWS)[number];
 export const LANE_ROW = Object.fromEntries(LANE_ROWS.map((name, i) => [name, i])) as { readonly [K in LaneRowName]: number };
 

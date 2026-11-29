@@ -362,6 +362,9 @@ export class Body {
   actTicks = 0;
   rounds = 0;
   reloadTo = 0;
+  /** One plus the selected sport grip, and its latched release charge in 255ths. */
+  sportGrip = 0;
+  sportPower = 0;
   /**
    * Aim state, protocol 13 (planning/reference/weapons-plan.md, M1 and M2), stepped by stepAim (shared/sim/aim.ts). `bloom`
    * is how far shots have opened the weapon's cone, in 64ths of one shot's (BLOOM_SHOT); `kick` is the recoil added to the
@@ -472,6 +475,8 @@ export class Body {
     this.actTicks = o.actTicks;
     this.rounds = o.rounds;
     this.reloadTo = o.reloadTo;
+    this.sportGrip = o.sportGrip;
+    this.sportPower = o.sportPower;
     this.bloom = o.bloom;
     this.kick = o.kick;
     this.jetGear = o.jetGear;
@@ -556,6 +561,7 @@ export class Body {
       this.actTicks === o.actTicks &&
       this.rounds === o.rounds &&
       this.reloadTo === o.reloadTo &&
+      this.sportGrip === o.sportGrip && this.sportPower === o.sportPower &&
       this.bloom === o.bloom &&
       this.kick === o.kick &&
       this.jetGear === o.jetGear && this.jetSpent === o.jetSpent && this.jetThrust === o.jetThrust &&

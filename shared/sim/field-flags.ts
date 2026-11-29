@@ -25,3 +25,8 @@ export const OWNER_WORLD = -1;
 export const FIELD_RULES = ["team", "all", "none", "permission"] as const;
 /** Who passes a field, as a word. */
 export type FieldRule = (typeof FIELD_RULES)[number];
+
+/** Projectile crossing rules in the form used by the sphere sweep. */
+export function projectileBarriers(flags: number): number {
+  return (flags & ~(FIELD_BAR_IN | FIELD_BAR_OUT)) | ((flags & FIELD_STOP_IN) ? FIELD_BAR_IN : 0) | ((flags & FIELD_STOP_OUT) ? FIELD_BAR_OUT : 0);
+}

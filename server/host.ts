@@ -109,7 +109,7 @@ import { VehicleTrees } from "./vehicle-trees.ts";
 import { Progression } from "./progression.ts";
 import { JET_BOOTS, JET_CUIRASS, JET_HELMET, JET_KEYS_HELD, MODE_WALK, stanceEye } from "../shared/sim/character.ts";
 import { V_HEALTH } from "../shared/sim/vitals.ts";
-import { ACT_EQUIP, ACT_NONE, FISTS, HOLD_CARRY, poseHold } from "../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_EQUIP, ACT_NONE, FISTS, HOLD_CARRY, poseHold } from "../shared/sim/weapon.ts";
 import { GameServer, type Client, type GameOptions } from "./game.ts";
 import { VehicleWeapons } from "./vehicle-weapons.ts";
 import { walk, type System } from "./system.ts";
@@ -118,6 +118,8 @@ import { COMMAND_FAMILIES } from "./commands/families.ts";
 import { addOwnCommands, addOwnState, syncOwn, type OwnContext } from "./own.ts";
 import { Persistence, type LoadReport } from "./persist/persistence.ts";
 import { Loose } from "./loose.ts";
+import { wireSportAim } from "./sport-aim.ts";
+import { SportsBalls } from "./sports-balls.ts";
 import { Falls, type FallStart } from "./falls.ts";
 import { Projectiles } from "./projectiles.ts";
 import { Clouds } from "./clouds.ts";
@@ -352,6 +354,7 @@ export interface Host {
   readonly eggs: Eggs;
   /** Things thrown from the hand, in flight (server/loose.ts). */
   readonly loose: Loose;
+  readonly sportsBalls: SportsBalls;
   /** Survivors knocked off their feet, lying as ragdolls (server/falls.ts). */
   readonly falls: Falls;
   /** Survivors reeling from blows (server/reactions.ts). */
@@ -1382,6 +1385,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }
   const projectiles = new Projectiles({ world, game, records, items, combat, bus }, (opts.seed ?? 1) + 97);
   const loose = new Loose({ world, game, records, items, combat, death });
+  const sportsBalls = new SportsBalls({ world, records, items, combat, death });
+  wireSportAim(game, world, sportsBalls);
+  combat.onSportThrow = (c, rec, slot, style, charge) => sportsBalls.release(c, rec, slot, style, charge);
   const falls = new Falls(world);
   // Staggers (server/reactions.ts): only a living survivor on its own feet reels.
   /** Whether body `e` is a living survivor on its feet, not seated, lying, held or out. */
@@ -1831,6 +1837,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     taming.resume();
     breeding.resume();
     eggs.resume();
+    sportsBalls.resume();
     // Last, because a buff's change refreshes its body, and that settles what the body carries.
     for (const rec of records.byPid.values()) buffs.restore(rec, persistence!.store.unrated.has(rec.pid));
   } else {
@@ -2367,6 +2374,16 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     ents.vz[e] = ents.vz[e]! + dz * dv * 0.6;
     knockDown(e, dz * 2, 0.3, -dx * 2, by);
   };
+  combat.onSportImpact = (e, blow, by) => {
+    const ents = world.ents, flat = Math.hypot(blow.dx, blow.dz);
+    const dx = flat > 1e-6 ? blow.dx / flat : 0, dz = flat > 1e-6 ? blow.dz / flat : 0;
+    if (reactions.shove(e, blow.balance, dx, dz, blow.up, true) !== TIER_FALL) return;
+    if (!rules.on("Knockdowns") || !upright(e)) return;
+    ents.vx[e] += blow.dx * blow.push;
+    ents.vy[e] += blow.dy * blow.push;
+    ents.vz[e] += blow.dz * blow.push;
+    knockDown(e, blow.wx, blow.wy, blow.wz, by);
+  };
   falls.onUp = (body, up, way, facing) => {
     const rec = records.byPid.get(world.ents.pid[body]!);
     if (rec && stunned >= 0) buffs.give(rec, stunned, 0, GET_UP_SECONDS);
@@ -2601,7 +2618,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       refreshBody(rec);
     },
     // An egg is set down as an egg where it lies.
-    drop: (rec, slot, n) => eggs.put(rec, slot, n) ?? death.drop(rec, slot, n),
+    drop: (rec, slot, n) => sportsBalls.drop(rec, slot, n) ?? eggs.put(rec, slot, n) ?? death.drop(rec, slot, n),
   };
   const tactical = new Tactical(world, game, records, rules);
   const baseRooms = new BaseRooms(world.structs, world.reg);
@@ -2726,7 +2743,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       // the same ball, and its act goes on.
       const sameSlot = slot === (inHand.get(rec.pid) ?? -1);
       const turned = sameSlot && item !== 0 && (reg.ballFull[was] === item || reg.ballEmpty[was] === item);
-      if ((item !== was || !sameSlot) && !turned) {
+      const followed = item === 0 && was !== 0 && ents.sportGrip[e] !== 0 && ents.act[e] === ACT_COOL && !!reg.sportBall[was];
+      if ((item !== was || !sameSlot) && !turned && !followed) {
+        ents.sportGrip[e] = (reg.sportBall[item]?.grips[0] ?? -1) + 1;
+        ents.sportPower[e] = 0;
         ents.act[e] = item !== 0 ? ACT_EQUIP : ACT_NONE;
         ents.actTicks[e] = 0;
         // What this tick's action step decided was decided for the thing it held before. Combat resolves it after commands run.
@@ -2912,6 +2932,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // After this tick's shots and missiles, so the kinds hear of what they did in the same tick.
     mapEvents,
     physics(loose, LANE_ROW.loose),
+    physics(sportsBalls, LANE_ROW.sports),
     clouds,
     mark(PART.combat),
     flight,
@@ -3039,6 +3060,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     feces,
     eggs,
     loose,
+    sportsBalls,
     falls,
     reactions,
     knock: (e, wx = 0, wy = 0, wz = 0) => knockDown(e, wx, wy, wz),
@@ -3206,10 +3228,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   game.handle(CMD_TAKE, (c, r) => {
     const which = r.u32();
     if (r.overflow) return RESULT_INVALID;
+    const ball = sportsBalls.take(c, which);
+    if (ball !== null) return ball;
     const took = loose.take(c, which);
     return took >= 0 ? took : eggs.take(c, which);
   });
-  game.handle(CMD_THROW, (c) => loose.command(c));
+  game.handle(CMD_THROW, (c) => sportsBalls.quick(c) ?? loose.command(c));
   game.handle(CMD_TRAVEL, (c, r) => {
     const to = r.u16();
     const at = r.u32();

@@ -34,6 +34,7 @@ import { CH_RELIABLE } from "../shared/net/transport.ts";
 import { BTN_AIR_REMOTE, BTN_SECONDARY, Body, stepBody, stepOut, stillJet, suitCoasting } from "../shared/sim/character.ts";
 import { stepVehicleBody } from "../shared/sim/vehicle-body.ts";
 import type { VehicleDefinition } from "../shared/sim/vehicle.ts";
+import { cancelSportThrow } from "../shared/sim/sport-action.ts";
 import { cancelCreatureAction, creatureHold, stepCreature } from "../shared/sim/creature-actions.ts";
 import { ACT_NONE, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../shared/sim/weapon.ts";
 import { stepAim } from "../shared/sim/aim.ts";
@@ -244,12 +245,18 @@ export class Players {
       const driving = c.drive >= 0;
       const e = driving ? c.drive : c.ent;
       if (e >= 0 && !driving && this.isDown(e)) {
+        if (ents.sportGrip[e] && ents.act[e] !== ACT_NONE) {
+          ents.act[e] = ACT_NONE;
+          ents.actTicks[e] = ents.sportPower[e] = 0;
+          ents.pose(e, T);
+        }
         // Lying as its ragdoll, it is moved where the ragdoll goes (server/falls.ts).
         c.chunk = chunkAt(world.dims, ents.x[e]!, ents.z[e]!);
       } else if (e >= 0) {
         ents.loadBody(e, b);
         // Input cut by the server (gone quiet, closed, flown from afar) lets a wound punch down: a cut is not a release.
         if (b.jetCharge !== 0 && (remote || c.closed || T - c.inputAt > this.holdTicks(c))) b.jetCharge = 0;
+        if (b.sportGrip && (remote || c.closed || T - c.inputAt > this.holdTicks(c))) cancelSportThrow(b);
         const vehicle = world.reg.vehicle[b.kind];
         // This body's own punch this tick: stepOut holds whichever body stepped last.
         let punch = -1;

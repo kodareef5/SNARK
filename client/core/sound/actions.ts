@@ -10,12 +10,12 @@ import { JACKED_OUT, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { BURST_LOOKS } from "../../../shared/content/kinds/weapons.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
-import { EVENT_BLAST, EVENT_DEATH, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_ROCKET, EVENT_SHOT, SHOT_HEARD } from "../../../shared/net/protocol.ts";
+import { EVENT_BLAST, EVENT_DEATH, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_ROCKET, EVENT_SHOT, EVENT_SPORT_CONTACT, SHOT_HEARD } from "../../../shared/net/protocol.ts";
 import { shotDir } from "../../../shared/sim/aim.ts";
 import { FLIGHT_TICKS, HITSCAN_RANGE, launchSpeed } from "../../../shared/sim/projectiles.ts";
 import { GEAR_COUNT, GEAR_HELD } from "../../../shared/sim/entities.ts";
 import { V_FOOD, V_HEALTH, V_WATER, type Vitals } from "../../../shared/sim/vitals.ts";
-import { ACT_DRAW, ACT_EQUIP, ACT_RELOAD, ACT_SWING, FISTS, HOLD_NAMES, HOLD_PISTOL, HOLD_RIFLE, HOLD_THROW, POSE_LAUNCHER } from "../../../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_RELOAD, ACT_SWING, FISTS, HOLD_NAMES, HOLD_PISTOL, HOLD_RIFLE, HOLD_THROW, POSE_LAUNCHER } from "../../../shared/sim/weapon.ts";
 import { cueKey } from "../../../shared/sound/cues.ts";
 import { WRECK } from "../../../shared/world/breaking.ts";
 import { lookDirection } from "../../../shared/world/ray.ts";
@@ -91,6 +91,9 @@ const K = {
   thump: cueKey("thump"),
   ballKeep: cueKey("ball/keep"),
   ballLoose: cueKey("ball/loose"),
+  sportRelease: cueKey("sport/release"),
+  sportBounce: cueKey("sport/bounce"),
+  sportBody: cueKey("sport/body"),
 };
 const VOICE = (n: string): number[] => [cueKey(`voice/male/${n}`), cueKey(`voice/female/${n}`)];
 /** By hold, what the item in hand makes; and what a blow or a shot of it lands as. */
@@ -112,6 +115,7 @@ export interface OwnState {
   act: number;
   /** Ticks into the act: back to 0 where a held button starts the next swing while the act stays a swing. */
   actTicks: number;
+  sportGrip?: number;
   /** The content index of the item in hand, 0 for none. */
   held: number;
   react?: number;
@@ -254,7 +258,9 @@ export class ActionSounds {
     const reg = this.reg;
     const holdOf = (item: number): number => (this.reg.weapon[item] ?? FISTS).hold;
     // ---- The player's own actions, as predicted.
-    if (own.alive && (own.act !== this.act || own.actTicks < this.actTicks)) this.action(own.act, holdOf(own.held), this.ownerOf(own.held, survivor), -1, own.x, own.y, own.z, true, hear);
+    if (own.alive && (own.act !== this.act || (!own.sportGrip && own.actTicks < this.actTicks))) {
+      this.action(own.act, holdOf(own.held), this.ownerOf(own.held, survivor), -1, own.x, own.y, own.z, true, hear, !!own.sportGrip);
+    }
     this.act = own.act;
     this.actTicks = own.actTicks;
     for (const f of this.fired) {
@@ -284,17 +290,22 @@ export class ActionSounds {
       const now = act | (this.st.actionStart << 3);
       const was = this.acts.get(id);
       const held = remote.gear[i * GEAR_COUNT + GEAR_HELD]!;
-      if (was !== undefined && now !== was && act !== 0) this.action(act, (this.st.action >> 3) & 7, this.ownerOf(held, survivor), id, remote.x[i]!, remote.y[i]!, remote.z[i]!, false, hear);
+      if (was !== undefined && now !== was && act !== 0) this.action(act, (this.st.action >> 3) & 7, this.ownerOf(held, survivor), id, remote.x[i]!, remote.y[i]!, remote.z[i]!, false, hear, !!this.st.sportGrip);
       this.acts.set(id, now);
     }
     for (const id of this.acts.keys()) if (!seen.has(id)) this.acts.delete(id);
     if (this.ejections.size) for (const [id, last] of this.ejections) if (last !== frame) this.ejections.delete(id);
     // ---- Combat events.
     for (const e of this.events) {
-      if (e.kind === EVENT_HIT) {
+      if (e.kind === EVENT_SPORT_CONTACT) {
+        const ball = this.reg.sportBall[e.item];
+        if (ball && e.contactSpeed) hear(this.ownerOf(e.item, survivor), e.contactBody ? K.sportBody : K.sportBounce, -1,
+          e.x, e.y, e.z, 0, Math.min(1, 0.12 + 1.55 * e.contactSpeed / ball.speed), false);
+      } else if (e.kind === EVENT_HIT) {
         this.fightAtMs = this.nowMs;
         // A blow that kills is followed by EVENT_KILL, which is where the kill is heard.
         hear(ui, e.zone === ZONE_HEAD ? K.head : K.marker, -1, 0, 0, 0, 0, 1, true);
+        if (e.sportHit) continue;
         // Anything built is heard as stone but a wreck, which is metal: no row tells its blows, so this is all that is heard of one.
         const built = this.reg.breakFamily[e.struck ?? 0] === WRECK ? K.metal : K.stone;
         hear(survivor, e.zone === ZONE_NONE ? built : K.flesh, -1, e.x, e.y, e.z, 0, Math.min(1, 0.4 + e.damage / 60), false);
@@ -401,14 +412,20 @@ export class ActionSounds {
   /** Tells `want` of each sound the item in the player's hand may make, so that the first of each is not late. */
   ahead(own: OwnState, ui: number, survivor: number, want: (owner: number, key: number) => void): void {
     const o = this.ownerOf(own.held, survivor);
-    for (const k of IN_HAND[(this.reg.weapon[own.held] ?? FISTS).hold]!) want(o, k);
+    if (this.reg.sportBall[own.held]) {
+      want(o, K.sportRelease); want(o, K.sportBounce); want(o, K.sportBody);
+    } else for (const k of IN_HAND[(this.reg.weapon[own.held] ?? FISTS).hold]!) want(o, k);
     if (this.reg.holdPose[own.held] === POSE_LAUNCHER) want(o, K.launch);
     for (const k of LANDS) want(survivor, k);
     for (const k of MARKS) want(ui, k);
   }
 
   /** An action begun: a swing, a draw, a reload or taking something in hand. */
-  private action(act: number, hold: number, owner: number, entity: number, x: number, y: number, z: number, flat: boolean, hear: Hear): void {
+  private action(act: number, hold: number, owner: number, entity: number, x: number, y: number, z: number, flat: boolean, hear: Hear, sport = false): void {
+    if (sport && act !== ACT_EQUIP) {
+      if (act === ACT_COOL) hear(owner, K.sportRelease, entity, x, y, z, flat ? 0 : 1.2, 0.85, flat);
+      return;
+    }
     const key = act === ACT_SWING ? SWING[hold] : act === ACT_DRAW ? DRAW[hold] : act === ACT_RELOAD ? RELOAD[hold] : act === ACT_EQUIP ? K.equip : undefined;
     if (key !== undefined) hear(owner, key, entity, x, y, z, flat ? 0 : 1.2, 0.9, flat);
   }

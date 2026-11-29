@@ -5,7 +5,7 @@
 import { copySkate, SkateState } from "./skate-state.ts";
 import { chunkAt, chunkCount, type MapDims } from "../coords.ts";
 import { HANDLE_GEN_MASK, HANDLE_INDEX_MASK, NULL_HANDLE, handleGen, handleIndex, makeHandle } from "../ids.ts";
-import { AnimState, CUE_DEAD, CUE_JET, turnSteps } from "../anim/pose.ts";
+import { AnimState, CUE_DEAD, CUE_JET, sportCue, turnSteps } from "../anim/pose.ts";
 import { PI, TAU } from "../math/scalar.ts";
 import { MODE_WALK, STAMINA_UNITS, glidePhase, type Body, type MoveParams } from "./character.ts";
 import { WARDROBE_SLOTS } from "./items.ts";
@@ -189,6 +189,8 @@ export class EntityStore {
   actTicks: Uint8Array;
   rounds: Uint8Array;
   reloadTo: Uint8Array;
+  sportGrip: Uint8Array;
+  sportPower: Uint8Array;
   /** Aim state (Body.bloom, Body.kick), stepped by stepAim (shared/sim/aim.ts). */
   bloom: Uint8Array;
   kick: Uint8Array;
@@ -354,6 +356,8 @@ export class EntityStore {
     this.actTicks = new Uint8Array(cap);
     this.rounds = new Uint8Array(cap);
     this.reloadTo = new Uint8Array(cap);
+    this.sportGrip = new Uint8Array(cap);
+    this.sportPower = new Uint8Array(cap);
     this.bloom = new Uint8Array(cap);
     this.kick = new Uint8Array(cap);
     this.jetGear = new Uint8Array(cap);
@@ -461,6 +465,7 @@ export class EntityStore {
     this.actTicks[i] = 0;
     this.rounds[i] = 0;
     this.reloadTo[i] = 0;
+    this.sportGrip[i] = this.sportPower[i] = 0;
     this.bloom[i] = 0;
     this.kick[i] = 0;
     this.jetGear[i] = this.jetSpent[i] = this.jetThrust[i] = 0;
@@ -537,6 +542,8 @@ export class EntityStore {
     this.actTicks = wider(this.actTicks, cap);
     this.rounds = wider(this.rounds, cap);
     this.reloadTo = wider(this.reloadTo, cap);
+    this.sportGrip = wider(this.sportGrip, cap);
+    this.sportPower = wider(this.sportPower, cap);
     this.bloom = wider(this.bloom, cap);
     this.kick = wider(this.kick, cap);
     this.jetGear = wider(this.jetGear, cap);
@@ -792,7 +799,7 @@ export class EntityStore {
     posed.mode = this.mode[i]!;
     posed.grounded = (this.flags[i]! & F_GROUNDED) !== 0;
     posed.stance = this.stance[i]!;
-    posed.setAction(this.act[i]!, this.hold[i]!, tick - this.actTicks[i]!);
+    posed.setAction(this.act[i]!, this.hold[i]!, tick - this.actTicks[i]!, this.sportGrip[i]!, this.sportPower[i]!);
     posed.setMotion(this.vx[i]!, this.vz[i]!, (this.yaw[i]! * TAU) / 65536, (this.pitch[i]! * (PI / 2)) / 16384, this.vy[i]!);
     const rate = this.turning[this.kind[i]!] ?? 0;
     if (rate > 0) posed.setTurn(this.turned(i, tick, rate));
@@ -801,6 +808,7 @@ export class EntityStore {
     posed.setCoast(this.coast[i] !== 0);
     posed.setWind(this.jetCharge[i]!, tick);
     this.anim[i] = posed.pack();
+    this.cue[i] = sportCue(this.cue[i]!, posed.sportGrip, posed.sportPower);
     // The one bit says its motion bits are laid out for the air: under thrust, under an open glider, or coasting.
     if (!(this.cue[i]! & CUE_DEAD)) this.cue[i] = this.jetThrust[i] || this.glide[i] || posed.coast ? this.cue[i]! | CUE_JET : this.cue[i]! & ~CUE_JET;
   }
@@ -879,6 +887,8 @@ export class EntityStore {
     b.actTicks = this.actTicks[i]!;
     b.rounds = this.rounds[i]!;
     b.reloadTo = this.reloadTo[i]!;
+    b.sportGrip = this.sportGrip[i]!;
+    b.sportPower = this.sportPower[i]!;
     b.bloom = this.bloom[i]!;
     b.kick = this.kick[i]!;
     b.jetGear = this.jetGear[i]!;
@@ -923,6 +933,8 @@ export class EntityStore {
     if (v !== 0) this.storeVehicle(v, b);
     this.act[i] = b.act;
     this.actTicks[i] = b.actTicks;
+    this.sportGrip[i] = b.sportGrip;
+    this.sportPower[i] = b.sportPower;
     this.rounds[i] = b.rounds;
     this.bloom[i] = b.bloom;
     this.kick[i] = b.kick;

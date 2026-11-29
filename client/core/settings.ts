@@ -40,6 +40,8 @@ export class Settings {
   keepPaused = false;
   /** Applies only if the server allows it. */
   damageNumbers = true;
+  sportArc = true;
+  sportAssist = false;
   /** A screen in the world plays its clip (video/player.ts); off, it shows its scenes and fetches nothing. */
   videoScreens = true;
   /** A blast near, or the player's own launcher, shakes the view (view/shake.ts). */
@@ -123,7 +125,7 @@ export class Settings {
   }
 }
 
-const SAVED_FLAGS = ["minimap", "compass", "thirdPerson", "diagnostics", "debug", "vitalLabels", "playControls", "damageNumbers", "toggleTalk", "steady", "muted", "keepAll", "keepPaused", "viewShake", "viewKick", "videoScreens", "rawMouse"] as const;
+const SAVED_FLAGS = ["minimap", "compass", "thirdPerson", "diagnostics", "debug", "vitalLabels", "playControls", "damageNumbers", "toggleTalk", "steady", "muted", "keepAll", "keepPaused", "viewShake", "viewKick", "videoScreens", "rawMouse", "sportArc", "sportAssist"] as const;
 const SAVED_NUMBERS = [["sensitivity", .2, 3], ["zoomSensitivity", .5, 1.5], ["fov", 50, 100], ["voiceVolume", 0, 2], ["masterVolume", 0, 2], ["soundVolume", 0, 2], ["ambienceVolume", 0, 2], ["musicVolume", 0, 2], ["interfaceVolume", 0, 2], ["minimapZoom", -1, 3], ["padGlyphs", 0, 1], ["finishGloss", 0.5, 2], ["roadFinish", 0, 2], ["resolution", 0, RESOLUTIONS.length - 1]] as const;
 
 export const VOLUME_MAX = 2;
@@ -199,6 +201,8 @@ export const SETTING_ROWS: readonly SettingRow[] = [
   { label: "Video on screens", value: (s) => (s.videoScreens ? "on" : "off"), step: (s) => void (s.videoScreens = !s.videoScreens) },
   // Shown in the Input group, after the sensitivities.
   { label: "Raw mouse", value: (s) => (s.rawMouseRefused ? "not offered" : s.rawMouse ? "on" : "off"), step: (s) => void (s.rawMouse = !s.rawMouse) },
+  { label: "Ball trajectory", value: s => s.sportArc ? "on" : "off", step: s => { s.sportArc = !s.sportArc; } },
+  { label: "Ball aim assist", value: s => s.sportAssist ? "on" : "off", step: s => { s.sportAssist = !s.sportAssist; } },
 ];
 
 /** `/debug` in chat or the console: the debug bar on or off. Returns what the console says. */

@@ -1,11 +1,12 @@
 # Sound tools
 
-The game's sound effects, spoken lines and music are made by local audio models, then measured, picked by rule and
+Local audio models make most sound effects, spoken lines and music. Their takes are measured, picked by rule and
 cut into the asset folders by the scripts here. This folder is how a take is made and how it can be made again.
 
 **It is not part of the build.** `bun run build`, `bun run check` and the server never run anything here, and never
 need a GPU, Python or a model. The build reads only what this folder has already written into `assets/source`
-(`sounds.json` and the takes, installed from the `art` release). Everything after the model (cutting, levelling,
+(`sounds.json` and the takes, installed from the `art` release). For sports sounds the packer renders the tracked
+`foley.json` voices into short PCM takes during the build. Everything after the model (cutting, levelling,
 coding) is the repository's own code.
 
 You need this folder only to **make or remake sounds**, on a machine with an NVIDIA GPU (or an Apple Silicon Mac).

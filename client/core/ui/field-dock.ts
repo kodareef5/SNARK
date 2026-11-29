@@ -77,6 +77,7 @@ const OWN: Record<Exclude<DockPage, "emblem">, readonly Leaf[]> = {
  * The fan's families by touch: the moves first, which a keyboard has keys for, then the desktop's own. Three show at a
  * time, so the kit stands beside the moves and the whistles are a turn away.
  */
+const SPORT_MOVES = OWN.moves.map((l) => l.id === "reload" ? { ...l, label: "Change throw" } : l);
 const FAN: readonly Leaf[] = [page("moves", "Moves", "glyph-" + I_JUMP), OWN.actions[1]!, OWN.actions[0]!, OWN.actions[2]!];
 
 /** The desktop's hubs beside the hotbar, left then right, as leaves of the field menu or the action families. */
@@ -156,6 +157,7 @@ export class FieldDock implements Screen {
   }
 
   private leaves(p: DockPage, c: ScreenCtx): readonly Leaf[] {
+    if (p === "moves" && c.hud?.sportStyle) return SPORT_MOVES;
     if (p !== "emblem") return OWN[p];
     if (!this.menu) {
       const entries: (Leaf & DockEntry)[] = [RADIO];

@@ -5,6 +5,7 @@
 import { PI, TAU, clamp, detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { quatAxis, quatIdentity, quatMul, quatMulConj, quatNlerp, quatNormalize, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { Pose, blendPose, sampleClip, type Clip, type ClipSet } from "./clip.ts";
+import { poseSportArms } from "./sport-throw.ts";
 import { FlightJoints, footStart, gaitClip, gaitShares, playGaits, tickPhase, type Gait, type GaitClip } from "./gait.ts";
 import { B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_PROP_L, B_PROP_R, B_FOOT_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_CHEST, B_HAND_L, B_HAND_R, B_FINGERS_L, B_FOOT_L, B_HEAD, B_HIPS, B_LOWER_LEG_L, B_LOWER_LEG_R, B_NECK, B_SHOULDER_L, B_SHOULDER_R, B_SPINE, B_UPPER_CHEST, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES } from "./human.ts";
 import { Solved } from "./skeleton.ts";
@@ -91,7 +92,15 @@ const SIN_45 = 0.7071067811865476;
  * (protocol 11): held in bit 22 (CUE_HELD), a corpse in bit 23 (CUE_DEAD), its hurt stage in two bits from bit 24, a
  * corpse's decay stage in bits 26–27 (a living creature uses bit 26 for rivalry), and its pair's mating in three from bit 28.
  */
-export const CUE_BITS = 31;
+export const CUE_BITS = 32;
+const CUE_SPORT = 0x80000000;
+
+/** During a sports throw the hold bits select its grip and the inactive creature cue clock carries its release charge. */
+export function sportCue(cue: number, grip: number, power: number): number {
+  if (!grip && !(cue & CUE_SPORT)) return cue;
+  const clock = (cue & 14) === 0 ? (cue & ~0xff0) | ((grip ? power : 0) << 4) : cue;
+  return ((clock & ~CUE_SPORT) | (grip ? CUE_SPORT : 0)) >>> 0;
+}
 export const CUE_NONE = 0;
 export const CUE_STARTLE = 1;
 /** Landing from a fall or setting down from flight; knocked out, coming to the ground from its limp fall. */
@@ -220,6 +229,9 @@ export class AnimState {
   /** The act (shared/sim/weapon.ts) in the low three bits, then the hold (HOLD_*) in three. actionStart is the low byte of the act's first tick. */
   action = 0;
   actionStart = 0;
+  sportGrip = 0;
+  sportPower = 0;
+  sportRadius = 0.12;
   /** A swing that is a pick's blow. The word says so with the act no body has, ACT_PICK, in place of the swing's. */
   pick = false;
   /** A flying punch winding in empty hands, since actionStart (setWind). The word says so with ACT_PICK and HOLD_HANDS. */
@@ -309,7 +321,7 @@ export class AnimState {
         : this.mode === MODE_FLYER
         ? this.speed | ((this.bank & 15) << 4) | (ANIM_FLYING << 8) | ((this.climb & 3) << 10)
         : this.speed | (this.dir << 4) | (this.stance << 8) | (this.mode === MODE_SWIM ? 1 << 10 : 0) | (this.grounded ? 0 : 1 << 11);
-    const action = this.pick || this.wind ? (this.action & ~7) | ACT_PICK : this.action;
+    const action = this.sportGrip ? ((this.sportGrip - 1) << 3) | (this.action & 7) : this.pick || this.wind ? (this.action & ~7) | ACT_PICK : this.action;
     return (motion | ((this.pitch & 63) << ANIM_LOOK_SHIFT) | (action << ANIM_ACTION_SHIFT) | ((this.actionStart & 255) << (ANIM_ACTION_SHIFT + 6))) >>> 0;
   }
 
@@ -319,11 +331,13 @@ export class AnimState {
     const layer = this.layer === LAYER_NONE ? 0 : (this.layer << 12) | ((this.layerStart & 255) << 14);
     const condition = this.dead ? (this.decay & 3) << CUE_DECAY_SHIFT : (this.rivalry ? CUE_RIVALRY : 0) | (this.jet || this.glide || this.coast ? CUE_JET : 0);
     const lasting = (this.held ? CUE_HELD : 0) | (this.dead ? CUE_DEAD : 0) | ((this.hurt & 3) << CUE_HURT_SHIFT) | condition | ((this.mating & 7) << CUE_MATING_SHIFT);
-    return ((this.out ? CUE_OUT : 0) | cue | layer | lasting) >>> 0;
+    return sportCue(((this.out ? CUE_OUT : 0) | cue | layer | lasting) >>> 0, this.sportGrip, this.sportPower);
   }
 
   /** ACT_NONE stores a start of 0. `hold` may carry HOLD_PICK (poseHold in shared/sim/weapon.ts). */
-  setAction(act: number, hold: number, start: number): void {
+  setAction(act: number, hold: number, start: number, sportGrip = 0, sportPower = 0): void {
+    this.sportGrip = sportGrip; this.sportPower = sportPower;
+    if (sportGrip) hold = HOLD_THROW;
     this.action = (act & 7) | ((hold & 7) << 3);
     this.pick = act === ACT_SWING && (hold & HOLD_PICK) !== 0;
     this.wind = false;
@@ -406,6 +420,9 @@ export class AnimState {
     }
     this.pitch = animPitch(word);
     this.action = (word >>> ANIM_ACTION_SHIFT) & 63;
+    this.sportGrip = cue & CUE_SPORT ? (this.action >>> 3) + 1 : 0;
+    this.sportPower = this.sportGrip && this.cue === CUE_NONE ? (cue >>> 4) & 255 : 0;
+    if (this.sportGrip) this.action = (this.action & 7) | (HOLD_THROW << 3);
     const marked = (this.action & 7) === ACT_PICK;
     this.wind = marked && this.action >>> 3 === HOLD_HANDS;
     this.pick = marked && !this.wind;
@@ -1086,7 +1103,7 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
       blendPose(out, out, a, k, HANDS_FROM, HUMAN_BONES);
       raised = k;
     }
-  } else if (act === ACT_SWING && hold !== HOLD_CARRY) {
+  } else if (act === ACT_SWING && hold !== HOLD_CARRY && !st.sportGrip) {
     // Fists and tools strike by turns: a jab then a cross, one chop then the other.
     const odd = (st.actionStart & 1) !== 0;
     const clip =
@@ -1150,6 +1167,7 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
   if (st.jet && st.jetMode === JET_FIST && hold === HOLD_HANDS) jetPunch(out, st, e, pitch);
   else if (st.wind && !st.grounded && hold === HOLD_HANDS) windPunch(out, st, tick, pitch);
   else if (!st.grounded && hold === HOLD_HANDS && (st.coast || (st.jet && st.jetMode === JET_BOOST))) flightArms(out, st, pitch);
+  if (st.sportGrip && hold === HOLD_THROW && !st.emote && st.mode === MODE_WALK && st.stance !== STANCE_PRONE) poseSportArms(out, st, tick);
   // Reeling from a blow, last, over whatever it was doing.
   if (lieAt >= 0) lieStep(out, lieAt, travel);
   else if (st.react !== 0) reactPose(out, st.react, tick, travel, st.facing);

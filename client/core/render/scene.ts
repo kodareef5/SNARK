@@ -526,7 +526,7 @@ export class Scene {
   private readonly hideVehicleContact = (id: number) => this.souled!.hidden.has(id, this.now) || this.characters.formingVehicle(id);
   /** What contact reads of the registry: bodies' sizes and vehicles' (contact.ts). */
   private readonly parkedContacts: ParkedContacts;
-  private readonly sizes: Pick<Registry, "bodyRadius" | "bodyHeight" | "vehicle">;
+  private readonly sizes: Pick<Registry, "bodyRadius" | "bodyHeight" | "vehicle" | "sportItem" | "sportBall">;
   private readonly seatTurn = new Float64Array(MAX_VIEW * 9);
   /**
    * The bodies in view this frame: which remote entity each is, its place (x, y, z, yaw), whether it gets only one bone,
@@ -1371,6 +1371,12 @@ export class Scene {
         const z = remote.z[i]! - cam.z;
         if (!cam.boxVisible(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1)) continue;
         st.unpack(remote.anim[i]!);
+        const sport = this.sizes.sportBall[this.sizes.sportItem[kind]!];
+        if (sport) {
+          const heading = st.pitch * Math.PI / PITCH_STEPS;
+          ch.loose(p, this.meshOfKind[kind]!, x, y + sport.radius, z, Math.cos(heading), 0, -Math.sin(heading), 1, 1, 0, remote.yaw[i]!);
+          continue;
+        }
         const pitch = (st.pitch / PITCH_STEPS) * (Math.PI / 2);
         const level = Math.cos(pitch);
         const lies = flying ? this.dropped.item(kind, remote.gear, i * GEAR_COUNT) : 0;

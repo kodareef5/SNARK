@@ -250,7 +250,7 @@ function forearmGrip(b: PoseBuilder, side: Side, lower: number, hand: number): v
 }
 
 /** The collarbone follows a grip just far enough for the upper arm and forearm to reach it. */
-function reachShoulder(b: PoseBuilder, shoulder: number, upper: number, x: number, y: number, z: number, reach: number): void {
+export function reachShoulder(b: PoseBuilder, shoulder: number, upper: number, x: number, y: number, z: number, reach: number): void {
   const start = b.joint(shoulder), end = b.joint(upper);
   const dx = x - start[0], dy = y - start[1], dz = z - start[2];
   const d = Math.sqrt(dx * dx + dy * dy + dz * dz), length = between(b.rest, shoulder, upper);
