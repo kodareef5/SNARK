@@ -47,13 +47,8 @@ import { Riding } from "./riding.ts";
 import { Urban } from "./urban.ts";
 import { VehicleClaims } from "./vehicle-claims.ts";
 import { foundVehicle, vehiclePlaceFree, VehicleService, VEHICLE_ORIGIN, type VehicleStart } from "./vehicle-service.ts";
-import { vehicleRotation } from "../shared/sim/vehicle-frame.ts";
-import { carShapes } from "../shared/world/vehicle-shapes.ts";
-import { StaticVehicleSolids } from "../shared/world/vehicle-solid.ts";
 import { isAircraft, isBoatVehicle, isJetVehicle, isSkateboard, isRotorVehicle, isWheelVehicle } from "../shared/sim/vehicle.ts";
-import { jetRestY } from "../shared/world/jet.ts";
-import { boatRestY } from "../shared/sim/boat.ts";
-import { groundUnder } from "../shared/world/collide.ts";
+import { vehicleRestFrame, vehicleRestY, type VehicleRestFrame } from "./vehicle-ball-place.ts";
 import { VehicleContacts } from "./vehicle-contacts.ts";
 import { Entangle } from "./entangle.ts";
 import { Breeding } from "./breeding.ts";
@@ -173,7 +168,7 @@ import { parseMap, type MapFile, type MapVehicle } from "../shared/world/mapfile
 import { Tactical } from "./tactical.ts";
 import type { ClipSet } from "../shared/anim/clip.ts";
 import { defaultLook } from "../shared/anim/look.ts";
-import { F_ALIVE, GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../shared/sim/entities.ts";
+import { F_ALIVE, F_GROUNDED, GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../shared/sim/entities.ts";
 import { ARMOR_SLOTS, FLAG_ON, WARDROBE_SLOTS } from "../shared/sim/items.ts";
 import { hairRate } from "../shared/people/hair.ts";
 import { Relook } from "./people/look.ts";
@@ -715,15 +710,27 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (e >= 0 && persistence) persistence.attach(records.byPid.get(world.ents.pid[e]!)!, e);
     return e;
   };
-  const parkingSolids = new StaticVehicleSolids(world);
+  const restVehicle = (e: number, frame: VehicleRestFrame): void => {
+    const ents = world.ents, v = ents.vrow[e]!, def = reg.vehicle[ents.kind[e]!]!;
+    const { x, y, z, yaw } = frame;
+    ents.yaw[e] = Math.round(yaw / (2 * Math.PI) * 65536) & 65535;
+    ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
+    ents.vehicleYawRate[v] = ents.vehiclePitchRate[v] = ents.vehicleRollRate[v] = 0;
+    ents.steering[v] = 0;
+    ents.vehicleGroundPitch[v] = ents.vehicleGroundRoll[v] = ents.vehicleRideOffset[v] = ents.vehicleRideVelocity[v] = 0;
+    ents.vehicleEngineOn[v] = ents.vehicleCollective[v] = ents.vehicleRotorRpm[v] = ents.vehicleShiftTime[v] = 0;
+    ents.vehicleRpm[v] = isWheelVehicle(def) ? def.spec.drivetrain?.idleRpm ?? 0 : 0;
+    ents.vehicleGear[v] = isJetVehicle(def) ? 1 : 0;
+    ents.flags[e] = isBoatVehicle(def) ? ents.flags[e]! & ~F_GROUNDED : ents.flags[e]! | F_GROUNDED;
+    ents.vehicleYaw[v] = yaw; ents.vehiclePitch[v] = frame.pitch; ents.vehicleRoll[v] = frame.roll;
+    ents.vehicleQx[v] = frame.qx; ents.vehicleQy[v] = frame.qy; ents.vehicleQz[v] = frame.qz; ents.vehicleQw[v] = frame.qw;
+    if (ents.y[e] !== y) ents.setPosition(e, x, y, z);
+  };
   const parkVehicle = (id: string, x: number, z: number, ownerTeam: number, yaw: number, why: string, start: VehicleStart = {}): number => {
     const kind = reg.index.get(id);
     if (kind === undefined || !reg.vehicle[kind] || !Number.isSafeInteger(ownerTeam) || ownerTeam < 0 || !Number.isFinite(yaw)) return -1;
     const def = reg.vehicle[kind]!;
-    // A jet stands where its three wheels find the ground.
-    const y = start.y ?? (isBoatVehicle(def) ? boatRestY(def.spec, world.hf.waterAt(x, z))
-      : isJetVehicle(def) ? jetRestY(world, x, z, yaw, groundUnder(world.hf, x, z, def.spec.halfWidth) + 2, 8, def)
-      : groundUnder(world.hf, x, z, def.spec.halfWidth));
+    const y = start.y ?? vehicleRestY(world, def, x, z, yaw);
     if (!Number.isFinite(y) || [start.hull, start.engine, start.rotor, start.fuel].some(n => n !== undefined && (!Number.isFinite(n) || n < 0 || n > 1))) return -1;
     if (start.airborne && isRotorVehicle(def)) { if (!helicopterAirspace(world, x, y, z, yaw, def)) return -1; }
     else if ((isAircraft(def) || isBoatVehicle(def)) && !vehiclePlaceFree(world, x, y, z, yaw, def)) return -1;
@@ -736,35 +743,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // Registered once turned, so the parked state it saves at once has its yaw.
     urban.register(e);
     const ents = world.ents, v = ents.vrow[e]!;
-    ents.vehicleYaw[v] = Math.fround(yaw);
-    ents.vehicleQy[v] = Math.fround(Math.sin(yaw / 2)); ents.vehicleQw[v] = Math.fround(Math.cos(yaw / 2));
-    if (isWheelVehicle(def) && start.y === undefined) {
-      // Fit the ground under the authored axles. The chassis origin can be off-centre between them.
-      const sn = Math.sin(yaw), cs = Math.cos(yaw);
-      const height = (side: number, along: number) => world.hf.heightAt(x + cs * side + sn * along, z - sn * side + cs * along);
-      const spec = def.spec, axles = spec.axles ?? [{ z: spec.wheelbase / 2, track: spec.track }, { z: -spec.wheelbase / 2, track: spec.track }];
-      const tyres = axles.map(a => ({ ...a, left: height(-a.track / 2, a.z), right: height(a.track / 2, a.z) }));
-      const front = tyres[0]!, rear = tyres.at(-1)!;
-      const along = (front.left + front.right - rear.left - rear.right) / (2 * (front.z - rear.z));
-      const cross = tyres.reduce((sum, a) => sum + (a.right - a.left) / a.track, 0) / tyres.length;
-      const placedY = (front.left + front.right) / 2 - front.z * along;
-      const normal = 1 / Math.hypot(cross, along, 1), travel = spec.suspensionTravel ?? .18;
-      const onPlane = tyres.every(a => {
-        const centre = placedY + a.z * along, rise = cross * a.track / 2;
-        return Math.max(Math.abs(a.left - centre + rise), Math.abs(a.right - centre - rise)) * 4 < travel;
-      });
-      if (normal < 1 && normal >= spec.minGroundNormal && onPlane && Math.abs(placedY - y) < travel) {
-        const roll = Math.atan(cross), pitch = Math.asin(along * normal);
-        const q = new Float64Array(4);
-        vehicleRotation({ x, y, z, yaw, pitch, roll }, q);
-        const frame = { x, y: placedY, z, qx: q[0]!, qy: q[1]!, qz: q[2]!, qw: q[3]! };
-        if (!parkingSolids.blocked(frame, frame, carShapes(def.spec), undefined, false, 0)) {
-          ents.vehicleQx[v] = frame.qx; ents.vehicleQy[v] = frame.qy; ents.vehicleQz[v] = frame.qz; ents.vehicleQw[v] = frame.qw;
-          ents.vehiclePitch[v] = pitch; ents.vehicleRoll[v] = roll;
-          ents.setPosition(e, x, placedY, z);
-        }
-      }
-    }
+    restVehicle(e, vehicleRestFrame(world, def, ents.x[e]!, ents.y[e]!, ents.z[e]!, yaw, start.y === undefined));
     ents.fuel[v] = Math.fround((start.fuel ?? 1) * def.spec.fuelCapacity);
     ents.vehicleEngineCondition[v] = start.engine ?? 1; ents.vehicleRotorCondition[v] = start.rotor ?? 1;
     ents.vehicleHullCondition[v] = Math.max(.01, start.hull ?? 1); ents.vehicleFlooding[v] = 0;
@@ -950,7 +929,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const t = combat.fields.table, e = records.entOf.get(rec.pid);
     return t.safe > 0 && e !== undefined && t.safeAt(world.ents.x[e]!, world.ents.y[e]! + world.reg.bodyHeight[world.ents.kind[e]!]! * 0.5, world.ents.z[e]!, world.tick);
   };
-  const urban = new Urban({ world, game, records, items, creatures, rules, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec), damage: (rec, points, by) => survival.hurt(rec, points, by), collisionDamage: (rec, points, by) => (safeIn(rec) ? 0 : combat.vehicleHurt(rec, points, by)),
+  const ballSick = reg.index.get("core:ball_sick") ?? 0;
+  const urban = new Urban({ world, game, records, items, creatures, rules, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec),
+    disabled: car => ballSick !== 0 && buffs.has(car, ballSick),
+    damage: (rec, points, by) => survival.hurt(rec, points * (reg.vehicle[rec.kind] ? buffs.takenOf(rec) : 1), by),
+    collisionDamage: (rec, points, by) => safeIn(rec) ? 0 : combat.vehicleHurt(rec, points * buffs.takenOf(rec), by),
     settleClaim: car => claims.settle(car),
     claim: (actor, car, victim) => claims.claim(actor, car, victim),
     mayDisplaceRider: (by, vehicle, rider) => combat.vehicleDisplaces(by, vehicle, rider),
@@ -1032,6 +1015,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const eggs = new Eggs({ world, game, records, items, rules, deadlines, creatures, breeding, place: (rec) => death.place(rec) });
   const balls = new Balls({
     world, game, records, items, rules, creatures, survival, buffs, taming, breeding, tribes, riding, carry, death, containers,
+    claims, urban, vehicles, hitches,
+    freight: pid => airSupport.engaged(pid),
+    park: (e, frame) => {
+      restVehicle(e, frame);
+      urban.initialized(e);
+    },
     detach: (rec, e) => {
       const ents = world.ents;
       rec.x = ents.x[e]!;
@@ -1043,10 +1032,16 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     },
     attach: (rec, e) => {
       persistence?.attach(rec, e);
+      if (reg.vehicle[rec.kind]) urban.register(e);
       // What its body's load makes of it is worked out at the next tick, as it is for every body a load brings back.
       inventoryChanged.add(rec);
     },
-    release: (rec) => {
+    release: (rec, e) => {
+      if (reg.vehicle[rec.kind]) {
+        urban.changed(e);
+        urban.retire(rec.pid);
+        return;
+      }
       impale.release(rec.pid);
       carry.release(rec.pid);
       creatureTraits.remove(rec);
@@ -2541,6 +2536,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }
 
   function refreshBody(rec: EntityRecord): void {
+    if (rec.stored !== 0) return;
     survival.init(rec);
     const e = records.entOf.get(rec.pid);
     if (e === undefined || reg.defs[rec.kind]?.type !== "species") return;

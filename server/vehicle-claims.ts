@@ -45,6 +45,15 @@ export class VehicleClaims {
     return minutes > 0 && (car.stored || this.ctx.world.tick) - car.claim.taken < minutes * 60 * TICK_RATE;
   }
 
+  release(car: EntityRecord, team: number): void {
+    const { records, world } = this.ctx;
+    car.team = team;
+    car.claim = car.claim?.driven ? { driven: car.claim.driven, taken: 0, from: 0 } : null;
+    const e = records.entOf.get(car.pid);
+    if (e !== undefined) world.ents.setTeam(e, team);
+    records.dirty.add(car.pid);
+  }
+
   /** A vehicle taken at the wheel or by its hitch keeps the first robbed tribe in its hot chain. */
   transfer(car: EntityRecord, team: number, was = car.team, driven = 0): void {
     let taken = car.claim?.taken ?? 0, from = car.claim?.from ?? 0;

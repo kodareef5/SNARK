@@ -379,6 +379,13 @@ export class AirSupport {
   /** Records moved by this service rather than stepped by the vehicle system: trailers in a carrier's clamps. */
   carries(pid: number): boolean { return this.carried.has(pid); }
 
+  engaged(pid: number): boolean {
+    if (this.carries(pid)) return true;
+    for (const rack of this.racks.values()) if (rack.pid === pid) return true;
+    for (const order of this.calls.values()) if (order.loaded && (order.carrier === pid || order.rig === pid)) return true;
+    return false;
+  }
+
   /** Doors this service holds open: rack panels, landing legs up on a fifth wheel, and an empty carrier's clamps. */
   *doors(): Iterable<[number, number]> {
     for (const rack of this.racks.values()) {

@@ -1,10 +1,7 @@
-// A soul ball keeps a tame, saddle and all, as ARK's cryopod does (planning/workstreams/soul-ball.md). A click with an
-// empty ball in hand keeps the tribe's tame the survivor looks at: its body leaves the world, its record stays with its
-// time stood still (EntityRecord.stored), and the ball becomes a full one that stands for that record (Inventory.ref), as
-// a fertilised egg taken up stands for its young (server/eggs.ts). A click with a full ball looses the tame where the
-// survivor looks. A full ball's spoil clock is its charge: run out, or the ball lost any other way, the tame is gone too.
+// A soul ball holds one creature or vehicle by its record. Its clocks stop until a survivor lets it out.
 
 import { rebaseTicks } from "./persist/codec.ts";
+import { TAU } from "../shared/math/scalar.ts";
 import { CUE_LAND } from "../shared/anim/pose.ts";
 import { EVENT_BALL, OWN_KEPT, S_EVENT } from "../shared/net/protocol.ts";
 import { BALL_RELEASE, BALL_SHUT, KEEP_REACH, LOOSE_REACH } from "../shared/sim/balls.ts";
@@ -30,6 +27,11 @@ import type { Rules } from "./settings/rules.ts";
 import type { Survival } from "./survival.ts";
 import type { Taming } from "./taming.ts";
 import type { Tribes } from "./tribes.ts";
+import type { Hitches } from "./hitches.ts";
+import type { Urban } from "./urban.ts";
+import { vehicleBallAim, vehicleBallPlace, type VehicleRestFrame } from "./vehicle-ball-place.ts";
+import type { VehicleClaims } from "./vehicle-claims.ts";
+import type { VehicleService } from "./vehicle-service.ts";
 import type { ServerWorld } from "./world.ts";
 
 
@@ -44,22 +46,29 @@ const STORE_RESERVE = 256;
 export const BALL_LANDS = BALL_SHUT - 2 - BALL_RELEASE;
 
 /** Why a ball did nothing, told to the survivor who clicked. */
-const NOT_A_TAME = "Only one of your tribe's tamed creatures goes into a soul ball.";
+const NOT_A_TAME = "Only your tribe's tamed creatures and vehicles go into a soul ball.";
 const NOT_YOURS = "That creature is not your tribe's.";
 const NOT_AWAKE = "It must be awake to go into a soul ball.";
 const RIDDEN = "Nobody may be on it.";
 const IN_ARMS = "Set it down first.";
 const SICK = "It is ball sick, and cannot be kept again until that has passed.";
-const NOTHING = "Look at one of your tribe's creatures, close by.";
+const NOTHING = "Look at one of your tribe's creatures or vehicles, close by.";
 const NO_ROOM = "There is no room for it there.";
 const NO_BODY = "The world has no room for another creature now.";
+const NO_VEHICLE_BODY = "The world has no room for another vehicle now.";
+const NO_BALL = "This vehicle cannot go into a soul ball.";
+const UNCLAIMED = "Drive it first so it belongs to your tribe.";
+const OTHER_VEHICLE = "That vehicle is not your tribe's.";
+const HOT = "This vehicle is still hot.";
+const BUSY = "Someone is in the vehicle or using its door.";
+const MOVING = "Stop the vehicle first.";
+const HITCHED = "Unhitch the trailer first.";
+const FREIGHT = "Finish the freight operation first.";
+const SEATED = "Get out of your seat first.";
 const CARGO = "What it carried lies in a bag where it stood.";
 const NOT_A_BALL = "That is not a soul ball to do that with.";
 
-/**
- * Sends the tames kept in the soul balls of `inv` (OWN_KEPT), whole, if it holds one or `told` says the session was last
- * told of one. Returns whether it holds one now. Call after the box's slots are sent.
- */
+/** OWN_KEPT follows the inventory slots and clears the last list when the final full ball leaves. */
 export function sendKept(game: GameServer, records: Records, c: Client, box: number, inv: Inventory, told: boolean): boolean {
   const reg = game.world.reg;
   const slots: number[] = [];
@@ -69,11 +78,11 @@ export function sendKept(game: GameServer, records: Records, c: Client, box: num
   w.bits(box, 1);
   w.varint(slots.length);
   for (const s of slots) {
-    const tame = records.byPid.get(inv.refOf(s))!;
+    const kept = records.byPid.get(inv.refOf(s))!;
     w.varint(s);
-    w.u16(tame.kind);
-    w.u16(tame.genome ? tame.genome.level : 1);
-    w.string(tame.name);
+    w.u16(kept.kind);
+    w.u16(kept.genome?.level ?? 1);
+    w.string(kept.name);
   }
   game.endOwn(c);
   return slots.length > 0;
@@ -95,12 +104,18 @@ export interface BallsContext {
   readonly carry: Carry;
   readonly death: Death;
   readonly containers: Containers;
+  readonly claims: VehicleClaims;
+  readonly urban: Urban;
+  readonly vehicles: VehicleService;
+  readonly hitches: Hitches;
+  freight(pid: number): boolean;
+  park(e: number, frame: VehicleRestFrame): void;
   /** The record takes its body's place and facing, and is parted from it (Persistence.detach, or the same without a save). */
   detach(rec: EntityRecord, e: number): void;
   /** The record is told its new body (Persistence.attach). */
   attach(rec: EntityRecord, e: number): void;
   /** Every hold on a body that is about to leave the world is let go: arms, jaws, a bola. */
-  release(rec: EntityRecord): void;
+  release(rec: EntityRecord, e: number): void;
   /** What a body's stats and load make of it is worked out again (the host's refreshBody). */
   refresh(rec: EntityRecord): void;
   notice(pid: number, text: string): void;
@@ -146,14 +161,32 @@ export class Balls {
     else if (reg.ballEmpty[item] !== 0) this.loose(c, me, slot);
   }
 
-  /** Why the creature with body `e` may not be kept by `me` in the ball in `slot`, or "" if it may. */
+  /** An empty refusal admits the body to the ball. */
   refusal(me: EntityRecord, e: number, slot: number): string {
     const { world, records, tribes, riding, carry, buffs } = this.ctx;
     const ents = world.ents;
     const reg = world.reg;
     if (e < 0 || (ents.flags[e]! & (F_ALIVE | F_PROP)) !== F_ALIVE) return NOTHING;
     const rec = records.byPid.get(ents.pid[e]!);
-    if (!rec || records.entOf.get(rec.pid) !== e || rec.keyHash !== null || rec.egg !== null || rec.dead || reg.defs[rec.kind]?.type !== "species" || reg.vehicle[rec.kind]) return NOT_A_TAME;
+    if (!rec || records.entOf.get(rec.pid) !== e || rec.dead) return NOT_A_TAME;
+    const vehicle = reg.vehicle[rec.kind];
+    if (vehicle) {
+      const { claims, urban, vehicles, hitches } = this.ctx;
+      if (vehicle.noBall) return NO_BALL;
+      claims.settle(rec);
+      if (rec.team === 0) return UNCLAIMED;
+      if (!tribes.may(me, rec.team)) return OTHER_VEHICLE;
+      if (this.sick && buffs.has(rec, this.sick)) return SICK;
+      if (claims.hot(rec)) return HOT;
+      if (urban.busy(e)) return BUSY;
+      if (!vehicles.stopped(e)) return MOVING;
+      if (hitches.tractorPid(rec.pid) || hitches.trailerPid(rec.pid)) return HITCHED;
+      if (this.ctx.freight(rec.pid)) return FREIGHT;
+      const actor = records.entOf.get(me.pid);
+      if (actor !== undefined && ents.seat[actor] !== 0) return SEATED;
+      return "";
+    }
+    if (rec.keyHash !== null || rec.egg !== null || reg.defs[rec.kind]?.type !== "species") return NOT_A_TAME;
     if (rec.team === 0) return NOT_A_TAME;
     if (!tribes.may(me, rec.team)) return NOT_YOURS;
     // The sickness knocks it out, and is the reason to give of the two.
@@ -190,12 +223,7 @@ export class Balls {
     return "";
   }
 
-  /**
-   * The body `e` of tame `rec` leaves the world as it goes into a ball, all within one tick, and its record stays with its
-   * time stood still. Nothing holds it and nobody has it open as it goes. What it carried is left in a bag where it stood,
-   * and true is returned then. Its saddle is on its record, and goes with it. The caller names it in a ball, or deletes it.
-   * `by` is the handle of the body that threw the ball, 0 for none.
-   */
+  /** The caller keeps the record. A true result means its cargo dropped in a bag. */
   stow(rec: EntityRecord, e: number, by = 0): boolean {
     const { world, game, survival, breeding, death, containers } = this.ctx;
     const ents = world.ents;
@@ -203,20 +231,23 @@ export class Balls {
     const x = ents.x[e]!;
     const y = ents.y[e]!;
     const z = ents.z[e]!;
-    this.ctx.release(rec);
+    this.ctx.release(rec, e);
     for (const other of game.clients) if (other?.active && other.open === rec.pid) containers.close(other);
     const cargo = death.dropAll(rec, x, y, z) !== null;
     // Its time stops here: every clock it has is as of this tick, and nothing of it is due while it is kept.
     const tick = Math.max(1, world.tick);
     rec.vitals?.rebase(tick);
     rec.vitalsDue = 0;
-    rec.mealDue = 0;
-    rec.growDue = 0;
-    breeding.kept(rec);
+    const vehicle = world.reg.vehicle[rec.kind];
+    if (!vehicle) {
+      rec.mealDue = 0;
+      rec.growDue = 0;
+      breeding.kept(rec);
+    }
     this.ctx.detach(rec, e);
     this.ctx.creatures.remove(e);
     survival.forget(rec.pid);
-    rec.flying = false;
+    if (!vehicle) rec.flying = false;
     rec.stored = tick;
     this.ctx.records.dirty.add(rec.pid);
     this.show(true, false, by, body, rec.kind, x, y, z);
@@ -237,6 +268,14 @@ export class Balls {
     const oz = ents.z[e]!;
     lookDirection(c.heldYaw, c.heldPitch, this.dir);
     const [dx, dy, dz] = this.dir as [number, number, number];
+    const vehicle = rec && reg.vehicle[rec.kind];
+    if (vehicle) {
+      const yaw = c.heldYaw & 0xffff;
+      const at = vehicleBallAim(world, vehicle, ox, oy, oz, dx, dy, dz, yaw * TAU / 65536);
+      const why = at ? this.looseAt(me, slot, at.x, at.y, at.z, yaw) : NO_ROOM;
+      if (why) this.ctx.notice(me.pid, why);
+      return;
+    }
     const r = p ? p.radius : 0.5;
     const hit = castWorld(world, ox, oy, oz, dx, dy, dz, LOOSE_REACH);
     // Short of what the look meets by the body's radius, so it does not start inside a wall.
@@ -271,23 +310,31 @@ export class Balls {
       this.mended++;
       return "";
     }
-    const limit = taming.full(me.team);
-    if (limit !== "") return limit;
-    if (ents.room < STORE_RESERVE) return NO_BODY;
-    const p = reg.tamedMove[rec.kind] ?? reg.move[rec.kind];
-    if (!p || !freePlace(world, x, y, z, p.radius, p.height, me.team, p.stepUp, p.slopeCos) || Math.hypot(freeAt.x - x, freeAt.z - z) > LOOSE_NEAR) return NO_ROOM;
-    // Never let loose across a shell that bars the one letting it go.
+    const vehicle = reg.vehicle[rec.kind];
+    if (!vehicle) {
+      const limit = taming.full(me.team);
+      if (limit) return limit;
+    }
+    if (ents.room < STORE_RESERVE) return vehicle ? NO_VEHICLE_BODY : NO_BODY;
     const body = records.entOf.get(me.pid) ?? -1;
-    if (body >= 0 && reachBarredTo(world, body, ents.x[body]!, ents.y[body]! + 1, ents.z[body]!, freeAt.x, freeAt.y + p.height * 0.5, freeAt.z)) return NO_ROOM;
+    if (vehicle && !this.ctx.urban.canRegister(rec.pid)) return NO_VEHICLE_BODY;
+    const frame = vehicle ? vehicleBallPlace(world, body, vehicle, x, y, z, yaw * TAU / 65536) : null;
+    if (vehicle && !frame) return NO_ROOM;
+    if (!vehicle) {
+      const p = reg.tamedMove[rec.kind] ?? reg.move[rec.kind];
+      if (!p || !freePlace(world, x, y, z, p.radius, p.height, me.team, p.stepUp, p.slopeCos) || Math.hypot(freeAt.x - x, freeAt.z - z) > LOOSE_NEAR) return NO_ROOM;
+      if (body >= 0 && reachBarredTo(world, body, ents.x[body]!, ents.y[body]! + 1, ents.z[body]!, freeAt.x, freeAt.y + p.height * 0.5, freeAt.z)) return NO_ROOM;
+    }
+    const at = frame ?? freeAt;
     // Its clocks go on from where they stopped.
     const tick = world.tick;
     const away = tick - rec.stored;
     const was = { x: rec.x, y: rec.y, z: rec.z, yaw: rec.yaw };
     rebaseTicks(rec, away);
     rec.stored = 0;
-    rec.x = freeAt.x;
-    rec.y = freeAt.y;
-    rec.z = freeAt.z;
+    rec.x = at.x;
+    rec.y = at.y;
+    rec.z = at.z;
     rec.yaw = yaw;
     // One with no vitals has never had a body: it was made kept (server/loadout/tame.ts).
     const unborn = !rec.vitals;
@@ -300,40 +347,43 @@ export class Balls {
       rec.y = was.y;
       rec.z = was.z;
       rec.yaw = was.yaw;
-      return NO_BODY;
+      return vehicle ? NO_VEHICLE_BODY : NO_BODY;
     }
     this.ctx.attach(rec, e);
+    if (frame) this.ctx.park(e, frame);
     // The ball is empty again, and stands for nothing.
     inv.setRef(slot, 0);
     items.turn(me, slot, empty);
     // Whoever looses it has it, as ARK gives a released creature to its releaser.
-    if (rec.team !== me.team) {
+    if (vehicle) this.ctx.claims.release(rec, me.team);
+    else if (rec.team !== me.team) {
       rec.team = me.team;
       rec.follow = 0;
       ents.setTeam(e, rec.team);
     }
     records.dirty.add(rec.pid);
     buffs.restore(rec, false);
-    breeding.loosed(rec);
-    taming.meal(rec);
+    if (!vehicle) {
+      breeding.loosed(rec);
+      taming.meal(rec);
+    }
     this.ctx.refresh(rec);
     // Its first body comes out rested: a new body has 100 stamina whatever its most.
-    if (unborn) ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
+    if (!vehicle && unborn) ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
     this.loosed++;
-    // ARK's cryo sickness: loosed within the survivor's wait after the last, it is knocked out and takes ten times the harm.
-    // It is always so on PvP, and on PvE only where the server says (EnableCryoSicknessPVE).
+    // A chilled survivor passes sickness to the next body released.
     let sick = false;
     if (this.chill !== 0 && this.sick !== 0 && (!rules.on("serverPVE") || rules.on("EnableCryoSicknessPVE"))) {
       if (buffs.has(me, this.chill)) {
         buffs.give(rec, this.sick, me.pid);
-        survival.add(rec, V_TORPOR, 1e9);
+        if (!vehicle) survival.add(rec, V_TORPOR, 1e9);
         this.sickened++;
         sick = true;
       }
       buffs.give(me, this.chill, me.pid);
     }
     this.show(false, sick, this.handle(me), ents.handleOf(e), rec.kind, rec.x, rec.y, rec.z);
-    if (!sick && world.anims[rec.kind]?.land) this.landing.push({ pid: rec.pid, e, at: tick + BALL_LANDS });
+    if (!vehicle && !sick && world.anims[rec.kind]?.land) this.landing.push({ pid: rec.pid, e, at: tick + BALL_LANDS });
     return "";
   }
 
@@ -393,7 +443,8 @@ export class Balls {
     const rec = records.byPid.get(ref);
     if (!rec || rec.stored === 0) return;
     const def = world.reg.defs[rec.kind];
-    const what = rec.name !== "" ? rec.name : def ? ((def as { label?: string }).label ?? def.id.slice(def.id.indexOf(":") + 1)) : "tame";
+    const kind = def?.id.split(":").pop()?.replaceAll("_", " ");
+    const what = rec.name || (def as { label?: string } | undefined)?.label || kind || "The creature";
     if (rec.inv) items.burnAll(rec);
     buffs.died(rec);
     survival.forget(rec.pid);
@@ -403,12 +454,7 @@ export class Balls {
     if (team !== 0) this.ctx.tell(team, `${what} was lost with the soul ball that held it.`);
   }
 
-  /**
-   * Call after a load, once every body is back and before anything else resumes. Each full ball must name one kept tame
-   * that no other names, and each kept tame must be named by a ball. A ball that names none becomes an empty one. A kept
-   * tame no ball names is set back in the world where it was kept, since nothing else could ever loose it: it is then a
-   * tame with a body, whose meals, growth and buffs the modules that resume after this take up as they do any other's.
-   */
+  /** Each full ball must name one kept record. An orphan returns where it was kept. */
   resume(): void {
     const { world, records, items, creatures } = this.ctx;
     const reg = world.reg;
@@ -432,13 +478,20 @@ export class Balls {
     }
     for (const rec of [...records.byPid.values()]) {
       if (rec.stored === 0 || named.has(rec.pid)) continue;
+      const vehicle = reg.vehicle[rec.kind];
+      const live = records.entOf.get(rec.pid);
+      if (vehicle && (!this.ctx.urban.canRegister(rec.pid) || (live === undefined && world.ents.room === 0))) continue;
       const p = reg.tamedMove[rec.kind] ?? reg.move[rec.kind];
       rebaseTicks(rec, Math.max(0, world.tick - rec.stored));
       rec.stored = 0;
       records.dirty.add(rec.pid);
       this.mended++;
-      if (records.entOf.has(rec.pid) || !p) continue;
-      if (freePlace(world, rec.x, rec.y, rec.z, p.radius, p.height, rec.team, p.stepUp, p.slopeCos)) {
+      if (live !== undefined) {
+        if (vehicle) this.ctx.attach(rec, live);
+        continue;
+      }
+      if (!vehicle && !p) continue;
+      if (!vehicle && p && freePlace(world, rec.x, rec.y, rec.z, p.radius, p.height, rec.team, p.stepUp, p.slopeCos)) {
         rec.x = freeAt.x;
         rec.y = freeAt.y;
         rec.z = freeAt.z;

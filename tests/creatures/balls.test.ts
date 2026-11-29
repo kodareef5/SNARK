@@ -151,7 +151,7 @@ test("a saddled tame is kept in a ball and loosed the same: one record, in the w
   expect(h.host.taming.count(me.team).ours).toBe(counted);
   expect(ada.inventory!.item[slot]).toBe(BALL);
   // The ball holds nothing now, her client knows, and the tame was seen to come out where it stands.
-  expect([ada.kept[0].size, ballInfo(reg, BALL, undefined, 0, h.world.tick)]).toEqual([0, "soul ball, empty: click one of your tribe's tames to keep it"]);
+  expect([ada.kept[0].size, ballInfo(reg, BALL, undefined, 0, h.world.tick)]).toEqual([0, "empty soul ball. Click one of your tribe's tames or vehicles to keep it"]);
   const came = ada.events.filter((ev) => ev.kind === EVENT_BALL);
   expect(came.map((ev) => [ev.kill, ev.sick, ev.thrower, ev.tame, ev.item])).toEqual([[false, false, h.world.ents.handleOf(h.ent(ada)), h.world.ents.handleOf(body), rec.kind]]);
   expect(Math.hypot(came[0]!.x - ents.x[body]!, came[0]!.z - ents.z[body]!)).toBeLessThan(1.5);
@@ -165,7 +165,7 @@ test("a ball's charge in words: whole units rounded down, and held at full in a 
   expect([chargeWords(CHARGED, 5), chargeWords(5 + D, 5)]).toEqual(["held at full charge", "30 days left"]);
   // A tame without a name is called by its species, and a ball whose tame the client was not told of still says its charge.
   const raptor = id("raptor");
-  expect([keptName(reg, { kind: raptor, level: 3, name: "" }), ballInfo(reg, FULL, { kind: raptor, level: 3, name: "" }, CHARGED, 0), ballInfo(reg, FULL, undefined, 1000 + 3 * 86400 * TICK_RATE, 1000)]).toEqual(["the raptor", "soul ball holds raptor, level 3; held at full charge", "soul ball holds a tame; 3 days left"]);
+  expect([keptName(reg, { kind: raptor, level: 3, name: "" }), ballInfo(reg, FULL, { kind: raptor, level: 3, name: "" }, CHARGED, 0), ballInfo(reg, FULL, undefined, 1000 + 3 * 86400 * TICK_RATE, 1000)]).toEqual(["the raptor", "soul ball holds raptor, level 3; held at full charge", "full soul ball. 3 days left"]);
 });
 
 test("what it carries drops in a bag where it stood, and she is told", () => {
@@ -243,7 +243,7 @@ test("a ball does nothing to what is not hers to keep, and says why", () => {
   pilot.pitch = 1.2;
   h.run(200);
   click(h, pilot);
-  expect(notices(ada, from)).toEqual(["Look at one of your tribe's creatures, close by."]);
+  expect(notices(ada, from)).toEqual(["Look at one of your tribe's creatures or vehicles, close by."]);
   unchanged();
   // A wild one.
   const wild = h.host.spawnCreature("core:raptor", at.x, at.z + 3, 5);
@@ -251,7 +251,7 @@ test("a ball does nothing to what is not hers to keep, and says why", () => {
   from = ada.logVersion;
   lookAt(h, ada, pilot, wild);
   click(h, pilot);
-  expect(notices(ada, from)).toEqual(["Only one of your tribe's tamed creatures goes into a soul ball."]);
+  expect(notices(ada, from)).toEqual(["Only your tribe's tamed creatures and vehicles go into a soul ball."]);
   expect(h.world.ents.flags[wild]! & F_ALIVE).toBe(F_ALIVE);
   unchanged();
   // Another tribe's.
@@ -280,7 +280,7 @@ test("a ball does nothing to what is not hers to keep, and says why", () => {
   from = ada.logVersion;
   lookAt(h, ada, pilot, e);
   click(h, pilot);
-  expect(notices(ada, from)).toEqual(["Look at one of your tribe's creatures, close by."]);
+  expect(notices(ada, from)).toEqual(["Look at one of your tribe's creatures or vehicles, close by."]);
   expect([h.host.records.entOf.has(own.pid), own.stored]).toEqual([true, 0]);
   unchanged();
   expect(h.world.ents.flags[e]! & (F_ALIVE | F_PROP)).toBe(F_ALIVE);

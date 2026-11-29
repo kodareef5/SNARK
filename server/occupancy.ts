@@ -268,12 +268,16 @@ export class Occupancy {
       hostHandle: host.handle, seat: place.seat, tick: now, control: this.control(place.host)! };
   }
 
-  /** Occupied hosts must survive as disabled wrecks until validated exits/deaths resolve. */
-  removeHost(pid: number): boolean {
+  busy(pid: number): boolean {
     const host = this.hosts.get(pid);
     if (!host) return false;
-    for (const seat of host.seats.values()) if (seat.actor || seat.claim) return false;
-    return this.hosts.delete(pid);
+    for (const seat of host.seats.values()) if (seat.actor || seat.claim) return true;
+    return false;
+  }
+
+  /** Occupied hosts must survive as disabled wrecks until validated exits/deaths resolve. */
+  removeHost(pid: number): boolean {
+    return !this.busy(pid) && this.hosts.delete(pid);
   }
 
   /** The host's entity is gone (destroyed, despawned, slot recycled). Pending work on it is

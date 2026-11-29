@@ -5,6 +5,7 @@ import type { WheelVehicleDefinition } from "../../shared/sim/vehicle.ts";
 export const BOARD_ID = "core:zzzzzskateboard";
 export const BOARD_KIT = "core:zzzzzskateboard_assembly";
 export const BOARD: WheelVehicleDefinition = {
+  noBall: true,
   id: BOARD_ID, frame: "skateboard",
   spec: {
     halfWidth: .104, halfLength: .405, height: .139, clearance: .055, mass: 2.4,

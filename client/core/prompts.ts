@@ -382,10 +382,7 @@ export class Prompts implements FramePart {
     return ball && use ? `${ball}    ${use}` : ball || use;
   }
 
-  /**
-   * With a soul ball in hand, what a click would do (server/balls.ts): a full one looses the tame it holds, an empty one
-   * keeps the tribe's creature looked at within KEEP_REACH. "" with anything else in hand, or nothing a click would keep.
-   */
+  /** An empty ball offers to keep a creature or vehicle of the tribe within reach. */
   private ballPrompt(f: AppFrame, world: CollisionWorld, eye: number): string {
     const s = f.session, r = f.remote, reg = f.reg;
     const inv = s.inventory;
@@ -410,11 +407,12 @@ export class Prompts implements FramePart {
         hit = i;
       }
     }
-    // Only a creature of the tribe's: not a thing lying there, a vehicle, a survivor, or another tribe's.
-    if (hit < 0 || (r.flags[hit]! & VIEW_FLAG_PROP) !== 0 || reg.vehicle[r.kind[hit]!] || r.kind[hit] === s.ownKind || reg.defs[r.kind[hit]!]?.type !== "species") return "";
+    if (hit < 0 || (r.flags[hit]! & VIEW_FLAG_PROP) !== 0 || r.kind[hit] === s.ownKind) return "";
+    const kind = r.kind[hit]!, vehicle = reg.vehicle[kind];
+    if (vehicle?.noBall || reg.defs[kind]?.type !== "species") return "";
     if (s.tribe.team === 0 || r.team[hit] !== s.tribe.team) return "";
-    const name = r.name[hit] || `the ${speciesOf(reg, r.kind[hit]!)}`;
-    return (r.cue[hit]! & CUE_OUT) !== 0 ? `${name} must be awake to go into a soul ball` : `click  keep ${name}`;
+    const name = r.name[hit] || `the ${speciesOf(reg, kind).replace(/_/g, " ")}`;
+    return !vehicle && (r.cue[hit]! & CUE_OUT) !== 0 ? `${name} must be awake to go into a soul ball` : `click  keep ${name}`;
   }
 
   /** Labels what the use button would act on, with the same ray the server casts. The server's answer is the one that counts. */

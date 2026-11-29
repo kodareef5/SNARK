@@ -14,7 +14,7 @@ import { VEHICLE_FUEL_PER_GASOLINE as FUEL_PER_ITEM, VEHICLE_REPAIR_STEP as REPA
 import { skatePlacement } from "../shared/world/skate-placement.ts";
 import { isSkateboard, PATROL_LIGHT_MODES, isAircraft, isBoatVehicle, isJetVehicle, isRotorVehicle, isWheelVehicle, type VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { jetSpoolAt } from "../shared/sim/jet.ts";
-import { vehiclePoint } from "../shared/sim/vehicle-frame.ts";
+import { vehiclePoint, type VehicleFrame } from "../shared/sim/vehicle-frame.ts";
 import { boatRestY } from "../shared/sim/boat.ts";
 import { capsuleFree, groundUnder, type CollisionWorld } from "../shared/world/collide.ts";
 import type { MapVehicle } from "../shared/world/mapfile.ts";
@@ -121,27 +121,31 @@ export class VehicleService {
     if (!this.ctx.may(actor, rec)) return RESULT_NOT_YOURS;
     const reach = this.reach(c, e, def);
     if (reach !== RESULT_OK) return reach;
-    if (stopped) {
-      const v = ents.vrow[e]!;
-      const grounded = (ents.flags[e]! & F_GROUNDED) !== 0;
-      const water = world.hf.waterAt(ents.x[e]!, ents.z[e]!);
-      const floating = isBoatVehicle(def) && Number.isFinite(water) && water > world.hf.heightAt(ents.x[e]!, ents.z[e]!) + .1 &&
-        Math.abs(ents.y[e]! - boatRestY(def.spec, water, ents.vehiclePayloadMass[v]!)) < .45 &&
-        Math.abs(ents.vehiclePitch[v]!) < .35 && Math.abs(ents.vehicleRoll[v]!) < .45;
-      const supported = grounded || floating || (isWheelVehicle(def) && supportedCar(world, e, def));
-      // A dry hull can rock slightly on the keel. Authorize a shore shove from its
-      // linear and angular speed while supported. Maintenance keeps the ordinary rest limit.
-      const beached = shorePush && grounded && isBoatVehicle(def) && world.hf.heightAt(ents.x[e]!, ents.z[e]!) >= water - def.spec.draft;
-      const speedOK = beached
-        ? Math.hypot(ents.vx[e]!, ents.vz[e]!) < .25 && Math.abs(ents.vy[e]!) < .55
-        : Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!) <= .15;
-      if (!supported || !speedOK ||
-        (isBoatVehicle(def) && ents.vehicleEngineOn[v] !== 0) ||
-        (!isAircraft(def) && Math.hypot(ents.vehicleYawRate[v]!, ents.vehiclePitchRate[v]!, ents.vehicleRollRate[v]!) > (beached ? .3 : .12)) ||
-        (isRotorVehicle(def) && (ents.vehicleEngineOn[v] !== 0 || ents.vehicleRotorRpm[v]! > 30)) ||
-        (isJetVehicle(def) && (ents.vehicleEngineOn[v] !== 0 || jetSpoolAt(ents, v) > .02))) return RESULT_BUSY;
-    }
+    if (stopped && !this.stopped(e, shorePush)) return RESULT_BUSY;
     return { e, v: ents.vrow[e]!, rec, actor, def };
+  }
+
+  stopped(e: number, shorePush = false): boolean {
+    const { world } = this.ctx, ents = world.ents;
+    const def = world.reg.vehicle[ents.kind[e]!];
+    if (!def || (ents.flags[e]! & (F_ALIVE | F_PROP)) !== F_ALIVE || ents.vrow[e]! < 0) return false;
+    const v = ents.vrow[e]!;
+    const grounded = (ents.flags[e]! & F_GROUNDED) !== 0;
+    const water = world.hf.waterAt(ents.x[e]!, ents.z[e]!);
+    const floating = isBoatVehicle(def) && Number.isFinite(water) && water > world.hf.heightAt(ents.x[e]!, ents.z[e]!) + .1 &&
+      Math.abs(ents.y[e]! - boatRestY(def.spec, water, ents.vehiclePayloadMass[v]!)) < .45 &&
+      Math.abs(ents.vehiclePitch[v]!) < .35 && Math.abs(ents.vehicleRoll[v]!) < .45;
+    const supported = grounded || floating || (isWheelVehicle(def) && supportedCar(world, e, def));
+    // A dry hull can rock slightly on its keel during a shore shove.
+    const beached = shorePush && grounded && isBoatVehicle(def) && world.hf.heightAt(ents.x[e]!, ents.z[e]!) >= water - def.spec.draft;
+    const speedOK = beached
+      ? Math.hypot(ents.vx[e]!, ents.vz[e]!) < .25 && Math.abs(ents.vy[e]!) < .55
+      : Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!) <= .15;
+    return supported && speedOK &&
+      (!isBoatVehicle(def) || ents.vehicleEngineOn[v] === 0) &&
+      (isAircraft(def) || Math.hypot(ents.vehicleYawRate[v]!, ents.vehiclePitchRate[v]!, ents.vehicleRollRate[v]!) <= (beached ? .3 : .12)) &&
+      (!isRotorVehicle(def) || (ents.vehicleEngineOn[v] === 0 && ents.vehicleRotorRpm[v]! <= 30)) &&
+      (!isJetVehicle(def) || (ents.vehicleEngineOn[v] === 0 && jetSpoolAt(ents, v) <= .02));
   }
 
   /** Check the same authority, position and sightline when cargo opens, stays open, or changes hands. */
@@ -153,7 +157,7 @@ export class VehicleService {
     const ents = this.ctx.world.ents, x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
     const px = ents.x[c.ent]!, py = ents.y[c.ent]!, pz = ents.z[c.ent]!;
     const centre = Math.hypot(px - x, py - y, pz - z) <= REACH + def.spec.halfWidth;
-    if (centre && this.visible(c, x, y + Math.min(1.3, def.spec.height / 2), z)) return RESULT_OK;
+    if (centre && vehiclePlaceVisible(this.ctx.world, c.ent, x, y + Math.min(1.3, def.spec.height / 2), z)) return RESULT_OK;
     let result = centre ? RESULT_OBSTRUCTED : RESULT_FAR;
     if (!isBoatVehicle(def)) return result;
     const v = ents.vrow[e]!, frame = { x, y, z, yaw: ents.vehicleYaw[v]!, pitch: ents.vehiclePitch[v]!, roll: ents.vehicleRoll[v]!,
@@ -166,18 +170,10 @@ export class VehicleService {
     for (const point of points) {
       vehiclePoint(frame, point, at);
       if (Math.hypot(px - at[0]!, py - at[1]!, pz - at[2]!) > REACH) continue;
-      if (this.visible(c, at[0]!, at[1]!, at[2]!)) return RESULT_OK;
+      if (vehiclePlaceVisible(this.ctx.world, c.ent, at[0]!, at[1]!, at[2]!)) return RESULT_OK;
       result = RESULT_OBSTRUCTED;
     }
     return result;
-  }
-
-  private visible(c: Client, x: number, y: number, z: number): boolean {
-    const { world } = this.ctx, ents = world.ents, p = world.reg.move[ents.kind[c.ent]!]!;
-    const ox = ents.x[c.ent]!, oy = ents.y[c.ent]! + stanceEye(p, ents.stance[c.ent]!), oz = ents.z[c.ent]!;
-    const dx = x - ox, dy = y - oy, dz = z - oz, distance = Math.hypot(dx, dy, dz);
-    if (reachBarredTo(world, c.ent, ox, oy, oz, x, y, z)) return false;
-    return distance < .001 || castWorld(world, ox, oy, oz, dx / distance, dy / distance, dz / distance, distance) === HIT_NONE || rayHit.t >= distance - .05;
   }
 
   packBoard(c: Client, handle: number): number {
@@ -377,7 +373,7 @@ export class VehicleService {
     const item = inv.item[slot]!, kind = world.reg.vehicleDeploy[item]!, def = world.reg.vehicle[kind];
     if (!def || ![x, y, z, yaw].every(Number.isFinite)) return RESULT_INVALID;
     if (Math.hypot(x - ents.x[c.ent]!, y - ents.y[c.ent]!, z - ents.z[c.ent]!) > DEPLOY_REACH) return RESULT_FAR;
-    if (y < WORLD_MIN_Y || y > WORLD_MAX_Y || !this.visible(c, x, y + 1, z)) return RESULT_OBSTRUCTED;
+    if (y < WORLD_MIN_Y || y > WORLD_MAX_Y || !vehiclePlaceVisible(this.ctx.world, c.ent, x, y + 1, z)) return RESULT_OBSTRUCTED;
     const problem = vehiclePlaceProblem(world, x, y, z, yaw, def, under);
     if (problem !== RESULT_OK) return problem;
     const hull = isSkateboard(def) && inv.dur[slot] ? Math.min(1, inv.dur[slot]! / 1000) : 1;
@@ -442,6 +438,14 @@ function largestParkedRadius(reg: ServerWorld["reg"]): number {
   return radius;
 }
 
+export function vehiclePlaceVisible(world: ServerWorld, e: number, x: number, y: number, z: number): boolean {
+  const ents = world.ents, p = world.reg.move[ents.kind[e]!]!;
+  const ox = ents.x[e]!, oy = ents.y[e]! + stanceEye(p, ents.stance[e]!), oz = ents.z[e]!;
+  const dx = x - ox, dy = y - oy, dz = z - oz, distance = Math.hypot(dx, dy, dz);
+  if (reachBarredTo(world, e, ox, oy, oz, x, y, z)) return false;
+  return distance < .001 || castWorld(world, ox, oy, oz, dx / distance, dy / distance, dz / distance, distance) === HIT_NONE || rayHit.t >= distance - .05;
+}
+
 /** Shared by authored parking and deployment: the world itself (vehicleFitsWorld), then the bodies standing there. */
 export function vehiclePlaceFree(world: ServerWorld, x: number, y: number, z: number, yaw: number, def: VehicleDefinition, under = -1): boolean {
   return vehiclePlaceProblem(world, x, y, z, yaw, def, under) === RESULT_OK;
@@ -451,12 +455,14 @@ export function vehiclePlaceFree(world: ServerWorld, x: number, y: number, z: nu
  * Why a vehicle may not stand there, or RESULT_OK: no support where the world itself refuses it, obstructed where a body
  * stands in the way. `under` is a body the vehicle may be set down beneath: a survivor dropping a board at their feet.
  */
-export function vehiclePlaceProblem(world: ServerWorld, x: number, y: number, z: number, yaw: number, def: VehicleDefinition, under = -1): number {
+export function vehiclePlaceProblem(world: ServerWorld, x: number, y: number, z: number, yaw: number, def: VehicleDefinition, under = -1, fromBall = false, restFrame?: VehicleFrame): number {
   if (!vehicleFitsWorld(world, x, y, z, yaw, def)) return RESULT_NO_SUPPORT;
   const ents = world.ents, parkedRadius = largestParkedRadius(world.reg);
-  if (isAircraft(def) || isBoatVehicle(def)) {
+  if (fromBall || isAircraft(def) || isBoatVehicle(def)) {
+    const bagKind = fromBall ? world.reg.index.get("core:bag") : undefined;
     // The whole rigid vehicle against each body near, by its exact shape, adjacent rotor discs included.
-    const posed = { x, y, z, yaw, pitch: 0, roll: 0 }, pad = vehicleSolidRadius(def) + parkedRadius;
+    const family = familyOf(def)!;
+    const posed = restFrame ?? { x, y, z, yaw, pitch: 0, roll: 0 }, pad = vehicleSolidRadius(def) + parkedRadius;
     for (let cz = Math.max(0, Math.floor((z - pad) / CHUNK_SIZE)); cz <= Math.min(world.dims.chunksZ - 1, Math.floor((z + pad) / CHUNK_SIZE)); cz++) {
       for (let cx = Math.max(0, Math.floor((x - pad) / CHUNK_SIZE)); cx <= Math.min(world.dims.chunksX - 1, Math.floor((x + pad) / CHUNK_SIZE)); cx++) {
         for (let e = ents.chunkHead[cz * world.dims.chunksX + cx]!; e >= 0; e = ents.next[e]!) {
@@ -466,8 +472,10 @@ export function vehiclePlaceProblem(world: ServerWorld, x: number, y: number, z:
             x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]!, yaw: ents.vehicleYaw[v]!, pitch: ents.vehiclePitch[v]!, roll: ents.vehicleRoll[v]!, steering: ents.steering[v]!,
             ...(other ? { qx: ents.vehicleQx[v]!, qy: ents.vehicleQy[v]!, qz: ents.vehicleQz[v]!, qw: ents.vehicleQw[v]! } : {}),
           };
-          const family = familyOf(def)!;
-          const hit = other ? family.meetsVehicle(def, posed, other, frame) : family.meetsCapsule(def, posed, ents.x[e]!, ents.y[e]!, ents.z[e]!, world.reg.bodyRadius[kind]!, world.reg.bodyHeight[kind]!);
+          const base = ents.y[e]!, height = world.reg.bodyHeight[kind]!;
+          // A released vehicle must leave a cargo bag reachable even when its belly clears the bag.
+          const bodyHeight = kind === bagKind && base + height >= posed.y ? Math.max(height, posed.y + def.spec.height - base) : height;
+          const hit = other ? family.meetsVehicle(def, posed, other, frame) : family.meetsCapsule(def, posed, ents.x[e]!, base, ents.z[e]!, world.reg.bodyRadius[kind]!, bodyHeight);
           if (hit) return RESULT_OBSTRUCTED;
         }
       }

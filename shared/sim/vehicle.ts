@@ -112,6 +112,7 @@ export interface VehiclePanel {
 }
 interface VehicleDefinitionBase {
   readonly id: string;
+  readonly noBall?: true;
   /** Mesh used by the native persistent corpse for an opted-in mechanical wreck. */
   readonly wreck?: string;
   readonly seats: readonly VehicleSeat[];
@@ -454,6 +455,7 @@ export function validateVehicleDefinition(d: VehicleDefinition): void {
   const family = familyOf(d);
   if (!family) throw new Error("invalid vehicle movement");
   family.validateSpec(d);
+  if (d.noBall !== undefined && d.noBall !== true) throw new Error("invalid vehicle noBall flag");
   if (d.weapons !== undefined) {
     // A helicopter's PRIMARY and SECONDARY are its yaw pedals, so it can hold no trigger.
     if (isRotorVehicle(d)) throw new Error("a helicopter carries no weapons");

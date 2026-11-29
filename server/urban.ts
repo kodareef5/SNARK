@@ -58,6 +58,7 @@ interface UrbanContext {
   /** The result of asking to take or keep a seat and displace its occupant. */
   may?(actor: EntityRecord, vehicle: EntityRecord, victim: EntityRecord | null): number;
   settleClaim(car: EntityRecord): void;
+  disabled?(car: EntityRecord): boolean;
   claim?(actor: EntityRecord, vehicle: EntityRecord, victim: EntityRecord | null): void;
   /** Shares the engine's immobilization rule with ordinary dinosaur mounting. */
   tangled?(record: EntityRecord): boolean;
@@ -270,7 +271,12 @@ export class Urban {
   private access(actor: number, host: number, victim: number): number {
     const { records } = this.ctx, me = records.byPid.get(actor), car = records.byPid.get(host);
     if (!me || !car) return RESULT_NOT_YOURS;
+    if (this.ctx.disabled?.(car)) return RESULT_DENIED;
     return this.ctx.may?.(me, car, records.byPid.get(victim) ?? null) ?? RESULT_OK;
+  }
+
+  canRegister(pid: number): boolean {
+    return this.hosts.size < MAX_HOSTS || this.hosts.has(pid);
   }
 
   register(e: number): boolean {
@@ -282,8 +288,8 @@ export class Urban {
     const known = this.hosts.get(pid);
     if (known?.handle === handle) return true;
     // The same record rematerialized in another slot: the old body's seats are released first.
+    if (!this.canRegister(pid)) return false;
     if (known) this.evict(pid);
-    if (this.hosts.size >= MAX_HOSTS) return false;
     this.occupancy.addHost(pid, handle, definition.seats);
     const host: HostSeat = { pid, entity: e, handle, definition, last: { x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]!, vx: 0, vy: 0, vz: 0 },
       order: ++this.orders, asleep: false, busyAt: world.tick, beatAt: -1, movedAt: world.tick, chunk: 0, epoch: 0 };
@@ -683,7 +689,7 @@ export class Urban {
   changed(e: number): void {
     const pid = this.ctx.world.ents.pid[e]!, host = this.hosts.get(pid);
     if (host) { this.touch(host); this.observeHealth(host); this.note(host); }
-    this.save(e);
+    this.save(e, true);
   }
 
   /** Authored/found initial condition is a baseline, not a new damaging blow. */
@@ -717,6 +723,14 @@ export class Urban {
     return !this.hasOccupants(e) && (a.flags[e]! & F_GROUNDED) !== 0 &&
       Math.hypot(a.vx[e]!, a.vy[e]!, a.vz[e]!) < .15 &&
       Math.hypot(a.vehicleYawRate[v]!, a.vehiclePitchRate[v]!, a.vehicleRollRate[v]!) < .12;
+  }
+
+  busy(e: number): boolean {
+    return this.occupancy.busy(this.ctx.world.ents.pid[e]!);
+  }
+
+  retire(pid: number): void {
+    this.evict(pid);
   }
 
   hasOccupants(e: number): boolean {
@@ -920,6 +934,10 @@ export class Urban {
     const car = records.byPid.get(pid);
     if (!car) return RESULT_INVALID;
     this.ctx.settleClaim(car);
+    if (this.ctx.disabled?.(car)) {
+      this.ctx.game.sendText(c, TEXT_NOTICE, "This vehicle is ball sick.");
+      return RESULT_DENIED;
+    }
     const state = this.state(e);
     if (isBoatVehicle(host.definition)) {
       const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
@@ -1791,13 +1809,13 @@ export class Urban {
     }
     if (rec) { records.dirty.add(rec.pid); this.ctx.refresh(rec); }
   }
-  private save(e: number): void {
+  private save(e: number, exact = false): void {
     const { world, records } = this.ctx, ents = world.ents;
     const rec = records.byPid.get(ents.pid[e]!);
     if (!rec) return;
     ents.loadBody(e, this.saved);
     // One at rest is stepped once a REST_TICKS, and many shift by a hair each time for as long as they stand.
-    if (this.saver.write(rec, this.saved, world.reg.vehicle[rec.kind]?.movement, this.resting(e) ? REST_HAIR : 0)) records.dirty.add(rec.pid);
+    if (this.saver.write(rec, this.saved, world.reg.vehicle[rec.kind]?.movement, !exact && this.resting(e) ? REST_HAIR : 0)) records.dirty.add(rec.pid);
   }
 
   /**
