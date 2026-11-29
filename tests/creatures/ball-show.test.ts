@@ -10,6 +10,7 @@ import { EVENT_BALL } from "../../shared/net/protocol.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { BALL_CATCH, BALL_OPEN, BALL_OPENED, BALL_RELEASE, BALL_SHUT, BALL_SHUT_DONE } from "../../shared/sim/balls.ts";
+import "../../client/core/soul-late.ts";
 import { BALL_LATCH, LATCH_OPEN, LATCH_TICKS, REFUSE_AFTER, latchTurn } from "../../client/core/soul-show.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -100,7 +101,7 @@ function pen() {
       during?.(frame);
       frame++;
       for (const app of apps) {
-        const s = app.souls.showOf(id), p = packets.get(app);
+        const s = app.souls!.showOf(id), p = packets.get(app);
         if (!s) continue;
         let balls = 0, latches = 0;
         for (let d = 0; p && d < p.drawCount; d++) if (ballMeshes.has(p.drawMesh[d]!)) balls++;
@@ -108,7 +109,7 @@ function pen() {
         const scene = app.scene!, digits = scene.characters.digits;
         let amount = -1;
         for (let k = 0; digits && k < digits.count; k++) if (digits.ids[k] === (s.keep ? 0 : s.tame)) amount = digits.amount[k]!;
-        seen.get(app)!.push({ hidden: s.tame >= 0 && scene.hiddenBodies.has(s.tame, scene.now), amount, tick: s.tick, shown: s.shown, told: s.told, toldAt: s.toldAt, pop: s.pop, shut: s.shut, refused: s.refused, ghost: s.ghost, gap: Math.hypot(s.at[0]! - s.palm[0]!, s.at[1]! - s.palm[1]!, s.at[2]! - s.palm[2]!), cards: app.scene!.soulStream.count, balls, latch: latches > 0 ? Math.abs(s.latch) : -1 });
+        seen.get(app)!.push({ hidden: s.tame >= 0 && app.souls!.hidden.has(s.tame, scene.now), amount, tick: s.tick, shown: s.shown, told: s.told, toldAt: s.toldAt, pop: s.pop, shut: s.shut, refused: s.refused, ghost: s.ghost, gap: Math.hypot(s.at[0]! - s.palm[0]!, s.at[1]! - s.palm[1]!, s.at[2]! - s.palm[2]!), cards: app.scene!.soulStream!.count, balls, latch: latches > 0 ? Math.abs(s.latch) : -1 });
       }
     });
     run(300);
@@ -215,13 +216,13 @@ test("taking another item in hand mid-act ends the show", () => {
   const seen = click((frame) => {
     if (frame === 30) ada.key("Digit2", true);
     if (frame === 32) ada.key("Digit2", false);
-    if (frame === 30) at = ada.souls.showOf(id)?.tick ?? -1;
+    if (frame === 30) at = ada.souls!.showOf(id)?.tick ?? -1;
   }).get(ada)!;
   expect(at).toBeGreaterThan(BALL_RELEASE);
   expect(at).toBeLessThan(BALL_SHUT);
   // It ended a few frames after: no show of hers past the swap, and none long before the catch.
   expect(seen.at(-1)!.tick).toBeLessThan(BALL_SHUT);
-  expect(ada.souls.showOf(id)).toBeNull();
+  expect(ada.souls!.showOf(id)).toBeNull();
   h.host.shutdown();
 });
 
@@ -231,7 +232,7 @@ test("four shows at most are drawn, the nearest", () => {
   const told = (far: number): CombatEvent => ({ kind: EVENT_BALL, kill: true, sick: false, thrower: 0, tame: 0, item: kind, x: own.x + far, y: own.y, z: own.z + far, far: 0.6, vy: 1.6 }) as unknown as CombatEvent;
   for (const far of [9, 2, 4, 3, 6]) adaS.events.push(told(far));
   run(40);
-  const live = ada.souls.shows.filter((s) => s.live);
+  const live = ada.souls!.shows.filter((s) => s.live);
   expect(live.length).toBe(4);
   expect(live.map((s) => Math.round(s.feet[0]! - own.x)).sort((a, b) => a - b)).toEqual([2, 3, 4, 6]);
   h.host.shutdown();

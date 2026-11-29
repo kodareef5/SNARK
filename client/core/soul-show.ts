@@ -23,9 +23,8 @@ import { BALL_NOTES, DIGIT_EDGES, ballNote, type Characters } from "./render/cha
 import { DIGIT_TINT } from "./render/digitize.ts";
 import type { FireLights } from "./render/fire-lights.ts";
 import type { FramePacket } from "./render/packet.ts";
-import type { HiddenBodies } from "./render/scene.ts";
 import { soulPop, soulPopLight } from "./render/soul-pop.ts";
-import { SHOWS_MOST, type SoulStream } from "./render/soul-stream.ts";
+import { SHOWS_MOST, SoulStream } from "./render/soul-stream.ts";
 import type { RemoteSample } from "./session.ts";
 
 /** Shows at once, the nearest first. */
@@ -71,6 +70,42 @@ const PRELOAD = 30;
 const WAITING = 8;
 /** Times its size nearer the eye than its middle a ball's pop and its light are: inside it, the ball hid its flash and stayed black. */
 const FLARE_NEAR = 1.5;
+
+/** Bodies left out of the remote bodies at once (HiddenBodies), and the most milliseconds each is: twelve ticks. */
+const HIDDEN_MOST = 8;
+export const HIDDEN_MS = (12 * 1000) / TICK_RATE;
+
+/**
+ * Remote bodies left out of the frame a moment, as a tame loosed from a soul ball is until the ball opens on it: each
+ * from when it was first left out for HIDDEN_MS at the most, then drawn again.
+ */
+export class HiddenBodies {
+  private readonly ids = new Int32Array(HIDDEN_MOST).fill(-1);
+  private readonly since = new Float64Array(HIDDEN_MOST);
+
+  /** Leaves body `id` out from `now`, in milliseconds, unless it is already; its time runs from its first. */
+  hide(id: number, now: number): void {
+    let free = -1;
+    for (let k = 0; k < HIDDEN_MOST; k++) {
+      if (this.ids[k] === id) return;
+      if (free < 0 && (this.ids[k]! < 0 || now - this.since[k]! > 4 * HIDDEN_MS)) free = k;
+    }
+    if (free < 0) return;
+    this.ids[free] = id;
+    this.since[free] = now;
+  }
+
+  /** Draws body `id` again. */
+  show(id: number): void {
+    for (let k = 0; k < HIDDEN_MOST; k++) if (this.ids[k] === id) this.ids[k] = -1;
+  }
+
+  /** Whether body `id` is left out at `now`. */
+  has(id: number, now: number): boolean {
+    for (let k = 0; k < HIDDEN_MOST; k++) if (this.ids[k] === id) return now - this.since[k]! < HIDDEN_MS;
+    return false;
+  }
+}
 
 /** An EVENT_BALL as it waits for its show: who threw, what came of it, the tame and its feet, and when it came. */
 class Told {
@@ -150,6 +185,10 @@ const ahead = new Float64Array(3);
 export class SoulShow implements FramePart {
   /** The shows; those not `live` are free. */
   readonly shows: Show[] = Array.from({ length: SHOWS }, () => new Show());
+  /** Their light streams and trails, as cards, which the scene writes with its details. */
+  readonly stream = new SoulStream();
+  /** Tames loosed, which the scene leaves out until their balls open. */
+  readonly hidden = new HiddenBodies();
   /** Told where a ball pops open and snaps shut, kept or loosed, at what loudness (the sounds' ball/keep and ball/loose). */
   heard: ((keep: boolean, x: number, y: number, z: number, gain: number) => void) | null = null;
   reg: Registry;
@@ -211,9 +250,10 @@ export class SoulShow implements FramePart {
   /**
    * After every body is posed: the shows begun, moved on and ended from the bodies' notes, the events matched to them,
    * each ball drawn where its show has it, the pops burst into `details` (null for none), and the kept tames' copies
-   * drawn digitizing. Tames loosed are left out of the bodies in `hidden` until their ball opens. `now` is in ms.
+   * drawn digitizing. Tames loosed are left out of the bodies (`hidden`) until their ball opens. `now` is in ms.
    */
-  pose(ch: Characters, p: FramePacket, cam: Camera, remote: RemoteSample | null, world: CollisionWorld, details: Details | null, hidden: HiddenBodies, now: number): void {
+  pose(ch: Characters, p: FramePacket, cam: Camera, remote: RemoteSample | null, world: CollisionWorld, details: Details | null, now: number): void {
+    const hidden = this.hidden;
     const dt = this.lastMs < 0 ? 0 : (Math.max(0, Math.min(250, now - this.lastMs)) * TICK_RATE) / 1000;
     this.lastMs = now;
     this.frame++;

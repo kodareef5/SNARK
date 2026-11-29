@@ -54,7 +54,7 @@ import type { FaceScreens } from "./video/faces.ts";
 import type { PrintHost } from "./render/prints.ts";
 import { Feedback } from "./feedback.ts";
 import { Shots } from "./shots.ts";
-import { SoulShow } from "./soul-show.ts";
+import type { SoulShow } from "./soul-show.ts";
 import { SupplyView } from "./supply.ts";
 import { Falling } from "./rubble.ts";
 import { isSkateboard } from "../../shared/sim/vehicle.ts";
@@ -158,8 +158,8 @@ export class GameApp {
   readonly lasers = new Lasers();
   private readonly shotSample = new RemoteSample();
   readonly shots: Shots;
-  /** The soul balls thrown, opened, streaming and caught (soul-show.ts). */
-  readonly souls: SoulShow;
+  /** The soul balls thrown, opened, streaming and caught (soul-show.ts), made once their code has come (soul-late.ts); null before. */
+  souls: SoulShow | null = null;
   readonly supply: SupplyView;
   /** Dust, chips and sounds for what breaks, a cell of pieces at a time (break-effects.ts). */
   readonly breaks: BreakEffects;
@@ -339,8 +339,6 @@ export class GameApp {
     void import("./ui/storage.ts").then((m) => (this.ui.screen<MenuScreen>("menu").storage = new m.StoragePage({ textWidth, wrapText, glass })), () => {});
     this.shots = new Shots(reg);
     this.shots.onWater = this.waterHits.shot;
-    this.souls = new SoulShow(reg);
-    this.souls.heard = (keep, x, y, z, gain) => this.sounds?.actions.ball(keep, x, y, z, gain);
     this.supply = new SupplyView(reg, pack);
     this.breaks = new BreakEffects(reg, pack.palette);
     // Whoever else follows structure rows adds itself the same way; each is told in the order it was added.
@@ -911,7 +909,7 @@ export class GameApp {
       // What the session brought is handed to what draws it, and the frame is built at the tier chosen.
       ["absorb", { step: (f) => this.absorb(f) }],
       // The soul balls' events, kept for their shows, which the bodies' pass draws.
-      ["soul show", this.souls],
+      ["soul show", { step: (f) => this.soulShow()?.step(f) }],
       // What met the water this frame, for the water, the details and the sound to read.
       ["water hits", this.waterHits],
       // A guided missile's smoke, from the missile drawn.
@@ -1027,6 +1025,16 @@ export class GameApp {
     return true;
   }
 
+  /** The soul balls' shows, made once their code has come and handed to the scene once there is one. */
+  private soulShow(): SoulShow | null {
+    if (!this.souls && Scene.soul) {
+      this.souls = new Scene.soul.SoulShow(this.shown);
+      this.souls.heard = (keep, x, y, z, gain) => this.sounds?.actions.ball(keep, x, y, z, gain);
+    }
+    if (this.souls && this.scene && this.scene.soulShow !== this.souls) this.scene.soulShow = this.souls;
+    return this.souls;
+  }
+
   /** With a world: the scene made for it once, the sounds once their code has come, and the others sampled for the frame. */
   private arrive(f: AppFrame, world: NonNullable<ClientSession["world"]>): void {
     const session = this.session, hud = this.hud;
@@ -1035,14 +1043,13 @@ export class GameApp {
       f.seatedAim = new SeatedAim(this.shown, this.pack);
       this.ui.registry = this.shown;
       this.shots.reg = this.shown;
-      this.souls.reg = this.shown;
+      if (this.souls) this.souls.reg = this.shown;
     }
     if (!this.scene) {
       // Sounds share the asset port, each side taking only what it asked for.
       this.split = this.sound && this.stream ? new SplitPort(this.stream.port) : null;
       this.scene = new Scene(world, this.reg, this.pack, this.split ? { manifest: this.stream!.manifest, port: this.split.assets } : this.stream, { farPalms: this.tools?.farPalms ?? false });
       this.scene.shots = this.shots;
-      this.scene.soulShow = this.souls;
       this.scene.waterHits = this.f.waterHits;
       this.scene.supply = this.supply;
       this.scene.characters.edition = session.peopleBook.editionColours;

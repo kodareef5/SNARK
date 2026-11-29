@@ -44,7 +44,7 @@ import type { Falling } from "../rubble.ts";
 import type { ShotEnd } from "../occasions.ts";
 import type { Shots } from "../shots.ts";
 import type { SoulShow } from "../soul-show.ts";
-import { SoulStream } from "./soul-stream.ts";
+import type { SoulStream } from "./soul-stream.ts";
 import type { FieldsSeen } from "../fields-seen.ts";
 import type { WaterHitRing } from "../water-hits.ts";
 import type { SupplyView } from "../supply.ts";
@@ -203,42 +203,6 @@ const MOUNT_OWN = -2;
 const FINEST_KEPT = 0.8;
 /** The bones a survivor whose head is drawn finest may take past its thirty: its face rows, and long hair's guide rows. */
 const EXTRA_ROWS = FACE_ROWS + HAIR_ROWS;
-
-/** Bodies left out of the remote bodies at once (HiddenBodies), and the most milliseconds each is: twelve ticks. */
-const HIDDEN_MOST = 8;
-export const HIDDEN_MS = (12 * 1000) / TICK_RATE;
-
-/**
- * Remote bodies left out of the frame a moment, as a tame loosed from a soul ball is until the ball opens on it
- * (client/core/soul-show.ts): each from when it was first left out for HIDDEN_MS at the most, then drawn again.
- */
-export class HiddenBodies {
-  private readonly ids = new Int32Array(HIDDEN_MOST).fill(-1);
-  private readonly since = new Float64Array(HIDDEN_MOST);
-
-  /** Leaves body `id` out from `now`, in milliseconds, unless it is already; its time runs from its first. */
-  hide(id: number, now: number): void {
-    let free = -1;
-    for (let k = 0; k < HIDDEN_MOST; k++) {
-      if (this.ids[k] === id) return;
-      if (free < 0 && (this.ids[k]! < 0 || now - this.since[k]! > 4 * HIDDEN_MS)) free = k;
-    }
-    if (free < 0) return;
-    this.ids[free] = id;
-    this.since[free] = now;
-  }
-
-  /** Draws body `id` again. */
-  show(id: number): void {
-    for (let k = 0; k < HIDDEN_MOST; k++) if (this.ids[k] === id) this.ids[k] = -1;
-  }
-
-  /** Whether body `id` is left out at `now`. */
-  has(id: number, now: number): boolean {
-    for (let k = 0; k < HIDDEN_MOST; k++) if (this.ids[k] === id) return now - this.since[k]! < HIDDEN_MS;
-    return false;
-  }
-}
 
 /** The index among the remote entities, which are sorted by id, of the one with this id, or -1. */
 function indexOfId(remote: RemoteSample, id: number): number {
@@ -416,20 +380,25 @@ export class Scene {
     }
   }
   private shotsDrawn: Shots | null = null;
-  /** The soul balls' shows (client/core/soul-show.ts), which the app sets: drawn after every body is posed, and their light in the details. */
+  /** The soul balls' shows (client/core/soul-show.ts), which come after the first frame (soul-late.ts). Until then none is drawn. */
+  static soul: { SoulShow: typeof SoulShow } | null = null;
+  /** The soul balls' shows, which the app sets once their code has come: drawn after every body is posed, and their light in the details. */
   get soulShow(): SoulShow | null { return this.souled; }
   set soulShow(show: SoulShow | null) {
     this.souled = show;
     show?.bind(this.assets);
+    if (show) show.stream.on = this.soulsOn;
   }
   private souled: SoulShow | null = null;
-  /** The soul balls' light streams and trails, as cards. */
-  readonly soulStream = new SoulStream();
+  /** The soul balls' light streams and trails, as cards; null until their code has come. */
+  get soulStream(): SoulStream | null { return this.souled?.stream ?? null; }
   /** Whether a soul ball's light is drawn: its stream, its trail and its pops (passes.ts "souls"). */
-  get souls(): boolean { return this.soulStream.on; }
-  set souls(on: boolean) { this.soulStream.on = on; }
-  /** Remote bodies left out for a moment (HiddenBodies). */
-  readonly hiddenBodies = new HiddenBodies();
+  get souls(): boolean { return this.soulsOn; }
+  set souls(on: boolean) {
+    this.soulsOn = on;
+    if (this.souled) this.souled.stream.on = on;
+  }
+  private soulsOn = true;
   /** Things meeting water, which the app finds (water-hits.ts): the passes read them from the frame, the details here. */
   get waterHits(): WaterHitRing | null { return this.hitsRing; }
   set waterHits(ring: WaterHitRing | null) {
@@ -1235,10 +1204,13 @@ export class Scene {
   private showDetails(cam: Camera, remote: RemoteSample | null): void {
     const p = this.packet;
     const { rotorBlur, patrolLights, thrusterPlumes, windscreens, tireContacts } = this.characters;
-    const { streetLamps, streetWires, fires, fireLights, soulStream } = this;
+    const { streetLamps, streetWires, fires, fireLights, souled } = this;
+    const soulStream = souled?.stream ?? null;
     fireLights.begin(cam.x, cam.y, cam.z);
-    soulStream.begin(p.tier.details.pool);
-    this.soulShow?.cards(soulStream, cam);
+    if (souled) {
+      souled.stream.begin(p.tier.details.pool);
+      souled.cards(souled.stream, cam);
+    }
     fires.hour = this.hour;
     const mirage = this.mirage;
     mirage.begin();
@@ -1260,7 +1232,7 @@ export class Scene {
     const beacons = this.supplyDrops.beacons, teleports = this.teleportPass?.cards;
     this.splashes.frame(this.now, this.assets.tier);
     this.splashPasses();
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + this.soulStream.count + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + (soulStream?.count ?? 0) + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
@@ -1279,7 +1251,7 @@ export class Scene {
     const burning = p.detailCount;
     fires.write(p);
     const souls = p.detailCount;
-    soulStream.write(p);
+    soulStream?.write(p);
     const dust = p.detailCount;
     this.dust.write(p);
     const smoke = p.detailCount;
@@ -1317,7 +1289,7 @@ export class Scene {
     this.put.drawDetails(wires, street - wires, DRAW_BLEND, streetWires.passes(cam));
     this.put.drawDetails(street, burning - street, DRAW_BLEND, streetLamps.passes(cam));
     if (fires.count > 0) this.put.drawDetails(burning, souls - burning, DRAW_BLEND, fires.passes(cam));
-    if (soulStream.count > 0) this.put.drawDetails(souls, dust - souls, DRAW_BLEND, soulStream.passes(cam));
+    if (soulStream && soulStream.count > 0) this.put.drawDetails(souls, dust - souls, DRAW_BLEND, soulStream.passes(cam));
     this.put.drawDetails(dust, smoke - dust, DRAW_BLEND, this.dust.passes(cam));
     this.put.drawDetails(smoke, wheelsAndGlass - smoke, DRAW_BLEND, this.blasts.passes(cam));
     // The room kept for the teleports' light is theirs now, in this draw (TeleportPass.update).
@@ -1399,7 +1371,7 @@ export class Scene {
       for (let i = 0; i < remote.count; i++) {
         const kind = remote.kind[i]!;
         // A dead creature's body is drawn where it lies, by ch.corpses; a survivor's here, as its ragdoll lies.
-        if (!ch.has(kind) || remote.id[i] === this.skip || this.hiddenBodies.has(remote.id[i]!, this.now) || ((remote.cue[i]! & CUE_DEAD) !== 0 && !ch.lyingHuman(remote.id[i]!))) continue;
+        if (!ch.has(kind) || remote.id[i] === this.skip || this.souled?.hidden.has(remote.id[i]!, this.now) || ((remote.cue[i]! & CUE_DEAD) !== 0 && !ch.lyingHuman(remote.id[i]!))) continue;
         let x = remote.x[i]! - cam.x;
         let y = remote.y[i]! - cam.y;
         let z = remote.z[i]! - cam.z;
@@ -1475,7 +1447,7 @@ export class Scene {
     }
     this.shots?.posePlasma(ch, p, cam);
     // Every body is posed: a soul ball meets the palm drawn this frame, and its still copies are drawn digitizing.
-    this.soulShow?.pose(ch, p, cam, remote, this.world, this.soulStream.on ? this.details : null, this.hiddenBodies, this.now);
+    this.souled?.pose(ch, p, cam, remote, this.world, this.soulsOn ? this.details : null, this.now);
     if (remote && unseen > 0) this.poseUnseen(remote, unseen);
     if (remote) ch.unseenCorpses(p, cam);
     const from = p.drawCount;

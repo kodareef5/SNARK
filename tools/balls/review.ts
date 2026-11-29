@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { App } from "../../client/core/app.ts";
 import { ballInfo } from "../../client/core/balls.ts";
+import "../../client/core/soul-late.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { defaultLook } from "../../shared/anim/look.ts";
@@ -126,7 +127,7 @@ if (import.meta.main) {
     me.raster.render(me.packet);
     drawUi(me.raster.color, width, height, app.ui.frame);
     writeFileSync(resolve(out, `${String(shots.length + 1).padStart(2, "0")}-${name}.png`), encodePng(width, height, me.raster.color.slice()));
-    const shot = { name, note, prompt: app.hud.prompt, balls: drawn("core:soul_ball"), tames: drawn(`core:${species}`), shows: app.souls.shows.filter((s) => s.live).length };
+    const shot = { name, note, prompt: app.hud.prompt, balls: drawn("core:soul_ball"), tames: drawn(`core:${species}`), shows: app.souls!.shows.filter((s) => s.live).length };
     shots.push(shot);
     console.log(`${shots.length} ${name}: balls drawn ${shot.balls}, ${species}s drawn ${shot.tames}, shows ${shot.shows}, prompt "${shot.prompt}"`);
   };
@@ -141,7 +142,7 @@ if (import.meta.main) {
     const strips = [me, watcher].map((c) => ({ c, next: BALL_RELEASE, pictures: [] as Uint8Array[], ticks: [] as number[], done: false }));
     filming = () => {
       for (const s of strips) {
-        const show = s.c.app.souls.showOf(thrower);
+        const show = s.c.app.souls!.showOf(thrower);
         if (!show || s.done || show.tick < s.next || !s.c.packet || !s.c.raster) continue;
         s.c.raster.render(s.c.packet);
         s.pictures.push(halved(s.c.raster.color, width, height));

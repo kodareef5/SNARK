@@ -142,9 +142,9 @@ test("every move starts and ends where its hold rests", () => {
   }
 });
 
-test("each move bakes over its own length, four frames a tick", () => {
+test("each move bakes over its own length, four frames a tick and the cast two", () => {
   const baked = new Map(strikeClips().map((c) => [c.id, c.frames]));
-  for (const [id, m] of MOVES) expect(baked.get(id), id).toBe(m.times.length === 1 ? 1 : m.length * 4 + 1);
+  for (const [id, m] of MOVES) expect(baked.get(id), id).toBe(m.times.length === 1 ? 1 : m.length * (id === "human/ball_cast" ? 2 : 4) + 1);
 });
 
 /** Where a point of the model is seen from an eye `y` up and `ahead`, pitched: across and up the view, -1 to 1 at its edges, and metres off. */

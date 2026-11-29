@@ -404,10 +404,11 @@ function ballCast(): Key[] {
     // It leaves the hand near full reach, a little right of the look and above it.
     { t: BALL_RELEASE, r: { at: [-0.12, 1.52, 0.36], eye: [-0.11, 0.04, 0.34], pole: [-0.8, -0.6, 0], roll: 0, curl: 0.2 }, l: { at: [0.22, 1.08, 0.08], eye: [0.20, -0.28, 0.22], curl: 0.5 }, twist: 18, lean: 8 },
     { t: along(BALL_RELEASE, BALL_OPEN, 0.4), r: { at: [-0.05, 1.30, 0.38], eye: [-0.05, -0.12, 0.33], pole: [-0.7, -0.7, 0], curl: 0, bend: 15 }, l: { at: [0.23, 1.04, 0.05], eye: [0.20, -0.30, 0.20] }, twist: 20, lean: 10 },
-    // The open palm thrust out toward the ball as it pops open, the other hand bracing the wrist.
-    { t: BALL_OPEN, r: { at: [-0.10, 1.40, 0.38], eye: [-0.12, -0.05, 0.33], pole: [-0.8, -0.6, 0], roll: -40, bend: 60 }, l: { at: [0.06, 1.20, 0.30], eye: [0.0, -0.16, 0.29], pole: [0.6, -0.8, -0.2], roll: 100, curl: 0.3 }, twist: 8, lean: 5 },
-    { t: BALL_OPENED, r: { at: [-0.10, 1.41, 0.38], eye: [-0.12, -0.04, 0.33], bend: 65, curl: 0.08 }, l: { at: [0.0, 1.25, 0.34], eye: [-0.02, -0.13, 0.30], roll: 140, curl: 0.3 }, lean: 6 },
-    { t: BALL_OPENED + 1, r: { eye: [-0.13, -0.045, 0.33], curl: 0.12 } },
+    // The open palm thrust out toward the ball as it pops open, the other hand bracing the wrist; from the eye both are
+    // low on the right, so the middle of the view, where the ball opens, is clear.
+    { t: BALL_OPEN, r: { at: [-0.10, 1.40, 0.38], eye: [-0.18, -0.10, 0.34], pole: [-0.8, -0.6, 0], roll: -40, bend: 60 }, l: { at: [0.06, 1.20, 0.30], eye: [-0.09, -0.19, 0.30], pole: [0.6, -0.8, -0.2], roll: 100, curl: 0.3 }, twist: 8, lean: 5 },
+    { t: BALL_OPENED, r: { at: [-0.10, 1.41, 0.38], eye: [-0.18, -0.09, 0.34], bend: 65, curl: 0.08 }, l: { at: [0.0, 1.25, 0.34], eye: [-0.11, -0.16, 0.31], roll: 140, curl: 0.3 }, lean: 6 },
+    { t: BALL_OPENED + 1, r: { eye: [-0.185, -0.095, 0.34], curl: 0.12 }, l: { eye: [-0.11, -0.18, 0.30] } },
     // Then the bracing hand drops away and the palm sinks low on the right, leaving the middle of the view to the stream.
     { t: BALL_OPENED + 2.5, r: { eye: [-0.18, -0.08, 0.33], bend: 63, curl: 0.18 }, l: { at: [0.16, 1.10, 0.18], eye: [0.12, -0.27, 0.22], roll: 70, curl: 0.35 } },
   ];
@@ -525,12 +526,17 @@ export function strikeMove(hold: number, pick: boolean, odd: boolean): Move | nu
   return MOVES.get(`human/${id}`) ?? null;
 }
 
-/** Frames of a baked swing for each tick of it. */
+/** Frames of a baked swing for each tick of it; a ball's cast, slower and in the boot pack, takes half as many. */
 const FRAMES_A_TICK = 4;
+const CAST_FRAMES_A_TICK = 2;
 
 let clips: readonly Clip[] | null = null;
 
-/** The moves as clips: each over its own length at FRAMES_A_TICK, a carry as one frame. */
+/** The moves as clips: each over its own length at FRAMES_A_TICK, the cast at CAST_FRAMES_A_TICK, a carry as one frame. */
 export function strikeClips(): readonly Clip[] {
-  return (clips ??= MOVES_.map((m) => (m.times.length === 1 ? clip(m.id, 1, true, (b) => poseMove(b, m, 0)) : clip(m.id, m.length * FRAMES_A_TICK + 1, false, (b, phase) => poseMove(b, m, phase * m.length)))));
+  return (clips ??= MOVES_.map((m) => {
+    if (m.times.length === 1) return clip(m.id, 1, true, (b) => poseMove(b, m, 0));
+    const frames = m.length * (m === BALL_CAST_MOVE ? CAST_FRAMES_A_TICK : FRAMES_A_TICK) + 1;
+    return clip(m.id, frames, false, (b, phase) => poseMove(b, m, phase * m.length));
+  }));
 }

@@ -123,6 +123,22 @@ test("its own eye sees neither wrist in the middle third of the view while it ho
   }
 });
 
+test("its own eye sees no wrist or bracing fingers in the middle third at the pop", () => {
+  for (const [stance, y] of EYES) {
+    for (const pitch of PITCHES) {
+      const eye = { y, ahead: 0.12, pitch };
+      for (let t = BALL_OPEN; t <= BALL_OPENED + 2; t += 0.25) {
+        solve(HUMAN, posed(state(true, 0, stance), START + t, eye), solved);
+        for (const bone of [B_HAND_R, B_HAND_L, B_FINGERS_L]) {
+          const s = seen(solved.pos, bone * 3, eye);
+          const middle = s.off > 0 && Math.abs(s.across) < 1 / 3 && Math.abs(s.up) < 1 / 3;
+          expect(middle, `eye at ${y} m, pitch ${pitch}, tick ${t}, bone ${bone}`).toBe(false);
+        }
+      }
+    }
+  }
+});
+
 test("the other hand braces the ball's wrist as it opens, then drops away", () => {
   for (const [stance, y] of EYES) {
     for (const pitch of PITCHES) {
