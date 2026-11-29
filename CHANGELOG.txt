@@ -16,9 +16,15 @@ Cities
 - Patches on sand and grass hold still as you walk. Far shadows no longer step under a low sun.
 
 Base defence
-- Auto, Heavy and Tek turrets guard a base. Load them with ammunition, and switch one off at its panel. Without power the head parks and its optics go dark.
+- Nine turrets guard a base: an Auto, a Heavy and a Tek in each of three styles, Dockyard, Armoured Transit and Ancient Architect.
+- A powered turret snaps to a target it can see, all the way round and straight up or down. Load it with ammunition, and switch it off at its panel: the head parks and its optics go dark.
 - A Tek shield raises a dome that stops shots at its shell and keeps strangers out.
 - Teleporters carry survivors between pads. Pick a destination from the list. The large Tek pad takes a group, and nobody arrives on top of anything.
+
+Flight suit
+- The Meridian suit flies like a Tek suit. Hold Space through a jump to climb, and add Left Shift to hover: that is the brake.
+- Press Left Shift in the air, with Space up, to boost where you look. Let go at speed and the suit coasts as a glide: W dives, S pulls up.
+- Tap Space twice to burst upward. Hold G with empty hands to wind a punch, then let go to lunge.
 
 Soul balls
 - Throw a soul ball: it pops open and draws your tame in along a stream of light. Loosing one runs the other way, and the tame lands.
@@ -42,14 +48,15 @@ People of the city
 Helpers
 - Run `bun run grunt` for a teammate that joins your tribe, works your pins, gathers, drives and flies.
 - Headless agents can read and drop pins, join tribes, service and fly vehicles, throw, and craft from blueprints.
+- An agent in the suit travels by it: it runs open ground, flies over what is in the way, and flies the whole way when told to.
 
 Touch and joining
 - The touch wheels show their gestures, and taps and shelf drags stay in the game.
 - You can name your survivor while the world loads.
 
 Hosts
-- New live settings cover rocket and plasma guns, each turret, the Tek shield, splashes, and the handling of each car, boat and road surface.
-- The tek turret’s head snaps to its target. Set TekTurretTurnDegreesPerSecond to slow it.
+- New live settings cover rocket and plasma guns, each turret, the Tek shield, the flight suit, splashes, and the handling of each car, boat and road surface.
+- Turret heads snap to a target by default. AutoTurretTurnDegreesPerSecond, and the same for Heavy and Tek, make a head turn instead.
 - Each orb holds a shield the world owns, and admins can raise their own.
 - A debug capture now covers three minutes, with the server’s ticks beside the client’s frames.
 
