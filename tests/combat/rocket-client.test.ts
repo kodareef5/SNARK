@@ -405,15 +405,20 @@ const tekBolt = (id: number, age: number, ref: number, down = true) => (w: BitWr
   writeRocket(w, packed, 0, TEK, id, age, false, ref);
 };
 
-/** A client with a Tek turret over a wall whose top is `drop` metres under its barrel, and the turret's emitter: its lens is 30 cm south of where its bolts' lines start. */
+/**
+ * A client with a Tek turret over a wall whose top is `drop` metres under its barrel, and the turret's emitter. Its head
+ * rests with its lens a metre south of where its bolts' lines start, and turns to 30 cm south of it when told of a shot.
+ */
 function turret(drop: number) {
-  const c = client(), lens = [100, 12, 99.7], calls: string[] = [], sources: ShotSource[] = [];
+  const c = client(), lens = [100, 12, 99], calls: string[] = [], sources: ShotSource[] = [];
   const ref = c.world.structs.add(c.world.kind("core:turret_tek"), 100, 12, 100, 0, 0, 1000);
   c.world.structs.add(c.world.kind("core:wall"), 100, 12 - drop - 1.5, 100, 0, 0, 1000);
   const head: Emitter = {
-    fired: (source, dx, dy, dz) => {
-      calls.push(`fired ${Math.round(dx)} ${Math.round(dy)} ${Math.round(dz)}`);
+    fired: (source, dx, dy, dz, nowMs) => {
+      // Told before the bolt has a bore or a flash.
+      calls.push(`fired ${Math.round(dx)} ${Math.round(dy)} ${Math.round(dz)} at ${nowMs}, ${c.shots.flying.length + c.shots.flashes.length} drawn`);
       sources.push({ ...source });
+      lens[2] = 99.7;
     },
     firedFrom: (_source, _which, out, axis) => {
       calls.push("firedFrom");
@@ -437,17 +442,19 @@ function turret(drop: number) {
   return { ...c, ref, lens, calls, sources, frame };
 }
 
-test("a mounted round seen to leave tells its emitter, which turns before its muzzle is asked for", () => {
+test("a mounted round seen to leave tells its emitter once, which turns its head before the bore is posed", () => {
   const c = turret(6);
   c.send(tekBolt(7, 0, c.ref));
-  c.frame(0);
-  expect(c.calls.slice(0, 2)).toEqual(["fired 0 -1 0", "firedFrom"]);
-  expect(c.calls.filter((call) => call.startsWith("fired ")).length).toBe(1);
+  c.frame(40);
+  expect(c.calls.slice(0, 2)).toEqual(["fired 0 -1 0 at 40, 0 drawn", "firedFrom"]);
   expect(c.sources[0]).toEqual({ kind: SOURCE_MOUNT, id: c.ref, own: false, ammo: TEK, x: 100, y: 12, z: 100 });
-  // Its bolt and its flash leave the lens.
+  // Its bolt and its flash leave the lens where the head turned it to, not where it rested.
   const bolt = c.shots.flying[0]!;
   expect([bolt.bore!.posed, bolt.bore!.mz]).toEqual([true, 99.7]);
-  expect(c.shots.flashes.map((f) => [f.x, f.y, f.z])).toEqual([c.lens]);
+  expect(c.shots.flashes.map((f) => [f.x, f.y, f.z])).toEqual([[100, 12, 99.7]]);
+  // The frames that follow ask for the muzzle again, and tell of no shot.
+  for (const ms of [56, 72, 88]) c.frame(ms);
+  expect(c.calls.filter((call) => call.startsWith("fired ")).length).toBe(1);
 });
 
 test("a mounted round told late does not leave its lens again: no flash, and it is drawn on its line", () => {
