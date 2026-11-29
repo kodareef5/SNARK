@@ -10,6 +10,8 @@ import { Harness } from "../fixtures/net.ts";
 /** A survivor on `link`, and the bench's wooden box base of `count` owned pieces set down at once in the chunk it stands in. */
 function base(link: LinkOptions, count: number): { h: Harness; s: ClientSession; chunk: number } {
   const h = new Harness({}, 1, 60);
+  // Rows and bytes of a chunk: what of a base a stranger may see is tests/net/sight-rows.test.ts's.
+  h.host.game.replication.sight = null;
   const s = h.join("ada", link);
   h.run(2000);
   const chunk = h.world.ents.chunk[h.ent(s)]!;

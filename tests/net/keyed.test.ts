@@ -120,6 +120,8 @@ function listed(structs: StructureStore, x: number, z: number): string[] {
 /** A survivor in the middle of the flat map, and its chunk's corner. */
 function watcher(link: LinkOptions = {}, seed = 1, reg = coreRegistry()) {
   const h = new Harness({}, seed, 30, { map: MAP }, reg);
+  // Rows and bytes of a chunk: what of a base a stranger may see is tests/net/sight-rows.test.ts's.
+  h.host.game.replication.sight = null;
   const s = h.join("ada", link);
   h.run(1000);
   const chunk = h.world.ents.chunk[h.ent(s)]!;
@@ -299,6 +301,8 @@ test("pieces 30 and 60 degrees round in their base reach a client turned so, in 
 
 test("clients hold the server's rows, keys and frames through building, breaking and leaving, on bad lines", () => {
   const h = new Harness({}, 5, 30, { map: MAP });
+  // Rows and bytes of a chunk: what of a base a stranger may see is tests/net/sight-rows.test.ts's.
+  h.host.game.replication.sight = null;
   const links: LinkOptions[] = [{}, { tcp: true, latencyMs: 60, jitterMs: 30, loss: 0.03 }, { latencyMs: 40, jitterMs: 40, loss: 0.05, burstMs: 60 }];
   const sessions = links.map((link, i) => h.join(["ada", "bob", "cleo"][i]!, link));
   h.run(1500);

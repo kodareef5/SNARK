@@ -6,7 +6,7 @@
 import { CHUNK_SIZE, YAW_UNITS, chunkCx, chunkCz, type MapDims } from "../../../shared/coords.ts";
 import { TAU, detCos, detSin } from "../../../shared/math/scalar.ts";
 import { VERTEX_BYTES } from "../../../shared/pack/pack.ts";
-import { CityPieces, CityStatics, bareOut, cellPart, cornerByte, mergedPart, type CityForm, type CityPart, type Gone } from "../../../shared/world/city.ts";
+import { CityPieces, CityStatics, bareOut, cellPart, cornerByte, mergedPart, type CityForm, type CityPart, type Gone, type PartPaint } from "../../../shared/world/city.ts";
 import { HeightWindow, type Heightfield } from "../../../shared/world/heightfield.ts";
 import { blocksBuffers, type BlocksJob, type BlocksMade } from "./blocks.ts";
 import { sweepBuffers, type SweepJob, type SweepMade } from "./shadow-map.ts";
@@ -97,6 +97,68 @@ export interface CityMaker {
    */
   blocks?(job: BlocksJob): void;
   built?(): BlocksMade | null;
+  /**
+   * Where levels are made on other threads: makes a band of a near city mesh there (makeBand), which needs the city's
+   * kinds, and gives back one made since the last call, or null. A maker without them leaves the bands to the page.
+   */
+  band?(job: BandJob): void;
+  banded?(): BandMade | null;
+}
+
+/**
+ * A band of a near city chunk's mesh to make (nearcity.ts NearMaking): the pieces of the chunk and those round it as
+ * the band's step sees them (its view), what paints the broken forms among them, the kinds' labels, and the ground
+ * under the chunk and a chunk round it, `sunk` metres lowered. `id` names the making and the band.
+ */
+export interface BandJob {
+  readonly id: number;
+  readonly chunk: number;
+  readonly area: Int32Array;
+  readonly counts: Uint32Array;
+  readonly kind: Uint16Array;
+  readonly yaw: Uint16Array;
+  readonly x: Float32Array;
+  readonly y: Float32Array;
+  readonly z: Float32Array;
+  readonly dye: Uint16Array | null;
+  readonly apart: Uint8Array | null;
+  readonly keys: Uint32Array | null;
+  readonly labels: Uint8Array | null;
+  readonly paints: readonly { readonly kind: number; readonly color: Uint8Array; readonly core: Uint32Array; readonly bare: number }[];
+  readonly i0: number;
+  readonly j0: number;
+  readonly w: number;
+  readonly heights: Uint16Array;
+  readonly sunk: number;
+}
+
+/** A band made: the job's id and its faces. */
+export interface BandMade {
+  readonly id: number;
+  readonly part: CityPart;
+}
+
+const noneGone = (): null => null;
+
+/** Makes band `job` as the page's own step would (nearcity.ts NearMaking.step): the same faces, byte for byte. */
+export function makeBand(k: CityKinds, job: BandJob): BandMade {
+  const pieces = new CityPieces(job.area, job.counts, { kind: job.kind, yaw: job.yaw, x: job.x, y: job.y, z: job.z, ...(job.dye ? { dye: job.dye } : {}), ...(job.apart ? { apart: job.apart } : {}) });
+  const paints = new Map<number, PartPaint>(job.paints.map((p) => [p.kind, { color: p.color, core: p.core, bare: p.bare }]));
+  const paint = paints.size > 0 ? (kind: number): PartPaint | null => paints.get(kind) ?? null : undefined;
+  const city = CityStatics.of({ ...k, near: k.near ?? new Uint8Array(k.plain.length), ...(paint ? { paint } : {}) }, pieces);
+  const window = new HeightWindow({ ...k.ground, i0: job.i0, j0: job.j0, w: job.w, heights: job.heights });
+  const ground = { heightAt: (x: number, z: number): number => window.heightAt(x, z) - job.sunk };
+  return { id: job.id, part: mergedPart(city, job.chunk, ground, noneGone, 0.01, 0, job.labels ?? undefined, job.keys ?? undefined) };
+}
+
+/** Every buffer of a band's job, or of the band made, to move it to another thread rather than copy it. */
+export function bandBuffers(m: BandJob | BandMade): ArrayBuffer[] {
+  const all = "part" in m
+    ? [m.part.pos, m.part.color, m.part.edges, m.part.made, m.part.keyed?.piece, m.part.keyed?.first, m.part.keyed?.slots]
+    : [m.area, m.counts, m.kind, m.yaw, m.x, m.y, m.z, m.dye, m.apart, m.keys, m.heights];
+  const seen = new Set<ArrayBuffer>();
+  for (const a of all) if (a && a.byteLength > 0) seen.add(a.buffer as ArrayBuffer);
+  return [...seen];
 }
 
 /** Whether levels made with `a` are made alike with `b`: the same tables of one registry, the same ground's scale and bounds. */
@@ -256,8 +318,8 @@ export const CITY_AHEAD = 3;
 
 /** A thread levels are made on, as a worker running client/city/city-worker.ts is: sent the kinds, then jobs and sweeps, each answered with what it made. */
 export interface CityThread {
-  onmessage: ((m: { data: CityMade | SweepMade | BlocksMade }) => void) | null;
-  postMessage(m: { kinds: CityKinds | null } | { job: CityJob } | { sweep: SweepJob } | { blocks: BlocksJob }, transfer?: ArrayBuffer[]): void;
+  onmessage: ((m: { data: CityMade | SweepMade | BlocksMade | BandMade }) => void) | null;
+  postMessage(m: { kinds: CityKinds | null } | { job: CityJob } | { sweep: SweepJob } | { blocks: BlocksJob } | { band: BandJob }, transfer?: ArrayBuffer[]): void;
 }
 
 /**
@@ -276,6 +338,7 @@ export class ThreadedCityMaker implements CityMaker {
   private readonly done: CityMade[] = [];
   private readonly sweeps: SweepMade[] = [];
   private readonly blocksMade: BlocksMade[] = [];
+  private readonly bandsMade: BandMade[] = [];
 
   constructor(open: () => CityThread, count: number) {
     this.open = open;
@@ -311,6 +374,14 @@ export class ThreadedCityMaker implements CityMaker {
     return this.blocksMade.shift() ?? null;
   }
 
+  band(job: BandJob): void {
+    this.threads[this.least()]!.postMessage({ band: job }, bandBuffers(job));
+  }
+
+  banded(): BandMade | null {
+    return this.bandsMade.shift() ?? null;
+  }
+
   /** The thread with the fewest in hand, started with the rest if they are not, counted as having one more. */
   private least(): number {
     while (this.threads.length < this.count) {
@@ -320,6 +391,7 @@ export class ThreadedCityMaker implements CityMaker {
         this.asked[n]!--;
         if ("map" in m.data) return void this.sweeps.push(m.data);
         if ("blocks" in m.data) return void this.blocksMade.push(m.data);
+        if ("part" in m.data) return void this.bandsMade.push(m.data);
         this.done.push(m.data);
         this.onMade?.();
       };

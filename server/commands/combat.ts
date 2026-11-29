@@ -6,6 +6,7 @@ import { SLOT_OF_ZONE, HUMAN_ZONE_COUNT, ZONE_NAMES } from "../../shared/anim/hu
 import { PIECE_SCALE } from "../../shared/sim/damage.ts";
 import { QUALITY_MUL } from "../../shared/sim/items.ts";
 import { startBase } from "../../shared/world/lattice/place.ts";
+import { fortressCommand, furnishCommand, sightCommand } from "./fortress.ts";
 import { named, type Console, type ConsoleCommand } from "../console.ts";
 import type { Host } from "../host.ts";
 import type { EntityRecord } from "../records.ts";
@@ -42,6 +43,9 @@ export function dress(host: Host, rec: EntityRecord, item: number): boolean {
 
 export function addCombatCommands(con: Console): void {
   const commands: ConsoleCommand[] = [
+    fortressCommand,
+    furnishCommand,
+    sightCommand,
     {
       name: "dummy",
       usage: `[${TARGET_ARMOR.join("|")}]`,

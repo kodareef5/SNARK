@@ -76,6 +76,9 @@ export class FrameSampler {
     this.corrections = stats.corrections;
     s[C.longMs] = extra.longMs;
     s[C.shotMs] = extra.shotMs;
+    s[C.nearMs] = scene?.near ? scene.near.stats.ms : 0;
+    s[C.nearStepMs] = scene?.near ? scene.near.stats.stepMs : 0;
+    s[C.layMs] = scene ? scene.layStats.ms : 0;
     s[C.flags] = extra.flags | (extra.gpu >= 0 ? FLAG_GPU : 0);
     const own = session.own;
     ring.place[0] = own.x;

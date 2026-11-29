@@ -8,7 +8,7 @@ import { EMOTE_BITS, OWN_STRIDE_BITS, ownStrideWord } from "../shared/anim/pose.
 import { MODE_WALK } from "../shared/sim/character.ts";
 import { CHUNK_SIZE, TICK_RATE, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
 import type { BitReader, BitWriter } from "../shared/net/codec.ts";
-import { BUTTON_BITS, HAVE_MOST, MARGIN_UNKNOWN, OWN_SESSION, REMOVAL_NEWS_TICKS, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, S_CHUNK, S_CHUNK_DROP, S_OWN, S_SNAPSHOT, writeBody } from "../shared/net/protocol.ts";
+import { BUTTON_BITS, HAVE_MOST, MARGIN_UNKNOWN, OWN_SESSION, REMOVAL_NEWS_TICKS, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, S_CHUNK, S_CHUNK_DROP, S_CHUNK_SEEN, S_OWN, S_SNAPSHOT, writeBody } from "../shared/net/protocol.ts";
 import { CH_RELIABLE, CH_UNRELIABLE } from "../shared/net/transport.ts";
 import { MAX_VIEW, SentView, type ViewSelection, VIEW_DEFAULT, VIEW_RING, deferred, quantX, quantY, writeViewDelta } from "../shared/net/view.ts";
 import { ContactSnapshot, writeContacts } from "../shared/net/contact.ts";
@@ -88,6 +88,19 @@ export class Replication {
    * are added to its view after those round it, which come first under its cap (D1079).
    */
   cone: ((c: Client) => { readonly chunks: Int32Array; readonly count: number; readonly players?: readonly number[] } | null) | null = null;
+  /**
+   * What of other tribes' bases a session may be sent (server/sight-feed.ts): a row withheld is owed, and sent once it
+   * comes into sight, by S_CHUNK_SEEN. Null sends every row.
+   */
+  sight: {
+    withhold(c: Client, chunk: number, slot: number): boolean;
+    owe(c: Client, chunk: number, slot: number): void;
+    /** Whether `slot` was owed `c`, which it no longer is: its row is then sent whole. */
+    paid(c: Client, chunk: number, slot: number): boolean;
+    revealed(c: Client, out: Map<number, number[]>): Map<number, number[]>;
+    dropped(c: Client, chunk: number): void;
+  } | null = null;
+  private readonly seenRows = new Map<number, number[]>();
   /** Chunks a session is sent ahead of its body, as a teleport's far end: from what the square and the cone leave, kept as the cone's are. */
   ahead: ((c: Client) => { readonly chunks: Int32Array; readonly count: number } | null) | null = null;
   private readonly contactSnapshot = new ContactSnapshot();
@@ -723,6 +736,19 @@ export class Replication {
     const offsets = this.structOffsets;
     let budget = this.opts.chunkSlotsPerTick;
     this.room = this.windowLeft(c, T);
+    // Rows of rooms come into sight go first: they are what the session is looking at.
+    const sight = this.sight;
+    if (sight) {
+      for (const [chunk, slots] of sight.revealed(c, this.seenRows)) {
+        const t = world.structs.chunks[chunk];
+        // A chunk let go, or half sent, takes them as it comes: owed again until then.
+        if (!t || c.known[chunk] === 0 || c.syncChunk === chunk || budget <= 0 || this.room <= 0) {
+          if (t && c.known[chunk] !== 0) for (const slot of slots) sight.owe(c, chunk, slot);
+          continue;
+        }
+        budget = this.sendSeen(c, chunk, t, slots, budget);
+      }
+    }
     // What it kept and said so is brought up to date first, wherever it is, by a header alone where nothing changed: the
     // client holds it apart until then.
     while (c.claimed.length > 0 && budget > 0 && this.room > 0) {
@@ -780,6 +806,7 @@ export class Replication {
         }
         c.known[chunk] = 0;
         if (c.syncChunk === chunk) c.syncChunk = -1;
+        this.sight?.dropped(c, chunk);
         w.reset();
         w.u8(S_CHUNK_DROP);
         w.u16(chunk);
@@ -854,11 +881,32 @@ export class Replication {
     }
   }
 
+  /**
+   * Makes session `c` let go of every chunk it holds, and forgets what it kept of them, so that it is sent each again
+   * from nothing, as it may now be sent it (an admin turned to a stranger's sight).
+   */
+  refillAll(c: Client): void {
+    const w = this.w;
+    for (const chunk of c.subscribed) {
+      c.known[chunk] = 0;
+      this.sight?.dropped(c, chunk);
+      w.reset();
+      w.u8(S_CHUNK_DROP);
+      w.u16(chunk);
+      c.conn.send(CH_RELIABLE, w.bytes());
+    }
+    c.subscribed.length = 0;
+    c.parked.clear();
+    c.coneKept.clear();
+    c.syncChunk = -1;
+  }
+
   /** Returns the budget left, or 0 if the chunk is unfinished. */
   private sendChunk(c: Client, chunk: number, t: ChunkTable, budget: number): number {
     // One unfinished chunk keeps its place across ticks. A chunk that finishes within the tick leaves that
     // place alone. Otherwise a near chunk that changes every tick restarts a large one forever.
     const resumed = c.syncChunk === chunk;
+    const sight = this.sight;
     const from = resumed ? c.syncFrom : c.known[chunk]!;
     const target = resumed ? c.syncTarget : t.version;
     let cursor = resumed ? c.syncCursor : 0;
@@ -901,12 +949,23 @@ export class Replication {
     // A client a few changes behind is sent those from the chunk's log. Otherwise every slot is looked at.
     const logged = cursor === 0 && !filling ? this.changedSince(t, from, byRemoval, budget) : -1;
     if (logged >= 0) {
-      for (; rows < logged && w.pos <= room; rows++) this.row(w, t, this.changed[rows]! >> 3, (this.changed[rows]! & TOUCH_MOVED) === 0, (this.changed[rows]! & TOUCH_KIND) !== 0);
-      count = rows;
+      let i = 0;
+      for (; i < logged && w.pos <= room; i++) {
+        const slot = this.changed[i]! >> 3;
+        if (sight?.withhold(c, chunk, slot)) {
+          sight.owe(c, chunk, slot);
+          continue;
+        }
+        // A row it was owed goes whole: the client may not hold its slot.
+        const whole = sight?.paid(c, chunk, slot) ?? false;
+        this.row(w, t, slot, !whole && (this.changed[i]! & TOUCH_MOVED) === 0, !whole && (this.changed[i]! & TOUCH_KIND) !== 0);
+        rows++;
+      }
+      count = i;
       // Cut short, the rest go by the scan from the next of them, which ascend.
-      if (rows < logged) {
+      if (i < logged) {
         final = false;
-        s = this.changed[rows]! >> 3;
+        s = this.changed[i]! >> 3;
       }
     } else {
       const end = t.high;
@@ -933,6 +992,11 @@ export class Replication {
       for (; s < end && count < budget && w.pos <= room; s++) {
         if (t.mod[s]! <= from || (byRemoval && t.kind[s] === 0)) continue;
         count++;
+        if (sight?.withhold(c, chunk, s)) {
+          sight.owe(c, chunk, s);
+          continue;
+        }
+        sight?.paid(c, chunk, s);
         this.row(w, t, s, false);
         rows++;
       }
@@ -1014,6 +1078,49 @@ export class Replication {
     c.syncTarget = target;
     c.syncByRemoval = byRemoval;
     return 0;
+  }
+
+  /**
+   * Sends `c` the rows of `slots` in `chunk`, whole, owed it and now in its sight: S_CHUNK_SEEN, read as a chunk's rows
+   * at the version it holds, so it plays no building's sounds. What does not fit the window is owed again. Returns the
+   * budget left.
+   */
+  private sendSeen(c: Client, chunk: number, t: ChunkTable, slots: readonly number[], budget: number): number {
+    const dims = this.world.dims, w = this.w;
+    w.reset();
+    w.u8(S_CHUNK_SEEN);
+    w.u16(chunk);
+    w.u32(c.known[chunk]!);
+    const header = w.pos;
+    w.bits(0, 1 + 16);
+    const statics = c.statics ? this.world.statics : null;
+    if (statics && statics.first[chunk + 1]! - statics.first[chunk]! > 0) w.bool(false);
+    this.rows.maxHp = this.world.reg.maxHp;
+    this.rows.begin(chunkCx(dims, chunk) * CHUNK_SIZE, chunkCz(dims, chunk) * CHUNK_SIZE, -1, c.framesTold);
+    const room = Math.min(w.buf.length * 8 - NET_ROW_BITS_MOST - 8, Math.max(w.pos, this.room * 8));
+    let rows = 0;
+    for (const slot of slots) {
+      if (rows >= budget || (rows > 0 && w.pos > room)) {
+        this.sight!.owe(c, chunk, slot);
+        continue;
+      }
+      this.row(w, t, slot, false);
+      rows++;
+    }
+    w.u8(0);
+    const end = w.pos;
+    w.pos = header;
+    w.bits(1, 1);
+    w.bits(rows, 16);
+    w.pos = end;
+    const bytes = w.bytes();
+    this.stats.chunkBytes += bytes.length;
+    const k = this.world.tick & 31;
+    c.chunkSent[k] = c.chunkSent[k]! + bytes.length;
+    this.room -= bytes.length;
+    c.conn.send(CH_RELIABLE, bytes);
+    this.rows.sent();
+    return budget - rows;
   }
 }
 
