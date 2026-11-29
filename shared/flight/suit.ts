@@ -48,7 +48,7 @@ const GRAZE = 0.25;
  */
 export const VIEW = { along: 1.5, swing: 100, ahead: 2, rate: 350 };
 /** Metres a second down at which a landing asked for is still a soft one. */
-const SOFT_LANDING = 4;
+export const SOFT_LANDING = 4;
 
 /** Manoeuvre ids, in the order of SUIT_MANOEUVRES: held boosts and the coast, then the bursts (UP to FIST), then the rest. */
 export const SEEK = 0, CENTRE = 1, WIDE_L = 2, WIDE_R = 3, CLIMB_UP = 4, DROP = 5, BRAKE = 6, SLOW = 7, BOOST = 8, BOOST_L = 9,
@@ -137,9 +137,12 @@ export class SuitCraft implements BodyCraft {
   readonly p: MoveParams;
   /** What the suit's step gives a body of these moves, measured (suit-envelope.ts). */
   readonly env: SuitEnvelope;
+  /** Told to fly: a run goes on foot only until it can take off (afoot). Off, it runs wherever a run is as good. */
+  readonly fly: boolean;
 
-  constructor(p: MoveParams) {
+  constructor(p: MoveParams, fly = false) {
     this.p = p;
+    this.fly = fly;
     this.env = suitEnvelope(p);
     this.cruise = this.env.hover;
     this.accel = this.env.accel;
@@ -193,7 +196,7 @@ export class SuitCraft implements BodyCraft {
     // Standing on the ground with its reserve full, holding is waiting for nothing: off it goes, for a place that stands still.
     if (id === HOLD) return !waiting(s);
     // On foot, it runs: off a ledge, or out from under something too low to take off under.
-    if (id === RUN) return b.grounded;
+    if (id === RUN) return this.afoot(s);
     if (id < BOOST || id >= HOLD) return true;
     if ((b.jetGear & JET_CUIRASS) === 0 || !jetReady(b)) return false;
     const env = this.env;
@@ -211,6 +214,11 @@ export class SuitCraft implements BodyCraft {
     // A punch being wound may always go on; a new one is wound only where it will lunge once let go.
     if (b.jetCharge > 0) return true;
     return (b.jetGear & JET_GLOVES) !== 0 && b.held === 0 && b.act === 0 && b.jetRecovery <= env.charge && b.jetSpent + env.costFist + spare <= JET_CAPACITY;
+  }
+
+  /** Whether a run goes on foot from `s`: on the ground and, told to fly, only until it has a rest's fill for the way left. */
+  private afoot(s: BodyState): boolean {
+    return s.body.grounded && !(this.fly && jetReady(s.body) && this.rested(s, (s as SuitState).dist / this.cruise));
   }
 
   alike(m: Manoeuvre, t: number, s: BodyState, passing: boolean): number {
@@ -253,7 +261,7 @@ export class SuitCraft implements BodyCraft {
       return;
     }
     const env = this.env, tr = s.traits, b = s.body;
-    if (id === RUN && b.grounded) {
+    if (id === RUN && this.afoot(s)) {
       run(b, aim, this.p, ref);
       s.landing = true;
       s.chasing = aim.kind === GATE_CATCH || aim.kind === GATE_FLEE;

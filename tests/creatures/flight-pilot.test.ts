@@ -4,9 +4,9 @@
 import { expect, test } from "bun:test";
 import { TICK_DT } from "../../shared/coords.ts";
 import { BodyKeys, BodyState } from "../../shared/flight/body.ts";
-import { Course, GATE_PASS, GATE_STOP } from "../../shared/flight/course.ts";
+import { Course, GATE_LAND, GATE_PASS, GATE_STOP } from "../../shared/flight/course.ts";
 import { Budget, Crowd, Pilot, PRICES, type Prices } from "../../shared/flight/pilot.ts";
-import { FIST, SuitCraft, UP, VIEW } from "../../shared/flight/suit.ts";
+import { FIST, RUN, SuitCraft, UP, VIEW } from "../../shared/flight/suit.ts";
 import { Body, JET_CAPACITY, JET_FULL_SUIT, stepBody } from "../../shared/sim/character.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
@@ -134,4 +134,43 @@ test("short of reserve, the suit comes down and runs on toward its stop", () => 
   expect(standing).toBeLessThan(grounded / 4);
   expect(pl.now.body.z).toBeGreaterThan(zDown + 10);
   expect(pl.counts.hits).toBe(0);
+});
+
+test("on open ground the suit runs by its own choice and flies only when told to", () => {
+  // A survivor's stride in the greaves is as fast as a hover, which a civilian's is not: left to choose, it runs.
+  const p = w.reg.move[w.kind("core:survivor")]!;
+  /** Two seconds from standing with a landing 50 m off and `left` ticks of hover in its reserve. */
+  const go = (fly: boolean, left: number): { first: number; aloft: number; top: number; spent: number; z: number } => {
+    const craft = new SuitCraft(p, fly), c = new Course().fit(p.radius, p.height, craft.cruise, craft.climb, craft.accel);
+    c.add(GATE_LAND, 128, 0, 178, 0, 1, 2, 2, 3);
+    const pl = new Pilot(craft, c, p.radius, p.height), b = pl.now.body;
+    b.x = b.z = 128;
+    b.grounded = true;
+    b.jetGear = JET_FULL_SUIT;
+    b.jetSpent = JET_CAPACITY - left * craft.env.hoverCost;
+    const crowd = new Crowd(), budget = new Budget();
+    let first = -1, aloft = 0, top = 0, spent = 0;
+    for (let t = 0; t < 60; t++) {
+      budget.left = budget.full = 300;
+      const vy0 = b.vy, g0 = b.grounded, was = b.jetSpent;
+      const k = pl.tick(w, t, crowd, budget);
+      if (t === 0) first = pl.hand;
+      stepBody(w, b, k.moveX, k.moveZ, k.yaw, k.pitch, k.buttons, p, TICK_DT);
+      pl.struck(craft.after(pl.now, k.buttons, vy0, g0));
+      if (!b.grounded) aloft++;
+      top = Math.max(top, b.y);
+      spent += Math.max(0, b.jetSpent - was);
+    }
+    return { first, aloft, top, spent, z: b.z };
+  };
+  const own = go(false, 300), told = go(true, 300), low = go(true, 30);
+  expect([own.first, own.aloft, own.spent]).toEqual([RUN, 0, 0]);
+  expect(own.z).toBeGreaterThan(138);
+  expect(told.first).not.toBe(RUN);
+  expect(told.aloft).toBeGreaterThan(50);
+  expect(told.top).toBeGreaterThan(1.5);
+  expect(told.spent).toBeGreaterThan(0);
+  // Told to fly with too little to take off, it runs on rather than wait for its fill.
+  expect(low.first).toBe(RUN);
+  expect(low.z).toBeGreaterThan(138);
 });

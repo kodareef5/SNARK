@@ -49,13 +49,13 @@ export class AgentFlightPilot {
     this.yawDuty = this.liftDuty = 0;
   }
 
-  /** The next ordinary client input toward (x, y, z), measured at the craft's feet. */
-  step(mode: FlightMode, x: number, y: number, z: number, radius: number, land = false): Readonly<typeof this.keys> | null {
+  /** The next ordinary client input toward (x, y, z), measured at the craft's feet. `fly` has the suit fly where it would run. */
+  step(mode: FlightMode, x: number, y: number, z: number, radius: number, land = false, fly = false): Readonly<typeof this.keys> | null {
     const s = this.session, w = s.world, b = s.own;
     if (!w) return null;
     if (this.driver !== s.driving || s.simTick < this.lastTick) this.reset();
     this.driver = s.driving;
-    const f = this.craft(mode);
+    const f = this.craft(mode, fly);
     if (!f) return null;
     if (f !== this.flight) {
       this.reset();
@@ -115,7 +115,7 @@ export class AgentFlightPilot {
     return k;
   }
 
-  private craft(mode: FlightMode): Flight | null {
+  private craft(mode: FlightMode, fly: boolean): Flight | null {
     const s = this.session, old = this.flight;
     if (mode === "rotor") {
       const def = s.registry.vehicle[s.bodyKind];
@@ -131,8 +131,8 @@ export class AgentFlightPilot {
     if (mode === "suit" && (s.driving >= 0 || s.own.seat || !(s.own.jetGear & JET_CUIRASS))) return null;
     const move = (s.driving >= 0 ? s.registry.tamedMove[s.bodyKind] : null) ?? s.registry.move[s.bodyKind];
     if (!move) return null;
-    if (old?.mode === mode && old.craft.p === move) return old;
-    const craft = mode === "creature" ? new CreatureCraft(move) : new SuitCraft(move);
+    if (old?.mode === mode && old.craft.p === move && (old.craft instanceof CreatureCraft || old.craft.fly === fly)) return old;
+    const craft = mode === "creature" ? new CreatureCraft(move) : new SuitCraft(move, fly);
     const course = new Course().fit(move.radius, move.height, craft.cruise, craft.climb, craft.accel);
     const pilot = new Pilot<BodyState, BodyKeys>(craft, course, course.r, course.h);
     return { mode, craft, pilot };
