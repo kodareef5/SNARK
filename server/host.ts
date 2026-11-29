@@ -2513,6 +2513,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const baseRooms = new BaseRooms(world.structs, world.reg);
   const sight = new SightFeed(world, baseRooms, (c) => records.byPid.get(c.pid)?.team ?? 0, friendly);
   game.replication.sight = sight;
+  mounts.hidden = (c, ref) => sight.withhold(c, Math.floor(ref / 65536), ref & 0xffff);
   game.replication.contactProxies = (c, out) => { if (c.drive >= 0) urban.contacts?.proxies(c.drive, out); };
   const corpseReplication = new CorpseReplication(game, [corpses, falls]);
   game.handle(CMD_CORPSE, (c, r) => corpseReplication.request(c, r));

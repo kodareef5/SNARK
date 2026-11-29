@@ -598,6 +598,9 @@ export class Mounts {
     if ((tick & (OWN_TICKS - 1)) === 0 && this.owned.length > 0) this.stamps();
   }
 
+  /** Whether the turret at `ref` is to be kept from session `c`; the host sets it. */
+  hidden: ((c: Client, ref: number) => boolean) | null = null;
+
   /** Tells one session the rows it is owed. */
   sync(c: Client): void {
     if (this.live.size === 0 && this.toldNow.length === 0 && this.toldRows === 0) return;
@@ -625,6 +628,13 @@ export class Mounts {
           this.toldRows--;
         } else if (row !== this.row[s] && this.toldState[s] === MOUNT_IDLE) this.add(s);
       }
+    }
+    // A turret in a room of another tribe's base the session does not see into is not told it (server/sight-feed.ts).
+    const hide = this.hidden;
+    if (hide) {
+      let m = 0;
+      for (const s of out) if (!hide(c, this.ref[s]!)) out[m++] = s;
+      out.length = m;
     }
     if (out.length === 0) return;
     const tick = this.ctx.world.tick, game = this.ctx.game;

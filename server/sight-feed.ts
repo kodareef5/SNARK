@@ -13,11 +13,15 @@ import type { BaseRegions } from "../shared/world/lattice/regions.ts";
 import type { StructureStore } from "../shared/world/structures.ts";
 import { inBase, type BaseRooms } from "./base-rooms.ts";
 import type { Client } from "./game.ts";
-import { SIGHT_REACH, Sight, type Eye } from "./sight.ts";
+import { SIGHT_REACH, Sight, sightStats, type Eye } from "./sight.ts";
 
-/** Metres an eye moves before what it sees is asked again; and how many bases' sight a tick asks again at most. */
+/**
+ * Metres an eye moves before what it sees is asked again; how many bases' sight a session asks again a tick at most;
+ * and the lines all sessions together draw a tick at most. Past them a session keeps its last answer a tick or two.
+ */
 export const SIGHT_MOVE = 2;
 export const SIGHT_BASES = 24;
+export const SIGHT_LINES = 256;
 /** Metres over a body its eyes stand: its own, and a camera's over its shoulder, which sees over what the eye does not. */
 const EYE_UP = 1.6;
 const CAMERA_UP = 3.5;
@@ -28,6 +32,13 @@ interface Seen {
   y: number;
   z: number;
   rooms: Uint8Array;
+}
+
+/** `a` as long as `n`, the rest unseen: a base flooded again has more rooms than an answer of before. */
+function grownTo(a: Uint8Array, n: number): Uint8Array {
+  const b = new Uint8Array(n);
+  b.set(a.subarray(0, Math.min(a.length, n)));
+  return b;
 }
 
 /** A session's sight: what it sees into each base near it, and the rows it is owed by chunk. */
@@ -55,9 +66,13 @@ export class SightFeed {
   private readonly bodyIn = new Map<number, number>();
   private bodyTick = -1;
   private readonly masked = new SentView();
+  private readonly tick: () => number;
+  private linesTick = -1;
+  private linesFrom = 0;
 
   constructor(world: CollisionWorld & { readonly structs: StructureStore; readonly reg: Registry; readonly ents: EntityStore; readonly dims: MapDims }, rooms: BaseRooms, teamOf: (c: Client) => number, friendly: (a: number, b: number) => boolean) {
     this.structs = world.structs;
+    this.tick = () => (world as unknown as { tick: number }).tick;
     this.ents = world.ents;
     this.dims = world.dims;
     this.rooms = rooms;
@@ -82,21 +97,35 @@ export class SightFeed {
     return c.admin || this.friendly(this.teamOf(c), team);
   }
 
-  /** The rooms of `b` session `c` sees into, asked again when its eye moved or the base changed. */
-  private seen(c: Client, b: BaseRegions, w: Watch): Uint8Array {
+  /** Whether what `c` saw of `b` was asked where it stands now, of the base as it is. */
+  private fresh(c: Client, b: BaseRegions, s: Seen | undefined): boolean {
+    const body = c.body;
+    return !!s && s.version === b.version && Math.hypot(body.x - s.x, body.y - s.y, body.z - s.z) < SIGHT_MOVE;
+  }
+
+  /** Whether the tick's lines are not yet all drawn. */
+  private linesLeft(): boolean {
+    const tick = this.tick();
+    if (tick !== this.linesTick) {
+      this.linesTick = tick;
+      this.linesFrom = sightStats.lines;
+    }
+    return sightStats.lines - this.linesFrom < SIGHT_LINES;
+  }
+
+  /**
+   * The rooms of `b` session `c` sees into. With `ask`, asked again where its eye moved or the base changed; without,
+   * its last answer, of a base as it was flooded then, and asked only where it has none.
+   */
+  private seen(c: Client, b: BaseRegions, w: Watch, ask = false): Uint8Array {
     const body = c.body;
     let s = w.bases.get(b.frame.gid);
-    if (s && s.version === b.version && Math.hypot(body.x - s.x, body.y - s.y, body.z - s.z) < SIGHT_MOVE) return s.rooms;
+    if (s !== undefined && (!ask || this.fresh(c, b, s))) return s.rooms.length >= b.rooms ? s.rooms : grownTo(s.rooms, b.rooms);
     const [eye, camera] = this.eyes as [Eye, Eye];
     [eye.x, eye.y, eye.z] = [body.x, body.y + EYE_UP, body.z];
     [camera.x, camera.y, camera.z] = [body.x, body.y + CAMERA_UP, body.z];
     const was = s?.version === b.version ? s.rooms : null;
-    let rooms = this.sight.rooms(eye, b, new Uint8Array(b.rooms));
-    if (rooms.includes(0)) {
-      const over = this.sight.rooms(camera, b, new Uint8Array(b.rooms));
-      for (let k = 0; k < b.rooms; k++) rooms[k] = rooms[k]! | over[k]!;
-    }
-    rooms = rooms.subarray(0, b.rooms);
+    const rooms = this.sight.rooms(eye, b, new Uint8Array(b.rooms), camera).subarray(0, b.rooms);
     this.stats.asked++;
     if (!s) w.bases.set(b.frame.gid, (s = { version: 0, x: 0, y: 0, z: 0, rooms }));
     [s.version, s.x, s.y, s.z, s.rooms] = [b.version, body.x, body.y, body.z, rooms];
@@ -183,20 +212,20 @@ export class SightFeed {
     w?.reveal.delete(chunk);
   }
 
-  /** Before `c`'s chunks are sent: asks again what it sees of the bases with rows it is owed, nearest first, a few a tick. */
+  /** Before `c`'s chunks are sent: asks again what it sees of the bases it has asked of or is owed rows of, a few a tick. */
   sync(c: Client): void {
     const w = this.watches.get(c);
-    if (!w || w.owed.size === 0) return;
+    if (!w || (w.owed.size === 0 && w.bases.size === 0)) return;
     const body = c.body;
     let asked = 0;
     for (const b of this.rooms.all()) {
-      if (asked >= SIGHT_BASES) break;
+      if (asked >= SIGHT_BASES || !this.linesLeft()) break;
       const s = w.bases.get(b.frame.gid);
-      if (!s && ![...w.owed.keys()].some((chunk) => b.holds(chunk))) continue;
-      if (s && s.version === b.version && Math.hypot(body.x - s.x, body.y - s.y, body.z - s.z) < SIGHT_MOVE) continue;
+      if (s === undefined && ![...w.owed.keys()].some((chunk) => b.holds(chunk))) continue;
+      if (s !== undefined && this.fresh(c, b, s)) continue;
       const f = b.frame;
       if (Math.hypot(f.ox / STRUCT_UNITS - body.x, f.oz / STRUCT_UNITS - body.z) > SIGHT_REACH * 2) continue;
-      this.seen(c, b, w);
+      this.seen(c, b, w, true);
       asked++;
     }
   }

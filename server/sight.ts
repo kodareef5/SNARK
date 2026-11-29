@@ -21,6 +21,8 @@ const THROUGH_PAD = 0.3;
 const SHORT = 0.35;
 /** Of a portal's half sides, where its four corner samples stand. */
 const CORNER = 0.6;
+/** Metres from a portal within which a second eye (a camera over the shoulder) is tried where the first sees nothing. */
+export const CAMERA_NEAR = 30;
 /** Times a line goes on past a piece it may see through: a portal's own frame, a door's leaf. */
 const PASSES_MOST = 4;
 
@@ -112,9 +114,10 @@ export class Sight {
 
   /**
    * The rooms of base `b` eye `e` sees into, a 1 a room, into `out` (grown as needed), which it returns. From outside air
-   * the eye looks through every open portal it can see; from a room it is in, the same from there.
+   * the eye looks through every open portal it can see; from a room it is in, the same from there. A `camera` is tried
+   * too at a portal CAMERA_NEAR from it, which sees over a sill the eye does not.
    */
-  rooms(e: Eye, b: BaseRegions, out: Uint8Array): Uint8Array {
+  rooms(e: Eye, b: BaseRegions, out: Uint8Array, camera: Eye | null = null): Uint8Array {
     sightStats.bases++;
     if (out.length < b.rooms) out = new Uint8Array(Math.max(b.rooms, out.length * 2));
     out.fill(0, 0, b.rooms);
@@ -128,7 +131,8 @@ export class Sight {
         if (!p.open || (p.front !== side && p.back !== side) || chain.includes(p)) continue;
         const other = p.front === side ? p.back : p.front;
         if (other === OUTSIDE ? seenOutside.yes : out[other] === 1) continue;
-        if (!this.looks(e, p, side, chain)) continue;
+        const near = camera !== null && Math.hypot(camera.x - p.cx, camera.y - p.cy, camera.z - p.cz) <= CAMERA_NEAR;
+        if (!this.looks(e, p, side, chain) && !(near && this.looks(camera!, p, side, chain))) continue;
         if (other === OUTSIDE) seenOutside.yes = true;
         else out[other] = 1;
         if (chain.length + 1 < DEPTH_MOST) queue.push({ side: other, chain: [...chain, p] });
