@@ -32,7 +32,7 @@ export interface OccupancyAuthority {
   host(pid: number): { handle: number; ready: boolean; speed: number } | null;
   /** Validate access, proximity, door corridor and landing for this phase. */
   check(action: Readonly<OccupancyAction>, phase: 'begin' | 'commit'): OccupancyApproval;
-  /** Operation permission is independent of legal ownership and cargo access. */
+  /** The driver must still have permission to control the vehicle. */
   canControl(actor: number, host: number): boolean;
 }
 export interface OccupancyOptions {

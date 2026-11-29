@@ -164,7 +164,7 @@ s.under("Structures")
   .f("OutpostSigilRewardMultiplier", 1, "Outposts.", none("expansion", { game: "A" }));
 
 s.under("PvP and PvE")
-  .b("serverPVE", false, "Survivors, their tames and what they build cannot be harmed by other tribes. What is built decays when its tribe stays away.", live({ public: true, live: true }))
+  .b("serverPVE", false, "Survivors, their tames and what they build cannot be harmed by other tribes. What is built decays when its tribe stays away.", live({ public: true, live: true, client: true }))
   .b("Knockdowns", true, "A hard blow from a car or a car's door knocks a survivor off their feet for a moment: thrown, with no hold on where they go. Off, they are thrown as far but keep their footing.", live({ live: true, note: "Ours. ARK has no key." }))
   .b("Staggers", true, "A hard blow from a car, a weapon, a creature or a blast staggers a survivor: shoved a little, with little hold on where they go for a moment, and every player sees them reel. Off, blows only hurt.", live({ live: true, note: "Ours. ARK has no key." }))
   .f("StaggerSpeed", 2.5, "The change of speed, in metres a second, that staggers a survivor. Gunfire alone stays below it.", live({ live: true, min: 0.5, max: 20, note: "Ours. ARK has no key." }))
@@ -362,6 +362,11 @@ new Sheet(SERVER_ROWS, "snark", "PvP and PvE")
   .i("GoneRadius", GONE_RADIUS, "Metres. A client that holds the map file draws the map's own buildings from it far past the pieces it is sent. Within this distance of a survivor it is told which of them no longer stand, a few bytes a chunk, so a tower brought down is gone from the skyline for everyone who can see it; a client asks for no more than it draws. 0 sends none, and a far building then stands until it is come near.", live({ live: true, max: 65535, note: "Ours. ARK's buildings do not break." }));
 
 new Sheet(SERVER_ROWS, "snark", "Vehicles")
+  .f("CarjackSeconds", 1, "Seconds it takes to pull a driver from the wheel.", live({ live: true, min: 0.2, max: 10, note: "Ours." }))
+  .f("CarjackSlipMetres", 0.5, "Metres a car may roll before the attempt to pull its driver out fails.", live({ live: true, min: 0.1, max: 5, note: "Ours." }))
+  .f("CarjackCooldownSeconds", 5, "Seconds a survivor waits to try again after failing to pull a driver out.", live({ live: true, min: 0, max: 600, note: "Ours." }))
+  .f("StolenVehicleHotMinutes", 10, "Real minutes a vehicle stays hot after another tribe takes it. A hot vehicle cannot be kept in a soul ball or picked up as a skateboard.", live({ live: true, min: 0, max: 1440, note: "Ours." }))
+  .f("VehicleClaimLapseDays", 3, "Real days a tribe keeps a vehicle that once belonged to nobody after a member last took the wheel. A member at the wheel keeps the claim. 0 keeps it forever.", live({ live: true, min: 0, max: 365, note: "Ours." }))
   .b("AirSupportEnabled", true, "Allow new freight carrier calls from a semi.", live({ live: true, public: true }))
   .b("AirSupportOrderRequired", true, "Each freight call spends one Air freight order from the caller's inventory. False makes calls free. Its recipe and level are set with ConfigOverrideItemCraftingCosts and OverrideNamedEngramEntries (core:freight_order).", live({ live: true, public: true }))
   .i("AirSupportTrailers", 1, "Drone trailers a tribe may have at once, delivered or on their way; a survivor with no tribe counts alone. Recalling one frees its place. 0 is no limit.", live({ live: true, min: 0, max: 50 }))

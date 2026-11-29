@@ -16,7 +16,7 @@ import { CreatureContacts } from "./creature-combat.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
 
 import { withContent, type Registry } from "../shared/content/registry.ts";
-import { CHOOSE_ARRIVED, CHOOSE_DIED, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
+import { CHOOSE_ARRIVED, CHOOSE_DIED, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
 import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
@@ -45,6 +45,7 @@ import type { CastSettings } from "../shared/cast/state.ts";
 import { Taming } from "./taming.ts";
 import { Riding } from "./riding.ts";
 import { Urban } from "./urban.ts";
+import { VehicleClaims } from "./vehicle-claims.ts";
 import { foundVehicle, vehiclePlaceFree, VehicleService, VEHICLE_ORIGIN, type VehicleStart } from "./vehicle-service.ts";
 import { vehicleRotation } from "../shared/sim/vehicle-frame.ts";
 import { carShapes } from "../shared/world/vehicle-shapes.ts";
@@ -326,6 +327,7 @@ export interface Host {
   readonly taming: Taming;
   readonly riding: Riding;
   readonly urban: Urban;
+  readonly claims: VehicleClaims;
   /** The city's background people (server/cast): always there, idle while CastEnabled is off. */
   readonly cast: CastHost;
   /** Small choices for movers (server/decide): every point off unless DecidePolicy names it. */
@@ -916,15 +918,21 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const riding = new Riding({ world, game, records, tribes, rigs: opts.rigs, refresh: (rec) => refreshBody(rec), tangled: (rec) => entangle.tangled(rec) });
   // A saddle stays on while anyone sits on it, steering or not.
   taming.ridden = (e) => riding.occupied(e);
-  // An unowned car is anyone's to take, and a tribe's own cars are its members'. On PvP another tribe's car
-  // can be stolen; on PvE its owner can reclaim it from someone who no longer has access,
-  // while an authorized survivor in an unowned car keeps their seat.
-  const urbanMay = (me: EntityRecord, car: EntityRecord, victim: EntityRecord | null): boolean => {
-    if (!rules.on("serverPVE")) return true;
-    if (car.team !== 0 && !tribes.may(me, car.team)) return false;
+  const claims = new VehicleClaims({
+    world, records, rules, tribes, notice,
+    driverOf: car => {
+      const seat = reg.vehicle[car.kind]?.seats.find(s => s.driver);
+      return seat && records.byPid.get(urban.occupancy.occupant(car.pid, seat.id));
+    },
+    reownTrailer: (pid, team, owner) => hitches.reownTrailer(pid, team, owner),
+  });
+  const urbanMay = (me: EntityRecord, car: EntityRecord, victim: EntityRecord | null): number => {
+    if (!rules.on("serverPVE")) return victim && friendly(me.team, victim.team) ? RESULT_BUSY : RESULT_OK;
+    const team = claims.teamOf(car);
+    if (team !== 0 && !tribes.may(me, team)) return RESULT_NOT_YOURS;
+    if (victim && team !== 0 && !tribes.may(victim, team)) return RESULT_OK;
     const kind = reg.defs[victim?.kind ?? -1];
-    if (victim && car.team !== 0 && !tribes.may(victim, car.team)) return true;
-    return !victim || kind?.type !== "species" || kind.class !== "survivor" || tribes.may(me, victim.team);
+    return !victim || kind?.type !== "species" || kind.class !== "survivor" || tribes.may(me, victim.team) ? RESULT_OK : RESULT_NOT_YOURS;
   };
   // A building's support is judged where its pieces break, and after a load where a save holds them broken.
   const cityCollapse: CityCollapse = new CityCollapse({ world, rules, game, records, survival, city: combat.city, harmed: (ref) => cityRegrow.harmed(ref) });
@@ -943,11 +951,13 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return t.safe > 0 && e !== undefined && t.safeAt(world.ents.x[e]!, world.ents.y[e]! + world.reg.bodyHeight[world.ents.kind[e]!]! * 0.5, world.ents.z[e]!, world.tick);
   };
   const urban = new Urban({ world, game, records, items, creatures, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec), damage: (rec, points, by) => survival.hurt(rec, points, by), collisionDamage: (rec, points, by) => (safeIn(rec) ? 0 : combat.vehicleHurt(rec, points, by)),
+    claim: (actor, car, victim) => claims.claim(actor, car, victim),
     mayDisplaceRider: (by, vehicle, rider) => combat.vehicleDisplaces(by, vehicle, rider),
   });
   combat.onPanelHit.on((target, panel, damage) => urban.hitPanel(target, panel, damage));
   const vehicles = new VehicleService({ world, game, records, items, survival, urban,
-    may: (actor, vehicle) => urbanMay(actor, vehicle, null),
+    may: (actor, vehicle) => urbanMay(actor, vehicle, null) === RESULT_OK,
+    hot: vehicle => claims.hot(vehicle),
     loot: (vehicle, by) => void loot.vehicle(vehicle, by),
     spawn: (kind, x, z, team, yaw, start) => parkVehicle(kind, x, z, team, yaw, "crafted", start),
     discard: e => { const pid = world.ents.pid[e]!; persistence?.detach(pid); creatures.remove(e); survival.forget(pid); records.delete(pid); },
@@ -955,10 +965,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // Its tribe may open a tamed creature while it is awake, and whoever may use a vehicle may open it.
   containers.canOpen.on((c, rec) => {
     const actor = records.byPid.get(c.pid);
-    return !!actor && (reg.vehicle[rec.kind] ? urbanMay(actor, rec, null) : rec.team !== 0 && tribes.may(actor, rec.team));
+    return !!actor && (reg.vehicle[rec.kind] ? urbanMay(actor, rec, null) === RESULT_OK : rec.team !== 0 && tribes.may(actor, rec.team));
   });
   containers.keepsBoatCargo = (c, e) => vehicles.keepsBoatCargo(c, e);
-  const hitches = new Hitches({ world, game, records, urban });
+  const hitches = new Hitches({ world, game, records, urban, rules, reowned: (pid, team, owner) => airSupport.reowned(pid, team, owner) });
   game.players.pairStep = (e, b, x, z, buttons, def, pilot) => hitches.step(e, b, x, z, buttons, def, pilot);
   urban.pairStep = game.players.pairStep;
   urban.towedBy = e => hitches.tractorOf(e);
@@ -979,8 +989,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     boarding: (actor, vehicle) => urban.boarding(actor, vehicle),
     anchored: (e, opposing) => {
       const vehicle = records.byPid.get(world.ents.pid[e]!);
-      return !!vehicle && vehicle.team !== 0 && vehicle.team !== opposing.team &&
-        rules.on("serverPVE") && opposing.team !== 0 && urban.parked(e);
+      if (!vehicle || vehicle.claim?.driven || !rules.on("serverPVE") || opposing.team === 0) return false;
+      const team = claims.teamOf(vehicle);
+      return team !== 0 && team !== opposing.team && urban.parked(e);
     },
   });
   // The use button gets off a mount, and sets down what is in the arms.
@@ -2148,6 +2159,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   // A tribe's groups are its members'.
   tribes.onTeam = (rec) => {
+    if (reg.vehicle[rec.kind]) airSupport.reowned(rec.pid, rec.team);
     register.knows(rec);
     refreshBody(rec);
     const c = sessionOf(rec.pid);
@@ -2896,6 +2908,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     taming,
     riding,
     urban,
+    claims,
     cast: castHost,
     decide,
     decideCopy,

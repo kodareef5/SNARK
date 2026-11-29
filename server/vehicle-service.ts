@@ -48,6 +48,7 @@ export function foundVehicle(map: string, placement: MapVehicle, seed: number): 
 export interface VehicleServiceContext {
   world: ServerWorld; game: GameServer; records: Records; items: Items; survival: Survival; urban: Urban;
   may(actor: EntityRecord, vehicle: EntityRecord): boolean;
+  hot(vehicle: EntityRecord): boolean;
   spawn(kind: string, x: number, z: number, team: number, yaw: number, start: VehicleStart): number;
   /** Removes a packed vehicle or rolls back an assembly that failed to deploy. */
   discard(e: number): void;
@@ -183,6 +184,10 @@ export class VehicleService {
     const target = this.target(c, handle, false);
     if (typeof target === "number") return target;
     const { actor, rec, def, e } = target, { items, world, urban, game } = this.ctx;
+    if (isSkateboard(def) && this.ctx.hot(rec)) {
+      game.sendText(c, TEXT_NOTICE, "This skateboard is still hot.");
+      return RESULT_DENIED;
+    }
     // Riding it slowly, the rider steps off and picks it up in one go.
     const riding = c.drive === e && isSkateboard(def) && Math.hypot(world.ents.vx[e]!, world.ents.vz[e]!) < 1;
     if (riding && !urban.standOff(c)) return RESULT_DENIED;

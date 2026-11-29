@@ -106,6 +106,18 @@ export class AirSupport {
     for (const [rig, until] of state.cooldown) this.cooldown.set(rig, until);
   }
 
+  reowned(pid: number, team: number, owner?: number): void {
+    for (const rack of this.racks.values()) {
+      if (rack.pid !== pid) continue;
+      const nextOwner = owner ?? rack.owner;
+      if (rack.team === team && rack.owner === nextOwner) return;
+      rack.team = team;
+      rack.owner = nextOwner;
+      this.saved.dirty = true;
+      return;
+    }
+  }
+
   /** The live entity of record `pid`, or -1. */
   private entity(pid: number): number {
     const ents = this.ctx.world.ents, e = this.ctx.records.entOf.get(pid) ?? -1;
@@ -161,7 +173,7 @@ export class AirSupport {
     const tractor = hitches.tractorOf(trailer);
     if (tractor >= 0 && c.drive === tractor && c.driveGen === ents.gen[tractor]) return true;
     const actor = records.byPid.get(c.pid)!;
-    if (rack.owner !== c.pid && (!rack.team || rack.team !== actor.team)) return false;
+    if (rack.team ? rack.team !== actor.team : rack.owner !== c.pid) return false;
     const at = this.frameOf(trailer);
     const local = { x: ents.x[c.ent]! - at.x, z: ents.z[c.ent]! - at.z }, sn = Math.sin(at.yaw), cs = Math.cos(at.yaw);
     const lateral = Math.max(0, Math.abs(local.x * cs - local.z * sn) - T.container.max[0]);

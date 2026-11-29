@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 792 of them: 436 take effect,
+is listed here, 797 of them: 441 take effect,
 166 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -75,7 +75,7 @@ the admin's settings page may change a setting without a restart.
 | `PlanExpiryHours` | 24 | Hours a plan stands after the last piece of it was built. 0 is for good. *Ours. Real hours, while the server runs.* | yes |
 | `PvEAllowStructuresAtSupplyDrops` | False | On a PvE server, building within 30 m of a place the drop book lands drops at. | yes |
 | `AllowCrateSpawnsOnTopOfStructures` | False | Supply drops may land on what a tribe built, and near it: a floor there counts as ground, and the drop book's distance from a base is not asked. | yes |
-| `serverPVE` | False | Survivors, their tames and what they build cannot be harmed by other tribes. What is built decays when its tribe stays away. | yes |
+| `serverPVE` | False | Survivors, their tames and what they build cannot be harmed by other tribes. What is built decays when its tribe stays away. | yes; clients are told |
 | `Knockdowns` | True | A hard blow from a car or a car's door knocks a survivor off their feet for a moment: thrown, with no hold on where they go. Off, they are thrown as far but keep their footing. *Ours. ARK has no key.* | yes |
 | `Staggers` | True | A hard blow from a car, a weapon, a creature or a blast staggers a survivor: shoved a little, with little hold on where they go for a moment, and every player sees them reel. Off, blows only hurt. *Ours. ARK has no key.* | yes |
 | `StaggerSpeed` | 2.5 | The change of speed, in metres a second, that staggers a survivor. Gunfire alone stays below it. *Ours. ARK has no key.* | yes |
@@ -191,6 +191,11 @@ the admin's settings page may change a setting without a restart.
 | `MapPlayers` | `off` | Which survivors of other tribes are marked on the map: off for none, view for those in view, all for every one. Tribe mates and tames are always marked. *Ours. ARK marks nobody. Any other word is off.* | yes |
 | `FarRadius` | 2048 | Metres. Every tribe's structures within this distance of a survivor are sent to it as 4 m blocks of colour and height, with no owner, so its client can draw bases on the horizon; a client on a lower graphics setting asks for less. Containers, crafting stations and beds are left out. A base behind a hill is sent too, so a changed client could show it. Nothing of this reaches the map. 0 sends none. *Ours. ARK sends structures by distance alone, with no test of sight, at ranges it never published.* | yes |
 | `GoneRadius` | 8192 | Metres. A client that holds the map file draws the map's own buildings from it far past the pieces it is sent. Within this distance of a survivor it is told which of them no longer stand, a few bytes a chunk, so a tower brought down is gone from the skyline for everyone who can see it; a client asks for no more than it draws. 0 sends none, and a far building then stands until it is come near. *Ours. ARK's buildings do not break.* | yes |
+| `CarjackSeconds` | 1 | Seconds it takes to pull a driver from the wheel. *Ours.* | yes |
+| `CarjackSlipMetres` | 0.5 | Metres a car may roll before the attempt to pull its driver out fails. *Ours.* | yes |
+| `CarjackCooldownSeconds` | 5 | Seconds a survivor waits to try again after failing to pull a driver out. *Ours.* | yes |
+| `StolenVehicleHotMinutes` | 10 | Real minutes a vehicle stays hot after another tribe takes it. A hot vehicle cannot be kept in a soul ball or picked up as a skateboard. *Ours.* | yes |
+| `VehicleClaimLapseDays` | 3 | Real days a tribe keeps a vehicle that once belonged to nobody after a member last took the wheel. A member at the wheel keeps the claim. 0 keeps it forever. *Ours.* | yes |
 | `AirSupportEnabled` | True | Allow new freight carrier calls from a semi. | yes |
 | `AirSupportOrderRequired` | True | Each freight call spends one Air freight order from the caller's inventory. False makes calls free. Its recipe and level are set with ConfigOverrideItemCraftingCosts and OverrideNamedEngramEntries (core:freight_order). | yes |
 | `AirSupportTrailers` | 1 | Drone trailers a tribe may have at once, delivered or on their way; a survivor with no tribe counts alone. Recalling one frees its place. 0 is no limit. | yes |

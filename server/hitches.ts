@@ -7,10 +7,14 @@ import { HITCH_BREAK, hitchPoint } from "../shared/sim/vehicle-hitch.ts";
 import { isWheelVehicle, type VehicleDefinition, type WheelVehicleDefinition } from "../shared/sim/vehicle.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Records } from "./records.ts";
+import type { Rules } from "./settings/rules.ts";
 import type { Urban } from "./urban.ts";
 import type { ServerWorld } from "./world.ts";
 
-export interface HitchesContext { world: ServerWorld; game: GameServer; records: Records; urban: Urban }
+export interface HitchesContext {
+  world: ServerWorld; game: GameServer; records: Records; urban: Urban; rules: Rules;
+  reowned(pid: number, team: number, owner: number): void;
+}
 interface SavedHitches { pairs: [number, number][] }
 
 /** How close the kingpin must come over the fifth wheel to latch, sideways and up, metres; and how square, radians. */
@@ -69,6 +73,20 @@ export class Hitches {
     return this.byTractor.get(pa) === pb || this.byTractor.get(pb) === pa;
   }
 
+  reownTrailer(tractorPid: number, team: number, owner: number): void {
+    const pid = this.byTractor.get(tractorPid);
+    if (pid === undefined) return;
+    const trailer = this.ctx.records.byPid.get(pid);
+    if (!trailer || trailer.dead) return;
+    if (trailer.team !== team) {
+      trailer.team = team;
+      this.ctx.records.dirty.add(pid);
+      const e = this.entity(pid);
+      if (e >= 0) this.ctx.world.ents.setTeam(e, team);
+    }
+    this.ctx.reowned(pid, team, owner);
+  }
+
   couple(tractorPid: number, trailerPid: number): boolean {
     if (this.byTractor.has(tractorPid) || this.byTrailer.has(trailerPid) || tractorPid === trailerPid) return false;
     this.byTractor.set(tractorPid, trailerPid); this.byTrailer.set(trailerPid, tractorPid);
@@ -123,6 +141,8 @@ export class Hitches {
       ents.loadBody(t, this.body);
       hitchPoint(pose(this.body), def.spec.fifthWheel, fifth);
       const yaw = this.body.vehicleYaw, driver = records.byPid.get(c.pid);
+      if (!driver) continue;
+      const pve = this.ctx.rules.on("serverPVE");
       // Only a tractor backing up couples: one standing under a kingpin it let go of does not take it again.
       const backing = this.body.vx * Math.sin(yaw) + this.body.vz * Math.cos(yaw) < -.05;
       const chunkX = Math.floor(ents.x[t]! / 64), chunkZ = Math.floor(ents.z[t]! / 64);
@@ -132,7 +152,7 @@ export class Hitches {
             const rDef = world.reg.vehicle[ents.kind[r]!];
             if (r === t || !rDef || !isWheelVehicle(rDef) || !rDef.spec.kingpin || this.byTrailer.has(ents.pid[r]!)) continue;
             const owner = records.byPid.get(ents.pid[r]!);
-            if (!owner || (owner.team !== 0 && owner.team !== driver?.team)) continue;
+            if (!owner || (pve && owner.team !== 0 && owner.team !== driver.team)) continue;
             const d = ents.vrow[r]!;
             const turned = Math.abs(Math.atan2(Math.sin(ents.vehicleYaw[d]! - yaw), Math.cos(ents.vehicleYaw[d]! - yaw)));
             if (turned > LATCH_YAW) continue;
@@ -140,7 +160,11 @@ export class Hitches {
             const across = Math.hypot(fifth[0]! - pin[0]!, fifth[2]! - pin[2]!);
             if (this.parted.has(ents.pid[r]!)) { if (across > LATCH_ACROSS * 3) this.parted.delete(ents.pid[r]!); continue; }
             if (!backing || across > LATCH_ACROSS || Math.abs(fifth[1]! - pin[1]!) > LATCH_UP) continue;
-            if (this.couple(ents.pid[t]!, ents.pid[r]!)) { this.tell(c, "Kingpin locked. The trailer is coupled."); return; }
+            if (this.couple(ents.pid[t]!, ents.pid[r]!)) {
+              if (!pve) this.reownTrailer(ents.pid[t]!, driver.team, driver.pid);
+              this.tell(c, "Kingpin locked. The trailer is coupled.");
+              return;
+            }
           }
         }
       }

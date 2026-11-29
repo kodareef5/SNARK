@@ -73,7 +73,7 @@ export class Experience {
       if (pid % DRIP_TICKS !== slot) continue;
       const rec = records.byPid.get(pid);
       // The list holds every body that is awake. Only a tamed creature is given this.
-      if (!rec || rec.team === 0 || !rec.genome || rec.kind === this.survivor) continue;
+      if (!rec || rec.team === 0 || !rec.genome || rec.kind === this.survivor || world.reg.vehicle[rec.kind]) continue;
       if (!gathered) this.gather();
       gathered = true;
       for (let i = 0; i < teams.length; i++) {

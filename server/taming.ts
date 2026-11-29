@@ -371,7 +371,7 @@ export class Taming {
     let ours = 0;
     for (const r of this.ctx.records.byPid.values()) {
       // One kept in a soul ball is not counted until it is loosed, as ARK counts none in a cryopod (server/balls.ts).
-      if (r.team === 0 || r.keyHash !== null || r.egg !== null || r.dead || r.stored !== 0 || reg.defs[r.kind]?.type !== "species" || !r.vitals) continue;
+      if (r.team === 0 || r.keyHash !== null || r.egg !== null || r.dead || r.stored !== 0 || reg.vehicle[r.kind] || reg.defs[r.kind]?.type !== "species" || !r.vitals) continue;
       all++;
       if (r.team === team) ours++;
     }

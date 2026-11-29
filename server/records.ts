@@ -109,6 +109,8 @@ export class EntityRecord {
   /** The owning team: a survivor's own, a tribe's, or 0 for a wild creature. `rank` is its standing in a tribe. */
   team = 0;
   rank = 0;
+  /** The last theft tick, the first robbed team, and the last driver's tick for a vehicle that once belonged to nobody. */
+  claim: { taken: number; from: number; driven: number } | null = null;
   /** Timed effects (server/buffs.ts). `buffsVersion` counts every change, for sending, and is not saved. */
   readonly buffs: BuffOn[] = [];
   buffsVersion = 0;

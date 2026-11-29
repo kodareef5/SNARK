@@ -58,6 +58,7 @@ import {
   RULE_CORPSE_LOCATOR,
   SPLASH_UNITS,
   RULE_CREATIVE,
+  RULE_PVE,
   RULE_SEARCH_STREET,
   RULE_SEARCH_WRECKS,
   RULE_SURVIVORS_PASS,
@@ -718,6 +719,7 @@ export class ClientSession {
   corpseLocator = true;
   /** The server shows creative mode: the menu has a Creative entry. Whether its tools work is the admin role's to say. */
   creative = false;
+  pve = false;
   motdSeconds = 20;
   /** The server's clock scales: the whole cycle, and the day and the night within it. */
   readonly clock = { cycle: 1, day: 1, night: 1 };
@@ -2263,6 +2265,7 @@ export class ClientSession {
         s.mapLocation = (flags & RULE_MAP_LOCATION) !== 0;
         s.corpseLocator = (flags & RULE_CORPSE_LOCATOR) !== 0;
         s.creative = (flags & RULE_CREATIVE) !== 0;
+        s.pve = (flags & RULE_PVE) !== 0;
         s.survivorsPass = (flags & RULE_SURVIVORS_PASS) !== 0;
         s.searchStreet = (flags & RULE_SEARCH_STREET) !== 0;
         s.searchWrecks = (flags & RULE_SEARCH_WRECKS) !== 0;

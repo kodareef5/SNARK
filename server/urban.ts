@@ -53,8 +53,9 @@ interface UrbanContext {
   creatures: Creatures;
   rigs: readonly PackRig[];
   refresh(rec: EntityRecord): void;
-  /** Tribe/PvE access: may `actor` take or keep a seat in `vehicle`, displacing `victim` (null for none)? */
-  may?(actor: EntityRecord, vehicle: EntityRecord, victim: EntityRecord | null): boolean;
+  /** The result of asking to take or keep a seat and displace its occupant. */
+  may?(actor: EntityRecord, vehicle: EntityRecord, victim: EntityRecord | null): number;
+  claim?(actor: EntityRecord, vehicle: EntityRecord, victim: EntityRecord | null): void;
   /** Shares the engine's immobilization rule with ordinary dinosaur mounting. */
   tangled?(record: EntityRecord): boolean;
   /** Native health/death path, supplied by the host. */
@@ -249,15 +250,15 @@ export class Urban {
           speed: Math.hypot(ctx.world.ents.vx[e]!, ctx.world.ents.vz[e]!) } : null;
       },
       check: (action, phase) => this.checked(action, phase),
-      canControl: (actor, host) => this.entity(actor) >= 0 && this.hosts.has(host) && this.allowed(actor, host, 0),
+      canControl: (actor, host) => this.entity(actor) >= 0 && this.hosts.has(host) && this.access(actor, host, 0) === RESULT_OK,
     }, { runtimeEpoch: 1, maxHosts: MAX_HOSTS, maxActors: MAX_ACTORS });
   }
 
   /** One access rule for taking a seat and for keeping control of one. */
-  private allowed(actor: number, host: number, victim: number): boolean {
+  private access(actor: number, host: number, victim: number): number {
     const { records } = this.ctx, me = records.byPid.get(actor), car = records.byPid.get(host);
-    if (!me || !car) return false;
-    return this.ctx.may ? this.ctx.may(me, car, victim ? records.byPid.get(victim) ?? null : null) : true;
+    if (!me || !car) return RESULT_NOT_YOURS;
+    return this.ctx.may?.(me, car, records.byPid.get(victim) ?? null) ?? RESULT_OK;
   }
 
   register(e: number): boolean {
@@ -907,7 +908,8 @@ export class Urban {
       const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
       const reach = boatBoarding(host.definition, state, x, y, z, world.hf.waterAt(x, z), ents.mode[c.ent] === MODE_SWIM, this.footing(c.ent), this.board);
       if (reach !== BOARD_OK) return reach === BOARD_HIGH ? RESULT_TOO_HIGH : RESULT_FAR;
-      if (!this.allowed(c.pid, pid, 0)) return RESULT_NOT_YOURS;
+      const access = this.access(c.pid, pid, 0);
+      if (access !== RESULT_OK) return access;
       // Every way aboard serves the whole crew. A second press must find a free passenger seat, not displace the pilot.
       for (const seat of host.definition.seats) {
         if (this.occupancy.occupant(pid, seat.id)) continue;
@@ -928,7 +930,8 @@ export class Urban {
     const occupant = this.occupancy.occupant(pid, nearest.id);
     if (isSkateboard(host.definition) && occupant) return RESULT_BUSY;
     if (!nearest.driver) {
-      if (!this.allowed(c.pid, pid, 0)) return RESULT_NOT_YOURS;
+      const access = this.access(c.pid, pid, 0);
+      if (access !== RESULT_OK) return access;
       // Passenger benches may share one boarding door. Try the available seats at
       // that entrance in cabin order, including when another rider is boarding.
       for (const seat of host.definition.seats) {
@@ -940,7 +943,8 @@ export class Urban {
       return RESULT_BUSY;
     }
     // Refused before the door/landing sweeps, so a press on someone else's car costs nothing.
-    if (!this.allowed(c.pid, pid, occupant)) return RESULT_NOT_YOURS;
+    const access = this.access(c.pid, pid, occupant);
+    if (access !== RESULT_OK) return access;
     return this.begin(c.pid, pid, nearest.id, occupant ? 'carjack' : 'enter');
   }
 
@@ -1088,7 +1092,7 @@ export class Urban {
       const c = this.client(pid);
       if (c) this.scope(pid);
       const place = this.occupancy.seatOf(pid);
-      if (place && !this.occupancy.pending(pid) && (c?.closed || !this.allowed(pid, place.host, 0))) {
+      if (place && !this.occupancy.pending(pid) && (c?.closed || this.access(pid, place.host, 0) !== RESULT_OK)) {
         // Retry quietly while moving or obstructed; a revoked seat cannot generate
         // a refusal notification on every server tick.
         this.begin(pid, place.host, place.seat, 'exit');
@@ -1399,7 +1403,10 @@ export class Urban {
     const actorClient = this.client(action.actor);
     if (action.kind !== 'exit' && actorClient && (actorClient.drive >= 0 || actorClient.state !== SESSION_ALIVE || actorClient.closed)) return { ok: false, reason: 'actor-busy' };
     // Re-checked at commit: a tribe change during the door action still refuses it.
-    if (action.kind !== 'exit' && !this.allowed(action.actor, action.host, action.victim)) return { ok: false, reason: 'not-yours' };
+    if (action.kind !== 'exit') {
+      const access = this.access(action.actor, action.host, action.victim);
+      if (access !== RESULT_OK) return { ok: false, reason: access === RESULT_BUSY ? 'occupied' : 'not-yours' };
+    }
     if (seat.driver && action.kind !== 'exit') {
       const driver = game.clients.find(c => c?.drive === host.entity);
       if (driver && driver.pid !== action.victim) return { ok: false, reason: 'driver-changed' };
@@ -1682,6 +1689,7 @@ export class Urban {
         if (action.victim) this.ctx.creatures.provoke(e, effect.landing.x - 1, effect.landing.z, this.entity(action.actor));
       }
     }
+    const rec = records.byPid.get(action.host);
     if (action.kind !== 'exit') {
       const e = this.entity(action.actor), c = this.client(action.actor);
       const slot = host.definition.seats.findIndex(s => s.id === action.seat);
@@ -1694,14 +1702,12 @@ export class Urban {
       if (!c) ents.driven[e] = 3;
       if (c) { c.vehicleSeatSnapshot = -1; c.open = 0; c.ownDirty = true; }
       this.pin(e, host.entity, seat.anchor, !!seat.driver);
+      if (seat.driver && rec) this.ctx.claim?.(records.byPid.get(action.actor)!, rec, records.byPid.get(action.victim) ?? null);
     }
     if (action.kind === 'carjack') {
       this.incidents.push({ action: action.id, tick: world.tick, offender: action.actor, victim: action.victim, vehicle: action.host });
       if (this.incidents.length > 32) this.incidents.shift();
-      const c = this.client(action.actor);
-      if (c) game.sendText(c, TEXT_NOTICE, 'Vehicle taken. Its inventory and legal owner are unchanged.');
     }
-    const rec = records.byPid.get(action.host);
     if (rec) { records.dirty.add(rec.pid); this.ctx.refresh(rec); }
   }
   private save(e: number): void {
