@@ -117,6 +117,8 @@ export class SuitState extends BodyState {
   /** Level metres to the aim's point it last steered by, and whether that aim was a stop or a landing. */
   dist = Infinity;
   stop = false;
+  /** A pursuer within the gap a flight from it wants: no time to glide. */
+  pressed = false;
 }
 
 export class SuitCraft implements BodyCraft {
@@ -180,13 +182,14 @@ export class SuitCraft implements BodyCraft {
     a.keep = f.keep;
     a.dist = f.dist;
     a.stop = f.stop;
+    a.pressed = f.pressed;
   }
 
   open(m: Manoeuvre, s: BodyState, w?: CollisionWorld): boolean {
     const b = s.body;
     const id = m.id;
     // A closed kite is opened only with a body's height of air under it.
-    if (id === KITE || id === KITE_DIVE) return kiteOpen(b, this.env) && (b.glide !== 0 || !w || castWorld(w, b.x, b.y, b.z, 0, -1, 0, this.p.height, true) === 0);
+    if (id === KITE || id === KITE_DIVE) return !(s as SuitState).pressed && kiteOpen(b, this.env) && (b.glide !== 0 || !w || castWorld(w, b.x, b.y, b.z, 0, -1, 0, this.p.height, true) === 0);
     // Standing on the ground with its reserve full, holding is waiting for nothing: off it goes, for a place that stands still.
     if (id === HOLD) return !waiting(s);
     // On foot, it runs: off a ledge, or out from under something too low to take off under.
@@ -238,6 +241,7 @@ export class SuitCraft implements BodyCraft {
     st.ty = aim.ty;
     st.dist = aim.dist;
     st.stop = aim.kind === GATE_STOP || aim.kind === GATE_LAND;
+    st.pressed = aim.flee && (s.body.x - aim.fx) ** 2 + (s.body.z - aim.fz) ** 2 < aim.dist * aim.dist;
     st.loose = false;
     if (id === KITE || id === KITE_DIVE) {
       kite(s, aim, this.p, this.env.kite!, id === KITE_DIVE && t < KITE_DIVE_TICKS, ref);
