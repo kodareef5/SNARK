@@ -113,14 +113,18 @@ export interface WeaponFacet {
    * inside it (none for smoke). The cloud reaches as far as its prop's radius.
    */
   readonly cloud?: { readonly prop: string; readonly seconds: number; readonly buff?: string };
-  /** A rifle's hold posed as a tube on the shoulder, with a reload that carries the round to its muzzle (shared/anim/pose.ts). */
-  readonly pose?: "launcher";
+  /**
+   * How a held gun is posed (shared/anim/pose.ts): "launcher", a rifle's hold as a tube on the shoulder, with a reload that
+   * carries the round to its muzzle; "sighted", a rifle's or pistol's hold turned so that its raised barrel lies along the
+   * shot, from its `muzzle`. Without one, the hold as it is.
+   */
+  readonly pose?: "launcher" | "sighted";
   /** How far a shot throws the body's aim up, in degrees, and the seconds it takes to come back. Without one, every gun's small kick. */
   readonly kick?: { readonly degrees: number; readonly seconds: number };
   /**
-   * Places on its held mesh, in metres from the grip with +Z along it: where a shot leaves and its flash is drawn (without
-   * one, ahead of the eye), where its backblast leaves, and where its loaded round is drawn, which is also carried in the
-   * off hand through a reload.
+   * Places on its held mesh, in metres from the grip with +Z along it (+X for a bow's): where a shot leaves and its flash
+   * is drawn (without one, ahead of the eye), where its backblast leaves, and where its loaded round is drawn, which is
+   * also carried in the off hand through a reload.
    */
   readonly muzzle?: readonly [number, number, number];
   readonly vent?: readonly [number, number, number];
@@ -177,6 +181,8 @@ export interface AmmoFacet {
    * times its own size the bolt (`mesh`) and they are drawn. Its tail is drawn no longer than it has flown.
    */
   readonly bolt?: { readonly flash: string; readonly burst: string; readonly size: number };
+  /** Metres long its muzzle flash is drawn, 0 to 1. Without one it has none. */
+  readonly flash?: number;
   /** A motor that burns as it flies: the metres of flame behind it. It leaves a trail of smoke. */
   readonly motor?: { readonly flame: number };
   /** How its blast is drawn. */
@@ -229,9 +235,11 @@ export function weaponFaults(d: ItemDef, { errors, positive }: Checking): void {
     if (w.recoil && w.recoil.kick > 0 && !(w.recoil.recover > 0)) errors.push(`${d.id}: weapon.recoil that kicks must recover`);
     if (w.structures !== undefined && !(w.structures >= 0)) errors.push(`${d.id}: weapon.structures must not be negative`);
     if (w.pellets !== undefined && !(w.kind === "gun" && Number.isInteger(w.pellets) && w.pellets >= 1 && w.pellets <= 255)) errors.push(`${d.id}: weapon.pellets is a gun's, a whole number from 1 to 255`);
-    if (w.pose && w.hold !== "rifle") errors.push(`${d.id}: weapon.pose is a way a rifle's hold is posed`);
+    if (w.pose === "launcher" && w.hold !== "rifle") errors.push(`${d.id}: weapon.pose "launcher" is a way a rifle's hold is posed`);
+    if (w.pose === "sighted" && !((w.hold === "rifle" || w.hold === "pistol") && w.muzzle)) errors.push(`${d.id}: weapon.pose "sighted" is a rifle's or pistol's hold, sighted from its weapon.muzzle`);
     if (w.kick && !(w.kick.degrees >= 0 && w.kick.degrees <= 45 && w.kick.seconds > 0 && w.kick.seconds * TICK_RATE <= 60)) errors.push(`${d.id}: weapon.kick is from 0 to 45 degrees, over at most 2 seconds`);
-    if ((w.muzzle || w.vent || w.round) && w.kind !== "gun") errors.push(`${d.id}: weapon.muzzle, vent and round are a gun's`);
+    if (w.muzzle && w.kind !== "gun" && w.kind !== "bow") errors.push(`${d.id}: weapon.muzzle is a gun's or a bow's`);
+    if ((w.vent || w.round) && w.kind !== "gun") errors.push(`${d.id}: weapon.vent and round are a gun's`);
     for (const [name, at] of [["muzzle", w.muzzle], ["vent", w.vent], ["round", w.round]] as const) {
       if (at && !(at.length === 3 && at.every((v) => Math.abs(v) <= 4))) errors.push(`${d.id}: weapon.${name} is three metres from the grip, each within 4`);
     }
@@ -259,6 +267,7 @@ export function weaponFaults(d: ItemDef, { errors, positive }: Checking): void {
     if (am.speed === undefined || am.reach === undefined) errors.push(`${d.id}: a bolt flies, at its ammo.speed, and no further than its ammo.reach`);
     positive(d, "ammo.bolt.size", am.bolt.size, 100);
   }
+  if (am?.flash !== undefined && !(am.flash >= 0 && am.flash <= 1)) errors.push(`${d.id}: ammo.flash is metres from 0 to 1`);
   if (am?.motor) {
     if (am.speed === undefined) errors.push(`${d.id}: a round with a motor flies, at its ammo.speed`);
     positive(d, "ammo.motor.flame", am.motor.flame, 10);
@@ -381,6 +390,8 @@ const columns = (n: number) => ({
   ammoReach: f32(n),
   /** Per ammunition: how many times its own size a bolt of light is drawn, 0 for a round that is not one. */
   ammoBoltSize: f32(n),
+  /** Per ammunition: the metres long its muzzle flash is drawn, 0 for none. */
+  ammoFlash: f32(n),
   /** Per ammunition: the metres of flame its motor burns, 0 for none. */
   ammoFlame: f32(n),
   /** Per item that blows: the index of its look in BURST_LOOKS. */
@@ -417,7 +428,7 @@ export const weapons: Kind<ItemDef, ReturnType<typeof columns>> = {
       reg.structureMul[i] = d.weapon.structures ?? 1;
       reg.weaponPellets[i] = d.weapon.pellets ?? 0;
       if (d.weapon.cloud) reg.cloudTicks[i] = Math.max(1, Math.round(d.weapon.cloud.seconds * TICK_RATE));
-      reg.holdPose[i] = d.ball ? POSE_BALL : d.weapon.pose === "launcher" ? POSE_LAUNCHER : d.weapon.muzzle ? POSE_SIGHTED : POSE_PLAIN;
+      reg.holdPose[i] = d.ball ? POSE_BALL : d.weapon.pose === "launcher" ? POSE_LAUNCHER : d.weapon.pose === "sighted" ? POSE_SIGHTED : POSE_PLAIN;
       if (d.weapon.kick) {
         reg.kickAngle[i] = (d.weapon.kick.degrees * Math.PI) / 180;
         reg.kickTicks[i] = Math.max(1, Math.round(d.weapon.kick.seconds * TICK_RATE));
@@ -446,6 +457,7 @@ export const weapons: Kind<ItemDef, ReturnType<typeof columns>> = {
       reg.ammoLightColor[i] = d.ammo.light?.color ?? 0;
       reg.ammoReach[i] = d.ammo.reach ?? 0;
       reg.ammoBoltSize[i] = d.ammo.bolt?.size ?? 0;
+      reg.ammoFlash[i] = d.ammo.flash ?? 0;
       reg.ammoFlame[i] = d.ammo.motor?.flame ?? 0;
       if (d.ammo.burst) reg.burstLook[i] = BURST_LOOKS.indexOf(d.ammo.burst);
     }

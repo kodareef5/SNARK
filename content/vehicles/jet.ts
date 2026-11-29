@@ -59,7 +59,7 @@ export const JET_SPECIES: SpeciesDef = {
  */
 export const JET_ARMS: readonly Def[] = [
   { type: "item", class: "weapon", id: "core:jet_cannon", label: "XF-51 cannon", stack: 1, weight: 0, color: 11, weapon: { kind: "gun", ammo: ["core:cannon_round"], power: 1, clip: 220, interval: .1, uses: 1, mesh: "core:blockout", hold: "rifle" } },
-  { type: "item", class: "ammo", id: "core:cannon_round", label: "25 mm cannon round", stack: 220, weight: .1, color: 6, ammo: { damage: 60, type: "bullet" } },
+  { type: "item", class: "ammo", id: "core:cannon_round", label: "25 mm cannon round", stack: 220, weight: .1, color: 6, ammo: { damage: 60, type: "bullet", flash: 0.6 } },
   { type: "item", class: "weapon", id: "core:jet_missile_rack", label: "XF-51 missile", stack: 1, weight: 0, color: 11, weapon: { kind: "gun", ammo: ["core:jet_missile"], power: 1, clip: 6, reload: 1.5, structures: 7350 / 250, uses: 1, mesh: "core:blockout", hold: "rifle" } },
   { type: "item", class: "ammo", id: "core:jet_missile", label: "guided missile", stack: 6, weight: 85, color: 7, ammo: { damage: 2400, type: "explosive", speed: 240, blast: 10, mesh: "core:rocket_round", motor: { flame: 1.6 }, burst: "rocket" } },
   // The missile in flight, a prop every client draws along its way as the rocket's round.
