@@ -24,6 +24,8 @@ const BASE = ROW * 12 + BASE_CX;
  */
 function away(link: LinkOptions = {}) {
   const h = new Harness({}, 1, 30, { map: MAP });
+  // Rows and bytes of a chunk: what of a base a stranger may see is tests/net/sight-rows.test.ts's.
+  h.host.game.replication.sight = null;
   const s = h.join("ada", link);
   h.run(1000);
   const structs = h.world.structs;
@@ -176,6 +178,8 @@ test("what it kept is said while the server is already sending the chunk whole: 
 
 test("a touch device keeps two chunks, and the oldest goes first", () => {
   const h = new Harness({}, 1, 30, { map: MAP });
+  // Rows and bytes of a chunk: what of a base a stranger may see is tests/net/sight-rows.test.ts's.
+  h.host.game.replication.sight = null;
   const s = h.join("ada");
   s.parkMost = 2;
   h.run(1000);

@@ -6,6 +6,7 @@
 // is shell where outside air touches it; the rest belongs to the rooms on its sides.
 
 import { STRUCT_UNITS } from "../../coords.ts";
+import { TAU, detCos, detSin } from "../../math/scalar.ts";
 import { worldOf } from "./basis.ts";
 import type { FormTable } from "./forms.ts";
 import { poseOf, type Frame, type LatticePose } from "./frames.ts";
@@ -76,7 +77,7 @@ interface Row {
 }
 
 const found = { refs: new Uint32Array(0) };
-const CELL_SPAN = 2 ** 21;
+const CELL_SPAN = 2097152;
 const moved: number[] = [];
 const pose: LatticePose = { x: 0, y: 0, z: 0, yaw: 0, tw: 0 };
 const tuples = new Int32Array(16);
@@ -343,8 +344,8 @@ export class BaseRegions {
   /** A piece's middle in metres, and its own +X and +Z on the ground, by its pose. */
   private place(kind: number, k0: number, k1: number): { x: number; y: number; z: number; ax: number; az: number; nx: number; nz: number } {
     poseOf(this.frame, k0, k1, this.kinds.forms, kind, pose);
-    const a = (pose.yaw / 65536) * Math.PI * 2;
-    return { x: pose.x / STRUCT_UNITS, y: pose.y / STRUCT_UNITS, z: pose.z / STRUCT_UNITS, ax: Math.cos(a), az: -Math.sin(a), nx: Math.sin(a), nz: Math.cos(a) };
+    const a = (pose.yaw / 65536) * TAU, cos = detCos(a), sin = detSin(a);
+    return { x: pose.x / STRUCT_UNITS, y: pose.y / STRUCT_UNITS, z: pose.z / STRUCT_UNITS, ax: cos, az: -sin, nx: sin, nz: cos };
   }
 
   private findPortals(): void {
