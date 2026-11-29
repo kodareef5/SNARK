@@ -277,8 +277,8 @@ test("a saddle lets an ally ride as a passenger and only its tribe steer", () =>
   } finally { h.host.shutdown(); }
 });
 
-test("a driver can hitch a trailer belonging to their tribe", () => {
-  const { h, ada, me, at } = camp();
+test("in PvE a driver hitches only a trailer of their own tribe; in PvP a stranger's too", () => {
+  const { h, ada, me, at } = camp({ rules: { serverPVE: true } });
   try {
     const semi = vehicle(h, ada, "semi", { at: { x: at.x, z: at.z + 20 }, drive: true });
     const other = record(h, survivor(h, "bea"));
@@ -296,6 +296,20 @@ test("a driver can hitch a trailer belonging to their tribe", () => {
     ents.setTeam(trailer, me.team);
     h.host.hitches.latch();
     expect(h.host.hitches.trailerOf(semi.e)).toBe(trailer);
+  } finally { h.host.shutdown(); }
+});
+
+test("in PvP a driver backing onto a stranger's trailer couples it and takes it for their tribe", () => {
+  const { h, ada, me, at } = camp();
+  try {
+    const semi = vehicle(h, ada, "semi", { at: { x: at.x, z: at.z + 20 }, drive: true });
+    const other = record(h, survivor(h, "bea"));
+    const { ents } = h.world;
+    const trailer = h.host.spawnVehicle("core:air_trailer", ents.x[semi.e]!, ents.z[semi.e]! - 6.35, other.team, 0);
+    const rec = h.host.records.byPid.get(ents.pid[trailer]!)!;
+    ents.vz[semi.e] = -0.2;
+    h.host.hitches.latch();
+    expect([h.host.hitches.trailerOf(semi.e), rec.team]).toEqual([trailer, me.team]);
   } finally { h.host.shutdown(); }
 });
 

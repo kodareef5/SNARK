@@ -117,6 +117,7 @@ test("a map's parked vehicles are set down once, in a new world, owned by nobody
   }).sort((a, b) => a[1]! - b[1]!);
   const said: string[] = [];
   const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], dbPath: db, map: file, log: (line) => said.push(line) });
+  let driverTeam = 0;
   try {
     expect(cars(h.host)).toEqual([[0, 100, 120, 0], [0, 160, 90, 16384]]);
     expect(said).toContain("not parked, for want of the content or of room: 1 of the map's test:hauler");
@@ -134,15 +135,16 @@ test("a map's parked vehicles are set down once, in a new world, owned by nobody
     h.run(1500);
     h.pilots[0]!.moveZ = 0;
     h.run(3000);
+    driverTeam = h.host.records.byPid.get(h.client(ada)!.pid)!.team;
   } finally {
     h.host.shutdown();
   }
-  // The next start loads the cars where they were left, and parks none again.
+  // The next start loads the cars where they were left, and parks none again. The one driven off is its driver's tribe's.
   const again = createHost(reg, { dbPath: db, map: file, clips: NO_CLIPS, rigs: [] });
   try {
     const left = cars(again);
     expect([again.loaded!.fresh, left.length]).toEqual([false, 2]);
-    expect(left[0]!.slice(0, 2)).toEqual([0, 100]);
+    expect(left[0]!.slice(0, 2)).toEqual([driverTeam, 100]);
     expect(left[0]![2]!).toBeGreaterThan(130);
     expect(left[1]).toEqual([0, 160, 90, 16384]);
   } finally {
