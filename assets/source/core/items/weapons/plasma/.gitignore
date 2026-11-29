@@ -1,4 +1,5 @@
-# The editable source stays beside the recipe.
+# The editable source stays beside the recipe, and the small pack ships with source-only checkouts.
+!plasma.snpk
 !Eectric_Rifle_Final.fbx
 !Pistol.fbx
 !tex/tek_base.png
