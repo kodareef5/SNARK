@@ -4,6 +4,7 @@
 // pilot is judged so, against the commit before it with the same configuration.
 //
 //   bun tools/flight/audit.ts [--craft suit] [--families slalom,window,...] [--scenes 20] [--first 1] [--workers 4] [--out <file>] [--against <file>]
+//     [--rules SuitBoostSpeed=28,SuitBoostGrip=5] [--kite all|none] [--modes pilot]
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -103,6 +104,7 @@ function tune(): void {
     if (v !== undefined) PRICES[name] = LAB_PRICES[name] = Number(v);
   }
   if (arg("--steps")) LAB_RULES.FlightStepsPerTick = arg("--steps")!;
+  for (const pair of arg("--rules")?.split(",") ?? []) LAB_RULES[pair.split("=")[0]!] = pair.split("=")[1]!;
   if (arg("--traits")) LAB_TRAITS.name = arg("--traits") as typeof LAB_TRAITS.name;
   if (arg("--kite")) LAB_KITE.mode = arg("--kite") as typeof LAB_KITE.mode;
   for (const pair of arg("--tune")?.split(",") ?? []) LAB_TUNE[pair.split("=")[0]!] = Number(pair.split("=")[1]);

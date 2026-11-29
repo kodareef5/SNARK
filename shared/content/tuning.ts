@@ -192,9 +192,12 @@ function levelTable(v: unknown): number[] | null {
   return v as number[];
 }
 
-/** A survivor wears the suit: it takes the tuning's numbers, each held to its range. Any other species is returned as it was. */
+/**
+ * A survivor wears the suit, and so may a civilian (one the server flies): each takes the tuning's numbers, held to their
+ * ranges. Any other species is returned as it was.
+ */
 function tunedSuit(d: SpeciesDef, t: Tuning["suit"]): SpeciesDef {
-  if (d.class !== "survivor" || t === null || typeof t !== "object") return d;
+  if ((d.class !== "survivor" && d.class !== "civilian") || t === null || typeof t !== "object") return d;
   const given = suitTuning(t);
   const changed: Partial<Record<keyof SuitTuning, number>> = {};
   for (const r of SUIT_ROWS) if (given[r.key] !== r.def) changed[r.key] = given[r.key];

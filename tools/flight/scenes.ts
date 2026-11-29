@@ -6,6 +6,7 @@ import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
 import { Course, GATE_CATCH, GATE_FLEE, GATE_LAND, GATE_PASS, GATE_STOP } from "../../shared/flight/course.ts";
 import { JET_BOOTS, JET_FULL_SUIT } from "../../shared/sim/character.ts";
 import { Rng } from "../../shared/rng.ts";
+import { SUIT_DEFAULT as SUIT } from "../../shared/sim/suit-params.ts";
 
 /** A structure set down by its content id, its middle and yaw in radians. */
 export interface Piece {
@@ -45,9 +46,9 @@ export interface Scene {
   map: { kind: "flat" | "wood" | "miami"; chunks: number; trees?: number };
   pieces: Piece[];
   start: { x: number; y: number; z: number; yaw: number; aloft: boolean };
-  /** JET_ bits worn, and ticks of the reserve already spent. */
+  /** JET_ bits worn, and seconds of hovering left in the reserve where it is not full (the lab counts them in the flyer's own units). */
   gear: number;
-  spent: number;
+  left?: number;
   /** The body carries a kite in its bag. */
   kite?: boolean;
   gates: GateSpec[];
@@ -184,7 +185,7 @@ function base(family: string, seed: number, rng: Rng, map: Scene["map"] = { kind
   const quarter = rng.int(4);
   // The way starts 40 m in from the edge it leaves, so a course of 260 m fits.
   const fr = new Frame(side / 2 - [0, 1, 0, -1][quarter]! * (side / 2 - 40), side / 2 - [1, 0, -1, 0][quarter]! * (side / 2 - 40), quarter);
-  return { fr, s: { family, seed, map, pieces: [], start: { x: fr.x(0, 0), y: 0, z: fr.z(0, 0), yaw: fr.yaw, aloft: false }, gear: JET_FULL_SUIT, spent: 0, gates: [] } };
+  return { fr, s: { family, seed, map, pieces: [], start: { x: fr.x(0, 0), y: 0, z: fr.z(0, 0), yaw: fr.yaw, aloft: false }, gear: JET_FULL_SUIT, gates: [] } };
 }
 
 const MAKERS: Record<Family, (rng: Rng, seed: number) => Scene> = {
@@ -309,9 +310,9 @@ const MAKERS: Record<Family, (rng: Rng, seed: number) => Scene> = {
     wall(s.pieces, fr, at, -half, half, storeys, 0);
     const top = 3 * storeys;
     s.start.aloft = false;
-    // The climb at lift costs a reserve tick a tick at 4 m/s; it is left a fifth to a half more than that.
-    const climb = Math.ceil(((top + 1.5) / 4) * TICK_RATE) + 2 * ((at / 6) * TICK_RATE);
-    s.spent = Math.max(0, 300 - Math.round(climb * rng.range(1.0, 1.4)));
+    // The climb at lift, and twice the way to the wall at its level speed, left a fifth to a half more, in ticks of hovering.
+    const climb = Math.ceil(((top + 1.5) / SUIT.climbSpeed) * TICK_RATE) + 2 * ((at / SUIT.hoverSpeed) * TICK_RATE);
+    s.left = Math.min(SUIT.hoverSeconds * TICK_RATE, Math.round(climb * rng.range(1.0, 1.4))) / TICK_RATE;
     const beyond = at + rng.range(12, 25), l = rng.range(-5, 5);
     s.gates = [
       { kind: GATE_PASS, x: fr.x(at, 0), y: top + 2.5, z: fr.z(at, 0), hw: half, hh: 2.5, radius: 0 },
@@ -486,7 +487,7 @@ const MAKERS: Record<Family, (rng: Rng, seed: number) => Scene> = {
     s.start.aloft = true;
     s.start.y = rng.range(12, 30);
     s.gear = JET_FULL_SUIT & ~JET_BOOTS;
-    s.spent = 300 - Math.round(rng.range(25, 45));
+    s.left = Math.round(rng.range(25, 45)) / TICK_RATE;
     const far = rng.range(150, 220);
     s.gates = [{ kind: GATE_LAND, x: fr.x(far, 0), y: 0, z: fr.z(far, 0), hw: 2, hh: 2, radius: 3 }];
     const sc = finish(s, 0);
