@@ -85,7 +85,7 @@ const MODE_NAMES = Object.keys(TARGET_MODES) as TargetMode[];
 /** A rocket or grenade in the air outranks every body. */
 const CLASS_EXPLOSIVE = 16;
 
-const F_ARMED = 1;
+const F_ENABLED = 1;
 const F_POWERED = 2;
 const F_LIMITED = 4;
 const F_AWAY = 8;
@@ -97,7 +97,7 @@ const MOUNT_EMPTIED = event("mount.empty");
 const MOUNT_DESTROYED = event("mount.destroyed");
 
 /** What a mount keeps on its fixture record: its settings and its magazine. */
-export const MOUNT = part(() => ({ armed: false, range: 1, mode: 0, warning: 0, include: [] as string[], exclude: [] as string[], lo: 0, hi: 0, magazine: 0 }));
+export const MOUNT = part(() => ({ armed: false, enabled: true, range: 1, mode: 0, warning: 0, include: [] as string[], exclude: [] as string[], lo: 0, hi: 0, magazine: 0 }));
 
 saved({
   name: "mount",
@@ -114,6 +114,7 @@ saved({
       w.u8(list.length);
       for (const s of list) w.string(s);
     }
+    w.bool(m.enabled);
   },
   read(rec, r) {
     const m = rec.own(MOUNT);
@@ -131,6 +132,7 @@ saved({
       lists.push(list);
     }
     [m.include, m.exclude] = [lists[0]!, lists[1]!];
+    m.enabled = r.remainingBits === 0 || r.bool();
   },
 });
 
@@ -327,7 +329,7 @@ export class Mounts {
       write: (w, _c, rec) => {
         const s = this.byId.get(ctx.devices.openFor(rec.pid));
         if (s === undefined) return writeOwnMount(w, false);
-        writeOwnMount(w, true, this.ref[s]!, this.state[s]!, (this.flags[s]! & F_POWERED) !== 0 || !this.tuning.requirePower, (this.flags[s]! & F_LIMITED) !== 0, this.ammo[s]!, this.stored(s));
+        writeOwnMount(w, true, this.ref[s]!, this.state[s]!, (this.flags[s]! & F_POWERED) !== 0 || !this.tuning.requirePower, (this.flags[s]! & F_LIMITED) !== 0, this.ammo[s]!, this.stored(s), (this.flags[s]! & F_ENABLED) !== 0);
       },
     });
   }
@@ -350,6 +352,7 @@ export class Mounts {
       set: (id, settings) => this.set(id, settings),
       get: (id) => this.view(id),
       power: (id, on) => this.power(id, on),
+      enable: (id, on) => this.enable(id, on),
       near: (x, z, r) => this.near(x, z, r),
       count: (x, z, r) => this.countNear(x, z, r),
       tune: (values) => this.tune(values),
@@ -390,7 +393,7 @@ export class Mounts {
     this.kind[s] = d.k;
     this.team[s] = d.team;
     this.ammo[s] = m.magazine;
-    this.flags[s] = F_ARMED | (d.powered ? F_POWERED : 0);
+    this.flags[s] = (m.enabled ? F_ENABLED : 0) | (d.powered ? F_POWERED : 0);
     this.target[s] = -1;
     this.state[s] = MOUNT_IDLE;
     this.toldState[s] = MOUNT_IDLE;
@@ -417,6 +420,7 @@ export class Mounts {
     rec.own(MOUNT).magazine = this.ammo[s]!;
     rec.own(MOUNT).armed = false;
     this.ctx.records.dirty.add(rec.pid);
+    if ((this.flags[s]! & F_AWAY) === 0) this.ctx.world.structs.setMountOnline(this.ref[s]!, false);
     this.drop(s);
   }
 
@@ -448,6 +452,7 @@ export class Mounts {
     if (s === undefined || rec.at < 0) return;
     this.flags[s] = this.flags[s]! & ~F_AWAY;
     this.stand(s, rec.at);
+    this.ctx.world.structs.setMountOnline(rec.at, this.online(s));
     this.file(s);
     this.place(s);
     this.limitArrived(s);
@@ -472,6 +477,17 @@ export class Mounts {
     this.settle(s);
   }
 
+  enable(id: number, on: boolean): void {
+    const s = this.byId.get(id);
+    if (s === undefined || ((this.flags[s]! & F_ENABLED) !== 0) === on) return;
+    const rec = this.recs[s]!;
+    rec.own(MOUNT).enabled = on;
+    this.ctx.records.dirty.add(rec.pid);
+    this.flags[s] = on ? this.flags[s]! | F_ENABLED : this.flags[s]! & ~F_ENABLED;
+    this.settle(s);
+    this.touchOwn(s);
+  }
+
   power(id: number, on: boolean): void {
     const s = this.byId.get(id);
     if (s === undefined) return;
@@ -489,7 +505,7 @@ export class Mounts {
     return {
       id, kind: this.ctx.world.reg.ids[this.kind[s]!]!, team: this.team[s]!, x: this.px[s]!, y: this.py[s]!, z: this.pz[s]!,
       settings: this.settingsOf(rec.own(MOUNT)), state: STATES[this.state[s]!]!, ammo: this.ammo[s]!, powered: (this.flags[s]! & F_POWERED) !== 0,
-      limited: (this.flags[s]! & F_LIMITED) !== 0, target: this.target[s]!,
+      enabled: (this.flags[s]! & F_ENABLED) !== 0, limited: (this.flags[s]! & F_LIMITED) !== 0, target: this.target[s]!,
     };
   }
 
@@ -512,7 +528,10 @@ export class Mounts {
     this.ctx.combat.mountScale = t.damage;
     this.ctx.combat.mountsHarmStructures = t.harmsStructures;
     this.rate256 = rateUnits(t.rate);
-    for (const [, s] of this.byId) this.settle(s);
+    for (const [, s] of this.byId) {
+      this.settle(s);
+      if (t.requirePower !== was.requirePower) this.touchOwn(s);
+    }
     if (t.limit !== was.limit || t.limitRange !== was.limitRange || t.hardLimit !== was.hardLimit) {
       for (const [, s] of this.byId) this.limitDirty.add(s);
       this.relimit();
@@ -826,9 +845,13 @@ export class Mounts {
     return c === TARGET_SURVIVOR || c === TARGET_RIDDEN ? 1 : 0;
   }
 
-  private ready(s: number): boolean {
+  private online(s: number): boolean {
     const f = this.flags[s]!;
-    return (f & F_ARMED) !== 0 && (f & (F_LIMITED | F_AWAY)) === 0 && ((f & F_POWERED) !== 0 || !this.tuning.requirePower);
+    return (f & F_ENABLED) !== 0 && ((f & F_POWERED) !== 0 || !this.tuning.requirePower);
+  }
+
+  private ready(s: number): boolean {
+    return this.online(s) && (this.flags[s]! & (F_LIMITED | F_AWAY)) === 0;
   }
 
   private acquire(s: number, tick: number): void {
@@ -1268,7 +1291,7 @@ export class Mounts {
       const s = w[i]!;
       if (tick - this.rowAt[s]! < ROW_TICKS) continue;
       // Let go while firing, it may take the same target up again: its idle row waits a little before it is told.
-      if (this.state[s] === MOUNT_IDLE && this.toldState[s] === MOUNT_FIRING && tick - this.lastAt[s]! < REPICK_TICKS) continue;
+      if (this.state[s] === MOUNT_IDLE && this.toldState[s] === MOUNT_FIRING && this.online(s) && tick - this.lastAt[s]! < REPICK_TICKS) continue;
       w[i] = w[w.length - 1]!;
       w.pop();
       this.pending[s] = 0;
@@ -1374,6 +1397,7 @@ export class Mounts {
   /** Works out a mount's numbers from its facet, its settings and the tuning, and puts it in the grid as they say. */
   private settle(s: number): void {
     const reg = this.ctx.world.reg, f = this.facets[s]!, m = this.recs[s]!.own(MOUNT), t = this.tuning;
+    if ((this.flags[s]! & F_AWAY) === 0) this.ctx.world.structs.setMountOnline(this.ref[s]!, this.online(s));
     const [wasReach, wasMask] = [this.reach[s]!, this.mask[s]!];
     this.weapon[s] = reg.index.get(f.weapon)!;
     this.magItem[s] = reg.index.get(f.ammo)!;

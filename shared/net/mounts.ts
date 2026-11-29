@@ -6,7 +6,7 @@
 // handle u32. Firing, the sixteenths of a tick before the message's tick that it began, u16.
 //
 // OWN_MOUNT: 1 bit for a mount's panel open, and if set the mount's ref u32, its state 2 bits, powered 1 bit, held by the
-// limit 1 bit, the rounds in its magazine u32 and its ammunition stored varint.
+// limit 1 bit, the rounds in its magazine u32, its ammunition stored varint and its owner switch 1 bit.
 
 import type { BitReader, BitWriter } from "./codec.ts";
 import { MOUNT_FIRING, MOUNT_HOLDING } from "../sim/mount.ts";
@@ -54,9 +54,9 @@ export function readMountRow(r: BitReader): void {
 }
 
 /** The open mount as read: `open` false for none. */
-export const ownMount = { open: false, ref: 0, state: 0, powered: false, limited: false, magazine: 0, stored: 0 };
+export const ownMount = { open: false, ref: 0, state: 0, powered: false, limited: false, magazine: 0, stored: 0, enabled: true };
 
-export function writeOwnMount(w: BitWriter, open: boolean, ref = 0, state = 0, powered = false, limited = false, magazine = 0, stored = 0): void {
+export function writeOwnMount(w: BitWriter, open: boolean, ref = 0, state = 0, powered = false, limited = false, magazine = 0, stored = 0, enabled = true): void {
   w.bool(open);
   if (!open) return;
   w.u32(ref >>> 0);
@@ -65,6 +65,7 @@ export function writeOwnMount(w: BitWriter, open: boolean, ref = 0, state = 0, p
   w.bool(limited);
   w.u32(magazine >>> 0);
   w.varint(stored);
+  w.bool(enabled);
 }
 
 export function readOwnMount(r: BitReader): void {
@@ -76,4 +77,5 @@ export function readOwnMount(r: BitReader): void {
   ownMount.limited = r.bool();
   ownMount.magazine = r.u32();
   ownMount.stored = r.varint();
+  ownMount.enabled = r.bool();
 }

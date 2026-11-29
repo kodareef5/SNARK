@@ -109,6 +109,12 @@ export interface MountFacet {
   readonly muzzle: readonly [number, number, number];
   /** The mesh its turning head is drawn as. */
   readonly head: string;
+  /** The head in its parked pose while the mount is switched off or lacks power. */
+  readonly parked?: string;
+  /** Pitch in radians and rearward travel in metres baked into the parked head. */
+  readonly parkMotion?: { readonly pitch: number; readonly retract: number };
+  /** The powered head's luminous surfaces, on the same two bones. */
+  readonly light?: string;
   /** Radians a second its head turns at most. */
   readonly turn: number;
   /** It shoots down rockets and grenades. */

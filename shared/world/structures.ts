@@ -72,7 +72,7 @@ export const GONE_TAKEN = 0;
 export const GONE_DESTROYED = 1;
 export const GONE_FELL = 2;
 export const GONE_BLAST = 3;
-/** What a logged change did to its slot: moved, made or emptied it; gave it another kind where it stood; and whether a batch that leaves heaps says so. */
+/** What a logged change did to its slot: moved, made or emptied it; must name its kind in place; or belongs to a batch that leaves heaps. */
 export const TOUCH_MOVED = 1;
 export const TOUCH_KIND = 2;
 export const TOUCH_LEFT = 4;
@@ -130,6 +130,14 @@ export interface Leaves {
 }
 
 export class ChunkTable {
+  /** Slots whose turret has power and its owner switch on. */
+  mountOnline?: Set<number>;
+
+  setMountOnline(slot: number, on: boolean): void {
+    if (on) (this.mountOnline ??= new Set()).add(slot);
+    else this.mountOnline?.delete(slot);
+  }
+
   /** Server tick of the last phase change, keyed by wall slot. */
   phaseTick?: Map<number, number>;
 
@@ -806,7 +814,7 @@ export class StructureStore {
   private differsAt(t: ChunkTable, slot: number): boolean {
     if (slot >= t.mapped) return t.kind[slot] !== 0;
     const kind = this.placedKinds![t.map![slot]!]!;
-    return t.kind[slot] !== kind || t.owner[slot] !== 0 || t.hp[slot] !== this.placedHp![kind];
+    return t.kind[slot] !== kind || t.owner[slot] !== 0 || t.hp[slot] !== this.placedHp![kind] || t.mountOnline?.has(slot) === true;
   }
 
   /** Counts `slot` again after a change to it. `was` is what differsAt said of it before. */
@@ -1013,6 +1021,19 @@ export class StructureStore {
       }
     }
     return n;
+  }
+
+  /** Sends a changed turret switch or supply with the next structure rows. */
+  setMountOnline(ref: number, on: boolean): void {
+    const t = this.chunks[ref >>> 16], slot = ref & 0xffff;
+    if (!t || !t.kind[slot] || (t.mountOnline?.has(slot) === true) === on) return;
+    const was = this.differsAt(t, slot);
+    t.setMountOnline(slot, on);
+    this.tally(t, slot, was);
+    t.mod[slot] = ++t.version;
+    // Naming the kind lets the reader consume its online bit on an in-place update.
+    t.touch(slot, TOUCH_KIND);
+    this.onChunkChanged?.(ref >>> 16, true);
   }
 
   /** False if there is no such structure. Authority only. */
@@ -1431,6 +1452,7 @@ export class StructureStore {
     if (t.owner[slot] !== 0) this.onOwned.emit(t.kind[slot]!, t.x[slot]!, t.z[slot]!, t.owner[slot]!, -1);
     // Empty slots hold zeros, so equal tables are equal byte for byte. A map's slot keeps its place and turn, which are the map's.
     const was = this.differsAt(t, slot);
+    t.mountOnline?.delete(slot);
     t.kind[slot] = 0;
     if (slot >= t.mapped) {
       t.x[slot] = 0;

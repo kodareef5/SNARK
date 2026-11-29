@@ -24,6 +24,7 @@ import { ballMeshes } from "./balls.ts";
 import { airSupportMeshes } from "./air-support.ts";
 import { supplyMeshes } from "./supply.ts";
 import { mapEventMeshes } from "./mapevent.ts";
+import { installedTurrets } from "./turret-finish.ts";
 import { turretMeshes } from "./turrets.ts";
 import { teleporterMeshes } from "./teleporter.ts";
 import { blockoutMeshes } from "./blockout.ts";
@@ -227,9 +228,16 @@ export function withArt(made: readonly SourceMesh[], art: readonly SourceMesh[])
   return [...made.filter((m) => !modelled.has(m.id)), ...art];
 }
 
+/** The installed family replaces matching generated parts, including in a checkout with only this archive. */
+export function coreTurretMeshes(source = SOURCE): SourceMesh[] {
+  const archive = installedTurrets(source);
+  const made = turretMeshes();
+  return archive ? withArt(made, readPacks(archive).meshes) : made;
+}
+
 /** `landmarks` are the rows of landmark far meshes among `extra` (tools/pack/far.ts). */
 export function buildCorePack(extra: SourceMesh[] = [], landmarks: readonly LandmarkFarRow[] = []): Uint8Array {
-  const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...supplyMeshes(), ...airSupportMeshes(), ...blockoutMeshes(), ...fireMeshes(), ...splashMeshes(), ...slotMeshes(), ...mapEventMeshes(), ...fieldMeshes(), ...turretMeshes(), ...teleporterMeshes()];
+  const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...supplyMeshes(), ...airSupportMeshes(), ...blockoutMeshes(), ...fireMeshes(), ...splashMeshes(), ...slotMeshes(), ...mapEventMeshes(), ...fieldMeshes(), ...coreTurretMeshes(), ...teleporterMeshes()];
   const art = coreArt();
   const rigs = new Map(art.rigs.map((rig) => [rig.id, rig]));
   const available = new Set([...made, ...art.meshes, ...extra].map((m) => m.id));

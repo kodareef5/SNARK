@@ -115,10 +115,8 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
     const v = m.mounts.get(d.id);
     const s = v?.settings ?? defaults();
     const w = warnings();
-    const state = !v ? "not armed" : v.state === "empty" ? "out of ammunition" : v.state;
-    const power = v && !v.powered && rules.on("TurretsRequirePower") ? ", no power" : "";
     const rows: PanelRow[] = [
-      { type: "text", text: `${capital(label(d.kind))}: ${state}${power}. ${v?.ammo ?? 0} in its magazine.` },
+      { type: "switch", action: "enable", label: "Turret enabled", on: v?.enabled ?? false },
       { type: "choice", action: "range", label: "Range", options: RANGE_WORDS, at: s.range },
       { type: "choice", action: "mode", label: "Fires on", options: MODES.map((k) => MODE_WORDS[k]), at: Math.max(0, MODES.indexOf(s.mode)) },
       { type: "choice", action: "warning", label: "Warning", options: w.map((n) => (n === 0 ? "None" : `${n} s`)), at: Math.max(0, w.indexOf(s.warning)) },
@@ -128,7 +126,7 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
       rows.push({ type: "input", action: "exclude", label: "Never these species", value: (s.exclude ?? []).join(","), most: 72 });
       rows.push({ type: "input", action: "levels", label: "Levels, as 1-150", value: s.levels ? `${s.levels[0]}-${s.levels[1]}` : "", most: 16 });
     }
-    rows.push({ type: "button", action: "copy", label: `Copy to the tribe's ${label(d.kind)}s within ${COPY_REACH} m` });
+    rows.push({ type: "button", action: "copy", label: `Copy to ${label(d.kind)}s within ${COPY_REACH} m` });
     return { title: d.name || capital(label(d.kind)), rows };
   };
 
@@ -137,7 +135,7 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
 
   const turrets = m.device({
     kinds: KINDS,
-    actions: ["open", "range", "mode", "warning", "include", "exclude", "levels", "copy"],
+    actions: ["open", "range", "mode", "warning", "include", "exclude", "levels", "copy", "enable"],
     on: {
       placed: (d) => {
         heard.ids.add(d.id);
@@ -164,7 +162,8 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
           return "";
         }
         const w = warnings();
-        if (action === "range" && arg >= 0 && arg <= 2) m.mounts.set(d.id, { range: arg as 0 | 1 | 2 });
+        if (action === "enable" && (arg === 0 || arg === 1)) m.mounts.enable(d.id, arg === 1);
+        else if (action === "range" && arg >= 0 && arg <= 2) m.mounts.set(d.id, { range: arg as 0 | 1 | 2 });
         else if (action === "mode" && MODES[arg]) m.mounts.set(d.id, { mode: MODES[arg]! });
         else if (action === "warning" && w[arg] !== undefined) m.mounts.set(d.id, { warning: w[arg] as 0 | 2 | 4 });
         else if (action === "include" && d.kind === TEK) m.mounts.set(d.id, { include: species(text) });
@@ -257,7 +256,8 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
       if (!v) return "No turret has that id.";
       if (what === "info") {
         const s = v.settings;
-        return `${v.id} ${v.kind} team ${v.team}: ${v.state}, ${v.ammo} in its magazine, ${v.powered ? "powered" : "no power"}, range ${RANGE_WORDS[s.range]}, fires on ${MODE_WORDS[s.mode]}, warning ${s.warning} s, target ${v.target}.`;
+        const status = !v.enabled ? "switched off" : v.powered || !rules.on("TurretsRequirePower") ? "online" : "no power";
+        return `${v.id} ${v.kind} team ${v.team}: ${v.state}, ${v.ammo} in its magazine, ${status}, range ${RANGE_WORDS[s.range]}, fires on ${MODE_WORDS[s.mode]}, warning ${s.warning} s, target ${v.target}.`;
       }
       if (what === "clear") {
         m.mounts.set(v.id, { ...defaults(), include: [], exclude: [], levels: [0, 0] });
