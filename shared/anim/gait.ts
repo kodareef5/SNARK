@@ -150,6 +150,11 @@ export class Gait {
   /** Seconds it has been drawn standing while its state says it moves (STAND_AFTER). */
   stood = 0;
   /**
+   * Radians a survivor's hips are behind its facing, + while it turns to its left, as its planted feet hold them
+   * (client/core/render/planted.ts). Its back turns them forward again, so its chest faces as it would without.
+   */
+  trail = 0;
+  /**
    * A flyer's shares of its hover, its fast flapping, its glide and its dive, and its roll into a turn
    * (shared/anim/creature.ts), eased so a step of what it is sent is not a jump in how it is drawn. Kept as it last flew
    * once it is down, for its landing to come in from; NaN until it is first seen flying.

@@ -28,14 +28,15 @@ import type { Seat } from "../../../shared/sim/seats.ts";
 import { isAircraft, isSkateboard, isBoatVehicle, isWheelVehicle, type VehicleDefinition } from "../../../shared/sim/vehicle.ts";
 import { quatAxis, quatMul, quatRotate } from "../../../shared/math/quat.ts";
 import { TAU } from "../../../shared/math/scalar.ts";
-import { B_HEAD, B_HIPS, B_NECK, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_CHEST, SOCKET_EYE, HUMAN, HUMAN_BONES, SLOT_COUNT, SLOT_HEAD, SLOT_FEET, SLOT_HANDS, SLOT_LEGS, SLOT_NAMES, SLOT_TORSO } from "../../../shared/anim/human.ts";
+import { B_HEAD, B_HIPS, B_NECK, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_CHEST, SOCKET_EYE, HUMAN, HUMAN_BONES, HUMAN_PLANT, SLOT_COUNT, SLOT_HEAD, SLOT_FEET, SLOT_HANDS, SLOT_LEGS, SLOT_NAMES, SLOT_TORSO } from "../../../shared/anim/human.ts";
 import { WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
 import { cutMesh } from "../../../shared/people/cuts.ts";
 import { RiderSoles, soleOffsets } from "../../../shared/anim/rider-soles.ts";
 import { RiderGrips } from "../../../shared/anim/rider-grips.ts";
 import { BEARD_STYLES, HAIR_STYLES, LOOK_BEARD, LOOK_BEARD_LENGTH, LOOK_BODY_BYTES, LOOK_BYTES, LOOK_HAIR, LOOK_HAIR_LENGTH, LOOK_SEX, REGION_MAIN, REGION_SECOND, REGION_TRIM, SEX_IDS, defaultLook, lookColors, lookJoints, plantLookFeet, lookScales } from "../../../shared/anim/look.ts";
 import { EMOTES, EMOTE_GROUP, emoteClipId, emoteOf } from "../../../shared/anim/emotes.ts";
-import { AnimState, CUE_TORPOR, DIR_STEPS, HumanAnim, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, advanceHuman, humanPose, launcherReloadShare } from "../../../shared/anim/pose.ts";
+import { AnimState, CUE_TORPOR, DIR_STEPS, HumanAnim, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, advanceHuman, humanPose, launcherReloadShare, standsToTurn, trailShift } from "../../../shared/anim/pose.ts";
+import { PLANT_DROP, PLANT_EASE, PLANT_HOLD, Planted, plantTable, type PlantTable } from "./planted.ts";
 import { ROUND_HELD, ROUND_SLIDE } from "../../../shared/anim/launcher-pose.ts";
 import { wield } from "../../../shared/anim/wield.ts";
 import { HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
@@ -367,6 +368,8 @@ class Stride extends Gait {
   readonly grips = new RiderGrips();
   punchGuard?: PunchGuard;
   armRest?: Solved;
+  /** Its feet planted as it turns where it stands (planted.ts), once it first has. */
+  planted: Planted | null = null;
   /** A skater's move, trick and stance last posed, the pose drawn then, and the crossing from it to a new move. */
   skateKey = -1;
   skateLast: Pose | null = null;
@@ -410,6 +413,17 @@ const ONES = new Float32Array(HUMAN_BONES * 3).fill(1);
 const FULL_RATE_PIXELS = 32;
 const SLIDE_PIXELS = 2;
 const POSE_EVERY = 8;
+/** Metres from its middle at which a body turning or stepping where it stands is posed as often as one walking. */
+const TURN_REACH = 0.5;
+/** Metres a second a body stepping round is posed as if it walked, however slowly it turns. */
+const STEPPING = 0.5;
+const SURVIVOR_LEGS = plantTable(HUMAN, HUMAN_PLANT)!;
+
+/** Metres a second its feet and shoulders cover as a body turns or steps where it stands, for how often it is posed. */
+function turning(g: Stride): number {
+  const p = g.planted;
+  return p && p.active ? Math.max(STEPPING, Math.abs(p.rate) * TURN_REACH) : 0;
+}
 
 export class Characters {
   /** Directed gaze on a mounted actor, in radians relative to the saddle. */
@@ -603,6 +617,8 @@ export class Characters {
   /** The hair clock of the next body add() draws, which it then forgets, and how fast hair grows (shared/people/hair.ts). */
   hairFrom = NO_CLOCK;
   hairRate = 0;
+  /** Whether the next survivor add() draws turns as a whole on a stand, as the creator shows it, its feet with it. */
+  turntable = false;
   /** The swing of long hair's guides, and the survivors that took guide rows this frame. */
   readonly hairMotion = new HairMotion();
   groomed = 0;
@@ -981,6 +997,8 @@ export class Characters {
     if (g.moved !== this.frame) {
       g.moved = this.frame;
       advanceCreature(c.anim, g, st, tick, worldX, worldZ, yaw, size, groundSpeedScale(rig, st, this.groundWorld, worldX, worldY, worldZ, yaw, size, c.anim.turns));
+      const legs = plantTable(rig, rig.planted);
+      if (legs) this.turnFeet(g, legs, yaw, tick, this.override?.id === id || creatureFootfallDomain(c.anim, st, tick) === FOOTFALL_NONE ? PLANT_DROP : st.speed > 0 ? PLANT_EASE : PLANT_HOLD);
     }
     const solved = this.kept(g, rig.bones);
     const aloft = st.mode === MODE_FLYER && !st.grounded;
@@ -992,12 +1010,26 @@ export class Characters {
         solve(rig, rig.a, solved);
         conformCreature(rig, st, rig.a, solved, this.groundWorld, worldX, worldY, worldZ, yaw, size);
       }
-    } else if (this.due(g, kind * 4, id, distance, unseen, aloft ? 0 : g.speed, always || this.springs.active(id))) {
+    } else if (this.due(g, kind * 4, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), always || this.springs.active(id))) {
       const springs = this.springs;
       poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, springs.active(id) ? (pose) => springs.apply(id, rig, pose, solved) : null);
+      const legs = g.planted ? plantTable(rig, rig.planted) : null;
+      if (legs && g.planted!.fit(legs, rig, rig.a, solved, 0, 0)) solve(rig, rig.a, solved);
       g.posedGait.phase = g.phase; g.posedGait.speed = g.speed; g.posedGait.domain = creatureFootfallDomain(c.anim, st, tick);
     }
     return solved;
+  }
+
+  /**
+   * Moves the planted feet of `g` on to `yaw` at `tick` for legs `t` as `mode` says (planted.ts), and returns the radians
+   * its hips trail. A body is given its planter the first time it holds its feet.
+   */
+  private turnFeet(g: Stride, t: PlantTable, yaw: number, tick: number, mode: number): number {
+    if (!g.planted) {
+      if (mode !== PLANT_HOLD) return 0;
+      g.planted = new Planted();
+    }
+    return g.planted.turn(t, yaw, tick, mode) ? g.planted.trail : 0;
   }
 
   /** The body's kept pose, made for `bones` bones. */
@@ -1970,6 +2002,8 @@ export class Characters {
    * body never held back from it.
    */
   add(p: FramePacket, kind: number, x: number, y: number, z: number, yaw: number, st: AnimState, tick: number, look: Uint8Array | null, lookAt: number, colors: Uint8Array, colorAt: number, gear: Uint16Array | null, gearAt: number, id: number, own: boolean, headless: boolean, size = 1, rigid = false, unseen = false, seat: Float64Array | null = null, seatAt = 0, vehicle?: VehicleRenderPose, vehicleSeat?: VehicleSeatPose, steers = true, impaled = false, rider?: RiderFit, rank = -1): boolean {
+    const turntable = this.turntable;
+    this.turntable = false;
     const creature = this.creatures[kind];
     if (creature) return this.addCreature(p, kind, creature, x, y, z, yaw, st, tick, colors, colorAt, gear, gearAt, id, size, rigid, unseen, vehicle);
     const k = this.kinds[kind];
@@ -2038,6 +2072,9 @@ export class Characters {
       if (fallen?.down) yaw = fallen.yaw;
       const g = this.gaitOf(id);
       advanceHuman(this.anim, g, st, tick, x + p.camX, z + p.camZ, yaw);
+      const onFoot = !seat && !vehicleSeat && !impaled && !fallen && !turntable;
+      g.trail = onFoot ? this.turnFeet(g, SURVIVOR_LEGS, yaw, tick, standsToTurn(st) ? (st.speed > 0 ? PLANT_EASE : PLANT_HOLD) : PLANT_DROP) : 0;
+      if (!onFoot) g.planted?.reset();
       const solved = this.kept(g, HUMAN_BONES);
       const scales = view ? scalesOf(g, view, set.rest) : null;
       const revision = g.soles.revision;
@@ -2053,7 +2090,7 @@ export class Characters {
       // The viewer's own body in first person, up on its feet or swimming: its eye does not bend over with its back.
       const eyeOwn = own && headless && !seat && !vehicleSeat && !impaled && st.stance !== STANCE_PRONE && !st.out && !st.dead && !fallen;
       // A body reeling moves at least as fast as one walking; one toppling or getting up moves whole, so is posed each frame.
-      const moving = seat || !st.grounded ? 0 : st.react !== 0 ? Math.max(g.speed, REACTING_SPEED) : g.speed, whole = reactKind(st.react) >= REACT_FALL;
+      const moving = seat || !st.grounded ? 0 : st.react !== 0 ? Math.max(g.speed, REACTING_SPEED) : Math.max(g.speed, turning(g)), whole = reactKind(st.react) >= REACT_FALL;
       if (this.due(g, form, id, Math.sqrt(x * x + y * y + z * z), unseen, moving, own || vehicleSeat !== undefined || over !== null || fallen !== undefined || whole || this.springs.active(id))) {
         this.posingId = id;
         // The proportions hits are judged on, which a seat's fit is worked out for (shared/anim/seat-fit.ts).
@@ -2411,6 +2448,7 @@ export class Characters {
     if (onFoot) lookJoints(set.rest, scales, this.joints);
     solve(HUMAN, this.pose, solved, set.rest, scales, onFoot ? this.joints : undefined);
     if (onFoot && scales) plantLookFeet(this.pose, solved, scales, set.rest);
+    if (onFoot && g.planted) this.plantFeet(g.planted, g.trail, set.rest, scales, solved, upright);
     if (upright) {
       if (!g.armRest) {
         g.armRest = new Solved(HUMAN_BONES);
@@ -2424,6 +2462,27 @@ export class Characters {
     if (rider?.profile && seat) fitRiderControls(this.pose, solved, set.rest, scales, rider.targets, steers, undefined, soles, grips);
     if (vehicleSeat?.definition) fitSeatControls(this.pose, solved, set.rest, scales, vehicleSeat.definition, vehicleSeat.steering);
   }
+
+  /**
+   * Puts a survivor's planted feet where they stand (planted.ts), its body moved so its upper chest stands where it is
+   * hit however its hips trail. In first person it is drawn pushed back from where it stands, and its feet turn about there.
+   */
+  private plantFeet(planted: Planted, trail: number, rest: Float32Array, scales: Float32Array | null, solved: Solved, upright: boolean): void {
+    const moved = this.trailMoved;
+    moved[0] = moved[1] = 0;
+    if (trail !== 0) {
+      trailShift(solved, trail, moved);
+      this.pose.root[0]! += moved[0]!;
+      this.pose.root[2]! += moved[1]!;
+      for (let i = 0; i < solved.pos.length; i += 3) {
+        solved.pos[i]! += moved[0]!;
+        solved.pos[i + 2]! += moved[1]!;
+      }
+    }
+    const pivot = upright ? this.eyeRoom(solved, rest, this.eyeDrop) : 0;
+    if (planted.fit(SURVIVOR_LEGS, HUMAN, this.pose, solved, pivot, trail, moved[0]!, moved[1]!)) solve(HUMAN, this.pose, solved, rest, scales, this.joints);
+  }
+  private readonly trailMoved = new Float64Array(2);
 
   /** The sim changes a skater's move at once; the pose crosses to the new one over a few ticks from the pose last drawn. */
   private skateBlend(g: Stride, seat: VehicleSeatPose, tick: number): void {

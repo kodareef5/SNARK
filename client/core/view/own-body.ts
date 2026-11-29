@@ -26,6 +26,7 @@ export function ownBody(d: Director, f: AppFrame): void {
   body.y = f.by;
   body.z = f.bz;
   body.yaw = c.yaw;
+  body.turntable = false;
   body.tick = session.tickClock;
   body.firstPerson = !(f.third && !d.view.atEye) && !f.chase;
   body.id = handleIndex(session.ownHandle);
