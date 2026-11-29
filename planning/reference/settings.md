@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 735 of them: 379 take effect,
+is listed here, 738 of them: 382 take effect,
 166 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -266,6 +266,9 @@ the admin's settings page may change a setting without a restart.
 | `PlasmaPistolBoltDamage` | 40 | Damage of one plasma pistol bolt. *Ours.* | yes |
 | `PlasmaPistolSpreadHip` | 1.2 | Degrees a plasma pistol's bolt may stray, from the hip. *Ours.* | yes |
 | `PlasmaPistolSpreadAim` | 0.3 | Degrees a plasma pistol's bolt may stray, aimed and standing. *Ours.* | yes |
+| `SplashSensitivity` | 1 | How slow a body, car or hull may meet water and still splash: the speeds that make a splash (1.5 m/s down, 4 m/s across) are divided by it. 2 splashes at half the speed; 0.5 only at twice it. *Ours. Drawn by each client; the server simulates no water.* | yes; clients are told |
+| `SplashStrength` | 1 | How much water a splash throws for how fast it came in: higher throws a hit's whole share at a slower entry. *Ours. Drawn by each client; the server simulates no water.* | yes; clients are told |
+| `SplashMeshSize` | 0.35 | Metres. A splash at least this big is drawn as moving sheets of water, where the detail setting allows, and smaller ones as spray. It takes over fully 0.15 m above. *Ours. Drawn by each client; the server simulates no water.* | yes; clients are told |
 | `AllowCityDamage` | True | The map's buildings break: a piece is worn, breached in the half that was hit, opened, and falls to a heap or to nothing; tools, bullets, fire and ramming harm what its material takes. Off, only explosives harm a piece of the map, heaps included, and one out of health is gone at once: none takes a broken form, none leaves a heap, and nothing is rammed through or mined. What already stands broken stays as it is. *Ours. ARK's maps do not break.* | yes |
 | `CityResistanceMultiplier` | 1 | How much the map's pieces stand. Higher takes more: at 2 every hit on one does half, and ramming through one takes twice the energy. *Ours. It divides, where StructureResistanceMultiplier multiplies; both apply to a piece of the map.* | yes |
 | `CityRamming` | True | A car that hits a piece of the map with its material's energy for one half breaks through that half, panes first, and loses that energy. Concrete that holds a building up is never rammed through. *Ours. Creatures do not ram.* | yes |

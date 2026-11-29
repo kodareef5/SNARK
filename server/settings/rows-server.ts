@@ -458,6 +458,13 @@ new Sheet(SERVER_ROWS, "snark", "Weapons")
   .f("PlasmaPistolSpreadHip", coneOf("core:pistol_plasma").hip, "Degrees a plasma pistol's bolt may stray, from the hip.", armRow(0, 90))
   .f("PlasmaPistolSpreadAim", coneOf("core:pistol_plasma").aim, "Degrees a plasma pistol's bolt may stray, aimed and standing.", armRow(0, 90));
 
+// How readily water splashes, drawn by each client from what it sees (client/core/water-hits.ts, render/splashes.ts).
+const splashRow = (min: number, max: number) => live({ live: true, client: true, public: true, min, max, note: "Ours. Drawn by each client; the server simulates no water." });
+new Sheet(SERVER_ROWS, "snark", "Water")
+  .f("SplashSensitivity", 1, "How slow a body, car or hull may meet water and still splash: the speeds that make a splash (1.5 m/s down, 4 m/s across) are divided by it. 2 splashes at half the speed; 0.5 only at twice it.", splashRow(0.1, 20))
+  .f("SplashStrength", 1, "How much water a splash throws for how fast it came in: higher throws a hit's whole share at a slower entry.", splashRow(0.1, 20))
+  .f("SplashMeshSize", 0.35, "Metres. A splash at least this big is drawn as moving sheets of water, where the detail setting allows, and smaller ones as spray. It takes over fully 0.15 m above.", splashRow(0, 5));
+
 new Sheet(SERVER_ROWS, "snark", "City")
   .b("AllowCityDamage", true, "The map's buildings break: a piece is worn, breached in the half that was hit, opened, and falls to a heap or to nothing; tools, bullets, fire and ramming harm what its material takes. Off, only explosives harm a piece of the map, heaps included, and one out of health is gone at once: none takes a broken form, none leaves a heap, and nothing is rammed through or mined. What already stands broken stays as it is.", live({ live: true, public: true, note: "Ours. ARK's maps do not break." }))
   .f("CityResistanceMultiplier", 1, "How much the map's pieces stand. Higher takes more: at 2 every hit on one does half, and ramming through one takes twice the energy.", live({ live: true, public: true, min: 0.01, note: "Ours. It divides, where StructureResistanceMultiplier multiplies; both apply to a piece of the map." }))

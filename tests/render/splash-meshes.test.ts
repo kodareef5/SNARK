@@ -524,3 +524,9 @@ test("the sheet stays visible as the player approaches a large impact", () => {
   });
   expect(positions).toEqual([12, 6]);
 });
+
+test("the server's SplashMeshSize moves where splash geometry starts and takes over", () => {
+  const high = tierOf("high");
+  expect([meshWeight(high, 0.6, 0.6), meshWeight(high, 0.75, 0.6)]).toEqual([0, 1]);
+  expect(meshWeight(high, 0.425, MESH_LEAST)).toBeCloseTo(0.5);
+});

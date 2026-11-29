@@ -713,9 +713,12 @@ export const OWN_HELD = ownKind();
 export const OWN_BUFFS = ownKind();
 /**
  * The server rules a client acts on, which may change while it runs: flags u16 of RULE_ bits, then what an orb shows u8
- * (0 for its programme, else a scene's number and one) and its brightness u8 (shared/world/orb.ts ORB_GAIN_UNITS).
+ * (0 for its programme, else a scene's number and one) and its brightness u8 (shared/world/orb.ts ORB_GAIN_UNITS), then
+ * the water's SplashSensitivity, SplashStrength and SplashMeshSize, each u16 in SPLASH_UNITS.
  */
 export const OWN_RULES = ownKind();
+/** A splash setting is sent in thousandths. */
+export const SPLASH_UNITS = 1000;
 const ruleFlag = flags();
 export const RULE_DAMAGE_NUMBERS = ruleFlag();
 export const RULE_GLOBAL_CHAT = ruleFlag();

@@ -56,6 +56,7 @@ import {
   OWN_RULES,
   OWN_SCREEN,
   RULE_CORPSE_LOCATOR,
+  SPLASH_UNITS,
   RULE_CREATIVE,
   RULE_SEARCH_STREET,
   RULE_SEARCH_WRECKS,
@@ -183,6 +184,7 @@ import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { Heightfield } from "../../shared/world/heightfield.ts";
 import type { TideEyeSite } from "../../shared/world/tide-eye.ts";
 import { ORB_GAIN_UNITS, type OrbSite } from "../../shared/world/orb.ts";
+import { MESH_LEAST } from "./render/splash-weight.ts";
 import { readScreens, type ScreenState } from "../../shared/video/screen.ts";
 import { staticKinds, type MapLandmark, type MapPart, type MapSpawn, type MapStatics } from "../../shared/world/mapfile.ts";
 import type { Buildings } from "../../shared/world/buildings.ts";
@@ -933,6 +935,10 @@ export class ClientSession {
   /** What the server holds an orb's screen to: a scene's number or -1 for its programme, and its brightness. */
   orbOnly = -1;
   orbGain = 1;
+  /** The server's water settings: how slow a hit may be and still splash, how much it throws, and where geometry starts. */
+  splashSensitivity = 1;
+  splashStrength = 1;
+  splashMeshSize = MESH_LEAST;
   /** What each screen plays (shared/video/screen.ts), in SCREENS order: the orb's first. */
   screens: ScreenState[] = [];
   private blockReach = -1;
@@ -2221,6 +2227,7 @@ export class ClientSession {
       kind: OWN_RULES,
       read(s, r) {
         const flags = r.u16(), only = r.u8() - 1, gain = r.u8() / ORB_GAIN_UNITS;
+        const sensitivity = r.u16() / SPLASH_UNITS, strength = r.u16() / SPLASH_UNITS, meshSize = r.u16() / SPLASH_UNITS;
         if (r.overflow) return;
         s.damageNumbers = (flags & RULE_DAMAGE_NUMBERS) !== 0;
         s.globalChat = (flags & RULE_GLOBAL_CHAT) !== 0;
@@ -2235,6 +2242,9 @@ export class ClientSession {
         s.searchWrecks = (flags & RULE_SEARCH_WRECKS) !== 0;
         s.orbOnly = only;
         s.orbGain = gain;
+        s.splashSensitivity = sensitivity;
+        s.splashStrength = strength;
+        s.splashMeshSize = meshSize;
       },
     });
     ownKinds.add({
