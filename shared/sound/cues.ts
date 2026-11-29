@@ -385,6 +385,8 @@ cue("mount/fire", "structure", "weapon", "world", "fire", "a turret's shot, of t
 cue("mount/battery", "structure", "weapon", "world", "fire", "the turrets firing past the three nearest, as one sound where they stand", { loop: true, falls: ["{owner}/battery", "core:weapon/fire/rifle@1.15"] });
 // No take of a plasma blast exists: the plasma rifle's crack stands in, slower and deeper.
 cue("burst/energy", "prop", "weapon", "world", "fire", "EVENT_BLAST of energy (the Tek bolt's), heard to 200 m", { falls: ["core:weapon/fire/rifle_plasma@0.6", "core:weapon/zap@0.6"] });
+// A Tek turret's bolt: the plasma rifle's take, lower, and not as low as its blast (burst/energy).
+cue("mount/bolt", "structure", "weapon", "world", "fire", "a Tek turret's bolt seen to leave, of the three firing nearest the ear", { falls: ["{owner}/bolt", "core:weapon/fire/rifle_plasma@0.8", "core:weapon/zap@0.8"] });
 
 export const CUES: readonly Cue[] = C;
 

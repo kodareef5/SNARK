@@ -1,15 +1,20 @@
 // Turrets heard (client/core/sound/mounts.ts): the three firing nearest the ear play their shots, never more than three
-// at once; the rest are one loop where they stand, which stops when they do.
+// at once; the rest are one loop where they stand, which stops when they do. A Tek turret's bolt is its own cue, and
+// never a gun's report (client/core/sound/actions.ts).
 
 import { expect, test } from "bun:test";
+import { RemoteSample, type CombatEvent } from "../../client/core/session.ts";
+import { ActionSounds, type OwnState } from "../../client/core/sound/actions.ts";
 import { MOUNTS_HEARD, MOUNT_LOOP, MountSounds, SHOT_SOUNDS_MS, type MountsHeard } from "../../client/core/sound/mounts.ts";
-import { cueKey } from "../../shared/sound/cues.ts";
+import { EVENT_ROCKET } from "../../shared/net/protocol.ts";
+import { KEYS, cueKey } from "../../shared/sound/cues.ts";
+import { coreRegistry } from "../fixtures/world.ts";
 
-const FIRE = cueKey("mount/fire"), BATTERY = cueKey("mount/battery");
+const FIRE = cueKey("mount/fire"), BOLT = cueKey("mount/bolt"), BATTERY = cueKey("mount/battery");
 
 /** Ten turrets in a line going away from the ear, 5 m apart, every one firing; `shooting` of them shot this frame. */
 function line(shooting: number): MountsHeard {
-  const heard: MountsHeard = { shots: [], firing: [], ownerOf: () => "core:turret_auto" };
+  const heard: MountsHeard = { shots: [], bolts: [], firing: [], ownerOf: () => "core:turret_auto" };
   for (let k = 0; k < 10; k++) {
     (heard.firing as number[]).push(100 + k, 0, 1, 5 + 5 * k);
     if (k < shooting) (heard.shots as number[]).push(100 + k, 0, 1.5, 5 + 5 * k);
@@ -57,4 +62,39 @@ test("three or fewer firing are each heard, with no loop", () => {
   const heard = listen(sounds);
   expect(heard.shots).toEqual([5, 10, 15]);
   expect(heard.loops).toEqual([]);
+});
+
+test("a Tek turret's bolt plays its own cue, and no gun's report or pump", () => {
+  const reg = coreRegistry(), a = new ActionSounds(reg, () => -1), heard: string[] = [];
+  const own: OwnState = { alive: true, x: 0, y: 0, z: 0, act: 0, actTicks: 0, held: 0, female: false, vitals: null, tick: 0, level: 0, engrams: 0 };
+  const bolt = (id: number, mount?: number): CombatEvent => ({ kind: EVENT_ROCKET, x: 0, y: 1.5, z: 20, zone: 0, damage: 0, kill: false, blocked: false, bearing: 0, side: false, silenced: false, name: "", item: reg.index.get("core:bolt_tek_turret")!, far: 0, level: 0, xp: 0, flies: true, vx: 0, vy: 0, vz: -60, back: 0, rays: 1, seed: 0, id, own: false, surface: 0, made: 0, ...(mount === undefined ? {} : { mount }) });
+  const update = (): void => a.update(new RemoteSample(), 0, 1.6, 0, own, -1, 0, 1, () => false, (_o, key) => void heard.push(KEYS[key]!.key), () => {});
+  // The same round from a hand would be a report and a pump.
+  a.absorb([bolt(1)], [], 0);
+  update();
+  expect(heard).toEqual(["fire/rifle", "pump"]);
+  heard.length = 0;
+  a.absorb([bolt(2, 65537)], [], 0);
+  update();
+  expect(heard).toEqual([]);
+  const from: MountsHeard = { shots: [], bolts: [65537, 0, 1.5, 20], firing: [], ownerOf: () => "core:turret_tek" };
+  const sounds = new MountSounds(from), keys: number[] = [];
+  sounds.now = 1000;
+  sounds.update({ x: 0, y: 1.7, z: 0 }, () => 7, (_o, key) => void keys.push(key), () => {});
+  expect(keys).toEqual([BOLT]);
+});
+
+test("bolts are ranked with bullets: the three nearest turrets are heard, bolts never in the loop", () => {
+  const from = line(0);
+  // Ten Tek turrets beside the line, each a bolt this frame, the nearest 2 m off.
+  for (let k = 0; k < 10; k++) (from.bolts as number[]).push(200 + k, 0, 1.5, 2 + 10 * k);
+  // The two nearest bullet turrets shoot too.
+  (from.shots as number[]).push(100, 0, 1.5, 5, 101, 0, 1.5, 10);
+  const sounds = new MountSounds(from), played: [number, number][] = [];
+  sounds.now = 1000;
+  const loops: number[] = [];
+  sounds.update({ x: 0, y: 1.7, z: 0 }, () => 7, (_o, key, _e, _x, _y, z) => void played.push([key, z]), (_id, _o, _key, _x, _y, _z, _level, on) => void (on && loops.push(1)));
+  expect(played).toEqual([[FIRE, 5], [FIRE, 10], [BOLT, 2]]);
+  // The loop holds the eight bullet turrets past the nearest three; no bolt is in it.
+  expect(loops).toEqual([1]);
 });

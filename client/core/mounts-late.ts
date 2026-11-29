@@ -5,10 +5,12 @@
 // kind's rate and back to rest when idle (render/passes/mounts.ts draws them). The three nearest are heard shot by shot,
 // the rest as one loop (sound/mounts.ts). The reach of the turret looked at, or of one held to be set down, is shown.
 // A row whose structure has not come yet waits for it; a mount whose structure is gone, or farther than the server tells
-// rows, is forgotten, as the server forgets what it told.
+// rows, is forgotten, as the server forgets what it told. It is the emitter of SOURCE_MOUNT (emitters.ts): a round a head
+// fires leaves the drawn muzzle, and one seen to leave turns the head to the way it was told, which kicks back.
 
 import { TURN_AT_ONCE } from "../../shared/content/tuning.ts";
 import type { ItemDef } from "../../shared/content/kinds/items.ts";
+import { HELD_MUZZLE } from "../../shared/content/kinds/weapons.ts";
 import type { MountFacet, StructureDef } from "../../shared/content/kinds/structures.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { handleGen, handleIndex } from "../../shared/ids.ts";
@@ -18,6 +20,8 @@ import { youngScale } from "../../shared/sim/breeding.ts";
 import { MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, aimMount, lead, periodUnits, shotAt, shotTick } from "../../shared/sim/mount.ts";
 import { MAX_VIEW } from "../../shared/net/view.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
+import type { ChunkTable } from "../../shared/world/structures.ts";
+import { SOURCE_MOUNT, type Emitter, type ShotSource } from "./emitters.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
 import { MOUNTS_CODE, MOUNTS_NEAR, type MountsApp } from "./mounts-load.ts";
 import { ROW_NUMBERS, takeRows } from "./mounts-told.ts";
@@ -68,6 +72,14 @@ const ROWS_KEPT = 4;
 const WAIT_SECONDS = 10;
 /** Radians within which a head is at rest. */
 const AT_REST = 0.002;
+/** Milliseconds a head holds the way a round it was seen to fire was told. */
+export const HOLD_MS = 250;
+/** Metres a head kicks back along its barrel for a bullet, times the root of the rounds a shot spends, and for a bolt. */
+export const KICK_BULLET = 0.03;
+export const KICK_BOLT = 0.1;
+/** Milliseconds a kick takes to come back, for a bullet and a bolt. */
+export const KICK_BULLET_MS = 120;
+export const KICK_BOLT_MS = 300;
 /** The remote bodies' table: twice MAX_VIEW, a power of two. */
 const SLOT_BITS = 12;
 const SLOTS = 1 << SLOT_BITS;
@@ -95,9 +107,19 @@ export class Mount {
   y = 0;
   z = 0;
   rest = 0;
-  /** Its head's aim as drawn (render/passes/mounts.ts HeadAim). */
+  /** Its head's aim as drawn (render/passes/mounts.ts HeadAim), and its kick back along the barrel in metres. */
   yaw = 0;
   pitch = 0;
+  kick = 0;
+  /** When it last fired, and until when it holds a told aim, in ms. */
+  firedMs = -Infinity;
+  holdMs = -Infinity;
+  /** Metres from its pivot up to its pitch joint, and from that joint out to its muzzle. */
+  up = 0;
+  ahead = 0;
+  /** The chunk's table and shape it was stood from: one changed may hold another structure under the ref. */
+  table: ChunkTable | null = null;
+  shape = -1;
   /** The rows not yet past, oldest first: the first is in force at the tick shown once its `from` is reached. */
   readonly rows: MountRow[] = [];
   /** A row seen before power returned cannot start a new burst. */
@@ -120,20 +142,25 @@ export class Mount {
   }
 }
 
-/** Per kind, what its mount fires: whether a flying round (told as rockets are), and how hard its round rocks a body. */
+/** Per kind, what its mount fires: whether a flying round (told as rockets are), how hard its round rocks a body, and its kick. */
 interface Fires {
   speed: number;
   strength: number;
+  kick: number;
+  kickMs: number;
 }
 
 const wrap = (a: number): number => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
+/** Metres a head is kicked back `ms` after it fired: all at once, coming back on a square. */
+const kickAt = (fires: Fires, ms: number): number => (ms >= 0 && ms < fires.kickMs ? fires.kick * (1 - ms / fires.kickMs) ** 2 : 0);
 const stepAngle = (delta: number, most: number): number => Math.min(most, Math.max(-most, delta));
 
-export class MountsLate implements FramePart, MountsHeard {
+export class MountsLate implements FramePart, MountsHeard, Emitter {
   /** The mounts told of, by structure ref: also the pass's aims. */
   readonly mounts = new Map<number, Mount>();
-  /** This frame's shots and the mounts firing, for the sounds (sound/mounts.ts MountsHeard). */
+  /** This frame's shots, bolts seen to leave and the mounts firing, for the sounds (sound/mounts.ts MountsHeard). */
   readonly shots: number[] = [];
+  readonly bolts: number[] = [];
   readonly firing: number[] = [];
   /** Every shot drawn, as ref and tick, while a test keeps a list here. */
   log: number[] | null = null;
@@ -147,6 +174,9 @@ export class MountsLate implements FramePart, MountsHeard {
   /** The rows read this frame, ROW_NUMBERS each (mounts-told.ts). */
   private readonly rowsTold: number[] = [];
   private heard: Sounds | null = null;
+  private emitting: Shots | null = null;
+  private world: AppFrame["world"] | null = null;
+  private shown = 0;
   private lastMs = -1;
   /** The remote bodies by entity index: an open table of keys and their places in the sample. */
   private readonly keys = new Int32Array(SLOTS).fill(-1);
@@ -158,6 +188,8 @@ export class MountsLate implements FramePart, MountsHeard {
   private readonly velocity = [0, 0, 0];
   private readonly d3 = [0, 0, 0];
   private target = -1;
+  private aimYaw = 0;
+  private aimPitch = 0;
   /** The squared metres from the eye of the shot last given a place in the ring. */
   private far = 0;
 
@@ -181,7 +213,8 @@ export class MountsLate implements FramePart, MountsHeard {
       const gun = m ? (reg.defs[reg.index.get(m.weapon) ?? 0] as ItemDef | null) : null;
       if (!m || !gun?.weapon) return null;
       const round = reg.index.get(gun.weapon.ammo?.[0] ?? m.ammo) ?? 0;
-      return { speed: reg.ammoSpeed[round]!, strength: Math.min(1, (gun.weapon.power ?? 1) / 6) };
+      const speed = reg.ammoSpeed[round]!;
+      return { speed, strength: Math.min(1, (gun.weapon.power ?? 1) / 6), kick: speed > 0 ? KICK_BOLT : KICK_BULLET * Math.sqrt(m.rounds), kickMs: speed > 0 ? KICK_BOLT_MS : KICK_BULLET_MS };
     });
   }
 
@@ -203,12 +236,19 @@ export class MountsLate implements FramePart, MountsHeard {
       this.mounts.clear();
     }
     this.kinds(f.reg);
+    this.world = f.world;
+    this.shown = Math.floor(s.shown);
+    const shots = f.scene.shots;
+    if (shots && shots !== this.emitting) {
+      this.emitting = shots;
+      shots.emitFrom(SOURCE_MOUNT, this);
+    }
     const dt = this.lastMs < 0 ? 0 : Math.min(0.1, Math.max(0, (now - this.lastMs) / 1000));
     this.lastMs = now;
     this.sounds.now = now;
-    this.take(s, Math.floor(s.shown), now);
+    this.take(s, this.shown, now);
     this.index(f.remote);
-    this.shots.length = this.firing.length = 0;
+    this.shots.length = this.bolts.length = this.firing.length = 0;
     this.turn(f, dt, now);
     const pass = this.passOf(f.scene, f.reg);
     this.lines(f, now);
@@ -290,31 +330,19 @@ export class MountsLate implements FramePart, MountsHeard {
 
   /** Finds each mount's structure, forgets the gone and the far, turns each head, and draws the shots now due. */
   private turn(f: AppFrame, dt: number, now: number): void {
-    const s = f.session, world = f.world, shown = Math.floor(s.shown), bx = s.own.x, bz = s.own.z;
+    const s = f.session, shown = Math.floor(s.shown), bx = s.own.x, bz = s.own.z;
     for (const [ref, m] of this.mounts) {
-      const t = world.structs.chunks[Math.floor(ref / 65536)], slot = ref & 65535;
-      const kind = t && slot < t.high ? t.kind[slot]! : 0;
-      if (m.kind < 0) {
-        const facet = this.facets[kind];
-        if (!facet || !t) {
-          if (now - m.toldMs > WAIT_SECONDS * 1000) this.mounts.delete(ref);
-          continue;
-        }
-        this.stand(m, kind, facet, t.x[slot]!, t.y[slot]!, t.z[slot]!, (t.yaw[slot]! / 65536) * Math.PI * 2, shown);
-      } else if (kind !== m.kind) {
-        this.mounts.delete(ref);
-        continue;
-      }
+      const t = this.tableOf(ref), slot = ref & 65535, stood = this.standing(m, t, slot, shown);
+      if (stood < 0 || (stood === 0 && now - m.toldMs > WAIT_SECONDS * 1000)) this.mounts.delete(ref);
+      if (stood <= 0) continue;
       if (Math.hypot(m.x - bx, m.z - bz) > MOUNTS_NEAR) {
         this.mounts.delete(ref);
         continue;
       }
-      const online = t?.mountOnline?.has(slot) === true;
+      const online = t!.mountOnline?.has(slot) === true;
       if (m.online && !online) m.suspended = m.at(shown);
       m.online = online;
-      this.fire(f, m, shown, now, online);
-      while (m.rows.length > 1 && m.rows[1]!.from <= shown) m.rows.shift();
-      const row = m.at(shown), state = row && row !== m.suspended ? row.state : MOUNT_IDLE, facet = m.facet!;
+      const row = m.at(shown), state = row && row !== m.suspended ? row.state : MOUNT_IDLE, facet = m.facet!, fires = this.fires[m.kind]!;
       const most = facet.turn >= TURN_AT_ONCE ? Math.PI : facet.turn * dt;
       let yaw = m.rest, pitch = 0;
       if (online && state === MOUNT_EMPTY) {
@@ -322,21 +350,54 @@ export class MountsLate implements FramePart, MountsHeard {
         pitch = EMPTY_DROOP;
       } else if (online && (state === MOUNT_HOLDING || state === MOUNT_FIRING)) {
         if (this.middle(f, row!.target)) {
-          const t3 = this.t3, up = facet.muzzle[1] - facet.pivot[1];
-          const speed = this.fires[m.kind]!.speed;
-          if (speed > 0) this.lead(f, m, up, speed);
-          const dx = t3[0]! - m.x, dz = t3[2]! - m.z, flat = Math.hypot(dx, dz);
-          yaw = flat > 1e-6 ? Math.atan2(dx, dz) : m.yaw;
-          pitch = Math.atan2(t3[1]! - (m.y + up), flat);
-          if (state === MOUNT_FIRING && speed <= 0) this.firing.push(ref, m.x, m.y, m.z);
+          if (fires.speed > 0) this.lead(f, m, m.up, fires.speed);
+          this.toward(m);
+          yaw = this.aimYaw;
+          pitch = this.aimPitch;
+          if (state === MOUNT_FIRING && fires.speed <= 0) this.firing.push(ref, m.x, m.y, m.z);
         }
       }
-      m.yaw = wrap(m.yaw + stepAngle(wrap(yaw - m.yaw), most));
-      m.pitch += stepAngle(pitch - m.pitch, most);
+      // A told aim is held a moment, so the head drawn is where the round left.
+      if (now >= m.holdMs) {
+        m.yaw = wrap(m.yaw + stepAngle(wrap(yaw - m.yaw), most));
+        m.pitch += stepAngle(pitch - m.pitch, most);
+      }
+      m.kick = kickAt(fires, now - m.firedMs);
+      this.fire(f, m, shown, now, online);
+      while (m.rows.length > 1 && m.rows[1]!.from <= shown) m.rows.shift();
       // A row still to come keeps it: one that begins firing past the tick shown is drawn when that tick is reached.
-      const waiting = m.rows.length > (row ? 1 : 0);
-      if (state === MOUNT_IDLE && (!row || row.state === MOUNT_IDLE) && !waiting && Math.abs(wrap(m.yaw - m.rest)) < AT_REST && Math.abs(m.pitch) < AT_REST) this.mounts.delete(ref);
+      const waiting = m.rows.length > (m.at(shown) ? 1 : 0);
+      const still = now >= m.holdMs && m.kick === 0 && Math.abs(wrap(m.yaw - m.rest)) < AT_REST && Math.abs(m.pitch) < AT_REST;
+      if (state === MOUNT_IDLE && (!row || row.state === MOUNT_IDLE) && !waiting && still) this.mounts.delete(ref);
     }
+  }
+
+  /** The yaw and pitch from the pitch joint of `m` to `t3`, into `aimYaw` and `aimPitch`. */
+  private toward(m: Mount): void {
+    const t3 = this.t3, dx = t3[0]! - m.x, dz = t3[2]! - m.z, flat = Math.hypot(dx, dz);
+    this.aimYaw = flat > 1e-6 ? Math.atan2(dx, dz) : m.yaw;
+    this.aimPitch = Math.atan2(t3[1]! - (m.y + m.up), flat);
+  }
+
+  /** The table of the chunk a structure ref is in. */
+  private tableOf(ref: number): ChunkTable | undefined {
+    return this.world?.structs.chunks[Math.floor(ref / 65536)] ?? undefined;
+  }
+
+  /**
+   * Stands `m` on its structure: 1 where it stands, 0 while its structure has not come, -1 where it is gone. A changed
+   * chunk is looked at again: a structure under the ref placed elsewhere, or of another kind, is stood afresh.
+   */
+  private standing(m: Mount, t: ChunkTable | undefined, slot: number, shown: number): number {
+    if (m.kind >= 0 && t === m.table && t!.shape === m.shape) return 1;
+    const kind = t && slot < t.high ? t.kind[slot]! : 0, facet = this.facets[kind];
+    if (!t || !facet) return m.kind < 0 ? 0 : -1;
+    const yaw = (t.yaw[slot]! / 65536) * Math.PI * 2, p = this.p3;
+    pivotOf(facet, t.x[slot]!, t.y[slot]!, t.z[slot]!, yaw, p);
+    if (kind !== m.kind || p[0] !== m.x || p[1] !== m.y || p[2] !== m.z || wrap(yaw) !== m.rest) this.stand(m, kind, facet, yaw, shown);
+    m.table = t;
+    m.shape = t.shape;
+    return 1;
   }
 
   /** Leads a flying round with the sampled body motion, from the same pitch joint as the server. */
@@ -354,15 +415,66 @@ export class MountsLate implements FramePart, MountsHeard {
     lead(this.p3, this.t3, v, speed, this.t3);
   }
 
-  private stand(m: Mount, kind: number, facet: MountFacet, x: number, y: number, z: number, yaw: number, shown: number): void {
+  /** Stands `m` as a mount of `kind` at the pivot in `p3`, facing `yaw` at rest. */
+  private stand(m: Mount, kind: number, facet: MountFacet, yaw: number, shown: number): void {
     m.kind = kind;
     m.facet = facet;
-    pivotOf(facet, x, y, z, yaw, this.p3);
     [m.x, m.y, m.z] = this.p3 as [number, number, number];
+    m.up = facet.muzzle[1] - facet.pivot[1];
+    m.ahead = Math.hypot(facet.muzzle[0] - facet.pivot[0], facet.muzzle[2] - facet.pivot[2]);
     m.rest = m.yaw = wrap(yaw);
-    m.pitch = 0;
+    m.pitch = m.kick = 0;
+    m.firedMs = m.holdMs = -Infinity;
     for (const r of m.rows) r.period = periodUnits(facet.period, m.rate);
     for (const r of m.rows) if (r.next < 0) r.next = shotAt(r.began, Math.max(r.from, shown - DRAWN_BACK), r.period);
+  }
+
+  /**
+   * The muzzle of the head of `m` as drawn, into `out`, and its barrel's way into `axis`: the gun bone of MountPass.pose,
+   * its kick taken back along the barrel. From the pitch joint as aimMount (shared/sim/mount.ts) lays the server's.
+   */
+  muzzleOf(m: Mount, out: Float64Array | number[], axis?: Float64Array | number[]): void {
+    const cp = Math.cos(m.pitch), sp = Math.sin(m.pitch), s = Math.sin(m.yaw), c = Math.cos(m.yaw), a = m.ahead - m.kick;
+    out[0] = m.x + a * s * cp;
+    out[1] = m.y + m.up + a * sp;
+    out[2] = m.z + a * c * cp;
+    if (!axis) return;
+    axis[0] = s * cp;
+    axis[1] = sp;
+    axis[2] = c * cp;
+  }
+
+  /** The drawn muzzle of the turret `source.id` names; false while its structure has not come, or its head is parked. */
+  firedFrom(source: ShotSource, which: number, out: Float64Array | number[], axis?: Float64Array | number[]): boolean {
+    if (which !== HELD_MUZZLE) return false;
+    const m = this.mounts.get(source.id), t = this.tableOf(source.id);
+    if (!m || m.kind < 0 || t !== m.table || t!.shape !== m.shape || t!.mountOnline?.has(source.id & 65535) !== true) return false;
+    this.muzzleOf(m, out, axis);
+    return true;
+  }
+
+  /**
+   * A round of `source.id` seen to leave along (dx, dy, dz): its head turns that way at once, kicks and holds the aim, so
+   * the muzzle drawn is the server's. A round that comes before its turret's row stands the mount.
+   */
+  fired(source: ShotSource, dx: number, dy: number, dz: number, nowMs: number): void {
+    const ref = source.id;
+    if (ref < 0 || !this.world) return;
+    let m = this.mounts.get(ref);
+    if (!m) {
+      this.mounts.set(ref, (m = new Mount(ref)));
+      m.toldMs = nowMs;
+    }
+    this.bolts.push(ref, source.x, source.y, source.z);
+    const t = this.tableOf(ref), slot = ref & 65535, stood = this.standing(m, t, slot, this.shown);
+    if (stood < 0) this.mounts.delete(ref);
+    if (stood <= 0 || t!.mountOnline?.has(slot) !== true) return;
+    const flat = Math.hypot(dx, dz);
+    if (flat > 1e-6) m.yaw = Math.atan2(dx, dz);
+    m.pitch = Math.atan2(dy, flat);
+    m.holdMs = nowMs + HOLD_MS;
+    m.firedMs = nowMs;
+    m.kick = this.fires[m.kind]!.kick;
   }
 
   /** The shots of `m` whose ticks the shown tick has reached, each drawn once, none more than DRAWN_BACK ticks old. */
@@ -386,10 +498,19 @@ export class MountsLate implements FramePart, MountsHeard {
     this.log?.push(m.ref, tick);
     const fires = this.fires[m.kind]!;
     if (fires.speed > 0) return;
-    const facet = m.facet!, up = facet.muzzle[1] - facet.pivot[1], ahead = Math.hypot(facet.muzzle[0] - facet.pivot[0], facet.muzzle[2] - facet.pivot[2]);
     if (!this.middle(f, r.target)) return;
+    // A head that turns at once is on what it shoots, though the row in force now aims it elsewhere or at rest.
+    if (m.facet!.turn >= TURN_AT_ONCE) {
+      this.toward(m);
+      m.yaw = this.aimYaw;
+      m.pitch = this.aimPitch;
+    }
+    m.firedMs = now;
+    m.kick = fires.kick;
+    // From the muzzle drawn, as the emitter gives it, to the target's middle.
     const d = this.d3, muzzle = this.muzzle;
-    const length = aimMount(m.x, m.y + up, m.z, ahead, this.t3, muzzle, d);
+    this.muzzleOf(m, muzzle);
+    const length = aimMount(muzzle[0]!, muzzle[1]!, muzzle[2]!, 0, this.t3, muzzle, d);
     if (length <= 0) return;
     const mx = muzzle[0]!, my = muzzle[1]!, mz = muzzle[2]!;
     this.shots.push(m.ref, mx, my, mz);
