@@ -1,175 +1,635 @@
-// The turrets' heads as code makes them (content/items/turrets.ts), and the wire sphere a turret's reach is shown
-// by. A head is one mesh on two bones: bone 0 the ring that turns on the base, bone 1 the gun that pitches in it. Its
-// origin is the mount's pivot, +Z the way it faces at rest, and the gun turns about the trunnion, as high over the pivot
-// as the muzzle is, so its barrel ends at the muzzle (client/core/render/passes/mounts.ts poses both bones).
-// Three levels each, of about 400, 120 and 40 triangles; the coarsest is drawn rigid on low poly, turned only.
-
+import { TURRET_PARK } from "../../content/items/turrets.ts";
 import { defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
+import { finishTurret } from "./turret-finish.ts";
+import { DOCK as C, Castings, disc, panel, type Axis, type Point } from "./turret-castings.ts";
 import type { SourceLod, SourceMesh } from "./write.ts";
 
-/** The reach's sphere, which the mounts' pass draws by this id. */
 export const MOUNT_RANGE_MESH = "core:turret_range";
 
-const PALETTE = defaultPalette();
-const colour = (r: number, g: number, b: number): number => nearestColour(PALETTE, r, g, b);
-
-const RING = 0;
-const GUN = 1;
-
-/** A level as it is put together: corners, their colours and bones, and triangles. */
-class Lod {
-  readonly positions: number[] = [];
-  readonly colors: number[] = [];
-  readonly bones: number[] = [];
-  readonly indices: number[] = [];
-
-  private corner(x: number, y: number, z: number, color: number, bone: number): number {
-    this.positions.push(x, y, z);
-    this.colors.push(color);
-    this.bones.push(bone);
-    return this.positions.length / 3 - 1;
-  }
-
-  /** A box about (cx, cy, cz), its faces turned out. */
-  box(cx: number, cy: number, cz: number, hx: number, hy: number, hz: number, color: number, bone: number): this {
-    const faces: [number[], number[], number[]][] = [
-      [[hx, -hy, -hz], [0, 2 * hy, 0], [0, 0, 2 * hz]],
-      [[-hx, -hy, hz], [0, 2 * hy, 0], [0, 0, -2 * hz]],
-      [[-hx, hy, -hz], [0, 0, 2 * hz], [2 * hx, 0, 0]],
-      [[-hx, -hy, hz], [0, 0, -2 * hz], [2 * hx, 0, 0]],
-      [[hx, -hy, hz], [0, 2 * hy, 0], [-2 * hx, 0, 0]],
-      [[-hx, -hy, -hz], [0, 2 * hy, 0], [2 * hx, 0, 0]],
-    ];
-    for (const [o, u, v] of faces) {
-      const x = cx + o[0]!, y = cy + o[1]!, z = cz + o[2]!;
-      const a = this.corner(x, y, z, color, bone);
-      const b = this.corner(x + u[0]!, y + u[1]!, z + u[2]!, color, bone);
-      const c = this.corner(x + u[0]! + v[0]!, y + u[1]! + v[1]!, z + u[2]! + v[2]!, color, bone);
-      const d = this.corner(x + v[0]!, y + v[1]!, z + v[2]!, color, bone);
-      this.indices.push(a, b, c, a, c, d);
-    }
-    return this;
-  }
-
-  /** A closed tube of `sides` about the Y axis through (cx, cz), from y0 up to y1. */
-  upright(cx: number, cz: number, y0: number, y1: number, r: number, sides: number, color: number, bone: number): this {
-    return this.tube((a, h) => [cx + Math.sin(a) * r, h === 0 ? y0 : y1, cz + Math.cos(a) * r], sides, color, bone);
-  }
-
-  /** A closed tube of `sides` about the Z axis through (cx, cy), from z0 forward to z1. */
-  along(cx: number, cy: number, z0: number, z1: number, r: number, sides: number, color: number, bone: number): this {
-    return this.tube((a, h) => [cx + Math.sin(a) * r, cy + Math.cos(a) * r, h === 0 ? z1 : z0], sides, color, bone);
-  }
-
-  /** A closed tube: `at(angle, 0)` its first end's rim, `at(angle, 1)` its other's, turning the first end's way out. */
-  private tube(at: (a: number, h: number) => number[], sides: number, color: number, bone: number): this {
-    const lo: number[] = [], hi: number[] = [];
-    for (let s = 0; s < sides; s++) {
-      const a = (s / sides) * Math.PI * 2 + Math.PI / sides;
-      lo.push(this.corner(...(at(a, 0) as [number, number, number]), color, bone));
-      hi.push(this.corner(...(at(a, 1) as [number, number, number]), color, bone));
-    }
-    for (let s = 0; s < sides; s++) {
-      const n = (s + 1) % sides;
-      this.indices.push(lo[s]!, lo[n]!, hi[n]!, lo[s]!, hi[n]!, hi[s]!);
-    }
-    for (let s = 1; s + 1 < sides; s++) {
-      this.indices.push(hi[0]!, hi[s]!, hi[s + 1]!);
-      this.indices.push(lo[0]!, lo[s + 1]!, lo[s]!);
-    }
-    return this;
-  }
-
-  done(): SourceLod {
-    return { positions: Float32Array.from(this.positions), colors: Uint8Array.from(this.colors), indices: Uint32Array.from(this.indices), bones: Uint8Array.from(this.bones) };
-  }
-}
-
-/** A head's measures: the ring's radius, the trunnion over the pivot, the muzzle ahead of it, and its colours. */
-interface Head {
-  id: string;
-  ring: number;
+// Heads face +Z and pitch on bone one about the facet's trunnion.
+type Family = "auto" | "heavy" | "tek";
+interface Turret {
+  family: Family;
+  /** Height of the turntable over the yaw pivot, in metres. */
+  slew: number;
+  half: number;
+  height: number;
   up: number;
   ahead: number;
-  body: number;
-  dark: number;
-  mark: number;
 }
 
-const AUTO: Head = { id: "core:turret_auto_head", ring: 0.3, up: 0.1, ahead: 0.55, body: colour(150, 156, 162), dark: colour(52, 56, 62), mark: colour(226, 140, 40) };
-const HEAVY: Head = { id: "core:turret_heavy_head", ring: 0.4, up: 0.15, ahead: 0.8, body: colour(124, 130, 98), dark: colour(46, 50, 42), mark: colour(206, 60, 44) };
-const TEK: Head = { id: "core:turret_tek_head", ring: 0.32, up: 0.1, ahead: 0.6, body: colour(222, 226, 232), dark: colour(30, 32, 38), mark: colour(90, 220, 255) };
+const TURRETS: readonly Turret[] = [
+  { family: "auto", slew: -0.337, half: 0.45, height: 0.45, up: 0.1, ahead: 0.55 },
+  { family: "heavy", slew: -0.27, half: 0.6, height: 0.6, up: 0.15, ahead: 0.8 },
+  { family: "tek", slew: -0.286, half: 0.5, height: 0.55, up: 0.1, ahead: 0.6 },
+];
 
-/** The ring and its yoke, whose arms hold the gun's trunnion. */
-function ring(l: Lod, h: Head, sides: number): void {
-  const yoke = h.ring * 0.58;
-  // A square across the circle, its corners and sides about as far out and in.
-  if (sides < 4) l.box(0, 0.04, 0, h.ring * 0.84, 0.04, h.ring * 0.84, h.dark, RING);
-  else {
-    l.upright(0, 0, 0, 0.06, h.ring, sides, h.dark, RING);
-    if (sides > 8) l.upright(0, 0, 0.06, 0.1, h.ring * 0.74, sides, h.body, RING);
-    for (const side of [-1, 1]) l.box(side * yoke, (0.05 + h.up + 0.08) / 2, 0, 0.025, (h.up + 0.03) / 2, 0.08, h.body, RING);
-  }
+const radial = (m: Castings): number => [20, 10, 6][m.level]!;
+const sidePlate = (
+  m: Castings,
+  side: number,
+  x: number,
+  thick: number,
+  outline: readonly Point[],
+  finish: number,
+  edge: number,
+  lip: number,
+): void => {
+  const inside = side * x,
+    outside = side * (x + thick);
+  m.casting("x", Math.min(inside, outside), Math.max(inside, outside), outline, finish, edge, lip);
+};
+
+function bolt(m: Castings, axis: Axis, u: number, v: number, at: number, r: number, direction = 1): void {
+  if (m.level !== 0) return;
+  const end = at + direction * r * 0.21;
+  m.wheel(
+    axis,
+    u,
+    v,
+    [
+      [Math.min(at, end), r, C.shadow], [Math.max(at, end), r, C.edge],
+    ],
+    6,
+    C.steel,
+  );
 }
 
-/** An auto turret's gun: a receiver, a sleeved barrel and its brake, the drum behind and the sight over it. */
-function autoGun(l: Lod, h: Head, sides: number): void {
-  const t = h.up, w = h.ring * 0.4;
-  l.box(0, t, -0.02, w, 0.09, 0.2, h.body, GUN);
-  if (sides < 4) return void l.box(0, t, (0.15 + h.ahead) / 2, 0.035, 0.035, (h.ahead - 0.15) / 2, h.dark, GUN);
-  l.along(0, t, 0.15, h.ahead, 0.035, sides, h.dark, GUN);
-  if (sides > 8) {
-    l.along(0, t, 0.15, 0.38, 0.055, sides, h.body, GUN);
-    l.along(0, t, h.ahead - 0.08, h.ahead, 0.05, sides, h.dark, GUN);
-  } else l.box(0, t, h.ahead - 0.04, 0.05, 0.05, 0.04, h.dark, GUN);
-  l.box(0, t, -0.27, 0.09, 0.07, 0.06, h.mark, GUN);
-  l.box(0, t + 0.12, 0.02, 0.03, 0.03, 0.06, h.dark, GUN);
-}
-
-/** A heavy turret's gun: a broad receiver and three barrels about its axis, held by a clamp at the front. */
-function heavyGun(l: Lod, h: Head, sides: number): void {
-  const t = h.up, w = h.ring * 0.42;
-  l.box(0, t, -0.04, w, 0.13, 0.26, h.body, GUN);
-  if (sides < 4) return void l.box(0, t, (0.2 + h.ahead) / 2, 0.07, 0.07, (h.ahead - 0.2) / 2, h.dark, GUN);
-  if (sides > 8) {
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * Math.PI * 2;
-      l.along(Math.sin(a) * 0.055, t + Math.cos(a) * 0.055, 0.2, h.ahead, 0.028, 12, h.dark, GUN);
-    }
-    l.along(0, t, h.ahead - 0.14, h.ahead - 0.08, 0.1, sides, h.body, GUN);
-  } else {
-    l.along(0, t, 0.2, h.ahead, 0.08, sides, h.dark, GUN);
-    l.box(0, t, h.ahead - 0.11, 0.1, 0.1, 0.03, h.body, GUN);
-  }
-  l.box(-w - 0.06, t - 0.02, -0.06, 0.06, 0.1, 0.16, h.mark, GUN);
-}
-
-/** A Tek turret's gun: a smooth housing, a long emitter and its lit tip. */
-function tekGun(l: Lod, h: Head, sides: number): void {
-  const t = h.up;
-  if (sides < 4) {
-    l.box(0, t, 0, 0.13, 0.09, 0.22, h.body, GUN);
-    l.box(0, t, (0.2 + h.ahead) / 2, 0.04, 0.04, (h.ahead - 0.2) / 2, h.mark, GUN);
+function base(m: Castings, h: Turret): void {
+  const wide = h.family === "heavy",
+    crown = wide ? 0.78 : 0.59,
+    sides = radial(m);
+  const bearingTop = (h.height + h.slew) / h.height;
+  const shoulder = bearingTop - 0.23;
+  if (m.level === 2) {
+    m.loft(
+      "y",
+      [
+        [-0.89, panel(-0.83, -0.76, 0.83, 0.76, 0.18), C.shell], [shoulder, panel(-crown, -0.72, crown, 0.72, 0.16), C.blue],
+      ],
+      C.blue,
+    );
+    for (const x of [-1, 1])
+      for (const z of [-1, 1]) {
+        const shoe = (at: number, w: number) => panel(x * at - w, z * at - w, x * at + w, z * at + w, 0);
+        m.loft(
+          "y",
+          [
+            [-1, shoe(0.73, 0.24), C.shadow], [-0.87, shoe(0.72, 0.23), C.blue], [-0.38, shoe(0.6, 0.18), C.blue],
+          ],
+          C.blue,
+        );
+      }
+    m.wheel(
+      "y",
+      0,
+      0,
+      [
+        [shoulder, crown * 0.86, C.joint], [bearingTop, crown * 0.69, C.steel],
+      ],
+      6,
+      C.steel,
+    );
     return;
   }
-  l.along(0, t, -0.22, 0.2, 0.12, sides, h.body, GUN);
-  l.along(0, t, 0.2, h.ahead - 0.06, 0.045, sides, h.dark, GUN);
-  l.along(0, t, h.ahead - 0.06, h.ahead, 0.06, sides, h.mark, GUN);
-  if (sides > 8) {
-    l.along(0, t, -0.05, 0.05, 0.135, sides, h.dark, GUN);
-    l.along(0, t, 0.2, 0.26, 0.07, sides, h.mark, GUN);
+  const bottom = panel(-0.74, -0.73, 0.74, 0.73, 0.19);
+  const top = panel(-crown, -0.73, crown, 0.73, 0.17);
+  m.loft(
+    "y",
+    [
+      [-0.91, bottom, C.joint], [-0.78, bottom, C.shell], [shoulder - 0.045, top, C.steel], [shoulder, top, C.blue],
+    ],
+    C.blue,
+  );
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) {
+      const shoe = (w: number, d: number, at: number): Point[] => panel(-w, -d, w, d, w * 0.22).map(([u, v]) => [x * at + u, z * at + v]);
+      m.loft(
+        "y",
+        [
+          [-1, shoe(0.25, 0.27, 0.72), C.joint], [-0.93, shoe(0.27, 0.27, 0.72), C.shadow], [-0.83, shoe(0.24, 0.25, 0.7), C.steel],
+          [-0.8, shoe(0.23, 0.24, 0.7), C.blue], [shoulder - 0.12, shoe(0.19, 0.19, 0.55), C.shell],
+        ],
+        C.shell,
+      );
+      const badge = panel(-0.135, -0.8, 0.135, -0.59, 0.027).map(([u, v]): Point => [x * 0.72 + u, v]);
+      const reach = z * 0.894;
+      m.casting("z", Math.min(reach, reach + z * 0.01), Math.max(reach, reach + z * 0.01), badge, C.orange, C.rust, 0.015);
+    }
+  const sleeve = crown * 0.78;
+  m.wheel(
+    "y",
+    0,
+    0,
+    [
+      [shoulder, crown * 0.96, C.joint], [shoulder + 0.046, crown, C.steel], [shoulder + 0.075, crown * 0.96, C.shadow],
+      [bearingTop - 0.094, sleeve, C.joint], [bearingTop - 0.044, sleeve, C.copper], [bearingTop - 0.025, sleeve * 0.91, C.steel],
+      [bearingTop, sleeve * 0.91, C.steel],
+    ],
+    sides,
+    C.steel,
+  );
+  for (const side of [-1, 1]) {
+    const face = panel(-0.36, -0.77, 0.36, -0.26, 0.09);
+    const at = 0.731 * side;
+    m.casting("z", Math.min(at, at + side * 0.019), Math.max(at, at + side * 0.019), face, C.blue, C.steel, 0.022);
+    for (const u of [-0.27, 0.27])
+      for (const y of [-0.65, -0.38]) {
+        if (m.level === 0) bolt(m, "z", u, y, at + side * 0.019, 0.035, side);
+      }
+    if (m.level === 0) {
+      const sign = side * 0.752;
+      for (let j = 0; j < 3; j++) {
+        const x = -0.11 + 0.1 * j,
+          y = -0.64;
+        m.casting(
+          "z",
+          Math.min(sign, sign + side * 0.003),
+          Math.max(sign, sign + side * 0.003),
+          [
+            [x, y], [x + 0.035, y], [x + 0.075, y + 0.12], [x + 0.04, y + 0.12],
+          ],
+          C.ivory,
+          C.ivory,
+          0,
+        );
+      }
+      m.chips("z", at + side * 0.021, face, 0.012, 130 + side);
+      for (let j = 0; j < 3; j++) {
+        const v = -0.58 + j * 0.12,
+          x = side * (wide ? 0.75 : 0.7);
+        sidePlate(m, side, Math.abs(x), 0.034, panel(-0.24, v, 0.24, v + 0.055, 0.016), C.rubber, C.steel, 0.012);
+      }
+    }
   }
 }
 
-function head(h: Head, gun: (l: Lod, h: Head, sides: number) => void): SourceMesh {
-  // Finest, middle and coarsest: tubes of 20, 8 and none.
-  const lods = [20, 8, 0].map((sides) => {
-    const l = new Lod();
-    ring(l, h, sides);
-    gun(l, h, sides === 20 ? 16 : sides);
-    return l.done();
+/** Ring geometry dips over the spindle so the outline carries weight above the lower pedestal. */
+function bearing(m: Castings, radius: number, bottom: number): void {
+  m.wheel(
+    "y",
+    0,
+    0,
+    [
+      [bottom, radius * 0.85, C.steel], [bottom + 0.018, radius, C.joint], [bottom + 0.065, radius, C.steel],
+      [bottom + 0.078, radius * 0.91, C.shell], [bottom + 0.094, radius * 0.84, C.shell],
+    ],
+    radial(m),
+    C.blue,
+  );
+}
+
+function workLamp(m: Castings, x: number, y: number, z: number, w: number, h: number, light: boolean): void {
+  const face = panel(x - w, y - h, x + w, y + h, Math.min(h * 0.52, w * 0.25));
+  if (light) m.casting("z", z, z + 0.0015, face, C.lamp, C.lamp, 0);
+  else m.casting("z", z - 0.011, z - 0.001, face, C.glass, C.copper, 0.002);
+}
+
+function auto(m: Castings, h: Turret, light: boolean, parked: boolean): void {
+  const t = h.up,
+    z = h.ahead;
+  if (light) {
+    m.bone = 1;
+    workLamp(m, 0, t - 0.086, z - 0.14, 0.057, 0.011, true);
+    return;
+  }
+  bearing(m, 0.224, h.slew);
+  const arm: Point[] = [
+    [-0.155, -0.255], [0.099, -0.255], [0.092, -0.191], [-0.078, -0.076], [-0.17, 0.07], [-0.128, 0.183], [-0.075, 0.217], [-0.082, 0.259],
+    [-0.215, 0.258], [-0.267, 0.199], [-0.267, -0.079], [-0.197, -0.203],
+  ];
+  for (const s of [-1, 1]) {
+    sidePlate(m, s, 0.092, 0.061, arm, C.shell, C.steel, 0.012);
+    if (m.level === 0) {
+      const hose: Point[] = [
+        [0.015, -0.219], [-0.047, -0.17], [-0.145, -0.04], [-0.176, 0.091], [-0.152, 0.157], [-0.142, 0.146], [-0.161, 0.09], [-0.13, -0.034],
+        [-0.035, -0.156], [0.026, -0.208],
+      ];
+      sidePlate(m, s, 0.052, 0.012, hose, C.joint, C.steel, 0.002);
+    }
+    const cheek: Point[] = [
+      [-0.227, 0.01], [-0.198, -0.055], [-0.159, -0.042], [-0.168, 0.153], [-0.197, 0.193], [-0.23, 0.174],
+    ];
+    sidePlate(m, s, 0.154, 0.006, cheek, C.blue, C.steel, 0.006);
+    bolt(m, "x", -0.211, 0.151, s * 0.161, 0.011, s);
+    bolt(m, "x", -0.204, 0.015, s * 0.161, 0.011, s);
+  }
+  m.bone = 1;
+  const beam: Point[] = [
+    [-0.232, t - 0.047], [-0.183, t - 0.095], [0.26, t - 0.066], [z, t - 0.048], [z, t + 0.046], [0.421, t + 0.082], [-0.121, t + 0.152],
+    [-0.213, t + 0.125],
+  ];
+  m.casting("x", -0.111, 0.111, beam, C.shell, C.blue, 0.012);
+  const enamel: Point[] = [
+    [-0.125, t + 0.102], [0.399, t + 0.06], [0.491, t + 0.03], [0.454, t - 0.012], [0.015, t + 0.002], [-0.115, t + 0.018],
+  ];
+  for (const s of [-1, 1]) {
+    sidePlate(m, s, 0.112, 0.007, enamel, C.orange, C.rust, 0.006);
+    m.chips("x", s * 0.12, enamel, 0.006, 113 + s);
+    m.wheel(
+      "x",
+      -0.112,
+      t + 0.034,
+      [
+        [s * 0.121 - 0.009, 0.045, C.joint], [s * 0.121 + 0.009, 0.045, C.steel],
+      ],
+      radial(m),
+      C.steel,
+    );
+  }
+  if (m.level === 0) {
+    const height = (v: number) => t + 0.152 - (v + 0.121) * (0.07 / 0.542) + 0.001;
+    const roof: Point[] = [
+      [-0.084, -0.084], [0.083, -0.084], [0.081, 0.363], [0.053, 0.39], [-0.058, 0.39], [-0.081, 0.299],
+    ];
+    m.patch(
+      roof.map(([x, v]) => [x, height(v), v]),
+      C.orange,
+      [0, 1, 0.12],
+    );
+  }
+  const opening = panel(-0.105, t - 0.045, 0.105, t + 0.042, 0.013);
+  m.casting("z", z - 0.042, z, opening, C.joint, C.steel, 0.006);
+  const glass = panel(-0.073, t - 0.032, 0.073, t + 0.026, 0.007);
+  m.casting("z", z, z + 0.0007, glass, C.rubber, C.glass, 0.0002);
+  if (parked) {
+    m.casting("z", z + 0.0007, z + 0.0014, panel(-0.067, t - 0.018, 0.067, t + 0.022, 0.005), C.shell, C.joint, 0);
+  } else {
+    for (const x of [-0.034, 0.034]) {
+      m.annulus(x, t - 0.001, z + 0.0014, 0.021, 0.014, C.steel, radial(m));
+      m.wheel(
+        "z",
+        x,
+        t - 0.001,
+        [
+          [z + 0.0008, 0.014, C.glass], [z + 0.0014, 0.009, C.glass],
+        ],
+        radial(m),
+        C.glass,
+      );
+    }
+  }
+  workLamp(m, 0, t - 0.086, z - 0.14, 0.057, 0.011, false);
+  const finder: Point[] = [
+    [-0.113, t + 0.14], [0.004, t + 0.128], [-0.006, t + 0.188], [-0.073, t + 0.205], [-0.118, t + 0.18],
+  ];
+  m.casting("x", -0.072, 0.072, finder, C.shadow, C.steel, 0.007);
+  for (const x of [-0.032, 0.032])
+    m.wheel(
+      "z",
+      x,
+      t + 0.159,
+      [
+        [0.002, 0.019, C.steel], [0.011, 0.018, C.glass],
+      ],
+      10,
+      C.glass,
+    );
+}
+
+function heavy(m: Castings, h: Turret, light: boolean, parked: boolean): void {
+  const t = h.up,
+    z = h.ahead;
+  if (light) {
+    workLamp(m, 0.527, 0.144, 0.401, 0.086, 0.013, true);
+    m.bone = 1;
+    m.annulus(0, t, z + 0.0016, 0.027, 0.021, C.lamp, radial(m));
+    return;
+  }
+  bearing(m, 0.375, h.slew);
+  const shoulder: Point[] = [
+    [-0.351, -0.091], [-0.265, -0.17], [0.233, -0.153], [0.374, -0.068], [0.374, 0.21], [0.242, 0.335], [-0.228, 0.335], [-0.35, 0.209],
+  ];
+  for (const s of [-1, 1]) {
+    sidePlate(m, s, 0.257, 0.534, shoulder, C.blue, C.steel, 0.034);
+    const front = panel(s * 0.527 - 0.223, -0.066, s * 0.527 + 0.223, 0.199, 0.033);
+    m.casting("z", 0.374, 0.385, front, C.vermilion, C.rust, 0.012);
+    if (s === 1) {
+      m.casting("z", 0.384, 0.398, panel(0.418, 0.12, 0.636, 0.168, 0.011), C.shadow, C.steel, 0.005);
+      workLamp(m, 0.527, 0.144, 0.401, 0.086, 0.013, false);
+    }
+    const plating: Point[] = [
+      [0.019, -0.064], [0.212, -0.073], [0.332, -0.004], [0.332, 0.186], [0.211, 0.287], [-0.034, 0.287], [-0.002, 0.14],
+    ];
+    sidePlate(m, s, 0.791, 0.012, plating, C.orange, C.rust, 0.01);
+    m.chips("x", s * 0.804, plating, 0.007, 349 + s);
+    m.chips("z", 0.386, front, 0.006, 230 + s);
+    if (m.level === 0) {
+      const at = s * 0.527;
+      for (let j = 0; j < 3; j++) {
+        const x = at - 0.094 + j * 0.032;
+        m.patch(
+          [
+            [x, -0.038, 0.386], [x + 0.011, -0.038, 0.386], [x + 0.03, 0.005, 0.386], [x + 0.019, 0.005, 0.386],
+          ],
+          C.ivory,
+          [0, 0, 1],
+        );
+      }
+      const cap: Point[] = [
+        [at - 0.097, 0.224], [at + 0.117, 0.224], [at + 0.135, 0.241], [at + 0.135, 0.262], [at - 0.08, 0.262],
+      ];
+      m.patch(
+        cap.map(([x, y]) => [x, y, 0.375 - (y - 0.21) * (0.132 / 0.125)]),
+        C.orange,
+        [0, 1, 1],
+      );
+    }
+    for (const x of [-0.191, 0.191]) for (const y of [-0.013, 0.167]) bolt(m, "z", s * 0.527 + x, y, 0.386, 0.009);
+    if (m.level === 0)
+      for (let i = 0; i < 4; i++) {
+        const y = -0.014 + i * 0.041;
+        sidePlate(m, s, 0.792, 0.01, panel(-0.29, y, -0.097, y + 0.021, 0.008), C.rubber, C.steel, 0.004);
+      }
+  }
+  const bridge = panel(-0.383, 0.19, 0.383, 0.283, 0.037);
+  m.casting("z", -0.223, 0.281, bridge, C.shell, C.steel, 0.015);
+  if (m.level === 0) {
+    const bar: Point[] = [
+      [-0.198, 0.294], [-0.198, 0.364], [-0.174, 0.388], [-0.045, 0.388], [-0.025, 0.367], [-0.025, 0.295], [-0.043, 0.295], [-0.043, 0.355],
+      [-0.055, 0.37], [-0.162, 0.37], [-0.178, 0.354], [-0.178, 0.294],
+    ];
+    for (const side of [-1, 1]) sidePlate(m, side, 0.364, 0.018, bar, C.steel, C.edge, 0.003);
+    const hatch = panel(-0.155, -0.135, 0.155, 0.098, 0.042);
+    m.casting("y", 0.281, 0.307, hatch, C.blue, C.steel, 0.01);
+    for (const x of [-0.11, 0.11]) for (const v of [-0.08, 0.048]) bolt(m, "y", x, v, 0.308, 0.009);
+  }
+  m.bone = 1;
+  const optic = panel(-0.172, t - 0.091, 0.172, t + 0.091, 0.048);
+  m.loft(
+    "z",
+    [
+      [-0.244, optic, C.joint], [0.07, optic, C.orange], [0.376, optic, C.blue],
+      [0.425, panel(-0.123, t - 0.078, 0.123, t + 0.078, 0.03), C.shell],
+      [z - 0.045, panel(-0.102, t - 0.057, 0.102, t + 0.057, 0.021), C.steel], [z, panel(-0.089, t - 0.05, 0.089, t + 0.05, 0.016), C.joint],
+    ],
+    C.shadow,
+  );
+  m.casting("z", z, z + 0.0007, panel(-0.063, t - 0.031, 0.063, t + 0.032, 0.009), C.rubber, C.steel, 0.0002);
+  if (parked) m.casting("z", z + 0.0007, z + 0.0017, panel(-0.061, t - 0.024, 0.061, t + 0.024, 0.004), C.blue, C.joint, 0);
+  else m.annulus(0, t, z + 0.0011, 0.027, 0.019, C.steel, radial(m));
+  for (const s of [-1, 1]) {
+    const cheek: Point[] = [
+      [0.11, t - 0.04], [0.315, t - 0.042], [0.365, t + 0.008], [0.319, t + 0.059], [0.122, t + 0.06],
+    ];
+    sidePlate(m, s, 0.171, 0.009, cheek, C.orange, C.steel, 0.006);
+  }
+}
+/** The Tek arch splits above its lens, with daylight through each side of the yoke. */
+function tek(m: Castings, h: Turret, light: boolean, parked: boolean): void {
+  const t = h.up,
+    z = h.ahead;
+  if (light) {
+    m.bone = 1;
+    m.annulus(0, t, z - 0.02, 0.158, 0.152, C.cyan, radial(m));
+    m.annulus(0, t, z - 0.003, 0.05, 0.041, C.jade, radial(m));
+    m.wheel(
+      "z",
+      0,
+      t,
+      [
+        [z - 0.001, 0.027, C.jade], [z + 0.0005, 0.014, C.cyan],
+      ],
+      radial(m),
+      C.cyan,
+    );
+    return;
+  }
+  bearing(m, 0.252, h.slew);
+  const joint = panel(-0.156, -0.207, 0.156, 0.028, 0.043);
+  m.casting("z", -0.117, 0.094, joint, C.joint, C.copper, 0.012);
+  m.bone = 1;
+  for (const s of [-1, 1]) {
+    const cradle = (x: number, v: number, w: number, d: number): Point[] => panel(x - w, v - d, x + w, v + d, Math.min(w, d) * 0.4);
+    const stages =
+      s < 0
+        ? [
+            [-0.192, -0.118, 0.022, 0.084, 0.138], [-0.09, -0.207, 0.185, 0.1, 0.139], [0.132, -0.274, 0.426, 0.1, 0.129],
+            [0.367, -0.229, 0.531, 0.101, 0.133], [0.584, -0.07, 0.596, 0.077, 0.115], [0.7, 0.113, 0.567, 0.018, 0.065],
+          ]
+        : [
+            [-0.192, 0.119, -0.104, 0.09, 0.14], [-0.067, 0.212, -0.166, 0.088, 0.152], [0.18, 0.258, -0.128, 0.087, 0.136],
+            [0.373, 0.25, -0.014, 0.077, 0.13], [0.536, 0.208, 0.168, 0.068, 0.116], [0.644, 0.146, 0.442, 0.018, 0.072],
+          ];
+    const section = (r: number[]): Point[] => cradle(r[1]!, r[2]!, r[3]!, r[4]!);
+    m.loft(
+      "y",
+      stages.map((r, i) => [r[0]!, section(r), i === 0 ? C.joint : i === 1 ? C.orange : C.blue]),
+      C.steel,
+    );
+    const rib = stages.slice(1).map((r, i) => {
+      const side = r[1]! + s * (r[3]! - 0.008);
+      const face = cradle(side, r[2]! + 0.01, Math.max(0.006, r[3]! * 0.2), r[4]! * 0.67);
+      return [r[0]! + 0.001, face, i === 0 ? C.rust : C.shell] as const;
+    });
+    m.loft("y", rib, C.copper);
+    if (m.level === 0) {
+      const trim = stages
+        .slice(2)
+        .map((r, i) => [r[0]!, cradle(r[1]!, r[2]! + r[4]! - 0.004, r[3]! * 0.39, 0.009), i === 0 ? C.copper : C.steel] as const);
+      m.loft("y", trim, C.edge);
+    }
+  }
+  // The fork carries the rear of the lens with an opening below it.
+  const strut: Point[] = [
+    [-0.083, 0.29], [-0.015, 0.336], [0.201, 0.341], [0.413, 0.26], [0.446, 0.2], [0.405, 0.158], [0.372, 0.178], [0.327, 0.221],
+    [0.198, 0.266], [0.06, 0.273], [-0.036, 0.251],
+  ];
+  for (const s of [-1, 1]) sidePlate(m, s, 0.087, 0.038, strut, C.joint, C.copper, 0.009);
+  const aperture = radial(m);
+  m.wheel(
+    "z",
+    0,
+    t,
+    [
+      [0.285, 0.083, C.shadow], [0.327, 0.148, C.copper], [0.346, 0.172, C.joint], [0.383, 0.177, C.steel], [0.41, 0.167, C.joint],
+      [z - 0.061, 0.178, C.blue], [z - 0.041, 0.184, C.copper], [z - 0.03, 0.184, C.joint], [z - 0.025, 0.173, C.steel],
+    ],
+    aperture,
+    C.glass,
+  );
+  if (parked) {
+    const shutter = disc(0, 0, 0.159, aperture);
+    for (const s of [-1, 1]) {
+      const leaf = shutter.filter(([, y]) => s * y > 0).map(([x, y]): Point => [x, t + y + s * 0.001]);
+      m.casting("z", z - 0.026, z - 0.013, leaf, C.blue, C.steel, 0.004);
+    }
+    return;
+  }
+  // Facets turn between rings so the glass catches a narrow reflection as the lens pitches.
+  const rings = [
+    [0.166, -0.024, 0], [0.143, -0.019, 0.043], [0.069, -0.006, 0.116], [0.035, -0.002, 0.083], [0.014, 0, 0],
+  ] as const;
+  const facets = m.level === 0 ? 14 : 10;
+  const at = (ring: number, k: number): readonly [number, number, number] => {
+    const [r, depth, offset] = rings[ring]!,
+      a = (k * 2 * Math.PI) / facets + offset;
+    return [r * Math.cos(a), t + r * Math.sin(a), z + depth];
+  };
+  for (let ring = 0; ring + 1 < rings.length; ring++)
+    for (let k = 0; k < facets; k++) {
+      const a = at(ring, k),
+        b = at(ring, k + 1),
+        c = at(ring + 1, k + 1),
+        d = at(ring + 1, k);
+      const litSide = k === 2 || k === 3;
+      const tint = ring === 0 || (ring === 2 && !litSide) ? C.glass : C.jade;
+      m.patch([a, b, c], tint, [0, 0, 1]);
+      m.patch([a, c, d], litSide && ring === 1 ? C.cyan : tint, [0, 0, 1]);
+    }
+  m.patch(
+    disc(0, t, 0.014, facets).map(([x, y]) => [x, y, z]),
+    C.cyan,
+    [0, 0, 1],
+  );
+  if (m.level === 0)
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      bolt(m, "z", 0.169 * Math.cos(a), t + 0.169 * Math.sin(a), z - 0.024, 0.0038);
+    }
+}
+
+/** Distant skins retain the opening and the working face where the small fittings disappear. */
+function distant(m: Castings, h: Turret, parked: boolean): void {
+  const R = h.family === "heavy" ? 0.36 : 0.22,
+    t = h.up,
+    z = h.ahead;
+  m.wheel(
+    "y",
+    0,
+    0,
+    [
+      [h.slew, R, C.joint], [h.slew + 0.08, R * 0.91, C.steel],
+    ],
+    6,
+    C.steel,
+  );
+  if (h.family === "auto") {
+    const arm: Point[] = [
+      [-0.15, -0.26], [0.08, -0.26], [-0.155, 0.012], [-0.13, 0.21], [-0.23, 0.24], [-0.265, 0.16], [-0.254, -0.08],
+    ];
+    m.casting("x", -0.105, 0.105, arm, C.blue, C.steel, 0);
+    m.bone = 1;
+    const beam: Point[] = [
+      [-0.22, t - 0.052], [0.38, t - 0.055], [z, t - 0.04], [z, t + 0.04], [0.41, t + 0.073], [-0.17, t + 0.142],
+    ];
+    m.casting("x", -0.108, 0.108, beam, C.orange, C.steel, 0, C.shell);
+    m.casting("z", z, z + 0.0007, panel(-0.069, t - 0.03, 0.069, t + 0.028, 0), C.rubber, C.joint, 0);
+    return;
+  }
+  if (h.family === "heavy") {
+    for (const s of [-1, 1]) {
+      const pod: Point[] = [
+        [-0.32, -0.103], [-0.23, -0.17], [0.25, -0.151], [0.37, -0.061], [0.37, 0.192], [0.2, 0.323], [-0.25, 0.323], [-0.33, 0.19],
+      ];
+      sidePlate(m, s, 0.26, 0.534, pod, C.orange, C.blue, 0);
+    }
+    m.casting("z", -0.2, 0.23, panel(-0.35, 0.185, 0.35, 0.285, 0), C.shell, C.steel, 0);
+    m.bone = 1;
+    const start = panel(-0.15, t - 0.085, 0.15, t + 0.085, 0);
+    m.loft(
+      "z",
+      [
+        [-0.2, start, C.joint], [0.32, start, C.shell], [z, panel(-0.088, t - 0.047, 0.088, t + 0.047, 0), C.steel],
+      ],
+      C.rubber,
+    );
+    return;
+  }
+  m.bone = 1;
+  for (const s of [-1, 1]) {
+    const strip = (x: number, v: number, w: number, d: number): Point[] => panel(x - w, v - d, x + w, v + d, 0);
+    if (s < 0)
+      m.loft(
+        "y",
+        [
+          [-0.19, strip(-0.12, 0.02, 0.09, 0.14), C.rust], [-0.05, strip(-0.21, 0.22, 0.1, 0.14), C.blue],
+          [0.31, strip(-0.25, 0.52, 0.1, 0.13), C.blue], [0.57, strip(-0.07, 0.59, 0.08, 0.12), C.blue],
+          [0.7, strip(0.11, 0.56, 0.018, 0.068), C.steel],
+        ],
+        C.steel,
+      );
+    else
+      m.loft(
+        "y",
+        [
+          [-0.19, strip(0.12, -0.105, 0.09, 0.14), C.rust], [0.1, strip(0.24, -0.16, 0.09, 0.14), C.shell],
+          [0.39, strip(0.25, 0.008, 0.08, 0.13), C.blue], [0.64, strip(0.15, 0.44, 0.018, 0.072), C.steel],
+        ],
+        C.steel,
+      );
+  }
+  m.wheel(
+    "z",
+    0,
+    t,
+    [
+      [0.3, 0.083, C.copper], [0.41, 0.177, C.joint], [z, 0.16, C.copper],
+    ],
+    6,
+    parked ? C.shadow : C.jade,
+  );
+}
+
+function headLod(h: Turret, level: number, parked: boolean, light: boolean): SourceLod {
+  const m = new Castings(level);
+  if (level === 2 && !light) distant(m, h, parked);
+  else if (h.family === "auto") auto(m, h, light, parked);
+  else if (h.family === "heavy") heavy(m, h, light, parked);
+  else tek(m, h, light, parked);
+  const lod = m.done();
+  if (!parked) return lod;
+  const { pitch: tilt, retract: slide } = TURRET_PARK[h.family];
+  const c = Math.cos(tilt),
+    s = Math.sin(tilt);
+  for (let v = 0; v < lod.colors.length; v++) {
+    if (lod.bones![v] !== 1) continue;
+    const i = v * 3,
+      y = lod.positions[i + 1]! - h.up,
+      z = lod.positions[i + 2]!;
+    lod.positions[i + 1] = h.up + y * c + z * s;
+    lod.positions[i + 2] = z * c - y * s - slide;
+  }
+  return lod;
+}
+
+/** Placement draws the parked head and foot together in structure space. */
+function preview(base: SourceLod, head: SourceLod, pivot: number): SourceLod {
+  const offset = base.colors.length,
+    count = offset + head.colors.length;
+  const positions = new Float32Array(count * 3),
+    colors = new Uint8Array(count),
+    indices = new Uint32Array(base.indices.length + head.indices.length);
+  positions.set(base.positions);
+  positions.set(head.positions, offset * 3);
+  for (let i = offset * 3 + 1; i < positions.length; i += 3) positions[i]! += pivot;
+  colors.set(base.colors);
+  colors.set(head.colors, offset);
+  indices.set(base.indices);
+  indices.set(
+    head.indices.map((v) => v + offset),
+    base.indices.length,
+  );
+  return { positions, colors, indices };
+}
+
+function family(h: Turret): SourceMesh[] {
+  const id = `core:turret_${h.family}`,
+    levels = [0, 1, 2];
+  const feet = levels.map((level) => {
+    const m = new Castings(level, [h.half, h.height, h.half]);
+    base(m, h);
+    return m.done();
   });
-  return { id: h.id, lods };
+  const ready = levels.map((level) => headLod(h, level, false, false));
+  const parked = levels.map((level) => headLod(h, level, true, false));
+  return [
+    finishTurret({ id: id + "_base", lods: feet }),
+    finishTurret({ id: id + "_head", lods: ready }),
+    finishTurret({ id: id + "_head_off", lods: parked }),
+    { id: id + "_light", lods: levels.map((level) => headLod(h, level, false, true)) },
+    { id: id + "/preview", lods: feet.map((foot, k) => preview(foot, parked[k]!, h.height)) },
+  ];
 }
 
 /** The reach's wire: latitudes' sines, meridians, the half width of a line in radians, and a line's pieces round. */
@@ -215,12 +675,6 @@ function wireSphere(color: number): SourceLod {
   return { positions: Float32Array.from(positions), colors: new Uint8Array(count).fill(color), indices: Uint32Array.from(indices), bones: new Uint8Array(count) };
 }
 
-/** The three heads the turrets' mount facets name, and the reach's sphere. */
 export function turretMeshes(): SourceMesh[] {
-  return [head(AUTO, autoGun), head(HEAVY, heavyGun), head(TEK, tekGun), { id: MOUNT_RANGE_MESH, lods: [wireSphere(colour(190, 245, 255))] }];
-}
-
-/** Triangles in each level of each head, for the tests. */
-export function headTriangles(): number[][] {
-  return turretMeshes().slice(0, 3).map((m) => m.lods.map((l) => l.indices.length / 3));
+  return [...TURRETS.flatMap(family), { id: MOUNT_RANGE_MESH, lods: [wireSphere(nearestColour(defaultPalette(), 190, 245, 255))] }];
 }
