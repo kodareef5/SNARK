@@ -831,10 +831,10 @@ export const EVENT_HURT = eventKind();
 export const EVENT_DEATH = eventKind();
 export const EVENT_KILL = eventKind();
 /**
- * SHOT, to other clients nearby: origin (3 x f32), ammunition content index u16, flies 1 bit, then 3 x f32. For a shot that
- * flies they are its velocity, followed by the ticks since it left u8. Otherwise they are where it ended. Then rays u8 (1:
- * the shot is the one ray above), seed u32 (0: the seed a shot of many rays is cast from, W3 of
- * planning/reference/weapons-plan.md), and silenced 1 bit (its weapon has a silencer, and no flash is drawn: M10).
+ * SHOT, to other clients within hearing: a shot of many rays, a shotgun's pellets (W3 of planning/reference/weapons-plan.md).
+ * Origin (3 x f32), ammunition content index u16, the aim's yaw and pitch in wire units and its cone in degrees (3 x f32),
+ * rays u8, the seed the rays are cast from u32, silenced 1 bit (its weapon has a silencer, and no flash is drawn: M10),
+ * then whether its shooter is named 1 bit and, if it is, the shooter's entity varint. A shot of one ray is a round of BOLTS.
  */
 export const EVENT_SHOT = eventKind();
 /**
@@ -879,8 +879,9 @@ export const COLLAPSE_PIECES = 16;
 /** GROAN, to clients within 150 m: a building of the map has lost what carried it and is about to come down. Where it gave (3 x f32). */
 export const EVENT_GROAN = eventKind();
 /**
- * BOLTS, to clients within hearing of a round's muzzle or sight of its way: the rounds that flew off this tick, in one
- * message (shared/net/bolts.ts): a count u8, then each round's start, way, ammunition and the ticks since it left.
+ * BOLTS, to clients within hearing of a round's muzzle or sight of its way: the tick's rounds of one ray, in one message
+ * (shared/net/bolts.ts): a count u8, then each round's start, way, ammunition, the ticks since it left and the entity
+ * that fired it. A round whose ammunition has no speed, a bullet, says the metres to where it ended.
  */
 export const EVENT_BOLTS = eventKind();
 /** Metres on the ground within which a shot is heard: a client told of one from further, for its round's sake, plays no report. */

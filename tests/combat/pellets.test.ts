@@ -1,7 +1,7 @@
 // Shots of many rays and damage that falls off (planning/reference/weapons-plan.md, W3, M3): the shotgun's shell is ten
 // pellets, each its own ray of the cone from the shot's seed, tested at the shooter's view tick and landed alone, at the
 // share of its damage its distance leaves it. The shooter's client draws its own rays, a third client lays the same rays
-// from the seed the server sends, and every hit lies on one of them.
+// from the seed the server sends with who fired, and every hit lies on one of them.
 import { expect, test } from "bun:test";
 import type { CombatEvent, LocalShot } from "../../client/core/session.ts";
 import { CORE_CONTENT, CORE_PACK } from "../../content/core.ts";
@@ -81,6 +81,7 @@ interface Told {
   rays: number;
   seed: number;
   flies: boolean;
+  shooter: number | undefined;
 }
 
 /**
@@ -114,7 +115,7 @@ function range(far: number, latencyMs: number, loss: number) {
   const frame = (): void => {
     for (const s of ada.fired) mine.push({ ...s });
     ada.fired.length = 0;
-    for (const ev of eve.events) if (ev.kind === EVENT_SHOT) told.push({ ox: ev.x, oy: ev.y, oz: ev.z, yaw: ev.vx, pitch: ev.vy, cone: ev.vz, rays: ev.rays, seed: ev.seed, flies: ev.flies });
+    for (const ev of eve.events) if (ev.kind === EVENT_SHOT) told.push({ ox: ev.x, oy: ev.y, oz: ev.z, yaw: ev.vx, pitch: ev.vy, cone: ev.vz, rays: ev.rays, seed: ev.seed, flies: ev.flies, shooter: ev.shooter });
     eve.events.length = 0;
     for (const ev of ada.events) if (ev.kind === EVENT_HIT) hits.push({ ...ev });
     ada.events.length = 0;
@@ -175,13 +176,13 @@ function offRay(o: readonly number[], d: readonly number[], p: readonly number[]
   return Math.hypot(v[0]! - d[0]! * t, v[1]! - d[1]! * t, v[2]! - d[2]! * t);
 }
 
-/** Every predicted shot was told to the third client as the same ten rays, to the bit. */
-function agree(mine: readonly LocalShot[], told: readonly Told[]): void {
+/** Every predicted shot was told to the third client as the same ten rays, to the bit, and as `shooter`'s. */
+function agree(mine: readonly LocalShot[], told: readonly Told[], shooter: number): void {
   expect(told.length).toBe(mine.length);
   for (let i = 0; i < mine.length; i++) {
     const s = mine[i]!;
     const t = told[i]!;
-    expect([t.flies, t.rays, t.seed]).toEqual([false, 10, s.seed]);
+    expect([t.flies, t.rays, t.seed, t.shooter]).toEqual([false, 10, s.seed, shooter]);
     expect(Math.hypot(t.ox - s.x, t.oy - s.y, t.oz - s.z)).toBeLessThan(0.01);
     expect(toldRays(t)).toEqual(raysOf(s));
   }
@@ -196,7 +197,7 @@ function onRays(mine: readonly LocalShot[], hits: readonly CombatEvent[]): void 
 }
 
 test("at 2 m every pellet of a shell hits the dummy, ten markers of 64, for one shell and one use", () => {
-  const { h, rec, slot, mine, told, hits, fire, shells, sizes } = range(2, 0, 0);
+  const { h, ada, rec, slot, mine, told, hits, fire, shells, sizes } = range(2, 0, 0);
   const before = { shells: shells(), dur: h.host.items.inv(rec).dur[slot]!, fired: h.host.projectiles.fired, hits: h.host.combat.hits };
   fire();
   expect(h.host.projectiles.fired - before.fired).toBe(1);
@@ -206,10 +207,10 @@ test("at 2 m every pellet of a shell hits the dummy, ten markers of 64, for one 
   expect(hits.map((e) => e.damage)).toEqual(Array(10).fill(64));
   expect(hits.reduce((a, e) => a + e.damage, 0)).toBe(640);
   expect(mine.length).toBe(1);
-  agree(mine, told);
+  agree(mine, told, h.ent(ada));
   onRays(mine, hits);
-  // Ten rays are told in the bytes one is: the type, then 258 bits (aim, cone, rays and seed in place of the end).
-  expect(sizes).toEqual([1 + Math.ceil(258 / 8)]);
+  // Ten rays are told as one aim: the type, then 258 bits (start, ammunition, aim, cone, rays, seed) and the shooter's entity.
+  expect(sizes).toEqual([1 + Math.ceil((258 + (h.ent(ada) < 128 ? 8 : 16)) / 8)]);
   // The second barrel, then the gun is empty and reloads.
   fire();
   expect(hits.length).toBe(20);
@@ -218,7 +219,7 @@ test("at 2 m every pellet of a shell hits the dummy, ten markers of 64, for one 
 });
 
 artTest("at 30 m from the hip a few pellets hit, each at a third of its damage", () => {
-  const { h, mine, told, hits, fire } = range(30, 0, 0);
+  const { h, ada, mine, told, hits, fire } = range(30, 0, 0);
   let rays = 0;
   for (let k = 0; k < 6; k++) {
     fire();
@@ -227,7 +228,7 @@ artTest("at 30 m from the hip a few pellets hit, each at a third of its damage",
   }
   expect(rays).toBe(60);
   expect(mine.length).toBe(6);
-  agree(mine, told);
+  agree(mine, told, h.ent(ada));
   onRays(mine, hits);
   // A dummy's chest is about a tenth of the cone's disc at 30 m: a pellet or two a shot, never most of them.
   expect(hits.length).toBeGreaterThan(0);
@@ -237,7 +238,7 @@ artTest("at 30 m from the hip a few pellets hit, each at a third of its damage",
 });
 
 test("at 100 ms with loss, shells fired aimed and from the hip at 8 m land on the rays the client drew, and others are told the same rays", () => {
-  const { h, mine, told, hits, fire } = range(8, 100, 0.02);
+  const { h, ada, mine, told, hits, fire } = range(8, 100, 0.02);
   for (let k = 0; k < 8; k++) {
     fire(k % 4 < 2 ? BTN_SECONDARY : 0);
     if (k % 2 === 1) h.run(4000);
@@ -245,7 +246,7 @@ test("at 100 ms with loss, shells fired aimed and from the hip at 8 m land on th
   h.run(600);
   expect(h.host.projectiles.fired).toBe(8);
   expect(mine.length).toBe(8);
-  agree(mine, told);
+  agree(mine, told, h.ent(ada));
   onRays(mine, hits);
   // About half the pellets hit at 8 m, where the cone is 1 to 1.4 m across, each for 64 inside the falloff's full range
   // (three times that in the head).

@@ -50,7 +50,7 @@ export interface FirefightGun {
 }
 
 /** The assault rifle is what the plasma rifle is held against. The sniper's round flies its ten seconds, and stands nowhere. */
-export const ASSAULT_RIFLE: FirefightGun = { label: "assault rifle", weapon: "rifle_assault", ammo: "round_advanced_rifle" };
+export const ASSAULT_RIFLE: FirefightGun = { label: "assault rifle", weapon: "rifle_assault", ammo: "round_advanced_rifle", added: 3.7 };
 export const FIREFIGHT_GUNS: readonly FirefightGun[] = [
   ASSAULT_RIFLE,
   { label: "sniper's round", weapon: "rifle_sniper", ammo: "round_advanced_sniper" },
