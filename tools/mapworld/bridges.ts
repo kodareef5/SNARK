@@ -21,7 +21,8 @@ export interface BridgeRecord {
   approaches: number;
   entrances: RoadEntrance[];
 }
-/** A way kept clear through what is built after the bridges; `deck` for a deck's own, which a building is opened round (deckCut). */
+/** A way kept clear through what is built after the bridges; `deck` where a building is opened round it (deckCut): a deck's
+ * own, or the water a body swims under one. */
 export interface Corridor { a: Point; b: Point; width: number; low: number; high: number; deck?: boolean }
 export const worldFrame = (grid: Pick<Grid, "sizeX" | "sizeZ">): Frame => ({ x: 0, z: 0, yaw: 0, c: 1, s: 0, width: grid.sizeX, depth: grid.sizeZ, rings: [] });
 /** Of a way's deck points, so many to one place it can be swum under: 94.5 m. */
@@ -229,12 +230,14 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
     const k = `${Math.floor(d.x / 16)},${Math.floor(d.z / 16)}`;
     if (!deckBins.has(k)) deckBins.set(k, []); deckBins.get(k)!.push({ d, width: p.width, path: p });
   }
-  // Where each path meets a path of another level: near there decks join as at a junction, not as levels apart.
-  const joints = new Map<Path, Point[]>();
-  for (const n of nodes.values()) if (new Set(n.visits.map((v) => levelOf(v.p))).size > 1) for (const v of n.visits) {
-    const list = joints.get(v.p); if (list) list.push(n.p); else joints.set(v.p, [n.p]);
+  // Where each path meets a path of another level, and the levels there: near there decks join as at a junction, not as
+  // levels apart.
+  const joints = new Map<Path, { at: Point; levels: number[] }[]>();
+  for (const n of nodes.values()) {
+    const levels = [...new Set(n.visits.map((v) => levelOf(v.p)))];
+    if (levels.length > 1) for (const v of n.visits) { const list = joints.get(v.p); if (list) list.push({ at: n.p, levels }); else joints.set(v.p, [{ at: n.p, levels }]); }
   }
-  const zoned = (p: Path, d: DeckPoint): boolean => (joints.get(p) ?? []).some(([x, z]) => Math.hypot(x - d.x, z - d.z) < JOINT);
+  const zoned = (p: Path, d: DeckPoint): boolean => (joints.get(p) ?? []).some(({ at: [x, z] }) => Math.hypot(x - d.x, z - d.z) < JOINT);
   // Where two paths' centre lines cross on the plan, however shallow.
   const crossings = new Map<string, Point[]>();
   const crossesAt = (p: Path, q: Path): Point[] => {
@@ -249,21 +252,29 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
     }
     crossings.set(k, found); return found;
   };
-  const nearJoint = (p: Path, [x, z]: Point): boolean => (joints.get(p) ?? []).some(([jx, jz]) => Math.hypot(jx - x, jz - z) < JOINT);
+  /** The levels a path may stand at near a place: its own, and every level it meets within JOINT of it. */
+  const span = (p: Path, [x, z]: Point): [number, number] => {
+    let lo = levelOf(p), hi = lo;
+    for (const { at: [jx, jz], levels } of joints.get(p) ?? []) if (Math.hypot(jx - x, jz - z) < JOINT) for (const l of levels) { lo = Math.min(lo, l); hi = Math.max(hi, l); }
+    return [lo, hi];
+  };
   // Two decks of different levels stand a level apart along all they overlap, or not at all: where they share a place
-  // without joining there, where their centre lines cross away from where either meets another level, or where one's
-  // centre line runs inside the other's deck along it away from such places. Else, decks less than one body-height apart
-  // are a junction: of one level, side by side, or near where either meets another level. A deck and the one it continues
-  // are one road, and a way ending on another runs on it.
-  const stacks = new Map<string, { along: boolean; zoned: boolean }>();
-  for (const { p, deck } of planned) for (const d of deck) {
+  // without joining there, where their centre lines cross and the levels either meets near there leave them a level
+  // apart, or away from where either meets another level, where one's centre line runs inside the other's deck along it
+  // or one ends inside it. Else, decks less than one body-height apart are a junction: of one level, side by side, or near
+  // where either meets another level. A deck and the one it continues are one road, and a way ending on another runs on it.
+  const stacks = new Map<string, { along: boolean; ends: boolean; zoned: boolean }>();
+  // An end of a deck the cut does not clip.
+  const ending = (deck: readonly DeckPoint[], numbers: readonly number[], d: DeckPoint): boolean => (d === deck[0] && Number.isFinite(numbers[0])) || (d === deck.at(-1) && Number.isFinite(numbers.at(-1)));
+  for (const { p, deck, numbers } of planned) for (const d of deck) {
     const bx = Math.floor(d.x / 16); const bz = Math.floor(d.z / 16);
     for (let x = bx - 2; x <= bx + 2; x++) for (let z = bz - 2; z <= bz + 2; z++) for (const other of deckBins.get(`${x},${z}`) ?? []) {
       if (other.path === p || levelOf(other.path) === levelOf(p)) continue;
       const plan = Math.hypot(other.d.x - d.x, other.d.z - d.z), key = pairKey(p, other.path);
       if (plan >= (p.width + other.width) / 2 + 1) continue;
-      const e = stacks.get(key) ?? stacks.set(key, { along: false, zoned: false }).get(key)!;
+      const e = stacks.get(key) ?? stacks.set(key, { along: false, ends: false, zoned: false }).get(key)!;
       if (Math.abs(Math.cos((other.d.yaw - d.yaw) * Math.PI / 180)) >= .9 && plan < Math.max(p.width, other.width) / 2) e.along = true;
+      if (ending(deck, numbers, d) && plan < other.width / 2) e.ends = true;
       if (zoned(p, d) || zoned(other.path, other.d)) e.zoned = true;
     }
   }
@@ -273,22 +284,22 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
     // A place they share without joining there is a level over the other's.
     if ((shared.get(key) ?? 0) >= 1) return true;
     const at = crossesAt(p, q);
-    if (at.length) return at.every((c) => !nearJoint(p, c) && !nearJoint(q, c));
+    if (at.length) return at.every((c) => { const [a, b] = span(p, c), [e, f] = span(q, c); return b < e || f < a; });
     const e = stacks.get(key);
-    return !!e?.along && !e.zoned;
+    return !!(e?.along || e?.ends) && !e.zoned;
   };
   // How each pair of decks near each other stands, by their places in `planned`.
   const order = new Map<Path, number>(planned.map(({ p }, k) => [p, k]));
   // `at`: the middles of the 32 m squares where they touch.
-  // `overlaps`: they share a deck somewhere.
+  // `overlaps`: they share a deck somewhere, along each other.
   interface Relation { a: number; b: number; how: "apart" | "continues" | "joins" | "near" | "fused"; at: Point[]; squares: Set<string>; overlaps: boolean }
   const relations = new Map<number, Relation>();
   const relation = (k: number, m: number) => relations.get(Math.min(k, m) * planned.length + Math.max(k, m));
   planned.forEach(({ p, deck }, k) => { for (const d of deck) {
     const bx = Math.floor(d.x / 16); const bz = Math.floor(d.z / 16), square = `${Math.floor(d.x / 32)},${Math.floor(d.z / 32)}`;
     for (let x = bx - 2; x <= bx + 2; x++) for (let z = bz - 2; z <= bz + 2; z++) for (const other of deckBins.get(`${x},${z}`) ?? []) {
-      const m = order.get(other.path)!;
-      if (m === k || Math.hypot(other.d.x - d.x, other.d.z - d.z) >= (p.width + other.width) / 2 + 2) continue;
+      const m = order.get(other.path)!, plan = Math.hypot(other.d.x - d.x, other.d.z - d.z);
+      if (m === k || plan >= (p.width + other.width) / 2 + 2) continue;
       let r = relation(k, m);
       if (!r) {
         const met = meets.get(pairKey(p, other.path));
@@ -296,7 +307,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
         relations.set(Math.min(k, m) * planned.length + Math.max(k, m), r = { a: k, b: m, how, at: [], squares: new Set(), overlaps: false });
       }
       // Decks of two levels share a deck where they run along each other overlapping a metre or more.
-      const depth = (p.width + other.width) / 2 - Math.hypot(other.d.x - d.x, other.d.z - d.z);
+      const depth = (p.width + other.width) / 2 - plan;
       if (depth >= 1 && Math.abs(Math.cos((other.d.yaw - d.yaw) * Math.PI / 180)) >= .9) r.overlaps = true;
       if (!r.squares.has(square)) { r.squares.add(square); r.at.push([(Math.floor(d.x / 32) + .5) * 32, (Math.floor(d.z / 32) + .5) * 32]); }
     }
@@ -330,8 +341,8 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
         if (s === r || from.has(w)) continue;
         const level = levelOf(planned[w]!.p) === levelOf(planned[v]!.p), up = levelOf(planned[w]!.p) > levelOf(planned[v]!.p);
         const ends = s.how === "joins" ? joiner.get(pairKey(planned[v]!.p, planned[w]!.p)) : undefined;
-        // A way ending on another lifts it no more, but where a lower one lies on a higher one they settle both ways.
-        const lifts = s.how === "continues" || s.how === "fused" || (s.how === "near" && (level || s.overlaps)) || (ends ? ends === planned[w]!.p || (s.overlaps && ends === planned[v]!.p && up) : up);
+        // A way ending on another lifts it no more, but where it lies on the other they settle both ways.
+        const lifts = s.how === "continues" || s.how === "fused" || (s.how === "near" && (level || s.overlaps)) || (ends ? ends === planned[w]!.p || (s.overlaps && ends === planned[v]!.p) : up);
         if (!lifts || !within(s)) continue;
         from.set(w, [v, s]);
         if (w === lo) {
@@ -370,13 +381,15 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
           const m = order.get(other.path)!, r = m === k ? undefined : relation(k, m);
           if (!r) continue;
           const plan = Math.hypot(other.d.x - d.x, other.d.z - d.z), lowerLevel = levelOf(other.path) < levelOf(p);
+          // A point settles only with decks that touch it there, as the pair was found touching.
+          if (plan >= (p.width + other.width) / 2 + 2) continue;
           if (r.how === "apart") { if (lowerLevel && plan < (p.width + other.width) / 2 + 1 && plan < (over.get(m)?.plan ?? Infinity)) over.set(m, { o: other.d, plan, r }); }
           else if (r.how === "continues") take(m, other.d, plan, one);
           else if (r.how === "joins") {
             // The way that ends runs on the other, a higher one only by their joint; else a higher level runs on a lower.
-            // Where a lower way ending on a higher one lies on it, the two settle together like decks of one level.
-            const ends = joiner.get(pairKey(p, other.path)), lying = ends && ends !== p ? false : !lowerLevel && r.overlaps && plan < (p.width + other.width) / 2;
-            if (ends === p && lying) take(m, other.d, plan, near);
+            // Where a way ending on another lies on it, the two settle together like decks of one level.
+            const ends = joiner.get(pairKey(p, other.path)), lying = ends === p && r.overlaps && plan < (p.width + other.width) / 2;
+            if (lying) take(m, other.d, plan, near);
             else if (ends ? ends === p && (lowerLevel || zoned(p, d)) : lowerLevel) take(m, other.d, plan, lower);
           }
           else if (r.how === "fused" || levelOf(other.path) === levelOf(p)) take(m, other.d, plan, near);
@@ -515,6 +528,14 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
   }
   const swims = new Map<Path, BridgeRecord["swim"]>();
   const swimLines: { a: Point; b: Point }[] = [];
+  // Water a body swims through: deep, off a building's footprint, and under no deck lower than one it may swim under.
+  const swimmable = (x: number, z: number): boolean => {
+    if (site.groundAt(x, z) >= -1.8 || site.ground.heaps.owner[at(x, z)]! >= 0) return false;
+    for (let bx = Math.floor(x / 16) - 2; bx <= Math.floor(x / 16) + 2; bx++) for (let bz = Math.floor(z / 16) - 2; bz <= Math.floor(z / 16) + 2; bz++) for (const other of deckBins.get(`${bx},${bz}`) ?? []) {
+      if (!other.d.gap && other.d.y <= .8 && Math.hypot(other.d.x - x, other.d.z - z) < other.width / 2 + 1) return false;
+    }
+    return true;
+  };
   for (const { p, deck, numbers } of planned) {
     // The first deck point that can be swum under in each run of SWIM_EVERY of the way's points, wherever a cut clips it.
     const selected: BridgeRecord["swim"] = []; let last = -1;
@@ -522,7 +543,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
       const run = Math.floor(numbers[i]! / SWIM_EVERY);
       if (run === last || !marked(numbers, i, 9) || d.gap || d.y <= .8 || site.groundAt(d.x, d.z) >= -1.8) return;
       const angle = d.yaw * Math.PI / 180; const dx = Math.sin(angle); const dz = Math.cos(angle); const distance = p.width / 2 + 5;
-      if (!Array.from({ length: Math.ceil(distance * 2) + 1 }, (_, i) => i - distance).every((s) => site.groundAt(d.x + dx * s, d.z + dz * s) < -1.8)) return;
+      if (!Array.from({ length: Math.ceil(distance * 2) + 1 }, (_, i) => i - distance).every((s) => swimmable(d.x + dx * s, d.z + dz * s))) return;
       selected.push({ x: d.x, z: d.z, dx, dz, distance }); last = run;
     });
     swims.set(p, selected);
@@ -607,7 +628,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
       if (blocked || swimmer) m.pieces.splice(i, 1);
     }
     const record: BridgeRecord = { id: p.way.id, name: p.way.name, kind: p.way.kind, class: p.way.class, layer: p.way.layer, width: p.width,
-      length: Number(length.toFixed(1)), blocks: m.pieces.length, status: "built", heightRule: "class clearance; a layer 5.5 m over a lower one it crosses or is stacked over, unless a way leads back down to it within 250 m; shared vertices at their lowest through level, higher ways rising from them; dry terminal at ground, a rail one on its embankment; target grade 10% before 1/16 m quantization; deck steps <=0.3125 m; close decks of one level joined; across levels a deck rises to a lower one beside it, and two that overlap settle together",
+      length: Number(length.toFixed(1)), blocks: m.pieces.length, status: "built", heightRule: "class clearance; a layer 5.5 m over a lower one it crosses, is stacked over or ends on, unless a way leads back down to it within 250 m; shared vertices at their lowest through level, higher ways rising from them; dry terminal at ground, a rail one on its embankment; target grade 10% before 1/16 m quantization; deck steps <=0.3125 m; decks of one level joined where they touch; across levels a deck rises to a lower one beside it, and two that overlap along each other settle together",
       low: Math.min(...deck.map((d) => d.y)), high: Math.max(...deck.map((d) => d.y)), deck, swim: [], access: [], approaches: approaches.get(p) ?? 0, entrances: [] };
     if (!m.pieces.length) record.status = "no pieces";
     else if (!accept(m)) record.status = "budget rejected";
@@ -636,6 +657,9 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
         }
       }
       record.swim = swims.get(p) ?? [];
+      // A building standing in the water a swim crosses under the deck is opened there: 3 m either side of its line, 2 m past
+      // each end, from 2.5 m under the water to a metre over it.
+      for (const w of record.swim) corridors.push({ a: [w.x - w.dx * (w.distance + 2), w.z - w.dz * (w.distance + 2)], b: [w.x + w.dx * (w.distance + 2), w.z + w.dz * (w.distance + 2)], width: 6, low: -2.5, high: 1, deck: true });
       record.access = access.get(p) ?? [];
       for (const a of record.access) for (let k = 1; k < a.points.length; k++) {
         const start = a.points[k - 1]!; const end = a.points[k]!;

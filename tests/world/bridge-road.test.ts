@@ -11,7 +11,8 @@ import { compileContent } from "../../shared/content/registry.ts";
 import { castWorld, HIT_NONE, rayHit } from "../../shared/world/ray.ts";
 import { flatWorld } from "../fixtures/world.ts";
 import { gridAt } from "../../tools/mapworld/base.ts";
-import { bridgeHoles, LEVEL, makeBridges, roadDeckSlab, worldFrame, type DeckPoint } from "../../tools/mapworld/bridges.ts";
+import { bridgeHoles, corridorIndex, LEVEL, makeBridges, roadDeckSlab, worldFrame, type Corridor, type DeckPoint } from "../../tools/mapworld/bridges.ts";
+import { underDeck } from "../../tools/mapworld/ruins.ts";
 import { inRing, Mason } from "../../tools/mapworld/ruin-geometry.ts";
 import type { Site } from "../../tools/mapworld/statics.ts";
 import { cutBridgeWater, type Way } from "../../tools/mapworld/ways.ts";
@@ -701,4 +702,105 @@ test("the Four Level Interchange's decks stand a level apart where they cross an
     }
     expect(Math.max(...records.flatMap((r) => r.deck.map((d) => d.y)))).toBeLessThan(1 + 5 + 3 * LEVEL + 3);
   } finally { done(); }
+});
+
+test("a road's end stays on the ground where the carriageway beside it turned away", () => {
+  // A street and a freeway side by side, the freeway higher; 70 m on the freeway turns north, 30 m short of the street's end.
+  const street = road(1, 1, "residential", [[-100, 0], [0, 0], [100, 0]]);
+  const freeway = { ...road(2, 1, "motorway", [[-100, 9], [30, 9], [70, 40], [100, 80]]), lanes: 3 };
+  const { site, done } = waySite([street, freeway]);
+  try {
+    const deck = makeBridges(site, () => true).records.find((r) => r.id === 1)!.deck;
+    expect(Math.abs(deck.at(-1)!.y - 1.1)).toBeLessThan(.5);
+  } finally { done(); }
+});
+
+test("a road continuing another keeps its grade toward the joint, not a flat run", () => {
+  // Two streets end to end, each down to the ground at its far end: the deck falls from the joint at its grade on each side.
+  const { site, done } = waySite([road(1, 1, "secondary", [[-100, 0], [0, 0]]), road(2, 1, "secondary", [[0, 0], [100, 0]])]);
+  try {
+    const deck = makeBridges(site, () => true).records.find((r) => r.id === 1)!.deck;
+    const joint = deck.reduce((a, b) => Math.hypot(b.x - 256, b.z - 256) < Math.hypot(a.x - 256, a.z - 256) ? b : a);
+    const off = deck.reduce((a, b) => Math.abs(Math.hypot(b.x - 256, b.z - 256) - 30) < Math.abs(Math.hypot(a.x - 256, a.z - 256) - 30) ? b : a);
+    expect(joint.y - off.y).toBeGreaterThan(.6);
+  } finally { done(); }
+});
+
+test("a level two up stands over a road beside where the road changes layer", () => {
+  // A freeway changes from layer 1 to 2 at a joint 60 m from where a connector of layer 3 crosses it.
+  const { site, done } = waySite([road(1, 1, "motorway", [[-150, 0], [0, 0]]), road(2, 2, "motorway", [[0, 0], [150, 0]]),
+    road(3, 3, "motorway", [[-60, -100], [-60, 100]])]);
+  try {
+    const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
+    const at = crossing(deck(1), deck(3));
+    expect(at.plan).toBeLessThan(2);
+    expect(at.b - at.a).toBeGreaterThanOrEqual(5);
+  } finally { done(); }
+});
+
+test("a street ending under a freeway of the layer over it stands a level under it", () => {
+  // The street's bridge ends 1 m inside the freeway's deck, as 22nd Street's does under the Southern Embarcadero Freeway.
+  const { site, done } = waySite([{ ...road(1, 2, "motorway", [[-150, 0], [-50, 0], [50, 0], [150, 0]]), lanes: 4 },
+    road(2, 1, "residential", [[0, -100], [0, -60], [0, -20], [0, -1]])]);
+  try {
+    const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
+    const at = crossing(deck(2), deck(1));
+    expect(at.plan).toBeLessThan(2);
+    expect(at.b - at.a).toBeGreaterThanOrEqual(5);
+  } finally { done(); }
+});
+
+test("a ramp ending on a lower road and lying along it settles onto it", () => {
+  // The ramp of layer 2 runs beside the road's edge for 60 m to their joint, where the road falls toward its end.
+  const { site, done } = waySite([{ ...road(1, 1, "motorway", [[-150, 0], [0, 0], [150, 0]]), lanes: 3 },
+    road(2, 2, "motorway_link", [[0, 0], [-30, 8], [-60, 10], [-120, 30], [-200, 60]])]);
+  try {
+    const decks = makeBridges(site, () => true).records.sort((a, b) => a.id - b.id).map((r) => r.deck);
+    // Along the ramp, where the two decks overlap a metre or more.
+    expect(clash(decks[1]!, decks[0]!, 9)).toBe(0);
+  } finally { done(); }
+});
+
+test("a swim lane keeps off building footprints and from under decks too low to swim", () => {
+  // Deep water 120 m across; a footbridge, and 8 m south of its western half one level with its low bank; a footprint by its
+  // eastern half.
+  const { site, done } = waySite([road(1, 1, "footway", [[-80, 0], [0, 0]]), road(2, 1, "footway", [[-80, 8], [-40, 8], [0, 8], [40, 8], [80, 8]])],
+    (x) => (Math.abs(x - 256) < 60 ? -5 : .15));
+  const { grid, heaps } = site.ground, footprint = (x: number, z: number) => x >= 216 && x <= 236 && z >= 266 && z <= 280;
+  for (let row = 0; row < grid.nz; row++) for (let col = 0; col < grid.nx; col++) if (footprint(grid.x1 - col * 2, grid.z1 - row * 2)) heaps.owner[row * grid.nx + col] = 0;
+  try {
+    const made = makeBridges(site, () => true), low = made.records.find((r) => r.id === 1)!.deck;
+    const lanes = made.records.find((r) => r.id === 2)!.swim;
+    expect(lanes.length).toBeGreaterThan(0);
+    expect(Math.max(...low.map((d) => d.y))).toBeLessThanOrEqual(.8);
+    for (const s of lanes) for (let t = -s.distance; t <= s.distance; t++) {
+      const x = s.x + s.dx * t, z = s.z + s.dz * t;
+      expect(footprint(x, z)).toBe(false);
+      expect(low.some((d) => Math.hypot(d.x - x, d.z - z) < 3)).toBe(false);
+    }
+  } finally { done(); }
+});
+
+test("a swim lane leaves a corridor that opens a building standing in its water", () => {
+  const { site, done } = waySite([road(1, 1, "footway", [[-80, 0], [-40, 0], [0, 0], [40, 0], [80, 0]])], (x) => (Math.abs(x - 256) < 60 ? -5 : .15));
+  try {
+    const made = makeBridges(site, () => true), lanes = made.records[0]!.swim;
+    expect(lanes.length).toBeGreaterThan(0);
+    for (const s of lanes) {
+      const c = made.corridors.find((c) => c.deck && c.low === -2.5 && Math.hypot((c.a[0] + c.b[0]) / 2 - s.x, (c.a[1] + c.b[1]) / 2 - s.z) < .01)!;
+      expect(c).toBeDefined();
+      expect([c.width, c.high, Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1])]).toEqual([6, 1, s.distance * 2 + 4]);
+    }
+  } finally { done(); }
+});
+
+test("a box of a walk stands under no deck that runs low over it", () => {
+  const deck = (y: number): Corridor => ({ a: [0, 0], b: [20, 0], width: 6, low: y - .5, high: y + 3.5, deck: true });
+  const box = { x: 10, y: 5.2, z: 1, yaw: 0, size: [1, 1.3, .6] as const };
+  expect(underDeck(box, corridorIndex([deck(5.75)]))).toBe(true);
+  expect(underDeck(box, corridorIndex([deck(7.44)]))).toBe(false);
+  expect(underDeck({ ...box, z: 6 }, corridorIndex([deck(5.75)]))).toBe(false);
+  // A road's way onto its deck is no deck over the walk.
+  const { deck: _, ...onto } = deck(5.75);
+  expect(underDeck(box, corridorIndex([onto]))).toBe(false);
 });

@@ -2,7 +2,7 @@ import type { Registry } from "../../shared/content/registry.ts";
 import { chunkCount } from "../../shared/coords.ts";
 import { MapStatics, mapHeightfield, mapNodes, type MapData, type NodeLayer } from "../../shared/world/mapfile.ts";
 import { nodeForms } from "../../shared/world/nodes.ts";
-import { corridorIndex } from "./bridges.ts";
+import { corridorIndex, type BridgeRecord } from "./bridges.ts";
 import { CellLists, SLACK } from "./cell-lists.ts";
 import { S } from "./ground.ts";
 import type { Site } from "./statics.ts";
@@ -15,7 +15,7 @@ const FINE = 8;
  * The map's scattered layers, resolved (resolveNodes), with every slot taken out besides whose node would stand in a
  * structure, a route or a canopy's way.
  */
-export function growRuins(map: MapData, reg: Registry, site: Site, growth: Vocabulary["growth"]): { layers: NodeLayer[]; summary: Record<string, unknown> } {
+export function growRuins(map: MapData, reg: Registry, site: Site, growth: Vocabulary["growth"], decks: readonly Pick<BridgeRecord, "status" | "width" | "deck">[] = []): { layers: NodeLayer[]; summary: Record<string, unknown> } {
   const hf = mapHeightfield(map); const source = mapNodes(map, hf, reg)!; const forms = nodeForms(reg);
   const layers = map.nodes.map((layer) => {
     if ("first" in layer) throw new Error("growth takes slots out of scattered layers, and this map lists its nodes");
@@ -62,7 +62,9 @@ export function growRuins(map: MapData, reg: Registry, site: Site, growth: Vocab
   };
   // The site's routes are in lattice metres (Grid, base.ts), the map's in its own.
   const { x0, z0 } = site.ground.grid;
-  const routes = corridorIndex(site.growthRoutes.flatMap((r) => r.points.slice(1).map((b, i) => ({ a: [r.points[i]!.x - x0, r.points[i]!.z - z0] as const, b: [b.x - x0, b.z - z0] as const, width: r.width, low: Math.min(r.points[i]!.y, b.y) - .1, high: Math.max(r.points[i]!.y, b.y) + 2.3 }))));
+  // Nothing grows on a bridge's deck either: a rock or a tree where a deck runs at the ground's height stands on it.
+  const runs = decks.filter((r) => r.status === "built").flatMap((r) => r.deck.slice(1).flatMap((b, i) => (r.deck[i]!.gap || b.gap ? [] : [{ points: [r.deck[i]!, b], width: r.width }])));
+  const routes = corridorIndex([...site.growthRoutes, ...runs].flatMap((r) => r.points.slice(1).map((b, i) => ({ a: [r.points[i]!.x - x0, r.points[i]!.z - z0] as const, b: [b.x - x0, b.z - z0] as const, width: r.width, low: Math.min(r.points[i]!.y, b.y) - .1, high: Math.max(r.points[i]!.y, b.y) + 2.3 }))));
   const spot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 };
   // A surface's name as a search of S in order finds it: the first that has its value.
   const surfaceNames = new Map<number, string>();
