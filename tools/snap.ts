@@ -12,7 +12,7 @@
 // --blast LOOK (--surface WHAT, --at MS,MS) draws a blast at moments after it went off, --rocket a rocket in flight and --bolt a plasma bolt leaving its gun (tools/snap/blast.ts).
 // --fire draws a lit campfire and burning hulls from near, farther, far off and over them (tools/snap/fires.ts).
 // --fields draws fields' shells from outside and within, struck, spent, rising and falling (tools/snap/fields.ts).
-// --carjack draws a pull through the driver’s door (--kind ID, --side left|right, --cancel TICK).
+// --carjack draws a pull at the door (--kind ID, --side left|right, --cancel TICK, --eye thief|driver).
 // --strikes fists|hatchet|pick|soul_ball draws a blow as a sheet of its moments (tools/snap/strikes.ts).
 // --teleport draws a teleport's beats at both pads and from afar (tools/snap/teleport.ts).
 // --pad draws the teleporter's pad, unpowered and powered, by day and night, near and far (tools/snap/pad.ts).
@@ -1273,10 +1273,12 @@ if (import.meta.main) {
     const [w, h] = (arg("size") ?? "400x300").split("x").map(Number) as [number, number];
     const kind = arg("kind") ?? "compact", side = arg("side") ?? "driver";
     const cancel = arg("cancel");
-    const pixels = carjackSheet(kind, side, cancel === undefined ? undefined : Number(cancel), w, h);
-    const out = resolve(arg("out") ?? `artifacts/carjack-${kind}-${side}.png`);
+    const eye = args.includes("--eye") ? arg("eye") ?? "" : undefined;
+    if (eye !== undefined && eye !== "thief" && eye !== "driver") throw new Error("Choose thief or driver for the eye");
+    const pixels = carjackSheet(kind, side, cancel === undefined ? undefined : Number(cancel), w, h, eye);
+    const out = resolve(arg("out") ?? `artifacts/carjack-${kind}-${side}${eye ? "-" + eye : ""}.png`);
     mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, encodePng(w * 4, h * 2, pixels));
+    writeFileSync(out, encodePng(w * 4, h * 3, pixels));
     console.log(out);
     process.exit(0);
   }

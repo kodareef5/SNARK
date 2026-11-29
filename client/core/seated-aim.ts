@@ -7,6 +7,8 @@ import { buildRigs } from "../../shared/anim/rigs.ts";
 import { saddleSeat, seatOn, SEAT_FLOATS } from "../../shared/anim/seat.ts";
 import { wield } from "../../shared/anim/wield.ts";
 import { zoneHit } from "../../shared/anim/skeleton.ts";
+import { B_HEAD } from "../../shared/anim/human.ts";
+import { quatRotate } from "../../shared/math/quat.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
 import { seatIndexOf } from "../../shared/sim/seats.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
@@ -68,6 +70,14 @@ export class SeatedAim {
   eye(world: CollisionWorld, out: Float64Array, clip = true): void {
     this.body.eye(out);
     if (clip) clipSeatEye(world, this.body.anchor, out);
+  }
+
+  /** The face's direction on the same posed body as the eye. */
+  facing(out: Float64Array): void {
+    quatRotate(this.body.solved.rot, B_HEAD * 4, 0, 0, 1, out, 0);
+    const x = out[0]!, y = out[1]!, z = out[2]!, f = this.body.frame;
+    const fx = f[3]! * x + f[4]! * y + f[5]! * z, fy = f[6]! * x + f[7]! * y + f[8]! * z, fz = f[9]! * x + f[10]! * y + f[11]! * z;
+    out[0] = Math.atan2(fx, fz); out[1] = Math.atan2(fy, Math.hypot(fx, fz));
   }
 
   private remote(r: RemoteSample, i: number): boolean {

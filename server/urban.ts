@@ -2,8 +2,8 @@
 // team and connection stay the same; only the body its inputs drive changes.
 import { reachBarred } from './place.ts';
 import { LAUNCH_BOARDING } from '../content/vehicles/boat-art.ts';
-import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, packSeatMove, reactFrames, seatMoveOf } from '../shared/anim/reactions.ts';
-import { doorStand, seatRecoil } from '../shared/anim/seat-move.ts';
+import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, packJackHeld, packSeatMove, reactFrames, seatMoveOf } from '../shared/anim/reactions.ts';
+import { doorStand, jackStyle, seatRecoil } from '../shared/anim/seat-move.ts';
 import { atDoor, DOOR_SLOT, seatIndexOf } from '../shared/sim/seats.ts';
 import { wield } from '../shared/anim/wield.ts';
 import { Pose } from '../shared/anim/clip.ts';
@@ -46,7 +46,8 @@ import { Occupancy, type OccupancyAction, type OccupancyApproval, type Occupancy
 import type { EntityRecord, Records } from './records.ts';
 import { Seating, type Point } from './seating.ts';
 import { RestingBeat } from './vehicle-rest.ts';
-import { damagePanel, missingDoor, savedPanels } from "./vehicle-panels.ts";
+import { damagePanel, savedPanels } from "./vehicle-panels.ts";
+import { missingDoor } from "../shared/sim/vehicle-panels.ts";
 import { PATROL_LAMPS, VEHICLE_COMPONENT, VehicleSaver, restoreVehicle, startVehicle } from "./vehicles/save.ts";
 import type { Rules } from './settings/rules.ts';
 import type { ServerWorld } from './world.ts';
@@ -100,7 +101,7 @@ const JACK_FAILURE = new Map([
   ['harmed', 'You were hit.'],
 ]);
 
-interface Jack { id: number; x: number; y: number; z: number; slip: number; health: number; posed: boolean; yaw: number; anim: number }
+interface Jack { id: number; x: number; y: number; z: number; slip: number; health: number; posed: boolean; yaw: number; anim: number; approach?: number[] }
 interface Finish {
   action: Readonly<OccupancyAction>; seat: VehicleSeat; move: number; until: number;
   landing?: OccupancyLanding; stumble?: Point;
@@ -1148,6 +1149,9 @@ export class Urban {
     this.door(host.entity, seat, .4, stand);
     vehicleRotation(state, this.seatRotation);
     quatUnrotate(this.seatRotation, 0, ents.x[thief]! - stand[0]!, ents.y[thief]! - stand[1]!, ents.z[thief]! - stand[2]!, delta, 0);
+    const approach = [0, 0, 0];
+    quatUnrotate(this.seatRotation, 0, ents.x[thief]! - state.x, ents.y[thief]! - state.y, ents.z[thief]! - state.z, approach, 0);
+    this.jacks.get(action.actor)!.approach = approach;
     const recoil = seatRecoil(ents.react[driver]!, world.tick);
     this.ctx.game.replication.seatOrigin(thief, host.entity);
     this.ctx.game.replication.seatOrigin(driver, host.entity);
@@ -1161,7 +1165,7 @@ export class Urban {
     const c = this.client(action.actor);
     if (c) { c.vehicleSeatSnapshot = -1; c.open = 0; }
     this.word(thief, packSeatMove(JACK_WIND, world.tick, ticks, delta[0], delta[2]));
-    this.word(driver, packSeatMove(JACK_HELD, world.tick, ticks, recoil));
+    this.word(driver, packJackHeld(world.tick, ticks, recoil));
     this.pin(thief, host.entity, seat);
     this.pin(driver, host.entity, seat);
   }
@@ -1277,7 +1281,7 @@ export class Urban {
         const actor = ents.resolve(action.actorHandle), driver = ents.resolve(action.victimHandle);
         if (actor >= 0 && seatMoveOf(ents.react[actor]!) === JACK_WIND && reactFrames(ents.react[actor]!) > 0) {
           this.word(actor, packSeatMove(JACK_WIND, world.tick, 0));
-          if (driver >= 0 && seatMoveOf(ents.react[driver]!) === JACK_HELD) this.word(driver, packSeatMove(JACK_HELD, world.tick, 0));
+          if (driver >= 0 && seatMoveOf(ents.react[driver]!) === JACK_HELD) this.word(driver, packJackHeld(world.tick, action.dueAt - action.startedAt, 1, true));
         }
       }
       const thief = records.byPid.get(pid);
@@ -1600,7 +1604,7 @@ export class Urban {
         const slip = isBoatVehicle(vehicle.definition) ? Infinity : rules.num("CarjackSlipMetres");
         const health = records.byPid.get(actor)?.vitals?.at(V_HEALTH, world.tick) ?? 0;
         const def = vehicle.definition, slot = def.seats.findIndex(s => s.id === seat), driver = def.seats[slot]!;
-        const posed = isWheelVehicle(def) && driver.anchor[1] <= .95 && driver.door !== undefined && !!def.doors[driver.door]?.axis;
+        const posed = jackStyle(def, driver);
         const body = ents.resolve(result.action.actorHandle);
         this.jacks.set(actor, { id: result.action.id, x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]!, slip, health, posed, yaw: ents.yaw[body]!, anim: ents.anim[body]! });
         if (posed) this.startPull(result.action, vehicle, driver, slot, ticks);
@@ -1691,6 +1695,12 @@ export class Urban {
     if (!entry) return { ok: false, reason: 'door-blocked' };
     const ignored = action.victim ? [action.actor, action.victim] : [action.actor];
     const start = { x: ents.x[ae]!, y: ents.y[ae]!, z: ents.z[ae]! };
+    const approach = action.kind === 'carjack' && this.jacks.get(action.actor)?.approach;
+    if (approach) {
+      // The thief leans inside the cabin. The outside approach still starts where they took hold of this car.
+      vehiclePoint(state, approach, out);
+      start.x = out[0]!; start.y = out[1]!; start.z = out[2]!;
+    }
     if (action.kind === 'exit') {
       vehiclePoint(state, [seat.anchor[0], 0, seat.anchor[2]], out);
       const floor = supported({ x: out[0]!, y: out[1]!, z: out[2]! });

@@ -5,7 +5,7 @@ import "./fields-load.ts";
 import type { SessionFields } from "./fields-load.ts";
 import { CUE_DEAD, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HAUL, JACK_WIND, JACKED_OUT, reactFrames, reactStart, seatMoveOf } from "../../shared/anim/reactions.ts";
-import { atDoor, IMPALE_SLOT } from "../../shared/sim/seats.ts";
+import { atDoor, IMPALE_SLOT, seatIndexOf } from "../../shared/sim/seats.ts";
 // One client's connection, with no DOM, clock or socket. The shell or a test supplies a Connection and calls update().
 // It runs ahead of the server so input T arrives before tick T, and steers its tick clock to keep the reported margin small and positive.
 
@@ -643,9 +643,17 @@ export class ClientSession {
   ownHandle = 0;
   ownStride = 0;
   private ownEmote = 0;
+  private riderReact = 0;
+  /** The word on the driver whose seat the survivor is pulling at. */
+  heldDriverReact = 0;
   ownKind = 0;
   /** Index of the entity its inputs drive in place of its own body, or -1. */
   driving = -1;
+
+  /** At the wheel the predicted body is the vehicle and the survivor is in the view. */
+  get survivorReact(): number {
+    return this.driving < 0 ? this.own.react : this.riderReact;
+  }
 
   /** Species of the predicted body: the survivor's own, or its mount's. */
   get bodyKind(): number {
@@ -2820,6 +2828,22 @@ export class ClientSession {
     this.needFull = false;
     this.sessionState = state;
     this.driving = driving;
+    this.riderReact = 0;
+    this.heldDriverReact = 0;
+    if (driving >= 0) {
+      const id = handleIndex(this.ownHandle);
+      for (let i = 0; i < drawn.count && drawn.id[i]! <= id; i++) {
+        if (drawn.id[i] === id && makeHandle(id, drawn.gen[i]!) === this.ownHandle) this.riderReact = drawn.react[i]!;
+      }
+    } else if (seatMoveOf(sb.react) === JACK_WIND && atDoor(sb.seatSlot)) {
+      const seat = seatIndexOf(sb.seatSlot) + 1;
+      for (let i = 0; i < drawn.count; i++) {
+        if (drawn.seat[i] === sb.seat && drawn.seatGen[i] === sb.seatGen && drawn.seatSlot[i] === seat) {
+          this.heldDriverReact = drawn.react[i]!;
+          break;
+        }
+      }
+    }
     this.treeDriver = 0;
     for (let i = 0; i < next.count; i++) if (next.id[i] === driving) { this.treeDriver = makeHandle(driving, next.gen[i]!); break; }
     this.stats.snapshots++;

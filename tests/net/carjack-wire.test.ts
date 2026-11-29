@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { SNAP_BODIES } from "../../client/core/net-tap.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
-import { JACKED_OUT, JACK_HAUL, JACK_HELD, JACK_WIND, packSeatMove, seatMoveOf } from "../../shared/anim/reactions.ts";
+import { JACKED_OUT, JACK_HAUL, JACK_HELD, JACK_WIND, heldRecoilOf, jackFraction, packJackHeld, packSeatMove, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { RESULT_OK, S_SNAPSHOT } from "../../shared/net/protocol.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { EntityView, SentView, readViewDelta, writeViewDelta } from "../../shared/net/view.ts";
@@ -111,6 +111,19 @@ test("a missed swap still delivers both links, the door and any changed gear", (
   expect(seen.react[0]).toBe(word);
   expect(next.bytes.length).toBeLessThan(26);
   expect(read(packet(next.sent, 4, 0xff234567), seen).react[0]).toBe(0);
+  const start = 250;
+  for (const ticks of [29, 126, 127, 300]) {
+    const hold = packJackHeld(start, ticks, .75);
+    const heard = read(packet(next.sent, start, 0xff234567, hold), seen).react[0]!;
+    expect(heard).toBe(hold);
+    expect(heldRecoilOf(heard)).toBe(.75);
+    expect(jackFraction(heard, start + 15)).toBe(15 / ticks);
+    if (ticks <= 126) continue;
+    const held = packJackHeld(start + 126, ticks, 1, true);
+    const late = read(packet(next.sent, start + ticks - 1, 0xff234567, held), seen).react[0]!;
+    expect(late).toBe(held);
+    expect(jackFraction(packSeatMove(JACK_WIND, start + 126, 0), start + ticks - 1, late)).toBe((ticks - 1) / ticks);
+  }
   ents.setGear(rider, [2, 3, 4, 5, 6, 7]); ents.setSeat(rider, -1);
   const last = read(packet(first.sent, 5, 0), known);
   expect([last.team[0], last.seat[0], Array.from(last.gear[0]!), last.vehicleDoors[1]])

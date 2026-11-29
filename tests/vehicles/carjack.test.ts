@@ -3,6 +3,7 @@ import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, REACT_FALL, REA
 import { DOOR_SLOT } from "../../shared/sim/seats.ts";
 import { FALL_UNITS_MOST } from "../../server/falls.ts";
 import { seatWords } from "../../client/core/seat-notice.ts";
+import { ACTION_NONE, ACTION_PULL, ACTION_PULLED, fillAction } from "../../client/core/hud/action.ts";
 import type { Client } from "../../server/game.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { ZONE_TORSO } from "../../shared/anim/human.ts";
@@ -52,6 +53,34 @@ function pressE(h: Harness, player: number): void {
   h.run(100);
 }
 
+test("the thief's bar fills and the driver's warning drains over a long pull", () => {
+  const { h, ada, bea, car, pull } = parked();
+  try {
+    const bar = { actionKind: ACTION_NONE, actionFraction: 0, ammo: "" };
+    fillAction(bar, ada, h.reg);
+    expect(bar.actionKind).toBe(ACTION_NONE);
+    fillAction(bar, bea, h.reg);
+    expect(bar.actionKind).toBe(ACTION_NONE);
+    expect(h.host.setSetting("CarjackSeconds", "10")).toBe("");
+    const action = pull(), length = action.dueAt - action.startedAt;
+    for (const milliseconds of [800, 4300, 3900]) {
+      h.run(milliseconds);
+      expect(ada.driving).toBe(car);
+      fillAction(bar, ada, h.reg);
+      expect(bar.actionKind).toBe(ACTION_PULLED);
+      expect(bar.actionFraction).toBeCloseTo(1 - (ada.renderClock - action.startedAt) / length, 5);
+      fillAction(bar, bea, h.reg);
+      expect(bar.actionKind).toBe(ACTION_PULL);
+      expect(bar.actionFraction).toBeCloseTo((bea.renderClock - action.startedAt) / length, 5);
+    }
+    h.run(1200);
+    for (const s of [ada, bea]) {
+      fillAction(bar, s, h.reg);
+      expect(bar.actionKind).toBe(ACTION_NONE);
+    }
+  } finally { h.host.shutdown(); }
+});
+
 test("the driver keeps the wheel through the pull and the thief takes it after the haul", () => {
   const { h, ada, bea, driver, thief, car, ents, urban, pull } = parked();
   try {
@@ -80,6 +109,24 @@ test("the driver keeps the wheel through the pull and the thief takes it after t
     expect([thief.drive, urban.occupancy.control(ents.pid[car]!)?.actor]).toEqual([-1, 0]);
     h.server.tick();
     expect([thief.drive, ents.react[thief.ent]]).toEqual([car, 0]);
+  } finally { h.host.shutdown(); }
+});
+
+test("a body entering the outside approach stops the pull at commit", () => {
+  const { h, driver, thief, car, ents, urban, pull } = parked();
+  try {
+    const bystander = h.join("Cyd");
+    h.run(400);
+    door(h, thief, car);
+    const x = ents.x[thief.ent]!, y = ents.y[thief.ent]!, z = ents.z[thief.ent]! + 1.2;
+    ents.setPosition(thief.ent, x, y, z);
+    const action = pull();
+    while (h.world.tick < action.dueAt - 1) h.server.tick();
+    ents.setPosition(h.client(bystander)!.ent, x, y, z - .1);
+    h.server.tick();
+    expect(urban.occupancy.pending(thief.pid)).toBeNull();
+    expect(ents.seatSlot[thief.ent]).toBe(0);
+    expect(driver.drive).toBe(car);
   } finally { h.host.shutdown(); }
 });
 

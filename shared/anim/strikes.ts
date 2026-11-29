@@ -64,7 +64,7 @@ export const S_ROLL = 12;
 export const S_CURL = 13;
 export const S_EYE = 14;
 const S_EYE_HAFT = 17;
-const S_BEND = 20;
+export const S_BEND = 20;
 const ARM = 21;
 export const S_RIGHT = 0;
 export const S_LEFT = ARM;
@@ -111,7 +111,7 @@ const ARM_REST: Readonly<Record<Side, ArmKey>> = {
   [1]: { at: [0.27, 0.95, 0.03], pole: [0.5, -0.3, -1], haft: [0, 0.6, 0.8], edge: [0, -0.1, 0.1], roll: 20, curl: 0.3 },
 };
 
-function compile(id: string, grip: number, keys: readonly Key[]): Move {
+export function compile(id: string, grip: number, keys: readonly Key[]): Move {
   const n = keys.length;
   const times = new Float64Array(n);
   const rows = new Float64Array(n * SAMPLE);

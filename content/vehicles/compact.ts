@@ -19,8 +19,8 @@ export const COMPACT_VEHICLE: WheelVehicleDefinition = {
     { id: "passenger", anchor: [-0.42, 0.59, 0.12], entry: [-1.25, 0, 0.12], door: 1 },
   ]),
   doors: [
-    { bone: "door_left", axis: [0, 1, 0], open: -1.1, openTicks: 6, closeTicks: 10 },
-    { bone: "door_right", axis: [0, 1, 0], open: 1.1, openTicks: 6, closeTicks: 10 },
+    { bone: "door_left", hinge: COMPACT_ART.anchors.door_left, axis: [0, 1, 0], open: -1.1, openTicks: 6, closeTicks: 10 },
+    { bone: "door_right", hinge: COMPACT_ART.anchors.door_right, axis: [0, 1, 0], open: 1.1, openTicks: 6, closeTicks: 10 },
   ],
   wheels: [
     { bone: "wheel_front_left", steers: true }, { bone: "wheel_front_right", steers: true },

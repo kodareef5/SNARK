@@ -1433,6 +1433,7 @@ export class Scene {
       for (let k = 0; k < n; k++) this.addRemote(remote, from[k]!, place, k, this.bodyRigid[k] !== 0, false, this.bodyRank[k]!);
     }
     if (own && ch.has(own.kind)) {
+      ch.ownCamera = cam;
       ch.eye.pitch = cam.pitch;
       ch.eye.half = cam.fovY / 2;
       ch.eye.aspect = cam.aspect;

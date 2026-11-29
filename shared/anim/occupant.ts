@@ -8,12 +8,12 @@ import type { PackMesh, PackRig } from "../pack/pack.ts";
 import type { CollisionWorld } from "../world/collide.ts";
 import { castWorld, HIT_NONE, rayHit } from "../world/ray.ts";
 import { blendPose, Pose } from "./clip.ts";
-import { B_HEAD, B_NECK, B_SPINE, HUMAN, HUMAN_BONES, SOCKET_EYE } from "./human.ts";
+import { B_HAND_L, B_HAND_R, B_HEAD, B_NECK, B_SPINE, HUMAN, HUMAN_BONES, SOCKET_EYE } from "./human.ts";
 import { createMountMotion, mountOrigin, mountPose, type MountMotionProfile } from "./mount.ts";
 import { AnimState, humanPose, PITCH_STEPS, type HumanAnim } from "./pose.ts";
 import { fitRiderControls } from "./rider-controls.ts";
-import { JACK_WIND, reactAge, seatMoveOf } from "./reactions.ts";
-import { seatApproach, seatMovePlace, seatMovePose } from "./seat-move.ts";
+import { JACK_HAUL, JACK_WIND, reactAge, seatMoveOf } from "./reactions.ts";
+import { jackHeadDrop, jackStyle, seatApproach, fitSeatMove, seatMovePhase, seatMovePlace, seatMovePose } from "./seat-move.ts";
 import { fitSeatControls } from "./seat-controls.ts";
 import { fitSeated, passengerRest, seatFit } from "./seat-fit.ts";
 import { SEAT_DROP, SEAT_FLOATS } from "./seat.ts";
@@ -35,7 +35,7 @@ export interface OccupantSeat extends VehicleFrame {
 
 const motion = createMountMotion(), state = new AnimState();
 const rotation = new Float64Array(4), turn = new Float64Array(4), direction = new Float64Array(3), sunk = new Float64Array(3);
-const doorPose = new Pose(HUMAN_BONES), startingPose = new Pose(HUMAN_BONES), movingHips = new Float64Array(3);
+const doorPose = new Pose(HUMAN_BONES), startingPose = new Pose(HUMAN_BONES), movingHips = new Float64Array(3), wheel = new Float64Array(6);
 
 export function createOccupantSeat(): OccupantSeat {
   return { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, driver: false, steer: 0, steering: 0 };
@@ -62,7 +62,9 @@ export function occupantSeat(def: VehicleDefinition, seat: Seat, carrier: Vehicl
 export function poseSeated(anim: HumanAnim, st: AnimState, tick: number, seat: OccupantSeat, rest: Float32Array, scale: Float32Array | null,
   pose: Pose, solved: Solved, profile: MountMotionProfile = motion, perturb?: (pose: Pose, solved: Solved) => void, standard: Float32Array = rest): number {
   const move = seatMoveOf(st.react), def = seat.definition;
-  const weight = move && def && seat.vehicle ? seatMovePose(profile, def, st.react, tick, doorPose) : 0;
+  const door = move && def && seat.vehicle && jackStyle(seat.vehicle, def) ? seat.vehicle.doors[def.door!] : undefined;
+  const t = door ? seatMovePhase(st.react, tick, door.openTicks) : 0;
+  const weight = door ? seatMovePose(def!, st.react, tick, t, doorPose) : 0;
   if (seat.definition?.room && !seat.driver) rest = passengerRest(rest, standard);
   let drop = 0;
   if (weight < 1) {
@@ -72,6 +74,13 @@ export function poseSeated(anim: HumanAnim, st: AnimState, tick: number, seat: O
     if (!def) return 0;
     drop = fitSeated(pose, solved, rest, scale, def, standard);
     fitSeatControls(pose, solved, rest, scale, def, seat.steering ?? 0, drop, seatFit.side, seatFit.ahead);
+    if (move === JACK_HAUL && weight > 0) {
+      for (const [at, wrist] of [[0, B_HAND_L], [3, B_HAND_R]] as const) {
+        wheel[at] = def.anchor[0] + seatFit.side + solved.pos[wrist * 3]! - solved.pos[0]!;
+        wheel[at + 1] = def.anchor[1] - drop + solved.pos[wrist * 3 + 1]! - solved.pos[1]!;
+        wheel[at + 2] = def.anchor[2] + seatFit.ahead + solved.pos[wrist * 3 + 2]! - solved.pos[2]!;
+      }
+    }
   }
   if (weight > 0 && seat.vehicle && def) {
     seatMovePlace(seat.vehicle, def, st.react, tick, movingHips, seat);
@@ -93,6 +102,11 @@ export function poseSeated(anim: HumanAnim, st: AnimState, tick: number, seat: O
     seatFit.side = seatFit.side * (1 - weight) + movingHips[0]! - def.anchor[0];
     seatFit.ahead = seatFit.ahead * (1 - weight) + movingHips[2]! - def.anchor[2];
     drop = drop * (1 - weight) - (movingHips[1]! - def.anchor[1]);
+    drop = jackHeadDrop(seat.vehicle, def, move, t, solved, scale, drop, seatFit.side, seatFit.ahead);
+    movingHips[0] = def.anchor[0] + seatFit.side;
+    movingHips[1] = def.anchor[1] - drop;
+    movingHips[2] = def.anchor[2] + seatFit.ahead;
+    fitSeatMove(seat.vehicle, def, seat, st.react, tick, t, movingHips, wheel, pose, solved, rest, scale);
   }
   return drop;
 }

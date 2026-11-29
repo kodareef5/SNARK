@@ -5,6 +5,7 @@
 // is kept here.
 
 import { AnimState } from "../../../shared/anim/pose.ts";
+import { JACKED_OUT, JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import { SESSION_ALIVE } from "../../../shared/net/protocol.ts";
 import { stanceEye } from "../../../shared/sim/character.ts";
 import { GEAR_COUNT, WORN_LENGTH } from "../../../shared/sim/entities.ts";
@@ -40,6 +41,7 @@ export class Director implements FramePart {
   readonly mountCamera = new MountCameraPivot();
   readonly cockpit = new CockpitLook();
   private helicopterViewHost = -1;
+  private jackCab = -1;
   private airId = 0;
   private savedYaw = 0;
   private savedPitch = 0;
@@ -187,7 +189,13 @@ export class Director implements FramePart {
     f.cockpitFrame = cockpitFrame;
     const helicopterHost = (rotor || boat) && session.driving >= 0 ? session.driving : passengerCockpit ? session.own.seat - 1 : -1;
     this.cockpitLook(f, helicopterHost, cockpitFrame);
-    const chase = (f.chase = passenger && session.thirdPerson && (!passengerCockpit || view.thirdPerson));
+    const moveKind = seatMoveOf(session.survivorReact);
+    const thief = moveKind === JACK_WIND || moveKind === JACK_HAUL;
+    if (thief && passenger) this.jackCab = session.own.seat - 1;
+    else if (session.driving !== this.jackCab) this.jackCab = -1;
+    const driver = moveKind === JACK_HELD || moveKind === JACKED_OUT || moveKind === JACK_FREE;
+    if (driver && (f.fromEye || !f.settings.thirdPerson)) view.thirdPerson = false;
+    const chase = (f.chase = passenger && session.thirdPerson && (thief || driver || passengerCockpit ? view.thirdPerson : true));
     // The orbit goes round the body, its mount or the host of a passenger's chase view (-1 for none). A driver's chase
     // camera and a cockpit look round freely already. A new subject is a view the game forces: the orbit gives way at
     // once, and the camera eases from where it was as between any two views. The rule turning off, or death, eases it out.
@@ -216,7 +224,7 @@ export class Director implements FramePart {
     this.gliderOpen = gliderOpen;
     if (!session.thirdPerson) view.thirdPerson = false;
     // A session without a living body looks from the eye.
-    f.third = view.thirdPerson || (alive && !!car && !rotor && !boat);
+    f.third = view.thirdPerson || (alive && !!car && !rotor && !boat && session.driving !== this.jackCab && !driver);
     if (!alive) view.thirdPerson = false;
     else if (session.driving >= 0 && !car) view.thirdPerson = true;
     f.orbiting = this.orbit.inUse;

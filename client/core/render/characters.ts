@@ -1,6 +1,6 @@
 import { skateDeckRotation } from "../../../shared/anim/skate.ts";
 import { caughtStrikeTick } from "./strike-contact.ts";
-import { ownArms, PunchGuard } from "./own-arms.ts";
+import { ownArms, ownSeatArms, PunchGuard } from "./own-arms.ts";
 import { ImpactSprings } from "./impact-springs.ts";
 import { jetPoseOf, jetRig, type JetPose, type JetRig } from "./jet-bones.ts";
 import { askJet, JET_CODE, type JetPartsCode } from "../jet-load.ts";
@@ -526,6 +526,8 @@ export class Characters {
   fresh = 0;
   /** The camera's pitch and half the height of its view, in radians, which the scene sets for the viewer's body (eyeRoom). */
   readonly eye = { pitch: 0, half: 35 * Math.PI / 180, aspect: 16 / 9, strikeAt: -Infinity };
+  ownCamera?: Camera;
+  private readonly seatArmRest = new Solved(HUMAN_BONES);
   /** The viewer's own origin under its eye, metres, as its body is posed. */
   private eyeDrop = 0;
   /** Which of a vehicle's `hides` bones to hide, bit by bit, for the entity with this id; null hides none. */
@@ -2441,6 +2443,13 @@ export class Characters {
       } else if (vehicleSeat) {
         vehicleRotation(vehicleSeat, this.rotation);
         seatOrigin(solved, vehicleSeat, g.seatDrop, this.rotation, this.origin, set.rest, g.seatSide, g.seatAhead);
+        if (own && headless && this.ownCamera && vehicleSeat.definition && seatMoveOf(st.react)) {
+          if (scales) solve(HUMAN, REST_POSE, this.seatArmRest, set.rest, scales);
+          const side = vehicleSeat.definition.entry[0] >= 0 ? 1 : -1;
+          const door = vehicleSeat.vehicle?.doors[vehicleSeat.definition.door ?? -1];
+          if (door && ownSeatArms(this.pose, st.react, tick, side, door.openTicks, this.ownCamera, this.rotation, this.origin, scales ? this.seatArmRest.pos : set.rest))
+            solve(HUMAN, this.pose, solved, set.rest, scales);
+        }
         orientSolved(solved, this.rotation, this.mounted);
         x = this.origin[0]!; y = this.origin[1]!; z = this.origin[2]!; yaw = 0;
         writeBones(p.bones, first * BONE_FLOATS, this.mounted, set.rest, scales, x, y, z, 0);

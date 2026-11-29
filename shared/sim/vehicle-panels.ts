@@ -18,6 +18,22 @@ export function blendDoors(before: number, after: number, share: number): number
   return packed >>> 0;
 }
 
+const doorMasks = new WeakMap<VehicleDefinition, Uint16Array>();
+
+export function missingDoor(def: VehicleDefinition, door: number, missing: number): boolean {
+  if (!missing) return false;
+  let bits = doorMasks.get(def);
+  if (!bits) {
+    const panels = def.breakablePanels ?? [];
+    bits = Uint16Array.from(def.doors, d => {
+      const index = panels.findIndex(panel => panel.bone === d.bone);
+      return index < 0 ? 0 : 1 << index;
+    });
+    doorMasks.set(def, bits);
+  }
+  return (bits[door]! & missing) !== 0;
+}
+
 const boxes = new WeakMap<VehicleDefinition, Float64Array>();
 
 /** The panels' closed bounds, then bounds which include each door's full travel. */

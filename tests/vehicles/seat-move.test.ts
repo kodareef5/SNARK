@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 import { NO_CLIPS, Pose } from "../../shared/anim/clip.ts";
-import { HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
-import { createOccupantSeat, OccupantBody, occupantSeat } from "../../shared/anim/occupant.ts";
+import { B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_HEAD, B_LOWER_LEG_L, B_LOWER_LEG_R, B_TOE_L, B_TOE_R, B_UPPER_LEG_L, B_UPPER_LEG_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { createOccupantSeat, OccupantBody, occupantSeat, seatBody } from "../../shared/anim/occupant.ts";
 import { AnimState, HumanAnim, humanPose } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, packSeatMove } from "../../shared/anim/reactions.ts";
-import { doorStand, seatRecoil, seatMovePlace } from "../../shared/anim/seat-move.ts";
-import { Solved, solve } from "../../shared/anim/skeleton.ts";
+import { doorHandle, doorStand, jackStyle, seatRecoil, seatMovePlace } from "../../shared/anim/seat-move.ts";
+import { boneToModel, Solved, solve } from "../../shared/anim/skeleton.ts";
 import { atDoor, DOOR_SLOT, seatIndexOf, type Seat } from "../../shared/sim/seats.ts";
+import { HEAD_MARGIN, headClearance, seatFit } from "../../shared/anim/seat-fit.ts";
+import { validateVehicleDefinition } from "../../shared/sim/vehicle.ts";
 import { vehiclePoint } from "../../shared/sim/vehicle-frame.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
@@ -55,8 +57,7 @@ test("the pull's joints meet at each change of move on either side", () => {
   const out = packSeatMove(JACKED_OUT, 280, 9), haul = packSeatMove(JACK_HAUL, 280, 22);
   const free = packSeatMove(JACK_FREE, 253, 8, seatRecoil(held, 253)), again = packSeatMove(JACK_HELD, 256, 30, seatRecoil(free, 256));
   for (const side of [1, -1]) {
-    const seat: Seat = { ...driver, entry: [side * Math.abs(driver.entry[0]), driver.entry[1], driver.entry[2]],
-      anchor: [side * Math.abs(driver.anchor[0]), driver.anchor[1], driver.anchor[2]] };
+    const seat = driverOn(side);
     const yaw = carrier.yaw + side * 1.9;
     expect(largestStep(standing(seat, .5, -.25, yaw), joints(seat, wind, 250, yaw))).toBeLessThan(.06);
     expect(largestStep(joints(seat, 0, 249), joints(seat, held, 250))).toBeLessThan(.06);
@@ -82,4 +83,177 @@ test("a long pull holds its last grab across the clock wrap", () => {
 test("a car door names its seat and leaves the impale slot free", () => {
   expect([1, 16, DOOR_SLOT, DOOR_SLOT + 15, 0, 17, 255].map(seatIndexOf)).toEqual([0, 15, 0, 15, -1, -1, -1]);
   expect([1, 16, DOOR_SLOT, DOOR_SLOT + 15, 255].map(atDoor)).toEqual([false, false, true, true, false]);
+});
+
+function driverOn(side: number): Seat {
+  const seat = compact.seats.find(s => s.entry[0] * side > 0)!;
+  return { ...seat, driver: true };
+}
+
+const levelCar = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
+function at(seat: Seat, word: number, tick: number) {
+  const mount = createOccupantSeat(), st = new AnimState();
+  occupantSeat(compact, seat, levelCar, 0, mount);
+  st.react = word;
+  body.vehicle(anim, st, tick, mount, HUMAN.rest);
+}
+
+function touch(bone: number, x = 0, y = 0, z = 0): number[] {
+  const p = [0, 0, 0];
+  boneToModel(body.solved, bone, x, y, z, p);
+  return p.map((value, axis) => value + body.frame[axis]!);
+}
+
+function distance(a: number[], b: number[]): number {
+  return Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+}
+
+test("the near hand catches the swinging door and both hands take the driver", () => {
+  const wind = packSeatMove(JACK_WIND, 0, 30), held = packSeatMove(JACK_HELD, 0, 30);
+  const haul = packSeatMove(JACK_HAUL, 30, 22), out = packSeatMove(JACKED_OUT, 30, 9);
+  const left: number[][] = [];
+  for (const side of [1, -1]) {
+    const seat = driverOn(side), near = side > 0 ? B_HAND_L : B_HAND_R, far = side > 0 ? B_HAND_R : B_HAND_L;
+    for (const tick of [4, 5, 6, 8, 9]) {
+      at(seat, wind, tick);
+      const handle = [0, 0, 0];
+      doorHandle(compact, seat, tick / compact.doors[seat.door!]!.openTicks, handle);
+      expect(distance(touch(near), handle)).toBeLessThan(.03);
+    }
+    for (const tick of [24, 27, 29, 30, 32, 34]) {
+      at(seat, tick < 30 ? held : out, tick);
+      const chest = touch(B_UPPER_CHEST, side * .06, .015, .065);
+      const sleeve = touch(side > 0 ? B_UPPER_ARM_L : B_UPPER_ARM_R, side * .033, -.035, .018);
+      at(seat, tick < 30 ? wind : haul, tick);
+      for (const [hand, target] of [[near, chest], [far, sleeve]] as const) {
+        const p = touch(hand);
+        expect(distance(p, target)).toBeLessThan(.05);
+        if (side > 0) left.push(p);
+        else expect(distance([-p[0]!, p[1]!, p[2]!], left.shift()!)).toBeLessThan(.005);
+      }
+    }
+  }
+});
+
+test("a slow pull catches the handle while the door is still opening", () => {
+  const wind = packSeatMove(JACK_WIND, 250, 300);
+  const handle = [0, 0, 0], open = compact.doors[driver.door!]!.openTicks;
+  for (const age of [open - 1, open, open + 2]) {
+    at(driver, wind, 250 + age);
+    doorHandle(compact, driver, age / open, handle);
+    expect(distance(touch(B_HAND_L), handle)).toBeLessThan(.03);
+  }
+});
+
+test("the head clears the roof and the haul returns exactly to the fitted seat", () => {
+  const haul = packSeatMove(JACK_HAUL, 30, 22);
+  for (const side of [1,-1]) {
+    const seat = driverOn(side);
+    for (let tick = 30; tick <= 51; tick++) {
+      at(seat, haul, tick);
+      const drop = seat.anchor[1] - body.anchor[1]!;
+      expect(headClearance(body.solved, null, seat.room!, drop, seatFit.side, seatFit.ahead)).toBeGreaterThan(HEAD_MARGIN - .00001);
+    }
+    const placed = body.frame.slice(), last = body.pose.rot.slice(), joints = body.solved.pos.slice();
+    at(seat, 0, 52);
+    expect(body.frame).toEqual(placed);
+    expect(body.pose.rot).toEqual(last);
+    expect(body.solved.pos).toEqual(joints);
+  }
+});
+
+test("the driver leads with the hips and ducks clear of the rail on either side", () => {
+  const held = packSeatMove(JACK_HELD, 0, 30), out = packSeatMove(JACKED_OUT, 30, 9);
+  for (const side of [1, -1]) {
+    const seat = driverOn(side), room = seat.room!;
+    const clearance = () => headClearance(body.solved, null, room, seat.anchor[1] - body.anchor[1]!, seatFit.side, seatFit.ahead);
+    for (const t of [0, 2, 4, 6, 8, 29]) {
+      at(seat, held, t);
+      expect(clearance()).toBeGreaterThan(HEAD_MARGIN - .00001);
+    }
+    let lastInside = -1;
+    for (let t = 0; t <= 8; t += .25) {
+      at(seat, out, 30 + t);
+      const edges = [HUMAN.capA, HUMAN.capB].map(cap => {
+        const i = B_HEAD * 3;
+        return side * touch(B_HEAD, cap[i]!, cap[i + 1]!, cap[i + 2]!)[0]! - HUMAN.capR[B_HEAD]!;
+      });
+      if (Math.min(...edges) <= compact.spec.halfWidth) {
+        expect(clearance()).toBeGreaterThan(HEAD_MARGIN - .00001);
+        lastInside = t;
+      }
+      if (t === 4) expect(side * (body.anchor[0]! - touch(B_HEAD)[0]!)).toBeGreaterThan(.20);
+    }
+    expect(lastInside).toBeGreaterThanOrEqual(6);
+    expect(lastInside).toBeLessThan(8);
+    expect(body.anchor[1]).toBeCloseTo(seatMovePlace(compact, seat, out, 38)[1]!, 5);
+    expect(clearance()).toBeLessThan(0);
+  }
+});
+
+test("the thief braces on the pavement while the other foot steps over the sill", () => {
+  const haul = packSeatMove(JACK_HAUL, 30, 22);
+  for (const side of [1, -1]) {
+    const seat = driverOn(side), lead = side > 0 ? B_TOE_L : B_TOE_R, back = side > 0 ? B_TOE_R : B_TOE_L;
+    for (const length of [6, 30]) {
+      const wind = packSeatMove(JACK_WIND, 0, length, side * .25, -.125);
+      for (const t of [0, .10, .20, .32, .48, .66, .82, 1]) {
+        at(seat, wind, t * (length - 1));
+        expect(Math.min(touch(lead)[1]!, touch(back)[1]!)).toBeGreaterThanOrEqual(0);
+      }
+    }
+    at(seat, haul, 30);
+    const planted = touch(back);
+    for (let t = 0; t <= 9; t++) {
+      at(seat, haul, 30 + t);
+      expect(touch(lead)[1]).toBeGreaterThanOrEqual(0);
+      const toe = touch(back);
+      expect(toe[1]).toBeGreaterThanOrEqual(0);
+      expect(toe[1]).toBeLessThan(.025);
+      expect(distance(toe, planted)).toBeLessThan(.02);
+    }
+    at(seat, haul, 34);
+    expect(touch(lead)[1]).toBeGreaterThan(.075);
+    at(seat, haul, 42);
+    expect(touch(lead)[1]).toBeGreaterThan(.35);
+  }
+});
+
+test("a thigh and shin stretched by the survivor's look bend to clear the pavement", () => {
+  const mount = createOccupantSeat(), st = new AnimState(), drawn = new Solved(HUMAN_BONES);
+  const pose = new Pose(HUMAN_BONES), rotation = new Float64Array(4), origin = new Float64Array(3);
+  const scale = new Float32Array(HUMAN_BONES * 3).fill(1);
+  for (const bone of [B_UPPER_LEG_L, B_UPPER_LEG_R, B_LOWER_LEG_L, B_LOWER_LEG_R, B_FOOT_L, B_FOOT_R]) scale[bone * 3 + 1] = 1.12;
+  occupantSeat(compact, driver, levelCar, 0, mount);
+  st.react = packSeatMove(JACK_HAUL, 0, 22);
+  for (const tick of [0, 3, 6, 9]) {
+    seatBody(anim, st, tick, mount, HUMAN.rest, scale, pose, drawn, rotation, origin);
+    for (const toe of [B_TOE_L, B_TOE_R]) expect(origin[1]! + drawn.pos[toe * 3 + 1]!).toBeGreaterThanOrEqual(0);
+  }
+});
+
+test("the drawn pull and the shot use the same solved joints and origin", () => {
+  const mount = createOccupantSeat(), st = new AnimState(), drawn = new Solved(HUMAN_BONES);
+  const pose = new Pose(HUMAN_BONES), rotation = new Float64Array(4), origin = new Float64Array(3);
+  occupantSeat(compact, driver, carrier, 1.2, mount);
+  for (const [word, tick] of [[packSeatMove(JACK_WIND, 4, 30), 19.5], [packSeatMove(JACK_HAUL, 34, 22), 46.25]]) {
+    st.react = word!;
+    body.vehicle(anim, st, tick!, mount, HUMAN.rest);
+    seatBody(anim, st, tick!, mount, HUMAN.rest, null, pose, drawn, rotation, origin);
+    expect(drawn.pos).toEqual(body.solved.pos);
+    expect(origin).toEqual(body.frame.slice(0, 3));
+  }
+});
+
+test("a low swinging door takes the pull and its closed handle comes from content", () => {
+  const door = { ...compact.doors[0]!, handle: [.88,.89,.08] as const };
+  const def = { ...compact, doors: [door, compact.doors[1]!] };
+  expect(jackStyle(def, driver)).toBe(true);
+  expect(jackStyle(def, compact.seats[1]!)).toBe(false);
+  expect(jackStyle(def, { ...driver, anchor: [0,1,0] })).toBe(false);
+  expect(jackStyle(def, { ...driver, door: undefined })).toBe(false);
+  const at = [0,0,0];
+  doorHandle(def, driver, 0, at);
+  expect(distance(at, [...door.handle])).toBeLessThan(.00001);
+  expect(() => validateVehicleDefinition({ ...def, doors: [{ ...door, handle: [Infinity,0,0] }] })).toThrow("invalid vehicle door");
 });

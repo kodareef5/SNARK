@@ -5,25 +5,9 @@ import type { EntityRecord } from "./records.ts";
 const PANEL_DAMAGE = 0x70616e;
 const HINGE_STRENGTH = 60;
 
-const doorMasks = new WeakMap<VehicleDefinition, Uint16Array>();
-
 export function savedPanels(record: EntityRecord): number {
   const bytes = record.extra.get(PANEL_DAMAGE);
   return bytes ? bytes[0]! | (bytes[1]! << 8) : 0;
-}
-
-export function missingDoor(def: VehicleDefinition, door: number, missing: number): boolean {
-  if (!missing) return false;
-  let bits = doorMasks.get(def);
-  if (!bits) {
-    const panels = def.breakablePanels ?? [];
-    bits = Uint16Array.from(def.doors, d => {
-      const index = panels.findIndex(panel => panel.bone === d.bone);
-      return index < 0 ? 0 : 1 << index;
-    });
-    doorMasks.set(def, bits);
-  }
-  return (bits[door]! & missing) !== 0;
 }
 
 export function damagePanel(record: EntityRecord, def: VehicleDefinition, index: number, points: number): number {

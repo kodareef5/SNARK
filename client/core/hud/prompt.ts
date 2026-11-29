@@ -3,6 +3,7 @@
 import { fitText, lineHeight } from "../ui/nodes.ts";
 import { usePrompt } from "../ui/use-prompt.ts";
 import { S_PROMPT } from "../ui/style.ts";
+import { ACTION_PULL, ACTION_PULLED } from "./action.ts";
 import { band, type HudWidget } from "./widget.ts";
 
 export const KEY_PROMPT = 33;
@@ -22,7 +23,7 @@ export const PROMPT: HudWidget<PromptModel> = {
   },
   build(f, m, at) {
     const { W, H, touch } = at;
-    if (!m.crosshair) return;
+    if (!m.crosshair && m.actionKind !== ACTION_PULL && m.actionKind !== ACTION_PULLED) return;
     // The helm panel already carries the exit control; repeating it over the centre overlaps portrait instruments.
     const exitInPanel = m.vehicle?.active && (m.vehicle.boat || m.vehicle.board && !touch) && m.prompt === "E  exit vehicle";
     if (!m.prompt || exitInPanel) return;

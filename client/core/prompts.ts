@@ -5,7 +5,7 @@
 import { holdIsVehicle, holdWord } from "../../shared/sim/loot.ts";
 import { CMD_STRUCT, RESULT_OK, RESULT_SEARCHED } from "../../shared/net/protocol.ts";
 import { CUE_DEAD, CUE_HELD, CUE_OUT } from "../../shared/anim/pose.ts";
-import { JACK_FREE, JACK_WIND, seatMoveOf } from "../../shared/anim/reactions.ts";
+import { JACK_FREE, JACK_HELD, JACK_WIND, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { isMoored } from "../../content/vehicles/mooring.ts";
 import { FORM_BREACH_A, FORM_OPEN } from "../../shared/content/breaks.ts";
 import type { Registry } from "../../shared/content/registry.ts";
@@ -182,8 +182,10 @@ export class Prompts implements FramePart {
     const menu = f.ui.screen<StructMenu>("structure");
     menu.tick(nowMs);
     this.seatNotice.tick(nowMs);
+    const move = seatMoveOf(session.survivorReact);
+    const pulling = move === JACK_WIND || move === JACK_HELD;
     // With a piece in hand what is built is still aimed at, so it is used, mended and taken down as with an empty hand.
-    const built = alive && !v.active && session.driving < 0 ? this.builtAt(f, world, eyeNow) : ((this.aimed = this.terminalAimed = this.searchAimed = -1), "");
+    const built = alive && !pulling && !v.active && session.driving < 0 ? this.builtAt(f, world, eyeNow) : ((this.aimed = this.terminalAimed = this.searchAimed = -1), "");
     this.search(f);
     if (this.aimed >= 0 && this.useDownAt >= 0 && nowMs - this.useDownAt >= STRUCT_HOLD_MS && !menu.open && f.ui.wantsPointerLock) {
       menu.begin(this.aimed);
@@ -204,6 +206,13 @@ export class Prompts implements FramePart {
       emotes.targetName = r.name[i]!;
     }
     if (emotes.open || f.ui.screen<FieldDock>("dock").page === "gestures") characters.wantEmotes();
+    if (alive && pulling) {
+      this.ridden = null;
+      if (move === JACK_HELD) f.prompt = "Being pulled out: drive off";
+      else if (f.ui.touch) f.prompt = "Pulling the driver out\nE  let go";
+      else f.prompt = `Pulling the driver out   ${f.ui.inputDevice === 1 ? "Y" : "E"}  let go`;
+      return;
+    }
     f.prompt = !alive ? "" : v.active ? v.notice : b?.active ? menu.notice || (b.notice !== "" && built !== "" ? `${b.notice}\n${built}` : b.notice || built) : menu.notice || this.seatNotice.notice || emotes.notice || this.handPrompt(f, world, eyeNow) || whom || built || this.gliderPrompt(f);
   }
 
@@ -423,8 +432,7 @@ export class Prompts implements FramePart {
     const oy = s.own.y + eye;
     const oz = s.own.z;
     this.ridden = null;
-    const move = seatMoveOf(s.own.react);
-    if (move === JACK_WIND) return "E  let go";
+    const move = seatMoveOf(s.survivorReact);
     if (move && move !== JACK_FREE) return "";
     if (s.own.seat > 0 && s.own.seatSlot === IMPALE_SLOT) return "Impaled: held by a Stegosaurus";
     if (s.driving >= 0) {

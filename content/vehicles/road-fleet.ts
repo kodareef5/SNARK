@@ -92,7 +92,7 @@ function roadCar(art: RoadModel, frame: NonNullable<WheelVehicleDefinition["fram
       { id: "passenger", anchor: at.seat_front_passenger, entry: at.approach_right, door: 1 },
       ...(trim.extraSeats ?? []),
     ]),
-    doors: [...COMPACT_VEHICLE.doors, ...(trim.extraDoors ?? [])],
+    doors: [...COMPACT_VEHICLE.doors.map(door => ({ ...door, hinge: pivot(door.bone) })), ...(trim.extraDoors ?? [])],
     ...(trim.breakablePanels ? { breakablePanels: trim.breakablePanels } : {}),
     ...(trim.shotPanels ? { shotPanels: trim.shotPanels } : {}),
     ...(trim.emergencyLights ? { emergencyLights: trim.emergencyLights } : {}),

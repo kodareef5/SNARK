@@ -91,7 +91,7 @@ function driving(d: Director, f: AppFrame): void {
       const anchor = car.seats[slot - 1]!.anchor;
       pointIn(d, at, anchor[0], anchor[1] + .76, anchor[2] + .05);
     }
-    d.view.placeCockpit(cam, spot[0]!, spot[1]!, spot[2]!, at, d.cockpit.yaw, d.cockpit.pitch);
+    d.view.placeCockpit(cam, spot[0]!, spot[1]!, spot[2]!, at, d.cockpit.active ? d.cockpit.yaw : c.yaw - carYaw, d.cockpit.active ? d.cockpit.pitch : c.pitch);
   }
 }
 
@@ -130,6 +130,10 @@ function riding(d: Director, f: AppFrame): void {
 function seated(d: Director, f: AppFrame): void {
   const session = f.session, c = f.controls, cam = f.cam, world = f.world, r = f.remote, reg = f.reg, dt = f.dt, eye = f.eye, spot = d.seatSpot;
   const passengerVehicle = f.passengerVehicle, cockpitFrame = f.cockpitFrame, chase = f.chase, lookYaw = f.lookYaw, lookPitch = f.lookPitch;
+  if (!chase && f.fallen.on) {
+    d.view.place(cam, world, f.fallen.x, f.fallen.y, f.fallen.z, lookYaw, lookPitch, dt);
+    return;
+  }
   let px = f.bx, py = f.by + eye, pz = f.bz, heading = c.yaw, boom: number | undefined, chaseVx = 0, chaseVz = 0;
   if (!chase && passengerVehicle && cockpitFrame) {
     let host = -1;

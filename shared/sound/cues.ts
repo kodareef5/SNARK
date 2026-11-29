@@ -74,7 +74,7 @@ cue("swim", BODIES, "step", "body", "fire", "a stroke while swimming, by the wat
 cue("splash/in/small", BODIES, "hit", "world", "fire", "a body under 0.55 m across falls into water", { falls: ["{owner}/splash/in", "core:body/splash/in/small"] });
 cue("splash/in/large", BODIES, "hit", "world", "fire", "a body 0.55 m across or more falls into water", { falls: ["{owner}/splash/in", "core:body/splash/in/large"] });
 cue("wade", CREATURE, "step", "world", "fire", "a creature's foot comes down in water no deeper than its knee", { falls: ["{owner}/wade", "core:movement/wade"] });
-cue("thump", BODIES, "hit", "body", "built", "a body goes down, knocked out or dead, as its hips meet the ground", { falls: ["{owner}/land@0.9", "core:body/thump/medium"] });
+cue("thump", BODIES, "hit", "body", "built", "a body goes down or a driver is pulled across the sill", { falls: ["{owner}/land@0.9", "core:body/thump/medium"] });
 cue("rustle", BODIES, "step", "body", "waits:polish", "a body moves through a plant node", { falls: ["core:body/rustle/foliage"] });
 
 // ---- Creatures (species/creature). Each species' own first, then a stand-in of its own, then the shared.
@@ -102,7 +102,7 @@ cue("hatch", CREATURE, "vocal", "world", "waits:breeding", "an egg prop goes and
 cue("carried", CREATURE, "vocal", "body", "hook", "CUE_HELD is set", { falls: ["{owner}/startled"] });
 
 // ---- The survivor (species/survivor). Others hear these placed; the player hears their own at the ear.
-cue("voice/{sex}/hurt", SURVIVOR, "vocal", "body", "fire", "EVENT_HURT for the player; others cannot see it (gap)");
+cue("voice/{sex}/hurt", SURVIVOR, "vocal", "body", "fire", "the player takes a hit or a driver is pulled out of a vehicle");
 cue("voice/{sex}/hurt/badly", SURVIVOR, "vocal", "body", "fire", "EVENT_HURT taking a quarter of health or more", { falls: ["core:survivor/voice/{sex}/hurt@0.95"] });
 cue("voice/{sex}/death", SURVIVOR, "vocal", "body", "fire", "the session goes to SESSION_DEAD; others: the body leaves as died");
 cue("voice/{sex}/jump", SURVIVOR, "vocal", "body", "fire", "grounded is lost going up");
@@ -282,7 +282,7 @@ cue("crate/land", "prop", "build", "world", "waits:loot", "a supply crate lands"
 const VEHICLE = "species/vehicle";
 const WAITS_VEHICLES = "waits:vehicles";
 // Every vehicle fires these from its snapshot state (client/core/sound/vehicles.ts).
-const FIRED = new Set(["engine/{revs}", "engine/start", "engine/stop", "vehicle/cabin", "vehicle/wash", "vehicle/wash/water", "vehicle/hull/slow", "vehicle/hull/fast", "vehicle/thruster/boost", "vehicle/thruster/burst", "vehicle/splash", "vehicle/slam"]);
+const FIRED = new Set(["engine/{revs}", "engine/start", "engine/stop", "vehicle/door/open", "vehicle/door/close", "vehicle/cabin", "vehicle/wash", "vehicle/wash/water", "vehicle/hull/slow", "vehicle/hull/fast", "vehicle/thruster/boost", "vehicle/thruster/burst", "vehicle/splash", "vehicle/slam"]);
 const vstatus = (name: string): CueStatus => (FIRED.has(name) ? "fire" : WAITS_VEHICLES);
 const vfalls = (n: string, shared = true): string[] => [`{owner}/${n}`, `{family}/${n}`, ...(shared ? [`core:vehicle/${n}`] : [])];
 cue("engine/{revs}", VEHICLE, "vehicle", "body", vstatus("engine/{revs}"), "a running engine (a rotor, a propeller, an outboard): four layers looped and faded across by rpm, not yet pitched to it", { loop: true, falls: vfalls("engine/{revs}") });

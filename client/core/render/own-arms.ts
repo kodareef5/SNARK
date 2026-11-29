@@ -6,9 +6,13 @@
 
 import { PoseBuilder } from "../../../shared/anim/pose-builder.ts";
 import { blendPose, type Pose } from "../../../shared/anim/clip.ts";
-import { B_FINGERS_L, B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_LEG_L, HUMAN } from "../../../shared/anim/human.ts";
+import { B_FINGERS_L, B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_HAND_L, B_HAND_R, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_LEG_L, HUMAN } from "../../../shared/anim/human.ts";
 import { WIND_TICKS, actElapsed, castShare, castTick, holdsBall, smooth, swingShare, type AnimState } from "../../../shared/anim/pose.ts";
-import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_EYE, S_RIGHT, poseArm, sampleMove, strikeMove, type EyeFrame } from "../../../shared/anim/strikes.ts";
+import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_AT, S_BEND, S_CURL, S_EYE, S_JOIN, S_LEFT, S_POLE, S_RIGHT, S_ROLL, poseArm, sampleMove, strikeMove, type EyeFrame } from "../../../shared/anim/strikes.ts";
+import { JACK_HAUL, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
+import { seatEyeKeys } from "../../../shared/anim/seat-eye.ts";
+import { quatRotate, quatUnrotate } from "../../../shared/math/quat.ts";
+import type { Camera } from "./camera.ts";
 import { JET_FIST, MODE_WALK } from "../../../shared/sim/character.ts";
 import { ACT_EQUIP, ACT_SWING, EQUIP_TICKS, HOLD_HANDS, HOLD_TOOL, SWING_TICKS } from "../../../shared/sim/weapon.ts";
 
@@ -20,6 +24,48 @@ const RIDE_SPEED = 4;
 const builder = new PoseBuilder();
 const sample = new Float64Array(SAMPLE);
 const eye: EyeFrame = { y: 0, ahead: 0, sin: 0, cos: 1, left: 0, up: 0, width: 1, height: 1 };
+const seatSample = new Float64Array(SAMPLE);
+const wrist = new Float64Array(3), screen = new Float32Array(3);
+
+/** The eye keys travel with the camera while the shoulders travel with the car. Origin is camera-relative. */
+export function ownSeatArms(pose: Pose, word: number, tick: number, side: number, openTicks: number, cam: Camera,
+  rotation: Float64Array, origin: Float64Array, rest = HUMAN.rest): boolean {
+  const move = seatEyeKeys(word, tick, openTicks, seatSample);
+  if (!move) return false;
+  const age = reactAge(word, tick), frames = reactFrames(word), haul = seatMoveOf(word) === JACK_HAUL;
+  const share = haul ? smooth((frames - 1 - age) / 4) : frames ? smooth(age / 3) : 1;
+  if (share <= 0) return false;
+  const aperture = Math.tan(cam.fovY / 2) / Math.tan(35 * Math.PI / 180);
+  const width = Math.min(1, aperture * cam.aspect / (16 / 9)), height = Math.min(1, aperture);
+  const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
+  const b = builder.from(pose, rest);
+  for (const which of [-1, 1] as const) {
+    const at = which < 0 ? S_RIGHT : S_LEFT, key = which * side < 0 ? S_RIGHT : S_LEFT;
+    const left = side * seatSample[key + S_EYE]! * width, up = seatSample[key + S_EYE + 1]! * height, ahead = seatSample[key + S_EYE + 2]!;
+    const z = cp * ahead - sp * up;
+    quatUnrotate(rotation, 0, cy * left + sy * z - origin[0]!, sp * ahead + cp * up - origin[1]!,
+      cy * z - sy * left - origin[2]!, sample, at + S_AT);
+    // A grip inside the view stays on the handle or driver as the head moves.
+    const touch = seatSample[S_JOIN]! * (which === side || haul || !frames ? 1 : smooth((age / (frames - 1) - .54) / .28));
+    if (touch > 0) {
+      const hand = b.joint(which > 0 ? B_HAND_L : B_HAND_R);
+      quatRotate(rotation, 0, hand[0], hand[1], hand[2], wrist, 0);
+      if (cam.project(cam.x + origin[0]! + wrist[0]!, cam.y + origin[1]! + wrist[1]!, cam.z + origin[2]! + wrist[2]!, screen)) {
+        const edge = Math.max(Math.abs(screen[0]! - .5), Math.abs(screen[1]! - .5));
+        const weight = touch * smooth((.48 - edge) / .12);
+        for (let i = 0; i < 3; i++) sample[at + i]! += (hand[i]! - sample[at + i]!) * weight;
+      }
+    }
+    sample[at + S_CURL] = seatSample[key + S_CURL]!;
+    sample[at + S_BEND] = seatSample[key + S_BEND]!;
+    sample[at + S_POLE] = which * .7; sample[at + S_POLE + 1] = -.65; sample[at + S_POLE + 2] = -.4;
+    sample[at + S_ROLL] = 12;
+    poseArm(b, move, sample, which);
+  }
+  arm(pose, b.pose, share, B_SHOULDER_R, B_UPPER_LEG_L, B_FINGERS_R, B_PROP_R, B_FINGERTIPS_R);
+  arm(pose, b.pose, share, B_SHOULDER_L, B_SHOULDER_R, B_FINGERS_L, B_PROP_L, B_FINGERTIPS_L);
+  return true;
+}
 
 /** Fists stay raised between blows and lower over eight ticks after the last. */
 export class PunchGuard {

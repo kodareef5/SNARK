@@ -9,7 +9,7 @@
 import { Pose } from "../../../shared/anim/clip.ts";
 import { B_HEAD, B_HIPS, HUMAN, SOCKET_EYE } from "../../../shared/anim/human.ts";
 import { CUE_DEAD, humanPose } from "../../../shared/anim/pose.ts";
-import { lyingShare } from "../../../shared/anim/reactions.ts";
+import { JACKED_OUT, JACK_HAUL, JACK_WIND, lyingShare, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import { boneToModel, Solved, solve } from "../../../shared/anim/skeleton.ts";
 import { SESSION_ALIVE, SESSION_DEAD } from "../../../shared/net/protocol.ts";
 import { survivorKind } from "../../../shared/sim/blockers.ts";
@@ -92,9 +92,10 @@ export class FallenView implements FramePart {
   private corpse = -1;
   private corpseGen = 0;
   private readonly eye = new Float64Array(3);
-  private readonly look = new Float64Array(2);
+  private readonly look = new Float64Array(3);
   /** Last frame held the look to the head. */
   private wasHeld = false;
+  private atDoor = false;
   /** Where the own body was last frame, while it lived, which the eye goes along with on its feet. */
   private readonly was = new Float64Array(3);
   private wasKnown = false;
@@ -122,6 +123,9 @@ export class FallenView implements FramePart {
       if (this.corpse >= 0) h = this.corpseFall(f);
     }
     const third = !dead && (f.third || f.orbiting);
+    const move = alive && f.passenger && !third && !f.chase ? seatMoveOf(s.own.react) : 0;
+    const door = (move === JACK_WIND || move === JACK_HAUL || move === JACKED_OUT) &&
+      f.seatEye(f.world, f.remote, s.tickClock, c.yaw, c.pitch, this.eye, false);
     // Where the camera would be standing, which a knock starts from and getting up goes back to; toppled or getting up,
     // where the body's reaction has its eye, toward the standing eye as it stands.
     let nx = f.bx, ny = f.by + f.eye, nz = f.bz;
@@ -132,7 +136,15 @@ export class FallenView implements FramePart {
       nz += (this.posed[2]! - nz) * lies;
     }
     let tx = nx, ty = ny, tz = nz, held = false;
-    if (h) {
+    if (door) {
+      f.seatedAim.facing(this.look);
+      tx = this.eye[0]!; ty = this.eye[1]!; tz = this.eye[2]!;
+      held = true;
+      if (!this.atDoor) {
+        this.at.set([f.cam.x, f.cam.y, f.cam.z]); this.speed.fill(0); this.placed = true;
+        this.head[0] = f.cam.yaw; this.head[1] = f.cam.pitch; this.headSpeed.fill(0);
+      }
+    } else if (h) {
       headEye(h, this.eye, this.look);
       if (third) {
         this.eye[0] = h.drawn?.[0] ?? h.x; this.eye[1] = (h.drawn?.[1] ?? h.y) + HIPS_UP; this.eye[2] = h.drawn?.[2] ?? h.z;
@@ -146,7 +158,7 @@ export class FallenView implements FramePart {
       // Its fall not come yet, or its body not in view: the eye stays where it was.
       tx = this.at[0]!; ty = this.at[1]!; tz = this.at[2]!;
     }
-    const following = h !== undefined || dead || down || lies > 0;
+    const following = door || h !== undefined || dead || down || lies > 0;
     if (!this.placed || !following) {
       // Standing, it keeps to the standing eye, so a fall eases from there.
       this.at[0] = tx; this.at[1] = ty; this.at[2] = tz;
@@ -155,7 +167,7 @@ export class FallenView implements FramePart {
     } else {
       // On its feet again, the eye goes along with the body as it moves and follows only what its pose does, so walking
       // off as it gets up leaves the eye no way behind.
-      if (alive && !down && !h?.down && this.wasKnown) {
+      if (alive && !door && !this.atDoor && !down && !h?.down && this.wasKnown) {
         this.at[0] = this.at[0]! + f.bx - this.was[0]!;
         this.at[1] = this.at[1]! + f.by - this.was[1]!;
         this.at[2] = this.at[2]! + f.bz - this.was[2]!;
@@ -163,24 +175,32 @@ export class FallenView implements FramePart {
       follow(this.at, this.speed, 0, tx, f.dt);
       follow(this.at, this.speed, 1, ty, f.dt);
       follow(this.at, this.speed, 2, tz, f.dt);
+      if (move === JACK_HAUL && door) {
+        const left = reactFrames(s.own.react) - 1 - reactAge(s.own.react, s.tickClock), seated = smooth(1 - left / 4);
+        for (let i = 0; i < 3; i++) this.at[i]! += (this.eye[i]! - this.at[i]!) * seated;
+      }
     }
     this.was[0] = f.bx; this.was[1] = f.by; this.was[2] = f.bz;
     this.wasKnown = alive;
-    if (h && held) {
+    if (held) {
       // The head's facing is followed as the eye is; the look is kept within reach of it.
-      if (!this.wasHeld) { this.head[0] = this.look[0]!; this.head[1] = this.look[1]!; this.headSpeed.fill(0); }
+      if (!this.wasHeld && !door) { this.head[0] = this.look[0]!; this.head[1] = this.look[1]!; this.headSpeed.fill(0); }
       else {
+        const yaw = this.head[0]!, pitch = this.head[1]!;
         follow(this.head, this.headSpeed, 0, this.head[0]! + angle(this.look[0]! - this.head[0]!), f.dt);
         follow(this.head, this.headSpeed, 1, this.look[1]!, f.dt);
+        if (door) { c.yaw += this.head[0]! - yaw; c.pitch += this.head[1]! - pitch; }
       }
+      const reach = door ? Math.PI / 5 : LOOK_REACH;
       const turn = angle(c.yaw - this.head[0]!);
-      if (turn > LOOK_REACH) c.yaw += LOOK_REACH - turn;
-      else if (turn < -LOOK_REACH) c.yaw += -LOOK_REACH - turn;
-      c.pitch = Math.max(Math.max(-1.5, this.head[1]! - LOOK_REACH), Math.min(Math.min(1.5, this.head[1]! + LOOK_REACH), c.pitch));
+      if (turn > reach) c.yaw += reach - turn;
+      else if (turn < -reach) c.yaw += -reach - turn;
+      c.pitch = Math.max(Math.max(-1.5, this.head[1]! - reach), Math.min(Math.min(1.5, this.head[1]! + reach), c.pitch));
       f.lookYaw = c.yaw;
       f.lookPitch = c.pitch;
     }
     this.wasHeld = held;
+    this.atDoor = door;
     if (following) {
       out.on = true;
       out.x = this.at[0]!; out.y = this.at[1]!; out.z = this.at[2]!;

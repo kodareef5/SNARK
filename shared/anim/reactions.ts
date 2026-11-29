@@ -58,6 +58,26 @@ export const seatMoveOf = (word: number): number => reactClass(word) === REACT_S
 export const seatOffsetX = (word: number): number => (word << 6 >> 26) / 16;
 export const seatOffsetZ = (word: number): number => (word >> ALONG_SHIFT) / 16;
 
+// The driver has no approach offset. Its seventeen recoil positions leave room for the full pull clock.
+const RECOILS = 17, WIND_SEGMENT = 126;
+
+export function packJackHeld(start: number, ticks: number, recoil = 0, holding = false): number {
+  const clock = ticks > WIND_SEGMENT ? 1 + ticks - WIND_SEGMENT : ticks & 1;
+  const offsets = clock * RECOILS + Math.round(Math.max(0, Math.min(1, recoil)) * 16);
+  return (packSeatMove(JACK_HELD, start, holding ? 0 : ticks) | (offsets << ACROSS_SHIFT)) >>> 0;
+}
+
+export const heldRecoilOf = (word: number): number => ((word >>> ACROSS_SHIFT) % RECOILS) / 16;
+
+/** Both bars use the driver's clock when the thief's word has only the first stretch of the pull. */
+export function jackFraction(word: number, tick: number, heldWord = word): number {
+  const held = seatMoveOf(heldWord) === JACK_HELD;
+  const clockWord = held ? heldWord : word, segment = reactFrames(clockWord);
+  const code = held ? Math.floor((heldWord >>> ACROSS_SHIFT) / RECOILS) : 0;
+  const length = code > 1 ? WIND_SEGMENT + code - 1 : segment - code;
+  return length > 0 ? Math.min(1, (reactAge(clockWord, tick) + (segment ? 0 : WIND_SEGMENT)) / length) : 1;
+}
+
 /** The ways a body may lie, its head that many to a turn: eight to each of REACT_DIRS. */
 export const LIE_WAYS = REACT_DIRS * 8;
 /** A facing a body lies against, that many to a turn. */
