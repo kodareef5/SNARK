@@ -114,6 +114,9 @@ export class SuitState extends BodyState {
   braked = false;
   /** Reserve units coming down from here takes, with the spare: the last a look's prices keep dear (SuitCraft.needs). */
   keep = 0;
+  /** Level metres to the aim's point it last steered by, and whether that aim was a stop or a landing. */
+  dist = Infinity;
+  stop = false;
 }
 
 export class SuitCraft implements BodyCraft {
@@ -121,8 +124,8 @@ export class SuitCraft implements BodyCraft {
   /** A look due by the clock ends at the one in hand while it goes as the last full look foresaw; a gate that stands still asks more of a change. */
   readonly looks = { probe: 3, probeSlack: 0.4, marginStill: 0.2 };
   readonly manoeuvres = SUIT_MANOEUVRES;
-  /** A kite coming open as there is room under it, or a coast as it gets fast enough, waits for the next look. */
-  readonly calm = (1 << KITE) | (1 << KITE_DIVE) | (1 << COAST);
+  /** A kite coming open as there is room under it, a coast or a boost as speed and the way allow, waits for the next look. */
+  readonly calm = (1 << KITE) | (1 << KITE_DIVE) | (1 << COAST) | (1 << BOOST) | (1 << BOOST_L) | (1 << BOOST_R);
   readonly cruise: number;
   readonly accel: number;
   readonly climb: number;
@@ -175,6 +178,8 @@ export class SuitCraft implements BodyCraft {
     a.loose = f.loose;
     a.braked = f.braked;
     a.keep = f.keep;
+    a.dist = f.dist;
+    a.stop = f.stop;
   }
 
   open(m: Manoeuvre, s: BodyState, w?: CollisionWorld): boolean {
@@ -189,7 +194,13 @@ export class SuitCraft implements BodyCraft {
     if (id < BOOST || id >= HOLD) return true;
     if ((b.jetGear & JET_CUIRASS) === 0 || !jetReady(b)) return false;
     const env = this.env;
-    if (id <= BOOST_R) return boostable(b) && b.jetSpent + env.boostCost * BOOST_LEAST <= JET_CAPACITY;
+    if (id <= BOOST_R) {
+      if (!boostable(b) || b.jetSpent + env.boostCost * BOOST_LEAST > JET_CAPACITY) return false;
+      // Not within a boost's braking of a stop; a line to the side only once fast.
+      const st = s as SuitState;
+      if (st.stop && st.dist < (env.boost * env.boost) / (2 * env.accel)) return false;
+      return id === BOOST || Math.sqrt(b.vx * b.vx + b.vz * b.vz) > env.hover;
+    }
     if (b.grounded) return false;
     if (id === COAST) return Math.sqrt(b.vx * b.vx + b.vz * b.vz) >= env.coastFull * (b.speedQ / 1000);
     const spare = PRESS_SPARE * env.hoverCost;
@@ -225,6 +236,8 @@ export class SuitCraft implements BodyCraft {
     const st = s as SuitState;
     st.kind = aim.kind;
     st.ty = aim.ty;
+    st.dist = aim.dist;
+    st.stop = aim.kind === GATE_STOP || aim.kind === GATE_LAND;
     st.loose = false;
     if (id === KITE || id === KITE_DIVE) {
       kite(s, aim, this.p, this.env.kite!, id === KITE_DIVE && t < KITE_DIVE_TICKS, ref);
