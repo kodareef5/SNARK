@@ -13,7 +13,7 @@ import { CHUNK_SIZE, TICK_DT, TICK_RATE, chunkAt } from '../shared/coords.ts';
 import { makeHandle } from '../shared/ids.ts';
 import { detAtan2, detCos, detSin, TAU } from '../shared/math/scalar.ts';
 import { quatRotate } from '../shared/math/quat.ts';
-import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_TOO_HIGH, RESULT_WAIT, SESSION_ALIVE, TEXT_NOTICE } from '../shared/net/protocol.ts';
+import { RESULT_BUSY, RESULT_COOLDOWN, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_TOO_HIGH, RESULT_WAIT, SESSION_ALIVE, TEXT_NOTICE } from '../shared/net/protocol.ts';
 import { bodyMass } from '../shared/sim/body-mass.ts';
 import { BTN_JUMP, Body, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND, stanceHeight } from '../shared/sim/character.ts';
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_PLAYER, F_PROP } from '../shared/sim/entities.ts';
@@ -43,18 +43,21 @@ import { Seating, type Point } from './seating.ts';
 import { RestingBeat } from './vehicle-rest.ts';
 import { damagePanel, missingDoor, savedPanels } from "./vehicle-panels.ts";
 import { PATROL_LAMPS, VEHICLE_COMPONENT, VehicleSaver, restoreVehicle, startVehicle } from "./vehicles/save.ts";
+import type { Rules } from './settings/rules.ts';
 import type { ServerWorld } from './world.ts';
 
 interface UrbanContext {
   world: ServerWorld;
   game: GameServer;
   records: Records;
+  rules: Rules;
   items: Items;
   creatures: Creatures;
   rigs: readonly PackRig[];
   refresh(rec: EntityRecord): void;
   /** The result of asking to take or keep a seat and displace its occupant. */
   may?(actor: EntityRecord, vehicle: EntityRecord, victim: EntityRecord | null): number;
+  settleClaim(car: EntityRecord): void;
   claim?(actor: EntityRecord, vehicle: EntityRecord, victim: EntityRecord | null): void;
   /** Shares the engine's immobilization rule with ordinary dinosaur mounting. */
   tangled?(record: EntityRecord): boolean;
@@ -83,6 +86,13 @@ interface HostSeat {
   /** While asleep: the chunk it is counted in, and its token in History. */
   chunk: number; epoch: number;
 }
+const JACK_FAILURE = new Map([
+  ['host-moving', 'The driver pulled away.'],
+  ['rolled', 'The vehicle rolled away.'],
+  ['harmed', 'You were hit.'],
+]);
+
+interface Jack { id: number; x: number; y: number; z: number; slip: number; health: number }
 interface Scope { epoch: number; request: number; connection: Connection | null }
 export interface UrbanIncident { action: number; tick: number; offender: number; victim: number; vehicle: number }
 /** Seat tables are pruned as hosts disappear and actors go idle; these only bound a pathological world. */
@@ -152,6 +162,8 @@ export class Urban {
   /** The tick vehicles were last captured for contacts, and the length of the ground's log of changes then. */
   private capturedAt = -1;
   private terrainSeen = 0;
+  private readonly jacks = new Map<number, Jack>();
+  private readonly jackAfter = new Map<number, number>();
   private readonly scopes = new Map<number, Scope>();
   /** The step's own list of the actors it walks while it retires them: filled anew at each walk. */
   private readonly walkPids: number[] = [];
@@ -853,6 +865,8 @@ export class Urban {
     return true;
   }
 
+  jacking(pid: number): boolean { return this.jacks.has(pid); }
+
   riding(c: Client): boolean { return this.occupancy.seatOf(c.pid) !== null; }
 
   /** Takes the session off the board it rides at once, standing beside it. False when it rides none. */
@@ -903,6 +917,9 @@ export class Urban {
       ents.seat[c.ent] !== 0 || records.byPid.get(c.pid)?.out) return RESULT_DENIED;
     if (!this.register(e)) return RESULT_INVALID;
     const pid = ents.pid[e]!, host = this.hosts.get(pid)!;
+    const car = records.byPid.get(pid);
+    if (!car) return RESULT_INVALID;
+    this.ctx.settleClaim(car);
     const state = this.state(e);
     if (isBoatVehicle(host.definition)) {
       const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
@@ -945,14 +962,20 @@ export class Urban {
     // Refused before the door/landing sweeps, so a press on someone else's car costs nothing.
     const access = this.access(c.pid, pid, occupant);
     if (access !== RESULT_OK) return access;
+    if (occupant && world.tick < (this.jackAfter.get(c.pid) ?? 0)) return RESULT_COOLDOWN;
     return this.begin(c.pid, pid, nearest.id, occupant ? 'carjack' : 'enter');
   }
 
   dismount(c: Client, fromUse = false): void {
-    // E is both board and exit. An input sent while the driver or passenger still saw an
-    // empty local seat cannot start or cancel an exit after the server commits boarding.
-    if (fromUse && (c.vehicleSeatSnapshot <= 0 || c.inputAcks[c.inputAt & c.inputs.mask]! < c.vehicleSeatSnapshot)) return;
-    for (const effect of this.occupancy.cancel(c.pid, this.ctx.world.tick)) this.apply(effect);
+    const pending = this.occupancy.pending(c.pid);
+    if (pending && (pending.actor !== c.pid || pending.kind === 'exit')) return;
+    // A press sent before the client saw its seat cannot start an exit.
+    if (fromUse && pending?.kind !== 'carjack' &&
+      (c.vehicleSeatSnapshot <= 0 || c.inputAcks[c.inputAt & c.inputs.mask]! < c.vehicleSeatSnapshot)) return;
+    if (pending) {
+      for (const effect of this.occupancy.cancel(c.pid, this.ctx.world.tick)) this.apply(effect);
+      return;
+    }
     const seat = this.occupancy.seatOf(c.pid);
     if (!seat) return;
     const result = this.begin(c.pid, seat.host, seat.seat, 'exit');
@@ -1062,6 +1085,40 @@ export class Urban {
     return i;
   }
 
+  harmed(pid: number): void {
+    const jack = this.jacks.get(pid);
+    if (jack && this.occupancy.pending(pid)?.id === jack.id) {
+      for (const effect of this.occupancy.cancel(pid, this.ctx.world.tick, 'harmed')) this.apply(effect);
+    }
+  }
+
+  /** Falls and ongoing health loss can reach the thief without a combat hit. */
+  checkJackHealth(rec: EntityRecord): void {
+    const jack = this.jacks.get(rec.pid);
+    if (!jack || !rec.vitals) return;
+    const health = rec.vitals.at(V_HEALTH, this.ctx.world.tick);
+    if (health < jack.health) this.harmed(rec.pid);
+    jack.health = health;
+  }
+
+  private checkJacks(): void {
+    const { world, records } = this.ctx, ents = world.ents;
+    for (const [pid, jack] of this.jacks) {
+      const action = this.occupancy.pending(pid);
+      if (action?.id !== jack.id) {
+        this.jacks.delete(pid);
+        continue;
+      }
+      const e = ents.resolve(action.hostHandle);
+      if (e >= 0 && Math.hypot(ents.x[e]! - jack.x, ents.y[e]! - jack.y, ents.z[e]! - jack.z) > jack.slip) {
+        for (const effect of this.occupancy.cancel(pid, world.tick, 'rolled')) this.apply(effect);
+        continue;
+      }
+      const thief = records.byPid.get(pid);
+      if (thief) this.checkJackHealth(thief);
+    }
+  }
+
   /** Commits seat transitions before the real player-input loop can drive any body. */
   beforeStep(): void {
     const { world, game } = this.ctx, ents = world.ents;
@@ -1098,6 +1155,7 @@ export class Urban {
         this.begin(pid, place.host, place.seat, 'exit');
       }
     }
+    if (this.jacks.size) this.checkJacks();
     for (const effect of this.occupancy.step(world.tick)) this.apply(effect);
     // Scopes exist only while an actor is seated or has a pending action, so the table and the
     // per-tick work over it stay proportional to vehicle use, not to everyone who ever used one.
@@ -1359,11 +1417,23 @@ export class Urban {
   }
   private begin(actor: number, host: number, seat: string, kind: 'enter' | 'exit' | 'carjack'): number {
     const scope = this.scope(actor);
-    const seat0 = this.hosts.get(host);
-    if (seat0) this.touch(seat0);
-    const ticks = seat0?.definition.actionTicks ?? 1;
-    const result = this.occupancy.begin({ actor, actorEpoch: scope.epoch, requestId: scope.request++, host, seat, kind }, this.ctx.world.tick, ticks);
-    if (result.ok) return RESULT_OK;
+    const vehicle = this.hosts.get(host);
+    if (!vehicle) return RESULT_INVALID;
+    this.touch(vehicle);
+    const { rules, world, records, game } = this.ctx;
+    const ticks = kind === 'carjack' ? Math.round(rules.num("CarjackSeconds") * TICK_RATE) : vehicle.definition.actionTicks;
+    const result = this.occupancy.begin({ actor, actorEpoch: scope.epoch, requestId: scope.request++, host, seat, kind }, world.tick, ticks);
+    if (result.ok) {
+      if (kind === 'carjack') {
+        const e = vehicle.entity, ents = world.ents;
+        const slip = isBoatVehicle(vehicle.definition) ? Infinity : rules.num("CarjackSlipMetres");
+        const health = records.byPid.get(actor)?.vitals?.at(V_HEALTH, world.tick) ?? 0;
+        this.jacks.set(actor, { id: result.action.id, x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]!, slip, health });
+        const victim = this.client(result.action.victim);
+        if (victim && !victim.closed) game.sendText(victim, TEXT_NOTICE, 'Someone is pulling you out. Drive off to shake them.');
+      }
+      return RESULT_OK;
+    }
     if (result.reason === 'too-far') return RESULT_FAR;
     if (result.reason === 'too-high') return RESULT_TOO_HIGH;
     if (result.reason === 'not-yours') return RESULT_NOT_YOURS;
@@ -1653,9 +1723,20 @@ export class Urban {
 
   private apply(effect: OccupancyEffect): void {
     const { world, game, records } = this.ctx, ents = world.ents;
+    if (effect.type !== 'detach' && effect.action.kind === 'carjack') this.jacks.delete(effect.action.actor);
     if (effect.type === 'cancel') {
-      const c = this.client(effect.action.actor);
-      if (c && !c.closed) game.sendText(c, TEXT_NOTICE, 'Vehicle action cancelled: ' + effect.reason);
+      const { action, reason, tick } = effect, c = this.client(action.actor);
+      let text = 'Vehicle action cancelled: ' + reason;
+      const failure = action.kind === 'carjack' ? JACK_FAILURE.get(reason) : undefined;
+      if (failure) {
+        const seconds = this.ctx.rules.num("CarjackCooldownSeconds");
+        for (const [pid, until] of this.jackAfter) if (until <= tick) this.jackAfter.delete(pid);
+        if (seconds > 0) this.jackAfter.set(action.actor, tick + Math.ceil(seconds * TICK_RATE));
+        text = failure + (seconds > 0 ? ` Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.` : ' You can try again now.');
+      } else if (action.kind === 'carjack' && reason === 'cancelled') {
+        text = 'You let go of the driver.';
+      }
+      if (c && !c.closed) game.sendText(c, TEXT_NOTICE, text);
       return;
     }
     if (effect.type === 'detach') {

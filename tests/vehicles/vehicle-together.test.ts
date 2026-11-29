@@ -19,14 +19,14 @@ function aimAt(h: Harness, index: number, x: number, y: number, z: number): void
 }
 
 /** Presses E looking at the car, as a player does. */
-function use(h: Harness, index: number, car: number): void {
+function use(h: Harness, index: number, car: number, wait = 900): void {
   const ents = h.world.ents, pilot = h.pilots[index]!;
   aimAt(h, index, ents.x[car]!, ents.y[car]! + 0.8, ents.z[car]!);
   h.run(100);
   pilot.buttons = BTN_USE;
   h.run(100);
   pilot.buttons = 0;
-  h.run(900);
+  h.run(wait);
 }
 
 /** Walks a survivor to (x, z) on its own legs. */
@@ -88,7 +88,7 @@ test("two players drive, pull each other out and ride together, and neither clie
     walk(h, 1, ...at(-2, 3.4));
     walk(h, 1, ...at(2, 3.4));
     walk(h, 1, ...at(1.9, -0.1));
-    use(h, 1, car);
+    use(h, 1, car, 1400);
     expect(bob.driving).toBe(car);
     expect(ada.driving).toBe(-1);
     expect(h.host.urban.incidents.at(-1)).toMatchObject({ offender: b.pid, victim: a.pid });

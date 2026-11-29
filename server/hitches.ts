@@ -9,10 +9,11 @@ import type { Client, GameServer } from "./game.ts";
 import type { Records } from "./records.ts";
 import type { Rules } from "./settings/rules.ts";
 import type { Urban } from "./urban.ts";
+import type { VehicleClaims } from "./vehicle-claims.ts";
 import type { ServerWorld } from "./world.ts";
 
 export interface HitchesContext {
-  world: ServerWorld; game: GameServer; records: Records; urban: Urban; rules: Rules;
+  world: ServerWorld; game: GameServer; records: Records; urban: Urban; rules: Rules; claims: VehicleClaims;
   reowned(pid: number, team: number, owner: number): void;
 }
 interface SavedHitches { pairs: [number, number][] }
@@ -79,8 +80,7 @@ export class Hitches {
     const trailer = this.ctx.records.byPid.get(pid);
     if (!trailer || trailer.dead) return;
     if (trailer.team !== team) {
-      trailer.team = team;
-      this.ctx.records.dirty.add(pid);
+      this.ctx.claims.transfer(trailer, team);
       const e = this.entity(pid);
       if (e >= 0) this.ctx.world.ents.setTeam(e, team);
     }

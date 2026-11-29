@@ -950,7 +950,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const t = combat.fields.table, e = records.entOf.get(rec.pid);
     return t.safe > 0 && e !== undefined && t.safeAt(world.ents.x[e]!, world.ents.y[e]! + world.reg.bodyHeight[world.ents.kind[e]!]! * 0.5, world.ents.z[e]!, world.tick);
   };
-  const urban = new Urban({ world, game, records, items, creatures, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec), damage: (rec, points, by) => survival.hurt(rec, points, by), collisionDamage: (rec, points, by) => (safeIn(rec) ? 0 : combat.vehicleHurt(rec, points, by)),
+  const urban = new Urban({ world, game, records, items, creatures, rules, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec), damage: (rec, points, by) => survival.hurt(rec, points, by), collisionDamage: (rec, points, by) => (safeIn(rec) ? 0 : combat.vehicleHurt(rec, points, by)),
+    settleClaim: car => claims.settle(car),
     claim: (actor, car, victim) => claims.claim(actor, car, victim),
     mayDisplaceRider: (by, vehicle, rider) => combat.vehicleDisplaces(by, vehicle, rider),
   });
@@ -968,12 +969,15 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return !!actor && (reg.vehicle[rec.kind] ? urbanMay(actor, rec, null) === RESULT_OK : rec.team !== 0 && tribes.may(actor, rec.team));
   });
   containers.keepsBoatCargo = (c, e) => vehicles.keepsBoatCargo(c, e);
-  const hitches = new Hitches({ world, game, records, urban, rules, reowned: (pid, team, owner) => airSupport.reowned(pid, team, owner) });
+  const hitches = new Hitches({ world, game, records, urban, rules, claims, reowned: (pid, team, owner) => airSupport.reowned(pid, team, owner) });
   game.players.pairStep = (e, b, x, z, buttons, def, pilot) => hitches.step(e, b, x, z, buttons, def, pilot);
   urban.pairStep = game.players.pairStep;
   urban.towedBy = e => hitches.tractorOf(e);
   game.players.onVehicleStep.on(e => urban.impact(e));
-  survival.onRated.on((rec) => { if (reg.vehicle[rec.kind]) urban.rated(rec.pid); });
+  survival.onRated.on((rec) => {
+    if (reg.vehicle[rec.kind]) urban.rated(rec.pid);
+    else urban.checkJackHealth(rec);
+  });
   game.players.feet.boarding = (actor, vehicle) => urban.boarding(actor, vehicle);
   urban.contacts = new VehicleContacts({
     world, records, combat, driverOf: e => urban.riderOf(e), pair: pair => urban.collisionPair(pair), linked: (a, b) => hitches.linked(a, b) || airSupport.joined(world.ents.pid[a]!, world.ents.pid[b]!), towing: e => hitches.trailerOf(e),
@@ -995,8 +999,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     },
   });
   // The use button gets off a mount, and sets down what is in the arms.
-  containers.riding = (c) => impale.held(c.pid) || urban.riding(c) || riding.riding(c) || carry.holding(c) >= 0;
-  containers.offMount = (c) => (impale.held(c.pid) ? undefined : urban.riding(c) ? urban.dismount(c, true) : riding.riding(c) ? riding.dismount(c) : void carry.drop(c));
+  const usingVehicleSeat = (c: Client) => urban.riding(c) || urban.jacking(c.pid);
+  containers.riding = (c) => impale.held(c.pid) || usingVehicleSeat(c) || riding.riding(c) || carry.holding(c) >= 0;
+  containers.offMount = (c) => (impale.held(c.pid) ? undefined : usingVehicleSeat(c) ? urban.dismount(c, true) : riding.riding(c) ? riding.dismount(c) : void carry.drop(c));
   const breeding = new Breeding({ world, game, records, rules, lists, deadlines, creatures, persistence, full: (team) => taming.full(team), notice: (pid, text) => notice(pid, text), place: (rec) => death.place(rec), refresh: (rec) => refreshBody(rec), meal: (rec) => taming.meal(rec) }, (opts.seed ?? 1) + 89);
   taming.onMate = (rec, what) => breeding.order(rec, what);
   const corpses = new Corpses({ world, game, records, items, deadlines, rules, lists, progression, death, containers, moved: () => movedSolids() }, (opts.seed ?? 1) + 103);
@@ -1058,7 +1063,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const feces = new Feces({ world, records, items, deadlines, rules, eggs, woke: creatures.onWake, place: (rec) => death.place(rec) }, (opts.seed ?? 1) + 107);
   const roars = new MountedRoars({ world, records, creatures, feces });
   game.players.onMountSecondary.on(e => roars.use(e));
-  const overhead = new Overhead({ world, records, breeding, game, survival, tribes });
+  const overhead = new Overhead({ world, records, breeding, game, survival, tribes, claims });
   // A sight's cone widens its session's view and holds what it is on awake (server/gaze.ts, D1079).
   // A look through a sight tells what it is on as far as the sight's gaze reaches (D1082).
   overhead.reach = (c) => gaze.lookReach(c);
@@ -1136,6 +1141,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     hit: (by, target, attack, mode, point, zone, power) => combat.creatureContact(by, target, attack, mode, point, zone, power),
     structure: (by, ref, attack, mode, point, power) => combat.creatureStructure(by, ref, attack, mode, point, power),
   });
+  combat.onHarm.on((victim) => urban.harmed(victim.pid));
   combat.onHarm.on((victim, points) => taming.harmed(victim, points));
   combat.onHarm.on((victim, points) => hurt.harmed(victim, points));
   const chat = new Chat({ game, records, rules, tribes, bus });
@@ -1399,6 +1405,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   survival.onDeath = (rec, cause, by, impact) => {
     // Removing the body touches its vitals again, and so does setting down what dies held. It must die only once.
     if (rec.dead || dying.has(rec.pid)) return;
+    urban.harmed(rec.pid);
     dying.add(rec.pid);
     try {
       died(rec, cause, by, impact);

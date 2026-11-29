@@ -161,7 +161,12 @@ test("PvE refuses an outsider the wheel of another tribe's empty car", () => {
     leaveCar(h, ada.client);
     expect(h.host.setSetting("VehicleClaimLapseDays", "0.00001")).toBe("");
     expect(h.host.claims.teamOf(street.rec)).toBe(0);
-    drive(h, bea.client, street.e);
+    expect(street.rec.team).toBe(ada.rec.team);
+    atDoor(h, bea.client.ent, street.e);
+    expect(h.host.urban.mount(bea.client, street.e)).toBe(RESULT_OK);
+    expect([street.rec.team, h.world.ents.team[street.e], street.rec.claim]).toEqual([0, 0, null]);
+    h.run(1100);
+    expect(bea.client.drive).toBe(street.e);
     expect(street.rec.team).toBe(bea.rec.team);
     expect(h.host.claims.hot(street.rec)).toBe(false);
   } finally { h.host.shutdown(); }
@@ -219,6 +224,7 @@ test("a street claim lapses after the last drive, unless a member holds the whee
     expect(driven).toBeGreaterThan(first);
     leaveCar(h, ada.client);
 
+    const left = h.world.tick;
     h.world.tick = driven + days;
     expect(h.host.claims.teamOf(street.rec)).toBe(ada.rec.team);
     h.world.tick++;
@@ -227,9 +233,16 @@ test("a street claim lapses after the last drive, unless a member holds the whee
     expect(h.host.claims.teamOf(crafted.rec)).toBe(ada.rec.team);
     expect(h.host.setSetting("VehicleClaimLapseDays", "0")).toBe("");
     expect(h.host.claims.teamOf(street.rec)).toBe(ada.rec.team);
-    expect(h.host.setSetting("VehicleClaimLapseDays", "3")).toBe("");
+    h.world.tick = left;
+    expect(h.host.setSetting("VehicleClaimLapseDays", "0.00001")).toBe("");
     h.host.records.dirty.delete(street.rec.pid);
-    h.host.claims.settle(street.rec);
+    const ents = h.world.ents;
+    ents.setPosition(ada.client.ent, ents.x[street.e]!, ents.y[street.e]!, ents.z[street.e]! - 4);
+    h.world.history.discontinuity(ada.client.ent);
+    h.pilots[0]!.yaw = 0;
+    h.pilots[0]!.pitch = -.25;
+    h.run(400);
+    expect(h.host.overhead.lookedAt(ada.client)).toBe(street.e);
     expect([street.rec.team, h.world.ents.team[street.e], street.rec.claim]).toEqual([0, 0, null]);
     expect(h.host.records.dirty.has(street.rec.pid)).toBe(true);
   } finally { h.host.shutdown(); }
@@ -260,7 +273,7 @@ test("the old driver decides whether taking a street car starts a hot claim", ()
 test("a freight trailer and its rack follow coupling and a change of tractor driver", () => {
   const h = yard();
   try {
-    const ada = joinPlayer(h, "Ada"), bea = joinPlayer(h, "Bea");
+    const ada = joinPlayer(h, "Ada"), bea = joinPlayer(h, "Bea"), cyd = joinPlayer(h, "Cyd");
     const semi = park(h, ada.rec.team, "core:semi");
     drive(h, ada.client, semi.e);
     const ents = h.world.ents, def = h.reg.vehicle[semi.rec.kind] as WheelVehicleDefinition;
@@ -280,10 +293,23 @@ test("a freight trailer and its rack follow coupling and a change of tractor dri
     expect(h.host.hitches.trailerOf(semi.e)).toBe(trailer);
     expect([rec.team, ents.team[trailer], rack.team, rack.owner])
       .toEqual([ada.rec.team, ada.rec.team, ada.rec.team, ada.rec.pid]);
-    drive(h, bea.client, semi.e);
+    expect(rec.claim).toEqual({ from: bea.rec.team, taken: h.world.tick, driven: 0 });
+    expect(h.host.claims.hot(rec)).toBe(true);
+    drive(h, cyd.client, semi.e);
     expect(h.host.hitches.trailerOf(semi.e)).toBe(trailer);
     expect([rec.team, ents.team[trailer], rack.team, rack.owner])
-      .toEqual([bea.rec.team, bea.rec.team, bea.rec.team, bea.rec.pid]);
+      .toEqual([cyd.rec.team, cyd.rec.team, cyd.rec.team, cyd.rec.pid]);
+    expect(rec.claim).toEqual({ from: bea.rec.team, taken: semi.rec.claim!.taken, driven: 0 });
+    expect(h.host.hitches.release(rec.pid)).toBe(true);
+    expect(h.host.claims.hot(rec)).toBe(true);
+    ents.setPosition(trailer, 64, 0, 64);
+    const free = h.host.spawnVehicle("core:air_trailer", at.x, at.z, 0, 0, { y: at.y });
+    const unowned = h.host.records.byPid.get(ents.pid[free]!)!;
+    ents.vz[semi.e] = -.2;
+    h.host.hitches.latch();
+    expect(h.host.hitches.trailerOf(semi.e)).toBe(free);
+    expect(unowned.team).toBe(cyd.rec.team);
+    expect(h.host.claims.hot(unowned)).toBe(false);
   } finally { h.host.shutdown(); }
 });
 

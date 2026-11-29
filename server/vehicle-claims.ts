@@ -45,34 +45,37 @@ export class VehicleClaims {
     return minutes > 0 && (car.stored || this.ctx.world.tick) - car.claim.taken < minutes * 60 * TICK_RATE;
   }
 
+  /** A vehicle taken at the wheel or by its hitch keeps the first robbed tribe in its hot chain. */
+  transfer(car: EntityRecord, team: number, was = car.team, driven = 0): void {
+    let taken = car.claim?.taken ?? 0, from = car.claim?.from ?? 0;
+    if (was !== team) {
+      if (was === 0 || !this.hot(car)) from = was;
+      if (from === team) from = 0;
+      taken = from === 0 ? 0 : Math.max(1, this.ctx.world.tick);
+    }
+    car.team = team;
+    car.claim = driven || taken ? { taken, from, driven } : null;
+    car.extra.delete(COMP_CAST);
+    this.ctx.records.dirty.add(car.pid);
+  }
+
   claim(actor: EntityRecord, car: EntityRecord, victim: EntityRecord | null): void {
     if (actor.keyHash === null) return;
-    const { world, records, rules, tribes, notice } = this.ctx;
+    const { world, rules, tribes, notice } = this.ctx;
     // The new driver is already seated. The old driver's membership decides whether the claim had lapsed.
     const was = this.teamOf(car, victim);
     if (rules.on("serverPVE") && was !== 0 && !friendly(was, actor.team)) return;
     const now = Math.max(1, world.tick);
-    let taken = car.claim?.taken ?? 0, from = car.claim?.from ?? 0;
     const driven = was === 0 || car.claim?.driven ? now : 0;
+    this.transfer(car, actor.team, was, driven);
     const name = car.name || "the vehicle";
     if (was !== actor.team) {
-      if (was === 0) {
-        taken = from = 0;
-      } else {
-        if (!this.hot(car)) from = was;
-        taken = now;
-        if (from === actor.team) taken = from = 0;
-        tribes.writeLog(was, `${actor.name} took ${name} for their tribe.`);
-      }
+      if (was !== 0) tribes.writeLog(was, `${actor.name} took ${name} for their tribe.`);
       const minutes = rules.num("StolenVehicleHotMinutes");
-      const heat = taken && minutes > 0 ? ` It is hot for ${minutes} ${minutes === 1 ? "minute" : "minutes"}.` : "";
+      const heat = car.claim?.taken && minutes > 0 ? ` It is hot for ${minutes} ${minutes === 1 ? "minute" : "minutes"}.` : "";
       notice(actor.pid, "Vehicle taken. It is your tribe's now." + heat);
     }
     if (victim && victim.keyHash !== null) notice(victim.pid, `${actor.name} pulled you from the driver's seat of ${name}.`);
-    car.team = actor.team;
-    car.claim = driven || taken ? { taken, from, driven } : null;
-    car.extra.delete(COMP_CAST);
-    records.dirty.add(car.pid);
     this.ctx.reownTrailer(car.pid, actor.team, actor.pid);
   }
 }

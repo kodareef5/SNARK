@@ -19,6 +19,7 @@ import type { Client, GameServer } from "./game.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { Survival } from "./survival.ts";
 import type { Tribes } from "./tribes.ts";
+import type { VehicleClaims } from "./vehicle-claims.ts";
 import type { ServerWorld } from "./world.ts";
 
 /** Metres from the eye that a look reaches. ARK publishes none; chosen to match the client's. */
@@ -54,6 +55,7 @@ export interface OverheadContext {
   readonly game: GameServer;
   readonly survival: Survival;
   readonly tribes: Tribes;
+  readonly claims: VehicleClaims;
 }
 
 export class Overhead {
@@ -218,6 +220,7 @@ export class Overhead {
     const { world, records, survival, tribes, breeding } = this.ctx;
     if (e < 0) return null;
     const rec = records.byPid.get(world.ents.pid[e]!);
+    if (rec && world.reg.vehicle[rec.kind]) this.ctx.claims.settle(rec);
     if (!rec || world.reg.defs[rec.kind]?.type !== "species" || rec.keyHash !== null || !rec.vitals) return null;
     const share = (i: number): number => {
       const most = rec.vitals!.max[i]! / 1e6;

@@ -153,7 +153,7 @@ test("a driver knocked out falls from the seat beside the car, and a tangled one
     expect(h.host.entangle.give(rec, bola, thief.pid)).toBe(true);
     h.run(100);
     expect(h.host.urban.mount(thief, car)).toBe(RESULT_OK);
-    h.run(1000);
+    h.run(1100);
     expect(thief.drive).toBe(car);
     expect(h.host.urban.occupancy.seatOf(me.pid)).toBeNull();
     // The thief, knocked out at the wheel, falls out beside the car as a rider falls from a mount.

@@ -67,6 +67,21 @@ test("a place whose car was driven off gets another, owned by nobody and rolled 
   } finally { host.shutdown(); }
 });
 
+test("a kept street car frees its place and still counts for a unique place", () => {
+  const host = start();
+  try {
+    const r = host.carReturn!, place = r.places[0]!;
+    const rec = host.records.byPid.get(place.pids[0]!)!;
+    host.balls.stow(rec, host.records.entOf.get(rec.pid)!);
+    expect(r.there({ ...place, unique: true })).toBe(true);
+    check(host);
+    expect(place.gone).toBe(host.world.tick);
+    host.world.tick += days(host, 3); check(host);
+    expect(place.times).toBe(1);
+    expect(place.pids).toContain(rec.pid);
+  } finally { host.shutdown(); }
+});
+
 test("a destroyed car's place gets another; with FoundCarReturnDays 0 none comes", () => {
   for (const setting of ["3", "0"]) {
     const host = start();
