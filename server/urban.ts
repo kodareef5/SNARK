@@ -959,6 +959,12 @@ export class Urban {
     return records.byPid.get(control.actor) ?? null;
   }
 
+  /** Visits each vehicle a player or a civilian drove this tick. */
+  eachDriven(visit: (e: number) => void): void {
+    for (const e of this.drivers) visit(e);
+    for (const e of this.npcDrive.keys()) if (!this.drivers.has(e)) visit(e);
+  }
+
   /** Existing use/mount dispatch calls this first. -1 means the target is not a vehicle. */
   mount(c: Client, target: number): number {
     const { world, records } = this.ctx, ents = world.ents;

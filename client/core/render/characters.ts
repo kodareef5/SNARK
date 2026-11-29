@@ -3185,7 +3185,7 @@ function inFrame(out: Float32Array, at: number, bones: number, turn: Float64Arra
 }
 
 /** Writes at `at` the one bone of a body left in its rest pose: it turns the body about +Y, sizes it and puts it in its place. */
-function writeRigid(out: Float32Array, at: number, x: number, y: number, z: number, yaw: number, size: number, q?: Float64Array): void {
+export function writeRigid(out: Float32Array | Float64Array, at: number, x: number, y: number, z: number, yaw: number, size: number, q?: Float64Array): void {
   if (q) {
     const qx = q[0]!, qy = q[1]!, qz = q[2]!, qw = q[3]!;
     out[at] = (1 - 2 * (qy * qy + qz * qz)) * size; out[at + 1] = 2 * (qx * qy - qz * qw) * size; out[at + 2] = 2 * (qx * qz + qy * qw) * size; out[at + 3] = x;

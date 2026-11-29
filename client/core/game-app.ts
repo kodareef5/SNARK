@@ -1212,6 +1212,8 @@ export class GameApp {
     screens.option = this.ui.settings.videoScreens;
     if (this.loadFaces) screens.request(this.loadFaces, nowMs);
     scene.wants = this.texgen?.wants ?? null;
+    scene.roadLighting.distant = session.roadLights;
+    scene.roadLighting.clock = session.renderClock;
     f.packet = scene.build(this.cam, this.remote);
     player?.upload(f.packet, scene.orbDrawn, this.cam.fovY / Math.max(1, scene.canvasHeight));
     session.requestCorpseMotions(scene.characters.corpseCheckpointRequests);

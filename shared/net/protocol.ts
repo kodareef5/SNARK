@@ -329,6 +329,8 @@ export const S_FIELDS = serverKind();
 export const S_MOUNTS = serverKind();
 /** Rows of a base's room come into a session's sight, owed it until then (server/sight-feed.ts): S_CHUNK's form, at the version it holds. Reliable. */
 export const S_CHUNK_SEEN = serverKind();
+/** A complete set of distant road lights at a world tick (shared/net/road-lights.ts). Unreliable. */
+export const S_ROAD_LIGHTS = serverKind();
 
 export const REJECT_VERSION = 1;
 export const REJECT_CONTENT = 2;

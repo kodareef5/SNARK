@@ -18,6 +18,7 @@ import type { Tier } from "../assets/tiers.ts";
 import { FAR_LEAD, FAR_OUT, FAR_RISE, FAR_SPAN, FLAT_LEAST, farLayer } from "./shadow-map.ts";
 import { LAMP_CORNER, LAMP_GROUND, LAMP_LONG, LAMP_NEAREST, LAMP_OUT, LAMP_TAN, LAMP_WIDE } from "./lamp.ts";
 import { ORB_SEES_GLSL, ORB_SHADE_GLSL } from "./orb-light.ts";
+import { ROAD_BEAM_GLSL } from "./road-beams.ts";
 import { FIRE_SEES_GLSL } from "./fire-lights.ts";
 import { FIELD_LINE_GLSL } from "./field-line.ts";
 import { BONES_PER_ROW, MAX_CASCADES } from "./packet.ts";
@@ -181,7 +182,7 @@ function filterText(m: number): string {
  * share is `mapShadow`; with ORB_SHADE the share an orb's own shadow leaves is taken of it (orb-light.ts `orbShade`),
  * whether or not the frame has cascades.
  */
-export const SHADOW_GLSL = `${ORB_SEES_GLSL}${FIRE_SEES_GLSL}${FIELD_LINE_GLSL}${ORB_SHADE_GLSL}#define fFarAt fSwell.zw
+export const SHADOW_GLSL = `${ORB_SEES_GLSL}${FIRE_SEES_GLSL}${ROAD_BEAM_GLSL}${FIELD_LINE_GLSL}${ORB_SHADE_GLSL}#define fFarAt fSwell.zw
 #define fFarScale fLook.w
 #define fFarDepth fSkyAlong.w
 #define fFarLayer fShore.z
@@ -310,6 +311,9 @@ float sunShadow(vec3 rel, vec3 normal) {
 #ifdef ORB_LIGHT
   orbSees(rel, normal);
 #endif
+#ifdef ROAD_LIGHT_CARS
+  gRoad = roadLight(rel, normal);
+#endif
 #ifdef FIRE_LIGHT
   fireSees(rel, normal);
 #endif
@@ -326,6 +330,9 @@ float sunShadow(vec3 rel, vec3 normal) {
 float sunShadow(vec3 rel, vec3 normal) {
 #ifdef ORB_LIGHT
   orbSees(rel, normal);
+#endif
+#ifdef ROAD_LIGHT_CARS
+  gRoad = roadLight(rel, normal);
 #endif
 #ifdef FIRE_LIGHT
   fireSees(rel, normal);

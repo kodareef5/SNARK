@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ASPHALT } from "../../content/vehicles/compact.ts";
 import { ROAD_FLEET } from "../../content/vehicles/road-fleet.ts";
+import { ROAD_LAMPS } from "../../content/vehicles/road-lamps.ts";
 import { buildRig } from "../../shared/anim/rigs.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
@@ -84,6 +85,13 @@ artTest("every selectable body ships its own native geometry, rigid moving parts
     }
     checkSeats(def, rig.sockets ?? []);
     const p = fine.positions, limits = [def.spec.halfWidth, def.spec.height, def.spec.halfLength];
+    const lamps = ROAD_LAMPS[def.id]!;
+    for (const [span, y, z, width] of [lamps.head, lamps.tail, lamps.reverse]) {
+      expect(span + width / 2).toBeLessThanOrEqual(def.spec.halfWidth + .03);
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(def.spec.height);
+      expect(Math.abs(z)).toBeLessThanOrEqual(def.spec.halfLength + .03);
+    }
     const extent = [0, 0, 0]; let ground = Infinity;
     for (let v = 0; v < p.length; v += 3) {
       ground = Math.min(ground, p[v + 1]!);

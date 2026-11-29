@@ -26,6 +26,7 @@ import { readChat, type TextRun } from "../../shared/net/chat.ts";
 import { ContactSnapshot, readContacts } from "../../shared/net/contact.ts";
 import { AirCamera } from "./air-camera.ts";
 import { airFeedView, type AirFeedView } from "./air-feed.ts";
+import { FarRoadLights } from "./far-road-lights.ts";
 import { VehiclePrediction } from "./vehicle-prediction.ts";
 import { CORRECTION_FADE_MS, VehicleCorrection } from "./vehicle-correction.ts";
 import { FallCheckpoints, type FallOrigin } from "./fall-checkpoints.ts";
@@ -637,6 +638,7 @@ export class ClientSession {
   }
   /** Every moving static's state as the server last told it (S_MOTION), by ref: all after a welcome, then each as it is thrown. */
   readonly motions = new Map<number, MotionState>();
+  readonly roadLights = new FarRoadLights();
   /** Sparse exact launch/resume state, keyed by generation-qualified entity handle. Kept across packet/snapshot ordering. */
   readonly corpseMotions = new FallCheckpoints();
   private corpseRetryAt = -TICK_RATE;
@@ -1384,6 +1386,7 @@ export class ClientSession {
       b = a;
       if (a) out.tick = this.shown = a.tick;
     }
+    this.roadLights.delay = this.renderClock - out.tick;
     if (!b) return;
     const k = a && a !== b ? (at - a.tick) / (b.tick - a.tick) : 1;
     // The wheel changes owners on this tick. Its local driver must arrive with it even in a delayed view.
@@ -1492,6 +1495,7 @@ export class ClientSession {
         out.y[n] = dequantY(attachment.qy[attachmentRow]!);
         out.z[n] = dequantX(attachment.qz[attachmentRow]!);
         out.yaw[n] = (attachment.yaw[attachmentRow]! * TAU) / 1024;
+        if (vehicle && !both && a && !fresh && (cut === undefined || cut < a.tick)) this.roadLights.arriving(out, n, b.tick);
         if (launch && attachment === b && b.tick > launch.tick) {
           const back = (b.tick - at) / (b.tick - launch.tick);
           out.x[n]! += (launch.x - out.x[n]!) * back;
@@ -2681,6 +2685,7 @@ export class ClientSession {
     // A new connection is told its weapons and warnings afresh, and only when it has some.
     this.arms.now = null; this.arms.warned = 0;
     this.motions.clear(); this.corpseMotions.clear(); this.corpseRetryAt = -TICK_RATE;
+    this.roadLights.clear();
     const version = r.u32();
     const tick = r.u32();
     this.ownHandle = r.u32();

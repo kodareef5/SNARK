@@ -247,6 +247,7 @@ export class ToolHooks {
     sceneWithout(scene, this.off);
     // The street lamps' light and the wires between the poles, which a bench turns off every other frame (`?ab=lamps`, `wires`).
     scene.streetLamps.on = !off.has("lamps");
+    scene.roadLighting.on = !off.has("headlights");
     scene.streetWires.on = !off.has("wires");
     // The moon's shadows by night, the street lamp that lights as a light and the shadows in the lamps' pool cards, which a
     // bench turns off every other frame (`?ab=moon`, `lamp`, `pools`).
