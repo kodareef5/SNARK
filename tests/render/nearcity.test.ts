@@ -14,6 +14,7 @@ import { NODE_BUFFERS } from "../../client/core/render/scene.ts";
 import { CHUNK_SIZE } from "../../shared/coords.ts";
 import { Rng } from "../../shared/rng.ts";
 import { CityStatics } from "../../shared/world/city.ts";
+import { ThreadedCityMaker, makeBand, makeLevel, type CityKinds, type CityThread } from "../../client/core/render/citymake.ts";
 import type { MapStatic } from "../../shared/world/mapfile.ts";
 import { PUT_FREE } from "../../shared/world/structures.ts";
 import { Rasterizer } from "../../tools/snap/raster.ts";
@@ -569,4 +570,65 @@ test("a draw or caster is marked as the one before it only where it repeats it",
   // Some were marked: a chunk's mesh casts a run of its cells into each cascade. The slice's counts are in the slow file.
   expect(joined).toBeGreaterThan(0);
   expect(cast).toBeGreaterThan(0);
+});
+
+/** A city maker whose threads answer as the city worker does, at once on this thread, so a test's frames see each answer. */
+function inlineThreads(): ThreadedCityMaker {
+  return new ThreadedCityMaker(() => {
+    let kinds: CityKinds | null = null;
+    const thread: CityThread = {
+      onmessage: null,
+      postMessage(m) {
+        if ("kinds" in m) kinds = m.kinds;
+        else if ("band" in m) thread.onmessage!({ data: makeBand(kinds!, m.band) });
+        else if ("job" in m) thread.onmessage!({ data: makeLevel(kinds!, m.job) });
+      },
+    };
+    return thread;
+  }, 2);
+}
+
+test("bands made on the city's threads give the same meshes as those made on the page, every chunk", () => {
+  const here = nearClient(smallCity()), there = nearClient(smallCity(), inlineThreads());
+  // Every mesh's bytes as they go on the card, by chunk: the same frame or not, they must be the same bytes.
+  const sent = (w: typeof here): Map<number, string> => {
+    const out = new Map<number, string>();
+    const build = w.scene.build.bind(w.scene);
+    w.scene.build = (...a: Parameters<typeof build>) => {
+      const p = build(...a);
+      for (const u of p.assetUploads) if (u.slot >= MESH_SLOT) out.set(u.slot, new Bun.CryptoHasher("sha256").update(u.data).digest("hex"));
+      return p;
+    };
+    return out;
+  };
+  const cardHere = sent(here), cardThere = sent(there);
+  let x = 3.5 * CHUNK_SIZE;
+  const z = 3.5 * CHUNK_SIZE;
+  const meshes = (w: typeof here): (number | null)[] => [...w.structs.held].sort((a, b) => a - b).map((c) => w.scene.near!.chunk(c)?.mesh?.bytes ?? null);
+  // Until every chunk the near city holds has its mesh.
+  const settle = (w: typeof here): void => {
+    for (let f = 0; f < 400 && (f < 2 || [...w.structs.held].some((c) => w.scene.near!.chunk(c) && !w.scene.near!.chunk(c)!.mesh)); f++) w.frame();
+  };
+  for (const w of [here, there]) {
+    [w.cam.x, w.cam.z, w.cam.y, w.cam.yaw] = [x, z, w.hf.heightAt(x, z) + 1.7, Math.PI / 2];
+    w.follow(x, z);
+    settle(w);
+  }
+  expect(meshes(there)).toEqual(meshes(here));
+  // The page asked for every band and made none: its frames only ask and take.
+  expect(there.scene.near!.stats.stepMs).toBeLessThan(5);
+  // Across a border, the chunks brought are made there too, each with every band it has.
+  for (let f = 0; f < 300; f++) {
+    x += 0.2;
+    for (const w of [here, there]) {
+      [w.cam.x, w.cam.y] = [x, w.hf.heightAt(x, z) + 1.7];
+      w.follow(x, z);
+      w.frame();
+    }
+  }
+  for (const w of [here, there]) settle(w);
+  expect(meshes(there)).toEqual(meshes(here));
+  expect(new Set(cardThere.values())).toEqual(new Set(cardHere.values()));
+  expect(cardHere.size).toBeGreaterThan(10);
+  expect(meshes(there).filter((m) => m === null).length).toBeLessThan(meshes(there).length);
 });

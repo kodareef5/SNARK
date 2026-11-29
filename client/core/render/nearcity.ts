@@ -26,6 +26,8 @@
 
 import type { Registry } from "../../../shared/content/registry.ts";
 import { CHUNK_SIZE, YAW_UNITS, chunkCx, chunkCz, type MapDims } from "../../../shared/coords.ts";
+import type { Heightfield } from "../../../shared/world/heightfield.ts";
+import type { BandJob, CityMaker } from "./citymake.ts";
 import { VERTEX_BYTES } from "../../../shared/pack/pack.ts";
 import { CityPieces, CityStatics, NEIGHBOUR_HOLDER, NO_ROWS, PIECE_KEY_BITS, PIECE_SLOTS, cornerByte, mergedPart, type CityPart, type CityTable, type Gone, type Ground, type PartPaint } from "../../../shared/world/city.ts";
 import type { ChunkTable } from "../../../shared/world/structures.ts";
@@ -61,6 +63,8 @@ const FINEST = 2 ** -12;
  * over the ground, and the near store draws such a face where the ground does not hide it, a paving slab's top among them.
  */
 const BURIED = 0.05;
+/** Room in a band job's id for a making's bands: STRIPS at the most. */
+export const BANDS_MOST = 64;
 
 /** A chunk's mesh as made. */
 export interface NearMade {
@@ -169,8 +173,59 @@ export class NearMaking {
   }
 
   get done(): boolean {
-    return this.parts.length === this.bands;
+    return this.parts.length === this.bands && this.out === 0;
   }
+
+  /** Bands sent to another thread and not yet back (put). */
+  private out = 0;
+  /** Bands asked of another thread so far: they are made in any order there and put back in their place. */
+  private asked = 0;
+
+  /** Pieces the next band asked of another thread makes the faces of, as `next` counts them. */
+  get nextAsked(): number {
+    return this.weights[this.asked] ?? 0;
+  }
+
+  /** Whether every band has been asked for, on this thread or another. */
+  get asking(): boolean {
+    return this.asked < this.bands && this.parts.length + this.out < this.bands;
+  }
+
+  /**
+   * The job for the next band not yet asked for, to make on another thread (citymake.ts makeBand), named `id`; its faces
+   * come back to `put`. The same view of the city as `step`'s, so the band's faces are the same bytes.
+   */
+  jobOf(id: number, hf: Heightfield): BandJob {
+    const b = this.asked++;
+    this.out++;
+    const others: number[] = [];
+    for (let k = 0; k < this.bands; k++) if (k !== b) others.push(...this.own[k]!);
+    const seen = view(this.city, this.chunk, this.own[b]!, this.beside, others, this.around, this.keyed, this.forms, this.paint, this.apart);
+    const paints: { kind: number; color: Uint8Array; core: Uint32Array; bare: number }[] = [];
+    if (this.paint) {
+      const kinds = new Set(seen.rows.kind);
+      for (const kind of kinds) {
+        const paint = this.paint(kind);
+        if (paint) paints.push({ kind, color: paint.color, core: paint.core, bare: paint.bare });
+      }
+    }
+    const dims = this.city.dims, cx = chunkCx(dims, this.chunk), cz = chunkCz(dims, this.chunk);
+    const i0 = Math.max(0, Math.floor(((cx - 1) * CHUNK_SIZE) / hf.cell)), j0 = Math.max(0, Math.floor(((cz - 1) * CHUNK_SIZE) / hf.cell));
+    const i1 = Math.min(hf.nx - 1, Math.floor(((cx + 2) * CHUNK_SIZE) / hf.cell) + 1), j1 = Math.min(hf.nz - 1, Math.floor(((cz + 2) * CHUNK_SIZE) / hf.cell) + 1);
+    return {
+      id: id * BANDS_MOST + b, chunk: this.chunk, ...seen.rows, keys: seen.keys ?? null, labels: this.labels ?? null, paints,
+      i0, j0, w: i1 - i0 + 1, heights: hf.window(i0, j0, i1, j1), sunk: BURIED,
+    };
+  }
+
+  /** Band `b`'s faces, made on another thread. */
+  put(b: number, part: CityPart): void {
+    this.made[b] = part;
+    this.out--;
+    // The bands are put together in their order: those made in a row from the first go in as they come.
+    while (this.parts.length < this.bands && this.made[this.parts.length]) this.parts.push(this.made[this.parts.length]!);
+  }
+  private readonly made: (CityPart | undefined)[] = [];
 
   /** Pieces the next step makes the faces of, a shape's counted by pieceWeight. */
   get next(): number {
@@ -370,7 +425,7 @@ function holderKey(city: CityStatics, chunk: number, from: number, slot: number)
  * The city as one step of a making sees it: `chunk` holding the rows `own`, the chunk `beside` holding `others` and its
  * share of `around`, and every other chunk round it its share of `around`. With `keyed`, each of its rows' key as a holder.
  */
-function view(city: CityStatics, chunk: number, own: readonly number[], beside: number, others: readonly number[], around: ReadonlyMap<number, readonly number[]>, keyed = false, forms: Uint16Array | null = null, paint?: (kind: number) => PartPaint | null, apart: Uint8Array | null = null): { city: CityStatics; keys?: Uint32Array } {
+function view(city: CityStatics, chunk: number, own: readonly number[], beside: number, others: readonly number[], around: ReadonlyMap<number, readonly number[]>, keyed = false, forms: Uint16Array | null = null, paint?: (kind: number) => PartPaint | null, apart: Uint8Array | null = null): { city: CityStatics; keys?: Uint32Array; rows: Pick<BandJob, "area" | "counts" | "kind" | "yaw" | "x" | "y" | "z" | "dye" | "apart"> } {
   const lists = new Map<number, readonly number[]>(around);
   lists.set(chunk, own);
   if (others.length > 0) lists.set(beside, [...(around.get(beside) ?? []), ...others]);
@@ -399,7 +454,7 @@ function view(city: CityStatics, chunk: number, own: readonly number[], beside: 
     }
   }
   const pieces = new CityPieces(order, counts, { kind, yaw, x, y, z, ...(dye ? { dye } : {}), ...(alone ? { apart: alone } : {}) });
-  return { city: CityStatics.of(paint ? { ...city, dims: city.dims, paint } : city, pieces), keys };
+  return { city: CityStatics.of(paint ? { ...city, dims: city.dims, paint } : city, pieces), keys, rows: { area: Int32Array.from(order), counts: Uint32Array.from(counts), kind, yaw, x, y, z, dye: dye ?? null, apart: alone ?? null } };
 }
 
 /**
@@ -515,6 +570,8 @@ interface Making {
   readonly forms: Uint16Array;
   readonly held: Map<number, Uint8Array>;
   readonly side: number;
+  /** Names its bands' jobs on another thread, so a band of a making given up is known when it comes back. */
+  readonly serial: number;
 }
 
 /**
@@ -682,6 +739,14 @@ export class NearCity {
   private readonly chunks = new Map<number, NearChunk>();
   private readonly ring = new Map<number, Ring>();
   private making: Making | null = null;
+  private serial = 0;
+  /**
+   * Where the city's levels are made on other threads (citymake.ts), which the near store hands on from the far city:
+   * with one that makes bands, a chunk's bands are made there, all at once, and the frame only asks and takes.
+   */
+  maker: CityMaker | null = null;
+  /** False makes every band on the page even with a maker that makes them elsewhere: a before and after for a bench. */
+  threads = true;
   private plates: KindPlates | null = null;
   private frame = 0;
   private next = 0;
@@ -814,6 +879,13 @@ export class NearCity {
     if (mk && (this.chunks.get(mk.chunk) !== mk.of || mk.of.row === 0 || mk.side !== side)) this.making = null;
     let made = 0;
     const began = clock();
+    const maker = this.threads && this.maker?.band && "window" in ground ? this.maker : null;
+    if (maker) {
+      const off = this.offPage(maker, city, ground as Heightfield, side, budget, began);
+      made = off.asked;
+      bytes += off.bytes;
+    } else
+    {
     // A frame asked to make every mesh it wants (pieces Infinity) is asked for no time limit either.
     const spend = this.pieces === Infinity ? Infinity : this.makeMs;
     while (true) {
@@ -822,19 +894,7 @@ export class NearCity {
       if (!this.making) {
         const best = this.wanted();
         if (best < 0) break;
-        const c = this.chunks.get(best)!;
-        const held = new Map<number, Uint8Array>();
-        const holds = (n: number): Uint8Array | null => {
-          const bits = this.bits(n);
-          if (bits) held.set(n, bits);
-          return bits;
-        };
-        const has = c.mine.slice(), forms = c.form.slice();
-        // The making takes each slot with a piece or a form of one: the map's kind, or the form in its place.
-        const all = has.map((v, s) => v | (forms[s] !== 0 ? 1 : 0));
-        // A form, and a piece whose wear its own faces must show, is made apart from the boxes it would merge with.
-        const apart = c.worn.map((w, s) => (w !== 0 || forms[s] !== 0 ? 1 : 0));
-        this.making = { m: new NearMaking(city, best, ground, all, holds, side, this.labels, true, forms, this.paint, apart), chunk: best, of: c, has, forms, held, side };
+        this.making = this.startMaking(best, this.chunks.get(best)!, city, ground, side);
       }
       const mk = this.making;
       // A chunk with a mesh waits for nothing: its new one is made a band a frame.
@@ -854,6 +914,7 @@ export class NearCity {
       stats.taken++;
       stats.stepMs = Math.max(stats.stepMs, clock() - stepped);
     }
+    }
     stats.made = made;
     stats.ms = clock() - began;
     this.rows(city.dims);
@@ -862,6 +923,62 @@ export class NearCity {
     if (stats.states > 0) budget.spend(stats.states);
     if (bytes !== this.bytes) budget.reserve(RESERVE, bytes);
     this.bytes = bytes;
+  }
+
+  /** A making of chunk `best`'s mesh from what stands in it now. */
+  private startMaking(best: number, c: NearChunk, city: CityStatics, ground: Ground, side: number): Making {
+    const held = new Map<number, Uint8Array>();
+    const holds = (n: number): Uint8Array | null => {
+      const bits = this.bits(n);
+      if (bits) held.set(n, bits);
+      return bits;
+    };
+    const has = c.mine.slice(), forms = c.form.slice();
+    // The making takes each slot with a piece or a form of one: the map's kind, or the form in its place.
+    const all = has.map((v, s) => v | (forms[s] !== 0 ? 1 : 0));
+    // A form, and a piece whose wear its own faces must show, is made apart from the boxes it would merge with.
+    const apart = c.worn.map((w, s) => (w !== 0 || forms[s] !== 0 ? 1 : 0));
+    return { m: new NearMaking(city, best, ground, all, holds, side, this.labels, true, forms, this.paint, apart), chunk: best, of: c, has, forms, held, side, serial: ++this.serial };
+  }
+
+  /**
+   * The making on other threads: takes the bands come back, puts a mesh whose bands are all back on the card, and asks
+   * for every band of the next chunk wanted, while the frame's time lasts. Returns the pieces whose bands were asked for.
+   */
+  private offPage(maker: CityMaker, city: CityStatics, ground: Heightfield, side: number, budget: { spend(bytes: number): void }, began: number): { asked: number; bytes: number } {
+    const stats = this.stats;
+    for (let m = maker.banded!(); m; m = maker.banded!()) {
+      const mk = this.making, serial = Math.floor(m.id / BANDS_MOST);
+      // A band of a making given up, its chunk let go or changed, is let go too.
+      if (mk && mk.serial === serial) mk.m.put(m.id % BANDS_MOST, m.part);
+    }
+    let asked = 0, bytes = 0;
+    const spend = this.pieces === Infinity ? Infinity : this.makeMs;
+    while (true) {
+      const mk = this.making;
+      if (mk && mk.m.done) {
+        this.making = null;
+        if (mk.of.mesh) stats.remade++;
+        else stats.waiting--;
+        bytes += this.take(mk, budget);
+        stats.taken++;
+        continue;
+      }
+      if (mk) {
+        while (mk.m.asking && (asked === 0 || clock() - began < spend)) {
+          asked += mk.m.nextAsked;
+          const from = clock();
+          maker.band!(mk.m.jobOf(mk.serial, ground));
+          stats.steps++;
+          stats.stepMs = Math.max(stats.stepMs, clock() - from);
+        }
+        break;
+      }
+      const best = this.wanted();
+      if (best < 0 || (asked > 0 && clock() - began >= spend)) break;
+      this.making = this.startMaking(best, this.chunks.get(best)!, city, ground, side);
+    }
+    return { asked, bytes };
   }
 
   /** Lets go of every mesh and every row, where none is to be drawn. */

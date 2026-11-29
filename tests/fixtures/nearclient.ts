@@ -18,6 +18,7 @@ import { FLOOR, building } from "./cityworld.ts";
 import { farPack } from "./farworld.ts";
 import { flatMap } from "./map.ts";
 import { coreRegistry } from "./world.ts";
+import type { CityMaker } from "../../client/core/render/citymake.ts";
 
 /**
  * A small city on flat ground, 9 by 9 chunks as the Miami slice is: frame buildings of two to four storeys in every
@@ -40,7 +41,7 @@ export function smallCity(): MapData {
 const RADIUS = 3;
 
 /** A map's city as a client on high holds it: the window round the camera's chunk whole, its statics put as a client puts the map's. */
-export function nearClient(map: MapData) {
+export function nearClient(map: MapData, maker?: CityMaker) {
   const reg = coreRegistry();
   const pack = farPack();
   const dims = map.dims;
@@ -49,7 +50,7 @@ export function nearClient(map: MapData) {
   const structs = new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
   const held = new Uint8Array(dims.chunksX * dims.chunksZ);
   const complete = (c: number): boolean => held[c] === 1;
-  const scene = new Scene({ mapId: map.id, dims, hf, structs, far: { cells: new FarStore(), complete }, city: { statics: city, complete } }, reg, pack);
+  const scene = new Scene({ mapId: map.id, dims, hf, structs, far: { cells: new FarStore(), complete }, city: { statics: city, complete, ...(maker ? { maker } : {}) } }, reg, pack);
   scene.assets.tier = tierOf("high");
   scene.viewHeight = 540;
   scene.city!.makeMs = Infinity;

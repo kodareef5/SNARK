@@ -7,10 +7,10 @@ import { slopeKind } from "../../content/slopes.ts";
 import { TIERS, tierOf } from "../../client/core/assets/tiers.ts";
 import { ladder } from "../../client/core/governor.ts";
 import { FAR_BUFFER, fadeKeeps } from "../../client/core/render/far.ts";
-import { ThreadedCityMaker, cityJob, cityKinds, cityThreads, makeLevel, type CityJob, type CityKinds, type CityMade, type CityMaker, type CityThread } from "../../client/core/render/citymake.ts";
+import { ThreadedCityMaker, cityJob, cityKinds, cityThreads, makeLevel, type CityJob, type CityKinds, type CityMaker, type CityThread } from "../../client/core/render/citymake.ts";
 import { CITY_BUFFER, CITY_SLOTS } from "../../client/core/render/farcity.ts";
 import { zoomed } from "../../client/core/optics.ts";
-import { doSweep, type SweepJob, type SweepMade } from "../../client/core/render/farshadow.ts";
+import { doSweep, type SweepJob } from "../../client/core/render/farshadow.ts";
 import { FRAME, type FramePacket } from "../../client/core/render/packet.ts";
 import { NODE_BUFFERS, Scene } from "../../client/core/render/scene.ts";
 import { PICK_STRUCTURE } from "../../tools/snap/raster.ts";
@@ -796,7 +796,7 @@ test("levels made on threads are each asked of the one with the fewest in hand, 
   const asked: number[] = [];
   let started = 0;
   class Turn implements CityThread {
-    onmessage: ((m: { data: CityMade | SweepMade }) => void) | null = null;
+    onmessage: CityThread["onmessage"] = null;
     private kinds: CityKinds | null = null;
     private readonly n = started++;
     postMessage(m: { kinds: CityKinds | null } | { job: CityJob } | { sweep: SweepJob }): void {

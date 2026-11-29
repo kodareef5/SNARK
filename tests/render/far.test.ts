@@ -297,14 +297,18 @@ test("a base's chunks whole at once are laid out one a frame at the least, a tur
   w.look(MID + 96, 10, MID, 400, 0.8 * Math.PI, 60);
   w.frame();
   for (const chunk of chunks) w.rows(chunk);
-  const near: number[][] = [];
-  for (let f = 0; f < 6; f++) {
+  // Each castle is a large chunk, laid out in three parts on three frames (trims, rooms, the rest), one part a frame
+  // at the least time; the frame after its last part draws it near.
+  expect(chunks.every((c) => w.structs.chunks[c]!.high > 1024)).toBe(true);
+  const nearFrom = new Map<number, number>();
+  for (let f = 0; f < 16; f++) {
     w.frame();
-    near.push(chunks.filter((c) => w.scene.drawnNear(c)));
+    for (const c of chunks) if (!nearFrom.has(c) && w.scene.drawnNear(c)) nearFrom.set(c, f);
+    expect(w.scene.layStats.first).toBeLessThanOrEqual(1);
   }
-  // The turret's chunk first, then the nearest; each drawn near the frame after it is laid out.
+  // The turret's chunk first, then the nearest, three frames apart.
   const [a, b, c, d] = chunks as [number, number, number, number];
-  expect(near).toEqual([[], [d], [a, d], [a, b, d], [a, b, c, d], [a, b, c, d]]);
+  expect([d, a, b, c].map((k) => nearFrom.get(k))).toEqual([3, 6, 9, 12]);
   // With time enough, all four in one frame, and near from the next.
   const all = farWorld({ chunks: 24 });
   const more = [0, 1, 2, 3].map((k) => castle(all, MID + k * CHUNK_SIZE, MID));
@@ -317,4 +321,9 @@ test("a base's chunks whole at once are laid out one a frame at the least, a tur
   all.frame();
   all.frame();
   expect(more.filter((c) => all.scene.drawnNear(c))).toEqual(more);
+  // Laid out in parts or whole, the castles are drawn the same, pixel for pixel.
+  w.frame();
+  all.frame();
+  expect(sum(w.covered().near)).toBeGreaterThan(100);
+  expect(w.raster.color.every((v, i) => v === all.raster.color[i])).toBe(true);
 });

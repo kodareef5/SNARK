@@ -87,6 +87,8 @@ const AHEAD_PIECES = 2048;
  * base's rows can complete many chunks in a frame. A chunk that holds a turret goes first, then the nearest.
  */
 export const LAY_MS = 2;
+/** Slots over which a chunk's first layout is done in parts on several frames (layFirsts). */
+const LAY_WHOLE = 1024;
 const clock = (): number => (globalThis as { performance?: { now(): number } }).performance?.now() ?? Date.now();
 /** Numbers a run of cells takes in `runs` (ranges), and in `castRuns` (castChunk). */
 const RUN = 13;
@@ -255,6 +257,11 @@ export class NearStore implements Pass {
   /** This frame: chunks waiting for their first layout, and those of them it left for a later frame. */
   private readonly firsts: number[] = [];
   private readonly leftover = new Set<number>();
+  /**
+   * Chunks waiting for their first layout whose trims (1) or trims and rooms (2) are found, each a part of the layout
+   * done on an earlier frame so that no frame takes a large chunk whole; and the rooms found for each.
+   */
+  private readonly prepared = new Map<number, { stage: number; rooms: Rooms }>();
   /** Last frame: chunks laid out for the first time, those left for a later frame, and the ms laying them out took. */
   readonly layStats = { first: 0, left: 0, ms: 0 };
   /** The chunks whose bends' buffers the card holds (BEND_BUFFERS). */
@@ -560,6 +567,7 @@ export class NearStore implements Pass {
     const statics = world.city?.statics;
     const near = base === 0 && this.nearMesh && this.city && statics ? this.near : null;
     if (base === 0 && !near) this.near?.clear(this.assets.residency);
+    if (near) near.maker = this.city?.bandMaker ?? null;
     near?.begin(this.now);
     // Instances laid out this frame, which take of what the near city may make in it.
     let laid = 0;
@@ -795,21 +803,42 @@ export class NearStore implements Pass {
     const rank = new Map(firsts.map((c) => [c, turret(c) * 1e7 + across(c)]));
     firsts.sort((a, b) => rank.get(a)! - rank.get(b)!);
     const began = clock();
-    let laid = 0;
+    let laid = 0, steps = 0;
     for (const chunk of firsts) {
-      if (stats.first > 0 && clock() - began >= this.layOutMs) {
+      const t = chunks[chunk]!, x0 = chunkCx(dims, chunk) * CHUNK_SIZE, z0 = chunkCz(dims, chunk) * CHUNK_SIZE;
+      const from = this.probe ? this.probe.now() : 0;
+      // A large chunk is laid out in parts, a part a turn while the frame's time lasts: its trims, then its rooms, then
+      // the rest, each found again cheaply where nothing changed since. A small one is laid out whole.
+      let prep = this.prepared.get(chunk);
+      const large = this.layOutMs !== Infinity && t.high > LAY_WHOLE;
+      while (true) {
+        if (steps > 0 && clock() - began >= this.layOutMs) break;
+        steps++;
+        if (large && !prep) {
+          this.trims.lay(store, chunk, t, x0, z0);
+          this.prepared.set(chunk, (prep = { stage: 1, rooms: new Rooms() }));
+          continue;
+        }
+        if (large && prep!.stage === 1) {
+          this.finder.find(t, x0, z0, prep!.rooms, store.frames);
+          prep!.stage = 2;
+          continue;
+        }
+        const own = near?.chunk(chunk) ?? null;
+        this.rebuild(store, chunk, chunk, undefined, meshOf, colorOf, null, own?.mesh ?? null, own?.drawn ?? null);
+        this.tekWalls.layouts.delete(chunk);
+        laid += t.high;
+        stats.first++;
+        break;
+      }
+      if (this.probe) this.layMs += this.probe.now() - from;
+      if (!this.batches.has(chunk)) {
         left.add(chunk);
         stats.left++;
-        continue;
       }
-      const own = near?.chunk(chunk) ?? null;
-      const from = this.probe ? this.probe.now() : 0;
-      this.rebuild(store, chunk, chunk, undefined, meshOf, colorOf, null, own?.mesh ?? null, own?.drawn ?? null);
-      if (this.probe) this.layMs += this.probe.now() - from;
-      this.tekWalls.layouts.delete(chunk);
-      laid += chunks[chunk]!.high;
-      stats.first++;
     }
+    // A chunk let go before it was laid out leaves what was found of it.
+    for (const chunk of this.prepared.keys()) if (!chunks[chunk] || chunks[chunk]!.live === 0) this.prepared.delete(chunk);
     stats.ms = clock() - began;
     return laid;
   }
@@ -1565,7 +1594,8 @@ export class NearStore implements Pass {
       this.cellCasts = new Uint8Array(cells);
     }
     if (this.blockAt.length < t.high) this.blockAt = new Uint8Array(Math.max(t.high, this.blockAt.length * 2));
-    const rooms = sizeOf === null ? (old?.rooms ?? new Rooms()) : null;
+    const rooms = sizeOf === null ? (old?.rooms ?? this.prepared.get(chunk)?.rooms ?? new Rooms()) : null;
+    this.prepared.delete(chunk);
     const inside = rooms !== null && this.finder.find(t, x0, z0, rooms, store.frames);
     const blocks = inside ? cells * 2 : cells;
     const shell = rooms?.shell, blockAt = this.blockAt;
