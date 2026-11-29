@@ -31,7 +31,7 @@ import {
   readInputs,
 } from "../shared/net/protocol.ts";
 import { CH_RELIABLE } from "../shared/net/transport.ts";
-import { BTN_AIR_REMOTE, BTN_SECONDARY, Body, stepBody, stepOut, stillJet } from "../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_SECONDARY, Body, stepBody, stepOut, stillJet, suitCoasting } from "../shared/sim/character.ts";
 import { stepVehicleBody } from "../shared/sim/vehicle-body.ts";
 import type { VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { cancelCreatureAction, creatureHold, stepCreature } from "../shared/sim/creature-actions.ts";
@@ -310,6 +310,7 @@ export class Players {
         if (driving && !vehicle && (c.pressed & BTN_SECONDARY) !== 0 && b.act === ACT_NONE) this.onMountSecondary.emit(e);
         if (vehicle) this.onVehicleStep.emit(e);
         ents.pitch[e] = c.heldPitch;
+        ents.coast[e] = !driving && !passenger && suitCoasting(b, world.reg.tamedMove[b.kind]!) ? 1 : 0;
         ents.pose(e, T);
         if (driving && (stepOut.tookOff || stepOut.setDown || stepOut.rolled)) this.onMountFlight.emit(e);
         if (!driving && (stepOut.glideOpened || stepOut.glideFolded)) this.onGlide.emit(c, stepOut.glideOpened);

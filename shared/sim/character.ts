@@ -679,6 +679,20 @@ function jetMode(b: Body, prior: number, buttons: number, pressed: number, ready
 /** The charge of the punch that left this tick, for its lunge. */
 let fistShare = 0;
 
+/** How far into a coast a body's level speed puts it, 0 to 1: from coastFrom times its own sprint, over a quarter of that sprint. */
+export function coastShare(b: Body, p: MoveParams): number {
+  const sp = p.suit ?? SUIT_STEP_DEFAULT;
+  const sprintTop = p.walkSpeed * (b.speedQ / 1000) * p.sprintMul * ((b.jetGear & JET_GREAVES) !== 0 ? JET_STRIDE : 1);
+  const over = (Math.sqrt(b.vx * b.vx + b.vz * b.vz) - sp.coastFrom * sprintTop) / (0.25 * sprintTop);
+  return over <= 0 ? 0 : over >= 1 ? 1 : over;
+}
+
+/** Whether a stepped body coasts, as others are shown it: airborne in a working cuirass, no thrust, no glider, fast enough. */
+export function suitCoasting(b: Body, p: MoveParams): boolean {
+  return (b.jetGear & JET_CUIRASS) !== 0 && !b.seat && !b.grounded && b.mode === MODE_WALK && b.glide === 0 && b.jetThrust === 0 &&
+    b.reactTicks === 0 && (b.mflags & (MF_OUT | MF_ROOTED)) === 0 && coastShare(b, p) > 0;
+}
+
 function clampAim(pitch: number): number {
   const aim = pitch * YAW_TO_RAD;
   return aim > JET_AIM_MOST ? JET_AIM_MOST : aim < -JET_AIM_MOST ? -JET_AIM_MOST : aim;
@@ -1152,12 +1166,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   // Above the wearer's own sprint the suit coasts: it keeps its line, the stick bends or brakes it and its speed bleeds.
   // Blended in over a quarter of that sprint, so an ordinary jump at any speed is the same as without the suit.
   const coastable = jetEquipped && glide === 0 && !wasGrounded && b.reactTicks === 0 && (flags & (MF_OUT | MF_ROOTED)) === 0 && (b.jetThrust === 0 || b.jetThrust === JET_LIFT);
-  let coast = 0;
-  if (coastable) {
-    const sprintTop = p.walkSpeed * (b.speedQ / 1000) * p.sprintMul * ((b.jetGear & JET_GREAVES) !== 0 ? JET_STRIDE : 1);
-    const over = (Math.sqrt(b.vx * b.vx + b.vz * b.vz) - sp.coastFrom * sprintTop) / (0.25 * sprintTop);
-    coast = over <= 0 ? 0 : over >= 1 ? 1 : over;
-  }
+  const coast = coastable ? coastShare(b, p) : 0;
   if (coast > 0) {
     coastLevel(b.vx, b.vz, s * mz - c * mx, c * mz + s * mx, sp, dt);
     vx += (coastOut.x - vx) * coast;

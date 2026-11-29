@@ -201,6 +201,8 @@ export class EntityStore {
   jetRecovery: Uint8Array;
   jetArmed: Uint8Array;
   jetCharge: Uint8Array;
+  /** 1 while a survivor coasts in the suit (shared/sim/character.ts suitCoasting), set by whoever steps it; shown in its pose. */
+  coast: Uint8Array;
   regenWait: Uint16Array;
   rollWait: Uint16Array;
   /** The glider (Body.glideGear, glide, glideKeys): the grade carried, set by the server from the inventory, and what the step keeps. */
@@ -359,6 +361,7 @@ export class EntityStore {
     this.jetRecovery = new Uint8Array(cap);
     this.jetArmed = new Uint8Array(cap);
     this.jetCharge = new Uint8Array(cap);
+    this.coast = new Uint8Array(cap);
     this.regenWait = new Uint16Array(cap);
     this.rollWait = new Uint16Array(cap);
     this.glideGear = new Uint8Array(cap);
@@ -456,7 +459,7 @@ export class EntityStore {
     this.bloom[i] = 0;
     this.kick[i] = 0;
     this.jetGear[i] = this.jetSpent[i] = this.jetThrust[i] = 0;
-    this.jetKeys[i] = this.jetJumpTap[i] = this.jetRecovery[i] = this.jetArmed[i] = this.jetCharge[i] = 0;
+    this.jetKeys[i] = this.jetJumpTap[i] = this.jetRecovery[i] = this.jetArmed[i] = this.jetCharge[i] = this.coast[i] = 0;
     this.regenWait[i] = 0;
     this.rollWait[i] = 0;
     this.glideGear[i] = this.glide[i] = this.glideKeys[i] = 0;
@@ -538,6 +541,7 @@ export class EntityStore {
     this.jetRecovery = wider(this.jetRecovery, cap);
     this.jetArmed = wider(this.jetArmed, cap);
     this.jetCharge = wider(this.jetCharge, cap);
+    this.coast = wider(this.coast, cap);
     this.regenWait = wider(this.regenWait, cap);
     this.rollWait = wider(this.rollWait, cap);
     this.glideGear = wider(this.glideGear, cap);
@@ -780,9 +784,11 @@ export class EntityStore {
     if (rate > 0) posed.setTurn(this.turned(i, tick, rate));
     posed.setJet(this.jetThrust[i]!, this.jetGear[i]!);
     posed.setGlide(this.glide[i]! !== 0, glidePhase(this.vx[i]!, this.vy[i]!, this.vz[i]!));
+    posed.setCoast(this.coast[i] !== 0);
+    posed.setWind(this.jetCharge[i]!, tick);
     this.anim[i] = posed.pack();
-    // The one bit says its motion bits are laid out for the air: under thrust, or under an open glider.
-    if (!(this.cue[i]! & CUE_DEAD)) this.cue[i] = this.jetThrust[i] || this.glide[i] ? this.cue[i]! | CUE_JET : this.cue[i]! & ~CUE_JET;
+    // The one bit says its motion bits are laid out for the air: under thrust, under an open glider, or coasting.
+    if (!(this.cue[i]! & CUE_DEAD)) this.cue[i] = this.jetThrust[i] || this.glide[i] || posed.coast ? this.cue[i]! | CUE_JET : this.cue[i]! & ~CUE_JET;
   }
 
   /** The steps of turn body `i` shows at `tick`: its yaw now against its yaw at its last pose of an earlier tick. */
