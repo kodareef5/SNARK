@@ -24,9 +24,10 @@ const MB = 1024 * KB;
  * script and the content as the game is built. It was 1,024 KB until the script filled it (D933): Miami's client waits
  * for 1,039. It was 1,088 KB until building's pieces and the Vegas orb came (planning/workstreams/first-download.md):
  * Miami's client waits for 1,098. It was 1,104 KB until the soul ball's cast and digitize came
- * (planning/workstreams/soul-show.md): Miami's client waits for 1,109. The rest are waste the build can always avoid.
+ * (planning/workstreams/soul-show.md), and 1,112 KB until the live tuning, the flight suit's rows and the turret family
+ * came on 11-29: Miami's client waits for 1,115. The rest are waste the build can always avoid.
  */
-export const FIRST_FRAME_BUDGET = 1112 * KB;
+export const FIRST_FRAME_BUDGET = 1120 * KB;
 /** The reaction curves, which a page fetches after its first frame and waits for before it joins a world. */
 export const REACTION_CURVES_BUDGET = 96 * KB;
 /** What a page that boots the renderer for one subject, the wiki's studio or the person stage, fetches before it draws. */
