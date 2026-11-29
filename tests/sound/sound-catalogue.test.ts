@@ -492,3 +492,10 @@ test("the owner hears its wave once at the ear without a remote body row", () =>
   frame();
   expect(heard).toEqual([["voice/female/emote/greet", true]]);
 });
+
+test("an energy blast is heard by the plasma rifle's take, slower, which the weapon family's sheet has", () => {
+  const sheet = JSON.parse(readFileSync(join(import.meta.dir, "../../assets/source/core/sfx/weapon/sound/sounds.json"), "utf8")) as { sounds: Record<string, { takes: unknown[] }> };
+  const ids = Object.keys(sheet.sounds).filter((n) => sheet.sounds[n]!.takes.length > 0).map((n) => `core:weapon/sound/${n}`);
+  const row = coverage(ids).rows.find((r) => r.key === "burst/energy")!;
+  expect([row.shared, row.rate, row.cue.status]).toEqual(["core:weapon/sound/fire/rifle_plasma", 0.6, "fire"]);
+});
