@@ -213,6 +213,12 @@ test("a pack of another version is refused, clips come back within a step, and t
       expect([m.id, fine === 0 && mid > 0 && far > mid && far < 2]).toEqual([m.id, true]);
       continue;
     }
+    if (/^core:turret_[a-z]+_light$/.test(m.id)) {
+      // A turret's optics are a few quads. Where a level has nothing left to drop it is the level before it, and none
+      // lies further from the finest than any other body's may.
+      expect([m.id, fine === 0 && mid >= 0 && far >= mid && far < 0.1 && m.lods[0]!.vertexCount <= 256]).toEqual([m.id, true]);
+      continue;
+    }
     if (m.id.startsWith("core:zzzzzbend_") && m.id.endsWith("_c")) {
       // A bent section's curve in two segments: its chords stand 11 cm off the walk's back on the outside of the tightest
       // bend, which is stated (assets/source/core/props/street/asset.ts), so it is drawn from further off than the rest.
