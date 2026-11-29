@@ -278,6 +278,7 @@ export class SuitCraft implements BodyCraft {
 
   walk(w: CollisionWorld, s: BodyState, aim: Aim, ref: Ref): void {
     ref.clear();
+    (s as SuitState).kind = aim.kind;
     const b = s.body, p = this.p;
     // At a run with the greaves' stride, easing off for a stop; the line through a pass gate, on the ground under it.
     const run = p.walkSpeed * (b.speedQ / 1000) * p.sprintMul * ((b.jetGear & JET_GREAVES) !== 0 ? JET_STRIDE : 1);
@@ -336,15 +337,14 @@ export class SuitCraft implements BodyCraft {
   }
 
   needs(w: CollisionWorld, s: BodyState, need: number): number {
-    const b = s.body;
+    const b = s.body, env = this.env;
     if (b.grounded) return need;
-    const env = this.env;
     return Math.max(need, (descent(b.y - groundUnder(w.hf, b.x, b.z, this.p.radius), env) / env.hoverCost + DESCENT_SPARE) / TICK_RATE);
   }
 
   rested(s: BodyState, need: number): boolean {
-    const b = s.body;
-    return b.grounded && (b.jetSpent === 0 || JET_CAPACITY - b.jetSpent >= (REST.share * need * TICK_RATE + DESCENT_SPARE * 2) * this.env.hoverCost);
+    const b = s.body, want = (s as SuitState).kind === GATE_FLEE ? FLEE_FILL * TICK_RATE : REST.share * need * TICK_RATE;
+    return b.grounded && (b.jetSpent === 0 || JET_CAPACITY - b.jetSpent >= (want + DESCENT_SPARE * 2) * this.env.hoverCost);
   }
 
   price(from: BodyState, to: BodyState, need: number): number {
@@ -444,6 +444,8 @@ export const BURST = { price: 0.15 };
 
 /** Of what is left to fly, the share it fills up for before it takes off again, so that the reserve is not tight at once. */
 export const REST = { share: 1.5 };
+/** Seconds of hovering beyond the spare a flight from a pursuer fills up to before it is off again: it cannot wait for its fill. */
+const FLEE_FILL = 2;
 /** Ticks of hovering kept in the reserve beyond what a descent takes before it comes down to fill up. */
 const DESCENT_SPARE = 20;
 
