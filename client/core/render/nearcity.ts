@@ -32,6 +32,7 @@ import { VERTEX_BYTES } from "../../../shared/pack/pack.ts";
 import { CityPieces, CityStatics, NEIGHBOUR_HOLDER, NO_ROWS, PIECE_KEY_BITS, PIECE_SLOTS, cornerByte, mergedPart, type CityPart, type CityTable, type Gone, type Ground, type PartPaint } from "../../../shared/world/city.ts";
 import type { ChunkTable } from "../../../shared/world/structures.ts";
 import { KindPlates, OCCLUDER, chunkOccluders } from "./hide.ts";
+import { QUIET_MS, SETTLED_MS, REMAKE_MS } from "./mesh-quiet.ts";
 import { NEAR_SLOTS, NEAR_SLOT_SPAN } from "./near-slots.ts";
 export { NEAR_SLOTS, nearMeshSlot, MESH_SLOT } from "./near-slots.ts";
 import { fixtureKind } from "./street-finish.ts";
@@ -39,7 +40,7 @@ import { materialIndex } from "../texgen/layers.ts";
 import { FramePacket, quadBytes } from "./packet.ts";
 import { FORM_HEAP } from "../../../shared/content/breaks.ts";
 import { paned, stageOf } from "../../../shared/world/breaking.ts";
-import { PIECE_IN_MESH, PIECE_KEYED, PIECE_KEYS, PIECE_MADE, PIECE_ROWS, PIECE_WEAR, PIECE_WEAR_SHIFT, WEAR_PANES_OUT } from "./pieces.ts";
+import { PIECE_IN_MESH, PIECE_KEYED, PIECE_KEYS, PIECE_MADE, CITY_PIECE_ROWS, PIECE_WEAR, PIECE_WEAR_SHIFT, WEAR_PANES_OUT } from "./pieces.ts";
 
 /** Strips of a chunk along z, 4 m wide, that bands are made of: a band is 1, 2, 4, 8 or 16 of them in a row. */
 const STRIPS = 16;
@@ -477,9 +478,7 @@ const clock = (): number => (globalThis as { performance?: { now(): number } }).
  * every wave, so no mesh is made while its pieces are in the air. Under changes that never stop, QUIET_MS out of date
  * stands for settled.
  */
-export const QUIET_MS = 5000;
-export const SETTLED_MS = 1000;
-export const REMAKE_MS = 10000;
+export { QUIET_MS, SETTLED_MS, REMAKE_MS } from "./mesh-quiet.ts";
 export const KEPT_SHARE = 0.25;
 export const STAND_INS = 24;
 const RESERVE = "near city";
@@ -584,13 +583,13 @@ export class PieceStates {
   private readonly p: FramePacket;
   private readonly free: number[] = [];
   /** Per row and half of it, slots then groups: the texels that changed since the last frame's, and the last ever written. */
-  private readonly lo = new Int32Array(PIECE_ROWS * 2).fill(PIECE_KEYS);
-  private readonly hi = new Int32Array(PIECE_ROWS * 2).fill(-1);
-  private readonly top = new Int32Array(PIECE_ROWS * 2).fill(-1);
+  private readonly lo = new Int32Array(CITY_PIECE_ROWS * 2).fill(PIECE_KEYS);
+  private readonly hi = new Int32Array(CITY_PIECE_ROWS * 2).fill(-1);
+  private readonly top = new Int32Array(CITY_PIECE_ROWS * 2).fill(-1);
 
   constructor(p: FramePacket) {
     this.p = p;
-    for (let r = PIECE_ROWS - 1; r > 0; r--) this.free.push(r);
+    for (let r = CITY_PIECE_ROWS - 1; r > 0; r--) this.free.push(r);
     // Row 0 is of no chunk: every piece of it stands.
     for (let k = 0; k < PIECE_KEYS; k++) p.pieces[k * 4] = PIECE_IN_MESH;
     for (const key of [0, PIECE_SLOTS - 1, PIECE_SLOTS, PIECE_KEYS - 1]) this.touch(0, key);
@@ -680,7 +679,7 @@ export class PieceStates {
 
   /** After a lost context: the card holds nothing, and every row in use goes on it again. */
   reset(): void {
-    for (let k = 0; k < PIECE_ROWS * 2; k++) {
+    for (let k = 0; k < CITY_PIECE_ROWS * 2; k++) {
       if (this.top[k]! < 0) continue;
       this.lo[k] = (k & 1) * PIECE_SLOTS;
       this.hi[k] = this.top[k]!;
@@ -691,7 +690,7 @@ export class PieceStates {
   flush(): void {
     const p = this.p;
     this.bytes = 0;
-    for (let k = 0; k < PIECE_ROWS * 2; k++) {
+    for (let k = 0; k < CITY_PIECE_ROWS * 2; k++) {
       if (this.hi[k]! < this.lo[k]!) continue;
       const run = p.pieceUploads++ * 3;
       p.pieceRuns[run] = k >> 1;

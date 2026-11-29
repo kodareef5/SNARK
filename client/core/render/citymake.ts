@@ -8,6 +8,7 @@ import { TAU, detCos, detSin } from "../../../shared/math/scalar.ts";
 import { VERTEX_BYTES } from "../../../shared/pack/pack.ts";
 import { CityPieces, CityStatics, bareOut, cellPart, cornerByte, mergedPart, type CityForm, type CityPart, type Gone, type PartPaint } from "../../../shared/world/city.ts";
 import { HeightWindow, type Heightfield } from "../../../shared/world/heightfield.ts";
+import { baseBuffers, baseWork, type BaseJob, type BaseMade, type BaseSource, type BaseWork } from "./base-bake.ts";
 import { blocksBuffers, type BlocksJob, type BlocksMade } from "./blocks.ts";
 import { sweepBuffers, type SweepJob, type SweepMade } from "./shadow-map.ts";
 import { quadBytes } from "./packet.ts";
@@ -103,6 +104,8 @@ export interface CityMaker {
    */
   band?(job: BandJob): void;
   banded?(): BandMade | null;
+  base?(job: BaseJob): void;
+  based?(): BaseMade | null;
 }
 
 /**
@@ -316,10 +319,13 @@ export const cityThreads = (cores = 4): number => Math.max(1, Math.min(3, cores 
 /** Levels a thread is asked for ahead of what it has made: it never waits on the page, and a tile come nearer soon goes first. */
 export const CITY_AHEAD = 3;
 
+export type CityReply = CityMade | SweepMade | BlocksMade | BandMade | BaseMade;
+export type CityRequest = { kinds: CityKinds | null } | { job: CityJob } | { sweep: SweepJob } | { blocks: BlocksJob } | { band: BandJob } | { base: BaseWork };
+
 /** A thread levels are made on, as a worker running client/city/city-worker.ts is: sent the kinds, then jobs and sweeps, each answered with what it made. */
 export interface CityThread {
-  onmessage: ((m: { data: CityMade | SweepMade | BlocksMade | BandMade }) => void) | null;
-  postMessage(m: { kinds: CityKinds | null } | { job: CityJob } | { sweep: SweepJob } | { blocks: BlocksJob } | { band: BandJob }, transfer?: ArrayBuffer[]): void;
+  onmessage: ((m: { data: CityReply }) => void) | null;
+  postMessage(m: CityRequest, transfer?: ArrayBuffer[]): void;
 }
 
 /**
@@ -338,6 +344,8 @@ export class ThreadedCityMaker implements CityMaker {
   private readonly done: CityMade[] = [];
   private readonly sweeps: SweepMade[] = [];
   private readonly blocksMade: BlocksMade[] = [];
+  private readonly basesMade: BaseMade[] = [];
+  private readonly baseLevels: Map<BaseSource, number>[] = [];
   private readonly bandsMade: BandMade[] = [];
 
   constructor(open: () => CityThread, count: number) {
@@ -351,7 +359,10 @@ export class ThreadedCityMaker implements CityMaker {
     const same = this.kinds !== null && sameKinds(this.kinds, kinds);
     this.kinds = kinds;
     this.done.length = 0;
-    if (!same) for (const thread of this.threads) thread.postMessage({ kinds });
+    if (!same) for (let i = 0; i < this.threads.length; i++) {
+      this.baseLevels[i]!.clear();
+      this.threads[i]!.postMessage({ kinds });
+    }
   }
 
   make(job: CityJob): void {
@@ -382,6 +393,15 @@ export class ThreadedCityMaker implements CityMaker {
     return this.bandsMade.shift() ?? null;
   }
 
+  base(job: BaseJob): void {
+    const n = this.least(), work = baseWork(job, this.baseLevels[n]!);
+    this.threads[n]!.postMessage({ base: work }, baseBuffers(work));
+  }
+
+  based(): BaseMade | null {
+    return this.basesMade.shift() ?? null;
+  }
+
   /** The thread with the fewest in hand, started with the rest if they are not, counted as having one more. */
   private least(): number {
     while (this.threads.length < this.count) {
@@ -389,6 +409,7 @@ export class ThreadedCityMaker implements CityMaker {
       const thread = this.open();
       thread.onmessage = (m) => {
         this.asked[n]!--;
+        if ("groups" in m.data) return void this.basesMade.push(m.data);
         if ("map" in m.data) return void this.sweeps.push(m.data);
         if ("blocks" in m.data) return void this.blocksMade.push(m.data);
         if ("part" in m.data) return void this.bandsMade.push(m.data);
@@ -397,6 +418,7 @@ export class ThreadedCityMaker implements CityMaker {
       };
       thread.postMessage({ kinds: this.kinds });
       this.threads.push(thread);
+      this.baseLevels.push(new Map());
       this.asked.push(0);
     }
     const n = this.asked.indexOf(Math.min(...this.asked));

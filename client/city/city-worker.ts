@@ -4,14 +4,19 @@
 // (client/core/render/blocks.ts makeBlocks); neither needs anything of the kinds. So are the near city's bands
 // (citymake.ts makeBand), each a step of a chunk's mesh that took up to 12 ms on the page.
 
-import { blocksBuffers, makeBlocks, type BlocksJob } from "../core/render/blocks.ts";
-import { bandBuffers, buffersOf, makeBand, makeLevel, type BandJob, type CityJob, type CityKinds } from "../core/render/citymake.ts";
-import { doSweep, sweepBuffers, type SweepJob } from "../core/render/farshadow.ts";
+import { baseBuffers, makeBaseWork, type BaseSource } from "../core/render/base-bake.ts";
+import { blocksBuffers, makeBlocks } from "../core/render/blocks.ts";
+import { bandBuffers, buffersOf, makeBand, makeLevel, type CityKinds, type CityRequest } from "../core/render/citymake.ts";
+import { doSweep, sweepBuffers } from "../core/render/farshadow.ts";
 
+const levels: BaseSource[] = [];
 let kinds: CityKinds | null = null;
 
-self.onmessage = (m: MessageEvent<{ kinds: CityKinds } | { job: CityJob } | { sweep: SweepJob } | { blocks: BlocksJob } | { band: BandJob }>) => {
-  if ("band" in m.data) {
+self.onmessage = (m: MessageEvent<CityRequest>) => {
+  if ("base" in m.data) {
+    const made = makeBaseWork(m.data.base, levels);
+    postMessage(made, { transfer: baseBuffers(made) });
+  } else if ("band" in m.data) {
     // A band of a near city mesh needs the kinds, which come with the city before any band is asked for.
     if (!kinds) return;
     const made = makeBand(kinds, m.data.band);
@@ -22,8 +27,10 @@ self.onmessage = (m: MessageEvent<{ kinds: CityKinds } | { job: CityJob } | { sw
   } else if ("sweep" in m.data) {
     const made = doSweep(m.data.sweep);
     postMessage(made, { transfer: sweepBuffers(made) });
-  } else if ("kinds" in m.data) kinds = m.data.kinds;
-  else if (kinds) {
+  } else if ("kinds" in m.data) {
+    levels.length = 0;
+    kinds = m.data.kinds;
+  } else if (kinds) {
     const made = makeLevel(kinds, m.data.job);
     postMessage(made, { transfer: buffersOf(made) });
   }

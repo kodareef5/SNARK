@@ -386,7 +386,7 @@ ${PIECE_PLACE}  if (uSkin > 0.5) {
     if (uSkin > 1.5 && uSkin < 2.5) v = vec4(v * bone(int(uOffset.x) + int(aBone)), 1.0);
     p = v * m;
   } else {
-    float a = iYaw * 6.283185307;
+    float a = meshYaw(iYaw);
     float s = sin(a), c = cos(a);
     if (uSkin < -0.5 && uSkin > -1.5) l *= float(iRegB.y) / ${g(SIZE_UNITS)};
 ${BEND_PLACE}${PIECE_FIT_PLACE}    p = vec3(c * l.x + s * l.z, l.y, c * l.z - s * l.x) + iPos + uOffset;

@@ -35,7 +35,7 @@ import { BOUNCE_SUN, ROOF_GLSL } from "./roof.ts";
 import { WEAR_GLSL, wearAlpha } from "./wear.ts";
 import { BENT_GRAIN, BENT_WEAR_GLSL, BEND_GLSL, STRIP_METRES } from "./bend.ts";
 import { PIECE_FIT_GLSL, PIECE_FIT_PLACE, PIECE_STAGE } from "./piece-fit.ts";
-import { WEAR_SHADE } from "./pieces.ts";
+import { BASE_KEYED, PIECE_END, PIECE_GLSL, PIECE_PLACE, PIECE_WEAR_SHIFT, WEAR_SHADE } from "./pieces.ts";
 import { PRINT_GLSL, PRINT_VERTEX, PRINT_VERTEX_MAIN } from "./print-term.ts";
 
 /** What a surface that is not metal reflects head on. */
@@ -587,7 +587,8 @@ ${layered ? "out vec3 vBox;\n" : ""}${printed ? PRINT_VERTEX : ""}${dyed ? "flat
   ivec2 at = ivec2(n % ${BONES_PER_ROW * 3}, n / ${BONES_PER_ROW * 3});
   return mat3x4(texelFetch(uBones, at, 0), texelFetch(uBones, at + ivec2(1, 0), 0), texelFetch(uBones, at + ivec2(2, 0), 0));
 }
-${NORMAL_UNDER}${dyed ? DYE : ""}${ON_GROUND}${BEND_GLSL}${PIECE_FIT_GLSL}void main() {
+${NORMAL_UNDER}${dyed ? DYE : ""}${ON_GROUND}${BEND_GLSL}${PIECE_GLSL}${PIECE_FIT_GLSL}void main() {
+${PIECE_PLACE}  bool base = (aPiece & ${BASE_KEYED}u) != 0u;
 
   // A body's rest normal, which its own shade reads (vehicle-shade.ts); on a wheel, its way out from the hub.
   vWheel = vec4(aNormal, 0.0);
@@ -637,7 +638,7 @@ ${NORMAL_UNDER}${dyed ? DYE : ""}${ON_GROUND}${BEND_GLSL}${PIECE_FIT_GLSL}void m
     n = normalUnder(m, nv.xyz);
     t = tv * m;
   } else {
-    float a = iYaw * 6.283185307;
+    float a = meshYaw(iYaw);
     float s = sin(a), c = cos(a);
 ${PIECE_FIT_PLACE}    mat3 r = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
     vec3 bn = aNormal, bt = aTangent.xyz;
@@ -647,8 +648,9 @@ ${PIECE_FIT_PLACE}    mat3 r = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
     n = r * bn;
     t = r * bt;
   }
-${printed ? PRINT_VERTEX_MAIN : ""}${dyed ? `  vDye = mat3(dye(iRegA.x), dye(iRegA.y), ${printed ? "vec3(1.0)" : "dye(iRegA.z)"});\n  vDye2 = uPiece > 0.5 ? mat3(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0) : mat3(dye(iRegA.w), dye(iRegB.x), dye(uSkin < -0.5 && uSkin > -1.5 ? 0u : iRegB.y));\n` : ""}  // A built piece's stage goes with the wheel's side, under 0, where a wheel's is over it: no varying is added for it.
-  if (uPiece > 0.5) vWheel.w = -float(iRegB.x & ${PIECE_STAGE}u);
+${printed ? PRINT_VERTEX_MAIN : ""}${dyed ? `  uvec3 regions = base ? piece.gba : iRegA.xyz;\n  vDye = mat3(dye(regions.x), dye(regions.y), ${printed ? "vec3(1.0)" : "dye(regions.z)"});\n  vDye2 = uPiece > 0.5 || base ? mat3(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0) : mat3(dye(iRegA.w), dye(iRegB.x), dye(uSkin < -0.5 && uSkin > -1.5 ? 0u : iRegB.y));\n` : ""}  // A built piece's stage goes with the wheel's side, under 0, where a wheel's is over it: no varying is added for it.
+  if (base) vWheel.w = -float((piece.r >> ${PIECE_WEAR_SHIFT}u) & ${PIECE_STAGE}u);
+  else if (uPiece > 0.5) vWheel.w = -float(iRegB.x & ${PIECE_STAGE}u);
 ${drops ? TRANSFER_HEIGHT : ""}  vRel = p;
 ${drops ? "  vAt = length(iPos + uOffset);\n" : ""}  vNormal = normalize(n);
   vTangent = vec4(normalize(t), aTangent.w);
@@ -661,7 +663,7 @@ ${drops ? "  vAt = length(iPos + uOffset);\n" : ""}  vNormal = normalize(n);
     vFinishSeed = iBendB.w;
   }
 ${layered ? "  vBox = aPos;\n" : ""}  gl_Position = ${drops ? "handGone(vAt) ? vec4(0.0, 0.0, 2.0, 1.0) : " : ""}uViewProj * vec4(p, 1.0);
-}`;
+${PIECE_END}}`;
 
 /**
  * The ground under a camera-relative point, camera-relative, by the triangles the terrain draws from the window's samples
