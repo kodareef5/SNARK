@@ -88,7 +88,7 @@ loaded, so 9 fit under a 22 GB cap. Where the cap kills a run (exit 137 or 143),
 
 ## Driving
 
-Cast's cars have a lab of their own ([decide-cars](../../planning/workstreams/decide-cars.md)): street scenes driven by
+Cast's cars have a lab of their own: street scenes driven by
 the driver in `server/cast/drive.ts`, and the steering point `drive.arc`. The 16 street families are the town at shipped
 grips; `--set surfaces` plays 17 more of ground, settings, pairs, slopes, road pieces and car kinds. The intent lab
 (`intents.ts`) plays a family for each intent (cruise, hurry, highway, chase, getaway, park, creep). Seeds 101 to 124
