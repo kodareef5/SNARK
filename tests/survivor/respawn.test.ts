@@ -22,7 +22,9 @@ test("a bed is risen from on the bed, whoever stands under it, and not at all on
   const [x, z] = [g.x + 4, g.z + 4];
   structs.add(id("ceiling"), x, g.y + 3, z, 0, team, 1000);
   const bed = structs.add(id("bed"), x, g.y + 3.35, z, 0, team, 1000);
-  const top = g.y + 3.6;
+  // She rises on the mattress, the bed's rest above its middle (content/building.ts).
+  const rest = (h.reg.defs[id("bed")] as { rest?: readonly number[] }).rest!;
+  const top = g.y + 3.35 + rest[1]!;
   const state = h.host.fixtures.ensure(bed);
   h.world.ents.setPosition(h.ent(bob), x, g.y, z);
   /** Asks for the bed, which is made ready first so the test need not wait five minutes. */
