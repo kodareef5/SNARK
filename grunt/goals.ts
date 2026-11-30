@@ -228,7 +228,8 @@ function make(r: Craftable, lack: number, v: View): Next {
 function smelt(r: Craftable, lack: number, st: Fact, v: View): Next {
   const b = v.b, item = r.item;
   const it = thingAt(b, st, isThe(st));
-  const inside = st.sure ? (st.items ?? {}) : null;
+  // Contents are known only after the station was opened.
+  const inside = st.items ?? null;
   const here = (s: Step): Next => (it ? step(s) : step(go(v, st.x, st.z, `go to the ${st.what}`, st)));
   const at = `${Math.round(st.x)},${Math.round(st.z)}`;
   const had = b.count(item);
@@ -242,7 +243,7 @@ function smelt(r: Craftable, lack: number, st: Fact, v: View): Next {
     return here({ skill: "peek", args: { target: it?.id }, lane: "body", sig: `peek:${at}`, why: `check the ${st.what} for ${item}`, left: (w) => ((w.mem.near("station", st.x, st.z, 2)?.items?.[item] ?? 0) > 0 ? 0 : 1), fact: st });
   }
   // The station was never opened, so its contents are unknown. Open it first.
-  if (!inside) return here({ skill: "peek", args: { target: it?.id }, lane: "body", sig: `peek:${at}`, why: `check what the ${st.what} holds`, left: (w) => (w.mem.near("station", st.x, st.z, 2)?.sure ? 0 : 1), fact: st });
+  if (!inside) return here({ skill: "peek", args: { target: it?.id }, lane: "body", sig: `peek:${at}`, why: `check what the ${st.what} holds`, left: (w) => (w.mem.near("station", st.x, st.z, 2)?.items ? 0 : 1), fact: st });
   const inputs: Items = Object.fromEntries(Object.entries(r.needs).map(([i, n]) => [i, Math.max(0, n * lack - (inside[i] ?? 0))]).filter(([, n]) => (n as number) > 0));
   const fuelItem = FUELS.find((f) => b.count(f) > 0) ?? FUELS[0]!;
   const burn = fuel ? {} : { [fuelItem]: Math.max(2, Math.ceil((lack * r.seconds) / (FUEL_SECONDS[fuelItem] ?? 30)) + 1) };
@@ -253,11 +254,25 @@ function smelt(r: Craftable, lack: number, st: Fact, v: View): Next {
   return here({ skill: "stash", args: { to: it?.id, items: Object.keys(load) }, lane: "body", sig: `load:${at}`, why: `put ${Object.keys(load).join(" and ")} in the ${st.what}`, uses: load, left: (w) => (Object.keys(load).reduce((n, i) => n + w.b.count(i), 0) < before ? 0 : 1), fact: st });
 }
 
+/** Node types that gave none of the item when tried. Their leads do not count while the failure lasts. */
+function failedNodes(v: View, item: string): Set<string> {
+  const sure = new Set(v.mem.sources(item).filter((f) => f.sure).map((f) => f.name));
+  return new Set(v.mem.all("source", item).filter((f) => !f.sure && !v.mem.usable(f) && f.name && !sure.has(f.name)).map((f) => f.name!));
+}
+
+/** Sources of an item worth trying: confirmed ones, and leads whose node type has not failed. */
+const goodSources = (v: View, item: string) => {
+  const failed = failedNodes(v, item);
+  return v.mem.sources(item).filter((f) => f.sure || !f.name || !failed.has(f.name));
+};
+
 /** Harvest an item from a node in view, or go to a known source. */
 function fromLand(item: string, target: number, v: View): Next | null {
   const b = v.b;
   const sure = v.mem.sources(item).filter((f) => f.sure).map((f) => f.name);
-  const names = [...new Set([...sure, ...Object.entries(NODES).filter(([, gives]) => gives.includes(item)).map(([name]) => name)])].filter((n): n is string => !!n);
+  // A node type whose lead was worked and gave none of the item is skipped while that failure lasts.
+  const failed = failedNodes(v, item);
+  const names = [...new Set([...sure, ...Object.entries(NODES).filter(([, gives]) => gives.includes(item)).map(([name]) => name)])].filter((n): n is string => !!n && !failed.has(n));
   if (!names.length) return null;
   if (PICK_ONLY.includes(item) && count(b, "pick") < 1) return { kind: "need", wants: [{ kind: "have", items: { pick: 1 } }] };
   const left = (w: View) => Math.max(0, target - avail(w, item));
@@ -274,7 +289,7 @@ function fromLand(item: string, target: number, v: View): Next | null {
     const s = harvest(node, fact);
     if (!v.barred(s.sig)) return step(s);
   }
-  for (const f of v.mem.sources(item).sort((p, q) => Number(q.sure) - Number(p.sure) || far(b, p.x, p.z) - far(b, q.x, q.z))) {
+  for (const f of goodSources(v, item).sort((p, q) => Number(q.sure) - Number(p.sure) || far(b, p.x, p.z) - far(b, q.x, q.z))) {
     if (far(b, f.x, f.z) < 25) continue;
     const s = go(v, f.x, f.z, `go to the known ${item} source`, f, 8);
     if (!v.barred(s.sig)) return step(s);
@@ -304,7 +319,7 @@ const have: Kind<Of<"have">> = {
 };
 
 const know: Kind<Of<"know">> = {
-  met: (w, v) => (w.of === "water" ? v.mem.all("water").length > 0 : v.mem.sources(w.of).length > 0),
+  met: (w, v) => (w.of === "water" ? v.mem.all("water").length > 0 : goodSources(v, w.of).length > 0),
   left: (w, v) => (know.met(w, v) ? 0 : 1),
   next: (w, v) => {
     const b = v.b;

@@ -24,9 +24,9 @@ function work(h: Grunt, want: Want, most = 20): string[] {
   return steps;
 }
 
-/** Opens every box, so the planner knows what the stores hold. Unopened stores get checked first otherwise. */
+/** Opens every box and station, so the planner knows what they hold. Otherwise it checks them first. */
 const openBoxes = (h: Grunt) => {
-  for (const t of h.world.things.values()) if (t.kind === "container") h.does("peek", { target: t.id });
+  for (const t of h.world.things.values()) if (t.kind === "container" || t.type === "forge") h.does("peek", { target: t.id });
 };
 
 const camp: Scene = {
@@ -138,4 +138,21 @@ test("an unopened tribe box nearby is checked before gathering or searching", as
   expect(resolve(want, view(h)).body).toMatchObject({ skill: "peek", why: "check what the storage_box holds" });
   expect(work(h, want)).toEqual(["peek", "loot"]);
   expect(h.world.count("hide")).toBeGreaterThanOrEqual(20);
+});
+
+test("a forge never opened is opened before ore is gathered for it", async () => {
+  const h = await gruntOn(camp);
+  h.run(1500);
+  for (const t of h.world.things.values()) if (t.kind === "container") h.does("peek", { target: t.id });
+  expect(resolve({ kind: "have", items: { ingot: 2 } }, view(h)).body).toMatchObject({ skill: "peek", why: "check what the forge holds" });
+});
+
+test("a node type that gave none of an item is skipped for that item", async () => {
+  const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_pick: 1 } }, things: [{ type: "rock", x: 4, z: -4 }, { type: "rock", x: 40, z: -40 }] });
+  h.run(1500);
+  const want: Want = { kind: "have", items: { ore: 5 } };
+  const first = resolve(want, view(h)).body!;
+  expect(first).toMatchObject({ skill: "harvest", args: { node: "rock" } });
+  h.memory.fail(first.fact!, "empty");
+  expect(resolve(want, view(h)).body).toMatchObject({ skill: "explore" });
 });

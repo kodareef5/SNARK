@@ -53,7 +53,7 @@ export function holding(count: (item: string) => number, role: keyof typeof ROLE
 
 /** Items each node type gives, most likely first. Used for leads before a node is harvested. */
 export const NODES: Record<string, string[]> = {
-  tree: ["wood", "thatch"], rock: ["stone", "flint"], metal_rock: ["ore", "stone"], rubble: ["stone"], bush: ["fiber", "berries", "berry"],
+  tree: ["wood", "thatch"], metal_rock: ["ore", "stone"], rock: ["stone", "flint", "ore"], rubble: ["stone"], bush: ["fiber", "berries", "berry"],
 };
 
 /** Forge and fire fuels, preferred first. */

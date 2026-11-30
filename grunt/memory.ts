@@ -228,7 +228,7 @@ export class Memory {
     if (it.type === "corpse") return;
     const had = this.near(kind, x, z, SAME[kind]);
     if (kind === "drop" && !Object.keys(items).length) return void (had && this.forget(had));
-    const same = had && !had.bad && had.sure && JSON.stringify(had.items ?? {}) === JSON.stringify(items);
+    const same = had && !had.bad && had.sure && had.items !== undefined && JSON.stringify(had.items) === JSON.stringify(items);
     if (same) return;
     const fact = this.put(kind, had?.what ?? it.type, x, z, { items, ref: it.id, sure: true });
     delete fact.bad;
