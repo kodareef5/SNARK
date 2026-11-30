@@ -783,7 +783,16 @@ const GLIDE_PATH_MOST = 1.4;
 /** How deep in a wall the head of a body of `p` at (x, y, z) facing `yaw` (65536ths of a turn) is (MoveParams.headRadius, collide.ts wallDepth). */
 export function headDepth(w: CollisionWorld, p: MoveParams, x: number, y: number, z: number, yaw: number): number {
   const r = p.headRadius!, a = (yaw * TAU) / 65536, ahead = p.headAhead!;
-  return wallDepth(w, x + detSin(a) * ahead, y + p.headUp! - r, z + detCos(a) * ahead, r, y + p.height);
+  return wallDepth(w, x + detSin(a) * ahead, y + headBottom(p), z + detCos(a) * ahead, r, y + p.height);
+}
+
+/**
+ * How high above the feet the bottom of the head stands: as it hangs, and never lower than a step up, as the ends. A low
+ * head, a dog's, meets walls; a ledge its legs step onto passes under it.
+ */
+export function headBottom(p: MoveParams): number {
+  const bottom = p.headUp! - p.headRadius!;
+  return bottom > p.stepUp ? bottom : p.stepUp;
 }
 
 /** Whether the head of a body of `p` at (x, y, z) facing `yaw` is clear of every wall. */
@@ -833,6 +842,7 @@ const limbWas = new Float64Array(3);
 /** The height of the body whose limbs they are, and how far above its feet the bottom of an end stands (endUp). */
 let limbOver = 0;
 let endBottom = 0;
+let headLow = 0;
 /** How much deeper the limb `limbDeeper` named would go. */
 let limbGain = 0;
 
@@ -845,6 +855,7 @@ function limbsFor(p: MoveParams): boolean {
   if (limbOn[HEAD] === 0 && limbOn[FRONT] === 0 && limbOn[BACK] === 0) return false;
   limbOver = p.height;
   endBottom = er > 0 ? endUp(p) : 0;
+  headLow = p.headRadius ? headBottom(p) : 0;
   for (let k = HEAD; k <= BACK; k++) {
     if (limbOn[k] === 0) continue;
     const r = k === HEAD ? p.headRadius! : er;
@@ -867,7 +878,7 @@ function limbsFace(yaw: number): void {
 /** How deep limb `k`, offset (ox, oz), of a body at (x, y, z) is in a wall (collide.ts wallDepth), leaving its way out in wallOut. */
 function limbDepth(w: CollisionWorld, k: number, x: number, y: number, z: number, ox: number, oz: number): number {
   const r = limbR[k]!;
-  return wallDepth(w, x + ox, k === HEAD ? y + limbMid[HEAD]! - r : y + endBottom, z + oz, r, y + limbOver);
+  return wallDepth(w, x + ox, k === HEAD ? y + headLow : y + endBottom, z + oz, r, y + limbOver);
 }
 
 /** Notes a body at (x, y, z), its limbs as they now face, as where the moves `limbDeeper` tries start. */

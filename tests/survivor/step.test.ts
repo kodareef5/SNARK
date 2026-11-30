@@ -216,7 +216,9 @@ test("every piece content means to be walked onto still is, and every piece mean
       // box lies wholly under it.
       let peak = -Infinity;
       for (let b = reg.parts.start[k]! * 6; b < reg.parts.start[k + 1]! * 6; b += 6) peak = Math.max(peak, reg.parts.box[b + 1]! + reg.parts.box[b + 4]!);
-      const top = topOf(w, ref, k) - w.structs.halfYOf(k) + peak;
+      // A bed is stood on at its mattress, its rest (content/building.ts), not on its headboard.
+      const rest = (d as { rest?: readonly number[] }).rest;
+      const top = topOf(w, ref, k) - w.structs.halfYOf(k) + (rest ? rest[1]! : peak);
       const onto = role === ROLE_FOUNDATION || top <= STEP + SKIN;
       for (let side = 0; side < 8; side++) {
         const { high, upon } = walk(w, survivor, 64, 64, side * 45, { from: Math.hypot(reg.halfX[k]!, reg.halfZ[k]!) + 0.5 });
