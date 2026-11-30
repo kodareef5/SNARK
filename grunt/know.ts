@@ -80,6 +80,8 @@ export const KIT: { role: keyof typeof ROLES; count: number }[] = [
 export const LADDER: { key: string; have?: Record<string, number>; built?: string; tier?: string }[] = [
   { key: "tools", have: { pick: 1, hatchet: 1 } },
   { key: "a thatch shelter", built: "starter_base", tier: "thatch" },
+  // Its own rung: 40 hide is many hunts on a plain server, and it should not hold up the walls.
+  { key: "a bed", built: "bed" },
   { key: "the wood 4x4", built: "base_4x4", tier: "wood" },
   { key: "the stone 4x4", built: "base_4x4", tier: "stone" },
   { key: "the forge", built: "forge" },

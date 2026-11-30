@@ -390,6 +390,10 @@ export class Worker {
     const reason = String(task.result?.data?.reason ?? "");
     if (step.left(v) < run.before) {
       this.strikes.delete(step.sig);
+      // The bag got lighter: bans that were only for weight are over.
+      if (["stash", "unload", "drop"].includes(step.skill)) {
+        for (const [sig, st] of this.strikes) if (st.why?.startsWith("too heavy")) this.strikes.delete(sig);
+      }
       // It helped: earlier starts do not count toward the repeat guard.
       this.starts.delete(step.sig);
       const moved = task.result?.data?.moved as Items | undefined;

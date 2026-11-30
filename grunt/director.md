@@ -71,8 +71,10 @@ The usual path for a new survivor:
    If you each founded a tribe, agree in chat who joins whom. The one who joins does game_do team {"op":"leave"},
    then the other invites again, and the invite is accepted by itself.
 1. Tools: a pick and a hatchet. Use the game's names in goals: {"kind":"have","items":{"pick":1,"hatchet":1}}.
-2. A thatch starter base: {"kind":"built","what":"starter_base","tier":"thatch"}. A 2x2 hut with a box, a bed and a
-   fire. Thatch unlocks at level 4. Wild creatures can break thatch.
+2. A thatch starter base: {"kind":"built","what":"starter_base","tier":"thatch"}. A 2x2 hut with a box and a fire.
+   Thatch unlocks at level 4. Wild creatures can break thatch.
+   Then a bed: {"kind":"built","what":"bed"}, the place to wake after dying. It unlocks at level 7 and takes 40 hide:
+   hunt for it (a dodo gives one or two on a plain server, a parasaur about ten).
 3. A wood 4x4: {"kind":"built","what":"base_4x4","tier":"wood"}. Wood unlocks at level 11 to 13. Creatures cannot
    break wood. It takes about 2,900 wood, 730 thatch and 520 fiber.
 4. The same 4x4 in stone: {"kind":"built","what":"base_4x4","tier":"stone"}. Stone unlocks at level 24 to 26. It takes

@@ -81,7 +81,7 @@ test("a cell already impassable when a route was planned is not ground that got 
 test("every blueprint in the library lays out without a problem, and the hut is the pieces a hut is", () => {
   for (const [name, l] of Object.entries(BLUEPRINTS)) expect([name, compile(l).problems]).toEqual([name, []]);
   expect(compile(BLUEPRINTS.hut_2x2!).counts).toEqual({ foundation: 4, wall: 7, doorframe: 1, door: 1, ceiling: 4 });
-  expect(compile(BLUEPRINTS.base_4x4!).counts).toEqual({ foundation: 16, wall: 15, doorframe: 1, door: 1, ceiling: 16, thing: 4 });
+  expect(compile(BLUEPRINTS.base_4x4!).counts).toEqual({ foundation: 16, wall: 15, doorframe: 1, door: 1, ceiling: 16, thing: 3 });
   // Two rooms share one wall, with the door between them on it.
   const long = compile(BLUEPRINTS.longhouse_2x5!);
   expect(long.counts).toMatchObject({ foundation: 10, door: 2, doorframe: 2, windowframe: 2, ceiling: 10 });

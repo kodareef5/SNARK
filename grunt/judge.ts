@@ -25,7 +25,8 @@ export interface Candidate {
 /** When each base rung is the right goal, for Jev. Keyed by the ladder's key. */
 const RUNG_WHEN: Record<string, string> = {
   tools: "Make a pick and a hatchet. Right when has_tools is false.",
-  "a thatch shelter": "Build a small thatch shelter with a box, a bed and a fire. Right when has_tools is true and base_standing is none.",
+  "a thatch shelter": "Build a small thatch shelter with a box and a fire. Right when has_tools is true and base_standing is none.",
+  "a bed": "Build a bed, the place to wake after dying. Right when next_base_step is a bed.",
   "the wood 4x4": "Build the 4x4 base in wood. Right when next_base_step is the wood 4x4.",
   "the stone 4x4": "Rebuild the 4x4 base in stone. Right when next_base_step is the stone 4x4.",
   "the forge": "Build a refining forge. Right when next_base_step is the forge.",

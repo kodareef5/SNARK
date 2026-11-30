@@ -115,15 +115,18 @@ test("with no goal set and no model, the body is busy and side tasks run", async
   expect(h.rt.trace.of("decision").some((d) => d.point === "goal.next")).toBe(true);
 });
 
-test("with no model the worker makes tools and a thatch starter base, then works on a wood 4x4", async () => {
+test("with no model the worker makes tools, a thatch starter base and a bed, then works on a wood 4x4", async () => {
   const h = await gruntOn({ ...seededField(7, { boxes: true }), me: { x: 0, z: 0 } }, { independent: true });
   const met = (want: string) => h.rt.reports.some((r) => r.kind === "goal" && r.data?.event === "met" && r.data?.want === want);
   h.run(10 * 60_000, () => met("build starter_base in thatch"));
   expect(met("have 1 pick, 1 hatchet")).toBe(true);
   expect(met("build starter_base in thatch")).toBe(true);
-  expect(["bed", "campfire", "storage_box"].every((t) => [...h.world.things.values()].some((x) => x.type === t))).toBe(true);
-  h.run(60_000);
-  expect(h.rt.worker!.list.some((c) => c.want.kind === "built" && c.want.what === "base_4x4" && c.want.tier === "wood")).toBe(true);
+  expect(["campfire", "storage_box"].every((t) => [...h.world.things.values()].some((x) => x.type === t))).toBe(true);
+  // The bed is its own rung after the hut, then the wood 4x4.
+  const fourByFour = () => h.rt.worker!.list.some((c) => c.want.kind === "built" && c.want.what === "base_4x4" && c.want.tier === "wood");
+  h.run(4 * 60_000, fourByFour);
+  expect(met("build bed") || h.rt.worker!.list.some((c) => c.want.kind === "built" && c.want.what === "bed")).toBe(true);
+  expect(fourByFour()).toBe(true);
   // The stone 4x4 waits until the wood one stands.
   expect(h.rt.worker!.list.some((c) => c.want.kind === "built" && c.want.tier === "stone")).toBe(false);
 });
