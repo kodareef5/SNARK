@@ -18,6 +18,9 @@ import { EMOTES, emoteClipId } from "../../shared/anim/emotes.ts";
 import { CHAR, CLIFF, DEEP, LEGEND, SHALLOW, type Feature, type Terrain } from "./terrain.ts";
 
 export const TICK_MS = 50;
+const STATION_REACH = 6;
+// The endpoint carries this station outcome before the shared types name it.
+const NO_STATION = "no_station" as RejectCode;
 const WALK = 3.5, SPRINT = 6, TURN = 6, PITCH_TURN = 3, BODY_R = 0.4, REACH = 2.5, SIGHT = 60, NEAR = 12;
 const FOV = Math.PI / 3, SWING_MS = 600, PICK_MS = 500, MAX_HOLD = 2000;
 const BASE_MAX = { health: 100, stamina: 100, food: 100, water: 100, weight: 600 };
@@ -263,7 +266,7 @@ export class World {
     id: "e:1", name: "Scout", alive: true, x: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0,
     health: 100, stamina: 100, food: 100, water: 100, slots: [] as Slot[], held: null as number | null,
     level: 1, xp: 0, stat_points: 0,
-    open: null as string | null, crafting: [] as { item: string; left: number; ready: number; command: string; index: number }[],
+    open: null as string | null, crafting: [] as { item: string; left: number; ready: number; command: string; index: number; station?: string }[],
     /** What it rides or drives, and how high it is (flying). */
     mount: null as string | null, y: 0, crouch: false,
     /** Wearing a tek suit; and the time aloft since the last unit of element burned. */
@@ -361,8 +364,8 @@ export class World {
 
   // --- Inventory --------------------------------------------------------------------------------------------------
 
-  count(item: string): number {
-    return this.me.slots.filter((s) => s.item === item).reduce((n, s) => n + s.count, 0);
+  count(item: string, slots = this.me.slots): number {
+    return slots.reduce((sum, s) => sum + (s.item === item ? s.count : 0), 0);
   }
 
   give(item: string, count: number, quiet = true): void {
@@ -550,7 +553,7 @@ export class World {
     const m = this.me;
     const craftable: Craftable[] = Object.entries(RECIPES).map(([item, r]) => ({
       item, ...r, at: r.at ?? null,
-      can: r.fired || (r.at && !this.nearStation(r.at)) ? 0 : Math.min(...Object.entries(r.needs).map(([i, n]) => Math.floor(this.count(i) / n))),
+      can: r.fired ? 0 : Math.min(...Object.entries(r.needs).map(([i, n]) => Math.floor(this.count(i) / n))),
     }));
     const box = m.open ? this.things.get(m.open) : undefined;
     const kinded = (s: Slot) => ({ ...s, kind: kindOf(s.item) });
@@ -591,11 +594,46 @@ export class World {
     return THINGS[`piece_${t.type}`]?.container ?? CAPACITY[t.type] ?? (t.kind === "creature" ? CAPACITY.creature! : 30);
   }
 
-  private nearStation(type: string): boolean {
+  private stationDistance(t: Thing): number {
+    return Math.hypot(t.x - this.me.x, (t.piece?.y ?? 0) - this.me.y, t.z - this.me.z);
+  }
+
+  private nearStation(type: string): Thing | undefined {
+    let nearest: Thing | undefined;
+    let best = Infinity;
     for (const t of this.things.values()) {
-      if (t.kind === "structure" && t.type === type && t.disposition === "own" && Math.hypot(t.x - this.me.x, (t.piece?.y ?? 0) - this.me.y, t.z - this.me.z) <= 6) return true;
+      if (t.kind !== "structure" || t.type !== type || t.disposition !== "own") continue;
+      const distance = this.stationDistance(t);
+      if (distance <= STATION_REACH && distance < best) {
+        nearest = t;
+        best = distance;
+      }
     }
-    return false;
+    return nearest;
+  }
+
+  private inInventoryReach(box: Thing, extra: number): boolean {
+    if (box.kind === "structure" && box.slots) return this.stationDistance(box) <= STATION_REACH;
+    return this.dist(box) - box.r <= REACH + extra;
+  }
+
+  private stockStation(station: Thing, recipe: Recipe, batches: number): RejectCode | null {
+    const slots = station.slots!.map((s) => ({ ...s }));
+    const carried = new Map<string, number>();
+    for (const [item, perBatch] of Object.entries(recipe.needs)) {
+      // Earlier jobs at this station still need their share of its stock.
+      const reserved = this.me.crafting.reduce((sum, job) => job.station === station.id
+        ? sum + (RECIPES[job.item]!.needs[item] ?? 0) * job.left : sum, 0);
+      const available = Math.max(0, this.count(item, slots) - reserved);
+      const missing = perBatch * batches - available;
+      if (missing <= 0) continue;
+      if (this.count(item) < missing) return "missing_items";
+      if (addTo(slots, item, missing, this.capacityOf(station)) < missing) return "not_permitted";
+      carried.set(item, missing);
+    }
+    for (const [item, n] of carried) this.take(item, n, true);
+    station.slots = slots;
+    return null;
   }
 
   private boxChanged(box: Thing): void {
@@ -639,7 +677,7 @@ export class World {
     const box = this.me.open ? this.things.get(this.me.open) : undefined;
     if (!box || box.refusing) return "not_permitted";
     if (a.from === a.to) return "bad_arguments";
-    if (this.dist(box) - box.r > REACH + 1) return "out_of_reach";
+    if (!this.inInventoryReach(box, 1)) return "out_of_reach";
     const fromBox = a.from === "open";
     const from = fromBox ? box.slots! : this.me.slots;
     const keep = { ...a.keep }, moved: Record<string, number> = {};
@@ -742,9 +780,8 @@ export class World {
       this.instants.push({ type: "outcome", command, index, status: "completed", detail });
       return null;
     };
-    const fail = (code: RejectCode | "no_station", reason: string) => {
-      // The endpoint forwards no_station on the wire before the shared types name it.
-      this.instants.push({ type: "outcome", command, index, status: "failed", code: code as RejectCode, detail: { reason } });
+    const fail = (code: RejectCode, reason: string) => {
+      this.instants.push({ type: "outcome", command, index, status: "failed", code, detail: { reason } });
       return null;
     };
     switch (a.control) {
@@ -798,10 +835,16 @@ export class World {
         const r = RECIPES[a.item];
         if (!r || !Number.isSafeInteger(a.count) || a.count < 1) return "bad_arguments";
         if (r.fired) return fail("not_permitted", "A lit forge smelts the ore inside it.");
-        if (r.at && !this.nearStation(r.at)) return fail("no_station", `Crafting this needs one of our ${r.at} stations within 6 m.`);
-        if (Object.entries(r.needs).some(([i, n]) => this.count(i) < n)) return "missing_items";
+        const station = r.at ? this.nearStation(r.at) : undefined;
+        if (r.at && !station) return fail(NO_STATION, `Crafting this needs one of our ${r.at} stations within ${STATION_REACH} m.`);
+        if (station) {
+          if (station.refusing) return "not_permitted";
+          this.me.open = station.id;
+          const refused = this.stockStation(station, r, a.count);
+          if (refused) return refused;
+        } else if (Object.entries(r.needs).some(([i, n]) => this.count(i) < n)) return "missing_items";
         const last = this.me.crafting.at(-1)?.ready ?? this.t;
-        this.me.crafting.push({ item: a.item, left: a.count, ready: Math.max(last, this.t) + r.seconds * 1000, command, index });
+        this.me.crafting.push({ item: a.item, left: a.count, ready: Math.max(last, this.t) + r.seconds * 1000, command, index, station: station?.id });
         return null;
       }
       case "level_up": {
@@ -974,7 +1017,7 @@ export class World {
     }
     if (m.open) {
       const box = this.things.get(m.open);
-      if (!box || box.refusing || this.dist(box) - box.r > REACH + 1.5) m.open = null;
+      if (!box || box.refusing || !this.inInventoryReach(box, 1.5)) m.open = null;
     }
     this.fly(dt);
     // Where each creature and player has been this last second and a half: what a reaction lagging behind sees.
@@ -1808,13 +1851,25 @@ export class World {
     const job = this.me.crafting[0];
     if (!job || this.t < job.ready) return;
     const r = RECIPES[job.item]!;
-    if (Object.entries(r.needs).some(([i, n]) => this.count(i) < n)) {
+    const station = job.station ? this.things.get(job.station) : undefined;
+    const stationGone = !!job.station && !station;
+    if (stationGone || Object.entries(r.needs).some(([i, n]) => this.count(i, station?.slots) < n)) {
       this.me.crafting.shift();
-      this.emit({ type: "outcome", command: job.command, index: job.index, status: "failed", code: "missing_items" });
+      this.emit({ type: "outcome", command: job.command, index: job.index, status: "failed", code: stationGone ? NO_STATION : "missing_items" });
       return;
     }
-    for (const [i, n] of Object.entries(r.needs)) this.take(i, n, true);
-    this.give(job.item, 1, true);
+    if (station) {
+      const slots = station.slots!.map((s) => ({ ...s }));
+      for (const [item, n] of Object.entries(r.needs)) takeFrom(slots, item, n);
+      if (!addTo(slots, job.item, 1, this.capacityOf(station))) {
+        job.ready = this.t + 1000;
+        return;
+      }
+      station.slots = slots;
+    } else {
+      for (const [i, n] of Object.entries(r.needs)) this.take(i, n, true);
+      this.give(job.item, 1, true);
+    }
     this.event("crafted", { item: job.item, count: 1 });
     job.left--;
     if (job.left > 0) job.ready = this.t + r.seconds * 1000;
