@@ -3,7 +3,7 @@
 import { Endpoint } from "../../grunt/endpoint.ts";
 import type { Capabilities, GameInfo, Limits } from "../../grunt/protocol.ts";
 import { BUILDING } from "./structures.ts";
-import { EMOTE_SPECS, ASSIST, TICK_MS, VOICE_RANGE, type World } from "./world.ts";
+import { EMOTE_SPECS, ASSIST, LEVEL_STATS, TICK_MS, VOICE_RANGE, type World } from "./world.ts";
 
 export type { Connection } from "../../grunt/endpoint.ts";
 
@@ -12,7 +12,7 @@ export const CAPABILITIES: Capabilities = {
   channels: ["self", "entities", "terrain", "inventory", "chat", "focus"],
   controls: ["move", "look", "jump", "crouch", "stop", "interact", "use", "select", "items", "craft", "chat", "plan", "assist", "emote"],
   events: ["hurt", "died", "chat", "item", "notice", "blocked", "heard", "crafted", "built", "mounted", "dismounted", "struck", "damaged", "repaired", "emoted", "invited"],
-  verbs: ["harvest", "open", "close"],
+  verbs: ["harvest", "open", "close", "light", "put_out"],
   building: BUILDING,
   assists: { kinds: ["aim", "attack", "harvest", "follow", "repair"], ...ASSIST },
   voice: { range: VOICE_RANGE },
@@ -23,7 +23,12 @@ export const CAPABILITIES: Capabilities = {
 export class GameEndpoint extends Endpoint {
   constructor(world: World, game: GameInfo = { name: "mock", version: "0", world: "beach", ...(world.about ? { about: world.about } : {}) }) {
     super(world, {
-      capabilities: () => (world.terrain ? { ...CAPABILITIES, channels: [...CAPABILITIES.channels, "map"] } : CAPABILITIES),
+      capabilities: () => ({
+        ...CAPABILITIES,
+        ...(world.terrain ? { channels: [...CAPABILITIES.channels, "map"] } : {}),
+        ...(world.terrain?.hasShallowWater ? { verbs: [...CAPABILITIES.verbs, "drink"] } : {}),
+        ...(world.leveling ? { controls: [...CAPABILITIES.controls, "level_up"], level_stats: LEVEL_STATS } : {}),
+      }),
       limits: LIMITS, game, tickMs: TICK_MS,
     });
   }

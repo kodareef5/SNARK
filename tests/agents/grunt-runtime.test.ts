@@ -516,7 +516,7 @@ test("pieces the game is still to grow stand on the mock: a fenced compound with
 });
 
 test("a base is extended on its own grid, converged to a new layout by swapping a wall, captured, and dismantled with a refund", async () => {
-  const h = await harness({ me: { x: 0, z: 0, yaw: 0, items: BUILDER } });
+  const h = await harness({ me: { items: { piece_foundation_wood: 12, piece_wall_wood: 32, piece_door_wood: 6, piece_ceiling_wood: 12 } } });
   const hut = h.rt.start("build", { blueprint: "hut_2x2" });
   h.run(600_000, () => hut.status !== "running");
   const base = String(hut.result!.data!.base);
