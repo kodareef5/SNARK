@@ -639,6 +639,9 @@ export class Runtime {
       ...(t.tags?.includes("hunting") ? { hunting: true } : {}),
       ...(t.tags?.some((x) => x.startsWith("emote")) ? { doing: t.tags.filter((x) => x.startsWith("emote") || x.startsWith("invite")) } : {}),
       ...(t.base ? { base: t.base } : {}),
+      ...(t.tame_food ? { tame_food: t.tame_food } : {}),
+      ...(t.tags?.includes("prey") ? { prey: true } : {}),
+      ...(t.tags?.includes("carcass") ? { carcass: true } : {}),
       ...(t.kind === "creature" && t.disposition === "hostile" ? { fight: this.odds(t.type) } : {}),
       ...(b.age(t.seen) > 3000 ? { seen_s_ago: Math.round(b.age(t.seen) / 1000) } : {}),
     }));

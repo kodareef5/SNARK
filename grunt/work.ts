@@ -16,6 +16,7 @@ const directions = ["north", "north-east", "east", "south-east", "south", "south
 export class SurvivorWork {
   private due = new Map<string, number>();
   private next = 0;
+  private nextVitals = 0;
   private freeSince: number | null = null;
   private trips = 0;
 
@@ -23,6 +24,10 @@ export class SurvivorWork {
     const b = rt.belief;
     if (!b.self?.alive || !b.inventory || b.now < this.next) return;
     this.next = b.now + 2000;
+    if (b.now >= this.nextVitals) {
+      rt.trace.record("survivor", { pos: b.pos, vitals: b.self.vitals, level: b.self.level, doing: rt.current?.skill ?? null, alongside: rt.sideTasks.map((t) => t.skill) });
+      this.nextVitals = b.now + 60_000;
+    }
     const body = rt.current;
     const busy = body && body.by !== "idle";
     if (busy || rt.waiting.length) this.freeSince = null;

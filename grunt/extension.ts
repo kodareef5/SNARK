@@ -437,8 +437,7 @@ export default function grunt(pi: PiExtensionAPI): void {
     const lines = due.map((t) => `${t.id}: ${t.text}${t.key === "loadout" && kit.length ? ` (missing ${kit.join(", ")})` : ""}`);
     const task = rt.current ? `I am doing ${rt.current.skill} on my own.` : "My hands are free.";
     const goalsLeft = open.length ? ` Open goals: ${open.map((g) => g.id).join(", ")}.` : "";
-    wake({ kind: "need", t: b.now, text: `${task}${goalsLeft} Choose useful work from what I can reach now. If a goal is blocked, advance another.
-${lines.join("\n")}`, data: { review: true, due: due.map((t) => t.id) } });
+    wake({ kind: "need", t: b.now, text: `${task}${goalsLeft} Choose useful work from what I can reach now. If a goal is blocked, advance another.\n${lines.join("\n")}`, data: { review: true, due: due.map((t) => t.id) } });
   }, 2000);
   (idler as { unref?: () => void }).unref?.();
 
