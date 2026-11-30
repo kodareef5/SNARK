@@ -97,3 +97,25 @@ test("an open door listed as a container is not remembered as a store", () => {
   const m = Memory.from({ facts: [{ kind: "store", what: "door_open_thatch", x: 1, z: 1, at: 0, by: "self", sure: true, ref: "s9", own: true }] });
   expect(m.facts).toHaveLength(0);
 });
+
+test("drop takes a count, a keep, a share, or a load to walk with, and memory keeps each bag", async () => {
+  const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_hatchet: 1, wood: 400, stone: 580 } } });
+  const dropped = (args: Record<string, unknown>) => {
+    const r = h.does("drop", args).result!;
+    h.run(500);
+    return r;
+  };
+  expect(dropped({ item: "wood", count: 50 }).data?.left).toEqual({ wood: 50 });
+  expect(h.rt.belief.count("wood")).toBe(350);
+  dropped({ item: "wood", keep: 100 });
+  expect(h.rt.belief.count("wood")).toBe(100);
+  dropped({ item: "wood", share: 0.5 });
+  expect(h.rt.belief.count("wood")).toBe(50);
+  expect(h.rt.belief.self?.status).toContain("overloaded");
+  const walk = dropped({ item: "stone", until: "walk" });
+  expect(walk.status).toBe("done");
+  expect(h.rt.belief.self?.status).not.toContain("overloaded");
+  expect(h.rt.belief.count("stone")).toBeGreaterThan(400);
+  expect(dropped({ item: "wood", count: 1, share: 0.5 }).status).toBe("failed");
+  expect(h.memory.all("drop").length).toBeGreaterThan(0);
+});

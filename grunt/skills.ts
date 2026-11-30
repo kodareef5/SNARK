@@ -480,6 +480,43 @@ export function* lighten(ctx: SkillContext, excess: (item: string) => number, lo
   return left;
 }
 
+/**
+ * Drops some of one item at the survivor's feet, in a bag memory keeps to come back for. Exactly one of: `count` (that
+ * many), `keep` (down to that many), `share` (that share of what is carried, 0.5 for half), or `until` ("walk": until
+ * the survivor can walk; a number: until the load is under that share of the limit).
+ */
+function* drop(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
+  const b = ctx.belief;
+  const item = typeof args.item === "string" ? args.item : "";
+  const have = b.count(item);
+  if (!item || have === 0) return { status: "failed", summary: item ? `I carry no ${item}` : "name the item to drop" };
+  const num = (k: string) => (typeof args[k] === "number" && Number.isFinite(args[k]) ? (args[k] as number) : undefined);
+  const [count, keep, share] = [num("count"), num("keep"), num("share")];
+  const until = args.until === "walk" ? "walk" : num("until");
+  if ([count, keep, share, until].filter((x) => x !== undefined).length !== 1) return { status: "failed", summary: "give exactly one of count, keep, share or until" };
+  const loaded = until === undefined ? () => true : () => (until === "walk" ? !!heavy(b) : b.weightFraction() >= until);
+  // With `until`, a tenth of what is carried at a time, so it stops near the line rather than far under it.
+  const target = until !== undefined ? have
+    : count !== undefined ? Math.min(have, Math.max(0, Math.floor(count)))
+    : keep !== undefined ? Math.max(0, have - Math.max(0, Math.floor(keep)))
+    : Math.floor(have * Math.min(1, Math.max(0, share!)));
+  const piece = until !== undefined ? Math.max(1, Math.ceil(have / 10)) : Infinity;
+  let dropped = 0;
+  while (dropped < target && loaded()) {
+    const slot = (b.inventory?.slots ?? []).filter((x) => x.item === item).sort((x, y) => y.count - x.count)[0];
+    if (!slot) break;
+    const n = Math.min(slot.count, target - dropped, piece);
+    const before = b.count(item), since = b.selfAt;
+    const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "items", op: "drop", slot: slot.slot, count: n }], `drop ${n} ${item}`), 5000);
+    if (o?.status !== "completed") break;
+    yield { until: () => b.count(item) <= before - n && b.selfAt > since, ms: 2000 };
+    if (b.count(item) > before - n) break;
+    dropped += n;
+  }
+  if (!dropped) return { status: "blocked", summary: `dropped no ${item}`, data: { reason: "nothing" } };
+  return { status: "done", summary: `dropped ${dropped} ${item} at ${b.self?.map_ref ?? b.pos.map(Math.round).join(", ")}; ${b.count(item)} left in the bag; load ${Math.round(b.weightFraction() * 100)}%`, data: { left: { [item]: dropped }, at: [...b.pos] } };
+}
+
 /** Leave bulky raw supplies in a recoverable bag when the survivor cannot walk. */
 function* unload(ctx: SkillContext, args: Record<string, unknown> = {}): Run<SkillResult> {
   const b = ctx.belief;
@@ -885,6 +922,11 @@ export const SKILLS: Record<string, Skill> = {
     params: { target: "bag, container or body ID from game_look (default: nearby bodies)", items: "only these items", kinds: "only these kinds: resource, food, ammo, ...", counts: "{item: count}: take only this many of each" }, body: true, run: loot,
   },
   unload: { name: "unload", describe: "Set surplus resources and food at your feet until you can walk, keeping tools, a starter supply of materials and 20 of anything else.", params: { below: "drop until the load is under this share of the limit, 0 to 1 (default: until you can walk)", keep: "{item: count}: drop these last" }, body: true, run: unload },
+  drop: {
+    name: "drop", describe: "Drop some of one item at your feet, in a bag you can come back for. Give one of count, keep, share or until.",
+    params: { item: "the item", count: "drop this many", keep: "drop down to this many", share: "drop this share of it: 0.5 for half", until: "\"walk\": until you can walk; or a number: until the load is under that share of the limit" },
+    body: false, run: drop,
+  },
   stash: {
     name: "stash", describe: "Put the bag's things in a box or vault (default: resources, food and pieces; never the gear in use).",
     params: { to: "container id or name (default: the nearest of ours)", items: "only these items", kinds: "only these kinds", keep: "{item: count} to keep in the bag" }, body: true, run: stash,

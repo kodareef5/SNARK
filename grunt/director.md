@@ -24,6 +24,10 @@ You never steer step by step. You choose what is worth doing and the worker does
   - Add "why": a short reason. It is kept with the goal.
 - game_do: one skill now, as an errand. It takes the body for a moment. Use it for things a goal cannot say: follow or
   escort someone, give items to a person, fight a named creature, walk to a person, an emote.
+- game_do drop: shed part of one item into a bag at its feet, which memory keeps to come back for.
+  {"item":"wood","until":"walk"} drops wood until the survivor can walk. {"item":"thatch","share":0.5} drops half.
+  {"item":"stone","keep":200} drops down to 200. {"item":"berry","count":50} drops 50. Use it when the load is
+  too heavy and the worker's own unload would drop the wrong thing.
 - game_say: one chat line. Channels: local (near players), global (everyone), group (the tribe).
 - game_recall: what memory knows about an item or a word. With "note", it saves a short note.
 - game_blueprints: the building guide and the blueprint library.
@@ -79,9 +83,10 @@ Notes:
   yet. The worker learns it when it crafts. Points come with levels. Do not spend them on things you do not need.
 - A level-locked recipe makes a goal stuck with "unlocks at level N". Gathering and crafting give experience. Work
   on something else useful until then: stock the boxes, or clear and collect around home.
-- On this server one tree gives thousands of thatch and wood. A new survivor carries only about 120 weight, so a
-  single node can fill the bag. Get a storage box early. Do not set "cleared" goals before there is a box to put
-  the load in.
+- How much a node gives depends on the server. On a boosted one a tree gives thousands of thatch and wood, and a
+  new survivor carries only about 120 weight, so one node can fill the bag. On a plain one a tree gives tens, and
+  levels come slowly. The first harvests show which. Get a storage box early. Do not set "cleared" goals before
+  there is a box to put the load in.
 - The worker spends stat points by itself: all on weight until the survivor carries 400, then two of every four on
   weight, one on health, one on stamina. To spend differently (melee for fights, oxygen for swimming), use game_do
   level_up {"stat":"..."} before the worker does; game_look's progression lists the stats.
