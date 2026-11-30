@@ -43,6 +43,7 @@ import { OPEN_BYTES, overGround, skyOpen } from "../../client/core/render/skyope
 import { roofBounce, roofOpen } from "../../client/core/render/roof.ts";
 import { lampSees, lensOfWord, poolShade } from "../../client/core/render/lamp.ts";
 import { orbMirror, orbSees, orbShade } from "../../client/core/render/orb-light.ts";
+import { ROAD_WHITE, roadLight } from "../../client/core/render/road-beams.ts";
 import { SMOKE_FIRE, fireCast, fireSees } from "../../client/core/render/fire-lights.ts";
 import { MOST_LOD, SHEET_SINK, WATER_THIN, beaconLight, detailKeeps, lampOf, poolOf, rotorOf, scorchOf, shapeOf, smokeBillows, smokeOf, wakeFoam, waterScatter, waterSheet, waterSpray, wireOf } from "../../client/core/render/detailtext.ts";
 import { drawFire, type FireLook, type FireTarget } from "./fire.ts";
@@ -380,6 +381,7 @@ const ballShade = (p: FramePacket, x: number, y: number, z: number): number => (
  * `open` is the share of the sky's light the sky's openness leaves it (skyopen.ts), which its sheet's light from behind keeps.
  */
 function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: number, rx: number, ry: number, rz: number, nx: number, ny: number, nz: number, sample: WorldSample | null = null, ground = false, footprint = 0, look?: (view: ArrayLike<number>, out: Float64Array | Float32Array | number[]) => void, smooth: Float64Array | null = null, finish?: FinishTable, row = 0, open = 1, other = -1, share = 0, weather: ArrayLike<number> | null = null, over = 0, edge: ArrayLike<number> | null = null, facade: ArrayLike<number> | null = null, facadeSample: FacadeSample | null = null, roomOpen: RoomOpen | null = null, fixture = 0, made = 0, input: ArrayLike<number> | null = null, seams = 0): void {
+  const headlights = roadLight(p.frame, rx, ry, rz, nx, ny, nz);
   const dist = Math.sqrt(rx * rx + ry * ry + rz * rz), cast = ballShade(p, rx, ry, rz);
   // A near chunk's piece's wear rides over its material (pieces.ts): it is darker by its stage, as PIECE_SHADE has it.
   const wear = made >> WEAR_OVER_MADE, dim = wearShade(wear);
@@ -423,7 +425,7 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
       streetMirror(mirrored,p,reflected,rx,ry,rz,worldOrm[1]!,share);
     }
     opened.set([worldOrm[0]! * open, worldOrm[1]!, worldOrm[2]!]);
-    lit(light, albedo, opened, normal, eye, p.frame, worldOrm[1]! < 1 && look ? mirrored : NOTHING, cast);
+    lit(light, albedo, opened, normal, eye, p.frame, worldOrm[1]! < 1 && look ? mirrored : NOTHING, cast, DIELECTRIC, headlights);
     through(light, albedo, worldOrm, normal, p.frame, finish.pixels[own + 1027]! / 255, cast);
   } else if (fixture) {
     const twice = 2*(nx*eye[0]!+ny*eye[1]!+nz*eye[2]!);
@@ -445,7 +447,7 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
     else skyLight(mirrored,p.frame,reflected);
     streetMirror(mirrored,p,reflected,rx,ry,rz,rough,share);
     opened[1] = rough;
-    lit(light,albedo,opened,normal,eye,p.frame,mirrored,cast);
+    lit(light,albedo,opened,normal,eye,p.frame,mirrored,cast, DIELECTRIC, headlights);
   } else if (sample) {
     const city = p.surfaceCity[7] ? "las-vegas" : "default", touch = p.tier.finish === "light";
     // A piece's face that wears its material in a colour of the mesh's own takes the piece's finish (worldVertex).
@@ -579,7 +581,7 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
     if (ground && worldOrm[1]! < 1) orbMirror(mirrored, p.frame, reflected, rx, ry, rz, worldOrm[1]!, 1);
     streetMirror(mirrored,p,reflected,rx,ry,rz,worldOrm[1]!,finishShare);
     worldOrm[0]! *= open;
-    lit(light, albedo, worldOrm, normal, eye, p.frame, (sharp && !look) || worldOrm[1]! >= 1 ? NOTHING : mirrored, cast);
+    lit(light, albedo, worldOrm, normal, eye, p.frame, (sharp && !look) || worldOrm[1]! >= 1 ? NOTHING : mirrored, cast, DIELECTRIC, headlights);
     if (field) {
       const facing = nx * eye[0]! + ny * eye[1]! + nz * eye[2]!;
       if (seams) tekSpanLight(light, rx + p.camX, ry + p.camY, rz + p.camZ, localX, seams, facing, footprint, p.frame[MADE_AT + FIELD_PHASE]!, p.frame[FRAME.exposure]!);
@@ -605,7 +607,7 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
       for (let c = 0; c < 3; c++) albedo[c]! *= DRY_ASPHALT.albedo;
     }
     opened.set([open, 1, 0]);
-    lit(light, albedo, opened, normal, eye, p.frame, NOTHING, cast);
+    lit(light, albedo, opened, normal, eye, p.frame, NOTHING, cast, DIELECTRIC, headlights);
   }
   shown(rgb, light, dist, p);
 }
@@ -1800,7 +1802,7 @@ export class Rasterizer {
                 lampSees(p.frame, rx, ry, rz, normal[0]!, normal[1]!, normal[2]!);
                 orbSees(p.frame, p.tier.orb.light, rx, ry, rz, normal[0]!, normal[1]!, normal[2]!);
                 fireSees(p.frame, p.tier.fires.lights > 0, rx, ry, rz, normal[0]!, normal[1]!, normal[2]!);
-                lit(light, albedo, ROUGH, normal, eye, p.frame, NOTHING, ballShade(p, rx, ry, rz));
+                lit(light, albedo, ROUGH, normal, eye, p.frame, NOTHING, ballShade(p, rx, ry, rz), DIELECTRIC, roadLight(p.frame, rx, ry, rz, normal[0]!, normal[1]!, normal[2]!));
               } else for (let c = 0; c < 3; c++) light[c] = albedo[c]! / exposure;
               shown(rgb, light, dist, p);
               for (let c = 0; c < 3; c++) rgb[c]! *= 255;
@@ -2343,6 +2345,14 @@ export class Rasterizer {
             cg = rgb[1]! * 255;
             cb = rgb[2]! * 255;
           }
+          if (!p.lit) {
+            const road = Math.min(1.7, 0.45 * roadLight(p.frame, rx, ry, rz, nx, ny, nz)) * (1 - fog) * shade * wearShade(this.made >> WEAR_OVER_MADE);
+            if (road > 0) {
+              cr += road * pal[colorIndex * 4]! * ROAD_WHITE[0];
+              cg += road * pal[colorIndex * 4 + 1]! * ROAD_WHITE[1];
+              cb += road * pal[colorIndex * 4 + 2]! * ROAD_WHITE[2];
+            }
+          }
           if (ry - this.transfer < 0.055) {
             cr = 255 * transferColor(cr / 255, 0, ry - this.transfer);
             cg = 255 * transferColor(cg / 255, 1, ry - this.transfer);
@@ -2742,7 +2752,8 @@ export class Rasterizer {
           }
           opened.set([mro[0]! * open, mro[1]!, mro[2]!]);
           const cast = ballShade(p, carried[0]!, carried[1]!, carried[2]!);
-          lit(light, albedo, opened, normal, eye, p.frame, mirrored, cast, DIELECTRIC + (SKIN_F0 - DIELECTRIC) * skin);
+          const road = roadLight(p.frame, carried[0]!, carried[1]!, carried[2]!, carriedNormal[0]! * nl, carriedNormal[1]! * nl, carriedNormal[2]! * nl);
+          lit(light, albedo, opened, normal, eye, p.frame, mirrored, cast, DIELECTRIC + (SKIN_F0 - DIELECTRIC) * skin, road);
           scattered(light, albedo, mro[2]!, normal, p.frame, skin, cast);
           if (s.label === HAIR) hairShine(light, albedo, hairBand(normal, carriedNormal, carriedTangent, eye, p.frame), p.frame, cast);
           for (let c=0; c<3; c++) light[c] = light[c]!*(1-coat)+mirrored[c]!*open*own*coat;

@@ -65,6 +65,7 @@ class Bytes {
 export interface Frame {
   reflectionHz: number;
   orbLight: boolean;
+  roadLightCars: number;
   previousStreet: Frame["street"];
   street: { revision: number; pixels: [number, number] } | null;
   scalars: Record<string, number | boolean | string>;
@@ -118,6 +119,8 @@ export class Shot {
   repeats = 0;
   /** With `repeats`, its marked frames are timed together instead: each of `repeats` rounds draws each this many times, by turns. */
   together = 0;
+  /** Settle each timed frame on its own tier before measuring steady play. */
+  settleTiming = false;
   /** Frames are drawn with the sun's shadows, which only the GPU draws (D203), else with none, as the rasterizer has them. */
   shadows = false;
   /** What the renderer takes compared lookups to give, in place of what the device answers: "hard" or "" for the device's. */
@@ -166,6 +169,7 @@ export class Shot {
     this.frames.push({
       reflectionHz: p.tier.reflectionHz,
       orbLight: p.tier.orb.light,
+      roadLightCars: p.tier.roadLightCars,
       street: image(p.street), previousStreet: image(p.previousStreet),
       scalars,
       arrays,

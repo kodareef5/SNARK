@@ -46,6 +46,7 @@ import { Taming } from "./taming.ts";
 import { TameLimits } from "./tame-limits.ts";
 import { Riding } from "./riding.ts";
 import { Urban } from "./urban.ts";
+import { RoadLights } from "./road-lights.ts";
 import { VehicleClaims } from "./vehicle-claims.ts";
 import { foundVehicle, vehiclePlaceFree, VehicleService, VEHICLE_ORIGIN, type VehicleStart } from "./vehicle-service.ts";
 import { isAircraft, isBoatVehicle, isJetVehicle, isSkateboard, isRotorVehicle, isWheelVehicle } from "../shared/sim/vehicle.ts";
@@ -2627,6 +2628,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (c && world.trust.alliances.alliesOf(team).size > 0) game.replication.refillAll(c);
   }
   const sight = new SightFeed(world, baseRooms, (c) => records.byPid.get(c.pid)?.team ?? 0);
+  const roadLights = new RoadLights(world, game, urban, sight);
   world.trust.alliances.changed.on(teams => {
     for (const c of game.clients) if (c?.active && !c.closed && teams.has(records.byPid.get(c.pid)?.team ?? 0)) game.replication.refillAll(c);
   });
@@ -2993,6 +2995,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     ...(harvest ? [{ replicate: (c: Client) => harvest.sync(c) }] : []),
     { replicate: (c) => tactical.sync(c) },
     { replicate: (c) => sight.sync(c) },
+    roadLights,
     { replicate: (c) => supply.sync(c) },
     { replicate: (c) => airSupport.sync(c) },
     { replicate: (c) => mapEvents.sync(c) },

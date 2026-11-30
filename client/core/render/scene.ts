@@ -36,6 +36,7 @@ import { DEFAULT_FINISH_GLOSS, DEFAULT_ROAD_FINISH } from "../settings.ts";
 import { StreetDraws } from "./street-draws.ts";
 import { streetTextureBytes } from "./street-finish.ts";
 import { StreetReflections } from "./street-reflections.ts";
+import { RoadLighting } from "./passes/road-lighting.ts";
 import { StreetLamps } from "./street-lamps.ts";
 import { DamageNumbers } from "./damage-numbers.ts";
 import { DustColumns } from "./dust-columns.ts";
@@ -321,6 +322,7 @@ export class Scene {
   }
   /** The light of the street lamps that still work (street-lamps.ts). */
   readonly streetLamps: StreetLamps;
+  readonly roadLighting: RoadLighting;
   /** Fire that burns where it stands: wrecks ablaze and lit campfires, torches and hearths (fires.ts). */
   readonly fires: Fires;
   /** The light fire throws on what is near it: the fires' and the blasts' (fire-lights.ts). */
@@ -523,7 +525,7 @@ export class Scene {
     const m = this.meshOfKind[kind];
     return m === undefined || m === HIDDEN ? 0 : (this.assets.manifest.meshes[m]?.half[2] ?? 0);
   };
-  private readonly hideVehicleContact = (id: number) => this.souled!.hidden.has(id, this.now) || this.characters.formingVehicle(id);
+  private readonly hideVehicleContact = (id: number) => (this.souled?.hidden.has(id, this.now) ?? false) || this.characters.formingVehicle(id);
   /** What contact reads of the registry: bodies' sizes and vehicles' (contact.ts). */
   private readonly parkedContacts: ParkedContacts;
   private readonly sizes: Pick<Registry, "bodyRadius" | "bodyHeight" | "vehicle" | "sportItem" | "sportBall">;
@@ -789,6 +791,7 @@ export class Scene {
     this.transientU16 = new Uint16Array(t.buffer, t.byteOffset, t.byteLength >> 1);
     this.characters = new Characters(reg, pack, this.assets);
     this.streetLamps = new StreetLamps(reg);
+    this.roadLighting = new RoadLighting(reg, this.hideVehicleContact);
     this.casting.join(this.characters, this.streetLamps);
     this.streetWires = new StreetWires(reg);
     this.details = new Details(reg, pack.header.details, pack.palette, (kind) => this.characters.creature(kind), (id, kind, tick) => this.characters.drawnGait(id, kind, tick), (id, kind, tick) => this.characters.drawnPose(id, kind, tick));
@@ -1094,6 +1097,8 @@ export class Scene {
     f.own = this.own;
     f.skip = this.skip;
     f.tier = this.assets.tier;
+    this.roadLighting.hour = this.hour;
+    this.roadLighting.rows = Math.round(this.canvasHeight * p.share);
     f.now = this.now;
     f.tick = this.shotTick;
     f.view = this.viewDistance;
@@ -1129,6 +1134,7 @@ export class Scene {
         this.teleportPass?.update(f);
         this.characters.sweep = this.teleportPass?.sweeping ? this.teleportPass : null;
       } }],
+      ["road lights", this.roadLighting],
       ["bodies", { draw: (f) => this.bodies(f.cam, f.remote) }],
       ["air support", this.airSupport],
       ["mounts", { draw: (f) => this.mountPass?.draw?.(f) }],
@@ -1252,10 +1258,11 @@ export class Scene {
     this.soulShow?.light(fireLights, p.tier, cam);
     if (p.tier.post?.mirage) this.blasts.waver(mirage, cam, this.now);
     fireLights.write(p.frame, p.tier.lit ? p.tier.fires.lights : 0, this.now, lampsOn(p.frame));
+    const roadLenses = this.roadLighting.lenses;
     const beacons = this.supplyDrops.beacons, teleports = this.teleportPass?.cards;
     this.splashes.frame(this.now, this.assets.tier);
     this.splashPasses();
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + (soulStream?.count ?? 0) + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + roadLenses.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + (soulStream?.count ?? 0) + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
@@ -1265,6 +1272,8 @@ export class Scene {
     rotorBlur.write(p);
     const lamps = p.detailCount;
     patrolLights.write(p);
+    const road = p.detailCount;
+    roadLenses.write(p);
     const plumes = p.detailCount;
     thrusterPlumes.write(p);
     const wires = p.detailCount;
@@ -1307,7 +1316,8 @@ export class Scene {
     if (orbCards) this.put.drawDetails(particles, shafts - particles, DRAW_BLEND, orbCards.passes(cam));
     if (beacons.count) this.put.drawDetails(shafts, blurs - shafts, DRAW_BLEND, beacons.passes(cam));
     this.put.drawDetails(blurs, lamps - blurs, DRAW_BLEND, rotorBlur.passes(cam));
-    this.put.drawDetails(lamps, plumes - lamps, DRAW_BLEND, patrolLights.passes(cam));
+    this.put.drawDetails(lamps, road - lamps, DRAW_BLEND, patrolLights.passes(cam));
+    this.put.drawDetails(road, plumes - road, DRAW_BLEND, roadLenses.passes(cam));
     this.put.drawDetails(plumes, wires - plumes, DRAW_BLEND, thrusterPlumes.passes(cam));
     this.put.drawDetails(wires, street - wires, DRAW_BLEND, streetWires.passes(cam));
     this.put.drawDetails(street, burning - street, DRAW_BLEND, streetLamps.passes(cam));

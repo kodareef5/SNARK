@@ -155,34 +155,15 @@ export class SightFeed {
    */
   view(c: Client, cur: SentView, tick: number): SentView {
     if (c.admin && !c.strangerSight) return cur;
-    if (tick !== this.bodyTick) {
-      this.bodyIn.clear();
-      this.bodyTick = tick;
-    }
-    const ents = this.ents, team = this.teamOf(c);
-    const hidden = (k: number): boolean => {
-      const id = cur.id[k]!;
-      if (id === c.ent || this.trust.maySeeInside(team, ents.team[id]!)) return false;
-      let at = this.bodyIn.get(id);
-      if (at === undefined) {
-        const x = ents.x[id]!, y = ents.y[id]!, z = ents.z[id]!;
-        const where = this.rooms.pointIn(chunkAt(this.dims, x, z), x, y + 0.3, z, this.where);
-        at = where.base && where.rooms.length > 0 ? where.base.frame.gid * 65536 + where.rooms[0]! + 1 : 0;
-        this.bodyIn.set(id, at);
-      }
-      if (at === 0) return false;
-      const b = this.rooms.of(Math.floor(at / 65536));
-      if (!b || this.trusts(c, b.frame.team)) return false;
-      return this.seen(c, b, this.watch(c))[(at % 65536) - 1] !== 1;
-    };
+    const team = this.teamOf(c);
     let k = 0;
-    while (k < cur.count && !hidden(k)) k++;
+    while (k < cur.count && !this.hidesBody(c, cur.id[k]!, tick, team)) k++;
     if (k === cur.count) return cur;
     const out = this.masked;
     out.count = 0;
     out.tick = cur.tick;
     for (let i = 0; i < cur.count; i++) {
-      if (i >= k && hidden(i)) {
+      if (i >= k && this.hidesBody(c, cur.id[i]!, tick, team)) {
         this.stats.hiddenBodies++;
         continue;
       }
@@ -190,6 +171,27 @@ export class SightFeed {
       out.urgent[out.count - 1] = cur.urgent[i]!;
     }
     return out;
+  }
+
+  /** A body inside a hidden room gets neither a snapshot row nor distant lights. */
+  hidesBody(c: Client, id: number, tick: number, team = this.teamOf(c)): boolean {
+    const ents = this.ents;
+    if (id === c.ent || (c.admin && !c.strangerSight) || this.trust.maySeeInside(team, ents.team[id]!)) return false;
+    if (tick !== this.bodyTick) {
+      this.bodyIn.clear();
+      this.bodyTick = tick;
+    }
+    let at = this.bodyIn.get(id);
+    if (at === undefined) {
+      const x = ents.x[id]!, y = ents.y[id]!, z = ents.z[id]!;
+      const where = this.rooms.pointIn(chunkAt(this.dims, x, z), x, y + .3, z, this.where);
+      at = where.base && where.rooms.length > 0 ? where.base.frame.gid * 65536 + where.rooms[0]! + 1 : 0;
+      this.bodyIn.set(id, at);
+    }
+    if (at === 0) return false;
+    const b = this.rooms.of(Math.floor(at / 65536));
+    if (!b || this.trusts(c, b.frame.team)) return false;
+    return this.seen(c, b, this.watch(c))[(at % 65536) - 1] !== 1;
   }
 
   /** Notes that `c` was not sent the row of `slot` in `chunk`. */

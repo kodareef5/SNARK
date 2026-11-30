@@ -26,6 +26,7 @@ import { BONES_PER_ROW, CAST_AT, DRAW_BENT, DRAW_GROUND, DRAW_ONE_BONE, DRAW_SIZ
 import { FEED_FLOOR, FEED_SATURATION, FEED_TINT } from "./feed.ts";
 import { LAMP_SEES, LAMP_WASH, lampAlbedo, lampLight } from "./lamp.ts";
 import { ORB_MIRROR_GLSL, orbCast } from "./orb-light.ts";
+import { ROAD_WHITE, ROAD_WHITE_GLSL } from "./road-beams.ts";
 import { fireCast } from "./fire-lights.ts";
 import { fieldCast } from "./field-line.ts";
 import { CONTACT_GLSL } from "./contact.ts";
@@ -109,7 +110,11 @@ export const LAMPS_OFF = 0.12;
 /** How much the lamps are on in this frame, 0 to 1. */
 export function lampsOn(frame: Numbers): number {
   // The true sun is the moon's direction turned round.
-  const t = Math.min(1, Math.max(0, (LAMPS_OFF + frame[FRAME.moon + 1]!) / LAMPS_OFF));
+  return lampPower(-frame[FRAME.moon + 1]!);
+}
+
+export function lampPower(sunY: number): number {
+  const t = Math.min(1, Math.max(0, (LAMPS_OFF - sunY) / LAMPS_OFF));
   return t * t * (3 - 2 * t);
 }
 
@@ -290,7 +295,7 @@ export function moonCasts(frame: Numbers): boolean {
  * (shadowtext.ts), so the rasterizer leaves it 1. `dielectric` is what a surface that is not metal reflects head on: skin's is
  * SKIN_F0. The GLSL's is the global gF0.
  */
-export function lit(out: Out, albedo: Numbers, mro: Numbers, n: Numbers, v: Numbers, frame: Numbers, mirror: Numbers, shade = 1, dielectric = DIELECTRIC): void {
+export function lit(out: Out, albedo: Numbers, mro: Numbers, n: Numbers, v: Numbers, frame: Numbers, mirror: Numbers, shade = 1, dielectric = DIELECTRIC, road = 0): void {
   const rough = Math.max(mro[1]!, SMOOTHEST);
   const metal = mro[2]!;
   const a = rough * rough;
@@ -301,6 +306,7 @@ export function lit(out: Out, albedo: Numbers, mro: Numbers, n: Numbers, v: Numb
     const f0 = dielectric + (albedo[c]! - dielectric) * metal;
     out[c] = mro[0]! * (sky[c]! * albedo[c]! * (1 - metal) + (f0 * parts[0]! + (1 - f0) * parts[1]!) * (mirror[c]! * (1 - a) + sky[c]! * a));
   }
+  if (road > 0) for (let c = 0; c < 3; c++) out[c]! += road * ROAD_WHITE[c]! * albedo[c]! * (1 - 0.85 * metal);
   // The street lamp's light where it reaches the point being lit (lamp.ts `lampSees`), unshadowed here, on the
   // colour its narrow band finds.
   if (frame[LAMP_AT + 3]! > 0) {
@@ -790,6 +796,9 @@ vec4 gLamp = vec4(0.0);
 #ifdef ORB_LIGHT
 vec3 gOrb = vec3(0.0);
 #endif
+#ifdef ROAD_LIGHT_CARS
+float gRoad = 0.0;
+#endif
 #ifdef FIRE_LIGHT
 vec3 gFire = vec3(0.0);
 #endif
@@ -808,6 +817,9 @@ vec3 lit(vec3 albedo, vec3 mro, vec3 n, vec3 v, vec3 mirrored, float shade) {
     vec3 sodium = mix(albedo, vec3(dot(albedo, vec3(${LAMP_SEES.map(f).join(", ")}))), ${f(LAMP_WASH)});
     light += direct(gLamp.xyz, fLampColor.rgb * gLamp.w, sodium, mro.b, a * a, n, v, nv);
   }
+#endif
+#ifdef ROAD_LIGHT_CARS
+  light += gRoad * ${ROAD_WHITE_GLSL} * albedo * (1.0 - 0.85 * mro.b);
 #endif
 #ifdef FIRE_LIGHT
   light += gFire * albedo * (1.0 - mro.b);

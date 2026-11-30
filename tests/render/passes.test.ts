@@ -166,6 +166,7 @@ test("effects off from the address: those in the tier, one copy a tier, and thos
   expect(effectsOff(null).size).toBe(0);
   const high = tierOf("high");
   expect(tierWithout(high, effectsOff(null))).toBe(high);
+  expect(tierWithout(high, effectsOff("headlights")).roadLightCars).toBe(0);
   const off = tierWithout(high, effectsOff("shadows,clouds,farblocks,farnodes"));
   expect([off.shadows.cascades, off.clouds, off.reach.bases, off.reach.trees, off.reach.rocks]).toEqual([0, 0, 0, 0, 0]);
   expect(tierWithout(high, effectsOff("shadows,clouds,farblocks,farnodes"))).toBe(off);

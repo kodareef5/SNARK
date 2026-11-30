@@ -83,10 +83,10 @@ function unpack(p, f, blob) {
   const previous = [p.street, p.previousStreet];
   p.beginFrame();
   for (const [name, value] of Object.entries(f.scalars)) if (name === "tier") p.tier = tierOf(value); else p[name] = value;
-  // A tier made for a check is its named tier but for these: its street picture's rate, and whether it lights by an orb.
-  if (p.tier.reflectionHz !== f.reflectionHz || p.tier.orb.light !== f.orbLight) {
-    const key = p.tier.name + "/" + f.reflectionHz + "/" + f.orbLight;
-    if (!reflectionTiers.has(key)) reflectionTiers.set(key, { ...p.tier, reflectionHz: f.reflectionHz, orb: { ...p.tier.orb, light: f.orbLight } });
+  // Replays retain the shot's reflection rate, orb lighting and car light limit.
+  if (p.tier.reflectionHz !== f.reflectionHz || p.tier.orb.light !== f.orbLight || p.tier.roadLightCars !== f.roadLightCars) {
+    const key = p.tier.name + "/" + f.reflectionHz + "/" + f.orbLight + "/" + f.roadLightCars;
+    if (!reflectionTiers.has(key)) reflectionTiers.set(key, { ...p.tier, reflectionHz: f.reflectionHz, roadLightCars: f.roadLightCars, orb: { ...p.tier.orb, light: f.orbLight } });
     p.tier = reflectionTiers.get(key);
   }
   // An array longer than the packet's own, as the far shadow's rows are, is taken as it comes.
@@ -166,9 +166,22 @@ try {
         const ps = s.read.map((k) => { const q = new FramePacket(); unpack(q, frames[k], blob); return q; });
         const tq = gl.getExtension("EXT_disjoint_timer_query_webgl2");
         const times = ps.map(() => []), pixel = new Uint8Array(4);
+        if (s.settleTiming) {
+          for (const frame of ps) {
+            r.draw(frame);
+            while (r.warming.length) {
+              r.warmStep(24);
+              gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+              await new Promise((done) => setTimeout(done, 1));
+            }
+            for (let j = 0; j < 10; j++) r.draw(frame);
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+          }
+        }
         for (let n = 0; n < s.repeats; n++) {
           for (let j = 0; j < ps.length; j++) {
             const i = (j + n) % ps.length;
+            if (s.settleTiming && r.warmed !== ps[i].tier) r.draw(ps[i]);
             gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
             const q = tq ? gl.createQuery() : null, start = performance.now();
             if (q) gl.beginQuery(tq.TIME_ELAPSED_EXT, q);
@@ -315,7 +328,7 @@ export async function litProbe(chrome: string, checks: readonly LitCheck[] = cho
       if (pack === undefined) packIds.set(s.pack!, (pack = packs.push(s.pack) - 1));
       if (!grounds.includes(s.ground)) grounds.push(s.ground);
       s.pack = null;
-      return { key: s.key, width: s.width, height: s.height, read: s.read, loseAt: s.loseAt, repeats: s.repeats, together: s.together, lookup: s.lookup, manifest: s.manifest !== null, pack, ground: grounds.indexOf(s.ground) };
+      return { key: s.key, width: s.width, height: s.height, read: s.read, loseAt: s.loseAt, repeats: s.repeats, together: s.together, settleTiming: s.settleTiming, lookup: s.lookup, manifest: s.manifest !== null, pack, ground: grounds.indexOf(s.ground) };
     });
     return { shots: listed, raws: raws.map((s) => ({ key: s.key })) };
   };

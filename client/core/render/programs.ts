@@ -16,6 +16,7 @@ import { EYE_DOME_FRAGMENT, EYE_DOME_VERTEX, EYE_ENERGY_GLSL, EYE_STRIKE_GLSL } 
 import { DROP_GLSL } from "./supply-light.ts";
 import { FACE_FRAGMENT, FACE_VERTEX } from "./screen-shade.ts";
 import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIELD, DRAW_FIRE, DRAW_ORB, DRAW_SPLASH, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKINNED, DRAW_SKYLINE, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
+import { flatRoadBeams } from "./road-beams.ts";
 import { BLOOM_DOWN, BLOOM_UP, FINISH, POST_VERTEX, drawsLight } from "./post.ts";
 import { MIRAGE_FRAGMENT, MIRAGE_VERTEX } from "./mirage.ts";
 import { TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM } from "./transfer-cut.ts";
@@ -69,7 +70,8 @@ const WINDOW = { uHeight: UNIT.windowHeights, uTint: UNIT.windowTint };
  */
 const out = (tier: Tier, light: boolean): string => (tier.contact ? "#define CONTACT\n" : "") + (tier.roofs ? "#define ROOF\n" : "") + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : "");
 /** And where the tier lights by an orb (orb-light.ts) or draws a field's meeting line (field-line.ts), for a program that lights by `lit`: the ground's by its own say. */
-const lights = (tier: Tier, light: boolean, ground = false): string => ((ground ? tier.orb.ground : tier.orb.light) ? "#define ORB_LIGHT\n" : "") + (tier.fields.line > (ground ? 0 : 1) ? "#define FIELD_LINE\n" : "") + fireLight(tier) + out(tier, light);
+const roadLights = (tier: Tier): string => tier.roadLightCars ? `#define ROAD_LIGHT_CARS ${tier.roadLightCars}\n` : "";
+const lights = (tier: Tier, light: boolean, ground = false): string => ((ground ? tier.orb.ground : tier.orb.light) ? "#define ORB_LIGHT\n" : "") + (tier.fields.line > (ground ? 0 : 1) ? "#define FIELD_LINE\n" : "") + fireLight(tier) + roadLights(tier) + out(tier, light);
 /** Smoke's billows (detailtext.ts smokeOf), where the tier's fire reads both octaves of the noise: smoke is many pixels, and medium's are left plain. */
 const smokeNoise = (tier: Tier): string => (smokeBillows(tier) ? "#define SMOKE_NOISE\n" : "");
 /** Fire's light (fire-lights.ts), where the tier carries any. */
@@ -82,7 +84,7 @@ const fireLight = (tier: Tier): string => (tier.lit && tier.fires.lights > 0 ? "
  * `ownVertex`, `weathered`), and rounds its edges on high and ultra and draws their wear alone on medium (`edged`).
  */
 function flatOr(tier: Tier, format: TextureFormat, hard: boolean, light: boolean, vertex: string, flat: string, lit: string, samplers: Record<string, number>, litVertex?: string, weather = false): ProgramText {
-  if (!tier.lit) return { vertex, fragment: flat, defines: "", samplers };
+  if (!tier.lit) return { vertex, fragment: tier.roadLightCars ? flatRoadBeams(flat) : flat, defines: roadLights(tier), samplers };
   const weathers = weather && tier.finish === "full";
   // A static's facade parts and marks where it weathers and the tier draws them (facade.ts), on five units of their own.
   const facades = weathers ? FACADE_TIERS[tier.name] : null;

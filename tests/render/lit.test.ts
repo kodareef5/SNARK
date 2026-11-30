@@ -2,6 +2,7 @@
 // beside SURFACE.
 import { expect, test } from "bun:test";
 import { TIERS, tierOf } from "../../client/core/assets/tiers.ts";
+import { flatRoadBeams } from "../../client/core/render/road-beams.ts";
 import { FLAT_BODY_FRAGMENT, FLAT_FRAGMENT, LIT_FRAGMENT, LIT_MESH_FRAGMENT, LIT_TERRAIN_FRAGMENT } from "../../client/core/render/glsl.ts";
 import { DRAW_BLEND, FRAME, FramePacket } from "../../client/core/render/packet.ts";
 import { PROGRAMS, UNIT } from "../../client/core/render/programs.ts";
@@ -55,8 +56,8 @@ test("the tone curve keeps what is under its knee, meets the line there with slo
 test("meshes keep phase cuts while terrain and the dome keep their lighting", () => {
   for (const tier of TIERS) {
     // Low poly's meshes may shimmer (shimmer-glsl.ts), and a mesh may digitize (digitize.ts); the ground does neither.
-    const wall = tier.lit ? LIT_MESH_FRAGMENT.replaceAll("FACADE_NORMAL", "rg") : FLAT_BODY_FRAGMENT;
-    const ground = tier.lit ? LIT_TERRAIN_FRAGMENT.replace("uniform highp sampler2DArray uTexgen;", "") : FLAT_FRAGMENT;
+    const wall = tier.lit ? LIT_MESH_FRAGMENT.replaceAll("FACADE_NORMAL", "rg") : flatRoadBeams(FLAT_BODY_FRAGMENT);
+    const ground = tier.lit ? LIT_TERRAIN_FRAGMENT.replace("uniform highp sampler2DArray uTexgen;", "") : flatRoadBeams(FLAT_FRAGMENT);
     expect(PROGRAMS.flat!(tier, "rgba").fragment).toBe(digitFragment(tekPhaseFragment(wall)));
     expect(PROGRAMS.terrain!(tier, "rgba").fragment).toBe(ground);
     expect(PROGRAMS.flat!(tier, "rgba").vertex.includes("vFinish")).toBe(tier.lit);
