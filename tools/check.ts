@@ -147,7 +147,49 @@ function publicReadmes(): string[] {
   return [...(existsSync(join(ROOT, "README.md")) ? ["README.md"] : []), ...pages].filter((p) => !privatePath(p));
 }
 
+/** Files already in git over the size limit. A new one belongs in a release (tools/private/README.md). */
+const KNOWN_BIG = new Set([
+  "content/landmarks/cruise-layout.json", "assets/source/core/sfx/voices/sound/recipes.json", "docs/media/tide-chase.webp",
+  "planning/workstreams/art/tek-wall.mp4", "planning/workstreams/art/tek-phase-walkthrough.mp4", "planning/workstreams/art/tek-outpost.mp4",
+]);
+const BIG_FILE = 2_000_000;
+/** All the binaries under planning/ together. Screenshots and films for notes go in the reference release. */
+const PLANNING_BINARIES = 40_000_000;
+const BINARY = /\.(webp|png|jpe?g|gif|pdf|mp4|mov|webm|wav|ogg|zip|glb|blend)$/i;
+
+/** Files in git that the ignore rules cover, there before this check: these, and the Tek art notes' pictures and films
+ * in planning/workstreams/art/. */
+const KNOWN_FORCED = new Set([
+  "assets/raw/air-support/base.png", "assets/raw/air-support/finish.png", "assets/raw/air-support/normal.png",
+  "assets/source/core/structures/orb/orb.snpk", "assets/source/core/structures/tek/tek.snpk",
+  "assets/source/maps/miami/reports/ruins5/roofs.json", "planning/reference/marine-fleet.png", "planning/reference/road-fleet.png",
+  "planning/reference/patrol-lights.gif",
+]);
+
+/** Tripwires for binaries in git: a file the ignore rules cover (added with force), a big file, or planning/ filling
+ * with pictures. Reads git's list; skipped without git. */
+function checkBinaries(): void {
+  const forced = Bun.spawnSync(["git", "-C", ROOT, "ls-files", "-z", "-ci", "--exclude-standard"], { stdout: "pipe", stderr: "pipe" });
+  if (forced.exitCode === 0) {
+    for (const rel of forced.stdout.toString().split("\0").filter(Boolean)) {
+      if (!KNOWN_FORCED.has(rel) && !rel.startsWith("planning/workstreams/art/")) fail(`${rel}: in git, but .gitignore covers it: art goes in the art release (tools/private/README.md, Binary files)`);
+    }
+  }
+  const r = Bun.spawnSync(["git", "-C", ROOT, "ls-files", "-z"], { stdout: "pipe", stderr: "pipe" });
+  if (r.exitCode !== 0) return;
+  let planning = 0;
+  for (const rel of r.stdout.toString().split("\0").filter(Boolean)) {
+    const file = join(ROOT, rel);
+    if (!existsSync(file)) continue;
+    const size = statSync(file).size;
+    if (size > BIG_FILE && !KNOWN_BIG.has(rel)) fail(`${rel}: ${(size / 1e6).toFixed(1)} MB in git; put it in a release (tools/private/README.md, Binary files)`);
+    if (rel.startsWith("planning/") && BINARY.test(rel)) planning += size;
+  }
+  if (planning > PLANNING_BINARIES) fail(`planning/ holds ${(planning / 1e6).toFixed(0)} MB of pictures, films and archives in git (limit ${PLANNING_BINARIES / 1e6} MB); put them in the reference release`);
+}
+
 function checkPolicy(): void {
+  checkBinaries();
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   if (pkg.dependencies && Object.keys(pkg.dependencies).length > 0) {
     fail(`package.json: runtime dependencies are not allowed (${Object.keys(pkg.dependencies).join(", ")})`);

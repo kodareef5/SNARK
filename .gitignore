@@ -92,4 +92,11 @@ __pycache__/
 /planning/**/*.ts
 /planning/**/*.txt
 /planning/**/*.zip
+/planning/**/*.webp
+/planning/**/*.pdf
+/planning/**/*.mp4
+/planning/**/*.mov
+/planning/**/*.webm
+/planning/**/*.gif
+/planning/**/*.wav
 !/assets/source/maps/*/art/map.png
