@@ -197,6 +197,7 @@ export class Worker {
       // The last step was blocked by weight and there is nothing to store or drop: ban the step instead of repeating it.
       if (heavy && !lighten && bodyStep && ADDS_WEIGHT.includes(bodyStep.skill)) this.strike(rt, bodyStep, v.now, "too heavy, and nothing to store");
       // Cannot walk and nothing to store or drop now: wait instead of starting moves that will fail.
+      else if (!lighten && b.self.status.includes("overloaded") && bodyStep && !STAYS.includes(bodyStep.skill)) this.next = b.now + 5000;
       else if (lighten ?? bodyStep) this.start(rt, (lighten ?? bodyStep)!, goal);
     }
     if (sideFree) {
