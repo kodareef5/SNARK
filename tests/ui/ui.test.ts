@@ -1062,7 +1062,8 @@ test("structure actions and dialogs fit touch screens with safe areas", () => {
     fits(KEY_PIN_PANEL);
     menu.begin(refs[3]!);
     fits(KEY_STRUCT_PANEL);
-    ui.key("Digit4", true, false, session);
+    // The bed's list: sit, lie down, name, travel. Naming opens the dialog.
+    ui.key("Digit6", true, false, session);
     fits(KEY_PIN_PANEL);
     expect(f.find(KEY_STRUCT_NAME_INPUT)!.focus).toBe(true);
   }
@@ -1350,7 +1351,7 @@ test("one that breeds says its sex and how its mating goes, and has a button for
   }
 });
 
-test("a bed's list names it and travels from it: the name is typed in a field that has the keyboard, and Enter sends it", () => {
+test("a bed's list sits, lies, names and travels: the name is typed in a field with the keyboard, Enter sends it", () => {
   const world = flatWorld(2);
   const bed = world.structs.add(reg.index.get("core:bed")!, 20, 0.6, 20, 0, 7, 1000);
   for (const [name, aspect] of ASPECTS) {
@@ -1360,8 +1361,8 @@ test("a bed's list names it and travels from it: the name is typed in a field th
     ui.registry = reg;
     ui.screen<StructMenu>("structure").begin(bed);
     ui.build(aspect, fullHud(), session);
-    expect([3, 4].map((n) => ui.frame.find(KEY_STRUCT_BUTTON + n)!.text), name).toEqual(["4  Name it", "5  Travel from it"]);
-    ui.key("Digit4", true, false, session);
+    expect([3, 4, 5, 6].map((n) => ui.frame.find(KEY_STRUCT_BUTTON + n)!.text), name).toEqual(["4  Sit on edge", "5  Lie down", "6  Name it", "7  Travel from it"]);
+    ui.key("Digit6", true, false, session);
     expect([ui.screen<StructMenu>("structure").naming, ui.captureKeyboard, ui.key("KeyW", true, false, session)]).toEqual([true, true, false]);
     ui.build(aspect, fullHud(), session);
     const field = ui.frame.find(KEY_STRUCT_NAME_INPUT)!;
@@ -1372,7 +1373,7 @@ test("a bed's list names it and travels from it: the name is typed in a field th
     expect([sent[0]!.op, r.u32(), r.u8(), r.string(MAX_NAME_BYTES)]).toEqual([CMD_STRUCT, bed, STRUCT_NAME, "Home by the sea, with a"]);
     expect([ui.screen<StructMenu>("structure").open, ui.captureKeyboard]).toEqual([false, false]);
     ui.screen<StructMenu>("structure").begin(bed);
-    ui.key("Digit5", true, false, session);
+    ui.key("Digit7", true, false, session);
     expect([sent[1]!.op, new BitReader(sent[1]!.bytes).u32(), sent[1]!.bytes[4]]).toEqual([CMD_STRUCT, bed, STRUCT_TRAVEL]);
   }
 });
