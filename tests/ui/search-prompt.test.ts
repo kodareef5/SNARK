@@ -4,7 +4,7 @@
 import { expect, test } from "bun:test";
 import { KEY_TOUCH_BUTTON, T_USE } from "../../client/core/touch.ts";
 import * as touch from "../../client/core/ui/touch.ts";
-import { KEY_OPEN_SLOT, KEY_OPEN_SUBJECT, KEY_OPEN_TAKE_ALL, KEY_OPEN_TITLE, itemLabel } from "../../client/core/ui/inventory.ts";
+import { KEY_INV_INFO, KEY_OPEN_SLOT, KEY_OPEN_SUBJECT, KEY_OPEN_TAKE_ALL, KEY_OPEN_TITLE, itemLabel } from "../../client/core/ui/inventory.ts";
 import { KEY_PROMPT } from "../../client/core/hud/prompt.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -39,6 +39,8 @@ test("a hold opens a bin once and an emptied bin remembers the search", () => {
   view.app.key("KeyE", false);
   h.run(250);
   expect(shown(view, KEY_OPEN_TITLE)).toBe("bin");
+  expect(shown(view, KEY_PROMPT)).toBeNull();
+  expect(shown(view, KEY_INV_INFO)).toContain("right click a loot stack to take it");
   const contents = ada.open!.inventory, slot = contents.item.findIndex(id => id !== 0);
   const firstStack = view.app.ui.frame.find(KEY_OPEN_SLOT + 3 * slot)!.label;
   expect(shown(view, KEY_OPEN_SUBJECT)).toContain(`${firstStack} ×${contents.count[slot]}`);

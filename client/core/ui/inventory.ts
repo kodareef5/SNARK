@@ -733,6 +733,7 @@ export class InventoryScreen implements Screen {
     const shown = this.held >= 0 ? this.held : this.hover;
     const inv = this.box(session, shownBox);
     let info = this.touch ? (this.held >= 0 ? "press a slot to put it down, or Use, Half or Drop it" : "press a stack to pick it up") : this.held >= 0 ? "click a slot to put it down" : "left click: pick up   middle: half   right: use";
+    if (loot && !this.touch && this.held < 0) info = "right click a loot stack to take it";
     if (inv && shown >= 0 && shown < inv.cap && inv.item[shown] !== 0) {
       const item = inv.item[shown]!;
       const spoil = inv.spoilAt[shown]!;
