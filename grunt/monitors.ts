@@ -54,8 +54,8 @@ export const body: Monitor = (b) => {
   if (!b.self) return out;
   if (b.vital("health") < 0.35) out.push({ kind: "critical", urgency: 0.9, detail: { health: b.vital("health") } });
   if (b.weightFraction() > 0.9) out.push({ kind: "need", urgency: 0.5, detail: { need: "unload", weight: b.weightFraction() } });
-  if (b.vital("food") < 0.2) out.push({ kind: "need", urgency: 0.4, detail: { need: "eat" } });
-  if (b.vital("water") < 0.2) out.push({ kind: "need", urgency: 0.5, detail: { need: "drink" } });
+  if (b.vital("food") < 0.5) out.push({ kind: "need", urgency: 0.4, detail: { need: "eat" } });
+  if (b.vital("water") < 0.6) out.push({ kind: "need", urgency: 0.5, detail: { need: "drink" } });
   return out;
 };
 
@@ -70,6 +70,8 @@ export const social: Monitor = (b, ctx) => {
     if (l.read) continue;
     l.read = true;
     if (l.from.toLowerCase() === me) continue;
+    // The claims list already records routine tribe job updates.
+    if (l.channel === "group" && /^(on it|done|stuck):\s/i.test(l.text.trim())) continue;
     const owner = ctx.owners.some((o) => o.toLowerCase() === l.from.toLowerCase());
     // Spoken close by, by an owner, it is said to the character even without its name (as one speaks to a companion).
     const near = l.channel === "voice" && (l.voice?.distance ?? 99) <= 15;

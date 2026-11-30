@@ -28,8 +28,14 @@ export class Belief {
   selfAt = -Infinity;
   inventory: InventoryChannel | null = null;
   inventoryAt = -Infinity;
+  /** Counts inventory observations, to tell one that came after a moment from one at the same game time. */
+  inventorySeq = 0;
   focus: FocusChannel = { target: null };
   focusAt = -Infinity;
+  /** Time of the last map observation. -Infinity if the game has no map. */
+  mapAt = -Infinity;
+  /** Time of the last entities observation. */
+  entitiesAt = -Infinity;
   terrain: TerrainChannel | null = null;
   /** The ground as the character knows it, for finding ways: the map screen, overwritten by what it has seen. */
   readonly nav = new NavMap();
@@ -73,20 +79,21 @@ export class Belief {
     const c = o.channels;
     if (c.self) (this.self = c.self), (this.selfAt = o.t);
     if (c.inventory) {
-      (this.inventory = c.inventory), (this.inventoryAt = o.t);
+      (this.inventory = c.inventory), (this.inventoryAt = o.t), this.inventorySeq++;
       const open = c.inventory.open;
       if (open) this.stores.set(open.id, { slots: open.slots, capacity: open.capacity, ...(open.name ? { name: open.name } : {}), t: o.t });
     }
     if (c.focus) (this.focus = c.focus), (this.focusAt = o.t);
     if (c.terrain) (this.terrain = c.terrain), this.nav.fromTerrain(c.terrain);
     if (c.map) {
+      this.mapAt = o.t;
       this.nav.fromMap(c.map);
       if (c.map.places) this.places = c.map.places;
       if (c.map.marks) this.marks = c.map.marks;
       if (c.map.mates) (this.mates = c.map.mates), (this.matesAt = o.t);
       if (c.map.reference) this.reference = c.map.reference;
     }
-    if (c.entities) this.see(c.entities, o.t);
+    if (c.entities) this.see(c.entities, o.t), (this.entitiesAt = o.t);
     if (c.chat) for (const l of c.chat.lines) if (!this.chat.some((x) => x.t === l.t && x.text === l.text)) this.chat.push({ t: l.t, from: l.from, ...(l.from_id ? { from_id: l.from_id } : {}), text: l.text, channel: l.channel, ...(l.voice ? { voice: l.voice } : {}), read: false });
   }
 
@@ -192,6 +199,15 @@ export class Belief {
 
   count(item: string): number {
     return (this.inventory?.slots ?? []).filter((s) => s.item === item).reduce((n, s) => n + s.count, 0);
+  }
+
+  /** Item weights seen in the bag or an open box, each one's. Kept after the item is gone. */
+  readonly weights = new Map<string, number>();
+
+  /** The weight of one of an item, if seen. */
+  unitWeight(item: string): number | undefined {
+    for (const s of [...(this.inventory?.slots ?? []), ...(this.inventory?.open?.slots ?? [])]) if (typeof s.weight === "number") this.weights.set(s.item, s.weight);
+    return this.weights.get(item);
   }
 
   slotOf(item: string): number | null {

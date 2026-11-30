@@ -188,3 +188,45 @@ test("damage to a base is told as it happens, and the repair assist mends it onc
   expect(fixed).toMatchObject({ status: "completed", detail: { result: "whole", left: 0 } });
   expect(Number(fixed!.detail!.repaired)).toBe(3);
 });
+
+test("the bases on the grunt's ladder are checked whole as able to stand", async () => {
+  const g = site();
+  const bad: string[] = [];
+  for (const name of ["hut_2x2", "starter_base", "storage_room", "base_4x4"]) {
+    const plan = g.planOf(BLUEPRINTS[name]!);
+    const c = g.act({ control: "plan", op: "check", plan });
+    const v = ((await g.outcome(c))!.detail as { verdicts: { status: string }[] }).verdicts;
+    v.forEach((x, k) => { if (x.status === "no_support") bad.push(`${name}: ${plan.pieces[k]!.form} at ${plan.pieces[k]!.cell} storey ${plan.pieces[k]!.level}: ${x.status}`); });
+  }
+  expect(bad).toEqual([]);
+});
+
+test("a check with search finds the nearest site clear of a base that stands", async () => {
+  const g = site();
+  const hut = g.planOf(BLUEPRINTS.hut_2x2!);
+  expect(await g.outcome(g.act({ control: "plan", op: "build", plan: hut }), 180_000)).toMatchObject({ status: "completed" });
+  const kit = g.welcome.capabilities.building!.tiers.wood!;
+  const pieces = compile(BLUEPRINTS.base_4x4!).pieces.filter((p) => p.form !== "thing").map((p) => ({ ...p, item: kit[p.form]! }));
+  // Half a cell off the hut's grid: it cannot join the hut, so the hut is in its way.
+  const over = { anchor: { at: [hut.anchor.at[0] + 1.5, hut.anchor.at[1] + 1.5] as [number, number], turns: 0 }, pieces };
+  const plain = (await g.outcome(g.act({ control: "plan", op: "check", plan: over })))!.detail as { verdicts: { status: string }[] };
+  expect(plain.verdicts.some((v) => v.status === "occupied" || v.status === "blocked")).toBe(true);
+  const c = g.act({ control: "plan", op: "check", plan: over, search: 30 });
+  const found = (await g.outcome(c))!.detail as { verdicts: { status: string }[]; anchor: { at: [number, number] }; searched: number };
+  expect(found.verdicts.every((v) => v.status === "ok")).toBe(true);
+  expect(found.anchor.at).not.toEqual(hut.anchor.at);
+  expect(found.searched).toBeGreaterThan(0);
+});
+
+test("the walls of a hut show in the 2 m terrain grid from inside it", async () => {
+  const g = site();
+  const hut = g.planOf(BLUEPRINTS.hut_2x2!);
+  expect(await g.outcome(g.act({ control: "plan", op: "build", plan: hut }), 180_000)).toMatchObject({ status: "completed" });
+  // Into the hut's middle, on its floor: the 2x2 hut is 6 m across, its middle 3 m in from the anchor.
+  const [ax, az] = hut.anchor.at;
+  g.h.say(g.s, `tp ${(-(ax + 3)).toFixed(2)} ${(-(az + 3)).toFixed(2)}`);
+  g.run(300);
+  const t = g.observe({ terrain: { radius: 8, cell: 2 } }).channels.terrain!;
+  const walls = t.rows.join("").split("").filter((ch) => ch === "#").length;
+  expect(walls).toBeGreaterThanOrEqual(8);
+});

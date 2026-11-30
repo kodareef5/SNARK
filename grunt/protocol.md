@@ -89,6 +89,9 @@ client                                      game
 
 - `game.about`, if given, is what a new player is told of the world before they set foot in it: the sort of game, the
   place, who else is in it. It describes; it never instructs.
+- `game.settings`, if given, are the server's settings that differ from the game's defaults, by the game's own names
+  (`{"HarvestAmountMultiplier": 50, "XPMultiplier": 50}`): its rates. Empty means a plain server. Each server of a
+  game may differ.
 - `frame` says how positions are given. Angles are always the protocol's (below), whatever the game's own.
 - `limits` are the game's: a client stays within them and the game enforces them.
 
@@ -170,11 +173,14 @@ A rider may receive `self.steering` to distinguish the driver from a passenger. 
 
 - `kind` is one of `creature`, `player`, `resource`, `item`, `structure`, `container`, `vehicle`, `projectile`,
   `other`. `type` is the game's own name for it.
+- A wild animal can carry `tame_food`, the species guide’s list of foods it eats, in order of preference.
 - `disposition` is what the character can tell: `hostile`, `neutral`, `friendly`, `own` (theirs or their group's).
 - `health` is a fraction, only where the player's interface would show it.
 - `affords` lists the `interact` verbs the character could use on it from where it stands; a verb the game knows but
   that needs the character nearer is left out.
 - `base`, on a piece of a base (a door, a box set down), is the base it belongs to: what to build on or take down.
+- `tags` carry visible state. A station that burns has `lit` or `out`. A bed has `yours` when the character can
+  respawn at it.
 - `more` counts what was left out by `max`.
 
 **`terrain`**: the ground about the character, enough to find a way as a player looking at it could.
@@ -212,7 +218,10 @@ container is open, `open` is `{ "id": "e:…", "slots": [...] }`.
 `craftable` is what the inventory screen offers to make: every recipe the character knows, with what it needs and how
 many it could make now, `{ "item": "wood_wall", "needs": { "wood": 15, "thatch": 4, "fiber": 2 }, "can": 2,
 "seconds": 1.5, "at": null }`, where `at` names a station kind the recipe needs (`"campfire"`, `"smithy"`) or is
-null for the hands. `crafting` is the queue: `[{ "item": "wood_wall", "left": 2, "ready_in_s": 0.8 }]`.
+null for the hands. A recipe with `"learn": 6` is not learned yet: crafting it first learns it and spends that many engram points.
+A recipe with `"fired": true` cannot be crafted. A lit station of kind `at` makes it from
+inputs placed in it (ore in a forge), one every `seconds`, and `can` is 0. `crafting` is the queue:
+`[{ "item": "wood_wall", "left": 2, "ready_in_s": 0.8 }]`.
 
 **`chat`**: what the character has heard since the last chat observation: `{ "lines": [{ "channel": "local",
 "from": "Ana", "from_id": "e:310", "text": "come here", "t": 1532001 }] }`.
@@ -310,13 +319,14 @@ the connection is about to close.
 | `jump` | `hold_ms` (default a tap) | Held for flying or swimming up, where the game does that |
 | `crouch` | `on` | |
 | `stop` | none | Lets go of every control. Always accepted |
-| `interact` | `target`, `verb`, `hold_ms` | A verb from the target's `affords`; `hold_ms` for verbs held down (`harvest`) |
+| `interact` | `target`, `verb`, `hold_ms` | Use a verb from the target's `affords`. Hold `harvest` with `hold_ms`. Games offering `drink` take the character's own id when standing in water. `light` and `put_out` work on a station that burns. Lighting needs fuel in it. |
 | `use` | `hand` (`primary`, `secondary`), `hold_ms` | What the held item does: swing, shoot, eat. Aimed by `look` |
 | `select` | `slot` | Takes a hotbar slot in hand |
 | `items` | `op` (`move`, `drop`, `equip`, `consume`), `slot`, `from`, `to`, `count` | The inventory screen's moves; `from` is `self` or `open`, `to` is `self`, `open` or `ground` |
 | `items` | `op: "transfer"`, `from`, `to`, `items`, `kinds`, `keep` | The screen's "transfer all" with a filter: every matching stack between the bag and the open container (a box, a vault, a body, a tame's inventory), as far as there is room and the character can carry; `keep` leaves so many |
 | `level_up` | `stat` | Spend one stat point on an attribute from `capabilities.level_stats`. The outcome confirms the spend or explains the refusal. |
 | `craft` | `item`, `count` | The inventory screen's craft button, from `craftable`; the outcome comes when the last is made (`crafted` events between) |
+| `items` | `op: "feed"`, `slot`, `target`, `count` | Gives food from the bag to a creature through its inventory |
 | `rotate` | `steps` | Turns the held structure's preview, a step being the game's own (90° for most pieces) |
 | `chat` | `channel` (`local`, `global`, `group`), `text` | As a player types it |
 | `plan` | `op` (`check`, `build`), `plan`, `from`, `to` | The build helper, below |
@@ -405,6 +415,7 @@ until it is done, at limits it sets and advertises:
 - `attack`: close in and strike at the weapon's own pace; with a bow, keep `range` [near, far] metres (turning to run
   when the target comes inside `near`), lead, and loose. Until the target is dead (`result: "killed"`), or
   `until.health_below` / `until.stamina_below` (the client's own line to break off at).
+- An attack can choose a carried `weapon` and `ammo`. Set `until.knocked_out` to stop when the target falls unconscious, or `until.item` and `until.count` to harvest a carcass.
 - `harvest`: swing (or pick) at the tool's pace until the thing is used up (`gone`) or the next swing brings the total gained to `until.count` (`count`).
   Set `until.item` to count a particular material. The default is the primary yield.
 - `follow`: keep near the target (`range` [near, far] metres), walking or running as the gap asks. With `natural`

@@ -110,6 +110,7 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
   const library = { ...BLUEPRINTS, ...b.layouts };
   const name = typeof args.blueprint === "string" ? args.blueprint : args.layout ? "layout" : "hut_2x2";
   const layout = (args.layout as Layout | undefined) ?? library[name];
+  if (!layout && ["storage_box", "storage_large", "bed", "campfire", "forge", "smithy"].includes(name)) return { status: "failed", summary: `${name} is a single thing, not a blueprint: set the goal {"kind":"built","what":"${name}"} instead` };
   if (!layout) return { status: "failed", summary: `I don't know the blueprint ${name}${nearest(name, Object.keys(library))}; the library has ${Object.keys(library).join(", ")}` };
   const laid = compile(layout);
   if (laid.problems.length) return { status: "failed", summary: `the layout has problems: ${laid.problems.join("; ")}`, data: { reason: "layout", problems: laid.problems } };
@@ -165,13 +166,14 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
     grid = gridFor(cx, cz);
   }
   const plan = (g: Grid): Plan => ({ anchor: p.base ? { base: String(p.base) } : { at: g.at, turns: g.turns }, pieces });
-  const check = function* (g: Grid) {
-    const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "plan", op: "check", plan: plan(g) }], "check plan"), 3000);
-    return o?.detail as { verdicts: { status: PieceVerdict; by?: string }[]; need: Record<string, number>; have: Record<string, number> } | undefined;
+  const check = function* (g: Grid, search?: number) {
+    const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "plan", op: "check", plan: plan(g), ...(search ? { search } : {}) }], "check plan"), 3000);
+    return o?.detail as { verdicts: { status: PieceVerdict; by?: string }[]; need: Record<string, number>; have: Record<string, number>; anchor?: { at: [number, number] } } | undefined;
   };
   const me = b.self?.id;
   // Ground that will not do: the ground itself or what stands on it; the character in the way is no matter (it moves).
-  const unfit = (v: { status: PieceVerdict; by?: string }) => v.status === "terrain" || v.status === "occupied" || (v.status === "blocked" && v.by !== me) || v.status === "enemy_near";
+  // With replace, a piece of another form or tier is swapped, so it does not make the site unfit.
+  const unfit = (v: { status: PieceVerdict; by?: string }) => v.status === "terrain" || (v.status === "occupied" && args.replace !== true) || (v.status === "blocked" && v.by !== me) || v.status === "enemy_near";
   let verdict = yield* check(grid);
   if (!verdict) return { status: "failed", summary: "the game did not answer the plan check" };
   // A site that does not fit: the nearest that does, a cell at a time out to five cells, unless the place was asked for.
@@ -179,10 +181,21 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
     const first = verdict;
     const asked = typeof args.x === "number";
     let found = false;
+    // A game that searches by itself: one check for the nearest site within 60 m (15 m when the place was asked for).
+    const searched = yield* check(grid, asked ? 15 : 60);
+    if (searched?.anchor && !searched.verdicts.some(unfit)) (grid = { at: searched.anchor.at, turns }), (verdict = searched), (found = true);
     const shifts: [number, number][] = [];
     for (let di = -5; di <= 5; di++) for (let dj = -5; dj <= 5; dj++) if (di || dj) shifts.push([di, dj]);
     shifts.sort((a, c) => Math.hypot(...a) - Math.hypot(...c));
-    for (const [di, dj] of asked ? shifts.slice(0, 8) : shifts) {
+    // Another tribe's structures near: also try farther out, in the direction away from them.
+    const enemy = first.verdicts.map((v) => (v.status === "enemy_near" && v.by ? b.things.get(v.by)?.pos : undefined)).find((p) => !!p);
+    if (enemy && !asked) {
+      const [ex, ez] = [grid.at[0] - enemy[0], grid.at[1] - enemy[2]], len = Math.hypot(ex, ez) || 1;
+      for (let d = 6; d <= 24; d += 2) for (const side of [0, -2, 2]) shifts.push([Math.round((ex / len) * d - (ez / len) * side), Math.round((ez / len) * d + (ex / len) * side)]);
+    }
+    // Crowded ground: then a wider ring, eight directions out to 16 cells.
+    if (!asked) for (let d = 7; d <= 16; d += 3) for (const [i, j] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) shifts.push([i * d, j * d]);
+    for (const [di, dj] of found || searched?.anchor ? [] : asked ? shifts.slice(0, 8) : shifts) {
       const g: Grid = { at: [grid.at[0] + di * caps.cell, grid.at[1] + dj * caps.cell], turns };
       const v = yield* check(g);
       if (v && !v.verdicts.some(unfit)) {
@@ -193,12 +206,14 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
     if (!found) {
       const bad = first.verdicts.map((v, k) => ({ v, k })).filter(({ v }) => unfit(v)).slice(0, 4);
       const said = bad.map(({ v, k }) => `${pieces[k]!.form} at cell ${pieces[k]!.cell.join(",")}: ${v.status}${v.by ? ` (${v.by})` : ""}`).join("; ");
-      return { status: "blocked", summary: `the ${name} does not fit here or within five cells: ${said}`, data: { reason: "site", problems: bad.map(({ v, k }) => ({ piece: pieces[k], ...v })) } };
+      const why = enemy ? " Another tribe's structures are near: build farther from them, or join their tribe." : "";
+      return { status: "blocked", summary: `the ${name} does not fit here or nearby: ${said}.${why}`, data: { reason: enemy ? "enemy_near" : "site", problems: bad.map(({ v, k }) => ({ piece: pieces[k], ...v })) } };
     }
   }
   p.grid = grid;
   // Converging: a piece of another form where the layout wants one (a wall where a doorframe goes) is taken down first.
-  if (args.replace === true && !p.replaced) {
+  // A check only reports. It never takes pieces down.
+  if (args.replace === true && !p.replaced && !args.check) {
     // Only standing pieces (by their ids), not pieces of this plan taking each other's place.
     const ids = [...new Set(verdict.verdicts.filter((v) => v.status === "occupied" && /^s:?\d+$/.test(v.by ?? "")).map((v) => v.by!))];
     if (ids.length) {
@@ -230,6 +245,8 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
   const gt = grid.turns;
   const [cx, cz] = [grid.at[0] + rot(centreCell[0], centreCell[1], gt)[0], grid.at[1] + rot(centreCell[0], centreCell[1], gt)[1]];
   const at = `${Math.round(cx)}, ${Math.round(cz)}, front facing ${["south", "west", "north", "east"][gt]}`;
+  // The site as build args (x, z, facing), so a retry builds at the same place.
+  const site = { x: Math.round(cx * 100) / 100, z: Math.round(cz * 100) / 100, facing: (["s", "w", "n", "e"] as const)[gt]!, tier, ...(p.base ? { base: String(p.base) } : {}) };
 
   // The bill: the pieces still to place against the bag, and what crafting the rest takes.
   const missing: Record<string, number> = {};
@@ -251,14 +268,14 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
     return {
       status: "done",
       summary: `the ${name} (${tier}) fits at ${at}: ${pieces.length} pieces (${tally(pieces)}), ${pieces.length - todo} already built; ${Object.keys(missing).length ? `to craft: ${Object.entries(missing).map(([i, n]) => `${n} ${i}`).join(", ")}, taking ${Object.entries(bill).map(([m, k]) => `${k} ${m}`).join(", ")}` : "every piece is in the bag"}${short.length ? `; short of ${short.map(([m, k]) => `${k - b.count(m)} ${m}`).join(", ")}` : ""}${notes.length ? `. Note: ${notes.join("; ")}` : ""}`,
-      data: { fits: true, pieces: pieces.length, built: pieces.length - todo, missing, bill },
+      data: { fits: true, pieces: pieces.length, built: pieces.length - todo, missing, bill, need: verdict.need, site },
     };
   }
   if (short.length) {
     return {
       status: "blocked",
       summary: `the ${name} takes ${Object.entries(bill).map(([m, k]) => `${k} ${m}`).join(", ")} to craft its ${Object.values(missing).reduce((a, c) => a + c, 0)} missing pieces; I'm short of ${short.map(([m, k]) => `${k - b.count(m)} more ${m}`).join(", ")}`,
-      data: { bill, short: short.map(([m, k]) => `${k - b.count(m)} more ${m}`), reason: "materials" },
+      data: { bill, short: short.map(([m, k]) => `${k - b.count(m)} more ${m}`), reason: "materials", need: verdict.need, site, pieces: pieces.length, built: pieces.length - todo },
     };
   }
   // Queue every missing piece at once: crafting goes on while the pieces in hand go up.
@@ -291,7 +308,9 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
       return k !== BLOCKED && k !== DEEP;
     };
     const far = (s: Vec3) => Math.max(...section.map((q) => Math.hypot(q[0] - s[0], q[1] - 1.5, q[2] - s[2])));
-    const spot = spots.filter(fits).sort((a, c) => Math.round(far(a) / 3) - Math.round(far(c) / 3) || b.distance(a) - b.distance(c))[0];
+    const order = (a: Vec3, c: Vec3) => Math.round(far(a) / 3) - Math.round(far(c) / 3) || b.distance(a) - b.distance(c);
+    // Ground the map calls blocked is only a preference: the walk finds out.
+    const spot = [...spots.filter(fits).sort(order), ...spots.filter((s) => !fits(s)).sort(order)].find((s) => far(s) <= caps.reach - 1);
     if (!spot || far(spot) > caps.reach - 1) return { status: "failed", summary: `no spot round the ${name} is within ${caps.reach} m of all of a section`, data: { reason: "reach" } };
     if (b.distance(spot) > 1.5) {
       const r = yield* ctx.body.goTo(() => spot, 1.2, {});
@@ -346,7 +365,7 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
   return {
     status: "done",
     summary: `built the ${name} (${tier}) at ${at}: ${pieces.length - skipped.length} pieces (${tally(pieces)}), base ${p.base ?? "?"}${skipped.length ? `; left out ${skipped.join("; ")}` : ""}${notes.length ? `. Note: ${notes.join("; ")}` : ""}`,
-    data: { completedBase: true, base: p.base, pieces: pieces.length, skipped, notes },
+    data: { completedBase: true, base: p.base, pieces: pieces.length, built: pieces.length - skipped.length, skipped, notes, site: { ...site, ...(p.base ? { base: String(p.base) } : {}) } },
   };
 }
 

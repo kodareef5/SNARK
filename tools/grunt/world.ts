@@ -18,11 +18,14 @@ import { EMOTES, emoteClipId } from "../../shared/anim/emotes.ts";
 import { CHAR, CLIFF, DEEP, LEGEND, SHALLOW, type Feature, type Terrain } from "./terrain.ts";
 
 export const TICK_MS = 50;
+const STATION_REACH = 6;
+// The endpoint carries this station outcome before the shared types name it.
+const NO_STATION = "no_station" as RejectCode;
 const WALK = 3.5, SPRINT = 6, TURN = 6, PITCH_TURN = 3, BODY_R = 0.4, REACH = 2.5, SIGHT = 60, NEAR = 12;
 const FOV = Math.PI / 3, SWING_MS = 600, PICK_MS = 500, MAX_HOLD = 2000;
-/** What the character can carry before it slows: a levelled survivor's, so that a hut's materials fit. */
-// Enough for a hut's worth of wood (SNARK-priced pieces), as a levelled character carries.
-const CARRY = 600;
+const BASE_MAX = { health: 100, stamina: 100, food: 100, water: 100, weight: 600 };
+export const LEVEL_STATS = Object.keys(BASE_MAX);
+const XP_PER_LEVEL = 40;
 const RAPTOR = { sees: 20, gives_up: 30, speed: 4.5, wander: 1.2, bite: 8, every_ms: 1000, reach: 1.6, hp: 60 };
 
 /** What can be ridden or driven, and how it goes: speed (m/s), on a road where it is faster, turning (rad/s), and
@@ -80,13 +83,18 @@ const TOOLS: Record<string, { uses: number; tree: [number, number]; rock: [numbe
   hands: { uses: 0, tree: [2, 1], rock: [1, 0], hits: 4 },
   stone_hatchet: { uses: 100, tree: [12, 4], rock: [3, 0], hits: 10 },
   stone_pick: { uses: 100, tree: [4, 8], rock: [8, 3], hits: 12 },
+  pick_metal: { uses: 120, tree: [6, 10], rock: [12, 4], hits: 16 },
 };
-export const RECIPES: Record<string, { needs: Record<string, number>; seconds: number }> = {
+type Recipe = Pick<Craftable, "needs" | "seconds" | "fired"> & { at?: string };
+const INGOT = { needs: { ore: 2 }, seconds: 20, at: "forge", fired: true } as const;
+export const RECIPES: Record<string, Recipe> = {
   stone_hatchet: { needs: { wood: 1, flint: 1, stone: 1, thatch: 10 }, seconds: 1 },
   stone_pick: { needs: { wood: 1, stone: 1, thatch: 10 }, seconds: 1 },
   ...PIECE_RECIPES,
   bow: { needs: { wood: 6, fiber: 30 }, seconds: 3 },
   arrow: { needs: { wood: 1, flint: 1, fiber: 2 }, seconds: 0.5 },
+  ingot: INGOT,
+  pick_metal: { needs: { ingot: 1, wood: 1, hide: 10 }, seconds: 5, at: "smithy" },
 };
 const STACK = (item: string) => (item in TOOLS || item === "bow" || item === "tek_suit" ? 1 : 100);
 /** What sort each item is, as the inventory screen sorts it. */
@@ -96,9 +104,11 @@ export function kindOf(item: string): string {
   return ({ bow: "weapon", arrow: "ammo", tek_suit: "armor", element: "fuel", berries: "food", meat: "food" } as Record<string, string>)[item] ?? "resource";
 }
 /** How many stacks a container holds. */
-const CAPACITY: Record<string, number> = { self: 60, chest: 30, vault: 120, corpse: 20, creature: 40 };
+const CAPACITY: Record<string, number> = { self: 60, bag: 10, chest: 30, vault: 120, corpse: 20, creature: 40 };
 /** Puts items into slots, filling stacks first, up to a number of stacks: how many went in. */
-function addTo(slots: Slot[], item: string, n: number, capacity: number): number {
+function addTo(slots: Slot[], item: string, n: number, capacity: number, uses?: Slot["uses"]): number {
+  const life = TOOLS[item]?.uses;
+  if (life && !uses) uses = [life, life];
   let left = n;
   for (const s of slots) {
     if (left <= 0) break;
@@ -109,7 +119,7 @@ function addTo(slots: Slot[], item: string, n: number, capacity: number): number
   }
   while (left > 0 && slots.length < capacity) {
     const add = Math.min(left, STACK(item));
-    slots.push({ slot: slots.length, item, count: add });
+    slots.push({ slot: slots.length, item, count: add, ...(uses ? { uses: [uses[0], uses[1]] } : {}) });
     left -= add;
   }
   return n - left;
@@ -141,6 +151,10 @@ interface Thing {
   /** A resource's yield left, a creature's health. */
   left: number;
   name?: string;
+  disposition?: "own" | "neutral";
+  refusing?: boolean;
+  ore?: number;
+  fire?: { lit: boolean; burningMs: number; smeltingMs: number };
   /** A player who is an enemy. */
   hostile?: boolean;
   // A creature's mind.
@@ -200,7 +214,7 @@ interface Running {
 export type { WorldEvent } from "../../grunt/endpoint.ts";
 
 /** A small seeded generator, so that a world made twice from one seed runs the same. */
-function rng(seed: number): () => number {
+export function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -244,10 +258,15 @@ export class World {
   about = "";
   /** Changes to the ground after the start, by game time: the map does not show them. */
   changes: { at: number; feature: Feature }[] = [];
+  refusalChanges: { at: number; id: string; refusing: boolean }[] = [];
+  leveling = false;
+  drainPerMinute: { food?: number; water?: number } = {};
+  private readonly max = { ...BASE_MAX };
   readonly me = {
     id: "e:1", name: "Scout", alive: true, x: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0,
     health: 100, stamina: 100, food: 100, water: 100, slots: [] as Slot[], held: null as number | null,
-    open: null as string | null, crafting: [] as { item: string; left: number; ready: number; command: string; index: number }[],
+    level: 1, xp: 0, stat_points: 0,
+    open: null as string | null, crafting: [] as { item: string; left: number; ready: number; command: string; index: number; station?: string }[],
     /** What it rides or drives, and how high it is (flying). */
     mount: null as string | null, y: 0, crouch: false,
     /** Wearing a tek suit; and the time aloft since the last unit of element burned. */
@@ -299,19 +318,22 @@ export class World {
     const id = `${prefix}${this.next++}`;
     const base: Record<string, Pick<Thing, "r" | "blocks" | "left">> = {
       tree: { r: 0.5, blocks: true, left: 150 }, rock: { r: 0.8, blocks: true, left: 80 }, bush: { r: 0.5, blocks: false, left: 12 },
-      chest: { r: 0.5, blocks: true, left: 0 }, vault: { r: 0.7, blocks: true, left: 0 }, corpse: { r: 0.5, blocks: false, left: 0 }, ankylo: { r: 1.2, blocks: false, left: 400 }, raptor: { r: 0.6, blocks: false, left: RAPTOR.hp }, player: { r: 0.4, blocks: false, left: 100 },
+      bag: { r: 0.22, blocks: false, left: 0 }, chest: { r: 0.5, blocks: true, left: 0 }, vault: { r: 0.7, blocks: true, left: 0 }, corpse: { r: 0.5, blocks: false, left: 0 }, ankylo: { r: 1.2, blocks: false, left: 400 }, raptor: { r: 0.6, blocks: false, left: RAPTOR.hp }, player: { r: 0.4, blocks: false, left: 100 },
       parasaur: { r: 1.2, blocks: false, left: 300 }, pteranodon: { r: 1.2, blocks: false, left: 200 },
       car: { r: 1.4, blocks: false, left: 500 }, heli: { r: 3, blocks: false, left: 800 }, boat: { r: 2, blocks: false, left: 400 },
     };
-    const b = base[type] ?? { r: 0.5, blocks: true, left: 1 };
+    const station = THINGS[`piece_${type}`];
+    const b = base[type] ?? { r: station?.r ?? 0.5, blocks: true, left: 1 };
     // A tame creature is as hale as a mount of its kind; a container's things are restacked as the game stacks them.
     const hp = extra.tame && RIDE_HP[type] ? { left: RIDE_HP[type]! } : {};
-    const slots = extra.slots ? (() => {
-      const out: Slot[] = [];
-      for (const s of extra.slots) addTo(out, s.item, s.count, 1000);
-      return { slots: out };
-    })() : {};
-    this.things.set(id, { id, kind, type, x, z, ...b, ...extra, ...hp, ...slots });
+    const thing: Thing = { id, kind, type, x, z, ...b, ...extra, ...hp };
+    if (kind === "resource") thing.name ??= type;
+    if (kind === "container" || kind === "structure") thing.disposition ??= type === "corpse" ? "neutral" : "own";
+    if (extra.slots || kind === "container" || station) {
+      thing.slots = [];
+      for (const s of extra.slots ?? []) addTo(thing.slots, s.item, s.count, Infinity, s.uses);
+    }
+    this.things.set(id, thing);
     return id;
   }
 
@@ -342,26 +364,12 @@ export class World {
 
   // --- Inventory --------------------------------------------------------------------------------------------------
 
-  count(item: string): number {
-    return this.me.slots.filter((s) => s.item === item).reduce((n, s) => n + s.count, 0);
+  count(item: string, slots = this.me.slots): number {
+    return slots.reduce((sum, s) => sum + (s.item === item ? s.count : 0), 0);
   }
 
   give(item: string, count: number, quiet = true): void {
-    let left = count;
-    for (const s of this.me.slots) {
-      if (left <= 0) break;
-      if (s.item === item && s.count < STACK(item)) {
-        const add = Math.min(left, STACK(item) - s.count);
-        s.count += add;
-        left -= add;
-      }
-    }
-    while (left > 0) {
-      const add = Math.min(left, STACK(item));
-      const tool = TOOLS[item];
-      this.me.slots.push({ slot: this.me.slots.length, item, count: add, ...(tool?.uses ? { uses: [tool.uses, tool.uses] } : {}) });
-      left -= add;
-    }
+    addTo(this.me.slots, item, count, Infinity);
     if (!quiet) this.event("item", { item, delta: count, count: this.count(item) });
   }
 
@@ -389,7 +397,11 @@ export class World {
   }
 
   private weight(): number {
-    return this.me.slots.reduce((w, s) => w + weightOf(s.item) * s.count, 0);
+    return this.me.slots.reduce((w, s) => w + Math.round(weightOf(s.item) * 100) * s.count, 0) / 100;
+  }
+
+  private overloaded(): boolean {
+    return !this.me.mount && this.weight() >= this.max.weight;
   }
 
   private heldItem(): string | undefined {
@@ -436,7 +448,7 @@ export class World {
     const [fx, fz] = this.forward();
     let best: Thing | undefined, bestT = Infinity;
     for (const t of this.things.values()) {
-      if (t.kind === "structure" && t.piece?.y) continue;
+      if (t.piece && (specOf(t.piece.form)?.place === "floor" || Math.abs(t.piece.y - this.me.y) > REACH)) continue;
       const dx = t.x - this.me.x, dz = t.z - this.me.z;
       const along = dx * fx + dz * fz;
       const across = Math.abs(dx * fz - dz * fx);
@@ -451,27 +463,32 @@ export class World {
     if (this.dist(t) - t.r > REACH) return [];
     if (t.tame && t.slots) return [...(this.me.open === t.id ? ["close"] : ["open"]), ...(RIDES[t.type] && !this.me.mount ? ["mount"] : [])];
     if (RIDES[t.type] && t.tame && !this.me.mount) return ["mount"];
-    if (t.type === "bush") return ["harvest"];
-    if (t.kind === "container" || (t.tame && t.slots)) return [...(this.me.open === t.id ? ["close"] : ["open"]), ...(RIDES[t.type] && t.tame && !this.me.mount ? ["mount"] : [])];
+    if (t.kind === "resource") return ["harvest"];
+    if (t.slots) {
+      const verbs = [this.me.open === t.id ? "close" : "open"];
+      if (t.type === "forge") verbs.push(t.fire?.lit ? "put_out" : "light");
+      return verbs;
+    }
     if (t.piece && specOf(t.piece.form)?.place === "in_frame") return [t.piece.open ? "close" : "open"];
     return [];
   }
 
   selfChannel(): SelfChannel {
     const m = this.me, h = this.heldItem();
+    const ground = this.terrain?.at(m.x, m.z);
     const held = m.held === null || !h ? null : { item: h, slot: m.held, uses: m.slots[m.held]?.uses ?? null };
     return {
       id: m.id, name: m.name, alive: m.alive, pos: [m.x, m.y, m.z], yaw: m.yaw, pitch: m.pitch, vel: [m.vx, 0, m.vz],
-      on: m.y > 0.5 ? "air" : m.mount ? (this.things.get(m.mount)?.kind === "vehicle" ? "vehicle" : "mount") : this.terrain?.at(m.x, m.z) === DEEP ? "water" : "ground",
-      held, mount: m.mount, status: [...(this.weight() > CARRY ? ["encumbered"] : []), ...(m.suit ? ["tek_suit"] : [])],
-      vitals: { health: [m.health, 100], stamina: [m.stamina, 100], food: [m.food, 100], water: [m.water, 100], weight: [Math.round(this.weight() * 10) / 10, CARRY] },
+      on: m.y > 0.5 ? "air" : m.mount ? (this.things.get(m.mount)?.kind === "vehicle" ? "vehicle" : "mount") : ground === DEEP || ground === SHALLOW ? "water" : "ground",
+      held, mount: m.mount, status: [...(this.overloaded() ? ["overloaded"] : []), ...(m.suit ? ["tek_suit"] : [])],
+      ...(this.leveling ? { level: m.level, xp: m.xp, stat_points: m.stat_points } : {}),
+      vitals: { health: [m.health, this.max.health], stamina: [m.stamina, this.max.stamina], food: [m.food, this.max.food], water: [m.water, this.max.water], weight: [this.weight(), this.max.weight] },
     };
   }
 
   entitiesChannel(radius = 40, max = 20): EntitiesChannel {
     const seen = [...this.things.values()]
-      // Of a base, only its doors: the rest is ground, which the terrain channel shows.
-      .filter((t) => (!t.piece || t.kind === "container" || (specOf(t.piece.form)?.place === "in_frame" && this.dist(t) < 20)) && this.perceives(t) && this.dist(t) <= radius)
+      .filter((t) => (!t.piece || t.slots || t.piece.form === "thing" || (specOf(t.piece.form)?.place === "in_frame" && this.dist(t) < 20)) && this.perceives(t) && this.dist(t) <= radius)
       .sort((a, b) => this.dist(a) - this.dist(b));
     const items: Entity[] = seen.slice(0, max).map((t) => ({
       id: t.id, kind: t.kind, type: t.type, ...(t.name ? { name: t.name } : {}),
@@ -489,7 +506,8 @@ export class World {
       ...(t.kind === "player" ? { disposition: t.hostile ? ("hostile" as const) : ("neutral" as const) } : {}),
       // A player's emote is what a look at them shows; an invite at the character, which way they reach.
       ...(t.kind === "player" && (t.emote || t.invite) ? { tags: [...(t.emote ? [`emote:${t.emote}`] : []), ...(t.invite && t.invite.until > this.t ? [`emote_to:${this.me.id}`, `invite:${t.invite.name}`] : [])] } : {}),
-      ...(t.kind === "structure" ? { disposition: "own" as const, tags: t.piece?.open ? ["open"] : [] } : {}),
+      ...(t.disposition ? { disposition: t.disposition } : {}),
+      ...(t.kind === "structure" ? { tags: t.type === "forge" ? [t.fire?.lit ? "lit" : "out"] : t.piece?.open ? ["open"] : [] } : {}),
       ...(t.piece ? { base: t.piece.base } : {}),
       affords: this.affords(t),
     }));
@@ -534,13 +552,13 @@ export class World {
   inventoryChannel(): InventoryChannel {
     const m = this.me;
     const craftable: Craftable[] = Object.entries(RECIPES).map(([item, r]) => ({
-      item, needs: r.needs, seconds: r.seconds, at: null,
-      can: Math.min(...Object.entries(r.needs).map(([i, n]) => Math.floor(this.count(i) / n))),
+      item, ...r, at: r.at ?? null,
+      can: r.fired ? 0 : Math.min(...Object.entries(r.needs).map(([i, n]) => Math.floor(this.count(i) / n))),
     }));
     const box = m.open ? this.things.get(m.open) : undefined;
     const kinded = (s: Slot) => ({ ...s, kind: kindOf(s.item) });
     return {
-      slots: m.slots.map(kinded), capacity: CAPACITY.self!, weight: [Math.round(this.weight() * 10) / 10, CARRY],
+      slots: m.slots.map(kinded), capacity: CAPACITY.self!, weight: [this.weight(), this.max.weight],
       hotbar: Array.from({ length: 10 }, (_, i) => (i < m.slots.length ? i : null)),
       open: box ? { id: box.id, slots: (box.slots ?? []).map(kinded), capacity: this.capacityOf(box), ...(box.name ? { name: box.name } : {}) } : null,
       craftable,
@@ -572,46 +590,109 @@ export class World {
   }
 
   private capacityOf(t: Thing): number {
-    return CAPACITY[t.type] ?? (t.kind === "creature" ? CAPACITY.creature! : 30);
+    if (t.type === "bag") return Math.max(CAPACITY.bag!, t.slots!.length);
+    return THINGS[`piece_${t.type}`]?.container ?? CAPACITY[t.type] ?? (t.kind === "creature" ? CAPACITY.creature! : 30);
   }
 
-  /** How many of an item the character can take on before it is over its carrying limit. */
-  private roomFor(item: string): number {
-    return Math.max(0, Math.floor((CARRY - this.weight()) / weightOf(item)));
+  private stationDistance(t: Thing): number {
+    return Math.hypot(t.x - this.me.x, (t.piece?.y ?? 0) - this.me.y, t.z - this.me.z);
   }
 
-  /** "Transfer all", with a filter: every matching stack from one side to the other, as far as there is room. */
+  private nearStation(type: string): Thing | undefined {
+    let nearest: Thing | undefined;
+    let best = Infinity;
+    for (const t of this.things.values()) {
+      if (t.kind !== "structure" || t.type !== type || t.disposition !== "own") continue;
+      const distance = this.stationDistance(t);
+      if (distance <= STATION_REACH && distance < best) {
+        nearest = t;
+        best = distance;
+      }
+    }
+    return nearest;
+  }
+
+  private inInventoryReach(box: Thing, extra: number): boolean {
+    if (box.kind === "structure" && box.slots) return this.stationDistance(box) <= STATION_REACH;
+    return this.dist(box) - box.r <= REACH + extra;
+  }
+
+  private stockStation(station: Thing, recipe: Recipe, batches: number): RejectCode | null {
+    const slots = station.slots!.map((s) => ({ ...s }));
+    const carried = new Map<string, number>();
+    for (const [item, perBatch] of Object.entries(recipe.needs)) {
+      // Earlier jobs at this station still need their share of its stock.
+      const reserved = this.me.crafting.reduce((sum, job) => job.station === station.id
+        ? sum + (RECIPES[job.item]!.needs[item] ?? 0) * job.left : sum, 0);
+      const available = Math.max(0, this.count(item, slots) - reserved);
+      const missing = perBatch * batches - available;
+      if (missing <= 0) continue;
+      if (this.count(item) < missing) return "missing_items";
+      if (addTo(slots, item, missing, this.capacityOf(station)) < missing) return "not_permitted";
+      carried.set(item, missing);
+    }
+    for (const [item, n] of carried) this.take(item, n, true);
+    station.slots = slots;
+    return null;
+  }
+
+  private boxChanged(box: Thing): void {
+    if (box.type === "bag" && !box.slots!.length) {
+      this.things.delete(box.id);
+      if (this.me.open === box.id) this.me.open = null;
+    }
+    if (box.fire) this.tendForge(box, 0);
+  }
+
+  private moveStack(s: Slot, n: number, box: Thing, fromBox: boolean, portable = false): number {
+    const to = fromBox ? this.me.slots : box.slots!;
+    if (fromBox) {
+      // A bulk transfer leaves the carrier able to walk the load to another box.
+      const room = Math.round((this.max.weight - this.weight()) * 100) - (portable ? 1 : 0);
+      n = Math.min(n, Math.max(0, Math.floor(room / Math.round(weightOf(s.item) * 100))));
+    }
+    const moved = addTo(to, s.item, n, fromBox ? CAPACITY.self! : this.capacityOf(box), s.uses);
+    s.count -= moved;
+    if (fromBox && !s.count) {
+      box.slots!.splice(s.slot, 1);
+      box.slots!.forEach((slot, i) => (slot.slot = i));
+    }
+    if (!fromBox) this.compact();
+    return moved;
+  }
+
+  private drop(s: Slot, n: number): void {
+    let bag: Thing | undefined;
+    for (const t of this.things.values()) {
+      if (t.type === "bag" && this.dist(t) <= 2 && (!bag || this.dist(t) < this.dist(bag))) bag = t;
+    }
+    if (!bag) bag = this.things.get(this.place("container", "bag", this.me.x, this.me.z))!;
+    addTo(bag.slots!, s.item, n, Infinity, s.uses);
+    s.count -= n;
+    this.compact();
+    this.event("item", { item: s.item, delta: -n, count: this.count(s.item) });
+  }
+
   private transfer(a: Extract<Action, { control: "items"; op: "transfer" }>, instant: (detail: Record<string, unknown>) => null): RejectCode | null {
     const box = this.me.open ? this.things.get(this.me.open) : undefined;
-    if (!box || a.from === a.to) return box ? "bad_arguments" : "not_permitted";
-    if (this.dist(box) - box.r > REACH + 1) return "out_of_reach";
-    box.slots ??= [];
-    const from = a.from === "self" ? this.me.slots : box.slots;
-    const match = (item: string) => (!a.items || a.items.includes(item)) && (!a.kinds || a.kinds.includes(kindOf(item)));
-    const moved: Record<string, number> = {};
+    if (!box || box.refusing) return "not_permitted";
+    if (a.from === a.to) return "bad_arguments";
+    if (!this.inInventoryReach(box, 1)) return "out_of_reach";
+    const fromBox = a.from === "open";
+    const from = fromBox ? box.slots! : this.me.slots;
+    const keep = { ...a.keep }, moved: Record<string, number> = {};
     let reason: string | null = null;
-    for (const item of [...new Set(from.map((x) => x.item))].filter(match)) {
-      const have = from.filter((x) => x.item === item).reduce((n, x) => n + x.count, 0);
-      let n = Math.max(0, have - (a.keep?.[item] ?? 0));
-      if (a.to === "self") {
-        const room = this.roomFor(item);
-        if (room < n) (n = room), (reason = "weight");
-        const slotsFree = CAPACITY.self! - this.me.slots.length;
-        const fits = this.me.slots.filter((x) => x.item === item).reduce((k, x) => k + STACK(item) - x.count, 0) + slotsFree * STACK(item);
-        if (fits < n) (n = fits), (reason = "full");
-        if (n <= 0) continue;
-        takeFrom(box.slots, item, n);
-        this.give(item, n);
-      } else {
-        if (n <= 0) continue;
-        const put = addTo(box.slots, item, n, this.capacityOf(box));
-        if (put < n) reason = "full";
-        if (put <= 0) continue;
-        this.take(item, put, true);
-        n = put;
-      }
-      moved[item] = n;
+    for (const s of [...from]) {
+      if ((a.items && !a.items.includes(s.item)) || (a.kinds && !a.kinds.includes(kindOf(s.item)))) continue;
+      const heldBack = Math.max(0, Math.min(s.count, keep[s.item] ?? 0));
+      keep[s.item] = (keep[s.item] ?? 0) - heldBack;
+      const want = s.count - heldBack;
+      if (want <= 0) continue;
+      const n = this.moveStack(s, want, box, fromBox, true);
+      if (n < want) reason = fromBox && this.weight() + weightOf(s.item) >= this.max.weight ? "weight" : "full";
+      if (n > 0) moved[s.item] = (moved[s.item] ?? 0) + n;
     }
+    this.boxChanged(box);
     return instant({ moved, reason });
   }
 
@@ -672,10 +753,9 @@ export class World {
       form: p.form, tier, base: base.id, cell: p.cell, level: p.level, ...(p.side ? { side: p.side } : {}), ...(p.up ? { up: p.up } : {}),
       ...(p.half ? { half: p.half } : {}), ...(p.spot ? { spot: p.spot } : {}), ...(p.form === "thing" ? { item: p.item } : {}), yaw: at.yaw, y: at.y, at: this.t,
     };
-    // A thing set down: a box or vault is a container to open; the rest stand where they are.
     if (p.form === "thing") {
       const t = THINGS[p.item]!;
-      const id = this.place(t.container ? "container" : "structure", p.item, at.x, at.z, { r: t.r, blocks: t.blocks, left: PIECE_HP.thing!, piece, ...(t.container ? { slots: [] } : {}) });
+      const id = this.place(t.station || !t.container ? "structure" : "container", t.station ?? p.item, at.x, at.z, { r: t.r, blocks: t.blocks, left: PIECE_HP.thing!, piece });
       this.event("built", { id, form: p.form, item: p.item, base: base.id });
       return id;
     }
@@ -700,6 +780,12 @@ export class World {
       this.instants.push({ type: "outcome", command, index, status: "completed", detail });
       return null;
     };
+    const fail = (code: RejectCode, reason: string) => {
+      this.instants.push({ type: "outcome", command, index, status: "failed", code, detail: { reason } });
+      return null;
+    };
+    // The mock has no death to respawn from.
+    if (a.control === "respawn") return "not_permitted";
     switch (a.control) {
       case "stop":
         for (const key of [...this.running.keys()]) this.end(key, "interrupted", { by: "stop" });
@@ -717,12 +803,17 @@ export class World {
       }
       case "items": {
         if (a.op === "transfer") return this.transfer(a, instant);
-        const s = this.me.slots[a.slot];
+        if (a.op === "feed") return "not_permitted";
+        if (a.count !== undefined && (!Number.isSafeInteger(a.count) || a.count < 1)) return "bad_arguments";
+        const box = this.me.open ? this.things.get(this.me.open) : undefined;
+        const fromBox = a.op === "move" && a.from === "open";
+        if (a.op === "move" && (!box || box.refusing)) return "not_permitted";
+        const s = (fromBox ? box?.slots : this.me.slots)?.[a.slot];
         if (!s) return "missing_items";
         if (a.op === "consume") {
           if (s.item !== "berries") return "not_permitted";
           this.take("berries", 1);
-          this.me.food = Math.min(100, this.me.food + 5);
+          this.me.food = Math.min(this.max.food, this.me.food + 5);
           return instant();
         }
         if (a.op === "equip") {
@@ -730,40 +821,42 @@ export class World {
           this.me.suit = !this.me.suit;
           return instant({ worn: this.me.suit });
         }
+        const n = Math.min(a.count ?? s.count, s.count);
         if (a.op === "drop") {
-          this.take(s.item, a.count ?? s.count);
-          return instant();
+          this.drop(s, n);
+          return instant({ dropped: n });
         }
-        // move between the character and the open box
-        const box = this.me.open ? this.things.get(this.me.open) : undefined;
-        if (!box) return "not_permitted";
-        if (a.from === "open" && a.to === "self") {
-          const b = box.slots![a.slot];
-          if (!b) return "missing_items";
-          const n = Math.min(a.count ?? b.count, b.count, this.roomFor(b.item));
-          const item = b.item;
-          takeFrom(box.slots!, item, n);
-          this.give(item, n);
-          return instant({ moved: n });
-        }
-        if (a.to === "open") {
-          const n = Math.min(a.count ?? s.count, s.count);
-          const item = s.item;
-          this.take(item, n);
-          box.slots!.push({ slot: box.slots!.length, item, count: n });
-          return instant({ moved: n });
+        if (box && (fromBox ? a.to === "self" : a.to === "open")) {
+          const moved = this.moveStack(s, n, box, fromBox);
+          this.boxChanged(box);
+          return instant({ moved });
         }
         return "bad_arguments";
       }
       case "craft": {
         const r = RECIPES[a.item];
-        if (!r || !(a.count >= 1)) return "bad_arguments";
-        if (Object.entries(r.needs).some(([i, n]) => this.count(i) < n)) return "missing_items";
+        if (!r || !Number.isSafeInteger(a.count) || a.count < 1) return "bad_arguments";
+        if (r.fired) return fail("not_permitted", "A lit forge smelts the ore inside it.");
+        const station = r.at ? this.nearStation(r.at) : undefined;
+        if (r.at && !station) return fail(NO_STATION, `Crafting this needs one of our ${r.at} stations within ${STATION_REACH} m.`);
+        if (station) {
+          if (station.refusing) return "not_permitted";
+          this.me.open = station.id;
+          const refused = this.stockStation(station, r, a.count);
+          if (refused) return refused;
+        } else if (Object.entries(r.needs).some(([i, n]) => this.count(i) < n)) return "missing_items";
         const last = this.me.crafting.at(-1)?.ready ?? this.t;
-        this.me.crafting.push({ item: a.item, left: a.count, ready: Math.max(last, this.t) + r.seconds * 1000, command, index });
+        this.me.crafting.push({ item: a.item, left: a.count, ready: Math.max(last, this.t) + r.seconds * 1000, command, index, station: station?.id });
         return null;
       }
-      case "level_up":
+      case "level_up": {
+        if (!this.leveling) return "unknown_control";
+        if (!LEVEL_STATS.includes(a.stat)) return "bad_arguments";
+        if (!this.me.stat_points) return fail("not_permitted", "You need a stat point to raise an attribute.");
+        this.me.stat_points--;
+        this.max[a.stat as keyof typeof BASE_MAX] += 10;
+        return instant({ raised: a.stat });
+      }
       case "rotate":
         return "unknown_control";
       case "crouch":
@@ -815,6 +908,11 @@ export class World {
       case "use":
       case "interact": {
         if (a.control === "interact") {
+          if (a.verb === "drink" && a.target === this.me.id) {
+            if (this.me.mount || this.me.y > 0.5 || this.terrain?.at(this.me.x, this.me.z) !== SHALLOW) return "not_permitted";
+            this.me.water = Math.min(this.max.water, this.me.water + 25);
+            return instant();
+          }
           const t = this.things.get(a.target);
           if (!t) return "unknown_target";
           if (!this.affords(t).includes(a.verb)) return this.dist(t) - t.r > REACH ? "out_of_reach" : "not_permitted";
@@ -827,7 +925,18 @@ export class World {
             this.event("dismounted", { mount: t.id });
             return instant();
           }
+          if (t.refusing && (a.verb === "open" || a.verb === "light" || a.verb === "put_out")) return "not_permitted";
           if (this.focusThing()?.id !== t.id) return "out_of_reach";
+          if (a.verb === "light") {
+            if (!this.fuel(t)) return fail("missing_items", "Put wood or thatch in the forge before lighting it.");
+            t.fire ??= { lit: false, burningMs: 0, smeltingMs: 0 };
+            t.fire.lit = true;
+            return instant();
+          }
+          if (a.verb === "put_out") {
+            t.fire!.lit = false;
+            return instant();
+          }
           if (a.verb === "mount") {
             this.releaseAll("mounted");
             this.me.mount = t.id;
@@ -881,6 +990,11 @@ export class World {
     this.tick++;
     const dt = TICK_MS / 1000, m = this.me;
     while (this.changes.length && this.changes[0]!.at <= this.t) this.terrain?.paint(this.changes.shift()!.feature);
+    while (this.refusalChanges.length && this.refusalChanges[0]!.at <= this.t) {
+      const { id, refusing } = this.refusalChanges.shift()!;
+      const box = this.things.get(id);
+      if (box) box.refusing = refusing;
+    }
     if (this.terrain && m.alive) {
       this.terrain.explore(m.x, m.z, 24);
       // Deep water: a swimmer tires, and drowns when it can swim no more.
@@ -894,15 +1008,18 @@ export class World {
       this.walk(dt);
       this.hands();
       this.craft();
-      m.food = Math.max(0, m.food - 0.01 * dt);
-      m.water = Math.max(0, m.water - 0.02 * dt);
+      m.food = Math.max(0, m.food - Math.max(0, this.drainPerMinute.food ?? 0) * dt / 60);
+      m.water = Math.max(0, m.water - Math.max(0, this.drainPerMinute.water ?? 0) * dt / 60);
     }
     for (const t of this.things.values()) if (t.kind === "creature" && !t.tame) this.creature(t, dt);
     for (const t of this.things.values()) if (t.path && t.left > 0) this.walker(t, dt);
-    for (const t of [...this.things.values()]) if (t.expires && this.t >= t.expires) this.things.delete(t.id);
+    for (const t of this.things.values()) {
+      if (t.fire?.lit) this.tendForge(t, TICK_MS);
+      if (t.expires && this.t >= t.expires) this.things.delete(t.id);
+    }
     if (m.open) {
       const box = this.things.get(m.open);
-      if (!box || this.dist(box) - box.r > REACH + 1.5) m.open = null;
+      if (!box || box.refusing || !this.inInventoryReach(box, 1.5)) m.open = null;
     }
     this.fly(dt);
     // Where each creature and player has been this last second and a half: what a reaction lagging behind sees.
@@ -1033,7 +1150,7 @@ export class World {
   private walk(dt: number): void {
     const m = this.me;
     // Breath comes back standing or riding (a rider does not run); not while swimming.
-    const rest = (rate: number) => this.terrain?.at(m.x, m.z) !== DEEP && (m.stamina = Math.min(100, m.stamina + rate * dt));
+    const rest = (rate: number) => this.terrain?.at(m.x, m.z) !== DEEP && (m.stamina = Math.min(this.max.stamina, m.stamina + rate * dt));
     if (m.mount) return void rest(5), this.ride(dt);
     // A tek suit takes off on jump with element to burn, and flies until it is down again.
     if (m.suit && (m.y > 0.3 || (this.running.has("jump") && this.count("element") > 0))) return this.ride(dt);
@@ -1041,6 +1158,10 @@ export class World {
     // An assist moves the body itself (and rests it when it stands).
     if (this.running.get("hands")?.action.control === "assist") return;
     if (!r || r.action.control !== "move") return void rest(6);
+    if (this.overloaded()) {
+      m.vx = m.vz = 0;
+      return void rest(6);
+    }
     const a = r.action;
     const [fx, fz] = this.forward();
     let vx = fx * a.forward + Math.cos(m.yaw) * a.strafe, vz = fz * a.forward + Math.sin(m.yaw) * a.strafe;
@@ -1049,8 +1170,8 @@ export class World {
     const ground = this.terrain?.at(m.x, m.z);
     const sprinting = !!a.sprint && m.stamina > 1 && a.forward > 0 && ground !== DEEP;
     const wading = ground === SHALLOW ? 0.6 : ground === DEEP ? 0.4 : 1;
-    const speed = (sprinting ? SPRINT : WALK) * (this.weight() > CARRY ? 0.3 : 1) * wading;
-    m.stamina = Math.max(0, Math.min(100, m.stamina + (sprinting ? -8 : 4) * dt));
+    const speed = (sprinting ? SPRINT : WALK) * wading;
+    m.stamina = Math.max(0, Math.min(this.max.stamina, m.stamina + (sprinting ? -8 : 4) * dt));
     const nx = m.x + vx * speed * dt, nz = m.z + vz * speed * dt;
     const hit = this.collide(nx, nz);
     if (hit) {
@@ -1099,7 +1220,7 @@ export class World {
     }
     const r = this.running.get("move");
     let vx = 0, vz = 0;
-    if (r && r.action.control === "move") {
+    if (r && r.action.control === "move" && !this.overloaded()) {
       const a = r.action;
       const [fx, fz] = this.forward();
       vx = fx * a.forward + (ride.on === "wheels" || ride.on === "water" ? 0 : Math.cos(m.yaw) * a.strafe);
@@ -1207,13 +1328,8 @@ export class World {
     if (a.control === "interact") {
       const t = this.things.get(a.target);
       if (!t || this.focusThing()?.id !== t.id) return this.end("hands", "failed", { code: "out_of_reach" });
-      r.next = this.t + PICK_MS;
-      if (t.type === "bush" && t.left > 0) {
-        t.left--;
-        this.gain(r, "fiber", 4);
-        if (t.left % 3 === 0) this.gain(r, "berries", 1);
-        if (t.left <= 0) this.things.delete(t.id);
-      }
+      r.next = this.t + (t.type === "bush" ? PICK_MS : SWING_MS);
+      this.gather(r, t);
       return;
     }
     if (a.control !== "use") return;
@@ -1229,24 +1345,14 @@ export class World {
       return;
     }
     r.next = this.t + SWING_MS;
-    const tool = TOOLS[held && held in TOOLS ? held : "hands"]!;
     const t = this.focusThing();
     r.done.swings = ((r.done.swings as number) ?? 0) + 1;
     if (!t) return;
     if (t.type === "tree" || t.type === "rock") {
-      const [main, extra] = t.type === "tree" ? tool.tree : tool.rock;
-      const got = Math.min(main, t.left);
-      t.left -= got;
-      this.gain(r, t.type === "tree" ? "wood" : "stone", got);
-      if (extra) this.gain(r, t.type === "tree" ? "thatch" : "flint", extra);
-      this.wear();
-      if (t.left <= 0) {
-        this.things.delete(t.id);
-        this.event("notice", { text: `the ${t.type} is used up`, level: "info", id: t.id });
-      }
+      this.gather(r, t);
     } else if (t.kind === "creature") {
       this.wear();
-      this.strike(t, tool.hits, held ?? "hands");
+      this.strike(t, (TOOLS[held ?? "hands"] ?? TOOLS.hands!).hits, held ?? "hands");
     }
   }
 
@@ -1324,10 +1430,14 @@ export class World {
       return null;
     }
     const ground = this.terrain?.at(m.x, m.z);
+    if (this.overloaded()) {
+      m.vx = m.vz = 0;
+      return "overloaded";
+    }
     const sprinting = sprint && m.stamina > 1 && ground !== DEEP;
     const wading = ground === SHALLOW ? 0.6 : ground === DEEP ? 0.4 : 1;
-    const speed = (sprinting ? SPRINT : WALK) * (this.weight() > CARRY ? 0.3 : 1) * wading;
-    m.stamina = Math.max(0, Math.min(100, m.stamina + (sprinting ? -8 : 4) * dt));
+    const speed = (sprinting ? SPRINT : WALK) * wading;
+    m.stamina = Math.max(0, Math.min(this.max.stamina, m.stamina + (sprinting ? -8 : 4) * dt));
     const [fx, fz] = this.forward();
     const nx = m.x + fx * speed * dt, nz = m.z + fz * speed * dt;
     const hit = this.collide(nx, nz);
@@ -1431,9 +1541,9 @@ export class World {
     if (!t) return finish("completed", d.killed ? "killed" : "gone");
     const mount = m.mount ? this.things.get(m.mount) : undefined;
     if (u.mount_health_below !== undefined && mount && mount.left / (RIDE_HP[mount.type] ?? 300) < u.mount_health_below) return finish("completed", "mount_health");
-    if (u.health_below !== undefined && m.health / 100 < u.health_below) return finish("completed", "health");
-    if (u.stamina_below !== undefined && m.stamina / 100 < u.stamina_below) return finish("completed", "stamina");
-    if (a.kind === "harvest" && this.weight() > CARRY) return finish("completed", "weight");
+    if (u.health_below !== undefined && m.health / this.max.health < u.health_below) return finish("completed", "health");
+    if (u.stamina_below !== undefined && m.stamina / this.max.stamina < u.stamina_below) return finish("completed", "stamina");
+    if (a.kind === "harvest" && this.weight() >= this.max.weight) return finish("completed", "weight");
     if (u.count !== undefined) {
       const gained = (d.gained ?? {}) as Record<string, number>;
       const got = (u.item ? gained[u.item] : Object.values(gained)[0]) ?? 0;
@@ -1447,7 +1557,7 @@ export class World {
     const dist = Math.hypot(seen.x - m.x, seen.z - m.z);
     const toward = yawTo(m.x, m.z, seen.x, seen.z);
     let moved = false;
-    const rest = () => !moved && this.terrain?.at(m.x, m.z) !== DEEP && (m.stamina = Math.min(100, m.stamina + 6 * dt));
+    const rest = () => !moved && this.terrain?.at(m.x, m.z) !== DEEP && (m.stamina = Math.min(this.max.stamina, m.stamina + 6 * dt));
     const run = (yaw: number, sprint: boolean) => {
       if (this.faceToward(yaw, dt) > 0.6) return;
       moved = true;
@@ -1532,20 +1642,34 @@ export class World {
       this.wear();
       return this.strike(t, TOOLS[held && held in TOOLS ? held : "hands"]!.hits, held ?? "hands", d);
     }
-    if (bush) {
+    this.gather(r, t);
+  }
+
+  private gather(r: Running, t: Thing): void {
+    if (t.type === "bush") {
       t.left--;
       this.gain(r, "fiber", 4);
       if (t.left % 3 === 0) this.gain(r, "berries", 1);
       if (t.left <= 0) this.things.delete(t.id);
       return;
     }
-    const held = this.heldItem();
-    const tool = TOOLS[held && held in TOOLS ? held : "hands"]!;
-    const [main, extra] = t.type === "tree" ? tool.tree : tool.rock;
+    const held = this.heldItem() ?? "hands";
+    const tool = TOOLS[held] ?? TOOLS.hands!;
+    const tree = t.type === "tree";
+    const [main, extra] = tree ? tool.tree : tool.rock;
     const got = Math.min(main, t.left);
     t.left -= got;
-    this.gain(r, t.type === "tree" ? "wood" : "stone", got);
-    if (extra) this.gain(r, t.type === "tree" ? "thatch" : "flint", extra);
+    if (tree) {
+      this.gain(r, "wood", got);
+      this.gain(r, "thatch", extra);
+    } else if (t.name === "metal_rock" && extra > 0) {
+      this.gain(r, "ore", got);
+      this.gain(r, "stone", extra);
+    } else {
+      this.gain(r, "stone", got);
+      if (t.name !== "rubble") this.gain(r, "flint", extra);
+      if (extra > 0 && t.name === "rock") this.gain(r, "ore", t.ore ?? 0);
+    }
     this.wear();
     if (t.left <= 0) {
       this.things.delete(t.id);
@@ -1587,7 +1711,7 @@ export class World {
       return;
     }
     m.vx = m.vz = 0;
-    m.stamina = Math.min(100, m.stamina + 6 * dt);
+    m.stamina = Math.min(this.max.stamina, m.stamina + 6 * dt);
     if (!natural) return void this.faceToward(yawTo(m.x, m.z, seen.x, seen.z), dt);
     // Waiting: now and then a glance (the target most often, else something about), now and then a step.
     if (this.t >= Number(d.idle_at ?? 0)) {
@@ -1617,7 +1741,7 @@ export class World {
     const t = near.sort((a, b) => this.dist(a) - this.dist(b))[0]!;
     const p = t.piece!;
     const share = 1 - t.left / PIECE_HP[p.form]!;
-    const recipe = PIECE_RECIPES[`piece_${p.form === "doorframe" || p.form === "windowframe" ? "wall" : p.form}_${p.tier}`]!;
+    const recipe = PIECE_RECIPES[p.item ?? `piece_${p.form === "doorframe" || p.form === "windowframe" ? "wall" : p.form}_${p.tier}`]!;
     const cost = Object.fromEntries(Object.entries(recipe.needs).map(([i, n]) => [i, Math.max(1, Math.ceil(n * share * 0.5))]));
     const short = Object.entries(cost).filter(([i, n]) => this.count(i) < n);
     if (short.length) return finish("failed", "materials", { need: cost, piece: t.id });
@@ -1667,6 +1791,12 @@ export class World {
   private gain(r: Running, item: string, n: number): void {
     if (n <= 0) return;
     this.give(item, n, false);
+    if (this.leveling) {
+      this.me.xp += n;
+      const level = 1 + Math.floor(this.me.xp / XP_PER_LEVEL);
+      this.me.stat_points += level - this.me.level;
+      this.me.level = level;
+    }
     const got = (r.done.gained as Record<string, number> | undefined) ?? {};
     got[item] = (got[item] ?? 0) + n;
     r.done.gained = got;
@@ -1684,17 +1814,64 @@ export class World {
     }
   }
 
+  private fuel(t: Thing): Slot | undefined {
+    return t.slots!.find((s) => s.item === "wood" || s.item === "thatch");
+  }
+
+  private tendForge(t: Thing, elapsedMs: number): void {
+    const fire = t.fire!, slots = t.slots!;
+    const fuel = this.fuel(t);
+    const ore = slots.reduce((sum, s) => sum + (s.item === "ore" ? s.count : 0), 0);
+    if (ore < INGOT.needs.ore) fire.smeltingMs = 0;
+    if (!fuel) {
+      fire.lit = false;
+      fire.burningMs = 0;
+    }
+    if (!fire.lit || !fuel) return;
+
+    if (ore >= INGOT.needs.ore) {
+      fire.smeltingMs += elapsedMs;
+      if (fire.smeltingMs >= INGOT.seconds * 1000) {
+        const room = slots.length < this.capacityOf(t) || slots.some((s) => s.item === "ingot" && s.count < STACK("ingot"));
+        const freesSlot = slots.findLast((s) => s.item === "ore")!.count <= INGOT.needs.ore;
+        if (room || freesSlot) {
+          takeFrom(slots, "ore", INGOT.needs.ore);
+          addTo(slots, "ingot", 1, this.capacityOf(t));
+          fire.smeltingMs = 0;
+        }
+      }
+    }
+    fire.burningMs += elapsedMs;
+    if (fire.burningMs >= 30_000) {
+      takeFrom(slots, fuel.item, 1);
+      fire.burningMs = 0;
+      fire.lit = !!this.fuel(t);
+    }
+  }
+
   private craft(): void {
     const job = this.me.crafting[0];
     if (!job || this.t < job.ready) return;
     const r = RECIPES[job.item]!;
-    if (Object.entries(r.needs).some(([i, n]) => this.count(i) < n)) {
+    const station = job.station ? this.things.get(job.station) : undefined;
+    const stationGone = !!job.station && !station;
+    if (stationGone || Object.entries(r.needs).some(([i, n]) => this.count(i, station?.slots) < n)) {
       this.me.crafting.shift();
-      this.emit({ type: "outcome", command: job.command, index: job.index, status: "failed", code: "missing_items" });
+      this.emit({ type: "outcome", command: job.command, index: job.index, status: "failed", code: stationGone ? NO_STATION : "missing_items" });
       return;
     }
-    for (const [i, n] of Object.entries(r.needs)) this.take(i, n, true);
-    this.give(job.item, 1, true);
+    if (station) {
+      const slots = station.slots!.map((s) => ({ ...s }));
+      for (const [item, n] of Object.entries(r.needs)) takeFrom(slots, item, n);
+      if (!addTo(slots, job.item, 1, this.capacityOf(station))) {
+        job.ready = this.t + 1000;
+        return;
+      }
+      station.slots = slots;
+    } else {
+      for (const [i, n] of Object.entries(r.needs)) this.take(i, n, true);
+      this.give(job.item, 1, true);
+    }
     this.event("crafted", { item: job.item, count: 1 });
     job.left--;
     if (job.left > 0) job.ready = this.t + r.seconds * 1000;

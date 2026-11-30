@@ -7,7 +7,7 @@ import { makeWorld, type Scene } from "../../tools/grunt/scenes.ts";
 import { stands } from "../../tools/grunt/play.ts";
 
 /** grunt's runtime and the mock world in one process, in lockstep: the runtime's clock is the world's. */
-async function harness(scene: Scene, owners: string[] = []) {
+async function harness(scene: Scene, owners: string[] = [], independent = false) {
   const world = makeWorld(scene);
   const game = new GameEndpoint(world);
   const timers: { every: number; next: number; fn: () => void; on: boolean }[] = [];
@@ -20,7 +20,7 @@ async function harness(scene: Scene, owners: string[] = []) {
     },
   };
   const session = new Session(memoryLink((send) => game.connect(send)), clock);
-  const rt = new Runtime({ session, clock, owners });
+  const rt = new Runtime({ session, clock, owners, independent });
   await rt.connect("Scout");
   rt.run();
   /** Steps the world until `ms` have passed or `done()` holds. */
@@ -448,21 +448,15 @@ test("from a tame raptor's back the fight is the mount's, and the reflex fights 
   expect(h.world.me.health).toBe(100);
 });
 
-test("the tribe: a job another has claimed is theirs; one this character takes is said, and said done", async () => {
+test("claims lists the goals tribe mates took, and drops one when its mate says done", async () => {
   const h = await harness({ me: { x: 0, z: 0, yaw: 0 }, things: [{ type: "player", name: "Bolt", x: 5, z: 5 }] });
-  h.world.say("Bolt", "on it: clear the raptors north", "group");
+  h.world.say("Bolt", "on it: build forge", "group");
   h.run(1000);
-  expect(h.rt.claims()).toEqual([expect.objectContaining({ job: "clear the raptors north", by: "Bolt" })]);
-  const t = h.rt.start("walk_to", { x: 0, z: -10 });
-  expect(h.rt.claim(t, "Clear the raptors north")).toMatchObject({ by: "Bolt" });
-  expect(h.rt.claim(t, "fetch wood")).toBeNull();
-  h.run(20_000, () => t.status !== "running");
-  h.run(1000);
-  const said = h.world.said.filter((l) => l.channel === "group").map((l) => l.text);
-  expect(said).toEqual(["on it: fetch wood", "done: fetch wood"]);
-  h.world.say("Bolt", "done: clear the raptors north", "group");
+  expect(h.rt.claims()).toEqual([expect.objectContaining({ job: "build forge", by: "Bolt" })]);
+  h.world.say("Bolt", "stuck: build forge - no known way to get hide", "group");
   h.run(1000);
   expect(h.rt.claims()).toEqual([]);
+  expect(h.rt.reports.some((r) => r.kind === "addressed" || r.kind === "overheard")).toBe(false);
 });
 
 test("speech from an owner nearby reaches the Director as said aloud, with who and where, without the name", async () => {
@@ -515,7 +509,7 @@ test("pieces the game is still to grow stand on the mock: a fenced compound with
 });
 
 test("a base is extended on its own grid, converged to a new layout by swapping a wall, captured, and dismantled with a refund", async () => {
-  const h = await harness({ me: { x: 0, z: 0, yaw: 0, items: BUILDER } });
+  const h = await harness({ me: { items: { piece_foundation_wood: 12, piece_wall_wood: 32, piece_door_wood: 6, piece_ceiling_wood: 12 } } });
   const hut = h.rt.start("build", { blueprint: "hut_2x2" });
   h.run(600_000, () => hut.status !== "running");
   const base = String(hut.result!.data!.base);
@@ -555,4 +549,68 @@ test("a base is extended on its own grid, converged to a new layout by swapping 
   expect(down.status).toBe("done");
   expect(count(other)).toBe(0);
   expect(h.world.count("piece_wall_wood")).toBeGreaterThan(walls);
+});
+
+test("a survivor crafts a missing tool during a walk and finishes the walk", async () => {
+  const h = await harness({ me: { items: { wood: 40, thatch: 40, stone: 40, fiber: 40 } } }, [], true);
+  const walk = h.rt.start("walk_to", { x: 0, z: -55 });
+  h.run(3000, () => h.rt.sideTasks.some((t) => t.skill === "craft"));
+  expect(h.rt.current?.id).toBe(walk.id);
+  expect(h.rt.summary().alongside).toContainEqual(expect.objectContaining({ skill: "craft" }));
+  h.run(45_000, () => walk.status === "done");
+  expect(walk.status).toBe("done");
+  expect(h.world.count("stone_pick")).toBeGreaterThan(0);
+});
+
+test("stash returns the box it used and is blocked when nothing moved", async () => {
+  const h = await harness({ me: { x: 0, z: 0, items: { wood: 60, stone_hatchet: 1 } }, things: [{ type: "chest", x: 4, z: 0, name: "Wood box" }] });
+  const put = h.rt.start("stash", {});
+  h.run(30_000, () => put.status !== "running");
+  expect(put.status).toBe("done");
+  expect(put.result!.data).toMatchObject({ to: { type: "chest", name: "Wood box", x: 4, z: 0 }, moved: { wood: 60 } });
+  const again = h.rt.start("stash", {});
+  h.run(30_000, () => again.status !== "running");
+  expect(again.status).toBe("blocked");
+  expect(again.result!.data).toMatchObject({ to: { name: "Wood box" }, moved: {}, reason: "nothing" });
+});
+
+test("peek returns a box's contents and position", async () => {
+  const h = await harness({ me: { x: 0, z: 0 }, things: [{ type: "chest", x: 5, z: 2, name: "Ore box", items: { ore: 150, stone: 20 } }] });
+  const look = h.rt.start("peek", { target: "Ore box" });
+  h.run(30_000, () => look.status !== "running");
+  expect(look.status).toBe("done");
+  expect(look.result!.data).toMatchObject({ store: { type: "chest", x: 5, z: 2 }, holds: { ore: 150, stone: 20 } });
+});
+
+test("explore reports the trees and rocks it saw", async () => {
+  const h = await harness({ me: { x: 0, z: 0, yaw: 0 }, things: [{ type: "tree", x: 3, z: -150 }, { type: "tree", x: -4, z: -155 }, { type: "rock", x: 6, z: -160 }] });
+  const scout = h.rt.start("explore", { toward: "north", distance: 100 });
+  h.run(120_000, () => scout.status !== "running");
+  expect(scout.status).toBe("done");
+  expect(scout.result!.data!.nodes).toEqual(expect.arrayContaining([expect.objectContaining({ name: "tree", n: 2 }), expect.objectContaining({ name: "rock", n: 1 })]));
+  expect(scout.result!.summary).toContain("2 tree");
+});
+
+test("give is blocked when there is nothing to hand over", async () => {
+  const h = await harness({ me: { x: 0, z: 0, items: { stone_hatchet: 1 } }, things: [{ type: "player", x: 6, z: 0, name: "Ana" }] }, ["Ana"]);
+  const hand = h.rt.start("give", {});
+  h.run(30_000, () => hand.status !== "running");
+  expect(hand.status).toBe("blocked");
+  expect(hand.result!.data).toMatchObject({ reason: "nothing" });
+});
+
+test("four minutes in one spot with many unstuck moves is reported as trapped, once", async () => {
+  const { rt, run } = await harness({ me: { x: 0, z: 0 }, things: [] });
+  run(1000);
+  rt.body.unstucks += 20;
+  run(250_000);
+  const trapped = rt.reports.filter((r) => r.kind === "trapped");
+  expect(trapped).toHaveLength(1);
+  expect(trapped[0]!.text).toContain("game_do respawn");
+});
+
+test("standing still without unstuck moves is not trapped", async () => {
+  const { rt, run } = await harness({ me: { x: 0, z: 0 }, things: [] });
+  run(300_000);
+  expect(rt.reports.some((r) => r.kind === "trapped")).toBe(false);
 });

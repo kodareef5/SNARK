@@ -9,8 +9,7 @@
 // --inbox names a file: each line appended to it while the run goes reaches the model as a further instruction.
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, watchFile, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, watchFile, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -26,9 +25,8 @@ const seconds = Number(opt("--seconds", "180")), model = opt("--model", "openrou
 if (!instruction) throw new Error("usage: bun tools/grunt/live.ts --url ws://… --name Scout [--seconds 180] \"instruction\"");
 
 const root = join(import.meta.dir, "../..");
-const tools = ["game_connect", "game_look", "game_skills", "game_do", "game_tasks", "game_stop", "game_say", "game_goal", "game_blueprints", "game_agenda"];
-const state = mkdtempSync(join(tmpdir(), "grunt-agenda-"));
-const pi = spawn("pi", ["--mode", "rpc", "--no-session", "-ne", "-ns", "-e", root, "--tools", tools.join(","), "--model", model, "--thinking", "low"], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, GRUNT_STATE: state } });
+const tools = ["game_connect", "game_look", "game_do", "game_say", "game_goal", "game_recall", "game_blueprints"];
+const pi = spawn("pi", ["--mode", "rpc", "--no-session", "-ne", "-ns", "-e", root, "--tools", tools.join(","), "--model", model, "--thinking", "low"], { stdio: ["pipe", "pipe", "pipe"] });
 pi.stdin.on("error", () => {});
 const send = (m: object) => pi.stdin.write(JSON.stringify(m) + "\n");
 const t0 = Date.now();

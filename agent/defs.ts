@@ -169,6 +169,7 @@ export const DEFS: ToolDef[] = [
     "Use something you carry. Food is eaten; a water skin is drunk from, or filled standing in water; item water drinks from the lake or sea you stand or swim in; armour is worn; a weapon or tool is taken in hand; ammunition is loaded into the weapon in hand; a scope or other attachment goes on it. With on, a creature: food goes into a knocked-out creature's inventory for it to eat while it is tamed, a narcotic keeps it under, and a saddle is put on one of your tribe's.",
     {
       item: { type: "string", description: "The item, or water." },
+      slot: { type: "integer", minimum: 0, description: "The inventory slot to consume from, for example the full one of two water skins." },
       on: thing("A creature to use it on"),
       count: { type: "integer", minimum: 1, description: "With on: how many to give. Default all of the stack, or 1 for a narcotic." },
       wait_s: wait(25),

@@ -50,3 +50,44 @@ export const MELEE = [...ROLES.pick, ...ROLES.hatchet, "club"];
 export function holding(count: (item: string) => number, role: keyof typeof ROLES): number {
   return ROLES[role].reduce((n, item) => n + count(item), 0);
 }
+
+/** Items each node type gives, most likely first. Used for leads before a node is harvested. */
+export const NODES: Record<string, string[]> = {
+  tree: ["wood", "thatch"], metal_rock: ["ore", "stone"], rock: ["stone", "flint", "ore"], rubble: ["stone"], bush: ["fiber", "berries", "berry"],
+};
+
+/** Forge and fire fuels, preferred first. */
+export const FUELS = ["wood", "thatch"];
+/** Seconds one unit of each fuel burns. */
+export const FUEL_SECONDS: Record<string, number> = { wood: 30, thatch: 7.5 };
+/** Items that come from hunting. */
+/** How the worker spends stat points: weight alone until the carry limit reaches `weightFirst`, then this cycle. */
+export const STAT_PLAN = { weightFirst: 400, then: ["weight", "health", "weight", "stamina"] };
+
+export const GAME = ["hide", "meat", "raw_meat", "chitin", "keratin", "pelt"];
+/** Items a rock gives only with a pick. */
+export const PICK_ONLY = ["flint", "ore", "metal", "obsidian"];
+
+/** The loadout every character keeps: tools to gather with, a weapon to fight from range with, some food. */
+export const KIT: { role: keyof typeof ROLES; count: number }[] = [
+  { role: "pick", count: 1 },
+  { role: "hatchet", count: 1 },
+  { role: "bow", count: 1 },
+  { role: "arrow", count: 20 },
+];
+
+/** Default progression, in order. */
+export const LADDER: { key: string; have?: Record<string, number>; built?: string; tier?: string }[] = [
+  { key: "tools", have: { pick: 1, hatchet: 1 } },
+  { key: "a thatch shelter", built: "starter_base", tier: "thatch" },
+  // Its own rung: 40 hide is many hunts on a plain server, and it should not hold up the walls.
+  { key: "a bed", built: "bed" },
+  { key: "the wood 4x4", built: "base_4x4", tier: "wood" },
+  { key: "the stone 4x4", built: "base_4x4", tier: "stone" },
+  { key: "the forge", built: "forge" },
+  { key: "the smithy", built: "smithy" },
+];
+/** Target counts of basic materials in tribe stores. */
+export const PAR: Record<string, number> = { wood: 1000, thatch: 1000, fiber: 1000, stone: 1000, flint: 200 };
+/** Source items worth a tribe map pin. */
+export const PIN_WORTHY = ["ore", "obsidian", "crystal", "oil"];

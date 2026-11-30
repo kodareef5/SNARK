@@ -1,43 +1,48 @@
-// grunt in Pi: the conversation is the character's Director. Pi loads this file (package.json's `pi.extensions`) under
-// Node, so nothing here uses Bun's own APIs (tools/check.ts).
+// grunt in Pi. Pi loads this file (package.json "pi.extensions") under Node, so it uses no Bun APIs (tools/check.ts).
 //
-// The model gets a few coarse tools (look, skills, do, tasks, stop, say) and never sends a control: it starts skills,
-// which run as tasks on the runtime's own tick, and it hears back through messages that start a turn when something
-// needs it (a task over, danger, a line said to the character). The operator has /grunt.
+// - The model is the Director. It sets goals and errands through seven game_ tools. It never sends controls.
+// - The worker (grunt/worker.ts) runs the survivor between model turns.
+// - The model is woken when: someone speaks to it, a Director goal is met or stuck, an errand ends, the survivor
+//   dies or reconnects, or every goal is stuck. With no Director goal set, the worker's own goals wake it too.
+// - A review wakes it after 10 minutes of quiet (5 with no goal set). It lists gains, what is stuck, and goal ideas.
+// - A limiter (grunt/limiter.ts) spaces wakes and caps them per hour. Reports in between are merged into one message.
+// - Goals, memory and persona are saved per character in the state folder (GRUNT_STATE).
 
+import { serverFacts } from "./server.ts";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nearest } from "./build.ts";
 import { BLUEPRINTS } from "./blueprints.ts";
-import { Agenda } from "./agenda.ts";
-import { compass } from "./belief.ts";
-import { brief, BriefDelivery, type Goal, type Situation } from "./brief.ts";
-import { missing } from "./kit.ts";
+import { brief, BriefDelivery, type Situation } from "./brief.ts";
+import { Decider, openRouterAsk, yes } from "./decide.ts";
+import { chatMoment } from "./jev.ts";
+import { parseWant, say, weighs } from "./goals.ts";
 import { compile } from "./layout.ts";
+import { WakeLimiter } from "./limiter.ts";
 import { socketLink } from "./link.ts";
-import type { PiExtensionAPI, PiTool, PiToolResult } from "./pi.ts";
+import { Memory } from "./memory.ts";
+import type { PiExtensionAPI, PiTool, PiToolResult, PiUi } from "./pi.ts";
 import { GRUNT_VERSION } from "./protocol.ts";
 import { PERSONAS, personaOf, type Persona, type PersonaInput } from "./persona.ts";
 import { type Report, Runtime } from "./runtime.ts";
 import { Session } from "./session.ts";
 import { SKILLS } from "./skills.ts";
 import { Trace } from "./trace.ts";
+import { Worker } from "./worker.ts";
 
 export const GRUNT_PACKAGE_VERSION = "0.1.0";
 const SPEC = fileURLToPath(new URL("./protocol.md", import.meta.url));
 /** The Director's own system prompt while a character is connected, in place of Pi's coding-assistant one. */
 const DIRECTOR = readFileSync(new URL("./director.md", import.meta.url), "utf8");
 const BUILDER = readFileSync(new URL("./builder.md", import.meta.url), "utf8");
-/** Reports that wake the Director. Notes only wait in `look`. */
-/** How long an idle mind with an open goal is left before it is told, and how often in a row. */
-const IDLE_MS = 20_000, IDLE_NUDGES = 3;
-/** How long the same due items wait before the idle character is told of them again. */
-const AUTONOMY_MS = 180_000;
-const WAKES = new Set<Report["kind"]>(["task", "danger", "clear", "addressed", "overheard", "critical", "need", "connection"]);
+/** No wake while the model has been quiet for less than this. */
+const IDLE_MS = 20_000;
+/** A review wakes the model when nothing else has for this long. Shorter when it has set no goal. */
+const REVIEW_MS = 600_000, REVIEW_UNDIRECTED_MS = 300_000;
 
-/** Every skill and its parameters, in one line each: what game_do's description carries. */
+/** Every skill and its parameters, one line each, for game_do's description. */
 const SKILL_LINES = Object.values(SKILLS).map((s) => `${s.name}(${Object.entries(s.params).map(([k, v]) => `${k}: ${v}`).join("; ")}): ${s.describe}`).join("\n");
 
 interface Mind {
@@ -46,36 +51,31 @@ interface Mind {
   url: string;
   tracePath: string;
   flush: () => void;
-  agenda: Agenda;
 }
 
 const text = (t: string, details: unknown = null): PiToolResult => ({ content: [{ type: "text", text: t }], details });
 const json = (v: unknown) => JSON.stringify(v);
 
-/** Where a character's agenda is kept between sessions: one file per character name. */
-function agendaFile(name: string): string {
-  const dir = process.env.GRUNT_STATE ?? join(homedir(), ".pi", "agent", "grunt", "agenda");
+/** A character's saved file: <state folder>/<name>.<part>.json. */
+function stateFile(name: string, part: "goals" | "memory" | "persona"): string {
+  const dir = process.env.GRUNT_STATE ?? join(homedir(), ".pi", "agent", "grunt", "state");
   mkdirSync(dir, { recursive: true });
-  return join(dir, `${name.replace(/[^\w-]/g, "_")}.json`);
+  return join(dir, `${name.replace(/[^\w-]/g, "_")}.${part}.json`);
 }
 
-/** A character's persona: the one asked for, else one written beside its agenda (<name>.persona.json), else GRUNT_PERSONA,
- * else the stoic default. A name is a built-in persona; an object is one written out. */
+function load(name: string, part: "goals" | "memory" | "persona"): unknown {
+  try {
+    return JSON.parse(readFileSync(stateFile(name, part), "utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The persona asked for, else the saved one, else GRUNT_PERSONA, else the default. */
 function loadPersona(name: string, asked?: unknown): Persona {
   if (asked) return personaOf(asked as string | PersonaInput);
-  try {
-    return personaOf(JSON.parse(readFileSync(agendaFile(name).replace(/\.json$/, ".persona.json"), "utf8")) as PersonaInput);
-  } catch {
-    return personaOf(process.env.GRUNT_PERSONA);
-  }
-}
-
-function loadAgenda(name: string): Agenda {
-  try {
-    return Agenda.from(JSON.parse(readFileSync(agendaFile(name), "utf8")));
-  } catch {
-    return new Agenda();
-  }
+  const saved = load(name, "persona");
+  return personaOf(saved ? (saved as PersonaInput) : process.env.GRUNT_PERSONA);
 }
 
 function traceFile(name: string): { path: string; sink: (line: string) => void; flush: () => void } {
@@ -92,47 +92,94 @@ function traceFile(name: string): { path: string; sink: (line: string) => void; 
   return { path, sink: (line) => void buf.push(line), flush };
 }
 
+/** The OpenRouter key: OPENROUTER_API_KEY, else the one Pi is logged in with. */
+function openRouterKey(): string | null {
+  if (process.env.OPENROUTER_API_KEY) return process.env.OPENROUTER_API_KEY;
+  try {
+    const auth = JSON.parse(readFileSync(join(homedir(), ".pi", "agent", "auth.json"), "utf8")) as { openrouter?: { key?: string } };
+    return auth.openrouter?.key ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Jev at the worker's forks, unless GRUNT_JEV=off or there is no key. */
+function makeDecider(trace: Trace): Decider | null {
+  const key = process.env.GRUNT_JEV === "off" ? null : openRouterKey();
+  return key ? new Decider(openRouterAsk(key), { trace: (d) => trace.record("jev", d) }) : null;
+}
+
+/** Whether a report should wake the model. Routine task results and handled dangers do not. */
+export function shouldWake(r: Report, rt: Runtime): boolean {
+  const d = r.data ?? {};
+  if (rt.belief.self?.alive === false && r.kind !== "critical" && r.kind !== "connection") return false;
+  switch (r.kind) {
+    case "addressed": case "overheard": case "connection": case "review": case "trapped": return true;
+    // "I died" wakes. Low health does not: the worker and the reflexes handle it.
+    case "critical": return d.health === undefined;
+    case "danger": return d.handled !== true;
+    // The worker and the reflexes handle thirst, hunger, weight and a damaged base.
+    case "need": return false;
+    // An errand of the Director's ended, or a reflex failed.
+    case "task": return (d.by === "director" && d.skill !== "say") || (d.by === "arbiter" && d.status !== "done");
+    // A Director goal was met or is stuck. With no Director goal, the worker's own goals wake it too, so it can choose.
+    // Jev can send a stuck goal of the worker's own to Haiku (escalate).
+    case "goal": return d.from === "director" || d.escalate === true || (!!rt.worker && !rt.worker.directed) || (d.event === "stuck" && !!rt.worker && rt.worker.list.every((c) => c.stuck));
+    default: return false;
+  }
+}
+
 export default function grunt(pi: PiExtensionAPI): void {
   let mind: Mind | null = null;
   let flusher: ReturnType<typeof setInterval> | null = null;
-  // What the brief is written from, beyond the runtime: the goals given, the last failed call, the last line said.
-  const goals: Goal[] = [];
+  let ui: PiUi | null = null;
   let lastError: Situation["lastError"];
   let lastSaid = -Infinity;
-  const situation = (): Situation | null => (mind ? { rt: mind.rt, goals, lastSaid, agenda: mind.agenda, ...(lastError ? { lastError } : {}) } : null);
+  let lastWake = Date.now();
+  const situation = (): Situation | null => (mind ? { rt: mind.rt, lastSaid, ...(lastError ? { lastError } : {}) } : null);
+
+  // Save goals and memory when they changed, at most once a second.
+  const saved = { goals: -1, memory: -1 };
   const save = () => {
-    if (mind) writeFileSync(agendaFile(mind.rt.name), JSON.stringify(mind.agenda.toJSON(), null, 1));
+    if (!mind) return;
+    const { worker, memory, name } = mind.rt;
+    if (worker && worker.changed !== saved.goals) (saved.goals = worker.changed), writeFileSync(stateFile(name, "goals"), JSON.stringify(worker.toJSON(), null, 1));
+    if (memory.changed !== saved.memory) (saved.memory = memory.changed), writeFileSync(stateFile(name, "memory"), JSON.stringify(memory.toJSON()));
   };
-  // Agenda items a task was started for, closed when the task ends done.
-  const forTodo = new Map<string, string>();
 
   const delivery = new BriefDelivery();
-  const wake = (r: Report) => {
-    // A task done that was started for an agenda item: the item is done (a chore comes round again in its time); a
-    // build done is a base worth remembering.
-    if (r.kind === "task" && mind && typeof r.data?.task === "string") {
-      const todo = forTodo.get(r.data.task);
-      if (todo && r.data.status === "done") {
-        try {
-          mind.agenda.done(todo, Date.now(), r.text.slice(0, 160));
-        } catch {
-          // dropped meanwhile
-        }
-      }
-      if (r.data.skill === "build" && r.data.completedBase === true) mind.agenda.remember(r.text.replace(/^build \S+ done: /, ""), ["base", "built"], Date.now());
-      forTodo.delete(r.data.task);
-      save();
-    }
-    if (!WAKES.has(r.kind)) return;
-    // A line said is no news: waking on it only has the model note its own words coming back.
-    if (r.kind === "task" && r.data?.skill === "say" && r.data?.status === "done") return;
-    // A reflex's end is news only when nothing it put aside comes back by itself (its danger was told already).
-    if (r.kind === "task" && r.data?.by === "arbiter" && r.data?.status === "done" && r.data?.resumes) return;
-    // The brief rides with the message that wakes the model, carrying only what is new to it.
+  const limiter = new WakeLimiter();
+  let thinking = false;
+  /** Sends the pending reports as one message, if the limiter allows a wake now. */
+  const flushWakes = () => {
+    const reports = mind ? limiter.take(Date.now(), thinking) : null;
+    if (!mind || !reports) return;
+    // The brief carries only cards that are new or changed since the last wake.
     const s = situation();
     const b = s ? delivery.next(s) : { text: "", cards: [] };
-    if (b.cards.length) mind?.rt.trace.record("brief", { cards: b.cards, chars: b.text.length, with: r.kind });
-    pi.sendMessage({ customType: "grunt", content: `[game] ${r.text}${b.text ? `\n\n${b.text}` : ""}`, display: true, details: r }, { triggerTurn: true, deliverAs: "followUp" });
+    mind.rt.trace.record("wake", { with: reports[0]!.kind, kinds: reports.map((r) => r.kind), held: limiter.held, ...(b.cards.length ? { cards: b.cards } : {}) });
+    lastWake = Date.now();
+    const text = reports.length === 1 ? reports[0]!.text : `${reports.length} updates:\n${reports.map((r) => `- ${r.text}`).join("\n")}`;
+    thinking = true;
+    pi.sendMessage({ customType: "grunt", content: `[game] ${text}${b.text ? `\n\n${b.text}` : ""}`, display: true, details: reports }, { triggerTurn: true, deliverAs: "followUp" });
+  };
+  const wake = (r: Report) => {
+    if (!mind || !shouldWake(r, mind.rt)) return;
+    // Overheard chat wakes Haiku only if Jev says a line asks for help, asks a question or greets everyone.
+    // With no answer (Jev off, failing or slow), it wakes as before.
+    const decider = mind.rt.decider;
+    const lines = (r.data?.lines ?? []) as { from: string; text: string; channel: string }[];
+    if (r.kind === "overheard" && decider && lines.length) {
+      const rt = mind.rt;
+      void Promise.all(lines.map((l) => decider.wait(chatMoment(l.text, l.from, l.channel)))).then((all) => {
+        const needed = all.some((a) => a === undefined || ["help", "question", "greeting"].some((q) => (yes(a, q) ?? 0) >= 0.5));
+        rt.trace.record("jev-pick", { moment: "chat", pick: needed ? "wake" : "skip", rules: "wake", agree: needed });
+        if (needed && mind?.rt === rt) (limiter.offer(r), flushWakes());
+      });
+      return;
+    }
+    limiter.offer(r);
+    flushWakes();
   };
 
   async function connect(url: string, name: string, owners: string[], persona?: unknown): Promise<Mind> {
@@ -140,7 +187,9 @@ export default function grunt(pi: PiExtensionAPI): void {
     const link = await socketLink(url);
     const session = new Session(link);
     const t = traceFile(name);
-    const rt = new Runtime({ session, owners, trace: new Trace(t.sink), onReport: wake, lively: true, persona: loadPersona(name, persona), seed: Date.now() & 0xffff });
+    const trace = new Trace(t.sink);
+    const decider = makeDecider(trace);
+    const rt = new Runtime({ session, owners, trace, ...(decider ? { decider } : {}), memory: Memory.from(load(name, "memory")), worker: Worker.from(load(name, "goals")), onReport: wake, lively: true, persona: loadPersona(name, persona), seed: Date.now() & 0xffff });
     link.onClose((why) => {
       if (mind?.rt !== rt) return;
       rt.halt();
@@ -149,18 +198,18 @@ export default function grunt(pi: PiExtensionAPI): void {
     });
     await rt.connect(name);
     rt.run();
-    flusher ??= setInterval(() => mind?.flush(), 1000);
-    const agenda = loadAgenda(rt.name);
-    agenda.standing(Date.now(), owners.length > 0);
-    mind = { rt, session, url, tracePath: t.path, flush: t.flush, agenda };
-    save();
-    // A character plays through the game tools alone: the coding tools are put away for this session.
+    flusher ??= setInterval(() => (mind?.flush(), save()), 1000);
+    mind = { rt, session, url, tracePath: t.path, flush: t.flush };
+    (saved.goals = -1), (saved.memory = -1);
+    lastWake = Date.now();
+    // Only the game tools stay active while a character is connected.
     pi.setActiveTools(pi.getActiveTools().filter((n) => n.startsWith("game_")));
-    // The conversation is told it is connected, so the model never goes looking for a game it already has.
-    // And told what world it is in, as the game tells a new player: the sort of game, the place, who else is there.
     const game = session.welcome?.game;
-    const world = game?.about ? `\n\nThe world, as ${game.name} tells it${game.world ? ` (this one is ${game.world})` : ""}: ${game.about}` : "";
-    pi.sendMessage({ customType: "grunt", content: `[game] You are connected to ${url} as ${rt.name}, and play as ${rt.name}. game_look shows where you are and what is near; game_do starts a skill.${world}`, display: true }, { deliverAs: "nextTurn" });
+    const world = game?.about ? `\n\nThe world, as ${game.name} describes it${game.world ? ` (this one is ${game.world})` : ""}: ${game.about}` : "";
+    const facts = serverFacts(game?.settings);
+    const server = facts ? `\n\nThis server:\n${facts.map((f) => `- ${f}`).join("\n")}` : "";
+    const goals = rt.worker!.list.length ? ` Saved goals: ${rt.worker!.list.map((c) => `${c.id} ${say(c.want)}`).join("; ")}.` : "";
+    pi.sendMessage({ customType: "grunt", content: `[game] You are connected to ${url} as ${rt.name}. The worker is already running the survivor.${goals} game_look shows the state; game_goal sets a goal.${world}${server}`, display: true }, { deliverAs: "nextTurn" });
     return mind;
   }
 
@@ -195,83 +244,40 @@ export default function grunt(pi: PiExtensionAPI): void {
     },
     {
       name: "game_look", label: "Look",
-      description: "What the character knows right now: itself (position, vitals, what it holds), its inventory and what it could craft, the things near it with distance and bearing, and what it is doing.",
-      promptSnippet: "game_look: the character's state, surroundings and current task",
+      description: "The survivor's state: position, vitals, inventory, what is near, the goals and what they are on, the running tasks, and what memory knows (stores and their contents, stations, dropped bags, sources).",
+      promptSnippet: "game_look: state, goals, tasks and what memory knows",
       parameters: { type: "object", properties: {}, additionalProperties: false },
       async execute() {
-        const rt = need().rt;
-        // Looking while one of the Director's own tasks runs ends the turn: the game tells it when there is news.
-        const busy = rt.current?.by === "director";
-        return { ...text(json(rt.summary()) + (busy ? "\n(A task of yours is running; your turn ends here, and a message comes when it is over or needs you.)" : "")), ...(busy ? { terminate: true } : {}) };
-      },
-    },
-    {
-      name: "game_skills", label: "Skills",
-      description: "The skills the character can run with game_do, with their parameters.",
-      parameters: { type: "object", properties: {}, additionalProperties: false },
-      async execute() {
-        // The game's emotes, by what they are for, with the skills that play them.
-        const emotes = mind?.rt.belief.emotes;
-        const byTag: Record<string, string[]> = {};
-        for (const e of emotes ?? []) for (const t of e.tags.slice(0, 2)) (byTag[t] ??= []).push(e.pair ? `${e.name} (for two)` : e.name);
-        return text(json({ skills: Object.values(SKILLS).map((s) => ({ skill: s.name, does: s.describe, params: s.params })), ...(emotes?.length ? { emotes: byTag } : {}) }));
+        const { rt, session } = need();
+        const server = serverFacts(session.welcome?.game.settings);
+        return text(json({ ...rt.summary(), known: rt.memory.digest(rt.belief), ...(server ? { server } : {}) }));
       },
     },
     {
       name: "game_do", label: "Do",
-      description: `Start a skill as a task. It runs on its own, and your turn ends: a message comes when it ends, is blocked, or something needs you. Starting a skill that uses the body replaces the one using it now, so don't start one to check on another. The skills and their args:\n${SKILL_LINES}`,
-      promptSnippet: "game_do: start a skill (walk_to, travel, explore, gather, harvest, build, craft, fight, loot, stash, empty, organize, migrate, follow, escort, repair, say)",
+      description: `Run one skill now, as an errand. A body skill takes the body from the worker; the goal continues when the errand ends. You get a message when it ends. Use a goal (game_goal) for anything with several steps. The skills and their args:\n${SKILL_LINES}`,
+      promptSnippet: "game_do: one errand now (follow, escort, give, fight, travel, emote, say...)",
       promptGuidelines: [
-        "You play a game character through game_ tools. Never try to steer it step by step: start a skill with game_do and wait to be told how it went. Don't poll with game_look or game_tasks while a task runs; the game tells you.",
-        "game_look shows everything the character's senses reach, all round at once; ids in it are what skills take as targets. It never needs to turn round to find things.",
+        "You are the judge for a game survivor. A worker runs the survivor: set goals with game_goal and it does the steps. Do not steer step by step and do not poll.",
+        "game_look shows everything the survivor's senses reach and what its memory knows. Ids in it are what skills take as targets.",
       ],
-      parameters: { type: "object", properties: { skill: { type: "string", enum: Object.keys(SKILLS) }, args: { type: "object", description: "the skill's parameters (game_skills lists them)" }, resume: { type: "string", description: "a task id: take that blocked, cancelled or put-aside task up again where it was, in place of skill and args" }, replace: { type: "boolean", description: "stop the task running now for this one, even if it only just started" }, todo: { type: "string", description: "the agenda item this is for (an id): marked done when the task ends done" }, claim: { type: "string", description: "working with a tribe: the job this is, said in the tribe's chat (\"on it: clear the raptors\"); refused if another already has it" }, join: { type: "boolean", description: "help with a job another has claimed, without claiming it" } }, additionalProperties: false },
+      parameters: { type: "object", properties: { skill: { type: "string", enum: Object.keys(SKILLS) }, args: { type: "object", description: "the skill's parameters" }, resume: { type: "string", description: "a task id: run that blocked or cancelled errand again, in place of skill and args" }, replace: { type: "boolean", description: "stop your running errand for this one" }, stop: { type: "boolean", description: "stop your running errand; the worker continues the goal" } }, additionalProperties: false },
       async execute(_id, p) {
         const rt = need().rt;
-        // A claim for what is already running (it was started a moment before the job was named): the claim goes on it.
-        const running = rt.current;
-        if (typeof p.claim === "string" && p.claim.trim() && running && running.by === "director" && !running.claim && (!p.skill || p.skill === running.skill)) {
-          const taken = rt.claim(running, p.claim.trim());
-          if (taken) throw new Error(`${taken.by} has "${p.claim.trim()}" (claimed ${taken.ago} s ago): take another job, or pass join: true to help with it`);
-          return { ...text(`claimed "${p.claim.trim()}" for ${running.skill} ${running.id}, which is running; the tribe is told.`, { task: running.id }), terminate: true };
-        }
-        if (!p.resume && !p.skill) throw new Error("give a skill (with its args) or resume: a task id");
-        // Two body skills started in one breath: the second would only cancel the first. Wait for the first's word.
         const cur = rt.current;
+        if (p.stop === true) {
+          const stopped = cur?.by === "director" ? rt.cancel(cur.id) : undefined;
+          return text(stopped ? `stopped ${stopped.skill} ${stopped.id}` : "no errand of yours is running");
+        }
+        if (!p.resume && !p.skill) throw new Error("give a skill (with its args), resume: a task id, or stop: true");
+        // A second body errand right after the first would cancel it. Wait for the first result.
         const body = p.skill ? SKILLS[String(p.skill)]?.body : true;
         if (body && !p.replace && cur && cur.by === "director" && rt.belief.now - cur.started < 5000) {
-          throw new Error(`${cur.skill} ${cur.id} was started a moment ago and is running; wait for its result, or pass replace: true to stop it for this`);
-        }
-        // The tribe: first who can, does. A job another has is refused, unless joining it to help.
-        const job = typeof p.claim === "string" && p.claim.trim() ? p.claim.trim() : null;
-        if (job && !p.join) {
-          const taken = rt.claims().find((c) => c.job.toLowerCase() === job.toLowerCase());
-          if (taken) throw new Error(`${taken.by} has "${taken.job}" (claimed ${Math.round((rt.belief.now - taken.t) / 1000)} s ago): take another job, or pass join: true to help with it`);
+          throw new Error(`${cur.skill} ${cur.id} started a moment ago and is running. Wait for its result, or pass replace: true`);
         }
         const t = p.resume ? rt.retake(String(p.resume)) : rt.start(String(p.skill), (p.args ?? {}) as Record<string, unknown>);
-        if (job && !p.join && t.status === "running") rt.claim(t, job);
-        if (typeof p.todo === "string" && t.status === "running") forTodo.set(t.id, p.todo);
         if (t.status !== "running") return text(`${t.skill} ${t.status}: ${t.result?.summary ?? ""}`, { task: t.id });
-        return { ...text(`started ${t.skill} as ${t.id}. It runs on its own; you will get a message when it is over or something needs you.`, { task: t.id }), terminate: true };
-      },
-    },
-    {
-      name: "game_tasks", label: "Tasks",
-      description: "The character's tasks: running, put aside, and the last ones finished, with progress and results.",
-      parameters: { type: "object", properties: {}, additionalProperties: false },
-      async execute() {
-        const rt = need().rt;
-        const busy = rt.current?.by === "director";
-        return { ...text(json(rt.tasks.slice(-10).map((t) => ({ task: t.id, skill: t.skill, args: t.args, status: t.status, by: t.by, progress: t.progress, result: t.result?.summary })))), ...(busy ? { terminate: true } : {}) };
-      },
-    },
-    {
-      name: "game_stop", label: "Stop",
-      description: "Cancel a task (the one using the body if no id is given).",
-      parameters: { type: "object", properties: { task: { type: "string" } }, additionalProperties: false },
-      async execute(_id, p) {
-        const t = need().rt.cancel(typeof p.task === "string" ? p.task : undefined);
-        return text(t ? `cancelled ${t.id} (${t.skill})` : "nothing to cancel");
+        return { ...text(`started ${t.skill} as ${t.id}. A message will report the result.`, { task: t.id }), terminate: true };
       },
     },
     {
@@ -308,56 +314,46 @@ export default function grunt(pi: PiExtensionAPI): void {
       },
     },
     {
-      name: "game_agenda", label: "Agenda",
-      description: "Your own agenda, kept between sessions: things to do by priority (1 first), chores that come round again, and notes worth remembering (where things are, who asked what). list: the agenda and the latest notes. add: a to-do (text, priority, every_s for a chore). done / drop / update: an item by id. note: remember something (text, tags). recall: notes about something (query).",
-      parameters: { type: "object", properties: { op: { type: "string", enum: ["list", "add", "done", "drop", "update", "note", "recall"] }, id: { type: "string" }, text: { type: "string" }, priority: { type: "number", description: "1 (first) to 5" }, every_s: { type: "number", description: "a chore: due again this many seconds after it is done" }, note: { type: "string" }, tags: { type: "array", items: { type: "string" } }, query: { type: "string" } }, required: ["op"], additionalProperties: false },
+      name: "game_goal", label: "Goal",
+      description: 'Set, push or drop a goal. The worker works the first goal in the list, step by step, and tells you when it is met or stuck. set: your goal (replaces your previous goal). push: an urgent goal that runs first; the others continue after it. drop: a goal id. Goal kinds: {"kind":"have","items":{"ingot":5}} items in the bag; {"kind":"stock","items":{"wood":200}} items in tribe storage; {"kind":"built","what":"smithy"} a structure (forge, smithy, storage_box, bed, campfire), or a blueprint name with an optional tier: {"kind":"built","what":"base_4x4","tier":"wood"}; {"kind":"know","of":"ore"} find a source; {"kind":"cleared","x":0,"z":0,"radius":30} harvest every node in a circle; {"kind":"at","x":0,"z":0} be at a place.',
+      promptSnippet: "game_goal: set, push or drop a goal; the worker does the steps",
+      parameters: { type: "object", properties: { set: { type: "object", description: "a goal that replaces your previous goal" }, push: { type: "object", description: "an urgent goal that runs first" }, drop: { type: "string", description: "a goal id to remove" }, why: { type: "string", description: "one short reason, kept with the goal" } }, additionalProperties: false },
       async execute(_id, p) {
-        const a = need().agenda, now = Date.now();
-        const said = (r: string) => (save(), text(r));
-        switch (p.op) {
-          case "add": {
-            if (typeof p.text !== "string") throw new Error("add takes text");
-            const t = a.add(p.text, { priority: Number(p.priority ?? 3), ...(typeof p.every_s === "number" ? { every_s: p.every_s } : {}), now });
-            return said(`added ${t.id}`);
-          }
-          case "done":
-            return said(`${a.done(String(p.id), now, typeof p.note === "string" ? p.note : undefined).id} done`);
-          case "drop":
-            a.get(String(p.id)).status = "dropped";
-            return said(`${p.id} dropped`);
-          case "update": {
-            const t = a.get(String(p.id));
-            if (typeof p.text === "string") t.text = p.text;
-            if (typeof p.priority === "number") t.priority = Math.min(5, Math.max(1, Math.round(p.priority)));
-            if (typeof p.every_s === "number") t.every_s = p.every_s;
-            if (typeof p.note === "string") t.note = p.note;
-            return said(`${t.id} updated`);
-          }
-          case "note": {
-            if (typeof p.text !== "string") throw new Error("note takes text");
-            return said(`noted ${a.remember(p.text, Array.isArray(p.tags) ? (p.tags as string[]) : [], now).id}`);
-          }
-          case "recall":
-            return text(a.recall(String(p.query ?? "")).map((n) => `${n.id}: ${n.text}${n.tags.length ? ` [${n.tags.join(", ")}]` : ""}`).join("\n") || "nothing noted about that");
-          default:
-            return text(`${a.said(now, 12)}\n\nNotes:\n${a.notes.slice(-8).map((n) => `${n.id}: ${n.text}`).join("\n") || "none"}`);
+        const rt = need().rt, worker = rt.worker!;
+        if (typeof p.drop === "string") {
+          const c = worker.drop(p.drop);
+          if (!c) throw new Error(`no goal ${p.drop}: ${worker.list.map((x) => x.id).join(", ") || "the list is empty"}`);
+          rt.trace.record("work", { event: "drop", goal: c.id, want: say(c.want) });
+          return text(`dropped ${c.id}: ${say(c.want)}`);
         }
+        if (!p.set && !p.push) throw new Error("give set, push or drop");
+        const want = parseWant(p.set ?? p.push);
+        // A bag goal heavier than the survivor can carry would fill the bag and stall: refuse it with the numbers.
+        const cap = rt.belief.self?.vitals.weight?.[1], load = want.kind === "have" ? weighs(rt.belief, want.items) : undefined;
+        if (cap && load !== undefined && load > cap * 0.9) throw new Error(`those weigh about ${Math.round(load)} together; the survivor carries ${Math.round(cap)}. Ask for less at once, or use a stock goal: the worker stores as it goes`);
+        const why = typeof p.why === "string" ? p.why.slice(0, 200) : undefined;
+        const c = p.push ? worker.push(want, "director", why, rt.memory.now()) : worker.set(want, "director", why, rt.memory.now());
+        rt.trace.record("work", { event: "set", goal: c.id, want: say(c.want), from: "director", ...(why ? { why } : {}) });
+        worker.tellTribe(rt, c, "on it");
+        const plan = worker.plan(rt, want);
+        const first = plan.met ? "It is already met." : plan.body ? `First step: ${plan.body.why}.` : plan.wait ? `Waiting: ${plan.wait.why}.` : plan.stuck ? `Stuck: ${plan.stuck}.` : "The worker starts it on the next tick.";
+        return { ...text(`${c.id}: ${say(c.want)}. ${first} You get a message when it is met or stuck.`, { goal: c.id }), terminate: true };
       },
     },
     {
-      name: "game_goal", label: "Goal",
-      description: "Mark a goal (the brief lists them, from your instructions) as met or dropped, with a short note; or add one.",
-      parameters: { type: "object", properties: { goal: { type: "string", description: "a goal id from the brief" }, status: { type: "string", enum: ["done", "dropped", "active"] }, note: { type: "string" }, add: { type: "string", description: "a new goal, in place of goal" } }, additionalProperties: false },
+      name: "game_recall", label: "Recall",
+      description: "What memory knows about an item, a structure or a word: where it can be found (stores, stations, dropped bags, sources) and notes. With note: save a short note at the survivor's position.",
+      parameters: { type: "object", properties: { about: { type: "string", description: "an item, a structure type or a word" }, note: { type: "string", description: "a note to save" } }, additionalProperties: false },
       async execute(_id, p) {
-        if (typeof p.add === "string") {
-          goals.push({ id: `g${goals.length + 1}`, text: p.add, status: "active", at: mind?.rt.belief.now ?? 0 });
-          return text(`added g${goals.length}`);
+        const rt = need().rt, m = rt.memory, b = rt.belief;
+        if (typeof p.note === "string" && p.note.trim()) {
+          m.note(p.note.trim(), b.pos[0], b.pos[2]);
+          return text("noted");
         }
-        const g = goals.find((x) => x.id === p.goal);
-        if (!g) throw new Error(`no goal ${String(p.goal)}: ${goals.map((x) => x.id).join(", ") || "none yet"}`);
-        g.status = (p.status as Goal["status"]) ?? "done";
-        if (typeof p.note === "string") g.note = p.note;
-        return text(`${g.id} is ${g.status}`);
+        const word = String(p.about ?? "").trim();
+        if (!word) throw new Error("give about (an item or a word) or note");
+        const lines = m.about(word).slice(0, 12).map((f) => `${f.kind} ${f.name ?? f.what} at ${Math.round(f.x)}, ${Math.round(f.z)} (${Math.round(b.distance([f.x, 0, f.z]))} m)${f.items?.[word] ? `: ${f.kind === "source" ? "gave" : "holds"} ${f.items[word]} ${word}` : ""}${f.kind === "source" && !f.sure ? ", unconfirmed" : ""}${f.bad && !m.usable(f) ? `, failed: ${f.bad.why}` : ""}`);
+        return text(lines.join("\n") || `memory has nothing about ${word}`);
       },
     },
   ];
@@ -366,6 +362,7 @@ export default function grunt(pi: PiExtensionAPI): void {
   pi.registerCommand("grunt", {
     description: "grunt: play a game as a player (status, connect <url> <name>, disconnect, brief, trace, protocol)",
     handler: async (args, ctx) => {
+      ui = ctx.ui;
       const [sub = "status", ...rest] = args.trim().split(/\s+/).filter(Boolean);
       if (sub === "protocol") return ctx.ui.notify(`grunt protocol ${GRUNT_VERSION} (draft): ${SPEC}`, "info");
       if (sub === "connect") {
@@ -392,7 +389,7 @@ export default function grunt(pi: PiExtensionAPI): void {
       }
       if (sub === "brief") {
         const s = situation();
-        return ctx.ui.notify(s ? brief(s).text || "no brief now: nothing but the frame (goal, body, task) applies" : "not connected", "info");
+        return ctx.ui.notify(s ? brief(s).text || "no brief now: only the frame cards (self, doing, work) apply" : "not connected", "info");
       }
       if (sub === "status") {
         if (!mind) return ctx.ui.notify(`grunt ${GRUNT_PACKAGE_VERSION}, protocol ${GRUNT_VERSION} (draft). Not connected: /grunt connect <url> <name>.`, "info");
@@ -403,19 +400,14 @@ export default function grunt(pi: PiExtensionAPI): void {
     },
   });
 
-  // While a character is connected the conversation is its Director, not a coding assistant.
-  pi.on("before_agent_start", (event) => {
-    // Every instruction given in the conversation is a goal the brief keeps in view until it is marked met.
-    if (event.messageType === "user" && event.prompt && !event.prompt.startsWith("/")) {
-      goals.push({ id: `g${goals.length + 1}`, text: event.prompt.slice(0, 400), status: "active", at: mind?.rt.belief.now ?? 0 });
-    }
+  // While a character is connected, the model gets the Director prompt instead of Pi's coding prompt.
+  pi.on("before_agent_start", (event, ctx) => {
+    if (ctx?.ui) ui = ctx.ui;
     if (!mind) return;
     event.systemPromptOptions.customPrompt = DIRECTOR;
   });
 
-  // An idle mind with a goal still open: nothing runs, no turn is under way, and nothing will come to wake it (it chose
-  // to wait, or forgot). Told so after a while, a few times at most, until it does something.
-  let thinking = false, idleSince = Date.now(), nudges = 0;
+  let idleSince = Date.now();
   pi.on("agent_start", () => {
     thinking = true;
   });
@@ -423,43 +415,45 @@ export default function grunt(pi: PiExtensionAPI): void {
     thinking = false;
     idleSince = Date.now();
   });
-  let lastDue = "";
-  const idler = setInterval(() => {
-    const open = goals.filter((g) => g.status === "active");
-    if (!mind || thinking || mind.rt.current || Date.now() - idleSince < IDLE_MS) return;
-    // Nothing asked of it: the agenda's due items, first things first, now and then while it stays idle.
-    if (!open.length) {
-      const due = mind.agenda.due(Date.now());
-      const key = due.map((t) => t.id).join(",");
-      if (!due.length || (key === lastDue && Date.now() - idleSince < AUTONOMY_MS)) return;
-      lastDue = key;
-      idleSince = Date.now();
-      const kitShort = missing(mind.rt.belief);
-      const b = mind.rt.belief;
-      const pins = b.marks.filter((m) => m.kind === "resource").map((m) => `${m.id}${m.label ? ` "${m.label}"` : ""} ${Math.round(b.distance([m.x, 0, m.z]))} m ${compass(b.yawTo([m.x, 0, m.z]))}`);
-      const lines = due.slice(0, 4).map((t) => `${t.id} (${t.priority}): ${t.text}${t.key === "loadout" && kitShort.length ? ` [missing: ${kitShort.join(", ")}]` : t.key === "loadout" ? " [complete: mark it done]" : t.key === "pins" ? (pins.length ? ` [resource pins now: ${pins.join("; ")}]` : " [no resource pins now: put it off]") : ""}`);
-      wake({ kind: "need", t: mind.rt.belief.now, text: `nothing is asked of you. Due on your agenda, first things first:\n${lines.join("\n")}\nStart the first that needs doing now (game_do with "todo": its id, and it is marked done when the task is). An owner's silence is not an order to wait: being useful unasked is what they want. Put a chore off only when it cannot be done at all, and then start the next. An owner's word comes first.`, data: { idle: true, due: due.map((t) => t.id) } });
-      return;
-    }
-    if (nudges >= IDLE_NUDGES) return;
-    nudges++;
-    idleSince = Date.now();
-    const v = mind.rt.belief.self?.vitals ?? {};
-    const vitals = Object.entries(v).filter(([k]) => k === "health" || k === "stamina").map(([k, [n, max]]) => `${k} ${Math.round((n / max) * 100)}%`).join(", ");
-    wake({ kind: "need", t: mind.rt.belief.now, text: `nothing is running and ${open.map((g) => `goal ${g.id} is still open`).join(", ")}; the character is idle${vitals ? ` (${vitals})` : ""}. Decide what to do now, or say with game_goal why it waits.`, data: { idle: true, nudge: nudges } });
+  let shown = "";
+  const timer = setInterval(() => {
+    if (!mind) return;
+    const rt = mind.rt, worker = rt.worker!;
+    // If a turn never ended (a model error), do not block wakes forever.
+    if (thinking && Date.now() - lastWake > 300_000) thinking = false;
+    flushWakes();
+    // The status widget: four lines, redrawn when they change.
+    const lines = worker.lines(rt);
+    if (ui?.setWidget && lines.join("\n") !== shown) (shown = lines.join("\n")), ui.setWidget("grunt", lines);
+    // The review: one wake with goals, gains and what is stuck, when nothing else woke the model for 10 minutes.
+    const now = Date.now();
+    if (thinking || !rt.belief.self?.alive || now - idleSince < IDLE_MS || now - lastWake < (worker.directed ? REVIEW_MS : REVIEW_UNDIRECTED_MS)) return;
+    const met = worker.gains.met.splice(0), stored = Object.entries(worker.gains.stocked).map(([i, n]) => `${n} ${i}`);
+    worker.gains.stocked = {};
+    const stuck = worker.list.filter((c) => c.stuck).map((c) => `${c.id} ${say(c.want)}: ${c.stuck!.why}`);
+    const ideas = worker.ideas(rt).map((i) => `- ${i.why}: game_goal {"set": ${JSON.stringify(i.goal)}}`);
+    const review = [
+      `review: ${Math.round((now - lastWake) / 60_000)} minutes since your last turn.`,
+      ...lines.slice(0, 2),
+      `met since the last review: ${met.join("; ") || "nothing"}`,
+      `stored since the last review: ${stored.join(", ") || "nothing"}`,
+      `stuck: ${stuck.join("; ") || "nothing"}`,
+      worker.directed ? "You have a goal set." : "You have no goal set. The worker is choosing by its rules.",
+      ...(ideas.length ? ["Ideas from the rules (you may pick one, or choose your own):", ...ideas] : []),
+      "Keep the goals, or change them with game_goal. If nothing needs changing, end your turn.",
+    ];
+    wake({ kind: "review", t: rt.belief.now, text: review.join("\n"), data: { met, stuck: stuck.length } });
   }, 2000);
-  (idler as { unref?: () => void }).unref?.();
+  (timer as { unref?: () => void }).unref?.();
 
   pi.on("tool_result", (event) => {
     if (!event.toolName.startsWith("game_")) return;
-    // Only starting something ends an idle stretch; saying why it waits does not.
-    if (event.toolName === "game_do" && !event.isError) nudges = 0;
     if (event.isError) lastError = { tool: event.toolName, args: event.input, message: event.content.map((c) => c.text ?? "").join(" ").slice(0, 300) };
     else lastError = undefined;
   });
 
   pi.on("session_shutdown", () => {
-    clearInterval(idler);
+    clearInterval(timer);
     disconnect();
     if (flusher) clearInterval(flusher);
     flusher = null;

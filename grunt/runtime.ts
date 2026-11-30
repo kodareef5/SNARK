@@ -5,14 +5,18 @@
 import { arms, lore } from "./combat.ts";
 import { CREATURES } from "./know.ts";
 import { Belief, compass, side, wrap } from "./belief.ts";
+import { foodSlot } from "./survival.ts";
 import { Idle } from "./idle.ts";
+import type { Decider } from "./decide.ts";
+import { type Fight, Memory } from "./memory.ts";
 import { personaOf, type PersonaInput } from "./persona.ts";
 import { Body, type Run, type Wait } from "./body.ts";
 import { MONITORS, type Monitor, type Signal } from "./monitors.ts";
 import { type DecisionPolicy, RulesPolicy } from "./policy.ts";
-import type { ChannelRequest, GameEvent, Observation, Outcome } from "./protocol.ts";
+import type { ChannelRequest, GameEvent, Observation, Outcome, Vec3 } from "./protocol.ts";
 import { type Clock, type Session, systemClock } from "./session.ts";
 import { SKILLS, type Skill, type SkillContext, type SkillResult } from "./skills.ts";
+import { Worker } from "./worker.ts";
 import { Trace } from "./trace.ts";
 
 export const TICK_MS = 100;
@@ -32,17 +36,14 @@ export interface Task {
   status: TaskStatus;
   progress: Record<string, unknown>;
   result?: SkillResult;
-  /** Who started it: the Director, or the arbiter answering a signal. */
-  /** Who started it: the Director, the arbiter's reflexes, or the idle (whose tasks tell nobody). */
-  by: "director" | "arbiter" | "idle";
-  /** A job claimed in the tribe's chat for this task ("on it: ..."), released when it ends ("done: ..."). */
-  claim?: string;
+  /** Who started it: "director" (an errand), "arbiter" (a reflex), "worker" (a goal step) or "idle". */
+  by: "director" | "arbiter" | "idle" | "worker";
   started: number;
   ended?: number;
 }
 
 export interface Report {
-  kind: "task" | "danger" | "clear" | "addressed" | "overheard" | "need" | "critical" | "note" | "connection";
+  kind: "task" | "danger" | "clear" | "addressed" | "overheard" | "need" | "critical" | "note" | "connection" | "goal" | "review" | "trapped";
   text: string;
   data?: Record<string, unknown>;
   t: number;
@@ -61,6 +62,9 @@ export interface RuntimeOptions {
   policy?: DecisionPolicy;
   /** Small glances and shifts while idle, so a character waiting does not stand like a post (off for tests). */
   lively?: boolean;
+  /** True to give the survivor a worker (grunt/worker.ts). `worker` passes one in, for example a saved one. */
+  independent?: boolean;
+  worker?: Worker;
   /** Who the character is when idle (grunt/persona.ts): a built-in name or one written out; stoic by default. And the
    * seed its idle's choices follow. */
   persona?: string | PersonaInput;
@@ -68,6 +72,10 @@ export interface RuntimeOptions {
   /** The policy the arbiter asks; its questions must be answered at once, so rules by default. */
   arbiterPolicy?: DecisionPolicy;
   trace?: Trace;
+  /** The survivor's saved memory. The caller loads and saves it. */
+  memory?: Memory;
+  /** Jev-style decisions at the worker's forks (grunt/decide.ts). Without one, the rules decide. */
+  decider?: Decider;
   skills?: Record<string, Skill>;
   monitors?: Monitor[];
   owners?: string[];
@@ -81,8 +89,9 @@ export class Runtime {
   readonly tasks: Task[] = [];
   readonly reports: Report[] = [];
   name = "";
-  /** What the character remembers of its fights: a player's own experience of what it can beat. */
-  readonly fights: { foe: string; won: boolean; swings: number; weapon: string | null; health_lost: number }[] = [];
+  readonly memory: Memory;
+  readonly decider: Decider | null;
+  private nextSight = 0;
   private readonly session: Session;
   private readonly clock: Clock;
   private readonly policy: DecisionPolicy;
@@ -93,6 +102,7 @@ export class Runtime {
   private readonly onReport: (r: Report) => void;
   private active: Running | null = null;
   private readonly lively: boolean;
+  readonly worker: Worker | null;
   /** Who the character is when nobody tells it anything (grunt/idle.ts). */
   readonly idler: Idle;
   private side: Running[] = [];
@@ -102,6 +112,7 @@ export class Runtime {
   private n = 0;
   /** Set while the arbiter swaps one of its own tasks for another, so the swap does not bring back what was put aside. */
   private swapping = false;
+  private needsRetry = { drink: -Infinity, eat: -Infinity, forage: -Infinity };
   /** When the arbiter's task is over: what was put aside comes back once the character has caught its breath. */
   private restingSince: number | null = null;
   private dead = false;
@@ -115,11 +126,14 @@ export class Runtime {
     this.arbiterPolicy = o.arbiterPolicy ?? new RulesPolicy();
     this.trace = o.trace ?? new Trace();
     this.trace.gameTime = () => this.belief.now;
+    this.memory = o.memory ?? new Memory();
+    this.decider = o.decider ?? null;
     this.skills = o.skills ?? SKILLS;
     this.monitors = o.monitors ?? MONITORS;
     this.owners = o.owners ?? [];
     this.belief.owners = this.owners;
     this.lively = !!o.lively;
+    this.worker = o.worker ?? (o.independent ? new Worker() : null);
     this.idler = new Idle(personaOf(o.persona), o.seed ?? 1);
     this.onReport = o.onReport ?? (() => {});
     this.body = new Body(this.session, this.belief, this.trace);
@@ -133,7 +147,7 @@ export class Runtime {
       this.trace.record("event", { seq: e.seq, event: e.kind, data: e.data });
       // A danger that is gone frees what it blocked: the Director hears so, with the tasks it can take up again.
       if (was && e.kind === "notice" && !this.belief.dangers.has(String(e.data.id))) {
-        const freed = this.tasks.filter((t) => t.status === "blocked" && (t.result?.data?.danger as { id?: string } | undefined)?.id === e.data.id);
+        const freed = this.tasks.filter((t) => t.status === "blocked" && t.by === "director" && (t.result?.data?.danger as { id?: string } | undefined)?.id === e.data.id);
         // What the danger blocked goes on by itself when nothing else of the Director's is running.
         // (A fight with the very creature that just died is over, whoever started it.)
         const busy = (t: Task | null) => !!t && t.by === "director" && !(t.skill === "fight" && t.args.target === e.data.id);
@@ -185,6 +199,7 @@ export class Runtime {
     // The Director asking for what a reflex already does joins it: replacing it would drop what the reflex put aside.
     const a = this.active?.task;
     if (by === "director" && a?.by === "arbiter" && a.skill === skill && (skill === "flee" || a.args.target === args.target)) return a;
+    if (s.body && by !== "arbiter") this.protectSurvival();
     const unknown = Object.keys(args).filter((k) => !(k in s.params));
     if (unknown.length) throw new Error(`${skill} takes ${Object.keys(s.params).join(", ") || "no arguments"}, not ${unknown.join(", ")}: ${JSON.stringify(s.params)}`);
     const task: Task = { id: `t${++this.n}`, skill, args, status: "running", progress: {}, by, started: this.belief.now };
@@ -204,12 +219,20 @@ export class Runtime {
     return task;
   }
 
+  private protectSurvival(): void {
+    const task = this.current;
+    if (task?.by !== "arbiter") return;
+    if (task.skill === "drink") throw new Error("I am getting water; side tasks can run while I drink.");
+    if (task.skill === "forage") throw new Error("I am gathering food; side tasks can run while I forage.");
+  }
+
   /** Takes up an earlier task where it was: same skill, arguments and progress (a harvest keeps the place it works). */
   retake(id: string): Task {
     const task = this.tasks.find((t) => t.id === id);
     if (!task) throw new Error(`no task ${id}`);
     if (task.status === "running") return task;
     if (task.status === "done") throw new Error(`${id} (${task.skill}) is done: ${task.result?.summary ?? ""}`);
+    if (this.skills[task.skill]!.body) this.protectSurvival();
     this.suspended = this.suspended.filter((t) => t !== task);
     if (this.skills[task.skill]!.body) {
       if (this.active) this.end(this.active, "cancelled", { status: "failed", summary: `replaced by ${task.skill}` });
@@ -240,8 +263,17 @@ export class Runtime {
     return s;
   }
 
+  /** Past fights, from memory. */
+  get fights(): Fight[] {
+    return this.memory.fights;
+  }
+
   get current(): Task | null {
     return this.active?.task ?? null;
+  }
+
+  get sideTasks(): Task[] {
+    return this.side.map((r) => r.task);
   }
 
   get waiting(): Task[] {
@@ -287,20 +319,26 @@ export class Runtime {
 
   private close(task: Task, status: TaskStatus, result: SkillResult): void {
     task.status = status;
+    if (task.skill === "eat" || task.skill === "drink" || task.skill === "forage") this.needsRetry[task.skill] = this.belief.now + (status === "done" ? 1000 : 15_000);
     task.result = result;
     task.ended = this.belief.now;
     this.trace.record("task", { task: task.id, skill: task.skill, status, result });
-    if (task.skill === "fight" && result.data?.foe) this.fights.push({ foe: String(result.data.foe), won: !!result.data.won, swings: Number(result.data.swings ?? 0), weapon: (result.data.weapon as string | null) ?? null, health_lost: Number(result.data.health_lost ?? 0) });
+    this.memory.see(this.belief);
+    this.memory.task(task.skill, task.args, task.progress, result);
+    if (task.by === "worker") this.worker?.closed(this, task);
     // A task the Director replaced or cancelled itself is no news to it: a note, not a report that wakes it.
     const known = status === "cancelled" && (result.summary === "cancelled" || result.summary.startsWith("replaced by"));
-    // A job the tribe was told this one had: told it is done, or stuck and why, so another can take it.
-    if (task.claim) this.start("say", { text: status === "done" ? `done: ${task.claim}` : `stuck: ${task.claim} — ${result.summary.slice(0, 120)}`, channel: "group" }, "director");
     // A reflex over with nothing put aside to come back: what next is the Director's, and it is told so.
-    const resumes = task.by === "arbiter" && !this.swapping && !this.active && this.suspended.length > 0;
-    const idle = task.by === "arbiter" && !this.swapping && !this.active && !this.suspended.length ? " Nothing was put aside: what next is yours." : "";
-    if ((status !== "cancelled" || task.by === "director") && task.by !== "idle") this.report({ kind: known ? "note" : "task", text: `${task.skill} ${task.id} ${status}: ${result.summary}${this.options(task, result)}${idle}`, data: { task: task.id, skill: task.skill, status, by: task.by, resumes, ...result.data } });
+    const reflex = task.by === "arbiter" && this.skills[task.skill]!.body && !this.swapping && !this.active;
+    // With a worker, a finished reflex needs no Director: the worker starts the next step.
+    const resumes = reflex && (this.suspended.length > 0 || !!this.worker);
+    const idle = reflex && !resumes ? " Nothing was put aside: what next is yours." : "";
+    const news = { kind: known ? "note" as const : "task" as const, text: `${task.skill} ${task.id} ${status}: ${result.summary}${this.options(task, result)}${idle}`, data: { task: task.id, skill: task.skill, status, by: task.by, resumes, ...result.data } };
+    // Worker tasks are not reported: the worker reports goals. A failed reflex is reported at most once per 10 minutes.
+    if (task.by === "arbiter" && status !== "done" && status !== "cancelled" && this.worker) this.once(`reflex:${task.skill}:${String(result.data?.reason ?? "")}`, 600_000, news);
+    else if ((status !== "cancelled" || task.by === "director") && task.by !== "idle" && task.by !== "worker") this.report(news);
     // The arbiter's own task over, what it put aside comes back once the character has caught its breath (tick).
-    if (task.by === "arbiter" && !this.swapping && !this.active && this.suspended.length) this.restingSince = this.belief.now;
+    if (resumes && this.suspended.length) this.restingSince = this.belief.now;
   }
 
   /** What the Director can do about a blocked task, spelled out, so the choice is between real moves. */
@@ -328,6 +366,8 @@ export class Runtime {
   private suspend(): void {
     const r = this.active;
     if (!r) return;
+    // Cancel a worker task instead of suspending it. The worker resolves the goal again later.
+    if (r.task.by === "worker") return this.end(r, "cancelled", { status: "failed", summary: "put aside" });
     this.active = null;
     try {
       r.gen.return({ status: "done", summary: "suspended" });
@@ -363,7 +403,11 @@ export class Runtime {
       }
       return;
     }
-    this.dead = false;
+    this.watchTrapped();
+    if (this.dead) {
+      this.dead = false;
+      this.report({ kind: "connection", text: "I respawned. Check my supplies, recover my gear if safe and continue the tribe’s work.", data: { respawned: true } });
+    }
     if (this.freed) {
       // Once nothing runs (a fight with the dead creature ends by itself, its win remembered), unless the Director has
       // started something else meanwhile.
@@ -394,6 +438,10 @@ export class Runtime {
       const forms = [...new Set(mine.map((d) => d.form))].join(", ");
       this.once(`damaged:${base}`, 60_000, { kind: "need", text: `my base ${base} is damaged: ${mine.length} pieces (${forms}), the worst at ${Math.round(worst * 100)}%. To mend it: game_do repair {"base": "${base}"}`, data: { base, pieces: mine.length, worst } });
     }
+    if (this.belief.now >= this.nextSight) {
+      this.nextSight = this.belief.now + 1000;
+      this.memory.see(this.belief);
+    }
     const signals = this.monitors.flatMap((m) => m(this.belief, { name: this.name, owners: this.owners }));
     this.arbitrate(signals);
     this.tellOverheard();
@@ -405,6 +453,7 @@ export class Runtime {
       }
     }
     this.advanceAll();
+    this.worker?.step(this);
   }
 
   private advanceAll(): void {
@@ -453,6 +502,21 @@ export class Runtime {
       }
       if (go) this.respond(danger, doing);
     }
+    const needs = (name: string) => signals.some((signal) => signal.kind === "need" && signal.detail.need === name);
+    const hungry = needs("eat");
+    const food = hungry && foodSlot(this.belief);
+    if (this.skills.eat && food && this.belief.now >= this.needsRetry.eat && !this.side.some((r) => r.task.skill === "eat")) {
+      this.start("eat", {}, "arbiter");
+    }
+    if (this.skills.drink && needs("drink") && this.session.welcome?.capabilities.verbs.includes("drink") && this.belief.now >= this.needsRetry.drink &&
+        !["drink", "fight", "flee"].includes(this.current?.skill ?? "") && !this.suspended.some((t) => t.skill === "drink")) {
+      this.suspend();
+      this.start("drink", {}, "arbiter");
+    } else if (this.skills.forage && hungry && !food && this.belief.now >= this.needsRetry.forage && !["forage", "drink", "fight", "flee"].includes(this.current?.skill ?? "") &&
+        !this.suspended.some((t) => t.skill === "forage") && !this.pickingFood() && this.belief.find((t) => t.type === "bush").length) {
+      this.suspend();
+      this.start("forage", {}, "arbiter");
+    }
     for (const s of signals) {
       if (s.kind === "addressed") {
         const id = typeof s.detail.from_id === "string" ? s.detail.from_id : undefined;
@@ -464,9 +528,9 @@ export class Runtime {
           : v ? `${id ?? "?"}, ${s.detail.owner ? "an owner, " : ""}heard ${Math.round(v.distance)} m ${compass(wrap((this.belief.self?.yaw ?? 0) + v.bearing))}, not in sight`
           : s.detail.owner ? "an owner, not in sight" : "not in sight";
         const how = v ? ` said aloud${v.confidence < 0.7 ? " (the transcription is unsure)" : ""}` : s.detail.channel === "group" ? " in the tribe's chat" : s.detail.channel === "global" ? " in global chat" : "";
-        // The tribe's chat: answer there, and take a job by claiming it (what others have taken, said).
+        // In tribe chat: say which channel to answer on, and which goals mates have taken.
         const taken = this.claims();
-        const tribe = s.detail.channel === "group" ? ` (answer in the tribe's chat, channel "group"; take a job by starting it with game_do's claim${taken.length ? `; taken already: ${taken.map((c) => `${c.by} has "${c.job}"`).join(", ")}` : ""})` : "";
+        const tribe = s.detail.channel === "group" ? ` (reply on channel "group"${taken.length ? `; taken: ${taken.map((c) => `${c.by} has "${c.job}"`).join(", ")}` : ""})` : "";
         this.report({ kind: "addressed", text: `${s.detail.from} (${where})${how}: "${s.detail.text}"${tribe}`, data: { ...s.detail, ...(who ? { id: who.id } : id ? { id } : {}) } });
       }
       else if (s.kind === "overheard") {
@@ -478,6 +542,14 @@ export class Runtime {
       else if (s.kind === "critical") this.once(`critical`, 30000, { kind: "critical", text: `badly hurt (${Math.round(Number(s.detail.health) * 100)}% health)`, data: s.detail });
       else if (s.kind === "need") this.once(`need:${s.detail.need}`, 600000, { kind: "need", text: `I need to ${s.detail.need}`, data: s.detail });
     }
+  }
+
+  private pickingFood(): boolean {
+    const task = this.current;
+    if (task?.skill === "harvest") return task.args.kind === "bush";
+    if (task?.skill !== "gather" || !task.args.items) return false;
+    const items = Object.keys(task.args.items);
+    return items.length > 0 && items.every((item) => item === "berry" || item === "berries");
   }
 
   /** Flee or fight: asked when a danger interrupts, and again while fleeing when it is on the character. */
@@ -534,13 +606,45 @@ export class Runtime {
     this.report({ kind: "overheard", text: `chat, not said to you by name:\n${lines.join("\n")}`, data: { lines: shown } });
   }
 
+  /** Where the survivor last was 8 m from, since when, and the body's unstuck count then. */
+  private anchor = { pos: [0, 0, 0] as Vec3, since: 0, unstucks: 0 };
+  private trappedTold = -Infinity;
+
+  /** Four minutes within 8 m and 15 unstuck moves in that time: tell the Director the survivor may be trapped. */
+  private watchTrapped(): void {
+    const b = this.belief;
+    if (!b.self || Math.hypot(b.pos[0] - this.anchor.pos[0], b.pos[2] - this.anchor.pos[2]) > 8 || b.self.mount) return void (this.anchor = { pos: b.pos, since: b.now, unstucks: this.body.unstucks });
+    const minutes = Math.floor((b.now - this.anchor.since) / 60_000);
+    if (minutes < 4 || this.body.unstucks - this.anchor.unstucks < 15) return;
+    const again = this.trappedTold > this.anchor.since;
+    const text = again
+      ? `Still trapped: ${minutes} minutes within 8 m, walking into things. game_do respawn now. My bag stays in a cache here.`
+      : `I have tried to walk for ${minutes} minutes and moved less than 8 m. I may be trapped (a pit, a gap between pieces, a closed hut). Try one walk to open ground. If it is blocked, game_do respawn: I die here, my bag stays in a cache here, and I wake at a bed or a spawn.`;
+    this.once("trapped", 300_000, { kind: "trapped", text, data: { minutes, again } });
+    this.trappedTold = b.now;
+  }
+
   private once(key: string, every: number, r: Omit<Report, "t">): void {
     if (this.belief.now - (this.lastSaid.get(key) ?? -Infinity) < every) return;
     this.lastSaid.set(key, this.belief.now);
     this.report(r);
   }
 
-  private report(r: Omit<Report, "t">): void {
+  /** Asks the game for the bag and vitals now, instead of waiting for the next scheduled observation. */
+  refresh(): Promise<void> {
+    return this.session.observe({ self: {}, inventory: {} }).then((o) => this.belief.observe(o), () => {});
+  }
+
+  /** Asks the arbiter policy a question that needs an answer now, and records the decision in the trace. */
+  judge(point: string, candidates: string[], state: Record<string, unknown>): string {
+    const d = this.arbiterPolicy.decide({ point, candidates, state });
+    const c = d instanceof Promise ? { choice: candidates[0]!, why: "a judge's policy must answer at once" } : d;
+    const choice = candidates.includes(c.choice) ? c.choice : candidates[0]!;
+    this.trace.record("decision", { point, candidates, state, choice, scores: c.scores, why: c.why, policy: this.arbiterPolicy.name, ms: 0 });
+    return choice;
+  }
+
+  report(r: Omit<Report, "t">): void {
     const full = { ...r, t: this.belief.now };
     this.reports.push(full);
     this.trace.record("report", { report: full });
@@ -548,10 +652,10 @@ export class Runtime {
   }
 
   /** The character as the Director should know it: one compact view. */
-  // --- The tribe: "first who can, does" -----------------------------------------------------------------------
+  // --- Tribe goals ----------------------------------------------------------------------------------------------
 
-  /** Jobs taken in the tribe's chat by others, still open: "on it: X" and no "done: X" or "stuck: X" from the same one
-   * since, within the last fifteen minutes. */
+  /** Goals tribe mates took in tribe chat and have not finished: an "on it: X" in the last 15 minutes with no
+   * "done: X" or "stuck: X" from the same mate after it. */
   claims(): { job: string; by: string; t: number }[] {
     const open = new Map<string, { job: string; by: string; t: number }>();
     for (const l of this.belief.chat) {
@@ -563,15 +667,6 @@ export class Runtime {
       else if (open.get(job)?.by === l.from) open.delete(job);
     }
     return [...open.values()];
-  }
-
-  /** Whether another has the job; if not, it is this one's, said in the tribe's chat. */
-  claim(task: Task, job: string): { by: string; ago: number } | null {
-    const taken = this.claims().find((c) => c.job.toLowerCase() === job.toLowerCase());
-    if (taken) return { by: taken.by, ago: Math.round((this.belief.now - taken.t) / 1000) };
-    task.claim = job;
-    this.start("say", { text: `on it: ${job}`, channel: "group" }, "director");
-    return null;
   }
 
   /** How a fight with a creature of this kind would go, as the character knows: its own fights first, else lore. */
@@ -613,9 +708,13 @@ export class Runtime {
       ...(t.tags?.includes("hunting") ? { hunting: true } : {}),
       ...(t.tags?.some((x) => x.startsWith("emote")) ? { doing: t.tags.filter((x) => x.startsWith("emote") || x.startsWith("invite")) } : {}),
       ...(t.base ? { base: t.base } : {}),
+      ...(t.tame_food ? { tame_food: t.tame_food } : {}),
+      ...(t.tags?.includes("prey") ? { prey: true } : {}),
+      ...(t.tags?.includes("carcass") ? { carcass: true } : {}),
       ...(t.kind === "creature" && t.disposition === "hostile" ? { fight: this.odds(t.type) } : {}),
       ...(b.age(t.seen) > 3000 ? { seen_s_ago: Math.round(b.age(t.seen) / 1000) } : {}),
     }));
+    const claimed = this.claims();
     return {
       name: this.name, alive: s?.alive ?? null, axes: "pos is [x, height, z]: x grows to the east, z to the south (north is -z)",
       pos: s ? s.pos.map((v) => Math.round(v * 10) / 10) : null, yaw: s ? Math.round(s.yaw * 100) / 100 : null,
@@ -627,7 +726,7 @@ export class Runtime {
       vitals: s ? Object.fromEntries(Object.entries(s.vitals).map(([k, v]) => [k, `${Math.round(v[0])}/${v[1]}`])) : null,
       held: s?.held?.item ?? null,
       inventory: (b.inventory?.slots ?? []).map((x) => `${x.item}×${x.count}`),
-      can_craft: (b.inventory?.craftable ?? []).filter((r) => r.can > 0).map((r) => `${r.item} (${r.can})`),
+      can_craft: (b.inventory?.craftable ?? []).filter((r) => r.can > 0).map((r) => `${r.item} (${r.can}${r.learn ? `, learning costs ${r.learn} points` : ""})`),
       near,
       ...(b.places.length ? { places: [...b.places].map((p) => ({ p, d: b.distance([p.x, 0, p.z]) })).sort((x, y) => x.d - y.d).slice(0, 10).map(({ p, d }) => ({
         name: p.name, kind: p.kind, x: p.x, z: p.z, distance: d >= 1000 ? `${Math.round(d / 100) / 10} km` : `${Math.round(d)} m`, dir: compass(b.yawTo([p.x, 0, p.z])), ...(p.about ? { about: p.about } : {}),
@@ -635,9 +734,12 @@ export class Runtime {
       ...(b.marks.length ? { pins: [...b.marks].map((m) => ({ m, d: b.distance([m.x, 0, m.z]) })).sort((x, y) => x.d - y.d).slice(0, 10).map(({ m, d }) => ({
         id: m.id, kind: m.kind, ...(m.label ? { label: m.label } : {}), ...(m.by ? { by: m.by } : {}), x: Math.round(m.x), z: Math.round(m.z), distance: d >= 1000 ? `${Math.round(d / 100) / 10} km` : `${Math.round(d)} m`, dir: compass(b.yawTo([m.x, 0, m.z])),
       })) } : {}),
-      doing: this.current ? { task: this.current.id, skill: this.current.skill, by: this.current.by === "arbiter" ? "reflex" : "you", args: this.current.args, progress: this.current.progress } : null,
+      doing: this.current ? { task: this.current.id, skill: this.current.skill, by: this.current.by === "arbiter" ? "reflex" : this.current.by === "director" ? "you" : this.current.by, args: this.current.args, progress: this.current.progress } : null,
+      ...(this.worker ? { work: this.worker.status(this) } : {}),
+      alongside: this.sideTasks.map((t) => ({ task: t.id, skill: t.skill, args: t.args })),
       put_aside: this.suspended.map((t) => ({ task: t.id, skill: t.skill })),
       blocked: this.tasks.filter((t) => t.status === "blocked").slice(-3).map((t) => ({ task: t.id, skill: t.skill, why: t.result?.summary })),
+      ...(claimed.length ? { claimed } : {}),
       remembers: { fights: this.fights.slice(-5) },
     };
   }

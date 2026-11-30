@@ -10,7 +10,7 @@ import { Endpoint } from "../grunt/endpoint.ts";
 import type { Capabilities, Limits } from "../grunt/protocol.ts";
 import { CORE_CONTENT } from "../content/core.ts";
 import { compileContent } from "../shared/content/registry.ts";
-import { SESSION_ALIVE } from "../shared/net/protocol.ts";
+import { SESSION_ALIVE, SESSION_DEAD } from "../shared/net/protocol.ts";
 import { SnarkWorld } from "./grunt.ts";
 import { joinServer } from "./join.ts";
 import { loadKey } from "./main.ts";
@@ -19,9 +19,9 @@ import { Agent, closedWords } from "./tools.ts";
 export const SNARK_LIMITS: Limits = { max_duration_ms: 2000, leash_ms: 3000, max_rate_hz: 20, act_per_s: 20, command_memory_s: 600 };
 export const SNARK_CAPABILITIES: Capabilities = {
   channels: ["self", "entities", "terrain", "map", "focus", "inventory", "chat"],
-  controls: ["move", "look", "jump", "crouch", "stop", "interact", "use", "select", "items", "craft", "level_up", "chat", "assist", "plan", "emote", "team", "mark"],
+  controls: ["move", "look", "jump", "crouch", "stop", "interact", "use", "select", "items", "craft", "level_up", "chat", "assist", "plan", "emote", "team", "mark", "respawn"],
   events: ["hurt", "died", "chat", "notice", "struck", "built", "damaged", "repaired", "emoted", "invited", "team_invite"],
-  verbs: ["open", "close", "harvest", "mount", "dismount", "lock", "unlock"],
+  verbs: ["open", "close", "harvest", "mount", "dismount", "lock", "unlock", "drink", "light", "put_out"],
   // The agent's own tasks, worked with a player's inputs a tick at a time: its turning and its aim are its controller's.
   assists: { kinds: ["attack", "harvest", "follow", "repair", "pilot"], reaction_ms: 100, spread_deg: 2 },
 };
@@ -73,9 +73,23 @@ function snarkWorld(world: SnarkWorld): { world?: string; about: string } {
   return place ? { world: place, about: snarkAbout(place) } : { about: snarkAbout("a real city") };
 }
 
+/** The settings the world publishes beside its socket (settings.json, as the wiki reads it), or null. */
+export async function serverSettings(url: string): Promise<Record<string, number | string | boolean> | null> {
+  const http = url.replace(/^ws/, "http");
+  for (const at of [http.replace(/\/ws$/, "/settings.json"), new URL("/settings.json", http).href]) {
+    try {
+      const r = await fetch(at, { signal: AbortSignal.timeout(3000) });
+      if (r.ok) return ((await r.json()) as { settings?: Record<string, number | string | boolean> }).settings ?? {};
+    } catch {
+      // The next place, or none.
+    }
+  }
+  return null;
+}
+
 const VALID_NAME = /^[A-Za-z0-9 _-]{1,24}$/;
 
-/** Joins the server as `name` and waits until the survivor has a body (rising at the first place offered if it has none). */
+/** A survivor can join with a body or with the spawn screen open. */
 async function survivor(url: string, name: string): Promise<SnarkWorld> {
   const reg = compileContent(CORE_CONTENT).registry!;
   const session = await joinServer(url, name, loadKey(join(homedir(), ".snark"), name), reg);
@@ -87,15 +101,16 @@ async function survivor(url: string, name: string): Promise<SnarkWorld> {
     const timer = setInterval(() => {
       world.step(performance.now());
       if (session.state === "closed") return clearInterval(timer), fail(new Error(`the server closed the session: ${closedWords(session.closeReason, session.closeText)}`));
-      if (session.state === "active" && session.world) {
-        if (session.sessionState === SESSION_ALIVE) return clearInterval(timer), done();
-        // No body yet (new, or dead): rise at the first place offered, as a new player picks one.
-        if (performance.now() - t0 > 1500 && !(world as unknown as { rising?: boolean }).rising) {
-          (world as unknown as { rising?: boolean }).rising = true;
-          void agent.call("rise", { place: 0 });
-        }
+      if (session.state === "active" && session.world && world.me.id &&
+        (session.sessionState === SESSION_ALIVE || session.sessionState === SESSION_DEAD)) {
+        clearInterval(timer);
+        return done();
       }
-      if (performance.now() - t0 > 30_000) clearInterval(timer), fail(new Error("no body after 30 s"));
+      if (performance.now() - t0 > 30_000) {
+        clearInterval(timer);
+        session.close();
+        fail(new Error("the survivor did not join after 30 s"));
+      }
     }, 1000 / 60);
   });
   return world;
@@ -134,10 +149,11 @@ async function main(): Promise<void> {
         l.joining = true;
         console.error(`grunt: ${name} joins ${a.url}`);
         survivor(a.url, name).then(
-          (world) => {
+          async (world) => {
+            const settings = await serverSettings(a.url);
             if (!links.has(l)) return world.agent.session.close();
             l.world = world;
-            l.endpoint = new Endpoint(world, { capabilities: () => world.capabilities(SNARK_CAPABILITIES), limits: SNARK_LIMITS, game: { name: "SNARK", version: "0", ...snarkWorld(world) }, tickMs: 1000 / 60 });
+            l.endpoint = new Endpoint(world, { capabilities: () => world.capabilities(SNARK_CAPABILITIES), limits: SNARK_LIMITS, game: { name: "SNARK", version: "0", ...snarkWorld(world), ...(settings ? { settings } : {}) }, tickMs: 1000 / 60 });
             l.conn = l.endpoint.connect((m) => l.send(m));
             for (const m of l.waiting.splice(0)) l.conn.receive(m);
           },

@@ -177,6 +177,8 @@ export interface GameInfo {
   version: string;
   world?: string;
   about?: string;
+  /** The server's settings that differ from the game's defaults: its rates. Empty for a plain server. */
+  settings?: Record<string, number | string | boolean>;
 }
 
 export interface Welcome extends Envelope<"welcome"> {
@@ -282,6 +284,8 @@ export interface Entity {
   health?: number;
   disposition?: "hostile" | "neutral" | "friendly" | "own";
   tags?: string[];
+  /** Foods the species guide lists for taming this wild creature, best first. */
+  tame_food?: string[];
   /** A piece of a base (a door, a box set down): the base it is part of, to build on or take down. */
   base?: EntityId;
   affords: string[];
@@ -361,6 +365,8 @@ export interface Slot {
   /** What sort of thing it is, as the game sorts it: resource, food, tool, weapon, ammo, armor, structure, fuel. */
   kind?: string;
   uses?: Gauge | null;
+  /** The weight of one, in the same units as the self channel's weight gauge. */
+  weight?: number;
 }
 
 /** A recipe as the inventory screen offers it. `level`: the character's level it is first learned at, when that is
@@ -374,6 +380,10 @@ export interface Craftable {
   /** A station kind the recipe needs, or null for the hands. */
   at: string | null;
   level?: number;
+  /** Fired recipe: a lit station makes the item from inputs placed in it. `craft` cannot make it and `can` is 0. */
+  fired?: true;
+  /** Not learned yet: crafting it first learns it, spending this many engram points. */
+  learn?: number;
 }
 
 export interface InventoryChannel {
@@ -451,18 +461,21 @@ export interface GameEvent extends Envelope<"event">, Sequenced {
 // --- Acting -------------------------------------------------------------------------------------------------------
 
 export type ControlName =
-  | "move" | "look" | "jump" | "crouch" | "stop" | "interact" | "use" | "select" | "items" | "craft" | "level_up" | "rotate" | "chat" | "plan" | "assist" | "emote" | "team" | "mark";
+  | "move" | "look" | "jump" | "crouch" | "stop" | "interact" | "use" | "select" | "items" | "craft" | "level_up" | "rotate" | "chat" | "plan" | "assist" | "emote" | "team" | "mark" | "respawn";
 
 export type Action =
   | { control: "move"; forward: number; strafe: number; sprint?: boolean; duration_ms: number }
   | { control: "look"; yaw?: number; pitch?: number; yaw_delta?: number; pitch_delta?: number }
   | { control: "jump"; hold_ms?: number }
+  /** Die where it stands and respawn: the way out when trapped. The bag stays in a cache. */
+  | { control: "respawn" }
   | { control: "crouch"; on: boolean }
   | { control: "stop" }
   | { control: "interact"; target: EntityId; verb: string; hold_ms?: number }
   | { control: "use"; hand: "primary" | "secondary"; hold_ms?: number }
   | { control: "select"; slot: number }
   | { control: "items"; op: "move" | "drop" | "equip" | "consume"; slot: number; from?: "self" | "open"; to?: "self" | "open" | "ground"; count?: number }
+  | { control: "items"; op: "feed"; target: EntityId; slot: number; count: number }
   /** The inventory screen's "transfer all": every stack that matches, between the character and the open container,
    * at once, as far as the destination has room (and the character can carry). `keep` leaves so many of an item. */
   | { control: "items"; op: "transfer"; from: "self" | "open"; to: "self" | "open"; items?: string[]; kinds?: string[]; keep?: Record<string, number> }
@@ -474,12 +487,12 @@ export type Action =
    * the first that cannot go, saying which and why. */
   /** survey: at once, a base's standing pieces as a plan's pieces on its grid, each with its id and health (for
    * reading a base back, taking it down, or seeing what is damaged). */
-  | { control: "plan"; op: "check" | "build" | "remove" | "upgrade" | "survey"; plan: Plan; from?: number; to?: number; ids?: EntityId[] }
+  | { control: "plan"; op: "check" | "build" | "remove" | "upgrade" | "survey"; plan: Plan; from?: number; to?: number; ids?: EntityId[]; search?: number }
   /** An assist: the game works the hands on a target until it is done or an `until` holds. aim: keep the crosshair on
    * it (leading it, with a bow in hand). attack: close in and strike at the weapon's pace; with a bow, keep `range`
    * [near, far] metres, lead and loose. harvest: swing at a tool's pace until it is gone. The client's own move or look
    * takes over from it. */
-  | { control: "assist"; kind: AssistKind; target: EntityId; destination?: EntityId | [number, number]; within?: number; range?: [number, number]; natural?: boolean; until?: { health_below?: number; mount_health_below?: number; stamina_below?: number; item?: string; count?: number; seconds?: number } }
+  | { control: "assist"; kind: AssistKind; target: EntityId; destination?: EntityId | [number, number]; within?: number; range?: [number, number]; natural?: boolean; weapon?: string; ammo?: string; until?: { knocked_out?: boolean; health_below?: number; mount_health_below?: number; stamina_below?: number; item?: string; count?: number; seconds?: number } }
   | { control: "chat"; channel: "local" | "global" | "group"; text: string }
   /** An emote (capabilities.emotes): played, or a pair's at `target` (an invite, or the answer to one), or `join`ing
    * another's in step, or `stop`ping the one playing. A one-shot completes as it ends; a loop completes at once and

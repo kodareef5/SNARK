@@ -50,9 +50,9 @@ export const BLUEPRINTS: Record<string, Layout> = {
     stairs: [{ at: [1, 0], level: 0, up: "w" }, { at: [0, 1], level: 1, up: "e" }],
   },
   starter_base: {
-    about: "A first base: the 2 by 2 hut with a storage box, a bed and a campfire set in it. Any tier.",
+    about: "A first base: the 2 by 2 hut with a storage box and a campfire set in it. Any tier. The bed is its own goal: it costs hide.",
     rooms: [{ at: [0, 0], size: [2, 2], doors: ["s0"] }],
-    furnish: [{ item: "storage_box", cell: [0, 0], spot: "n" }, { item: "bed", cell: [1, 0], spot: "e" }, { item: "campfire", cell: [1, 1] }],
+    furnish: [{ item: "storage_box", cell: [0, 0], spot: "n" }, { item: "campfire", cell: [1, 1] }],
   },
   storage_room: {
     about: "A store: a 2 by 3 room with vaults along its walls and a door at the front. Vaults are stone work.",
@@ -78,6 +78,14 @@ export const BLUEPRINTS: Record<string, Layout> = {
     about: "A 2 by 2 tower of two storeys under a sloped roof: a ladder up inside, and a hatch out onto the roof.",
     rooms: [{ at: [0, 0], size: [2, 2], height: 2, doors: ["s0"], windows: ["1:n0", "1:e1", "1:s1", "1:w0"], roof: "sloped", hatches: [[1, 1]] }],
     stairs: [{ at: [0, 0], up: "s", kind: "ladder" }],
+  },
+  base_4x4: {
+    about: "A solid base: one 4 by 4 room with a door at the front, two storage boxes and a campfire inside. Any tier. Build it again in a higher tier with replace: true to upgrade it. The bed is its own goal: it costs hide.",
+    rooms: [{ at: [0, 0], size: [4, 4], doors: ["s1"] }],
+    furnish: [
+      { item: "storage_box", cell: [0, 0], spot: "n" }, { item: "storage_box", cell: [1, 0], spot: "n" },
+      { item: "campfire", cell: [2, 2] },
+    ],
   },
   walled_yard: {
     about: "A 5 by 5 walled yard with a 3 by 2 house against its back wall: a gate in the front wall, the house door into the yard.",

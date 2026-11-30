@@ -8,9 +8,11 @@ import { build, capture, dismantle } from "./build.ts";
 import { emote, perform } from "./idle.ts";
 import { ROUTINES } from "./routines.ts";
 import { fight } from "./combat.ts";
+import { hunt, tame } from "./wildlife.ts";
 import { escort, follow, repair, upkeep } from "./company.ts";
-import { empty, loot, migrate, organize, stash } from "./haul.ts";
+import { empty, light, loot, migrate, organize, peek, stash } from "./haul.ts";
 import { kit } from "./kit.ts";
+import { drink, eat, forage } from "./survival.ts";
 import { ROLES } from "./know.ts";
 import { type Costs, costsFor, type Danger, type RideKind, rideKind, type Route, WALK } from "./nav.ts";
 import type { Remembered } from "./belief.ts";
@@ -44,6 +46,39 @@ export interface Skill {
 
 const YIELD: Record<string, string> = { tree: "wood", rock: "stone", bush: "fiber" };
 const TOOLS: Record<string, string[]> = { tree: [...ROLES.hatchet, ...ROLES.pick], rock: [...ROLES.pick, ...ROLES.hatchet], bush: [] };
+
+const SOURCE: Record<string, string> = { wood: "tree", thatch: "tree", stone: "rock", flint: "rock", metal: "rock", ore: "rock", obsidian: "rock", fiber: "bush", berries: "bush", berry: "bush", narcoberry: "bush", stimberry: "bush" };
+
+export function gatherSource(item: string): string | undefined {
+  return Object.hasOwn(SOURCE, item) ? SOURCE[item] : undefined;
+}
+
+interface HarvestPlace { x: number; z: number; map?: string }
+interface HarvestYield {
+  item: string;
+  gathered: number;
+  source: HarvestPlace & { id: string; name: string };
+  last_drop?: HarvestPlace & { count: number };
+}
+
+function harvestPlace(b: Belief, pos: Vec3): HarvestPlace {
+  const [x, , z] = pos, r = b.reference;
+  if (!r || r.unit <= 0) return { x, z };
+  const offsets = { north: r.origin[1] - z, south: z - r.origin[1], east: x - r.origin[0], west: r.origin[0] - x };
+  return { x, z, map: r.axes.map((axis) => (offsets[axis] / r.unit).toFixed(1)).join(" ") };
+}
+
+export interface HarvestFind extends HarvestYield { carrying: number }
+
+function harvestFinds(b: Belief, ...work: unknown[]): HarvestFind[] {
+  return work.flatMap((p) => Object.values((p as { finds?: Record<string, HarvestYield> } | undefined)?.finds ?? {}))
+    .map((f) => ({ ...f, carrying: b.count(f.item) }));
+}
+
+function describeFinds(finds: HarvestFind[]): string {
+  const place = (at: HarvestPlace) => at.map ? `map ${at.map}` : `world ${Math.round(at.x)}, ${Math.round(at.z)}`;
+  return finds.map((f) => `Gathered ${f.gathered} ${f.item}, last from ${f.source.name} at ${place(f.source)}. Carrying ${f.carrying} ${f.item}.${f.last_drop ? ` Last dropped ${f.last_drop.count} ${f.item} at ${place(f.last_drop)}.` : ""}`).join(" ");
+}
 
 function addGained(p: Record<string, unknown>, o: Outcome | undefined): number {
   const got = (o?.detail?.gained ?? {}) as Record<string, number>;
@@ -131,7 +166,23 @@ function pilotable(b: Belief, ride: Remembered): boolean {
 
 function* pilot(ctx: SkillContext, target: string, destination: string | Vec3, reach: number): Run<SkillResult> {
   const to = typeof destination === "string" ? destination : [destination[0], destination[2]] as [number, number];
-  const outcome = yield* ctx.body.perform({ control: "assist", kind: "pilot", target, destination: to, within: reach }, "pilot to destination", 310_000);
+  const b = ctx.belief;
+  const at = () => (typeof destination === "string" ? b.things.get(destination)?.pos : destination);
+  // The assist does not always say it arrived: end it when the survivor has been within reach and still for 5 s.
+  let still = { pos: b.pos, since: b.now };
+  const settled = () => {
+    if (Math.hypot(b.pos[0] - still.pos[0], b.pos[1] - still.pos[1], b.pos[2] - still.pos[2]) > 0.5) still = { pos: b.pos, since: b.now };
+    const p = at();
+    return !!p && Math.hypot(p[0] - b.pos[0], p[2] - b.pos[2]) <= reach && b.now - still.since > 5000;
+  };
+  const request = ctx.body.act([{ control: "assist", kind: "pilot", target, destination: to, within: reach }], "pilot to destination");
+  try {
+    yield { until: () => request.state.done || settled(), ms: 310_000 };
+  } finally {
+    if (!request.state.done) ctx.body.stop("pilot to destination");
+  }
+  if (!request.state.done && settled()) return { status: "done", summary: "arrived" };
+  const outcome = request.state.outcomes[0];
   if (outcome?.status === "completed" && outcome.detail?.result === "arrived") return { status: "done", summary: "arrived" };
   const reason = outcome?.status === "interrupted" ? "interrupted" : outcome?.detail?.result ?? outcome?.code ?? "blocked";
   return { status: "blocked", summary: String(outcome?.detail?.reason ?? `travel ${reason}`), data: { reason } };
@@ -367,12 +418,26 @@ function* explore(ctx: SkillContext, args: Record<string, unknown>): Run<SkillRe
   const known0 = new Set((p.known0 ??= [...b.things.keys()]) as string[]);
   const found = () => [...b.things.values()].filter((t) => !known0.has(t.id) && (t.kind === "creature" || t.kind === "player" || t.kind === "structure" || t.kind === "vehicle" || t.kind === "container"));
   const tell = (list: ReturnType<typeof found>) => list.map((t) => `${t.type}${t.name ? ` ${t.name}` : ""} ${t.id} ${Math.round(Math.hypot(t.pos[0] - start[0], t.pos[2] - start[2]))} m ${compass(Math.atan2(t.pos[0] - start[0], -(t.pos[2] - start[2])))} of where I set out${t.disposition === "hostile" ? " (hostile)" : ""}`).join("; ");
+  // New trees, rocks and bushes by node name: count and position of the nearest.
+  const nodes = () => {
+    const by = new Map<string, { name: string; type: string; n: number; x: number; z: number }>();
+    for (const t of b.find((r) => r.kind === "resource" && !known0.has(r.id))) {
+      const name = t.name ?? t.type, had = by.get(name);
+      if (had) had.n++;
+      else by.set(name, { name, type: t.type, n: 1, x: Math.round(t.pos[0]), z: Math.round(t.pos[2]) });
+    }
+    return [...by.values()];
+  };
+  const land = () => {
+    const list = nodes();
+    return list.length ? `; nodes: ${list.map((n) => `${n.n} ${n.name} (nearest at ${n.x}, ${n.z})`).join(", ")}` : "";
+  };
   for (let leg = 0; leg < 40; leg++) {
     const hostile = found().filter((t) => t.disposition === "hostile");
-    if (hostile.length) return { status: "blocked", summary: `stopped exploring: ${tell(hostile)}. Also found: ${tell(found().filter((t) => t.disposition !== "hostile")) || "nothing else"}`, data: { reason: "hostile", found: found().map((t) => t.id) } };
+    if (hostile.length) return { status: "blocked", summary: `stopped exploring: ${tell(hostile)}. Also found: ${tell(found().filter((t) => t.disposition !== "hostile")) || "nothing else"}${land()}`, data: { reason: "hostile", found: found().map((t) => t.id), nodes: nodes() } };
     if (b.distance(goal) < 6) break;
     const route = b.nav.route(b.pos, goal, EXPLORE, dangerCosts(b));
-    if (!route) return { status: "blocked", summary: `no way on that I can see; found: ${tell(found()) || "nothing"}`, data: { reason: "unreachable", found: found().map((t) => t.id) } };
+    if (!route) return { status: "blocked", summary: `no way on that I can see; found: ${tell(found()) || "nothing"}${land()}`, data: { reason: "unreachable", found: found().map((t) => t.id), nodes: nodes() } };
     // The next stretch of the route, about 25 m: then the way on is chosen again from what is known by then.
     let acc = 0, stop = route.points.at(-1)!, prev = b.pos;
     for (const pt of route.points) {
@@ -387,11 +452,15 @@ function* explore(ctx: SkillContext, args: Record<string, unknown>): Run<SkillRe
     if (r === "unreachable") continue;
     if (r === "stopped") continue;
   }
-  return { status: "done", summary: `explored ${Math.round(Math.hypot(b.pos[0] - start[0], b.pos[2] - start[2]))} m ${dir ? `${args.toward}` : "toward the point"}; found: ${tell(found()) || "nothing of note"}`, data: { found: found().map((t) => t.id) } };
+  const went = Math.round(Math.hypot(b.pos[0] - start[0], b.pos[2] - start[2]));
+  const data = { found: found().map((t) => t.id), nodes: nodes(), went, from: [start[0], start[2]], to: [b.pos[0], b.pos[2]] };
+  // Not at the goal after all legs: report blocked, not done.
+  if (b.distance(goal) >= 12) return { status: "blocked", summary: `stopped after ${went} m, could not reach ${dir ? args.toward : "the point"}; found: ${tell(found()) || "nothing of note"}${land()}`, data: { ...data, reason: "unreachable" } };
+  return { status: "done", summary: `explored ${went} m ${dir ? `${args.toward}` : "toward the point"}; found: ${tell(found()) || "nothing of note"}${land()}`, data };
 }
 
 /** Drops surplus supplies one stack at a time, waiting for the bag and load to reflect each drop. */
-function* lighten(ctx: SkillContext, excess: (item: string) => number, loaded: () => boolean): Run<Record<string, number>> {
+export function* lighten(ctx: SkillContext, excess: (item: string) => number, loaded: () => boolean): Run<Record<string, number>> {
   const b = ctx.belief;
   const left: Record<string, number> = {};
   while (loaded()) {
@@ -411,8 +480,65 @@ function* lighten(ctx: SkillContext, excess: (item: string) => number, loaded: (
   return left;
 }
 
+/**
+ * Drops some of one item at the survivor's feet, in a bag memory keeps to come back for. Exactly one of: `count` (that
+ * many), `keep` (down to that many), `share` (that share of what is carried, 0.5 for half), or `until` ("walk": until
+ * the survivor can walk; a number: until the load is under that share of the limit).
+ */
+function* drop(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
+  const b = ctx.belief;
+  const item = typeof args.item === "string" ? args.item : "";
+  const have = b.count(item);
+  if (!item || have === 0) return { status: "failed", summary: item ? `I carry no ${item}` : "name the item to drop" };
+  const num = (k: string) => (typeof args[k] === "number" && Number.isFinite(args[k]) ? (args[k] as number) : undefined);
+  const [count, keep, share] = [num("count"), num("keep"), num("share")];
+  const until = args.until === "walk" ? "walk" : num("until");
+  if ([count, keep, share, until].filter((x) => x !== undefined).length !== 1) return { status: "failed", summary: "give exactly one of count, keep, share or until" };
+  const loaded = until === undefined ? () => true : () => (until === "walk" ? !!heavy(b) : b.weightFraction() >= until);
+  // With `until`, a tenth of what is carried at a time, so it stops near the line rather than far under it.
+  const target = until !== undefined ? have
+    : count !== undefined ? Math.min(have, Math.max(0, Math.floor(count)))
+    : keep !== undefined ? Math.max(0, have - Math.max(0, Math.floor(keep)))
+    : Math.floor(have * Math.min(1, Math.max(0, share!)));
+  const piece = until !== undefined ? Math.max(1, Math.ceil(have / 10)) : Infinity;
+  let dropped = 0;
+  while (dropped < target && loaded()) {
+    const slot = (b.inventory?.slots ?? []).filter((x) => x.item === item).sort((x, y) => y.count - x.count)[0];
+    if (!slot) break;
+    const n = Math.min(slot.count, target - dropped, piece);
+    const before = b.count(item), since = b.selfAt;
+    const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "items", op: "drop", slot: slot.slot, count: n }], `drop ${n} ${item}`), 5000);
+    if (o?.status !== "completed") break;
+    yield { until: () => b.count(item) <= before - n && b.selfAt > since, ms: 2000 };
+    if (b.count(item) > before - n) break;
+    dropped += n;
+  }
+  if (!dropped) return { status: "blocked", summary: `dropped no ${item}`, data: { reason: "nothing" } };
+  return { status: "done", summary: `dropped ${dropped} ${item} at ${b.self?.map_ref ?? b.pos.map(Math.round).join(", ")}; ${b.count(item)} left in the bag; load ${Math.round(b.weightFraction() * 100)}%`, data: { left: { [item]: dropped }, at: [...b.pos] } };
+}
+
+/** Leave bulky raw supplies in a recoverable bag when the survivor cannot walk. */
+function* unload(ctx: SkillContext, args: Record<string, unknown> = {}): Run<SkillResult> {
+  const b = ctx.belief;
+  const reserve: Record<string, number> = { stone: 8, wood: 12, thatch: 16, fiber: 16, flint: 4 };
+  // `below`: drop until the load is under this share of the limit. Default: until the survivor can walk.
+  const below = typeof args.below === "number" ? args.below : null;
+  const stuck = () => !!heavy(b) || (below !== null && b.weightFraction() >= below);
+  // Bulk materials keep a starter supply. Any other resource or food keeps 20. `keep` lists what the plan needs:
+  // those go last, only once everything else is down and the survivor still cannot walk.
+  const keep = args.keep && typeof args.keep === "object" ? (args.keep as Record<string, number>) : {};
+  let left = yield* lighten(ctx, (item) => b.count(item) - Math.max(reserve[item] ?? 20, keep[item] ?? 0), stuck);
+  // What the plan needs goes only when the survivor cannot walk at all, not merely to make room.
+  if (heavy(b) && Object.keys(keep).length) {
+    const more = yield* lighten(ctx, (item) => b.count(item) - (reserve[item] ?? 20), stuck);
+    for (const [i, n] of Object.entries(more)) left = { ...left, [i]: (left[i] ?? 0) + n };
+  }
+  if (stuck()) return { status: "blocked", summary: "My remaining gear is too heavy to walk with.", data: { reason: "weight", left } };
+  return { status: "done", summary: `I can walk with this load. Left at ${b.self?.map_ref ?? b.pos.join(", ")}: ${Object.entries(left).map(([i, n]) => `${n} ${i}`).join(", ") || "nothing"}.`, data: { left, at: [...b.pos] } };
+}
+
 /** Gathers from trees, rocks or bushes near where it started, until none is left there or it has enough. */
-export function* harvest(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
+export function* harvest(ctx: SkillContext, args: Record<string, unknown>, satisfied?: () => boolean): Run<SkillResult> {
   const b = ctx.belief, p = ctx.progress;
   // The kind of the target, when one is named and the kind is not.
   const kind = String(args.kind ?? (typeof args.target === "string" ? b.things.get(args.target)?.type : undefined) ?? "tree");
@@ -424,34 +550,48 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>): Run<
   // `until`: inventory counts to reach (gather's way of asking), where `count` is what this task gains of the yield.
   const until = args.until && typeof args.until === "object" ? (args.until as Record<string, number>) : null;
   const item = YIELD[kind]!;
+  // `node` limits harvesting to nodes of that name. `keep` lists items it must not drop.
+  const named = typeof args.node === "string" ? args.node : null;
+  const kept = args.keep && typeof args.keep === "object" ? (args.keep as Record<string, number>) : {};
   // Where it works: the target asked for, else here, else (none of the kind near) the nearest one it knows of.
   if (!p.anchor) {
     const asked0 = typeof args.target === "string" ? b.things.get(args.target) : undefined;
-    const known = b.find((r) => r.type === kind);
+    const known = b.find((r) => r.type === kind && (!named || r.name === named));
     p.anchor = asked0?.pos ?? (known.some((r) => b.distance(r.pos) <= radius) || !known.length ? b.pos : known[0]!.pos);
   }
   let anchor = p.anchor as [number, number, number];
   const unreachable = new Set((p.unreachable ??= []) as string[]);
   const have = () => ((p.gained as Record<string, number> | undefined)?.[item] ?? 0);
-  const enough = () => (want !== null && have() >= want) || (!!until && Object.entries(until).every(([i, n]) => b.count(i) >= n));
+  const enough = () => satisfied?.() || (want !== null && have() >= want) || (!!until && Object.entries(until).every(([i, n]) => b.count(i) >= n));
   const touched = (p.touched ??= []) as string[];
   const start = (p.startingItems ??= Object.fromEntries((b.inventory?.slots ?? []).map((s) => [s.item, b.count(s.item)]))) as Record<string, number>;
   const loaded = () => b.weightFraction() > 0.95 || !!heavy(b);
-  function* record(target: string, o: Outcome | undefined): Run<number> {
+  const finds = (p.finds ??= {}) as Record<string, HarvestYield>;
+  function* record(node: Remembered, o: Outcome | undefined): Run<number> {
     const got = addGained(p, o);
     if (!got) return 0;
-    if (!touched.includes(target)) touched.push(target);
+    if (!touched.includes(node.id)) touched.push(node.id);
+    for (const [item, n] of Object.entries((o?.detail?.gained ?? {}) as Record<string, number>)) {
+      if (n <= 0 || gatherSource(item) !== kind) continue;
+      const source = { id: node.id, name: node.name ?? kind, ...harvestPlace(b, node.pos) };
+      const find = finds[item] ??= { item, gathered: 0, source };
+      find.gathered += n;
+      find.source = source;
+    }
     if (until || want !== null) {
       const since = b.now;
       yield { until: () => b.selfAt > since && b.inventoryAt > since, ms: 1500 };
       const left = yield* lighten(ctx, (name) => {
         if (!(name in (p.gained as Record<string, number>))) return 0;
-        const keep = Math.max(start[name] ?? 0, until?.[name] ?? 0, name === item && want !== null ? (start[name] ?? 0) + want : 0);
+        const keep = Math.max(start[name] ?? 0, until?.[name] ?? 0, kept[name] ?? 0, name === item && want !== null ? (start[name] ?? 0) + want : 0);
         return b.count(name) - keep;
       }, loaded);
       if (Object.keys(left).length) {
         const words = Object.entries(left).map(([name, n]) => `${n} ${name}`).join(", ");
-        ctx.note(`I left ${words} at ${b.self?.map_ref ?? b.pos.join(", ")} to carry what was requested`, { left, at: [...b.pos] });
+        const at = harvestPlace(b, b.pos);
+        for (const [item, count] of Object.entries(left)) if (finds[item]) finds[item]!.last_drop = { ...at, count };
+        ((p.drops ??= []) as unknown[]).push({ x: at.x, z: at.z, items: left });
+        ctx.note(`I left ${words} at ${b.self?.map_ref ?? b.pos.join(", ")} to carry what was requested`, { left, at: [...b.pos], ...(at.map ? { map: at.map } : {}) });
       }
     }
     return got;
@@ -465,22 +605,30 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>): Run<
     const nodes = touched.length === 1 ? kind : kind === "bush" ? "bushes" : `${kind}s`;
     return `gathered ${yields || "nothing"} from ${touched.length} ${nodes}${missed.length ? `; ${missed.length} I could not get at (${missed.join(", ")})` : ""}`;
   };
+  const done = (words: string, reason?: string): SkillResult => {
+    const finds = harvestFinds(b, p);
+    const extra = describeFinds(finds.filter((f) => f.last_drop || f.item === "ore" || f.item === "metal" || f.item === "obsidian"));
+    return { status: "done", summary: extra ? `${words}. ${extra}` : words, data: { gained: p.gained, finds, ...(reason ? { reason } : {}) } };
+  };
   p.targets ??= 0;
   const tool = kind === "bush" ? null : yield* holdBest(ctx, TOOLS[kind]!);
   const first = typeof args.target === "string" && !p.first_done ? args.target : null;
   while (true) {
-    if (only && p.first_done && !b.things.has(only)) return { status: "done", summary: `the ${kind} ${only} is gone; ${summary()}`, data: { gained: p.gained } };
-    if (enough() && !heavy(b)) return { status: "done", summary: summary(), data: { gained: p.gained } };
+    if (only && p.first_done && !b.things.has(only)) return done(`the ${kind} ${only} is gone; ${summary()}`);
+    if (enough() && !heavy(b)) return done(summary());
     if (loaded()) return { status: "blocked", summary: `too heavy to carry more; ${summary()}`, data: { gained: p.gained, reason: "weight" } };
     const short = until ? Object.entries(until).filter(([name, n]) => b.count(name) < n) : [];
     const goal = want !== null || short.some(([name]) => name === item) ? item : short[0]?.[0];
-    if (goal === "flint" && (!tool || !ROLES.pick.includes(tool))) {
-      return { status: "blocked", summary: `I need a working pick to get flint from a rock; ${summary()}`, data: { reason: "tool", gained: p.gained } };
+    if (goal && ["flint", "ore", "obsidian"].includes(goal) && (!tool || !ROLES.pick.includes(tool))) {
+      return { status: "blocked", summary: `I need a working pick to get ${goal} from a rock; ${summary()}`, data: { reason: "tool", gained: p.gained } };
     }
-    const near = b.find((r) => r.type === kind && !unreachable.has(r.id) && Math.hypot(r.pos[0] - anchor[0], r.pos[2] - anchor[2]) <= radius);
+    const canYield = (r: Remembered) => r.type === kind && !unreachable.has(r.id) && (!named || r.name === named) &&
+      !((goal === "ore" || goal === "obsidian") && r.name === "rubble") && !(goal === "obsidian" && r.name === "rock");
+    const near = b.find((r) => canYield(r) && Math.hypot(r.pos[0] - anchor[0], r.pos[2] - anchor[2]) <= radius);
+    if (goal === "ore" || goal === "obsidian") near.sort((a, b) => Number(b.name === "metal_rock") - Number(a.name === "metal_rock"));
     if (!near.length) {
       // None left here but some known elsewhere, and more wanted: move on to the nearest patch.
-      const other = b.find((r) => r.type === kind && !unreachable.has(r.id) && b.distance(r.pos) < 150)[0];
+      const other = b.find((r) => canYield(r) && b.distance(r.pos) < 150)[0];
       if (other && (want !== null || until) && moves < 3) {
         moves++;
         anchor = p.anchor = other.pos;
@@ -488,7 +636,7 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>): Run<
       }
       const shortOf = until ? Object.entries(until).filter(([i, n]) => b.count(i) < n).map(([i, n]) => `${n - b.count(i)} ${i}`).join(", ") : want !== null ? `${want - have()} ${item}` : "";
       const why = shortOf ? `no ${kind}s left that I know of; ${summary()}, short of ${shortOf}` : summary();
-      return { status: shortOf ? "blocked" : "done", summary: why, data: { gained: p.gained, reason: "none_near" } };
+      return shortOf ? { status: "blocked", summary: why, data: { gained: p.gained, reason: "none_near" } } : done(why, "none_near");
     }
     const candidates = near.map((r) => {
       const danger = b.dangerNear(r.pos);
@@ -503,8 +651,10 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>): Run<
     }
     // With the game's harvest assist, near is enough: the assist closes in and faces the thing itself.
     const assisted = !!b.assists?.kinds.includes("harvest");
-    const there = b.things.get(target)?.pos;
-    if (!assisted || (there && b.distance(there) > 12)) {
+    const node = b.things.get(target);
+    if (!node) return { status: "blocked", summary: `I lost sight of ${target}; ${summary()}` };
+    const there = node.pos;
+    if (!assisted || b.distance(there) > 12) {
       const arrival = yield* ctx.body.walkTo(() => b.things.get(target)?.pos ?? null, assisted ? 6 : kind === "rock" ? 2.2 : 1.8, { ignore: target });
       if (arrival === "lost") continue;
       if (arrival === "blocked" || (!assisted && !(yield* ctx.body.face(target)))) {
@@ -518,7 +668,7 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>): Run<
     if (b.assists?.kinds.includes("harvest")) {
       const left = want !== null ? want - have() : until && goal ? until[goal]! - b.count(goal) : undefined;
       const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "assist", kind: "harvest", target, ...(left !== undefined ? { until: { item: goal, count: Math.max(1, left) } } : {}) }], `harvest ${target}`), 120_000);
-      yield* record(target, o);
+      yield* record(node, o);
       const res = (o?.detail as { result?: string } | undefined)?.result;
       if (res === "obstructed" || res === "out_of_reach" || res === "lost") unreachable.add(target), (p.unreachable = [...unreachable]);
       if (res === "weight" && loaded()) return { status: "blocked", summary: `too heavy to carry more; ${summary()}`, data: { gained: p.gained, reason: "weight" } };
@@ -531,13 +681,13 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>): Run<
         ? { control: "interact" as const, target, verb: "harvest", hold_ms: 2000 }
         : { control: "use" as const, hand: "primary" as const, hold_ms: 1800 };
       const [o] = yield* ctx.body.settle(ctx.body.act([action], `harvest ${target}`), 4000);
-      const got = yield* record(target, o);
+      const got = yield* record(node, o);
       misses = got ? 0 : misses + 1;
       if (o?.status === "failed" && o.code === "out_of_reach" && !(yield* ctx.body.face(target))) break;
       const next = yield* ctx.decide("harvest.next", ["continue", "next_target", "stop"], {
         kind, target, target_gone: !b.things.has(target), yield_last: got, misses, weight: Math.round(b.weightFraction() * 100) / 100, gained: { ...((p.gained ?? {}) as object) },
       });
-      if (next === "stop") return { status: "done", summary: `stopped: ${summary()}`, data: { gained: p.gained } };
+      if (next === "stop") return done(`stopped: ${summary()}`);
       if (next === "next_target") break;
     }
     if (!b.things.has(target)) p.targets = Number(p.targets) + 1;
@@ -571,27 +721,26 @@ function* flee(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResul
   return { status: "blocked", summary: "I couldn't shake it off" };
 }
 
-/** Fights a creature with the best weapon to hand: closes in, faces it, swings until it is dead or gone. */
-/** Where each material comes from. */
-const SOURCE: Record<string, string> = { wood: "tree", thatch: "tree", stone: "rock", flint: "rock", metal: "rock", fiber: "bush", berries: "bush", berry: "bush" };
-
 /** Gathers until the inventory holds a whole list of materials: trees, then rocks, then bushes, as each is needed. */
 export function* gather(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const b = ctx.belief, p = ctx.progress;
   const items = (args.items && typeof args.items === "object" ? args.items : {}) as Record<string, number>;
-  const unknown = Object.keys(items).filter((i) => !(i in SOURCE));
+  const unknown = Object.keys(items).filter((i) => !gatherSource(i));
   if (unknown.length || !Object.keys(items).length) return { status: "failed", summary: `I can gather ${Object.keys(SOURCE).join(", ")}, not ${unknown.join(", ") || "nothing"}` };
   const short = () => Object.entries(items).filter(([i, n]) => b.count(i) < n);
   for (const kind of ["tree", "rock", "bush"]) {
-    const want = Object.fromEntries(Object.entries(items).filter(([i]) => SOURCE[i] === kind));
+    const want = Object.fromEntries(Object.entries(items).filter(([i]) => gatherSource(i) === kind));
     if (!Object.keys(want).length || Object.entries(want).every(([i, n]) => b.count(i) >= n)) continue;
     const sub: SkillContext = { ...ctx, progress: ((p[kind] ??= {}) as Record<string, unknown>) };
-    const r = yield* harvest(sub, { kind, until: want, ...(typeof args.radius === "number" ? { radius: args.radius } : {}) });
+    const r = yield* harvest(sub, { kind, until: want, ...(typeof args.radius === "number" ? { radius: args.radius } : {}), ...(args.keep ? { keep: args.keep } : {}) });
     if (r.status !== "done" && (r.data?.reason === "weight" || Object.entries(want).some(([i, n]) => b.count(i) < n))) return { status: "blocked", summary: `gathering from ${kind}s: ${r.summary}`, data: { reason: r.data?.reason ?? "none_near", ...(r.data?.danger ? { danger: r.data.danger } : {}), short: Object.fromEntries(short().map(([i, n]) => [i, n - b.count(i)])) } };
   }
   const left = short();
   if (left.length) return { status: "blocked", summary: `still short of ${left.map(([i, n]) => `${n - b.count(i)} ${i}`).join(", ")}`, data: { reason: "none_near" } };
-  return { status: "done", summary: `I have ${Object.keys(items).map((i) => `${b.count(i)} ${i}`).join(", ")}`, data: { items } };
+  const finds = harvestFinds(b, p.tree, p.rock, p.bush);
+  const extra = describeFinds(finds.filter((f) => !(f.item in items) || f.last_drop || f.item === "ore" || f.item === "obsidian"));
+  const stock = Object.keys(items).map((i) => `${b.count(i)} ${i}`).join(", ");
+  return { status: "done", summary: `I have ${stock}.${extra ? ` ${extra}` : ""}`, data: { items, finds } };
 }
 
 // --- Building: grunt/build.ts -------------------------------------------------------------------------------
@@ -627,7 +776,8 @@ function* give(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResul
   const left = yield* lighten(ctx, surplus, () => !!heavy(b));
   const lightened = Object.entries(left).map(([k, v]) => `${v} ${k}`).join(", ");
   const leftAt = b.self?.map_ref ? `${b.self.map_ref} on the map` : `${Math.round(b.pos[0])}, ${Math.round(b.pos[2])}`;
-  if (heavy(b)) return { status: "blocked", summary: `I carry too much to walk it over. Come and take some at ${leftAt}${lightened ? `; I put down ${lightened}` : ""}.`, data: { reason: "weight", left } };
+  const dropAt = [b.pos[0], b.pos[2]];
+  if (heavy(b)) return { status: "blocked", summary: `I carry too much to walk it over. Come and take some at ${leftAt}${lightened ? `; I put down ${lightened}` : ""}.`, data: { reason: "weight", left, at: dropAt } };
   const { point, to, label } = destination(b, { to: args.to ?? "owner" });
   if (!point()) return { status: "failed", summary: `I don't know where ${label} is` };
   const r = yield* ctx.body.goTo(point, 2.5, { ...(to ? { ignore: to } : {}), dangers: () => dangerCosts(b) });
@@ -644,13 +794,18 @@ function* give(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResul
   }
   const words = Object.entries(given).map(([k, v]) => `${v} ${k}`).join(", ");
   const behind = lightened ? `; ${lightened} I had to leave on the ground at ${leftAt} to be able to walk` : "";
-  if (!words) return { status: lightened ? "done" : "blocked", summary: lightened ? `nothing else to give${behind}` : want || names ? "I carry none of that" : "I carry nothing gathered to give", data: { reason: "nothing", left } };
-  return { status: "done", summary: `put ${words} at ${label}'s feet, for them to take up${behind}`, data: { given, ...(lightened ? { left } : {}) } };
+  // Nothing was handed over, so this is not a delivery, even if surplus was dropped.
+  if (!words) return { status: "blocked", summary: `${want || names ? "I carry none of that" : "I carry nothing gathered to give"}${behind}`, data: { reason: "nothing", left, ...(lightened ? { at: dropAt } : {}) } };
+  return { status: "done", summary: `put ${words} at ${label}'s feet, for them to take up${behind}`, data: { given, ...(lightened ? { left, at: dropAt } : {}) } };
 }
 
 function* team(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const op = args.op;
-  if (op !== "create" && op !== "invite") return { status: "blocked", summary: "choose create or invite" };
+  if (op === "leave" || op === "accept" || op === "decline") {
+    const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "team", op }], `team ${op}`));
+    return o?.status === "completed" ? { status: "done", summary: String(o.detail?.said ?? `${op} done`) } : { status: "blocked", summary: String(o?.detail?.reason ?? o?.code ?? "no answer from the game") };
+  }
+  if (op !== "create" && op !== "invite") return { status: "blocked", summary: "choose create, invite, accept, decline or leave" };
   const value = op === "create" ? args.name : args.who;
   const name = typeof value === "string" ? value.trim() : "";
   if (!name) return { status: "blocked", summary: op === "create" ? "give the tribe a name" : "name the survivor to invite" };
@@ -684,6 +839,9 @@ function* say(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult
 }
 
 export const SKILLS: Record<string, Skill> = {
+  drink: { name: "drink", describe: "Drink from a filled vessel or find water on the map, walk to it, drink and refill a vessel.", params: {}, body: true, run: drink },
+  forage: { name: "forage", describe: "Gather edible berries for a meal from known bushes, avoiding danger.", params: {}, body: true, run: forage },
+  eat: { name: "eat", describe: "Eat safe food from the bag while travelling or working.", params: {}, body: false, run: eat },
   walk_to: {
     name: "walk_to", describe: "An errand: walk to a place (x, z) or a thing or person by id, nearby or in ground you know, by the best way you know.",
     params: { x: "number", z: "number", to: "entity id, or owner, in place of x and z", pin: "a map mark's id (game_look's pins)", map: "[first, second]: a place as players name it on the map screen", reach: "metres (default 1.5, or 2.5 to a thing)", run: "boolean: sprint" },
@@ -701,14 +859,16 @@ export const SKILLS: Record<string, Skill> = {
   },
   harvest: {
     name: "harvest", describe: "Gather from trees, rocks or bushes near where it starts (best tool in hand), until none is left near, or until `count` of the main yield.",
-    params: { kind: "tree | rock | bush", target: "entity id (optional): the one to start with", only: "boolean: just the target, until it is gone (to clear it away)", count: "number (optional): stop once this many wood, stone or fiber ITEMS are gathered (a tree gives about 150 wood with a hatchet); leave it out to clear every one near", radius: "metres around the start (default 25)", until: "{item: count} (optional): stop when the inventory holds these" },
+    params: { kind: "tree | rock | bush", target: "entity id (optional): the one to start with", only: "boolean: just the target, until it is gone (to clear it away)", count: "number (optional): stop once this many wood, stone or fiber ITEMS are gathered (a tree gives about 150 wood with a hatchet); leave it out to clear every one near", radius: "metres around the start (default 25)", until: "{item: count} (optional): stop when the inventory holds these", node: "only nodes of this name (metal_rock)", keep: "{item: count}: do not drop these to lose weight" },
     body: true, run: harvest,
   },
   gather: {
-    name: "gather", describe: "Gather until the inventory holds a whole list of materials (wood, thatch, stone, flint, fiber, berries): it leaves surplus from this task on the ground if the load gets too heavy.",
-    params: { items: "{material: count}, the totals to have", radius: "metres around each patch (default 25)" }, body: true, run: gather,
+    name: "gather", describe: "Gather until the inventory holds a whole list of materials (wood, thatch, stone, flint, ore, obsidian, fiber, berries). A pick gets ore from metal rocks and sometimes ordinary rocks. The result gives observed sources, carry counts and surplus drops.",
+    params: { items: "{material: count}, the totals to have", radius: "metres around each patch (default 25)", keep: "{item: count}: do not drop these to lose weight" }, body: true, run: gather,
   },
   flee: { name: "flee", describe: "Run from a threat until it is far or lost.", params: { from: "entity id", yaw: "the world yaw it was heard from" }, body: true, run: flee },
+  hunt: { name: "hunt", describe: "Hunt nearby wild prey and harvest its carcass for meat and hide.", params: { target: "wild prey or animal carcass id (default: nearest)" }, body: true, run: hunt },
+  tame: { name: "tame", describe: "Knock out a wild animal and supply its food. It eats while you work elsewhere.", params: { target: "wild creature id (default: nearby prey with food in your bag)" }, body: true, run: tame },
   fight: {
     name: "fight", describe: "Fight with what the character has: a bow from range (it keeps its distance, leads and looses) or the best blade. The game's assist works the hands; this chooses whom, with what and when to stop. all: clear every hostile creature about, one at a time.",
     params: { target: "entity id (or all)", all: "boolean: every hostile creature about, hunting and nearest first", retreat: "health fraction to break off at (default 0.3)" }, body: true, run: fight,
@@ -724,9 +884,17 @@ export const SKILLS: Record<string, Skill> = {
     name: "give", describe: "Hand things to someone: walk up to them and put the things at their feet, where they take them up. Default: to your owner, everything gathered (resources), never your gear.",
     params: { to: "a player's id, or owner (default)", items: "{item: count}, or a list of item names (default: every resource carried)" }, body: true, run: give,
   },
+  respawn: {
+    name: "respawn", describe: "Die where you stand and wake at a bed or a spawn. The way out when trapped. The bag stays in a cache here.",
+    params: {}, body: true,
+    run: function* (ctx) {
+      const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "respawn" }], "respawn"), 5000);
+      return o?.status === "completed" ? { status: "done", summary: "I died to get out; my bag is in a cache here" } : { status: "blocked", summary: String(o?.detail?.reason ?? o?.code ?? "the game did not let me") };
+    },
+  },
   team: {
-    name: "team", describe: "Found a tribe, or invite a nearby survivor to yours.",
-    params: { op: "create | invite", name: "tribe name for create", who: "survivor name for invite" }, body: false, run: team,
+    name: "team", describe: "Found a tribe, invite a nearby survivor to yours, accept or decline an invite, or leave your tribe.",
+    params: { op: "create | invite | accept | decline | leave", name: "tribe name for create", who: "survivor name for invite" }, body: false, run: team,
   },
   pin: {
     name: "pin", describe: "Put a mark on the map for your team (they see it on their map and compass): resource where things worth gathering are, danger, enemy, go, meet. Where you stand, or at x and z. remove takes one away.",
@@ -751,12 +919,20 @@ export const SKILLS: Record<string, Skill> = {
   kit: { name: "kit", describe: "Make a basic loadout (a pick, a hatchet, a bow, 20 arrows, some food): what is missing, crafted in order, each one's materials gathered first.", params: {}, body: true, run: kit },
   loot: {
     name: "loot", describe: "Collect a delivery from a dropped bag, loot a named container, or search nearby bodies.",
-    params: { target: "bag, container or body ID from game_look (default: nearby bodies)", items: "only these items", kinds: "only these kinds: resource, food, ammo, ..." }, body: true, run: loot,
+    params: { target: "bag, container or body ID from game_look (default: nearby bodies)", items: "only these items", kinds: "only these kinds: resource, food, ammo, ...", counts: "{item: count}: take only this many of each" }, body: true, run: loot,
+  },
+  unload: { name: "unload", describe: "Set surplus resources and food at your feet until you can walk, keeping tools, a starter supply of materials and 20 of anything else.", params: { below: "drop until the load is under this share of the limit, 0 to 1 (default: until you can walk)", keep: "{item: count}: drop these last" }, body: true, run: unload },
+  drop: {
+    name: "drop", describe: "Drop some of one item at your feet, in a bag you can come back for. Give one of count, keep, share or until.",
+    params: { item: "the item", count: "drop this many", keep: "drop down to this many", share: "drop this share of it: 0.5 for half", until: "\"walk\": until you can walk; or a number: until the load is under that share of the limit" },
+    body: false, run: drop,
   },
   stash: {
     name: "stash", describe: "Put the bag's things in a box or vault (default: resources, food and pieces; never the gear in use).",
-    params: { to: "container id or name (default: the nearest)", items: "only these items", kinds: "only these kinds" }, body: true, run: stash,
+    params: { to: "container id or name (default: the nearest of ours)", items: "only these items", kinds: "only these kinds", keep: "{item: count} to keep in the bag" }, body: true, run: stash,
   },
+  peek: { name: "peek", describe: "Open a box, vault or station and report what it holds.", params: { target: "container id or name" }, body: true, run: peek },
+  light: { name: "light", describe: "Light a station (forge, fire) that has fuel in it, or put it out.", params: { target: "station id", out: "boolean: put it out" }, body: true, run: light },
   empty: {
     name: "empty", describe: "Empty a container or a carrying creature (a harvester) into the stores, trip after trip: vaults first, then boxes.",
     params: { from: "container or creature id or name", to: "container id or name (default: the stores about)", items: "only these items", kinds: "only these kinds (default resource, food)" }, body: true, run: empty,

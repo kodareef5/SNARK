@@ -4,7 +4,7 @@ import { compile } from "../../grunt/layout.ts";
 import type { Action, GameMessage, Observation, Outcome } from "../../grunt/protocol.ts";
 import { GameEndpoint, LIMITS } from "../../tools/grunt/game.ts";
 import { stands } from "../../tools/grunt/play.ts";
-import { makeWorld, type Scene } from "../../tools/grunt/scenes.ts";
+import { makeWorld, type Scene, seededField } from "../../tools/grunt/scenes.ts";
 import { BUILDING } from "../../tools/grunt/structures.ts";
 
 /** A client in the same process: raw protocol messages in, every message out kept in order. */
@@ -35,6 +35,21 @@ function open(scene: Scene) {
   send({ type: "hello", id: "h", versions: [0], client: { name: "test", version: "0" }, auth: { method: "name", name: "Scout" } });
   return { world, game, got, send, act, step, outcomes, observe };
 }
+
+test("a seeded field repeats its harvest sites and runs ten minutes in seconds", () => {
+  const field = seededField(7);
+  expect(seededField(7)).toEqual(field);
+  expect(seededField(8).things).not.toEqual(field.things);
+  expect(new Set(field.things!.map((t) => t.name ?? t.type))).toEqual(new Set(["tree", "rock", "metal_rock", "bush"]));
+  const world = makeWorld(seededField(7, { boxes: true, forge: true }));
+  const things = [...world.things.values()];
+  expect(things.filter((t) => t.type === "storage_box")).toHaveLength(2);
+  expect(things.find((t) => t.type === "forge")).toMatchObject({ kind: "structure" });
+  const start = performance.now();
+  world.step(12_000);
+  expect(world.t).toBe(600_000);
+  expect(performance.now() - start).toBeLessThan(3000);
+});
 
 test("hello is welcomed with the game's capabilities and limits; another version is refused", () => {
   const { got } = open({});
@@ -93,6 +108,106 @@ test("crafting takes the recipe's materials and time, and is refused without the
   expect(inv.craftable.find((r) => r.item === "piece_foundation_wood")!.can).toBe(0);
   s.act({ control: "craft", item: "piece_foundation_wood", count: 1 });
   expect(s.got.at(-1)).toMatchObject({ type: "ack", actions: [{ accepted: false, code: "missing_items" }] });
+});
+
+test("a forge and smithy go on a floor and the smithy serves its owner within 6 m", () => {
+  const s = open({
+    me: { z: 2, items: { piece_foundation_wood: 1, stone: 175, flint: 5, hide: 95, wood: 51, fiber: 40, ingot: 6 } },
+    things: [{ type: "smithy", x: 8, z: 0, disposition: "neutral" }],
+  });
+  for (const item of ["piece_forge", "piece_smithy"]) {
+    const made = s.act({ control: "craft", item, count: 1 });
+    s.step(100);
+    expect(s.outcomes(made)[0]).toMatchObject({ status: "completed" });
+  }
+  const build = s.act({ control: "plan", op: "build", plan: { anchor: { at: [0, 0] }, pieces: [
+    { form: "foundation", item: "piece_foundation_wood", cell: [0, 0], level: 0 },
+    { form: "thing", item: "piece_forge", cell: [0, 0], level: 0, spot: "s" },
+    { form: "thing", item: "piece_smithy", cell: [0, 0], level: 0, spot: "n" },
+  ] } });
+  s.step(40);
+  expect(s.outcomes(build)[0]).toMatchObject({ detail: { placed: 3 } });
+  const own = s.observe({ entities: {} }).channels.entities!.items.filter((t) => t.disposition === "own");
+  for (const type of ["forge", "smithy"]) {
+    expect(own.find((t) => t.type === type)).toMatchObject({ kind: "structure", affords: expect.arrayContaining(["open"]) });
+  }
+  const opened = s.act({ control: "interact", verb: "open", target: own.find((t) => t.type === "forge")!.id });
+  expect(s.outcomes(opened)[0]).toMatchObject({ status: "completed" });
+  const smithy = own.find((t) => t.type === "smithy")!;
+  const check = s.act({ control: "plan", op: "check", plan: { anchor: { base: smithy.base! }, pieces: [
+    { form: "thing", item: "piece_forge", cell: [0, 0], level: 0, spot: "n" },
+  ] } });
+  expect(s.outcomes(check)[0]).toMatchObject({ detail: { verdicts: [{ status: "occupied", by: smithy.id }] } });
+  const pick = () => s.observe({ inventory: {} }).channels.inventory!.craftable.find((r) => r.item === "pick_metal")!;
+  s.world.me.z = smithy.pos[2];
+  s.world.me.x = smithy.pos[0] + 6.1;
+  expect(pick()).toMatchObject({ at: "smithy", can: 1 });
+  expect(s.outcomes(s.act({ control: "craft", item: "pick_metal", count: 1 }))[0]).toMatchObject({ status: "failed", code: "no_station" });
+  s.world.me.x = smithy.pos[0] + 6;
+  expect(pick()).toMatchObject({ at: "smithy", can: 1 });
+  expect(pick().fired).toBeFalsy();
+  const made = s.act({ control: "craft", item: "pick_metal", count: 1 });
+  s.step(100);
+  expect(s.outcomes(made)[0]).toMatchObject({ status: "completed" });
+  expect(s.observe({ inventory: {} }).channels.inventory!.open).toMatchObject({ id: smithy.id, slots: [{ item: "pick_metal", count: 1 }] });
+  expect(s.world.count("pick_metal")).toBe(0);
+  s.act({ control: "items", op: "transfer", from: "open", to: "self", items: ["pick_metal"] });
+  expect(s.world.count("pick_metal")).toBe(1);
+});
+
+test("a smithy uses its stock first and takes only the shortfall for a batch", () => {
+  const s = open({
+    me: { items: { ingot: 5, wood: 7, hide: 14 } },
+    things: [{ type: "smithy", x: 0, z: -2, items: { ingot: 3, wood: 1, hide: 8 } }],
+  });
+  const inventory = () => s.observe({ inventory: {} }).channels.inventory!;
+  const craft = (count: number) => s.act({ control: "craft", item: "pick_metal", count });
+  const bag = () => ["ingot", "wood", "hide"].map((item) => s.world.count(item));
+  expect(inventory().craftable.find((r) => r.item === "pick_metal")!.can).toBe(1);
+  craft(3);
+  expect(s.got.at(-1)).toMatchObject({ actions: [{ accepted: false, code: "missing_items" }] });
+  expect(bag()).toEqual([5, 7, 14]);
+  const made = craft(2);
+  expect(bag()).toEqual([5, 6, 2]);
+  s.step(200);
+  expect(s.outcomes(made)[0]?.status).toBe("completed");
+  expect(inventory().open!.slots.map((slot) => [slot.item, slot.count])).toEqual([["ingot", 1], ["pick_metal", 1], ["pick_metal", 1]]);
+  expect(bag()).toEqual([5, 6, 2]);
+});
+
+test("a forge burns fuel and smelts ore while the survivor is away", () => {
+  const s = open({ me: { items: { wood: 1, thatch: 1, ore: 8 } }, things: [{ type: "forge", x: 0, z: -2 }] });
+  const forge = () => s.observe({ entities: {} }).channels.entities!.items[0]!;
+  const id = forge().id;
+  const interact = (verb: string) => s.outcomes(s.act({ control: "interact", verb, target: id }))[0];
+  const inventory = () => s.observe({ inventory: {} }).channels.inventory!;
+  expect(forge()).toMatchObject({ tags: ["out"], affords: expect.arrayContaining(["open", "light"]) });
+  expect(inventory().craftable.find((r) => r.item === "ingot")).toEqual({ item: "ingot", needs: { ore: 2 }, seconds: 20, at: "forge", fired: true, can: 0 });
+  s.act({ control: "craft", item: "ingot", count: 1 });
+  expect(inventory().crafting).toEqual([]);
+  expect(interact("light")).toMatchObject({ status: "failed", code: "missing_items", detail: { reason: expect.stringMatching(/wood|thatch|fuel/i) } });
+  interact("open");
+  expect(inventory().open).toMatchObject({ id, capacity: 24 });
+  s.act({ control: "items", op: "transfer", from: "self", to: "open" });
+  interact("light");
+  expect(forge()).toMatchObject({ tags: ["lit"], affords: expect.arrayContaining(["put_out"]) });
+  s.world.step(100);
+  interact("put_out");
+  s.world.step(400);
+  expect(inventory().open!.slots.find((slot) => slot.item === "ore")?.count).toBe(8);
+  interact("light");
+  s.world.me.x = 100;
+  const stock = () => Object.fromEntries(s.world.things.get(id)!.slots!.map((slot) => [slot.item, slot.count]));
+  s.world.step(299);
+  expect(stock()).toEqual({ wood: 1, thatch: 1, ore: 8 });
+  s.world.step(1);
+  expect(stock()).toEqual({ wood: 1, thatch: 1, ore: 6, ingot: 1 });
+  s.world.step(200);
+  expect((stock().wood ?? 0) + (stock().thatch ?? 0)).toBe(1);
+  s.world.step(600);
+  expect(stock()).toEqual({ ore: 2, ingot: 3 });
+  s.world.me.x = 0;
+  expect(forge()).toMatchObject({ tags: ["out"], affords: expect.arrayContaining(["open", "light"]) });
 });
 
 test("the build helper checks a plan whole, then places it from the bag at its pace, never aimed", () => {
@@ -373,4 +488,117 @@ test("speech is heard within a voice's range, with who said it and where from; b
   expect(s.world.speak(bo!, "anyone there?")).toBe(false);
   const lines = s.observe({ chat: {} }).channels.chat!.lines;
   expect(lines).toEqual([expect.objectContaining({ channel: "voice", from: "Ana", from_id: ana, text: "Scout, follow me", voice: expect.objectContaining({ distance: 20, loudness: 0.5 }) })]);
+});
+
+test("nearby drops share a ground bag until the last stack is taken", () => {
+  const s = open({ me: { items: { wood: 12, stone_pick: 1 }, hold: "stone_pick" } });
+  const bags = () => s.observe({ entities: {} }).channels.entities!.items.filter((t) => t.type === "bag");
+  s.act({ control: "items", op: "drop", slot: 0, count: 5 });
+  const bag = bags()[0]!;
+  expect(bag).toMatchObject({ kind: "container", pos: [0, 0, 0], affords: ["open"] });
+  s.world.me.x = 2;
+  s.act({ control: "items", op: "drop", slot: 0 });
+  expect(bags()).toHaveLength(1);
+  s.world.me.x = 2.1;
+  s.act({ control: "items", op: "drop", slot: 0 });
+  expect(bags()).toHaveLength(2);
+  s.world.me.x = 0;
+  s.act({ control: "interact", target: bag.id, verb: "open" });
+  expect(s.observe({ inventory: {} }).channels.inventory!.open?.slots).toMatchObject([{ item: "wood", count: 12 }]);
+  s.act({ control: "items", op: "move", slot: 0, count: 2, from: "open", to: "self" });
+  expect(s.world.count("wood")).toBe(2);
+  s.act({ control: "items", op: "transfer", from: "open", to: "self" });
+  expect(s.world.count("wood")).toBe(12);
+  expect(s.observe({ inventory: {} }).channels.inventory!.open).toBeNull();
+  expect(bags().map((b) => b.id)).not.toContain(bag.id);
+});
+
+test("a box keeps its owner when its permission to open changes", () => {
+  const s = open({ things: [
+    { type: "chest", x: 0, z: -2, disposition: "neutral", refusing: true, refusal_changes: [{ at_s: 1, refusing: false }] },
+    { type: "vault", x: 2, z: 0 },
+  ] });
+  const items = s.observe({ entities: {} }).channels.entities!.items;
+  expect(items.find((t) => t.type === "vault")!.disposition).toBe("own");
+  const chest = items.find((t) => t.type === "chest")!;
+  expect(chest.disposition).toBe("neutral");
+  const openBox = () => s.act({ control: "interact", target: chest.id, verb: "open" });
+  openBox();
+  expect(s.got.at(-1)).toMatchObject({ actions: [{ accepted: false, code: "not_permitted" }] });
+  s.step(20);
+  expect(s.outcomes(openBox())[0]?.status).toBe("completed");
+  s.world.things.get(chest.id)!.refusing = true;
+  s.step();
+  expect(s.observe({ inventory: {} }).channels.inventory!.open).toBeNull();
+  openBox();
+  expect(s.got.at(-1)).toMatchObject({ actions: [{ accepted: false, code: "not_permitted" }] });
+});
+
+test("a pick reports each rock's name and everything it yields", () => {
+  const mine = (name?: string, ore?: number, control: "use" | "interact" | "assist" = "use") => {
+    const s = open({ me: { items: { stone_pick: 1 }, hold: "stone_pick" }, things: [{ type: "rock", name, ore, x: 0, z: -2 }] });
+    const rock = s.observe({ entities: {} }).channels.entities!.items[0]!;
+    expect(rock).toMatchObject({ type: "rock", name: name ?? "rock" });
+    const actions: Record<typeof control, Action> = {
+      use: { control: "use", hand: "primary", hold_ms: 100 },
+      assist: { control: "assist", kind: "harvest", target: rock.id, until: { count: 1 } },
+      interact: { control: "interact", target: rock.id, verb: "harvest", hold_ms: 100 },
+    };
+    return until(s, s.act(actions[control]), 5)?.detail?.gained;
+  };
+  expect(mine()).toEqual({ stone: 8, flint: 3 });
+  expect(mine("rock", 1, "assist")).toEqual({ stone: 8, flint: 3, ore: 1 });
+  expect(mine("metal_rock", undefined, "interact")).toEqual({ ore: 8, stone: 3 });
+  expect(mine("rubble")).toEqual({ stone: 8 });
+});
+
+test("gathering earns a stat point that raises a vital's maximum once", () => {
+  expect(makeWorld().selfChannel().level).toBeUndefined();
+  const s = open({ leveling: true, me: { items: { stone_hatchet: 1 }, hold: "stone_hatchet" }, things: [{ type: "tree", x: 0, z: -2 }] });
+  expect(s.got[0]).toMatchObject({ capabilities: { controls: expect.arrayContaining(["level_up"]), level_stats: expect.arrayContaining(["weight"]) } });
+  const self = () => s.observe({ self: {} }).channels.self!;
+  expect(self()).toMatchObject({ level: 1, xp: 0, stat_points: 0 });
+  const tree = s.observe({ entities: {} }).channels.entities!.items[0]!;
+  until(s, s.act({ control: "assist", kind: "harvest", target: tree.id, until: { count: 30 } }), 50);
+  expect(self()).toMatchObject({ level: 2, xp: 48, stat_points: 1 });
+  const spend = () => s.outcomes(s.act({ control: "level_up", stat: "weight" }))[0]!;
+  const before = self().vitals.weight![1];
+  expect(spend().status).toBe("completed");
+  expect(self().vitals.weight![1]).toBe(before + 10);
+  expect(self().stat_points).toBe(0);
+  expect(spend().status).toBe("failed");
+  expect(s.observe({ inventory: {} }).channels.inventory!.weight![1]).toBe(before + 10);
+});
+
+test("a survivor at the weight limit can walk again after dropping one item", () => {
+  const s = open({ me: { items: { stone: 600 } } });
+  const walk = () => {
+    s.act({ control: "move", forward: 1, strafe: 0, sprint: true, duration_ms: 500 });
+    s.step(10);
+  };
+  expect(s.world.selfChannel().status).toContain("overloaded");
+  walk();
+  expect(s.world.me.z).toBe(0);
+  s.act({ control: "items", op: "drop", slot: 0, count: 1 });
+  expect(s.world.selfChannel().status).not.toContain("overloaded");
+  walk();
+  expect(s.world.me.z).toBeLessThan(0);
+});
+
+test("scene rates drain food and water and a survivor can drink in shallow water", () => {
+  const dry = open({});
+  dry.world.step(1200);
+  expect(dry.world.selfChannel().vitals).toMatchObject({ food: [100, 100], water: [100, 100] });
+  const s = open({ drain_per_minute: { food: 12, water: 36 }, terrain: { bounds: [-5, -5, 5, 5], features: [{ type: "water", depth: "shallow", rect: [1, 1, 4, 4] }] } });
+  expect(s.got[0]).toMatchObject({ capabilities: { verbs: expect.arrayContaining(["drink"]) } });
+  const drink = () => s.act({ control: "interact", target: s.world.me.id, verb: "drink" });
+  drink();
+  expect(s.got.at(-1)).toMatchObject({ actions: [{ accepted: false, code: "not_permitted" }] });
+  s.world.step(1200);
+  expect(s.world.me.food).toBeCloseTo(88);
+  expect(s.world.me.water).toBeCloseTo(64);
+  s.world.me.x = s.world.me.z = 2;
+  expect(s.world.selfChannel().on).toBe("water");
+  expect(s.outcomes(drink())[0]?.status).toBe("completed");
+  expect(s.world.me.water).toBeCloseTo(89);
 });
