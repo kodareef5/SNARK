@@ -359,6 +359,8 @@ for (const bare of [3, 4]) {
     for (let cz = 1; cz <= 7; cz++) for (let cx = 1; cx <= 7; cx++) for (let k = 0; k < 64 && (cz !== 1 || cx !== bare); k++) crates.push({ kind: "core:crate", x: cx * CHUNK_SIZE + 4 + (k % 8) * 8, y: 40, z: cz * CHUNK_SIZE + 4 + Math.floor(k / 8) * 8, yaw: 0 });
     const file = writeMap(flatMap(9, { statics: crates }));
     const h = new Harness({}, 1, 30, { map: file });
+    // Rows and bytes of a chunk: what of a base a stranger may see is tests/net/sight-rows.test.ts's.
+    h.host.game.replication.sight = null;
     const structs = h.world.structs, head = readHead(file), held = new HeldStatics(head);
     layBase(structs, boxBase(h.reg, "wood", 3 * CHUNK_SIZE + 32.5, 100, CHUNK_SIZE + 0.5, 21, 1, 3000), 7, (kind) => h.reg.maxHp[kind]!);
     const [waits, other] = [9 + (bare === 3 ? 4 : 3), 9 + bare];
