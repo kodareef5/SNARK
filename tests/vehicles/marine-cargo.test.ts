@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
-import { KEY_INV_SLOT, KEY_OPEN_SLOT, KEY_VEHICLE_REFUEL, KEY_VEHICLE_SERVICE, type InventoryScreen } from "../../client/core/ui/inventory.ts";
+import { KEY_INV_SLOT, KEY_OPEN_SLOT, KEY_VEHICLE_REFUEL, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK } from "../../shared/net/protocol.ts";
@@ -36,7 +36,9 @@ test("F services unclaimed flagship cargo at the dock and in passenger seats, wi
     open();
     expect(c.open).toBe(boat.pid);
     expect(s.subject?.id).toBe(e);
-    expect(app.ui.frame.find(KEY_VEHICLE_SERVICE)?.text).toContain("Hull");
+    // The game's glass page says the service lines as labels.
+    const f = app.ui.frame;
+    expect(f.nodes.slice(0, f.count).some(n => n.text?.startsWith("Hull "))).toBe(true);
     expect(app.ui.frame.find(KEY_VEHICLE_REFUEL)?.interactive).toBe(true);
     click(KEY_VEHICLE_REFUEL); run(200);
     expect(ents.fuel[ents.vrow[e]!]).toBe(10);
@@ -61,6 +63,9 @@ test("F services unclaimed flagship cargo at the dock and in passenger seats, wi
     const helm = new App(h.join("skipper", {}, { manual: true }), h.reg, corePack());
     apps.push(helm); run(350);
     const skipper = h.client(helm.session)!;
+    // A tribemate: taking the helm makes the boat the skipper's tribe's, and in PvE a stranger could not board it.
+    const crew = h.host.records.byPid.get(skipper.pid)!;
+    crew.team = actor.team; ents.setTeam(skipper.ent, actor.team);
     ents.setPosition(skipper.ent, x, .55, z); skipper.ownDirty = true; run(160);
     expect(h.host.urban.mount(skipper, e)).toBe(RESULT_OK); run(1250);
     expect(skipper.drive).toBe(e);
