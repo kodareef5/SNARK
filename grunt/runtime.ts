@@ -13,7 +13,7 @@ import { personaOf, type PersonaInput } from "./persona.ts";
 import { Body, type Run, type Wait } from "./body.ts";
 import { MONITORS, type Monitor, type Signal } from "./monitors.ts";
 import { type DecisionPolicy, RulesPolicy } from "./policy.ts";
-import type { ChannelRequest, GameEvent, Observation, Outcome } from "./protocol.ts";
+import type { ChannelRequest, GameEvent, Observation, Outcome, Vec3 } from "./protocol.ts";
 import { type Clock, type Session, systemClock } from "./session.ts";
 import { SKILLS, type Skill, type SkillContext, type SkillResult } from "./skills.ts";
 import { Worker } from "./worker.ts";
@@ -43,7 +43,7 @@ export interface Task {
 }
 
 export interface Report {
-  kind: "task" | "danger" | "clear" | "addressed" | "overheard" | "need" | "critical" | "note" | "connection" | "goal" | "review";
+  kind: "task" | "danger" | "clear" | "addressed" | "overheard" | "need" | "critical" | "note" | "connection" | "goal" | "review" | "trapped";
   text: string;
   data?: Record<string, unknown>;
   t: number;
@@ -403,6 +403,7 @@ export class Runtime {
       }
       return;
     }
+    this.watchTrapped();
     if (this.dead) {
       this.dead = false;
       this.report({ kind: "connection", text: "I respawned. Check my supplies, recover my gear if safe and continue the tribe’s work.", data: { respawned: true } });
@@ -603,6 +604,19 @@ export class Runtime {
     const shown = o.splice(0).slice(-OVERHEARD_LINES);
     const lines = shown.map((l) => `- ${l.from} (${l.where}) in ${l.channel === "group" ? "the tribe's chat" : l.channel === "voice" ? "speech, said aloud" : `${l.channel} chat`}: "${l.text}"`);
     this.report({ kind: "overheard", text: `chat, not said to you by name:\n${lines.join("\n")}`, data: { lines: shown } });
+  }
+
+  /** Where the survivor last was 8 m from, and since when. */
+  private anchor = { pos: [0, 0, 0] as Vec3, since: 0 };
+
+  /** Four minutes within 8 m while trying to walk: tell the Director the survivor may be trapped. */
+  private watchTrapped(): void {
+    const b = this.belief;
+    if (!b.self || Math.hypot(b.pos[0] - this.anchor.pos[0], b.pos[2] - this.anchor.pos[2]) > 8 || b.self.mount) return void (this.anchor = { pos: b.pos, since: b.now });
+    const moving = ["walk_to", "travel", "forage", "explore", "harvest", "drink"].includes(this.current?.skill ?? "");
+    if (!moving) return void (this.anchor.since = Math.max(this.anchor.since, b.now - 60_000));
+    const minutes = Math.floor((b.now - this.anchor.since) / 60_000);
+    if (minutes >= 4) this.once("trapped", 600_000, { kind: "trapped", text: `I have tried to walk for ${minutes} minutes and moved less than 8 m. I may be trapped (a pit, a gap between pieces, a closed hut). If a goal elsewhere or a walk does not free me, game_do respawn: I die here, my bag stays in a cache here, and I wake at a bed or a spawn.`, data: { minutes } });
   }
 
   private once(key: string, every: number, r: Omit<Report, "t">): void {

@@ -784,6 +784,8 @@ export class World {
       this.instants.push({ type: "outcome", command, index, status: "failed", code, detail: { reason } });
       return null;
     };
+    // The mock has no death to respawn from.
+    if (a.control === "respawn") return "not_permitted";
     switch (a.control) {
       case "stop":
         for (const key of [...this.running.keys()]) this.end(key, "interrupted", { by: "stop" });

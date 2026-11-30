@@ -457,12 +457,14 @@ export interface GameEvent extends Envelope<"event">, Sequenced {
 // --- Acting -------------------------------------------------------------------------------------------------------
 
 export type ControlName =
-  | "move" | "look" | "jump" | "crouch" | "stop" | "interact" | "use" | "select" | "items" | "craft" | "level_up" | "rotate" | "chat" | "plan" | "assist" | "emote" | "team" | "mark";
+  | "move" | "look" | "jump" | "crouch" | "stop" | "interact" | "use" | "select" | "items" | "craft" | "level_up" | "rotate" | "chat" | "plan" | "assist" | "emote" | "team" | "mark" | "respawn";
 
 export type Action =
   | { control: "move"; forward: number; strafe: number; sprint?: boolean; duration_ms: number }
   | { control: "look"; yaw?: number; pitch?: number; yaw_delta?: number; pitch_delta?: number }
   | { control: "jump"; hold_ms?: number }
+  /** Die where it stands and respawn: the way out when trapped. The bag stays in a cache. */
+  | { control: "respawn" }
   | { control: "crouch"; on: boolean }
   | { control: "stop" }
   | { control: "interact"; target: EntityId; verb: string; hold_ms?: number }

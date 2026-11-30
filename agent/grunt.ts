@@ -291,6 +291,8 @@ export class SnarkWorld implements GameWorld {
       }
       case "jump":
         return held("jump", a.hold_ms ?? 100);
+      case "respawn":
+        return this.call(command, index, "console", { line: "suicide" });
       case "crouch":
         if (a.on) this.endTask("replaced");
         this.crouching = a.on;

@@ -113,7 +113,7 @@ export function shouldWake(r: Report, rt: Runtime): boolean {
   const d = r.data ?? {};
   if (rt.belief.self?.alive === false && r.kind !== "critical" && r.kind !== "connection") return false;
   switch (r.kind) {
-    case "addressed": case "overheard": case "connection": case "review": return true;
+    case "addressed": case "overheard": case "connection": case "review": case "trapped": return true;
     // "I died" wakes. Low health does not: the worker and the reflexes handle it.
     case "critical": return d.health === undefined;
     case "danger": return d.handled !== true;

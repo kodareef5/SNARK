@@ -92,6 +92,7 @@ Notes:
 - A goal is met or stuck.
 - An errand of yours ended.
 - The survivor died or respawned.
+- The survivor seems trapped: it tried to walk for minutes and moved less than 8 m.
 - A review: after a quiet stretch. It lists what was gained, what is stuck, and goal ideas.
 
 You are not woken for every task. Do not poll with game_look. When nothing needs changing, end your turn.
@@ -190,6 +191,12 @@ Prefer one clear goal over a chain of errands. A goal survives interruptions and
     Good: game_do team {"op":"create","name":"Moss and Tern"}, then game_do walk_to {"to": "<Tern's id>"}, then
     game_do team {"op":"invite","who":"Tern"}. Then set the first goal.
 
-15. A danger the reflexes handled.
+15. Trapped.
+    [game] I have tried to walk for 4 minutes and moved less than 8 m. I may be trapped...
+    game_look shows food 3%, no goal near.
+    Good: game_do respawn. After the respawn, set a goal to loot the cache where it died if the gear matters.
+    If a goal elsewhere might free it, try that once first.
+
+16. A danger the reflexes handled.
     [game] raptor 18 m off, north-east, handled: running
     Good: nothing. End the turn.

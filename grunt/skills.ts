@@ -846,6 +846,14 @@ export const SKILLS: Record<string, Skill> = {
     name: "give", describe: "Hand things to someone: walk up to them and put the things at their feet, where they take them up. Default: to your owner, everything gathered (resources), never your gear.",
     params: { to: "a player's id, or owner (default)", items: "{item: count}, or a list of item names (default: every resource carried)" }, body: true, run: give,
   },
+  respawn: {
+    name: "respawn", describe: "Die where you stand and wake at a bed or a spawn. The way out when trapped. The bag stays in a cache here.",
+    params: {}, body: true,
+    run: function* (ctx) {
+      const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "respawn" }], "respawn"), 5000);
+      return o?.status === "completed" ? { status: "done", summary: "I died to get out; my bag is in a cache here" } : { status: "blocked", summary: String(o?.detail?.reason ?? o?.code ?? "the game did not let me") };
+    },
+  },
   team: {
     name: "team", describe: "Found a tribe, invite a nearby survivor to yours, accept or decline an invite, or leave your tribe.",
     params: { op: "create | invite | accept | decline | leave", name: "tribe name for create", who: "survivor name for invite" }, body: false, run: team,

@@ -85,3 +85,11 @@ test("on the real server a grunt opens the door of its hut to reach the box insi
   await t.until(() => peek.status !== "running", 60_000);
   expect(peek).toMatchObject({ status: "done" });
 });
+
+test("on the real server respawn kills the survivor where it stands", async () => {
+  const t = await survivor([]);
+  const r = t.rt.start("respawn", {});
+  // The death ends every task, this one too.
+  expect(await t.until(() => t.rt.reports.some((x) => x.kind === "critical" && x.text.startsWith("I died")), 10_000)).toBe(true);
+  expect(r.result?.summary).toBe("I died");
+});
