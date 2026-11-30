@@ -291,8 +291,11 @@ export class SnarkWorld implements GameWorld {
       }
       case "jump":
         return held("jump", a.hold_ms ?? 100);
+      // The one console line every player may type to die where they stand. Sent directly: the agent's console
+      // tool is off for gateway survivors.
       case "respawn":
-        return this.call(command, index, "console", { line: "suicide" });
+        this.s.text("suicide");
+        return instant({});
       case "crouch":
         if (a.on) this.endTask("replaced");
         this.crouching = a.on;

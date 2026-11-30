@@ -4,6 +4,7 @@
 import { expect, test } from "bun:test";
 import { SNARK_CAPABILITIES, SNARK_LIMITS } from "../../agent/gateway.ts";
 import { SnarkWorld } from "../../agent/grunt.ts";
+import { Agent } from "../../agent/tools.ts";
 import { Endpoint } from "../../grunt/endpoint.ts";
 import type { Want } from "../../grunt/goals.ts";
 import { memoryLink } from "../../grunt/link.ts";
@@ -18,7 +19,8 @@ async function survivor(lines: string[]) {
   const p = play();
   const g = flatGround(p.h, 60, 60);
   for (const line of ["enablecheats", `tp ${g.x + 30} ${g.z + 30}`, "tribe create Foundry", ...lines]) await p.typed(line);
-  const world = new SnarkWorld(p.agent, "Scout");
+  // As the live gateway makes it: an agent without the console tool.
+  const world = new SnarkWorld(new Agent(p.s), "Scout");
   const ep = new Endpoint(world, { capabilities: () => world.capabilities(SNARK_CAPABILITIES), limits: SNARK_LIMITS, game: { name: "SNARK", version: "0" }, tickMs: 1000 / 60 });
   const timers = new Set<{ ms: number; next: number; fn: () => void }>();
   const clock: Clock = {
@@ -89,7 +91,6 @@ test("on the real server a grunt opens the door of its hut to reach the box insi
 test("on the real server respawn kills the survivor where it stands", async () => {
   const t = await survivor([]);
   const r = t.rt.start("respawn", {});
-  // The death ends every task, this one too.
   expect(await t.until(() => t.rt.reports.some((x) => x.kind === "critical" && x.text.startsWith("I died")), 10_000)).toBe(true);
-  expect(r.result?.summary).toBe("I died");
+  expect(r.status).toBe("done");
 });
