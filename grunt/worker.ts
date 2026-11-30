@@ -7,7 +7,7 @@
 // - A step must reduce what is left of its goal. If it does not, the worker bans that step for 1, 4, then 16 minutes.
 // - A goal with no allowed step is stuck. The worker reports it once and moves to the next goal.
 
-import { count, type Items, go, isThe, keyOf, learn, resolve, type Resolved, say, type Site, type Step, thingAt, type View, type Want } from "./goals.ts";
+import { count, type Items, go, isThe, keyOf, learn, resolve, type Resolved, say, type Site, type Step, thingAt, type View, type Want, weighs } from "./goals.ts";
 import { chosen, type Moment } from "./decide.ts";
 import { PAR } from "./know.ts";
 import { goalMoment, situation, type Situation, stuckMoment } from "./jev.ts";
@@ -196,6 +196,12 @@ export class Worker {
     for (const c of [...this.list]) {
       if (c.wait && v.now < c.wait) continue;
       delete c.wait;
+      // A bag goal heavier than the survivor can carry (one saved before the weights were known) stalls: stuck, said.
+      const cap = b.self?.vitals.weight?.[1], load = c.want.kind === "have" ? weighs(b, c.want.items) : undefined;
+      if (cap && load !== undefined && load > cap * 0.9) {
+        this.block(rt, c, `these weigh about ${Math.round(load)} together; the survivor carries ${Math.round(cap)}. Ask for less, or use a stock goal`);
+        continue;
+      }
       const r = resolve(c.want, this.view(rt, c));
       if (r.met) {
         this.met(rt, c);
