@@ -53,12 +53,14 @@ export const KIT: Building["tiers"] = Object.fromEntries(Object.entries(FORMS).m
 export const PIECE_ITEMS = [...new Set(Object.values(KIT).flatMap((k) => Object.values(k) as string[]))];
 
 /** What a thing set down on a floor is: a container holds things; it blocks a body if it is big. */
-export const THINGS: Record<string, { container: number; r: number; blocks: boolean; needs: Record<string, number> }> = {
+export const THINGS: Record<string, { container: number; r: number; blocks: boolean; needs: Record<string, number>; station?: string }> = {
   storage_box: { container: 30, r: 0.5, blocks: true, needs: { wood: 25, thatch: 10, fiber: 10 } },
   vault: { container: 120, r: 0.7, blocks: true, needs: { stone: 120, wood: 40, flint: 20 } },
   bed: { container: 0, r: 0.9, blocks: false, needs: { wood: 30, thatch: 40, fiber: 40 } },
   campfire: { container: 0, r: 0.6, blocks: false, needs: { stone: 16, wood: 2, thatch: 12, flint: 1 } },
   sleeping_bag: { container: 0, r: 0.8, blocks: false, needs: { fiber: 60, thatch: 20 } },
+  piece_forge: { station: "forge", container: 24, r: 0.6, blocks: true, needs: { stone: 125, flint: 5, hide: 65, wood: 20, fiber: 40 } },
+  piece_smithy: { station: "smithy", container: 75, r: 0.8, blocks: true, needs: { ingot: 5, stone: 50, wood: 30, hide: 20 } },
 };
 
 /** SNARK's recipes for the pieces it has (content/building.ts, MAKING), five seconds each; the rest scaled from them. */
@@ -84,7 +86,7 @@ for (const [tier, forms] of Object.entries(FORMS)) {
     PIECE_RECIPES[item] = { needs, seconds: 5 };
   }
 }
-for (const [item, t] of Object.entries(THINGS)) PIECE_RECIPES[item] = { needs: t.needs, seconds: 3 };
+for (const [item, t] of Object.entries(THINGS)) PIECE_RECIPES[item] = { needs: t.needs, seconds: t.station ? 5 : 3 };
 
 /** Each form's health when whole, as SNARK's where SNARK has it. */
 export const PIECE_HP: Record<string, number> = {
@@ -127,6 +129,7 @@ export interface Base {
 
 /** A base a plan is laid on, and where the plan's cell 0, 0 is on the base's grid. */
 export type Laid = Base & { off: [number, number] };
+type Placed = Pick<PieceAt, "form" | "tier" | "item"> & { id: string };
 const shift = <T extends { cell: [number, number] }>(p: T, off: [number, number]): T => ({ ...p, cell: [p.cell[0] + off[0], p.cell[1] + off[1]] });
 
 /** What the checks need of the world. */
@@ -239,25 +242,28 @@ export class Structures {
     const things = [...site.things()];
     const base = this.baseOf(plan, things);
     if (!base) return { verdicts: plan.pieces.map(() => ({ status: "blocked" as const, by: "no such base" })), base: null };
-    const slots = new Map<string, { form: PieceForm; tier: string; id: string }>();
-    for (const t of things) if (t.piece && t.piece.base === base.id) slots.set(slot(t.piece), { form: t.piece.form, tier: t.piece.tier, id: t.id });
+    const slots = new Map<string, Placed>();
+    for (const t of things) if (t.piece && t.piece.base === base.id) slots.set(slot(t.piece), { form: t.piece.form, tier: t.piece.tier, item: t.piece.item, id: t.id });
     const verdicts = plan.pieces.map((q) => {
       const p = shift(q, base.off);
       const v = this.one(site, things, base, slots, p, live);
       // In the character's own way is for now only (it steps aside to build): what follows may stand on it.
-      if (v.status === "ok" || (v.status === "blocked" && v.by === site.me.id)) slots.set(slot(p), { form: p.form, tier: this.tierOf(p.form, p.item)!, id: "planned" });
+      if (v.status === "ok" || (v.status === "blocked" && v.by === site.me.id)) slots.set(slot(p), { form: p.form, tier: this.tierOf(p.form, p.item)!, item: p.item, id: "planned" });
       return v;
     });
     return { verdicts, base };
   }
 
-  private one(site: Site, things: ReturnType<Site["things"]> extends Iterable<infer T> ? T[] : never, base: Base, slots: Map<string, { form: PieceForm; tier: string; id: string }>, p: PlanPiece, live: boolean): { status: PieceVerdict; by?: string; fix?: string } {
+  private one(site: Site, things: ReturnType<Site["things"]> extends Iterable<infer T> ? T[] : never, base: Base, slots: Map<string, Placed>, p: PlanPiece, live: boolean): { status: PieceVerdict; by?: string; fix?: string } {
     const spec = p.form === "thing" ? ({ form: "thing", place: "thing" } as FormSpec) : specOf(p.form);
     if (!spec) return { status: "not_in_game", fix: `this game has no ${p.form}` };
     const tier = this.tierOf(p.form, p.item);
     if (!tier) return { status: "not_in_tier", by: `${p.item} does not place a ${p.form}` };
     const taken = slots.get(slot(p));
-    if (taken) return taken.form === p.form && taken.tier === tier ? { status: "built", by: taken.id } : { status: "occupied", by: taken.id === "planned" ? `${taken.form} (${taken.tier})` : taken.id, fix: "another piece is there: replace swaps it" };
+    if (taken) {
+      if (taken.form === p.form && taken.tier === tier && (p.form !== "thing" || taken.item === p.item)) return { status: "built", by: taken.id };
+      return { status: "occupied", by: taken.id === "planned" ? `${taken.form} (${taken.tier})` : taken.id, fix: "another piece is there: replace swaps it" };
+    }
     const at = this.place(base, p);
     if (live && Math.hypot(at.x - site.me.x, at.z - site.me.z, at.y - site.me.y) > BUILD_REACH) return { status: "too_far" };
     const [i, j] = p.cell, L = p.level;

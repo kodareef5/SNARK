@@ -31,6 +31,11 @@ export class Terrain {
   readonly w: number;
   readonly h: number;
   readonly kinds: Uint8Array;
+  private shallowCells = 0;
+
+  get hasShallowWater(): boolean {
+    return this.shallowCells > 0;
+  }
   /** How tall a blocked cell is, for things that fly. */
   readonly heights: Float32Array;
   /** The kinds as the map screen drew them at the start. */
@@ -72,6 +77,8 @@ export class Terrain {
   private set(x: number, z: number, kind: number, height = 0): void {
     const k = this.index(x, z);
     if (k < 0) return;
+    if (this.kinds[k] === SHALLOW) this.shallowCells--;
+    if (kind === SHALLOW) this.shallowCells++;
     this.kinds[k] = kind;
     this.heights[k] = kind === CLIFF ? height : 0;
   }
