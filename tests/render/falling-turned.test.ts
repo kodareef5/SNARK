@@ -43,6 +43,8 @@ function house(yaw: number) {
   const { pack, meshes } = grayPack();
   const scene = new Scene({ dims: w.dims, hf: w.hf, structs: w.structs }, w.reg, pack);
   scene.assets.tier = { ...tierOf("lowpoly"), split: 0 };
+  // Every chunk laid out in its first frame, however busy the machine: the budget is far.test.ts's.
+  scene.layOutMs = Infinity;
   const cam = new Camera();
   [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [128, 12, 150, Math.PI, -0.4];
   const falling = (scene.falling = new Falling(w.reg.halfY, () => 0));

@@ -39,6 +39,8 @@ function world(height: (x: number, z: number) => number, split = SPLIT) {
   const structs = new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
   const scene = new Scene({ dims, hf, structs }, reg, pack());
   scene.assets.tier = { ...tierOf("medium"), split };
+  // Every chunk laid out in its first frame, however busy the machine: the budget is far.test.ts's.
+  scene.layOutMs = Infinity;
   scene.viewHeight = H;
   const cam = new Camera();
   cam.aspect = W / H;

@@ -183,6 +183,9 @@ export function cityWorld(options: CityWorldOptions) {
   scene.assets.tier = { ...tierOf("medium"), ...o.tier };
   if (scene.city) scene.city.makeMs = Infinity;
   if (scene.blocks) scene.blocks.here = Infinity;
+  // Near meshes and base chunks made whole in their frame, however busy the machine: the budgets are far.test.ts's.
+  if (scene.near) scene.near.makeMs = Infinity;
+  scene.layOutMs = Infinity;
   const [W, H] = [o.width ?? 320, o.height ?? 180];
   scene.viewHeight = H;
   const cam = new Camera();
