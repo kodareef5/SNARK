@@ -172,7 +172,7 @@ export class Body {
     const b = this.belief, nav = b.nav;
     if (!nav.w) return yield* this.walkTo(target, reach, opts);
     const costs = opts.costs ?? WALK;
-    let replans = 0;
+    let replans = 0, swung = false;
     let why: Replan | null = null;
     while (true) {
       const goal = target();
@@ -187,6 +187,16 @@ export class Body {
         for (const a of [0, 1, 2, 3, 4, 5, 6, 7]) {
           const ring: Vec3 = [goal[0] + Math.cos((a * Math.PI) / 4) * (reach - 1), goal[1], goal[2] + Math.sin((a * Math.PI) / 4) * (reach - 1)];
           if ((r = nav.route(b.pos, ring, costs, opts.dangers?.() ?? []))) break;
+        }
+      }
+      // Shut in (a closed hut): no way out, or six plans that went nowhere. Swing the nearest door the tribe may use,
+      // once, and plan again.
+      if ((!r || replans === 6) && !swung) {
+        const door = b.find((t) => /^door_/.test(t.type) && t.disposition === "own" && b.distance(t.pos) < 6).sort((p, q) => b.distance(p.pos) - b.distance(q.pos))[0];
+        if (door) {
+          swung = true;
+          yield* this.perform({ control: "interact", target: door.id, verb: "open" }, `swing door ${door.id}`, 10_000);
+          continue;
         }
       }
       if (!r) {

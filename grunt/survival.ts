@@ -53,7 +53,10 @@ export function* forage(ctx: SkillContext): Run<SkillResult> {
     const gained = ctx.progress.gained as Record<string, number> | undefined;
     return b.vital("food") >= FED || (gained?.berry ?? 0) + (gained?.berries ?? 0) >= goal;
   };
-  return yield* harvest(ctx, { kind: "bush", radius: 80, until: { berry: goal } }, enough);
+  // Two minutes at most: a survivor that cannot reach a bush must not hold the body for longer.
+  const start = b.now;
+  const r = yield* harvest(ctx, { kind: "bush", radius: 80, until: { berry: goal } }, () => enough() || b.now - start > 120_000);
+  return b.now - start > 120_000 && !enough() ? { status: "blocked", summary: "I could not reach berries in two minutes", data: { reason: "reach" } } : r;
 }
 
 function nearestWater(b: Belief, tried: Vec3[]): Vec3 | null {

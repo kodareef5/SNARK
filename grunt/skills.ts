@@ -166,7 +166,23 @@ function pilotable(b: Belief, ride: Remembered): boolean {
 
 function* pilot(ctx: SkillContext, target: string, destination: string | Vec3, reach: number): Run<SkillResult> {
   const to = typeof destination === "string" ? destination : [destination[0], destination[2]] as [number, number];
-  const outcome = yield* ctx.body.perform({ control: "assist", kind: "pilot", target, destination: to, within: reach }, "pilot to destination", 310_000);
+  const b = ctx.belief;
+  const at = () => (typeof destination === "string" ? b.things.get(destination)?.pos : destination);
+  // The assist does not always say it arrived: end it when the survivor has been within reach and still for 5 s.
+  let still = { pos: b.pos, since: b.now };
+  const settled = () => {
+    if (Math.hypot(b.pos[0] - still.pos[0], b.pos[1] - still.pos[1], b.pos[2] - still.pos[2]) > 0.5) still = { pos: b.pos, since: b.now };
+    const p = at();
+    return !!p && Math.hypot(p[0] - b.pos[0], p[2] - b.pos[2]) <= reach && b.now - still.since > 5000;
+  };
+  const request = ctx.body.act([{ control: "assist", kind: "pilot", target, destination: to, within: reach }], "pilot to destination");
+  try {
+    yield { until: () => request.state.done || settled(), ms: 310_000 };
+  } finally {
+    if (!request.state.done) ctx.body.stop("pilot to destination");
+  }
+  if (!request.state.done && settled()) return { status: "done", summary: "arrived" };
+  const outcome = request.state.outcomes[0];
   if (outcome?.status === "completed" && outcome.detail?.result === "arrived") return { status: "done", summary: "arrived" };
   const reason = outcome?.status === "interrupted" ? "interrupted" : outcome?.detail?.result ?? outcome?.code ?? "blocked";
   return { status: "blocked", summary: String(outcome?.detail?.reason ?? `travel ${reason}`), data: { reason } };
