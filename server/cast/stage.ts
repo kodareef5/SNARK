@@ -2825,7 +2825,8 @@ export class CastStage implements Stage {
       }
     }
     if (door && this.exposed(b, door) > 0) return this.blockedTrip(b);
-    if (door && at && Math.hypot(door.x - at.x, door.z - at.z) < 2.5) {
+    // The seat takes a body within 2 m of its door (server/urban.ts); nearer than that, so a walk that stops short goes on.
+    if (door && at && Math.hypot(door.x - at.x, door.z - at.z) < 1.8) {
       if (!this.vehicleLeg(b, at, door)) return this.blockedTrip(b);
       b.boarding = this.bodies.board(b.pid, b.car, seat);
       return;
