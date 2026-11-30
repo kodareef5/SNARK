@@ -150,7 +150,8 @@ export class Body {
           }
           side = -side;
           const away = this.belief.self!.yaw + side * (0.9 + stuck * 0.2);
-          this.act([{ control: "look", yaw: wrap(away), pitch: 0 }, { control: "move", forward: 1, strafe: 0, duration_ms: 700 }], "unstuck");
+          // From the second try, jump as well: a ledge or a pit's edge is climbed that way.
+          this.act([{ control: "look", yaw: wrap(away), pitch: 0 }, { control: "move", forward: 1, strafe: 0, duration_ms: 700 }, ...(stuck >= 2 ? [{ control: "jump" as const }] : [])], "unstuck");
           yield { ms: 800 };
         } else stuck = Math.max(0, stuck - 1);
         last = b.pos;
