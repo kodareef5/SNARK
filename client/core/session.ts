@@ -86,6 +86,7 @@ import {
   OWN_OPEN,
   MAX_OPEN_NAME_BYTES,
   OPEN_TAKE_ONLY,
+  OPEN_SOURCE_KIND,
   OWN_STATION,
   OWN_PROGRESSION,
   OWN_XP,
@@ -788,7 +789,7 @@ export class ClientSession {
   /** What the server tells of the creature the survivor looks at (OWN_OVERHEAD), or null. Shares are 0 to 1, or -1 where it tells nothing. */
   looked: { id: number; health: number; food: number; torpor: number; taming: number; te: number; mating: number; tribe: string } | null = null;
   inventory: Inventory | null = null;
-  open: { name: string; inventory: Inventory; takeOnly: boolean } | null = null;
+  open: { name: string; inventory: Inventory; takeOnly: boolean; kind?: number } | null = null;
   /** The tames kept in the soul balls of the own inventory and of the open box, by slot (OWN_KEPT). */
   readonly kept: [Map<number, Kept>, Map<number, Kept>] = [new Map(), new Map()];
   /**
@@ -2314,7 +2315,8 @@ export class ClientSession {
           const cap = r.varint();
           const name = r.string(MAX_OPEN_NAME_BYTES);
           const flags = r.u8();
-          if (!r.overflow) s.open = { name, inventory: new Inventory(cap), takeOnly: (flags & OPEN_TAKE_ONLY) !== 0 };
+          const kind = flags & OPEN_SOURCE_KIND ? r.u16() : undefined;
+          if (!r.overflow) s.open = { name, inventory: new Inventory(cap), takeOnly: (flags & OPEN_TAKE_ONLY) !== 0, kind };
         }
       },
     });

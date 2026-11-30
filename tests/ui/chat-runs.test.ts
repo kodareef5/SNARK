@@ -97,3 +97,16 @@ test("a notice and the message of the day still arrive as plain text", () => {
   chat.absorb(ada);
   expect(rows(chat).every((n) => n.runs === null)).toBe(true);
 });
+
+
+test("The open radio keeps long history on one page with recent messages first", () => {
+  const chat = new ChatState(), f = new UiFrame();
+  for (let i = 0; i < 48; i++) chat.print(TEXT_LOCAL, "Message " + i, i);
+  chat.begin(TEXT_LOCAL, null);
+  f.begin(16 / 9);
+  chat.build(f, 10, 350, 500);
+  expect(f.panelPage?.id).toBe("chat");
+  expect(f.panelPage!.bottom).toBeGreaterThan(f.height);
+  const messages = f.nodes.slice(0, f.count).filter(n => n.text.startsWith("[Local]"));
+  expect(messages.map(n => n.text)).toEqual(Array.from({ length: 48 }, (_, n) => "[Local] Message " + (47 - n)));
+});

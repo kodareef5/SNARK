@@ -1,4 +1,4 @@
-// Every button sends a command, and every number shown is the server's. A list longer than the panel is paged.
+// Every button sends a command, and every number shown is the server's. The whole card scrolls above the belt.
 
 import type { EngramDef, ItemDef, SpeciesDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
@@ -8,10 +8,11 @@ import { levelFraction, levelTable, xpText } from "../hud/level.ts";
 import type { ClientSession } from "../session.ts";
 import { TAB_ENGRAMS, TAB_STATS, characterDock } from "./bag-dock.ts";
 import { itemLabel } from "./item-words.ts";
-import { K_BAR, K_BUTTON, K_PANEL, fitText, lineHeight, type UiFrame } from "./nodes.ts";
+import { K_BAR, K_PANEL, fitText, type UiFrame } from "./nodes.ts";
+import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { CHARACTER_PARTS } from "./character-parts.ts";
 import { PART_KEYS, PartKeys, partOf, type Screen, type ScreenCtx, type ScreenPart } from "./screen.ts";
-import { S_BUTTON, S_LABEL, S_OXYGEN, S_PANEL, S_TITLE } from "./style.ts";
+import { S_LABEL, S_OXYGEN, S_PANEL, S_TITLE } from "./style.ts";
 
 export const KEY_CHAR_PANEL = 1100;
 export const KEY_CHAR_TITLE = 1101;
@@ -40,10 +41,8 @@ export const KEY_CHAR_PARTS = 900000;
 const MAX_PARTS = 64;
 export { TAB_STATS, TAB_ENGRAMS, TAB_MAKE } from "./bag-dock.ts";
 const TABS: readonly string[] = ["Stats", "Engrams", "Make"];
-const ROW = 22;
-const PAD = 12;
-const BUTTON = 58;
-const CHOSEN = 0x3f6ea8;
+const TITLES = ["Survivor stats", "Engrams", "Hand crafting"];
+const ROUTES = ["stats", "engrams", "hand-crafting"];
 
 /** Content indices, in content order. */
 function ofType(reg: Registry, type: string): number[] {
@@ -72,7 +71,7 @@ export class CharacterScreen implements Screen {
   readonly group = "bag";
   readonly hotkey = "KeyP";
   readonly dock = characterDock;
-  readonly bands = [{ from: KEY_CHAR_PANEL, count: KEY_CHAR_XP + 1 - KEY_CHAR_PANEL }, { from: KEY_CHAR_ENGRAM, count: 4 * LIST_KEYS }, { from: KEY_CHAR_PARTS, count: MAX_PARTS * PART_KEYS }];
+  readonly bands = [{ from: KEY_CHAR_PANEL, count: KEY_CHAR_XP + 4 - KEY_CHAR_PANEL }, { from: KEY_CHAR_ENGRAM, count: 4 * LIST_KEYS }, { from: KEY_CHAR_PARTS, count: MAX_PARTS * PART_KEYS }, { from: 11000000+KEY_CHAR_STAT, count: KEY_CHAR_RECIPE+LIST_KEYS-KEY_CHAR_STAT }];
   /** Its tabs after its own, from other files (character-parts.ts). */
   readonly parts: ScreenPart[] = [...CHARACTER_PARTS];
   private readonly partKeys = new PartKeys();
@@ -132,46 +131,44 @@ export class CharacterScreen implements Screen {
   draw(f: UiFrame, session: ClientSession, reg: Registry, c: ScreenCtx | null = null): void {
     const p = session.progress;
     const species = reg.defs[session.ownKind] as SpeciesDef | null;
-    const w = Math.min(f.width - 16, 500);
-    const h = Math.min(f.height - 16, 560);
-    const titleH = lineHeight(S_TITLE);
-    const lh = lineHeight(S_LABEL);
-    const x = Math.round((f.width - w) / 2);
-    const y0 = Math.round((f.height - h) / 2);
-    const inner = w - PAD * 2;
-    f.add(KEY_CHAR_PANEL, K_PANEL, x, y0, w, h, S_PANEL);
-    // The next level's threshold may have a fraction: rounded up, so it never reads as reached before it is.
+    const start = f.count;
+    const {x, y: top, w, u} = panelBox(f, 570, false, f.height * f.unit < 560 ? 12 : 60);
+    const pad = 18 * u, inner = w - 2 * pad;
+    const header = 154 * u;
+    const pageTitle = TITLES[this.tab] ?? this.parts[this.tab - TABS.length]?.label ?? "Survivor";
+    const id = ROUTES[this.tab] ?? "character-" + this.tab;
+    panelField(f, KEY_CHAR_PANEL, x, top, w, header, true);
+    panelWords(f, KEY_CHAR_XP + 1, x + pad, top + 10*u, inner, pageTitle, "title");
     const table = levelTable(reg), next = table?.[p.level];
     const title = next === undefined ? `Level ${p.level} · ${xpText(p.xp)} xp` : `Level ${p.level} · ${xpText(p.xp)} / ${xpText(Math.ceil(next))} xp`;
-    f.text(KEY_CHAR_TITLE, x + PAD, y0 + PAD, inner, S_TITLE, fitText(title, inner, S_TITLE));
-    let y = y0 + PAD + titleH;
-    f.add(KEY_CHAR_XP, K_BAR, x + PAD, y + 1, inner, 4, S_OXYGEN).value = levelFraction(table, p.level, p.xp);
-    y += 8;
-    f.text(KEY_CHAR_POINTS, x + PAD, y, inner, S_LABEL, `${p.statPoints} stat points  ${p.engramPoints} engram points`);
-    y += lh;
+    panelWords(f, KEY_CHAR_TITLE, x + pad, top + 50*u, inner, fitText(title, inner, S_TITLE));
+    f.add(KEY_CHAR_XP, K_BAR, x + pad, top + 75*u, inner, 3*u, S_OXYGEN).value = levelFraction(table, p.level, p.xp);
+    const parts = Math.min(this.parts.length, MAX_PARTS), tabs = TABS.length + parts;
+    const tw = (inner - (tabs - 1) * 4*u) / tabs;
+    for (let i = 0; i < tabs; i++) {
+      const label = TABS[i] ?? this.parts[i - TABS.length]!.label;
+      panelButton(f, i < TABS.length ? KEY_CHAR_TAB+i : KEY_CHAR_PARTS+(i-TABS.length)*PART_KEYS,
+        x + pad + i*(tw+4*u), top + 92*u, tw, 44*u, label, true, this.tab === i);
+    }
+    const body = panelField(f, KEY_CHAR_XP+2, x, top + header, w, 1);
+    let y = top + header + 12*u;
+    panelWords(f, KEY_CHAR_POINTS, x + pad, y, inner, `${p.statPoints} stat points  ${p.engramPoints} engram points`);
     const job = p.jobs[0];
     const making = job ? `making ${itemLabel(reg, job.item)} (${p.jobs.reduce((n, j) => n + j.left, 0)} to go)` : "nothing being made";
-    f.text(KEY_CHAR_JOBS, x + PAD, y, inner, S_LABEL, fitText(making, inner, S_LABEL));
-    y += lh + 6;
-    const parts = Math.min(this.parts.length, MAX_PARTS), tabs = TABS.length + parts;
-    const tabW = (inner - (tabs - 1) * 4) / tabs;
-    for (let i = 0; i < tabs; i++) {
-      const b = f.add(i < TABS.length ? KEY_CHAR_TAB + i : KEY_CHAR_PARTS + (i - TABS.length) * PART_KEYS, K_BUTTON, x + PAD + i * (tabW + 4), y, tabW, ROW + 2, S_BUTTON);
-      b.text = fitText(i < TABS.length ? TABS[i]! : this.parts[i - TABS.length]!.label, tabW - 8, S_BUTTON);
-      b.interactive = true;
-      if (i === this.tab) b.tint = CHOSEN;
-    }
-    y += ROW + 10;
+    panelWords(f, KEY_CHAR_JOBS, x + pad, y + 25*u, inner, fitText(making, inner, S_LABEL), "muted");
+    y += 57*u;
     if (this.tab >= TABS.length) {
-      // A part has the room under the tabs, with no pages of the screen's own.
       const index = this.tab - TABS.length, part = this.parts[index];
       this.pages = 1;
-      if (!part || !c || index >= MAX_PARTS) return;
-      this.partKeys.base = KEY_CHAR_PARTS + index * PART_KEYS;
-      part.build(f, { x: x + PAD, y, w: inner, h: y0 + h - PAD - y }, this.partKeys, c);
+      if (part && c && index < MAX_PARTS) {
+        this.partKeys.base = KEY_CHAR_PARTS + index * PART_KEYS;
+        part.build(f, { x: x + pad, y, w: inner, h: Math.max(320*u, f.height-y) }, this.partKeys, c);
+        for (let i=start; i<f.count; i++) y=Math.max(y,f.nodes[i]!.y+f.nodes[i]!.h);
+      }
+      body.h = y - body.y + pad;
+      finishPanel(f,id,pageTitle,start,body.y+body.h,c?.inputDevice===2);
       return;
     }
-
     // `button` is "" for a row without one. A row of the Engrams and Make tabs has the picture of what it makes at its left,
     // where there is one.
     const rows: { key: number; text: string; button: string; picture?: { key: number; owner: string } }[] = [];
@@ -197,31 +194,28 @@ export class CharacterScreen implements Screen {
         rows.push({ key: KEY_CHAR_RECIPE + n * 2, text: `${def.label ?? itemLabel(reg, k)}: ${needs}`, button: "make", picture: { key: KEY_CHAR_RECIPE_PICTURE + n, owner: def.id } });
       });
     }
-    const perPage = Math.max(1, Math.floor((y0 + h - PAD - ROW - 6 - y) / ROW));
-    this.pages = Math.max(1, Math.ceil(rows.length / perPage));
-    if (this.page >= this.pages) this.page = this.pages - 1;
-    for (const row of rows.slice(this.page * perPage, (this.page + 1) * perPage)) {
-      // Rows keep one edge whether or not each has a picture, where any may.
-      const indent = row.picture && f.icons ? ROW : 0;
-      if (row.picture) f.picture(row.picture.key, x + PAD, y, ROW - 2, ROW - 2, S_LABEL, row.picture.owner);
-      f.text(row.key, x + PAD + indent, y + 2, inner - BUTTON - 8 - indent, S_LABEL, fitText(row.text, inner - BUTTON - 8 - indent, S_LABEL));
-      if (row.button !== "") {
-        const b = f.add(row.key + 1, K_BUTTON, x + w - PAD - BUTTON, y + 1, BUTTON, ROW - 3, S_BUTTON);
-        b.text = row.button;
-        b.interactive = true;
-      }
-      y += ROW;
+    this.pages = 1;
+    this.page = 0;
+    const pitch = 54*u, pictureSize = 40*u, buttonWidth = 64*u;
+    for (const row of rows) {
+      const indent = row.picture && f.icons ? 50*u : 0;
+      const buttonSpace = row.button ? buttonWidth + 8*u : 0;
+      const width = inner - indent - buttonSpace - 14*u;
+      const back = f.add(11000000 + row.key, K_PANEL, x + pad, y, inner, pitch-3*u, S_PANEL);
+      back.panelClass = "panel-slot";
+      if (row.picture) f.picture(row.picture.key, x + pad + 5*u, y + 5*u, pictureSize, pictureSize, S_LABEL, row.picture.owner);
+      const line = panelWords(f, row.key, x + pad + indent + 7*u, y + 14*u, width, row.text);
+      line.label = row.text;
+      line.panelClass += " panel-ellipsis";
+      if (row.button) panelButton(f, row.key+1, x+w-pad-buttonWidth-3*u, y+3*u, buttonWidth, 44*u, row.button);
+      y += pitch;
     }
-    if (this.pages > 1) {
-      const py = y0 + h - PAD - ROW;
-      const prev = f.add(KEY_CHAR_PAGE, K_BUTTON, x + PAD, py, BUTTON, ROW, S_BUTTON);
-      prev.text = "<";
-      prev.interactive = true;
-      const next = f.add(KEY_CHAR_PAGE + 1, K_BUTTON, x + w - PAD - BUTTON, py, BUTTON, ROW, S_BUTTON);
-      next.text = ">";
-      next.interactive = true;
-      f.text(KEY_CHAR_PAGE + 2, x + PAD + BUTTON + 8, py + 3, inner - BUTTON * 2 - 16, S_LABEL, `page ${this.page + 1} of ${this.pages}`);
+    if (!rows.length) {
+      panelWords(f, KEY_CHAR_XP+3, x+pad, y, inner, this.tab === 2 ? "Learn a hand-crafting engram to see its recipe." : "No entries available.", "muted");
+      y += 40*u;
     }
+    body.h = y - body.y + pad;
+    finishPanel(f, id, pageTitle, start, body.y+body.h, c?.inputDevice===2);
   }
 
   /** Returns true if the key was one of this screen's buttons. */

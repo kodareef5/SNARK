@@ -1,3 +1,4 @@
+import { finishPanel, panelBox, panelField } from "./panel-layout.ts";
 // Edits a look (shared/anim/look.ts). The app draws it on a body at the spawn point from `look` and `turn`.
 // Nothing is sent until "Create", which sends the look to the server once. Offered a remake (OWN_REMAKE), it opens on the
 // survivor's own look, its hair as grown, and sends the remake or keeps the survivor as it is.
@@ -15,9 +16,11 @@ import { bakeHair } from "../../../shared/people/hair.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BUTTON, K_PANEL, lineHeight, type UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { S_BUTTON, S_LABEL, S_MARK_SELF, S_PANEL, S_SWATCH, S_TITLE } from "./style.ts";
+import { S_BUTTON, S_LABEL, S_MARK_SELF, S_SWATCH, S_TITLE } from "./style.ts";
 import { slider } from "./slider.ts";
 
+/** Part of a portrait window reserved for the body or face above the card. */
+export const CREATOR_PREVIEW_SHARE = .43;
 export const KEY_CREATOR_PANEL = 3000;
 export const KEY_CREATOR_TITLE = 3001;
 /** Three keys, one per tab: look, body, face. */
@@ -54,7 +57,7 @@ export const KEY_CREATOR_FACE_RESET = 3451;
 const KEY_CREATOR_END = KEY_CREATOR_FACE_RESET + 1;
 
 const PAD = 12;
-const ROW = 24;
+const ROW = 32;
 /** One press of a region's button moves it this far, on a scale of -1 to 1. */
 const STEP = 0.1;
 /** A twelfth of a turn per press. */
@@ -75,7 +78,7 @@ export class CreatorScreen implements Screen {
   readonly layer = "modal";
   /** A press on it makes no click: it is the whole interface, turned and dragged. */
   readonly quiet = true;
-  readonly bands = [{ from: KEY_CREATOR_PANEL, count: KEY_CREATOR_END - KEY_CREATOR_PANEL }];
+  readonly bands = [{ from: KEY_CREATOR_PANEL, count: KEY_CREATOR_END + 2 - KEY_CREATOR_PANEL }];
   readonly look = defaultLook();
   tab = TAB_LOOK;
   /** Whether the face tab is open, which frames the head. */
@@ -119,13 +122,13 @@ export class CreatorScreen implements Screen {
 
   draw(f: UiFrame, palette: Uint8Array | null, name: string): void {
     const look = this.look;
-    const w = Math.min(380, f.width - 16);
-    const x = f.width - w - 8;
-    const y0 = 8;
-    const h = f.height - 16;
+    const start = f.count;
+    const top = f.width <= f.height ? (f.height - f.top - f.bottom) * f.unit * CREATOR_PREVIEW_SHARE : 24;
+    const {x, y: y0, w} = panelBox(f, 425, false, top);
     const inner = w - PAD * 2;
     const lh = lineHeight(S_LABEL);
-    f.add(KEY_CREATOR_PANEL, K_PANEL, x, y0, w, h, S_PANEL);
+    const header = panelField(f,KEY_CREATOR_PANEL,x,y0,w,76,true);
+    const body = panelField(f,KEY_CREATOR_END+1,x,y0+76,w,0);
     f.text(KEY_CREATOR_TITLE, x + PAD, y0 + PAD, inner, S_TITLE, `${this.remaking ? "Remake" : "New survivor"}: ${name}`.slice(0, Math.floor(inner / (18 * 0.6))));
     let y = y0 + PAD + lineHeight(S_TITLE) + 6;
     const button = (key: number, bx: number, bw: number, text: string, chosen = false, bh = ROW): void => {
@@ -141,6 +144,9 @@ export class CreatorScreen implements Screen {
       y += ROW + 6;
     };
     across(KEY_CREATOR_TAB, ["Look", "Body", "Face"], this.tab);
+    header.h=y-y0;
+    body.y=y;
+    y+=10;
     let label = 0;
     const section = (text: string): void => {
       f.text(KEY_CREATOR_LABEL + label++, x + PAD, y, inner, S_LABEL, text);
@@ -204,7 +210,7 @@ export class CreatorScreen implements Screen {
       section("Beard");
       across(KEY_CREATOR_BEARD, BEARD_STYLES.map((s) => s.label), look[LOOK_BEARD]!);
     } else if (this.tab === TAB_BODY) {
-      const rowH = Math.min(ROW, Math.floor((y0 + h - y - 96) / REGION_COUNT));
+      const rowH = 36;
       sliders(KEY_CREATOR_REGION, REGIONS.map((r) => r.label), REGIONS.map((_, r) => regionOf(look, r)), 92, rowH);
     } else {
       // Thirty-two rows do not fit at a readable size, so the face is paged by group.
@@ -222,7 +228,7 @@ export class CreatorScreen implements Screen {
       button(KEY_CREATOR_FACE_RESET, x + PAD + half + 4, half, "Reset face");
     }
 
-    y = y0 + h - PAD - 34 - 6 - ROW - (this.refused ? lh + 4 : 0);
+    y += this.tab === TAB_FACE ? ROW + 18 : 18;
     if (this.refused) {
       f.text(KEY_CREATOR_NOTE, x + PAD, y, inner, S_LABEL, "The server would not make it. Try again.");
       y += lh + 4;
@@ -237,12 +243,14 @@ export class CreatorScreen implements Screen {
     const create = f.add(KEY_CREATOR_CREATE, K_BUTTON, x + PAD, y, inner - (keep > 0 ? keep + 4 : 0), 34, S_BUTTON);
     create.text = this.remaking ? "Remake survivor" : "Create survivor";
     create.interactive = true;
-    create.tint = 0x2f7a46;
+    create.panelClass = "instrument-key instrument-chosen";
     if (keep > 0) {
       const as = f.add(KEY_CREATOR_KEEP, K_BUTTON, x + PAD + inner - keep, y, keep, 34, S_BUTTON);
       as.text = "Keep as is";
       as.interactive = true;
     }
+    body.h=y+34+PAD-body.y;
+    finishPanel(f,["creator-look","creator-body","creator-face"][this.tab]!, "Survivor appearance", start,body.y+body.h,false);
   }
 
   /** Sets `refused` from the answer to the "Create" command. Other results are ignored. */

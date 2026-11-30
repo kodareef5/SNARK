@@ -61,6 +61,17 @@ export class TakeAll {
     this.update(session);
   }
 
+  /** A single stack shares the same reservations and server acknowledgements as Take all. */
+  one(session: ClientSession, slot: number): void {
+    const box = session.open;
+    if (!box || slot < 0 || slot >= box.inventory.cap || !box.inventory.item[slot]) return;
+    if (box !== this.box) this.stop();
+    this.box = box;
+    for (const pending of this.asked.values()) if (pending.slot === slot) return;
+    if (!this.todo.includes(slot)) this.todo.push(slot);
+    this.update(session);
+  }
+
   stop(): void {
     this.todo = [];
     this.asked.clear();

@@ -7,7 +7,7 @@ import { PanelWaiting } from "../../client/core/device-panel-load.ts";
 import { useWord } from "../../client/core/prompts.ts";
 import { ownKinds } from "../../client/core/readers.ts";
 import type { ClientSession } from "../../client/core/session.ts";
-import { DevicePanel, KEY_DEVICE_MORE, KEY_DEVICE_ROWS } from "../../client/core/ui/device-panel.ts";
+import { DevicePanel, KEY_DEVICE_ROWS } from "../../client/core/ui/device-panel.ts";
 import { K_BUTTON, K_INPUT, UiFrame, baseKey, type UiNode } from "../../client/core/ui/nodes.ts";
 import type { ScreenCtx } from "../../client/core/ui/screen.ts";
 import { KEY_PIN_BUTTON, KEY_STRUCT_BUTTON, StructMenu, actionsOf } from "../../client/core/ui/structure.ts";
@@ -185,15 +185,15 @@ test("Escape shuts the panel and tells the server", () => {
   expect(sent).toEqual([{ ref: REF, action: DEVICE_CLOSE, arg: 0, text: "" }]);
 });
 
-test("a panel too long for the screen turns its pages", () => {
+test("the whole device scrolls and its last row keeps its server action", () => {
   const rows = Array.from({ length: 24 }, (_, i) => ({ type: ROW_BUTTON, action: i, label: `Button ${i}`, arg: i, off: false }) as const);
-  const { draw, panel, ctx, f } = opened({ ...PANEL, rows });
-  const first = draw();
-  expect(first.some((n) => n.text === "Button 0")).toBe(true);
-  expect(first.some((n) => n.text === "Button 23")).toBe(false);
-  for (const n of first) expect(n.y + n.h, n.text).toBeLessThanOrEqual(f.height);
-  panel.pointer(0, KEY_DEVICE_MORE, 0, 0, 0, ctx);
-  expect(draw().some((n) => n.text === "Button 0")).toBe(false);
+  const { draw, panel, ctx, f, sent } = opened({ ...PANEL, rows });
+  const nodes = draw();
+  const last = node(nodes,"Button 23");
+  expect(f.panelPage!.bottom).toBeGreaterThan(f.height);
+  expect(node(nodes,"Button 0").y).toBeLessThan(last.y);
+  panel.pointer(0,last.key,0,0,0,ctx);
+  expect(sent.at(-1)?.action).toBe(23);
 });
 
 test("a refused press says why on the panel", () => {

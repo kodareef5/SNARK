@@ -25,7 +25,7 @@ export const INPUT_SETTINGS: ScreenPart = {
   build(f: UiFrame, at: PartBox, k: PartKeys, c: ScreenCtx): void {
     const s = c.settings, { perPage } = rowPages(ROWS, at, 8);
     drawRows(f, s, ROWS, at, s.page, perPage, c.focus, keysOf(k));
-    f.text(k.key(NOTE), at.x, at.y + 80, at.w, S_MENU_NOTE, fitText("Select and drag a slider. Arrow keys make precise adjustments.", at.w, S_MENU_NOTE));
+    f.text(k.key(NOTE), at.x, at.y + ROWS.length * 52 + 6, at.w, S_MENU_NOTE, fitText("Select and drag a slider. Arrow keys make precise adjustments.", at.w, S_MENU_NOTE));
   },
   pointer(kind: number, local: number, _x: number, _y: number, button: number, c: ScreenCtx): boolean {
     return kind === 0 && button === 0 && local < SLIDERS && pressRow(local, c.settings);

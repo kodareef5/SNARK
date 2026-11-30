@@ -9,10 +9,10 @@ import { FALL_MOST, Support } from "../../../shared/world/support.ts";
 import { NO_PIN, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_REST, STRUCT_SIT, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf, STRUCT_DOG_HOME } from "../../../shared/world/upkeep.ts";
 import { fitBytes } from "./tame.ts";
 import type { ClientSession } from "../session.ts";
-import { K_BAR, K_BUTTON, K_INPUT, K_PANEL, fitText, lineHeight, textWidth, type UiFrame } from "./nodes.ts";
+import { K_BAR, K_INPUT, fitText, textWidth, type UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { glass } from "./skin.ts";
-import { S_BUTTON, S_HEALTH, S_INPUT, S_LABEL, S_MENU_HEADING, S_MENU_WARN, S_PANEL, S_STAMINA, S_TITLE } from "./style.ts";
+import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
+import { S_HEALTH, S_INPUT, S_LABEL, S_MENU_WARN, S_STAMINA } from "./style.ts";
 
 export const KEY_STRUCT_PANEL = 2400;
 export const KEY_STRUCT_TITLE = 2401;
@@ -32,6 +32,8 @@ export const KEY_PIN_BUTTON = 2440;
 export const KEY_PIN_CLEAR = 2450;
 /** The field a bed's name is typed in, on the PIN panel's place. */
 export const KEY_STRUCT_NAME_INPUT = 2451;
+export const KEY_STRUCT_BACK = 2452;
+const BACK = KEY_STRUCT_BACK, SAVE = 2453, BODY = 2454, CAPTION = 2455;
 
 /** The list's own last line while a piece is in hand and one was just set down: it takes that one back. No command has this number. */
 export const STRUCT_UNDO = 255;
@@ -109,7 +111,7 @@ function listed(reg: Registry, lead: string, width: number): string {
 export class StructMenu implements Screen {
   readonly name = "structure";
   readonly layer = "modal";
-  readonly bands = [{ from: KEY_STRUCT_PANEL, count: KEY_STRUCT_NAME_INPUT + 1 - KEY_STRUCT_PANEL }];
+  readonly bands = [{ from: KEY_STRUCT_PANEL, count: CAPTION + 1 - KEY_STRUCT_PANEL }];
   open = false;
   /** Structure ref of the piece: chunk * 65536 + slot. */
   ref = -1;
@@ -288,6 +290,12 @@ export class StructMenu implements Screen {
 
   click(key: number, session: ClientSession): boolean {
     if (!this.open) return false;
+    if (key === BACK) {
+      if (this.pad && this.pad !== STRUCT_USE) this.pad=0;
+      else this.close();
+      return true;
+    }
+    if (key === SAVE && this.naming) { this.send(session,this.ref,STRUCT_NAME); this.close(); return true; }
     if (this.pad !== 0) {
       if (key === KEY_PIN_CLEAR && this.pad === STRUCT_PIN) {
         // NO_PIN removes the piece's PIN.
@@ -363,52 +371,40 @@ export class StructMenu implements Screen {
     const kind = t.kind[slot]!;
     const hp = t.hp[slot]!;
     const max = reg.maxHp[kind]!;
-    const pad = 12, gap = 8;
-    const left = f.left + pad, right = f.width - f.right - pad;
-    // The touch close control sits above the panel.
-    const top = f.top + (touch ? 60 : pad), bottom = f.height - f.bottom - pad;
-    const rowH = touch ? Math.max(44, Math.ceil(44 / f.unit)) : 34;
-    const labelH = lineHeight(S_LABEL);
-    const name = structName(reg, kind);
-    const panel = (key: number, w: number, h: number, beside = false): [number, number] => {
-      const side = f.width / 2 + 38;
-      beside &&= side >= left && side + w <= right;
-      const x = Math.floor(beside ? side : (left + right - w) / 2);
-      let y = Math.floor((top + bottom - h) / 2);
-      if (beside) y = Math.floor(Math.max(top, Math.min(bottom - h, f.height / 2 - 48)));
-      if (this.pad === STRUCT_NAME && touch) y = Math.ceil(top);
-      f.add(key, K_PANEL, x, y, w, h, S_PANEL);
-      glass(f, key, x, y, w, h);
-      return [x + pad, y + pad];
+    const start=f.count, compact=f.width*f.unit<590;
+    const {x:x0,y:y0,w,u}=panelBox(f,this.pad ? 415 : 530,false,f.height*f.unit<520?12:Math.min(148,f.height*f.unit*.17));
+    const pad=16*u,gap=7*u,x=x0+pad,inner=w-2*pad,rowH=44*u;
+    const name=structName(reg,kind);
+    const profile=this.pad===STRUCT_NAME ? "structure-name" : this.pad === STRUCT_PIN ? "set-pin" : this.pad ? "enter-pin" : "structure";
+    const button=(key:number,xx:number,yy:number,ww:number,text:string)=>panelButton(f,key,xx,yy,ww,rowH,text,true,focus===key);
+    const header=(key:number,titleKey:number,title:string,category:string) => {
+      panelField(f,key,x0,y0,w,76*u,true);
+      panelWords(f,CAPTION,x,y0+7*u,inner-50*u,category,"muted");
+      panelWords(f,titleKey,x,y0+29*u,inner-51*u,title,"title");
+      const back=button(BACK,x0+w-pad-43*u,y0+10*u,44*u,this.pad?"‹":"×");
+      back.label=this.pad && this.pad!==STRUCT_USE ? "Back to structure" : "Close";back.panelClass="panel-close";
     };
-    const button = (key: number, x: number, y: number, w: number, label: string) => {
-      const b = f.add(key, K_BUTTON, x, y, w, rowH, S_BUTTON);
-      b.text = fitText(label, w - 8, S_BUTTON);
-      b.label = label;
-      b.interactive = true;
-      if (focus === key) b.tint = 0x2d5672;
-      return b;
+    const finish=(bottom:number)=>{
+      finishPanel(f,profile,name,start,bottom,touch);
+      f.panelPage!.hasClose=true;
     };
-    if (this.pad !== 0) {
-      const w = Math.min(right - left, 360), inner = w - pad * 2;
-      const titleH = lineHeight(S_TITLE), header = titleH + labelH + gap;
-      const naming = this.pad === STRUCT_NAME, setting = this.pad === STRUCT_PIN;
-      const rows = naming ? 1 : setting ? 3 : 2;
-      const h = pad * 2 + header + rows * rowH + (rows - 1) * gap;
-      const [x, y] = panel(KEY_PIN_PANEL, w, h);
-      const title = naming ? `Name the ${name}` : setting ? "Give it a PIN" : "It wants its PIN";
-      const detail = naming ? "Its tribe sees it by this name. Enter to keep it." : `${name}:  ${"*".repeat(this.digits.length)}${"_".repeat(4 - this.digits.length)}`;
-      f.text(KEY_PIN_TITLE, x, y, inner, S_TITLE, fitText(title, inner, S_TITLE));
-      f.text(KEY_PIN_DIGITS, x, y + titleH, inner, S_LABEL, fitText(detail, inner, S_LABEL));
-      if (naming) {
-        const field = f.add(KEY_STRUCT_NAME_INPUT, K_INPUT, x, y + header, inner, rowH, S_INPUT);
-        field.text = this.typed;
-        field.interactive = field.focus = true;
+    if (this.pad) {
+      const naming=this.naming,setting=this.pad===STRUCT_PIN;
+      header(KEY_PIN_PANEL,KEY_PIN_TITLE,naming?"Structure name":setting?"Set PIN":"Enter PIN",name);
+      const y=y0+76*u;
+      const bottom=y+(naming?144:setting?211:161)*u;
+      panelField(f,BODY,x0,y,w,bottom-y);
+      panelWords(f,KEY_PIN_DIGITS,x,y+10*u,inner,naming?"Name visible to your tribe":"●".repeat(this.digits.length)+"_".repeat(4-this.digits.length));
+      if(naming){
+        const field=f.add(KEY_STRUCT_NAME_INPUT,K_INPUT,x,y+38*u,inner,rowH,S_INPUT);
+        field.text=this.typed;field.label="Structure name";field.interactive=field.focus=true;field.panelClass="panel-search";
+        button(SAVE,x,y+87*u,inner,"Save name");
       } else {
-        const cell = Math.floor((inner - 4 * gap) / 5);
-        for (let d = 0; d < 10; d++) button(KEY_PIN_BUTTON + d, x + (d % 5) * (cell + gap), y + header + Math.floor(d / 5) * (rowH + gap), cell, String(d));
-        if (setting) button(KEY_PIN_CLEAR, x, y + header + 2 * (rowH + gap), inner, "No PIN");
+        const cell=(inner-4*gap)/5;
+        for(let d=0;d<10;d++) button(KEY_PIN_BUTTON+d,x+(d%5)*(cell+gap),y+38*u+Math.floor(d/5)*(rowH+gap),cell,String(d));
+        if(setting)button(KEY_PIN_CLEAR,x,y+38*u+2*(rowH+gap),inner,"Remove PIN");
       }
+      finish(bottom);
       return;
     }
     this.actions = actionsOf(reg, kind, session.hasCompanion && t.owner[slot] === session.tribe.team);
@@ -416,28 +412,24 @@ export class StructMenu implements Screen {
     // Taking away a piece of the tribe's own: what it holds up is counted, and the app shows those pieces.
     const mine = session.tribe.team !== 0 && t.owner[slot] === session.tribe.team;
     const falling = mine ? this.wouldFall(session, reg, this.ref) : (this.falling = 0);
-    const step = rowH + labelH + gap;
-    const titleH = lineHeight(S_MENU_HEADING);
-    const header = titleH + labelH + 17 + (falling > 0 ? lineHeight(S_MENU_WARN) : 0);
-    const rowsFit = Math.max(1, Math.floor((bottom - top - pad * 2 - header) / step));
-    const cols = Math.ceil(this.actions.length / rowsFit);
-    const w = Math.min(right - left, cols === 1 ? 360 : cols * 236);
-    const inner = w - pad * 2, cell = Math.floor((inner - (cols - 1) * gap) / cols);
-    const h = pad * 2 + header + Math.ceil(this.actions.length / cols) * step;
-    const [x, y] = panel(KEY_STRUCT_PANEL, w, h, !touch);
-    const item = reg.pieceItem[kind]!;
-    const picture = item !== 0 && f.picture(KEY_STRUCT_ART, x, y + 2, 54, 54, S_LABEL, reg.ids[item]!);
-    const inset = picture ? 64 : 0, titleW = inner - inset;
-    f.text(KEY_STRUCT_TITLE, x + inset, y, titleW, S_MENU_HEADING, fitText(name, titleW, S_MENU_HEADING));
+    const cols=compact?1:2,cell=(inner-(cols-1)*gap)/cols,step=rowH+26*u+gap;
+    header(KEY_STRUCT_PANEL,KEY_STRUCT_TITLE,name,"Structure actions");
+    const y=y0+76*u,titleH=0,labelH=21*u;
+    const contentY=y+16*u;
+    const inset=55*u,titleW=inner-inset;
+    const headerH=(falling?92:65)*u, bottom=y+headerH+Math.ceil(this.actions.length/cols)*step+10*u;
+    panelField(f,BODY,x0,y,w,bottom-y);
+    const item=reg.pieceItem[kind]!;
+    if(item) f.picture(KEY_STRUCT_ART,x,contentY-4*u,44*u,44*u,S_LABEL,"ui:inspect/"+reg.ids[item]);
     const slots = reg.structSlots[kind]!;
     const id = reg.ids[kind];
     const state = id === "core:phase_wall_open_tek" ? " · Open" : id === "core:phase_wall_tek" ? " · Closed"
       : reg.lights[kind] !== 0 ? reg.burning[kind] === 1 ? " · On" : " · Off" : slots > 0 ? ` · ${slots} slots` : "";
     const health = `Health ${Math.ceil(hp)} of ${max}${state}`;
-    f.text(KEY_STRUCT_HEALTH, x + inset, y + titleH, titleW, S_LABEL, fitText(health, titleW, S_LABEL));
-    const bar = f.add(KEY_STRUCT_BAR, K_BAR, x + inset, y + titleH + labelH + 3, titleW, 3, hp < max ? S_HEALTH : S_STAMINA);
+    f.text(KEY_STRUCT_HEALTH, x + inset, contentY + titleH, titleW, S_LABEL, fitText(health, titleW, S_LABEL));
+    const bar = f.add(KEY_STRUCT_BAR, K_BAR, x + inset, contentY + titleH + labelH + 3, titleW, 3, hp < max ? S_HEALTH : S_STAMINA);
     bar.value = max > 0 ? hp / max : 0;
-    if (falling > 0) f.text(KEY_STRUCT_FALLS, x, y + titleH + labelH + 11, inner, S_MENU_WARN, `${falling === FALL_MOST ? `${falling} or more` : falling} ${falling === 1 ? "piece" : "pieces"} would fall with it`);
+    if (falling > 0) f.text(KEY_STRUCT_FALLS, x, contentY + titleH + labelH + 11, inner, S_MENU_WARN, `${falling === FALL_MOST ? `${falling} or more` : falling} ${falling === 1 ? "piece" : "pieces"} would fall with it`);
     const said: Record<number, [string, string]> = {
       [STRUCT_PICKUP]: ["Take it back", hp < max ? "not while it is damaged" : ""],
       [STRUCT_REPAIR]: ["Mend it", repairCostOf(reg, kind, hp) ? listed(reg, "costs", cell - 8) : "it is whole"],
@@ -458,7 +450,7 @@ export class StructMenu implements Screen {
     };
     this.actions.forEach((action, i) => {
       const [label, detail] = said[action]!;
-      const bx = x + i % cols * (cell + gap), by = y + header + Math.floor(i / cols) * step;
+      const bx = x + i % cols * (cell + gap), by = y + headerH + Math.floor(i / cols) * step;
       const b = button(KEY_STRUCT_BUTTON + i, bx, by, cell, `${i + 1}  ${label}`);
       if (focus !== b.key && (action === STRUCT_TEK_DOOR || action === STRUCT_TEK_SOLID)) b.tint = 0x244c62;
       if (detail) {
@@ -466,5 +458,6 @@ export class StructMenu implements Screen {
         f.text(KEY_STRUCT_DETAIL + i, bx + 4, by + rowH + 2, cell - 8, S_LABEL, fitText(detail, cell - 8, S_LABEL)).alpha = .8;
       }
     });
+    finish(bottom);
   }
 }

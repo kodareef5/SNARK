@@ -360,6 +360,7 @@ export class Prompts implements FramePart {
       const tag = reg.holds[kind];
       if (tag != null && rayHit.t <= REACH && (holdIsVehicle(tag) ? s.searchWrecks : s.searchStreet)) {
         this.searchAimed = ref;
+        if (s.open || !f.ui.playingField) return "";
         // A dead boat keeps its word, so that it is still told from one that sails.
         const name = deadBoatWord(reg, kind) || holdWord(tag);
         // Under it, how a piece that breaks stands, where that says more than its name: a wreck's look, as it is salvaged.

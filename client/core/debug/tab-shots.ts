@@ -18,9 +18,11 @@ const GAP = 6;
 
 export class ShotsTab implements Tab {
   readonly name = "Shots";
+  readonly page = "debug-shots";
   /** The picture opened, by its time, or -1 for the grid; how far down the grid is scrolled, in rows. */
   private opened = -1;
-  private row = 0;
+  private returnTo = 0;
+  private readonly visible = new Map<number, number>();
   private readonly images = new Map<string, UiImage>();
   private readonly near: LagEvent[] = [];
 
@@ -46,16 +48,23 @@ export class ShotsTab implements Tab {
     if (opened >= 0) return this.layOpened(d, draw, shots, opened, x, y + 24, w, h - 24, nowMs);
     // The grid: newest first, as many across as keep a picture at least 150 wide.
     const across = Math.max(2, Math.floor((w + GAP) / (150 + GAP))), cw = (w - GAP * (across - 1)) / across, ch = Math.round(cw * 9 / 16) + 18;
-    const rows = Math.max(1, Math.floor((h - 24 + GAP) / (ch + GAP))), most = Math.ceil(shots.length / across);
-    this.row = Math.max(0, Math.min(this.row, most - rows));
-    for (let r = 0; r < rows; r++) for (let c = 0; c < across; c++) {
-      const k = shots.length - 1 - ((this.row + r) * across + c);
-      if (k < 0) continue;
-      const s = shots[k]!, px = x + c * (cw + GAP), py = y + 24 + r * (ch + GAP), slot = GRID + r * across + c;
-      draw.box(px, py, cw, ch - 18, D_WELL);
-      draw.picture(px, py, cw, ch - 18, d.imageOf(slot, this.imageOf(s)), ACT_SHOT, k);
-      draw.text(px, py + ch - 17, cw, s.why ? D_TEXT : D_FAINT, `${ago(nowMs - s.at)}${s.why ? ` · ${s.why}` : ""}`, ACT_SHOT, k);
+    const pitch=ch+GAP, totalRows=Math.ceil(shots.length/across), listY=y+24;
+    const native=d.holdsPointer;
+    const upper=native ? d.scroll : y, lower=native ? upper+d.app.ui.frame.height : y+h;
+    const first=Math.max(0,Math.floor((upper-listY)/pitch)-1);
+    const last=Math.min(totalRows,native ? Math.ceil((lower-listY)/pitch)+1 : Math.max(1,Math.floor((lower-listY+GAP)/pitch)));
+    this.visible.clear();
+    for (let r=first;r<last;r++) for (let c=0;c<across;c++) {
+      const k=shots.length-1-(r*across+c);
+      if(k<0) break;
+      const s=shots[k]!,px=x+c*(cw+GAP),py=listY+r*pitch,slot=GRID+(r-first)*across+c;
+      const caption=ago(nowMs-s.at)+(s.why ? " · "+s.why : "");
+      this.visible.set(k,s.at);
+      draw.button(px,py,cw,ch,D_WELL,"",ACT_SHOT,k,caption);
+      draw.picture(px,py,cw,ch-18,d.imageOf(slot,this.imageOf(s)));
+      draw.text(px+3,py+ch-17,cw-6,s.why?D_TEXT:D_FAINT,caption);
     }
+    if(native) draw.extend(listY+totalRows*pitch-GAP);
   }
 
   private layOpened(d: DebugBar, draw: Draw, shots: readonly Shot[], k: number, x: number, y: number, w: number, h: number, nowMs: number): void {
@@ -94,8 +103,14 @@ export class ShotsTab implements Tab {
 
   press(d: DebugBar, p: Press): void {
     const shots = d.shots?.shots ?? [];
-    if (p.act === ACT_SHOT) this.opened = shots[p.arg]?.at ?? -1;
-    else if (p.act === ACT_BACK) this.opened = -1;
+    if (p.act === ACT_SHOT) {
+      this.opened=this.visible.get(p.arg) ?? -1;
+      this.returnTo=d.scroll;
+      d.restartPage();
+    } else if(p.act===ACT_BACK) {
+      this.opened=-1;
+      d.restartPage(this.returnTo);
+    }
     else if (p.act === ACT_PAUSE && d.shots) d.shots.paused = !d.shots.paused;
     else if (p.act === ACT_STEP) {
       const k = shots.findIndex((s) => s.at === this.opened) + p.arg;
@@ -103,9 +118,4 @@ export class ShotsTab implements Tab {
     }
   }
 
-  wheel(_d: DebugBar, dy: number): boolean {
-    if (this.opened >= 0) return false;
-    this.row = Math.max(0, this.row + (dy > 0 ? 1 : -1));
-    return true;
-  }
 }

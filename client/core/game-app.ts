@@ -79,7 +79,7 @@ import { TeleportPart } from "./teleport/part.ts";
 import { MountsPart } from "./mounts-load.ts";
 import type { Hammer } from "./hammer.ts";
 import { PredictBuild } from "./predict-build.ts";
-import { STRUCT_REASONS } from "./ui/structure.ts";
+import { STRUCT_REASONS, structName } from "./ui/structure.ts";
 import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
 import type { VoicePort } from "./voice/port.ts";
 import { Heard } from "./voice/heard.ts";
@@ -1250,6 +1250,8 @@ export class GameApp {
     const b = this.builder;
     f.spendItem = b?.inHand ?? 0; f.spend = this.predict.pending(f.spendItem) + (b?.row.on ? b.row.ok : 0);
     f.buildSays = b?.active ? b.says() : "";
+    f.buildTitle = b?.active ? structName(this.reg,b.kind) : "";
+    f.buildStatus = b?.active ? b.notice || (b.problem ? "Position unavailable" : "Ready to place") : "";
     f.formsOpen = !!b?.active && b.wheelOpen; f.formAt = b?.wheelAt ?? 0; f.formNames = b?.wheelNames ?? NO_NAMES;
     f.steady = this.governor.level > 0 ? ` (${this.governor.level} down: ${this.governor.name})` : "";
     fill.session = session; fill.remote = this.remote; fill.fps = this.fps; fill.scale = this.unit; fill.nowMs = nowMs; fill.frame = f;

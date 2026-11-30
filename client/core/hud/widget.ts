@@ -97,6 +97,8 @@ export interface HudFrame {
   spend: number;
   /** What the builder's preview says of the piece in hand, over the line of its keys. */
   buildSays: string;
+  buildTitle?: string;
+  buildStatus?: string;
   /** The wheel of the forms of the piece in hand: whether it is open, the form it is on, and the forms' names. */
   formsOpen: boolean;
   formAt: number;

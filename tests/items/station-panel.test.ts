@@ -1,3 +1,5 @@
+import { StationWork, WORK_COUNT, WORK_CRAFT, WORK_STORE } from "../../client/core/ui/station-work.ts";
+import { TakeAll } from "../../client/core/ui/take-all.ts";
 // The station panel (planning/reference/stations-plan.md, M9 and S4): its fire's line and button, lanes, a paused job, the
 // recipes in pages with make 1, 5, 10 and all and what each lacks, the blueprints in the station, and its place beside the
 // inventory on every window shape, alone on a phone's. Built on a test pack's lit station, as the forge and fabricator will be.
@@ -433,4 +435,40 @@ test("on S2's fabricator: off with no gasoline the button is greyed; turned on f
   } finally {
     h.host.shutdown();
   }
+});
+
+test("the station card queues a learned batch and names missing supplies", () => {
+  const slots = new Inventory(12), ingredients = id(reg, "berry");
+  slots.set(0, ingredients, 14, 0, 0, 0);
+  const { session, sent } = standIn(reg, slots);
+  const work = new StationWork(), panel = new StationPanel(), taking = new TakeAll();
+  const f = new UiFrame(), rows = () => panel.rows(session, reg);
+  const build = () => {
+    f.begin(16 / 9);
+    work.draw(f, session, reg, rows(), false);
+  };
+  const click = (key: number) => work.click(key, session, reg, taking, rows);
+  build();
+  expect(f.panelPage?.label).toBe("Oven");
+  expect(f.find(WORK_CRAFT)?.interactive).toBe(true);
+  click(WORK_COUNT);
+  build();
+  expect(f.find(WORK_CRAFT)?.text).toBe("Queue 5");
+  click(WORK_CRAFT);
+  expect(sent.at(-1)?.op).toBe(P.CMD_CRAFT_AT);
+  const wire = new BitReader(sent.at(-1)!.bytes);
+  expect([wire.u16(),wire.u8()]).toEqual([loaf,5]);
+  work.answer(sent.length, P.RESULT_OK);
+  slots.set(0, ingredients, 1, 0, 0, 0);
+  session.inventory!.set(0, ingredients, 9, 0, 0, 0);
+  build();
+  expect(f.find(WORK_CRAFT)?.interactive).toBe(false);
+  const supply = f.nodes.slice(0,f.count).find(n=>n.interactive && n.text.startsWith("Supply 9 "))!;
+  click(supply.key);
+  expect(sent.at(-1)?.op).toBe(P.CMD_MOVE);
+  const move = new BitReader(sent.at(-1)!.bytes);
+  expect([move.bits(1), move.varint(), move.bits(1), move.varint(), move.u16(), move.u16()])
+    .toEqual([P.BOX_SELF, 0, P.BOX_OPEN, 1, 9, ingredients]);
+  click(WORK_STORE);
+  expect(work.storage).toBe(true);
 });

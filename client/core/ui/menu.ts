@@ -1,3 +1,4 @@
+import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { MINIMAP_SIZE, type HudModel } from "../hud.ts";
 import type { SiteLink } from "../travel.ts";
 import { K_BUTTON, K_HOLD, K_PANEL, textWidth, type UiFrame } from "./nodes.ts";
@@ -16,6 +17,7 @@ export const KEY_MENU_BACK = 5404;
 export const KEY_MENU_LEAVE = 5405;
 /** Shown while the server shows creative mode (RULE_CREATIVE). */
 export const KEY_MENU_CREATIVE = 5406;
+export const KEY_MENU_DISCONNECT = 5408;
 export const KEY_MENU_DETAILS = 5410;
 /** The links the server names (links.json), a button each beneath Controls: +n the nth. */
 export const KEY_MENU_LINK = 5420;
@@ -59,21 +61,36 @@ export function menuBackdrop(f: UiFrame, alpha = 1): void {
   f.add(KEY_MENU, K_PANEL, 0, 0, f.width, f.height, S_MENU).alpha = alpha;
 }
 
-export function buildMenu(f: UiFrame, hud: HudModel, connected: boolean, focus = KEY_MENU_RESUME, links: readonly SiteLink[] = [], creative = false, offerSound = false): void {
-  menuBackdrop(f);
-  // The wiki and the source, as the server names them, beneath Controls; each opens beside the game.
+export function buildMenu(f: UiFrame, hud: HudModel, connected: boolean, focus = KEY_MENU_RESUME, links: readonly SiteLink[] = [], creative = false, offerSound = false, touch = false, leaving = false): void {
+  const start = f.count;
+  const top = f.height * f.unit < 540 ? 16 : Math.min(190, f.height * f.unit * .20);
+  const {x, y, w, u} = panelBox(f, 350, true, top);
+  const header = 78 * u;
   const shown = links.slice(0, MAX_LINKS);
-  // Its actions step 53 units, or closer where a short canvas has not the room for all of them at that.
-  const rows = 4 + shown.length + Number(creative) + Number(offerSound), room = f.height - f.top - f.bottom - 16;
-  const pitch = Math.max(32, Math.min(53, Math.floor((room - 144) / rows))), tall = Math.min(44, pitch - 4);
-  const w = Math.min(300, f.width - f.left - f.right - 48), h = 144 + rows * pitch;
-  const x = f.left + Math.round(Math.max(24, f.width * .065)), y = Math.max(f.top + 8, Math.round((f.height - h) / 2));
-  glass(f, KEY_MENU, x, y, w, h);
-  f.text(KEY_MENU_DETAILS + 2, x + 22, y + 18, 80, S_MENU_NOTE, "ESC");
-  const actions = [[KEY_MENU_RESUME, connected ? "Resume" : "Reconnect"], [KEY_MENU_SETTINGS, "Settings"], [KEY_MENU_CONTROLS, "Controls"], ...(offerSound ? [[KEY_UNMUTE, UNMUTE_TEXT]] : []), ...(creative ? [[KEY_MENU_CREATIVE, "Creative"]] : []), ...shown.map((link, n) => [KEY_MENU_LINK + n, link.label]), ...(connected ? [[KEY_MENU_LEAVE, "Leave"]] : [])] as [number, string][];
-  actions.forEach(([key, label], i) => menuButton(f, key, x + 42, y + 68 + i * pitch, w - 62, label, focus === key, tall));
-  f.add(KEY_MENU_DETAILS + 3, K_PANEL, x + 20, y + h - 52, w - 40, 1, S_ICE).alpha = .3;
-  f.text(KEY_MENU_DETAILS, x + 22, y + h - 37, w - 44, S_MENU_NOTE, connected ? `${Math.round(hud.pingMs)} ms` : "Disconnected");
+  const actions: [number, string][] = leaving
+    ? [[KEY_MENU_BACK, "Stay in session"], [KEY_MENU_DISCONNECT, "Disconnect"]]
+    : [[KEY_MENU_RESUME, connected ? "Resume" : "Reconnect"], [KEY_MENU_SETTINGS, "Settings"], [KEY_MENU_CONTROLS, "Controls"]];
+  if (!leaving) {
+    if (offerSound) actions.push([KEY_UNMUTE, UNMUTE_TEXT]);
+    if (creative) actions.push([KEY_MENU_CREATIVE, "Creative"]);
+    shown.forEach((link, i) => actions.push([KEY_MENU_LINK + i, link.label]));
+    if (connected) actions.push([KEY_MENU_LEAVE, "Leave"]);
+  }
+  const pitch = 48 * u, body = (actions.length * 48 + 57) * u;
+  panelField(f, KEY_MENU, x, y, w, header, true);
+  const emblem = f.picture(KEY_MENU_DETAILS + 4, x + 17*u, y + 21*u, 38*u, 38*u, S_MENU_NOTE, "ui:glass-emblem");
+  const inset = (emblem ? 66 : 22) * u;
+  panelWords(f, KEY_MENU_DETAILS + 2, x + inset, y + 9*u, w - inset - 12*u, connected ? "SURVIVOR SESSION" : "SESSION", "muted");
+  panelWords(f, KEY_MENU_DETAILS + 1, x + inset, y + 32*u, w - inset - 12*u, leaving ? "Leave this world?" : "Game menu", "title");
+  panelField(f, KEY_MENU_DETAILS + 5, x, y + header, w, body);
+  actions.forEach(([key,label], row) => {
+    const n = panelButton(f, key, x + 14*u, y + header + (8*u) + row*pitch, w - 28*u, 46*u, label, true, key === focus);
+    n.panelClass += " panel-menu-row";
+  });
+  const bottom = y + header + body;
+  const status = connected ? "Connected  ·  " + Math.round(hud.pingMs) + " ms" : "Disconnected";
+  panelWords(f, KEY_MENU_DETAILS, x + 24*u, bottom - 34*u, w - 48*u, status, "muted");
+  finishPanel(f, leaving ? "menu-leave" : "menu", leaving ? "Leave this world?" : "Game menu", start, bottom, touch);
 }
 
 /** Where the menu's link button `key` goes; null for any other key. */
@@ -84,6 +101,7 @@ export function menuLink(key: number, links: readonly SiteLink[]): string | null
 
 export function smallButton(f: UiFrame, key: number, x: number, y: number, w: number, h: number, text: string, label = text, selected = false): void {
   const b = f.add(key, K_BUTTON, x, y, w, h, S_HUD_HIT);
+  b.panelClass = selected ? "panel-action panel-selected" : "panel-action";
   b.text = text; b.label = label; b.interactive = true;
   if (selected) f.add(90000 + key, K_PANEL, x, y + h - 2, w, 1, S_ICE);
 }

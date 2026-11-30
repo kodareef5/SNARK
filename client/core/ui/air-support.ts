@@ -1,3 +1,4 @@
+import { finishPanel, panelBox, panelField } from "./panel-layout.ts";
 import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_OK, RESULT_WAIT, SESSION_ALIVE, SESSION_CREATING, SESSION_DEAD } from "../../../shared/net/protocol.ts";
 import { AIR_ACTION, AIR_BAYS, type AirPose } from "../../../shared/sim/air-support.ts";
 import type { CollisionWorld } from "../../../shared/world/collide.ts";
@@ -7,7 +8,7 @@ import type { ClientSession, RemoteSample } from "../session.ts";
 import { fitText, K_BUTTON, K_PANEL, type UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
 import { feedButtons } from "../hud/air-feed.ts";
-import { S_BUTTON, S_HUD_COUNT, S_LABEL, S_MENU_FOCUS, S_PANEL, S_TITLE, S_WARNING } from "./style.ts";
+import { S_HUD_HIT, S_BUTTON, S_HUD_COUNT, S_LABEL, S_MENU_FOCUS, S_TITLE, S_WARNING } from "./style.ts";
 
 const BASE = 43100;
 export const AIR_RADIO_KEY = BASE + 1;
@@ -27,6 +28,7 @@ const REASONS: Record<number, string> = {
 
 function button(f: UiFrame, key: number, x: number, y: number, w: number, label: string, active = true, selected = false): void {
   const node = f.add(key, K_BUTTON, x, y, w, 36, selected ? S_MENU_FOCUS : S_BUTTON);
+  node.panelClass = selected ? "instrument-key instrument-chosen" : "instrument-key";
   node.text = label;
   node.interactive = active;
   node.alpha = active ? 1 : 0.5;
@@ -37,7 +39,7 @@ export class AirRadio implements Screen {
   readonly layer = "modal";
   readonly holdsKeys = true;
   readonly focusNav = true;
-  readonly bands = [{ from: BASE, count: 41 }];
+  readonly bands = [{ from: BASE, count: 48 }];
   open = false;
   marking = false;
   cab = false;
@@ -88,7 +90,7 @@ export class AirRadio implements Screen {
   }
 
   build(f: UiFrame, c: ScreenCtx): void {
-    if (c.session) this.draw(f, c.session, c.focus);
+    if (c.session) this.draw(f, c.session, c.focus, c.inputDevice === 2);
   }
 
   play(f: UiFrame, c: ScreenCtx): void {
@@ -198,6 +200,9 @@ export class AirRadio implements Screen {
       return;
     }
     if (this.marking) {
+      const strip = f.add(BASE+46,K_PANEL,x-8,y-31,w+16,75,S_HUD_HIT);
+      strip.panelClass = "instrument-glass";
+      f.text(BASE+47,x,y-24,w,S_HUD_COUNT,"Ground drop  ·  "+((this.turn%16+16)%16)*22.5+"°");
       button(f, CONFIRM, x, y, w * 0.45, touch ? "Place here" : pad ? "Y  Place here" : "E  Place here");
       button(f, ROTATE, x + w * 0.45 + 3, y, w * 0.27, touch ? "Rotate" : pad ? "R3  Rotate" : "Q  Rotate");
       button(f, CLOSE, x + w * 0.72 + 6, y, w * 0.28 - 6, "Cancel");
@@ -212,13 +217,15 @@ export class AirRadio implements Screen {
 
   ownsButton(key: number): boolean { return key > BASE && key <= LEAVE; }
 
-  draw(f: UiFrame, s: ClientSession, focus: number): void {
+  draw(f: UiFrame, s: ClientSession, focus: number, touch=false): void {
     const v = s.airSupport, pod = v.pods.find(row => row.id === v.pod);
-    const w = Math.min(430, f.width - f.left - f.right - 24);
+    const start=f.count;
+    const {x,y,w}=panelBox(f,468,false,32);
     const h = pod ? 295 : 195;
-    const x = (f.width - w) / 2, y = (f.height - h) / 2;
+
     const left = x + 16, wide = w - 32, half = (wide - 8) / 2;
-    f.add(BASE + 30, K_PANEL, x, y, w, h, S_PANEL);
+    panelField(f,BASE+30,x,y,w,80,true);
+    panelField(f,BASE+45,x,y+80,w,h-80);
     f.text(BASE + 31, left, y + 15, wide - 70, S_TITLE, "Air support");
     button(f, CLOSE, x + w - 78, y + 10, 62, "Close");
     const message = this.message(s) || (pod ? "Drone rack connected" : "Freight dispatch");
@@ -241,5 +248,7 @@ export class AirRadio implements Screen {
     }
     const focused = this.ownsButton(focus) ? f.find(focus) : null;
     if (focused?.interactive) focused.style = S_MENU_FOCUS;
+    finishPanel(f,pod?"drone-rack":"air-radio","Air support",start,y+h,touch);
+    f.panelPage!.hasClose=true;
   }
 }

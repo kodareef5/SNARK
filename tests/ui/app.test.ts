@@ -1,3 +1,4 @@
+import { PACK_ARRANGE, PACK_SEARCH, PACK_TRANSFER } from "../../client/core/ui/survivor-pack.ts";
 import { expect, test } from "bun:test";
 import { App, MEASURED_VOLUME } from "../../client/core/app.ts";
 import { KEY_CONSOLE_INPUT, KEY_CONSOLE_ROW } from "../../client/core/ui/console.ts";
@@ -129,7 +130,7 @@ test("the console is typed into, answered by the server, and holds the keyboard 
   app.textInput(KEY_CONSOLE_INPUT, "spectate");
   app.key("Enter", true);
   run(300);
-  expect(consoleRows(app).at(-1)).toContain("spectating");
+  expect(consoleRows(app)[0]).toContain("spectating");
   expect(app.ui.frame.find(KEY_BANNER)!.text).toBe("SPECTATING");
   expect(app.ui.frame.find(KEY_CROSS)).toBeNull();
   expect(app.session.admin).toBe(true);
@@ -185,14 +186,16 @@ test("the inventory screen moves and eats through the server, and the HUD bars a
   app.key("KeyI", true);
   run(50);
   const slot = (s: number) => KEY_INV_SLOT + s * 3;
-  expect(app.ui.frame.find(slot(0) + 2)!.text).toBe("100");
-  expect(app.ui.frame.find(slot(1) + 2)!.text).toBe("50");
+  expect(app.ui.frame.panelPage?.id).toBe("bag");
+  expect(app.ui.frame.find(slot(0) + 2)!.text).toBe("×100");
+  expect(app.ui.frame.find(slot(1) + 2)!.text).toBe("×50");
   app.pointer(0, slot(1), 0, 0, 0);
+  app.pointer(0, PACK_ARRANGE, 0, 0, 0); run(50);
   app.pointer(0, slot(9), 0, 0, 0);
   run(300);
   expect(inv.count[9]).toBe(50);
   expect(inv.item[1]).toBe(0);
-  expect(app.ui.frame.find(slot(9) + 2)!.text).toBe("50");
+  expect(app.ui.frame.find(slot(9) + 2)!.text).toBe("×50");
   expect(app.ui.frame.find(slot(1) + 2)).toBeNull();
   // Eat a berry with a right click.
   const berries = app.session.inventory!.item.indexOf(h.reg.index.get("core:berry")!);
@@ -201,13 +204,27 @@ test("the inventory screen moves and eats through the server, and the HUD bars a
   run(300);
   expect(inv.count[berries]).toBe(4);
   expect(h.host.survival.value(rec, V_FOOD)).toBeGreaterThan(food + 1.4);
-  expect(app.ui.frame.find(slot(berries) + 2)!.text).toBe("4");
+  expect(app.ui.frame.find(slot(berries) + 2)!.text).toBe("×4");
   // The open inventory screen leaves the keyboard to the body.
   const z = h.world.ents.z[h.ent(app.session)]!;
   app.key("KeyW", true);
   run(1000);
   expect(h.world.ents.z[h.ent(app.session)]!).toBeGreaterThan(z + 2);
   expect(h.host.items.audit()).toEqual([]);
+});
+
+test("Pack search and hotbar transfer use the selected server stack", () => {
+  const h = new Harness({}, 1, 60, {dev:true}), app = client(h,"pack-transfer");
+  const run = () => h.run(300, now => app.frame(now, 390, 844));
+  run(); app.session.text("enablecheats"); run(); app.session.text("give fiber 8"); run();
+  app.key("KeyI", true); run();
+  app.textInput(PACK_SEARCH, "fiber"); run();
+  const own = app.session.inventory!, kind = h.reg.index.get("core:fiber")!;
+  const slot = own.item.indexOf(kind);
+  expect(app.ui.frame.find(KEY_INV_SLOT+slot*3)?.interactive).toBe(true);
+  app.pointer(0, PACK_TRANSFER, 0, 0, 0); run();
+  expect(own.item[slot]).toBe(0);
+  expect(own.item.slice(own.hotbar,own.hotbar+10).includes(kind)).toBe(true);
 });
 
 test("two whole clients form a tribe, talk on three channels through the chat box, and each is told who it is looking at", () => {
@@ -483,14 +500,16 @@ test("controller releases survive an inventory screen, and hiding the minimap st
   app.key("KeyH",false); expect(app.ui.wantsPointerLock).toBe(true);
 });
 
-test("Leave disconnects deliberately and Reconnect asks the page to reload once through its existing identity path",()=>{
+test("Leaving needs confirmation and reconnect resumes the same survivor",()=>{
   const h=new Harness(),app=client(h,"hud-return");
   h.run(500,now=>app.frame(now,1280,720));
   let reloads=0;
   app.page={origin:"http://localhost:8788",protocol:"http:",hostname:"localhost",host:"localhost:8788",pathname:"/",go(){},arrived(){},reload(){reloads++;},json:async()=>({world:0,name:"",url:"",port:8788,servers:[]})};
   app.key("Escape",true); app.frame(600,1280,720);
   app.pointer(0,5405,0,0,2); expect(app.session.state).toBe("active");
-  app.pointer(0,5405,0,0,0); app.frame(620,1280,720);
+  app.pointer(0,5405,0,0,0); app.frame(610,1280,720);
+  expect(app.session.state).toBe("active"); expect(app.ui.frame.find(5408)?.text).toBe("Disconnect");
+  app.pointer(0,5408,0,0,0); app.frame(620,1280,720);
   expect(app.session.state).toBe("closed"); expect(app.ui.frame.find(KEY_MENU_RESUME)!.text).toBe("Reconnect");
   app.pointer(0,KEY_MENU_RESUME,0,0,0); app.frame(640,1280,720); app.frame(660,1280,720);
   expect(reloads).toBe(1); expect(app.session.name).toBe("hud-return");

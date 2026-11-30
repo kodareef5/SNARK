@@ -8,10 +8,11 @@ import { latLonText, latOf, lonOf, mapU, mapV } from "../../../shared/world/coor
 import type { HudModel } from "../hud.ts";
 import type { ClientSession } from "../session.ts";
 import { wholeMap } from "../tactical.ts";
+import { finishPanel, panelBox, panelField } from "./panel-layout.ts";
 import { IMAGE_MAP } from "./hud.ts";
 import { K_BUTTON, K_IMAGE, K_INPUT, K_PANEL, lineHeight, type UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { S_BUTTON, S_FRAME, S_INPUT, S_LABEL, S_MARK_DEATH, S_MARK_SELF, S_MARK_SPAWN, S_PANEL, S_TITLE } from "./style.ts";
+import { S_BUTTON, S_FRAME, S_INPUT, S_LABEL, S_MARK_DEATH, S_MARK_SELF, S_MARK_SPAWN, S_TITLE } from "./style.ts";
 import { fitBytes } from "./tame.ts";
 
 export const KEY_CHOOSE_PANEL = 900;
@@ -29,7 +30,9 @@ export const KEY_CHOOSE_PAGE = 930;
 /** One pin for each place, in the list's order. */
 export const KEY_CHOOSE_PIN = 47000;
 /** Places listed at once. */
-const ROWS = 8;
+const FIRST_ROWS = 8;
+const EXTRA_ROWS = 47256;
+export const placeRow = (index: number): number => index < FIRST_ROWS ? KEY_CHOOSE_ROW+index : EXTRA_ROWS+index-FIRST_ROWS;
 
 /** What the screen says for each reason to choose: its title, and the button's words. */
 const WORDS: Record<number, [string, string]> = {
@@ -47,7 +50,7 @@ export function waitText(readyAt: number, tick: number): string {
 export class ChoosingScreen implements Screen {
   readonly name = "choosing";
   readonly layer = "modal";
-  readonly bands = [{ from: KEY_CHOOSE_PANEL, count: KEY_CHOOSE_PAGE + 3 - KEY_CHOOSE_PANEL }, { from: KEY_CHOOSE_PIN, count: 256 }];
+  readonly bands = [{ from: KEY_CHOOSE_PANEL, count: KEY_CHOOSE_PAGE + 3 - KEY_CHOOSE_PANEL }, { from: KEY_CHOOSE_PIN, count: 256 }, { from: EXTRA_ROWS, count: 256 }];
   /** The session it last read: the screen is up while that session has no body. */
   private session: ClientSession | null = null;
   page = 0;
@@ -90,7 +93,7 @@ export class ChoosingScreen implements Screen {
   }
 
   build(f: UiFrame, c: ScreenCtx): void {
-    if (c.session) this.draw(f, c.session, c.hud);
+    if (c.session) this.draw(f, c.session, c.hud, c.inputDevice===2);
   }
 
   pointer(kind: number, key: number, x: number, y: number, _button: number, c: ScreenCtx): boolean {
@@ -103,7 +106,7 @@ export class ChoosingScreen implements Screen {
     return true;
   }
 
-  draw(f: UiFrame, session: ClientSession, hud: HudModel | null): void {
+  draw(f: UiFrame, session: ClientSession, hud: HudModel | null, touch=false): void {
     if (session.sessionState !== SESSION_DEAD) return;
     const points = session.respawnPoints;
     if (this.pickedList !== session.placesList) {
@@ -112,24 +115,19 @@ export class ChoosingScreen implements Screen {
     }
     const want = this.filter.trim().toLowerCase();
     this.shown = points.flatMap((p, i) => (want === "" || p.name.toLowerCase().includes(want) ? [i] : []));
-    this.pages = Math.max(1, Math.ceil(this.shown.length / ROWS));
-    if (this.page >= this.pages) this.page = this.pages - 1;
+    this.pages=1;
+    this.page=0;
+    const start = f.count;
     const [title, rise] = WORDS[session.choosing] ?? DIED_WORDS;
     const tick = session.serverTick;
-    const titleH = lineHeight(S_TITLE);
-    const labelH = lineHeight(S_LABEL);
-    const rowH = 30;
-    const pad = 12;
-    const listW = 290;
-    const listH = titleH + 8 + (rowH + 8) + ROWS * (rowH + 4) + (rowH + 4) + labelH + 8 + rowH;
-    // The map beside the list where the window is wide enough, else above it.
-    const wide = f.width >= listW + 220 + pad * 3 + 16;
-    const size = Math.max(64, Math.floor(wide ? Math.min(f.height - 16 - pad * 2, f.width - listW - pad * 3 - 16) : Math.min(f.width - 16 - pad * 2, f.height - 16 - pad * 3 - listH)));
-    const w = wide ? size + listW + pad * 3 : Math.max(size, listW) + pad * 2;
-    const h = wide ? Math.max(size, listH) + pad * 2 : size + listH + pad * 3;
-    const x = Math.round((f.width - w) / 2);
-    const y = Math.round((f.height - h) / 2);
-    f.add(KEY_CHOOSE_PANEL, K_PANEL, x, y, w, h, S_PANEL);
+    const {x,y,w,u}=panelBox(f,830,false,20);
+    const titleH=lineHeight(S_TITLE), labelH=lineHeight(S_LABEL), rowH=44*u, pad=16*u;
+    const wide=w/u>=660;
+    const size=Math.floor(wide? Math.min(w*.54,400*u): Math.min(w-2*pad,220*u));
+    const listW=w-size-pad*3;
+    const listH=(this.shown.length+2)*(rowH+4)+labelH+titleH+48;
+    const h=wide?Math.max(size,listH)+2*pad:size+listH+3*pad;
+    const back=panelField(f,KEY_CHOOSE_PANEL,x,y,w,h,true);
     const mx = x + pad;
     const my = y + pad;
     const picture = f.add(KEY_CHOOSE_MAP, K_IMAGE, mx, my, size, size, S_FRAME);
@@ -166,27 +164,6 @@ export class ChoosingScreen implements Screen {
     field.interactive = true;
     field.focus = this.filtering;
     ly += rowH + 8;
-    const first = this.page * ROWS;
-    const rows = Math.min(ROWS, this.shown.length - first);
-    for (let i = 0; i < rows; i++) {
-      const at = this.shown[first + i]!;
-      const p = points[at]!;
-      const b = f.add(KEY_CHOOSE_ROW + i, K_BUTTON, lx, ly + i * (rowH + 4), lw, rowH, S_BUTTON);
-      const wait = waitText(p.readyAt, tick);
-      b.text = `${at === this.picked ? "> " : ""}${p.name}${wait !== "" ? `  (${wait})` : ""}`;
-      b.interactive = true;
-    }
-    ly += ROWS * (rowH + 4);
-    if (this.pages > 1) {
-      const prev = f.add(KEY_CHOOSE_PAGE, K_BUTTON, lx, ly, 44, rowH, S_BUTTON);
-      prev.text = "<";
-      prev.interactive = true;
-      const next = f.add(KEY_CHOOSE_PAGE + 1, K_BUTTON, lx + lw - 44, ly, 44, rowH, S_BUTTON);
-      next.text = ">";
-      next.interactive = true;
-      f.text(KEY_CHOOSE_PAGE + 2, lx + 52, ly + 8, lw - 104, S_LABEL, `page ${this.page + 1} of ${this.pages}`);
-    }
-    ly += rowH + 4;
     const p = points[this.picked];
     const wait = p ? waitText(p.readyAt, tick) : "";
     const note = !p ? "Pick a place in the list or on the map" : hf ? `${latLonText(latOf(hf.dims, p.z), lonOf(hf.dims, p.x))}${wait !== "" ? `, ready in ${wait}` : ""}` : wait;
@@ -196,6 +173,17 @@ export class ChoosingScreen implements Screen {
     go.text = rise;
     // A place that still waits is not a button to press (ARK 179.0).
     go.interactive = p !== undefined && wait === "";
+    ly += rowH+12;
+    this.shown.forEach((at,i)=>{
+      const p=points[at]!, wait=waitText(p.readyAt,tick);
+      const b=f.add(placeRow(i),K_BUTTON,lx,ly,lw,rowH,S_BUTTON);
+      b.text=`${at===this.picked?"> ":""}${p.name}${wait?"  ("+wait+")":""}`;
+      b.interactive=true;
+      b.panelClass=at===this.picked?"instrument-key instrument-chosen":"instrument-key";
+      ly+=rowH+4;
+    });
+    back.h=Math.max(my+size,ly)+pad-y;
+    finishPanel(f,session.choosing===CHOOSE_ARRIVED?"arrival":session.choosing===CHOOSE_TRAVEL?"bed-travel":"respawn",title,start,y+back.h,touch);
   }
 
   edit(value: string): void {
@@ -253,16 +241,15 @@ export class ChoosingScreen implements Screen {
       if (best >= 0) this.pick(best);
       return true;
     }
-    const row = key - KEY_CHOOSE_ROW;
-    const i = this.shown[this.page * ROWS + row];
-    if (row < 0 || row >= ROWS || i === undefined) return false;
+    const row = key >= EXTRA_ROWS ? key-EXTRA_ROWS+FIRST_ROWS : key-KEY_CHOOSE_ROW;
+    const i = this.shown[row];
+    if (row < 0 || (key < EXTRA_ROWS && row >= FIRST_ROWS) || i === undefined) return false;
     this.pick(i);
     return true;
   }
 
   private pick(i: number): void {
     this.picked = i;
-    const at = this.shown.indexOf(i);
-    if (at >= 0) this.page = Math.floor(at / ROWS);
+
   }
 }

@@ -103,13 +103,13 @@ function lacking(reg: Registry, inv: Inventory, item: number, q = -1): string {
 }
 
 /** Whether `item` is something the station of `kind` burns: its own fuel (`burns`), or any item's own `fuel`. */
-function burnsIn(reg: Registry, kind: number, item: number): boolean {
+export function burnsIn(reg: Registry, kind: number, item: number): boolean {
   const own = reg.stationFuel[kind];
   return (own ? own[item]! : reg.fuelTicks[item]!) > 0;
 }
 
 /** One row of the recipe list: made from the engram (`slot` -1) or from the blueprint in `slot` of the open box. */
-interface Row {
+export interface StationRow {
   item: number;
   slot: number;
   /** Units the station's slots make, at most MAX_MAKE; the buttons that ask for more are greyed. */
@@ -118,6 +118,7 @@ interface Row {
   why: string;
   /** Made by the fire by itself (CraftFacet.fired), with no buttons. */
   fired: boolean;
+  learned: boolean;
 }
 
 export class StationPanel {
@@ -125,7 +126,7 @@ export class StationPanel {
   page = 0;
   pages = 1;
   /** The rows of the page shown at the last build, which a click reads. */
-  private shown: Row[] = [];
+  private shown: StationRow[] = [];
   private ref = -1;
   /** The light button was not greyed at the last build. */
   private canLight = false;
@@ -158,8 +159,20 @@ export class StationPanel {
     if (!narrow) this.alone = false;
   }
 
+  private cache: {reg: Registry; inventory: Inventory; stock: number; progress: number; kind: number; full: boolean; rows: StationRow[]} | null = null;
+
+  liveRows(s: ClientSession, reg: Registry): StationRow[] {
+    const box=s.open!, station=s.station!;
+    const stock=box.inventory.version, progress=s.progress.version, kind=station.kind, full=station.jobs.length>=MAX_JOBS;
+    const cache=this.cache;
+    if (cache && cache.reg===reg && cache.inventory===box.inventory && cache.stock===stock && cache.progress===progress && cache.kind===kind && cache.full===full) return cache.rows;
+    const rows=this.rows(s,reg);
+    this.cache={reg,inventory:box.inventory,stock,progress,kind,full,rows};
+    return rows;
+  }
+
   /** The rows the station lists: the blueprints that lie in it of what it makes, then each recipe in content order. */
-  private rows(session: ClientSession, reg: Registry): Row[] {
+  rows(session: ClientSession, reg: Registry): StationRow[] {
     const station = session.station!;
     const inv = session.open!.inventory;
     const kind = station.kind;
@@ -168,7 +181,7 @@ export class StationPanel {
     const full = station.jobs.length >= MAX_JOBS;
     const off = reg.powered[kind] === 1 && !lit;
     const known = new Set(session.progress.engrams.map((e) => (reg.defs[e] as EngramDef | null)?.item));
-    const out: Row[] = [];
+    const out: StationRow[] = [];
     const add = (item: number, slot: number, q: number): void => {
       const def = reg.defs[item] as ItemDef;
       const fired = reg.firedAt[item] !== 0;
@@ -182,7 +195,7 @@ export class StationPanel {
       else if (off) why = "must be on, with fuel";
       else if (full) why = "the queue is full";
       else if (short !== "") why = `lacks ${short}`;
-      out.push({ item, slot, can, why, fired });
+      out.push({ item, slot, can, why, fired, learned: slot >= 0 || known.has(def.id) });
     };
     for (let s = 0; s < inv.cap; s++) if ((inv.flags[s]! & FLAG_BLUEPRINT) !== 0 && inv.item[s] !== 0 && base !== 0 && reg.craftAt[inv.item[s]!] === base) add(inv.item[s]!, s, inv.quality[s]!);
     for (const item of stationRecipes(reg, kind)) add(item, -1, -1);

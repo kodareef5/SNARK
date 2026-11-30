@@ -1,3 +1,5 @@
+import { TouchVitals } from "./touch-vitals.ts";
+import { instrumentSkin } from "./panel-layout.ts";
 // Screens write their nodes into `frame` every frame. The shell draws that list and sends events back here.
 
 import type { HudModel } from "../hud.ts";
@@ -5,7 +7,7 @@ import type { ClientSession } from "../session.ts";
 import { ConsoleState, KEY_CONSOLE_DONE, KEY_CONSOLE_INPUT } from "./console.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { buildFeed } from "../hud/air-feed.ts";
-import { ChatState, KEY_CHAT_INPUT, KEY_CHAT_OPEN, KEY_CHAT_SEND, KEY_CHAT_TAG } from "./chat.ts";
+import { ChatState, KEY_CHAT_CLOSE, KEY_CHAT_INPUT, KEY_CHAT_OPEN, KEY_CHAT_SEND, KEY_CHAT_TAG } from "./chat.ts";
 import { buildCombat } from "./combat.ts";
 import { buildHud, chatBand, hotbarCell, hotbarLeft, hotbarTop } from "./hud.ts";
 import type { TouchPlay } from "../touch.ts";
@@ -37,6 +39,7 @@ export class GameUi {
   /** Shift is held: the app's key rows set it. */
   shift = false;
   private readonly activeScreens: Screen[] = [];
+  private readonly survivorVitals = new TouchVitals();
   /** The screens, made for this interface, in their registered order. */
   readonly screens: readonly Screen[] = this.activeScreens;
   /** The session is in the creator, which is then the whole interface. */
@@ -55,9 +58,8 @@ export class GameUi {
   get layer(): typeof this.touchLayer { return this.touchLayer; }
   set layer(next: typeof this.touchLayer) {
     if (this.touchLayer === next) return;
-    if (this.touchLayer) this.activeScreens.pop();
     this.touchLayer = next;
-    if (next) this.activeScreens.push(next.touchVitals());
+    this.survivorVitals.plan = next?.vitalsPlan ?? null;
   }
   /** The debug bar (debug/debug.ts), which the app fetches once Settings.debug is first on; null until then. */
   debug: import("../debug/debug.ts").DebugBar | null = null;
@@ -100,7 +102,7 @@ export class GameUi {
   local: ((line: string) => string | null) | null = null;
 
   constructor(rows: readonly ScreenRow[]) {
-    this.activeScreens.push(...rows.map((make) => make()));
+    this.activeScreens.push(...rows.map((make) => make()), this.survivorVitals);
   }
 
   replaceScreen(before: Screen, after: Screen): void {
@@ -444,6 +446,7 @@ export class GameUi {
       this.chat.begin(this.chat.channel, session);
       return;
     }
+    if (kind === 0 && key === KEY_CHAT_CLOSE) { this.chat.close(); return; }
     if (kind === 0 && key === KEY_CHAT_TAG) {
       this.chat.cycle(session);
       return;
@@ -523,7 +526,8 @@ export class GameUi {
       if (session) {
         // A finger's keyboard covers the foot of the screen, so the box it types in stands at the top.
         const band = plan ? layer!.chatTop(f, plan) : chatBand(f, hud);
-        this.chat.build(f, band.top, band.bottom, session.serverTick, plan, controls);
+        const voice = this.chat.open ? hud.voice || (this.settings.muted ? "Voice playback muted" : this.canTalk ? "Nearby voice available" : "Microphone unavailable") : "";
+        this.chat.build(f, band.top, band.bottom, session.serverTick, plan, controls, voice, session);
       }
       if (plan && this.touchPlay && controls) {
         this.touchPlay.tools = this.settings.playControls;
@@ -538,7 +542,7 @@ export class GameUi {
     // The screens over the rest, such as the name prompt, go over every other screen but under the console.
     if (!this.creating && !this.console.open && !this.takingAll()) this.buildOver(f, session, hud);
     // A screen, the chat box or a prompt that a keyboard would leave by Escape has a button for it by touch.
-    if (plan && this.touchPlay && !this.openedField() && !this.wantsPointerLock && !this.hudHidden() && !this.dead && !this.console.open) this.touchShown |= layer!.touchClose(f, this.touchPlay);
+    if (plan && this.touchPlay && !f.panelPage?.hasClose && !this.openedField() && !this.wantsPointerLock && !this.hudHidden() && !this.dead && !this.console.open) this.touchShown |= layer!.touchClose(f, this.touchPlay);
     if (!this.touch && this.settings.muted && !this.console.open)
       unmuteButton(f, this.hudHidden() ? 0 : hud.compassBottom, this.hudHidden() ? null : hud);
     if (this.settings.debug) this.debug?.build(f);
@@ -554,7 +558,9 @@ export class GameUi {
       const s = this.screens[i]!;
       if (!s.play) continue;
       f.owner = i;
+      const start = f.count;
       s.play(f, this.at(session, hud));
+      if (s.name === "talk") instrumentSkin(f, start);
     }
     f.owner = -1;
     f.inPlay = false;
@@ -572,7 +578,9 @@ export class GameUi {
       const s = this.screens[i]!;
       if (s.layer !== "over" || !s.isOpen()) continue;
       f.owner = i;
+      const start = f.count;
       s.build(f, this.at(session, hud));
+      instrumentSkin(f, start);
     }
     f.owner = -1;
   }
@@ -583,7 +591,9 @@ export class GameUi {
       const s = this.screens[i]!;
       if (s.layer !== "modal" || !s.isOpen()) continue;
       f.owner = i;
+      const start = f.count;
       s.build(f, this.at(session, hud));
+      instrumentSkin(f, start);
       f.owner = -1;
       return true;
     }

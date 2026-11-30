@@ -139,6 +139,7 @@ export interface RimHost {
   families(): readonly RimLeaf[];
   leavesOf(family: number): readonly RimLeaf[];
   available(leaf: RimLeaf): boolean;
+  detail?(leaf: RimLeaf): string;
   run(leaf: RimLeaf): void;
   /** Holds a leaf's key down, or lets it go. */
   hold(code: string, down: boolean): void;
@@ -533,7 +534,7 @@ export class TouchRims {
     if (emblem) emblem.alpha = (.45 + .55 * shown) * dim;
     if (open) hold(f, h.hubs, cx - hub / 2, cy - hub / 2, hub, hub, "Field menus", true);
     const under = cy + r + 8;
-    nameplate(f, keys + 100, clamp(cx, 85, W - 85), Math.max(3, under + 26 <= H ? under : cy - r - 25), menu[selected]!.label, open ? clamp((this.reveal - .66) / .31, 0, 1) : 0);
+    nameplate(f, keys + 100, clamp(cx, 85, W - 85), Math.max(3, under + 32 <= H ? under : cy - r - 32), menu[selected]!.label, open ? clamp((this.reveal - .66) / .31, 0, 1) : 0, "Field destinations");
   }
 
   private fan(f: UiFrame, h: RimHost): void {
@@ -595,8 +596,9 @@ export class TouchRims {
       if (emblem) emblem.alpha = s.ease * dim;
       hold(f, h.hubs + 3, cx - hub / 2, cy - hub / 2, hub, hub, "Actions", true);
       const nested = this.depth === 1, name = nested ? leaves[this.leaf]?.label ?? "" : families[this.group]!.label;
-      const middle = cy - (nested ? s.outer + s.childHalf * .60 : s.root + s.half * .73) - 6, high = nested ? 31 : 24;
-      nameplate(f, keys + 110, x0 + clamp(s.cx - (nested ? s.outer : s.root) * .69, 62, view.width - 62), middle - high / 2, name, open ? s.ease : 0, nested ? families[this.group]!.label : "");
+      const middle = cy - (nested ? s.outer + s.childHalf * .60 : s.root + s.half * .73) - 6, high = 31;
+      const detail = nested && leaves[this.leaf] ? h.detail?.(leaves[this.leaf]!) : "";
+      nameplate(f, keys + 110, x0 + clamp(s.cx - (nested ? s.outer : s.root) * .69, 62, view.width - 62), middle - high / 2, name, open ? s.ease : 0, nested ? (detail || families[this.group]!.label) : "Field actions");
     }
   }
 }

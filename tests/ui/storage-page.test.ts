@@ -251,12 +251,12 @@ test("every state's words fit their boxes in every window, inside the screen's e
       expect(keys.has(n.key), `${where} key ${n.key}`).toBe(false);
       keys.add(n.key);
       // The backdrop under the menu covers the whole canvas; the rest stays clear of the screen's edges.
-      if (n.key !== 5400) expect(n.x >= f.left - 0.01 && n.y >= f.top - 0.01 && n.x + n.w <= f.width - f.right + 0.01 && n.y + n.h <= f.height - f.bottom + 0.01, `${where} key ${n.key} at ${n.x},${n.y} ${n.w}x${n.h}`).toBe(true);
+      if (n.key !== 5400) expect(n.x >= f.left - 0.01 && n.y >= f.top - 0.01 && n.x + n.w <= f.width - f.right + 0.01 && n.y + n.h <= (f.panelPage?.bottom ?? (f.height - f.bottom)) + 0.01, `${where} key ${n.key} at ${n.x},${n.y} ${n.w}x${n.h}`).toBe(true);
       if (n.text) expect(textWidth(n.text, n.style), `${where}: ${n.text}`).toBeLessThanOrEqual(n.w + 0.01);
       expect(n.text.includes("…") && n.text !== "counting…", `${where}: cut "${n.text}"`).toBe(false);
     }
     // Inside the settings panel, in one of its columns, each thing on the column's left edge or its right.
-    const panel = f.find(2300)!, inner = panel.w - 48, x0 = panel.x + 24, side = f.find(8092) !== null, cw = side ? (inner - 32) / 2 : inner;
+    const panel = f.find(2302)!, pad = 18/f.unit, inner = panel.w - 2*pad, x0 = panel.x + pad, side = f.find(8092) !== null, cw = side ? (inner - 32) / 2 : inner;
     const columns = side ? [[x0, x0 + cw], [x0 + cw + 32, x0 + inner]] : [[x0, x0 + inner]];
     for (const n of mine) {
       expect(n.y + n.h <= panel.y + panel.h - 8, `${where}: ${n.key} "${n.text}" past the panel's foot`).toBe(true);

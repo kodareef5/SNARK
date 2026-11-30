@@ -1,7 +1,7 @@
 // Diagrams explain the real defaults. Context changes highlighted actions, never the binding itself.
 import { K_PANEL, fitText, wrapText, type UiFrame } from "./nodes.ts";
-import { glass } from "./skin.ts";
-import { KEY_CONTROLS_DEVICE, KEY_MENU_BACK, menuBackdrop, smallButton } from "./menu.ts";
+import { finishPanel, panelBox, panelField } from "./panel-layout.ts";
+import { KEY_CONTROLS_DEVICE, KEY_MENU_BACK, smallButton } from "./menu.ts";
 import { CONTROL_GROUPS } from "./controls-guide.ts";
 import { keyboard } from "./keyboard.ts";
 import { controller } from "./controller.ts";
@@ -23,37 +23,37 @@ const TOUCH: readonly (readonly [string, string])[] = [
   ["World prompt", "Tap to ride, open or exit. Hold on a structure for its actions."],
   ["Corner chart", "Tap to expand. Choose Tools to pan, zoom or save a private pin."],
 ];
-/** A canvas shorter than this has no room for the keyboard's or the pad's picture, and is offered the touch page alone. */
-const PICTURES = 640;
-
-/** `device` is 0 for the keyboard and mouse, 1 for a pad, 2 for touch. The panel is as tall as the canvas lets it be. */
-export function buildControls(f:UiFrame,device:number,focus:number,group=0,glyphs=0):void {
-  menuBackdrop(f);
-  const short=f.height<PICTURES;
-  if(short)device=2;
-  const w=Math.min(980,f.width-f.left-f.right-32),h=Math.min(560,f.height-f.top-f.bottom-16),x=Math.round((f.width-w)/2),y=Math.max(f.top+8,Math.min(80,Math.round((f.height-h)/2))),inner=w-48,compact=inner<600;
-  glass(f,KEY_CONTROL_DETAIL,x,y,w,h);
+/** The control diagrams and the touch guide share a header and scroll with the whole card. */
+export function buildControls(f:UiFrame,device:number,focus:number,group=0,glyphs=0,touch=false):void {
+  const start = f.count;
+  const {x,y,w} = panelBox(f, 944, false, f.height*f.unit < 540 ? 12 : 48);
+  const inner=w-48,compact=inner<600;
+  const h=device===2 ? 130 + TOUCH.length*(compact?84:56) : 556;
+  panelField(f,KEY_CONTROL_DETAIL+6,x,y,w,104,true);
+  panelField(f,KEY_CONTROL_DETAIL+7,x,y+104,w,h-104);
   f.text(KEY_CONTROL_DETAIL,x+24,y+20,w-140,S_MENU_HEADING,"Controls");
   smallButton(f,KEY_MENU_BACK,x+w-80,y+16,56,36,"Back","Back",focus===KEY_MENU_BACK);
-  if(!short) {
-    smallButton(f,KEY_CONTROLS_DEVICE,x+24,y+64,100,32,"Keyboard","Keyboard and mouse",device===0);
-    smallButton(f,KEY_CONTROLS_DEVICE+1,x+140,y+64,100,32,"Controller","Controller",device===1);
+  {
+    smallButton(f,KEY_CONTROLS_DEVICE,x+24,y+64,Math.min(100,inner/3-4),32,"Keyboard","Keyboard and mouse",device===0);
+    smallButton(f,KEY_CONTROLS_DEVICE+1,x+24+(inner/3),y+64,Math.min(100,inner/3-4),32,"Controller","Controller",device===1);
   }
-  smallButton(f,KEY_CONTROLS_DEVICE+2,short?x+24:x+256,y+64,compact?64:100,32,"Touch","Touch",device===2);
+  smallButton(f,KEY_CONTROLS_DEVICE+2,x+24+(inner/3)*2,y+64,Math.min(100,inner/3-4),32,"Touch","Touch",device===2);
   if(device===2) {
     // A line to a row where the panel is wide, or the words under their title where it is narrow.
-    const top=y+112,pitch=Math.min(compact?62:44,(h-124)/TOUCH.length);
+    const top=y+112,pitch=compact?84:56;
     TOUCH.forEach(([title,detail],i)=>{
       const ry=top+i*pitch;
       f.text(KEY_CONTROL_DETAIL+10+i*4,x+24,ry,compact?inner:170,compact?S_MENU_NOTE:S_CONTROL_TITLE,fitText(title,compact?inner:170,compact?S_MENU_NOTE:S_CONTROL_TITLE));
       if(!compact) { f.text(KEY_CONTROL_DETAIL+11+i*4,x+204,ry+3,inner-180,S_MENU_NOTE,fitText(detail,inner-180,S_MENU_NOTE)); return; }
       lines.length=0;
       wrapText(detail,inner-12,S_MENU_NOTE,lines);
-      for(let k=0;k<lines.length && k<2;k++)f.text(KEY_CONTROL_DETAIL+11+i*4+k,x+36,ry+19+k*18,inner-12,S_MENU_NOTE,fitText(lines[k]!,inner-12,S_MENU_NOTE)).alpha=.8;
+      for(let k=0;k<lines.length && k<3;k++)f.text(KEY_CONTROL_DETAIL+11+i*4+k,x+36,ry+19+k*18,inner-12,S_MENU_NOTE,fitText(lines[k]!,inner-12,S_MENU_NOTE)).alpha=.8;
     });
+    finishPanel(f,"touch-help","Touch controls",start,y+h,touch);
+    f.panelPage!.hasClose=true;
     return;
   }
-  if(device===1)smallButton(f,KEY_CONTROL_GLYPHS,x+w-(compact?156:154),compact?y+20:y+64,compact?60:130,32,glyphs?(compact?"PS":"PlayStation"):"Xbox","Switch Xbox / PlayStation symbols",true);
+  if(device===1)smallButton(f,KEY_CONTROL_GLYPHS,x+w-162,y+16,72,36,glyphs?(compact?"PS":"PlayStation"):"Xbox","Switch Xbox / PlayStation symbols",true);
   // Where the tabs would be too narrow for their names they stand in two rows, and the picture below moves down.
   const rows=inner/CONTROL_GROUPS.length<62?2:1,across=Math.ceil(CONTROL_GROUPS.length/rows),tw=inner/across,below=y+166+(rows-1)*34;
   CONTROL_GROUPS.forEach((label,i)=>smallButton(f,KEY_CONTROL_GROUP+i,x+24+(i%across)*tw,y+108+Math.floor(i/across)*34,tw-4,30,label,`${label} controls`,group===i));
@@ -63,5 +63,8 @@ export function buildControls(f:UiFrame,device:number,focus:number,group=0,glyph
   lines.length=0;
   wrapText(selection.binding.detail,inner,S_MENU_NOTE,lines);
   lines.slice(0,2).forEach((line,i)=>f.text(KEY_CONTROL_DETAIL+3+i,x+24,y+478+i*19,inner,S_MENU_NOTE,line));
-  f.text(KEY_CONTROL_DETAIL+5,x+24,y+h-28,inner,S_MENU_NOTE,compact?"Select a control for details.":"Select a control for details.  ·  Highlighted controls belong to this context.");
+  const footer = f.text(KEY_CONTROL_DETAIL+5,x+24,y+h-28,inner,S_MENU_NOTE,compact?"Select a control for details.":"Select a control for details.  ·  Highlighted controls belong to this context.");
+  footer.panelClass="panel-muted";
+  finishPanel(f,device===0?"keyboard":"controller",device===0?"Keyboard controls":"Controller controls",start,y+h,touch);
+  f.panelPage!.hasClose=true;
 }

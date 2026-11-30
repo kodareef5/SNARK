@@ -9,11 +9,11 @@ import { DEVICE_TEXT_BYTES } from "../../../shared/world/upkeep.ts";
 import { PANEL_BANDS, takePanel } from "../device-panel-load.ts";
 import { openMount } from "../mounts-told.ts";
 import type { ClientSession } from "../session.ts";
-import { K_BUTTON, K_INPUT, K_PANEL, fitText, lineHeight, wrapText, type UiFrame, type UiNode } from "./nodes.ts";
+import { K_BUTTON, K_INPUT, fitText, lineHeight, wrapText, type UiFrame, type UiNode } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { glass } from "./skin.ts";
+import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { STRUCT_REASONS } from "./structure.ts";
-import { S_BUTTON, S_INPUT, S_LABEL, S_MENU_WARN, S_PANEL, S_TITLE } from "./style.ts";
+import { S_INPUT, S_LABEL, S_MENU_WARN } from "./style.ts";
 import { fitBytes } from "./tame.ts";
 
 const BASE = PANEL_BANDS[0].from;
@@ -43,7 +43,7 @@ export class DevicePanel implements Screen {
   readonly focusNav = true;
   /** The panel as the server last sent it, or null for none open. */
   panel: WirePanel | null = null;
-  page = 0;
+
   /** What is typed in each text field, by its row's action, until it is sent. */
   readonly drafts = new Map<number, string>();
   /** The action of the field that has the keyboard, or -1. */
@@ -82,7 +82,7 @@ export class DevicePanel implements Screen {
     if (!p) return false;
     const was = this.panel;
     if (was?.device !== p.device) {
-      this.page = 0;
+
       this.drafts.clear();
       this.editing = -1;
     }
@@ -143,10 +143,6 @@ export class DevicePanel implements Screen {
       if (down) this.close(c);
       return true;
     }
-    if (code === "PageUp" || code === "PageDown") {
-      if (down) this.page = Math.max(0, this.page + (code === "PageUp" ? -1 : 1));
-      return true;
-    }
     return false;
   }
 
@@ -159,10 +155,7 @@ export class DevicePanel implements Screen {
     const s = c.session;
     if (!this.panel || !s) return false;
     if (key === KEY_DEVICE_CLOSE) return this.close(c), true;
-    if (key === KEY_DEVICE_BACK || key === KEY_DEVICE_MORE) {
-      this.page = Math.max(0, this.page + (key === KEY_DEVICE_BACK ? -1 : 1));
-      return true;
-    }
+
     const hit = this.hits[key - KEY_DEVICE_ROWS];
     if (!hit || key < KEY_DEVICE_ROWS) return false;
     this.act(s, hit.row, hit.op, hit.item);
@@ -213,7 +206,11 @@ export class DevicePanel implements Screen {
   build(f: UiFrame, c: ScreenCtx): void {
     const own = c.session ? openMount(c.session) : null;
     this.mount = this.panel && own && own.ref === this.panel.ref ? mountLine(own) : "";
-    if (this.panel) this.draw(f, this.panel, c.inputDevice === 2, c.focus);
+    if (!this.panel) return;
+    const ref=this.panel.ref, chunk=c.session?.world?.structs?.chunks?.[Math.floor(ref/65536)];
+    const kind=c.registry?.ids[chunk?.kind[ref & 65535] ?? 0] ?? "";
+    const id = own || kind.includes("turret") ? "turret" : kind.includes("shield") ? "shield" : kind.includes("teleport") ? "teleporter" : "device";
+    this.draw(f, this.panel, c.inputDevice === 2, c.focus,id);
   }
 
   /** The panel's lines, one or more for each row, at an inner width of `w`. */
@@ -235,68 +232,45 @@ export class DevicePanel implements Screen {
     return out;
   }
 
-  draw(f: UiFrame, p: WirePanel, touch = false, focus = 0): void {
-    const pad = 12, gap = 6;
-    const rowH = touch ? Math.max(44, Math.ceil(44 / f.unit)) : 32;
-    const labelH = lineHeight(S_LABEL), titleH = lineHeight(S_TITLE);
-    const left = f.left + pad, right = f.width - f.right - pad;
-    // The touch close control sits above the panel.
-    const top = f.top + (touch ? 60 : pad), bottom = f.height - f.bottom - pad;
-    const w = Math.min(460, right - left), inner = w - pad * 2;
-    const head = titleH + (this.notice ? labelH : 0) + (this.mount ? labelH : 0) + gap;
-    const lines = this.layout(p, inner, rowH, labelH, gap);
-    // Lines go to pages as they fit between the head and the foot, which holds the close button and the page buttons.
-    const room = Math.max(rowH + gap, bottom - top - pad * 2 - head - rowH);
-    const starts = [0];
-    for (let i = 0, used = 0; i < lines.length; i++) {
-      if (used > 0 && used + lines[i]!.h > room) {
-        starts.push(i);
-        used = 0;
-      }
-      used += lines[i]!.h;
-    }
-    const pages = starts.length;
-    this.page = Math.min(this.page, pages - 1);
-    const from = starts[this.page]!, to = starts[this.page + 1] ?? lines.length;
-    let body = 0;
-    for (let i = from; i < to; i++) body += lines[i]!.h;
-    const h = pad * 2 + head + body + rowH;
-    const x0 = Math.round((left + right - w) / 2), y0 = Math.round(Math.max(top, (top + bottom - h) / 2));
-    f.add(KEY_DEVICE_PANEL, K_PANEL, x0, y0, w, h, S_PANEL);
-    glass(f, KEY_DEVICE_PANEL, x0, y0, w, h);
-    const x = x0 + pad;
-    f.text(KEY_DEVICE_TITLE, x, y0 + pad, inner, S_TITLE, fitText(p.title, inner, S_TITLE));
-    if (this.mount) f.text(KEY_DEVICE_MOUNT, x, y0 + pad + titleH, inner, S_LABEL, fitText(this.mount, inner, S_LABEL));
-    if (this.notice) f.text(KEY_DEVICE_NOTICE, x, y0 + pad + titleH + (this.mount ? labelH : 0), inner, S_MENU_WARN, fitText(this.notice, inner, S_MENU_WARN));
-    let n = 0;
-    this.hits.length = 0;
-    const button = (key: number, bx: number, by: number, bw: number, label: string, live = true): UiNode => {
-      const b = f.add(key, K_BUTTON, bx, by, bw, rowH, S_BUTTON);
-      b.text = fitText(label, bw - 8, S_BUTTON);
-      b.label = label;
-      b.interactive = live;
-      if (!live) b.alpha = 0.5;
-      else if (focus === key) b.tint = 0x2d5672;
+  draw(f: UiFrame, p: WirePanel, touch = false, focus = 0, id = "device"): void {
+    const start=f.count;
+    const {x,y,w,u}=panelBox(f,490,false,f.height*f.unit < 520 ? 12 : Math.min(150,f.height*f.unit*.17));
+    const pad=16*u, gap=6*u, inner=w-2*pad, rowH=44*u, labelH=Math.max(lineHeight(S_LABEL),20*u);
+    const head=75*u+(this.mount ? 26*u : 0)+(this.notice ? 26*u : 0);
+    const lines=this.layout(p,inner,rowH,labelH,gap);
+    panelField(f,KEY_DEVICE_PANEL,x,y,w,head,true);
+    panelWords(f,BASE+8,x+pad,y+8*u,inner-52*u,"Device console","muted");
+    panelWords(f,KEY_DEVICE_TITLE,x+pad,y+29*u,inner-50*u,p.title,"title");
+    const close=panelButton(f,KEY_DEVICE_CLOSE,x+w-pad-44*u,y+11*u,44*u,44*u,"×");
+    close.panelClass="panel-close";close.label="Close device";
+    let y0=y+70*u;
+    if(this.mount){panelWords(f,KEY_DEVICE_MOUNT,x+pad,y0,inner,this.mount);y0+=26*u;}
+    if(this.notice){const n=f.text(KEY_DEVICE_NOTICE,x+pad,y0,inner,S_MENU_WARN,this.notice);n.panelClass="panel-label station-short";}
+    const body=panelField(f,BASE+9,x,y+head,w,1);
+    this.hits.length=0;
+    const button=(key:number,bx:number,by:number,bw:number,label:string,live=true):UiNode => {
+      const b=panelButton(f,key,bx,by,bw,rowH,label,live,key===focus);
+      if (!live) b.alpha = .5;
       return b;
     };
-    /** The next row node's key, which does `op` on row `row`; -1 does nothing. */
-    const next = (row: number, op: number, item = 0): number => {
-      this.hits[n] = op < 0 ? null : { row, op, item };
-      return KEY_DEVICE_ROWS + n++;
+    const next=(row:number,op:number,item=0):number=>{
+      const at=this.hits.length;
+      this.hits.push(op<0 ? null : {row,op,item});
+      return KEY_DEVICE_ROWS+at;
     };
-    let y = y0 + pad + head;
-    for (let i = from; i < to && n < ROW_KEYS - 4; i++) {
-      const line = lines[i]!, r = p.rows[line.row]!;
-      this.line(f, r, line, x, y, inner, rowH, gap, button, next);
-      y += line.h;
+    let cy=body.y+pad;
+    for(const line of lines){
+      if(this.hits.length>=ROW_KEYS-4)break;
+      this.line(f,p.rows[line.row]!,line,x+pad,cy,inner,rowH,gap,button,next);
+      cy+=line.h;
     }
-    const foot = y0 + h - pad - rowH, small = Math.min(96, Math.floor((inner - gap * 2) / 3));
-    button(KEY_DEVICE_CLOSE, x + inner - small, foot, small, "Close");
-    if (pages > 1) {
-      button(KEY_DEVICE_BACK, x, foot, small, "Back", this.page > 0);
-      button(KEY_DEVICE_MORE, x + small + gap, foot, small, "More", this.page < pages - 1);
-      f.text(KEY_DEVICE_PAGE, x + (small + gap) * 2, foot + (rowH - labelH) / 2, inner - (small + gap) * 3, S_LABEL, `${this.page + 1} of ${pages}`);
+    for(let i=start;i<f.count;i++){
+      const n=f.nodes[i]!;
+      if(n.key<KEY_DEVICE_ROWS || n.panelClass) continue;
+      n.panelClass=n.kind===K_INPUT ? "panel-search" : "panel-label";
     }
+    const bottom=cy+pad;body.h=bottom-body.y;
+    finishPanel(f,id,p.title,start,bottom,touch);f.panelPage!.hasClose=true;
   }
 
   /** Draws one line of row `r` at `y`. */

@@ -12,7 +12,7 @@ import { BAR_H, type DebugBar } from "../../client/core/debug/debug.ts";
 import { SpanFrame } from "../../client/core/debug/spans.ts";
 import { KEY_DEBUG } from "../../client/core/debug/draw.ts";
 import { EV_LONG, EV_TASK, EV_TICK } from "../../client/core/debug/events.ts";
-import { SOURCE_PAGE, SOURCE_SERVER } from "../../client/core/debug/log.ts";
+import { LOG_MOST, SOURCE_PAGE, SOURCE_SERVER } from "../../client/core/debug/log.ts";
 import { KEY_HOTBAR } from "../../client/core/ui/hud.ts";
 import { textWidth } from "../../client/core/ui/nodes.ts";
 import { LEVEL_ERROR } from "../../shared/debug.ts";
@@ -136,16 +136,63 @@ test("each tab lays out inside the drawer and the bar at the windows players hav
       const f = app.ui.frame, where = `${bar.tabs[t]!.name} at ${w}x${ht}${on ? ", chosen" : ""}`;
       const ours = f.nodes.slice(0, f.count).filter((n) => n.key >= KEY_DEBUG && n.key < KEY_DEBUG + 4000);
       expect(ours.length, where).toBeGreaterThan(10);
+      const page = f.diagnosticPage;
       for (const n of ours) {
-        expect(n.x >= -0.01 && n.y >= -0.01 && n.x + n.w <= f.width + 0.01 && n.y + n.h <= f.height + 0.01, `${where}: ${n.key} "${n.text}" at ${n.x},${n.y} ${n.w}x${n.h}`).toBe(true);
+        expect(n.x >= -0.01 && n.y >= -0.01 && n.x + n.w <= f.width + 0.01 && n.y + n.h <= (page?.bottom && n.key < KEY_DEBUG+page.end-page.start ? page.bottom : f.height) + 0.01, `${where}: ${n.key} "${n.text}" at ${n.x},${n.y} ${n.w}x${n.h}`).toBe(true);
         if (n.text && n.kind === 1) expect(textWidth(n.text, n.style), `${where}: "${n.text}"`).toBeLessThanOrEqual(n.w + 0.01);
       }
       // The drawer is the first node and the bar's strip comes after the tab's: the tab's nodes stand inside the drawer.
-      const drawer = ours[0]!, strip = ours.findIndex((n) => n.y >= drawer.y + drawer.h - 0.5 && n.w >= f.width - 0.5);
+      const drawer = ours[0]!, strip = page ? page.end-page.start : ours.findIndex((n) => n.y >= drawer.y + drawer.h - 0.5 && n.w >= f.width - 0.5);
       expect(strip, where).toBeGreaterThan(0);
       for (const n of ours.slice(1, strip)) expect(n.y >= drawer.y - 0.01 && n.y + n.h <= drawer.y + drawer.h + 0.5, `${where}: ${n.key} "${n.text || n.label}" at ${n.x},${n.y} ${n.w}x${n.h} past the drawer ${drawer.y}..${drawer.y + drawer.h}`).toBe(true);
     }
   }
+});
+
+test("log and shots scroll their whole drawer while the strip stays in place", async () => {
+  const h = new Harness({}, 1, 60), {app,run} = client(h,fakePort(),390,844);
+  app.ui.settings.debug = true;
+  const bar = await barOf(app,run), f = app.ui.frame;
+  for(let i=0;i<LOG_MOST;i++) bar.log.add(i,SOURCE_PAGE,LEVEL_ERROR,`Diagnostic ${i}`);
+  bar.show(bar.tabs.findIndex(t=>t.name==="Log"));
+  run(40);
+  expect(f.diagnosticPage?.id).toBe("debug-log");
+  expect(bar.wheel(3)).toBe(false);
+  const rows = () => f.nodes.slice(f.diagnosticPage!.start,f.diagnosticPage!.end);
+  expect(rows().some(n=>n.text==="Diagnostic 1999")).toBe(true);
+  const strip = () => f.nodes.slice(f.diagnosticPage!.end,f.count).find(n=>n.label==="Turn the debug bar off")!;
+  const fixedY=strip().y;
+  const bottom=()=>f.diagnosticPage!.bottom+f.diagnosticPage!.clearance-f.height;
+  f.diagnosticPage!.onScroll!(bottom());run(50);
+  expect(rows().length).toBeLessThan(200);
+  const first=rows().find(n=>n.interactive && n.label.endsWith(" · Diagnostic 0"))!;
+  expect(first).toBeDefined();
+  expect(strip().y).toBe(fixedY);
+  app.pointer(0,first.key,first.x,first.y,0);run(40);
+  expect(rows().filter(n=>n.text==="Diagnostic 0")).toHaveLength(2);
+  await play(run,2400);
+  const ring=bar.shots!;
+  for(let i=1;i<85;i++) {
+    ring.ask("Photo "+i);
+    ring.take(app.nowMs+ring.limits.every*i,i);
+  }
+  await Bun.sleep(5);
+  bar.show(bar.tabs.findIndex(t=>t.name==="Shots"));run(50);
+  expect(f.diagnosticPage?.id).toBe("debug-shots");
+  expect(bar.wheel(2)).toBe(false);
+  expect(rows().some(n=>n.label.includes("Photo 84"))).toBe(true);
+  f.diagnosticPage!.onScroll!(bottom());run(50);
+  const old=rows().find(n=>n.interactive && n.label.endsWith("Photo 1"))!;
+  expect(old).toBeDefined();
+  app.pointer(0,old.key,old.x,old.y,0);run(50);
+  expect(rows().some(n=>n.text==="‹ Grid")).toBe(true);
+  const back=rows().find(n=>n.text==="‹ Grid")!;
+  app.pointer(0,back.key,back.x,back.y,0);run(50);
+  expect(f.diagnosticPage!.scrollRequest).toBeGreaterThan(0);
+  expect(strip().y).toBe(fixedY);
+  const resume=f.nodes.slice(f.diagnosticPage!.end,f.count).find(n=>n.label==="Return control to the world")!;
+  app.pointer(0,resume.key,resume.x,resume.y,0);run(50);
+  expect([bar.open,bar.holdsPointer,f.diagnosticPage]).toEqual([true,false,null]);
 });
 
 test("Escape gives the pointer to an open drawer, and a press on the world gives it back", async () => {

@@ -5,21 +5,23 @@ import { runText, type TextRun } from "../../../shared/net/chat.ts";
 import { MAX_CHAT_CHARS, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_MOTD, TEXT_NOTICE, TEXT_TRIBE } from "../../../shared/net/protocol.ts";
 import type { ClientSession } from "../session.ts";
 import type { TouchPlan } from "./touch.ts";
+import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { glass } from "./skin.ts";
 import { lineHeight, wrapRuns, wrapText, K_BUTTON, K_INPUT, K_PANEL, type UiFrame } from "./nodes.ts";
-import { S_CHAT, S_CHAT_LOCAL, S_CHAT_NOTICE, S_CHAT_PANEL, S_CHAT_TAG, S_CHAT_TRIBE, S_HUD_HIT, S_HUD_KEY, S_ICE, S_INPUT } from "./style.ts";
+import { S_CHAT, S_CHAT_LOCAL, S_CHAT_NOTICE, S_CHAT_PANEL, S_CHAT_TRIBE, S_HUD_HIT, S_HUD_KEY, S_ICE, S_INPUT } from "./style.ts";
 
 export const KEY_CHAT_PANEL = 13;
 export const KEY_CHAT_INPUT = 14;
 export const KEY_CHAT_TAG = 15;
-/** By touch, beside the field: sends what was typed, as Enter does. */
+/** Sends the draft, as Enter does. */
 export const KEY_CHAT_SEND = 5397;
+export const KEY_CHAT_CLOSE = 14910000;
+export const KEY_CHAT_HISTORY = 14900000;
 export const KEY_CHAT_OPEN = 9100;
 const KEY_RADIO_ICON = 9101;
 const KEY_RADIO_LABEL = 9102;
 const KEY_RADIO_EDGE = 9103;
-const SEND_WIDTH = 64;
-/** Per row shown, up to MAX_ROWS. */
+/** The compact log and the first rows of the full radio. */
 export const KEY_CHAT_ROW = 16;
 
 const MAX_ROWS = 8;
@@ -28,7 +30,6 @@ const SHUT_ROWS = 3;
 const LINES = 100;
 const WIDTH = 380;
 const MARGIN = 12;
-const TAG_WIDTH = 62;
 /** Ticks a line stays up with the box shut, and the ticks at the end of that over which it fades. */
 const SHOW_TICKS = 12 * 30;
 const FADE_TICKS = 2 * 30;
@@ -76,6 +77,7 @@ export class ChatState {
   private recalled = -1;
   private scratch = "";
   private readonly live: number[] = [];
+  private readonly starts: number[] = [];
   private seen = 0;
   private readonly rows: Row[] = [];
   private readonly welcomeRows: number[] = [];
@@ -206,24 +208,24 @@ export class ChatState {
   }
 
   /**
-   * The log, and the box while it is open, between `top` and `bottom`. With `touch` the field and its buttons are a
-   * finger's size and a Send button stands beside the field.
+   * Closed radio shows recent lines between top and bottom. Its open page keeps the full history below the composer.
    */
-  build(f: UiFrame, top: number, bottom: number, now: number, touch: TouchPlan | null = null, controls = true): void {
+  build(f: UiFrame, top: number, bottom: number, now: number, touch: TouchPlan | null = null, controls = true, voice = "", session: ClientSession | null = null): void {
     const x0 = touch ? touch.toolsX + 4 / f.unit : f.left + MARGIN;
-    const w = Math.min(touch || this.open ? WIDTH : Math.max(180, Math.min(285, f.width * .22)), f.width - f.left - f.right - MARGIN * 2);
+    const box = this.open ? panelBox(f, 485, true, touch ? 26 : 86) : null;
+    const w = box ? box.w - 24 * box.u : Math.min(touch ? WIDTH : Math.max(180, Math.min(285, f.width * .22)), f.width - f.left - f.right - MARGIN * 2);
     const lh = lineHeight(S_CHAT);
-    const inputH = touch && this.open ? 44 : lineHeight(S_INPUT) + 6;
     const sig = `${w}:${this.version}`;
     if (sig !== this.rowsFor) {
       this.rowsFor = sig;
-      this.rows.length = 0;
+      this.rows.length = this.starts.length = 0;
       this.welcomeRows.length = 0;
       const parts: string[] = [];
       const runRows: TextRun[][] = [];
       for (const line of this.lines) {
         const prefix = PREFIX[line.channel] ?? "";
         const first = this.rows.length;
+        this.starts.push(first);
         if (line.runs) {
           runRows.length = 0;
           wrapRuns(prefix === "" ? line.runs : [{ text: prefix }, ...line.runs], w - 8, S_CHAT, runRows);
@@ -236,37 +238,34 @@ export class ChatState {
         if (line.channel === TEXT_MOTD) for (let i = first; i < this.rows.length; i++) this.welcomeRows.push(i);
       }
     }
-    const room = Math.min(MAX_ROWS, Math.max(1, Math.floor((bottom - top - inputH - 4) / lh)));
-    const rowsBottom = bottom - (this.open ? inputH + 4 : 0);
+    if (box) return this.buildOpen(f, box, !!touch, voice, session);
+    const room = Math.min(MAX_ROWS, Math.max(1, Math.floor((bottom - top - 4) / lh)));
+    const rowsBottom = bottom;
     const live = this.live;
     live.length = 0;
     let welcome = 0;
     // The server's welcome keeps its room while the closed radio shows recent chat beside it.
-    if (!this.open) for (const index of this.welcomeRows) {
+    for (const index of this.welcomeRows) {
       const alpha = fadeOf(this.rows[index]!, now);
       if (alpha === 0) continue;
       live.push(index);
       welcome = Math.max(welcome, alpha);
       if (live.length === room) break;
     }
-    const most = this.open ? room : Math.min(room, live.length + SHUT_ROWS);
+    const most = Math.min(room, live.length + SHUT_ROWS);
     for (let i = this.rows.length - 1; i >= 0 && live.length < most; i--) {
       const row = this.rows[i]!;
-      if (this.open || (row.channel !== TEXT_MOTD && ((!touch && CHANNELS.includes(row.channel)) || now - row.at < row.hold))) live.push(i);
+      if (row.channel !== TEXT_MOTD && ((!touch && CHANNELS.includes(row.channel)) || now - row.at < row.hold)) live.push(i);
     }
     if (welcome > 0) live.sort((a, b) => a - b);
     else live.reverse();
     const shown = live.length;
-    if (this.open) {
-      const h = most * lh + inputH + 12;
-      f.add(KEY_CHAT_PANEL, K_PANEL, x0 - 4, bottom - h + 4, w + 8, h, S_CHAT_PANEL);
-    }
-    let y = touch && !this.open ? touch.under + 3 / f.unit : rowsBottom - shown * lh;
+    let y = touch ? touch.under + 3 / f.unit : rowsBottom - shown * lh;
     // A welcome gets a backdrop that fades with it. Touch leaves the stick visible behind the closed radio.
     const headerY = y - (controls ? 21 : 0);
     if (!touch && welcome > 0)
       f.add(KEY_CHAT_PANEL, K_PANEL, x0 - 4, headerY - 4, w + 8, rowsBottom - headerY + 8, S_CHAT_PANEL).alpha = welcome;
-    if (!this.open && touch && controls) {
+    if (touch && controls) {
       const { toolsX, toolsY, toolSize } = touch;
       const hit = f.add(KEY_CHAT_OPEN, K_BUTTON, toolsX, toolsY, toolSize, toolSize, S_HUD_HIT);
       hit.label = "Open radio chat";
@@ -276,7 +275,7 @@ export class ChatState {
       if (!f.picture(KEY_RADIO_ICON, toolsX + margin, toolsY + margin, size, size, S_CHAT, "ui:mobile-radio"))
         hit.text = "◈";
     }
-    if (!this.open && !touch && controls) {
+    if (!touch && controls) {
       if (welcome === 0) glass(f, KEY_RADIO_EDGE + 1, x0 - 4, headerY - 2, w + 4, shown * lh + 25, shown ? .57 : .27);
       f.add(KEY_RADIO_EDGE, K_PANEL, x0 - 4, headerY, 1, shown * lh + 19, S_ICE).alpha = .55;
       const radio = f.add(KEY_CHAT_OPEN, K_BUTTON, x0 - 3, headerY - 2, 100, 23, S_HUD_HIT);
@@ -288,26 +287,41 @@ export class ChatState {
       const row = this.rows[live[k]!]!;
       const n = f.text(KEY_CHAT_ROW + k, x0, y, w - 8, ROW_STYLE[row.channel] ?? S_CHAT, row.text);
       n.runs = row.runs;
-      if (!this.open) {
-        const fade = fadeOf(row, now);
-        n.alpha = !touch && CHANNELS.includes(row.channel) ? .65 + .35 * fade : fade;
-      }
+      const fade = fadeOf(row, now);
+      n.alpha = !touch && CHANNELS.includes(row.channel) ? .65 + .35 * fade : fade;
       y += lh;
     }
-    if (!this.open) return;
-    // A click on the channel tag changes channel, as Tab does.
-    const tag = f.add(KEY_CHAT_TAG, K_BUTTON, x0, bottom - inputH, TAG_WIDTH, inputH, S_CHAT_TAG);
-    tag.text = TAG[this.channel] ?? "";
-    tag.label = "Change channel";
-    tag.interactive = true;
-    const send = touch ? SEND_WIDTH + 4 : 0;
-    const field = f.add(KEY_CHAT_INPUT, K_INPUT, x0 + TAG_WIDTH + 4, bottom - inputH, w - TAG_WIDTH - 4 - send, inputH, S_INPUT);
-    field.text = this.input;
-    field.interactive = true;
-    field.focus = true;
-    if (touch) {
-      const b = f.add(KEY_CHAT_SEND, K_BUTTON, x0 + w - SEND_WIDTH, bottom - inputH, SEND_WIDTH, inputH, S_CHAT_TAG);
-      b.text = "Send"; b.label = "Send"; b.interactive = true;
+  }
+
+  private buildOpen(f: UiFrame, box: ReturnType<typeof panelBox>, touch: boolean, voice: string, session: ClientSession | null): void {
+    const { x, y, w, u } = box, start = f.count, gap = 12 * u, left = x + gap;
+    const titleH = 49 * u, composeH = 57 * u, headH = titleH + composeH;
+    panelField(f, KEY_CHAT_PANEL, x, y, w, headH, true);
+    panelWords(f, KEY_CHAT_CLOSE + 1, left, y + 7 * u, w - 65 * u, "Field radio", "title");
+    panelButton(f, KEY_CHAT_CLOSE, x + w - 50 * u, y + 3 * u, 44 * u, 44 * u, "×").label = "Close radio";
+    const at = y + titleH, tagW = 69 * u, sendW = 55 * u, inputX = left + tagW + 4 * u;
+    panelButton(f, KEY_CHAT_TAG, left, at, tagW, 44 * u, TAG[this.channel] ?? "").label = "Change channel";
+    const input = f.add(KEY_CHAT_INPUT, K_INPUT, inputX, at, w - 2 * gap - tagW - sendW - 8 * u, 44 * u, S_INPUT);
+    input.text = this.input; input.label = "Message"; input.interactive = input.focus = true; input.panelClass = "instrument-input";
+    panelButton(f, KEY_CHAT_SEND, x + w - gap - sendW, at, sendW, 44 * u, "Send", !!this.input.trim());
+    const rowH = Math.max(lineHeight(S_CHAT), 20 * u);
+    const unavailable = [this.usable(TEXT_GLOBAL, session) ? "" : "Global disabled by world", this.usable(TEXT_TRIBE, session) ? "" : "Tribe requires membership"].filter(Boolean).join(" · ");
+    const info = ((voice ? 24 : 0) + (unavailable ? 24 : 0)) * u;
+    const bodyY = y + headH, height = info + Math.max(1, this.rows.length) * rowH + gap * 2;
+    panelField(f, KEY_CHAT_CLOSE + 2, x, bodyY, w, height);
+    if (voice) panelWords(f, KEY_CHAT_CLOSE + 3, left, bodyY + 5 * u, w - 2 * gap, voice, "muted");
+    if (unavailable) panelWords(f, KEY_CHAT_CLOSE + 5, left, bodyY + (voice ? 29 : 5) * u, w - 2 * gap, unavailable, "muted");
+    let index = 0;
+    for (let line = this.starts.length - 1; line >= 0; line--) {
+      for (let i = this.starts[line]!; i < (this.starts[line + 1] ?? this.rows.length); i++) {
+        const row = this.rows[i]!, key = index < MAX_ROWS ? KEY_CHAT_ROW + index : KEY_CHAT_HISTORY + index;
+        const n = f.text(key, left, bodyY + info + gap + index * rowH, w - gap * 2, ROW_STYLE[row.channel] ?? S_CHAT, row.text);
+        n.runs = row.runs;
+        index++;
+      }
     }
+    if (!index) panelWords(f, KEY_CHAT_CLOSE + 4, left, bodyY + info + gap, w - 2 * gap, "No messages yet", "muted");
+    finishPanel(f, "chat", "Field radio", start, bodyY + height, touch);
+    f.panelPage!.hasClose = true;
   }
 }

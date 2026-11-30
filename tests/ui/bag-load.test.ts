@@ -4,7 +4,7 @@ import { playUi } from "../../client/core/ui/bag-load.ts";
 import * as panels from "../../client/core/ui/bag-panels.ts";
 import { KEY_CHAR_TITLE, TAB_MAKE, TAB_STATS } from "../../client/core/ui/character.ts";
 import { KEY_FIELD_HUB, KEY_FIELD_LEAF } from "../../client/core/ui/field-dock.ts";
-import { KEY_INV_TITLE } from "../../client/core/ui/inventory.ts";
+import { KEY_INV_TITLE, KEY_OPEN_TITLE } from "../../client/core/ui/inventory.ts";
 import * as touch from "../../client/core/ui/touch.ts";
 import { Harness } from "../fixtures/net.ts";
 import { corePack } from "../fixtures/pack.ts";
@@ -73,23 +73,29 @@ test("the first key and touch choose the right panels while their code loads", a
   }
 });
 
+function openCache({ h, app, run }: ReturnType<typeof player>): void {
+  const box = h.host.records.create(h.reg.index.get("core:cache")!, "old cache");
+  h.host.items.mint(box, h.reg.index.get("core:stone")!, 5);
+  box.x = 256;
+  box.z = 242;
+  box.expiresAt = h.world.tick + 100_000;
+  h.host.death.place(box);
+  run(300);
+  app.look(0, -Math.atan2(0.25 - 1.62, 2) / 0.0025);
+  run(120);
+  app.key("KeyE", true);
+  run(100);
+  app.key("KeyE", false);
+  run(300);
+}
+
 test("a container closes while the inventory loads, and a failed load can retry", async () => {
-  const { h, app, run, settle, fail, requests } = player();
+  const p = player();
+  const { h, app, run, settle, fail, requests } = p;
   try {
-    const box = h.host.records.create(h.reg.index.get("core:cache")!, "old cache");
-    h.host.items.mint(box, h.reg.index.get("core:stone")!, 5);
-    box.x = 256;
-    box.z = 242;
-    box.expiresAt = h.world.tick + 100_000;
-    h.host.death.place(box);
-    run(300);
-    app.look(0, -Math.atan2(0.25 - 1.62, 2) / 0.0025);
-    run(120);
-    app.key("KeyE", true);
-    run(100);
-    app.key("KeyE", false);
-    run(300);
+    openCache(p);
     expect(app.session.open?.name).toBe("old cache");
+    expect(app.ui.frame.find(KEY_INV_TITLE)?.text).toBe("Opening old cache…");
     expect(app.ui.opened("inventory")).toBe(true);
     expect(requests()).toBe(1);
     app.key("Escape", true);
@@ -103,8 +109,53 @@ test("a container closes while the inventory loads, and a failed load can retry"
     await Promise.resolve();
     run();
     expect(app.ui.opened("inventory")).toBe(true);
-    expect(app.ui.frame.find(KEY_INV_TITLE)!.text).toContain("Inventory");
+    expect(app.ui.frame.find(KEY_INV_TITLE)!.text).toBe("Survivor pack");
     expect(app.session.open).toBeNull();
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a container that goes away during loading never reveals the personal bag", async () => {
+  const p = player();
+  const { h, app, run, settle } = p;
+  try {
+    openCache(p);
+    h.host.containers.close(h.client(app.session)!);
+    run(300);
+    expect(app.ui.opened("inventory")).toBe(false);
+    settle();
+    await Promise.resolve();
+    run();
+    expect(app.ui.frame.find(KEY_INV_TITLE)).toBeNull();
+    expect(app.ui.playingField).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("the loaded panel keeps the container and respects a later bag request", async () => {
+  const p = player();
+  const { h, app, run, settle } = p;
+  try {
+    openCache(p);
+    settle();
+    await Promise.resolve();
+    run();
+    expect(app.ui.frame.panelPage?.id).toBe("corpse");
+    const nodes = app.ui.frame.nodes.slice(0,app.ui.frame.count);
+    expect(nodes.some(n=>n.text.toLowerCase()==="old cache")).toBe(true);
+    expect(nodes.some(n=>n.interactive && n.label.toLowerCase().includes("stone"))).toBe(true);
+    expect(nodes.some(n=>n.interactive && n.text.toLowerCase().includes("bag"))).toBe(true);
+
+    app.key("Escape", true);
+    app.key("Escape", false);
+    app.key("KeyI", true);
+    app.ui.build(16 / 9, app.hud, app.session);
+    expect(app.ui.frame.find(KEY_OPEN_TITLE)).toBeNull();
+    run(300);
+    expect(app.session.open).toBeNull();
+    expect(app.ui.frame.find(KEY_INV_TITLE)?.text).toBe("Survivor pack");
   } finally {
     h.host.shutdown();
   }

@@ -1,0 +1,407 @@
+import { TICK_RATE } from "../../../shared/coords.ts";
+import type { ItemDef } from "../../../shared/content/defs.ts";
+import type { Registry } from "../../../shared/content/registry.ts";
+import { BOX_OPEN, BOX_SELF, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_MOVE, CMD_STRUCT, RESULT_OK } from "../../../shared/net/protocol.ts";
+import { blueprintCost, FLAG_BLUEPRINT, QUALITY_NAMES } from "../../../shared/sim/items.ts";
+import { STRUCT_LIGHT } from "../../../shared/world/upkeep.ts";
+import type { ClientSession } from "../session.ts";
+import { itemLabel } from "./item-words.ts";
+import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
+import { burnsIn, clockWords, MAX_MAKE, type StationRow } from "./station.ts";
+import type { TakeAll } from "./take-all.ts";
+import { K_PANEL, type UiFrame } from "./nodes.ts";
+import { S_LABEL, S_PANEL } from "./style.ts";
+
+export const WORK = 23300;
+export const WORK_STORE = WORK + 1,
+  WORK_CLOSE = WORK + 2;
+export const WORK_COUNT = WORK + 3,
+  WORK_CRAFT = WORK + 4;
+const ALL_RECIPES = WORK + 5,
+  LIGHT = WORK + 6,
+  MATERIALS = WORK + 7;
+const PATTERN = 1500000,
+  OUTPUT = 1650000;
+export const STATION_WORK_BANDS = [
+  { from: WORK, count: 900 },
+  { from: PATTERN, count: OUTPUT - PATTERN + 65536 },
+];
+const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+const sizes = [1, 5, 10, 0] as const;
+type Box = NonNullable<ClientSession["open"]>;
+
+function recipeName(row: StationRow, reg: Registry, box: Box): string {
+  const name = upper(itemLabel(reg, row.item));
+  return row.slot < 0 ? name : (QUALITY_NAMES[box.inventory.quality[row.slot]!] || "Primitive") + " " + name + " blueprint";
+}
+
+export class StationWork {
+  private box: Box | null = null;
+  storage = false;
+  private expanded = false;
+  private choice: StationRow | undefined;
+  private patterns: StationRow[] = [];
+  private sourceRows?: StationRow[];
+  private ranked: StationRow[] = [];
+  private size = 0;
+  private offer: { from: number; to: number; count: number; item: number } | null = null;
+  private pending = 0;
+  private feedback = "";
+
+  bind(box: Box): void {
+    if (box === this.box) return;
+    this.box = box;
+    this.size = 0;
+    this.choice = undefined;
+    this.expanded = this.storage = false;
+    this.feedback = "";
+    this.pending = 0;
+  }
+
+  answer(seq: number, code: number): void {
+    if (!seq || seq !== this.pending) return;
+    this.pending = 0;
+    this.feedback = code === RESULT_OK ? "" : "The station could not complete that request.";
+  }
+
+  private fuelled(session: ClientSession, reg: Registry): boolean {
+    const inv = session.open!.inventory;
+    return inv.item.some((id, s) => id !== 0 && !(inv.flags[s]! & FLAG_BLUEPRINT) && burnsIn(reg, session.station!.kind, id));
+  }
+
+  draw(f: UiFrame, session: ClientSession, reg: Registry, rows: StationRow[], touch: boolean): void {
+    const station = session.station!,
+      box = session.open!,
+      inv = box.inventory,
+      own = session.inventory!;
+    this.bind(box);
+    // Learned rows lead the shortlist, with the items the station can make now first.
+    if (rows !== this.sourceRows) {
+      this.sourceRows = rows;
+      this.ranked = rows.toSorted((a, b) => +b.learned - +a.learned || +!b.why - +!a.why);
+    }
+    const ranked = this.ranked;
+    const row = rows.find((r) => r.item === this.choice?.item && r.slot === this.choice.slot) ?? ranked[0];
+    this.choice = row;
+    this.patterns = this.expanded ? ranked : ranked.slice(0, 3);
+    if (row && !this.patterns.includes(row)) this.patterns = [...this.patterns.slice(0, 2), row];
+    const kind = station.kind,
+      base = reg.stationBase[kind] || kind;
+    const source = upper(box.name || itemLabel(reg, base).replaceAll("_", " "));
+    const tick = session.serverTick,
+      lights = !!reg.lights[kind],
+      lit = !!reg.burning[kind],
+      powered = !!reg.powered[kind];
+    const count = sizes[this.size] || (row?.can ?? 0);
+    const mobile = f.width * f.unit < 642;
+    const top = f.height * f.unit < 520 ? 12 : mobile ? Math.min(80, f.height * f.unit * 0.09) : Math.min(155, f.height * f.unit * 0.15);
+    const { x, y, w, u } = panelBox(f, 608, false, top);
+    const inner = w - 32 * u,
+      left = x + 16 * u,
+      right = left + inner;
+    const start = f.count;
+    let word = WORK + 60;
+    const text = (xx: number, yy: number, ww: number, value: string, muted = false) =>
+      panelWords(f, word++, xx, yy, ww, value, muted ? "muted" : "label");
+    const heading = (xx: number, yy: number, ww: number, value: string) => {
+      const n = text(xx, yy, ww, value);
+      n.panelClass = "panel-label station-heading";
+      return n;
+    };
+    panelField(f, WORK + 10, x, y, w, 124 * u, true);
+    text(left + 5 * u, y + 8 * u, w - 185 * u, "Crafting station").panelClass = "wreck-eyebrow";
+    panelWords(f, WORK + 11, left + 5 * u, y + 29 * u, w - 181 * u, source, "title");
+    panelButton(f, WORK_STORE, right - 115 * u, y + 12 * u, 74 * u, 44 * u, "Storage").panelClass = "station-link panel-label";
+    const close = panelButton(f, WORK_CLOSE, right - 38 * u, y + 12 * u, 44 * u, 44 * u, "");
+    close.label = "Close station";
+    close.panelClass = "wreck-close";
+    if (!f.picture(WORK + 12, right - 28 * u, y + 23 * u, 22 * u, 22 * u, S_LABEL, "ui:glyph-close")) close.text = "×";
+    const bar = f.add(WORK + 13, K_PANEL, x, y + 66 * u, w, 58 * u, S_PANEL);
+    bar.panelClass = "wreck-toolbar";
+    const toolW = 154 * u,
+      nameW = inner - toolW - 7 * u;
+    text(left, y + 69 * u, nameW, row ? recipeName(row, reg, box) : "Station").panelClass = "panel-label station-heading";
+    const reason =
+      this.feedback ||
+      (row?.fired
+        ? "Automatic recipe"
+        : row?.why || (count > (row?.can ?? 0) ? "Short on materials" : row ? row.can + " can be made" : "No recipes"));
+    text(left, y + 96 * u, nameW, upper(reason), true);
+    const batch = panelButton(
+      f,
+      WORK_COUNT,
+      right - toolW,
+      y + 73 * u,
+      73 * u,
+      44 * u,
+      sizes[this.size] ? "Batch " + sizes[this.size] : "Batch all",
+      !!row && !row.fired,
+    );
+    batch.label = "Change batch size. " + batch.text;
+    panelButton(
+      f,
+      WORK_CRAFT,
+      right - 76 * u,
+      y + 73 * u,
+      76 * u,
+      44 * u,
+      count ? "Queue " + count : "Queue",
+      !!row && !row.fired && !row.why && count > 0 && count <= row.can && !this.pending,
+    );
+    const body = panelField(f, WORK + 14, x, y + 124 * u, w, 1);
+    let cy = y + 137 * u;
+    if (lights) {
+      const fuel = this.fuelled(session, reg);
+      const seconds = station.out > tick ? clockWords((station.out - tick) / TICK_RATE) : "";
+      text(
+        left,
+        cy + 10 * u,
+        inner - 110 * u,
+        lit ? (seconds ? "Fuel lasts " + seconds : "Burning") : fuel ? "Fuel ready" : "Fuel required",
+      );
+      panelButton(
+        f,
+        LIGHT,
+        right - 102 * u,
+        cy,
+        102 * u,
+        44 * u,
+        lit ? (powered ? "Turn off" : "Put out") : powered ? "Turn on" : "Light",
+        lit || fuel,
+      );
+      cy += 51 * u;
+    }
+    const listW = mobile ? inner : inner * 0.36,
+      recipeX = mobile ? left : left + listW + 14 * u,
+      recipeW = right - recipeX;
+    const listingTop = cy;
+    heading(left, cy, listW, "Recipes");
+    cy += 29 * u;
+    const tabs = mobile && !this.expanded;
+    const cellW = tabs ? (listW - 8 * u) / 3 : listW;
+    const batchTop = cy;
+    this.patterns.forEach((r, idx) => {
+      const px = left + (tabs ? idx * (cellW + 4 * u) : 0),
+        py = cy;
+      const bh = (tabs ? 70 : 50) * u;
+      const button = panelButton(f, PATTERN + idx * 3, px, py, cellW, bh, "", true, r === row);
+      button.label = recipeName(r, reg, box);
+      button.panelClass = r === row ? "panel-slot station-selected" : "panel-slot";
+      const art = tabs ? 35 * u : 34 * u;
+      f.picture(
+        PATTERN + idx * 3 + 1,
+        tabs ? px + (cellW - art) / 2 : px + 6 * u,
+        py + (tabs ? 4 : 8) * u,
+        art,
+        art,
+        S_LABEL,
+        "ui:inspect/" + reg.ids[r.item],
+      );
+      const t = panelWords(
+        f,
+        PATTERN + idx * 3 + 2,
+        tabs ? px + 3 * u : px + 45 * u,
+        py + (tabs ? 42 : 13) * u,
+        tabs ? cellW - 6 * u : cellW - 48 * u,
+        recipeName(r, reg, box),
+      );
+      t.panelClass = tabs ? "panel-label station-tab" : "panel-label";
+      if (!tabs) cy += bh + 4 * u;
+    });
+    if (tabs && this.patterns.length) cy = batchTop + 74 * u;
+    if (rows.length > 3) {
+      panelButton(f, ALL_RECIPES, left, cy, listW, 44 * u, this.expanded ? "Fewer recipes" : "All " + rows.length + " recipes").panelClass =
+        "station-link panel-label";
+      cy += 48 * u;
+    }
+    const listBottom = cy;
+    let ry = mobile ? cy + 5 * u : listingTop;
+    this.offer = null;
+    if (row) {
+      const def = reg.defs[row.item] as ItemDef,
+        q = row.slot < 0 ? -1 : inv.quality[row.slot]!;
+      const drawing = f.add(WORK + 15, K_PANEL, recipeX, ry, recipeW, 118 * u, S_PANEL);
+      drawing.panelClass = "station-drawing";
+      text(recipeX + 12 * u, ry + 8 * u, recipeW * 0.48, "Recipe").panelClass = "wreck-eyebrow";
+      const name = heading(recipeX + 12 * u, ry + 34 * u, recipeW * 0.51, upper(itemLabel(reg, row.item)));
+      name.panelClass = "panel-label station-product";
+      text(recipeX + 12 * u, ry + 86 * u, recipeW * 0.48, clockWords(def.craft!.seconds) + " / unit", true);
+      f.picture(
+        WORK + 16,
+        recipeX + recipeW * 0.57,
+        ry + 6 * u,
+        Math.min(105 * u, recipeW * 0.38),
+        105 * u,
+        S_LABEL,
+        "ui:inspect/" + reg.ids[row.item],
+      );
+      ry += 125 * u;
+      const needX = recipeX + recipeW * 0.56,
+        haveX = recipeX + recipeW * 0.78;
+      text(recipeX + 4 * u, ry, recipeW * 0.54, "Materials", true);
+      text(needX, ry, recipeW * 0.18, "Need", true);
+      text(haveX, ry, recipeW * 0.22, "In stock", true);
+      ry += 23 * u;
+      const costs = reg.recipeOf[row.item]!;
+      for (let k = 0; k + 1 < costs.length; k += 2) {
+        const id = costs[k]!,
+          needed = (count || 1) * (q < 0 ? costs[k + 1]! : blueprintCost(costs[k + 1]!, q));
+        const available = inv.total(id);
+        f.picture(word++, recipeX + 2 * u, ry, 22 * u, 22 * u, S_LABEL, "ui:inspect/" + reg.ids[id]);
+        text(recipeX + 28 * u, ry, recipeW * 0.54 - 28 * u, upper(itemLabel(reg, id)));
+        text(needX, ry, recipeW * 0.18, String(needed));
+        const value = text(haveX, ry, recipeW * 0.22, String(available));
+        if (available < needed) {
+          value.panelClass = "station-short panel-label";
+          if (!this.offer) {
+            const from = own.item.subarray(0, own.bag).findIndex((it, s) => it === id && !(own.flags[s]! & FLAG_BLUEPRINT));
+            const to = inv.free();
+            if (from >= 0 && to >= 0) this.offer = { from, to, item: id, count: Math.min(needed - available, own.count[from]!) };
+          }
+        }
+        ry += 26 * u;
+      }
+      if (this.offer) {
+        const offer = this.offer;
+        panelButton(f, MATERIALS, recipeX, ry, recipeW, 44 * u, "Supply " + offer.count + " " + itemLabel(reg, offer.item), !this.pending);
+        ry += 49 * u;
+      }
+    } else {
+      text(
+        recipeX,
+        ry,
+        recipeW,
+        /(?:cooking_pot|industrial_cooker)/.test(reg.ids[base]!) ? "Place ingredients in storage to cook." : "No recipes at this station.",
+        true,
+      );
+      ry += 32 * u;
+    }
+    cy = Math.max(ry, listBottom) + 14 * u;
+    heading(left, cy, inner, "Work queue · " + station.jobs.length + " / 8");
+    cy += 26 * u;
+    if (!station.jobs.length && !station.lanes.length) {
+      text(left, cy, inner, "Queue empty", true);
+      cy += 25 * u;
+    }
+    for (const job of station.jobs) {
+      const when =
+        job.doneAt > 0
+          ? clockWords((job.doneAt - tick) / TICK_RATE)
+          : job.rest
+            ? "Needs fuel · " + clockWords(job.rest / TICK_RATE)
+            : "Waiting";
+      text(left, cy, inner * 0.67, upper(itemLabel(reg, job.item)) + " ×" + job.left);
+      text(left + inner * 0.68, cy, inner * 0.31, when, true);
+      cy += 25 * u;
+    }
+    for (const lane of station.lanes) {
+      const reason = rows.find((r) => r.item === lane.item)?.why;
+      const status = lane.doneAt ? clockWords((lane.doneAt - tick) / TICK_RATE) : !lit ? "Waiting for fire" : reason || "Waiting for room";
+      text(left, cy, inner * 0.55, upper(itemLabel(reg, lane.item)));
+      text(left + inner * 0.55, cy, inner * 0.45, upper(status), true);
+      cy += 25 * u;
+    }
+    cy += 9 * u;
+    heading(left, cy, inner, "Output");
+    cy += 27 * u;
+    let any = false;
+    for (let i = 0; i < inv.cap; i++) {
+      const item = inv.item[i]!;
+      if (!item || reg.craftAt[item] !== base || inv.flags[i]! & FLAG_BLUEPRINT) continue;
+      any = true;
+      f.picture(word++, left, cy + 5 * u, 34 * u, 34 * u, S_LABEL, "ui:inspect/" + reg.ids[item]);
+      text(left + 42 * u, cy + 11 * u, inner - 130 * u, upper(itemLabel(reg, item)) + " ×" + inv.count[i]);
+      panelButton(f, OUTPUT + i, right - 70 * u, cy, 70 * u, 44 * u, "Take", own.free() >= 0);
+      cy += 48 * u;
+    }
+    if (!any) {
+      text(left, cy, inner, "Nothing ready to collect", true);
+      cy += 25 * u;
+    }
+    const bottom = cy + 16 * u;
+    body.h = bottom - body.y;
+    const id =
+      reg.ids[base] === "core:smithy"
+        ? "smithy"
+        : /(?:cooking_pot|industrial_cooker)/.test(reg.ids[base]!)
+          ? "cooking-pot"
+          : powered
+            ? "powered-station"
+            : "processing";
+    finishPanel(f, id, source, start, bottom, touch);
+    f.panelPage!.hasClose = true;
+    f.panelPage!.visit = box;
+  }
+
+  click(key: number, session: ClientSession, reg: Registry, taking: TakeAll, rows: () => StationRow[]): boolean {
+    const box = session.open,
+      station = session.station;
+    if (!box || !station || box !== this.box) return false;
+    if (key === WORK_STORE) {
+      this.storage = true;
+      return true;
+    }
+    if (this.storage) return false;
+    if (key === ALL_RECIPES) {
+      this.expanded = !this.expanded;
+      return true;
+    }
+    if (key === WORK_COUNT) {
+      this.size = (this.size + 1) % sizes.length;
+      return true;
+    }
+    if (key >= PATTERN && key < OUTPUT && (key - PATTERN) % 3 === 0) {
+      const choice = this.patterns[(key - PATTERN) / 3];
+      if (choice) {
+        this.choice = choice;
+        this.expanded = false;
+        this.feedback = "";
+      }
+      return true;
+    }
+    if (key >= OUTPUT && key < OUTPUT + box.inventory.cap) {
+      taking.one(session, key - OUTPUT);
+      return true;
+    }
+    if (key === LIGHT) {
+      if (reg.lights[station.kind] && (reg.burning[station.kind] || this.fuelled(session, reg)))
+        session.command(CMD_STRUCT, (w) => {
+          w.u32(station.ref);
+          w.u8(STRUCT_LIGHT);
+        });
+      return true;
+    }
+    if (key === MATERIALS) {
+      const v = this.offer,
+        own = session.inventory;
+      if (v && !this.pending && own?.item[v.from] === v.item && !box.inventory.item[v.to]) {
+        this.pending = session.command(CMD_MOVE, (w) => {
+          w.bits(BOX_SELF, 1);
+          w.varint(v.from);
+          w.bits(BOX_OPEN, 1);
+          w.varint(v.to);
+          w.u16(v.count);
+          w.u16(v.item);
+        });
+      }
+      return true;
+    }
+    if (key !== WORK_CRAFT) return false;
+    const row = rows().find((r) => r.slot === this.choice?.slot && r.item === this.choice.item);
+    if (!row || row.fired || row.why || this.pending) return true;
+    const n = sizes[this.size] || row.can;
+    if (n < 1 || n > row.can || n > MAX_MAKE) return true;
+    this.pending =
+      row.slot < 0
+        ? session.command(CMD_CRAFT_AT, (w) => {
+            w.u16(row.item);
+            w.u8(n);
+          })
+        : session.command(CMD_CRAFT_BLUEPRINT, (w) => {
+            w.bits(BOX_OPEN, 1);
+            w.varint(row.slot);
+            w.u8(n);
+          });
+    return true;
+  }
+}

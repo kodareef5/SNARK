@@ -29,6 +29,7 @@ import { CORE_CONTENT } from "../../content/core.ts";
 import type { InventoryScreen } from "../../client/core/ui/inventory.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
 import type { HammerPanel } from "../../client/core/ui/hammer.ts";
+import { KEY_STATUS_STRIP, type TouchVitals } from "../../client/core/ui/touch-vitals.ts";
 import type { FieldDock } from "../../client/core/ui/field-dock.ts";
 import { Hammer } from "../../client/core/hammer.ts";
 import type { TalkPanel } from "../../client/core/ui/talk.ts";
@@ -92,6 +93,7 @@ test("screens have names of their own and key bands that do not meet", () => {
  * session decides. A screen added to the list needs a line here.
  */
 const opens: Record<string, (ui: Ui, session: ClientSession) => { s: Screen; shut(): void }> = {
+  vitals: (ui) => { const s = ui.screen<TouchVitals>("vitals"); s.pointer(0, KEY_STATUS_STRIP, 0, 0, 0); return { s, shut: () => s.close() }; },
   travel: (ui) => { const s = openTravel(ui); return { s, shut: () => s.close() }; },
   character: (ui) => { const s = ui.screen<CharacterScreen>("character"); s.open = true; return { s, shut: () => s.close() }; },
   emotes: (ui) => { const s = ui.screen<EmoteMenu>("emotes"); s.open = true; return { s, shut: () => s.close() }; },
@@ -175,7 +177,7 @@ test("each open screen frees the pointer, draws inside its bands and owns what i
     if (!PLAY_ONLY.has(name)) expect(ui.wantsPointerLock, name).toBe(false);
     expect(nodes.length, name).toBeGreaterThan(0);
     for (const n of nodes) expect(inBands(s, n.key), `${name} drew key ${n.key}`).toBe(true);
-    for (const n of nodes) expect(n.x >= 0 && n.y >= 0 && n.x + n.w <= ui.frame.width && n.y + n.h <= ui.frame.height, `${name} ${n.key} on the canvas`).toBe(true);
+    for (const n of nodes) expect(n.x >= 0 && n.y >= 0 && n.x + n.w <= ui.frame.width && n.y + n.h <= (ui.frame.panelPage?.bottom ?? ui.frame.height) + .01, `${name} ${n.key} on the canvas`).toBe(true);
   }
 });
 

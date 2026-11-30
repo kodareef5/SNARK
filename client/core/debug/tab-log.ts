@@ -1,6 +1,6 @@
 // The Log tab: one list of what the page printed and the errors it met, the game's own notices and faults, and for an
-// admin the server's lines, newest at the foot. Filters by source and level; the wheel goes back through it; a line
-// pressed opens whole under the list.
+// admin the server's lines, newest first. Filters by source and level; a line
+// pressed opens whole beside its timestamp.
 
 import { LEVEL_DEBUG, LEVEL_ERROR, LEVEL_INFO, LEVEL_NAMES, LEVEL_WARN } from "../../../shared/debug.ts";
 import { wrapText } from "../ui/nodes.ts";
@@ -11,7 +11,7 @@ import { D_BUTTON, D_DIM, D_FAINT, D_MONO, D_MONO_BAD, D_MONO_DIM, D_MONO_FAINT,
 import { TAB_ACT, type Press, type Tab } from "./tab.ts";
 import { clock } from "./words.ts";
 
-const ACT_SOURCE = TAB_ACT, ACT_LEVEL = TAB_ACT + 1, ACT_LINE = TAB_ACT + 2, ACT_END = TAB_ACT + 3, ACT_MORE = TAB_ACT + 4;
+const ACT_SOURCE = TAB_ACT, ACT_LEVEL = TAB_ACT + 1, ACT_LINE = TAB_ACT + 2;
 const LINE = 17;
 /** The levels a filter may start from: everything, info and worse, warnings and errors, errors. */
 const LEAST = [LEVEL_DEBUG, LEVEL_INFO, LEVEL_WARN, LEVEL_ERROR];
@@ -20,10 +20,10 @@ const STYLE_OF = [D_MONO_FAINT, D_MONO, D_MONO_WARN, D_MONO_BAD];
 
 export class LogTab implements Tab {
   readonly name = "Log";
+  readonly page = "debug-log";
   /** A bit for each SOURCE_ shown, the least level shown, how far back from the newest, and the line opened. */
   private sources = ALL_SOURCES;
   private least = 0;
-  private back = 0;
   private open: LogLine | null = null;
   private readonly lines: LogLine[] = [];
   private readonly wrapped: string[] = [];
@@ -45,50 +45,60 @@ export class LogTab implements Tab {
     const lx = oneRow ? x + srcW + 12 : x, ly = oneRow ? y : y + srcH;
     const lvlH = draw.buttons(lx, ly, w - (lx - x), LEAST_NAMES, lvlWidths, lvlOn, ACT_LEVEL, LEAST.map((_, l) => l), D_TAB_ON, D_BUTTON);
     const head = oneRow ? Math.max(srcH, lvlH) : srcH + lvlH;
-    const detail = this.open ? Math.min(6, Math.max(2, Math.floor(h / LINE / 3))) : 0, listTop = y + head + (oneRow ? 0 : 18), listH = Math.max(LINE, y + h - listTop - (detail ? detail * LINE + 8 : 0));
-    const rows = Math.max(1, Math.floor(listH / LINE));
-    const total = d.log.read(this.lines, this.sources, LEAST[this.least]!, rows, this.back);
-    if (this.back > 0 && this.back >= total) this.back = Math.max(0, total - rows);
-    const said = `${total} line${total === 1 ? "" : "s"}${this.back > 0 ? ` · ${this.back} newer below` : ""}`;
-    if (oneRow) draw.text(lx + lvlW + 8, y, Math.max(0, x + w - lx - lvlW - 8), D_DIM, said);
-    else draw.text(x, listTop - 18, w, D_DIM, said);
-    draw.box(x, listTop, w, listH, D_WELL, -1, 1, ACT_MORE);
-    let at = listTop + listH - rows * LINE;
-    if (total === 0) draw.text(x + 6, listTop + 4, w - 12, D_FAINT, d.port ? "Nothing logged yet." : "The page's own lines need the browser.");
-    for (const line of this.lines) {
-      const k = this.lines.indexOf(line);
-      draw.text(x + 6, at, 92, D_MONO_DIM, clock(line.at), ACT_LINE, k);
-      draw.text(x + 100, at, 52, D_MONO_DIM, SOURCE_NAMES[line.source]!, ACT_LINE, k);
-      draw.text(x + 152, at, 46, STYLE_OF[line.level]!, LEVEL_NAMES[line.level]!, ACT_LINE, k);
-      const text = line.text.split("\n")[0]! + (line.count > 1 ? `  ×${line.count}` : "");
-      draw.text(x + 200, at, w - 206, STYLE_OF[line.level]!, text, ACT_LINE, k, "Press to read it whole");
-      at += LINE;
+    const listTop = y + head + (oneRow ? 3 : 21);
+    const native = d.holdsPointer;
+    const total = d.log.read(this.lines, this.sources, LEAST[this.least]!, d.log.most);
+    const summary = total+" line"+(total===1 ? "" : "s")+" · newest first";
+    if (oneRow) draw.text(lx+lvlW+8,y,Math.max(0,x+w-lx-lvlW-8),D_DIM,summary);
+    else draw.text(x,listTop-20,w,D_DIM,summary);
+    if (total === 0) {
+      draw.text(x+6,listTop+4,w-12,D_FAINT,d.port ? "Nothing logged yet." : "The page’s own lines need the browser.");
+      return;
     }
-    if (this.back > 0) draw.button(x + w - 110, listTop + listH - 20, 104, 18, D_BUTTON, "To the newest", ACT_END);
-    if (this.open && detail > 0) {
-      const top = listTop + listH + 8;
-      this.wrapped.length = 0;
-      for (const part of this.open.text.split("\n")) wrapText(part, w - 12, D_MONO, this.wrapped);
-      for (let i = 0; i < Math.min(detail, this.wrapped.length); i++) draw.text(x + 6, top + i * LINE, w - 12, i === 0 ? STYLE_OF[this.open.level]! : D_MONO_DIM, this.wrapped[i]!);
+    const compact = w*d.unit < 565;
+    const rowH = Math.max(compact ? 42 : 27, Math.ceil((compact ? 44 : 28)/d.unit));
+    const selected = this.open ? this.lines.findIndex(l=>l.at===this.open!.at && l.text===this.open!.text && l.source===this.open!.source) : -1;
+    this.wrapped.length=0;
+    if (selected>=0) {
+      for (const part of this.open!.text.split("\n")) wrapText(part,w-32,D_MONO,this.wrapped);
     }
+    const extra = this.wrapped.length ? this.wrapped.length*LINE+10 : 0;
+    const selectedRow = selected<0 ? -1 : total-1-selected;
+    const bottom = listTop+total*rowH+extra;
+    const above = native ? d.scroll : listTop;
+    const below = native ? above+d.app.ui.frame.height : y+h;
+    const back = Math.max(0, Math.floor((above-listTop-extra)/rowH)-3);
+    draw.box(x,listTop,w,Math.max(0,(native ? bottom : Math.min(bottom,y+h))-listTop),D_WELL);
+    for (let i=back;i<total;i++) {
+      const k=total-1-i, l=this.lines[k]!;
+      const at=listTop+i*rowH+(selectedRow>=0 && i>selectedRow ? extra : 0);
+      if (at > below+(native ? rowH*3 : -rowH)) break;
+      if (at+rowH+(selectedRow===i ? extra : 0)<above-rowH*3) continue;
+      const preview=l.text.split("\n",1)[0]!+(l.count>1 ? "  ×"+l.count : "");
+      const meta=clock(l.at)+"  "+SOURCE_NAMES[l.source]+"  "+LEVEL_NAMES[l.level];
+      draw.button(x,at,w,rowH-1,i===selectedRow ? D_TAB_ON : D_WELL,"",ACT_LINE,k,meta+" · "+l.text);
+      draw.text(x+8,at+(compact?2:(rowH-LINE)/2),compact?w-16:174,D_MONO_DIM,meta);
+      draw.text(compact?x+8:x+187,at+(compact?20:(rowH-LINE)/2),w-(compact?16:195),STYLE_OF[l.level]!,preview);
+      if (selectedRow===i) {
+        let yy=at+rowH+4;
+        for (const part of this.wrapped) {
+          if (yy+LINE<=below+ (native?rowH*3:0) && yy>=above-rowH*3) draw.text(x+16,yy,w-32,D_MONO,part);
+          yy+=LINE;
+        }
+      }
+    }
+    if (native) draw.extend(bottom);
   }
 
-  press(_d: DebugBar, p: Press): void {
+  press(d: DebugBar, p: Press): void {
     if (p.act === ACT_SOURCE) this.sources = p.arg < 0 ? ALL_SOURCES : 1 << p.arg;
     else if (p.act === ACT_LEVEL) this.least = p.arg;
-    else if (p.act === ACT_END) this.back = 0;
     else if (p.act === ACT_LINE) {
-      const line = this.lines[p.arg] ?? null;
-      this.open = this.open === line ? null : line;
+      const line = this.lines[p.arg];
+      if(line) this.open = this.open?.at===line.at && this.open.text===line.text ? null : {...line};
       return;
     } else return;
-    this.back = 0;
     this.open = null;
-  }
-
-  wheel(_d: DebugBar, dy: number): boolean {
-    const step = Math.max(1, Math.round(Math.abs(dy) / 40)) * 3;
-    this.back = Math.max(0, this.back + (dy < 0 ? step : -step));
-    return true;
+    d.restartPage();
   }
 }

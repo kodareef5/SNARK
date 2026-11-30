@@ -8,8 +8,8 @@ import { TEXT_CONSOLE } from "../../../shared/net/protocol.ts";
 import type { HudModel } from "../hud.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BUTTON, K_PANEL, K_SECRET, fitText, wrapText, type UiFrame } from "./nodes.ts";
-import { KEY_MENU_BACK, menuBackdrop, smallButton } from "./menu.ts";
-import { glass } from "./skin.ts";
+import { KEY_MENU_BACK, smallButton } from "./menu.ts";
+import { finishPanel, panelBox, panelField } from "./panel-layout.ts";
 import { S_HUD_HIT, S_ICE, S_INPUT, S_MENU_HEADING, S_MENU_NOTE, S_MENU_WARN } from "./style.ts";
 import { Sundial } from "./sundial.ts";
 
@@ -128,10 +128,11 @@ export class CreativeScreen {
 
   /** A left-hand glass field, as the menu is, so the world and its sky stay in view beside it. */
   build(f: UiFrame, session: ClientSession, hud: HudModel, focus: number): void {
-    menuBackdrop(f, 0.45);
-    const x = Math.round(Math.max(24, f.width * 0.065)), w = Math.min(440, f.width - x * 2), y = 40, h = f.height - 80;
-    f.add(KEY_CREATIVE_PANEL, K_PANEL, x, y, w, h, S_HUD_HIT);
-    glass(f, KEY_CREATIVE_PANEL, x, y, w, h);
+    const start = f.count;
+    const {x,y,w} = panelBox(f, 500, true, 24);
+    const h = session.admin ? 570 : 340;
+    panelField(f, KEY_CREATIVE_PANEL,x,y,w,109,true);
+    const body = panelField(f,KEY_CREATIVE_LINE+16,x,y+109,w,h-109);
     f.text(KEY_CREATIVE_TITLE, x + 24, y + 20, w - 120, S_MENU_HEADING, "Creative");
     smallButton(f, KEY_MENU_BACK, x + w - 80, y + 16, 56, 36, "Back", "Back", focus === KEY_MENU_BACK);
     const inner = w - 48, tabW = Math.min(132, inner / this.tools.length);
@@ -140,6 +141,11 @@ export class CreativeScreen {
     const top = y + 120, room = y + h - 18 - top;
     if (session.admin) this.tool.build(f, x + 24, top, inner, room, session, hud, focus);
     else this.gate(f, x + 24, top, inner, focus);
+    let bottom = top;
+    for (let i=start+2;i<f.count;i++) bottom=Math.max(bottom,f.nodes[i]!.y+f.nodes[i]!.h);
+    body.h=bottom+18-body.y;
+    finishPanel(f,session.admin?"sundial":"creative","Creative",start,body.y+body.h,false);
+    f.panelPage!.hasClose=true;
   }
 
   /** What anyone without the admin role is shown: why, the password, and how many wrong guesses are left before the server ends the connection. */
