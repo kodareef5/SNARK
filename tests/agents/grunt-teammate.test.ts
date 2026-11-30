@@ -5,6 +5,7 @@
 import { expect, test } from "bun:test";
 import { Endpoint } from "../../grunt/endpoint.ts";
 import { memoryLink } from "../../grunt/link.ts";
+import type { HarvestFind } from "../../grunt/skills.ts";
 import { Runtime } from "../../grunt/runtime.ts";
 import { type Clock, Session } from "../../grunt/session.ts";
 import { SNARK_CAPABILITIES, SNARK_LIMITS } from "../../agent/gateway.ts";
@@ -228,6 +229,43 @@ test("a 50x rock harvest keeps the requested materials and earlier supplies", as
   expect(t.rt.belief.self!.status).not.toContain("overloaded");
   expect(t.rt.reports.some((r) => r.kind === "note" && r.data?.left)).toBe(true);
   expect(task.progress.rock).toMatchObject({ targets: 0, touched: [`n${rock!.chunk}.${rock!.index}`] });
+  const stone = (task.result!.data!.finds as HarvestFind[]).find((f) => f.item === "stone")!;
+  expect(stone.carrying).toBe(t.rt.belief.count("stone"));
+  expect(stone.source).toMatchObject({ id: `n${rock!.chunk}.${rock!.index}`, name: "rock", map: expect.any(String) });
+  expect(stone.last_drop?.count).toBeGreaterThan(0);
+});
+
+test("stone gathering reports ore at its source and can return for a pick load", async () => {
+  const t = await team(["HarvestAmountMultiplier=50", "ItemStackSizeMultiplier=10"]);
+  const vein = nodesOf(t.h, "core:metal_rock", t.s.own.x, t.s.own.z)
+    .find((r) => standFacing(t.h, t.s, t.h.pilots[0]!, r, 2));
+  expect(vein).toBeDefined();
+  t.h.say(t.s, "give pick 1");
+  t.run(1500);
+  const stone = t.rt.start("gather", { items: { stone: 1 } });
+  expect(await t.until(() => stone.status !== "running", 30_000)).toBe(true);
+  expect(stone.status).toBe("done");
+  const ore = (stone.result!.data!.finds as HarvestFind[]).find((f) => f.item === "ore")!;
+  expect(ore.source).toMatchObject({ id: `n${vein!.chunk}.${vein!.index}`, name: "metal_rock" });
+  expect(typeof ore.source.map).toBe("string");
+  expect(ore.source.x).toBe(-Math.round(vein!.x));
+  expect(ore.source.z).toBe(-Math.round(vein!.z));
+  expect(ore.carrying).toBe(t.rt.belief.count("ore"));
+  expect(ore.last_drop?.count).toBeGreaterThan(0);
+  expect(ore.gathered).toBe(ore.carrying + ore.last_drop!.count);
+  expect(Math.hypot(ore.source.x - ore.last_drop!.x, ore.source.z - ore.last_drop!.z)).toBeGreaterThan(0.5);
+  expect(stone.result?.summary).toContain(`metal_rock at map ${ore.source.map}`);
+  expect(stone.result?.summary).toContain(`Last dropped ${ore.last_drop!.count} ore at map ${ore.last_drop!.map}`);
+  const requested = t.rt.start("gather", { items: { ore: ore.carrying + 1 } });
+  expect(await t.until(() => requested.status !== "running", 30_000)).toBe(true);
+  expect(requested.status).toBe("done");
+  const carried = t.rt.belief.count("ore");
+  expect(carried).toBeGreaterThan(ore.carrying);
+  const harvest = t.rt.start("harvest", { target: ore.source.id, until: { ore: carried + 1 } });
+  expect(await t.until(() => harvest.status !== "running", 30_000)).toBe(true);
+  expect(harvest.result).toMatchObject({ status: "done", data: { finds: expect.arrayContaining([
+    expect.objectContaining({ item: "ore", carrying: t.rt.belief.count("ore") }),
+  ]) } });
 });
 
 test("an overloaded courier keeps the requested part of a stack for its owner", async () => {

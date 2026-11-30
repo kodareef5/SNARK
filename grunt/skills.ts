@@ -47,6 +47,39 @@ export interface Skill {
 const YIELD: Record<string, string> = { tree: "wood", rock: "stone", bush: "fiber" };
 const TOOLS: Record<string, string[]> = { tree: [...ROLES.hatchet, ...ROLES.pick], rock: [...ROLES.pick, ...ROLES.hatchet], bush: [] };
 
+const SOURCE: Record<string, string> = { wood: "tree", thatch: "tree", stone: "rock", flint: "rock", metal: "rock", ore: "rock", obsidian: "rock", fiber: "bush", berries: "bush", berry: "bush", narcoberry: "bush", stimberry: "bush" };
+
+export function gatherSource(item: string): string | undefined {
+  return Object.hasOwn(SOURCE, item) ? SOURCE[item] : undefined;
+}
+
+interface HarvestPlace { x: number; z: number; map?: string }
+interface HarvestYield {
+  item: string;
+  gathered: number;
+  source: HarvestPlace & { id: string; name: string };
+  last_drop?: HarvestPlace & { count: number };
+}
+
+function harvestPlace(b: Belief, pos: Vec3): HarvestPlace {
+  const [x, , z] = pos, r = b.reference;
+  if (!r || r.unit <= 0) return { x, z };
+  const offsets = { north: r.origin[1] - z, south: z - r.origin[1], east: x - r.origin[0], west: r.origin[0] - x };
+  return { x, z, map: r.axes.map((axis) => (offsets[axis] / r.unit).toFixed(1)).join(" ") };
+}
+
+export interface HarvestFind extends HarvestYield { carrying: number }
+
+function harvestFinds(b: Belief, ...work: unknown[]): HarvestFind[] {
+  return work.flatMap((p) => Object.values((p as { finds?: Record<string, HarvestYield> } | undefined)?.finds ?? {}))
+    .map((f) => ({ ...f, carrying: b.count(f.item) }));
+}
+
+function describeFinds(finds: HarvestFind[]): string {
+  const place = (at: HarvestPlace) => at.map ? `map ${at.map}` : `world ${Math.round(at.x)}, ${Math.round(at.z)}`;
+  return finds.map((f) => `Gathered ${f.gathered} ${f.item}, last from ${f.source.name} at ${place(f.source)}. Carrying ${f.carrying} ${f.item}.${f.last_drop ? ` Last dropped ${f.last_drop.count} ${f.item} at ${place(f.last_drop)}.` : ""}`).join(" ");
+}
+
 function addGained(p: Record<string, unknown>, o: Outcome | undefined): number {
   const got = (o?.detail?.gained ?? {}) as Record<string, number>;
   const total = ((p.gained ??= {}) as Record<string, number>);
@@ -449,10 +482,18 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>, satis
   const touched = (p.touched ??= []) as string[];
   const start = (p.startingItems ??= Object.fromEntries((b.inventory?.slots ?? []).map((s) => [s.item, b.count(s.item)]))) as Record<string, number>;
   const loaded = () => b.weightFraction() > 0.95 || !!heavy(b);
-  function* record(target: string, o: Outcome | undefined): Run<number> {
+  const finds = (p.finds ??= {}) as Record<string, HarvestYield>;
+  function* record(node: Remembered, o: Outcome | undefined): Run<number> {
     const got = addGained(p, o);
     if (!got) return 0;
-    if (!touched.includes(target)) touched.push(target);
+    if (!touched.includes(node.id)) touched.push(node.id);
+    for (const [item, n] of Object.entries((o?.detail?.gained ?? {}) as Record<string, number>)) {
+      if (n <= 0 || gatherSource(item) !== kind) continue;
+      const source = { id: node.id, name: node.name ?? kind, ...harvestPlace(b, node.pos) };
+      const find = finds[item] ??= { item, gathered: 0, source };
+      find.gathered += n;
+      find.source = source;
+    }
     if (until || want !== null) {
       const since = b.now;
       yield { until: () => b.selfAt > since && b.inventoryAt > since, ms: 1500 };
@@ -463,7 +504,9 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>, satis
       }, loaded);
       if (Object.keys(left).length) {
         const words = Object.entries(left).map(([name, n]) => `${n} ${name}`).join(", ");
-        ctx.note(`I left ${words} at ${b.self?.map_ref ?? b.pos.join(", ")} to carry what was requested`, { left, at: [...b.pos] });
+        const at = harvestPlace(b, b.pos);
+        for (const [item, count] of Object.entries(left)) if (finds[item]) finds[item]!.last_drop = { ...at, count };
+        ctx.note(`I left ${words} at ${b.self?.map_ref ?? b.pos.join(", ")} to carry what was requested`, { left, at: [...b.pos], ...(at.map ? { map: at.map } : {}) });
       }
     }
     return got;
@@ -477,22 +520,30 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>, satis
     const nodes = touched.length === 1 ? kind : kind === "bush" ? "bushes" : `${kind}s`;
     return `gathered ${yields || "nothing"} from ${touched.length} ${nodes}${missed.length ? `; ${missed.length} I could not get at (${missed.join(", ")})` : ""}`;
   };
+  const done = (words: string, reason?: string): SkillResult => {
+    const finds = harvestFinds(b, p);
+    const extra = describeFinds(finds.filter((f) => f.last_drop || f.item === "ore" || f.item === "metal" || f.item === "obsidian"));
+    return { status: "done", summary: extra ? `${words}. ${extra}` : words, data: { gained: p.gained, finds, ...(reason ? { reason } : {}) } };
+  };
   p.targets ??= 0;
   const tool = kind === "bush" ? null : yield* holdBest(ctx, TOOLS[kind]!);
   const first = typeof args.target === "string" && !p.first_done ? args.target : null;
   while (true) {
-    if (only && p.first_done && !b.things.has(only)) return { status: "done", summary: `the ${kind} ${only} is gone; ${summary()}`, data: { gained: p.gained } };
-    if (enough() && !heavy(b)) return { status: "done", summary: summary(), data: { gained: p.gained } };
+    if (only && p.first_done && !b.things.has(only)) return done(`the ${kind} ${only} is gone; ${summary()}`);
+    if (enough() && !heavy(b)) return done(summary());
     if (loaded()) return { status: "blocked", summary: `too heavy to carry more; ${summary()}`, data: { gained: p.gained, reason: "weight" } };
     const short = until ? Object.entries(until).filter(([name, n]) => b.count(name) < n) : [];
     const goal = want !== null || short.some(([name]) => name === item) ? item : short[0]?.[0];
-    if (goal === "flint" && (!tool || !ROLES.pick.includes(tool))) {
-      return { status: "blocked", summary: `I need a working pick to get flint from a rock; ${summary()}`, data: { reason: "tool", gained: p.gained } };
+    if (goal && ["flint", "ore", "obsidian"].includes(goal) && (!tool || !ROLES.pick.includes(tool))) {
+      return { status: "blocked", summary: `I need a working pick to get ${goal} from a rock; ${summary()}`, data: { reason: "tool", gained: p.gained } };
     }
-    const near = b.find((r) => r.type === kind && !unreachable.has(r.id) && Math.hypot(r.pos[0] - anchor[0], r.pos[2] - anchor[2]) <= radius);
+    const canYield = (r: Remembered) => r.type === kind && !unreachable.has(r.id) &&
+      !((goal === "ore" || goal === "obsidian") && r.name === "rubble") && !(goal === "obsidian" && r.name === "rock");
+    const near = b.find((r) => canYield(r) && Math.hypot(r.pos[0] - anchor[0], r.pos[2] - anchor[2]) <= radius);
+    if (goal === "ore" || goal === "obsidian") near.sort((a, b) => Number(b.name === "metal_rock") - Number(a.name === "metal_rock"));
     if (!near.length) {
       // None left here but some known elsewhere, and more wanted: move on to the nearest patch.
-      const other = b.find((r) => r.type === kind && !unreachable.has(r.id) && b.distance(r.pos) < 150)[0];
+      const other = b.find((r) => canYield(r) && b.distance(r.pos) < 150)[0];
       if (other && (want !== null || until) && moves < 3) {
         moves++;
         anchor = p.anchor = other.pos;
@@ -500,7 +551,7 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>, satis
       }
       const shortOf = until ? Object.entries(until).filter(([i, n]) => b.count(i) < n).map(([i, n]) => `${n - b.count(i)} ${i}`).join(", ") : want !== null ? `${want - have()} ${item}` : "";
       const why = shortOf ? `no ${kind}s left that I know of; ${summary()}, short of ${shortOf}` : summary();
-      return { status: shortOf ? "blocked" : "done", summary: why, data: { gained: p.gained, reason: "none_near" } };
+      return shortOf ? { status: "blocked", summary: why, data: { gained: p.gained, reason: "none_near" } } : done(why, "none_near");
     }
     const candidates = near.map((r) => {
       const danger = b.dangerNear(r.pos);
@@ -515,8 +566,10 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>, satis
     }
     // With the game's harvest assist, near is enough: the assist closes in and faces the thing itself.
     const assisted = !!b.assists?.kinds.includes("harvest");
-    const there = b.things.get(target)?.pos;
-    if (!assisted || (there && b.distance(there) > 12)) {
+    const node = b.things.get(target);
+    if (!node) return { status: "blocked", summary: `I lost sight of ${target}; ${summary()}` };
+    const there = node.pos;
+    if (!assisted || b.distance(there) > 12) {
       const arrival = yield* ctx.body.walkTo(() => b.things.get(target)?.pos ?? null, assisted ? 6 : kind === "rock" ? 2.2 : 1.8, { ignore: target });
       if (arrival === "lost") continue;
       if (arrival === "blocked" || (!assisted && !(yield* ctx.body.face(target)))) {
@@ -530,7 +583,7 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>, satis
     if (b.assists?.kinds.includes("harvest")) {
       const left = want !== null ? want - have() : until && goal ? until[goal]! - b.count(goal) : undefined;
       const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "assist", kind: "harvest", target, ...(left !== undefined ? { until: { item: goal, count: Math.max(1, left) } } : {}) }], `harvest ${target}`), 120_000);
-      yield* record(target, o);
+      yield* record(node, o);
       const res = (o?.detail as { result?: string } | undefined)?.result;
       if (res === "obstructed" || res === "out_of_reach" || res === "lost") unreachable.add(target), (p.unreachable = [...unreachable]);
       if (res === "weight" && loaded()) return { status: "blocked", summary: `too heavy to carry more; ${summary()}`, data: { gained: p.gained, reason: "weight" } };
@@ -543,13 +596,13 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>, satis
         ? { control: "interact" as const, target, verb: "harvest", hold_ms: 2000 }
         : { control: "use" as const, hand: "primary" as const, hold_ms: 1800 };
       const [o] = yield* ctx.body.settle(ctx.body.act([action], `harvest ${target}`), 4000);
-      const got = yield* record(target, o);
+      const got = yield* record(node, o);
       misses = got ? 0 : misses + 1;
       if (o?.status === "failed" && o.code === "out_of_reach" && !(yield* ctx.body.face(target))) break;
       const next = yield* ctx.decide("harvest.next", ["continue", "next_target", "stop"], {
         kind, target, target_gone: !b.things.has(target), yield_last: got, misses, weight: Math.round(b.weightFraction() * 100) / 100, gained: { ...((p.gained ?? {}) as object) },
       });
-      if (next === "stop") return { status: "done", summary: `stopped: ${summary()}`, data: { gained: p.gained } };
+      if (next === "stop") return done(`stopped: ${summary()}`);
       if (next === "next_target") break;
     }
     if (!b.things.has(target)) p.targets = Number(p.targets) + 1;
@@ -583,19 +636,15 @@ function* flee(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResul
   return { status: "blocked", summary: "I couldn't shake it off" };
 }
 
-/** Fights a creature with the best weapon to hand: closes in, faces it, swings until it is dead or gone. */
-/** Where each material comes from. */
-const SOURCE: Record<string, string> = { wood: "tree", thatch: "tree", stone: "rock", flint: "rock", metal: "rock", fiber: "bush", berries: "bush", berry: "bush" };
-
 /** Gathers until the inventory holds a whole list of materials: trees, then rocks, then bushes, as each is needed. */
 export function* gather(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const b = ctx.belief, p = ctx.progress;
   const items = (args.items && typeof args.items === "object" ? args.items : {}) as Record<string, number>;
-  const unknown = Object.keys(items).filter((i) => !(i in SOURCE));
+  const unknown = Object.keys(items).filter((i) => !gatherSource(i));
   if (unknown.length || !Object.keys(items).length) return { status: "failed", summary: `I can gather ${Object.keys(SOURCE).join(", ")}, not ${unknown.join(", ") || "nothing"}` };
   const short = () => Object.entries(items).filter(([i, n]) => b.count(i) < n);
   for (const kind of ["tree", "rock", "bush"]) {
-    const want = Object.fromEntries(Object.entries(items).filter(([i]) => SOURCE[i] === kind));
+    const want = Object.fromEntries(Object.entries(items).filter(([i]) => gatherSource(i) === kind));
     if (!Object.keys(want).length || Object.entries(want).every(([i, n]) => b.count(i) >= n)) continue;
     const sub: SkillContext = { ...ctx, progress: ((p[kind] ??= {}) as Record<string, unknown>) };
     const r = yield* harvest(sub, { kind, until: want, ...(typeof args.radius === "number" ? { radius: args.radius } : {}) });
@@ -603,7 +652,10 @@ export function* gather(ctx: SkillContext, args: Record<string, unknown>): Run<S
   }
   const left = short();
   if (left.length) return { status: "blocked", summary: `still short of ${left.map(([i, n]) => `${n - b.count(i)} ${i}`).join(", ")}`, data: { reason: "none_near" } };
-  return { status: "done", summary: `I have ${Object.keys(items).map((i) => `${b.count(i)} ${i}`).join(", ")}`, data: { items } };
+  const finds = harvestFinds(b, p.tree, p.rock, p.bush);
+  const extra = describeFinds(finds.filter((f) => !(f.item in items) || f.last_drop || f.item === "ore" || f.item === "obsidian"));
+  const stock = Object.keys(items).map((i) => `${b.count(i)} ${i}`).join(", ");
+  return { status: "done", summary: `I have ${stock}.${extra ? ` ${extra}` : ""}`, data: { items, finds } };
 }
 
 // --- Building: grunt/build.ts -------------------------------------------------------------------------------
@@ -720,7 +772,7 @@ export const SKILLS: Record<string, Skill> = {
     body: true, run: harvest,
   },
   gather: {
-    name: "gather", describe: "Gather until the inventory holds a whole list of materials (wood, thatch, stone, flint, fiber, berries): it leaves surplus from this task on the ground if the load gets too heavy.",
+    name: "gather", describe: "Gather until the inventory holds a whole list of materials (wood, thatch, stone, flint, ore, obsidian, fiber, berries). A pick gets ore from metal rocks and sometimes ordinary rocks. The result gives observed sources, carry counts and surplus drops.",
     params: { items: "{material: count}, the totals to have", radius: "metres around each patch (default 25)" }, body: true, run: gather,
   },
   flee: { name: "flee", describe: "Run from a threat until it is far or lost.", params: { from: "entity id", yaw: "the world yaw it was heard from" }, body: true, run: flee },
