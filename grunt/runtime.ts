@@ -492,7 +492,7 @@ export class Runtime {
         const how = v ? ` said aloud${v.confidence < 0.7 ? " (the transcription is unsure)" : ""}` : s.detail.channel === "group" ? " in the tribe's chat" : s.detail.channel === "global" ? " in global chat" : "";
         // The tribe's chat: answer there, and take a job by claiming it (what others have taken, said).
         const taken = this.claims();
-        const tribe = s.detail.channel === "group" ? ` (answer in the tribe's chat, channel "group"; take a job by starting it with game_do's claim${taken.length ? `; taken already: ${taken.map((c) => `${c.by} has "${c.job}"`).join(", ")}` : ""})` : "";
+        const tribe = s.detail.channel === "group" ? ` (reply on channel "group" when needed; take a job with game_do's claim${taken.length ? `; taken already: ${taken.map((c) => `${c.by} has "${c.job}"`).join(", ")}` : ""})` : "";
         this.report({ kind: "addressed", text: `${s.detail.from} (${where})${how}: "${s.detail.text}"${tribe}`, data: { ...s.detail, ...(who ? { id: who.id } : id ? { id } : {}) } });
       }
       else if (s.kind === "overheard") {
@@ -645,6 +645,7 @@ export class Runtime {
       ...(t.kind === "creature" && t.disposition === "hostile" ? { fight: this.odds(t.type) } : {}),
       ...(b.age(t.seen) > 3000 ? { seen_s_ago: Math.round(b.age(t.seen) / 1000) } : {}),
     }));
+    const claimed = this.claims();
     return {
       name: this.name, alive: s?.alive ?? null, axes: "pos is [x, height, z]: x grows to the east, z to the south (north is -z)",
       pos: s ? s.pos.map((v) => Math.round(v * 10) / 10) : null, yaw: s ? Math.round(s.yaw * 100) / 100 : null,
@@ -668,6 +669,7 @@ export class Runtime {
       alongside: this.sideTasks.map((t) => ({ task: t.id, skill: t.skill, args: t.args })),
       put_aside: this.suspended.map((t) => ({ task: t.id, skill: t.skill })),
       blocked: this.tasks.filter((t) => t.status === "blocked").slice(-3).map((t) => ({ task: t.id, skill: t.skill, why: t.result?.summary })),
+      ...(claimed.length ? { claimed } : {}),
       remembers: { fights: this.fights.slice(-5) },
     };
   }

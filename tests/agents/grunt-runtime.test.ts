@@ -463,6 +463,7 @@ test("the tribe: a job another has claimed is theirs; one this character takes i
   h.world.say("Bolt", "done: clear the raptors north", "group");
   h.run(1000);
   expect(h.rt.claims()).toEqual([]);
+  expect(h.rt.reports.some((r) => r.kind === "addressed" || r.kind === "overheard")).toBe(false);
 });
 
 test("speech from an owner nearby reaches the Director as said aloud, with who and where, without the name", async () => {

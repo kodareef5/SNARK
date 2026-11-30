@@ -263,3 +263,15 @@ test("one grunt gives 500 fiber and its teammate collects the delivered stack", 
   expect(t.s.inventory!.total(fiber)).toBe(0);
   expect(t.mako.session.inventory!.total(fiber)).toBe(500);
 });
+
+test("a stranded grunt can put down bulk supplies and keep its tools", async () => {
+  const t = await team(["ItemStackSizeMultiplier=10"]);
+  t.h.say(t.s, "give stone 300");
+  t.h.say(t.s, "give pick 1");
+  expect(await t.until(() => !!t.rt.belief.self?.status.includes("overloaded"), 5000)).toBe(true);
+  const task = t.rt.start("unload");
+  expect(await t.until(() => task.status !== "running", 5000)).toBe(true);
+  expect(task.result).toMatchObject({ status: "done", data: { left: { stone: 292 } } });
+  expect(t.rt.belief.count("pick")).toBe(1);
+  expect(t.rt.belief.count("stone")).toBe(8);
+});

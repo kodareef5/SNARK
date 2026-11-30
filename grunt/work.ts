@@ -58,9 +58,12 @@ export class SurvivorWork {
     const b = rt.belief;
     const weight = b.weightFraction();
     const stores = b.find((t) => t.kind === "container" && t.type !== "bag" && t.type !== "corpse" && t.disposition === "own" && b.distance(t.pos) < 100);
-    if (weight > 0.65 && stores[0] && this.ready(b, "stash")) {
+    const immobile = b.self?.status.includes("overloaded");
+    if (weight > 0.65 && stores[0] && (!immobile || b.distance(stores[0].pos) < 3) && this.ready(b, "stash")) {
       return { skill: "stash", args: { to: stores[0].id, kinds: ["resource", "structure"] }, again: 30_000 };
     }
+
+    if (immobile && this.ready(b, "unload")) return { skill: "unload", args: {}, again: 30_000 };
 
     const door = b.find((t) => t.kind === "structure" && t.disposition === "own" && t.type.includes("door") && b.distance(t.pos) < 20)[0];
     if (door && !stores.length && this.ready(b, "build") && b.inventory!.craftable.some((r) => r.item === "piece_storage_box" && r.can > 0)) {
@@ -102,10 +105,18 @@ export class SurvivorWork {
 
     const job = rt.current?.skill;
     if (job && ["walk_to", "travel", "explore", "harvest", "follow", "escort"].includes(job) && !inv.crafting.length && this.ready(b, "craft")) {
+      const vessel = ["waterskin", "water_jar", "canteen"].some((item) => b.count(item) > 0);
+      if (!vessel && inv.craftable.some((r) => r.item === "waterskin" && r.can > 0 && !r.at)) {
+        return { skill: "craft", args: { item: "waterskin", count: 1 }, again: 8000 };
+      }
       for (const { role, count } of KIT) {
         const want = count - holding((i) => b.count(i), role);
         const recipe = inv.craftable.find((r) => ROLES[role].includes(r.item) && !r.level && !r.at && r.can > 0);
         if (want > 0 && recipe) return { skill: "craft", args: { item: recipe.item, count: Math.min(want, recipe.can) }, again: 8000 };
+      }
+      const game = b.find((t) => t.tags?.includes("prey") === true && !!t.tame_food?.some((i) => b.count(i) > 1) && b.age(t.seen) < 3000);
+      if (game.length && !b.count("club") && !b.count("arrow_tranq") && inv.craftable.some((r) => r.item === "club" && r.can > 0 && !r.at)) {
+        return { skill: "craft", args: { item: "club", count: 1 }, again: 8000 };
       }
     }
 

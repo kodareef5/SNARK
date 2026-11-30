@@ -161,7 +161,7 @@ export const CARDS: Card[] = [
     relevance: (s) => (recent(s, 120000, "addressed").some((r) => r.t > s.lastSaid) ? 1 : 0),
     text: (s) => {
       const lines = recent(s, 120000, "addressed").filter((r) => r.t > s.lastSaid).map((r) => `- ${r.text} (${Math.round((s.rt.belief.now - r.t) / 1000)} s ago)`);
-      return `Waiting for your answer:\n${lines.join("\n")}\nAnswer with game_say, and do what is asked if it is yours to do (walk_to takes the speaker's id).`;
+      return `Recent messages:\n${lines.join("\n")}\nAct on a request or answer a question. A teammate’s progress update can be read in silence.`;
     },
   },
   {
