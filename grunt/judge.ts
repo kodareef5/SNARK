@@ -52,10 +52,11 @@ export function candidates(v: View): Candidate[] {
 export function chance(v: View): Step | null {
   const found = wildlifeOpportunity(v.b);
   if (!found) return null;
-  const target = found.args.target;
-  const sig = `${found.skill}:${target}`;
+  const target = found.args.target, type = v.b.things.get(target)?.type ?? "animal";
+  // Banned by animal type, so a failed hunt is not retried on the next animal of the same kind.
+  const sig = `${found.skill}:${type}`;
   if (v.barred(sig)) return null;
-  return { skill: found.skill, args: found.args, lane: "body", sig, why: `${found.skill} the ${v.b.things.get(target)?.type ?? "animal"} nearby`, left: (u) => (u.b.things.get(target) && u.b.things.get(target)!.disposition !== "own" ? 1 : 0), risky: true };
+  return { skill: found.skill, args: found.args, lane: "body", sig, why: `${found.skill} the ${type} nearby`, left: (u) => (u.b.things.get(target) && u.b.things.get(target)!.disposition !== "own" ? 1 : 0), risky: true };
 }
 
 /** True if the bag can make the recipe n times without using reserved items. */
