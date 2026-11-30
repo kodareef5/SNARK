@@ -28,13 +28,18 @@ interface Rec {
 export class Draw {
   private readonly recs: Rec[] = [];
   private n = 0;
+  bottom = 0;
+
+  extend(y: number): void {
+    this.bottom = Math.max(this.bottom, y);
+  }
   /** What pressing each node does, and with what, by its place in the record. */
   readonly act = new Int32Array(MOST);
   readonly arg = new Int32Array(MOST);
 
   /** Starts a new record. */
   begin(): void {
-    this.n = 0;
+    this.n = this.bottom = 0;
   }
 
   get count(): number {
@@ -127,6 +132,9 @@ export class Draw {
     if (r) r.image = image;
   }
 
+  /** The drawer background extends under all rows of its native page. */
+  heightOfFirst(h: number): void { if (this.n) this.recs[0]!.h = h; }
+
   /** Plays the record into the interface's frame. */
   play(f: UiFrame, base = KEY_DEBUG): void {
     for (let i = 0; i < this.n; i++) {
@@ -137,7 +145,7 @@ export class Draw {
       n.alpha = r.alpha;
       n.image = r.image;
       if (r.style === D_DRAWER && r.h > 4) n.panelClass = "instrument-glass";
-      if (r.kind === K_BUTTON) n.panelClass = r.style === D_TAB_ON ? "instrument-key instrument-chosen" : "instrument-key";
+      if (r.kind === K_BUTTON) n.panelClass = r.style === D_WELL ? "diagnostic-row" : r.style === D_TAB_ON ? "instrument-key instrument-chosen" : "instrument-key";
       n.interactive = r.interactive;
     }
   }

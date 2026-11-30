@@ -25,7 +25,7 @@ import { FULL_QUALITY, FULL_WIDE, captureHead, saveCapture } from "./save.ts";
 import { ShotRing, type ShotPose } from "./shots.ts";
 import { LANE_FRAME, MOST_SLOTS, SpanFrame, SpanRing } from "./spans.ts";
 import { D_BAR, D_BADGE, D_BAD, D_DRAWER, D_FAINT, D_GOOD, D_NUM, D_NUM_DIM, D_TAB, D_TAB_ON, D_WARN, FILL_RULE } from "./styles.ts";
-import { ACT_CLOSE, ACT_DRAWER, ACT_OPEN, ACT_SAVE, ACT_ZIP, ACT_TAB, TAB_ACT, type Tab } from "./tab.ts";
+import { ACT_CLOSE, ACT_DRAWER, ACT_OPEN, ACT_PLAY, ACT_SAVE, ACT_ZIP, ACT_TAB, TAB_ACT, type Tab } from "./tab.ts";
 import { AssetsTab } from "./tab-assets.ts";
 import { FrameTab } from "./tab-frame.ts";
 import { LogTab } from "./tab-log.ts";
@@ -65,6 +65,20 @@ export class DebugBar {
   tab = 0;
   open = false;
   focused = false;
+  scroll = 0;
+  private pageEnd = 0;
+  private pageBottom = 0;
+  private pageVisit = {};
+  private initialScroll = 0;
+  private readonly scrolled = (offset: number) => {
+    if (offset !== this.scroll) { this.scroll = offset; this.touch(); }
+  };
+
+  restartPage(offset = 0): void {
+    this.initialScroll = this.scroll = offset;
+    this.pageVisit = {};
+    this.touch();
+  }
   /** CSS pixels to a canvas unit, for charts painted at their size. */
   unit = 1;
   /** The server's latest answer for an admin, the one before it, and when it came on the page's clock. */
@@ -515,6 +529,7 @@ export class DebugBar {
   }
 
   show(tab: number): void {
+    this.restartPage();
     this.tab = Math.max(0, Math.min(this.tabs.length - 1, tab));
     this.open = this.focused = true;
     this.dirty = true;
@@ -529,12 +544,13 @@ export class DebugBar {
   escaped(): boolean {
     if (!this.open || this.focused) return false;
     this.focused = true;
+    this.restartPage();
     return true;
   }
 
   /** A press on the world over the drawer: the pointer goes back to the game, and the drawer stays. */
   clickWorld(): void {
-    if (this.open) this.focused = false;
+    if (this.open && this.focused) { this.focused = false; this.restartPage(); }
   }
 
   wheel(dy: number): boolean {
@@ -554,14 +570,15 @@ export class DebugBar {
       return true;
     }
     if (kind !== 0 || button !== 0) return true;
-    if (this.open) this.focused = true;
+    if (this.open && !this.focused) { this.focused = true; this.restartPage(); }
     if (!hit) return true;
     const [act, arg] = hit;
     this.dirty = true;
     if (act === ACT_TAB) {
       if (this.open && this.tab === arg) this.close();
       else this.show(arg);
-    } else if (act === ACT_OPEN) this.toggle();
+    } else if (act === ACT_PLAY) this.clickWorld();
+    else if (act === ACT_OPEN) this.toggle();
     else if (act === ACT_SAVE) this.save("");
     else if (act === ACT_ZIP) this.save("", true);
     else if (act === ACT_CLOSE) {
@@ -587,7 +604,12 @@ export class DebugBar {
     this.unit = f.unit;
     const nowMs = this.app.nowMs;
     if (this.dirty || nowMs - this.madeAt >= REFRESH_MS || f.width !== this.madeW || f.height !== this.madeH) this.lay(f, nowMs);
+    const start=f.count;
     this.draw.play(f);
+    const tab=this.tabs[this.tab]!;
+    if (tab.page && this.holdsPointer) {
+      f.diagnosticPage = {id:tab.page,label:"Diagnostics · "+tab.name,start,end:start+this.pageEnd,bottom:this.pageBottom,clearance:this.inset+BAR_H,visit:this.pageVisit,scrollRequest:this.initialScroll,nonmodal:true,onScroll:this.scrolled};
+    }
   }
 
   private lay(f: UiFrame, nowMs: number): void {
@@ -604,7 +626,11 @@ export class DebugBar {
       const h = this.drawerH || this.drawerOf(f), top = barY - h;
       d.box(left, top, width, h, D_DRAWER, -1, 1, ACT_DRAWER);
       d.box(left, top, width, 1, D_DRAWER, FILL_RULE);
-      this.tabs[this.tab]!.lay(this, d, left + f.left + 14, top + 10, width - f.left - f.right - 28, h - 16, nowMs);
+      const tab=this.tabs[this.tab]!;
+      tab.lay(this, d, left + f.left + 14, top + 10, width - f.left - f.right - 28, h - 16, nowMs);
+      this.pageEnd=d.count;
+      this.pageBottom=Math.max(barY,d.bottom+6);
+      if (tab.page && this.holdsPointer) d.heightOfFirst(this.pageBottom-top);
     }
     this.layBar(f, barY);
     this.cost += this.spans.now() - t0;
@@ -627,6 +653,10 @@ export class DebugBar {
     }
     d.button(right - 48, y + 2, 48, BAR_H - 4, D_TAB, "ZIP", ACT_ZIP, 0, "Download a debug ZIP");
     right -= 52;
+    if (this.holdsPointer && this.tabs[this.tab]!.page) {
+      d.button(right - 42, y + 2, 42, BAR_H - 4, D_TAB, "Play", ACT_PLAY, 0, "Return control to the world");
+      right -= 46;
+    }
     const tabs = this.tabs.flatMap((tab, i) => {
       if (tab.shown && !tab.shown(this)) return [];
       const badge = tab.badge?.(this) ?? "";

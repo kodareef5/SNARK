@@ -19,6 +19,8 @@ import type { Screen, ScreenCtx } from "./screen.ts";
 import { S_BUTTON, S_LABEL, S_MARK_SELF, S_SWATCH, S_TITLE } from "./style.ts";
 import { slider } from "./slider.ts";
 
+/** Part of a portrait window reserved for the body or face above the card. */
+export const CREATOR_PREVIEW_SHARE = .43;
 export const KEY_CREATOR_PANEL = 3000;
 export const KEY_CREATOR_TITLE = 3001;
 /** Three keys, one per tab: look, body, face. */
@@ -121,7 +123,8 @@ export class CreatorScreen implements Screen {
   draw(f: UiFrame, palette: Uint8Array | null, name: string): void {
     const look = this.look;
     const start = f.count;
-    const {x,y:y0,w} = panelBox(f, 425, false, f.width*f.unit < 500 ? 140 : 24);
+    const top = f.width <= f.height ? (f.height - f.top - f.bottom) * f.unit * CREATOR_PREVIEW_SHARE : 24;
+    const {x, y: y0, w} = panelBox(f, 425, false, top);
     const inner = w - PAD * 2;
     const lh = lineHeight(S_LABEL);
     const header = panelField(f,KEY_CREATOR_PANEL,x,y0,w,76,true);

@@ -46,6 +46,7 @@ export class PanelSurface {
       this.scrollRequest = page.scrollRequest;
       this.viewport.scrollTop = scale * page.scrollRequest;
     }
+    page.onScroll?.(this.viewport.scrollTop / scale);
     const z = String(page.start);
     if (this.viewport.style.zIndex !== z) this.viewport.style.zIndex = z;
   }

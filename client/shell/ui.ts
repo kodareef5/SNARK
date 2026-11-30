@@ -52,6 +52,7 @@ export class UiView {
   private readonly root: HTMLElement;
   private readonly events: UiEvents;
   private readonly page: PanelSurface;
+  private diagnostics?: PanelSurface;
   private readonly bound = new Map<number, Bound>();
   private scale = 0;
   private pass = 0;
@@ -72,7 +73,7 @@ export class UiView {
     let touchedButton: HTMLElement | null = null;
     const forward = (kind: number) => (e: PointerEvent) => {
       const el = (e.target as HTMLElement).closest?.<HTMLElement>("[data-k]");
-      const onPage = !!el && this.page.content.contains(el);
+      const onPage = el?.closest<HTMLElement>(".hud-page");
       if (kind === 0) touchedButton = null;
       if (onPage && e.pointerType === "touch" && el instanceof HTMLButtonElement) {
         if (kind === 0) touchedButton = el;
@@ -90,7 +91,7 @@ export class UiView {
         }
       }
       if (kind === 1 || kind === 3) held.delete(e.pointerId);
-      if (key !== 0 && this.scale > 0) events.pointer(kind, key, e.clientX / this.scale, (e.clientY + (onPage ? this.page.viewport.scrollTop : 0)) / this.scale, e.button, e.pointerType === "touch" ? Math.abs(e.pointerId) + 1 : 0);
+      if (key !== 0 && this.scale > 0) events.pointer(kind, key, e.clientX / this.scale, (e.clientY + (onPage?.scrollTop ?? 0)) / this.scale, e.button, e.pointerType === "touch" ? Math.abs(e.pointerId) + 1 : 0);
       if (e.pointerType === "touch" && kind < 2 && events.typing?.() && !(document.activeElement instanceof HTMLInputElement)) this.lure.focus();
     };
     this.lure.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;font-size:16px;pointer-events:none;border:0;padding:0";
@@ -104,10 +105,10 @@ export class UiView {
       const el = (e.target as HTMLElement).closest<HTMLElement>("[data-k]");
       const key = Number(el?.dataset.k ?? 0);
       const type = (e as PointerEvent).pointerType;
-      const touch = (type === "touch" || (!type && e.detail > 0 && touchedButton === el)) && el instanceof HTMLButtonElement && this.page.content.contains(el);
+      const touch = (type === "touch" || (!type && e.detail > 0 && touchedButton === el)) && el instanceof HTMLButtonElement && el.closest(".hud-page");
       touchedButton = null;
       if (touch && this.scale > 0 && key) {
-        const y = (e.clientY + this.page.viewport.scrollTop) / this.scale;
+        const y = (e.clientY + (el?.closest<HTMLElement>(".hud-page")?.scrollTop ?? 0)) / this.scale;
         events.pointer(0, key, e.clientX / this.scale, y, 0, 1);
         events.pointer(1, key, e.clientX / this.scale, y, 0, 1);
       } else if (e.detail === 0 && key) events.pointer(0, key, 0, 0, 0, 0);
@@ -121,6 +122,8 @@ export class UiView {
     this.scale = scale;
     const pass = ++this.pass;
     this.page.apply(f.panelPage, scale);
+    if (f.diagnosticPage) this.diagnostics ??= new PanelSurface(this.root);
+    this.diagnostics?.apply(f.diagnosticPage, scale);
     if (document.activeElement === this.lure && !this.events.typing?.()) this.lure.blur();
     for (let i = 0; i < f.count; i++) {
       const n = f.nodes[i]!;
@@ -131,7 +134,8 @@ export class UiView {
       }
       b ??= this.create(n);
       b.seen = pass;
-      const parent = f.panelPage && i >= f.panelPage.start && i < f.panelPage.end ? this.page.content : this.root;
+      const diagnostic = f.diagnosticPage && i >= f.diagnosticPage.start && i < f.diagnosticPage.end;
+      const parent = diagnostic ? this.diagnostics!.content : f.panelPage && i >= f.panelPage.start && i < f.panelPage.end ? this.page.content : this.root;
       if (b.el.parentElement !== parent) parent.append(b.el);
       if (b.el.className !== (n.panelClass ?? "")) b.el.className = n.panelClass ?? "";
       const s = b.el.style;
@@ -249,7 +253,7 @@ export class UiView {
       const n = f.nodes[i]!;
       const r = this.bound.get(n.key)?.el.getBoundingClientRect();
       const s = this.scale;
-      const offset = f.panelPage && i >= f.panelPage.start && i < f.panelPage.end ? this.page.viewport.scrollTop : 0;
+      const offset = this.bound.get(n.key)?.el.closest<HTMLElement>(".hud-page")?.scrollTop ?? 0;
       if (!r || Math.abs(r.left - n.x * s) > 1 || Math.abs(r.top + offset - n.y * s) > 1 || Math.abs(r.width - n.w * s) > 1 || Math.abs(r.height - n.h * s) > 1) bad++;
     }
     return bad;

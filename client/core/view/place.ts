@@ -17,7 +17,7 @@ import { bodySeed } from "../render/scene.ts";
 import { remoteVehiclePose } from "../vehicle-view.ts";
 import { CHASE_BOOM, CHASE_TILT, ORBIT_BACK, type VehicleCameraMotion } from "../viewpoint.ts";
 import type { Director } from "./director.ts";
-import { inCreator, type CreatorScreen } from "../ui/creator.ts";
+import { CREATOR_PREVIEW_SHARE, inCreator, type CreatorScreen } from "../ui/creator.ts";
 
 /** Metres the orbit's camera is behind the eye before the body is drawn whole; nearer than the near plane its head is not seen. */
 const HEAD_CLEAR = .1;
@@ -230,7 +230,7 @@ function onFoot(d: Director, f: AppFrame): void {
   else d.view.place(f.cam, f.world, x, y, z, f.lookYaw, f.lookPitch, f.dt);
 }
 
-/** The creator's view. The camera faces the new survivor from the front, off to one side so the panel does not cover it. */
+/** The camera faces the survivor beside the desktop card or above the portrait controls. */
 function preview(d: Director, f: AppFrame): void {
   const session = f.session, cam = f.cam, body = d.own, creator = f.ui.screen<CreatorScreen>("creator"), aspect = f.aspect;
   cam.nearLimit = Infinity;
@@ -249,14 +249,27 @@ function preview(d: Director, f: AppFrame): void {
   body.state.seed = 0;
   f.scene.own = body;
   f.scene.hour = 12;
-  // The panel takes the right of a wide window, so the body stands in the middle of the rest. The face tab frames the
-  // head, near enough for its face to be drawn at its finest level at any size of window.
-  const face = creator.faceTab, back = face ? 0.7 : 3.3;
-  const side = aspect > 1 ? back * Math.tan(cam.fovY / 2) * aspect * Math.min(0.42, 190 / (360 * aspect)) : 0;
+  const face = creator.faceTab;
+  cam.yaw = Math.PI;
+  cam.roll = 0;
+  if (aspect <= 1) {
+    const ui = f.ui.frame, safeTop = ui.top * ui.unit / f.height, safeBottom = ui.bottom * ui.unit / f.height;
+    const stage = (1 - safeTop - safeBottom) * CREATOR_PREVIEW_SHARE;
+    const upper = safeTop + .07 * stage, lower = safeTop + .93 * stage;
+    const tangent = Math.tan(cam.fovY / 2);
+    const highRay = Math.atan((1 - 2 * upper) * tangent), lowRay = Math.atan((1 - 2 * lower) * tangent);
+    // Equal angles above and below the subject's midpoint put both ends inside the preview.
+    const high = face ? 1.97 : 2.02, low = face ? 1.30 : -.03;
+    cam.x = body.x;
+    cam.y = body.y + (high + low) / 2;
+    cam.z = body.z + (high - low) / (2 * Math.tan((highRay - lowRay) / 2));
+    cam.pitch = -(highRay + lowRay) / 2;
+    return;
+  }
+  const back = face ? .7 : 3.3;
+  const side = back * Math.tan(cam.fovY / 2) * aspect * Math.min(0.42, 190 / (360 * aspect));
   cam.x = body.x + side;
   cam.y = body.y + (face ? 1.6 : 1.15);
   cam.z = body.z + back;
-  cam.yaw = Math.PI;
-  cam.roll = 0;
   cam.pitch = face ? 0 : -0.06;
 }

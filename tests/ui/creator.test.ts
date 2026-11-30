@@ -236,6 +236,23 @@ artTest("an offered remake opens the creator on the own look, and closes made or
     ui.build(aspect, app.hud, session);
     fits(f, `remake ${name}`);
   }
+  for (const tab of [0, 1, 2]) {
+    const button = f.find(KEY_CREATOR_TAB + tab)!;
+    app.pointer(0, button.key, button.x + button.w / 2, button.y + button.h / 2, 0);
+    h.run(80, (now) => void app.frame(now, 390, 844));
+    const extents = tab === 2 ? [1.36, 1.87] : [0, 1.90];
+    const points = extents.map(height => {
+      const point = [0, 0, 0];
+      expect(app.cam.project(session.own.x, session.own.y + height, session.own.z, point)).toBe(true);
+      return point;
+    });
+    const [low, high] = points;
+    expect(high![0]).toBeCloseTo(.5);
+    expect(high![1]!).toBeGreaterThan(.01);
+    expect(low![1]!).toBeLessThan(f.find(KEY_CREATOR_PANEL)!.y / f.height);
+    expect(low![1]! - high![1]!).toBeGreaterThan(.22);
+  }
+  click(KEY_CREATOR_TAB);
   run(34);
   click(KEY_CREATOR_HAIR_COLOR + 5);
   click(KEY_CREATOR_CREATE);
