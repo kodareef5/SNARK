@@ -110,6 +110,7 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
   const library = { ...BLUEPRINTS, ...b.layouts };
   const name = typeof args.blueprint === "string" ? args.blueprint : args.layout ? "layout" : "hut_2x2";
   const layout = (args.layout as Layout | undefined) ?? library[name];
+  if (!layout && ["storage_box", "storage_large", "bed", "campfire", "forge", "smithy"].includes(name)) return { status: "failed", summary: `${name} is a single thing, not a blueprint: set the goal {"kind":"built","what":"${name}"} instead` };
   if (!layout) return { status: "failed", summary: `I don't know the blueprint ${name}${nearest(name, Object.keys(library))}; the library has ${Object.keys(library).join(", ")}` };
   const laid = compile(layout);
   if (laid.problems.length) return { status: "failed", summary: `the layout has problems: ${laid.problems.join("; ")}`, data: { reason: "layout", problems: laid.problems } };
@@ -189,6 +190,8 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
       const [ex, ez] = [grid.at[0] - enemy[0], grid.at[1] - enemy[2]], len = Math.hypot(ex, ez) || 1;
       for (let d = 6; d <= 24; d += 2) for (const side of [0, -2, 2]) shifts.push([Math.round((ex / len) * d - (ez / len) * side), Math.round((ez / len) * d + (ex / len) * side)]);
     }
+    // Crowded ground: then a wider ring, eight directions out to 16 cells.
+    if (!asked) for (let d = 7; d <= 16; d += 3) for (const [i, j] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) shifts.push([i * d, j * d]);
     for (const [di, dj] of asked ? shifts.slice(0, 8) : shifts) {
       const g: Grid = { at: [grid.at[0] + di * caps.cell, grid.at[1] + dj * caps.cell], turns };
       const v = yield* check(g);
@@ -302,7 +305,9 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
       return k !== BLOCKED && k !== DEEP;
     };
     const far = (s: Vec3) => Math.max(...section.map((q) => Math.hypot(q[0] - s[0], q[1] - 1.5, q[2] - s[2])));
-    const spot = spots.filter(fits).sort((a, c) => Math.round(far(a) / 3) - Math.round(far(c) / 3) || b.distance(a) - b.distance(c))[0];
+    const order = (a: Vec3, c: Vec3) => Math.round(far(a) / 3) - Math.round(far(c) / 3) || b.distance(a) - b.distance(c);
+    // Ground the map calls blocked is only a preference: the walk finds out.
+    const spot = [...spots.filter(fits).sort(order), ...spots.filter((s) => !fits(s)).sort(order)].find((s) => far(s) <= caps.reach - 1);
     if (!spot || far(spot) > caps.reach - 1) return { status: "failed", summary: `no spot round the ${name} is within ${caps.reach} m of all of a section`, data: { reason: "reach" } };
     if (b.distance(spot) > 1.5) {
       const r = yield* ctx.body.goTo(() => spot, 1.2, {});

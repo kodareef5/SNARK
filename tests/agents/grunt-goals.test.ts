@@ -156,3 +156,14 @@ test("a node type that gave none of an item is skipped for that item", async () 
   h.memory.fail(first.fact!, "empty");
   expect(resolve(want, view(h)).body).toMatchObject({ skill: "explore" });
 });
+
+test("a new base site that does not fit is forgotten, a half-built one is kept", () => {
+  const sites = { starter_base: { x: 10, z: 10, facing: "n" as const } };
+  const w = { kind: "built", what: "starter_base", tier: "thatch", site: { ...sites.starter_base } } as Want;
+  learn(w, "build", { status: "blocked", data: { reason: "enemy_near" } }, sites);
+  expect((w as { site?: unknown }).site).toBeUndefined();
+  expect(sites.starter_base).toBeUndefined();
+  const half = { kind: "built", what: "starter_base", site: { x: 1, z: 1, facing: "n", pieces: 20, built: 6 } } as Want;
+  learn(half, "build", { status: "blocked", data: { reason: "site" } }, {});
+  expect((half as { site?: { built?: number } }).site?.built).toBe(6);
+});
