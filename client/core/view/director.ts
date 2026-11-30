@@ -100,7 +100,7 @@ export class Director implements FramePart {
   boardFall = 0;
   readonly mount = { up: 0, boom: 0, forward: 0 };
   readonly local = new Float64Array(3);
-  readonly posedEye = new Float64Array(3);
+  readonly posedEye = new Float64Array(4);
   readonly lastHaulEye = new Float64Array(5);
   haulCar = -1;
   cockpitBlendMs = 0;

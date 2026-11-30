@@ -6,10 +6,14 @@ import { App } from "../../client/core/app.ts";
 import { S_SNAPSHOT } from "../../shared/net/protocol.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { EMOTE_NUMBER, emoteOf } from "../../shared/anim/emotes.ts";
-import { AnimState, EMOTE_LEAD, EMOTE_PARTNER } from "../../shared/anim/pose.ts";
+import { AnimState, EMOTE_LEAD, EMOTE_PARTNER, humanPose } from "../../shared/anim/pose.ts";
 import { TAU } from "../../shared/math/scalar.ts";
-import { EMOTE_JOIN, EMOTE_PLAY } from "../../server/emote.ts";
+import { EMOTE_JOIN, EMOTE_PLAY, EMOTE_STOP } from "../../server/emote.ts";
 import { RemoteSample } from "../../client/core/session.ts";
+import { Past } from "../../server/history.ts";
+import { Pose } from "../../shared/anim/clip.ts";
+import { HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { corePack } from "../fixtures/pack.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -153,4 +157,78 @@ test("the owner sees its gesture start and end after missed snapshots", () => {
     expect(missedEnd).toBe(true);
     expect(app.scene?.own?.state.emote).toBe(0);
   } finally { h.host.shutdown(); }
+});
+
+test("a chosen seated take reaches a late watcher and stands up on movement", () => {
+  const { h, a, b, ea } = two(), channel = h.host.emotes, ents = h.world.ents;
+  a.emote(EMOTE_PLAY, num("sit_write"));
+  h.run(1600);
+  expect(channel.playingOf(ea)).toBe(num("sit_write"));
+  const yaw = ents.yaw[ea]!;
+  const late = survivor(h, "Charlie", { at: { x: ents.x[ea]! + 3, z: ents.z[ea]! } });
+  h.run(500);
+  for (const session of [a, b, late]) {
+    const sample = new RemoteSample();
+    session.sampleRemote(sample);
+    const row = Array.from(sample.id.subarray(0, sample.count)).indexOf(ea);
+    const word = session === a ? sample.ownEmote : sample.emote[row]!;
+    expect(word).toBe(ents.emote[ea]!);
+    const then = new Past();
+    expect(h.world.history.sample(sample.tick, ea, then)).toBe(true);
+    const local = new AnimState(), server = new AnimState();
+    local.unpackEmote(word);
+    server.unpackEmote(then.emote);
+    const joints = (st: AnimState) => {
+      const pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
+      humanPose(h.world.anim, st, sample.tick, pose);
+      solve(HUMAN, pose, solved);
+      return solved.pos;
+    };
+    const remote = joints(local), actual = joints(server);
+    for (let k = 0; k < remote.length; k += 3) expect(Math.hypot(remote[k]! - actual[k]!, remote[k + 1]! - actual[k + 1]!, remote[k + 2]! - actual[k + 2]!)).toBeLessThan(.06);
+  }
+  h.pilots[0]!.yaw = 16000;
+  h.pilots[0]!.moveZ = 1;
+  h.run(200);
+  expect(channel.playingOf(ea)).toBe(num("sit_exit"));
+  expect(ents.yaw[ea]).toBe(yaw);
+  expect(channel.request(ea, EMOTE_PLAY, num("robot"))).not.toBe(0);
+  h.run(1200);
+  expect(channel.playingOf(ea)).toBe(0);
+  h.host.shutdown();
+});
+
+test("rewound rays pass over the head of a body that has since stood up", () => {
+  const { h, ea, eb } = two();
+  const { world } = h, ents = world.ents;
+  const hit = (at: number) => h.host.combat.castBodies(eb, ents.x[ea]!, ents.y[ea]! + 1.64, ents.z[ea]! - 3, 0, 0, 1, 6, 0, at);
+  h.host.emotes.request(ea, EMOTE_PLAY, num("lie_back"));
+  h.run(600);
+  const lying = world.tick - 1;
+  expect(hit(lying)).toBe(-1);
+  h.host.emotes.request(ea, EMOTE_STOP, 0);
+  h.run(100);
+  expect(hit(world.tick)).toBe(ea);
+  expect(hit(lying)).toBe(-1);
+  h.host.shutdown();
+});
+
+test("shuffle draws every seated take and bed phases require a rest action", () => {
+  const { h, ea } = two(), channel = h.host.emotes;
+  expect(channel.request(ea, EMOTE_PLAY, num("rest_sleep"))).not.toBe(0);
+  const seen = new Set<number>();
+  for (let i = 0; i < 3; i++) {
+    expect(channel.request(ea, EMOTE_PLAY, num("sit_enter"))).toBe(0);
+    h.run(1500);
+    seen.add(channel.playingOf(ea));
+    channel.request(ea, EMOTE_STOP, 0);
+    h.run(1200);
+  }
+  expect(seen).toEqual(new Set(["sit_idle", "sit_talk", "sit_write"].map(num)));
+  expect(channel.beginChain(ea, "sit")).toBe(true);
+  channel.exitChain(ea);
+  expect(channel.playingOf(ea)).toBe(num("sit_enter"));
+  h.run(1600);
+  expect(channel.playingOf(ea)).toBe(num("sit_exit"));
+  h.host.shutdown();
 });

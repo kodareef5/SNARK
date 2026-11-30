@@ -3,6 +3,20 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { MeshoptDecoder } from "meshoptimizer/meshopt_decoder.module.js";
+
+await MeshoptDecoder.ready;
+
+interface MeshoptView {
+  buffer: number;
+  byteOffset?: number;
+  byteLength: number;
+  count: number;
+  byteStride: number;
+  mode: string;
+  filter?: string;
+}
+
 export interface GltfNode {
   name?: string;
   mesh?: number;
@@ -25,7 +39,7 @@ export interface GltfJson {
   skins?: { name?: string; joints: number[]; inverseBindMatrices?: number }[];
   animations?: { name?: string; channels: { sampler: number; target: { node?: number; path: string } }[]; samplers: { input: number; output: number; interpolation?: string }[] }[];
   accessors?: { bufferView?: number; byteOffset?: number; componentType: number; normalized?: boolean; count: number; type: string; sparse?: unknown; min?: number[]; max?: number[] }[];
-  bufferViews?: { buffer: number; byteOffset?: number; byteLength: number; byteStride?: number }[];
+  bufferViews?: { buffer: number; byteOffset?: number; byteLength: number; byteStride?: number; extensions?: { EXT_meshopt_compression?: MeshoptView } }[];
   buffers?: { uri?: string; byteLength: number }[];
 }
 
@@ -54,7 +68,18 @@ export function readGltf(path: string): Gltf {
       at += 8 + length;
     }
     if (!json) throw new Error(`${path}: no JSON chunk`);
-    return { path, json, buffers: [bin] };
+    const buffers = [bin];
+    for (const view of json.bufferViews ?? []) {
+      const ext = view.extensions?.EXT_meshopt_compression;
+      if (!ext) continue;
+      const src = buffers[ext.buffer];
+      const start = ext.byteOffset ?? 0;
+      if (!src || ext.count * ext.byteStride !== view.byteLength || start + ext.byteLength > src.byteLength) throw new Error(`${path}: invalid compressed buffer view`);
+      const dst = buffers[view.buffer] ??= new Uint8Array(json.buffers![view.buffer]!.byteLength);
+      const offset = view.byteOffset ?? 0;
+      MeshoptDecoder.decodeGltfBuffer(dst.subarray(offset, offset + view.byteLength), ext.count, ext.byteStride, src.subarray(start, start + ext.byteLength), ext.mode, ext.filter);
+    }
+    return { path, json, buffers };
   }
   const json = JSON.parse(new TextDecoder().decode(file)) as GltfJson;
   const buffers = (json.buffers ?? []).map((b) => {

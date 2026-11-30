@@ -38,7 +38,7 @@ import { Support } from "../shared/world/support.ts";
 /** SNARK's position to the protocol's, and back. */
 const toG = (x: number, z: number): [number, number] => [-x, -z];
 /** The emotes SNARK has (shared/anim/emotes.ts), as the protocol lists them; a one-shot's length from its clip. */
-const EMOTE_SPECS: EmoteSpec[] = EMOTES.map((e) => {
+const EMOTE_SPECS: EmoteSpec[] = EMOTES.filter(e => e.name).map((e) => {
   const clip = emoteClips().find((c) => c.id === `human/emote/${e.id}`);
   return {
     name: e.id, tags: [...e.tags], loop: e.loop, mask: e.mask, ...(!e.loop && clip ? { seconds: Math.round((clip.frames / 30) * 10) / 10 } : {}),

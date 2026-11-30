@@ -17,7 +17,9 @@ import { CMD_PLACE, CMD_SELECT, CMD_STRUCT, RESULT_DAMAGED, RESULT_FAR, RESULT_F
 import { writeNew } from "../../shared/net/place.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { ACT_REACH, STRUCT_DEMOLISH, STRUCT_PICKUP, STRUCT_REPAIR, cost, refundOf, repairCostOf } from "../../shared/world/upkeep.ts";
-import { corePackBytes } from "../fixtures/pack.ts";
+import { EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
+import { artTest } from "../fixtures/needs-art.ts";
+import { coreAnim, corePackBytes } from "../fixtures/pack.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { PIECES, STOCK, builder } from "../fixtures/build.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -63,6 +65,23 @@ test("the arithmetic of it: half back for taking down, the missing part for mend
   expect(refundOf(reg, id("block"))).toBe(false);
   expect([structName(reg, wall), structName(reg, id("doorframe_wood")), structName(reg, id("foundation_stone")), structName(reg, id("block"))]).toEqual(["wooden wall", "wooden doorframe", "stone foundation", "block"]);
   expect([REPAIR_WAIT, ACT_REACH]).toEqual([180 * TICK_RATE, 4]);
+});
+
+artTest("a successful repair plays one hammer cycle", () => {
+  const made = builder(), { h, sessions: [ada], structs, act } = made;
+  const ref = found(made, ada!, 2, 2);
+  h.world.anim = coreAnim();
+  const e = h.ent(ada!), hammer = EMOTE_NUMBER.get("work_hammer")!;
+  structs.damage(ref, 100, h.world.tick);
+  h.host.build.hurt(ref, h.world.tick - REPAIR_WAIT);
+  h.run(1000);
+  expect(act(ada!, ref, STRUCT_REPAIR)).toBe(RESULT_SHORT);
+  expect(h.host.emotes.playingOf(e)).toBe(0);
+  for (const material of ["wood", "thatch", "fiber"]) h.say(ada!, `give ${material} 10`);
+  expect(act(ada!, ref, STRUCT_REPAIR)).toBe(RESULT_OK);
+  expect(h.host.emotes.playingOf(e)).toBe(hammer);
+  h.run((h.world.anim.emotes[hammer]!.frames + 2) * 1000 / TICK_RATE);
+  expect(h.host.emotes.playingOf(e)).toBe(0);
 });
 
 test("a piece is taken back while it is whole, mended for the part that is missing once it has been left alone, and taken down for half of what it is made of", () => {

@@ -346,6 +346,13 @@ export function reachSeatWrists(pose: Pose, solved: Solved, rest: Float32Array, 
   reachChains(pose, solved, rest, scale, ARMS, ELBOW_COS);
 }
 
+/** Reaches the ankles in model space while preserving the authored sole angles. */
+export function reachAnkles(pose: Pose, solved: Solved, rest: Float32Array, ankles: Float64Array): void {
+  targets.set(ankles);
+  for (let side = 0; side < 2; side++) quatCopy(ends, side * 4, solved.rot, LEGS[side]![2] * 4);
+  reachChains(pose, solved, rest, null, LEGS, KNEE_COS);
+}
+
 const legCache = new WeakMap<Seat, Map<string, Float32Array | null>>(), ids = new WeakMap<Float32Array, number>();
 let idCount = 0;
 

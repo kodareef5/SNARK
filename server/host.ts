@@ -31,6 +31,7 @@ import { Courses, TameOrders } from "./courses.ts";
 import { Motion } from "./motion.ts";
 import { Fixtures } from "./fixtures.ts";
 import { Beds, type Place } from "./beds.ts";
+import { BedRest } from "./rest.ts";
 import { CastHost } from "./cast/host.ts";
 import { Decide } from "./decide/decide.ts";
 import { Flight } from "./flight.ts";
@@ -54,6 +55,7 @@ import { VehicleContacts } from "./vehicle-contacts.ts";
 import { Entangle } from "./entangle.ts";
 import { Breeding } from "./breeding.ts";
 import { Emotes } from "./emote.ts";
+import { EMOTE_NUMBER } from "../shared/anim/emotes.ts";
 import { Experience } from "./experience.ts";
 import { Carry } from "./carry.ts";
 import { Corpses } from "./corpses.ts";
@@ -1021,7 +1023,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   death.corpses = containers.corpses = combat.corpses = corpses;
   const carry = new Carry({ world, game, records, items, survival, creatures, tribes, refresh: (rec) => refreshBody(rec) });
-  const emotes = new Emotes({ world, game });
+  const emotes = new Emotes({ world, game, rootChanged: e => {
+    const rec = records.byPid.get(world.ents.pid[e]!);
+    if (rec) refreshBody(rec);
+  } }, (opts.seed ?? 1) + 127);
   const experience = new Experience({
     world, records, game, progression,
     awake: () => [creatures.awake, creatures.awakeCount],
@@ -1240,7 +1245,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     records.dirty.add(rec.pid);
     return RESULT_OK;
   }
+  const rest = new BedRest(world, emotes, records);
   const beds = new Beds({
+    rest: (c, ref, bed, sit) => rest.enter(c, ref, bed, sit),
     world, game, records, tribes, fixtures, rules, bus,
     rise: (c, p, why) => {
       const code = rise(c, p, why);
@@ -1253,7 +1260,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   });
   if (persistence && !loaded!.fresh) beds.restore(persistence.store.meta("beds"));
   persistence?.sidecar("beds", beds.saved);
-  const build = new Build({ world, game, records, items, tribes, rules, fixtures, bus, motion: (ref) => motion.throw(ref), light: (ref) => stations.toggle(ref), bed: (c, ref, action, name) => beds.act(c, ref, action, name), spill: (x, y, z, name, owner) => death.spill(x, y, z, name, owner) });
+  const build = new Build({ world, game, records, items, tribes, rules, fixtures, bus, motion: (ref) => motion.throw(ref), light: (ref) => stations.toggle(ref), hammer: e => emotes.cue(e, EMOTE_NUMBER.get("work_hammer")!), bed: (c, ref, action, name) => beds.act(c, ref, action, name), spill: (x, y, z, name, owner) => death.spill(x, y, z, name, owner) });
   build.onPlaced.on((by, ref) => beds.placed(by, ref));
   const devices = new Devices({ world, game, records, fixtures, build, idOf: (pid) => idOfPid(pid), tell: (pid, text) => notice(pid, text), log: say });
   build.devices = devices;
@@ -2659,7 +2666,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (mount && mount !== rec) refreshBody(mount);
     // A young creature carries a share of a grown one's capacity, so its load is scaled up.
     const strength = youngShare(growthStep(rec.span, rec.grown, world.tick));
-    const capacity = refreshMods(reg, world.ents, e, rec.genome, load / strength, buffs.speedOf(rec) * creatureTraits.speedOf(rec), buffs.rooted(rec), rec.out, creatures.swimGain) * strength;
+    const capacity = refreshMods(reg, world.ents, e, rec.genome, load / strength, buffs.speedOf(rec) * creatureTraits.speedOf(rec), buffs.rooted(rec) || emotes.chainOf(e) !== null, rec.out, creatures.swimGain) * strength;
     if (rec.kind === survivor && (load !== rec.carryWeight?.[0] || capacity !== rec.carryWeight[1])) rec.carryWeight = [load, capacity];
     const level = rec.kind === survivor ? progression.levelOf(rec.xp) : rec.genome ? rec.genome.level : 1;
     world.ents.setLook(e, level, rec.genome ? rec.genome.colors : null, rec.name);
@@ -2727,7 +2734,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       const sameSlot = slot === (inHand.get(rec.pid) ?? -1);
       const turned = sameSlot && item !== 0 && (reg.ballFull[was] === item || reg.ballEmpty[was] === item);
       if ((item !== was || !sameSlot) && !turned) {
-        ents.act[e] = item !== 0 ? ACT_EQUIP : ACT_NONE;
+        // Only player bodies step the equip timer. Cast workers take their tools in hand here.
+        ents.act[e] = item !== 0 && rec.kind === survivor ? ACT_EQUIP : ACT_NONE;
         ents.actTicks[e] = 0;
         // What this tick's action step decided was decided for the thing it held before. Combat resolves it after commands run.
         const session = sessionOf(rec.pid);
@@ -2899,6 +2907,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     riding,
     { beforeStep: () => void (game.players.blocking.survivorsPass = !rules.on("SurvivorsBlock")) },
     carry,
+    rest,
     emotes,
     experience,
     mark(PART.riders),

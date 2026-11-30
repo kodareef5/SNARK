@@ -538,7 +538,7 @@ function edgeUnder(ha: number, hb: number, ax: number, az: number, ux: number, u
 }
 
 /** True when the capsule is inside the map and overlaps no terrain, structure or node. */
-export function capsuleFree(w: CollisionWorld, x: number, y: number, z: number, r: number, h: number, ordered = false): boolean {
+export function capsuleFree(w: CollisionWorld, x: number, y: number, z: number, r: number, h: number, ordered = false, supportingBed = -1): boolean {
   const hf = w.hf;
   if (x < 0 || z < 0 || x > hf.sizeX || z > hf.sizeZ) return false;
   if (y < groundUnder(hf, x, z, r) - SKIN) return false;
@@ -546,7 +546,7 @@ export function capsuleFree(w: CollisionWorld, x: number, y: number, z: number, 
   const n = w.structs.query(x - r, z - r, x + r, z + r, found, y - PAD, top);
   if (ordered) sortU32(found.refs, n);
   for (let i = 0; i < n; i++) {
-    if (capsuleBox(w.structs, found.refs[i]!, x, y, z, r, h, SKIN)) return false;
+    if (found.refs[i] !== supportingBed && capsuleBox(w.structs, found.refs[i]!, x, y, z, r, h, SKIN)) return false;
   }
   const nodes = w.nodes;
   if (nodes) {

@@ -4,6 +4,7 @@ export { PREDICTED_REACH } from "./map-first.ts";
 import { Blockers, survivorKind } from "../../shared/sim/blockers.ts";
 import "./fields-load.ts";
 import type { SessionFields } from "./fields-load.ts";
+import { chainedEmote, bedCarriesBody, emoteAt } from "../../shared/anim/emote.ts";
 import { CUE_DEAD, CUE_DOWN, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HAUL, JACK_WIND, JACKED_OUT, reactFrames, reactStart, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { atDoor, IMPALE_SLOT, seatIndexOf } from "../../shared/sim/seats.ts";
@@ -1501,7 +1502,7 @@ export class ClientSession {
       }
       out.anim[n] = attachment.anim[attachmentRow]!;
       out.cue[n] = attachment.cue[attachmentRow]!;
-      out.emote[n] = attachment.emote[attachmentRow]!;
+      out.emote[n] = sameSeat && !switched && !across ? emoteAt(a!.emote[i]!, b.emote[j]!, at, b.tick) : attachment.emote[attachmentRow]!;
       out.react[n] = attachment.react[attachmentRow]!;
       if (this.predicting && this.driving >= 0 && this.registry.vehicle[this.own.kind]) this.vehicleContacts?.draw(out, n, Math.max(0, Math.min(1, this.tickClock - this.simTick)), this.simTick);
     }
@@ -1648,7 +1649,8 @@ export class ClientSession {
       this.bodyTick[t & (HISTORY - 1)] = t;
       return;
     }
-    const buttons = inp.buttons[i]!;
+    const resting = this.driving < 0 && chainedEmote(this.ownEmote);
+    const buttons = resting ? 0 : inp.buttons[i]!;
     // The body steps with the move parameters of the kind the server last sent: its own species, or its mount's once tamed.
     const vehicle = this.registry.vehicle[this.own.kind];
     const combat = this.registry.combat[this.own.kind];
@@ -1665,13 +1667,14 @@ export class ClientSession {
       this.vehicleContacts?.step(t, this.contactBefore, this.own, vehicle);
     }
     // Any vehicle seat slot other than 0 holds the body still, as the server does (server/game.ts).
+    else if (resting && bedCarriesBody(this.ownEmote)) stillJet(this.own);
     else if (combat && this.driving >= 0 || this.own.seatSlot === 0) {
       const p = this.registry.tamedMove[this.own.kind] ?? this.move!;
       this.footBefore.copy(this.own);
       this.world!.blockers = this.gatherBlockers(t, p);
       if (combat && this.driving >= 0) stepCreature(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, inp.yaw[i]!, inp.pitch[i]!, buttons, buttons & ~was, p, combat, TICK_DT, true, !pilot);
       else {
-        stepBody(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, inp.yaw[i]!, inp.pitch[i]!, buttons, p, TICK_DT);
+        stepBody(this.world!, this.own, resting ? 0 : inp.moveX[i]!, resting ? 0 : inp.moveZ[i]!, resting ? this.own.yaw : inp.yaw[i]!, inp.pitch[i]!, buttons, p, TICK_DT);
         punch = stepOut.punch;
       }
       this.world!.blockers = null;
@@ -1697,7 +1700,7 @@ export class ClientSession {
     // The action step takes the same buttons as the server's, and those that went down since the tick before.
     const before = inp.has(t - 1) ? inp.buttons[(t - 1) & inp.mask]! : 0;
     // Both hands are on an open glider, as the server has it (server/game.ts).
-    const armed = this.weaponsAllowed && this.own.glide === 0;
+    const armed = !resting && this.weaponsAllowed && this.own.glide === 0;
     if (!armed) { this.own.act = ACT_NONE; this.own.actTicks = 0; }
     const w = armed ? this.registry.weapon[this.own.held] ?? FISTS : FISTS;
     const acts = armed ? suitButtons(this.own, buttons, punch) : 0;

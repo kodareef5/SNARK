@@ -1,3 +1,10 @@
+import { CHAINS, EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
+import { Pose, sampleClip } from "../../shared/anim/clip.ts";
+import { B_HIPS, HUMAN } from "../../shared/anim/human.ts";
+import { Solved, solve } from "../../shared/anim/skeleton.ts";
+import { MF_ROOTED } from "../../shared/sim/character.ts";
+import { F_GROUNDED } from "../../shared/sim/entities.ts";
+import type { StructureDef } from "../../shared/content/defs.ts";
 // Beds as a player meets them: set down, named, risen at after a death, travelled between, a sleeping bag used once, waits that
 // outlast a restart, and a bed lost to its tribe, destroyed or walled in while its survivor chooses.
 
@@ -10,10 +17,10 @@ import { BED_WAIT_TICKS } from "../../server/beds.ts";
 import { NO_TARGET } from "../../server/build.ts";
 import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
-import { BOX_SELF, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_MOVE, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_STRUCT, RESULT_DENIED, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_OBSTRUCTED, RESULT_OK, RESULT_STALE, RESULT_WAIT, SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
+import { BOX_SELF, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_MOVE, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_STRUCT, RESULT_BUSY, RESULT_DENIED, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_OBSTRUCTED, RESULT_OK, RESULT_STALE, RESULT_WAIT, SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
 import { writeNew, writeRest } from "../../shared/net/place.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
-import { STRUCT_NAME, STRUCT_PICKUP, STRUCT_TRAVEL } from "../../shared/world/upkeep.ts";
+import { STRUCT_NAME, STRUCT_PICKUP, STRUCT_REST, STRUCT_SIT, STRUCT_TRAVEL } from "../../shared/world/upkeep.ts";
 import { builder } from "../fixtures/build.ts";
 import { Harness } from "../fixtures/net.ts";
 import { coreRegistry } from "../fixtures/world.ts";
@@ -113,7 +120,7 @@ test("she sets a simple bed on her foundation and not on the ground, names it, d
   expect(ada.respawnPoints.at(-1)!.kind).toBe(id("bed"));
   expect([rise(h, ada, "Home"), ada.sessionState]).toEqual([RESULT_OK, SESSION_ALIVE]);
   const t = h.world.structs.chunks[Math.floor(home / 65536)]!;
-  expect([Math.hypot(ada.own.x - t.x[home & 0xffff]!, ada.own.z - t.z[home & 0xffff]!) < 0.05, Math.abs(ada.own.y - (t.y[home & 0xffff]! + reg.halfY[id("bed")]!)) < 0.05]).toEqual([true, true]);
+  expect([Math.hypot(ada.own.x - t.x[home & 0xffff]!, ada.own.z - t.z[home & 0xffff]!) < 0.05, Math.abs(ada.own.y - (t.y[home & 0xffff]! + (reg.defs[id("bed")] as StructureDef).rest![1])) < 0.05]).toEqual([true, true]);
   // Five minutes for anyone, and it cannot be picked up and set down again ready meanwhile (Ascended).
   expect(bedRec(h, home).readyAt - h.world.tick).toBeGreaterThan(BED_WAIT_TICKS - 20);
   expect(act(h, ada, home, STRUCT_PICKUP)).toBe(RESULT_WAIT);
@@ -425,4 +432,96 @@ test("nobody travels from a bed while sitting in a car: she gets out first, as o
   ada.command(CMD_STRUCT, (w: BitWriter) => (w.u32(home), w.u8(STRUCT_TRAVEL)));
   h.run(150);
   expect([code, ada.sessionState, me.drive]).toEqual([RESULT_DENIED, SESSION_ALIVE, car]);
+});
+
+test("a survivor rests on the mattress and steps back onto the floor", () => {
+  const made = builder(["ada"]);
+  const { h, sessions: [ada], at } = made, e = h.ent(ada!);
+  const ref = bedAt(made, ada!, "piece_bed", at.x, at.z + 6);
+  const t = h.world.structs.chunks[ref >>> 16]!, i = ref & 65535;
+  const height = t.y[i]! + (reg.defs[id("bed")] as StructureDef).rest![1];
+  const ents = h.world.ents;
+  expect(act(h, ada!, ref, STRUCT_REST)).toBe(RESULT_OK);
+  expect(ents.mflags[e]! & MF_ROOTED).toBeTruthy();
+  h.run(1900);
+  expect(h.host.emotes.playingOf(e)).toBe(EMOTE_NUMBER.get("rest_sleep")!);
+  expect(ents.y[e]!).toBeCloseTo(height, 2);
+  expect(ents.flags[e]! & F_GROUNDED).toBeTruthy();
+  expect(ada!.own.y).toBeCloseTo(height, 1);
+  h.pilots[0]!.moveZ = 127;
+  h.run(170);
+  h.pilots[0]!.moveZ = 0;
+  expect(h.host.emotes.playingOf(e)).toBe(EMOTE_NUMBER.get("rest_exit")!);
+  h.run(1900);
+  expect(h.host.emotes.playingOf(e)).toBe(0);
+  expect(ents.mflags[e]! & MF_ROOTED).toBe(0);
+  expect(ents.flags[e]! & F_GROUNDED).toBeTruthy();
+  expect(Math.abs(ents.x[e]! - t.x[i]!)).toBeGreaterThan(.75);
+  expect(ents.y[e]!).toBeCloseTo(t.y[i]! - reg.halfY[id("bed")]!, 1);
+  h.host.shutdown();
+});
+
+test("taking a sleeping bag releases its occupant without consuming the bag", () => {
+  const made = builder(["ada"]);
+  const { h, sessions: [ada], at } = made, e = h.ent(ada!);
+  const ref = setDown(made, ada!, "piece_sleeping_bag", at.x - 1, at.z + 4).ref;
+  expect(act(h, ada!, ref, STRUCT_REST)).toBe(RESULT_OK);
+  h.run(1800);
+  expect(h.host.emotes.playingOf(e)).toBe(EMOTE_NUMBER.get("rest_sleep")!);
+  expect(kindAt(h, ref)).toBe(id("sleeping_bag"));
+  h.world.structs.remove(ref);
+  h.run(300);
+  expect(h.host.emotes.playingOf(e)).toBe(0);
+  expect(h.world.ents.mflags[e]! & MF_ROOTED).toBe(0);
+  h.host.shutdown();
+});
+
+test("the bunk holds a sleeper on its upper deck and leaves the ladder clear", () => {
+  const made = builder(["ada"]);
+  const { h, sessions: [ada], at } = made, e = h.ent(ada!);
+  const ref = bedAt(made, ada!, "piece_bunk_bed", at.x, at.z + 6);
+  const t = h.world.structs.chunks[ref >>> 16]!, i = ref & 65535;
+  expect(act(h, ada!, ref, STRUCT_REST)).toBe(RESULT_OK);
+  h.run(2000);
+  expect(h.host.emotes.playingOf(e)).toBe(EMOTE_NUMBER.get("rest_sleep")!);
+  expect(h.world.ents.y[e]!).toBeCloseTo(t.y[i]! + .77, 1);
+  h.pilots[0]!.moveZ = 1;
+  h.run(140);
+  h.pilots[0]!.moveZ = 0;
+  h.run(1950);
+  expect(h.host.emotes.playingOf(e)).toBe(0);
+  expect(h.world.ents.y[e]!).toBeCloseTo(t.y[i]! - reg.halfY[id("bunk_bed")]!, 1);
+  h.host.shutdown();
+});
+
+
+test("all seated takes put the hips over the bed and reserve it until exit", () => {
+  const made = builder(["ada"]);
+  const { h, sessions: [ada], at } = made, e = h.ent(ada!);
+  const ref = bedAt(made, ada!, "piece_bed", at.x, at.z + 6);
+  const t = h.world.structs.chunks[ref >>> 16]!, slot = ref & 65535;
+  const def = h.reg.defs[id("bed")] as StructureDef;
+  expect(act(h, ada!, ref, STRUCT_SIT)).toBe(RESULT_OK);
+  h.run(1800);
+  const ents = h.world.ents;
+  expect(CHAINS.edge.holds).toContain(h.host.emotes.playingOf(e));
+  const pose = new Pose(HUMAN.bones), solved = new Solved(HUMAN.bones);
+  for (const hold of CHAINS.edge.holds) {
+    sampleClip(h.world.anim.emotes[hold]!, 0, pose);
+    solve(HUMAN, pose, solved);
+    const x = ents.x[e]! + solved.pos[B_HIPS * 3 + 2]!;
+    const above = ents.y[e]! + solved.pos[B_HIPS * 3 + 1]! - (t.y[slot]! + def.rest![1]);
+    expect(x - t.x[slot]!).toBeCloseTo(def.sitEdge!, 1);
+    expect(above).toBeGreaterThan(.045);
+    expect(above).toBeLessThan(.11);
+  }
+  const c = h.client(ada!)!;
+  expect(h.host.beds.act(c, ref, STRUCT_REST, "")).toBe(RESULT_BUSY);
+  h.pilots[0]!.moveZ = 1;
+  h.run(140);
+  h.pilots[0]!.moveZ = 0;
+  h.run(1750);
+  expect(h.host.emotes.playingOf(e)).toBe(0);
+  expect(ents.flags[e]! & F_GROUNDED).toBeTruthy();
+  h.host.shutdown();
 });

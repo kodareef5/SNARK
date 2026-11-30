@@ -184,7 +184,7 @@ class Page {
 }
 
 /** Draws over the picture a view has just made. Positions are the model's, in metres. */
-class Overlay {
+export class Overlay {
   private readonly view: ModelView;
   private readonly a = [0, 0, 0];
   private readonly b = [0, 0, 0];

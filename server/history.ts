@@ -30,6 +30,7 @@ export class Past {
   cue = 0;
   /** A survivor's reaction to a blow (shared/anim/reactions.ts); 0 for none. */
   react = 0;
+  emote = 0;
   stride = 0;
   /** Mechanical attitude is sparse in History; ordinary creatures do not allocate a second ring. */
   pitch = 0; roll = 0; qx = 0; qy = 0; qz = 0; qw = 1; steering = 0;
@@ -89,6 +90,7 @@ export class Past {
     this.blendSeat(other, k);
     const turn = ((other.yaw - this.yaw + 32768) & 0xffff) - 32768;
     this.yaw = (this.yaw + Math.round(turn * k)) & 0xffff;
+    if (k === 1) this.emote = other.emote;
     if (k >= (doorChange ? 1 : .5)) { this.anim = other.anim; this.cue = other.cue; this.react = other.react; this.stride = other.stride; }
   }
 
@@ -139,6 +141,7 @@ export class History {
   private readonly panels = new Map<number, Uint32Array>();
   /** The same for reactions to blows, each told of by `reacted`. */
   private readonly reacts = new Map<number, Uint32Array>();
+  private readonly emotes = new Map<number, Uint32Array>();
   private readonly strides = new Map<number, { gen: number; motion: number; rate: number; offset: number; ring: Uint8Array }>();
   private readonly strideState = new AnimState();
   private readonly vehicles = new Map<number, Float32Array>();
@@ -186,7 +189,7 @@ export class History {
 
   get bytes(): number {
     return this.capacity * HISTORY_TICKS * ROW_BYTES + this.rowOf.byteLength + this.travelled.byteLength + this.travelGen.byteLength + this.travel.byteLength
-      + this.panels.size * HISTORY_TICKS * 8 + this.strides.size * HISTORY_TICKS + this.vehicles.size * HISTORY_TICKS * VEHICLE_FIELDS.length * 4 + this.seats.size * HISTORY_TICKS * SEAT_FIELDS.length * 8;
+      + this.emotes.size * HISTORY_TICKS * 4 + this.panels.size * HISTORY_TICKS * 8 + this.strides.size * HISTORY_TICKS + this.vehicles.size * HISTORY_TICKS * VEHICLE_FIELDS.length * 4 + this.seats.size * HISTORY_TICKS * SEAT_FIELDS.length * 8;
   }
 
   /** The entity in row `r`, for `r` below `rows`: an awake creature or a player's body. */
@@ -210,6 +213,7 @@ export class History {
     this.entOf[r] = e;
     for (let t = 0; t < HISTORY_TICKS; t++) this.write(r * HISTORY_TICKS + t, e);
     if (this.ents.cue[e] !== 0) this.cues.set(e, new Uint32Array(HISTORY_TICKS).fill(this.ents.cue[e]!));
+    if (this.ents.emote[e] !== 0) this.emotes.set(e, new Uint32Array(HISTORY_TICKS).fill(this.ents.emote[e]!));
     if (this.ents.react[e] !== 0) this.reacts.set(e, new Uint32Array(HISTORY_TICKS).fill(this.ents.react[e]!));
   }
 
@@ -230,12 +234,18 @@ export class History {
     if (this.rowOf[e]! >= 0 && !this.reacts.has(e)) this.reacts.set(e, new Uint32Array(HISTORY_TICKS));
   }
 
+  /** A body needs the sparse ring only after its first emote. */
+  emoted(e: number): void {
+    if (this.follows(e) && !this.emotes.has(e)) this.emotes.set(e, new Uint32Array(HISTORY_TICKS));
+  }
+
   /** Call when it goes to sleep. record() drops destroyed entities itself. */
   untrack(e: number): void {
     const r = this.rowOf[e]!;
     if (r < 0) return;
     this.cues.delete(e);
     this.reacts.delete(e);
+    this.emotes.delete(e);
     this.strides.delete(e);
     this.vehicles.delete(e);
     this.panels.delete(e);
@@ -330,6 +340,10 @@ export class History {
       ring[slot] = this.ents.cue[e]!;
       if (ring[slot] === 0 && ring.every((c) => c === 0)) this.cues.delete(e);
     }
+    for (const [e, ring] of this.emotes) {
+      ring[slot] = this.ents.emote[e]!;
+      if (ring[slot] === 0 && ring.every(word => word === 0)) this.emotes.delete(e);
+    }
     for (const [e, ring] of this.reacts) {
       ring[slot] = this.ents.react[e]!;
       if (ring[slot] === 0 && ring.every((c) => c === 0)) this.reacts.delete(e);
@@ -416,6 +430,7 @@ export class History {
       out.anim = ents.anim[e]!;
       out.cue = ents.cue[e]!;
       out.react = ents.react[e]!;
+      out.emote = ents.emote[e]!;
       out.stride = 0;
       out.vehicleFrom(ents, e);
       out.seatFrom(ents, e);
@@ -431,6 +446,7 @@ export class History {
     out.anim = this.anim[i]!;
     out.cue = this.cues.get(e)?.[tick & MASK] ?? 0;
     out.react = this.reacts.get(e)?.[tick & MASK] ?? 0;
+    out.emote = this.emotes.get(e)?.[tick & MASK] ?? 0;
     out.stride = this.strides.get(e)?.ring[tick & MASK] ?? 0;
     const vehicle = this.vehicles.get(e);
     if (vehicle) for (let field = 0; field < VEHICLE_FIELDS.length; field++) out[VEHICLE_FIELDS[field]!] = vehicle[(tick & MASK) * VEHICLE_FIELDS.length + field]!;

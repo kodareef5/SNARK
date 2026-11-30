@@ -18,6 +18,12 @@ core/humans/human-bodies/     core:human-bodies, the two modelled bodies with ha
 core/humans/human-clips/      core:human-clips, the humanoid's clips
 ```
 
+`bun tools/art/audition.ts mesh2motion` draws the human motion library on both survivor bodies
+at `.cache/audition/mesh2motion/index.html`. Use `quaternius-1` or `quaternius-2` for the
+other source libraries. The human clip asset selects takes for the game and sets their
+contact fits. Build it with `bun run art -- core:human-clips`.
+
+
 Git holds each folder's recipe: `asset.ts`, scripts, notes and credits. The packs, pictures,
 models and sounds are installed from the `art` release by `bun run media art`, as read-only
 links ([distribution](../../distribution/README.md)). A few small assets keep their files in Git
@@ -47,6 +53,10 @@ Blender is needed only to build. `BLENDER=/path/to/blender` names it if it is no
 Building the game never runs it: `tools/pack/build.ts` merges the packs it finds under this
 folder (landmarks aside) and any `.glb` into the core pack. A mesh whose id is a structure's
 takes the place of that structure's grey box.
+
+For human motion, run `bun tools/art/audition.ts mesh2motion` (or `quaternius-1` or `quaternius-2`).
+Open `.cache/audition/<source>/index.html` to inspect the raw and fitted takes on both bodies.
+Clip rows can request contact fitting, a reversed take or a timed strike. A library can override individual source joint names.
 
 Before rebuilding an asset, run `bun run media art <archive> --copy` so this checkout has
 writable copies of its files. A rebuilt pack changes this checkout alone. To ship it, pack and

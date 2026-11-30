@@ -204,7 +204,7 @@ export function addSocialCommands(con: Console): void {
       admin: false,
       run(_ctx, args) {
         const tag = (args[0] ?? "").toLowerCase();
-        const list = EMOTES.filter((e) => !tag || e.tags.includes(tag));
+        const list = EMOTES.filter((e) => e.name && (!tag || e.tags.includes(tag)));
         if (!list.length) return `no emotes tagged "${tag}"`;
         return list.map((e) => `${e.id}${e.pair ? " <survivor>" : ""}  ${e.tags.join(", ")}`).join("\n");
       },

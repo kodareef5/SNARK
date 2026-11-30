@@ -4,9 +4,9 @@
 // it so is in step; a pair's two sides share their first tick, set by the server as it brings them face to face.
 
 import { Pose, blendPose, sampleClip, type Clip } from "./clip.ts";
-import { EMOTE_FADE, emoteOf } from "./emotes.ts";
+import { CHAINS, EMOTE_FADE, emoteOf } from "./emotes.ts";
 import { B_FINGERS_L, B_SPINE, B_UPPER_LEG_L, HUMAN, HUMAN_BONES } from "./human.ts";
-import { EMOTE_SYNCED, type AnimState } from "./pose.ts";
+import { EMOTE_ID_BITS, EMOTE_START_SHIFT, EMOTE_SYNCED, type AnimState } from "./pose.ts";
 
 /** Each bone's mirror image across the body (its .L for its .R), itself for a bone on the middle. */
 export const HUMAN_MIRRORS: readonly number[] = HUMAN.names.map((name, bone) => {
@@ -36,8 +36,25 @@ export function emoteElapsed(st: AnimState, tick: number): number {
   return e > 65000 ? 0 : e;
 }
 
+/** A rooted entry, hold or exit holds the body's facing through prediction. */
+export const chainedEmote = (word: number): boolean => word !== 0 && !!emoteOf(word & ((1 << EMOTE_ID_BITS) - 1))?.chain;
+
+/** The bed places someone getting onto the mattress or sitting with their hips over its edge. */
+export function bedCarriesBody(word: number): boolean {
+  const n = word & ((1 << EMOTE_ID_BITS) - 1);
+  return n === CHAINS.rest.enter || n === CHAINS.rest.exit || emoteOf(n)?.chain?.family === "edge";
+}
+
+/** A new clip starts at its stamped tick even between two received snapshots. */
+export function emoteAt(before: number, after: number, tick: number, snapshot: number): number {
+  if (before === after) return after;
+  const start = after ? snapshot - ((snapshot - ((after >>> EMOTE_START_SHIFT) & 0xffff)) & 0xffff) : snapshot;
+  return tick < start ? before : after;
+}
+
 const sampled = new Pose(HUMAN_BONES);
 const flipped = new Pose(HUMAN_BONES);
+const previous = new Pose(HUMAN_BONES);
 
 /**
  * Plays the body's emote over `out`. Returns how much of the body it took: 0 for none, else its weight, negative for an
@@ -49,17 +66,27 @@ export function emotePose(clips: readonly (Clip | null)[], st: AnimState, tick: 
   const clip = clips[st.emote];
   if (!def || !clip) return 0;
   const e = emoteElapsed(st, tick);
-  let w = e >= EMOTE_FADE ? 1 : e / EMOTE_FADE;
+  const phase = def.chain?.phase;
+  let w = phase === "hold" || phase === "exit" ? 1 : Math.min(1, e / EMOTE_FADE);
   let frame: number;
-  if (def.loop) frame = st.emoteRole === EMOTE_SYNCED ? tick : e;
+  if (def.loop) frame = phase === "hold" || st.emoteRole === EMOTE_SYNCED ? tick : e;
   else {
     const last = clip.frames - 1;
     frame = e < last ? e : last;
     const left = last - e;
-    if (left < EMOTE_FADE) w = Math.min(w, left <= 0 ? 0 : left / EMOTE_FADE);
+    if (phase !== "enter" && left < EMOTE_FADE) w = Math.min(w, left <= 0 ? 0 : left / EMOTE_FADE);
   }
   if (w <= 0) return 0;
   sampleClip(clip, frame, sampled);
+  if (def.chain && phase !== "enter" && e < EMOTE_FADE) {
+    const phases = CHAINS[def.chain.family];
+    const from = phase === "exit" && st.emoteRole ? phases.holds[st.emoteRole - 1]! : phases.enter;
+    const source = clips[from];
+    if (source) {
+      sampleClip(source, from === phases.enter ? source.frames - 1 : tick, previous);
+      blendPose(sampled, previous, sampled, e / EMOTE_FADE);
+    }
+  }
   const pose = st.emoteMirror ? (mirrorPose(sampled, flipped), flipped) : sampled;
   if (def.mask === "full") {
     blendPose(out, out, pose, w);

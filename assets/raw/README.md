@@ -17,6 +17,11 @@ Third-party art must be CC0 or public domain. One pack here is not: the HUD font
 Condensed, is under the SIL Open Font License 1.1 (`fonts/barlow/OFL.txt`), and the build
 ships that licence beside it.
 
+## Mesh2Motion
+
+The human animation GLBs in `mesh2motion/human/` come from the [upstream human library](https://github.com/Mesh2Motion/mesh2motion-app/tree/342da14956893dab0d2a4687588c2ce09f423e01/static/assets/human/animations).
+The upstream CC0 dedication lives beside `SHA256SUMS`. Run `sha256sum -c SHA256SUMS` from `assets/raw/mesh2motion` to verify the original files. The art importer expands their compressed views at build time.
+
 ## Quaternius
 
 Downloaded on 2026-11-13 from the free "Standard" edition on itch.io. Each

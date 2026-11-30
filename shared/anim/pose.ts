@@ -7,11 +7,11 @@ import { quatAxis, quatIdentity, quatMul, quatMulConj, quatNlerp, quatNormalize,
 import { Pose, blendPose, sampleClip, type Clip, type ClipSet } from "./clip.ts";
 import { FlightJoints, footStart, gaitClip, gaitShares, playGaits, tickPhase, type Gait, type GaitClip } from "./gait.ts";
 import { B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_PROP_L, B_PROP_R, B_FOOT_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_CHEST, B_HAND_L, B_HAND_R, B_FINGERS_L, B_FOOT_L, B_HEAD, B_HIPS, B_LOWER_LEG_L, B_LOWER_LEG_R, B_NECK, B_SHOULDER_L, B_SHOULDER_R, B_SPINE, B_UPPER_CHEST, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES } from "./human.ts";
-import { Solved } from "./skeleton.ts";
+import { solve, Solved } from "./skeleton.ts";
 
 import { TICK_RATE } from "../coords.ts";
 import { bootThrust, GLIDE_DIVING, GLIDE_FLARED, GLIDE_TRIM, JET_AIM_MOST, JET_BOOST, JET_FIST, JET_UP, JET_HOVER, JET_LIFT, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../sim/character.ts";
-import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, EQUIP_TICKS, HOLD_BOW, HOLD_CARRY, HOLD_HANDS, HOLD_PICK, HOLD_PISTOL, HOLD_RIFLE, HOLD_THROW, HOLD_TOOL, POSE_BALL, POSE_LAUNCHER, POSE_PLAIN, POSE_SIGHTED, SWING_TICKS } from "../sim/weapon.ts";
+import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, EQUIP_TICKS, HOLD_BOW, HOLD_CARRY, HOLD_HANDS, HOLD_PICK, HOLD_PISTOL, HOLD_RIFLE, HOLD_SPEAR, HOLD_THROW, HOLD_TOOL, POSE_BALL, POSE_LAUNCHER, POSE_PLAIN, POSE_SIGHTED, SWING_TICKS } from "../sim/weapon.ts";
 import { BALL_TICKS } from "../sim/balls.ts";
 import { toward } from "./ik.ts";
 import { cradle } from "./hold.ts";
@@ -482,6 +482,7 @@ export class HumanAnim {
   readonly pickB: Clip | null;
   readonly toolCarry: Clip | null;
   readonly toolSwing: Clip | null;
+  readonly spearThrust: Clip | null;
   readonly throwing: Clip | null;
   /** A soul ball (POSE_BALL) as it is carried, and its cast, which its swing plays over the act's length. */
   readonly ballCarry: Clip | null;
@@ -544,6 +545,7 @@ export class HumanAnim {
     this.pickB = find("human/pick_b");
     this.toolCarry = find("human/tool_carry");
     this.toolSwing = find("human/tool_swing");
+    this.spearThrust = find("human/spear_thrust");
     this.throwing = find("human/throw");
     this.ballCarry = find("human/ball_carry");
     this.ballCast = find("human/ball_cast");
@@ -619,7 +621,7 @@ const CROUCH_STRIDE = 1.27;
 const PRONE_SPEED = 0.6;
 const SWIM_SPEED = 2.4;
 /** Swim clips put the water's surface at the origin. It is SWIM_FLOAT of a 1.8 m body above a swimmer's feet. */
-const SWIM_LIFT = 1.35;
+export const SWIM_LIFT = 1.35;
 /** A swimmer pitches about this height, where its body lies when level. */
 const SWIM_PIVOT = 1.25;
 /** Share of the look pitch taken by each of the three spine bones, the neck, and the head. */
@@ -637,6 +639,19 @@ const SWING_OUT = 4;
 /** A carried tool is on the right arm alone: the shoulder through the hand, then its fingers, prop and fingertips. */
 const CARRY_FROM = B_SHOULDER_R;
 const CARRY_TO = B_UPPER_LEG_L;
+
+const spearHands = new Solved(HUMAN_BONES);
+const haft = new Float64Array(3);
+
+/** The shaft starts in the right palm and passes through the supporting hand. */
+function spearGrip(pose: Pose): void {
+  solve(HUMAN, pose, spearHands);
+  const p = spearHands.pos, left = B_PROP_L * 3, right = B_PROP_R * 3;
+  quatUnrotate(spearHands.rot, B_HAND_R * 4, p[left]! - p[right]!, p[left + 1]! - p[right + 1]!, p[left + 2]! - p[right + 2]!, haft, 0);
+  if (Math.abs(haft[0]!) + Math.abs(haft[1]!) + Math.abs(haft[2]!) > .001) {
+    toward(pose.rot, B_PROP_R * 4, 0, 0, 1, haft[0]!, haft[1]!, haft[2]!);
+  }
+}
 
 /** 0 to 1, leaving and arriving level. */
 export function smooth(t: number): number {
@@ -733,8 +748,8 @@ function blendHeld(from: Pose, to: Pose, t: number): void {
 
 const barrel = new Float64Array(3), sight = new Float64Array(3);
 
-/** Turns the upper chest and both grips together to put the barrel on the sight. */
-function sightBarrel(p: Pose, pitch: number, raised: number): void {
+/** Turns the upper chest and both grips together to point the held item along the look. */
+function aimGrips(p: Pose, pitch: number, raised: number): void {
   barrel[0] = 0; barrel[1] = 0; barrel[2] = 1;
   for (let bone = B_PROP_R; bone !== B_CHEST; bone = HUMAN.parent[bone]!) {
     quatRotate(p.rot, bone * 4, barrel[0]!, barrel[1]!, barrel[2]!, barrel, 0);
@@ -1077,7 +1092,18 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
     blendPose(out, out, a, up, B_FINGERTIPS_R, HUMAN_BONES);
   }
 
-  if (act === ACT_SWING && ball && anim.ballCast) {
+  const spear = hold === HOLD_SPEAR && st.mode === MODE_WALK && st.stance !== STANCE_PRONE ? anim.spearThrust : null;
+  if (spear) {
+    const weight = act === ACT_EQUIP ? smooth(e / EQUIP_TICKS) : 1;
+    const frame = act === ACT_SWING ? Math.min(e, SWING_TICKS) : 0;
+    sampleClip(spear, frame, a);
+    if (act === ACT_SWING && st.grounded && !st.speed && st.stance === STANCE_STAND) {
+      blendPose(out, out, a, swingShare(e));
+    }
+    blendPose(out, out, a, weight, UPPER_FROM, UPPER_TO);
+    blendPose(out, out, a, weight, HANDS_FROM, HUMAN_BONES);
+    raised = weight;
+  } else if (act === ACT_SWING && ball && anim.ballCast) {
     // A ball's cast, over the whole act: thrown, held open while its stream runs, and caught again.
     const t = castTick(st, e), k = castShare(t);
     if (k > 0) {
@@ -1138,7 +1164,7 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
     turn(out, B_SHOULDER_L, 1, 0, 0, -lift);
     turn(out, B_SHOULDER_R, 1, 0, 0, -lift);
   }
-  if (st.wields === POSE_SIGHTED && raised > 0 && act !== ACT_SWING) sightBarrel(out, pitch + kick, raised);
+  if (st.wields === POSE_SIGHTED && raised > 0 && act !== ACT_SWING) aimGrips(out, pitch + kick, raised);
   if (shove !== 0) {
     // The right shoulder goes back with the tube and the back goes over a little.
     turn(out, B_UPPER_CHEST, 0, 1, 0, -shove * SHOVE_TURN);
@@ -1147,6 +1173,10 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
   if (gait && gait.trail !== 0 && lies <= 0 && standsToTurn(st)) trailHips(out, gait.trail);
   // Arms round a creature hold it where they hold it, however the back has turned.
   if (hold === HOLD_CARRY) cradle(out, st.stance);
+  if (spear && !st.emote) {
+    spearGrip(out);
+    aimGrips(out, pitch, act === ACT_EQUIP ? smooth(e / EQUIP_TICKS) : 1);
+  }
   if (st.jet && st.jetMode === JET_FIST && hold === HOLD_HANDS) jetPunch(out, st, e, pitch);
   else if (st.wind && !st.grounded && hold === HOLD_HANDS) windPunch(out, st, tick, pitch);
   else if (!st.grounded && hold === HOLD_HANDS && (st.coast || (st.jet && st.jetMode === JET_BOOST))) flightArms(out, st, pitch);

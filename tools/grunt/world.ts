@@ -176,7 +176,7 @@ interface Thing {
 }
 
 /** The emotes the mock has: SNARK's list (shared/anim/emotes.ts), each one-shot as long as its clip. */
-export const EMOTE_SPECS: EmoteSpec[] = EMOTES.map((e) => {
+export const EMOTE_SPECS: EmoteSpec[] = EMOTES.filter(e => e.name).map((e) => {
   const clip = emoteClips().find((c) => c.id === emoteClipId(e.id));
   return {
     name: e.id, tags: [...e.tags], loop: e.loop, mask: e.mask, ...(e.loop ? {} : { seconds: (clip?.frames ?? 60) / 30 }),
