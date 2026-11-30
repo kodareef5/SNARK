@@ -63,6 +63,78 @@ function lookAt(g: ReturnType<typeof gateway>, x: number, y: number, z: number):
   return [Math.atan2(dx, dz), Math.atan2(dy, Math.hypot(dx, dz))];
 }
 
+test("the recipe list gives the station, materials, batch count and time", () => {
+  const g = gateway();
+  for (const line of ["enablecheats", "addxp 2000", "give flint 7", "give stone 2", "give ore 4"]) g.h.say(g.s, line);
+  g.run(300);
+  const { craftable } = g.observe({ inventory: {} }).channels.inventory!;
+  expect(craftable.find((recipe) => recipe.item === "pick")).toMatchObject({ at: null, seconds: 2 });
+  expect(craftable.find((recipe) => recipe.item === "sparkpowder")).toMatchObject({
+    at: "mortar", needs: { flint: 2, stone: 1 }, can: 2, seconds: 1,
+  });
+  expect(craftable.find((recipe) => recipe.item === "ingot")).toMatchObject({
+    at: "forge", needs: { ore: 2 }, fired: true, can: 0, seconds: 20,
+  });
+});
+
+test("the hand crafting queue counts down to the next item", async () => {
+  const g = gateway();
+  for (const line of ["enablecheats", "give wood 2", "give thatch 20", "give stone 2"]) g.h.say(g.s, line);
+  g.run(300);
+  const order = g.act({ control: "craft", item: "pick", count: 2 });
+  const queue = () => g.observe({ inventory: {} }).channels.inventory!.crafting;
+  for (let t = 0; t < 1000 && !queue().length; t += 50) {
+    await new Promise((resolve) => setImmediate(resolve));
+    g.run(50);
+  }
+  const job = queue()[0];
+  expect(job).toMatchObject({ item: "pick", left: 2 });
+  expect(job!.ready_in_s).toBeGreaterThan(1);
+  expect(job!.ready_in_s).toBeLessThanOrEqual(2);
+  g.run(600);
+  expect(queue()[0]!.ready_in_s).toBeLessThan(job!.ready_in_s);
+  expect(await g.outcome(order, 5000)).toMatchObject({ status: "completed" });
+});
+
+test("the survivor sees which beds belong to its tribe", () => {
+  const g = gateway(), { h, s } = g;
+  h.say(s, "tribe create Cabin");
+  const kind = h.reg.index.get("core:bed")!;
+  const place = (owner: number, dz: number) =>
+    h.world.structs.add(kind, s.own.x, s.own.y + h.reg.halfY[kind]!, s.own.z + dz, 0, owner, 1000);
+  const ours = place(s.tribe.team, 2), theirs = place(s.tribe.team + 1, -3);
+  g.run(600);
+  const beds = g.observe({ entities: { radius: 10 } }).channels.entities!.items;
+  expect(beds.find((bed) => bed.id === `s${ours}`)?.tags).toContain("yours");
+  const other = beds.find((bed) => bed.id === `s${theirs}`);
+  expect(other?.type).toBe("bed");
+  expect(other?.tags ?? []).not.toContain("yours");
+});
+
+test("station crafting uses a mortar within reach and explains when it is too far", async () => {
+  const g = gateway(), { h, s } = g;
+  const flat = flatGround(h, 30, 30);
+  const x = flat.x + 15, z = flat.z + 5;
+  for (const line of ["enablecheats", `tp ${x} ${z}`, "addxp 2000", "give flint 6", "give stone 3"]) h.say(s, line);
+  const kind = h.reg.index.get("core:mortar")!;
+  const ref = h.world.structs.add(kind, x, flat.y + h.reg.halfY[kind]!, z + 18, 0, s.tribe.team, 1000);
+  const mortar = h.host.fixtures.ensure(ref);
+  h.host.items.mint(mortar, h.reg.index.get("core:flint")!, 1);
+  g.run(600);
+  const craft = () => g.outcome(g.act({ control: "craft", item: "sparkpowder", count: 1 }), 12_000);
+  expect(await craft()).toMatchObject({ status: "failed", detail: { reason: expect.stringMatching(/mortar/i) } });
+  const before = g.observe({ self: {}, inventory: {} }).channels;
+  expect(before.self!.pos[2]).toBeCloseTo(-z, 1);
+  expect(before.inventory!.open).toBeNull();
+  h.say(s, `tp ${x} ${z + 16}`);
+  g.run(600);
+  expect(await craft()).toMatchObject({ status: "completed" });
+  const inventory = g.observe({ inventory: {} }).channels.inventory!;
+  expect(inventory.open).toMatchObject({ id: `s${ref}`, slots: [{ item: "sparkpowder", count: 2 }] });
+  expect(inventory.slots.find((slot) => slot.item === "flint")?.count).toBe(5);
+  expect(inventory.slots.find((slot) => slot.item === "stone")?.count).toBe(2);
+});
+
 test("the map is the server's ground for hundreds of metres, in the protocol's frame", () => {
   const g = gateway();
   const m = g.observe({ map: { cell: 8, radius: 400 } }).channels.map!;

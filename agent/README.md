@@ -218,6 +218,13 @@ right tool in hand). A survivor can inspect its XP, stat points, engram points a
 After a death, the grunt rises at a ready tribe bed or a map spawn. A blocked
 bed sends it to the next available place. The server sets each respawn wait.
 
+The grunt's recipe list names the station and counts the batches its bag can
+supply. A station craft uses an open station of the right kind within reach,
+or opens the nearest matching station within reach. It moves the missing
+ingredients from the bag. The finished items stay in the station.
+A fired recipe runs while the station burns. The grunt can open a forge, transfer
+fuel and ore into it, light it, and return for the ingots.
+
 The build helper (`plan`, `plan.ts`) works with a player's own place command: each
 piece of a plan is matched to a slot that pieces already standing (or planned
 before it) offer, by the pose the game gives the slot (`slotsNear`), so no table of

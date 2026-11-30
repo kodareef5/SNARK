@@ -20,6 +20,7 @@ function gateway() {
   const conn = ep.connect((m) => void got.push(m));
   let n = 0;
   const send = (m: object) => conn.receive(JSON.stringify({ grunt: 0, ...m }));
+  const hello = () => send({ type: "hello", id: "h", versions: [0], client: { name: "test", version: "0" }, auth: { method: "name", name: "Scout" } });
   const run = (ms: number) => h.run(ms, (now) => (world.step(now), ep.afterStep(), send({ type: "ping" })));
   const act = (...actions: Action[]) => {
     const command = `c${++n}`;
@@ -40,14 +41,15 @@ function gateway() {
     return got.at(-1) as Observation;
   };
   run(500);
-  return { h, s, world, got, send, run, act, outcome, observe };
+  return { h, s, world, got, hello, run, act, outcome, observe };
 }
 
 test("a survivor is welcomed through the gateway and seen in the protocol's frame", () => {
   const g = gateway();
-  g.send({ type: "hello", id: "h", versions: [0], client: { name: "test", version: "0" }, auth: { method: "name", name: "Scout" } });
+  g.hello();
   const w = g.got.find((m) => m.type === "welcome") as Welcome;
   expect(w.character).toMatchObject({ name: "Scout", alive: true });
+  expect(w.capabilities.verbs).toEqual(expect.arrayContaining(["light", "put_out"]));
   expect(w.character.id).toMatch(/^e\d+$/);
   expect(w.frame).toEqual({ units: "m", up: "+y", east: "+x", south: "+z" });
   const c = g.observe({ self: {}, entities: { radius: 96 }, terrain: { radius: 16, cell: 2 }, inventory: {} }).channels;
@@ -62,7 +64,7 @@ test("a survivor is welcomed through the gateway and seen in the protocol's fram
 
 test("a move goes the way the protocol's yaw says, and the assist harvests a resource to its end", async () => {
   const g = gateway();
-  g.send({ type: "hello", id: "h", versions: [0], client: { name: "test", version: "0" }, auth: { method: "name", name: "Scout" } });
+  g.hello();
   const before = g.observe({ self: {} }).channels.self!;
   const m = g.act({ control: "move", forward: 1, strafe: 0, duration_ms: 1000 });
   expect(await g.outcome(m, 3000)).toMatchObject({ status: "completed" });
@@ -79,6 +81,68 @@ test("a move goes the way the protocol's yaw says, and the assist harvests a res
   expect(o).toMatchObject({ status: "completed", detail: { result: "gone" } });
   expect(Object.values((o!.detail!.gained ?? {}) as Record<string, number>).reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
   expect(g.observe({ inventory: {} }).channels.inventory!.slots.length).toBeGreaterThan(0);
+});
+
+function workshop() {
+  const g = gateway();
+  g.hello();
+  const { h, s } = g;
+  const ground = flatGround(h, 8, 30);
+  const x = ground.x + 4, z = ground.z + 4;
+  h.say(s, "enablecheats");
+  h.say(s, "tribe create Foundry");
+  h.say(s, `tp ${x} ${z}`);
+  const place = (name: string, dz: number) => {
+    const k = h.reg.index.get(`core:${name}`)!;
+    const ref = h.world.structs.add(k, x, ground.y + h.reg.halfY[k]!, z + dz, 0, s.tribe.team, 1000);
+    g.run(300);
+    return `s${ref}`;
+  };
+  const act = (action: Action) => g.outcome(g.act(action), 5000);
+  const interact = (target: string, verb: string) => act({ control: "interact", target, verb });
+  return { g, x, z, place, act, interact };
+}
+
+test("lighting an empty forge or a smithy fails with the reason", async () => {
+  const { place, interact } = workshop();
+  const forge = place("forge", 2);
+  const smithy = place("smithy", -2);
+  expect(await interact(forge, "light")).toMatchObject({ status: "failed", detail: { reason: expect.stringMatching(/fuel/i) } });
+  expect(await interact(smithy, "light")).toMatchObject({ status: "failed", detail: { reason: expect.stringMatching(/burn/i) } });
+});
+
+test("a grunt lights its forge, leaves it smelting and takes the ingots", async () => {
+  const { g, x, z, place, act, interact } = workshop();
+  const forge = place("forge", 2);
+  const seen = () => g.observe({ entities: { radius: 8 } }).channels.entities!.items.find((e) => e.id === forge);
+  const inventory = () => g.observe({ inventory: {} }).channels.inventory!;
+  expect(seen()).toMatchObject({ disposition: "own", tags: expect.arrayContaining(["out"]), affords: expect.arrayContaining(["open", "light"]) });
+  expect(seen()!.affords).not.toContain("put_out");
+  g.h.say(g.s, "give wood 2");
+  g.h.say(g.s, "give ore 4");
+  expect(await interact(forge, "open")).toMatchObject({ status: "completed" });
+  expect(await act({ control: "items", op: "transfer", from: "self", to: "open", items: ["wood", "ore"] }))
+    .toMatchObject({ status: "completed", detail: { moved: { wood: 2, ore: 4 } } });
+  expect(await interact(forge, "light")).toMatchObject({ status: "completed" });
+  g.run(200);
+  expect(seen()).toMatchObject({ tags: expect.arrayContaining(["lit"]), affords: expect.arrayContaining(["open", "put_out"]) });
+  expect(seen()!.affords).not.toContain("light");
+  g.h.say(g.s, `tp ${x} ${z + 22}`);
+  g.run(41_000);
+  expect(seen()).toBeUndefined();
+  g.h.say(g.s, `tp ${x} ${z}`);
+  g.run(200);
+  expect(await interact(forge, "open")).toMatchObject({ status: "completed" });
+  expect(inventory().open).toMatchObject({ id: forge, slots: expect.arrayContaining([
+    expect.objectContaining({ item: "ingot", count: 2 }),
+    expect.objectContaining({ item: "charcoal", count: 1 }),
+  ]) });
+  expect(await act({ control: "items", op: "transfer", from: "open", to: "self", items: ["ingot"] }))
+    .toMatchObject({ status: "completed", detail: { moved: { ingot: 2 } } });
+  expect(inventory().slots).toContainEqual(expect.objectContaining({ item: "ingot", count: 2 }));
+  expect(await interact(forge, "put_out")).toMatchObject({ status: "completed" });
+  g.run(200);
+  expect(seen()!.tags).toContain("out");
 });
 
 test("a grunt returns to its tribe bed and uses a spawn if the bed is blocked", async () => {

@@ -6,6 +6,7 @@ import type { NodeDef, PropDef } from "../shared/content/defs.ts";
 import type { Registry } from "../shared/content/registry.ts";
 import { CUE_DEAD, CUE_HELD, CUE_HURT_SHIFT, CUE_OUT } from "../shared/anim/pose.ts";
 import { CHUNK_SIZE, chunkAt, chunkCx, chunkCz } from "../shared/coords.ts";
+import { stanceEye } from "../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_WORN } from "../shared/sim/entities.ts";
 import { latOf, lonOf } from "../shared/world/coords.ts";
 import { SKIN, capsuleBox, capsuleFree, groundUnder, settleOnto } from "../shared/world/collide.ts";
@@ -13,6 +14,7 @@ import { GROUND_FREE, GROUND_OFF, GROUND_STEEP, GROUND_WATER, groundAt } from ".
 import { ROLE_STAIRS } from "../shared/world/snap.ts";
 import { Found, type StructureStore } from "../shared/world/structures.ts";
 import { TRAVEL_TERMINAL } from "../shared/world/obelisks.ts";
+import { ACT_REACH } from "../shared/world/upkeep.ts";
 
 /** What stands at (x, z) where this client has been sent nothing: 0 for nothing known. Task T's `cellAt` is one. */
 export type FarLayer = (x: number, z: number) => number;
@@ -59,6 +61,16 @@ export function compass(yaw: number): string {
 /** "core:hatchet" as "hatchet". */
 export function shortName(id: string | undefined): string {
   return id === undefined ? "?" : id.slice(id.indexOf(":") + 1);
+}
+
+/** The server measures structure actions from the survivor's eye to the piece's middle, allowing for its size. */
+export function structureInReach(s: ClientSession, ref: number): boolean {
+  const t = s.world?.structs.chunks[Math.floor(ref / 65536)], slot = ref & 0xffff;
+  const reg = s.registry, move = reg.move[s.bodyKind], kind = t?.kind[slot];
+  if (!t || !kind || !move) return false;
+  const eye = s.own.y + stanceEye(move, s.own.stance);
+  return Math.hypot(s.own.x - t.x[slot]!, eye - t.y[slot]!, s.own.z - t.z[slot]!) <=
+    ACT_REACH + Math.hypot(reg.halfX[kind]!, reg.halfY[kind]!, reg.halfZ[kind]!);
 }
 
 /** Per registry, which structure kinds are stairs, flights or ramps a body climbs, and which are stations. */
