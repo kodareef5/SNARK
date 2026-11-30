@@ -172,7 +172,7 @@ export default function grunt(pi: PiExtensionAPI): void {
       const rt = mind.rt;
       void Promise.all(lines.map((l) => decider.wait(chatMoment(l.text, l.from, l.channel)))).then((all) => {
         const needed = all.some((a) => a === undefined || ["help", "question", "greeting"].some((q) => (yes(a, q) ?? 0) >= 0.5));
-        rt.trace.record("jev-pick", { kind: "chat", pick: needed ? "wake" : "skip", rules: "wake", agree: needed });
+        rt.trace.record("jev-pick", { moment: "chat", pick: needed ? "wake" : "skip", rules: "wake", agree: needed });
         if (needed && mind?.rt === rt) (limiter.offer(r), flushWakes());
       });
       return;

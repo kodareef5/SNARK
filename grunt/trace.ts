@@ -22,7 +22,8 @@ export class Trace {
   }
 
   record(kind: string, data: Record<string, unknown>): void {
-    const r: TraceRecord = { at: Date.now(), t: this.gameTime(), kind, ...data };
+    // The record's kind last, so a `kind` field in the data cannot replace it.
+    const r: TraceRecord = { at: Date.now(), t: this.gameTime(), ...data, kind };
     this.records.push(r);
     if (this.records.length > this.keep) this.records.splice(0, this.records.length - this.keep);
     this.sink?.(JSON.stringify(r));

@@ -121,7 +121,7 @@ export class Decider {
         if (ms > this.timeoutMs) this.fail(m.kind);
         else this.backoff.delete(m.kind);
       } else this.fail(m.kind);
-      this.trace({ kind: m.kind, key: m.key, ms, ...(answers ? { answers: brief(answers) } : { error }), ...(cost ? { cost } : {}), ...(model ? { model } : {}) });
+      this.trace({ moment: m.kind, key: m.key, ms, ...(answers ? { answers: brief(answers) } : { error }), ...(cost ? { cost } : {}), ...(model ? { model } : {}) });
       return answers;
     };
     try {

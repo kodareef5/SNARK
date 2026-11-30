@@ -55,7 +55,8 @@ const nearest = (ways: Way[]) => Math.min(...ways.map((w) => w.metres ?? Infinit
 export function wayMoment(item: string, need: number, ways: Way[], s: Situation): Moment {
   return {
     kind: "way",
-    key: `${item}:${roundMetres(need)}:${ways.map((w) => `${w.id}=${w.describe}:${w.ready}:${w.enough}`).join("|")}:${s.carrying}:${s.health}:${s.danger}`,
+    // The fork is the item and each option's flags; distances and counts in the descriptions do not make a new one.
+    key: `${item}:${ways.map((w) => `${w.id}:${w.ready ? 1 : 0}${w.metres === nearest(ways) ? 1 : 0}${w.enough ? 1 : 0}${w.risky ? 1 : 0}`).join("|")}:${s.carrying >= 0.8}:${s.health > 0.5}:${s.danger}`,
     state: {
       goal: `get ${need} ${item}`,
       heavily_loaded: s.carrying >= 0.8,
@@ -110,19 +111,25 @@ export function stuckMoment(want: string, why: string, others: number, s: Situat
   return {
     kind: "stuck",
     key: `${want}:${why}`,
-    state: { goal: want, stuck_because: why, other_goals: others, health: `${Math.round(s.health * 100)}%` },
+    // A reason like `"take wood" failed: too heavy` is split, so the condition sees only the cause.
+    state: { goal: want, ...splitWhy(why), other_goals: others, health: `${Math.round(s.health * 100)}%` },
     questions: {
       next: {
         type: "choice",
         instructions: "The survivor's own goal is stuck. What should it do with the goal?",
         criteria: {
-          keep: "Keep it. Right when stuck_because is a level not reached yet, a wait, or a step that failed once and may work later.",
-          drop: "Drop it. Right when stuck_because says there is no known way to get something, nothing was found after searching, or what is left cannot be reached.",
-          ask: "Ask the survivor's mind, a slower model that can plan. Right when stuck_because says a box or station refused or failed.",
+          keep: "Keep it. Right when stuck_because is a level not reached yet, a wait, or says too heavy to carry more.",
+          drop: "Drop it. Right when stuck_because says there is no known way to get something, a search around home found none, or what is left cannot be reached.",
+          ask: "Ask the survivor's mind, a slower model that can plan. Right when stuck_because says a box or station refused, another tribe is near (enemy_near), or a build does not fit.",
         },
       },
     },
   };
+}
+
+function splitWhy(why: string): { failed_step?: string; stuck_because: string } {
+  const m = /^"(.+?)" failed: (.*)$/.exec(why);
+  return m ? { failed_step: m[1]!, stuck_because: m[2]! } : { stuck_because: why };
 }
 
 /** Whether an overheard chat line needs an answer from the survivor. */

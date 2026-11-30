@@ -26,6 +26,8 @@ type RunEvent = { at: number } & (
   | { kind: "work"; event: string; goal: unknown; want?: string; what?: Record<string, number> }
   | { kind: "wake"; with: string }
   | { kind: "report"; report: { kind: string } }
+  | { kind: "jev"; moment: string; ms: number; error?: string; cost?: number }
+  | { kind: "jev-pick"; moment: string; agree: boolean }
 );
 
 async function* records<T extends Task | RunEvent>(file: string, kinds: T["kind"][]): AsyncGenerator<T> {
@@ -165,7 +167,9 @@ async function readEvents(file: string, first: number, last: number) {
   const reach = (key: string, at: number) => void (milestones[key] ??= (at - first) / 60_000);
   const STOCKED: Record<string, number> = { wood: 1000, stone: 1000, thatch: 1000, fiber: 1000, flint: 200 };
   let hasWorkTrace = false, deaths = 0, levelsGained = 0, level: number | undefined;
-  for await (const record of records<RunEvent>(file, ["report", "wake", "work", "survivor", "event"])) {
+  const jev = new Map<string, { calls: number; ms: number; errors: number; cost: number; picks: number; agree: number }>();
+  const jevOf = (m: string) => jev.get(m) ?? (jev.set(m, { calls: 0, ms: 0, errors: 0, cost: 0, picks: 0, agree: 0 }), jev.get(m)!);
+  for await (const record of records<RunEvent>(file, ["report", "wake", "work", "survivor", "event", "jev", "jev-pick"])) {
     if (record.kind === "work" || record.kind === "wake") hasWorkTrace = true;
     if (record.at < first || record.at > last) continue;
     switch (record.kind) {
@@ -187,6 +191,18 @@ async function readEvents(file: string, first: number, last: number) {
       case "wake":
         add(wakes, record.with);
         break;
+      case "jev": {
+        const j = jevOf(record.moment);
+        j.calls++, (j.ms += record.ms), (j.cost += record.cost ?? 0);
+        if (record.error) j.errors++;
+        break;
+      }
+      case "jev-pick": {
+        const j = jevOf(record.moment);
+        j.picks++;
+        if (record.agree) j.agree++;
+        break;
+      }
       case "report":
         if (wakeReports.has(record.report.kind)) add(reports, record.report.kind);
         break;
@@ -210,6 +226,7 @@ async function readEvents(file: string, first: number, last: number) {
     },
     goals: hasWorkTrace ? goals : null, gains: hasWorkTrace ? Object.fromEntries(gains) : null,
     milestones: hasWorkTrace ? milestones : null,
+    jev: Object.fromEntries(jev),
     levelsGained: level === undefined ? null : levelsGained, deaths,
   };
 }
@@ -278,6 +295,14 @@ function table(runs: Report[]) {
   for (const key of ["M1 tools", "M2 thatch base", "M3 wood 4x4", "M4 stone 4x4", "M5 stocked"]) {
     row(`  ${key}`, (r) => (r.milestones ? (r.milestones[key] === null ? "not yet" : r.milestones[key]!.toFixed(1)) : null));
   }
+  row("Jev (calls / avg ms / errors / picks agreeing with rules)", () => "");
+  for (const m of keys((r) => Object.keys(r.jev))) {
+    row(`  ${m}`, (r) => {
+      const j = r.jev[m];
+      return j ? `${j.calls} / ${j.calls ? Math.round(j.ms / j.calls) : 0} / ${j.errors} / ${j.agree} of ${j.picks}` : "—";
+    });
+  }
+  row("  cost ($)", (r) => Object.values(r.jev).reduce((n, j) => n + j.cost, 0).toFixed(5));
   row("Goal events", (r) => r.goals?.length);
   const goalCount = Math.max(...runs.map((r) => r.goals?.length ?? 0));
   for (let i = 0; i < goalCount; i++) {

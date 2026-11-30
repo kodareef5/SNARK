@@ -56,6 +56,8 @@ const samples = {
   goal_fresh: goalMoment(GOALS, { has_tools: false, base: [], stores_low: ["wood", "stone", "thatch", "fiber", "flint"], next_base_step: "tools" }),
   goal_nobase: goalMoment(GOALS, { has_tools: true, base: [], stores_low: ["wood", "stone", "thatch", "fiber", "flint"], next_base_step: "a thatch shelter" }),
   goal_full: goalMoment(GOALS.filter((g) => !g.key.startsWith("built")), { has_tools: true, base: ["base_4x4 in stone"], stores_low: [], next_base_step: "none" }),
+  stuck_enemy: stuckMoment("build starter_base in thatch", "\"build the starter_base\" failed: the starter_base does not fit here or nearby: foundation at cell 0,0: enemy_near (s1471807488). Another tribe's structures are near: build farther from them, or join their tribe.", 3, s),
+  stuck_heavy: stuckMoment("clear 30 m around 0, 0", "\"clear the tree\" failed: too heavy to carry more; gathered nothing from 0 trees", 3, s),
   stuck_level: stuckMoment("build base_4x4 in stone", "piece_foundation_stone unlocks at level 24", 3, s),
   stuck_search: stuckMoment("build the forge", "searched 400 m around home, found no hide", 3, s),
   stuck_refused: stuckMoment("stock 1000 wood", "every tribe store refused me", 3, s),

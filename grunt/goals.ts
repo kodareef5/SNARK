@@ -88,6 +88,8 @@ export interface View {
   sites: Record<string, Site>;
   /** True if the step is banned right now. */
   barred: (sig: string) => boolean;
+  /** Why a banned step failed, from its last result. */
+  failure?: (sig: string) => string | undefined;
   /** Jev's pick for a fork's choice question, or undefined to let the rules' order stand. */
   choose?: (m: Moment, question: string) => string | undefined;
 }
@@ -170,7 +172,7 @@ function obtain(item: string, target: number, fresh: boolean, v: View): Next {
   const ways: (Way & { n: Next })[] = [];
   const offer = (id: string, describe: string, n: Next | null, facts: Omit<Way, "id" | "describe"> = {}) => {
     if (!n) return;
-    if (n.kind === "stuck" || (n.kind === "step" && v.barred(n.step.sig))) return void (block ??= n.kind === "stuck" ? n : stuck(`"${n.step.why}" failed and is banned for now`));
+    if (n.kind === "stuck" || (n.kind === "step" && v.barred(n.step.sig))) return void (block ??= n.kind === "stuck" ? n : stuck(`"${n.step.why}" failed: ${v.failure?.(n.step.sig) ?? "unknown"}`));
     // Ready: the option's own step can start now, with nothing to fetch or make first.
     ways.push({ id, describe, n, ready: n.kind === "step", ...facts });
   };

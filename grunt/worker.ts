@@ -59,7 +59,7 @@ export class Worker {
   /** Goals met and items stored since the last review. */
   gains: { met: string[]; stocked: Items } = { met: [], stocked: {} };
   private n = 0;
-  private readonly strikes = new Map<string, { n: number; until: number }>();
+  private readonly strikes = new Map<string, { n: number; until: number; why?: string }>();
   /** Build sites by structure name, shared by every goal that needs that structure. Saved. */
   sites: Record<string, Site> = {};
   private body: Running | null = null;
@@ -139,7 +139,7 @@ export class Worker {
       for (const [i, n] of Object.entries(c.bill ?? {})) reserved[i] = Math.max(reserved[i] ?? 0, n);
       if (c === upTo) break;
     }
-    return { b: rt.belief, mem, now, home: mem.home(), reserved, held, sites: this.sites, barred: (sig) => (this.strikes.get(sig)?.until ?? 0) > now, ...(rt.decider ? { choose: (m, q) => this.choose(rt, m, q) } : {}) };
+    return { b: rt.belief, mem, now, home: mem.home(), reserved, held, sites: this.sites, barred: (sig) => (this.strikes.get(sig)?.until ?? 0) > now, failure: (sig) => this.strikes.get(sig)?.why, ...(rt.decider ? { choose: (m, q) => this.choose(rt, m, q) } : {}) };
   }
 
   /** Jev's pick for a fork, or undefined. Holds the body while a first answer is on its way. */
@@ -158,7 +158,7 @@ export class Worker {
       if (this.logged.size > 500) this.logged.clear();
       const q = m.questions[question];
       const rules = q?.type === "choice" ? Object.keys(q.criteria)[0] : undefined;
-      rt.trace.record("jev-pick", { kind: m.kind, pick: pick ?? null, rules, agree: pick === undefined || pick === rules, confidence: answers[question]?.confidence ?? null });
+      rt.trace.record("jev-pick", { moment: m.kind, pick: pick ?? null, rules, agree: pick === undefined || pick === rules, confidence: answers[question]?.confidence ?? null });
     }
     return pick;
   }
@@ -210,7 +210,7 @@ export class Worker {
       if (r.wait) {
         c.wait = r.wait.until;
         rt.trace.record("work", { event: "wait", goal: c.id, why: r.wait.why, for_s: Math.round((r.wait.until - v.now) / 1000) });
-      } else if (!r.side.length) this.block(rt, c, r.stuck ?? (r.body ? `${r.body.why} failed and is banned for now` : "no step found"));
+      } else if (!r.side.length) this.block(rt, c, r.stuck ?? (r.body ? `"${r.body.why}" failed: ${this.strikes.get(r.body.sig)?.why ?? "unknown"}` : "no step found"));
     }
     v = this.view(rt, goal);
     if (bodyFree) {
@@ -380,7 +380,7 @@ export class Worker {
 
   private strike(rt: Runtime, step: Step, now: number, why: string): void {
     const n = (this.strikes.get(step.sig)?.n ?? 0) + 1;
-    this.strikes.set(step.sig, { n, until: now + BAR_MS[Math.min(n, BAR_MS.length) - 1]! });
+    this.strikes.set(step.sig, { n, until: now + BAR_MS[Math.min(n, BAR_MS.length) - 1]!, why: why.slice(0, 140) });
     rt.trace.record("work", { event: "strike", sig: step.sig, n, why: why.slice(0, 160) });
   }
 
@@ -426,7 +426,7 @@ export class Worker {
       if (!answers && rt.decider!.pending(m, 30_000)) continue;
       this.verdicts.delete(id);
       const verdict = chosen(answers, "next") ?? "keep";
-      rt.trace.record("jev-pick", { kind: "stuck", pick: verdict, rules: "keep", agree: verdict === "keep", confidence: answers?.next?.confidence ?? null });
+      rt.trace.record("jev-pick", { moment: "stuck", pick: verdict, rules: "keep", agree: verdict === "keep", confidence: answers?.next?.confidence ?? null });
       if (verdict === "drop") {
         this.dropped.set(keyOf(c.want), rt.memory.now());
         this.drop(c.id);
