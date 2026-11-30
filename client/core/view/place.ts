@@ -111,6 +111,11 @@ function driving(d: Director, f: AppFrame): void {
       const anchor = driver.anchor;
       pointIn(d, at, anchor[0], anchor[1] + .76, anchor[2] + .05);
     }
+    if (jet) {
+      vehiclePose.cockpit = true;
+      d.view.placeCockpit(cam, spot[0]!, spot[1]!, spot[2]!, at, c.yaw, c.pitch, true);
+      return;
+    }
     const flinch = held ? seatRecoil(word, session.renderClock) : 0;
     const roadWheel = isWheelVehicle(car) && !!car.steeringWheel;
     if (roadWheel) wheelEye(at, spot, 1 - flinch);

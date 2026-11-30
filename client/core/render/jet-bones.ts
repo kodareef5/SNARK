@@ -9,7 +9,7 @@ export interface JetRig {
   aileronLeft: number; aileronRight: number;
   stabilatorLeft: number; stabilatorRight: number;
   rudderLeft: number; rudderRight: number;
-  burner: number;
+  canopy: number; burner: number;
 }
 
 export function jetRig(names: readonly string[]): JetRig {
@@ -21,7 +21,7 @@ export function jetRig(names: readonly string[]): JetRig {
     aileronLeft: bone("aileron_left"), aileronRight: bone("aileron_right"),
     stabilatorLeft: bone("stabilator_left"), stabilatorRight: bone("stabilator_right"),
     rudderLeft: bone("rudder_left"), rudderRight: bone("rudder_right"),
-    burner: bone("burner"),
+    canopy: bone("canopy"), burner: bone("burner"),
   };
 }
 

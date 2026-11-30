@@ -261,7 +261,7 @@ const HOTBAR: KeyRow = {
   },
 };
 
-// On foot the choice is kept (Settings.thirdPerson). In a helicopter or a boat V picks the cockpit or the chase view, for that ride only.
+// Aircraft and boats keep the view for the ride. On foot the survivor keeps it between sessions.
 const VIEW: KeyRow = {
   name: "view",
   keys: ["KeyV"],

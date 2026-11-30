@@ -1,11 +1,15 @@
 // The jet's moving parts as drawn (client/core/render/jet-parts.ts): the gear folds over its seconds once the wheels are
 // up, the nozzle and the lift fan's doors swing with VTOL, and the surfaces follow how the jet turns.
 import { expect, test } from "bun:test";
+import { Camera } from "../../client/core/render/camera.ts";
+import { Viewpoint } from "../../client/core/viewpoint.ts";
 import rig from "../../content/vehicles/jet-rig.json" with { type: "json" };
 import { DOOR_OPEN, GEAR_FOLD, JetParts, jetPoseOf, jetRig, NOZZLE_DOWN, SURFACE_MOST, type JetPose } from "../../client/core/render/jet-parts.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { quatAxis } from "../../shared/math/quat.ts";
+import { Rasterizer, PICK_ENTITY } from "../../tools/snap/raster.ts";
 import { artTest } from "../fixtures/needs-art.ts";
+import { corePack } from "../fixtures/pack.ts";
 import { camp, drawn, look, screen, vehicle } from "../kit/kit.ts";
 
 const names = Object.keys(rig.pivots), bones = jetRig(names);
@@ -83,4 +87,57 @@ artTest("a parked jet is drawn with its own model, and its parts are posed for i
   const parts = view.app.scene!.characters.jetParts as JetParts;
   // Parked with its wheels down and its nozzle swung for VTOL.
   expect(parts.last.gear).toBe(1);
+});
+
+test("a banked jet's cockpit keeps its sights on the pilot's world-space aim", () => {
+  const view = new Viewpoint(), cam = new Camera(), ray = new Float64Array(3);
+  const frame = { x: 0, y: 0, z: 0, yaw: -.3, pitch: .6, roll: 1.2 };
+  const yaw = .4, pitch = .1;
+  view.placeCockpit(cam, 0, 0, 0, frame, yaw, pitch, true);
+  cam.update(); cam.ray(.5, .5, ray);
+  expect(ray[0]).toBeCloseTo(Math.sin(yaw) * Math.cos(pitch), 5);
+  expect(ray[1]).toBeCloseTo(Math.sin(pitch), 5);
+  expect(ray[2]).toBeCloseTo(Math.cos(yaw) * Math.cos(pitch), 5);
+  expect(Math.abs(cam.roll)).toBeGreaterThan(.5);
+});
+
+artTest("the pilot sees the jet ahead through the canopy and their own glass in chase", () => {
+  const { h, ada, at } = camp({ screen: true });
+  try {
+    const view = screen(h, ada), app = view.app;
+    view.width = 240; view.height = 135;
+    app.ui.settings.tier = "lowpoly";
+    const raster = new Rasterizer(view.width, view.height, corePack(), h.world.hf);
+    const run = () => h.run(150, () => raster.take(view.packet!));
+    const switchView = () => { app.key("KeyV", true); app.key("KeyV", false); run(); };
+    const visible = (id: number, bone: number) => raster.pickId.reduce((sum, picked, i) =>
+      sum + Number(picked === id && raster.pickKind[i] === PICK_ENTITY && raster.pickBone[i] === bone + 1), 0);
+    if (app.view.thirdPerson) switchView();
+    expect(app.ui.settings.thirdPerson).toBe(false);
+    const own = vehicle(h, ada, "jet", { at: { x: at.x, z: at.z + 24 }, yaw: 0, drive: true });
+    const ahead = vehicle(h, ada, "jet", { at: { x: at.x, z: at.z + 42 }, yaw: Math.PI });
+    app.controls.yaw = app.controls.pitch = 0;
+    run();
+    expect(app.view.thirdPerson).toBe(true);
+    switchView();
+    expect(app.view.thirdPerson).toBe(false);
+    raster.render(view.packet!);
+    expect(visible(own.e, bones.canopy)).toBe(0);
+    expect(visible(ahead.e, bones.canopy)).toBeGreaterThan(0);
+    app.look(80, -30); run();
+    expect(Math.abs(app.controls.yaw)).toBeGreaterThan(.01);
+    expect(app.controls.pitch).toBeGreaterThan(.01);
+    expect(app.cam.yaw).toBeCloseTo(app.controls.yaw, 5);
+    expect(app.cam.pitch).toBeCloseTo(app.controls.pitch, 5);
+    switchView();
+    expect(app.view.thirdPerson).toBe(true);
+    const yaw = app.controls.yaw, pitch = app.controls.pitch;
+    app.look(-70, 30); run();
+    expect(app.controls.yaw).toBeGreaterThan(yaw);
+    expect(app.controls.pitch).toBeLessThan(pitch);
+    app.controls.yaw = .75; app.controls.pitch = -.25;
+    run(); raster.render(view.packet!);
+    expect(visible(own.e, bones.canopy)).toBeGreaterThan(0);
+    expect(app.ui.settings.thirdPerson).toBe(false);
+  } finally { h.host.shutdown(); }
 });
