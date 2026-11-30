@@ -152,6 +152,31 @@ const KNOWN_BIG = new Set([
   "content/landmarks/cruise-layout.json", "assets/source/core/sfx/voices/sound/recipes.json", "docs/media/tide-chase.webp",
   "planning/workstreams/art/tek-wall.mp4", "planning/workstreams/art/tek-phase-walkthrough.mp4", "planning/workstreams/art/tek-outpost.mp4",
 ]);
+/** Folders under assets/source/core/ whose own .gitignore brings their built art back into git, there before this check. */
+const KNOWN_OPT_IN = new Set([
+  "creatures/pitbull",
+  "creatures/pitbull_pup",
+  "items/weapons/launcher",
+  "items/weapons/plasma",
+  "vehicles/air_freight",
+  "vehicles/berlinetta_salvaged",
+  "vehicles/bus_salvaged",
+  "vehicles/caravan_salvaged",
+  "vehicles/compact_salvaged",
+  "vehicles/concept003",
+  "vehicles/concept003_abandoned",
+  "vehicles/fastback_salvaged",
+  "vehicles/jet",
+  "vehicles/monster_truck_salvaged",
+  "vehicles/muscle_car_salvaged",
+  "vehicles/panel_van_salvaged",
+  "vehicles/patrol_jeep_salvaged",
+  "vehicles/patrol_sedan_salvaged",
+  "vehicles/semi_salvaged",
+  "vehicles/skateboard",
+  "vehicles/taxi_salvaged",
+  "vehicles/veloce_salvaged",
+]);
 const BIG_FILE = 2_000_000;
 /** All the binaries under planning/ together. Screenshots and films for notes go in the reference release. */
 const PLANNING_BINARIES = 40_000_000;
@@ -179,6 +204,11 @@ function checkBinaries(): void {
   if (r.exitCode !== 0) return;
   let planning = 0;
   for (const rel of r.stdout.toString().split("\0").filter(Boolean)) {
+    // A folder's own .gitignore that lets its art back in ("!pack.snpk") gets around the rules above.
+    if (rel.startsWith("assets/") && rel.endsWith("/.gitignore") && existsSync(join(ROOT, rel)) && /^!.*\.(snpk|glb|gltf|png|jpe?g|webp|wav|ogg|mp4|zip|blend|fbx|bin)/m.test(readFileSync(join(ROOT, rel), "utf8"))) {
+      const dir = rel.slice(0, -"/.gitignore".length).replace("assets/source/core/", "");
+      if (!KNOWN_OPT_IN.has(dir)) fail(`${rel}: lets built art back into git; art goes in the art release (tools/private/README.md, Binary files)`);
+    }
     const file = join(ROOT, rel);
     if (!existsSync(file)) continue;
     const size = statSync(file).size;
