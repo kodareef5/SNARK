@@ -141,6 +141,7 @@ test("a forge and smithy go on a floor and the smithy serves its owner within 6 
   const pick = () => s.observe({ inventory: {} }).channels.inventory!.craftable.find((r) => r.item === "pick_metal")!;
   s.world.me.z = smithy.pos[2];
   s.world.me.x = smithy.pos[0] + 6.1;
+  expect(pick()).toMatchObject({ at: "smithy", can: 1 });
   expect(s.outcomes(s.act({ control: "craft", item: "pick_metal", count: 1 }))[0]).toMatchObject({ status: "failed", code: "no_station" });
   s.world.me.x = smithy.pos[0] + 6;
   expect(pick()).toMatchObject({ at: "smithy", can: 1 });
@@ -148,7 +149,30 @@ test("a forge and smithy go on a floor and the smithy serves its owner within 6 
   const made = s.act({ control: "craft", item: "pick_metal", count: 1 });
   s.step(100);
   expect(s.outcomes(made)[0]).toMatchObject({ status: "completed" });
+  expect(s.observe({ inventory: {} }).channels.inventory!.open).toMatchObject({ id: smithy.id, slots: [{ item: "pick_metal", count: 1 }] });
+  expect(s.world.count("pick_metal")).toBe(0);
+  s.act({ control: "items", op: "transfer", from: "open", to: "self", items: ["pick_metal"] });
   expect(s.world.count("pick_metal")).toBe(1);
+});
+
+test("a smithy uses its stock first and takes only the shortfall for a batch", () => {
+  const s = open({
+    me: { items: { ingot: 5, wood: 7, hide: 14 } },
+    things: [{ type: "smithy", x: 0, z: -2, items: { ingot: 3, wood: 1, hide: 8 } }],
+  });
+  const inventory = () => s.observe({ inventory: {} }).channels.inventory!;
+  const craft = (count: number) => s.act({ control: "craft", item: "pick_metal", count });
+  const bag = () => ["ingot", "wood", "hide"].map((item) => s.world.count(item));
+  expect(inventory().craftable.find((r) => r.item === "pick_metal")!.can).toBe(1);
+  craft(3);
+  expect(s.got.at(-1)).toMatchObject({ actions: [{ accepted: false, code: "missing_items" }] });
+  expect(bag()).toEqual([5, 7, 14]);
+  const made = craft(2);
+  expect(bag()).toEqual([5, 6, 2]);
+  s.step(200);
+  expect(s.outcomes(made)[0]?.status).toBe("completed");
+  expect(inventory().open!.slots.map((slot) => [slot.item, slot.count])).toEqual([["ingot", 1], ["pick_metal", 1], ["pick_metal", 1]]);
+  expect(bag()).toEqual([5, 6, 2]);
 });
 
 test("a forge burns fuel and smelts ore while the survivor is away", () => {
