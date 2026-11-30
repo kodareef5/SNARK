@@ -166,9 +166,9 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
     grid = gridFor(cx, cz);
   }
   const plan = (g: Grid): Plan => ({ anchor: p.base ? { base: String(p.base) } : { at: g.at, turns: g.turns }, pieces });
-  const check = function* (g: Grid) {
-    const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "plan", op: "check", plan: plan(g) }], "check plan"), 3000);
-    return o?.detail as { verdicts: { status: PieceVerdict; by?: string }[]; need: Record<string, number>; have: Record<string, number> } | undefined;
+  const check = function* (g: Grid, search?: number) {
+    const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "plan", op: "check", plan: plan(g), ...(search ? { search } : {}) }], "check plan"), 3000);
+    return o?.detail as { verdicts: { status: PieceVerdict; by?: string }[]; need: Record<string, number>; have: Record<string, number>; anchor?: { at: [number, number] } } | undefined;
   };
   const me = b.self?.id;
   // Ground that will not do: the ground itself or what stands on it; the character in the way is no matter (it moves).
@@ -181,6 +181,9 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
     const first = verdict;
     const asked = typeof args.x === "number";
     let found = false;
+    // A game that searches by itself: one check for the nearest site within 60 m (15 m when the place was asked for).
+    const searched = yield* check(grid, asked ? 15 : 60);
+    if (searched?.anchor && !searched.verdicts.some(unfit)) (grid = { at: searched.anchor.at, turns }), (verdict = searched), (found = true);
     const shifts: [number, number][] = [];
     for (let di = -5; di <= 5; di++) for (let dj = -5; dj <= 5; dj++) if (di || dj) shifts.push([di, dj]);
     shifts.sort((a, c) => Math.hypot(...a) - Math.hypot(...c));
@@ -192,7 +195,7 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
     }
     // Crowded ground: then a wider ring, eight directions out to 16 cells.
     if (!asked) for (let d = 7; d <= 16; d += 3) for (const [i, j] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) shifts.push([i * d, j * d]);
-    for (const [di, dj] of asked ? shifts.slice(0, 8) : shifts) {
+    for (const [di, dj] of found || searched?.anchor ? [] : asked ? shifts.slice(0, 8) : shifts) {
       const g: Grid = { at: [grid.at[0] + di * caps.cell, grid.at[1] + dj * caps.cell], turns };
       const v = yield* check(g);
       if (v && !v.verdicts.some(unfit)) {

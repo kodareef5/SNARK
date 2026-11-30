@@ -81,8 +81,8 @@ export class Memory {
   static from(json: unknown, clock: () => number = Date.now): Memory {
     const m = new Memory(clock);
     const j = (json ?? {}) as { facts?: Fact[]; fights?: Fight[] };
-    // Store facts must be tribe-owned. Older files may hold droppings or creatures as stores.
-    if (Array.isArray(j.facts)) m.facts = j.facts.filter((f) => f && typeof f.kind === "string" && Number.isFinite(f.x) && Number.isFinite(f.z) && (f.kind !== "store" || f.own === true));
+    // Store facts must be tribe-owned. Older files may hold droppings, creatures or open doors as stores.
+    if (Array.isArray(j.facts)) m.facts = j.facts.filter((f) => f && typeof f.kind === "string" && Number.isFinite(f.x) && Number.isFinite(f.z) && (f.kind !== "store" || (f.own === true && !/^door_/.test(f.what ?? ""))));
     if (Array.isArray(j.fights)) m.fights = j.fights;
     return m;
   }
@@ -198,7 +198,8 @@ export class Memory {
       else if (lit || stations.has(t.type)) this.quiet("station", t.type, x, z, { ref: t.id, ...(lit ? { state: lit } : {}), ...(own !== undefined ? { own } : {}), sure: true });
       else if (t.tags?.includes("yours") || /(^|_)bed$|sleeping/.test(t.type)) this.quiet("bed", t.type, x, z, { ref: t.id, own: t.tags?.includes("yours") || own === true, sure: true });
       // Only tribe-owned containers are stores. Droppings, bodies and bags are containers too.
-      else if (t.kind === "container" && own === true && t.type !== "bag") this.quiet("store", t.type, x, z, { ref: t.id, ...(t.name ? { name: t.name } : {}), own });
+      // An open door is listed as a container in SNARK. It is not a store.
+      else if (t.kind === "container" && own === true && t.type !== "bag" && !/^door_/.test(t.type)) this.quiet("store", t.type, x, z, { ref: t.id, ...(t.name ? { name: t.name } : {}), own });
       else if (t.kind === "structure" && own !== false && BASE_THINGS.has(t.type)) this.quiet("station", t.type, x, z, { ref: t.id, ...(own !== undefined ? { own } : {}), sure: true });
       else if (t.tags?.includes("rideable") && t.disposition === "own") this.quiet("ride", t.type, x, z, { ref: t.id, ...(t.name ? { name: t.name } : {}), own: true, sure: true });
     }

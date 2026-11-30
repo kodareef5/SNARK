@@ -92,3 +92,8 @@ test("only tribe-owned containers are recorded as stores", async () => {
   const back = Memory.from({ facts: [{ kind: "store", what: "small animal feces", x: 1, z: 1, at: 0, by: "self", sure: false }] });
   expect(back.facts).toEqual([]);
 });
+
+test("an open door listed as a container is not remembered as a store", () => {
+  const m = Memory.from({ facts: [{ kind: "store", what: "door_open_thatch", x: 1, z: 1, at: 0, by: "self", sure: true, ref: "s9", own: true }] });
+  expect(m.facts).toHaveLength(0);
+});

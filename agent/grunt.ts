@@ -30,7 +30,7 @@ import { MARK_MATE } from "../shared/world/tactical.ts";
 import { EMOTES, EMOTE_NUMBER, emoteOf } from "../shared/anim/emotes.ts";
 import { emoteClips } from "../shared/anim/emote-clips.ts";
 import { AnimState } from "../shared/anim/pose.ts";
-import { Planner } from "./plan.ts";
+import { Planner, type Verdict } from "./plan.ts";
 import type { Agent } from "./tools.ts";
 import { riseAt } from "./travel.ts";
 import { STRUCT_UNITS, TICK_RATE, YAW_UNITS } from "../shared/coords.ts";
@@ -615,12 +615,32 @@ export class SnarkWorld implements GameWorld {
     if (!a.plan?.anchor || !Array.isArray(a.plan.pieces) || a.plan.pieces.length > 400) return "bad_arguments";
     if (a.op === "upgrade") return "not_permitted";
     if (a.op === "check") {
-      const { verdicts, base } = this.planner.check(a.plan, this.specs());
+      const specs = this.specs();
+      let { verdicts, base } = this.planner.check(a.plan, specs);
+      // With search: the nearest anchor within that many metres where every piece can go, tried here, not by the client.
+      let anchor = a.plan.anchor, searched = 0;
+      const fits = (v: Verdict[]) => v.every((x) => x.status === "ok" || x.status === "built" || (x.status === "blocked" && x.by === "you"));
+      if (typeof a.search === "number" && a.search > 0 && "at" in anchor && !fits(verdicts)) {
+        const at = anchor.at, cell = 3, rings = Math.min(40, Math.ceil(a.search / cell)), end = performance.now() + 400;
+        const offsets: [number, number][] = [];
+        for (let i = -rings; i <= rings; i++) for (let j = -rings; j <= rings; j++) if ((i || j) && Math.hypot(i, j) <= rings) offsets.push([i, j]);
+        offsets.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
+        for (const [i, j] of offsets) {
+          if (performance.now() > end) break;
+          searched++;
+          const tried = { ...anchor, at: [at[0] + i * cell, at[1] + j * cell] as [number, number] };
+          const r = this.planner.check({ ...a.plan, anchor: tried }, specs);
+          if (fits(r.verdicts)) {
+            ({ verdicts, base } = r), (anchor = tried);
+            break;
+          }
+        }
+      }
       const s = this.s;
       const need: Record<string, number> = {};
       a.plan.pieces.forEach((p, k) => verdicts[k]!.status !== "built" && (need[p.item] = (need[p.item] ?? 0) + 1));
       const have = Object.fromEntries(Object.keys(need).map((i) => [i, s.inventory?.total(s.registry.index.get(`core:${i}`) ?? -1) ?? 0]));
-      return instant({ verdicts, base, need, have });
+      return instant({ verdicts, base, need, have, ...(searched ? { anchor, searched } : {}) });
     }
     if (a.op === "remove") return this.removePieces(command, index, a);
     if (a.op === "survey") {

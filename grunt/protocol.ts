@@ -481,7 +481,7 @@ export type Action =
    * the first that cannot go, saying which and why. */
   /** survey: at once, a base's standing pieces as a plan's pieces on its grid, each with its id and health (for
    * reading a base back, taking it down, or seeing what is damaged). */
-  | { control: "plan"; op: "check" | "build" | "remove" | "upgrade" | "survey"; plan: Plan; from?: number; to?: number; ids?: EntityId[] }
+  | { control: "plan"; op: "check" | "build" | "remove" | "upgrade" | "survey"; plan: Plan; from?: number; to?: number; ids?: EntityId[]; search?: number }
   /** An assist: the game works the hands on a target until it is done or an `until` holds. aim: keep the crosshair on
    * it (leading it, with a bow in hand). attack: close in and strike at the weapon's pace; with a bow, keep `range`
    * [near, far] metres, lead and loose. harvest: swing at a tool's pace until it is gone. The client's own move or look
