@@ -4,6 +4,7 @@
 
 import { atDoor } from "../../shared/sim/seats.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
+import { wield } from "../../shared/anim/wield.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import type { MoveParams } from "../../shared/sim/character.ts";
 import { FISTS, poseHold } from "../../shared/sim/weapon.ts";
@@ -188,6 +189,7 @@ export class AppFrame implements HudFrame {
     st.mode = b.mode; st.grounded = b.grounded; st.stance = b.stance;
     st.setMotion(b.vx, b.vz, yaw, pitch, b.vy);
     st.setAction(b.act, poseHold(this.reg.weapon[b.held] ?? FISTS), actionTick - b.actTicks, b.sportGrip, b.sportPower);
+    wield(st, this.reg, b.held);
     st.seed = bodySeed(handleIndex(s.ownHandle));
     st.react = b.react;
     if (atDoor(b.seatSlot)) s.doorApproach(st);

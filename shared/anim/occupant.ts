@@ -227,6 +227,8 @@ export function occupantPose(anim: HumanAnim, st: AnimState, tick: number, out: 
   const upper = !fixedTorso && !steers;
   if (upper) {
     state.unpack(st.pack(), st.packCue(), 0, word && seatMoveOf(word) ? word : 0);
+    // A seated body does not walk: the carrier's speed would turn its hips in a gait and its sighted arms with them.
+    state.speed = 0;
     state.seed = st.seed;
     wieldAs(state, st);
     if (looks && aim !== undefined) state.pitch = localPitch / (Math.PI / 2) * PITCH_STEPS;
