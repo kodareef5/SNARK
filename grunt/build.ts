@@ -183,6 +183,12 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
     const shifts: [number, number][] = [];
     for (let di = -5; di <= 5; di++) for (let dj = -5; dj <= 5; dj++) if (di || dj) shifts.push([di, dj]);
     shifts.sort((a, c) => Math.hypot(...a) - Math.hypot(...c));
+    // Another tribe's structures near: also try farther out, in the direction away from them.
+    const enemy = first.verdicts.map((v) => (v.status === "enemy_near" && v.by ? b.things.get(v.by)?.pos : undefined)).find((p) => !!p);
+    if (enemy && !asked) {
+      const [ex, ez] = [grid.at[0] - enemy[0], grid.at[1] - enemy[2]], len = Math.hypot(ex, ez) || 1;
+      for (let d = 6; d <= 24; d += 2) for (const side of [0, -2, 2]) shifts.push([Math.round((ex / len) * d - (ez / len) * side), Math.round((ez / len) * d + (ex / len) * side)]);
+    }
     for (const [di, dj] of asked ? shifts.slice(0, 8) : shifts) {
       const g: Grid = { at: [grid.at[0] + di * caps.cell, grid.at[1] + dj * caps.cell], turns };
       const v = yield* check(g);
@@ -194,7 +200,8 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
     if (!found) {
       const bad = first.verdicts.map((v, k) => ({ v, k })).filter(({ v }) => unfit(v)).slice(0, 4);
       const said = bad.map(({ v, k }) => `${pieces[k]!.form} at cell ${pieces[k]!.cell.join(",")}: ${v.status}${v.by ? ` (${v.by})` : ""}`).join("; ");
-      return { status: "blocked", summary: `the ${name} does not fit here or within five cells: ${said}`, data: { reason: "site", problems: bad.map(({ v, k }) => ({ piece: pieces[k], ...v })) } };
+      const why = enemy ? " Another tribe's structures are near: build farther from them, or join their tribe." : "";
+      return { status: "blocked", summary: `the ${name} does not fit here or nearby: ${said}.${why}`, data: { reason: enemy ? "enemy_near" : "site", problems: bad.map(({ v, k }) => ({ piece: pieces[k], ...v })) } };
     }
   }
   p.grid = grid;

@@ -65,7 +65,8 @@ export function candidates(v: View): Candidate[] {
     // Always the whole list, so the goal keeps one key while counts change.
     add({ kind: "stock", items: { ...PAR } }, "tribe stores are below target", 0.5, "Fill the tribe's boxes with wood, stone, thatch, fiber and flint. Right when next_base_step is none and stores_low is not none.");
   }
-  for (const radius of RINGS) {
+  // Clearing fills the bag fast: only with a store to put the load in.
+  for (const radius of v.mem.stores(hx, hz).length ? RINGS : []) {
     const want: Want = { kind: "cleared", x: Math.round(hx), z: Math.round(hz), radius };
     if (v.mem.near("note", want.x, want.z, 1, `cleared ${radius}`)) continue;
     add(want, `clear and collect ${radius} m around ${v.home ? "home" : "here"}`, 0.3, "Harvest every tree, rock and bush around home. Right when next_base_step is none and stores_low is none.");

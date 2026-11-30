@@ -363,6 +363,8 @@ export class Worker {
     const reason = String(task.result?.data?.reason ?? "");
     if (step.left(v) < run.before) {
       this.strikes.delete(step.sig);
+      // It helped: earlier starts do not count toward the repeat guard.
+      this.starts.delete(step.sig);
       const moved = task.result?.data?.moved as Items | undefined;
       if (step.skill === "stash" && moved && (step.sig.startsWith("stash:") || step.sig.startsWith("carry:"))) {
         for (const [i, n] of Object.entries(moved)) if (n > 0) this.gains.stocked[i] = (this.gains.stocked[i] ?? 0) + n;

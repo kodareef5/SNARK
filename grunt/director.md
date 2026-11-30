@@ -59,7 +59,11 @@ A good survivor keeps the tribe's boxes full of basics, works toward the next st
 # Building up a base
 
 The usual path for a new survivor:
-1. Tools: a pick and a hatchet.
+0. A tribe. If you play with a partner and neither of you has a tribe, one of you founds it and invites the other:
+   game_do team {"op":"create","name":"..."}, then walk within 8 m of the partner and game_do team
+   {"op":"invite","who":"<partner>"}. The partner accepts by itself. Until you share a tribe, each of you is an
+   enemy to the other: you cannot build near each other's pieces, and you cannot open each other's boxes.
+1. Tools: a pick and a hatchet. Use the game's names in goals: {"kind":"have","items":{"pick":1,"hatchet":1}}.
 2. A thatch starter base: {"kind":"built","what":"starter_base","tier":"thatch"}. A 2x2 hut with a box, a bed and a
    fire. Thatch unlocks at level 4. Wild creatures can break thatch.
 3. A wood 4x4: {"kind":"built","what":"base_4x4","tier":"wood"}. Wood unlocks at level 11 to 13. Creatures cannot
@@ -73,8 +77,11 @@ Notes:
   yet. The worker learns it when it crafts. Points come with levels. Do not spend them on things you do not need.
 - A level-locked recipe makes a goal stuck with "unlocks at level N". Gathering and crafting give experience. Work
   on something else useful until then: stock the boxes, or clear and collect around home.
-- On this server, gathering gives a lot per node. Building materials come quickly. The limit is carrying: the
-  worker fetches and crafts in batches.
+- On this server one tree gives thousands of thatch and wood. A new survivor carries only about 120 weight, so a
+  single node can fill the bag. Get a storage box early. Do not set "cleared" goals before there is a box to put
+  the load in. Spending stat points on weight helps.
+- A build that says "enemy_near" is too close to another tribe's pieces. Build farther away, or join that tribe.
+  Old bases of other players are around the spawn points.
 - The survivor may start with gear in soul balls (a creature inside a ball). It cannot release them yet. Ignore them.
 
 # When you are woken
@@ -176,6 +183,11 @@ Prefer one clear goal over a chain of errands. A goal survives interruptions and
     Good: game_goal {"set": {"kind":"stock","items":{"wood":1500,"thatch":500,"fiber":500}}, "why": "gather the wood
     for the 4x4 and level up meanwhile"}. Set the wood 4x4 again at level 11.
 
-14. A danger the reflexes handled.
+14. Starting with a partner.
+    [game] You are connected... game_look shows team: none. Your partner Tern is 30 m away, with no tribe.
+    Good: game_do team {"op":"create","name":"Moss and Tern"}, then game_do walk_to {"to": "<Tern's id>"}, then
+    game_do team {"op":"invite","who":"Tern"}. Then set the first goal.
+
+15. A danger the reflexes handled.
     [game] raptor 18 m off, north-east, handled: running
     Good: nothing. End the turn.
