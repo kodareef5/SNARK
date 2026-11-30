@@ -12,6 +12,7 @@ import { bendOf } from "../../../../shared/world/mapfile.ts";
 import { SIZE_UNITS } from "../../../../shared/world/nodes.ts";
 import type { ChunkTable, StructureStore } from "../../../../shared/world/structures.ts";
 import type { Assets } from "../../assets/assets.ts";
+import { BaseMeshes } from "../base-mesh.ts";
 import { BasePlates, PLATE_NONE } from "../base-occluders.ts";
 import { coverScale, crownScale, leavesAt, thinning, type FrameBudget } from "../budget.ts";
 import type { Camera } from "../camera.ts";
@@ -102,6 +103,7 @@ interface Unlaid {
 }
 
 export interface ChunkBatch {
+  basePieces: boolean;
   /** The table's `shape` and `placed` when the instances were built. */
   shape: number;
   placed: number;
@@ -360,6 +362,9 @@ export class NearStore implements Pass {
   readonly meshes: Pass = { draw: () => this.drawMeshes() };
   /** How built pieces are drawn, and what is drawn where they meet. */
   readonly pieces: PieceLooks;
+  baseMesh = true;
+  private readonly bases: BaseMeshes;
+  private baseJumps: Int32Array = NO_JUMPS;
   readonly trims: Trims;
   /**
    * Whether a chunk of built pieces never laid out waits until something of it could be seen or cast. By chunk, what is
@@ -417,6 +422,7 @@ export class NearStore implements Pass {
     this.pieces = new PieceLooks(reg, this.meshOfKind, this.regionsOfKind, table.count, looks.missing);
     this.tekWalls = new TekWallView(world.structs, reg.index, id => table.find(id));
     this.tekWalls.markMeshes(this.pieces.flag, DRAW_PIECE);
+    this.bases = new BaseMeshes(assets, packet, put, casting, reg, this.pieces, this.meshOfKind, this.tekWalls.kinds, looks.missing);
     this.plates = new BasePlates(reg);
     this.platable = (kind) => this.meshOfKind[kind] !== looks.missing && this.meshOfKind[kind] !== HIDDEN && this.assets.known(this.meshOfKind[kind]!);
     this.trims = new Trims(reg, (id) => table.find(id), this.pieces);
@@ -444,8 +450,13 @@ export class NearStore implements Pass {
     this.later.length = 0;
   }
 
+  refused(slot: number): boolean {
+    return this.bases.refused(slot);
+  }
+
   /** After a lost graphics context: every chunk's buffer goes up again. */
   reset(): void {
+    this.bases.reset();
     for (const b of this.batches.values()) {
       b.uploaded = false;
       b.onCard = 0;
@@ -468,7 +479,9 @@ export class NearStore implements Pass {
     const world = this.world, probe = this.probe;
     this.layMs = this.aheadMs = this.meshMs = 0;
     const t0 = probe ? probe.now() : 0;
+    this.bases.begin(f.now, world.city?.maker ?? world.tops?.maker ?? this.city?.bandMaker ?? null, this.baseMesh);
     this.structures(f.cam, world.structs, 0, this.meshOfKind, this.colorOfKind, null);
+    this.bases.end();
     const t1 = probe ? probe.now() : 0, lay = this.layMs, ahead = this.aheadMs, meshes = this.meshMs;
     if (world.nodes) this.structures(f.cam, world.nodes, NODE_BUFFERS, this.meshOfForm, this.colorOfForm, this.sizeOfForm);
     if (probe) {
@@ -488,6 +501,7 @@ export class NearStore implements Pass {
       const id = this.later[k]!;
       this.meshRuns(this.batches.get(id)!, id, this.later[k + 1]!, this.later[k + 2]!, this.later[k + 3]!, this.later[k + 4]!);
     }
+    this.bases.finish(this.hiding);
   }
 
   hideNode(ref: number, hide: boolean): void {
@@ -531,6 +545,21 @@ export class NearStore implements Pass {
 
   /** Draws instances `first` to `first + count` of a chunk's buffer, a piece that shimmers among them as a draw of its own. */
   private span(cam: Camera, mesh: number, level: number, id: number, first: number, count: number, ox: number, oy: number, oz: number, flags: number, passes: number, hand: number, crown: number, leaves: number): void {
+    const end = first + count;
+    for (let i = first; i < end;) {
+      const next = this.baseJumps[i] ?? end;
+      const to = Math.min(end, Math.abs(next));
+      if (next > 0) this.drawSpan(cam, mesh, level, id, i, to - i, ox, oy, oz, flags, passes, hand, crown, leaves);
+      i = to;
+    }
+  }
+
+  private mergedRange(b: ChunkBatch, r: number): boolean {
+    const first = b.ranges[r + 1]!, end = this.baseJumps[first];
+    return end !== undefined && -end >= first + b.ranges[r + 2]!;
+  }
+
+  private drawSpan(cam: Camera, mesh: number, level: number, id: number, first: number, count: number, ox: number, oy: number, oz: number, flags: number, passes: number, hand: number, crown: number, leaves: number): void {
     let from = first;
     const end = first + count;
     for (let n = 0; n < this.litN; n++) {
@@ -667,6 +696,13 @@ export class NearStore implements Pass {
       const seen = cam.boxVisible(ax, ay, az, bx, by, bz) && dist <= this.view && dist <= this.structureDistance && (sizeOf === null || dist < band);
       // A chunk out of view may still cast into it.
       const casts = this.casting.on ? this.casting.castBox(ax, ay, az, bx, by, bz) : 0;
+      const left = p.skipped + p.dropped;
+      const castFrom = p.casterCount;
+      if (seen || casts !== 0) this.zones(cam, batch, seen, casts);
+      const phasing = !sizeOf && this.tekWalls.exposing.has(chunk);
+      const open = batch.blocks === batch.cells || phasing || batch.exposing > 0 || batch.holed >= 0;
+      const all = open || batch.rooms!.near(cam.x, cam.y, cam.z, reach);
+      this.baseJumps = base === 0 && this.baseMesh ? this.bases.chunk(chunk, t, batch, store, cam, x0, z0, open, Math.min(this.view, this.structureDistance), seen || casts !== 0, reach, this.cellCasts) : NO_JUMPS;
       if (!seen && casts === 0) continue;
       if (!batch.uploaded) {
         p.uploads.push({ buffer: id, data: batch.data, slots: batch.slots });
@@ -682,12 +718,7 @@ export class NearStore implements Pass {
         this.instanceBytes += bytes - batch.onCard;
         batch.onCard = bytes;
       } else if (batch.dirty.length > 0) this.assets.residency.spend(stageUploads(batch, id, p.uploads));
-      this.zones(cam, batch, seen, casts);
-      // From outside air a chunk's interior is neither seen nor seen to cast: only its shell is drawn and cast.
-      const phasing = !sizeOf && this.tekWalls.exposing.has(chunk);
-      const all = batch.blocks === batch.cells || phasing || batch.exposing > 0 || batch.holed >= 0 || batch.rooms!.near(cam.x, cam.y, cam.z, reach);
       const ox = x0 - cam.x, oy = -cam.y, oz = z0 - cam.z;
-      const left = p.skipped + p.dropped;
       const passes = cam.passes(ax, ay, az, bx, by, bz);
       // A chunk's mesh is drawn once the frame knows what hides what, by its cells in view that are not hidden. Room for
       // it is kept before its instances take any, and with none for it nothing of the chunk is drawn: no piece floats.
@@ -695,16 +726,15 @@ export class NearStore implements Pass {
       const shown = seen && this.put.keep(meshes);
       if (shown) this.ranges(cam, batch, id, dist, ox, oy, oz, passes, all);
       // Its plates hide only while every piece of it in view is drawn: a level not yet on the card leaves a wall out.
-      if (shown && !phasing && this.plating && batch.plates.length > 0 && p.skipped + p.dropped === left) this.plated.push(id);
+      if (shown && !phasing && !this.bases.moved && this.plating && batch.plates.length > 0 && p.skipped + p.dropped === left) this.plated.push(id);
       if (shown && meshes > 0) {
         this.meshDrawn.add(id);
         this.later.push(id, ox, oy, oz, passes);
       }
-      const castFrom = p.casterCount;
       if (casts !== 0) this.castChunk(batch, id, ox, oy, oz, casts, all);
       if (casts !== 0 && batch.mesh) this.castMesh(batch, id, ox, oy, oz);
       // What casts into the lamp's map is not left out for where its shadow from the sun would fall.
-      if (p.casterCount === castFrom || (casts & LAMP_BIT) !== 0) continue;
+      if (p.casterCount === castFrom || (!sizeOf && this.bases.moved) || (casts & LAMP_BIT) !== 0) continue;
       // What the chunk's casters shade lies in its box swept from the sun as far as its shadow reaches.
       const sx = -this.casting.sunAt[0]! * this.zoneStretch, sy = -this.casting.sunAt[1]! * this.zoneStretch, sz = -this.casting.sunAt[2]! * this.zoneStretch;
       this.chunkCasts.push(castFrom, p.casterCount, Math.min(ax, ax + sx), Math.min(ay, ay + sy), Math.min(az, az + sz), Math.max(bx, bx + sx), Math.max(by, by + sy), Math.max(bz, bz + sz));
@@ -884,7 +914,10 @@ export class NearStore implements Pass {
   /** Lets go of a chunk's instances, and the card of its buffer. */
   private drop(id: number): void {
     const b = this.batches.get(id);
-    if (id < NODE_BUFFERS) this.forgetUnlaid(id);
+    if (id < NODE_BUFFERS) {
+      this.bases.drop(id);
+      this.forgetUnlaid(id);
+    }
     if (!b) return;
     if (b.uploaded || b.onCard > 0) this.packet.drops.push(id);
     if (this.bendsOnCard.delete(id)) this.packet.drops.push(id + BEND_BUFFERS);
@@ -966,7 +999,7 @@ export class NearStore implements Pass {
     const rule = sized ? this.assets.tier.nodes.cover : undefined;
     for (let r = 0, q = 0; r < b.ranges.length; r += 3, q++) {
       const mesh = b.ranges[r]!;
-      if (b.ranges[r + 2] === 0) continue;
+      if (b.ranges[r + 2] === 0 || this.mergedRange(b, r)) continue;
       const flags = sized ? DRAW_SIZED : this.pieces.flag[mesh]!;
       const at0 = q * (b.blocks + 1);
       const errors = this.assets.table.error[mesh]!;
@@ -1264,6 +1297,16 @@ export class NearStore implements Pass {
     }
   }
 
+  private castSpan(mesh: number, level: number, id: number, first: number, count: number, ox: number, oy: number, oz: number, flags: number, bits: number): void {
+    const end = first + count;
+    for (let i = first; i < end;) {
+      const next = this.baseJumps[i] ?? end;
+      const to = Math.min(end, Math.abs(next));
+      if (next > 0) this.casting.cast(mesh, level, id, i, to - i, ox, oy, oz, flags, bits);
+      i = to;
+    }
+  }
+
   /**
    * Puts the meshes of a chunk in the caster list, each at the level `Cascades.entries` gives a cascade, and into each
    * cascade only the cells that cast into it (`cellCasts`): a run of neighbouring cells a caster, with a cell between
@@ -1279,7 +1322,7 @@ export class NearStore implements Pass {
     const spans = this.spans;
     for (let r = 0, q = 0; r < b.ranges.length; r += 3, q++) {
       const mesh = b.ranges[r]!;
-      if (b.ranges[r + 2] === 0 || this.groundFlags[mesh] !== 0) continue;
+      if (b.ranges[r + 2] === 0 || this.groundFlags[mesh] !== 0 || this.mergedRange(b, r)) continue;
       const flags = sized ? DRAW_SIZED : this.pieces.flag[mesh]!;
       const at0 = q * (b.blocks + 1);
       // A node is drawn up to its kind's largest size, which scales its radius and errors.
@@ -1299,7 +1342,7 @@ export class NearStore implements Pass {
       for (let e = 0; e < n; e++) {
         const level = out[e * 2]!, bits = out[e * 2 + 1]!;
         if ((every & bits) === bits || b.ranges[r + 2]! * tris[level]! <= RUN_TRIANGLES) {
-          for (let s = 0, m = this.spansOf(b, at0, 0, cells, all); s < m; s++) this.casting.cast(mesh, level, id, spans[s * 2]!, spans[s * 2 + 1]!, ox, oy, oz, flags, bits);
+          for (let s = 0, m = this.spansOf(b, at0, 0, cells, all); s < m; s++) this.castSpan(mesh, level, id, spans[s * 2]!, spans[s * 2 + 1]!, ox, oy, oz, flags, bits);
           continue;
         }
         // Each cascade's runs, five numbers each: first and end instance as if each cell's shell and interior lay
@@ -1333,7 +1376,7 @@ export class NearStore implements Pass {
             runs[k + 2]! |= runs[j + 2]!;
             runs[j + 2] = 0;
           }
-          for (let s = 0, m = this.spansOf(b, at0, runs[k + 3]!, runs[k + 4]!, all); s < m; s++) this.casting.cast(mesh, level, id, spans[s * 2]!, spans[s * 2 + 1]!, ox, oy, oz, flags, runs[k + 2]!);
+          for (let s = 0, m = this.spansOf(b, at0, runs[k + 3]!, runs[k + 4]!, all); s < m; s++) this.castSpan(mesh, level, id, spans[s * 2]!, spans[s * 2 + 1]!, ox, oy, oz, flags, runs[k + 2]!);
         }
       }
     }
@@ -1504,6 +1547,7 @@ export class NearStore implements Pass {
         data[at * INSTANCE_BYTES + PIECE_FIT_AT] = this.pieces.fit[kind]! | (same ? fit & FIT_YIELD : 0);
       } else if (colorOf === this.colorOfKind) data.set(this.regionsOfKind.subarray(dye * 5, dye * 5 + 5), at * INSTANCE_BYTES + 15);
       kinds[at] = kind;
+      if (t.owner[slot] && this.bases.eligible[kind]) b.basePieces = true;
       const open = this.finder.door(kind), opened = this.finder.door(was);
       if (open < 0 || opened < 0) continue;
       const doors = (b.doors ??= new Map());
@@ -1601,7 +1645,7 @@ export class NearStore implements Pass {
     const shell = rooms?.shell, blockAt = this.blockAt;
     const counts = this.cellCounts, used = this.used, usedMark = this.usedMark;
     const skip = mesh ? drawn! : null;
-    let bent = 0;
+    let bent = 0, basePieces = false;
     // The yaws its built pieces stand at, less their quarter turns, and how many at each: the most used get the table's slots.
     const turns = this.turns, turnCounts = this.turnCounts, flag = this.pieces.flag;
     const tek = !sizeOf && this.tekWalls.cells.has(chunk) ? this.tekWalls : null;
@@ -1614,7 +1658,10 @@ export class NearStore implements Pass {
       const kind = t.kind[s]!;
       const choice = tek ? tek.mesh(chunk, s, meshOf[kind]!) : meshOf[kind]!;
       if (kind === 0 || choice === HIDDEN || (skip && skip[s] === 1) || (sizeOf && this.hiddenNodes.has(chunk * 65536 + s))) continue;
-      if (!sizeOf) bent += this.bentKind[kind]!;
+      if (!sizeOf) {
+        bent += this.bentKind[kind]!;
+        if (t.owner[s] && this.bases.eligible[kind]) basePieces = true;
+      }
       const i = Math.min(side - 1, Math.max(0, Math.floor(((t.x[s]! - x0) * side) / CHUNK_SIZE)));
       const j = Math.min(side - 1, Math.max(0, Math.floor(((t.z[s]! - z0) * side) / CHUNK_SIZE)));
       const block = (inside && shell![s] === 0 ? cells : 0) + j * side + (j & 1 ? side - 1 - i : i);
@@ -1687,6 +1734,7 @@ export class NearStore implements Pass {
     const bends = bent > 0 ? new Int16Array(count * 8) : null, chunkBends = map?.bends.get(chunk);
     const bordered = trims && trims.borders !== 0 ? this.bordersOf(chunk, trims.borders) : NO_CHUNKS;
     const b: ChunkBatch = {
+      basePieces,
       bends,
       unbent: bent > 0 && !chunkBends,
       frames,
@@ -2011,3 +2059,5 @@ function grow(box: Float32Array, at: number, x0: number, y0: number, z0: number,
   box[at + 4] = Math.max(box[at + 4]!, y1);
   box[at + 5] = Math.max(box[at + 5]!, z1);
 }
+
+const NO_JUMPS = new Int32Array(0);

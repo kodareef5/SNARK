@@ -610,6 +610,8 @@ export class Scene {
   /** The map's pieces that shimmer for a moment, as a usable vehicle does (near-store.ts `shine`). */
   set shine(of: NearStore["shine"]) { this.nearStore.shine = of; }
   set chunkCells(n: number) { this.nearStore.chunkCells = n; }
+  get baseMesh(): boolean { return this.nearStore.baseMesh; }
+  set baseMesh(on: boolean) { this.nearStore.baseMesh = on; }
   get nearMesh(): boolean { return this.nearStore.nearMesh; }
   set nearMesh(on: boolean) { this.nearStore.nearMesh = on; }
   get structureDistance(): number { return this.nearStore.structureDistance; }
@@ -915,12 +917,12 @@ export class Scene {
     if (bytes !== this.quadsReserved) this.assets.residency.reserve(QUAD_INDICES, (this.quadsReserved = bytes));
   }
 
-  /** Call after a lost graphics context. Every buffer and every level is uploaded again. */
-  /** The card could not take the level or surface in `slot`: a made head's, hair's or beard's, or an asset's. */
+  /** The card could not take this level or its surface. */
   refused(slot: number): void {
-    if (!this.characters.faces.refused(slot)) this.assets.residency.failed(slot);
+    if (!this.nearStore.refused(slot) && !this.characters.faces.refused(slot)) this.assets.residency.failed(slot);
   }
 
+  /** Every buffer and level goes up again after a lost graphics context. */
   resetUploads(): void {
     this.nearStore.reset();
     this.characters.faces.reset();

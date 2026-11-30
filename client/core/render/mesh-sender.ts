@@ -31,19 +31,28 @@ export class MeshSender<T> {
    * Puts this frame's parts in the packet, the oldest mesh first, and calls `done` for each mesh whose last part is among
    * them: it can be drawn this frame. Returns the bytes.
    */
-  step(p: FramePacket, done: (tag: T) => void): number {
-    let room = this.frameBytes, bytes = 0;
+  step(p: FramePacket, done: (tag: T) => void, limit = this.frameBytes): number {
+    let room = Math.min(this.frameBytes, limit), bytes = 0;
     while (room > 0 && this.queue.length > 0) {
-      const s = this.queue[0]!, whole = s.upload.data.length, n = Math.min(room, whole - s.sent);
+      const s = this.queue[0]!, whole = s.upload.data.length;
+      // The shell takes all the vertex keys with the first part of a mesh.
+      const keys = s.sent === 0 ? (s.upload.piece?.byteLength ?? 0) : 0;
+      if (keys >= room && bytes > 0) break;
+      const n = Math.min(Math.max(1, room - keys), whole - s.sent);
       p.assetUploads.push(s.sent === 0 && n === whole ? s.upload : { ...s.upload, data: s.upload.data.subarray(s.sent, s.sent + n), at: s.sent, whole });
       s.sent += n;
-      room -= n;
-      bytes += n;
+      room -= n + keys;
+      bytes += n + keys;
       if (s.sent < whole) break;
       this.queue.shift();
       done(s.tag);
     }
     return bytes;
+  }
+
+  /** Stops sending the uploads of one object when its mesh changes before it can draw. */
+  cancel(tag: T): void {
+    for (let i = this.queue.length - 1; i >= 0; i--) if (this.queue[i]!.tag === tag) this.queue.splice(i, 1);
   }
 
   /** Lets go of every mesh queued, as after a lost graphics context, and calls `each` for it. A mesh part sent is lost with the context. */

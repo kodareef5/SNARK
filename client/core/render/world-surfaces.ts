@@ -15,7 +15,8 @@ import type { Tier } from "../assets/tiers.ts";
 import { WEIGHT } from "../assets/residency.ts";
 import { REGION_BASE, defaultPalette } from "../../../shared/pack/palette.ts";
 import { FACE_PLAIN, FACE_WEARS, PIECE_MADE_BITS, PIECE_STAGE } from "./piece-fit.ts";
-import { PIECE_MADE, PIECE_WEAR, PIECE_WEAR_SHIFT, WEAR_OVER_MADE } from "./pieces.ts";
+export { pieceSeed } from "./pieces.ts";
+import { BASE_FACE_GLSL, BASE_KEYED, BASE_REGION, PIECE_MADE, PIECE_WEAR, PIECE_WEAR_SHIFT, WEAR_OVER_MADE } from "./pieces.ts";
 import { FRAME, WORLD_LAYERS, type FramePacket } from "./packet.ts";
 import { srgbToLinear } from "./surface.ts";
 import { CHUNK_SIDE, PAVED_VERGE, PLANE_MOST, PLANE_STEP, STREET_TINT, VERGE_TINTS, WALK_TINT } from "../../../shared/world/streets.ts";
@@ -347,12 +348,6 @@ export function ownFace(piece: PiecePixel, nx: number, ny: number, nz: number, o
   out[1] = ay >= Math.max(ax, az) ? Math.sign(ny) : 0;
   out[2] = piece.c * z - piece.s * x;
   return out;
-}
-/** A piece's seed from its instance's three floats as stored: no eye moves it. As ownVertex's. */
-export function pieceSeed(x: number, y: number, z: number): number {
-  let h = (Math.imul(x, 2654435761) ^ Math.imul(y, 2246822519) ^ Math.imul(z, 3266489917)) >>> 0;
-  h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
-  return h >>> 20;
 }
 /**
  * How far a made material's second copy is moved, in its tiles (pinned in texgen/layers.ts MADE_READS): by whole units of its courses and ribs, so that its
@@ -1142,7 +1137,8 @@ const vectors = (name: string, rows: readonly (readonly number[])[]): string => 
 export function worldVertex(vertex: string): string {
   const table = Array.from({ length: 256 }, (_, i) => surfaceIndex(i, false));
   const lookup = `#ifdef STREET_FINISH\nuniform float uFixture;\nflat out int vFixture;\n${fixtureShader()}\n#endif\nflat out int vSurface;\nconst int SURFACE_IDS[256] = int[256](${table.join(",")});\n`;
-  const light = "  vColor = mix(vColor / 12.92, pow((vColor + 0.055) / 1.055, vec3(2.4)), step(0.04045, vColor));\n";
+  const fixed = vertex.includes("uniform float uPiece;") ? `  if ((aPiece & ${BASE_KEYED}u) != 0u && (aBone & ${FACE_WEARS}u) != 0u) vSurface = SURFACE_IDS[int(piece.g)];\n` : "";
+  const light = fixed + "  vColor = mix(vColor / 12.92, pow((vColor + 0.055) / 1.055, vec3(2.4)), step(0.04045, vColor));\n";
   return vertex.replace("out vec3 vRel;", lookup + "out vec3 vRel;").replace("  vRel = p;", `#ifdef STREET_FINISH\n  int fixture = uFixture < 0.0 ? int(aBone >> 6u) : int(uFixture);\n  vFixture = fixtureFace(fixture,i,l);\n#endif\n  vSurface = SURFACE_IDS[int(${vertex.includes("uniform float uPiece;") ? `uPiece > 0.5 && (aBone & ${FACE_WEARS}u) != 0u ? iRegA.x : i` : "i"})];\n${light}  vRel = p;`);
 }
 
@@ -1204,9 +1200,11 @@ export function spalled(x: number, y: number, z: number, nx: number, ny: number,
  * its stage over that, and over both the bits a read in its own frame needs (PiecePixel). Its vPlace is its +X's cosine
  * and sine, which pieceFit gives: a piece has no facade to place.
  */
-const PIECE_MADE_TEXT = `  if (uPiece > 0.5) {
-    bool region = aColor >= ${REGION_BASE}u;
-    uint material = iRegA.w & ${PIECE_MADE_BITS}u;
+const PIECE_MADE_TEXT = `  bool base = (aPiece & ${BASE_KEYED}u) != 0u;
+  if (uPiece > 0.5 || base) {
+    bool region = base ? (aPiece & ${BASE_REGION}u) != 0u : aColor >= ${REGION_BASE}u;
+    uint material = base ? (aPiece >> 16u) & ${PIECE_MADE}u : iRegA.w & ${PIECE_MADE_BITS}u;
+    uint stage = base ? (piece.r >> ${PIECE_WEAR_SHIFT}u) & ${PIECE_STAGE}u : iRegB.x & ${PIECE_STAGE}u;
     bool field = material == ${TEK_FIELD}u;
     bool alloy = field && (aBone & ${FACE_PLAIN}u) != 0u;
     bool inlay = alloy && aColor == ${TEK_INLAY_COLOUR}u;
@@ -1214,7 +1212,8 @@ const PIECE_MADE_TEXT = `  if (uPiece > 0.5) {
     uint wears = region || field || (aBone & ${FACE_WEARS}u) != 0u ? material : 0u;
     uint h = floatBitsToUint(iPos.x) * 2654435761u ^ floatBitsToUint(iPos.y) * 2246822519u ^ floatBitsToUint(iPos.z) * 3266489917u;
     h = (h ^ (h >> 15u)) * 2246822519u;
-    vMade = int(wears | ((iRegB.x & ${PIECE_STAGE}u) << ${WEAR_OVER_MADE}u) | (wears == 0u ? 0u : ${PIECE_OWN << PIECE_OVER_WEAR}u | (plain ? ${PIECE_PLAIN << PIECE_OVER_WEAR}u : 0u) | (alloy ? ${PIECE_ALLOY << PIECE_OVER_WEAR}u : 0u) | (region || inlay ? 0u : ${PIECE_FIXED << PIECE_OVER_WEAR}u) | ((h >> 20u) << ${PIECE_OVER_WEAR + PIECE_SEED}u)));
+    if (base) h = baseSeed() << 20u;
+    vMade = int(wears | (stage << ${WEAR_OVER_MADE}u) | (wears == 0u ? 0u : ${PIECE_OWN << PIECE_OVER_WEAR}u | (plain ? ${PIECE_PLAIN << PIECE_OVER_WEAR}u : 0u) | (alloy ? ${PIECE_ALLOY << PIECE_OVER_WEAR}u : 0u) | (region || inlay ? 0u : ${PIECE_FIXED << PIECE_OVER_WEAR}u) | ((h >> 20u) << ${PIECE_OVER_WEAR + PIECE_SEED}u)));
   }
 `;
 const PIECE_TURN_TEXT = `  if (uPiece > 0.5) {
@@ -1222,6 +1221,11 @@ const PIECE_TURN_TEXT = `  if (uPiece > 0.5) {
     vec3 tl = l;
     pieceFit(tl, ts, tc);
     vPlace = vec2(tc, ts);
+  } else if (base) {
+    float yaw = meshYaw(iYaw);
+    vec2 turn = aBaseTurn.xy * (511.0 / 500.0);
+    vPlace = mat2(cos(yaw), sin(yaw), -sin(yaw), cos(yaw)) * turn;
+    vOwn = basePoint();
   }
 `;
 
@@ -1229,7 +1233,7 @@ export function ownVertex(vertex: string): string {
   if (!vertex.includes("out vec3 vRel;") || !vertex.includes("  vRel = p;")) throw new Error("ownVertex: not a flat mesh vertex text");
   // A near chunk's material is its piece's state's (pieces.ts); an instance's its last two regions (MADE_MARK), where its mesh's colour is the instance's.
   // A built piece's is in its own byte, under its stage (piece-fit.ts).
-  return vertex.replace("out vec3 vRel;", "out vec3 vRel;\nout vec3 vOwn;\nflat out vec2 vPlace;\nout vec2 vFace;\nflat out uint vEdges;\nflat out int vMade;\nuniform vec3 uWorldEye;")
+  return vertex.replace("out vec3 vRel;", BASE_FACE_GLSL + "out vec3 vRel;\nout vec3 vOwn;\nflat out vec2 vPlace;\nout vec2 vFace;\nflat out uint vEdges;\nflat out int vMade;\nuniform vec3 uWorldEye;")
     .replace("  vRel = p;", `  vMade = aPiece != 0u ? int((aColor == ${SPALL_PALETTE}u ? 0u : piece.a & ${PIECE_MADE}u) | (((piece.r >> ${PIECE_WEAR_SHIFT}u) & ${PIECE_WEAR}u) << ${WEAR_OVER_MADE}u)) : uSkin > -0.5 && uSkin < 0.5 && aColor >= ${REGION_BASE}u && iRegB.x == ${MADE_MARK}u ? int(iRegB.y) : 0;\n${PIECE_MADE_TEXT}  vRel = p;`)
     .replace("  vRel = p;", "  vOwn = l;\n  vPlace = floor((iPos + uOffset + uWorldEye).xz * 4.0 + 0.5);\n  vFace = vec2(float(aBone & 1u), float((aBone >> 1u) & 1u));\n  vEdges = uSkin > 0.5 ? 0u : (aBone >> 2u) & 15u;\n" + PIECE_TURN_TEXT + "  vRel = p;");
 }
