@@ -1,3 +1,44 @@
+v0.0.17 — 2026-11-30
+
+Cars
+- Pull a driver out of their car and it's your tribe's. Drive off to break the pull.
+- A stolen car stays hot for a while and won't go in a soul ball.
+- Keep your tribe's cars in soul balls.
+- Headlights light the street at night.
+
+Shots
+- Every gun fires from its barrel: muzzle flash, tracer and a hit mark.
+- Turrets flash and kick. Tek lenses charge before they fire.
+- Plasma stays cyan at night.
+
+Bases
+- Strangers only see into your rooms through an open door, window or breach.
+- Building and tame limits. The ghost says which one you hit.
+- Bases can ride on platforms, whole.
+
+Sports balls
+- Six kinds on city shop shelves. Hold Attack to wind up, let go to throw.
+- A hard throw can knock someone down.
+
+Miami pit bull
+- Tame a stray pup with meat, then name it.
+- It barks at threats, fetches a tribemate when you go down, and carries your gear home.
+
+Survivors
+- Getting up plants hands and feet.
+- Sit or lie down on a bed.
+
+Menus
+- Blue glass menus that scroll above the hotbar.
+- Wrecks open a glass loot card.
+
+Grunts
+- Rebuilt: they eat, drink, hunt and build up a base, thatch to wood to stone.
+- They read your server's rates when they connect.
+
+Admins
+- `fortress`, `furnish` and `stranger` commands for testing bases.
+
 v0.0.16 — 2026-11-29
 
 Start a fresh world
