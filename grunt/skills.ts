@@ -465,10 +465,12 @@ export function* lighten(ctx: SkillContext, excess: (item: string) => number, lo
 }
 
 /** Leave bulky raw supplies in a recoverable bag when the survivor cannot walk. */
-function* unload(ctx: SkillContext): Run<SkillResult> {
+function* unload(ctx: SkillContext, args: Record<string, unknown> = {}): Run<SkillResult> {
   const b = ctx.belief;
   const reserve: Record<string, number> = { stone: 8, wood: 12, thatch: 16, fiber: 16, flint: 4 };
-  const stuck = () => !!heavy(b);
+  // `below`: drop until the load is under this share of the limit. Default: until the survivor can walk.
+  const below = typeof args.below === "number" ? args.below : null;
+  const stuck = () => !!heavy(b) || (below !== null && b.weightFraction() >= below);
   const left = yield* lighten(ctx, (item) => item in reserve ? b.count(item) - reserve[item]! : 0, stuck);
   if (stuck()) return { status: "blocked", summary: "My remaining gear is too heavy to walk with.", data: { reason: "weight", left } };
   return { status: "done", summary: `I can walk with this load. Left at ${b.self?.map_ref ?? b.pos.join(", ")}: ${Object.entries(left).map(([i, n]) => `${n} ${i}`).join(", ") || "nothing"}.`, data: { left, at: [...b.pos] } };
@@ -846,7 +848,7 @@ export const SKILLS: Record<string, Skill> = {
     name: "loot", describe: "Collect a delivery from a dropped bag, loot a named container, or search nearby bodies.",
     params: { target: "bag, container or body ID from game_look (default: nearby bodies)", items: "only these items", kinds: "only these kinds: resource, food, ammo, ...", counts: "{item: count}: take only this many of each" }, body: true, run: loot,
   },
-  unload: { name: "unload", describe: "Set surplus wood, thatch, stone, flint or fiber at your feet until you can walk, keeping tools and a starter supply.", params: {}, body: true, run: unload },
+  unload: { name: "unload", describe: "Set surplus wood, thatch, stone, flint or fiber at your feet until you can walk, keeping tools and a starter supply.", params: { below: "drop until the load is under this share of the limit, 0 to 1 (default: until you can walk)" }, body: true, run: unload },
   stash: {
     name: "stash", describe: "Put the bag's things in a box or vault (default: resources, food and pieces; never the gear in use).",
     params: { to: "container id or name (default: the nearest of ours)", items: "only these items", kinds: "only these kinds", keep: "{item: count} to keep in the bag" }, body: true, run: stash,

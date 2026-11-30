@@ -134,3 +134,13 @@ test("a side craft does not use items the running build needs", async () => {
   expect(goalReports(h, "met")[0]?.text).toBe("done: build forge");
   expect(h.rt.tasks.filter((t) => t.skill === "build" && t.status === "blocked")).toHaveLength(0);
 });
+
+test("a survivor too heavy to harvest, with no usable box, drops bulk instead of retrying", async () => {
+  // 580 of 600 weight: harvest refuses above 95%, but the survivor can still walk.
+  const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_hatchet: 1, stone: 580 }, hold: "stone_hatchet" }, things: [{ type: "tree", x: 5, z: -5 }, { type: "bush", x: -4, z: 3 }] }, { independent: true });
+  set(h, { kind: "cleared", x: 0, z: 0, radius: 15 });
+  h.run(60_000, () => goalReports(h, "met").length > 0);
+  expect(h.rt.tasks.filter((t) => t.skill === "harvest" && t.result?.data?.reason === "weight").length).toBeLessThanOrEqual(1);
+  expect(h.rt.tasks.some((t) => t.skill === "unload" && t.status === "done")).toBe(true);
+  expect(goalReports(h, "met")).toHaveLength(1);
+});

@@ -186,11 +186,13 @@ export class Worker {
         const hunt = chance(v);
         if (hunt && this.fit(hunt, v)) (bodyStep = hunt), (goal = null), (this.lastChance = b.now);
       }
-      const lighten = this.carry(v, bodyStep, this.tooHeavy);
-      // The last step was blocked by weight and there is nothing to store or drop: ban the step instead of repeating it.
-      if (this.tooHeavy && !lighten && bodyStep && ADDS_WEIGHT.includes(bodyStep.skill)) this.strike(rt, bodyStep, v.now, "too heavy, and nothing to store");
-      else if (lighten ?? bodyStep) this.start(rt, (lighten ?? bodyStep)!, goal);
+      // Clear the flag before starting: a step that fails at once sets it again.
+      const heavy = this.tooHeavy;
       this.tooHeavy = false;
+      const lighten = this.carry(v, bodyStep, heavy);
+      // The last step was blocked by weight and there is nothing to store or drop: ban the step instead of repeating it.
+      if (heavy && !lighten && bodyStep && ADDS_WEIGHT.includes(bodyStep.skill)) this.strike(rt, bodyStep, v.now, "too heavy, and nothing to store");
+      else if (lighten ?? bodyStep) this.start(rt, (lighten ?? bodyStep)!, goal);
     }
     if (sideFree) {
       const beside = sides.find((s) => this.fit(s.step, v)) ?? null;
@@ -242,7 +244,8 @@ export class Worker {
       if (!it) return go(v, store.x, store.z, `go store the load in the ${store.name ?? store.what}`, store);
       return { skill: "stash", args: { to: it.id, kinds: ["resource", "structure"], keep: v.reserved }, lane: "body", sig, why: `store the load in the ${store.name ?? store.what}`, left: lighter, fact: store };
     }
-    if (fast && !v.barred("carry:unload")) return { skill: "unload", args: {}, lane: "body", sig: "carry:unload", why: "drop load, too heavy to walk", left: (u) => (u.b.self?.status.includes("overloaded") ? 1 : 0) };
+    // No usable box: drop surplus bulk here. Memory records it as a drop to come back for.
+    if ((fast || force) && !v.barred("carry:unload")) return { skill: "unload", args: { below: HEAVY }, lane: "body", sig: "carry:unload", why: fast ? "drop load, too heavy to walk" : "drop bulk, too heavy to gather", left: (u) => (u.b.weightFraction() < load - 0.02 ? 0 : 1) };
     return null;
   }
 
