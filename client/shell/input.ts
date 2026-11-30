@@ -1,12 +1,13 @@
 // Forwards keys and the mouse to the app, and keeps the mouse lock in step with what the interface wants (pointer-lock.ts).
 import type { App } from "../core/app.ts";
-import { LOCK_FREE, LOCK_TAKE, LOST_ESCAPE, LOST_TO_FIELD, LockRule, lostLock } from "../core/pointer-lock.ts";
+import { LOCK_FREE, LOCK_TAKE, LOST_ESCAPE, LOST_TO_FIELD, LockRule } from "../core/pointer-lock.ts";
 
 export function bindInput(canvas: HTMLCanvasElement, app: App): void {
   const rule = new LockRule();
   const mouse = new Set<number>();
-  let lockedBefore = false, escapedAt = -Infinity;
+  let lockedBefore = false;
   const locked = () => document.pointerLockElement === canvas;
+  const wants = () => app.ui.wantsPointerLock && !app.ui.touch;
   // A browser with no raw movement to give is asked again without it, in the same click.
   const take = (raw: boolean): Promise<unknown> =>
     Promise.resolve(canvas.requestPointerLock?.(raw ? { unadjustedMovement: true } : undefined)).catch((e: unknown) => {
@@ -15,20 +16,32 @@ export function bindInput(canvas: HTMLCanvasElement, app: App): void {
       return take(false);
     });
   const sync = (): void => {
-    const step = rule.step(app.ui.wantsPointerLock && !app.ui.touch, locked());
+    changed();
+    const step = rule.step(wants(), locked());
     if (step === LOCK_FREE) document.exitPointerLock();
     if (step !== LOCK_TAKE) return;
     rule.pending = true;
     take(app.ui.wantsRawMouse)
-      .finally(() => { rule.pending = false; if (!app.ui.wantsPointerLock && locked()) document.exitPointerLock(); });
+      .finally(() => {
+        rule.pending = false;
+        changed();
+        if (locked() && rule.step(wants(), true) === LOCK_FREE) document.exitPointerLock();
+      });
   };
   const clear = () => { mouse.clear(); app.ui.inspect = false; app.blur(); };
   // A phone's on-screen keyboard names a key but gives it no code.
   const code = (e: KeyboardEvent) => e.code || (["Enter", "Escape", "Tab"].includes(e.key) ? e.key : "");
   function key(e: KeyboardEvent, down: boolean): void {
-    if (e.isComposing || (down && code(e) === "Escape" && performance.now() - escapedAt < 150)) return;
+    if (e.isComposing) return;
+    changed();
+    const keyCode = code(e);
+    if (down && keyCode === "Escape" && rule.escape(wants(), locked(), e.repeat)) {
+      e.preventDefault();
+      sync();
+      return;
+    }
     const source = app.ui.touch && app.ui.typing ? 2 : 0, device = app.ui.inputDevice;
-    if (app.key(code(e), down, e.repeat, source)) e.preventDefault();
+    if (app.key(keyCode, down, e.repeat, source)) e.preventDefault();
     // Command is the browser's key, not the game's: a shortcut pressed on a touch page leaves it a touch page.
     if (e.metaKey || e.key === "Meta") app.ui.inputDevice = device;
     sync();
@@ -44,26 +57,25 @@ export function bindInput(canvas: HTMLCanvasElement, app: App): void {
   canvas.addEventListener("pointerdown", e => { app.ui.inputDevice = e.pointerType === "touch" ? 2 : 0; });
   canvas.addEventListener("click", e => {
     if ((e as PointerEvent).pointerType === "touch" || e.button !== 0 || locked()) return;
+    changed();
     rule.click();
     app.ui.clickWorld();
   });
   // After every click, on the world or on a node that closed a screen.
   addEventListener("click", sync);
-  document.addEventListener("pointerlockchange", () => {
-    // Escape lets go of the lock without telling the page which key it was.
-    if (!locked() && lockedBefore) {
-      const lost = lostLock(app.ui.wantsPointerLock, app.ui.playingField);
-      for (const button of mouse) app.mouseButton(button, false);
-      mouse.clear();
-      if (lost === LOST_ESCAPE) {
-        app.ui.escaped();
-        escapedAt = performance.now();
-      }
-      // The dock opened by a key keeps its page, and the keys keep moving the body.
-      if (lost !== LOST_TO_FIELD) app.blur();
-    }
-    lockedBefore = locked();
-  });
+  // Input can reach the page before the browser reports its change of lock.
+  function changed(): void {
+    const now = locked();
+    if (now === lockedBefore) return;
+    lockedBefore = now;
+    if (now) return;
+    const lost = rule.lost(app.ui.wantsPointerLock, app.ui.playingField);
+    for (const button of mouse) app.mouseButton(button, false);
+    mouse.clear();
+    if (lost === LOST_ESCAPE) app.ui.debug?.escaped();
+    if (lost !== LOST_TO_FIELD) app.blur();
+  }
+  document.addEventListener("pointerlockchange", changed);
   addEventListener("mousemove", e => { if (locked() && app.ui.wantsPointerLock) app.look(e.movementX, e.movementY); });
   // The orbit camera takes the wheel while the mouse is locked; otherwise the interface has it.
   addEventListener("wheel", e => {

@@ -8,6 +8,7 @@ import { youngScale } from "../shared/sim/breeding.ts";
 import { useVehicle } from "../shared/sim/vehicle-frame.ts";
 import { F_PROP } from "../shared/sim/entities.ts";
 import { chunkCx, chunkCz } from "../shared/coords.ts";
+import { capsuleKind } from "../shared/world/collide.ts";
 import { castWorld, lookDirection, rayBox, rayHit, HIT_NONE, HIT_STRUCTURE } from "../shared/world/ray.ts";
 import type { Corpses } from "./corpses.ts";
 import { castBeast } from "./cast/mark.ts";
@@ -125,6 +126,20 @@ export class Containers {
     this.onRemoved.emit(box);
   }
 
+  private nearBuilt(c: Client, box: EntityRecord): boolean {
+    const { ents, structs, reg } = this.ctx.world;
+    const reach = REACH + 2.5;
+    const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
+    const dx = box.x - x, dy = box.y - y, dz = box.z - z;
+    if (dx * dx + dy * dy + dz * dz <= reach * reach) return true;
+    if (reg.holds[box.kind] == null) return false;
+    const t = structs.chunks[box.at >>> 16], slot = box.at & 0xffff;
+    if (!t || slot >= t.high || !t.kind[slot]) return false;
+    // A sphere around the eye reaches the end of a long wreck even when its centre is far away.
+    const eye = y + stanceEye(reg.move[ents.kind[c.ent]!]!, ents.stance[c.ent]!);
+    return capsuleKind(structs.parts, t.kind[slot]!, box.x, box.y, box.z, t.yaw[slot]!, t.twAt(slot), x, eye - reach, z, reach, 2 * reach, 0);
+  }
+
   /** Once per tick. Handles the use button, closes a container that is gone or out of reach, and has an emptied cache or bag removed. */
   step(): void {
     const { world, records, items, game } = this.ctx;
@@ -136,10 +151,7 @@ export class Containers {
         const e = box ? records.entOf.get(box.pid) : undefined;
         if (box && box.at >= 0 && c.ent >= 0) {
           // A built container has no entity. It stays open, empty or not, while it stands, its user is near and may use it.
-          const dx = box.x - ents.x[c.ent]!;
-          const dy = box.y - ents.y[c.ent]!;
-          const dz = box.z - ents.z[c.ent]!;
-          if (dx * dx + dy * dy + dz * dz > (REACH + 2.5) * (REACH + 2.5) || !this.allowed(c, box)) this.close(c);
+          if (!this.nearBuilt(c, box) || !this.allowed(c, box)) this.close(c);
         } else if (!box || e === undefined || c.ent < 0) this.close(c);
         else if ((ents.flags[e]! & F_PROP) !== 0 && box.kind !== this.corpse && items.inv(box).used() === 0) this.emptied?.(box);
         // A creature that woke up closes unless canOpen allows it.

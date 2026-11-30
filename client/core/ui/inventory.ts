@@ -2,6 +2,7 @@
 // A click picks a stack up or puts it down, a middle click picks up half, and a right click eats, uses or puts on.
 
 import { CARD, EquipmentCard } from "./equipment-card.ts";
+import { ContainerVisit } from "./container-visit.ts";
 import { inventoryDock } from "./bag-dock.ts";
 import { glass } from "./skin.ts";
 import { itemLabel, waitWords } from "./item-words.ts";
@@ -35,7 +36,7 @@ export const KEY_INV_SLOT = 300;
 export const KEY_OPEN_SLOT = 600;
 /** Three keys: page back, the "1 / 3" line, page on. */
 export const KEY_OPEN_PAGE = 296;
-/** The status line of the creature whose inventory is open. */
+/** The creature’s status or the contents of a loot container. */
 export const KEY_OPEN_SUBJECT = 299;
 /** For an owned creature: follow or stay, then its stance. KEY_OPEN_LEVEL is one button per stat a level can go into. */
 export const KEY_OPEN_ORDER = 270;
@@ -106,6 +107,7 @@ export class InventoryScreen implements Screen {
   readonly catchAll = true;
   readonly focusNav = true;
   private readonly card = new EquipmentCard();
+  private readonly visit: ContainerVisit;
   private lastItem = -1;
   readonly bands = [{ from: CARD, count: 100 }, { from: KEY_OPEN_ORDER, count: KEY_OPEN_SLOT + 300 - KEY_OPEN_ORDER }, { from: KEY_STATION_PANEL, count: KEY_STATION_SLOTS + 100 - KEY_STATION_PANEL }, { from: KEY_VEHICLE_SERVICE, count: KEY_INV_DYE + 3 * WARDROBE_SLOTS - KEY_VEHICLE_SERVICE }];
   open = false;
@@ -122,9 +124,9 @@ export class InventoryScreen implements Screen {
   private serviceFeedback = "";
 
   /** Keep the container and its close state if the screen arrived after the server opened it. */
-  constructor(open = false, containerOpen = false) {
+  constructor(open = false, visit = new ContainerVisit()) {
     this.open = open;
-    this.hadOpen = containerOpen;
+    this.visit = visit;
   }
 
   isOpen(): boolean {
@@ -154,7 +156,7 @@ export class InventoryScreen implements Screen {
 
   pointer(kind: number, key: number, _x: number, y: number, button: number, c: ScreenCtx): boolean {
     if (!c.session) return false;
-    if (c.session.inventory && !c.session.open && key >= CARD && key < CARD + 100) {
+    if (c.session.inventory && !this.visit.visible(c.session.open) && key >= CARD && key < CARD + 100) {
       if (kind !== 0 || button === 0) this.card.input(kind, key, y, c.finger, this.inspectSlot(c.session.inventory), c.session);
       return true;
     }
@@ -184,7 +186,6 @@ export class InventoryScreen implements Screen {
   /** Box and slot under the pointer. `hover` is -1 for none. */
   hoverBox = BOX_SELF;
   hover = -1;
-  private hadOpen = false;
   /** Paging of the open container. */
   page = 0;
   private pageSize = 60;
@@ -195,7 +196,7 @@ export class InventoryScreen implements Screen {
   private readonly station = new StationPanel();
 
   private box(session: ClientSession, which: number): Inventory | null {
-    return which === BOX_OPEN ? (session.open?.inventory ?? null) : session.inventory;
+    return which === BOX_OPEN ? (this.visit.visible(session.open)?.inventory ?? null) : session.inventory;
   }
 
   /** The box and slot a node key names, as box * 1000 + slot, or -1. */
@@ -204,20 +205,22 @@ export class InventoryScreen implements Screen {
     const s = (key - KEY_INV_SLOT) / 3;
     if (own && key < KEY_OPEN_SLOT && Number.isInteger(s) && s >= 0 && s < own.cap) return BOX_SELF * 1000 + s;
     // An open container's key gives the place on the page, and the page gives the slot.
-    const other = session.open?.inventory;
+    const other = this.box(session, BOX_OPEN);
     const i = (key - KEY_OPEN_SLOT) / 3;
     if (other && Number.isInteger(i) && i >= 0 && i < this.pageSize && this.page * this.pageSize + i < other.cap) return BOX_OPEN * 1000 + this.page * this.pageSize + i;
     return -1;
   }
 
   /** Also closes the open container. */
-  close(c: ScreenCtx): void {
-    this.shut(c.session);
+  close(c?: ScreenCtx): void {
+    this.shut(c?.session ?? null);
   }
 
   /** Closes it, and closes the container the server has open. */
   shut(session: ClientSession | null): void {
     this.open = false;
+    this.visit.dismiss();
+    this.hover = -1;
     this.card.reset(); this.lastItem = -1;
     this.serviceSeq = 0; this.serviceFeedback = "";
     this.held = -1;
@@ -374,7 +377,7 @@ export class InventoryScreen implements Screen {
   /** Takes the stack in `slot` of the open box into the first free slot of the bag that `taken` does not hold. False with no room. */
   private take(session: ClientSession, slot: number, taken: Set<number>): boolean {
     const own = session.inventory;
-    const other = session.open?.inventory;
+    const other = this.box(session, BOX_OPEN);
     if (!own || !other || other.item[slot] === 0) return false;
     let to = -1;
     for (let s = 0; s < own.bag && to < 0; s++) if (own.item[s] === 0 && !taken.has(s)) to = s;
@@ -413,12 +416,12 @@ export class InventoryScreen implements Screen {
 
   /** True on the frame a container the server opened brings the screen up. */
   private opened(session: ClientSession | null): boolean {
-    const isOpen = !!session?.open, opened = isOpen && !this.hadOpen;
+    const opened = this.visit.update(session?.open ?? null, this);
     if (opened) {
-      this.open = true;
-      this.page = 0; this.vehicleBag = false;
+      this.held = this.hover = -1;
+      this.page = 0;
+      this.vehicleBag = false;
     }
-    this.hadOpen = isOpen;
     return opened;
   }
 
@@ -431,7 +434,8 @@ export class InventoryScreen implements Screen {
     if (session) this.taking.update(session);
     const own = session?.inventory;
     if (!this.open || !own || !session || !reg) return;
-    const other = session.open?.inventory ?? null;
+    const container = this.visit.visible(session.open);
+    const other = container?.inventory ?? null;
     if (other) this.card.reset();
     this.card.validate(own);
     if (this.card.depth) { this.card.draw(f, own, reg, this.touch); return; }
@@ -498,7 +502,8 @@ export class InventoryScreen implements Screen {
     }
     // An owned one has a row of buttons under that, and a second row when it has levels to spend.
     const orderH = !boardHealth && !this.service && subject?.owned ? 28 + (subject.points > 0 ? 28 : 0) : 0;
-    const subjectH = this.service ? this.service.lines.length * infoH + (this.service.boat || this.service.car ? 58 : 30) : subject ? infoH + 2 + orderH : 0;
+    const loot = container?.takeOnly && !subject;
+    const subjectH = this.service ? this.service.lines.length * infoH + (this.service.boat || this.service.car ? 58 : 30) : subject || loot ? infoH + 2 + orderH : 0;
     if (this.service && other) {
       const roomRows = Math.max(1, Math.min(OPEN_ROWS, Math.floor((f.height - titleH - subjectH - PAD * 2 - 48) / (CELL + GAP))));
       this.pageSize = cols * roomRows; this.pages = Math.max(1, Math.ceil(other.bag / this.pageSize));
@@ -578,9 +583,9 @@ export class InventoryScreen implements Screen {
       f.add(KEY_OPEN_PANEL, K_PANEL, x0, y, w, otherH, S_PANEL);
       const pagerW = this.pages > 1 ? 120 : 0;
       const viewW = narrow ? 84 : 0;
-      const takeW = session.open!.takeOnly ? 84 : 0;
+      const takeW = container!.takeOnly ? 84 : 0;
       const titleW = w - PAD * 2 - pagerW - (viewW > 0 ? viewW + GAP : 0) - (takeW > 0 ? takeW + GAP : 0);
-      f.text(KEY_OPEN_TITLE, x0 + PAD, y + PAD, titleW, S_TITLE, fitText(session.open!.name, titleW, S_TITLE));
+      f.text(KEY_OPEN_TITLE, x0 + PAD, y + PAD, titleW, S_TITLE, fitText(container!.name, titleW, S_TITLE));
       if (takeW > 0) {
         const b = f.add(KEY_OPEN_TAKE_ALL, K_BUTTON, x0 + w - PAD - pagerW - (pagerW > 0 ? GAP : 0) - (viewW > 0 ? viewW + GAP : 0) - takeW, y + PAD - 2, takeW, 22, S_BUTTON);
         b.text = "Take all";
@@ -618,6 +623,17 @@ export class InventoryScreen implements Screen {
           const b = f.add(KEY_VEHICLE_RECOVER, K_BUTTON, x0 + PAD, sy + service.lines.length * infoH + 31, w - PAD * 2, 24, S_BUTTON);
           b.text = "Push toward water"; b.interactive = service.recover; b.alpha = service.recover ? 1 : .45;
         }
+      } else if (loot) {
+        const stacks: string[] = [];
+        const first = this.page * this.pageSize;
+        for (let slot = first; slot < first + onPage; slot++) {
+          const item = other.item[slot]!;
+          if (!item) continue;
+          const bp = (other.flags[slot]! & FLAG_BLUEPRINT) !== 0 ? " blueprint" : "";
+          stacks.push(`${itemLabel(reg, item)}${bp} ×${other.count[slot]}`);
+        }
+        const summary = stacks.join(" · ") || (this.pages > 1 ? "Empty page" : "Empty");
+        f.text(KEY_OPEN_SUBJECT, x0 + PAD, y + PAD + titleH, w - PAD * 2, S_LABEL, fitText(summary, w - PAD * 2, S_LABEL));
       } else if (boardHealth) {
         f.text(KEY_OPEN_SUBJECT, x0 + PAD, y + PAD + titleH, w - PAD * 2, S_LABEL, boardHealth);
       } else if (subject) {
@@ -669,7 +685,7 @@ export class InventoryScreen implements Screen {
     }
     glass(f, KEY_INV_PANEL, x0 - caseWidth, y, w + caseWidth, ownH);
     f.add(KEY_INV_PANEL, K_PANEL, x0, y, w, ownH, S_SLOT).alpha = .65;
-    f.text(KEY_INV_TITLE, x0 + PAD, y + PAD, w - PAD * 2, S_TITLE, fit(`Inventory  ${own.weight(reg).toFixed(1)} kg`));
+    f.text(KEY_INV_TITLE, x0 + PAD, y + PAD, w - PAD * 2, S_TITLE, fit(`${other ? "Your inventory" : "Inventory"}  ${own.weight(reg).toFixed(1)} kg`));
     if (caseWidth) {
       this.card.preview(f, x0 - caseWidth, y, caseWidth, ownH, own, reg, item);
       if (this.touch) this.card.grip(f, x0, y, w);
