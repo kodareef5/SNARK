@@ -15,6 +15,8 @@ import { fileURLToPath } from "node:url";
 import { nearest } from "./build.ts";
 import { BLUEPRINTS } from "./blueprints.ts";
 import { brief, BriefDelivery, type Situation } from "./brief.ts";
+import { Decider, openRouterAsk, yes } from "./decide.ts";
+import { chatMoment } from "./jev.ts";
 import { parseWant, say } from "./goals.ts";
 import { compile } from "./layout.ts";
 import { WakeLimiter } from "./limiter.ts";
@@ -89,6 +91,23 @@ function traceFile(name: string): { path: string; sink: (line: string) => void; 
   return { path, sink: (line) => void buf.push(line), flush };
 }
 
+/** The OpenRouter key: OPENROUTER_API_KEY, else the one Pi is logged in with. */
+function openRouterKey(): string | null {
+  if (process.env.OPENROUTER_API_KEY) return process.env.OPENROUTER_API_KEY;
+  try {
+    const auth = JSON.parse(readFileSync(join(homedir(), ".pi", "agent", "auth.json"), "utf8")) as { openrouter?: { key?: string } };
+    return auth.openrouter?.key ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Jev at the worker's forks, unless GRUNT_JEV=off or there is no key. */
+function makeDecider(trace: Trace): Decider | null {
+  const key = process.env.GRUNT_JEV === "off" ? null : openRouterKey();
+  return key ? new Decider(openRouterAsk(key), { trace: (d) => trace.record("jev", d) }) : null;
+}
+
 /** Whether a report should wake the model. Routine task results and handled dangers do not. */
 export function shouldWake(r: Report, rt: Runtime): boolean {
   const d = r.data ?? {};
@@ -103,7 +122,8 @@ export function shouldWake(r: Report, rt: Runtime): boolean {
     // An errand of the Director's ended, or a reflex failed.
     case "task": return (d.by === "director" && d.skill !== "say") || (d.by === "arbiter" && d.status !== "done");
     // A Director goal was met or is stuck. With no Director goal, the worker's own goals wake it too, so it can choose.
-    case "goal": return d.from === "director" || (!!rt.worker && !rt.worker.directed) || (d.event === "stuck" && !!rt.worker && rt.worker.list.every((c) => c.stuck));
+    // Jev can send a stuck goal of the worker's own to Haiku (escalate).
+    case "goal": return d.from === "director" || d.escalate === true || (!!rt.worker && !rt.worker.directed) || (d.event === "stuck" && !!rt.worker && rt.worker.list.every((c) => c.stuck));
     default: return false;
   }
 }
@@ -144,6 +164,19 @@ export default function grunt(pi: PiExtensionAPI): void {
   };
   const wake = (r: Report) => {
     if (!mind || !shouldWake(r, mind.rt)) return;
+    // Overheard chat wakes Haiku only if Jev says a line asks for help, asks a question or greets everyone.
+    // With no answer (Jev off, failing or slow), it wakes as before.
+    const decider = mind.rt.decider;
+    const lines = (r.data?.lines ?? []) as { from: string; text: string; channel: string }[];
+    if (r.kind === "overheard" && decider && lines.length) {
+      const rt = mind.rt;
+      void Promise.all(lines.map((l) => decider.wait(chatMoment(l.text, l.from, l.channel)))).then((all) => {
+        const needed = all.some((a) => a === undefined || ["help", "question", "greeting"].some((q) => (yes(a, q) ?? 0) >= 0.5));
+        rt.trace.record("jev-pick", { kind: "chat", pick: needed ? "wake" : "skip", rules: "wake", agree: needed });
+        if (needed && mind?.rt === rt) (limiter.offer(r), flushWakes());
+      });
+      return;
+    }
     limiter.offer(r);
     flushWakes();
   };
@@ -153,7 +186,9 @@ export default function grunt(pi: PiExtensionAPI): void {
     const link = await socketLink(url);
     const session = new Session(link);
     const t = traceFile(name);
-    const rt = new Runtime({ session, owners, trace: new Trace(t.sink), memory: Memory.from(load(name, "memory")), worker: Worker.from(load(name, "goals")), onReport: wake, lively: true, persona: loadPersona(name, persona), seed: Date.now() & 0xffff });
+    const trace = new Trace(t.sink);
+    const decider = makeDecider(trace);
+    const rt = new Runtime({ session, owners, trace, ...(decider ? { decider } : {}), memory: Memory.from(load(name, "memory")), worker: Worker.from(load(name, "goals")), onReport: wake, lively: true, persona: loadPersona(name, persona), seed: Date.now() & 0xffff });
     link.onClose((why) => {
       if (mind?.rt !== rt) return;
       rt.halt();

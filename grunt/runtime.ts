@@ -7,6 +7,7 @@ import { CREATURES } from "./know.ts";
 import { Belief, compass, side, wrap } from "./belief.ts";
 import { foodSlot } from "./survival.ts";
 import { Idle } from "./idle.ts";
+import type { Decider } from "./decide.ts";
 import { type Fight, Memory } from "./memory.ts";
 import { personaOf, type PersonaInput } from "./persona.ts";
 import { Body, type Run, type Wait } from "./body.ts";
@@ -73,6 +74,8 @@ export interface RuntimeOptions {
   trace?: Trace;
   /** The survivor's saved memory. The caller loads and saves it. */
   memory?: Memory;
+  /** Jev-style decisions at the worker's forks (grunt/decide.ts). Without one, the rules decide. */
+  decider?: Decider;
   skills?: Record<string, Skill>;
   monitors?: Monitor[];
   owners?: string[];
@@ -87,6 +90,7 @@ export class Runtime {
   readonly reports: Report[] = [];
   name = "";
   readonly memory: Memory;
+  readonly decider: Decider | null;
   private nextSight = 0;
   private readonly session: Session;
   private readonly clock: Clock;
@@ -123,6 +127,7 @@ export class Runtime {
     this.trace = o.trace ?? new Trace();
     this.trace.gameTime = () => this.belief.now;
     this.memory = o.memory ?? new Memory();
+    this.decider = o.decider ?? null;
     this.skills = o.skills ?? SKILLS;
     this.monitors = o.monitors ?? MONITORS;
     this.owners = o.owners ?? [];

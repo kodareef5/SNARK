@@ -8,6 +8,8 @@
 // - A goal with no allowed step is stuck. The worker reports it once and moves to the next goal.
 
 import { type Items, go, isThe, keyOf, learn, resolve, type Resolved, say, type Site, type Step, thingAt, type View, type Want } from "./goals.ts";
+import { chosen, type Moment } from "./decide.ts";
+import { goalMoment, situation, type Situation, stuckMoment } from "./jev.ts";
 import { candidates, chance, sideWork } from "./judge.ts";
 import type { Runtime, Task } from "./runtime.ts";
 
@@ -36,6 +38,8 @@ interface Running {
 
 /** Ban time for a step that did not help: first, second and later failures. */
 const BAR_MS = [60_000, 240_000, 960_000];
+/** How long the body waits for Jev's first answer at a fork before the rules choose. */
+const HOLD_MS = 800;
 /** Below this health the worker starts no risky step. */
 const RISK_HEALTH = 0.6;
 /** At this share of max weight the worker stores the load before gathering more. */
@@ -70,6 +74,12 @@ export class Worker {
   private tooHeavy = false;
   /** Start times of each step in the last 10 minutes, by sig. */
   private readonly starts = new Map<string, { times: number[]; left: number }>();
+  /** Set while resolving when Jev's first answer for a fork is on its way: the body waits a moment for it. */
+  private holding = false;
+  /** Forks whose Jev pick is already in the trace. */
+  private readonly logged = new Set<string>();
+  /** Self-chosen goals stuck and waiting for Jev's verdict, by goal id. */
+  private readonly verdicts = new Map<string, Moment>();
   /** When a self-chosen goal was dropped, by goal key. */
   private readonly dropped = new Map<string, number>();
   /** When each stuck reason was last reported, by goal key and reason. */
@@ -128,7 +138,28 @@ export class Worker {
       for (const [i, n] of Object.entries(c.bill ?? {})) reserved[i] = Math.max(reserved[i] ?? 0, n);
       if (c === upTo) break;
     }
-    return { b: rt.belief, mem, now, home: mem.home(), reserved, held, sites: this.sites, barred: (sig) => (this.strikes.get(sig)?.until ?? 0) > now };
+    return { b: rt.belief, mem, now, home: mem.home(), reserved, held, sites: this.sites, barred: (sig) => (this.strikes.get(sig)?.until ?? 0) > now, ...(rt.decider ? { choose: (m, q) => this.choose(rt, m, q) } : {}) };
+  }
+
+  /** Jev's pick for a fork, or undefined. Holds the body while a first answer is on its way. */
+  private choose(rt: Runtime, m: Moment, question: string): string | undefined {
+    const d = rt.decider!;
+    const answers = d.answers(m);
+    if (!answers) {
+      if (d.pending(m, HOLD_MS)) this.holding = true;
+      return undefined;
+    }
+    const pick = chosen(answers, question);
+    // Each fork's pick is traced once, next to the rules' choice (the first option).
+    const tag = `${m.kind}:${m.key}`;
+    if (!this.logged.has(tag)) {
+      this.logged.add(tag);
+      if (this.logged.size > 500) this.logged.clear();
+      const q = m.questions[question];
+      const rules = q?.type === "choice" ? Object.keys(q.criteria)[0] : undefined;
+      rt.trace.record("jev-pick", { kind: m.kind, pick: pick ?? null, rules, agree: pick === undefined || pick === rules, confidence: answers[question]?.confidence ?? null });
+    }
+    return pick;
   }
 
   /** What a want resolves to right now. Used to tell the Director the first step of a new goal. */
@@ -153,6 +184,8 @@ export class Worker {
     const sideFree = !this.side;
     if ((!bodyFree && !sideFree) || b.now < this.next) return;
     this.next = b.now + 300;
+    this.holding = false;
+    this.applyVerdicts(rt);
     let v = this.view(rt);
     let bodyStep: Step | null = null, goal: Commitment | null = null;
     const sides: { step: Step; goal: Commitment }[] = [];
@@ -192,6 +225,8 @@ export class Worker {
         const hunt = chance(v);
         if (hunt && this.fit(hunt, v)) (bodyStep = hunt), (goal = null), (this.lastChance = b.now);
       }
+      // Jev's first answer for a fork is on its way: wait a moment rather than start the rules' choice.
+      if (this.holding) return void (this.next = b.now + 100);
       // Clear the flag before starting: a step that fails at once sets it again.
       const heavy = this.tooHeavy;
       this.tooHeavy = false;
@@ -222,8 +257,18 @@ export class Worker {
     // Skip goals dropped as stuck in the last 10 minutes, so the same goal is not re-added under a new id.
     const options = candidates(v).filter((c) => !have.has(c.key) && !taken.includes(say(c.want).toLowerCase()) && v.now - (this.dropped.get(c.key) ?? -Infinity) > 600_000);
     if (!options.length) return false;
-    const pick = rt.judge("goal.next", options.map((o) => o.key), { candidates: options.map(({ key, why, score }) => ({ key, why, score })) });
-    const chosen = options.find((o) => o.key === pick) ?? options[0]!;
+    // Jev picks among the judge's candidates; the rules' best score stands when it cannot.
+    const rules = rt.judge("goal.next", options.map((o) => o.key), { candidates: options.map(({ key, why, score }) => ({ key, why, score })) });
+    let pick: string | undefined;
+    if (rt.decider && options.length > 1) {
+      const built = Object.entries(this.sites).filter(([, s]) => s.pieces && (s.built ?? 0) >= s.pieces).map(([w, s]) => `${w}${s.tier ? ` in ${s.tier}` : ""}`);
+      const stock = Object.fromEntries(["wood", "stone", "thatch", "fiber", "flint"].map((i) => [i, rt.memory.stock(i)]));
+      const ranked = [...options.filter((o) => o.key === rules), ...options.filter((o) => o.key !== rules)].slice(0, 8);
+      const m = goalMoment(ranked.map((o) => ({ key: o.key, why: o.why })), { level: v.b.self?.level ?? null, built, stock }, this.situation(v));
+      pick = this.choose(rt, m, "goal");
+      if (pick === undefined && this.holding) return false;
+    }
+    const chosen = options.find((o) => o.key === pick) ?? options.find((o) => o.key === rules) ?? options[0]!;
     const own = this.list.filter((c) => c.from === "self");
     if (own.length >= MAX_OWN) {
       const out = own.find((c) => c.stuck) ?? own[0]!;
@@ -352,7 +397,41 @@ export class Worker {
     this.told.set(key, now);
     rt.trace.record("work", { event: "stuck", goal: c.id, want: say(c.want), from: c.from, why });
     this.tellTribe(rt, c, "stuck", why);
+    // Jev judges a stuck goal of the worker's own: keep it, drop it, or ask Haiku.
+    if (c.from === "self" && rt.decider) {
+      const m = stuckMoment(say(c.want), why, this.list.length - 1, this.situation(this.view(rt)));
+      rt.decider.answers(m);
+      this.verdicts.set(c.id, m);
+    }
     rt.report({ kind: "goal", text: `stuck: ${say(c.want)}. ${why}`, data: { event: "stuck", goal: c.id, from: c.from, want: say(c.want), why } });
+  }
+
+  /** Applies Jev's verdicts on stuck goals once they have arrived. */
+  private applyVerdicts(rt: Runtime): void {
+    for (const [id, m] of [...this.verdicts]) {
+      const c = this.list.find((x) => x.id === id);
+      if (!c?.stuck) {
+        this.verdicts.delete(id);
+        continue;
+      }
+      const answers = rt.decider!.answers(m);
+      if (!answers && rt.decider!.pending(m, 30_000)) continue;
+      this.verdicts.delete(id);
+      const verdict = chosen(answers, "next") ?? "keep";
+      rt.trace.record("jev-pick", { kind: "stuck", pick: verdict, rules: "keep", agree: verdict === "keep", confidence: answers?.next?.confidence ?? null });
+      if (verdict === "drop") {
+        this.dropped.set(keyOf(c.want), rt.memory.now());
+        this.drop(c.id);
+        rt.trace.record("work", { event: "drop", goal: c.id, want: say(c.want), by: "jev" });
+      } else if (verdict === "ask") {
+        rt.report({ kind: "goal", text: `stuck: ${say(c.want)}. ${c.stuck.why}`, data: { event: "stuck", goal: c.id, from: c.from, want: say(c.want), why: c.stuck.why, escalate: true } });
+      }
+    }
+  }
+
+  private situation(v: View): Situation {
+    const b = v.b, danger = b.find((t) => t.disposition === "hostile" && b.distance(t.pos) < 30 && b.age(t.seen) < 5000).length > 0;
+    return situation(b.weightFraction(), b.vital("health"), danger);
   }
 
   /** Goal ideas for the Director from the rules judge, with a ready game_goal argument. Not in the list yet. */

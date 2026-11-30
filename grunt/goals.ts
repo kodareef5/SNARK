@@ -11,6 +11,8 @@ import { BLUEPRINTS } from "./blueprints.ts";
 import { FUEL_SECONDS, FUELS, GAME, holding, NODES, PICK_ONLY, ROLES } from "./know.ts";
 import { type Fact, type Memory, SEARCH_CELL } from "./memory.ts";
 import { BLOCKED, DEEP } from "./nav.ts";
+import type { Moment } from "./decide.ts";
+import { roundMetres, situation, type Way, wayMoment } from "./jev.ts";
 import type { Craftable } from "./protocol.ts";
 
 export type Items = Record<string, number>;
@@ -86,6 +88,8 @@ export interface View {
   sites: Record<string, Site>;
   /** True if the step is banned right now. */
   barred: (sig: string) => boolean;
+  /** Jev's pick for a fork's choice question, or undefined to let the rules' order stand. */
+  choose?: (m: Moment, question: string) => string | undefined;
 }
 
 export interface Resolved {
@@ -162,36 +166,50 @@ export function keyOf(w: Want): string {
 function obtain(item: string, target: number, fresh: boolean, v: View): Next {
   const b = v.b, lack = target - avail(v, item), real = named(b, item);
   let block: Next | null = null;
-  // Take the first option that is not banned and not a dead end.
-  const open = (n: Next | null): Next | null => {
-    if (!n) return null;
-    if (n.kind === "stuck" || (n.kind === "step" && v.barred(n.step.sig))) return void (block ??= n.kind === "stuck" ? n : stuck(`"${n.step.why}" failed and is banned for now`)), null;
-    return n;
+  // Every way that is not banned and not a dead end. The rules' order is the list's order; Jev may pick another.
+  const ways: (Way & { n: Next })[] = [];
+  const offer = (id: string, describe: string, n: Next | null) => {
+    if (!n) return;
+    if (n.kind === "stuck" || (n.kind === "step" && v.barred(n.step.sig))) return void (block ??= n.kind === "stuck" ? n : stuck(`"${n.step.why}" failed and is banned for now`));
+    ways.push({ id, describe, n });
   };
+  const m = (x: number, z: number) => roundMetres(far(b, x, z));
   // An earlier goal needs this item: gather new ones instead of taking it from the stores.
   if (!fresh && !(v.held[real] ?? 0)) {
     for (const h of v.mem.holds(real).sort((p, q) => far(b, p.fact.x, p.fact.z) - far(b, q.fact.x, q.fact.z))) {
       // Fuel and ore inside a station are being used there. Do not take them back out.
       if (h.fact.kind === "station" && (FUELS.includes(real) || b.inventory?.craftable.some((r) => r.fired && r.at === h.fact.what && real in r.needs))) continue;
-      const n = open(fetch(h.fact, real, lack, v));
-      if (n) return n;
+      const before = ways.length;
+      offer("store", `Take it from ${h.fact.kind === "drop" ? "a bag I dropped" : `the ${h.fact.name ?? h.fact.what}`} ${m(h.fact.x, h.fact.z)} m away, which holds about ${roundMetres(h.count)}.`, fetch(h.fact, real, lack, v));
+      if (ways.length > before) break;
     }
-    // A tribe store nearby that was never opened may hold the item. Open it before gathering or searching.
+    // A tribe store nearby that was never opened may hold the item.
     const unseen = v.mem.stores(b.pos[0], b.pos[2]).find((f) => !f.sure && far(b, f.x, f.z) <= 80);
-    const look = unseen ? open(step(peekAt(unseen, v))) : null;
-    if (look) return look;
+    if (unseen) offer("peek", `Open the ${unseen.name ?? unseen.what} ${m(unseen.x, unseen.z)} m away. It was never opened and may hold some.`, step(peekAt(unseen, v)));
   }
   const recipe = b.inventory?.craftable.find((r) => r.item === real);
-  const made = recipe ? open(make(recipe, lack, v)) : null;
-  if (made) return made;
-  const land = open(fromLand(real, target, v));
-  if (land) return land;
+  if (recipe) {
+    const inputs = Object.entries(recipe.needs).map(([i, n]) => `${n * lack} ${i}`).join(", ");
+    offer("craft", `Craft it from ${inputs}${recipe.can >= 1 ? ", which the bag holds for at least one" : ", which must be fetched or gathered first"}.`, make(recipe, lack, v));
+  }
+  const land = fromLand(real, target, v);
+  if (land?.kind === "step") {
+    const s = land.step, at = s.skill === "harvest" ? b.things.get(String(s.args.target)) : undefined;
+    if (at) offer("here", `Harvest the ${at.name ?? at.type} ${m(at.pos[0], at.pos[2])} m away.`, land);
+    else offer("source", `Walk to a place known to give ${real}, ${m(Number(s.args.x), Number(s.args.z))} m away, and harvest there.`, land);
+  } else offer("land", `Get the tools to harvest ${real} first.`, land);
   if (GAME.includes(real)) {
     const prey = b.find((t) => t.kind === "creature" && !!t.tags?.includes("prey") && b.age(t.seen) < 3000 && b.distance(t.pos) <= 40)[0]
       ?? b.find((t) => !!t.tags?.includes("carcass") && b.age(t.seen) < 3000 && b.distance(t.pos) <= 40)[0];
-    const hunt = prey ? open(step({ skill: "hunt", args: { target: prey.id }, lane: "body", sig: `hunt:${prey.id}`, why: `hunt the ${prey.type} for ${real}`, left: (w) => Math.max(0, target - count(w.b, item)), risky: true })) : null;
-    if (hunt) return hunt;
+    if (prey) offer("hunt", `Hunt the ${prey.type} ${m(prey.pos[0], prey.pos[2])} m away. Hunting is risky.`, step({ skill: "hunt", args: { target: prey.id }, lane: "body", sig: `hunt:${prey.id}`, why: `hunt the ${prey.type} for ${real}`, left: (w) => Math.max(0, target - count(w.b, item)), risky: true }));
   }
+  if (ways.length > 1 && v.choose) {
+    const danger = b.find((t) => t.disposition === "hostile" && b.distance(t.pos) < 30 && b.age(t.seen) < 5000).length > 0;
+    const pick = v.choose(wayMoment(real, lack, ways, situation(b.weightFraction(), b.vital("health"), danger)), "way");
+    const chosenWay = ways.find((w) => w.id === pick);
+    if (chosenWay) return chosenWay.n;
+  }
+  if (ways.length) return ways[0]!.n;
   if (GAME.includes(real) || Object.values(NODES).some((gives) => gives.includes(real))) return { kind: "need", wants: [{ kind: "know", of: real }] };
   return block ?? stuck(`no known way to get ${real}`);
 }
