@@ -154,3 +154,12 @@ test("a stuck self-chosen goal is reported once, not re-added under new ids", as
   expect(stuck.length).toBe(new Set(stuck).size);
   expect(stuck.length).toBeLessThan(20);
 });
+
+test("an overloaded survivor that can drop nothing waits instead of retrying walks", async () => {
+  // Overloaded by tools alone: unload keeps tools, so there is nothing it may drop.
+  const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_hatchet: 610 } }, things: [{ type: "tree", x: 30, z: -30 }] }, { independent: true });
+  set(h, { kind: "cleared", x: 30, z: -30, radius: 10 });
+  h.run(120_000);
+  const walks = h.rt.tasks.filter((t) => (t.skill === "walk_to" || t.skill === "travel") && t.result?.data?.reason === "weight");
+  expect(walks.length).toBeLessThanOrEqual(2);
+});

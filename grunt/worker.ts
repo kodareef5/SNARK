@@ -41,6 +41,8 @@ const RISK_HEALTH = 0.6;
 /** At this share of max weight the worker stores the load before gathering more. */
 const HEAVY = 0.85;
 const ADDS_WEIGHT = ["harvest", "gather", "hunt", "loot"];
+/** Body skills that work without walking. */
+const STAYS = ["stash", "unload", "craft", "peek", "light", "level_up"];
 /** A step started more than this many times in 10 minutes is banned, even if each run helped. Catches two steps that undo each other. */
 const MAX_REPEATS = 8;
 const MAX_OWN = 8;
@@ -194,6 +196,7 @@ export class Worker {
       const lighten = this.carry(v, bodyStep, heavy);
       // The last step was blocked by weight and there is nothing to store or drop: ban the step instead of repeating it.
       if (heavy && !lighten && bodyStep && ADDS_WEIGHT.includes(bodyStep.skill)) this.strike(rt, bodyStep, v.now, "too heavy, and nothing to store");
+      // Cannot walk and nothing to store or drop now: wait instead of starting moves that will fail.
       else if (lighten ?? bodyStep) this.start(rt, (lighten ?? bodyStep)!, goal);
     }
     if (sideFree) {
