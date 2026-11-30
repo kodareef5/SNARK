@@ -16,9 +16,21 @@ export interface Candidate {
   key: string;
   want: Want;
   why: string;
+  /** When this goal is the right one, for Jev: a policy in plain words. */
+  when: string;
   /** 0 (lowest) to 1 (highest). */
   score: number;
 }
+
+/** When each base rung is the right goal, for Jev. Keyed by the ladder's key. */
+const RUNG_WHEN: Record<string, string> = {
+  tools: "Make a pick and a hatchet. Right when has_tools is false.",
+  "a thatch shelter": "Build a small thatch shelter with a box, a bed and a fire. Right when has_tools is true and base_standing is none.",
+  "the wood 4x4": "Build the 4x4 base in wood. Right when next_base_step is the wood 4x4.",
+  "the stone 4x4": "Rebuild the 4x4 base in stone. Right when next_base_step is the stone 4x4.",
+  "the forge": "Build a refining forge. Right when next_base_step is the forge.",
+  "the smithy": "Build a smithy. Right when next_base_step is the smithy.",
+};
 
 /** Radii in metres for clearing around home, smallest first. */
 const RINGS = [30, 45, 60, 90];
@@ -26,12 +38,12 @@ const RINGS = [30, 45, 60, 90];
 /** Goals worth starting now, best first: tribe pins, the next base structure, low stores, clearing around home. */
 export function candidates(v: View): Candidate[] {
   const b = v.b, out: Candidate[] = [];
-  const add = (want: Want, why: string, score: number) => void (met(want, v) || out.push({ key: keyOf(want), want, why, score }));
+  const add = (want: Want, why: string, score: number, when: string) => void (met(want, v) || out.push({ key: keyOf(want), want, why, score, when }));
   // Tribe pins: go or meet means go there, resource means gather there.
   for (const m of b.marks) {
     if (m.mine) continue;
-    if (m.kind === "meet" || m.kind === "go") add({ kind: "at", x: m.x, z: m.z, reach: 6 }, `tribe ${m.kind} pin${m.label ? ` "${m.label}"` : ""}`, 0.9);
-    if (m.kind === "resource") add({ kind: "cleared", x: m.x, z: m.z, radius: 25 }, `tribe resource pin${m.label ? ` "${m.label}"` : ""}`, 0.6);
+    if (m.kind === "meet" || m.kind === "go") add({ kind: "at", x: m.x, z: m.z, reach: 6 }, `tribe ${m.kind} pin${m.label ? ` "${m.label}"` : ""}`, 0.9, `Go to the place a tribe mate pinned${m.label ? ` ("${m.label}")` : ""}. Right when a tribe mate pinned it recently and nothing urgent is going on.`);
+    if (m.kind === "resource") add({ kind: "cleared", x: m.x, z: m.z, radius: 25 }, `tribe resource pin${m.label ? ` "${m.label}"` : ""}`, 0.6, `Gather at a place a tribe mate marked as a resource${m.label ? ` ("${m.label}")` : ""}. Right when the tribe needs what is there.`);
   }
   // Rungs whose pieces unlock above the survivor's level are left out until it gets there.
   const locked = (r: (typeof LADDER)[number]) => {
@@ -46,17 +58,17 @@ export function candidates(v: View): Candidate[] {
     const want: Want = rung.have ? { kind: "have", items: rung.have } : { kind: "built", what: rung.built!, ...(rung.tier ? { tier: rung.tier } : {}) };
     if (rung.built && rung.tier && !met(want, v)) waiting.add(rung.built);
     if (locked(rung)) return;
-    add(want, `next base step: ${rung.key}`, 0.8 - i * 0.03);
+    add(want, `next base step: ${rung.key}`, 0.8 - i * 0.03, RUNG_WHEN[rung.key] ?? `Work toward ${rung.key}. Right when it is the next thing the base lacks.`);
   });
   const [hx, hz] = v.home ?? [b.pos[0], b.pos[2]];
   if (v.mem.stores(hx, hz).length) {
     // Always the whole list, so the goal keeps one key while counts change.
-    add({ kind: "stock", items: { ...PAR } }, "tribe stores are below target", 0.5);
+    add({ kind: "stock", items: { ...PAR } }, "tribe stores are below target", 0.5, "Fill the tribe's boxes with wood, stone, thatch, fiber and flint. Right when next_base_step is none and stores_low is not none.");
   }
   for (const radius of RINGS) {
     const want: Want = { kind: "cleared", x: Math.round(hx), z: Math.round(hz), radius };
     if (v.mem.near("note", want.x, want.z, 1, `cleared ${radius}`)) continue;
-    add(want, `clear and collect ${radius} m around ${v.home ? "home" : "here"}`, 0.3);
+    add(want, `clear and collect ${radius} m around ${v.home ? "home" : "here"}`, 0.3, "Harvest every tree, rock and bush around home. Right when next_base_step is none and stores_low is none.");
     break;
   }
   return out.sort((p, q) => q.score - p.score);

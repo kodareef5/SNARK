@@ -7,8 +7,9 @@
 // - A step must reduce what is left of its goal. If it does not, the worker bans that step for 1, 4, then 16 minutes.
 // - A goal with no allowed step is stuck. The worker reports it once and moves to the next goal.
 
-import { type Items, go, isThe, keyOf, learn, resolve, type Resolved, say, type Site, type Step, thingAt, type View, type Want } from "./goals.ts";
+import { count, type Items, go, isThe, keyOf, learn, resolve, type Resolved, say, type Site, type Step, thingAt, type View, type Want } from "./goals.ts";
 import { chosen, type Moment } from "./decide.ts";
+import { PAR } from "./know.ts";
 import { goalMoment, situation, type Situation, stuckMoment } from "./jev.ts";
 import { candidates, chance, sideWork } from "./judge.ts";
 import type { Runtime, Task } from "./runtime.ts";
@@ -261,10 +262,15 @@ export class Worker {
     const rules = rt.judge("goal.next", options.map((o) => o.key), { candidates: options.map(({ key, why, score }) => ({ key, why, score })) });
     let pick: string | undefined;
     if (rt.decider && options.length > 1) {
-      const built = Object.entries(this.sites).filter(([, s]) => s.pieces && (s.built ?? 0) >= s.pieces).map(([w, s]) => `${w}${s.tier ? ` in ${s.tier}` : ""}`);
-      const stock = Object.fromEntries(["wood", "stone", "thatch", "fiber", "flint"].map((i) => [i, rt.memory.stock(i)]));
+      const base = Object.entries(this.sites).filter(([, s]) => s.pieces && (s.built ?? 0) >= s.pieces).map(([w, s]) => `${w}${s.tier ? ` in ${s.tier}` : ""}`);
       const ranked = [...options.filter((o) => o.key === rules), ...options.filter((o) => o.key !== rules)].slice(0, 8);
-      const m = goalMoment(ranked.map((o) => ({ key: o.key, why: o.why })), { level: v.b.self?.level ?? null, built, stock }, this.situation(v));
+      const facts = {
+        has_tools: count(v.b, "pick") > 0 && count(v.b, "hatchet") > 0,
+        base,
+        stores_low: Object.entries(PAR).filter(([i, n]) => rt.memory.stock(i) < n).map(([i]) => i),
+        next_base_step: options.find((o) => o.why.startsWith("next base step"))?.why.replace("next base step: ", "") ?? null,
+      };
+      const m = goalMoment(ranked.map((o) => ({ key: o.key, when: o.when })), facts);
       pick = this.choose(rt, m, "goal");
       if (pick === undefined && this.holding) return false;
     }

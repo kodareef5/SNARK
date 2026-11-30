@@ -168,10 +168,11 @@ function obtain(item: string, target: number, fresh: boolean, v: View): Next {
   let block: Next | null = null;
   // Every way that is not banned and not a dead end. The rules' order is the list's order; Jev may pick another.
   const ways: (Way & { n: Next })[] = [];
-  const offer = (id: string, describe: string, n: Next | null) => {
+  const offer = (id: string, describe: string, n: Next | null, facts: Omit<Way, "id" | "describe"> = {}) => {
     if (!n) return;
     if (n.kind === "stuck" || (n.kind === "step" && v.barred(n.step.sig))) return void (block ??= n.kind === "stuck" ? n : stuck(`"${n.step.why}" failed and is banned for now`));
-    ways.push({ id, describe, n });
+    // Ready: the option's own step can start now, with nothing to fetch or make first.
+    ways.push({ id, describe, n, ready: n.kind === "step", ...facts });
   };
   const m = (x: number, z: number) => roundMetres(far(b, x, z));
   // An earlier goal needs this item: gather new ones instead of taking it from the stores.
@@ -180,28 +181,28 @@ function obtain(item: string, target: number, fresh: boolean, v: View): Next {
       // Fuel and ore inside a station are being used there. Do not take them back out.
       if (h.fact.kind === "station" && (FUELS.includes(real) || b.inventory?.craftable.some((r) => r.fired && r.at === h.fact.what && real in r.needs))) continue;
       const before = ways.length;
-      offer("store", `Take it from ${h.fact.kind === "drop" ? "a bag I dropped" : `the ${h.fact.name ?? h.fact.what}`} ${m(h.fact.x, h.fact.z)} m away, which holds about ${roundMetres(h.count)}.`, fetch(h.fact, real, lack, v));
+      offer("store", `Take it from ${h.fact.kind === "drop" ? "a bag I dropped" : `the ${h.fact.name ?? h.fact.what}`} ${m(h.fact.x, h.fact.z)} m away, which holds about ${roundMetres(h.count)}.`, fetch(h.fact, real, lack, v), { metres: m(h.fact.x, h.fact.z), enough: h.count >= lack });
       if (ways.length > before) break;
     }
     // A tribe store nearby that was never opened may hold the item.
     const unseen = v.mem.stores(b.pos[0], b.pos[2]).find((f) => !f.sure && far(b, f.x, f.z) <= 80);
-    if (unseen) offer("peek", `Open the ${unseen.name ?? unseen.what} ${m(unseen.x, unseen.z)} m away. It was never opened and may hold some.`, step(peekAt(unseen, v)));
+    if (unseen) offer("peek", `Open the ${unseen.name ?? unseen.what} ${m(unseen.x, unseen.z)} m away. It was never opened and may hold some.`, step(peekAt(unseen, v)), { metres: m(unseen.x, unseen.z) });
   }
   const recipe = b.inventory?.craftable.find((r) => r.item === real);
   if (recipe) {
     const inputs = Object.entries(recipe.needs).map(([i, n]) => `${n * lack} ${i}`).join(", ");
-    offer("craft", `Craft it from ${inputs}${recipe.can >= 1 ? ", which the bag holds for at least one" : ", which must be fetched or gathered first"}.`, make(recipe, lack, v));
+    offer("craft", `Craft it from ${inputs}${recipe.can >= 1 ? ", which the bag holds for at least one" : ", which must be fetched or gathered first"}.`, make(recipe, lack, v), { metres: 0, enough: recipe.can >= lack });
   }
   const land = fromLand(real, target, v);
   if (land?.kind === "step") {
     const s = land.step, at = s.skill === "harvest" ? b.things.get(String(s.args.target)) : undefined;
-    if (at) offer("here", `Harvest the ${at.name ?? at.type} ${m(at.pos[0], at.pos[2])} m away.`, land);
-    else offer("source", `Walk to a place known to give ${real}, ${m(Number(s.args.x), Number(s.args.z))} m away, and harvest there.`, land);
+    if (at) offer("here", `Harvest the ${at.name ?? at.type} ${m(at.pos[0], at.pos[2])} m away.`, land, { metres: m(at.pos[0], at.pos[2]) });
+    else offer("source", `Walk to a place known to give ${real}, ${m(Number(s.args.x), Number(s.args.z))} m away, and harvest there.`, land, { metres: m(Number(s.args.x), Number(s.args.z)) });
   } else offer("land", `Get the tools to harvest ${real} first.`, land);
   if (GAME.includes(real)) {
     const prey = b.find((t) => t.kind === "creature" && !!t.tags?.includes("prey") && b.age(t.seen) < 3000 && b.distance(t.pos) <= 40)[0]
       ?? b.find((t) => !!t.tags?.includes("carcass") && b.age(t.seen) < 3000 && b.distance(t.pos) <= 40)[0];
-    if (prey) offer("hunt", `Hunt the ${prey.type} ${m(prey.pos[0], prey.pos[2])} m away. Hunting is risky.`, step({ skill: "hunt", args: { target: prey.id }, lane: "body", sig: `hunt:${prey.id}`, why: `hunt the ${prey.type} for ${real}`, left: (w) => Math.max(0, target - count(w.b, item)), risky: true }));
+    if (prey) offer("hunt", `Hunt the ${prey.type} ${m(prey.pos[0], prey.pos[2])} m away.`, step({ skill: "hunt", args: { target: prey.id }, lane: "body", sig: `hunt:${prey.id}`, why: `hunt the ${prey.type} for ${real}`, left: (w) => Math.max(0, target - count(w.b, item)), risky: true }), { metres: m(prey.pos[0], prey.pos[2]), risky: true });
   }
   if (ways.length > 1 && v.choose) {
     const danger = b.find((t) => t.disposition === "hostile" && b.distance(t.pos) < 30 && b.age(t.seen) < 5000).length > 0;

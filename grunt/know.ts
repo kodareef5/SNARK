@@ -76,11 +76,11 @@ export const KIT: { role: keyof typeof ROLES; count: number }[] = [
 /** Default progression, in order. */
 export const LADDER: { key: string; have?: Record<string, number>; built?: string; tier?: string }[] = [
   { key: "tools", have: { pick: 1, hatchet: 1 } },
-  { key: "a thatch starter base with a box, a bed and a fire", built: "starter_base", tier: "thatch" },
-  { key: "a 4x4 base in wood", built: "base_4x4", tier: "wood" },
-  { key: "the 4x4 base in stone", built: "base_4x4", tier: "stone" },
-  { key: "forge", built: "forge" },
-  { key: "smithy", built: "smithy" },
+  { key: "a thatch shelter", built: "starter_base", tier: "thatch" },
+  { key: "the wood 4x4", built: "base_4x4", tier: "wood" },
+  { key: "the stone 4x4", built: "base_4x4", tier: "stone" },
+  { key: "the forge", built: "forge" },
+  { key: "the smithy", built: "smithy" },
 ];
 /** Target counts of basic materials in tribe stores. */
 export const PAR: Record<string, number> = { wood: 1000, thatch: 1000, fiber: 1000, stone: 1000, flint: 200 };

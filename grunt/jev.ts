@@ -25,29 +25,44 @@ export function situation(carrying: number, health: number, danger: boolean): Si
   return { carrying: tenth(carrying), health: tenth(health), danger };
 }
 
-/** A way to get an item, as the planner found it. `describe` says what it costs in plain words with rounded numbers. */
+/** A way to get an item, as the planner found it. `describe` says what it is in plain words with rounded numbers. */
 export interface Way {
   id: string;
   describe: string;
+  /** Metres to walk first, rounded. */
+  metres?: number;
+  /** It covers the whole amount needed. */
+  enough?: boolean;
+  /** It can start now, with nothing to fetch first. */
+  ready?: boolean;
+  risky?: boolean;
 }
 
 /** Which of the viable ways to get an item. */
-/** When each way is the right one, added to its description. */
+/** When each way is the right one, added to its description. The flags are in the state's `options`. */
 const WHEN: Record<string, string> = {
-  store: "Best when the box is near and holds enough.",
-  peek: "Best when nothing known holds the item and the box is near.",
-  craft: "Best when the inputs are in the bag or easy to fetch.",
-  here: "Best when the node is near and the bag has room.",
-  source: "Best when nothing nearer gives the item.",
-  land: "Needed when nothing else works.",
-  hunt: "Best when healthy, armed, and no box holds the item.",
+  store: "Right when it is ready and nearest, or it has enough and is within 100 m.",
+  peek: "Right when no other option is ready or near.",
+  craft: "Right when it is ready.",
+  here: "Right when it is nearest and the survivor is not heavily loaded.",
+  source: "Right when no other option is ready or near.",
+  land: "Right when no other option is ready.",
+  hunt: "Right when health is above half, there is no danger, and no box has enough.",
 };
+
+const nearest = (ways: Way[]) => Math.min(...ways.map((w) => w.metres ?? Infinity));
 
 export function wayMoment(item: string, need: number, ways: Way[], s: Situation): Moment {
   return {
     kind: "way",
-    key: `${item}:${roundMetres(need)}:${ways.map((w) => `${w.id}=${w.describe}`).join("|")}:${s.carrying}:${s.danger}`,
-    state: { goal: `get ${need} ${item}`, carrying: `${Math.round(s.carrying * 100)}% of the carry limit`, health: `${Math.round(s.health * 100)}%`, ...(s.danger ? { danger: "a hostile creature is near" } : {}) },
+    key: `${item}:${roundMetres(need)}:${ways.map((w) => `${w.id}=${w.describe}:${w.ready}:${w.enough}`).join("|")}:${s.carrying}:${s.health}:${s.danger}`,
+    state: {
+      goal: `get ${need} ${item}`,
+      heavily_loaded: s.carrying >= 0.8,
+      health_above_half: s.health > 0.5,
+      danger: s.danger,
+      options: Object.fromEntries(ways.map((w) => [w.id, { ready: w.ready ?? false, nearest: w.metres !== undefined && w.metres === nearest(ways), ...(w.enough !== undefined ? { has_enough: w.enough } : {}), ...(w.metres !== undefined ? { metres: w.metres } : {}), risky: w.risky ?? false }])),
+    },
     questions: {
       way: {
         type: "choice",
@@ -58,18 +73,33 @@ export function wayMoment(item: string, need: number, ways: Way[], s: Situation)
   };
 }
 
-/** Which goal the survivor takes up next, when no one has set one. */
-export function goalMoment(options: { key: string; why: string }[], facts: { level: number | null; built: string[]; stock: Record<string, number> }, s: Situation): Moment {
-  const stock = Object.fromEntries(Object.entries(facts.stock).map(([i, n]) => [i, roundMetres(n)]));
+/** Facts the goal question's options refer to, computed in code. */
+export interface GoalFacts {
+  has_tools: boolean;
+  /** Bases standing, as "starter_base in thatch". */
+  base: string[];
+  /** Items whose tribe stock is under target. */
+  stores_low: string[];
+  /** The rung of the base ladder the survivor is on. */
+  next_base_step: string | null;
+}
+
+/** Which goal the survivor takes up next, when no one has set one. Each option says when it is right. */
+export function goalMoment(options: { key: string; when: string }[], facts: GoalFacts): Moment {
   return {
     kind: "goal",
-    key: `${options.map((o) => o.key).join("|")}:${facts.level}:${facts.built.join(",")}:${JSON.stringify(stock)}`,
-    state: { level: facts.level, built: facts.built.length ? facts.built : "nothing yet", tribe_stores: stock, health: `${Math.round(s.health * 100)}%` },
+    key: `${options.map((o) => o.key).join("|")}:${JSON.stringify(facts)}`,
+    state: {
+      has_tools: facts.has_tools,
+      base_standing: facts.base.length ? facts.base : "none",
+      stores_low: facts.stores_low.length ? facts.stores_low : "none",
+      next_base_step: facts.next_base_step ?? "none",
+    },
     questions: {
       goal: {
         type: "choice",
-        instructions: "A survivor builds up a base: tools, a thatch shelter, then a wood base, then stone, with stocked boxes. Which goal should it work on next?",
-        criteria: Object.fromEntries(options.map((o) => [o.key, `${o.why}.`])),
+        instructions: "Pick the goal whose condition fits the survivor's situation best.",
+        criteria: Object.fromEntries(options.map((o) => [o.key, o.when])),
       },
     },
   };
@@ -86,9 +116,9 @@ export function stuckMoment(want: string, why: string, others: number, s: Situat
         type: "choice",
         instructions: "The survivor's own goal is stuck. What should it do with the goal?",
         criteria: {
-          keep: "Keep it and try again later: the block will likely clear by itself (a wait, a level, a ban that expires).",
-          drop: "Drop it: it is not worth it now, and other goals can go on.",
-          ask: "Ask the player's mind (a slower, smarter model) to decide: the block needs judgment or a new plan.",
+          keep: "Keep it. Right when stuck_because is a level not reached yet, a wait, or a step that failed once and may work later.",
+          drop: "Drop it. Right when stuck_because says there is no known way to get something, nothing was found after searching, or what is left cannot be reached.",
+          ask: "Ask the survivor's mind, a slower model that can plan. Right when stuck_because says a box or station refused or failed.",
         },
       },
     },
