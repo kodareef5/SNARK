@@ -55,3 +55,10 @@ export function holding(count: (item: string) => number, role: keyof typeof ROLE
 export const NODES: Record<string, string[]> = {
   tree: ["wood", "thatch"], rock: ["stone", "flint"], metal_rock: ["ore", "stone"], rubble: ["stone"], bush: ["fiber", "berries", "berry"],
 };
+
+/** What burns in a forge or a fire, the first the character would spend. */
+export const FUELS = ["wood", "thatch"];
+/** What comes off animals, by a hunt. */
+export const GAME = ["hide", "meat", "raw_meat", "chitin", "keratin", "pelt"];
+/** What a rock gives only to a pick. */
+export const PICK_ONLY = ["flint", "ore", "metal", "obsidian"];

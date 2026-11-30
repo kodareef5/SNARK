@@ -141,9 +141,9 @@ export class Memory {
     return !f.bad || this.clock() - f.bad.at >= (BAD_MS[f.bad.why] ?? 10 * 60_000);
   }
 
-  /** Stores of ours (or of nobody the game names) and drops that hold an item, as last known, and how many. */
+  /** Stores and stations of ours (or of nobody the game names) and drops that hold an item, as last known, and how many. */
   holds(item: string): { fact: Fact; count: number }[] {
-    return this.facts.filter((f) => (f.kind === "drop" || (f.kind === "store" && f.own !== false)) && (f.items?.[item] ?? 0) > 0 && this.usable(f))
+    return this.facts.filter((f) => (f.kind === "drop" || ((f.kind === "store" || f.kind === "station") && f.own !== false)) && (f.items?.[item] ?? 0) > 0 && this.usable(f))
       .map((fact) => ({ fact, count: fact.items![item]! }));
   }
 
