@@ -49,6 +49,8 @@ function grayPack(): { pack: Pack; meshes: Map<string, SourceMesh> } {
 function sceneOf(w: TestWorld, reg: Registry = turnedRegistry()): { scene: Scene; cam: Camera; frame: () => FramePacket } {
   const scene = new Scene({ dims: w.dims, hf: w.hf, structs: w.structs }, reg, grayPack().pack);
   scene.assets.tier = { ...tierOf("lowpoly"), split: 0 };
+  // Every chunk laid out in its first frame, however long that takes on a busy machine: the budget is far.test.ts's.
+  scene.layOutMs = Infinity;
   const cam = new Camera();
   [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [128, 12, 150, Math.PI, -0.4];
   return { scene, cam, frame: () => scene.build(cam, null) };
@@ -245,6 +247,7 @@ function siege(): { structs: StructureStore; scene: Scene; cam: Camera; chunk: n
     layBase(structs, boxBase(reg, "stone", 64 * 3 + 0.5, 0, 64 * 3 + 0.5, 21, 1, 20000), 7, (kind) => reg.maxHp[kind]!);
   });
   [bench.cam.x, bench.cam.y, bench.cam.z, bench.cam.yaw] = [64 * 3 + 32, 4, 64 * 4 + 30, Math.PI];
+  bench.scene.layOutMs = Infinity;
   return { structs: held!, scene: bench.scene, cam: bench.cam, chunk: 3 * 8 + 3, reg: bench.reg };
 }
 
@@ -253,8 +256,6 @@ test("50 pieces of a 20,000-piece chunk crossing a stage send 20 bytes each, and
   const t = structs.chunks[chunk]!;
   expect(t.live).toBe(20000);
   const of = (p: FramePacket) => p.uploads.filter((u) => u.buffer === chunk);
-  // The first frame lays the chunk out; the next sends it whole.
-  expect(of(scene.build(cam, null)).length).toBe(0);
   expect(of(scene.build(cam, null)).map((u) => [u.data.length, u.bytes])).toEqual([[20000 * INSTANCE_BYTES, undefined]]);
   expect(of(scene.build(cam, null)).length).toBe(0);
   const batch = batchesOf(scene).get(chunk)!;
