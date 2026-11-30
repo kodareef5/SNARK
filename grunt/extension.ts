@@ -3,7 +3,8 @@
 // - The model is the Director. It sets goals and errands through seven game_ tools. It never sends controls.
 // - The worker (grunt/worker.ts) runs the survivor between model turns.
 // - The model is woken when: someone speaks to it, a Director goal is met or stuck, an errand ends, the survivor
-//   dies or reconnects, every goal is stuck, or 10 minutes have passed since the last wake (a review).
+//   dies or reconnects, or every goal is stuck. With no Director goal set, the worker's own goals wake it too.
+// - A review wakes it after 10 minutes of quiet (5 with no goal set). It lists gains, what is stuck, and goal ideas.
 // - Goals, memory and persona are saved per character in the state folder (GRUNT_STATE).
 
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -33,8 +34,8 @@ const DIRECTOR = readFileSync(new URL("./director.md", import.meta.url), "utf8")
 const BUILDER = readFileSync(new URL("./builder.md", import.meta.url), "utf8");
 /** No wake while the model has been quiet for less than this. */
 const IDLE_MS = 20_000;
-/** A review wakes the model when nothing else has for this long. */
-const REVIEW_MS = 600_000;
+/** A review wakes the model when nothing else has for this long. Shorter when it has set no goal. */
+const REVIEW_MS = 600_000, REVIEW_UNDIRECTED_MS = 300_000;
 
 /** Every skill and its parameters, one line each, for game_do's description. */
 const SKILL_LINES = Object.values(SKILLS).map((s) => `${s.name}(${Object.entries(s.params).map(([k, v]) => `${k}: ${v}`).join("; ")}): ${s.describe}`).join("\n");
@@ -99,8 +100,8 @@ export function shouldWake(r: Report, rt: Runtime): boolean {
     case "need": return false;
     // An errand of the Director's ended, or a reflex failed.
     case "task": return (d.by === "director" && d.skill !== "say") || (d.by === "arbiter" && d.status !== "done");
-    // A Director goal was met or is stuck. A self-chosen goal wakes only when every goal is stuck.
-    case "goal": return d.from === "director" || (d.event === "stuck" && !!rt.worker && rt.worker.list.every((c) => c.stuck));
+    // A Director goal was met or is stuck. With no Director goal, the worker's own goals wake it too, so it can choose.
+    case "goal": return d.from === "director" || (!!rt.worker && !rt.worker.directed) || (d.event === "stuck" && !!rt.worker && rt.worker.list.every((c) => c.stuck));
     default: return false;
   }
 }
@@ -368,16 +369,19 @@ export default function grunt(pi: PiExtensionAPI): void {
     if (ui?.setWidget && lines.join("\n") !== shown) (shown = lines.join("\n")), ui.setWidget("grunt", lines);
     // The review: one wake with goals, gains and what is stuck, when nothing else woke the model for 10 minutes.
     const now = Date.now();
-    if (thinking || !rt.belief.self?.alive || now - idleSince < IDLE_MS || now - lastWake < REVIEW_MS) return;
+    if (thinking || !rt.belief.self?.alive || now - idleSince < IDLE_MS || now - lastWake < (worker.directed ? REVIEW_MS : REVIEW_UNDIRECTED_MS)) return;
     const met = worker.gains.met.splice(0), stored = Object.entries(worker.gains.stocked).map(([i, n]) => `${n} ${i}`);
     worker.gains.stocked = {};
     const stuck = worker.list.filter((c) => c.stuck).map((c) => `${c.id} ${say(c.want)}: ${c.stuck!.why}`);
+    const ideas = worker.ideas(rt).map((i) => `- ${i.why}: game_goal {"set": ${JSON.stringify(i.goal)}}`);
     const review = [
-      "review: 10 minutes since your last turn.",
+      `review: ${Math.round((now - lastWake) / 60_000)} minutes since your last turn.`,
       ...lines.slice(0, 2),
       `met since the last review: ${met.join("; ") || "nothing"}`,
       `stored since the last review: ${stored.join(", ") || "nothing"}`,
       `stuck: ${stuck.join("; ") || "nothing"}`,
+      worker.directed ? "You have a goal set." : "You have no goal set. The worker is choosing by its rules.",
+      ...(ideas.length ? ["Ideas from the rules (you may pick one, or choose your own):", ...ideas] : []),
       "Keep the goals, or change them with game_goal. If nothing needs changing, end your turn.",
     ];
     wake({ kind: "review", t: rt.belief.now, text: review.join("\n"), data: { met, stuck: stuck.length } });

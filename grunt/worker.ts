@@ -336,6 +336,17 @@ export class Worker {
     rt.report({ kind: "goal", text: `stuck: ${say(c.want)}. ${why}`, data: { event: "stuck", goal: c.id, from: c.from, want: say(c.want), why } });
   }
 
+  /** Goal ideas for the Director from the rules judge, with a ready game_goal argument. Not in the list yet. */
+  ideas(rt: Runtime, n = 5): { why: string; goal: Want }[] {
+    const have = new Set(this.list.map((c) => keyOf(c.want)));
+    return candidates(this.view(rt)).filter((c) => !have.has(c.key)).slice(0, n).map((c) => ({ why: c.why, goal: c.want }));
+  }
+
+  /** True if the Director has a goal in the list. */
+  get directed(): boolean {
+    return this.list.some((c) => c.from === "director");
+  }
+
   // --- Status ---------------------------------------------------------------------------------------------------
 
   /** Status for game_look: goals, the body task, the side task, recent gains. */
@@ -347,6 +358,7 @@ export class Worker {
       body: this.body ? this.body.step.why : (rt.current ? `${rt.current.skill} (${rt.current.by === "arbiter" ? "reflex" : rt.current.by === "director" ? "errand" : rt.current.by})` : null),
       beside: this.side ? this.side.step.why : null,
       gains: { met: this.gains.met.slice(-6), stocked: this.gains.stocked },
+      ideas: this.ideas(rt).map((i) => `${i.why}: game_goal {"set": ${JSON.stringify(i.goal)}}`),
     };
   }
 

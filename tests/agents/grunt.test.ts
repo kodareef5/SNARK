@@ -112,7 +112,7 @@ test("parseWant accepts the six goal kinds and explains a bad one", () => {
   expect(() => parseWant({ kind: "tame" })).toThrow("Kinds: have, stock, built, know, cleared, at");
 });
 
-test("the model is woken for people, its own goals and errands, a death and a review; not for routine", () => {
+test("model wakes: people, its goals and errands, death, reviews, self goals when it set none; not routine", () => {
   const stuck = (all: boolean) => ({ belief: { self: { alive: true } }, worker: { list: [{ stuck: { why: "x" } }, ...(all ? [] : [{}])] } }) as unknown as Runtime;
   const rt = stuck(false);
   const wakes = (r: Omit<Report, "t" | "text">) => shouldWake({ t: 0, text: "", ...r }, rt);
@@ -126,8 +126,11 @@ test("the model is woken for people, its own goals and errands, a death and a re
   expect(wakes({ kind: "task", data: { by: "arbiter", status: "done" } })).toBe(false);
   expect(wakes({ kind: "danger", data: { handled: true } })).toBe(false);
   expect(wakes({ kind: "need", data: { need: "drink" } })).toBe(false);
-  expect(wakes({ kind: "goal", data: { from: "self", event: "met" } })).toBe(false);
-  expect(wakes({ kind: "goal", data: { from: "self", event: "stuck" } })).toBe(false);
+  // The worker's own goals wake the model only when it has set no goal of its own.
+  const directed = { ...rt, worker: { ...rt.worker, directed: true, list: [{}] } } as unknown as Runtime;
+  expect(shouldWake({ t: 0, text: "", kind: "goal", data: { from: "self", event: "met" } }, directed)).toBe(false);
+  expect(shouldWake({ t: 0, text: "", kind: "goal", data: { from: "self", event: "stuck" } }, directed)).toBe(false);
+  expect(wakes({ kind: "goal", data: { from: "self", event: "met" } })).toBe(true);
   // A self-chosen goal that is stuck wakes the model only when every goal is stuck.
   expect(shouldWake({ t: 0, text: "", kind: "goal", data: { from: "self", event: "stuck" } }, stuck(true))).toBe(true);
 });

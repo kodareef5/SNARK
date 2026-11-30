@@ -43,9 +43,9 @@ the [grunt protocol](protocol.md). Everything that decides is here.
 | Worker | Picks the next step. Keeps the body and the side lane busy. Bans steps that do not help. | `worker.ts` |
 | Judge | Picks a goal when none is set, by rule. The Director (the model in Pi) sets goals and errands on top. | `judge.ts`, `extension.ts` |
 
-A grunt plays with no model: the judge's rules pick goals and the worker does the steps. The model is woken only
-when someone talks to the survivor, a goal it set is met or stuck, an errand ends, the survivor dies, or ten minutes
-pass.
+A grunt plays with no model: the judge's rules pick goals and the worker does the steps. The model decides what
+matters. It is woken when someone talks to the survivor, a goal is met or stuck, an errand ends, the survivor dies,
+or a review is due. Reviews list gains, blocks and goal ideas.
 
 | Files | What they are |
 | --- | --- |
