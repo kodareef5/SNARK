@@ -12,7 +12,7 @@ import type { Ragdoll } from "../../shared/anim/ragdoll.ts";
 import { wireX, wireY } from "../../shared/anim/corpse.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { encodeCorpseCheckpoint, type CorpseMotion } from "../../shared/net/corpse.ts";
-import { B_HEAD, B_HIPS, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { B_FOOT_L, B_HAND_L, B_HEAD, B_HIPS, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { AnimState, CUE_DOWN } from "../../shared/anim/pose.ts";
 import { packLie, packReact, REACT_FALL, REACT_HIPS, REACT_RISE } from "../../shared/anim/reactions.ts";
 import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
@@ -40,6 +40,14 @@ function oneBone(characters: Characters, p: FramePacket, st: AnimState, tick: nu
 function head(p: FramePacket, first: number): number {
   const o = (first + B_HEAD) * BONE_FLOATS, b = p.bones, at = B_HEAD * 3;
   return b[o + 4]! * rest[at]! + b[o + 5]! * rest[at + 1]! + b[o + 6]! * rest[at + 2]! + b[o + 7]!;
+}
+
+/** The drawn joint in a full pose or in a shared pose carried by the body's own bone. */
+function joint(p: FramePacket, block: number, bone: number, own = -1): number[] {
+  const b = p.bones, o = (block + bone) * BONE_FLOATS, r = bone * 3, m = own * BONE_FLOATS;
+  const q = [0, 1, 2].map((row) => b[o + row * 4]! * rest[r]! + b[o + row * 4 + 1]! * rest[r + 1]! + b[o + row * 4 + 2]! * rest[r + 2]! + b[o + row * 4 + 3]!);
+  if (own < 0) return q;
+  return [0, 1, 2].map((row) => b[m + row * 4]! * q[0]! + b[m + row * 4 + 1]! * q[1]! + b[m + row * 4 + 2]! * q[2]! + b[m + row * 4 + 3]!);
 }
 
 test("on one bone a toppled survivor, or one whose fall has not come, is drawn lying", () => {
@@ -77,6 +85,34 @@ test("bodies toppled the same way share one lying pose on one bone each", () => 
   oneBone(characters, p, new AnimState(), 100, 14);
   // One lying pose and one standing pose, and a bone for each body.
   expect(p.boneCount).toBe(2 * HUMAN_BONES + 4);
+});
+
+test("a late watcher shares a rising body's brace and step with the full rig", () => {
+  const characters = new Characters(reg, pack, new Assets(reg, pack));
+  for (const up of [false, true]) {
+    const tick = up ? 120 : 112;
+    const states = [11, 73].map((direction) => {
+      const st = new AnimState();
+      st.react = packLie(REACT_RISE, 100, up, direction, 0);
+      return st;
+    });
+    characters.begin();
+    const full = new FramePacket();
+    for (const [i, st] of states.entries()) {
+      expect(characters.add(full, survivor, 0, 0, 0, 0, st, tick, null, 0, colors, 0, null, 0, 8 + i, false, false)).toBe(true);
+    }
+    characters.begin();
+    const short = new FramePacket();
+    let planned = 0;
+    for (const [i, st] of states.entries()) planned += 1 + characters.standInBones(survivor, null, 0, st, false, false, 0, null, 0, 10 + i, tick);
+    short.tier = { ...short.tier, bones: planned };
+    for (const [i, st] of states.entries()) oneBone(characters, short, st, tick, 10 + i);
+    expect([planned, short.boneCount, short.dropped]).toEqual([HUMAN_BONES + 2, planned, 0]);
+    for (const i of states.keys()) for (const bone of [B_HEAD, B_HIPS, B_HAND_L, B_FOOT_L]) {
+      const target = joint(full, i * HUMAN_BONES, bone), drawn = joint(short, 0, bone, HUMAN_BONES + i);
+      expect(Math.hypot(...drawn.map((v, axis) => v - target[axis]!))).toBeLessThan(.06);
+    }
+  }
 });
 
 test("laid falls short of bones share one lying pose, each where its ragdoll lies", () => {
@@ -121,12 +157,6 @@ test("laid falls short of bones share one lying pose, each where its ragdoll lie
   // Each lies with its hips on its ragdoll's and its head the way its ragdoll's lies: a shared pose's joints, carried by
   // the body's own bone.
   const b = p.bones;
-  /** Where joint `bone` of the shared pose at bone `block`, carried by the body bone at `own`, is in the world. */
-  const joint = (block: number, bone: number, own: number): number[] => {
-    const o = (block + bone) * BONE_FLOATS, r = bone * 3, m = own * BONE_FLOATS;
-    const q = [0, 1, 2].map((row) => b[o + row * 4]! * rest[r]! + b[o + row * 4 + 1]! * rest[r + 1]! + b[o + row * 4 + 2]! * rest[r + 2]! + b[o + row * 4 + 3]!);
-    return [0, 1, 2].map((row) => b[m + row * 4]! * q[0]! + b[m + row * 4 + 1]! * q[1]! + b[m + row * 4 + 2]! * q[2]! + b[m + row * 4 + 3]!);
-  };
   for (let k = 0; k < 5; k++) {
     const h = characters.humanFall(20 + k)!, s = h.solved, c = Math.cos(h.yaw), sn = Math.sin(h.yaw);
     const at = (bone: number): number[] => [remote.x[k]! + c * s.pos[bone * 3]! + sn * s.pos[bone * 3 + 2]!, remote.y[k]! + s.pos[bone * 3 + 1]!, remote.z[k]! - sn * s.pos[bone * 3]! + c * s.pos[bone * 3 + 2]!];
@@ -138,7 +168,7 @@ test("laid falls short of bones share one lying pose, each where its ragdoll lie
     }
     let best = Infinity, along = -1;
     for (const block of blocks) {
-      const dh = joint(block, B_HIPS, own[k]!), dd = joint(block, B_HEAD, own[k]!);
+      const dh = joint(p, block, B_HIPS, own[k]!), dd = joint(p, block, B_HEAD, own[k]!);
       const off = Math.hypot(dh[0]! - hips[0]!, dh[1]! - hips[1]!, dh[2]! - hips[2]!);
       if (off >= best) continue;
       best = off;

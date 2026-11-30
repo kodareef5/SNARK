@@ -20,13 +20,13 @@ import { createMountMotion, mountPose, type MountMotionRole } from "../../../sha
 import { occupantPose, poseSeated, seatBody, seatOrigin, type OccupantSeat } from "../../../shared/anim/occupant.ts";
 import { toward } from "../../../shared/anim/ik.ts";
 import { seatFit } from "../../../shared/anim/seat-fit.ts";
-import { JACK_HAUL, JACK_WIND, JACKED_OUT, reactAge, reactFrames, seatMoveOf, facingOf, LIE_STEPS, lyingOff, lyingStep, REACT_CREATURE_DOWN, REACT_DIRS, REACT_FALL, reactKind, stepShare } from "../../../shared/anim/reactions.ts";
+import { JACK_HAUL, JACK_WIND, JACKED_OUT, reactAge, reactFrames, seatMoveOf, facingOf, LIE_STEPS, LIE_STEP_COUNT, RISE_STEP_BASE, lyingStep, lyingStepTurn, REACT_CREATURE_DOWN, REACT_DIRS, REACT_FALL, reactKind, stepShare } from "../../../shared/anim/reactions.ts";
 import { fitSeatControls } from "../../../shared/anim/seat-controls.ts";
 import { vehicleRotation, type VehicleFrame } from "../../../shared/sim/vehicle-frame.ts";
 import { vehicleDoor } from "../../../shared/sim/vehicle-body.ts";
 import type { Seat } from "../../../shared/sim/seats.ts";
 import { isAircraft, isSkateboard, isBoatVehicle, isWheelVehicle, type VehicleDefinition } from "../../../shared/sim/vehicle.ts";
-import { quatAxis, quatMul, quatRotate } from "../../../shared/math/quat.ts";
+import { quatAxis, quatMul, quatNlerp, quatRotate } from "../../../shared/math/quat.ts";
 import { TAU } from "../../../shared/math/scalar.ts";
 import { B_FINGERS_R, B_HEAD, B_HIPS, B_NECK, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_CHEST, SOCKET_EYE, HUMAN, HUMAN_BONES, HUMAN_PLANT, SLOT_COUNT, SLOT_HEAD, SLOT_FEET, SLOT_HANDS, SLOT_LEGS, SLOT_NAMES, SLOT_TORSO } from "../../../shared/anim/human.ts";
 import { WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
@@ -1272,8 +1272,8 @@ export class Characters {
     return (up ? REACT_DIRS + REACT_DIRS / 2 : 0) * (LIE_STEPS + 1) + Math.round(Math.max(0, Math.min(1, down)) * LIE_STEPS);
   }
 
-  /** The instance rotates with the hips, then swings its head toward the ragdoll's head without stretching the body. */
-  private writeFallen(p: FramePacket, first: number, pose: Solved, h: HumanFall, x: number, y: number, z: number): void {
+  /** The hips and head follow the physical body until its shared get-up takes their weight. */
+  private writeFallen(p: FramePacket, first: number, pose: Solved, h: HumanFall, x: number, y: number, z: number, yaw: number): void {
     const src = pose.pos, dst = h.solved.pos, hips = B_HIPS * 3, head = B_HEAD * 3, q = B_HIPS * 4;
     const hip = this.hipTurn, turn = this.fallTurn, v = this.fallVector;
     hip[0] = -pose.rot[q]!; hip[1] = -pose.rot[q + 1]!; hip[2] = -pose.rot[q + 2]!; hip[3] = pose.rot[q + 3]!;
@@ -1286,29 +1286,32 @@ export class Characters {
     quatAxis(hip, 0, 0, 1, 0, h.yaw);
     quatRotate(hip, 0, dx, dy, dz, v, 0);
     quatMul(turn, 0, hip, 0, turn, 0);
-    writeRigid(p.bones, first * BONE_FLOATS, x + v[0]!, y + v[1]!, z + v[2]!, 0, 1, turn);
+    if (h.down) {
+      writeRigid(p.bones, first * BONE_FLOATS, x + v[0]!, y + v[1]!, z + v[2]!, 0, 1, turn);
+      return;
+    }
+    const share = h.risen * h.risen * (3 - 2 * h.risen);
+    const px = h.x - p.camX + v[0]!, py = h.y - p.camY + v[1]!, pz = h.z - p.camZ + v[2]!;
+    quatAxis(hip, 0, 0, 1, 0, yaw);
+    quatNlerp(turn, 0, turn, 0, hip, 0, share);
+    writeRigid(p.bones, first * BONE_FLOATS, px + (x - px) * share, py + (y - py) * share, pz + (z - pz) * share, 0, 1, turn);
   }
 
-  /**
-   * A step all the way down (reactions.ts lyingStep) as one of two shared poses, face up or down, so every body lying
-   * shares one of them: that pose's step, with how far to turn it for the way its head lies in `turnBy`. Lying, its hips
-   * are on its place, so it turns about them. Any other step is its own.
-   */
+  /** Toppled bodies lying flat share one pose per side and turn about their hips. */
   private sharedStep(step: number): number {
     this.turnBy = 0;
-    if (step < 0 || stepShare(step) < 1) return step;
+    if (step < 0 || step >= RISE_STEP_BASE || stepShare(step) < 1) return step;
     const at = Math.floor(step / (LIE_STEPS + 1)), up = at >= REACT_DIRS, w0 = up ? REACT_DIRS / 2 : 0;
     this.turnBy = (((at % REACT_DIRS) - w0) / REACT_DIRS) * 2 * Math.PI;
     return ((up ? REACT_DIRS : 0) + w0) * (LIE_STEPS + 1) + LIE_STEPS;
   }
   private turnBy = 0;
 
-  /**
-   * The pose a survivor of `kind` drawn as body set `set` stands in, in `stance`, going as `move` says (standMove), laid
-   * toward lying as `step` says (reactions.ts lyingStep).
-   */
-  private lyingStandIn(kind: number, set: number, step: number, move = STILL, stance = STANCE_STAND): StandIn {
-    const key = (((kind * 2 + set) * 4 + (stance & 3)) * MOVES + move) * (2 * REACT_DIRS * (LIE_STEPS + 1)) + step;
+  /** Bodies share the pose at this step, with their stance and travel as they recover. */
+  private lyingStandIn(kind: number, set: number, step: number, st: AnimState, physical: boolean): StandIn {
+    const down = physical || (step < RISE_STEP_BASE && stepShare(step) === 1);
+    const move = down ? STILL : standMove(st), stance = down ? STANCE_STAND : st.stance;
+    const key = (((kind * 2 + set) * 4 + (stance & 3)) * MOVES + move) * LIE_STEP_COUNT + step;
     let s = this.lyingStandIns.get(key);
     if (s) {
       this.lyingStandIns.delete(key);
@@ -1358,8 +1361,7 @@ export class Characters {
     const fall = k && !seated && !impaled ? this.dead.humans.of(id) : undefined;
     const step = this.sharedStep(fall?.down ? this.fallStep(fall) : k && !seated && !impaled ? lyingStep(st.react !== 0 || fall ? st.react : this.dead.humans.waiting(id, tick), tick) : -1);
     if (step >= 0) {
-      const all = fall?.down || stepShare(step) === 1;
-      const s = this.lyingStandIn(kind, set, step, all ? STILL : standMove(st), all ? STANCE_STAND : st.stance);
+      const s = this.lyingStandIn(kind, set, step, st, fall?.down === true);
       if (s.counted === this.frame || s.written === this.frame) return 0;
       s.counted = this.frame;
       return HUMAN_BONES;
@@ -2424,9 +2426,7 @@ export class Characters {
     const set = k.sets[at]!;
     const foot = rider?.profile && (rider.targets[0]! & RIDER_SOLES) !== 0 ? this.partOf(set, gear, gearAt, SLOT_FEET) : -1;
     const hand = rider?.profile && (rider.targets[0]! & RIDER_GRIPS) !== 0 ? this.partOf(set, gear, gearAt, SLOT_HANDS) : -1;
-    // A body all the way down, or a ragdoll's, lies alike whatever it was doing; one getting up goes as it does now.
-    const all = onOne !== null || stepShare(lying) === 1;
-    const standing = !rigid ? null : lying >= 0 ? this.lyingStandIn(kind, at, lying, all ? STILL : standMove(st), all ? STANCE_STAND : st.stance) : this.standIn(kind, at, st, seat !== null, tick, impaled, rider, foot, hand);
+    const standing = !rigid ? null : lying >= 0 ? this.lyingStandIn(kind, at, lying, st, onOne !== null) : this.standIn(kind, at, st, seat !== null, tick, impaled, rider, foot, hand);
     const stand = standing ? this.standInAt(p, standing) : -1;
     // A modelled body without a look gets the plain one, so its regions have colours.
     let view: Uint8Array | null = k.sets.length > 1 ? PLAIN : null;
@@ -2456,10 +2456,11 @@ export class Characters {
       if (seat) {
         writeRigid(p.bones, first * BONE_FLOATS, 0, 0, 0, 0, 1);
         inFrame(p.bones, first * BONE_FLOATS, 1, seat, seatAt, x, y, z);
-      } else if (onOne) this.writeFallen(p, first, standing!.solved, onOne, x, y, z);
-      // Down by its reaction, its shared pose lies the nearest sixteenth its head does; it is turned the rest of its way,
-      // and to the facing it lies against, as far as it lies.
-      else writeRigid(p.bones, first * BONE_FLOATS, x, y, z, lying >= 0 ? yaw + turnBy + lyingOff(st.react, st.facing) * stepShare(lying) : yaw, 1);
+      } else {
+        const poseYaw = lying >= 0 ? yaw + turnBy + lyingStepTurn(st.react, st.facing, lying) : yaw;
+        if (fallen && lying >= 0) this.writeFallen(p, first, standing!.solved, fallen, x, y, z, poseYaw);
+        else writeRigid(p.bones, first * BONE_FLOATS, x, y, z, poseYaw, 1);
+      }
     } else {
       // A laid fall lies posed as its ragdoll stepped to the tick it has reached, about where its body is now: as the
       // server judges a shot at it (server/combat.ts).

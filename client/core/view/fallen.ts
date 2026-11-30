@@ -145,14 +145,14 @@ export class FallenView implements FramePart {
     const heldWord = s.survivorReact, length = reactFrames(heldWord);
     const caught = seatMoveOf(heldWord) === JACK_HELD && (!length || reactAge(heldWord, s.renderClock) > .44 * (length - 1));
     ch.doorFallActor = !third && this.thrownFromDoor ? f.body.id : !third && caught ? f.body.cockpitActor ?? -1 : -1;
-    // Where the camera would be standing, which a knock starts from and getting up goes back to; toppled or getting up,
-    // where the body's reaction has its eye, toward the standing eye as it stands.
+    // The eye follows the brace closely and eases back to its walking height as the body straightens.
     let nx = f.bx, ny = f.by + f.eye, nz = f.bz;
     const lies = alive ? this.reacted(f, third) : 0;
     if (lies > 0) {
-      nx += (this.posed[0]! - nx) * lies;
-      ny += (this.posed[1]! - ny) * lies;
-      nz += (this.posed[2]! - nz) * lies;
+      const followPose = lies * (2 - lies);
+      nx += (this.posed[0]! - nx) * followPose;
+      ny += (this.posed[1]! - ny) * followPose;
+      nz += (this.posed[2]! - nz) * followPose;
     }
     let tx = nx, ty = ny, tz = nz, held = false, latch = 0, seated = 0;
     const from = door ? jackSettleFrom(s.own.react) : -1;

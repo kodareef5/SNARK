@@ -6,8 +6,10 @@
 
 import { clamp, detAtan2, detCos, detSin, TAU } from "../math/scalar.ts";
 import { REACT_FRAMES, reactClass } from "../sim/react.ts";
+import { STANCE_STAND } from "../sim/stance.ts";
 import { blendPose, Pose } from "./clip.ts";
 import { B_HEAD, B_HIPS, B_UPPER_ARM_L, B_UPPER_ARM_R, HUMAN, HUMAN_BONES, HUMAN_RAGDOLL } from "./human.ts";
+import { getUpPose } from "./get-up.ts";
 import { jackPose, WIND } from "./jack-poses.ts";
 
 // A topple or rise uses 3 bits for kind, 8 for its start, 8 for its lying pose, 7 for facing and 6 for signed half turns.
@@ -294,6 +296,7 @@ export function reactCurve(word: number): Float64Array | null {
 
 const turn = new Float64Array(4);
 const releasePose = new Pose(HUMAN_BONES);
+const risingPose = new Pose(HUMAN_BONES);
 
 /**
  * Lays the reaction `word` over `pose` at `tick`: each turned body's bone turned further by the curve, between its frames
@@ -301,7 +304,7 @@ const releasePose = new Pose(HUMAN_BONES);
  * `twist` is how far the body's hips turn toward where it travels when it stands, radians (shared/anim/pose.ts humanPose),
  * and `facing` the share of a turn it faces now, or NaN.
  */
-export function react(pose: Pose, word: number, tick: number, twist = 0, facing = Number.NaN): void {
+export function react(pose: Pose, word: number, tick: number, twist = 0, facing = Number.NaN, stance = STANCE_STAND): void {
   if (word === 0) return;
   const age = reactAge(word, tick), frames = reactFrames(word);
   if (!(age >= 0) || age >= frames) return;
@@ -314,7 +317,13 @@ export function react(pose: Pose, word: number, tick: number, twist = 0, facing 
     blendPose(pose, pose, releasePose, smooth(phase / .15) * (1 - smooth(age / 12)));
   }
   if (kind === REACT_FALL || kind === REACT_RISE) {
-    const k = kind === REACT_FALL ? toppleShare(age) : riseShare(age);
+    const phase = getUpPhase(kind, age);
+    if (phase >= 0) {
+      rise(pose, lieUp(word), phase, stance);
+      turnAbout(pose, riseYaw(word, facing) * turnShare(phase));
+      return;
+    }
+    const k = toppleShare(age);
     if (k <= 0) return;
     lieTurn(lieUp(word), lieWay(word) / LIE_WAYS, reactDir(word) / REACT_DIRS);
     lie(pose, k, twist);
@@ -372,12 +381,28 @@ const toward = new Float64Array(4);
 
 /** How far down a topple has a body `age` ticks in: 0 standing, 1 lying. */
 function toppleShare(age: number): number {
-  return age < TOPPLE ? smooth(age / TOPPLE) : age < RISE ? 1 : 1 - smooth((age - RISE) / (REACT_FRAMES[REACT_FALL]! - RISE));
+  return smooth(age / TOPPLE);
 }
 
-/** How far down a body getting up from a ragdoll's fall still is `age` ticks in: 1 lying, 0 standing. */
-function riseShare(age: number): number {
-  return 1 - smooth(age / REACT_FRAMES[REACT_RISE]!);
+// A physical fall and a topple take the same steps on different clocks.
+function getUpPhase(kind: number, age: number): number {
+  if (kind === REACT_RISE) return age / REACT_FRAMES[REACT_RISE]!;
+  return age < RISE ? -1 : (age - RISE) / (REACT_FRAMES[REACT_FALL]! - RISE);
+}
+
+function turnShare(phase: number): number {
+  return 1 - smooth((phase - .4) / .6);
+}
+
+function riseYaw(word: number, facing: number): number {
+  const sides = reactDir(word) - (lieUp(word) ? REACT_DIRS / 2 : 0);
+  const way = sides > REACT_DIRS / 2 ? sides - REACT_DIRS : sides;
+  return way * TAU / REACT_DIRS + lyingOff(word, facing);
+}
+
+function rise(pose: Pose, up: boolean, phase: number, stance: number): void {
+  const weight = getUpPose(risingPose, up, phase, stance);
+  blendPose(pose, pose, risingPose, weight);
 }
 
 /** An age at which a topple lies all the way down. */
@@ -389,7 +414,8 @@ export function lyingShare(word: number, tick: number): number {
   if (kind !== REACT_FALL && kind !== REACT_RISE) return 0;
   const age = reactAge(word, tick);
   if (!(age >= 0) || !(age < reactFrames(word))) return 0;
-  return kind === REACT_FALL ? toppleShare(age) : riseShare(age);
+  const phase = getUpPhase(kind, age);
+  return phase >= 0 ? 1 - smooth(phase) : toppleShare(age);
 }
 
 /**
@@ -400,28 +426,52 @@ export function toppleUp(d: number): boolean {
   return d >= 5 && d <= 11;
 }
 
-/**
- * How a body down by reaction `word` lies at `tick`, as the one-bone pose it may be drawn in (shared by every body that
- * lies so): face up (1) or down (0), times REACT_DIRS, plus the way its head lies, times LIE_STEPS + 1, plus how far
- * down it is in LIE_STEPS steps. -1 for a body standing, or near enough.
- */
+/** A shared far pose for a body falling, lying or getting up, or -1 once it stands. */
 export function lyingStep(word: number, tick: number): number {
   const kind = reactKind(word);
   if (kind !== REACT_FALL && kind !== REACT_RISE) return -1;
-  const age = reactAge(word, tick), k = kind === REACT_FALL ? toppleShare(age) : riseShare(age), step = Math.round(k * LIE_STEPS);
-  if (!(age < reactFrames(word)) || step <= 0) return -1;
-  return ((lieUp(word) ? 1 : 0) * REACT_DIRS + reactDir(word)) * (LIE_STEPS + 1) + step;
+  const age = reactAge(word, tick);
+  if (age >= reactFrames(word)) return -1;
+  const up = lieUp(word);
+  const phase = getUpPhase(kind, age);
+  if (phase >= 0) {
+    const frame = Math.round(phase * RISE_STEPS);
+    return RISE_STEP_BASE + (up ? RISE_STEPS + 1 : 0) + frame;
+  }
+  const at = (up ? REACT_DIRS : 0) + reactDir(word);
+  const step = Math.round(toppleShare(age) * LIE_STEPS);
+  return step > 0 ? at * (LIE_STEPS + 1) + step : -1;
 }
-/** Steps between standing and lying that bodies drawn on one bone are shown in. */
-export const LIE_STEPS = 12;
 
-/** How far down `step` (lyingStep) lays a body: 1 lying, 0 standing. */
+/** A physical fall shares heights, and a get-up shares animation frames. */
+export const LIE_STEPS = 12;
+const RISE_STEPS = REACT_FRAMES[REACT_RISE]!;
+export const RISE_STEP_BASE = 2 * REACT_DIRS * (LIE_STEPS + 1);
+export const LIE_STEP_COUNT = RISE_STEP_BASE + 2 * (RISE_STEPS + 1);
+
+function stepPhase(step: number): number {
+  return ((step - RISE_STEP_BASE) % (RISE_STEPS + 1)) / RISE_STEPS;
+}
+
+/** How far down the shared pose lies. */
 export function stepShare(step: number): number {
+  if (step >= RISE_STEP_BASE) return 1 - smooth(stepPhase(step));
   return (step % (LIE_STEPS + 1)) / LIE_STEPS;
 }
 
-/** Lays standing pose `pose`, whose hips turn `twist` toward its travel standing, toward lying as `lyingStep` says. */
-export function lieStep(pose: Pose, step: number, twist = 0): void {
+/** A braced hand keeps its patch of ground as the player turns. The feet take over the turn on release. */
+export function lyingStepTurn(word: number, facing: number, step: number): number {
+  if (step >= RISE_STEP_BASE) return riseYaw(word, facing) * turnShare(stepPhase(step));
+  return lyingOff(word, facing) * stepShare(step);
+}
+
+/** Lying poses share a heading bucket. Get-ups share the entire pose and take their yaw from the instance. */
+export function lieStep(pose: Pose, step: number, twist = 0, stance = STANCE_STAND): void {
+  if (step >= RISE_STEP_BASE) {
+    const up = step >= RISE_STEP_BASE + RISE_STEPS + 1;
+    rise(pose, up, stepPhase(step), stance);
+    return;
+  }
   const at = Math.floor(step / (LIE_STEPS + 1));
   lieTurn(at >= REACT_DIRS, (at % REACT_DIRS) / REACT_DIRS);
   lie(pose, stepShare(step), twist);
