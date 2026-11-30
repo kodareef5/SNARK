@@ -15,6 +15,9 @@ import { BTN_MOD, BTN_PRONE } from "../../shared/sim/character.ts";
 import type { OpticFacet } from "../../shared/content/defs.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
 import { Harness } from "../fixtures/net.ts";
+import { takeInHand } from "../fixtures/gather.ts";
+import { SPORT_OVERARM } from "../../shared/sim/sport-profile.ts";
+import { ACT_DRAW, ACT_NONE } from "../../shared/sim/weapon.ts";
 
 const pack = parsePack(corePackBytes());
 
@@ -235,4 +238,36 @@ test("the controls guide shows a row's words for its key", () => {
 test("The Menus guide shows the field, diagnostics and action shortcuts", () => {
   expect(["F2", "F3", "F4"].map(code => keyBinding(code, 5)?.title))
     .toEqual(["Field menus", "Diagnostics", "Action menus"]);
+});
+
+test("a mouse tap and a pad grip press survive between simulation ticks", () => {
+  const h = new Harness({}, 1, 60, { clips: pack.clips, rigs: pack.header.rigs });
+  const reg = h.reg, item = reg.index.get("core:basketball")!;
+  try {
+    const session = h.join("receiver", {}, { manual: true }), app = new App(session, reg, pack);
+    const run = (ms: number) => h.run(ms, now => { app.frame(now,800,450); });
+    run(500);
+    const c = h.client(session)!, rec = h.host.records.byPid.get(c.pid)!;
+    h.host.items.mint(rec,item,1);
+    run(200);
+    takeInHand(h,session,item);
+    run(800);
+    const inv = h.host.items.inv(rec);
+    expect(session.own.held).toBe(item);
+    app.key("KeyR",true,false,1);
+    app.key("KeyR",false,false,1);
+    run(180);
+    expect(session.own.sportGrip).toBe(SPORT_OVERARM+1);
+    app.mouseButton(0,true);
+    run(130);
+    expect(session.own.act).toBe(ACT_DRAW);
+    app.blur();
+    run(400);
+    expect([inv.total(item),session.own.act]).toEqual([1,ACT_NONE]);
+    app.mouseButton(0,true);
+    app.mouseButton(0,false);
+    run(650);
+    expect(inv.total(item)).toBe(0);
+    expect([...h.host.records.byPid.values()].filter(r => r.kind === reg.sportProp[item]).length).toBe(1);
+  } finally { h.host.shutdown(); }
 });

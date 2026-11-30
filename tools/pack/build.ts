@@ -20,6 +20,7 @@ import { REGION_BASE, WATER_COLOR, defaultPalette } from "../../shared/pack/pale
 import { SOURCE, filesUnder, readPacks, type SourceArt } from "../art/source.ts";
 import { importGlb } from "./glb.ts";
 import { mannequinMeshes } from "./mannequin.ts";
+import { sportsMeshes } from "./sports.ts";
 import { ballMeshes } from "./balls.ts";
 import { airSupportMeshes } from "./air-support.ts";
 import { supplyMeshes } from "./supply.ts";
@@ -240,7 +241,7 @@ export function coreTurretMeshes(source = SOURCE): SourceMesh[] {
 
 /** `landmarks` are the rows of landmark far meshes among `extra` (tools/pack/far.ts). */
 export function buildCorePack(extra: SourceMesh[] = [], landmarks: readonly LandmarkFarRow[] = [], flatMeshes?: ReadonlySet<string>): Uint8Array {
-  const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...supplyMeshes(), ...airSupportMeshes(), ...blockoutMeshes(), ...fireMeshes(), ...splashMeshes(), ...slotMeshes(), ...mapEventMeshes(), ...fieldMeshes(), ...coreTurretMeshes(), ...teleporterMeshes()];
+  const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...sportsMeshes(), ...supplyMeshes(), ...airSupportMeshes(), ...blockoutMeshes(), ...fireMeshes(), ...splashMeshes(), ...slotMeshes(), ...mapEventMeshes(), ...fieldMeshes(), ...coreTurretMeshes(), ...teleporterMeshes()];
   const art = coreArt();
   const rigs = new Map(art.rigs.map((rig) => [rig.id, rig]));
   const available = new Set([...made, ...art.meshes, ...extra].map((m) => m.id));

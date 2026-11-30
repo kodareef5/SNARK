@@ -95,7 +95,7 @@ export class Containers {
   /** A built container asks keepsBuilt. A creature that is awake asks canOpen. Anything else lying open is anyone's. */
   private allowed(c: Client, box: EntityRecord): boolean {
     // A tame kept in a soul ball has no body, and is not a thing lying open; nor is an animal of a Cast story.
-    if (box.stored !== 0 || castBeast(box)) return false;
+    if (box.stored !== 0 || castBeast(box) || this.ctx.world.reg.sportItem[box.kind] !== 0) return false;
     if (box.at >= 0) return this.keepsBuilt?.(c, box.at) ?? true;
     const e = this.ctx.records.entOf.get(box.pid);
     if (e !== undefined && this.isBoat(e)) return this.keepsBoatCargo?.(c, e) ?? false;
@@ -215,6 +215,7 @@ export class Containers {
       return;
     }
     const hit = this.target(c, REACH);
+    if (hit >= 0 && this.ctx.world.reg.sportItem[ents.kind[hit]!] !== 0) return;
     if (this.onTalk) {
       const code = this.onTalk(c, hit);
       if (code > 0) this.ctx.game.notify(c, code);

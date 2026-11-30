@@ -1014,7 +1014,7 @@ function gettingUp(a: CreatureAnim, st: AnimState, tick: number, out: Pose): voi
  * Returns the zone a ray hits, or 0. The creature stands at (bx, by, bz) facing `yaw` (1/65536 turns). The ray starts at
  * (ox, oy, oz) and runs along the unit direction (dx, dy, dz) no farther than `maxT`. `zoneHit` holds the bone and the distance.
  */
-export function rayCreature(a: CreatureAnim, st: AnimState, tick: number, bx: number, by: number, bz: number, yaw: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, padding = 0, world?: CollisionWorld, size = 1, fallen: Solved | null = null): number {
+export function rayCreature(a: CreatureAnim, st: AnimState, tick: number, bx: number, by: number, bz: number, yaw: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, padding = 0, world?: CollisionWorld, size = 1, fallen: Solved | null = null, normal?: Float64Array): number {
   const rig = a.rig;
   // Most rays miss the bounding sphere, so test that first.
   const cx = bx - ox;
@@ -1035,7 +1035,14 @@ export function rayCreature(a: CreatureAnim, st: AnimState, tick: number, bx: nu
   const c = detCos(r);
   const rx = ox - bx;
   const rz = oz - bz;
-  return rayZones(rig, fallen ?? rig.solved, c * rx - s * rz, oy - by, s * rx + c * rz, c * dx - s * dz, dy, s * dx + c * dz, maxT, padding);
+  const zone = rayZones(rig, fallen ?? rig.solved, c * rx - s * rz, oy - by, s * rx + c * rz, c * dx - s * dz, dy, s * dx + c * dz,
+    maxT, padding, normal ? "capsules" : "skin", normal);
+  if (normal && zone) {
+    const nx = normal[0]!, nz = normal[2]!;
+    normal[0] = c * nx + s * nz;
+    normal[2] = -s * nx + c * nz;
+  }
+  return zone;
 }
 
 /** Authored pose, slope-aware stride rate and spatial support shared by drawing, seats and authoritative contacts. */

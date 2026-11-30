@@ -168,6 +168,8 @@ export class GameApp {
   private swapsHeard = false;
   /** The aim and any sight raised: a scope, the spyglass, a helmet's visor (sight.ts). What the keys' rows and the tests read of it is forwarded. */
   readonly sight = new Sight();
+  private sportPreview: FramePart | null = null;
+  private sportLoading = false;
   /** A launched drone's camera feed while it is flown (air-feed.ts). */
   readonly feed = new AirFeed();
   /** The map events told, read once their code has come (mapevent/part.ts). */
@@ -262,6 +264,7 @@ export class GameApp {
     cancelPrimary: () => {
       if (this.earlySource === 2) this.earlyTap = 0;
       this.builder?.cancel();
+      this.cancelSportInput();
       this.controls.mouseButton(0, false, 2);
     },
     key: (code, down) => { this.key(code, down, false, 2); }, mouse: (button, down) => this.mouseButton(button, down, 2),
@@ -396,6 +399,9 @@ export class GameApp {
   copyText: (text: string) => void = () => {};
   /** A press of the first button while the editor's code was still coming: 1 pressed, 2 pressed and let go. */
   private earlyTap = 0;
+  private sportPress = false;
+  private sportCancel = false;
+  private sportCycle = false;
   private earlySource = 0;
 
   /**
@@ -537,6 +543,7 @@ export class GameApp {
   /** Returns true if the page should not also act on the key. The rows of keys.ts say what each key does, first row first. */
   key(code: string, down: boolean, repeat = false, source = 0): boolean {
     if (down && !repeat) this.ui.inputDevice = source;
+    if (down && !repeat && code === "KeyR" && this.ui.playingField && this.reg.sportBall[this.session.own.held]) this.sportCycle = true;
     return pressKey(KEY_ROWS, this, code, down, repeat, source);
   }
 
@@ -588,6 +595,7 @@ export class GameApp {
       this.session.command(CMD_CARRY, (w) => w.u8(CARRY_THROW));
       return;
     }
+    if (button === 0 && down && this.reg.sportBall[this.session.own.held]) this.sportPress = true;
     this.controls.mouseButton(button, down, source, source === 2 && button === 0 && this.touch.pendingPrimary);
   }
 
@@ -640,7 +648,13 @@ export class GameApp {
     return this.sight.zoomBy(notches, alt);
   }
 
+  private cancelSportInput(): void {
+    if ((this.sportPress || this.session.own.sportGrip) && this.reg.sportBall[this.session.own.held]) this.sportCancel = true;
+    this.sportPress = this.sportCycle = false;
+  }
+
   blur(): void {
+    this.cancelSportInput();
     if (this.touch.primary) this.touchTarget.cancelPrimary?.();
     this.controls.release();
     this.ui.cancelPresses();
@@ -1004,12 +1018,17 @@ export class GameApp {
     if (!session.airCamera.id) this.director.cockpitNow(f);
     const updating = this.timer ? this.timer.now() : 0;
     const previousTick = session.simTick;
+    const sport = this.reg.sportBall[session.own.held];
+    const pulse = sport ? (this.sportCancel ? BTN_MELEE : (this.sportPress ? BTN_PRIMARY : 0) | (this.sportCycle ? BTN_RELOAD : 0)) : 0;
     if (f.steer) {
-      const buttons = this.sight.buttons(this.holding >= 0 ? c.buttons & ~HANDS_FULL : c.buttons);
-      const once = this.touch.pendingPrimary ? c.touchOnly & BTN_PRIMARY : 0;
+      const buttons = pulse | this.sight.buttons(this.holding >= 0 ? c.buttons & ~HANDS_FULL : c.buttons);
+      const once = (this.touch.pendingPrimary ? c.touchOnly & BTN_PRIMARY : 0) | (pulse & ~c.buttons);
       session.update(nowMs, c.moveX, c.moveZ, c.yaw, c.pitch, buttons, once);
-    } else session.update(nowMs, 0, 0, c.yaw, c.pitch, 0);
-    if (session.simTick !== previousTick) this.touch.sampled(this.touchTarget);
+    } else session.update(nowMs, 0, 0, c.yaw, c.pitch, sport ? BTN_MELEE : 0);
+    if (session.simTick !== previousTick) {
+      this.sportPress = this.sportCancel = this.sportCycle = false;
+      this.touch.sampled(this.touchTarget);
+    }
     this.lap(this.spans.update, updating);
     // Once a tick has stepped with its jump held, a flyer not in the air came down or would not go up.
     if (flyer && c.wing && session.simTick > this.wingFrom && session.own.mode !== MODE_FLYER) c.land();
@@ -1276,6 +1295,12 @@ export class GameApp {
     const ghost = f.scene.ghost, marks = f.scene.predicted;
     ghost.kind = 0;
     marks.clear();
+    if (this.sportPreview) this.sportPreview.step(f);
+    else if (f.reg.sportBall[session.own.held] && !this.sportLoading) {
+      this.sportLoading = true;
+      void import("./sport-preview.ts").then(({ SportPreview }) => { this.sportPreview = new SportPreview(); }, () => {})
+        .finally(() => { this.sportLoading = false; });
+    }
     const v = this.vehiclePlacement;
     if (!this.builder) this.wantEditor(session);
     const b = this.builder, h = this.hammer;

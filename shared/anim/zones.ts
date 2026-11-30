@@ -28,7 +28,7 @@ export function humanHitPose(anim: HumanAnim, st: AnimState, tick: number, x: nu
  * Returns the zone a ray hits, or 0. The body stands at (bx, by, bz) facing `yaw` (1/65536 turns). The ray starts at
  * (ox, oy, oz) and runs along the unit direction (dx, dy, dz) no farther than `maxT`. `zoneHit` holds the bone and the distance.
  */
-export function rayBody(anim: HumanAnim, st: AnimState, tick: number, bx: number, by: number, bz: number, yaw: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, padding = 0, impaled = false, lying: Solved | null = null, rising: FallenPose | null = null): number {
+export function rayBody(anim: HumanAnim, st: AnimState, tick: number, bx: number, by: number, bz: number, yaw: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, padding = 0, impaled = false, lying: Solved | null = null, rising: FallenPose | null = null, normal?: Float64Array): number {
   // Most rays miss the bounding sphere, so test that first.
   const cx = bx - ox;
   const cy = by + BODY_REACH_Y - oy;
@@ -56,7 +56,14 @@ export function rayBody(anim: HumanAnim, st: AnimState, tick: number, bx: number
   const c = detCos(a);
   const rx = ox - bx;
   const rz = oz - bz;
-  return rayZones(HUMAN, solved, c * rx - s * rz, oy - by, s * rx + c * rz, c * dx - s * dz, dy, s * dx + c * dz, maxT, padding);
+  const zone = rayZones(HUMAN, solved, c * rx - s * rz, oy - by, s * rx + c * rz, c * dx - s * dz, dy, s * dx + c * dz,
+    maxT, padding, normal ? "capsules" : "skin", normal);
+  if (normal && zone) {
+    const nx = normal[0]!, nz = normal[2]!;
+    normal[0] = c * nx + s * nz;
+    normal[2] = -s * nx + c * nz;
+  }
+  return zone;
 }
 
 /** A bone without a capsule takes the zone of its nearest ancestor that has one. */

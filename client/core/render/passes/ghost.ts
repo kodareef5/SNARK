@@ -8,7 +8,8 @@ import { STRUCT_UNITS } from "../../../../shared/coords.ts";
 import { poseOf, type LatticePose } from "../../../../shared/world/lattice/frames.ts";
 import { CLS_EDGE, CLS_SQUARE, CLS_TRIANGLE, CLS_VERTEX } from "../../../../shared/world/lattice/module.ts";
 import type { StructureStore } from "../../../../shared/world/structures.ts";
-import { DRAW_BLEND, DRAW_PIECE, MAX_HOLOGRAMS, MAX_PREDICTED, TRANSIENT_BUFFER } from "../packet.ts";
+import { SIZE_UNITS } from "../../../../shared/world/nodes.ts";
+import { DRAW_BLEND, DRAW_PIECE, DRAW_SIZED, MAX_HOLOGRAMS, MAX_PREDICTED, TRANSIENT_BUFFER } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 import { FrameTable, PIECE_FRAMED, pieceWord, plainYaw, writePiece } from "../piece-fit.ts";
 import type { PieceLooks } from "../piece-state.ts";
@@ -61,6 +62,8 @@ export class Ghost implements Pass {
   readonly marks: Mark[] = Array.from({ length: MARKS_MOST }, () => ({ kind: 0, mesh: 0, x: 0, y: 0, z: 0, yaw: 0, tw: 0, color: 0, fade: 0 }));
   marked = 0;
   /** The slot meshes by class, -1 where the pack has none. */
+  private readonly arcDot: number;
+  private readonly arcEnd: number;
   private readonly slotMesh: number[] = [];
   /** The marks in the order they are drawn, and what orders them: those alike together. */
   private readonly order = new Uint16Array(MARKS_MOST);
@@ -75,6 +78,8 @@ export class Ghost implements Pass {
 
   /** Each kind supplies its placement mesh and its palette colour. */
   constructor(assets: Assets, meshOfKind: Uint16Array, colorOfKind: Uint8Array) {
+    this.arcDot = assets.table.find("core:throw_dot");
+    this.arcEnd = assets.table.find("core:throw_contact");
     this.meshOfKind = meshOfKind;
     this.colorOfKind = colorOfKind;
     this.radius = assets.table.radius;
@@ -110,6 +115,11 @@ export class Ghost implements Pass {
   slot(cls: number, x: number, y: number, z: number, yaw: number, color: number, fade = 0, tw = 0): void {
     const mesh = this.slotMesh[cls] ?? -1;
     if (mesh >= 0) this.mark(0, mesh, x, y, z, yaw, tw, color, fade);
+  }
+
+  arcPoint(x: number, y: number, z: number, end: boolean, color: number, fade: number): void {
+    const mesh = end ? this.arcEnd : this.arcDot;
+    if (mesh >= 0) this.mark(0, mesh, x, y, z, 0, 0, color, fade);
   }
 
   private mark(kind: number, mesh: number, x: number, y: number, z: number, yaw: number, tw: number, color: number, fade: number): void {
@@ -167,6 +177,7 @@ export class Ghost implements Pass {
       const like = this.sortKey(order[i]!);
       const mesh = m.kind !== 0 ? this.meshOfKind[m.kind]! : m.mesh;
       const framed = m.kind !== 0 && this.looks !== null && this.looks.flag[mesh] !== 0;
+      const arc = mesh === this.arcDot || mesh === this.arcEnd;
       const first = p.transientCount;
       const r = this.radius[mesh]!;
       let n = 0;
@@ -176,18 +187,21 @@ export class Ghost implements Pass {
         const q = this.marks[order[i]!]!;
         const x = q.x - cam.x, y = q.y - cam.y, z = q.z - cam.z;
         f.transient.set(first + n, x, y, z, q.yaw, q.color);
+        const depth = cam.depth(x, y, z);
+        const scale = arc ? Math.min(255 / SIZE_UNITS, Math.max(1, depth / 5)) : 1;
+        if (arc) f.transient.size(first + n, Math.round(scale * SIZE_UNITS));
         if (framed) {
           const at = this.frames.add(q.yaw);
           writePiece(p.transient, first + n, at < 0 ? plainYaw(q.yaw, q.tw) : pieceWord(at, q.yaw, q.tw), this.looks!.made[q.kind]!, at < 0 ? 0 : PIECE_FRAMED, this.looks!.fit[q.kind]!);
         }
         p.transientIds[first + n] = 0;
-        from = Math.min(from, cam.depth(x, y, z) - r);
-        to = Math.max(to, cam.depth(x, y, z) + r);
+        from = Math.min(from, depth - r * scale);
+        to = Math.max(to, depth + r * scale);
       }
       f.assets.want(mesh, 0, Math.max(0, from));
       put.tint = m.color + 1;
       put.fade = m.fade;
-      put.draw(mesh, 0, TRANSIENT_BUFFER, first, n, 0, 0, 0, framed ? DRAW_BLEND | DRAW_PIECE : DRAW_BLEND, cam.passesOf(from, to));
+      put.draw(mesh, 0, TRANSIENT_BUFFER, first, n, 0, 0, 0, DRAW_BLEND | (framed ? DRAW_PIECE : arc ? DRAW_SIZED : 0), cam.passesOf(from, to));
       put.tint = put.fade = 0;
       p.transientCount = first + n;
     }

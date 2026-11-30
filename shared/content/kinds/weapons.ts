@@ -206,7 +206,7 @@ export function weaponFaults(d: ItemDef, { errors, positive }: Checking): void {
     // A thrown weapon with an ammo facet of its own flies and hits with that facet's damage, which may be none (the bola);
     // one that bursts into a cloud may do no harm of its own (smoke, poison: W5).
     // A soul ball is thrown, and harms nothing (ItemDef.ball).
-    if ((w.kind === "melee" || (w.kind === "thrown" && !d.ammo && !w.cloud && !d.ball)) && !(w.damage! > 0 && w.type)) errors.push(`${d.id}: a ${w.kind} weapon needs damage and a type`);
+    if ((w.kind === "melee" || (w.kind === "thrown" && !d.ammo && !w.cloud && !d.ball && !d.sportBall)) && !(w.damage! > 0 && w.type)) errors.push(`${d.id}: a ${w.kind} weapon needs damage and a type`);
     if (d.ammo && !(w.kind === "thrown" && d.ammo.speed !== undefined)) errors.push(`${d.id}: a weapon with an ammo facet of its own is thrown, and flies at its ammo.speed`);
     if (d.ammo && w.fuse !== undefined) errors.push(`${d.id}: a thrown weapon that flies and hits has no fuse`);
     if ((w.kind === "bow" || w.kind === "gun") && !(w.ammo && w.ammo.length > 0)) errors.push(`${d.id}: a ${w.kind} needs the ammunition it takes`);
@@ -302,7 +302,7 @@ export function shotRays(reg: Registry, weapon: number, ammo: number): number {
 const HOLDS: Readonly<Record<WeaponFacet["hold"], number>> = { tool: HOLD_TOOL, spear: HOLD_SPEAR, bow: HOLD_BOW, rifle: HOLD_RIFLE, pistol: HOLD_PISTOL };
 
 /** The timings of a weapon facet, as Registry.weapon has them. */
-export function weaponParams(w: WeaponFacet): WeaponParams {
+export function weaponParams(w: WeaponFacet, sport?: ItemDef["sportBall"]): WeaponParams {
   const ticks = (seconds: number | undefined, fallback: number): number => (seconds === undefined ? fallback : Math.max(1, Math.round(seconds * TICK_RATE)));
   const kind = w.kind === "melee" ? W_MELEE : w.kind === "bow" ? W_BOW : w.kind === "gun" ? W_GUN : W_THROWN;
   // A swing, or the pause after a shot. A bow or a single-round gun pauses briefly, because the reload that follows is the wait.
@@ -311,6 +311,7 @@ export function weaponParams(w: WeaponFacet): WeaponParams {
   const drawTicks = kind === W_BOW || (kind === W_THROWN && w.draw !== undefined) ? ticks(w.draw, 1) : 0;
   return {
     kind,
+    ...(sport ? { sport } : {}),
     hold: kind === W_THROWN ? HOLD_THROW : (HOLDS[w.hold] ?? HOLD_HANDS),
     swingTicks,
     // A blow lands a third of the way through its swing. A throw leaves the hand a little later.
@@ -413,7 +414,7 @@ export const weapons: Kind<ItemDef, ReturnType<typeof columns>> = {
   columns,
   fill(d, i, reg) {
     if (d.weapon) {
-      reg.weapon[i] = weaponParams(d.weapon);
+      reg.weapon[i] = weaponParams(d.weapon, d.sportBall);
       reg.reach[i] = d.weapon.reach ?? MELEE_REACH;
       reg.power[i] = d.weapon.power ?? 1;
       reg.throwSpeed[i] = d.weapon.speed ?? 0;

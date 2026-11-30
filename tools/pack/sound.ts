@@ -22,6 +22,7 @@ import { fft } from "../../shared/pack/transform.ts";
 import { SOURCE, filesUnder } from "../art/source.ts";
 import { partHash } from "./manifest.ts";
 import { codeTake, encodeTransform } from "./transform.ts";
+import { renderFoley } from "./foley.ts";
 
 export const SOUND_CACHE = resolve(import.meta.dir, "../../.cache/sounds");
 /** Samples a second a sound may be stored at: the lowest whose pass band holds all its takes have, but a ten-thousandth. */
@@ -38,6 +39,8 @@ const HIGHPASS_HZ = 40;
 
 export interface TakeCue {
   file: string;
+  /** A synthesized voice in a JSON source file. */
+  voice?: string;
   from?: string;
   start?: number;
   end?: number;
@@ -357,7 +360,7 @@ export interface SoundFile {
 }
 
 const sha = (data: string | Uint8Array): string => createHash("sha256").update(data).digest("hex");
-const TOOLS = ["sound.ts", "transform.ts", "../../shared/pack/sound.ts", "../../shared/pack/transform.ts"];
+const TOOLS = ["sound.ts", "foley.ts", "transform.ts", "../../shared/pack/sound.ts", "../../shared/pack/transform.ts"];
 
 /** A file kept under `cache` by `key`, written whole or not at all. */
 function kept(cache: string | null, key: string): { read: () => Uint8Array | null; write: (b: Uint8Array) => void } {
@@ -408,11 +411,11 @@ export function buildSounds(file: number, root: string = SOURCE, cache: string |
       const takes = cue.takes.map((take) => {
         const path = join(dir, take.file);
         if (!existsSync(path)) throw new Error(`sound: ${id} names ${take.file}, which is not in ${dir}`);
-        const key = sha(tools + hashOf(path) + JSON.stringify([take.start, take.end, take.gain, take.crossfade, cue.level, cue.highpass, cue.loop === true]));
+        const key = sha(tools + hashOf(path) + JSON.stringify([take.voice, take.start, take.end, take.gain, take.crossfade, cue.level, cue.highpass, cue.loop === true]));
         let ready: { take: PreparedTake; rate: number } | null = null;
         const prepare = (): { take: PreparedTake; rate: number } => {
           if (ready) return ready;
-          const w = readWav(new Uint8Array(readFileSync(path)));
+          const w = take.voice ? renderFoley(readFileSync(path, "utf8"), take.voice) : readWav(new Uint8Array(readFileSync(path)));
           return (ready = { take: prepareTake(w, take, cue), rate: w.rate });
         };
         // What the take holds, and its file's rate, are kept to choose the sound's rate without preparing it again.

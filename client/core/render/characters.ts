@@ -43,6 +43,7 @@ import { wield } from "../../../shared/anim/wield.ts";
 import { HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
 import { handsAt } from "../../../shared/anim/hold.ts";
 import { ACT_COOL, ACT_NONE, ACT_RELOAD, HOLD_CARRY, POSE_BALL } from "../../../shared/sim/weapon.ts";
+import { sportCenter } from "../../../shared/anim/sport-throw.ts";
 import { castAt, castAway } from "../../../shared/anim/ball-cast.ts";
 import { JET_BOOST, MODE_FLYER, MODE_SWIM, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
 import { Solved, boneToModel, solve, type Skeleton } from "../../../shared/anim/skeleton.ts";
@@ -539,6 +540,7 @@ export class Characters {
   private readonly seatArmRest = new Solved(HUMAN_BONES);
   /** The viewer's own origin under its eye, metres, as its body is posed. */
   private eyeDrop = 0;
+  private readonly sportCenter: [number, number, number] = [0, 0, 0];
   /** Which of a vehicle's `hides` bones to hide, bit by bit, for the entity with this id; null hides none. */
   hiddenBones: ((kind: number, id: number) => number) | null = null;
   /**
@@ -2686,7 +2688,7 @@ export class Characters {
       this.ballGrip[1] = set.rest[knuckle + 1]! - 0.02 - shell.half[1];
       this.ballGrip[2] = set.rest[knuckle + 2]! - 0.006;
     }
-    if (inHand && !(ball && castAway(st, tick) && this.ballFlown?.(id) === true)) {
+    if (inHand && !(st.sportGrip && (st.action & 7) === ACT_COOL) && !(ball && castAway(st, tick) && this.ballFlown?.(id) === true)) {
       this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen, 0, ball ? this.ballGrip : undefined);
     }
     if (!unseen) this.noteBall(p, st, tick, inHand?.item ?? 0, ball ? inHand.bone : -1, first, stand, id, yaw, x, y, z);
@@ -2881,6 +2883,11 @@ export class Characters {
       const armTick = caughtStrikeTick(st, tick, this.eye.strikeAt);
       if (ownArms(this.pose, st, armTick, -this.eyeDrop, ahead, this.eye.pitch, g.phase, g.speed, guard, g.armRest.pos, this.eye.half, this.eye.aspect)) solve(HUMAN, this.pose, solved, set.rest, scales, this.joints);
     } else g.punchGuard?.lower();
+    if (st.sportGrip && onFoot && st.stance !== STANCE_PRONE && !st.dead && !st.out && !st.emote) {
+      const eye = upright ? { y: -this.eyeDrop, ahead: this.eyeRoom(solved, set.rest, this.eyeDrop), pitch: this.eye.pitch } : undefined;
+      sportCenter(st, tick, this.sportCenter, eye);
+      solved.pos.set(this.sportCenter, B_PROP_R * 3);
+    }
     if (rider?.profile && seat) fitRiderControls(this.pose, solved, set.rest, scales, rider.targets, steers, undefined, soles, grips);
     if (vehicleSeat?.definition) fitSeatControls(this.pose, solved, set.rest, scales, vehicleSeat.definition, vehicleSeat.steering);
   }

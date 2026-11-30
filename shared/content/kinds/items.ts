@@ -1,5 +1,6 @@
 // Items: anything that is carried. What a weapon or a round has besides is in weapons.ts.
 
+import { SPORT_GRIPS, type SportBallProfile } from "../../sim/sport-profile.ts";
 import { TICK_RATE } from "../../coords.ts";
 import { BALL_RELEASE, BALL_TICKS } from "../../sim/balls.ts";
 import { GAME_HOUR_TICKS } from "../../sim/lazy.ts";
@@ -28,6 +29,7 @@ export interface ItemDef extends Named, WeaponFields {
   readonly id: string;
   /** Largest stack. 1 for things that carry their own quality and durability. */
   readonly stack: number;
+  readonly sportBall?: SportBallProfile;
   /** Kilograms each. Defaults to 0.1. */
   readonly weight?: number;
   /** In-game hours one lasts before it spoils. Omitted for things that keep. */
@@ -251,6 +253,7 @@ const FIELDS = {
   color: f("number"),
   tool: f("facet"),
   ...WEAPON_FIELDS,
+  sportBall: f("facet", "A recoverable sports ball", { refs: { prop: "prop/sport" } }),
   wear: f("facet", "equipment type and ItemStatInfos"),
   garment: f("facet", "none: ARK's shirts, pants and hats are armor; here clothing gives none"),
   groom: f("facet", "the scissors and dyes used on a survivor's hair"),
@@ -283,6 +286,7 @@ const ANY_ITEM = ["weight", "label", "color", "craft", "description", "folder", 
 const defsById = (input: readonly Content[]): Map<string, Content> => new Map(input.map((d) => [d.id, d]));
 /** The item given in place of each, of those met so far (ItemDef.youngFor). */
 const youngItems = (): Map<string, string> => new Map();
+const sportProps = (): Map<string, string> => new Map();
 
 const columns = (n: number) => ({
   /** Item columns, zero for content that is not an item. See shared/sim/items.ts. */
@@ -295,6 +299,9 @@ const columns = (n: number) => ({
    * Soul balls (ItemDef.ball): per item, the item an empty one becomes when it holds a tame, and the item a full one is
    * again when it holds none. 0 for anything else.
    */
+  sportBall: list<SportBallProfile>(n),
+  sportProp: u16(n),
+  sportItem: u16(n),
   ballFull: u16(n),
   ballEmpty: u16(n),
   /** The armor slot an item is worn in (0 head, 1 torso, 2 hands, 3 legs, 4 feet), or -1. */
@@ -359,7 +366,7 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
     row("item", "item", FIELDS, { abstract: true, ark: "PrimalItem", shelf: "items", doc: "Anything that is carried." }),
     row("item/resource", "item", FIELDS, { parent: "item", ark: "PrimalItemResource_", shelf: "items/resources", must: ["stack"], may: [...ANY_ITEM, "fuel", "burnsInto", "spoilHours", "spoilsInto", "youngFor", "ammo"], slots: { shot: { ...mesh("may", "{ammo.mesh}", "core:tracer"), when: "ammo" }, flash: { ...mesh("may", "{ammo.bolt.flash}", "none"), when: "ammo" }, burst: { ...mesh("may", "{ammo.bolt.burst}", "none"), when: "ammo" }, ...ITEM_SLOTS }, doc: "A material: gathered, stacked, and spent in crafting. One a weapon fires, as a slingshot fires stone, has an ammo facet." }),
     row("item/consumable", "item", FIELDS, { parent: "item", ark: "PrimalItemConsumable_", shelf: "items/consumables", must: ["stack"], may: [...ANY_ITEM, "eat", "dose", "spoilHours", "spoilsInto", "cooks", "fuel", "burnsInto", "youngFor", "use"], any: ["eat", "dose", "use"], slots: { held: HELD, ...ITEM_SLOTS }, doc: "Something eaten, drunk or fed for what it does to a body." }),
-    row("item/weapon", "item", FIELDS, { parent: "item", ark: "PrimalItem_Weapon", shelf: "items/weapons", must: ["stack", "weapon"], may: [...ANY_ITEM, "tool", "ammo", "optic"], slots: { held: mesh("must", "{weapon.mesh}", "none"), shot: { ...mesh("may", "{ammo.mesh}", "core:tracer"), when: "ammo" }, flash: { ...mesh("may", "{ammo.bolt.flash}", "none"), when: "ammo" }, burst: { ...mesh("may", "{ammo.bolt.burst}", "none"), when: "ammo" }, ...ITEM_SLOTS }, doc: "Held in the hand to strike, shoot or throw. A hatchet or pick is a weapon that is also a tool. A thrown one with an ammo facet of its own flies and hits as an arrow does (the bola)." }),
+    row("item/weapon", "item", FIELDS, { parent: "item", ark: "PrimalItem_Weapon", shelf: "items/weapons", must: ["stack", "weapon"], may: [...ANY_ITEM, "tool", "ammo", "optic", "sportBall"], slots: { held: mesh("must", "{weapon.mesh}", "none"), shot: { ...mesh("may", "{ammo.mesh}", "core:tracer"), when: "ammo" }, flash: { ...mesh("may", "{ammo.bolt.flash}", "none"), when: "ammo" }, burst: { ...mesh("may", "{ammo.bolt.burst}", "none"), when: "ammo" }, ...ITEM_SLOTS }, doc: "Held in the hand to strike, shoot or throw. A hatchet or pick is a weapon that is also a tool. A thrown one with an ammo facet of its own flies and hits as an arrow does (the bola)." }),
     row("item/ball", "item", FIELDS, { parent: "item/weapon", ark: "PrimalItem_WeaponEmptyCryopod", shelf: "items/balls", must: ["stack", "weapon", "ball"], may: [...ANY_ITEM, "spoilHours", "spoilsInto", "charge"], slots: { held: mesh("must", "{weapon.mesh}", "none"), ...ITEM_SLOTS }, doc: "Held in the hand: a click keeps the tame looked at in it, or looses the one it holds." }),
     row("item/ammo", "item", FIELDS, { parent: "item", ark: "PrimalItemAmmo_", shelf: "items/ammo", must: ["stack", "ammo"], may: [...ANY_ITEM, "spoilHours", "spoilsInto"], slots: { shot: mesh("may", "{ammo.mesh}", "core:tracer"), flash: mesh("may", "{ammo.bolt.flash}", "none"), burst: mesh("may", "{ammo.bolt.burst}", "none"), ...ITEM_SLOTS }, doc: "What a bow or gun fires." }),
     row("item/attachment", "item", FIELDS, { parent: "item", ark: "item type WeaponAttachment", shelf: "items/attachments", must: ["stack", "attachment"], may: [...ANY_ITEM, "optic"], slots: ITEM_SLOTS, doc: "Fitted to a weapon that takes it. A sight has an optic facet: how many times it magnifies." }),
@@ -383,6 +390,18 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
   check(d, cx) {
     const { errors, positive, once } = cx;
     if (!(Number.isInteger(d.stack) && d.stack >= 1 && d.stack <= 65535)) errors.push(`${d.id}: stack must be a whole number from 1 to 65535`);
+    if (d.sportBall) {
+      const ball = d.sportBall;
+      if (d.weapon?.kind !== "thrown" || !d.weapon.draw || d.ammo || d.weapon.fuse !== undefined) errors.push(`${d.id}: a sports ball needs a charged throw`);
+      if (!Array.isArray(ball.grips) || !ball.grips.length || new Set(ball.grips).size !== ball.grips.length ||
+          !ball.grips.every(g => Number.isInteger(g) && g >= 0 && g < SPORT_GRIPS.length)) errors.push(`${d.id}: a sports ball needs distinct supported grips`);
+      positive(d, "sportBall.radius", ball.radius, 2);
+      positive(d, "sportBall.mass", ball.mass, 50);
+      positive(d, "sportBall.speed", ball.speed, 80);
+      for (const key of ["drag", "rolling", "balance", "damage", "rebound"] as const) {
+        if (!Number.isFinite(ball[key]) || ball[key] < 0 || (key === "rebound" && ball[key] > 1)) errors.push(`${d.id}: invalid sportBall.${key}`);
+      }
+    }
     if (d.deploys !== undefined && (d.stack !== 1 || d.places !== undefined || d.weapon !== undefined || d.eat !== undefined)) errors.push(`${d.id}: a vehicle assembly stacks to 1 and has no other use`);
     if (d.craft) {
       if (d.craft.count !== undefined) positive(d, "craft.count", d.craft.count, 1000);
@@ -470,6 +489,14 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
     const { errors, once } = cx;
     if (d.places && d.places.length === 0) errors.push(`${d.id}: places must name at least one structure`);
     ammoFaults(d, cx);
+    if (d.sportBall) {
+      const ball = d.sportBall, prop = once(defsById).get(ball.prop);
+      if (prop?.type !== "prop" || prop.class !== "sport" || prop.slots !== 1 || !prop.pitched ||
+          prop.radius !== ball.radius || prop.height !== ball.radius * 2) errors.push(`${d.id}: its loose prop must fit one ball of the same radius`);
+      const used = once(sportProps);
+      if (used.has(ball.prop)) errors.push(`${d.id}: ${used.get(ball.prop)} already uses this loose ball`);
+      used.set(ball.prop, d.id);
+    }
     if (d.youngFor !== undefined) {
       const young = once(youngItems);
       const other = young.get(d.youngFor);
@@ -526,6 +553,12 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
       reg.cookTicks[i] = Math.max(1, Math.round(d.cooks.seconds * TICK_RATE));
     }
     if (d.spoilsInto !== undefined) reg.spoilsInto[i] = reg.index.get(d.spoilsInto)!;
+    if (d.sportBall) {
+      const prop = reg.index.get(d.sportBall.prop)!;
+      reg.sportBall[i] = d.sportBall;
+      reg.sportProp[i] = prop;
+      reg.sportItem[prop] = i;
+    }
     if (d.ball?.full !== undefined) reg.ballFull[i] = reg.index.get(d.ball.full)!;
     if (d.ball?.empty !== undefined) reg.ballEmpty[i] = reg.index.get(d.ball.empty)!;
     if (d.burnsInto !== undefined) reg.burnsInto[i] = reg.index.get(d.burnsInto)!;

@@ -431,8 +431,9 @@ export class Death {
   /** In ticks. A dropped bag scales by the item decomposition rule, a cache by the product of the two corpse rules. */
   lifetime(kind: number): number {
     const rules = this.ctx.rules;
-    const by = kind === this.bag && kind !== this.cache ? rules.num("GlobalItemDecompositionTimeMultiplier") : rules.num("GlobalCorpseDecompositionTimeMultiplier") * rules.num("UseCorpseLifeSpanMultiplier");
-    return Math.max(1, Math.round((kind === this.bag && kind !== this.cache ? BAG_TICKS : CACHE_TICKS) * by));
+    const loose = (kind === this.bag && kind !== this.cache) || this.ctx.world.reg.sportItem[kind]! > 0;
+    const by = loose ? rules.num("GlobalItemDecompositionTimeMultiplier") : rules.num("GlobalCorpseDecompositionTimeMultiplier") * rules.num("UseCorpseLifeSpanMultiplier");
+    return Math.max(1, Math.round((loose ? BAG_TICKS : CACHE_TICKS) * by));
   }
 
   /** The lifetime multipliers were `bagWas` and `cacheWas`. Rescales the time each bag and cache has left to the current rules. */
@@ -442,8 +443,8 @@ export class Death {
     const bagIs = rules.num("GlobalItemDecompositionTimeMultiplier");
     const cacheIs = rules.num("GlobalCorpseDecompositionTimeMultiplier") * rules.num("UseCorpseLifeSpanMultiplier");
     for (const rec of records.byPid.values()) {
-      if (rec.expiresAt <= tick || (rec.kind !== this.bag && rec.kind !== this.cache)) continue;
-      const bag = rec.kind === this.bag && rec.kind !== this.cache;
+      const bag = (rec.kind === this.bag && rec.kind !== this.cache) || world.reg.sportItem[rec.kind]! > 0;
+      if (rec.expiresAt <= tick || (!bag && rec.kind !== this.cache)) continue;
       const was = bag ? bagWas : cacheWas;
       const is = bag ? bagIs : cacheIs;
       if (was === is || !(was > 0)) continue;

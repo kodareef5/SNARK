@@ -236,3 +236,15 @@ test("with no weapon to aim and a helmet's visor, the aim toggle holds the visor
   const z = shown();
   expect([z.get(T_RAISE), z.get(T_LOWER)]).toEqual(["Zoom in", "Zoom out"]);
 });
+
+test("a ball puts throw and grip change on the default touch controls", async () => {
+  const { touchControls } = await import("../../client/core/ui/touch.ts");
+  const { T_RELOAD } = await import("../../client/core/touch.ts");
+  const m = new HudModel(), f = new UiFrame();
+  m.sportStyle = "Chest pass";
+  f.begin(16 / 9);
+  touchControls(f, new TouchPlay(), m, "foot", 0, f.height, 0);
+  const label = (button: number) => f.nodes.slice(0, f.count).find(n => n.key === KEY_TOUCH_BUTTON + button)?.label;
+  expect(label(T_ATTACK)).toContain("Hold to throw");
+  expect(label(T_RELOAD)).toContain("Chest pass");
+});

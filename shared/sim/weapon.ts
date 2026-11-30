@@ -3,6 +3,9 @@
 
 import { BTN_MELEE, BTN_PRIMARY, BTN_RELOAD, JET_BOOST, MF_OUT, MODE_FLYER, MODE_SWIM, MODE_WALK, type Body } from "./character.ts";
 
+import type { SportBallProfile } from "./sport-profile.ts";
+import { stepSportThrow } from "./sport-action.ts";
+
 export const ACT_NONE = 0;
 export const ACT_EQUIP = 1;
 export const ACT_SWING = 2;
@@ -43,6 +46,7 @@ export const EQUIP_TICKS = 15;
 /** Timings in ticks, compiled from the weapon's definition and the same on both sides. */
 export interface WeaponParams {
   readonly kind: number;
+  readonly sport?: SportBallProfile;
   readonly hold: number;
   /** Melee and thrown: the whole swing, and the tick of it that lands. For a gun, swingTicks is the ticks between shots. */
   readonly swingTicks: number;
@@ -147,6 +151,12 @@ export function stepAction(b: Body, buttons: number, pressed: number, w: WeaponP
   out.fire = false;
   out.draw = 0;
   out.reloaded = false;
+  if (w.sport || (b.sportGrip && !b.held && b.act === ACT_COOL)) {
+    const charge = stepSportThrow(b, buttons, pressed, w.sport);
+    if (charge >= 0) { out.fire = true; out.draw = charge; }
+    return;
+  }
+  b.sportGrip = b.sportPower = 0;
   const reloadTo = b.reloadTo;
   // A body that is not in the world or is unconscious does nothing, and its act ends. A flyer bites in its own flight too.
   if ((b.mode !== MODE_WALK && b.mode !== MODE_SWIM && b.mode !== MODE_FLYER) || (b.mflags & MF_OUT) !== 0) {

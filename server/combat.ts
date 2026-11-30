@@ -8,7 +8,7 @@ import type { PackRig } from "../shared/pack/pack.ts";
 import { SeatedSoles } from "./rider-soles.ts";
 import { SeatedGrips } from "./rider-grips.ts";
 import { SLOT_OF_ZONE, ZONE_NONE, ZONE_TORSO } from "../shared/anim/human.ts";
-import { AnimState, CUE_DOWN, bodySeed, fallFrameChanged } from "../shared/anim/pose.ts";
+import { AnimState, CUE_DEAD, CUE_DOWN, bodySeed, fallFrameChanged } from "../shared/anim/pose.ts";
 import { IMPALE_SLOT, seatIndexOf } from "../shared/sim/seats.ts";
 import { RIDER_TARGET_FLOATS } from "../shared/anim/rider-controls.ts";
 import { wield } from "../shared/anim/wield.ts";
@@ -28,12 +28,14 @@ import { TAU } from "../shared/math/scalar.ts";
 import { zoneHit } from "../shared/anim/skeleton.ts";
 import type { CreatureAttackDef, CreatureModeDef, SpeciesDef } from "../shared/content/defs.ts";
 import { EVENT_DEATH, EVENT_HIT, EVENT_HURT, EVENT_IMPACT, EVENT_KILL, EVENT_STRIKE, IMPACTS_PER_TICK, IMPACT_BLAST, IMPACT_FULL, IMPACT_HEARD, IMPACT_MELEE, IMPACT_SHOT, IMPACT_VEHICLE, PASSENGER_VIEW_DELAY, SESSION_ALIVE, S_EVENT } from "../shared/net/protocol.ts";
+import { sportTargetKind } from "../shared/sim/sport-profile.ts";
+import { quickSportThrow } from "../shared/sim/sport-action.ts";
 import { BTN_MOD, stanceEye } from "../shared/sim/character.ts";
 import { DAMAGE_TYPES, DMG_EXPLOSIVE, DMG_MELEE, PIECE_SCALE, harm, hit, resetHit, resolveDamage } from "../shared/sim/damage.ts";
 import { F_ALIVE, F_HELD, F_PROP, GEAR_HELD } from "../shared/sim/entities.ts";
 import { ARMOR_SLOTS, FLAG_ON, QUALITY_MUL } from "../shared/sim/items.ts";
 import { TICK_DT, TICK_RATE } from "../shared/coords.ts";
-import { SWING_TICKS, W_BOW, W_GUN, W_MELEE, W_THROWN } from "../shared/sim/weapon.ts";
+import { ACT_NONE, SWING_TICKS, W_BOW, W_GUN, W_MELEE, W_THROWN } from "../shared/sim/weapon.ts";
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
 import { capsuleKind, push } from "../shared/world/collide.ts";
 import { capsuleHull, hullPush } from "../shared/world/convex.ts";
@@ -64,6 +66,7 @@ import { Sky, type SkyTaken } from "./sky.ts";
 import { ServerFields } from "./fields.ts";
 import { FieldSet, shields } from "../shared/sim/fields.ts";
 import { FIELD_STOP_IN } from "../shared/sim/field-flags.ts";
+import { sportBlow, sportCapsule, type SportBlow, type SportContact } from "./sport-impact.ts";
 
 const CHUNK_METRES = 64;
 /** Metres a structure may stand above or below a blast before the storeys between shield it. */
@@ -172,6 +175,7 @@ export interface Source {
   pierce?: number;
   /** A mount's round: no hit marker, no impact told, creatures take the mount's factor. */
   mount?: boolean;
+  sport?: SportBlow;
 }
 
 /** One resolved blow, for tests, the console and measurement. */
@@ -219,8 +223,14 @@ export class Combat {
   private spare = -1;
   /** Per content kind: a creature, which a mount's round harms the more. */
   private readonly creature: Uint8Array;
+  /** A sports target uses its posed zones (1) or its scaled body capsule (2). */
+  private readonly sportTarget: Uint8Array;
   private biting = false;
   private contactPadding = 0;
+  private sportNormal?: Float64Array;
+  private readonly nextNormal = new Float64Array(3);
+  private readonly ballNormal = new Float64Array(3);
+  onSportImpact: (target: number, impact: SportBlow, by: EntityRecord | null) => void = () => {};
   /** After a successful creature contact, for its slow, impulse and temporary attachment. */
   readonly onCreatureHit = new Signal<[by: EntityRecord, target: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined]>();
   damageModifier: ((rec: EntityRecord) => number) | null = null;
@@ -266,6 +276,8 @@ export class Combat {
   /** A shot left `c`'s weapon. `draw` is 0 to 1. */
   readonly onFire = new Signal<[c: Client, rec: EntityRecord, weapon: number, quality: number, ammo: number, draw: number]>();
   /** A thrown item left `c`'s hand. `draw` is how long a charged throw was held, 0 to 1, and 1 for any other. */
+  onSportThrow: ((c: Client, rec: EntityRecord, slot: number, style: number, charge: number) => boolean) | null = null;
+  /** A thrown item left the hand. Its draw is 0 to 1. */
   readonly onThrow = new Signal<[c: Client, rec: EntityRecord, item: number, quality: number, draw: number]>();
   /** The strike of a click with the soul ball in `slot` of `rec` in hand. */
   readonly onBall = new Signal<[c: Client, rec: EntityRecord, slot: number]>();
@@ -329,6 +341,10 @@ export class Combat {
     this.dodo = reg.index.get("core:dodo") ?? -1;
     this.city = new CityBreaks({ world: ctx.world, rules: ctx.rules, items: ctx.items, progression: ctx.progression, survivor: this.survivor,
       spared: (by, team, type) => this.spared(by, team, type, false), rider: (by) => this.riderOf?.(by) ?? null });
+    this.sportTarget = Uint8Array.from(reg.defs, (d, kind) => {
+      if (d?.type !== "species" || !sportTargetKind(d)) return 0;
+      return d.skeleton === HUMAN.id || ctx.world.anims[kind]?.rig.zone.some(z => z !== 0) ? 1 : 2;
+    });
     this.human = Uint8Array.from(reg.defs, (d) => (d?.type === "species" && d.skeleton === HUMAN.id ? 1 : 0));
     this.creature = Uint8Array.from(reg.defs, (d, k) => (d?.type === "species" && d.skeleton !== HUMAN.id && !reg.vehicle[k] ? 1 : 0));
     this.fields = new ServerFields(ctx.world.dims.chunksX, ctx.world.dims.chunksZ, (a, b) => ctx.world.trust.mayUse(a, b));
@@ -534,6 +550,38 @@ export class Combat {
     return found < 0 ? null : { zone: this.zone, distance: this.t };
   }
 
+  sportSweep(skip: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, distance: number, radius: number, age = 1, at = this.ctx.world.tick): SportContact | null {
+    this.sportNormal = this.nextNormal;
+    this.contactPadding = radius;
+    try {
+      const target = this.castBodies(skip, x, y, z, dx, dy, dz, distance, radius, at, age);
+      if (target < 0) return null;
+      const ents = this.ctx.world.ents;
+      const nx = this.ballNormal[0]!, ny = this.ballNormal[1]!, nz = this.ballNormal[2]!;
+      return { target, handle: ents.handleOf(target), bone: this.aimedBone, zone: this.zone, distance: this.t, nx, ny, nz,
+        x: x + dx * this.t - nx * radius, y: y + dy * this.t - ny * radius, z: z + dz * this.t - nz * radius,
+        vx: ents.vx[target]!, vy: ents.vy[target]!, vz: ents.vz[target]! };
+    } finally {
+      this.sportNormal = undefined;
+      this.contactPadding = 0;
+      this.aimedAt = -1;
+    }
+  }
+
+  sportLand(by: EntityRecord, item: number, quality: number, c: SportContact, vx: number, vy: number, vz: number): void {
+    const { ents, reg } = this.ctx.world, e = c.target;
+    const ball = reg.sportBall[item];
+    if (!ball || ents.handleOf(e) !== c.handle || ents.pid[e] === by.pid || (ents.flags[e]! & F_ALIVE) === 0) return;
+    const blow = sportBlow(ball, c, vx, vy, vz, ents.x[e]!, ents.y[e]!, ents.z[e]!);
+    if (!blow || (blow.balance < 0.12 && blow.damage === 0)) return;
+    const src: Source = { by, item, x: c.x - blow.dx, z: c.z - blow.dz, base: blow.damage, type: DMG_MELEE,
+      quality: QUALITY_MUL[quality] ?? 1, draw: 1, attack: 1, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, sport: blow };
+    const motion: CorpseImpact = { victimPid: ents.pid[e]!, victimHandle: c.handle,
+      vx: ents.vx[e]! + blow.dx * blow.push, vy: ents.vy[e]! + blow.dy * blow.push, vz: ents.vz[e]! + blow.dz * blow.push,
+      wx: blow.wx, wy: blow.wy, wz: blow.wz };
+    this.land(src, e, c.zone, c.x, c.y, c.z, Math.hypot(c.x - by.x, c.z - by.z), motion);
+  }
+
   creatureContact(by: EntityRecord, target: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, point: readonly [number, number, number], zone: number, power: number, ongoing = false, base = attack.damage * power): void {
     const world = this.ctx.world, ents = world.ents;
     const src: Source = { by, x: by.x, z: by.z, item: 0, base, type: DAMAGE_TYPES.indexOf(attack.type), quality: 1, draw: 1,
@@ -679,6 +727,18 @@ export class Combat {
     world.ents.rounds[c.ent] = slot >= 0 ? items.inv(rec).loaded[slot]! : 0;
   }
 
+  quickSportThrow(c: Client, rec: EntityRecord, slot: number): boolean {
+    const { world, items } = this.ctx, e = c.ent;
+    if (e < 0 || c.closed || c.state !== SESSION_ALIVE || c.drive >= 0 || c.pid !== rec.pid || slot !== this.heldSlot(rec) || slot < 0) return false;
+    const item = items.inv(rec).item[slot]!, profile = world.reg.sportBall[item];
+    if (!profile || world.ents.gears.get(e)?.[GEAR_HELD] !== item) return false;
+    world.ents.loadBody(e, c.body);
+    if (!quickSportThrow(c.body, profile)) return false;
+    world.ents.storeBody(e, c.body);
+    world.ents.pose(e, world.tick);
+    return true;
+  }
+
   private fire(c: Client): void {
     const { world, records, items } = this.ctx;
     const rec = records.byPid.get(c.pid);
@@ -688,6 +748,15 @@ export class Combat {
     // A soul ball's click keeps or looses a tame, and the ball stays in the hand (server/balls.ts).
     if (slot >= 0 && (world.reg.ballFull[inv.item[slot]!] !== 0 || world.reg.ballEmpty[inv.item[slot]!] !== 0)) {
       this.onBall.emit(c, rec, slot);
+      return;
+    }
+    if (slot >= 0 && world.reg.sportBall[inv.item[slot]!]) {
+      const thrown = this.onSportThrow?.(c, rec, slot, world.ents.sportGrip[c.ent]! - 1, c.drawn);
+      if (!thrown) {
+        world.ents.act[c.ent] = ACT_NONE;
+        world.ents.actTicks[c.ent] = world.ents.sportPower[c.ent] = 0;
+        world.ents.pose(c.ent, world.tick);
+      }
       return;
     }
     if (slot >= 0 && world.reg.weapon[inv.item[slot]!]?.kind === W_THROWN) {
@@ -865,14 +934,16 @@ export class Combat {
         if (fx * fx + fz * fz > (CHUNK_REACH + pad) * (CHUNK_REACH + pad)) continue;
         for (let i = ents.chunkHead[cz * dims.chunksX + cx]!; i >= 0; i = ents.next[i]!) {
           if (i === self || i === this.spare || (i === carrier && !reg.vehicle[ents.kind[i]!]?.breakablePanels) || (ents.flags[i]! & (F_ALIVE | F_PROP | F_HELD)) !== F_ALIVE) continue;
+          if (this.sportNormal && (!this.sportTarget[ents.kind[i]!] || (ents.cue[i]! & CUE_DEAD))) continue;
           if (spareTeam !== 0 && !world.trust.isTarget(spareTeam, ents.team[i]!)) continue;
           const kind = ents.kind[i]!;
           const h = reg.bodyHeight[kind]!;
-          const rig = this.anims[kind]?.rig;
+          const rig = this.sportNormal && this.sportTarget[kind] === 2 ? undefined : this.anims[kind]?.rig;
           const car = reg.vehicle[kind];
-          const bodyReach = car ? this.vehicleReach[kind]! : this.human[kind] ? BODY_REACH + BODY_REACH_Y : rig ? rig.reach + (kind === this.dodo ? Math.abs(rig.mid) : 0) : Math.max(BODY_REACH, h * .5 + reg.bodyRadius[kind]!);
+          const size = this.sportNormal && ents.grown[i] ? youngScale(reg.birthScale[kind]!, ents.span[i]!, ents.grown[i]!, tick) : 1;
+          const bodyReach = size * (car ? this.vehicleReach[kind]! : this.human[kind] ? BODY_REACH + BODY_REACH_Y : rig ? rig.reach + (kind === this.dodo ? Math.abs(rig.mid) : 0) : Math.max(BODY_REACH, h * .5 + reg.bodyRadius[kind]!));
           const px = ents.x[i]! - ox;
-          const py = ents.y[i]! + (car || this.human[kind] || kind === this.dodo ? 0 : rig ? rig.mid : h * .5) - oy;
+          const py = ents.y[i]! + size * (car || this.human[kind] || kind === this.dodo ? 0 : rig ? rig.mid : h * .5) - oy;
           const pz = ents.z[i]! - oz;
           const t = px * dx + py * dy + pz * dz;
           const off2 = px * px + py * py + pz * pz - t * t;
@@ -927,7 +998,7 @@ export class Combat {
       near[front] = body; nearT[front] = bound;
     }
     let best = this.castNear(n, ox, oy, oz, dx, dy, dz);
-    if (best >= 0 || width <= 0) return best;
+    if (best >= 0 || width <= 0 || this.sportNormal) return best;
     // Offsets to each side, above and below. (rx, 0, rz) is level and square to the ray, and (ux, uy, uz) is square to both.
     let rx = dz;
     let rz = -dx;
@@ -1008,7 +1079,7 @@ export class Combat {
     quatRotate(q, 0, center[0]!, center[1]!, center[2]!, p, 0);
     const x = was.hostX + p[0]! - ox, y = was.hostY + p[1]! - oy, z = was.hostZ + p[2]! - oz;
     const t = Math.max(0, Math.min(reach, x * dx + y * dy + z * dz));
-    return (x - t * dx) ** 2 + (y - t * dy) ** 2 + (z - t * dz) ** 2 <= BODY_REACH ** 2;
+    return (x - t * dx) ** 2 + (y - t * dy) ** 2 + (z - t * dz) ** 2 <= (BODY_REACH + this.contactPadding) ** 2;
   }
 
   private recordedCarrier(was: Past) {
@@ -1120,19 +1191,20 @@ export class Combat {
         // What it holds as it is now, as a watcher draws it: a launcher is on the shoulder.
         wield(st, reg, world.ents.gears.get(i)?.[GEAR_HELD] ?? 0);
         const seated = this.seated(i, past, tick);
-        const zone = seated ? this.occupant.ray(rx, ry, rz, ux, uy, uz, reach, this.contactPadding)
+        const zone = seated ? this.occupant.ray(rx, ry, rz, ux, uy, uz, reach, this.contactPadding, this.sportNormal)
           // A ragdoll lies as a watcher draws it: about where the body is now, posed as at the last tick it stepped to.
           : rayBody(world.anim, st, tick, past.x, past.y, past.z, past.yaw, rx, ry, rz, ux, uy, uz, reach, this.contactPadding, past.seatSlot === IMPALE_SLOT, (past.cue & CUE_DOWN) !== 0 ? this.downPose(i, Math.floor(tick)) : null,
-            reactKind(past.react) === REACT_RISE ? this.riseFrom(i, tick) : null);
+            reactKind(past.react) === REACT_RISE ? this.riseFrom(i, tick) : null, this.sportNormal);
         if (zone !== ZONE_NONE && zoneHit.t < reach) {
           this.t = zoneHit.t * scale;
           this.zone = zone;
           best = i;
           this.aimedAt = i;
           this.panel = -1;
-          this.aimedBone = seated ? -1 : zoneHit.bone;
+          this.aimedBone = seated && !this.sportNormal ? -1 : zoneHit.bone;
+          if (this.sportNormal) this.ballNormal.set(this.sportNormal);
         }
-      } else if (this.anims[kind] && !reg.vehicle[kind]) {
+      } else if (this.anims[kind] && !reg.vehicle[kind] && (!this.sportNormal || this.sportTarget[kind] === 1)) {
         st.unpack(past.anim, past.cue);
         st.seed = bodySeed(i);
         // A young creature is its kind's shape scaled down about its position. The ray is scaled up about that
@@ -1142,8 +1214,8 @@ export class Combat {
           ? youngScale(reg.birthScale[kind]!, world.ents.span[i]!, world.ents.grown[i]!, tick) : 1;
         const zone =
           size === 1
-            ? rayCreature(this.anims[kind]!, st, tick, past.x, past.y, past.z, past.yaw, rx, ry, rz, ux, uy, uz, reach, this.contactPadding, world, 1, fallen)
-            : rayCreature(this.anims[kind]!, st, tick, past.x, past.y, past.z, past.yaw, past.x + (rx - past.x) / size, past.y + (ry - past.y) / size, past.z + (rz - past.z) / size, ux, uy, uz, reach / size, this.contactPadding / size, world, size, fallen);
+            ? rayCreature(this.anims[kind]!, st, tick, past.x, past.y, past.z, past.yaw, rx, ry, rz, ux, uy, uz, reach, this.contactPadding, world, 1, fallen, this.sportNormal)
+            : rayCreature(this.anims[kind]!, st, tick, past.x, past.y, past.z, past.yaw, past.x + (rx - past.x) / size, past.y + (ry - past.y) / size, past.z + (rz - past.z) / size, ux, uy, uz, reach / size, this.contactPadding / size, world, size, fallen, this.sportNormal);
         if (zone !== ZONE_NONE && zoneHit.t * size < reach) {
           this.t = zoneHit.t * size * scale;
           this.zone = zone;
@@ -1151,6 +1223,7 @@ export class Combat {
           this.aimedAt = i;
           this.panel = -1;
           this.aimedBone = zoneHit.bone;
+          if (this.sportNormal) this.ballNormal.set(this.sportNormal);
         }
       } else if (reg.vehicle[kind]) {
         // Animals bite the enclosing body. Aimed fire and beams can pass through the cabin openings.
@@ -1170,7 +1243,10 @@ export class Combat {
       } else {
         const size = world.ents.grown[i] !== 0 ? youngScale(reg.birthScale[kind]!, world.ents.span[i]!, world.ents.grown[i]!, tick) : 1;
         const r = reg.bodyRadius[kind]! * size;
-        const t = rayBox(rx, ry, rz, ux, uy, uz, past.x - r, past.y, past.z - r, past.x + r, past.y + reg.bodyHeight[kind]! * size, past.z + r);
+        const height = reg.bodyHeight[kind]! * size;
+        const t = this.sportNormal
+          ? sportCapsule(rx - past.x, ry - past.y, rz - past.z, ux, uy, uz, r, height, this.contactPadding, this.sportNormal)
+          : rayBox(rx, ry, rz, ux, uy, uz, past.x - r, past.y, past.z - r, past.x + r, past.y + height, past.z + r);
         if (t < reach) {
           this.t = t * scale;
           this.zone = ZONE_TORSO;
@@ -1178,6 +1254,7 @@ export class Combat {
           this.aimedAt = i;
           this.panel = -1;
           this.aimedBone = -1;
+          if (this.sportNormal) this.ballNormal.set(this.sportNormal);
         }
       }
     }
@@ -1280,12 +1357,19 @@ export class Combat {
     const rules = this.ctx.rules;
     hit.zone = rules.on("HeadMultipliers") ? (reg.zoneMul[vkind]?.[zone] ?? 1) : 1;
     const self = by === victim;
-    hit.rule = this.spared(by, victim.team, hit.type, self) ? 0 : this.dealt(by) * this.taken(victim) * (self ? rules.num("SelfDamageMultiplier") : 1);
+    const spared = this.spared(by, victim.team, hit.type, self);
+    hit.rule = spared ? 0 : this.dealt(by) * this.taken(victim) * (self ? rules.num("SelfDamageMultiplier") : 1);
     if (src.mount && by) hit.rule *= this.mountScale * (this.creature[vkind] ? this.mountCreature(by) * rules.num("DinoTurretDamageMultiplier") : 1);
     // Nothing inside a safe field is harmed.
-    if (this.fields.table.safe > 0 && this.fields.table.safeAt(ents.x[target]!, ents.y[target]! + reg.bodyHeight[vkind]! * 0.5, ents.z[target]!, world.tick)) hit.rule = 0;
+    const safe = this.fields.table.safe > 0 && this.fields.table.safeAt(ents.x[target]!, ents.y[target]! + reg.bodyHeight[vkind]! * 0.5, ents.z[target]!, world.tick);
+    if (safe) hit.rule = 0;
+    let play = !!src.sport && (vkind === this.survivor || hit.rule !== 0) && !safe && !survival.gods.has(victim.pid);
     const bus = this.ctx.bus;
-    if (bus.n[DAMAGE] !== 0 && hit.rule !== 0) hit.rule *= this.asked("body", victim.pid, reg.ids[vkind]!, victim.team, by, item, hit.type, zone);
+    if (bus.n[DAMAGE] !== 0 && (hit.rule !== 0 || play)) {
+      const factor = this.asked("body", victim.pid, reg.ids[vkind]!, victim.team, by, item, hit.type, zone);
+      hit.rule *= factor;
+      if (factor === 0) play = false;
+    }
     this.blow.victim = victim.pid;
     this.blow.item = item;
     this.blow.far = far;
@@ -1331,7 +1415,7 @@ export class Combat {
       this.onHarm.emit(victim, taken);
     }
     this.hits++;
-    if (this.onFought && by && !self && hit.rule !== 0 && (by.team !== 0 || victim.team !== 0) && world.trust.isTarget(by.team, victim.team)) this.onFought(by.pid, by.team, victim.pid, victim.team);
+    if (this.onFought && by && !self && hit.rule !== 0 && (!src.sport || taken > 0) && (by.team !== 0 || victim.team !== 0) && world.trust.isTarget(by.team, victim.team)) this.onFought(by.pid, by.team, victim.pid, victim.team);
     const last = this.last;
     last.by = by ? by.pid : 0;
     last.victim = victim.pid;
@@ -1353,7 +1437,8 @@ export class Combat {
       }
     }
 
-    this.impact(src, target, taken, killed, x, y, z, impact);
+    if (play && vkind === this.survivor && src.sport && !killed) this.onSportImpact(target, src.sport, spared ? null : by);
+    this.impact(src, target, taken, killed, x, y, z, impact, play);
     if (!present && !killed) return;
     const game = this.ctx.game;
     const shown = Math.min(65535, Math.max(taken > 0 ? 1 : 0, Math.round(taken)));
@@ -1371,6 +1456,7 @@ export class Combat {
       w.bool(harm.blocked > 0);
       // A hit with no zone says the kind of what is built that it struck: nothing built here.
       if (zone === ZONE_NONE) w.u16(0);
+      else w.bool(!!src.sport);
       game.endOwn(ac);
     }
     if (vc && taken > 0) {
@@ -1397,14 +1483,17 @@ export class Combat {
    * it hit, where one did, the way it came, and how hard, so that every watcher sees the place struck snap back from it
    * (client/core/render/impact-springs.ts). Bounded to IMPACTS_PER_TICK a client, the weakest left out.
    */
-  private impact(src: Source, target: number, taken: number, killed: boolean, x: number, y: number, z: number, crash?: CorpseImpact): void {
+  private impact(src: Source, target: number, taken: number, killed: boolean, x: number, y: number, z: number, crash?: CorpseImpact, play = false): void {
     const { world, game } = this.ctx;
     const ents = world.ents;
     const aimed = this.aimedAt === target;
     this.aimedAt = -1;
-    if (killed || !(taken > 0)) return;
+    if (killed || (src.sport ? !play : !(taken > 0))) return;
     let dx: number, dy: number, dz: number, kind: number;
-    if (crash) {
+    if (src.sport) {
+      ({ dx, dy, dz } = src.sport);
+      kind = IMPACT_MELEE;
+    } else if (crash) {
       dx = crash.vx; dy = crash.vy; dz = crash.vz;
       kind = IMPACT_VEHICLE;
     } else if (src.vehicle) {
@@ -1422,12 +1511,13 @@ export class Combat {
     dx /= l; dy /= l; dz /= l;
     // A car's own contact sorts its blow (server/vehicle-contacts.ts struck); every other may stagger or fell the body.
     const flat = Math.sqrt(dx * dx + dz * dz);
-    if (kind !== IMPACT_VEHICLE && flat > 1e-6) this.onBlow(target, kind, taken, dx / flat, dz / flat, y - ents.y[target]!, src.by);
+    if ((!src.sport || (ents.kind[target] !== this.survivor && taken > 0)) && kind !== IMPACT_VEHICLE && flat > 1e-6) this.onBlow(target, kind, taken, dx / flat, dz / flat, y - ents.y[target]!, src.by);
     // Watchers draw a mount's hits from its feed.
     if (src.mount) return;
     // How hard, 0 to 255: a blow of IMPACT_FULL damage or more is the hardest. How far that moves a body is its client's to say by its weight.
-    const strength = Math.min(255, Math.max(1, Math.round((taken / IMPACT_FULL) * 255)));
-    const bone = aimed ? this.aimedBone : -1;
+    const fraction = src.sport ? src.sport.balance / 9 : taken / IMPACT_FULL;
+    const strength = Math.min(255, Math.max(1, Math.round(fraction * 255)));
+    const bone = src.sport?.bone ?? (aimed ? this.aimedBone : -1);
     const tick = world.tick;
     for (const c of game.clients) {
       if (!c?.active || c.closed) continue;

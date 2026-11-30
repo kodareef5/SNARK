@@ -33,6 +33,7 @@ export function soundView(session: ClientSession, sky: SkyClock | null = null): 
       z: own.z,
       act: own.act,
       actTicks: own.actTicks,
+      sportGrip: own.sportGrip,
       react: session.survivorReact,
       held: own.held,
       female: (session.ownLook?.[LOOK_SEX] ?? 0) === 1,

@@ -1,0 +1,10 @@
+{
+  "basketball": { "seconds": 0.34, "attackMs": 0.9, "seed": 11, "noise": [0.85, 6, 4100], "modes": [[105, 0.68, 39], [227, 0.47, 57], [341, 0.2, 32], [813, 0.12, 14]] },
+  "soccer_ball": { "seconds": 0.24, "attackMs": 1.1, "seed": 23, "noise": [1.3, 8, 3300], "modes": [[87, 0.63, 28], [165, 0.33, 36], [435, 0.25, 17]] },
+  "beach_ball": { "seconds": 0.26, "attackMs": 1.7, "seed": 31, "noise": [1.55, 18, 2200], "modes": [[64, 0.36, 23], [319, 0.31, 38], [597, 0.17, 24]] },
+  "baseball": { "seconds": 0.15, "attackMs": 0.6, "seed": 47, "noise": [1.5, 5, 5800], "modes": [[294, 0.41, 13], [807, 0.29, 10], [1521, 0.16, 7]] },
+  "bowling_ball": { "seconds": 0.34, "attackMs": 0.8, "seed": 53, "noise": [1.05, 7, 3800], "modes": [[52, 0.95, 54], [114, 0.52, 33], [543, 0.23, 12]] },
+  "tennis_ball": { "seconds": 0.2, "attackMs": 1.1, "seed": 61, "noise": [0.83, 10, 2200], "modes": [[437, 0.65, 28], [913, 0.2, 18], [1672, 0.1, 9]] },
+  "body": { "seconds": 0.21, "attackMs": 2.2, "seed": 73, "noise": [1.35, 18, 650], "modes": [[72, 0.46, 25], [129, 0.18, 18]] },
+  "release": { "seconds": 0.19, "attackMs": 28, "seed": 83, "noise": [2.4, 26, 2500], "modes": [] }
+}

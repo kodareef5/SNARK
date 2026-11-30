@@ -2,6 +2,7 @@
 // it up front. A session's table is the server's to the bit, so its own body is moved against the shells as the server
 // moves it.
 
+import { projectileBarriers } from "../../shared/sim/field-flags.ts";
 import { BitReader } from "../../shared/net/codec.ts";
 import { readFields } from "../../shared/net/fields.ts";
 import { fieldRadiusOf, type FieldSet } from "../../shared/sim/field-set.ts";
@@ -40,6 +41,12 @@ export class ClientFields implements SessionFields {
     if (!t || t.rows === 0) return null;
     const b = this.s.own, reg = this.s.registry;
     return bodyFields(t, b.x, b.y, b.z, reg.bodyHeight[b.kind]!, fieldRadiusOf(reg, b.kind), b.vx, b.vy, b.vz, tick, 0, this.standing);
+  }
+
+  projectileShells(x: number, y: number, z: number, reach: number): FieldSet | null {
+    const set = this.table?.gather(x, y, z, reach, this.s.simTick, 0, this.standing) ?? null;
+    if (set) for (let k = 0; k < set.n; k++) set.flags[k] = projectileBarriers(set.flags[k]!);
+    return set;
   }
 
   holds(x: number, y: number, z: number, reach: number): boolean {

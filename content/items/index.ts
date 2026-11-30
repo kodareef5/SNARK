@@ -1,5 +1,6 @@
 import type { Def } from "../../shared/content/defs.ts";
 import { AMMO } from "./ammo.ts";
+import { SPORTS } from "./sports.ts";
 import { BALLS } from "./balls.ts";
 import { BLOCKOUTS } from "./blockouts.ts";
 import { CONSUMABLES } from "./consumables.ts";
@@ -22,4 +23,4 @@ import { WEAPONS } from "./weapons.ts";
 // category, each owned by one task. A new category adds its file here and nothing else, so tasks built side by side meet
 // only on this list.
 
-export const ITEMS: readonly Def[] = [...CONSUMABLES, ...STATIONS, ...WEAPONS, ...AMMO, ...EXPLOSIVES, ...RESOURCES, ...RESOURCE_NODES, ...GLIDERS, ...BALLS, ...BLOCKOUTS, ...PLASMA, ...LAUNCHER, ...GARMENTS, ...GROOMING, ...TEK_POWER, ...TELEPORTER, ...TEK_SHIELD, ...TURRETS];
+export const ITEMS: readonly Def[] = [...CONSUMABLES, ...STATIONS, ...WEAPONS, ...AMMO, ...EXPLOSIVES, ...RESOURCES, ...RESOURCE_NODES, ...GLIDERS, ...BALLS, ...BLOCKOUTS, ...PLASMA, ...LAUNCHER, ...GARMENTS, ...GROOMING, ...TEK_POWER, ...TELEPORTER, ...TEK_SHIELD, ...TURRETS, ...SPORTS];

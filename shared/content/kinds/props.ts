@@ -5,7 +5,7 @@ import { drawnFaults, f, f32, mesh, row, u16, u8, type Fields, type Kind, type N
 /** An entity that stands in the world but does not move or live, such as an item cache. Its record can hold an inventory. */
 export interface PropDef extends Named {
   readonly type: "prop";
-  readonly class: "container" | "projectile" | "egg" | "crate" | "cloud";
+  readonly class: "container" | "projectile" | "egg" | "crate" | "cloud" | "sport";
   readonly id: string;
   readonly mesh: string;
   readonly color: number;
@@ -54,6 +54,7 @@ export const props: Kind<PropDef, ReturnType<typeof columns>> = {
   rows: [
     row("prop", "prop", FIELDS, { abstract: true, ark: "an actor that is not alive", shelf: "props", doc: "Stands in the world and neither moves nor lives." }),
     row("prop/container", "prop", FIELDS, { parent: "prop", ark: "a death cache, a dropped bag", shelf: "props/containers", must: [...PROP_BODY, "slots"], slots: PROP_SLOTS, doc: "Holds what was dropped or left by the dead." }),
+    row("prop/sport", "prop", FIELDS, { parent: "prop", ark: "A loose sports ball", shelf: "props/sports", must: [...PROP_BODY, "slots", "pitched"], slots: PROP_SLOTS, doc: "A recoverable ball retains its item through flight, rolling and pickup." }),
     row("prop/projectile", "prop", FIELDS, { parent: "prop", ark: "a projectile actor", status: "partial", shelf: "props/projectiles", must: PROP_BODY, may: ["pitched"], slots: PROP_SLOTS, doc: "Something loosed or thrown, where it lies. How it flies is on the ammunition." }),
     row("prop/egg", "prop", FIELDS, { parent: "prop", ark: "a laid or dropped egg, fertilised or not", shelf: "props/eggs", must: PROP_BODY, may: ["size", "item", "fertile"], slots: PROP_SLOTS, doc: "An egg where it lies: taken up as its item, and hatching where it lies if fertilised." }),
     row("prop/cloud", "prop", FIELDS, { parent: "prop", ark: "the gas and smoke actors of grenades", shelf: "props/clouds", must: PROP_BODY, slots: PROP_SLOTS, doc: "Smoke or gas that stays where a grenade burst, as far as its radius and as high as its height, for its grenade's seconds, giving its buff to the survivors inside it every half second (server/clouds.ts). It has no body, and is drawn as puffs over that reach (client/core/render/clouds.ts); its mesh is not drawn." }),

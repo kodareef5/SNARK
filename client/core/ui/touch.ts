@@ -265,6 +265,10 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
     at(T_RAISE, 3, SMALL, I_UP, "Raise");
     at(T_LOWER, 4, SMALL, I_DOWN, "Lower");
     at(T_CANCEL, 5, SMALL, I_CANCEL, "Put away");
+  } else if (m.sportStyle) {
+    corner(T_ATTACK, I_ATTACK, "Hold to throw · drag to aim");
+    at(T_RELOAD, 0, BUTTON, I_ROTATE, "Change throw · " + m.sportStyle);
+    at(T_JUMP, 1, SMALL, I_JUMP, "Jump");
   } else if (auxiliary) {
     corner(T_ATTACK, I_ATTACK, "Attack");
     at(T_MORE, 3, SMALL, I_MORE, t.more ? "Back" : "More", t.more);

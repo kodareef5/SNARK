@@ -10,6 +10,7 @@ import { PoseBuilder } from "../../../shared/anim/pose-builder.ts";
 import { blendPose, type Pose } from "../../../shared/anim/clip.ts";
 import { B_FINGERS_L, B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN } from "../../../shared/anim/human.ts";
 import { WIND_TICKS, actElapsed, castShare, castTick, holdsBall, smooth, swingShare, type AnimState } from "../../../shared/anim/pose.ts";
+import { poseSportArms } from "../../../shared/anim/sport-throw.ts";
 import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_AT, S_BEND, S_CURL, S_EYE, S_JOIN, S_LEFT, S_POLE, S_RIGHT, S_ROLL, gripRotation, poseArm, sampleMove, strikeMove, type EyeFrame, type Move } from "../../../shared/anim/strikes.ts";
 import { reactAge } from "../../../shared/anim/reactions.ts";
 import { seatEyeKeys } from "../../../shared/anim/seat-eye.ts";
@@ -163,6 +164,10 @@ export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, a
   const wind = fist && st.wind && !st.grounded;
   const canPose = st.mode === MODE_WALK && !st.emote && !(st.glide && !st.grounded);
   if (!canPose || !fist) guard?.lower();
+  if (canPose && st.sportGrip) {
+    poseSportArms(pose, st, tick, rest, { y: eyeY, ahead, pitch });
+    return true;
+  }
   const ball = holdsBall(st);
   if (!canPose || (!fist && hold !== HOLD_TOOL && !ball)) return false;
   const e = actElapsed(st, tick);
