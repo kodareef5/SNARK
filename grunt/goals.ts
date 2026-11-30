@@ -202,7 +202,7 @@ function obtain(item: string, target: number, fresh: boolean, v: View): Next {
     else offer("source", `Walk to a place known to give ${real}, ${m(Number(s.args.x), Number(s.args.z))} m away, and harvest there.`, land, { metres: m(Number(s.args.x), Number(s.args.z)) });
   } else offer("land", `Get the tools to harvest ${real} first.`, land);
   if (GAME.includes(real)) {
-    const prey = b.find((t) => t.kind === "creature" && !!t.tags?.includes("prey") && b.age(t.seen) < 3000 && b.distance(t.pos) <= 40)[0]
+    const prey = b.find((t) => t.kind === "creature" && !!t.tags?.includes("prey") && !t.tags.includes("flyer") && b.age(t.seen) < 3000 && b.distance(t.pos) <= 40)[0]
       ?? b.find((t) => !!t.tags?.includes("carcass") && b.age(t.seen) < 3000 && b.distance(t.pos) <= 40)[0];
     if (prey) offer("hunt", `Hunt the ${prey.type} ${m(prey.pos[0], prey.pos[2])} m away.`, step({ skill: "hunt", args: { target: prey.id }, lane: "body", sig: `hunt:${prey.id}`, why: `hunt the ${prey.type} for ${real}`, left: (w) => Math.max(0, target - count(w.b, item)), risky: true }), { metres: m(prey.pos[0], prey.pos[2]), risky: true });
   }

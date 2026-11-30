@@ -916,7 +916,9 @@ export class SnarkWorld implements GameWorld {
         const def = s.registry.defs[species];
         const animal = def?.type === "species" && def.class === "creature" ? def : null;
         const wild = kind === "creature" && (more.includes("wild") || hostile);
-        const tags = wild && animal && s.registry.temper[species] === 0 ? [...more, "prey"] : more;
+        // A wild flyer is tagged so hunts skip it: the attack assist cannot reach one in the air.
+        const flyer = wild && species !== undefined && s.registry.flies[species] ? ["flyer"] : [];
+        const tags = wild && animal && s.registry.temper[species] === 0 ? [...more, "prey", ...flyer] : [...more, ...flyer];
         const free = kind === "vehicle" && more.includes("empty") && !more.includes("another tribe's");
         const tame = kind === "creature" && own && more.includes("saddled");
         const team = this.structureTeam(id);

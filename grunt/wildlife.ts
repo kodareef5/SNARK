@@ -6,7 +6,7 @@ import type { SkillContext, SkillResult } from "./skills.ts";
 
 const out = (animal: Remembered) => animal.tags?.includes("knocked out");
 const carcass = (animal: Remembered) => animal.kind === "item" && animal.tags?.includes("carcass");
-const prey = (animal: Remembered) => animal.kind === "creature" && animal.disposition === "neutral" && animal.tags?.includes("prey");
+const prey = (animal: Remembered) => animal.kind === "creature" && animal.disposition === "neutral" && !!animal.tags?.includes("prey") && !animal.tags.includes("flyer");
 const blade = (b: Belief) => [...ROLES.hatchet, ...ROLES.pick].find((item) => b.count(item));
 const bow = (b: Belief) => ROLES.bow.find((item) => b.count(item));
 const foodFor = (b: Belief, animal: Remembered) => animal.tame_food?.find((food) => b.count(food) > 1);
