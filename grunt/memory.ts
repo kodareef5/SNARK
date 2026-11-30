@@ -81,7 +81,8 @@ export class Memory {
   static from(json: unknown, clock: () => number = Date.now): Memory {
     const m = new Memory(clock);
     const j = (json ?? {}) as { facts?: Fact[]; fights?: Fight[] };
-    if (Array.isArray(j.facts)) m.facts = j.facts.filter((f) => f && typeof f.kind === "string" && Number.isFinite(f.x) && Number.isFinite(f.z));
+    // Store facts must be tribe-owned. Older files may hold droppings or creatures as stores.
+    if (Array.isArray(j.facts)) m.facts = j.facts.filter((f) => f && typeof f.kind === "string" && Number.isFinite(f.x) && Number.isFinite(f.z) && (f.kind !== "store" || f.own === true));
     if (Array.isArray(j.fights)) m.fights = j.fights;
     return m;
   }
@@ -196,12 +197,14 @@ export class Memory {
       if (t.kind === "resource") this.sighted(t);
       else if (lit || stations.has(t.type)) this.quiet("station", t.type, x, z, { ref: t.id, ...(lit ? { state: lit } : {}), ...(own !== undefined ? { own } : {}), sure: true });
       else if (t.tags?.includes("yours") || /(^|_)bed$|sleeping/.test(t.type)) this.quiet("bed", t.type, x, z, { ref: t.id, own: t.tags?.includes("yours") || own === true, sure: true });
-      else if (t.kind === "container" && t.type !== "corpse" && t.type !== "bag") this.quiet("store", t.type, x, z, { ref: t.id, ...(t.name ? { name: t.name } : {}), ...(own !== undefined ? { own } : {}) });
+      // Only tribe-owned containers are stores. Droppings, bodies and bags are containers too.
+      else if (t.kind === "container" && own === true && t.type !== "bag") this.quiet("store", t.type, x, z, { ref: t.id, ...(t.name ? { name: t.name } : {}), own });
       else if (t.kind === "structure" && own !== false && BASE_THINGS.has(t.type)) this.quiet("station", t.type, x, z, { ref: t.id, ...(own !== undefined ? { own } : {}), sure: true });
       else if (t.tags?.includes("rideable") && t.disposition === "own") this.quiet("ride", t.type, x, z, { ref: t.id, ...(t.name ? { name: t.name } : {}), own: true, sure: true });
     }
     const open = b.inventory?.open, it = open ? b.things.get(open.id) : undefined;
-    if (open && it) this.opened(it, tally(open.slots));
+    // Record boxes, bags and stations. A creature's inventory is not a store.
+    if (open && it && (it.kind === "container" || it.kind === "structure")) this.opened(it, tally(open.slots));
     this.gone(b);
   }
 

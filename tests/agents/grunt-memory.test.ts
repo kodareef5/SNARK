@@ -83,3 +83,12 @@ test("memory round-trips through JSON", () => {
   expect(back.wasSearched("ore", 95, -55)).toBe(true);
   expect(back.wasSearched("ore", 160, -55)).toBe(false);
 });
+
+test("only tribe-owned containers are recorded as stores", async () => {
+  const h = await gruntOn({ me: { x: 0, z: 0 }, things: [{ type: "storage_box", x: 3, z: 0 }, { type: "storage_box", x: -3, z: 0, disposition: "neutral" }] });
+  h.run(1500);
+  expect(h.memory.all("store")).toEqual([expect.objectContaining({ x: 3, z: 0, own: true })]);
+  // An older saved file with a non-owned store loads without it.
+  const back = Memory.from({ facts: [{ kind: "store", what: "small animal feces", x: 1, z: 1, at: 0, by: "self", sure: false }] });
+  expect(back.facts).toEqual([]);
+});
