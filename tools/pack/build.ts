@@ -185,7 +185,9 @@ export function grayboxMeshes(defs: readonly Def[]): SourceMesh[] {
       // A broken form's skin is its instance's colour, the finish of the piece the map placed; what a cut bared is the core.
       const paint = d.breaks && d.breaks.form !== "whole" ? breakPaint(d.breaks.set, d.breaks.form, d.breaks.variant ?? 0) : null;
       const look = shape.look ? partsMesh(shape.look.boxes ?? [], shape.look.hulls ?? [], true, paint) : null;
-      meshes.push({ id: d.id, lods: look ? [look, look, shape.look!.boxes?.some((b) => b.color) ? look : walked] : [walked] });
+      // A bed is walked on more parts than it is drawn with, so it is drawn as its look at every level: one level.
+      const heavier = shape.boxes.length + (shape.hulls?.length ?? 0) > (shape.look?.boxes?.length ?? 0) + (shape.look?.hulls?.length ?? 0);
+      meshes.push({ id: d.id, lods: look ? (heavier ? [look] : [look, look, shape.look!.boxes?.some((b) => b.color) ? look : walked]) : [walked] });
       continue;
     }
     if ((d.type !== "species" && d.type !== "structure" && d.type !== "prop" && d.type !== "node") || d.mesh !== "box") continue;
