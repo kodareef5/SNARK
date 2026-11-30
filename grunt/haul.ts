@@ -48,10 +48,12 @@ export function* tryOpen(ctx: SkillContext, id: string): Run<Opened> {
   const b = ctx.belief;
   if (b.inventory?.open?.id === id) return { ok: true };
   const target = () => b.things.get(id)?.pos ?? null;
+  // Each approach gives up after 30 s.
+  const within = (ms: number) => { const end = b.now + ms; return () => b.now > end; };
   if (!b.self?.status.includes("overloaded")) {
-    const r = yield* ctx.body.goTo(target, 2, { ignore: id });
+    const r = yield* ctx.body.goTo(target, 2, { ignore: id, until: within(30_000) });
     const pos = target();
-    if (r !== "arrived" && pos && b.distance(pos) < 15) yield* ctx.body.walkTo(target, 2, { ignore: id });
+    if (r !== "arrived" && pos && b.distance(pos) < 15) yield* ctx.body.walkTo(target, 2, { ignore: id, until: within(15_000) });
   }
   const pos = target();
   if (!pos) return { ok: false, why: "unreachable" };
@@ -63,11 +65,11 @@ export function* tryOpen(ctx: SkillContext, id: string): Run<Opened> {
   if (outcome?.code === "out_of_reach" && (yield* ctx.body.face(id))) outcome = yield* open();
   // Not reached, or out of sight: the box may be inside a closed hut. Swing the nearest door by it, step in and try
   // again. A door that was open is shut by the first swing, so a second swing is tried too.
-  const door = outcome?.status !== "completed" && (!outcome || /out of sight|too far/.test(String(outcome.detail?.reason ?? ""))) ? doorBy(b, pos) : undefined;
+  const door = outcome?.status !== "completed" && (!outcome || outcome.code === "blocked" || /out of sight|too far|in the way/.test(String(outcome.detail?.reason ?? ""))) ? doorBy(b, pos) : undefined;
   for (let swing = 0; door && swing < 2 && outcome?.status !== "completed"; swing++) {
-    yield* ctx.body.goTo(() => door.pos, 2.5, { ignore: door.id });
+    yield* ctx.body.goTo(() => door.pos, 2.5, { ignore: door.id, until: within(30_000) });
     yield* ctx.body.perform({ control: "interact", target: door.id, verb: "open" }, `swing door ${door.id}`, 10_000);
-    yield* ctx.body.walkTo(target, 1.8, { ignore: id });
+    yield* ctx.body.walkTo(target, 1.8, { ignore: id, until: within(15_000) });
     if (b.distance(pos) <= OPEN_REACH) outcome = yield* open();
   }
   if (!outcome) return { ok: false, why: "unreachable" };
@@ -77,9 +79,9 @@ export function* tryOpen(ctx: SkillContext, id: string): Run<Opened> {
   return b.inventory?.open?.id === id ? { ok: true } : refused();
 }
 
-/** The nearest door within 8 m of a point. */
+/** The nearest door of the tribe's within 8 m of a point. */
 function doorBy(b: SkillContext["belief"], at: Vec3): Remembered | undefined {
-  return b.find((t) => /^door_/.test(t.type) && Math.hypot(t.pos[0] - at[0], t.pos[2] - at[2]) <= 8)
+  return b.find((t) => /^door_/.test(t.type) && t.disposition === "own" && Math.hypot(t.pos[0] - at[0], t.pos[2] - at[2]) <= 8)
     .sort((x, y) => Math.hypot(x.pos[0] - at[0], x.pos[2] - at[2]) - Math.hypot(y.pos[0] - at[0], y.pos[2] - at[2]))[0];
 }
 
