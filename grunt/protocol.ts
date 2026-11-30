@@ -376,6 +376,8 @@ export interface Craftable {
   /** A station kind the recipe needs, or null for the hands. */
   at: string | null;
   level?: number;
+  /** A lit station makes it by itself from the inputs lying in it. `craft` does not make it, and `can` is 0. */
+  fired?: true;
 }
 
 export interface InventoryChannel {

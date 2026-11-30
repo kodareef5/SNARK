@@ -176,6 +176,8 @@ A rider may receive `self.steering` to distinguish the driver from a passenger. 
 - `affords` lists the `interact` verbs the character could use on it from where it stands; a verb the game knows but
   that needs the character nearer is left out.
 - `base`, on a piece of a base (a door, a box set down), is the base it belongs to: what to build on or take down.
+- `tags` say what a player sees of its state. A station that burns carries `lit` or `out`. A bed carries `yours` when
+  the character can rise at it.
 - `more` counts what was left out by `max`.
 
 **`terrain`**: the ground about the character, enough to find a way as a player looking at it could.
@@ -213,7 +215,9 @@ container is open, `open` is `{ "id": "e:…", "slots": [...] }`.
 `craftable` is what the inventory screen offers to make: every recipe the character knows, with what it needs and how
 many it could make now, `{ "item": "wood_wall", "needs": { "wood": 15, "thatch": 4, "fiber": 2 }, "can": 2,
 "seconds": 1.5, "at": null }`, where `at` names a station kind the recipe needs (`"campfire"`, `"smithy"`) or is
-null for the hands. `crafting` is the queue: `[{ "item": "wood_wall", "left": 2, "ready_in_s": 0.8 }]`.
+null for the hands. A recipe with `"fired": true` is not crafted: a lit station of kind `at` makes it by itself from
+the inputs lying in it (ore in a forge), `seconds` each, and `can` is 0. `crafting` is the queue:
+`[{ "item": "wood_wall", "left": 2, "ready_in_s": 0.8 }]`.
 
 **`chat`**: what the character has heard since the last chat observation: `{ "lines": [{ "channel": "local",
 "from": "Ana", "from_id": "e:310", "text": "come here", "t": 1532001 }] }`.
@@ -311,7 +315,7 @@ the connection is about to close.
 | `jump` | `hold_ms` (default a tap) | Held for flying or swimming up, where the game does that |
 | `crouch` | `on` | |
 | `stop` | none | Lets go of every control. Always accepted |
-| `interact` | `target`, `verb`, `hold_ms` | Use a verb from the target's `affords`. Hold `harvest` with `hold_ms`. Games offering `drink` take the character's own id when standing in water. |
+| `interact` | `target`, `verb`, `hold_ms` | Use a verb from the target's `affords`. Hold `harvest` with `hold_ms`. Games offering `drink` take the character's own id when standing in water. `light` and `put_out` work a station that burns, and it needs fuel in it. |
 | `use` | `hand` (`primary`, `secondary`), `hold_ms` | What the held item does: swing, shoot, eat. Aimed by `look` |
 | `select` | `slot` | Takes a hotbar slot in hand |
 | `items` | `op` (`move`, `drop`, `equip`, `consume`), `slot`, `from`, `to`, `count` | The inventory screen's moves; `from` is `self` or `open`, `to` is `self`, `open` or `ground` |
