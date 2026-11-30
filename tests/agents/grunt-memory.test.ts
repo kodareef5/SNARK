@@ -1,11 +1,10 @@
-// What a grunt keeps of what it has learned (grunt/memory.ts): written from what its skills report and its senses show,
-// kept by kind and place, and corrected when it goes and looks.
+// grunt/memory.ts: facts written from skill results and from what is in view, keyed by kind and position.
 
 import { expect, test } from "bun:test";
 import { Memory } from "../../grunt/memory.ts";
 import { gruntOn } from "../fixtures/grunt.ts";
 
-test("a harvest leaves a sure source where each thing came from", async () => {
+test("harvest records a confirmed source at the node's position", async () => {
   const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_hatchet: 1 }, hold: "stone_hatchet" }, things: [{ type: "tree", x: 2, z: -6 }] });
   expect(h.does("harvest", { kind: "tree" }).status).toBe("done");
   const [wood] = h.memory.sources("wood");
@@ -13,14 +12,14 @@ test("a harvest leaves a sure source where each thing came from", async () => {
   expect(wood!.items!.wood).toBeGreaterThan(0);
 });
 
-test("a node only seen is a lead until it is worked", async () => {
+test("a node in view is recorded as an unconfirmed lead", async () => {
   const h = await gruntOn({ me: { x: 0, z: 0 }, things: [{ type: "rock", x: 8, z: -20 }] });
   h.run(1500);
   expect(h.memory.sources("stone")).toEqual([expect.objectContaining({ name: "rock", x: 8, z: -20, sure: false })]);
   expect(h.memory.sources("flint")).toHaveLength(1);
 });
 
-test("a box opened is known by what it holds, and a delivery brings that up to date", async () => {
+test("an opened box records its contents, and a stash updates them", async () => {
   const h = await gruntOn({ me: { x: 0, z: 0, items: { wood: 40 } }, things: [{ type: "chest", x: 5, z: 2, name: "Ore box", items: { ore: 150 } }] });
   h.run(1500);
   expect(h.memory.all("store")).toEqual([expect.objectContaining({ what: "chest", name: "Ore box", x: 5, z: 2, sure: false })]);
@@ -32,7 +31,7 @@ test("a box opened is known by what it holds, and a delivery brings that up to d
   expect(h.memory.all("store")).toHaveLength(1);
 });
 
-test("a place that refused is ruled out for its time, then may be tried again", () => {
+test("a store that refused is skipped for 10 minutes", () => {
   let now = 0;
   const m = new Memory(() => now);
   const box = { id: "e9", type: "storage_box", x: 4, z: 0 };
@@ -46,18 +45,18 @@ test("a place that refused is ruled out for its time, then may be tried again", 
   expect(m.holds("wood")).toHaveLength(1);
 });
 
-test("what a harvest set down to carry on is a drop to go back for", () => {
+test("items a harvest dropped are recorded as a drop", () => {
   const m = new Memory(() => 0);
   const progress = { rock: { finds: { ore: { item: "ore", gathered: 150, source: { id: "n1", name: "rock", x: 130, z: 156 } } }, drops: [{ x: 130.7, z: 156.8, items: { ore: 150, flint: 150 } }] } };
   m.task("gather", { items: { stone: 50 } }, progress, { status: "done", data: {} });
   expect(m.holds("ore")).toEqual([{ fact: expect.objectContaining({ kind: "drop", x: 130.7, z: 156.8 }), count: 150 }]);
   expect(m.sources("ore")[0]).toMatchObject({ name: "rock", sure: true });
-  // The same record read again adds nothing.
+  // Reading the same progress twice adds nothing.
   m.task("gather", {}, progress, { status: "done", data: {} });
   expect(m.holds("ore")[0]!.count).toBe(150);
 });
 
-test("a box that is gone is forgotten once the character stands by it", async () => {
+test("a missing box is deleted when the survivor is next to its position", async () => {
   const h = await gruntOn({ me: { x: 0, z: 0 }, things: [{ type: "chest", x: 3, z: 0 }] });
   h.run(1500);
   expect(h.memory.all("store")).toHaveLength(1);
@@ -67,14 +66,14 @@ test("a box that is gone is forgotten once the character stands by it", async ()
   expect(h.memory.all("store")).toHaveLength(0);
 });
 
-test("a ride of ours is kept where it was last seen, and home is where the stores are", async () => {
+test("a tribe ride is recorded where last seen, and home is the centre of the stores", async () => {
   const h = await gruntOn({ me: { x: 0, z: 0 }, things: [{ type: "pteranodon", x: 10, z: 4, name: "Kite" }, { type: "chest", x: -4, z: 0 }, { type: "vault", x: -6, z: 2 }] });
   h.run(1500);
   expect(h.memory.all("ride")).toEqual([expect.objectContaining({ what: "pteranodon", name: "Kite", x: 10, z: 4, own: true })]);
   expect(h.memory.home()).toEqual([-5, 1]);
 });
 
-test("memory comes back whole from its saved form", () => {
+test("memory round-trips through JSON", () => {
   const m = new Memory(() => 5);
   m.put("source", "ore", 10, 20, { name: "metal_rock", sure: true });
   m.dropped(1, 2, { ore: 150 });

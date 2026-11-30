@@ -1,0 +1,322 @@
+// The worker picks the survivor's next task. Nothing else starts routine work.
+//
+// - It keeps a list of goals, in priority order: pushed goals, the Director's goal, then goals it chose itself.
+// - When the body is free, it resolves the first goal that has work into one step (grunt/goals.ts) and starts it.
+// - It also starts side tasks (craft, level up, pin) from the same plan.
+// - A reflex or a Director errand cancels the worker's task. The worker then resolves the goal again from scratch.
+// - A step must reduce what is left of its goal. If it does not, the worker bans that step for 1, 4, then 16 minutes.
+// - A goal with no allowed step is stuck. The worker reports it once and moves to the next goal.
+
+import { type Items, go, isThe, keyOf, learn, resolve, say, type Step, thingAt, type View, type Want } from "./goals.ts";
+import { candidates, chance, sideWork } from "./judge.ts";
+import type { Runtime, Task } from "./runtime.ts";
+
+export interface Commitment {
+  id: string;
+  want: Want;
+  /** Who set it. Director goals run before the worker's own. */
+  from: "director" | "self";
+  why?: string;
+  at: number;
+  /** Runs before the goal. */
+  pushed?: true;
+  stuck?: { why: string; at: number };
+  /** Skip this goal until this time (a forge is smelting). */
+  wait?: number;
+  path?: string[];
+  bill?: Items;
+}
+
+interface Running {
+  step: Step;
+  task: Task;
+  before: number;
+  goal: Commitment | null;
+}
+
+/** Ban time for a step that did not help: first, second and later failures. */
+const BAR_MS = [60_000, 240_000, 960_000];
+/** Below this health the worker starts no risky step. */
+const RISK_HEALTH = 0.6;
+/** At this share of max weight the worker stores the load before gathering more. */
+const HEAVY = 0.85;
+const ADDS_WEIGHT = ["harvest", "gather", "hunt", "loot"];
+/** A step started more than this many times in 10 minutes is banned, even if each run helped. Catches two steps that undo each other. */
+const MAX_REPEATS = 8;
+const MAX_OWN = 8;
+
+export class Worker {
+  list: Commitment[] = [];
+  /** Bumped on every change that should be saved. */
+  changed = 0;
+  /** Goals met and items stored since the last review. */
+  gains: { met: string[]; stocked: Items } = { met: [], stocked: {} };
+  private n = 0;
+  private readonly strikes = new Map<string, { n: number; until: number }>();
+  private body: Running | null = null;
+  private side: Running | null = null;
+  private next = 0;
+  private nextVitals = 0;
+  private lastChance = -Infinity;
+  /** Start times of each step in the last 10 minutes, by sig. */
+  private readonly starts = new Map<string, number[]>();
+  /** When each stuck reason was last reported, by goal id and reason. */
+  private readonly told = new Map<string, number>();
+
+  static from(json: unknown): Worker {
+    const w = new Worker();
+    const j = (json ?? {}) as { list?: Commitment[]; n?: number };
+    if (Array.isArray(j.list)) w.list = j.list.filter((c) => c && c.want && typeof c.want.kind === "string");
+    w.n = typeof j.n === "number" ? j.n : w.list.length;
+    return w;
+  }
+
+  toJSON(): object {
+    return { list: this.list.map(({ path: _p, bill: _b, ...c }) => c), n: this.n };
+  }
+
+  // --- The goal list ---------------------------------------------------------------------------------------------
+
+  /** Sets the goal. A Director goal replaces the Director's previous goal. Pushed goals stay first. */
+  set(want: Want, from: Commitment["from"], why: string | undefined, now: number): Commitment {
+    if (from === "director") this.list = this.list.filter((c) => c.from !== "director" || c.pushed);
+    return this.add({ want, from, why, at: now }, from === "director" ? this.list.filter((c) => c.pushed).length : this.list.length);
+  }
+
+  /** Adds a goal that runs first. The other goals continue after it. */
+  push(want: Want, from: Commitment["from"], why: string | undefined, now: number): Commitment {
+    return this.add({ want, from, why, at: now, pushed: true }, 0);
+  }
+
+  private add(c: Omit<Commitment, "id">, at: number): Commitment {
+    const same = this.list.find((x) => keyOf(x.want) === keyOf(c.want));
+    if (same) this.list.splice(this.list.indexOf(same), 1);
+    const made: Commitment = { id: `g${++this.n}`, ...c };
+    if (made.why === undefined) delete made.why;
+    this.list.splice(Math.min(at, this.list.length), 0, made);
+    this.changed++;
+    return made;
+  }
+
+  drop(id: string): Commitment | undefined {
+    const c = this.list.find((x) => x.id === id);
+    if (!c) return undefined;
+    this.list.splice(this.list.indexOf(c), 1);
+    this.changed++;
+    return c;
+  }
+
+  private view(rt: Runtime): View {
+    const mem = rt.memory, now = mem.now();
+    const reserved: Items = {};
+    for (const c of this.list) for (const [i, n] of Object.entries(c.bill ?? {})) reserved[i] = Math.max(reserved[i] ?? 0, n);
+    return { b: rt.belief, mem, now, home: mem.home(), reserved, barred: (sig) => (this.strikes.get(sig)?.until ?? 0) > now };
+  }
+
+  // --- Picking the next step --------------------------------------------------------------------------------------
+
+  /** Runs every tick. Starts a body step and a side step when those lanes are free. */
+  step(rt: Runtime): void {
+    const b = rt.belief;
+    if (!b.self?.alive || !b.inventory) return;
+    if (b.now >= this.nextVitals) {
+      rt.trace.record("survivor", { pos: b.pos, vitals: b.self.vitals, level: b.self.level, doing: rt.current?.skill ?? null, alongside: rt.sideTasks.map((t) => t.skill) });
+      this.nextVitals = b.now + 60_000;
+    }
+    const cur = rt.current;
+    const bodyFree = (!cur || cur.by === "idle") && !rt.waiting.length;
+    const sideFree = !this.side;
+    if ((!bodyFree && !sideFree) || b.now < this.next) return;
+    this.next = b.now + 300;
+    let v = this.view(rt);
+    let bodyStep: Step | null = null, goal: Commitment | null = null;
+    const sides: { step: Step; goal: Commitment }[] = [];
+    for (const c of [...this.list]) {
+      if (c.wait && v.now < c.wait) continue;
+      delete c.wait;
+      const r = resolve(c.want, v);
+      if (r.met) {
+        this.met(rt, c);
+        continue;
+      }
+      c.path = r.path;
+      c.bill = r.bill;
+      for (const s of r.side) sides.push({ step: s, goal: c });
+      if (r.body && this.fit(r.body, v)) {
+        if (c.stuck) delete c.stuck, this.changed++;
+        bodyStep = r.body;
+        goal = c;
+        break;
+      }
+      if (r.wait) {
+        c.wait = r.wait.until;
+        rt.trace.record("work", { event: "wait", goal: c.id, why: r.wait.why, for_s: Math.round((r.wait.until - v.now) / 1000) });
+      } else if (!r.side.length) this.block(rt, c, r.stuck ?? (r.body ? `${r.body.why} failed and is banned for now` : "no step found"));
+    }
+    v = this.view(rt);
+    if (bodyFree) {
+      // No goal has work: add one from the rules judge and resolve it on the next tick.
+      if (!bodyStep && this.takeUp(rt, v)) return void (this.next = b.now);
+      // At most once a minute, a hunt or tame in reach replaces a step of the worker's own goal.
+      if ((!goal || goal.from === "self") && b.now - this.lastChance > 60_000) {
+        const hunt = chance(v);
+        if (hunt && this.fit(hunt, v)) (bodyStep = hunt), (goal = null), (this.lastChance = b.now);
+      }
+      const first = this.carry(v, bodyStep) ?? bodyStep;
+      if (first) this.start(rt, first, goal);
+    }
+    if (sideFree) {
+      const beside = sides.find((s) => this.fit(s.step, v)) ?? null;
+      const own = beside ? null : sideWork(v);
+      if (beside) this.start(rt, beside.step, beside.goal);
+      else if (own) this.start(rt, own, null);
+    }
+  }
+
+  /** True if the step is not banned and is safe at the current health. */
+  private fit(step: Step, v: View): boolean {
+    return !v.barred(step.sig) && (!step.risky || v.b.vital("health") >= RISK_HEALTH);
+  }
+
+  /** Adds the best candidate from the rules judge that is not already in the list. */
+  private takeUp(rt: Runtime, v: View): boolean {
+    const have = new Set(this.list.map((c) => keyOf(c.want)));
+    const taken = rt.claims().map((c) => c.job.toLowerCase());
+    const options = candidates(v).filter((c) => !have.has(c.key) && !taken.includes(say(c.want).toLowerCase()));
+    if (!options.length) return false;
+    const pick = rt.judge("goal.next", options.map((o) => o.key), { candidates: options.map(({ key, why, score }) => ({ key, why, score })) });
+    const chosen = options.find((o) => o.key === pick) ?? options[0]!;
+    const own = this.list.filter((c) => c.from === "self");
+    if (own.length >= MAX_OWN) this.drop((own.find((c) => c.stuck) ?? own[0]!).id);
+    const c = this.set(chosen.want, "self", chosen.why, v.now);
+    rt.trace.record("work", { event: "set", goal: c.id, want: say(c.want), from: "self", why: chosen.why });
+    return true;
+  }
+
+  /** A step that stores a heavy load before more gathering, or drops it when the survivor cannot walk. */
+  private carry(v: View, next: Step | null): Step | null {
+    const b = v.b, fast = !!b.self?.status.includes("overloaded");
+    if (!fast && (b.weightFraction() < HEAVY || !next || !ADDS_WEIGHT.includes(next.skill))) return null;
+    const load = b.weightFraction();
+    const lighter = (u: View) => (u.b.weightFraction() < load - 0.02 ? 0 : 1);
+    for (const store of v.mem.stores(b.pos[0], b.pos[2])) {
+      const it = thingAt(b, store, isThe(store));
+      const sig = `carry:${Math.round(store.x)},${Math.round(store.z)}`;
+      if (v.barred(sig) || (fast && (!it || b.distance(it.pos) > 3))) continue;
+      if (!it) return go(v, store.x, store.z, `go store the load in the ${store.name ?? store.what}`, store);
+      return { skill: "stash", args: { to: it.id, kinds: ["resource", "structure"], keep: v.reserved }, lane: "body", sig, why: `store the load in the ${store.name ?? store.what}`, left: lighter, fact: store };
+    }
+    if (fast && !v.barred("carry:unload")) return { skill: "unload", args: {}, lane: "body", sig: "carry:unload", why: "drop load, too heavy to walk", left: (u) => (u.b.self?.status.includes("overloaded") ? 1 : 0) };
+    return null;
+  }
+
+  // --- Running a step ---------------------------------------------------------------------------------------------
+
+  private start(rt: Runtime, step: Step, goal: Commitment | null): void {
+    const v = this.view(rt);
+    const recent = (this.starts.get(step.sig) ?? []).filter((t) => v.now - t < 600_000);
+    this.starts.set(step.sig, [...recent, v.now]);
+    if (recent.length >= MAX_REPEATS) return this.strike(rt, step, v.now, `started ${recent.length} times in 10 minutes`);
+    const before = step.left(v);
+    let task: Task;
+    try {
+      task = rt.start(step.skill, step.args, "worker");
+    } catch (err) {
+      this.strike(rt, step, v.now, err instanceof Error ? err.message : String(err));
+      return;
+    }
+    const run: Running = { step, task, before, goal };
+    rt.trace.record("work", { event: "step", goal: goal?.id ?? null, ...(goal?.path ? { path: goal.path } : {}), step: { skill: step.skill, sig: step.sig, why: step.why, lane: step.lane }, task: task.id });
+    // The task finished inside rt.start, before this.body was set, so closed() did not see it.
+    if (task.status !== "running") return this.settle(rt, run);
+    if (step.lane === "body") this.body = run;
+    else this.side = run;
+  }
+
+  /** The runtime calls this when a worker task ends. */
+  closed(rt: Runtime, task: Task): void {
+    const run = this.body?.task === task ? this.body : this.side?.task === task ? this.side : null;
+    if (!run) return;
+    if (run === this.body) this.body = null;
+    else this.side = null;
+    this.settle(rt, run);
+  }
+
+  /** Checks the step reduced what was left. If not, bans the step and marks the memory fact it used as failed. */
+  private settle(rt: Runtime, run: Running): void {
+    const { step, task } = run;
+    // A reflex or an errand cancelled it. That is not a failure.
+    if (task.status === "cancelled") return;
+    if (step.for) learn(step.for, step.skill, task.result), this.changed++;
+    const v = this.view(rt);
+    const reason = String(task.result?.data?.reason ?? "");
+    if (step.left(v) < run.before) {
+      this.strikes.delete(step.sig);
+      const moved = task.result?.data?.moved as Items | undefined;
+      if (step.skill === "stash" && moved && (step.sig.startsWith("stash:") || step.sig.startsWith("carry:"))) {
+        for (const [i, n] of Object.entries(moved)) if (n > 0) this.gains.stocked[i] = (this.gains.stocked[i] ?? 0) + n;
+        rt.trace.record("work", { event: "gain", goal: run.goal?.id ?? null, what: moved });
+      }
+      return;
+    }
+    // Blocked by weight: carry() stores the load on the next tick.
+    if (reason === "weight") return;
+    this.strike(rt, step, v.now, task.result?.summary ?? task.status);
+    if (step.fact && rt.memory.facts.includes(step.fact)) rt.memory.fail(step.fact, ["refused", "unreachable", "full"].includes(reason) ? reason : "empty");
+  }
+
+  private strike(rt: Runtime, step: Step, now: number, why: string): void {
+    const n = (this.strikes.get(step.sig)?.n ?? 0) + 1;
+    this.strikes.set(step.sig, { n, until: now + BAR_MS[Math.min(n, BAR_MS.length) - 1]! });
+    rt.trace.record("work", { event: "strike", sig: step.sig, n, why: why.slice(0, 160) });
+  }
+
+  private met(rt: Runtime, c: Commitment): void {
+    this.drop(c.id);
+    this.gains.met.push(say(c.want));
+    // Record the cleared ring. The judge cannot check it from a distance.
+    if (c.want.kind === "cleared" && c.from === "self") rt.memory.put("note", `cleared ${c.want.radius}`, c.want.x, c.want.z, { sure: true });
+    rt.trace.record("work", { event: "met", goal: c.id, want: say(c.want), from: c.from });
+    rt.report({ kind: "goal", text: `done: ${say(c.want)}`, data: { event: "met", goal: c.id, from: c.from, want: say(c.want) } });
+  }
+
+  private block(rt: Runtime, c: Commitment, why: string): void {
+    if (c.stuck?.why === why) return;
+    const now = rt.memory.now();
+    c.stuck = { why, at: now };
+    this.changed++;
+    // A goal can leave and re-enter the same stuck state. Report each reason at most once per 10 minutes.
+    const key = `${c.id}:${why}`;
+    if (now - (this.told.get(key) ?? -Infinity) < 600_000) return;
+    this.told.set(key, now);
+    rt.trace.record("work", { event: "stuck", goal: c.id, want: say(c.want), from: c.from, why });
+    rt.report({ kind: "goal", text: `stuck: ${say(c.want)}. ${why}`, data: { event: "stuck", goal: c.id, from: c.from, want: say(c.want), why } });
+  }
+
+  // --- Status ---------------------------------------------------------------------------------------------------
+
+  /** Status for game_look: goals, the body task, the side task, recent gains. */
+  status(rt: Runtime): Record<string, unknown> {
+    const now = rt.memory.now();
+    const line = (c: Commitment) => ({ id: c.id, want: say(c.want), from: c.from === "self" ? "self" : "director", ...(c.why ? { why: c.why } : {}), ...(c.path?.length ? { now_on: c.path.at(-1) } : {}), ...(c.stuck ? { stuck: c.stuck.why } : {}), ...(c.wait && c.wait > now ? { waiting_s: Math.round((c.wait - now) / 1000) } : {}) });
+    return {
+      goals: this.list.map(line),
+      body: this.body ? this.body.step.why : (rt.current ? `${rt.current.skill} (${rt.current.by === "arbiter" ? "reflex" : rt.current.by === "director" ? "errand" : rt.current.by})` : null),
+      beside: this.side ? this.side.step.why : null,
+      gains: { met: this.gains.met.slice(-6), stocked: this.gains.stocked },
+    };
+  }
+
+  /** Four status lines for the Pi widget: goal, tasks, last gain, what is stuck. */
+  lines(rt: Runtime): string[] {
+    const top = this.list.find((c) => !c.stuck && !(c.wait && c.wait > rt.memory.now())) ?? this.list[0];
+    const stuck = this.list.filter((c) => c.stuck);
+    const stocked = Object.entries(this.gains.stocked).map(([i, n]) => `${n} ${i}`).join(", ");
+    return [
+      `goal: ${top ? `${say(top.want)}${top.path && top.path.length > 1 ? ` > ${top.path.at(-1)}` : ""}${top.from === "self" ? " (self-chosen)" : ""}` : "none"}`,
+      `doing: ${this.body ? this.body.step.why : (rt.current?.skill ?? "nothing")}${this.side ? ` + ${this.side.step.why}` : ""}`,
+      `gained: ${this.gains.met.at(-1) ?? "nothing yet"}${stocked ? `; stored ${stocked}` : ""}`,
+      `stuck: ${stuck.length ? stuck.map((c) => `${say(c.want)}: ${c.stuck!.why}`).join("; ").slice(0, 160) : "nothing"}`,
+    ];
+  }
+}

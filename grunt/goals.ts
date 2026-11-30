@@ -1,17 +1,21 @@
-// Goals as data: a small set of wants whose finish is checked in the world as the character knows it, never taken from
-// a skill saying "done". Each want says whether it is met, how much is left, and what comes next: a step (a skill to
-// run), wants that must be met first, a wait, or stuck with the reason. `resolve` walks a want down to the next step
-// for the body and the steps that can run beside it. Nothing here acts: the worker (grunt/worker.ts) does.
+// Goals as data. A want is a goal the code can check against the world.
+//
+// - Each want kind answers three things: is it met, how much is left, and what is next.
+// - "Next" is one of: a step (a skill to run), other wants that must be met first, a wait, or stuck with a reason.
+// - `resolve` turns a want into the next body step and the side steps that can run with it.
+// - A want is met only by checking belief and memory. A skill returning "done" does not close it.
+// - This file starts nothing. The worker (grunt/worker.ts) runs the steps.
 
 import type { Belief, Remembered } from "./belief.ts";
 import { BLUEPRINTS } from "./blueprints.ts";
 import { FUELS, GAME, holding, NODES, PICK_ONLY, ROLES } from "./know.ts";
 import { type Fact, type Memory, SEARCH_CELL } from "./memory.ts";
+import { BLOCKED, DEEP } from "./nav.ts";
 import type { Craftable } from "./protocol.ts";
 
 export type Items = Record<string, number>;
 
-/** Where a build stands and how far it is, kept with its want so a build taken up again is the same one. */
+/** Where a build is and how far along. Stored on the want so a retry uses the same site. */
 export interface Site {
   x: number;
   z: number;
@@ -20,20 +24,20 @@ export interface Site {
   built?: number;
   pieces?: number;
   bill?: Items;
-  /** Something standing where a piece goes. */
+  /** Id of a thing blocking a piece. */
   by?: string;
 }
 
 export type Want =
-  /** The bag holds these. `fresh`: gathered or made, not taken from the stores. */
+  /** These items are in the bag. `fresh` means gathered or crafted, not taken from stores. */
   | { kind: "have"; items: Items; fresh?: true }
-  /** The stores of ours hold these, counted with the box open. */
+  /** The tribe's stores hold these items. Counted from opened boxes. */
   | { kind: "stock"; items: Items }
-  /** A structure of this kind stands and is ours (a forge, a storage_box), or a blueprint is whole. */
+  /** A structure of this type exists and is ours, or every piece of a blueprint is placed. */
   | { kind: "built"; what: string; site?: Site }
-  /** A place this comes from is known. */
+  /** Memory has a source for this item. */
   | { kind: "know"; of: string }
-  /** Nothing to harvest is left within the radius. */
+  /** No harvestable node is left inside the radius. */
   | { kind: "cleared"; x: number; z: number; radius: number }
   | { kind: "at"; x: number; z: number; reach?: number };
 
@@ -41,16 +45,16 @@ export interface Step {
   skill: string;
   args: Record<string, unknown>;
   lane: "body" | "side";
-  /** What names this step among others, to rule it out for a while when it does not help. */
+  /** Id used to ban this step when it does not help. */
   sig: string;
   why: string;
-  /** How much is left of what this step is for; a step that leaves it no smaller did not help. */
+  /** What is left of the step's job. The step helped if this number went down. */
   left: (v: View) => number;
-  /** The remembered fact it leans on: it failing counts against the fact. */
+  /** The memory fact the step relies on. A failed step marks the fact as failed. */
   fact?: Fact;
-  /** Not for a hurt character: a hunt, unknown ground. */
+  /** Risky steps (hunt, explore) need enough health. */
   risky?: true;
-  /** The want it is for, set as the plan is walked: its result is that want's to learn from. */
+  /** The want that produced this step. resolve sets it. The step's result updates that want. */
   for?: Want;
 }
 
@@ -64,12 +68,12 @@ export type Next =
 export interface View {
   b: Belief;
   mem: Memory;
-  /** The memory's clock, ms. */
+  /** Time on memory's clock, ms. */
   now: number;
   home: [number, number] | null;
-  /** What the plan in hand still needs: never set down, never spent beside it. */
+  /** Items the current plan needs. Skills must not drop them and side crafts must not use them. */
   reserved: Items;
-  /** Whether a step is ruled out for now. */
+  /** True if the step is banned right now. */
   barred: (sig: string) => boolean;
 }
 
@@ -79,19 +83,19 @@ export interface Resolved {
   side: Step[];
   wait?: { until: number; why: string };
   stuck?: string;
-  /** The wants from the goal down to where the next step, the wait or the block is. */
+  /** Wants from the goal down to the next step, wait or block. */
   path: string[];
-  /** Everything the unmet wants ask to be in the bag. */
+  /** All items the unmet wants need in the bag. */
   bill: Items;
 }
 
-// --- Small things ---------------------------------------------------------------------------------------------
+// --- Helpers --------------------------------------------------------------------------------------------------
 
 type Role = keyof typeof ROLES;
 const isRole = (name: string): name is Role => Object.hasOwn(ROLES, name);
-/** How many of an item, or of a role (a pick, whatever the game calls it), the bag holds. */
+/** Bag count of an item, or of a role such as "pick". */
 export const count = (b: Belief, name: string): number => (isRole(name) ? holding((i) => b.count(i), name) : b.count(name));
-/** The game's own name for a role: the first it can make or already has. */
+/** The game's item name for a role: the first one in the bag or craftable. */
 const named = (b: Belief, name: string): string => (isRole(name) ? (ROLES[name].find((i) => b.count(i) > 0 || b.inventory?.craftable.some((r) => r.item === i)) ?? ROLES[name][0]!) : name);
 const far = (b: Belief, x: number, z: number) => Math.hypot(b.pos[0] - x, b.pos[2] - z);
 const lacks = (b: Belief, items: Items) => Object.entries(items).filter(([i, n]) => count(b, i) < n);
@@ -99,31 +103,35 @@ const step = (s: Step): Next => ({ kind: "step", step: s });
 const stuck = (why: string): Next => ({ kind: "stuck", why });
 const round = (v: number) => Math.round(v * 10) / 10;
 
-/** The thing standing where a fact says, if it is in view. */
-function thingAt(b: Belief, f: { x: number; z: number }, test: (t: Remembered) => boolean, within = 3): Remembered | undefined {
-  return b.find((t) => test(t) && Math.hypot(t.pos[0] - f.x, t.pos[2] - f.z) <= within)[0];
+/** The entity at a fact's position, if it is in view. */
+export function thingAt(b: Belief, f: { x: number; z: number }, test: (t: Remembered) => boolean, within = 3): Remembered | undefined {
+  const off = (t: Remembered) => Math.hypot(t.pos[0] - f.x, t.pos[2] - f.z);
+  // The one nearest the fact's position, not the one nearest the survivor.
+  return b.find((t) => test(t) && off(t) <= within).sort((p, q) => off(p) - off(q))[0];
 }
 const holder = (t: Remembered) => t.kind === "container" || t.kind === "structure";
+/** Matches the entity a store, station or drop fact describes. */
+export const isThe = (f: Fact) => (t: Remembered) => (f.kind === "drop" ? t.type === "bag" : holder(t) && t.type === f.what);
 
-/** Going to a place: on foot when near, by the quickest way the character has when far. */
-function go(v: View, x: number, z: number, why: string, fact?: Fact, reach = 3): Step {
+/** A step that goes to a place: walk_to when near, travel when far. */
+export function go(v: View, x: number, z: number, why: string, fact?: Fact, reach = 3): Step {
   return { skill: far(v.b, x, z) > 150 ? "travel" : "walk_to", args: { x: round(x), z: round(z), reach }, lane: "body", sig: `go:${Math.round(x)},${Math.round(z)}`, why, left: (w) => Math.max(0, Math.ceil(far(w.b, x, z) - reach - 1)), ...(fact ? { fact } : {}) };
 }
 
-/** What a want is called, in the trace and to people. */
+/** A want's name for the trace and for people. */
 export function say(w: Want): string {
   const list = (items: Items) => Object.entries(items).map(([i, n]) => `${n} ${i}`).join(", ");
   switch (w.kind) {
     case "have": return `have ${list(w.items)}`;
     case "stock": return `stock ${list(w.items)}`;
-    case "built": return `a ${w.what} built`;
-    case "know": return `know where ${w.of} is`;
-    case "cleared": return `clear ${w.radius} m round ${Math.round(w.x)}, ${Math.round(w.z)}`;
-    case "at": return `be at ${Math.round(w.x)}, ${Math.round(w.z)}`;
+    case "built": return `build ${w.what}`;
+    case "know": return `find ${w.of}`;
+    case "cleared": return `clear ${w.radius} m around ${Math.round(w.x)}, ${Math.round(w.z)}`;
+    case "at": return `go to ${Math.round(w.x)}, ${Math.round(w.z)}`;
   }
 }
 
-/** A want's name among wants, whatever its numbers have come to. */
+/** A want's key. Counts are left out, so the key stays the same as they change. */
 export function keyOf(w: Want): string {
   switch (w.kind) {
     case "have": return `have:${w.fresh ? "fresh:" : ""}${Object.keys(w.items).sort().join(",")}`;
@@ -135,23 +143,29 @@ export function keyOf(w: Want): string {
   }
 }
 
-// --- Having a thing ---------------------------------------------------------------------------------------------
+// --- Getting one item -----------------------------------------------------------------------------------------
 
-/** One thing the bag is short of: from what is kept, from a recipe, from the land, from game, or by finding out where. */
+/** How to get one missing item. Tries in order: stores and drops, a recipe, a node, a hunt, then a search. */
 function obtain(item: string, target: number, fresh: boolean, v: View): Next {
   const b = v.b, lack = target - count(b, item), real = named(b, item);
   let block: Next | null = null;
-  // The first way that is open: a barred step or a dead end makes room for the next way.
+  // Take the first option that is not banned and not a dead end.
   const open = (n: Next | null): Next | null => {
     if (!n) return null;
-    if (n.kind === "stuck" || (n.kind === "step" && v.barred(n.step.sig))) return void (block ??= n.kind === "stuck" ? n : stuck(`${n.step.why} did not help`)), null;
+    if (n.kind === "stuck" || (n.kind === "step" && v.barred(n.step.sig))) return void (block ??= n.kind === "stuck" ? n : stuck(`"${n.step.why}" failed and is banned for now`)), null;
     return n;
   };
   if (!fresh) {
     for (const h of v.mem.holds(real).sort((p, q) => far(b, p.fact.x, p.fact.z) - far(b, q.fact.x, q.fact.z))) {
+      // Fuel and ore inside a station are being used there. Do not take them back out.
+      if (h.fact.kind === "station" && (FUELS.includes(real) || b.inventory?.craftable.some((r) => r.fired && r.at === h.fact.what && real in r.needs))) continue;
       const n = open(fetch(h.fact, real, lack, v));
       if (n) return n;
     }
+    // A tribe store nearby that was never opened may hold the item. Open it before gathering or searching.
+    const unseen = v.mem.stores(b.pos[0], b.pos[2]).find((f) => !f.sure && far(b, f.x, f.z) <= 80);
+    const look = unseen ? open(step(peekAt(unseen, v))) : null;
+    if (look) return look;
   }
   const recipe = b.inventory?.craftable.find((r) => r.item === real);
   const made = recipe ? open(make(recipe, lack, v)) : null;
@@ -165,35 +179,46 @@ function obtain(item: string, target: number, fresh: boolean, v: View): Next {
     if (hunt) return hunt;
   }
   if (GAME.includes(real) || Object.values(NODES).some((gives) => gives.includes(real))) return { kind: "need", wants: [{ kind: "know", of: real }] };
-  return block ?? stuck(`I know no way to get ${real}`);
+  return block ?? stuck(`no known way to get ${real}`);
 }
 
-/** Taking a thing from a store or a drop: opening it when it is in view, going there when it is not. */
+/** A step that opens a store to learn its contents. Goes there first if it is not in view. */
+function peekAt(f: Fact, v: View): Step {
+  const it = thingAt(v.b, f, isThe(f));
+  const label = f.name ?? f.what;
+  if (!it) return go(v, f.x, f.z, `go to the ${label}`, f);
+  return { skill: "peek", args: { target: it.id }, lane: "body", sig: `peek:${Math.round(f.x)},${Math.round(f.z)}`, why: `check what the ${label} holds`, left: (u) => (u.mem.near(f.kind, f.x, f.z, 2)?.sure ? 0 : 1), fact: f };
+}
+
+/** Take an item from a store or a drop. Go there first if it is not in view. */
 function fetch(f: Fact, item: string, lack: number, v: View): Next {
-  const it = thingAt(v.b, f, f.kind === "drop" ? (t) => t.type === "bag" : holder);
-  if (!it) return step(go(v, f.x, f.z, `go to the ${f.kind === "drop" ? "things I left" : (f.name ?? f.what)} for ${item}`, f));
-  return step({ skill: "loot", args: { target: it.id, items: [item] }, lane: "body", sig: `loot:${Math.round(f.x)},${Math.round(f.z)}:${item}`, why: `take ${item} from the ${f.kind === "drop" ? "things I left" : (f.name ?? f.what)}`, left: (w) => Math.max(0, lack - (count(w.b, item) - (count(v.b, item)))), fact: f });
+  const it = thingAt(v.b, f, isThe(f));
+  if (!it) return step(go(v, f.x, f.z, `go to ${f.kind === "drop" ? "my dropped bag" : `the ${f.name ?? f.what}`} for ${item}`, f));
+  const had = count(v.b, item);
+  return step({ skill: "loot", args: { target: it.id, items: [item] }, lane: "body", sig: `loot:${Math.round(f.x)},${Math.round(f.z)}:${item}`, why: `take ${item} from ${f.kind === "drop" ? "my dropped bag" : `the ${f.name ?? f.what}`}`, left: (w) => Math.max(0, lack - (count(w.b, item) - had)), fact: f });
 }
 
-/** Making a thing by its recipe: its inputs first, its station standing, then the craft, or the fire. */
+/** Craft an item: get the inputs, need the station, then craft. Fired recipes go to smelt. */
 function make(r: Craftable, lack: number, v: View): Next {
   const b = v.b;
-  if (r.level) return stuck(`${r.item} is learned at level ${r.level}`);
-  const station = r.at ? v.mem.all("station", r.at).filter((f) => f.own !== false && v.mem.usable(f)).sort((p, q) => far(b, p.x, p.z) - far(b, q.x, q.z))[0] : undefined;
-  if (r.at && !station) return { kind: "need", wants: [{ kind: "built", what: r.at }] };
+  if (r.level) return stuck(`${r.item} unlocks at level ${r.level}`);
+  const stations = r.at ? v.mem.all("station", r.at).filter((f) => f.own !== false).sort((p, q) => far(b, p.x, p.z) - far(b, q.x, q.z)) : [];
+  const station = stations.find((f) => v.mem.usable(f));
+  if (r.at && !stations.length) return { kind: "need", wants: [{ kind: "built", what: r.at }] };
+  if (r.at && !station) return stuck(`the ${r.at} failed: ${stations[0]!.bad?.why ?? "unknown"}`);
   if (r.fired) return smelt(r, lack, station!, v);
   const inputs = Object.fromEntries(Object.entries(r.needs).map(([i, n]) => [i, n * lack]));
   if (lacks(b, inputs).length) return { kind: "need", wants: [{ kind: "have", items: inputs }] };
   if (station && far(b, station.x, station.z) > 5) return step(go(v, station.x, station.z, `go to the ${station.what} to make ${r.item}`, station));
-  if (r.can < 1) return stuck(`the game will not let me make ${r.item}`);
+  if (r.can < 1) return stuck(`the game refuses to craft ${r.item}`);
   const had = b.count(r.item);
   return step({ skill: "craft", args: { item: r.item, count: Math.min(lack, r.can) }, lane: "side", sig: `craft:${r.item}`, why: `make ${lack} ${r.item}`, left: (w) => Math.max(0, lack - (w.b.count(r.item) - had) - (w.b.inventory?.crafting.find((c) => c.item === r.item)?.left ?? 0)) });
 }
 
-/** A thing a lit station makes by itself: inputs and fuel in, light it, wait, take what it made. */
+/** A fired recipe (ingot in a forge): put inputs and fuel in, light it, wait, take the result. */
 function smelt(r: Craftable, lack: number, st: Fact, v: View): Next {
   const b = v.b, item = r.item;
-  const it = thingAt(b, st, holder);
+  const it = thingAt(b, st, isThe(st));
   const inside = st.sure ? (st.items ?? {}) : null;
   const here = (s: Step): Next => (it ? step(s) : step(go(v, st.x, st.z, `go to the ${st.what}`, st)));
   const at = `${Math.round(st.x)},${Math.round(st.z)}`;
@@ -204,11 +229,11 @@ function smelt(r: Craftable, lack: number, st: Fact, v: View): Next {
   if (rounds > 0 && fuel) {
     if (st.state !== "lit") return here({ skill: "light", args: { target: it?.id }, lane: "body", sig: `light:${at}`, why: `light the ${st.what}`, left: (w) => (w.mem.near("station", st.x, st.z, 2)?.state === "lit" ? 0 : 1), fact: st });
     const ready = st.at + Math.min(rounds, lack) * r.seconds * 1000 + 2000;
-    if (v.now < ready) return { kind: "wait", until: ready, why: `the ${st.what} is making ${item}` };
-    return here({ skill: "peek", args: { target: it?.id }, lane: "body", sig: `peek:${at}`, why: `see what the ${st.what} has made`, left: (w) => ((w.mem.near("station", st.x, st.z, 2)?.items?.[item] ?? 0) > 0 ? 0 : 1), fact: st });
+    if (v.now < ready) return { kind: "wait", until: ready, why: `waiting for the ${st.what} to make ${item}` };
+    return here({ skill: "peek", args: { target: it?.id }, lane: "body", sig: `peek:${at}`, why: `check the ${st.what} for ${item}`, left: (w) => ((w.mem.near("station", st.x, st.z, 2)?.items?.[item] ?? 0) > 0 ? 0 : 1), fact: st });
   }
-  // Never opened: what lies in it gates everything else, so look.
-  if (!inside) return here({ skill: "peek", args: { target: it?.id }, lane: "body", sig: `peek:${at}`, why: `see what is in the ${st.what}`, left: (w) => (w.mem.near("station", st.x, st.z, 2)?.sure ? 0 : 1), fact: st });
+  // The station was never opened, so its contents are unknown. Open it first.
+  if (!inside) return here({ skill: "peek", args: { target: it?.id }, lane: "body", sig: `peek:${at}`, why: `check what the ${st.what} holds`, left: (w) => (w.mem.near("station", st.x, st.z, 2)?.sure ? 0 : 1), fact: st });
   const inputs: Items = Object.fromEntries(Object.entries(r.needs).map(([i, n]) => [i, Math.max(0, n * lack - (inside[i] ?? 0))]).filter(([, n]) => (n as number) > 0));
   const fuelItem = FUELS.find((f) => b.count(f) > 0) ?? FUELS[0]!;
   const burn = fuel ? {} : { [fuelItem]: Math.max(2, Math.ceil((lack * r.seconds) / 30) + 1) };
@@ -219,7 +244,7 @@ function smelt(r: Craftable, lack: number, st: Fact, v: View): Next {
   return here({ skill: "stash", args: { to: it?.id, items: Object.keys(load) }, lane: "body", sig: `load:${at}`, why: `put ${Object.keys(load).join(" and ")} in the ${st.what}`, left: (w) => (Object.keys(load).reduce((n, i) => n + w.b.count(i), 0) < before ? 0 : 1), fact: st });
 }
 
-/** Gathering a thing: a node in view that gives it, else the way to a place known to. */
+/** Harvest an item from a node in view, or go to a known source. */
 function fromLand(item: string, target: number, v: View): Next | null {
   const b = v.b;
   const sure = v.mem.sources(item).filter((f) => f.sure).map((f) => f.name);
@@ -231,7 +256,7 @@ function fromLand(item: string, target: number, v: View): Next | null {
     const name = node.name ?? node.type;
     return { skill: "harvest", args: { kind: node.type, target: node.id, ...(node.name ? { node: name } : {}), until: { [item]: target }, keep: v.reserved }, lane: "body", sig: `harvest:${item}:${name}:${Math.round(node.pos[0] / 20)},${Math.round(node.pos[2] / 20)}`, why: `gather ${item} from the ${name}`, left, ...(fact ? { fact } : {}) };
   };
-  // Nodes in view, by how sure their name is to give it, then the nearest.
+  // Nodes in view. Node names known to give the item come first, then the nearest.
   const nodes = b.find((t) => t.kind === "resource" && names.includes(t.name ?? t.type) && b.distance(t.pos) <= 80)
     .sort((p, q) => names.indexOf(p.name ?? p.type) - names.indexOf(q.name ?? q.type));
   for (const node of nodes) {
@@ -242,13 +267,13 @@ function fromLand(item: string, target: number, v: View): Next | null {
   }
   for (const f of v.mem.sources(item).sort((p, q) => Number(q.sure) - Number(p.sure) || far(b, p.x, p.z) - far(b, q.x, q.z))) {
     if (far(b, f.x, f.z) < 25) continue;
-    const s = go(v, f.x, f.z, `go to the ${f.name ?? "place"} that gives ${item}`, f, 8);
+    const s = go(v, f.x, f.z, `go to the known ${item} source`, f, 8);
     if (!v.barred(s.sig)) return step(s);
   }
   return null;
 }
 
-// --- The kinds of want -----------------------------------------------------------------------------------------
+// --- Want kinds -----------------------------------------------------------------------------------------------
 
 interface Kind<W extends Want> {
   met(w: W, v: View): boolean;
@@ -263,7 +288,7 @@ const have: Kind<Of<"have">> = {
   next: (w, v) => {
     const short = lacks(v.b, w.items);
     if (!short.length) return { kind: "met" };
-    // Each thing short is its own want, so one that is blocked does not hold up the rest.
+    // Split into one want per item, so one blocked item does not block the others.
     if (short.length > 1) return { kind: "need", wants: short.map(([i, n]) => ({ kind: "have", items: { [i]: n }, ...(w.fresh ? { fresh: true as const } : {}) })) };
     return obtain(short[0]![0], short[0]![1], !!w.fresh, v);
   },
@@ -275,7 +300,7 @@ const know: Kind<Of<"know">> = {
   next: (w, v) => {
     const b = v.b;
     const [ox, oz] = v.home ?? [b.pos[0], b.pos[2]];
-    // The nearest ground round home not yet looked over, ring by ring.
+    // Search 50 m cells around home, nearest ring first. Skip searched cells.
     for (let ring = 1; ring <= 8; ring++) {
       const cells: [number, number][] = [];
       for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) if (Math.max(Math.abs(i), Math.abs(j)) === ring) cells.push([Math.round(ox / SEARCH_CELL) * SEARCH_CELL + i * SEARCH_CELL, Math.round(oz / SEARCH_CELL) * SEARCH_CELL + j * SEARCH_CELL]);
@@ -283,10 +308,13 @@ const know: Kind<Of<"know">> = {
       for (const [x, z] of cells) {
         const sig = `scout:${x},${z}`;
         if (v.mem.wasSearched(w.of, x, z) || v.barred(sig)) continue;
-        return step({ skill: "explore", args: { x, z }, lane: "body", sig, why: `look for ${w.of} round ${x}, ${z}`, left: (u) => (know.met(w, u) || u.mem.wasSearched(w.of, x, z) ? 0 : 1), risky: true });
+        // With a map: skip cells outside it. Always skip cells known to be deep water or blocked.
+        if (b.mapAt > -Infinity && b.nav.cellOf(x, z) < 0) continue;
+        if (b.nav.kindAt(x, z) === BLOCKED || b.nav.kindAt(x, z) === DEEP) continue;
+        return step({ skill: "explore", args: { x, z }, lane: "body", sig, why: `search for ${w.of} near ${x}, ${z}`, left: (u) => (know.met(w, u) || u.mem.wasSearched(w.of, x, z) ? 0 : 1), risky: true });
       }
     }
-    return stuck(`I looked ${8 * SEARCH_CELL} m round ${v.home ? "home" : "here"} and found no ${w.of}`);
+    return stuck(`searched ${8 * SEARCH_CELL} m around ${v.home ? "home" : "here"}, found no ${w.of}`);
   },
 };
 
@@ -296,21 +324,19 @@ const stock: Kind<Of<"stock">> = {
   next: (w, v) => {
     const b = v.b, [hx, hz] = v.home ?? [b.pos[0], b.pos[2]];
     const stores = v.mem.stores(hx, hz);
+    if (!stores.length && v.mem.all("store").some((f) => f.own !== false)) return stuck("every tribe store refused me");
     if (!stores.length) return { kind: "need", wants: [{ kind: "built", what: "storage_box" }] };
-    // A box never opened may already hold it: look before gathering more.
+    // Open any store not opened yet before gathering more. It may already hold the items.
     const unseen = stores.find((s) => !s.sure);
-    if (unseen) {
-      const it = thingAt(b, unseen, holder);
-      const at = `${Math.round(unseen.x)},${Math.round(unseen.z)}`;
-      return step(it ? { skill: "peek", args: { target: it.id }, lane: "body", sig: `peek:${at}`, why: `see what the ${unseen.name ?? unseen.what} holds`, left: (u) => (u.mem.near("store", unseen.x, unseen.z, 2)?.sure ? 0 : 1), fact: unseen } : go(v, unseen.x, unseen.z, `go to the ${unseen.name ?? unseen.what}`, unseen));
-    }
+    if (unseen) return step(peekAt(unseen, v));
     const short = Object.entries(w.items).map(([i, n]) => [named(b, i), n - v.mem.stock(named(b, i))] as const).filter(([, n]) => n > 0);
     if (!short.length) return { kind: "met" };
     const load = Object.fromEntries(short);
     if (lacks(b, load).length) return { kind: "need", wants: [{ kind: "have", items: load, fresh: true }] };
-    const to = stores[0]!, it = thingAt(b, to, holder);
-    if (!it) return step(go(v, to.x, to.z, `carry the load to the ${to.name ?? to.what}`, to));
-    const total = (u: View) => short.reduce((n, [i, k]) => n + Math.max(0, k - (u.mem.stock(i) - v.mem.stock(i))), 0);
+    const to = stores[0]!, it = thingAt(b, to, isThe(to));
+    if (!it) return step(go(v, to.x, to.z, `go store the load in the ${to.name ?? to.what}`, to));
+    const held = Object.fromEntries(short.map(([i]) => [i, v.mem.stock(i)]));
+    const total = (u: View) => short.reduce((n, [i, k]) => n + Math.max(0, k - (u.mem.stock(i) - held[i]!)), 0);
     return step({ skill: "stash", args: { to: it.id, items: short.map(([i]) => i) }, lane: "body", sig: `stash:${Math.round(to.x)},${Math.round(to.z)}`, why: `put ${short.map(([i]) => i).join(", ")} in the ${to.name ?? to.what}`, left: total, fact: to });
   },
 };
@@ -318,7 +344,7 @@ const stock: Kind<Of<"stock">> = {
 const standing = (w: Of<"built">, v: View) => v.mem.facts.some((f) => (f.kind === "station" || f.kind === "store" || f.kind === "bed") && f.what === w.what && f.own !== false)
   || v.b.find((t) => t.type === w.what && holder(t) && t.disposition !== "neutral" && t.disposition !== "hostile").length > 0;
 
-/** What build is asked for: a library blueprint, or one thing on a floor of its own, in the cheapest tier. */
+/** Args for build: a library blueprint, or one thing on its own foundation in the cheapest tier. */
 function plan(what: string, b: Belief): Record<string, unknown> {
   if (BLUEPRINTS[what]) return { blueprint: what };
   const tier = b.building?.tiers.thatch ? { tier: "thatch" } : {};
@@ -330,21 +356,21 @@ const built: Kind<Of<"built">> = {
   left: (w, v) => (built.met(w, v) ? 0 : w.site?.pieces ? Math.max(1, w.site.pieces - (w.site.built ?? 0)) : 1),
   next: (w, v) => {
     const b = v.b, site = w.site;
-    // Something standing on the site: cleared away first.
+    // Something blocks the site. Harvest it first.
     const inWay = site?.by ? b.things.get(site.by) : undefined;
-    if (inWay?.kind === "resource") return step({ skill: "harvest", args: { target: inWay.id, only: true, keep: v.reserved }, lane: "body", sig: `clear:${inWay.id}`, why: `clear the ${inWay.name ?? inWay.type} off the site`, left: (u) => (u.b.things.has(inWay.id) ? 1 : 0) });
+    if (inWay?.kind === "resource") return step({ skill: "harvest", args: { target: inWay.id, only: true, keep: v.reserved }, lane: "body", sig: `clear:${inWay.id}`, why: `clear the ${inWay.name ?? inWay.type} from the build site`, left: (u) => (u.b.things.has(inWay.id) ? 1 : 0) });
     const where = site ? { x: site.x, z: site.z, facing: site.facing, ...(site.base ? { base: site.base } : {}) } : {};
-    // The game's own check finds the ground and says what the build takes, before anything is gathered for it.
+    // Run the game's build check first. It picks the site and returns the bill.
     if (!site?.pieces) {
       if (v.home && far(b, v.home[0], v.home[1]) > 15) return step(go(v, v.home[0], v.home[1], `go home to build the ${w.what}`, undefined, 8));
-      return step({ skill: "build", args: { ...plan(w.what, b), check: true }, lane: "body", sig: `check:${w.what}`, why: `see where the ${w.what} fits and what it takes`, left: () => (w.site?.pieces ? 0 : 1) });
+      return step({ skill: "build", args: { ...plan(w.what, b), check: true }, lane: "body", sig: `check:${w.what}`, why: `check where the ${w.what} fits and what it costs`, left: () => (w.site?.pieces ? 0 : 1) });
     }
     if (site.bill && lacks(b, site.bill).length) return { kind: "need", wants: [{ kind: "have", items: site.bill }] };
     return step({ skill: "build", args: { ...plan(w.what, b), ...where }, lane: "body", sig: `build:${w.what}`, why: `build the ${w.what}`, left: (u) => built.left(w, u) });
   },
 };
 
-/** What a step's result teaches the want it was for: a build's site, how much stands, what the rest takes. */
+/** Update a built want from a build result: site, pieces placed, bill. */
 export function learn(w: Want, skill: string, result: { status: string; data?: Record<string, unknown> } | undefined): void {
   const d = result?.data;
   if (w.kind !== "built" || skill !== "build" || !d) return;
@@ -362,7 +388,7 @@ export function learn(w: Want, skill: string, result: { status: string; data?: R
 const nodesIn = (w: Of<"cleared">, b: Belief) => b.find((t) => t.kind === "resource" && Math.hypot(t.pos[0] - w.x, t.pos[2] - w.z) <= w.radius);
 
 const cleared: Kind<Of<"cleared">> = {
-  // Only standing there can it be seen to be clear.
+  // The survivor can only confirm this when it is there.
   met: (w, v) => far(v.b, w.x, w.z) <= Math.max(20, w.radius) && nodesIn(w, v.b).length === 0,
   left: (w, v) => (far(v.b, w.x, w.z) <= 60 + w.radius ? nodesIn(w, v.b).length : 1),
   next: (w, v) => {
@@ -372,8 +398,8 @@ const cleared: Kind<Of<"cleared">> = {
       if (v.barred(sig)) continue;
       return step({ skill: "harvest", args: { target: node.id, only: true, keep: v.reserved }, lane: "body", sig, why: `clear the ${node.name ?? node.type}`, left: (u) => (u.b.things.has(node.id) ? 1 : 0) });
     }
-    if (far(b, w.x, w.z) > Math.max(20, w.radius)) return step(go(v, w.x, w.z, "go to the ground to clear", undefined, 8));
-    return nodesIn(w, b).length ? stuck("what is left there I cannot get at") : { kind: "met" };
+    if (far(b, w.x, w.z) > Math.max(20, w.radius)) return step(go(v, w.x, w.z, "go to the area to clear", undefined, 8));
+    return nodesIn(w, b).length ? stuck("cannot reach the nodes that are left") : { kind: "met" };
   },
 };
 
@@ -388,8 +414,8 @@ const KINDS = { have, stock, built, know, cleared, at } as unknown as Record<Wan
 export const met = (w: Want, v: View): boolean => KINDS[w.kind].met(w, v);
 export const left = (w: Want, v: View): number => KINDS[w.kind].left(w, v);
 
-/** A want walked down to what can be done now: the next step for the body, the steps that can run beside it, and
- * where it waits or is blocked. Every unmet want below it is walked, so one blocked branch does not hide the rest. */
+/** Resolves a want into what can run now: the next body step, side steps, and any wait or block.
+ * It visits every unmet want below the root, so one blocked branch does not hide work in another. */
 export function resolve(root: Want, v: View): Resolved {
   const out: Resolved = { met: false, side: [], path: [], bill: {} };
   const seen = new Set<string>(), chain: string[] = [];
@@ -398,7 +424,7 @@ export function resolve(root: Want, v: View): Resolved {
     const k = KINDS[w.kind];
     if (k.met(w, v)) return true;
     const key = keyOf(w);
-    if (seen.has(key) || depth > 8) return void (out.stuck ??= `the plan for ${say(w)} goes round in a circle`), false;
+    if (seen.has(key) || depth > 8) return void (out.stuck ??= `the plan loops at "${say(w)}"`), false;
     seen.add(key);
     chain.push(say(w));
     if (w.kind === "have") for (const [i, n] of Object.entries(w.items)) out.bill[named(v.b, i)] = Math.max(out.bill[named(v.b, i)] ?? 0, n);
@@ -408,8 +434,8 @@ export function resolve(root: Want, v: View): Resolved {
       if (n.step.lane === "side") out.side.push(n.step);
       else if (!out.body) (out.body = n.step), (out.path = [...chain]);
     } else if (n.kind === "need") {
-      // Nothing to do for a want whose needs are all met is a fault in the plan: said, not idled over.
-      if (n.wants.map((sub) => walk(sub, depth + 1)).every(Boolean) && !out.body && !out.side.length) (out.stuck ??= `nothing is left to do for ${say(w)}, and it is not done`), mark();
+      // All needs are met but the want is not, and there is no step. Report it as stuck.
+      if (n.wants.map((sub) => walk(sub, depth + 1)).every(Boolean) && !out.body && !out.side.length) (out.stuck ??= `no step found for "${say(w)}" but it is not met`), mark();
     } else if (n.kind === "wait") {
       if (!out.wait || n.until < out.wait.until) out.wait = { until: n.until, why: n.why };
       mark();

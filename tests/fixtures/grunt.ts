@@ -1,4 +1,4 @@
-// grunt's runtime and the mock world in one process, in lockstep: the runtime's clock, and its memory's, are the world's.
+// Test fixture: a grunt Runtime on the mock world in one process. The runtime and memory use the world's clock.
 
 import { memoryLink } from "../../grunt/link.ts";
 import { Memory } from "../../grunt/memory.ts";
@@ -24,7 +24,7 @@ export async function gruntOn(scene: Scene, options: Partial<RuntimeOptions> = {
   const rt = new Runtime({ session, clock, memory, ...options });
   await rt.connect("Scout");
   rt.run();
-  /** Steps the world until `ms` have passed or `done()` holds. */
+  /** Steps the world for `ms`, or until `done()` returns true. */
   const run = (ms: number, done: () => boolean = () => false) => {
     const end = world.t + ms;
     while (world.t < end && !done()) {
@@ -38,7 +38,7 @@ export async function gruntOn(scene: Scene, options: Partial<RuntimeOptions> = {
       }
     }
   };
-  /** Starts a skill and runs the world until its task is over. */
+  /** Starts a skill and steps the world until the task ends. */
   const does = (skill: string, args: Record<string, unknown> = {}, ms = 120_000): Task => {
     const task = rt.start(skill, args);
     run(ms, () => task.status !== "running");

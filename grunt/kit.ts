@@ -4,16 +4,11 @@
 // one the game can make is taken.
 
 import type { Run } from "./body.ts";
-import { holding, ROLES } from "./know.ts";
+import { holding, KIT, ROLES } from "./know.ts";
+
+export { KIT };
 import { craft, gather, harvest, type SkillContext, type SkillResult } from "./skills.ts";
 
-/** The loadout every character keeps: tools to gather with, a weapon to fight from range with, some food. */
-export const KIT: { role: keyof typeof ROLES; count: number }[] = [
-  { role: "pick", count: 1 },
-  { role: "hatchet", count: 1 },
-  { role: "bow", count: 1 },
-  { role: "arrow", count: 20 },
-];
 
 /** What of the loadout is missing now, for the agenda and the brief. */
 export function missing(b: SkillContext["belief"]): string[] {

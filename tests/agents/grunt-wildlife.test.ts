@@ -53,7 +53,7 @@ test("a grunt starts a tame on its own and the tribe gains the animal", async ()
   const id = `e${e}`;
   const feeding = () => t.rt.tasks.find((job) => job.skill === "tame" && job.args.target === id);
   expect(await t.until(() => feeding()?.status === "done", 30_000)).toBe(true);
-  expect(feeding()).toMatchObject({ by: "self", result: { data: { food: "berry", gave: 29 } } });
+  expect(feeding()).toMatchObject({ by: "worker", result: { data: { food: "berry", gave: 29 } } });
   expect(await t.until(() => t.rt.belief.things.get(id)?.disposition === "own", 120_000)).toBe(true);
   expect(wildlifeOpportunity(t.rt.belief)).toBeNull();
 });
@@ -64,7 +64,7 @@ test("a grunt chooses its own hunt and brings home the actual harvest", async ()
   const id = `e${e}`;
   const hunt = () => t.rt.tasks.find((job) => job.skill === "hunt" && job.args.target === id);
   expect(await t.until(() => hunt()?.status === "done", 30_000)).toBe(true);
-  expect(hunt()?.by).toBe("self");
+  expect(hunt()?.by).toBe("worker");
   const loot = hunt()!.result!.data!.gained as Record<string, number>;
   expect((loot.meat ?? 0) + (loot.hide ?? 0)).toBeGreaterThan(0);
   expect(t.rt.belief.count("meat") + t.rt.belief.count("hide")).toBeGreaterThan(0);

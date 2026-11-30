@@ -488,7 +488,7 @@ export class World {
 
   entitiesChannel(radius = 40, max = 20): EntitiesChannel {
     const seen = [...this.things.values()]
-      .filter((t) => (!t.piece || t.slots || (specOf(t.piece.form)?.place === "in_frame" && this.dist(t) < 20)) && this.perceives(t) && this.dist(t) <= radius)
+      .filter((t) => (!t.piece || t.slots || t.piece.form === "thing" || (specOf(t.piece.form)?.place === "in_frame" && this.dist(t) < 20)) && this.perceives(t) && this.dist(t) <= radius)
       .sort((a, b) => this.dist(a) - this.dist(b));
     const items: Entity[] = seen.slice(0, max).map((t) => ({
       id: t.id, kind: t.kind, type: t.type, ...(t.name ? { name: t.name } : {}),

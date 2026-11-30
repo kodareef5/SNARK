@@ -230,7 +230,7 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
   const gt = grid.turns;
   const [cx, cz] = [grid.at[0] + rot(centreCell[0], centreCell[1], gt)[0], grid.at[1] + rot(centreCell[0], centreCell[1], gt)[1]];
   const at = `${Math.round(cx)}, ${Math.round(cz)}, front facing ${["south", "west", "north", "east"][gt]}`;
-  // The site as build's own x, z and facing, so a build taken up again is the same one.
+  // The site as build args (x, z, facing), so a retry builds at the same place.
   const site = { x: Math.round(cx * 100) / 100, z: Math.round(cz * 100) / 100, facing: (["s", "w", "n", "e"] as const)[gt]!, ...(p.base ? { base: String(p.base) } : {}) };
 
   // The bill: the pieces still to place against the bag, and what crafting the rest takes.

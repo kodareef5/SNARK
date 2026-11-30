@@ -109,7 +109,7 @@ export default function grunt(pi: PiExtensionAPI): void {
   const save = () => {
     if (mind) writeFileSync(agendaFile(mind.rt.name), JSON.stringify(mind.agenda.toJSON(), null, 1));
   };
-  // Memory is written when it has changed, at most once a second.
+  // Save memory when it changed, at most once a second.
   let remembered = 0;
   const saveMemory = () => {
     const m = mind?.rt.memory;

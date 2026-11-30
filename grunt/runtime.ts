@@ -15,7 +15,7 @@ import { type DecisionPolicy, RulesPolicy } from "./policy.ts";
 import type { ChannelRequest, GameEvent, Observation, Outcome } from "./protocol.ts";
 import { type Clock, type Session, systemClock } from "./session.ts";
 import { SKILLS, type Skill, type SkillContext, type SkillResult } from "./skills.ts";
-import { SurvivorWork } from "./work.ts";
+import { Worker } from "./worker.ts";
 import { Trace } from "./trace.ts";
 
 export const TICK_MS = 100;
@@ -35,8 +35,8 @@ export interface Task {
   status: TaskStatus;
   progress: Record<string, unknown>;
   result?: SkillResult;
-  /** Who started it: the Director, the arbiter's reflexes, or the idle (whose tasks tell nobody). */
-  by: "director" | "arbiter" | "idle" | "self";
+  /** Who started it: "director" (an errand), "arbiter" (a reflex), "worker" (a goal step) or "idle". */
+  by: "director" | "arbiter" | "idle" | "worker";
   /** A job claimed in the tribe's chat for this task ("on it: ..."), released when it ends ("done: ..."). */
   claim?: string;
   started: number;
@@ -44,7 +44,7 @@ export interface Task {
 }
 
 export interface Report {
-  kind: "task" | "danger" | "clear" | "addressed" | "overheard" | "need" | "critical" | "note" | "connection";
+  kind: "task" | "danger" | "clear" | "addressed" | "overheard" | "need" | "critical" | "note" | "connection" | "goal";
   text: string;
   data?: Record<string, unknown>;
   t: number;
@@ -63,7 +63,9 @@ export interface RuntimeOptions {
   policy?: DecisionPolicy;
   /** Small glances and shifts while idle, so a character waiting does not stand like a post (off for tests). */
   lively?: boolean;
+  /** True to give the survivor a worker (grunt/worker.ts). `worker` passes one in, for example a saved one. */
   independent?: boolean;
+  worker?: Worker;
   /** Who the character is when idle (grunt/persona.ts): a built-in name or one written out; stoic by default. And the
    * seed its idle's choices follow. */
   persona?: string | PersonaInput;
@@ -71,7 +73,7 @@ export interface RuntimeOptions {
   /** The policy the arbiter asks; its questions must be answered at once, so rules by default. */
   arbiterPolicy?: DecisionPolicy;
   trace?: Trace;
-  /** What the character has learned and keeps between sessions; whoever starts the runtime loads and saves it. */
+  /** The survivor's saved memory. The caller loads and saves it. */
   memory?: Memory;
   skills?: Record<string, Skill>;
   monitors?: Monitor[];
@@ -98,7 +100,7 @@ export class Runtime {
   private readonly onReport: (r: Report) => void;
   private active: Running | null = null;
   private readonly lively: boolean;
-  private readonly work: SurvivorWork | null;
+  readonly worker: Worker | null;
   /** Who the character is when nobody tells it anything (grunt/idle.ts). */
   readonly idler: Idle;
   private side: Running[] = [];
@@ -128,7 +130,7 @@ export class Runtime {
     this.owners = o.owners ?? [];
     this.belief.owners = this.owners;
     this.lively = !!o.lively;
-    this.work = o.independent ? new SurvivorWork() : null;
+    this.worker = o.worker ?? (o.independent ? new Worker() : null);
     this.idler = new Idle(personaOf(o.persona), o.seed ?? 1);
     this.onReport = o.onReport ?? (() => {});
     this.body = new Body(this.session, this.belief, this.trace);
@@ -142,7 +144,7 @@ export class Runtime {
       this.trace.record("event", { seq: e.seq, event: e.kind, data: e.data });
       // A danger that is gone frees what it blocked: the Director hears so, with the tasks it can take up again.
       if (was && e.kind === "notice" && !this.belief.dangers.has(String(e.data.id))) {
-        const freed = this.tasks.filter((t) => t.status === "blocked" && (t.result?.data?.danger as { id?: string } | undefined)?.id === e.data.id);
+        const freed = this.tasks.filter((t) => t.status === "blocked" && t.by === "director" && (t.result?.data?.danger as { id?: string } | undefined)?.id === e.data.id);
         // What the danger blocked goes on by itself when nothing else of the Director's is running.
         // (A fight with the very creature that just died is over, whoever started it.)
         const busy = (t: Task | null) => !!t && t.by === "director" && !(t.skill === "fight" && t.args.target === e.data.id);
@@ -258,7 +260,7 @@ export class Runtime {
     return s;
   }
 
-  /** What the character remembers of its fights: a player's own experience of what it can beat. */
+  /** Past fights, from memory. */
   get fights(): Fight[] {
     return this.memory.fights;
   }
@@ -320,17 +322,22 @@ export class Runtime {
     this.trace.record("task", { task: task.id, skill: task.skill, status, result });
     this.memory.see(this.belief);
     this.memory.task(task.skill, task.args, task.progress, result);
+    if (task.by === "worker") this.worker?.closed(this, task);
     // A task the Director replaced or cancelled itself is no news to it: a note, not a report that wakes it.
     const known = status === "cancelled" && (result.summary === "cancelled" || result.summary.startsWith("replaced by"));
     // A job the tribe was told this one had: told it is done, or stuck and why, so another can take it.
     if (task.claim) this.start("say", { text: status === "done" ? `done: ${task.claim}` : `stuck: ${task.claim} — ${result.summary.slice(0, 120)}`, channel: "group" }, "director");
     // A reflex over with nothing put aside to come back: what next is the Director's, and it is told so.
     const reflex = task.by === "arbiter" && this.skills[task.skill]!.body && !this.swapping && !this.active;
-    const resumes = reflex && this.suspended.length > 0;
-    const idle = reflex && !this.suspended.length ? " Nothing was put aside: what next is yours." : "";
-    if ((status !== "cancelled" || task.by === "director") && task.by !== "idle") this.report({ kind: known ? "note" : "task", text: `${task.skill} ${task.id} ${status}: ${result.summary}${this.options(task, result)}${idle}`, data: { task: task.id, skill: task.skill, status, by: task.by, resumes, ...result.data } });
+    // With a worker, a finished reflex needs no Director: the worker starts the next step.
+    const resumes = reflex && (this.suspended.length > 0 || !!this.worker);
+    const idle = reflex && !resumes ? " Nothing was put aside: what next is yours." : "";
+    const news = { kind: known ? "note" as const : "task" as const, text: `${task.skill} ${task.id} ${status}: ${result.summary}${this.options(task, result)}${idle}`, data: { task: task.id, skill: task.skill, status, by: task.by, resumes, ...result.data } };
+    // Worker tasks are not reported: the worker reports goals. A failed reflex is reported at most once per 10 minutes.
+    if (task.by === "arbiter" && status !== "done" && status !== "cancelled" && this.worker) this.once(`reflex:${task.skill}:${String(result.data?.reason ?? "")}`, 600_000, news);
+    else if ((status !== "cancelled" || task.by === "director") && task.by !== "idle" && task.by !== "worker") this.report(news);
     // The arbiter's own task over, what it put aside comes back once the character has caught its breath (tick).
-    if (resumes) this.restingSince = this.belief.now;
+    if (resumes && this.suspended.length) this.restingSince = this.belief.now;
   }
 
   /** What the Director can do about a blocked task, spelled out, so the choice is between real moves. */
@@ -358,6 +365,8 @@ export class Runtime {
   private suspend(): void {
     const r = this.active;
     if (!r) return;
+    // Cancel a worker task instead of suspending it. The worker resolves the goal again later.
+    if (r.task.by === "worker") return this.end(r, "cancelled", { status: "failed", summary: "put aside" });
     this.active = null;
     try {
       r.gen.return({ status: "done", summary: "suspended" });
@@ -442,7 +451,7 @@ export class Runtime {
       }
     }
     this.advanceAll();
-    this.work?.step(this);
+    this.worker?.step(this);
   }
 
   private advanceAll(): void {
@@ -601,7 +610,16 @@ export class Runtime {
     this.report(r);
   }
 
-  private report(r: Omit<Report, "t">): void {
+  /** Asks the arbiter policy a question that needs an answer now, and records the decision in the trace. */
+  judge(point: string, candidates: string[], state: Record<string, unknown>): string {
+    const d = this.arbiterPolicy.decide({ point, candidates, state });
+    const c = d instanceof Promise ? { choice: candidates[0]!, why: "a judge's policy must answer at once" } : d;
+    const choice = candidates.includes(c.choice) ? c.choice : candidates[0]!;
+    this.trace.record("decision", { point, candidates, state, choice, scores: c.scores, why: c.why, policy: this.arbiterPolicy.name, ms: 0 });
+    return choice;
+  }
+
+  report(r: Omit<Report, "t">): void {
     const full = { ...r, t: this.belief.now };
     this.reports.push(full);
     this.trace.record("report", { report: full });
@@ -700,7 +718,8 @@ export class Runtime {
       ...(b.marks.length ? { pins: [...b.marks].map((m) => ({ m, d: b.distance([m.x, 0, m.z]) })).sort((x, y) => x.d - y.d).slice(0, 10).map(({ m, d }) => ({
         id: m.id, kind: m.kind, ...(m.label ? { label: m.label } : {}), ...(m.by ? { by: m.by } : {}), x: Math.round(m.x), z: Math.round(m.z), distance: d >= 1000 ? `${Math.round(d / 100) / 10} km` : `${Math.round(d)} m`, dir: compass(b.yawTo([m.x, 0, m.z])),
       })) } : {}),
-      doing: this.current ? { task: this.current.id, skill: this.current.skill, by: this.current.by === "arbiter" ? "reflex" : this.current.by === "self" ? "self" : "you", args: this.current.args, progress: this.current.progress } : null,
+      doing: this.current ? { task: this.current.id, skill: this.current.skill, by: this.current.by === "arbiter" ? "reflex" : this.current.by === "director" ? "you" : this.current.by, args: this.current.args, progress: this.current.progress } : null,
+      ...(this.worker ? { work: this.worker.status(this) } : {}),
       alongside: this.sideTasks.map((t) => ({ task: t.id, skill: t.skill, args: t.args })),
       put_aside: this.suspended.map((t) => ({ task: t.id, skill: t.skill })),
       blocked: this.tasks.filter((t) => t.status === "blocked").slice(-3).map((t) => ({ task: t.id, skill: t.skill, why: t.result?.summary })),

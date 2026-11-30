@@ -51,14 +51,36 @@ export function holding(count: (item: string) => number, role: keyof typeof ROLE
   return ROLES[role].reduce((n, item) => n + count(item), 0);
 }
 
-/** What nodes of each name give, most first: what a player knows of the land before working it. */
+/** Items each node type gives, most likely first. Used for leads before a node is harvested. */
 export const NODES: Record<string, string[]> = {
   tree: ["wood", "thatch"], rock: ["stone", "flint"], metal_rock: ["ore", "stone"], rubble: ["stone"], bush: ["fiber", "berries", "berry"],
 };
 
-/** What burns in a forge or a fire, the first the character would spend. */
+/** Forge and fire fuels, preferred first. */
 export const FUELS = ["wood", "thatch"];
-/** What comes off animals, by a hunt. */
+/** Items that come from hunting. */
 export const GAME = ["hide", "meat", "raw_meat", "chitin", "keratin", "pelt"];
-/** What a rock gives only to a pick. */
+/** Items a rock gives only with a pick. */
 export const PICK_ONLY = ["flint", "ore", "metal", "obsidian"];
+
+/** The loadout every character keeps: tools to gather with, a weapon to fight from range with, some food. */
+export const KIT: { role: keyof typeof ROLES; count: number }[] = [
+  { role: "pick", count: 1 },
+  { role: "hatchet", count: 1 },
+  { role: "bow", count: 1 },
+  { role: "arrow", count: 20 },
+];
+
+/** Default progression, in order. */
+export const LADDER: { key: string; have?: Record<string, number>; built?: string }[] = [
+  { key: "tools", have: { pick: 1, hatchet: 1 } },
+  { key: "storage box", built: "storage_box" },
+  { key: "bed", built: "bed" },
+  { key: "campfire", built: "campfire" },
+  { key: "forge", built: "forge" },
+  { key: "smithy", built: "smithy" },
+];
+/** Target counts of basic materials in tribe stores. */
+export const PAR: Record<string, number> = { wood: 200, thatch: 100, fiber: 100, stone: 200 };
+/** Source items worth a tribe map pin. */
+export const PIN_WORTHY = ["ore", "obsidian", "crystal", "oil"];

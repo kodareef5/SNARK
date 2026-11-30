@@ -30,7 +30,9 @@ export class Belief {
   inventoryAt = -Infinity;
   focus: FocusChannel = { target: null };
   focusAt = -Infinity;
-  /** When the things about were last listed. */
+  /** Time of the last map observation. -Infinity if the game has no map. */
+  mapAt = -Infinity;
+  /** Time of the last entities observation. */
   entitiesAt = -Infinity;
   terrain: TerrainChannel | null = null;
   /** The ground as the character knows it, for finding ways: the map screen, overwritten by what it has seen. */
@@ -82,6 +84,7 @@ export class Belief {
     if (c.focus) (this.focus = c.focus), (this.focusAt = o.t);
     if (c.terrain) (this.terrain = c.terrain), this.nav.fromTerrain(c.terrain);
     if (c.map) {
+      this.mapAt = o.t;
       this.nav.fromMap(c.map);
       if (c.map.places) this.places = c.map.places;
       if (c.map.marks) this.marks = c.map.marks;

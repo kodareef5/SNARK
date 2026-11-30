@@ -376,7 +376,7 @@ export interface Craftable {
   /** A station kind the recipe needs, or null for the hands. */
   at: string | null;
   level?: number;
-  /** A lit station makes it by itself from the inputs lying in it. `craft` does not make it, and `can` is 0. */
+  /** Fired recipe: a lit station makes the item from inputs placed in it. `craft` cannot make it and `can` is 0. */
   fired?: true;
 }
 

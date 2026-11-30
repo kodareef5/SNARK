@@ -402,7 +402,7 @@ function* explore(ctx: SkillContext, args: Record<string, unknown>): Run<SkillRe
   const known0 = new Set((p.known0 ??= [...b.things.keys()]) as string[]);
   const found = () => [...b.things.values()].filter((t) => !known0.has(t.id) && (t.kind === "creature" || t.kind === "player" || t.kind === "structure" || t.kind === "vehicle" || t.kind === "container"));
   const tell = (list: ReturnType<typeof found>) => list.map((t) => `${t.type}${t.name ? ` ${t.name}` : ""} ${t.id} ${Math.round(Math.hypot(t.pos[0] - start[0], t.pos[2] - start[2]))} m ${compass(Math.atan2(t.pos[0] - start[0], -(t.pos[2] - start[2])))} of where I set out${t.disposition === "hostile" ? " (hostile)" : ""}`).join("; ");
-  // Trees, rocks and bushes new to it, by their own names, each with how many and where the nearest stands.
+  // New trees, rocks and bushes by node name: count and position of the nearest.
   const nodes = () => {
     const by = new Map<string, { name: string; type: string; n: number; x: number; z: number }>();
     for (const t of b.find((r) => r.kind === "resource" && !known0.has(r.id))) {
@@ -414,7 +414,7 @@ function* explore(ctx: SkillContext, args: Record<string, unknown>): Run<SkillRe
   };
   const land = () => {
     const list = nodes();
-    return list.length ? `; ground: ${list.map((n) => `${n.n} ${n.name} (nearest at ${n.x}, ${n.z})`).join(", ")}` : "";
+    return list.length ? `; nodes: ${list.map((n) => `${n.n} ${n.name} (nearest at ${n.x}, ${n.z})`).join(", ")}` : "";
   };
   for (let leg = 0; leg < 40; leg++) {
     const hostile = found().filter((t) => t.disposition === "hostile");
@@ -438,8 +438,8 @@ function* explore(ctx: SkillContext, args: Record<string, unknown>): Run<SkillRe
   }
   const went = Math.round(Math.hypot(b.pos[0] - start[0], b.pos[2] - start[2]));
   const data = { found: found().map((t) => t.id), nodes: nodes(), went, from: [start[0], start[2]], to: [b.pos[0], b.pos[2]] };
-  // Short of where it was sent is not explored, however many legs it tried.
-  if (b.distance(goal) >= 12) return { status: "blocked", summary: `I got ${went} m and could not get on toward ${dir ? args.toward : "the point"}; found: ${tell(found()) || "nothing of note"}${land()}`, data: { ...data, reason: "unreachable" } };
+  // Not at the goal after all legs: report blocked, not done.
+  if (b.distance(goal) >= 12) return { status: "blocked", summary: `stopped after ${went} m, could not reach ${dir ? args.toward : "the point"}; found: ${tell(found()) || "nothing of note"}${land()}`, data: { ...data, reason: "unreachable" } };
   return { status: "done", summary: `explored ${went} m ${dir ? `${args.toward}` : "toward the point"}; found: ${tell(found()) || "nothing of note"}${land()}`, data };
 }
 
@@ -487,7 +487,7 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>, satis
   // `until`: inventory counts to reach (gather's way of asking), where `count` is what this task gains of the yield.
   const until = args.until && typeof args.until === "object" ? (args.until as Record<string, number>) : null;
   const item = YIELD[kind]!;
-  // Only nodes of this name (a metal_rock among rocks), and what the load must keep whatever it weighs.
+  // `node` limits harvesting to nodes of that name. `keep` lists items it must not drop.
   const named = typeof args.node === "string" ? args.node : null;
   const kept = args.keep && typeof args.keep === "object" ? (args.keep as Record<string, number>) : {};
   // Where it works: the target asked for, else here, else (none of the kind near) the nearest one it knows of.
@@ -731,7 +731,7 @@ function* give(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResul
   }
   const words = Object.entries(given).map(([k, v]) => `${v} ${k}`).join(", ");
   const behind = lightened ? `; ${lightened} I had to leave on the ground at ${leftAt} to be able to walk` : "";
-  // Nothing handed over is not a delivery, even when surplus was set down to walk.
+  // Nothing was handed over, so this is not a delivery, even if surplus was dropped.
   if (!words) return { status: "blocked", summary: `${want || names ? "I carry none of that" : "I carry nothing gathered to give"}${behind}`, data: { reason: "nothing", left, ...(lightened ? { at: dropAt } : {}) } };
   return { status: "done", summary: `put ${words} at ${label}'s feet, for them to take up${behind}`, data: { given, ...(lightened ? { left, at: dropAt } : {}) } };
 }
@@ -792,12 +792,12 @@ export const SKILLS: Record<string, Skill> = {
   },
   harvest: {
     name: "harvest", describe: "Gather from trees, rocks or bushes near where it starts (best tool in hand), until none is left near, or until `count` of the main yield.",
-    params: { kind: "tree | rock | bush", target: "entity id (optional): the one to start with", only: "boolean: just the target, until it is gone (to clear it away)", count: "number (optional): stop once this many wood, stone or fiber ITEMS are gathered (a tree gives about 150 wood with a hatchet); leave it out to clear every one near", radius: "metres around the start (default 25)", until: "{item: count} (optional): stop when the inventory holds these", node: "only nodes of this name (metal_rock)", keep: "{item: count}: never set these down to lighten the load" },
+    params: { kind: "tree | rock | bush", target: "entity id (optional): the one to start with", only: "boolean: just the target, until it is gone (to clear it away)", count: "number (optional): stop once this many wood, stone or fiber ITEMS are gathered (a tree gives about 150 wood with a hatchet); leave it out to clear every one near", radius: "metres around the start (default 25)", until: "{item: count} (optional): stop when the inventory holds these", node: "only nodes of this name (metal_rock)", keep: "{item: count}: do not drop these to lose weight" },
     body: true, run: harvest,
   },
   gather: {
     name: "gather", describe: "Gather until the inventory holds a whole list of materials (wood, thatch, stone, flint, ore, obsidian, fiber, berries). A pick gets ore from metal rocks and sometimes ordinary rocks. The result gives observed sources, carry counts and surplus drops.",
-    params: { items: "{material: count}, the totals to have", radius: "metres around each patch (default 25)", keep: "{item: count}: never set these down to lighten the load" }, body: true, run: gather,
+    params: { items: "{material: count}, the totals to have", radius: "metres around each patch (default 25)", keep: "{item: count}: do not drop these to lose weight" }, body: true, run: gather,
   },
   flee: { name: "flee", describe: "Run from a threat until it is far or lost.", params: { from: "entity id", yaw: "the world yaw it was heard from" }, body: true, run: flee },
   hunt: { name: "hunt", describe: "Hunt nearby wild prey and harvest its carcass for meat and hide.", params: { target: "wild prey or animal carcass id (default: nearest)" }, body: true, run: hunt },
@@ -849,10 +849,10 @@ export const SKILLS: Record<string, Skill> = {
   unload: { name: "unload", describe: "Set surplus wood, thatch, stone, flint or fiber at your feet until you can walk, keeping tools and a starter supply.", params: {}, body: true, run: unload },
   stash: {
     name: "stash", describe: "Put the bag's things in a box or vault (default: resources, food and pieces; never the gear in use).",
-    params: { to: "container id or name (default: the nearest of ours)", items: "only these items", kinds: "only these kinds", keep: "{item: count} to hold back" }, body: true, run: stash,
+    params: { to: "container id or name (default: the nearest of ours)", items: "only these items", kinds: "only these kinds", keep: "{item: count} to keep in the bag" }, body: true, run: stash,
   },
-  peek: { name: "peek", describe: "Open a box, vault or station to see what it holds.", params: { target: "container id or name" }, body: true, run: peek },
-  light: { name: "light", describe: "Set a station burning (a forge, a fire) once fuel lies in it, or put it out.", params: { target: "station id", out: "boolean: put it out" }, body: true, run: light },
+  peek: { name: "peek", describe: "Open a box, vault or station and report what it holds.", params: { target: "container id or name" }, body: true, run: peek },
+  light: { name: "light", describe: "Light a station (forge, fire) that has fuel in it, or put it out.", params: { target: "station id", out: "boolean: put it out" }, body: true, run: light },
   empty: {
     name: "empty", describe: "Empty a container or a carrying creature (a harvester) into the stores, trip after trip: vaults first, then boxes.",
     params: { from: "container or creature id or name", to: "container id or name (default: the stores about)", items: "only these items", kinds: "only these kinds (default resource, food)" }, body: true, run: empty,

@@ -1,35 +1,38 @@
-// What the character has learned and keeps: where things are, what each place gave, what refused it. Facts are written
-// by code from what skills report and what the senses show, never by the model, and every choice of work reads them. A
-// fact is kept by its kind and place, since an entity's id does not outlive a session. One that is old or second-hand is
-// a lead: going there checks it, and the check corrects it.
+// Memory: facts the survivor has learned. Saved between sessions.
+//
+// - Code writes facts from skill results and from what is in view. The model never writes them.
+// - The worker and the goals read them to pick work.
+// - A fact is keyed by kind and position. Entity ids change between sessions.
+// - `sure` means the survivor confirmed it itself. Otherwise it is a lead: go there to check it.
+// - A failed fact is skipped for a few minutes, not deleted.
 
 import type { Belief, Remembered } from "./belief.ts";
-import { NODES } from "./know.ts";
+import { LADDER, NODES } from "./know.ts";
 
 export type FactKind = "source" | "store" | "drop" | "water" | "station" | "bed" | "ride" | "searched" | "danger" | "note";
 
 export interface Fact {
   kind: FactKind;
-  /** The item a source gives, a store's, station's or ride's type, what a cell was searched for, a note's words. */
+  /** Source: the item it gives. Store, station, ride: its type. Searched: what was searched for. Note: its text. */
   what: string;
   x: number;
   z: number;
-  /** A node's own name (metal_rock), a box's or a ride's. */
+  /** Node name (metal_rock), or the name of a box or ride. */
   name?: string;
-  /** What a store or drop held when last known; what a source has given in all. */
+  /** Store or drop: contents when last seen. Source: total items it gave. */
   items?: Record<string, number>;
-  /** The entity it was this session. */
+  /** Entity id in this session. */
   ref?: string;
-  /** Wall-clock ms it was last confirmed, and how it is known. */
+  /** Wall-clock ms of the last confirmation, and where the fact came from. */
   at: number;
   by: "self" | "pin" | "told";
-  /** Confirmed by the character's own hands: a store opened, a source that gave. Else it is a lead. */
+  /** True if the survivor confirmed it itself: opened the store, harvested the source. False for a lead. */
   sure: boolean;
-  /** Whether it is the character's or its tribe's, where the game says. */
+  /** True if it belongs to the survivor or its tribe. Undefined if the game does not say. */
   own?: boolean;
-  /** lit or out, for a station that burns. */
+  /** "lit" or "out" for a station that burns. */
   state?: string;
-  /** The last time it failed the character, and how. */
+  /** Last failure: when and why. */
   bad?: { at: number; why: string };
 }
 
@@ -41,13 +44,15 @@ export interface Fight {
   health_lost: number;
 }
 
-/** How near two sightings are the same fact, in metres, by kind. */
+/** Two sightings within this many metres are the same fact, by kind. */
 const SAME: Record<FactKind, number> = { source: 20, store: 1.5, drop: 3, water: 25, station: 1.5, bed: 1.5, ride: Infinity, searched: 0, danger: 30, note: 0 };
-/** How long a failure rules a fact out. */
+/** How long a failed fact is skipped, by failure reason. */
 const BAD_MS: Record<string, number> = { refused: 10 * 60_000, unreachable: 5 * 60_000, full: 10 * 60_000, empty: 10 * 60_000 };
-/** A searched cell's side, in metres. */
+/** Side of a search cell, in metres. */
 export const SEARCH_CELL = 50;
 const MAX_FACTS = 600;
+/** Structures the base ladder builds (campfire, forge, smithy). Memory records them even when they have no lit state. */
+const BASE_THINGS = new Set(LADDER.map((rung) => rung.built).filter((what): what is string => !!what));
 
 const round = (v: number) => Math.round(v * 10) / 10;
 const tally = (slots: { item: string; count: number }[]) => {
@@ -59,13 +64,18 @@ const tally = (slots: { item: string; count: number }[]) => {
 export class Memory {
   facts: Fact[] = [];
   fights: Fight[] = [];
-  /** Counts every write: what saves memory, and what waits on a fact, watches it. */
+  /** Bumped on every write. Used to know when to save. */
   changed = 0;
 
   private readonly clock: () => number;
 
   constructor(clock: () => number = Date.now) {
     this.clock = clock;
+  }
+
+  /** Current time on the clock facts use, ms. */
+  now(): number {
+    return this.clock();
   }
 
   static from(json: unknown, clock: () => number = Date.now): Memory {
@@ -82,14 +92,14 @@ export class Memory {
 
   // --- Writing ------------------------------------------------------------------------------------------------
 
-  /** A fact learned or confirmed: the one already kept for that kind, thing and place is brought up to date. */
+  /** Adds a fact, or updates the existing fact of the same kind, item and place. */
   put(kind: FactKind, what: string, x: number, z: number, more: Partial<Fact> = {}): Fact {
     const same = kind === "searched" ? this.facts.find((f) => f.kind === kind && f.what === what && f.x === x && f.z === z)
       : this.facts.find((f) => f.kind === kind && f.what === what && (more.name === undefined || f.name === undefined || f.name === more.name) && Math.hypot(f.x - x, f.z - z) <= SAME[kind]);
     const now = this.clock();
     this.changed++;
     if (same) {
-      // A ride moves; everything else stays where it was first seen.
+      // A ride moves. Other facts keep their first position.
       if (kind === "ride") (same.x = round(x)), (same.z = round(z));
       Object.assign(same, more, { at: now, sure: more.sure ?? same.sure, by: more.by ?? (more.sure ? "self" : same.by) });
       return same;
@@ -100,7 +110,7 @@ export class Memory {
     return fact;
   }
 
-  /** A fact that failed the character: ruled out for a while, not forgotten. */
+  /** Marks a fact as failed. It is skipped for a while, not deleted. */
   fail(f: Fact, why: string): void {
     f.bad = { at: this.clock(), why };
     this.changed++;
@@ -114,7 +124,7 @@ export class Memory {
   }
 
   private trim(): void {
-    // Leads go first, the oldest of them, then the oldest of the rest; stores, beds and stations stay.
+    // Drop the oldest leads first, then the oldest of the rest. Keep stores, beds and stations.
     const keep = (f: Fact) => f.kind === "store" || f.kind === "bed" || f.kind === "station";
     const loose = this.facts.filter((f) => !keep(f)).sort((a, b) => Number(a.sure) - Number(b.sure) || a.at - b.at);
     for (const f of loose.slice(0, this.facts.length - MAX_FACTS + 50)) this.facts.splice(this.facts.indexOf(f), 1);
@@ -136,33 +146,33 @@ export class Memory {
     return best;
   }
 
-  /** Whether a fact may be acted on now: its last failure, if any, has had its time. */
+  /** True if the fact has no recent failure. */
   usable(f: Fact): boolean {
     return !f.bad || this.clock() - f.bad.at >= (BAD_MS[f.bad.why] ?? 10 * 60_000);
   }
 
-  /** Stores and stations of ours (or of nobody the game names) and drops that hold an item, as last known, and how many. */
+  /** Tribe stores, tribe stations and drops that hold the item, with the last known count. */
   holds(item: string): { fact: Fact; count: number }[] {
     return this.facts.filter((f) => (f.kind === "drop" || ((f.kind === "store" || f.kind === "station") && f.own !== false)) && (f.items?.[item] ?? 0) > 0 && this.usable(f))
       .map((fact) => ({ fact, count: fact.items![item]! }));
   }
 
-  /** Places an item comes from: those that gave it first, then leads. */
+  /** Sources of an item: confirmed ones first, then leads. */
   sources(item: string): Fact[] {
     return this.facts.filter((f) => f.kind === "source" && f.what === item && this.usable(f)).sort((a, b) => Number(b.sure) - Number(a.sure));
   }
 
-  /** How many of an item the stores of ours hold, as last known. */
+  /** Last known count of an item across tribe stores. */
   stock(item: string): number {
     return this.facts.reduce((n, f) => n + (f.kind === "store" && f.own !== false ? (f.items?.[item] ?? 0) : 0), 0);
   }
 
-  /** Stores to deliver to, nearest a point first: ours, not ruled out. */
+  /** Usable tribe stores, nearest to the point first. */
   stores(x: number, z: number): Fact[] {
     return this.facts.filter((f) => f.kind === "store" && f.own !== false && this.usable(f)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
   }
 
-  /** Home: a bed of ours, else the middle of our stores and stations, else nowhere yet. */
+  /** Home position: a tribe bed, else the centre of tribe stores and stations, else null. */
   home(): [number, number] | null {
     const bed = this.facts.find((f) => f.kind === "bed" && f.own !== false);
     if (bed) return [bed.x, bed.z];
@@ -171,9 +181,9 @@ export class Memory {
     return [round(base.reduce((n, f) => n + f.x, 0) / base.length), round(base.reduce((n, f) => n + f.z, 0) / base.length)];
   }
 
-  // --- Learning from the senses -------------------------------------------------------------------------------
+  // --- Learning from what is in view --------------------------------------------------------------------------
 
-  /** What is in view and worth keeping: boxes, stations, beds and rides of ours, the nodes about, a box held open. */
+  /** Records what is in view: tribe boxes, stations, beds and rides, resource nodes, and the open container. */
   see(b: Belief): void {
     if (!b.self || b.age(b.entitiesAt) > 1500) return;
     const stations = new Set((b.inventory?.craftable ?? []).map((r) => r.at).filter((at): at is string => !!at));
@@ -187,6 +197,7 @@ export class Memory {
       else if (lit || stations.has(t.type)) this.quiet("station", t.type, x, z, { ref: t.id, ...(lit ? { state: lit } : {}), ...(own !== undefined ? { own } : {}), sure: true });
       else if (t.tags?.includes("yours") || /(^|_)bed$|sleeping/.test(t.type)) this.quiet("bed", t.type, x, z, { ref: t.id, own: t.tags?.includes("yours") || own === true, sure: true });
       else if (t.kind === "container" && t.type !== "corpse" && t.type !== "bag") this.quiet("store", t.type, x, z, { ref: t.id, ...(t.name ? { name: t.name } : {}), ...(own !== undefined ? { own } : {}) });
+      else if (t.kind === "structure" && own !== false && BASE_THINGS.has(t.type)) this.quiet("station", t.type, x, z, { ref: t.id, ...(own !== undefined ? { own } : {}), sure: true });
       else if (t.tags?.includes("rideable") && t.disposition === "own") this.quiet("ride", t.type, x, z, { ref: t.id, ...(t.name ? { name: t.name } : {}), own: true, sure: true });
     }
     const open = b.inventory?.open, it = open ? b.things.get(open.id) : undefined;
@@ -194,14 +205,14 @@ export class Memory {
     this.gone(b);
   }
 
-  /** A sighting that changes nothing known is no news: nothing to save. */
+  /** Writes a sighting only if it changes the stored fact. */
   private quiet(kind: FactKind, what: string, x: number, z: number, more: Partial<Fact>): void {
     const had = this.near(kind, x, z, SAME[kind] === Infinity ? Infinity : SAME[kind], what);
     if (had && (kind !== "ride" || Math.hypot(had.x - x, had.z - z) < 5) && Object.entries(more).every(([k, v]) => (had as unknown as Record<string, unknown>)[k] === v)) return;
     this.put(kind, what, x, z, more);
   }
 
-  /** A node seen: a lead to each thing nodes of its name give, until one is worked and it is known. */
+  /** A node in view becomes a lead for each item its type usually gives. */
   private sighted(t: Remembered): void {
     const name = t.name ?? t.type;
     for (const item of NODES[name] ?? NODES[t.type] ?? []) {
@@ -210,7 +221,7 @@ export class Memory {
     }
   }
 
-  /** A box, a bag or a station held open: what it holds is exact now, and it let the character in. */
+  /** The open box, bag or station: store its exact contents and clear any failure. */
   private opened(it: Remembered, items: Record<string, number>): void {
     const [x, , z] = it.pos;
     const kind: FactKind = it.type === "bag" ? "drop" : this.near("station", x, z, SAME.station) ? "station" : "store";
@@ -223,7 +234,7 @@ export class Memory {
     delete fact.bad;
   }
 
-  /** Standing where a fact says a thing is and not seeing it: it is gone. */
+  /** Deletes a fact when the survivor is at its position and the thing is not there. */
   private gone(b: Belief): void {
     for (const f of [...this.facts]) {
       const d = Math.hypot(f.x - b.pos[0], f.z - b.pos[2]);
@@ -238,9 +249,9 @@ export class Memory {
     }
   }
 
-  // --- Learning from what a task did ----------------------------------------------------------------------------
+  // --- Learning from finished tasks ---------------------------------------------------------------------------
 
-  /** A task over: what its skill reported, in its result and its record, becomes facts. */
+  /** Turns a finished task's result and progress into facts. */
   task(skill: string, args: Record<string, unknown>, progress: Record<string, unknown>, result: { status: string; data?: Record<string, unknown> } | undefined): void {
     const d = result?.data ?? {};
     this.yields(progress);
@@ -263,7 +274,7 @@ export class Memory {
     if ((skill === "explore" || skill === "scout") && Array.isArray(d.to)) this.searched(String(args.for ?? "*"), (d.to as number[])[0]!, (d.to as number[])[1]!);
   }
 
-  /** A harvest's record: what each node gave and where, and what was set down to carry on. */
+  /** From a harvest's progress: what each node gave and where, and what the skill dropped. */
   private yields(progress: Record<string, unknown>): void {
     const finds = progress.finds as Record<string, { item: string; gathered: number; source: { name: string; x: number; z: number } }> | undefined;
     for (const f of Object.values(finds ?? {})) {
@@ -273,11 +284,11 @@ export class Memory {
     }
     for (const drop of (progress.drops ?? []) as { x: number; z: number; items: Record<string, number> }[]) this.dropped(drop.x, drop.z, drop.items);
     delete progress.drops;
-    // A gather keeps a record for each kind of node it worked.
+    // gather keeps one progress record per node type.
     for (const sub of ["tree", "rock", "bush"]) if (progress[sub] && typeof progress[sub] === "object") this.yields(progress[sub] as Record<string, unknown>);
   }
 
-  /** Things set down: a drop there, added to what already lies within a few steps. */
+  /** Records dropped items as a drop, merged with a drop within a few metres. */
   dropped(x: number, z: number, items: Record<string, number>): void {
     const had = this.near("drop", x, z, SAME.drop);
     const all = { ...(had?.items ?? {}) };
@@ -285,7 +296,7 @@ export class Memory {
     if (Object.keys(all).length) this.put("drop", "bag", had?.x ?? x, had?.z ?? z, { items: all, sure: true });
   }
 
-  /** A cell looked over for something ("*" for anything), so the next search goes elsewhere. */
+  /** Marks a 50 m cell as searched ("*" means searched for anything). */
   searched(what: string, x: number, z: number): void {
     this.put("searched", what, Math.round(x / SEARCH_CELL) * SEARCH_CELL, Math.round(z / SEARCH_CELL) * SEARCH_CELL, { sure: true });
   }

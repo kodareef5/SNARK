@@ -1,5 +1,5 @@
-// A grunt's goals as data (grunt/goals.ts): what a want is short of and what comes next, worked out from what it holds,
-// what it remembers and what it sees, with no model. The skills are run here by hand; the worker does that in play.
+// grunt/goals.ts: wants resolve into steps from the bag, memory and what is in view. No model.
+// These tests run the steps by hand. In play the worker runs them.
 
 import { expect, test } from "bun:test";
 import { learn, resolve, type View, type Want } from "../../grunt/goals.ts";
@@ -9,7 +9,7 @@ import { gruntOn } from "../fixtures/grunt.ts";
 type Grunt = Awaited<ReturnType<typeof gruntOn>>;
 const view = (h: Grunt, barred: string[] = []): View => ({ b: h.rt.belief, mem: h.memory, now: h.world.t, home: h.memory.home(), reserved: {}, barred: (sig) => barred.includes(sig) });
 
-/** Works a want by hand, a step at a time, as the worker will: the steps taken, until it is met or cannot go on. */
+/** Runs a want step by step, like the worker does. Returns the skills run, until met or stuck. */
 function work(h: Grunt, want: Want, most = 20): string[] {
   const steps: string[] = [];
   for (let i = 0; i < most; i++) {
@@ -24,25 +24,31 @@ function work(h: Grunt, want: Want, most = 20): string[] {
   return steps;
 }
 
+/** Opens every box, so the planner knows what the stores hold. Unopened stores get checked first otherwise. */
+const openBoxes = (h: Grunt) => {
+  for (const t of h.world.things.values()) if (t.kind === "container") h.does("peek", { target: t.id });
+};
+
 const camp: Scene = {
   me: { x: 0, z: 0, items: { stone_pick: 1, stone_hatchet: 1 }, hold: "stone_pick" },
   things: [{ type: "forge", x: 4, z: 0 }, { type: "storage_box", x: -4, z: 0 }, { type: "rock", name: "metal_rock", x: 0, z: -20 }, { type: "tree", x: 10, z: -10 }],
 };
 
-test("ingots unfold into ore from the metal rock, wood, a lit forge and a wait", async () => {
+test("have ingot resolves to: harvest ore, load the forge, light it, wait, loot", async () => {
   const h = await gruntOn(camp);
   h.run(1500);
+  openBoxes(h);
   const first = resolve({ kind: "have", items: { ingot: 2 } }, view(h));
   expect(first.path).toEqual(["have 2 ingot", "have 4 ore, 3 wood", "have 4 ore"]);
   expect(first.body).toMatchObject({ skill: "harvest", args: { kind: "rock", node: "metal_rock", until: { ore: 4 } } });
   expect(first.bill).toMatchObject({ ingot: 2, ore: 4 });
   const steps = work(h, { kind: "have", items: { ingot: 2 } });
   expect(h.world.count("ingot")).toBe(2);
-  // The forge stays open beside it while it burns, so the ingots are seen without another look.
+  // The forge stays open while the survivor waits next to it, so no peek is needed.
   expect(steps).toEqual(["harvest", "harvest", "stash", "light", "loot"]);
 });
 
-test("ore set down by the hut is picked up before any rock is struck", async () => {
+test("dropped ore is looted before harvesting more", async () => {
   const h = await gruntOn({ ...camp, me: { x: 0, z: 0, items: { stone_pick: 1, ore: 80 } } });
   h.run(1500);
   h.does("walk_to", { x: 30, z: 30 });
@@ -52,35 +58,36 @@ test("ore set down by the hut is picked up before any rock is struck", async () 
   h.memory.dropped(30, 30, { ore: 80 });
   h.does("walk_to", { x: 0, z: 0 });
   const want: Want = { kind: "have", items: { ore: 10 } };
-  expect(resolve(want, view(h)).body).toMatchObject({ skill: "loot", why: "take ore from the things I left", fact: { kind: "drop", x: 30, z: 30 } });
+  expect(resolve(want, view(h)).body).toMatchObject({ skill: "loot", why: "take ore from my dropped bag", fact: { kind: "drop", x: 30, z: 30 } });
   expect(work(h, want)).toEqual(["loot"]);
   expect(h.world.count("ore")).toBeGreaterThanOrEqual(10);
 });
 
-test("with no ore known anywhere, the next step looks over the nearest ground not yet searched", async () => {
+test("with no known ore source the next step explores the nearest unsearched cell", async () => {
   const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_pick: 1 } }, things: [{ type: "storage_box", x: 2, z: 0 }] });
   h.run(1500);
+  openBoxes(h);
   const want: Want = { kind: "have", items: { ore: 10 } };
   const r = resolve(want, view(h));
-  expect(r.path).toEqual(["have 10 ore", "know where ore is"]);
+  expect(r.path).toEqual(["have 10 ore", "find ore"]);
   expect(r.body).toMatchObject({ skill: "explore", risky: true });
-  // A cell looked over is not looked over again.
+  // A searched cell is not searched again.
   const { x, z } = r.body!.args as { x: number; z: number };
   h.memory.searched("*", x, z);
   expect(resolve(want, view(h)).body!.args).not.toEqual({ x, z });
 });
 
-test("a way that is barred makes room for the next way", async () => {
+test("a banned step falls through to the next option", async () => {
   const h = await gruntOn({ ...camp, things: [...camp.things!, { type: "chest", x: -6, z: 2, items: { ore: 40 } }] });
   h.run(1500);
-  h.does("peek", { target: [...h.world.things.values()].find((t) => t.type === "chest")!.id });
+  openBoxes(h);
   const want: Want = { kind: "have", items: { ore: 10 } };
   const loot = resolve(want, view(h)).body!;
   expect(loot.skill).toBe("loot");
   expect(resolve(want, view(h, [loot.sig])).body).toMatchObject({ skill: "harvest", args: { node: "metal_rock" } });
 });
 
-test("stock is met by the count in the open box, not by knowing where ore is", async () => {
+test("stock is met only by the count in an opened box", async () => {
   const h = await gruntOn(camp);
   h.run(1500);
   const want: Want = { kind: "stock", items: { ore: 8 } };
@@ -89,19 +96,19 @@ test("stock is met by the count in the open box, not by knowing where ore is", a
   expect(steps).toEqual(["peek", "harvest", "stash"]);
   expect(h.memory.stock("ore")).toBeGreaterThanOrEqual(8);
   expect(resolve(want, view(h)).met).toBe(true);
-  // More is gathered fresh: what the box holds is never taken out to be put back.
+  // stock gathers new ore. It never takes ore out of the box to put it back.
   const more = resolve({ kind: "stock", items: { ore: 30 } }, view(h));
   expect(more.body!.skill).toBe("harvest");
 });
 
-test("a recipe for a later level is stuck, and says the level", async () => {
+test("a level-locked recipe is stuck and names the level", async () => {
   const h = await gruntOn({ me: { x: 0, z: 0, items: { wood: 50 } } });
   h.run(500);
   h.rt.belief.inventory!.craftable.push({ item: "saddle", needs: { hide: 10 }, can: 0, seconds: 5, at: null, level: 30 });
-  expect(resolve({ kind: "have", items: { saddle: 1 } }, view(h))).toMatchObject({ met: false, stuck: "saddle is learned at level 30" });
+  expect(resolve({ kind: "have", items: { saddle: 1 } }, view(h))).toMatchObject({ met: false, stuck: "saddle unlocks at level 30" });
 });
 
-test("clearing ground fells what stands on it and is met when nothing is left", async () => {
+test("cleared harvests every node in the radius, then is met", async () => {
   const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_hatchet: 1 }, hold: "stone_hatchet" }, things: [{ type: "tree", x: 4, z: -4 }, { type: "bush", x: -3, z: 5 }, { type: "tree", x: 60, z: 0 }] });
   h.run(1500);
   const want: Want = { kind: "cleared", x: 0, z: 0, radius: 15 };
@@ -110,9 +117,10 @@ test("clearing ground fells what stands on it and is met when nothing is left", 
   expect([...h.world.things.values()].filter((t) => t.kind === "resource")).toHaveLength(1);
 });
 
-test("a forge is checked for its ground and bill, supplied, and set down on a floor of its own", async () => {
+test("built forge runs the build check, gathers the bill, then builds", async () => {
   const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_pick: 1, stone_hatchet: 1, stone: 125, flint: 5, hide: 65, fiber: 60, thatch: 30 } }, things: [{ type: "tree", x: 6, z: -6 }, { type: "storage_box", x: -4, z: 0 }] });
   h.run(1500);
+  openBoxes(h);
   const want: Want = { kind: "built", what: "forge" };
   expect(resolve(want, view(h)).body).toMatchObject({ skill: "build", args: { check: true } });
   const steps = work(h, want);
@@ -120,4 +128,13 @@ test("a forge is checked for its ground and bill, supplied, and set down on a fl
   expect(want.kind === "built" && want.site).toMatchObject({ pieces: 2, built: 2 });
   expect([...h.world.things.values()].some((t) => t.type === "forge")).toBe(true);
   expect(resolve(want, view(h)).met).toBe(true);
+});
+
+test("an unopened tribe box nearby is checked before gathering or searching", async () => {
+  const h = await gruntOn({ me: { x: 0, z: 0 }, things: [{ type: "storage_box", x: 3, z: 0, items: { hide: 30 } }] });
+  h.run(1500);
+  const want: Want = { kind: "have", items: { hide: 20 } };
+  expect(resolve(want, view(h)).body).toMatchObject({ skill: "peek", why: "check what the storage_box holds" });
+  expect(work(h, want)).toEqual(["peek", "loot"]);
+  expect(h.world.count("hide")).toBeGreaterThanOrEqual(20);
 });

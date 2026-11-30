@@ -1,0 +1,104 @@
+// The rules judge. It works without a model.
+//
+// - `candidates` lists goals worth starting now, with scores.
+// - `chance` returns a hunt or tame step when prey is in reach and the survivor is ready.
+// - `sideWork` returns a side step: spend a stat point, craft the loadout, pin an ore source.
+// - The worker picks a candidate through the decision point "goal.next" (grunt/policy.ts).
+// - Goals the Director sets run before these.
+
+import type { Belief } from "./belief.ts";
+import { type Items, keyOf, met, type Step, type View, type Want } from "./goals.ts";
+import { holding, KIT, LADDER, PAR, PIN_WORTHY, ROLES } from "./know.ts";
+import type { Craftable } from "./protocol.ts";
+import { wildlifeOpportunity } from "./wildlife.ts";
+
+export interface Candidate {
+  key: string;
+  want: Want;
+  why: string;
+  /** 0 (lowest) to 1 (highest). */
+  score: number;
+}
+
+/** Radii in metres for clearing around home, smallest first. */
+const RINGS = [30, 45, 60, 90];
+
+/** Goals worth starting now, best first: tribe pins, the next base structure, low stores, clearing around home. */
+export function candidates(v: View): Candidate[] {
+  const b = v.b, out: Candidate[] = [];
+  const add = (want: Want, why: string, score: number) => void (met(want, v) || out.push({ key: keyOf(want), want, why, score }));
+  // Tribe pins: go or meet means go there, resource means gather there.
+  for (const m of b.marks) {
+    if (m.mine) continue;
+    if (m.kind === "meet" || m.kind === "go") add({ kind: "at", x: m.x, z: m.z, reach: 6 }, `tribe ${m.kind} pin${m.label ? ` "${m.label}"` : ""}`, 0.9);
+    if (m.kind === "resource") add({ kind: "cleared", x: m.x, z: m.z, radius: 25 }, `tribe resource pin${m.label ? ` "${m.label}"` : ""}`, 0.6);
+  }
+  LADDER.forEach((rung, i) => add(rung.have ? { kind: "have", items: rung.have } : { kind: "built", what: rung.built! }, `next base step: ${rung.key}`, 0.8 - i * 0.03));
+  const [hx, hz] = v.home ?? [b.pos[0], b.pos[2]];
+  if (v.mem.stores(hx, hz).length) {
+    // Always the whole list, so the goal keeps one key while counts change.
+    add({ kind: "stock", items: { ...PAR } }, "tribe stores are below target", 0.5);
+  }
+  for (const radius of RINGS) {
+    const want: Want = { kind: "cleared", x: Math.round(hx), z: Math.round(hz), radius };
+    if (v.mem.near("note", want.x, want.z, 1, `cleared ${radius}`)) continue;
+    add(want, `clear and collect ${radius} m around ${v.home ? "home" : "here"}`, 0.3);
+    break;
+  }
+  return out.sort((p, q) => q.score - p.score);
+}
+
+/** A hunt or tame step for prey in reach, when wildlife.ts says the survivor is ready. */
+export function chance(v: View): Step | null {
+  const found = wildlifeOpportunity(v.b);
+  if (!found) return null;
+  const target = found.args.target;
+  const sig = `${found.skill}:${target}`;
+  if (v.barred(sig)) return null;
+  return { skill: found.skill, args: found.args, lane: "body", sig, why: `${found.skill} the ${v.b.things.get(target)?.type ?? "animal"} nearby`, left: (u) => (u.b.things.get(target) && u.b.things.get(target)!.disposition !== "own" ? 1 : 0), risky: true };
+}
+
+/** True if the bag can make the recipe n times without using reserved items. */
+const spare = (b: Belief, r: Craftable, n: number, reserved: Items) => r.can >= n && !r.at && !r.level && Object.entries(r.needs).every(([i, k]) => b.count(i) - k * n >= (reserved[i] ?? 0));
+
+/** A side step that does not need the body: spend a stat point, craft the loadout, pin an ore source. */
+export function sideWork(v: View): Step | null {
+  const b = v.b, s = b.self, inv = b.inventory;
+  if (!s || !inv) return null;
+  const open = (step: Step) => (v.barred(step.sig) ? null : step);
+  if ((s.stat_points ?? 0) > 0 && b.levelStats.length) {
+    const stats = ["weight", "health", "stamina"].filter((stat) => b.levelStats.includes(stat));
+    const spent = Math.max(0, (s.level ?? 1) - 1 - s.stat_points!);
+    const stat = stats.length ? stats[spent % stats.length]! : b.levelStats[0]!;
+    const had = s.stat_points!;
+    const step = open({ skill: "level_up", args: { stat }, lane: "side", sig: "side:level_up", why: `spend a stat point on ${stat}`, left: (u) => ((u.b.self?.stat_points ?? 0) < had ? 0 : 1) });
+    if (step) return step;
+  }
+  if (!inv.crafting.length) {
+    const make = (item: string, n: number): Step | null => {
+      const had = b.count(item);
+      return open({ skill: "craft", args: { item, count: n }, lane: "side", sig: `side:craft:${item}`, why: `make ${n} ${item}`, left: (u) => (u.b.count(item) > had || u.b.inventory?.crafting.some((c) => c.item === item) ? 0 : 1) });
+    };
+    const skin = inv.craftable.find((r) => r.item === "waterskin");
+    if (skin && !["waterskin", "water_jar", "canteen"].some((i) => b.count(i) > 0) && spare(b, skin, 1, v.reserved)) {
+      const step = make("waterskin", 1);
+      if (step) return step;
+    }
+    for (const { role, count } of KIT) {
+      const want = count - holding((i) => b.count(i), role);
+      const recipe = want > 0 ? inv.craftable.find((r) => ROLES[role].includes(r.item) && spare(b, r, 1, v.reserved)) : undefined;
+      if (!recipe) continue;
+      const n = Math.max(1, Math.min(want, recipe.can));
+      const step = spare(b, recipe, n, v.reserved) ? make(recipe.item, n) : make(recipe.item, 1);
+      if (step) return step;
+    }
+  }
+  if (s.team?.name) {
+    for (const f of v.mem.facts) {
+      if (f.kind !== "source" || !f.sure || !PIN_WORTHY.includes(f.what) || b.marks.some((m) => m.kind === "resource" && Math.hypot(m.x - f.x, m.z - f.z) < 100)) continue;
+      const step = open({ skill: "pin", args: { kind: "resource", label: f.what, x: f.x, z: f.z }, lane: "side", sig: `side:pin:${Math.round(f.x)},${Math.round(f.z)}`, why: `pin the ${f.what} source for the tribe`, left: (u) => (u.b.marks.some((m) => m.kind === "resource" && Math.hypot(m.x - f.x, m.z - f.z) < 100) ? 0 : 1) });
+      if (step) return step;
+    }
+  }
+  return null;
+}

@@ -67,6 +67,12 @@ export const DEFAULT_RULES: Record<string, Rule> = {
   },
   // With what: a bow while there are arrows and it is not already at the character's throat; else the best blade.
   "fight.weapon": (i) => (i.state.mount ? { choice: "mount", why: "from the saddle" } : i.state.bow === true && num(i.state.distance, 99) > 4 ? { choice: "bow", why: "from range" } : { choice: "melee", why: i.state.bow ? "too close for the bow" : "no bow" }),
+  // Pick the candidate goal with the highest score.
+  "goal.next": (i) => {
+    const c = (i.state.candidates as { key: string; score: number; why: string }[] | undefined) ?? [];
+    const best = [...c].sort((a, b) => b.score - a.score)[0];
+    return best ? { choice: best.key, scores: Object.fromEntries(c.map((x) => [x.key, x.score])), why: best.why } : { choice: i.candidates[0]! };
+  },
   // The quickest way; the options come timed.
   "travel.mode": (i) => {
     const o = (i.state.options as { id: string; seconds: number }[] | undefined) ?? [];
