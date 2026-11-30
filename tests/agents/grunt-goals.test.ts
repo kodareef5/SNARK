@@ -3,6 +3,7 @@
 
 import { expect, test } from "bun:test";
 import { learn, resolve, type View, type Want } from "../../grunt/goals.ts";
+import { sideWork } from "../../grunt/judge.ts";
 import type { Scene } from "../../tools/grunt/scenes.ts";
 import { gruntOn } from "../fixtures/grunt.ts";
 
@@ -174,4 +175,18 @@ test("with every tribe box full, a stock goal asks for a large storage box", asy
   for (const f of h.memory.all("store")) h.memory.fail(f, "full");
   const r = resolve({ kind: "stock", items: { wood: 100 } }, view(h));
   expect(r.body?.for).toMatchObject({ kind: "built", what: "storage_large" });
+});
+
+test("stat points go to weight until the survivor carries 400, then mostly weight", async () => {
+  const h = await gruntOn({ me: { x: 0, z: 0 } });
+  const self = h.rt.belief.self!;
+  h.rt.belief.levelStats = ["health", "stamina", "weight"];
+  self.stat_points = 2;
+  self.level = 6;
+  self.vitals.weight = [50, 300];
+  expect(sideWork(view(h))?.args.stat).toBe("weight");
+  // Four spent before (level 7 with 2 left): the cycle is weight, health, weight, stamina.
+  self.vitals.weight = [50, 450];
+  self.level = 8;
+  expect(sideWork(view(h))?.args.stat).toBe("health");
 });

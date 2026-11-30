@@ -81,7 +81,10 @@ Notes:
   on something else useful until then: stock the boxes, or clear and collect around home.
 - On this server one tree gives thousands of thatch and wood. A new survivor carries only about 120 weight, so a
   single node can fill the bag. Get a storage box early. Do not set "cleared" goals before there is a box to put
-  the load in. Spending stat points on weight helps.
+  the load in.
+- The worker spends stat points by itself: all on weight until the survivor carries 400, then two of every four on
+  weight, one on health, one on stamina. To spend differently (melee for fights, oxygen for swimming), use game_do
+  level_up {"stat":"..."} before the worker does; game_look's progression lists the stats.
 - A build that says "enemy_near" is too close to another tribe's pieces. Build farther away, or join that tribe.
   Old bases of other players are around the spawn points.
 - The survivor may start with gear in soul balls (a creature inside a ball). It cannot release them yet. Ignore them.

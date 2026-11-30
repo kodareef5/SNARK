@@ -61,6 +61,9 @@ export const FUELS = ["wood", "thatch"];
 /** Seconds one unit of each fuel burns. */
 export const FUEL_SECONDS: Record<string, number> = { wood: 30, thatch: 7.5 };
 /** Items that come from hunting. */
+/** How the worker spends stat points: weight alone until the carry limit reaches `weightFirst`, then this cycle. */
+export const STAT_PLAN = { weightFirst: 400, then: ["weight", "health", "weight", "stamina"] };
+
 export const GAME = ["hide", "meat", "raw_meat", "chitin", "keratin", "pelt"];
 /** Items a rock gives only with a pick. */
 export const PICK_ONLY = ["flint", "ore", "metal", "obsidian"];

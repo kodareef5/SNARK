@@ -8,7 +8,7 @@
 
 import type { Belief } from "./belief.ts";
 import { type Items, keyOf, met, type Step, type View, type Want } from "./goals.ts";
-import { holding, KIT, LADDER, PAR, PIN_WORTHY, ROLES } from "./know.ts";
+import { holding, KIT, LADDER, PAR, PIN_WORTHY, ROLES, STAT_PLAN } from "./know.ts";
 import type { Craftable } from "./protocol.ts";
 import { wildlifeOpportunity } from "./wildlife.ts";
 
@@ -95,9 +95,11 @@ export function sideWork(v: View): Step | null {
   if (!s || !inv) return null;
   const open = (step: Step) => (v.barred(step.sig) ? null : step);
   if ((s.stat_points ?? 0) > 0 && b.levelStats.length) {
-    const stats = ["weight", "health", "stamina"].filter((stat) => b.levelStats.includes(stat));
+    // Early, carrying is the limit: weight alone. Then mostly weight, with health and stamina.
+    const cycle = STAT_PLAN.then.filter((stat) => b.levelStats.includes(stat));
     const spent = Math.max(0, (s.level ?? 1) - 1 - s.stat_points!);
-    const stat = stats.length ? stats[spent % stats.length]! : b.levelStats[0]!;
+    const early = (s.vitals.weight?.[1] ?? Infinity) < STAT_PLAN.weightFirst && b.levelStats.includes("weight");
+    const stat = early ? "weight" : cycle.length ? cycle[spent % cycle.length]! : b.levelStats[0]!;
     const had = s.stat_points!;
     const step = open({ skill: "level_up", args: { stat }, lane: "side", sig: "side:level_up", why: `spend a stat point on ${stat}`, left: (u) => ((u.b.self?.stat_points ?? 0) < had ? 0 : 1) });
     if (step) return step;
