@@ -253,6 +253,8 @@ test("50 pieces of a 20,000-piece chunk crossing a stage send 20 bytes each, and
   const t = structs.chunks[chunk]!;
   expect(t.live).toBe(20000);
   const of = (p: FramePacket) => p.uploads.filter((u) => u.buffer === chunk);
+  // The first frame lays the chunk out; the next sends it whole.
+  expect(of(scene.build(cam, null)).length).toBe(0);
   expect(of(scene.build(cam, null)).map((u) => [u.data.length, u.bytes])).toEqual([[20000 * INSTANCE_BYTES, undefined]]);
   expect(of(scene.build(cam, null)).length).toBe(0);
   const batch = batchesOf(scene).get(chunk)!;
