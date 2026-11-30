@@ -5,6 +5,7 @@ import { boatRestY } from "../../shared/sim/boat.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { isBoatVehicle } from "../../shared/sim/vehicle.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
+import { vehicleSolidRadius } from "../../shared/world/vehicle-shapes.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 import { coreRegistry } from "../fixtures/world.ts";
@@ -28,7 +29,8 @@ for (const [kind, def] of reg.vehicle.entries()) {
       const empty = reg.index.get("core:soul_ball")!;
       h.host.items.mint(me, empty, 1);
       const slot = inv.item.indexOf(empty);
-      const z = 64, feet = boat ? seaLevel : 0, near = z - def.spec.halfLength - 4;
+      // The survivor stands clear of the whole vehicle, a helicopter's rotor disc too, or it may not be set down.
+      const z = 64, feet = boat ? seaLevel : 0, near = z - vehicleSolidRadius(def) - 4;
       ents.setPosition(c.ent, 40, feet, near);
       const e = h.host.spawnVehicle(def.id, 40, z, me.team);
       expect(e).toBeGreaterThanOrEqual(0);
