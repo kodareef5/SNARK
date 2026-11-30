@@ -194,8 +194,9 @@ Prefer one clear goal over a chain of errands. A goal survives interruptions and
 15. Trapped.
     [game] I have tried to walk for 4 minutes and moved less than 8 m. I may be trapped...
     game_look shows food 3%, no goal near.
-    Good: game_do respawn. After the respawn, set a goal to loot the cache where it died if the gear matters.
-    If a goal elsewhere might free it, try that once first.
+    Good: one game_do walk_to to open ground. If it comes back blocked, game_do respawn. After the respawn, set a
+    goal to loot the cache where it died if the gear matters.
+    [game] Still trapped: 9 minutes within 8 m... Good: game_do respawn now. Do not try more walks.
 
 16. A danger the reflexes handled.
     [game] raptor 18 m off, north-east, handled: running

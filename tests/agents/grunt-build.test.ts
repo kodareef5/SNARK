@@ -217,3 +217,16 @@ test("a check with search finds the nearest site clear of a base that stands", a
   expect(found.anchor.at).not.toEqual(hut.anchor.at);
   expect(found.searched).toBeGreaterThan(0);
 });
+
+test("the walls of a hut show in the 2 m terrain grid from inside it", async () => {
+  const g = site();
+  const hut = g.planOf(BLUEPRINTS.hut_2x2!);
+  expect(await g.outcome(g.act({ control: "plan", op: "build", plan: hut }), 180_000)).toMatchObject({ status: "completed" });
+  // Into the hut's middle, on its floor: the 2x2 hut is 6 m across, its middle 3 m in from the anchor.
+  const [ax, az] = hut.anchor.at;
+  g.h.say(g.s, `tp ${(-(ax + 3)).toFixed(2)} ${(-(az + 3)).toFixed(2)}`);
+  g.run(300);
+  const t = g.observe({ terrain: { radius: 8, cell: 2 } }).channels.terrain!;
+  const walls = t.rows.join("").split("").filter((ch) => ch === "#").length;
+  expect(walls).toBeGreaterThanOrEqual(8);
+});

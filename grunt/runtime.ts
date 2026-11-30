@@ -608,13 +608,20 @@ export class Runtime {
 
   /** Where the survivor last was 8 m from, since when, and the body's unstuck count then. */
   private anchor = { pos: [0, 0, 0] as Vec3, since: 0, unstucks: 0 };
+  private trappedTold = -Infinity;
 
   /** Four minutes within 8 m and 15 unstuck moves in that time: tell the Director the survivor may be trapped. */
   private watchTrapped(): void {
     const b = this.belief;
     if (!b.self || Math.hypot(b.pos[0] - this.anchor.pos[0], b.pos[2] - this.anchor.pos[2]) > 8 || b.self.mount) return void (this.anchor = { pos: b.pos, since: b.now, unstucks: this.body.unstucks });
     const minutes = Math.floor((b.now - this.anchor.since) / 60_000);
-    if (minutes >= 4 && this.body.unstucks - this.anchor.unstucks >= 15) this.once("trapped", 600_000, { kind: "trapped", text: `I have tried to walk for ${minutes} minutes and moved less than 8 m. I may be trapped (a pit, a gap between pieces, a closed hut). If a goal elsewhere or a walk does not free me, game_do respawn: I die here, my bag stays in a cache here, and I wake at a bed or a spawn.`, data: { minutes } });
+    if (minutes < 4 || this.body.unstucks - this.anchor.unstucks < 15) return;
+    const again = this.trappedTold > this.anchor.since;
+    const text = again
+      ? `Still trapped: ${minutes} minutes within 8 m, walking into things. game_do respawn now. My bag stays in a cache here.`
+      : `I have tried to walk for ${minutes} minutes and moved less than 8 m. I may be trapped (a pit, a gap between pieces, a closed hut). Try one walk to open ground. If it is blocked, game_do respawn: I die here, my bag stays in a cache here, and I wake at a bed or a spawn.`;
+    this.once("trapped", 300_000, { kind: "trapped", text, data: { minutes, again } });
+    this.trappedTold = b.now;
   }
 
   private once(key: string, every: number, r: Omit<Report, "t">): void {
