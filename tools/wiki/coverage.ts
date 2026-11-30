@@ -82,6 +82,8 @@ export const RULINGS: Readonly<Record<string, Rule>> = {
   node: entry,
   buff: entry,
   "prop/egg": (d) => ({ within: (d as Extract<Def, { type: "prop" }>).item ?? "items/" }),
+  // A loose sports ball is its ball lying where it stopped (content/items/sports.ts), on the ball's page.
+  "prop/sport": (d) => ({ within: d.id.replace(":loose_", ":") }),
   "prop/container": out("remains"),
   "prop/projectile": out("flight"),
   "prop/cloud": out("flight"),
