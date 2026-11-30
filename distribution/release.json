@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "10e0b8fd29b83601",
+    "id": "206c88d0f83c1872",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -55,7 +55,7 @@
       {"name": "core-facades-marks", "file": "core-facades-marks.82c6ccff0e47.tar.zst", "bytes": 4200746, "sha256": "82c6ccff0e474bb95cb48b1222f707cddfe91ea3cbb31e7ef04a45114b432496"},
       {"name": "core-facades-rooms", "file": "core-facades-rooms.5ae7f3051d60.tar.zst", "bytes": 23895371, "sha256": "5ae7f3051d602a4c997270d49ed9c69954171c661ae3e77f86bbb11cbf041834"},
       {"name": "core-humans-human-bodies", "file": "core-humans-human-bodies.7e49979cb0b2.tar.zst", "bytes": 42746456, "sha256": "7e49979cb0b2fbbaecaecb72dbb7edc20adca8f48584750467721dc7813f79b9"},
-      {"name": "core-humans-human-clips", "file": "core-humans-human-clips.467b8c14ad0d.tar.zst", "bytes": 105953, "sha256": "467b8c14ad0d927a01bd59049eb614af8c7588e9af19636d4a52500255f1ab08", "repository": "kodareef5/snark_private"},
+      {"name": "core-humans-human-clips", "file": "core-humans-human-clips.9cc24ea91d67.tar.zst", "bytes": 106002, "sha256": "9cc24ea91d6743c5f85458cc8d6b867e1eceae2f37f084108f5789b69728a1b7", "repository": "kodareef5/snark_private"},
       {"name": "core-humans-survivor", "file": "core-humans-survivor.8a07f7a455e2.tar.zst", "bytes": 8378528, "sha256": "8a07f7a455e20ceaecf8f7a6a8c3a739a791148a9a600c0050a0d60f30443b1d"},
       {"name": "core-items-droppings", "file": "core-items-droppings.5805695235e3.tar.zst", "bytes": 80366, "sha256": "5805695235e34ca2d19e41a79502d85bb11aa0471441515dc5ec355c77bd3868"},
       {"name": "core-items-end-game", "file": "core-items-end-game.1c06478699e7.tar.zst", "bytes": 147664, "sha256": "1c06478699e721ea54c27bcf11573b62770605f91c208a200142f31b599d2122"},

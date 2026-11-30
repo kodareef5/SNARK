@@ -71,7 +71,7 @@ artTest("a lower seat takes the hips down while the feet stay on the floor", () 
   expect(solved.pos[B_HIPS * 3 + 1]!).toBeGreaterThan(.52);
   sampleClip(bed!, frame, pose);
   solve(HUMAN, pose, solved);
-  expect(solved.pos[B_HIPS * 3 + 1]!).toBeCloseTo(.442, 3);
+  expect(solved.pos[B_HIPS * 3 + 1]!).toBeCloseTo(.430, 3);
   expect(gap(joint(solved, B_FOOT_L), foot)).toBeLessThan(.012);
   expect(bed!.root[1]).toBe(chair!.root[1]);
 });

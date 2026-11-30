@@ -19,6 +19,7 @@ import { BOX_SELF, CMD_CRAFT, CMD_LEARN, CMD_MOVE, CMD_PLACE, CMD_RESPAWN, CMD_S
 import { FOUNDATION_THICK, RISE } from "../../content/building.ts";
 import { NO_TARGET } from "../../server/build.ts";
 import type { Source } from "../../server/combat.ts";
+import type { StructureDef } from "../../shared/content/defs.ts";
 import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import { DMG_EXPLOSIVE } from "../../shared/sim/damage.ts";
@@ -346,7 +347,8 @@ test("round 4, building: two of a tribe make and build a two-floor house on a sl
   h.host.items.mint(hearth, id("meat"), 3);
   expect([act(cy, fire, STRUCT_LIGHT), act(ada, fire, STRUCT_LIGHT), kindAt(fire)]).toEqual([RESULT_NOT_YOURS, RESULT_OK, id("campfire_lit")]);
   const bed = setDown(ada, "piece_bed", rowOf(upSW)[1]! / U, rowOf(upSW)[3]! / U, upSW);
-  const bedTop = h.world.structs.chunks[Math.floor(bed / 65536)]!.y[bed & 0xffff]! + 0.25;
+  const mattress = (reg.defs[kindAt(bed)] as StructureDef).rest!;
+  const bedTop = h.world.structs.chunks[Math.floor(bed / 65536)]!.y[bed & 0xffff]! + mattress[1];
   for (const s of [ada, bob, cy]) stand(s, fx + 150, fz - 150);
   h.run(62000);
   expect([kindAt(fire), h.host.items.inv(hearth).total(id("meat_cooked")), h.host.items.inv(hearth).total(id("meat")), h.host.items.inv(hearth).total(id("wood"))]).toEqual([id("campfire"), 3, 0, 0]);

@@ -117,8 +117,8 @@ export function fitContacts(clip: Clip, fit: ContactFit): Clip {
   if (fit.seat !== undefined) {
     if (!Number.isFinite(fit.seat) || fit.seat <= 0) throw new Error(`${clip.id}: invalid seat height`);
     const seated = Math.min(...frames.map((_, f) => HUMAN.rest[B_HIPS * 3 + 1]! + out.root[f * 3 + 1]!));
-    // The cushion supports the seat bones 6.7 cm below the pelvis joint.
-    const adjustment = fit.seat + .067 - seated;
+    // The cushion supports the seat bones 5.5 cm below the pelvis joint.
+    const adjustment = fit.seat + .055 - seated;
     for (let f = 0; f < clip.frames; f++) {
       const y = HUMAN.rest[B_HIPS * 3 + 1]! + out.root[f * 3 + 1]!;
       const weight = Math.max(0, Math.min(1, (.85 - y) / Math.max(.01, .85 - seated)));
