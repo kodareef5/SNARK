@@ -4,7 +4,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { Endpoint } from "../../grunt/endpoint.ts";
 import type { Action, GameMessage, Observation, Outcome, Welcome } from "../../grunt/protocol.ts";
-import { SNARK_CAPABILITIES, SNARK_LIMITS } from "../../agent/gateway.ts";
+import { SNARK_CAPABILITIES, SNARK_LIMITS, serverSettings } from "../../agent/gateway.ts";
 import { SnarkWorld } from "../../agent/grunt.ts";
 import { Agent } from "../../agent/tools.ts";
 import { SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
@@ -202,4 +202,18 @@ test("a grunt waits out its respawn timer without sending early requests", async
   await new Promise((resolve) => setImmediate(resolve));
   expect(rise).toHaveBeenCalledTimes(1);
   expect(world.me.alive).toBe(true);
+});
+
+test("the gateway reads a world's published settings beside its socket, or at the root", async () => {
+  const server = Bun.serve({ port: 0, fetch: (r) => {
+    const path = new URL(r.url).pathname;
+    return path === "/miami/settings.json" ? Response.json({ name: "Miami", settings: { HarvestAmountMultiplier: 50 } })
+      : path === "/settings.json" ? Response.json({ name: "Plain", settings: {} }) : new Response("no", { status: 404 });
+  } });
+  try {
+    expect(await serverSettings(`ws://127.0.0.1:${server.port}/miami/ws`)).toEqual({ HarvestAmountMultiplier: 50 });
+    expect(await serverSettings(`ws://127.0.0.1:${server.port}/ws`)).toEqual({});
+  } finally {
+    server.stop(true);
+  }
 });

@@ -73,6 +73,20 @@ function snarkWorld(world: SnarkWorld): { world?: string; about: string } {
   return place ? { world: place, about: snarkAbout(place) } : { about: snarkAbout("a real city") };
 }
 
+/** The settings the world publishes beside its socket (settings.json, as the wiki reads it), or null. */
+export async function serverSettings(url: string): Promise<Record<string, number | string | boolean> | null> {
+  const http = url.replace(/^ws/, "http");
+  for (const at of [http.replace(/\/ws$/, "/settings.json"), new URL("/settings.json", http).href]) {
+    try {
+      const r = await fetch(at, { signal: AbortSignal.timeout(3000) });
+      if (r.ok) return ((await r.json()) as { settings?: Record<string, number | string | boolean> }).settings ?? {};
+    } catch {
+      // The next place, or none.
+    }
+  }
+  return null;
+}
+
 const VALID_NAME = /^[A-Za-z0-9 _-]{1,24}$/;
 
 /** A survivor can join with a body or with the spawn screen open. */
@@ -135,10 +149,11 @@ async function main(): Promise<void> {
         l.joining = true;
         console.error(`grunt: ${name} joins ${a.url}`);
         survivor(a.url, name).then(
-          (world) => {
+          async (world) => {
+            const settings = await serverSettings(a.url);
             if (!links.has(l)) return world.agent.session.close();
             l.world = world;
-            l.endpoint = new Endpoint(world, { capabilities: () => world.capabilities(SNARK_CAPABILITIES), limits: SNARK_LIMITS, game: { name: "SNARK", version: "0", ...snarkWorld(world) }, tickMs: 1000 / 60 });
+            l.endpoint = new Endpoint(world, { capabilities: () => world.capabilities(SNARK_CAPABILITIES), limits: SNARK_LIMITS, game: { name: "SNARK", version: "0", ...snarkWorld(world), ...(settings ? { settings } : {}) }, tickMs: 1000 / 60 });
             l.conn = l.endpoint.connect((m) => l.send(m));
             for (const m of l.waiting.splice(0)) l.conn.receive(m);
           },

@@ -89,6 +89,9 @@ client                                      game
 
 - `game.about`, if given, is what a new player is told of the world before they set foot in it: the sort of game, the
   place, who else is in it. It describes; it never instructs.
+- `game.settings`, if given, are the server's settings that differ from the game's defaults, by the game's own names
+  (`{"HarvestAmountMultiplier": 50, "XPMultiplier": 50}`): its rates. Empty means a plain server. Each server of a
+  game may differ.
 - `frame` says how positions are given. Angles are always the protocol's (below), whatever the game's own.
 - `limits` are the game's: a client stays within them and the game enforces them.
 

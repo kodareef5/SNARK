@@ -8,6 +8,7 @@
 // - A limiter (grunt/limiter.ts) spaces wakes and caps them per hour. Reports in between are merged into one message.
 // - Goals, memory and persona are saved per character in the state folder (GRUNT_STATE).
 
+import { serverFacts } from "./server.ts";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -205,8 +206,10 @@ export default function grunt(pi: PiExtensionAPI): void {
     pi.setActiveTools(pi.getActiveTools().filter((n) => n.startsWith("game_")));
     const game = session.welcome?.game;
     const world = game?.about ? `\n\nThe world, as ${game.name} describes it${game.world ? ` (this one is ${game.world})` : ""}: ${game.about}` : "";
+    const facts = serverFacts(game?.settings);
+    const server = facts ? `\n\nThis server:\n${facts.map((f) => `- ${f}`).join("\n")}` : "";
     const goals = rt.worker!.list.length ? ` Saved goals: ${rt.worker!.list.map((c) => `${c.id} ${say(c.want)}`).join("; ")}.` : "";
-    pi.sendMessage({ customType: "grunt", content: `[game] You are connected to ${url} as ${rt.name}. The worker is already running the survivor.${goals} game_look shows the state; game_goal sets a goal.${world}`, display: true }, { deliverAs: "nextTurn" });
+    pi.sendMessage({ customType: "grunt", content: `[game] You are connected to ${url} as ${rt.name}. The worker is already running the survivor.${goals} game_look shows the state; game_goal sets a goal.${world}${server}`, display: true }, { deliverAs: "nextTurn" });
     return mind;
   }
 
@@ -245,8 +248,9 @@ export default function grunt(pi: PiExtensionAPI): void {
       promptSnippet: "game_look: state, goals, tasks and what memory knows",
       parameters: { type: "object", properties: {}, additionalProperties: false },
       async execute() {
-        const rt = need().rt;
-        return text(json({ ...rt.summary(), known: rt.memory.digest(rt.belief) }));
+        const { rt, session } = need();
+        const server = serverFacts(session.welcome?.game.settings);
+        return text(json({ ...rt.summary(), known: rt.memory.digest(rt.belief), ...(server ? { server } : {}) }));
       },
     },
     {

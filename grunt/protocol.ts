@@ -177,6 +177,8 @@ export interface GameInfo {
   version: string;
   world?: string;
   about?: string;
+  /** The server's settings that differ from the game's defaults: its rates. Empty for a plain server. */
+  settings?: Record<string, number | string | boolean>;
 }
 
 export interface Welcome extends Envelope<"welcome"> {

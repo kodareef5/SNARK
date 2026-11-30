@@ -83,10 +83,11 @@ Notes:
   yet. The worker learns it when it crafts. Points come with levels. Do not spend them on things you do not need.
 - A level-locked recipe makes a goal stuck with "unlocks at level N". Gathering and crafting give experience. Work
   on something else useful until then: stock the boxes, or clear and collect around home.
-- How much a node gives depends on the server. On a boosted one a tree gives thousands of thatch and wood, and a
-  new survivor carries only about 120 weight, so one node can fill the bag. On a plain one a tree gives tens, and
-  levels come slowly. The first harvests show which. Get a storage box early. Do not set "cleared" goals before
-  there is a box to put the load in.
+- Every server is set differently: how much a node gives, how fast levels and taming come. The connect message and
+  game_look's "server" say how this one is set. Plan by them: on a boosted server one node can fill the bag and
+  levels come fast; on a plain one materials take many nodes and the wood and stone tiers come late, so stock up
+  and build well in the tier you have. Get a storage box early. Do not set "cleared" goals before there is a box
+  to put the load in.
 - The worker spends stat points by itself: all on weight until the survivor carries 400, then two of every four on
   weight, one on health, one on stamina. To spend differently (melee for fights, oxygen for swimming), use game_do
   level_up {"stat":"..."} before the worker does; game_look's progression lists the stats.
