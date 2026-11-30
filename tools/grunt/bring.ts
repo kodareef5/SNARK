@@ -9,9 +9,7 @@
 // --server takes the world's page too (https://name.example/): its socket is found from it.
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -72,10 +70,9 @@ await new Promise<void>((ready) => {
 
 // Pi, with grunt and the game tools alone.
 const tools = ["game_connect", "game_look", "game_skills", "game_do", "game_tasks", "game_stop", "game_say", "game_goal", "game_blueprints", "game_agenda"];
-const state = mkdtempSync(join(tmpdir(), "grunt-agenda-"));
 let pi: ChildProcess;
 try {
-  pi = spawn("pi", ["--mode", "rpc", "--no-session", "-ne", "-ns", "-e", root, "--tools", tools.join(","), "--model", model, "--thinking", "low"], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, GRUNT_STATE: state } });
+  pi = spawn("pi", ["--mode", "rpc", "--no-session", "-ne", "-ns", "-e", root, "--tools", tools.join(","), "--model", model, "--thinking", "low"], { stdio: ["pipe", "pipe", "pipe"] });
 } catch {
   console.error("Pi is not installed or not on PATH: install it, run `pi`, and /login with an OpenRouter key.");
   quit(1);

@@ -50,3 +50,8 @@ export const MELEE = [...ROLES.pick, ...ROLES.hatchet, "club"];
 export function holding(count: (item: string) => number, role: keyof typeof ROLES): number {
   return ROLES[role].reduce((n, item) => n + count(item), 0);
 }
+
+/** What nodes of each name give, most first: what a player knows of the land before working it. */
+export const NODES: Record<string, string[]> = {
+  tree: ["wood", "thatch"], rock: ["stone", "flint"], metal_rock: ["ore", "stone"], rubble: ["stone"], bush: ["fiber", "berries", "berry"],
+};

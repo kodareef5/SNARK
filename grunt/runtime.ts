@@ -7,6 +7,7 @@ import { CREATURES } from "./know.ts";
 import { Belief, compass, side, wrap } from "./belief.ts";
 import { foodSlot } from "./survival.ts";
 import { Idle } from "./idle.ts";
+import { type Fight, Memory } from "./memory.ts";
 import { personaOf, type PersonaInput } from "./persona.ts";
 import { Body, type Run, type Wait } from "./body.ts";
 import { MONITORS, type Monitor, type Signal } from "./monitors.ts";
@@ -70,6 +71,8 @@ export interface RuntimeOptions {
   /** The policy the arbiter asks; its questions must be answered at once, so rules by default. */
   arbiterPolicy?: DecisionPolicy;
   trace?: Trace;
+  /** What the character has learned and keeps between sessions; whoever starts the runtime loads and saves it. */
+  memory?: Memory;
   skills?: Record<string, Skill>;
   monitors?: Monitor[];
   owners?: string[];
@@ -83,8 +86,8 @@ export class Runtime {
   readonly tasks: Task[] = [];
   readonly reports: Report[] = [];
   name = "";
-  /** What the character remembers of its fights: a player's own experience of what it can beat. */
-  readonly fights: { foe: string; won: boolean; swings: number; weapon: string | null; health_lost: number }[] = [];
+  readonly memory: Memory;
+  private nextSight = 0;
   private readonly session: Session;
   private readonly clock: Clock;
   private readonly policy: DecisionPolicy;
@@ -119,6 +122,7 @@ export class Runtime {
     this.arbiterPolicy = o.arbiterPolicy ?? new RulesPolicy();
     this.trace = o.trace ?? new Trace();
     this.trace.gameTime = () => this.belief.now;
+    this.memory = o.memory ?? new Memory();
     this.skills = o.skills ?? SKILLS;
     this.monitors = o.monitors ?? MONITORS;
     this.owners = o.owners ?? [];
@@ -254,6 +258,11 @@ export class Runtime {
     return s;
   }
 
+  /** What the character remembers of its fights: a player's own experience of what it can beat. */
+  get fights(): Fight[] {
+    return this.memory.fights;
+  }
+
   get current(): Task | null {
     return this.active?.task ?? null;
   }
@@ -309,7 +318,8 @@ export class Runtime {
     task.result = result;
     task.ended = this.belief.now;
     this.trace.record("task", { task: task.id, skill: task.skill, status, result });
-    if (task.skill === "fight" && result.data?.foe) this.fights.push({ foe: String(result.data.foe), won: !!result.data.won, swings: Number(result.data.swings ?? 0), weapon: (result.data.weapon as string | null) ?? null, health_lost: Number(result.data.health_lost ?? 0) });
+    this.memory.see(this.belief);
+    this.memory.task(task.skill, task.args, task.progress, result);
     // A task the Director replaced or cancelled itself is no news to it: a note, not a report that wakes it.
     const known = status === "cancelled" && (result.summary === "cancelled" || result.summary.startsWith("replaced by"));
     // A job the tribe was told this one had: told it is done, or stuck and why, so another can take it.
@@ -416,6 +426,10 @@ export class Runtime {
       const worst = Math.min(...mine.map((d) => d.health));
       const forms = [...new Set(mine.map((d) => d.form))].join(", ");
       this.once(`damaged:${base}`, 60_000, { kind: "need", text: `my base ${base} is damaged: ${mine.length} pieces (${forms}), the worst at ${Math.round(worst * 100)}%. To mend it: game_do repair {"base": "${base}"}`, data: { base, pieces: mine.length, worst } });
+    }
+    if (this.belief.now >= this.nextSight) {
+      this.nextSight = this.belief.now + 1000;
+      this.memory.see(this.belief);
     }
     const signals = this.monitors.flatMap((m) => m(this.belief, { name: this.name, owners: this.owners }));
     this.arbitrate(signals);

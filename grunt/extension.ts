@@ -16,6 +16,7 @@ import { brief, BriefDelivery, type Goal, type Situation } from "./brief.ts";
 import { missing } from "./kit.ts";
 import { compile } from "./layout.ts";
 import { socketLink } from "./link.ts";
+import { Memory } from "./memory.ts";
 import type { PiExtensionAPI, PiTool, PiToolResult } from "./pi.ts";
 import { GRUNT_VERSION } from "./protocol.ts";
 import { PERSONAS, personaOf, type Persona, type PersonaInput } from "./persona.ts";
@@ -75,6 +76,14 @@ function loadAgenda(name: string): Agenda {
   }
 }
 
+function loadMemory(name: string): Memory {
+  try {
+    return Memory.from(JSON.parse(readFileSync(agendaFile(name).replace(/\.json$/, ".memory.json"), "utf8")));
+  } catch {
+    return new Memory();
+  }
+}
+
 function traceFile(name: string): { path: string; sink: (line: string) => void; flush: () => void } {
   const dir = process.env.GRUNT_TRACES ?? join(homedir(), ".pi", "agent", "grunt", "traces");
   mkdirSync(dir, { recursive: true });
@@ -99,6 +108,14 @@ export default function grunt(pi: PiExtensionAPI): void {
   const situation = (): Situation | null => (mind ? { rt: mind.rt, goals, lastSaid, agenda: mind.agenda, ...(lastError ? { lastError } : {}) } : null);
   const save = () => {
     if (mind) writeFileSync(agendaFile(mind.rt.name), JSON.stringify(mind.agenda.toJSON(), null, 1));
+  };
+  // Memory is written when it has changed, at most once a second.
+  let remembered = 0;
+  const saveMemory = () => {
+    const m = mind?.rt.memory;
+    if (!mind || !m || m.changed === remembered) return;
+    remembered = m.changed;
+    writeFileSync(agendaFile(mind.rt.name).replace(/\.json$/, ".memory.json"), JSON.stringify(m.toJSON()));
   };
   // Agenda items a task was started for, closed when the task ends done.
   const forTodo = new Map<string, string>();
@@ -139,7 +156,7 @@ export default function grunt(pi: PiExtensionAPI): void {
     const link = await socketLink(url);
     const session = new Session(link);
     const t = traceFile(name);
-    const rt = new Runtime({ session, owners, trace: new Trace(t.sink), onReport: wake, lively: true, independent: true, persona: loadPersona(name, persona), seed: Date.now() & 0xffff });
+    const rt = new Runtime({ session, owners, trace: new Trace(t.sink), memory: loadMemory(name), onReport: wake, lively: true, independent: true, persona: loadPersona(name, persona), seed: Date.now() & 0xffff });
     link.onClose((why) => {
       if (mind?.rt !== rt) return;
       rt.halt();
@@ -148,7 +165,7 @@ export default function grunt(pi: PiExtensionAPI): void {
     });
     await rt.connect(name);
     rt.run();
-    flusher ??= setInterval(() => mind?.flush(), 1000);
+    flusher ??= setInterval(() => (mind?.flush(), saveMemory()), 1000);
     const agenda = loadAgenda(rt.name);
     agenda.standing(Date.now(), owners.length > 0);
     mind = { rt, session, url, tracePath: t.path, flush: t.flush, agenda };
@@ -166,6 +183,7 @@ export default function grunt(pi: PiExtensionAPI): void {
   function disconnect(): void {
     if (!mind) return;
     save();
+    saveMemory();
     mind.rt.halt();
     mind.flush();
     try {

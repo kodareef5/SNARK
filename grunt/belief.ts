@@ -30,6 +30,8 @@ export class Belief {
   inventoryAt = -Infinity;
   focus: FocusChannel = { target: null };
   focusAt = -Infinity;
+  /** When the things about were last listed. */
+  entitiesAt = -Infinity;
   terrain: TerrainChannel | null = null;
   /** The ground as the character knows it, for finding ways: the map screen, overwritten by what it has seen. */
   readonly nav = new NavMap();
@@ -86,7 +88,7 @@ export class Belief {
       if (c.map.mates) (this.mates = c.map.mates), (this.matesAt = o.t);
       if (c.map.reference) this.reference = c.map.reference;
     }
-    if (c.entities) this.see(c.entities, o.t);
+    if (c.entities) this.see(c.entities, o.t), (this.entitiesAt = o.t);
     if (c.chat) for (const l of c.chat.lines) if (!this.chat.some((x) => x.t === l.t && x.text === l.text)) this.chat.push({ t: l.t, from: l.from, ...(l.from_id ? { from_id: l.from_id } : {}), text: l.text, channel: l.channel, ...(l.voice ? { voice: l.voice } : {}), read: false });
   }
 
