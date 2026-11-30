@@ -5,9 +5,17 @@ import { readFileSync } from "node:fs";
 import rig from "../../content/vehicles/jet-rig.json" with { type: "json" };
 import { JET_ART as A } from "../../content/vehicles/jet-art.ts";
 import { JET, JET_VEHICLE } from "../../content/vehicles/jet.ts";
+import { NO_CLIPS, Pose } from "../../shared/anim/clip.ts";
+import { B_LOWER_LEG_L, B_LOWER_LEG_R, B_PROP_L, B_PROP_R, HUMAN_BONES, SOCKET_EYE } from "../../shared/anim/human.ts";
+import { defaultLook, lookScales, REGION_COUNT, setRegion } from "../../shared/anim/look.ts";
+import { createOccupantSeat, occupantSeat, seatBody } from "../../shared/anim/occupant.ts";
+import { AnimState, HumanAnim } from "../../shared/anim/pose.ts";
+import { boneToModel, Solved } from "../../shared/anim/skeleton.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { measureSurface } from "../../tools/art/check.ts";
-import { unpackMeshes } from "../../tools/pack/write.ts";
+import { TriangleGrid } from "../../tools/pack/error.ts";
+import { meshDistance } from "../../tools/pack/mesh-ray.ts";
+import { unpackMeshes, type SourceLod, type SourceMesh } from "../../tools/pack/write.ts";
 import { fromArt, test } from "../fixtures/needs-art.ts";
 
 const art = fromArt(() => {
@@ -23,10 +31,16 @@ test("the pack's rig is the jet's: its bones, their parents and pivots, and its 
   expect(art.rig.sockets!.map((s) => s.name)).toEqual(Object.keys(rig.anchors));
 });
 
-test("the simulation stands the jet on the model's wheels and seats its pilot in its cockpit", () => {
+test("the jet stands on its wheels and uses the cockpit sockets from its pack", () => {
   expect([JET.noseGear, JET.mainGear, JET.gearTrack]).toEqual([A.noseGear, A.mainGear, A.gearTrack]);
   const seat = JET_VEHICLE.seats[0]!;
-  expect(seat.anchor).toEqual(A.seat);
+  for (const [name, point] of [
+    ["seat_pilot", seat.anchor], ["camera_pilot", A.camera], ["approach_left", seat.entry],
+    ["throttle", seat.controls!.left], ["stick", seat.controls!.right],
+  ] as const) {
+    const socket = art.rig.sockets!.find(s => s.name === name);
+    expect(socket, name).toMatchObject({ x: point[0], y: point[1], z: point[2] });
+  }
   expect(JET_VEHICLE.weapons!.cannon!.muzzle).toEqual(A.muzzle);
   expect(JET_VEHICLE.weapons!.missiles!.rail).toEqual(A.rail);
   // Each wheel's lowest point is on the ground the simulation stands it on, under the belly's clearance.
@@ -37,6 +51,82 @@ test("the simulation stands the jet on the model's wheels and seats its pilot in
     expect(low).toBeCloseTo(0, 1);
   }
   expect(A.belly).toBeGreaterThanOrEqual(JET.clearance);
+});
+
+function posedVertex(lod: SourceLod, vertex: number, rest: Float32Array, scale: Float32Array, solved: Solved, origin: number[]): number[] {
+  const at = [...origin], point = [0, 0, 0];
+  for (let joint = 0; joint < (lod.weights ? 4 : 1); joint++) {
+    const index = vertex * 4 + joint, weight = lod.weights?.[index] ?? 1;
+    if (!weight) continue;
+    const bone = lod.joints?.[index] ?? lod.bones![vertex]!;
+    const offset = (axis: number) => (lod.positions[vertex * 3 + axis]! - rest[bone * 3 + axis]!) * scale[bone * 3 + axis]!;
+    boneToModel(solved, bone, offset(0), offset(1), offset(2), point);
+    for (let k = 0; k < 3; k++) at[k]! += weight * point[k]!;
+  }
+  return at;
+}
+
+function checkFootwell(meshes: SourceMesh[], rest: Float32Array, scale: Float32Array, solved: Solved, origin: number[]): void {
+  const fine = art.mesh.lods[0]!, chassis = art.rig.names!.indexOf("chassis");
+  const hull = { ...fine, indices: fine.indices.filter(i => fine.bones![i] === chassis) };
+  const views = [[4, 3.73, 4.15], [3.4, 3.75, 7.45], [-3.4, 3.75, 7.45]];
+  for (const part of ["legs", "feet"]) {
+    const lod = meshes.find(m => m.id === `core:human_m/${part}`)!.lods[0]!;
+    let furthest = 0;
+    for (let v = 0; v < lod.positions.length / 3; v++) {
+      if (part === "legs" && lod.bones![v] !== B_LOWER_LEG_L && lod.bones![v] !== B_LOWER_LEG_R) continue;
+      const point = posedVertex(lod, v, rest, scale, solved, origin);
+      for (const view of views) {
+        const ray = view.map((n, k) => n - point[k]!), length = Math.hypot(...ray);
+        const hit = meshDistance(hull, point, ray.map(n => n / length));
+        furthest = Math.max(furthest, hit / length);
+      }
+    }
+    expect(furthest, part).toBeGreaterThan(0);
+    expect(furthest, part).toBeLessThan(1);
+  }
+}
+
+test("the seated pilot clears the canopy, sits in the footwell and reaches the grips", () => {
+  const bodies = parsePack(readFileSync(new URL("../../assets/source/core/humans/human-bodies/human-bodies.snpk", import.meta.url)));
+  const meshes = unpackMeshes(bodies), fine = art.mesh.lods[0]!, glass = art.rig.names!.indexOf("canopy");
+  const canopy = { ...fine, indices: fine.indices.filter(i => fine.bones![i] === glass) };
+  const surface = new TriangleGrid(canopy);
+  const anim = new HumanAnim(NO_CLIPS), seat = JET_VEHICLE.seats[0]!;
+  const frame = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
+  for (const [rigId, part, size, yaw, pitch] of [
+    ["human_m", "head", 0, 0, 0],
+    ["human_m", "hair/buns/stage-2", 1, -.8, .35],
+    ["human_f", "armor/hide/head", 1, .8, .35],
+  ] as const) {
+    const id = `core:${rigId}/${part}`, lod = meshes.find(m => m.id === id)!.lods[0]!;
+    const rest = Float32Array.from(bodies.header.rigs.find(r => r.id === rigId)!.rest);
+    const look = defaultLook(), scale = new Float32Array(HUMAN_BONES * 3);
+    for (let region = 0; region < REGION_COUNT; region++) setRegion(look, region, size);
+    lookScales(look, scale, rest);
+    const occupant = createOccupantSeat(), state = new AnimState();
+    occupantSeat(JET_VEHICLE, seat, frame, yaw, occupant);
+    state.setMotion(0, 0, yaw, pitch);
+    const solved = new Solved(HUMAN_BONES), origin = [0, 0, 0], point = [0, 0, 0];
+    seatBody(anim, state, 30, occupant, rest, scale, new Pose(HUMAN_BONES), solved, new Float64Array(4), origin);
+    let least = Infinity;
+    for (let vertex = 0; vertex < lod.positions.length / 3; vertex++) {
+      const at = posedVertex(lod, vertex, rest, scale, solved, origin);
+      // A ray from seat height meets the inside of the glass even when the vertex pokes through.
+      const roof = meshDistance(canopy, [at[0]!, seat.anchor[1], at[2]!], [0, 1, 0]);
+      expect(roof, id).toBeFinite();
+      least = Math.min(least, roof + seat.anchor[1] - at[1]!, surface.nearest(at[0]!, at[1]!, at[2]!));
+    }
+    expect(least, id).toBeGreaterThanOrEqual(.02);
+    for (const [hand, grip] of [[B_PROP_L, seat.controls!.left], [B_PROP_R, seat.controls!.right]] as const) {
+      expect(Math.hypot(...grip.map((n, k) => origin[k]! + solved.pos[hand * 3 + k]! - n)), id).toBeLessThan(.005);
+    }
+    if (part === "head") {
+      checkFootwell(meshes, rest, scale, solved, origin);
+      boneToModel(solved, SOCKET_EYE.bone, SOCKET_EYE.x, SOCKET_EYE.y, SOCKET_EYE.z, point);
+      expect(Math.hypot(...A.camera.map((n, k) => origin[k]! + point[k]! - n)), id).toBeLessThan(.005);
+    }
+  }
 });
 
 test("the finest mesh lies within the jet's half sizes, and its body boxes within the mesh", () => {

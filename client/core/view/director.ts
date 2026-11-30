@@ -40,7 +40,7 @@ export class Director implements FramePart {
   orbitFree = false;
   readonly mountCamera = new MountCameraPivot();
   readonly cockpit = new CockpitLook();
-  private helicopterViewHost = -1;
+  private viewHost = -1;
   private jackCab = -1;
   private airId = 0;
   private savedYaw = 0;
@@ -131,6 +131,10 @@ export class Director implements FramePart {
   cockpitNow(f: AppFrame): void {
     const s = f.session, r = f.remote, reg = f.reg;
     let host = -1, at: VehicleFrame | undefined;
+    if (s.sessionState === SESSION_ALIVE && s.driving >= 0 && reg.vehicle[s.bodyKind]?.movement === "jet") {
+      this.cockpitLook(f, s.driving);
+      return;
+    }
     if (s.sessionState === SESSION_ALIVE && s.driving >= 0 && (reg.vehicle[s.bodyKind]?.movement === "rotor" || reg.vehicle[s.bodyKind]?.movement === "boat")) {
       host = s.driving;
       const b = s.own;
@@ -153,8 +157,8 @@ export class Director implements FramePart {
   }
 
   private cockpitLook(f: AppFrame, host: number, at?: VehicleFrame): void {
-    if (host !== this.helicopterViewHost && host >= 0) this.view.thirdPerson = true;
-    this.helicopterViewHost = host;
+    if (host !== this.viewHost && host >= 0) this.view.thirdPerson = true;
+    this.viewHost = host;
     if (!f.session.thirdPerson) this.view.thirdPerson = false;
     this.cockpit.sync(host, !this.view.thirdPerson, f.controls, at);
   }
@@ -175,7 +179,7 @@ export class Director implements FramePart {
     const by = (f.by = session.ownPrev.y + (session.own.y - session.ownPrev.y) * a + session.smoothY);
     const bz = (f.bz = session.ownPrev.z + (session.own.z - session.ownPrev.z) * a + session.smoothZ);
     const car = (f.car = reg.vehicle[session.bodyKind]);
-    const rotor = car?.movement === "rotor", boat = car?.movement === "boat";
+    const rotor = car?.movement === "rotor", boat = car?.movement === "boat", jet = car?.movement === "jet";
     const vehiclePose = (f.vehiclePose = car ? predictedVehiclePose(session.ownPrev, session.own, a, rotor, boat, session.vehicleCorrection) : undefined);
     const carYaw = (f.carYaw = vehiclePose?.qw !== undefined ? Math.atan2(2 * (vehiclePose.qw * vehiclePose.qy! + vehiclePose.qx! * vehiclePose.qz!), 1 - 2 * (vehiclePose.qx! ** 2 + vehiclePose.qy! ** 2))
       : session.ownPrev.vehicleYaw + Math.atan2(Math.sin(session.own.vehicleYaw - session.ownPrev.vehicleYaw), Math.cos(session.own.vehicleYaw - session.ownPrev.vehicleYaw)) * a);
@@ -192,8 +196,8 @@ export class Director implements FramePart {
     f.passengerVehicle = passengerVehicle;
     f.passengerCockpit = passengerCockpit;
     f.cockpitFrame = cockpitFrame;
-    const helicopterHost = (rotor || boat) && session.driving >= 0 ? session.driving : passengerCockpit ? session.own.seat - 1 : -1;
-    this.cockpitLook(f, helicopterHost, cockpitFrame);
+    const viewHost = (rotor || boat || jet) && session.driving >= 0 ? session.driving : passengerCockpit ? session.own.seat - 1 : -1;
+    this.cockpitLook(f, viewHost, jet ? undefined : cockpitFrame);
     const moveKind = seatMoveOf(session.survivorReact);
     const thief = moveKind === JACK_WIND || moveKind === JACK_HAUL;
     const driver = moveKind === JACK_HELD || moveKind === JACKED_OUT || moveKind === JACK_FREE;
@@ -230,7 +234,7 @@ export class Director implements FramePart {
     this.gliderOpen = gliderOpen;
     if (!session.thirdPerson) view.thirdPerson = false;
     // A session without a living body looks from the eye.
-    f.third = view.thirdPerson || (alive && !!car && !rotor && !boat && !f.fromEye && session.driving !== this.jackCab && !driver);
+    f.third = view.thirdPerson || (alive && !!car && !rotor && !boat && !jet && !f.fromEye && session.driving !== this.jackCab && !driver);
     if (!alive) view.thirdPerson = false;
     else if (session.driving >= 0 && !car) view.thirdPerson = true;
     f.orbiting = this.orbit.inUse;

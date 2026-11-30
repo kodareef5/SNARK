@@ -652,13 +652,16 @@ pivots = {b: pivots[b] for b in BONES}
 
 lo, hi = box(objects["canopy"])
 cockpit_y = lo.y + 0.55 * (hi.y - lo.y)
-seat = Vector((0, cockpit_y, lo.z + 0.05))
+cockpit = Vector((0, cockpit_y, lo.z))
+seat = cockpit + Vector((0, 0.12, -0.27))
 everything = [p for o in bpy.data.objects if o.type == "MESH" for p in (o.matrix_world @ v.co for v in o.data.vertices)]
 env_lo = Vector((min(p.x for p in everything), min(p.y for p in everything), min(p.z for p in everything)))
 env_hi = Vector((max(p.x for p in everything), max(p.y for p in everything), max(p.z for p in everything)))
 anchors = {
     "seat_pilot": game(seat),
-    "camera_pilot": game(seat + Vector((0, -0.05, 0.85))),
+    "camera_pilot": game(seat + Vector((0, -0.10, 0.715))),
+    "throttle": game(cockpit + Vector((0.28, -0.22, 0.25))),
+    "stick": game(cockpit + Vector((-0.14, -0.32, 0.31))),
     "approach_left": game(Vector((2.2, cockpit_y, 0))),
     "camera_chase": game(Vector((0, 0, 2.6))),
     "muzzle": game(Vector((0.62, (-1.3 - MID) * SCALE, 2.75))),

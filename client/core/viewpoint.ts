@@ -15,12 +15,17 @@ import type { OrbitRig } from "./orbit.ts";
 
 const rotation = new Float64Array(4), forward = new Float64Array(3), up = new Float64Array(3);
 
-/** Full aircraft attitude composed with mouse look in the cabin's own frame. */
-function cockpitOrientation(frame: VehicleFrame, yaw: number, pitch: number, out: { yaw: number; pitch: number; roll?: number }): void {
+/** The view follows cabin roll. A jet steers toward its world-space aim. */
+function cockpitOrientation(frame: VehicleFrame, yaw: number, pitch: number, out: { yaw: number; pitch: number; roll?: number }, worldAim = false): void {
   vehicleRotation(frame, rotation);
   const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
-  quatRotate(rotation, 0, sy * cp, sp, cy * cp, forward, 0);
-  quatRotate(rotation, 0, -sy * sp, cp, -cy * sp, up, 0);
+  if (worldAim) {
+    forward[0] = sy * cp; forward[1] = sp; forward[2] = cy * cp;
+    quatRotate(rotation, 0, 0, 1, 0, up, 0);
+  } else {
+    quatRotate(rotation, 0, sy * cp, sp, cy * cp, forward, 0);
+    quatRotate(rotation, 0, -sy * sp, cp, -cy * sp, up, 0);
+  }
   out.yaw = Math.atan2(forward[0]!, forward[2]!);
   out.pitch = Math.atan2(forward[1]!, Math.hypot(forward[0]!, forward[2]!));
   const wy = out.yaw, wp = out.pitch;
@@ -410,12 +415,12 @@ export class Viewpoint {
   turn(): void { this.turnNext = true; }
 
   /** An enclosed eye stays in its seat even during a loop; it never eases through the cabin wall from chase view. */
-  placeCockpit(cam: Camera, ex: number, ey: number, ez: number, frame: VehicleFrame, yaw: number, pitch: number): void {
+  placeCockpit(cam: Camera, ex: number, ey: number, ez: number, frame: VehicleFrame, yaw: number, pitch: number, worldAim = false): void {
     cam.nearLimit = Infinity;
     this.vehicleLook = false;
     this.easing = 0;
     cam.x = ex; cam.y = ey; cam.z = ez;
-    cockpitOrientation(frame, yaw, pitch, cam);
+    cockpitOrientation(frame, yaw, pitch, cam, worldAim);
     this.ease(cam, null, ex, ey, ez, false, 0);
   }
 

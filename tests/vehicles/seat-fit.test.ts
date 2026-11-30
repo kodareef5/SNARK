@@ -3,8 +3,9 @@ import { Assets } from "../../client/core/assets/assets.ts";
 import { Characters, type VehicleSeatPose } from "../../client/core/render/characters.ts";
 import { Pose } from "../../shared/anim/clip.ts";
 import { B_FOOT_L, B_FOOT_R, B_PROP_L, B_PROP_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
-import { B_HAND_L, B_HEAD, B_LOWER_ARM_L, B_UPPER_ARM_L, ZONE_HEAD } from "../../shared/anim/human.ts";
+import { B_HAND_L, B_HAND_R, B_HEAD, B_LOWER_ARM_L, B_LOWER_ARM_R, B_UPPER_ARM_L, B_UPPER_ARM_R, ZONE_HEAD } from "../../shared/anim/human.ts";
 import { defaultLook, lookScales, REGION_COUNT, setRegion } from "../../shared/anim/look.ts";
+import { PILOT_ARM_EXTENSION } from "../../shared/anim/mount-controls.ts";
 import { createOccupantSeat, OccupantBody, occupantSeat, poseSeated, seatOrigin } from "../../shared/anim/occupant.ts";
 import { AnimState, HumanAnim, PITCH_STEPS } from "../../shared/anim/pose.ts";
 import { footClearance, HEAD_MARGIN, headClearance, HIPS_DROP, seatFit } from "../../shared/anim/seat-fit.ts";
@@ -285,7 +286,9 @@ test("the Zephyr driver reaches the rim as the steering crosses full lock", () =
   }
 });
 
-test("hands still reach their controls when a low roof reclines the body", () => {
+test("a reclined driver reaches each control as far as the arm allows", () => {
+  const axes = [0, 1, 2];
+  const boneLength = (a: number, b: number) => Math.hypot(...axes.map(k => HUMAN.rest[3 * a + k]! - HUMAN.rest[3 * b + k]!));
   let tried = 0;
   for (const def of reg.vehicle) for (const seat of def?.seats ?? []) {
     if (!seat.controls) continue;
@@ -295,9 +298,15 @@ test("hands still reach their controls when a low roof reclines the body", () =>
     const drop = poseSeated(anim, state(), 30, occupant, HUMAN.rest, null, pose, solved);
     expect(seatFit.recline, `${def!.id} ${seat.id}`).toBeGreaterThan(0);
     expect(drop).toBe(seatFit.drop);
-    for (const [prop, grip] of [[B_PROP_L, seat.controls.left], [B_PROP_R, seat.controls.right]] as const) {
-      const gap = Math.hypot(...[0, 1, 2].map((k) => solved.pos[prop * 3 + k]! - solved.pos[k]! - (grip[k]! - seat.anchor[k]! + (k === 1 ? drop : 0))));
-      expect(gap, `${def!.id} ${seat.id}`).toBeLessThan(.001);
+    for (const [shoulder, elbow, wrist, palm, grip] of [
+      [B_UPPER_ARM_L, B_LOWER_ARM_L, B_HAND_L, B_PROP_L, seat.controls.left],
+      [B_UPPER_ARM_R, B_LOWER_ARM_R, B_HAND_R, B_PROP_R, seat.controls.right],
+    ] as const) {
+      const offset = axes.map(k => grip[k]! - seat.anchor[k]! + (k === 1 ? drop : 0) - (solved.pos[3 * palm + k]! - solved.pos[k]!));
+      const target = Math.hypot(...axes.map(k => solved.pos[3 * wrist + k]! + offset[k]! - solved.pos[3 * shoulder + k]!));
+      const reach = PILOT_ARM_EXTENSION * (boneLength(shoulder, elbow) + boneLength(elbow, wrist));
+      const shortfall = Math.max(0, target - reach);
+      expect(Math.abs(Math.hypot(...offset) - shortfall), `${def!.id} ${seat.id}`).toBeLessThan(.001);
     }
     tried++;
   }

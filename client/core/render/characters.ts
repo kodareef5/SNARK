@@ -218,6 +218,8 @@ interface VehicleRig {
 }
 
 export interface VehicleRenderPose {
+  /** The camera is inside this vehicle for the current draw. */
+  cockpit?: boolean;
   /** A skateboard's move, trick and the crouch of a held pop (shared/sim/skate-state.ts). */
   skateMove?: number;
   skateTrick?: number;
@@ -1618,6 +1620,10 @@ export class Characters {
         if (vehicle?.missingPanels) hidePanels(p.bones, first, v.panels, vehicle.missingPanels);
         if (!unseen && v.def.breakablePanels) this.fallingDoors.draw(p, first, v.def.breakablePanels, v.panels, v.doors,
           id, kind, this.frame, this.clock, vehicle?.missingPanels ?? 0, x, y, z);
+        if (vehicle?.cockpit && v.jet && v.jet.canopy >= 0) {
+          const start = (first + v.jet.canopy) * BONE_FLOATS;
+          p.bones.fill(0, start, start + BONE_FLOATS);
+        }
         // A jet's afterburner glow is there only while it is lit.
         if (v.jet && v.jet.burner >= 0 && !vehicle?.shifting) for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) p.bones[(first + v.jet.burner) * BONE_FLOATS + row * 4 + col]! *= 1e-4;
         // Bones game state hides, as a rack's launched drones, shrink to nothing.
