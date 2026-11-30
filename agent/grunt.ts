@@ -1012,9 +1012,13 @@ export class SnarkWorld implements GameWorld {
     const count = (k: number) => inv?.total(k) ?? 0;
     const craftable: Craftable[] = [];
     const laterLevels = new Map<string, number>();
+    // Engram point cost of each recipe not learned yet. Crafting it learns it first and spends the points.
+    const unlearned = new Map<string, number>();
     const known = new Set(s.progress.engrams);
     reg.defs.forEach((d, k) => {
-      if (d?.type === "engram" && d.level > s.progress.level && !known.has(k)) laterLevels.set(d.item, d.level);
+      if (d?.type !== "engram" || known.has(k)) return;
+      if (d.level > s.progress.level) laterLevels.set(d.item, d.level);
+      else unlearned.set(d.item, d.cost);
     });
     for (let k = 1; k < reg.recipeOf.length; k++) {
       const r = reg.recipeOf[k];
@@ -1032,6 +1036,7 @@ export class SnarkWorld implements GameWorld {
         item: shortName(def.id), needs, seconds: def.craft.seconds, at: station ? shortName(reg.ids[station]) : null,
         can: later || def.craft.fired || can === Infinity ? 0 : can,
         ...(def.craft.fired ? { fired: true } : {}), ...(later ? { level: later } : {}),
+        ...(unlearned.has(def.id) ? { learn: unlearned.get(def.id)! } : {}),
       });
     }
     return {

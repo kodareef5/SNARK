@@ -79,6 +79,14 @@ export const BLUEPRINTS: Record<string, Layout> = {
     rooms: [{ at: [0, 0], size: [2, 2], height: 2, doors: ["s0"], windows: ["1:n0", "1:e1", "1:s1", "1:w0"], roof: "sloped", hatches: [[1, 1]] }],
     stairs: [{ at: [0, 0], up: "s", kind: "ladder" }],
   },
+  base_4x4: {
+    about: "A solid base: one 4 by 4 room with a door at the front, two storage boxes, a bed and a campfire inside. Any tier. Build it again in a higher tier with replace: true to upgrade it.",
+    rooms: [{ at: [0, 0], size: [4, 4], doors: ["s1"] }],
+    furnish: [
+      { item: "storage_box", cell: [0, 0], spot: "n" }, { item: "storage_box", cell: [1, 0], spot: "n" },
+      { item: "bed", cell: [3, 0], spot: "e" }, { item: "campfire", cell: [2, 2] },
+    ],
+  },
   walled_yard: {
     about: "A 5 by 5 walled yard with a 3 by 2 house against its back wall: a gate in the front wall, the house door into the yard.",
     rooms: [

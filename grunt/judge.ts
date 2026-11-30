@@ -33,7 +33,21 @@ export function candidates(v: View): Candidate[] {
     if (m.kind === "meet" || m.kind === "go") add({ kind: "at", x: m.x, z: m.z, reach: 6 }, `tribe ${m.kind} pin${m.label ? ` "${m.label}"` : ""}`, 0.9);
     if (m.kind === "resource") add({ kind: "cleared", x: m.x, z: m.z, radius: 25 }, `tribe resource pin${m.label ? ` "${m.label}"` : ""}`, 0.6);
   }
-  LADDER.forEach((rung, i) => add(rung.have ? { kind: "have", items: rung.have } : { kind: "built", what: rung.built! }, `next base step: ${rung.key}`, 0.8 - i * 0.03));
+  // Rungs whose pieces unlock above the survivor's level are left out until it gets there.
+  const locked = (r: (typeof LADDER)[number]) => {
+    const item = r.tier ? `piece_foundation_${r.tier}` : r.built ? `piece_${r.built}` : null;
+    const recipe = item ? (b.inventory?.craftable.find((x) => x.item === item) ?? b.inventory?.craftable.find((x) => x.item === r.built)) : undefined;
+    return !!recipe?.level;
+  };
+  // A blueprint's higher tier is proposed only after its lower tier stands.
+  const waiting = new Set<string>();
+  LADDER.forEach((rung, i) => {
+    if (rung.built && waiting.has(rung.built)) return;
+    const want: Want = rung.have ? { kind: "have", items: rung.have } : { kind: "built", what: rung.built!, ...(rung.tier ? { tier: rung.tier } : {}) };
+    if (rung.built && rung.tier && !met(want, v)) waiting.add(rung.built);
+    if (locked(rung)) return;
+    add(want, `next base step: ${rung.key}`, 0.8 - i * 0.03);
+  });
   const [hx, hz] = v.home ?? [b.pos[0], b.pos[2]];
   if (v.mem.stores(hx, hz).length) {
     // Always the whole list, so the goal keeps one key while counts change.

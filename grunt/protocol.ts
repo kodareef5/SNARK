@@ -378,6 +378,8 @@ export interface Craftable {
   level?: number;
   /** Fired recipe: a lit station makes the item from inputs placed in it. `craft` cannot make it and `can` is 0. */
   fired?: true;
+  /** Not learned yet: crafting it first learns it, spending this many engram points. */
+  learn?: number;
 }
 
 export interface InventoryChannel {

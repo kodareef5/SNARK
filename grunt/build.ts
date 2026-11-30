@@ -171,7 +171,8 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
   };
   const me = b.self?.id;
   // Ground that will not do: the ground itself or what stands on it; the character in the way is no matter (it moves).
-  const unfit = (v: { status: PieceVerdict; by?: string }) => v.status === "terrain" || v.status === "occupied" || (v.status === "blocked" && v.by !== me) || v.status === "enemy_near";
+  // With replace, a piece of another form or tier is swapped, so it does not make the site unfit.
+  const unfit = (v: { status: PieceVerdict; by?: string }) => v.status === "terrain" || (v.status === "occupied" && args.replace !== true) || (v.status === "blocked" && v.by !== me) || v.status === "enemy_near";
   let verdict = yield* check(grid);
   if (!verdict) return { status: "failed", summary: "the game did not answer the plan check" };
   // A site that does not fit: the nearest that does, a cell at a time out to five cells, unless the place was asked for.
@@ -198,7 +199,8 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
   }
   p.grid = grid;
   // Converging: a piece of another form where the layout wants one (a wall where a doorframe goes) is taken down first.
-  if (args.replace === true && !p.replaced) {
+  // A check only reports. It never takes pieces down.
+  if (args.replace === true && !p.replaced && !args.check) {
     // Only standing pieces (by their ids), not pieces of this plan taking each other's place.
     const ids = [...new Set(verdict.verdicts.filter((v) => v.status === "occupied" && /^s:?\d+$/.test(v.by ?? "")).map((v) => v.by!))];
     if (ids.length) {
@@ -231,7 +233,7 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
   const [cx, cz] = [grid.at[0] + rot(centreCell[0], centreCell[1], gt)[0], grid.at[1] + rot(centreCell[0], centreCell[1], gt)[1]];
   const at = `${Math.round(cx)}, ${Math.round(cz)}, front facing ${["south", "west", "north", "east"][gt]}`;
   // The site as build args (x, z, facing), so a retry builds at the same place.
-  const site = { x: Math.round(cx * 100) / 100, z: Math.round(cz * 100) / 100, facing: (["s", "w", "n", "e"] as const)[gt]!, ...(p.base ? { base: String(p.base) } : {}) };
+  const site = { x: Math.round(cx * 100) / 100, z: Math.round(cz * 100) / 100, facing: (["s", "w", "n", "e"] as const)[gt]!, tier, ...(p.base ? { base: String(p.base) } : {}) };
 
   // The bill: the pieces still to place against the bag, and what crafting the rest takes.
   const missing: Record<string, number> = {};

@@ -43,7 +43,7 @@ const HEAVY = 0.85;
 const ADDS_WEIGHT = ["harvest", "gather", "hunt", "loot"];
 /** Body skills that work without walking. */
 const STAYS = ["stash", "unload", "craft", "peek", "light", "level_up"];
-/** A step started more than this many times in 10 minutes is banned, even if each run helped. Catches two steps that undo each other. */
+/** A step started more than this many times in 10 minutes while its goal makes no progress is banned. Catches two steps that undo each other. */
 const MAX_REPEATS = 8;
 const MAX_OWN = 8;
 
@@ -64,10 +64,12 @@ export class Worker {
   private lastChance = -Infinity;
   /** Game time when the last worker task ended. */
   private settledAt = -Infinity;
+  /** The inventory observation count when the last worker task ended. */
+  private settledSeq = 0;
   /** The last step was blocked by weight. The next round must store the load or ban the step. */
   private tooHeavy = false;
   /** Start times of each step in the last 10 minutes, by sig. */
-  private readonly starts = new Map<string, number[]>();
+  private readonly starts = new Map<string, { times: number[]; left: number }>();
   /** When a self-chosen goal was dropped, by goal key. */
   private readonly dropped = new Map<string, number>();
   /** When each stuck reason was last reported, by goal key and reason. */
@@ -145,7 +147,7 @@ export class Worker {
       this.nextVitals = b.now + 60_000;
     }
     // After a task ends, wait for an inventory observation newer than its end. An old count would repeat the step.
-    if (b.inventoryAt <= this.settledAt && b.now - this.settledAt < 1500) return;
+    if (b.inventorySeq <= this.settledSeq && b.now - this.settledAt < 1500) return;
     const cur = rt.current;
     const bodyFree = (!cur || cur.by === "idle") && !rt.waiting.length;
     const sideFree = !this.side;
@@ -256,7 +258,7 @@ export class Worker {
       return { skill: "stash", args: { to: it.id, kinds: ["resource", "structure"], keep: v.reserved }, lane: "body", sig, why: `store the load in the ${store.name ?? store.what}`, left: lighter, fact: store };
     }
     // No usable box: drop surplus bulk here. Memory records it as a drop to come back for.
-    if ((fast || force) && !v.barred("carry:unload")) return { skill: "unload", args: { below: HEAVY }, lane: "body", sig: "carry:unload", why: fast ? "drop load, too heavy to walk" : "drop bulk, too heavy to gather", left: (u) => (u.b.weightFraction() < load - 0.02 ? 0 : 1) };
+    if ((fast || force) && !v.barred("carry:unload")) return { skill: "unload", args: { below: HEAVY, keep: v.reserved }, lane: "body", sig: "carry:unload", why: fast ? "drop load, too heavy to walk" : "drop bulk, too heavy to gather", left: (u) => (u.b.weightFraction() < load - 0.02 ? 0 : 1) };
     return null;
   }
 
@@ -264,8 +266,11 @@ export class Worker {
 
   private start(rt: Runtime, step: Step, goal: Commitment | null): void {
     const v = this.view(rt, goal);
-    const recent = (this.starts.get(step.sig) ?? []).filter((t) => v.now - t < 600_000);
-    this.starts.set(step.sig, [...recent, v.now]);
+    // Repeats count only while the step's job does not shrink: batches of the same craft are fine.
+    const jobLeft = step.left(v);
+    const prev = this.starts.get(step.sig);
+    const recent = prev && jobLeft >= prev.left ? prev.times.filter((t) => v.now - t < 600_000) : [];
+    this.starts.set(step.sig, { times: [...recent, v.now], left: jobLeft });
     if (recent.length >= MAX_REPEATS) return this.strike(rt, step, v.now, `started ${recent.length} times in 10 minutes`);
     const before = step.left(v);
     let task: Task;
@@ -298,7 +303,8 @@ export class Worker {
     this.settledAt = rt.belief.now;
     // Pick the next step as soon as the fresh inventory arrives, without the usual 300 ms spacing.
     this.next = 0;
-    rt.refresh();
+    this.settledSeq = rt.belief.inventorySeq;
+    void rt.refresh();
     // A reflex or an errand cancelled it. That is not a failure.
     if (task.status === "cancelled") return;
     if (step.for) learn(step.for, step.skill, task.result, this.sites), this.changed++;
@@ -327,7 +333,6 @@ export class Worker {
 
   private met(rt: Runtime, c: Commitment): void {
     this.drop(c.id);
-    if (c.want.kind === "built") delete this.sites[c.want.what];
     this.gains.met.push(say(c.want));
     // Record the cleared ring. The judge cannot check it from a distance.
     if (c.want.kind === "cleared" && c.from === "self") rt.memory.put("note", `cleared ${c.want.radius}`, c.want.x, c.want.z, { sure: true });

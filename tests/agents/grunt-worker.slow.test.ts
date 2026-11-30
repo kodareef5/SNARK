@@ -16,8 +16,7 @@ test("over 10 minutes with no model the body is idle under 2% of the time", asyn
   }
   expect(busy / ticks).toBeGreaterThan(0.98);
   expect(both).toBeGreaterThan(0);
-  // No step runs away: the busiest step id stays under the repeat limit per 10 minutes.
-  const starts = new Map<string, number>();
-  for (const r of h.rt.trace.of("work")) if (r.event === "step") starts.set((r.step as { sig: string }).sig, (starts.get((r.step as { sig: string }).sig) ?? 0) + 1);
-  expect(Math.max(...starts.values())).toBeLessThanOrEqual(9);
+  // No step runs away: the repeat guard, which fires only when a step makes no progress, fires rarely.
+  const repeats = h.rt.trace.of("work").filter((r) => r.event === "strike" && /times in 10 minutes/.test(String(r.why)));
+  expect(repeats.length).toBeLessThan(5);
 });

@@ -115,16 +115,17 @@ test("with no goal set and no model, the body is busy and side tasks run", async
   expect(h.rt.trace.of("decision").some((d) => d.point === "goal.next")).toBe(true);
 });
 
-test("with no model the worker builds tools, a bed, a campfire, a forge and a smithy", async () => {
-  const field = seededField(7, { boxes: true });
-  field.things!.push({ type: "chest", x: 6, z: 2, name: "Hide chest", items: { hide: 120 } });
-  const h = await gruntOn({ ...field, me: { x: 0, z: 0 } }, { independent: true });
-  const built = (type: string) => [...h.world.things.values()].some((t) => t.type === type);
-  h.run(20 * 60_000, () => built("smithy"));
-  expect(["bed", "campfire", "forge", "smithy"].filter(built)).toEqual(["bed", "campfire", "forge", "smithy"]);
-  expect(h.world.count("stone_pick") + h.world.count("stone_hatchet")).toBeGreaterThanOrEqual(2);
-  // The forge was lit once and the ingots came from it.
-  expect(h.rt.tasks.filter((t) => t.skill === "light" && t.status === "done")).toHaveLength(1);
+test("with no model the worker makes tools and a thatch starter base, then works on a wood 4x4", async () => {
+  const h = await gruntOn({ ...seededField(7, { boxes: true }), me: { x: 0, z: 0 } }, { independent: true });
+  const met = (want: string) => h.rt.reports.some((r) => r.kind === "goal" && r.data?.event === "met" && r.data?.want === want);
+  h.run(10 * 60_000, () => met("build starter_base in thatch"));
+  expect(met("have 1 pick, 1 hatchet")).toBe(true);
+  expect(met("build starter_base in thatch")).toBe(true);
+  expect(["bed", "campfire", "storage_box"].every((t) => [...h.world.things.values()].some((x) => x.type === t))).toBe(true);
+  h.run(60_000);
+  expect(h.rt.worker!.list.some((c) => c.want.kind === "built" && c.want.what === "base_4x4" && c.want.tier === "wood")).toBe(true);
+  // The stone 4x4 waits until the wood one stands.
+  expect(h.rt.worker!.list.some((c) => c.want.kind === "built" && c.want.tier === "stone")).toBe(false);
 });
 
 test("a side craft does not use items the running build needs", async () => {
@@ -162,4 +163,23 @@ test("an overloaded survivor that can drop nothing waits instead of retrying wal
   h.run(120_000);
   const walks = h.rt.tasks.filter((t) => (t.skill === "walk_to" || t.skill === "travel") && t.result?.data?.reason === "weight");
   expect(walks.length).toBeLessThanOrEqual(2);
+});
+
+test("a base_4x4 built in thatch is rebuilt in wood at the same site", async () => {
+  const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_hatchet: 1, stone_pick: 1 } }, things: [
+    { type: "storage_box", x: -4, z: 3, items: { wood: 3000, thatch: 1500, fiber: 1000, stone: 100, flint: 20 } },
+    { type: "storage_box", x: -6, z: 3, items: { wood: 3000, thatch: 1500, fiber: 600 } },
+    { type: "rock", x: 12, z: 12 }, { type: "tree", x: -12, z: 14 },
+  ] }, { independent: true });
+  const piece = (tier: string) => [...h.world.things.values()].filter((t) => t.piece?.form === "foundation" && t.piece.tier === tier);
+  set(h, { kind: "built", what: "base_4x4", tier: "thatch" });
+  // 53 pieces crafted at 5 s each, then placed.
+  h.run(900_000, () => goalReports(h, "met").some((r) => r.data?.from === "director"));
+  expect(piece("thatch")).toHaveLength(16);
+  const at = piece("thatch").map((t) => `${Math.round(t.x)},${Math.round(t.z)}`).sort();
+  set(h, { kind: "built", what: "base_4x4", tier: "wood" });
+  h.run(1_800_000, () => goalReports(h, "met").filter((r) => r.data?.from === "director").length > 1);
+  expect(goalReports(h, "met").filter((r) => r.data?.from === "director").map((r) => r.data?.want)).toEqual(["build base_4x4 in thatch", "build base_4x4 in wood"]);
+  expect(piece("thatch")).toHaveLength(0);
+  expect(piece("wood").map((t) => `${Math.round(t.x)},${Math.round(t.z)}`).sort()).toEqual(at);
 });

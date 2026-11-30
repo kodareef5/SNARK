@@ -72,6 +72,8 @@ test("the recipe list gives the station, materials, batch count and time", () =>
   expect(craftable.find((recipe) => recipe.item === "sparkpowder")).toMatchObject({
     at: "mortar", needs: { flint: 2, stone: 1 }, can: 2, seconds: 1,
   });
+  // Unlearned recipes at or below the survivor's level show their engram cost.
+  expect(craftable.find((recipe) => recipe.item === "piece_foundation_thatch")).toMatchObject({ learn: 3 });
   expect(craftable.find((recipe) => recipe.item === "ingot")).toMatchObject({
     at: "forge", needs: { ore: 2 }, fired: true, can: 0, seconds: 20,
   });

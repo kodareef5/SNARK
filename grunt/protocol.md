@@ -215,7 +215,8 @@ container is open, `open` is `{ "id": "e:…", "slots": [...] }`.
 `craftable` is what the inventory screen offers to make: every recipe the character knows, with what it needs and how
 many it could make now, `{ "item": "wood_wall", "needs": { "wood": 15, "thatch": 4, "fiber": 2 }, "can": 2,
 "seconds": 1.5, "at": null }`, where `at` names a station kind the recipe needs (`"campfire"`, `"smithy"`) or is
-null for the hands. A recipe with `"fired": true` cannot be crafted. A lit station of kind `at` makes it from
+null for the hands. A recipe with `"learn": 6` is not learned yet: crafting it first learns it and spends that many engram points.
+A recipe with `"fired": true` cannot be crafted. A lit station of kind `at` makes it from
 inputs placed in it (ore in a forge), one every `seconds`, and `can` is 0. `crafting` is the queue:
 `[{ "item": "wood_wall", "left": 2, "ready_in_s": 0.8 }]`.
 

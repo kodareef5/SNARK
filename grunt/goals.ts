@@ -25,6 +25,10 @@ export interface Site {
   pieces?: number;
   /** Piece items the rest of the build places, by item name: what the bag must hold. */
   need?: Items;
+  /** Tier of the pieces the last build or check was for. */
+  tier?: string;
+  /** Pieces of a lower tier stand here: the build takes them down and places the new tier. */
+  replace?: boolean;
   /** Id of a thing blocking a piece. */
   by?: string;
 }
@@ -34,8 +38,8 @@ export type Want =
   | { kind: "have"; items: Items; fresh?: true }
   /** The tribe's stores hold these items. Counted from opened boxes. */
   | { kind: "stock"; items: Items }
-  /** A structure of this type exists and is ours, or every piece of a blueprint is placed. */
-  | { kind: "built"; what: string; site?: Site }
+  /** A structure of this type exists and is ours, or every piece of a blueprint is placed, in `tier` if given. */
+  | { kind: "built"; what: string; tier?: string; site?: Site }
   /** Memory has a source for this item. */
   | { kind: "know"; of: string }
   /** No harvestable node is left inside the radius. */
@@ -133,7 +137,7 @@ export function say(w: Want): string {
   switch (w.kind) {
     case "have": return `have ${list(w.items)}`;
     case "stock": return `stock ${list(w.items)}`;
-    case "built": return `build ${w.what}`;
+    case "built": return `build ${w.what}${w.tier ? ` in ${w.tier}` : ""}`;
     case "know": return `find ${w.of}`;
     case "cleared": return `clear ${w.radius} m around ${Math.round(w.x)}, ${Math.round(w.z)}`;
     case "at": return `go to ${Math.round(w.x)}, ${Math.round(w.z)}`;
@@ -145,7 +149,7 @@ export function keyOf(w: Want): string {
   switch (w.kind) {
     case "have": return `have:${w.fresh ? "fresh:" : ""}${Object.keys(w.items).sort().join(",")}`;
     case "stock": return `stock:${Object.keys(w.items).sort().join(",")}`;
-    case "built": return `built:${w.what}`;
+    case "built": return `built:${w.what}${w.tier ? `:${w.tier}` : ""}`;
     case "know": return `know:${w.of}`;
     case "cleared": return `cleared:${Math.round(w.x)},${Math.round(w.z)}`;
     case "at": return `at:${Math.round(w.x)},${Math.round(w.z)}`;
@@ -164,7 +168,8 @@ function obtain(item: string, target: number, fresh: boolean, v: View): Next {
     if (n.kind === "stuck" || (n.kind === "step" && v.barred(n.step.sig))) return void (block ??= n.kind === "stuck" ? n : stuck(`"${n.step.why}" failed and is banned for now`)), null;
     return n;
   };
-  if (!fresh) {
+  // An earlier goal needs this item: gather new ones instead of taking it from the stores.
+  if (!fresh && !(v.held[real] ?? 0)) {
     for (const h of v.mem.holds(real).sort((p, q) => far(b, p.fact.x, p.fact.z) - far(b, q.fact.x, q.fact.z))) {
       // Fuel and ore inside a station are being used there. Do not take them back out.
       if (h.fact.kind === "station" && (FUELS.includes(real) || b.inventory?.craftable.some((r) => r.fired && r.at === h.fact.what && real in r.needs))) continue;
@@ -199,6 +204,26 @@ function peekAt(f: Fact, v: View): Step {
   return { skill: "peek", args: { target: it.id }, lane: "body", sig: `peek:${Math.round(f.x)},${Math.round(f.z)}`, why: `check what the ${label} holds`, left: (u) => (u.mem.near(f.kind, f.x, f.z, 2)?.sure ? 0 : 1), fact: f };
 }
 
+/** Raw material units fetched for one crafting batch. Keeps the load carriable. */
+const BATCH_UNITS = 500;
+
+/** One loot step from a store or drop in view that holds two or more of the short items, or null. */
+function combinedLoot(short: (readonly [string, number])[], v: View): Step | null {
+  const wanted = short.filter(([i]) => !(v.held[i] ?? 0));
+  for (const f of v.mem.facts) {
+    if ((f.kind !== "store" && f.kind !== "drop") || (f.kind === "store" && f.own !== true) || !v.mem.usable(f) || !f.items) continue;
+    const counts: Items = Object.fromEntries(wanted.map(([i, n]) => [i, Math.min(n, f.items![i] ?? 0)] as const).filter(([, n]) => n > 0));
+    if (Object.keys(counts).length < 2) continue;
+    const it = thingAt(v.b, f, isThe(f));
+    if (!it) continue;
+    const sig = `loot:${Math.round(f.x)},${Math.round(f.z)}:${Object.keys(counts).sort().join("+")}`;
+    if (v.barred(sig)) continue;
+    const had = Object.fromEntries(Object.keys(counts).map((i) => [i, count(v.b, i)]));
+    return { skill: "loot", args: { target: it.id, counts }, lane: "body", sig, why: `take ${Object.keys(counts).join(", ")} from ${f.kind === "drop" ? "my dropped bag" : `the ${f.name ?? f.what}`}`, left: (u) => Object.entries(counts).reduce((n, [i, k]) => n + Math.max(0, k - (count(u.b, i) - had[i]!)), 0), fact: f };
+  }
+  return null;
+}
+
 /** Take an item from a store or a drop. Go there first if it is not in view. */
 function fetch(f: Fact, item: string, lack: number, v: View): Next {
   const it = thingAt(v.b, f, isThe(f));
@@ -216,12 +241,17 @@ function make(r: Craftable, lack: number, v: View): Next {
   if (r.at && !stations.length) return { kind: "need", wants: [{ kind: "built", what: r.at }] };
   if (r.at && !station) return stuck(`the ${r.at} failed: ${stations[0]!.bad?.why ?? "unknown"}`);
   if (r.fired) return smelt(r, lack, station!, v);
-  const inputs = Object.fromEntries(Object.entries(r.needs).map(([i, n]) => [i, n * lack]));
-  if (lacks(v, inputs).length) return { kind: "need", wants: [{ kind: "have", items: inputs }] };
+  // Craft in batches the bag can carry: a wood 4x4's foundations alone take 1,280 wood.
+  const per = Object.values(r.needs).reduce((n, k) => n + k, 0);
+  const batch = Math.max(1, Math.min(lack, Math.floor(BATCH_UNITS / Math.max(1, per))));
+  const inputs = Object.fromEntries(Object.entries(r.needs).map(([i, n]) => [i, n * batch]));
+  // A batch whose inputs are already in the bag is crafted now; otherwise fetch one batch.
+  const ready = Math.min(lack, r.can);
+  if (ready < 1 && lacks(v, inputs).length) return { kind: "need", wants: [{ kind: "have", items: inputs }] };
   if (station && far(b, station.x, station.z) > 5) return step(go(v, station.x, station.z, `go to the ${station.what} to make ${r.item}`, station));
   if (r.can < 1) return stuck(`the game refuses to craft ${r.item}`);
   const had = b.count(r.item);
-  return step({ skill: "craft", args: { item: r.item, count: Math.min(lack, r.can) }, lane: "side", sig: `craft:${r.item}`, why: `make ${lack} ${r.item}`, uses: inputs, left: (w) => Math.max(0, lack - (w.b.count(r.item) - had) - (w.b.inventory?.crafting.find((c) => c.item === r.item)?.left ?? 0)) });
+  return step({ skill: "craft", args: { item: r.item, count: Math.max(1, ready) }, lane: "side", sig: `craft:${r.item}`, why: `make ${Math.max(1, ready)} ${r.item}`, uses: inputs, left: (w) => Math.max(0, lack - (w.b.count(r.item) - had) - (w.b.inventory?.crafting.find((c) => c.item === r.item)?.left ?? 0)) });
 }
 
 /** A fired recipe (ingot in a forge): put inputs and fuel in, light it, wait, take the result. */
@@ -312,6 +342,11 @@ const have: Kind<Of<"have">> = {
   next: (w, v) => {
     const short = lacks(v, w.items);
     if (!short.length) return { kind: "met" };
+    // One trip: a store in view that holds two or more of the short items gives them all at once.
+    if (!w.fresh && short.length > 1) {
+      const trip = combinedLoot(short.map(([i, n]) => [named(v.b, i), n - avail(v, i)] as const), v);
+      if (trip) return step(trip);
+    }
     // Split into one want per item, so one blocked item does not block the others.
     if (short.length > 1) return { kind: "need", wants: short.map(([i, n]) => ({ kind: "have", items: { [i]: n }, ...(w.fresh ? { fresh: true as const } : {}) })) };
     return obtain(short[0]![0], short[0]![1], !!w.fresh, v);
@@ -369,30 +404,42 @@ const standing = (w: Of<"built">, v: View) => v.mem.facts.some((f) => (f.kind ==
   || v.b.find((t) => t.type === w.what && holder(t) && t.disposition !== "neutral" && t.disposition !== "hostile").length > 0;
 
 /** Args for build: a library blueprint, or one thing on its own foundation in the cheapest tier. */
-function plan(what: string, b: Belief): Record<string, unknown> {
-  if (BLUEPRINTS[what]) return { blueprint: what };
-  const tier = b.building?.tiers.thatch ? { tier: "thatch" } : {};
-  return { layout: { ...tier, rooms: [], extra: [{ form: "foundation", cell: [0, 0], level: 0 }, { form: "thing", item: what, cell: [0, 0], level: 0, spot: "n" }] } };
+function plan(what: string, b: Belief, tier?: string): Record<string, unknown> {
+  if (BLUEPRINTS[what]) return { blueprint: what, ...(tier ? { tier } : {}) };
+  const cheap = b.building?.tiers.thatch ? { tier: "thatch" } : {};
+  return { layout: { ...cheap, rooms: [], extra: [{ form: "foundation", cell: [0, 0], level: 0 }, { form: "thing", item: what, cell: [0, 0], level: 0, spot: "n" }] } };
+}
+
+/** A blueprint want's site: its own, else the shared one. A shared site in another tier gives only its place. */
+function siteFor(w: Of<"built">, v: View): Site | undefined {
+  if (w.site) return w.site;
+  const known = v.sites[w.what];
+  if (!known || !w.tier || !known.tier || known.tier === w.tier) return known;
+  return { x: known.x, z: known.z, facing: known.facing, ...(known.base ? { base: known.base } : {}), replace: true };
 }
 
 const built: Kind<Of<"built">> = {
-  met: (w, v) => (BLUEPRINTS[w.what] ? !!(w.site ?? v.sites[w.what])?.pieces && ((w.site ?? v.sites[w.what])!.built ?? 0) >= (w.site ?? v.sites[w.what])!.pieces! : standing(w, v)),
+  met: (w, v) => {
+    if (!BLUEPRINTS[w.what]) return standing(w, v);
+    const s = siteFor(w, v);
+    return !!s?.pieces && (s.built ?? 0) >= s.pieces && (!w.tier || s.tier === w.tier);
+  },
   left: (w, v) => (built.met(w, v) ? 0 : w.site?.pieces ? Math.max(1, w.site.pieces - (w.site.built ?? 0)) : 1),
   next: (w, v) => {
-    w.site ??= v.sites[w.what];
+    w.site ??= siteFor(w, v);
     const b = v.b, site = w.site;
     // Something blocks the site. Harvest it first.
     const inWay = site?.by ? b.things.get(site.by) : undefined;
     if (inWay?.kind === "resource") return step({ skill: "harvest", args: { target: inWay.id, only: true, keep: v.reserved }, lane: "body", sig: `clear:${inWay.id}`, why: `clear the ${inWay.name ?? inWay.type} from the build site`, left: (u) => (u.b.things.has(inWay.id) ? 1 : 0) });
-    const where = site ? { x: site.x, z: site.z, facing: site.facing, ...(site.base ? { base: site.base } : {}) } : {};
+    const where = site ? { x: site.x, z: site.z, facing: site.facing, ...(site.base ? { base: site.base } : {}), ...(site.replace ? { replace: true } : {}) } : {};
     // Run the game's build check first. It picks the site and lists the pieces needed.
     if (!site?.pieces) {
       if (v.home && far(b, v.home[0], v.home[1]) > 15) return step(go(v, v.home[0], v.home[1], `go home to build the ${w.what}`, undefined, 8));
-      return step({ skill: "build", args: { ...plan(w.what, b), check: true }, lane: "body", sig: `check:${w.what}`, why: `check where the ${w.what} fits and what it costs`, left: () => (w.site?.pieces ? 0 : 1) });
+      return step({ skill: "build", args: { ...plan(w.what, b, w.tier), ...where, check: true }, lane: "body", sig: `check:${w.what}${w.tier ? `:${w.tier}` : ""}`, why: `check where the ${w.what} fits and what it costs`, left: () => (w.site?.pieces ? 0 : 1) });
     }
     // Craft the pieces first. A piece weighs far less than its materials, so the load stays small.
     if (site.need && lacks(v, site.need).length) return { kind: "need", wants: [{ kind: "have", items: site.need }] };
-    return step({ skill: "build", args: { ...plan(w.what, b), ...where }, lane: "body", sig: `build:${w.what}`, why: `build the ${w.what}`, ...(site.need ? { uses: site.need } : {}), left: (u) => built.left(w, u) });
+    return step({ skill: "build", args: { ...plan(w.what, b, w.tier), ...where }, lane: "body", sig: `build:${w.what}${w.tier ? `:${w.tier}` : ""}`, why: `build the ${w.what}`, ...(site.need ? { uses: site.need } : {}), left: (u) => built.left(w, u) });
   },
 };
 
@@ -402,7 +449,7 @@ export function learn(w: Want, skill: string, result: { status: string; data?: R
   if (w.kind !== "built" || skill !== "build" || !d) return;
   w.site ??= sites[w.what];
   const s = d.site as Site | undefined;
-  if (s) w.site = { ...w.site, x: s.x, z: s.z, facing: s.facing, ...(s.base ? { base: s.base } : {}) };
+  if (s) w.site = { ...w.site, x: s.x, z: s.z, facing: s.facing, ...(s.tier ? { tier: s.tier } : {}), ...(s.base ? { base: s.base } : {}) };
   if (!w.site) return;
   if (typeof d.pieces === "number") w.site.pieces = d.pieces;
   if (typeof d.built === "number") w.site.built = d.built;
@@ -494,7 +541,8 @@ export function parseWant(input: unknown): Want {
     case "stock": return { kind: "stock", items: items(w.items) };
     case "built":
       if (typeof w.what !== "string" || !w.what) throw new Error(`built needs "what": a structure (forge, smithy, storage_box, bed, campfire) or a blueprint name`);
-      return { kind: "built", what: w.what };
+      if (w.tier !== undefined && !(typeof w.tier === "string" && BLUEPRINTS[w.what])) throw new Error(`"tier" goes with a blueprint name, such as {"kind":"built","what":"base_4x4","tier":"wood"}`);
+      return { kind: "built", what: w.what, ...(typeof w.tier === "string" ? { tier: w.tier } : {}) };
     case "know":
       if (typeof w.of !== "string" || !w.of) throw new Error(`know needs "of": an item, for example "ore"`);
       return { kind: "know", of: w.of };

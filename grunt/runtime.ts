@@ -607,8 +607,8 @@ export class Runtime {
   }
 
   /** Asks the game for the bag and vitals now, instead of waiting for the next scheduled observation. */
-  refresh(): void {
-    void this.session.observe({ self: {}, inventory: {} }).then((o) => this.belief.observe(o), () => {});
+  refresh(): Promise<void> {
+    return this.session.observe({ self: {}, inventory: {} }).then((o) => this.belief.observe(o), () => {});
   }
 
   /** Asks the arbiter policy a question that needs an answer now, and records the decision in the trace. */
@@ -702,7 +702,7 @@ export class Runtime {
       vitals: s ? Object.fromEntries(Object.entries(s.vitals).map(([k, v]) => [k, `${Math.round(v[0])}/${v[1]}`])) : null,
       held: s?.held?.item ?? null,
       inventory: (b.inventory?.slots ?? []).map((x) => `${x.item}×${x.count}`),
-      can_craft: (b.inventory?.craftable ?? []).filter((r) => r.can > 0).map((r) => `${r.item} (${r.can})`),
+      can_craft: (b.inventory?.craftable ?? []).filter((r) => r.can > 0).map((r) => `${r.item} (${r.can}${r.learn ? `, learning costs ${r.learn} points` : ""})`),
       near,
       ...(b.places.length ? { places: [...b.places].map((p) => ({ p, d: b.distance([p.x, 0, p.z]) })).sort((x, y) => x.d - y.d).slice(0, 10).map(({ p, d }) => ({
         name: p.name, kind: p.kind, x: p.x, z: p.z, distance: d >= 1000 ? `${Math.round(d / 100) / 10} km` : `${Math.round(d)} m`, dir: compass(b.yawTo([p.x, 0, p.z])), ...(p.about ? { about: p.about } : {}),

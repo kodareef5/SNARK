@@ -23,7 +23,7 @@ interface Task {
 type RunEvent = { at: number } & (
   | { kind: "survivor"; level: number }
   | { kind: "event"; event: string }
-  | { kind: "work"; event: string; goal: unknown; what?: Record<string, number> }
+  | { kind: "work"; event: string; goal: unknown; want?: string; what?: Record<string, number> }
   | { kind: "wake"; with: string }
   | { kind: "report"; report: { kind: string } }
 );
@@ -159,7 +159,11 @@ async function readTasks(file: string) {
 
 async function readEvents(file: string, first: number, last: number) {
   const reports: Counts = new Map(), wakes: Counts = new Map(), gains: Counts = new Map();
-  const goals: { event: string; goal: unknown; minute: number }[] = [];
+  const goals: { event: string; goal: unknown; want?: string; minute: number }[] = [];
+  // Early-game milestones: the minute each was first reached.
+  const milestones: Record<string, number | null> = { "M1 tools": null, "M2 thatch base": null, "M3 wood 4x4": null, "M4 stone 4x4": null, "M5 stocked": null };
+  const reach = (key: string, at: number) => void (milestones[key] ??= (at - first) / 60_000);
+  const STOCKED: Record<string, number> = { wood: 1000, stone: 1000, thatch: 1000, fiber: 1000, flint: 200 };
   let hasWorkTrace = false, deaths = 0, levelsGained = 0, level: number | undefined;
   for await (const record of records<RunEvent>(file, ["report", "wake", "work", "survivor", "event"])) {
     if (record.kind === "work" || record.kind === "wake") hasWorkTrace = true;
@@ -168,8 +172,16 @@ async function readEvents(file: string, first: number, last: number) {
       case "work":
         if (record.event === "gain") {
           for (const [item, n] of Object.entries(record.what ?? {})) add(gains, item, n);
+          if (Object.entries(STOCKED).every(([i, n]) => (gains.get(i) ?? 0) >= n)) reach("M5 stocked", record.at);
         } else if (["set", "met", "stuck"].includes(record.event)) {
-          goals.push({ event: record.event, goal: record.goal, minute: (record.at - first) / 60_000 });
+          goals.push({ event: record.event, goal: record.goal, ...(record.want ? { want: record.want } : {}), minute: (record.at - first) / 60_000 });
+          const want = record.want ?? "";
+          if (record.event === "met") {
+            if (/pick/.test(want) && /hatchet/.test(want)) reach("M1 tools", record.at);
+            if (/^build \w+ in thatch$/.test(want)) reach("M2 thatch base", record.at);
+            if (/^build base_4x4 in wood$/.test(want)) reach("M3 wood 4x4", record.at);
+            if (/^build base_4x4 in stone$/.test(want)) reach("M4 stone 4x4", record.at);
+          }
         }
         break;
       case "wake":
@@ -197,6 +209,7 @@ async function readEvents(file: string, first: number, last: number) {
       byKind: Object.fromEntries(ranked(counts).map(([kind, n]) => [kind, perHour(n)])),
     },
     goals: hasWorkTrace ? goals : null, gains: hasWorkTrace ? Object.fromEntries(gains) : null,
+    milestones: hasWorkTrace ? milestones : null,
     levelsGained: level === undefined ? null : levelsGained, deaths,
   };
 }
@@ -261,12 +274,16 @@ function table(runs: Report[]) {
   row("Trips to check", (r) => r.checkTrips.peek + r.checkTrips.build);
   row("  peek", (r) => r.checkTrips.peek);
   row("  build with check", (r) => r.checkTrips.build);
+  row("Milestones (minute reached)", () => "");
+  for (const key of ["M1 tools", "M2 thatch base", "M3 wood 4x4", "M4 stone 4x4", "M5 stocked"]) {
+    row(`  ${key}`, (r) => (r.milestones ? (r.milestones[key] === null ? "not yet" : r.milestones[key]!.toFixed(1)) : null));
+  }
   row("Goal events", (r) => r.goals?.length);
   const goalCount = Math.max(...runs.map((r) => r.goals?.length ?? 0));
   for (let i = 0; i < goalCount; i++) {
     row(`  Goal event ${i + 1}`, (r) => {
       const g = r.goals?.[i];
-      return g && `${g.minute.toFixed(2)} min  ${g.event}  ${typeof g.goal === "string" ? g.goal : JSON.stringify(g.goal)}`;
+      return g && `${g.minute.toFixed(2)} min  ${g.event}  ${g.want ?? (typeof g.goal === "string" ? g.goal : JSON.stringify(g.goal))}`;
     });
   }
   row("Verified gains", (r) => r.gains && (Object.entries(r.gains).map(([k, n]) => `${k} ${n}`).join(", ") || "0"));

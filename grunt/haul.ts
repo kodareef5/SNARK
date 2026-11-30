@@ -197,9 +197,14 @@ export function* light(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
   const verb = args.out === true ? "put_out" : "light", want = verb === "light" ? "lit" : "out";
   const state = () => b.things.get(it.id)?.tags?.find((t) => t === "lit" || t === "out");
   if (state() === want) return { status: "done", summary: `the ${it.type} is already ${want}`, data: { station: placeOf(it), state: want } };
-  const r = yield* ctx.body.goTo(() => b.things.get(it.id)?.pos ?? null, 2, { ignore: it.id });
-  if (r !== "arrived" && b.distance(it.pos) > OPEN_REACH) return { status: "blocked", summary: `I can't get to the ${it.type}`, data: { station: placeOf(it), reason: "unreachable" } };
-  const o = yield* ctx.body.perform({ control: "interact", target: it.id, verb }, `${verb} ${it.id}`, 15_000);
+  // Same approach as opening a box: a route, then a short walk, then face it if the game says it is out of reach.
+  const target = () => b.things.get(it.id)?.pos ?? null;
+  const r = yield* ctx.body.goTo(target, 2, { ignore: it.id });
+  if (r !== "arrived" && b.distance(it.pos) < 15) yield* ctx.body.walkTo(target, 2, { ignore: it.id });
+  if (b.distance(it.pos) > OPEN_REACH) return { status: "blocked", summary: `I can't get to the ${it.type}`, data: { station: placeOf(it), reason: "unreachable" } };
+  const act = () => ctx.body.perform({ control: "interact", target: it.id, verb }, `${verb} ${it.id}`, 15_000);
+  let o = yield* act();
+  if (o?.code === "out_of_reach" && (yield* ctx.body.face(it.id))) o = yield* act();
   if (o?.status !== "completed") {
     const why = String(o?.detail?.reason ?? o?.code ?? "no answer from the game");
     return { status: "blocked", summary: `the ${it.type} did not ${verb === "light" ? "light" : "go out"}: ${why}`, data: { station: placeOf(it), reason: "refused", ...(o?.code ? { code: o.code } : {}), why } };

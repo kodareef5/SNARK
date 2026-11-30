@@ -28,6 +28,8 @@ export class Belief {
   selfAt = -Infinity;
   inventory: InventoryChannel | null = null;
   inventoryAt = -Infinity;
+  /** Counts inventory observations, to tell one that came after a moment from one at the same game time. */
+  inventorySeq = 0;
   focus: FocusChannel = { target: null };
   focusAt = -Infinity;
   /** Time of the last map observation. -Infinity if the game has no map. */
@@ -77,7 +79,7 @@ export class Belief {
     const c = o.channels;
     if (c.self) (this.self = c.self), (this.selfAt = o.t);
     if (c.inventory) {
-      (this.inventory = c.inventory), (this.inventoryAt = o.t);
+      (this.inventory = c.inventory), (this.inventoryAt = o.t), this.inventorySeq++;
       const open = c.inventory.open;
       if (open) this.stores.set(open.id, { slots: open.slots, capacity: open.capacity, ...(open.name ? { name: open.name } : {}), t: o.t });
     }
