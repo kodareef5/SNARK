@@ -14,7 +14,7 @@ import type {
 } from "../grunt/protocol.ts";
 import { ownIndex } from "../client/core/session.ts";
 import type { ItemDef } from "../shared/content/defs.ts";
-import { TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE, SESSION_ALIVE } from "../shared/net/protocol.ts";
+import { TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE, SESSION_ALIVE, SESSION_DEAD } from "../shared/net/protocol.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, STAMINA_UNITS } from "../shared/sim/character.ts";
 import { isWheelVehicle } from "../shared/sim/vehicle.ts";
 import { STAT_NAMES } from "../shared/sim/genome.ts";
@@ -31,6 +31,7 @@ import { emoteClips } from "../shared/anim/emote-clips.ts";
 import { AnimState } from "../shared/anim/pose.ts";
 import { Planner } from "./plan.ts";
 import type { Agent } from "./tools.ts";
+import { riseAt } from "./travel.ts";
 import { STRUCT_UNITS, YAW_UNITS } from "../shared/coords.ts";
 import { Found } from "../shared/world/structures.ts";
 import { Support } from "../shared/world/support.ts";
@@ -88,6 +89,9 @@ export class SnarkWorld implements GameWorld {
   private crouching = false;
   private logSeen = 0;
   private wasAlive = true;
+  private rising = false;
+  private nextRise = 0;
+  private readonly retryPlace = new Map<number, number>();
   /** The container the character opened last (the session does not name it). */
   private openedId: string | null = null;
   private readonly planner: Planner;
@@ -166,8 +170,31 @@ export class SnarkWorld implements GameWorld {
     this.watchDamage();
     this.watchEmotes();
     for (let i = this.sleepers.length - 1; i >= 0; i--) if (this.t >= this.sleepers[i]!.at) this.sleepers.splice(i, 1)[0]!.wake();
-    if (this.wasAlive && !this.me.alive) this.event("died", { by: null, pos: this.selfChannel().pos });
+    if (this.wasAlive && !this.me.alive) {
+      this.retryPlace.clear();
+      this.nextRise = now + 1000;
+      this.releaseAll("died");
+      this.event("died", { by: null, pos: this.selfChannel().pos });
+    }
     this.wasAlive = this.me.alive;
+    this.chooseRespawn(now);
+  }
+
+  private chooseRespawn(now: number): void {
+    const s = this.s;
+    if (this.me.alive || s.state !== "active" || s.sessionState !== SESSION_DEAD || this.rising || now < this.nextRise) return;
+    this.nextRise = now + 1000;
+    const tick = s.serverTick;
+    const ready = s.respawnPoints.flatMap((point, index) =>
+      point.readyAt <= tick && now >= (this.retryPlace.get(index) ?? 0) ? [{ ...point, index }] : []);
+    const place = ready[riseAt(ready, tick)];
+    if (!place) return;
+    // A blocked bed can stay on the spawn screen alongside usable places.
+    this.retryPlace.set(place.index, now + 10_000);
+    this.rising = true;
+    void this.agent.call("rise", { place: place.index })!.catch((err: unknown) => {
+      console.error(`grunt: ${this.me.name} could not rise at ${place.name}: ${String(err)}`);
+    }).finally(() => { this.rising = false; });
   }
 
   /** The inputs the held controls make: a move relative to the facing, the look, the buttons held. */

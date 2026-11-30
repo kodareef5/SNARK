@@ -10,7 +10,7 @@ import { Endpoint } from "../grunt/endpoint.ts";
 import type { Capabilities, Limits } from "../grunt/protocol.ts";
 import { CORE_CONTENT } from "../content/core.ts";
 import { compileContent } from "../shared/content/registry.ts";
-import { SESSION_ALIVE } from "../shared/net/protocol.ts";
+import { SESSION_ALIVE, SESSION_DEAD } from "../shared/net/protocol.ts";
 import { SnarkWorld } from "./grunt.ts";
 import { joinServer } from "./join.ts";
 import { loadKey } from "./main.ts";
@@ -75,7 +75,7 @@ function snarkWorld(world: SnarkWorld): { world?: string; about: string } {
 
 const VALID_NAME = /^[A-Za-z0-9 _-]{1,24}$/;
 
-/** Joins the server as `name` and waits until the survivor has a body (rising at the first place offered if it has none). */
+/** A survivor can join with a body or with the spawn screen open. */
 async function survivor(url: string, name: string): Promise<SnarkWorld> {
   const reg = compileContent(CORE_CONTENT).registry!;
   const session = await joinServer(url, name, loadKey(join(homedir(), ".snark"), name), reg);
@@ -87,15 +87,16 @@ async function survivor(url: string, name: string): Promise<SnarkWorld> {
     const timer = setInterval(() => {
       world.step(performance.now());
       if (session.state === "closed") return clearInterval(timer), fail(new Error(`the server closed the session: ${closedWords(session.closeReason, session.closeText)}`));
-      if (session.state === "active" && session.world) {
-        if (session.sessionState === SESSION_ALIVE) return clearInterval(timer), done();
-        // No body yet (new, or dead): rise at the first place offered, as a new player picks one.
-        if (performance.now() - t0 > 1500 && !(world as unknown as { rising?: boolean }).rising) {
-          (world as unknown as { rising?: boolean }).rising = true;
-          void agent.call("rise", { place: 0 });
-        }
+      if (session.state === "active" && session.world && world.me.id &&
+        (session.sessionState === SESSION_ALIVE || session.sessionState === SESSION_DEAD)) {
+        clearInterval(timer);
+        return done();
       }
-      if (performance.now() - t0 > 30_000) clearInterval(timer), fail(new Error("no body after 30 s"));
+      if (performance.now() - t0 > 30_000) {
+        clearInterval(timer);
+        session.close();
+        fail(new Error("the survivor did not join after 30 s"));
+      }
     }, 1000 / 60);
   });
   return world;

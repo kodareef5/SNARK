@@ -1,12 +1,14 @@
 // The grunt gateway (agent/gateway.ts, agent/grunt.ts): a survivor on a real server, in process, played through the grunt
 // protocol: welcomed, seen in the protocol's frame (x east, z south), walked, set to harvest by the assist, heard in chat.
 
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { Endpoint } from "../../grunt/endpoint.ts";
 import type { Action, GameMessage, Observation, Outcome, Welcome } from "../../grunt/protocol.ts";
 import { SNARK_CAPABILITIES, SNARK_LIMITS } from "../../agent/gateway.ts";
 import { SnarkWorld } from "../../agent/grunt.ts";
 import { Agent } from "../../agent/tools.ts";
+import { SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
+import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
 
 function gateway() {
@@ -77,4 +79,63 @@ test("a move goes the way the protocol's yaw says, and the assist harvests a res
   expect(o).toMatchObject({ status: "completed", detail: { result: "gone" } });
   expect(Object.values((o!.detail!.gained ?? {}) as Record<string, number>).reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
   expect(g.observe({ inventory: {} }).channels.inventory!.slots.length).toBeGreaterThan(0);
+});
+
+test("a grunt returns to its tribe bed and uses a spawn if the bed is blocked", async () => {
+  const g = gateway();
+  const { h, s, world } = g;
+  h.say(s, "tribe create Cabin");
+  g.run(200);
+  const rec = h.host.records.byPid.get(h.client(s)!.pid)!;
+  expect(s.tribe.name).toBe("Cabin");
+  const ground = flatGround(h, 8, 8);
+  const x = ground.x + 4, z = ground.z + 4;
+  const structs = h.world.structs, reg = h.reg;
+  const slab = reg.index.get("core:ceiling")!;
+  structs.add(slab, x, ground.y + 3, z, 0, rec.team, 1000);
+  const bed = structs.add(reg.index.get("core:bed")!, x, ground.y + 3.35, z, 0, rec.team, 1000);
+  const fixture = h.host.fixtures.ensure(bed);
+  const rise = spyOn(world.agent, "call");
+  const recover = async () => {
+    h.host.death.die(rec, 0);
+    g.run(200);
+    expect(world.me.alive).toBe(false);
+    for (let t = 0; t < 5000 && !world.me.alive; t += 100) {
+      g.run(100);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    expect(s.sessionState).toBe(SESSION_ALIVE);
+    expect(world.me.alive).toBe(true);
+    expect(h.client(s)!.pid).toBe(rec.pid);
+    expect(s.tribe.name).toBe("Cabin");
+  };
+  await recover();
+  expect(Math.hypot(s.own.x - x, s.own.z - z)).toBeLessThan(0.05);
+  expect(fixture.readyAt).toBeGreaterThan(h.world.tick);
+  fixture.readyAt = 0;
+  structs.add(slab, x, ground.y + 4.6, z, 0, rec.team, 1000);
+  await recover();
+  expect(s.own.y).toBeLessThan(ground.y + 2);
+  expect(rise.mock.calls.map(([name, args]) => [name, args.place])).toEqual([
+    ["rise", h.world.spawns.length], ["rise", h.world.spawns.length], ["rise", 0],
+  ]);
+});
+
+test("a grunt waits out its respawn timer without sending early requests", async () => {
+  const { h, s, run, world } = gateway();
+  h.say(s, "enablecheats");
+  h.say(s, "setting IncreasePvPRespawnIntervalBaseAmount 5");
+  const rec = h.host.records.byPid.get(h.client(s)!.pid)!;
+  h.host.beds.died(rec, rec.team + 1000);
+  h.host.beds.died(rec, rec.team + 1000);
+  h.host.death.die(rec, 0);
+  const rise = spyOn(world.agent, "call");
+  run(3000);
+  expect(s.sessionState).toBe(SESSION_DEAD);
+  expect(s.respawnPoints[0]!.readyAt).toBeGreaterThan(s.serverTick);
+  expect(rise).toHaveBeenCalledTimes(0);
+  run(3500);
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(rise).toHaveBeenCalledTimes(1);
+  expect(world.me.alive).toBe(true);
 });
