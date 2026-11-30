@@ -5,6 +5,7 @@
 // - The model is woken when: someone speaks to it, a Director goal is met or stuck, an errand ends, the survivor
 //   dies or reconnects, or every goal is stuck. With no Director goal set, the worker's own goals wake it too.
 // - A review wakes it after 10 minutes of quiet (5 with no goal set). It lists gains, what is stuck, and goal ideas.
+// - A limiter (grunt/limiter.ts) spaces wakes and caps them per hour. Reports in between are merged into one message.
 // - Goals, memory and persona are saved per character in the state folder (GRUNT_STATE).
 
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,6 +17,7 @@ import { BLUEPRINTS } from "./blueprints.ts";
 import { brief, BriefDelivery, type Situation } from "./brief.ts";
 import { parseWant, say } from "./goals.ts";
 import { compile } from "./layout.ts";
+import { WakeLimiter } from "./limiter.ts";
 import { socketLink } from "./link.ts";
 import { Memory } from "./memory.ts";
 import type { PiExtensionAPI, PiTool, PiToolResult, PiUi } from "./pi.ts";
@@ -125,14 +127,25 @@ export default function grunt(pi: PiExtensionAPI): void {
   };
 
   const delivery = new BriefDelivery();
-  const wake = (r: Report) => {
-    if (!mind || !shouldWake(r, mind.rt)) return;
+  const limiter = new WakeLimiter();
+  let thinking = false;
+  /** Sends the pending reports as one message, if the limiter allows a wake now. */
+  const flushWakes = () => {
+    const reports = mind ? limiter.take(Date.now(), thinking) : null;
+    if (!mind || !reports) return;
     // The brief carries only cards that are new or changed since the last wake.
     const s = situation();
     const b = s ? delivery.next(s) : { text: "", cards: [] };
-    mind.rt.trace.record("wake", { with: r.kind, ...(b.cards.length ? { cards: b.cards } : {}) });
+    mind.rt.trace.record("wake", { with: reports[0]!.kind, kinds: reports.map((r) => r.kind), held: limiter.held, ...(b.cards.length ? { cards: b.cards } : {}) });
     lastWake = Date.now();
-    pi.sendMessage({ customType: "grunt", content: `[game] ${r.text}${b.text ? `\n\n${b.text}` : ""}`, display: true, details: r }, { triggerTurn: true, deliverAs: "followUp" });
+    const text = reports.length === 1 ? reports[0]!.text : `${reports.length} updates:\n${reports.map((r) => `- ${r.text}`).join("\n")}`;
+    thinking = true;
+    pi.sendMessage({ customType: "grunt", content: `[game] ${text}${b.text ? `\n\n${b.text}` : ""}`, display: true, details: reports }, { triggerTurn: true, deliverAs: "followUp" });
+  };
+  const wake = (r: Report) => {
+    if (!mind || !shouldWake(r, mind.rt)) return;
+    limiter.offer(r);
+    flushWakes();
   };
 
   async function connect(url: string, name: string, owners: string[], persona?: unknown): Promise<Mind> {
@@ -352,7 +365,7 @@ export default function grunt(pi: PiExtensionAPI): void {
     event.systemPromptOptions.customPrompt = DIRECTOR;
   });
 
-  let thinking = false, idleSince = Date.now();
+  let idleSince = Date.now();
   pi.on("agent_start", () => {
     thinking = true;
   });
@@ -364,6 +377,9 @@ export default function grunt(pi: PiExtensionAPI): void {
   const timer = setInterval(() => {
     if (!mind) return;
     const rt = mind.rt, worker = rt.worker!;
+    // If a turn never ended (a model error), do not block wakes forever.
+    if (thinking && Date.now() - lastWake > 300_000) thinking = false;
+    flushWakes();
     // The status widget: four lines, redrawn when they change.
     const lines = worker.lines(rt);
     if (ui?.setWidget && lines.join("\n") !== shown) (shown = lines.join("\n")), ui.setWidget("grunt", lines);

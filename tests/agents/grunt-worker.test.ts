@@ -144,3 +144,13 @@ test("a survivor too heavy to harvest, with no usable box, drops bulk instead of
   expect(h.rt.tasks.some((t) => t.skill === "unload" && t.status === "done")).toBe(true);
   expect(goalReports(h, "met")).toHaveLength(1);
 });
+
+test("a stuck self-chosen goal is reported once, not re-added under new ids", async () => {
+  // Far tribe pins the survivor cannot reach make clear goals that get stuck.
+  const h = await gruntOn({ me: { x: 0, z: 0 }, things: [{ type: "storage_box", x: 3, z: 0 }], terrain: { bounds: [-30, -30, 30, 30], features: [] } }, { independent: true });
+  for (let i = 0; i < 12; i++) h.rt.belief.marks.push({ id: `p${i}`, kind: "resource", x: 900 + i * 60, z: 900, label: "far", mine: false, shared: true } as never);
+  h.run(120_000);
+  const stuck = goalReports(h, "stuck").map((r) => String(r.data?.want));
+  expect(stuck.length).toBe(new Set(stuck).size);
+  expect(stuck.length).toBeLessThan(20);
+});

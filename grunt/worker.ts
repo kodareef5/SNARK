@@ -66,7 +66,9 @@ export class Worker {
   private tooHeavy = false;
   /** Start times of each step in the last 10 minutes, by sig. */
   private readonly starts = new Map<string, number[]>();
-  /** When each stuck reason was last reported, by goal id and reason. */
+  /** When a self-chosen goal was dropped, by goal key. */
+  private readonly dropped = new Map<string, number>();
+  /** When each stuck reason was last reported, by goal key and reason. */
   private readonly told = new Map<string, number>();
 
   static from(json: unknown): Worker {
@@ -211,12 +213,17 @@ export class Worker {
   private takeUp(rt: Runtime, v: View): boolean {
     const have = new Set(this.list.map((c) => keyOf(c.want)));
     const taken = rt.claims().map((c) => c.job.toLowerCase());
-    const options = candidates(v).filter((c) => !have.has(c.key) && !taken.includes(say(c.want).toLowerCase()));
+    // Skip goals dropped as stuck in the last 10 minutes, so the same goal is not re-added under a new id.
+    const options = candidates(v).filter((c) => !have.has(c.key) && !taken.includes(say(c.want).toLowerCase()) && v.now - (this.dropped.get(c.key) ?? -Infinity) > 600_000);
     if (!options.length) return false;
     const pick = rt.judge("goal.next", options.map((o) => o.key), { candidates: options.map(({ key, why, score }) => ({ key, why, score })) });
     const chosen = options.find((o) => o.key === pick) ?? options[0]!;
     const own = this.list.filter((c) => c.from === "self");
-    if (own.length >= MAX_OWN) this.drop((own.find((c) => c.stuck) ?? own[0]!).id);
+    if (own.length >= MAX_OWN) {
+      const out = own.find((c) => c.stuck) ?? own[0]!;
+      this.dropped.set(keyOf(out.want), v.now);
+      this.drop(out.id);
+    }
     const c = this.set(chosen.want, "self", chosen.why, v.now);
     rt.trace.record("work", { event: "set", goal: c.id, want: say(c.want), from: "self", why: chosen.why });
     this.tellTribe(rt, c, "on it");
@@ -302,8 +309,8 @@ export class Worker {
       }
       return;
     }
-    // Blocked by weight: carry() stores the load on the next tick.
-    if (reason === "weight") return void (this.tooHeavy = true);
+    // Blocked by weight: carry() stores the load on the next tick. A carry step that is itself blocked by weight is a failure.
+    if (reason === "weight" && !step.sig.startsWith("carry:")) return void (this.tooHeavy = true);
     this.strike(rt, step, v.now, task.result?.summary ?? task.status);
     if (step.fact && rt.memory.facts.includes(step.fact)) rt.memory.fail(step.fact, ["refused", "unreachable", "full"].includes(reason) ? reason : "empty");
   }
@@ -331,7 +338,7 @@ export class Worker {
     c.stuck = { why, at: now };
     this.changed++;
     // A goal can leave and re-enter the same stuck state. Report each reason at most once per 10 minutes.
-    const key = `${c.id}:${why}`;
+    const key = `${keyOf(c.want)}:${why}`;
     if (now - (this.told.get(key) ?? -Infinity) < 600_000) return;
     this.told.set(key, now);
     rt.trace.record("work", { event: "stuck", goal: c.id, want: say(c.want), from: c.from, why });
