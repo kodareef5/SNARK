@@ -51,7 +51,7 @@ const UNTESTED: readonly (readonly [dir: string, logic: string])[] = [
   ["client/drops", "client/core/drops"],
   ["client/debug", "client/core/debug"],
 ];
-const ALLOWED_DEV_PACKAGES = new Set(["typescript", "@types/bun", "meshoptimizer"]);
+const ALLOWED_DEV_PACKAGES = new Set(["typescript", "@types/bun"]);
 
 interface Zone {
   dir: string;
@@ -209,7 +209,7 @@ function checkPolicy(): void {
         if (!spec.endsWith(".ts") && !spec.endsWith(".json")) fail(`${rel}: import "${spec}" needs an explicit .ts extension`);
       } else if (/^(bun|node):|^bun$/.test(spec)) {
         if (!zone.builtins) fail(`${rel}: zone ${zone.dir} may not import built-in "${spec}"`);
-      } else if (!(rel === "tools/pack/gltf.ts" && spec === "meshoptimizer/meshopt_decoder.module.js")) {
+      } else {
         fail(`${rel}: bare package import "${spec}" (zero runtime packages)`);
       }
     }

@@ -114,11 +114,11 @@ const STORES: readonly { name: string; label: string; half: readonly [number, nu
  * bed's "1L x 0.6W x 1H", taken as foundations; its height is cut to stand under a ceiling. The bunk bed is made at a
  * Fabricator from polymer and pelt, none of which exist yet, so it has no recipe and no engram.
  */
-const BEDS: readonly { name: string; label: string; half: readonly [number, number, number]; color: number; hp: number; material: string; wait?: number; once?: boolean; floor?: boolean; rise?: readonly [number, number, number]; rest: readonly [number, number, number]; sitEdge?: number; stack: number; weight: number; make?: { level: number; cost: number; xp: number; needs: Needs; requires?: string } }[] = [
+const BEDS: readonly { name: string; label: string; half: readonly [number, number, number]; color: number; hp: number; material: string; wait?: number; once?: boolean; floor?: boolean; rise?: readonly [number, number, number]; rest: readonly [number, number, number]; sitEdge?: number; restLadder?: StructureDef["restLadder"]; stack: number; weight: number; make?: { level: number; cost: number; xp: number; needs: Needs; requires?: string } }[] = [
   { name: "sleeping_bag", label: "Hide sleeping bag", rest: [0, .05, 0], half: [0.45, 0.1, 1], color: 3, hp: 100, material: "thatch", once: true, stack: 3, weight: 10, make: { level: 4, cost: 3, xp: 12.4, needs: [["hide", 25], ["fiber", 15]] } },
   { name: "bed", label: "Simple bed", sitEdge: .35, rest: [0, .125, 0], half: [0.5, 0.25, 1], color: 18, hp: 1000, material: "thatch", wait: 300, floor: true, stack: 3, weight: 8, make: { level: 7, cost: 8, xp: 32.4, needs: [["wood", 15], ["thatch", 80], ["fiber", 30], ["hide", 40]], requires: "sleeping_bag" } },
   // A survivor gets up beside it, on the floor it stands on.
-  { name: "bunk_bed", label: "Bunk bed", rest: [-.118, .77, 0], half: [0.9, 1.25, 1.5], color: 11, hp: 5000, material: "stone", wait: 150, floor: true, rise: [1.5, -1.25, 0], stack: 3, weight: 4 },
+  { name: "bunk_bed", label: "Bunk bed", restLadder: { foot: [.807, -1.004, -.805], top: [.675, .565, -.805], spacing: .375 }, rest: [-.118, .77, 0], half: [0.9, 1.25, 1.5], color: 11, hp: 5000, material: "stone", wait: 150, floor: true, rise: [1.5, -1.25, 0], stack: 3, weight: 4 },
 ];
 
 function bedBoxes(b: (typeof BEDS)[number]): ShapeBox[] {
@@ -141,7 +141,7 @@ function bedBoxes(b: (typeof BEDS)[number]): ShapeBox[] {
 function bed(b: (typeof BEDS)[number]): Def[] {
   const shapeId = `core:shape_${b.name}`;
   const item = `core:piece_${b.name}`;
-  const facets = { rest: b.rest, ...(b.sitEdge ? { sitEdge: b.sitEdge } : {}), ...(b.wait !== undefined ? { wait: b.wait } : {}), ...(b.once ? { once: true } : {}), ...(b.floor ? { floor: true } : {}), ...(b.rise ? { rise: b.rise } : {}) };
+  const facets = { rest: b.rest, ...(b.restLadder ? { restLadder: b.restLadder } : {}), ...(b.sitEdge ? { sitEdge: b.sitEdge } : {}), ...(b.wait !== undefined ? { wait: b.wait } : {}), ...(b.once ? { once: true } : {}), ...(b.floor ? { floor: true } : {}), ...(b.rise ? { rise: b.rise } : {}) };
   return [
     { type: "shape", id: shapeId, role: "thing", boxes: bedBoxes(b), look: { boxes: [box(0, 0, 0, ...b.half)] } },
     { type: "structure", class: "bed", id: `core:${b.name}`, mesh: "shape", shape: shapeId, half: b.half, color: b.color, hp: b.hp, material: `core:mat_${b.material}`, bed: true, ...facets },

@@ -119,7 +119,7 @@ export class Beds {
   }
 
   /** Whether `rec` may rise at the bed at `ref` whose record is `bed`: its tribe's, and a sleeping bag only its own. */
-  private mayUse(rec: EntityRecord, ref: number, bed: EntityRecord): boolean {
+  mayUse(rec: EntityRecord, ref: number, bed: EntityRecord): boolean {
     const t = this.ctx.world.structs.chunks[Math.floor(ref / 65536)];
     if (!t || !this.ctx.tribes.may(rec, t.owner[ref & 0xffff]!)) return false;
     const owner = this.owners.get(bed.pid);

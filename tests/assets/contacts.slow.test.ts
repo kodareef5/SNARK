@@ -23,13 +23,18 @@ import { artTest } from "../fixtures/needs-art.ts";
 
 const assets = new URL("../../assets/", import.meta.url).pathname;
 
-artTest("the pinned motion sources convert on the survivor rig", () => {
+artTest("the plain motion sources match their pins and convert on the survivor rig", () => {
   const dir = join(assets, "raw/mesh2motion");
-  for (const line of readFileSync(join(dir, "SHA256SUMS"), "utf8").trim().split("\n")) {
-    const [hash, path] = line.split("  ");
+  const pins = (name: string) => readFileSync(join(dir, name), "utf8").trim().split("\n").map(line => line.split("  "));
+  const plain = pins("SHA256SUMS");
+  expect(plain.map(([, path]) => path)).toEqual(pins("UPSTREAM-SHA256SUMS").map(([, path]) => path));
+  for (const [hash, path] of plain) {
     const file = join(dir, path!);
     expect(createHash("sha256").update(readFileSync(file)).digest("hex")).toBe(hash!);
     const g = readGltf(file);
+    expect(g.json.buffers).toHaveLength(1);
+    expect(g.json.buffers![0]!.uri).toBeUndefined();
+    expect(g.json.bufferViews!.every(v => v.buffer === 0)).toBe(true);
     const specs = g.json.animations!.map(a => ({ source: a.name!, id: a.name! }));
     const made = convertHumanClips(g, specs, { Head: "head" }, false);
     expect(made.warnings).toEqual([]);

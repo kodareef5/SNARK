@@ -75,6 +75,13 @@ export default {
     motion("sitting-talking", "Sitting_Talking", "edge_talk", true, { seat: .375 }),
     motion("sitting-writing", "Sitting Writing", "edge_write", true, { seat: .375, rootXZ: [.003, -.322] }),
     motion("sitting-writing", "Sitting Writing", "sit_write", true, { rootXZ: [.003, -.322] }),
+    {
+      raw: "mesh2motion/human/climb-ladder.glb", joints: { Head: "head" },
+      clips: [
+        { source: "Climb Ladder", id: "human/emote/bed_climb", loop: true },
+        { source: "Climb Ladder", id: "human/emote/bed_descend", loop: true, reverse: true },
+      ],
+    },
     motion("spear-throw", "Spear_Throw", "spear_throw", false),
     motion("hammering", "Hammering", "work_hammer"),
     motion("mining", "Mining", "work_mine"),

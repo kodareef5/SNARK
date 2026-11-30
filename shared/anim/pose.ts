@@ -613,7 +613,7 @@ const NO_GAITS: readonly GaitClip[] = [];
  * (tests/creatures/gait.test.ts). Each plays alone at its stride over its length, the walk at 0.9 m/s, the jog at 5.9 and the
  * sprint at 8.9, and they blend in step between.
  */
-const WALK_STRIDE = 1.2;
+export const WALK_STRIDE = 1.2;
 const JOG_STRIDE = 5.47;
 const SPRINT_STRIDE = 5.94;
 const CROUCH_STRIDE = 1.27;

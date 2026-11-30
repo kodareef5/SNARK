@@ -2,28 +2,27 @@
 // begun only when both ask, the two stood face to face and begun on one tick; a dance joined in step.
 
 import { expect, test } from "bun:test";
-import { App } from "../../client/core/app.ts";
-import { S_SNAPSHOT } from "../../shared/net/protocol.ts";
-import { writeMap } from "../../shared/world/mapfile.ts";
+import { readFileSync } from "node:fs";
+import { EMOTE_PAGES, EmoteMenu } from "../../client/core/ui/emotes.ts";
+import { emoteClips } from "../../shared/anim/emote-clips.ts";
+import { CMD_EMOTE, RESULT_INVALID } from "../../shared/net/protocol.ts";
+import { parsePack } from "../../shared/pack/pack.ts";
 import { EMOTE_NUMBER, emoteOf } from "../../shared/anim/emotes.ts";
-import { AnimState, EMOTE_LEAD, EMOTE_PARTNER, humanPose } from "../../shared/anim/pose.ts";
+import { AnimState, EMOTE_LEAD, EMOTE_PARTNER } from "../../shared/anim/pose.ts";
 import { TAU } from "../../shared/math/scalar.ts";
-import { EMOTE_JOIN, EMOTE_PLAY, EMOTE_STOP } from "../../server/emote.ts";
+import { EMOTE_JOIN, EMOTE_PLAY } from "../../server/emote.ts";
 import { RemoteSample } from "../../client/core/session.ts";
-import { Past } from "../../server/history.ts";
-import { Pose } from "../../shared/anim/clip.ts";
-import { HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
-import { Solved, solve } from "../../shared/anim/skeleton.ts";
-import { flatMap } from "../fixtures/map.ts";
-import { corePack } from "../fixtures/pack.ts";
+import { artTest } from "../fixtures/needs-art.ts";
 import { Harness } from "../fixtures/net.ts";
-import { camp, proving, survivor } from "../kit/kit.ts";
+import { camp, proving, send, survivor } from "../kit/kit.ts";
 
 const num = (id: string) => EMOTE_NUMBER.get(id)!;
+const clips = emoteClips();
+const host = { clips: { clips, index: new Map(clips.map((clip, i) => [clip.id, i])), hash: 0 }, rigs: [] };
 
 /** Two survivors standing `apart` metres from each other on open ground. */
 function two(apart = 2) {
-  const { h, ada: a, at } = camp({ place: proving(), name: "Ana" });
+  const { h, ada: a, at } = camp({ place: proving(), name: "Ana", host });
   const b = survivor(h, "Bo", { at: { x: at.x + apart, z: at.z } });
   h.run(500);
   return { h, a, b, ea: h.ent(a), eb: h.ent(b) };
@@ -123,112 +122,32 @@ test("joining a dance plays it from the same first tick, in step", () => {
   expect(sb.emoteStart).toBe(sa.emoteStart);
 });
 
+artTest("players can choose a ground sit and cannot request a chair sit", () => {
+  const { h, a, ea } = two();
+  const pack = new URL("../../assets/source/core/humans/human-clips/human-clips.snpk", import.meta.url);
+  h.world.anim.addEmotes(parsePack(readFileSync(pack)).clips);
+  const menu = new EmoteMenu(), choices = new Set<string>();
+  menu.page = EMOTE_PAGES.findIndex(p => p.name === "Rest");
+  for (menu.sub = 0; menu.listed().length; menu.sub++) for (const row of menu.listed()) choices.add(row.id);
+  expect(choices.has("sit")).toBe(true);
+  const listed = h.say(a, "emotes rest").join("\n");
+  expect(listed).toContain("sit  rest");
+  expect(listed).not.toContain("sit_write");
+  for (const id of ["sit_enter", "sit_idle", "sit_talk", "sit_write"]) {
+    expect(h.world.anim.emotes[num(id)]).toBeTruthy();
+    expect(choices.has(id)).toBe(false);
+    expect(h.say(a, `emote ${id}`).join(" ")).toContain(`no emote "${id}"`);
+    expect(send(h, a, CMD_EMOTE, w => { w.bits(EMOTE_PLAY, 2); w.u16(num(id)); w.varint(0); })).toBe(RESULT_INVALID);
+  }
+  h.say(a, "emote sit");
+  expect(emoteOfEnt(h, ea).emote).toBe(num("sit"));
+  h.host.shutdown();
+});
+
 test("the console plays emotes by name and lists them by tag", () => {
   const { h, a, ea } = two();
   expect(h.say(a, "emotes dance").join("\n")).toContain("robot");
   h.say(a, "emote cheer");
   expect(emoteOfEnt(h, ea).emote).toBe(num("cheer"));
   expect(h.say(a, "emote moonwalk").join(" ")).toContain('no emote "moonwalk"');
-});
-
-test("the owner sees its gesture start and end after missed snapshots", () => {
-  const h = new Harness({}, 15, 30, { wild: false, map: writeMap(flatMap()) });
-  try {
-    const s = h.join("Ada", {}, { manual: true });
-    const app = new App(s, h.reg, corePack());
-    const run = (ms: number) => h.run(ms, now => app.frame(now, 780, 400));
-    run(900);
-    const client = h.client(s)!, e = client.ent;
-    const forward = client.conn.send.bind(client.conn);
-    let missedStart = false, missedEnd = false;
-    client.conn.send = (channel, data) => {
-      if (data[0] === S_SNAPSHOT) {
-        if (h.world.ents.emote[e] && !missedStart) { missedStart = true; return; }
-        if (!h.world.ents.emote[e] && missedStart && !missedEnd) { missedEnd = true; return; }
-      }
-      forward(channel, data);
-    };
-    s.emote(EMOTE_PLAY, num("wave"));
-    run(500);
-    expect(missedStart).toBe(true);
-    expect(app.scene?.own?.state.emote).toBe(num("wave"));
-    expect(app.scene?.own?.state.packEmote()).toBe(h.world.ents.emote[e]!);
-    run(2300);
-    expect(missedEnd).toBe(true);
-    expect(app.scene?.own?.state.emote).toBe(0);
-  } finally { h.host.shutdown(); }
-});
-
-test("a chosen seated take reaches a late watcher and stands up on movement", () => {
-  const { h, a, b, ea } = two(), channel = h.host.emotes, ents = h.world.ents;
-  a.emote(EMOTE_PLAY, num("sit_write"));
-  h.run(1600);
-  expect(channel.playingOf(ea)).toBe(num("sit_write"));
-  const yaw = ents.yaw[ea]!;
-  const late = survivor(h, "Charlie", { at: { x: ents.x[ea]! + 3, z: ents.z[ea]! } });
-  h.run(500);
-  for (const session of [a, b, late]) {
-    const sample = new RemoteSample();
-    session.sampleRemote(sample);
-    const row = Array.from(sample.id.subarray(0, sample.count)).indexOf(ea);
-    const word = session === a ? sample.ownEmote : sample.emote[row]!;
-    expect(word).toBe(ents.emote[ea]!);
-    const then = new Past();
-    expect(h.world.history.sample(sample.tick, ea, then)).toBe(true);
-    const local = new AnimState(), server = new AnimState();
-    local.unpackEmote(word);
-    server.unpackEmote(then.emote);
-    const joints = (st: AnimState) => {
-      const pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
-      humanPose(h.world.anim, st, sample.tick, pose);
-      solve(HUMAN, pose, solved);
-      return solved.pos;
-    };
-    const remote = joints(local), actual = joints(server);
-    for (let k = 0; k < remote.length; k += 3) expect(Math.hypot(remote[k]! - actual[k]!, remote[k + 1]! - actual[k + 1]!, remote[k + 2]! - actual[k + 2]!)).toBeLessThan(.06);
-  }
-  h.pilots[0]!.yaw = 16000;
-  h.pilots[0]!.moveZ = 1;
-  h.run(200);
-  expect(channel.playingOf(ea)).toBe(num("sit_exit"));
-  expect(ents.yaw[ea]).toBe(yaw);
-  expect(channel.request(ea, EMOTE_PLAY, num("robot"))).not.toBe(0);
-  h.run(1200);
-  expect(channel.playingOf(ea)).toBe(0);
-  h.host.shutdown();
-});
-
-test("rewound rays pass over the head of a body that has since stood up", () => {
-  const { h, ea, eb } = two();
-  const { world } = h, ents = world.ents;
-  const hit = (at: number) => h.host.combat.castBodies(eb, ents.x[ea]!, ents.y[ea]! + 1.64, ents.z[ea]! - 3, 0, 0, 1, 6, 0, at);
-  h.host.emotes.request(ea, EMOTE_PLAY, num("lie_back"));
-  h.run(600);
-  const lying = world.tick - 1;
-  expect(hit(lying)).toBe(-1);
-  h.host.emotes.request(ea, EMOTE_STOP, 0);
-  h.run(100);
-  expect(hit(world.tick)).toBe(ea);
-  expect(hit(lying)).toBe(-1);
-  h.host.shutdown();
-});
-
-test("shuffle draws every seated take and bed phases require a rest action", () => {
-  const { h, ea } = two(), channel = h.host.emotes;
-  expect(channel.request(ea, EMOTE_PLAY, num("rest_sleep"))).not.toBe(0);
-  const seen = new Set<number>();
-  for (let i = 0; i < 3; i++) {
-    expect(channel.request(ea, EMOTE_PLAY, num("sit_enter"))).toBe(0);
-    h.run(1500);
-    seen.add(channel.playingOf(ea));
-    channel.request(ea, EMOTE_STOP, 0);
-    h.run(1200);
-  }
-  expect(seen).toEqual(new Set(["sit_idle", "sit_talk", "sit_write"].map(num)));
-  expect(channel.beginChain(ea, "sit")).toBe(true);
-  channel.exitChain(ea);
-  expect(channel.playingOf(ea)).toBe(num("sit_enter"));
-  h.run(1600);
-  expect(channel.playingOf(ea)).toBe(num("sit_exit"));
-  h.host.shutdown();
 });

@@ -37,12 +37,16 @@ export function emoteElapsed(st: AnimState, tick: number): number {
 }
 
 /** A rooted entry, hold or exit holds the body's facing through prediction. */
-export const chainedEmote = (word: number): boolean => word !== 0 && !!emoteOf(word & ((1 << EMOTE_ID_BITS) - 1))?.chain;
+export function chainedEmote(word: number): boolean {
+  if (!word) return false;
+  const def = emoteOf(word & ((1 << EMOTE_ID_BITS) - 1));
+  return !!(def?.chain || def?.bedTravel);
+}
 
-/** The bed places someone getting onto the mattress or sitting with their hips over its edge. */
+/** The bed supports a survivor walking onto it, climbing, or sitting over its rim. */
 export function bedCarriesBody(word: number): boolean {
-  const n = word & ((1 << EMOTE_ID_BITS) - 1);
-  return n === CHAINS.rest.enter || n === CHAINS.rest.exit || emoteOf(n)?.chain?.family === "edge";
+  const def = emoteOf(word & ((1 << EMOTE_ID_BITS) - 1));
+  return !!(def?.bedTravel || def?.chain?.family === "edge");
 }
 
 /** A new clip starts at its stamped tick even between two received snapshots. */

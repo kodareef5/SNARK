@@ -1245,7 +1245,6 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     records.dirty.add(rec.pid);
     return RESULT_OK;
   }
-  const rest = new BedRest(world, emotes, records);
   const beds = new Beds({
     rest: (c, ref, bed, sit) => rest.enter(c, ref, bed, sit),
     world, game, records, tribes, fixtures, rules, bus,
@@ -1258,9 +1257,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     mayLeave: (c, rec) => (rec.out ? "you are unconscious" : riding.riding(c) ? "get off your mount first" : urban.riding(c) ? "get out of the vehicle first" : carry.holding(c) >= 0 ? "put down what is in your arms first" : ""),
     drop: (rec, x, y, z) => void death.dropAll(rec, x, y, z),
   });
+  const rest = new BedRest(world, emotes, records, (rec, ref, bed) => beds.mayUse(rec, ref, bed));
   if (persistence && !loaded!.fresh) beds.restore(persistence.store.meta("beds"));
   persistence?.sidecar("beds", beds.saved);
-  const build = new Build({ world, game, records, items, tribes, rules, fixtures, bus, motion: (ref) => motion.throw(ref), light: (ref) => stations.toggle(ref), hammer: e => emotes.cue(e, EMOTE_NUMBER.get("work_hammer")!), bed: (c, ref, action, name) => beds.act(c, ref, action, name), spill: (x, y, z, name, owner) => death.spill(x, y, z, name, owner) });
+  const build = new Build({ world, game, records, items, tribes, rules, fixtures, bus, motion: (ref) => motion.throw(ref), light: (ref) => stations.toggle(ref), hammer: e => emotes.cue(e, EMOTE_NUMBER.get("repair")!), bed: (c, ref, action, name) => beds.act(c, ref, action, name), spill: (x, y, z, name, owner) => death.spill(x, y, z, name, owner) });
   build.onPlaced.on((by, ref) => beds.placed(by, ref));
   const devices = new Devices({ world, game, records, fixtures, build, idOf: (pid) => idOfPid(pid), tell: (pid, text) => notice(pid, text), log: say });
   build.devices = devices;
@@ -2666,7 +2666,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (mount && mount !== rec) refreshBody(mount);
     // A young creature carries a share of a grown one's capacity, so its load is scaled up.
     const strength = youngShare(growthStep(rec.span, rec.grown, world.tick));
-    const capacity = refreshMods(reg, world.ents, e, rec.genome, load / strength, buffs.speedOf(rec) * creatureTraits.speedOf(rec), buffs.rooted(rec) || emotes.chainOf(e) !== null, rec.out, creatures.swimGain) * strength;
+    const capacity = refreshMods(reg, world.ents, e, rec.genome, load / strength, buffs.speedOf(rec) * creatureTraits.speedOf(rec), buffs.rooted(rec) || emotes.rooted(e), rec.out, creatures.swimGain) * strength;
     if (rec.kind === survivor && (load !== rec.carryWeight?.[0] || capacity !== rec.carryWeight[1])) rec.carryWeight = [load, capacity];
     const level = rec.kind === survivor ? progression.levelOf(rec.xp) : rec.genome ? rec.genome.level : 1;
     world.ents.setLook(e, level, rec.genome ? rec.genome.colors : null, rec.name);

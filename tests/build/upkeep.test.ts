@@ -5,7 +5,7 @@ import { rmSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
 import { App } from "../../client/core/app.ts";
-import type { ClientSession } from "../../client/core/session.ts";
+import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { KEY_PROMPT } from "../../client/core/ui/hud.ts";
 import { KEY_STRUCT_BUTTON, KEY_STRUCT_DETAIL, KEY_STRUCT_HEALTH, KEY_STRUCT_PANEL, KEY_STRUCT_TITLE, STRUCT_REASONS, structName } from "../../client/core/ui/structure.ts";
 import { DECAY_EVERY } from "../../server/decay.ts";
@@ -17,7 +17,11 @@ import { CMD_PLACE, CMD_SELECT, CMD_STRUCT, RESULT_DAMAGED, RESULT_FAR, RESULT_F
 import { writeNew } from "../../shared/net/place.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { ACT_REACH, STRUCT_DEMOLISH, STRUCT_PICKUP, STRUCT_REPAIR, cost, refundOf, repairCostOf } from "../../shared/world/upkeep.ts";
-import { EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
+import { EMOTE_FADE, EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
+import { Pose } from "../../shared/anim/clip.ts";
+import { emotePose } from "../../shared/anim/emote.ts";
+import { HUMAN_BONES } from "../../shared/anim/human.ts";
+import { AnimState } from "../../shared/anim/pose.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { coreAnim, corePackBytes } from "../fixtures/pack.ts";
 import { flatGround } from "../fixtures/arena.ts";
@@ -67,11 +71,11 @@ test("the arithmetic of it: half back for taking down, the missing part for mend
   expect([REPAIR_WAIT, ACT_REACH]).toEqual([180 * TICK_RATE, 4]);
 });
 
-artTest("a successful repair plays one hammer cycle", () => {
+artTest("a repair fades the hammer back to idle for its owner and a late watcher", () => {
   const made = builder(), { h, sessions: [ada], structs, act } = made;
   const ref = found(made, ada!, 2, 2);
   h.world.anim = coreAnim();
-  const e = h.ent(ada!), hammer = EMOTE_NUMBER.get("work_hammer")!;
+  const e = h.ent(ada!), hammer = EMOTE_NUMBER.get("work_hammer")!, repair = EMOTE_NUMBER.get("repair")!;
   structs.damage(ref, 100, h.world.tick);
   h.host.build.hurt(ref, h.world.tick - REPAIR_WAIT);
   h.run(1000);
@@ -79,8 +83,28 @@ artTest("a successful repair plays one hammer cycle", () => {
   expect(h.host.emotes.playingOf(e)).toBe(0);
   for (const material of ["wood", "thatch", "fiber"]) h.say(ada!, `give ${material} 10`);
   expect(act(ada!, ref, STRUCT_REPAIR)).toBe(RESULT_OK);
-  expect(h.host.emotes.playingOf(e)).toBe(hammer);
-  h.run((h.world.anim.emotes[hammer]!.frames + 2) * 1000 / TICK_RATE);
+  expect(h.host.emotes.playingOf(e)).toBe(repair);
+  const clips = h.world.anim.emotes;
+  expect(clips[repair]).toBe(clips[hammer]);
+  const observer = h.join("Observer");
+  h.run(400);
+  const sample = new RemoteSample(), word = h.world.ents.emote[e]!;
+  ada!.sampleRemote(sample);
+  expect(sample.ownEmote).toBe(word);
+  observer.sampleRemote(sample);
+  const row = sample.id.subarray(0, sample.count).indexOf(e);
+  expect(row).toBeGreaterThanOrEqual(0);
+  expect(sample.emote[row]).toBe(word);
+  const st = new AnimState(), pose = new Pose(HUMAN_BONES);
+  st.unpackEmote(word);
+  const last = st.emoteStart + clips[repair]!.frames - 1;
+  for (let left = EMOTE_FADE; left >= 0; left--) {
+    pose.rest();
+    expect(emotePose(clips, st, last - left, pose)).toBeCloseTo(left / EMOTE_FADE);
+  }
+  st.emote = hammer;
+  expect(emotePose(clips, st, last + 1, pose)).toBe(1);
+  h.run((clips[repair]!.frames + 2) * 1000 / TICK_RATE);
   expect(h.host.emotes.playingOf(e)).toBe(0);
 });
 

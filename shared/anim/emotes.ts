@@ -10,6 +10,9 @@ type ChainPhase = "enter" | "hold" | "exit";
 export interface EmoteDef {
   readonly id: string;
   readonly name: string;
+  /** An existing packed clip this emote plays under its own timing. */
+  readonly clip?: string;
+  readonly bedTravel?: boolean;
   /** A loop plays until stopped (or for `seconds`); a one-shot plays once, its clip's length. */
   readonly loop: boolean;
   /** "upper": the arms, back and head, over whatever the legs do; "full": the whole body. */
@@ -38,15 +41,15 @@ const dance = (id: string, name: string, tags: string[] = [], extra: Extra = {})
 const pose = (id: string, name: string, tags: string[], extra: Extra = {}): EmoteDef => ({ id, name, loop: true, mask: "full", moving: false, tags, seconds: 0, ...extra });
 const pair = (id: string, name: string, tags: string[], apart: number, partner = id, extra: Extra = {}): EmoteDef => ({ id, name, loop: false, mask: "full", moving: false, tags: ["pair", ...tags], seconds: 0, pair: { with: partner, apart }, ...extra });
 
-const chain = (family: ChainFamily, phase: ChainPhase, id: string, name = ""): EmoteDef => ({
-  ...whole(id, name, name ? ["rest"] : ["internal"]), loop: phase === "hold", chain: { family, phase },
+const chain = (family: ChainFamily, phase: ChainPhase, id: string): EmoteDef => ({
+  ...whole(id, "", ["internal"]), loop: phase === "hold", chain: { family, phase },
 });
 
 const motionLibrary: EmoteDef[] = [
-  chain("sit", "enter", "sit_enter", "Sit down"),
-  chain("sit", "hold", "sit_idle", "Sit quietly"),
-  chain("sit", "hold", "sit_talk", "Sit and talk"),
-  chain("sit", "hold", "sit_write", "Sit and write"),
+  chain("sit", "enter", "sit_enter"),
+  chain("sit", "hold", "sit_idle"),
+  chain("sit", "hold", "sit_talk"),
+  chain("sit", "hold", "sit_write"),
   chain("sit", "exit", "sit_exit"),
   chain("rest", "enter", "rest_enter"), chain("rest", "hold", "rest_sleep"), chain("rest", "exit", "rest_exit"),
   pose("work_hammer", "Hammer", ["work"]), pose("work_mine", "Mine", ["work"]),
@@ -58,6 +61,10 @@ const motionLibrary: EmoteDef[] = [
   whole("spear_throw", "Throw a spear", ["showoff"]),
   chain("edge", "enter", "edge_enter"), chain("edge", "hold", "edge_idle"), chain("edge", "hold", "edge_talk"),
   chain("edge", "hold", "edge_write"), chain("edge", "exit", "edge_exit"),
+  { ...whole("repair", "", ["internal"]), clip: "human/emote/work_hammer" },
+  { ...pose("bed_walk", "", ["internal"]), bedTravel: true, clip: "human/walk" },
+  { ...pose("bed_climb", "", ["internal"]), bedTravel: true },
+  { ...pose("bed_descend", "", ["internal"]), bedTravel: true },
 ];
 
 /** In the order they were added: an emote's number is its place here, from 1. Add only at the end. */
@@ -176,7 +183,7 @@ export function emoteOf(n: number): EmoteDef | null {
 
 /** The emotes' clips are one group, streamed after the first frame (tools/pack/split.ts). */
 export const EMOTE_GROUP = "human/emote";
-export const emoteClipId = (id: string): string => `${EMOTE_GROUP}/${id}`;
+export const emoteClipId = (id: string): string => emoteOf(EMOTE_NUMBER.get(id) ?? 0)?.clip ?? `${EMOTE_GROUP}/${id}`;
 
 /** Ticks to blend an emote in, and a one-shot out. */
 export const EMOTE_FADE = 6;

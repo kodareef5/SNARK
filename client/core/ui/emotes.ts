@@ -66,7 +66,7 @@ export class EmoteMenu implements Screen {
     const tags = EMOTE_PAGES[this.page]!.tags;
     const seen = new Set<string>();
     return EMOTES.filter((e) => {
-      if (seen.has(e.id) || !this.has(EMOTE_NUMBER.get(e.id)!) || !e.tags.some((t) => tags.includes(t))) return false;
+      if (!e.name || seen.has(e.id) || !this.has(EMOTE_NUMBER.get(e.id)!) || !e.tags.some((t) => tags.includes(t))) return false;
       // A pair's two sides are one choice: the side asked for first.
       if (e.pair && e.pair.with !== e.id) seen.add(e.pair.with);
       seen.add(e.id);

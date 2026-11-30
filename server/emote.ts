@@ -85,6 +85,21 @@ export class Emotes {
     return emoteOf(this.playingOf(e))?.chain?.family ?? null;
   }
 
+  rooted(e: number): boolean {
+    const def = emoteOf(this.playingOf(e));
+    return !!(def?.chain || def?.bedTravel);
+  }
+
+  /** Bed travel lasts until the survivor reaches the next foothold. */
+  travel(e: number, n: number, yaw: number, frame = 0): boolean {
+    const def = emoteOf(n), world = this.ctx.world;
+    if (this.playing.has(e) || !def?.bedTravel || !world.anim.emotes[n] || !this.free(e, def)) return false;
+    this.begin(e, n, world.tick - frame, EMOTE_SOLO, -1, yaw);
+    world.ents.yaw[e] = yaw;
+    this.ctx.rootChanged(e);
+    return true;
+  }
+
   /** A named hold is a manual selection. Otherwise draw each available take once. */
   beginChain(e: number, family: ChainFamily, yaw = this.ctx.world.ents.yaw[e]!, hold?: string): boolean {
     const world = this.ctx.world, { enter, holds, exit } = CHAINS[family];
@@ -144,10 +159,11 @@ export class Emotes {
   request(e: number, op: number, n: number, target = -1): number {
     const world = this.ctx.world, ents = world.ents;
     if (op === EMOTE_STOP) {
+      if (this.playingOf(e) === EMOTE_NUMBER.get("bed_descend")) return RESULT_OK;
       if (!this.exitChain(e)) this.stop(e);
       return RESULT_OK;
     }
-    if (this.chainOf(e)) return RESULT_BUSY;
+    if (this.rooted(e)) return RESULT_BUSY;
     const tick = world.tick;
     if ((this.lastAt.get(e) ?? -Infinity) + EMOTE_GAP > tick) return RESULT_BUSY;
     if (op === EMOTE_JOIN) {
@@ -162,11 +178,6 @@ export class Emotes {
     }
     const def = emoteOf(n);
     if (!def || !def.name || !this.ctx.world.anim.emotes[n]) return RESULT_INVALID;
-    if (def.chain) {
-      if (!this.beginChain(e, def.chain.family, ents.yaw[e]!, def.chain.phase === "hold" ? def.id : undefined)) return RESULT_DENIED;
-      this.lastAt.set(e, tick);
-      return RESULT_OK;
-    }
     if (!this.free(e, def)) return RESULT_DENIED;
     this.lastAt.set(e, tick);
     if (!def.pair) {
@@ -176,7 +187,7 @@ export class Emotes {
     // A pair: an answer to an invite begins it; anything else is an invite.
     if (target < 0 || target === e || (ents.flags[target]! & (F_ALIVE | F_PLAYER)) !== (F_ALIVE | F_PLAYER)) return RESULT_INVALID;
     if (this.distance(e, target) > INVITE_RANGE) return RESULT_FAR;
-    if (this.chainOf(target)) return RESULT_DENIED;
+    if (this.rooted(target)) return RESULT_DENIED;
     const asked = this.invites.get(e);
     if (asked && asked.from === target && asked.until > tick && ents.gen[target] === asked.gen) {
       const theirs = emoteOf(asked.n)!;
@@ -195,10 +206,8 @@ export class Emotes {
   /** An engine cue plays one cycle on a free body, for a repair or a teleport. */
   cue(e: number, n: number): boolean {
     const def = emoteOf(n);
-    const clip = this.ctx.world.anim.emotes[n];
-    if (this.playing.has(e) || !def || def.chain || !clip || !this.free(e, def)) return false;
-    const p = this.begin(e, n, this.ctx.world.tick, EMOTE_SOLO, -1, 0);
-    p.end = p.start + clip.frames;
+    if (this.playing.has(e) || !def || def.loop || def.chain || !this.ctx.world.anim.emotes[n] || !this.free(e, def)) return false;
+    this.begin(e, n, this.ctx.world.tick, EMOTE_SOLO, -1, 0);
     return true;
   }
 
@@ -209,7 +218,7 @@ export class Emotes {
     this.playing.delete(e);
     if (this.ctx.world.ents.gen[e] === p.gen) {
       this.ctx.world.ents.emote[e] = 0;
-      if (emoteOf(p.n)?.chain) this.ctx.rootChanged(e);
+      if (emoteOf(p.n)?.chain || emoteOf(p.n)?.bedTravel) this.ctx.rootChanged(e);
     }
     if (p.partner >= 0 && this.playing.get(p.partner)?.partner === e) this.stop(p.partner);
   }

@@ -15,7 +15,7 @@ import { corePack } from "../../tests/fixtures/pack.ts";
 import { filmFrames, label } from "../snap.ts";
 import { Rasterizer } from "./raster.ts";
 
-const W = 368, H = 244;
+const W = 768, H = 512;
 
 async function film(dir: string): Promise<void> {
   const pack = corePack(), floor = .5;
@@ -35,12 +35,12 @@ async function film(dir: string): Promise<void> {
     const { ents } = h.world, e = h.ent(own.session), side = h.ent(watcher.session);
     const bed = h.reg.index.get("core:bed")!;
     const ref = h.world.structs.add(bed, 100, floor + .25, 100, 0, ents.team[e]!, h.reg.maxHp[bed]!);
-    ents.setPosition(e, 100.82, floor, 100);
-    ents.setPosition(side, 102.8, floor, 102.5);
+    ents.setPosition(e, 102.25, floor, 100);
+    ents.setPosition(side, 103.2, floor, 103.0);
     h.world.history.discontinuity(e); h.world.history.discontinuity(side);
-    watcher.controls.yaw = Math.atan2(-2.53, -2.5);
+    watcher.controls.yaw = Math.atan2(-2.7, -3);
     watcher.controls.pitch = -.22;
-    watcher.ui.settings.fov = 46;
+    watcher.ui.settings.fov = 48;
     own.controls.yaw = Math.PI / 2;
     own.controls.pitch = -.31;
     h.run(700, draw);
@@ -53,14 +53,21 @@ async function film(dir: string): Promise<void> {
     own.session.onResult = (_seq, result) => { code = result; };
     const pixels = new Uint8ClampedArray(W * 2 * H * 4);
     const phases = new Set<string>(), r = new RemoteSample();
-    for (let frame = 0; frame < 318; frame++) {
+    const seen = (id: string) => phases.has("0/" + id) && phases.has("1/" + id);
+    let held = 0, leave = -1, sitDone = false, end = -1;
+    for (let frame = 0; frame < 850; frame++) {
       if (frame === 8) own.session.command(CMD_STRUCT, w => { w.u32(ref); w.u8(STRUCT_SIT); });
-      if (frame === 78 || frame === 241) own.key("KeyW", true);
-      if (frame === 82 || frame === 245) own.key("KeyW", false);
-      if (frame === 142) {
-        own.controls.yaw = Math.PI;
+      const n = h.host.emotes.playingOf(e), current = emoteOf(n)?.id;
+      if (current && (/^edge_(idle|talk|write)$/.test(current) || current === "rest_sleep")) {
+        if (++held === 30) { own.key("KeyW", true); leave = frame; }
+      } else held = 0;
+      if (frame === leave + 4 && leave > 0) own.key("KeyW", false);
+      if (!sitDone && seen("edge_exit") && !n) {
+        sitDone = true;
         own.session.command(CMD_STRUCT, w => { w.u32(ref); w.u8(STRUCT_REST); });
       }
+      if (sitDone && seen("rest_exit") && !n && end < 0) end = frame + 15;
+      if (frame === end) break;
       for (let sub = 0; sub < 2; sub++) h.run(1, now => { for (const film of films) film.frame(now); });
       for (let col = 0; col < films.length; col++) {
         const image = films[col]!.shot(), app = apps[col]!;
@@ -76,7 +83,7 @@ async function film(dir: string): Promise<void> {
       await enc.stdin.flush();
     }
     if (code !== RESULT_OK) throw new Error(`Bed interaction returned ${code}`);
-    for (const col of [0, 1]) for (const phase of ["edge_enter", "edge_exit", "rest_enter", "rest_sleep", "rest_exit"]) {
+    for (const col of [0, 1]) for (const phase of ["bed_walk", "edge_enter", "edge_exit", "rest_enter", "rest_sleep", "rest_exit"]) {
       if (!phases.has(`${col}/${phase}`)) throw new Error(`Camera ${col} missed ${phase}`);
     }
     for (const col of [0, 1]) if (!["idle", "talk", "write"].some(take => phases.has(`${col}/edge_${take}`))) throw new Error(`Camera ${col} missed the seated hold`);

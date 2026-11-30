@@ -8,11 +8,13 @@ import { AUTHORED_EMOTES, emoteClips } from "../../shared/anim/emote-clips.ts";
 import { emoteAt, emotePose, mirrorPose } from "../../shared/anim/emote.ts";
 import { CHAINS, EMOTES, EMOTE_NUMBER, LIBRARY_EMOTES, emoteClipId, emoteOf } from "../../shared/anim/emotes.ts";
 import { B_HAND_L, B_HAND_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
-import { AnimState, EMOTE_MIRROR, EMOTE_PARTNER, HumanAnim, humanPose } from "../../shared/anim/pose.ts";
+import { AnimState, EMOTE_LEAD, EMOTE_MIRROR, EMOTE_PARTNER, HumanAnim, humanPose } from "../../shared/anim/pose.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { authoredClips } from "../../shared/anim/authored.ts";
 import { readFileSync } from "node:fs";
 import { parsePack } from "../../shared/pack/pack.ts";
+import { pairing } from "../../shared/sim/blockers.ts";
+import { artTest } from "../fixtures/needs-art.ts";
 
 const clips = new Map(emoteClips().map((c) => [c.id, c]));
 const clipOf = (id: string): Clip => clips.get(emoteClipId(id))!;
@@ -125,8 +127,19 @@ test("the emote word packs and unpacks; a pose with an emote is the same each ti
   expect(s1.pos[B_HAND_L * 3]!).toBeCloseTo(-plain.pos[B_HAND_R * 3]!, 3);
 });
 
+test("a remembered seated take keeps the body solid while it stands up", () => {
+  const st = new AnimState();
+  st.emote = EMOTE_NUMBER.get("hug")!;
+  st.emoteRole = EMOTE_LEAD;
+  const lead = st.packEmote();
+  st.emoteRole = EMOTE_PARTNER;
+  expect(pairing(lead, st.packEmote())).toBe(true);
+  st.emote = CHAINS.edge.exit;
+  expect(pairing(lead, st.packEmote())).toBe(false);
+  expect(pairing(st.packEmote(), st.packEmote())).toBe(false);
+});
 
-test("sitting and sleeping stay low as a take joins its entry and exit", () => {
+artTest("sitting and sleeping stay low as a take joins its entry and exit", () => {
   const url = new URL("../../assets/source/core/humans/human-clips/human-clips.snpk", import.meta.url);
   const clips = new HumanAnim(parsePack(readFileSync(url)).clips).emotes;
   const st = new AnimState(), drawn = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
