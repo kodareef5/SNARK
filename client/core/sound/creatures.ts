@@ -11,6 +11,7 @@ import { CreatureAnim, advanceCreature, idleOf } from "../../../shared/anim/crea
 import { Gait } from "../../../shared/anim/gait.ts";
 import { AnimState, CUE_DEAD, CUE_LAND, CUE_NONE, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, SPEED_STEP, bodySeed } from "../../../shared/anim/pose.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
+import { PITBULL_BODY } from "../../../shared/pitbull.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { youngScale } from "../../../shared/sim/breeding.ts";
 import { MODE_FLYER, MODE_SWIM } from "../../../shared/sim/character.ts";
@@ -215,7 +216,7 @@ export class CreatureSounds {
   private bookOf(kind: number): Book | null {
     const d = this.reg.defs[kind];
     if (d?.type !== "species") return null;
-    const book = new Book(d.id, `species/${d.class}`, this.made[kind] ?? null, this.reg.bodyHeight[kind]!, this.lib, this.res, d.bite ? (this.reg.weapon[kind]?.strikeTick ?? null) : null, this.sheets.find((s) => s.owner === d.id) ?? null, !!d.roar);
+    const book = new Book(d.id, `species/${d.class}`, this.made[kind] ?? null, this.reg.bodyHeight[kind]!, this.lib, this.res, d.bite ? (this.reg.weapon[kind]?.strikeTick ?? null) : null, this.sheets.find((s) => s.owner === d.id) ?? null, !!d.roar || d.id === PITBULL_BODY);
     return book.reach > 0 ? book : null;
   }
 

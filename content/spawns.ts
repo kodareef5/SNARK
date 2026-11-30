@@ -41,6 +41,7 @@ export const SPAWNS: readonly Def[] = [
       // The original group label says 1–3, while its data defines two members.
       { name: "Trike (1-3)", weight: 0.075, group: [trike, trike], chances: [1, 0.6], offsets: [[0, 0], [0, 6.8]] },
       { name: "Stego (1-2)", weight: 0.025, group: [stego, stego], chances: [1, 0.5], offsets: [[0, 6.8], [0, -6.8]] },
+      { name: "Street pit bull", weight: 0.055, group: ["core:pitbull"] },
       { name: "Solitary Rex", weight: 0.018, group: [rex] },
     ],
     limits: [{ species: trike, share: 0.15 }, { species: stego, share: 0.1 }, { species: rex, share: 0.06 }],

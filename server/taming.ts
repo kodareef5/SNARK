@@ -55,7 +55,7 @@ export interface TamingContext {
   openOf(c: Client): EntityRecord | null;
   /** Recomputes what derives from a record: its body's level, name, team and limits. */
   refresh(rec: EntityRecord): void;
-  onTamed?(rec: EntityRecord): void;
+  onTamed?(rec: EntityRecord, owner: EntityRecord): void;
   readonly lists: Lists;
   onNotice?(pid: number, text: string): void;
 }
@@ -104,6 +104,7 @@ export class Taming {
   doses = 0;
   orders = 0;
   meals = 0;
+  companionOrder?: (e: number, rec: EntityRecord, owner: EntityRecord, what: number, target: number) => number | undefined;
   /** Breeding hooks. `onMate` gets ORDER_MATE or ORDER_UNMATE and returns a RESULT code. `bred` fills a Subject's breeding fields. */
   onMate: ((rec: EntityRecord, what: number, by: number) => number) | null = null;
   bred: ((rec: EntityRecord) => typeof NO_BREEDING) | null = null;
@@ -416,7 +417,7 @@ export class Taming {
     this.ctx.buffs.take(rec, this.drugged);
     survival.add(rec, V_TORPOR, -survival.value(rec, V_TORPOR) - 1);
     this.ctx.refresh(rec);
-    this.ctx.onTamed?.(rec);
+    this.ctx.onTamed?.(rec, owner);
     this.meal(rec);
     // The owner's client gets EVENT_TAMED, so it can ask for a name.
     const e = records.entOf.get(rec.pid);
@@ -538,6 +539,8 @@ export class Taming {
         this.ctx.onNotice?.(me.pid, refused);
         return RESULT_DENIED;
       }
+      const companion = this.companionOrder?.(e, rec, me, what, target);
+      if (companion !== undefined) return companion;
       if (what === ORDER_UNSADDLE) {
         // The saddle comes off into its inventory.
         if (rec.saddle === 0) return RESULT_INVALID;

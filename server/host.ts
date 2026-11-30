@@ -16,7 +16,7 @@ import { CreatureContacts } from "./creature-combat.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
 
 import { withContent, type Registry } from "../shared/content/registry.ts";
-import { CHOOSE_ARRIVED, CHOOSE_DIED, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
+import { CHOOSE_ARRIVED, CHOOSE_DIED, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_NAME, CMD_OPEN, CMD_COMPANION, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
 import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
@@ -43,6 +43,10 @@ import { addPick, pullToward } from "./decide/nav-pick.ts";
 import { Reach } from "./decide/nav-reach.ts";
 import { DecideCopy, settingsOf } from "./decide/shared.ts";
 import type { CastSettings } from "../shared/cast/state.ts";
+import { PitbullBond } from "./pitbull-bond.ts";
+import { PitbullTrail } from "./pitbull-trail.ts";
+import { PitbullRescue, recoveringPitbull } from "./pitbull-rescue.ts";
+import { STRUCT_DOG_HOME } from "../shared/world/upkeep.ts";
 import { Taming } from "./taming.ts";
 import { TameLimits } from "./tame-limits.ts";
 import { Riding } from "./riding.ts";
@@ -61,7 +65,7 @@ import { Experience } from "./experience.ts";
 import { Carry } from "./carry.ts";
 import { Corpses } from "./corpses.ts";
 import { CorpseReplication } from "./corpse-motion.ts";
-import { CMD_AIR_SUPPORT, CMD_CLOCK, CMD_CORPSE, IMPACT_BLAST, IMPACT_SHOT, OWN_PEOPLE } from "../shared/net/protocol.ts";
+import { CMD_AIR_SUPPORT, CMD_CLOCK, CMD_CORPSE, IMPACT_BLAST, IMPACT_SHOT, OWN_COMPANION, OWN_PEOPLE } from "../shared/net/protocol.ts";
 import { PeopleStore } from "./people/store.ts";
 import { Creative, NO_GROUPS } from "./creative.ts";
 import { Balls } from "./balls.ts";
@@ -329,6 +333,7 @@ export interface Host {
   /** What lit Tek Generators power (server/tekpower.ts). */
   readonly tekPower: TekPower;
   readonly taming: Taming;
+  readonly pitbull: PitbullBond;
   readonly riding: Riding;
   readonly urban: Urban;
   readonly claims: VehicleClaims;
@@ -619,7 +624,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   world.dayOffset = offsetForHour(world.tick, 9, world.clock);
   if (opts.clips) world.anim = new HumanAnim(opts.clips);
   if (opts.clips && opts.rigs) world.rigs = buildRigs(opts.rigs, opts.clips);
-  world.anims = creatureAnims(reg, (d) => world.rigs.get(d.mesh));
+  world.anims = creatureAnims(reg, (d) => world.rigs.get(d.mesh), world.rigs.get("core:pitbull_pup"));
   let settingsAt: { dirty: boolean; version: number } | null = null;
   let settingsToldAt = -1;
   // A server of a cluster takes its world id there, and the save keeps it: its records are numbered under it for good.
@@ -902,7 +907,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     tellTeam(team, text);
   } });
   tribes.tameMerge = (from, to) => tameLimits.mergeFull(from, to);
-  const taming = new Taming({ world, game, records, items, survival, buffs, rules, lists, tribes, deadlines, creatures, progression, limits: tameLimits, onNotice: notice, openOf: (c) => containers.openOf(c), refresh: (rec) => refreshBody(rec), onTamed: (rec) => {
+  const taming = new Taming({ world, game, records, items, survival, buffs, rules, lists, tribes, deadlines, creatures, progression, limits: tameLimits, onNotice: notice, openOf: (c) => containers.openOf(c), refresh: (rec) => refreshBody(rec), onTamed: (rec, owner) => {
     const e = records.entOf.get(rec.pid);
     spawner?.left(rec);
     // A new tame stays where it woke until ordered otherwise.
@@ -910,6 +915,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       creatures.mind.stay(e, 0xffffffff);
       creatures.claimed(e);
     }
+    pitbull.join(rec, owner);
   } }, (opts.seed ?? 1) + 71);
   // Closing a creature reschedules its meal, because its food may have changed.
   containers.onShut.on((rec) => taming.meal(rec));
@@ -1128,6 +1134,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const on = world.ents.seat[e]! - 1;
     if (on >= 0 && world.ents.seatSlot[e] !== 0 && world.ents.gen[on] === world.ents.seatGen[e] && (world.ents.flags[on]! & F_ALIVE) !== 0) e = on;
     const rec = records.byPid.get(world.ents.pid[e]!);
+    if (rec && rec.kind === pitbull.kind) {
+      const code = pitbull.use(c, e, rec);
+      if (code >= 0) return code;
+    }
     // The use button claims an unclaimed young creature.
     if (rec && breeding.unclaimed(rec)) return breeding.claim(c, rec);
     // Nobody rides, takes or opens what is in someone's arms. A small creature of the session's tribe is picked up.
@@ -1264,7 +1274,29 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const rest = new BedRest(world, emotes, records, (rec, ref, bed) => beds.mayUse(rec, ref, bed));
   if (persistence && !loaded!.fresh) beds.restore(persistence.store.meta("beds"));
   persistence?.sidecar("beds", beds.saved);
-  const build = new Build({ world, game, records, items, tribes, rules, fixtures, bus, motion: (ref) => motion.throw(ref), light: (ref) => stations.toggle(ref), hammer: e => emotes.cue(e, EMOTE_NUMBER.get("repair")!), bed: (c, ref, action, name) => beds.act(c, ref, action, name), spill: (x, y, z, name, owner) => death.spill(x, y, z, name, owner) });
+  const trail = new PitbullTrail(world, creatures.mind, {
+    bark: (dog, threat) => pitbull.bark(dog, threat),
+    keepMoving: (dog, on) => creatures.keepMoving(dog, on),
+  });
+  const rescue = new PitbullRescue({ world, records, game, items, creatures, survival, death, beds, persistence,
+    cooldown: () => rules.num("ArmadoggoDeathCooldown"), dogOf: owner => pitbull.dogOf(owner),
+    walkTo: (e, x, z) => trail.walkTo(e, x, z), stop: e => trail.stop(e), guard: (e, owner) => trail.guard(e, owner),
+  });
+  const pitbull: PitbullBond = new PitbullBond({ world, records, creatures, items, taming, beds, trail, notice,
+    online: pid => sessionOf(pid) !== null,
+    tameAllowed: dog => !rules.on("bDisableDinoTaming") && !lists.kinds("PreventDinoTameClassNames").has(dog.kind),
+    travel: owner => {
+      const e = records.entOf.get(owner.pid);
+      return e !== undefined && world.ents.seat[e] !== 0;
+    },
+  }, rescue);
+  game.own.add({ kind: OWN_COMPANION, unsent: false, version: c => !!pitbull.dogOf(c.pid), write: (w, c) => w.bool(!!pitbull.dogOf(c.pid)) });
+  death.onSurvivorCache = (owner, cache) => rescue.ownerDied(owner, cache);
+  taming.companionOrder = (e, dog, owner, what, target) => pitbull.order(e, dog, owner, what, target);
+  creatures.onSpawn.on((e, rec, why) => {
+    if (rec.kind === pitbull.kind && why === "wild") breeding.newborn(rec, e);
+  });
+  const build = new Build({ world, game, records, items, tribes, rules, fixtures, bus, motion: (ref) => motion.throw(ref), light: (ref) => stations.toggle(ref), hammer: e => emotes.cue(e, EMOTE_NUMBER.get("repair")!), bed: (c, ref, action, name) => action === STRUCT_DOG_HOME ? pitbull.home(c, fixtures.find(ref)) : beds.act(c, ref, action, name), spill: (x, y, z, name, owner) => death.spill(x, y, z, name, owner) });
   build.onPlaced.on((by, ref) => beds.placed(by, ref));
   const devices = new Devices({ world, game, records, fixtures, build, idOf: (pid) => idOfPid(pid), tell: (pid, text) => notice(pid, text), log: say });
   build.devices = devices;
@@ -1480,6 +1512,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // What a carrier held is set down while its body is still there to set it down by, and what dies held is let go.
     impale.release(rec.pid);
     carry.release(rec.pid);
+    if (rec.kind === pitbull.kind && rescue.defeat(rec)) {
+      buffs.died(rec);
+      return;
+    }
     combat.killed(rec, by);
     // A creature may eat of what its kill left it.
     const taker = by !== 0 ? records.byPid.get(by) : undefined;
@@ -1499,6 +1535,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const fedRate = fedDef?.type === "buff" ? (fedDef.health ?? 0) : 0;
   survival.onOut = (rec, out) => {
     bus.after(BODY_OUT, { pid: rec.pid, out });
+    if (out && rec.kind === survivor) rescue.ownerDown(rec);
     if (out) impale.release(rec.pid);
     refreshBody(rec);
     taming.out(rec, out);
@@ -1808,6 +1845,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const survivors = new Set(persistence!.survivors.values());
     let bodiless = 0;
     for (const rec of records.byPid.values()) {
+      if (recoveringPitbull(rec)) continue;
       if (survivors.has(rec.pid)) {
         // A survivor stays out of the world until its owner returns, with its vitals stopped.
         survival.restore(rec, false);
@@ -1845,6 +1883,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     stations.resume();
     taming.resume();
     breeding.resume();
+    rescue.resume();
     eggs.resume();
     sportsBalls.resume();
     // Last, because a buff's change refreshes its body, and that settles what the body carries.
@@ -2659,7 +2698,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }
 
   function refreshBody(rec: EntityRecord): void {
-    if (rec.stored !== 0) return;
+    if (rec.stored !== 0 || recoveringPitbull(rec)) return;
     survival.init(rec);
     const e = records.entOf.get(rec.pid);
     if (e === undefined || reg.defs[rec.kind]?.type !== "species") return;
@@ -2950,6 +2989,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     flight,
     mark(PART.flight),
     courses,
+    rescue,
+    pitbull,
     creatures,
     balls,
     mark(PART.creatures),
@@ -3052,6 +3093,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     stations,
     tekPower,
     taming,
+    pitbull,
     riding,
     urban,
     claims,
@@ -3233,6 +3275,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   game.handle(CMD_PLAN_CANCEL, (c, r) => plans.cancel(c, r));
   game.handle(CMD_STRUCT, (c, r) => build.act(c, r));
   game.handle(CMD_FEED, (c, r) => taming.feed(c, r));
+  game.handle(CMD_COMPANION, (c, r) => {
+    const action = r.u8();
+    return r.overflow ? RESULT_INVALID : pitbull.whistle(c, action);
+  });
   game.handle(CMD_ORDER, (c, r) => taming.order(c, r));
   game.handle(CMD_OPEN, (c, r) => taming.open(c, r));
   game.handle(CMD_NAME, (c, r) => taming.rename(c, r));

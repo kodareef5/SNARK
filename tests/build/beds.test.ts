@@ -11,11 +11,15 @@ import { MF_ROOTED } from "../../shared/sim/character.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import type { StructureDef } from "../../shared/content/defs.ts";
 import { BED_WAIT_TICKS } from "../../server/beds.ts";
+import { DOG_BOND } from "../../server/pitbull-bond.ts";
+import { NO_CLIPS } from "../../shared/anim/clip.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
+import { flatMap } from "../fixtures/map.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import { CHOOSE_DIED, CHOOSE_TRAVEL, CMD_RESPAWN, CMD_STRUCT, RESULT_DENIED, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_OBSTRUCTED, RESULT_OK, RESULT_STALE, RESULT_WAIT, SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
-import { STRUCT_NAME, STRUCT_PICKUP, STRUCT_REST, STRUCT_TRAVEL } from "../../shared/world/upkeep.ts";
+import { STRUCT_DOG_HOME, STRUCT_NAME, STRUCT_PICKUP, STRUCT_REST, STRUCT_TRAVEL } from "../../shared/world/upkeep.ts";
 import { act, bedArt, bedAt, builder, foundation, setDown } from "../fixtures/beds.ts";
 import { Harness } from "../fixtures/net.ts";
 import { artTest } from "../fixtures/needs-art.ts";
@@ -397,4 +401,36 @@ artTest("a survivor rests on the mattress and steps back onto the floor", () => 
   expect(Math.abs(ents.x[e]! - t.x[i]!)).toBeGreaterThan(.75);
   expect(ents.y[e]!).toBeCloseTo(t.y[i]! - reg.halfY[id("bed")]!, 1);
   h.host.shutdown();
+});
+
+test("a bonded dog's home is its owner's permanent bed across a restart", () => {
+  const dir = mkdtempSync(joinPath(tmpdir(), "snark-dog-home-"));
+  const options = { dbPath: joinPath(dir, "world.db"), clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(8)) };
+  const made = builder(["ada", "bob"], 40, 40, options);
+  let { h } = made;
+  try {
+    const { at } = made, [ada, bob] = made.sessions as [ClientSession, ClientSession];
+    const home = bedAt(made, ada, "piece_bed", at.x - 4, at.z + 6);
+    const bag = setDown(made, ada, "piece_sleeping_bag", at.x + 3, at.z + 4).ref;
+    h.say(bob, `tp ${at.x + 100} ${at.z}`);
+    const foreign = bedAt(made, bob, "piece_bed", at.x + 100, at.z + 6);
+    const owner = recOf(h, ada), homePid = bedRec(h, home).pid;
+    const e = h.host.spawnCreature("core:pitbull", at.x + 7, at.z + 3, 1, "admin");
+    const dog = h.host.records.byPid.get(h.world.ents.pid[e]!)!;
+    expect(h.host.taming.give(dog, owner, 1, "forced")).toBe(true);
+    expect(h.host.pitbull.dogOf(owner.pid)).toBe(dog);
+    expect(act(h, ada, home, STRUCT_DOG_HOME)).toBe(RESULT_OK);
+    expect(act(h, ada, bag, STRUCT_DOG_HOME)).toBe(RESULT_DENIED);
+    expect(act(h, ada, foreign, STRUCT_DOG_HOME)).toBe(RESULT_NOT_YOURS);
+    expect(dog.part(DOG_BOND)?.home).toBe(homePid);
+    h.host.shutdown();
+    h = new Harness({}, 1, 30, { dev: true, ...options });
+    const again = h.host.pitbull.dogOf(owner.pid)!;
+    expect(again.pid).toBe(dog.pid);
+    expect(again.part(DOG_BOND)?.home).toBe(homePid);
+    expect(h.host.beds.placeFor(h.host.records.byPid.get(owner.pid)!, homePid)?.ref).toBe(home);
+  } finally {
+    h.host.shutdown();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -318,7 +318,7 @@ export class Corpses {
     const out = handed ? false : rec.out || (ents.mflags[e]! & MF_OUT) !== 0 || (ents.cue[e]! & CUE_OUT) !== 0 || (survivor && ents.stance[e] === STANCE_PRONE);
     const b = this.make(body, rec.kind, max, max, young, size, out, !out && ents.mode[e] === MODE_FLYER, life);
     b.handed = handed;
-    const rig = this.rigOf(rec.kind);
+    const rig = this.rigOf(rec.kind, size);
     if (!handed && impact && impact.victimPid === rec.pid && impact.victimHandle === makeHandle(e, ents.gen[e]!) && rig && rig.ragdoll.bone.length <= CORPSE_BODIES_MAX) {
       b.launch = impact;
       b.motionRevision = 1;
@@ -386,14 +386,14 @@ export class Corpses {
   }
 
   /** The skeleton and ragdoll a body of `kind` lies as: its rig's, or a survivor's (shared/anim/human.ts); null for none. */
-  private rigOf(kind: number): { readonly skel: Skeleton; readonly ragdoll: RagdollDef } | null {
+  private rigOf(kind: number, size: number): { readonly skel: Skeleton; readonly ragdoll: RagdollDef } | null {
     if (kind === this.survivor) return HUMAN_SHAPE;
-    const rig = this.ctx.world.anims[kind]?.rig;
+    const rig = this.ctx.world.anims[kind]?.atSize(size).rig;
     return rig?.ragdoll ? { skel: rig, ragdoll: rig.ragdoll } : null;
   }
 
   private make(rec: EntityRecord, kind: number, max: number, left: number, young: boolean, size: number, out: boolean, air: boolean, life: number): Body {
-    const rig = this.rigOf(kind);
+    const rig = this.rigOf(kind, size);
     const def = this.ctx.world.reg.vehicle[kind];
     const wreck = def?.movement === "rotor" ? createHelicopter(def.spec, rec.x, rec.y, rec.z, yawOf16(rec.yaw), 0) : def?.movement === "boat" ? createBoat(def.spec, rec.x, rec.y, rec.z, yawOf16(rec.yaw), 0)
       : def?.movement === "jet" ? createJet(def.spec, rec.x, rec.y, rec.z, yawOf16(rec.yaw), 0) : null;
@@ -499,7 +499,7 @@ export class Corpses {
   /** Lays a body's ragdoll where it lies. */
   private lay(b: Body): void {
     if (b.wreck) return;
-    const anim = this.ctx.world.anims[b.kind];
+    const anim = this.ctx.world.anims[b.kind]?.atSize(b.size);
     const saved = b.rec.extra.get(CORPSE_MOTION_COMPONENT), checkpoint = saved ? decodeCorpseCheckpoint(saved) : null;
     const human = b.kind === this.survivor;
     // A survivor has no death clip: it goes limp standing, as one knocked down does (shared/anim/human-fall.ts).
@@ -821,7 +821,7 @@ export class Corpses {
       vehiclePoint(b.wreck, [0, this.ctx.world.reg.bodyHeight[b.kind]! / 2, 0], wreckPoint);
       return { x: wreckPoint[0]!, y: wreckPoint[1]!, z: wreckPoint[2]! };
     }
-    const bone = this.rigOf(b.kind)?.ragdoll.bone[0];
+    const bone = this.rigOf(b.kind, b.size)?.ragdoll.bone[0];
     if (!b.pose || !b.fall || bone === undefined) return { x: b.x, y: b.y + this.ctx.world.reg.bodyHeight[b.kind]! * b.size * 0.33, z: b.z };
     const s = detSin(b.yaw);
     const c = detCos(b.yaw);
@@ -843,7 +843,7 @@ export class Corpses {
       const def = reg.vehicle[b.kind]!;
       return Math.min(maxT, rayVehicle(def, b.x, b.y, b.z, b.wreck.yaw, ox, oy, oz, dx, dy, dz, def.spec.height, b.wreck));
     }
-    const rig = this.rigOf(b.kind);
+    const rig = this.rigOf(b.kind, b.size);
     if (!rig || !b.pose || !b.fall) {
       const r = reg.bodyRadius[b.kind]! * b.size;
       const t = rayBox(ox, oy, oz, dx, dy, dz, b.x - r, b.y, b.z - r, b.x + r, b.y + reg.bodyHeight[b.kind]! * b.size, b.z + r);

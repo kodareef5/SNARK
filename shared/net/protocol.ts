@@ -598,6 +598,8 @@ export const TALK_LINE_BYTES = 240, TALK_LABEL_BYTES = 96;
 export const CMD_BUILD_PREVIEW = command();
 /** Optional sports aim target handle, zero clears it. */
 export const CMD_SPORT_AIM = command();
+/** Personal dog whistle. It carries a DOG_ action byte. */
+export const CMD_COMPANION = command();
 /** Chunks from its own within which a client says what it kept: the server's structRadius and the one more it lets go at. */
 export const HAVE_REACH = 4;
 export const SPOT_TICKS = 1800;
@@ -828,6 +830,8 @@ export const OWN_WEIGHT = ownKind();
 export const OWN_PANEL = ownKind();
 /** The open mount's magazine, state and settings, at most four times a second while its panel is open. */
 export const OWN_MOUNT = ownKind();
+/** Whether this survivor has a bonded pit bull, one bit. */
+export const OWN_COMPANION = ownKind();
 
 export const MARKER_DEATH = 1;
 

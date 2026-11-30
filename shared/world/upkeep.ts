@@ -30,6 +30,7 @@ export const STRUCT_DEVICE = 13;
 export const STRUCT_REST = 14;
 /** Sit facing out from the nearest edge of the bed. */
 export const STRUCT_SIT = 15;
+export const STRUCT_DOG_HOME = 16;
 /** Bytes of STRUCT_DEVICE's string. */
 export const DEVICE_TEXT_BYTES = 72;
 /** The PIN value that means none. */

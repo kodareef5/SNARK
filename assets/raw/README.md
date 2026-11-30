@@ -54,6 +54,13 @@ JS
 (cd "$scratch/plain" && sha256sum --quiet -c "$pack/SHA256SUMS")
 ```
 
+## NewDLC
+
+The Miami pit bull uses the mesh and canine armature in NewDLC’s CC0
+[3d wolf](https://opengameart.org/content/3d-wolf). The small original Blender
+archive stays in Git under `newdlc/wolf/` so both dog bodies rebuild offline.
+Its SHA-256 is `6bd5e25ce8d9f9661f74199a755e7827927545973fa4081eecb4598a9d5e49dc`.
+
 ## Quaternius
 
 Downloaded on 2026-11-13 from the free "Standard" edition on itch.io. Each

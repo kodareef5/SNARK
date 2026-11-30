@@ -22,7 +22,7 @@ import { ROLE_FOUNDATION, ROLE_PILLAR, enemyGap, enemyGapFound, floorTop, freePo
 import { Collapse } from "../shared/world/collapse.ts";
 import { Found, GONE_FELL, GONE_TAKEN, moveRowTimers, toldHealth, type PartTable } from "../shared/world/structures.ts";
 import { Support } from "../shared/world/support.ts";
-import { ACT_REACH, DEVICE_TEXT_BYTES, NO_PIN, PIN_TRIES, PIN_WAIT_TICKS, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_REST, STRUCT_SIT, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_SEARCH, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf } from "../shared/world/upkeep.ts";
+import { ACT_REACH, DEVICE_TEXT_BYTES, NO_PIN, PIN_TRIES, PIN_WAIT_TICKS, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_REST, STRUCT_SIT, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_SEARCH, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf, STRUCT_DOG_HOME } from "../shared/world/upkeep.ts";
 import { TekPhaseWalls } from "./tek-phase-walls.ts";
 import { TekDoors } from "./tek-doors.ts";
 import type { Fixtures } from "./fixtures.ts";
@@ -95,7 +95,7 @@ const BUILD_PLACED = event("build.placed");
 const STRUCTURE_ACT = event("structure.act");
 const STRUCTURE_GONE = event("structure.gone");
 /** What is done to a piece, as a module is told it, by STRUCT_ action. And why one is gone, by GONE_ cause. */
-const ACT_WORDS: readonly string[] = ["pickup", "demolish", "repair", "lock", "unlock", "pin", "use", "light", "name", "travel", "tekDoor", "tekSolid", "search", "device", "rest", "sit"];
+const ACT_WORDS: readonly string[] = ["pickup", "demolish", "repair", "lock", "unlock", "pin", "use", "light", "name", "travel", "tekDoor", "tekSolid", "search", "device", "rest", "sit", "dogHome"];
 const GONE_WORDS: readonly string[] = ["taken", "destroyed", "fell"];
 
 /** A survivor who picked up or demolished a piece is owed what stood on it. `action` says which. `cache` takes what does not fit. */
@@ -781,7 +781,7 @@ export class Build {
       if (!mine || !this.devices) return mine ? RESULT_INVALID : RESULT_NOT_YOURS;
       return this.inSight(e, ref, x, y, z) ? this.devices.rename(ref, name) : RESULT_FAR;
     }
-    if (action === STRUCT_NAME || action === STRUCT_TRAVEL || action === STRUCT_REST || action === STRUCT_SIT) {
+    if (action === STRUCT_NAME || action === STRUCT_TRAVEL || action === STRUCT_REST || action === STRUCT_SIT || action === STRUCT_DOG_HOME) {
       if (reg.isBed[kind] !== 1) return RESULT_INVALID;
       if (!mine) return RESULT_NOT_YOURS;
       return this.inSight(e, ref, x, y, z) ? this.ctx.bed(c, ref, action, name) : RESULT_FAR;

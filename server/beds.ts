@@ -126,6 +126,14 @@ export class Beds {
     return !this.def(t.kind[ref & 0xffff]!).once || owner === undefined || owner === rec.pid;
   }
 
+  /** The same bed still stands and belongs to this survivor or their tribe. */
+  placeFor(owner: EntityRecord, pid: number): Place | null {
+    const bed = this.ctx.records.byPid.get(pid);
+    if (!bed || bed.at < 0 || this.ctx.fixtures.find(bed.at) !== bed || !this.mayUse(owner, bed.at, bed)) return null;
+    const place = this.placeOf(bed.at, bed);
+    return place && !this.def(place.kind).once ? place : null;
+  }
+
   /**
    * Where `rec` may rise. After a death or an arrival: the map's spawn points, then its beds. Travelling: its beds, the one it
    * left first and ready for it (to go back is to stay); the spawn points only if no bed is left. At most MAX_PLACES.

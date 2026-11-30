@@ -15,6 +15,7 @@
 
 import type { CreatureCombatFacet, SpeciesDef } from "../content/defs.ts";
 import type { Registry } from "../content/registry.ts";
+import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../pitbull.ts";
 import { TICK_RATE } from "../coords.ts";
 import { PI, TAU, detCos, detSin } from "../math/scalar.ts";
 import { quatAxis, quatMul, quatNlerp, quatRotate, quatUnrotate } from "../math/quat.ts";
@@ -74,9 +75,16 @@ const v = new Float64Array(3);
 /** What one species plays on its rig: the clip of each name in RIG_CLIPS, its idles, and its gaits at its speeds. */
 export class CreatureAnim {
   readonly rig: Rig;
+  puppy: CreatureAnim | null = null;
+
+  atSize(size: number): CreatureAnim {
+    return pitbullForm<CreatureAnim>(this, this.puppy, size);
+  }
+
   /** Metres a second from which it runs. */
   readonly runAt: number;
   readonly idle: Clip | null;
+  readonly sit: Clip | null;
   readonly walk: Clip | null;
   readonly run: Clip | null;
   readonly attack: Clip | null;
@@ -181,6 +189,8 @@ export class CreatureAnim {
     this.runAt = runAt;
     const named = (name: RigClip): Clip | null => rig.clips.get(name) ?? null;
     this.idle = named("idle");
+    const canine = rig.id === PITBULL_BODY || rig.id === PITBULL_PUP;
+    this.sit = canine ? rig.clips.get("sit") ?? null : null;
     this.walk = named("walk");
     this.run = named("run");
     this.attack = named("attack");
@@ -197,14 +207,15 @@ export class CreatureAnim {
     this.flinch = named("flinch");
     this.torporIn = named("torpor_in");
     this.torporIdle = named("torpor_idle");
-    this.torporEat = named("torpor_eat");
+    this.torporEat = canine ? rig.clips.get("fetch") ?? null : named("torpor_eat");
     this.torporOut = named("torpor_out");
     this.death = named("death");
     this.held = named("held");
     this.carried = named("carried");
     const idles = [...rig.clips.keys()].filter((n) => /^idle_\w+$/.test(n)).sort().map((n) => rig.clips.get(n)!);
     this.call = named("call");
-    if (this.call) idles.push(this.call);
+    const idleAction = canine ? rig.clips.get("sniff") : this.call;
+    if (idleAction) idles.push(idleAction);
     this.idles = this.idle ? idles : [];
     const longest = Math.max(0, ...this.idles.map((c) => c.frames - 1 + FADE));
     this.slot = this.idle ? this.idle.frames * Math.max(1, Math.ceil(longest / this.idle.frames)) : 1;
@@ -486,6 +497,7 @@ function movesFeet(a: CreatureAnim, clip: Clip | null | undefined, bones: Uint8A
 /** Contact domain of this exact pose, captured only when its skeleton is sampled. */
 export function creatureFootfallDomain(a: CreatureAnim, st: AnimState, tick: number): number {
   if (!st.grounded || st.mode === MODE_SWIM || st.mode === MODE_FLYER || st.out || st.dead || st.held) return FOOTFALL_NONE;
+  if (a.sit && st.rivalry && st.speed === 0) return FOOTFALL_NONE;
   const act = st.action & 7, s = since(tick, st.actionStart), c = a.combat;
   // Legacy strike intentionally uses its original unsigned elapsed tick, including just-before-start snapshots.
   const strikeAge = (((Math.floor(tick) & 255) - st.actionStart) & 255) + (tick - Math.floor(tick));
@@ -781,6 +793,7 @@ function steady(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: G
     single[0] = a.swimGait!;
     playGaits(single, a.rig.w, gait ? gait.phase : tickPhase(t, speed, stride), false, out, a.rig.b, a.rig.c);
   } else if (!st.grounded && a.fall) sampleClip(a.fall, t, out);
+  else if (a.sit && st.rivalry && !lying && st.grounded && st.speed === 0) sampleClip(a.sit, t, out);
   else onFoot(a, st, t, out, gait, distanceScale);
 }
 
@@ -1100,10 +1113,12 @@ export function speciesAnim(reg: Registry, i: number, rig: Rig): CreatureAnim {
 }
 
 /** What each species of `reg` drawn on a rig of its own plays, by content index. `rigOf` finds a species' rig. */
-export function creatureAnims(reg: Registry, rigOf: (d: SpeciesDef) => Rig | null | undefined): (CreatureAnim | null)[] {
+export function creatureAnims(reg: Registry, rigOf: (d: SpeciesDef) => Rig | null | undefined, puppy?: Rig): (CreatureAnim | null)[] {
   return reg.defs.map((d, i) => {
     if (d?.type !== "species" || d.skeleton === undefined || d.skeleton === HUMAN.id) return null;
     const rig = rigOf(d);
-    return rig ? speciesAnim(reg, i, rig) : null;
+    const adult = rig ? speciesAnim(reg, i, rig) : null;
+    if (adult && d.id === PITBULL_BODY && puppy) adult.puppy = speciesAnim(reg, i, puppy);
+    return adult;
   });
 }
