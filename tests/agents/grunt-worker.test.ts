@@ -126,3 +126,11 @@ test("with no model the worker builds tools, a bed, a campfire, a forge and a sm
   // The forge was lit once and the ingots came from it.
   expect(h.rt.tasks.filter((t) => t.skill === "light" && t.status === "done")).toHaveLength(1);
 });
+
+test("a side craft does not use items the running build needs", async () => {
+  const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_pick: 1, stone_hatchet: 1, stone: 125, flint: 5, hide: 65, fiber: 60, thatch: 30 } }, things: [{ type: "tree", x: 6, z: -6 }, { type: "storage_box", x: -4, z: 0 }] }, { independent: true });
+  set(h, { kind: "built", what: "forge" });
+  h.run(120_000, () => goalReports(h, "met").length > 0);
+  expect(goalReports(h, "met")[0]?.text).toBe("done: build forge");
+  expect(h.rt.tasks.filter((t) => t.skill === "build" && t.status === "blocked")).toHaveLength(0);
+});

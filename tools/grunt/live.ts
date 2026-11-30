@@ -25,7 +25,7 @@ const seconds = Number(opt("--seconds", "180")), model = opt("--model", "openrou
 if (!instruction) throw new Error("usage: bun tools/grunt/live.ts --url ws://… --name Scout [--seconds 180] \"instruction\"");
 
 const root = join(import.meta.dir, "../..");
-const tools = ["game_connect", "game_look", "game_skills", "game_do", "game_tasks", "game_stop", "game_say", "game_goal", "game_blueprints", "game_agenda"];
+const tools = ["game_connect", "game_look", "game_do", "game_say", "game_goal", "game_recall", "game_blueprints"];
 const pi = spawn("pi", ["--mode", "rpc", "--no-session", "-ne", "-ns", "-e", root, "--tools", tools.join(","), "--model", model, "--thinking", "low"], { stdio: ["pipe", "pipe", "pipe"] });
 pi.stdin.on("error", () => {});
 const send = (m: object) => pi.stdin.write(JSON.stringify(m) + "\n");

@@ -1,36 +1,25 @@
-// The brief: before every model call, the situation as it is now, and the knowledge that matters for it. Cards are
-// small pieces of guidance, facts and options, each with a test for when it is relevant; the brief takes the most
-// relevant that fit a budget and writes them from live facts (real ids, numbers, the exact calls to make). It goes at
-// the end of the request and is never kept in the transcript, so the cached prefix stays as it was.
+// The brief: a short text added to a message that wakes the model. It states the situation now.
+//
+// - A card is one piece of the brief with a relevance test. The brief takes the most relevant cards within a size budget.
+// - Cards use live facts: real ids, counts and the exact tool calls.
+// - The frame cards (self, doing, work) are only sent together with another card.
 
-import type { Agenda } from "./agenda.ts";
 import { compass } from "./belief.ts";
 import { MELEE } from "./know.ts";
 import type { Report, Runtime, Task } from "./runtime.ts";
 import { SKILLS } from "./skills.ts";
 
-export interface Goal {
-  id: string;
-  text: string;
-  status: "active" | "done" | "dropped";
-  note?: string;
-  at: number;
-}
-
 export interface Situation {
-  /** The character's own agenda, if it has one. */
-  agenda?: Agenda;
   rt: Runtime;
-  goals: Goal[];
   /** The last tool call that failed, and why. */
   lastError?: { tool: string; args: unknown; message: string };
-  /** When the character last said anything (game clock), to tell unanswered lines from answered ones. */
+  /** Game time of the survivor's last chat line. Lines addressed to it after that are unanswered. */
   lastSaid: number;
 }
 
 export interface Card {
   id: string;
-  /** 0 (not now) to 1 (must be in the brief). */
+  /** 0 (leave out) to 1 (must be in the brief). */
   relevance(s: Situation): number;
   text(s: Situation): string;
 }
@@ -53,43 +42,12 @@ function recurring(s: Situation): { id: string; type?: string; task?: Task } | n
   for (const [id, n] of runs) if (n >= 2 && alive(id)) return { id, type: b.things.get(id)?.type ?? b.dangers.get(id)?.type };
   return null;
 }
-const activeGoals = (s: Situation) => s.goals.filter((g) => g.status === "active");
-
-/** Thatch and wood a tree gives, and fiber a bush, from the character's own harvests where it has any. */
-function yields(s: Situation): { tree: Record<string, number>; bush: Record<string, number> } {
-  const out = { tree: { wood: 150, thatch: 50 } as Record<string, number>, bush: { fiber: 48 } as Record<string, number> };
-  for (const t of s.rt.tasks) {
-    if (t.skill !== "harvest" || !t.progress.targets) continue;
-    const kind = String(t.args.kind ?? "tree") as "tree" | "bush";
-    if (!(kind in out)) continue;
-    const g = (t.progress.gained ?? {}) as Record<string, number>;
-    const n = Number(t.progress.targets);
-    for (const [k, v] of Object.entries(g)) out[kind][k] = Math.round(v / n);
-  }
-  return out;
-}
-
 export const CARDS: Card[] = [
-  {
-    // The character's own to-dos (not the standing chores, which come by themselves when it is idle).
-    id: "agenda",
-    relevance: (s) => (s.agenda?.todos.some((t) => t.status === "open" && t.from !== "standing") ? 0.5 : 0),
-    text: (s) => `Your agenda (game_agenda): ${s.agenda!.todos.filter((t) => t.status === "open" && t.from !== "standing").sort((a, b) => a.priority - b.priority).slice(0, 5).map((t) => `${t.id} (${t.priority}): ${t.text}`).join("; ")}.`,
-  },
   {
     // Working with a tribe: the jobs others have taken, so this one takes another.
     id: "tribe",
     relevance: (s) => (s.rt.claims().length ? 0.7 : 0),
     text: (s) => `Taken in the tribe's chat (leave these to them, or join to help): ${s.rt.claims().map((c) => `${c.by}: "${c.job}" (${Math.round((s.rt.belief.now - c.t) / 1000)} s ago)`).join("; ")}.`,
-  },
-  {
-    id: "goal",
-    relevance: (s) => (s.goals.length ? 1 : 0),
-    text: (s) => {
-      const a = activeGoals(s);
-      const lines = a.length ? a.map((g) => `- ${g.id}: "${g.text}"${g.note ? ` (${g.note})` : ""}`) : ["- none active; the last was done or dropped"];
-      return `Goal${a.length > 1 ? "s" : ""} (from your instructions; mark one met or dropped with game_goal):\n${lines.join("\n")}`;
-    },
   },
   {
     id: "self",
@@ -110,6 +68,24 @@ export const CARDS: Card[] = [
       const aside = s.rt.waiting.map((t) => `${t.skill} ${t.id}`);
       const blocked = s.rt.tasks.filter((t) => t.status === "blocked").slice(-2).map((t) => `${t.skill} ${t.id} (${t.result?.summary ?? ""})`);
       return `Doing: ${doing}.${aside.length ? ` Put aside, coming back by itself: ${aside.join(", ")}.` : ""}${blocked.length ? ` Blocked: ${blocked.join("; ")}.` : ""}`;
+    },
+  },
+  {
+    id: "work",
+    relevance: (s) => (s.rt.worker?.list.length ? 1 : 0),
+    text: (s) => {
+      const st = s.rt.worker!.status(s.rt) as { goals: { id: string; want: string; from: string; now_on?: string; stuck?: string; waiting_s?: number }[] };
+      const lines = st.goals.slice(0, 5).map((g) => `- ${g.id} (${g.from}): ${g.want}${g.now_on && g.now_on !== g.want ? `, now on: ${g.now_on}` : ""}${g.stuck ? `. STUCK: ${g.stuck}` : ""}${g.waiting_s ? `. waiting ${g.waiting_s} s` : ""}`);
+      return `Goals, first runs first:\n${lines.join("\n")}`;
+    },
+  },
+  {
+    // A Director goal is stuck: the model should change it, unblock it or drop it.
+    id: "stuck",
+    relevance: (s) => (s.rt.worker?.list.some((c) => c.from === "director" && c.stuck) ? 0.95 : 0),
+    text: (s) => {
+      const c = s.rt.worker!.list.find((x) => x.from === "director" && x.stuck)!;
+      return `Your goal ${c.id} is stuck: ${c.stuck!.why}. Options: push a goal that removes the block, set a different goal, or game_goal {"drop": "${c.id}"}.`;
     },
   },
   {
@@ -143,20 +119,6 @@ export const CARDS: Card[] = [
     },
   },
   {
-    id: "materials",
-    relevance: (s) => (blockedBy(s, "materials").length ? 0.95 : 0),
-    text: (s) => {
-      const t = blockedBy(s, "materials").at(-1)!;
-      const bill = (t.result?.data?.bill ?? {}) as Record<string, number>;
-      const b = s.rt.belief, y = yields(s);
-      const need = (item: string) => Math.max(0, (bill[item] ?? 0) - b.count(item));
-      const trees = Math.max(Math.ceil(need("wood") / (y.tree.wood ?? 30)), Math.ceil(need("thatch") / (y.tree.thatch ?? 10)));
-      const bushes = Math.ceil(need("fiber") / (y.bush.fiber ?? 12));
-      const seen = { tree: b.find((x) => x.type === "tree").length, bush: b.find((x) => x.type === "bush").length };
-      return `To build: 1. game_do gather {"items": ${JSON.stringify(bill)}} (one task for the whole list: about ${trees} trees and ${bushes} bushes; you know of ${seen.tree} trees and ${seen.bush} bushes), 2. when it is done, game_do {"resume": "${t.id}"}.${seen.tree < trees || seen.bush < bushes ? " You know of too few: explore or walk somewhere new to find more first." : ""}`;
-    },
-  },
-  {
     id: "unanswered",
     relevance: (s) => (recent(s, 120000, "addressed").some((r) => r.t > s.lastSaid) ? 1 : 0),
     text: (s) => {
@@ -171,11 +133,6 @@ export const CARDS: Card[] = [
     text: (s) => `Your persona: ${s.rt.idler.persona.name}, ${s.rt.idler.persona.about}. Your idle moves on its own; speak in chat as this one would, and use game_do emote or perform to answer someone in kind.`,
   },
   {
-    id: "idle",
-    relevance: (s) => (s.rt.belief.self?.alive && !s.rt.current && !s.rt.waiting.length && activeGoals(s).length ? 0.8 : 0),
-    text: (s) => `You are idle and a goal is not marked met. If it is met, report it as asked and mark it with game_goal; if not, start the next step now.`,
-  },
-  {
     id: "tool-error",
     relevance: (s) => (s.lastError ? 0.9 : 0),
     text: (s) => {
@@ -185,15 +142,10 @@ export const CARDS: Card[] = [
       return `Your last ${e.tool} failed: ${e.message}.${params}`;
     },
   },
-  {
-    id: "heavy",
-    relevance: (s) => (s.rt.belief.weightFraction() > 0.85 ? 0.6 : 0),
-    text: () => "You carry nearly your limit: past it you slow to a crawl. Craft materials into what you need, or put things in a box.",
-  },
 ];
 
-/** Cards that set the scene for the others, and say little on their own: game_look already shows the same. */
-export const FRAME = new Set(["goal", "self", "doing"]);
+/** Frame cards. They repeat what game_look shows, so they are sent only with another card. */
+export const FRAME = new Set(["self", "doing", "work"]);
 
 /** The brief for this moment: the most relevant cards, in the library's order, within a budget of characters. Empty
  * when no card but the frame applies: a brief that only repeats game_look is cost and no help (measured). */

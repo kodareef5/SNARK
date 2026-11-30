@@ -7,6 +7,8 @@ export type NotifyType = "info" | "warning" | "error";
 
 export interface PiUi {
   notify(message: string, type?: NotifyType): void;
+  /** Lines shown above the editor under a key. Undefined clears them. Absent in some run modes. */
+  setWidget?(key: string, content: string[] | undefined): void;
 }
 
 export interface PiCommandContext {
@@ -50,7 +52,7 @@ export interface PiExtensionAPI {
   setActiveTools(names: string[]): void;
   on(event: "session_shutdown", handler: () => void | Promise<void>): unknown;
   on(event: "agent_start" | "agent_end", handler: () => void | Promise<void>): unknown;
-  on(event: "before_agent_start", handler: (event: { messageType?: "user" | "custom"; prompt?: string; systemPromptOptions: { customPrompt?: string; sections?: Record<string, string> } }) => void | Promise<void>): unknown;
+  on(event: "before_agent_start", handler: (event: { messageType?: "user" | "custom"; prompt?: string; systemPromptOptions: { customPrompt?: string; sections?: Record<string, string> } }, ctx?: { ui?: PiUi }) => void | Promise<void>): unknown;
   /** Before each model call: the conversation as it will be sent, for this request only. */
   on(event: "context", handler: (event: { messages: unknown[] }) => { messages?: unknown[] } | void): unknown;
   on(event: "tool_result", handler: (event: { toolName: string; input: Record<string, unknown>; content: { type: string; text?: string }[]; isError: boolean }) => void): unknown;

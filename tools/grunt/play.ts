@@ -188,9 +188,9 @@ if (import.meta.main) {
   }, TICK_MS);
 
   // Tools this version of grunt registers: an older one (an arm of a comparison) may lack game_goal, which Pi ignores.
-  const tools = ["game_connect", "game_look", "game_skills", "game_do", "game_tasks", "game_stop", "game_say", "game_goal", "game_blueprints", "game_agenda"];
-  // Each run its own agenda, so runs never remember each other.
-  const state = mkdtempSync(join(tmpdir(), "grunt-agenda-"));
+  const tools = ["game_connect", "game_look", "game_do", "game_say", "game_goal", "game_recall", "game_blueprints"];
+  // Each run gets an empty state folder, so runs do not share goals or memory.
+  const state = mkdtempSync(join(tmpdir(), "grunt-state-"));
   const pi = spawn("pi", ["--mode", "rpc", "--no-session", "-ne", "-ns", "-e", root, "--tools", tools.join(","), "--model", model, "--thinking", thinking], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, GRUNT_STATE: state, ...(sc.persona ? { GRUNT_PERSONA: sc.persona } : {}) } });
   pi.stderr.on("data", (d) => show && process.stderr.write(d));
   pi.stdin.on("error", () => {});

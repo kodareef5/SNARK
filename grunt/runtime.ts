@@ -37,14 +37,12 @@ export interface Task {
   result?: SkillResult;
   /** Who started it: "director" (an errand), "arbiter" (a reflex), "worker" (a goal step) or "idle". */
   by: "director" | "arbiter" | "idle" | "worker";
-  /** A job claimed in the tribe's chat for this task ("on it: ..."), released when it ends ("done: ..."). */
-  claim?: string;
   started: number;
   ended?: number;
 }
 
 export interface Report {
-  kind: "task" | "danger" | "clear" | "addressed" | "overheard" | "need" | "critical" | "note" | "connection" | "goal";
+  kind: "task" | "danger" | "clear" | "addressed" | "overheard" | "need" | "critical" | "note" | "connection" | "goal" | "review";
   text: string;
   data?: Record<string, unknown>;
   t: number;
@@ -325,8 +323,6 @@ export class Runtime {
     if (task.by === "worker") this.worker?.closed(this, task);
     // A task the Director replaced or cancelled itself is no news to it: a note, not a report that wakes it.
     const known = status === "cancelled" && (result.summary === "cancelled" || result.summary.startsWith("replaced by"));
-    // A job the tribe was told this one had: told it is done, or stuck and why, so another can take it.
-    if (task.claim) this.start("say", { text: status === "done" ? `done: ${task.claim}` : `stuck: ${task.claim} — ${result.summary.slice(0, 120)}`, channel: "group" }, "director");
     // A reflex over with nothing put aside to come back: what next is the Director's, and it is told so.
     const reflex = task.by === "arbiter" && this.skills[task.skill]!.body && !this.swapping && !this.active;
     // With a worker, a finished reflex needs no Director: the worker starts the next step.
@@ -526,9 +522,9 @@ export class Runtime {
           : v ? `${id ?? "?"}, ${s.detail.owner ? "an owner, " : ""}heard ${Math.round(v.distance)} m ${compass(wrap((this.belief.self?.yaw ?? 0) + v.bearing))}, not in sight`
           : s.detail.owner ? "an owner, not in sight" : "not in sight";
         const how = v ? ` said aloud${v.confidence < 0.7 ? " (the transcription is unsure)" : ""}` : s.detail.channel === "group" ? " in the tribe's chat" : s.detail.channel === "global" ? " in global chat" : "";
-        // The tribe's chat: answer there, and take a job by claiming it (what others have taken, said).
+        // In tribe chat: say which channel to answer on, and which goals mates have taken.
         const taken = this.claims();
-        const tribe = s.detail.channel === "group" ? ` (reply on channel "group" when needed; take a job with game_do's claim${taken.length ? `; taken already: ${taken.map((c) => `${c.by} has "${c.job}"`).join(", ")}` : ""})` : "";
+        const tribe = s.detail.channel === "group" ? ` (reply on channel "group"${taken.length ? `; taken: ${taken.map((c) => `${c.by} has "${c.job}"`).join(", ")}` : ""})` : "";
         this.report({ kind: "addressed", text: `${s.detail.from} (${where})${how}: "${s.detail.text}"${tribe}`, data: { ...s.detail, ...(who ? { id: who.id } : id ? { id } : {}) } });
       }
       else if (s.kind === "overheard") {
@@ -627,10 +623,10 @@ export class Runtime {
   }
 
   /** The character as the Director should know it: one compact view. */
-  // --- The tribe: "first who can, does" -----------------------------------------------------------------------
+  // --- Tribe goals ----------------------------------------------------------------------------------------------
 
-  /** Jobs taken in the tribe's chat by others, still open: "on it: X" and no "done: X" or "stuck: X" from the same one
-   * since, within the last fifteen minutes. */
+  /** Goals tribe mates took in tribe chat and have not finished: an "on it: X" in the last 15 minutes with no
+   * "done: X" or "stuck: X" from the same mate after it. */
   claims(): { job: string; by: string; t: number }[] {
     const open = new Map<string, { job: string; by: string; t: number }>();
     for (const l of this.belief.chat) {
@@ -642,15 +638,6 @@ export class Runtime {
       else if (open.get(job)?.by === l.from) open.delete(job);
     }
     return [...open.values()];
-  }
-
-  /** Whether another has the job; if not, it is this one's, said in the tribe's chat. */
-  claim(task: Task, job: string): { by: string; ago: number } | null {
-    const taken = this.claims().find((c) => c.job.toLowerCase() === job.toLowerCase());
-    if (taken) return { by: taken.by, ago: Math.round((this.belief.now - taken.t) / 1000) };
-    task.claim = job;
-    this.start("say", { text: `on it: ${job}`, channel: "group" }, "director");
-    return null;
   }
 
   /** How a fight with a creature of this kind would go, as the character knows: its own fights first, else lore. */

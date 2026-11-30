@@ -6,7 +6,9 @@ import type { NotifyType, PiCommand, PiExtensionAPI, PiTool } from "../../grunt/
 import { GRUNT_VERSION } from "../../grunt/protocol.ts";
 import { SKILLS } from "../../grunt/skills.ts";
 import { NavMap, WALK } from "../../grunt/nav.ts";
-import { Agenda } from "../../grunt/agenda.ts";
+import { parseWant } from "../../grunt/goals.ts";
+import { shouldWake } from "../../grunt/extension.ts";
+import type { Report, Runtime } from "../../grunt/runtime.ts";
 import { BLUEPRINTS } from "../../grunt/blueprints.ts";
 import { compile } from "../../grunt/layout.ts";
 
@@ -58,11 +60,10 @@ test("grunt registers /grunt, which answers status, protocol and an unknown subc
 
 test("the Director's tools are the game_ ones, with plain JSON Schema parameters, and refuse to act unconnected", async () => {
   const { tools } = load();
-  expect([...tools.keys()]).toEqual(["game_connect", "game_look", "game_skills", "game_do", "game_tasks", "game_stop", "game_say", "game_blueprints", "game_agenda", "game_goal"]);
+  expect([...tools.keys()]).toEqual(["game_connect", "game_look", "game_do", "game_say", "game_blueprints", "game_goal", "game_recall"]);
   for (const t of tools.values()) expect(t.parameters).toMatchObject({ type: "object", additionalProperties: false });
   expect((tools.get("game_do")!.parameters.properties as { skill: { enum: string[] } }).skill.enum).toEqual(Object.keys(SKILLS));
-  const skills = JSON.parse((await tools.get("game_skills")!.execute("1", {}, undefined, undefined, {})).content[0]!.text).skills;
-  expect(skills.map((s: { skill: string }) => s.skill)).toContain("harvest");
+  expect(tools.get("game_do")!.description).toContain("harvest(");
   expect(tools.get("game_look")!.execute("2", {}, undefined, undefined, {})).rejects.toThrow("not connected");
 });
 
@@ -103,33 +104,30 @@ test("a layout's mistakes are told plainly", () => {
   expect(compile({ rooms: [{ at: [0, 0], size: [2, 2] }], stairs: [{ at: [0, 0], up: "n" }] }).problems).toEqual(["stairs at 0,0 storey 0 lead up to no room"]);
 });
 
-test("the agenda: standing chores, own to-dos by priority, chores due again in their time, notes recalled, kept as JSON", () => {
-  const a = new Agenda();
-  a.standing(0);
-  a.standing(0);
-  expect(a.todos.filter((t) => t.from === "standing").length).toBe(4);
-  const fix = a.add("fix the gate", { priority: 1, now: 10 });
-  expect(a.due(1000).map((t) => t.id)[0]).toBe(fix.id);
-  a.done(fix.id, 2000);
-  const loadout = a.todos.find((t) => t.key === "loadout")!;
-  a.done(loadout.id, 2000);
-  expect(a.due(3000).some((t) => t.id === loadout.id || t.id === fix.id)).toBe(false);
-  expect(a.due(2000 + 900_000).some((t) => t.id === loadout.id)).toBe(true);
-  a.remember("the stone vault is e:5, north of the hut", ["base", "vault"], 5);
-  a.remember("good trees east of the river", ["wood"], 6);
-  expect(a.recall("where is the vault").map((n) => n.text)).toEqual(["the stone vault is e:5, north of the hut"]);
-  const back = Agenda.from(JSON.parse(JSON.stringify(a.toJSON())));
-  expect(back.said(3000)).toBe(a.said(3000));
-  expect(back.add("x", { now: 7 }).id).not.toBe(fix.id);
+test("parseWant accepts the six goal kinds and explains a bad one", () => {
+  expect(parseWant({ kind: "built", what: "smithy" })).toEqual({ kind: "built", what: "smithy" });
+  expect(parseWant({ kind: "stock", items: { wood: 199.2 } })).toEqual({ kind: "stock", items: { wood: 200 } });
+  expect(parseWant({ kind: "cleared", x: 1, z: 2, radius: 500 })).toEqual({ kind: "cleared", x: 1, z: 2, radius: 120 });
+  expect(() => parseWant({ kind: "have", items: {} })).toThrow('items must be {"item": count}');
+  expect(() => parseWant({ kind: "tame" })).toThrow("Kinds: have, stock, built, know, cleared, at");
 });
 
-test("a returning teammate can work away from its owner between deliveries", () => {
-  const a = Agenda.from({ todos: [{ id: "t1", key: "near", from: "standing", priority: 1, every_s: 120, last: 100, status: "open" }], n: 1 });
-  a.standing(1000, true);
-  expect(a.get("t1").last).toBe(100);
-  expect(a.get("t1").priority).toBeGreaterThan(a.todos.find((t) => t.key === "loadout")!.priority);
-  a.standing(900_000);
-  expect(a.due(900_000).some((t) => t.key === "near")).toBe(false);
-  a.standing(900_000, true);
-  expect(a.due(900_000)).toContain(a.get("t1"));
+test("the model is woken for people, its own goals and errands, a death and a review; not for routine", () => {
+  const stuck = (all: boolean) => ({ belief: { self: { alive: true } }, worker: { list: [{ stuck: { why: "x" } }, ...(all ? [] : [{}])] } }) as unknown as Runtime;
+  const rt = stuck(false);
+  const wakes = (r: Omit<Report, "t" | "text">) => shouldWake({ t: 0, text: "", ...r }, rt);
+  expect(wakes({ kind: "addressed" })).toBe(true);
+  expect(wakes({ kind: "review" })).toBe(true);
+  expect(wakes({ kind: "goal", data: { from: "director", event: "met" } })).toBe(true);
+  expect(wakes({ kind: "task", data: { by: "director", skill: "walk_to", status: "done" } })).toBe(true);
+  expect(wakes({ kind: "critical", data: { by: "raptor" } })).toBe(true);
+  expect(wakes({ kind: "critical", data: { health: 0.3 } })).toBe(false);
+  expect(wakes({ kind: "task", data: { by: "director", skill: "say", status: "done" } })).toBe(false);
+  expect(wakes({ kind: "task", data: { by: "arbiter", status: "done" } })).toBe(false);
+  expect(wakes({ kind: "danger", data: { handled: true } })).toBe(false);
+  expect(wakes({ kind: "need", data: { need: "drink" } })).toBe(false);
+  expect(wakes({ kind: "goal", data: { from: "self", event: "met" } })).toBe(false);
+  expect(wakes({ kind: "goal", data: { from: "self", event: "stuck" } })).toBe(false);
+  // A self-chosen goal that is stuck wakes the model only when every goal is stuck.
+  expect(shouldWake({ t: 0, text: "", kind: "goal", data: { from: "self", event: "stuck" } }, stuck(true))).toBe(true);
 });

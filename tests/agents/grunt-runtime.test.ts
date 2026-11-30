@@ -448,19 +448,12 @@ test("from a tame raptor's back the fight is the mount's, and the reflex fights 
   expect(h.world.me.health).toBe(100);
 });
 
-test("the tribe: a job another has claimed is theirs; one this character takes is said, and said done", async () => {
+test("claims lists the goals tribe mates took, and drops one when its mate says done", async () => {
   const h = await harness({ me: { x: 0, z: 0, yaw: 0 }, things: [{ type: "player", name: "Bolt", x: 5, z: 5 }] });
-  h.world.say("Bolt", "on it: clear the raptors north", "group");
+  h.world.say("Bolt", "on it: build forge", "group");
   h.run(1000);
-  expect(h.rt.claims()).toEqual([expect.objectContaining({ job: "clear the raptors north", by: "Bolt" })]);
-  const t = h.rt.start("walk_to", { x: 0, z: -10 });
-  expect(h.rt.claim(t, "Clear the raptors north")).toMatchObject({ by: "Bolt" });
-  expect(h.rt.claim(t, "fetch wood")).toBeNull();
-  h.run(20_000, () => t.status !== "running");
-  h.run(1000);
-  const said = h.world.said.filter((l) => l.channel === "group").map((l) => l.text);
-  expect(said).toEqual(["on it: fetch wood", "done: fetch wood"]);
-  h.world.say("Bolt", "done: clear the raptors north", "group");
+  expect(h.rt.claims()).toEqual([expect.objectContaining({ job: "build forge", by: "Bolt" })]);
+  h.world.say("Bolt", "stuck: build forge - no known way to get hide", "group");
   h.run(1000);
   expect(h.rt.claims()).toEqual([]);
   expect(h.rt.reports.some((r) => r.kind === "addressed" || r.kind === "overheard")).toBe(false);

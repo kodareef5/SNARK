@@ -296,6 +296,30 @@ export class Memory {
     if (Object.keys(all).length) this.put("drop", "bag", had?.x ?? x, had?.z ?? z, { items: all, sure: true });
   }
 
+  /** Saves a note the Director wants kept. */
+  note(text: string, x: number, z: number): Fact {
+    return this.put("note", text.slice(0, 200), x, z, { by: "told", sure: true });
+  }
+
+  /** Facts that mention a word: as the item, the name, a held item, or in a note. */
+  about(word: string): Fact[] {
+    const w = word.toLowerCase();
+    return this.facts.filter((f) => f.kind !== "searched" && (f.what.toLowerCase().includes(w) || f.name?.toLowerCase().includes(w) || Object.keys(f.items ?? {}).some((i) => i.toLowerCase() === w)));
+  }
+
+  /** A short summary for game_look: home, stores, stations, drops, rides, and the nearest source of each item. */
+  digest(b: Belief): Record<string, unknown> {
+    const far = (f: Fact) => Math.round(Math.hypot(f.x - b.pos[0], f.z - b.pos[2]));
+    const line = (f: Fact) => ({ what: f.name ?? f.what, x: Math.round(f.x), z: Math.round(f.z), m: far(f), ...(f.kind === "store" || f.kind === "drop" || f.kind === "station" ? { holds: f.sure || f.kind === "drop" ? (f.items ?? {}) : "not opened yet" } : {}), ...(f.state ? { state: f.state } : {}), ...(f.bad && !this.usable(f) ? { failed: f.bad.why } : {}) });
+    const nearest = (kind: FactKind, n: number) => this.all(kind).filter((f) => f.own !== false).sort((p, q) => far(p) - far(q)).slice(0, n).map(line);
+    const sources: Record<string, unknown> = {};
+    for (const f of this.all("source").sort((p, q) => Number(q.sure) - Number(p.sure) || far(p) - far(q))) {
+      if (!(f.what in sources)) sources[f.what] = { from: f.name ?? "?", x: Math.round(f.x), z: Math.round(f.z), m: far(f), ...(f.sure ? {} : { unconfirmed: true }) };
+    }
+    const notes = this.all("note").filter((f) => f.by === "told").slice(-5).map((f) => f.what);
+    return { home: this.home(), stores: nearest("store", 6), stations: nearest("station", 6), beds: nearest("bed", 2), drops: nearest("drop", 5), rides: nearest("ride", 4), sources, ...(notes.length ? { notes } : {}) };
+  }
+
   /** Marks a 50 m cell as searched ("*" means searched for anything). */
   searched(what: string, x: number, z: number): void {
     this.put("searched", what, Math.round(x / SEARCH_CELL) * SEARCH_CELL, Math.round(z / SEARCH_CELL) * SEARCH_CELL, { sure: true });

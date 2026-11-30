@@ -6,7 +6,7 @@ import { type Clock, Session } from "../../grunt/session.ts";
 import { GameEndpoint } from "../../tools/grunt/game.ts";
 import { makeWorld, type Scene } from "../../tools/grunt/scenes.ts";
 
-async function harness(scene: Scene, owners: string[] = []) {
+async function harness(scene: Scene, owners: string[] = [], independent = false) {
   const world = makeWorld(scene);
   const game = new GameEndpoint(world);
   const timers: { every: number; next: number; fn: () => void; on: boolean }[] = [];
@@ -18,7 +18,7 @@ async function harness(scene: Scene, owners: string[] = []) {
       return () => void (t.on = false);
     },
   };
-  const rt = new Runtime({ session: new Session(memoryLink((send) => game.connect(send)), clock), clock, owners });
+  const rt = new Runtime({ session: new Session(memoryLink((send) => game.connect(send)), clock), clock, owners, ...(independent ? { independent: true } : {}) });
   await rt.connect("Scout");
   rt.run();
   const run = (ms: number, done: () => boolean = () => false) => {
@@ -29,28 +29,24 @@ async function harness(scene: Scene, owners: string[] = []) {
       for (const t of timers) while (t.on && world.t >= t.next) (t.next += t.every), t.fn();
     }
   };
-  const situation = (over: Partial<Situation> = {}): Situation => ({ rt, goals: [{ id: "g1", text: "build a hut", status: "active", at: 0 }], lastSaid: -Infinity, ...over });
+  const situation = (over: Partial<Situation> = {}): Situation => ({ rt, lastSaid: -Infinity, ...over });
   return { world, rt, run, situation };
 }
 
-test("calm, the brief is the goal, the body and what it is doing, and nothing else", async () => {
+test("with nothing wrong there is no brief: frame cards are not sent alone", async () => {
   const h = await harness({ me: { items: { stone_hatchet: 1 } } });
   h.run(300);
-  const b = brief(h.situation());
-  expect(b.cards).toEqual(["goal", "self", "doing", "idle"]);
-  expect(b.text).toContain('g1: "build a hut"');
-  expect(b.text).toContain("Doing: nothing: you are idle.");
+  expect(brief(h.situation())).toEqual({ text: "", cards: [], parts: [] });
 });
 
-test("a build short of materials gets an exact plan: how many trees and bushes, the calls, then resume", async () => {
-  const h = await harness({ me: { items: { stone_hatchet: 1 } }, things: [{ type: "tree", x: 5, z: -5 }, { type: "bush", x: -4, z: 3 }] });
-  const t = h.rt.start("build", { blueprint: "hut_2x2" });
-  h.run(2000, () => t.status !== "running");
-  expect(t.status).toBe("blocked");
+test("a stuck Director goal gets a card with the reason and the options", async () => {
+  const h = await harness({ me: { x: 0, z: 0 } }, [], true);
+  const goal = h.rt.worker!.set({ kind: "have", items: { saddle: 1 } }, "director", undefined, 0);
+  h.run(2000);
   const b = brief(h.situation());
-  expect(b.cards).toContain("materials");
-  expect(b.text).toContain(`1. game_do gather {"items": {"wood":900,"thatch":227,"fiber":160}} (one task for the whole list: about 6 trees and 4 bushes; you know of 1 trees and 1 bushes), 2. when it is done, game_do {"resume": "${t.id}"}.`);
-  expect(b.text).toContain("You know of too few");
+  expect(b.cards).toEqual(["self", "doing", "work", "stuck"]);
+  expect(b.text).toContain(`- ${goal.id} (director): have 1 saddle. STUCK: no known way to get saddle`);
+  expect(b.text).toContain(`Your goal ${goal.id} is stuck: no known way to get saddle. Options:`);
 });
 
 test("a line said to the character stays in the brief until the character says something", async () => {
@@ -72,12 +68,11 @@ test("a failed call is in the brief with the skill's real parameters", async () 
   expect(b.text).toContain('Your last game_do failed: harvest takes kind, target, count, radius, not id. harvest takes: {"kind":"tree | rock | bush"');
 });
 
-test("the brief keeps to its budget, dropping the least relevant first", async () => {
+test("the brief keeps to its budget and drops a card that does not fit", async () => {
   const h = await harness({});
   h.run(200);
   const b = brief(h.situation({ lastError: { tool: "game_do", args: {}, message: "x".repeat(300) } }), undefined, 200);
-  expect(b.cards).toContain("goal");
-  expect(b.cards).not.toContain("idle");
+  expect(b.cards).toEqual(["self", "doing"]);
 });
 
 test("while a task runs and nothing is wrong, there is no brief: the frame alone is not sent", async () => {
@@ -101,17 +96,15 @@ test("the recurring-threat card is there while the threat is, and gone once it i
   expect(brief(h.situation()).cards).not.toContain("recurring-threat");
 });
 
-test("delivered with the game's messages, a card is sent when it is new or changed, and not again while it holds", async () => {
-  const h = await harness({ me: { items: { stone_hatchet: 1 } }, things: [{ type: "tree", x: 5, z: -5 }] });
+test("a card is sent when it is new or changed, and not again while it stays the same", async () => {
+  const h = await harness({ me: { x: 0, z: 0 } }, [], true);
   const d = new BriefDelivery();
-  const t = h.rt.start("build", { blueprint: "hut_2x2" });
-  h.run(1000, () => t.status !== "running");
-  const first = d.next(h.situation());
-  expect(first.cards).toEqual(["goal", "self", "doing", "materials", "idle"]);
+  h.rt.worker!.set({ kind: "have", items: { saddle: 1 } }, "director", undefined, 0);
+  h.run(2000);
+  expect(d.next(h.situation()).cards).toEqual(["self", "doing", "work", "stuck"]);
   h.run(500);
   expect(d.next(h.situation())).toEqual({ text: "", cards: [] });
   h.world.say("Bob", "Scout, any wood?");
   h.run(300);
-  const again = d.next(h.situation());
-  expect(again.cards).toEqual(["goal", "self", "doing", "unanswered"]);
+  expect(d.next(h.situation()).cards).toEqual(["self", "doing", "work", "unanswered"]);
 });

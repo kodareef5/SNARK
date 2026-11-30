@@ -71,7 +71,7 @@ export const social: Monitor = (b, ctx) => {
     l.read = true;
     if (l.from.toLowerCase() === me) continue;
     // The claims list already records routine tribe job updates.
-    if (l.channel === "group" && /^(on it|done):\s/i.test(l.text.trim())) continue;
+    if (l.channel === "group" && /^(on it|done|stuck):\s/i.test(l.text.trim())) continue;
     const owner = ctx.owners.some((o) => o.toLowerCase() === l.from.toLowerCase());
     // Spoken close by, by an owner, it is said to the character even without its name (as one speaks to a companion).
     const near = l.channel === "voice" && (l.voice?.distance ?? 99) <= 15;

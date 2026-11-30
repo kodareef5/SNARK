@@ -56,6 +56,8 @@ export interface Step {
   risky?: true;
   /** The want that produced this step. resolve sets it. The step's result updates that want. */
   for?: Want;
+  /** Bag items this step will use up or move. They stay reserved while it runs. */
+  uses?: Items;
 }
 
 export type Next =
@@ -212,7 +214,7 @@ function make(r: Craftable, lack: number, v: View): Next {
   if (station && far(b, station.x, station.z) > 5) return step(go(v, station.x, station.z, `go to the ${station.what} to make ${r.item}`, station));
   if (r.can < 1) return stuck(`the game refuses to craft ${r.item}`);
   const had = b.count(r.item);
-  return step({ skill: "craft", args: { item: r.item, count: Math.min(lack, r.can) }, lane: "side", sig: `craft:${r.item}`, why: `make ${lack} ${r.item}`, left: (w) => Math.max(0, lack - (w.b.count(r.item) - had) - (w.b.inventory?.crafting.find((c) => c.item === r.item)?.left ?? 0)) });
+  return step({ skill: "craft", args: { item: r.item, count: Math.min(lack, r.can) }, lane: "side", sig: `craft:${r.item}`, why: `make ${lack} ${r.item}`, uses: inputs, left: (w) => Math.max(0, lack - (w.b.count(r.item) - had) - (w.b.inventory?.crafting.find((c) => c.item === r.item)?.left ?? 0)) });
 }
 
 /** A fired recipe (ingot in a forge): put inputs and fuel in, light it, wait, take the result. */
@@ -241,7 +243,7 @@ function smelt(r: Craftable, lack: number, st: Fact, v: View): Next {
   if (lacks(b, load).length) return { kind: "need", wants: [{ kind: "have", items: load }] };
   const carried = () => Object.keys(load).reduce((n, i) => n + b.count(i), 0);
   const before = carried();
-  return here({ skill: "stash", args: { to: it?.id, items: Object.keys(load) }, lane: "body", sig: `load:${at}`, why: `put ${Object.keys(load).join(" and ")} in the ${st.what}`, left: (w) => (Object.keys(load).reduce((n, i) => n + w.b.count(i), 0) < before ? 0 : 1), fact: st });
+  return here({ skill: "stash", args: { to: it?.id, items: Object.keys(load) }, lane: "body", sig: `load:${at}`, why: `put ${Object.keys(load).join(" and ")} in the ${st.what}`, uses: load, left: (w) => (Object.keys(load).reduce((n, i) => n + w.b.count(i), 0) < before ? 0 : 1), fact: st });
 }
 
 /** Harvest an item from a node in view, or go to a known source. */
@@ -366,7 +368,7 @@ const built: Kind<Of<"built">> = {
       return step({ skill: "build", args: { ...plan(w.what, b), check: true }, lane: "body", sig: `check:${w.what}`, why: `check where the ${w.what} fits and what it costs`, left: () => (w.site?.pieces ? 0 : 1) });
     }
     if (site.bill && lacks(b, site.bill).length) return { kind: "need", wants: [{ kind: "have", items: site.bill }] };
-    return step({ skill: "build", args: { ...plan(w.what, b), ...where }, lane: "body", sig: `build:${w.what}`, why: `build the ${w.what}`, left: (u) => built.left(w, u) });
+    return step({ skill: "build", args: { ...plan(w.what, b), ...where }, lane: "body", sig: `build:${w.what}`, why: `build the ${w.what}`, ...(site.bill ? { uses: site.bill } : {}), left: (u) => built.left(w, u) });
   },
 };
 
@@ -431,6 +433,7 @@ export function resolve(root: Want, v: View): Resolved {
     const n = k.next(w, v);
     if (n.kind === "step") {
       n.step.for = w;
+      for (const [i, k] of Object.entries(n.step.uses ?? {})) out.bill[named(v.b, i)] = Math.max(out.bill[named(v.b, i)] ?? 0, k);
       if (n.step.lane === "side") out.side.push(n.step);
       else if (!out.body) (out.body = n.step), (out.path = [...chain]);
     } else if (n.kind === "need") {
@@ -445,4 +448,31 @@ export function resolve(root: Want, v: View): Resolved {
   };
   out.met = walk(root, 0);
   return out;
+}
+
+/** Checks a want written by the model or loaded from disk. Throws an error the model can read. */
+export function parseWant(input: unknown): Want {
+  const w = (input ?? {}) as Record<string, unknown>;
+  const items = (v: unknown): Items => {
+    const entries = v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v as Record<string, unknown>) : [];
+    if (!entries.length || entries.some(([, n]) => typeof n !== "number" || !(n > 0))) throw new Error(`items must be {"item": count}, for example {"wood": 50}`);
+    return Object.fromEntries(entries.map(([i, n]) => [i, Math.ceil(n as number)]));
+  };
+  const num = (k: string) => {
+    if (typeof w[k] !== "number" || !Number.isFinite(w[k])) throw new Error(`${String(w.kind)} needs a number "${k}"`);
+    return w[k] as number;
+  };
+  switch (w.kind) {
+    case "have": return { kind: "have", items: items(w.items) };
+    case "stock": return { kind: "stock", items: items(w.items) };
+    case "built":
+      if (typeof w.what !== "string" || !w.what) throw new Error(`built needs "what": a structure (forge, smithy, storage_box, bed, campfire) or a blueprint name`);
+      return { kind: "built", what: w.what };
+    case "know":
+      if (typeof w.of !== "string" || !w.of) throw new Error(`know needs "of": an item, for example "ore"`);
+      return { kind: "know", of: w.of };
+    case "cleared": return { kind: "cleared", x: num("x"), z: num("z"), radius: Math.min(120, Math.max(5, num("radius"))) };
+    case "at": return { kind: "at", x: num("x"), z: num("z"), ...(typeof w.reach === "number" ? { reach: w.reach } : {}) };
+    default: throw new Error(`unknown goal kind ${JSON.stringify(w.kind)}. Kinds: have, stock, built, know, cleared, at`);
+  }
 }

@@ -69,7 +69,7 @@ await new Promise<void>((ready) => {
 });
 
 // Pi, with grunt and the game tools alone.
-const tools = ["game_connect", "game_look", "game_skills", "game_do", "game_tasks", "game_stop", "game_say", "game_goal", "game_blueprints", "game_agenda"];
+const tools = ["game_connect", "game_look", "game_do", "game_say", "game_goal", "game_recall", "game_blueprints"];
 let pi: ChildProcess;
 try {
   pi = spawn("pi", ["--mode", "rpc", "--no-session", "-ne", "-ns", "-e", root, "--tools", tools.join(","), "--model", model, "--thinking", "low"], { stdio: ["pipe", "pipe", "pipe"] });

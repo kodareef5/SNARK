@@ -7,7 +7,7 @@
 // - A step must reduce what is left of its goal. If it does not, the worker bans that step for 1, 4, then 16 minutes.
 // - A goal with no allowed step is stuck. The worker reports it once and moves to the next goal.
 
-import { type Items, go, isThe, keyOf, learn, resolve, say, type Step, thingAt, type View, type Want } from "./goals.ts";
+import { type Items, go, isThe, keyOf, learn, resolve, type Resolved, say, type Step, thingAt, type View, type Want } from "./goals.ts";
 import { candidates, chance, sideWork } from "./judge.ts";
 import type { Runtime, Task } from "./runtime.ts";
 
@@ -113,6 +113,11 @@ export class Worker {
     return { b: rt.belief, mem, now, home: mem.home(), reserved, barred: (sig) => (this.strikes.get(sig)?.until ?? 0) > now };
   }
 
+  /** What a want resolves to right now. Used to tell the Director the first step of a new goal. */
+  plan(rt: Runtime, want: Want): Resolved {
+    return resolve(want, this.view(rt));
+  }
+
   // --- Picking the next step --------------------------------------------------------------------------------------
 
   /** Runs every tick. Starts a body step and a side step when those lanes are free. */
@@ -157,6 +162,11 @@ export class Worker {
     if (bodyFree) {
       // No goal has work: add one from the rules judge and resolve it on the next tick.
       if (!bodyStep && this.takeUp(rt, v)) return void (this.next = b.now);
+      // A damaged base is repaired before the worker's own goals. upkeep also empties harvesters and stores a heavy bag.
+      if ((!goal || goal.from === "self") && b.damaged.size) {
+        const repair: Step = { skill: "upkeep", args: {}, lane: "body", sig: "upkeep", why: "repair the damaged base", left: (u) => u.b.damaged.size };
+        if (this.fit(repair, v)) (bodyStep = repair), (goal = null);
+      }
       // At most once a minute, a hunt or tame in reach replaces a step of the worker's own goal.
       if ((!goal || goal.from === "self") && b.now - this.lastChance > 60_000) {
         const hunt = chance(v);
@@ -190,7 +200,16 @@ export class Worker {
     if (own.length >= MAX_OWN) this.drop((own.find((c) => c.stuck) ?? own[0]!).id);
     const c = this.set(chosen.want, "self", chosen.why, v.now);
     rt.trace.record("work", { event: "set", goal: c.id, want: say(c.want), from: "self", why: chosen.why });
+    this.tellTribe(rt, c, "on it");
     return true;
+  }
+
+  /** Tells the tribe about a build or stock goal, so two grunts do not take the same one. One line per event. */
+  tellTribe(rt: Runtime, c: Commitment, word: "on it" | "done" | "stuck", why?: string): void {
+    const team = rt.belief.self?.team;
+    if (!team?.name || team.members.filter((m) => m.online).length < 2) return;
+    if (c.want.kind !== "built" && c.want.kind !== "stock") return;
+    rt.start("say", { text: `${word}: ${say(c.want)}${why ? ` - ${why.slice(0, 100)}` : ""}`, channel: "group" }, "worker");
   }
 
   /** A step that stores a heavy load before more gathering, or drops it when the survivor cannot walk. */
@@ -277,6 +296,7 @@ export class Worker {
     // Record the cleared ring. The judge cannot check it from a distance.
     if (c.want.kind === "cleared" && c.from === "self") rt.memory.put("note", `cleared ${c.want.radius}`, c.want.x, c.want.z, { sure: true });
     rt.trace.record("work", { event: "met", goal: c.id, want: say(c.want), from: c.from });
+    this.tellTribe(rt, c, "done");
     rt.report({ kind: "goal", text: `done: ${say(c.want)}`, data: { event: "met", goal: c.id, from: c.from, want: say(c.want) } });
   }
 
@@ -290,6 +310,7 @@ export class Worker {
     if (now - (this.told.get(key) ?? -Infinity) < 600_000) return;
     this.told.set(key, now);
     rt.trace.record("work", { event: "stuck", goal: c.id, want: say(c.want), from: c.from, why });
+    this.tellTribe(rt, c, "stuck", why);
     rt.report({ kind: "goal", text: `stuck: ${say(c.want)}. ${why}`, data: { event: "stuck", goal: c.id, from: c.from, want: say(c.want), why } });
   }
 
