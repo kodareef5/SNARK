@@ -75,6 +75,8 @@ export class Worker {
   private tooHeavy = false;
   /** Start times of each step in the last 10 minutes, by sig. */
   private readonly starts = new Map<string, { times: number[]; left: number }>();
+  /** Finished steps waiting for a fresh observation before they are judged. */
+  private readonly toJudge: { run: Running; seq: number; at: number }[] = [];
   /** Set while resolving when Jev's first answer for a fork is on its way: the body waits a moment for it. */
   private holding = false;
   /** Forks whose Jev pick is already in the trace. */
@@ -186,6 +188,7 @@ export class Worker {
     if ((!bodyFree && !sideFree) || b.now < this.next) return;
     this.next = b.now + 300;
     this.holding = false;
+    this.judgeDue(rt);
     this.applyVerdicts(rt);
     let v = this.view(rt);
     let bodyStep: Step | null = null, goal: Commitment | null = null;
@@ -359,6 +362,24 @@ export class Worker {
     // A reflex or an errand cancelled it. That is not a failure.
     if (task.status === "cancelled") return;
     if (step.for) learn(step.for, step.skill, task.result, this.sites), this.changed++;
+    // Whether it helped is judged once the game's update after it has arrived, not on the bag as it was.
+    // The count from before the refresh above: the refresh may answer at once.
+    this.toJudge.push({ run, seq: this.settledSeq, at: rt.belief.now });
+  }
+
+  /** Judges finished steps once an observation newer than their end has arrived, or after 1.5 s. */
+  private judgeDue(rt: Runtime): void {
+    const b = rt.belief;
+    while (this.toJudge.length) {
+      const j = this.toJudge[0]!;
+      if (b.inventorySeq <= j.seq && b.now - j.at < 1500) return;
+      this.toJudge.shift();
+      this.judge(rt, j.run);
+    }
+  }
+
+  private judge(rt: Runtime, run: Running): void {
+    const { step, task } = run;
     const v = this.view(rt, run.goal);
     const reason = String(task.result?.data?.reason ?? "");
     if (step.left(v) < run.before) {

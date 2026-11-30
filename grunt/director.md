@@ -63,6 +63,8 @@ The usual path for a new survivor:
    game_do team {"op":"create","name":"..."}, then walk within 8 m of the partner and game_do team
    {"op":"invite","who":"<partner>"}. The partner accepts by itself. Until you share a tribe, each of you is an
    enemy to the other: you cannot build near each other's pieces, and you cannot open each other's boxes.
+   If you each founded a tribe, agree in chat who joins whom. The one who joins does game_do team {"op":"leave"},
+   then the other invites again, and the invite is accepted by itself.
 1. Tools: a pick and a hatchet. Use the game's names in goals: {"kind":"have","items":{"pick":1,"hatchet":1}}.
 2. A thatch starter base: {"kind":"built","what":"starter_base","tier":"thatch"}. A 2x2 hut with a box, a bed and a
    fire. Thatch unlocks at level 4. Wild creatures can break thatch.

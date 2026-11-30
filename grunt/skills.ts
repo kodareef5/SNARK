@@ -747,7 +747,11 @@ function* give(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResul
 
 function* team(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const op = args.op;
-  if (op !== "create" && op !== "invite") return { status: "blocked", summary: "choose create or invite" };
+  if (op === "leave" || op === "accept" || op === "decline") {
+    const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "team", op }], `team ${op}`));
+    return o?.status === "completed" ? { status: "done", summary: String(o.detail?.said ?? `${op} done`) } : { status: "blocked", summary: String(o?.detail?.reason ?? o?.code ?? "no answer from the game") };
+  }
+  if (op !== "create" && op !== "invite") return { status: "blocked", summary: "choose create, invite, accept, decline or leave" };
   const value = op === "create" ? args.name : args.who;
   const name = typeof value === "string" ? value.trim() : "";
   if (!name) return { status: "blocked", summary: op === "create" ? "give the tribe a name" : "name the survivor to invite" };
@@ -827,8 +831,8 @@ export const SKILLS: Record<string, Skill> = {
     params: { to: "a player's id, or owner (default)", items: "{item: count}, or a list of item names (default: every resource carried)" }, body: true, run: give,
   },
   team: {
-    name: "team", describe: "Found a tribe, or invite a nearby survivor to yours.",
-    params: { op: "create | invite", name: "tribe name for create", who: "survivor name for invite" }, body: false, run: team,
+    name: "team", describe: "Found a tribe, invite a nearby survivor to yours, accept or decline an invite, or leave your tribe.",
+    params: { op: "create | invite | accept | decline | leave", name: "tribe name for create", who: "survivor name for invite" }, body: false, run: team,
   },
   pin: {
     name: "pin", describe: "Put a mark on the map for your team (they see it on their map and compass): resource where things worth gathering are, danger, enemy, go, meet. Where you stand, or at x and z. remove takes one away.",
