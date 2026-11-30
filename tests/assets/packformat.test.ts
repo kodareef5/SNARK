@@ -147,7 +147,10 @@ test("the flat renderer's shader text is the text low poly was always drawn with
   const unfitted = FLAT_MESH_VERTEX.replace(PIECE_FIT_GLSL, "").replace(PIECE_FIT_PLACE, "").replace(PIECE_FIT_SHADE, "");
   const manyColoured = unfitted.replace(oneColor[0]!, "").replace(oneColor[1]!, "");
   const unshaded = manyColoured.replace(PIECE_SHADE, "");
-  const unkeyed = unshaded.replace(PIECE_GLSL, "").replace(PIECE_PLACE, "").replace(PIECE_END, "");
+  // A settled base's chunk is one mesh whose vertices turn by the base's own yaw units (client/core/render/base-mesh.ts):
+  // the rule's function gives meshYaw, which turns any other vertex as the line it replaced did.
+  const unkeyed = unshaded.replace(PIECE_GLSL, "").replace(PIECE_PLACE, "").replace(PIECE_END, "")
+    .replace("float t = meshYaw(iYaw);", "float t = iYaw * 6.283185307;");
   const unbent = unkeyed.replace(BEND_GLSL, "").replace(BEND_PLACE, "");
   // The moving terrain window offsets both height and tint reads. Restore the two old lines to check the historical shaders.
   const wrapUniform = "uniform vec2 uLast, uWrap;";
@@ -166,10 +169,12 @@ test("the flat renderer's shader text is the text low poly was always drawn with
   expect(hashString(fragment + uncut(unbent).replace(sizing, "") + originalTerrain)).toBe(2880639374);
   expect(hashString(fragment + uncut(unbent) + originalTerrain)).toBe(1010688119);
   expect(hashString(fragment + uncut(unkeyed) + originalTerrain)).toBe(3957629961);
-  expect(hashString(fragment + uncut(unshaded) + originalTerrain)).toBe(1090828137);
-  expect(hashString(fragment + uncut(manyColoured) + originalTerrain)).toBe(2435062563);
-  expect(hashString(fragment + uncut(unfitted) + originalTerrain)).toBe(2887871706);
-  expect(hashString(fragment + uncut(FLAT_MESH_VERTEX) + originalTerrain)).toBe(453623214);
+  // The four with the rule's function were 1090828137, 2435062563, 2887871706 and 453623214 until base chunks were keyed
+  // by pages of their own and turned by meshYaw.
+  expect(hashString(fragment + uncut(unshaded) + originalTerrain)).toBe(3115764805);
+  expect(hashString(fragment + uncut(manyColoured) + originalTerrain)).toBe(1850625951);
+  expect(hashString(fragment + uncut(unfitted) + originalTerrain)).toBe(1698437718);
+  expect(hashString(fragment + uncut(FLAT_MESH_VERTEX) + originalTerrain)).toBe(2191078138);
 });
 
 test("draw flags are one bit each, a frame starts with no texture work, and the tiers ask for more as they go up", () => {
