@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 
 const repo = resolve(import.meta.dir, "../..");
 const review = resolve(repo, "planning/reference/panel-review");
-interface Row { id: string; family: string; source: string; route: string; needs: string; kind: string }
+interface Row { id: string; family: string; source: string; route: string; needs: string; displayed?: string; kind: string }
 interface Review { status?: string; shots?: string[]; concept?: string }
 const context: { PANEL_CATALOG?: Row[]; PANEL_REVIEWS?: Record<string, Review> } = {};
 for (const file of ["panels.js", "reviews.js"]) runInNewContext(readFileSync(resolve(review, file), "utf8"), context);
@@ -19,6 +19,7 @@ test("Panel links have unique targets, opening routes and existing sources", () 
     expect(row.family).toMatch(/^[A-Z]+$/);
     expect(row.route.length).toBeGreaterThan(0);
     expect(row.needs.length).toBeGreaterThan(0);
+    if (row.kind !== "tool") expect(row.displayed?.trim().length).toBeGreaterThan(0);
     expect(existsSync(resolve(repo, row.source))).toBe(true);
   }
 });
