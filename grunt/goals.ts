@@ -204,7 +204,9 @@ function obtain(item: string, target: number, fresh: boolean, v: View): Next {
   if (GAME.includes(real)) {
     const prey = b.find((t) => t.kind === "creature" && !!t.tags?.includes("prey") && !t.tags.includes("flyer") && b.age(t.seen) < 10_000 && b.distance(t.pos) <= 90)[0]
       ?? b.find((t) => !!t.tags?.includes("carcass") && b.age(t.seen) < 3000 && b.distance(t.pos) <= 40)[0];
-    if (prey) offer("hunt", `Hunt the ${prey.type} ${m(prey.pos[0], prey.pos[2])} m away.`, step({ skill: "hunt", args: { target: prey.id }, lane: "body", sig: `hunt:${prey.id}`, why: `hunt the ${prey.type} for ${real}`, left: (w) => Math.max(0, target - count(w.b, item)), risky: true }), { metres: m(prey.pos[0], prey.pos[2]), risky: true });
+    // The hunt skeletons the body with a hatchet or a pick; without one it gets nothing.
+    const tooled = [...ROLES.hatchet, ...ROLES.pick].some((t) => b.count(t) > 0);
+    if (prey && tooled) offer("hunt", `Hunt the ${prey.type} ${m(prey.pos[0], prey.pos[2])} m away.`, step({ skill: "hunt", args: { target: prey.id }, lane: "body", sig: `hunt:${prey.id}`, why: `hunt the ${prey.type} for ${real}`, left: (w) => Math.max(0, target - count(w.b, item)), risky: true }), { metres: m(prey.pos[0], prey.pos[2]), risky: true });
   }
   if (ways.length > 1 && v.choose) {
     const danger = b.find((t) => t.disposition === "hostile" && b.distance(t.pos) < 30 && b.age(t.seen) < 5000).length > 0;
@@ -404,7 +406,12 @@ const stock: Kind<Of<"stock">> = {
   next: (w, v) => {
     const b = v.b, [hx, hz] = v.home ?? [b.pos[0], b.pos[2]];
     const stores = v.mem.stores(hx, hz);
-    if (!stores.length && v.mem.all("store").some((f) => f.own !== false)) return stuck("every tribe store refused me");
+    const own = v.mem.all("store").filter((f) => f.own !== false);
+    // Every box full: a larger one. Every large one full too: stuck.
+    if (!stores.length && own.length && own.every((f) => f.bad?.why === "full")) {
+      return own.some((f) => f.what === "storage_large") ? stuck("every tribe store is full") : { kind: "need", wants: [{ kind: "built", what: "storage_large" }] };
+    }
+    if (!stores.length && own.length) return stuck("every tribe store refused me");
     if (!stores.length) return { kind: "need", wants: [{ kind: "built", what: "storage_box" }] };
     // Open any store not opened yet before gathering more. It may already hold the items.
     const unseen = stores.find((s) => !s.sure);

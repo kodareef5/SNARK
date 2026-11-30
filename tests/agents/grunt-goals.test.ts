@@ -167,3 +167,11 @@ test("a new base site that does not fit is forgotten, a half-built one is kept",
   learn(half, "build", { status: "blocked", data: { reason: "site" } }, {});
   expect((half as { site?: { built?: number } }).site?.built).toBe(6);
 });
+
+test("with every tribe box full, a stock goal asks for a large storage box", async () => {
+  const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_hatchet: 1 } }, things: [{ type: "storage_box", x: 3, z: 0 }] });
+  openBoxes(h);
+  for (const f of h.memory.all("store")) h.memory.fail(f, "full");
+  const r = resolve({ kind: "stock", items: { wood: 100 } }, view(h));
+  expect(r.body?.for).toMatchObject({ kind: "built", what: "storage_large" });
+});
