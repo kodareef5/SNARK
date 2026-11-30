@@ -323,3 +323,27 @@ test("a talk survives nothing across a restart", () => {
   expect([...next.host.records.byPid.values()].filter((r) => r.extra.has(COMP_CAST) && next.host.cast.stage.talkable(r.pid))).toEqual([]);
   next.host.shutdown();
 });
+
+test("an officer gives a clear approach or tells the player none is known", () => {
+  const t = setup([standing("test:officer", "cast:cop")]);
+  const pid = t.pidOf(t.play("test:officer"));
+  t.beside(pid);
+  const p = t.players[0]!;
+  t.city.extraPlaces = [
+    { kind: "landmark", name: "Pier", x: p.x + 50, z: p.z },
+    { kind: "landmark", name: "Market", x: p.x, z: p.z + 70 },
+  ];
+  const ask = () => {
+    t.talk.close("Ana");
+    t.talk.use(p, pid);
+    const talk = t.talk.panel("Ana")!;
+    t.talk.pick("Ana", talk.serial, talk.options.findIndex(o => o.label.includes("safe")));
+    return t.talk.panel("Ana")!.line;
+  };
+  t.cast.world.exposure = (a, b = a, party) => party?.includes("Ana") && a.x < p.x + 25 && b.x > p.x + 25 ? 1 : 0;
+  expect(ask()).toContain("Market");
+  expect(t.survivors.pins.map(pin => pin.label)).toEqual(["Market"]);
+  t.cast.world.exposure = () => 1;
+  expect(ask()).toContain("clear way");
+  expect(t.survivors.pins).toHaveLength(1);
+});

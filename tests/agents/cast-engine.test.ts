@@ -4,7 +4,7 @@ import { AWAY_M, Cast, RISE_GRACE_S, WAKE_M, attacksPlayer, type Stage } from ".
 import { People } from "../../server/cast/people.ts";
 import { Regions } from "../../server/cast/regions.ts";
 import { Spots } from "../../server/cast/spots.ts";
-import type { Capability } from "../../shared/cast/catalogue.ts";
+import type { Capability, Scene } from "../../shared/cast/catalogue.ts";
 import { Queue } from "../../shared/cast/queue.ts";
 import { DEFAULT_SETTINGS, type Story } from "../../shared/cast/state.ts";
 import { BLOCK, CastCity } from "../fixtures/castworld.ts";
@@ -116,6 +116,76 @@ test("the same seed plans the same city", () => {
   };
   expect(run(5)).toBe(run(5));
   expect(run(5)).not.toBe(run(6));
+});
+
+test("a newly covered scene yields its place without marking a survivor's memory", () => {
+  const { city, c } = cast(7, { size: 8, maxBodies: 0 });
+  const home = { x: 448, z: 448 };
+  city.people = [{ ...home, name: "Ana" }];
+  const held = c.play("cast:loiter", home)!;
+  expect(held.phase).toBe("planned");
+  c.world.exposure = (at) => Math.max(0, 45 - Math.hypot(at.x - held.x, at.z - held.z));
+  c.settings.maxBodies = 20;
+  c.wake(held, city.t, city.people);
+  expect(held.parts).toHaveLength(0);
+  expect(c.survivors.memory("Ana")!.seen["cast:loiter"]).toBeUndefined();
+  expect(c.regions.get(held.region, city.t).cooldowns[held.scene]).toBeUndefined();
+  city.run(10, () => c.step());
+  expect(c.stories.has(held.id)).toBe(false);
+  expect(c.storiesFor(city.people[0]!).length).toBeGreaterThan(0);
+  for (const s of c.storiesFor(city.people[0]!)) expect(c.world.exposure(s)).toBe(0);
+});
+
+test("a requested scene tries a safe spot and only now forces a guarded one", () => {
+  const { c } = cast();
+  const sc = c.scenes.get("cast:loiter")!;
+  const here = { x: 505, z: 505 }, next = { x: 516, z: 505 };
+  c.spots.add({ ...here, tags: sc.place.tags, cap: 8 });
+  c.spots.add({ ...next, tags: sc.place.tags, cap: 8 });
+  c.world.exposure = (p) => p.x === next.x && p.z === next.z ? 0 : 8;
+  const other = c.play(sc.id, here);
+  expect(other).toMatchObject(next);
+  c.world.exposure = () => 8;
+  expect(c.play(sc.id, here, { why: "called by a friend" })).toBeNull();
+  const forced = c.play(sc.id, here, { now: true });
+  expect(forced).toMatchObject({ ...here, phase: "active" });
+});
+
+test("follow-ups wait for a safe location and dispatch checks before waking", () => {
+  const { city, c } = cast(7, { activity: 0, size: 0 });
+  const home = { x: 448, z: 448 }, scene = "cast:police_response";
+  const sc = c.scenes.get(scene)!;
+  for (const need of sc.needs) c.can.add(need);
+  city.people = [{ ...home, name: "Ana" }];
+  c.world.exposure = () => 8;
+  expect(c.respond(home.x, home.z, null, 0)).toBeNull();
+  expect(c.followUp("Ana", "cast:loiter", 0)).toBe(true);
+  city.run(10, () => c.step());
+  const memory = c.survivors.memory("Ana")!;
+  expect(memory.due).toHaveLength(1);
+  expect(memory.seen["cast:loiter"]).toBeUndefined();
+  c.world.exposure = () => 0;
+  const police = c.respond(home.x, home.z, null, city.t)!;
+  c.world.exposure = (at) => Math.hypot(at.x - home.x, at.z - home.z) < 45 ? 8 : 0;
+  city.run(20, () => c.step());
+  expect(police.parts).toHaveLength(0);
+  expect(memory.seen[scene]).toBeUndefined();
+  expect(memory.due).toHaveLength(0);
+  expect(memory.seen["cast:loiter"]).toBeDefined();
+});
+
+test("a scene checks the species and level range of each creature role", () => {
+  const { c } = cast();
+  const sc: Scene = { ...c.scenes.get("cast:loiter")!, roles: [
+    { role: "keeper", count: [1, 1], archetypes: ["cast:pedestrian"] },
+    { role: "pet", count: [1, 1], archetypes: [], creature: { species: ["core:raptor"], level: [3, 8] } },
+  ] };
+  c.world.exposure = (_from, _to, party) => {
+    expect(party).toContainEqual({ species: "core:civilian", level: 1 });
+    expect(party).toContainEqual({ species: "core:raptor", levels: [3, 8] });
+    return 8;
+  };
+  expect(c.exposed(sc, { x: 448, z: 448 })).toBe(true);
 });
 
 test("hostile scenes spare a player just risen, wait out its cooldown, never come at hostility 0, and never turn on it at 1", () => {

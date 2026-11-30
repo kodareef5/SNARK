@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Driver, arcClear, backSteer, route, type CarState } from "../../server/cast/drive.ts";
+import { Driver, arcClear, backSteer, route, type CarState, type PassLeg } from "../../server/cast/drive.ts";
 import type { CastPlace, CastPlayer, CastWorld } from "../../server/cast/world.ts";
 import { GROUND_CLASS } from "../../shared/world/vehicle-surface.ts";
 
@@ -76,4 +76,24 @@ test("a route keeps a wide car out of a street only a compact fits down", () => 
   const wide = { halfWidth: 2.2, halfLength: 4, wheelbase: 5, maxSteer: 0.5 };
   const r = route(w, 40, 128, 220, 128, [], wide);
   expect(r === null || r.z.every((z, i) => r.x[i]! < 60 || r.x[i]! > 200 || z < 123.5 || z > 132.5)).toBe(true);
+});
+
+test("a driver's detour keeps every leg clear and refuses a guarded destination", () => {
+  const w = world(), d = new Driver();
+  const pass: PassLeg = (x, z, tx, tz) => {
+    const dx = tx - x, dz = tz - z;
+    const t = Math.max(0, Math.min(1, ((124 - x) * dx + (134 - z) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x + t * dx - 124, z + t * dz - 134) >= 25;
+  };
+  d.pass = pass;
+  const car = { x: 40, z: 128, yaw: Math.PI / 2, speed: 0 };
+  for (let tick = 0; tick < 300 && !d.route; tick++) d.turn(w, tick, car, 200, 128, () => false);
+  expect(d.route).not.toBeNull();
+  const r = d.route!;
+  for (let i = 1; i < r.x.length; i++) expect(pass(r.x[i - 1]!, r.z[i - 1]!, r.x[i]!, r.z[i]!)).toBe(true);
+  expect(r.x.at(-1)).toBe(200);
+  d.reset();
+  d.avoid.push({ x: 55, z: 110, r: 2 });
+  for (let tick = 301; tick < 400; tick++) d.turn(w, tick, car, 124, 134, () => false);
+  expect(d.route).toBeNull();
 });

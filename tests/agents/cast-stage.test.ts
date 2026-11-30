@@ -98,3 +98,15 @@ test("nobody comes in where a player can see: with players everywhere about, the
   expect(s.parts[0]!.pid).toBeUndefined();
   expect(t.stage.log.length).toBe(0);
 });
+
+test("a visible pedestrian warns once when a turret covers the meeting", () => {
+  const t = setup({ enabled: false });
+  t.players.push({ ...HOME, name: "Ana" });
+  const s = t.cast.play("cast:meet_friend", HOME, { now: true })!;
+  t.run(0.1);
+  expect(t.stage.count).toBeGreaterThan(0);
+  t.cast.world.exposure = () => 1;
+  t.run(1);
+  expect(s.phase).toBe("done");
+  expect(t.bodies.said.filter(line => /turrets/i.test(line))).toHaveLength(1);
+});

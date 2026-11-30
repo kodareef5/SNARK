@@ -48,6 +48,9 @@ export function specOf(size: CarSize | undefined): VehicleSpec {
   return size && "brake" in size ? (size as VehicleSpec) : COMPACT;
 }
 
+/** Whether the traveler can take the whole leg from one point to the next. */
+export type PassLeg = (x: number, z: number, tx: number, tz: number) => boolean;
+
 /** A place a route keeps out of: something a car was stopped by. */
 export interface Avoid {
   x: number;
@@ -63,8 +66,8 @@ export interface Avoid {
  * the search. A cell costs the seconds this car takes over it at the pace it makes good on its surface, as a share of
  * that on the surface it starts on, more off the road and on walks as its style says.
  */
-export function route(w: DrivingWorld, x0: number, z0: number, x1: number, z1: number, avoid: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise, cruise = style.wish): Route | null {
-  const s = routeSearch(w, x0, z0, x1, z1, avoid, size, style, cruise);
+export function route(w: DrivingWorld, x0: number, z0: number, x1: number, z1: number, avoid: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise, cruise = style.wish, pass?: PassLeg): Route | null {
+  const s = routeSearch(w, x0, z0, x1, z1, avoid, size, style, cruise, pass);
   if (!s) return null;
   s.run(Infinity);
   return s.route();
@@ -75,7 +78,8 @@ export function route(w: DrivingWorld, x0: number, z0: number, x1: number, z1: n
  * way looks at up to 40,000 cells. It stops only between two cells, so it does the same work in the same order as one
  * run whole and finds the same route. Null if the area between the two points is too big to search.
  */
-export function routeSearch(w: DrivingWorld, x0: number, z0: number, x1: number, z1: number, avoided0: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise, cruise = style.wish): RouteSearch | null {
+export function routeSearch(w: DrivingWorld, x0: number, z0: number, x1: number, z1: number, avoided0: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise, cruise = style.wish, pass?: PassLeg): RouteSearch | null {
+  if (pass && !pass(x1, z1, x1, z1)) return null;
   // The places to keep out of as they were when it began: its driver may clear its list while the search runs.
   const avoid = avoided0.slice();
   const carR = size.halfWidth + style.room, spec = specOf(size), CELL = style.cell;
@@ -186,6 +190,7 @@ export function routeSearch(w: DrivingWorld, x0: number, z0: number, x1: number,
       if (k === Infinity || (avoid.length && n !== goal && avoided(n))) continue;
       const far = (dx && dz ? Math.SQRT2 : 1) * k;
       if (g[cur]! + far >= g[n]!) continue;
+      if (pass && !pass(cur === start ? x0 : cx(c), cur === start ? z0 : cz(r), cx(nc), cz(nr))) continue;
       if (g[n] === Infinity) open.push(n);
       g[n] = g[cur]! + far;
       f[n] = g[n]! + h(n);
@@ -210,21 +215,35 @@ export function routeSearch(w: DrivingWorld, x0: number, z0: number, x1: number,
     for (let i = goal; i !== -1; i = from[i]!) cells.push(i);
     cells.reverse();
     const out: Route = { x: [], z: [] };
-    for (let k = 0; k < cells.length; k += 2) {
-      out.x.push(cx(cells[k]! % cols));
-      out.z.push(cz(Math.floor(cells[k]! / cols)));
+    for (let k = 0; k < cells.length; k++) {
+      const i = cells[k]!, next = cells[k + 1];
+      if (k % 2 === 1) {
+        if (!pass) continue;
+        const nx = next === undefined ? x1 : cx(next % cols), nz = next === undefined ? z1 : cz(Math.floor(next / cols));
+        if (pass(out.x.at(-1)!, out.z.at(-1)!, nx, nz)) continue;
+      }
+      out.x.push(pass && k === 0 ? x0 : cx(i % cols));
+      out.z.push(pass && k === 0 ? z0 : cz(Math.floor(i / cols)));
     }
     // A goal no car fits at (inside a building): the route ends at the free cell nearest it, and its driver walks the rest.
     if (goal !== cell(x1, z1) && w.blocked(x1, z1, size.halfWidth)) {
-      if (cells.length % 2 === 0) {
+      if (out.x.at(-1) !== cx(goal % cols) || out.z.at(-1) !== cz(Math.floor(goal / cols))) {
         out.x.push(cx(goal % cols));
         out.z.push(cz(Math.floor(goal / cols)));
       }
     } else {
+      if (pass && !pass(out.x.at(-1)!, out.z.at(-1)!, x1, z1)) return null;
       out.x.push(x1);
       out.z.push(z1);
     }
-    if (style.side > 0) keepSide(w, out.x, out.z, size.halfWidth, style.side);
+    if (style.side > 0) {
+      const x = pass ? out.x.slice() : out.x, z = pass ? out.z.slice() : out.z;
+      keepSide(w, x, z, size.halfWidth, style.side);
+      if (!pass || x.every((v, k) => k === 0 ? pass(x0, z0, v, z[k]!) : pass(x[k - 1]!, z[k - 1]!, v, z[k]!))) {
+        out.x = x;
+        out.z = z;
+      }
+    }
     out.surf = [];
     out.pace = [];
     out.every = cruise > CRUISE;
@@ -486,6 +505,8 @@ export class Driver {
   quarry: Quarry | null = null;
   /** Where it parks (intent park). */
   spot: Spot | null = null;
+  /** The route constraint for this traveler, including retries after a temporary obstacle clears. */
+  pass?: PassLeg | undefined;
   /** The most it goes this turn whatever its style wishes: a chaser's, closing on its quarry. */
   cap = Infinity;
   /** Metres it has driven, and where it was last turn, for its pace's wander. */
@@ -528,18 +549,19 @@ export class Driver {
       if (tick !== budget.tick) [budget.tick, budget.left] = [tick, LOOKS_A_TICK];
       // A goal that moved off (a quarry's, a walker picked up) is searched for anew.
       if (this.seek && Math.hypot(this.seekX - tx, this.seekZ - tz) > SEEK_SAME_M) this.seek = null;
-      if (budget.left <= 0) return this.press(0, 0, car.speed < 0.5, "drive");
+      const price = this.pass ? 8 : 1;
+      if (budget.left < price) return this.press(0, 0, this.pass !== undefined || car.speed < 0.5, "drive");
       if (!this.seek) {
         this.seekFree = this.avoid.length === 0;
-        this.seek = routeSearch(w, car.x, car.z, tx, tz, this.avoid, car.size, this.style, cruise ?? this.style.wish);
+        this.seek = routeSearch(w, car.x, car.z, tx, tz, this.avoid, car.size, this.style, cruise ?? this.style.wish, this.pass);
         [this.seekX, this.seekZ] = [tx, tz];
         this.routes++;
       }
       let found: Route | null = null;
       if (this.seek) {
-        const before = this.seek.looks, over = this.seek.run(Math.min(LOOKS_A_TURN, budget.left));
-        budget.left -= Math.max(1, this.seek.looks - before);
-        if (!over) return this.press(0, 0, car.speed < 0.5, "drive");
+        const before = this.seek.looks, over = this.seek.run(Math.floor(Math.min(LOOKS_A_TURN, budget.left) / price));
+        budget.left -= price * Math.max(1, this.seek.looks - before);
+        if (!over) return this.press(0, 0, this.pass !== undefined || car.speed < 0.5, "drive");
         found = this.seek.route();
         this.seek = null;
       }
@@ -939,13 +961,13 @@ export function navigable(w: DrivingWorld, x: number, z: number): boolean {
 const afloat = (w: DrivingWorld, x: number, z: number) => w.water(x, z) >= DRAFT * 0.75 && !w.blocked(x, z, 1.2);
 
 /** The water nearest (x, z) a boat can come to and lie in, searched outward to DOCK_M; null for none. */
-export function waterNear(w: DrivingWorld, x: number, z: number, most = DOCK_M): { x: number; z: number } | null {
-  if (afloat(w, x, z)) return { x, z };
+export function waterNear(w: DrivingWorld, x: number, z: number, most = DOCK_M, pass?: PassLeg): { x: number; z: number } | null {
+  if (afloat(w, x, z) && (!pass || pass(x, z, x, z))) return { x, z };
   for (let r = 1.5; r <= most; r += 1.5) {
     const n = Math.max(8, Math.round((r * Math.PI * 2) / 3));
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
-      if (afloat(w, px, pz)) return { x: px, z: pz };
+      if (afloat(w, px, pz) && (!pass || pass(px, pz, x, z))) return { x: px, z: pz };
     }
   }
   return null;
@@ -956,16 +978,17 @@ export function waterNear(w: DrivingWorld, x: number, z: number, most = DOCK_M):
  * dearer within SHORE_M of land so it keeps off the shore, waypoints every cell. Its own cell may be shallow (alongside a
  * quay). Null where no water reaches, or none within the search.
  */
-export function seaRoute(w: DrivingWorld, x0: number, z0: number, x1: number, z1: number): Route | null {
-  const s = seaSearch(w, x0, z0, x1, z1);
+export function seaRoute(w: DrivingWorld, x0: number, z0: number, x1: number, z1: number, pass?: PassLeg): Route | null {
+  const s = seaSearch(w, x0, z0, x1, z1, pass);
   if (!s) return null;
   s.run(Infinity);
   return s.route();
 }
 
 /** Starts a boat route search (see seaRoute). Null if no water is near the target or the area is too big to search. */
-export function seaSearch(w: DrivingWorld, x0: number, z0: number, x1: number, z1: number): RouteSearch | null {
-  const last = waterNear(w, x1, z1);
+export function seaSearch(w: DrivingWorld, x0: number, z0: number, x1: number, z1: number, pass?: PassLeg): RouteSearch | null {
+  if (pass && !pass(x1, z1, x1, z1)) return null;
+  const last = waterNear(w, x1, z1, DOCK_M, pass);
   if (!last) return null;
   // Bound for land (a quay), it comes in along the shore, its side to it, from a point down the shore on its own side.
   let via: { x: number; z: number } | null = null;
@@ -974,7 +997,7 @@ export function seaSearch(w: DrivingWorld, x0: number, z0: number, x1: number, z
     const nx = (last.x - x1) / off, nz = (last.z - z1) / off;
     for (const s of [1, -1]) {
       const px = last.x + s * nz * 18 + nx * 2, pz = last.z - s * nx * 18 + nz * 2;
-      if (navigable(w, px, pz) && (!via || Math.hypot(px - x0, pz - z0) < Math.hypot(via.x - x0, via.z - z0))) via = { x: px, z: pz };
+      if (navigable(w, px, pz) && (!pass || pass(px, pz, last.x, last.z)) && (!via || Math.hypot(px - x0, pz - z0) < Math.hypot(via.x - x0, via.z - z0))) via = { x: px, z: pz };
     }
   }
   const end = via ?? last;
@@ -996,7 +1019,11 @@ export function seaSearch(w: DrivingWorld, x0: number, z0: number, x1: number, z
     return k;
   };
   // A diagonal may not cut a corner of land.
-  const search = new GridSearch(cols, rows, start, goal, cost, true);
+  const edge = (i: number, j: number): boolean => {
+    const a = i === start ? { x: x0, z: z0 } : at(i), b = at(j);
+    return pass!(a.x, a.z, b.x, b.z);
+  };
+  const search = new GridSearch(cols, rows, start, goal, cost, true, pass ? edge : undefined);
   return {
     get cells() {
       return search.expanded;
@@ -1015,6 +1042,7 @@ export function seaSearch(w: DrivingWorld, x0: number, z0: number, x1: number, z
         out.z.push(p.z);
       }
       for (const p of via ? [via, last] : [last]) {
+        if (pass && !pass(out.x.at(-1) ?? x0, out.z.at(-1) ?? z0, p.x, p.z)) return null;
         out.x.push(p.x);
         out.z.push(p.z);
       }
@@ -1028,7 +1056,7 @@ export function seaSearch(w: DrivingWorld, x0: number, z0: number, x1: number, z
  * open list is a binary heap ordered by f, then by the cell further along (larger g), so equal cells come out in the same
  * order on every run. It stops after MOST_CELLS cells. `corners` forbids a diagonal step past a blocked cell.
  */
-class GridSearch {
+export class GridSearch {
   /** Cells expanded, and cells whose cost was worked out. */
   expanded = 0;
   looked = 0;
@@ -1049,8 +1077,10 @@ class GridSearch {
   private readonly goal: number;
   private readonly price: (i: number) => number;
   private readonly corners: boolean;
+  private readonly passEdge: ((from: number, to: number) => boolean) | undefined;
 
-  constructor(cols: number, rows: number, start: number, goal: number, price: (i: number) => number, corners: boolean) {
+  constructor(cols: number, rows: number, start: number, goal: number, price: (i: number) => number, corners: boolean, passEdge?: (from: number, to: number) => boolean) {
+    this.passEdge = passEdge;
     this.cols = cols;
     this.rows = rows;
     this.start = start;
@@ -1156,7 +1186,7 @@ class GridSearch {
         if (k === Infinity) continue;
         if (this.corners && dx && dz && (this.cost(r * cols + nc) === Infinity || this.cost(nr * cols + c) === Infinity)) continue;
         const step = (dx && dz ? Math.SQRT2 : 1) * k;
-        if (g[cur]! + step >= g[n]!) continue;
+        if (g[cur]! + step >= g[n]! || (this.passEdge && !this.passEdge(cur, n))) continue;
         g[n] = g[cur]! + step;
         f[n] = g[n]! + this.h(n);
         from[n] = cur;

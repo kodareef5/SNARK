@@ -3,43 +3,12 @@
 // it to come down unpowered; and the sightseeing flight takes a survivor's fare and carries them round the bay.
 
 import { expect, test } from "bun:test";
+import { airGoal, clearFlight, type AirState, type Flight } from "../../server/cast/fly.ts";
 import type { Body } from "../../server/cast/verbs/api.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
-import type { Scene, Step } from "../../shared/cast/catalogue.ts";
-import type { CastSettings, Story } from "../../shared/cast/state.ts";
-import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { vehiclePoint } from "../../shared/sim/vehicle-frame.ts";
-import { writeMap } from "../../shared/world/mapfile.ts";
-import { COAST, coastMap } from "../fixtures/coast.ts";
-import { Harness } from "../fixtures/net.ts";
-
-function coast(cast: Partial<CastSettings> = {}) {
-  const h = new Harness({ entityRadius: 1 }, 5, 30, { dev: true, cast: { hostility: 1, model: "", activity: 0, prey: false, ...cast }, wakeRadius: 1, map: writeMap(coastMap()) });
-  const ana = h.join("Ana");
-  h.run(1500);
-  h.say(ana, "enablecheats");
-  const ch = h.host.cast, ents = h.world.ents;
-  ch.stage.logging = true;
-  const ent = (pid: number) => h.host.records.entOf.get(pid) ?? -1;
-  const at = (pid: number) => {
-    const e = ent(pid);
-    return e < 0 ? null : { x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]!, grounded: (ents.flags[e]! & F_GROUNDED) !== 0, speed: Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!) };
-  };
-  const bodies = (ch.stage as unknown as { byPid: Map<number, Body> }).byPid;
-  const body = (s: Story, role: string) => [...bodies.values()].find((b) => b.part?.role === role && b.storyId === s.id);
-  const client = h.server.clients.find((c) => c?.name === "Ana")!;
-  return { h, ana, ch, ents, ent, at, body, client };
-}
-
-/** A pilot who flies to its place and lands there, stays a while at the controls, and flies off. */
-function landing(ch: ReturnType<typeof coast>["ch"], id: string, then: Step[] = [{ do: "wait", s: [6, 6] }]): void {
-  const sc: Scene = {
-    id, name: id, about: "", roles: [{ role: "pilot", archetypes: ["cast:pilot"], count: [1, 1] }], place: { tags: ["park"] },
-    script: { pilot: [{ do: "fly", to: "place", land: true, stay: true }, ...then, { do: "leave", pace: "drive" }] },
-    tags: ["calm", "vehicle"], needs: ["fly"], weight: 0, cooldown: 0, most: 900, vehicles: ["core:helicopter"],
-  };
-  ch.cast.scenes.set(id, sc);
-}
+import { COAST } from "../fixtures/coast.ts";
+import { coast, landing } from "../fixtures/cast-flight.ts";
 
 test("a helicopter comes in unseen, takes off, lands within a few metres of its place, and leaves unseen", () => {
   const { h, ch, at, body } = coast();
@@ -191,4 +160,26 @@ test("a beast going for someone on a beach calls the rescue helicopter, which co
   expect(ch.stage.counts.flights).toBe(1);
   expect(ch.stage.counts.landed).toBe(1);
   h.host.shutdown();
+});
+
+test("a pilot climbs before a guarded crossing and refuses a guarded descent", () => {
+  const st: AirState = { x: 0, y: 35, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, grounded: false };
+  const fl: Flight = {
+    how: { mode: "land" }, alt: 35, hx: 0, hz: 0, risen: true, tx: 120, ty: 0, tz: 0,
+    lap: -1, lapFrom: 0, until: -1, waiting: -1, heading: 0,
+    goal: { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, speed: 0, precise: false },
+  };
+  const pass = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    Math.max(a.x, b.x) < 40 || Math.min(a.x, b.x) > 80 || Math.min(a.y, b.y) > 60;
+  airGoal(st, fl, "land");
+  expect(clearFlight(st, fl, "land", pass)).toBe(true);
+  expect(fl.goal.x).toBe(st.x);
+  expect(fl.goal.y).toBeGreaterThan(60);
+  st.y = fl.alt;
+  airGoal(st, fl, "land");
+  expect(fl.goal.x).toBe(120);
+  expect(fl.goal.y).toBe(fl.alt);
+  st.x = fl.tx = 60;
+  airGoal(st, fl, "land");
+  expect(clearFlight(st, fl, "land", pass)).toBe(false);
 });

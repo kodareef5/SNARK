@@ -39,6 +39,11 @@ test("cast play explains a bad scene, choice or count in plain words", () => {
   expect(h.say(ana, "cast play beach 9000")[0]).toContain("not a count from 1 to 400");
   expect(h.say(ana, "cast play lost_family")[0]).toContain("Lost tourists is a placeholder still");
   expect(h.say(ana, "cast list beach")[0]).toMatch(/^beach_crowd: Beach crowd, 20 to 200 people/);
+  const world = h.host.cast.cast.world;
+  world.defended = () => true;
+  world.exposure = () => 8;
+  expect(h.say(ana, "cast play beach")[0]).toContain("Turrets cover");
+  expect(h.say(ana, "cast play beach now")[0]).toContain("there now");
 });
 
 test("a scene is named by id, by id without its pack, by name, or by a part only it has", () => {

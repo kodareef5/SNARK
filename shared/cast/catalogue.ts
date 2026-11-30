@@ -305,8 +305,8 @@ export type Step = (
 ) &{ when?: Record<string, string> };
 
 /** Where a pin goes: here, or the nearest of a kind about the person (none found, the player is told so). */
-export type PinAt = "here" | "landmark" | "wild" | "loot";
-export const PIN_ATS: readonly PinAt[] = ["here", "landmark", "wild", "loot"];
+export type PinAt = "here" | "landmark" | "safe_landmark" | "wild" | "loot";
+export const PIN_ATS: readonly PinAt[] = ["here", "landmark", "safe_landmark", "wild", "loot"];
 
 /** The steps that change the game for the story's player: a beat's `then` holds only these. */
 export type OutcomeKind = "give" | "take" | "set" | "add" | "follow_up" | "pin" | "notice" | "luck" | "menace" | "rumour";

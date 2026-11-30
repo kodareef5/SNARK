@@ -3,7 +3,7 @@
 // pulls a jet ski over; and no more vehicles than CastVehiclesMost come into one survivor's view.
 
 import { expect, test } from "bun:test";
-import { seaRoute } from "../../server/cast/drive.ts";
+import { seaRoute, type PassLeg } from "../../server/cast/drive.ts";
 import type { Body } from "../../server/cast/verbs/api.ts";
 import type { CastSettings, Story } from "../../shared/cast/state.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -118,5 +118,25 @@ test("no more than CastVehiclesMost of Cast's vehicles come into a survivor's vi
   // Each counts as a body toward CastMaxBodies too.
   expect(ch.stage.vehicles).toBeGreaterThan(0);
   expect(ch.cast.bodies()).toBeGreaterThanOrEqual(ch.stage.count + ch.stage.vehicles);
+  h.host.shutdown();
+});
+
+test("a boat takes safe water around a defended crossing", () => {
+  const { h, ch } = coast();
+  const block: PassLeg = (ax, az, bx, bz) => {
+    const dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((350 - ax) * dx + (355 - az) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(ax + dx * t - 350, az + dz * t - 355) >= 30;
+  };
+  const r = seaRoute(ch.cast.world, 350, 295, 350, 450, block);
+  expect(r).not.toBeNull();
+  let ax = 350, az = 295;
+  for (let k = 0; k < r!.x.length; k++) {
+    const bx = r!.x[k]!, bz = r!.z[k]!;
+    expect(block(ax, az, bx, bz)).toBe(true);
+    ax = bx;
+    az = bz;
+  }
+  expect(seaRoute(ch.cast.world, 350, 295, 350, 355, block)).toBeNull();
   h.host.shutdown();
 });

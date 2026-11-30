@@ -39,7 +39,7 @@ export const EXCHANGES: Record<string, Exchange> = {
       hello: {
         line: "hello",
         options: [
-          { label: "Where's somewhere worth seeing?", then: [{ do: "pin", label: "{where}", at: "landmark" }], to: "way" },
+          { label: "Where's somewhere worth seeing?", then: [{ do: "pin", label: "{where}", at: "safe_landmark" }], to: "way" },
           { label: "Seen anything wild about?", if: { chance: 0.7 }, then: [{ do: "pin", label: "{where} seen", at: "wild" }], to: "wild" },
           { label: "Anything worth finding nearby?", if: { chance: 0.6 }, then: [{ do: "pin", label: "{where}?", at: "loot" }], to: "loot" },
           { label: "Need a hand with anything?", to: "favour" },
@@ -71,7 +71,7 @@ export const EXCHANGES: Record<string, Exchange> = {
         line: "hello",
         options: [
           { label: "Anything I should watch out for?", then: [{ do: "pin", label: "Police: {where}", at: "wild" }], to: "wild" },
-          { label: "Where's safe around here?", then: [{ do: "pin", label: "{where}", at: "landmark" }], to: "safe" },
+          { label: "Where's safe around here?", then: [{ do: "pin", label: "{where}", at: "safe_landmark" }], to: "safe" },
           { label: "Any trouble lately?", to: "trouble" },
           { label: "Just passing." },
         ],

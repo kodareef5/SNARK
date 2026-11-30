@@ -1,7 +1,7 @@
 {
   "id": "institutions:neighbourhood_association",
   "name": "The neighbourhood association",
-  "about": "A residents' association meets in the open to make a local tribe take down its spike wall. The tribe's spokesman, raided twice this year, wants it higher; the chair wants it short and in heritage brick; the polite man at the back with the biscuits asks exactly how thick the gate will be, for the minutes, and is a raider. Unmask him and the tribe pays you, buy his notes for the wall's soft spot, join his crew for a charge, vote, or take a seat on the association. Left alone, brick is approved and the polite man thanks everyone. Cast cannot check a building or a turret, so the wall is talk and the tribe's thanks is ingots; money is ingots until cash exists.",
+  "about": "A residents' association meets in the open to make a local tribe take down its spike wall. The tribe's spokesman, raided twice this year, wants it higher; the chair wants it short and in heritage brick; the polite man at the back with the biscuits asks exactly how thick the gate will be, for the minutes, and is a raider. Unmask him and the tribe pays you, buy his notes for the wall's soft spot, join his crew for a charge, vote, or take a seat on the association. Left alone, brick is approved and the polite man thanks everyone. The residents describe the wall in their speeches. The tribe pays in ingots.",
   "roles": [
     { "role": "chair", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
     { "role": "tribesman", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
@@ -36,7 +36,7 @@
     "minutes_show": ["Let the minutes show... something.", "We'll call that any other business."],
     "out_of_order": ["You are out of order. The minutes will show your name, and your words.", "Out of order. Write that down, someone."],
     "written": ["Got that. Every word.", "Spelled with one L?"],
-    "turrets": ["Turrets cover that door, friend.", "Our turrets see this hall."],
+    "turrets": ["Out the back, everyone.", "Leave the chairs. This way."],
     "pocket": ["I'll take those plans. For the minutes.", "Nobody needs these now."]
   },
   "exchanges": {
@@ -244,7 +244,7 @@
         { "do": "set", "name": "association", "to": "attacked" },
         { "do": "menace", "by": 1 },
         { "do": "rumour", "by": 1 },
-        { "do": "notice", "text": "The polite man is out the back first. The tribe's turrets watch the door you came in by." }
+        { "do": "notice", "text": "The polite man is out the back first. The spokesman holds the door for the residents." }
       ],
       "on": {
         "killed:chair": "plans",

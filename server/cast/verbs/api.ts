@@ -101,6 +101,17 @@ export interface Body {
   played: number;
   most: number;
   dayEnd: number;
+  walking?: boolean;
+  footAim?: { x: number; z: number; pace: number };
+  party?: number[];
+  partyTick?: number;
+  checkTurrets?: number;
+  escape?: { x: number; z: number } | undefined;
+  warnAgain?: number;
+  exitTries?: number;
+  retryExit?: number;
+  lastStop?: number;
+  passedStops?: Set<number>;
   /** Where its story is, kept once the story is over (a featured person's haunt). */
   px: number;
   pz: number;
@@ -168,6 +179,7 @@ export interface StageApi {
   fight(b: Body, t: Target): void;
   /** Whom a target means to fight or shoot at, as `fight` chooses; null for none it may. */
   foe(b: Body, t: Target): Foe | null;
+  getIn(b: Body): void;
   /** Drives its car, or sails its boat, to a point. */
   driveTo(b: Body, t: { x: number; z: number }, then: "alight" | "stay" | "none", fast?: boolean): void;
   /** Flies its helicopter to a point: over it, down on it, or held over it. */

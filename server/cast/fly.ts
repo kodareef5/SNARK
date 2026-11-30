@@ -40,6 +40,8 @@ export interface Flight {
   hx: number;
   hz: number;
   risen: boolean;
+  /** On a detour the pilot crosses at cruise height before descending at the destination. */
+  overDefence?: boolean;
   /** The point it makes for: the target, its landing place, or a point of its round. */
   tx: number;
   ty: number;
@@ -84,23 +86,25 @@ export const LAP_POINTS = LAP;
  * (nothing standing higher, so no wall for the rotor) and `free` holds (no water, nobody near). Null for none.
  */
 export function padNear(top: (x: number, z: number) => number, free: (x: number, z: number) => boolean, x: number, z: number): { x: number; y: number; z: number } | null {
-  const flat = (px: number, pz: number): number | null => {
-    const y = top(px, pz);
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      if (Math.abs(top(px + Math.sin(a) * PAD_M, pz + Math.cos(a) * PAD_M) - y) > 1.2) return null;
-    }
-    return y;
-  };
   for (const r of [0, 10, 18, 26]) {
     for (let k = 0; k < (r === 0 ? 1 : 8); k++) {
       const a = (k / 8) * Math.PI * 2, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
-      if (!free(px, pz)) continue;
-      const y = flat(px, pz);
-      if (y !== null) return { x: px, y, z: pz };
+      const pad = padAt(top, free, px, pz);
+      if (pad) return pad;
     }
   }
   return null;
+}
+
+/** One dry, clear, level pad for the rotor. */
+export function padAt(top: (x: number, z: number) => number, free: (x: number, z: number) => boolean, x: number, z: number): { x: number; y: number; z: number } | null {
+  if (!free(x, z)) return null;
+  const y = top(x, z);
+  for (let k = 0; k < 8; k++) {
+    const a = k * Math.PI / 4;
+    if (Math.abs(top(x + Math.sin(a) * PAD_M, z + Math.cos(a) * PAD_M) - y) > 1.2) return null;
+  }
+  return { x, y, z };
 }
 
 /**
@@ -118,7 +122,7 @@ export function airGoal(st: AirState, fl: Flight, mode: "over" | "land" | "hover
   g.speed = fl.how.fast ? CRUISE_AIR * 1.6 : CRUISE_AIR;
   g.precise = false;
   if (st.y >= fl.alt - 6) fl.risen = true;
-  if (far > NEAR_M && !fl.risen) {
+  if ((far > NEAR_M || fl.overDefence) && !fl.risen) {
     g.x = fl.hx;
     g.z = fl.hz;
     g.y = fl.alt;
@@ -126,6 +130,11 @@ export function airGoal(st: AirState, fl: Flight, mode: "over" | "land" | "hover
   }
   g.x = fl.tx;
   g.z = fl.tz;
+  if (fl.overDefence && far > 3 && mode !== "over") {
+    g.y = fl.alt;
+    g.precise = far < NEAR_M;
+    return "flying";
+  }
   if (mode === "over") {
     g.y = fl.alt;
     g.precise = far < NEAR_M;
@@ -148,4 +157,26 @@ export function airGoal(st: AirState, fl: Flight, mode: "over" | "land" | "hover
   // Across at its height, then down to a hover over the place, and only then onto it.
   g.y = far > NEAR_M ? fl.alt : far > 2.5 || speed > 1.2 ? Math.max(fl.ty + 10, Math.min(st.y, fl.alt)) : fl.ty - 3;
   return "flying";
+}
+
+type AirPoint = { x: number; y: number; z: number };
+
+/** Checks the commanded leg and looks for a clear climb, crossing and descent. */
+export function clearFlight(st: AirState, fl: Flight, mode: FlyHow["mode"], pass: (from: AirPoint, to: AirPoint) => boolean): boolean {
+  if (pass(st, fl.goal)) return true;
+  const top = Math.max(st.y, fl.alt);
+  const end = { x: fl.tx, y: mode === "land" ? fl.ty : fl.ty + HOVER_M, z: fl.tz };
+  for (const rise of [16, 32, 64, 128, 256, 512]) {
+    const up = { x: st.x, y: top + rise, z: st.z };
+    const across = { x: fl.tx, y: up.y, z: fl.tz };
+    if (!pass(st, up) || !pass(up, across) || (mode !== "over" && !pass(across, end))) continue;
+    fl.alt = up.y;
+    fl.hx = st.x;
+    fl.hz = st.z;
+    fl.risen = false;
+    fl.overDefence = true;
+    airGoal(st, fl, mode);
+    return true;
+  }
+  return false;
 }

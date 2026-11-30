@@ -225,7 +225,8 @@ function play(ctx: CommandContext, args: string[]): string {
     }
   }
   const ents = host.world.ents;
-  const story = cast.play(sc.id, at, { count, choices, now })!;
+  const story = cast.play(sc.id, at, { count, choices, now });
+  if (!story) return `Turrets cover the available places for ${sc.name} here.`;
   host.cast.saved.dirty = true;
   let mine = lastPlayed.get(host);
   if (!mine) lastPlayed.set(host, (mine = new Map()));

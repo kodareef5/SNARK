@@ -144,5 +144,10 @@ test("a Cast request that changed nothing writes no act", async () => {
   h.host.cast.cast.finish(story, h.host.world.tick);
   const again = await cast({ op: "retire", story: story.id });
   expect([again.status, changedNothing(again.req), kodys(h)]).toEqual([200, true, []]);
+  const world = h.host.cast.cast.world;
+  world.defended = () => true;
+  world.exposure = () => 8;
+  expect((await cast({ op: "spawn", scene: "cast:flash_mob" })).status).toBe(400);
+  expect(kodys(h)).toEqual([]);
   h.host.shutdown();
 });
