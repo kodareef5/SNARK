@@ -575,3 +575,40 @@ test("a survivor tries other work after its own supply run blocks", async () => 
   expect(h.rt.tasks).toContainEqual(expect.objectContaining({ skill: "gather", by: "self", status: "blocked" }));
   expect(h.rt.current).toMatchObject({ skill: "explore", by: "self" });
 });
+
+test("stash names the box it used, and nothing moved is not a delivery", async () => {
+  const h = await harness({ me: { x: 0, z: 0, items: { wood: 60, stone_hatchet: 1 } }, things: [{ type: "chest", x: 4, z: 0, name: "Wood box" }] });
+  const put = h.rt.start("stash", {});
+  h.run(30_000, () => put.status !== "running");
+  expect(put.status).toBe("done");
+  expect(put.result!.data).toMatchObject({ to: { type: "chest", name: "Wood box", x: 4, z: 0 }, moved: { wood: 60 } });
+  const again = h.rt.start("stash", {});
+  h.run(30_000, () => again.status !== "running");
+  expect(again.status).toBe("blocked");
+  expect(again.result!.data).toMatchObject({ to: { name: "Wood box" }, moved: {}, reason: "nothing" });
+});
+
+test("peek says what a box holds, and where the box is", async () => {
+  const h = await harness({ me: { x: 0, z: 0 }, things: [{ type: "chest", x: 5, z: 2, name: "Ore box", items: { ore: 150, stone: 20 } }] });
+  const look = h.rt.start("peek", { target: "Ore box" });
+  h.run(30_000, () => look.status !== "running");
+  expect(look.status).toBe("done");
+  expect(look.result!.data).toMatchObject({ store: { type: "chest", x: 5, z: 2 }, holds: { ore: 150, stone: 20 } });
+});
+
+test("explore tells the trees and rocks it came by", async () => {
+  const h = await harness({ me: { x: 0, z: 0, yaw: 0 }, things: [{ type: "tree", x: 3, z: -150 }, { type: "tree", x: -4, z: -155 }, { type: "rock", x: 6, z: -160 }] });
+  const scout = h.rt.start("explore", { toward: "north", distance: 100 });
+  h.run(120_000, () => scout.status !== "running");
+  expect(scout.status).toBe("done");
+  expect(scout.result!.data!.nodes).toEqual(expect.arrayContaining([expect.objectContaining({ name: "tree", n: 2 }), expect.objectContaining({ name: "rock", n: 1 })]));
+  expect(scout.result!.summary).toContain("2 tree");
+});
+
+test("give with nothing to hand over is blocked, not done", async () => {
+  const h = await harness({ me: { x: 0, z: 0, items: { stone_hatchet: 1 } }, things: [{ type: "player", x: 6, z: 0, name: "Ana" }] }, ["Ana"]);
+  const hand = h.rt.start("give", {});
+  h.run(30_000, () => hand.status !== "running");
+  expect(hand.status).toBe("blocked");
+  expect(hand.result!.data).toMatchObject({ reason: "nothing" });
+});

@@ -105,6 +105,7 @@ export function* drink(ctx: SkillContext): Run<SkillResult> {
   }
   if (!wet()) return { status: "blocked", summary: "I could not reach water on the map; explore new ground or bring a filled vessel", data: { reason: "water" } };
   const self = b.self!;
+  const drankAt = [b.pos[0], b.pos[2]];
   let sips = 0;
   while (b.vital("water") < HYDRATED && wet()) {
     if (!(yield* consume(ctx, { control: "interact", target: self.id, verb: "drink" }, "water", "drink from the water"))) break;
@@ -115,5 +116,5 @@ export function* drink(ctx: SkillContext): Run<SkillResult> {
     if (vessel.uses && vessel.uses[0] < vessel.uses[1]) yield* ctx.body.perform({ control: "items", op: "consume", slot: vessel.slot }, `fill ${vessel.item}`, 2000);
   }
   if (bank) yield* ctx.body.goTo(() => bank, 0.4, { until: () => !wet() });
-  return { status: "done", summary: `water is ${Math.round(b.vital("water") * 100)}% after ${sips} drinks`, data: { sips } };
+  return { status: "done", summary: `water is ${Math.round(b.vital("water") * 100)}% after ${sips} drinks`, data: { sips, at: drankAt } };
 }

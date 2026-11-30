@@ -21,10 +21,15 @@ const add = (into: Moved, more: Moved) => {
 };
 const said = (m: Moved) => Object.entries(m).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`).join(", ") || "nothing";
 
-/** Containers for keeping things in (not bodies), about a point. */
+/** Containers for keeping things in about a point, ours first: never a body, a dropped bag or another's box. */
 export function stores(b: SkillContext["belief"], near: Vec3 = b.pos, radius = 60): Remembered[] {
-  return b.find((t) => t.kind === "container" && t.type !== "corpse" && Math.hypot(t.pos[0] - near[0], t.pos[2] - near[2]) <= radius);
+  const keeps = (t: Remembered) => t.kind === "container" && t.type !== "corpse" && t.type !== "bag" && t.disposition !== "neutral" && t.disposition !== "hostile";
+  const found = b.find((t) => keeps(t) && Math.hypot(t.pos[0] - near[0], t.pos[2] - near[2]) <= radius);
+  return [...found.filter((t) => t.disposition === "own"), ...found.filter((t) => t.disposition !== "own")];
 }
+
+/** A container as a result names it: memory keeps it by kind and place, since ids do not outlive a session. */
+export const placeOf = (t: Remembered) => ({ id: t.id, type: t.type, ...(t.name ? { name: t.name } : {}), x: Math.round(t.pos[0] * 10) / 10, z: Math.round(t.pos[2] * 10) / 10 });
 
 /** A container by id, or by name ("stone vault"), or the nearest whose name has the word. */
 export function resolve(b: SkillContext["belief"], what: unknown): Remembered | null {
@@ -35,10 +40,13 @@ export function resolve(b: SkillContext["belief"], what: unknown): Remembered | 
   return b.find((t) => (t.kind === "container" || !!t.tags?.includes("inventory")) && !!t.name && t.name.toLowerCase().includes(w))[0] ?? null;
 }
 
-/** Opens a nearby container or a creature's inventory and waits for its contents. */
-export function* openUp(ctx: SkillContext, id: string): Run<boolean> {
+/** Why a container did not open: it could not be reached, or the game refused (its code says how). */
+export type Opened = { ok: true } | { ok: false; why: "unreachable" | "refused"; code?: string };
+
+/** Opens a nearby container or a creature's inventory and waits for its contents; says why when it cannot. */
+export function* tryOpen(ctx: SkillContext, id: string): Run<Opened> {
   const b = ctx.belief;
-  if (b.inventory?.open?.id === id) return true;
+  if (b.inventory?.open?.id === id) return { ok: true };
   const target = () => b.things.get(id)?.pos ?? null;
   if (!b.self?.status.includes("overloaded")) {
     const r = yield* ctx.body.goTo(target, 2, { ignore: id });
@@ -47,15 +55,20 @@ export function* openUp(ctx: SkillContext, id: string): Run<boolean> {
   }
   // A box can be opened from beside it even when the character cannot take a step.
   const pos = target();
-  if (!pos || b.distance(pos) > OPEN_REACH) return false;
+  if (!pos || b.distance(pos) > OPEN_REACH) return { ok: false, why: "unreachable" };
   const at = b.now;
   const open = () => ctx.body.perform({ control: "interact", target: id, verb: "open" }, `open ${id}`, 15_000);
   let outcome = yield* open();
   // Some games require the target to be under the crosshair before they accept open.
   if (outcome?.code === "out_of_reach" && (yield* ctx.body.face(id))) outcome = yield* open();
-  if (outcome?.status !== "completed") return false;
+  const refused = (): Opened => ({ ok: false, why: "refused", ...(outcome?.code ? { code: outcome.code } : {}) });
+  if (outcome?.status !== "completed") return refused();
   yield { until: () => b.inventoryAt > at && b.inventory?.open?.id === id, ms: 2000 };
-  return b.inventory?.open?.id === id;
+  return b.inventory?.open?.id === id ? { ok: true } : refused();
+}
+
+export function* openUp(ctx: SkillContext, id: string): Run<boolean> {
+  return (yield* tryOpen(ctx, id)).ok;
 }
 
 /** "Transfer all" between the bag and the open container, and a fresh look at both after. */
@@ -116,21 +129,22 @@ export function* loot(ctx: SkillContext, args: Record<string, unknown>): Run<Ski
   if (!targets.length) return { status: "done", summary: "nothing to loot about" };
   const got: Moved = {};
   for (const t of targets) {
-    if (!(yield* openUp(ctx, t.id))) {
-      if (one) return { status: "blocked", summary: `I could not open ${t.name ?? t.type} ${t.id}`, data: { got, reason: "open" } };
+    const opened = yield* tryOpen(ctx, t.id);
+    if (!opened.ok) {
+      if (one) return { status: "blocked", summary: `I could not open ${t.name ?? t.type} ${t.id}${opened.code ? ` (${opened.code})` : ""}`, data: { got, from: placeOf(t), reason: opened.why, ...(opened.code ? { code: opened.code } : {}) } };
       continue;
     }
     const r = yield* transfer(ctx, "open", f);
     add(got, r.moved);
-    if (r.reason === "weight" || r.reason === "full") return { status: "blocked", summary: `my bag is full; looted ${said(got)}`, data: { got, reason: "weight" } };
-    if (one && r.reason) return { status: "blocked", summary: `looted ${said(got)} before the transfer stopped (${r.reason})`, data: { got, reason: r.reason } };
+    if (r.reason === "weight" || r.reason === "full") return { status: "blocked", summary: `my bag is full; looted ${said(got)}`, data: { got, from: placeOf(t), reason: "weight" } };
+    if (one && r.reason) return { status: "blocked", summary: `looted ${said(got)} before the transfer stopped (${r.reason})`, data: { got, from: placeOf(t), reason: r.reason } };
   }
   if (one) {
     const target = `${one.name ?? one.type} ${one.id}`;
     if (!Object.keys(got).length && (f.items?.length || f.kinds?.length)) {
-      return { status: "blocked", summary: `I found none of the requested items in ${target}`, data: { got, reason: "empty" } };
+      return { status: "blocked", summary: `I found none of the requested items in ${target}`, data: { got, from: placeOf(one), reason: "empty" } };
     }
-    return { status: "done", summary: `looted ${said(got)} from ${target}`, data: { got } };
+    return { status: "done", summary: `looted ${said(got)} from ${target}`, data: { got, from: placeOf(one) } };
   }
   return { status: "done", summary: `looted ${said(got)} from ${targets.length} ${targets.length > 1 ? "bodies" : "body"}`, data: { got } };
 }
@@ -139,17 +153,55 @@ export function* loot(ctx: SkillContext, args: Record<string, unknown>): Run<Ski
 export function* stash(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const b = ctx.belief;
   const to = resolve(b, args.to) ?? stores(b)[0];
-  if (!to) return { status: "failed", summary: "there is no box or vault about to put things in" };
+  if (!to) return { status: "failed", summary: "there is no box or vault of ours about to put things in" };
   const f: Filter = Array.isArray(args.items) ? { items: args.items as string[] } : { kinds: Array.isArray(args.kinds) ? (args.kinds as string[]) : ["resource", "food", "structure"] };
-  if (!(yield* openUp(ctx, to.id))) {
+  const keep = args.keep && typeof args.keep === "object" ? (args.keep as Record<string, number>) : undefined;
+  const store = placeOf(to), label = to.name ?? to.id;
+  const opened = yield* tryOpen(ctx, to.id);
+  if (!opened.ok) {
     const distance = b.distance(to.pos);
     if (b.self?.status.includes("overloaded") && distance > OPEN_REACH) {
-      return { status: "blocked", summary: `I carry too much to walk ${Math.round(distance)} m to ${to.name ?? to.id}. Put some cargo down here first.`, data: { reason: "weight" } };
+      return { status: "blocked", summary: `I carry too much to walk ${Math.round(distance)} m to ${label}. Put some cargo down here first.`, data: { to: store, moved: {}, reason: "weight" } };
     }
-    return { status: "blocked", summary: `I can't get at ${to.name ?? to.id}` };
+    const why = opened.why === "refused" ? `${label} would not open for me${opened.code ? ` (${opened.code})` : ""}` : `I can't get to ${label}`;
+    return { status: "blocked", summary: why, data: { to: store, moved: {}, reason: opened.why, ...(opened.code ? { code: opened.code } : {}) } };
   }
-  const r = yield* transfer(ctx, "self", f);
-  return { status: r.reason ? "blocked" : "done", summary: `put ${said(r.moved)} in ${to.name ?? to.id}${r.reason ? ` (${r.reason})` : ""}`, data: { moved: r.moved, ...(r.reason ? { reason: r.reason } : {}) } };
+  const r = yield* transfer(ctx, "self", f, keep);
+  // Nothing moved is not a delivery, whatever the transfer said.
+  const none = !Object.values(r.moved).some((n) => n > 0);
+  const reason = r.reason ?? (none ? "nothing" : null);
+  return { status: reason ? "blocked" : "done", summary: `put ${said(r.moved)} in ${label}${reason ? ` (${reason === "nothing" ? "I carry nothing of that" : reason})` : ""}`, data: { to: store, moved: r.moved, ...(reason ? { reason } : {}) } };
+}
+
+/** Peek: opens a container to see what it holds; what it shows is in the inventory's `open`, and remembered. */
+export function* peek(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
+  const b = ctx.belief;
+  const it = resolve(b, args.target);
+  if (!it) return { status: "blocked", summary: `I cannot find ${String(args.target)} to look in`, data: { reason: "unknown_target" } };
+  const opened = yield* tryOpen(ctx, it.id);
+  if (!opened.ok) return { status: "blocked", summary: `${it.name ?? it.type} ${it.id} ${opened.why === "refused" ? "would not open for me" : "is out of my reach"}`, data: { store: placeOf(it), reason: opened.why, ...(opened.code ? { code: opened.code } : {}) } };
+  const holds: Moved = {};
+  for (const s of b.inventory?.open?.slots ?? []) holds[s.item] = (holds[s.item] ?? 0) + s.count;
+  return { status: "done", summary: `${it.name ?? it.type} ${it.id} holds ${said(holds)}`, data: { store: placeOf(it), holds } };
+}
+
+/** Light: sets a station burning (a forge, a fire) or puts it out; it needs fuel lying in it. */
+export function* light(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
+  const b = ctx.belief;
+  const it = resolve(b, args.target);
+  if (!it) return { status: "blocked", summary: `I cannot find ${String(args.target)} to light`, data: { reason: "unknown_target" } };
+  const verb = args.out === true ? "put_out" : "light", want = verb === "light" ? "lit" : "out";
+  const state = () => b.things.get(it.id)?.tags?.find((t) => t === "lit" || t === "out");
+  if (state() === want) return { status: "done", summary: `the ${it.type} is ${want} already`, data: { station: placeOf(it), state: want } };
+  const r = yield* ctx.body.goTo(() => b.things.get(it.id)?.pos ?? null, 2, { ignore: it.id });
+  if (r !== "arrived" && b.distance(it.pos) > OPEN_REACH) return { status: "blocked", summary: `I can't get to the ${it.type}`, data: { station: placeOf(it), reason: "unreachable" } };
+  const o = yield* ctx.body.perform({ control: "interact", target: it.id, verb }, `${verb} ${it.id}`, 15_000);
+  if (o?.status !== "completed") {
+    const why = String(o?.detail?.reason ?? o?.code ?? "no answer from the game");
+    return { status: "blocked", summary: `the ${it.type} would not ${verb === "light" ? "light" : "go out"}: ${why}`, data: { station: placeOf(it), reason: "refused", ...(o?.code ? { code: o.code } : {}), why } };
+  }
+  yield { until: () => state() === want, ms: 2000 };
+  return { status: "done", summary: `the ${it.type} is ${want}`, data: { station: placeOf(it), state: want } };
 }
 
 /** Empty: everything (or what matches) out of a container or a carrying creature (a harvester), into stores. */
