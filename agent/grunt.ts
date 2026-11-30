@@ -314,7 +314,7 @@ export class SnarkWorld implements GameWorld {
       }
       case "interact": {
         if (a.verb === "drink" && a.target === this.me.id) return this.call(command, index, "use_item", { item: "water" }, undefined, true);
-        if (a.verb === "open") return this.call(command, index, "open", { id: a.target, wait_s: 50 }, () => (this.openedId = a.target));
+        if (a.verb === "open") return this.call(command, index, "open", { id: a.target, wait_s: 50 }, () => (this.openedId = a.target), true);
         if (a.verb === "harvest") return this.call(command, index, "harvest", { id: a.target, wait_s: 50 });
         if (a.verb === "mount") return this.call(command, index, "mount", { id: a.target, wait_s: 50 }, undefined, true);
         if (a.verb === "dismount") return this.call(command, index, "mount", { off: true, wait_s: 25 });
@@ -411,7 +411,7 @@ export class SnarkWorld implements GameWorld {
         type: "outcome", command, index, status: state === "done" ? "completed" : "failed",
         ...(state === "done" ? {} : { code: state === "refused" ? "not_permitted" : "blocked" }),
         // The agent says "gathered"; the protocol, "gained".
-        detail: { ...rest, ...(tool === "use_item" && rest.held ? { item: rest.held } : {}), ...(rest.gathered ? { gained: rest.gathered } : {}), ...(task && tool !== "mount" && tool !== "use_item" ? { result: resultOf(tool, state, rest) } : {}) },
+        detail: { ...rest, ...(tool === "use_item" && rest.held ? { item: rest.held } : {}), ...(rest.gathered ? { gained: rest.gathered } : {}), ...(task && tool !== "mount" && tool !== "use_item" && tool !== "open" ? { result: resultOf(tool, state, rest) } : {}) },
       });
     })();
     return null;
@@ -420,11 +420,13 @@ export class SnarkWorld implements GameWorld {
   /** "Transfer all" with a filter: each matching stack moved, one move_item after another. */
   private transfer(command: string, index: number, a: Extract<Action, { control: "items"; op: "transfer" }>): RejectCode | null {
     const s = this.s;
-    const from = a.from === "self" ? s.inventory : s.open?.inventory;
-    if (!from || !s.open) return "not_permitted";
+    const box = s.open;
+    const source = () => a.from === "self" ? s.inventory : s.open?.inventory;
+    const from = source();
+    if (!from || !box) return "not_permitted";
     const reg = s.registry;
     const kept = new Map(Object.entries(a.keep ?? {}));
-    const moves: { slot: number; item: string; count: number }[] = [];
+    const moves: { slot: number; kind: number; count: number }[] = [];
     for (let slot = 0; slot < from.cap; slot++) {
       const kind = from.item[slot]!;
       if (kind === 0) continue;
@@ -438,19 +440,41 @@ export class SnarkWorld implements GameWorld {
         kept.set(item, keep - k);
         count -= k;
       }
-      if (count > 0) moves.push({ slot, item, count });
+      if (count > 0) moves.push({ slot, kind, count });
     }
     void (async () => {
       const moved: Record<string, number> = {};
       let reason: string | null = null;
-      // From the highest slot down, so a stack moved does not shift the next one's slot.
-      for (const m of moves.sort((x, y) => y.slot - x.slot)) {
-        const r = await this.agent.call("move_item", { from: a.from === "self" ? "self" : "box", slot: m.slot, to: a.to === "self" ? "self" : "box", count: m.count });
+      // A partial stack at the destination can take only part of a source slot.
+      while (moves.length) {
+        const m = moves[moves.length - 1]!;
+        const src = source();
+        if (s.open !== box || !src) {
+          reason = "the container closed";
+          break;
+        }
+        if (src.item[m.slot] !== m.kind) {
+          moves.pop();
+          continue;
+        }
+        const before = src.count[m.slot]!;
+        const count = Math.min(m.count, before);
+        const r = await this.agent.call("move_item", { from: a.from === "self" ? "self" : "box", slot: m.slot, to: a.to === "self" ? "self" : "box", count });
         if (!r || r.state !== "done") {
           reason = r?.state === "refused" && /full|room|weight|heavy/i.test(String(r.reason)) ? "full" : String(r?.reason ?? "refused");
           break;
         }
-        moved[m.item] = (moved[m.item] ?? 0) + m.count;
+        const after = source();
+        const left = after && after.item[m.slot] === m.kind ? after.count[m.slot]! : 0;
+        const took = Math.min(count, before - left);
+        if (took <= 0) {
+          reason = "the source stack did not change";
+          break;
+        }
+        const name = shortName(reg.ids[m.kind]);
+        moved[name] = (moved[name] ?? 0) + took;
+        m.count -= took;
+        if (!m.count || !left) moves.pop();
       }
       this.emit({ type: "outcome", command, index, status: "completed", detail: { moved, reason } });
     })();

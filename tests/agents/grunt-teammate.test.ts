@@ -275,3 +275,48 @@ test("a stranded grunt can put down bulk supplies and keep its tools", async () 
   expect(t.rt.belief.count("pick")).toBe(1);
   expect(t.rt.belief.count("stone")).toBe(8);
 });
+
+test("a grunt stocks its low box and keeps its cargo when a box is locked", async () => {
+  const t = await team();
+  const { h, s, rt } = t;
+  const box = h.reg.index.get("core:storage_box")!;
+  const wood = h.reg.index.get("core:wood")!;
+  const place = (owner: number, dz: number) =>
+    h.world.structs.add(box, s.own.x, s.own.y + h.reg.halfY[box]!, s.own.z + dz, 0, owner, 500);
+  const ours = place(s.tribe.team, 2);
+  const theirs = place(t.nico.session.tribe.team, -4);
+  const mine = h.host.fixtures.ensure(ours);
+  const locked = h.host.fixtures.ensure(theirs);
+  locked.lock = 1;
+  const stash = async (ref: number) => {
+    h.say(s, "give wood 5");
+    expect(await t.until(() => rt.belief.count("wood") === 5 && rt.belief.things.has(`s${ref}`), 4000)).toBe(true);
+    const task = rt.start("stash", { to: `s${ref}`, items: ["wood"] });
+    expect(await t.until(() => task.status !== "running", 20_000)).toBe(true);
+    return task.result;
+  };
+  expect(await stash(ours)).toMatchObject({ status: "done", data: { moved: { wood: 5 } } });
+  expect(h.host.items.inv(mine).total(wood)).toBe(5);
+  expect(await stash(theirs)).toMatchObject({ status: "blocked" });
+  expect(h.host.items.inv(locked).total(wood)).toBe(0);
+  expect(s.inventory!.total(wood)).toBe(5);
+});
+
+test("an overloaded grunt can stock a box beside it and reports a distant box", async () => {
+  const t = await team();
+  const { h, s, rt } = t;
+  const box = h.reg.index.get("core:storage_box")!;
+  const stone = h.reg.index.get("core:stone")!;
+  const place = (dz: number) => h.world.structs.add(box, s.own.x, s.own.y + h.reg.halfY[box]!, s.own.z + dz, 0, s.tribe.team, 500);
+  const near = place(2), far = place(10);
+  const fixture = h.host.fixtures.ensure(near);
+  h.say(s, "give stone 260");
+  expect(await t.until(() => !!rt.belief.self?.status.includes("overloaded") && rt.belief.things.has(`s${far}`), 5000)).toBe(true);
+  const distant = rt.start("stash", { to: `s${far}`, items: ["stone"] });
+  expect(await t.until(() => distant.status !== "running", 1000)).toBe(true);
+  expect(distant.result).toMatchObject({ status: "blocked", data: { reason: "weight" } });
+  const unload = rt.start("stash", { to: `s${near}`, items: ["stone"] });
+  expect(await t.until(() => unload.status !== "running", 10_000)).toBe(true);
+  expect(unload.result).toMatchObject({ status: "done", data: { moved: { stone: 260 } } });
+  expect(h.host.items.inv(fixture).total(stone)).toBe(260);
+});
