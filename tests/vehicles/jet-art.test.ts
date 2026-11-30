@@ -6,7 +6,7 @@ import rig from "../../content/vehicles/jet-rig.json" with { type: "json" };
 import { JET_ART as A } from "../../content/vehicles/jet-art.ts";
 import { JET, JET_VEHICLE } from "../../content/vehicles/jet.ts";
 import { NO_CLIPS, Pose } from "../../shared/anim/clip.ts";
-import { B_PROP_L, B_PROP_R, HUMAN_BONES, SOCKET_EYE } from "../../shared/anim/human.ts";
+import { B_LOWER_LEG_L, B_LOWER_LEG_R, B_PROP_L, B_PROP_R, HUMAN_BONES, SOCKET_EYE } from "../../shared/anim/human.ts";
 import { defaultLook, lookScales, REGION_COUNT, setRegion } from "../../shared/anim/look.ts";
 import { createOccupantSeat, occupantSeat, seatBody } from "../../shared/anim/occupant.ts";
 import { AnimState, HumanAnim } from "../../shared/anim/pose.ts";
@@ -15,7 +15,7 @@ import { parsePack } from "../../shared/pack/pack.ts";
 import { measureSurface } from "../../tools/art/check.ts";
 import { TriangleGrid } from "../../tools/pack/error.ts";
 import { meshDistance } from "../../tools/pack/mesh-ray.ts";
-import { unpackMeshes, type SourceLod } from "../../tools/pack/write.ts";
+import { unpackMeshes, type SourceLod, type SourceMesh } from "../../tools/pack/write.ts";
 import { fromArt, test } from "../fixtures/needs-art.ts";
 
 const art = fromArt(() => {
@@ -66,7 +66,28 @@ function posedVertex(lod: SourceLod, vertex: number, rest: Float32Array, scale: 
   return at;
 }
 
-test("the seated pilot clears the canopy and reaches both controls", () => {
+function checkFootwell(meshes: SourceMesh[], rest: Float32Array, scale: Float32Array, solved: Solved, origin: number[]): void {
+  const fine = art.mesh.lods[0]!, chassis = art.rig.names!.indexOf("chassis");
+  const hull = { ...fine, indices: fine.indices.filter(i => fine.bones![i] === chassis) };
+  const views = [[4, 3.73, 4.15], [3.4, 3.75, 7.45], [-3.4, 3.75, 7.45]];
+  for (const part of ["legs", "feet"]) {
+    const lod = meshes.find(m => m.id === `core:human_m/${part}`)!.lods[0]!;
+    let furthest = 0;
+    for (let v = 0; v < lod.positions.length / 3; v++) {
+      if (part === "legs" && lod.bones![v] !== B_LOWER_LEG_L && lod.bones![v] !== B_LOWER_LEG_R) continue;
+      const point = posedVertex(lod, v, rest, scale, solved, origin);
+      for (const view of views) {
+        const ray = view.map((n, k) => n - point[k]!), length = Math.hypot(...ray);
+        const hit = meshDistance(hull, point, ray.map(n => n / length));
+        furthest = Math.max(furthest, hit / length);
+      }
+    }
+    expect(furthest, part).toBeGreaterThan(0);
+    expect(furthest, part).toBeLessThan(1);
+  }
+}
+
+test("the seated pilot clears the canopy, sits in the footwell and reaches the grips", () => {
   const bodies = parsePack(readFileSync(new URL("../../assets/source/core/humans/human-bodies/human-bodies.snpk", import.meta.url)));
   const meshes = unpackMeshes(bodies), fine = art.mesh.lods[0]!, glass = art.rig.names!.indexOf("canopy");
   const canopy = { ...fine, indices: fine.indices.filter(i => fine.bones![i] === glass) };
@@ -101,6 +122,7 @@ test("the seated pilot clears the canopy and reaches both controls", () => {
       expect(Math.hypot(...grip.map((n, k) => origin[k]! + solved.pos[hand * 3 + k]! - n)), id).toBeLessThan(.005);
     }
     if (part === "head") {
+      checkFootwell(meshes, rest, scale, solved, origin);
       boneToModel(solved, SOCKET_EYE.bone, SOCKET_EYE.x, SOCKET_EYE.y, SOCKET_EYE.z, point);
       expect(Math.hypot(...A.camera.map((n, k) => origin[k]! + point[k]! - n)), id).toBeLessThan(.005);
     }
