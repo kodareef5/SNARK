@@ -48,6 +48,7 @@ export class Agenda {
   todos: Todo[] = [];
   notes: Note[] = [];
   private n = 0;
+  private owned = false;
 
   static from(json: unknown): Agenda {
     const a = new Agenda();
@@ -64,11 +65,12 @@ export class Agenda {
 
   /** The standing orders, if the agenda has none yet, and a companion's for a character with owners. */
   standing(now: number, owned = false): void {
+    this.owned = owned;
     for (const s of owned ? [...COMPANION, ...STANDING] : STANDING) {
       const had = this.todos.find((t) => t.key === s.key);
       // Kept from an earlier session: its wording and timing as the standing orders say now, its history as it was.
       if (had) {
-        if (s.key === "near" && had.priority === 1) had.priority = s.priority;
+        if (s.key === "near" && had.priority === 1 && had.every_s === 120) had.priority = s.priority;
         Object.assign(had, { text: s.text, every_s: s.every_s });
       } else this.todos.push({ ...s, id: `t${++this.n}`, status: "open", from: "standing", at: now, last: 0 });
     }
@@ -95,10 +97,14 @@ export class Agenda {
     return t;
   }
 
+  private available(t: Todo): boolean {
+    return t.status === "open" && (this.owned || t.from !== "standing" || !COMPANION.some((c) => c.key === t.key));
+  }
+
   /** What is due now, first things first: open items, and chores whose time has come round. */
   due(now: number): Todo[] {
     return this.todos
-      .filter((t) => t.status === "open" && (!t.every_s || now - (t.last ?? 0) >= t.every_s * 1000))
+      .filter((t) => this.available(t) && (!t.every_s || now - (t.last ?? 0) >= t.every_s * 1000))
       .sort((a, b) => a.priority - b.priority || (a.last ?? a.at) - (b.last ?? b.at));
   }
 
@@ -119,7 +125,7 @@ export class Agenda {
   /** The agenda as the Director reads it. */
   said(now: number, max = 8): string {
     const due = new Set(this.due(now).map((t) => t.id));
-    const open = this.todos.filter((t) => t.status === "open").sort((a, b) => Number(due.has(b.id)) - Number(due.has(a.id)) || a.priority - b.priority);
+    const open = this.todos.filter((t) => this.available(t)).sort((a, b) => Number(due.has(b.id)) - Number(due.has(a.id)) || a.priority - b.priority);
     const line = (t: Todo) => `${t.id} (${t.priority}${t.every_s ? `, every ${Math.round(t.every_s / 60)} min` : ""}${due.has(t.id) ? ", due" : ""}): ${t.text}${t.note ? ` [${t.note}]` : ""}`;
     return open.slice(0, max).map(line).join("\n") || "nothing";
   }
