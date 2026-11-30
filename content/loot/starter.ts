@@ -109,7 +109,9 @@ export const LOOT_SETS: Readonly<Record<string, SetDoc>> = {
   "find.bedside": { name: "by a bed", min: 1, max: 1, entries: [some("fiber", 3, 8), some("hide", 1, 3), some("berry", 2, 6, 0.6), some("narcotic", 1, 2, 0.4), some("stimulant", 1, 1, 0.3), some("waterskin", 1, 1, 0.2), some("pelt", 1, 2, 0.08), some("tee", 1, 1, 0.06), some("loose_tee", 1, 1, 0.05), some("hoodie", 1, 1, 0.05), some("jeans", 1, 1, 0.05), some("shorts", 1, 1, 0.05), some("trainers", 1, 1, 0.04)] },
   "find.drawer": { name: "in a drawer", min: 1, max: 1, entries: [some("fiber", 3, 8), some("thatch", 3, 8), some("flint", 2, 4), some("sparkpowder", 2, 5, 0.5), some("charcoal", 2, 4, 0.5), some("arrow_stone", 2, 5, 0.3), some("electronics", 1, 1, 0.1), some("scissors", 1, 1, 0.1)] },
   "find.medicine": { name: "a ward's stores", min: 1, max: 1, entries: [some("narcotic", 2, 5), some("stimulant", 2, 4), some("fiber", 6, 12, 0.6), some("water_jar", 1, 1, 0.3), some("paste", 1, 2, 0.2)] },
-  "find.shelf": { name: "a shop's shelf", min: 1, max: 2, entries: [some("jerky", 1, 3), some("meat_cooked", 2, 4), some("berry", 8, 16), some("waterskin", 1, 1, 0.6), some("narcotic", 1, 2, 0.3), some("torch", 1, 1, 0.3), some("tee", 1, 1, 0.06), some("loose_tee", 1, 1, 0.05), some("hoodie", 1, 1, 0.05), some("jeans", 1, 1, 0.05), some("shorts", 1, 1, 0.05), some("trainers", 1, 1, 0.04), some("apron", 1, 1, 0.03), some("scissors", 1, 1, 0.04), some("hair_dye_black", 1, 1, 0.02), some("hair_dye_blond", 1, 1, 0.02), some("hair_dye_brown", 1, 1, 0.02), some("hair_dye_ginger", 1, 1, 0.02), some("hair_dye_red", 1, 1, 0.02), some("hair_dye_white", 1, 1, 0.02), ...SPORT_BALLS.map(ball => some(ball.name, 1, 1, .16))] },
+  "find.shelf": { name: "a shop's shelf", min: 1, max: 2, entries: [some("jerky", 1, 3), some("meat_cooked", 2, 4), some("berry", 8, 16), some("waterskin", 1, 1, 0.6), some("narcotic", 1, 2, 0.3), some("torch", 1, 1, 0.3), some("tee", 1, 1, 0.06), some("loose_tee", 1, 1, 0.05), some("hoodie", 1, 1, 0.05), some("jeans", 1, 1, 0.05), some("shorts", 1, 1, 0.05), some("trainers", 1, 1, 0.04), some("apron", 1, 1, 0.03), some("scissors", 1, 1, 0.04), some("hair_dye_black", 1, 1, 0.02), some("hair_dye_blond", 1, 1, 0.02), some("hair_dye_brown", 1, 1, 0.02), some("hair_dye_ginger", 1, 1, 0.02), some("hair_dye_red", 1, 1, 0.02), some("hair_dye_white", 1, 1, 0.02)] },
+  // Sports balls are a shop's besides its shelf (room/shop): on the shelf, toys of little worth took food's place.
+  "find.sport": { name: "a rack of balls", min: 1, max: 1, entries: SPORT_BALLS.map((ball) => some(ball.name, 1, 1)) },
   "find.desk": { name: "a desk", min: 1, max: 1, entries: [some("electronics", 1, 2), some("ingot", 2, 5), some("sparkpowder", 3, 6), some("crystal", 1, 1, 0.3), some("polymer", 1, 2, 0.3)] },
   // Plans for the first things a survivor makes, at the white tier's quality.
   "find.plans": {
@@ -141,7 +143,7 @@ export const LOOT_TABLES: Readonly<Record<string, TableDoc>> = {
   "room/bed": { slots: [{ name: "bedside", from: [{ set: "find.bedside" }] }], note: "A bed in any building." },
   "room/counter": { slots: [{ name: "drawer", from: [{ set: "find.drawer" }] }, { name: "plan", chance: 0.03, from: [{ set: "find.plans" }] }], note: "A counter in any building." },
   "room/ward": { slots: [{ name: "stores", from: [{ set: "find.medicine" }] }], note: "A hospital's bed." },
-  "room/shop": { slots: [{ name: "shelf", from: [{ set: "find.shelf" }] }], note: "A shop's counter." },
+  "room/shop": { slots: [{ name: "shelf", from: [{ set: "find.shelf" }] }, { name: "balls", chance: 0.3, from: [{ set: "find.sport" }] }], note: "A shop's counter." },
   "room/office": { slots: [{ name: "desk", from: [{ set: "find.desk" }] }], note: "An office's counter." },
   "street/paystation": { slots: [{ name: "coins", from: [{ set: "find.coins" }] }], note: "A car park's pay station: its coin box and its works." },
 };

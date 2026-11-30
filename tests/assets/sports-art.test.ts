@@ -27,7 +27,8 @@ test("the basketball fits its collider, held bone and shop shelf", () => {
   }
   expect(boundsOf(icon.lods[0]!)[0][1]).toBeCloseTo(0);
   expect(reg.sportItem[reg.sportProp[idx]!]).toBe(idx);
-  expect(LOOT_SETS["find.shelf"]!.entries.flatMap((entry) => entry.items)).toContain("core:basketball");
+  // A shop counter holds a rack of balls besides its shelf.
+  expect(LOOT_SETS["find.sport"]!.entries.flatMap((entry) => entry.items)).toContain("core:basketball");
 });
 
 test("the soccer ball keeps dark seams on the edges of its pale panels", () => {
