@@ -488,10 +488,11 @@ function* unload(ctx: SkillContext, args: Record<string, unknown> = {}): Run<Ski
   const below = typeof args.below === "number" ? args.below : null;
   const stuck = () => !!heavy(b) || (below !== null && b.weightFraction() >= below);
   // Bulk materials keep a starter supply. Any other resource or food keeps 20. `keep` lists what the plan needs:
-  // those go last, only once everything else is down.
+  // those go last, only once everything else is down and the survivor still cannot walk.
   const keep = args.keep && typeof args.keep === "object" ? (args.keep as Record<string, number>) : {};
   let left = yield* lighten(ctx, (item) => b.count(item) - Math.max(reserve[item] ?? 20, keep[item] ?? 0), stuck);
-  if (stuck() && Object.keys(keep).length) {
+  // What the plan needs goes only when the survivor cannot walk at all, not merely to make room.
+  if (heavy(b) && Object.keys(keep).length) {
     const more = yield* lighten(ctx, (item) => b.count(item) - (reserve[item] ?? 20), stuck);
     for (const [i, n] of Object.entries(more)) left = { ...left, [i]: (left[i] ?? 0) + n };
   }

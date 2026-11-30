@@ -183,3 +183,13 @@ test("a base_4x4 built in thatch is rebuilt in wood at the same site", async () 
   expect(piece("thatch")).toHaveLength(0);
   expect(piece("wood").map((t) => `${Math.round(t.x)},${Math.round(t.z)}`).sort()).toEqual(at);
 });
+
+test("a heavy survivor gathering the rest of a batch keeps the batch's stone", async () => {
+  // 575 of 600 weight: the fiber cannot be picked until something goes, and the stone is the batch's.
+  const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_hatchet: 1, stone: 575 } }, things: [{ type: "bush", x: 4, z: 3 }, { type: "bush", x: -4, z: 5 }] }, { independent: true });
+  set(h, { kind: "have", items: { stone: 575, fiber: 20 } });
+  h.run(60_000);
+  // Its stone is never dropped to make room, so it is never looted back.
+  expect(h.rt.tasks.filter((t) => t.skill === "loot").length).toBe(0);
+  expect(h.rt.tasks.filter((t) => t.skill === "unload").length).toBeLessThanOrEqual(2);
+});

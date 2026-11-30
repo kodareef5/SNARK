@@ -234,7 +234,7 @@ export class Worker {
       // Clear the flag before starting: a step that fails at once sets it again.
       const heavy = this.tooHeavy;
       this.tooHeavy = false;
-      const lighten = this.carry(v, bodyStep, heavy);
+      const lighten = this.carry(v, bodyStep, heavy, goal);
       // The last step was blocked by weight and there is nothing to store or drop: ban the step instead of repeating it.
       if (heavy && !lighten && bodyStep && ADDS_WEIGHT.includes(bodyStep.skill)) this.strike(rt, bodyStep, v.now, "too heavy, and nothing to store");
       // Cannot walk and nothing to store or drop now: wait instead of starting moves that will fail.
@@ -299,7 +299,7 @@ export class Worker {
   }
 
   /** A step that stores a heavy load before more gathering, or drops it when the survivor cannot walk. */
-  private carry(v: View, next: Step | null, force = false): Step | null {
+  private carry(v: View, next: Step | null, force = false, goal: Commitment | null = null): Step | null {
     const b = v.b, fast = !!b.self?.status.includes("overloaded");
     if (!fast && !force && (b.weightFraction() < HEAVY || !next || !ADDS_WEIGHT.includes(next.skill))) return null;
     const load = b.weightFraction();
@@ -309,10 +309,10 @@ export class Worker {
       const sig = `carry:${Math.round(store.x)},${Math.round(store.z)}`;
       if (v.barred(sig) || (fast && (!it || b.distance(it.pos) > 3))) continue;
       if (!it) return go(v, store.x, store.z, `go store the load in the ${store.name ?? store.what}`, store);
-      return { skill: "stash", args: { to: it.id, kinds: ["resource", "structure"], keep: v.reserved }, lane: "body", sig, why: `store the load in the ${store.name ?? store.what}`, left: lighter, fact: store };
+      return { skill: "stash", args: { to: it.id, kinds: ["resource", "structure"], keep: keepFor(v, next, goal) }, lane: "body", sig, why: `store the load in the ${store.name ?? store.what}`, left: lighter, fact: store };
     }
     // No usable box: drop surplus bulk here. Memory records it as a drop to come back for.
-    if ((fast || force) && !v.barred("carry:unload")) return { skill: "unload", args: { below: HEAVY, keep: v.reserved }, lane: "body", sig: "carry:unload", why: fast ? "drop load, too heavy to walk" : "drop bulk, too heavy to gather", left: (u) => (u.b.weightFraction() < load - 0.02 ? 0 : 1) };
+    if ((fast || force) && !v.barred("carry:unload")) return { skill: "unload", args: { below: HEAVY, keep: keepFor(v, next, goal) }, lane: "body", sig: "carry:unload", why: fast ? "drop load, too heavy to walk" : "drop bulk, too heavy to gather", left: (u) => (u.b.weightFraction() < load - 0.02 ? 0 : 1) };
     return null;
   }
 
@@ -501,4 +501,14 @@ export class Worker {
       `stuck: ${stuck.length ? stuck.map((c) => `${say(c.want)}: ${c.stuck!.why}`).join("; ").slice(0, 160) : "nothing"}`,
     ];
   }
+}
+
+/** What a load-shedding step keeps: what earlier goals reserve, and what the step in hand is gathering for. Without
+ * the second, a batch's wood is dropped to make room for its fiber, then fetched again. */
+function keepFor(v: View, next: Step | null, goal: Commitment | null): Items {
+  const keep: Items = { ...v.reserved };
+  for (const want of [next?.for, goal?.want]) {
+    if (want?.kind === "have") for (const [i, n] of Object.entries(want.items)) keep[i] = Math.max(keep[i] ?? 0, n);
+  }
+  return keep;
 }
