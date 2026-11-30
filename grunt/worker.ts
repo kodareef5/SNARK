@@ -7,7 +7,7 @@
 // - A step must reduce what is left of its goal. If it does not, the worker bans that step for 1, 4, then 16 minutes.
 // - A goal with no allowed step is stuck. The worker reports it once and moves to the next goal.
 
-import { type Items, go, isThe, keyOf, learn, resolve, type Resolved, say, type Step, thingAt, type View, type Want } from "./goals.ts";
+import { type Items, go, isThe, keyOf, learn, resolve, type Resolved, say, type Site, type Step, thingAt, type View, type Want } from "./goals.ts";
 import { candidates, chance, sideWork } from "./judge.ts";
 import type { Runtime, Task } from "./runtime.ts";
 
@@ -53,11 +53,17 @@ export class Worker {
   gains: { met: string[]; stocked: Items } = { met: [], stocked: {} };
   private n = 0;
   private readonly strikes = new Map<string, { n: number; until: number }>();
+  /** Build sites by structure name, shared by every goal that needs that structure. Saved. */
+  sites: Record<string, Site> = {};
   private body: Running | null = null;
   private side: Running | null = null;
   private next = 0;
   private nextVitals = 0;
   private lastChance = -Infinity;
+  /** Game time when the last worker task ended. */
+  private settledAt = -Infinity;
+  /** The last step was blocked by weight. The next round must store the load or ban the step. */
+  private tooHeavy = false;
   /** Start times of each step in the last 10 minutes, by sig. */
   private readonly starts = new Map<string, number[]>();
   /** When each stuck reason was last reported, by goal id and reason. */
@@ -65,14 +71,15 @@ export class Worker {
 
   static from(json: unknown): Worker {
     const w = new Worker();
-    const j = (json ?? {}) as { list?: Commitment[]; n?: number };
+    const j = (json ?? {}) as { list?: Commitment[]; n?: number; sites?: Record<string, Site> };
+    if (j.sites && typeof j.sites === "object") w.sites = j.sites;
     if (Array.isArray(j.list)) w.list = j.list.filter((c) => c && c.want && typeof c.want.kind === "string");
     w.n = typeof j.n === "number" ? j.n : w.list.length;
     return w;
   }
 
   toJSON(): object {
-    return { list: this.list.map(({ path: _p, bill: _b, ...c }) => c), n: this.n };
+    return { list: this.list.map(({ path: _p, bill: _b, ...c }) => c), n: this.n, sites: this.sites };
   }
 
   // --- The goal list ---------------------------------------------------------------------------------------------
@@ -106,11 +113,16 @@ export class Worker {
     return c;
   }
 
-  private view(rt: Runtime): View {
+  /** `upTo`: reserve the items of that goal and the goals before it. Items held for later goals may be stored. */
+  private view(rt: Runtime, upTo?: Commitment | null): View {
     const mem = rt.memory, now = mem.now();
-    const reserved: Items = {};
-    for (const c of this.list) for (const [i, n] of Object.entries(c.bill ?? {})) reserved[i] = Math.max(reserved[i] ?? 0, n);
-    return { b: rt.belief, mem, now, home: mem.home(), reserved, barred: (sig) => (this.strikes.get(sig)?.until ?? 0) > now };
+    const reserved: Items = {}, held: Items = {};
+    for (const c of this.list) {
+      if (c === upTo) Object.assign(held, reserved);
+      for (const [i, n] of Object.entries(c.bill ?? {})) reserved[i] = Math.max(reserved[i] ?? 0, n);
+      if (c === upTo) break;
+    }
+    return { b: rt.belief, mem, now, home: mem.home(), reserved, held, sites: this.sites, barred: (sig) => (this.strikes.get(sig)?.until ?? 0) > now };
   }
 
   /** What a want resolves to right now. Used to tell the Director the first step of a new goal. */
@@ -128,6 +140,8 @@ export class Worker {
       rt.trace.record("survivor", { pos: b.pos, vitals: b.self.vitals, level: b.self.level, doing: rt.current?.skill ?? null, alongside: rt.sideTasks.map((t) => t.skill) });
       this.nextVitals = b.now + 60_000;
     }
+    // After a task ends, wait for an inventory observation newer than its end. An old count would repeat the step.
+    if (b.inventoryAt <= this.settledAt && b.now - this.settledAt < 1500) return;
     const cur = rt.current;
     const bodyFree = (!cur || cur.by === "idle") && !rt.waiting.length;
     const sideFree = !this.side;
@@ -139,7 +153,7 @@ export class Worker {
     for (const c of [...this.list]) {
       if (c.wait && v.now < c.wait) continue;
       delete c.wait;
-      const r = resolve(c.want, v);
+      const r = resolve(c.want, this.view(rt, c));
       if (r.met) {
         this.met(rt, c);
         continue;
@@ -158,7 +172,7 @@ export class Worker {
         rt.trace.record("work", { event: "wait", goal: c.id, why: r.wait.why, for_s: Math.round((r.wait.until - v.now) / 1000) });
       } else if (!r.side.length) this.block(rt, c, r.stuck ?? (r.body ? `${r.body.why} failed and is banned for now` : "no step found"));
     }
-    v = this.view(rt);
+    v = this.view(rt, goal);
     if (bodyFree) {
       // No goal has work: add one from the rules judge and resolve it on the next tick.
       if (!bodyStep && this.takeUp(rt, v)) return void (this.next = b.now);
@@ -172,8 +186,11 @@ export class Worker {
         const hunt = chance(v);
         if (hunt && this.fit(hunt, v)) (bodyStep = hunt), (goal = null), (this.lastChance = b.now);
       }
-      const first = this.carry(v, bodyStep) ?? bodyStep;
-      if (first) this.start(rt, first, goal);
+      const lighten = this.carry(v, bodyStep, this.tooHeavy);
+      // The last step was blocked by weight and there is nothing to store or drop: ban the step instead of repeating it.
+      if (this.tooHeavy && !lighten && bodyStep && ADDS_WEIGHT.includes(bodyStep.skill)) this.strike(rt, bodyStep, v.now, "too heavy, and nothing to store");
+      else if (lighten ?? bodyStep) this.start(rt, (lighten ?? bodyStep)!, goal);
+      this.tooHeavy = false;
     }
     if (sideFree) {
       const beside = sides.find((s) => this.fit(s.step, v)) ?? null;
@@ -213,9 +230,9 @@ export class Worker {
   }
 
   /** A step that stores a heavy load before more gathering, or drops it when the survivor cannot walk. */
-  private carry(v: View, next: Step | null): Step | null {
+  private carry(v: View, next: Step | null, force = false): Step | null {
     const b = v.b, fast = !!b.self?.status.includes("overloaded");
-    if (!fast && (b.weightFraction() < HEAVY || !next || !ADDS_WEIGHT.includes(next.skill))) return null;
+    if (!fast && !force && (b.weightFraction() < HEAVY || !next || !ADDS_WEIGHT.includes(next.skill))) return null;
     const load = b.weightFraction();
     const lighter = (u: View) => (u.b.weightFraction() < load - 0.02 ? 0 : 1);
     for (const store of v.mem.stores(b.pos[0], b.pos[2])) {
@@ -232,7 +249,7 @@ export class Worker {
   // --- Running a step ---------------------------------------------------------------------------------------------
 
   private start(rt: Runtime, step: Step, goal: Commitment | null): void {
-    const v = this.view(rt);
+    const v = this.view(rt, goal);
     const recent = (this.starts.get(step.sig) ?? []).filter((t) => v.now - t < 600_000);
     this.starts.set(step.sig, [...recent, v.now]);
     if (recent.length >= MAX_REPEATS) return this.strike(rt, step, v.now, `started ${recent.length} times in 10 minutes`);
@@ -264,10 +281,14 @@ export class Worker {
   /** Checks the step reduced what was left. If not, bans the step and marks the memory fact it used as failed. */
   private settle(rt: Runtime, run: Running): void {
     const { step, task } = run;
+    this.settledAt = rt.belief.now;
+    // Pick the next step as soon as the fresh inventory arrives, without the usual 300 ms spacing.
+    this.next = 0;
+    rt.refresh();
     // A reflex or an errand cancelled it. That is not a failure.
     if (task.status === "cancelled") return;
-    if (step.for) learn(step.for, step.skill, task.result), this.changed++;
-    const v = this.view(rt);
+    if (step.for) learn(step.for, step.skill, task.result, this.sites), this.changed++;
+    const v = this.view(rt, run.goal);
     const reason = String(task.result?.data?.reason ?? "");
     if (step.left(v) < run.before) {
       this.strikes.delete(step.sig);
@@ -279,7 +300,7 @@ export class Worker {
       return;
     }
     // Blocked by weight: carry() stores the load on the next tick.
-    if (reason === "weight") return;
+    if (reason === "weight") return void (this.tooHeavy = true);
     this.strike(rt, step, v.now, task.result?.summary ?? task.status);
     if (step.fact && rt.memory.facts.includes(step.fact)) rt.memory.fail(step.fact, ["refused", "unreachable", "full"].includes(reason) ? reason : "empty");
   }
@@ -292,6 +313,7 @@ export class Worker {
 
   private met(rt: Runtime, c: Commitment): void {
     this.drop(c.id);
+    if (c.want.kind === "built") delete this.sites[c.want.what];
     this.gains.met.push(say(c.want));
     // Record the cleared ring. The judge cannot check it from a distance.
     if (c.want.kind === "cleared" && c.from === "self") rt.memory.put("note", `cleared ${c.want.radius}`, c.want.x, c.want.z, { sure: true });

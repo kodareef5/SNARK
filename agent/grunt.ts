@@ -733,6 +733,15 @@ export class SnarkWorld implements GameWorld {
     return null;
   }
 
+  /** The base station type of a structure id: "forge" for both forge and forge_lit. Null if it is not a station. */
+  private stationBaseName(id: string): string | null {
+    if (!id.startsWith("s")) return null;
+    const ref = Number(id.slice(1)), reg = this.s.registry;
+    const kind = this.s.world?.structs.chunks[Math.floor(ref / 65536)]?.kind[ref & 0xffff];
+    if (!kind) return null;
+    return shortName(reg.ids[reg.stationBase[kind] || kind]);
+  }
+
   private structureTeam(id: string): { disposition?: "own" } {
     if (!id.startsWith("s") || !this.s.tribe.team) return {};
     const ref = Number(id.slice(1));
@@ -913,12 +922,14 @@ export class SnarkWorld implements GameWorld {
         const team = this.structureTeam(id);
         const structureTags = kind === "structure" ? more.filter((tag) => tag === "lit" || tag === "out" || tag === "yours") : [];
         const affords = kind === "container" || kind === "structure" ? ["open"] : kind === "resource" ? ["harvest"] : tame ? ["mount", "open"] : free ? ["mount"] : [];
+        // A lit station is a different structure kind in SNARK (forge_lit). Report the base type; the lit tag says the state.
+        const stationType = list === "station" ? this.stationBaseName(id) : null;
         if (list === "station" && team.disposition === "own" && structureInReach(s, Number(id.slice(1)))) {
           if (structureTags.includes("out")) affords.push("light");
           if (structureTags.includes("lit")) affords.push("put_out");
         }
         items.push({
-          id, kind, type: kind === "resource" ? material! : species && list !== "body" ? shortName(s.registry.ids[species]) : name, ...(kind === "resource" ? { name: list } : named ? { name } : {}),
+          id, kind, type: kind === "resource" ? material! : stationType ?? (species && list !== "body" ? shortName(s.registry.ids[species]) : name), ...(kind === "resource" ? { name: list } : named ? { name } : {}),
           ...team,
           ...(structureTags.length ? { tags: structureTags } : {}),
           pos: [x, 0, z], distance: far, bearing: wrap(yaw - wrap(-s.ownYaw)),

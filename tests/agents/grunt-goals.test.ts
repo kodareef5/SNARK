@@ -7,7 +7,7 @@ import type { Scene } from "../../tools/grunt/scenes.ts";
 import { gruntOn } from "../fixtures/grunt.ts";
 
 type Grunt = Awaited<ReturnType<typeof gruntOn>>;
-const view = (h: Grunt, barred: string[] = []): View => ({ b: h.rt.belief, mem: h.memory, now: h.world.t, home: h.memory.home(), reserved: {}, barred: (sig) => barred.includes(sig) });
+const view = (h: Grunt, barred: string[] = []): View => ({ b: h.rt.belief, mem: h.memory, now: h.world.t, home: h.memory.home(), reserved: {}, held: {}, sites: {}, barred: (sig) => barred.includes(sig) });
 
 /** Runs a want step by step, like the worker does. Returns the skills run, until met or stuck. */
 function work(h: Grunt, want: Want, most = 20): string[] {
@@ -117,14 +117,15 @@ test("cleared harvests every node in the radius, then is met", async () => {
   expect([...h.world.things.values()].filter((t) => t.kind === "resource")).toHaveLength(1);
 });
 
-test("built forge runs the build check, gathers the bill, then builds", async () => {
+test("built forge runs the build check, crafts the pieces, then builds", async () => {
   const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_pick: 1, stone_hatchet: 1, stone: 125, flint: 5, hide: 65, fiber: 60, thatch: 30 } }, things: [{ type: "tree", x: 6, z: -6 }, { type: "storage_box", x: -4, z: 0 }] });
   h.run(1500);
   openBoxes(h);
   const want: Want = { kind: "built", what: "forge" };
   expect(resolve(want, view(h)).body).toMatchObject({ skill: "build", args: { check: true } });
   const steps = work(h, want);
-  expect(steps).toEqual(["check", "harvest", "build"]);
+  // It crafts each piece as soon as its materials are in the bag, then builds.
+  expect(steps).toEqual(["check", "harvest", "craft", "harvest", "craft", "build"]);
   expect(want.kind === "built" && want.site).toMatchObject({ pieces: 2, built: 2 });
   expect([...h.world.things.values()].some((t) => t.type === "forge")).toBe(true);
   expect(resolve(want, view(h)).met).toBe(true);

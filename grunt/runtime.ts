@@ -606,6 +606,11 @@ export class Runtime {
     this.report(r);
   }
 
+  /** Asks the game for the bag and vitals now, instead of waiting for the next scheduled observation. */
+  refresh(): void {
+    void this.session.observe({ self: {}, inventory: {} }).then((o) => this.belief.observe(o), () => {});
+  }
+
   /** Asks the arbiter policy a question that needs an answer now, and records the decision in the trace. */
   judge(point: string, candidates: string[], state: Record<string, unknown>): string {
     const d = this.arbiterPolicy.decide({ point, candidates, state });

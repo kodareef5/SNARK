@@ -94,7 +94,7 @@ test("worker state and memory reload from JSON and give the same next step", asy
   const savedMemory = JSON.parse(JSON.stringify(h.memory.toJSON()));
   const again = Worker.from(savedWorker), memory = Memory.from(savedMemory, () => h.world.t);
   expect(again.list.map((c) => [c.id, say(c.want), c.from])).toEqual([[goal.id, "have 2 ingot", "director"]]);
-  const view = (mem: Memory) => ({ b: h.rt.belief, mem, now: h.world.t, home: mem.home(), reserved: {}, barred: () => false });
+  const view = (mem: Memory) => ({ b: h.rt.belief, mem, now: h.world.t, home: mem.home(), reserved: {}, held: {}, sites: {}, barred: () => false });
   const before = resolve(worker(h).list[0]!.want, view(h.memory)), after = resolve(again.list[0]!.want, view(memory));
   expect(after.body?.sig ?? after.wait?.why).toBe(before.body?.sig ?? before.wait?.why);
   expect(after.path).toEqual(before.path);

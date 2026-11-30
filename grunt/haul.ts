@@ -134,7 +134,11 @@ export function* loot(ctx: SkillContext, args: Record<string, unknown>): Run<Ski
       if (one) return { status: "blocked", summary: `I could not open ${t.name ?? t.type} ${t.id}${opened.code ? ` (${opened.code})` : ""}`, data: { got, from: placeOf(t), reason: opened.why, ...(opened.code ? { code: opened.code } : {}) } };
       continue;
     }
-    const r = yield* transfer(ctx, "open", f);
+    // `counts` takes only that many of each item and leaves the rest in the container.
+    const counts = args.counts && typeof args.counts === "object" ? (args.counts as Record<string, number>) : null;
+    const inBox = (item: string) => (b.inventory?.open?.slots ?? []).filter((x) => x.item === item).reduce((n, x) => n + x.count, 0);
+    const leave = counts ? Object.fromEntries(Object.entries(counts).map(([item, n]) => [item, Math.max(0, inBox(item) - n)])) : undefined;
+    const r = yield* transfer(ctx, "open", counts ? { items: Object.keys(counts) } : f, leave);
     add(got, r.moved);
     if (r.reason === "weight" || r.reason === "full") return { status: "blocked", summary: `my bag is full; looted ${said(got)}`, data: { got, from: placeOf(t), reason: "weight" } };
     if (one && r.reason) return { status: "blocked", summary: `looted ${said(got)} before the transfer stopped (${r.reason})`, data: { got, from: placeOf(t), reason: r.reason } };

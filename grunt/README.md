@@ -99,5 +99,4 @@ to `~/.pi/agent/grunt/traces/` (`GRUNT_TRACES` changes it).
 ## Where it stands
 
 The protocol, the mock world, the runtime, the skills, memory, goals, the worker and the rules judge are in, and SNARK
-speaks the protocol through `agent/gateway.ts`. Decision points are answered by rules only (`policy.ts`). The note
-[grunt-rebuild](../planning/workstreams/grunt-rebuild.md) says what was chosen and what is left.
+speaks the protocol through `agent/gateway.ts`. Decision points are answered by rules only (`policy.ts`).

@@ -844,7 +844,7 @@ export const SKILLS: Record<string, Skill> = {
   kit: { name: "kit", describe: "Make a basic loadout (a pick, a hatchet, a bow, 20 arrows, some food): what is missing, crafted in order, each one's materials gathered first.", params: {}, body: true, run: kit },
   loot: {
     name: "loot", describe: "Collect a delivery from a dropped bag, loot a named container, or search nearby bodies.",
-    params: { target: "bag, container or body ID from game_look (default: nearby bodies)", items: "only these items", kinds: "only these kinds: resource, food, ammo, ..." }, body: true, run: loot,
+    params: { target: "bag, container or body ID from game_look (default: nearby bodies)", items: "only these items", kinds: "only these kinds: resource, food, ammo, ...", counts: "{item: count}: take only this many of each" }, body: true, run: loot,
   },
   unload: { name: "unload", describe: "Set surplus wood, thatch, stone, flint or fiber at your feet until you can walk, keeping tools and a starter supply.", params: {}, body: true, run: unload },
   stash: {

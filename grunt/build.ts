@@ -253,14 +253,14 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
     return {
       status: "done",
       summary: `the ${name} (${tier}) fits at ${at}: ${pieces.length} pieces (${tally(pieces)}), ${pieces.length - todo} already built; ${Object.keys(missing).length ? `to craft: ${Object.entries(missing).map(([i, n]) => `${n} ${i}`).join(", ")}, taking ${Object.entries(bill).map(([m, k]) => `${k} ${m}`).join(", ")}` : "every piece is in the bag"}${short.length ? `; short of ${short.map(([m, k]) => `${k - b.count(m)} ${m}`).join(", ")}` : ""}${notes.length ? `. Note: ${notes.join("; ")}` : ""}`,
-      data: { fits: true, pieces: pieces.length, built: pieces.length - todo, missing, bill, site },
+      data: { fits: true, pieces: pieces.length, built: pieces.length - todo, missing, bill, need: verdict.need, site },
     };
   }
   if (short.length) {
     return {
       status: "blocked",
       summary: `the ${name} takes ${Object.entries(bill).map(([m, k]) => `${k} ${m}`).join(", ")} to craft its ${Object.values(missing).reduce((a, c) => a + c, 0)} missing pieces; I'm short of ${short.map(([m, k]) => `${k - b.count(m)} more ${m}`).join(", ")}`,
-      data: { bill, short: short.map(([m, k]) => `${k - b.count(m)} more ${m}`), reason: "materials", site, pieces: pieces.length, built: pieces.length - todo },
+      data: { bill, short: short.map(([m, k]) => `${k - b.count(m)} more ${m}`), reason: "materials", need: verdict.need, site, pieces: pieces.length, built: pieces.length - todo },
     };
   }
   // Queue every missing piece at once: crafting goes on while the pieces in hand go up.

@@ -8,7 +8,7 @@
 
 import type { Belief, Remembered } from "./belief.ts";
 import { BLUEPRINTS } from "./blueprints.ts";
-import { FUELS, GAME, holding, NODES, PICK_ONLY, ROLES } from "./know.ts";
+import { FUEL_SECONDS, FUELS, GAME, holding, NODES, PICK_ONLY, ROLES } from "./know.ts";
 import { type Fact, type Memory, SEARCH_CELL } from "./memory.ts";
 import { BLOCKED, DEEP } from "./nav.ts";
 import type { Craftable } from "./protocol.ts";
@@ -23,7 +23,8 @@ export interface Site {
   base?: string;
   built?: number;
   pieces?: number;
-  bill?: Items;
+  /** Piece items the rest of the build places, by item name: what the bag must hold. */
+  need?: Items;
   /** Id of a thing blocking a piece. */
   by?: string;
 }
@@ -75,6 +76,10 @@ export interface View {
   home: [number, number] | null;
   /** Items the current plan needs. Skills must not drop them and side crafts must not use them. */
   reserved: Items;
+  /** Items in the bag that goals before this one need. This goal cannot use them. */
+  held: Items;
+  /** Build sites by structure or blueprint name. A build nested in another goal finds its site here. */
+  sites: Record<string, Site>;
   /** True if the step is banned right now. */
   barred: (sig: string) => boolean;
 }
@@ -100,7 +105,9 @@ export const count = (b: Belief, name: string): number => (isRole(name) ? holdin
 /** The game's item name for a role: the first one in the bag or craftable. */
 const named = (b: Belief, name: string): string => (isRole(name) ? (ROLES[name].find((i) => b.count(i) > 0 || b.inventory?.craftable.some((r) => r.item === i)) ?? ROLES[name][0]!) : name);
 const far = (b: Belief, x: number, z: number) => Math.hypot(b.pos[0] - x, b.pos[2] - z);
-const lacks = (b: Belief, items: Items) => Object.entries(items).filter(([i, n]) => count(b, i) < n);
+/** Bag count this goal may use: the bag minus what goals before it hold. */
+const avail = (v: View, name: string): number => Math.max(0, count(v.b, name) - (v.held[named(v.b, name)] ?? 0));
+const lacks = (v: View, items: Items) => Object.entries(items).filter(([i, n]) => avail(v, i) < n);
 const step = (s: Step): Next => ({ kind: "step", step: s });
 const stuck = (why: string): Next => ({ kind: "stuck", why });
 const round = (v: number) => Math.round(v * 10) / 10;
@@ -149,7 +156,7 @@ export function keyOf(w: Want): string {
 
 /** How to get one missing item. Tries in order: stores and drops, a recipe, a node, a hunt, then a search. */
 function obtain(item: string, target: number, fresh: boolean, v: View): Next {
-  const b = v.b, lack = target - count(b, item), real = named(b, item);
+  const b = v.b, lack = target - avail(v, item), real = named(b, item);
   let block: Next | null = null;
   // Take the first option that is not banned and not a dead end.
   const open = (n: Next | null): Next | null => {
@@ -197,7 +204,7 @@ function fetch(f: Fact, item: string, lack: number, v: View): Next {
   const it = thingAt(v.b, f, isThe(f));
   if (!it) return step(go(v, f.x, f.z, `go to ${f.kind === "drop" ? "my dropped bag" : `the ${f.name ?? f.what}`} for ${item}`, f));
   const had = count(v.b, item);
-  return step({ skill: "loot", args: { target: it.id, items: [item] }, lane: "body", sig: `loot:${Math.round(f.x)},${Math.round(f.z)}:${item}`, why: `take ${item} from ${f.kind === "drop" ? "my dropped bag" : `the ${f.name ?? f.what}`}`, left: (w) => Math.max(0, lack - (count(w.b, item) - had)), fact: f });
+  return step({ skill: "loot", args: { target: it.id, counts: { [item]: lack } }, lane: "body", sig: `loot:${Math.round(f.x)},${Math.round(f.z)}:${item}`, why: `take ${item} from ${f.kind === "drop" ? "my dropped bag" : `the ${f.name ?? f.what}`}`, left: (w) => Math.max(0, lack - (count(w.b, item) - had)), fact: f });
 }
 
 /** Craft an item: get the inputs, need the station, then craft. Fired recipes go to smelt. */
@@ -210,7 +217,7 @@ function make(r: Craftable, lack: number, v: View): Next {
   if (r.at && !station) return stuck(`the ${r.at} failed: ${stations[0]!.bad?.why ?? "unknown"}`);
   if (r.fired) return smelt(r, lack, station!, v);
   const inputs = Object.fromEntries(Object.entries(r.needs).map(([i, n]) => [i, n * lack]));
-  if (lacks(b, inputs).length) return { kind: "need", wants: [{ kind: "have", items: inputs }] };
+  if (lacks(v, inputs).length) return { kind: "need", wants: [{ kind: "have", items: inputs }] };
   if (station && far(b, station.x, station.z) > 5) return step(go(v, station.x, station.z, `go to the ${station.what} to make ${r.item}`, station));
   if (r.can < 1) return stuck(`the game refuses to craft ${r.item}`);
   const had = b.count(r.item);
@@ -238,9 +245,9 @@ function smelt(r: Craftable, lack: number, st: Fact, v: View): Next {
   if (!inside) return here({ skill: "peek", args: { target: it?.id }, lane: "body", sig: `peek:${at}`, why: `check what the ${st.what} holds`, left: (w) => (w.mem.near("station", st.x, st.z, 2)?.sure ? 0 : 1), fact: st });
   const inputs: Items = Object.fromEntries(Object.entries(r.needs).map(([i, n]) => [i, Math.max(0, n * lack - (inside[i] ?? 0))]).filter(([, n]) => (n as number) > 0));
   const fuelItem = FUELS.find((f) => b.count(f) > 0) ?? FUELS[0]!;
-  const burn = fuel ? {} : { [fuelItem]: Math.max(2, Math.ceil((lack * r.seconds) / 30) + 1) };
+  const burn = fuel ? {} : { [fuelItem]: Math.max(2, Math.ceil((lack * r.seconds) / (FUEL_SECONDS[fuelItem] ?? 30)) + 1) };
   const load = { ...inputs, ...burn };
-  if (lacks(b, load).length) return { kind: "need", wants: [{ kind: "have", items: load }] };
+  if (lacks(v, load).length) return { kind: "need", wants: [{ kind: "have", items: load }] };
   const carried = () => Object.keys(load).reduce((n, i) => n + b.count(i), 0);
   const before = carried();
   return here({ skill: "stash", args: { to: it?.id, items: Object.keys(load) }, lane: "body", sig: `load:${at}`, why: `put ${Object.keys(load).join(" and ")} in the ${st.what}`, uses: load, left: (w) => (Object.keys(load).reduce((n, i) => n + w.b.count(i), 0) < before ? 0 : 1), fact: st });
@@ -253,10 +260,10 @@ function fromLand(item: string, target: number, v: View): Next | null {
   const names = [...new Set([...sure, ...Object.entries(NODES).filter(([, gives]) => gives.includes(item)).map(([name]) => name)])].filter((n): n is string => !!n);
   if (!names.length) return null;
   if (PICK_ONLY.includes(item) && count(b, "pick") < 1) return { kind: "need", wants: [{ kind: "have", items: { pick: 1 } }] };
-  const left = (w: View) => Math.max(0, target - count(w.b, item));
+  const left = (w: View) => Math.max(0, target - avail(w, item));
   const harvest = (node: Remembered, fact?: Fact): Step => {
     const name = node.name ?? node.type;
-    return { skill: "harvest", args: { kind: node.type, target: node.id, ...(node.name ? { node: name } : {}), until: { [item]: target }, keep: v.reserved }, lane: "body", sig: `harvest:${item}:${name}:${Math.round(node.pos[0] / 20)},${Math.round(node.pos[2] / 20)}`, why: `gather ${item} from the ${name}`, left, ...(fact ? { fact } : {}) };
+    return { skill: "harvest", args: { kind: node.type, target: node.id, ...(node.name ? { node: name } : {}), until: { [item]: target + (v.held[item] ?? 0) }, keep: v.reserved }, lane: "body", sig: `harvest:${item}:${name}:${Math.round(node.pos[0] / 20)},${Math.round(node.pos[2] / 20)}`, why: `gather ${item} from the ${name}`, left, ...(fact ? { fact } : {}) };
   };
   // Nodes in view. Node names known to give the item come first, then the nearest.
   const nodes = b.find((t) => t.kind === "resource" && names.includes(t.name ?? t.type) && b.distance(t.pos) <= 80)
@@ -285,10 +292,10 @@ interface Kind<W extends Want> {
 type Of<K extends Want["kind"]> = Extract<Want, { kind: K }>;
 
 const have: Kind<Of<"have">> = {
-  met: (w, v) => !lacks(v.b, w.items).length,
-  left: (w, v) => lacks(v.b, w.items).reduce((n, [i, k]) => n + k - count(v.b, i), 0),
+  met: (w, v) => !lacks(v, w.items).length,
+  left: (w, v) => lacks(v, w.items).reduce((n, [i, k]) => n + k - avail(v, i), 0),
   next: (w, v) => {
-    const short = lacks(v.b, w.items);
+    const short = lacks(v, w.items);
     if (!short.length) return { kind: "met" };
     // Split into one want per item, so one blocked item does not block the others.
     if (short.length > 1) return { kind: "need", wants: short.map(([i, n]) => ({ kind: "have", items: { [i]: n }, ...(w.fresh ? { fresh: true as const } : {}) })) };
@@ -334,7 +341,7 @@ const stock: Kind<Of<"stock">> = {
     const short = Object.entries(w.items).map(([i, n]) => [named(b, i), n - v.mem.stock(named(b, i))] as const).filter(([, n]) => n > 0);
     if (!short.length) return { kind: "met" };
     const load = Object.fromEntries(short);
-    if (lacks(b, load).length) return { kind: "need", wants: [{ kind: "have", items: load, fresh: true }] };
+    if (lacks(v, load).length) return { kind: "need", wants: [{ kind: "have", items: load, fresh: true }] };
     const to = stores[0]!, it = thingAt(b, to, isThe(to));
     if (!it) return step(go(v, to.x, to.z, `go store the load in the ${to.name ?? to.what}`, to));
     const held = Object.fromEntries(short.map(([i]) => [i, v.mem.stock(i)]));
@@ -354,37 +361,42 @@ function plan(what: string, b: Belief): Record<string, unknown> {
 }
 
 const built: Kind<Of<"built">> = {
-  met: (w, v) => (BLUEPRINTS[w.what] ? !!w.site?.pieces && (w.site.built ?? 0) >= w.site.pieces : standing(w, v)),
+  met: (w, v) => (BLUEPRINTS[w.what] ? !!(w.site ?? v.sites[w.what])?.pieces && ((w.site ?? v.sites[w.what])!.built ?? 0) >= (w.site ?? v.sites[w.what])!.pieces! : standing(w, v)),
   left: (w, v) => (built.met(w, v) ? 0 : w.site?.pieces ? Math.max(1, w.site.pieces - (w.site.built ?? 0)) : 1),
   next: (w, v) => {
+    w.site ??= v.sites[w.what];
     const b = v.b, site = w.site;
     // Something blocks the site. Harvest it first.
     const inWay = site?.by ? b.things.get(site.by) : undefined;
     if (inWay?.kind === "resource") return step({ skill: "harvest", args: { target: inWay.id, only: true, keep: v.reserved }, lane: "body", sig: `clear:${inWay.id}`, why: `clear the ${inWay.name ?? inWay.type} from the build site`, left: (u) => (u.b.things.has(inWay.id) ? 1 : 0) });
     const where = site ? { x: site.x, z: site.z, facing: site.facing, ...(site.base ? { base: site.base } : {}) } : {};
-    // Run the game's build check first. It picks the site and returns the bill.
+    // Run the game's build check first. It picks the site and lists the pieces needed.
     if (!site?.pieces) {
       if (v.home && far(b, v.home[0], v.home[1]) > 15) return step(go(v, v.home[0], v.home[1], `go home to build the ${w.what}`, undefined, 8));
       return step({ skill: "build", args: { ...plan(w.what, b), check: true }, lane: "body", sig: `check:${w.what}`, why: `check where the ${w.what} fits and what it costs`, left: () => (w.site?.pieces ? 0 : 1) });
     }
-    if (site.bill && lacks(b, site.bill).length) return { kind: "need", wants: [{ kind: "have", items: site.bill }] };
-    return step({ skill: "build", args: { ...plan(w.what, b), ...where }, lane: "body", sig: `build:${w.what}`, why: `build the ${w.what}`, ...(site.bill ? { uses: site.bill } : {}), left: (u) => built.left(w, u) });
+    // Craft the pieces first. A piece weighs far less than its materials, so the load stays small.
+    if (site.need && lacks(v, site.need).length) return { kind: "need", wants: [{ kind: "have", items: site.need }] };
+    return step({ skill: "build", args: { ...plan(w.what, b), ...where }, lane: "body", sig: `build:${w.what}`, why: `build the ${w.what}`, ...(site.need ? { uses: site.need } : {}), left: (u) => built.left(w, u) });
   },
 };
 
-/** Update a built want from a build result: site, pieces placed, bill. */
-export function learn(w: Want, skill: string, result: { status: string; data?: Record<string, unknown> } | undefined): void {
+/** Update a built want from a build result: site, pieces placed, pieces still needed. */
+export function learn(w: Want, skill: string, result: { status: string; data?: Record<string, unknown> } | undefined, sites: Record<string, Site> = {}): void {
   const d = result?.data;
   if (w.kind !== "built" || skill !== "build" || !d) return;
+  w.site ??= sites[w.what];
   const s = d.site as Site | undefined;
   if (s) w.site = { ...w.site, x: s.x, z: s.z, facing: s.facing, ...(s.base ? { base: s.base } : {}) };
   if (!w.site) return;
   if (typeof d.pieces === "number") w.site.pieces = d.pieces;
   if (typeof d.built === "number") w.site.built = d.built;
-  if (d.bill && Object.keys(d.bill).length) w.site.bill = d.bill as Items;
-  else delete w.site.bill;
+  const need = d.need as Items | undefined;
+  if (need && Object.keys(need).length) w.site.need = need;
+  else if (result?.status === "done" && !d.fits) delete w.site.need;
   if (typeof d.by === "string") w.site.by = d.by;
   else delete w.site.by;
+  sites[w.what] = w.site;
 }
 
 const nodesIn = (w: Of<"cleared">, b: Belief) => b.find((t) => t.kind === "resource" && Math.hypot(t.pos[0] - w.x, t.pos[2] - w.z) <= w.radius);

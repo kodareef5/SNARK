@@ -58,6 +58,8 @@ export const NODES: Record<string, string[]> = {
 
 /** Forge and fire fuels, preferred first. */
 export const FUELS = ["wood", "thatch"];
+/** Seconds one unit of each fuel burns. */
+export const FUEL_SECONDS: Record<string, number> = { wood: 30, thatch: 7.5 };
 /** Items that come from hunting. */
 export const GAME = ["hide", "meat", "raw_meat", "chitin", "keratin", "pelt"];
 /** Items a rock gives only with a pick. */
