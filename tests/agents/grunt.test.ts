@@ -122,3 +122,10 @@ test("the agenda: standing chores, own to-dos by priority, chores due again in t
   expect(back.said(3000)).toBe(a.said(3000));
   expect(back.add("x", { now: 7 }).id).not.toBe(fix.id);
 });
+
+test("a returning teammate can work away from its owner between deliveries", () => {
+  const a = Agenda.from({ todos: [{ id: "t1", key: "near", from: "standing", priority: 1, last: 100, status: "open" }], n: 1 });
+  a.standing(1000, true);
+  expect(a.get("t1").last).toBe(100);
+  expect(a.get("t1").priority).toBeGreaterThan(a.todos.find((t) => t.key === "loadout")!.priority);
+});

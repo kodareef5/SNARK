@@ -98,7 +98,7 @@ export const CARDS: Card[] = [
       const b = s.rt.belief, me = b.self;
       if (!me) return "You: not seen yet.";
       const stamina = b.vital("stamina");
-      return `You: health ${pct(b.vital("health"))}, stamina ${pct(stamina)}${stamina < 0.3 ? " (too tired to outrun anything)" : ""}, holding ${me.held?.item ?? "nothing"}, carrying ${pct(b.weightFraction())} of your limit, at ${me.pos[0].toFixed(0)}, ${me.pos[2].toFixed(0)}.`;
+      return `You: health ${pct(b.vital("health"))}, food ${pct(b.vital("food"))}, water ${pct(b.vital("water"))}, stamina ${pct(stamina)}${stamina < 0.3 ? " (too tired to outrun anything)" : ""}, holding ${me.held?.item ?? "nothing"}, carrying ${pct(b.weightFraction())} of your limit, at ${me.pos[0].toFixed(0)}, ${me.pos[2].toFixed(0)}.`;
     },
   },
   {
@@ -172,7 +172,7 @@ export const CARDS: Card[] = [
   },
   {
     id: "idle",
-    relevance: (s) => (!s.rt.current && !s.rt.waiting.length && activeGoals(s).length ? 0.8 : 0),
+    relevance: (s) => (s.rt.belief.self?.alive && !s.rt.current && !s.rt.waiting.length && activeGoals(s).length ? 0.8 : 0),
     text: (s) => `You are idle and a goal is not marked met. If it is met, report it as asked and mark it with game_goal; if not, start the next step now.`,
   },
   {

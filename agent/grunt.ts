@@ -671,6 +671,13 @@ export class SnarkWorld implements GameWorld {
     return null;
   }
 
+  private structureTeam(id: string): { disposition?: "own" } {
+    if (!id.startsWith("s") || !this.s.tribe.team) return {};
+    const ref = Number(id.slice(1));
+    const chunk = this.s.world?.structs.chunks[Math.floor(ref / 65536)];
+    return chunk?.owner[ref & 0xffff] === this.s.tribe.team ? { disposition: "own" } : {};
+  }
+
   /** The tribe's damaged pieces within 40 m of a point, nearest first. */
   private damagedNear(x: number, z: number): number[] {
     const s = this.s, structs = s.world!.structs, reg = s.registry;
@@ -839,6 +846,7 @@ export class SnarkWorld implements GameWorld {
         const tame = kind === "creature" && own && more.includes("saddled");
         items.push({
           id, kind, type: kind === "resource" ? material! : species ? shortName(s.registry.ids[species]) : name, ...(kind === "resource" ? { name: list } : named ? { name } : {}),
+          ...this.structureTeam(id),
           pos: [x, 0, z], distance: far, bearing: wrap(yaw - wrap(-s.ownYaw)),
           ...(kind === "creature" ? { disposition: hostile ? "hostile" : own ? "own" : "neutral", health: hurt === "near death" ? 0.1 : hurt === "badly hurt" ? 0.35 : hurt === "hurt" ? 0.7 : 1, tags: more } : {}),
           ...(kind === "player" ? { disposition: "neutral" as const, ...this.playerTags(id) } : {}),

@@ -7,7 +7,7 @@ import { makeWorld, type Scene } from "../../tools/grunt/scenes.ts";
 import { stands } from "../../tools/grunt/play.ts";
 
 /** grunt's runtime and the mock world in one process, in lockstep: the runtime's clock is the world's. */
-async function harness(scene: Scene, owners: string[] = []) {
+async function harness(scene: Scene, owners: string[] = [], independent = false) {
   const world = makeWorld(scene);
   const game = new GameEndpoint(world);
   const timers: { every: number; next: number; fn: () => void; on: boolean }[] = [];
@@ -20,7 +20,7 @@ async function harness(scene: Scene, owners: string[] = []) {
     },
   };
   const session = new Session(memoryLink((send) => game.connect(send)), clock);
-  const rt = new Runtime({ session, clock, owners });
+  const rt = new Runtime({ session, clock, owners, independent });
   await rt.connect("Scout");
   rt.run();
   /** Steps the world until `ms` have passed or `done()` holds. */
@@ -555,4 +555,22 @@ test("a base is extended on its own grid, converged to a new layout by swapping 
   expect(down.status).toBe("done");
   expect(count(other)).toBe(0);
   expect(h.world.count("piece_wall_wood")).toBeGreaterThan(walls);
+});
+
+test("a survivor crafts a missing tool during a walk and finishes the walk", async () => {
+  const h = await harness({ me: { items: { wood: 40, thatch: 40, stone: 40, fiber: 40 } } }, [], true);
+  const walk = h.rt.start("walk_to", { x: 0, z: -55 });
+  h.run(3000, () => h.rt.sideTasks.some((t) => t.skill === "craft"));
+  expect(h.rt.current?.id).toBe(walk.id);
+  expect(h.rt.summary().alongside).toContainEqual(expect.objectContaining({ skill: "craft" }));
+  h.run(45_000, () => walk.status === "done");
+  expect(walk.status).toBe("done");
+  expect(h.world.count("stone_pick")).toBeGreaterThan(0);
+});
+
+test("a survivor tries other work after its own supply run blocks", async () => {
+  const h = await harness({ me: { items: { stone_pick: 1, stone_hatchet: 1, bow: 1, arrow: 20, berries: 20 } } }, [], true);
+  h.run(40_000, () => h.rt.current?.skill === "explore");
+  expect(h.rt.tasks).toContainEqual(expect.objectContaining({ skill: "gather", by: "self", status: "blocked" }));
+  expect(h.rt.current).toMatchObject({ skill: "explore", by: "self" });
 });

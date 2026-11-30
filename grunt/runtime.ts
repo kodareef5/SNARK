@@ -13,6 +13,7 @@ import { type DecisionPolicy, RulesPolicy } from "./policy.ts";
 import type { ChannelRequest, GameEvent, Observation, Outcome } from "./protocol.ts";
 import { type Clock, type Session, systemClock } from "./session.ts";
 import { SKILLS, type Skill, type SkillContext, type SkillResult } from "./skills.ts";
+import { SurvivorWork } from "./work.ts";
 import { Trace } from "./trace.ts";
 
 export const TICK_MS = 100;
@@ -32,9 +33,8 @@ export interface Task {
   status: TaskStatus;
   progress: Record<string, unknown>;
   result?: SkillResult;
-  /** Who started it: the Director, or the arbiter answering a signal. */
   /** Who started it: the Director, the arbiter's reflexes, or the idle (whose tasks tell nobody). */
-  by: "director" | "arbiter" | "idle";
+  by: "director" | "arbiter" | "idle" | "self";
   /** A job claimed in the tribe's chat for this task ("on it: ..."), released when it ends ("done: ..."). */
   claim?: string;
   started: number;
@@ -61,6 +61,7 @@ export interface RuntimeOptions {
   policy?: DecisionPolicy;
   /** Small glances and shifts while idle, so a character waiting does not stand like a post (off for tests). */
   lively?: boolean;
+  independent?: boolean;
   /** Who the character is when idle (grunt/persona.ts): a built-in name or one written out; stoic by default. And the
    * seed its idle's choices follow. */
   persona?: string | PersonaInput;
@@ -93,6 +94,7 @@ export class Runtime {
   private readonly onReport: (r: Report) => void;
   private active: Running | null = null;
   private readonly lively: boolean;
+  private readonly work: SurvivorWork | null;
   /** Who the character is when nobody tells it anything (grunt/idle.ts). */
   readonly idler: Idle;
   private side: Running[] = [];
@@ -120,6 +122,7 @@ export class Runtime {
     this.owners = o.owners ?? [];
     this.belief.owners = this.owners;
     this.lively = !!o.lively;
+    this.work = o.independent ? new SurvivorWork() : null;
     this.idler = new Idle(personaOf(o.persona), o.seed ?? 1);
     this.onReport = o.onReport ?? (() => {});
     this.body = new Body(this.session, this.belief, this.trace);
@@ -244,6 +247,10 @@ export class Runtime {
     return this.active?.task ?? null;
   }
 
+  get sideTasks(): Task[] {
+    return this.side.map((r) => r.task);
+  }
+
   get waiting(): Task[] {
     return [...this.suspended];
   }
@@ -363,7 +370,10 @@ export class Runtime {
       }
       return;
     }
-    this.dead = false;
+    if (this.dead) {
+      this.dead = false;
+      this.report({ kind: "connection", text: "I respawned. Check my supplies, recover my gear if safe and continue the tribe’s work.", data: { respawned: true } });
+    }
     if (this.freed) {
       // Once nothing runs (a fight with the dead creature ends by itself, its win remembered), unless the Director has
       // started something else meanwhile.
@@ -405,6 +415,7 @@ export class Runtime {
       }
     }
     this.advanceAll();
+    this.work?.step(this);
   }
 
   private advanceAll(): void {
@@ -635,7 +646,8 @@ export class Runtime {
       ...(b.marks.length ? { pins: [...b.marks].map((m) => ({ m, d: b.distance([m.x, 0, m.z]) })).sort((x, y) => x.d - y.d).slice(0, 10).map(({ m, d }) => ({
         id: m.id, kind: m.kind, ...(m.label ? { label: m.label } : {}), ...(m.by ? { by: m.by } : {}), x: Math.round(m.x), z: Math.round(m.z), distance: d >= 1000 ? `${Math.round(d / 100) / 10} km` : `${Math.round(d)} m`, dir: compass(b.yawTo([m.x, 0, m.z])),
       })) } : {}),
-      doing: this.current ? { task: this.current.id, skill: this.current.skill, by: this.current.by === "arbiter" ? "reflex" : "you", args: this.current.args, progress: this.current.progress } : null,
+      doing: this.current ? { task: this.current.id, skill: this.current.skill, by: this.current.by === "arbiter" ? "reflex" : this.current.by === "self" ? "self" : "you", args: this.current.args, progress: this.current.progress } : null,
+      alongside: this.sideTasks.map((t) => ({ task: t.id, skill: t.skill, args: t.args })),
       put_aside: this.suspended.map((t) => ({ task: t.id, skill: t.skill })),
       blocked: this.tasks.filter((t) => t.status === "blocked").slice(-3).map((t) => ({ task: t.id, skill: t.skill, why: t.result?.summary })),
       remembers: { fights: this.fights.slice(-5) },

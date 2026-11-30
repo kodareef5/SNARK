@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 import { nearest } from "./build.ts";
 import { BLUEPRINTS } from "./blueprints.ts";
 import { Agenda } from "./agenda.ts";
-import { compass } from "./belief.ts";
 import { brief, BriefDelivery, type Goal, type Situation } from "./brief.ts";
 import { missing } from "./kit.ts";
 import { compile } from "./layout.ts";
@@ -30,9 +29,7 @@ const SPEC = fileURLToPath(new URL("./protocol.md", import.meta.url));
 /** The Director's own system prompt while a character is connected, in place of Pi's coding-assistant one. */
 const DIRECTOR = readFileSync(new URL("./director.md", import.meta.url), "utf8");
 const BUILDER = readFileSync(new URL("./builder.md", import.meta.url), "utf8");
-/** Reports that wake the Director. Notes only wait in `look`. */
-/** How long an idle mind with an open goal is left before it is told, and how often in a row. */
-const IDLE_MS = 20_000, IDLE_NUDGES = 3;
+const IDLE_MS = 20_000;
 /** How long the same due items wait before the idle character is told of them again. */
 const AUTONOMY_MS = 180_000;
 const WAKES = new Set<Report["kind"]>(["task", "danger", "clear", "addressed", "overheard", "critical", "need", "connection"]);
@@ -124,6 +121,8 @@ export default function grunt(pi: PiExtensionAPI): void {
       save();
     }
     if (!WAKES.has(r.kind)) return;
+    if (mind?.rt.belief.self?.alive === false && r.kind !== "critical" && r.kind !== "connection") return;
+    if (r.kind === "task" && r.data?.by === "self" && !["build", "hunt", "tame"].includes(String(r.data.skill))) return;
     // A line said is no news: waking on it only has the model note its own words coming back.
     if (r.kind === "task" && r.data?.skill === "say" && r.data?.status === "done") return;
     // A reflex's end is news only when nothing it put aside comes back by itself (its danger was told already).
@@ -140,7 +139,7 @@ export default function grunt(pi: PiExtensionAPI): void {
     const link = await socketLink(url);
     const session = new Session(link);
     const t = traceFile(name);
-    const rt = new Runtime({ session, owners, trace: new Trace(t.sink), onReport: wake, lively: true, persona: loadPersona(name, persona), seed: Date.now() & 0xffff });
+    const rt = new Runtime({ session, owners, trace: new Trace(t.sink), onReport: wake, lively: true, independent: true, persona: loadPersona(name, persona), seed: Date.now() & 0xffff });
     link.onClose((why) => {
       if (mind?.rt !== rt) return;
       rt.halt();
@@ -200,9 +199,7 @@ export default function grunt(pi: PiExtensionAPI): void {
       parameters: { type: "object", properties: {}, additionalProperties: false },
       async execute() {
         const rt = need().rt;
-        // Looking while one of the Director's own tasks runs ends the turn: the game tells it when there is news.
-        const busy = rt.current?.by === "director";
-        return { ...text(json(rt.summary()) + (busy ? "\n(A task of yours is running; your turn ends here, and a message comes when it is over or needs you.)" : "")), ...(busy ? { terminate: true } : {}) };
+        return text(json(rt.summary()));
       },
     },
     {
@@ -219,10 +216,10 @@ export default function grunt(pi: PiExtensionAPI): void {
     },
     {
       name: "game_do", label: "Do",
-      description: `Start a skill as a task. It runs on its own, and your turn ends: a message comes when it ends, is blocked, or something needs you. Starting a skill that uses the body replaces the one using it now, so don't start one to check on another. The skills and their args:\n${SKILL_LINES}`,
+      description: `Start a skill as a task. The body can do one physical job while crafting, training or marking the map. You hear when a task ends or needs you. Starting a skill that uses the body replaces the one using it now, so don't start one to check on another. The skills and their args:\n${SKILL_LINES}`,
       promptSnippet: "game_do: start a skill (walk_to, travel, explore, gather, harvest, build, craft, fight, loot, stash, empty, organize, migrate, follow, escort, repair, say)",
       promptGuidelines: [
-        "You play a game character through game_ tools. Never try to steer it step by step: start a skill with game_do and wait to be told how it went. Don't poll with game_look or game_tasks while a task runs; the game tells you.",
+        "You play a game character through game_ tools. Never try to steer it step by step: start a body skill and use a compatible side skill if it helps. Don't poll with game_look or game_tasks while a task runs; the game tells you.",
         "game_look shows everything the character's senses reach, all round at once; ids in it are what skills take as targets. It never needs to turn round to find things.",
       ],
       parameters: { type: "object", properties: { skill: { type: "string", enum: Object.keys(SKILLS) }, args: { type: "object", description: "the skill's parameters (game_skills lists them)" }, resume: { type: "string", description: "a task id: take that blocked, cancelled or put-aside task up again where it was, in place of skill and args" }, replace: { type: "boolean", description: "stop the task running now for this one, even if it only just started" }, todo: { type: "string", description: "the agenda item this is for (an id): marked done when the task ends done" }, claim: { type: "string", description: "working with a tribe: the job this is, said in the tribe's chat (\"on it: clear the raptors\"); refused if another already has it" }, join: { type: "boolean", description: "help with a job another has claimed, without claiming it" } }, additionalProperties: false },
@@ -250,9 +247,15 @@ export default function grunt(pi: PiExtensionAPI): void {
         }
         const t = p.resume ? rt.retake(String(p.resume)) : rt.start(String(p.skill), (p.args ?? {}) as Record<string, unknown>);
         if (job && !p.join && t.status === "running") rt.claim(t, job);
-        if (typeof p.todo === "string" && t.status === "running") forTodo.set(t.id, p.todo);
+        if (typeof p.todo === "string") {
+          if (t.status === "running") forTodo.set(t.id, p.todo);
+          if (t.status === "done") {
+            need().agenda.done(p.todo, Date.now(), t.result?.summary);
+            save();
+          }
+        }
         if (t.status !== "running") return text(`${t.skill} ${t.status}: ${t.result?.summary ?? ""}`, { task: t.id });
-        return { ...text(`started ${t.skill} as ${t.id}. It runs on its own; you will get a message when it is over or something needs you.`, { task: t.id }), terminate: true };
+        return { ...text(`started ${t.skill} as ${t.id}. A message will report the result.`, { task: t.id }), terminate: !!rt.current && rt.sideTasks.length > 0 };
       },
     },
     {
@@ -261,8 +264,9 @@ export default function grunt(pi: PiExtensionAPI): void {
       parameters: { type: "object", properties: {}, additionalProperties: false },
       async execute() {
         const rt = need().rt;
-        const busy = rt.current?.by === "director";
-        return { ...text(json(rt.tasks.slice(-10).map((t) => ({ task: t.id, skill: t.skill, args: t.args, status: t.status, by: t.by, progress: t.progress, result: t.result?.summary })))), ...(busy ? { terminate: true } : {}) };
+        const recent = rt.tasks.slice(-10);
+        const tasks = [...new Set([...rt.tasks.filter((t) => t.status === "running" || t.status === "suspended"), ...recent])];
+        return text(json(tasks.map((t) => ({ task: t.id, skill: t.skill, args: t.args, status: t.status, by: t.by, progress: t.progress, result: t.result?.summary }))));
       },
     },
     {
@@ -413,9 +417,7 @@ export default function grunt(pi: PiExtensionAPI): void {
     event.systemPromptOptions.customPrompt = DIRECTOR;
   });
 
-  // An idle mind with a goal still open: nothing runs, no turn is under way, and nothing will come to wake it (it chose
-  // to wait, or forgot). Told so after a while, a few times at most, until it does something.
-  let thinking = false, idleSince = Date.now(), nudges = 0;
+  let thinking = false, idleSince = Date.now(), lastReview = -Infinity;
   pi.on("agent_start", () => {
     thinking = true;
   });
@@ -423,37 +425,25 @@ export default function grunt(pi: PiExtensionAPI): void {
     thinking = false;
     idleSince = Date.now();
   });
-  let lastDue = "";
   const idler = setInterval(() => {
+    const now = Date.now();
+    if (!mind || thinking || now - idleSince < IDLE_MS || now - lastReview < AUTONOMY_MS) return;
+    const rt = mind.rt, b = rt.belief;
+    if (!b.self?.alive || rt.current?.by === "director" || rt.current?.by === "arbiter") return;
+    lastReview = now;
     const open = goals.filter((g) => g.status === "active");
-    if (!mind || thinking || mind.rt.current || Date.now() - idleSince < IDLE_MS) return;
-    // Nothing asked of it: the agenda's due items, first things first, now and then while it stays idle.
-    if (!open.length) {
-      const due = mind.agenda.due(Date.now());
-      const key = due.map((t) => t.id).join(",");
-      if (!due.length || (key === lastDue && Date.now() - idleSince < AUTONOMY_MS)) return;
-      lastDue = key;
-      idleSince = Date.now();
-      const kitShort = missing(mind.rt.belief);
-      const b = mind.rt.belief;
-      const pins = b.marks.filter((m) => m.kind === "resource").map((m) => `${m.id}${m.label ? ` "${m.label}"` : ""} ${Math.round(b.distance([m.x, 0, m.z]))} m ${compass(b.yawTo([m.x, 0, m.z]))}`);
-      const lines = due.slice(0, 4).map((t) => `${t.id} (${t.priority}): ${t.text}${t.key === "loadout" && kitShort.length ? ` [missing: ${kitShort.join(", ")}]` : t.key === "loadout" ? " [complete: mark it done]" : t.key === "pins" ? (pins.length ? ` [resource pins now: ${pins.join("; ")}]` : " [no resource pins now: put it off]") : ""}`);
-      wake({ kind: "need", t: mind.rt.belief.now, text: `nothing is asked of you. Due on your agenda, first things first:\n${lines.join("\n")}\nStart the first that needs doing now (game_do with "todo": its id, and it is marked done when the task is). An owner's silence is not an order to wait: being useful unasked is what they want. Put a chore off only when it cannot be done at all, and then start the next. An owner's word comes first.`, data: { idle: true, due: due.map((t) => t.id) } });
-      return;
-    }
-    if (nudges >= IDLE_NUDGES) return;
-    nudges++;
-    idleSince = Date.now();
-    const v = mind.rt.belief.self?.vitals ?? {};
-    const vitals = Object.entries(v).filter(([k]) => k === "health" || k === "stamina").map(([k, [n, max]]) => `${k} ${Math.round((n / max) * 100)}%`).join(", ");
-    wake({ kind: "need", t: mind.rt.belief.now, text: `nothing is running and ${open.map((g) => `goal ${g.id} is still open`).join(", ")}; the character is idle${vitals ? ` (${vitals})` : ""}. Decide what to do now, or say with game_goal why it waits.`, data: { idle: true, nudge: nudges } });
+    const due = mind.agenda.due(now).slice(0, 5);
+    const kit = missing(b);
+    const lines = due.map((t) => `${t.id}: ${t.text}${t.key === "loadout" && kit.length ? ` (missing ${kit.join(", ")})` : ""}`);
+    const task = rt.current ? `I am doing ${rt.current.skill} on my own.` : "My hands are free.";
+    const goalsLeft = open.length ? ` Open goals: ${open.map((g) => g.id).join(", ")}.` : "";
+    wake({ kind: "need", t: b.now, text: `${task}${goalsLeft} Choose useful work from what I can reach now. If a goal is blocked, advance another.
+${lines.join("\n")}`, data: { review: true, due: due.map((t) => t.id) } });
   }, 2000);
   (idler as { unref?: () => void }).unref?.();
 
   pi.on("tool_result", (event) => {
     if (!event.toolName.startsWith("game_")) return;
-    // Only starting something ends an idle stretch; saying why it waits does not.
-    if (event.toolName === "game_do" && !event.isError) nudges = 0;
     if (event.isError) lastError = { tool: event.toolName, args: event.input, message: event.content.map((c) => c.text ?? "").join(" ").slice(0, 300) };
     else lastError = undefined;
   });
