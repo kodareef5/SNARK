@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const folder = new URL("../../planning/reference/survivor-concepts/", import.meta.url);
@@ -28,4 +29,7 @@ test("Survivor concepts load their screens and glass from local files", async ()
   }
 
   for (const name of ["bag", "smithy", "field-menu"]) await check(new URL(name + ".html", folder));
+  const studies = new URL("../panel-review/concepts/", folder);
+  for (const name of readdirSync(studies).filter(file => file.endsWith(".html"))) await check(new URL(name, studies));
+
 });

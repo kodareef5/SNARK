@@ -6,7 +6,8 @@ import { faceAction, randomFace } from "../../shared/people/face-controls.ts";
 import { Rng } from "../../shared/rng.ts";
 import { loadIdentity } from "../core/identity.ts";
 import { readLaunch, launchKey, savedName, validName, type EntrySurvivor, type Launch, type Remembered } from "../core/entry-state.ts";
-import { appearanceFields, bodyFields, faceFields, identityFields, button, esc, field } from "./forms.ts";
+import { appearanceFields, bodyFields, faceFields, identityFields } from "./forms.ts";
+import { button, esc, field, entryCard } from "../core/entry-card.ts";
 import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld } from "../core/player-flow.ts";
 import { sceneFor } from "./scenery.ts";
 import { listingsOf, mergeListings, type Listing } from "../core/directories.ts";
@@ -383,10 +384,7 @@ function syncScene() {
 
 function panel(title: string, inside: string, primary = "", style = "") {
   const retry = loadError && fromWorld ? button("retry-world", "Retry world", "primary") : primary;
-  return `<section class="panel ${style}" aria-labelledby="flow-title"><div class="entry-content"><h1 id="flow-title" tabindex="-1">${esc(title)}</h1>${inside}</div>
-    <div class="entry-actions"><p role="alert" class="message">${esc(notice)}</p><div class="advance-row">
-      ${retry}${button("back", "← Back", "back")}
-    </div></div></section>`;
+  return entryCard(title, inside, retry, style, notice);
 }
 
 function visibleWorlds() {
@@ -401,7 +399,6 @@ function visibleWorlds() {
 }
 function topOfPage() {
   window.scrollTo({ top: 0, behavior: "instant" });
-  root.querySelector(".entry-content")?.scrollTo({ top: 0, behavior: "instant" });
   root.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
 }
 const previousCards = new WeakMap<Element, string>();
@@ -507,7 +504,6 @@ function render() {
         .map(([k, v]) => "[data-" + k + '="' + CSS.escape(v ?? "") + '"]')
         .join("")
     : "";
-  const scroll = root.querySelector(".entry-content")?.scrollTop ?? 0;
   const last = lastPlayed();
   let html = "";
   if (screen === "title") {
@@ -540,9 +536,12 @@ function render() {
       </div>${editor === "appearance" ? appearanceFields(look) : editor === "build" ? bodyFields(look, group) : faceFields(look, faceGroup)}
       <div class="support">${button("rotate", "Rotate preview", "quiet")}${button("random", "Randomize", "quiet")}${button("reset", "Reset appearance", "quiet")}</div></div>`
       : "";
-    html = panel("Create a survivor", `<div class="identity-fields">${identityFields(look, draft)}</div>
-      <div class="support">${button("customise", customise ? "Hide appearance options" : "Customize appearance", "quiet", `aria-expanded="${customise}"`)}</div>${controls}`,
-      button("spawn", "Choose spawn", "primary"), "creator");
+    const title = customise
+      ? editor === "appearance" ? "Survivor appearance" : editor === "build" ? "Body proportions" : "Facial features"
+      : "Create a survivor";
+    const identity = `<div class="identity-fields">${identityFields(look, draft)}</div>
+      <div class="support">${button("customise", "Customize appearance", "quiet")}</div>`;
+    html = panel(title, customise ? controls : identity, button("spawn", "Choose spawn", "primary"), "creator");
   } else if (screen === "spawn") {
     const points = data?.spawns ?? [], point = points[spawn], art = mapArt(selected?.mapId, selected?.map);
     const pins = points.map((p, i) => `<button type="button" class="pin" aria-label="${esc(p.name)}" title="${esc(p.name)}" data-action="place" data-index="${i}" aria-pressed="${i === spawn}" style="left:${(1 - p.x / data!.width) * 100}%;top:${(1 - p.z / data!.height) * 100}%"></button>`).join("");
@@ -588,8 +587,6 @@ function render() {
         <p class="context">Your survivors here belong to your Discord account, on any browser.</p><div class="support">${invite}</div>`, button("discord", "Continue with Discord", "primary discord"));
   }
   root.innerHTML = html;
-  const content = root.querySelector<HTMLElement>(".entry-content");
-  if (content) content.scrollTop = scroll;
   document.body.dataset.entryScreen = screen;
   if (screen === "servers") {
     refreshFilters();
@@ -658,7 +655,11 @@ async function poll(world: string, token: string) {
 }
 async function action(a: string, b: HTMLElement) {
   if (a === "back") {
-    if (screen === "spawn") nav("create");
+    if (screen === "create" && customise) {
+      customise = false;
+      render();
+      topOfPage();
+    } else if (screen === "spawn") nav("create");
     else if (screen === "password" && pending?.intent === "create") nav("spawn");
     else if (screen === "recover") nav("link");
     else if (["create", "link", "approve", "backup", "password"].includes(screen)) nav("roster");
@@ -781,7 +782,7 @@ async function action(a: string, b: HTMLElement) {
     if (a === "customise") customise = !customise;
     else editor = b.dataset.editor === "build" || b.dataset.editor === "face" ? b.dataset.editor : "appearance";
     render();
-    if (customise && a === "customise") root.querySelector(".appearance-editor")?.scrollIntoView({ block: "nearest" });
+    topOfPage();
     return;
   }
   if (a === "group") {
@@ -819,7 +820,14 @@ async function action(a: string, b: HTMLElement) {
     return;
   }
   if (a === "spawn") {
-    if (!validName(draft) || draft.trim() === "") throw Error("Enter 1–24 letters, numbers, spaces, hyphens or underscores.");
+    if (!validName(draft) || draft.trim() === "") {
+      if (customise) {
+        customise = false;
+        render();
+      }
+      root.querySelector<HTMLInputElement>("#name")?.focus();
+      throw Error("Enter 1–24 letters, numbers, spaces, hyphens or underscores.");
+    }
     if (!data || spawn < 0) throw Error("This world has no public spawn points.");
     const checking = draft, selectedVersion = version;
     const answer = await owner("available", { name: checking });
@@ -960,7 +968,7 @@ document.querySelector(".brand")?.addEventListener("click", (e) => {
   nav("title");
 });
 addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && screen !== "title") root.querySelector<HTMLButtonElement>("button.back")?.click();
+  if (e.key === "Escape" && !e.repeat && screen !== "title") root.querySelector<HTMLButtonElement>("button.back")?.click();
 });
 async function discoverSurvivors() {
   await worldsRefresh();

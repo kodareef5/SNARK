@@ -6,6 +6,8 @@ live shot follows. Reduced motion and data saver keep the still.
 
 - **Play** resumes the last survivor. A new player names a survivor and enters; appearance,
   the spawn map, other worlds and recovery are in the same flow.
+- Entry cards put Back and the main action above the fields. Long forms scroll with the page.
+  The appearance editor keeps the survivor beside the controls in landscape and above them in portrait.
 - **The roster** belongs to the browser's identity and the world. A survivor's level, looks and
   inventory stay on its world. `?screen=roster` and `?screen=link` open those screens
   directly.

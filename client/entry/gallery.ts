@@ -1,4 +1,4 @@
-import { esc } from "./forms.ts";
+import { esc } from "../core/entry-card.ts";
 import type { EntrySurvivor } from "../core/entry-state.ts";
 
 export interface WorldCard {

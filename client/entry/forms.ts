@@ -14,11 +14,7 @@ import {
 } from "../../shared/anim/look.ts";
 import { FACE_GROUPS, FACE_LABELS, FACE_PRESETS } from "../../shared/people/face-controls.ts";
 import { defaultPalette, EYE_BASE, EYE_COLORS, HAIR_BASE, HAIR_COLORS, SKIN_BASE, SKIN_TONES } from "../../shared/pack/palette.ts";
-export const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
-export const button = (id: string, label: string, style = "secondary", attr = "") =>
-  '<button type="button" data-action="' + esc(id) + '" class="' + style + '" ' + attr + ">" + esc(label) + "</button>";
-export const field = (id: string, label: string, value = "", attr = "") =>
-  "<label>" + esc(label) + '<input id="' + id + '" value="' + esc(value) + '" ' + attr + "></label>";
+import { button, esc, field } from "../core/entry-card.ts";
 const palette = defaultPalette();
 function styles(look: Uint8Array, id: number, label: string, items: readonly string[]) {
   return (
