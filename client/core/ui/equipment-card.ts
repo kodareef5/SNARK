@@ -1,15 +1,16 @@
 // The inspected slot stays tied to its server item through detail, assignment and confirmation.
-import { BOX_SELF, CMD_MOVE, CMD_SELECT, RESULT_OK } from "../../../shared/net/protocol.ts";
-import { HOTBAR_SLOTS, QUALITY_MUL, type Inventory } from "../../../shared/sim/items.ts";
+import { BOX_SELF, CMD_CRAFT_BLUEPRINT, CMD_DETACH, CMD_MOVE, CMD_REPAIR, CMD_SELECT, CMD_UNLOAD, RESULT_OK } from "../../../shared/net/protocol.ts";
+import { blueprintCost, FLAG_BLUEPRINT, HOTBAR_SLOTS, QUALITY_MUL, QUALITY_NAMES, type Inventory } from "../../../shared/sim/items.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BUTTON, K_HOLD, K_PANEL, fitText, type UiFrame } from "./nodes.ts";
 import { itemMount } from "./item-mount.ts";
 import { glyph } from "./dock-visual.ts";
-import { glass } from "./skin.ts";
-import { S_HUD_COUNT, S_HUD_HIT, S_HUD_KEY, S_ICE, S_LABEL, S_MENU_NOTE, S_SLOT, S_TITLE } from "./style.ts";
+import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
+import { S_HUD_HIT, S_ICE, S_LABEL, S_TITLE } from "./style.ts";
 
 export const CARD = 17900;
+const CRAFT = CARD + 12, REPAIR = CARD + 13, UNLOAD = CARD + 14, DETACH = CARD + 15;
 const GRIP = CARD + 1, BACK = CARD + 2, ASSIGN = CARD + 3, TARGET = CARD + 20;
 function label(reg: Registry, id: number): string {
   const def = reg.defs[id];
@@ -68,6 +69,13 @@ export class EquipmentCard {
       return true;
     }
     if (kind !== 0) return true;
+    if (this.depth === 1 && [CRAFT, REPAIR, UNLOAD, DETACH].includes(key)) {
+      if (inv.item[this.source] !== this.item) { this.reset(); return true; }
+      if (key === CRAFT) {
+        if (inv.flags[this.source]! & FLAG_BLUEPRINT) s.command(CMD_CRAFT_BLUEPRINT, w => { w.bits(BOX_SELF, 1); w.varint(this.source); w.u8(1); });
+      } else s.command(key === REPAIR ? CMD_REPAIR : key === UNLOAD ? CMD_UNLOAD : CMD_DETACH, w => w.varint(this.source));
+      return true;
+    }
     if (key === BACK) this.back();
     else if (key === CARD || key === ASSIGN) this.deeper(inv, slot);
     else if (this.depth === 2 && !this.sequence && key >= TARGET && key < TARGET + 3 * HOTBAR_SLOTS && (key - TARGET) % 3 === 0) {
@@ -121,42 +129,71 @@ export class EquipmentCard {
   }
 
   draw(f: UiFrame, inv: Inventory, reg: Registry, touch: boolean): void {
-    const w = Math.min(500, f.width - f.left - f.right - 24), h = Math.min(274, f.height - f.top - f.bottom - 24);
-    const x = f.left + (f.width - f.left - f.right - w) / 2, y = f.top + (f.height - f.top - f.bottom - h) / 2;
-    glass(f, CARD, x, y, w, h);
-    const back = f.add(BACK, K_BUTTON, x + 7, y + 8, 36, 30, S_HUD_HIT);
-    back.label = "Back to " + (this.depth === 2 ? "item" : "inventory"); back.interactive = true;
-    glyph(f, CARD + 60, back, "back", "‹", 0.6);
-    const name = label(reg, this.item);
-    f.text(CARD + 5, x + 47, y + 13, w - 80, S_TITLE, fitText(this.depth === 1 ? name : "Assign hotkey", w - 80, S_TITLE));
-    if (touch) this.grip(f, x, y, w);
-    if (this.depth === 1) {
-      const size = Math.min(150, h - 78, w * .38), left = x + 31, top = y + (h - size) / 2 + 12;
-      itemMount(f, CARD + 6, left - 8, top - 8, size + 16);
-      const def = reg.defs[this.item], id = reg.ids[this.item]!;
-      if (!portrait(f, CARD + 7, left, top, size, id)) f.text(CARD + 7, left, top + size / 2, size, S_TITLE, fitText(name, size, S_TITLE));
-      const col = left + size + 24, width = x + w - col - 15;
-      const uses = reg.uses[this.item]!, qty = inv.count[this.source]!;
-      f.text(CARD + 8, col, y + h * .37, width, S_MENU_NOTE, uses ? "Condition" : "Stack");
-      const most = Math.round(uses * (QUALITY_MUL[inv.quality[this.source]!] ?? 1));
-      f.text(CARD + 9, col, y + h * .37 + 21, width, S_TITLE, uses ? `${inv.dur[this.source]} / ${most}` : "×" + qty);
-      f.text(CARD + 10, col, y + h * .37 + 53, width, S_HUD_KEY, (reg.weight[this.item]! * qty).toFixed(1) + " kg");
-      if (def && inv.hotbar >= 0) {
-        const assign = f.add(ASSIGN, K_BUTTON, col, y + h - 56, width, 36, S_SLOT);
-        assign.text = "Assign hotkey"; assign.interactive = true;
+    const name = label(reg, this.item), slot = this.source;
+    const bp = (inv.flags[slot]! & FLAG_BLUEPRINT) !== 0;
+    const hotkeys = this.depth === 2, kind = hotkeys ? "hotkey" : bp ? "blueprint" : "item";
+    const start = f.count, compact = f.width*f.unit < 580;
+    const top = f.height*f.unit < 540 ? 12 : compact ? 60 : Math.min(165,f.height*f.unit*.18);
+    const {x,y,w,u} = panelBox(f,508,false,top);
+    const pad=17*u, left=x+pad, inner=w-2*pad, right=left+inner;
+    panelField(f,CARD+61,x,y,w,76*u,true);
+    const body=panelField(f,CARD+62,x,y+76*u,w,1);
+    panelWords(f,CARD+63,left,y+7*u,inner-48*u,hotkeys ? "Survivor hotbar" : bp ? "Crafting blueprint" : "Item inspection","muted");
+    panelWords(f,CARD+5,left,y+29*u,inner-44*u,hotkeys ? "Assign hotkey" : name,"title");
+    const back=panelButton(f,BACK,right-43*u,y+12*u,44*u,44*u,"‹");
+    back.label="Back to "+(hotkeys?"item":"inventory");back.panelClass="panel-close";
+    glyph(f,CARD+60,back,"back","‹",.58);
+    let cy=y+92*u, key=CARD+72;
+    if (!hotkeys) {
+      const size = Math.min(inner*.44,144*u), tx=left+size+10*u, tw=right-tx;
+      portrait(f,CARD+7,left,cy,size,reg.ids[this.item]!);
+      const qty=inv.count[slot]!, uses=reg.uses[this.item]!, quality=inv.quality[slot]!;
+      const most=Math.round(uses*(QUALITY_MUL[quality] ?? 1));
+      panelWords(f,CARD+8,tx,cy+5*u,tw,QUALITY_NAMES[quality] ?? "Primitive","muted");
+      panelWords(f,CARD+9,tx,cy+32*u,tw,uses && !bp ? inv.dur[slot]+" / "+most : "×"+qty,"title");
+      panelWords(f,CARD+10,tx,cy+76*u,tw,(reg.weight[this.item]!*qty).toFixed(1)+" kg");
+      panelWords(f,CARD+64,tx,cy+101*u,tw,uses && !bp ? "Condition" : "Stack weight","muted");
+      cy+=Math.max(size,125*u)+10*u;
+      if(inv.hotbar>=0){panelButton(f,ASSIGN,left,cy,inner,44*u,"Assign hotkey");cy+=49*u;}
+      const line=(title:string,value:string) => {
+        panelWords(f,key++,left,cy,inner*.47,title,"muted");
+        panelWords(f,key++,left+inner*.48,cy,inner*.52,value);
+        cy+=29*u;
+      };
+      if(bp){
+        const station=reg.craftAt[this.item]!;
+        line("Crafting location",station ? label(reg,station) : "Survivor pack");
+        const needs=reg.recipeOf[this.item] || [];
+        let possible=!!needs.length && !station;
+        for(let i=0;i+1<needs.length;i+=2){
+          const id=needs[i]!, cost=blueprintCost(needs[i+1]!,quality), stock=inv.total(id);
+          line(label(reg,id),cost+" needed · "+stock+" carried");
+          possible &&= stock>=cost;
+        }
+        panelButton(f,CRAFT,left,cy,inner,44*u,"Craft one",possible);cy+=49*u;
+      } else {
+        if(inv.ammo[slot]) line("Ammunition",inv.loaded[slot]+" "+label(reg,inv.ammo[slot]!));
+        if(inv.attach[slot]) line("Attachment",label(reg,inv.attach[slot]!));
+        if(uses && inv.dur[slot]!<most) {panelButton(f,REPAIR,left,cy,inner,44*u,"Repair");cy+=49*u;}
+        if(inv.loaded[slot]) {panelButton(f,UNLOAD,left,cy,inner,44*u,"Unload");cy+=49*u;}
+        if(inv.attach[slot]) {panelButton(f,DETACH,left,cy,inner,44*u,"Remove attachment");cy+=49*u;}
       }
     } else {
-      const pitch = (w - 36) / 5, height = Math.min((h - 92) / 2, 68);
-      for (let i = 0; i < HOTBAR_SLOTS; i++) {
-        const key = TARGET + i * 3, bx = x + 18 + i % 5 * pitch, by = y + 54 + Math.floor(i / 5) * (height + 4);
-        const id = inv.item[inv.hotbar + i]!, number = String((i + 1) % 10);
-        const box = f.add(key, K_BUTTON, bx, by, pitch - 3, height, S_SLOT);
-        box.interactive = !this.sequence;
-        box.label = "Assign to " + number + (id ? " · " + label(reg, id) : "");
-        if (id && !f.picture(key + 1, bx + (pitch - height) / 2, by + 2, height - 4, height - 4, S_LABEL, reg.ids[id]!)) box.text = fitText(label(reg, id), pitch - 18, S_HUD_KEY);
-        f.text(key + 2, bx + 3, by + 2, 12, S_HUD_KEY, number);
+      panelWords(f,CARD+11,left,cy,inner,this.failed ? "Slot changed. Choose again." : this.sequence ? "Assigning…" : name);
+      cy+=29*u;
+      const cols=compact ? 2 : 5, gap=5*u, cell=(inner-(cols-1)*gap)/cols, hh=79*u;
+      for(let i=0;i<HOTBAR_SLOTS;i++){
+        const key=TARGET+3*i, bx=left+i%cols*(cell+gap), by=cy+Math.floor(i/cols)*(hh+gap);
+        const id=inv.item[inv.hotbar+i]!, number=String((i+1)%10);
+        const b=panelButton(f,key,bx,by,cell,hh,"",!this.sequence);
+        b.panelClass="panel-slot";b.label="Assign to "+number+(id?" · "+label(reg,id):" · empty");
+        if(id) portrait(f,key+1,bx+(cell-48*u)/2,by+7*u,48*u,reg.ids[id]!);
+        panelWords(f,key+2,bx+6*u,by+hh-23*u,cell-12*u,number+" · "+(id ? label(reg,id) : "Empty"),"muted");
       }
-      f.text(CARD + 11, x + 18, y + h - 29, w - 36, S_HUD_COUNT, this.failed ? "Slot changed. Choose again." : this.sequence ? "Assigning…" : name);
+      cy+=Math.ceil(HOTBAR_SLOTS/cols)*(hh+gap);
     }
+    const bottom=cy+15*u;body.h=bottom-body.y;
+    finishPanel(f,kind,hotkeys?"Assign hotkey":name,start,bottom,touch);
+    f.panelPage!.hasClose=true;
   }
 }

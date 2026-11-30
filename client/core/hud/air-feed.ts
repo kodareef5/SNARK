@@ -121,6 +121,10 @@ export function buildFeed(f: UiFrame, m: FeedModel & TracksModel, device: number
   } else k += 2;
   // The boxes' words keep off the corners' readouts, the tape, the two scales and the keys.
   const gap = Math.min(250, (R - L) / 2 - 70), mid = H / 2, fy = device === 2 ? B - 150 : B - 40;
+  const readoutWidth = Math.min(212,(R-L)*.48);
+  f.add(KEY_FEED+295,K_PANEL,L-3,T-1,readoutWidth,77,S_DARK).panelClass = "feed-glass";
+  f.add(KEY_FEED+296,K_PANEL,R-Math.min(readoutWidth,130)+3,T-1,Math.min(readoutWidth,130),55,S_DARK).panelClass = "feed-glass";
+  f.add(KEY_FEED+297,K_PANEL,L-3,fy-6,172,36,S_DARK).panelClass = "feed-glass";
   buildTracks(f, m, W, H, [L, T, L + 310, T + 76, R - 270, T, R, T + 140, W / 2 - 170, T, W / 2 + 170, T + 56, W / 2 - gap - 90, mid - 34, W / 2 - gap + 16, mid + 30,
     W / 2 + gap - 16, mid - 34, W / 2 + gap + 90, mid + 30, L, fy - 4, L + 180, fy + 30, W / 2 - 330, B - 30, W / 2 + 330, B]);
   // The frame's corners.

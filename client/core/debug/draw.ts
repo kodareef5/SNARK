@@ -3,7 +3,7 @@
 // order from KEY_DEBUG, and a pressed key finds its action and argument in two tables.
 
 import { K_BUTTON, K_IMAGE, K_PANEL, K_TEXT, fitText, lineHeight, textWidth, type UiFrame } from "../ui/nodes.ts";
-import { D_DIM, D_HEAD, D_NUM, D_WELL } from "./styles.ts";
+import { D_DIM, D_DRAWER, D_HEAD, D_NUM, D_TAB_ON, D_WELL } from "./styles.ts";
 
 /** The debug bar's keys, clear of every other screen's. */
 export const KEY_DEBUG = 600000;
@@ -136,6 +136,8 @@ export class Draw {
       n.tint = r.tint;
       n.alpha = r.alpha;
       n.image = r.image;
+      if (r.style === D_DRAWER && r.h > 4) n.panelClass = "instrument-glass";
+      if (r.kind === K_BUTTON) n.panelClass = r.style === D_TAB_ON ? "instrument-key instrument-chosen" : "instrument-key";
       n.interactive = r.interactive;
     }
   }

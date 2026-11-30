@@ -52,7 +52,7 @@ function fits(f: UiFrame, where: string): void {
     expect(n.x, at).toBeGreaterThanOrEqual(-0.01);
     expect(n.y, at).toBeGreaterThanOrEqual(-0.01);
     expect(n.x + n.w, at).toBeLessThanOrEqual(f.width + 0.01);
-    expect(n.y + n.h, at).toBeLessThanOrEqual(f.height + 0.01);
+    expect(n.y + n.h, at).toBeLessThanOrEqual((f.panelPage?.bottom ?? f.height) + 0.01);
     expect(n.w, at).toBeGreaterThan(0);
     expect(n.h, at).toBeGreaterThan(0);
     if (n.kind === K_TEXT) expect(textWidth(n.text, n.style), `${at} "${n.text}"`).toBeLessThanOrEqual(n.w + 0.01);

@@ -1,10 +1,11 @@
+import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 // Sending a line and receiving text are the session's job. This file only edits the console's state.
 
 import { maskSecret } from "../../../shared/console.ts";
 import { TEXT_NOTICE } from "../../../shared/net/protocol.ts";
 import type { ClientSession } from "../session.ts";
-import { columns, lineHeight, wrap, K_BUTTON, K_INPUT, K_PANEL, type UiFrame } from "./nodes.ts";
-import { S_BUTTON, S_CONSOLE_TEXT, S_INPUT, S_PANEL } from "./style.ts";
+import { columns, lineHeight, wrap, K_INPUT, type UiFrame } from "./nodes.ts";
+import { S_CONSOLE_TEXT, S_INPUT } from "./style.ts";
 
 const HISTORY = 50;
 const SCROLLBACK = 300;
@@ -21,7 +22,7 @@ export const KEY_CONSOLE_INPUT = 201;
 export const KEY_CONSOLE_DONE = 202;
 export const KEY_CONSOLE_ROW = 210;
 const PAD = 10;
-const DONE_WIDTH = 170;
+
 
 export class ConsoleState {
   open = false;
@@ -132,36 +133,35 @@ export class ConsoleState {
 
   build(f: UiFrame): void {
     if (!this.open) return;
-    const h = Math.round(f.height * 0.45);
-    f.add(KEY_CONSOLE_PANEL, K_PANEL, 0, 0, f.width, h, S_PANEL);
-    const lh = lineHeight(S_CONSOLE_TEXT);
-    const inputH = lineHeight(S_INPUT) + 6;
-    const cols = columns(f.width - PAD * 2, S_CONSOLE_TEXT);
+    const start = f.count;
+    const {x,y,w,u} = panelBox(f,760,true,18);
+    const pad = 15*u, inner = w-2*pad;
+    const rowHeight = Math.max(lineHeight(S_CONSOLE_TEXT),21*u);
+    const closeW = (this.shown ? 148 : 60)*u;
+    panelField(f,KEY_CONSOLE_PANEL,x,y,w,116*u,true);
+    panelWords(f,203,x+pad,y+13*u,inner-closeW-6*u,"Console","title");
+    panelButton(f,KEY_CONSOLE_DONE,x+w-pad-closeW,y+10*u,closeW,44*u,this.shown?"Hide the password":"Close");
+    const field = f.add(KEY_CONSOLE_INPUT,K_INPUT,x+pad,y+61*u,inner,42*u,S_INPUT);
+    field.text = this.input;
+    field.label = "Command";
+    field.panelClass = "panel-search";
+    field.interactive = field.focus = true;
+    const cols = columns(inner,S_CONSOLE_TEXT);
     const sig = `${cols}:${this.lines.length}`;
     if (sig !== this.rowsFor) {
       this.rowsFor = sig;
       this.rows.length = 0;
-      for (const line of this.lines) wrap(line, cols, this.rows);
+      for (let i=this.lines.length-1;i>=0;i--) wrap(this.lines[i]!,cols,this.rows);
     }
-    const visible = Math.floor((h - inputH - PAD * 2) / lh);
-    const maxScroll = Math.max(0, this.rows.length - visible);
-    if (this.scroll > maxScroll) this.scroll = maxScroll;
-    const last = this.rows.length - this.scroll;
-    const first = Math.max(0, last - visible);
-    let y = h - inputH - PAD - (last - first) * lh;
-    for (let i = first; i < last; i++) {
-      f.text(KEY_CONSOLE_ROW + (i - first), PAD, y, f.width - PAD * 2, S_CONSOLE_TEXT, this.rows[i]!);
-      y += lh;
-    }
-    const field = f.add(KEY_CONSOLE_INPUT, K_INPUT, PAD, h - inputH - 4, f.width - PAD * 2, inputH, S_INPUT);
-    field.text = this.input;
-    field.interactive = true;
-    field.focus = true;
-    if (this.shown === "") return;
-    // A finger has no Escape key to close the console that opened for it.
-    const done = f.add(KEY_CONSOLE_DONE, K_BUTTON, f.width - f.right - PAD - DONE_WIDTH, PAD, DONE_WIDTH, 32, S_BUTTON);
-    done.text = "Hide the password";
-    done.interactive = true;
+    const body = panelField(f,204,x,y+116*u,w,Math.max(48*u,2*pad+this.rows.length*rowHeight));
+    this.rows.forEach((text,i) => {
+      const key = i<40 ? KEY_CONSOLE_ROW+i : 14800000+i;
+      f.text(key,x+pad,body.y+pad+i*rowHeight,inner,S_CONSOLE_TEXT,text);
+    });
+    this.scroll = Math.min(this.scroll,Math.max(0,this.rows.length-1));
+    finishPanel(f,"console","Command console",start,body.y+body.h,false);
+    f.panelPage!.hasClose=true;
+    f.panelPage!.scrollRequest=this.scroll*rowHeight;
   }
 
   /** Rows a paging key scrolls, one fewer than are visible. */

@@ -1,0 +1,140 @@
+import type { Registry } from "../../../shared/content/registry.ts";
+import { BOX_SELF, CMD_MOVE } from "../../../shared/net/protocol.ts";
+import { FLAG_BLUEPRINT, HOTBAR_SLOTS, QUALITY_MUL } from "../../../shared/sim/items.ts";
+import type { ClientSession } from "../session.ts";
+import { CARD } from "./equipment-card.ts";
+import { KEY_INV_ACTION, KEY_INV_HALF, KEY_INV_INFO, KEY_INV_SLOT, KEY_INV_TITLE, KEY_INV_USE } from "./inventory.ts";
+import { itemLabel } from "./item-words.ts";
+import { fitText, K_BUTTON, K_INPUT, K_PANEL, type UiFrame } from "./nodes.ts";
+import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
+import { S_INPUT, S_LABEL, S_SLOT, S_SWATCH, S_TITLE } from "./style.ts";
+
+export const PACK_KEYS = 10000000;
+export const PACK_BAG = PACK_KEYS, PACK_BELT = PACK_KEYS+1, PACK_EQUIP = PACK_KEYS+2;
+export const PACK_SEARCH = PACK_KEYS+3, PACK_TRANSFER = PACK_KEYS+4, PACK_CLOSE = PACK_KEYS+5;
+const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export class SurvivorPack {
+  tab = PACK_BAG;
+  filter = "";
+  editing = false;
+  selected = -1;
+  private identity = 0;
+
+  reset(): void {
+    this.tab = PACK_BAG;
+    this.filter = "";
+    this.editing = false;
+    this.selected = -1;
+    this.identity = 0;
+  }
+
+  pick(slot: number, s: ClientSession): void {
+    this.selected = slot;
+    this.identity = s.inventory?.item[slot] ?? 0;
+  }
+
+  valid(s: ClientSession): boolean {
+    return this.identity !== 0 && s.inventory?.item[this.selected] === this.identity;
+  }
+
+  move(s: ClientSession, split: boolean): void {
+    const inv = s.inventory;
+    if (!inv || !this.valid(s)) return;
+    const toBelt = !split && this.tab === PACK_BAG;
+    const from = toBelt ? inv.hotbar : 0, end = toBelt ? inv.hotbar + HOTBAR_SLOTS : inv.bag;
+    if (from < 0 || (split && inv.count[this.selected]! < 2)) return;
+    for (let to = from; to < end; to++) {
+      if (inv.item[to]) continue;
+      s.command(CMD_MOVE, w => {
+        w.bits(BOX_SELF, 1); w.varint(this.selected); w.bits(BOX_SELF, 1); w.varint(to);
+        w.u16(split ? Math.floor(inv.count[this.selected]! / 2) : 0); w.u16(this.identity);
+      });
+      return;
+    }
+  }
+
+  draw(f: UiFrame, s: ClientSession, reg: Registry, touch: boolean): void {
+    const inv = s.inventory!;
+    const start = f.count;
+    const compact = f.width*f.unit < 650;
+    const {x,y,w,u} = panelBox(f,652,false, f.height*f.unit < 560 ? 12 : compact ? 62 : Math.min(150, f.height*f.unit*.16));
+    const belt = this.tab === PACK_BELT;
+    const from = belt ? inv.hotbar : 0, end = belt ? from+HOTBAR_SLOTS : inv.bag;
+    const slots: number[] = [];
+    const term = this.filter.toLowerCase().trim();
+    for (let i = Math.max(0,from); i < end; i++) {
+      const item = inv.item[i]!;
+      if (item && (!term || itemLabel(reg,item).toLowerCase().includes(term))) slots.push(i);
+    }
+    if (!slots.includes(this.selected) || !this.valid(s)) this.pick(slots[0] ?? -1,s);
+    const item = this.identity;
+    const header = 118*u, pad = 14*u, gap = 5*u, cols = 3;
+    const gridW = compact ? w-pad*2 : w*.63-pad;
+    const cellW = (gridW-gap*(cols-1))/cols, cellH = 99*u;
+    const gy = y+header+pad;
+    const selectedRow = Math.floor(slots.indexOf(this.selected)/cols);
+    const inspectorH = compact ? 180*u : 339*u;
+    const contentH = Math.max((compact && item ? inspectorH+gap : 0) + Math.max(1,Math.ceil(slots.length/cols))*(cellH+gap),compact ? 0 : inspectorH);
+    const bottom = gy+contentH+pad;
+    panelField(f,PACK_KEYS+6,x,y,w,header,true);
+    panelField(f,PACK_KEYS+7,x,y+header,w,bottom-y-header);
+    panelWords(f,PACK_KEYS+8,x+pad,y+3*u,w*.54,"PERSONAL INVENTORY","muted");
+    panelWords(f,KEY_INV_TITLE,x+pad,y+27*u,w*.57-pad,"Survivor pack","title");
+    const load = s.carryWeight;
+    const weight = load ? load[0].toFixed(1)+" / "+load[1]+" kg" : inv.weight(reg).toFixed(1)+" kg";
+    panelWords(f,PACK_KEYS+9,x+w*.59,y+9*u,w*.29,"Carry weight","muted");
+    panelWords(f,PACK_KEYS+10,x+w*.59,y+32*u,w*.30,weight);
+    const close = panelButton(f,PACK_CLOSE,x+w-47*u,y+10*u,44*u,44*u,"×");
+    close.label = "Close survivor pack";
+    close.panelClass = "panel-close";
+    if (f.picture(PACK_KEYS+15, close.x+12*u,close.y+12*u,20*u,20*u,S_LABEL,"ui:glyph-close")) close.text = "";
+    const tabY = y+68*u, tabW = Math.min((w-2*pad)*.18,84*u);
+    panelButton(f,PACK_BAG,x+pad,tabY,tabW,44*u,"Bag",true,!belt);
+    panelButton(f,PACK_BELT,x+pad+tabW,tabY,tabW,44*u,"Hotbar",inv.hotbar>=0,belt);
+    panelButton(f,PACK_EQUIP,x+pad+tabW*2,tabY,tabW*1.12,44*u,"Gear");
+    const searchX = x+pad+tabW*3.12+gap;
+    const search = f.add(PACK_SEARCH,K_INPUT,searchX,tabY,x+w-pad-searchX,44*u,S_INPUT);
+    search.panelClass="panel-search"; search.label="Find an item"; search.text=this.filter; search.interactive=true;
+    slots.forEach((slot,i)=>{
+      const id=inv.item[slot]!, name=titleCase(itemLabel(reg,id)), row=Math.floor(i/cols);
+      const cx=x+pad+(i%cols)*(cellW+gap), cy=gy+row*(cellH+gap)+(compact && row>selectedRow ? inspectorH+gap : 0);
+      const key=KEY_INV_SLOT+slot*3;
+      const tile=f.add(key,K_BUTTON,cx,cy,cellW,cellH,S_SLOT);
+      tile.panelClass=slot===this.selected ? "panel-slot panel-selected" : "panel-slot";
+      tile.label=name+" ×"+inv.count[slot];tile.interactive=true;
+      const size=Math.min(cellW-16*u,cellH-28*u);
+      const px = cx+(cellW-size)/2, py=cy+5*u;
+      if (!f.picture(key+1,px,py,size,size,S_LABEL,"ui:inspect/"+reg.ids[id]) && !f.picture(key+1,px,py,size,size,S_LABEL,reg.ids[id]!)) {
+        const fallback = f.add(key+1,K_PANEL,px,py,size,size,S_SWATCH);
+        fallback.text = itemLabel(reg,id).slice(0,4);
+      }
+      const badge = inv.flags[slot]!&FLAG_BLUEPRINT ? "BP" : "×"+inv.count[slot];
+      panelWords(f,key+2,cx+cellW-39*u,cy+2*u,37*u,badge,"muted");
+      panelWords(f,PACK_KEYS+80+slot,cx+6*u,cy+cellH-24*u,cellW-12*u,fitText(name,cellW-12*u,S_LABEL));
+    });
+    if (!slots.length) panelWords(f,PACK_KEYS+11,x+pad,gy+10*u,gridW,term ? "No matching items" : belt ? "Hotbar empty" : "Bag empty");
+    if (item) {
+      const colX = compact ? x+pad : x+gridW+pad*2, colW=compact ? w-2*pad : x+w-pad-colX;
+      const top=compact ? gy+(selectedRow+1)*(cellH+gap) : gy;
+      const size=compact ? 65*u : Math.min(128*u,colW*.75);
+      f.picture(PACK_KEYS+12,compact ? colX : colX+(colW-size)/2,top,size,size,S_LABEL,"ui:inspect/"+reg.ids[item]);
+      const tx=compact ? colX+size+8*u : colX;
+      const ty=compact ? top : top+size+6*u;
+      panelWords(f,PACK_KEYS+13,tx,ty,colW-(tx-colX),"SELECTED ITEM","muted");
+      panelWords(f,PACK_KEYS+14,tx,ty+22*u,colW-(tx-colX),fitText(titleCase(itemLabel(reg,item)),colW-(tx-colX),S_TITLE),"title");
+      const qty=inv.count[this.selected]!, uses=reg.uses[item]!, kg=(reg.weight[item]!*qty).toFixed(1)+" kg";
+      const info=uses ? kg+"  ·  "+inv.dur[this.selected]+" / "+Math.round(uses*(QUALITY_MUL[inv.quality[this.selected]!]??1)) : kg+"  ·  "+qty+" in stack";
+      panelWords(f,KEY_INV_INFO,tx,ty+57*u,colW-(tx-colX),info);
+      const ay=ty+82*u, bw=(colW-gap)/2, bh=44*u;
+      panelButton(f,PACK_TRANSFER,colX,ay,bw,bh,belt?"To bag":"To hotbar", belt?inv.free()>=0:inv.hotbar>=0 && inv.item.subarray(inv.hotbar,inv.hotbar+HOTBAR_SLOTS).includes(0));
+      panelButton(f,CARD,colX+bw+gap,ay,bw,bh,"Inspect");
+      const actionW=(colW-gap*2)/3;
+      panelButton(f,KEY_INV_USE,colX,ay+bh+gap,actionW,bh,"Use");
+      panelButton(f,KEY_INV_HALF,colX+actionW+gap,ay+bh+gap,actionW,bh,"Split",qty>1 && inv.free()>=0);
+      panelButton(f,KEY_INV_ACTION,colX+(actionW+gap)*2,ay+bh+gap,actionW,bh,"Drop");
+    }
+    finishPanel(f,"bag","Survivor pack",start,bottom,touch);
+    f.panelPage!.hasClose = true;
+  }
+}

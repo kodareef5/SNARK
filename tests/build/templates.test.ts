@@ -10,7 +10,7 @@ import { HAMMER_KEYS } from "../../client/core/editor-keys.ts";
 import { plansOf } from "../../client/core/plans.ts";
 import { DRAW_BLEND, MAX_HOLOGRAMS, type FramePacket } from "../../client/core/render/packet.ts";
 import { Templates, copyBox } from "../../client/core/templates.ts";
-import { HAMMER_ACT, HAMMER_FILL, HAMMER_LIST, HAMMER_MIRROR, HAMMER_TURN, KEY_HAMMER_BUTTON, KEY_HAMMER_COST, KEY_HAMMER_DELETE, KEY_HAMMER_EXPORT, KEY_HAMMER_IMPORT, KEY_HAMMER_IMPORT_INPUT, KEY_HAMMER_LINE, KEY_HAMMER_NAME_INPUT, KEY_HAMMER_NOTICE, KEY_HAMMER_PANEL, KEY_HAMMER_PLACE, KEY_HAMMER_ROW, KEY_HAMMER_TEXT, KEY_HAMMER_TITLE } from "../../client/core/ui/hammer.ts";
+import { HAMMER_ACT, HAMMER_FILL, HAMMER_LIST, HAMMER_MIRROR, HAMMER_TURN, KEY_HAMMER_BUTTON, KEY_HAMMER_COST, KEY_HAMMER_DELETE, KEY_HAMMER_EXPORT, KEY_HAMMER_IMPORT, KEY_HAMMER_IMPORT_INPUT, KEY_HAMMER_LINE, KEY_HAMMER_META, KEY_HAMMER_NAME_INPUT, KEY_HAMMER_NOTICE, KEY_HAMMER_PANEL, KEY_HAMMER_PLACE, KEY_HAMMER_ROW, KEY_HAMMER_TEXT, KEY_HAMMER_TITLE } from "../../client/core/ui/hammer.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import { PLACE_PLAN } from "../../shared/net/place.ts";
@@ -150,7 +150,7 @@ test("a house is copied, set down at an odd yaw with its report read first, fill
   tp(g.x + 50, g.z + 20);
   expect(tap("KeyT")).toBe(true);
   run(100);
-  expect([hammer.panel, app.ui.wantsPointerLock, text(KEY_HAMMER_ROW), text(KEY_HAMMER_COST)]).toEqual([true, false, "> Base 1  (39 pieces, by ada)", "needs 20 wooden wall, 12 wooden ceiling, 6 wooden foundation and 1 more kinds"]);
+  expect([hammer.panel, app.ui.wantsPointerLock, text(KEY_HAMMER_ROW), text(KEY_HAMMER_META), text(KEY_HAMMER_COST)]).toEqual([true, false, "Base 1", "39 pieces · ada", "needs 20 wooden wall, 12 wooden ceiling, 6 wooden foundation and 1 more kinds"]);
   press(KEY_HAMMER_PLACE);
   run(100);
   expect([hammer.panel, hammer.chosen, app.ui.wantsPointerLock]).toEqual([false, 0, true]);

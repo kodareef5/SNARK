@@ -1,12 +1,12 @@
 import type { Settings } from "../settings.ts";
 import { K_PANEL, type UiFrame } from "./nodes.ts";
-import { glass } from "./skin.ts";
-import { KEY_MENU_BACK, menuBackdrop, smallButton } from "./menu.ts";
-import { S_MENU_HEADING, S_ICE, S_LABEL, S_HUD_HIT, S_HUD_COUNT } from "./style.ts";
+import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
+import { KEY_MENU_BACK } from "./menu.ts";
+import { S_ICE, S_LABEL } from "./style.ts";
 import type { StoragePage } from "./storage.ts";
 import { PART_KEYS, PartKeys, partOf, type ScreenCtx, type ScreenPart } from "./screen.ts";
 import { INPUT_ROWS, INPUT_SETTINGS } from "./settings-input.ts";
-import { adjustRow, drawRows, pressRow, rowPages, slideRow, type RowRoom } from "./settings-rows.ts";
+import { adjustRow, drawRows, pressRow, ROW, slideRow, type RowRoom } from "./settings-rows.ts";
 
 export const KEY_SETTINGS_PANEL = 2300;
 export const KEY_SETTINGS_TITLE = 2301;
@@ -41,37 +41,51 @@ const partKeys = new PartKeys();
 
 /** `storage` is the Storage tab's page, once it has come (ui/storage.ts). A part's tab is drawn only where `c` is given. */
 export function buildSettings(f: UiFrame, s: Settings, micLevel = 0, focus = 0, storage: StoragePage | null = null, c: ScreenCtx | null = null): void {
-  menuBackdrop(f);
-  // As tall as the canvas lets it be: a phone on its side pages the rows a taller window shows at once.
-  // Centred between the screen's edges, so a phone's home bar does not take the panel's foot.
-  const w = Math.min(f.width-f.left-f.right-32,780), h = Math.min(560,f.height-f.top-f.bottom-16), x = Math.round((f.width-w)/2), y = Math.max(f.top+8,Math.min(80,f.top+Math.round((f.height-f.top-f.bottom-h)/2)));
-  const right=x+w-24, inner=w-48;
-  f.add(KEY_SETTINGS_PANEL,K_PANEL,x,y,w,h,S_HUD_HIT);
-  glass(f,KEY_SETTINGS_PANEL,x,y,w,h);
-  smallButton(f,KEY_MENU_BACK,right-56,y+16,56,36,"Back","Back",focus===KEY_MENU_BACK);
-  const tabs=Math.min(SETTING_GROUPS.length,MOST_SETTING_TABS), tabW=inner/tabs;
-  for(let i=0;i<tabs;i++)smallButton(f,KEY_SETTINGS_TAB+i,x+24+i*tabW,y+66,tabW-8,34,SETTING_GROUPS[i]!.name,SETTING_GROUPS[i]!.name,s.tab===i);
-  const group=SETTING_GROUPS[s.tab]??SETTING_GROUPS[0]!;
-  // All of a tab's rows where the panel has the room, as a full window has; else as many to a page as fit.
-  const room:RowRoom={x:x+24,y:y+112,w:inner,h:h-112};
-  const { perPage, pages } = group.part ? { perPage: 0, pages: c ? group.part.pages?.(room, c) ?? 1 : 1 } : rowPages(group.rows, room, s.tab===1?44:8);
-  s.page=Math.max(0,Math.min(pages-1,s.page));
-  f.text(KEY_SETTINGS_TITLE,x+24,y+20,pages>1?w-290:w-140,S_MENU_HEADING,"Settings");
-  if(pages>1) {
-    for(let k=0;k<2;k++)smallButton(f,KEY_SETTINGS_PAGE+k,right-200+k*88,y+16,36,36,k?"›":"‹",k?"Next page":"Previous page",focus===KEY_SETTINGS_PAGE+k);
-    f.text(KEY_SETTINGS_PAGE+2,right-160,y+25,44,S_HUD_COUNT,`${s.page+1} / ${pages}`);
-  }
-  if(s.tab===STORAGE_TAB)return storage?.build(f,s,x,y,w,h,focus);
-  if(group.part) {
-    if(!c)return;
-    partKeys.base=KEY_SETTINGS_PARTS+s.tab*PART_KEYS;
+  const start = f.count;
+  const {x,y,w,u} = panelBox(f, 800, false, f.height*f.unit < 540 ? 12 : 48);
+  const pad = 18*u, inner = w-2*pad;
+  const group = SETTING_GROUPS[s.tab] ?? SETTING_GROUPS[0]!;
+  const across = inner/u < 450 ? 3 : SETTING_GROUPS.length;
+  const tabW = (inner-(across-1)*4*u)/across;
+  const header = (72 + Math.ceil(SETTING_GROUPS.length/across)*46 + 12)*u;
+  panelField(f, KEY_SETTINGS_PANEL, x, y, w, header, true);
+  panelWords(f, KEY_SETTINGS_TITLE, x+pad, y+20*u, inner-72*u, "Settings", "title");
+  panelButton(f, KEY_MENU_BACK, x+w-pad-64*u, y+12*u, 64*u, 44*u, "Back", true, focus===KEY_MENU_BACK);
+  SETTING_GROUPS.forEach((tab,i) => {
+    panelButton(f, KEY_SETTINGS_TAB+i, x+pad+(i%across)*(tabW+4*u), y+(69+Math.floor(i/across)*46)*u,
+      tabW, 42*u, tab.name, true, s.tab===i);
+  });
+  const body = panelField(f, KEY_SETTINGS_PANEL+2, x, y+header, w, 0);
+  const room: RowRoom = {x:x+pad, y:body.y+18*u, w:inner, h:(group.rows.length+1)*ROW+30};
+  s.page = 0;
+  const from = f.count;
+  if (s.tab === STORAGE_TAB && storage) {
+    storage.build(f,s,room.x-24,room.y-112,inner+48,room.h+112,focus);
+  } else if (group.part && c) {
+    partKeys.base = KEY_SETTINGS_PARTS+s.tab*PART_KEYS;
     group.part.build(f,room,partKeys,c);
-  } else drawRows(f,s,group.rows,room,s.page,perPage,focus,OWN_KEYS);
-  if(s.tab===1) {
-    f.text(KEY_SETTINGS_MIC,x+24,y+h-44,140,S_LABEL,"Microphone input");
-    const level=Math.max(0,Math.min(1,1+(micLevel>0?20*Math.log10(micLevel):-60)/60));
-    for(let i=0;i<16;i++)f.add(KEY_SETTINGS_MIC+1+i,K_PANEL,x+174+i*(inner-150)/16,y+h-43,(inner-150)/16-3,12,S_ICE).alpha=i/16<level?.8:.12;
+  } else if (s.tab !== STORAGE_TAB && !group.part) {
+    drawRows(f,s,group.rows,room,0,group.rows.length,focus,OWN_KEYS);
+  } else {
+    panelWords(f, KEY_SETTINGS_PANEL+3, room.x, room.y, inner, "Reading device storage…", "muted");
   }
+  let bottom = room.y;
+  for (let i=from;i<f.count;i++) {
+    const n = f.nodes[i]!;
+    bottom = Math.max(bottom,n.y+n.h);
+  }
+  if (s.tab === 1) {
+    bottom += 12*u;
+    f.text(KEY_SETTINGS_MIC,room.x,bottom,140,S_LABEL,"Microphone input");
+    const level = Math.max(0,Math.min(1,1+(micLevel>0?20*Math.log10(micLevel):-60)/60));
+    const step = (inner-150)/16;
+    for (let i=0;i<16;i++) f.add(KEY_SETTINGS_MIC+1+i,K_PANEL,room.x+146+i*step,bottom+3,step-2,10,S_ICE).alpha=i/16<level?.8:.12;
+    bottom += 23;
+  }
+  body.h = bottom+pad-body.y;
+  const id = s.tab === STORAGE_TAB ? "storage-settings" : group.name.toLowerCase();
+  finishPanel(f,id,group.name+" settings",start,body.y+body.h,c?.inputDevice===2);
+  f.panelPage!.hasClose = true;
 }
 
 /**

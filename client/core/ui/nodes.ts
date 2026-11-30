@@ -56,7 +56,21 @@ export function canvasHeight(widthPx: number, heightPx: number): number {
 
 export const MAX_ASPECT = 32 / 9;
 
+export interface PanelPage {
+  id: string;
+  label: string;
+  start: number;
+  end: number;
+  bottom: number;
+  clearance: number;
+  hasClose?: boolean;
+  scrollRequest?: number;
+  nonmodal?: boolean;
+  visit?: object;
+}
+
 export interface UiNode {
+  panelClass?: string;
   key: number;
   kind: number;
   x: number;
@@ -151,6 +165,7 @@ export interface UiIcons {
 }
 
 export class UiFrame {
+  panelPage: PanelPage | null = null;
   width = 1280;
   height = CANVAS_HEIGHT;
   /** What the screen's edges take from each side (a notch, a home bar), in units: anchored things stay inside. */
@@ -177,6 +192,7 @@ export class UiFrame {
     // Never narrower than the narrowest layout, which a canvas taller than 720 reaches at less than 9 to 16.
     this.width = Math.max(MIN_WIDTH, Math.round(height * Math.min(aspect, MAX_ASPECT)));
     this.count = 0;
+    this.panelPage = null;
   }
 
   add(key: number, kind: number, x: number, y: number, w: number, h: number, style: number): UiNode {
@@ -186,6 +202,7 @@ export class UiFrame {
       this.nodes.push(n);
     }
     this.count++;
+    n.panelClass = undefined;
     n.key = key;
     n.kind = kind;
     n.x = x;
@@ -249,6 +266,7 @@ export function lineHeight(style: number): number {
  * slices (skin.ts), and the lights and lines a control adds 60,000 to 99,999 above its own key (menu.ts, settings.ts).
  */
 export function baseKey(key: number): number {
+  if (key >= 10000000) return key;
   if (key >= 4000000) return Math.floor((key - 4000000) / 4);
   if (key >= 3000000 && key < 3100000) return Math.floor((key - 3000000) / 4);
   if (key >= 3000000) return key;

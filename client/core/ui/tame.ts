@@ -1,3 +1,4 @@
+import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 // Asks for the name of a creature the server says is now this survivor's. Enter sends the name, or nothing if none was typed.
 // Escape leaves the creature as it is. Several creatures are asked about one after another.
 // Also lays out the marks over creatures (OverheadModel in client/core/hud.ts).
@@ -9,12 +10,13 @@ import { BAR_FOOD, BAR_HEALTH, BAR_TAMING, BAR_TORPOR, MAX_BUBBLES, MAX_HEARTS, 
 import type { ClientSession } from "../session.ts";
 import { K_BAR, K_IMAGE, K_INPUT, K_PANEL, fitText, lineHeight, textWidth, wrapText, type UiFrame, type UiImage } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { S_FOOD, S_HEALTH, S_INPUT, S_LABEL, S_OVER_OTHER, S_OVER_PANEL, S_OVER_TAMING, S_OVER_TEXT, S_OVER_TRIBE, S_OVER_WILD, S_PANEL, S_TITLE, S_TORPOR } from "./style.ts";
+import { S_FOOD, S_HEALTH, S_INPUT, S_LABEL, S_OVER_OTHER, S_OVER_PANEL, S_OVER_TAMING, S_OVER_TEXT, S_OVER_TRIBE, S_OVER_WILD, S_TORPOR } from "./style.ts";
 
 export const KEY_NAME_PANEL = 2460;
 export const KEY_NAME_TITLE = 2461;
 export const KEY_NAME_HINT = 2462;
 export const KEY_NAME_INPUT = 2463;
+const NAME_SAVE=2464, NAME_SKIP=2465;
 /** The mark over the creature looked at: its name, its line, its tribe, a label and a bar for each of its bars, and a note. */
 export const KEY_OVER_TITLE = 2500;
 export const KEY_OVER_LINE = 2501;
@@ -224,7 +226,7 @@ export class NamePrompt implements Screen {
   readonly name = "naming";
   /** Over every other screen, but under the console. */
   readonly layer = "over";
-  readonly bands = [{ from: KEY_NAME_PANEL, count: KEY_NAME_INPUT + 1 - KEY_NAME_PANEL }];
+  readonly bands = [{ from: KEY_NAME_PANEL, count: KEY_NAME_HINT + 11 - KEY_NAME_PANEL }];
   /** While open, the panel asks about session.tamed[0]. */
   open = false;
   /** The name typed so far. */
@@ -275,6 +277,11 @@ export class NamePrompt implements Screen {
     return true;
   }
 
+  pointer(kind:number,key:number,_x:number,_y:number,button:number,c:ScreenCtx): boolean {
+    if (kind !== 0 || button !== 0 || (key !== NAME_SAVE && key !== NAME_SKIP)) return false;
+    return this.key(key === NAME_SAVE ? "Enter" : "Escape", true, false, c);
+  }
+
   text(key: number, value: string): boolean {
     if (key !== KEY_NAME_INPUT) return false;
     this.edit(value);
@@ -293,20 +300,24 @@ export class NamePrompt implements Screen {
     }
     const id = reg.ids[which.kind] ?? "";
     const what = id.slice(id.indexOf(":") + 1);
-    const w = Math.min(f.width - 16, 380);
-    const titleH = lineHeight(S_TITLE);
-    const labelH = lineHeight(S_LABEL);
-    const pad = 12;
-    const fieldH = 28;
-    const h = pad * 2 + titleH + labelH + 8 + fieldH;
-    const x = Math.round((f.width - w) / 2);
-    const y = Math.round(f.height * 0.3);
-    f.add(KEY_NAME_PANEL, K_PANEL, x, y, w, h, S_PANEL);
-    // A creature claimed as young was not tamed, so there is no "% well" to show.
-    const young = which.te === CLAIMED;
-    f.text(KEY_NAME_TITLE, x + pad, y + pad, w - pad * 2, S_TITLE, young ? `Yours: a young ${what}, level ${which.level}` : `Tamed: a ${what}, level ${which.level}`);
-    f.text(KEY_NAME_HINT, x + pad, y + pad + titleH, w - pad * 2, S_LABEL, young ? "It is hungry. Name it and press Enter." : `${which.te}% well. Name it and press Enter.`);
-    const field = f.add(KEY_NAME_INPUT, K_INPUT, x + pad, y + pad + titleH + labelH + 8, w - pad * 2, fieldH, S_INPUT);
+    const start=f.count;
+    const {x,y,w,u}=panelBox(f,470,false,44);
+    const pad=16*u, inner=w-2*pad;
+    const young=which.te===CLAIMED;
+    panelField(f,KEY_NAME_PANEL,x,y,w,84*u,true);
+    panelWords(f,KEY_NAME_HINT,x+pad,y+8*u,inner,young?"CLAIMED CREATURE":"TAMED CREATURE","muted");
+    const title = young ? `Yours: a young ${what}, level ${which.level}` : `Tamed: a ${what}, level ${which.level}`;
+    panelWords(f,KEY_NAME_TITLE,x+pad,y+35*u,inner,title,"title").panelClass += " creature-name-title";
+    const body=panelField(f,NAME_SKIP+1,x,y+84*u,w,143*u);
+    panelWords(f,KEY_NAME_HINT+10,x+pad,body.y+9*u,inner,young?"Hungry":"Taming effectiveness  "+which.te+"%","muted");
+    const field=f.add(KEY_NAME_INPUT,K_INPUT,x+pad,body.y+38*u,inner,44*u,S_INPUT);
+    field.label="Creature name";
+    field.panelClass="panel-search";
+    const width=(inner-6*u)/2;
+    panelButton(f,NAME_SAVE,x+pad,body.y+88*u,width,44*u,"Save name",Boolean(this.typed.trim()));
+    panelButton(f,NAME_SKIP,x+pad+width+6*u,body.y+88*u,width,44*u,"Keep current name");
+    finishPanel(f,"creature-name","Name creature",start,body.y+body.h,false);
+    f.panelPage!.hasClose=true;
     field.text = this.typed;
     field.interactive = true;
     field.focus = true;

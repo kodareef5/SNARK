@@ -169,7 +169,7 @@ test("a phone on its side: the menu, every settings tab and page, and the contro
       for (const n of nodes) {
         expect(keys.has(n.key),`${where} key=${n.key}`).toBe(false);keys.add(n.key);
         // The touch sheet's pictures carry their glow in clear margins, which may pass an edge; nothing else may.
-        if (!(n.kind===K_IMAGE && n.key>=3300000)) expect(n.x>=-0.01 && n.y>=-0.01 && n.x+n.w<=f.width+0.01 && n.y+n.h<=f.height+0.01,`${where} key=${n.key} at ${n.x},${n.y} ${n.w}x${n.h}`).toBe(true);
+        if (!(n.kind===K_IMAGE && n.key>=3300000)) expect(n.x>=-0.01 && n.y>=-0.01 && n.x+n.w<=f.width+0.01 && n.y+n.h<=(f.panelPage?.bottom ?? f.height)+0.01,`${where} key=${n.key} at ${n.x},${n.y} ${n.w}x${n.h}`).toBe(true);
         if (n.text) expect(textWidth(n.text,n.style),`${where}: ${n.text}`).toBeLessThanOrEqual(n.w+0.01);
       }
       const controls=nodes.filter(n=>n.interactive);
@@ -177,8 +177,8 @@ test("a phone on its side: the menu, every settings tab and page, and the contro
         const a=controls[i]!,b=controls[j]!;
         expect(a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h,`${where}: overlap ${a.key}/${b.key}`).toBe(false);
       }
-      // On so short a canvas the controls are the touch page, whichever was asked for.
-      if (mode>=6 && h<640) expect(nodes.some(n=>n.text==="Left side") && !nodes.some(n=>n.label==="Controller"),where).toBe(true);
+      // Each device keeps its guide when the window is short.
+      if (mode>=6) expect(f.panelPage?.id,where).toBe(["keyboard","controller","touch-help"][mode-6]!);
       // Every row of a tab is on one of its pages.
       if (!ui.screen<MenuScreen>("menu").options || !f.find(KEY_SETTINGS_PAGE)) break;
       const was=ui.settings.page;
@@ -187,7 +187,7 @@ test("a phone on its side: the menu, every settings tab and page, and the contro
       paged++;
     }
   }
-  expect(paged).toBeGreaterThanOrEqual(2);
+  expect(paged).toBe(0);
   // A full window, and a phone upright, show every tab whole: no tab pages there.
   for (const [aspect,height] of [[16/9,720],[9/16,720],[405/876,876]] as const) for (let tab=0;tab<SETTING_GROUPS.length;tab++) {
     ui.canvasHeight=height;ui.screen<MenuScreen>("menu").options=true;ui.screen<MenuScreen>("menu").help=false;ui.settings.tab=tab;ui.settings.page=0;ui.build(aspect,hud,null);

@@ -1,3 +1,4 @@
+import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 // The emote menu (Z): the emotes a body can play, by what they are for, nine to a page on the digit keys, the arrows paging. A pair's emote
 // goes to whoever the crosshair is on (or the survivor nearest ahead), which invites them; answering one is choosing
 // it back at them. The server decides: a refusal says why under the crosshair.
@@ -5,9 +6,8 @@
 import { EMOTES, EMOTE_NUMBER, type EmoteDef } from "../../../shared/anim/emotes.ts";
 import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_OK } from "../../../shared/net/protocol.ts";
 import type { ClientSession } from "../session.ts";
-import { K_BUTTON, K_PANEL, lineHeight, type UiFrame } from "./nodes.ts";
+import type { UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { S_BUTTON, S_LABEL, S_PANEL, S_TITLE } from "./style.ts";
 
 export const KEY_EMOTE_PANEL = 3700;
 export const KEY_EMOTE_TITLE = 3701;
@@ -15,6 +15,7 @@ export const KEY_EMOTE_HINT = 3702;
 export const KEY_EMOTE_STOP = 3703;
 export const KEY_EMOTE_TAB = 3710;
 export const KEY_EMOTE_BUTTON = 3730;
+const MORE_EMOTES = 14600000;
 
 /** CMD_EMOTE's ops (server/emote.ts). */
 const PLAY = 0, STOP = 1;
@@ -41,7 +42,7 @@ export class EmoteMenu implements Screen {
   readonly name = "emotes";
   readonly layer = "modal";
   readonly hotkey = "KeyZ";
-  readonly bands = [{ from: KEY_EMOTE_PANEL, count: KEY_EMOTE_BUTTON + 9 - KEY_EMOTE_PANEL }];
+  readonly bands = [{ from: KEY_EMOTE_PANEL, count: KEY_EMOTE_BUTTON + 9 - KEY_EMOTE_PANEL }, {from:MORE_EMOTES,count:65536}];
   open = false;
   page = 0;
   /** Which nine of the page's emotes show. */
@@ -135,14 +136,14 @@ export class EmoteMenu implements Screen {
       this.page = tab;
       return true;
     }
-    const n = key - KEY_EMOTE_BUTTON;
-    if (n < 0 || n >= 9) return false;
-    this.choose(n, session);
+    const n = key >= MORE_EMOTES ? key-MORE_EMOTES : key-KEY_EMOTE_BUTTON;
+    if (n < 0 || (!this.all()[n]) || (key < MORE_EMOTES && n>=9)) return false;
+    this.choose(n, session, true);
     return true;
   }
 
-  private choose(i: number, session: ClientSession): void {
-    const e = this.listed()[i];
+  private choose(i: number, session: ClientSession, absolute = false): void {
+    const e = absolute ? this.all()[i] : this.listed()[i];
     if (!e) return;
     if (e.pair && this.target < 0) {
       this.say("Look at someone to do that with", this.now);
@@ -175,36 +176,33 @@ export class EmoteMenu implements Screen {
     if (this.notice !== "" && nowMs >= this.noticeUntil) this.notice = "";
   }
 
-  build(f: UiFrame): void {
+  build(f: UiFrame, c?: ScreenCtx): void {
     if (!this.open) return;
-    const titleH = lineHeight(S_TITLE), labelH = lineHeight(S_LABEL);
-    const pad = 12, rowH = 28, tabH = 26;
-    const w = Math.min(f.width - 16, 460);
-    const list = this.listed();
-    const tabW = Math.floor((w - pad * 2 - (EMOTE_PAGES.length - 1) * 4) / EMOTE_PAGES.length);
-    const cols = 3, cellW = Math.floor((w - pad * 2 - (cols - 1) * 6) / cols);
-    const rows = Math.max(1, Math.ceil(list.length / cols));
-    const h = pad * 2 + titleH + labelH + 6 + tabH + 8 + rows * (rowH + 6) + rowH;
-    const x = Math.round((f.width - w) / 2);
-    const y = Math.round(Math.max(8, f.height / 2 - h / 2));
-    f.add(KEY_EMOTE_PANEL, K_PANEL, x, y, w, h, S_PANEL);
-    f.text(KEY_EMOTE_TITLE, x + pad, y + pad, w - pad * 2, S_TITLE, "Emotes");
-    const page = EMOTE_PAGES[this.page]!;
-    const hint = page.tags.includes("pair") ? (this.target >= 0 ? `with ${this.targetName || "them"}: they answer with it back` : "look at someone first") : `1-9 to play, arrows for more${this.all().length > 9 ? `  (${this.sub + 1} of ${Math.ceil(this.all().length / 9)})` : ""}`;
-    f.text(KEY_EMOTE_HINT, x + pad, y + pad + titleH, w - pad * 2, S_LABEL, hint);
-    const top = y + pad + titleH + labelH + 6;
-    EMOTE_PAGES.forEach((p, i) => {
-      const b = f.add(KEY_EMOTE_TAB + i, K_BUTTON, x + pad + i * (tabW + 4), top, tabW, tabH, S_BUTTON);
-      b.text = i === this.page ? `[${p.name}]` : p.name;
-      b.interactive = true;
+    const start = f.count;
+    const {x,y,w,u} = panelBox(f,525,false,36);
+    const pad=16*u, inner=w-2*pad;
+    const columns=inner/u < 410 ? 3 : 4;
+    const tabW=(inner-(columns-1)*4*u)/columns;
+    const head=(76+Math.ceil(EMOTE_PAGES.length/columns)*47)*u;
+    panelField(f,KEY_EMOTE_PANEL,x,y,w,head,true);
+    panelWords(f,KEY_EMOTE_TITLE,x+pad,y+16*u,inner-80*u,"Emotes","title");
+    panelButton(f,KEY_EMOTE_STOP,x+w-pad-64*u,y+12*u,64*u,44*u,"Stop");
+    EMOTE_PAGES.forEach((p,i) => {
+      panelButton(f,KEY_EMOTE_TAB+i,x+pad+(i%columns)*(tabW+4*u),y+(67+Math.floor(i/columns)*47)*u,
+        tabW,43*u,p.name,true,this.page===i);
     });
-    list.forEach((e, i) => {
-      const b = f.add(KEY_EMOTE_BUTTON + i, K_BUTTON, x + pad + (i % cols) * (cellW + 6), top + tabH + 8 + Math.floor(i / cols) * (rowH + 6), cellW, rowH, S_BUTTON);
-      b.text = `${i + 1} ${e.name}`;
-      b.interactive = true;
+    const body=panelField(f,KEY_EMOTE_PANEL+4,x,y+head,w,0);
+    const category=EMOTE_PAGES[this.page]!;
+    const hint=category.tags.includes("pair") ? (this.target>=0 ? `With ${this.targetName || "them"} · waiting for a partner to answer` : "Look at someone first") : "Choose an emote to play";
+    panelWords(f,KEY_EMOTE_HINT,x+pad,body.y+12*u,inner,hint,"muted");
+    const list=this.all(), width=(inner-6*u)/2;
+    list.forEach((e,i)=>{
+      const key=i<9?KEY_EMOTE_BUTTON+i:MORE_EMOTES+i;
+      const digit=i-this.sub*9;
+      const label=(digit>=0 && digit<9 ? (digit+1)+"  " : "")+e.name;
+      panelButton(f,key,x+pad+(i%2)*(width+6*u),body.y+(42+Math.floor(i/2)*49)*u,width,44*u,label);
     });
-    const stop = f.add(KEY_EMOTE_STOP, K_BUTTON, x + pad, y + h - pad - rowH + 6, w - pad * 2, rowH - 6, S_BUTTON);
-    stop.text = "Stop";
-    stop.interactive = true;
+    body.h=(58+Math.ceil(list.length/2)*49)*u;
+    finishPanel(f,"emotes-"+this.page,"Emotes",start,body.y+body.h,c?.inputDevice===2);
   }
 }

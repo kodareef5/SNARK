@@ -204,5 +204,5 @@ test("the console that opened for a secret has a button that closes it", () => {
   ui.console.open = true;
   f.begin(16 / 9);
   ui.console.build(f);
-  expect(f.find(KEY_CONSOLE_DONE)).toBeNull();
+  expect(f.find(KEY_CONSOLE_DONE)?.text).toBe("Close");
 });

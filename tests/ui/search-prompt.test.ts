@@ -4,7 +4,8 @@
 import { expect, test } from "bun:test";
 import { KEY_TOUCH_BUTTON, T_USE } from "../../client/core/touch.ts";
 import * as touch from "../../client/core/ui/touch.ts";
-import { KEY_INV_INFO, KEY_OPEN_SLOT, KEY_OPEN_SUBJECT, KEY_OPEN_TAKE_ALL, KEY_OPEN_TITLE, itemLabel } from "../../client/core/ui/inventory.ts";
+import { KEY_INV_INFO, KEY_OPEN_TAKE_ALL, KEY_OPEN_TITLE, itemLabel } from "../../client/core/ui/inventory.ts";
+import { KEY_WRECK_CLOSE, KEY_WRECK_STACK } from "../../client/core/ui/wreck-card.ts";
 import { KEY_PROMPT } from "../../client/core/hud/prompt.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -38,14 +39,13 @@ test("a hold opens a bin once and an emptied bin remembers the search", () => {
   h.run(250);
   view.app.key("KeyE", false);
   h.run(250);
-  expect(shown(view, KEY_OPEN_TITLE)).toBe("bin");
+  expect(shown(view, KEY_OPEN_TITLE)).toBe("Bin");
   expect(shown(view, KEY_PROMPT)).toBeNull();
-  expect(shown(view, KEY_INV_INFO)).toContain("right click a loot stack to take it");
+  expect(view.app.ui.frame.panelPage?.id).toBe("storage");
   const contents = ada.open!.inventory, slot = contents.item.findIndex(id => id !== 0);
-  const firstStack = view.app.ui.frame.find(KEY_OPEN_SLOT + 3 * slot)!.label;
-  expect(shown(view, KEY_OPEN_SUBJECT)).toContain(`${firstStack} ×${contents.count[slot]}`);
+  const first = view.app.ui.frame.find(KEY_WRECK_STACK + 4 * slot)!;
+  expect(first.label.toLowerCase()).toBe("take " + contents.count[slot] + " " + itemLabel(reg, contents.item[slot]!).toLowerCase());
   expect(shown(view, KEY_OPEN_TAKE_ALL)).toBe("Take all");
-  expect(view.app.ui.frame.find(KEY_OPEN_SLOT)?.label).toBe(itemLabel(reg, ada.open!.inventory.item[0]!));
   expect(ada.open!.name).toBe("bin");
   expect([ada.open!.takeOnly, ada.open!.inventory.item.some((i) => i !== 0), h.host.holders.count]).toEqual([true, true, 1]);
   // Once the server shuts the emptied bin, another search reports it as searched.
@@ -115,8 +115,8 @@ test("a derelict can be searched and looted from the end of its hull", () => {
   expect(until(h, () => ada.open !== null, 6)).toBe(true);
   view.app.key("KeyE", false);
   h.run(300);
-  expect(shown(view, KEY_OPEN_TITLE)).toBe(ada.open!.name);
-  const cell = view.app.ui.frame.find(KEY_OPEN_SLOT)!;
+  expect(shown(view, KEY_OPEN_TITLE)?.toLowerCase()).toBe(ada.open!.name);
+  const cell = view.app.ui.frame.find(KEY_WRECK_STACK)!;
   const item = ada.open!.inventory.item[0]!, count = ada.open!.inventory.count[0]!;
   expect(count).toBeGreaterThan(0);
   const before = ada.inventory!.total(item);
@@ -136,4 +136,45 @@ test("where the server searches no street things a bin says nothing, and a wreck
   look(h, ada, { x: 150, y: 0.8, z: 120 });
   h.run(400);
   expect(shown(view, KEY_PROMPT)).toBe("hold E  search the wreck");
+});
+
+test("a searched wreck keeps its named card while stacks transfer or the bag fills", () => {
+  const { h, ada, me } = camp({ place: { map: file, at: () => ({ x: 150, z: 117 }) },
+    screen: true, god: true, rules: { WorldLootChanceMultiplier: 4 } });
+  const view = screen(h, ada);
+  look(h, ada, { x: 150, y: .8, z: 120 });
+  view.app.key("KeyE", true);
+  expect(until(h, () => ada.open?.kind === reg.index.get(wreck), 5)).toBe(true);
+  view.app.key("KeyE", false);
+  h.run(120);
+  const frame = view.app.ui.frame;
+  expect(frame.panelPage?.id).toBe("wreck");
+  expect(shown(view, KEY_OPEN_TITLE)).toMatch(/^Abandoned /);
+  expect(frame.find(KEY_INV_INFO)).toBeNull();
+  const open = h.host.records.byPid.get(h.client(ada)!.open)!;
+  const contents = h.host.items.inv(open);
+  const fiber = reg.index.get("core:fiber")!;
+  contents.set(0, fiber, 3, 0, 0, 0);
+  contents.set(1, fiber, 4, 0, 0, 0);
+  h.run(300);
+  const name = shown(view, KEY_OPEN_TITLE), top = frame.find(KEY_WRECK_STACK + 4)!.y;
+  const before = ada.inventory!.total(fiber);
+  view.app.pointer(0, KEY_WRECK_STACK, 0, 0, 0);
+  expect(until(h, () => ada.inventory!.total(fiber) === before + 3, 2)).toBe(true);
+  h.run(120);
+  expect(frame.find(KEY_WRECK_STACK)?.interactive).toBe(false);
+  expect(frame.find(KEY_WRECK_STACK + 4)?.y).toBe(top);
+  const bag = h.host.items.inv(me);
+  for (let i = 0; i < bag.bag; i++) if (!bag.item[i]) bag.set(i, fiber, 100, 0, 0, 0);
+  h.run(300);
+  expect(frame.find(KEY_OPEN_TAKE_ALL)?.interactive).toBe(false);
+  expect(ada.open!.inventory.count[1]).toBe(4);
+  for (let i = 0; i < bag.bag; i++) bag.remove(i, bag.count[i]!);
+  h.run(300);
+  view.app.pointer(0, KEY_OPEN_TAKE_ALL, 0, 0, 0);
+  expect(until(h, () => ada.open?.inventory.used() === 0, 3)).toBe(true);
+  expect(shown(view, KEY_OPEN_TITLE)).toBe(name);
+  expect(frame.panelPage?.id).toBe("wreck");
+  view.app.pointer(0, KEY_WRECK_CLOSE, 0, 0, 0);
+  expect(until(h, () => !ada.open && !frame.panelPage, 2)).toBe(true);
 });

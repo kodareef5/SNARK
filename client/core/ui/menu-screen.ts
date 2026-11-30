@@ -4,7 +4,7 @@
 import { CONTROL_GROUPS } from "./controls-guide.ts";
 import { buildControls, KEY_CONTROL_GLYPHS, KEY_CONTROL_GROUP } from "./controls-help.ts";
 import { CreativeScreen, KEY_CREATIVE_PASSWORD } from "./creative.ts";
-import { buildMenu, KEY_CONTROLS_DEVICE, KEY_MENU, KEY_MENU_BACK, KEY_MENU_CONTROLS, KEY_MENU_CREATIVE, KEY_MENU_LEAVE, KEY_MENU_RESUME, KEY_MENU_SETTINGS, menuLink } from "./menu.ts";
+import { buildMenu, KEY_CONTROLS_DEVICE, KEY_MENU, KEY_MENU_BACK, KEY_MENU_CONTROLS, KEY_MENU_CREATIVE, KEY_MENU_DISCONNECT, KEY_MENU_LEAVE, KEY_MENU_RESUME, KEY_MENU_SETTINGS, menuLink } from "./menu.ts";
 import { K_INPUT, K_SECRET, K_SLIDER, type UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
 import { buildSettings, KEY_SETTINGS_PANEL, KEY_SETTINGS_PARTS, KEY_SETTINGS_ROW, KEY_SETTINGS_TAB, MOST_SETTING_TABS, settingsAdjust, settingsClick, settingsPart, settingsValue } from "./settings.ts";
@@ -45,6 +45,7 @@ export class MenuScreen implements Screen {
   ];
   /** The menu is up. `options` is the settings page, which O can open alone. */
   menu = false;
+  leaving = false;
   options = false;
   help = false;
   private helpFromPlay = false;
@@ -85,7 +86,7 @@ export class MenuScreen implements Screen {
   escape(c: ScreenCtx): void {
     this.menu = true;
     this.shift = false;
-    this.help = this.options = this.creative = false;
+    this.help = this.options = this.creative = this.leaving = false;
     c.focusTo(KEY_MENU_RESUME);
   }
 
@@ -97,7 +98,7 @@ export class MenuScreen implements Screen {
   }
 
   close(): void {
-    this.menu = this.options = this.help = this.creative = this.helpFromPlay = false;
+    this.menu = this.options = this.help = this.creative = this.helpFromPlay = this.leaving = false;
   }
 
   /** The Creative entry follows the server's rule, and so does the page if it was open. */
@@ -118,7 +119,10 @@ export class MenuScreen implements Screen {
     if (code === "ShiftLeft" || code === "ShiftRight") this.shift = down;
     if (code === "Escape" && down && !repeat) {
       if (this.helpFromPlay) { this.close(); return true; }
-      if (this.options || this.help) {
+      if (this.leaving) {
+        this.leaving = false;
+        c.focusTo(KEY_MENU_LEAVE);
+      } else if (this.options || this.help) {
         this.options = this.help = false;
         c.focusTo(KEY_MENU_RESUME);
       } else if (this.creative) {
@@ -192,9 +196,13 @@ export class MenuScreen implements Screen {
       c.focusTo(KEY_MENU_BACK);
     } else if (key === KEY_MENU_BACK) {
       if (this.helpFromPlay) { this.close(); return true; }
-      c.focusTo(this.creative ? KEY_MENU_CREATIVE : KEY_MENU_RESUME);
-      this.options = this.help = this.creative = false;
+      c.focusTo(this.leaving ? KEY_MENU_LEAVE : this.creative ? KEY_MENU_CREATIVE : KEY_MENU_RESUME);
+      this.options = this.help = this.creative = this.leaving = false;
     } else if (key === KEY_MENU_LEAVE) {
+      this.leaving = true;
+      c.focusTo(KEY_MENU_BACK);
+    } else if (this.leaving && key === KEY_MENU_DISCONNECT) {
+      this.leaving = false;
       session?.close();
       this.leftWorld = true;
       c.focusTo(KEY_MENU_RESUME);
@@ -232,11 +240,11 @@ export class MenuScreen implements Screen {
     if (!hud) return;
     if (!this.menu) return buildSettings(f, c.settings, hud.micLevel, 0, null, c);
     if (this.options) buildSettings(f, c.settings, hud.micLevel, c.focus, this.storage, c);
-    else if (this.help) buildControls(f, this.helpDevice, c.focus, this.helpGroup, c.settings.padGlyphs);
+    else if (this.help) buildControls(f, this.helpDevice, c.focus, this.helpGroup, c.settings.padGlyphs, c.inputDevice === 2);
     else if (this.creative && session) {
       this.creativeScreen.build(f, session, hud, c.focus);
       // The password's field gives way to the tools once the server has given the role.
       if (!f.find(c.focus)?.interactive && !c.focusPending) c.focusTo(this.creativeScreen.first(session));
-    } else buildMenu(f, hud, session?.state === "active", c.focus, this.links, session?.creative ?? false, c.inputDevice === 2 && c.settings.muted);
+    } else buildMenu(f, hud, session?.state === "active", c.focus, this.links, session?.creative ?? false, c.inputDevice === 2 && c.settings.muted, c.inputDevice === 2, this.leaving);
   }
 }

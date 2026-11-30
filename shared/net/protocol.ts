@@ -695,6 +695,8 @@ export const SLOT_ON = 2;
 export const OWN_OPEN = ownKind();
 /** The open box is only taken from (a supply drop's capsule): the client offers no way to put a stack in. */
 export const OPEN_TAKE_ONLY = 1;
+/** The source record kind follows the flags so renamed boxes retain their identity. */
+export const OPEN_SOURCE_KIND = 2;
 /**
  * Bytes of the open box's name: the server cuts a longer one at a whole character and the client reads no more. It is
  * a supply capsule's at its longest ("Ringed", a tier's and a class's name at SUPPLY_NAME_BYTES each, "drop").

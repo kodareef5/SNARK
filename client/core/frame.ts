@@ -138,6 +138,8 @@ export class AppFrame implements HudFrame {
   spend = 0;
   /** What the builder's preview says over the hotbar's line: how well the piece would stand. */
   buildSays = "";
+  buildTitle = "";
+  buildStatus = "";
   /** The forms' wheel of the piece in hand (Builder.wheelOpen): open, the form it is on, the forms' names. */
   formsOpen = false;
   formAt = 0;

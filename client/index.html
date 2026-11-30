@@ -47,18 +47,109 @@
   /* Every child is one interface node; client/shell/ui.ts sets where it goes and how it looks. */
   #ui { position: fixed; inset: 0; overflow: hidden; pointer-events: none; color: #e3f4fc; font: 500 13px Hud, Arial, sans-serif; font-kerning: none; user-select: none; }
   #ui > * { position: absolute; left: 0; top: 0; box-sizing: border-box; white-space: pre; overflow: hidden; touch-action: none; }
-  #ui > input { border: 0; outline: 0; padding: 0 6px; font-family: inherit; }
-  #ui > input:not([type=range]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-  #ui > input[type=range] { appearance: none; margin: 0; padding: 0; background: none; touch-action: none; cursor: ew-resize; }
-  #ui > input[type=range]::-webkit-slider-runnable-track { height: 2px; background: transparent; }
-  #ui > input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height: 28px; margin-top: -13px; background: transparent; border: 0; }
-  #ui > input[type=range]::-moz-range-track { height: 2px; background: transparent; }
-  #ui > input[type=range]::-moz-range-thumb { width: 16px; height: 28px; background: transparent; border: 0; }
-  #ui > input[type=range]:focus-visible { outline: 1px solid #a6e3f4; outline-offset: -2px; }
-  #ui > button { border: 0; padding: 0; font: inherit; border-radius: 0; cursor: pointer; }
-  #ui > button:focus-visible { outline: 1px solid #a6e3f4; outline-offset: -2px; }
+  :is(#ui,.hud-page-content) > input { border: 0; outline: 0; padding: 0 6px; font-family: inherit; }
+  :is(#ui,.hud-page-content) > input:not([type=range]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  :is(#ui,.hud-page-content) > input[type=range] { appearance: none; margin: 0; padding: 0; background: none; touch-action: none; cursor: ew-resize; }
+  :is(#ui,.hud-page-content) > input[type=range]::-webkit-slider-runnable-track { height: 2px; background: transparent; }
+  :is(#ui,.hud-page-content) > input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height: 28px; margin-top: -13px; background: transparent; border: 0; }
+  :is(#ui,.hud-page-content) > input[type=range]::-moz-range-track { height: 2px; background: transparent; }
+  :is(#ui,.hud-page-content) > input[type=range]::-moz-range-thumb { width: 16px; height: 28px; background: transparent; border: 0; }
+  :is(#ui,.hud-page-content) > input[type=range]:focus-visible { outline: 1px solid #a6e3f4; outline-offset: -2px; }
+  :where(#ui,.hud-page-content) > button { border: 0; padding: 0; font: inherit; border-radius: 0; cursor: pointer; }
+  :is(#ui,.hud-page-content) > button:focus-visible { outline: 1px solid #a6e3f4; outline-offset: -2px; }
   /* These four actions already have core's selected wash and vertical focus stroke. */
   #ui > button:is([data-k="5401"], [data-k="5402"], [data-k="5403"], [data-k="5405"], [data-k="5406"]):focus-visible { outline: none; }
+
+  #ui > .hud-page {
+    inset: 0; pointer-events: auto; overflow: hidden auto; touch-action: pan-y pinch-zoom;
+    overscroll-behavior: contain; overflow-anchor: none; scrollbar-width: thin;
+    scrollbar-color: #789fb3 #101b2366; outline: none;
+  }
+  #ui > .hud-page[data-nonmodal] { pointer-events:none; }
+  #ui .hud-page[data-nonmodal] :is(.panel-header,.panel-body) { pointer-events:auto !important; }
+  .hud-page-content .panel-map-surface { touch-action:none; }
+  .hud-page-content {position: relative; min-height: 100%; width: 100%}
+  .hud-page-content > * {position: absolute; top: 0; left: 0; box-sizing: border-box; white-space: pre; overflow: hidden; touch-action: pan-y pinch-zoom}
+  .hud-page-content .panel-header, .hud-page-content .panel-body {
+    background: linear-gradient(100deg,#16395655,#10325168 55%,#09223e70),linear-gradient(128deg,#76bed76d,#113d66a8 28%,#255577a1 54%,#153e5f9e 74%,#6babc37b) !important;
+    border-inline: 2px solid #8aabba; box-shadow: inset 2px 0 #061e37b0,inset 3px 0 #a4d7f459,inset -2px 0 #041b35b0,inset -3px 0 #a4d7f44d;
+  }
+  .hud-page-content .panel-header {
+    clip-path: polygon(11px 0, calc(100% - 25px) 0,100% 25px,100% 100%,0 100%,0 11px);
+    border-block: 1px solid #bfd4df; backdrop-filter: blur(1.5px) saturate(1.12);
+  }
+  .hud-page-content .panel-header::before {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(128deg,#c4edff39,#b3e2ff0a 26%,#a8deff27 42%,#bee8ff05 42.5%,#80c7ff00 65%,#a2d4ed13);
+  }
+  .hud-page-content .panel-header::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(116deg,#253d52,#92afc0 12%,#f4fdff 22%,#7495aa 32%,#2c4964 40%,#b9d0df 50%,#e7f7fc 57%,#517184 68%,#1f354c 77%,#c7e3ed 90%,#668797);
+    clip-path: polygon(evenodd,11px 0,calc(100% - 25px) 0,100% 25px,100% 100%,0 100%,0 11px,11px 0,12px 2px,2px 12px,2px calc(100% - 2px),calc(100% - 2px) calc(100% - 2px),calc(100% - 2px) 26px,calc(100% - 26px) 2px,12px 2px);
+  }
+  .hud-page-content .panel-body {clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,19px 100%,0 calc(100% - 19px));border-bottom:2px solid #7195ae}
+  .hud-page-content .panel-title, .hud-page-content .panel-label, .hud-page-content .panel-muted, .hud-page-content .panel-action,
+  .hud-page-content .wreck-count, .hud-page-content .wreck-name, .hud-page-content .wreck-eyebrow, .hud-page-content .wreck-detail {
+    font-family:Hud,Arial,sans-serif !important; color:#eef8ff !important; text-shadow:0 1px 3px #041725 !important;
+  }
+  .hud-page-content .panel-title {font-size:clamp(26px,3.5vw,34px) !important}
+  .hud-page-content .panel-muted {color:#c5dfed !important}
+  .hud-page-content .panel-slot {border:1px solid #a3cbe16b;box-shadow:inset 0 1px #cae7f847,inset 0 -1px #051e32ab;background:linear-gradient(145deg,#6fa8ce26,#0e32564f 26%,#102a4861 79%,#4b85a641) !important;clip-path:polygon(4px 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%,0 4px)}
+  .hud-page-content .panel-action {border:1px solid #b1d3e691;background:linear-gradient(124deg,#8ed9f66a,#4f9cc264 39%,#173e6878 73%,#5e9db688) !important}
+  .hud-page-content :is(.panel-slot,.panel-action)[aria-disabled=false]:is(:hover,:focus-visible) {border-color:#d1efff;background-color:#88cdeb35 !important}
+  .hud-page-content .wreck-toolbar {border-top:1px solid #cce3ee78;background:linear-gradient(#79aebe20,#12375450 10%,#08284265 82%,#6997ab37) !important}
+  .hud-page-content .wreck-action {font-size:20px !important;clip-path:polygon(13px 0,100% 0,100% 100%,0 100%);text-align:right !important;padding-right:15px}
+  .hud-page-content .wreck-name {font-size:19px !important; text-align:left !important}
+  .hud-page-content .wreck-count {font-size:16px !important;text-align:right !important}
+  .hud-page-content .wreck-eyebrow {font-size:13px !important;letter-spacing:.12em;text-transform:uppercase}
+  .hud-page-content .wreck-detail {font-size:14px !important}
+  .hud-page-content .panel-wrap {white-space:normal !important;line-height:1.1 !important}
+  .hud-page-content .station-heading {font-size:18px !important}
+  .hud-page-content .station-link {background:none !important;border:0;border-bottom:1px solid #96bbcd6b}
+  .hud-page-content .station-selected {border-color:#ccedfa !important;box-shadow:inset 2px 0 #cbedff}
+  .hud-page-content .station-tab {font-size:14px !important;text-align:center !important}
+  .hud-page-content .station-short {color:#ffe4aa !important}
+  .hud-page-content .station-product {font-size:22px !important}
+  .hud-page-content .station-drawing {border:1px solid #acd8f072;background:linear-gradient(#b2deff10 1px,transparent 1px),linear-gradient(90deg,#b2deff10 1px,transparent 1px),linear-gradient(136deg,#285a7d8c,#102c449c) !important;background-size:20px 20px,20px 20px,auto !important}
+  .hud-page-content .wreck-art {filter:drop-shadow(0 3px 3px #061b3880)}
+
+  #ui .instrument-glass {
+    background: linear-gradient(128deg,#7bb7d369,#17466bc7 25%,#1f5576b0 56%,#0e2e4bc9 77%,#6096ae99) !important;
+    border: 1px solid #b8d4e2; box-shadow: inset 0 0 0 2px #163951,inset 0 0 0 3px #97c6da6b;
+    clip-path: polygon(9px 0,calc(100% - 16px) 0,100% 16px,100% calc(100% - 8px),calc(100% - 8px) 100%,9px 100%,0 calc(100% - 9px),0 9px);
+  }
+  #ui .placement-binding {white-space:normal !important;line-height:1.2 !important}
+  #ui .instrument-key {
+    border: 1px solid #8ab6cb80; background: linear-gradient(118deg,#3e7995bf,#153a5b9c 54%,#3b68839e) !important;
+    color: #f1faff !important; text-shadow: 0 1px 2px #041725;
+  }
+  #ui .instrument-key[aria-disabled=false]:is(:hover,:focus-visible), #ui .instrument-chosen {
+    border-color: #c3efff; box-shadow: inset 3px 0 #b1e5ff;
+  }
+  #ui .instrument-input { background: #102c42bb !important; color:#eaf9ff !important; border:1px solid #a4c9db; padding-inline:6px; }
+  #ui .feed-glass {
+    background: linear-gradient(120deg,#24516caa,#0d243a99) !important;
+    border-left: 2px solid #98c6db; border-bottom: 1px solid #8aaec088;
+    clip-path: polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%);
+  }
+  #ui .instrument-title { font-family: Hud,Arial,sans-serif !important; color:#f1f8ff !important; text-shadow:0 1px 3px #0c2438; }
+  #ui .creature-name-title { font-size: clamp(19px,3vw,26px) !important; }
+  #ui .panel-ellipsis { text-overflow:ellipsis; }
+  #ui .hud-page-content .panel-search {
+    padding: 0 12px; border: 1px solid #96c8e182; border-radius: 0;
+    background: #0c2b4591 !important; font: 16px Hud, Arial, sans-serif !important;
+  }
+  .panel-search::placeholder { color: #c5dce9; opacity: 1; }
+  #ui .hud-page-content .panel-menu-row {
+    text-align: left !important; padding-left: 17px; font-size: 20px !important;
+    border: 0; border-bottom: 1px solid #96c8e142;
+    background: linear-gradient(95deg,#19415c48,#193f5208) !important;
+  }
+  #ui .hud-page-content .panel-selected {
+    box-shadow: inset 3px 0 #bdebff; background-color: #80c2ed38 !important;
+    border-color: #b4dbee;
+  }
+  #ui .hud-page-content .panel-close { font: 26px Hud, Arial, sans-serif !important; background: transparent !important; }
 </style>
 </head>
 <body>
@@ -75,7 +166,7 @@
   // The game reads pointer events. Fields, sliders and links also use the browser's touch actions.
   function keepGameTouch(event) {
     const target = event.target instanceof Element ? event.target : event.target.parentElement;
-    if (!target?.closest("input, textarea, [contenteditable=true], a[href]")) event.preventDefault();
+    if (!target?.closest("input, textarea, [contenteditable=true], a[href], .hud-page")) event.preventDefault();
   }
   for (const surface of document.querySelectorAll("#view, #ui, #boot-splash")) {
     for (const type of ["touchstart", "gesturestart", "selectstart", "contextmenu"]) {

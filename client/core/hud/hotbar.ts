@@ -4,10 +4,10 @@ import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS, QUALITY_MUL, type Inventory } from "../../../shared/sim/items.ts";
 import type { BeltView } from "../ui/touch-dock.ts";
-import { K_PANEL, fitText, lineHeight } from "../ui/nodes.ts";
+import { K_PANEL, fitText, lineHeight, wrapText } from "../ui/nodes.ts";
 import { line } from "../ui/dock-visual.ts";
 import { glass } from "../ui/skin.ts";
-import { S_HUD_COUNT, S_HUD_HIT, S_HUD_KEY, S_PROMPT, S_SLOT_TEXT } from "../ui/style.ts";
+import { S_HUD_COUNT, S_HUD_HIT, S_HUD_KEY, S_LABEL, S_MENU_HEADING, S_PROMPT, S_SLOT_TEXT } from "../ui/style.ts";
 import { hotbarCell, hotbarLeft, hotbarTop } from "./layout.ts";
 import { band, type HudWidget } from "./widget.ts";
 
@@ -15,6 +15,7 @@ import { band, type HudWidget } from "./widget.ts";
 export const KEY_AMMO = 35;
 /** The line over it with a piece in hand: what the preview says of the piece. */
 export const KEY_BUILD_SAYS = 9480;
+export const KEY_PLACEMENT = 9481;
 /** Per hotbar slot: its place, its picture and its count. The dock draws the slots' hit boxes (ui/field-dock.ts). */
 export const KEY_HOTBAR = 40;
 /** The held slot's glow, each slot's number, and the rail with its dividers and condition lines. */
@@ -42,6 +43,8 @@ export interface HotbarModel {
   ammo: string;
   /** With a piece in hand, what the preview says of it: how well it would stand. */
   buildSays: string;
+  buildTitle: string;
+  buildStatus: string;
   /** The slot under a thumb sliding along the dock, or -1: the dock sets it. Each slot grows toward it by touch. */
   dockPreview: number;
   /** By touch, how the shelf stands this frame: the dock's rims set it. */
@@ -87,11 +90,13 @@ export function fillHotbar(m: HotbarModel, inv: Inventory | null, held: number, 
 
 export const HOTBAR: HudWidget<HotbarModel> = {
   name: "hotbar",
-  bands: [band(KEY_AMMO, 1), band(KEY_HOTBAR, 30), band(KEY_HOTBAR_LIT, 10), band(KEY_HOTBAR_NUMBER, 10), band(KEY_BUILD_SAYS, 1), band(KEY_HOTBAR_RAIL, 50)],
-  make: () => ({ hotbar: [], held: -1, ammo: "", buildSays: "", dockPreview: -1, dockBelt: null, hotbarNow: 0 }),
+  bands: [band(KEY_AMMO, 1), band(KEY_HOTBAR, 30), band(KEY_HOTBAR_LIT, 10), band(KEY_HOTBAR_NUMBER, 10), band(KEY_BUILD_SAYS, 1), band(KEY_PLACEMENT, 5), band(KEY_HOTBAR_RAIL, 50)],
+  make: () => ({ hotbar: [], held: -1, ammo: "", buildSays: "", buildTitle: "", buildStatus: "", dockPreview: -1, dockBelt: null, hotbarNow: 0 }),
   fill(m, c) {
     m.hotbarNow = c.nowMs ?? m.hotbarNow;
     const a = c.frame;
+    m.buildTitle = a?.buildTitle || "";
+    m.buildStatus = a?.buildStatus || "";
     if (a) fillHotbar(m, a.alive ? c.session.inventory : null, c.session.held, a.reg, a.palette, a.spendItem, a.spend);
   },
   // The hotbar stays at the bottom even when a message, a vital or chat changes.
@@ -103,8 +108,27 @@ export const HOTBAR: HudWidget<HotbarModel> = {
       const end = x0 + m.hotbar.length * (cell + 3) - 3;
       const bottom = hotbarTop(f, m.hotbar.length) + cell;
       const y0 = at.touch ? f.height - f.bottom - (m.dockPreview >= 0 ? 108 : 30) / f.unit : bottom - cell;
-      if (m.ammo !== "") f.text(KEY_AMMO, Math.max(left, W / 2 - 150), y0 - lineHeight(S_PROMPT) - 3, Math.min(300, right - left), S_PROMPT, m.ammo);
-      if (m.buildSays !== "") f.text(KEY_BUILD_SAYS, Math.max(left, W / 2 - 150), y0 - (m.ammo !== "" ? 2 : 1) * (lineHeight(S_PROMPT) + 3), Math.min(300, right - left), S_PROMPT, fitText(m.buildSays, Math.min(300, right - left), S_PROMPT));
+      if (m.buildTitle) {
+        const u=1/f.unit, phone=f.width*f.unit<620, short=f.height*f.unit<510;
+        const w=Math.min((short ? 250 : phone ? 252 : 338)*u,right-left-12*u);
+        const x=right-w-7*u, y=f.top+(short ? 8 : at.touch ? 52 : 42)*u, pad=12*u;
+        const title=m.buildTitle.charAt(0).toUpperCase()+m.buildTitle.slice(1);
+        const lines:string[]=[];
+        if(m.ammo) wrapText(m.ammo,w-2*pad,S_LABEL,lines);
+        const h=(86+(m.buildSays?20:0)+18*lines.length)*u;
+        const glass=f.add(KEY_PLACEMENT,K_PANEL,x,y,w,h,S_HUD_HIT);
+        glass.panelClass="instrument-glass placement-card";
+        f.text(KEY_PLACEMENT+1,x+pad,y+7*u,w-2*pad,S_HUD_KEY,"STRUCTURE PLACEMENT").panelClass="instrument-title";
+        f.text(KEY_PLACEMENT+2,x+pad,y+25*u,w-2*pad,S_MENU_HEADING,fitText(title,w-2*pad,S_MENU_HEADING)).panelClass="instrument-title";
+        f.text(KEY_PLACEMENT+3,x+pad,y+56*u,w-2*pad,S_LABEL,fitText(m.buildStatus,w-2*pad,S_LABEL)).panelClass="instrument-title";
+        if(m.buildSays) f.text(KEY_BUILD_SAYS,x+pad,y+76*u,w-2*pad,S_LABEL,fitText(m.buildSays,w-2*pad,S_LABEL)).panelClass="instrument-title";
+        if(m.ammo){
+          const hint=f.text(KEY_AMMO,x+pad,y+(m.buildSays ? 97 : 77)*u,w-2*pad,S_LABEL,m.ammo);
+          hint.panelClass="instrument-title placement-binding";hint.h=18*u*lines.length;
+        }
+      } else if (m.ammo !== "") {
+        f.text(KEY_AMMO,Math.max(left,W/2-150),y0-lineHeight(S_PROMPT)-3,Math.min(300,right-left),S_PROMPT,m.ammo);
+      }
       if (at.touch) { at.touch.drawBelt(f, m); return; }
       const railHeight = cell - 3;
       glass(f, KEY_HOTBAR_RAIL, x0-3, bottom-railHeight, end-x0+6, railHeight, .76);

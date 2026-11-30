@@ -1,7 +1,11 @@
+import { ARMOR, BAG, CARRIED, CLOTHES, DETAILS, EMPTY, EQUIP_FROM, InventoryPages, LEAVE, SOURCE, STORE_END, STORED, TRANSFER, storedSlot } from "./inventory-pages.ts";
+import { PACK_BAG, PACK_BELT, PACK_CLOSE, PACK_EQUIP, PACK_KEYS, PACK_SEARCH, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
 // Every action is a command, and the grids show what the server last said, so nothing here can get out of step with it.
 // A click picks a stack up or puts it down, a middle click picks up half, and a right click eats, uses or puts on.
 
 import { CARD, EquipmentCard } from "./equipment-card.ts";
+import { STATION_WORK_BANDS, StationWork, WORK_CLOSE } from "./station-work.ts";
+import { KEY_WRECK_CLOSE, KEY_WRECK_STACK, WreckCard, wreckSlot } from "./wreck-card.ts";
 import { ContainerVisit } from "./container-visit.ts";
 import { inventoryDock } from "./bag-dock.ts";
 import { glass } from "./skin.ts";
@@ -107,12 +111,15 @@ export class InventoryScreen implements Screen {
   readonly catchAll = true;
   readonly focusNav = true;
   private readonly card = new EquipmentCard();
+  private readonly scope = new InventoryPages();
+  private readonly pack = new SurvivorPack();
   private readonly visit: ContainerVisit;
   private lastItem = -1;
-  readonly bands = [{ from: CARD, count: 100 }, { from: KEY_OPEN_ORDER, count: KEY_OPEN_SLOT + 300 - KEY_OPEN_ORDER }, { from: KEY_STATION_PANEL, count: KEY_STATION_SLOTS + 100 - KEY_STATION_PANEL }, { from: KEY_VEHICLE_SERVICE, count: KEY_INV_DYE + 3 * WARDROBE_SLOTS - KEY_VEHICLE_SERVICE }];
+  readonly bands = [{ from: EQUIP_FROM, count: 65536 }, { from: STORED, count: STORE_END - STORED }, ...STATION_WORK_BANDS, { from: PACK_KEYS, count: 1600 }, { from: KEY_WRECK_CLOSE, count: 10 }, { from: KEY_WRECK_STACK, count: 4 * 65536 }, { from: CARD, count: 100 }, { from: KEY_OPEN_ORDER, count: KEY_OPEN_SLOT + 300 - KEY_OPEN_ORDER }, { from: KEY_STATION_PANEL, count: KEY_STATION_SLOTS + 100 - KEY_STATION_PANEL }, { from: KEY_VEHICLE_SERVICE, count: KEY_INV_DYE + 3 * WARDROBE_SLOTS - KEY_VEHICLE_SERVICE }];
   open = false;
   /** Take all, while it is still asking for stacks. */
   readonly taking = new TakeAll();
+  private readonly wreck = new WreckCard();
   /** The last thing used was a finger (Ui.touch): the screen's words name presses, not keys and mouse buttons. */
   touch = false;
   /** The app starts the world preview; the inventory never creates a vehicle directly. */
@@ -138,13 +145,30 @@ export class InventoryScreen implements Screen {
   }
 
   result(seq: number, code: number, c: ScreenCtx): void {
+    this.work.answer(seq, code);
     if (this.card.answer(seq, code, c.session)) this.shut(c.session);
     this.answer(seq, code, c.session?.tickClock ?? 0);
   }
 
   key(code: string, down: boolean, repeat: boolean): boolean {
+    if (code === "Escape" && this.pack.editing) {
+      if (down && !repeat) this.pack.editing = false;
+      return true;
+    }
+    if (code === "Escape" && !this.card.depth && this.pack.tab === PACK_EQUIP) {
+      if (down && !repeat) this.pack.tab = PACK_BAG;
+      return true;
+    }
     if (code !== "Escape" || !this.card.depth) return false;
     if (down && !repeat) this.card.back();
+    return true;
+  }
+
+  keyboard(): boolean { return this.pack.editing; }
+  typing(): boolean { return this.pack.editing; }
+  text(key: number, value: string): boolean {
+    if (key !== PACK_SEARCH || !this.open) return false;
+    this.pack.filter = value;
     return true;
   }
 
@@ -156,6 +180,69 @@ export class InventoryScreen implements Screen {
 
   pointer(kind: number, key: number, _x: number, y: number, button: number, c: ScreenCtx): boolean {
     if (!c.session) return false;
+    if (kind === 0 && c.session.station && this.visit.visible(c.session.open) && c.registry) {
+      if (key === WORK_CLOSE) { this.shut(c.session); return true; }
+      if (key === KEY_STATION_VIEW && this.work.storage) { this.work.storage = false; return true; }
+      if (this.work.click(key, c.session, c.registry, this.taking, () => this.station.rows(c.session!, c.registry!))) return true;
+    }
+    const box = this.visit.visible(c.session.open);
+    const gear = !box && this.pack.tab === PACK_EQUIP;
+    if (kind === 0 && button === 0 && (box || gear) && !this.card.depth) {
+      if (key === LEAVE) {
+        if (gear) { this.pack.tab = PACK_BAG; this.held = -1; }
+        else this.shut(c.session);
+        return true;
+      }
+      if (key === ARMOR || key === CLOTHES) { this.scope.wardrobe = key === CLOTHES; this.held = -1; return true; }
+      if (key === SOURCE || key === BAG || key === DETAILS) {
+        this.scope.side = key === BAG ? BOX_SELF : BOX_OPEN;
+        this.scope.details = key === DETAILS;
+        this.scope.breeding = key === DETAILS;
+        return true;
+      }
+      if (gear && key>=EQUIP_FROM && key<EQUIP_FROM+(c.session.inventory?.bag ?? 0)) {
+        const slot=key-EQUIP_FROM, own=c.session.inventory!, id=own.item[slot]!, d=c.registry?.defs[id];
+        if (d?.type==="item" && !(own.flags[slot]!&FLAG_BLUEPRINT) && (this.scope.wardrobe ? d.garment : d.wear)) {
+          c.session.command(CMD_USE,w=>{w.varint(slot);w.u16(id);});
+        }
+        return true;
+      }
+      if (key === EMPTY) { this.scope.empty = !this.scope.empty; return true; }
+      if ((key === TRANSFER || (gear && key === KEY_INV_USE)) && this.held >= 0) {
+        const destBox = gear || this.heldBox === BOX_OPEN ? BOX_SELF : BOX_OPEN;
+        const to = this.box(c.session,destBox)?.free() ?? -1;
+        if (to >= 0 && (destBox !== BOX_OPEN || !box?.takeOnly)) this.press(0, (destBox === BOX_SELF ? CARRIED : STORED) + 4*to, 0, c.session);
+        return true;
+      }
+    }
+    if (c.session.inventory && !this.visit.visible(c.session.open) && !this.card.depth && this.pack.tab !== PACK_EQUIP) {
+      if (kind === 0 && button === 0) {
+        this.pack.editing = key === PACK_SEARCH;
+        if (key === PACK_CLOSE) { this.shut(c.session); return true; }
+        if (key === PACK_BAG || key === PACK_BELT || key === PACK_EQUIP) {
+          this.pack.tab = key;
+          this.pack.filter = "";
+          this.held = -1;
+          return true;
+        }
+        if (key === PACK_SEARCH) { c.focusTo(key); return true; }
+        if (key === PACK_TRANSFER || key === KEY_INV_HALF) {
+          this.pack.move(c.session, key === KEY_INV_HALF);
+          return true;
+        }
+        if ((key === KEY_INV_USE || key === KEY_INV_ACTION) && this.pack.valid(c.session)) {
+          this.held = this.pack.selected; this.heldBox = BOX_SELF;
+          this.press(0, key, 0, c.session);
+          return true;
+        }
+        if (key >= KEY_INV_SLOT && key < KEY_OPEN_SLOT && (key-KEY_INV_SLOT)%3 === 0) {
+          const slot = (key-KEY_INV_SLOT)/3;
+          this.pack.pick(slot, c.session); this.lastItem = slot; this.held = -1;
+          return true;
+        }
+      }
+      if (key === CARD && this.pack.valid(c.session)) this.lastItem = this.pack.selected;
+    }
     if (c.session.inventory && !this.visit.visible(c.session.open) && key >= CARD && key < CARD + 100) {
       if (kind !== 0 || button === 0) this.card.input(kind, key, y, c.finger, this.inspectSlot(c.session.inventory), c.session);
       return true;
@@ -194,6 +281,7 @@ export class InventoryScreen implements Screen {
   private registry: Registry | null = null;
   /** What an open crafting station makes, and its queue. */
   private readonly station = new StationPanel();
+  private readonly work = new StationWork();
 
   private box(session: ClientSession, which: number): Inventory | null {
     return which === BOX_OPEN ? (this.visit.visible(session.open)?.inventory ?? null) : session.inventory;
@@ -202,6 +290,11 @@ export class InventoryScreen implements Screen {
   /** The box and slot a node key names, as box * 1000 + slot, or -1. */
   private where(key: number, session: ClientSession): number {
     const own = session.inventory;
+    const direct = storedSlot(key);
+    if (direct) {
+      const [which, slot] = direct, inv = this.box(session, which);
+      return inv && slot < inv.cap ? which * 1000 + slot : -1;
+    }
     const s = (key - KEY_INV_SLOT) / 3;
     if (own && key < KEY_OPEN_SLOT && Number.isInteger(s) && s >= 0 && s < own.cap) return BOX_SELF * 1000 + s;
     // An open container's key gives the place on the page, and the page gives the slot.
@@ -224,12 +317,19 @@ export class InventoryScreen implements Screen {
     this.card.reset(); this.lastItem = -1;
     this.serviceSeq = 0; this.serviceFeedback = "";
     this.held = -1;
+    this.pack.reset();
     this.taking.stop();
     if (session?.open) session.command(CMD_CLOSE);
   }
 
   /** `kind` is 0 for down, 1 for up, 2 for move. */
   press(kind: number, key: number, button: number, session: ClientSession): void {
+    if (session.open?.takeOnly && (this.registry?.holds[session.open.kind ?? 0] === "wreck" || key === KEY_WRECK_CLOSE || (key >= KEY_WRECK_STACK && key < KEY_WRECK_STACK + 4 * 65536))) {
+      if (kind === 0 && key === KEY_WRECK_CLOSE) this.shut(session);
+      else if (kind === 0 && key === KEY_OPEN_TAKE_ALL) this.takeAll(session);
+      else if (kind === 0 && wreckSlot(key) >= 0) this.taking.one(session, wreckSlot(key));
+      return;
+    }
     const at = this.where(key, session);
     const box = at < 0 ? BOX_SELF : Math.floor(at / 1000);
     let slot = at < 0 ? -1 : at % 1000;
@@ -426,10 +526,26 @@ export class InventoryScreen implements Screen {
   }
 
   build(f: UiFrame, c: ScreenCtx): void {
-    this.draw(f, c.session, c.registry, c.palette);
+    const session = c.session;
+    const stationBox = this.visit.visible(session?.open ?? null);
+    if (this.open && session?.station && session.inventory && stationBox && c.registry) {
+      this.work.bind(stationBox);
+      if (!this.work.storage) {
+        this.registry = c.registry;
+        this.taking.update(session);
+        this.work.draw(f, session, c.registry, this.station.liveRows(session, c.registry), this.touch);
+        return;
+      }
+    }
+    if (this.open && session?.inventory && c.registry && !this.visit.visible(session.open) && !this.card.depth && this.pack.tab !== PACK_EQUIP) {
+      this.registry = c.registry;
+      this.pack.draw(f, session, c.registry, this.touch);
+      return;
+    }
+    this.draw(f, session, c.registry, c.palette, true);
   }
 
-  draw(f: UiFrame, session: ClientSession | null, reg: Registry | null, palette: Uint8Array | null): void {
+  draw(f: UiFrame, session: ClientSession | null, reg: Registry | null, palette: Uint8Array | null, live = false): void {
     this.opened(session);
     if (session) this.taking.update(session);
     const own = session?.inventory;
@@ -443,6 +559,10 @@ export class InventoryScreen implements Screen {
     if (this.held >= 0 && (!heldInv || heldInv.item[this.held] === 0)) this.held = -1;
 
     this.registry = reg;
+    if (container?.takeOnly && (live || reg.holds[container.kind ?? 0] === "wreck")) {
+      this.wreck.build(f, container, reg, this.touch, own.free() < 0, this.taking, KEY_OPEN_TITLE, KEY_OPEN_TAKE_ALL, reg.holds[container.kind ?? 0] === "wreck" ? "wreck" : reg.holds[container.kind ?? 0] ? "storage" : "supply-drop");
+      return;
+    }
     // Ten across, or on a canvas too short for the rows that makes (a phone on its side), as many as fourteen.
     const cols = Math.max(4, Math.min(f.height < 520 ? 14 : 10, Math.floor((f.width - f.left - f.right - PAD * 4) / (CELL + GAP))));
     const w = cols * (CELL + GAP) - GAP + PAD * 2;
@@ -500,6 +620,10 @@ export class InventoryScreen implements Screen {
         for (const line of lines) wrapText(line, w - PAD * 2, S_LABEL, this.service.lines);
       }
     }
+    if (live && (container || this.pack.tab === PACK_EQUIP)) {
+      this.scope.draw(f, session, reg, this.touch, this.held, this.heldBox, this.half, this.service, boardHealth, !!session.station, !container, palette);
+      return;
+    }
     // An owned one has a row of buttons under that, and a second row when it has levels to spend.
     const orderH = !boardHealth && !this.service && subject?.owned ? 28 + (subject.points > 0 ? 28 : 0) : 0;
     const loot = container?.takeOnly && !subject;
@@ -513,7 +637,8 @@ export class InventoryScreen implements Screen {
     const otherH = other ? titleH + subjectH + rows(this.pages > 1 ? this.pageSize : other.bag) + PAD * 2 : 0;
     // An open crafting station's panel goes beside the column, the two centred together. Where the canvas is too narrow for
     // both, the open container's title row has a button that shows the panel alone, in place of the inventory.
-    const stationW = other && this.station.showing(session) ? this.station.width(f) + 8 : 0;
+    const stationStorage = !!session.station && this.work.storage;
+    const stationW = other && !stationStorage && this.station.showing(session) ? this.station.width(f) + 8 : 0;
     const narrow = stationW > 0 && w + stationW > f.width - 8;
     this.station.begin(session, narrow);
     const vehicleWide = !!this.service && f.width >= 2 * w + 16, vehicleNarrow = !!this.service && !vehicleWide;
@@ -582,7 +707,7 @@ export class InventoryScreen implements Screen {
     if (other && !(vehicleNarrow && this.vehicleBag)) {
       f.add(KEY_OPEN_PANEL, K_PANEL, x0, y, w, otherH, S_PANEL);
       const pagerW = this.pages > 1 ? 120 : 0;
-      const viewW = narrow ? 84 : 0;
+      const viewW = narrow || stationStorage ? 84 : 0;
       const takeW = container!.takeOnly ? 84 : 0;
       const titleW = w - PAD * 2 - pagerW - (viewW > 0 ? viewW + GAP : 0) - (takeW > 0 ? takeW + GAP : 0);
       f.text(KEY_OPEN_TITLE, x0 + PAD, y + PAD, titleW, S_TITLE, fitText(container!.name, titleW, S_TITLE));
