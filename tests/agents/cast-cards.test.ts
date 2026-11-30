@@ -117,7 +117,8 @@ test("the digest puts the best ranked first and marks needs not built", () => {
 test("the kit names the vocabulary a writer needs", () => {
   const k = kit();
   for (const s of ["marina", "follow_up", "cast:vendor", "throat_slash", "core:<name>", "pistol", "guard rails", "if_hostile", "new_items", "competent-npc"]) expect(k).toContain(s);
-  expect(k.length).toBeLessThan(12000);
+  // A tripwire on the prompt's size: raised from 12,000 on 11-30 for the work and dance emotes and the sports balls.
+  expect(k.length).toBeLessThan(12500);
 });
 
 test("the kit's format 2 example is sound when held to format 2", () => {
