@@ -21,7 +21,7 @@ export const SNARK_CAPABILITIES: Capabilities = {
   channels: ["self", "entities", "terrain", "map", "focus", "inventory", "chat"],
   controls: ["move", "look", "jump", "crouch", "stop", "interact", "use", "select", "items", "craft", "level_up", "chat", "assist", "plan", "emote", "team", "mark"],
   events: ["hurt", "died", "chat", "notice", "struck", "built", "damaged", "repaired", "emoted", "invited", "team_invite"],
-  verbs: ["open", "close", "harvest", "mount", "dismount", "lock", "unlock", "drink"],
+  verbs: ["open", "close", "harvest", "mount", "dismount", "lock", "unlock", "drink", "light", "put_out"],
   // The agent's own tasks, worked with a player's inputs a tick at a time: its turning and its aim are its controller's.
   assists: { kinds: ["attack", "harvest", "follow", "repair", "pilot"], reaction_ms: 100, spread_deg: 2 },
 };

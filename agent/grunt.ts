@@ -14,13 +14,14 @@ import type {
 } from "../grunt/protocol.ts";
 import { ownIndex } from "../client/core/session.ts";
 import type { ItemDef } from "../shared/content/defs.ts";
-import { EVENT_HIT, EVENT_HURT, EVENT_KILL, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE, SESSION_ALIVE, SESSION_DEAD } from "../shared/net/protocol.ts";
+import { EVENT_HIT, EVENT_HURT, EVENT_KILL, RESULT_SHORT, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE, SESSION_ALIVE, SESSION_DEAD } from "../shared/net/protocol.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, STAMINA_UNITS } from "../shared/sim/character.ts";
 import { isWheelVehicle } from "../shared/sim/vehicle.ts";
 import { STAT_NAMES } from "../shared/sim/genome.ts";
 import { V_FOOD, V_HEALTH, V_WATER } from "../shared/sim/vitals.ts";
 import type { Answer } from "./mcp.ts";
-import { observe, shortName } from "./observe.ts";
+import { observe, shortName, structureInReach } from "./observe.ts";
+import { resultWords } from "./commands.ts";
 import { focusOf } from "./focus.ts";
 import { MapRaster } from "./map.ts";
 import { WAYPOINT_KINDS } from "../shared/world/course.ts";
@@ -32,7 +33,7 @@ import { AnimState } from "../shared/anim/pose.ts";
 import { Planner } from "./plan.ts";
 import type { Agent } from "./tools.ts";
 import { riseAt } from "./travel.ts";
-import { STRUCT_UNITS, YAW_UNITS } from "../shared/coords.ts";
+import { STRUCT_UNITS, TICK_RATE, YAW_UNITS } from "../shared/coords.ts";
 import { Found } from "../shared/world/structures.ts";
 import { Support } from "../shared/world/support.ts";
 
@@ -92,7 +93,7 @@ export class SnarkWorld implements GameWorld {
   private rising = false;
   private nextRise = 0;
   private readonly retryPlace = new Map<number, number>();
-  /** The container the character opened last (the session does not name it). */
+  /** Only stations carry their structure ref in the session's open inventory. */
   private openedId: string | null = null;
   private readonly planner: Planner;
   private buildingCache: Building | undefined;
@@ -306,7 +307,7 @@ export class SnarkWorld implements GameWorld {
       case "level_up":
         return this.call(command, index, "level_up", { stat: a.stat });
       case "craft":
-        return this.call(command, index, "craft", { recipe: a.item, count: a.count, learn: true, wait_s: 50 });
+        return this.call(command, index, "craft", { recipe: a.item, count: a.count, learn: true });
       case "select": {
         // Taking a slot in hand is using what is in it (a weapon or a tool is taken in hand).
         const item = this.itemAt(a.slot);
@@ -319,7 +320,9 @@ export class SnarkWorld implements GameWorld {
         if (a.verb === "mount") return this.call(command, index, "mount", { id: a.target, wait_s: 50 }, undefined, true);
         if (a.verb === "dismount") return this.call(command, index, "mount", { off: true, wait_s: 25 });
         if (a.verb === "close") return (this.openedId = null), instant();
-        if (a.verb === "lock" || a.verb === "unlock") return this.call(command, index, "structure", { id: a.target, do: a.verb, wait_s: 25 });
+        if (a.verb === "lock" || a.verb === "unlock" || a.verb === "light" || a.verb === "put_out") {
+          return this.call(command, index, "structure", { id: a.target, do: a.verb, wait_s: 25 });
+        }
         return "not_permitted";
       }
       case "items":
@@ -392,7 +395,7 @@ export class SnarkWorld implements GameWorld {
     if (task) this.endTask("replaced");
     const id = ++this.tasks;
     if (task) this.task = { command, index, id, ...(tool === "go_to" ? { pilot: this.s.driving >= 0 ? `e${this.s.driving}` : this.me.id } : {}) };
-    const first = this.agent.call(tool, args);
+    const first = tool === "craft" ? this.agent.craftHere(args) : this.agent.call(tool, args);
     if (!first) {
       if (task) this.task = null;
       return "unknown_control";
@@ -406,6 +409,7 @@ export class SnarkWorld implements GameWorld {
       // A node already used up is done with, not in the way.
       if (tool === "harvest" && a.state !== "done" && /used up|never there/.test(String(a.reason ?? ""))) a = { state: "done", node: "gone", gained: {} };
       const { state, ...rest } = a;
+      if (tool === "structure" && args.do === "light" && rest.reason === resultWords(RESULT_SHORT)) rest.reason = "the station has no fuel it can burn";
       if (state === "done") onDone?.();
       this.emit({
         type: "outcome", command, index, status: state === "done" ? "completed" : "failed",
@@ -906,9 +910,17 @@ export class SnarkWorld implements GameWorld {
         const tags = wild && animal && s.registry.temper[species] === 0 ? [...more, "prey"] : more;
         const free = kind === "vehicle" && more.includes("empty") && !more.includes("another tribe's");
         const tame = kind === "creature" && own && more.includes("saddled");
+        const team = this.structureTeam(id);
+        const structureTags = kind === "structure" ? more.filter((tag) => tag === "lit" || tag === "out" || tag === "yours") : [];
+        const affords = kind === "container" || kind === "structure" ? ["open"] : kind === "resource" ? ["harvest"] : tame ? ["mount", "open"] : free ? ["mount"] : [];
+        if (list === "station" && team.disposition === "own" && structureInReach(s, Number(id.slice(1)))) {
+          if (structureTags.includes("out")) affords.push("light");
+          if (structureTags.includes("lit")) affords.push("put_out");
+        }
         items.push({
           id, kind, type: kind === "resource" ? material! : species && list !== "body" ? shortName(s.registry.ids[species]) : name, ...(kind === "resource" ? { name: list } : named ? { name } : {}),
-          ...this.structureTeam(id),
+          ...team,
+          ...(structureTags.length ? { tags: structureTags } : {}),
           pos: [x, 0, z], distance: far, bearing: wrap(yaw - wrap(-s.ownYaw)),
           ...(kind === "creature" ? { disposition: hostile ? "hostile" : own ? "own" : "neutral", health: hurt === "near death" ? 0.1 : hurt === "badly hurt" ? 0.35 : hurt === "hurt" ? 0.7 : 1, tags } : {}),
           ...(wild && animal?.taming && animal.eats ? { tame_food: animal.eats.map((food) => shortName(food.item)) } : {}),
@@ -916,7 +928,7 @@ export class SnarkWorld implements GameWorld {
           ...(kind === "player" ? { disposition: "neutral" as const, ...this.playerTags(id) } : {}),
           ...(kind === "vehicle" ? { disposition: more.includes("yours") ? "own" : "neutral", tags: [...this.rideTags(species), ...(free ? ["rideable"] : []), ...more] } : {}),
           ...(tame ? { tags: [...more, "mount", "rideable", ...this.rideTags(species)] } : {}),
-          affords: kind === "container" || kind === "structure" ? ["open"] : kind === "resource" ? ["harvest"] : tame ? ["mount", "open"] : free ? ["mount"] : [],
+          affords,
         } as Entity);
       }
     }
@@ -987,28 +999,35 @@ export class SnarkWorld implements GameWorld {
     const inv = s.inventory;
     const slots = inv ? slotsOf(inv, inv.armor >= 0 ? inv.armor : inv.cap) : [];
     const count = (k: number) => inv?.total(k) ?? 0;
-    // What the hands can make, of what the survivor knows: each with what it needs and how many could be made now.
     const craftable: Craftable[] = [];
+    const laterLevels = new Map<string, number>();
+    const known = new Set(s.progress.engrams);
+    reg.defs.forEach((d, k) => {
+      if (d?.type === "engram" && d.level > s.progress.level && !known.has(k)) laterLevels.set(d.item, d.level);
+    });
     for (let k = 1; k < reg.recipeOf.length; k++) {
       const r = reg.recipeOf[k];
-      if (!r || reg.craftAt[k] !== 0) continue;
-      // Known, or learnable at this level (crafting learns it first, with engram points); one for a later level is
-      // listed with that level, and none can be made of it yet.
-      const engram = reg.defs.findIndex((d) => d?.type === "engram" && (d as { item?: string }).item === reg.ids[k]);
-      const later = engram >= 0 && !s.progress.engrams.includes(engram) && (reg.defs[engram] as { level: number }).level > s.progress.level ? (reg.defs[engram] as { level: number }).level : 0;
+      const def = reg.defs[k];
+      if (!r || def?.type !== "item" || !def.craft) continue;
+      const station = reg.craftAt[k]!;
+      const later = laterLevels.get(def.id);
       const needs: Record<string, number> = {};
       let can = Infinity;
       for (let j = 0; j + 1 < r.length; j += 2) {
         needs[shortName(reg.ids[r[j]!])] = r[j + 1]!;
         can = Math.min(can, Math.floor(count(r[j]!) / r[j + 1]!));
       }
-      craftable.push({ item: shortName(reg.ids[k]), needs, seconds: 5, at: null, can: later || can === Infinity ? 0 : can, ...(later ? { level: later } : {}) });
+      craftable.push({
+        item: shortName(def.id), needs, seconds: def.craft.seconds, at: station ? shortName(reg.ids[station]) : null,
+        can: later || def.craft.fired || can === Infinity ? 0 : can,
+        ...(def.craft.fired ? { fired: true } : {}), ...(later ? { level: later } : {}),
+      });
     }
     return {
       slots, capacity: inv?.cap ?? 0, weight: this.load(),
       hotbar: Array.from({ length: 10 }, (_, i) => (inv && inv.hotbar >= 0 ? inv.hotbar + i : null)),
-      open: s.open ? { id: this.openedId ?? "open", slots: slotsOf(s.open.inventory), capacity: s.open.inventory.cap, name: s.open.name } : null,
-      craftable, crafting: s.progress.jobs.map((j) => ({ item: shortName(reg.ids[j.item]), left: j.left, ready_in_s: 0 })),
+      open: s.open ? { id: s.station ? `s${s.station.ref}` : this.openedId ?? "open", slots: slotsOf(s.open.inventory), capacity: s.open.inventory.cap, name: s.open.name } : null,
+      craftable, crafting: s.progress.jobs.map((j) => ({ item: shortName(reg.ids[j.item]), left: j.left, ready_in_s: Math.max(0, j.doneAt - s.serverTick) / TICK_RATE })),
     } as InventoryChannel;
   }
 

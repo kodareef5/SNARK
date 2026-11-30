@@ -9,7 +9,7 @@ import { WAYPOINT_KINDS } from "../shared/world/course.ts";
 import type { EngramDef, ItemDef, PropDef, SpeciesDef } from "../shared/content/defs.ts";
 import { find } from "../shared/content/find.ts";
 import { STRUCT_UNITS, TICK_RATE, YAW_UNITS } from "../shared/coords.ts";
-import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, MAX_TRIBE_NAME, CMD_CRAFT_BLUEPRINT, CMD_THROW, CMD_VEHICLE, VEHICLE_INSPECT, VEHICLE_REFUEL, VEHICLE_REPAIR, RESULT_SHORT, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, PIN_LABEL_BYTES, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_STRUCT, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, MAX_TRIBE_NAME, CMD_CRAFT_BLUEPRINT, CMD_THROW, CMD_VEHICLE, VEHICLE_INSPECT, VEHICLE_REFUEL, VEHICLE_REPAIR, RESULT_SHORT, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, PIN_LABEL_BYTES, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
 import { CUE_DEAD } from "../shared/anim/pose.ts";
 import { makeHandle } from "../shared/ids.ts";
 import { JET_CAPACITY, JET_CUIRASS, STAMINA_UNITS } from "../shared/sim/character.ts";
@@ -24,14 +24,14 @@ import { keyFits, poseOf, type LatticePose } from "../shared/world/lattice/frame
 import { makeCandidates, slotsOf, type Site } from "../shared/world/lattice/place.ts";
 import { ROLE_FOUNDATION, ROLE_PILLAR, ROLE_THING } from "../shared/world/snap.ts";
 import { Found } from "../shared/world/structures.ts";
-import { NO_PIN, STRUCT_DEMOLISH, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_TRAVEL, STRUCT_UNLOCK } from "../shared/world/upkeep.ts";
+import { NO_PIN, STRUCT_DEMOLISH, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_TRAVEL, STRUCT_UNLOCK, STRUCT_USE } from "../shared/world/upkeep.ts";
 import { Commands, resultWords } from "./commands.ts";
 import { Controller, type Target } from "./controller.ts";
 import { toolDefs } from "./defs.ts";
 import { GUIDE } from "./guide.ts";
 import { RESOURCES, readResource } from "./lookup.ts";
 import type { Answer, CallContext, ResourceDef, ToolDef, ToolHost } from "./mcp.ts";
-import { VIEW_PLAYER, VIEW_PROP, compass, observe, shortName, type FarLayer } from "./observe.ts";
+import { VIEW_PLAYER, VIEW_PROP, compass, observe, shortName, structureInReach, type FarLayer } from "./observe.ts";
 
 export { INSTRUCTIONS, toolDefs } from "./defs.ts";
 
@@ -248,7 +248,15 @@ export class Agent implements ToolHost {
 
   call(name: string, args: Record<string, unknown>, ctx: CallContext = QUIET): Promise<Answer> | null {
     const run = this.list().some((d) => d.name === name) ? this.run[name] : undefined;
-    if (!run) return null;
+    return run ? this.answer(() => run(args, ctx), ctx) : null;
+  }
+
+  /** A grunt crafts where it stands and waits for the whole order. */
+  craftHere(args: Record<string, unknown>): Promise<Answer> {
+    return this.answer(() => this.craft(args, QUIET, true), QUIET);
+  }
+
+  private answer(run: () => Answer | Promise<Answer>, ctx: CallContext): Promise<Answer> {
     if (this.session.state !== "active") return Promise.resolve(this.down());
     const bad = (err: unknown): Answer => {
       if (err instanceof Bad) return refused(err.message);
@@ -263,7 +271,7 @@ export class Agent implements ToolHost {
     let running: Answer | Promise<Answer>;
     const task = this.controller.started;
     try {
-      running = run(args, ctx);
+      running = run();
     } catch (err) {
       return Promise.resolve(bad(err));
     }
@@ -1341,12 +1349,12 @@ export class Agent implements ToolHost {
     return answer.state === "done" ? { state: "done", task: "mount", ...this.riding(), self: this.self() } : answer;
   }
 
-  private async craft(a: Record<string, unknown>, ctx: CallContext): Promise<Answer> {
+  private async craft(a: Record<string, unknown>, ctx: CallContext, here = false): Promise<Answer> {
     const s = this.session;
     const reg = s.registry;
     const item = this.item(text(a, "recipe"));
     const count = whole(a, "count", 1, 100, 1);
-    const waitMs = amount(a, "wait_s", 0, 50, 20) * 1000;
+    const waitMs = here ? Infinity : amount(a, "wait_s", 0, 50, 20) * 1000;
     const needs = reg.recipeOf[item];
     if (!needs) return refused(`${this.nameOf(item)} cannot be made`);
     const recipe: Record<string, number> = {};
@@ -1356,6 +1364,11 @@ export class Agent implements ToolHost {
     if (def.craft?.fired) return refused(`${this.nameOf(item)} is not crafted: a lit ${this.nameOf(at)} makes it by itself from ${Object.keys(recipe).join(" and ")} lying in it. Open the ${this.nameOf(at)}, move them in, and light it with structure`);
     if (at === 0 && a.at !== undefined) return refused(`${this.nameOf(item)} is made in the hands, not at a station`);
     if (a.blueprint === true) return this.fromBlueprint(item, count, at, waitMs);
+    if (here && at !== 0) {
+      const id = this.stationNear(at, true);
+      if (!id) return refused(`move within reach of a ${this.nameOf(at)} to craft ${this.nameOf(item)}`);
+      a = { ...a, at: id };
+    }
     const engram = reg.defs.findIndex((d) => d?.type === "engram" && (d as EngramDef).item === reg.ids[item]);
     if (engram >= 0 && !s.progress.engrams.includes(engram)) {
       const e = reg.defs[engram] as EngramDef;
@@ -1363,18 +1376,21 @@ export class Agent implements ToolHost {
       const learned = await this.send(CMD_LEARN, (w) => w.u16(engram));
       if (learned.state !== "done") return { ...learned, reason: `could not learn ${this.nameOf(item)} (level ${e.level}, ${e.cost} points): ${String(learned.reason)}` };
     }
-    if (at !== 0) return this.craftAt(a, item, count, at, recipe, waitMs, ctx);
+    if (at !== 0) return this.craftAt(a, item, count, at, recipe, waitMs, ctx, here);
     const had = s.inventory?.total(item) ?? 0;
     const queued = await this.send(CMD_CRAFT, (w) => (w.u16(item), w.u8(count)));
     if (queued.state !== "done") return { ...queued, needs: recipe };
     const by = this.now + waitMs;
+    const showBy = this.now + ANSWER_MS;
     const want = count * (reg.recipeMakes[item]! || 1);
     const made = (): number => (s.inventory?.total(item) ?? 0) - had;
     // The server drops a job it cannot go on with, so a list that fills and then empties short of the count means that.
     let begun = false;
     const state = await this.until((now) => {
       begun ||= s.progress.jobs.length > 0;
-      return made() >= want ? "done" : begun && s.progress.jobs.length === 0 ? "blocked" : now >= by ? "running" : null;
+      if (made() >= want) return "done";
+      if (s.progress.jobs.length === 0 && (begun || (here && now >= showBy))) return "blocked";
+      return now >= by ? "running" : null;
     });
     if (state === "blocked") await this.pause(3000 / TICK_RATE);
     const answer: Answer = { state: made() >= want ? "done" : state, item: this.nameOf(item), made: made() };
@@ -1441,26 +1457,29 @@ export class Agent implements ToolHost {
     return { ...thrown, at_m: Math.round(far), ...(far > (THROW_V * THROW_V) / THROW_G ? { note: "too far for a throw: it falls short" } : {}) };
   }
 
-  /** The nearest station of `kind` (lit or out) of the tribe's in sight, as an id, or null. */
-  private stationNear(kind: number): string | null {
+  /** A craft in reach uses the open station first when several stations match. */
+  private stationNear(kind: number, inReach = false): string | null {
     const s = this.session;
     const reg = s.registry;
     const structs = s.world!.structs;
+    if (inReach && s.station && reg.stationBase[s.station.kind] === kind && structureInReach(s, s.station.ref)) return `s${s.station.ref}`;
     let best: string | null = null;
     let least = Infinity;
     structs.chunks.forEach((t, chunk) => {
       for (let slot = 0; t && slot < t.high; slot++) {
         const k = t.kind[slot]!;
         if (k === 0 || (k !== kind && reg.stationBase[k] !== kind)) continue;
-        const far = Math.hypot(t.x[slot]! - s.own.x, t.z[slot]! - s.own.z);
-        if (far < least) [least, best] = [far, `s${chunk * 65536 + slot}`];
+        const ref = chunk * 65536 + slot;
+        if (inReach && !structureInReach(s, ref)) continue;
+        const far = Math.hypot(t.x[slot]! - s.own.x, inReach ? t.y[slot]! - s.own.y : 0, t.z[slot]! - s.own.z);
+        if (far < least) [least, best] = [far, `s${ref}`];
       }
     });
     return best;
   }
 
-  /** Crafting at a station: it walks there and opens it, queues the job, and waits for what is made to lie in the station. */
-  private async craftAt(a: Record<string, unknown>, item: number, count: number, kind: number, recipe: Record<string, number>, waitMs: number, ctx: CallContext): Promise<Answer> {
+  /** The station takes its ingredients and keeps the finished items in its own inventory. */
+  private async craftAt(a: Record<string, unknown>, item: number, count: number, kind: number, recipe: Record<string, number>, waitMs: number, ctx: CallContext, here: boolean): Promise<Answer> {
     const s = this.session;
     const reg = s.registry;
     const id = a.at !== undefined ? text(a, "at") : this.stationNear(kind);
@@ -1468,13 +1487,24 @@ export class Agent implements ToolHost {
     const station = this.target({ id });
     if (station.ref < 0 || (station.kind !== kind && reg.stationBase[station.kind] !== kind)) return refused(`${this.nameOf(item)} is made at a ${this.nameOf(kind)}, and ${id} is a ${this.nameOf(station.kind)}`);
     if (s.station?.ref !== station.ref) {
-      this.controller.open(this.now, station, NO_PIN);
-      const opened = await this.finish(amount(a, "wait_s", 0, 50, 20), ctx);
+      let opened: Answer;
+      if (here) opened = await this.send(CMD_STRUCT, (w) => (w.u32(station.ref), w.u8(STRUCT_USE), w.u16(NO_PIN)));
+      else {
+        this.controller.open(this.now, station, NO_PIN);
+        opened = await this.finish(amount(a, "wait_s", 0, 50, 20), ctx);
+      }
       if (opened.state !== "done") return opened;
-      await this.until((now) => (s.station?.ref === station.ref || now > this.now + ANSWER_MS ? true : null));
+      const by = this.now + ANSWER_MS;
+      await this.until((now) => (s.station?.ref === station.ref || now >= by ? true : null));
     }
     const box = (): Inventory | null => (s.station?.ref === station.ref ? (s.open?.inventory ?? null) : null);
-    const had = box()?.total(item) ?? 0;
+    if (here) {
+      const supplied = await this.supplyStation(box, item, count);
+      if (supplied) return supplied;
+    }
+    const inventory = box();
+    if (!inventory) return refused(`the ${this.nameOf(kind)} is no longer open`);
+    const had = inventory.total(item);
     const before = s.logVersion;
     const queued = await this.send(CMD_CRAFT_AT, (w) => (w.u16(item), w.u8(count)));
     if (queued.state !== "done") {
@@ -1482,18 +1512,50 @@ export class Agent implements ToolHost {
       return { ...queued, ...(why ? { reason: why } : {}), needs: recipe, note: "what a station makes comes from what lies in it", ...this.opened() };
     }
     const by = this.now + waitMs;
+    const showBy = this.now + ANSWER_MS;
     const want = count * (reg.recipeMakes[item]! || 1);
     const made = (): number => (box()?.total(item) ?? had) - had;
     let begun = false;
     const state = await this.until((now) => {
       const jobs = s.station?.jobs.length ?? 0;
       begun ||= jobs > 0;
-      return made() >= want ? "done" : !box() ? "blocked" : begun && jobs === 0 ? "blocked" : now >= by ? "running" : null;
+      if (made() >= want) return "done";
+      if (!box() || (jobs === 0 && (begun || (here && now >= showBy)))) return "blocked";
+      return now >= by ? "running" : null;
     });
     await this.pause(3000 / TICK_RATE);
     const answer: Answer = { state: made() >= want ? "done" : state, item: this.nameOf(item), made: made(), at: id, ...this.opened() };
     if (answer.state === "blocked") return { ...answer, reason: box() ? "the ingredients ran out" : "the station was shut", needs: recipe };
     return answer.state === "done" ? { ...answer, note: "what is made lies in the station: move_item from box takes it" } : answer;
+  }
+
+  private async supplyStation(box: () => Inventory | null, item: number, count: number): Promise<Answer | null> {
+    const bag = this.session.inventory, station = box();
+    if (!bag || !station) return refused("the station is no longer open");
+    const needs = this.session.registry.recipeOf[item]!;
+    const restock = new Map<number, number>();
+    for (let i = 0; i < needs.length; i += 2) {
+      const part = needs[i]!, total = needs[i + 1]! * count;
+      const missing = total - station.total(part);
+      const short = missing - bag.total(part);
+      if (short > 0) return refused(`the bag and station need ${short} more ${this.nameOf(part)}`);
+      if (missing > 0) restock.set(part, total);
+    }
+    for (const [part, total] of restock) {
+      let before = box()?.total(part);
+      while (before !== undefined && before < total) {
+        const source = this.session.inventory;
+        const slot = source?.item.findIndex((k, i) => k === part && !(source.flags[i]! & FLAG_BLUEPRINT)) ?? -1;
+        if (!source || slot < 0) return refused(`the bag ran out of ${this.nameOf(part)}`);
+        const moved = await this.moveItem({ from: "self", slot, to: "box", count: Math.min(total - before, source.count[slot]!) });
+        if (moved.state !== "done") return moved;
+        const after = box()?.total(part);
+        if (after !== undefined && after <= before) return refused(`the station did not receive the ${this.nameOf(part)}`);
+        before = after;
+      }
+      if (before === undefined) return refused("the station is no longer open");
+    }
+    return null;
   }
 
   private async moveItem(a: Record<string, unknown>): Promise<Answer> {
