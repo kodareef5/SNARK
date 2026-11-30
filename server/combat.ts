@@ -1045,6 +1045,7 @@ export class Combat {
       out.anim = ents.anim[i]!;
       out.cue = ents.cue[i]!;
       out.react = ents.react[i]!;
+      out.emote = ents.emote[i]!;
       out.stride = world.history.strideOf(i, now, world);
       out.vehicleFrom(ents, i);
       out.seatFrom(ents, i);
@@ -1057,6 +1058,7 @@ export class Combat {
     const current = this.vehicleNow;
     current.x = ents.x[i]!; current.y = ents.y[i]!; current.z = ents.z[i]!;
     current.yaw = ents.yaw[i]!; current.anim = ents.anim[i]!; current.cue = ents.cue[i]!; current.react = ents.react[i]!;
+    current.emote = ents.emote[i]!;
     current.stride = world.history.strideOf(i, now, world);
     current.vehicleFrom(ents, i); current.seatFrom(ents, i);
     if (current.seat) current.hostEpoch = world.history.motionEpoch(current.seat - 1);
@@ -1185,8 +1187,7 @@ export class Combat {
       const reach = this.t / scale;
       if (this.human[kind] && world.anim) {
         if (past.seat && !this.seatInRay(past, tick, rx, ry, rz, ux, uy, uz, reach)) continue;
-        // A survivor's emote as it is now: emotes change seldom beside the ticks a hit looks back. Its reaction as it was then.
-        st.unpack(past.anim, past.cue, world.ents.emote[i]!, past.react, past.stride);
+        st.unpack(past.anim, past.cue, past.emote, past.react, past.stride);
         st.seed = bodySeed(i);
         // What it holds as it is now, as a watcher draws it: a launcher is on the shoulder.
         wield(st, reg, world.ents.gears.get(i)?.[GEAR_HELD] ?? 0);

@@ -26,6 +26,10 @@ export const STRUCT_TEK_SOLID = 11;
 export const STRUCT_SEARCH = 12;
 /** One of a device's actions (server/api/device.ts): its place in the def's list u8, an argument varint and a string. */
 export const STRUCT_DEVICE = 13;
+/** Lie down on a bed. Movement gets the survivor up again. */
+export const STRUCT_REST = 14;
+/** Sit facing out from the nearest edge of the bed. */
+export const STRUCT_SIT = 15;
 /** Bytes of STRUCT_DEVICE's string. */
 export const DEVICE_TEXT_BYTES = 72;
 /** The PIN value that means none. */

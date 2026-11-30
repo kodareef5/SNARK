@@ -349,9 +349,14 @@ export function fitDoorFeet(pose: Pose, solved: Solved, rest: Float32Array, scal
   if (any) reachChains(pose, solved, rest, scale, LEGS, KNEE_COS);
 }
 
-/** Reaches the two wrists in model space, turning each palm to its grip. NaN leaves a wrist alone. */
-export function reachSeatWrists(pose: Pose, solved: Solved, rest: Float32Array, scale: Float32Array | null, wrists: Float64Array, palms: Float64Array, grip: Float64Array): void {
+/** Reaches the two wrists in model space, turning each palm to its grip. NaN leaves a wrist alone. With no palms, each
+ * wrist keeps its turn and the elbows their authored bend. */
+export function reachSeatWrists(pose: Pose, solved: Solved, rest: Float32Array, scale: Float32Array | null, wrists: Float64Array, palms?: Float64Array, grip?: Float64Array): void {
   targets.set(wrists);
+  if (!palms || !grip) {
+    for (let side = 0; side < 2; side++) quatCopy(ends, side * 4, solved.rot, ARMS[side]![2] * 4);
+    return reachChains(pose, solved, rest, scale, ARMS, ELBOW_COS);
+  }
   ends.set(palms);
   for (let side = 0; side < 2; side++) {
     const at = side * 3, [shoulder, elbow] = ARMS[side]!, weight = grip[side]!;
@@ -364,6 +369,13 @@ export function reachSeatWrists(pose: Pose, solved: Solved, rest: Float32Array, 
     }
   }
   reachChains(pose, solved, rest, scale, ARMS, ELBOW_COS, elbows, grip);
+}
+
+/** Reaches the ankles in model space while preserving the authored sole angles. */
+export function reachAnkles(pose: Pose, solved: Solved, rest: Float32Array, ankles: Float64Array): void {
+  targets.set(ankles);
+  for (let side = 0; side < 2; side++) quatCopy(ends, side * 4, solved.rot, LEGS[side]![2] * 4);
+  reachChains(pose, solved, rest, null, LEGS, KNEE_COS);
 }
 
 const legCache = new WeakMap<Seat, Map<string, Float32Array | null>>(), ids = new WeakMap<Float32Array, number>();

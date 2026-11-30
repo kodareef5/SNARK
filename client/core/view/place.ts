@@ -226,10 +226,15 @@ function seated(d: Director, f: AppFrame): void {
 /** On foot, and with no living body: at the eye, over the shoulder, or round the body in the orbit. */
 function onFoot(d: Director, f: AppFrame): void {
   // Knocked down or dying, the view rides the ragdoll (fallen.ts).
-  const k = f.fallen, x = k.on ? k.x : f.bx, y = k.on ? k.y : f.by + f.eye, z = k.on ? k.z : f.bz;
-  const orbit = d.orbit.place(d.view.own(d.viewRig, f.lookYaw, f.lookPitch), ORBIT_BACK, f.dt);
+  const k = f.fallen, body = d.own, eye = d.posedEye;
+  const resting = !k.on && f.alive && body.state.emote !== 0 && f.scene.characters.restingEye(body.kind, body.look, body.state, body.tick, body.id, body.yaw, eye);
+  const x = k.on ? k.x : f.bx + (resting ? eye[0]! : 0);
+  const y = k.on ? k.y : f.by + (resting ? eye[1]! : f.eye);
+  const z = k.on ? k.z : f.bz + (resting ? eye[2]! : 0);
+  const pitch = resting && !f.third ? Math.min(1.5, f.lookPitch + eye[3]!) : f.lookPitch;
+  const orbit = d.orbit.place(d.view.own(d.viewRig, f.lookYaw, pitch), ORBIT_BACK, f.dt);
   if (orbit) d.view.placeRig(f.cam, f.world, x, y, z, orbit, f.dt);
-  else d.view.place(f.cam, f.world, x, y, z, f.lookYaw, f.lookPitch, f.dt);
+  else d.view.place(f.cam, f.world, x, y, z, f.lookYaw, pitch, f.dt);
 }
 
 /** The creator's view. The camera faces the new survivor from the front, off to one side so the panel does not cover it. */

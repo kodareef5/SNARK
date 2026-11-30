@@ -4,13 +4,13 @@
 import { expect, test } from "bun:test";
 import { ownArms } from "../../client/core/render/own-arms.ts";
 import { Pose } from "../../shared/anim/clip.ts";
-import { B_HAND_L, B_HAND_R, B_PROP_R, B_SHOULDER_R, B_UPPER_LEG_L, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { B_HAND_L, B_HAND_R, B_PROP_L, B_PROP_R, B_SHOULDER_R, B_UPPER_LEG_L, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { AnimState, PITCH_STEPS, humanPose } from "../../shared/anim/pose.ts";
 import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { MOVES, SAMPLE, S_AT, S_LEFT, S_RIGHT, sampleMove, strikeClips } from "../../shared/anim/strikes.ts";
 import { BALL_TICKS } from "../../shared/sim/balls.ts";
 import { STANCE_CROUCH, STANCE_STAND } from "../../shared/sim/character.ts";
-import { ACT_NONE, ACT_SWING, HOLD_HANDS, HOLD_PICK, HOLD_TOOL, SWING_TICKS } from "../../shared/sim/weapon.ts";
+import { ACT_NONE, ACT_SWING, HOLD_HANDS, HOLD_PICK, HOLD_SPEAR, HOLD_TOOL, SWING_TICKS } from "../../shared/sim/weapon.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { coreAnim } from "../fixtures/pack.ts";
 
@@ -86,6 +86,28 @@ artTest("a swing leaves and meets the pose without it, and a held one goes on wi
       was = now;
       speedWas = speed;
     }
+  }
+});
+
+artTest("the spear reaches on the strike tick with the shaft in both hands", () => {
+  const st = state(HOLD_SPEAR, START), tip = [0, 0, 0];
+  st.grounded = true;
+  for (const speed of [0, 4]) {
+    st.speed = speed;
+    const reach: number[] = [];
+    for (let tick = 0; tick <= SWING_TICKS; tick++) {
+      humanPose(coreAnim(), st, START + tick, pose);
+      solve(HUMAN, pose, solved);
+      const at = solved.pos, rear = B_PROP_R * 3, front = B_PROP_L * 3;
+      const gap = Math.hypot(at[front]! - at[rear]!, at[front + 1]! - at[rear + 1]!, at[front + 2]! - at[rear + 2]!);
+      boneToModel(solved, B_PROP_R, 0, 0, gap, tip);
+      expect(Math.hypot(tip[0]! - at[front]!, tip[1]! - at[front + 1]!, tip[2]! - at[front + 2]!)).toBeLessThan(.005);
+      boneToModel(solved, B_PROP_R, 0, 0, 1.47, tip);
+      expect(tip[2]! - at[rear + 2]!).toBeGreaterThan(1.46);
+      reach.push(tip[2]!);
+    }
+    expect(reach.indexOf(Math.max(...reach))).toBe(5);
+    expect(reach[5]! - reach[0]!).toBeGreaterThan(.15);
   }
 });
 

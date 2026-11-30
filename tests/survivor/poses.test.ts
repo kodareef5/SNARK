@@ -7,7 +7,7 @@ import { B_FOOT_L, B_HAND_L, B_HEAD, B_HIPS, HUMAN, HUMAN_BONES, ZONE_COUNT, ZON
 import { AnimState, humanPose } from "../../shared/anim/pose.ts";
 import { LIE_WAYS, packLie, REACT_RISE } from "../../shared/anim/reactions.ts";
 import { Solved, boneToModel, solve, zoneHit } from "../../shared/anim/skeleton.ts";
-import { BODY_REACH, BODY_REACH_Y, rayBody } from "../../shared/anim/zones.ts";
+import { BODY_REACH, rayBody } from "../../shared/anim/zones.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { Rng } from "../../shared/rng.ts";
@@ -16,6 +16,7 @@ import { EntityStore } from "../../shared/sim/entities.ts";
 import { unpackMeshes, type SourceLod } from "../../tools/pack/write.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { Harness } from "../fixtures/net.ts";
+import { poseReach } from "../../tools/art/measure.ts";
 import { coreAnim } from "../fixtures/pack.ts";
 
 test("a client is told how another body moves, where it looks and how low it holds itself", () => {
@@ -305,7 +306,6 @@ artTest("no pose reaches outside the sphere the hit test rejects by, and a body 
   const st = new AnimState();
   const pose = new Pose(HUMAN_BONES);
   const solved = new Solved(HUMAN_BONES);
-  const out = [0, 0, 0];
   let worst = 0;
   for (const [mode, grounded, stance] of [[1, true, 0], [1, true, 1], [1, true, 2], [1, false, 0], [2, false, 0]] as const) {
     for (let speed = 0; speed <= 15; speed += 3) {
@@ -320,14 +320,7 @@ artTest("no pose reaches outside the sphere the hit test rejects by, and a body 
             st.pitch = pitch;
             humanPose(anim, st, tick, pose);
             solve(HUMAN, pose, solved);
-            for (let b = 0; b < HUMAN.zoneBones; b++) {
-              // The farthest a capsule reaches is an end plus its radius.
-              for (const ends of [HUMAN.capA, HUMAN.capB]) {
-                boneToModel(solved, b, ends[b * 3]!, ends[b * 3 + 1]!, ends[b * 3 + 2]!, out);
-                const d = Math.hypot(out[0]!, out[1]! - BODY_REACH_Y, out[2]!) + HUMAN.capR[b]!;
-                if (d > worst) worst = d;
-              }
-            }
+            worst = Math.max(worst, poseReach(solved));
           }
         }
       }

@@ -56,10 +56,10 @@ export class Seating {
    * out keeps its seat's place until its leaving is applied, after every seat action of the tick is settled. With no
    * actor, a body of `kind` that is not there yet.
    */
-  free(p: Point, actor: number, ignored: readonly number[], ignoredHost = 0, height?: number, kind = -1): boolean {
+  free(p: Point, actor: number, ignored: readonly number[], ignoredHost = 0, height?: number, kind = -1, supportingBed = -1): boolean {
     const { world, records } = this, ents = world.ents;
     const ae = this.entity(actor), move = ae >= 0 ? world.reg.move[ents.kind[ae]!] : kind >= 0 ? world.reg.move[kind] : null;
-    if (!move || !capsuleFree(world, p.x, p.y, p.z, move.radius, height ?? move.height)) return false;
+    if (!move || !capsuleFree(world, p.x, p.y, p.z, move.radius, height ?? move.height, false, supportingBed)) return false;
     // Out of a seat, never across a shell the body does not pass.
     if (ae >= 0 && shellBetween(world, ents.x[ae]!, ents.y[ae]!, ents.z[ae]!, p.x, p.y, p.z, move.radius, height ?? move.height, ents.team[ae]!, world.standingOf?.(ae) ?? null)) return false;
     const on = ignoredHost ? this.entity(ignoredHost) + 1 : 0;

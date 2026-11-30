@@ -2,11 +2,11 @@
 // A PIN that worked is remembered for that piece while the client runs, and sent without asking the next time.
 
 import type { Registry } from "../../../shared/content/registry.ts";
-import type { ItemDef } from "../../../shared/content/defs.ts";
+import type { ItemDef, StructureDef } from "../../../shared/content/defs.ts";
 import { CMD_STRUCT, MAX_NAME_BYTES, SESSION_CREATING, SESSION_DEAD, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_SEARCHED, RESULT_SHORT, RESULT_WAIT } from "../../../shared/net/protocol.ts";
 import type { StructureStore } from "../../../shared/world/structures.ts";
 import { FALL_MOST, Support } from "../../../shared/world/support.ts";
-import { NO_PIN, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf } from "../../../shared/world/upkeep.ts";
+import { NO_PIN, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_REST, STRUCT_SIT, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf } from "../../../shared/world/upkeep.ts";
 import { fitBytes } from "./tame.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BAR, K_BUTTON, K_INPUT, K_PANEL, fitText, lineHeight, textWidth, type UiFrame } from "./nodes.ts";
@@ -47,7 +47,12 @@ export function actionsOf(reg: Registry, kind: number): number[] {
   if (device) out.unshift(STRUCT_DEVICE);
   if (reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0 || device) out.push(STRUCT_LOCK, STRUCT_UNLOCK, STRUCT_PIN);
   if ((reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0) && reg.lights[kind] !== 0) out.push(STRUCT_LIGHT);
-  if (reg.isBed[kind] === 1) out.push(STRUCT_NAME, STRUCT_TRAVEL);
+  if (reg.isBed[kind] === 1) {
+    const bed = reg.defs[kind] as StructureDef;
+    if (bed.sitEdge) out.push(STRUCT_SIT);
+    if (bed.rest) out.push(STRUCT_REST);
+    out.push(STRUCT_NAME, STRUCT_TRAVEL);
+  }
   else if (device) out.push(STRUCT_NAME);
   return out;
 }
@@ -442,6 +447,8 @@ export class StructMenu implements Screen {
       [STRUCT_PIN]: ["Give it a PIN", "four digits let others in"],
       [STRUCT_LIGHT]: reg.burning[kind] === 1 ? ["Put it out", "what is half cooked starts again"] : ["Light it", "it burns what fuel lies on it"],
       [STRUCT_NAME]: ["Name it", "as its tribe sees it on the map"],
+      [STRUCT_SIT]: ["Sit on edge", "move to get up"],
+      [STRUCT_REST]: ["Lie down", "move to get up"],
       [STRUCT_TRAVEL]: ["Travel from it", "to another of your tribe's beds"],
       [STRUCT_UNDO]: ["Undo your last piece", ""],
       [STRUCT_DEVICE]: [reg.device[kind]?.use ?? "Use it", ""],

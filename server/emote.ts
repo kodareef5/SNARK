@@ -7,12 +7,14 @@
 // facing the other until it ends; either moving ends both. Joining a dance plays it from the same first tick as the
 // one joined, so they are in step.
 
-import { EMOTES, EMOTE_NUMBER, emoteOf, type EmoteDef } from "../shared/anim/emotes.ts";
-import { AnimState, EMOTE_LEAD, EMOTE_PARTNER, EMOTE_SOLO } from "../shared/anim/pose.ts";
+import { CHAINS, EMOTES, EMOTE_FADE, EMOTE_NUMBER, emoteOf, type ChainFamily, type EmoteDef } from "../shared/anim/emotes.ts";
+import { Rng } from "../shared/rng.ts";
+import { REACT_FALL, REACT_RISE, reactKind } from "../shared/anim/reactions.ts";
+import { AnimState, CUE_DOWN, CUE_OUT, CUE_DEAD, EMOTE_LEAD, EMOTE_PARTNER, EMOTE_SOLO } from "../shared/anim/pose.ts";
 import { TAU, detAtan2 } from "../shared/math/scalar.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_OK, TEXT_NOTICE } from "../shared/net/protocol.ts";
-import { MODE_WALK, STANCE_PRONE } from "../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY, MODE_WALK, STANCE_PRONE } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED, F_PLAYER } from "../shared/sim/entities.ts";
 import { ACT_NONE, HOLD_CARRY } from "../shared/sim/weapon.ts";
 import { groundUnder } from "../shared/world/collide.ts";
@@ -42,11 +44,14 @@ interface Playing {
   /** A pair's other body and the yaw it holds facing it, or -1. */
   partner: number;
   yaw: number;
+  next?: number;
+  leaving?: boolean;
 }
 
 export interface EmoteContext {
   readonly world: ServerWorld;
   readonly game: GameServer;
+  readonly rootChanged: (e: number) => void;
 }
 
 export class Emotes {
@@ -63,13 +68,76 @@ export class Emotes {
   private readonly lastAt = new Map<number, number>();
   private readonly st = new AnimState();
 
-  constructor(ctx: EmoteContext) {
+  private readonly rng: Rng;
+  private readonly bags = new Map<number, { gen: number; families: Map<ChainFamily, number[]> }>();
+
+  constructor(ctx: EmoteContext, seed: number) {
     this.ctx = ctx;
+    this.rng = new Rng(seed);
   }
 
   /** The emote entity `e` is playing (its number), or 0. */
   playingOf(e: number): number {
     return this.playing.get(e)?.n ?? 0;
+  }
+
+  chainOf(e: number): ChainFamily | null {
+    return emoteOf(this.playingOf(e))?.chain?.family ?? null;
+  }
+
+  rooted(e: number): boolean {
+    const def = emoteOf(this.playingOf(e));
+    return !!(def?.chain || def?.bedTravel);
+  }
+
+  /** Bed travel lasts until the survivor reaches the next foothold. */
+  travel(e: number, n: number, yaw: number, frame = 0): boolean {
+    const def = emoteOf(n), world = this.ctx.world;
+    if (this.playing.has(e) || !def?.bedTravel || !world.anim.emotes[n] || !this.free(e, def)) return false;
+    this.begin(e, n, world.tick - frame, EMOTE_SOLO, -1, yaw);
+    world.ents.yaw[e] = yaw;
+    this.ctx.rootChanged(e);
+    return true;
+  }
+
+  /** A named hold is a manual selection. Otherwise draw each available take once. */
+  beginChain(e: number, family: ChainFamily, yaw = this.ctx.world.ents.yaw[e]!, hold?: string): boolean {
+    const world = this.ctx.world, { enter, holds, exit } = CHAINS[family];
+    if (this.playing.has(e) || !world.anim.emotes[enter] || !world.anim.emotes[exit] || !this.free(e, emoteOf(enter)!)) return false;
+    const choices = holds.filter(n => world.anim.emotes[n]);
+    if (!choices.length) return false;
+    let take = hold ? EMOTE_NUMBER.get(hold) : undefined;
+    if (hold !== undefined) {
+      if (!take || !choices.includes(take)) return false;
+    } else if (choices.length === 1) take = choices[0]!;
+    else {
+      const gen = world.ents.gen[e]!;
+      let bag = this.bags.get(e);
+      if (!bag || bag.gen !== gen) this.bags.set(e, bag = { gen, families: new Map() });
+      const available = bag.families.get(family) ?? choices;
+      take = available.splice(this.rng.int(available.length), 1)[0]!;
+      if (available.length) bag.families.set(family, available);
+      else bag.families.delete(family);
+      if (!bag.families.size) this.bags.delete(e);
+    }
+    const p = this.begin(e, enter, world.tick, EMOTE_SOLO, -1, yaw);
+    p.next = take!;
+    world.ents.yaw[e] = yaw;
+    this.ctx.rootChanged(e);
+    return true;
+  }
+
+  /** During entry, finish reaching the matched pose before standing up. */
+  exitChain(e: number): boolean {
+    const p = this.playing.get(e), chain = p && emoteOf(p.n)?.chain;
+    if (!p || !chain) return false;
+    p.leaving = true;
+    const tick = this.ctx.world.tick;
+    if (chain.phase === "hold" && tick >= p.start + EMOTE_FADE) {
+      const phases = CHAINS[chain.family];
+      this.begin(e, phases.exit, tick, phases.holds.indexOf(p.n) + 1, -1, p.yaw);
+    }
+    return true;
   }
 
   /** Who has invited `e` to a pair and to which emote, or null. */
@@ -91,9 +159,11 @@ export class Emotes {
   request(e: number, op: number, n: number, target = -1): number {
     const world = this.ctx.world, ents = world.ents;
     if (op === EMOTE_STOP) {
-      this.stop(e);
+      if (this.playingOf(e) === EMOTE_NUMBER.get("bed_descend")) return RESULT_OK;
+      if (!this.exitChain(e)) this.stop(e);
       return RESULT_OK;
     }
+    if (this.rooted(e)) return RESULT_BUSY;
     const tick = world.tick;
     if ((this.lastAt.get(e) ?? -Infinity) + EMOTE_GAP > tick) return RESULT_BUSY;
     if (op === EMOTE_JOIN) {
@@ -107,7 +177,7 @@ export class Emotes {
       return RESULT_OK;
     }
     const def = emoteOf(n);
-    if (!def || !this.ctx.world.anim.emotes[n]) return RESULT_INVALID;
+    if (!def || !def.name || !this.ctx.world.anim.emotes[n]) return RESULT_INVALID;
     if (!this.free(e, def)) return RESULT_DENIED;
     this.lastAt.set(e, tick);
     if (!def.pair) {
@@ -117,6 +187,7 @@ export class Emotes {
     // A pair: an answer to an invite begins it; anything else is an invite.
     if (target < 0 || target === e || (ents.flags[target]! & (F_ALIVE | F_PLAYER)) !== (F_ALIVE | F_PLAYER)) return RESULT_INVALID;
     if (this.distance(e, target) > INVITE_RANGE) return RESULT_FAR;
+    if (this.rooted(target)) return RESULT_DENIED;
     const asked = this.invites.get(e);
     if (asked && asked.from === target && asked.until > tick && ents.gen[target] === asked.gen) {
       const theirs = emoteOf(asked.n)!;
@@ -132,10 +203,10 @@ export class Emotes {
     return RESULT_OK;
   }
 
-  /** Plays `n` on `e` as the engine asks, as a teleport's brace: only where it plays nothing and may play it. */
+  /** An engine cue plays one cycle on a free body, for a repair or a teleport. */
   cue(e: number, n: number): boolean {
     const def = emoteOf(n);
-    if (this.playing.has(e) || !def || !this.ctx.world.anim.emotes[n] || !this.free(e, def)) return false;
+    if (this.playing.has(e) || !def || def.loop || def.chain || !this.ctx.world.anim.emotes[n] || !this.free(e, def)) return false;
     this.begin(e, n, this.ctx.world.tick, EMOTE_SOLO, -1, 0);
     return true;
   }
@@ -145,7 +216,10 @@ export class Emotes {
     const p = this.playing.get(e);
     if (!p) return;
     this.playing.delete(e);
-    this.ctx.world.ents.emote[e] = 0;
+    if (this.ctx.world.ents.gen[e] === p.gen) {
+      this.ctx.world.ents.emote[e] = 0;
+      if (emoteOf(p.n)?.chain || emoteOf(p.n)?.bedTravel) this.ctx.rootChanged(e);
+    }
     if (p.partner >= 0 && this.playing.get(p.partner)?.partner === e) this.stop(p.partner);
   }
 
@@ -160,7 +234,25 @@ export class Emotes {
       const p = playing[k]!;
       const e = p.e;
       const def = emoteOf(p.n)!;
-      if (ents.gen[e] !== p.gen || !this.free(e, def, true) || tick > p.end) {
+      if (ents.gen[e] !== p.gen || !this.free(e, def, true)) {
+        this.stop(e);
+        continue;
+      }
+      if (def.chain) {
+        const c = this.clientOf(e);
+        if (p.leaving || (c && (c.heldX || c.heldZ || c.heldButtons & (BTN_JUMP | BTN_PRONE | BTN_CROUCH | BTN_PRIMARY | BTN_MELEE | BTN_SECONDARY | BTN_RELOAD)))) this.exitChain(e);
+        ents.yaw[e] = p.yaw;
+        if (!p.leaving && def.chain.phase === "hold" && tick - p.start >= 60_000) {
+          p.start += 30_000;
+          this.tell(e, p.n, p.start, EMOTE_SOLO);
+        }
+        if (tick >= p.end && def.chain.phase === "enter") {
+          const next = p.leaving ? CHAINS[def.chain.family].exit : p.next!;
+          this.begin(e, next, p.end, EMOTE_SOLO, -1, p.yaw);
+        } else if (tick >= p.end) this.stop(e);
+        continue;
+      }
+      if (tick > p.end) {
         this.stop(e);
         continue;
       }
@@ -177,27 +269,37 @@ export class Emotes {
     if ((ents.flags[e]! & (F_ALIVE | F_GROUNDED)) !== (F_ALIVE | F_GROUNDED)) return false;
     if ((ents.flags[e]! & F_PLAYER) === 0 && !this.people.has(e)) return false;
     if (ents.mode[e] !== MODE_WALK || ents.seat[e] !== 0 || ents.stance[e] === STANCE_PRONE || ents.hold[e] === HOLD_CARRY) return false;
-    if (ents.act[e] !== ACT_NONE) return false;
-    if (!def.moving) {
+    if (ents.act[e] !== ACT_NONE || (ents.cue[e]! & (CUE_DOWN | CUE_DEAD | CUE_OUT)) !== 0) return false;
+    const react = reactKind(ents.react[e]!);
+    if (react === REACT_FALL || react === REACT_RISE) return false;
+    if (!def.moving && !(playing && def.chain)) {
       const speed = Math.sqrt(ents.vx[e]! * ents.vx[e]! + ents.vz[e]! * ents.vz[e]!);
       if (speed > (playing ? 0.6 : 0.3)) return false;
     }
     return true;
   }
 
-  private begin(e: number, n: number, start: number, role: number, partner: number, yaw: number): void {
+  private begin(e: number, n: number, start: number, role: number, partner: number, yaw: number): Playing {
     const ents = this.ctx.world.ents;
     const def = emoteOf(n)!;
     const clip = this.ctx.world.anim.emotes[n]!;
     const end = def.loop ? (def.seconds > 0 ? start + def.seconds * 30 : Infinity) : start + clip.frames;
-    this.playing.set(e, { e, gen: ents.gen[e]!, n, start, end, partner, yaw });
+    const p = { e, gen: ents.gen[e]!, n, start, end, partner, yaw };
+    this.playing.set(e, p);
+    this.tell(e, n, start, role);
+    this.played++;
+    return p;
+  }
+
+  /** A long rest advances its 16-bit stamp before the clock wraps. */
+  private tell(e: number, n: number, start: number, role: number): void {
     const st = this.st;
     st.emote = n;
     st.emoteStart = start & 0xffff;
     st.emoteRole = role;
     st.emoteMirror = false;
-    ents.emote[e] = st.packEmote();
-    this.played++;
+    this.ctx.world.ents.emote[e] = st.packEmote();
+    this.ctx.world.history.emoted(e);
   }
 
   /** Stands the two face to face about the point between them, `apart` metres, and begins both on one tick. */

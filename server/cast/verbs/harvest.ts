@@ -13,6 +13,10 @@ export const NODE_M = 45;
 /** Swings it gives a node unless the step says. */
 const SWINGS = 12;
 
+const WORK_MOTION: Record<Material, string> = {
+  wood: "work_chop", stone: "work_mine", metal: "work_mine", fiber: "work_harvest",
+};
+
 interface Gather {
   key: number;
   x: number;
@@ -20,6 +24,7 @@ interface Gather {
   swings: number;
   next: number;
   there: boolean;
+  movingTool: boolean;
 }
 
 /** Seconds a worker's claim on its node lasts unless it renews it: others look for another meanwhile. */
@@ -53,7 +58,7 @@ export function gather(b: Body, material: Material, most: number, tool: boolean,
     });
     if (!found) return api.advance(b);
     held.set(found.key, { pid: b.pid, t: tick });
-    b.work = { key: found.key, x: found.x, z: found.z, swings: 0, next: 0, there: false } satisfies Gather;
+    b.work = { key: found.key, x: found.x, z: found.z, swings: 0, next: 0, there: false, movingTool: false } satisfies Gather;
     // To the near side of its trunk, where a swing reaches it.
     const d = Math.hypot(here.x - found.x, here.z - found.z) || 1, off = found.r + 0.7;
     b.tx = found.x + ((here.x - found.x) / d) * off;
@@ -69,10 +74,9 @@ export function gather(b: Body, material: Material, most: number, tool: boolean,
     w.there = true;
     api.stand(b);
     api.bodies.face(b.pid, w.x, w.z);
-    api.bodies.emote(b.pid, "fix");
     w.next = tick + SWING_TICKS;
-    return;
   }
+  if (!w.movingTool) w.movingTool = api.bodies.emote(b.pid, WORK_MOTION[material]);
   if (tick < w.next) return;
   w.next = tick + SWING_TICKS;
   if (!node!.strike(b.pid, w.key) || ++w.swings >= most || !node!.standing(w.key)) {

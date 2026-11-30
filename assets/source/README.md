@@ -18,6 +18,12 @@ core/humans/human-bodies/     core:human-bodies, the two modelled bodies with ha
 core/humans/human-clips/      core:human-clips, the humanoid's clips
 ```
 
+`bun tools/art/audition.ts mesh2motion` draws the human motion library on both survivor bodies
+at `.cache/audition/mesh2motion/index.html`. Use `quaternius-1` or `quaternius-2` for the
+other source libraries. The human clip asset selects takes for the game and sets their
+contact fits. A seated take gives its seat height in metres and keeps its feet on the floor.
+Build it with `bun run art -- core:human-clips`.
+
 Git holds each folder's recipe: `asset.ts`, scripts, notes and credits. The packs, pictures,
 models and sounds are installed from the `art` release by `bun run media art`, as read-only
 links ([distribution](../../distribution/README.md)). A few small assets keep their files in Git

@@ -2,11 +2,12 @@
 // must rest in the same pose as the target (for the human, a T-pose facing +Z). Its bone lengths do not matter.
 
 import type { Clip } from "../../shared/anim/clip.ts";
-import { Pose } from "../../shared/anim/clip.ts";
+import { Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { B_FINGERTIPS_L, B_FOOT_L, B_FOOT_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { quatMul, quatMulConj, quatNlerp, quatNormalize, quatRotate } from "../../shared/math/quat.ts";
+import { checkReach, fitContacts, type ContactFit } from "./contacts.ts";
 import { nodeParents, readAccessor, type Gltf } from "./gltf.ts";
 
 /** The source joint that drives each human bone, by name. Null for bones the source does not have. */
@@ -29,6 +30,10 @@ export interface ClipSpec {
   loop?: boolean;
   /** Starts the loop where the left foot is farthest forward, so gaits blend in step. */
   gait?: boolean;
+  reverse?: boolean;
+  fit?: ContactFit;
+  /** Zero-based contact frame in the cropped take, mapped to tick 5 of a 15-tick attack. */
+  strike?: number;
   /** Inclusive range of source frames to keep. */
   from?: number;
   to?: number;
@@ -66,10 +71,11 @@ function sample(track: Track, time: number, out: Float64Array): void {
 }
 
 /** Throws if the file lacks a joint. A missing animation is skipped with a warning. */
-export function convertHumanClips(g: Gltf, specs: readonly ClipSpec[]): { clips: Clip[]; warnings: string[] } {
+export function convertHumanClips(g: Gltf, specs: readonly ClipSpec[], overrides: Readonly<Record<string, string>> = {}, requireReach = true): { clips: Clip[]; warnings: string[] } {
   // Clips move each finger whole, from the bones before the fingertips; the fingertips stay straight. Distal bending
   // is an explicit runtime grip pose.
-  const made = convertClips(g, HUMAN_SOURCE_JOINTS.slice(0, B_FINGERTIPS_L), HUMAN.parent, specs);
+  const joints = HUMAN_SOURCE_JOINTS.slice(0, B_FINGERTIPS_L).map(name => name === null ? null : overrides[name] ?? name);
+  const made = convertClips(g, joints, HUMAN.parent, specs);
   const tipped = made.clips.map((clip): Clip => {
     const rot = new Float32Array(clip.frames * HUMAN_BONES * 4);
     for (let f = 0; f < clip.frames; f++) {
@@ -78,7 +84,19 @@ export function convertHumanClips(g: Gltf, specs: readonly ClipSpec[]): { clips:
     }
     return { ...clip, rot, bones: HUMAN_BONES };
   });
-  const clips = tipped.map((clip, i) => (made.specs[i]!.gait && clip.loop ? rotated(clip, leftFootForward(clip)) : clip));
+  const clips = tipped.map((clip, i) => {
+    const spec = made.specs[i]!;
+    if (spec.gait && spec.fit) throw new Error(`${clip.id}: gait contacts follow the stride`);
+    let take = spec.fit ? fitContacts(clip, spec.fit) : clip;
+    if (spec.reverse) take = retime(take, take.frames, frame => take.frames - frame - 1);
+    if (spec.strike !== undefined) {
+      const strike = spec.strike;
+      if (!Number.isInteger(strike) || strike < 1 || strike >= take.frames - 1) throw new Error(`${clip.id}: strike outside the swing`);
+      take = retime(take, 16, frame => frame < 5 ? frame * strike / 5 : strike + (frame - 5) * (take.frames - 1 - strike) / 10);
+    }
+    if (requireReach) checkReach(take);
+    return spec.gait && take.loop ? rotated(take, leftFootForward(take)) : take;
+  });
   return { clips, warnings: made.warnings };
 }
 
@@ -247,6 +265,17 @@ function leftFootForward(clip: Clip): number {
     }
   }
   return best;
+}
+
+function retime(clip: Clip, frames: number, sourceFrame: (frame: number) => number): Clip {
+  const pose = new Pose(clip.bones), width = clip.bones * 4;
+  const rot = new Float32Array(frames * width), root = new Float32Array(frames * 3);
+  for (let frame = 0; frame < frames; frame++) {
+    sampleClip(clip, sourceFrame(frame), pose);
+    rot.set(pose.rot, frame * width);
+    root.set(pose.root, frame * 3);
+  }
+  return { ...clip, frames, rot, root };
 }
 
 /** The same loop starting at frame `start`. */

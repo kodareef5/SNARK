@@ -2,6 +2,7 @@
 // tick the input for that tick steps the session's body, or the creature or vehicle it drives, then its action and its aim;
 // and its commands run, a few a tick, through the table the systems fill with `handle`.
 
+import { chainedEmote, bedCarriesBody } from "../shared/anim/emote.ts";
 import { fieldRadiusOf } from "../shared/sim/field-set.ts";
 import { TICK_DT, TICK_RATE, chunkAt } from "../shared/coords.ts";
 import type { BitReader } from "../shared/net/codec.ts";
@@ -261,6 +262,7 @@ export class Players {
         // This body's own punch this tick: stepOut holds whichever body stepped last.
         let punch = -1;
         const combat = world.reg.combat[b.kind];
+        const resting = !driving && chainedEmote(ents.emote[e]!);
         const parent = ents.seat[e]! - 1;
         // Who sits in a seat of a car or a saddle and does not steer it is held there; a carried body has no seat slot.
         const passenger = !driving && parent >= 0 && ents.seatSlot[e] !== 0 && ents.gen[parent] === ents.seatGen[e];
@@ -272,6 +274,8 @@ export class Players {
           this.driving = c.pid;
           if (!this.pairStep?.(e, b, moveX, moveZ, buttons, vehicle, !quiet)) this.vehicleStep(world, b, moveX, moveZ, buttons, vehicle, TICK_DT, c.heldYaw, !quiet, undefined, c.heldPitch);
           this.driving = 0;
+        } else if (resting && bedCarriesBody(ents.emote[e]!)) {
+          stepOut.landSpeed = 0;
         } else if (!passenger) {
           // A survivor's tamed numbers are its own. A body that is driven is a tame's.
           this.footBefore.copy(b);
@@ -284,7 +288,7 @@ export class Players {
           world.blockers = seen ? this.blocking.inView(e, seen, b.x, b.y, b.z, moving.radius, team) : this.blocking.around(e, b.x, b.y, b.z, moving.radius, team);
           if (combat && driving) stepCreature(world, b, c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons, c.pressed, world.reg.tamedMove[b.kind]!, combat, TICK_DT, true, c.closed || T - c.inputAt > INPUT_HOLD_TICKS);
           else {
-            stepBody(world, b, c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons, world.reg.tamedMove[b.kind]!, TICK_DT);
+            stepBody(world, b, resting ? 0 : c.heldX, resting ? 0 : c.heldZ, resting ? b.yaw : c.heldYaw, c.heldPitch, resting ? 0 : c.heldButtons, moving, TICK_DT);
             punch = stepOut.punch;
           }
           world.blockers = null;
@@ -299,7 +303,7 @@ export class Players {
           // Enclosed cabins stow weapons while preserving the held inventory slot for exit.
           // Both hands are on an open glider, which stows what they held as a cabin does.
           const slot = ents.seatSlot[e]!, seat = passenger ? world.reg.vehicle[ents.kind[parent]!]?.seats[slot - 1] : undefined;
-          const stowed = remote || b.glide !== 0 || (passenger && (slot === IMPALE_SLOT || atDoor(slot) || seat?.driver === true || seat?.weapons === false));
+          const stowed = resting || remote || b.glide !== 0 || (passenger && (slot === IMPALE_SLOT || atDoor(slot) || seat?.driver === true || seat?.weapons === false));
           if (stowed) { b.act = ACT_NONE; b.actTicks = 0; }
           // Hits are resolved later, once every body has moved.
           if (punch >= 0) { c.punch = punch; c.punchAt = T; }

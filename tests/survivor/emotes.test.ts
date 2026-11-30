@@ -5,12 +5,16 @@
 import { expect, test } from "bun:test";
 import { Pose, sampleClip, type Clip } from "../../shared/anim/clip.ts";
 import { AUTHORED_EMOTES, emoteClips } from "../../shared/anim/emote-clips.ts";
-import { mirrorPose } from "../../shared/anim/emote.ts";
-import { EMOTES, EMOTE_NUMBER, LIBRARY_EMOTES, emoteClipId, emoteOf } from "../../shared/anim/emotes.ts";
+import { emoteAt, emotePose, mirrorPose } from "../../shared/anim/emote.ts";
+import { CHAINS, EMOTES, EMOTE_NUMBER, LIBRARY_EMOTES, emoteClipId, emoteOf } from "../../shared/anim/emotes.ts";
 import { B_HAND_L, B_HAND_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
-import { AnimState, EMOTE_MIRROR, EMOTE_PARTNER, HumanAnim, humanPose } from "../../shared/anim/pose.ts";
+import { AnimState, EMOTE_LEAD, EMOTE_MIRROR, EMOTE_PARTNER, HumanAnim, humanPose } from "../../shared/anim/pose.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { authoredClips } from "../../shared/anim/authored.ts";
+import { readFileSync } from "node:fs";
+import { parsePack } from "../../shared/pack/pack.ts";
+import { pairing } from "../../shared/sim/blockers.ts";
+import { artTest } from "../fixtures/needs-art.ts";
 
 const clips = new Map(emoteClips().map((c) => [c.id, c]));
 const clipOf = (id: string): Clip => clips.get(emoteClipId(id))!;
@@ -121,4 +125,64 @@ test("the emote word packs and unpacks; a pose with an emote is the same each ti
   const plain = new Solved(HUMAN_BONES);
   solve(HUMAN, one, plain);
   expect(s1.pos[B_HAND_L * 3]!).toBeCloseTo(-plain.pos[B_HAND_R * 3]!, 3);
+});
+
+test("a remembered seated take keeps the body solid while it stands up", () => {
+  const st = new AnimState();
+  st.emote = EMOTE_NUMBER.get("hug")!;
+  st.emoteRole = EMOTE_LEAD;
+  const lead = st.packEmote();
+  st.emoteRole = EMOTE_PARTNER;
+  expect(pairing(lead, st.packEmote())).toBe(true);
+  st.emote = CHAINS.edge.exit;
+  expect(pairing(lead, st.packEmote())).toBe(false);
+  expect(pairing(st.packEmote(), st.packEmote())).toBe(false);
+});
+
+artTest("sitting and sleeping stay low as a take joins its entry and exit", () => {
+  const url = new URL("../../assets/source/core/humans/human-clips/human-clips.snpk", import.meta.url);
+  const clips = new HumanAnim(parsePack(readFileSync(url)).clips).emotes;
+  const st = new AnimState(), drawn = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
+  function at(n: number, start: number, tick: number, role = 0) {
+    st.emote = n;
+    st.emoteRole = role;
+    st.emoteStart = start & 0xffff;
+    drawn.rest();
+    expect(emotePose(clips, st, tick, drawn)).toBe(1);
+    solve(HUMAN, drawn, solved);
+    return solved.pos.slice();
+  }
+  const gap = (a: Float32Array, b: Float32Array, bone: number) => {
+    const k = bone * 3;
+    return Math.hypot(a[k]! - b[k]!, a[k + 1]! - b[k + 1]!, a[k + 2]! - b[k + 2]!);
+  };
+  for (const chain of Object.values(CHAINS)) {
+    expect(chain.holds.length).toBeLessThanOrEqual(3);
+    const start = 65530, held = start + clips[chain.enter]!.frames, left = held + 29;
+    const entered = at(chain.enter, start, held - 1);
+    for (const [i, n] of chain.holds.entries()) {
+      const from = at(n, held, held);
+      const relaxed = at(n, held, held + 6);
+      const beforeExit = at(n, held, left);
+      const leaving = at(chain.exit, left, left, i + 1);
+      for (const b of [0, B_HAND_L, B_HAND_R]) {
+        expect(gap(entered, from, b)).toBeLessThan(.001);
+        expect(gap(beforeExit, leaving, b)).toBeLessThan(.001);
+      }
+      expect(gap(entered, relaxed, 0)).toBeLessThan(.03);
+      expect(gap(entered, beforeExit, 0)).toBeLessThan(.03);
+    }
+  }
+});
+
+test("a watcher changes clips at the stamped tick across a clock wrap", () => {
+  const st = new AnimState();
+  st.emote = EMOTE_NUMBER.get("sit_enter")!;
+  st.emoteStart = 65500;
+  const before = st.packEmote();
+  st.emote = EMOTE_NUMBER.get("sit_idle")!;
+  st.emoteStart = 4;
+  const after = st.packEmote();
+  expect(emoteAt(before, after, 65539.9, 65542)).toBe(before);
+  expect(emoteAt(before, after, 65540, 65542)).toBe(after);
 });

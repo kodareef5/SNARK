@@ -191,7 +191,7 @@ export function addSocialCommands(con: Console): void {
         }
         if (word === "join") return host.emotes.request(c.ent, EMOTE_JOIN, 0, target) === RESULT_OK ? "" : `${who} is not dancing near you`;
         const n = EMOTE_NUMBER.get(word);
-        if (!n) return `no emote "${word}"; "emotes" lists them`;
+        if (!n || !emoteOf(n)?.name) return `no emote "${word}"; "emotes" lists them`;
         const result = host.emotes.request(c.ent, EMOTE_PLAY, n, target);
         if (result === RESULT_OK) return emoteOf(n)!.pair && target >= 0 && host.emotes.playingOf(c.ent) !== n ? `You asked ${who}.` : "";
         return result === RESULT_FAR ? "too far away" : result === RESULT_DENIED ? "not now: stand still on the ground, hands free" : result === RESULT_BUSY ? "" : emoteOf(n)!.pair ? `a ${emoteOf(n)!.name.toLowerCase()} needs someone: emote ${word} <survivor>` : "not now";
@@ -204,7 +204,7 @@ export function addSocialCommands(con: Console): void {
       admin: false,
       run(_ctx, args) {
         const tag = (args[0] ?? "").toLowerCase();
-        const list = EMOTES.filter((e) => !tag || e.tags.includes(tag));
+        const list = EMOTES.filter((e) => e.name && (!tag || e.tags.includes(tag)));
         if (!list.length) return `no emotes tagged "${tag}"`;
         return list.map((e) => `${e.id}${e.pair ? " <survivor>" : ""}  ${e.tags.join(", ")}`).join("\n");
       },

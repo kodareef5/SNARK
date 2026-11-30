@@ -477,7 +477,7 @@ export interface FinishSpec {
 /** The humanoid's clips, converted from animation libraries under assets/raw (tools/art/human.ts). */
 export interface HumanClipsAsset {
   readonly kind: "human-clips";
-  readonly libraries: readonly { readonly raw: string; readonly clips: readonly ClipSpec[] }[];
+  readonly libraries: readonly { readonly raw: string; readonly joints?: Readonly<Record<string, string>>; readonly clips: readonly ClipSpec[] }[];
 }
 
 /** The modelled bodies cut by body slot, with hair, beards and armor sets fitted to each (tools/art/human.ts). */

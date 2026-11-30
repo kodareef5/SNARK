@@ -12,7 +12,8 @@
 // rules on both sides, from what the snapshot carries.
 
 import { detCos, detSin } from "../math/scalar.ts";
-import { EMOTE_LEAD, EMOTE_ROLE_SHIFT } from "../anim/pose.ts";
+import { emoteOf } from "../anim/emotes.ts";
+import { EMOTE_ID_BITS, EMOTE_LEAD, EMOTE_ROLE_SHIFT } from "../anim/pose.ts";
 import type { Registry } from "../content/registry.ts";
 import { bodyMass } from "./body-mass.ts";
 
@@ -33,7 +34,9 @@ const TAU = Math.PI * 2;
 
 /** Whether two bodies' emote words (AnimState.packEmote) both play a side of a pair: partners stand closer than bodies may. */
 export function pairing(a: number, b: number): boolean {
-  return ((a >>> EMOTE_ROLE_SHIFT) & 3) >= EMOTE_LEAD && ((b >>> EMOTE_ROLE_SHIFT) & 3) >= EMOTE_LEAD;
+  if (((a >>> EMOTE_ROLE_SHIFT) & 3) < EMOTE_LEAD || ((b >>> EMOTE_ROLE_SHIFT) & 3) < EMOTE_LEAD) return false;
+  const mask = (1 << EMOTE_ID_BITS) - 1;
+  return !!emoteOf(a & mask)?.pair && !!emoteOf(b & mask)?.pair;
 }
 
 /** Whether `kind` is a survivor's: a body some client predicts. */

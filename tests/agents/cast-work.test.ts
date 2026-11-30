@@ -7,6 +7,8 @@ import type { CastBodies } from "../../server/cast/stage.ts";
 import type { Scene, Step } from "../../shared/cast/catalogue.ts";
 import type { Story } from "../../shared/cast/state.ts";
 import { writeMap, type NodeList } from "../../shared/world/mapfile.ts";
+import { artTest } from "../fixtures/needs-art.ts";
+import { coreAnim } from "../fixtures/pack.ts";
 import { nodesOf, takeInHand } from "../fixtures/gather.ts";
 import { flatMap } from "../fixtures/map.ts";
 import * as kit from "../kit/kit.ts";
@@ -146,6 +148,28 @@ test("a lumberjack fells a real tree into his bag, the tree is used up, and he s
   expect([t.has(cutter, "core:wood"), kit.count(t.h, t.ada, "core:wood"), kit.count(t.h, t.ada, "core:berry"), t.has(cutter, "core:berry")]).toEqual([cut - 10, 10, 34, 6]);
   expect(t.items.total(wood)).toBe(minted + cut);
   expect(t.items.audit()).toEqual([]);
+});
+
+artTest("a worker plays the tool motion after coming to a stop at a node", () => {
+  const t = setup();
+  t.h.world.anim = coreAnim();
+  const motions = new Set<string>();
+  const play = t.bodies.emote.bind(t.bodies);
+  t.bodies.emote = (pid, id) => {
+    const began = play(pid, id);
+    if (began) motions.add(id);
+    return began;
+  };
+  for (const [kind, worker, material] of [
+    ["core:tree", "cast:lumberjack", "wood"], ["core:metal_rock", "cast:miner", "metal"],
+  ] as const) {
+    const node = nodesOf(t.h, kind, MIDDLE.x, MIDDLE.z)[0]!;
+    t.play(scene("test:" + material, [["worker", worker, 1]], {
+      worker: [{ do: "harvest", material, n: 3 }, ...STAY],
+    }, ["harvest"]), { x: node.x + 5, z: node.z });
+    t.h.run(20000);
+  }
+  expect([...motions].sort()).toEqual(["work_chop", "work_mine"]);
 });
 
 test("a miner digs ore with a pick; one with no pick leaves the rock as it was", () => {

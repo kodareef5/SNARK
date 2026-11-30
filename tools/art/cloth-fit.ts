@@ -16,6 +16,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { writeBones } from "../../client/core/render/characters.ts";
+import { skin } from "./measure.ts";
 import { BONE_FLOATS } from "../../client/core/render/packet.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { authoredClips } from "../../shared/anim/authored.ts";
@@ -135,27 +136,6 @@ export function humanAnim(): HumanAnim {
   const set = parsePack(new Uint8Array(readFileSync(CLIPS))).clips;
   const authored = authoredClips();
   return new HumanAnim(joinClips([set, { clips: authored, index: new Map(authored.map((c, i) => [c.id, i])), hash: 0 }]));
-}
-
-/** A level skinned by a frame's bones into `out`, three numbers a vertex. */
-function skin(lod: SourceLod, m: Float32Array, out: Float64Array): void {
-  const n = lod.positions.length / 3;
-  for (let v = 0; v < n; v++) {
-    const x = lod.positions[v * 3]!, y = lod.positions[v * 3 + 1]!, z = lod.positions[v * 3 + 2]!;
-    let ox = 0, oy = 0, oz = 0;
-    const four = lod.joints && lod.weights ? 4 : 1;
-    for (let k = 0; k < four; k++) {
-      const w = four === 4 ? lod.weights![v * 4 + k]! : 1;
-      if (w === 0) continue;
-      const b = (four === 4 ? lod.joints![v * 4 + k]! : lod.bones![v]!) * BONE_FLOATS;
-      ox += w * (m[b]! * x + m[b + 1]! * y + m[b + 2]! * z + m[b + 3]!);
-      oy += w * (m[b + 4]! * x + m[b + 5]! * y + m[b + 6]! * z + m[b + 7]!);
-      oz += w * (m[b + 8]! * x + m[b + 9]! * y + m[b + 10]! * z + m[b + 11]!);
-    }
-    out[v * 3] = ox;
-    out[v * 3 + 1] = oy;
-    out[v * 3 + 2] = oz;
-  }
 }
 
 /** The nearest hit of the ray from p along unit d within `reach` on the triangles of `grid` that `keep` keeps, into `hit`; tri -1 for none. `any` takes the first met. */

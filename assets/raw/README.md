@@ -1,7 +1,6 @@
 # Third-party source art
 
-Files here are copied unchanged from packs made by other people. Nothing in the
-game reads them directly. The art tools read them: `bun run art` converts most of them in
+This folder holds third-party source art. Nothing in the game reads it directly. The art tools read them: `bun run art` converts most of them in
 Blender into [source](../source/README.md), `tools/makehuman/` reads MakeHuman in TypeScript,
 and the UI build reads the font. Git keeps each pack's licence and listing; the files
 themselves come from the art release.
@@ -16,6 +15,44 @@ the original face.
 Third-party art must be CC0 or public domain. One pack here is not: the HUD font, Barlow Semi
 Condensed, is under the SIL Open Font License 1.1 (`fonts/barlow/OFL.txt`), and the build
 ships that licence beside it.
+
+## Mesh2Motion
+
+The source archive holds plain, self-contained GLBs. Each preserves the decoded
+animation tracks from the [pinned upstream library](https://github.com/Mesh2Motion/mesh2motion-app/tree/342da14956893dab0d2a4687588c2ce09f423e01/static/assets/human/animations).
+The upstream CC0 dedication and both hash lists live in `mesh2motion/`. Run
+`sha256sum -c SHA256SUMS` there to verify the installed files.
+
+To reproduce the archive inputs, set `mesh2motion` to the absolute path of an
+upstream checkout at the linked revision. Run these commands from the SNARK root.
+The temporary folder holds the decoder and the rebuilt files.
+
+```sh
+pack=$PWD/assets/raw/mesh2motion
+scratch=$(mktemp -d)
+mkdir -p "$scratch/upstream" "$scratch/plain/human"
+ln -s "$mesh2motion/static/assets/human/animations" "$scratch/upstream/human"
+(cd "$scratch/upstream" && sha256sum --quiet -c "$pack/UPSTREAM-SHA256SUMS")
+(
+  cd "$scratch" || exit 1
+  npm install --no-save @gltf-transform/core@4.5.1 @gltf-transform/extensions@4.5.1 meshoptimizer@0.25.0
+  node --input-type=module <<'JS'
+import { NodeIO } from "@gltf-transform/core";
+import { EXTMeshoptCompression } from "@gltf-transform/extensions";
+import { MeshoptDecoder } from "meshoptimizer";
+import { readdir } from "node:fs/promises";
+await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions([EXTMeshoptCompression])
+  .registerDependencies({ "meshopt.decoder": MeshoptDecoder });
+for (const file of (await readdir("upstream/human")).filter(name => name.endsWith(".glb"))) {
+  const doc = await io.read("upstream/human/" + file);
+  doc.disposeExtension("EXT_meshopt_compression");
+  await io.write("plain/human/" + file, doc);
+}
+JS
+)
+(cd "$scratch/plain" && sha256sum --quiet -c "$pack/SHA256SUMS")
+```
 
 ## Quaternius
 

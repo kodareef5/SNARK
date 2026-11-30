@@ -7,7 +7,7 @@ import { TICK_RATE } from "../shared/coords.ts";
 import { CHOOSE_DIED, CHOOSE_TRAVEL, MAX_NAME_BYTES, OWN_RESPAWN, OWN_SLOTS, RESULT_DENIED, RESULT_INVALID, RESULT_OBSTRUCTED, RESULT_OK, RESULT_STALE, RESULT_WAIT, TEXT_NOTICE } from "../shared/net/protocol.ts";
 import { HIT_STRUCTURE, castWorld, rayHit } from "../shared/world/ray.ts";
 import { GONE_TAKEN } from "../shared/world/structures.ts";
-import { STRUCT_NAME, STRUCT_TRAVEL } from "../shared/world/upkeep.ts";
+import { STRUCT_NAME, STRUCT_REST, STRUCT_SIT, STRUCT_TRAVEL } from "../shared/world/upkeep.ts";
 import type { Fixtures } from "./fixtures.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { EntityRecord, Records } from "./records.ts";
@@ -61,6 +61,7 @@ export interface BedsContext {
   readonly fixtures: Fixtures;
   readonly rules: Rules;
   readonly bus: Bus;
+  rest(c: Client, ref: number, bed: EntityRecord, sit: boolean): number;
   /** Puts the session's survivor in the world at a place: a death refills it, any other way it comes as it was. A RESULT code. */
   rise(c: Client, place: Place, why: number): number;
   /** Why the survivor may not leave its body now, or "": it rides, or holds a creature. */
@@ -111,14 +112,14 @@ export class Beds {
     if (world.reg.isBed[kind] !== 1) return null;
     // On top of it, facing the way it does, or where its kind says, turned with it.
     const yaw = (t.yaw[slot]! / 65536) * 2 * Math.PI;
-    const [ox, oy, oz] = this.def(kind).rise ?? [0, world.reg.halfY[kind]!, 0];
+    const [ox, oy, oz] = this.def(kind).rise ?? this.def(kind).rest ?? [0, world.reg.halfY[kind]!, 0];
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     return { kind, ref, pid: rec.pid, name: rec.name, x: t.x[slot]! + ox * c + oz * s, y: t.y[slot]! + oy, z: t.z[slot]! - ox * s + oz * c, yaw, readyAt: rec.readyAt > world.tick ? rec.readyAt : 0 };
   }
 
   /** Whether `rec` may rise at the bed at `ref` whose record is `bed`: its tribe's, and a sleeping bag only its own. */
-  private mayUse(rec: EntityRecord, ref: number, bed: EntityRecord): boolean {
+  mayUse(rec: EntityRecord, ref: number, bed: EntityRecord): boolean {
     const t = this.ctx.world.structs.chunks[Math.floor(ref / 65536)];
     if (!t || !this.ctx.tribes.may(rec, t.owner[ref & 0xffff]!)) return false;
     const owner = this.owners.get(bed.pid);
@@ -237,13 +238,14 @@ export class Beds {
       this.changes++;
       return RESULT_OK;
     }
-    if (action !== STRUCT_TRAVEL) return RESULT_INVALID;
+    if (action !== STRUCT_TRAVEL && action !== STRUCT_REST && action !== STRUCT_SIT) return RESULT_INVALID;
     if (!this.mayUse(rec, ref, bed)) return RESULT_DENIED;
     const why = this.ctx.mayLeave(c, rec);
     if (why !== "") {
       game.sendText(c, TEXT_NOTICE, why);
       return RESULT_DENIED;
     }
+    if (action === STRUCT_REST || action === STRUCT_SIT) return this.ctx.rest(c, ref, bed, action === STRUCT_SIT);
     // There must be somewhere else to go.
     this.travelling.set(rec.pid, bed.pid);
     const elsewhere = this.places(rec, CHOOSE_TRAVEL).some((p) => p.ref >= 0 && p.pid !== bed.pid);

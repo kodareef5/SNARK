@@ -44,7 +44,8 @@
           { "do": "sail", "to": "place" },
           { "do": "say", "line": "catch" },
           { "do": "emote", "emote": "wave", "s": [2, 3] },
-          { "do": "wait", "s": [60, 90] },
+          { "do": "emote", "emote": "work_fish", "s": [5, 8] },
+          { "do": "wait", "s": [55, 82] },
           { "do": "say", "line": "catch" },
           { "do": "wait", "s": [60, 90] }
         ]

@@ -2,6 +2,7 @@
 // the app's frame, after the sight has said whether the view is at the eye and before the camera is placed
 // (director.ts).
 
+import { chainedEmote } from "../../../shared/anim/emote.ts";
 import { atDoor, DOOR_SLOT, seatIndexOf } from "../../../shared/sim/seats.ts";
 import { creatureHold } from "../../../shared/sim/creature-actions.ts";
 import { handleGen, handleIndex } from "../../../shared/ids.ts";
@@ -28,7 +29,7 @@ export function ownBody(d: Director, f: AppFrame): void {
   body.x = f.bx;
   body.y = f.by;
   body.z = f.bz;
-  body.yaw = atDoor(session.own.seatSlot) ? session.own.yaw * TAU / 65536 : c.yaw;
+  body.yaw = atDoor(session.own.seatSlot) || chainedEmote(r.ownEmote) ? session.own.yaw * TAU / 65536 : c.yaw;
   body.turntable = false;
   const word = session.own.react, move = passenger ? seatMoveOf(word) : 0;
   const previousTick = body.tick;

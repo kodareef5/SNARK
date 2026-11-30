@@ -50,7 +50,7 @@ export function convertClipLibraries(spec: HumanClipsAsset): { clips: Clip[]; wa
   const clips: Clip[] = [];
   const warnings: string[] = [];
   for (const library of spec.libraries) {
-    const report = convertHumanClips(readGltf(join(RAW, library.raw)), library.clips);
+    const report = convertHumanClips(readGltf(join(RAW, library.raw)), library.clips, library.joints);
     warnings.push(...report.warnings.map((w) => `${library.raw}: ${w}`));
     clips.push(...report.clips);
   }

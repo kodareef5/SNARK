@@ -88,16 +88,16 @@
           { "do": "goto", "to": "place" },
           { "do": "say", "line": "site" },
           { "do": "emote", "emote": "point", "s": [2, 3] },
-          { "do": "emote", "emote": "fix", "s": [15, 25] },
+          { "do": "emote", "emote": "work_dig", "s": [15, 25] },
           { "do": "say", "line": "shovelling" },
-          { "do": "emote", "emote": "fix", "s": [15, 25] }
+          { "do": "emote", "emote": "work_dig", "s": [15, 25] }
         ],
         "crew": [
           { "do": "goto", "to": "slot" },
           { "do": "hold", "item": "core:pick" },
-          { "do": "emote", "emote": "fix", "s": [20, 30] },
+          { "do": "emote", "emote": "work_dig", "s": [20, 30] },
           { "do": "say", "line": "shovelling" },
-          { "do": "emote", "emote": "fix", "s": [15, 25] }
+          { "do": "emote", "emote": "work_dig", "s": [15, 25] }
         ],
         "owner": [
           { "do": "goto", "to": "place", "pace": "run" },
@@ -133,11 +133,11 @@
         "foreman": [
           { "do": "face", "to": "player" },
           { "do": "say", "line": "put_to_work" },
-          { "do": "emote", "emote": "fix", "s": [15, 20] },
+          { "do": "emote", "emote": "work_dig", "s": [15, 20] },
           { "do": "say", "line": "paid_share" },
           { "do": "emote", "emote": "thumbs_up" }
         ],
-        "crew": [{ "do": "emote", "emote": "fix", "s": [20, 30] }]
+        "crew": [{ "do": "emote", "emote": "work_dig", "s": [20, 30] }]
       },
       "talk": { "owner": "owner" },
       "most": 60,
@@ -166,7 +166,7 @@
           { "do": "emote", "emote": "hug" },
           { "do": "goto", "to": { "role": "foreman" } }
         ],
-        "foreman": [{ "do": "emote", "emote": "nod" }, { "do": "emote", "emote": "fix", "s": [10, 15] }]
+        "foreman": [{ "do": "emote", "emote": "nod" }, { "do": "emote", "emote": "work_dig", "s": [10, 15] }]
       },
       "most": 60,
       "then": [

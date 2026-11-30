@@ -1045,6 +1045,26 @@ export class Characters {
     return true;
   }
 
+  /** The eye of a sitting or resting survivor, from the same clip and fitted skeleton as their body. */
+  restingEye(kind: number, look: Uint8Array | null, st: AnimState, tick: number, id: number, yaw: number, out: Float64Array): boolean {
+    const k = this.kinds[kind];
+    if (!k || !emoteOf(st.emote)?.chain || !this.anim.emotes[st.emote]) return false;
+    const rest = k.sets[this.setOf(k, look, 0)]!.rest;
+    const scales = look ? scalesOf(this.gaitOf(id), look, rest) : null;
+    humanPose(this.anim, st, tick, this.pose);
+    lookJoints(rest, scales, this.joints);
+    solve(HUMAN, this.pose, this.solved, rest, scales, this.joints);
+    if (scales) plantLookFeet(this.pose, this.solved, scales, rest);
+    boneToModel(this.solved, SOCKET_EYE.bone, SOCKET_EYE.x, SOCKET_EYE.y, SOCKET_EYE.z, out);
+    const x = out[0]!, z = out[2]!, c = Math.cos(yaw), s = Math.sin(yaw);
+    const at = B_HEAD * 4, q = this.solved.rot;
+    const forwardY = 2 * (q[at + 1]! * q[at + 2]! - q[at]! * q[at + 3]!);
+    out[3] = emoteOf(st.emote)?.chain?.family === "rest" ? Math.asin(Math.max(0, Math.min(1, forwardY))) : 0;
+    out[0] = c * x + s * z;
+    out[2] = c * z - s * x;
+    return true;
+  }
+
   /** The farthest any part of a body of this kind gets from its origin, for culling. */
   reach(kind: number): number {
     const c = this.creatures[kind];
@@ -2486,7 +2506,7 @@ export class Characters {
       const form = kind * 8 + at * 4 + (seat ? 1 : 0) + (impaled ? 2 : 0);
       const over = this.override !== null && this.override.id === id ? this.override : null;
       // The viewer's own body in first person, up on its feet or swimming: its eye does not bend over with its back.
-      const eyeOwn = own && headless && !seat && !vehicleSeat && !impaled && st.stance !== STANCE_PRONE && !st.out && !st.dead && !fallen;
+      const eyeOwn = own && headless && !seat && !vehicleSeat && !impaled && st.stance !== STANCE_PRONE && !st.out && !st.dead && !fallen && !emoteOf(st.emote)?.chain;
       // A body reeling moves at least as fast as one walking; one toppling or getting up moves whole, so is posed each frame.
       const moving = seat || !st.grounded ? 0 : st.react !== 0 ? Math.max(g.speed, REACTING_SPEED) : Math.max(g.speed, turning(g)), whole = reactKind(st.react) >= REACT_FALL;
       if (this.due(g, form, id, Math.sqrt(x * x + y * y + z * z), unseen, moving, own || vehicleSeat !== undefined || over !== null || fallen !== undefined || whole || this.springs.active(id))) {
