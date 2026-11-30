@@ -41,7 +41,7 @@ artTest("the bunk holds a sleeper on its upper deck and leaves the ladder clear"
   const deck = t.y[i]! + def.rest![1], base = t.y[i]! - def.half[1];
   const pose = new Pose(HUMAN.bones), solved = new Solved(HUMAN.bones);
   let climbs = 0, descends = 0, woke = false, worstToe = 0;
-  let previous: { y: number; left: number; right: number; n: number } | undefined;
+  let previous: { left: number; right: number; n: number } | undefined;
   for (let k = 0; k < 1100; k++) {
     const tick = h.world.tick;
     h.run(1);
@@ -68,7 +68,7 @@ artTest("the bunk holds a sleeper on its upper deck and leaves the ladder clear"
       const relative = y + planted - rung, spacing = def.restLadder!.spacing;
       worstToe = Math.max(worstToe, Math.abs(relative - Math.round(relative / spacing) * spacing));
     }
-    previous = { y, left, right, n };
+    previous = { left, right, n };
   }
   h.pilots[0]!.moveZ = 0;
   expect(woke).toBe(true);
@@ -191,16 +191,58 @@ test("survivors build beside both beds and walk past the bunk ladder", () => {
   const bunk = setDown(made, s, "piece_bunk_bed", x - .55, z, floor);
   expect(bunk.code).toBe(RESULT_OK);
   expect(setDown(made, s, "piece_bed", x - .55, z, floor).code).toBe(RESULT_OBSTRUCTED);
-  expect(setDown(made, s, "piece_bed", x + .85, z, floor).code).toBe(RESULT_OK);
   const t = h.world.structs.chunks[bunk.ref >>> 16]!, slot = bunk.ref & 65535;
   const ents = h.world.ents, pilot = h.pilots[0]!;
-  const left = t.x[slot]! - 1.25;
-  h.say(s, `tp ${left} ${z - 1.9}`, 250);
+  const aisle = t.x[slot]! + 1.25;
+  h.say(s, `tp ${aisle} ${z - 1.9}`, 250);
   pilot.yaw = 0;
   pilot.moveZ = 1;
   h.run(1200);
   pilot.moveZ = 0;
   expect(ents.z[e]!).toBeGreaterThan(z + 1);
-  expect(Math.abs(ents.x[e]! - left)).toBeLessThan(.08);
+  expect(Math.abs(ents.x[e]! - aisle)).toBeLessThan(.08);
+  expect(setDown(made, s, "piece_bed", x + .85, z, floor).code).toBe(RESULT_OK);
+  h.host.shutdown();
+});
+
+
+artTest("interrupting a climb reverses down the ladder and releases the bunk", () => {
+  const made = builder(["ada"]), { h, at } = made, s = made.sessions[0]!, e = h.ent(s);
+  const ref = bedAt(made, s, "piece_bunk_bed", at.x, at.z + 6);
+  const t = h.world.structs.chunks[ref >>> 16]!, slot = ref & 65535, ents = h.world.ents;
+  const base = t.y[slot]! - h.reg.halfY[id("bunk_bed")]!;
+  expect(act(h, s, ref, STRUCT_REST)).toBe(RESULT_OK);
+  let turned = false, descended = false;
+  for (let i = 0; i < 900; i++) {
+    h.run(1);
+    const n = h.host.emotes.playingOf(e);
+    if (!turned && n === EMOTE_NUMBER.get("bed_climb") && ents.y[e]! > base + 1) {
+      h.pilots[0]!.moveZ = 1;
+      turned = true;
+    }
+    if (n === EMOTE_NUMBER.get("bed_descend")) descended = true;
+    if (descended && !n) break;
+  }
+  h.pilots[0]!.moveZ = 0;
+  expect(descended).toBe(true);
+  expect(ents.y[e]!).toBeCloseTo(base, 1);
+  expect(ents.mflags[e]! & MF_ROOTED).toBe(0);
+  expect(act(h, s, ref, STRUCT_REST)).toBe(RESULT_OK);
+  h.host.shutdown();
+});
+
+artTest("a survivor stops when the route to the bed is blocked", () => {
+  const made = builder(["ada"]), { h, at } = made, s = made.sessions[0]!, e = h.ent(s);
+  const ref = bedAt(made, s, "piece_bed", at.x, at.z + 6);
+  const t = h.world.structs.chunks[ref >>> 16]!, slot = ref & 65535, ents = h.world.ents;
+  h.say(s, `tp ${t.x[slot]! + 2.3} ${t.z[slot]!}`, 200);
+  expect(h.host.beds.act(h.client(s)!, ref, STRUCT_REST, "")).toBe(RESULT_OK);
+  h.run(170);
+  const wall = id("wall_wood"), barrier = t.x[slot]! + 1.6;
+  h.world.structs.add(wall, barrier, t.y[slot]! + 1.3, t.z[slot]!, 16384, ents.team[e]!, 1000);
+  h.run(1500);
+  expect(h.host.emotes.playingOf(e)).toBe(0);
+  expect(ents.x[e]!).toBeGreaterThan(barrier);
+  expect(ents.mflags[e]! & MF_ROOTED).toBe(0);
   h.host.shutdown();
 });
