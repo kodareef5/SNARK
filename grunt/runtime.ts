@@ -613,7 +613,8 @@ export class Runtime {
   private watchTrapped(): void {
     const b = this.belief;
     if (!b.self || Math.hypot(b.pos[0] - this.anchor.pos[0], b.pos[2] - this.anchor.pos[2]) > 8 || b.self.mount) return void (this.anchor = { pos: b.pos, since: b.now });
-    const moving = ["walk_to", "travel", "forage", "explore", "harvest", "drink"].includes(this.current?.skill ?? "");
+    // Harvesting near home stays in place by right, so only skills that mean to go somewhere count.
+    const moving = ["walk_to", "travel", "forage", "explore", "drink"].includes(this.current?.skill ?? "");
     if (!moving) return void (this.anchor.since = Math.max(this.anchor.since, b.now - 60_000));
     const minutes = Math.floor((b.now - this.anchor.since) / 60_000);
     if (minutes >= 4) this.once("trapped", 600_000, { kind: "trapped", text: `I have tried to walk for ${minutes} minutes and moved less than 8 m. I may be trapped (a pit, a gap between pieces, a closed hut). If a goal elsewhere or a walk does not free me, game_do respawn: I die here, my bag stays in a cache here, and I wake at a bed or a spawn.`, data: { minutes } });

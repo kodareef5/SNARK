@@ -270,9 +270,11 @@ function make(r: Craftable, lack: number, v: View): Next {
   const per = Object.values(r.needs).reduce((n, k) => n + k, 0);
   const batch = Math.max(1, Math.min(lack, Math.floor(BATCH_UNITS / Math.max(1, per))));
   const inputs = Object.fromEntries(Object.entries(r.needs).map(([i, n]) => [i, n * batch]));
-  // A batch whose inputs are already in the bag is crafted now; otherwise fetch one batch.
+  // Crafted now when at least half a batch is ready. Otherwise, if the boxes hold the rest, fetch the batch first, so
+  // each trip pays for several.
   const ready = Math.min(lack, r.can);
-  if (ready < 1 && lacks(v, inputs).length) return { kind: "need", wants: [{ kind: "have", items: inputs }] };
+  const inStores = Object.entries(inputs).every(([i, n]) => b.count(i) + v.mem.stock(i) >= n);
+  if ((ready < 1 || (ready < Math.ceil(Math.min(lack, batch) / 2) && inStores)) && lacks(v, inputs).length) return { kind: "need", wants: [{ kind: "have", items: inputs }] };
   if (station && far(b, station.x, station.z) > 5) return step(go(v, station.x, station.z, `go to the ${station.what} to make ${r.item}`, station));
   if (r.can < 1) return stuck(`the game refuses to craft ${r.item}`);
   const had = b.count(r.item);
