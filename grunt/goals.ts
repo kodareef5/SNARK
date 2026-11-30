@@ -202,11 +202,13 @@ function obtain(item: string, target: number, fresh: boolean, v: View): Next {
     else offer("source", `Walk to a place known to give ${real}, ${m(Number(s.args.x), Number(s.args.z))} m away, and harvest there.`, land, { metres: m(Number(s.args.x), Number(s.args.z)) });
   } else offer("land", `Get the tools to harvest ${real} first.`, land);
   if (GAME.includes(real)) {
-    const prey = b.find((t) => t.kind === "creature" && !!t.tags?.includes("prey") && !t.tags.includes("flyer") && b.age(t.seen) < 10_000 && b.distance(t.pos) <= 90)[0]
+    const prey = preyNear(b)
       ?? b.find((t) => !!t.tags?.includes("carcass") && b.age(t.seen) < 3000 && b.distance(t.pos) <= 40)[0];
     // The hunt skeletons the body with a hatchet or a pick; without one it gets nothing.
     const tooled = [...ROLES.hatchet, ...ROLES.pick].some((t) => b.count(t) > 0);
     if (prey && tooled) offer("hunt", `Hunt the ${prey.type} ${m(prey.pos[0], prey.pos[2])} m away.`, step({ skill: "hunt", args: { target: prey.id }, lane: "body", sig: `hunt:${prey.id}`, why: `hunt the ${prey.type} for ${real}`, left: (w) => Math.max(0, target - count(w.b, item)), risky: true }), { metres: m(prey.pos[0], prey.pos[2]), risky: true });
+    // Prey in sight and no tool: make a hatchet first, then hunt.
+    else if (prey) offer("hunt", `Make a hatchet, then hunt the ${prey.type} ${m(prey.pos[0], prey.pos[2])} m away.`, { kind: "need", wants: [{ kind: "have", items: { [named(b, "hatchet")]: 1 } }] }, { metres: m(prey.pos[0], prey.pos[2]), ready: false, risky: true });
   }
   if (ways.length > 1 && v.choose) {
     const danger = b.find((t) => t.disposition === "hostile" && b.distance(t.pos) < 30 && b.age(t.seen) < 5000).length > 0;
@@ -376,8 +378,15 @@ const have: Kind<Of<"have">> = {
   },
 };
 
+/** Prey seen in the last 30 s within 150 m, nearest first. Flyers are left out: the hunt cannot reach them. */
+function preyNear(b: Belief): Remembered | undefined {
+  return b.find((t) => t.kind === "creature" && !!t.tags?.includes("prey") && !t.tags.includes("flyer") && b.age(t.seen) < 30_000 && b.distance(t.pos) <= 150)
+    .sort((p, q) => b.distance(p.pos) - b.distance(q.pos))[0];
+}
+
 const know: Kind<Of<"know">> = {
-  met: (w, v) => (w.of === "water" ? v.mem.all("water").length > 0 : goodSources(v, w.of).length > 0),
+  // Hide or meat: prey in sight recently is a place it comes from.
+  met: (w, v) => (w.of === "water" ? v.mem.all("water").length > 0 : goodSources(v, w.of).length > 0 || (GAME.includes(w.of) && !!preyNear(v.b))),
   left: (w, v) => (know.met(w, v) ? 0 : 1),
   next: (w, v) => {
     const b = v.b;
