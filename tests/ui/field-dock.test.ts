@@ -56,6 +56,7 @@ test("The field kit uses the current berry stack only after a command", () => {
   const before = h.host.survival.value(rec,V_FOOD);
   tap(KEY_FIELD_HUB+4);
   expect(dock.page).toBe("kit");
+  expect(app.ui.frame.find(KEY_FIELD_LEAF)?.label).toContain("Needs a filled vessel");
   expect(inv.count[berries]).toBe(5);
   tap(KEY_FIELD_LEAF);
   expect(dock.page).toBe("kit");

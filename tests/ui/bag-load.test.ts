@@ -4,7 +4,7 @@ import { playUi } from "../../client/core/ui/bag-load.ts";
 import * as panels from "../../client/core/ui/bag-panels.ts";
 import { KEY_CHAR_TITLE, TAB_MAKE, TAB_STATS } from "../../client/core/ui/character.ts";
 import { KEY_FIELD_HUB, KEY_FIELD_LEAF } from "../../client/core/ui/field-dock.ts";
-import { KEY_INV_TITLE, KEY_OPEN_SLOT, KEY_OPEN_TITLE } from "../../client/core/ui/inventory.ts";
+import { KEY_INV_TITLE, KEY_OPEN_TITLE } from "../../client/core/ui/inventory.ts";
 import * as touch from "../../client/core/ui/touch.ts";
 import { Harness } from "../fixtures/net.ts";
 import { corePack } from "../fixtures/pack.ts";
@@ -109,7 +109,7 @@ test("a container closes while the inventory loads, and a failed load can retry"
     await Promise.resolve();
     run();
     expect(app.ui.opened("inventory")).toBe(true);
-    expect(app.ui.frame.find(KEY_INV_TITLE)!.text).toContain("Inventory");
+    expect(app.ui.frame.find(KEY_INV_TITLE)!.text).toBe("Survivor pack");
     expect(app.session.open).toBeNull();
   } finally {
     h.host.shutdown();
@@ -142,9 +142,11 @@ test("the loaded panel keeps the container and respects a later bag request", as
     settle();
     await Promise.resolve();
     run();
-    expect(app.ui.frame.find(KEY_OPEN_TITLE)?.text).toBe("old cache");
-    expect(app.ui.frame.find(KEY_OPEN_SLOT)?.label).toBe("stone");
-    expect(app.ui.frame.find(KEY_INV_TITLE)?.text).toStartWith("Your inventory");
+    expect(app.ui.frame.panelPage?.id).toBe("corpse");
+    const nodes = app.ui.frame.nodes.slice(0,app.ui.frame.count);
+    expect(nodes.some(n=>n.text.toLowerCase()==="old cache")).toBe(true);
+    expect(nodes.some(n=>n.interactive && n.label.toLowerCase().includes("stone"))).toBe(true);
+    expect(nodes.some(n=>n.interactive && n.text.toLowerCase().includes("bag"))).toBe(true);
 
     app.key("Escape", true);
     app.key("Escape", false);
@@ -153,7 +155,7 @@ test("the loaded panel keeps the container and respects a later bag request", as
     expect(app.ui.frame.find(KEY_OPEN_TITLE)).toBeNull();
     run(300);
     expect(app.session.open).toBeNull();
-    expect(app.ui.frame.find(KEY_INV_TITLE)?.text).toStartWith("Inventory");
+    expect(app.ui.frame.find(KEY_INV_TITLE)?.text).toBe("Survivor pack");
   } finally {
     h.host.shutdown();
   }

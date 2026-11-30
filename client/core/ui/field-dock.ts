@@ -9,12 +9,13 @@ import type { Registry } from "../../../shared/content/registry.ts";
 import { CMD_SELECT, CMD_USE } from "../../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS, type Inventory } from "../../../shared/sim/items.ts";
 import { hotbarCell, hotbarLeft, hotbarTop } from "../hud/layout.ts";
+import { fieldHint, fieldTray } from "./field-tray.ts";
 import { line, tile } from "./dock-visual.ts";
 import type { EmoteMenu } from "./emotes.ts";
 import { K_BUTTON, type UiFrame } from "./nodes.ts";
 import type { DockEntry, Screen, ScreenCtx } from "./screen.ts";
 import type { RimHost, TouchRims } from "./touch-dock.ts";
-import { S_HUD_CAPTION, S_HUD_HIT, S_HUD_KEY, S_LABEL } from "./style.ts";
+import { S_HUD_HIT, S_HUD_KEY, S_LABEL } from "./style.ts";
 
 /** The dock's keys: hubs, then a page's leaves, then the slots, then the rims, each with parts at +100 to +400. */
 export const KEY_DOCK = 48000;
@@ -59,7 +60,7 @@ const gestureMenu = (c: ScreenCtx) => c.screens.find((s) => s.name === "emotes")
 
 /** The pages that are the dock's own: the families of action and what each holds. */
 const OWN: Record<Exclude<DockPage, "emblem">, readonly Leaf[]> = {
-  actions: [page("whistles", "Whistles", "whistles"), page("kit", "Field kit", "kit"), page("gestures", "Gestures", "gestures")],
+  actions: [page("whistles", "Whistles", "whistles"), page("kit", "Field kit", "kit"), page("gestures", "Gestures", "gestures"), page("moves", "Moves", "glyph-" + I_JUMP)],
   moves: [
     // Jump is held: a swimmer rises and a glider climbs for as long as the thumb stays. The rest are a press each.
     move("jump", "Jump", I_JUMP, "Space", true), move("crouch", "Crouch", I_CROUCH, "KeyC"), move("prone", "Lie prone", I_PRONE, "KeyX"),
@@ -120,6 +121,7 @@ export class FieldDock implements Screen {
     families: () => FAN,
     leavesOf: (family) => OWN[FAN[family]!.page as Exclude<DockPage, "emblem">],
     available: (leaf) => this.available(leaf, this.at!),
+    detail: (leaf) => fieldHint(leaf.id, this.available(leaf, this.at!)),
     // The rims have shut by now, and the page with them: a key the choice presses is the game's, not the dock's.
     run: (leaf) => { this.page = null; this.run(leaf, this.at!); },
     hold: (code, down) => { this.page = null; this.at!.holdKey(code, down); },
@@ -347,37 +349,28 @@ export class FieldDock implements Screen {
     const cell = hotbarCell(f, HOTBAR_SLOTS);
     const cy = bottom - (narrow ? cell + size / 2 + 6 : size / 2);
     for (let i = 0; i < 3; i++) {
-      this.tile(f, KEY_FIELD_HUB + i, this.find(LEFT_HUBS[i]!, c), left + i * size, cy - size / 2, size, size, false, false, c);
-      this.tile(f, KEY_FIELD_HUB + 3 + i, this.find(RIGHT_HUBS[i]!, c), right + i * size, cy - size / 2, size, size, false, false, c);
+      this.tile(f, KEY_FIELD_HUB + i, this.find(LEFT_HUBS[i]!, c), left + i * size, cy - size / 2, size, c);
+      this.tile(f, KEY_FIELD_HUB + 3 + i, this.find(RIGHT_HUBS[i]!, c), right + i * size, cy - size / 2, size, c);
     }
     if (!this.page) return;
-    const entries = this.list(c), count = entries.length, onLeft = this.page === "emblem";
-    // The tray stands over the hotbar's top edge, never on a slot: from its hub outward, kept on the canvas.
-    const w = Math.min(76, (f.width - f.left - f.right - 12) / count), h = 70;
-    const x0 = Math.max(f.left + 4, Math.min(f.width - f.right - count * w - 4, onLeft ? left : right + size * 3 - count * w));
-    const y = Math.min(cy - size / 2, bottom - cell) - h - 8;
-    for (let i = 0; i < count; i++) this.tile(f, KEY_FIELD_LEAF + i, entries[i], x0 + i * w, y, w, h, i === this.focus, true, c);
+    fieldTray(f, this.page, this.list(c), this.focus, KEY_FIELD_LEAF, KEY_RIM, this.page === "emblem" ? left : right + size * 3,
+      Math.min(cy - size / 2, bottom - cell) - 8, (l) => this.available(l, c));
   }
 
-  private tile(f: UiFrame, key: number, l: Leaf | undefined, x: number, y: number, w: number, h: number, active: boolean, leaf: boolean, c: ScreenCtx): void {
-    if (!l) return;
-    const enabled = this.available(l, c);
-    const caption = leaf, under = caption ? 15 : 0, th = h - under;
-    if (!tile(f, key + 100, x + 2, y + 2, w - 4, th - 4, active)) {
-      line(f, key + 100, x + 1, y + 1, w - 2, th - 2, active ? 0x24526d : 0x0b2438, active ? .84 : .61);
-      line(f, key + 200, x + 1, y + th - 2, w - 2, active ? 2 : 1, active ? 0xa3e5ff : 0x86acc2, active ? 1 : .65);
+  private tile(f: UiFrame, key: number, leaf: Leaf | undefined, x: number, y: number, size: number, c: ScreenCtx): void {
+    if (!leaf) return;
+    const enabled = this.available(leaf, c);
+    if (!tile(f, key + 100, x + 2, y + 2, size - 4, size - 4, false)) {
+      line(f, key + 100, x + 1, y + 1, size - 2, size - 2, 0x0b2438, .61);
+      line(f, key + 200, x + 1, y + size - 2, size - 2, 1, 0x86acc2, .65);
     }
-    const side = Math.min(w, th);
-    const icon = side - 8;
-    const pic = f.picture(key + 300, x + (w - icon) / 2, y + (th - icon) / 2, icon, icon, S_LABEL, "ui:glass-" + l.art);
+    const pic = f.picture(key + 300, x + 4, y + 4, size - 8, size - 8, S_LABEL, "ui:glass-" + leaf.art);
     if (pic) pic.alpha = enabled ? 1 : .39;
-    if (caption || !pic) {
-      // A caption stays on the canvas, as a leaf near a wheel's edge would carry it off.
-      const cx = Math.max(f.left + 2, Math.min(f.width - f.right - w - 18, x - 8));
-      const n = f.text(key + 400, cx, y + h - 14, w + 16, under ? S_HUD_CAPTION : S_HUD_KEY, l.label);
-      n.alpha = enabled ? .95 : .6;
+    else {
+      const cx = Math.max(f.left + 2, Math.min(f.width - f.right - size - 18, x - 8));
+      f.text(key + 400, cx, y + size - 14, size + 16, S_HUD_KEY, leaf.label).alpha = enabled ? .95 : .6;
     }
-    const hit = f.add(key, K_BUTTON, x, y, w, h, S_HUD_HIT);
-    hit.interactive = true; hit.label = l.label + (enabled ? "" : " (unavailable)");
+    const hit = f.add(key, K_BUTTON, x, y, size, size, S_HUD_HIT);
+    hit.interactive = true; hit.label = leaf.label + (enabled ? "" : " (unavailable)");
   }
 }

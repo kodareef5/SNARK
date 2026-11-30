@@ -1,5 +1,5 @@
 import { ARMOR, BAG, CARRIED, CLOTHES, DETAILS, EMPTY, EQUIP_FROM, InventoryPages, LEAVE, SOURCE, STORE_END, STORED, TRANSFER, storedSlot } from "./inventory-pages.ts";
-import { PACK_BAG, PACK_BELT, PACK_CLOSE, PACK_EQUIP, PACK_KEYS, PACK_SEARCH, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
+import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_CLOSE, PACK_EQUIP, PACK_KEYS, PACK_SEARCH, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
 // Every action is a command, and the grids show what the server last said, so nothing here can get out of step with it.
 // A click picks a stack up or puts it down, a middle click picks up half, and a right click eats, uses or puts on.
 
@@ -220,9 +220,17 @@ export class InventoryScreen implements Screen {
         this.pack.editing = key === PACK_SEARCH;
         if (key === PACK_CLOSE) { this.shut(c.session); return true; }
         if (key === PACK_BAG || key === PACK_BELT || key === PACK_EQUIP) {
+          this.pack.arranging = false;
           this.pack.tab = key;
           this.pack.filter = "";
           this.held = -1;
+          return true;
+        }
+        if (key === PACK_ARRANGE && this.pack.valid(c.session)) {
+          this.pack.arranging = !this.pack.arranging;
+          this.pack.filter = "";
+          this.held = this.pack.arranging ? this.pack.selected : -1;
+          this.heldBox = BOX_SELF;
           return true;
         }
         if (key === PACK_SEARCH) { c.focusTo(key); return true; }
@@ -237,6 +245,12 @@ export class InventoryScreen implements Screen {
         }
         if (key >= KEY_INV_SLOT && key < KEY_OPEN_SLOT && (key-KEY_INV_SLOT)%3 === 0) {
           const slot = (key-KEY_INV_SLOT)/3;
+          if (this.pack.arranging) {
+            if (this.pack.valid(c.session) && this.held>=0) this.press(0,key,0,c.session);
+            this.pack.arranging=false;
+            this.held=-1;
+            return true;
+          }
           this.pack.pick(slot, c.session); this.lastItem = slot; this.held = -1;
           return true;
         }

@@ -6,6 +6,10 @@ import { KEY_TOUCH_BUTTON, T_USE } from "../../client/core/touch.ts";
 import * as touch from "../../client/core/ui/touch.ts";
 import { KEY_INV_INFO, KEY_OPEN_TAKE_ALL, KEY_OPEN_TITLE, itemLabel } from "../../client/core/ui/inventory.ts";
 import { KEY_WRECK_CLOSE, KEY_WRECK_STACK } from "../../client/core/ui/wreck-card.ts";
+import { KEY_HOTBAR } from "../../client/core/hud/hotbar.ts";
+import { K_PANEL, UiFrame } from "../../client/core/ui/nodes.ts";
+import { panelClearance } from "../../client/core/ui/panel-page.ts";
+import { S_LABEL } from "../../client/core/ui/style.ts";
 import { KEY_PROMPT } from "../../client/core/hud/prompt.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -177,4 +181,15 @@ test("a searched wreck keeps its named card while stacks transfer or the bag fil
   expect(frame.panelPage?.id).toBe("wreck");
   view.app.pointer(0, KEY_WRECK_CLOSE, 0, 0, 0);
   expect(until(h, () => !ada.open && !frame.panelPage, 2)).toBe(true);
+});
+
+test("a scrolled card clears the actual touch belt artwork by twelve CSS pixels", () => {
+  const f = new UiFrame();
+  f.begin(390 / 844);
+  f.unit = .9;
+  const artY = f.height - 18 / f.unit;
+  f.add(KEY_HOTBAR + 1, K_PANEL, 0, artY, 21, 21, S_LABEL);
+  f.add(KEY_HOTBAR + 4, K_PANEL, 24, artY + 2, 19, 19, S_LABEL);
+  const bottom = f.height - panelClearance(f, true);
+  expect((artY - bottom) * f.unit).toBeCloseTo(12, 6);
 });

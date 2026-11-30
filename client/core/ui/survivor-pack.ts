@@ -12,19 +12,21 @@ import { S_INPUT, S_LABEL, S_SLOT, S_SWATCH, S_TITLE } from "./style.ts";
 export const PACK_KEYS = 10000000;
 export const PACK_BAG = PACK_KEYS, PACK_BELT = PACK_KEYS+1, PACK_EQUIP = PACK_KEYS+2;
 export const PACK_SEARCH = PACK_KEYS+3, PACK_TRANSFER = PACK_KEYS+4, PACK_CLOSE = PACK_KEYS+5;
+export const PACK_ARRANGE = PACK_KEYS+16;
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export class SurvivorPack {
   tab = PACK_BAG;
   filter = "";
   editing = false;
+  arranging = false;
   selected = -1;
   private identity = 0;
 
   reset(): void {
     this.tab = PACK_BAG;
     this.filter = "";
-    this.editing = false;
+    this.editing = this.arranging = false;
     this.selected = -1;
     this.identity = 0;
   }
@@ -65,7 +67,7 @@ export class SurvivorPack {
     const term = this.filter.toLowerCase().trim();
     for (let i = Math.max(0,from); i < end; i++) {
       const item = inv.item[i]!;
-      if (item && (!term || itemLabel(reg,item).toLowerCase().includes(term))) slots.push(i);
+      if (this.arranging || (item && (!term || itemLabel(reg,item).toLowerCase().includes(term)))) slots.push(i);
     }
     if (!slots.includes(this.selected) || !this.valid(s)) this.pick(slots[0] ?? -1,s);
     const item = this.identity;
@@ -79,7 +81,7 @@ export class SurvivorPack {
     const bottom = gy+contentH+pad;
     panelField(f,PACK_KEYS+6,x,y,w,header,true);
     panelField(f,PACK_KEYS+7,x,y+header,w,bottom-y-header);
-    panelWords(f,PACK_KEYS+8,x+pad,y+3*u,w*.54,"PERSONAL INVENTORY","muted");
+    panelWords(f,PACK_KEYS+8,x+pad,y+3*u,w*.54,this.arranging ? "CHOOSE A DESTINATION SLOT" : "PERSONAL INVENTORY","muted");
     panelWords(f,KEY_INV_TITLE,x+pad,y+27*u,w*.57-pad,"Survivor pack","title");
     const load = s.carryWeight;
     const weight = load ? load[0].toFixed(1)+" / "+load[1]+" kg" : inv.weight(reg).toFixed(1)+" kg";
@@ -97,12 +99,17 @@ export class SurvivorPack {
     const search = f.add(PACK_SEARCH,K_INPUT,searchX,tabY,x+w-pad-searchX,44*u,S_INPUT);
     search.panelClass="panel-search"; search.label="Find an item"; search.text=this.filter; search.interactive=true;
     slots.forEach((slot,i)=>{
-      const id=inv.item[slot]!, name=titleCase(itemLabel(reg,id)), row=Math.floor(i/cols);
+      const id=inv.item[slot]!, name=id ? titleCase(itemLabel(reg,id)) : "Empty slot", row=Math.floor(i/cols);
       const cx=x+pad+(i%cols)*(cellW+gap), cy=gy+row*(cellH+gap)+(compact && row>selectedRow ? inspectorH+gap : 0);
       const key=KEY_INV_SLOT+slot*3;
       const tile=f.add(key,K_BUTTON,cx,cy,cellW,cellH,S_SLOT);
       tile.panelClass=slot===this.selected ? "panel-slot panel-selected" : "panel-slot";
       tile.label=name+" ×"+inv.count[slot];tile.interactive=true;
+      if (!id) {
+        tile.label = "Move to slot "+(slot+1);
+        tile.text = "Slot "+(slot+1);
+        return;
+      }
       const size=Math.min(cellW-16*u,cellH-28*u);
       const px = cx+(cellW-size)/2, py=cy+5*u;
       if (!f.picture(key+1,px,py,size,size,S_LABEL,"ui:inspect/"+reg.ids[id]) && !f.picture(key+1,px,py,size,size,S_LABEL,reg.ids[id]!)) {
@@ -126,9 +133,10 @@ export class SurvivorPack {
       const qty=inv.count[this.selected]!, uses=reg.uses[item]!, kg=(reg.weight[item]!*qty).toFixed(1)+" kg";
       const info=uses ? kg+"  ·  "+inv.dur[this.selected]+" / "+Math.round(uses*(QUALITY_MUL[inv.quality[this.selected]!]??1)) : kg+"  ·  "+qty+" in stack";
       panelWords(f,KEY_INV_INFO,tx,ty+57*u,colW-(tx-colX),info);
-      const ay=ty+82*u, bw=(colW-gap)/2, bh=44*u;
-      panelButton(f,PACK_TRANSFER,colX,ay,bw,bh,belt?"To bag":"To hotbar", belt?inv.free()>=0:inv.hotbar>=0 && inv.item.subarray(inv.hotbar,inv.hotbar+HOTBAR_SLOTS).includes(0));
+      const ay=ty+82*u, bw=(colW-2*gap)/3, bh=44*u;
+      panelButton(f,PACK_TRANSFER,colX,ay,bw,bh,belt?"To bag":"Hotbar", belt?inv.free()>=0:inv.hotbar>=0 && inv.item.subarray(inv.hotbar,inv.hotbar+HOTBAR_SLOTS).includes(0));
       panelButton(f,CARD,colX+bw+gap,ay,bw,bh,"Inspect");
+      panelButton(f,PACK_ARRANGE,colX+2*(bw+gap),ay,bw,bh,this.arranging?"Cancel":"Move",true,this.arranging);
       const actionW=(colW-gap*2)/3;
       panelButton(f,KEY_INV_USE,colX,ay+bh+gap,actionW,bh,"Use");
       panelButton(f,KEY_INV_HALF,colX+actionW+gap,ay+bh+gap,actionW,bh,"Split",qty>1 && inv.free()>=0);

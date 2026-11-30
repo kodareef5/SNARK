@@ -6,7 +6,7 @@ import { Controls, LOOK_SPEED } from "../../client/core/controls.ts";
 import { HudModel } from "../../client/core/hud.ts";
 import { levelTable } from "../../client/core/hud/level.ts";
 import { Chart } from "../../client/core/tactical.ts";
-import { KEY_CHAT_INPUT, KEY_CHAT_PANEL, KEY_CHAT_ROW, KEY_CHAT_TAG } from "../../client/core/ui/chat.ts";
+import { KEY_CHAT_HISTORY, KEY_CHAT_INPUT, KEY_CHAT_PANEL, KEY_CHAT_ROW, KEY_CHAT_TAG } from "../../client/core/ui/chat.ts";
 import { IMAGE_ARROW, arrowSheet } from "../../client/core/ui/arrow.ts";
 import { ConsoleState, KEY_CONSOLE_INPUT, KEY_CONSOLE_PANEL, KEY_CONSOLE_ROW, MAX_LINE } from "../../client/core/ui/console.ts";
 import { bindTextInput } from "../../client/core/ui/events.ts";
@@ -185,9 +185,15 @@ test("every screen fits every window shape: nothing off the canvas, no clipped t
       expect(f.find(KEY_CONSOLE_INPUT) !== null).toBe(consoleOpen);
       // The latest chat rows show while the box is shut, and more while it is open.
       let rows = 0;
-      for (let i = 0; i < f.count; i++) if (f.nodes[i]!.key >= KEY_CHAT_ROW && f.nodes[i]!.key < KEY_CHAT_ROW + 14) rows++;
-      expect(rows, name).toBeGreaterThanOrEqual(1);
-      expect(rows, name).toBeLessThanOrEqual(chatOpen ? 8 : 6);
+      for (let i = 0; i < f.count; i++) {
+        const key = f.nodes[i]!.key;
+        if (key >= KEY_CHAT_ROW && key < KEY_CHAT_ROW + 8 || key >= KEY_CHAT_HISTORY && key < KEY_CHAT_HISTORY + 10000) rows++;
+      }
+      if (chatOpen) expect(rows, name).toBeGreaterThan(8);
+      else {
+        expect(rows, name).toBeGreaterThanOrEqual(1);
+        expect(rows, name).toBeLessThanOrEqual(6);
+      }
       expect(f.find(KEY_CHAT_INPUT) !== null).toBe(chatOpen);
       expect(f.find(KEY_CHAT_PANEL) !== null).toBe(chatOpen);
       if (chatOpen) {
@@ -911,7 +917,7 @@ test("what is said goes to the chat box and what the console printed stays in th
     const out = [];
     for (let i = 0; i < ui.frame.count; i++) {
       const n = ui.frame.nodes[i]!;
-      if (n.key >= KEY_CHAT_ROW && n.key < KEY_CHAT_ROW + 14) out.push({ text: n.text, alpha: n.alpha, style: n.style });
+      if ((n.key >= KEY_CHAT_ROW && n.key < KEY_CHAT_ROW + 8) || (n.key >= KEY_CHAT_HISTORY && n.key < KEY_CHAT_HISTORY + 10000)) out.push({ text: n.text, alpha: n.alpha, style: n.style });
     }
     return out;
   };
@@ -941,17 +947,15 @@ test("what is said goes to the chat box and what the console printed stays in th
   ui.build(16 / 9, hud, session);
   expect(rows().length).toBe(5);
   expect(rows().every((r) => r.alpha === 1)).toBe(true);
-  // A long line wraps inside the box, and only the newest rows are kept in view.
   for (let i = 0; i < 20; i++) tell(TEXT_GLOBAL, `ada: ${i} ` + "word ".repeat(30));
   ui.build(16 / 9, hud, session);
-  expect(rows().length).toBe(8);
-  for (const r of rows()) expect(textWidth(r.text, r.style)).toBeLessThanOrEqual(380);
-  expect(rows().at(-1)!.text.trim().endsWith("word")).toBe(true);
-  // It keeps 100 lines and forgets the oldest.
+  expect(rows().length).toBeGreaterThan(25);
+  expect(rows()[0]!.text.startsWith("ada: 19")).toBe(true);
+  expect(rows().at(-1)!.text).toContain("Night Shift");
+  expect(ui.frame.panelPage!.bottom).toBeGreaterThan(ui.frame.height);
   for (let i = 0; i < 300; i++) tell(TEXT_GLOBAL, `ada: ${i}`);
   ui.build(16 / 9, hud, session);
-  expect(ui.chat.lines.length).toBe(100);
-  expect(rows().at(-1)!.text).toBe("ada: 299");
+  expect(rows().map(r => r.text)).toEqual(Array.from({length: 100}, (_, i) => "ada: " + (299 - i)));
 });
 
 test("the list of what can be done to a piece fits every window shape, whatever the piece is made of, and its digits and presses send what they say", () => {

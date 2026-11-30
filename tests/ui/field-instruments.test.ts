@@ -1,3 +1,5 @@
+import type { ClientSession } from "../../client/core/session.ts";
+import { buildPins, PinChoice } from "../../client/core/ui/pins-panel.ts";
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
 import { HudModel } from "../../client/core/hud.ts";
@@ -193,6 +195,7 @@ test("A phone's instruments leave the notch and the corner chart clear", () => {
 test("One touch opens live vitals and level progress and one closes the sheet", () => {
   const d = direct(390, 844, [0, 0, 0, 0], { finger: true });
   d.hud.vitals[0]!.fraction = .15;
+  d.hud.buffs.push({label: "Cold", tint: 0xaccfea, seconds: 12});
   Object.assign(d.hud.levelBar, { shown: true, level: 3, xp: 1525, points: 1 });
   const f = d.build();
   const tap = (key: number) => {
@@ -206,6 +209,8 @@ test("One touch opens live vitals and level progress and one closes the sheet", 
   const words = () => f.nodes.slice(0, f.count).map(n => n.text);
   expect(words()).toContain("Health");
   expect(words()).toContain("15%");
+  expect(words()).toContain("Cold · 12s");
+  expect(f.panelPage?.nonmodal).toBe(true);
   expect(words()).toContain("Low");
   expect(words()).toContain("Level 3 · 1,525 XP · 1 point to spend");
   d.hud.vitals[0]!.fraction = .64;
@@ -221,5 +226,19 @@ test("One touch opens live vitals and level progress and one closes the sheet", 
   d.ui.inputDevice = 0;
   d.build();
   expect(f.find(KEY_STATUS_CLOSE)).toBeNull();
-  expect(f.find(KEY_STATUS_STRIP)).toBeNull();
+  expect(f.find(KEY_STATUS_STRIP)?.label).toBe("Inspect vitals");
+});
+
+
+test("The pin register keeps every saved destination in one scrollable card", () => {
+  const frame = new UiFrame(), choice = new PinChoice();
+  frame.begin(16 / 9);
+  const pins = Array.from({length: 30}, (_, i) => ({ id: i + 1, kind: 0, mine: true, shared: true, author: "Reef", label: "Pier " + i, at: 10 }));
+  const session = { pins, serverTick: 12, tribe: {rank: 0} } as unknown as ClientSession;
+  const height = buildPins(frame, session, choice, 10, 15, 350, "");
+  expect(height).toBeGreaterThan(frame.height);
+  expect(choice.rows).toEqual(pins.map(p => p.id).reverse());
+  const words = frame.nodes.slice(0, frame.count).map(n => n.text);
+  expect(words.some(line => line.includes("Pier 29"))).toBe(true);
+  expect(words.some(line => line.includes("Pier 0"))).toBe(true);
 });

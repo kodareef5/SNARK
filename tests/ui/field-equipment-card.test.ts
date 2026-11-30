@@ -4,8 +4,8 @@ import { CARD, EquipmentCard } from "../../client/core/ui/equipment-card.ts";
 import { KEY_INV_SLOT } from "../../client/core/ui/inventory.ts";
 import { FIELD_EQUIPMENT, FIELD_ICONS, FIELD_TOUCH, installFieldIcons } from "../../client/core/ui/field-icons.ts";
 import { K_IMAGE, UiFrame } from "../../client/core/ui/nodes.ts";
-import { CMD_MOVE, RESULT_DENIED, RESULT_OK } from "../../shared/net/protocol.ts";
-import { GEAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
+import { CMD_CRAFT_BLUEPRINT, CMD_MOVE, RESULT_DENIED, RESULT_OK } from "../../shared/net/protocol.ts";
+import { FLAG_BLUEPRINT, GEAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
 import { Harness } from "../fixtures/net.ts";
 import { corePack } from "../fixtures/pack.ts";
 
@@ -82,4 +82,34 @@ test("A canceled swipe or rejected assignment keeps the held item", () => {
   touch(0, CARD + 20, 0);
   expect(sent).toEqual([CMD_MOVE]);
   expect(card.depth).toBe(0);
+});
+
+test("the blueprint card reads its cost and keeps the slot sent for crafting", () => {
+  const h = new Harness();
+  const session = h.join("patterns");
+  const inv = session.inventory = new Inventory(25 + GEAR_SLOTS, 25);
+  const item = h.reg.index.get("core:pick")!, slot = 4;
+  const costs = h.reg.recipeOf[item]!;
+  const card = new EquipmentCard(), f = new UiFrame();
+  inv.set(slot,item,1,0,0,0,FLAG_BLUEPRINT);
+  card.input(0,CARD,0,0,slot,session);
+  const draw = () => {
+    f.begin(16/9);
+    card.draw(f,inv,h.reg,false);
+  };
+  draw();
+  expect(f.panelPage?.id).toBe("blueprint");
+  const craft = CARD + 12;
+  expect(f.find(craft)?.interactive).toBe(false);
+  for(let i=0;i<costs.length;i+=2) inv.set(10+i,costs[i]!,costs[i+1]!,0,0,0);
+  draw();
+  expect(f.find(craft)?.interactive).toBe(true);
+  const ops:number[]=[];
+  session.command = op => {ops.push(op);return ops.length;};
+  card.input(0,craft,0,0,slot,session);
+  expect(ops).toEqual([CMD_CRAFT_BLUEPRINT]);
+  inv.set(slot,0,0,0,0,0);
+  card.input(0,craft,0,0,slot,session);
+  expect(card.depth).toBe(0);
+  expect(ops).toHaveLength(1);
 });

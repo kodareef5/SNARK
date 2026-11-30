@@ -4,14 +4,15 @@ import { pinAt } from "../pins.ts";
 import { MAX_MARKERS, type HudModel } from "../hud.ts";
 import type { ClientSession } from "../session.ts";
 import { ZOOMS, wholeMap } from "../tactical.ts";
+import { finishPanel, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { chartEdge } from "./field-finish.ts";
 import { glyph } from "./dock-visual.ts";
-import { KEY_PIN_LABEL, PIN_BAND, PIN_PANEL_W, PinChoice, buildPins, pressPins } from "./pins-panel.ts";
+import { KEY_PIN_LABEL, PIN_BAND, PIN_LIST_BAND, PinChoice, buildPins, pressPins } from "./pins-panel.ts";
 import { IMAGE_ARROW, arrowSheet, placeArrow } from "./arrow.ts";
 import { IMAGE_MAP, KEY_MINIMAP, KEY_MINIMAP_TOGGLE, MARKER_STYLE, MARKER_TINT } from "./hud.ts";
 import { K_BUTTON, K_HOLD, K_IMAGE, K_PANEL, fitText, lineHeight, textWidth, type UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { S_BUTTON, S_FRAME, S_HUD_HIT, S_HUD_KEY, S_ICE, S_KEY_SMALL, S_LABEL, S_MARK_DEATH, S_PANEL, S_TITLE } from "./style.ts";
+import { S_BUTTON, S_FRAME, S_HUD_HIT, S_HUD_KEY, S_ICE, S_KEY_SMALL, S_LABEL, S_MARK_DEATH } from "./style.ts";
 
 export const KEY_MAP_PANEL = 950;
 export const KEY_MAP_IMAGE = 951;
@@ -56,9 +57,9 @@ export class MapScreen implements Screen {
   private picking = -1;
   pendingU = -1;
   pendingV = -1;
-  /** The next pin's kind, sharing and label, and the list's page. */
+  /** The next pin's kind, sharing and label, plus the commands on the register. */
   readonly pins = new PinChoice();
-  readonly bands = [{ from: KEY_MAP_PANEL, count: KEY_MAP_LINE + 17 - KEY_MAP_PANEL }, { from: KEY_MAP_MARK, count: MAX_MARKERS }, PIN_BAND];
+  readonly bands = [{ from: KEY_MAP_PANEL, count: KEY_MAP_LINE + 19 - KEY_MAP_PANEL }, { from: KEY_MAP_MARK, count: MAX_MARKERS }, PIN_BAND, PIN_LIST_BAND];
   open = false;
 
   /** The pin's label field has the keyboard while a pin is placed. */
@@ -152,7 +153,7 @@ export class MapScreen implements Screen {
   }
 
   build(f: UiFrame, c: ScreenCtx): void {
-    if (c.session && c.hud) buildMap(f, c.session, c.hud, this.cornerOpen ? this : undefined);
+    if (c.session && c.hud) buildMap(f, c.session, c.hud, this.cornerOpen ? this : undefined, c.inputDevice === 2);
   }
 
   pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
@@ -161,9 +162,9 @@ export class MapScreen implements Screen {
     if (!this.open && key === KEY_MAP_TOOLS && kind === 0) { this.show(); return true; }
     if (!this.open) return false;
     if (kind === 3) { this.cancelContact(); return true; }
+    if (kind === 0 && key === KEY_MAP_CLOSE) { this.close(); return true; }
     if (this.mode === "atlas") return mapPointer(hud, kind, key, x, y, c.finger, this.grip);
     if (kind === 0) {
-      if (key === KEY_MAP_CLOSE) { this.close(); return true; }
       if (key === KEY_MAP_TOOLS) { this.cancel(); this.mode = this.mode === "peek" ? "tools" : "peek"; return true; }
       if (key === KEY_MAP_ATLAS && this.mode === "tools") { this.cancel(); this.mode = "atlas"; return true; }
       if (key === KEY_MAP_MARK_TOOL && this.mode === "tools") { this.cancel(); this.mode = "mark"; return true; }
@@ -192,27 +193,32 @@ export class MapScreen implements Screen {
 }
 
 /** The map screen: a window on the map at one of its zooms, moved by the arrows or a click and zoomed by Minus and Equal or its buttons. */
-export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corner?: MapScreen): void {
+export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corner?: MapScreen, touch = false): void {
   const world = session.world;
   if (!world) return;
   const hf = world.hf;
   const lh = lineHeight(S_LABEL);
   const deaths = corner ? session.markers : session.markers.filter(m => m.kind === MARKER_DEATH);
   const listH = (deaths.length + 1) * lh + 8;
-  const size = corner ? Math.floor(Math.min(296, (f.width - f.left - f.right) * .49, (f.height - f.top - f.bottom) * .57)) : Math.floor(Math.min(f.width - 48, f.height - 100 - listH));
+  const start = f.count, u = 1 / f.unit;
+  const size = corner ? Math.floor(Math.min(296, (f.width - f.left - f.right) * .49, (f.height - f.top - f.bottom) * .57)) : Math.floor(Math.min(f.width - f.left - f.right - 44 * u, (f.height - f.top - f.bottom) * .72, 650 * u));
   const compact = corner && f.find(KEY_MINIMAP);
   const x = corner ? (compact ? compact.x + compact.w : f.width - f.right - 12) - size : Math.round((f.width - size) / 2);
-  const y = corner ? (compact ? compact.y : f.top + 12) : Math.round((f.height - size - listH - 44) / 2);
-  const top = corner ? y : y + 28;
+  const y = corner ? (compact ? compact.y : f.top + 12) : f.top + Math.max(12 * u, (f.height - size - 140 * u) * .36);
+  const top = corner ? y : y + 66 * u;
   if (corner) {
     f.add(KEY_MAP_PANEL, K_PANEL, x, top, size, size, S_FRAME);
     chartEdge(f, KEY_MAP_LINE + 4, x, top, size);
   } else {
-    f.add(KEY_MAP_PANEL, K_PANEL, x - 12, y - 12, size + 24, size + listH + 60, S_PANEL);
-    f.text(KEY_MAP_TITLE, x, y - 4, size - 60, S_TITLE, `Map  ${latLonText(hud.lat, hud.lon)}`);
+    panelField(f, KEY_MAP_PANEL, x - 8 * u, y, size + 16 * u, top - y, true);
+    panelField(f, KEY_MAP_LINE + 18, x - 8 * u, top, size + 16 * u, size + listH + 15 * u);
+    panelWords(f, KEY_MAP_TITLE, x + 5 * u, y + 3 * u, size - 140 * u, "World atlas", "title");
+    panelWords(f, KEY_MAP_LINE + 17, x + 5 * u, y + 37 * u, size, latLonText(hud.lat, hud.lon), "muted");
+    panelButton(f, KEY_MAP_CLOSE, x + size - 42 * u, y + 8 * u, 42 * u, 44 * u, "×").label = "Close atlas";
   }
   const picture = f.add(KEY_MAP_IMAGE, K_IMAGE, x, top, size, size, S_FRAME);
   picture.image = IMAGE_MAP;
+  picture.panelClass = "panel-map-surface";
   const chart = hud.chart;
   const view = chart ? chart.full.view : wholeMap(hf);
   let line = "";
@@ -230,11 +236,11 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
     hud.mapBox.size = size;
     picture.interactive = !corner;
     if (!corner) for (let i = 0; i < 2; i++) {
-      const b = f.add(KEY_MAP_ZOOM + i, K_BUTTON, x + size - 54 + i * 28, y - 8, 26, 24, S_BUTTON);
-      b.text = i === 0 ? "-" : "+";
-      b.interactive = true;
+      const b = panelButton(f, KEY_MAP_ZOOM + i, x + size - (136 - i * 46) * u, y + 8 * u, 44 * u, 44 * u, i ? "+" : "−",
+        i ? chart.fullZoom < ZOOMS - 1 : chart.fullZoom > 0);
+      b.label = i ? "Zoom in" : "Zoom out";
     }
-    if (!corner) line = `zoom ${chart.fullZoom + 1} of ${ZOOMS}   ${hud.pointedU < 0 ? "arrows, - and =, click" : latLonText(latOf(hf.dims, zOfV(hf, hud.pointedV)), lonOf(hf.dims, xOfU(hf, hud.pointedU)))}`;
+    if (!corner) line = `Zoom ${chart.fullZoom + 1} / ${ZOOMS}   ${hud.pointedU < 0 ? (touch ? "Drag to pan · Pinch to zoom" : "Arrow keys · Drag to pan") : latLonText(latOf(hf.dims, zOfV(hf, hud.pointedV)), lonOf(hf.dims, xOfU(hf, hud.pointedU)))}`;
   }
   /** A mark `half` wide each way at a place on the map, if the window shows it. */
   const pin = (key: number, u: number, v: number, half: number, style: number, tint = -1): void => {
@@ -284,14 +290,21 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
       if (++labels === 2) break;
     }
   }
-  if (!corner) return;
+  if (!corner) {
+    finishPanel(f, "atlas", "World atlas", start, top + size + listH + 15 * u, touch);
+    f.panelPage!.hasClose = true;
+    return;
+  }
   const side = Math.min(36, Math.floor(size / 5));
   const surface = f.add(KEY_MAP_SURFACE, K_HOLD, x, top + side, size, size - 2 * side, S_HUD_HIT);
+  surface.panelClass = "panel-map-surface";
   surface.interactive = true;
   surface.label = corner.mode === "mark" ? "Choose where to pin" : "Corner chart";
   if (corner.pendingU >= 0) pin(KEY_MAP_LINE + 15, corner.pendingU, corner.pendingV, 3, S_ICE, 0xffffff);
-  const title = f.text(KEY_MAP_TITLE, x + 7, top + 4, size - 48, S_HUD_KEY, fitText((/^\d+$/.test(hud.chartName) ? "" : hud.chartName) || "MAP", size - 48, S_HUD_KEY));
-  title.alpha = .94;
+  const backing = f.add(KEY_MAP_LINE + 12, K_PANEL, x, top, size - side, side, S_FRAME);
+  backing.tint = 0x183c56; backing.alpha = .45;
+  f.text(KEY_MAP_TITLE, x + 7, top + 4, size - side - 7, S_HUD_KEY,
+    fitText((/^\d+$/.test(hud.chartName) ? "" : hud.chartName) || "Map", size - side - 7, S_HUD_KEY));
   const shield = (key: number, left: number, y: number, width: number): void => {
     if (width <= 0) return;
     const shield = f.add(key, K_HOLD, left, y, width, side, S_HUD_HIT);
@@ -303,7 +316,7 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
   const control = (key: number, n: number, name: string, symbol: string, label: string, enabled = true): void => {
     const upper = n < 0;
     const b = f.add(key, K_BUTTON, upper ? x + size - side : x + n * side, upper ? top : top + size - side, side, side, S_BUTTON);
-    b.label = label; b.interactive = enabled; b.alpha = enabled ? .86 : .4;
+    b.panelClass = "instrument-key"; b.label = label; b.interactive = enabled; b.alpha = enabled ? .95 : .45;
     glyph(f, key + 60000, b, name, symbol, 0.5);
   };
   control(KEY_MAP_CLOSE, -1, "close", "×", "Close map");
@@ -316,8 +329,12 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
   } else if (corner.mode === "mark") {
     control(KEY_MAP_SAVE, 1, "save", "✓", "Save the pin here", corner.pendingU >= 0);
     // The panel stands left of the chart, or under it where the canvas has no room to its left.
-    const beside = x - PIN_PANEL_W - 8 >= f.left + 4;
-    buildPins(f, session, corner.pins, beside ? x - PIN_PANEL_W - 8 : Math.max(f.left + 4, x + size - PIN_PANEL_W), beside ? top : top + size + 8);
+    const width = Math.min(354 * u, f.width - f.left - f.right - 16 * u);
+    const beside = x - width - 8 * u >= f.left + 4 * u, py = beside ? top : top + size + 8 * u;
+    const position = corner.pendingU < 0 ? "" : latLonText(latOf(hf.dims, zOfV(hf, corner.pendingV)), lonOf(hf.dims, xOfU(hf, corner.pendingU)));
+    const height = buildPins(f, session, corner.pins, beside ? x - width - 8 * u : Math.max(f.left + 8 * u, x + size - width), py, width, position);
+    finishPanel(f, position ? "edit-pin" : "pins", position ? "Place a pin" : "Map pins", start, Math.max(py + height, top + size), touch);
+    f.panelPage!.nonmodal = f.panelPage!.hasClose = true;
   } else if (chart) {
     const metres = Math.max(hf.sizeX * view.du, hf.sizeZ * view.dv);
     const label = metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres)} m`;

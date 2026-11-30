@@ -1,4 +1,4 @@
-import { PACK_EQUIP, PACK_SEARCH, PACK_TRANSFER } from "../../client/core/ui/survivor-pack.ts";
+import { PACK_ARRANGE, PACK_SEARCH, PACK_TRANSFER } from "../../client/core/ui/survivor-pack.ts";
 import { expect, test } from "bun:test";
 import { App, MEASURED_VOLUME } from "../../client/core/app.ts";
 import { KEY_CONSOLE_INPUT, KEY_CONSOLE_ROW } from "../../client/core/ui/console.ts";
@@ -130,7 +130,7 @@ test("the console is typed into, answered by the server, and holds the keyboard 
   app.textInput(KEY_CONSOLE_INPUT, "spectate");
   app.key("Enter", true);
   run(300);
-  expect(consoleRows(app).at(-1)).toContain("spectating");
+  expect(consoleRows(app)[0]).toContain("spectating");
   expect(app.ui.frame.find(KEY_BANNER)!.text).toBe("SPECTATING");
   expect(app.ui.frame.find(KEY_CROSS)).toBeNull();
   expect(app.session.admin).toBe(true);
@@ -187,15 +187,15 @@ test("the inventory screen moves and eats through the server, and the HUD bars a
   run(50);
   const slot = (s: number) => KEY_INV_SLOT + s * 3;
   expect(app.ui.frame.panelPage?.id).toBe("bag");
-  app.pointer(0, PACK_EQUIP, 0, 0, 0); run(50);
-  expect(app.ui.frame.find(slot(0) + 2)!.text).toBe("100");
-  expect(app.ui.frame.find(slot(1) + 2)!.text).toBe("50");
+  expect(app.ui.frame.find(slot(0) + 2)!.text).toBe("×100");
+  expect(app.ui.frame.find(slot(1) + 2)!.text).toBe("×50");
   app.pointer(0, slot(1), 0, 0, 0);
+  app.pointer(0, PACK_ARRANGE, 0, 0, 0); run(50);
   app.pointer(0, slot(9), 0, 0, 0);
   run(300);
   expect(inv.count[9]).toBe(50);
   expect(inv.item[1]).toBe(0);
-  expect(app.ui.frame.find(slot(9) + 2)!.text).toBe("50");
+  expect(app.ui.frame.find(slot(9) + 2)!.text).toBe("×50");
   expect(app.ui.frame.find(slot(1) + 2)).toBeNull();
   // Eat a berry with a right click.
   const berries = app.session.inventory!.item.indexOf(h.reg.index.get("core:berry")!);
@@ -204,7 +204,7 @@ test("the inventory screen moves and eats through the server, and the HUD bars a
   run(300);
   expect(inv.count[berries]).toBe(4);
   expect(h.host.survival.value(rec, V_FOOD)).toBeGreaterThan(food + 1.4);
-  expect(app.ui.frame.find(slot(berries) + 2)!.text).toBe("4");
+  expect(app.ui.frame.find(slot(berries) + 2)!.text).toBe("×4");
   // The open inventory screen leaves the keyboard to the body.
   const z = h.world.ents.z[h.ent(app.session)]!;
   app.key("KeyW", true);

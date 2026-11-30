@@ -7,7 +7,7 @@ import type { ClientSession } from "../session.ts";
 import { ConsoleState, KEY_CONSOLE_DONE, KEY_CONSOLE_INPUT } from "./console.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { buildFeed } from "../hud/air-feed.ts";
-import { ChatState, KEY_CHAT_INPUT, KEY_CHAT_OPEN, KEY_CHAT_SEND, KEY_CHAT_TAG } from "./chat.ts";
+import { ChatState, KEY_CHAT_CLOSE, KEY_CHAT_INPUT, KEY_CHAT_OPEN, KEY_CHAT_SEND, KEY_CHAT_TAG } from "./chat.ts";
 import { buildCombat } from "./combat.ts";
 import { buildHud, chatBand, hotbarCell, hotbarLeft, hotbarTop } from "./hud.ts";
 import type { TouchPlay } from "../touch.ts";
@@ -446,6 +446,7 @@ export class GameUi {
       this.chat.begin(this.chat.channel, session);
       return;
     }
+    if (kind === 0 && key === KEY_CHAT_CLOSE) { this.chat.close(); return; }
     if (kind === 0 && key === KEY_CHAT_TAG) {
       this.chat.cycle(session);
       return;
@@ -525,7 +526,8 @@ export class GameUi {
       if (session) {
         // A finger's keyboard covers the foot of the screen, so the box it types in stands at the top.
         const band = plan ? layer!.chatTop(f, plan) : chatBand(f, hud);
-        this.chat.build(f, band.top, band.bottom, session.serverTick, plan, controls);
+        const voice = this.chat.open ? hud.voice || (this.settings.muted ? "Voice playback muted" : this.canTalk ? "Nearby voice available" : "Microphone unavailable") : "";
+        this.chat.build(f, band.top, band.bottom, session.serverTick, plan, controls, voice, session);
       }
       if (plan && this.touchPlay && controls) {
         this.touchPlay.tools = this.settings.playControls;
