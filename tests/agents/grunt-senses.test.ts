@@ -3,6 +3,11 @@
 // casts, named in the gateway's ids with what the use key would do.
 
 import { expect, test } from "bun:test";
+import { memoryLink } from "../../grunt/link.ts";
+import { Runtime } from "../../grunt/runtime.ts";
+import { Session } from "../../grunt/session.ts";
+import { V_FOOD, V_WATER } from "../../shared/sim/vitals.ts";
+import { PROVING_POOL, PROVING_SEA_LEVEL } from "../../shared/world/proving.ts";
 import { Endpoint } from "../../grunt/endpoint.ts";
 import type { Action, GameMessage, Observation, Outcome } from "../../grunt/protocol.ts";
 import { focusOf } from "../../agent/focus.ts";
@@ -45,7 +50,7 @@ function gateway() {
   };
   run(500);
   send({ type: "hello", id: "h", versions: [0], client: { name: "test", version: "0" }, auth: { method: "name", name: "Scout" } });
-  return { h, s, agent, world, got, send, run, act, outcome, observe };
+  return { h, s, agent, world, ep, conn, got, send, run, act, outcome, observe };
 }
 
 /** The look (the controller's yaw and pitch, radians) from the survivor's eye to SNARK's (x, y, z). */
@@ -143,4 +148,58 @@ test("the map names the obelisks and landmarks a player's map shows, in the prot
     { name: "koru", kind: "landmark", x: -6710, z: -5113 },
   ]);
   expect(m.places![0]!.about).toContain("Wynwood");
+});
+
+test("a thirsty grunt leaves work, eats on the way and drinks at a mapped shore", async () => {
+  const g = gateway(), { h, s } = g, hf = h.world.hf;
+  const rec = h.host.records.byPid.get(h.client(s)!.pid)!;
+  const z = PROVING_POOL.z;
+  let x = PROVING_POOL.x;
+  while (x < PROVING_POOL.x + 80 && hf.heightAt(x, z) < PROVING_SEA_LEVEL + 1) x++;
+  h.say(s, "enablecheats");
+  h.say(s, `tp ${x + 8} ${z}`);
+  h.say(s, "give meat_cooked 3");
+  h.say(s, "give waterskin 1");
+  h.host.survival.add(rec, V_WATER, -55);
+  h.host.survival.add(rec, V_FOOD, -55);
+  g.run(600);
+  expect(g.world.selfChannel().on).toBe("ground");
+  const clock = { now: () => g.world.t, every: () => () => {} };
+  g.conn.close();
+  const rt = new Runtime({ session: new Session(memoryLink((send) => g.ep.connect(send)), clock), clock });
+  await rt.connect("Scout");
+  const original = rt.start("walk_to", { x: -x - 40, z: -z });
+  rt.tick();
+  expect(original.status).toBe("suspended");
+  expect(rt.current?.skill).toBe("drink");
+  expect(rt.tasks.some((t) => t.skill === "eat" && t.status === "running")).toBe(true);
+  expect(() => rt.retake(original.id)).toThrow("getting water");
+  let t = 0;
+  for (; t < 60_000 && original.status === "suspended"; t += 100) {
+    await new Promise((r) => setImmediate(r));
+    g.run(100);
+    rt.tick();
+  }
+  expect(rt.tasks.find((task) => task.skill === "drink")?.result).toMatchObject({ status: "done" });
+  expect(rt.belief.vital("water")).toBeGreaterThan(0.89);
+  expect(rt.belief.vital("food")).toBeGreaterThan(0.79);
+  expect(original.status).toBe("running");
+  expect(rt.belief.inventory?.slots.find((slot) => slot.item === "waterskin")?.uses).toEqual([100, 100]);
+});
+
+test("a survivor drinks from the selected full skin with an empty one beside it", async () => {
+  const g = gateway(), { h, s } = g;
+  const rec = h.host.records.byPid.get(h.client(s)!.pid)!;
+  const skin = h.reg.index.get("core:waterskin")!;
+  h.host.items.mint(rec, skin, 2);
+  g.run(300);
+  const skins = g.world.inventoryChannel().slots.filter((slot) => slot.item === "waterskin");
+  expect(skins).toHaveLength(2);
+  h.host.items.setDur(rec, skins[1]!.slot, 100);
+  h.host.survival.add(rec, V_WATER, -60);
+  g.run(300);
+  expect(g.world.inventoryChannel().slots.filter((slot) => slot.item === "waterskin").map((slot) => slot.uses)).toEqual([[0, 100], [100, 100]]);
+  const result = await g.outcome(g.act({ control: "items", op: "consume", slot: skins[1]!.slot }));
+  expect(result?.status).toBe("completed");
+  expect(h.host.survival.value(rec, V_WATER)).toBeGreaterThan(99);
 });

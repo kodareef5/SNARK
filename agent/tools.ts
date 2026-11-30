@@ -1201,8 +1201,8 @@ export class Agent implements ToolHost {
     if (name.trim().toLowerCase() === "water") return this.drink(ctx);
     const item = this.item(name);
     const def = reg.defs[item] as ItemDef;
-    const slot = inv.item.indexOf(item);
-    if (slot < 0) return refused(`you carry no ${this.nameOf(item)}`);
+    const slot = a.slot === undefined ? inv.item.indexOf(item) : whole(a, "slot", 0, inv.cap - 1);
+    if (slot < 0 || inv.item[slot] !== item) return refused(`you carry no ${this.nameOf(item)}`);
     const w = reg.weapon[item];
     if (w || def.tool) {
       const held = await this.inHand(item);

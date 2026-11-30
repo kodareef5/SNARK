@@ -314,6 +314,7 @@ export class SnarkWorld implements GameWorld {
         return item ? this.call(command, index, "use_item", { item }) : "missing_items";
       }
       case "interact": {
+        if (a.verb === "drink" && a.target === this.me.id) return this.call(command, index, "use_item", { item: "water" }, undefined, true);
         if (a.verb === "open") return this.call(command, index, "open", { id: a.target, wait_s: 50 }, () => (this.openedId = a.target));
         if (a.verb === "harvest") return this.call(command, index, "harvest", { id: a.target, wait_s: 50 });
         if (a.verb === "mount") return this.call(command, index, "mount", { id: a.target, wait_s: 50 }, undefined, true);
@@ -328,7 +329,7 @@ export class SnarkWorld implements GameWorld {
         if (a.op === "drop") return this.call(command, index, "move_item", { from: "self", slot: a.slot, to: "ground", ...(a.count ? { count: a.count } : {}) });
         if (a.op === "consume") {
           const item = this.itemAt(a.slot);
-          return item ? this.call(command, index, "use_item", { item }) : "missing_items";
+          return item ? this.call(command, index, "use_item", { item, slot: a.slot }) : "missing_items";
         }
         return "not_permitted";
       case "assist": {
@@ -404,7 +405,7 @@ export class SnarkWorld implements GameWorld {
         type: "outcome", command, index, status: state === "done" ? "completed" : "failed",
         ...(state === "done" ? {} : { code: state === "refused" ? "not_permitted" : "blocked" }),
         // The agent says "gathered"; the protocol, "gained".
-        detail: { ...rest, ...(tool === "use_item" && rest.held ? { item: rest.held } : {}), ...(rest.gathered ? { gained: rest.gathered } : {}), ...(task && tool !== "mount" ? { result: resultOf(tool, state, rest) } : {}) },
+        detail: { ...rest, ...(tool === "use_item" && rest.held ? { item: rest.held } : {}), ...(rest.gathered ? { gained: rest.gathered } : {}), ...(task && tool !== "mount" && tool !== "use_item" ? { result: resultOf(tool, state, rest) } : {}) },
       });
     })();
     return null;
@@ -805,7 +806,7 @@ export class SnarkWorld implements GameWorld {
     if (this.agent.canPilotSuit()) status.push("flight_suit_ready");
     return {
       id: this.me.id, name: this.me.name, alive: this.me.alive, pos: [x, b.y, z], yaw: wrap(-s.ownYaw), pitch: 0, vel: [0, 0, 0],
-      on: ridingVehicle ? "vehicle" : ride >= 0 ? "mount" : b.y - (s.world?.hf.heightAt(b.x, b.z) ?? b.y) > 1.5 ? "air" : "ground",
+      on: ridingVehicle ? "vehicle" : ride >= 0 ? "mount" : s.world && b.y < s.world.hf.waterAt(b.x, b.z) ? "water" : b.y - (s.world?.hf.heightAt(b.x, b.z) ?? b.y) > 1.5 ? "air" : "ground",
       held: heldItem ? { item: shortName(s.registry.ids[heldItem]), slot: s.held } : null,
       mount: ride >= 0 ? `e${ride}` : null, ...(ride >= 0 ? { steering: s.driving >= 0 } : {}), status,
       level: s.progress.level, xp: s.progress.xp, stat_points: s.progress.statPoints, engram_points: s.progress.engramPoints,
@@ -941,7 +942,9 @@ export class SnarkWorld implements GameWorld {
       const out: Slot[] = [];
       for (let i = 0; i < to; i++) {
         const k = inv.item[i]!;
-        if (k) out.push({ slot: i, item: shortName(reg.ids[k]), count: inv.count[i]!, kind: kindOf(reg.defs[k] as ItemDef | null) });
+        if (!k) continue;
+        const def = reg.defs[k] as ItemDef, water = def.use?.holds?.water;
+        out.push({ slot: i, item: shortName(reg.ids[k]), count: inv.count[i]!, kind: kindOf(def), ...(water ? { uses: [inv.dur[i]!, water] as [number, number] } : {}) });
       }
       return out;
     };

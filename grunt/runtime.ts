@@ -5,6 +5,7 @@
 import { arms, lore } from "./combat.ts";
 import { CREATURES } from "./know.ts";
 import { Belief, compass, side, wrap } from "./belief.ts";
+import { foodSlot } from "./survival.ts";
 import { Idle } from "./idle.ts";
 import { personaOf, type PersonaInput } from "./persona.ts";
 import { Body, type Run, type Wait } from "./body.ts";
@@ -104,6 +105,7 @@ export class Runtime {
   private n = 0;
   /** Set while the arbiter swaps one of its own tasks for another, so the swap does not bring back what was put aside. */
   private swapping = false;
+  private needsRetry = { drink: -Infinity, eat: -Infinity };
   /** When the arbiter's task is over: what was put aside comes back once the character has caught its breath. */
   private restingSince: number | null = null;
   private dead = false;
@@ -188,6 +190,7 @@ export class Runtime {
     // The Director asking for what a reflex already does joins it: replacing it would drop what the reflex put aside.
     const a = this.active?.task;
     if (by === "director" && a?.by === "arbiter" && a.skill === skill && (skill === "flee" || a.args.target === args.target)) return a;
+    if (s.body && by !== "arbiter" && a?.skill === "drink" && a.by === "arbiter") throw new Error("I am getting water; side tasks can run while I drink.");
     const unknown = Object.keys(args).filter((k) => !(k in s.params));
     if (unknown.length) throw new Error(`${skill} takes ${Object.keys(s.params).join(", ") || "no arguments"}, not ${unknown.join(", ")}: ${JSON.stringify(s.params)}`);
     const task: Task = { id: `t${++this.n}`, skill, args, status: "running", progress: {}, by, started: this.belief.now };
@@ -213,6 +216,7 @@ export class Runtime {
     if (!task) throw new Error(`no task ${id}`);
     if (task.status === "running") return task;
     if (task.status === "done") throw new Error(`${id} (${task.skill}) is done: ${task.result?.summary ?? ""}`);
+    if (this.skills[task.skill]!.body && this.current?.skill === "drink" && this.current.by === "arbiter") throw new Error("I am getting water; the suspended task resumes after I drink.");
     this.suspended = this.suspended.filter((t) => t !== task);
     if (this.skills[task.skill]!.body) {
       if (this.active) this.end(this.active, "cancelled", { status: "failed", summary: `replaced by ${task.skill}` });
@@ -294,6 +298,7 @@ export class Runtime {
 
   private close(task: Task, status: TaskStatus, result: SkillResult): void {
     task.status = status;
+    if (task.skill === "eat" || task.skill === "drink") this.needsRetry[task.skill] = this.belief.now + (status === "done" ? 1000 : 15_000);
     task.result = result;
     task.ended = this.belief.now;
     this.trace.record("task", { task: task.id, skill: task.skill, status, result });
@@ -303,11 +308,12 @@ export class Runtime {
     // A job the tribe was told this one had: told it is done, or stuck and why, so another can take it.
     if (task.claim) this.start("say", { text: status === "done" ? `done: ${task.claim}` : `stuck: ${task.claim} — ${result.summary.slice(0, 120)}`, channel: "group" }, "director");
     // A reflex over with nothing put aside to come back: what next is the Director's, and it is told so.
-    const resumes = task.by === "arbiter" && !this.swapping && !this.active && this.suspended.length > 0;
-    const idle = task.by === "arbiter" && !this.swapping && !this.active && !this.suspended.length ? " Nothing was put aside: what next is yours." : "";
+    const reflex = task.by === "arbiter" && this.skills[task.skill]!.body && !this.swapping && !this.active;
+    const resumes = reflex && this.suspended.length > 0;
+    const idle = reflex && !this.suspended.length ? " Nothing was put aside: what next is yours." : "";
     if ((status !== "cancelled" || task.by === "director") && task.by !== "idle") this.report({ kind: known ? "note" : "task", text: `${task.skill} ${task.id} ${status}: ${result.summary}${this.options(task, result)}${idle}`, data: { task: task.id, skill: task.skill, status, by: task.by, resumes, ...result.data } });
     // The arbiter's own task over, what it put aside comes back once the character has caught its breath (tick).
-    if (task.by === "arbiter" && !this.swapping && !this.active && this.suspended.length) this.restingSince = this.belief.now;
+    if (resumes) this.restingSince = this.belief.now;
   }
 
   /** What the Director can do about a blocked task, spelled out, so the choice is between real moves. */
@@ -463,6 +469,15 @@ export class Runtime {
         go = c.choice === "interrupt";
       }
       if (go) this.respond(danger, doing);
+    }
+    const needs = (name: string) => signals.some((signal) => signal.kind === "need" && signal.detail.need === name);
+    if (this.skills.eat && needs("eat") && this.belief.now >= this.needsRetry.eat && foodSlot(this.belief) && !this.side.some((r) => r.task.skill === "eat")) {
+      this.start("eat", {}, "arbiter");
+    }
+    if (this.skills.drink && needs("drink") && this.session.welcome?.capabilities.verbs.includes("drink") && this.belief.now >= this.needsRetry.drink &&
+        !["drink", "fight", "flee"].includes(this.current?.skill ?? "") && !this.suspended.some((t) => t.skill === "drink")) {
+      this.suspend();
+      this.start("drink", {}, "arbiter");
     }
     for (const s of signals) {
       if (s.kind === "addressed") {

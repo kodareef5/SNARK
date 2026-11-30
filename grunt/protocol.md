@@ -310,7 +310,7 @@ the connection is about to close.
 | `jump` | `hold_ms` (default a tap) | Held for flying or swimming up, where the game does that |
 | `crouch` | `on` | |
 | `stop` | none | Lets go of every control. Always accepted |
-| `interact` | `target`, `verb`, `hold_ms` | A verb from the target's `affords`; `hold_ms` for verbs held down (`harvest`) |
+| `interact` | `target`, `verb`, `hold_ms` | Use a verb from the target's `affords`. Hold `harvest` with `hold_ms`. Games offering `drink` take the character's own id when standing in water. |
 | `use` | `hand` (`primary`, `secondary`), `hold_ms` | What the held item does: swing, shoot, eat. Aimed by `look` |
 | `select` | `slot` | Takes a hotbar slot in hand |
 | `items` | `op` (`move`, `drop`, `equip`, `consume`), `slot`, `from`, `to`, `count` | The inventory screen's moves; `from` is `self` or `open`, `to` is `self`, `open` or `ground` |

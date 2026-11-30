@@ -54,8 +54,8 @@ export const body: Monitor = (b) => {
   if (!b.self) return out;
   if (b.vital("health") < 0.35) out.push({ kind: "critical", urgency: 0.9, detail: { health: b.vital("health") } });
   if (b.weightFraction() > 0.9) out.push({ kind: "need", urgency: 0.5, detail: { need: "unload", weight: b.weightFraction() } });
-  if (b.vital("food") < 0.2) out.push({ kind: "need", urgency: 0.4, detail: { need: "eat" } });
-  if (b.vital("water") < 0.2) out.push({ kind: "need", urgency: 0.5, detail: { need: "drink" } });
+  if (b.vital("food") < 0.5) out.push({ kind: "need", urgency: 0.4, detail: { need: "eat" } });
+  if (b.vital("water") < 0.6) out.push({ kind: "need", urgency: 0.5, detail: { need: "drink" } });
   return out;
 };
 

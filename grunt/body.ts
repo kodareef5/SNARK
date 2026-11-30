@@ -48,6 +48,13 @@ export class Body {
     this.trace = trace;
   }
 
+  *readWiderMap(): Run<void> {
+    if (!this.session.welcome?.capabilities.channels.includes("map")) return;
+    let done = false;
+    void this.session.observe({ map: { cell: 16, radius: 1500 } }).then(() => { done = true; });
+    yield { until: () => done, ms: 3000 };
+  }
+
   act(actions: Action[], why = ""): Acted {
     const a = this.session.act(actions);
     this.trace.record("act", { command: a.command, actions, basis: this.session.seq, why });

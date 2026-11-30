@@ -11,6 +11,7 @@ import { fight } from "./combat.ts";
 import { escort, follow, repair, upkeep } from "./company.ts";
 import { empty, loot, migrate, organize, stash } from "./haul.ts";
 import { kit } from "./kit.ts";
+import { drink, eat } from "./survival.ts";
 import { ROLES } from "./know.ts";
 import { type Costs, costsFor, type Danger, type RideKind, rideKind, type Route, WALK } from "./nav.ts";
 import type { Remembered } from "./belief.ts";
@@ -391,7 +392,7 @@ function* explore(ctx: SkillContext, args: Record<string, unknown>): Run<SkillRe
 }
 
 /** Drops surplus supplies one stack at a time, waiting for the bag and load to reflect each drop. */
-function* lighten(ctx: SkillContext, excess: (item: string) => number, loaded: () => boolean): Run<Record<string, number>> {
+export function* lighten(ctx: SkillContext, excess: (item: string) => number, loaded: () => boolean): Run<Record<string, number>> {
   const b = ctx.belief;
   const left: Record<string, number> = {};
   while (loaded()) {
@@ -684,6 +685,8 @@ function* say(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult
 }
 
 export const SKILLS: Record<string, Skill> = {
+  drink: { name: "drink", describe: "Drink from a filled vessel or find water on the map, walk to it, drink and refill a vessel.", params: {}, body: true, run: drink },
+  eat: { name: "eat", describe: "Eat safe food from the bag while travelling or working.", params: {}, body: false, run: eat },
   walk_to: {
     name: "walk_to", describe: "An errand: walk to a place (x, z) or a thing or person by id, nearby or in ground you know, by the best way you know.",
     params: { x: "number", z: "number", to: "entity id, or owner, in place of x and z", pin: "a map mark's id (game_look's pins)", map: "[first, second]: a place as players name it on the map screen", reach: "metres (default 1.5, or 2.5 to a thing)", run: "boolean: sprint" },
