@@ -7,6 +7,9 @@ import { B_FINGERS_L, B_FINGERS_R, B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_LOWER_AR
 import { bend, square, toward, within } from "./ik.ts";
 import { solve, type Solved } from "./skeleton.ts";
 
+/** A driver keeps a slight bend in the elbow at full reach. */
+export const PILOT_ARM_EXTENSION = .985;
+
 export interface MountControl {
   /** Grip point relative to the survivor's seated pelvis, in the vehicle's local frame. */
   readonly position: ArrayLike<number>;
@@ -61,7 +64,7 @@ export function fitPilotControls(pose: Pose, solved: Solved, rest: Float32Array,
     usable[side] = a > 1e-6 && b > 1e-6 && distance > 1e-6 ? 1 : 0;
     if (!usable[side]) continue;
     dx /= distance; dy /= distance; dz /= distance;
-    const reach = within(distance, Math.abs(a - b) + .002, (a + b) * .985);
+    const reach = within(distance, Math.abs(a - b) + .002, (a + b) * PILOT_ARM_EXTENSION);
     wrists[at] = solved.pos[upper * 3]! + dx * reach;
     wrists[at + 1] = solved.pos[upper * 3 + 1]! + dy * reach;
     wrists[at + 2] = solved.pos[upper * 3 + 2]! + dz * reach;
