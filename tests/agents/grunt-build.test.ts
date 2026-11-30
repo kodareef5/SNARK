@@ -188,3 +188,15 @@ test("damage to a base is told as it happens, and the repair assist mends it onc
   expect(fixed).toMatchObject({ status: "completed", detail: { result: "whole", left: 0 } });
   expect(Number(fixed!.detail!.repaired)).toBe(3);
 });
+
+test("the bases on the grunt's ladder are checked whole as able to stand", async () => {
+  const g = site();
+  const bad: string[] = [];
+  for (const name of ["hut_2x2", "starter_base", "storage_room", "base_4x4"]) {
+    const plan = g.planOf(BLUEPRINTS[name]!);
+    const c = g.act({ control: "plan", op: "check", plan });
+    const v = ((await g.outcome(c))!.detail as { verdicts: { status: string }[] }).verdicts;
+    v.forEach((x, k) => { if (x.status === "no_support") bad.push(`${name}: ${plan.pieces[k]!.form} at ${plan.pieces[k]!.cell} storey ${plan.pieces[k]!.level}: ${x.status}`); });
+  }
+  expect(bad).toEqual([]);
+});

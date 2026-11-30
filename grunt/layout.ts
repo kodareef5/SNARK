@@ -256,7 +256,13 @@ export function compile(layout: Layout): Compiled {
     for (const s of stairs.filter((s) => s.level === level)) pieces.push({ form: s.kind ?? "stairs", cell: s.at, level, up: s.up });
     // The ceiling over this storey: over every cell, but where stairs come up through it or the room is open to the sky;
     // a hatch frame (and its trapdoor) where a hatch is; sloped roof pieces on a sloped roof.
-    for (const c of here) {
+    // Cells by the walls first: a ceiling holds only a step or so out from what supports it.
+    const toEdge = (c: { i: number; j: number }) => Math.min(...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([di, dj]) => {
+      let k = 1;
+      while (cells.has(`${c.i + di! * k},${c.j + dj! * k},${level}`)) k++;
+      return k;
+    }));
+    for (const c of [...here].sort((a, b) => toEdge(a) - toEdge(b))) {
       const key = `${c.i},${c.j},${level}`;
       if (c.roofless || holes.has(key)) continue;
       if (hatches.has(key)) pieces.push({ form: "hatchframe", cell: [c.i, c.j], level }, { form: "trapdoor", cell: [c.i, c.j], level });

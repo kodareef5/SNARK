@@ -53,18 +53,34 @@ export function* tryOpen(ctx: SkillContext, id: string): Run<Opened> {
     const pos = target();
     if (r !== "arrived" && pos && b.distance(pos) < 15) yield* ctx.body.walkTo(target, 2, { ignore: id });
   }
-  // A box can be opened from beside it even when the character cannot take a step.
   const pos = target();
-  if (!pos || b.distance(pos) > OPEN_REACH) return { ok: false, why: "unreachable" };
+  if (!pos) return { ok: false, why: "unreachable" };
   const at = b.now;
   const open = () => ctx.body.perform({ control: "interact", target: id, verb: "open" }, `open ${id}`, 15_000);
-  let outcome = yield* open();
+  // A box can be opened from beside it even when the character cannot take a step.
+  let outcome = b.distance(pos) <= OPEN_REACH ? yield* open() : undefined;
   // Some games require the target to be under the crosshair before they accept open.
   if (outcome?.code === "out_of_reach" && (yield* ctx.body.face(id))) outcome = yield* open();
+  // Not reached, or out of sight: the box may be inside a closed hut. Swing the nearest door by it, step in and try
+  // again. A door that was open is shut by the first swing, so a second swing is tried too.
+  const door = outcome?.status !== "completed" && (!outcome || /out of sight|too far/.test(String(outcome.detail?.reason ?? ""))) ? doorBy(b, pos) : undefined;
+  for (let swing = 0; door && swing < 2 && outcome?.status !== "completed"; swing++) {
+    yield* ctx.body.goTo(() => door.pos, 2.5, { ignore: door.id });
+    yield* ctx.body.perform({ control: "interact", target: door.id, verb: "open" }, `swing door ${door.id}`, 10_000);
+    yield* ctx.body.walkTo(target, 1.8, { ignore: id });
+    if (b.distance(pos) <= OPEN_REACH) outcome = yield* open();
+  }
+  if (!outcome) return { ok: false, why: "unreachable" };
   const refused = (): Opened => ({ ok: false, why: "refused", ...(outcome?.code ? { code: outcome.code } : {}) });
   if (outcome?.status !== "completed") return refused();
   yield { until: () => b.inventoryAt > at && b.inventory?.open?.id === id, ms: 2000 };
   return b.inventory?.open?.id === id ? { ok: true } : refused();
+}
+
+/** The nearest door within 8 m of a point. */
+function doorBy(b: SkillContext["belief"], at: Vec3): Remembered | undefined {
+  return b.find((t) => /^door_/.test(t.type) && Math.hypot(t.pos[0] - at[0], t.pos[2] - at[2]) <= 8)
+    .sort((x, y) => Math.hypot(x.pos[0] - at[0], x.pos[2] - at[2]) - Math.hypot(y.pos[0] - at[0], y.pos[2] - at[2]))[0];
 }
 
 export function* openUp(ctx: SkillContext, id: string): Run<boolean> {

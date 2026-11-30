@@ -181,7 +181,14 @@ export class Body {
         this.stop("arrived");
         return "arrived";
       }
-      const r = nav.route(b.pos, goal, costs, opts.dangers?.() ?? []);
+      let r = nav.route(b.pos, goal, costs, opts.dangers?.() ?? []);
+      // A goal inside walls (a bed in a closed hut): a point on a ring round it, within reach, that a path gets to.
+      if (!r && reach >= 3) {
+        for (const a of [0, 1, 2, 3, 4, 5, 6, 7]) {
+          const ring: Vec3 = [goal[0] + Math.cos((a * Math.PI) / 4) * (reach - 1), goal[1], goal[2] + Math.sin((a * Math.PI) / 4) * (reach - 1)];
+          if ((r = nav.route(b.pos, ring, costs, opts.dangers?.() ?? []))) break;
+        }
+      }
       if (!r) {
         this.stop("no way");
         return "unreachable";

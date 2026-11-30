@@ -71,3 +71,17 @@ test("on the real server the worker takes materials from a tribe box, builds a f
   expect(t.rt.memory.all("station", "forge")).toHaveLength(1);
   expect(t.steps()).toEqual(expect.arrayContaining(["peek", "check", "loot", "build", "stash", "light"]));
 });
+
+test("on the real server a grunt opens the door of its hut to reach the box inside", async () => {
+  const pieces = ["foundation", "wall", "ceiling", "door"].map((f) => `give piece_${f}_thatch 20`);
+  const t = await survivor(["setstat weight 255", ...pieces, "give piece_storage_box 1", "give piece_bed 1", "give piece_campfire 1"]);
+  const build = t.rt.start("build", { blueprint: "starter_base", tier: "thatch" });
+  expect(await t.until(() => build.status !== "running", 300_000)).toBe(true);
+  expect(build.status).toBe("done");
+  const box = t.rt.belief.find((x) => x.type === "storage_box")[0]!;
+  const away = t.rt.start("walk_to", { x: box.pos[0] + 12, z: box.pos[2] + 12 });
+  await t.until(() => away.status !== "running", 30_000);
+  const peek = t.rt.start("peek", { target: box.id });
+  await t.until(() => peek.status !== "running", 60_000);
+  expect(peek).toMatchObject({ status: "done" });
+});
