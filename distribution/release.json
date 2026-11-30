@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "fd78cf6b411ab55d",
+    "id": "773e8d2ea4685afb",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -231,7 +231,6 @@
       {"name": "core-vehicles-helicopter_police", "file": "core-vehicles-helicopter_police.bec7a40e2276.tar.zst", "bytes": 772497, "sha256": "bec7a40e227652944a6ebf4e854bbe4b859f66f5e3a9384f79f689e516a0705c"},
       {"name": "core-vehicles-helicopter_rescue", "file": "core-vehicles-helicopter_rescue.5cfa47e09e67.tar.zst", "bytes": 771561, "sha256": "5cfa47e09e6774788db2d00b7687dd26f775885eaf2dde8549d1cb81d3f54782"},
       {"name": "core-vehicles-helicopter_wreck", "file": "core-vehicles-helicopter_wreck.f884555e3ae0.tar.zst", "bytes": 6007093, "sha256": "f884555e3ae053d119dbc5e09df651115c20c41621676251e68107220dd1c625"},
-      {"name": "core-vehicles-jet", "file": "core-vehicles-jet.57095b461e06.tar.zst", "bytes": 1224933, "sha256": "57095b461e069bcc94d7029a746d8690cd52287cfdbc9b5242062271e1ea8e22"},
       {"name": "core-vehicles-jon_boat", "file": "core-vehicles-jon_boat.01e4434acb9f.tar.zst", "bytes": 9610484, "sha256": "01e4434acb9f0c9d0635467046550611c95ad41336c8c1fe4914bf54bd9aba52"},
       {"name": "core-vehicles-jon_boat_damaged", "file": "core-vehicles-jon_boat_damaged.1e597a404cda.tar.zst", "bytes": 4376612, "sha256": "1e597a404cdaaec5aa266db7b070d7e4c634720a6de88fd616f0866fef4add16"},
       {"name": "core-vehicles-jon_boat_sunk", "file": "core-vehicles-jon_boat_sunk.09faa09e1105.tar.zst", "bytes": 5293696, "sha256": "09faa09e1105a84c25bb2faf78e0c4e4e30249caa25b1a08dcae7ad83bc6f573"},

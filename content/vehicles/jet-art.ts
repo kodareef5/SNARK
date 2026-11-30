@@ -5,10 +5,8 @@ import rig from "./jet-rig.json" with { type: "json" };
 
 type Point = readonly [number, number, number];
 const point = (v: readonly number[]): Point => [v[0]!, v[1]!, v[2]!];
-const plus = (a: Point, x: number, y: number, z: number): Point => [a[0] + x, a[1] + y, a[2] + z];
 
 const p = rig.pivots, a = rig.anchors;
-const seat = point(a.seat_pilot);
 
 export const JET_ART = {
   id: "core:jet",
@@ -24,13 +22,12 @@ export const JET_ART = {
   gearTrack: (p.wheel_main_left[0]! - p.wheel_main_right[0]!) / 2,
   noseWheel: p.wheel_nose[1]!,
   mainWheel: (p.wheel_main_left[1]! + p.wheel_main_right[1]!) / 2,
-  seat,
+  seat: point(a.seat_pilot),
   /** Where the pilot climbs in, beside the cockpit and ahead of the wing. */
-  entry: point([a.approach_left[0]!, 0, seat[2]]),
+  entry: point(a.approach_left),
   camera: point(a.camera_pilot),
-  /** The throttle under the left hand and the stick under the right, from the seat. */
-  throttle: plus(seat, .28, .2, .22),
-  stick: plus(seat, -.14, .26, .32),
+  throttle: point(a.throttle),
+  stick: point(a.stick),
   muzzle: point(a.muzzle),
   rail: point(a.rail),
   exhaust: point(a.exhaust),

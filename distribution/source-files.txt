@@ -7916,17 +7916,6 @@ assets/source/core/vehicles/helicopter_wreck/tex/cabin_packed.png
 assets/source/core/vehicles/helicopter_wreck/tex/trim_base.png
 assets/source/core/vehicles/helicopter_wreck/tex/trim_mask.png
 assets/source/core/vehicles/helicopter_wreck/tex/trim_packed.png
-assets/source/core/vehicles/jet/jet.glb
-assets/source/core/vehicles/jet/jet.snpk
-assets/source/core/vehicles/jet/tex/glass_base.png
-assets/source/core/vehicles/jet/tex/glass_packed.png
-assets/source/core/vehicles/jet/tex/glow_base.png
-assets/source/core/vehicles/jet/tex/glow_packed.png
-assets/source/core/vehicles/jet/tex/paint_base.png
-assets/source/core/vehicles/jet/tex/paint_height.png
-assets/source/core/vehicles/jet/tex/paint_mask.png
-assets/source/core/vehicles/jet/tex/paint_normal.png
-assets/source/core/vehicles/jet/tex/paint_packed.png
 assets/source/core/vehicles/jon_boat/jon_boat.snpk
 assets/source/core/vehicles/jon_boat/tex/shell_base.png
 assets/source/core/vehicles/jon_boat/tex/shell_decay.png
