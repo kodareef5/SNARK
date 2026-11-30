@@ -1030,7 +1030,7 @@ export class SnarkWorld implements GameWorld {
         const k = inv.item[i]!;
         if (!k) continue;
         const def = reg.defs[k] as ItemDef, water = def.use?.holds?.water;
-        out.push({ slot: i, item: shortName(reg.ids[k]), count: inv.count[i]!, kind: kindOf(def), ...(water ? { uses: [inv.dur[i]!, water] as [number, number] } : {}) });
+        out.push({ slot: i, item: shortName(reg.ids[k]), count: inv.count[i]!, kind: kindOf(def), ...(water ? { uses: [inv.dur[i]!, water] as [number, number] } : {}), ...(typeof def.weight === "number" ? { weight: def.weight } : {}) });
       }
       return out;
     };

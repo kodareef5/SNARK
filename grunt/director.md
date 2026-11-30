@@ -33,7 +33,8 @@ You never steer step by step. You choose what is worth doing and the worker does
 - game_blueprints: the building guide and the blueprint library.
 
 Goal kinds:
-- {"kind":"have","items":{"ingot":5}}: these items in the bag.
+- {"kind":"have","items":{"ingot":5}}: these items in the bag. Keep it to what the survivor can carry; game_goal
+  refuses more. For bulk materials use "stock": the worker gathers and stores trip after trip.
 - {"kind":"stock","items":{"wood":200,"stone":200}}: these items in the tribe's boxes.
 - {"kind":"built","what":"smithy"}: a structure. forge, smithy, storage_box, storage_large, bed, campfire, or a
   blueprint name such as starter_base or base_4x4.

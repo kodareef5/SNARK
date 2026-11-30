@@ -201,6 +201,15 @@ export class Belief {
     return (this.inventory?.slots ?? []).filter((s) => s.item === item).reduce((n, s) => n + s.count, 0);
   }
 
+  /** Item weights seen in the bag or an open box, each one's. Kept after the item is gone. */
+  readonly weights = new Map<string, number>();
+
+  /** The weight of one of an item, if seen. */
+  unitWeight(item: string): number | undefined {
+    for (const s of [...(this.inventory?.slots ?? []), ...(this.inventory?.open?.slots ?? [])]) if (typeof s.weight === "number") this.weights.set(s.item, s.weight);
+    return this.weights.get(item);
+  }
+
   slotOf(item: string): number | null {
     const s = this.inventory?.slots.find((x) => x.item === item);
     return s ? s.slot : null;

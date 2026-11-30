@@ -268,7 +268,10 @@ function make(r: Craftable, lack: number, v: View): Next {
   if (r.fired) return smelt(r, lack, station!, v);
   // Craft in batches the bag can carry: a wood 4x4's foundations alone take 1,280 wood.
   const per = Object.values(r.needs).reduce((n, k) => n + k, 0);
-  const batch = Math.max(1, Math.min(lack, Math.floor(BATCH_UNITS / Math.max(1, per))));
+  // And by weight: one batch's inputs at most 60% of what the survivor carries.
+  const perWeight = weighs(b, r.needs), cap = b.self?.vitals.weight?.[1];
+  const byWeight = perWeight && cap ? Math.floor((cap * 0.6) / perWeight) : Infinity;
+  const batch = Math.max(1, Math.min(lack, Math.floor(BATCH_UNITS / Math.max(1, per)), byWeight));
   const inputs = Object.fromEntries(Object.entries(r.needs).map(([i, n]) => [i, n * batch]));
   // Crafted now when at least half a batch is ready. Otherwise, if the boxes hold the rest, fetch the batch first, so
   // each trip pays for several.
@@ -362,6 +365,17 @@ interface Kind<W extends Want> {
   next(w: W, v: View): Next;
 }
 type Of<K extends Want["kind"]> = Extract<Want, { kind: K }>;
+
+/** What a set of items weighs, by the weights seen, or undefined if any is unknown. */
+export function weighs(b: Belief, items: Items): number | undefined {
+  let total = 0;
+  for (const [i, n] of Object.entries(items)) {
+    const each = b.unitWeight(named(b, i));
+    if (each === undefined) return undefined;
+    total += n * each;
+  }
+  return total;
+}
 
 const have: Kind<Of<"have">> = {
   met: (w, v) => !lacks(v, w.items).length,

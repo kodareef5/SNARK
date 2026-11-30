@@ -365,6 +365,8 @@ export interface Slot {
   /** What sort of thing it is, as the game sorts it: resource, food, tool, weapon, ammo, armor, structure, fuel. */
   kind?: string;
   uses?: Gauge | null;
+  /** The weight of one, in the same units as the self channel's weight gauge. */
+  weight?: number;
 }
 
 /** A recipe as the inventory screen offers it. `level`: the character's level it is first learned at, when that is

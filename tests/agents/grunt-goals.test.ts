@@ -2,7 +2,7 @@
 // These tests run the steps by hand. In play the worker runs them.
 
 import { expect, test } from "bun:test";
-import { learn, resolve, type View, type Want } from "../../grunt/goals.ts";
+import { learn, resolve, type View, type Want, weighs } from "../../grunt/goals.ts";
 import { sideWork } from "../../grunt/judge.ts";
 import type { Scene } from "../../tools/grunt/scenes.ts";
 import { gruntOn } from "../fixtures/grunt.ts";
@@ -189,4 +189,11 @@ test("stat points go to weight until the survivor carries 400, then mostly weigh
   self.vitals.weight = [50, 450];
   self.level = 8;
   expect(sideWork(view(h))?.args.stat).toBe("health");
+});
+
+test("weighs adds up items by the weights seen, and knows nothing of unseen ones", async () => {
+  const h = await gruntOn({ me: { x: 0, z: 0 } });
+  h.rt.belief.weights.set("wood", 0.5).set("stone", 0.5).set("thatch", 0.02);
+  expect(weighs(h.rt.belief, { wood: 300, stone: 100, thatch: 200 })).toBe(204);
+  expect(weighs(h.rt.belief, { wood: 10, ore: 5 })).toBeUndefined();
 });

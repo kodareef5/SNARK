@@ -18,7 +18,7 @@ import { BLUEPRINTS } from "./blueprints.ts";
 import { brief, BriefDelivery, type Situation } from "./brief.ts";
 import { Decider, openRouterAsk, yes } from "./decide.ts";
 import { chatMoment } from "./jev.ts";
-import { parseWant, say } from "./goals.ts";
+import { parseWant, say, weighs } from "./goals.ts";
 import { compile } from "./layout.ts";
 import { WakeLimiter } from "./limiter.ts";
 import { socketLink } from "./link.ts";
@@ -328,6 +328,9 @@ export default function grunt(pi: PiExtensionAPI): void {
         }
         if (!p.set && !p.push) throw new Error("give set, push or drop");
         const want = parseWant(p.set ?? p.push);
+        // A bag goal heavier than the survivor can carry would fill the bag and stall: refuse it with the numbers.
+        const cap = rt.belief.self?.vitals.weight?.[1], load = want.kind === "have" ? weighs(rt.belief, want.items) : undefined;
+        if (cap && load !== undefined && load > cap * 0.9) throw new Error(`those weigh about ${Math.round(load)} together; the survivor carries ${Math.round(cap)}. Ask for less at once, or use a stock goal: the worker stores as it goes`);
         const why = typeof p.why === "string" ? p.why.slice(0, 200) : undefined;
         const c = p.push ? worker.push(want, "director", why, rt.memory.now()) : worker.set(want, "director", why, rt.memory.now());
         rt.trace.record("work", { event: "set", goal: c.id, want: say(c.want), from: "director", ...(why ? { why } : {}) });
