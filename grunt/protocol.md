@@ -170,6 +170,7 @@ A rider may receive `self.steering` to distinguish the driver from a passenger. 
 
 - `kind` is one of `creature`, `player`, `resource`, `item`, `structure`, `container`, `vehicle`, `projectile`,
   `other`. `type` is the game's own name for it.
+- A wild animal can carry `tame_food`, the species guide’s list of foods it eats, in order of preference.
 - `disposition` is what the character can tell: `hostile`, `neutral`, `friendly`, `own` (theirs or their group's).
 - `health` is a fraction, only where the player's interface would show it.
 - `affords` lists the `interact` verbs the character could use on it from where it stands; a verb the game knows but
@@ -317,6 +318,7 @@ the connection is about to close.
 | `items` | `op: "transfer"`, `from`, `to`, `items`, `kinds`, `keep` | The screen's "transfer all" with a filter: every matching stack between the bag and the open container (a box, a vault, a body, a tame's inventory), as far as there is room and the character can carry; `keep` leaves so many |
 | `level_up` | `stat` | Spend one stat point on an attribute from `capabilities.level_stats`. The outcome confirms the spend or explains the refusal. |
 | `craft` | `item`, `count` | The inventory screen's craft button, from `craftable`; the outcome comes when the last is made (`crafted` events between) |
+| `items` | `op: "feed"`, `slot`, `target`, `count` | Gives food from the bag to a creature through its inventory |
 | `rotate` | `steps` | Turns the held structure's preview, a step being the game's own (90° for most pieces) |
 | `chat` | `channel` (`local`, `global`, `group`), `text` | As a player types it |
 | `plan` | `op` (`check`, `build`), `plan`, `from`, `to` | The build helper, below |
@@ -405,6 +407,7 @@ until it is done, at limits it sets and advertises:
 - `attack`: close in and strike at the weapon's own pace; with a bow, keep `range` [near, far] metres (turning to run
   when the target comes inside `near`), lead, and loose. Until the target is dead (`result: "killed"`), or
   `until.health_below` / `until.stamina_below` (the client's own line to break off at).
+- An attack can choose a carried `weapon` and `ammo`. Set `until.knocked_out` to stop when the target falls unconscious, or `until.item` and `until.count` to harvest a carcass.
 - `harvest`: swing (or pick) at the tool's pace until the thing is used up (`gone`) or the next swing brings the total gained to `until.count` (`count`).
   Set `until.item` to count a particular material. The default is the primary yield.
 - `follow`: keep near the target (`range` [near, far] metres), walking or running as the gap asks. With `natural`

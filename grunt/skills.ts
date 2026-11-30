@@ -8,6 +8,7 @@ import { build, capture, dismantle } from "./build.ts";
 import { emote, perform } from "./idle.ts";
 import { ROUTINES } from "./routines.ts";
 import { fight } from "./combat.ts";
+import { hunt, tame } from "./wildlife.ts";
 import { escort, follow, repair, upkeep } from "./company.ts";
 import { empty, loot, migrate, organize, stash } from "./haul.ts";
 import { kit } from "./kit.ts";
@@ -712,6 +713,8 @@ export const SKILLS: Record<string, Skill> = {
     params: { items: "{material: count}, the totals to have", radius: "metres around each patch (default 25)" }, body: true, run: gather,
   },
   flee: { name: "flee", describe: "Run from a threat until it is far or lost.", params: { from: "entity id", yaw: "the world yaw it was heard from" }, body: true, run: flee },
+  hunt: { name: "hunt", describe: "Hunt nearby wild prey and harvest its carcass for meat and hide.", params: { target: "wild prey or animal carcass id (default: nearest)" }, body: true, run: hunt },
+  tame: { name: "tame", describe: "Knock out a wild animal and supply its food. It eats while you work elsewhere.", params: { target: "wild creature id (default: nearby prey with food in your bag)" }, body: true, run: tame },
   fight: {
     name: "fight", describe: "Fight with what the character has: a bow from range (it keeps its distance, leads and looses) or the best blade. The game's assist works the hands; this chooses whom, with what and when to stop. all: clear every hostile creature about, one at a time.",
     params: { target: "entity id (or all)", all: "boolean: every hostile creature about, hunting and nearest first", retreat: "health fraction to break off at (default 0.3)" }, body: true, run: fight,

@@ -734,7 +734,7 @@ export class World {
           this.take(s.item, a.count ?? s.count);
           return instant();
         }
-        // move between the character and the open box
+        if (a.op !== "move") return "not_permitted";
         const box = this.me.open ? this.things.get(this.me.open) : undefined;
         if (!box) return "not_permitted";
         if (a.from === "open" && a.to === "self") {

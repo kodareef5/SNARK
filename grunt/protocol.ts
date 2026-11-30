@@ -282,6 +282,8 @@ export interface Entity {
   health?: number;
   disposition?: "hostile" | "neutral" | "friendly" | "own";
   tags?: string[];
+  /** Foods the species guide lists for taming this wild creature, best first. */
+  tame_food?: string[];
   /** A piece of a base (a door, a box set down): the base it is part of, to build on or take down. */
   base?: EntityId;
   affords: string[];
@@ -463,6 +465,7 @@ export type Action =
   | { control: "use"; hand: "primary" | "secondary"; hold_ms?: number }
   | { control: "select"; slot: number }
   | { control: "items"; op: "move" | "drop" | "equip" | "consume"; slot: number; from?: "self" | "open"; to?: "self" | "open" | "ground"; count?: number }
+  | { control: "items"; op: "feed"; target: EntityId; slot: number; count: number }
   /** The inventory screen's "transfer all": every stack that matches, between the character and the open container,
    * at once, as far as the destination has room (and the character can carry). `keep` leaves so many of an item. */
   | { control: "items"; op: "transfer"; from: "self" | "open"; to: "self" | "open"; items?: string[]; kinds?: string[]; keep?: Record<string, number> }
@@ -479,7 +482,7 @@ export type Action =
    * it (leading it, with a bow in hand). attack: close in and strike at the weapon's pace; with a bow, keep `range`
    * [near, far] metres, lead and loose. harvest: swing at a tool's pace until it is gone. The client's own move or look
    * takes over from it. */
-  | { control: "assist"; kind: AssistKind; target: EntityId; destination?: EntityId | [number, number]; within?: number; range?: [number, number]; natural?: boolean; until?: { health_below?: number; mount_health_below?: number; stamina_below?: number; item?: string; count?: number; seconds?: number } }
+  | { control: "assist"; kind: AssistKind; target: EntityId; destination?: EntityId | [number, number]; within?: number; range?: [number, number]; natural?: boolean; weapon?: string; ammo?: string; until?: { knocked_out?: boolean; health_below?: number; mount_health_below?: number; stamina_below?: number; item?: string; count?: number; seconds?: number } }
   | { control: "chat"; channel: "local" | "global" | "group"; text: string }
   /** An emote (capabilities.emotes): played, or a pair's at `target` (an invite, or the answer to one), or `join`ing
    * another's in step, or `stop`ping the one playing. A one-shot completes as it ends; a loop completes at once and

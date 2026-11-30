@@ -14,7 +14,7 @@ import type {
 } from "../grunt/protocol.ts";
 import { ownIndex } from "../client/core/session.ts";
 import type { ItemDef } from "../shared/content/defs.ts";
-import { TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE, SESSION_ALIVE, SESSION_DEAD } from "../shared/net/protocol.ts";
+import { EVENT_HIT, EVENT_HURT, EVENT_KILL, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE, SESSION_ALIVE, SESSION_DEAD } from "../shared/net/protocol.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, STAMINA_UNITS } from "../shared/sim/character.ts";
 import { isWheelVehicle } from "../shared/sim/vehicle.ts";
 import { STAT_NAMES } from "../shared/sim/genome.ts";
@@ -254,13 +254,12 @@ export class SnarkWorld implements GameWorld {
   }
 
   /** A combat event from the session: hurt as the protocol's hurt, a hit or a kill as struck and notice. */
-  private combat(ev: Agent["session"]["events"][number]): void {
-    const e = ev as unknown as { kind: number; damage?: number; kill?: boolean; name?: string; bearing?: number; side?: boolean };
-    const health = this.vital(V_HEALTH);
-    // Kinds by the shape of the event: a hurt carries a bearing; a hit, a kill flag.
-    if (typeof e.bearing === "number" && e.damage !== undefined) this.event("hurt", { amount: Math.round(e.damage), health: health ? Math.round(health[0]) : null, by: null, kind: "melee", bearing: e.side ? -((e.bearing / 256) * Math.PI * 2) : null });
-    else if (e.kill !== undefined && (e.damage ?? 0) > 0) this.event("struck", { damage: Math.round(e.damage!), killed: !!e.kill });
-    else if (e.name) this.event("notice", { text: `you killed ${e.name}`, level: "info" });
+  private combat(e: Agent["session"]["events"][number]): void {
+    if (e.kind === EVENT_HURT) {
+      const health = this.vital(V_HEALTH);
+      this.event("hurt", { amount: Math.round(e.damage), health: health ? Math.round(health[0]) : null, by: null, kind: "melee", bearing: e.side ? -((e.bearing / 256) * Math.PI * 2) : null });
+    } else if (e.kind === EVENT_HIT) this.event("struck", { damage: Math.round(e.damage), killed: e.kill });
+    else if (e.kind === EVENT_KILL) this.event("notice", { text: `you killed ${e.name}`, level: "info" });
   }
 
   // --- Acting ----------------------------------------------------------------------------------------------------
@@ -324,6 +323,10 @@ export class SnarkWorld implements GameWorld {
         return "not_permitted";
       }
       case "items":
+        if (a.op === "feed") {
+          const item = this.itemAt(a.slot);
+          return item ? this.call(command, index, "use_item", { item, on: a.target, count: a.count, wait_s: 50 }, () => (this.openedId = a.target), true) : "missing_items";
+        }
         if (a.op === "transfer") return this.transfer(command, index, a);
         if (a.op === "move") return this.call(command, index, "move_item", { from: a.from === "open" ? "box" : "self", slot: a.slot, to: a.to === "open" ? "box" : a.to ?? "self", ...(a.count ? { count: a.count } : {}) });
         if (a.op === "drop") return this.call(command, index, "move_item", { from: "self", slot: a.slot, to: "ground", ...(a.count ? { count: a.count } : {}) });
@@ -333,7 +336,10 @@ export class SnarkWorld implements GameWorld {
         }
         return "not_permitted";
       case "assist": {
-        if (a.kind === "attack") return this.call(command, index, "attack", { id: a.target, until: "dead", wait_s: 50 }, undefined, true);
+        if (a.kind === "attack") {
+          const until = a.until?.knocked_out ? "out" : a.until?.item && a.until.count ? { item: a.until.item, count: a.until.count } : "dead";
+          return this.call(command, index, "attack", { id: a.target, until, ...(a.weapon ? { with: a.weapon } : {}), ...(a.ammo ? { ammo: a.ammo } : {}), wait_s: 50 }, undefined, true);
+        }
         if (a.kind === "harvest") {
           // The right tool for what it is, if carried: a pick for stone (flint comes only so), a hatchet for wood.
           const kind = this.material(a.target);
@@ -869,14 +875,20 @@ export class SnarkWorld implements GameWorld {
         const hostile = kind === "creature" && more.includes("hunts");
         const own = more.includes("yours");
         const hurt = more.find((m) => /hurt|near death/.test(m));
-        const species = kind === "vehicle" || kind === "creature" ? speciesById.get(id) ?? 0 : 0;
+        const species = kind === "vehicle" || kind === "creature" || list === "body" ? speciesById.get(id) ?? 0 : 0;
+        const def = s.registry.defs[species];
+        const animal = def?.type === "species" && def.class === "creature" ? def : null;
+        const wild = kind === "creature" && (more.includes("wild") || hostile);
+        const tags = wild && animal && s.registry.temper[species] === 0 ? [...more, "prey"] : more;
         const free = kind === "vehicle" && more.includes("empty") && !more.includes("another tribe's");
         const tame = kind === "creature" && own && more.includes("saddled");
         items.push({
-          id, kind, type: kind === "resource" ? material! : species ? shortName(s.registry.ids[species]) : name, ...(kind === "resource" ? { name: list } : named ? { name } : {}),
+          id, kind, type: kind === "resource" ? material! : species && list !== "body" ? shortName(s.registry.ids[species]) : name, ...(kind === "resource" ? { name: list } : named ? { name } : {}),
           ...this.structureTeam(id),
           pos: [x, 0, z], distance: far, bearing: wrap(yaw - wrap(-s.ownYaw)),
-          ...(kind === "creature" ? { disposition: hostile ? "hostile" : own ? "own" : "neutral", health: hurt === "near death" ? 0.1 : hurt === "badly hurt" ? 0.35 : hurt === "hurt" ? 0.7 : 1, tags: more } : {}),
+          ...(kind === "creature" ? { disposition: hostile ? "hostile" : own ? "own" : "neutral", health: hurt === "near death" ? 0.1 : hurt === "badly hurt" ? 0.35 : hurt === "hurt" ? 0.7 : 1, tags } : {}),
+          ...(wild && animal?.taming && animal.eats ? { tame_food: animal.eats.map((food) => shortName(food.item)) } : {}),
+          ...(list === "body" && animal?.drops?.length ? { tags: ["carcass"] } : {}),
           ...(kind === "player" ? { disposition: "neutral" as const, ...this.playerTags(id) } : {}),
           ...(kind === "vehicle" ? { disposition: more.includes("yours") ? "own" : "neutral", tags: [...this.rideTags(species), ...(free ? ["rideable"] : []), ...more] } : {}),
           ...(tame ? { tags: [...more, "mount", "rideable", ...this.rideTags(species)] } : {}),
@@ -1012,6 +1024,8 @@ function kindOf(def: ItemDef | null): string {
 
 /** What an assist's end was, from the tool's answer. */
 function resultOf(tool: string, state: string, a: Record<string, unknown>): string {
+  if (state === "done" && tool === "attack" && a.target === "knocked out") return "knocked_out";
+  if (state === "done" && tool === "attack" && a.target === "still there") return "count";
   if (state === "done" && tool === "go_to") return "arrived";
   if (state === "done" && tool === "harvest" && a.node === "standing") return "count";
   if (state === "done") return tool === "attack" ? (a.target === "gone" ? "gone" : "killed") : "gone";
