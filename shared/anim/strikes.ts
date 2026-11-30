@@ -102,9 +102,6 @@ const GRIP_ROLL = 90;
 const LEFT_PASSES = 4;
 /** The share of a gripping hand's turn about the forearm that the forearm takes. */
 const FOREARM_SHARE = 0.65;
-/** Degrees of bend at which an open hand seen from the eye turns its palm to the look as far as it goes, PALM_SHARE. */
-const PALM_BEND = 60;
-const PALM_SHARE = 0.7;
 
 const ARM_REST: Readonly<Record<Side, ArmKey>> = {
   [-1]: { at: [-0.27, 0.95, 0.03], pole: [-0.5, -0.3, -1], haft: [0, 0.6, 0.8], edge: [0, -0.1, 0.1], roll: 20, curl: 0.3 },
@@ -337,18 +334,10 @@ export function poseArm(b: PoseBuilder, m: Move, s: Float64Array, side: Side, ey
     b.rotate(hand, grip, 0);
   }
   if (m.grip === GRIP_PALM) {
-    // The hand lies along the forearm whatever the pose had it at, then bends back.
+    // The wrist bends from the forearm in the plane of the fingers.
     b.straighten(hand);
     const bend = s[o + S_BEND]!;
     if (bend !== 0) b.local(hand, 0, 0, side * bend);
-    // Seen from the eye, a hand bent back turns its palm square to the look, the fingers up the view.
-    const square = eye ? Math.min(1, Math.abs(bend) / PALM_BEND) * PALM_SHARE : 0;
-    if (square > 0) {
-      gripRotation(side, -side, 0, 0, 0, eye!.cos, -eye!.sin, grip);
-      b.rotation(hand, fore, 0);
-      quatNlerp(grip, 0, fore, 0, grip, 0, square);
-      b.rotate(hand, grip, 0);
-    }
   }
   // The fingers and the tool start as they rest, whatever the pose had them at.
   const bones = side < 0 ? RIGHT_HAND : LEFT_HAND;
@@ -387,7 +376,7 @@ const GUARD_L: ArmKey = { ...ARM_REST[1], eye: [0.20, -0.15, 0.25], curl: 0.9 };
 const GUARD_R: ArmKey = { ...ARM_REST[-1], eye: [-0.21, -0.15, 0.24], curl: 0.9 };
 
 /** A soul ball carried in the right palm, the forearm ahead. Its cast starts and ends on it. */
-const BALL_CARRY: ArmKey = { at: [-0.22, 1.08, 0.24], eye: [-0.17, -0.16, 0.30], pole: [-0.5, -0.4, -1], roll: 80, curl: 0.55, bend: 0 };
+const BALL_CARRY: ArmKey = { at: [-0.24, 1.32, 0.33], eye: [-0.19, -0.13, 0.31], pole: [-1, -0.25, -0.5], roll: -170, curl: 0.55, bend: 20 };
 const BALL_REST_L: ArmKey = { ...ARM_REST[1], eye: [0.24, -0.38, 0.12] };
 const along = (from: number, to: number, share: number): number => from + (to - from) * share;
 
@@ -399,21 +388,20 @@ function ballCast(): Key[] {
   const keys: Key[] = [
     { t: 0, r: BALL_CARRY, l: BALL_REST_L, twist: 0, lean: 0 },
     // The ball back by the shoulder, the other arm out toward the look, the chest turned away.
-    { t: 2.5, r: { at: [-0.30, 1.50, -0.16], eye: [-0.27, 0.02, 0.10], pole: [-0.9, -0.2, -0.4], roll: 40, curl: 0.6 }, l: { at: [0.10, 1.38, 0.36], eye: [0.10, -0.06, 0.34], pole: [0.6, -0.8, 0], roll: 0, curl: 0.2 }, twist: -24, lean: -3 },
-    { t: 5, r: { at: [-0.24, 1.60, 0.10], eye: [-0.20, 0.08, 0.22], pole: [-0.9, -0.3, 0], roll: 10 }, l: { at: [0.18, 1.22, 0.20], eye: [0.16, -0.18, 0.26], pole: [0.6, -0.7, -0.4], curl: 0.4 }, twist: -6, lean: 3 },
+    { t: 2.5, r: { at: [-0.30, 1.50, -0.16], eye: [-0.20, -0.065, 0.28], pole: [-0.9, -0.2, -0.4], roll: -125, curl: 0.54, bend: -12 }, l: { at: [0.10, 1.38, 0.36], eye: [0.10, -0.06, 0.34], pole: [0.6, -0.8, 0], roll: 0, curl: 0.2 }, twist: -24, lean: -3 },
+    { t: 5, r: { at: [-0.24, 1.60, 0.10], eye: [-0.17, -0.015, 0.32], pole: [-0.9, -0.3, 0], roll: -112, bend: 6, curl: 0.50 }, l: { at: [0.18, 1.22, 0.20], eye: [0.16, -0.18, 0.26], pole: [0.6, -0.7, -0.4], curl: 0.4 }, twist: -6, lean: 3 },
     // It leaves the hand near full reach, a little right of the look and above it.
-    { t: BALL_RELEASE, r: { at: [-0.12, 1.52, 0.36], eye: [-0.11, 0.04, 0.34], pole: [-0.8, -0.6, 0], roll: 0, curl: 0.2 }, l: { at: [0.22, 1.08, 0.08], eye: [0.20, -0.28, 0.22], curl: 0.5 }, twist: 18, lean: 8 },
-    { t: along(BALL_RELEASE, BALL_OPEN, 0.4), r: { at: [-0.05, 1.30, 0.38], eye: [-0.05, -0.12, 0.33], pole: [-0.7, -0.7, 0], curl: 0, bend: 15 }, l: { at: [0.23, 1.04, 0.05], eye: [0.20, -0.30, 0.20] }, twist: 20, lean: 10 },
-    // The open palm thrust out toward the ball as it pops open, the other hand bracing the wrist; from the eye both are
-    // low on the right, so the middle of the view, where the ball opens, is clear.
-    { t: BALL_OPEN, r: { at: [-0.10, 1.40, 0.38], eye: [-0.18, -0.10, 0.34], pole: [-0.8, -0.6, 0], roll: -40, bend: 60 }, l: { at: [0.06, 1.20, 0.30], eye: [-0.09, -0.19, 0.30], pole: [0.6, -0.8, -0.2], roll: 100, curl: 0.3 }, twist: 8, lean: 5 },
-    { t: BALL_OPENED, r: { at: [-0.10, 1.41, 0.38], eye: [-0.18, -0.09, 0.34], bend: 65, curl: 0.08 }, l: { at: [0.0, 1.25, 0.34], eye: [-0.11, -0.16, 0.31], roll: 140, curl: 0.3 }, lean: 6 },
+    { t: BALL_RELEASE, r: { at: [-0.12, 1.52, 0.36], eye: [-0.11, 0.04, 0.34], pole: [-0.5, -0.9, 0.15], roll: -100, curl: 0.2, bend: 30 }, l: { at: [0.22, 1.08, 0.08], eye: [0.20, -0.28, 0.22], curl: 0.5 }, twist: 18, lean: 8 },
+    { t: along(BALL_RELEASE, BALL_OPEN, 0.4), r: { at: [-0.05, 1.30, 0.38], eye: [-0.05, -0.12, 0.33], pole: [-0.7, -0.7, 0], curl: 0, bend: -10 }, l: { at: [0.23, 1.04, 0.05], eye: [0.20, -0.30, 0.20] }, twist: 20, lean: 10 },
+    // The right wrist rolls inward after release. The left hand braces it below the line of sight.
+    { t: BALL_OPEN, r: { at: [-0.10, 1.40, 0.38], eye: [-0.18, -0.10, 0.34], pole: [-0.8, -0.6, 0], roll: -118, bend: -20 }, l: { at: [0.06, 1.20, 0.30], eye: [-0.09, -0.19, 0.30], pole: [0.6, -0.8, -0.2], roll: 100, curl: 0.3 }, twist: 8, lean: 5 },
+    { t: BALL_OPENED, r: { at: [-0.10, 1.41, 0.38], eye: [-0.18, -0.09, 0.34], bend: -18, curl: 0.08 }, l: { at: [0.0, 1.25, 0.34], eye: [-0.11, -0.16, 0.31], roll: 140, curl: 0.3 }, lean: 6 },
     { t: BALL_OPENED + 1, r: { eye: [-0.185, -0.095, 0.34], curl: 0.12 }, l: { eye: [-0.11, -0.18, 0.30] } },
     // Then the bracing hand drops away and the palm sinks low on the right, leaving the middle of the view to the stream.
-    { t: BALL_OPENED + 2.5, r: { eye: [-0.18, -0.08, 0.33], bend: 63, curl: 0.18 }, l: { at: [0.16, 1.10, 0.18], eye: [0.12, -0.27, 0.22], roll: 70, curl: 0.35 } },
+    { t: BALL_OPENED + 2.5, r: { eye: [-0.18, -0.08, 0.33], bend: -17, curl: 0.18 }, l: { at: [0.16, 1.10, 0.18], eye: [0.12, -0.27, 0.22], roll: 70, curl: 0.35 } },
   ];
   // While the stream runs the fingers work, drawing it in, and the body leans in.
-  const work = [[0.25, 62], [0.28, 62], [0.1, 66], [0.3, 61], [0.12, 64]] as const;
+  const work = [[0.25, -17], [0.28, -17], [0.1, -13], [0.3, -18], [0.12, -15]] as const;
   work.forEach(([curl, bend], i) => {
     const out = (i & 1) === 0 ? 0 : 0.01;
     keys.push({
@@ -425,14 +413,14 @@ function ballCast(): Key[] {
   });
   keys.push(
     // A pull back as the ball snaps shut.
-    { t: BALL_SHUT, r: { at: [-0.12, 1.38, 0.32], eye: [-0.22, -0.12, 0.27], bend: 40, curl: 0.2 }, twist: 6, lean: 4 },
-    { t: BALL_SHUT_DONE, r: { at: [-0.12, 1.38, 0.33], eye: [-0.21, -0.12, 0.28], bend: 35, curl: 0.1 } },
+    { t: BALL_SHUT, r: { at: [-0.12, 1.38, 0.32], eye: [-0.22, -0.12, 0.27], bend: -12, curl: 0.2 }, twist: 6, lean: 4 },
+    { t: BALL_SHUT_DONE, r: { at: [-0.12, 1.38, 0.33], eye: [-0.21, -0.12, 0.28], bend: -8, curl: 0.1 } },
     // The hand opens and rises to meet it, and closes on it.
-    { t: along(BALL_SHUT_DONE, BALL_CATCH, 0.5), r: { at: [-0.12, 1.46, 0.36], eye: [-0.13, -0.01, 0.31], bend: 50, curl: 0 }, twist: 5, lean: 5 },
-    { t: BALL_CATCH, r: { at: [-0.13, 1.43, 0.33], eye: [-0.12, -0.03, 0.30], bend: 20, curl: 0.65 }, lean: 3 },
+    { t: along(BALL_SHUT_DONE, BALL_CATCH, 0.5), r: { at: [-0.12, 1.46, 0.36], eye: [-0.15, -0.01, 0.32], pole: [-0.4, -0.9, 0.3], roll: -95, bend: 22, curl: 0 }, twist: 5, lean: 5 },
+    { t: BALL_CATCH, r: { at: [-0.13, 1.43, 0.33], eye: [-0.15, -0.03, 0.31], bend: 24, curl: 0.50 }, lean: 3 },
     // The wrist gives as the ball lands, comes back, and settles to the carry.
-    { t: BALL_CATCH + 1, r: { at: [-0.14, 1.37, 0.32], eye: [-0.13, -0.08, 0.30], bend: 30, curl: 0.7 }, lean: 2 },
-    { t: BALL_CATCH + 2.5, r: { at: [-0.15, 1.41, 0.31], eye: [-0.13, -0.045, 0.30], pole: [-0.6, -0.5, -0.7], roll: 50, bend: 15, curl: 0.65 }, twist: 2, lean: 1 },
+    { t: BALL_CATCH + 1, r: { at: [-0.14, 1.37, 0.32], eye: [-0.16, -0.08, 0.31], bend: 6, curl: 0.54 }, lean: 2 },
+    { t: BALL_CATCH + 2.5, r: { at: [-0.15, 1.41, 0.31], eye: [-0.13, -0.045, 0.30], pole: [-0.65, -0.75, 0.05], roll: -135, bend: 6, curl: 0.55 }, twist: 2, lean: 1 },
     { t: BALL_TICKS, r: BALL_CARRY, l: BALL_REST_L, twist: 0, lean: 0 },
   );
   return keys;

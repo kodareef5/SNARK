@@ -1,14 +1,15 @@
 // Seat geometry at the sample's explicit presentation clock. No camera cache and no predicted carrier extrapolation.
 import type { Registry } from "../../shared/content/registry.ts";
 import { creatureAnims } from "../../shared/anim/creature.ts";
-import { HumanAnim, AnimState, bodySeed } from "../../shared/anim/pose.ts";
+import { HumanAnim, AnimState, bodySeed, smooth } from "../../shared/anim/pose.ts";
 import { OccupantBody, clipSeatEye, createOccupantSeat, occupantSeat } from "../../shared/anim/occupant.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
 import { doorHandle, seatMovePhase } from "../../shared/anim/seat-move.ts";
+import { JACK_HAUL, jackSettleFrom, jackSettleShare, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { saddleSeat, seatOn, SEAT_FLOATS } from "../../shared/anim/seat.ts";
 import { wield } from "../../shared/anim/wield.ts";
 import { zoneHit } from "../../shared/anim/skeleton.ts";
-import { B_HEAD } from "../../shared/anim/human.ts";
+import { B_HAND_L, B_HAND_R, B_HEAD } from "../../shared/anim/human.ts";
 import { quatRotate } from "../../shared/math/quat.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
 import { seatIndexOf } from "../../shared/sim/seats.ts";
@@ -39,6 +40,7 @@ export class SeatedAim {
   private readonly st = new AnimState();
   private readonly hostState = new AnimState();
   private readonly partnerEye = new Float64Array(3);
+  private readonly pullHands = new Float64Array(6);
 
   constructor(reg: Registry, pack: Pack) {
     this.reg = reg;
@@ -116,6 +118,37 @@ export class SeatedAim {
       return true;
     }
     return false;
+  }
+
+  /** The thief looks across the shoulder, then follows the hands as they swing toward the rear. */
+  pullLook(word: number, tick: number, eye: Float64Array, look: Float64Array, fovY: number): number {
+    const def = this.seat.vehicle, seat = this.seat.definition;
+    if (!def || seat?.door === undefined) return 0;
+    const t = seatMovePhase(word, tick, def.doors[seat.door]!.openTicks);
+    const returning = jackSettleFrom(word) >= 0 ? jackSettleShare(word, tick) : 0;
+    const share = seatMoveOf(word) === JACK_HAUL ? smooth((12 - 21 * t) / 5) * (1 - returning) : smooth((t - .48) / .34);
+    if (!share) return 0;
+    const frame = this.body.frame, joints = this.body.solved.pos, side = Math.sign(seat.entry[0]);
+    const turn = seatMoveOf(word) === JACK_HAUL ? smooth((21 * t - 1) / 4) : 0;
+    const target = this.partnerEye, hands = this.pullHands;
+    for (let axis = 0; axis < 3; axis++) {
+      const row = 3 + axis * 3;
+      eye[axis]! += share * ((.105 - .055 * turn) * side * frame[row]! + (.05 - .10 * turn) * frame[row + 1]! + (.11 - .10 * turn) * frame[row + 2]!);
+      hands[axis] = hands[axis + 3] = frame[axis]! - eye[axis]!;
+      for (let j = 0; j < 3; j++) {
+        hands[axis]! += joints[B_HAND_L * 3 + j]! * frame[row + j]!;
+        hands[axis + 3]! += joints[B_HAND_R * 3 + j]! * frame[row + j]!;
+      }
+      target[axis] = .5 * (hands[axis]! + hands[axis + 3]!) + (.24 - .07 * turn) * frame[row + 1]!;
+    }
+    look[0] = Math.atan2(target[0]!, target[2]!);
+    look[1] = Math.atan2(target[1]!, Math.hypot(target[0]!, target[2]!));
+    const sx = Math.sin(look[0]!), sz = Math.cos(look[0]!), below = Math.atan(.88 * Math.tan(fovY / 2));
+    for (let i = 0; i < 6; i += 3) {
+      const wrist = Math.atan2(hands[i + 1]!, sx * hands[i]! + sz * hands[i + 2]!);
+      look[1] = Math.min(look[1]!, wrist + below);
+    }
+    return share;
   }
 
   /** The thief sights across the lever into the opening, with room to see the reaching hand. */

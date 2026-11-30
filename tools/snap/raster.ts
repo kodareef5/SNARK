@@ -29,7 +29,6 @@ import { TWIN_SLOTS, madeTwin } from "../../client/core/texgen/materials.ts";
 import { fieldConductor, fieldRelief, MADE_MARK, PIECE_ALLOY, PIECE_FIXED, PIECE_OWN, PIECE_PLAIN, PIECE_SEED, ownFace, pieceSeed, type PiecePixel, SPALL_LINEAR, SPALL_PALETTE, SPALL_RIM, SPALL_SURFACE, spalled, coatLost, GROUND_BAND, GROUND_SCALE, GROUND_WALK, ROAD_FRAME, alongOf, edgeOf, edged, groundCover, groundMeet, groundWander, higher, roadFrameAt, roadWorn, streetCover, walkMeet, walkWorn, staticPlace, weathered, worldSharp, worldSurface, type WorldSample } from "../../client/core/render/world-surfaces.ts";
 import { STREET_CHUNKS, StreetPlanes } from "../../client/core/render/streets.ts";
 import { PAVED_VERGE, kerbOf, type StreetSectors } from "../../shared/world/streets.ts";
-import { FAR_FROM, NEAR_BODY } from "../../client/core/render/camera.ts";
 import { FAR_BUFFER, FAR_SLOTS, fadeKeeps } from "../../client/core/render/far.ts";
 import { CITY_BUFFER } from "../../client/core/render/farcity.ts";
 import { LANDMARK_BUFFER } from "../../client/core/render/farlandmarks.ts";
@@ -933,9 +932,14 @@ export class Rasterizer {
   }
 
   render(packet: FramePacket): void {
+    this.take(packet);
+    this.drawFrame(packet);
+  }
+
+  /** Draws a packet whose uploads the rasterizer already holds. */
+  drawFrame(packet: FramePacket): void {
     this.packet = packet;
     trueSun(packet.frame, this.sun);
-    this.take(packet);
     const materials = (this.manifest ?? this.pack.header)?.materials ?? [];
     const finishes = SURFACE_NAMES.map((name) => materials.find((m) => m.id === surfaceMaterial(name)));
     const maps = finishes.map((m) => (m ? [m.base, m.normal, m.mro].map((t) => this.textures.get(t)) : []));
@@ -1245,9 +1249,7 @@ export class Rasterizer {
   }
 
   /**
-   * Begins a step of the frame as the shell does: its matrix, the view depths it clips to (from 0.05 m on the near side,
-   * nearer than the camera's own plane, as the rasterizer always has) and its part of the depth buffer, after the terrain
-   * tiles of the step before where it had not drawn them. The viewer's own body draws over everything so far, with its
+   * Begins a step with its projection and depth range after drawing any terrain left over from the previous step. The viewer's own body draws over everything so far, with its
    * own near plane. With `tiles`, draws the step's terrain tiles in its range where `groundAt` puts them.
    */
   private step(p: FramePacket, s: number, tiles = false): void {
@@ -1257,7 +1259,9 @@ export class Rasterizer {
     const split = p.split > 0 && s !== STEP_BODY;
     const far = s === STEP_FAR || s === STEP_FAR_SEE;
     this.matrix = s === STEP_BODY ? p.nearViewProj : far ? p.farViewProj : p.viewProj;
-    this.nearClip = s === STEP_BODY ? NEAR_BODY : far ? p.split * FAR_FROM : 0.05;
+    // Camera-relative positions on the near plane project to z = -w.
+    const m = this.matrix, scale = m[2]! * m[3]! + m[6]! * m[7]! + m[10]! * m[11]!;
+    this.nearClip = -m[14]! / (1 + scale);
     this.farClip = split && !far ? p.split : Infinity;
     this.depthScale = split ? 0.5 : 1;
     this.depthShift = split ? (far ? 0.5 : -0.5) : 0;

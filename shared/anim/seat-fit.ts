@@ -9,7 +9,7 @@
 // without solving again. The seat's own legs are fitted once for a seat, a body and a drop. The hands stay where the
 // pose put them. Only exactly rounded arithmetic is used, so the server and every client fit a body the same.
 
-import { quatAxis, quatCopy, quatMul, quatMulConj, quatRotate, quatUnrotate } from "../math/quat.ts";
+import { quatAxis, quatCopy, quatMul, quatMulConj, quatNlerp, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { detAtan2, detCos } from "../math/scalar.ts";
 import type { Seat, SeatRoom } from "../sim/seats.ts";
 import type { Pose } from "./clip.ts";
@@ -17,7 +17,7 @@ import {
   B_CHEST, B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_HEAD, B_HIPS, B_LOWER_ARM_L, B_LOWER_ARM_R, B_LOWER_LEG_L, B_LOWER_LEG_R,
   B_TOE_L, B_TOE_R, B_NECK, B_SHOULDER_L, B_SHOULDER_R, B_SPINE, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES, HUMAN_RAGDOLL,
 } from "./human.ts";
-import { aimBone, twoBone } from "./ik.ts";
+import { aimBone, toward, twoBone } from "./ik.ts";
 import { Solved, solve } from "./skeleton.ts";
 
 const seatBindings = new WeakMap<Float32Array, WeakMap<Float32Array, Float32Array>>();
@@ -287,7 +287,7 @@ function placeFeet(pose: Pose, solved: Solved, rest: Float32Array, scale: Float3
  * Reaches each chain of a pair for its target in `targets` (NaN for none): its middle joint bends the way it does now,
  * and its end keeps the model turn in `ends`. Bones keep their lengths.
  */
-function reachChains(pose: Pose, solved: Solved, rest: Float32Array, scale: Float32Array | null, chains: readonly Chain[], foldCos: number, poles?: Float64Array): void {
+function reachChains(pose: Pose, solved: Solved, rest: Float32Array, scale: Float32Array | null, chains: readonly Chain[], foldCos: number, poles?: Float64Array, twist?: Float64Array): void {
   for (let side = 0; side < 2; side++) {
     if (Number.isNaN(targets[side * 3]!)) continue;
     const [upper, lower, end] = chains[side]!, at = side * 6;
@@ -305,8 +305,18 @@ function reachChains(pose: Pose, solved: Solved, rest: Float32Array, scale: Floa
     if (Number.isNaN(targets[side * 3]!)) continue;
     const [, lower, end] = chains[side]!, at = side * 6;
     const kx = solved.pos[lower * 3]!, ky = solved.pos[lower * 3 + 1]!, kz = solved.pos[lower * 3 + 2]!;
-    aimBone(HUMAN, pose, solved, lower, solved.pos[end * 3]! - kx, solved.pos[end * 3 + 1]! - ky, solved.pos[end * 3 + 2]! - kz,
-      reached[at]! - kx, reached[at + 1]! - ky, reached[at + 2]! - kz);
+    const dx = reached[at]! - kx, dy = reached[at + 1]! - ky, dz = reached[at + 2]! - kz;
+    aimBone(HUMAN, pose, solved, lower, solved.pos[end * 3]! - kx, solved.pos[end * 3 + 1]! - ky, solved.pos[end * 3 + 2]! - kz, dx, dy, dz);
+    if (twist?.[side]) {
+      // The forearm supplies the palm turn while its wrist stays on the target.
+      const h = end * 3, e = lower * 3;
+      for (let k = 0; k < 3; k++) axis[k] = (rest[h + k]! - rest[e + k]!) * (scale?.[e + k] ?? 1);
+      quatRotate(ends, side * 4, axis[0]!, axis[1]!, axis[2]!, point, 0);
+      toward(turn, 0, point[0]!, point[1]!, point[2]!, dx, dy, dz);
+      quatMul(turn, 0, turn, 0, ends, side * 4);
+      quatMulConj(turn, 0, solved.rot, HUMAN.parent[lower]! * 4, turn, 0);
+      quatNlerp(pose.rot, lower * 4, pose.rot, lower * 4, turn, 0, twist[side]!);
+    }
   }
   solve(HUMAN, pose, solved, rest, scale);
   for (let side = 0; side < 2; side++) {
@@ -339,11 +349,21 @@ export function fitDoorFeet(pose: Pose, solved: Solved, rest: Float32Array, scal
   if (any) reachChains(pose, solved, rest, scale, LEGS, KNEE_COS);
 }
 
-/** Reaches the two wrists in model space, keeping the authored palm turns. NaN leaves a wrist alone. */
-export function reachSeatWrists(pose: Pose, solved: Solved, rest: Float32Array, scale: Float32Array | null, wrists: Float64Array): void {
+/** Reaches the two wrists in model space, turning each palm to its grip. NaN leaves a wrist alone. */
+export function reachSeatWrists(pose: Pose, solved: Solved, rest: Float32Array, scale: Float32Array | null, wrists: Float64Array, palms: Float64Array, grip: Float64Array): void {
   targets.set(wrists);
-  for (let side = 0; side < 2; side++) quatCopy(ends, side * 4, solved.rot, ARMS[side]![2] * 4);
-  reachChains(pose, solved, rest, scale, ARMS, ELBOW_COS);
+  ends.set(palms);
+  for (let side = 0; side < 2; side++) {
+    const at = side * 3, [shoulder, elbow] = ARMS[side]!, weight = grip[side]!;
+    quatRotate(palms, side * 4, side === 0 ? -.30 : .30, 0, 0, point, 0);
+    quatRotate(solved.rot, B_UPPER_CHEST * 4, side === 0 ? .075 : -.075, 0, -.05, axis, 0);
+    for (let k = 0; k < 3; k++) {
+      const authored = solved.pos[elbow * 3 + k]!;
+      const pole = solved.pos[shoulder * 3 + k]! + point[k]! + axis[k]! - (k === 1 ? .23 : 0);
+      elbows[at + k] = authored + (pole - authored) * weight;
+    }
+  }
+  reachChains(pose, solved, rest, scale, ARMS, ELBOW_COS, elbows, grip);
 }
 
 const legCache = new WeakMap<Seat, Map<string, Float32Array | null>>(), ids = new WeakMap<Float32Array, number>();

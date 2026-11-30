@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { NO_CLIPS, Pose } from "../../shared/anim/clip.ts";
-import { B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_HEAD, B_LOWER_ARM_L, B_LOWER_ARM_R, B_LOWER_LEG_L, B_LOWER_LEG_R, B_TOE_L, B_TOE_R, B_UPPER_LEG_L, B_UPPER_LEG_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { B_FOOT_L, B_FOOT_R, B_FINGERS_L, B_FINGERS_R, B_HAND_L, B_HAND_R, B_HEAD, B_PROP_L, B_PROP_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_LOWER_LEG_L, B_LOWER_LEG_R, B_TOE_L, B_TOE_R, B_UPPER_LEG_L, B_UPPER_LEG_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { createOccupantSeat, OccupantBody, occupantSeat, seatBody } from "../../shared/anim/occupant.ts";
 import { AnimState, HumanAnim, humanPose } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, packJackSettle, packSeatMove } from "../../shared/anim/reactions.ts";
@@ -170,7 +170,7 @@ function crownEdge(side: number): number {
     side * touch(B_HEAD, cap[i]!, cap[i + 1]!, cap[i + 2]!)[0]! - HUMAN.capR[B_HEAD]!));
 }
 
-test("the thief pulls from behind the opening until the driver clears the sill", () => {
+test("the thief grips through the opening and turns to send the driver rearward", () => {
   const sedan = reg.vehicle[reg.index.get("core:patrol_sedan")!]!;
   const wind = packSeatMove(JACK_WIND, 0, 30), held = packSeatMove(JACK_HELD, 0, 30);
   const haul = packSeatMove(JACK_HAUL, 30, 22), out = packSeatMove(JACKED_OUT, 30, 9);
@@ -178,21 +178,23 @@ test("the thief pulls from behind the opening until the driver clears the sill",
     const side = Math.sign(seat.entry[0]), rail = def.spec.halfWidth;
     for (const tick of [24, 29, 30, 32, 34]) {
       at(seat, tick < 30 ? held : out, tick, def);
-      const head = touch(B_HEAD), grip = touch(B_UPPER_CHEST, side * .06, .015, .065);
+      const head = touch(B_HEAD), grip = touch(B_UPPER_CHEST, side * .10, .06, .08);
       at(seat, tick < 30 ? wind : haul, tick, def);
       expect(side * touch(B_HEAD)[0]!).toBeGreaterThan(rail - .07);
-      expect(head[2]! - touch(B_HEAD)[2]!).toBeGreaterThan(.20);
-      expect(distance(touch(side > 0 ? B_HAND_L : B_HAND_R), grip)).toBeLessThan(.05);
+      if (tick <= 30) expect(head[2]! - touch(B_HEAD)[2]!).toBeGreaterThan(.20);
+      expect(distance(touch(side > 0 ? B_PROP_L : B_PROP_R), grip)).toBeLessThan(.045);
     }
     at(seat, out, 38, def);
     expect(crownEdge(side)).toBeGreaterThan(rail);
+    const driverZ = touch(B_HEAD)[2]!;
     at(seat, haul, 38, def);
     expect(side * body.anchor[0]!).toBeGreaterThan(rail + .45);
-    expect(seat.anchor[2] - body.anchor[2]!).toBeGreaterThan(.45);
+    expect(touch(B_HEAD)[2]! - driverZ).toBeGreaterThan(.65);
+    expect(touch(B_UPPER_CHEST, 0, 0, 1)[2]! - touch(B_UPPER_CHEST)[2]!).toBeLessThan(-.6);
   }
 });
 
-test("the near hand catches the swinging door and both hands take the driver", () => {
+test("the near hand takes the handle and both palms face the clothing they grip", () => {
   const wind = packSeatMove(JACK_WIND, 0, 30), held = packSeatMove(JACK_HELD, 0, 30);
   const haul = packSeatMove(JACK_HAUL, 30, 22), out = packSeatMove(JACKED_OUT, 30, 9);
   const left: number[][] = [];
@@ -206,15 +208,64 @@ test("the near hand catches the swinging door and both hands take the driver", (
     }
     for (const tick of [24, 27, 29, 30, 32, 34]) {
       at(seat, tick < 30 ? held : out, tick);
-      const chest = touch(B_UPPER_CHEST, side * .06, .015, .065);
-      const sleeve = touch(side > 0 ? B_UPPER_ARM_L : B_UPPER_ARM_R, side * .033, -.035, .018);
+      const chest = touch(B_UPPER_CHEST, side * .10, .06, .08), jacket = touch(B_UPPER_CHEST, side * .05, .06, 0);
+      const sleeve = touch(side > 0 ? B_UPPER_ARM_L : B_UPPER_ARM_R, side * .055, -.008, -.016);
       at(seat, tick < 30 ? wind : haul, tick);
-      for (const [hand, target] of [[near, chest], [far, sleeve]] as const) {
-        const p = touch(hand);
-        expect(distance(p, target)).toBeLessThan(.05);
+      for (const [hand, inside] of [[near, jacket], [far, sleeve]] as const) {
+        const p = touch(hand === B_HAND_L ? B_PROP_L : B_PROP_R), back = touch(hand, 0, 1, 0), wrist = touch(hand);
+        if (hand === near) expect(distance(p, chest)).toBeLessThan(.04);
+        else expect(distance(p, sleeve)).toBeCloseTo(.055, 2);
+        const reach = distance(inside, p);
+        const facing = p.reduce((sum, v, k) => sum + (v - inside[k]!) * (back[k]! - wrist[k]!), 0) / reach;
+        expect(facing).toBeGreaterThan(.75);
         if (side > 0) left.push(p);
         else expect(distance([-p[0]!, p[1]!, p[2]!], left.shift()!)).toBeLessThan(.005);
       }
+    }
+  }
+});
+
+test("the elbows drop at the grab and the fingers follow the forearms through release", () => {
+  const haul = packSeatMove(JACK_HAUL, 30, 22);
+  for (const side of [1, -1]) {
+    const seat = driverOn(side);
+    for (let age = 0; age <= 8; age += .5) {
+      at(seat, haul, 30 + age);
+      for (const [shoulder, elbow, wrist, fingers] of [[B_UPPER_ARM_L, B_LOWER_ARM_L, B_HAND_L, B_FINGERS_L],
+        [B_UPPER_ARM_R, B_LOWER_ARM_R, B_HAND_R, B_FINGERS_R]] as const) {
+        const e = touch(elbow), w = touch(wrist), k = touch(fingers);
+        if (age <= 4) expect(e[1]!).toBeLessThan(touch(shoulder)[1]!);
+        const along = w.reduce((sum, v, a) => sum + (v - e[a]!) * (k[a]! - v), 0);
+        expect(along / (distance(e, w) * distance(k, w))).toBeGreaterThan(.44);
+        const back = touch(wrist, 0, 1, 0), sleeve = touch(elbow, 0, 1, 0);
+        const roll = back.reduce((sum, v, a) => sum + (v - w[a]!) * (sleeve[a]! - e[a]!), 0);
+        expect(roll).toBeGreaterThan(.40);
+      }
+    }
+  }
+});
+
+test("the driver and thief have room for both thighs through the pull", () => {
+  const haul = packSeatMove(JACK_HAUL, 0, 22), out = packSeatMove(JACKED_OUT, 0, 9);
+  function thighs(): number[][] {
+    return [B_UPPER_LEG_L, B_UPPER_LEG_R].flatMap(bone => {
+      const at = bone * 3, a = HUMAN.capA, b = HUMAN.capB;
+      return [0, .25, .5, .75, 1].map(t => {
+        const axis = (i: number) => a[at + i]! + (b[at + i]! - a[at + i]!) * t;
+        return touch(bone, axis(0), axis(1), axis(2));
+      });
+    });
+  }
+  const width = HUMAN.capR[B_UPPER_LEG_L]! * 2;
+  for (const side of [1, -1]) {
+    const seat = driverOn(side);
+    for (const tick of [1, 2, 3, 4, 5.5, 6, 7]) {
+      at(seat, out, tick);
+      const driverLegs = thighs();
+      at(seat, haul, tick);
+      const thiefLegs = thighs();
+      const closest = Math.min(...driverLegs.flatMap(a => thiefLegs.map(b => distance(a, b))));
+      expect(closest).toBeGreaterThan(width);
     }
   }
 });

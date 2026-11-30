@@ -1,8 +1,8 @@
 // A car door held open by the one who sits by it (VEHICLE_DOOR, server/urban.ts) strikes whoever it passes at speed: they
 // are hurt by the car's speed, thrown out the way the door stands and on with the car, everyone near is told of the blow
 // (EVENT_IMPACT), and the door is knocked shut. Parked, or with the door shut, nobody is struck.
-import { REACT_STAGGER, reactKind } from "../../shared/anim/reactions.ts";
-import { CUE_DOWN } from "../../shared/anim/pose.ts";
+import { JACK_HAUL, JACKED_OUT, packSeatMove, REACT_STAGGER, reactKind } from "../../shared/anim/reactions.ts";
+import { AnimState, CUE_DOWN, HumanAnim } from "../../shared/anim/pose.ts";
 import { expect, test } from "bun:test";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { IMPACT_VEHICLE } from "../../shared/net/protocol.ts";
@@ -11,6 +11,10 @@ import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { Harness } from "../fixtures/net.ts";
 import { flatMap } from "../fixtures/map.ts";
+import { coreRegistry } from "../fixtures/world.ts";
+import { B_HEAD, B_HIPS, B_LOWER_LEG_L, B_LOWER_LEG_R, B_UPPER_CHEST, HUMAN } from "../../shared/anim/human.ts";
+import { createOccupantSeat, OccupantBody, occupantSeat } from "../../shared/anim/occupant.ts";
+import { boneToModel } from "../../shared/anim/skeleton.ts";
 
 function road() {
   const h = new Harness({}, 5, 60, { dev: true, clips: NO_CLIPS, rigs: [], wild: false, map: writeMap(flatMap(4)) });
@@ -120,4 +124,49 @@ test("the door stays open through the sixteenth tick after a jack", () => {
     expect([a.driven[driver], a.react[driver]]).toEqual([0, 0]);
     expect(a.x[driver]!).toBeGreaterThan(a.x[car]!);
   } finally { h.host.shutdown(); }
+});
+
+test("the driver and thief clear the open door as the pull turns rearward", () => {
+  const reg = coreRegistry(), car = reg.vehicle[reg.index.get("core:compact")!]!;
+  const carrier = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
+  const anim = new HumanAnim(NO_CLIPS), st = new AnimState();
+  for (const seat of car.seats) {
+    const side = Math.sign(seat.entry[0]), door = car.doors[seat.door!]!, [hx, , hz] = door.hinge!;
+    const behindPanel = (x: number, z: number) => side * ((hx - x) * Math.cos(door.open!) - (hz - z) * Math.sin(door.open!));
+    const slot = createOccupantSeat(), body = new OccupantBody();
+    st.react = packSeatMove(JACKED_OUT, 0, 9);
+    occupantSeat(car, { ...seat, driver: true }, carrier, 0, slot);
+    for (const t of [0, 2, 4, 5, 6, 7, 8]) {
+      body.vehicle(anim, st, t, slot, HUMAN.rest);
+      for (const bone of [B_HIPS, B_UPPER_CHEST, B_HEAD]) {
+        for (const cap of [HUMAN.capA, HUMAN.capB]) {
+          const i = bone * 3, p = [0, 0, 0];
+          boneToModel(body.solved, bone, cap[i]!, cap[i + 1]!, cap[i + 2]!, p);
+          const x = body.frame[0]! + p[0]!, z = body.frame[2]! + p[2]!;
+          expect(behindPanel(x, z)).toBeGreaterThan(HUMAN.capR[bone]!);
+          // The back edge of the compact door is 0.80 m aft of the car origin.
+          if (z - HUMAN.capR[bone]! < -.80) expect(side * x - HUMAN.capR[bone]!).toBeGreaterThan(car.spec.halfWidth);
+        }
+      }
+      if (t === 4) {
+        expect(side * body.anchor[0]!).toBeGreaterThan(car.spec.halfWidth);
+        expect(seat.anchor[2] - body.anchor[2]!).toBeLessThan(side * (body.anchor[0]! - seat.anchor[0]));
+      }
+      if (t === 8) {
+        const aft = seat.anchor[2] - body.anchor[2]!, out = side * body.anchor[0]! - car.spec.halfWidth;
+        expect(aft).toBeGreaterThan(.8);
+        expect(aft).toBeGreaterThan(out);
+        expect(body.anchor[2]!).toBeGreaterThan(-car.spec.halfLength);
+      }
+    }
+    const knee = side > 0 ? B_LOWER_LEG_L : B_LOWER_LEG_R;
+    st.react = packSeatMove(JACK_HAUL, 0, 22);
+    for (const t of [0, 2, 4, 6, 8, 10, 12, 14]) {
+      body.vehicle(anim, st, t, slot, HUMAN.rest);
+      for (const bone of [B_HIPS, knee]) {
+        const x = body.frame[0]! + body.solved.pos[bone * 3]!, z = body.frame[2]! + body.solved.pos[bone * 3 + 2]!;
+        expect(behindPanel(x, z), `bone ${bone} at tick ${t}`).toBeGreaterThan(HUMAN.capR[bone]!);
+      }
+    }
+  }
 });
