@@ -16,11 +16,14 @@ import { SnarkWorld } from "../../agent/grunt.ts";
 import { Agent } from "../../agent/tools.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
 import { GROUND_CLASS } from "../../shared/world/vehicle-surface.ts";
+import { loadConfig } from "../../server/settings/config.ts";
+import { nodesOf, standFacing } from "../fixtures/gather.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
 
-function gateway() {
-  const h = new Harness({}, 1, 60, { dev: true });
+function gateway(settings = "") {
+  const config = loadConfig({ gus: "[ServerSettings]\n" + settings, game: "" }).rules;
+  const h = new Harness({}, 1, 60, { dev: true, config });
   const s = h.join("Scout", {}, { manual: true });
   const agent = new Agent(s);
   const world = new SnarkWorld(agent, "Scout");
@@ -150,6 +153,21 @@ test("the map names the obelisks and landmarks a player's map shows, in the prot
   expect(m.places![0]!.about).toContain("Wynwood");
 });
 
+async function play(g: ReturnType<typeof gateway>) {
+  const clock = { now: () => g.world.t, every: () => () => {} };
+  g.conn.close();
+  const rt = new Runtime({ session: new Session(memoryLink((send) => g.ep.connect(send)), clock), clock });
+  await rt.connect("Scout");
+  const until = async (done: () => boolean) => {
+    for (let t = 0; t < 60_000 && !done(); t += 100) {
+      await new Promise((r) => setImmediate(r));
+      g.run(100);
+      rt.tick();
+    }
+  };
+  return { rt, until };
+}
+
 test("a thirsty grunt leaves work, eats on the way and drinks at a mapped shore", async () => {
   const g = gateway(), { h, s } = g, hf = h.world.hf;
   const rec = h.host.records.byPid.get(h.client(s)!.pid)!;
@@ -164,22 +182,14 @@ test("a thirsty grunt leaves work, eats on the way and drinks at a mapped shore"
   h.host.survival.add(rec, V_FOOD, -55);
   g.run(600);
   expect(g.world.selfChannel().on).toBe("ground");
-  const clock = { now: () => g.world.t, every: () => () => {} };
-  g.conn.close();
-  const rt = new Runtime({ session: new Session(memoryLink((send) => g.ep.connect(send)), clock), clock });
-  await rt.connect("Scout");
+  const { rt, until } = await play(g);
   const original = rt.start("walk_to", { x: -x - 40, z: -z });
   rt.tick();
   expect(original.status).toBe("suspended");
   expect(rt.current?.skill).toBe("drink");
   expect(rt.tasks.some((t) => t.skill === "eat" && t.status === "running")).toBe(true);
   expect(() => rt.retake(original.id)).toThrow("getting water");
-  let t = 0;
-  for (; t < 60_000 && original.status === "suspended"; t += 100) {
-    await new Promise((r) => setImmediate(r));
-    g.run(100);
-    rt.tick();
-  }
+  await until(() => original.status !== "suspended");
   expect(rt.tasks.find((task) => task.skill === "drink")?.result).toMatchObject({ status: "done" });
   expect(rt.belief.vital("water")).toBeGreaterThan(0.89);
   expect(rt.belief.vital("food")).toBeGreaterThan(0.79);
@@ -202,4 +212,26 @@ test("a survivor drinks from the selected full skin with an empty one beside it"
   const result = await g.outcome(g.act({ control: "items", op: "consume", slot: skins[1]!.slot }));
   expect(result?.status).toBe("completed");
   expect(h.host.survival.value(rec, V_WATER)).toBeGreaterThan(99);
+});
+
+test("a hungry working grunt picks berries, feeds itself and resumes its walk", async () => {
+  const g = gateway("HarvestAmountMultiplier=10"), { h, s } = g;
+  h.say(s, "enablecheats");
+  const bush = nodesOf(h, "core:bush", s.own.x, s.own.z).find((node) => standFacing(h, s, h.pilots[0]!, node, 4));
+  expect(bush).toBeDefined();
+  const rec = h.host.records.byPid.get(h.client(s)!.pid)!;
+  h.host.survival.add(rec, V_FOOD, -55);
+  g.run(800);
+  const { rt, until } = await play(g);
+  const original = rt.start("walk_to", { x: -s.own.x - 40, z: -s.own.z });
+  rt.tick();
+  expect(rt.current?.skill).toBe("forage");
+  expect(original.status).toBe("suspended");
+  expect(() => rt.retake(original.id)).toThrow("gathering food");
+  await until(() => original.status !== "suspended" && rt.belief.vital("food") >= 0.79);
+  const foraged = rt.tasks.find((t) => t.skill === "forage");
+  expect(foraged?.status).toBe("done");
+  expect((foraged?.progress.gained as Record<string, number>).berry).toBeGreaterThan(0);
+  expect(rt.belief.vital("food")).toBeGreaterThan(0.79);
+  expect(original.status).toBe("running");
 });

@@ -12,7 +12,7 @@ import { hunt, tame } from "./wildlife.ts";
 import { escort, follow, repair, upkeep } from "./company.ts";
 import { empty, loot, migrate, organize, stash } from "./haul.ts";
 import { kit } from "./kit.ts";
-import { drink, eat } from "./survival.ts";
+import { drink, eat, forage } from "./survival.ts";
 import { ROLES } from "./know.ts";
 import { type Costs, costsFor, type Danger, type RideKind, rideKind, type Route, WALK } from "./nav.ts";
 import type { Remembered } from "./belief.ts";
@@ -424,7 +424,7 @@ function* unload(ctx: SkillContext): Run<SkillResult> {
 }
 
 /** Gathers from trees, rocks or bushes near where it started, until none is left there or it has enough. */
-export function* harvest(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
+export function* harvest(ctx: SkillContext, args: Record<string, unknown>, satisfied?: () => boolean): Run<SkillResult> {
   const b = ctx.belief, p = ctx.progress;
   // The kind of the target, when one is named and the kind is not.
   const kind = String(args.kind ?? (typeof args.target === "string" ? b.things.get(args.target)?.type : undefined) ?? "tree");
@@ -445,7 +445,7 @@ export function* harvest(ctx: SkillContext, args: Record<string, unknown>): Run<
   let anchor = p.anchor as [number, number, number];
   const unreachable = new Set((p.unreachable ??= []) as string[]);
   const have = () => ((p.gained as Record<string, number> | undefined)?.[item] ?? 0);
-  const enough = () => (want !== null && have() >= want) || (!!until && Object.entries(until).every(([i, n]) => b.count(i) >= n));
+  const enough = () => satisfied?.() || (want !== null && have() >= want) || (!!until && Object.entries(until).every(([i, n]) => b.count(i) >= n));
   const touched = (p.touched ??= []) as string[];
   const start = (p.startingItems ??= Object.fromEntries((b.inventory?.slots ?? []).map((s) => [s.item, b.count(s.item)]))) as Record<string, number>;
   const loaded = () => b.weightFraction() > 0.95 || !!heavy(b);
@@ -697,6 +697,7 @@ function* say(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult
 
 export const SKILLS: Record<string, Skill> = {
   drink: { name: "drink", describe: "Drink from a filled vessel or find water on the map, walk to it, drink and refill a vessel.", params: {}, body: true, run: drink },
+  forage: { name: "forage", describe: "Gather edible berries for a meal from known bushes, avoiding danger.", params: {}, body: true, run: forage },
   eat: { name: "eat", describe: "Eat safe food from the bag while travelling or working.", params: {}, body: false, run: eat },
   walk_to: {
     name: "walk_to", describe: "An errand: walk to a place (x, z) or a thing or person by id, nearby or in ground you know, by the best way you know.",

@@ -2,11 +2,12 @@ import type { Belief } from "./belief.ts";
 import type { Run } from "./body.ts";
 import { DEEP, SHALLOW } from "./nav.ts";
 import type { Action, Slot, Vec3 } from "./protocol.ts";
-import { dangerCosts, lighten, type SkillContext, type SkillResult } from "./skills.ts";
+import { dangerCosts, harvest, lighten, type SkillContext, type SkillResult } from "./skills.ts";
 
 const FED = 0.8, HYDRATED = 0.9;
 const FOOD = ["meat_cooked", "cooked_meat", "jerky", "berry", "berries"];
 const VESSELS = ["waterskin", "water_jar", "canteen"];
+const BULK = ["stone", "wood", "thatch", "fiber", "flint"];
 
 export function foodSlot(b: Belief): Slot | undefined {
   for (const item of FOOD) {
@@ -39,6 +40,22 @@ export function* eat(ctx: SkillContext): Run<SkillResult> {
   return { status: "done", summary: `food is ${food}% after eating ${eaten}`, data: { eaten } };
 }
 
+export function* forage(ctx: SkillContext): Run<SkillResult> {
+  const b = ctx.belief;
+  const food = b.self?.vitals.food;
+  if (!food) return { status: "blocked", summary: "I cannot see my food gauge" };
+  const loaded = () => b.weightFraction() > 0.95 || !!b.self?.status.includes("overloaded");
+  if (loaded()) yield* lighten(ctx, (item) => BULK.includes(item) ? b.count(item) : 0, loaded);
+  const count = Math.max(1, Math.ceil((FED * food[1] - food[0]) / 1.5));
+  const goal = Number(ctx.progress.foodNeeded ??= count);
+  // The meal can consume picked berries before they appear in the next inventory observation.
+  const enough = () => {
+    const gained = ctx.progress.gained as Record<string, number> | undefined;
+    return b.vital("food") >= FED || (gained?.berry ?? 0) + (gained?.berries ?? 0) >= goal;
+  };
+  return yield* harvest(ctx, { kind: "bush", radius: 80, until: { berry: goal } }, enough);
+}
+
 function nearestWater(b: Belief, tried: Vec3[]): Vec3 | null {
   const nav = b.nav;
   let nearest: Vec3 | null = null, shortest = Infinity;
@@ -65,8 +82,7 @@ export function* drink(ctx: SkillContext): Run<SkillResult> {
   if (b.vital("water") >= HYDRATED) return { status: "done", summary: "I have enough water" };
   if (b.self?.mount) return { status: "blocked", summary: "I need to land and get off my ride to drink", data: { reason: "mounted" } };
   if (!wet() && b.self?.status.includes("overloaded")) {
-    const bulk = ["stone", "wood", "thatch", "fiber", "flint"];
-    yield* lighten(ctx, (item) => bulk.includes(item) ? b.count(item) : 0, () => !!b.self?.status.includes("overloaded"));
+    yield* lighten(ctx, (item) => BULK.includes(item) ? b.count(item) : 0, () => !!b.self?.status.includes("overloaded"));
     if (b.self?.status.includes("overloaded")) return { status: "blocked", summary: "I need to unload before I can reach water", data: { reason: "weight" } };
   }
   const tried: Vec3[] = [];

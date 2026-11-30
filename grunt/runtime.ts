@@ -105,7 +105,7 @@ export class Runtime {
   private n = 0;
   /** Set while the arbiter swaps one of its own tasks for another, so the swap does not bring back what was put aside. */
   private swapping = false;
-  private needsRetry = { drink: -Infinity, eat: -Infinity };
+  private needsRetry = { drink: -Infinity, eat: -Infinity, forage: -Infinity };
   /** When the arbiter's task is over: what was put aside comes back once the character has caught its breath. */
   private restingSince: number | null = null;
   private dead = false;
@@ -190,7 +190,7 @@ export class Runtime {
     // The Director asking for what a reflex already does joins it: replacing it would drop what the reflex put aside.
     const a = this.active?.task;
     if (by === "director" && a?.by === "arbiter" && a.skill === skill && (skill === "flee" || a.args.target === args.target)) return a;
-    if (s.body && by !== "arbiter" && a?.skill === "drink" && a.by === "arbiter") throw new Error("I am getting water; side tasks can run while I drink.");
+    if (s.body && by !== "arbiter") this.protectSurvival();
     const unknown = Object.keys(args).filter((k) => !(k in s.params));
     if (unknown.length) throw new Error(`${skill} takes ${Object.keys(s.params).join(", ") || "no arguments"}, not ${unknown.join(", ")}: ${JSON.stringify(s.params)}`);
     const task: Task = { id: `t${++this.n}`, skill, args, status: "running", progress: {}, by, started: this.belief.now };
@@ -210,13 +210,20 @@ export class Runtime {
     return task;
   }
 
+  private protectSurvival(): void {
+    const task = this.current;
+    if (task?.by !== "arbiter") return;
+    if (task.skill === "drink") throw new Error("I am getting water; side tasks can run while I drink.");
+    if (task.skill === "forage") throw new Error("I am gathering food; side tasks can run while I forage.");
+  }
+
   /** Takes up an earlier task where it was: same skill, arguments and progress (a harvest keeps the place it works). */
   retake(id: string): Task {
     const task = this.tasks.find((t) => t.id === id);
     if (!task) throw new Error(`no task ${id}`);
     if (task.status === "running") return task;
     if (task.status === "done") throw new Error(`${id} (${task.skill}) is done: ${task.result?.summary ?? ""}`);
-    if (this.skills[task.skill]!.body && this.current?.skill === "drink" && this.current.by === "arbiter") throw new Error("I am getting water; the suspended task resumes after I drink.");
+    if (this.skills[task.skill]!.body) this.protectSurvival();
     this.suspended = this.suspended.filter((t) => t !== task);
     if (this.skills[task.skill]!.body) {
       if (this.active) this.end(this.active, "cancelled", { status: "failed", summary: `replaced by ${task.skill}` });
@@ -298,7 +305,7 @@ export class Runtime {
 
   private close(task: Task, status: TaskStatus, result: SkillResult): void {
     task.status = status;
-    if (task.skill === "eat" || task.skill === "drink") this.needsRetry[task.skill] = this.belief.now + (status === "done" ? 1000 : 15_000);
+    if (task.skill === "eat" || task.skill === "drink" || task.skill === "forage") this.needsRetry[task.skill] = this.belief.now + (status === "done" ? 1000 : 15_000);
     task.result = result;
     task.ended = this.belief.now;
     this.trace.record("task", { task: task.id, skill: task.skill, status, result });
@@ -471,13 +478,19 @@ export class Runtime {
       if (go) this.respond(danger, doing);
     }
     const needs = (name: string) => signals.some((signal) => signal.kind === "need" && signal.detail.need === name);
-    if (this.skills.eat && needs("eat") && this.belief.now >= this.needsRetry.eat && foodSlot(this.belief) && !this.side.some((r) => r.task.skill === "eat")) {
+    const hungry = needs("eat");
+    const food = hungry && foodSlot(this.belief);
+    if (this.skills.eat && food && this.belief.now >= this.needsRetry.eat && !this.side.some((r) => r.task.skill === "eat")) {
       this.start("eat", {}, "arbiter");
     }
     if (this.skills.drink && needs("drink") && this.session.welcome?.capabilities.verbs.includes("drink") && this.belief.now >= this.needsRetry.drink &&
         !["drink", "fight", "flee"].includes(this.current?.skill ?? "") && !this.suspended.some((t) => t.skill === "drink")) {
       this.suspend();
       this.start("drink", {}, "arbiter");
+    } else if (this.skills.forage && hungry && !food && this.belief.now >= this.needsRetry.forage && !["forage", "drink", "fight", "flee"].includes(this.current?.skill ?? "") &&
+        !this.suspended.some((t) => t.skill === "forage") && !this.pickingFood() && this.belief.find((t) => t.type === "bush").length) {
+      this.suspend();
+      this.start("forage", {}, "arbiter");
     }
     for (const s of signals) {
       if (s.kind === "addressed") {
@@ -504,6 +517,14 @@ export class Runtime {
       else if (s.kind === "critical") this.once(`critical`, 30000, { kind: "critical", text: `badly hurt (${Math.round(Number(s.detail.health) * 100)}% health)`, data: s.detail });
       else if (s.kind === "need") this.once(`need:${s.detail.need}`, 600000, { kind: "need", text: `I need to ${s.detail.need}`, data: s.detail });
     }
+  }
+
+  private pickingFood(): boolean {
+    const task = this.current;
+    if (task?.skill === "harvest") return task.args.kind === "bush";
+    if (task?.skill !== "gather" || !task.args.items) return false;
+    const items = Object.keys(task.args.items);
+    return items.length > 0 && items.every((item) => item === "berry" || item === "berries");
   }
 
   /** Flee or fight: asked when a danger interrupts, and again while fleeing when it is on the character. */
