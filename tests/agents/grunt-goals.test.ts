@@ -197,3 +197,13 @@ test("weighs adds up items by the weights seen, and knows nothing of unseen ones
   expect(weighs(h.rt.belief, { wood: 300, stone: 100, thatch: 200 })).toBe(204);
   expect(weighs(h.rt.belief, { wood: 10, ore: 5 })).toBeUndefined();
 });
+
+test("a stock goal fetches a trip's load the bag can carry, not the whole shortfall", async () => {
+  const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_hatchet: 1 } }, things: [{ type: "storage_box", x: 3, z: 0 }, { type: "tree", x: 6, z: 6 }] });
+  openBoxes(h);
+  h.rt.belief.weights.set("wood", 0.5);
+  h.rt.belief.self!.vitals.weight = [0, 140];
+  const r = resolve({ kind: "stock", items: { wood: 300 } }, view(h));
+  // 60% of 140 is 84 weight: 168 wood at 0.5 each.
+  expect(r.body?.for).toMatchObject({ kind: "have", items: { wood: 168 } });
+});

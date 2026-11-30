@@ -443,7 +443,13 @@ const stock: Kind<Of<"stock">> = {
     if (unseen) return step(peekAt(unseen, v));
     const short = Object.entries(w.items).map(([i, n]) => [named(b, i), n - v.mem.stock(named(b, i))] as const).filter(([, n]) => n > 0);
     if (!short.length) return { kind: "met" };
-    const load = Object.fromEntries(short);
+    // One trip's load: the shortfall, scaled to 60% of what the survivor carries when it weighs more.
+    let load: Items = Object.fromEntries(short);
+    const heft = weighs(b, load), cap = b.self?.vitals.weight?.[1];
+    if (heft && cap && heft > cap * 0.6) {
+      const k = (cap * 0.6) / heft;
+      load = Object.fromEntries(Object.entries(load).map(([i, n]) => [i, Math.max(1, Math.floor(n * k))]));
+    }
     if (lacks(v, load).length) return { kind: "need", wants: [{ kind: "have", items: load, fresh: true }] };
     const to = stores[0]!, it = thingAt(b, to, isThe(to));
     if (!it) return step(go(v, to.x, to.z, `go store the load in the ${to.name ?? to.what}`, to));
