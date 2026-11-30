@@ -207,3 +207,11 @@ test("a stock goal fetches a trip's load the bag can carry, not the whole shortf
   // 60% of 140 is 84 weight: 168 wood at 0.5 each.
   expect(r.body?.for).toMatchObject({ kind: "have", items: { wood: 168 } });
 });
+
+test("a tree the game names (a palm) is harvested for wood without a confirmed source", async () => {
+  const h = await gruntOn({ me: { x: 0, z: 0, items: { stone_hatchet: 1 } }, things: [{ type: "tree", name: "palm", x: 6, z: 4 }] });
+  h.run(1500);
+  expect(h.memory.sources("wood").every((f) => !f.sure)).toBe(true);
+  const r = resolve({ kind: "have", items: { wood: 20 } }, view(h));
+  expect(r.body).toMatchObject({ skill: "harvest", args: { node: "palm" } });
+});

@@ -329,10 +329,11 @@ const goodSources = (v: View, item: string) => {
 /** Harvest an item from a node in view, or go to a known source. */
 function fromLand(item: string, target: number, v: View): Next | null {
   const b = v.b;
-  const sure = v.mem.sources(item).filter((f) => f.sure).map((f) => f.name);
+  // Node names from memory, confirmed or not: a game names its trees ("palm") where the table knows only "tree".
+  const known = v.mem.sources(item).map((f) => f.name);
   // A node type whose lead was worked and gave none of the item is skipped while that failure lasts.
   const failed = failedNodes(v, item);
-  const names = [...new Set([...sure, ...Object.entries(NODES).filter(([, gives]) => gives.includes(item)).map(([name]) => name)])].filter((n): n is string => !!n && !failed.has(n));
+  const names = [...new Set([...known, ...Object.entries(NODES).filter(([, gives]) => gives.includes(item)).map(([name]) => name)])].filter((n): n is string => !!n && !failed.has(n));
   if (!names.length) return null;
   if (PICK_ONLY.includes(item) && count(b, "pick") < 1) return { kind: "need", wants: [{ kind: "have", items: { pick: 1 } }] };
   const left = (w: View) => Math.max(0, target - avail(w, item));
@@ -343,16 +344,22 @@ function fromLand(item: string, target: number, v: View): Next | null {
   // Nodes in view. Node names known to give the item come first, then the nearest.
   const nodes = b.find((t) => t.kind === "resource" && names.includes(t.name ?? t.type) && b.distance(t.pos) <= 80)
     .sort((p, q) => names.indexOf(p.name ?? p.type) - names.indexOf(q.name ?? q.type));
+  const skipped: string[] = [];
   for (const node of nodes) {
     const fact = v.mem.near("source", node.pos[0], node.pos[2], 25, item);
-    if (fact && !v.mem.usable(fact)) continue;
+    if (fact && !v.mem.usable(fact)) {
+      skipped.push(`${node.id}: source ${fact.bad?.why}`);
+      continue;
+    }
     const s = harvest(node, fact);
     if (!v.barred(s.sig)) return step(s);
+    skipped.push(`${node.id}: ${s.sig} banned (${v.failure?.(s.sig) ?? ""})`);
   }
   for (const f of goodSources(v, item).sort((p, q) => Number(q.sure) - Number(p.sure) || far(b, p.x, p.z) - far(b, q.x, q.z))) {
     if (far(b, f.x, f.z) < 25) continue;
     const s = go(v, f.x, f.z, `go to the known ${item} source`, f, 8);
-    if (!v.barred(s.sig)) return step(s);
+    // Why not here: the nodes in view and why each was passed over.
+    if (!v.barred(s.sig)) return step({ ...s, why: `${s.why}${skipped.length ? ` (passed over ${skipped.length} in view: ${skipped.slice(0, 3).join("; ")})` : nodes.length ? "" : " (none in view)"}` });
   }
   return null;
 }
