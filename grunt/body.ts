@@ -39,6 +39,8 @@ const PIECE = /^(wall|doorframe|windowframe|door|pillar)_/;
 
 export class Body {
   readonly belief: Belief;
+  /** Unstuck moves made so far. The runtime watches it to tell when the survivor is trapped. */
+  unstucks = 0;
   private readonly session: Session;
   private readonly trace: Recorder;
 
@@ -149,6 +151,7 @@ export class Body {
             return "blocked";
           }
           side = -side;
+          this.unstucks++;
           const away = this.belief.self!.yaw + side * (0.9 + stuck * 0.2);
           // From the second try, jump as well: a ledge or a pit's edge is climbed that way.
           this.act([{ control: "look", yaw: wrap(away), pitch: 0 }, { control: "move", forward: 1, strafe: 0, duration_ms: 700 }, ...(stuck >= 2 ? [{ control: "jump" as const }] : [])], "unstuck");
@@ -197,6 +200,8 @@ export class Body {
         if (door) {
           swung = true;
           yield* this.perform({ control: "interact", target: door.id, verb: "open" }, `swing door ${door.id}`, 10_000);
+          // The game's open of a door also marks it as the open container: clear that.
+          this.act([{ control: "interact", target: door.id, verb: "close" }], "forget the door as open");
           continue;
         }
       }

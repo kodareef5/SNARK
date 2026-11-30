@@ -598,3 +598,19 @@ test("give is blocked when there is nothing to hand over", async () => {
   expect(hand.status).toBe("blocked");
   expect(hand.result!.data).toMatchObject({ reason: "nothing" });
 });
+
+test("four minutes in one spot with many unstuck moves is reported as trapped, once", async () => {
+  const { rt, run } = await harness({ me: { x: 0, z: 0 }, things: [] });
+  run(1000);
+  rt.body.unstucks += 20;
+  run(250_000);
+  const trapped = rt.reports.filter((r) => r.kind === "trapped");
+  expect(trapped).toHaveLength(1);
+  expect(trapped[0]!.text).toContain("game_do respawn");
+});
+
+test("standing still without unstuck moves is not trapped", async () => {
+  const { rt, run } = await harness({ me: { x: 0, z: 0 }, things: [] });
+  run(300_000);
+  expect(rt.reports.some((r) => r.kind === "trapped")).toBe(false);
+});

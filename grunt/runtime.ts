@@ -606,18 +606,15 @@ export class Runtime {
     this.report({ kind: "overheard", text: `chat, not said to you by name:\n${lines.join("\n")}`, data: { lines: shown } });
   }
 
-  /** Where the survivor last was 8 m from, and since when. */
-  private anchor = { pos: [0, 0, 0] as Vec3, since: 0 };
+  /** Where the survivor last was 8 m from, since when, and the body's unstuck count then. */
+  private anchor = { pos: [0, 0, 0] as Vec3, since: 0, unstucks: 0 };
 
-  /** Four minutes within 8 m while trying to walk: tell the Director the survivor may be trapped. */
+  /** Four minutes within 8 m and 15 unstuck moves in that time: tell the Director the survivor may be trapped. */
   private watchTrapped(): void {
     const b = this.belief;
-    if (!b.self || Math.hypot(b.pos[0] - this.anchor.pos[0], b.pos[2] - this.anchor.pos[2]) > 8 || b.self.mount) return void (this.anchor = { pos: b.pos, since: b.now });
-    // Harvesting near home stays in place by right, so only skills that mean to go somewhere count.
-    const moving = ["walk_to", "travel", "forage", "explore", "drink"].includes(this.current?.skill ?? "");
-    if (!moving) return void (this.anchor.since = Math.max(this.anchor.since, b.now - 60_000));
+    if (!b.self || Math.hypot(b.pos[0] - this.anchor.pos[0], b.pos[2] - this.anchor.pos[2]) > 8 || b.self.mount) return void (this.anchor = { pos: b.pos, since: b.now, unstucks: this.body.unstucks });
     const minutes = Math.floor((b.now - this.anchor.since) / 60_000);
-    if (minutes >= 4) this.once("trapped", 600_000, { kind: "trapped", text: `I have tried to walk for ${minutes} minutes and moved less than 8 m. I may be trapped (a pit, a gap between pieces, a closed hut). If a goal elsewhere or a walk does not free me, game_do respawn: I die here, my bag stays in a cache here, and I wake at a bed or a spawn.`, data: { minutes } });
+    if (minutes >= 4 && this.body.unstucks - this.anchor.unstucks >= 15) this.once("trapped", 600_000, { kind: "trapped", text: `I have tried to walk for ${minutes} minutes and moved less than 8 m. I may be trapped (a pit, a gap between pieces, a closed hut). If a goal elsewhere or a walk does not free me, game_do respawn: I die here, my bag stays in a cache here, and I wake at a bed or a spawn.`, data: { minutes } });
   }
 
   private once(key: string, every: number, r: Omit<Report, "t">): void {

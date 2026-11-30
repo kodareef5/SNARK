@@ -66,9 +66,9 @@ export function* tryOpen(ctx: SkillContext, id: string): Run<Opened> {
   // Not reached, or out of sight: the box may be inside a closed hut. Swing the nearest door by it, step in and try
   // again. A door that was open is shut by the first swing, so a second swing is tried too.
   const door = outcome?.status !== "completed" && (!outcome || outcome.code === "blocked" || /out of sight|too far|in the way/.test(String(outcome.detail?.reason ?? ""))) ? doorBy(b, pos) : undefined;
-  for (let swing = 0; door && swing < 2 && outcome?.status !== "completed"; swing++) {
+  for (let tries = 0; door && tries < 2 && outcome?.status !== "completed"; tries++) {
     yield* ctx.body.goTo(() => door.pos, 2.5, { ignore: door.id, until: within(30_000) });
-    yield* ctx.body.perform({ control: "interact", target: door.id, verb: "open" }, `swing door ${door.id}`, 10_000);
+    yield* swing(ctx, door.id);
     yield* ctx.body.walkTo(target, 1.8, { ignore: id, until: within(15_000) });
     if (b.distance(pos) <= OPEN_REACH) outcome = yield* open();
   }
@@ -77,6 +77,12 @@ export function* tryOpen(ctx: SkillContext, id: string): Run<Opened> {
   if (outcome?.status !== "completed") return refused();
   yield { until: () => b.inventoryAt > at && b.inventory?.open?.id === id, ms: 2000 };
   return b.inventory?.open?.id === id ? { ok: true } : refused();
+}
+
+/** Swings a door. The game's open of a door also marks it as the open container: that is cleared at once. */
+export function* swing(ctx: SkillContext, door: string): Run<void> {
+  yield* ctx.body.perform({ control: "interact", target: door, verb: "open" }, `swing door ${door}`, 10_000);
+  ctx.body.act([{ control: "interact", target: door, verb: "close" }], "forget the door as open");
 }
 
 /** The nearest door of the tribe's within 8 m of a point. */

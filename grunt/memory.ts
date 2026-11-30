@@ -204,8 +204,8 @@ export class Memory {
       else if (t.tags?.includes("rideable") && t.disposition === "own") this.quiet("ride", t.type, x, z, { ref: t.id, ...(t.name ? { name: t.name } : {}), own: true, sure: true });
     }
     const open = b.inventory?.open, it = open ? b.things.get(open.id) : undefined;
-    // Record boxes, bags and stations. A creature's inventory is not a store.
-    if (open && it && (it.kind === "container" || it.kind === "structure")) this.opened(it, tally(open.slots));
+    // Record boxes, bags and stations. A creature's inventory is not a store, and a door swung open is not either.
+    if (open && it && (it.kind === "container" || it.kind === "structure") && !/^door_/.test(it.type)) this.opened(it, tally(open.slots));
     this.gone(b);
   }
 
