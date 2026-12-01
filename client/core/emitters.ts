@@ -7,6 +7,8 @@ export const SOURCE_BODY = 0;
 export const SOURCE_MOUNT = 1;
 /** A vehicle's gun: the round names the vehicle's entity. */
 export const SOURCE_VEHICLE = 2;
+/** A saddle pulse starts at its posed aperture on the server. */
+export const SOURCE_SADDLE = 3;
 
 /** What fired a round, as far as this client is told. */
 export interface ShotSource {

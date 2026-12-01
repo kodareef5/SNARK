@@ -23,6 +23,14 @@ export const USE_AT_ONCE: readonly string[] = ["health", "stamina", "oxygen", "f
 export const USE_OVER_TIME: readonly string[] = ["health", "torpidity"];
 export const WEAR_SLOTS: readonly string[] = ["head", "torso", "hands", "legs", "feet"];
 
+interface SaddlePulse<Id> {
+  readonly sockets: readonly [string, string];
+  readonly ammo: Id;
+  readonly fuel: Id;
+  readonly engram: Id;
+  readonly interval: number;
+}
+
 export interface ItemDef extends Named, WeaponFields {
   readonly type: "item";
   readonly class: "resource" | "consumable" | "weapon" | "ammo" | "attachment" | "armor" | "saddle" | "structure" | "vehicle" | "egg" | "feces" | "shield" | "costume" | "skin" | "dye" | "artifact" | "glider" | "ball" | "instrument" | "garment" | "scissors";
@@ -49,7 +57,7 @@ export interface ItemDef extends Named, WeaponFields {
    * that creature (shared/sim/seats.ts): the rider's, who steers, and any passengers'. Each names the socket of the
    * creature's rig it moves with, and its anchor is that socket at rest.
    */
-  readonly saddle?: { readonly fits: string; readonly armor: number; readonly seats: readonly Seat[] };
+  readonly saddle?: { readonly fits: string; readonly armor: number; readonly seats: readonly Seat[]; readonly pulse?: SaddlePulse<string> };
   /** Fed to an unconscious creature, it adds this much torpor over this many seconds. */
   readonly dose?: { readonly torpor: number; readonly seconds: number };
   /** Over a fire it becomes `into` after `seconds`. */
@@ -246,7 +254,7 @@ const FIELDS = {
   fuel: f("number"),
   // The stations wave's (planning/reference/stations-plan.md, S0, read since S1): what a piece of fuel leaves when it burns out.
   burnsInto: f("text", "the charcoal a fire leaves for each piece of wood burnt out", { refs: { "": "item" } }),
-  saddle: f("facet", "equipment type DinoSaddle", { refs: { fits: "species/creature" } }),
+  saddle: f("facet", "equipment type DinoSaddle", { refs: { fits: "species/creature", "pulse.ammo": "item/ammo", "pulse.fuel": "item", "pulse.engram": "engram" } }),
   dose: f("facet", "UseItemAddCharacterStatusValues"),
   cooks: f("facet", "", { refs: { into: "item" } }),
   label: f("text", "DescriptiveNameBase"),
@@ -333,6 +341,8 @@ const columns = (n: number) => ({
   saddleArmor: f32(n),
   /** Per item: the seats a saddle puts on the creature that wears it, or null for an item that is no saddle. */
   saddleSeats: list<readonly Seat[]>(n),
+  /** A saddle's mounted secondary action, with its linked recipe and ammunition. */
+  saddlePulse: list<SaddlePulse<number>>(n),
   /** Per item: the torpor a dose gives and the seconds it takes (0 if it is no dose). */
   doseTorpor: f32(n),
   doseSeconds: f32(n),
@@ -411,6 +421,11 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
     }
     if (d.weight !== undefined && !(d.weight >= 0)) errors.push(`${d.id}: weight must not be negative`);
     if (d.saddle) {
+      const pulse = d.saddle.pulse;
+      if (pulse) {
+        positive(d, "saddle.pulse.interval", pulse.interval, 600);
+        if (!Number.isInteger(pulse.interval) || pulse.sockets.length !== 2 || !pulse.sockets.every(Boolean) || pulse.sockets[0] === pulse.sockets[1]) errors.push(d.id + ": saddle pulse needs two distinct sockets and a whole tick interval");
+      }
       try {
         validateSeats(d.saddle.seats, 0, "saddle");
       } catch (e) { errors.push(`${d.id}: ${(e as Error).message}`); }
@@ -540,6 +555,11 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
       reg.saddleFits[i] = reg.index.get(d.saddle.fits)!;
       reg.saddleArmor[i] = d.saddle.armor;
       reg.saddleSeats[i] = d.saddle.seats;
+      const pulse = d.saddle.pulse;
+      if (pulse) {
+        reg.saddlePulse[i] = { ...pulse, ammo: reg.index.get(pulse.ammo)!, fuel: reg.index.get(pulse.fuel)!, engram: reg.index.get(pulse.engram)! };
+        reg.power[i] = 1;
+      }
     }
     if (d.deploys !== undefined) reg.vehicleDeploy[i] = reg.index.get(d.deploys)!;
     if (d.dose) {

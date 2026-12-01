@@ -129,6 +129,7 @@ import { wireSportAim } from "./sport-aim.ts";
 import { SportsBalls } from "./sports-balls.ts";
 import { Falls, type FallStart } from "./falls.ts";
 import { Projectiles } from "./projectiles.ts";
+import { wireSaddlePulses } from "./saddle-pulses.ts";
 import { Clouds } from "./clouds.ts";
 import type { ModuleDef } from "./api/module.ts";
 import { Bus, event } from "./events/bus.ts";
@@ -1424,6 +1425,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     persistence.plans = plans;
   }
   const projectiles = new Projectiles({ world, game, records, items, combat, bus }, (opts.seed ?? 1) + 97);
+  wireSaddlePulses(world, game, records, items, progression, projectiles, notice);
   const loose = new Loose({ world, game, records, items, combat, death });
   const sportsBalls = new SportsBalls({ world, records, items, combat, death });
   wireSportAim(game, world, sportsBalls);

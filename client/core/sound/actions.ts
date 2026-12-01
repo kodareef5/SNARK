@@ -59,6 +59,7 @@ const RELEASE = by((h) => `release/${h}`);
 const FIRE = by((h) => `fire/${h}`);
 const RELOAD = by((h) => `reload/${h}`);
 const K = {
+  saddlePulse: cueKey("mount/bolt"),
   equip: cueKey("equip"),
   pump: cueKey("pump"),
   shell: cueKey("shell"),
@@ -186,6 +187,7 @@ export class ActionSounds {
    */
   constructor(reg: Registry, ownerOf: (id: string) => number) {
     this.reg = reg;
+    for (const pulse of reg.saddlePulse) if (pulse) this.saddleBolts.add(pulse.ammo);
     this.ammoHold = new Int8Array(reg.defs.length).fill(-1);
     this.ammoWeapon = new Int32Array(reg.defs.length);
     this.itemOwner = new Int32Array(reg.defs.length).fill(-1);
@@ -205,6 +207,7 @@ export class ActionSounds {
 
   /** The weapon that fires each kind of ammunition (the first that does), by content index; 0 for none. */
   private readonly ammoWeapon: Int32Array;
+  private readonly saddleBolts = new Set<number>();
   /** By content index, the owner number a held item's sounds are found under; -1 for none. */
   private readonly itemOwner: Int32Array;
 
@@ -325,7 +328,8 @@ export class ActionSounds {
           const d = Math.hypot(e.x - ex, e.y - ey, e.z - ez);
           const h = this.ammoHold[e.item]! >= 0 ? this.ammoHold[e.item]! : HOLD_RIFLE;
           const gun = h === HOLD_RIFLE || h === HOLD_PISTOL;
-          if (gun && d > SHOT_FAR) hear(survivor, K.far, -1, e.x, e.y, e.z, 0, 1, false);
+          if (this.saddleBolts.has(e.item)) hear(survivor, K.saddlePulse, -1, e.x, e.y, e.z, 0, 1, false);
+          else if (gun && d > SHOT_FAR) hear(survivor, K.far, -1, e.x, e.y, e.z, 0, 1, false);
           else this.shot(h, this.ammoWeapon[e.item]!, survivor, e.x, e.y, e.z, false, false, hear);
         }
         if (!e.flies) this.line(e, ex, ey, ez, survivor, hear);

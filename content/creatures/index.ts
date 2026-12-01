@@ -19,9 +19,10 @@ import { PTERANODON } from "./pteranodon.ts";
 import { PITBULL } from "./pitbull.ts";
 import { RAPTOR } from "./raptor.ts";
 import { TRIKE } from "./trike.ts";
+import { SHARK_TEK_SADDLE } from "./shark-tek-saddle.ts";
 import { STEGO } from "./stego.ts";
 import { BRACHIO } from "./brachio.ts";
 import { SPINO } from "./spino.ts";
 import { TRILOBITE } from "./trilobite.ts";
 
-export const CREATURES: readonly Def[] = [...DODO, ...GRAZER, ...PARASAUR, ...PTERANODON, ...RAPTOR, ...TRIKE, ...STEGO, ...CARBONEMYS, ...REX, ...SPINO, ...BRACHIO, ...TRILOBITE, ...PITBULL, ...GREAT_WHITE_SHARK];
+export const CREATURES: readonly Def[] = [...DODO, ...GRAZER, ...PARASAUR, ...PTERANODON, ...RAPTOR, ...TRIKE, ...STEGO, ...CARBONEMYS, ...REX, ...SPINO, ...BRACHIO, ...TRILOBITE, ...PITBULL, ...GREAT_WHITE_SHARK, ...SHARK_TEK_SADDLE];
