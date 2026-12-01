@@ -32,6 +32,9 @@ artTest("every asset the core content must have is in the pack, its own or the o
 });
 
 test("a slot is addressed by its owner, and found by the naming the art uses", () => {
+  expect(at("core:great_white_shark#clip/swim")!.id).toBe("core:great_white_shark/swim");
+  expect(at("core:great_white_shark#clip/swim_sprint")!.id).toBe("core:great_white_shark/swim_sprint");
+  expect(at("core:great_white_shark#clip/walk")).toBeUndefined();
   expect(at("core:raptor#clip/walk")!.id).toBe("core:raptor/walk");
   expect(at("core:raptor#rig")!.id).toBe("core:raptor");
   expect(at("core:survivor#body/m/head")!.id).toBe("core:human_m/head");

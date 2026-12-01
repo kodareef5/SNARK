@@ -99,7 +99,7 @@ export interface Slot {
    * A slot with several values has one asset for each key: the keys listed, or every hair or beard style, or ("any")
    * whatever names the content gives.
    */
-  keys?: readonly string[] | "hair" | "beard" | "any";
+  keys?: readonly string[] | "hair" | "beard" | "creatureActions" | "any";
   /** The slot applies only to a definition that declares this field. */
   when?: string;
   /**
