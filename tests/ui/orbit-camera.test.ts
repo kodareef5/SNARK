@@ -143,6 +143,9 @@ test("a survivor rises from behind, and after each death in the view V last chos
     run(900);
     expect([s.driving, app.view.thirdPerson, app.ui.settings.thirdPerson]).toEqual([-1, false, false]);
     // So does a car's chase view.
+    // Clear of the tame, whose side the survivor got off on.
+    s.text(`tp ${g.x + 10} ${g.z + 10}`);
+    run(600);
     const car = h.host.spawnVehicle("core:compact", s.own.x - 1.6, s.own.z - .12, me.team, 0);
     expect(h.host.urban.mount(client, car)).toBe(RESULT_OK);
     run(1200);
