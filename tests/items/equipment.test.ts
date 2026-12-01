@@ -114,7 +114,10 @@ artTest("the content hangs together: every engram can be reached, every thing th
   // What is blocked out is a plain box in the hand (tests/items/blockouts.test.ts), and so is what is fitted to the jet
   // or a turret, which no hand holds.
   const blocked = new Set([...BLOCKED_OUT, ...JET_ARMS.map((d) => d.id), ...TURRET_GUNS]);
-  const weapons = items.filter((d) => d.weapon && !d.ball && !blocked.has(d.id));
+  // A sports ball is thrown as a weapon is, but found in shops and never made (content/items/sports.ts).
+  const sports = items.filter((d) => d.sportBall);
+  expect(sports.map((d) => [d.id.slice(5), d.weapon?.kind, d.craft === undefined]).sort()).toEqual(["baseball", "basketball", "beach_ball", "bowling_ball", "soccer_ball", "tennis_ball"].map((n) => [n, "thrown", true]));
+  const weapons = items.filter((d) => d.weapon && !d.ball && !d.sportBall && !blocked.has(d.id));
   const balls = items.filter((d) => d.ball);
   expect(balls.map((d) => [d.id.slice(5), d.weapon?.kind, d.craft !== undefined, pack.header.meshes[pack.meshIndex.get(d.weapon!.mesh!)!]!.skeleton])).toEqual([["soul_ball", "thrown", true, "human"], ["soul_ball_full", "thrown", false, "human"]]);
   expect(weapons.map((d) => d.id.slice(5)).sort()).toEqual(["bola", "bow", "club", "crossbow", "flare_gun", "grenade", "grenade_poison", "grenade_smoke", "hatchet", "pick", "pistol", "pistol_plasma", "rifle", "rifle_plasma", "rocket_launcher", "shotgun", "slingshot", "spear"]);

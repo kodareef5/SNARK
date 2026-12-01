@@ -10,8 +10,8 @@ declare, what it may, and which assets it expects. A field that is in neither
 list is refused. Names and ids are this engine's own. The ARK column says what
 the class corresponds to, so that what is known of ARK carries over.
 
-There are 50 classes: 38 built, 7 partly built, and 5 stubs that
-wait for a feature. The core pack holds 6345 definitions.
+There are 51 classes: 39 built, 7 partly built, and 5 stubs that
+wait for a feature. The core pack holds 6358 definitions.
 
 An asset slot is addressed `owner#slot`, or `owner#slot/key` for a slot with
 several values: `core:raptor#clip/walk`. Levels of detail are inside the asset
@@ -30,7 +30,7 @@ share a `tag`.
 | `item` | PrimalItem | a group |  |  |  |
 | `item/resource` | PrimalItemResource_ | built | `stack` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels`, `fuel`, `burnsInto`, `spoilHours`, `spoilsInto`, `youngFor`, `ammo` | 27 |
 | `item/consumable` | PrimalItemConsumable_ | built | `stack`; one of `eat`, `dose`, `use` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels`, `eat`, `dose`, `spoilHours`, `spoilsInto`, `cooks`, `fuel`, `burnsInto`, `youngFor`, `use` | 15 |
-| `item/weapon` | PrimalItem_Weapon | built | `stack`, `weapon` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels`, `tool`, `ammo`, `optic` | 35 |
+| `item/weapon` | PrimalItem_Weapon | built | `stack`, `weapon` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels`, `tool`, `ammo`, `optic`, `sportBall` | 41 |
 | `item/ball` | PrimalItem_WeaponEmptyCryopod | built | `stack`, `weapon`, `ball` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels`, `spoilHours`, `spoilsInto`, `charge` | 2 |
 | `item/ammo` | PrimalItemAmmo_ | built | `stack`, `ammo` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels`, `spoilHours`, `spoilsInto` | 20 |
 | `item/attachment` | item type WeaponAttachment | built | `stack`, `attachment` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels`, `optic` | 4 |
@@ -99,9 +99,9 @@ Asset slots:
 - `item/instrument`: `#held` mesh, may, from `{id}`, else `none`; `#icon` icon, may, from `{id}/icon`, else `swatch`; `#dropped` mesh, may, from `{id}/dropped`, else `core:bag`.
 - `item/artifact`: `#icon` icon, may, from `{id}/icon`, else `swatch`; `#dropped` mesh, may, from `{id}/dropped`, else `core:bag`.
 
-ARK's names: `stack` is MaxItemQuantity; `weight` is BaseItemWeight; `spoilHours` is SpoilingTime; `decomposeHours` is the time a dropped item decomposes in; `youngFor` is prime meat from the young in place of raw meat; `eat` is UseItemAddCharacterStatusValues; `burnsInto` is the charcoal a fire leaves for each piece of wood burnt out; `saddle` is equipment type DinoSaddle; `dose` is UseItemAddCharacterStatusValues; `label` is DescriptiveNameBase; `weapon` is WeaponTemplate; `wear` is equipment type and ItemStatInfos; `garment` is none: ARK's shirts, pants and hats are armor; here clothing gives none; `groom` is the scissors and dyes used on a survivor's hair; `attachment` is item type WeaponAttachment; `optic` is the scope's zoom (ScopeOverlay, FOV); `places` is StructureToBuild; `deploys` is the vehicle an assembly deploys; `craft` is BaseCraftingResourceRequirements, BlueprintTimeToCraft, BaseCraftingXP; `description` is ItemDescription; `folder` is DefaultFolderPaths; `spoilsInto` is SpoilingItem; `blueprint` is whether it may be a blueprint (a crafted item may, unless false); `use` is UseItemAddCharacterStatusValues and the buffs a consumable gives; `glide` is none of its own: the Parachute's slow fall and the Glider Suit's glide, as one thing carried; `ball` is PrimalItem_WeaponEmptyCryopod and the creature it holds; `charge` is a cryopod's charge, which only a powered cryofridge holds; `travels` is bPreventUpload, inverted.
+ARK's names: `stack` is MaxItemQuantity; `weight` is BaseItemWeight; `spoilHours` is SpoilingTime; `decomposeHours` is the time a dropped item decomposes in; `youngFor` is prime meat from the young in place of raw meat; `eat` is UseItemAddCharacterStatusValues; `burnsInto` is the charcoal a fire leaves for each piece of wood burnt out; `saddle` is equipment type DinoSaddle; `dose` is UseItemAddCharacterStatusValues; `label` is DescriptiveNameBase; `weapon` is WeaponTemplate; `sportBall` is A recoverable sports ball; `wear` is equipment type and ItemStatInfos; `garment` is none: ARK's shirts, pants and hats are armor; here clothing gives none; `groom` is the scissors and dyes used on a survivor's hair; `attachment` is item type WeaponAttachment; `optic` is the scope's zoom (ScopeOverlay, FOV); `places` is StructureToBuild; `deploys` is the vehicle an assembly deploys; `craft` is BaseCraftingResourceRequirements, BlueprintTimeToCraft, BaseCraftingXP; `description` is ItemDescription; `folder` is DefaultFolderPaths; `spoilsInto` is SpoilingItem; `blueprint` is whether it may be a blueprint (a crafted item may, unless false); `use` is UseItemAddCharacterStatusValues and the buffs a consumable gives; `glide` is none of its own: the Parachute's slow fall and the Glider Suit's glide, as one thing carried; `ball` is PrimalItem_WeaponEmptyCryopod and the creature it holds; `charge` is a cryopod's charge, which only a powered cryofridge holds; `travels` is bPreventUpload, inverted.
 
-What names what: `youngFor` names a `item`; `burnsInto` names a `item`; `saddle.fits` names a `species/creature`; `cooks.into` names a `item`; `weapon.ammo[]` names a `item`; `weapon.fits[]` names a `item/attachment`; `weapon.cloud.prop` names a `prop/cloud`; `weapon.cloud.buff` names a `buff`; `ammo.buff` names a `buff`; `places[]` names a `structure`; `deploys` names a `species/vehicle`; `craft.needs[].item` names a `item`; `craft.at` names a `structure/station`; `spoilsInto` names a `item`; `use.buffs[]` names a `buff`; `ball.full` names a `item`; `ball.empty` names a `item`.
+What names what: `youngFor` names a `item`; `burnsInto` names a `item`; `saddle.fits` names a `species/creature`; `cooks.into` names a `item`; `weapon.ammo[]` names a `item`; `weapon.fits[]` names a `item/attachment`; `weapon.cloud.prop` names a `prop/cloud`; `weapon.cloud.buff` names a `buff`; `ammo.buff` names a `buff`; `sportBall.prop` names a `prop/sport`; `places[]` names a `structure`; `deploys` names a `species/vehicle`; `craft.needs[].item` names a `item`; `craft.at` names a `structure/station`; `spoilsInto` names a `item`; `use.buffs[]` names a `buff`; `ball.full` names a `item`; `ball.empty` names a `item`.
 
 Packs may add to: `weapon`, `places`.
 
@@ -137,7 +137,7 @@ ARK's names: `xp` is LevelExperienceRampOverrides; `engramPoints` is OverridePla
 | --- | --- | --- | --- | --- | --- |
 | `species` | a character | a group |  |  |  |
 | `species/survivor` | the player's character | built | `mesh`, `color`, `radius`, `height`, `eyeHeight`, `walkSpeed`, `sprintMul`, `jumpSpeed`, `skeleton`, `stats`, `equips` | `crouch`, `prone`, `swimSpeed`, `stamina`, `suit`, `food`, `waterPerHour`, `slots`, `fists`, `fistsTorpor`, `drops`, `takes`, `zones`, `killXp`, `torporDrain` | 1 |
-| `species/creature` | a creature's character, its status component and its entry | built | `mesh`, `color`, `radius`, `height`, `eyeHeight`, `walkSpeed`, `sprintMul`, `jumpSpeed`, `stats` | `skeleton`, `turn`, `strafe`, `swimSpeed`, `swimDepth`, `swimEyeHeight`, `stamina`, `food`, `slots`, `keeps`, `fists`, `bite`, `roar`, `combat`, `camera`, `drops`, `corpse`, `takes`, `zones`, `killXp`, `temper`, `blood`, `sight`, `leash`, `taming`, `eats`, `torporDrain`, `breeds`, `still`, `tag`, `regions`, `mutations`, `alarm`, `tamedWalkSpeed`, `tamedSwimSpeed`, `tamedSprintMul`, `drag`, `mass`, `footprint`, `carriable`, `feces`, `eggChance`, `fistsTorpor`, `fly`, `grab`, `defendsEgg`, `riderWeight`, `missiles`, `structures`, `tameBonus`, `tamedHealth`, `variant`, `attacks`, `size`, `saddle`, `buffs`, `boss` | 12 |
+| `species/creature` | a creature's character, its status component and its entry | built | `mesh`, `color`, `radius`, `height`, `eyeHeight`, `walkSpeed`, `sprintMul`, `jumpSpeed`, `stats` | `skeleton`, `turn`, `strafe`, `swimSpeed`, `swimDepth`, `swimEyeHeight`, `stamina`, `food`, `slots`, `keeps`, `fists`, `bite`, `roar`, `combat`, `camera`, `drops`, `corpse`, `takes`, `zones`, `killXp`, `temper`, `blood`, `sight`, `leash`, `taming`, `eats`, `torporDrain`, `breeds`, `still`, `tag`, `regions`, `mutations`, `alarm`, `tamedWalkSpeed`, `tamedSwimSpeed`, `tamedSprintMul`, `drag`, `mass`, `footprint`, `carriable`, `feces`, `eggChance`, `fistsTorpor`, `fly`, `grab`, `defendsEgg`, `riderWeight`, `missiles`, `structures`, `tameBonus`, `tamedHealth`, `variant`, `attacks`, `size`, `saddle`, `buffs`, `boss` | 13 |
 | `species/civilian` | a humanoid creature | built | `mesh`, `color`, `radius`, `height`, `eyeHeight`, `walkSpeed`, `sprintMul`, `jumpSpeed`, `skeleton`, `stats` | `equips`, `slots`, `crouch`, `prone`, `strafe`, `turn`, `swimSpeed`, `stamina`, `food`, `fists`, `fistsTorpor`, `takes`, `zones`, `killXp`, `temper`, `sight`, `leash`, `torporDrain`, `still`, `drops`, `mass`, `suit` | 1 |
 | `species/vehicle` | a mechanical mount | built | `mesh`, `color`, `radius`, `height`, `eyeHeight`, `walkSpeed`, `sprintMul`, `jumpSpeed`, `vehicle`, `stats` | `skeleton`, `slots`, `keeps`, `still`, `takes`, `mass`, `fists`, `stamina`, `swimSpeed`, `strafe`, `drag`, `carriable`, `regions`, `corpse`, `drops` | 37 |
 | `species/target` | none, ours | built | `mesh`, `color`, `radius`, `height`, `eyeHeight`, `walkSpeed`, `sprintMul`, `jumpSpeed`, `skeleton`, `still` | `stats`, `equips`, `slots`, `zones`, `takes`, `torporDrain`, `crouch`, `prone`, `stamina`, `fists`, `food`, `drops`, `killXp` | 1 |
@@ -171,7 +171,7 @@ Packs may add to: `drops`, `eats`, `buffs`.
 | `structure/piece` | a structure with snap points | built | `mesh`, `color`, `half`, `hp`, `shape`, `material` | `opens`, `locked`, `decayDays`, `falls`, `grindLine`, `vehicleSurface`, `made`, `trimTier`, `kit` | 164 |
 | `structure/container` | an item container | built | `mesh`, `color`, `half`, `hp`, `slots` | `shape`, `material`, `decayDays`, `locked`, `falls`, `keeps`, `device` | 8 |
 | `structure/station` | a crafting inventory with its engrams and speed | partial: stations | `mesh`, `color`, `half`, `hp` | `shape`, `material`, `decayDays`, `locked`, `falls`, `slots`, `lights`, `lit`, `burns`, `cooks`, `keeps`, `charges`, `powered`, `dry`, `screen`, `flames`, `device`, `powers`, `made` | 28 |
-| `structure/bed` | a bed | built | `mesh`, `color`, `half`, `hp`, `bed` | `shape`, `material`, `decayDays`, `falls`, `wait`, `once`, `floor`, `rise` | 3 |
+| `structure/bed` | a bed | built | `mesh`, `color`, `half`, `hp`, `bed` | `shape`, `material`, `decayDays`, `falls`, `wait`, `once`, `floor`, `rise`, `rest`, `sitEdge`, `restLadder` | 3 |
 | `structure/static` | level geometry, ours | built | `mesh`, `color`, `half`, `hp` | `material`, `shape`, `grindLine`, `vehicleSurface`, `opens`, `motion`, `under`, `made`, `near`, `paint`, `ablaze`, `flames`, `holds`, `coarse`, `colors`, `bent`, `breaks`, `salvage`, `screen` | 3658 |
 | `structure/defence` | turrets and spikes | built | `mesh`, `color`, `half`, `hp` | `shape`, `material`, `decayDays`, `falls`, `slots`, `device`, `mount` | 9 |
 
@@ -242,6 +242,7 @@ Packs may add to: `yields`.
 | --- | --- | --- | --- | --- | --- |
 | `prop` | an actor that is not alive | a group |  |  |  |
 | `prop/container` | a death cache, a dropped bag | built | `mesh`, `color`, `radius`, `height`, `slots` |  | 4 |
+| `prop/sport` | A loose sports ball | built | `mesh`, `color`, `radius`, `height`, `slots`, `pitched` |  | 6 |
 | `prop/projectile` | a projectile actor | partial | `mesh`, `color`, `radius`, `height` | `pitched` | 6 |
 | `prop/egg` | a laid or dropped egg, fertilised or not | built | `mesh`, `color`, `radius`, `height` | `size`, `item`, `fertile` | 10 |
 | `prop/cloud` | the gas and smoke actors of grenades | built | `mesh`, `color`, `radius`, `height` |  | 2 |
@@ -249,6 +250,7 @@ Packs may add to: `yields`.
 
 - **`prop`** on shelf `props`. Stands in the world and neither moves nor lives.
 - **`prop/container`** on shelf `props/containers`. Holds what was dropped or left by the dead.
+- **`prop/sport`** on shelf `props/sports`. A recoverable ball retains its item through flight, rolling and pickup.
 - **`prop/projectile`** on shelf `props/projectiles`. Something loosed or thrown, where it lies. How it flies is on the ammunition.
 - **`prop/egg`** on shelf `props/eggs`. An egg where it lies: taken up as its item, and hatching where it lies if fertilised.
 - **`prop/cloud`** on shelf `props/clouds`. Smoke or gas that stays where a grenade burst, as far as its radius and as high as its height, for its grenade's seconds, giving its buff to the survivors inside it every half second (server/clouds.ts). It has no body, and is drawn as puffs over that reach (client/core/render/clouds.ts); its mesh is not drawn.
@@ -257,6 +259,7 @@ Packs may add to: `yields`.
 Asset slots:
 
 - `prop/container`: `#mesh` mesh, must, from `{mesh}`, else `box`.
+- `prop/sport`: `#mesh` mesh, must, from `{mesh}`, else `box`.
 - `prop/projectile`: `#mesh` mesh, must, from `{mesh}`, else `box`.
 - `prop/egg`: `#mesh` mesh, must, from `{mesh}`, else `box`.
 - `prop/cloud`: `#mesh` mesh, must, from `{mesh}`, else `box`.
@@ -388,7 +391,7 @@ built.
 
 **`item/consumable`** (15): narcoberry, meat_prime, meat_prime_cooked, waterskin, spoiled_meat, jerky, jerky_prime, stimberry, stimulant, water_jar, canteen, berry, meat, meat_cooked, narcotic.
 
-**`item/weapon`** (35): jet_cannon, jet_missile_rack, club, slingshot, bow, crossbow, rifle, pistol, shotgun, flare_gun, grenade, bola, grenade_smoke, grenade_poison, torch, pike, sword, pick_metal, hatchet_metal, sickle, prod, bow_compound, pistol_fabricated, shotgun_pump, rifle_assault, rifle_sniper, rifle_plasma, pistol_plasma, rocket_launcher, turret_auto_gun, turret_heavy_gun, turret_tek_gun, pick, hatchet, spear.
+**`item/weapon`** (41): jet_cannon, jet_missile_rack, club, slingshot, bow, crossbow, rifle, pistol, shotgun, flare_gun, grenade, bola, grenade_smoke, grenade_poison, torch, pike, sword, pick_metal, hatchet_metal, sickle, prod, bow_compound, pistol_fabricated, shotgun_pump, rifle_assault, rifle_sniper, rifle_plasma, pistol_plasma, rocket_launcher, turret_auto_gun, turret_heavy_gun, turret_tek_gun, basketball, soccer_ball, beach_ball, baseball, bowling_ball, tennis_ball, pick, hatchet, spear.
 
 **`item/ball`** (2): soul_ball, soul_ball_full.
 
@@ -424,7 +427,7 @@ built.
 
 **`species/survivor`** (1): survivor.
 
-**`species/creature`** (12): dodo, grazer, parasaur, pteranodon, raptor, trike, stego, carbonemys, rex, spino, brachio, trilobite.
+**`species/creature`** (13): dodo, grazer, parasaur, pteranodon, raptor, trike, stego, carbonemys, rex, spino, brachio, trilobite, pitbull.
 
 **`species/civilian`** (1): civilian.
 
@@ -451,6 +454,8 @@ built.
 **`node`** (18): oil_rock, crystal_rock, obsidian_rock, clam, tree, palm, fig, oak, banyan, mangrove, rock, rubble, metal_rock, bush, palmetto, fern, seagrape, creeper.
 
 **`prop/container`** (4): corpse, feces, cache, bag.
+
+**`prop/sport`** (6): loose_basketball, loose_soccer_ball, loose_beach_ball, loose_baseball, loose_bowling_ball, loose_tennis_ball.
 
 **`prop/projectile`** (6): jet_missile_live, flare_live, grenade_live, arrow_stuck, grenade_smoke_live, grenade_poison_live.
 
