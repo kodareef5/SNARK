@@ -767,6 +767,7 @@ test("solid heights are made SOLID_CHUNKS a frame and swept once all are made", 
   const { maker, jobs } = capture();
   const shadow = new FarShadow(dims, hf, held(dims, bakedTops(reg, dims, hf, statics)), maker, () => false);
   shadow.hand(city, standing);
+  shadow.makeMs = Infinity;
   const p = litPacket(128);
   const frame = (): void => {
     p.beginFrame();
@@ -794,6 +795,26 @@ test("solid heights are made SOLID_CHUNKS a frame and swept once all are made", 
   const fell = Math.floor(5000 / 48) * 128 + Math.floor(4000 / 48);
   expect(job.solid[fell]).toBe(job.ground[fell]!);
   expect(job.solid[Math.floor(160 / 48) * 128 + Math.floor(160 / 48)]).toBeGreaterThan(job.ground[Math.floor(160 / 48) * 128 + Math.floor(160 / 48)]!);
+});
+
+test("a frame out of time for solid heights still makes one chunk, so the map is made however slow the machine", () => {
+  const reg = farRegistry();
+  const dims: MapDims = { chunksX: 16, chunksZ: 16 };
+  const hf = new Heightfield(dims, TERRAIN_CELL, -64, 1 / 64);
+  const statics = asWritten(building(160, 160, 0, 12));
+  const city = new CityStatics(dims, statics, reg);
+  const { maker, jobs } = capture();
+  const shadow = new FarShadow(dims, hf, held(dims, bakedTops(reg, dims, hf, statics)), maker, () => false);
+  shadow.hand(city, standingOf(city, hf, new Map()));
+  shadow.makeMs = 0;
+  const p = litPacket(128);
+  let frames = 0;
+  while (jobs.length === 0 && frames < 1000) {
+    p.beginFrame();
+    shadow.update(p, allowance(1e9), 0, 0, 0, sunAt(40, 30));
+    frames++;
+  }
+  expect([frames, shadow.stats.chunks]).toEqual([256, 256]);
 });
 
 test("the lookup leaves a building's own sunlit walls and roof lit wherever they lie in their cells and however it is turned, and shades the ground in its shadow", () => {

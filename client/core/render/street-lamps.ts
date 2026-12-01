@@ -66,6 +66,10 @@ export class StreetLamps extends VehicleCards {
    */
   private readonly chunks = new Map<number, { version: number; lamps: Float64Array; since: number }>();
   private readonly near: number[] = [];
+  /** The near lamps by distance, and the nearest MAX_LIT_LAMPS of them: kept, not made each frame. */
+  private readonly all: number[] = [];
+  private readonly lit: number[] = [];
+  private readonly byNear = (a: number, b: number): number => this.near[a * 3]! - this.near[b * 3]!;
   /** Whether the frame draws their light (passes.ts `lamps`). */
   on = true;
   /** Whether the nearest lamp may light as a light (passes.ts `lamp`), where the frame's tier lets it. */
@@ -128,8 +132,12 @@ export class StreetLamps extends VehicleCards {
     }
     // The nearest first, as many as there is room for. Where more are near than that, they fade to nothing by the
     // distance of the first left out, as they fade by their reach, so none is cut off as another comes nearer.
-    const all = Array.from({ length: near.length / 3 }, (_, k) => k).sort((a, b) => near[a * 3]! - near[b * 3]!);
-    const order = all.slice(0, MAX_LIT_LAMPS), edge = all.length > MAX_LIT_LAMPS ? near[all[MAX_LIT_LAMPS]! * 3]! : Infinity;
+    const all = this.all, order = this.lit;
+    all.length = order.length = 0;
+    for (let k = 0; k < near.length / 3; k++) all.push(k);
+    all.sort(this.byNear);
+    for (let k = 0; k < Math.min(all.length, MAX_LIT_LAMPS); k++) order.push(all[k]!);
+    const edge = all.length > MAX_LIT_LAMPS ? near[all[MAX_LIT_LAMPS]! * 3]! : Infinity;
     const poolEdge = Math.min(edge, REACH), glowEdge = Math.min(edge, GLOW_REACH);
     // A scene pixel's height a metre off, for the glow's least size.
     const pixel = rows > 0 ? (2 * Math.tan(cam.fovY / 2)) / rows : 0;

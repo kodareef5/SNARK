@@ -66,10 +66,11 @@ export const STALE_DEGREES = 3;
  */
 export const FADE = [400, 2000] as const;
 /**
- * Chunks of solid heights made a frame, the same whatever the machine: about 2 ms on the Linux box under load, so
- * Miami's 65,025 are made in about 500 frames.
+ * Chunks of solid heights made a frame at most: about 2 ms on the Linux box under load, so Miami's 65,025 are made in
+ * about 500 frames. A frame stops sooner at SOLID_MS, one chunk at the least: 128 of a city's densest took 13 ms on an M5.
  */
 export const SOLID_CHUNKS = 128;
+export const SOLID_MS = 2;
 
 /** The cell of the far map of a map of `dims` on a layer `size` texels a side: TOP_CELL, or a multiple of it where the map is wider. */
 export function farCell(dims: MapDims, size: number): number {
@@ -289,6 +290,8 @@ const cells = (): ChunkCells => ({ solid: new Uint16Array(SIDE * SIDE), bare: ne
 export class FarShadow {
   /** Sweeps made, and the last one's milliseconds where it was made here; chunks of solid heights made, and their milliseconds. */
   readonly stats = { sweeps: 0, ms: 0, chunks: 0, solidMs: 0 };
+  /** The most a frame spends making solid heights, ms (SOLID_MS); a test sets it to Infinity to count by chunks alone. */
+  makeMs = SOLID_MS;
   /**
    * The sky's openness, made from the same solid heights, and what stands overhead round the camera, from the statics
    * once held, which the scene gives it from the late script (roofmap.ts), none until then.
@@ -646,7 +649,7 @@ export class FarShadow {
     if (this.pending === 0) return;
     const start = clock();
     let n = 0;
-    for (; this.pending > 0 && n < SOLID_CHUNKS; this.cursor++) {
+    for (; this.pending > 0 && n < SOLID_CHUNKS && (n === 0 || clock() - start < this.makeMs); this.cursor++) {
       if (this.cursor >= this.dirty.length) this.cursor = 0;
       const c = this.cursor;
       if (this.dirty[c] === 0) continue;

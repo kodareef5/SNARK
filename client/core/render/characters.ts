@@ -722,6 +722,8 @@ export class Characters {
   private readonly offset = new Float32Array(MAX_SKINNED * 3);
   private readonly counts: Uint32Array;
   private readonly cursor: Uint32Array;
+  /** The keys a group has instances of, as they were first met: a few dozen of the tens of thousands (group). */
+  private readonly used = new Int32Array(MAX_SKINNED);
   /** Per key and cascade mask, while casting: how many instances, and where the next goes. A key's instances are ordered by mask. */
   private readonly maskCounts: Uint32Array;
   private readonly maskCursor: Uint32Array;
@@ -3124,22 +3126,24 @@ export class Characters {
   heatView = false;
 
   private group(p: FramePacket, writer: InstanceWriter, want: number, draw: DrawFn | null, cast: CastFn | null, flags: number): void {
-    const counts = this.counts.fill(0);
+    // Counts are all 0 between groups: each key's is cleared once its draw is made.
+    const counts = this.counts, used = this.used;
     const byMask = cast ? this.maskCounts : null;
     let any = 0;
     for (let i = 0; i < this.count; i++) {
       if (this.near[i] !== want) continue;
-      counts[this.key[i]!]!++;
+      if (counts[this.key[i]!]!++ === 0) used[any++] = this.key[i]!;
       if (byMask) byMask[this.key[i]! * MASKS + this.mask[i]!]!++;
-      any++;
     }
     if (any === 0) return;
+    // In key order, as a walk of every key made them.
+    used.subarray(0, any).sort();
     const printed = this.printedKey;
     if (this.printedCount > 0) for (let q = 0; q < this.printedCount; q++) if (this.near[this.printedAt[q]!] === want) printed[this.key[this.printedAt[q]!]!] = 1;
     let total = p.transientCount;
-    for (let k = 0; k < counts.length; k++) {
+    for (let u = 0; u < any; u++) {
+      const k = used[u]!;
       this.cursor[k] = total;
-      if (counts[k] === 0) continue;
       const x = (k - this.plain) * EXTRA_FIELDS;
       const key = x < 0 ? k : this.extra[x]!;
       const stand = x < 0 ? -1 : this.extra[x + 2]!;
@@ -3163,6 +3167,7 @@ export class Characters {
         }
       }
       total += counts[k]!;
+      counts[k] = 0;
     }
     for (let i = 0; i < this.count; i++) {
       if (this.near[i] !== want) continue;
