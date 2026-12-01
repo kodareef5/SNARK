@@ -98,16 +98,16 @@ export function helicopterShapes(def: RotorVehicleDefinition): Shape[] {
   helicopters.set(def, parts); return parts;
 }
 
-const jets = new WeakMap<JetVehicleDefinition, Shape[]>();
-/** A jet's fuselage, wings and tails as authored, and its three wheels as small boxes under them. */
-export function jetShapes(def: JetVehicleDefinition): Shape[] {
-  const cached = jets.get(def); if (cached) return cached;
-  const p = def.spec, parts: Shape[] = p.bodyBoxes.map(b => box(b.at, b.half));
+const jets = new WeakMap<JetVehicleDefinition, { up: Shape[]; down: Shape[] }>();
+/** The wheels extend below the airframe only while the gear is down. */
+export function jetShapes(def: JetVehicleDefinition, gearDown = true): Shape[] {
+  const cached = jets.get(def); if (cached) return gearDown ? cached.down : cached.up;
+  const p = def.spec, up = p.bodyBoxes.map(b => box(b.at, b.half)), down = up.slice();
   // The wheels stand a few centimetres clear of the ground the support finds, as a helicopter's skids do.
   const middle = (p.clearance + .03) / 2, leg = (p.clearance - .03) / 2;
-  parts.push(box([0, middle, p.noseGear], [.12, leg, .2]));
-  for (const side of [-1, 1]) parts.push(box([side * p.gearTrack, middle, p.mainGear], [.15, leg, .25]));
-  jets.set(def, parts); return parts;
+  down.push(box([0, middle, p.noseGear], [.12, leg, .2]));
+  for (const side of [-1, 1]) down.push(box([side * p.gearTrack, middle, p.mainGear], [.15, leg, .25]));
+  jets.set(def, { up, down }); return gearDown ? down : up;
 }
 
 const solidRadii = new WeakMap<VehicleDefinition, number>();
