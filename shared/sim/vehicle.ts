@@ -1,3 +1,4 @@
+import type { CarCrash } from "./car-crash.ts";
 // Native wheel chassis contract. Authority and prediction use the same fixed-tick solver.
 // Occupancy grants control; this module does not grant ownership or spend inventory items.
 import { clamp, detCos, detSin } from "../math/scalar.ts";
@@ -574,6 +575,7 @@ export interface WheelRayContact { distance: number; nx: number; ny: number; nz:
 export interface VehicleContact { restitution?: number; reason: string; nx: number; ny: number; nz: number; x?: number; y?: number; z?: number; depth?: number; balanced?: boolean; geometryNx?: number; geometryNy?: number; geometryNz?: number; points?: readonly { x: number; y: number; z: number }[] }
 
 export interface VehicleStep {
+  crash?: CarCrash;
   skateHurt?: number;
   blocked: string | null;
   impactSpeed: number;

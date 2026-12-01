@@ -1,3 +1,4 @@
+import type { CarCrash } from "./car-crash.ts";
 // Bounded native point contacts shared by freely tilting cars and boats. No damage or propulsion policy lives here.
 import { quatNlerp, quatUnrotate } from "../math/quat.ts";
 import { len3 } from "../math/scalar.ts";
@@ -13,7 +14,7 @@ export interface VehicleContactQueries<S extends VehicleState, C extends Vehicle
   /** Returns the absorbed equivalent impact speed when the obstacle changed, or null for its ordinary response. */
   breakContact?(state: S, contact: C): number | null;
 }
-export interface VehicleContactStep { blocked: string | null; impactSpeed: number; landSpeed?: number }
+export interface VehicleContactStep { blocked: string | null; impactSpeed: number; landSpeed?: number; crash?: CarCrash }
 const manifold = new Float64Array(12);
 const q = new Float64Array(4), qa = new Float64Array(4), qb = new Float64Array(4), pointV = new Float64Array(3);
 const localPoint = new Float64Array(3);

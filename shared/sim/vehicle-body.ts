@@ -14,6 +14,7 @@ export { vehicleStep } from "./vehicle-state.ts";
 
 /** Empties the last step's report, so what one vehicle met is never read as another's. */
 function clearStep(): void {
+  vehicleStep.crash = undefined;
   vehicleStep.skateHurt = 0;
   stepOut.landSpeed = 0;
   vehicleStep.blocked = null; vehicleStep.impactSpeed = vehicleStep.landSpeed = vehicleStep.fuelUsed = 0; vehicleStep.rotorHit = vehicleStep.water = false;
