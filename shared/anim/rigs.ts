@@ -25,7 +25,7 @@ export const RIG_CLIPS = [
   "torpor_in", "torpor_idle", "torpor_eat", "torpor_out", "death", "held", "carried", "jump",
   "take_off", "hover", "fly", "fly_fast", "glide", "dive", "attack_air", "barrel_roll", "grab", "carry", "release",
   "torpor_fall", "death_air",
-  "startled_swim", "land_swim", "torpor_out_swim",
+  "startled_swim", "land_swim", "torpor_out_swim", "swim_sprint", "swim_turn", "swim_ascend", "swim_descend",
   "attack_right", "charge_windup", "charge", "charge_stop",
   "impale_in", "impale_hold", "impale_out", "plate_switch", "plate_hardened", "plate_heavy", "plate_sharpened",
 ] as const;

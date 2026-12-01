@@ -18,14 +18,14 @@ import type { Registry } from "../content/registry.ts";
 import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../pitbull.ts";
 import { TICK_RATE } from "../coords.ts";
 import { PI, TAU, detCos, detSin } from "../math/scalar.ts";
-import { quatAxis, quatMul, quatNlerp, quatRotate, quatUnrotate } from "../math/quat.ts";
+import { quatAxis, quatMul, quatMulConj, quatNlerp, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { MODE_FLYER, MODE_SWIM, MODE_WALK } from "../sim/character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_RELOAD, ACT_SWING, HOLD_CARRY } from "../sim/weapon.ts";
 import { blendPose, sampleClip, type Clip, type Pose } from "./clip.ts";
 import { footStart, gaitClip, gaitShares, playGaits, tickPhase, type Gait, type GaitClip } from "./gait.ts";
 import { HUMAN } from "./human.ts";
 import { Carriage } from "./carriage.ts";
-import { AnimState, BANK_STEPS, CLIMB_DIVE, CLIMB_DOWN, CUE_LAND, CUE_ROLL, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, LAYER_NONE, PITCH_STEPS, SPEED_STEP, backward } from "./pose.ts";
+import { AnimState, BANK_STEPS, CLIMB_DIVE, CLIMB_DOWN, CUE_LAND, CUE_ROLL, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, LAYER_NONE, PITCH_STEPS, SPEED_STEP, TURN_STEPS, backward, turnOf } from "./pose.ts";
 import type { Rig, RigClip } from "./rigs.ts";
 import { boneToModel, rayZones, solve, zoneHit, type Solved } from "./skeleton.ts";
 import { conformCreature, groundSpeedScale } from "./ground-conform.ts";
@@ -122,6 +122,11 @@ export class CreatureAnim {
   readonly walkGait: GaitClip | null;
   readonly runGait: GaitClip | null;
   readonly swimGait: GaitClip | null;
+  readonly swimGaits: readonly GaitClip[];
+  readonly swimTurn: Clip | null;
+  readonly swimTurnRight: Clip | null;
+  readonly swimAscend: Clip | null;
+  readonly swimDescend: Clip | null;
   /** Every moving clip it has, slowest first, when all of them have a stride and so blend in step. Otherwise empty. */
   readonly gaits: readonly GaitClip[];
   /** The bones a flinch, a gulp and a bite turn: of those each clip turns, the ones above its legs. */
@@ -168,6 +173,7 @@ export class CreatureAnim {
   readonly combat: CreatureCombatFacet | null;
   /** Whether it goes only forward or backward, its direction bits carrying its turn (TURN_STEPS); then its carriage in a turn. */
   readonly turns: boolean;
+  readonly aquatic: boolean;
   readonly carriage: Carriage | null;
   readonly modeBones: Uint8Array;
   readonly primaryBones: Uint8Array | null;
@@ -176,9 +182,10 @@ export class CreatureAnim {
   /** Nonidentity layer rotations on a foot or its ancestors/descendants, compiled once. */
   readonly footLayers: ReadonlyMap<Clip, Uint8Array>;
 
-  constructor(rig: Rig, runAt: number, swimSpeed: number, combat: CreatureCombatFacet | null = null, turns = false) {
+  constructor(rig: Rig, runAt: number, swimSpeed: number, combat: CreatureCombatFacet | null = null, turns = false, aquatic = false) {
     this.combat = combat;
     this.turns = turns;
+    this.aquatic = aquatic;
     // It walks at two thirds of the speed it runs from (Registry.runAt).
     this.carriage = turns && rig.sections.head >= 0 ? new Carriage(rig, (runAt * 2) / 3) : null;
     this.modeBones = Uint8Array.from({ length: rig.bones }, (_, i) => i);
@@ -230,6 +237,12 @@ export class CreatureAnim {
     this.gaits = moving.length > 0 && moving.every((g) => g !== null) ? (moving as GaitClip[]).sort((p, r) => p.speed - r.speed) : [];
     const swum = this.swim && this.swim.loop ? (rig.strides.get("swim") ?? (swimSpeed * this.swim.frames) / TICK_RATE) : 0;
     this.swimGait = swum > 0 ? gaitClip(this.swim!, swum, 0) : null;
+    const sprint = gait(named("swim_sprint"), "swim_sprint");
+    this.swimGaits = this.swimGait ? (sprint ? [this.swimGait, sprint] : [this.swimGait]) : [];
+    this.swimTurn = swimControl(this.swim, named("swim_turn"), rig.b);
+    this.swimTurnRight = this.swimTurn ? mirrored(this.swimTurn, rig.names) : null;
+    this.swimAscend = swimControl(this.swim, named("swim_ascend"), rig.b);
+    this.swimDescend = swimControl(this.swim, named("swim_descend"), rig.b);
     const legs = legBones(rig);
     const chains = new Uint8Array(rig.bones);
     for (const foot of rig.feet) for (let b = foot; b >= 0; b = rig.parent[b]!) chains[b] = 1;
@@ -376,6 +389,20 @@ function mirrored(clip: Clip, names: readonly string[]): Clip {
   return { id: `${clip.id}/mirrored`, bones: clip.bones, frames: clip.frames, loop: clip.loop, rot, root };
 }
 
+/** A steering take includes the cruise stroke. Removing it leaves the bank and fin trim for any swim speed. */
+function swimControl(cruise: Clip | null, take: Clip | null, base: Pose): Clip | null {
+  if (!cruise?.loop || !take?.loop) return null;
+  const rot = new Float32Array(take.rot.length);
+  for (let f = 0; f < take.frames; f++) {
+    sampleClip(cruise, f * cruise.frames / take.frames, base);
+    for (let b = 0; b < take.bones; b++) {
+      const at = (f * take.bones + b) * 4;
+      quatMulConj(rot, at, base.rot, b * 4, take.rot, at);
+    }
+  }
+  return { ...take, rot };
+}
+
 function smooth(x: number): number {
   return x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 }
@@ -477,10 +504,7 @@ export function creatureStride(a: CreatureAnim, st: AnimState, speed: number): n
     a.rig.w.fill(0);
     return 0;
   }
-  if (afloat(a, st)) {
-    single[0] = a.swimGait!;
-    return gaitShares(single, speed, true, a.rig.w);
-  }
+  if (afloat(a, st)) return gaitShares(a.swimGaits, speed, true, a.rig.w);
   const moves = movesAt(a, speed);
   // The idle takes what the slowest leaves, but not under a run that only a walk played by time comes before.
   return moves ? gaitShares(moves, speed, moves !== single || moves[0] === a.walkGait, a.rig.w) : 0;
@@ -575,9 +599,20 @@ export function creatureFootfalls(a: CreatureAnim, domain: number, speed: number
  */
 export function advanceCreature(a: CreatureAnim, g: Gait, st: AnimState, tick: number, x: number, z: number, yaw: number, size: number, distanceScale = 1): void {
   const before = g.tick;
-  const metres = g.track(x, z, yaw, tick, st.speed * (st.mode === MODE_FLYER ? FLY_SPEED_STEP : SPEED_STEP), a.turn || a.rig.planted.length > 0 ? 0 : a.rig.turn, size, distanceScale, !aloft(a, st));
-  if (metres < 0) g.phase = tickPhase(tick + st.seed, g.speed, creatureStride(a, st, g.speed));
-  else g.step(metres, creatureStride(a, st, g.speed));
+  const submerged = a.aquatic && afloat(a, st);
+  const metres = g.track(x, z, yaw, tick, st.speed * (st.mode === MODE_FLYER ? FLY_SPEED_STEP : SPEED_STEP), a.turn || a.rig.planted.length > 0 ? 0 : a.rig.turn, size, distanceScale, !submerged && !aloft(a, st));
+  const stride = creatureStride(a, st, g.speed);
+  if (metres < 0) g.phase = tickPhase(tick + st.seed, g.speed, stride);
+  // Its speed through water includes vertical travel, even when it stays over one point on the bed.
+  else g.step(submerged ? g.speed * (tick - before) / TICK_RATE : metres, stride);
+  if (afloat(a, st) && (a.swimTurn || a.swimAscend || a.swimDescend)) {
+    const seconds = (tick - before) / TICK_RATE;
+    const k = metres < 0 || !Number.isFinite(g.swimBank) ? 1 : seconds / (SHARE_EASE + seconds);
+    g.swimBank = eased(g.swimBank, turnOf(st.dir) / TURN_STEPS, k);
+    g.swimTrim = eased(g.swimTrim, st.pitch / PITCH_STEPS, k);
+  } else {
+    g.swimBank = g.swimTrim = Number.NaN;
+  }
   // Out of the air they are kept as it last flew, for a landing to come in from.
   if (!aloft(a, st)) return;
   // A flyer's shares and roll come to what its state says over SHARE_EASE, so a step of what it is sent is no jump.
@@ -785,16 +820,31 @@ function steady(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: G
   else if (afloat(a, st)) {
     const speed = gait ? gait.speed : st.speed * SPEED_STEP;
     const stride = creatureStride(a, st, speed);
-    if (a.rig.w[0]! < 1) {
+    if (speed < a.swimGait!.speed) {
       const still = a.swimIdle ?? a.idle;
       if (still) sampleClip(still, t, out);
       else out.rest();
     }
-    single[0] = a.swimGait!;
-    playGaits(single, a.rig.w, gait ? gait.phase : tickPhase(t, speed, stride), false, out, a.rig.b, a.rig.c);
+    const phase = gait ? gait.phase : tickPhase(t, speed, stride);
+    playGaits(a.swimGaits, a.rig.w, phase, false, out, a.rig.b, a.rig.c);
   } else if (!st.grounded && a.fall) sampleClip(a.fall, t, out);
   else if (a.sit && st.rivalry && !lying && st.grounded && st.speed === 0) sampleClip(a.sit, t, out);
   else onFoot(a, st, t, out, gait, distanceScale);
+}
+
+/** Bank and pitch act on the completed stroke or bite, keeping the teeth on a climbing or turning path. */
+function steerSwim(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null): void {
+  const turn = gait && Number.isFinite(gait.swimBank) ? gait.swimBank : turnOf(st.dir) / TURN_STEPS;
+  const tilt = gait && Number.isFinite(gait.swimTrim) ? gait.swimTrim : st.pitch / PITCH_STEPS;
+  if (!turn && !tilt) return;
+  const speed = st.speed * SPEED_STEP;
+  const phase = gait ? gait.phase : tickPhase(tick + st.seed, speed, creatureStride(a, st, speed));
+  const awake = st.cue === CUE_TORPOR && a.torporOutSwim ? smooth(since(tick, st.cueStart) / (a.torporOutSwim.frames - 1)) : 1;
+  const steer = turn < 0 ? a.swimTurnRight : a.swimTurn;
+  // Mirroring a stroke exchanges its working and returning sides.
+  if (a.turns && turn && steer) layer(out, steer, (phase + (turn < 0 ? .5 : 0)) * steer.frames, a.modeBones, Math.abs(turn) * awake);
+  const trim = tilt > 0 ? a.swimAscend : a.swimDescend;
+  if (tilt && trim) layer(out, trim, phase * trim.frames, a.modeBones, Math.abs(tilt) * awake);
 }
 
 /** Its bite, from the tick it began, for the length of its clip. False when none is under way. */
@@ -936,6 +986,7 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
         if (clip) oneShot(rig, clip, s, out, from, fade);
       }
     }
+    if (!st.dead && afloat(a, st) && (a.swimTurn || a.swimAscend || a.swimDescend)) steerSwim(a, st, tick, out, gait);
     talons(a, st, tick, out);
   }
   if (a.combat && !st.out && !st.held) plateMode(a, st, tick, out);
@@ -1009,9 +1060,12 @@ function gettingUp(a: CreatureAnim, st: AnimState, tick: number, out: Pose): voi
   const rig = a.rig;
   const s = since(tick, st.cueStart);
   if (st.mode === MODE_SWIM) {
-    // A ground get-up rolls onto planted feet and can submerge a swimming animal's nose. A water recovery is
-    // authored around its awake float pose; without one, retain that pose instead of blending from ground lying.
-    if (a.torporOutSwim) oneShot(rig, a.torporOutSwim, s, out, null);
+    if (a.torporOutSwim) {
+      // An aquatic animal was already floating unconscious. Its first awake frame inherits that pose.
+      const sleeping = a.aquatic && a.torporIdle && s < FADE;
+      if (sleeping) sampleClip(a.torporIdle!, tick + st.seed, rig.e);
+      oneShot(rig, a.torporOutSwim, s, out, sleeping ? rig.e : null);
+    }
     return;
   }
   if (a.torporOut) {
@@ -1109,7 +1163,7 @@ function turnAside(rig: Rig, pose: Pose, solved: Solved, world: CollisionWorld, 
 
 /** What species `i` of `reg` plays on `rig`: one way for the server and every client. */
 export function speciesAnim(reg: Registry, i: number, rig: Rig): CreatureAnim {
-  return new CreatureAnim(rig, reg.runAt[i]!, reg.move[i]?.swimSpeed ?? 0, reg.combat[i], reg.move[i]?.strafe === false);
+  return new CreatureAnim(rig, reg.runAt[i]!, reg.move[i]?.swimSpeed ?? 0, reg.combat[i], reg.move[i]?.strafe === false, reg.move[i]?.aquatic === true);
 }
 
 /** What each species of `reg` drawn on a rig of its own plays, by content index. `rigOf` finds a species' rig. */

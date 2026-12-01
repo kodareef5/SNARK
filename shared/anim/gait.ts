@@ -171,6 +171,9 @@ export class Gait {
    */
   wingOpen = Number.NaN;
   wingLean = Number.NaN;
+  /** Eased water steering, signed toward the left and toward the surface. */
+  swimBank = Number.NaN;
+  swimTrim = Number.NaN;
   /** Under a glider: how fast its way over the ground turns, in radians a second, + to its left, eased; and that way's heading as last drawn. */
   wingTurn = 0;
   wingHeading = Number.NaN;
