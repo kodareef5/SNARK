@@ -53,9 +53,9 @@ async function waitFor(test: () => Promise<unknown> | unknown, reason: string, m
 }
 async function joinGame(name: string, wide: boolean) {
   const profile = join(temp, name);
-  const browser = Bun.spawn([chrome!, "--headless=new", ...CHROME_FLAGS, "--ozone-platform=x11", "--use-gl=angle", "--use-angle=gl",
+  const browser = Bun.spawn([chrome!, "--headless=new", "--mute-audio", ...CHROME_FLAGS, "--ozone-platform=x11", "--use-gl=angle", "--use-angle=gl",
     "--ignore-gpu-blocklist", "--enable-gpu", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
-    "--disable-backgrounding-occluded-windows", "--mute-audio", "--disable-extensions", "--no-first-run", "--remote-debugging-port=0",
+    "--disable-backgrounding-occluded-windows", "--disable-extensions", "--no-first-run", "--remote-debugging-port=0",
     "--window-size=" + (wide ? "1440,880" : "1000,650"), "--user-data-dir=" + profile, "about:blank"], { stdout: "ignore", stderr: "ignore" });
   browsers.push(browser);
   const tab = await devtools(profile);

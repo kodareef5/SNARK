@@ -24,7 +24,7 @@ const survivor = reg.move[kind("core:survivor")]!;
 const STEP = survivor.stepUp;
 const U = STRUCT_UNITS;
 /** Every species that walks. */
-const WALKERS = reg.defs.flatMap((d) => (d?.type === "species" && !d.still ? [d.id] : []));
+const WALKERS = reg.defs.flatMap((d) => (d?.type === "species" && !d.still && !d.aquatic ? [d.id] : []));
 
 /** Level ground, or ground rising `slope` metres a metre toward +Z from 0 at z = 64. */
 function world(slope = 0): TestWorld {

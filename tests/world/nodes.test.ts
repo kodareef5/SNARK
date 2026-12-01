@@ -626,7 +626,7 @@ function overFrom(form: number, who: string): number {
 }
 
 test("every tree's stump but a mangrove's, at its least and largest size, is stepped onto and over by a survivor and every creature from every side, and a mangrove's cage of roots bars the way", () => {
-  const walkers = ["core:survivor", ...reg.ids.filter((id, k) => (reg.defs[k] as { class?: string } | undefined)?.class === "creature" && reg.move[k])];
+  const walkers = ["core:survivor", ...reg.ids.filter((id, k) => (reg.defs[k] as { class?: string } | undefined)?.class === "creature" && reg.move[k] && !reg.move[k]!.aquatic)];
   expect(walkers.length).toBeGreaterThan(3);
   for (const id of ["core:tree", "core:palm", "core:oak", "core:fig", "core:banyan", "core:mangrove"]) {
     const k = kind(id);

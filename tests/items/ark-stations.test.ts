@@ -148,7 +148,7 @@ test("the smithy makes the guns, rounds, grenade, tranquilizer dart, scope and s
   // The metal pieces past the first six are held by the building tests (tests/build).
   const later = (name: string): boolean => /^piece_.*_metal$/.test(name) && !(name in SMITHY);
   // And the ammo box, ARK's at the smithy (Ammo Box), whose numbers content/items/turrets.ts holds.
-  expect(recipes("smithy").filter((name) => !later(name))).toEqual([...Object.keys(SMITHY), "piece_fabricator", "piece_ammo_box", "saddle_brachio", "saddle_rex", "saddle_spino"].sort());
+  expect(recipes("smithy").filter((name) => !later(name))).toEqual([...Object.keys(SMITHY), "piece_fabricator", "piece_ammo_box", "saddle_brachio", "saddle_great_white_shark", "saddle_rex", "saddle_spino"].sort());
   // Each armor piece weighs what its page says (Chitin Helmet to Flak Boots); the metal pieces 4 (Metal Foundation to Metal Stairs).
   const weight = (name: string): number => item(name).weight!;
   expect(["hat", "shirt", "gloves", "pants", "boots"].map((p) => [weight(`chitin_${p}`), weight(`flak_${p}`)])).toEqual([[4, 4], [6, 10], [3, 2], [6, 10], [3, 4]]);
