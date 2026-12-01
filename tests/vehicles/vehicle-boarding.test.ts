@@ -14,9 +14,11 @@ import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { CUE_HELD } from "../../shared/anim/pose.ts";
 import { RESULT_NOT_YOURS, RESULT_OK } from "../../shared/net/protocol.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_USE, MODE_SWIM, stanceEye } from "../../shared/sim/character.ts";
+import { BOARD_ON, boardOnTicks } from "../../shared/sim/skate-state.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { familyOf } from "../../shared/sim/families.ts";
-import { isBoatVehicle, isJetVehicle, isRotorVehicle, type BoatVehicleDefinition, type VehicleDefinition } from "../../shared/sim/vehicle.ts";
+import { isBoatVehicle, isJetVehicle, isRotorVehicle, isSkateboard, type BoatVehicleDefinition, type VehicleDefinition } from "../../shared/sim/vehicle.ts";
 import { vehiclePoint, type VehicleFrame } from "../../shared/sim/vehicle-frame.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
 import { Heightfield } from "../../shared/world/heightfield.ts";
@@ -271,6 +273,8 @@ for (const id of KINDS) {
         const place = PLACES[i % PLACES.length]!, p = berth(c, place), stern = berth(c, PLACES[0]);
         if (!board(c, i, p.at, p.look, `${id} ${def.seats[i]!.id} ${place}`, place === "swimming alongside")) board(c, i, stern.at, stern.look, `${id} ${def.seats[i]!.id} then at the stern`);
       }
+      const skate = ents.skate.get(ents.vrow[e]!);
+      if (skate?.move === BOARD_ON) h.run((1 + boardOnTicks(skate.boardFrom) - skate.ticks)*1000/TICK_RATE);
       // Driven or flown.
       const start = [ents.x[e]!, ents.y[e]!, ents.z[e]!];
       if (isRotorVehicle(def)) {
@@ -292,7 +296,7 @@ for (const id of KINDS) {
         pilot.moveZ = 1; h.run(isBoatVehicle(def) ? 3500 : 1500); pilot.moveZ = 0;
         expect(Math.hypot(ents.x[e]! - start[0]!, ents.z[e]! - start[2]!)).toBeGreaterThan(isBoatVehicle(def) ? .2 : 2);
         // A car is stopped on its brake; a boat is left while it still makes way.
-        if (!isBoatVehicle(def)) { pilot.buttons = BTN_JUMP; h.run(2500); pilot.buttons = 0; }
+        if (!isBoatVehicle(def) && !isSkateboard(def)) { pilot.buttons = BTN_JUMP; h.run(2500); pilot.buttons = 0; }
       }
       // Out, all at once, with and without a PIN set on the box beside them.
       const box = boxBeside(c, [def.spec.halfWidth + 2.6, 0, def.spec.halfLength + 1], KINDS.indexOf(id) % 2 === 0);

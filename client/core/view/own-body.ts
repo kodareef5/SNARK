@@ -156,7 +156,7 @@ export function ownBody(d: Director, f: AppFrame): void {
   }
   if (!riding) d.turnTick = -1;
   body.down = !riding && (session.own.mflags & MF_DOWN) !== 0;
-  // The previous driving snapshot can still contain a seated copy of the survivor as the door takes over.
-  f.scene.skip = riding || passenger ? body.id : -1;
   f.scene.own = (alive && session.ownHandle !== 0 && session.driving < 0) || riding ? body : null;
+  // The interpolated snapshot can still contain the body after local control switches back to it.
+  f.scene.skip = f.scene.own?.id ?? -1;
 }

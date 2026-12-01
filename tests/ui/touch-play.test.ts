@@ -4,6 +4,9 @@
 // models build is, node for node, what the app builds.
 
 import { expect, test } from "bun:test";
+import { KEY_TRICKS } from "../../client/core/hud/skate.ts";
+import { BOARD_ON } from "../../shared/sim/skate-state.ts";
+import { BOARD_ID } from "../../content/vehicles/skateboard.ts";
 import { App } from "../../client/core/app.ts";
 import { VehicleTelemetry } from "../../client/core/hud.ts";
 import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_BAG, T_CHARACTER, T_CHAT, T_COUNT, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MAP, T_MELEE, T_MENU, T_MIC, T_MORE, T_ORBIT, T_PACK, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, type TouchTarget } from "../../client/core/touch.ts";
@@ -21,7 +24,7 @@ import type { Ui } from "../../client/core/ui/ui.ts";
 import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SPRINT } from "../../shared/sim/character.ts";
 import { Harness, asShipped } from "../fixtures/net.ts";
 import { corePack } from "../fixtures/pack.ts";
-import { PHONES, camp, direct, nodes, screen, stood, vehicle, type Direct, type Phone, type Stood } from "../kit/kit.ts";
+import { PHONES, camp, direct, nodes, screen, stood, until, vehicle, type Direct, type Phone, type Stood } from "../kit/kit.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
 // The touch layer's layout, which a page fetches when a finger is first used; here it is at hand.
 import * as layout from "../../client/core/ui/touch.ts";
@@ -376,7 +379,7 @@ test("each situation has its own cluster on the same arcs, at every window", () 
     ["placing a vehicle", (d) => { d.ui.placing = true; }, [T_ATTACK, T_ROTATE, T_SNAP, T_CANCEL], [T_JUMP, T_STANCE, T_MORE, T_RAISE]],
     ["a flyer", (d) => { d.ui.flyer = true; }, [T_ATTACK, T_JUMP, T_ROLL, T_HOLD, T_MORE], [T_STANCE, T_AIM]],
     ["a car", helm(false, false, { lightMode: 0 }), [T_JUMP, T_VIEW, T_ORBIT], [T_ATTACK, T_STANCE, T_MORE]],
-    ["a skateboard", helm(false, false, { board: true }), [T_JUMP, T_RELOAD, T_MELEE, T_SHIFT, T_HOLD, T_ROLL, T_SNAP], [T_ATTACK, T_STANCE, T_MORE]],
+    ["a skateboard", helm(false, false, { board: true }), [T_JUMP, T_RELOAD, T_MELEE, T_SHIFT, T_HOLD, T_ROLL, T_SNAP, T_MORE], [T_ATTACK, T_STANCE]],
     ["a boat", helm(true, false), [T_JUMP, T_SHIFT, T_VIEW], [T_ATTACK, T_STANCE, T_MORE]],
     ["a jet", helm(false, false, { jet: true }), [T_JUMP, T_ROLL, T_DOWN, T_HOLD, T_SHIFT, T_VIEW], [T_STANCE, T_ORBIT, T_MORE]],
     ["a helicopter", helm(false, true), [T_JUMP, T_DOWN, T_SNAP, T_RELOAD, T_ROLL, T_HOLD, T_SHIFT, T_VIEW], [T_ATTACK, T_STANCE, T_MORE]],
@@ -620,4 +623,29 @@ test("a parked board offers separate ride and pickup targets on each phone", () 
     clusterFits(d.ui, window, [T_PACK], [], window[0]);
     expect(d.ui.frame.find(KEY_TOUCH_BUTTON + T_USE)?.label).toBe("Ride skateboard");
   }
+});
+
+test("the board's touch captions open the trick families while the rider plays", () => {
+  const { h, ada } = camp({ screen: true }), view = screen(h, ada), { app } = view;
+  try {
+    app.ui.layer = layout;
+    app.ui.inputDevice = 2;
+    [, view.width, view.height] = PHONES[0]!;
+    vehicle(h, ada, BOARD_ID, { drive: true });
+    expect(until(h, () => ada.own.skate !== null && ada.own.skate.move !== BOARD_ON, 3)).toBe(true);
+    h.run(150);
+    const f = app.ui.frame;
+    expect(f.find(KEY_TOUCH_BUTTON + T_JUMP)?.text).toBe("Ollie");
+    expect(f.find(KEY_TOUCH_BUTTON + T_RELOAD)?.text).toBe("Flip");
+    tapLabel(app, "Tricks", ms => h.run(ms));
+    expect(f.find(KEY_TRICKS + 1)?.text).toBe("Ollies");
+    tapLabel(app, "Next trick family", ms => h.run(ms));
+    expect(f.find(KEY_TRICKS + 1)?.text).toBe("Flips");
+    expect(f.find(KEY_TRICKS + 3)?.text).toContain("Kickflip");
+    tapLabel(app, "Flip", ms => h.run(ms));
+    expect(ada.own.grounded).toBe(false);
+    tapLabel(app, "Close", ms => h.run(ms));
+    expect(f.find(KEY_TRICKS + 1)).toBeNull();
+    expect(app.hud.skateFeed.line).toBe("Kickflip");
+  } finally { h.host.shutdown(); }
 });

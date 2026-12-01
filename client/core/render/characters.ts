@@ -1,4 +1,6 @@
 import { makeHandle } from "../../../shared/ids.ts";
+import { copySkateMotion, type SkateMotionState } from "../../../shared/sim/skate-state.ts";
+import { SkateBlend } from "../../../shared/anim/skate-rig.ts";
 import { skateDeckRotation } from "../../../shared/anim/skate.ts";
 import { caughtStrikeTick } from "./strike-contact.ts";
 import { ownArms, ownSeatArms, PunchGuard } from "./own-arms.ts";
@@ -15,7 +17,7 @@ import { atDoor, IMPALE_SLOT, MAX_SEATS, seatIndexOf } from "../../../shared/sim
 
 import type { SpeciesDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
-import { Pose, blendPose, sampleClip, type Clip } from "../../../shared/anim/clip.ts";
+import { Pose, sampleClip, type Clip } from "../../../shared/anim/clip.ts";
 import { conformCreature } from "../../../shared/anim/ground-conform.ts";
 import { createMountMotion, mountPose, type MountMotionRole } from "../../../shared/anim/mount.ts";
 import { occupantPose, poseSeated, seatBody, seatOrigin, type OccupantSeat } from "../../../shared/anim/occupant.ts";
@@ -218,11 +220,13 @@ interface VehicleRig {
   jet?: JetRig;
 }
 
-export interface VehicleRenderPose {
+export interface VehicleRenderPose extends SkateMotionState {
   /** The camera is inside this vehicle for the current draw. */
   cockpit?: boolean;
   /** A skateboard's move, trick and the crouch of a held pop (shared/sim/skate-state.ts). */
   skateMove?: number;
+  boardFrom?: number;
+  skateSpeed?: number;
   skateTrick?: number;
   crouch?: number;
   switched?: boolean;
@@ -448,16 +452,9 @@ class Stride extends Gait {
   armRest?: Solved;
   /** Its feet planted as it turns where it stands (planted.ts), once it first has. */
   planted: Planted | null = null;
-  /** A skater's move, trick and stance last posed, the pose drawn then, and the crossing from it to a new move. */
-  skateKey = -1;
-  skateLast: Pose | null = null;
-  skateFrom: Pose | null = null;
-  skateStart = 0;
-  skateBlending = false;
+  /** The last skate sample, held across drawing frames for this rider. */
+  skate: SkateBlend | null = null;
 }
-
-/** Ticks a skater's pose takes to cross from one move to the next. */
-const SKATE_BLEND_TICKS = 3.6;
 
 const REST_POSE = new Pose(HUMAN_BONES);
 const STILL_GAIT = { phase: 0, speed: 0, domain: FOOTFALL_NONE } as const;
@@ -702,6 +699,7 @@ export class Characters {
   private readonly lyingStandIns = new Map<number, StandIn>();
   /** The manifest's slot of the emotes' clips while they are still to come, else -1; and whether they are wanted. */
   private emoteSlot = -1;
+  private skateSlot = -1;
   private emotesWanted = false;
   private readonly riderStandIns = new Map<number, Map<number, Map<number, StandIn>>>();
   private readonly riderCounted = new Map<number, Map<number, Set<number>>>();
@@ -808,6 +806,7 @@ export class Characters {
     this.assets = assets;
     this.anim = new HumanAnim(pack.clips);
     this.emoteSlot = assets.table.skeletons.get(EMOTE_GROUP) ?? -1;
+    this.skateSlot = assets.table.skeletons.get("human/skate") ?? -1;
     this.levels = table.error.reduce((most, e) => Math.max(most, e.length), 1);
     this.plain = table.count * this.levels;
     this.counts = new Uint32Array(this.plain + EXTRA_KEYS);
@@ -1042,8 +1041,10 @@ export class Characters {
     out.rotorRpm = vehicle.rotorRpm; out.rotorPhase = vehicle.rotorPhase; out.engineCondition = vehicle.engineCondition; out.rotorCondition = vehicle.rotorCondition;
     out.engineRpm = vehicle.engineRpm; out.engineOn = vehicle.engineOn; out.hullCondition = vehicle.hullCondition; out.flooding = vehicle.flooding;
     out.groundPitch = vehicle.groundPitch; out.groundRoll = vehicle.groundRoll; out.rideOffset = vehicle.rideOffset; out.grounded = vehicle.grounded; out.doors = vehicle.doors; out.missingPanels = vehicle.missingPanels;
-    out.vehicle = def; out.definition = seat; out.x = at[0]!; out.y = at[1]!; out.z = at[2]!; out.yaw = yaw; out.driver = seat.driver === true;
+    out.vehicle = def; out.definition = seat; out.x = at[0]!; out.y = at[1]! + (seat.pose === "skate" ? vehicle.rideOffset ?? 0 : 0); out.z = at[2]!; out.yaw = yaw; out.driver = seat.driver === true;
     out.steer = isAircraft(def) ? 0 : vehicle.steering / def.spec.maxSteer;
+    copySkateMotion(out, vehicle);
+    out.boardFrom = vehicle.boardFrom; out.skateSpeed = vehicle.skateSpeed;
     out.skateMove = vehicle.skateMove; out.skateTrick = vehicle.skateTrick; out.crouch = vehicle.crouch; out.switched = vehicle.switched; out.role = seat.pose; out.weapons = atDoor(slot) ? false : seat.weapons; out.aimYaw = aimYaw;
     return out;
   }
@@ -1523,6 +1524,7 @@ export class Characters {
       size = fallen.size ?? size;
     }
     if (kind === this.dogKind) c = pitbullForm(c, this.puppy, size);
+    if (c.vehicle && isSkateboard(c.vehicle.def)) y += vehicle?.rideOffset ?? 0;
     const rig = c.anim.rig, set = c === this.puppy ? 1 : 0;
     // A saddle is drawn as the saddled model in place of the body, or else as its own mesh on the body's bones (D491).
     const saddle = gear ? gear[gearAt + GEAR_WORN]! : 0;
@@ -1555,7 +1557,7 @@ export class Characters {
       if (v) {
         rig.a.rest();
         if (isSkateboard(v.def)) {
-          skateDeckRotation(vehicle?.skateMove ?? 0, vehicle?.skateTrick ?? 0, vehicle?.wheelAngle ?? 0, rig.a.rot);
+          skateDeckRotation(vehicle?.skateMove ?? 0, vehicle?.skateTrick ?? 0, vehicle?.wheelAngle ?? 0, rig.a.rot, vehicle, rig.a.root);
         }
         const steering = vehicle?.steering ?? 0, s = v.def.steeringWheel;
         if (s && v.steer >= 0) quatAxis(rig.a.rot, v.steer * 4, s.axis[0], s.axis[1], s.axis[2], steering * s.ratio);
@@ -2478,7 +2480,13 @@ export class Characters {
     this.packet = p;
     const at = this.setOf(k, look, lookAt);
     const set = k.sets[at]!;
-    const foot = rider?.profile && (rider.targets[0]! & RIDER_SOLES) !== 0 ? this.partOf(set, gear, gearAt, SLOT_FEET) : -1;
+    const skating = vehicleSeat?.role === "skate";
+    if (skating && this.skateSlot >= 0) {
+      this.assets.wantClips(this.skateSlot);
+      const set = this.assets.clips(this.skateSlot);
+      if (set) { this.anim.addSkate(set); this.skateSlot = -1; }
+    }
+    const foot = skating || rider?.profile && (rider.targets[0]! & RIDER_SOLES) !== 0 ? this.partOf(set, gear, gearAt, SLOT_FEET) : -1;
     const hand = rider?.profile && (rider.targets[0]! & RIDER_GRIPS) !== 0 ? this.partOf(set, gear, gearAt, SLOT_HANDS) : -1;
     const standing = !rigid ? null : lying >= 0 ? this.lyingStandIn(kind, at, lying, st, onOne !== null) : this.standIn(kind, at, st, seat !== null, tick, impaled, rider, foot, hand);
     const stand = standing ? this.standInAt(p, standing) : -1;
@@ -2528,8 +2536,9 @@ export class Characters {
       const solved = this.kept(g, HUMAN_BONES);
       const scales = view ? scalesOf(g, view, set.rest) : null;
       const revision = g.soles.revision;
-      const soles = rider?.profile ? g.soles.update(set.soles.get(foot) ?? null, set.rest, view) : null;
-      if (revision !== g.soles.revision) g.form = -1;
+      if (!skating) g.skate?.reset();
+      const soles = skating || rider?.profile ? g.soles.update(set.soles.get(foot) ?? null, set.rest, view) : null;
+      if (revision !== g.soles.revision) { g.form = -1; g.skate?.reset(); }
       const gripRevision = g.grips.revision, targets = rider?.targets;
       const grips = hand >= 0 && targets ? g.grips.update(set.grips.get(hand) ?? null, view, targets[RIDER_GRIP_RADIUS]!, targets[RIDER_GRIP_LOW]!, targets[RIDER_GRIP_HIGH]!, 0, targets[RIDER_FOREARM_ALIGNMENT] ?? 0) : null;
       if (gripRevision !== g.grips.revision) g.form = -1;
@@ -2902,7 +2911,14 @@ export class Characters {
   private posing(st: AnimState, tick: number, g: Stride, seat: Float64Array | null, seatAt: number, yaw: number, vehicleSeat: VehicleSeatPose | undefined, steers: boolean, scales: Float32Array | null, set: BodySet, solved: Solved, impaled = false, rider?: RiderFit, soles: Float64Array | null = null, grips: Float64Array | null = null, over: { clip: Clip; frame: number } | null = null, upright = false): void {
     g.seatDrop = g.seatSide = g.seatAhead = 0;
     if (vehicleSeat && !over && !impaled) {
-      g.seatDrop = poseSeated(this.anim, st, tick, vehicleSeat, set.rest, scales, this.pose, solved, this.mount, this.spring, this.standard);
+      const spring = this.posingId >= 0 && this.springs.active(this.posingId) ? this.spring : undefined;
+      const skate = vehicleSeat.role === "skate" ? g.skate ??= new SkateBlend() : undefined;
+      if (skate) {
+        skate.speed = vehicleSeat.skateSpeed ?? g.speed;
+        skate.worldX = vehicleSeat.x + (this.packet?.camX ?? 0);
+        skate.worldZ = vehicleSeat.z + (this.packet?.camZ ?? 0);
+      }
+      g.seatDrop = poseSeated(this.anim, st, tick, vehicleSeat, set.rest, scales, this.pose, solved, this.mount, spring, this.standard, false, skate, soles);
       g.seatSide = seatFit.side; g.seatAhead = seatFit.ahead;
       return;
     }
@@ -2912,7 +2928,6 @@ export class Characters {
       this.seatedPose("impaled", 0, undefined, undefined);
     } else if (vehicleSeat || seat) {
       occupantPose(this.anim, st, tick, this.pose, vehicleSeat, seat, seatAt, yaw, steers, this.mount, this.seatedHeadTurn);
-      if (vehicleSeat?.role === "skate") this.skateBlend(g, vehicleSeat, tick);
     }
     else {
       if (st.emote !== 0 && !this.anim.emotes[st.emote]) this.wantEmotes();
@@ -2964,25 +2979,6 @@ export class Characters {
     if (planted.fit(survivorLegs()!, HUMAN, this.pose, solved, pivot, trail, moved[0]!, moved[1]!)) solve(HUMAN, this.pose, solved, rest, scales, this.joints);
   }
   private readonly trailMoved = new Float64Array(2);
-
-  /** The sim changes a skater's move at once; the pose crosses to the new one over a few ticks from the pose last drawn. */
-  private skateBlend(g: Stride, seat: VehicleSeatPose, tick: number): void {
-    const key = (seat.skateMove ?? 0) * 256 + (seat.skateTrick ?? 0) + (seat.switched ? 65536 : 0);
-    const last = g.skateLast ??= new Pose(HUMAN_BONES), from = g.skateFrom ??= new Pose(HUMAN_BONES);
-    if (key !== g.skateKey) {
-      if (g.skateKey >= 0 && Number.isFinite(tick)) {
-        from.rot.set(last.rot); from.root.set(last.root);
-        g.skateStart = tick; g.skateBlending = true;
-      }
-      g.skateKey = key;
-    }
-    if (g.skateBlending) {
-      const t = (tick - g.skateStart) / SKATE_BLEND_TICKS;
-      if (t >= 1 || t < 0) g.skateBlending = false;
-      else blendPose(this.pose, from, this.pose, t * t * (3 - 2 * t));
-    }
-    last.rot.set(this.pose.rot); last.root.set(this.pose.root);
-  }
 
   /**
    * Queues mesh `m` of the survivor `add` is adding, tinted from `tint` at `tintAt`, hung on `bone` for a held item, and

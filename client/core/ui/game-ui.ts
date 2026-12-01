@@ -73,6 +73,8 @@ export class GameUi {
   touchShown = 0;
   get touch(): boolean { return this.inputDevice === 2; }
   inspect = false;
+  skateList = false;
+  private touchBoard = false;
   menuFocus = KEY_MENU_RESUME;
   private focusNext = 0;
   private menuShift = false;
@@ -237,7 +239,7 @@ export class GameUi {
   /** Escape where no screen takes it: the debug bar's open drawer takes the pointer back first, else the menu opens. */
   escaped(): void {
     if (this.debug?.escaped()) return;
-    this.inspect = false;
+    this.inspect = this.skateList = false;
     this.menuShift = false;
     for (const s of this.screens) if (s.escape) return s.escape(this.at(this.ctx.session));
   }
@@ -294,6 +296,7 @@ export class GameUi {
 
   /** The window lost focus: every screen lets go of a press in progress. */
   cancelPresses(): void {
+    this.skateList = false;
     for (const s of this.screens) s.letGo?.(this.at(this.ctx.session));
   }
 
@@ -381,6 +384,11 @@ export class GameUi {
       // An open screen of the list has its keys, then a screen's keys in play.
       for (const s of this.screens) if (s.isOpen() && s.key?.(code, down, repeat, this.at(session))) return true;
       if (session && this.wantsPointerLock) for (const s of this.screens) if (s.playKey?.(code, down, repeat, this.at(session))) return true;
+      if (code === "KeyH" && (this.skateList || (this.wantsPointerLock && session && session.driving >= 0 && session.own.skate))) {
+        this.skateList = down;
+        return true;
+      }
+      if (code === "Escape" && this.skateList) { this.skateList = false; return true; }
       if (code === "KeyH" && (this.inspect || this.wantsPointerLock)) { this.inspect = down; return true; }
       if (code === "Escape" && this.inspect) { if (down && !repeat) this.inspect = false; return true; }
       if (code === "KeyL" && (this.inspect || this.wantsPointerLock)) { if (down && !repeat) { this.settings.minimap = !this.settings.minimap; this.settings.changed(); } return true; }
@@ -541,6 +549,13 @@ export class GameUi {
       // Marks over creatures are under the rest of the HUD.
       buildOverhead(f, hud.overhead);
       hud.bare = this.dead || this.bareUnder();
+      const board = !!hud.vehicle?.board;
+      if (!board) this.skateList = false;
+      if (this.touchPlay && board !== this.touchBoard) {
+        this.touchBoard = board;
+        this.touchPlay.more = false;
+      }
+      hud.skateFeed.list = board && this.playingField && (this.skateList || !!(plan && this.touchPlay?.more));
       buildHud(f, hud, this.settings, controls, this.inspect, plan);
       buildCombat(f, hud.combat);
       // Chat is built over the HUD and under every screen.

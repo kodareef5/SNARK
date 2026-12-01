@@ -2,7 +2,7 @@
 import { TICK_DT } from "../../shared/coords.ts";
 import { quatNlerp } from "../../shared/math/quat.ts";
 import type { Body } from "../../shared/sim/character.ts";
-import { CHARGE_TICKS, skateWordCrouch, skateWordTrick } from "../../shared/sim/skate-state.ts";
+import { CHARGE_TICKS, readSkateMotion, skateClock, skateTransfer, skateWordBalance, skateWordMotion, skateWordCrouch, skateWordTrick } from "../../shared/sim/skate-state.ts";
 import { interpolateRotorPhase } from "../../shared/sim/vehicle-presentation.ts";
 import type { VehicleRenderPose } from "./render/characters.ts";
 import type { RemoteSample } from "./session.ts";
@@ -19,6 +19,10 @@ export function predictedVehiclePose(a: Body, b: Body, t: number, rotor: boolean
     engineOn: b.vehicleEngineOn, gear: b.vehicleGear, shifting: b.vehicleShiftTime > 0,
   };
   if (b.skate) {
+    readSkateMotion(pose, b.skate.motion, skateClock(a.skate?.motion ?? 0, b.skate.motion, t));
+    pose.skateBalance = mix(a.skate?.balance ?? 0, b.skate.balance, t)/1000;
+    pose.boardFrom = b.skate.boardFrom;
+    pose.skateSpeed = Math.hypot(b.vx, b.vz);
     pose.skateMove = b.skate.move; pose.skateTrick = b.skate.trick; pose.switched = b.skate.switched;
     pose.crouch = b.skate.charge / CHARGE_TICKS;
     if (a.skate?.move !== b.skate.move || a.skate.trick !== b.skate.trick) pose.wheelAngle = b.wheelAngle;
@@ -44,7 +48,13 @@ export function remoteVehiclePose(r: RemoteSample, i: number, out?: VehicleRende
   pose.pitch = r.vehiclePitch[i]!; pose.roll = r.vehicleRoll[i]!; pose.steering = r.steering[i]!; pose.wheelAngle = r.wheelAngle[i]!;
   pose.groundPitch = r.vehicleGroundPitch[i]!; pose.groundRoll = r.vehicleGroundRoll[i]!; pose.rideOffset = r.vehicleRideOffset[i]!; pose.grounded = r.vehicleGrounded[i] !== 0;
   pose.skateMove = r.vehicleGear[i]!; pose.switched = !!r.vehicleShifting[i];
-  pose.skateTrick = skateWordTrick(r.vehicleThrust[i]!); pose.crouch = skateWordCrouch(r.vehicleThrust[i]!);
+  const boarding = skateTransfer(pose.skateMove), word = r.vehicleThrust[i]!;
+  const motion = boarding ? 0 : skateWordMotion(word);
+  readSkateMotion(pose, motion, boarding ? 0 : r.skateClock[i] || (motion & 63));
+  pose.skateBalance = boarding ? 0 : skateWordBalance(word);
+  pose.boardFrom = boarding ? word : undefined;
+  pose.skateSpeed = r.vehicleRpm[i]! / 100;
+  pose.skateTrick = boarding ? 0 : skateWordTrick(word); pose.crouch = boarding ? 0 : skateWordCrouch(word);
   pose.doors = r.vehicleDoors[i]!;
   pose.missingPanels = r.vehicleMissingPanels[i]!;
   pose.lightMode = r.vehicleLightMode[i]!;

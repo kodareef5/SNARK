@@ -12,9 +12,18 @@ Two folders are not third-party packs: `air-support/` holds the game's own pictu
 its `finish.py`, and `fonts/barlow/` holds subsets that `tools/ui/font-subset.py` makes beside
 the original face.
 
-Third-party art must be CC0 or public domain. One pack here is not: the HUD font, Barlow Semi
-Condensed, is under the SIL Open Font License 1.1 (`fonts/barlow/OFL.txt`), and the build
-ships that licence beside it.
+Third-party art uses CC0 or public domain sources. The HUD uses Barlow Semi Condensed under the
+SIL Open Font License 1.1 (`fonts/barlow/OFL.txt`), which ships beside it. The skateboard uses
+one motion exception.
+
+## CMU Graphics Lab subject 134
+
+The fifteen 120 Hz skateboard takes come from the [CMU database](https://mocap.cs.cmu.edu/search.php?subjectnumber=134).
+Bruce Hahne converted its ASF/AMC recordings to BVH; the [pinned mirror](https://github.com/una-dinosauria/cmu-mocap/tree/09a07f54f3bbb58797325f009282d0b2048a2871/data/134) supplies the files in the art archive.
+Run `sha256sum -c SHA256SUMS` from `cmu-134/` to verify them, then `bun tools/art/audition.ts cmu-134` from the project root to see each take on both bodies.
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+CMU permits inclusion in commercial products and prohibits reselling the data directly, including conversions. Its terms and the converter's notice are in `cmu-134/`.
 
 ## Mesh2Motion
 

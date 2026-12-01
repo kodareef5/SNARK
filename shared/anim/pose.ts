@@ -520,6 +520,9 @@ export class HumanAnim {
   readonly launcherReload: readonly Clip[] | null;
   /** Under a glider: at its trim, in a dive, flared, and as it is thrown open (shared/anim/glide-clips.ts). */
   readonly glide: Clip | null;
+  skateCoast: Clip | null = null;
+  skateCarveLeft: Clip | null = null;
+  skateCarveRight: Clip | null = null;
   readonly glideDive: Clip | null;
   readonly glideFlare: Clip | null;
   readonly glideFolded: Clip | null;
@@ -579,6 +582,7 @@ export class HumanAnim {
     this.launcherPush = find("human/launcher_push");
     const reload = [this.launcherAimed, this.launcherLowered, this.launcherFetch, this.launcherLoad, this.launcherPush];
     this.launcherReload = reload.every((c) => c !== null) ? (reload as Clip[]) : null;
+    this.addSkate(set);
     this.glide = find("human/glide");
     this.glideDive = find("human/glide_dive");
     this.glideFlare = find("human/glide_flare");
@@ -604,6 +608,18 @@ export class HumanAnim {
   /** Turns per tick for this grounded speed and stance. */
   strideRate(st: AnimState): number {
     return st.grounded && st.mode === MODE_WALK ? this.strideRates[st.stance * (SPEED_MAX + 1) + st.speed] ?? 0 : 0;
+  }
+
+  /** A visible skateboard asks for the captured poses after the boot pack has arrived. */
+  addSkate(set: ClipSet): void {
+    const take = (id: string): Clip | null => {
+      const i = set.index.get("human/skate/" + id);
+      const clip = i === undefined ? null : set.clips[i];
+      return clip?.bones === HUMAN_BONES ? clip : null;
+    };
+    this.skateCoast = take("coast");
+    this.skateCarveLeft = take("carve_left");
+    this.skateCarveRight = take("carve_right");
   }
 
   /** Takes in emote clips that came later (a client streams them after the first frame). */

@@ -7,7 +7,7 @@ import { steerLock } from "../../shared/sim/vehicle-tyre.ts";
 
 import { Body, BTN_JUMP } from "../../shared/sim/character.ts";
 import { CHARGE_TICKS } from "../../shared/sim/skate-state.ts";
-import { SPIN_RATE } from "../../shared/sim/skateboard.ts";
+import { SKATE_DEFAULT } from "../../shared/sim/skate-params.ts";
 import { stepVehicleBody } from "../../shared/sim/vehicle-body.ts";
 import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
@@ -130,7 +130,7 @@ function skateHandling(def: WheelVehicleDefinition): SkateHandling {
   };
   ollie = pop(1);
   const ollieHigh = pop(CHARGE_TICKS);
-  return { movement: "skateboard", top, braking: body.z - start, ollie, ollieHigh, spin: SPIN_RATE * TICK_RATE };
+  return { movement: "skateboard", top, braking: body.z - start, ollie, ollieHigh, spin: (def.skate ?? SKATE_DEFAULT).spin * TICK_RATE };
 }
 
 const forwardOf = (s: { vx: number; vz: number; yaw: number }): number => s.vx * Math.sin(s.yaw) + s.vz * Math.cos(s.yaw);

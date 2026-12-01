@@ -3,10 +3,11 @@
 
 import type { CraftFacet, Def, EngramDef, ItemDef, LevelsDef, NodeDef, SpeciesDef, StructureDef } from "./defs.ts";
 import { TYRE_RANGES, type VehicleTyreSpec } from "../sim/vehicle-tyre.ts";
+import { skateParams, type SkateParams } from "../sim/skate-params.ts";
 import { SUIT_ROWS, suitTuning, type SuitTuning } from "../sim/suit-params.ts";
 import { MAX_BURN_SECONDS, MAX_LEVELS, MAX_NODE_HITS, MAX_SPOIL_HOURS, STAMINA_DEFAULT, compileContent, type Registry } from "./registry.ts";
 import { cooldownTicks } from "../sim/vehicle-thrusters.ts";
-import { JET_SPEED_CAP, type JetSpec, type VehicleDefinition, type VehicleWeapons } from "../sim/vehicle.ts";
+import { isSkateboard, JET_SPEED_CAP, type JetSpec, type VehicleDefinition, type VehicleWeapons } from "../sim/vehicle.ts";
 import { hashString } from "../hash.ts";
 import { TICK_RATE } from "../coords.ts";
 import { MAX_CONE } from "../sim/aim.ts";
@@ -58,6 +59,7 @@ export interface Tuning {
   /** The same surfaces' rolling resistance (a share of weight) and air-like drag (per (m/s)²), by the surface's id. */
   readonly surfaceRolling?: Readonly<Record<string, number>>;
   readonly surfaceDrag?: Readonly<Record<string, number>>;
+  readonly skate?: Readonly<Partial<SkateParams>>;
   /** The flight suit's numbers that differ from the defaults (shared/sim/suit-params.ts), for every survivor. */
   readonly suit?: Readonly<Partial<Record<keyof SuitTuning, number>>>;
   /** A vehicle's health, flight, handling and fitted weapons, by its content id, where the server's settings change them. */
@@ -481,7 +483,9 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
       return out;
     }
     if (d.type === "species") {
-      const sp = tunedSuit(tunedHandling(tunedThrusters(tunedVehicles.get(d.id) ?? d, t.thrusters), Object.hasOwn(vehicles, d.id) ? vehicles[d.id] : undefined, handling), t.suit);
+      const mobile = tunedSuit(tunedHandling(tunedThrusters(tunedVehicles.get(d.id) ?? d, t.thrusters), Object.hasOwn(vehicles, d.id) ? vehicles[d.id] : undefined, handling), t.suit);
+      const sp = isSkateboard(mobile.vehicle) && t.skate && typeof t.skate === "object"
+        ? { ...mobile, vehicle: { ...mobile.vehicle, skate: skateParams(t.skate) } } : mobile;
       const own = Object.hasOwn(staminaOf, sp.id) ? staminaOf[sp.id] : undefined;
       const m = isNumber(own) && own >= 0 ? own : stamina;
       const g = record<unknown>(Object.hasOwn(gainsOf, sp.id) ? gainsOf[sp.id] : gains);

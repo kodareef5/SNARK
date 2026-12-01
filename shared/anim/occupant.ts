@@ -2,6 +2,7 @@
 import { detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { quatAxis, quatMul, quatMulConj, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { vehiclePoint, vehicleRotation, type VehicleFrame } from "../sim/vehicle-frame.ts";
+import { copySkateMotion } from "../sim/skate-state.ts";
 import { isAircraft, type VehicleDefinition } from "../sim/vehicle.ts";
 import type { Seat } from "../sim/seats.ts";
 import type { PackMesh, PackRig } from "../pack/pack.ts";
@@ -11,6 +12,7 @@ import { blendPose, Pose } from "./clip.ts";
 import { B_HAND_L, B_HAND_R, B_HEAD, B_NECK, B_SPINE, HUMAN, HUMAN_BONES, SOCKET_EYE } from "./human.ts";
 import { createMountMotion, mountOrigin, mountPose, type MountMotionProfile } from "./mount.ts";
 import { AnimState, humanPose, PITCH_STEPS, type HumanAnim } from "./pose.ts";
+import { skateRig, type SkateBlend } from "./skate-rig.ts";
 import { fitRiderControls } from "./rider-controls.ts";
 import { JACK_HAUL, JACK_WIND, jackSettleFrom, jackSettleShare, packSeatMove, reactAge, seatMoveOf } from "./reactions.ts";
 import { jackHeadDrop, jackStyle, seatApproach, fitSeatMove, seatMovePhase, seatMovePlace, seatMovePose } from "./seat-move.ts";
@@ -76,11 +78,13 @@ export function createOccupantSeat(): OccupantSeat {
 /** Bind a definition's pelvis target to this carrier pose, independent of whether its art is loaded. */
 export function occupantSeat(def: VehicleDefinition, seat: Seat, carrier: VehicleFrame, aimYaw: number | undefined, out: OccupantSeat): void {
   vehiclePoint(carrier, seat.anchor, direction);
-  out.x = direction[0]!; out.y = direction[1]!; out.z = direction[2]!;
+  out.x = direction[0]!; out.y = direction[1]! + (seat.pose === "skate" ? carrier.rideOffset ?? 0 : 0); out.z = direction[2]!;
   out.yaw = carrier.yaw; out.pitch = carrier.pitch; out.roll = carrier.roll;
   out.qx = carrier.qx; out.qy = carrier.qy; out.qz = carrier.qz; out.qw = carrier.qw;
-  out.steering = carrier.steering ?? 0;
+  out.steering = carrier.steering ?? 0; out.groundPitch = carrier.groundPitch; out.groundRoll = carrier.groundRoll;
   out.steer = isAircraft(def) ? 0 : out.steering / def.spec.maxSteer;
+  copySkateMotion(out, carrier);
+  out.boardFrom = carrier.boardFrom; out.skateSpeed = carrier.skateSpeed;
   out.skateMove = carrier.skateMove; out.skateTrick = carrier.skateTrick; out.crouch = carrier.crouch; out.switched = carrier.switched; out.wheelAngle = carrier.wheelAngle;
   out.driver = seat.driver === true; out.role = seat.pose; out.definition = seat; out.aimYaw = aimYaw;
   out.vehicle = def;
@@ -92,8 +96,15 @@ export function occupantSeat(def: VehicleDefinition, seat: Seat, carrier: Vehicl
  * metres its hips sink below the seat's anchor, which seatOrigin takes. Server and client pose seated bodies only here.
  */
 export function poseSeated(anim: HumanAnim, st: AnimState, tick: number, seat: OccupantSeat, rest: Float32Array, scale: Float32Array | null,
-  pose: Pose, solved: Solved, profile: MountMotionProfile = motion, perturb?: (pose: Pose, solved: Solved) => void, standard: Float32Array = rest, pinOnly = false): number {
+  pose: Pose, solved: Solved, profile: MountMotionProfile = motion, perturb?: (pose: Pose, solved: Solved) => void, standard: Float32Array = rest, pinOnly = false, skate?: SkateBlend, soles: Float64Array | null = null): number {
   const rig = pinOnly && scale === null && standard === rest ? spine : HUMAN;
+  if (seat.role === "skate" && !profile.clips.skate) {
+    skateRig(seat, tick, rest, scale, pose, solved, rig === spine, skate, soles, perturb, anim);
+    if (skate && rig === HUMAN) skate.bind.solve(pose, solved, rest, scale);
+    else solve(rig, pose, solved, rest, scale);
+    seatFit.recline = seatFit.level = seatFit.drop = seatFit.head = seatFit.feet = seatFit.side = seatFit.ahead = 0;
+    return 0;
+  }
   if (!st.react || !seatMoveOf(st.react)) return cabinPose(anim, st, tick, seat, rest, scale, pose, solved, profile, perturb, standard, 0, rig);
   const from = jackSettleFrom(st.react);
   if (from < 0) return fitSeatPose(anim, st, tick, seat, rest, scale, pose, solved, profile, perturb, standard, st.react, rig);
@@ -235,7 +246,8 @@ export function occupantPose(anim: HumanAnim, st: AnimState, tick: number, out: 
     humanPose(anim, state, tick, out);
   }
   mountPose(profile, { role, tick: vehicle ? tick : 0, startTick: 0, durationTicks: 1,
-    skateMove: vehicle?.skateMove, skateTrick: vehicle?.skateTrick, crouch: vehicle?.crouch, skatePhase: vehicle?.wheelAngle, switched: vehicle?.switched, steering: vehicle?.steer, upper: upper ? out : undefined }, out);
+    skateAir: vehicle?.skateAir, skatePop: vehicle?.skatePop, skateLanding: vehicle?.skateLanding, skateImpact: vehicle?.skateImpact, skateBalance: vehicle?.skateBalance,
+    boardFrom: vehicle?.boardFrom, skateSpeed: vehicle?.skateSpeed, skateMove: vehicle?.skateMove, skateTrick: vehicle?.skateTrick, crouch: vehicle?.crouch, skatePhase: vehicle?.wheelAngle, switched: vehicle?.switched, steering: vehicle?.steer, upper: upper ? out : undefined }, out);
   if (saddle && headTurn) {
     quatAxis(turn, 0, 0, 1, 0, headTurn * .35); quatMul(out.rot, B_NECK * 4, turn, 0, out.rot, B_NECK * 4);
     quatAxis(turn, 0, 0, 1, 0, headTurn * .65); quatMul(out.rot, B_HEAD * 4, turn, 0, out.rot, B_HEAD * 4);

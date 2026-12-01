@@ -1,9 +1,12 @@
 // Shared seat motions for the current HUMAN topology. Action ownership, attachment and commit ticks live in simulation.
 // Replacing a clip changes presentation, never the duration of entering, exiting or taking a seat.
 
+import { copySkateMotion, type SkateMotionState } from "../sim/skate-state.ts";
+import type { OccupantSeat } from "./occupant.ts";
+import { skateRig } from "./skate-rig.ts";
 import { quatMul, quatNormalize, quatRotate, type Numbers } from "../math/quat.ts";
 import { clamp } from "../math/scalar.ts";
-import { skateClips, sampleSkater } from "./skate.ts";
+import { skateClips } from "./skate.ts";
 import { PoseBuilder } from "./pose-builder.ts";
 import { Pose, blendPose, sampleClip, type Clip } from "./clip.ts";
 import {
@@ -11,7 +14,7 @@ import {
   B_LOWER_LEG_L, B_LOWER_LEG_R, B_NECK, B_SPINE, B_UPPER_ARM_L, B_UPPER_ARM_R,
   B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES,
 } from "./human.ts";
-import type { Solved } from "./skeleton.ts";
+import { Solved } from "./skeleton.ts";
 
 /** `ride` sits astride a saddle (shared/anim/seat.ts): its rider's hands on the grips, a passenger's upper body its own. */
 export const MOUNT_MOTION_ROLES = ["drive", "passenger", "enter", "exit", "carjack", "displaced", "ride", "pilot", "cabin", "pwc", "impaled", "skate"] as const;
@@ -24,7 +27,7 @@ export interface MountMotionProfile {
   readonly rejected: readonly MountMotionRole[];
 }
 
-export interface MountPoseInput {
+export interface MountPoseInput extends SkateMotionState {
   readonly role: MountMotionRole;
   readonly tick: number;
   readonly startTick: number;
@@ -35,6 +38,8 @@ export interface MountPoseInput {
   readonly steering?: number;
   /** A skater's move, trick, phase (the board's wheel angle), stance and the crouch of a held pop, 0 to 1. */
   readonly skateMove?: number;
+  readonly boardFrom?: number;
+  readonly skateSpeed?: number;
   readonly skateTrick?: number;
   readonly skatePhase?: number;
   readonly switched?: boolean;
@@ -81,6 +86,8 @@ function phase(input: MountPoseInput): number {
   return clamp((tick - startTick) / durationTicks, 0, 1);
 }
 
+const skateMount: OccupantSeat = { role: "skate", driver: true, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, steering: 0, steer: 0 };
+const skateSolved = new Solved(HUMAN_BONES);
 const halfTurn = new Float64Array([0, 1, 0, 0]);
 const sampled = new Pose(HUMAN_BONES);
 const mirrors = HUMAN.names.map((name, bone) => {
@@ -92,15 +99,20 @@ const mirrors = HUMAN.names.map((name, bone) => {
 /** Samples without allocation. The supplied phase clock is the only clock; clip frames do not trigger gameplay. */
 export function mountPose(profile: MountMotionProfile, input: MountPoseInput, out: Pose): void {
   const replacement = profile.clips[input.role];
+  if (input.role === "skate" && !replacement) {
+    skateMount.steer = input.steering ?? 0; skateMount.wheelAngle = input.skatePhase;
+    skateMount.skateMove = input.skateMove; skateMount.skateTrick = input.skateTrick; skateMount.switched = input.switched;
+    copySkateMotion(skateMount,input);
+    skateMount.skateSpeed = input.skateSpeed; skateMount.boardFrom = input.boardFrom; skateMount.crouch = input.crouch;
+    skateRig(skateMount,input.tick,HUMAN.rest,null,out,skateSolved,false);
+    return;
+  }
   const fallback = fallbacks();
   const clip = replacement ?? fallback.clips[input.role];
   sampleClip(clip, phase(input) * (clip.frames - 1), sampled);
   if (!replacement && input.role === "drive") {
     const steering = Number.isFinite(input.steering) ? clamp(input.steering!, -1, 1) : 0;
     blendPose(sampled, sampled, steering < 0 ? fallback.left : fallback.right, Math.abs(steering));
-  }
-  if (input.role === "skate" && !replacement) {
-    sampleSkater(input.skateMove ?? 0, input.skateTrick ?? 0, input.skatePhase ?? 0, input.steering ?? 0, sampled, input.crouch ?? 0);
   }
   // Copy the passenger's local upper pose after seating; the procedural seated hips have identity rotation.
   // Do this before writing out, so callers can pass an existing humanPose as both upper and output.

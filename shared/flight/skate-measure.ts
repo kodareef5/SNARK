@@ -8,7 +8,8 @@
 import { TICK_DT, TICK_RATE, type MapDims } from "../coords.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_PRONE, BTN_RELOAD, BTN_SPRINT, Body } from "../sim/character.ts";
 import { CHARGE_TICKS, BAIL, GRIND, MANUAL } from "../sim/skate-state.ts";
-import { POP_HIGH, POP_LOW, skateBail } from "../sim/skateboard.ts";
+import { SKATE_DEFAULT } from "../sim/skate-params.ts";
+import { skateBail } from "../sim/skateboard.ts";
 import { GRADE_PERFECT } from "../sim/skate-tricks.ts";
 import { stepVehicleBody } from "../sim/vehicle-body.ts";
 import type { WheelVehicleDefinition } from "../sim/vehicle.ts";
@@ -37,8 +38,8 @@ export class SkateEnvelope {
   readonly def: WheelVehicleDefinition;
   /** Metres a second squared the board falls at, and a pop's speed up from a tap and from a full charge, and the charge's ticks. */
   gravity = 0;
-  readonly popLow = POP_LOW;
-  readonly popHigh = POP_HIGH;
+  readonly popLow: number;
+  readonly popHigh: number;
   readonly chargeTicks = CHARGE_TICKS;
   /** By ground class: the surface's rolling, the speed W held keeps, and how fast it slows coasting and braking. */
   readonly rolling = new Float64Array(CLASSES);
@@ -79,6 +80,8 @@ export class SkateEnvelope {
 
   constructor(def: WheelVehicleDefinition) {
     this.def = def;
+    const p = def.skate ?? SKATE_DEFAULT;
+    this.popLow = p.popLow; this.popHigh = p.popHigh;
     this.dropFollowed = def.spec.maxDrop;
   }
 

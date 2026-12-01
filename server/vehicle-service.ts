@@ -357,8 +357,12 @@ export class VehicleService {
     if (!actor || c.drive >= 0 || ents.seat[c.ent] !== 0) return RESULT_DENIED;
     const inv = items.inv(actor);
     if (!Number.isInteger(slot) || slot < 0 || slot >= inv.cap || inv.count[slot]! < 1) return RESULT_INVALID;
-    if (!isSkateboard(world.reg.vehicle[world.reg.vehicleDeploy[inv.item[slot]!]!])) return RESULT_INVALID;
-    const placed = this.deploy(c, slot, ents.x[c.ent]!, ents.y[c.ent]!, ents.z[c.ent]!, yaw, c.ent);
+    const board = world.reg.vehicle[world.reg.vehicleDeploy[inv.item[slot]!]!];
+    if (!isSkateboard(board)) return RESULT_INVALID;
+    const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
+    const besideX = x + .34 * Math.cos(yaw), besideZ = z - .34 * Math.sin(yaw);
+    const beside = vehiclePlaceFree(world, besideX, y, besideZ, yaw, board, c.ent) && vehiclePlaceVisible(world, c.ent, besideX, y + 1, besideZ);
+    const placed = this.deploy(c, slot, beside ? besideX : x, y, beside ? besideZ : z, yaw, c.ent);
     return placed === RESULT_OK && this.placed >= 0 ? urban.mount(c, this.placed) : placed;
   }
 

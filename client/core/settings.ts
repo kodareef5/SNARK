@@ -86,6 +86,7 @@ export class Settings {
   /** The view a survivor rises in: from behind, or from the eye. V changes it, and it is kept. */
   thirdPerson = true;
   diagnostics = false;
+  skateLearned = 0;
   /** The debug bar at the screen's foot (debug/debug.ts): Shift+F3, `/debug` or the Interface tab turn it on, and it is kept. */
   debug = false;
   vitalLabels = false;
@@ -124,6 +125,7 @@ export class Settings {
       this.padGlyphs = Math.round(this.padGlyphs);
       this.roadFinish = Math.round(this.roadFinish);
       this.resolution = Math.round(this.resolution);
+      this.skateLearned = Math.round(this.skateLearned);
       if (["lowpoly", "medium", "high", "ultra"].includes(saved.tier)) [this.tier, this.chosen] = [saved.tier, true];
       if (SNAPSHOT_BYTES.includes(saved.snapshotBytes)) this.snapshotBytes = saved.snapshotBytes;
     } catch {}
@@ -131,7 +133,7 @@ export class Settings {
 }
 
 const SAVED_FLAGS = ["minimap", "compass", "thirdPerson", "diagnostics", "debug", "vitalLabels", "playControls", "floatingPad", "damageNumbers", "toggleTalk", "steady", "muted", "keepAll", "keepPaused", "viewShake", "viewKick", "videoScreens", "rawMouse", "sportArc", "sportAssist"] as const;
-const SAVED_NUMBERS = [["padTravel", 25, 50], ["sensitivity", .2, 3], ["zoomSensitivity", .5, 1.5], ["fov", 50, 100], ["voiceVolume", 0, 2], ["masterVolume", 0, 2], ["soundVolume", 0, 2], ["ambienceVolume", 0, 2], ["musicVolume", 0, 2], ["interfaceVolume", 0, 2], ["minimapZoom", -1, 3], ["padGlyphs", 0, 1], ["finishGloss", 0.5, 2], ["roadFinish", 0, 2], ["resolution", 0, RESOLUTIONS.length - 1], ["frameRate", 0, 60]] as const;
+const SAVED_NUMBERS = [["skateLearned", 0, 511], ["padTravel", 25, 50], ["sensitivity", .2, 3], ["zoomSensitivity", .5, 1.5], ["fov", 50, 100], ["voiceVolume", 0, 2], ["masterVolume", 0, 2], ["soundVolume", 0, 2], ["ambienceVolume", 0, 2], ["musicVolume", 0, 2], ["interfaceVolume", 0, 2], ["minimapZoom", -1, 3], ["padGlyphs", 0, 1], ["finishGloss", 0.5, 2], ["roadFinish", 0, 2], ["resolution", 0, RESOLUTIONS.length - 1], ["frameRate", 0, 60]] as const;
 
 export const VOLUME_MAX = 2;
 

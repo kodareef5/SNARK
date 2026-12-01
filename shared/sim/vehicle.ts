@@ -1,8 +1,10 @@
 import type { CarCrash } from "./car-crash.ts";
 // Native wheel chassis contract. Authority and prediction use the same fixed-tick solver.
 // Occupancy grants control; this module does not grant ownership or spend inventory items.
+import { type SkateMotionState } from "./skate-state.ts";
 import { clamp, detCos, detSin } from "../math/scalar.ts";
 import { validateTyreSpec, type VehicleTyreSpec } from "./vehicle-tyre.ts";
+import type { SkateParams } from "./skate-params.ts";
 import { familyOf } from "./families.ts";
 import { validateSeats, type Seat } from "./seats.ts";
 import { validateThrusterSpec, type ThrusterNozzle, type VehicleThrusterSpec } from "./vehicle-thrusters.ts";
@@ -195,6 +197,7 @@ export const PATROL_LIGHT_MODES = ["Off", "Patrol", "Response", "Pursuit"] as co
 
 /** Existing packs omit movement; their controller remains the wheeled one. */
 export interface WheelVehicleDefinition extends VehicleDefinitionBase {
+  readonly skate?: SkateParams;
   readonly movement?: "wheeled";
   /** Road chassis family shown in the catalogue. Older wheel definitions use the car family. */
   readonly frame?: "car" | "sports_car" | "van" | "off_road" | "skateboard";
@@ -513,8 +516,10 @@ export interface VehicleSurface {
   readonly drag: number;
 }
 
-export interface VehicleState extends VehicleDrivetrainState {
+export interface VehicleState extends VehicleDrivetrainState, SkateMotionState {
   skateMove?: number;
+  boardFrom?: number;
+  skateSpeed?: number;
   switched?: boolean;
   x: number;
   y: number;

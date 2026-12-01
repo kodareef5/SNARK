@@ -1,5 +1,6 @@
 // Poses a limb from its end point, with an elbow or knee pointing toward a pole.
 
+import { legRotations, twoBone, within } from "./ik.ts";
 import type { PoseBuilder } from "./pose-builder.ts";
 import {
   B_FINGERS_L, B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R,
@@ -57,9 +58,28 @@ export function fist(b: PoseBuilder, s: Side, k = 1, thumb = k): void {
   b.local(m.fingers, 0, 0, -s * 70 * k).local(m.tips, 0, 0, -s * 80 * k).local(m.thumb, 0, -s * 45 * thumb, 0);
 }
 
+const rotations = new Float64Array(8), joints = new Float64Array(6);
+
 /** The foot's ankle at `at` (x outward), flat, the knee toward `knee` (x outward). */
 export function foot(b: PoseBuilder, s: Side, at: V, knee: V = [0.12, 0, 1], flat = true): void {
+  const m = leg(s), root = b.joint(m.upper), bind = b.rest;
+  const dx = at[0]*s-root[0], dy = at[1]-root[1], dz = at[2]-root[2];
+  const distance = Math.sqrt(dx*dx+dy*dy+dz*dz);
+  const reach = within(distance, Math.abs(THIGH-SHIN)+.01, (THIGH+SHIN)*.999);
+  const ratio = distance > 1e-6 ? reach/distance : 0;
+  twoBone(joints, 0, root[0], root[1], root[2], root[0]+dx*ratio, root[1]+(ratio ? dy*ratio : -reach), root[2]+dz*ratio,
+    THIGH, SHIN, knee[0]*s, knee[1], knee[2], 0);
+  const u = m.upper*3, l = m.lower*3, e = m.foot*3;
+  legRotations(rotations, bind[l]!-bind[u]!, bind[l+1]!-bind[u+1]!, bind[l+2]!-bind[u+2]!,
+    bind[e]!-bind[l]!, bind[e+1]!-bind[l+1]!, bind[e+2]!-bind[l+2]!,
+    joints[3]!-root[0], joints[4]!-root[1], joints[5]!-root[2], joints[0]!-joints[3]!, joints[1]!-joints[4]!, joints[2]!-joints[5]!);
+  b.rotate(m.upper, rotations, 0).rotate(m.lower, rotations, 4);
+  if (flat) b.level(m.foot);
+}
+
+/** The original foot frame of emotes already baked into the clip pack. */
+export function bakedFoot(b: PoseBuilder, s: Side, at: V, knee: V, flat = true): void {
   const m = leg(s);
-  reach(b, m.upper, m.lower, THIGH, SHIN, [at[0] * s, at[1], at[2]], [knee[0] * s, knee[1], knee[2]]);
+  reach(b, m.upper, m.lower, THIGH, SHIN, [at[0]*s, at[1], at[2]], [knee[0]*s, knee[1], knee[2]]);
   if (flat) b.level(m.foot);
 }

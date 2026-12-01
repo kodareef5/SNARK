@@ -61,6 +61,7 @@ __pycache__/
 /assets/source/maps/*/raw/
 /assets/source/maps/*/reports/
 /assets/**/*.bin
+/assets/raw/cmu-134/*.bvh
 /assets/**/*.blend
 /assets/**/*.fbx
 /assets/**/*.glb

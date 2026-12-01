@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { FramePacket } from "../../client/core/render/packet.ts";
+import { SKATE_TRICKS, skateDirection, trickFor } from "../../shared/sim/skate-tricks.ts";
+import { FAMILIES } from "../../tools/skate/move-takes.ts";
 import { filmFrames } from "../../tools/snap.ts";
 
 test("a film can draw a buffer uploaded between two pictures", () => {
@@ -30,4 +32,17 @@ test("a film can draw a buffer uploaded between two pictures", () => {
   expect(first[0]).toBe(1);
   expect([...resident]).toEqual([1]);
   expect(uploads).toEqual([0, 1]);
+});
+
+test("the skateboard film covers every trick with its playable direction", () => {
+  const takes = FAMILIES.flatMap(f => f.takes);
+  const tricks = new Set(takes.map(t => t.trick));
+  for (const t of SKATE_TRICKS) expect(tricks.has(t.id)).toBe(true);
+  for (const t of takes) {
+    const row = SKATE_TRICKS[t.trick]!;
+    if (!row.dirs.length) continue;
+    const axis = (positive: string, negative: string) =>
+      127 * (Number(t.keys.includes(positive)) - Number(t.keys.includes(negative)));
+    expect(trickFor(row.family, skateDirection(axis("KeyD", "KeyA"), axis("KeyW", "KeyS")))).toBe(t.trick);
+  }
 });

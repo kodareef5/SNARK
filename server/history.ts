@@ -5,6 +5,8 @@ import type { Registry } from "../shared/content/registry.ts";
 import { blendDoors } from "../shared/sim/vehicle-panels.ts";
 import { ANIM_STRIDE_MASK, AnimState, bodySeed, fallFrameChanged } from "../shared/anim/pose.ts";
 import { seatMoveOf } from "../shared/anim/reactions.ts";
+import { skateClock, skateTransfer, CHARGE_TICKS, type SkateState } from "../shared/sim/skate-state.ts";
+import { wrapAngle } from "../shared/math/scalar.ts";
 import { HUMAN } from "../shared/anim/human.ts";
 import type { ServerWorld } from "./world.ts";
 import { F_ALIVE, GEAR_WORN, wider, type EntityStore } from "../shared/sim/entities.ts";
@@ -18,6 +20,7 @@ const VEHICLE_FIELDS = ["pitch", "roll", "qx", "qy", "qz", "qw", "steering"] as 
 // Kept only while an entity has occupied a seat in the retained window. Host pose and saddle belong to that
 // instant: a dismount, changed saddle or recycled host slot must not rewrite an earlier seated hitbox.
 const SEAT_FIELDS = ["seat", "seatGen", "seatSlot", "saddle", "hostKind", "hostX", "hostY", "hostZ", "hostYaw", "hostAnim", "hostCue", "hostQx", "hostQy", "hostQz", "hostQw", "hostSteering", "hostEpoch"] as const;
+const SKATE_FIELDS = ["skateMove", "skateTrick", "boardFrom", "skatePhase", "skateMotion", "skateTime", "skateBalance", "skateCrouch", "skateSwitch", "skateSpeed", "hostPitch", "hostRoll", "hostGroundPitch", "hostGroundRoll", "hostRide"] as const;
 
 export class Past {
   x = 0;
@@ -39,8 +42,22 @@ export class Past {
   hostX = 0; hostY = 0; hostZ = 0; hostYaw = 0; hostAnim = 0; hostCue = 0;
   hostQx = 0; hostQy = 0; hostQz = 0; hostQw = 1; hostSteering = 0; hostEpoch = 0;
 
+  skateMove = -1; skateTrick = 0; boardFrom = 0; skatePhase = 0; skateMotion = 0; skateTime = 0;
+  skateBalance = 0; skateCrouch = 0; skateSwitch = 0; skateSpeed = 0;
+  hostPitch = 0; hostRoll = 0; hostGroundPitch = 0; hostGroundRoll = 0; hostRide = 0;
+
+  private skateFrom(ents: EntityStore, host: number, v: number, sk: SkateState): void {
+    this.skateMove = sk.move; this.skateTrick = sk.trick; this.boardFrom = sk.boardFrom;
+    this.skatePhase = ents.wheelAngle[v]!; this.skateMotion = sk.motion; this.skateTime = sk.motion & 63;
+    this.skateBalance = sk.balance/1000; this.skateCrouch = sk.charge/CHARGE_TICKS; this.skateSwitch = +sk.switched;
+    this.skateSpeed = Math.hypot(ents.vx[host]!, ents.vz[host]!);
+    this.hostPitch = ents.vehiclePitch[v]!; this.hostRoll = ents.vehicleRoll[v]!;
+    this.hostGroundPitch = ents.vehicleGroundPitch[v]!; this.hostGroundRoll = ents.vehicleGroundRoll[v]!;
+    this.hostRide = ents.vehicleRideOffset[v]!;
+  }
+
   seatFrom(ents: EntityStore, e: number): void {
-    this.hostEpoch = 0;
+    this.hostEpoch = 0; this.skateMove = -1;
     const host = ents.seat[e]! - 1;
     this.seat = host >= 0 && ents.seatSlot[e] !== 0 && ents.seatGen[e] === ents.gen[host] && (ents.flags[host]! & F_ALIVE) !== 0 ? host + 1 : 0;
     this.seatGen = this.seat ? ents.seatGen[e]! : 0;
@@ -53,11 +70,16 @@ export class Past {
     const v = ents.vrow[host]!;
     this.hostQx = ents.vehicleQx[v]!; this.hostQy = ents.vehicleQy[v]!; this.hostQz = ents.vehicleQz[v]!; this.hostQw = ents.vehicleQw[v]!;
     this.hostSteering = ents.steering[v]!;
+    const skate = ents.skate.get(v);
+    if (skate) this.skateFrom(ents, host, v, skate);
   }
 
   blendSeat(other: Past, k: number): void {
     if (!this.sameSeat(other)) {
-      if (k >= 0.5) for (const field of SEAT_FIELDS) this[field] = other[field];
+      if (k >= .5) {
+        for (const field of SEAT_FIELDS) this[field] = other[field];
+        for (const field of SKATE_FIELDS) this[field] = other[field];
+      }
       return;
     }
     if (!this.seat) return;
@@ -73,6 +95,20 @@ export class Past {
     if (norm > 1e-6) { this.hostQx /= norm; this.hostQy /= norm; this.hostQz /= norm; this.hostQw /= norm; }
     else { this.hostQx = this.hostQy = this.hostQz = 0; this.hostQw = 1; }
     this.hostSteering += (other.hostSteering - this.hostSteering) * k;
+    if (this.skateMove >= 0 || other.skateMove >= 0) {
+      const same = this.skateMove === other.skateMove && this.skateTrick === other.skateTrick && this.skateSwitch === other.skateSwitch &&
+        (!skateTransfer(this.skateMove) || this.boardFrom === other.boardFrom);
+      if (!same) {
+        if (k >= .5) for (const field of SKATE_FIELDS) this[field] = other[field];
+      } else {
+        this.skatePhase += wrapAngle(other.skatePhase-this.skatePhase)*k;
+        this.skateTime = skateClock(this.skateMotion, other.skateMotion, k);
+        this.skateMotion = other.skateMotion;
+        for (const field of ["skateSpeed", "skateCrouch", "skateBalance", "hostPitch", "hostRoll", "hostGroundPitch", "hostGroundRoll", "hostRide"] as const) {
+          this[field] += (other[field] - this[field])*k;
+        }
+      }
+    }
     if (k >= 0.5) { this.hostAnim = other.hostAnim; this.hostCue = other.hostCue; }
   }
 
@@ -146,6 +182,7 @@ export class History {
   private readonly strideState = new AnimState();
   private readonly vehicles = new Map<number, Float32Array>();
   private readonly seats = new Map<number, Float64Array>();
+  private readonly skaters = new Map<number, Float64Array>();
   /** Tokens exist only for queried/teleported tracked bodies; untrack retires them with the history row. */
   private readonly motionEpochs = new Map<number, number>();
   private motionVersion = 0;
@@ -189,7 +226,8 @@ export class History {
 
   get bytes(): number {
     return this.capacity * HISTORY_TICKS * ROW_BYTES + this.rowOf.byteLength + this.travelled.byteLength + this.travelGen.byteLength + this.travel.byteLength
-      + this.emotes.size * HISTORY_TICKS * 4 + this.panels.size * HISTORY_TICKS * 8 + this.strides.size * HISTORY_TICKS + this.vehicles.size * HISTORY_TICKS * VEHICLE_FIELDS.length * 4 + this.seats.size * HISTORY_TICKS * SEAT_FIELDS.length * 8;
+      + this.emotes.size * HISTORY_TICKS * 4 + this.panels.size * HISTORY_TICKS * 8 + this.strides.size * HISTORY_TICKS + this.vehicles.size * HISTORY_TICKS * VEHICLE_FIELDS.length * 4 + this.seats.size * HISTORY_TICKS * SEAT_FIELDS.length * 8
+      + this.skaters.size * HISTORY_TICKS * SKATE_FIELDS.length * 8;
   }
 
   /** The entity in row `r`, for `r` below `rows`: an awake creature or a player's body. */
@@ -249,7 +287,7 @@ export class History {
     this.strides.delete(e);
     this.vehicles.delete(e);
     this.panels.delete(e);
-    this.seats.delete(e);
+    this.seats.delete(e); this.skaters.delete(e);
     this.motionEpochs.delete(e);
     this.travelled[r] = 0;
     this.rowOf[e] = -1;
@@ -351,7 +389,7 @@ export class History {
     for (const [e, ring] of this.seats) {
       let occupied = false;
       for (let t = 0; t < HISTORY_TICKS; t++) if (ring[t * SEAT_FIELDS.length] !== 0) { occupied = true; break; }
-      if (!occupied) this.seats.delete(e);
+      if (!occupied) { this.seats.delete(e); this.skaters.delete(e); }
     }
   }
 
@@ -381,7 +419,7 @@ export class History {
     if (this.rowOf[e]! < 0) this.track(e);
     const r = this.rowOf[e]!;
     this.gen.fill(0, r * HISTORY_TICKS, (r + 1) * HISTORY_TICKS);
-    this.seats.delete(e);
+    this.seats.delete(e); this.skaters.delete(e);
     this.motionEpochs.set(e, ++this.motionVersion);
     this.travelled[r] = 0;
     this.travelDirty = true;
@@ -454,6 +492,9 @@ export class History {
     const panels = this.panels.get(e);
     out.doors = panels?.[(tick & MASK) * 2] ?? 0;
     out.missingPanels = panels?.[(tick & MASK) * 2 + 1] ?? 0;
+    const skate = this.skaters.get(e);
+    if (skate) for (let field = 0; field < SKATE_FIELDS.length; field++) out[SKATE_FIELDS[field]!] = skate[(tick & MASK) * SKATE_FIELDS.length + field]!;
+    else out.skateMove = -1;
     const seat = this.seats.get(e);
     if (seat) for (let field = 0; field < SEAT_FIELDS.length; field++) out[SEAT_FIELDS[field]!] = seat[(tick & MASK) * SEAT_FIELDS.length + field]!;
     else { out.seat = out.seatGen = out.seatSlot = out.saddle = out.hostEpoch = 0; }
@@ -481,6 +522,11 @@ export class History {
     let seat = this.seats.get(e);
     if (seat || ents.seatSlot[e] !== 0) {
       current.seatFrom(ents, e);
+      let skate = this.skaters.get(e);
+      if (skate || current.skateMove >= 0) {
+        if (!skate) { skate = new Float64Array(HISTORY_TICKS * SKATE_FIELDS.length).fill(-1); this.skaters.set(e, skate); }
+        for (let field = 0; field < SKATE_FIELDS.length; field++) skate[(i & MASK) * SKATE_FIELDS.length + field] = current[SKATE_FIELDS[field]!]!;
+      }
       if (current.seat) current.hostEpoch = this.motionEpoch(current.seat - 1);
       if (!seat) { seat = new Float64Array(HISTORY_TICKS * SEAT_FIELDS.length); this.seats.set(e, seat); }
       for (let field = 0; field < SEAT_FIELDS.length; field++) seat[(i & MASK) * SEAT_FIELDS.length + field] = current[SEAT_FIELDS[field]!]!;

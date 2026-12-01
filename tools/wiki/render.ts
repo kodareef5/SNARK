@@ -441,7 +441,8 @@ ${join(groups, ([group, list]) => `<section id="${sectionId(group)}"><h2>${esc(g
     const by = groupBy([...site.credits], ([, c]) => c);
     const models = join([...by].sort(([a], [b]) => a.localeCompare(b)), ([c, list]) => `<li>${esc(c.replace(/\.$/, ""))} · ${list.map(([id]) => ref({ id })).join(", ")}</li>`);
     const sources = join(site.atlases, (a) => `<dt>${esc(a.label)}</dt><dd>${a.sources.map(esc).join(" · ")}</dd>`);
-    return `${banner("credits/", "Credits")}<section><h2>Models and motion</h2><ul class="list">${models}</ul></section>
+    return `${banner("credits/", "Credits")}<section><h2>Models and motion</h2><ul class="list">${models}</ul>
+<p>Skateboard rider motion comes from CMU Graphics Lab subject 134. The data used in this project was obtained from <a href="https://mocap.cs.cmu.edu/">mocap.cs.cmu.edu</a>. The database was created with funding from NSF EIA-0196217.</p></section>
 <section><h2>Maps</h2><dl class="related">${sources}</dl></section>
 ${site.assets.font ? '<section><h2>Type</h2><p>Barlow Semi Condensed, under the <a href="/assets/hud-font-license.txt">SIL Open Font License</a>.</p></section>' : ""}`;
   };

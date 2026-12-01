@@ -2,6 +2,9 @@
 import { expect, test } from "bun:test";
 import { allClips } from "../../shared/pack/clips.ts";
 import { authoredClips } from "../../shared/anim/authored.ts";
+import { Pose } from "../../shared/anim/clip.ts";
+import { HUMAN_BONES } from "../../shared/anim/human.ts";
+import { HumanAnim } from "../../shared/anim/pose.ts";
 import { EMOTE_GROUP } from "../../shared/anim/emotes.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
 import { Assets } from "../../client/core/assets/assets.ts";
@@ -177,16 +180,18 @@ artTest("what a page waits for before its first frame holds nothing of a vehicle
   expect(found).toEqual([]);
 });
 
-artTest("the boot file holds the survivor's clips, and the clip file each creature skeleton's as the whole pack had them", () => {
+artTest("the boot pack holds survivor locomotion and each creature streams its clips", () => {
   const whole = corePackBytes();
   const pack = parsePack(whole);
   const { files, manifest } = splitPack(whole, "core");
   const boot = parsePack(files[0]!.bytes);
   expect([...new Set(boot.header.clips.map((c) => c.id.slice(0, c.id.indexOf("/"))))]).toEqual(["human"]);
-  expect(manifest.clips!.filter((e) => e.rig !== EMOTE_GROUP).map((e) => [e.rig, e.file, e.clips.map((c) => c.id).sort()])).toEqual(
+  expect(manifest.clips!.filter((e) => !e.rig.startsWith("human/")).map((e) => [e.rig, e.file, e.clips.map((c) => c.id).sort()])).toEqual(
     CREATURE_ASSETS.filter(({ spec }) => spec.clips.length > 0).sort((a, b) => a.id.localeCompare(b.id))
       .map(({ id, spec }) => [id, 2, spec.clips.map((c) => `${id}/${c.name}`).sort()]),
   );
+  const skates = manifest.clips!.find(group => group.rig === "human/skate");
+  expect(skates?.clips.map(c => c.id).sort()).toEqual(["human/skate/carve_left", "human/skate/carve_right", "human/skate/coast"]);
   for (const e of manifest.clips!) expect(partHash(files[2]!.bytes.subarray(e.at, e.at + e.part.bytes))).toBe(e.part.hash);
   // Every clip comes back as it was, and so does the hash of them all, which the manifest gives the client to send.
   const all = allClips(manifest, boot, (f) => files[f]!.bytes, () => new Uint8Array(0));
@@ -237,6 +242,22 @@ test("the survivors' emotes come after the first frame: none in the boot file, o
   // The server's clips, and their hash, are as before.
   const all = allClips(manifest, boot, (f) => files[f]!.bytes, () => new Uint8Array(0));
   expect([all.clips.length, all.hash]).toEqual([pack.clips.clips.length, pack.clips.hash]);
+});
+
+test("a skateboard streams its small pose bank on demand", () => {
+  const pose = new Pose(HUMAN_BONES);
+  const clips = ["coast", "carve_left", "carve_right"].map(id => ({
+    id: "human/skate/" + id, frames: 1, bones: HUMAN_BONES, loop: false, rot: pose.rot, root: pose.root,
+  }));
+  const whole = buildPack([], defaultPalette(), clips);
+  const { files, manifest } = splitPack(whole, "skate");
+  const boot = parsePack(files[0]!.bytes);
+  expect(boot.header.clips).toHaveLength(0);
+  expect(manifest.clips?.find(g => g.rig === "human/skate")?.clips.map(c => c.id).sort()).toEqual(clips.map(c => c.id).sort());
+  const anim = new HumanAnim(boot.clips);
+  expect(anim.skateCoast).toBeNull();
+  anim.addSkate(allClips(manifest, boot, f => files[f]!.bytes, () => new Uint8Array(0)));
+  expect([anim.skateCoast, anim.skateCarveLeft, anim.skateCarveRight].map(c => c?.id)).toEqual(clips.map(c => c.id));
 });
 
 test("the stress meshes: rocks of four times fewer triangles a level, each level its own colour, and a plate past 16 bits", () => {
