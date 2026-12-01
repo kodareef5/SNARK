@@ -95,6 +95,7 @@ export interface DrivetrainInput {
   /** Brake, handbrake or airborne: engine can rev, but its torque does not drive the chassis. */
   disengaged: boolean;
   neutral: boolean;
+  kickDown?: boolean;
 }
 export interface DrivetrainForce {
   drive: number;
@@ -131,8 +132,9 @@ export function stepDrivetrain(state: VehicleDrivetrainState, input: DrivetrainI
   if (state.gear > 0 && state.shiftTime === 0 && !opposing && !input.neutral) {
     const rpm = wheelRpm * spec.forwardRatios[state.gear - 1]! * spec.finalDrive;
     const up = spec.idleRpm + (spec.upshiftRpm - spec.idleRpm) * (0.62 + pedal * 0.38);
+    const kickDown = input.kickDown && input.running && !input.disengaged && throttle > .85;
     if (state.gear < spec.forwardRatios.length && rpm > up) { state.gear++; state.shiftTime = spec.shiftCooldown; }
-    else if (state.gear > 1 && rpm < spec.downshiftRpm && wheelRpm * spec.forwardRatios[state.gear - 2]! * spec.finalDrive < up * 0.9) { state.gear--; state.shiftTime = spec.shiftCooldown; }
+    else if (state.gear > 1 && (rpm < spec.downshiftRpm || kickDown) && wheelRpm * spec.forwardRatios[state.gear - 2]! * spec.finalDrive < up * 0.9) { state.gear--; state.shiftTime = spec.shiftCooldown; }
   }
   const ratio = (state.gear < 0 ? spec.reverseRatio : state.gear > 0 ? spec.forwardRatios[state.gear - 1]! : 0) * spec.finalDrive;
   const shifting = drivetrainShifting(state.shiftTime, spec);

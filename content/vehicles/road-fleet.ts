@@ -33,7 +33,7 @@ interface RoadModel {
 }
 
 const sports: VehicleSpec = {
-  ...COMPACT, clearance: .115, mass: 1450, brake: 19, maxForward: 61, maxReverse: 9,
+  ...COMPACT, tyre: { ...COMPACT.tyre, rearTraction: .72 }, clearance: .115, mass: 1450, brake: 19, maxForward: 61, maxReverse: 9,
   maxSteer: .52, steerRate: 3.2, steerSpeed: 29, frontGrip: 1.72, rearGrip: 1.9,
   corneringStiffness: 11, suspensionFrequency: 14, suspensionDamping: .93, suspensionTravel: .13,
   yawDamping: 1.05, handbrakeGrip: .19, dragScale: .13, downforce: 1.7, frontDriveShare: .32,

@@ -1,3 +1,4 @@
+import { steerLock } from "../../shared/sim/vehicle-tyre.ts";
 // What a car of each of Cast's kinds does on each ground surface, played in a lab host with only a driver's keys
 // (host.urban.drive), at the shipped grips and at grips a server's settings moved. The table it writes is what
 // server/cast/pace.ts is checked against.
@@ -114,7 +115,7 @@ export class Rig {
   /** Speed to the side of the heading, at the body's middle. */
   get side(): number { return this.b.vx * Math.cos(this.yaw) - this.b.vz * Math.sin(this.yaw); }
   /** The wheels' most turn at the present speed, as the chassis limits it. */
-  get steerLimit(): number { return this.spec.maxSteer / (1 + (Math.abs(this.along) / (this.spec.steerSpeed ?? 18)) ** 2); }
+  get steerLimit(): number { return steerLock(this.spec, this.along, this.surface.grip); }
 
   /** moveX that steers the wheels to `angle` radians (positive turns the heading's angle up). */
   steerKey(angle: number): number { return -clamp(angle / this.steerLimit, -1, 1) * 127; }
@@ -203,7 +204,7 @@ function ramp(kind: string, surface: Surface, r: number, grips: Grips, from: num
       const tried = hold(next, 75, 45);
       if (tried.ok) { target = next; last = tried; continue; }
       // Wheels at their most and wide is the steering's limit only where that limit is short of the circle's turn.
-      const need = Math.atan(wb / r), most = rig.spec.maxSteer / (1 + (next / (rig.spec.steerSpeed ?? 18)) ** 2);
+      const need = Math.atan(wb / r), most = steerLock(rig.spec, next, rig.surface.grip);
       why = tried.wide ? (tried.saturated && most < need * 1.05 ? "steer" : "grip") : "power";
       break;
     }

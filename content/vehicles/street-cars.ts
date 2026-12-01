@@ -181,6 +181,7 @@ export function streetCar(name: StreetCar) {
     seats: withRooms(id, seats),
     spec: {
       ...COMPACT,
+      tyre: name === "monster_truck" ? undefined : { ...COMPACT.tyre, rearTraction: name === "muscle_car" ? .74 : .85 },
       ...fit.tuning,
       halfWidth: w,
       height,

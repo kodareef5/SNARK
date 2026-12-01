@@ -1,12 +1,13 @@
 // Four fixed substeps, unilateral wheel springs, and one freely rotating rigid chassis.
 import { TICK_DT } from "../coords.ts";
 import { quatRotate } from "../math/quat.ts";
-import { approach, clamp, detAtan2, detCos, detSin, len3, square, wrapAngle } from "../math/scalar.ts";
+import { approach, clamp, detAtan2, detCos, detSin, len3, wrapAngle } from "../math/scalar.ts";
 import { resolveVehicleContacts, separateVehicleOverlap, type VehicleContactQueries } from "./vehicle-contact.ts";
 import { DEFAULT_DRIVETRAIN, stepDrivetrain } from "./vehicle-drivetrain.ts";
 import { vehicleRotation } from "./vehicle-frame.ts";
 import { vehicleWouldRun } from "./vehicle-presentation.ts";
 import { applyVehicleImpulse, integrateVehiclePose, vehicleMassProperties, vehiclePointInverseMass, vehiclePointVelocity } from "./vehicle-rigid.ts";
+import { pedalGrip, steerLock } from "./vehicle-tyre.ts";
 import { holdParkedTyres } from "./vehicle-tyre-static.ts";
 import { applyCarWater, dragCarInWater } from "./vehicle-water.ts";
 import { applyThrusters, beginThrusterTick, endThrusterTick, thrustActive } from "./vehicle-thrusters.ts";
@@ -106,11 +107,12 @@ export function vehicleSubstep(t: VehicleTick, substep: number): void {
   const water = applyCarWater(s, p, w, dt);
   result.water ||= water.immersion > .001; result.immersion = Math.max(result.immersion ?? 0, water.immersion);
   const forward = s.vx * ahead[0]! + s.vy * ahead[1]! + s.vz * ahead[2]!;
-  const limit = p.maxSteer / (1 + square(Math.abs(forward) / (p.steerSpeed ?? 18)));
-  s.steering = approach(s.steering, steer * limit, p.steerRate * (steer === 0 ? 1.35 : 1) * dt);
   wheelSupports(s, p, w, mass, wheels);
+  const limit = steerLock(p, forward, wheels[0]?.surface.grip, input.handbrake);
+  const slew = p.tyre && !input.handbrake ? Math.min(p.steerRate, limit / p.tyre.steerTime) : p.steerRate;
+  s.steering = approach(s.steering, steer * limit, slew * (steer === 0 ? 1.35 : 1) * dt);
   s.grounded = wheels.some(wheel => wheel.load > mass * gravity * .01);
-  const mechanical = stepDrivetrain(s, { throttle, forward, wheelRadius: p.wheelRadius, running: s.engineOn,
+  const mechanical = stepDrivetrain(s, { throttle, forward, wheelRadius: p.wheelRadius, running: s.engineOn, kickDown: !!p.tyre,
     disengaged: brake > 0 || input.handbrake || !s.grounded || water.immersion > .75, neutral: input.neutral === true }, drivetrain, dt);
   const spent = Math.min(s.fuel, s.engineOn ? Math.abs(throttle) * p.fuelPerSecond * dt : 0); s.fuel -= spent;
   if (!(thrusters && thrustActive(s.thrust ?? 0)) && wheels.length === 0 && prior.grounded && (water.immersion === 0 || s.flooding >= .999) && len3(s.vx, s.vy, s.vz) < .001 && len3(s.pitchRate, s.yawRate, s.rollRate) < .001) {
@@ -146,10 +148,10 @@ export function vehicleSubstep(t: VehicleTick, substep: number): void {
   const pedal = brake * (.25 + .75 * brake);
   const serviceBrake = p.brake * massRatio * Math.max(pedal, mechanical.opposingBrake);
   const tyreState = { ...s };
-  // A parking brake still has finite grip while a parked car is sliding. Speed must not switch that grip off.
-  // At driving speed a piloted handbrake retains the authored rear-wheel drift behaviour.
-  const staticParking = serviceBrake > 0 && len3(s.vx, s.vy, s.vz) < 8 || input.handbrake && (input.pilot === false || Math.abs(forward) < 4) ||
-    Math.abs(mechanical.drive) < .01 && len3(s.vx, s.vy, s.vz) < .01;
+  const speed = len3(s.vx, s.vy, s.vz);
+  const rollingHold = p.tyre ? speed < 1.5 : Math.abs(forward) < 4;
+  const staticParking = serviceBrake > 0 && speed < (p.tyre?.brakeHold ?? 8) || input.handbrake && (input.pilot === false || rollingHold) ||
+    Math.abs(mechanical.drive) < .01 && speed < .01;
   if (!staticParking) for (const wheel of wheels) {
     if (wheel.load <= 0) continue;
     const steering = wheel.front ? s.steering : 0;
@@ -182,10 +184,16 @@ export function vehicleSubstep(t: VehicleTick, substep: number): void {
     }
     const slowing = Math.min(Math.abs(along) * stoppingMass / dt, (braking * mass + resistance) * share);
     const longBudget = input.handbrake && Math.abs(along) < .5 ? Math.max(grip, wheel.load * 1.3 * clamp(wheel.surface.grip / 7, 0, 1)) : grip * (braking > 0 ? 1.6 : 1);
-    const longitudinal = clamp(drive - Math.sign(along) * slowing, -longBudget, longBudget);
+    const lateralDemand = -side * (p.corneringStiffness ?? 7) * mass * share;
+    let cap = longBudget;
+    if (p.tyre && !(input.handbrake && !wheel.front)) {
+      const reserve = braking > 0 ? (wheel.front ? p.tyre.frontAntiLock : p.tyre.rearAntiLock) : (wheel.front ? p.tyre.frontTraction : p.tyre.rearTraction);
+      cap *= pedalGrip(lateralDemand / Math.max(grip, 1), reserve);
+    }
+    const longitudinal = clamp(drive - Math.sign(along) * slowing, -cap, cap);
     const use = Math.min(.98, Math.abs(longitudinal) / Math.max(longBudget, 1));
     const lateralBudget = grip * Math.sqrt(1 - use * use) * (!wheel.front && input.handbrake ? p.handbrakeGrip ?? .18 : 1);
-    const sideForce = clamp(-side * (p.corneringStiffness ?? 7) * mass * share, -lateralBudget, lateralBudget);
+    const sideForce = clamp(lateralDemand, -lateralBudget, lateralBudget);
     applyVehicleImpulse(s, p, wheel.x, wheel.y, wheel.z, (fx * longitudinal + sx * sideForce) * dt, (fy * longitudinal + sy * sideForce) * dt, (fz * longitudinal + sz * sideForce) * dt);
   }
   const supportedRest = staticParking && holdParkedTyres(s, p, wheels, serviceBrake > 0, input.handbrake, dt);

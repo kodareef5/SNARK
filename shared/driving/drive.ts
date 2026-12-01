@@ -344,7 +344,7 @@ export function keys(car: CarState, r: Route, next: number, blocked: boolean, cr
   // till they do, or it would circle its quarry for good.
   if ((style.intent === "chase" || style.intent === "getaway") && Math.abs(err) > ORBIT_ERR) {
     const need = Math.hypot(tx - car.x, tz - car.z) / (2 * Math.sin(Math.min(Math.abs(err), Math.PI / 2)));
-    want = Math.min(want, Math.max(ORBIT_PACE, steerPace(spec, need)));
+    want = Math.min(want, Math.max(ORBIT_PACE, steerPace(spec, need, here.grip)));
   }
   let planned = Infinity;
   if (r.pace) {

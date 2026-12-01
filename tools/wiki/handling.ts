@@ -1,3 +1,4 @@
+import { steerLock } from "../../shared/sim/vehicle-tyre.ts";
 // How each vehicle drives, measured when the wiki is built by running its own step with one survivor aboard: a road
 // vehicle on a flat plane of plain ground (the off-road surface, not the asphalt a city's streets are to a wheel), a
 // vessel on open water, a helicopter over flat ground. Only what drives it (its gears, driven wheels and engine power,
@@ -283,7 +284,7 @@ function circleSpeed(p: VehicleSpec, car: () => CarState, top: number): number {
       const tx = cx + radius * Math.cos(ahead) - s.x, tz = cz + radius * Math.sin(ahead) - s.z;
       const alpha = wrap(Math.atan2(tx, tz) - s.yaw);
       const wanted = Math.atan(p.wheelbase * 2 * Math.sin(alpha) / Math.sqrt(tx * tx + tz * tz));
-      const limit = p.maxSteer / (1 + (Math.abs(v) / (p.steerSpeed ?? 18)) ** 2);
+      const limit = steerLock(p, v, OFFROAD.grip);
       const x = s.x, z = s.z;
       stepVehicle(s, { throttle: speed(v), steer: clamp(wanted / limit, -1, 1), brake: 0, handbrake: false }, p, ground);
       const now = Math.atan2(s.z - cz, s.x - cx);

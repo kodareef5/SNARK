@@ -1,3 +1,4 @@
+import { steerLock } from "../sim/vehicle-tyre.ts";
 // Parking: a driver near its spot takes the car in itself, forwards or backing, at a creep, and stops on it facing as
 // the spot says. Far from it, it drives there as to any goal.
 //
@@ -118,7 +119,8 @@ class Park {
 const parks = new WeakMap<Driver, Park>();
 
 /** The car's geometry as a plan reads it: half sizes, metres from rear axle to middle, the wheelbase with the creep's understeer, the curvature planned at. */
-const car0 = { hw: 0, hl: 0, back: 0, wb: 0, k: 0, track: 0, steer: 0, steerSpeed: 18 };
+let parkedSpec: VehicleSpec;
+const car0 = { hw: 0, hl: 0, back: 0, wb: 0, k: 0, track: 0 };
 
 function geometry(spec: VehicleSpec): void {
   const wb = spec.wheelbase, a = spec.axles?.[0]?.z ?? wb / 2, b = -(spec.axles?.[1]?.z ?? -wb / 2);
@@ -129,8 +131,7 @@ function geometry(spec: VehicleSpec): void {
   car0.hl = spec.halfLength;
   car0.back = b;
   car0.wb = a + b + under;
-  car0.steer = spec.maxSteer;
-  car0.steerSpeed = spec.steerSpeed ?? 18;
+  parkedSpec = spec;
   car0.k = (LOCK * spec.maxSteer) / (car0.wb + 0.1);
   car0.track = spec.track;
 }
@@ -288,7 +289,7 @@ export function parkTurn(d: Driver, w: DrivingWorld, tick: number, car: CarState
 
 /** moveX for a curvature at a speed: the wheels' turn the creep's model asks, as a share of what they turn at that speed. */
 function steerFor(k: number, v: number): number {
-  const most = car0.steer / (1 + (v / car0.steerSpeed) ** 2), s = Math.max(-1, Math.min(1, (k * car0.wb) / most));
+  const most = steerLock(parkedSpec, v), s = Math.max(-1, Math.min(1, (k * car0.wb) / most));
   return Math.round(-s * 127);
 }
 
