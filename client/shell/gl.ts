@@ -5,7 +5,7 @@ import { captureWidth, type StreetImage } from "../core/render/street-finish.ts"
 import {
   moved, ATLAS_ROWS, ATLAS_WIDTH, BEND_BUFFERS, BEND_BYTES, BONES_PER_ROW, DETAIL_FLOATS, DRAW_BENT, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_FIRE,
   DRAW_SCREENS, FACE_FLOATS, FACE_HIGH, FACE_LEVELS, FACE_WIDE, DRAW_RANGED, DRAW_TEXTURED, DRAW_TWO_SIDED, DRAW_WATER, FRAME, FRAME_FLOATS, FramePacket, MAX_CASCADES, MAX_CASTERS, MAX_DRAWS, SOURCE_MAP,
-  SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, STEP_NEAR_SEE, STREET_SIDE, STREET_TILE_BYTES, STREET_TILE_SIDE, TILE_CASTS, TRANSIENT_BUFFER, boneRows,
+  SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, STEP_NEAR, STEP_NEAR_SEE, STREET_SIDE, STREET_TILE_BYTES, STREET_TILE_SIDE, TILE_CASTS, TRANSIENT_BUFFER, boneRows,
   quadIndices, stepOf, type TextureUpload,
   FAR_LOOK_AT,
   FAR_LOOK_NEAR,
@@ -180,7 +180,8 @@ export class GlRenderer {
    * loop after its own work, so the time it adds says how many pixels were shaded, hidden ones included. nodiscard:
    * no program but the cut-out ones can discard, to measure what a discard that is never taken costs (cut-outs, fades
    * and Tek openings are drawn whole). nofarflat: buildings in the far depth range drawn with the flat program, as before
-   * they had their own.
+   * they had their own; nocityfar: the far city's with flatFar's. farfirst: the far range's steps drawn before the near
+   * range's, the same picture; farhalf: and into a quarter of the target (the picture is wrong), for what half a side saves.
    * def-NAME, undef-NAME: every program is compiled with NAME defined, or not (the PROBE_ switches in the shader
    * texts leave one part of a pixel's work out). only-NAME: those apply to the programs whose name starts with NAME.
    */
@@ -205,6 +206,11 @@ export class GlRenderer {
     mirage: null as WebGLTexture | null,
     mirageFb: null as WebGLFramebuffer | null,
   };
+  /**
+   * The far range's own target where a frame draws it at half a side (scene.ts farHalf), `w` by `h`: multisampled with
+   * the scene's attachments, so its draws take the states warmed for the scene's, and its resolved copy's texture.
+   */
+  private farPart = { size: "", w: 0, h: 0, fb: null as WebGLFramebuffer | null, texFb: null as WebGLFramebuffer | null, tex: null as WebGLTexture | null, bufs: [] as WebGLRenderbuffer[] };
   /** In this frame: whether it is drawn into the light target, its hot air has been drawn, and the viewer's own body has. */
   private lightFrame = false;
   private miraged = false;
@@ -230,6 +236,8 @@ export class GlRenderer {
   private readonly farFlat = !GlRenderer.probes.has("nofarflat");
   /** Whether the far city's draws there take theirs (programs.ts cityFar); `?probe=nocityfar` draws them with flatFar's. */
   private readonly cityFar = !GlRenderer.probes.has("nocityfar");
+  /** A bench's farfirst and farhalf: the far range's steps first, and into a quarter of the target (drawFarFirst). */
+  private readonly farFirst = GlRenderer.probes.has("farfirst") || GlRenderer.probes.has("farhalf");
   private boneRows = 0;
   /**
    * Each tier's programs by number, as client/core/render/programs.ts numbers them, all begun when a frame of that tier
@@ -430,6 +438,7 @@ export class GlRenderer {
     this.light = (GlRenderer.probes.has("fmt11") ? LIGHT_FORMATS.slice(1) : LIGHT_FORMATS).find((f) => most(f) > 0) ?? 0;
     this.samples = GlRenderer.probes.has("samples1") ? 0 : this.light && Math.min(LIGHT_SAMPLES, most(this.light));
     this.post = { size: "", w: 0, h: 0, drawn: [0, 0], extent: this.post.extent, fbs: [], tex: [], bufs: [], mirage: null, mirageFb: null };
+    this.farPart = { size: "", w: 0, h: 0, fb: null, texFb: null, tex: null, bufs: [] };
     this.shadow = { texture: null, targets: [], size: 0 };
     this.open = { texture: null, size: 0 };
     this.screen = { texture: null, w: 0, h: 0 };
@@ -1693,8 +1702,15 @@ export class GlRenderer {
     if (this.post.size !== (finish ? `${tw} ${th} ${samples}` : "") && (finish || !p.alternate)) this.targets(finish ? tw : 0, th, samples);
     this.shadows(p, finish ? this.post.fbs[0]! : null);
     // Into the light target, the scene goes in the corner its share fills, which the finish takes up to the canvas.
-    gl.viewport(0, 0, ...(this.post.drawn = sceneSize(gl.drawingBufferWidth, gl.drawingBufferHeight, finish ? p.share : 1)));
+    this.post.drawn = sceneSize(gl.drawingBufferWidth, gl.drawingBufferHeight, finish ? p.share : 1);
     const sky = finish ? p.sky : p.skyShown;
+    // High over the ground the far range goes first, at half a side into its own target (scene.ts farHalf).
+    const half = finish && p.farHalf && samples > 0 && p.window[2]! <= 0 && !this.transparentStage;
+    if (half) {
+      this.drawFarHalf(p, sky, tw, th, samples);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.post.fbs[0]!);
+    }
+    gl.viewport(0, 0, ...this.post.drawn);
     gl.clearColor(sky[0]!, sky[1]!, sky[2]!, this.transparentStage ? 0 : 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     // A sight's window: nothing outside it is shaded (packet.ts window, D1077).
@@ -1703,53 +1719,19 @@ export class GlRenderer {
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(Math.floor(win[0]! * dw), Math.floor(win[1]! * dh), Math.ceil((win[2]! - win[0]!) * dw), Math.ceil((win[3]! - win[1]!) * dh));
     }
-    let step = -1;
-    for (let d = 0; d < p.drawCount; d++) {
-      const s = stepOf(p, d);
-      while (step < s) this.step(p, ++step);
-      if (this.groundLeft && d >= p.groundAt[step]!) this.step(p, step, true);
-      const flags = p.drawFlags[d]!;
-      if ((flags & DRAW_DETAILS) !== 0) {
-        this.details(p, d);
-        continue;
+    if (half) this.drawNear(p, true);
+    else if (this.farFirst && p.split > 0 && win[2]! <= 0) this.drawFarFirst(p);
+    else {
+      let step = -1;
+      for (let d = 0; d < p.drawCount; d++) {
+        const s = stepOf(p, d);
+        while (step < s) this.step(p, ++step);
+        if (this.groundLeft && d >= p.groundAt[step]!) this.step(p, step, true);
+        d = this.drawOne(p, d, s, p.drawCount);
       }
-      if ((flags & DRAW_SCREENS) !== 0) {
-        this.drawFaces(p, d);
-        continue;
-      }
-      const textured = (flags & DRAW_TEXTURED) !== 0;
-      const lod = this.levels.get(p.drawSlot[d]!);
-      const buffer = this.instances(p.drawBuffer[d]!);
-      if (!lod || !buffer || (textured && !lod.surface)) continue;
-      // A see-through draw blends, shows both faces and leaves depth alone. Others may come after it, so every draw says.
-      const blend = (flags & DRAW_BLEND) !== 0;
-      const m = p.drawMaterial[d]!;
-      const layer = p.drawLayer[d]!;
-      c.d = d;
-      c.flags = flags;
-      c.mesh = p.drawMesh[d]!;
-      c.m = m;
-      c.material = this.materials[m];
-      c.skinned = lod.skin;
-      // In the far depth range a building's pixel is past what lights only near the eye (programs.ts flatFar).
-      const chosen = drawProgram(p, d, c.material);
-      const far = chosen === PROGRAM.flat && s === STEP_FAR && p.split > 0 && this.farFlat && p.frame[FAR_LOOK_AT + 2] !== FAR_LOOK_NEAR;
-      const prog = this.use(!far ? chosen : this.cityFar && p.drawBuffer[d] === CITY_BUFFER ? PROGRAM.cityFar : PROGRAM.flatFar, p);
-      const fire = (flags & DRAW_FIRE) !== 0;
-      this.set(blend, (textured || !blend || fire) && (flags & DRAW_TWO_SIDED) === 0, (flags & DRAW_CUTOUT) !== 0, false, fire);
-      this.give(prog, prog.draw);
-      // A material's maps, and with a layer its layer; the sea's waves are a material's.
-      if (textured) this.maps(c.material, layer > 0 ? TEXTURE_ROLES.length : MAP_ROLES.length);
-      else if ((flags & DRAW_WATER) !== 0) this.maps(c.material, MAP_ROLES.length);
-      const bends = (flags & DRAW_BENT) !== 0 ? this.buffers.get(p.drawBuffer[d]! + BEND_BUFFERS) : undefined;
-      this.bind(prog, lod, buffer, p.drawMesh[d]!, p.drawFirst[d]!, p.drawOffset, d, bends);
-      if (textured || (flags & DRAW_RANGED) !== 0) {
-        d = this.ranges(lod, p.drawFirstIndex, p.drawIndexCount, p.drawInstances[d]!, p.drawJoined, null, 0, d, p.drawCount);
-      } else gl.drawElementsInstanced(gl.TRIANGLES, lod.indexCount, lod.type, 0, p.drawInstances[d]!);
-      this.drawCalls++;
+      // The terrain and the dome are drawn when there is no draw after them.
+      while (step < STEP_FAR_SEE) this.step(p, ++step);
     }
-    // The terrain and the dome are drawn when there is no draw after them.
-    while (step < STEP_FAR_SEE) this.step(p, ++step);
     this.mirage(p);
     gl.disable(gl.SCISSOR_TEST);
     if (finish) this.toCanvas(p);
@@ -1769,6 +1751,162 @@ export class GlRenderer {
     }
     this.mark(-1);
     this.detailAtlas?.afterDraw(performance.now());
+  }
+
+  /** Draws draw `d` of step `s`, and those joined to it before `end`: returns the last drawn. */
+  private drawOne(p: FramePacket, d: number, s: number, end: number): number {
+    const gl = this.gl, c = this.drawn;
+    const flags = p.drawFlags[d]!;
+    if ((flags & DRAW_DETAILS) !== 0) {
+      this.details(p, d);
+      return d;
+    }
+    if ((flags & DRAW_SCREENS) !== 0) {
+      this.drawFaces(p, d);
+      return d;
+    }
+    const textured = (flags & DRAW_TEXTURED) !== 0;
+    const lod = this.levels.get(p.drawSlot[d]!);
+    const buffer = this.instances(p.drawBuffer[d]!);
+    if (!lod || !buffer || (textured && !lod.surface)) return d;
+    // A see-through draw blends, shows both faces and leaves depth alone. Others may come after it, so every draw says.
+    const blend = (flags & DRAW_BLEND) !== 0;
+    const m = p.drawMaterial[d]!;
+    const layer = p.drawLayer[d]!;
+    c.d = d;
+    c.flags = flags;
+    c.mesh = p.drawMesh[d]!;
+    c.m = m;
+    c.material = this.materials[m];
+    c.skinned = lod.skin;
+    // In the far depth range a building's pixel is past what lights only near the eye (programs.ts flatFar).
+    const chosen = drawProgram(p, d, c.material);
+    const far = chosen === PROGRAM.flat && s === STEP_FAR && p.split > 0 && this.farFlat && p.frame[FAR_LOOK_AT + 2] !== FAR_LOOK_NEAR;
+    const prog = this.use(!far ? chosen : this.cityFar && p.drawBuffer[d] === CITY_BUFFER ? PROGRAM.cityFar : PROGRAM.flatFar, p);
+    const fire = (flags & DRAW_FIRE) !== 0;
+    this.set(blend, (textured || !blend || fire) && (flags & DRAW_TWO_SIDED) === 0, (flags & DRAW_CUTOUT) !== 0, false, fire);
+    this.give(prog, prog.draw);
+    // A material's maps, and with a layer its layer; the sea's waves are a material's.
+    if (textured) this.maps(c.material, layer > 0 ? TEXTURE_ROLES.length : MAP_ROLES.length);
+    else if ((flags & DRAW_WATER) !== 0) this.maps(c.material, MAP_ROLES.length);
+    const bends = (flags & DRAW_BENT) !== 0 ? this.buffers.get(p.drawBuffer[d]! + BEND_BUFFERS) : undefined;
+    this.bind(prog, lod, buffer, p.drawMesh[d]!, p.drawFirst[d]!, p.drawOffset, d, bends);
+    if (textured || (flags & DRAW_RANGED) !== 0) {
+      d = this.ranges(lod, p.drawFirstIndex, p.drawIndexCount, p.drawInstances[d]!, p.drawJoined, null, 0, d, end);
+    } else gl.drawElementsInstanced(gl.TRIANGLES, lod.indexCount, lod.type, 0, p.drawInstances[d]!);
+    this.drawCalls++;
+    return d;
+  }
+
+  /**
+   * A bench's probe (farfirst): the far range's steps drawn before the near range's, the same picture by their depth
+   * ranges; with farhalf into a quarter of the target, for what drawing them at half a side would save.
+   */
+  private drawFarFirst(p: FramePacket): void {
+    const gl = this.gl, [w, h] = this.post.drawn, half = GlRenderer.probes.has("farhalf");
+    this.stepsOf(p);
+    if (half) gl.viewport(0, 0, Math.max(1, w >> 1), Math.max(1, h >> 1));
+    this.groundLeft = false;
+    this.run(p, STEP_FAR);
+    this.run(p, STEP_FAR_SEE);
+    if (half) gl.viewport(0, 0, w, h);
+    this.drawNear(p, false);
+  }
+
+  /** Where each step's draws begin in the frame's order, into stepAt; one past the last step, the draws' count. */
+  private stepsOf(p: FramePacket): void {
+    const at = this.stepAt;
+    for (let s = 0, d = 0; s < at.length; s++) {
+      while (d < p.drawCount && stepOf(p, d) < s) d++;
+      at[s] = d;
+    }
+  }
+  private readonly stepAt = new Int32Array(STEP_BODY + 2);
+
+  /** Step `s` begun and its draws drawn, its terrain tiles where groundAt puts them (stepsOf first). */
+  private run(p: FramePacket, s: number): void {
+    const at = this.stepAt;
+    this.step(p, s);
+    for (let d = at[s]!; d < at[s + 1]!; d++) {
+      if (this.groundLeft && d >= p.groundAt[s]!) this.step(p, s, true);
+      d = this.drawOne(p, d, s, at[s + 1]!);
+    }
+  }
+
+  /** The near range's steps after the far range's were drawn: its opaque and its tiles, the far range's picture put under it where `under`, then what is see-through and the body. */
+  private drawNear(p: FramePacket, under: boolean): void {
+    const at = this.stepAt;
+    this.groundLeft = false;
+    this.run(p, STEP_NEAR);
+    if (this.groundLeft) this.step(p, STEP_NEAR, true);
+    this.groundLeft = false;
+    if (under) this.farUnder(p);
+    this.run(p, STEP_NEAR_SEE);
+    if (at[STEP_BODY]! < at[STEP_BODY + 1]!) this.run(p, STEP_BODY);
+  }
+
+  /**
+   * The far range at half a side (scene.ts farHalf): its opaque steps, the dome and what is see-through in it, into its
+   * own target, cleared to `sky`, and resolved into its texture. `tw` by `th` is the scene's target and `samples` its.
+   */
+  private drawFarHalf(p: FramePacket, sky: ArrayLike<number>, tw: number, th: number, samples: number): void {
+    const gl = this.gl, f = this.farPart, [w, h] = this.post.drawn;
+    const aw = Math.ceil(tw / 2), ah = Math.ceil(th / 2), fw = Math.ceil(w / 2), fh = Math.ceil(h / 2);
+    if (f.size !== `${aw} ${ah} ${samples}`) this.farTarget(aw, ah, samples);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f.fb);
+    gl.viewport(0, 0, fw, fh);
+    gl.clearColor(sky[0]!, sky[1]!, sky[2]!, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    this.stepsOf(p);
+    this.groundLeft = false;
+    this.run(p, STEP_FAR);
+    this.run(p, STEP_FAR_SEE);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, f.fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, f.texFb);
+    gl.blitFramebuffer(0, 0, fw, fh, 0, 0, fw, fh, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.DEPTH_ATTACHMENT]);
+  }
+
+  /** The far range's target, `w` by `h`, with `samples`, and its resolved copy (farPart). */
+  private farTarget(w: number, h: number, samples: number): void {
+    const gl = this.gl, f = this.farPart;
+    gl.deleteFramebuffer(f.fb);
+    gl.deleteFramebuffer(f.texFb);
+    gl.deleteTexture(f.tex);
+    for (const b of f.bufs.splice(0)) gl.deleteRenderbuffer(b);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, (f.fb = gl.createFramebuffer()!));
+    const attachments = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.DEPTH_ATTACHMENT], formats = [this.light, gl.RG8, gl.DEPTH_COMPONENT24];
+    for (let k = 0; k < 3; k++) {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, (f.bufs[k] = gl.createRenderbuffer()!));
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, formats[k]!, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachments[k]!, gl.RENDERBUFFER, f.bufs[k]!);
+    }
+    gl.activeTexture(gl.TEXTURE0 + UNIT.details);
+    gl.bindTexture(gl.TEXTURE_2D, (f.tex = gl.createTexture()!));
+    gl.texStorage2D(gl.TEXTURE_2D, 1, this.light, w, h);
+    for (const name of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, name, gl.LINEAR);
+    for (const name of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, name, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, (f.texFb = gl.createFramebuffer()!));
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, f.tex, 0);
+    f.size = `${w} ${h} ${samples}`;
+    f.w = w;
+    f.h = h;
+  }
+
+  /** The far range's picture under the near (programs.ts farUp): onto the samples near opaque left at the far end of the view. */
+  private farUnder(p: FramePacket): void {
+    const gl = this.gl, f = this.farPart, [w, h] = this.post.drawn;
+    const prog = this.use(PROGRAM.farUp, p);
+    this.set(false, false, false);
+    this.vertexArray(null);
+    gl.depthRange(0, 1);
+    gl.depthFunc(gl.LEQUAL);
+    gl.activeTexture(gl.TEXTURE0 + UNIT.details);
+    gl.bindTexture(gl.TEXTURE_2D, f.tex);
+    gl.uniform4f(prog.at[U.extent]!, w / 2 / f.w, h / 2 / f.h, (Math.ceil(w / 2) - 0.5) / f.w, (Math.ceil(h / 2) - 0.5) / f.h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.depthFunc(gl.LESS);
+    this.drawCalls++;
   }
 
   /** Pass `pass` begins, or for -1 the frame's draws end: on the card's clock, and on the page's while the bar reads it. */

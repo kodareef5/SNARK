@@ -899,6 +899,8 @@ export class FramePacket {
    */
   room = 1;
   share = 1;
+  /** Whether the far range is drawn at half a side into a target of its own and put under the near (scene.ts farHalf). */
+  farHalf = false;
   /**
    * A sight's window (Camera.window), as shares of the scene drawn (x0, y0, x1, y1, y up), outside which the shell's
    * scissor shades nothing; all zero for the whole view (D1077).

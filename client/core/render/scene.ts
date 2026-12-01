@@ -249,6 +249,8 @@ export class Scene {
 
   /** The camera's height over the ground under it, set each frame. */
   private lift = 0;
+  /** Whether the last frame drew its far range at half a side (begin): it keeps to that until the eye is well past the line. */
+  private farHalfOn = false;
 
   /**
    * Metres from the eye where what is drawn starts to fade into the sky, along the ground as the view is: at FADE_SHARE
@@ -994,6 +996,11 @@ export class Scene {
     // splits as the lit tiers do (D1077).
     cam.split = p.split = this.assets.tier.split > 0 ? this.assets.tier.split : cam.zoom > EYE_FROM ? WINDOW_SPLIT : 0;
     this.lift = Math.max(0, cam.y - this.world.hf.heightAt(cam.x, cam.z));
+    // High over the ground the far range is most of the view and little stands before it: it is drawn at half a side.
+    const halves = this.assets.tier.post !== null && this.assets.tier.farHalf !== false && p.split > 0 && cam.zoom <= 1 && !this.optic.feed && !cam.windowed;
+    this.farHalfOn = halves && this.lift > (this.farHalfOn ? HALF_OFF : HALF_ON);
+    p.farHalf = this.farHalfOn;
+    cam.farFrom = p.farHalf ? HALF_FROM : FAR_FROM;
     cam.far = farPlane(this.viewDistance);
     cam.update();
     this.assets.begin(loadTime, this.viewHeight, cam.fovY);
@@ -1739,6 +1746,14 @@ export class Scene {
 
 export { bodySeed, CHUNK_CELLS, CUTOUTS, NEAR_BUCKETS, NODE_BUFFERS, type Cutouts, type Thing };
 
+/**
+ * Metres over the ground the eye must rise past for the far range to be drawn at half a side, and fall under for it to
+ * stop; and the share of the split the far range then begins at, so that its picture holds the ground short of the split
+ * that the near range draws, and no texel of it there is sky when it is taken up to the whole.
+ */
+const HALF_ON = 200;
+const HALF_OFF = 150;
+const HALF_FROM = 0.7;
 /** Where the near programs fade into the far look, as a share of the split, and the zoom past which a sight keeps the far range's detail. */
 const LOOK_FROM = 0.65;
 const LOOK_ZOOM = 1.5;

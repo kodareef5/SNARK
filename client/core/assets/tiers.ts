@@ -50,6 +50,8 @@ export interface Tier {
   readonly split: number;
   /** false: the far range keeps every detail of the near, as a bench's `off=farlook` asks (render/programs.ts looksFar). */
   readonly farLook?: false;
+  /** false: the far range is never drawn at half a side, as a bench's `off=farhalf` asks (render/scene.ts farHalf). */
+  readonly farHalf?: false;
   /**
    * Metres to the end of the view: the ground, the sea, lakes and the city past the far city (as blocks of its tops,
    * render/cityblocks.ts) are drawn to it, the haze gives way to the dome over its last fifth, and the camera's far plane

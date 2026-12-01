@@ -91,7 +91,7 @@ test("each declared sampler reads a unit of its own", () => {
   for (const tier of TIERS) for (const make of Object.values(PROGRAMS)) expect(make(tier, "bc").fragment).not.toContain("uPieces");
   const fragmentReads = (p: ProgramText): number => Object.keys(p.samplers).filter((name) => new RegExp(`uniform\\s+(?:\\w+\\s+)?\\w*sampler\\w+\\s+[^;]*\\b${name}\\b`).test(p.fragment)).length;
   expect(Math.max(...TIERS.flatMap((tier) => Object.values(PROGRAMS).map((make) => fragmentReads(make(tier, "bc")))))).toBe(15);
-  expect(Object.entries(PROGRAMS).filter(([, make]) => Object.values(make(TIERS[1]!, "bc").samplers).includes(UNIT.details)).map(([name]) => name)).toEqual(["details", "bloomDown", "bloomUp", "finish"]);
+  expect(Object.entries(PROGRAMS).filter(([, make]) => Object.values(make(TIERS[1]!, "bc").samplers).includes(UNIT.details)).map(([name]) => name)).toEqual(["details", "bloomDown", "bloomUp", "finish", "farUp"]);
 });
 
 test("the frame block: each value inside its slot, a GLSL slot for every four floats, and the packet's views of it", () => {
@@ -203,8 +203,8 @@ test("a tier's programs are every one its frames may draw with, each once, the s
       if (!tier.lit) expect(names).toEqual(["flat", "terrain", "terrainWindow", "far", "pulled", "sky", "details", "skyline", "signal", "fire", "orb", "screens", ...(LATE.field ? ["field"] : [])]);
       // The programs that draw prints are a tier's once a print's array has been made (LATE.prints), the hot air's where its
       // finish reads it, water thrown up as meshes where the tier draws them, on lit desktop tiers, and a field's
-      // shell once its late texts have come.
-      else expect(names).toEqual(Object.keys(PROGRAMS).filter((n) => (tier.post !== null || !["bloomDown", "bloomUp", "finish"].includes(n)) && (n !== "mirage" || tier.post?.mirage === true) && (!n.startsWith("surfacePrinted") || LATE.prints) && (n !== "splash" || (LATE.splash !== null && tier.splashMeshes > 0)) && (n !== "field" || LATE.field !== null)));
+      // shell once its late texts have come; the far range's picture put under the near where the finish reads the scene.
+      else expect(names).toEqual(Object.keys(PROGRAMS).filter((n) => (tier.post !== null || !["bloomDown", "bloomUp", "finish", "farUp"].includes(n)) && (n !== "mirage" || tier.post?.mirage === true) && (!n.startsWith("surfacePrinted") || LATE.prints) && (n !== "splash" || (LATE.splash !== null && tier.splashMeshes > 0)) && (n !== "field" || LATE.field !== null)));
       const texts = new Set(names.map((n) => JSON.stringify(PROGRAMS[n]!(tier, "astc"))));
       expect(texts.size).toBe(names.length);
     }

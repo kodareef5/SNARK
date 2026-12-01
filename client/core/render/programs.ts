@@ -17,7 +17,7 @@ import { DROP_GLSL } from "./supply-light.ts";
 import { FACE_FRAGMENT, FACE_VERTEX } from "./screen-shade.ts";
 import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIELD, DRAW_FIRE, DRAW_ORB, DRAW_SPLASH, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKINNED, DRAW_SKYLINE, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
 import { flatRoadBeams } from "./road-beams.ts";
-import { BLOOM_DOWN, BLOOM_UP, FINISH, POST_VERTEX, drawsLight } from "./post.ts";
+import { BLOOM_DOWN, BLOOM_UP, FAR_UP, FAR_UP_VERTEX, FINISH, POST_VERTEX, drawsLight } from "./post.ts";
 import { MIRAGE_FRAGMENT, MIRAGE_VERTEX } from "./mirage.ts";
 import { TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM } from "./transfer-cut.ts";
 import { DEPTH_CUTOUT_FRAGMENT, DEPTH_FRAGMENT, DEPTH_VERTEX, clampDepth, shadowDefines } from "./shadowtext.ts";
@@ -278,6 +278,8 @@ ${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (drawsLight(tier, light) 
     const t = MAKE.terrainFar(tier, format, hard, light);
     return { ...t, defines: tier.lit && tier.finish === "full" ? `#define GROUND_STREETS\n${t.defines}` : t.defines, samplers: { ...t.samplers, ...WINDOW } };
   },
+  // The far range drawn at half a side, put under the near (post.ts FAR_UP, scene.ts farHalf).
+  farUp: (): ProgramText => ({ vertex: FAR_UP_VERTEX, fragment: FAR_UP, defines: "", samplers: { uSource: UNIT.details } }),
 } satisfies Record<string, Make>;
 
 /** `tier` as the far depth range sees it: nothing that lights within a few hundred metres of the eye alone. */
@@ -363,6 +365,7 @@ const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   cityFar: warm(MESH_FORM, WARM_STATE.opaque),
   terrainFar: warm(TILE_FORM, WARM_STATE.opaque),
   terrainWindowFar: warm(TILE_FORM, WARM_STATE.opaque),
+  farUp: warm(WARM_FORM.none, WARM_STATE.opaque),
 };
 /**
  * The programs the first frame waits for (WarmDraw.early). The world's own are drawn at once by the first frame or a
@@ -420,6 +423,7 @@ const ROWS: Readonly<Record<keyof typeof MAKE, readonly UniformRow[]>> = {
   cityFar: FLAT_DRAW,
   terrainFar: GROUND_TILES,
   terrainWindowFar: WINDOW_TILES,
+  farUp: [],
 };
 /** The same by a program's number. */
 export const UNIFORMS: readonly (readonly UniformRow[])[] = Object.keys(MAKE).map((name) => ROWS[name as keyof typeof MAKE]);
@@ -439,7 +443,7 @@ const PRINTED = ["surfacePrinted", "surfacePrintedCut", "surfacePrintedLayer"];
 
 /** The programs a frame of `tier` may ask for, by number, which a shell may begin making before one does. */
 export function tierPrograms(tier: Tier): number[] {
-  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("terrain") || !name.endsWith("Far") || looksFar(tier)) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
+  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("terrain") || !name.endsWith("Far") || looksFar(tier)) && (name !== "farUp" || (tier.post !== null && tier.split > 0 && tier.farHalf !== false)) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
 }
 
 /**

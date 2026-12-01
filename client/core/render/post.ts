@@ -207,6 +207,27 @@ void main() {
 }`;
 
 /**
+ * The far range drawn at half a side, put under the near (scene.ts farHalf): one triangle at the far end of the view,
+ * which the depth test lets onto the samples the near range left; its picture read where each pixel is, `uExtent.xy`
+ * the share of its texture the far range's picture fills and `uExtent.zw` as far as a read may go.
+ */
+export const FAR_UP_VERTEX = `#version 300 es
+out vec2 vUv;
+void main() {
+  vUv = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
+}`;
+export const FAR_UP = `#version 300 es
+precision highp float;
+uniform sampler2D uSource;
+uniform vec4 uExtent;
+in vec2 vUv;
+out vec4 o;
+void main() {
+  o = vec4(texture(uSource, min(vUv * uExtent.xy, uExtent.zw)).rgb, 1.0);
+}`;
+
+/**
  * What a step of the chain reads: its source on its unit, `uPass`, a texel of the source across and down, then 1 on
  * the first level, and `uExtent`, the part of the source the scene's share fills and how far a read may go (passExtent).
  */

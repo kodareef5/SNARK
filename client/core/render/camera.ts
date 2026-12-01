@@ -40,6 +40,8 @@ export class Camera {
   far = 6000;
   /** Metres from the camera at which the far depth range begins, 0 for one range. */
   split = 0;
+  /** The share of `split` the far range's projection begins at and what reaches past it is drawn in: FAR_FROM, or less where it is drawn at half a side (scene.ts). */
+  farFrom = FAR_FROM;
   /** How many times the view magnifies the player's own (optics.ts magnification), which a sight narrows it to. */
   zoom = 1;
   /**
@@ -86,7 +88,7 @@ export class Camera {
     if (this.split > 0) {
       for (const r of this.ranges) r.set(m);
       depthRows(this.ranges[PASS_NEAR], this.near, this.split, fx, fy, fz);
-      depthRows(this.ranges[PASS_FAR], this.split * FAR_FROM, this.far, fx, fy, fz);
+      depthRows(this.ranges[PASS_FAR], this.split * this.farFrom, this.far, fx, fy, fz);
     }
 
     // Each side is where the clip coordinate meets its bound of the window times w: the lower `row - lo w >= 0`, the
@@ -129,7 +131,7 @@ export class Camera {
   /** The depth ranges, a bit each by PASS_, that something from view depth `from` to `to` is drawn in. With no split, the near one. */
   passesOf(from: number, to: number): number {
     if (this.split <= 0) return 1 << PASS_NEAR;
-    return (from < this.split ? 1 << PASS_NEAR : 0) | (to > this.split ? 1 << PASS_FAR : 0) || 1 << PASS_NEAR;
+    return (from < this.split ? 1 << PASS_NEAR : 0) | (to > this.split * Math.min(1, this.farFrom / FAR_FROM) ? 1 << PASS_FAR : 0) || 1 << PASS_NEAR;
   }
 
   /** The depth ranges a camera-relative box is drawn in, by how far along the view its nearest and farthest corners are. */
