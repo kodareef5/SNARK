@@ -124,7 +124,7 @@ export function ownBody(d: Director, f: AppFrame): void {
     body.dressed = false;
     body.state.stance = 0;
     // Posed from what the server poses it from: the look as the input carries it, and a flyer's climb.
-    body.state.setMotion(session.own.vx, session.own.vz, body.yaw, (Math.round((c.pitch / (PI / 2)) * 16384) * (PI / 2)) / 16384, session.own.vy);
+    body.state.setMotion(session.own.vx, session.own.vz, body.yaw, (Math.round((c.pitch / (PI / 2)) * 16384) * (PI / 2)) / 16384, session.own.vy, moves?.aquatic);
     // A mount that does not strafe shows its turn as the server packs it: a step a tick toward how fast it turned.
     const rate = carriageRate(reg.move[session.bodyKind]);
     if (rate > 0) {

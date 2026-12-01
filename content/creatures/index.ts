@@ -12,6 +12,7 @@ import type { Def } from "../../shared/content/defs.ts";
 import { CARBONEMYS } from "./carbonemys.ts";
 import { REX } from "./rex.ts";
 import { DODO } from "./dodo.ts";
+import { GREAT_WHITE_SHARK } from "./great_white_shark.ts";
 import { GRAZER } from "./grazer.ts";
 import { PARASAUR } from "./parasaur.ts";
 import { PTERANODON } from "./pteranodon.ts";
@@ -23,4 +24,4 @@ import { BRACHIO } from "./brachio.ts";
 import { SPINO } from "./spino.ts";
 import { TRILOBITE } from "./trilobite.ts";
 
-export const CREATURES: readonly Def[] = [...DODO, ...GRAZER, ...PARASAUR, ...PTERANODON, ...RAPTOR, ...TRIKE, ...STEGO, ...CARBONEMYS, ...REX, ...SPINO, ...BRACHIO, ...TRILOBITE, ...PITBULL];
+export const CREATURES: readonly Def[] = [...DODO, ...GRAZER, ...PARASAUR, ...PTERANODON, ...RAPTOR, ...TRIKE, ...STEGO, ...CARBONEMYS, ...REX, ...SPINO, ...BRACHIO, ...TRILOBITE, ...PITBULL, ...GREAT_WHITE_SHARK];

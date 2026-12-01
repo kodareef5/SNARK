@@ -64,6 +64,8 @@ export interface SpeciesDef extends Named {
   readonly strafe?: boolean;
   /** Metres per second in water. Defaults to 60% of the walk speed. */
   readonly swimSpeed?: number;
+  /** Lives and moves wholly in water. */
+  readonly aquatic?: boolean;
   /** Metres the origin rests below the surface while swimming. Omitted, 75% of the full collision height. */
   readonly swimDepth?: number;
   /** Measured breathing height in the conscious swimming pose. Omitted, ordinary stance eye height is retained. */
@@ -343,6 +345,7 @@ const FIELDS = {
   turn: f("number"),
   strafe: f("switch"),
   swimSpeed: f("number"),
+  aquatic: f("switch", "moves only in a water column deep enough for its body and breathes through gills"),
   swimDepth: f("number", "the origin's depth below water while floating, independent of tall plates or horns"),
   swimEyeHeight: f("number", "the breathing point's height in the conscious swimming pose"),
   stamina: f("facet"),
@@ -493,10 +496,11 @@ function moveParams(d: SpeciesDef): MoveParams {
     stepUp: 0.5,
     stepDown: 0.4,
     swimSpeed: d.swimSpeed ?? d.walkSpeed * 0.6,
+    aquatic: d.aquatic,
     swimDepth: d.swimDepth,
     swimEyeHeight: d.swimEyeHeight,
     swimSprintMul: 1.5,
-    accelSwim: d.walkSpeed * 3,
+    accelSwim: (d.aquatic ? d.swimSpeed! : d.walkSpeed) * 3,
     // Whole stamina units per tick, so both sides count the same integers.
     staminaSprint: Math.round(((d.stamina?.sprint ?? STAMINA_DEFAULT.sprint) * STAMINA_UNITS) / TICK_RATE),
     staminaRegen: Math.round(((d.stamina?.regen ?? STAMINA_DEFAULT.regen) * STAMINA_UNITS) / TICK_RATE),
@@ -627,7 +631,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       ark: "a creature's character, its status component and its entry",
       shelf: "creatures",
       must: [...BODY, "stats"],
-      may: ["skeleton", "turn", "strafe", "swimSpeed", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "killXp", "temper", "blood", "sight", "leash", "taming", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "attacks", "size", "saddle", "buffs", "boss"],
+      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "killXp", "temper", "blood", "sight", "leash", "taming", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "attacks", "size", "saddle", "buffs", "boss"],
       slots: {
         body: mesh("must", "{mesh}", "box"),
         rig: { asset: "rig", need: "must", when: "skeleton", from: "{mesh}", fallback: ["rigid"] },
@@ -664,11 +668,12 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     }
     positive(d, "radius", d.radius, 8);
     positive(d, "height", d.height, 32);
-    positive(d, "walkSpeed", d.walkSpeed, 40);
+    if (!d.aquatic || d.walkSpeed !== 0) positive(d, "walkSpeed", d.walkSpeed, 40);
     // A slow walk may have a much faster sprint (Trike: 1.5 -> 6.075 m/s). This is a ratio, not an absolute speed cap.
     positive(d, "sprintMul", d.sprintMul, 8);
     if (!Number.isFinite(d.jumpSpeed) || d.jumpSpeed < 0 || d.jumpSpeed > 30) errors.push(`${d.id}: jumpSpeed must be between 0 and 30`);
     if (d.swimSpeed !== undefined) positive(d, "swimSpeed", d.swimSpeed, 40);
+    if (d.aquatic && (!(d.swimSpeed! > 0) || !(d.swimDepth! > 0) || d.fly)) errors.push(`${d.id}: an aquatic creature needs swimSpeed and swimDepth and cannot fly`);
     if (d.swimDepth !== undefined && !(Number.isFinite(d.swimDepth) && d.swimDepth > 0 && d.swimDepth <= d.height)) errors.push(`${d.id}: swimDepth must be positive and within the body height`);
     if (d.swimEyeHeight !== undefined && !(Number.isFinite(d.swimEyeHeight) && d.swimEyeHeight > 0 && d.swimEyeHeight <= d.height)) errors.push(`${d.id}: swimEyeHeight must be positive and within the body height`);
     if (d.keeps !== undefined) positive(d, "keeps", d.keeps, 1000);

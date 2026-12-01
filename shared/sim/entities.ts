@@ -152,6 +152,7 @@ export class EntityStore {
   private readonly vehicular: ArrayLike<unknown>;
   /** By kind, carriageRate: how far a body that does not strafe turns a tick at most, 0 for one that strafes. */
   private readonly turning: ArrayLike<number>;
+  private readonly aquatic: ArrayLike<boolean>;
 
   /** Persistent id, or 0 for entities that are never saved. */
   pid: Float64Array;
@@ -275,7 +276,7 @@ export class EntityStore {
    * It starts with room for `cap` and may grow to `max`. With no `max` it never grows. `vehicular` is set for each kind that
    * is a vehicle (Registry.vehicle), and `turning` is each kind's carriageRate.
    */
-  constructor(dims: MapDims, cap: number, max = cap, vehicular: ArrayLike<unknown> = [], turning: ArrayLike<number> = []) {
+  constructor(dims: MapDims, cap: number, max = cap, vehicular: ArrayLike<unknown> = [], turning: ArrayLike<number> = [], aquatic: ArrayLike<boolean> = []) {
     if (max > ENTITY_LIMIT) throw new Error("entity capacity exceeds handle index range");
     if (cap < 1 || cap > max) throw new Error("an entity store starts with at least one slot and no more than its limit");
     this.dims = dims;
@@ -283,6 +284,7 @@ export class EntityStore {
     this.max = max;
     this.vehicular = vehicular;
     this.turning = turning;
+    this.aquatic = aquatic;
     this.gen = new Uint16Array(cap).fill(1);
     this.died = new Uint16Array(cap);
     this.flags = new Uint8Array(cap);
@@ -800,7 +802,7 @@ export class EntityStore {
     posed.grounded = (this.flags[i]! & F_GROUNDED) !== 0;
     posed.stance = this.stance[i]!;
     posed.setAction(this.act[i]!, this.hold[i]!, tick - this.actTicks[i]!, this.sportGrip[i]!, this.sportPower[i]!);
-    posed.setMotion(this.vx[i]!, this.vz[i]!, (this.yaw[i]! * TAU) / 65536, (this.pitch[i]! * (PI / 2)) / 16384, this.vy[i]!);
+    posed.setMotion(this.vx[i]!, this.vz[i]!, (this.yaw[i]! * TAU) / 65536, (this.pitch[i]! * (PI / 2)) / 16384, this.vy[i]!, this.aquatic[this.kind[i]!]);
     const rate = this.turning[this.kind[i]!] ?? 0;
     if (rate > 0) posed.setTurn(this.turned(i, tick, rate));
     posed.setJet(this.jetThrust[i]!, this.jetGear[i]!);

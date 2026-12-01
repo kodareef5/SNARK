@@ -420,8 +420,8 @@ export class Corpses {
       }
     }
     let move = this.ctx.world.reg.move[kind]!;
-    if (size !== 1) {
-      const sized = { ...move };
+    if (size !== 1 || move.aquatic) {
+      const sized = { ...move, aquatic: false };
       copyMoveSize(sized, move, size);
       move = sized;
     }
