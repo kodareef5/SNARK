@@ -1,4 +1,5 @@
 import type { SpeciesDef } from "../../shared/content/defs.ts";
+import { WHEEL_CHASSIS } from "../../shared/sim/compact.ts";
 import type {
   VehicleSeat,
   VehicleSpec,
@@ -180,8 +181,11 @@ export function streetCar(name: StreetCar) {
     doors,
     seats: withRooms(id, seats),
     spec: {
-      ...COMPACT,
-      tyre: name === "monster_truck" ? undefined : { ...COMPACT.tyre, rearTraction: name === "muscle_car" ? .78 : .85, peakSlip: name === "taxi" ? .05 : COMPACT.tyre.peakSlip },
+      ...WHEEL_CHASSIS,
+      ...(name === "monster_truck" ? {} : { tyre: {
+        ...COMPACT.tyre, rearTraction: name === "muscle_car" ? .78 : .85,
+        peakSlip: name === "taxi" ? .05 : COMPACT.tyre.peakSlip,
+      } }),
       ...fit.tuning,
       halfWidth: w,
       height,
