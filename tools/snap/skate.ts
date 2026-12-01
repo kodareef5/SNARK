@@ -1,5 +1,5 @@
 // Films one controlled carve through the game client. See tools/skate/README.md.
-import { closeSync, existsSync, mkdirSync, openSync, renameSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, renameSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { App } from "../../client/core/app.ts";
 import { BOARD_ID } from "../../content/vehicles/skateboard.ts";
@@ -131,6 +131,7 @@ function capture(files: GameFiles, dir: string, view: View, sex: number, movie: 
           "-framerate", String(FPS), "-i", join(dir, name + ".rgba"), "-c:v", "libx264", "-crf", "16", "-threads", "2", "-pix_fmt", "yuv420p", dest + ".part.mp4"]);
         if (enc.exitCode) throw new Error(enc.stderr.toString());
         renameSync(dest + ".part.mp4", dest);
+        unlinkSync(join(dir, name + ".rgba"));
       }
       return { ok: true, lines: [name + " on " + back.device.renderer] };
     },
@@ -151,4 +152,11 @@ export async function skateReview(arg: (name: string) => string | undefined): Pr
   const sexes = arg("body") === "m" ? [0] : arg("body") === "f" ? [1] : [0, 1];
   const checks = sexes.flatMap(sex => views.map(view => capture(files, dir, view, sex, view === "side" || view === "chase")));
   if (!await litProbe(chrome, checks)) throw new Error("Skate review failed");
+  for (const switched of [false, true]) {
+    const args = [process.execPath, "tools/skate/measure.ts"];
+    if (switched) args.push("--switch");
+    const result = Bun.spawnSync(args, { env: { ...process.env, SNARK_CORE_PACK: resolve(file) }, stderr: "inherit" });
+    if (result.exitCode) throw new Error("Could not measure the rider");
+    writeFileSync(join(dir, switched ? "measure-switch.json" : "measure.json"), result.stdout);
+  }
 }
