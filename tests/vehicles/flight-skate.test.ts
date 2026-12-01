@@ -7,6 +7,9 @@ import { Course, GATE_PASS, GATE_STOP } from "../../shared/flight/course.ts";
 import { Budget, Crowd, Pilot } from "../../shared/flight/pilot.ts";
 import { CARVE, SkateCraft, landingSpeed, lipAhead, skateMet } from "../../shared/flight/skate.ts";
 import { measureSkate } from "../../shared/flight/skate-measure.ts";
+import { SKATE_ROWS } from "../../shared/sim/skate-params.ts";
+import { isSkateboard } from "../../shared/sim/vehicle.ts";
+import { rowOf } from "../../server/settings/catalog.ts";
 import { Body } from "../../shared/sim/character.ts";
 import { BAIL } from "../../shared/sim/skate-state.ts";
 import { stepVehicleBody, vehicleStep } from "../../shared/sim/vehicle-body.ts";
@@ -207,4 +210,30 @@ test("FlightSkateStepsPerTick caps the riding's look-ahead steps a tick", () => 
   } finally {
     h.host.shutdown();
   }
+});
+
+test("live board tuning reaches prediction and a pilot already riding its course", () => {
+  const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(4)) });
+  try {
+    const s = h.join("ada");
+    h.run(500);
+    h.say(s, "enablecheats");
+    h.pilots[0]!.pitch = -Math.atan2(1.6, 25);
+    h.run(200);
+    h.say(s, "skate");
+    const rider = h.host.skating.get(h.host.skating.report().list[0]!.board)!;
+    const old = rider.craft.manoeuvres[0]!.horizon, course = rider.course;
+    const values = { push: 1.25, popLow: 5, popHigh: 7, gravity: 12, spin: 25, turn: 2 };
+    for (const row of SKATE_ROWS) {
+      expect(rowOf(row.name)).toMatchObject({ live: true, public: true, def: row.def });
+      expect(h.host.setSetting(row.name, String(values[row.key]))).toBe("");
+    }
+    h.run(500);
+    const kind = s.registry.index.get(BOARD.id)!, def = s.registry.vehicle[kind];
+    expect(isSkateboard(def) && def.skate).toEqual(values);
+    expect(rider.craft.def.skate).toEqual(values);
+    expect(rider.craft.env.gravity).toBeCloseTo(values.gravity, 3);
+    expect(rider.craft.manoeuvres[0]!.horizon).toBeGreaterThan(old);
+    expect(rider.course).toBe(course);
+  } finally { h.host.shutdown(); }
 });

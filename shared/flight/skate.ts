@@ -33,28 +33,25 @@ export const B_CROUCH = 1, B_FLIP = 2, B_GRAB = 3, B_SPIN = 4, B_GRIND = 5, B_MA
 export const CARVE = 0, CENTRE = 1, WIDE_L = 2, WIDE_R = 3, TURN_L = 4, TURN_R = 5, BRAKE = 6, SLOW = 7, BACK = 8, OLLIE_NOW = 9,
   OLLIE_HIGH = 10, OLLIE_LIP = 11, GRIND_ON = 12, TRICK_FLIP = 13, TRICK_GRAB = 14, TRICK_SPIN = 15, MANUAL_ON = 16, STOP = 17;
 
-/** Ticks a look flies each manoeuvre: a full pop and its air. All of them open at once fit the flight's default cap of 600 steps. */
-const HORIZON = 34;
-
-export const SKATE_MANOEUVRES: readonly Manoeuvre[] = [
-  { id: CARVE, name: "carve", horizon: HORIZON },
-  { id: CENTRE, name: "centre", horizon: HORIZON },
-  { id: WIDE_L, name: "wide left", horizon: HORIZON },
-  { id: WIDE_R, name: "wide right", horizon: HORIZON },
-  { id: TURN_L, name: "turn left", horizon: HORIZON },
-  { id: TURN_R, name: "turn right", horizon: HORIZON },
-  { id: BRAKE, name: "brake", horizon: HORIZON },
-  { id: SLOW, name: "slow", horizon: HORIZON },
-  { id: BACK, name: "back off", horizon: HORIZON },
-  { id: OLLIE_NOW, name: "ollie", horizon: HORIZON },
-  { id: OLLIE_HIGH, name: "ollie high", horizon: HORIZON },
-  { id: OLLIE_LIP, name: "ollie at the lip", horizon: HORIZON },
-  { id: GRIND_ON, name: "grind", horizon: HORIZON },
-  { id: TRICK_FLIP, name: "flip", horizon: HORIZON },
-  { id: TRICK_GRAB, name: "grab", horizon: HORIZON },
-  { id: TRICK_SPIN, name: "spin", horizon: HORIZON },
-  { id: MANUAL_ON, name: "manual", horizon: HORIZON },
-  { id: STOP, name: "stop", horizon: HORIZON },
+const SKATE_MANOEUVRES = [
+  { id: CARVE, name: "carve" },
+  { id: CENTRE, name: "centre" },
+  { id: WIDE_L, name: "wide left" },
+  { id: WIDE_R, name: "wide right" },
+  { id: TURN_L, name: "turn left" },
+  { id: TURN_R, name: "turn right" },
+  { id: BRAKE, name: "brake" },
+  { id: SLOW, name: "slow" },
+  { id: BACK, name: "back off" },
+  { id: OLLIE_NOW, name: "ollie" },
+  { id: OLLIE_HIGH, name: "ollie high" },
+  { id: OLLIE_LIP, name: "ollie at the lip" },
+  { id: GRIND_ON, name: "grind" },
+  { id: TRICK_FLIP, name: "flip" },
+  { id: TRICK_GRAB, name: "grab" },
+  { id: TRICK_SPIN, name: "spin" },
+  { id: MANUAL_ON, name: "manual" },
+  { id: STOP, name: "stop" },
 ];
 
 /** Ticks a manoeuvre's own part lasts before it carves on as the plain carve does. */
@@ -218,7 +215,7 @@ export function skateMet(before: Body, after: Body, graze: number): number {
 
 export class SkateCraft implements Craft<SkateRide, SkateKeys> {
   readonly name: string;
-  readonly manoeuvres = SKATE_MANOEUVRES;
+  readonly manoeuvres: readonly Manoeuvre[];
   /**
    * A board answers faster than a suit: it looks every 3 ticks, each manoeuvre as far as its own horizon; a look due by the
    * clock flies the one in hand alone while it goes as foreseen and nothing ahead was foreseen to strike or bail.
@@ -263,6 +260,8 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
 
   constructor(env: SkateEnvelope, w: CollisionWorld, show = 0) {
     this.env = env;
+    const horizon = env.chargeTicks + env.airOf(env.chargeTicks) - 1;
+    this.manoeuvres = SKATE_MANOEUVRES.map(m => ({ ...m, horizon }));
     this.def = env.def;
     this.cruise = env.cruiseMost;
     this.accel = env.brakingLeast;

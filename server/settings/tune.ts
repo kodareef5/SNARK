@@ -11,6 +11,7 @@ import type { Rules } from "./rules.ts";
 import { rowOf } from "./catalog.ts";
 import type { StatName } from "../../shared/sim/genome.ts";
 import { difficulty } from "../../shared/content/wild.ts";
+import { SKATE_ROWS } from "../../shared/sim/skate-params.ts";
 import { SUIT_ROWS } from "../../shared/sim/suit-params.ts";
 
 /** The setting that gives each of the ground's surfaces its grip, by the surface's id (shared/world/vehicle-surface.ts). */
@@ -235,7 +236,9 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     return out;
   };
   const surfaceRolling = surfaceNumbers(SURFACE_ROLLING), surfaceDrag = surfaceNumbers(SURFACE_DRAG);
-  // The suit's numbers that differ from their defaults, so a server at the defaults sends none.
+  // Riders receive only the board and suit settings that differ from their defaults.
+  const skate: Record<string, number> = {};
+  for (const r of SKATE_ROWS) if (rules.num(r.name) !== r.def) skate[r.key] = rules.num(r.name);
   const suit: Record<string, number> = {};
   for (const r of SUIT_ROWS) if (rules.num(r.name) !== r.def) suit[r.key] = rules.num(r.name);
   // Only the surfaces whose grip is set, so a server at the defaults keeps the tuning that changes nothing.
@@ -276,6 +279,7 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     vehicleSteer: rules.num("VehicleSteerMultiplier"),
     ...(Object.keys(arms).length > 0 ? { arms } : {}),
     ...(Object.keys(pieces).length > 0 ? { pieces } : {}),
+    ...(Object.keys(skate).length > 0 ? { skate } : {}),
     ...(Object.keys(suit).length > 0 ? { suit } : {}),
   };
   return { tuning, passed };

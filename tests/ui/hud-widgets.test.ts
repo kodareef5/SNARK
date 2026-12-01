@@ -1,4 +1,8 @@
 import { expect, test } from "bun:test";
+import { BOARD_ID } from "../../content/vehicles/skateboard.ts";
+import { KEY_SKATE, KEY_TRICKS } from "../../client/core/hud/skate.ts";
+import { FAM_FLIP, FAM_OLLIE } from "../../shared/sim/skate-tricks.ts";
+import { camp, screen, vehicle } from "../kit/kit.ts";
 import { App } from "../../client/core/app.ts";
 import { HudModel } from "../../client/core/hud.ts";
 import { HUD_WIDGETS } from "../../client/core/hud/widgets.ts";
@@ -54,4 +58,38 @@ test("a widget reads what an earlier one in the list filled", () => {
   for (const later of ["readout", "compass", "minimap", "crosshair", "words"]) expect(at("state"), later).toBeLessThan(at(later));
   expect(app.hud.readout[0]).toContain(app.hud.compass);
   expect(app.hud.dial.heading).toBeCloseTo(app.hud.heading, 3);
+});
+
+test("a rider sees the ollie and its landing, and can flip with the list open", () => {
+  const { h, ada } = camp({ screen: true }), { app } = screen(h, ada);
+  try {
+    vehicle(h, ada, BOARD_ID, { drive: true });
+    h.run(150);
+    const frame = app.ui.frame;
+    expect(frame.find(KEY_SKATE + 8)?.text).toContain("Space");
+    app.key("Space", true);
+    h.run(220);
+    app.key("Space", false);
+    h.run(100);
+    expect(frame.find(KEY_SKATE)?.text).toBe("Ollie");
+    h.run(750);
+    expect(frame.find(KEY_SKATE + 7)?.text).toBe("Clean");
+    expect(app.ui.settings.skateLearned).toBe(1 << FAM_OLLIE);
+    expect(frame.find(KEY_SKATE + 8)?.text).toContain("flip");
+    app.key("KeyW", true);
+    app.key("KeyH", true);
+    h.run(400);
+    expect(frame.find(KEY_TRICKS + 1)?.text).toBe("Tricks");
+    expect(app.ui.wantsPointerLock).toBe(true);
+    app.key("KeyR", true);
+    app.key("KeyR", false);
+    h.run(100);
+    expect(ada.own.grounded).toBe(false);
+    expect(app.hud.skateFeed.line).toBe("Kickflip");
+    app.key("KeyH", false);
+    h.run(700);
+    expect(frame.find(KEY_TRICKS + 1)).toBeNull();
+    expect(app.ui.settings.skateLearned).toBe((1 << FAM_OLLIE) | (1 << FAM_FLIP));
+    expect(Math.hypot(ada.own.vx, ada.own.vz)).toBeGreaterThan(1);
+  } finally { h.host.shutdown(); }
 });

@@ -31,7 +31,7 @@ export const WHEELED: VehicleFamily<WheelVehicleDefinition> = {
   step(w, b, moveX, moveZ, buttons, def, pilot, environment) {
     if (isSkateboard(def)) {
       vehicleStep.surface = "ground";
-      stepSkateboard(w, b, moveX, moveZ, buttons, def.spec, pilot, vehicleStep);
+      stepSkateboard(w, b, moveX, moveZ, buttons, def.spec, pilot, vehicleStep, def.skate);
       return;
     }
     const world = staticWorld(w);

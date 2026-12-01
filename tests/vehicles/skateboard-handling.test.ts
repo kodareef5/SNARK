@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 import { curbReturnKind, returnMiddle } from "../../content/curbs.ts";
+import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { BOARD } from "../../content/vehicles/skateboard.ts";
 import { hitKind } from "../../shared/world/bends.ts";
 import { Body, BTN_CROUCH, BTN_JUMP, BTN_MOD, BTN_PRONE, BTN_RELOAD, BTN_SPRINT } from "../../shared/sim/character.ts";
-import { BAIL, FLIP, GRIND, MANUAL, OLLIE, ROLL } from "../../shared/sim/skate-state.ts";
-import { T_KICKFLIP, T_MANUAL, T_REVERT, entryTrick } from "../../shared/sim/skate-tricks.ts";
+import { BAIL, FLIP, GRAB, GRIND, MANUAL, OLLIE, ROLL, SkateState, readSkate, sameSkate, writeSkate } from "../../shared/sim/skate-state.ts";
+import { GRADE_CLEAN, GRADE_SLOPPY, T_HEELFLIP, T_KICKFLIP, T_MELON, T_MANUAL, T_REVERT, entryTrick } from "../../shared/sim/skate-tricks.ts";
 import { stepVehicleBody, vehicleStep } from "../../shared/sim/vehicle-body.ts";
 import { flatWorld, type TestWorld } from "../fixtures/world.ts";
 
@@ -182,7 +183,7 @@ test("a tapped turn in the air lands a 180 switch with its speed, and a revert a
   expect(b.vz).toBeGreaterThan(3);
 });
 
-test("a released grab lands and a held grab or a late flip is a light fall", () => {
+test("a held grab and a late flip cost points and speed on landing", () => {
   const w = flatWorld();
   function jump(grab: boolean, release: boolean) {
     const b = rolling(4);
@@ -192,11 +193,16 @@ test("a released grab lands and a held grab or a late flip is a light fall", () 
       const keys = grab ? (release && i >= 10 ? 0 : BTN_CROUCH) : late ? BTN_RELOAD : 0;
       step(w, b, 0, 0, keys);
     }
-    return { hurt: vehicleStep.skateHurt, points: b.skate!.points };
+    return { hurt: vehicleStep.skateHurt, points: b.skate!.points, grade: b.skate!.grade, speed: b.vz };
   }
-  expect(jump(true, true)).toEqual({ hurt: 0, points: 150 });
-  expect(jump(true, false)).toEqual({ hurt: 1, points: 0 });
-  expect(jump(false, false)).toEqual({ hurt: 2, points: 0 });
+  const clean = jump(true, true);
+  expect(clean).toMatchObject({ hurt: 0, points: 150, grade: GRADE_CLEAN });
+  const held = jump(true, false), late = jump(false, false);
+  expect(held).toMatchObject({ hurt: 0, grade: GRADE_SLOPPY });
+  expect(held.points).toBeGreaterThan(0);
+  expect(held.points).toBeLessThan(clean.points);
+  expect(late).toMatchObject({ hurt: 0, points: 50, grade: GRADE_SLOPPY });
+  for (const rough of [held, late]) expect(rough.speed / clean.speed).toBeCloseTo(.7, 2);
 });
 
 test("a gap narrower than the rider blocks a mounted board", () => {
@@ -220,4 +226,42 @@ test("braking holds the stop and pressing back again steps away from the wall", 
   expect(b.vz).toBeGreaterThanOrEqual(-1.2);
   step(w, b, 0, 127, 0);
   expect(b.vz).toBeGreaterThan(0);
+});
+
+
+test("one flip press pops and flips, and holding the button earns only one trick", () => {
+  const w = flatWorld(), b = rolling(4);
+  step(w, b, 127, 0, BTN_RELOAD);
+  expect(b.grounded).toBe(false);
+  expect(b.skate).toMatchObject({ move: FLIP, trick: T_HEELFLIP });
+  for (let i = 0; i < 30; i++) step(w, b, 0, 0, BTN_RELOAD);
+  expect(b.grounded).toBe(true);
+  expect(b.skate).toMatchObject({ count: 1, points: 100 });
+});
+
+test("the trick chosen while crouched survives a snapshot until release", () => {
+  const w = flatWorld(), b = rolling(4), writer = new BitWriter(128);
+  step(w, b, 127, 0, BTN_JUMP | BTN_RELOAD);
+  for (let i = 0; i < 8; i++) step(w, b, 0, 0, BTN_JUMP);
+  expect(b.grounded).toBe(true);
+  writeSkate(writer, b.skate!);
+  const copy = new SkateState();
+  expect(sameSkate(copy, b.skate)).toBe(false);
+  readSkate(new BitReader(writer.bytes()), copy);
+  expect(sameSkate(copy, b.skate)).toBe(true);
+  b.skate = copy;
+  step(w, b, 0, 0, 0);
+  expect(b.skate).toMatchObject({ move: FLIP, trick: T_HEELFLIP, queued: 0 });
+});
+
+test("a grab waits four ticks before a pop and expires on the fifth", () => {
+  const w = flatWorld();
+  for (const delay of [4, 5]) {
+    const b = rolling(4);
+    step(w, b, 0, 0, BTN_CROUCH);
+    for (let i = 1; i < delay; i++) step(w, b, 0, 0, BTN_JUMP);
+    step(w, b, 0, 0, 0);
+    expect(b.skate!.move).toBe(delay === 4 ? GRAB : OLLIE);
+    if (delay === 4) expect(b.skate!.trick).toBe(T_MELON);
+  }
 });

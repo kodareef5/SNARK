@@ -13,6 +13,7 @@ import { MAX_CONE } from "../../shared/sim/aim.ts";
 import { FLIGHT_TICKS } from "../../shared/sim/projectiles.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { PLASMA } from "../../content/items/plasma.ts";
+import { SKATE_ROWS } from "../../shared/sim/skate-params.ts";
 import { SUIT_ROWS } from "../../shared/sim/suit-params.ts";
 
 export const SERVER_ROWS: Row[] = [];
@@ -346,7 +347,7 @@ new Sheet(SERVER_ROWS, "snark", "Flight")
   .i("FlightReactionTicks", 6, "Ticks before a body the server flies sees another move or come into view: its reaction time, at 30 ticks a second. 6 is 0.2 s.", live({ live: true, min: 0, max: 15, note: "Ours (planning/workstreams/flight.md). Fairness for flyers in a fight." }))
   .f("FlightTurnRate", 720, "Degrees a second a flyer's view may turn at most, as a player's hand would; 0 is no limit.", live({ live: true, min: 0, max: 100000, note: "Ours. It strafes freely, so this limits where it looks and aims, not where it goes." }))
   .i("FlightStepsPerTick", 300, "Look-ahead steps all flyers together may take in a tick. A look that would pass it waits a tick and the flyer keeps what it is doing. At least two of a look's 24-tick manoeuvres.", live({ live: true, min: 48, max: 100000, note: "Ours. A step is a few microseconds; the bench in tools/flight/bench.ts sets the default." }))
-  .i("FlightSkateStepsPerTick", 600, "Look-ahead steps all skateboards the server rides may take in a tick, on their own budget. A board looks at its 17 manoeuvres 34 ticks ahead, 578 steps; under that a look is spread over ticks and it tricks less.", live({ live: true, min: 68, max: 100000, note: "Ours. Boards are not in fights, so their cap is apart from the flyers'." }))
+  .i("FlightSkateStepsPerTick", 600, "Look-ahead steps all skateboards the server rides may take in a tick, on their own budget. The horizon follows a charged pop and its flight. A smaller budget spreads a look across ticks.", live({ live: true, min: 68, max: 100000, note: "Ours. Boards are not in fights, so their cap is apart from the flyers'." }))
   .i("FlightHeliStepsPerTick", 120, "Look-ahead steps all helicopters the server flies may take in a tick, on their own budget. The look steps a model of the rotor measured from its physics, about a microsecond and a half a step, so a look of its 11 manoeuvres 45 ticks ahead takes some 0.5 ms whole; at 120 it is spread over about four ticks.", live({ live: true, min: 45, max: 100000, note: "Ours (planning/workstreams/flight.md). At 120 the lab's helicopter scenes (6 families of 12) arrive best; at 250 and 400 the pilot switches more and loses 4 to 5. One helicopter costs about 0.08 ms a tick on average and 0.4 ms at the 99th (a busy machine)." }));
 
 new Sheet(SERVER_ROWS, "snark", "Loot")
@@ -425,6 +426,13 @@ new Sheet(SERVER_ROWS, "snark", "Vehicles")
   .f("VehicleSteerMultiplier", 1, "Multiplies every car's and boat's steering lock: higher turns tighter.", handling(0.1, 3))
   .s("ConfigOverrideVehicle", "One car's or boat's handling, on a line each: `(VehicleClass=\"core:compact\",TopSpeed=40,ReverseSpeed=6,Power=1.2,Brake=13,Steer=0.55,SteerRate=2.4,FrontGrip=1.2,RearGrip=1.25,HandbrakeGrip=0.18,Mass=1100)`. Speeds in metres a second, steering in radians and radians a second, Power multiplies the engine's torque (a boat's thrust). Any field may be left out. A boat takes TopSpeed, ReverseSpeed, Power, Steer and SteerRate. A boat's TopSpeed caps its drive, and one above its own is given the thrust to reach it. It wins over the multipliers above.", live({ live: true, public: true, note: "Ours. ARK has no cars. A car's gearing still tops out where it does, about 60 to 87 m/s for most." }))
   .f("FoundBoatReturnDays", 3, "Days of the game's clock after a berth where the map moors a vessel has lost it, sunk or sailed off, before another of its kind is moored there, owned by nobody, its condition and fuel rolled again. One comes as a car does, and only while the berth still has water enough under its keel. 0 brings none back.", live({ live: true, max: 365, note: "Ours. ARK's rafts and boats are only built. Its own setting, so the yachts can be made rarer than the cars." }));
+
+const skateSheet = new Sheet(SERVER_ROWS, "snark", "Skateboard");
+for (const r of SKATE_ROWS) {
+  const options = live({ live: true, public: true, min: r.min, max: r.max, note: "Ours." });
+  if (r.key === "spin") skateSheet.i(r.name, r.def, r.doc, options);
+  else skateSheet.f(r.name, r.def, r.doc, options);
+}
 
 // The flight suit's numbers, each from its table (shared/sim/suit-params.ts), where the defaults are changed. A change
 // reaches every wearer in the air and every page's prediction at once (shared/content/tuning.ts, suit).
