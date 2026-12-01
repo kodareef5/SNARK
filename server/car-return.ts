@@ -160,8 +160,12 @@ export class CarReturn {
 
   /** Whether a session is sent the bodies of the place's chunk, or of one beside it. */
   seen(p: Place): boolean {
+    return this.inView(p.at.x, p.at.z);
+  }
+
+  inView(x: number, z: number): boolean {
     const { game, world } = this.ctx, w = world.dims.chunksX, reach = game.opts.entityRadius + 1;
-    const cx = Math.floor(p.at.x / CHUNK_SIZE), cz = Math.floor(p.at.z / CHUNK_SIZE);
+    const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
     for (const c of game.clients) {
       if (!c?.active || c.closed) continue;
       if (Math.abs((c.chunk % w) - cx) <= reach && Math.abs(Math.floor(c.chunk / w) - cz) <= reach) return true;

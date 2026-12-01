@@ -945,10 +945,10 @@ export class Urban {
     }
     if (damage > 0) {
       this.hurtAt.set(pid, world.tick);
-      ents.vehicleEngineCondition[v] = Math.fround(Math.max(0, ents.vehicleEngineCondition[v]! - damage / 7000));
-      this.note(host);
-      this.ctx.damage?.(rec, damage, this.riderOf(e)?.pid ?? 0);
+      const taken = this.ctx.damage?.(rec, damage, this.riderOf(e)?.pid ?? 0) ?? 0;
       if (this.entity(pid) !== e) { this.evict(pid); return false; }
+      ents.vehicleEngineCondition[v] = Math.fround(Math.max(0, ents.vehicleEngineCondition[v]! - taken / 7000));
+      this.note(host);
     }
     return true;
   }

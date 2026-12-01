@@ -1325,12 +1325,12 @@ export class Combat {
   }
 
   /** A vehicle pair already resolved momentum; charge its physical damage once with ordinary harm authorization. */
-  vehicleHurt(victim: EntityRecord, points: number, by: EntityRecord): number {
+  vehicleHurt(victim: EntityRecord, points: number, by: EntityRecord, charge?: (rec: EntityRecord, damage: number, pid: number) => number): number {
     const { world, survival, bus } = this.ctx;
     if (!(points > 0) || victim.dead || this.spared(by, victim.team, DMG_MELEE, by === victim)) return 0;
     const kind = world.reg.ids[victim.kind]!;
     const scale = bus.n[DAMAGE] ? this.asked("body", victim.pid, kind, victim.team, by, 0, DMG_MELEE, ZONE_NONE) : 1;
-    const taken = survival.hurt(victim, points * scale, by.pid);
+    const taken = charge ? charge(victim, points * scale, by.pid) : survival.hurt(victim, points * scale, by.pid);
     if (taken > 0 && bus.n[DAMAGED]) bus.after(DAMAGED, { target: "body", victim: victim.pid, kind, team: victim.team,
       byPid: by.pid, byTeam: by.team, item: "", type: "melee", zone: ZONE_NONE, taken, blocked: 0,
       killed: victim.dead, left: victim.dead ? 0 : survival.value(victim, V_HEALTH) });

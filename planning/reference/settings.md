@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 799 of them: 458 take effect,
+is listed here, 801 of them: 460 take effect,
 152 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -230,6 +230,7 @@ the admin's settings page may change a setting without a restart.
 | `AirDroneTurnRate` | 100 | Maximum change of flight direction in degrees per second. | yes |
 | `AirDroneDamage` | 180 | Base game damage from one drone payload. | yes |
 | `AirDroneRadius` | 5 | Game payload radius in metres. | yes |
+| `WreckClearDays` | 3 | An empty, unowned crash wreck clears after this many game days out of view. Zero keeps wrecks. | yes |
 | `FoundCarReturnDays` | 3 | Days of the game's clock after a place where the map parks a car has lost its car, destroyed or driven off, before another is parked there, owned by nobody, its condition and fuel rolled again. One comes only while no survivor is near enough to see it come, nothing a tribe built stands within 60 m, and no body stands where it would. 0 brings none back. *Ours. ARK has no cars. A place is looked at every ten minutes.* | yes |
 | `JetReturnHours` | 6 | Real hours after the last jet from a map's hangar is destroyed before another is parked there, owned by nobody. While one lives anywhere, flown off or kept by a tribe, none comes. One comes whether or not anyone is near, once nothing stands where it would. 0 brings none back. *Ours. ARK has no jets. The hangar is looked at every ten minutes.* | yes |
 | `ThrusterBoostCooldown` | 4 | Seconds after a thruster car's boost ends before it may boost again (the Zephyr; Shift at the wheel). 0 is none: held, the boost runs on. *Ours. ARK has no cars.* | yes |
@@ -252,10 +253,11 @@ the admin's settings page may change a setting without a restart.
 | `SurfaceDragGravel` | 0.018 | Drag on gravel. *Ours. ARK has no cars.* | yes |
 | `SurfaceDragSand` | 0.03 | Drag on sand. *Ours. ARK has no cars.* | yes |
 | `SurfaceDragMud` | 0.035 | Drag on mud. *Ours. ARK has no cars.* | yes |
+| `VehicleCrashDamageMultiplier` | 0.5 | Scales the damage a powered road vehicle takes in a collision or hard landing. | yes |
 | `VehicleSpeedMultiplier` | 1 | Multiplies every car's and boat's top speed and reverse speed. *Ours. ARK has no cars. A vehicle's own ConfigOverrideVehicle wins.* | yes |
 | `VehicleGripMultiplier` | 1 | Multiplies every car's tyre grip, front and rear, on every surface. *Ours. ARK has no cars. A vehicle's own ConfigOverrideVehicle wins.* | yes |
 | `VehicleSteerMultiplier` | 1 | Multiplies every car's and boat's steering lock: higher turns tighter. *Ours. ARK has no cars. A vehicle's own ConfigOverrideVehicle wins.* | yes |
-| `ConfigOverrideVehicle` | none | One car's or boat's handling, on a line each: `(VehicleClass="core:compact",TopSpeed=40,ReverseSpeed=6,Power=1.2,Brake=13,Steer=0.55,SteerRate=2.4,FrontGrip=1.2,RearGrip=1.25,HandbrakeGrip=0.18,Mass=1100)`. Speeds in metres a second, steering in radians and radians a second, Power multiplies the engine's torque (a boat's thrust). Any field may be left out. A boat takes TopSpeed, ReverseSpeed, Power, Steer and SteerRate. A boat's TopSpeed caps its drive, and one above its own is given the thrust to reach it. It wins over the multipliers above. *Ours. ARK has no cars. A car's gearing still tops out where it does, about 60 to 87 m/s for most.* | yes |
+| `ConfigOverrideVehicle` | none | One car's or boat's handling, on a line each: `(VehicleClass="core:compact",TopSpeed=40,ReverseSpeed=6,Power=1.2,Brake=13,Steer=0.55,SteerRate=2.4,FrontGrip=1.2,RearGrip=1.25,HandbrakeGrip=0.18,Mass=1100)`. Speeds in metres a second, steering in radians and radians a second, Power multiplies the engine's torque (a boat's thrust). Road tyres also take FrontTraction, RearTraction, FrontAntiLock and RearAntiLock (sideways grip shares), BrakeHold (m/s), SteerSlack, SteerTime (seconds), PeakSlip (side/forward speed at peak grip), SlideGrip and SteerAlign (shares). Any field may be left out. A boat takes TopSpeed, ReverseSpeed, Power, Steer and SteerRate. A boat's TopSpeed caps its drive, and one above its own is given the thrust to reach it. It wins over the multipliers above. *Ours. ARK has no cars. A car's gearing still tops out where it does, about 60 to 87 m/s for most.* | yes |
 | `FoundBoatReturnDays` | 3 | Days of the game's clock after a berth where the map moors a vessel has lost it, sunk or sailed off, before another of its kind is moored there, owned by nobody, its condition and fuel rolled again. One comes as a car does, and only while the berth still has water enough under its keel. 0 brings none back. *Ours. ARK's rafts and boats are only built. Its own setting, so the yachts can be made rarer than the cars.* | yes |
 | `SuitHoverSeconds` | 10 | Seconds of climbing or hovering on a full reserve. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitBoostSeconds` | 5 | Seconds of boost (Shift in the air) on a full reserve. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |

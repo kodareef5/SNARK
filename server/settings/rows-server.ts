@@ -398,6 +398,7 @@ const rolling = live({ live: true, public: true, min: 0, max: ROLLING_MOST, note
 const drag = live({ live: true, public: true, min: 0, max: DRAG_MOST, note: "Ours. ARK has no cars." });
 const handling = (min: number, max: number) => live({ live: true, public: true, min, max, note: "Ours. ARK has no cars. A vehicle's own ConfigOverrideVehicle wins." });
 new Sheet(SERVER_ROWS, "snark", "Vehicles")
+  .f("WreckClearDays", 3, "An empty, unowned crash wreck clears after this many game days out of view. Zero keeps wrecks.", live({ live: true, max: 365 }))
   .f("FoundCarReturnDays", 3, "Days of the game's clock after a place where the map parks a car has lost its car, destroyed or driven off, before another is parked there, owned by nobody, its condition and fuel rolled again. One comes only while no survivor is near enough to see it come, nothing a tribe built stands within 60 m, and no body stands where it would. 0 brings none back.", live({ live: true, max: 365, note: "Ours. ARK has no cars. A place is looked at every ten minutes." }))
   .f("JetReturnHours", 6, "Real hours after the last jet from a map's hangar is destroyed before another is parked there, owned by nobody. While one lives anywhere, flown off or kept by a tribe, none comes. One comes whether or not anyone is near, once nothing stands where it would. 0 brings none back.", live({ live: true, max: 8760, note: "Ours. ARK has no jets. The hangar is looked at every ten minutes." }))
   .f("ThrusterBoostCooldown", 4, "Seconds after a thruster car's boost ends before it may boost again (the Zephyr; Shift at the wheel). 0 is none: held, the boost runs on.", live({ live: true, public: true, min: 0, max: 600, note: "Ours. ARK has no cars." }))
@@ -420,6 +421,7 @@ new Sheet(SERVER_ROWS, "snark", "Vehicles")
   .f("SurfaceDragGravel", GRAVEL.drag, "Drag on gravel.", drag)
   .f("SurfaceDragSand", SAND.drag, "Drag on sand.", drag)
   .f("SurfaceDragMud", MUD.drag, "Drag on mud.", drag)
+  .f("VehicleCrashDamageMultiplier", .5, "Scales the damage a powered road vehicle takes in a collision or hard landing.", live({ live: true, max: 10 }))
   .f("VehicleSpeedMultiplier", 1, "Multiplies every car's and boat's top speed and reverse speed.", handling(0.1, 3))
   .f("VehicleGripMultiplier", 1, "Multiplies every car's tyre grip, front and rear, on every surface.", handling(0.1, 5))
   .f("VehicleSteerMultiplier", 1, "Multiplies every car's and boat's steering lock: higher turns tighter.", handling(0.1, 3))
