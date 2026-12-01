@@ -13,8 +13,8 @@ function world(boxes: Box[]) {
   hf.heights.fill(64 * 256);
   const halves = (axis: number) => new Float32Array([0, ...boxes.map(b => b[axis]!)]);
   const structs = new StructureStore(dims, halves(3), halves(4), halves(5));
-  boxes.forEach(([x,y,z], i) => structs.add(i + 1, x, y, z, 0, 0, 1e6));
-  return { hf, structs };
+  const walls = boxes.map(([x, y, z], i) => structs.add(i + 1, x, y, z, 0, 0, 1e6));
+  return { hf, structs, walls };
 }
 function car(yaw = 0, pitch = 0, roll = 0) {
   const b = new Body(), q = new Float64Array(4);

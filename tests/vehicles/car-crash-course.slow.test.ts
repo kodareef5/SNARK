@@ -14,10 +14,21 @@ for (const [name, scenario, ticks] of [
   ["a 100 degree nose stand", leaning(-100, 0), 160],
   ["a 75 degree lean against a wall", leaning(0, 75), 100],
   ["a roof resting on a kerb edge", kerb(), 150],
-  ["a pitched drop into a three-metre gap", gap(-35), 420],
 ] as const) test(name + " ends in a supported rest", () => {
   const result = follow(scenario, ticks);
   expect(result.longest).toBeLessThan(3);
   expect(result.restTick).toBeGreaterThanOrEqual(0);
   expect(result.face).toBe(true);
+});
+
+
+test("a car wedged across a narrow slot settles and moves when a wall goes", () => {
+  const scenario = gap(-35), { b, world } = scenario;
+  const pinned = follow(scenario, 420);
+  expect(pinned.longest).toBeLessThan(3); expect(pinned.restTick).toBeGreaterThan(0);
+  const before = [b.y, b.z, b.vehicleQx];
+  world.structs.remove(world.walls[1]!);
+  const after = follow(scenario, 250);
+  expect(Math.hypot(b.y - before[0]!, b.z - before[1]!, b.vehicleQx - before[2]!)).toBeGreaterThan(.3);
+  expect(after.face).toBe(true); expect(after.restTick).toBeGreaterThan(0);
 });

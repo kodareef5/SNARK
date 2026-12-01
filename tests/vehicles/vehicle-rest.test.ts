@@ -158,7 +158,7 @@ test('an unsupported nose-down car tips under gravity instead of skating on its 
   expect(rests(b)).toBe(true); expect(Math.hypot(b.x - 128, b.z - 150)).toBeLessThan(5);
 });
 
-test('a car braced on its nose by a real floor and wall sleeps and wakes when the wall is removed', () => {
+test('a car lodged below a ledge settles and moves when a wall is removed', () => {
   const world = road(0, false), height = 3;
   const structs = new StructureStore(world.hf.dims, new Float32Array([0, 10, 6]), new Float32Array([0, height / 2, 4]), new Float32Array([0, 10, .25]));
   structs.add(1, 64, height / 2, 60, 0, 0, 100); const wall = structs.add(2, 64, 4, 73.25, 0, 0, 100);
@@ -172,7 +172,6 @@ test('a car braced on its nose by a real floor and wall sleeps and wakes when th
   for (let tick = 0; tick < 1800; tick++) stepVehicleBody(environment, b, 0, 0, BTN_JUMP, COMPACT_VEHICLE, undefined, undefined, false);
   expect([b.x, b.y, b.z, b.vehicleQx, b.vehicleQy, b.vehicleQz, b.vehicleQw]).toEqual(start);
   structs.remove(wall);
-  b.vz = 1;
   for (let tick = 0; tick < 30; tick++) stepVehicleBody(environment, b, 0, 0, 0, COMPACT_VEHICLE, undefined, undefined, false);
   expect(Math.hypot(b.x - start[0]!, b.y - start[1]!, b.z - start[2]!)).toBeGreaterThan(.1);
 });
