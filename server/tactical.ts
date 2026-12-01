@@ -402,11 +402,11 @@ export class Tactical {
     }
   }
 
-  /** Queues every chunk whose table changed since it was last looked at. */
+  /** Queues every chunk whose table changed since it was last looked at: those with a table, not every chunk of the map. */
   private sweep(): void {
-    const tables = this.world.structs.chunks;
-    for (let k = 0; k < tables.length; k++) {
-      const t = tables[k];
+    const tables = this.world.structs.chunks, held = this.world.structs.held;
+    for (let i = 0; i < held.length; i++) {
+      const k = held[i]!, t = tables[k];
       if (!t || t.version === this.seen[k]) continue;
       this.seen[k] = t.version;
       if (this.queued[k] === 0) {

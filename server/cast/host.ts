@@ -509,12 +509,13 @@ export class CastHost {
     const total = game.parts.all[PART.creatures] ?? 0, ticks = GOVERN_S * TICK_RATE;
     const creatures = this.creaturesWas < 0 ? 0 : (total - this.creaturesWas) / ticks;
     this.creaturesWas = total;
-    let ours = 0, awake = 0;
+    let ours = 0;
     for (const pid of this.stage.pids()) {
       const e = this.ctx.records.entOf.get(pid);
       if (e !== undefined && (ents.flags[e]! & F_AWAKE) !== 0) ours++;
     }
-    if (ours > 0) for (let e = 0; e < ents.cap; e++) if ((ents.flags[e]! & (F_ALIVE | F_AWAKE)) === (F_ALIVE | F_AWAKE)) awake++;
+    // The creatures part steps the awake list alone, so its time is shared among those it holds.
+    const awake = this.ctx.creatures.awakeCount;
     const ms = median + (awake > 0 ? (creatures * ours) / awake : 0);
     let late = 0;
     for (const c of game.clients) if (c?.active && !c.closed) late = Math.max(late, c.deferredShare);
