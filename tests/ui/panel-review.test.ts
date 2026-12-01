@@ -8,10 +8,13 @@ const review = resolve(repo, "planning/reference/panel-review");
 interface Row { id: string; family: string; source: string; route: string; needs: string; displayed?: string; kind: string }
 interface Review { status?: string; shots?: string[]; concept?: string }
 const context: { PANEL_CATALOG?: Row[]; PANEL_REVIEWS?: Record<string, Review> } = {};
-for (const file of ["panels.js", "reviews.js"]) runInNewContext(readFileSync(resolve(review, file), "utf8"), context);
-const catalog = context.PANEL_CATALOG!, reviews = context.PANEL_REVIEWS!;
+// The review lives in planning/, which the public repository leaves out: there every test here is skipped.
+const manifests = ["panels.js", "reviews.js"].map((file) => resolve(review, file));
+const present = manifests.every((file) => existsSync(file));
+if (present) for (const file of manifests) runInNewContext(readFileSync(file, "utf8"), context);
+const catalog = context.PANEL_CATALOG ?? [], reviews = context.PANEL_REVIEWS ?? {};
 
-test("Panel links have unique targets, opening routes and existing sources", () => {
+(present ? test : test.skip)("Panel links have unique targets, opening routes and existing sources", () => {
   expect(catalog.slice(0, 4).map(row => row.id)).toEqual(["wreck", "bag", "smithy", "menu"]);
   expect(new Set(catalog.map(row => row.id)).size).toBe(catalog.length);
   for (const row of catalog) {
@@ -25,7 +28,7 @@ test("Panel links have unique targets, opening routes and existing sources", () 
 });
 
 // The pictures are in the reference release, not in git (panel-review/README.md): skipped until they are unpacked.
-const pictures = existsSync(resolve(review, "shots"));
+const pictures = present && existsSync(resolve(review, "shots"));
 (pictures ? test : test.skip)("Each published review links to its own verified local images", () => {
   for (const [id, record] of Object.entries(reviews)) {
     expect(catalog.some(row => row.id === id)).toBe(true);
