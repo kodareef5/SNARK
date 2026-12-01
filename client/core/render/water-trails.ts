@@ -407,56 +407,58 @@ void waterTrails(vec3 rel, float depth, float footprint, inout vec2 slope, inout
     float age=wave.y, width=wave.z;
     vec4 section=fWaterPaths[i];
     float extent=width+2.+2.2*(age+section.x)+.5*(abs(path.z)+abs(path.w));
-    if (abs(rel.y-wave.x)>.12 || any(greaterThan(abs(d),abs(path.zw)+extent))) continue;
-    float gain=wave.w*smoothstep(.015,.24,depth);
-    vec2 dir; float dist, radius, band, crest=.78, foamCap=.24;
-    {
+    if (!(abs(rel.y-wave.x)>.12 || any(greaterThan(abs(d),abs(path.zw)+extent)))) {
+      float gain=wave.w*smoothstep(.015,.24,depth);
+      vec2 dir; float dist, radius, band, crest=.78, foamCap=.24;
       float halfLen=length(path.zw);
-      if (halfLen<.01) continue;
-      vec2 along=path.zw/halfLen, side=vec2(-along.y,along.x);
-      float axial=dot(d,along), lateral=dot(d,side);
-      float t=clamp(.5+.5*axial/halfLen,0.,1.), v=1.-t;
-      age+=section.x*v;
-      bool boat=section.w>2.5, jet=section.w>1.5 && !boat;
-      // The stern describes its own curve in a turn. Both ends carry the actual direction it travelled.
-      float tangent=0., outside=0.;
-      if (boat) {
-        lateral-=2.*halfLen*t*v*(v*section.y-t*section.z);
-        tangent=v*(1.-3.*t)*section.y+t*(3.*t-2.)*section.z;
-        outside=clamp(-sign(lateral)*(section.z-section.y)*1.9,-1.,1.);
-      }
-      vec2 normal=(side-tangent*along)*inversesqrt(1.+tangent*tangent);
-      float crossDist=abs(lateral)*dot(normal,side);
-      float past=max(abs(axial)-halfLen,0.);
-      // Overlap the ends across the width of a crest. A short segment joining at an angle must not leave a square hole.
-      radius=boat ? width + age*(1.46+.28*outside) : width + age*(jet?.99:.73);
-      if (past>.55+.52*radius || crossDist>radius+1.2) continue;
-      float mask=1.-smoothstep(.02,.35+.52*radius,past);
-      gain*=mask;
-      radius+=(boat?.16:.065)*ripple;
-      float fresh=1.-smoothstep(0.,boat?2.:1.05,age);
-      dir=sign(lateral)*normal; dist=crossDist;
-      // A wide swimmer's crests are as much wider; a survivor's and a skim's are as they were.
-      band=boat ? .22+.12*width+.10*age : (.13+.055*age+.08*fresh)*max(1.,width/.4);
-      if (boat) {
-        // Broad broken prop wash, with a taller outside shoulder and a weaker inside shoulder.
-        float core=1.-smoothstep(0.,.62*width+.30*age,dist);
-        float aerated=1.-smoothstep(.10,1.75,age);
-        float veins=sin(7.*lateral/max(.6,width)+2.4*sin(5.6*age)+1.8*age);
-        float streaks=smoothstep(.1,.9,abs(veins));
-        churn=max(churn,gain*core*(.16+.84*aerated)*(.35+.65*streaks));
-        foam=max(foam,gain*core*aerated*(.12+.45*streaks));
-        crest=1.17+.39*outside; foamCap=.38+.16*outside;
-      } else {
-        // The body or boot jets keep feeding fresh water at the tip. Older arms quickly return to the wind ripples.
-        churn=max(churn,gain*fresh*(jet?.88:.62)*(1.-smoothstep(.12*radius,1.35*radius,dist)));
-        crest=.70+1.1*fresh; foamCap=.17+(jet?.84:.62)*fresh;
+      if (!(halfLen<.01)) {
+        vec2 along=path.zw/halfLen, side=vec2(-along.y,along.x);
+        float axial=dot(d,along), lateral=dot(d,side);
+        float t=clamp(.5+.5*axial/halfLen,0.,1.), v=1.-t;
+        age+=section.x*v;
+        bool boat=section.w>2.5, jet=section.w>1.5 && !boat;
+        // The stern describes its own curve in a turn. Both ends carry the actual direction it travelled.
+        float tangent=0., outside=0.;
+        if (boat) {
+          lateral-=2.*halfLen*t*v*(v*section.y-t*section.z);
+          tangent=v*(1.-3.*t)*section.y+t*(3.*t-2.)*section.z;
+          outside=clamp(-sign(lateral)*(section.z-section.y)*1.9,-1.,1.);
+        }
+        vec2 normal=(side-tangent*along)*inversesqrt(1.+tangent*tangent);
+        float crossDist=abs(lateral)*dot(normal,side);
+        float past=max(abs(axial)-halfLen,0.);
+        // Overlap the ends across the width of a crest. A short segment joining at an angle must not leave a square hole.
+        radius=boat ? width + age*(1.46+.28*outside) : width + age*(jet?.99:.73);
+        if (!(past>.55+.52*radius || crossDist>radius+1.2)) {
+          float mask=1.-smoothstep(.02,.35+.52*radius,past);
+          gain*=mask;
+          radius+=(boat?.16:.065)*ripple;
+          float fresh=1.-smoothstep(0.,boat?2.:1.05,age);
+          dir=sign(lateral)*normal; dist=crossDist;
+          // A wide swimmer's crests are as much wider; a survivor's and a skim's are as they were.
+          band=boat ? .22+.12*width+.10*age : (.13+.055*age+.08*fresh)*max(1.,width/.4);
+          if (boat) {
+            // Broad broken prop wash, with a taller outside shoulder and a weaker inside shoulder.
+            float core=1.-smoothstep(0.,.62*width+.30*age,dist);
+            float aerated=1.-smoothstep(.10,1.75,age);
+            float veins=sin(7.*lateral/max(.6,width)+2.4*sin(5.6*age)+1.8*age);
+            float streaks=smoothstep(.1,.9,abs(veins));
+            churn=max(churn,gain*core*(.16+.84*aerated)*(.35+.65*streaks));
+            foam=max(foam,gain*core*aerated*(.12+.45*streaks));
+            crest=1.17+.39*outside; foamCap=.38+.16*outside;
+          } else {
+            // The body or boot jets keep feeding fresh water at the tip. Older arms quickly return to the wind ripples.
+            churn=max(churn,gain*fresh*(jet?.88:.62)*(1.-smoothstep(.12*radius,1.35*radius,dist)));
+            crest=.70+1.1*fresh; foamCap=.17+(jet?.84:.62)*fresh;
+          }
+          float u=(dist-radius)/band;
+          if (!(u>1. || u< -3.4)) {
+            gain*=1.-smoothstep(.45*band,1.8*band,footprint);
+            slope+=dir*gain*crest*(wakeRidge(u)+.32*wakeRidge((u+2.)*.85));
+            foam=max(foam,gain*foamCap*max(0.,1.-u*u)*broken);
+          }
+        }
       }
     }
-    float u=(dist-radius)/band;
-    if (u>1. || u< -3.4) continue;
-    gain*=1.-smoothstep(.45*band,1.8*band,footprint);
-    slope+=dir*gain*crest*(wakeRidge(u)+.32*wakeRidge((u+2.)*.85));
-    foam=max(foam,gain*foamCap*max(0.,1.-u*u)*broken);
   }
 }`;

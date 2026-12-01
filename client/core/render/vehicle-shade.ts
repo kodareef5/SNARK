@@ -114,14 +114,15 @@ float bodyOpen(vec3 p, vec3 n, float down) {
     uint bit = 1u << uint(i);
     if (bit > uWheelBones) break;
     vec3 c = uWheelCenters[i];
-    if ((uWheelBones & bit) == 0u || c.x < 0.0) continue;
-    float r = max(0.12, c.y);
-    vec3 e = vec3(abs(p.x) - c.x, p.yz - c.yz);
-    float gap = dot(e.yz, e.yz) / (r * r);
-    if (gap < best) {
-      best = gap;
-      d = e;
-      radius = r;
+    if (!((uWheelBones & bit) == 0u || c.x < 0.0)) {
+      float r = max(0.12, c.y);
+      vec3 e = vec3(abs(p.x) - c.x, p.yz - c.yz);
+      float gap = dot(e.yz, e.yz) / (r * r);
+      if (gap < best) {
+        best = gap;
+        d = e;
+        radius = r;
+      }
     }
   }
   return archOpen(sqrt(best), d / radius, vec3(p.x < 0.0 ? -n.x : n.x, n.yz)) * floorOpen(p, down);

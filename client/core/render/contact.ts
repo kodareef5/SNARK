@@ -224,17 +224,18 @@ export const CONTACT_GLSL = `float contact(vec3 rel, vec3 n, float on) {
     vec3 extent = abs(b.xyz);
     vec3 q = vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z) / extent;
     float l2 = dot(q, q);
-    if (l2 > 25.0) continue;
-    vec3 m = normalize(vec3(c * n.x - s * n.z, n.y, s * n.x + c * n.z) * extent);
-    float body = 1.0 - ${g(CONTACT_MOST)} * clamp(-dot(m, q) * inversesqrt(max(l2,1e-8)), 0.0, 1.0) / max(l2, 1.0);
-    if (b.z < 0.0 && n.y > 0.45) {
-      vec2 edge = max(abs(q.xz)-vec2(0.78),vec2(0.0))/vec2(1.02,0.66);
-      // Signed clearance measured on the receiver plane also works on ramps and decks.
-      float gap = -dot(d+vec3(0.0,b.y,0.0),n);
-      float strength = smoothstep(0.45,0.85,n.y)*smoothstep(-0.36,-0.06,gap)*(1.0-smoothstep(0.06,1.0,gap));
-      body *= 1.0-0.84*strength*(1.0-smoothstep(0.0,1.0,length(edge)));
+    if (!(l2 > 25.0)) {
+      vec3 m = normalize(vec3(c * n.x - s * n.z, n.y, s * n.x + c * n.z) * extent);
+      float body = 1.0 - ${g(CONTACT_MOST)} * clamp(-dot(m, q) * inversesqrt(max(l2,1e-8)), 0.0, 1.0) / max(l2, 1.0);
+      if (b.z < 0.0 && n.y > 0.45) {
+        vec2 edge = max(abs(q.xz)-vec2(0.78),vec2(0.0))/vec2(1.02,0.66);
+        // Signed clearance measured on the receiver plane also works on ramps and decks.
+        float gap = -dot(d+vec3(0.0,b.y,0.0),n);
+        float strength = smoothstep(0.45,0.85,n.y)*smoothstep(-0.36,-0.06,gap)*(1.0-smoothstep(0.06,1.0,gap));
+        body *= 1.0-0.84*strength*(1.0-smoothstep(0.0,1.0,length(edge)));
+      }
+      keep *= mix(1.0, body, clamp((reach2 - dot(a.xyz, a.xyz)) * fade, 0.0, 1.0));
     }
-    keep *= mix(1.0, body, clamp((reach2 - dot(a.xyz, a.xyz)) * fade, 0.0, 1.0));
   }
   return keep;
 #else

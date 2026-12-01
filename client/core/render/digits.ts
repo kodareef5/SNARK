@@ -171,8 +171,9 @@ vec3 digitsOf(vec2 c) {
   float d = 1000.0;
   for (int j = 0; j < 3; j++) {
     int i = at - 1 + j;
-    if (i < 0 || i >= int(n)) continue;
-    d = min(d, glyphDistance((word >> uint(3 + i * 4)) & 15u, vec2(u - (float(i) + 0.5) * ${v(ADVANCE)}, p.y)));
+    if (!(i < 0 || i >= int(n))) {
+      d = min(d, glyphDistance((word >> uint(3 + i * 4)) & 15u, vec2(u - (float(i) + 0.5) * ${v(ADVANCE)}, p.y)));
+    }
   }
   float w = max(fwidth(d), 0.0001);
   return vec3(clamp((${v(STROKE + OUTLINE)} - d) / w + 0.5, 0.0, 1.0), clamp((${v(STROKE)} - d) / w + 0.5, 0.0, 1.0), 0.86 + 0.22 * clamp((p.y + 0.78) / 1.56, 0.0, 1.0));

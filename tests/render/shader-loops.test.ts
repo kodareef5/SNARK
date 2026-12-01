@@ -27,3 +27,22 @@ test("every shader loop has a plain constant bound", () => {
   }
   expect([...odd]).toEqual([]);
 });
+
+// The contact and car-beam loops in the buildings' shader each skipped a slot with `continue`. Written as
+// `if (!(c)) { ... }` instead, the same loops cost 8 ms less a frame at a Las Vegas street on an M5
+// (planning/workstreams/shading.md, shading-1). `!(c)` keeps the test as it was, NaN included.
+test("no shader loop skips with continue", () => {
+  const found = new Map<string, string>();
+  for (const tierName of ["lowpoly", "medium", "high", "ultra"]) {
+    const tier = tierOf(tierName);
+    for (const [name, make] of Object.entries(PROGRAMS)) {
+      for (const light of [true, false]) {
+        const text = make(tier, "bc", false, light);
+        for (const source of [text.vertex, text.fragment]) {
+          for (const line of source.split("\n")) if (/\bcontinue\s*;/.test(line)) found.set(line.trim(), name);
+        }
+      }
+    }
+  }
+  expect([...found]).toEqual([]);
+});

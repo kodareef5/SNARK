@@ -152,15 +152,17 @@ vec3 dropStreaks(vec3 d, float px) {
   vec3 light = vec3(0.0);
   for (int k = 0; k < ${DROP_STREAKS}; k++) {
     vec4 h = fDrops[k*2], t = fDrops[k*2+1];
-    if (h.w <= 0.0) continue;
-    vec3 ab = h.xyz - t.xyz;
-    float s = clamp(dot(d - t.xyz, ab)/max(1.0e-9, dot(ab, ab)), 0.0, 1.0);
-    float off = length(d - normalize(t.xyz + s*ab)), w = max(${f(STREAK_WIDTH)}, ${f(STREAK_PIXELS)}*px);
-    float gap = dot(d - h.xyz, d - h.xyz);
-    if (min(off*off, gap) > ${f(STREAK_PAST * STREAK_PAST)}*w*w) continue;
-    float trail = exp(-off*off/(w*w))*s*s;
-    float tip = exp(-gap/(4.0*w*w)), halo = exp(-sqrt(gap)/(${f(STREAK_HALO)}*w));
-    light += h.w*(dropTint(t.w)*(2.4*trail + 1.2*tip + 0.5*halo) + 3.2*tip + 0.5*trail*s*s);
+    if (!(h.w <= 0.0)) {
+      vec3 ab = h.xyz - t.xyz;
+      float s = clamp(dot(d - t.xyz, ab)/max(1.0e-9, dot(ab, ab)), 0.0, 1.0);
+      float off = length(d - normalize(t.xyz + s*ab)), w = max(${f(STREAK_WIDTH)}, ${f(STREAK_PIXELS)}*px);
+      float gap = dot(d - h.xyz, d - h.xyz);
+      if (!(min(off*off, gap) > ${f(STREAK_PAST * STREAK_PAST)}*w*w)) {
+        float trail = exp(-off*off/(w*w))*s*s;
+        float tip = exp(-gap/(4.0*w*w)), halo = exp(-sqrt(gap)/(${f(STREAK_HALO)}*w));
+        light += h.w*(dropTint(t.w)*(2.4*trail + 1.2*tip + 0.5*halo) + 3.2*tip + 0.5*trail*s*s);
+      }
+    }
   }
   return light;
 }

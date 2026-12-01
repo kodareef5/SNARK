@@ -571,9 +571,10 @@ vec3 eyeGlint(vec3 rel, vec3 ray) {
     vec4 s = fEyes[i*4], tint = fEyes[i*4+1];
     vec2 away = rel.xz-s.xz;
     float dd = dot(away,away), up = clamp(ray.y,0.,1.);
-    if (s.w <= 0. || dd >= best) continue;
-    best = dd;
-    glint = tint.rgb*(tint.w*(.25+.75*up)*.55+.05*fEyes[i*4+3].w*up);
+    if (!(s.w <= 0. || dd >= best)) {
+      best = dd;
+      glint = tint.rgb*(tint.w*(.25+.75*up)*.55+.05*fEyes[i*4+3].w*up);
+    }
   }
   return glint/max(fSunColor.w,1.e-6);
 }`;
@@ -587,46 +588,47 @@ vec3 eyeEnergy(vec3 rel, float along, float across, float footprint) {
     vec4 s = fEyes[i*4], tint = fEyes[i*4+1], life = fEyes[i*4+2], foot = fEyes[i*4+3];
     vec2 away = rel.xz-s.xz;
     float dd = dot(away,away);
-    if (s.w <= 0. || dd >= best) continue;
-    best = dd;
-    float kind = floor(s.w/120.), phase = s.w-120.*kind, form = kind-3.*floor(kind/3.), t = life.x, id;
-    float height = rel.y-foot.x, a = along, side = across*2.6+13.*life.z, turns = 1., n1, n2, wave, sparkAt;
-    float charge = smoothstep(4.,9.,phase)*(1.-smoothstep(9.,13.,phase));
-    float run = 2.2*t+20.*smoothstep(4.,13.,phase), lit = eyeStrike(t,life.z,tint.w,life.w,foot.w,id);
-    if (a < -1.e9) {
-      float ex = form < .5 ? ${g(EMITTERS[0].x)} : form < 1.5 ? ${g(EMITTERS[1].x)} : ${g(EMITTERS[2].x)};
-      vec2 m = away+ex*vec2(foot.y,-foot.z);
-      float r = length(m);
-      a = height < -640. ? -r : height;
-      side = .37*(m.x-m.y);
-      if (height < -640.) {
-        float th = atan(m.y,m.x+1.e-10), turn = th-2.3*run/max(r,3.), turn2 = th-4.1*run/max(r,3.);
-        n1 = eyeNoise(r*vec2(cos(turn),sin(turn))*.45,3.);
-        n2 = eyeNoise(r*vec2(cos(turn2),sin(turn2))*1.3+vec2(7.,0.),4.);
-        wave = 24.*th/6.2831853-r/7.-4.5*run/7.;
-        sparkAt = 96.*th/6.2831853-r/2.5-9.*run/2.5;
-        turns = 24.;
+    if (!(s.w <= 0. || dd >= best)) {
+      best = dd;
+      float kind = floor(s.w/120.), phase = s.w-120.*kind, form = kind-3.*floor(kind/3.), t = life.x, id;
+      float height = rel.y-foot.x, a = along, side = across*2.6+13.*life.z, turns = 1., n1, n2, wave, sparkAt;
+      float charge = smoothstep(4.,9.,phase)*(1.-smoothstep(9.,13.,phase));
+      float run = 2.2*t+20.*smoothstep(4.,13.,phase), lit = eyeStrike(t,life.z,tint.w,life.w,foot.w,id);
+      if (a < -1.e9) {
+        float ex = form < .5 ? ${g(EMITTERS[0].x)} : form < 1.5 ? ${g(EMITTERS[1].x)} : ${g(EMITTERS[2].x)};
+        vec2 m = away+ex*vec2(foot.y,-foot.z);
+        float r = length(m);
+        a = height < -640. ? -r : height;
+        side = .37*(m.x-m.y);
+        if (height < -640.) {
+          float th = atan(m.y,m.x+1.e-10), turn = th-2.3*run/max(r,3.), turn2 = th-4.1*run/max(r,3.);
+          n1 = eyeNoise(r*vec2(cos(turn),sin(turn))*.45,3.);
+          n2 = eyeNoise(r*vec2(cos(turn2),sin(turn2))*1.3+vec2(7.,0.),4.);
+          wave = 24.*th/6.2831853-r/7.-4.5*run/7.;
+          sparkAt = 96.*th/6.2831853-r/2.5-9.*run/2.5;
+          turns = 24.;
+        }
       }
+      if (turns == 1.) {
+        n1 = eyeNoise(vec2(a*.45-2.3*run,side*2.2),3.);
+        n2 = eyeNoise(vec2(a*1.3-4.1*run,side*3.7+7.),4.);
+        wave = (a-4.5*run)/7.;
+        sparkAt = (a-9.*run)/2.5;
+      }
+      float fil = 1.-abs(2.*n1-1.), fil2 = 1.-abs(2.*n2-1.);
+      float threads = .7*pow(fil,6.)+.5*pow(fil2,8.);
+      float k = fract(wave), every = turns == 1. ? 1.e6 : turns;
+      float packet = exp(-(1.-k)*4.)*smoothstep(1.,.95,k)*(.35+.65*eyeHash(vec2(mod(floor(wave),every),17.),5.));
+      float surge = pow(.5+.5*sin((a-25.*run)*.039),4.);
+      float beads = turns == 1. ? .92+.08*cos(a*31.4)*smoothstep(.08,.02,footprint) : 1.;
+      float cell = mod(floor(sparkAt),turns == 1. ? 1.e6 : 4.*turns), into = fract(sparkAt)*2.5;
+      float sx = (into-.4-1.7*eyeHash(vec2(cell,29.),6.))/.12, sy = (across-1.6*eyeHash(vec2(cell,31.),6.)+.8)/.15;
+      float spark = eyeHash(vec2(cell,23.),6.) < .35 ? exp(-sx*sx-sy*sy)*smoothstep(.15,.04,footprint) : 0.;
+      float pulse = foot.w*(.62+.12*sin(1.25*t)+.3*tint.w+(.2+.7*charge)*surge+1.3*lit);
+      float e = pulse*(.3+1.1*threads+(.9+.9*charge+.3*tint.w)*packet+1.4*spark)*beads;
+      float hot = e*exp(-across*across*6.);
+      light = ${g(ENERGY_GAIN)}*(tint.rgb*e*exp(-across*across*2.2)*1.45+vec3(${ENERGY_WHITE.map(g).join(",")})*.9*hot*hot);
     }
-    if (turns == 1.) {
-      n1 = eyeNoise(vec2(a*.45-2.3*run,side*2.2),3.);
-      n2 = eyeNoise(vec2(a*1.3-4.1*run,side*3.7+7.),4.);
-      wave = (a-4.5*run)/7.;
-      sparkAt = (a-9.*run)/2.5;
-    }
-    float fil = 1.-abs(2.*n1-1.), fil2 = 1.-abs(2.*n2-1.);
-    float threads = .7*pow(fil,6.)+.5*pow(fil2,8.);
-    float k = fract(wave), every = turns == 1. ? 1.e6 : turns;
-    float packet = exp(-(1.-k)*4.)*smoothstep(1.,.95,k)*(.35+.65*eyeHash(vec2(mod(floor(wave),every),17.),5.));
-    float surge = pow(.5+.5*sin((a-25.*run)*.039),4.);
-    float beads = turns == 1. ? .92+.08*cos(a*31.4)*smoothstep(.08,.02,footprint) : 1.;
-    float cell = mod(floor(sparkAt),turns == 1. ? 1.e6 : 4.*turns), into = fract(sparkAt)*2.5;
-    float sx = (into-.4-1.7*eyeHash(vec2(cell,29.),6.))/.12, sy = (across-1.6*eyeHash(vec2(cell,31.),6.)+.8)/.15;
-    float spark = eyeHash(vec2(cell,23.),6.) < .35 ? exp(-sx*sx-sy*sy)*smoothstep(.15,.04,footprint) : 0.;
-    float pulse = foot.w*(.62+.12*sin(1.25*t)+.3*tint.w+(.2+.7*charge)*surge+1.3*lit);
-    float e = pulse*(.3+1.1*threads+(.9+.9*charge+.3*tint.w)*packet+1.4*spark)*beads;
-    float hot = e*exp(-across*across*6.);
-    light = ${g(ENERGY_GAIN)}*(tint.rgb*e*exp(-across*across*2.2)*1.45+vec3(${ENERGY_WHITE.map(g).join(",")})*.9*hot*hot);
   }
   return light;
 }`;
@@ -701,25 +703,27 @@ vec4 eyeStorm(vec3 d, vec3 s, float seed, float dir, float t, float storm, float
     float tt = (EYE_SHEETS[k]-camY)/d.y;
     vec2 q = (d.xz*tt-s.xz)*.001;
     float r = length(q);
-    if (tt <= 0. || r > reach) continue;
-    float cover, thick, relief = 0.;
-    if (k == 0) {
-      cover = smoothstep(.42,.12,r)*min(1.,storm*3.);
-      thick = .55+.45*smoothstep(.4,.1,r)-.25*eyeNoise(vec2(q.x*14.+seed*9.,q.y*14.),8.);
-    } else {
-      float lod = log2(max(1.e-6,tt*px*.655));
-      vec2 here = eyeStormCloud(q,float(k),seed,dir,t,storm,reach,lod);
-      cover = here.x;
-      thick = here.y;
-      if (k > 1) cover *= smoothstep(.2+.25*float(k-1),.5+.25*float(k-1),thick+.35*smoothstep(1.1,.3,r));
-      if (cover > .004 && EYE_RELIEF > 0. && side > .001) relief = clamp((thick-eyeStormCloud(q+.12*EYE_WAY.xz/side,float(k),seed,dir,t,storm,reach,lod+1.).y)*3.5*side,-.7,.7)*EYE_RELIEF;
+    if (!(tt <= 0. || r > reach)) {
+      float cover, thick, relief = 0.;
+      if (k == 0) {
+        cover = smoothstep(.42,.12,r)*min(1.,storm*3.);
+        thick = .55+.45*smoothstep(.4,.1,r)-.25*eyeNoise(vec2(q.x*14.+seed*9.,q.y*14.),8.);
+      } else {
+        float lod = log2(max(1.e-6,tt*px*.655));
+        vec2 here = eyeStormCloud(q,float(k),seed,dir,t,storm,reach,lod);
+        cover = here.x;
+        thick = here.y;
+        if (k > 1) cover *= smoothstep(.2+.25*float(k-1),.5+.25*float(k-1),thick+.35*smoothstep(1.1,.3,r));
+        if (cover > .004 && EYE_RELIEF > 0. && side > .001) relief = clamp((thick-eyeStormCloud(q+.12*EYE_WAY.xz/side,float(k),seed,dir,t,storm,reach,lod+1.).y)*3.5*side,-.7,.7)*EYE_RELIEF;
+      }
+      if (!(cover < .004)) {
+        float glow = adapt*(3.2*exp(-length(q-at)/.45)+.12)*(.35+.65*exp(-1.5*thick));
+        float beam = (.5+.9*power)*open*(k == 0 ? 2.6 : k == 1 ? 1.2 : .3)*exp(-r/(k == 0 ? .11 : .22));
+        float a = cover*.95;
+        light += held*a*(eyeCloudLit(thick,relief,d,behind)*(k == 0 ? .55 : 1.)+vec3(${FLASH.map(g).join(",")})*glow+tint*beam);
+        held *= 1.-a;
+      }
     }
-    if (cover < .004) continue;
-    float glow = adapt*(3.2*exp(-length(q-at)/.45)+.12)*(.35+.65*exp(-1.5*thick));
-    float beam = (.5+.9*power)*open*(k == 0 ? 2.6 : k == 1 ? 1.2 : .3)*exp(-r/(k == 0 ? .11 : .22));
-    float a = cover*.95;
-    light += held*a*(eyeCloudLit(thick,relief,d,behind)*(k == 0 ? .55 : 1.)+vec3(${FLASH.map(g).join(",")})*glow+tint*beam);
-    held *= 1.-a;
   }
 #if EYE_OCTAVES > 2
   if (flash > 0.) {
@@ -750,114 +754,117 @@ vec4 eyeOptics(vec3 d, vec3 behind) {
 #endif
   for (int i=0; i<3; i++) {
     vec4 s = fEyes[i*4], tint = fEyes[i*4+1], life = fEyes[i*4+2], foot = fEyes[i*4+3];
-    if (s.w <= 0.) continue;
-    float kind = floor(s.w/120.), phase = s.w-120.*kind, figure = floor(kind/3.), form = kind-3.*figure;
-    float power = tint.w, t = life.x, bloom = life.y, seed = life.z, storm = life.w, open = foot.w;
-    float dir = fract(seed*3.7) < .5 ? 1. : -1., size = .85+.35*fract(seed*7.13), speed = .8+.5*fract(seed*13.71), off = 6.2831853*fract(seed*29.3);
-    float glow = 0., white = 0., pupil = 1.;
-    vec3 fringe = vec3(0.);
-    if (power > .001) for (int j=0; j<3; j++) {
-      float k = float(j), dist = (s.y+k*185.)/d.y;
-      vec2 p = (d.xz*dist-s.xz)*.001;
-      if (dist <= 0. || max(abs(p.x),abs(p.y)) > 3.2) continue;
-      float r = length(p), th = atan(p.y,p.x+1.e-10);
-      if (form == 2.) {
-        if (j == 0) pupil *= 1.-.8*power*(1.-smoothstep(.17,.54,r));
-        if (figure == 1.) {
-          float psi = dir*th-1.2*log(r+.15)+.32*speed*t+k*.5+off;
-          float dd = abs(fract(psi*3./6.2831853)-.5)*6.2831853/3.*r*.64, wide = .09+.16*r;
-          float far = .5+1.5*bloom*size;
-          float reach = smoothstep(.15+.04*k,.4,r)*(1.-smoothstep(far-.6,far,r));
-          float band = exp(-dd/wide), flutes = .5+.5*cos(30.*dd/wide+9.*log(r+.15)-1.1*t);
-          glow += power*reach*band*(.55+1.5*flutes*flutes);
-          white += power*reach*(.35*exp(-dd/.012)+.06*band*flutes);
-        } else if (figure == 2.) {
-          float ring = (.38+.42*k)*(.7+.6*bloom*size), e = r-ring;
-          float opened = smoothstep(k*.22,k*.22+.3,bloom);
-          float spin = (j == 1 ? -1. : 1.)*dir*.12*speed*t+off;
-          float along = fract((th+spin)*(9.+3.*k)/6.2831853);
-          float gap = smoothstep(0.,.08,along)*(1.-smoothstep(.72,.8,along));
-          glow += power*opened*gap*exp(-(e/.07)*(e/.07))*(.6+.4*along)*2.;
-          white += power*opened*gap*.9*exp(-abs(e-.05)/.01);
-        } else {
-          float twist = th+1.76*log(.22+r)-.17*dir*speed*t-.27*k+.12*sin(3.*th+.8*r)+.21*sin(2.*th-.28*k+.11*t)+off;
-          float pleat = abs(sin(1.5*twist))*max(.18,r);
-          float outer = (.65+bloom*1.43*size)*(1.+.11*sin(3.*th+.23*t));
-          float reach = smoothstep(.17+k*.045,.49+k*.045,r)*(1.-smoothstep(outer-.63,outer,r));
-          float rail = pleat-(.045+.024*k)*r, veil = exp(-pleat/(.105+.105*r));
-          float flutes = .5+.5*cos(25.*pleat+1.6*sin(5.*th+3.2*r-.21*t));
-          pupil *= 1.-.24*power*reach*veil;
-          glow += power*reach*(veil*(.83+1.48*flutes*flutes)+.95*exp(-abs(rail)/.027));
-          white += power*reach*(.40*exp(-abs(rail)/.016)+.085*veil*flutes);
+    if (!(s.w <= 0.)) {
+      float kind = floor(s.w/120.), phase = s.w-120.*kind, figure = floor(kind/3.), form = kind-3.*figure;
+      float power = tint.w, t = life.x, bloom = life.y, seed = life.z, storm = life.w, open = foot.w;
+      float dir = fract(seed*3.7) < .5 ? 1. : -1., size = .85+.35*fract(seed*7.13), speed = .8+.5*fract(seed*13.71), off = 6.2831853*fract(seed*29.3);
+      float glow = 0., white = 0., pupil = 1.;
+      vec3 fringe = vec3(0.);
+      if (power > .001) for (int j=0; j<3; j++) {
+        float k = float(j), dist = (s.y+k*185.)/d.y;
+        vec2 p = (d.xz*dist-s.xz)*.001;
+        if (!(dist <= 0. || max(abs(p.x),abs(p.y)) > 3.2)) {
+          float r = length(p), th = atan(p.y,p.x+1.e-10);
+          if (form == 2.) {
+            if (j == 0) pupil *= 1.-.8*power*(1.-smoothstep(.17,.54,r));
+            if (figure == 1.) {
+              float psi = dir*th-1.2*log(r+.15)+.32*speed*t+k*.5+off;
+              float dd = abs(fract(psi*3./6.2831853)-.5)*6.2831853/3.*r*.64, wide = .09+.16*r;
+              float far = .5+1.5*bloom*size;
+              float reach = smoothstep(.15+.04*k,.4,r)*(1.-smoothstep(far-.6,far,r));
+              float band = exp(-dd/wide), flutes = .5+.5*cos(30.*dd/wide+9.*log(r+.15)-1.1*t);
+              glow += power*reach*band*(.55+1.5*flutes*flutes);
+              white += power*reach*(.35*exp(-dd/.012)+.06*band*flutes);
+            } else if (figure == 2.) {
+              float ring = (.38+.42*k)*(.7+.6*bloom*size), e = r-ring;
+              float opened = smoothstep(k*.22,k*.22+.3,bloom);
+              float spin = (j == 1 ? -1. : 1.)*dir*.12*speed*t+off;
+              float along = fract((th+spin)*(9.+3.*k)/6.2831853);
+              float gap = smoothstep(0.,.08,along)*(1.-smoothstep(.72,.8,along));
+              glow += power*opened*gap*exp(-(e/.07)*(e/.07))*(.6+.4*along)*2.;
+              white += power*opened*gap*.9*exp(-abs(e-.05)/.01);
+            } else {
+              float twist = th+1.76*log(.22+r)-.17*dir*speed*t-.27*k+.12*sin(3.*th+.8*r)+.21*sin(2.*th-.28*k+.11*t)+off;
+              float pleat = abs(sin(1.5*twist))*max(.18,r);
+              float outer = (.65+bloom*1.43*size)*(1.+.11*sin(3.*th+.23*t));
+              float reach = smoothstep(.17+k*.045,.49+k*.045,r)*(1.-smoothstep(outer-.63,outer,r));
+              float rail = pleat-(.045+.024*k)*r, veil = exp(-pleat/(.105+.105*r));
+              float flutes = .5+.5*cos(25.*pleat+1.6*sin(5.*th+3.2*r-.21*t));
+              pupil *= 1.-.24*power*reach*veil;
+              glow += power*reach*(veil*(.83+1.48*flutes*flutes)+.95*exp(-abs(rail)/.027));
+              white += power*reach*(.40*exp(-abs(rail)/.016)+.085*veil*flutes);
+            }
+          } else if (form == 1.) {
+            vec2 q = vec2(p.x-.10*k,(p.y+.07*k)*1.16);
+            float rq = length(q), theta = atan(q.y,q.x+1.e-10);
+            if (figure == 2.) {
+              float ring = .5+.75*bloom*size+k*.2, e = rq-ring;
+              float gone = .42*speed*max(0.,t-9.), rel = mod(dir*(theta-off),6.2831853);
+              float lit = gone >= 6.2831853 ? 1. : 1.-smoothstep(gone-.05,gone,rel);
+              float ticks = pow(max(0.,cos(48.*theta)),16.)*exp(-abs(e+.07)/.06);
+              float major = pow(max(0.,cos(8.*theta)),40.)*exp(-abs(e+.11)/.1);
+              glow += power*lit*(.6*exp(-abs(e)/.012)+1.3*ticks+1.6*major);
+              float tip = abs(mod(rel-gone+3.14159265,6.2831853)-3.14159265);
+              white += power*3.2*exp(-length(vec2(tip*ring,e))/.07);
+              if (j == 0) pupil *= 1.-.5*power*(1.-smoothstep(-.3,0.,e));
+            } else {
+              float head = dir*.54*speed*(t-9.)-k*.68+off;
+              float lag = mod(dir*(head-theta),6.2831853);
+              float radius = .43+bloom*.66*size+k*.23+.055*sin(2.*theta+k);
+              float edge = rq-radius+.014*sin(9.*theta-dir*t*.64);
+              float trail = (1.-smoothstep(2.1,3.55,lag))*smoothstep(0.,.075,lag);
+              float ticks = pow(max(0.,cos(24.*theta-k*.62)),12.);
+              float core = exp(-abs(edge)/.023);
+              glow += power*trail*(1.55*exp(-abs(edge)/.092)+core+1.58*ticks*exp(-abs(edge+.082)/.076));
+              if (figure == 1.) glow += power*trail*.55*pow(.5+.5*cos(70.*theta+3.*k),24.)*smoothstep(.06,.2,rq)*(1.-smoothstep(radius-.08,radius,rq))*(.4+.6*rq/radius);
+              float tip = min(lag,6.2831853-lag);
+              white += power*(3.4*exp(-length(vec2(tip*radius,edge))/.077)+.45*core*trail);
+            }
+          } else if (figure == 1.) {
+            float arms = 2.+floor(fract(seed*41.3)*2.99);
+            float psi = dir*th-2.4*log(r+.08)+.55*speed*t+k*.9+off;
+            float dd = abs(fract(psi*arms/6.2831853)-.5)*6.2831853/arms*r*.385;
+            float far = (.25+1.25*bloom*size)*(1.+.1*k);
+            float reach = smoothstep(.07,.2,r)*(1.-smoothstep(far-.45,far,r));
+            float veil = exp(-dd/(.035+.07*r)), stream = .5+.5*cos(26.*log(r+.08)-3.*t+5.*psi);
+            glow += power*reach*veil*(.7+2.2*stream*stream);
+            white += power*reach*(1.6*exp(-dd/.008)+.12*veil*stream);
+            if (j == 0) pupil *= 1.-.7*power*(1.-smoothstep(.1,.42,r));
+          } else if (figure == 2.) {
+            float ca = cos(th-dir*.07*speed*t-off), wing = pow(abs(ca),.7);
+            float ring = (.3+1.05*bloom*size)*(1.+.12*k)*(1.+.42*ca*ca);
+            float e = r-ring+.02*sin(7.*th-1.3*dir*t);
+            float veil = exp(-abs(e)/(.05+.1*wing));
+            fringe += power*wing*.9*exp(-abs(vec3(e-.04,e,e+.04))/.03);
+            glow += power*wing*veil*.9;
+            white += power*wing*1.4*exp(-abs(e)/.008);
+            if (j == 0) pupil *= 1.-.75*power*(1.-smoothstep(-.3,.05,e));
+          } else {
+            float turn = th+dir*speed*t*(j == 1 ? -.18 : .13)+k*1.23+off;
+            float radius = (.18+.94*bloom*size)*(1.+.13*k+.08*sin(2.*turn)+.035*sin(3.*turn+k));
+            float edge = r-radius;
+            if (j == 0) pupil *= 1.-.78*power*(1.-smoothstep(-.26,.06,edge));
+            if (!(abs(edge) > .77)) {
+              float warp = edge+.026*sin(9.*turn+7.*edge-t*.34)+.012*sin(19.*turn+t*.71);
+              float fold = .36+.64*(.5+.5*cos(3.*turn+4.*warp-k));
+              float veil = exp(-abs(warp)/(.06+.115*fold));
+              float stream = .5+.5*cos(38.*warp+3.*turn+1.45*sin(5.*turn+11.*warp));
+              glow += power*fold*veil*(.60+2.65*stream*stream);
+              float bolt = warp+.015*sin(21.*turn+t)+.006*sin(47.*turn-t*1.8);
+              white += power*fold*(1.85*exp(-abs(bolt)/.009)+.17*veil*stream);
+            }
+          }
         }
-      } else if (form == 1.) {
-        vec2 q = vec2(p.x-.10*k,(p.y+.07*k)*1.16);
-        float rq = length(q), theta = atan(q.y,q.x+1.e-10);
-        if (figure == 2.) {
-          float ring = .5+.75*bloom*size+k*.2, e = rq-ring;
-          float gone = .42*speed*max(0.,t-9.), rel = mod(dir*(theta-off),6.2831853);
-          float lit = gone >= 6.2831853 ? 1. : 1.-smoothstep(gone-.05,gone,rel);
-          float ticks = pow(max(0.,cos(48.*theta)),16.)*exp(-abs(e+.07)/.06);
-          float major = pow(max(0.,cos(8.*theta)),40.)*exp(-abs(e+.11)/.1);
-          glow += power*lit*(.6*exp(-abs(e)/.012)+1.3*ticks+1.6*major);
-          float tip = abs(mod(rel-gone+3.14159265,6.2831853)-3.14159265);
-          white += power*3.2*exp(-length(vec2(tip*ring,e))/.07);
-          if (j == 0) pupil *= 1.-.5*power*(1.-smoothstep(-.3,0.,e));
-        } else {
-          float head = dir*.54*speed*(t-9.)-k*.68+off;
-          float lag = mod(dir*(head-theta),6.2831853);
-          float radius = .43+bloom*.66*size+k*.23+.055*sin(2.*theta+k);
-          float edge = rq-radius+.014*sin(9.*theta-dir*t*.64);
-          float trail = (1.-smoothstep(2.1,3.55,lag))*smoothstep(0.,.075,lag);
-          float ticks = pow(max(0.,cos(24.*theta-k*.62)),12.);
-          float core = exp(-abs(edge)/.023);
-          glow += power*trail*(1.55*exp(-abs(edge)/.092)+core+1.58*ticks*exp(-abs(edge+.082)/.076));
-          if (figure == 1.) glow += power*trail*.55*pow(.5+.5*cos(70.*theta+3.*k),24.)*smoothstep(.06,.2,rq)*(1.-smoothstep(radius-.08,radius,rq))*(.4+.6*rq/radius);
-          float tip = min(lag,6.2831853-lag);
-          white += power*(3.4*exp(-length(vec2(tip*radius,edge))/.077)+.45*core*trail);
-        }
-      } else if (figure == 1.) {
-        float arms = 2.+floor(fract(seed*41.3)*2.99);
-        float psi = dir*th-2.4*log(r+.08)+.55*speed*t+k*.9+off;
-        float dd = abs(fract(psi*arms/6.2831853)-.5)*6.2831853/arms*r*.385;
-        float far = (.25+1.25*bloom*size)*(1.+.1*k);
-        float reach = smoothstep(.07,.2,r)*(1.-smoothstep(far-.45,far,r));
-        float veil = exp(-dd/(.035+.07*r)), stream = .5+.5*cos(26.*log(r+.08)-3.*t+5.*psi);
-        glow += power*reach*veil*(.7+2.2*stream*stream);
-        white += power*reach*(1.6*exp(-dd/.008)+.12*veil*stream);
-        if (j == 0) pupil *= 1.-.7*power*(1.-smoothstep(.1,.42,r));
-      } else if (figure == 2.) {
-        float ca = cos(th-dir*.07*speed*t-off), wing = pow(abs(ca),.7);
-        float ring = (.3+1.05*bloom*size)*(1.+.12*k)*(1.+.42*ca*ca);
-        float e = r-ring+.02*sin(7.*th-1.3*dir*t);
-        float veil = exp(-abs(e)/(.05+.1*wing));
-        fringe += power*wing*.9*exp(-abs(vec3(e-.04,e,e+.04))/.03);
-        glow += power*wing*veil*.9;
-        white += power*wing*1.4*exp(-abs(e)/.008);
-        if (j == 0) pupil *= 1.-.75*power*(1.-smoothstep(-.3,.05,e));
-      } else {
-        float turn = th+dir*speed*t*(j == 1 ? -.18 : .13)+k*1.23+off;
-        float radius = (.18+.94*bloom*size)*(1.+.13*k+.08*sin(2.*turn)+.035*sin(3.*turn+k));
-        float edge = r-radius;
-        if (j == 0) pupil *= 1.-.78*power*(1.-smoothstep(-.26,.06,edge));
-        if (abs(edge) > .77) continue;
-        float warp = edge+.026*sin(9.*turn+7.*edge-t*.34)+.012*sin(19.*turn+t*.71);
-        float fold = .36+.64*(.5+.5*cos(3.*turn+4.*warp-k));
-        float veil = exp(-abs(warp)/(.06+.115*fold));
-        float stream = .5+.5*cos(38.*warp+3.*turn+1.45*sin(5.*turn+11.*warp));
-        glow += power*fold*veil*(.60+2.65*stream*stream);
-        float bolt = warp+.015*sin(21.*turn+t)+.006*sin(47.*turn-t*1.8);
-        white += power*fold*(1.85*exp(-abs(bolt)/.009)+.17*veil*stream);
       }
+      vec4 st = eyeStorm(d, s.xyz, seed, dir, t, storm, power, open, tint.rgb, behind, px, fDrops[${DROP_STREAKS * 2}+i]);
+      float top = s.y-${g(EYE_SKY - KNOT_SHEET)}, shaft = 0.;
+      if (form == 2.) {
+        ${MASTS_GLSL}
+      } else shaft = eyeBeam(d, s.xz, foot.x, top, power, phase, t, 1.);
+      shaft *= (.5+.9*power)*open;
+      light += transmission*(st.rgb+(st.a+${g(FIGURE_THROUGH)}*(1.-st.a))*(tint.rgb*glow+white+fringe))+tint.rgb*shaft+.3*power*min(1.,shaft*shaft);
+      transmission *= pupil*st.a;
     }
-    vec4 st = eyeStorm(d, s.xyz, seed, dir, t, storm, power, open, tint.rgb, behind, px, fDrops[${DROP_STREAKS * 2}+i]);
-    float top = s.y-${g(EYE_SKY - KNOT_SHEET)}, shaft = 0.;
-    if (form == 2.) {
-      ${MASTS_GLSL}
-    } else shaft = eyeBeam(d, s.xz, foot.x, top, power, phase, t, 1.);
-    shaft *= (.5+.9*power)*open;
-    light += transmission*(st.rgb+(st.a+${g(FIGURE_THROUGH)}*(1.-st.a))*(tint.rgb*glow+white+fringe))+tint.rgb*shaft+.3*power*min(1.,shaft*shaft);
-    transmission *= pupil*st.a;
   }
   return vec4(light, transmission);
 }`;

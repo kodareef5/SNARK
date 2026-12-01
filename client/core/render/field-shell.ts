@@ -261,17 +261,18 @@ vec2 shellStrikes(vec3 n, float r, float px, int base) {
   vec2 sum = vec2(0.0);
   for (int j = 0; j < 4; j++) {
     vec4 h = fFields[base + j];
-    if (h.w <= 0.0) continue;
-    float k = floor(h.w / ${f(STRIKE_STEP)}), age = h.w - ${f(STRIKE_STEP)} * k, life = 0.6 + 0.3 * k;
-    if (age >= life) continue;
-    float d = r * sqrt(max(0.0, 2.0 - 2.0 * dot(n, h.xyz)));
-    float ring = 0.3 + (5.0 + 3.0 * k) * age;
-    float fade = 1.0 - age / life;
-    fade *= fade;
-    float crest = shellBand(abs(d - ring), 0.1 + 0.04 * ring, px);
-    float wash = d < ring ? smoothstep(ring, 0.4 * ring, d) : 0.0;
-    float flash = max(0.0, 1.0 - d / (0.6 + 0.5 * k)) * max(0.0, 1.0 - age / 0.15);
-    sum += vec2((1.1 * crest + 0.3 * wash + 2.0 * flash) * min(k, 1.5), 0.35 * crest + 0.08 * wash + 0.4 * flash) * fade;
+    if (!(h.w <= 0.0)) {
+      float k = floor(h.w / ${f(STRIKE_STEP)}), age = h.w - ${f(STRIKE_STEP)} * k, life = 0.6 + 0.3 * k;
+      if (age >= life) continue;
+      float d = r * sqrt(max(0.0, 2.0 - 2.0 * dot(n, h.xyz)));
+      float ring = 0.3 + (5.0 + 3.0 * k) * age;
+      float fade = 1.0 - age / life;
+      fade *= fade;
+      float crest = shellBand(abs(d - ring), 0.1 + 0.04 * ring, px);
+      float wash = d < ring ? smoothstep(ring, 0.4 * ring, d) : 0.0;
+      float flash = max(0.0, 1.0 - d / (0.6 + 0.5 * k)) * max(0.0, 1.0 - age / 0.15);
+      sum += vec2((1.1 * crest + 0.3 * wash + 2.0 * flash) * min(k, 1.5), 0.35 * crest + 0.08 * wash + 0.4 * flash) * fade;
+    }
   }
   return sum;
 }

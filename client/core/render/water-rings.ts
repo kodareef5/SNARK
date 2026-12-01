@@ -279,18 +279,19 @@ void waterHits(vec3 rel, float depth, float wide, inout vec2 slope, inout float 
     vec4 a = fWaterHits[${WATER_HIT_LANES}*i], b = fWaterHits[${WATER_HIT_LANES}*i+1], c = fWaterHits[${WATER_HIT_LANES}*i+2];
     vec2 p = rel.xz - a.xy;
     float r2 = dot(p, p);
-    if (abs(rel.y - a.z) > 0.12 || r2 > c.w * c.w) continue;
-    float ir = inversesqrt(max(r2, 1e-6)), r = r2 * ir, t = max(a.w, 0.001), size = b.x;
-    vec2 dir = p * ir;
-    // The deep-water wavenumber; shallow water makes it at most FIT_MOST times as large.
-    float k = ${g(GRAVITY / 4)} * t * t / (r * r), u2 = r * r / (t * t * ${g(GRAVITY)} * d);
-    if (b.y > 0.0 && u2 < 1.0 && k * size * ${g(FIT_MOST)} > ${g(KL[0])}) {
-      float u = sqrt(u2);
-      k *= sqrt(1.0 - u) * (1.0 + ${g(FIT[0])} * u2 + ${g(FIT[1])} * u2 * u);
-      float kl = k * size;
-      if (kl > ${g(KL[0])} && kl < ${g(KL[1])}) {
-      float phase = k * r - t * sqrt(${g(GRAVITY)} * k * (k * d < ${g(DEEP)} ? tanh(k * d) : 1.0));
-      slope -= dir * (b.y * ${g(RING_NORM)} * kl * kl * kl / (1.0 + kl * kl * kl) * exp(-kl * ${g(1 / RING_TAIL)} - k * k * cut * cut) * (size / (size + r)) * shoal * sin(phase));
+    if (!(abs(rel.y - a.z) > 0.12 || r2 > c.w * c.w)) {
+      float ir = inversesqrt(max(r2, 1e-6)), r = r2 * ir, t = max(a.w, 0.001), size = b.x;
+      vec2 dir = p * ir;
+      // The deep-water wavenumber; shallow water makes it at most FIT_MOST times as large.
+      float k = ${g(GRAVITY / 4)} * t * t / (r * r), u2 = r * r / (t * t * ${g(GRAVITY)} * d);
+      if (b.y > 0.0 && u2 < 1.0 && k * size * ${g(FIT_MOST)} > ${g(KL[0])}) {
+        float u = sqrt(u2);
+        k *= sqrt(1.0 - u) * (1.0 + ${g(FIT[0])} * u2 + ${g(FIT[1])} * u2 * u);
+        float kl = k * size;
+        if (kl > ${g(KL[0])} && kl < ${g(KL[1])}) {
+        float phase = k * r - t * sqrt(${g(GRAVITY)} * k * (k * d < ${g(DEEP)} ? tanh(k * d) : 1.0));
+        slope -= dir * (b.y * ${g(RING_NORM)} * kl * kl * kl / (1.0 + kl * kl * kl) * exp(-kl * ${g(1 / RING_TAIL)} - k * k * cut * cut) * (size / (size + r)) * shoal * sin(phase));
+        }
       }
     }
   }
@@ -301,30 +302,31 @@ void waterHits(vec3 rel, float depth, float wide, inout vec2 slope, inout float 
     float s = fWaterHits[${WATER_HIT_LANES}*i+2].z;
     vec2 p = rel.xz - a.xy;
     float r2 = dot(p, p), edge = ${g(FOAM_EDGE)} * b.w;
-    if (abs(rel.y - a.z) > 0.12 || r2 >= edge * edge || s >= 1.0) continue;
-    float ir = inversesqrt(max(r2, 1e-6)), r = r2 * ir;
-    vec2 dir = p * ir;
-    float phase = a.w * inversesqrt(max(0.02,b.x) / ${g(GRAVITY)});
-    float u = r / (b.x*(0.65+0.38*min(phase,1.5)));
-    if (u < 1.0 && phase < 3.0) {
-      float bowl = smoothstep(0.0,0.45,phase)*(1.0-smoothstep(0.7,2.0,phase));
-      float rebound = smoothstep(1.2,2.1,phase)*(1.0-smoothstep(2.1,3.0,phase));
-      float edge = 1.0-u*u;
-      slope += dir*(b.z*u*edge*edge*(1.7*bowl-0.9*rebound));
-    }
-    {
-      vec4 lobes = fWaterHits[${WATER_HIT_LANES}*i+3];
-      float grown = b.w / (${g(FOAM_WIDE)} + ${g(FOAM_SPREAD)} * sqrt(s)) * ${g(FOAM_RAG)};
-      float wander = lobes.x * (dir.x * dir.x - dir.y * dir.y) + lobes.y * 2.0 * dir.x * dir.y + lobes.z * dir.x * (4.0 * dir.x * dir.x - 3.0) + lobes.w * dir.y * (3.0 - 4.0 * dir.y * dir.y);
-      vec2 q = p / grown + 50.0 * lobes.zw;
-      float rag = 0.5 + 0.25 * (sin(1.9 * q.x + 1.1 * q.y) + sin(2.1 * q.y - 1.3 * q.x));
-      float streak = 0.5 + 0.25 * (sin(dot(dir, vec2(11.0, 5.0) + 40.0 * lobes.xy)) + sin(dot(dir, vec2(-4.0, 13.0) + 40.0 * lobes.yx)));
-      float e = r / (b.w * (1.0 + wander + 0.3 * (rag - 0.5))), hole = 1.05 * sqrt(s) * sqrt(sqrt(s));
-      float body = (1.0 - smoothstep(0.35, 1.0, e)) * smoothstep(hole - 0.3, hole, e) * (1.0 + (0.3 + 1.4 * streak - 1.0) * smoothstep(0.45, 1.0, e));
-      float core = (1.0 - smoothstep(0.0, 0.5, length(p - 2.0 * b.w * lobes.zw) / b.w)) * (1.0 - s) * (1.0 - s);
-      float froth = b.z * max(0.62 * body, core);
-      foam = max(foam, froth);
-      churn = max(churn, min(1.0, froth));
+    if (!(abs(rel.y - a.z) > 0.12 || r2 >= edge * edge || s >= 1.0)) {
+      float ir = inversesqrt(max(r2, 1e-6)), r = r2 * ir;
+      vec2 dir = p * ir;
+      float phase = a.w * inversesqrt(max(0.02,b.x) / ${g(GRAVITY)});
+      float u = r / (b.x*(0.65+0.38*min(phase,1.5)));
+      if (u < 1.0 && phase < 3.0) {
+        float bowl = smoothstep(0.0,0.45,phase)*(1.0-smoothstep(0.7,2.0,phase));
+        float rebound = smoothstep(1.2,2.1,phase)*(1.0-smoothstep(2.1,3.0,phase));
+        float edge = 1.0-u*u;
+        slope += dir*(b.z*u*edge*edge*(1.7*bowl-0.9*rebound));
+      }
+      {
+        vec4 lobes = fWaterHits[${WATER_HIT_LANES}*i+3];
+        float grown = b.w / (${g(FOAM_WIDE)} + ${g(FOAM_SPREAD)} * sqrt(s)) * ${g(FOAM_RAG)};
+        float wander = lobes.x * (dir.x * dir.x - dir.y * dir.y) + lobes.y * 2.0 * dir.x * dir.y + lobes.z * dir.x * (4.0 * dir.x * dir.x - 3.0) + lobes.w * dir.y * (3.0 - 4.0 * dir.y * dir.y);
+        vec2 q = p / grown + 50.0 * lobes.zw;
+        float rag = 0.5 + 0.25 * (sin(1.9 * q.x + 1.1 * q.y) + sin(2.1 * q.y - 1.3 * q.x));
+        float streak = 0.5 + 0.25 * (sin(dot(dir, vec2(11.0, 5.0) + 40.0 * lobes.xy)) + sin(dot(dir, vec2(-4.0, 13.0) + 40.0 * lobes.yx)));
+        float e = r / (b.w * (1.0 + wander + 0.3 * (rag - 0.5))), hole = 1.05 * sqrt(s) * sqrt(sqrt(s));
+        float body = (1.0 - smoothstep(0.35, 1.0, e)) * smoothstep(hole - 0.3, hole, e) * (1.0 + (0.3 + 1.4 * streak - 1.0) * smoothstep(0.45, 1.0, e));
+        float core = (1.0 - smoothstep(0.0, 0.5, length(p - 2.0 * b.w * lobes.zw) / b.w)) * (1.0 - s) * (1.0 - s);
+        float froth = b.z * max(0.62 * body, core);
+        foam = max(foam, froth);
+        churn = max(churn, min(1.0, froth));
+      }
     }
   }
   // The drops: the raining hits come first, RAIN_HITS of them at most.
@@ -338,14 +340,17 @@ void waterHits(vec3 rel, float depth, float wide, inout vec2 slope, inout float 
       float cell = clamp(${g(RAIN_CELL[0])} * size, ${g(RAIN_CELL[1])}, ${g(RAIN_CELL[2])});
       vec2 q = p / cell + 256.0, id = floor(q);
       uint h = rainHash(uvec2(id), uint(c.y));
-      if (float(h >> 24u) >= ${g(RAIN_DENSITY * 256)}) continue;
-      float age = (a.w - float((h >> 12u) & 4095u) * ${g(1 / 4096)} * ${g(RAIN_SPAN)} * sqrt(size)) / ${g(RAIN_DROP)};
-      if (age <= 0.0 || age >= 1.0) continue;
-      vec2 at = q - id - 0.5 - (vec2(float((h >> 6u) & 63u), float(h & 63u)) * ${g(1 / 64)} - 0.5) * 0.08;
-      float dist = max(length(at), 1e-4), band = 0.08 + 0.06 * age, w = (dist - (0.05 + 0.28 * age)) / band;
-      if (abs(w) >= 1.0) continue;
-      float region = smoothstep(${g(RAIN_IN)} * size, 1.1 * size, r) * (1.0 - smoothstep(${g(0.75 * RAIN_OUT)} * size, ${g(RAIN_OUT)} * size, r));
-      slope += at / dist * (c.x * region * (1.0 - age) * (1.0 - age) * (1.0 - smoothstep(0.45 * band * cell, 1.8 * band * cell, wide)) * wakeRidge(w));
+      if (!(float(h >> 24u) >= ${g(RAIN_DENSITY * 256)})) {
+        float age = (a.w - float((h >> 12u) & 4095u) * ${g(1 / 4096)} * ${g(RAIN_SPAN)} * sqrt(size)) / ${g(RAIN_DROP)};
+        if (!(age <= 0.0 || age >= 1.0)) {
+          vec2 at = q - id - 0.5 - (vec2(float((h >> 6u) & 63u), float(h & 63u)) * ${g(1 / 64)} - 0.5) * 0.08;
+          float dist = max(length(at), 1e-4), band = 0.08 + 0.06 * age, w = (dist - (0.05 + 0.28 * age)) / band;
+          if (!(abs(w) >= 1.0)) {
+            float region = smoothstep(${g(RAIN_IN)} * size, 1.1 * size, r) * (1.0 - smoothstep(${g(0.75 * RAIN_OUT)} * size, ${g(RAIN_OUT)} * size, r));
+            slope += at / dist * (c.x * region * (1.0 - age) * (1.0 - age) * (1.0 - smoothstep(0.45 * band * cell, 1.8 * band * cell, wide)) * wakeRidge(w));
+          }
+        }
+      }
     }
   }
 }`;

@@ -159,15 +159,16 @@ export const poolShadeGlsl = (slots: number): string => `float poolShade(vec3 p,
   float span = length(d);
   for (int k = 0; k < ${slots}; k++) {
     if ((mask >> uint(k)) == 0u) break;
-    if (((mask >> uint(k)) & 1u) == 0u) continue;
-    vec4 a = fContact[k * 2], b = fContact[k * 2 + 1];
-    if (b.x <= 0.0) break;
-    vec3 m = p - a.xyz;
-    vec3 q = vec3(a.w * m.x - b.w * m.z, m.y, b.w * m.x + a.w * m.z), r = vec3(a.w * d.x - b.w * d.z, d.y, b.w * d.x + a.w * d.z);
-    r = mix(r, vec3(1e-5), lessThan(abs(r), vec3(1e-5)));
-    vec3 e = abs(b.xyz), t0 = (-e - q) / r, t1 = (e - q) / r, lo = min(t0, t1), hi = max(t0, t1);
-    float inside = min(min(hi.x, hi.y), min(hi.z, 1.0)) - max(max(lo.x, lo.y), max(lo.z, 0.0));
-    if (inside > 0.0) keep *= 1.0 - smoothstep(0.0, ${gl(POOL_SOFT)}, inside * span) * (1.0 - smoothstep(${gl(POOL_FROM * POOL_FROM)}, ${gl(POOL_TO * POOL_TO)}, dot(a.xyz, a.xyz)));
+    if (!(((mask >> uint(k)) & 1u) == 0u)) {
+      vec4 a = fContact[k * 2], b = fContact[k * 2 + 1];
+      if (b.x <= 0.0) break;
+      vec3 m = p - a.xyz;
+      vec3 q = vec3(a.w * m.x - b.w * m.z, m.y, b.w * m.x + a.w * m.z), r = vec3(a.w * d.x - b.w * d.z, d.y, b.w * d.x + a.w * d.z);
+      r = mix(r, vec3(1e-5), lessThan(abs(r), vec3(1e-5)));
+      vec3 e = abs(b.xyz), t0 = (-e - q) / r, t1 = (e - q) / r, lo = min(t0, t1), hi = max(t0, t1);
+      float inside = min(min(hi.x, hi.y), min(hi.z, 1.0)) - max(max(lo.x, lo.y), max(lo.z, 0.0));
+      if (inside > 0.0) keep *= 1.0 - smoothstep(0.0, ${gl(POOL_SOFT)}, inside * span) * (1.0 - smoothstep(${gl(POOL_FROM * POOL_FROM)}, ${gl(POOL_TO * POOL_TO)}, dot(a.xyz, a.xyz)));
+    }
   }
   return keep;
 }
