@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 801 of them: 460 take effect,
+is listed here, 807 of them: 466 take effect,
 152 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -191,7 +191,7 @@ the admin's settings page may change a setting without a restart.
 | `FlightReactionTicks` | 6 | Ticks before a body the server flies sees another move or come into view: its reaction time, at 30 ticks a second. 6 is 0.2 s. *Ours (planning/workstreams/flight.md). Fairness for flyers in a fight.* | yes |
 | `FlightTurnRate` | 720 | Degrees a second a flyer's view may turn at most, as a player's hand would; 0 is no limit. *Ours. It strafes freely, so this limits where it looks and aims, not where it goes.* | yes |
 | `FlightStepsPerTick` | 300 | Look-ahead steps all flyers together may take in a tick. A look that would pass it waits a tick and the flyer keeps what it is doing. At least two of a look's 24-tick manoeuvres. *Ours. A step is a few microseconds; the bench in tools/flight/bench.ts sets the default.* | yes |
-| `FlightSkateStepsPerTick` | 600 | Look-ahead steps all skateboards the server rides may take in a tick, on their own budget. A board looks at its 17 manoeuvres 34 ticks ahead, 578 steps; under that a look is spread over ticks and it tricks less. *Ours. Boards are not in fights, so their cap is apart from the flyers'.* | yes |
+| `FlightSkateStepsPerTick` | 600 | Look-ahead steps all skateboards the server rides may take in a tick, on their own budget. The horizon follows a charged pop and its flight. A smaller budget spreads a look across ticks. *Ours. Boards are not in fights, so their cap is apart from the flyers'.* | yes |
 | `FlightHeliStepsPerTick` | 120 | Look-ahead steps all helicopters the server flies may take in a tick, on their own budget. The look steps a model of the rotor measured from its physics, about a microsecond and a half a step, so a look of its 11 manoeuvres 45 ticks ahead takes some 0.5 ms whole; at 120 it is spread over about four ticks. *Ours (planning/workstreams/flight.md). At 120 the lab's helicopter scenes (6 families of 12) arrive best; at 250 and 400 the pilot switches more and loses 4 to 5. One helicopter costs about 0.08 ms a tick on average and 0.4 ms at the 99th (a busy machine).* | yes |
 | `WorldLootEnabled` | True | Loot lies in the world besides supply drops: in creatures' bodies, by the drop book's sources. Off, nothing of it is rolled. *Ours (planning/workstreams/loot.md).* | yes |
 | `BodyLootEnabled` | True | A wild creature's body holds loot, more for a bigger creature of a higher level. Off, a body holds only what the creature carried. *Ours.* | yes |
@@ -259,6 +259,12 @@ the admin's settings page may change a setting without a restart.
 | `VehicleSteerMultiplier` | 1 | Multiplies every car's and boat's steering lock: higher turns tighter. *Ours. ARK has no cars. A vehicle's own ConfigOverrideVehicle wins.* | yes |
 | `ConfigOverrideVehicle` | none | One car's or boat's handling, on a line each: `(VehicleClass="core:compact",TopSpeed=40,ReverseSpeed=6,Power=1.2,Brake=13,Steer=0.55,SteerRate=2.4,FrontGrip=1.2,RearGrip=1.25,HandbrakeGrip=0.18,Mass=1100)`. Speeds in metres a second, steering in radians and radians a second, Power multiplies the engine's torque (a boat's thrust). Road tyres also take FrontTraction, RearTraction, FrontAntiLock and RearAntiLock (sideways grip shares), BrakeHold (m/s), SteerSlack, SteerTime (seconds), PeakSlip (side/forward speed at peak grip), SlideGrip and SteerAlign (shares). Any field may be left out. A boat takes TopSpeed, ReverseSpeed, Power, Steer and SteerRate. A boat's TopSpeed caps its drive, and one above its own is given the thrust to reach it. It wins over the multipliers above. *Ours. ARK has no cars. A car's gearing still tops out where it does, about 60 to 87 m/s for most.* | yes |
 | `FoundBoatReturnDays` | 3 | Days of the game's clock after a berth where the map moors a vessel has lost it, sunk or sailed off, before another of its kind is moored there, owned by nobody, its condition and fuel rolled again. One comes as a car does, and only while the berth still has water enough under its keel. 0 brings none back. *Ours. ARK's rafts and boats are only built. Its own setting, so the yachts can be made rarer than the cars.* | yes |
+| `SkatePushMultiplier` | 1 | Multiplies the board's acceleration during a push. *Ours.* | yes |
+| `SkatePopLow` | 4.2 | Metres per second upward from a quick pop. *Ours.* | yes |
+| `SkatePopHigh` | 6.2 | Metres per second upward from a full charge, at least the quick pop speed. *Ours.* | yes |
+| `SkateGravity` | 16 | Metres per second squared downward while the board is airborne. *Ours.* | yes |
+| `SkateSpinRate` | 20 | Degrees per tick at full spin in the air. *Ours.* | yes |
+| `SkateTurnRate` | 2.5 | Radians per second at full steering lock before speed widens the turn. *Ours.* | yes |
 | `SuitHoverSeconds` | 10 | Seconds of climbing or hovering on a full reserve. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitBoostSeconds` | 5 | Seconds of boost (Shift in the air) on a full reserve. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitRechargeSeconds` | 5 | Seconds on the ground to refill an empty reserve in the whole suit; twice that with a piece missing. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
