@@ -80,10 +80,11 @@ export function skyOf(app: App, p: FramePacket): Report["sky"] {
 }
 
 /** The page: the browser, the card, the canvas in device pixels and in points, the tier, the governor and the scene's share. */
-export function pageOf(app: App, p: FramePacket, about: { browser: string; card: string; format: string }, canvas: readonly number[], css: readonly number[]): Report["page"] {
+export function pageOf(app: App, p: FramePacket, about: { browser: string; card: string; format: string; cold?: readonly string[] }, canvas: readonly number[], css: readonly number[]): Report["page"] {
   return {
     browser: about.browser, card: about.card, dpr: app.dpr, canvas: [canvas[0]!, canvas[1]!], css: [css[0]!, css[1]!], tier: p.tier.name,
     governor: { level: app.governor.level, name: app.governor.level > 0 ? app.governor.name : "" }, share: r2(p.share), format: about.format, fps: Math.round(app.fps),
+    ...(about.cold?.length ? { cold: [...about.cold] } : {}),
   };
 }
 

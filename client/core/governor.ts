@@ -108,7 +108,6 @@ interface Knobs {
   details?: number;
   bodies?: number;
   own?: boolean;
-  noLightTarget?: boolean;
   /** Screens on props: their clips' frames a second, no clip decoded, the most drawn. */
   screenFps?: number;
   stills?: boolean;
@@ -147,9 +146,10 @@ export const SCREENS_NEAREST = 8;
  * all of these a desktop gives back what it was given beyond a phone: first the pixels a tier draws past the screen's
  * own, which none does now, then the scene's pixels in three steps, which the finish takes up to the canvas
  * (render/post.ts): at a laptop's canvas a desktop's frame is bound by its pixels, not its triangles
- * (planning/workstreams/pixels.md). Where the light target is drawn the pixel steps near the end are of the scene too. The light target itself goes last but for small details: without it a frame on an M5 is 1 to 2 ms
- * dearer at 1080p, and draws the canvas's own pixels. A touch-first device draws no light target, so none of these is
- * a step of a phone's.
+ * (planning/workstreams/pixels.md). Where the light target is drawn the pixel steps near the end are of the scene too.
+ * No step takes the light target away: without it a frame on an M5 is 1 to 2 ms dearer and draws the canvas's own
+ * pixels, and its first frames drew programs no warm draw had met (frame-review-1). A touch-first device draws no light
+ * target, so none of these is a step of a phone's.
  */
 export const STEPS: readonly { readonly name: string; readonly knobs: Knobs; readonly screens?: number }[] = [
   // Screens on props are given up before anything else, whatever they buy: a picture on a billboard matters least.
@@ -176,7 +176,6 @@ export const STEPS: readonly { readonly name: string; readonly knobs: Knobs; rea
   { name: "bodies a level coarser", knobs: { bodies: 2 } },
   { name: "85% of the pixels a side", knobs: { ratio: 0.85 } },
   { name: "70% of the pixels a side", knobs: { ratio: 0.7 } },
-  { name: "no light target", knobs: { noLightTarget: true } },
   { name: "small details: half the pool, of each burst and of the fill", knobs: { details: 0.5 } },
 ];
 
@@ -188,7 +187,7 @@ function governed(base: Tier, knobs: Knobs, dpr: number): Tier {
   const s = base.shadows;
   const ratio = base.pixelRatio > 0 ? Math.min(dpr, base.pixelRatio) : dpr;
   const far = knobs.farReach ?? 1, cascades = Math.max(1, s.cascades - (knobs.fewerCascades ?? 0));
-  const post = knobs.noLightTarget || !base.post ? null : knobs.scale || knobs.ratio ? { ...base.post, scale: (knobs.scale ?? 1) * (knobs.ratio ?? 1) } : base.post;
+  const post = !base.post ? null : knobs.scale || knobs.ratio ? { ...base.post, scale: (knobs.scale ?? 1) * (knobs.ratio ?? 1) } : base.post;
   return {
     ...base,
     threshold: base.threshold * (knobs.levels ?? 1),

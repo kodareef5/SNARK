@@ -7,7 +7,7 @@
 import { shotFile } from "../../shared/report.ts";
 import { storedZip } from "../core/debug/zip.ts";
 import { LEVEL_ERROR, LEVEL_INFO } from "../../shared/debug.ts";
-import type { Answer, DebugPort, LongFrame, PageLine, Picture } from "../core/debug/port.ts";
+import type { Answer, DebugPort, LongFrame, PageFacts, PageLine, Picture } from "../core/debug/port.ts";
 import { PASSES, type PassClock, type PassCpu, type QueryGl } from "../core/passes.ts";
 
 /** What the port reads of the shell's renderer. */
@@ -20,6 +20,7 @@ export interface DebugRenderer {
   readonly errors: number;
   readonly rendererName: string;
   readonly format: string;
+  readonly cold: readonly string[];
 }
 
 /** Lines and long animation frames kept between the bar's reads; past these the oldest go. */
@@ -92,7 +93,7 @@ export function debugPort(canvas: HTMLCanvasElement, renderer: DebugRenderer, Cl
   };
 
   let clock: PassClock | null = null, each = false;
-  const about = { browser: navigator.userAgent, card: "", format: "", display: 0 };
+  const about: PageFacts = { browser: navigator.userAgent, card: "", format: "", display: 0 };
   const answered = async (r: Promise<Response>): Promise<Answer> => {
     try {
       const res = await r;
@@ -157,6 +158,7 @@ export function debugPort(canvas: HTMLCanvasElement, renderer: DebugRenderer, Cl
     page() {
       about.card = renderer.rendererName;
       about.format = renderer.format;
+      about.cold = renderer.cold;
       about.display = (screen.width * 16384 + screen.height) * 64 + Math.round(devicePixelRatio * 8);
       return about;
     },

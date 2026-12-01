@@ -3,7 +3,7 @@
 // a second while the Frame tab shows and once for a save.
 
 import type { FramePacket } from "../render/packet.ts";
-import { BEND_BUFFERS, DRAW_BLEND, DRAW_NEAR, TRANSIENT_BUFFER } from "../render/packet.ts";
+import { BEND_BUFFERS, DRAW_BLEND, DRAW_NEAR, DRAW_RANGED, DRAW_TEXTURED, TRANSIENT_BUFFER } from "../render/packet.ts";
 import { FAR_BUFFER } from "../render/far.ts";
 import { FAR_NODE_BUFFERS } from "../render/farnodes.ts";
 import { NODE_BUFFERS } from "../render/scene.ts";
@@ -40,6 +40,15 @@ function stepOf(p: FramePacket, d: number): number {
   return (flags & DRAW_BLEND) !== 0 ? 3 - p.drawPass[d]! : p.drawPass[d]!;
 }
 
+/**
+ * The triangles of one instance of draw `d`. A flat draw of a whole level writes no index count (render/draws.ts), so its
+ * column holds another frame's: its level's count is read instead, where the table has it.
+ */
+export function trianglesOf(p: FramePacket, d: number, tris: readonly (readonly number[])[]): number {
+  const level = (p.drawFlags[d]! & (DRAW_TEXTURED | DRAW_RANGED)) === 0 ? tris[p.drawMesh[d]!]?.[p.drawLod[d]!] : undefined;
+  return level ?? p.drawIndexCount[d]! / 3;
+}
+
 /** The census of the frame `p` at picture `shot`, a mesh's triangles at each level from `tris` and its id from `ids`. */
 export function census(p: FramePacket, shot: number, tris: readonly (readonly number[])[], ids: (mesh: number) => string): Census {
   const steps = new Map<string, Count>(), stores = new Map<string, Count>();
@@ -51,8 +60,8 @@ export function census(p: FramePacket, shot: number, tris: readonly (readonly nu
   };
   const each: { d: number; triangles: number }[] = [];
   for (let d = 0; d < p.drawCount; d++) {
-    const instances = p.drawInstances[d]!, indices = p.drawIndexCount[d]!;
-    const triangles = Math.round((indices > 0 ? indices / 3 : (tris[p.drawMesh[d]!]?.[p.drawLod[d]!] ?? 0)) * Math.max(1, instances));
+    const instances = p.drawInstances[d]!;
+    const triangles = Math.round(trianglesOf(p, d, tris) * Math.max(1, instances));
     add(steps, STEP_NAMES[stepOf(p, d)] ?? "?", triangles, instances);
     add(stores, storeOf(p.drawBuffer[d]!), triangles, instances);
     each.push({ d, triangles });
