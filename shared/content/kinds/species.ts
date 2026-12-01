@@ -11,7 +11,7 @@ import { COLOR_REGIONS, STAT_NAMES, type ColorSet, type StatCurve, type StatName
 import type { TameParams } from "../../sim/taming.ts";
 import { validateVehicleDefinition, type VehicleDefinition } from "../../sim/vehicle.ts";
 import { HOLD_HANDS, W_MELEE } from "../../sim/weapon.ts";
-import { creatureCombatFaults } from "../creature-combat.ts";
+import { creatureCombatFaults, groundActionsOf } from "../creature-combat.ts";
 import { drawnFaults, f, f32, icon, list, mesh, paletteIndex, row, stub, u16, u32, u8, type Fields, type Kind, type Named, type Slot } from "../kind.ts";
 import type { DamageType } from "./damage.ts";
 
@@ -116,7 +116,7 @@ export interface SpeciesDef extends Named {
    * how long one bite takes and `lands` is the tick it lands on. They default to 27 and 11. `stamina` is the points one
    * costs, none where not given: a stub until a ridden creature's bite spends it (FL2 of planning/reference/flyers-plan.md).
    */
-  readonly bite?: { readonly harvest?: "berries" | "carrion"; readonly reach: number; readonly ticks?: number; readonly lands?: number; readonly stamina?: number };
+  readonly bite?: { readonly secondary?: CreatureAttackDef & { readonly rear?: RearAttackRange }; readonly harvest?: "berries" | "carrion"; readonly reach: number; readonly ticks?: number; readonly lands?: number; readonly stamina?: number };
   /** Ground combat, with a primary attack and a secondary attack or a held charge. */
   readonly combat?: CreatureCombatFacet;
   /** Riding view measured against the body and saddle, independently of a long tail or horn. */
@@ -281,15 +281,28 @@ export interface CreatureModeDef {
   readonly harvest?: CreatureHarvestFacet;
 }
 
-export interface CreatureCombatFacet {
+interface RearAttackRange {
+  readonly minDistance: number;
+  readonly maxDistance: number;
+  readonly arc: number;
+}
+
+export interface CreatureCombatFacet extends CreatureGroundActions {
+  readonly primary: CreatureAttackDef;
+}
+
+export interface CreatureGroundActions {
   /** Tactical input layered onto the existing hunt/order/path state; all distances are world metres. */
   readonly ai?: {
     /** Unsigned bearing from forward: primary turns toward the left/negative side, an alternate toward right/positive. */
     readonly primary?: { readonly bearing: number; readonly distance: number; readonly arc: number };
+    /** An engaged creature uses its secondary against a target already inside its rear arc. */
+    readonly rear?: RearAttackRange;
     /** Only attempt a charge within this band and along a clear, supported ground corridor. */
     readonly charge?: { readonly minDistance: number; readonly maxDistance: number };
   };
-  readonly primary: CreatureAttackDef;
+  /** Omit when the ordinary bite remains the primary. */
+  readonly primary?: CreatureAttackDef;
   readonly secondary?: CreatureAttackDef;
   readonly charge?: CreatureChargeDef;
   /** Reload cycles these modes, switching midway through switchTicks. At most three. */
@@ -586,6 +599,7 @@ const columns = (n: number) => ({
    */
   alarm: f32(n),
   combat: list<CreatureCombatFacet>(n),
+  groundActions: list<CreatureGroundActions>(n),
   tamedMove: list<MoveParams>(n),
   drag: f32(n),
   mass: f32(n),
@@ -730,6 +744,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     if (d.tag !== undefined) reg.tags.set(d.tag, [...(reg.tags.get(d.tag) ?? []), i]);
     reg.move[i] = moveParams(d);
     reg.combat[i] = d.combat ?? null;
+    reg.groundActions[i] = groundActionsOf(d) ?? null;
     reg.vehicle[i] = d.vehicle ?? null;
     // A survivor's tamed numbers are its own. A creature once tamed stands on steeper ground, and may run at another
     // speed, on the ground and in the air.

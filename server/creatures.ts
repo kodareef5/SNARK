@@ -2,8 +2,8 @@ import type { BodyBlocking } from "./blocking.ts";
 import { bodyFields, type Fields } from "../shared/sim/fields.ts";
 import { LANE_ROW, type Lane } from "./lane.ts";
 import { atDoor, IMPALE_SLOT } from "../shared/sim/seats.ts";
-import { creatureHold, stepCreature } from "../shared/sim/creature-actions.ts";
-import type { CreatureCombatFacet } from "../shared/content/defs.ts";
+import { creatureHold, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
+import type { CreatureGroundActions } from "../shared/content/defs.ts";
 // Spawns creatures, wakes and sleeps them, and steps the awake ones. A chunk is awake while a player is within wakeRadius chunks of it.
 // Creatures in sleeping chunks are not stepped or iterated. Slow quantities such as hunger are lazy and belong to server/survival.ts.
 
@@ -11,7 +11,7 @@ import { AnimState, bodySeed, CUE_LAND, CUE_NONE, CUE_OUT, CUE_ROLL, CUE_STARTLE
 import { posedSubmerged } from "../shared/anim/breath.ts";
 import { TICK_DT, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
 import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, Body, JET_BOOTS, MF_DOWN, MF_NO_JUMP, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stanceEye, stepBody, stepOut, swimDepth, type MoveParams } from "../shared/sim/character.ts";
-import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_SWING, actionOut, stepAction } from "../shared/sim/weapon.ts";
+import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, actionOut, stepAction } from "../shared/sim/weapon.ts";
 import { Behavior, GOAL_NONE } from "./behavior.ts";
 import type { GameServer } from "./game.ts";
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_HELD, F_PLAYER, F_PROP, wider } from "../shared/sim/entities.ts";
@@ -390,7 +390,7 @@ export class Creatures {
       }
       const kind = ents.kind[e]!;
       const flown = this.flight !== null ? this.flight.keysFor(e) : null;
-      const combat = flown ? undefined : world.reg.combat[kind];
+      const combat = flown ? undefined : world.reg.groundActions[kind];
       // Once a second, an owned creature with no leader checks whether the entity its record says to follow is back in the world.
       if (ents.team[e] !== 0 && mind.goalPace[e] === GOAL_NONE && mind.leader[e]! < 0 && (tick + e) % 30 === 0) this.relink(e);
       if (this.still[kind]) {
@@ -460,7 +460,7 @@ export class Creatures {
       // A bite goes through the same action step as any blow.
       const jaws = world.reg.weapon[kind];
       let struck = false;
-      if (jaws && !combat) {
+      if (jaws && usesBite(combat, b.act)) {
         stepAction(b, buttons, pressed, jaws);
         struck = actionOut.strike;
       }
@@ -482,7 +482,7 @@ export class Creatures {
   }
 
   /** Changes only AI input: action timing, turning limits and movement remain in the ridden/shared controller. */
-  private tactical(e: number, tick: number, p: MoveParams, combat: CreatureCombatFacet): void {
+  private tactical(e: number, tick: number, p: MoveParams, combat: CreatureGroundActions): void {
     const ents = this.world.ents, input = this.input, ai = combat.ai!;
     const target = this.mind.targetOf(e), act = ents.act[e]!;
     const charging = !!combat.charge && (act === ACT_DRAW || act === ACT_HOLD);
@@ -522,7 +522,7 @@ export class Creatures {
       }
       return;
     }
-    if (act !== ACT_NONE) {
+    if (act !== ACT_NONE && (combat.primary || act === ACT_RELOAD)) {
       // Once a sweep begins, the torso stays planted. Its authored tail supplies the contact motion.
       input.move = 0; input.buttons = 0; input.pressed = 0; input.yaw = ents.yaw[e]!; input.pitch = 0;
       return;
@@ -535,8 +535,15 @@ export class Creatures {
       input.move = 0; input.buttons = BTN_SECONDARY; input.pressed = BTN_SECONDARY; input.yaw = aim; input.pitch = 0;
       return;
     }
+    const rear = ai.rear;
+    if (rear && act === ACT_NONE && grounded && ents.creatureCooldown[e] === 0 &&
+      distance >= rear.minDistance * size && distance <= rear.maxDistance * size &&
+      headingError >= (180 - rear.arc) / 360 * 65536 && Math.abs(ents.y[target]! - ents.y[e]!) < p.height && this.visible(e, target, p)) {
+      input.move = 0; input.buttons = input.pressed = BTN_SECONDARY; input.yaw = ents.yaw[e]!; input.pitch = 0;
+      return;
+    }
     const primary = ai.primary;
-    if (!primary) return;
+    if (!primary || !combat.primary) return;
     // Generic pursuit can choose a legacy front attack; this species must reach its authored strike position first.
     input.buttons &= ~BTN_PRIMARY; input.pressed &= ~BTN_PRIMARY;
     const desired = primary.distance * size;

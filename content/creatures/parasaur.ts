@@ -33,7 +33,11 @@ export const PARASAUR: readonly Def[] = [
     turn: 110,
     strafe: false,
     fists: 12,
-    bite: { reach: 4.6 },
+    bite: { reach: 4.6, secondary: {
+      name: "Tail swipe", clip: "attack_tail", socket: "tail_strike", radius: .15, reach: 4.4,
+      damage: 18, type: "melee", ticks: 48, lands: 16, through: 25, stamina: 8, cooldown: 60,
+      rear: { minDistance: 3.1, maxDistance: 3.95, arc: 34 },
+    } },
     slots: 30,
     keeps: 4,
     // The reference game's taming numbers.

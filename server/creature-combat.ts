@@ -54,14 +54,14 @@ export class CreatureContacts {
     const seen = this.seen;
     seen.clear();
     for (let at = 0; at < count; at++) {
-      const e = active[at]!, kind = ents.kind[e]!, c = world.reg.combat[kind];
+      const e = active[at]!, kind = ents.kind[e]!, c = world.reg.groundActions[kind];
       if (!c || (ents.flags[e]! & (F_ALIVE | F_HELD)) !== F_ALIVE) continue;
       const act = ents.act[e]!, rec = records.byPid.get(ents.pid[e]!);
       const attack = act === ACT_SWING ? c.primary : act === ACT_RELOAD ? c.secondary : act === ACT_HOLD ? c.charge?.attack : undefined;
       if (!attack || !rec || rec.dead || rec.out) continue;
       const anim = world.anims[kind], socket = anim?.rig.sockets.get(attack.socket);
       // A missing authored socket never invents a hit from the eye or the origin.
-      if (!anim || !socket) continue;
+      if (!anim || !socket || (act === ACT_RELOAD && !anim.rig.clips.has(attack.clip))) continue;
       seen.add(e);
       const ticks = ents.actTicks[e]!, start = world.tick - ticks;
       this.state.unpack(ents.anim[e]!, ents.cue[e]!); this.state.seed = bodySeed(e);

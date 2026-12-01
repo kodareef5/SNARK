@@ -179,7 +179,7 @@ import { isSkateboard } from "../../shared/sim/vehicle.ts";
 import { jetSpoolOfRpm, unpackJetNozzle } from "../../shared/sim/jet-gauge.ts";
 import { PredictionTrace } from "./diagnostics.ts";
 import { stepVehicleBody, unpackVehiclePitch, unpackVehicleRoll, unpackVehicleSteering, unpackVehicleWheel, unpackVehicleGroundPitch, unpackVehicleGroundRoll, unpackVehicleRideOffset, vehicleRideGrounded, unpackVehicleGear, unpackVehicleRpm, vehicleShifting, unpackVehicleLightMode, unpackVehicleMissingPanels } from "../../shared/sim/vehicle-body.ts";
-import { stepCreature } from "../../shared/sim/creature-actions.ts";
+import { stepCreature, usesBite } from "../../shared/sim/creature-actions.ts";
 import { ACT_NONE, FISTS, actionOut, biteCost, poseHold, stepAction, suitButtons } from "../../shared/sim/weapon.ts";
 import { aimSeed, aimShot, scopeFitted, shotAim, stepAim, zeroUnits } from "../../shared/sim/aim.ts";
 import { F_PROP, GEAR_COUNT, WORN_LENGTH } from "../../shared/sim/entities.ts";
@@ -1665,7 +1665,7 @@ export class ClientSession {
     const buttons = resting ? 0 : inp.buttons[i]!;
     // The body steps with the move parameters of the kind the server last sent: its own species, or its mount's once tamed.
     const vehicle = this.registry.vehicle[this.own.kind];
-    const combat = this.registry.combat[this.own.kind];
+    const combat = this.registry.groundActions[this.own.kind];
     const was = inp.has(t - 1) ? inp.buttons[(t - 1) & inp.mask]! : 0;
     // This body's own punch this tick, for the action step.
     let punch = -1;
@@ -1700,7 +1700,7 @@ export class ClientSession {
     if (this.driving >= 0) {
       // A mount's bite is stepped here as the server steps it, so both agree on the body's action.
       const jaws = this.registry.weapon[this.own.kind];
-      if (jaws && !vehicle && !combat) {
+      if (jaws && !vehicle && usesBite(combat, this.own.act)) {
         const was = inp.has(t - 1) ? inp.buttons[(t - 1) & inp.mask]! : 0;
         stepAction(this.own, buttons, buttons & ~was, jaws);
         biteCost(this.own, this.registry.biteStamina[this.own.kind]!);

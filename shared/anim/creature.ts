@@ -13,7 +13,7 @@
 // its hit zones follow its wings. A take-off and a landing hand it between the ground and the air, a barrel roll turns it
 // over, it bites with its neck and head, and its feet take hold of what it carries.
 
-import type { CreatureCombatFacet, SpeciesDef } from "../content/defs.ts";
+import type { CreatureGroundActions, SpeciesDef } from "../content/defs.ts";
 import type { Registry } from "../content/registry.ts";
 import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../pitbull.ts";
 import { TICK_RATE } from "../coords.ts";
@@ -73,7 +73,7 @@ const r = new Float64Array(4);
 const v = new Float64Array(3);
 
 /** What one species plays on its rig: the clip of each name in RIG_CLIPS, its idles, and its gaits at its speeds. */
-export class CreatureAnim {
+export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundActions> {
   readonly rig: Rig;
   puppy: CreatureAnim | null = null;
 
@@ -166,7 +166,7 @@ export class CreatureAnim {
   /** Its neck and head: that bone, those below it, and those above it up to where the body branches. */
   readonly neck: Uint8Array;
 
-  readonly combat: CreatureCombatFacet | null;
+  readonly combat: C | null;
   /** Whether it goes only forward or backward, its direction bits carrying its turn (TURN_STEPS); then its carriage in a turn. */
   readonly turns: boolean;
   readonly carriage: Carriage | null;
@@ -177,14 +177,14 @@ export class CreatureAnim {
   /** Nonidentity layer rotations on a foot or its ancestors/descendants, compiled once. */
   readonly footLayers: ReadonlyMap<Clip, Uint8Array>;
 
-  constructor(rig: Rig, runAt: number, swimSpeed: number, combat: CreatureCombatFacet | null = null, turns = false) {
+  constructor(rig: Rig, runAt: number, swimSpeed: number, combat: C | null = null, turns = false) {
     this.combat = combat;
     this.turns = turns;
     // It walks at two thirds of the speed it runs from (Registry.runAt).
     this.carriage = turns && rig.sections.head >= 0 ? new Carriage(rig, (runAt * 2) / 3) : null;
     this.modeBones = Uint8Array.from({ length: rig.bones }, (_, i) => i);
     const mask = (names: readonly string[] | undefined): Uint8Array | null => names ? Uint8Array.from(names.map(n => rig.names.indexOf(n)).filter(n => n >= 0)) : null;
-    this.primaryBones = mask(combat?.primary.bones);
+    this.primaryBones = mask(combat?.primary?.bones);
     this.secondaryBones = mask(combat?.secondary?.bones);
     this.rig = rig;
     this.runAt = runAt;
@@ -243,7 +243,7 @@ export class CreatureAnim {
       if (clip && !layers.has(clip)) layers.set(clip, turnedBones(clip, excluded));
     };
     inspectLayer("flinch"); inspectLayer("torpor_eat");
-    if (this.primaryBones) { inspectLayer(combat?.primary.clip); inspectLayer(combat?.primary.alternateClip); }
+    if (this.primaryBones) { inspectLayer(combat?.primary?.clip); inspectLayer(combat?.primary?.alternateClip); }
     if (this.secondaryBones) { inspectLayer(combat?.secondary?.clip); inspectLayer("impale_hold"); inspectLayer("impale_out"); }
     for (const mode of combat?.modes ?? []) inspectLayer(mode.clip);
     this.footLayers = layers;
@@ -503,7 +503,7 @@ export function creatureFootfallDomain(a: CreatureAnim, st: AnimState, tick: num
   const act = st.action & 7, s = since(tick, st.actionStart), c = a.combat;
   // Legacy strike intentionally uses its original unsigned elapsed tick, including just-before-start snapshots.
   const strikeAge = (((Math.floor(tick) & 255) - st.actionStart) & 255) + (tick - Math.floor(tick));
-  const clip = c ? groundClip(a, st) : act === ACT_SWING && a.attack && strikeAge < a.attack.frames - 1 ? a.attack : null;
+  const clip = c && (c.primary || act !== ACT_SWING) ? groundClip(a, st) : act === ACT_SWING && a.attack && strikeAge < a.attack.frames - 1 ? a.attack : null;
   let charge = false;
   if (clip) {
     const bones = c ? groundMask(a, act) : null;
@@ -814,7 +814,7 @@ function strike(a: CreatureAnim, st: AnimState, tick: number, out: Pose): boolea
 /** Ground action selection shared by posing and contact eligibility. */
 function groundClip(a: CreatureAnim, st: AnimState): Clip | null {
   const c = a.combat!, act = st.action & 7, side = (st.action >> 3) & 1;
-  const name = act === ACT_SWING ? (side && c.primary.alternateClip ? c.primary.alternateClip : c.primary.clip)
+  const name = act === ACT_SWING ? (side && c.primary?.alternateClip ? c.primary.alternateClip : c.primary?.clip)
     : act === ACT_RELOAD ? c.secondary?.clip : act === ACT_DRAW ? "charge_windup"
     : act === ACT_HOLD ? (c.charge ? "charge" : "impale_hold")
     : act === ACT_COOL ? (c.charge ? "charge_stop" : "impale_out") : act === ACT_EQUIP ? "plate_switch" : undefined;
@@ -827,6 +827,7 @@ function groundMask(a: CreatureAnim, act: number): Uint8Array | null {
 /** Ground action names are content; action/hold/start are the same words on authority and observers. */
 function groundAction(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null, distanceScale = 1): boolean {
   const c = a.combat!, act = st.action & 7, s = since(tick, st.actionStart), clip = groundClip(a, st);
+  if (act === ACT_SWING && !c.primary) return strike(a, st, tick, out);
   if (!clip) return false;
   const bones = groundMask(a, act);
   if (act === ACT_HOLD && c.charge && a.chargeGait) {
@@ -1114,7 +1115,7 @@ function turnAside(rig: Rig, pose: Pose, solved: Solved, world: CollisionWorld, 
 
 /** What species `i` of `reg` plays on `rig`: one way for the server and every client. */
 export function speciesAnim(reg: Registry, i: number, rig: Rig): CreatureAnim {
-  return new CreatureAnim(rig, reg.runAt[i]!, reg.move[i]?.swimSpeed ?? 0, reg.combat[i], reg.move[i]?.strafe === false);
+  return new CreatureAnim(rig, reg.runAt[i]!, reg.move[i]?.swimSpeed ?? 0, reg.groundActions[i], reg.move[i]?.strafe === false);
 }
 
 /** What each species of `reg` drawn on a rig of its own plays, by content index. `rigOf` finds a species' rig. */

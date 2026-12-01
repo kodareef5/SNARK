@@ -1,6 +1,6 @@
 // Ground creature input and action timing. Both prediction and authority use the capsule movement step below;
 // only server/combat resolves contacts. The existing action/hold pose word also tells remote observers which clip to play.
-import type { CreatureCombatFacet } from "../content/defs.ts";
+import type { CreatureGroundActions } from "../content/defs.ts";
 import { TICK_RATE } from "../coords.ts";
 import type { CollisionWorld } from "../world/collide.ts";
 import { copyMoveSize, type SizedMove } from "./move-size.ts";
@@ -11,8 +11,8 @@ import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWIN
 export function creatureHold(b: Body): number { return (b.creatureMode << 1) | (b.creatureSide & 1); }
 export function creatureMode(hold: number): number { return (hold >> 1) % 3; }
 
-const movement = new WeakMap<MoveParams, WeakMap<CreatureCombatFacet, readonly [MoveParams, MoveParams, MoveParams]>>();
-function moves(p: MoveParams, c: CreatureCombatFacet): readonly [MoveParams, MoveParams, MoveParams] {
+const movement = new WeakMap<MoveParams, WeakMap<CreatureGroundActions, readonly [MoveParams, MoveParams, MoveParams]>>();
+function moves(p: MoveParams, c: CreatureGroundActions): readonly [MoveParams, MoveParams, MoveParams] {
   let byCombat = movement.get(p);
   if (!byCombat) { byCombat = new WeakMap(); movement.set(p, byCombat); }
   let found = byCombat.get(c);
@@ -35,17 +35,27 @@ function spend(b: Body, amount: number, paid: boolean): boolean {
   b.stamina -= units;
   return true;
 }
-export function cancelCreatureAction(b: Body, c: CreatureCombatFacet): void {
+export function cancelCreatureAction(b: Body, c: CreatureGroundActions): void {
   if (b.act === ACT_DRAW || b.act === ACT_HOLD) b.creatureCooldown = Math.max(b.creatureCooldown, c.charge?.cooldown ?? c.secondary?.cooldown ?? 0);
   b.act = ACT_NONE; b.actTicks = 0; b.creaturePower = 0;
 }
 
+/** Ordinary jaws keep their weapon timing when the ground controller owns only the secondary. */
+export function usesBite(c: CreatureGroundActions | null | undefined, act: number): boolean {
+  return !c || (!c.primary && (act === ACT_NONE || act === ACT_SWING));
+}
+
 /** A fixed tick. `paid` is true for a ridden creature; `quiet` cancels input-driven abilities on disconnect or input loss. */
-export function stepCreature(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, pitch: number, buttons: number, pressed: number, p: MoveParams, c: CreatureCombatFacet, dt: number, paid = true, quiet = false): void {
+export function stepCreature(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, pitch: number, buttons: number, pressed: number, p: MoveParams, c: CreatureGroundActions, dt: number, paid = true, quiet = false): void {
   if (b.creatureCooldown > 0) b.creatureCooldown--;
   if (b.creaturePrimaryCooldown > 0) b.creaturePrimaryCooldown--;
   if (b.creatureMode >= (c.modes?.length ?? 1)) b.creatureMode = 0;
   const blocked = quiet || b.mode !== MODE_WALK || !b.grounded || (b.mflags & (MF_OUT | MF_ROOTED)) !== 0;
+  const trySecondary = !blocked && b.creatureCooldown === 0 && (pressed & BTN_SECONDARY) !== 0;
+  if (usesBite(c, b.act) && (b.act === ACT_SWING || !trySecondary)) {
+    stepBody(w, b, quiet ? 0 : mx, quiet ? 0 : mz, yaw, pitch, quiet ? 0 : buttons, p, dt);
+    return;
+  }
   if (blocked) {
     cancelCreatureAction(b, c);
     stepBody(w, b, quiet ? 0 : mx, quiet ? 0 : mz, yaw, pitch, quiet ? 0 : buttons & ~(BTN_CROUCH | BTN_PRONE), p, dt);
@@ -85,7 +95,7 @@ export function stepCreature(w: CollisionWorld, b: Body, mx: number, mz: number,
     else if ((pressed & BTN_SECONDARY) !== 0 && b.creatureCooldown === 0) {
       if (charge && (b.mflags & (MF_NO_SPRINT | MF_WINDED)) === 0 && spend(b, charge.stamina, paid)) begin(b, ACT_DRAW);
       else if (c.secondary && spend(b, c.secondary.stamina, paid)) { begin(b, ACT_RELOAD); b.creatureCooldown = c.secondary.cooldown ?? 0; }
-    } else if ((buttons & BTN_PRIMARY) !== 0 && b.creaturePrimaryCooldown === 0 && spend(b, c.primary.stamina, paid)) {
+    } else if (c.primary && (buttons & BTN_PRIMARY) !== 0 && b.creaturePrimaryCooldown === 0 && spend(b, c.primary.stamina, paid)) {
       const aim = ((yaw - b.yaw + 32768) & 65535) - 32768;
       b.creatureSide = c.primary.alternateClip ? (Math.abs(aim) > 256 ? (aim < 0 ? 1 : 0) : 1 - b.creatureSide) : 0;
       begin(b, ACT_SWING);

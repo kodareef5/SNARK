@@ -36,7 +36,7 @@ import { BTN_AIR_REMOTE, BTN_SECONDARY, Body, stepBody, stepOut, stillJet, suitC
 import { stepVehicleBody } from "../shared/sim/vehicle-body.ts";
 import type { VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { cancelSportThrow } from "../shared/sim/sport-action.ts";
-import { cancelCreatureAction, creatureHold, stepCreature } from "../shared/sim/creature-actions.ts";
+import { cancelCreatureAction, creatureHold, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
 import { ACT_NONE, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../shared/sim/weapon.ts";
 import { stepAim } from "../shared/sim/aim.ts";
 import { F_ALIVE, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
@@ -261,7 +261,7 @@ export class Players {
         const vehicle = world.reg.vehicle[b.kind];
         // This body's own punch this tick: stepOut holds whichever body stepped last.
         let punch = -1;
-        const combat = world.reg.combat[b.kind];
+        const combat = world.reg.groundActions[b.kind];
         const resting = !driving && chainedEmote(ents.emote[e]!);
         const parent = ents.seat[e]! - 1;
         // Who sits in a seat of a car or a saddle and does not steer it is held there; a carried body has no seat slot.
@@ -315,7 +315,7 @@ export class Players {
         } else {
           // A mount's bite goes through the same action step as any blow.
           const jaws = world.reg.weapon[b.kind];
-          if (jaws && !combat) {
+          if (jaws && usesBite(combat, b.act)) {
             stepAction(b, c.heldButtons, c.pressed, jaws);
             if (actionOut.strike) c.did = DID_BITE;
             biteCost(b, world.reg.biteStamina[b.kind]!);
@@ -370,7 +370,7 @@ export class Players {
     if (c.drive < 0) return;
     if ((ents.flags[c.drive]! & F_ALIVE) !== 0 && ents.gen[c.drive] === c.driveGen) {
       ents.driven[c.drive] = 0;
-      const combat = this.world.reg.combat[ents.kind[c.drive]!];
+      const combat = this.world.reg.groundActions[ents.kind[c.drive]!];
       if (combat) {
         const body = new Body();
         ents.loadBody(c.drive, body);
