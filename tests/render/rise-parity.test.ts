@@ -2,7 +2,7 @@
 // it whole, by one short of bones that draws it on one bone, by one that changes from the one to the other halfway up,
 // and from its own eye: one start, timed by the server, and one way of rising. Each drawn head, and the own camera, is
 // set beside the server's from the knock until the survivor walks away, standing, crouched or prone, turning or not.
-import { expect, test } from "bun:test";
+import { expect } from "bun:test";
 import { App } from "../../client/core/app.ts";
 import { Assets } from "../../client/core/assets/assets.ts";
 import { Camera } from "../../client/core/render/camera.ts";
@@ -23,9 +23,11 @@ import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 import { corePack } from "../fixtures/pack.ts";
+// Every test here poses the pack's own survivor rig: without the art there is none.
+import { fromArt, test } from "../fixtures/needs-art.ts";
 
 // The server poses with the pack it serves, so the watchers draw with it too.
-const pack = corePack(), rest = Float32Array.from(pack.header.rigs.find((r) => r.id === "human_m")!.rest), colors = new Uint8Array(64);
+const pack = corePack(), rest = fromArt(() => Float32Array.from(pack.header.rigs.find((r) => r.id === "human_m")!.rest)), colors = new Uint8Array(64);
 
 /** What the server had of the survivor at a tick: its place, and from there its hit head and its eye. */
 interface Had { at: number[]; head: number[]; eye: number[]; laid: boolean; moving: boolean }
