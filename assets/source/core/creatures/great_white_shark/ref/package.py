@@ -68,6 +68,9 @@ def package(renders, rides, models, archive, out):
     entry = next(a for a in manifest['art']['files'] if a['name'] == 'core-creatures-great_white_shark')
     if archive.name != entry['file'] or digest(archive) != entry['sha256']:
         raise ValueError('The game art must match the release manifest.')
+    comparison = json.loads((renders / 'comparison.json').read_text())
+    if comparison['current'] != model['nativeSha256'] or comparison['before'] == comparison['current']:
+        raise ValueError('Regenerate the profile comparison from the current shield and the previous saddle.')
     model['archive'] = archive.name
     files = []
     def copy(source, name):
@@ -76,7 +79,9 @@ def package(renders, rides, models, archive, out):
         files.append(dest)
     for name in TITLES:
         copy(renders / f'{name}.mp4', f'media/{name}.mp4')
-    native = ['paint', 'bridle', 'jaw', 'tek-shell', 'tek-cockpit', 'tek-emitters', 'codec-bc', 'codec-astc', 'codec-rgba']
+    copy(renders / 'armor-bank.mp4', 'media/armor-bank.mp4')
+    native = ['armor-quarter', 'armor-profile', 'armor-keel', 'armor-tail', 'armor-fins', 'armor-before',
+              'paint', 'bridle', 'jaw', 'tek-cockpit', 'tek-emitters', 'codec-bc', 'codec-astc', 'codec-rgba']
     native += [f'{mesh}-{index:02d}' for mesh in ('body', 'saddle', 'tek') for index in range(32)]
     native += [f'level-{i}' for i in range(len(model['body']))]
     def still(source, name):
@@ -106,13 +111,14 @@ def package(renders, rides, models, archive, out):
     html.write_text((HERE / 'library.html').read_text().replace('__SHARK_REVIEW_DATA__', json.dumps(model, separators=(',', ':'))))
     files.append(html)
     readme = out / 'README.txt'
-    readme.write_text(f"""SNARK — Great white Tek saddle
+    readme.write_text(f"""SNARK — Great white Tek armor
 
 Open library.html in a web browser. If you downloaded the review ZIP, extract it first.
-The Ride tab opens with the Tek saddle in use. Choose either saddle to inspect the
-forward riding posture, hands, boots and driving camera. Model has both orbits and
-close-ups, Motion has the shark’s 14 native clips, and Materials compares the levels
-and the three texture formats served by the game.
+Armor opens on the new shield in three-quarter view. Compare profiles to wipe between
+the previous saddle and revised plates at the same scale and swim frame. Armored turn
+shows the moving fin and tail guards. Ride has the two mounted game recordings, the
+hands and boots, and the driving camera. Motion has the 14 native shark actions.
+Materials compares the distance meshes and three texture formats served by the game.
 
 The two GLBs each embed the body, chosen saddle, materials, skeleton and all 14 actions.
 Great-White-Shark-motion.mp4 is the chaptered reel. The review page also lets you
