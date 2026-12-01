@@ -87,7 +87,14 @@ try {
     ents.vx[camera] = ents.vy[camera] = ents.vz[camera] = 0;
     return [Math.atan2(-dx, -dz), Math.atan2(1.39 - lift, Math.hypot(dx, dz))];
   };
-  hold = setInterval(cameraLook, 45);
+  let lastYaw = NaN;
+  hold = setInterval(() => {
+    const [yaw, pitch] = cameraLook();
+    if (yaw !== lastYaw) {
+      lastYaw = yaw;
+      void observer.tab.value('window.snarkTrip.app.tools.holdLook(' + yaw + ',' + pitch + ')').catch(() => {});
+    }
+  }, 45);
   const controls = (js: string) => tab.value('(()=>{const a=window.snarkTrip.app;' + js + ';return a.session.driving})()');
   const aim = (yaw: number, pitch: number) => controls('a.tools.holdLook(' + yaw + ',' + pitch + ');a.controls.yaw=' + yaw + ';a.controls.pitch=' + pitch);
   const key = (code: string, down: boolean) => controls('a.controls.key(' + JSON.stringify(code) + ',' + down + ')');
@@ -129,6 +136,19 @@ try {
     console.log("Captured", name, JSON.stringify(position()));
   };
   await frame("surface");
+  await observer.tab.value(`(()=>{
+    const stream=document.getElementById("view").captureStream(24), chunks=[];
+    const recorder=new MediaRecorder(stream,{mimeType:"video/webm;codecs=vp8",videoBitsPerSecond:5200000});
+    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    window.sharkFilm=new Promise((resolve,reject)=>{
+      recorder.onerror=e=>reject(e.error);
+      recorder.onstop=()=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(",")[1]);
+        reader.onerror=()=>reject(reader.error);reader.readAsDataURL(new Blob(chunks,{type:recorder.mimeType}));
+        stream.getTracks().forEach(t=>t.stop())};
+    });
+    window.endSharkFilm=()=>recorder.stop();recorder.start(400);return recorder.state;
+  })()`);
+  await Bun.sleep(700);
   const oxygenBefore = host.survival.value(owner, V_OXYGEN);
   await aim(Math.PI / 2, -.64);
   await key("KeyW", true);
@@ -166,6 +186,10 @@ try {
   await use();
   await waitFor(() => client.drive < 0 && ents.mode[client.ent] === MODE_SWIM, "The survivor did not resume swimming");
   report.dismount = { player: [ents.x[client.ent], ents.y[client.ent], ents.z[client.ent]], shark: position() };
+  await Bun.sleep(650);
+  const film = await observer.tab.send("Runtime.evaluate", { expression: 'window.endSharkFilm();window.sharkFilm', awaitPromise: true, returnByValue: true });
+  if (film.exceptionDetails || !film.result?.value) throw new Error("The WebGL canvas recording failed");
+  writeFileSync(join(out, "ride.webm"), Buffer.from(film.result.value, "base64"));
   report.distance = Math.hypot(deep[0] - initial[0], deep[2] - initial[2]);
   writeFileSync(join(out, "ride.json"), JSON.stringify(report, null, 2));
   console.log("Dive, turn, cruise, bite, surface and underwater dismount passed");

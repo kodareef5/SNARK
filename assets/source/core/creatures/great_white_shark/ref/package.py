@@ -85,6 +85,11 @@ def package(renders, ride, portable, archive, out):
             with Image.open(source / f'{name}.png') as image:
                 image.convert('RGB').save(target, 'WEBP', quality=93, method=4)
             files.append(target)
+    mounted = media / 'ride.mp4'
+    run('ffmpeg', '-v', 'error', '-y', '-i', str(ride / 'ride.webm'), '-an', '-vf',
+        'fps=24,scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-threads', '3',
+        '-preset', 'fast', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(mounted))
+    files.append(mounted)
     copy(portable, 'Great-White-Shark.glb')
     copy(ASSET / 'CREDIT.txt', 'CREDIT.txt')
     copy(archive, archive.name)
@@ -99,7 +104,7 @@ def package(renders, ride, portable, archive, out):
 
 Open library.html in a web browser. If you downloaded the review ZIP, extract it first.
 The page includes each authored animation, a bare and saddled orbit, color and distance
-views, texture format comparisons, and photographs of a mounted dive in the game.
+views, texture format comparisons, and a recording of a mounted dive in the game.
 
 Great-White-Shark.glb embeds the body, saddle, materials, skeleton and all 14 actions.
 Great-White-Shark-motion.mp4 is the chaptered reel. The review page also lets you

@@ -47,10 +47,10 @@ const pretty=n=>n.toLocaleString('en-US');
 function drawOrbit(){const n=String(index).padStart(2,'0');picture.src='media/'+selected+'-'+n+'.webp';orbit.value=index;$('angle').textContent=Math.round((70+index*360/32)%360)+'°'}
 function choose(id){
  selected=id;const entry=list[id];mark($('choices'),entry[0]);
- const motion=section==='Motion',rotate=section==='Model'&&['body','saddle'].includes(id);
- film.hidden=!motion;picture.hidden=motion;$('transport').hidden=!motion;$('orbitbar').hidden=!rotate;
+ const motion=section==='Motion',rideFilm=section==='Ride'&&id==='drive',rotate=section==='Model'&&['body','saddle'].includes(id);
+ film.hidden=!(motion||rideFilm);picture.hidden=motion||rideFilm;film.controls=rideFilm;$('transport').hidden=!motion;$('orbitbar').hidden=!rotate;
  if(motion){const c=data.clips.find(c=>c.name===id);film.loop=c.loop;film.src='media/'+id+'.mp4';film.playbackRate=Number($('speed').value);film.play().catch(()=>{});seek.max=c.frames-1;show(entry[0],entry[1],null,c.loop?'Looping take':'One-shot take');rows([['Duration',(c.frames/30).toFixed(2)+' s'],['Sampling','30 fps'],['Frames',c.frames],['Take',id]])}
- else{film.pause();show(entry[0],entry[1],rotate?null:id,section==='Ride'?'In-game WebGL capture':'Native game mesh');if(rotate)drawOrbit();
+ else{film.pause();if(rideFilm){film.loop=true;film.playbackRate=1;film.src='media/ride.mp4';film.play().catch(()=>{})}show(entry[0],entry[1],rotate||rideFilm?null:id,section==='Ride'?'In-game WebGL capture':'Native game mesh');if(rotate)drawOrbit();
  if(section==='Model'){rows([['Body length','5.34 m'],['Fin span','2.84 m'],['Body triangles',pretty(data.body[0])],['Worn saddle',pretty(data.saddle[0])+' triangles'],['Paint zones',data.regions.join(' · ')]])}
  if(section==='Ride'){const q=data.ride;rows([['Dive achieved',(q.surface[1]-q.dive[1]).toFixed(2)+' m'],['Surface limit',q.resurfaced[1].toFixed(2)+' m'],['Cruising speed','3.2 m/s'],['Sprint speed','4.8 m/s'],['Bite','38 base damage']])}
  if(section==='Materials'){const l=id.startsWith('level-')?Number(id.slice(6)):0;rows([['Body triangles',pretty(data.body[l])],['Saddle triangles',pretty(data.saddle[l])],['Native file',(data.bytes/1048576).toFixed(2)+' MiB'],['Regions',data.regions.join(' · ')]])}
@@ -58,7 +58,7 @@ function choose(id){
 function open(sec){section=sec;mark(tabBar,sec);$('title').textContent=sec==='Motion'?'Animation library':sec==='Model'?'Model and saddle':sec==='Ride'?'Mounted dive':'Surface and distance';$('summary').textContent=descriptions[sec];
  if(sec==='Motion')list=clips;
  if(sec==='Model')list={body:['Wild','The adapted shark skin at full detail.'],saddle:['Saddled','The double girth holds the seat ahead of the dorsal fin.'],bridle:['Saddle detail','The shaped pad, stainless hand grips and footboards share the chest joint.'],jaw:['Jaw and teeth','The upper and lower jaw have separate weights.'],paint:['Color zones','An alternate palette shows the back, flanks, belly and fin-tip masks.']};
- if(sec==='Ride')list={underwater:['Underwater','A booted survivor sits in the fitted saddle after diving and banking.'],swimming:['Under way','The rider is driving forward through the water when this frame is captured.'],surface:['At the surface','The shark reaches its float line. Hold W and aim to swim, Shift to sprint, Space to rise, and primary attack to bite. Use E to mount or dismount.']};
+ if(sec==='Ride')list={drive:['Watch the ride','The observer follows a live dive, turn, bite, ascent and underwater dismount.'],underwater:['Underwater','A booted survivor sits in the fitted saddle after diving and banking.'],swimming:['Under way','The rider is driving forward through the water when this frame is captured.'],surface:['At the surface','The shark reaches its float line. Hold W and aim to swim, Shift to sprint, Space to rise, and primary attack to bite. Use E to mount or dismount.']};
  if(sec==='Materials'){list={'codec-bc':['Desktop BC','Desktop block-compressed color, material and normal maps.'],'codec-astc':['Mobile ASTC','The mobile texture ranges decoded from the built client.'],'codec-rgba':['RGBA fallback','The uncompressed fallback uses its own mip cap.']};data.body.forEach((v,i)=>list['level-'+i]=['LOD '+i,'Distance mesh '+i+' uses '+pretty(v)+' body triangles.']);}
  $('choices').replaceChildren();Object.entries(list).forEach(([id,v])=>button($('choices'),v[0],()=>choose(id)));choose(Object.keys(list)[0])
 }
