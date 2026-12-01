@@ -1101,6 +1101,8 @@ void main() {}`);
     if (vertex && text.fragment.includes("in vec3 vOwn;")) vertex = vertex.replace("void main() {", "out vec3 vOwn;\nflat out vec2 vPlace;\nout vec2 vFace;\nflat out uint vEdges;\nflat out int vMade;\nvoid main() {\n  vPlace = vec2(0.0);\n  vFace = vec2(0.5);\n  vEdges = 0u;\n  vMade = 0;").replace("  vRel = ", "  vOwn = vRel = ");
     // Its facade's colour class (facade.ts facadeVertex): none, and a face with no size, which draws no part.
     if (vertex && text.fragment.includes("flat in int vFacade;")) vertex = vertex.replace("void main() {", "flat out int vFacade;\nvoid main() {\n  vFacade = 0;");
+    // Its colour in the far look it fades into (facade.ts farColourVertex): a mid grey.
+    if (vertex && text.fragment.includes("flat in vec3 vFarColour;")) vertex = vertex.replace("void main() {", "flat out vec3 vFarColour;\nvoid main() {\n  vFarColour = vec3(0.5);");
     const prog = this.program(withDefines(vertex ?? text.vertex, text.defines), withDefines(text.fragment, text.defines));
     gl.useProgram(prog);
     const units: Record<string, number> = {};
