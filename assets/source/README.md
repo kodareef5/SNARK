@@ -30,7 +30,10 @@ links ([distribution](../../distribution/README.md)). A few small assets keep th
 instead (`distribution/bundled-art.json`).
 
 The feathered Raptor uses the existing dino rig. The Parasaur has a native model, skeleton,
-clips and fitted saddle in its own folder. Some assets still build from the Quaternius files in
+clips and fitted saddle in its own folder. A creature with a compatible bind pose can name its
+rig owner in `sharedRig`. Its archive carries the new body and maps. The core build checks the
+joint order, parent chain and rest transforms before it binds the body to the existing rig.
+Install the rig owner alongside its variant. Some assets still build from the Quaternius files in
 [raw](../raw/README.md).
 
 A folder is an asset once it has an `asset.ts`. Until then it may hold a study in `ref/` and

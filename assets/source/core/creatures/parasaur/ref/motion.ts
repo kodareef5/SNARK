@@ -1,11 +1,10 @@
-// bun assets/source/core/creatures/parasaur/ref/motion.ts OUT.mp4 [--pack PATH] [--materials ASSET_DIR] [--edition round2|revised|published] [--focus] [--jobs 4]
+// bun assets/source/core/creatures/parasaur/ref/motion.ts OUT.mp4 [--species core:tek_parasaur] [--pack PATH] [--materials ASSET_DIR] [--edition round2|revised|published] [--focus] [--jobs 4]
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { SteeringShot } from "./steering.ts";
 import { ACT_RELOAD } from "../../../../../../shared/sim/weapon.ts";
-import { PARASAUR_DYES } from "../../../../../../content/creatures/parasaur.ts";
 import { sampleClip } from "../../../../../../shared/anim/clip.ts";
 import { Fall, layCorpse } from "../../../../../../shared/anim/corpse.ts";
 import { speciesAnim, creaturePose } from "../../../../../../shared/anim/creature.ts";
@@ -16,13 +15,14 @@ import { MODE_SWIM } from "../../../../../../shared/sim/character.ts";
 import { parsePack } from "../../../../../../shared/pack/pack.ts";
 import { coreRegistry, flatWorld } from "../../../../../../tests/fixtures/world.ts";
 import { findAssets } from "../../../../../../tools/art/assets.ts";
+import { rigOwner } from "../../../../../../tools/art/shared-rig.ts";
 import { materialsOf } from "../../../../../../tools/art/materials.ts";
 import { Overlay } from "../../../../../../tools/art/sheet.ts";
 import { ModelView } from "../../../../../../tools/snap.ts";
 import { rgbaOf } from "../../../../../../tools/snap/files.ts";
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: {
-  pack: { type: "string" }, materials: { type: "string" }, edition: { type: "string", default: "round2" }, jobs: { type: "string", default: "4" },
+  species: { type: "string", default: "core:parasaur" }, pack: { type: "string" }, materials: { type: "string" }, edition: { type: "string", default: "round2" }, jobs: { type: "string", default: "4" },
   parts: { type: "string" }, worker: { type: "string" }, only: { type: "string" }, focus: { type: "boolean" },
 } });
 const output = resolve(positionals[0] ?? "var/parasaur/motion.mp4");
@@ -30,10 +30,16 @@ if (values.edition !== "published" && values.edition !== "revised" && values.edi
 const published = values.edition === "published";
 const workers = Number(values.jobs);
 if (!Number.isInteger(workers) || workers < 1 || workers > 16) throw new Error("Expected 1 to 16 workers");
-const asset = (await findAssets()).find(a => a.id === "core:parasaur")!;
+const assets = await findAssets();
+const asset = assets.find(a => a.id === values.species);
+if (asset?.spec.kind !== "creature") throw new Error("Select an installed Parasaur body");
+const tek = asset.id === "core:tek_parasaur";
+const title = tek ? "Tek Parasaur" : "Parasaurolophus";
+const colors = asset.spec.regions.map(region => region.sample);
 const source = resolve(values.pack ?? asset.file);
 const pack = parsePack(readFileSync(source));
-const rig = buildRig(pack.header.rigs[0]!, pack.clips);
+const owner = asset.spec.sharedRig ? rigOwner(asset, asset.spec.sharedRig) : null;
+const rig = buildRig(owner?.rig ?? pack.header.rigs[0]!, owner?.clips ?? pack.clips);
 if (!rig?.ragdoll) throw new Error("The review needs the packed body rig and ragdoll");
 const registry = coreRegistry(), kind = registry.index.get(asset.id)!;
 const move = registry.move[kind]!;
@@ -108,7 +114,7 @@ const titleOf = (n: number) => shots[n]!.title;
 const segment = (n: number) => join(parts, `chapter-${String(n).padStart(2, "0")}`);
 
 if (values.worker !== undefined) {
-  const view = new ModelView(pack, width, height, [.84, .85, .83]);
+  const view = new ModelView(pack, width, height, tek ? [.75, .78, .78] : [.84, .85, .83]);
   const grid = new Overlay(view);
   const materials = materialsOf(values.materials ? { ...asset, dir: resolve(values.materials) } : asset);
   for (const [i, tex] of (pack.header.textures ?? []).entries()) {
@@ -124,7 +130,7 @@ if (values.worker !== undefined) {
     if (!clip) throw new Error(`Missing native clip ${name}`);
     writeFileSync(base + ".title", chapter.title);
     writeFileSync(base + ".description", chapter.description);
-    writeFileSync(base + ".edition", published ? "PUBLISHED" : values.edition === "round2" ? "ROUND TWO" : "PREVIOUS PASS");
+    writeFileSync(base + ".edition", tek ? "TEK PARASAUR" : published ? "PUBLISHED" : values.edition === "round2" ? "ROUND TWO" : "PREVIOUS PASS");
     const settled = chapter.name === "ragdoll", drop = chapter.name === "fall_land";
     const jump = !published && name === "jump", splash = !published && name === "land_swim";
     const filters = [
@@ -133,7 +139,7 @@ if (values.worker !== undefined) {
       `drawtext=font='DejaVu Sans':textfile='${base}.edition':fontsize=13:fontcolor=0x52645c:x=w-tw-29:y=27`,
     ];
     if (settled) {
-      writeFileSync(base + ".credit", "Model and textures by kenchoo, based on work by HasanBODOAMAT  |  CC BY 4.0");
+      writeFileSync(base + ".credit", tek ? "SNARK  |  Original mechanical model and surfaces" : "Model and textures by kenchoo, based on work by HasanBODOAMAT  |  CC BY 4.0");
       filters.push(`drawtext=font='DejaVu Sans':textfile='${base}.credit':fontsize=14:fontcolor=0x293831:x=28:y=h-31`);
     }
     const encoder = Bun.spawn(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba",
@@ -210,7 +216,7 @@ if (values.worker !== undefined) {
       const centre: [number, number, number] = close
         ? [rig.solved.pos[head]!, rig.solved.pos[head + 1]! + .12, rig.solved.pos[head + 2]! + .16]
         : [0, browsing ? 2.44 : lying ? 1.04 : settled ? 1.5 : 2 + .74 * altitude, -.62];
-      view.draw({ mesh, level: 0, rig, colors: PARASAUR_DYES, around: chapter.angle, above: chapter.name === "tail_arc" ? 54 : steers ? 26 : lying || settled ? 15 : 8,
+      view.draw({ mesh, level: 0, rig, colors, around: chapter.angle, above: chapter.name === "tail_arc" ? 54 : steers ? 26 : lying || settled ? 15 : 8,
         centre, radius: close ? 1.60 : chapter.name === "tail_arc" ? 3.65 : browsing ? 3.18 : steers ? 3.04 : 2.83, textured: true, studio: {} });
       if (chapter.name === "tail_arc") {
         const socket = rig.sockets.get("tail_strike")!;
@@ -255,12 +261,12 @@ if (values.worker !== undefined) {
   const partial = output + ".partial.mp4";
   try {
     const children = Array.from({ length: Math.min(workers, shots.length) }, (_, n) =>
-      Bun.spawn([process.execPath, import.meta.path, output, "--pack", source, "--edition", values.edition!, "--jobs", String(workers),
+      Bun.spawn([process.execPath, import.meta.path, output, "--species", asset.id, "--pack", source, "--edition", values.edition!, "--jobs", String(workers),
         "--parts", parts, "--worker", String(n), ...(values.materials ? ["--materials", values.materials] : []), ...(values.only ? ["--only", values.only] : []), ...(values.focus ? ["--focus"] : [])], { stdout: "inherit", stderr: "inherit" }));
     if ((await Promise.all(children.map(child => child.exited))).some(code => code !== 0)) throw new Error("A review chapter failed");
-    const ffmeta = [";FFMETADATA1", `title=SNARK Parasaurolophus | ${published ? "Published" : values.edition === "round2" ? "Round two" : "Previous pass"} animation review`,
-      "comment=Parasaurolophus by kenchoo (https://sketchfab.com/3d-models/76e4a8b9f9b84ea4b4aaaee7cc5b7fed), based on Parasaurolophus Jwd by HasanBODOAMAT (https://skfb.ly/oypXq). Model and textures under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). SNARK adapted the rig, animation and materials.",
-      "artist=SNARK"];
+    const edition = tek ? "Mechanical variant" : published ? "Published" : values.edition === "round2" ? "Round two" : "Previous pass";
+    const ffmeta = [";FFMETADATA1", `title=SNARK ${title} | ${edition} animation review`,
+      "comment=" + (asset.spec.modelCredit ?? title), "artist=SNARK"];
     let tick = 0;
     const concat = shots.map((_, n) => {
       const start = tick;
