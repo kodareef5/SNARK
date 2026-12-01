@@ -283,8 +283,11 @@ test("a skateboard rolls across the cap's joins and never leaves the surface", (
       stepVehicleBody(w, b, 0, 127, 0, BOARD);
       const speed = Math.hypot(b.vx, b.vy, b.vz);
       expect([b.grounded, vehicleStep.blocked, vehicleStep.skateHurt, b.skate?.move === BAIL]).toEqual([true, null, 0, false]);
-      // It slows only as the climb to the top slows it: under 3 m/s a second.
-      expect(was - speed).toBeLessThan(3 * TICK_DT);
+      // It slows only by the climb, gravity along the sphere where it is, and by rolling as it coasts between strokes:
+      // 0.32 m/s a second of a ridden board, and what laying its heading back onto the curved cap each tick sheds, which
+      // grows with speed (shared/sim/skateboard.ts). A knock at a join would slow it past that.
+      const climb = 9.81 * Math.hypot(b.x - CX, b.z - CZ) / R;
+      expect(was - speed).toBeLessThan((climb + 0.32 + 0.1 * speed + 0.15) * TICK_DT);
       expect(Math.abs(fromCentre(b.x, b.y, b.z) - R)).toBeLessThanOrEqual(OFF);
       expect(ticks).toBeLessThan(900);
       was = speed;
