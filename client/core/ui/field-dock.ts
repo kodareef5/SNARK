@@ -144,6 +144,10 @@ export class FieldDock implements Screen {
   /** The slot under a sliding thumb, which the hotbar magnifies; -1 for none. */
   preview = -1;
 
+  nearRim(x: number, y: number, f: UiFrame): boolean {
+    return this.touch && this.enabled && !!this.rims?.nearRim(x, y, f, this.host);
+  }
+
   isOpen(): boolean { return this.page !== null; }
   get open(): boolean { return this.page !== null; }
   close(): void { this.reset(); }

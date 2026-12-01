@@ -101,6 +101,7 @@ import type { StructMenu } from "./ui/structure.ts";
 import type { HammerPanel } from "./ui/hammer.ts";
 import type { AirRadio } from "./ui/air-support.ts";
 import type { InventoryScreen } from "./ui/inventory.ts";
+import type { FieldDock } from "./ui/field-dock.ts";
 import type { MenuScreen } from "./ui/menu-screen.ts";
 import { KEY_ZONE_LOOK, KEY_ZONE_MOVE, TouchPlay, type TouchTarget } from "./touch.ts";
 import type { GameUi } from "./ui/game-ui.ts";
@@ -685,7 +686,11 @@ export class GameApp {
    */
   pointer(kind: number, key: number, x: number, y: number, button: number, finger = 0): void {
     if (finger > 0) this.ui.inputDevice = 2;
-    if (kind === 0 && (key === KEY_ZONE_MOVE || key === KEY_ZONE_LOOK) && !this.ui.playingField) return;
+    if (kind === 0 && (key === KEY_ZONE_MOVE || key === KEY_ZONE_LOOK)) {
+      if (!this.ui.playingField) return;
+      const onStick = key === KEY_ZONE_MOVE && !this.touch.floatingPad && this.touch.onPad(x, y, this.unit);
+      if (!onStick && this.ui.screen<FieldDock>("dock").nearRim(x, y, this.ui.frame)) return;
+    }
     if (this.touch.pointer(kind, key, x, y, finger, this.nowMs, this.touchTarget, this.unit)) return;
     if ((this.ui.playingField || this.ui.inspect) && kind === 0 && button === 0) pressHud(this.hud, key, this.ui.settings);
     this.ui.pointer(kind, key, x, y, button, this.session, finger);

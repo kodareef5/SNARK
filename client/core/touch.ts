@@ -69,6 +69,9 @@ export class TouchPlay {
   floatingPad = false;
   padTravel = STICK_REACH;
   get padRadius(): number { return this.padTravel + 19; }
+  onPad(x: number, y: number, unit: number): boolean {
+    return Math.hypot(x - this.stickX, y - this.stickY) * unit <= this.padRadius;
+  }
   private clock = 0;
   private lookFinger = 0;
   /** Where the stick's middle is and where its knob is from there, in units. */
@@ -141,7 +144,7 @@ export class TouchPlay {
     const who = finger + 1;
     if (key === KEY_ZONE_MOVE) {
       if (kind === 0) {
-        const hit = this.floatingPad || Math.hypot(x - this.stickX, y - this.stickY) * unit <= this.padRadius;
+        const hit = this.floatingPad || this.onPad(x, y, unit);
         if (this.moveFinger && (this.moveOnPad || !hit)) return true;
         this.moveOnPad = hit;
         this.moveFinger = who;

@@ -7,9 +7,9 @@ import { KEY_CONSOLE_INPUT } from "../../client/core/ui/console.ts";
 import { TAB_MAKE, type CharacterScreen } from "../../client/core/ui/character.ts";
 import * as touch from "../../client/core/ui/touch.ts";
 import { KEY_HOTBAR_RAIL } from "../../client/core/hud/hotbar.ts";
-import { K_HOLD, K_IMAGE, type UiFrame } from "../../client/core/ui/nodes.ts";
+import { K_IMAGE, type UiFrame } from "../../client/core/ui/nodes.ts";
 import { IMAGE_TOUCH, I_CROUCH, I_JUMP, I_MELEE, I_PRONE, I_RELOAD, I_VIEW } from "../../client/core/ui/touch-art.ts";
-import { KEY_ZONE_LOOK, KEY_ZONE_MOVE } from "../../client/core/touch.ts";
+import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_ATTACK, T_USE } from "../../client/core/touch.ts";
 import { EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
 import type { EmoteMenu } from "../../client/core/ui/emotes.ts";
 import { V_FOOD } from "../../shared/sim/vitals.ts";
@@ -336,8 +336,9 @@ test("The wheel margins catch missed taps and world taps work beyond them", () =
     expect(rim.w * f.unit).toBeGreaterThanOrEqual(44 - .001);
     const y = rim.y + rim.h / 2, x = rim.x - 6 / f.unit;
     const near = hitAt(f, x, y), far = hitAt(f, rim.x - 28 / f.unit, y);
-    expect([near.kind, near.label, far.key]).toEqual([K_HOLD, "", KEY_ZONE_LOOK]);
+    expect([near.key, far.key]).toEqual([KEY_ZONE_LOOK, KEY_ZONE_LOOK]);
     pointer(0, near.key, { x, y });
+    expect(app.touch.action).toBe(false);
     pointer(1, near.key, { x: x - 32 / f.unit, y });
     expect([app.touch.action, app.touch.pendingPrimary, dock.isOpen(), pressed]).toEqual([false, false, false, []]);
     const world = { x: rim.x - 28 / f.unit, y };
@@ -350,7 +351,7 @@ test("The wheel margins catch missed taps and world taps work beyond them", () =
     const edge = disc.x + disc.w, mid = disc.y + disc.h / 2;
     const outside = { x: edge + 6 / f.unit, y: mid };
     const guard = hitAt(f, outside.x, outside.y);
-    expect([guard.kind, guard.label]).toEqual([K_HOLD, ""]);
+    expect([KEY_ZONE_MOVE, KEY_ZONE_LOOK]).toContain(guard.key);
     pointer(0, guard.key, outside); pointer(1, guard.key, outside);
     expect(dock.page).toBe("emblem");
     const beyond = { x: edge + 24 / f.unit, y: mid };
@@ -358,6 +359,28 @@ test("The wheel margins catch missed taps and world taps work beyond them", () =
     expect([KEY_ZONE_MOVE, KEY_ZONE_LOOK]).toContain(zone);
     pointer(0, zone, beyond); pointer(1, zone, beyond);
     expect(dock.isOpen()).toBe(false);
+  }
+});
+
+test("The fixed pad, held actions, prompt and belt keep their touch targets", () => {
+  for (const [width, height] of [[640, 300], [390, 844]] as const) {
+    const { app, pointer, point } = survivor(true, width, height);
+    app.ui.settings.playControls = true;
+    app.hud.prompt = "E  inspect";
+    app.ui.build(width / height, app.hud, app.session);
+    const f = app.ui.frame, pad = { x: app.touch.stickX, y: app.touch.stickY };
+    expect(hitAt(f, pad.x, pad.y).key).toBe(KEY_ZONE_MOVE);
+    pointer(0, KEY_ZONE_MOVE, pad);
+    expect(app.touch.stick).toBe(true);
+    pointer(1, KEY_ZONE_MOVE, pad);
+    for (const key of [KEY_TOUCH_BUTTON + T_USE, KEY_DOCK_SLOT, KEY_TOUCH_BUTTON + T_ATTACK]) {
+      const at = point(key);
+      expect(hitAt(f, at.x, at.y).key).toBe(key);
+    }
+    pointer(0, KEY_TOUCH_BUTTON + T_ATTACK);
+    expect(app.touch.held(T_ATTACK)).toBe(true);
+    pointer(1, KEY_TOUCH_BUTTON + T_ATTACK);
+    expect(app.touch.held(T_ATTACK)).toBe(false);
   }
 });
 
@@ -371,7 +394,7 @@ test("Slipping off a wheel cancels its tap and leaves the world alone", () => {
   const face = f.nodes.slice(0, f.count).find(n => n.label === "Turn the action fan")!;
   const at = { x: face.x - 6 / f.unit, y: face.y + face.h / 2 };
   const guard = hitAt(f, at.x, at.y);
-  expect([guard.kind, guard.label]).toEqual([K_HOLD, ""]);
+  expect(guard.key).toBe(KEY_ZONE_LOOK);
   pointer(0, guard.key, at); pointer(1, guard.key, at);
   expect(dock.page).toBe("moves");
   tap(KEY_FIELD_HUB); run(500);
