@@ -1,5 +1,13 @@
 // Registered content and real source packs through the authoritative host. Synthetic geometry has separate tests.
 import { expect } from "bun:test";
+import { readFileSync } from "node:fs";
+import { PARASAUR_DYES } from "../../content/creatures/parasaur.ts";
+import { parsePack } from "../../shared/pack/pack.ts";
+import { REGION_BASE } from "../../shared/pack/palette.ts";
+import { findAssets } from "../../tools/art/assets.ts";
+import { materialsOf } from "../../tools/art/materials.ts";
+import { unpackMeshes } from "../../tools/pack/write.ts";
+import { rgbaOf } from "../../tools/snap/files.ts";
 import { test } from "../fixtures/needs-art.ts";
 import { AnimState, bodySeed } from "../../shared/anim/pose.ts";
 import { creaturePose } from "../../shared/anim/creature.ts";
@@ -339,4 +347,81 @@ test("native Stego impale acquires a wounded enemy through its real strike, dama
   expect(capsuleFree(f.h.world, f.ents.x[victim.e]!, f.ents.y[victim.e]!, f.ents.z[victim.e]!, human.radius, human.height)).toBe(true);
   expect(bystander.hp()).toBe(100);
   f.h.host.shutdown();
+});
+
+test("parasaur dyes reach four body regions and spare the glossy eyes", async () => {
+  const asset = (await findAssets()).find(a => a.id === "core:parasaur")!;
+  const pack = parsePack(readFileSync(asset.file));
+  const mesh = unpackMeshes(pack).find(m => m.id === asset.id)!;
+  const hide = materialsOf(asset).find(m => m.name === "parasaur_hide")!;
+  const material = pack.header.materials!.find(m => m.id === hide.id)!;
+  const texture = (role: "mask" | "mask2" | "mro" | "base") => {
+    const descriptor = pack.header.textures![material[role]]!;
+    expect(descriptor.id).toBe(hide.id + "/" + role);
+    const { top, pictures } = rgbaOf(hide, role, descriptor.top);
+    const pixels = pictures.at(-1)!;
+    return { pixels, sample: (u: number, v: number) => {
+      const i = 4 * (Math.min(top - 1, Math.floor(v * top)) * top + Math.min(top - 1, Math.floor(u * top)));
+      return pixels.subarray(i, i + 3);
+    } };
+  };
+  const mask = texture("mask"), mask2 = texture("mask2"), packed = texture("mro"), base = texture("base");
+  // Fitted model coordinates on the back, flank, belly, crest and both eyes.
+  const samples = [[-.27, 2.78, -.72], [.53, 1.92, -.21], [.03, 1.17, .08], [.10, 3.24, 1.31],
+    [-.158, 2.916, 2.402], [.158, 2.916, 2.402]];
+  const closest = samples.map(() => ({ distance: Infinity, regions: [] as number[], roughness: 0 }));
+  const bare: Uint8Array[] = [];
+  const pigment = PARASAUR_DYES.map(() => ({ sum: [0, 0, 0], count: 0 }));
+  const near = mesh.lods[0]!, uv = near.uvs!, pos = near.positions;
+  for (let i = 0; i < near.indices.length; i += 3) {
+    const a = near.indices[i]!, b = near.indices[i + 1]!, c = near.indices[i + 2]!;
+    const u = (uv[2 * a]! + uv[2 * b]! + uv[2 * c]!) / 3, v = (uv[2 * a + 1]! + uv[2 * b + 1]! + uv[2 * c + 1]!) / 3;
+    const region = [...mask.sample(u, v), mask2.sample(u, v)[0]!];
+    const rgb = base.sample(u, v);
+    const total = region.reduce((sum, n) => sum + n, 0);
+    if (total < 25) bare.push(rgb);
+    for (const [slot, weight] of region.entries()) {
+      if (weight < 80 || total - weight > 18) continue;
+      const zone = pigment[slot]!;
+      zone.count++;
+      rgb.forEach((value, channel) => { zone.sum[channel]! += value; });
+    }
+    const centre = [0, 1, 2].map(k => (pos[3 * a + k]! + pos[3 * b + k]! + pos[3 * c + k]!) / 3);
+    samples.forEach(([x, y, z], slot) => {
+      const distance = Math.hypot(centre[0]! - x!, centre[1]! - y!, centre[2]! - z!);
+      if (distance < closest[slot]!.distance) closest[slot] = { distance, regions: region, roughness: packed.sample(u, v)[1]! };
+    });
+  }
+  for (const [slot, sample] of closest.entries()) {
+    expect(sample.distance).toBeLessThan(.02);
+    expect(Math.max(...sample.regions.filter((_, i) => i !== slot))).toBeLessThan(25);
+    if (slot < 4) {
+      expect(sample.regions[slot]!).toBeGreaterThan(100);
+      expect(sample.roughness).toBeGreaterThan(150);
+    } else expect(sample.roughness).toBeLessThan(56);
+  }
+  let shaded = 0, open = 0, maximumMetal = 0;
+  for (let i = 0; i < packed.pixels.length; i += 4) {
+    shaded += Number(packed.pixels[i]! < 215);
+    open += Number(packed.pixels[i]! > 249);
+    maximumMetal = Math.max(maximumMetal, packed.pixels[i + 2]!);
+  }
+  expect(shaded).toBeGreaterThan(packed.pixels.length / 800);
+  expect(open).toBeGreaterThan(packed.pixels.length / 16);
+  expect(maximumMetal).toBe(0);
+  for (const [slot, zone] of pigment.entries()) {
+    expect(zone.count).toBeGreaterThan(100);
+    const dye = PARASAUR_DYES[slot]! * 4;
+    expect(Math.hypot(...zone.sum.map((sum, k) => sum / zone.count - pack.palette[dye + k]!))).toBeLessThan(60);
+  }
+  for (const lod of mesh.lods.slice(mesh.flat!)) {
+    const colors = new Set(lod.colors);
+    for (const [i] of PARASAUR_DYES.entries()) expect(colors.has(REGION_BASE + i)).toBe(true);
+    const fixed = [...colors].filter(index => index < REGION_BASE);
+    expect(fixed.length).toBeGreaterThan(1);
+    for (const index of fixed) {
+      const [r, g, b] = pack.palette.subarray(index * 4, index * 4 + 3);
+      expect(bare.some(rgb => Math.hypot(rgb[0]! - r!, rgb[1]! - g!, rgb[2]! - b!) < 30)).toBe(true);
+    }
+  }
 });
