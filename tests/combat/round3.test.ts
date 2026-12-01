@@ -339,7 +339,10 @@ test("settings: a player's own, stepped from a screen, and what they change", ()
     s.tab = tab;
     f.begin(aspect);
     buildSettings(f, s);
-    const panel = f.find(KEY_SETTINGS_PANEL)!;
+    // The glass card is its header (KEY_SETTINGS_PANEL) and the body under it, which grows with its rows.
+    const head = f.find(KEY_SETTINGS_PANEL)!, body = f.find(KEY_SETTINGS_PANEL + 2)!;
+    const panel = { x: head.x, y: head.y, w: head.w, h: body.y + body.h - head.y };
+    expect([body.x, body.w, body.y]).toEqual([head.x, head.w, head.y + head.h]);
     for (let i = 0; i < f.count; i++) {
       const n = f.nodes[i]!;
       if (n.key === 5400) continue; // The full-screen menu dimmer surrounds the glass field.
