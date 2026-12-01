@@ -2,7 +2,7 @@
 // to the reach, and the triangle that places the middle joint. Only exactly rounded arithmetic is used, so the server and
 // every client place the same joints. Each fit keeps its own margins and fallbacks; these pieces are what they share.
 
-import { quatMul, quatMulConj, quatNormalize, type Numbers } from "../math/quat.ts";
+import { quatMul, quatMulConj, quatNormalize, quatRotate, type Numbers } from "../math/quat.ts";
 import type { Pose } from "./clip.ts";
 import type { Skeleton, Solved } from "./skeleton.ts";
 
@@ -88,4 +88,36 @@ export function aimBone(skel: Skeleton, pose: Pose, solved: Solved, bone: number
   toward(turn, 0, fx, fy, fz, tx, ty, tz);
   quatMul(turn, 0, turn, 0, solved.rot, bone * 4);
   quatMulConj(pose.rot, bone * 4, solved.rot, skel.parent[bone]! * 4, turn, 0);
+}
+
+const swing = new Float64Array(4), hinge = new Float64Array(4), side = new Float64Array(3);
+
+/** Aim a leg segment and align its lateral axis to the hinge normal, keeping the kneecap in the bend plane. */
+function hingedBone(out: Numbers, at: number, bx: number, by: number, bz: number, dx: number, dy: number, dz: number,
+  nx: number, ny: number, nz: number): void {
+  toward(swing, 0, bx, by, bz, dx, dy, dz);
+  const inverse = 1 / Math.sqrt(dx*dx + dy*dy + dz*dz);
+  dx *= inverse; dy *= inverse; dz *= inverse;
+  quatRotate(swing, 0, 1, 0, 0, side, 0);
+  const length = square(side, 0, side[0]!, side[1]!, side[2]!, dx, dy, dz);
+  const x = side[0]! / length, y = side[1]! / length, z = side[2]! / length;
+  const cosine = within(x*nx + y*ny + z*nz, -1, 1);
+  const sine = (y*nz-z*ny)*dx + (z*nx-x*nz)*dy + (x*ny-y*nx)*dz;
+  const half = Math.sqrt((1-cosine)*.5) * (sine < 0 ? -1 : 1);
+  hinge[0] = dx*half; hinge[1] = dy*half; hinge[2] = dz*half; hinge[3] = Math.sqrt((1+cosine)*.5);
+  quatMul(out, at, hinge, 0, swing, 0);
+}
+
+/** The thigh and shin model rotations for two solved directions. Both share the knee's lateral hinge. */
+export function legRotations(out: Numbers, ux: number, uy: number, uz: number, lx: number, ly: number, lz: number,
+  tx: number, ty: number, tz: number, sx: number, sy: number, sz: number): void {
+  const x = ty*sz-tz*sy, y = tz*sx-tx*sz, z = tx*sy-ty*sx;
+  const length = Math.sqrt(x*x+y*y+z*z);
+  if (length < 1e-9) {
+    toward(out, 0, ux, uy, uz, tx, ty, tz);
+    toward(out, 4, lx, ly, lz, sx, sy, sz);
+    return;
+  }
+  hingedBone(out, 0, ux, uy, uz, tx, ty, tz, x/length, y/length, z/length);
+  hingedBone(out, 4, lx, ly, lz, sx, sy, sz, x/length, y/length, z/length);
 }

@@ -11,6 +11,7 @@ import { blendPose, Pose } from "./clip.ts";
 import { B_HAND_L, B_HAND_R, B_HEAD, B_NECK, B_SPINE, HUMAN, HUMAN_BONES, SOCKET_EYE } from "./human.ts";
 import { createMountMotion, mountOrigin, mountPose, type MountMotionProfile } from "./mount.ts";
 import { AnimState, humanPose, PITCH_STEPS, type HumanAnim } from "./pose.ts";
+import { skateRig, type SkateBlend } from "./skate-rig.ts";
 import { fitRiderControls } from "./rider-controls.ts";
 import { JACK_HAUL, JACK_WIND, jackSettleFrom, jackSettleShare, packSeatMove, reactAge, seatMoveOf } from "./reactions.ts";
 import { jackHeadDrop, jackStyle, seatApproach, fitSeatMove, seatMovePhase, seatMovePlace, seatMovePose } from "./seat-move.ts";
@@ -92,8 +93,15 @@ export function occupantSeat(def: VehicleDefinition, seat: Seat, carrier: Vehicl
  * metres its hips sink below the seat's anchor, which seatOrigin takes. Server and client pose seated bodies only here.
  */
 export function poseSeated(anim: HumanAnim, st: AnimState, tick: number, seat: OccupantSeat, rest: Float32Array, scale: Float32Array | null,
-  pose: Pose, solved: Solved, profile: MountMotionProfile = motion, perturb?: (pose: Pose, solved: Solved) => void, standard: Float32Array = rest, pinOnly = false): number {
+  pose: Pose, solved: Solved, profile: MountMotionProfile = motion, perturb?: (pose: Pose, solved: Solved) => void, standard: Float32Array = rest, pinOnly = false, skate?: SkateBlend, soles: Float64Array | null = null): number {
   const rig = pinOnly && scale === null && standard === rest ? spine : HUMAN;
+  if (seat.role === "skate" && !profile.clips.skate) {
+    skateRig(seat, tick, rest, scale, pose, solved, rig === spine, skate, soles, perturb, anim);
+    if (skate && rig === HUMAN) skate.bind.solve(pose, solved, rest, scale);
+    else solve(rig, pose, solved, rest, scale);
+    seatFit.recline = seatFit.level = seatFit.drop = seatFit.head = seatFit.feet = seatFit.side = seatFit.ahead = 0;
+    return 0;
+  }
   if (!st.react || !seatMoveOf(st.react)) return cabinPose(anim, st, tick, seat, rest, scale, pose, solved, profile, perturb, standard, 0, rig);
   const from = jackSettleFrom(st.react);
   if (from < 0) return fitSeatPose(anim, st, tick, seat, rest, scale, pose, solved, profile, perturb, standard, st.react, rig);

@@ -11,7 +11,7 @@ import {
   B_CHEST, B_FOOT_L, B_HAND_L, B_HAND_R, B_HEAD, B_HIPS, B_NECK, B_SHOULDER_L, B_SHOULDER_R, B_SPINE,
   B_THUMB_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST,
 } from "./human.ts";
-import { arm, fist, foot, hand, leg, rest, type Side } from "./limb-pose.ts";
+import { arm, fist, bakedFoot as foot, hand, leg, rest, type Side } from "./limb-pose.ts";
 
 type V = [number, number, number];
 const HIPS: V = rest(B_HIPS);

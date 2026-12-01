@@ -1,0 +1,209 @@
+// The deck carries the stance. The final leg solve uses the rider's own bind, proportions and worn soles.
+import { TICK_RATE } from "../coords.ts";
+import { quatAxis, quatMul, quatMulConj, quatNlerp, quatRotate } from "../math/quat.ts";
+import { PI, clamp, detCos, detSin } from "../math/scalar.ts";
+import { ROLL } from "../sim/skate-state.ts";
+import { Pose, blendPose, type Clip } from "./clip.ts";
+import { mirrorPose } from "./emote.ts";
+import { B_SPINE, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES } from "./human.ts";
+import { legRotations, twoBone } from "./ik.ts";
+import type { OccupantSeat } from "./occupant.ts";
+import { carveHips, SKATE_FEET, sampleSkater, type SkateReferences } from "./skate.ts";
+import { BoundSkeleton, type Solved } from "./skeleton.ts";
+
+const BLEND_TICKS = 3.6;
+const ankle = .154;
+/** The grip surface at the sides of the deck over its trucks, where a flat sole first bears weight. */
+const grip = .096;
+// Ankle offsets keep the toe of each shoe clear of the rising kick at either end of the deck.
+const frontSetback = .038, rearSetback = .017;
+
+class SkateSample {
+  readonly body = new Pose(HUMAN_BONES);
+  readonly feet = new Float64Array(SKATE_FEET);
+
+  copy(from: SkateSample): void {
+    this.body.rot.set(from.body.rot); this.body.root.set(from.body.root);
+    this.feet.set(from.feet);
+  }
+}
+
+/** One history per visible skater. The observer clock advances the move fade and the weight shift into a turn. */
+export class SkateBlend {
+  private key = -1;
+  private switched = false;
+  private start = -Infinity;
+  private tick = -Infinity;
+  private lean = 0;
+  private velocity = 0;
+  private reference: Clip | null = null;
+  private travel = 0;
+  /** World speed observed by the rider's existing gait tracker, metres per second. */
+  speed = 0;
+  private readonly from = new SkateSample();
+  readonly current = new SkateSample();
+
+  readonly legs = new CarveLegs();
+  readonly bind = new BoundSkeleton(HUMAN);
+
+  reset(): void { this.key = -1; this.legs.reset(); this.bind.reset(); }
+
+  advance(key: number, switched: boolean, tick: number, steer: number, reference: Clip | null): number {
+    const dt = tick-this.tick, goal = .018*steer;
+    if (this.key < 0 || this.switched !== switched || dt < 0 || dt > 8) {
+      this.start = -Infinity; this.lean = goal; this.velocity = 0; this.travel = 0;
+    } else {
+      this.travel += Math.min(12,this.speed)*dt/TICK_RATE;
+      if (this.key !== key || this.reference !== reference) {
+        this.from.copy(this.current);
+        this.start = tick;
+      }
+      // The shoulders lead the turn while the hips settle by at most two centimetres.
+      const steps = Math.ceil(dt);
+      for (let i = 0; i < steps; i++) {
+        const h = dt/steps;
+        this.velocity += ((goal-this.lean)*.21-this.velocity*.63)*h;
+        this.lean += this.velocity*h;
+      }
+    }
+    this.tick = tick; this.key = key; this.switched = switched; this.reference = reference;
+    return clamp(steer + clamp((this.lean-goal)*10,-.22,.22), -1, 1);
+  }
+
+  /** Small changes of balance over distance follow the moving board. A parked rider holds the stance. */
+  balance(pose: Pose, steer: number, switched: boolean): void {
+    const share = clamp((this.speed-.12)/2.5, 0, 1)*(1-.6*Math.abs(steer));
+    if (!share) return;
+    const sway = share*(detSin(this.travel*1.37)*.042+detSin(this.travel*.54)*.024)*(switched ? -1 : 1);
+    quatAxis(roll, 0, 1, 0, 0, sway*.55);
+    quatMul(pose.rot, B_SPINE*4, pose.rot, B_SPINE*4, roll, 0);
+    quatAxis(roll, 0, 0, 0, 1, sway);
+    quatMul(pose.rot, B_UPPER_ARM_L*4, pose.rot, B_UPPER_ARM_L*4, roll, 0);
+    quatMul(pose.rot, B_UPPER_ARM_R*4, pose.rot, B_UPPER_ARM_R*4, roll, 0);
+  }
+
+  apply(sample: SkateSample): boolean {
+    const age = (this.tick-this.start)/BLEND_TICKS;
+    if (age < 1) {
+      const t = age*age*(3-2*age);
+      blendPose(sample.body, this.from.body, sample.body, t);
+      for (let i = 0; i < SKATE_FEET; i++) sample.feet[i] = this.from.feet[i]! + (sample.feet[i]!-this.from.feet[i]!)*t;
+    }
+    return age < 1;
+  }
+}
+
+const target = new SkateSample(), original = new Pose(HUMAN_BONES);
+const halfTurn = new Float64Array([0, 1, 0, 0]), pitch = new Float64Array(4), roll = new Float64Array(4);
+const point = new Float64Array(3), joints = new Float64Array(6), worldRot = new Float64Array(8);
+const footTurn = new Float64Array(4);
+
+/** Compute both local leg rotations and the foot's local turn before the single full-body forward solve. */
+function fitLeg(pose: Pose, rest: Float32Array, scale: Float32Array | null, upper: number, at: number, switched: boolean,
+  anchorY: number, soles: Float64Array | null, feet: Float64Array): void {
+  const lower = upper+1, end = lower+1, u = upper*3, l = lower*3, e = end*3, side = upper === B_UPPER_LEG_L ? 0 : 3;
+  quatRotate(pose.rot, 0, (rest[u]!-rest[0]!)*(scale?.[0] ?? 1), (rest[u+1]!-rest[1]!)*(scale?.[1] ?? 1),
+    (rest[u+2]!-rest[2]!)*(scale?.[2] ?? 1), point, 0);
+  const sx = rest[0]!+pose.root[0]!+point[0]!, sy = rest[1]!+pose.root[1]!+point[1]!, sz = rest[2]!+pose.root[2]!+point[2]!;
+  const ux = (rest[l]!-rest[u]!)*(scale?.[u] ?? 1), uy = (rest[l+1]!-rest[u+1]!)*(scale?.[u+1] ?? 1), uz = (rest[l+2]!-rest[u+2]!)*(scale?.[u+2] ?? 1);
+  const lx = (rest[e]!-rest[l]!)*(scale?.[l] ?? 1), ly = (rest[e+1]!-rest[l+1]!)*(scale?.[l+1] ?? 1), lz = (rest[e+2]!-rest[l+2]!)*(scale?.[l+2] ?? 1);
+  const a = Math.sqrt(ux*ux+uy*uy+uz*uz), b = Math.sqrt(lx*lx+ly*ly+lz*lz);
+  const sign = switched ? -1 : 1;
+  const gx = rest[0]! + feet[at]! - HUMAN.rest[0]!, gz = rest[2]! + sign*(feet[at+2]!-HUMAN.rest[2]!-(at === 0 ? frontSetback : rearSetback));
+  const gy = rest[1]!-anchorY + grip - (soles?.[side+1] ?? -rest[e+1]!) + feet[at+1]!-ankle;
+  const yaw = switched ? -PI-feet[at+3]! : feet[at+3]!;
+  if (twoBone(joints, 0, sx, sy, sz, gx, gy, gz, a, b, detSin(yaw), 0, detCos(yaw)) < 0) return;
+  legRotations(worldRot, ux, uy, uz, lx, ly, lz, joints[3]!-sx, joints[4]!-sy, joints[5]!-sz,
+    joints[0]!-joints[3]!, joints[1]!-joints[4]!, joints[2]!-joints[5]!);
+  quatMulConj(pose.rot, upper*4, pose.rot, 0, worldRot, 0);
+  quatMulConj(pose.rot, lower*4, worldRot, 0, worldRot, 4);
+  quatAxis(footTurn, 0, 0, 1, 0, yaw);
+  quatMulConj(pose.rot, end*4, worldRot, 4, footTurn, 0);
+}
+
+const fitPose = new Pose(HUMAN_BONES);
+const CURVE_STEPS = 64, LEG_ROTATIONS = 24;
+
+function groundHips(steer: number, switched: boolean, pose: Pose): void {
+  carveHips(steer, pose);
+  if (switched) {
+    pose.rot[1] = -pose.rot[1]!; pose.rot[2] = -pose.rot[2]!;
+    quatMul(pose.rot, 0, halfTurn, 0, pose.rot, 0);
+    pose.root[2] = -pose.root[2]!;
+  }
+}
+
+/** Coasting has one continuous leg curve. Each key is fitted once to this survivor and footwear. */
+class CarveLegs {
+  private readonly ready = new Uint8Array(CURVE_STEPS+1);
+  private readonly rotations = new Float32Array((CURVE_STEPS+1)*LEG_ROTATIONS);
+  private bind?: Float32Array;
+  private scales?: Float32Array | null;
+  private left = 0;
+  private right = 0;
+  private switch = false;
+  private anchor = 0;
+
+  reset(): void { this.ready.fill(0); }
+
+  sample(steer: number, switched: boolean, anchor: number, rest: Float32Array, scale: Float32Array | null, soles: Float64Array | null, pose: Pose, feet: Float64Array): void {
+    const left = soles?.[1] ?? 0, right = soles?.[4] ?? 0;
+    if (this.bind !== rest || this.scales !== scale || this.left !== left || this.right !== right || this.switch !== switched || this.anchor !== anchor) {
+      this.reset(); this.bind = rest; this.scales = scale;
+      this.left = left; this.right = right; this.switch = switched; this.anchor = anchor;
+    }
+    const f = (steer+1)*(.5*CURVE_STEPS), lo = Math.floor(f), hi = Math.min(lo+1, CURVE_STEPS), t = f-lo;
+    const start = B_UPPER_LEG_L*4, offsets = this.rotations;
+    for (let k = lo; k <= hi; k++) {
+      if (this.ready[k]) continue;
+      groundHips(k*2/CURVE_STEPS-1, switched, fitPose);
+      fitLeg(fitPose, rest, scale, B_UPPER_LEG_L, switched ? 4 : 0, switched, anchor, soles, feet);
+      fitLeg(fitPose, rest, scale, B_UPPER_LEG_R, switched ? 0 : 4, switched, anchor, soles, feet);
+      for (let i = 0; i < LEG_ROTATIONS; i++) offsets[k*LEG_ROTATIONS+i] = fitPose.rot[start+i]!;
+      this.ready[k] = 1;
+    }
+    const a = lo*LEG_ROTATIONS, b = hi*LEG_ROTATIONS;
+    for (let i = 0; i < LEG_ROTATIONS; i += 4) quatNlerp(pose.rot, start+i, offsets, a+i, offsets, b+i, t);
+  }
+}
+
+/** The current move in the board's frame. Move transitions cross ankle targets before the legs reach them. */
+export function skateRig(seat: OccupantSeat, tick: number, rest: Float32Array, scale: Float32Array | null, pose: Pose,
+  solved: Solved, pinOnly: boolean, history?: SkateBlend, soles: Float64Array | null = null, perturb?: (pose: Pose, solved: Solved) => void, ref?: SkateReferences): void {
+  const move = seat.skateMove ?? ROLL, trick = seat.skateTrick ?? 0, switched = !!seat.switched;
+  const steer = clamp(seat.steer,-1,1);
+  const capture = move === ROLL && ref?.skateCarveLeft && ref.skateCarveRight ? ref.skateCoast : null;
+  const load = history?.advance(move*256+trick, switched, tick, move === ROLL ? steer : 0, capture) ?? steer;
+  const sample = history?.current ?? target, body = sample.body, feet = sample.feet;
+  sampleSkater(move, trick, seat.wheelAngle ?? 0, seat.steer, switched ? original : body, seat.crouch ?? 0, pinOnly ? undefined : feet, ref);
+  if (switched) {
+    mirrorPose(original, body);
+    quatMul(body.rot, 0, halfTurn, 0, body.rot, 0);
+    body.root[0] = original.root[0]!; body.root[2] = -original.root[2]!;
+  }
+  const riding = move === ROLL && !seat.crouch;
+  if (riding) {
+    if (load !== steer) groundHips(load, switched, body);
+    history?.balance(body, steer, switched);
+  }
+  if (move === ROLL && (seat.roll || seat.pitch)) {
+    // The pelvis banks above the ankles. The spine counter-rotates against the slope to keep the chest upright.
+    quatAxis(roll, 0, 0, 0, 1, -clamp(seat.roll, -.5, .5));
+    quatAxis(pitch, 0, 1, 0, 0, clamp(seat.pitch, -.5, .5));
+    quatMul(roll, 0, pitch, 0, roll, 0);
+    quatMul(roll, 0, roll, 0, body.rot, 0);
+    quatMulConj(roll, 0, body.rot, 0, roll, 0);
+    quatMul(body.rot, B_SPINE*4, roll, 0, body.rot, B_SPINE*4);
+  }
+  const crossing = history?.apply(sample);
+  pose.rot.set(body.rot); pose.root.set(body.root);
+  perturb?.(pose, solved);
+  if (pinOnly) return;
+  const anchorY = seat.definition?.anchor[1] ?? .935;
+  if (history && riding && !crossing && !perturb) {
+    history.legs.sample(load, switched, anchorY, rest, scale, soles, pose, feet);
+    return;
+  }
+  fitLeg(pose, rest, scale, B_UPPER_LEG_L, switched ? 4 : 0, switched, anchorY, soles, feet);
+  fitLeg(pose, rest, scale, B_UPPER_LEG_R, switched ? 0 : 4, switched, anchorY, soles, feet);
+}

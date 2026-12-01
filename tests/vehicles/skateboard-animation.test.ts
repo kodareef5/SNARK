@@ -1,18 +1,27 @@
 import { expect, test } from "bun:test";
-import { Pose } from "../../shared/anim/clip.ts";
-import { B_FINGERTIPS_L, B_FINGERTIPS_R, B_FOOT_L, B_FOOT_R, B_HIPS, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
-import { createMountMotion, mountOrigin, mountPose } from "../../shared/anim/mount.ts";
+import { NO_CLIPS, Pose } from "../../shared/anim/clip.ts";
+import { B_FINGERTIPS_L, B_FINGERTIPS_R, B_FOOT_L, B_FOOT_R, B_HAND_L, B_HIPS, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { createMountMotion, mountOrigin } from "../../shared/anim/mount.ts";
+import { BOARD } from "../../content/vehicles/skateboard.ts";
+import { createOccupantSeat, poseSeated } from "../../shared/anim/occupant.ts";
+import { AnimState, HumanAnim } from "../../shared/anim/pose.ts";
+import { SkateBlend } from "../../shared/anim/skate-rig.ts";
+import { readFileSync } from "node:fs";
+import { parsePack } from "../../shared/pack/pack.ts";
+import { soleOffsets } from "../../shared/anim/rider-soles.ts";
+import { artTest } from "../fixtures/needs-art.ts";
 import { skateDeckRotation } from "../../shared/anim/skate.ts";
-import { solve, Solved } from "../../shared/anim/skeleton.ts";
+import { Solved, solve } from "../../shared/anim/skeleton.ts";
+import { quatRotate } from "../../shared/math/quat.ts";
 import { TAU } from "../../shared/math/scalar.ts";
 import { FLIP, GRAB, PUSH, ROLL } from "../../shared/sim/skate-state.ts";
 import { T_HEELFLIP, T_INDY, T_KICKFLIP, T_MELON } from "../../shared/sim/skate-tricks.ts";
 
-const motion = createMountMotion();
+const motion = createMountMotion(), anim = new HumanAnim(NO_CLIPS), state = new AnimState();
 function joints(move: number, phase: number, switched = false, trick = 0, crouch = 0) {
   const pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
-  mountPose(motion, { role: "skate", tick: 0, startTick: 0, durationTicks: 1, skateMove: move, skateTrick: trick, skatePhase: phase*TAU, switched, crouch }, pose);
-  solve(HUMAN, pose, solved);
+  const seat = { ...createOccupantSeat(), role: "skate" as const, driver: true, skateMove: move, skateTrick: trick, wheelAngle: phase*TAU, switched, crouch };
+  poseSeated(anim, state, 0, seat, HUMAN.rest, null, pose, solved);
   return solved;
 }
 
@@ -28,7 +37,7 @@ test("the front foot stays planted while the push foot sweeps the pavement", () 
   expect(finish.pos[back+2]).toBeCloseTo(start.pos[back+2]!, 2);
 });
 
-test("a melon reaches the heel edge with the front hand, an indy the toe edge with the back hand", () => {
+test("a melon reaches the heel edge and an indy reaches the toe edge", () => {
   const origin = new Float64Array(3), ride = joints(ROLL, 0);
   const melon = joints(GRAB, .99, false, T_MELON), indy = joints(GRAB, .99, false, T_INDY);
   mountOrigin(melon, [0, .935, 0], [0, 0, 0, 1], origin, HUMAN.rest);
@@ -37,8 +46,10 @@ test("a melon reaches the heel edge with the front hand, an indy the toe edge wi
   expect(melon.pos[B_HIPS*3+1]!).toBeLessThan(ride.pos[B_HIPS*3+1]! - .4);
   mountOrigin(indy, [0, .935, 0], [0, 0, 0, 1], origin, HUMAN.rest);
   expect(indy.pos[B_FINGERTIPS_R*3]! + origin[0]!).toBeLessThan(0);
-  // Let go, the rider is back in the riding stance.
-  expect(joints(GRAB, 0, false, T_MELON).pos).toEqual(ride.pos);
+  const before = joints(GRAB, 0, false, T_MELON);
+  for (const foot of [B_FOOT_L, B_FOOT_R]) for (let k = 0; k < 3; k++) {
+    expect(before.pos[foot*3+k]).toBeCloseTo(ride.pos[foot*3+k]!, 5);
+  }
 });
 
 test("a kickflip turns the deck about its length one way and a heelflip the other", () => {
@@ -62,4 +73,119 @@ test("a held pop crouches the rider and riding switch plants the opposite foot",
   }
   expect(push.pos[B_FOOT_L*3]!).toBeGreaterThan(switchRide.pos[B_FOOT_L*3]! + .17);
   expect(push.pos[B_FOOT_L*3+2]!).toBeGreaterThan(switchRide.pos[B_FOOT_L*3+2]! + .08);
+});
+
+test("a change of move crosses the ankle targets before fitting the knees", () => {
+  const history = new SkateBlend(), pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
+  const seat = { ...createOccupantSeat(), role: "skate" as const, driver: true, skateMove: ROLL, wheelAngle: 0 };
+  const draw = (tick: number) => poseSeated(anim, state, tick, seat, HUMAN.rest, null, pose, solved, motion, undefined, HUMAN.rest, false, history);
+  draw(0);
+  const front = solved.pos.slice(B_FOOT_L*3, B_FOOT_L*3+3), back = solved.pos[B_FOOT_R*3]!;
+  seat.skateMove = PUSH; seat.wheelAngle = .625*TAU;
+  draw(1); expect(solved.pos[B_FOOT_R*3]).toBeCloseTo(back, 5);
+  draw(2); const mid = solved.pos[B_FOOT_R*3]!;
+  expect(mid).toBeGreaterThan(back+.01);
+  draw(5); expect(solved.pos[B_FOOT_R*3]!).toBeGreaterThan(mid+.08);
+  for (let k = 0; k < 3; k++) expect(solved.pos[B_FOOT_L*3+k]).toBeCloseTo(front[k]!, 5);
+});
+
+artTest("a carving rider loads the inside leg with both boot soles on the deck", () => {
+  const pack = parsePack(readFileSync(new URL("../../assets/source/core/humans/human-bodies/human-bodies.snpk", import.meta.url)));
+  const rig = pack.header.rigs.find(r => r.id === "human_f")!, rest = Float32Array.from(rig.rest);
+  const boots = rig.soles!.find(s => s.mesh.endsWith("/cloth/feet"))!, soles = new Float64Array(6);
+  expect(soleOffsets(boots.points, rest, null, soles)).toBe(true);
+  const seat = { ...createOccupantSeat(), role: "skate" as const, driver: true, definition: BOARD.seats[0]!, steer: 0 };
+  const pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
+  const draw = () => poseSeated(anim, state, 0, seat, rest, null, pose, solved, motion, undefined, rest, false, undefined, soles);
+  draw();
+  const straight = solved.pos.slice();
+  seat.steer = 1; seat.roll = -.18;
+  draw();
+  expect(solved.pos[0]!).toBeGreaterThan(straight[0]!+.04);
+  expect(solved.pos[1]!).toBeLessThan(straight[1]!-.025);
+  const lateral = new Float64Array(3);
+  for (const thigh of [B_UPPER_LEG_L, B_UPPER_LEG_R]) {
+    const shin = thigh+1, foot = shin+1, side = thigh === B_UPPER_LEG_L ? 0 : 3;
+    const at = foot*3, heel = solved.pos[at+1]! + .935 - rest[1]! + soles[side+1]!;
+    expect(Math.abs(heel-.093)).toBeLessThan(.01);
+    for (let k = 0; k < 3; k++) expect(solved.pos[at+k]).toBeCloseTo(straight[at+k]!, 4);
+    for (const bone of [thigh, shin]) {
+      const axis = [0,1,2].map(k => rest[(bone+1)*3+k]!-rest[bone*3+k]!);
+      const norm = Math.hypot(...axis), q = bone*4;
+      const twist = 2*Math.atan2(Math.abs((pose.rot[q]!*axis[0]!+pose.rot[q+1]!*axis[1]!+pose.rot[q+2]!*axis[2]!)/norm), Math.abs(pose.rot[q+3]!));
+      expect(twist*360/TAU).toBeLessThan(bone === thigh ? 35 : 10);
+    }
+    quatRotate(solved.rot, thigh*4, 1, 0, 0, lateral, 0);
+    const dx = solved.pos[at]!-solved.pos[shin*3]!, dy = solved.pos[at+1]!-solved.pos[shin*3+1]!, dz = solved.pos[at+2]!-solved.pos[shin*3+2]!;
+    const outside = Math.abs(dx*lateral[0]!+dy*lateral[1]!+dz*lateral[2]!)/Math.hypot(dx,dy,dz);
+    expect(outside).toBeLessThan(Math.sin(5*TAU/360));
+  }
+});
+
+artTest("cached coasting agrees with fresh leg and body fits after a look change", () => {
+  const body = parsePack(readFileSync(new URL("../../assets/source/core/humans/human-bodies/human-bodies.snpk", import.meta.url)));
+  const rig = body.header.rigs.find(r => r.id === "human_m")!, rest = Float32Array.from(rig.rest);
+  const shoes = rig.soles!.find(s => s.mesh.endsWith("/cloth/feet"))!, soles = new Float64Array(6);
+  const scale = Float32Array.from({ length: HUMAN_BONES*3 }, (_, k) => .94+(k%7)*.02);
+  const history = new SkateBlend(), cached = new Pose(HUMAN_BONES), fresh = new Pose(HUMAN_BONES);
+  const bound = new Solved(HUMAN_BONES), rebuilt = new Solved(HUMAN_BONES), direct = new Solved(HUMAN_BONES);
+  const seat = { ...createOccupantSeat(), role: "skate" as const, driver: true, steer: .5, definition: BOARD.seats[0]! };
+  const check = () => {
+    expect(soleOffsets(shoes.points, rest, scale, soles)).toBe(true);
+    poseSeated(anim, state, 0, seat, rest, scale, cached, bound, motion, undefined, rest, false, history, soles);
+    poseSeated(anim, state, 0, seat, rest, scale, fresh, direct, motion, undefined, rest, false, undefined, soles);
+    solve(HUMAN, cached, rebuilt, rest, scale);
+    expect(bound.pos).toEqual(rebuilt.pos);
+    expect(bound.rot).toEqual(rebuilt.rot);
+    for (let k = B_UPPER_LEG_L*4; k < (B_FOOT_R+1)*4; k++) expect(cached.rot[k]).toBeCloseTo(fresh.rot[k]!, 6);
+    for (const foot of [B_FOOT_L, B_FOOT_R]) for (let k = 0; k < 3; k++) {
+      expect(bound.pos[foot*3+k]).toBeCloseTo(direct.pos[foot*3+k]!, 6);
+    }
+  };
+  check();
+  const first = bound.pos[B_HAND_L*3+1]!;
+  scale.fill(1.04);
+  history.reset();
+  check();
+  expect(Math.abs(bound.pos[B_HAND_L*3+1]!-first)).toBeGreaterThan(.001);
+  seat.steer = -.75; seat.switched = true;
+  check();
+});
+
+artTest("the captured upper body eases in when the skate bank arrives", () => {
+  const data = parsePack(readFileSync(new URL("../../assets/source/core/humans/human-skate/human-skate.snpk", import.meta.url)));
+  const live = new HumanAnim(NO_CLIPS), history = new SkateBlend(), pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
+  const seat = { ...createOccupantSeat(), role: "skate" as const, driver: true, steer: -1 };
+  const draw = (tick: number) => poseSeated(live, state, tick, seat, HUMAN.rest, null, pose, solved, motion, undefined, HUMAN.rest, false, history);
+  draw(0);
+  const before = solved.pos.slice();
+  live.addSkate(data.clips);
+  expect(live.skateCoast && live.skateCarveLeft && live.skateCarveRight).toBeTruthy();
+  draw(1);
+  const wrist = B_HAND_L*3;
+  for (let k = 0; k < 3; k++) expect(solved.pos[wrist+k]).toBeCloseTo(before[wrist+k]!, 6);
+  draw(5);
+  const recorded = solved.pos.slice();
+  expect(Math.hypot(...[0,1,2].map(k => before[wrist+k]!-recorded[wrist+k]!))).toBeGreaterThan(.04);
+  for (const foot of [B_FOOT_L, B_FOOT_R]) for (let k = 0; k < 3; k++) {
+    expect(recorded[foot*3+k]).toBeCloseTo(before[foot*3+k]!, 5);
+  }
+});
+
+test("the upper body balances over distance and holds still when parked", () => {
+  const history = new SkateBlend(), pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
+  const seat = { ...createOccupantSeat(), role: "skate" as const, driver: true };
+  const draw = (tick: number) => poseSeated(anim, state, tick, seat, HUMAN.rest, null, pose, solved, motion, undefined, HUMAN.rest, false, history);
+  draw(0);
+  const parked = solved.pos.slice();
+  draw(6);
+  expect(solved.pos).toEqual(parked);
+  history.speed = 4;
+  draw(12);
+  const wrist = B_HAND_L*3, travel = Math.hypot(...[0,1,2].map(k => solved.pos[wrist+k]!-parked[wrist+k]!));
+  expect(travel).toBeGreaterThan(.004);
+  expect(travel).toBeLessThan(.04);
+  for (const foot of [B_FOOT_L, B_FOOT_R]) for (let k = 0; k < 3; k++) {
+    expect(solved.pos[foot*3+k]).toBeCloseTo(parked[foot*3+k]!, 5);
+  }
 });

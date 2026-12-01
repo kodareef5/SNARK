@@ -73,6 +73,53 @@ export function solve(skel: Skeleton, pose: Pose, out: Solved, rest: Float32Arra
   }
 }
 
+/** Fixed parent-relative joint offsets for a rig drawn repeatedly with one set of proportions. */
+export class BoundSkeleton {
+  private readonly offsets: Float64Array;
+  private rest?: Float32Array;
+  private scale?: Float32Array | null;
+
+  private readonly skeleton: Skeleton;
+
+  constructor(skeleton: Skeleton) {
+    this.skeleton = skeleton;
+    this.offsets = new Float64Array(skeleton.bones*3);
+  }
+
+  /** Invalidate the binding if its scale storage was refilled in place. */
+  reset(): void { this.rest = undefined; }
+
+  solve(pose: Pose, out: Solved, rest: Float32Array, scale: Float32Array | null): void {
+    const bones = this.skeleton.bones, parent = this.skeleton.parent, offsets = this.offsets;
+    if (this.rest !== rest || this.scale !== scale) {
+      for (let b = 0; b < bones; b++) {
+        const p = parent[b]!*3, at = b*3;
+        if (p < 0) continue;
+        for (let k = 0; k < 3; k++) offsets[at+k] = (rest[at+k]!-rest[p+k]!)*(scale?.[p+k] ?? 1);
+      }
+      this.rest = rest; this.scale = scale;
+    }
+    const local = pose.rot, rot = out.rot, pos = out.pos;
+    for (let b = 0; b < bones; b++) {
+      const p = parent[b]!, q = p*4, r = b*4, j = b*3;
+      if (p < 0) {
+        for (let k = 0; k < 4; k++) rot[r+k] = local[r+k]!;
+        for (let k = 0; k < 3; k++) pos[j+k] = rest[j+k]!+pose.root[k]!;
+        continue;
+      }
+      const x = rot[q]!, y = rot[q+1]!, z = rot[q+2]!, w = rot[q+3]!;
+      const lx = local[r]!, ly = local[r+1]!, lz = local[r+2]!, lw = local[r+3]!;
+      rot[r] = w*lx+x*lw+y*lz-z*ly; rot[r+1] = w*ly-x*lz+y*lw+z*lx;
+      rot[r+2] = w*lz+x*ly-y*lx+z*lw; rot[r+3] = w*lw-x*lx-y*ly-z*lz;
+      const dx = offsets[j]!, dy = offsets[j+1]!, dz = offsets[j+2]!;
+      const tx = 2*(y*dz-z*dy), ty = 2*(z*dx-x*dz), tz = 2*(x*dy-y*dx);
+      pos[j] = pos[p*3]!+(dx+w*tx+(y*tz-z*ty));
+      pos[j+1] = pos[p*3+1]!+(dy+w*ty+(z*tx-x*tz));
+      pos[j+2] = pos[p*3+2]!+(dz+w*tz+(x*ty-y*tx));
+    }
+  }
+}
+
 /** Filled by `rayZones`: the zone, its bone, and the distance along the ray. */
 export const zoneHit = { zone: 0, bone: -1, t: 0 };
 

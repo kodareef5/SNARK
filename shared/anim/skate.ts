@@ -4,16 +4,17 @@
 // Source: https://kenney.nl/assets/mini-skate · CC0-1.0 · character-skate-boy.glb
 // SHA-256 f2540556bb1bae1aabe08de36b7e6b2c19d366a6fa0f6fd31970ad7272a413d8
 
-import { quatAxis, quatMul, type Numbers } from "../math/quat.ts";
-import { PI, TAU, clamp, detSin } from "../math/scalar.ts";
+import { quatAxis, quatMul, quatRotate, type Numbers } from "../math/quat.ts";
+import { PI, TAU, clamp, detAtan2, detSin } from "../math/scalar.ts";
 import { BAIL, FLIP, GRAB, GRIND, MANUAL, OLLIE, PUSH, REVERT, SLIDE, SPECIAL } from "../sim/skate-state.ts";
 import { FAM_FLIP, FAM_GRAB, FAM_GRIND, FAM_MANUAL, FAM_SLIDE, FAM_SPECIAL, SKATE_TRICKS, T_5050, T_BOARDSLIDE, T_MANUAL, trickOf } from "../sim/skate-tricks.ts";
 import { clip, type PoseBuilder } from "./pose-builder.ts";
 import { blendPose, type Clip, Pose, sampleClip } from "./clip.ts";
-import { foot, hand } from "./limb-pose.ts";
+import { solve, Solved } from "./skeleton.ts";
+import { fist, foot, hand } from "./limb-pose.ts";
 import {
   B_CHEST, B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_HEAD, B_HIPS, B_LOWER_ARM_L,
-  B_LOWER_ARM_R, B_NECK, B_SPINE, B_UPPER_ARM_L, B_UPPER_ARM_R, HUMAN_BONES,
+  B_LOWER_ARM_R, B_NECK, B_SPINE, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN, HUMAN_BONES,
 } from "./human.ts";
 
 // Right ankle rise and travel, torso drop (source metres) and torso yaw (degrees) at eighths of the push.
@@ -57,6 +58,53 @@ function stance(b: PoseBuilder, w: Weight): void {
     hand(b, s, [x * s, .69 - .46*grab, z], [-1, .2, .65 * s]);
     b.level(front ? B_HAND_L : B_HAND_R).turn(front ? B_HAND_L : B_HAND_R, 0, 0, -86*grab*s);
   }
+}
+
+/** Streamed, mirrored CMU subject 134 keys in deck space. */
+export interface SkateReferences {
+  readonly skateCoast: Clip | null;
+  readonly skateCarveLeft: Clip | null;
+  readonly skateCarveRight: Clip | null;
+}
+
+/** The wrists hang below the shoulders on a straight run. Turning lifts the outside arm and loads the inside leg. */
+function carve(b: PoseBuilder, steer: number, reference?: Clip | null): void {
+  const load = Math.abs(steer), reach = steer > 0 ? .7 : 1;
+  b.hips(.008 + steer*(steer < 0 ? .088 : .055), .856 - load*.052, -.043 + load*.012)
+    .turn(B_HIPS, 0, -78 + steer*7, -steer*5)
+    .turn(B_SPINE, 1, 13 + steer*5, -steer*2).turn(B_CHEST, 4, 17 + steer*5, steer*4)
+    .turn(B_NECK, -3, 23 - steer*3, steer*2);
+  b.level(B_HEAD).turn(B_HEAD, 4, steer*8-2);
+  foot(b, 1, [.046, .154, .13], [-.93, 0, .38]);
+  foot(b, -1, [-.046, .154, -.22], [.99, 0, .12]);
+  b.turn(B_FOOT_L, 0, -58).turn(B_FOOT_R, 0, -80);
+  for (const side of [1, -1] as const) {
+    const lift = reach*Math.max(0, -side*steer);
+    const x = -.16 + steer*.035 - lift*.07, z = side*(.235 + lift*.26);
+    hand(b, side, [x*side, .89 + .016*side + lift*.22 - load*.025, z], [.6*side, -.67, side*.7]);
+    b.straighten(side === 1 ? B_HAND_L : B_HAND_R);
+    fist(b, side, .16);
+  }
+  if (!reference) return;
+  sampleClip(reference, 0, bindPose);
+  solve(HUMAN, bindPose, bindSolved);
+  // The recorded back and shoulder frame carries the arms; knees and shoe contacts belong to the rider.
+  blendPose(b.pose, b.pose, bindPose, .68, B_SPINE, B_NECK);
+  b.from(b.pose);
+  const hips = b.joint(B_HIPS);
+  for (const side of [1, -1] as const) {
+    const wrist = side === 1 ? B_HAND_L : B_HAND_R;
+    const elbow = side === 1 ? B_LOWER_ARM_L : B_LOWER_ARM_R;
+    const upper = side === 1 ? B_UPPER_ARM_L : B_UPPER_ARM_R;
+    const recorded = bindSolved.pos, start = b.joint(wrist);
+    const target = [0, 1, 2].map(k => start[k]! + .8*(hips[k]! + recorded[wrist*3+k]! - recorded[k]! - start[k]!));
+    b.reach(upper, target[0]!, target[1]!, target[2]!,
+      recorded[elbow*3]!-recorded[upper*3]!, recorded[elbow*3+1]!-recorded[upper*3+1]!, recorded[elbow*3+2]!-recorded[upper*3+2]!);
+    b.straighten(wrist);
+  }
+  quatRotate(bindSolved.rot, B_HEAD*4, 0, 0, 1, referenceForward, 0);
+  const gaze = detAtan2(referenceForward[0]!, referenceForward[2]!)*180/PI;
+  b.level(B_HEAD).turn(B_HEAD, 4, clamp(gaze*.38, -24, 12)+steer*6);
 }
 
 function flipClip(id: number): Clip {
@@ -107,7 +155,8 @@ function makeClips() {
   }
   return {
     byTrick,
-    ride: clip("human/skate/ride", 1, false, b => stance(b, {})),
+    ride: clip("human/skate/ride", 1, false, b => carve(b, 0)),
+    carve: clip("human/skate/carve", 3, false, (b, phase) => carve(b, phase*2-1)),
     crouch: clip("human/skate/crouch", 1, false, b => stance(b, { drop: .24, bend: 16, arms: .25, forward: .02 })),
     push: clip("human/skate/push", STROKE.length, false, (b, phase) => {
       const [rise, travel, torso, twist] = STROKE[Math.round(phase*8)]!;
@@ -135,8 +184,87 @@ export function skateClips() { return clips ??= makeClips(); }
 const crouched = new Pose(HUMAN_BONES);
 const fraction = (angle: number): number => angle / TAU - Math.floor(angle / TAU);
 
+/** Per foot, its authored ankle position and deck-relative yaw before the fit to the rider. */
+export const SKATE_FEET = 8;
+const contacts = new WeakMap<Clip, Float32Array>();
+const bindPose = new Pose(HUMAN_BONES), bindSolved = new Solved(HUMAN_BONES), lowFeet = new Float64Array(SKATE_FEET);
+
+function clipFeet(motion: Clip, frame: number, out: Float64Array): void {
+  let values = contacts.get(motion);
+  if (!values) {
+    values = new Float32Array(SKATE_FEET * motion.frames);
+    for (let f = 0; f < motion.frames; f++) {
+      sampleClip(motion, f, bindPose);
+      solve(HUMAN, bindPose, bindSolved);
+      for (let side = 0; side < 2; side++) {
+        const foot = side === 0 ? B_FOOT_L : B_FOOT_R, at = f*SKATE_FEET + side*4;
+        for (let k = 0; k < 3; k++) values[at+k] = bindSolved.pos[foot*3+k]!;
+        const q = foot*4;
+        values[at+3] = 2*detAtan2(bindSolved.rot[q+1]!, bindSolved.rot[q+3]!);
+        if (values[at+3]! > PI) values[at+3]! -= TAU;
+        if (values[at+3]! < -PI) values[at+3]! += TAU;
+      }
+    }
+    contacts.set(motion, values);
+  }
+  const first = Math.floor(frame), a = first*SKATE_FEET, b = Math.min(first+1, motion.frames-1)*SKATE_FEET, t = frame-first;
+  for (let i = 0; i < SKATE_FEET; i++) out[i] = values[a+i]! + (values[b+i]!-values[a+i]!)*t;
+}
+
+// Dense samples keep the two adjacent rotations virtually coincident, including at the change of turn.
+const CARVE_STEPS = 128;
+let rideCurve: Pose[] | undefined;
+const referenceForward = new Float64Array(3);
+const referenceCurves = new WeakMap<Clip, Pose[]>();
+const rideFeet = new Float64Array(SKATE_FEET);
+
+function keysOf(motion: Clip): Pose[] {
+  return Array.from({ length: CARVE_STEPS+1 }, (_, i) => {
+    const p = new Pose(HUMAN_BONES);
+    sampleClip(motion, i*(motion.frames-1)/CARVE_STEPS, p);
+    return p;
+  });
+}
+
+function carveCurve(ref?: SkateReferences): Pose[] {
+  if (ref?.skateCoast && ref.skateCarveLeft && ref.skateCarveRight) {
+    let keys = referenceCurves.get(ref.skateCoast);
+    if (!keys) {
+      const motion = clip("human/skate/turn", 3, false, (b, phase) =>
+        carve(b, phase*2-1, phase === 0 ? ref.skateCarveRight : phase === 1 ? ref.skateCarveLeft : ref.skateCoast));
+      keys = keysOf(motion);
+      referenceCurves.set(ref.skateCoast, keys);
+    }
+    return keys;
+  }
+  return rideCurve ??= keysOf(skateClips().carve);
+}
+
+/** The weight-bearing pelvis from the same curve as the upper body, sampled at the hips' response to the turn. */
+export function carveHips(steer: number, out: Pose): void {
+  const curve = carveCurve(), frame = (clamp(steer,-1,1)+1)*(.5*CARVE_STEPS), at = Math.floor(frame), t = frame-at;
+  const a = curve[at]!, b = curve[Math.min(at+1,CARVE_STEPS)]!;
+  for (let i = 0; i < 4; i++) out.rot[i] = a.rot[i]!+(b.rot[i]!-a.rot[i]!)*t;
+  for (let k = 0; k < 3; k++) out.root[k] = a.root[k]!+(b.root[k]!-a.root[k]!)*t;
+}
+
+function sampleCarve(steer: number, out: Pose, feet?: Float64Array, ref?: SkateReferences): void {
+  const curve = carveCurve(ref);
+  const frame = (clamp(steer,-1,1)+1)*(.5*CARVE_STEPS), at = Math.floor(frame), t = frame-at;
+  const a = curve[at]!, b = curve[Math.min(at+1,CARVE_STEPS)]!;
+  out.rot.set(a.rot);
+  // Only the first twenty joints turn across the stance curve. The fitted legs get their turns below.
+  const end = feet ? B_UPPER_LEG_L*4 : (B_FOOT_R+1)*4;
+  if (t > 0) for (let i = 0; i < end; i++) out.rot[i] = a.rot[i]!+(b.rot[i]!-a.rot[i]!)*t;
+  for (let k = 0; k < 3; k++) out.root[k] = a.root[k]!+(b.root[k]!-a.root[k]!)*t;
+  if (feet) {
+    if (!rideFeet[1]) clipFeet(skateClips().ride, 0, rideFeet);
+    feet.set(rideFeet);
+  }
+}
+
 /** The rider's pose for a move and trick at the phase the board's wheel angle carries, crouched by `crouch` (0 to 1). */
-export function sampleSkater(move: number, trick: number, angle: number, steer: number, out: Pose, crouch = 0): void {
+export function sampleSkater(move: number, trick: number, angle: number, steer: number, out: Pose, crouch = 0, feet?: Float64Array, ref?: SkateReferences): void {
   const c = skateClips();
   let motion: Clip, t = fraction(angle);
   switch (move) {
@@ -151,10 +279,20 @@ export function sampleSkater(move: number, trick: number, angle: number, steer: 
     case BAIL: motion = c.bail; break;
     default: motion = c.ride;
   }
-  sampleClip(motion, t*(motion.frames - 1), out);
+  const frame = t*(motion.frames - 1);
+  if (motion === c.ride) sampleCarve(steer, out, feet, ref);
+  else {
+    sampleClip(motion, frame, out);
+    if (feet) clipFeet(motion, frame, feet);
+  }
   if (crouch > 0) {
     sampleClip(c.crouch, 0, crouched);
-    blendPose(out, out, crouched, Math.min(1, crouch) * (move === GRIND || move === SLIDE || move === MANUAL ? .6 : 1));
+    const share = Math.min(1, crouch) * (move === GRIND || move === SLIDE || move === MANUAL ? .6 : 1);
+    blendPose(out, out, crouched, share);
+    if (feet) {
+      clipFeet(c.crouch, 0, lowFeet);
+      for (let i = 0; i < feet.length; i++) feet[i]! += (lowFeet[i]!-feet[i]!)*share;
+    }
   }
 }
 
