@@ -20,9 +20,10 @@ python3 "$species/ref/zones.py"
 python3 "$species/tex/paint.py"
 blender -b -t 1 --factory-startup --python-exit-code 1 -P "$species/ref/distance.py"
 PARASAUR_FIT=1 bun run art -- core:parasaur --relayout --no-sheet
+bun run art -- core:parasaur --no-sheet
 ```
 
-The body spans 7.78 m from bill to tail. Seven body meshes range from the full 17,010 source triangles to 164. The nearest four carry the source maps. The last two use 324 and 164 triangles fitted to the welded hide so the crest, toes and tail stay visible. The seat rests 3.04 m above ground over the rib cage. Its socket and the model-less seat anchor share that position. A saddle fit change also requires checking the seat anchor in the species definition.
+The body spans 7.78 m from bill to tail. Seven body meshes range from the full 17,010 source triangles to 164. The nearest four carry the source maps. The last two use 324 and 164 triangles fitted to the welded hide so the crest, toes and tail stay visible. The seat rests 3.04 m above ground over the rib cage. Its socket and the model-less seat anchor share that position. The seat, grips and stirrups move together. The pad and girths flex with the chest. Check the seat anchor in the species definition after a fit change. The second build embeds the sockets measured during the first.
 
 The game selects grazing and raised browsing among its idle variations. Each planted foot stays in place while the torso moves over it. Death folds the legs in sequence and the native ragdoll takes over on frame 48. The head, limbs and tail can settle independently while the trunk keeps its shape. The skull, bill and crest use additional skin-fitted hit surfaces so an aim ray clears the gap beneath the tube. The ten-view audit matched 97.8% of drawn head pixels.
 

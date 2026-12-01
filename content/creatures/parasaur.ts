@@ -61,7 +61,7 @@ export const PARASAUR: readonly Def[] = [
   // One seat, ARK's: the rider's, on the rig's `seat` socket, got onto and off from its left.
   { type: "item", class: "saddle", id: "core:saddle_parasaur", stack: 1, weight: 10, label: "parasaur saddle", color: 3, saddle: { fits: "core:parasaur", armor: 25, seats: [{ id: "rider", driver: true, socket: "seat", anchor: [0, 3.038, -.06], entry: [1.7, 0, -.06],
     rider: { hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"], knees: ["knee_l", "knee_r"],
-      soles: { sockets: ["sole_l", "sole_r"], half: [.08,.09] }, grips: { radius: .021, span: [-.06,.08], forearmAlignment: 75 } } }] } },
+      soles: { sockets: ["sole_l", "sole_r"], half: [.08,.09] }, grips: { radius: .019, span: [-.06,.08], forearmAlignment: 75 } } }] } },
   ...crafting("core:saddle_parasaur", { needs: [{ item: "core:hide", count: 80 }, { item: "core:fiber", count: 50 }, { item: "core:wood", count: 15 }], seconds: 10, xp: 6 }),
   { type: "engram", id: "core:engram-saddle_parasaur", label: "Parasaur saddle", level: 9, cost: 9, item: "core:saddle_parasaur" },
 ];

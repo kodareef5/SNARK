@@ -107,6 +107,7 @@ def build():
 
     m = Tack()
     m.leather(1.06,.03,.38,lambda t,u:.038,.018,0,back)
+    flexible = set(range(len(m.v)))
     m.leather(.99,.17,.31,lambda t,u:.095+.095*abs(2*t-1)**2-.023*u*u,.032,1,back,seat=True)
     for z,h in [(.20,.17),(.94,.15)]:
         pts = [(x,back(z,0)+h+.06-.17*(x/.32)**2,z) for x in np.linspace(-.319,.319,23)]
@@ -119,7 +120,9 @@ def build():
             hit = cast(centre, direction)
             rows.append([hit + direction*(.016+.009*math.cos(a)) + [0,0,.039*math.sin(a)]
                          for a in np.arange(12)*math.tau/12])
+        start = len(m.v)
         m.part(rows,2)
+        flexible.update(range(start,len(m.v)))
     seat_z = .59
     seat_y = back(seat_z,0) + .13
     places = {'seat': (0, seat_y, seat_z)}
@@ -140,12 +143,16 @@ def build():
             y = seat_y-.48
             corners = [(-.04,-.043),(-.037,.043),(.036,.043),(.039,-.043),(-.04,-.043)]
             m.tube([(sign*(flank(y+h,z+dz,sign)+.029),y+h,z+dz) for h,dz in corners],[.008]*5,3,8)
-        grip = [(sign*x,back(z,0)+h-.062,z) for x,h,z in
-                [(.15,.07,.91),(.18,.17,.94),(.185,.225,1.02),(.18,.232,1.09),(.16,.13,1.10),(.15,.05,1.04)]]
-        m.tube(grip,[.023,.022,.021,.021,.021,.024],2)
-        places.update({f'grip_{side}':grip[2], f'rest_{side}':(sign*(width+.02),iron_y+.09,iron_z),
+        grip_z = seat_z + .27
+        grip_y = seat_y + .30
+        grip = [(sign*x,h,z) for x,h,z in [
+            (.161,back(.94,.161)+.14,.94),(.172,seat_y+.035,.94),
+            (.185,grip_y-.105,grip_z),(.185,grip_y-.058,grip_z),
+            (.185,grip_y+.080,grip_z),(.185,grip_y+.092,grip_z)]]
+        m.tube(grip,[.034,.031,.025,.019,.019,.014],2,14)
+        places.update({f'grip_{side}':(sign*.185,grip_y,grip_z), f'rest_{side}':(sign*(width+.02),iron_y+.09,iron_z),
                        f'sole_{side}':(sign*(width+.02),iron_y+.025,iron_z),
-                       f'knee_{side}':(sign*(flank(seat_y-.27,.74,sign)+.065),seat_y-.27,.74)})
+                       f'knee_{side}':(sign*max(.37,flank(seat_y-.27,.74,sign)+.065),seat_y-.27,.74)})
     offsets = {name:[round(float(v),3) for v in np.array(p)+[0,0,TREE_START]-PELVIS] for name,p in places.items()}
     path = Path(__file__).parent/'ref'/'rider.json'
     if os.environ.get('PARASAUR_FIT') == '1':
@@ -160,7 +167,8 @@ def build():
     groups = [obj.vertex_groups.new(name=name) for name in ('pelvis','chest')]
     for v in obj.data.vertices:
         t = float(np.clip(((-v.co.y+.36)/.47-.17)/1.5,0,1))
-        chest = t*t*(3-2*t)
+        # The rigid seat, irons and grips share the rider socket’s frame.
+        chest = t*t*(3-2*t) if v.index in flexible else 0
         for g,w in zip(groups,[1-chest,chest]):
             if w > 0:
                 g.add([v.index],w,'REPLACE')
