@@ -16,9 +16,9 @@ const MOST_PREDICTED = 32, WAIT_TICKS = 15;
 export class PredictedTrees extends StaticVehicleWorld {
   private readonly topples: ReturnType<typeof streetTopples>;
   declare readonly forms: VehicleForms;
-  private readonly fracture: TreeFracture;
+  private readonly fracture: TreeFracture | null;
   private readonly broken: Map<number, number>;
-  private readonly field: NodeField;
+  private readonly field: NodeField | null;
   private readonly pending = new Map<number, TreePresentationEvent>();
   private readonly shown = new Map<number, TreePresentationEvent>();
   private readonly presented: TreePresentationEvent[] = [];
@@ -27,11 +27,11 @@ export class PredictedTrees extends StaticVehicleWorld {
   private tick = 0;
   private handle = 0;
 
-  constructor(world: CollisionWorld, reg: Registry, field: NodeField) {
+  constructor(world: CollisionWorld, reg: Registry, field: NodeField | null) {
     const broken = new Map<number, number>();
     super(world, undefined, ref => broken.has(ref), new VehicleForms());
     this.topples = streetTopples(reg.index);
-    this.broken = broken; this.field = field; this.fracture = new TreeFracture(reg, field.forms);
+    this.broken = broken; this.field = field; this.fracture = field ? new TreeFracture(reg, field.forms) : null;
   }
 
   /** Replays must encounter each still-unconfirmed tree again and pay its work exactly once in that timeline. */
@@ -94,7 +94,7 @@ export class PredictedTrees extends StaticVehicleWorld {
         return topple.work;
       });
     }
-    if (!hit.reason.startsWith("node:") || this.broken.size >= MOST_PREDICTED) return null;
+    if (!this.field || !this.fracture || !hit.reason.startsWith("node:") || this.broken.size >= MOST_PREDICTED) return null;
     const ref = Number(hit.reason.slice(5)), row = this.field.store.chunks[Math.floor(ref / 65536)], form = row?.kind[ref & 65535] ?? 0;
     const impulse = this.fracture.impulse(state, spec, hit, form);
     if (!Number.isFinite(impulse)) return null;

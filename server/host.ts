@@ -952,8 +952,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   combat.city.onHarm = (ref) => cityRegrow.harmed(ref);
   cityRegrow.begin(persistence && !loaded!.fresh ? (persistence.store.meta("cityRegrow") as string | null) : null);
   persistence?.sidecar("cityRegrow", cityRegrow.saved);
-  const trees = harvest ? new VehicleTrees(world, harvest, combat.city, () => records.byPid.get(game.players.driving) ?? null) : null;
-  if (trees) game.players.vehicleStep = trees.step;
+  const trees = new VehicleTrees(world, harvest, harvest ? combat.city : null, () => records.byPid.get(game.players.driving) ?? null);
+  game.players.vehicleStep = trees.step;
   // Nothing inside a safe field is harmed, a vehicle's blow neither.
   const safeIn = (rec: EntityRecord): boolean => {
     const t = combat.fields.table, e = records.entOf.get(rec.pid);

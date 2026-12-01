@@ -9,12 +9,8 @@ import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 
-// A street lamp (or a wooden pole) on flat ground in the middle of a 4-chunk map, and a car driven at it from 8 m south. A
-// tree stands in a far chunk: a world with plants is one whose cars break what they hit (server/host.ts).
 function camp(kind: string) {
-  const first = new Uint32Array(17); for (let i = 1; i < first.length; i++) first[i] = 1;
-  const nodes = [{ kinds: ["core:tree"], first, kind: new Uint8Array([0]), x: new Uint16Array([24 * 1024]), z: new Uint16Array([28 * 1024]), yaw: new Uint16Array([0]) }];
-  const map = writeMap(flatMap(4, { statics: [{ kind, x: 128, y: 0, z: 128, yaw: 90 }], nodes, spawns: [{ name: "Driver", x: 100, z: 100, yaw: 0 }] }));
+  const map = writeMap(flatMap(4, { statics: [{ kind, x: 128, y: 0, z: 128, yaw: 90 }], spawns: [{ name: "Driver", x: 100, z: 100, yaw: 0 }] }));
   const h = new Harness({}, 19, 60, { dev: true, clips: NO_CLIPS, rigs: [], map });
   const kindHere = (): string => {
     for (const t of h.world.structs.chunks) if (t) for (let s = 0; s < t.high; s++) if (t.kind[s] && Math.hypot(t.x[s]! - 128, t.z[s]! - 128) < 0.5) return h.reg.defs[t.kind[s]!]!.id;
@@ -23,7 +19,7 @@ function camp(kind: string) {
   return { h, kindHere };
 }
 
-for (const [kind, fallen] of [["core:zzstreet_lamp", "core:zzstreet_lamp_fallen"], ["core:zzstreet_pole", "core:zzstreet_pole_leaning"]] as const) {
+for (const [kind, fallen] of [["core:zzstreet_lamp", "core:zzstreet_lamp_fallen"], ["core:zzstreet_pole", "core:zzstreet_pole_leaning"], ["core:zzstreet_lamp_lit", "core:zzstreet_lamp_fallen"]] as const) {
   test(`a car into a ${kind.slice(14)} hard enough knocks it down where it stood, and loses speed`, () => {
     const { h, kindHere } = camp(kind);
     try {
@@ -91,7 +87,7 @@ test("a delayed driver's glancing pole hit agrees with the host through the fall
 test("an unconfirmed lamp offers its fallen shape only on the driver's timeline", () => {
   const { h, kindHere } = camp("core:zzstreet_lamp");
   try {
-    const overlay = new PredictedTrees(h.world, h.reg, h.world.nodeField!);
+    const overlay = new PredictedTrees(h.world, h.reg, h.world.nodeField ?? null);
     const origin = new Body();
     origin.vehicle = true; origin.kind = h.reg.index.get("core:compact")!;
     origin.x = 128; origin.z = 125.8; origin.vz = 25; origin.fuel = 40;
