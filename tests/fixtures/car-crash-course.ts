@@ -41,10 +41,14 @@ export function leaning(pitch: number, roll: number) {
   b.y += .02; b.grounded = false;
   return { b, world: world([roll ? [wall, 4, 64, .25, 4, 6] : [64, 4, wall, 6, 4, .25]]) };
 }
-export function gap(pitch: number) {
+export function gap(pitch: number, drop = pitch ? 1.5 : .4) {
   const { b } = car(0, pitch);
-  b.y += 3 + (pitch ? 1.5 : .4); b.grounded = false;
+  b.y += 3 + drop; b.grounded = false;
   return { b, world: world([[64, 1.5, 62.25, 6, 1.5, .25], [64, 1.5, 65.75, 6, 1.5, .25]]) };
+}
+export function perched(onAxle: boolean) {
+  const { b } = car(); b.y += 1.3; b.grounded = false;
+  return { b, world: world([[64, .5, onAxle ? 65 : 64, 6, .5, .15]]) };
 }
 export function kerb() {
   const { b } = car(0, 0, 180); b.y += .6; b.grounded = false;

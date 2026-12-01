@@ -35,13 +35,16 @@ function wheelSupports(s: VehicleState, p: VehicleSpec, w: VehicleWorld, mass: n
     const lead = p.wheelRadius * .7 * (s.gear < 0 ? -1 : 1), lift = p.wheelRadius - Math.sqrt(p.wheelRadius * p.wheelRadius - lead * lead);
     const edge = w.wheelRay(ox + ahead[0]! * lead, oy + ahead[1]! * lead, oz + ahead[2]! * lead, -up[0]!, -up[1]!, -up[2]!, mount + travel, p);
     if (edge && edge.distance + lift < distance) { hit = edge; distance = edge.distance + lift; sample = lead; }
-    if (!hit || hit.ny < .25 || hit.nx * up[0]! + hit.ny * up[1]! + hit.nz * up[2]! < .25 || hit.surface.grip < 0) continue;
+    if (!hit || hit.ny < .25 || hit.surface.grip < 0) continue;
+    const alignment = hit.nx * up[0]! + hit.ny * up[1]! + hit.nz * up[2]!;
+    if (alignment <= .25) continue;
     const px = ox + ahead[0]! * sample - up[0]! * hit.distance, py = oy + ahead[1]! * sample - up[1]! * hit.distance, pz = oz + ahead[2]! * sample - up[2]! * hit.distance;
     vehiclePointVelocity(s, p, px, py, pz, pointV);
     const compression = mount - distance, speed = pointV[0]! * hit.nx + pointV[1]! * hit.ny + pointV[2]! * hit.nz;
     // Preload holds the authored resting wheel height; neither springs nor dampers may pull on the road.
     const stop = Math.max(0, compression - Math.min(travel * .65, p.clearance * .65));
-    const load = mass * (axle?.loadShare ?? .5) / 2 * clamp(gravity + frequency * frequency * compression - 2 * damping * frequency * speed + stop * 2400, 0, gravity * 16);
+    // A grazing ray carries only the part of the spring load the tilted tyre can transmit.
+    const load = Math.min(1, (alignment - .25) * 4) * mass * (axle?.loadShare ?? .5) / 2 * clamp(gravity + frequency * frequency * compression - 2 * damping * frequency * speed + stop * 2400, 0, gravity * 16);
     wheels.push({ x: px, y: py, z: pz, nx: hit.nx, ny: hit.ny, nz: hit.nz, load, offset: -compression,
       closing: Math.max(0, -speed), front: i === 0, surface: hit.surface });
   }
@@ -206,7 +209,7 @@ export function endVehicleTick(t: VehicleTick): VehicleStep {
   const speed = len3(s.vx, s.vy, s.vz), rate = len3(s.pitchRate, s.yawRate, s.rollRate);
   vehicleRotation(s, q);
   const turned = 1 - Math.abs(startQx * q[0]! + startQy * q[1]! + startQz * q[2]! + startQw * q[3]!);
-  const still = turned < 1e-6 && len3(s.x - startX, s.y - startY, s.z - startZ) < .005;
+  const still = turned < 1e-6 && len3(s.x - startX, s.y - startY, s.z - startZ) < .008;
   const onHull = !wheels.length || still && (!!result.blocked || t.parkedTyres && speed > .04);
   if (!t.restingContact && onHull && (speed < .4 && rate < .4 || still && speed < 1 && rate < 1.5)) {
     separateVehicleOverlap(s, contacts);

@@ -36,7 +36,8 @@ export function separateVehicleOverlap<S extends VehicleState>(s: S, w: VehicleC
 export function resolveVehicleContacts<S extends VehicleState, C extends VehicleContact>(s: S, prior: S, p: VehicleRigidSpec, w: VehicleContactQueries<S, C>, dt: number, result: VehicleContactStep): boolean {
   let start = prior, remaining = dt, lastBalanced = false;
   const chassis = p.wheelbase !== undefined;
-  if (chassis) carManifold.count = 0;
+  const carManifold = chassis ? pool ??= new CarContactManifold() : undefined;
+  if (carManifold) carManifold.count = 0;
   let nx = 0, ny = 0, nz = 0;
   for (let iteration = 0; iteration < 4; iteration++) {
     const raw = w.contact(start, s);
@@ -102,7 +103,7 @@ export function resolveVehicleContacts<S extends VehicleState, C extends Vehicle
     }
     if (!pointCount) { manifold[0] = hit.x ?? s.x; manifold[1] = hit.y ?? s.y + p.height * .35; manifold[2] = hit.z ?? s.z; }
     const closing = respond(s, p, hit, Math.max(1, pointCount));
-    if (chassis) {
+    if (carManifold) {
       recordCarCrash(result, hit, closing, s.x, s.y, s.z);
       if (!s.grounded || Math.abs(s.pitch) > .5 || Math.abs(s.roll) > .5 || iteration > 0 && !repeated) carManifold.meet(s, p, hit, manifold, Math.max(1, pointCount));
     }
@@ -122,7 +123,7 @@ export function resolveVehicleContacts<S extends VehicleState, C extends Vehicle
   // Exhausting the local contact budget retains the last tested pose and the physically resolved velocities.
   s.x = start.x; s.y = start.y; s.z = start.z; s.qx = start.qx; s.qy = start.qy; s.qz = start.qz; s.qw = start.qw;
   if (w.steeringJoint) s.steering = start.steering;
-  if (chassis && carManifold.count > 1 && w.hullSlide) {
+  if (carManifold && carManifold.count > 1 && w.hullSlide) {
     const candidate = { ...s };
     integrateVehiclePose(candidate, p, remaining);
     if (w.hullSlide(s, candidate)) { Object.assign(s, candidate); return false; }
@@ -157,7 +158,7 @@ export function resolveVehicleContacts<S extends VehicleState, C extends Vehicle
 }
 
 const rows = new Float64Array(24);
-const carManifold = new CarContactManifold();
+let pool: CarContactManifold | undefined;
 /** Accumulated unilateral impulses over an actual support patch. Friction cannot exceed its normal load. */
 function respond<S extends VehicleState>(s: S, p: VehicleRigidSpec, hit: VehicleContact, count: number): number {
   let closing = 0; rows.fill(0);
