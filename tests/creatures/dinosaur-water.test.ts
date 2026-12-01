@@ -1,7 +1,8 @@
 // Registered content and native rigs, rather than a surrogate species with changed dimensions.
 import { expect, test } from "bun:test";
 import { artTest } from "../fixtures/needs-art.ts";
-import { CreatureAnim, creaturePose } from "../../shared/anim/creature.ts";
+import { Pose, sampleClip } from "../../shared/anim/clip.ts";
+import { CreatureAnim, creaturePose, FADE } from "../../shared/anim/creature.ts";
 import { AnimState, CUE_LAND, CUE_NONE, CUE_STARTLE, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE } from "../../shared/anim/pose.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
 import { boneToModel, solve } from "../../shared/anim/skeleton.ts";
@@ -10,7 +11,7 @@ import { youngScale } from "../../shared/sim/breeding.ts";
 import { BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { ACT_NONE } from "../../shared/sim/weapon.ts";
-import { V_OXYGEN, V_TORPOR } from "../../shared/sim/vitals.ts";
+import { V_HEALTH, V_OXYGEN, V_TORPOR } from "../../shared/sim/vitals.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { dinosaurCourse, DINOSAUR_COURSE } from "../../tools/dinosaurs/course.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -121,3 +122,45 @@ for (const species of ["trike", "stego"]) {
     } finally { h.host.shutdown(); }
   });
 }
+
+artTest("a parasaur dropping into deep water plays its water landing without fall damage", () => {
+  const h = new Harness({}, 1, 60, { dev: true, map: writeMap(dinosaurCourse()) });
+  try {
+    const ada = h.join("observer");
+    h.run(300);
+    h.say(ada, "enablecheats");
+    h.say(ada, "tp 202 174");
+    const { ents } = h.world, { x, z } = DINOSAUR_COURSE.pool;
+    const drop = h.host.spawnCreature("core:parasaur", x, z, 1);
+    const wader = h.host.spawnCreature("core:parasaur", 182, z, 1);
+    h.host.creatures.mind.stay(drop, 0xffffffff);
+    h.host.creatures.mind.stay(wader, 0xffffffff);
+    const rec = h.host.records.byPid.get(ents.pid[drop]!)!;
+    const anim = h.world.anims[rec.kind]!;
+    const health = h.host.survival.value(rec, V_HEALTH);
+    ents.setPosition(drop, x, 12, z);
+    ents.mode[drop] = MODE_WALK;
+    ents.flags[drop] = ents.flags[drop]! & ~F_GROUNDED;
+    ents.vy[drop] = -20;
+    const state = new AnimState();
+    for (let i = 0; i < 40 && ents.mode[drop] !== MODE_SWIM; i++) h.run(34);
+    state.unpack(ents.anim[drop]!, ents.cue[drop]!);
+    expect([state.mode, state.cue]).toEqual([MODE_SWIM, CUE_LAND]);
+    const entry = state.cueStart;
+    h.run(275);
+    state.unpack(ents.anim[drop]!, ents.cue[drop]!);
+    expect(state.cueStart).toBe(entry);
+    const age = (h.world.tick - entry) & 255;
+    expect(age).toBeGreaterThanOrEqual(FADE);
+    expect(age).toBeLessThan(anim.landSwim!.frames - 1);
+    const drawn = new Pose(anim.rig.bones), water = new Pose(anim.rig.bones);
+    creaturePose(anim, state, h.world.tick, drawn);
+    sampleClip(anim.landSwim!, age, water);
+    expect(drawn.rot).toEqual(water.rot);
+    expect(drawn.root).toEqual(water.root);
+    expect(h.host.survival.value(rec, V_HEALTH)).toBe(health);
+    state.unpack(ents.anim[wader]!, ents.cue[wader]!);
+    expect(h.world.hf.waterAt(182, z)).toBeGreaterThan(ents.y[wader]!);
+    expect([state.mode, state.cue]).toEqual([MODE_WALK, CUE_NONE]);
+  } finally { h.host.shutdown(); }
+});
