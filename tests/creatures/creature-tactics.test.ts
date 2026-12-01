@@ -39,7 +39,7 @@ function clips(): ClipSet {
   return { clips, index: new Map(clips.map((c, i) => [c.id, i])), hash: 0 };
 }
 function setup(combat = tail, distance = 2.4) {
-  const built = compileContent(CORE_CONTENT.map(d => d.id === "core:parasaur" && d.type === "species" ? { ...d, mesh: rig.id, skeleton: rig.id, combat, temper: "defends", alarm: 12 } : d));
+  const built = compileContent(CORE_CONTENT.map(d => (d.id === "core:parasaur" || (d.type === "species" && d.family?.base === "core:parasaur")) && d.type === "species" ? { ...d, mesh: rig.id, skeleton: rig.id, combat, temper: "defends", alarm: 12 } : d));
   if (!built.registry) throw new Error(built.errors.join("\n"));
   const h = new Harness({}, 1, 30, { map: writeMap(flatMap()), clips: clips(), rigs: [rig] }, built.registry);
   h.join("observer"); h.run(100);

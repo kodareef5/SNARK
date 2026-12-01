@@ -34,7 +34,7 @@ function clips(): ClipSet {
   return { clips: all, index: new Map(all.map((clip, i) => [clip.id, i])), hash: 0 };
 }
 function fixture(host = false) {
-  const built = compileContent(CORE_CONTENT.map(d => d.type === "species" && d.id === "core:parasaur" ? { ...d, drag: 350, mesh: rig.id, skeleton: rig.id, combat } : d));
+  const built = compileContent(CORE_CONTENT.map(d => d.type === "species" && (d.id === "core:parasaur" || (d.type === "species" && d.family?.base === "core:parasaur")) ? { ...d, drag: 350, mesh: rig.id, skeleton: rig.id, combat } : d));
   if (!built.registry) throw new Error(built.errors.join("\n"));
   const h = new Harness({}, 1, 30, { map: writeMap(flatMap()), rigs: [rig], clips: clips() }, built.registry), { ents } = h.world;
   const spawn = (kind: string, x = 120, z = 122.4) => {

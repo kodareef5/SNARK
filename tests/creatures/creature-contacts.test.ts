@@ -34,7 +34,7 @@ function setup(node = false, study: ContactStudy = {}) {
     { type: "shape", id: "test:convex_wall_shape", role: "thing", boxes: [], hulls: [{ corners: [[-1.5, -1.5, -.1], [1.5, -1.5, -.1], [-1.5, 1.5, -.1], [1.5, 1.5, -.1], [-1.5, -1.5, .1], [1.5, -1.5, .1], [-1.5, 1.5, .1], [1.5, 1.5, .1]] }] },
     { type: "structure", class: "static", id: "test:convex_wall", mesh: "test:convex_wall_mesh", shape: "test:convex_wall_shape", color: 5, half: [1.5, 1.5, .1], hp: 1600, material: "core:mat_thatch" },
   ] : [];
-  const built = compileContent([...CORE_CONTENT.map(d => d.id === "core:parasaur" && d.type === "species" ? { ...d, mesh: rig.id, skeleton: rig.id, combat: { ...spec, primary: { ...spec.primary, radius: study.radius ?? spec.primary.radius, harvest: { materials: ["wood"], power: 1, damage: 1 } } } } : d), ...extra]);
+  const built = compileContent([...CORE_CONTENT.map(d => (d.id === "core:parasaur" || (d.type === "species" && d.family?.base === "core:parasaur")) && d.type === "species" ? { ...d, mesh: rig.id, skeleton: rig.id, combat: { ...spec, primary: { ...spec.primary, radius: study.radius ?? spec.primary.radius, harvest: { materials: ["wood"], power: 1, damage: 1 } } } } : d), ...extra]);
   if (!built.registry) throw new Error(built.errors.join("\n"));
   const first = new Uint32Array(17); first.fill(1, 6);
   const map = flatMap(4, { nodes: node ? [{ kinds: ["core:tree"], first, kind: new Uint8Array(1), x: Uint16Array.of(56 * 1024), z: Uint16Array.of(Math.round(58.4 * 1024)), yaw: new Uint16Array(1) }] : [] });
