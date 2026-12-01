@@ -225,3 +225,16 @@ test('separate coplanar support islands do not create a contact in the empty spa
   expect(hit).not.toBeNull(); expect(hit!.ny).toBeGreaterThan(.99);
   expect(hit!.x!).toBeLessThan(63.31); expect(hit!.z!).toBeGreaterThan(70.29);
 });
+
+test("a contact remainder cannot cross a thin wall between two clear poses", () => {
+  const { world: w, structs } = world(() => 0, [4, 2, .015]);
+  structs.add(1, 64, 2, 64, 0, 0, 100);
+  const from = createVehicle(COMPACT, 64, 0, 60), to = { ...from, z: 68 };
+  expect(w.penetration(from, COMPACT)).toBeNull(); expect(w.penetration(to, COMPACT)).toBeNull();
+  expect(w.contact(from, to, COMPACT, .025)?.reason).toStartWith("structure:");
+  for (const start of [64, 67, 64, 61]) {
+    from.z = start;
+    const fresh = new StaticVehicleWorld(w.world);
+    expect(w.contact(from, to, COMPACT, .025)).toEqual(fresh.contact(from, to, COMPACT, .025));
+  }
+});

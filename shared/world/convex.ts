@@ -549,9 +549,9 @@ export function boxSolid(x: number, y: number, z: number, c: number, s: number, 
  * box shrunk for the same test would be. They are apart exactly when one of their faces' directions, or a direction square to
  * an edge of each, separates them.
  */
-export function solidsCross(a: Solid, aSide: number, aUp: number, b: Solid, bSide: number, bUp: number, thin: number): boolean {
-  for (let k = 0; k < a.faces * 3; k += 3) if (apart(a, aSide, aUp, b, bSide, bUp, thin, a.face[k]!, a.face[k + 1]!, a.face[k + 2]!)) return false;
-  for (let k = 0; k < b.faces * 3; k += 3) if (apart(a, aSide, aUp, b, bSide, bUp, thin, b.face[k]!, b.face[k + 1]!, b.face[k + 2]!)) return false;
+export function solidsCross(a: Solid, aSide: number, aUp: number, b: Solid, bSide: number, bUp: number, thin: number, aCorners = a.corners): boolean {
+  for (let k = 0; k < a.faces * 3; k += 3) if (apart(a, aCorners, aSide, aUp, b, bSide, bUp, thin, a.face[k]!, a.face[k + 1]!, a.face[k + 2]!)) return false;
+  for (let k = 0; k < b.faces * 3; k += 3) if (apart(a, aCorners, aSide, aUp, b, bSide, bUp, thin, b.face[k]!, b.face[k + 1]!, b.face[k + 2]!)) return false;
   const ae = a.edge;
   const be = b.edge;
   for (let i = 0; i < a.edges * 3; i += 3) {
@@ -560,20 +560,13 @@ export function solidsCross(a: Solid, aSide: number, aUp: number, b: Solid, bSid
       const y = ae[i + 2]! * be[j]! - ae[i]! * be[j + 2]!;
       const z = ae[i]! * be[j + 1]! - ae[i + 1]! * be[j]!;
       const l = Math.sqrt(x * x + y * y + z * z);
-      if (l > 1e-9 && apart(a, aSide, aUp, b, bSide, bUp, thin, x / l, y / l, z / l)) return false;
+      if (l > 1e-9 && apart(a, aCorners, aSide, aUp, b, bSide, bUp, thin, x / l, y / l, z / l)) return false;
     }
   }
   return true;
 }
 
-function apart(a: Solid, aSide: number, aUp: number, b: Solid, bSide: number, bUp: number, thin: number, nx: number, ny: number, nz: number): boolean {
-  let a0 = Infinity;
-  let a1 = -Infinity;
-  for (let k = 0; k < a.corners * 3; k += 3) {
-    const d = a.at[k]! * nx + a.at[k + 1]! * ny + a.at[k + 2]! * nz;
-    if (d < a0) a0 = d;
-    if (d > a1) a1 = d;
-  }
+function apart(a: Solid, aCorners: number, aSide: number, aUp: number, b: Solid, bSide: number, bUp: number, thin: number, nx: number, ny: number, nz: number): boolean {
   let b0 = Infinity;
   let b1 = -Infinity;
   for (let k = 0; k < b.corners * 3; k += 3) {
@@ -583,8 +576,17 @@ function apart(a: Solid, aSide: number, aUp: number, b: Solid, bSide: number, bU
   }
   const level = Math.sqrt(nx * nx + nz * nz);
   const upright = Math.abs(ny);
-  const ga = Math.min(aSide * level + aUp * upright, Math.max(0, (a1 - a0) / 2 - thin));
   const gb = Math.min(bSide * level + bUp * upright, Math.max(0, (b1 - b0) / 2 - thin));
+  const inset = aSide * level + aUp * upright;
+  let a0 = Infinity, a1 = -Infinity;
+  for (let k = 0; k < aCorners * 3; k += 3) {
+    const d = a.at[k]! * nx + a.at[k + 1]! * ny + a.at[k + 2]! * nz;
+    if (d < a0) a0 = d;
+    if (d > a1) a1 = d;
+    // These two vertices already straddle the inset interval, even at the largest allowed inset.
+    if (a1 - inset > b0 + gb && b1 - gb > a0 + inset) return false;
+  }
+  const ga = Math.min(inset, Math.max(0, (a1 - a0) / 2 - thin));
   return a1 - ga <= b0 + gb || b1 - gb <= a0 + ga;
 }
 
