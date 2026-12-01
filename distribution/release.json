@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "999fa641cd736471",
+    "id": "2dcd2d8dcf0507e4",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -43,7 +43,7 @@
       {"name": "core-creatures-spider", "file": "core-creatures-spider.e955960e9f72.tar.zst", "bytes": 6265904, "sha256": "e955960e9f72b068fb2a8c4ec2e1ca0ea77d773f74e0165de660cfb5b5ff709d"},
       {"name": "core-creatures-spino", "file": "core-creatures-spino.20d1e03979f4.tar.zst", "bytes": 10150012, "sha256": "20d1e03979f40d6d5c5d77aa71c6a80dfa7f01170fed60fd0c6305e8a7cac211"},
       {"name": "core-creatures-stego", "file": "core-creatures-stego.3578baad5515.tar.zst", "bytes": 57745774, "sha256": "3578baad5515227557959c42ef83a7606fc0da29e7fd25121fda80c3a374847a"},
-      {"name": "core-creatures-tek_parasaur", "file": "core-creatures-tek_parasaur.32a0c5e64c5b.tar.zst", "bytes": 1714464, "sha256": "32a0c5e64c5bcef0127be3c4d06596b1f243f57ed2e2787a4400bc974a970fda"},
+      {"name": "core-creatures-tek_parasaur", "file": "core-creatures-tek_parasaur.a2e71dffb49f.tar.zst", "bytes": 1720790, "sha256": "a2e71dffb49f70a5cea077c7587f3825a0bb44f63e8acb4646fa04a52d97f5e6"},
       {"name": "core-creatures-therizino", "file": "core-creatures-therizino.1a1c703e2c98.tar.zst", "bytes": 2508274, "sha256": "1a1c703e2c9834d03cbb0911167585dd39ca165aa11210d61a253eb811031627"},
       {"name": "core-creatures-thylacoleo", "file": "core-creatures-thylacoleo.dfb18794311c.tar.zst", "bytes": 2900018, "sha256": "dfb18794311cb203066f6d43b2732be26efdeb3bdf10d3d82f19e960dfc9ea34"},
       {"name": "core-creatures-titanoboa", "file": "core-creatures-titanoboa.74dc3a098288.tar.zst", "bytes": 3221642, "sha256": "74dc3a098288cd84fea16f85af48058032d8677e84da552cae00666c81c5136b"},
