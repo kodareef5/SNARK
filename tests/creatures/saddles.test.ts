@@ -136,6 +136,14 @@ test("a worn saddle with pictures of its own is drawn with them at its finer lev
     // Its own plan: its finest level with the horn's surface, then flat levels to its own budgets, on the tube's bones.
     expect([collar.flat, collar.lods.map((l) => l.uvs !== undefined), collar.materials!.map((m) => m.id), collar.skeleton, collar.rig]).toEqual([1, [true, false, false], ["t:tube/horn"], "tube", "t:tube"]);
     collar.lods.forEach((l, level) => expect(l.indices.length / 3).toBeLessThanOrEqual(spec.worn![0]!.budgets.triangles[level]!));
+    const last = collar.lods.at(-1)!;
+    const ink = new Uint8Array(last.positions.length / 3).fill((last.colors![0]! + 1) % 256);
+    const authored = { ...asset, spec: { ...spec, worn: [{ ...spec.worn![0]!, distanceLods: () => [{ ...last, colors: ink }] }] } };
+    const handBuilt = built();
+    convertModel(authored, join(root, "tube.glb"), handBuilt);
+    expect(handBuilt.meshes[1]!.lods.at(-1)!.colors).toEqual(ink);
+    const rebuilt = unpackMeshes(parsePack(repack(packOf(handBuilt), true, authored)));
+    expect(rebuilt.find(m => m.id === "t:collar/worn")!.lods.at(-1)!.colors).toEqual(ink);
     // A material given twice with other pictures is a fault.
     const other = built();
     convertModel({ ...asset, spec: { ...spec, worn: [{ ...spec.worn![0]!, materials: { horn: { ...horn, twoSided: false } } }] } }, join(root, "tube.glb"), other);
@@ -484,6 +492,27 @@ artTest("actual glove, look and forearm alignment changes update seated draws an
     const p=w.frame(),visible=drawn(p,w.pack);expect(p.dropped).toBe(0);expect(p.boneCount).toBeLessThanOrEqual(budget);
     for(const seated of riders)expect(visible.has(w.remote.id[seated]!)).toBe(true);
     expect(riders.filter(i=>visible.get(w.remote.id[i]!)![0]!.rigid).length).toBeGreaterThan(1);
+  }
+});
+
+artTest("the distant Parasaur saddle retains both cinches around the belly", () => {
+  const pack = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
+  const saddle = unpackMeshes(pack).find(m => m.id === "core:saddle_parasaur/worn")!;
+  const girthDepth = (points: Float32Array, z: number) => {
+    let lowest = Infinity;
+    for (let i = 0; i < points.length; i += 3) {
+      if (Math.abs(points[i + 2]! - z) < .05) lowest = Math.min(lowest, points[i + 1]!);
+    }
+    return lowest;
+  };
+  const fine = saddle.lods[0]!.positions;
+  const far = saddle.lods.slice(saddle.flat! + 1);
+  expect(far.length).toBeGreaterThan(0);
+  for (const level of far) {
+    expect(level.error!).toBeLessThan(.2);
+    for (const z of [-.32, .21]) {
+      expect(Math.abs(girthDepth(level.positions, z) - girthDepth(fine, z))).toBeLessThan(.025);
+    }
   }
 });
 

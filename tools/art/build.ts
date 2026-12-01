@@ -114,14 +114,14 @@ export function convertModel(asset: Asset & { spec: CreatureAsset }, glb: string
     }
   }
   // The bare body, then each saddle worn on it and the saddled model, each with the levels its own plan asks for.
-  const textured: { mesh: SourceMesh; maps: MaterialMaps[]; budgets: readonly number[]; flat?: number }[] = [];
+  const textured: { mesh: SourceMesh; maps: MaterialMaps[]; budgets: readonly number[]; flat?: number; distanceLods?: CreatureAsset["distanceLods"] }[] = [];
   const meshes = [made.mesh, ...made.extra].map((source) => {
     const plan = planOf(asset.id, spec, source.id);
     const names = Object.keys(plan.materials);
     if (names.length === 0) return withLevels(source); // A model that brings one level gets the rest from ours.
     // The finest level is the model's, and the rest are made from it in the colours its pictures give them.
     const first = withMaterials({ ...source, flat: 1, materials: [] }, names, pictured);
-    textured.push({ ...first, budgets: plan.budgets.triangles.slice(1), flat: plan.flat });
+    textured.push({ ...first, budgets: plan.budgets.triangles.slice(1), flat: plan.flat, distanceLods: plan.distanceLods });
     return first.mesh;
   });
   measureSpans(textured.map((t) => t.mesh));
@@ -132,7 +132,7 @@ export function convertModel(asset: Asset & { spec: CreatureAsset }, glb: string
       if (bone < 0) out.faults.push(`${asset.id}: preserved LOD bone "${name}" does not exist`);
       return bone;
     });
-    const distanceLods = t.mesh.id === asset.id ? spec.distanceLods?.(made.rig.names!, palette) : undefined;
+    const distanceLods = t.distanceLods?.(made.rig.names!, palette);
     meshes[meshes.indexOf(t.mesh)] = withSurfaceLevels(t.mesh, {
       budgets: t.budgets, flat: t.flat ?? Math.max(1, t.budgets.length), maps: t.maps, palette, preserveBones, distanceLods, holdParts: spec.holdParts,
     });
@@ -410,7 +410,7 @@ export function repack(file: Uint8Array, levels: boolean, asset?: Asset): Uint8A
       if (index < 0) throw new Error(`${m.id}: preserved bone ${name} is absent from its rig`);
       return index;
     });
-    const distanceLods = m.id === asset.id ? spec.distanceLods?.(names, palette) : undefined;
+    const distanceLods = plan.distanceLods?.(names, palette);
     return withSurfaceLevels({ ...measured, lods: [measured.lods[0]!] }, {
       budgets, flat: plan.flat ?? Math.max(1, budgets.length), maps: measured.materials!.map((d) => pictures.get(d.id) ?? {}),
       palette, preserveBones, distanceLods, holdParts: spec.holdParts,

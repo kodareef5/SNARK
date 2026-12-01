@@ -352,6 +352,8 @@ export interface WornSpec {
   readonly budgets: { readonly triangles: readonly number[]; readonly texture?: TextureBudget };
   /** The first level drawn flat, as the body's `flat`. */
   readonly flat?: number;
+  /** Artist-built final flat levels for this saddle. */
+  readonly distanceLods?: CreatureAsset["distanceLods"];
 }
 
 /** The creature as it is saddled (CreatureAsset.saddled): the same rig, other meshes and maps. */

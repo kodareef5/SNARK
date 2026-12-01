@@ -19,20 +19,22 @@ export const MOST_WEIGHTS = 4;
 export const wornId = (item: string): string => `${item}/worn`;
 export const saddledId = (creature: string): string => `${creature}/saddled`;
 
+type MeshPlan = Pick<CreatureAsset, "budgets" | "flat" | "distanceLods"> & { materials: Readonly<Record<string, MaterialSpec>> };
+
 /**
  * The meshes a creature asset makes besides its bare body, each with its levels' plan: a worn saddle's and the saddled
  * model's own, in that order, by mesh id. Their materials are named as the body's are, all in one list for the asset.
  */
-export function extraMeshes(id: string, spec: CreatureAsset): { id: string; materials: Readonly<Record<string, MaterialSpec>>; budgets: CreatureAsset["budgets"]; flat?: number }[] {
-  const worn = (spec.worn ?? []).map((w) => ({ id: wornId(w.item), materials: w.materials ?? {}, budgets: w.budgets, flat: w.flat }));
+export function extraMeshes(id: string, spec: CreatureAsset): (MeshPlan & { id: string })[] {
+  const worn = (spec.worn ?? []).map((w) => ({ id: wornId(w.item), materials: w.materials ?? {}, budgets: w.budgets, flat: w.flat, distanceLods: w.distanceLods }));
   const s = spec.saddled;
   // The saddled model is the creature again, so it takes the body's materials where it gives none of its own.
   return s ? [...worn, { id: saddledId(id), materials: { ...spec.materials, ...s.materials }, budgets: s.budgets, flat: s.flat ?? spec.flat }] : worn;
 }
 
 /** The levels' plan of a mesh a creature asset makes: the body's, or a worn saddle's or the saddled model's own. */
-export function planOf(id: string, spec: CreatureAsset, mesh: string): { materials: Readonly<Record<string, MaterialSpec>>; budgets: CreatureAsset["budgets"]; flat?: number } {
-  return extraMeshes(id, spec).find((m) => m.id === mesh) ?? { materials: spec.materials ?? {}, budgets: spec.budgets, flat: spec.flat };
+export function planOf(id: string, spec: CreatureAsset, mesh: string): MeshPlan {
+  return extraMeshes(id, spec).find((m) => m.id === mesh) ?? { materials: spec.materials ?? {}, budgets: spec.budgets, flat: spec.flat, distanceLods: spec.distanceLods };
 }
 
 export interface ConvertedCreature {
