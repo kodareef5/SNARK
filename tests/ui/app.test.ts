@@ -515,7 +515,7 @@ test("Leaving needs confirmation and reconnect resumes the same survivor",()=>{
   expect(reloads).toBe(1); expect(app.session.name).toBe("hud-return");
 });
 
-test("a controller drives a car: the left stick throttles and steers, A holds the brake, and Y gets out", () => {
+test("a controller drives a car: the right trigger throttles, the left stick steers, A holds the brake, and Y gets out", () => {
   const h = new Harness({}, 1, 60, { dev: true });
   const app = client(h, "pad-driver");
   const pad = { connected: true, mapping: "standard", axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
@@ -533,7 +533,8 @@ test("a controller drives a car: the left stick throttles and steers, A holds th
   run(800);
   expect(s.driving).toBe(car);
   const ents = h.world.ents, yaw = ents.vehicleYaw[ents.vrow[car]!]!;
-  pad.axes[1] = -1;
+  // In a car the right trigger is the throttle (gamepad.ts drive).
+  pad.buttons[7] = { pressed: true, value: 1 };
   run(2000);
   expect(app.hud.vehicle!.speed).toBeGreaterThan(3);
   expect(Math.hypot(ents.x[car]! - x, ents.z[car]! - z)).toBeGreaterThan(3);
@@ -541,6 +542,7 @@ test("a controller drives a car: the left stick throttles and steers, A holds th
   run(1000);
   expect(Math.abs(ents.vehicleYaw[ents.vrow[car]!]! - yaw)).toBeGreaterThan(0.2);
   pad.axes[0] = pad.axes[1] = 0;
+  pad.buttons[7] = { pressed: false, value: 0 };
   pad.buttons[0]!.pressed = true;
   run(100);
   expect(app.controls.buttons & BTN_JUMP).toBe(BTN_JUMP);
