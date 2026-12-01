@@ -139,6 +139,7 @@ test("mounted parasaur riders reach both grips and plant both soles on the irons
   const seat = reg.saddleSeats[reg.index.get("core:saddle_parasaur")!]![0]!;
   const animal = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
   const rig = buildRig(animal.header.rigs.find(r => r.id === "core:parasaur")!, animal.clips);
+  if (!rig) throw new Error("The Parasaur pack needs a working rig");
   const targets = new Float64Array(RIDER_TARGET_FLOATS);
   solve(rig, rig.a, rig.solved);
   expect(riderTargets(rig, rig.solved, seat, targets)).toBe(true);
