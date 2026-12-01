@@ -321,6 +321,7 @@ export function parsePack(file: Uint8Array): Pack {
   }
   header.meshes.forEach((m, i) => {
     meshIndex.set(m.id, i);
+    if (m.sharedRig && (m.rig !== undefined || !m.sharedRig.id || !/^[0-9a-f]{64}$/.test(m.sharedRig.bind))) throw new Error(`pack: mesh ${m.id} has an invalid shared rig reference`);
     m.lods.forEach((lod, level) => {
       if ((lod.surfaceOffset !== undefined) !== level < (m.flat ?? 0)) throw new Error(`pack: mesh ${m.id} does not turn flat where it says`);
     });

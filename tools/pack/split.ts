@@ -60,6 +60,8 @@ interface Placed {
  */
 export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = {}): { files: SplitFile[]; manifest: Manifest; blobs: Uint8Array[]; rigHits?: Uint8Array } {
   const pack = parsePack(whole);
+  const unresolved = pack.header.meshes.find(m => m.sharedRig);
+  if (unresolved) throw new Error(`${unresolved.id}: assemble its shared rig ${unresolved.sharedRig!.id} before streaming`);
   const isBoot = opts.boot ?? (() => true);
   const place = opts.place ?? (() => [0, 0] as const);
   const blobs = [new PackBlob(), new PackBlob()];
