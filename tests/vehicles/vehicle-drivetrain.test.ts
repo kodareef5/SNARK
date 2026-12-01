@@ -134,3 +134,14 @@ test("large controls clamp identically, nonfinite commands are inert, and mid-sh
   }
   expect(replay).not.toBeNull();
 });
+
+test("a road car kicks down when full power fits the lower gear", () => {
+  const car = engineState();
+  car.gear = 2;
+  stepDrivetrain(car, { ...engineInput(1, 12), kickDown: true }, spec, dt);
+  expect(car.gear).toBe(1);
+  car.gear = 2;
+  car.shiftTime = 0;
+  stepDrivetrain(car, { ...engineInput(1, 16), kickDown: true }, spec, dt);
+  expect(car.gear).toBe(2);
+});

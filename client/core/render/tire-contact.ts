@@ -4,7 +4,10 @@ import { castWorld, HIT_NONE, rayHit } from "../../../shared/world/ray.ts";
 import { BONE_FLOATS, DETAIL, DETAIL_TIRE, FRAME, MAX_TIRE_CONTACTS, type FramePacket } from "./packet.ts";
 import { VehicleCards } from "./vehicle-cards.ts";
 
+import { SkidMarks } from "./skid-marks.ts";
+
 interface Wheel {
+  key: number;
   bone: number;
   x: number;
   y: number;
@@ -16,6 +19,7 @@ export const tireLoad = (radius: number, height: number, distance: number): numb
   Math.max(0, Math.min(1, (1.2 - height / radius) / 0.17)) * Math.max(0, Math.min(1, (16 - distance) / 5));
 
 export class TireContacts extends VehicleCards {
+  readonly marks = new SkidMarks();
   private readonly wheels: Wheel[] = [];
   private used = 0;
   constructor() {
@@ -24,10 +28,11 @@ export class TireContacts extends VehicleCards {
 
   override begin(): void {
     super.begin();
+    this.marks.begin();
     this.used = 0;
   }
 
-  consider(p: FramePacket, first: number, bones: Int16Array, rest: ArrayLike<number>, radius: number): void {
+  consider(p: FramePacket, first: number, bones: Int16Array, rest: ArrayLike<number>, radius: number, handle = 0): void {
     if (!p.lit || !p.tier.contact) return;
     const m = p.bones;
     for (const local of bones) {
@@ -50,7 +55,7 @@ export class TireContacts extends VehicleCards {
         if (distance >= this.wheels[at]!.distance) continue;
       } else this.used++;
       const wheel = (this.wheels[at] ??= {} as Wheel);
-      wheel.bone = bone;
+      wheel.bone = bone; wheel.key = handle * 65536 + local;
       wheel.x = cx;
       wheel.y = cy;
       wheel.z = cz;
@@ -59,7 +64,7 @@ export class TireContacts extends VehicleCards {
     }
   }
 
-  build(p: FramePacket, world: CollisionWorld): void {
+  build(p: FramePacket, world: CollisionWorld, now = 0): void {
     if (this.used === 0) return;
     const support = { hf: world.hf, structs: world.structs };
     for (let i = 0; i < this.used; i++) {
@@ -81,6 +86,8 @@ export class TireContacts extends VehicleCards {
         strength = tireLoad(radius, height, w.distance);
       if (height < radius * 0.68 || strength <= 0) continue;
       const floor = nx * w.x + ny * w.y + nz * w.z - height;
+      this.marks.touch(w.key, now, w.x + p.camX - nx * (height - .012), w.y + p.camY - ny * (height - .012), w.z + p.camZ - nz * (height - .012),
+        ax / length, ay / length, az / length, nx, ny, nz, radius * .42);
       const slot = FRAME.tireContacts + this.count * 4;
       p.frame[slot] = nx;
       p.frame[slot + 1] = nz;

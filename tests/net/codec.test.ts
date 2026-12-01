@@ -3,6 +3,19 @@ import { BitReader, BitWriter, Named, fitBytes } from "../../shared/net/codec.ts
 import { MAX_PLACE_NAME_BYTES } from "../../shared/net/protocol.ts";
 import { Rng } from "../../shared/rng.ts";
 
+test("float deltas preserve every byte width, sign and trailing unaligned field", () => {
+  const bits = new Uint32Array([0x40000000]), value = new Float32Array(bits.buffer), base = value[0]!;
+  const w = new BitWriter(16), r = new BitReader();
+  for (const difference of [0, 1, 0x1234, 0x123456, 0x80000000, 0xc0000000]) {
+    bits[0] = 0x40000000 ^ difference;
+    w.reset(); w.bool(true); w.f32Delta(value[0]!, base); w.u8(173);
+    r.reset(w.bytes());
+    expect(r.bool()).toBe(true);
+    expect(Object.is(r.f32Delta(base), value[0])).toBe(true);
+    expect(r.u8()).toBe(173); expect(r.overflow).toBe(false);
+  }
+});
+
 test("mixed fields survive a round trip at arbitrary bit offsets", () => {
   const rng = new Rng(11);
   const w = new BitWriter(4096);

@@ -2,6 +2,7 @@
 // which then compile as usual (D90). The server sends its tuning in the welcome and the client derives the same registry.
 
 import type { CraftFacet, Def, EngramDef, ItemDef, LevelsDef, NodeDef, SpeciesDef, StructureDef } from "./defs.ts";
+import { TYRE_RANGES, type VehicleTyreSpec } from "../sim/vehicle-tyre.ts";
 import { SUIT_ROWS, suitTuning, type SuitTuning } from "../sim/suit-params.ts";
 import { MAX_BURN_SECONDS, MAX_LEVELS, MAX_NODE_HITS, MAX_SPOIL_HOURS, STAMINA_DEFAULT, compileContent, type Registry } from "./registry.ts";
 import { cooldownTicks } from "../sim/vehicle-thrusters.ts";
@@ -85,7 +86,7 @@ export interface PieceTuning {
 }
 
 /** What may be tuned of a vehicle. Each is left as the content has it where not given. */
-export interface VehicleTuning {
+export interface VehicleTuning extends Partial<VehicleTyreSpec> {
   readonly health?: number;
   /** A jet's speeds, metres a second: on military thrust, on its burner, and where it stalls. A car's or boat's top speed is `top`. */
   readonly cruise?: number;
@@ -180,7 +181,7 @@ function tunedHandling(d: SpeciesDef, vt: VehicleTuning | undefined, all: Handli
   const plain = all.speed === 1 && all.grip === 1 && all.steer === 1;
   const own = vt ?? {};
   const has = (k: keyof VehicleTuning): boolean => isNumber(own[k]);
-  if (plain && !["top", "reverse", "power", "brake", "steer", "steerRate", "frontGrip", "rearGrip", "handbrakeGrip", "mass"].some((k) => has(k as keyof VehicleTuning))) return d;
+  if (plain && !["top", "reverse", "power", "brake", "steer", "steerRate", "frontGrip", "rearGrip", "handbrakeGrip", "mass", ...Object.keys(TYRE_RANGES)].some((k) => has(k as keyof VehicleTuning))) return d;
   const pick = (k: keyof VehicleTuning, scaled: number, least: number, most: number): number => within(has(k) ? (own[k] as number) : scaled, least, most);
   if (vehicle.movement === "boat") {
     const s = vehicle.spec;
@@ -202,11 +203,21 @@ function tunedHandling(d: SpeciesDef, vt: VehicleTuning | undefined, all: Handli
     return { ...d, vehicle: { ...vehicle, spec } };
   }
   const s = vehicle.spec;
+  let tyre = s.tyre;
+  if (tyre) {
+    const next = { ...tyre };
+    for (const k of Object.keys(TYRE_RANGES) as (keyof VehicleTyreSpec)[]) {
+      const [lo, hi] = TYRE_RANGES[k];
+      next[k] = pick(k, tyre[k], lo, hi);
+    }
+    tyre = next;
+  }
   const skateboard = vehicle.frame === "skateboard";
   const power = has("power") ? within(own.power!, 0.1, 10) : 1;
   const drivetrain = s.drivetrain && power !== 1 ? { ...s.drivetrain, torqueCurve: s.drivetrain.torqueCurve.map(([rpm, nm]) => [rpm, Math.min(10000, nm * power)] as const) } : s.drivetrain;
   const spec = {
     ...s,
+    ...(tyre && { tyre }),
     maxForward: pick("top", s.maxForward * all.speed, 1, 90),
     maxReverse: skateboard && s.maxReverse === 0 ? 0 : pick("reverse", s.maxReverse * all.speed, 0.5, 30),
     // A car without a drivetrain takes its push from `acceleration`.

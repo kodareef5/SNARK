@@ -1,3 +1,4 @@
+import type { CarCrash } from "./car-crash.ts";
 // The solver state every way of moving loads from a body and stores back (families.ts), and what the last step reported.
 // One state for all of them: a step reads only what its load wrote, so they never see each other's values.
 
@@ -15,7 +16,7 @@ export type FullState = typeof state;
 export const trailerState: FullState = { ...state };
 
 /** The last vehicle step. Authority consumes this immediately for impact/water damage; prediction uses only its movement. */
-export const vehicleStep: HelicopterStep & { skateHurt: number } & Pick<BoatStep, "propHit" | "capsized" | "immersion" | "propellerImmersion" | "planing"> = {
+export const vehicleStep: HelicopterStep & { skateHurt: number; crash?: CarCrash } & Pick<BoatStep, "propHit" | "capsized" | "immersion" | "propellerImmersion" | "planing"> = {
   skateHurt: 0, blocked: null, impactSpeed: 0, rotorHit: false, water: false, landSpeed: 0, fuelUsed: 0, surface: "ground",
   propHit: false, capsized: false, immersion: 0, propellerImmersion: 0, planing: 0,
 };

@@ -1,6 +1,8 @@
+import type { CarCrash } from "./car-crash.ts";
 // Native wheel chassis contract. Authority and prediction use the same fixed-tick solver.
 // Occupancy grants control; this module does not grant ownership or spend inventory items.
 import { clamp, detCos, detSin } from "../math/scalar.ts";
+import { validateTyreSpec, type VehicleTyreSpec } from "./vehicle-tyre.ts";
 import { familyOf } from "./families.ts";
 import { validateSeats, type Seat } from "./seats.ts";
 import { validateThrusterSpec, type ThrusterNozzle, type VehicleThrusterSpec } from "./vehicle-thrusters.ts";
@@ -41,6 +43,7 @@ export interface VehicleSpec extends VehicleHullSpec {
   /** Curb mass in kilograms. Cargo and occupants live in VehicleState.payloadMass. */
   readonly mass?: number;
   readonly drivetrain?: VehicleDrivetrainSpec;
+  readonly tyre?: VehicleTyreSpec;
   readonly brake: number;
   readonly maxForward: number;
   readonly maxReverse: number;
@@ -563,7 +566,7 @@ export interface VehicleWorld {
   /** Authority may fracture a contacted obstacle after paying its work through a point impulse. Null keeps the solid response. */
   breakContact?(state: VehicleState, spec: VehicleSpec, hit: VehicleContact): number | null;
   /** Surface normal points out of the obstacle, toward the chassis. Scratch result: consume before another query. */
-  contact(from: Readonly<VehicleState>, to: Readonly<VehicleState>, spec: VehicleSpec): VehicleContact | null;
+  contact(from: Readonly<VehicleState>, to: Readonly<VehicleState>, spec: VehicleSpec, overlap?: number): VehicleContact | null;
   /** Actual current overlap, without the moving-contact skin; use only for bounded position recovery. */
   penetration(at: Readonly<VehicleState>, spec: VehicleSpec): VehicleContact | null;
   wheelRay(x: number, y: number, z: number, dx: number, dy: number, dz: number, reach: number, spec: VehicleSpec): WheelRayContact | null;
@@ -574,6 +577,7 @@ export interface WheelRayContact { distance: number; nx: number; ny: number; nz:
 export interface VehicleContact { restitution?: number; reason: string; nx: number; ny: number; nz: number; x?: number; y?: number; z?: number; depth?: number; balanced?: boolean; geometryNx?: number; geometryNy?: number; geometryNz?: number; points?: readonly { x: number; y: number; z: number }[] }
 
 export interface VehicleStep {
+  crash?: CarCrash;
   skateHurt?: number;
   blocked: string | null;
   impactSpeed: number;
@@ -591,7 +595,7 @@ export function validateVehicleSpec(s: VehicleSpec, skateboard = false): void {
     if (!Number.isFinite(s[key])) throw new Error(`missing or invalid vehicle ${key}`);
   }
   const zero = new Set([...(skateboard ? ["fuelCapacity", "fuelPerSecond", "maxReverse"] : []), "yawDamping", "airDrag", "dragScale", "frontDriveShare", "downforce"]);
-  for (const [key, value] of Object.entries(s)) if (key !== "drivetrain" && key !== "axles" && key !== "bodyBoxes" && key !== "thrusters" && key !== "fifthWheel" && key !== "kingpin" && value !== undefined &&
+  for (const [key, value] of Object.entries(s)) if (key !== "tyre" && key !== "drivetrain" && key !== "axles" && key !== "bodyBoxes" && key !== "thrusters" && key !== "fifthWheel" && key !== "kingpin" && value !== undefined &&
     (!Number.isFinite(value) || (zero.has(key) ? value < 0 : value <= 0))) throw new Error("invalid vehicle specification");
   if (s.bodyBoxes !== undefined) {
     const limits = [s.halfWidth, s.height, s.halfLength];
@@ -607,6 +611,7 @@ export function validateVehicleSpec(s: VehicleSpec, skateboard = false): void {
   for (const point of [s.fifthWheel, s.kingpin]) if (point !== undefined && (!Array.isArray(point) || point.length !== 3 || !point.every(Number.isFinite))) throw new Error("invalid vehicle coupling point");
   if (s.mass !== undefined && (s.mass < (skateboard ? 1 : 50) || s.mass > 1000000)) throw new Error("invalid vehicle mass");
   if ((s.frontDriveShare ?? 0) > 1 || (s.downforce ?? 0) > 10) throw new Error("invalid vehicle axle split or downforce");
+  if (s.tyre !== undefined) validateTyreSpec(s.tyre);
   if (s.drivetrain !== undefined) validateDrivetrainSpec(s.drivetrain);
   if (s.thrusters !== undefined) validateThrusterSpec(s.thrusters);
   if (s.clearance >= s.height || s.track > 2 * s.halfWidth || s.wheelbase > 2 * s.halfLength || s.maxSteer >= 1.2 || s.minGroundNormal > 1 ||

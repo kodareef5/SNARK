@@ -93,17 +93,17 @@
       ]
     },
     "tire/skid/asphalt": {
-      "range": 80, "level": -16, "vary": 0.0,
+      "range": 80, "level": -16, "vary": 0.0, "loop": true,
       "takes": [
-        {"file": "takes/tire/skid/asphalt/moss-pt-7540-05295.wav", "from": "moss", "start": 0.05, "end": 2.225},
-        {"file": "takes/tire/skid/asphalt/moss-pt-7541-00520.wav", "from": "moss", "start": 0.05, "end": 2.52}
+        {"file": "takes/tire/skid/asphalt/moss-pt-7540-05295.wav", "from": "moss", "start": 0.05, "end": 2.225, "crossfade": 0.12},
+        {"file": "takes/tire/skid/asphalt/moss-pt-7541-00520.wav", "from": "moss", "start": 0.05, "end": 2.52, "crossfade": 0.12}
       ]
     },
     "tire/skid/gravel": {
-      "range": 50, "level": -20, "vary": 0.0,
+      "range": 50, "level": -20, "vary": 0.0, "loop": true,
       "takes": [
-        {"file": "takes/tire/skid/gravel/moss-pt-7550-02235.wav", "from": "moss", "start": 0.05, "end": 1.25},
-        {"file": "takes/tire/skid/gravel/moss-pt-7550-03820.wav", "from": "moss", "start": 0.05, "end": 1.365}
+        {"file": "takes/tire/skid/gravel/moss-pt-7550-02235.wav", "from": "moss", "start": 0.05, "end": 1.25, "crossfade": 0.12},
+        {"file": "takes/tire/skid/gravel/moss-pt-7550-03820.wav", "from": "moss", "start": 0.05, "end": 1.365, "crossfade": 0.12}
       ]
     },
     "brake": {

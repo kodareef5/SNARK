@@ -4,11 +4,14 @@
 // vehicleFamilies) before the shared car's, so a livery is heard as its vehicle is. Each loop is wanted only within its
 // own range (Sounds.loop).
 
+import type { RoadImpact } from "../../../shared/net/car-crash.ts";
+import { GLASS_CRASH, HEAVY_CRASH } from "../../../shared/sim/car-crash.ts";
 import { CUE_DEAD } from "../../../shared/anim/pose.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { cueKey } from "../../../shared/sound/cues.ts";
 import { BAIL, FLIP, GRAB, GRIND, OLLIE, PUSH, REVERT, ROLL, SLIDE, SPECIAL } from "../../../shared/sim/skate-state.ts";
 import { isBoatVehicle, isJetVehicle, isRotorVehicle } from "../../../shared/sim/vehicle.ts";
+import { vehicleWouldRun } from "../../../shared/sim/vehicle-presentation.ts";
 import { DEFAULT_DRIVETRAIN } from "../../../shared/sim/vehicle-drivetrain.ts";
 import { missingDoor } from "../../../shared/sim/vehicle-panels.ts";
 import { FIRED_BOOST, thrustBurstTick, thrustersOf } from "../../../shared/sim/vehicle-thrusters.ts";
@@ -32,6 +35,10 @@ const K_WASH_WATER = cueKey("vehicle/wash/water");
 const K_CABIN = cueKey("vehicle/cabin");
 const K_HULL_SLOW = cueKey("vehicle/hull/slow");
 const K_HULL_FAST = cueKey("vehicle/hull/fast");
+const K_CRASH = cueKey("vehicle/crash/light"), K_HEAVY = cueKey("vehicle/crash/heavy"), K_GLASS = cueKey("vehicle/glass/break");
+const ROADS = ["dirt", "asphalt", "asphalt", "gravel", "sand", "mud"];
+const TYRE_ROLL = ROADS.map(road => cueKey(`tire/roll/${road}`));
+const TYRE_SKID = ROADS.map(road => cueKey(`tire/skid/${road}`));
 const K_SLAM = cueKey("vehicle/slam");
 const K_BOOST = cueKey("vehicle/thruster/boost");
 const K_BURST = cueKey("vehicle/thruster/burst");
@@ -108,6 +115,13 @@ export class VehicleSounds {
     }
   }
 
+  crash(hit: RoadImpact, hear: Hear): void {
+    const owner = this.owner[hit.kind] ?? -1;
+    if (owner < 0) return;
+    hear(owner, hit.speed >= HEAVY_CRASH ? K_HEAVY : K_CRASH, -1, hit.x, hit.y, hit.z, 0, Math.min(1, .25 + hit.speed / 30), false);
+    if (hit.speed >= GLASS_CRASH) hear(owner, K_GLASS, -1, hit.x, hit.y, hit.z, 0, .8, false);
+  }
+
   /** `inside` is the entity the ear sits in, or -1. `want` is told of what may be heard soon, and how far off it is. */
   update(remote: RemoteSample, hf: Heightfield, ex: number, ey: number, ez: number, inside: number, hear: Hear, place: Place, want: (owner: number, key: number, metres: number) => void): void {
     this.seen.clear();
@@ -159,7 +173,7 @@ export class VehicleSounds {
       this.seen.add(id);
       // A car has no switch: its engine runs while it has fuel and its driver's seat is taken.
       const car = this.how[kind] === CAR, base = VEHICLE_LOOPS + id * 8;
-      const on = car ? remote.vehicleFuel[i]! > 0 && this.taken.has(id * 256 + this.driver[kind]!) : remote.vehicleEngineOn[i] !== 0;
+      const on = car ? vehicleWouldRun(remote.vehicleFuel[i]!, remote.vehicleEngineCondition[i]!, remote.vehicleHullCondition[i]!, 0) && this.taken.has(id * 256 + this.driver[kind]!) : remote.vehicleEngineOn[i] !== 0;
       // A rotor turns on after its engine stops; a boat's or a car's engine is still once it is off.
       const share = (rotor ? remote.vehicleRotorRpm[i]! : on ? remote.vehicleRpm[i]! : 0) / Math.max(1, this.full[kind]!);
       const was = this.running.get(id), gen = remote.gen[i]!, doors = remote.vehicleDoors[i]!;
@@ -178,6 +192,15 @@ export class VehicleSounds {
       const heard = share > 0.01;
       const layers = engineLayers(share, this.levels);
       for (let l = 0; l < 4; l++) place(base + l, owner, LAYERS[l]!, x, y + (rotor ? 2 : 0), z, layers[l]! * (rotor && id === inside ? INSIDE : 1), heard && layers[l]! > 0.01, false);
+      if (car && d < 55) {
+        const speed = remote.tyreSpeed[i]!, skid = Math.min(1, Math.max(0, (remote.tyreSlip[i]! - .8) / 4.5));
+        const road = hf.groundClassAt(x, z);
+        if (speed > .8) {
+          place(base + 5, owner, TYRE_ROLL[road] ?? TYRE_ROLL[0]!, x, y, z, Math.min(.8, speed / 30) * (1 - skid * .5), true, false);
+          if (skid > 0) place(base + 6, owner, TYRE_SKID[road] ?? TYRE_SKID[0]!, x, y, z, skid, true, false);
+          if (d < NEAR) { want(owner, K_CRASH, d); want(owner, K_HEAVY, d); want(owner, K_GLASS, d); }
+        }
+      }
       const ground = hf.heightAt(x, z), water = hf.waterAt(x, z), wet = water > ground;
       if (this.how[kind] === JET) place(base + 4, owner, K_CABIN, 0, 0, 0, Math.max(0.2, Math.min(1, share)), heard && id === inside, true);
       else if (rotor) {

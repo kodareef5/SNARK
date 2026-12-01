@@ -1,6 +1,6 @@
 import type { VehicleSpec } from "./vehicle.ts";
 
-export const COMPACT: VehicleSpec = {
+export const WHEEL_CHASSIS: VehicleSpec = {
   halfWidth: 0.9, halfLength: 2, height: 1.5, clearance: 0.12,
   wheelbase: 2.5, track: 1.56, wheelRadius: 0.3,
   acceleration: 8, brake: 13, maxForward: 34, maxReverse: 6, mass: 1100,
@@ -18,3 +18,8 @@ export const COMPACT: VehicleSpec = {
   suspensionFrequency: 10, suspensionDamping: 0.9, suspensionTravel: 0.19,
   gravity: 18, airDrag: 0.035, dragScale: 0.25,
 };
+
+export const COMPACT = { ...WHEEL_CHASSIS, tyre: {
+  frontTraction: .8, rearTraction: .85, frontAntiLock: .68, rearAntiLock: .89,
+  peakSlip: .075, slideGrip: .92, steerAlign: .35, brakeHold: 1.5, steerSlack: 1.7, steerTime: .17,
+} };

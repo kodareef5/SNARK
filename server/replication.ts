@@ -12,7 +12,7 @@ import type { BitReader, BitWriter } from "../shared/net/codec.ts";
 import { BUTTON_BITS, HAVE_MOST, MARGIN_UNKNOWN, OWN_SESSION, REMOVAL_NEWS_TICKS, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, S_CHUNK, S_CHUNK_DROP, S_CHUNK_SEEN, S_OWN, S_SNAPSHOT, writeBody } from "../shared/net/protocol.ts";
 import { CH_RELIABLE, CH_UNRELIABLE } from "../shared/net/transport.ts";
 import { MAX_VIEW, SentView, type ViewSelection, VIEW_DEFAULT, VIEW_RING, deferred, quantX, quantY, viewIndex, writeViewDelta } from "../shared/net/view.ts";
-import { ContactSnapshot, writeContacts } from "../shared/net/contact.ts";
+import { ContactBaseline, ContactSnapshot, writeContacts } from "../shared/net/contact.ts";
 import { packVehicleDrive, packVehiclePose, quantVehicleWheel, packVehicleRide } from "../shared/sim/vehicle-body.ts";
 import { packSkateWord } from "../shared/sim/skate-state.ts";
 import { packVehicleRotor, packVehicleSystems, packVehicleQuaternionPair, packBoatWater } from "../shared/sim/vehicle-presentation.ts";
@@ -781,7 +781,9 @@ export class Replication {
     contacts.truncated = false;
     if (c.drive >= 0 && this.world.reg.vehicle[c.body.kind]) this.contactProxies?.(c, contacts);
     // Leave at least two thirds of the remaining packet for the ordinary view, and never exceed the selected snapshot budget.
-    writeContacts(w, contacts, Math.min(320 * 8, Math.floor((bytes * 8 - w.pos) / 3)));
+    const sent = writeContacts(w, contacts, Math.min(320 * 8, Math.floor((bytes * 8 - w.pos) / 3)), base?.contacts);
+    if (sent) (next.contacts ??= new ContactBaseline()).keep(contacts, sent);
+    else if (next.contacts) next.contacts.count = 0;
     c.rotate = writeViewDelta(w, base, cur, next, bytes * 8 - w.pos, c.rotate, ents, self, !selection && limit < cur.count ? ranks : null, limit, c.views, held ? this.spare : null, selection);
     this.spareHeld = null;
     if (w.overflow) {

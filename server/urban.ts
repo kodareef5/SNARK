@@ -54,6 +54,9 @@ import { PATROL_LAMPS, VEHICLE_COMPONENT, VehicleSaver, restoreVehicle, startVeh
 import type { Rules } from './settings/rules.ts';
 import type { ServerWorld } from './world.ts';
 
+import { CRASH_REARM, CRASH_SPEED } from "../shared/sim/car-crash.ts";
+import { tellCarCrash } from "./car-crashes.ts";
+
 interface UrbanContext {
   world: ServerWorld;
   game: GameServer;
@@ -85,6 +88,7 @@ function boatRouteLength(def: BoatVehicleDefinition): number | undefined {
 interface HostSeat {
   pid: number; entity: number; handle: number; definition: VehicleDefinition; last: Point & { vx: number; vy: number; vz: number }; beat?: RestingBeat;
   doorBody?: number;
+  crashAt?: number;
   haulDoor?: { door: number; until: number; action: Readonly<OccupancyAction>; committed: VehicleState; pinned: VehicleState };
   /** Active vehicles step in registration order. */
   order: number;
@@ -721,6 +725,11 @@ export class Urban {
     if (!def) return;
     if (!(vehicleStep.skateHurt || vehicleStep.impactSpeed > 0 || vehicleStep.landSpeed > 0 || vehicleStep.rotorHit || vehicleStep.propHit || vehicleStep.water)) return;
     const pid = ents.pid[e]!, report = this.impactReport(pid), host = this.hosts.get(pid);
+    const hit = vehicleStep.crash;
+    if (hit && host && isWheelVehicle(def) && !isSkateboard(def) && world.tick - (host.crashAt ?? -Infinity) >= CRASH_REARM) {
+      host.crashAt = world.tick;
+      tellCarCrash(this.ctx.game, { ...hit, car: host.handle, other: 0, kind: ents.kind[e]!, tick: world.tick });
+    }
     if (host?.asleep) this.touch(host);
     if (host?.haulDoor && vehicleStep.impactSpeed > .25) this.struckDuringHaul(host);
     report.skateHurt = Math.max(report.skateHurt, vehicleStep.skateHurt ?? 0);
@@ -804,6 +813,15 @@ export class Urban {
       return driver && !driver.dead && e !== undefined && ents.resolve(party.driverHandle) === e &&
         ents.pid[e] === driver.pid ? driver : null;
     };
+    if (pair.fresh && pair.signedClosingSpeed > CRASH_SPEED && pair.impulse > 0) {
+      const defA = world.reg.vehicle[a.kind], defB = world.reg.vehicle[b.kind];
+      const front = defA && isWheelVehicle(defA) && !isSkateboard(defA);
+      if (front || defB && isWheelVehicle(defB) && !isSkateboard(defB)) {
+        const sign = front ? -1 : 1;
+        tellCarCrash(this.ctx.game, { x: pair.x, y: pair.y, z: pair.z, nx: pair.nx * sign, ny: pair.ny * sign, nz: pair.nz * sign,
+          speed: pair.signedClosingSpeed, car: front ? pair.a.handle : pair.b.handle, other: front ? pair.b.handle : pair.a.handle, kind: front ? a.kind : b.kind, tick: pair.tick });
+      }
+    }
     const byA = source(pair.b, b), byB = source(pair.a, a);
     for (const [party, victim, other, by, protectedOther, rotorHit, propHit] of [
       [pair.a, a, b, byA, pair.protectedB, pair.rotorA && pair.hazardFreshA, pair.propellerA && pair.hazardFreshA],
@@ -927,10 +945,10 @@ export class Urban {
     }
     if (damage > 0) {
       this.hurtAt.set(pid, world.tick);
-      ents.vehicleEngineCondition[v] = Math.fround(Math.max(0, ents.vehicleEngineCondition[v]! - damage / 7000));
-      this.note(host);
-      this.ctx.damage?.(rec, damage, this.riderOf(e)?.pid ?? 0);
+      const taken = this.ctx.damage?.(rec, damage, this.riderOf(e)?.pid ?? 0) ?? 0;
       if (this.entity(pid) !== e) { this.evict(pid); return false; }
+      ents.vehicleEngineCondition[v] = Math.fround(Math.max(0, ents.vehicleEngineCondition[v]! - taken / 7000));
+      this.note(host);
     }
     return true;
   }

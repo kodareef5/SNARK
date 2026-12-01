@@ -262,3 +262,33 @@ test("no vessel comes back to a berth that no longer has the water to float it, 
     expect(r.returned).toBe(1);
   } finally { host.shutdown(); }
 });
+
+test("only an empty unowned crash wreck clears after its saved deadline", () => {
+  const db = join(dir, "wrecks.db");
+  let host = start(4, db);
+  const pids: number[] = [];
+  try {
+    const ents = host.world.ents, wall = reg.index.get("core:wall")!;
+    for (const [index, x] of [150, 165, 180].entries()) {
+      const e = host.spawnVehicle("core:compact", x, 150, index === 1 ? 99 : 0);
+      const pid = ents.pid[e]!;
+      pids.push(pid);
+      if (index === 2) host.items.mint(host.records.byPid.get(pid)!, reg.index.get("core:ingot")!, 2);
+      host.world.structs.add(wall, x, 1.5, 156, 0, 0, 10000);
+      ents.vz[e] = 60;
+    }
+    for (let t = 0; t < 150; t++) host.game.tick();
+    for (const pid of pids) {
+      const e = host.records.entOf.get(pid)!;
+      expect(ents.vehicleHullCondition[ents.vrow[e]!]).toBe(0);
+      expect(host.urban.resting(e)).toBe(true);
+    }
+    host.world.tick += days(host, 1);
+    host.shutdown();
+    host = start(4, db);
+    expect(pids.every(pid => host.records.byPid.has(pid))).toBe(true);
+    host.world.tick += days(host, 2);
+    host.game.tick();
+    expect(pids.map(pid => host.records.byPid.has(pid))).toEqual([false, true, true]);
+  } finally { host.shutdown(); }
+});

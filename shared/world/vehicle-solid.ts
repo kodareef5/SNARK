@@ -6,6 +6,7 @@ import { sortU32 } from "../sort.ts";
 import type { CollisionWorld } from "./collide.ts";
 import { boxSolid, partSolid, solidsCross, type Solid } from "./convex.ts";
 import { frame, frameOf } from "./frame.ts";
+import type { VehicleForms } from "./vehicle-forms.ts";
 import { Found, type StructureStore } from "./structures.ts";
 import { faceSupports, terrainPatch, terrainSupports } from "./vehicle-support.ts";
 export interface SolidFrame { readonly x: number; readonly y: number; readonly z: number; readonly qx: number; readonly qy: number; readonly qz: number; readonly qw: number }
@@ -14,7 +15,7 @@ export interface SolidContact extends ContactGeometry { reason: string; hazard: 
 export interface Bounds { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number }
 export interface Shape { solid: Solid; hazard: boolean; radius: number; joint?: number }
 export interface SolidJoint { from: SolidFrame; to: SolidFrame }
-export interface Swept extends Shape { pad: number; bounds: Bounds; initial?: Swept; realFaces?: number; realEdges?: number }
+export interface Swept extends Shape { pad: number; bounds: Bounds; initial?: Swept; realFaces?: number; realEdges?: number; projectedCorners?: number }
 export const makeSolid = (): Solid => ({ corners: 0, faces: 0, edges: 0, at: new Float64Array(384), face: new Float64Array(384), edge: new Float64Array(192) });
 const square = (value: number): number => value * value;
 export const bounds = (): Bounds => ({ minX: Infinity, minY: Infinity, minZ: Infinity, maxX: -Infinity, maxY: -Infinity, maxZ: -Infinity });
@@ -89,6 +90,7 @@ export function sweep(source: Shape, from: Readonly<SolidFrame>, to: Readonly<So
   }
   // Terrain support reads both endpoint vertex sets, even for a stationary pose.
   if (!moving) b.at.copyWithin(a.corners * 3, 0, a.corners * 3);
+  out.projectedCorners = a.corners * ends;
   b.corners = a.corners * 2; b.faces = b.edges = 0;
   for (let end = 0; end < ends; end++) for (let i = 0; i < a.faces * 3; i += 3) {
     quatRotate(end ? q1 : q0, 0, a.face[i]!, a.face[i + 1]!, a.face[i + 2]!, temp, 0);
@@ -174,9 +176,13 @@ export function solidContact(a: Solid, b: Solid, out: ContactGeometry, slack = 0
   solidContactPoint(a, b, out); return true;
 }
 
+interface StaticSweep extends Swept {
+  source?: Shape; from?: Readonly<SolidFrame>; initialSource?: Shape; initialPose?: SolidFrame;
+}
+
 export class StaticVehicleSolids {
   private readonly found = new Found();
-  private readonly swept: Swept[] = [];
+  private readonly swept: StaticSweep[] = [];
   private readonly obstacle = makeSolid();
   private readonly hit: SolidContact = { reason: "", hazard: false, nx: 0, ny: 1, nz: 0, x: 0, y: 0, z: 0, depth: 0 };
   private readonly candidates = new Float64Array(384);
@@ -187,13 +193,16 @@ export class StaticVehicleSolids {
   private separating = false;
   private center: ArrayLike<number> | undefined;
   private manifold = false;
+  private overlap = 0;
+  structureFace?: (hit: SolidContact, obstacle: Solid) => void;
   private readonly terrain: SolidContact = { reason: "terrain", hazard: false, nx: 0, ny: 1, nz: 0, x: 0, y: 0, z: 0, depth: 0 };
   private skin = .008;
   readonly world: CollisionWorld;
   private readonly ignoreNode: ((ref: number) => boolean) | undefined;
-  constructor(world: CollisionWorld, ignoreNode?: (ref: number) => boolean) { this.world = world; this.ignoreNode = ignoreNode; }
-  blocked(from: Readonly<SolidFrame>, to: Readonly<SolidFrame>, shapes: readonly Shape[], joints?: readonly SolidJoint[], allowSeparating = false, skin = .008, center?: ArrayLike<number>, manifold = false): SolidContact | null {
-    this.skin = skin; this.center = center; this.manifold = manifold; this.hit.balanced = false; this.hit.points = undefined; this.contactPoints.length = 0;
+  forms?: VehicleForms;
+  constructor(world: CollisionWorld, ignoreNode?: (ref: number) => boolean, forms?: VehicleForms) { this.forms = forms; this.world = world; this.ignoreNode = ignoreNode; }
+  blocked(from: Readonly<SolidFrame>, to: Readonly<SolidFrame>, shapes: readonly Shape[], joints?: readonly SolidJoint[], allowSeparating = false, skin = .008, center?: ArrayLike<number>, manifold = false, overlap = 0): SolidContact | null {
+    this.overlap = overlap; this.skin = skin; this.center = center; this.manifold = manifold; this.hit.balanced = false; this.hit.points = undefined; this.contactPoints.length = 0;
     let contacts = 0, weight = 0, blockedTerrain = false, blockedHazard = false, supportX = 0, supportY = 0, supportZ = 0, supportNX = 0, supportNY = 1, supportNZ = 0;
     const terrain = this.terrain; terrain.depth = 0; terrain.balanced = false; terrain.points = undefined;
     this.separating = allowSeparating && (from.x !== to.x || from.y !== to.y || from.z !== to.z || from.qx !== to.qx || from.qy !== to.qy || from.qz !== to.qz || from.qw !== to.qw);
@@ -204,12 +213,8 @@ export class StaticVehicleSolids {
       const out = this.swept[i]!, joint = local.joint === undefined ? undefined : joints?.[local.joint];
       out.hazard = local.hazard; sweep(local, joint?.from ?? from, joint?.to ?? to, out);
       if (allowSeparating && shapes.length === 1) out.pad = Math.max(out.pad, .002);
-      if (skin === 0) out.pad = 0;
-      if (this.separating) {
-        out.initial ??= { ...local, solid: makeSolid(), pad: 0, bounds: bounds() };
-        sweep(local, joint?.from ?? from, joint?.from ?? from, out.initial);
-        out.initial.pad = .002;
-      }
+      if (skin === 0 && !overlap) out.pad = 0;
+      out.source = local; out.from = joint?.from ?? from;
       const b = out.bounds;
       include(all, b.minX, b.minY, b.minZ); include(all, b.maxX, b.maxY, b.maxZ);
       if (b.minX < 0 || b.maxX >= hf.sizeX || b.minZ < 0 || b.maxZ >= hf.sizeZ || b.minY < WORLD_MIN_Y || b.maxY > WORLD_MAX_Y) {
@@ -324,11 +329,22 @@ export class StaticVehicleSolids {
     const structure = this.obstacles(this.world.structs, all, shapes.length, "structure");
     return structure ?? (this.world.nodes ? this.obstacles(this.world.nodes, all, shapes.length, "node") : null);
   }
-  private meets(a: Swept, b: Solid, forcedX?: number, forcedY?: number, forcedZ?: number): boolean {
+  private startHull(a: StaticSweep): Swept {
+    const from = a.from!, pose = a.initialPose, source = a.source!;
+    if (!pose || a.initialSource !== source || from.x !== pose.x || from.y !== pose.y || from.z !== pose.z ||
+      from.qx !== pose.qx || from.qy !== pose.qy || from.qz !== pose.qz || from.qw !== pose.qw) {
+      a.initial ??= { ...source, solid: makeSolid(), pad: 0, bounds: bounds() };
+      a.initialPose = { ...from }; a.initialSource = source;
+      sweep(source, from, from, a.initial); a.initial.pad = .002;
+    }
+    return a.initial!;
+  }
+
+  private meets(a: StaticSweep, b: Solid, forcedX?: number, forcedY?: number, forcedZ?: number): boolean {
     const skin = forcedX === undefined ? this.skin : 0;
-    if (!solidsCross(a.solid, -a.pad, -a.pad, b, 0, skin, 0)) return false;
+    if (!solidsCross(a.solid, -a.pad, -a.pad, b, 0, skin, 0, a.projectedCorners)) return false;
     this.hit.hazard = a.hazard; this.hit.balanced = false;
-    const initial = a.initial;
+    const initial = this.separating ? this.startHull(a) : undefined;
     if (this.separating && initial && forcedX !== undefined && forcedY! < .8660254) {
       // A continuous terrain face spans grid triangles. Entering its neighbouring triangle while sliding must
       // not become a new collision merely because that triangle did not overlap the starting hull.
@@ -345,10 +361,10 @@ export class StaticVehicleSolids {
         }
       }
     }
-    if (this.separating && initial && solidsCross(initial.solid, -initial.pad, -initial.pad, b, 0, skin, 0)) {
+    if (this.separating && initial && solidsCross(initial.solid, -initial.pad, -initial.pad, b, 0, skin, 0, initial.projectedCorners)) {
       // A terrain face's own normal stands in for the one the search would find.
       if (forcedX !== undefined) { this.hit.nx = forcedX; this.hit.ny = forcedY!; this.hit.nz = forcedZ!; }
-      else this.normal(initial.solid, b, initial.realFaces, initial.realEdges);
+      else this.normal(initial.solid, b, initial.realFaces, initial.realEdges, initial.projectedCorners);
       const { nx, ny, nz } = this.hit;
       const low = (solid: Solid): number => {
         let value = Infinity;
@@ -360,8 +376,8 @@ export class StaticVehicleSolids {
       if (low(a.solid) - a.pad >= low(initial.solid) - initial.pad - 1e-8) return false;
     }
     if (forcedX !== undefined) { this.hit.nx = forcedX; this.hit.ny = forcedY!; this.hit.nz = forcedZ!; }
-    else this.normal(a.solid, b, a.realFaces, a.realEdges);
-    this.geometry(a.solid, b); return true;
+    else this.normal(a.solid, b, a.realFaces, a.realEdges, a.projectedCorners);
+    this.geometry(a.solid, b); return !this.overlap || this.hit.depth > this.overlap;
   }
   private geometry(a: Solid, b: Solid): void {
     solidContactPoint(a, b, this.hit, this.patch);
@@ -373,7 +389,7 @@ export class StaticVehicleSolids {
     }
   }
 
-  private normal(a: Solid, b: Solid, realFaces = 0, realEdges = 0): void {
+  private normal(a: Solid, b: Solid, realFaces = 0, realEdges = 0, corners = a.corners): void {
     // Respond along a real obstacle face. The swept aircraft includes artificial slanted faces generated by its
     // motion; treating one as a floor normal can point along the motion and erase an otherwise legal edge slide.
     // All face/cross-edge axes remain in the exact native overlap test above.
@@ -381,7 +397,7 @@ export class StaticVehicleSolids {
     const axis = (x: number, y: number, z: number): void => {
       const length = len3(x, y, z); if (length < 1e-8) return; x /= length; y /= length; z /= length;
       let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
-      for (let i = 0; i < a.corners * 3; i += 3) { const d = a.at[i]! * x + a.at[i + 1]! * y + a.at[i + 2]! * z; a0 = Math.min(a0, d); a1 = Math.max(a1, d); }
+      for (let i = 0; i < corners * 3; i += 3) { const d = a.at[i]! * x + a.at[i + 1]! * y + a.at[i + 2]! * z; a0 = Math.min(a0, d); a1 = Math.max(a1, d); }
       for (let i = 0; i < b.corners * 3; i += 3) { const d = b.at[i]! * x + b.at[i + 1]! * y + b.at[i + 2]! * z; b0 = Math.min(b0, d); b1 = Math.max(b1, d); }
       const towardMinus = a1 - b0, towardPlus = b1 - a0, depth = Math.min(towardMinus, towardPlus);
       if (depth < penetration) { const sign = towardMinus < towardPlus ? -1 : 1; penetration = depth; nx = x * sign; ny = y * sign; nz = z * sign; }
@@ -396,13 +412,16 @@ export class StaticVehicleSolids {
     this.hit.nx = nx; this.hit.ny = ny; this.hit.nz = nz;
   }
   private obstacles(store: StructureStore, area: Bounds, count: number, name: string): SolidContact | null {
-    const n = store.query(area.minX, area.minZ, area.maxX, area.maxZ, this.found, area.minY, area.maxY);
+    let n = store.query(area.minX, area.minZ, area.maxX, area.maxZ, this.found, area.minY, area.maxY);
+    const forms = name === "structure" && this.forms?.size ? this.forms : undefined;
+    if (forms) n = forms.include(store, this.found, n, area.minX, area.minZ, area.maxX, area.maxZ);
     // Replicated rows rebuild the grid in a different insertion order. Pick the same real contact on both peers.
     sortU32(this.found.refs, n);
     let retained = false, low = 0, high = 0, centre = 0;
     const take = (ref: number): boolean => {
       const hit = this.hit, saved = this.obstacleHit;
       hit.reason = `${name}:${ref}`;
+      if (name === "structure") this.structureFace?.(hit, this.obstacle);
       // Adjacent road pieces are one support patch. Join their actual contiguous supporting intervals;
       // choosing only the first plate would manufacture a roll impulse on an otherwise symmetric crossing.
       if (name !== "structure" || count !== 1 || hit.ny < .7 || hit.hazard || this.manifold) return false;
@@ -425,7 +444,7 @@ export class StaticVehicleSolids {
       return true;
     };
     for (let i = 0; i < n; i++) {
-      const ref = this.found.refs[i]!, row = store.chunks[Math.floor(ref / 65536)]!, slot = ref & 65535, kind = row.kind[slot]!;
+      const ref = this.found.refs[i]!, row = store.chunks[Math.floor(ref / 65536)]!, slot = ref & 65535, kind = forms?.kind(ref, row.kind[slot]!) ?? row.kind[slot]!;
       if (store.isSoft(kind) || name === "node" && this.ignoreNode?.(ref)) continue;
       const x = row.x[slot]!, y = row.y[slot]!, z = row.z[slot]!, yaw = row.yaw[slot]!, tw = row.twAt(slot);
       frameOf(yaw, tw); const cs = frame.cos, sn = frame.sin, stretch = frame.stretch, boxes = store.parts.box;

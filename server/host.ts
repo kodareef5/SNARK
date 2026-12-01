@@ -153,6 +153,7 @@ import { reachBarred, settle, settleNear } from "./place.ts";
 import { Spawner, wildStep } from "./spawner.ts";
 import { PART } from "./admin/parts.ts";
 import { LANE_ROW } from "./lane.ts";
+import { CarWrecks } from "./car-wrecks.ts";
 import { CarReturn } from "./car-return.ts";
 import { HANGARS, type HangarSite } from "../content/vehicles/hangars.ts";
 import { withSites } from "../content/supply/sites.ts";
@@ -951,8 +952,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   combat.city.onHarm = (ref) => cityRegrow.harmed(ref);
   cityRegrow.begin(persistence && !loaded!.fresh ? (persistence.store.meta("cityRegrow") as string | null) : null);
   persistence?.sidecar("cityRegrow", cityRegrow.saved);
-  const trees = harvest ? new VehicleTrees(world, harvest, combat.city, () => records.byPid.get(game.players.driving) ?? null) : null;
-  if (trees) game.players.vehicleStep = trees.step;
+  const trees = new VehicleTrees(world, harvest, harvest ? combat.city : null, () => records.byPid.get(game.players.driving) ?? null);
+  game.players.vehicleStep = trees.step;
   // Nothing inside a safe field is harmed, a vehicle's blow neither.
   const safeIn = (rec: EntityRecord): boolean => {
     const t = combat.fields.table, e = records.entOf.get(rec.pid);
@@ -961,8 +962,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const ballSick = reg.index.get("core:ball_sick") ?? 0;
   const urban = new Urban({ world, game, records, items, creatures, rules, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec),
     disabled: car => ballSick !== 0 && buffs.has(car, ballSick),
-    damage: (rec, points, by) => survival.hurt(rec, points * (reg.vehicle[rec.kind] ? buffs.takenOf(rec) : 1), by),
-    collisionDamage: (rec, points, by) => safeIn(rec) ? 0 : combat.vehicleHurt(rec, points * buffs.takenOf(rec), by),
+    damage: (rec, points, by) => reg.vehicle[rec.kind] && safeIn(rec) ? 0 : wrecks.hurt(rec, points * (reg.vehicle[rec.kind] ? buffs.takenOf(rec) : 1), by),
+    collisionDamage: (rec, points, by) => safeIn(rec) ? 0 : combat.vehicleHurt(rec, points * buffs.takenOf(rec), by, wrecks.hurt),
     settleClaim: car => claims.settle(car),
     claim: (actor, car, victim) => claims.claim(actor, car, victim),
     mayDisplaceRider: (by, vehicle, rider) => combat.vehicleDisplaces(by, vehicle, rider),
@@ -1928,6 +1929,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // A place where the map parks a car gets another some days after its car went (server/car-return.ts).
   const returning = new CarReturn({ world, game, records, rules, deadlines, seed: opts.seed ?? 1,
     park: (v, start) => parkVehicle(v.kind, v.x, v.z, 0, (v.yaw / 65536) * 2 * Math.PI, "wild", start) }, parsed?.vehicles ?? [], hangar);
+  const wrecks: CarWrecks = new CarWrecks({ world, records, rules, survival, deadlines,
+    changed: e => urban.changed(e),
+    keep: (rec, e) => urban.occupancy.busy(rec.pid) || hitches.trailerOf(e) >= 0 || !urban.resting(e) ||
+      returning.inView(world.ents.x[e]!, world.ents.z[e]!),
+    clear: rec => { urban.retire(rec.pid); discardCreature(rec); },
+  });
+  wrecks.begin(persistence && !loaded!.fresh ? persistence.store.meta("carWrecks") as string | null : null);
+  persistence?.sidecar("carWrecks", wrecks.saved);
   const carReturn = returning.places.length > 0 ? returning : null;
   if (carReturn) {
     carReturn.begin(persistence && !loaded!.fresh ? (persistence.store.meta("carReturn") as string | null) : null);
@@ -3051,6 +3060,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     { replicate: (c) => mapEvents.sync(c) },
     { replicate: (c) => fieldEngine.sync(c) },
     { replicate: (c) => mounts.sync(c) },
+    { snapshot: (_, view) => wrecks.seen(view) },
     { snapshot: (c, view) => corpseReplication.sync(c, view) },
   ];
   // After the mating bits are masked, bodies in rooms a session does not see into are left out.

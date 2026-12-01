@@ -1,4 +1,5 @@
 // Native moving-pair geometry and world constraints, shared by authority and driver prediction.
+import type { VehicleForms } from "./vehicle-forms.ts";
 import { quatNlerp } from '../math/quat.ts';
 import { detCos, len3 } from '../math/scalar.ts';
 import { dynamicState, type DynamicBody, type DynamicContact, type DynamicQueries, type DynamicState } from '../sim/vehicle-dynamic.ts';
@@ -58,8 +59,9 @@ export class VehiclePairQueries implements DynamicQueries {
   private readonly solids: StaticVehicleSolids;
   private readonly world: CollisionWorld;
   private checking: DynamicBody | null = null;
-  constructor(world: CollisionWorld, omits?: (body: DynamicBody, ref: number) => boolean) {
-    this.world = world;
+  private readonly forms?: (body: DynamicBody) => VehicleForms | undefined;
+  constructor(world: CollisionWorld, omits?: (body: DynamicBody, ref: number) => boolean, forms?: (body: DynamicBody) => VehicleForms | undefined) {
+    this.forms = forms; this.world = world;
     this.solids = new StaticVehicleSolids(world, omits ? ref => !!this.checking && omits(this.checking, ref) : undefined);
   }
   configure(a: DynamicBody, b: DynamicBody, defA: VehicleDefinition, defB: VehicleDefinition | undefined, radius: number, height: number, skin = 0, sourceHeight = 0): void {
@@ -146,6 +148,7 @@ export class VehiclePairQueries implements DynamicQueries {
     const to = body.state, def = body === this.a ? this.defA : this.defB;
     if (def) {
       this.checking = body;
+      this.solids.forms = this.forms?.(body);
       const family = familyOf(def)!;
       const hit = this.solids.blocked(from, to, family.parts(def, to), family.joints(def, from, to), true);
       if (!hit) return true;

@@ -5,6 +5,7 @@
 // A grade is rise over run along the way the car goes, + uphill. The chassis feels one fully: gravity (the spec's, 18
 // m/s² by default) pulls g·sinθ along it, and the wheels' load, so every grip, is g·cosθ.
 
+import { pedalGrip, steerLock } from "../sim/vehicle-tyre.ts";
 import type { VehicleSpec, VehicleSurface } from "../sim/vehicle.ts";
 import { DEFAULT_DRIVETRAIN, engineTorqueAt, type VehicleDrivetrainSpec } from "../sim/vehicle-drivetrain.ts";
 
@@ -13,13 +14,14 @@ const DRIVE_GRIP = 0.95, BRAKE_GRIP = 1.6, STILL_GRIP = 1.3, STILL_FULL = 7, STI
 /** Kilograms one seated person adds (a civilian's body), which the brake and the engine move too. */
 const CREW_KG = 80;
 /** Fitted: the share of the yaw-damped grip a pursuit driver holds on a circle within half a metre. */
-const TURN_SHARE = 0.93;
+const TURN_SHARE = .93, ROAD_TURN_SHARE = .99;
 /** Fitted: how much more the wheels must turn than the yaw damping's slip says, read from full-lock circles. */
 const UNDERSTEER = 1.65;
 
 /** What a build and a surface give, made once for each pair. */
 interface Pace {
   readonly g: number;
+  readonly brakeHold: number;
   readonly mass: number;
   readonly brake: number;
   /** Static load shares of the front and rear axles, and the centre of mass's height over the wheelbase. */
@@ -63,7 +65,7 @@ function pace(p: VehicleSpec, s: VehicleSurface): Pace {
   const wb = p.wheelbase, a = p.axles?.[0]?.z ?? wb / 2, b = -(p.axles?.[1]?.z ?? -wb / 2);
   const iy = ((wb * wb + p.track * p.track) / 12) * (p.yawInertia ?? 1.2), damp = p.yawDamping ?? 0.8;
   k = {
-    g, mass, brake: (p.brake * curb) / mass,
+    g, mass, brakeHold: p.tyre?.brakeHold ?? STILL_BELOW, brake: (p.brake * curb) / mass,
     front: p.axles?.[0]?.loadShare ?? 0.5, rear: 1 - (p.axles?.[0]?.loadShare ?? 0.5), pitch: (p.height * 0.35) / wb,
     frontGrip: p.frontGrip ?? 1.08, rearGrip: p.rearGrip ?? 1.05,
     grip: s.grip, rolling: s.rolling, drag: s.drag * (p.dragScale ?? 1),
@@ -77,8 +79,8 @@ function pace(p: VehicleSpec, s: VehicleSurface): Pace {
 }
 
 /** The share of an axle's grip left sideways while it carries `net` m/s² of the car's drive less its resistance. */
-function left(net: number, budget: number): number {
-  const use = Math.min(0.98, Math.abs(net) / budget);
+function left(net: number, budget: number, reserve: number): number {
+  const use = Math.min(.98, Math.abs(net) / budget, pedalGrip(1, reserve));
   return Math.sqrt(1 - use * use);
 }
 
@@ -88,9 +90,9 @@ export function holds(p: VehicleSpec, s: VehicleSurface, v = 10): number {
   // An axle that drives less than its share of the resistance drags, and that takes from its grip sideways.
   const shift = ((k.frontDrive ?? k.front) - k.front) * resist;
   const front = k.grip * k.frontGrip * load, rear = k.grip * k.rearGrip * load;
-  const f = front * left(shift / k.front, front) * (v / (v + k.yawFront));
-  const r = v > k.yawRear ? rear * left(shift / k.rear, rear) * (v / (v - k.yawRear)) : Infinity;
-  return Math.min(f, r) * TURN_SHARE;
+  const f = front * left(shift / k.front, front, p.tyre?.frontTraction ?? 0) * (v / (v + k.yawFront));
+  const r = v > k.yawRear ? rear * left(shift / k.rear, rear, p.tyre?.rearTraction ?? 0) * (v / (v - k.yawRear)) : Infinity;
+  return Math.min(f, r) * (p.tyre ? ROAD_TURN_SHARE : TURN_SHARE);
 }
 
 /** m/s² it slows at on the level under the driver's full brake (moveZ -127 going forward) at `v` m/s. */
@@ -100,7 +102,7 @@ export function brakes(p: VehicleSpec, s: VehicleSurface, v = STILL_BELOW + 1): 
 
 /** Deceleration at `v` by the brake on a grade whose cosine is `lean` and whose pull along is `slope` (+ helping). */
 function slows(k: Pace, v: number, lean: number, slope: number): number {
-  if (v < STILL_BELOW) return STILL_GRIP * k.g * Math.min(1, k.grip / STILL_FULL) * lean + slope;
+  if (v < k.brakeHold) return STILL_GRIP * k.g * Math.min(1, k.grip / STILL_FULL) * lean + slope;
   const want = k.brake + k.rolling + k.drag * v * v, grip = BRAKE_GRIP * k.grip * lean * (1 + k.lift * v * v);
   // Braking moves load forward, onto the axle that holds less; twice round settles it.
   let got = want;
@@ -197,16 +199,25 @@ export function gripPace(p: VehicleSpec, s: VehicleSurface, radius: number): num
 }
 
 /** m/s at which its wheels, at their most, still turn a curve of `radius` metres; 0 where they never do. */
-export function steerPace(p: VehicleSpec, radius: number): number {
+export function steerPace(p: VehicleSpec, radius: number, grip = 7): number {
   const front = p.axles?.[0]?.loadShare ?? 0.5, arm = p.wheelbase * front, rear = Math.sqrt(Math.max(radius * radius - arm * arm, 1e-6));
   // The rear axle runs round the curve's middle; the axles' slip under yaw damping asks a little more.
   const need = Math.atan(p.wheelbase / rear) + understeer(p) / radius;
-  return need >= p.maxSteer ? 0 : (p.steerSpeed ?? 18) * Math.sqrt(p.maxSteer / need - 1);
+  if (need >= p.maxSteer) return 0;
+  const rackSpeed = (p.steerSpeed ?? 18) * Math.sqrt(p.maxSteer / need - 1);
+  if (!p.tyre || steerLock(p, rackSpeed, grip) >= need) return rackSpeed;
+  let low = 0, high = Math.min(rackSpeed, p.maxForward);
+  for (let i = 0; i < 12; i++) {
+    const mid = (low + high) / 2;
+    if (steerLock(p, mid, grip) >= need) low = mid;
+    else high = mid;
+  }
+  return low;
 }
 
 /** m/s it holds round a curve of `radius` metres on the level: the least of its grip's pace, its steering's and its most. */
 export function cornerPace(p: VehicleSpec, s: VehicleSurface, radius: number): number {
-  return Math.min(gripPace(p, s, radius), steerPace(p, radius), p.maxForward);
+  return Math.min(gripPace(p, s, radius), steerPace(p, radius, s.grip), p.maxForward);
 }
 
 /** Metres to stop from `v` m/s under the driver's full brake on a grade (+ uphill as it goes); Infinity where it cannot. */
@@ -214,11 +225,11 @@ export function stopIn(p: VehicleSpec, s: VehicleSurface, v: number, grade = 0):
   const k = pace(p, s), lean = 1 / Math.sqrt(1 + grade * grade), slope = k.g * grade * lean;
   const still = slows(k, 0, lean, slope);
   if (still <= 0) return Infinity;
-  const low = Math.min(v, STILL_BELOW);
+  const low = Math.min(v, k.brakeHold);
   let d = (low * low) / (2 * still);
   // Above the static hold: in steps of half a metre a second, each at its mean speed.
-  for (let u = v; u > STILL_BELOW; ) {
-    const next = Math.max(STILL_BELOW, u - 0.5), a = slows(k, (u + next) / 2, lean, slope);
+  for (let u = v; u > k.brakeHold; ) {
+    const next = Math.max(k.brakeHold, u - 0.5), a = slows(k, (u + next) / 2, lean, slope);
     if (a <= 0) return Infinity;
     d += (u * u - next * next) / (2 * a);
     u = next;

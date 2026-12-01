@@ -121,7 +121,7 @@ test("a fast asymmetric ramp can carry angular momentum through a full roll back
   const s = course(), { h, ents, car } = s;
   try {
     h.world.structs.add(h.reg.index.get("core:zslope_ramp")!, 65.8, .8, 43, 0, 0, 16000);
-    s.place(64, 0, 37, 0, 25); const v = ents.vrow[car]!; let lowestUp = 1;
+    s.place(64, 0, 37, 0, 36); const v = ents.vrow[car]!; let lowestUp = 1;
     for (let tick = 0; tick < 180; tick++) {
       s.tick(64); lowestUp = Math.min(lowestUp, 1 - 2 * (ents.vehicleQx[v]! ** 2 + ents.vehicleQz[v]! ** 2));
     }
@@ -131,8 +131,8 @@ test("a fast asymmetric ramp can carry angular momentum through a full roll back
   } finally { h.host.shutdown(); }
 });
 
-// A narrower ramp overlap at 24 m/s stops on the roof; the former 1.8 m/25 m/s entry now completes the roll above.
-for (const [offset, speed, roof] of [[2.2, 12, false], [2.4, 24, true]] as const) test(`an asymmetric ramp naturally rolls onto its ${roof ? "roof" : "side"}, settles and permits exit`, () => {
+// The same off-centre entry lands on a different face as its speed rises.
+for (const [offset, speed, roof] of [[2.2, 12, false], [2.2, 24, true]] as const) test(`an asymmetric ramp naturally rolls onto its ${roof ? "roof" : "side"}, settles and permits exit`, () => {
   const s = course(), { h, ents, car } = s;
   try {
     h.world.structs.add(h.reg.index.get("core:zslope_ramp")!, 64 + offset, .8, 43, 0, 0, 16000);
@@ -151,14 +151,20 @@ for (const [offset, speed, roof] of [[2.2, 12, false], [2.4, 24, true]] as const
     expect(Math.hypot(ents.vx[car]!, ents.vy[car]!, ents.vz[car]!)).toBeLessThan(.05);
     expect(ents.z[car]!).toBeGreaterThan(40); expect(s.c.drive).toBe(car); expect(s.crewHealth()).toBe(crew);
     const wall = h.reg.index.get("course:cagewall")!, at = s.pose(), corner = [0, 0, 0];
+    vehiclePoint(at, [0, 0, 1], corner);
+    const yaw = Math.atan2(corner[0]! - at.x, corner[2]! - at.z);
+    const cs = Math.cos(yaw), sn = Math.sin(yaw), word = Math.round(yaw * 65536 / (2 * Math.PI));
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const x of [-COMPACT.halfWidth, COMPACT.halfWidth]) for (const y of [COMPACT.clearance, COMPACT.height]) for (const z of [-COMPACT.halfLength, COMPACT.halfLength]) {
-      vehiclePoint(at, [x, y, z], corner); x0 = Math.min(x0, corner[0]!); x1 = Math.max(x1, corner[0]!);
-      z0 = Math.min(z0, corner[2]!); z1 = Math.max(z1, corner[2]!);
+      vehiclePoint(at, [x, y, z], corner);
+      const dx = corner[0]! - at.x, dz = corner[2]! - at.z;
+      const across = dx * cs - dz * sn, along = dx * sn + dz * cs;
+      x0 = Math.min(x0, across); x1 = Math.max(x1, across);
+      z0 = Math.min(z0, along); z1 = Math.max(z1, along);
     }
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const cage = [[cx, z0 - .2, 0], [cx, z1 + .2, 0], [x0 - .2, cz, 16384], [x1 + .2, cz, 16384]]
-      .map(([wx, wz, yaw]) => h.world.structs.add(wall, wx!, 3, wz!, yaw!, 0, 1e6));
+      .map(([x, z, turn]) => h.world.structs.add(wall, at.x + x! * cs + z! * sn, 3, at.z + z! * cs - x! * sn, (word + turn!) & 65535, 0, 1e6));
     expect(s.solids.blocked(at, at, COMPACT)).toBeNull();
     h.host.urban.dismount(s.c); for (let i = 0; i < 60; i++) s.tick();
     expect(s.c.drive).toBe(car); // Emergency escape still checks the whole local route against real walls.

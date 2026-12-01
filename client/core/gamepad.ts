@@ -11,6 +11,7 @@ export interface PadTarget {
   readonly inspecting: boolean;
   readonly flying: boolean;
   readonly patrol: boolean;
+  readonly drivingCar?: boolean;
   readonly skating?: boolean;
   readonly jet?: boolean;
   readonly airRadio?: boolean;
@@ -60,6 +61,7 @@ export class GamepadInput {
   private menu=false;
   private flying=false;
   private patrol=false;
+  private drivingCar=false;
   private vehicleKeys: Readonly<Record<number, string>> | undefined;
   private building=false;
   private selecting=false;
@@ -76,7 +78,8 @@ export class GamepadInput {
     const down=(i:number):boolean=>{const b=pad.buttons[i===8 && touchpad?17:i];return !!b && (b.pressed || b.value>.55);};
     if(target.inMenu!==this.menu){this.release(target,target.inspecting);this.menu=target.inMenu;}
     const vehicleKeys = target.jet ? JET_KEYS : target.skating ? SKATE_KEYS : undefined;
-    if (vehicleKeys !== this.vehicleKeys) {
+    if (vehicleKeys !== this.vehicleKeys || !!target.drivingCar !== this.drivingCar) {
+      this.drivingCar = !!target.drivingCar;
       this.release(target);
       this.vehicleKeys = vehicleKeys;
     }
@@ -91,8 +94,10 @@ export class GamepadInput {
       this.flying=target.flying; this.patrol=target.patrol;
     }
     const x=padAxis(pad.axes[0]??0),z=-padAxis(pad.axes[1]??0),yaw=padAxis(pad.axes[2]??0),pitch=padAxis(pad.axes[3]??0);
-    if(x||z||yaw||pitch)target.used();
-    target.move(target.inMenu?0:x,target.inMenu?0:z);
+    const pedal = (i: number) => Math.max(0, Math.min(1, pad.buttons[i]?.value ?? 0));
+    const drive = target.drivingCar ? pedal(7) - pedal(6) : z;
+    if(x||drive||yaw||pitch)target.used();
+    target.move(target.inMenu?0:x,target.inMenu?0:drive);
     if(!target.inMenu)target.look(yaw*dt*.65,pitch*dt*.65);
     const direction=target.inMenu ? (down(12)||z>.5?-1:down(13)||z<-.5?1:down(14)||x<-.5?-2:down(15)||x>.5?2:0) : 0;
     if(direction && (direction!==this.repeatDirection || now>=this.repeatAt)) {
@@ -123,6 +128,7 @@ export class GamepadInput {
         else if(i===1)this.pulse("Escape",target);
         continue;
       }
+      if (target.drivingCar && (i === 6 || i === 7)) continue;
       const vehicleKey = target.jet && down(4) ? undefined : vehicleKeys?.[i];
       if (vehicleKey) { this.hold(i, vehicleKey, target); continue; }
       if (target.building) {

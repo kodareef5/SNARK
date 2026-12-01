@@ -7,8 +7,10 @@ import type { CollisionWorld } from "./collide.ts";
 import { castWorld, HIT_NONE, rayHit } from "./ray.ts";
 import { type PartTable } from "./structures.ts";
 import { capsuleKind } from "./collide.ts";
+import type { VehicleForms } from "./vehicle-forms.ts";
 import { vehicleSurfaceAt } from "./vehicle-surface.ts";
 import { vehicleRotation, type VehicleFrame } from "../sim/vehicle-frame.ts";
+import { barrierFace } from "./vehicle-barrier.ts";
 import { carShapes } from "./vehicle-shapes.ts";
 import { meetOther } from "./vehicle-meet.ts";
 import { StaticVehicleSolids, bounds, makeSolid, solidContact, sweep, tube, type ContactGeometry, type SolidFrame, type Swept } from "./vehicle-solid.ts";
@@ -89,11 +91,15 @@ export class StaticVehicleWorld implements VehicleWorld {
   private readonly solids: StaticVehicleSolids;
   private readonly q = new Float64Array(4);
   private readonly center = new Float64Array(3);
+  private barrierCar!: Readonly<VehicleState>;
+  private barrierSpec!: VehicleSpec;
+  private readonly barrier = (hit: Parameters<typeof barrierFace>[0], obstacle: Solid) => barrierFace(hit, obstacle, this.barrierCar, this.barrierSpec);
   private readonly supportWorld: CollisionWorld;
+  readonly forms?: VehicleForms;
 
-  constructor(world: CollisionWorld, surfaceAt: VehicleSurfaceAt = (hit, ref, x, z) => vehicleSurfaceAt(world, hit, ref, x, z), ignoreNode?: (ref: number)=> boolean) {
-    this.world = world;
-    this.solids = new StaticVehicleSolids(world, ignoreNode);
+  constructor(world: CollisionWorld, surfaceAt: VehicleSurfaceAt = (hit, ref, x, z) => vehicleSurfaceAt(world, hit, ref, x, z), ignoreNode?: (ref: number)=> boolean, forms?: VehicleForms) {
+    this.forms = forms; this.world = world;
+    this.solids = new StaticVehicleSolids(world, ignoreNode, forms);
     this.surfaceAt = surfaceAt;
     // Resource nodes obstruct the chassis but are not road support. Soft vegetation never becomes an elevated road.
     this.supportWorld = { hf: world.hf, structs: world.structs };
@@ -102,7 +108,7 @@ export class StaticVehicleWorld implements VehicleWorld {
   wheelRay(x: number, y: number, z: number, dx: number, dy: number, dz: number, reach: number, _p: VehicleSpec): WheelRayContact | null {
     const hf = this.world.hf;
     if (x < 0 || z < 0 || x >= hf.sizeX || z >= hf.sizeZ) return null;
-    const kind = castWorld(this.supportWorld, x, y, z, dx, dy, dz, reach, true);
+    const kind = castWorld(this.supportWorld, x, y, z, dx, dy, dz, reach, true, -1, this.forms);
     return kind === HIT_NONE ? null : { distance: rayHit.t, nx: rayHit.nx, ny: rayHit.ny, nz: rayHit.nz,
       surface: this.surfaceAt(kind, rayHit.ref, x + dx * rayHit.t, z + dz * rayHit.t) };
   }
@@ -112,14 +118,17 @@ export class StaticVehicleWorld implements VehicleWorld {
     return this.contact(from, to, p)?.reason ?? null;
   }
 
-  contact(from: Readonly<VehicleState>, to: Readonly<VehicleState>, p: VehicleSpec): VehicleContact | null {
+  contact(from: Readonly<VehicleState>, to: Readonly<VehicleState>, p: VehicleSpec, overlap = 0): VehicleContact | null {
     const a = this.frame(from), b = this.frame(to), { comX, comY, comZ } = vehicleMassProperties(p, to);
     quatRotate(this.q, 0, comX, comY, comZ, this.center, 0);
     this.center[0] += to.x; this.center[1] += to.y; this.center[2] += to.z;
-    const rest = 1 - 2 * (b.qx * b.qx + b.qz * b.qz) < .5 && to.vx * to.vx + to.vy * to.vy + to.vz * to.vz < 4;
-    return this.solids.blocked(a, b, carShapes(p), undefined, true, .008, rest ? this.center : undefined, rest);
+    this.barrierCar = to; this.barrierSpec = p;
+    this.solids.structureFace = to.grounded && to.vx * to.vx + to.vz * to.vz > 14 * 14 && 1 - 2 * (b.qx * b.qx + b.qz * b.qz) > .8 ? this.barrier : undefined;
+    const rest = (!to.grounded || 1 - 2 * (b.qx * b.qx + b.qz * b.qz) < .5) && to.vx * to.vx + to.vy * to.vy + to.vz * to.vz < 4;
+    return this.solids.blocked(a, b, carShapes(p), undefined, true, overlap ? 0 : .008, rest ? this.center : undefined, rest, overlap);
   }
   penetration(at: Readonly<VehicleState>, p: VehicleSpec): VehicleContact | null {
+    this.solids.structureFace = undefined;
     const pose = this.frame(at); return this.solids.blocked(pose, pose, carShapes(p), undefined, false, 0);
   }
 

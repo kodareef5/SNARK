@@ -5,6 +5,8 @@ import { makeHandle } from '../../shared/ids.ts';
 import { quatNlerp } from '../../shared/math/quat.ts';
 import { contactBody, contactProxy, contactRelevant, contactHorizon, contactReach, type ContactProxy, type ContactSnapshot } from '../../shared/net/contact.ts';
 import { Body, BTN_JUMP } from '../../shared/sim/character.ts';
+import type { CarCrashes } from "./car-crashes.ts";
+import { CRASH_SPEED } from "../../shared/sim/car-crash.ts";
 import { stepHitchedBodies, stepVehicleBody } from '../../shared/sim/vehicle-body.ts';
 import { dynamicState, DynamicScratch, resolveDynamicContact, type DynamicBody, type DynamicResult, type DynamicState } from '../../shared/sim/vehicle-dynamic.ts';
 import { integrateVehiclePose, vehicleMassProperties } from '../../shared/sim/vehicle-rigid.ts';
@@ -78,7 +80,7 @@ export class VehiclePrediction {
     this.treeFactory = treeFactory;
     this.registry = registry;
     if (ownTrees) this.treeBodies.set(this.own, ownTrees);
-    this.pair = new VehiclePairQueries(world, (body, ref) => this.treeBodies.get(body)?.omits(ref) ?? false);
+    this.pair = new VehiclePairQueries(world, (body, ref) => this.treeBodies.get(body)?.omits(ref) ?? false, body => this.treeBodies.get(body)?.forms);
   }
 
   /** Returns true for a qualified own-body discontinuity, including a teleport smaller than the fade limit. */
@@ -194,7 +196,7 @@ export class VehiclePrediction {
     }
   }
 
-  step(tick: number, before: Body, body: Body, def: VehicleDefinition): void {
+  step(tick: number, before: Body, body: Body, def: VehicleDefinition, crashes?: CarCrashes): void {
     // Slow actors have 200ms of observed motion; standing bodies and vehicles have at most 400ms. No private intent is guessed.
     if (!this.proxies.size || tick - this.snapshotTick > 12) return;
     const handle = this.owner, own = this.own;
@@ -231,6 +233,11 @@ export class VehiclePrediction {
       if (!hit) break;
       if (reverse) resolveDynamicContact(first.body, own, hit, this.pair, this.scratch, this.result);
       else resolveDynamicContact(own, first.body, hit, this.pair, this.scratch, this.result);
+      if (crashes && this.result.impulse > 0 && this.result.signedClosingSpeed > CRASH_SPEED) {
+        const sign = reverse ? 1 : -1;
+        crashes.add({ x: hit.x, y: hit.y, z: hit.z, nx: sign * hit.nx, ny: sign * hit.ny, nz: sign * hit.nz,
+          kind: body.kind, car: handle, other: target, speed: this.result.signedClosingSpeed, tick });
+      }
       rounded(own.state);
       rounded(first.body.state);
       if (first.body.state.vy > .01) first.native.grounded = false;

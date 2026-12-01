@@ -5,7 +5,7 @@ import '../../shared/sim/families/jet.ts';
 import { Body } from '../../shared/sim/character.ts';
 import { COMPACT_VEHICLE } from '../../content/vehicles/compact.ts';
 import { BitReader, BitWriter } from '../../shared/net/codec.ts';
-import { CONTACT_HEADER_BITS, CONTACT_LINEAR, CONTACT_MECHANICAL, ContactSnapshot, contactBody, publicContactBody, readContacts, writeContacts } from '../../shared/net/contact.ts';
+import { CONTACT_HEADER_BITS, CONTACT_LINEAR, CONTACT_MECHANICAL, ContactBaseline, ContactSnapshot, contactBody, publicContactBody, readContacts, writeContacts } from '../../shared/net/contact.ts';
 import { makeHandle } from '../../shared/ids.ts';
 import { stepVehicleBody } from '../../shared/sim/vehicle-body.ts';
 import { flatWorld } from '../fixtures/world.ts';
@@ -16,7 +16,7 @@ function snapshot() {
   for (let i = 0; i < out.count; i++) {
     const p = out.rows[i]!, b = p.body;
     p.handle = makeHandle(40 + i, i + 1); p.epoch = 3;
-    p.mass = 1100; p.radius = .432123456; p.height = 1.5123456789;
+    p.mass = i === 0 ? 1100.00000004 : 1100; p.radius = .432123456; p.height = 1.5123456789;
     p.response = i % 3 === 0 ? 'protected' : i % 3 === 1 ? 'fixed' : 'dynamic';
     b.kind = world.kind('core:compact'); b.vehicle = true; b.fuel = 40; b.vehiclePayloadMass = 280;
     b.x = 40; b.z = 40;
@@ -36,7 +36,7 @@ test('contact snapshot carries only public motion with exact capsule shapes and 
   for (let i = 0; i < src.count; i++) {
     const a = src.rows[i]!, b = dst.rows[i]!;
     for (const key of [...CONTACT_LINEAR, ...CONTACT_MECHANICAL]) expect(b.body[key]).toBe(Math.fround(a.body[key]));
-    expect([b.handle, b.epoch, b.response, b.mass, b.radius, b.height]).toEqual([a.handle, a.epoch, a.response, 1100, a.radius, a.height]);
+    expect([b.handle, b.epoch, b.response, b.mass, b.radius, b.height]).toEqual([a.handle, a.epoch, a.response, a.mass, a.radius, a.height]);
     expect(b.parkingBrake).toBe(a.parkingBrake);
     expect(b.body.vehiclePayloadMass).toBe(0); expect(b.body.fuel).toBe(0);
   }
@@ -142,4 +142,66 @@ test('a reused decoder row clears the vehicle-only parking bit before reading th
   w.reset(); writeContacts(w, src, 8000); w.u32(0xcafef00d); r.reset(w.bytes());
   expect(readContacts(r, dst, 101)).toBe(true); expect(dst.rows[0]!.parkingBrake).toBe(false);
   expect(r.u32()).toBe(0xcafef00d); expect(r.overflow).toBe(false);
+});
+
+test('acknowledged contacts grow past a truncated packet and survive loss and reordering', () => {
+  const src = snapshot(), dst = new ContactSnapshot(), w = new BitWriter(324), r = new BitReader();
+  const sent = new ContactBaseline(), received = new ContactBaseline();
+  function packet(ack: boolean, tick: number) {
+    w.reset();
+    const count = writeContacts(w, src, 320 * 8, sent);
+    w.u32(0x51de);
+    if (ack) {
+      r.reset(w.bytes());
+      expect(readContacts(r, dst, tick, 128, 128, received)).toBe(true);
+      expect(r.u32()).toBe(0x51de);
+      expect(dst.count).toBe(count);
+      for (let i = 0; i < count; i++) {
+        const a = src.rows[i]!, b = dst.rows[i]!;
+        expect([b.handle, b.parkingBrake, b.radius, b.epoch, b.hitched, b.body.vx]).toEqual(
+          [a.handle, a.parkingBrake, a.radius, a.epoch, a.hitched, Math.fround(a.body.vx)]);
+      }
+      received.keep(dst, count);
+      sent.keep(src, count);
+    }
+    return count;
+  }
+  expect(packet(true, 100)).toBeLessThan(src.count);
+  src.rows[0]!.body.vx = 17;
+  packet(false, 101);
+  src.rows[0]!.body.vx = 7;
+  for (let i = 0; i < 10 && received.count < src.count; i++) packet(true, 102 + i);
+  expect(received.count).toBe(src.count);
+  w.reset(); writeContacts(w, src, 320 * 8, sent);
+  expect(w.pos).toBe(CONTACT_HEADER_BITS + src.count);
+  const first = src.rows[0]!;
+  src.rows[0] = src.rows[3]!; src.rows[3] = first;
+  first.radius = .79; first.parkingBrake = false;
+  src.rows[1]!.handle = makeHandle(41, 8); src.rows[1]!.epoch++; src.rows[2]!.hitched = true;
+  expect(packet(true, 120)).toBe(src.count);
+  src.epoch++;
+  expect(packet(true, 121)).toBeLessThan(src.count);
+});
+
+test('four cars steering under power fit the contact budget as their poses change', () => {
+  const src = snapshot(), dst = new ContactSnapshot(), sent = new ContactBaseline(), received = new ContactBaseline();
+  const world = flatWorld(), w = new BitWriter(320), r = new BitReader();
+  src.count = 4;
+  for (let tick = 0; tick < 12; tick++) {
+    for (let i = 0; i < src.count; i++) {
+      const p = src.rows[i]!;
+      for (let step = 0; step < 3; step++) stepVehicleBody(world, p.body, i % 2 ? 70 : -70, 127, 0, COMPACT_VEHICLE);
+      p.grounded = p.body.grounded;
+    }
+    w.reset();
+    const count = writeContacts(w, src, 320 * 8, sent);
+    expect(w.overflow).toBe(false);
+    r.reset(w.bytes());
+    expect(readContacts(r, dst, tick, 256, 256, received)).toBe(true);
+    if (tick >= 4) expect(count).toBe(4);
+    for (let i = 0; i < count; i++) {
+      for (const key of [...CONTACT_LINEAR, ...CONTACT_MECHANICAL]) expect(dst.rows[i]!.body[key]).toBe(Math.fround(src.rows[i]!.body[key]));
+    }
+    sent.keep(src, count); received.keep(dst, count);
+  }
 });

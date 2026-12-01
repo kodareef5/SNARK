@@ -115,18 +115,22 @@ function writeVehicle(w: BitWriter, b: Body): void {
     w.f32(b.vehicleRpm);
     w.f32(b.vehicleShiftTime);
     w.f32(b.vehiclePayloadMass);
-    const rotor = b.vehicleRotorRpm !== 0 || b.vehicleRotorPhase !== 0 || b.vehicleEngineCondition !== 1 || b.vehicleRotorCondition !== 1 || b.vehicleEngineOn || b.vehicleQx !== 0 || b.vehicleQy !== 0 || b.vehicleQz !== 0 || b.vehicleQw !== 1 || b.vehicleCollective !== 0;
-    w.bool(rotor);
-    if (rotor) {
-      w.f32(b.vehicleRotorRpm);
-      w.f32(b.vehicleRotorPhase);
+    const engine = b.vehicleEngineCondition !== 1 || b.vehicleEngineOn || b.vehicleQx !== 0 || b.vehicleQy !== 0 || b.vehicleQz !== 0 || b.vehicleQw !== 1;
+    w.bool(engine);
+    if (engine) {
       w.f32(b.vehicleEngineCondition);
-      w.f32(b.vehicleRotorCondition);
       w.bool(b.vehicleEngineOn);
       w.f32(b.vehicleQx);
       w.f32(b.vehicleQy);
       w.f32(b.vehicleQz);
       w.f32(b.vehicleQw);
+    }
+    const rotor = b.vehicleRotorRpm !== 0 || b.vehicleRotorPhase !== 0 || b.vehicleRotorCondition !== 1 || b.vehicleCollective !== 0;
+    w.bool(rotor);
+    if (rotor) {
+      w.f32(b.vehicleRotorRpm);
+      w.f32(b.vehicleRotorPhase);
+      w.f32(b.vehicleRotorCondition);
       w.f32(b.vehicleCollective);
     }
     const marine = b.vehicleHullCondition !== 1 || b.vehicleFlooding !== 0;
@@ -163,16 +167,17 @@ function readVehicle(r: BitReader, b: Body): void {
   b.vehicleRpm = b.vehicle ? r.f32() : 0;
   b.vehicleShiftTime = b.vehicle ? r.f32() : 0;
   b.vehiclePayloadMass = b.vehicle ? r.f32() : 0;
+  const engine = b.vehicle && r.bool();
+  b.vehicleEngineCondition = engine ? r.f32() : 1;
+  b.vehicleEngineOn = engine && r.bool();
+  b.vehicleQx = engine ? r.f32() : 0;
+  b.vehicleQy = engine ? r.f32() : 0;
+  b.vehicleQz = engine ? r.f32() : 0;
+  b.vehicleQw = engine ? r.f32() : 1;
   const rotor = b.vehicle && r.bool();
   b.vehicleRotorRpm = rotor ? r.f32() : 0;
   b.vehicleRotorPhase = rotor ? r.f32() : 0;
-  b.vehicleEngineCondition = rotor ? r.f32() : 1;
   b.vehicleRotorCondition = rotor ? r.f32() : 1;
-  b.vehicleEngineOn = rotor && r.bool();
-  b.vehicleQx = rotor ? r.f32() : 0;
-  b.vehicleQy = rotor ? r.f32() : 0;
-  b.vehicleQz = rotor ? r.f32() : 0;
-  b.vehicleQw = rotor ? r.f32() : 1;
   b.vehicleCollective = rotor ? r.f32() : 0;
   const marine = b.vehicle && r.bool();
   b.vehicleHullCondition = marine ? r.f32() : 1;
@@ -919,6 +924,7 @@ export const EVENT_ROCKET = eventKind();
 export const EVENT_STRIKE = eventKind();
 /** Item, contact position, normal speed in eighths of a metre per second and body flag. */
 export const EVENT_SPORT_CONTACT = eventKind();
+export const EVENT_CRASH = eventKind();
 
 /** A removal older than this many ticks is sent as taken, without its cause. */
 export const REMOVAL_NEWS_TICKS = 60;

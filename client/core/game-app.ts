@@ -58,7 +58,7 @@ import { Shots } from "./shots.ts";
 import type { SoulShow } from "./soul-show.ts";
 import { SupplyView } from "./supply.ts";
 import { Falling } from "./rubble.ts";
-import { isSkateboard } from "../../shared/sim/vehicle.ts";
+import { isWheelVehicle, isSkateboard } from "../../shared/sim/vehicle.ts";
 import { thrustersOf } from "../../shared/sim/vehicle-thrusters.ts";
 import { BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD } from "../../shared/sim/character.ts";
 import { CUE_HELD } from "../../shared/anim/pose.ts";
@@ -320,6 +320,10 @@ export class GameApp {
       get inMenu() { return !app.ui.wantsPointerLock; },
       get inspecting() { return app.ui.inspect; },
       get flying() { return app.controls.onFlyer; },
+      get drivingCar() {
+        const vehicle = app.reg.vehicle[app.session.own.kind];
+        return app.session.driving >= 0 && !!vehicle && isWheelVehicle(vehicle) && !isSkateboard(vehicle);
+      },
       get skating() { return app.controls.onBoard; },
       get jet() { return app.controls.onJet; },
       get airRadio() { return app.ui.screen<AirRadio>("air").available(app.session); },
@@ -1149,6 +1153,17 @@ export class GameApp {
   private absorb(f: AppFrame): void {
     const session = this.session, hud = this.hud, cam = this.cam, world = f.world, scene = f.scene, sceneMs = f.sceneMs;
     // A blow on a wreck is told by no row within a rung: its hit says what it landed on, for its sparks and its sound.
+    let waiting = 0;
+    for (const hit of session.crashes.pending) {
+      if (!session.feelsCrash(hit) && hit.tick > this.remote.tick) {
+        session.crashes.pending[waiting++] = hit;
+        continue;
+      }
+      this.sounds?.vehicles.crash(hit, this.sounds.hear);
+      scene.details.carCrash(hit);
+      if (this.ui.settings.viewKick && session.feelsCrash(hit)) this.sight.jolt(Math.min(.85, hit.speed / 45));
+    }
+    session.crashes.pending.length = waiting;
     this.breaks.blows(session.events, session.serverTick);
     // Sound takes its copy of the shots, hits and tames before the tracers and hit marks use them up.
     this.sounds?.absorb(session.events, session.fired, Math.max(0, session.tamed.length - this.tamedHeard));

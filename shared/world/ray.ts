@@ -7,6 +7,7 @@ import { PAD, type CollisionWorld } from "./collide.ts";
 import { hullFace, rayHull } from "./convex.ts";
 import { frame, frameOf } from "./frame.ts";
 import type { Heightfield } from "./heightfield.ts";
+import type { VehicleForms } from "./vehicle-forms.ts";
 import { Found } from "./structures.ts";
 
 export const HIT_NONE = 0;
@@ -223,7 +224,7 @@ function metAt(i: number, j: number, upper: boolean, t: number): number {
 
 /** The direction must be a unit vector, and `maxT` is in metres. Fills `rayHit` and returns the HIT_ kind. */
 /** solidOnly excludes nonblocking vegetation from support queries; normal targeting rays retain their existing hits. */
-export function castWorld(w: CollisionWorld, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, solidOnly = false, skipStructure = -1): number {
+export function castWorld(w: CollisionWorld, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, solidOnly = false, skipStructure = -1, forms?: VehicleForms): number {
   const hf = w.hf;
   let best = maxT;
   let kind = HIT_NONE;
@@ -256,13 +257,15 @@ export function castWorld(w: CollisionWorld, ox: number, oy: number, oz: number,
       const bz = oz + dz * to;
       const ay = oy + dy * from;
       const by = oy + dy * to;
-      const n = structs.query(ax < bx ? ax : bx, az < bz ? az : bz, ax > bx ? ax : bx, az > bz ? az : bz, found, (ay < by ? ay : by) - PAD, (ay > by ? ay : by) + PAD);
+      let n = structs.query(ax < bx ? ax : bx, az < bz ? az : bz, ax > bx ? ax : bx, az > bz ? az : bz, found, (ay < by ? ay : by) - PAD, (ay > by ? ay : by) + PAD);
+      const replacements = pass === 0 && forms?.size ? forms : undefined;
+      if (replacements) n = replacements.include(structs, found, n, Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
       for (let i = 0; i < n; i++) {
         const r = found.refs[i]!;
         if (pass === 0 && r === skipStructure) continue;
         const t = structs.chunks[Math.floor(r / 65536)]!;
         const slot = r & 0xffff;
-        const k = t.kind[slot]!;
+        const k = replacements?.kind(r, t.kind[slot]!) ?? t.kind[slot]!;
         if (solidOnly && structs.isSoft(k)) continue;
         frameOf(t.yaw[slot]!, t.twAt(slot));
         const s = frame.sin;

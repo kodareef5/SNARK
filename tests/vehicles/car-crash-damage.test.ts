@@ -1,13 +1,14 @@
 import { expect, test } from "bun:test";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
+import { BTN_JUMP } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { Harness } from "../fixtures/net.ts";
 import { flatMap } from "../fixtures/map.ts";
 
-function crash(speed: number, angle: number, damaged = false) {
+function crash(speed: number, angle: number, remaining = 800, multiplier = .5) {
   const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(4)) });
   try {
     const driver = h.join("crash-driver"), passenger = h.join("crash-passenger"); h.run(500);
@@ -18,7 +19,11 @@ function crash(speed: number, angle: number, damaged = false) {
     expect(h.host.urban.mount(a, car)).toBe(RESULT_OK); expect(h.host.urban.mount(b, car)).toBe(RESULT_OK); h.run(1300);
     const record = h.host.records.byPid.get(ents.pid[car]!)!, actorA = h.host.records.byPid.get(a.pid)!, actorB = h.host.records.byPid.get(b.pid)!;
     const hp = () => h.host.survival.value(record, V_HEALTH), occupants = () => [h.host.survival.value(actorA, V_HEALTH), h.host.survival.value(actorB, V_HEALTH)];
-    if (damaged) h.host.survival.hurt(record, hp() - 50, 0);
+    h.host.setSetting("VehicleCrashDamageMultiplier", String(multiplier));
+    h.host.survival.hurt(record, Math.max(0, hp() - remaining), 0);
+    const cargo = h.reg.index.get("core:ingot")!;
+    h.host.items.mint(record, cargo, 3);
+    const team = record.team;
     const before = hp(), protectedHealth = occupants(), hurts: number[] = [], hurt = h.host.survival.hurt.bind(h.host.survival);
     h.host.survival.hurt = (rec, points, by, cause, impact) => { const taken = hurt(rec, points, by, cause, impact); if (rec === record && taken > 0) hurts.push(taken); return taken; };
     const wall = h.reg.index.get("core:wall")!;
@@ -31,7 +36,26 @@ function crash(speed: number, angle: number, damaged = false) {
     expect(occupants()).toEqual(protectedHealth);
     const destroyed = record.dead || h.host.records.entOf.get(record.pid) !== car;
     expect(ents.seat[a.ent]).toBe(destroyed ? 0 : car + 1); expect(ents.seat[b.ent]).toBe(destroyed ? 0 : car + 1);
-    return { damage: before - hp(), charges: hurts.length, destroyed, speed: Math.hypot(ents.vx[car]!, ents.vz[car]!) };
+    expect(destroyed).toBe(false);
+    expect(record.team).toBe(team);
+    expect(record.inv!.total(cargo)).toBe(3);
+    const health = hp(), hull = ents.vehicleHullCondition[v], engine = ents.vehicleEngineCondition[v], on = ents.vehicleEngineOn[v];
+    if (hull === 0) {
+      h.pilots[0]!.buttons = BTN_JUMP;
+      for (let i = 0; i < 50 && !h.host.vehicles.stopped(car); i++) h.run(100);
+      expect(h.host.vehicles.stopped(car)).toBe(true);
+      h.host.urban.dismount(a);
+      h.run(1300);
+      ents.setPosition(a.ent, ents.x[car]! + 2, ents.y[car]!, ents.z[car]!);
+      h.world.history.discontinuity(a.ent);
+      for (const name of ["core:ingot", "core:polymer", "core:electronics"]) h.host.items.mint(actorA, h.reg.index.get(name)!, 100);
+      expect(h.host.vehicles.repair(a, ents.handleOf(car))).toBe(RESULT_OK);
+      expect(ents.vehicleHullCondition[v]).toBeGreaterThan(0);
+      expect(ents.vehicleEngineCondition[v]).toBeGreaterThan(0);
+      h.host.survival.hurt(record, 1e6, actorA.pid);
+      expect(h.host.records.entOf.get(record.pid)).not.toBe(car);
+    }
+    return { health, hull, engine, on, damage: before - health, charges: hurts.length, destroyed, speed: Math.hypot(ents.vx[car]!, ents.vz[car]!) };
   } finally { h.host.shutdown(); }
 }
 
@@ -43,9 +67,22 @@ test("car hull damage uses normal impact speed, charges a crash once and protect
   expect(scrape.speed).toBeGreaterThan(5);
 });
 
-test("destroying a damaged car in a crash releases both occupants without crash injury", () => {
-  const result = crash(20, 0, true);
-  expect(result.destroyed).toBe(true); expect(result.charges).toBe(1);
+test("a lethal crash keeps the crew, cargo and repairable car at its health floor", () => {
+  const result = crash(60, 0);
+  expect(Math.floor(result.health)).toBe(80);
+  expect([result.hull, result.engine, result.on]).toEqual([0, 0, 0]);
+});
+
+test("a crash below the floor disables the car without healing it", () => {
+  const result = crash(20, 0, 50);
+  expect(Math.floor(result.health)).toBe(50);
+  expect([result.hull, result.engine, result.on]).toEqual([0, 0, 0]);
+});
+
+test("the server can turn road crash damage off", () => {
+  const result = crash(60, 0, 800, 0);
+  expect(result.damage).toBe(0);
+  expect(result.engine).toBe(1);
 });
 
 for (const height of [1, 3, 8]) test(`a ${height}m car landing ${height < 4 ? "preserves normal-driving health" : "charges hard-landing damage"}`, () => {
@@ -58,7 +95,7 @@ for (const height of [1, 3, 8]) test(`a ${height}m car landing ${height < 4 ? "p
     h.run(3000);
     expect(a.y[e]!).toBeLessThan(.2);
     if (height < 4) expect(charges).toEqual([]);
-    else { expect(charges.length).toBe(1); expect(charges[0]!).toBeGreaterThan(10); }
+    else { expect(charges.length).toBe(1); expect(charges[0]!).toBeGreaterThan(5); }
   } finally { h.host.shutdown(); }
 });
 

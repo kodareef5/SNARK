@@ -396,8 +396,13 @@ test("legal high-speed diagonal car motion resolves a real native impact without
         qx: ents.vehicleQx[v]!, qy: ents.vehicleQy[v]!, qz: ents.vehicleQz[v]!, qw: ents.vehicleQw[v]! }; };
       const definition = h.reg.vehicle[ents.kind[a]!]!; if (!isWheelVehicle(definition)) throw new Error("expected car");
       expect(carMeetsVehicle(definition.spec, pose(a), h.reg.vehicle[ents.kind[b]!]!, pose(b))?.depth ?? 0).toBeLessThan(.005);
-      h.world.tick++; h.host.urban.beforeStep(); // Apply the actual queued crash charge, including a fatal crash at this extreme speed.
-      records.forEach((r, i) => { const value = h.host.survival.value(r, V_HEALTH); expect(Number.isFinite(value)).toBe(true); expect(value).toBeGreaterThanOrEqual(0); expect(value).toBeLessThan(hp[i]!); });
+      h.world.tick++; h.host.urban.beforeStep();
+      records.forEach((r, i) => {
+        expect(h.host.records.entOf.get(r.pid)).toBe(bodies[i]);
+        expect(h.host.survival.value(r, V_HEALTH)).toBeCloseTo(hp[i]! / 10, 2);
+        const row = ents.vrow[bodies[i]!]!;
+        expect([ents.vehicleHullCondition[row], ents.vehicleEngineCondition[row], ents.vehicleEngineOn[row]]).toEqual([0, 0, 0]);
+      });
     } finally { h.host.shutdown(); }
   }
 });

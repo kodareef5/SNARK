@@ -167,3 +167,12 @@ test('a ramp crest permits takeoff and landing, while a nose-up wall impact stil
   expect(falling.grounded).toBe(true); expect(Math.abs(falling.vy)).toBeLessThan(.01);
   expect(Math.abs(2 * (falling.qy! * falling.qz! - falling.qw! * falling.qx!))).toBeLessThan(.65);
 });
+
+test("a one-tick steering tap at highway speed gives a small heading change", () => {
+  const car = createVehicle(COMPACT, 0, 0, 0);
+  car.vz = 30;
+  run(car, 1, input(1, 1));
+  run(car, 29, input(1));
+  expect(car.yaw * 180 / Math.PI).toBeGreaterThan(.1);
+  expect(car.yaw * 180 / Math.PI).toBeLessThan(.4);
+});

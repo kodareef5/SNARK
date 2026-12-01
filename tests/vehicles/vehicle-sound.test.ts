@@ -29,6 +29,7 @@ test("every livery and wreck is heard by its vehicle's family before the shared 
 /** One vehicle in a sample, and what a frame of `VehicleSounds` asks for it: one-shots, and the loops it keeps on. */
 function hearing(id: string, hf = flatWorld().hf) {
   const w = flatWorld(), r = new RemoteSample(), v = new VehicleSounds(w.reg, (o) => (o === id ? 5 : -1));
+  r.vehicleHullCondition[0] = r.vehicleEngineCondition[0] = 1;
   r.count = 1; r.id[0] = 7; r.kind[0] = w.kind(id); r.x[0] = 30; r.y[0] = 4; r.z[0] = 30;
   const heard: string[] = [], looped: string[] = [], wanted: string[] = [];
   const frame = (ez = 40): void => {
@@ -133,4 +134,29 @@ test("the driver and a watcher hear one thump and the driver's hurt voice", () =
   frame();
   frame();
   expect(heard).toEqual(["ear thump", "ear voice/male/hurt", "10 thump", "10 voice/female/hurt"]);
+});
+
+test("tyre roll follows travel and a sliding axle adds a surface skid", () => {
+  const { r, looped, frame } = hearing("core:compact");
+  r.tyreSpeed[0] = 18;
+  frame();
+  expect(looped).toEqual(["5 5 tire/roll/dirt"]);
+  r.tyreSlip[0] = 4;
+  frame();
+  expect(looped).toEqual(["5 5 tire/roll/dirt", "6 5 tire/skid/dirt"]);
+  r.tyreSpeed[0] = 0;
+  frame();
+  expect(looped).toEqual([]);
+});
+
+test("a wreck with fuel and a driver stops its engine sound", () => {
+  const { r, heard, looped, frame } = hearing("core:compact");
+  r.vehicleFuel[0] = 1; r.vehicleRpm[0] = 1000;
+  r.count = 2; r.seat[1] = 8; r.seatSlot[1] = 1;
+  frame();
+  expect(looped.length).toBeGreaterThan(0);
+  r.vehicleHullCondition[0] = r.vehicleEngineCondition[0] = 0;
+  frame();
+  expect(looped).toEqual([]);
+  expect(heard).toEqual(["5 engine/stop"]);
 });

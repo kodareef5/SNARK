@@ -43,6 +43,7 @@
 // word it has not acknowledged (`Told`), and has more to say of one until it has: an update that changes nothing where a
 // body is back as the baseline has it, a remove where the baseline never had it.
 
+import type { ContactBaseline } from "./contact.ts";
 import { ANIM_ACTION_BITS, ANIM_ACTION_SHIFT, ANIM_LOOK_BITS, ANIM_LOOK_SHIFT, ANIM_MOTION_BITS, ANIM_MOTION_MASK, CUE_BITS, EMOTE_BITS, REACT_BITS } from "../anim/pose.ts";
 import { handleIndex, handleGen } from "../ids.ts";
 import { JACK_FREE, REACT_SEAT, packSeatMove, reactFrames, reactKind, reactStart, seatMoveOf, seatOffsetX, seatOffsetZ } from "../anim/reactions.ts";
@@ -239,6 +240,7 @@ export function viewIndex(view: { readonly count: number; readonly id: Uint32Arr
 
 /** The fields a delta compares. The server keeps these for each view it sent, and reads appearance from the store when it writes a create. */
 export class SentView {
+  contacts?: ContactBaseline;
   /** Server tick of this view. 0 marks an unused or invalid view. */
   tick = 0;
   ownStride = 0;

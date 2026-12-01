@@ -1,3 +1,4 @@
+import { steerLock } from "../../shared/sim/vehicle-tyre.ts";
 // What a car of each of Cast's kinds does on each ground surface, played in a lab host with only a driver's keys
 // (host.urban.drive), at the shipped grips and at grips a server's settings moved. The table it writes is what
 // server/cast/pace.ts is checked against.
@@ -114,7 +115,7 @@ export class Rig {
   /** Speed to the side of the heading, at the body's middle. */
   get side(): number { return this.b.vx * Math.cos(this.yaw) - this.b.vz * Math.sin(this.yaw); }
   /** The wheels' most turn at the present speed, as the chassis limits it. */
-  get steerLimit(): number { return this.spec.maxSteer / (1 + (Math.abs(this.along) / (this.spec.steerSpeed ?? 18)) ** 2); }
+  get steerLimit(): number { return steerLock(this.spec, this.along, this.surface.grip); }
 
   /** moveX that steers the wheels to `angle` radians (positive turns the heading's angle up). */
   steerKey(angle: number): number { return -clamp(angle / this.steerLimit, -1, 1) * 127; }
@@ -203,7 +204,7 @@ function ramp(kind: string, surface: Surface, r: number, grips: Grips, from: num
       const tried = hold(next, 75, 45);
       if (tried.ok) { target = next; last = tried; continue; }
       // Wheels at their most and wide is the steering's limit only where that limit is short of the circle's turn.
-      const need = Math.atan(wb / r), most = rig.spec.maxSteer / (1 + (next / (rig.spec.steerSpeed ?? 18)) ** 2);
+      const need = Math.atan(wb / r), most = steerLock(rig.spec, next, rig.surface.grip);
       why = tried.wide ? (tried.saturated && most < need * 1.05 ? "steer" : "grip") : "power";
       break;
     }
@@ -246,7 +247,7 @@ export function straight(kind: string, surface: Surface, grips: Grips = {}, seco
 export type BrakeMode = "brake" | "hand" | "both";
 export interface Stop {
   v0: number; d: number; t: number; a: number; mode: BrakeMode; grade: number;
-  /** Mean m/s² from v0 down to 8 m/s, where the chassis's brake changes to its static hold, and from there (or v0) to a stand. */
+  /** Mean m/s² above and below this car's service-brake hold speed. */
   above: number; below: number;
 }
 
@@ -273,15 +274,16 @@ export function stop(kind: string, surface: Surface, v0: number, mode: BrakeMode
       if (t === 30 * 30 - 1) return null;
     }
     const v = rig.along, x = rig.b.x, z = rig.b.z, y = rig.b.y;
-    let t = 0, cross = v <= 8 ? 0 : NaN, prev = v;
+    const hold = rig.spec.tyre?.brakeHold ?? 8;
+    let t = 0, cross = v <= hold ? 0 : NaN, prev = v;
     for (; t < 30 * 15 && rig.along > 0.05; t++) {
       rig.press(0, mode === "hand" ? 0 : -127, mode === "brake" ? 0 : BTN_JUMP);
-      if (Number.isNaN(cross) && rig.speed <= 8) cross = t + (prev - 8) / Math.max(1e-6, prev - rig.speed);
+      if (Number.isNaN(cross) && rig.speed <= hold) cross = t + (prev - hold) / Math.max(1e-6, prev - rig.speed);
       prev = rig.speed;
     }
     if (rig.along > 0.05) return { v0: r2(v), d: Infinity, t: Infinity, a: 0, mode, grade, above: 0, below: 0 };
     const d = Math.hypot(rig.b.x - x, rig.b.y - y, rig.b.z - z);
-    const above = v > 8.5 ? (v - 8) / (cross * TICK_DT) : NaN, below = Math.min(v, 8) / ((t - (v > 8 ? cross : 0)) * TICK_DT);
+    const above = v > hold + .5 ? (v - hold) / (cross * TICK_DT) : NaN, below = Math.min(v, hold) / ((t - (v > hold ? cross : 0)) * TICK_DT);
     return { v0: r2(v), d: r2(d), t: r2(t * TICK_DT), a: r2(v * v / (2 * d)), mode, grade, above: r2(above), below: r2(below) };
   } finally {
     rig.done();
@@ -527,8 +529,9 @@ export function misses(rows: readonly Row[]): Miss[] {
     if (r.straight.top > 5) put("launch", r, "0-5", r.straight.a05, launch(p, s));
     for (const x of r.stops) if (x.mode === "brake") {
       put("stop", r, `from ${x.v0}`, x.d, stopIn(p, s, x.v0));
-      if (x.v0 > 8.5) put("brakes", r, `from ${x.v0} to 8`, x.above, brakes(p, s, (x.v0 + 8) / 2));
-      put("brakes", r, `from ${Math.min(8, x.v0)} to 0`, x.below, brakes(p, s, Math.min(8, x.v0) / 2));
+      const hold = p.tyre?.brakeHold ?? 8;
+      if (x.v0 > hold + .5) put("brakes", r, `from ${x.v0} to ${hold}`, x.above, brakes(p, s, (x.v0 + hold) / 2));
+      put("brakes", r, `from ${Math.min(hold, x.v0)} to 0`, x.below, brakes(p, s, Math.min(hold, x.v0) / 2));
     }
     // Whether it climbs a grade at all, and stops on one going down: 1 where model and play agree, 0 where not.
     for (const c of r.climbs) verdict("climbs", r, `${c.grade * 100}%`, c.held > 0.5 || c.reach > 0.5 || c.out, top(p, s, c.grade) > 0.5);

@@ -20,17 +20,19 @@ export function carShapes(p: VehicleSpec): readonly Shape[] {
   const rise = Math.min(p.height - p.clearance, (p.halfLength - axle) * .3);
   const sideRise = Math.min(rise, (p.halfWidth - track) * .8), shoulder = axle + sideRise / .3;
   const bumperTop = Math.max(p.clearance + rise + .05, p.height * .35 - .05);
-  const roofEnd = Math.max(axle, p.halfLength - .35), endSlope = (p.halfLength - roofEnd) / (p.height - bumperTop);
+  const shoulderY = bumperTop + (p.height - bumperTop) * .32, shoulderZ = p.halfLength - .06;
+  const roofEnd = Math.max(axle, shoulderZ - (p.height - shoulderY));
+  const endSlope = (shoulderZ - roofEnd) / (p.height - shoulderY), noseSlope = (p.halfLength - shoulderZ) / (shoulderY - bumperTop);
   const vertices: number[][] = [];
   for (const x of [-1, 1]) for (const z of [-1, 1]) {
     vertices.push([x * track, p.clearance, z * axle], [x * p.halfWidth, p.clearance + sideRise, z * shoulder],
-      [x * p.halfWidth, p.clearance + rise, z * p.halfLength], [x * p.halfWidth, bumperTop, z * p.halfLength], [x * p.halfWidth, p.height, z * roofEnd]);
+      [x * p.halfWidth, p.clearance + rise, z * p.halfLength], [x * p.halfWidth, bumperTop, z * p.halfLength], [x * p.halfWidth, shoulderY, z * shoulderZ], [x * p.halfWidth, p.height, z * roofEnd]);
   }
   for (let i = 0; i < vertices.length; i++) solid.at.set(vertices[i]!, i * 3);
   // The upper ends slope back toward the cabin, so a bumper is not a broad flat support face on which a car
   // can balance vertically. This is collision geometry, not an upright-rest force.
-  const faces = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, endSlope, 1], [0, endSlope, -1], [.8, -1, 0], [-.8, -1, 0], [0, -1, .3], [0, -1, -.3]];
-  const edges = [[1, 0, 0], [0, 1, 0], [0, 1, endSlope], [0, 1, -endSlope], [0, 0, 1], [1, .8, 0], [1, -.8, 0], [0, .3, 1], [0, -.3, 1],
+  const faces = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, endSlope, 1], [0, endSlope, -1], [0, noseSlope, 1], [0, noseSlope, -1], [.8, -1, 0], [-.8, -1, 0], [0, -1, .3], [0, -1, -.3]];
+  const edges = [[1, 0, 0], [0, 1, 0], [0, 1, endSlope], [0, 1, -endSlope], [0, 1, noseSlope], [0, 1, -noseSlope], [0, 0, 1], [1, .8, 0], [1, -.8, 0], [0, .3, 1], [0, -.3, 1],
     [1, .8, .8 / .3], [1, .8, -.8 / .3], [1, -.8, .8 / .3], [1, -.8, -.8 / .3]];
   solid.corners = vertices.length; solid.faces = faces.length; solid.edges = edges.length;
   for (const [vectors, out] of [[faces, solid.face], [edges, solid.edge]] as const) for (let i = 0; i < vectors.length; i++) {
