@@ -50,7 +50,7 @@ export async function fromAssets(): Promise<{ credits: Map<string, string>; colo
   for (const a of assets) {
     const found = [...new Set(raws(a.spec).map(creditOf))];
     const credit = found.length ? found.join("; ") : MADE;
-    if (a.spec.kind === "human-clips") credits.set("human", credit);
+    if (a.spec.kind === "human-clips" && a.name === "human-clips") credits.set("human", credit);
     const samples = a.spec.kind === "creature" ? a.spec.regions.map((r) => r.sample) : null;
     const pieces = a.spec.kind === "pieces" ? a.spec : null;
     const pieceCredits = pieces ? new Map(pieces.pieces.flatMap((piece) => piece.modelCredit ? [[piece.id, piece.modelCredit] as const] : [])) : null;

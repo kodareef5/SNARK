@@ -1,3 +1,18 @@
+assets/raw/cmu-134/134_01.bvh
+assets/raw/cmu-134/134_02.bvh
+assets/raw/cmu-134/134_03.bvh
+assets/raw/cmu-134/134_04.bvh
+assets/raw/cmu-134/134_05.bvh
+assets/raw/cmu-134/134_06.bvh
+assets/raw/cmu-134/134_07.bvh
+assets/raw/cmu-134/134_08.bvh
+assets/raw/cmu-134/134_09.bvh
+assets/raw/cmu-134/134_10.bvh
+assets/raw/cmu-134/134_11.bvh
+assets/raw/cmu-134/134_12.bvh
+assets/raw/cmu-134/134_13.bvh
+assets/raw/cmu-134/134_14.bvh
+assets/raw/cmu-134/134_15.bvh
 assets/raw/flexunit/ufo-spaceship/UFO_Low_Poly.fbx
 assets/raw/flexunit/ufo-spaceship/UFO_Source.blend
 assets/raw/fonts/barlow/BarlowSemiCondensed-Medium.ttf
@@ -3349,6 +3364,7 @@ assets/source/core/humans/human-bodies/skin/strands-mask2.png
 assets/source/core/humans/human-bodies/skin/strands-normal.png
 assets/source/core/humans/human-bodies/skin/strands-orm.png
 assets/source/core/humans/human-clips/human-clips.snpk
+assets/source/core/humans/human-skate/human-skate.snpk
 assets/source/core/humans/survivor/sound/takes/heartbeat/moss-pt-2740-01500.wav
 assets/source/core/humans/survivor/sound/takes/hungry/moss-pt-2750-05190.wav
 assets/source/core/humans/survivor/sound/takes/voice/female/cough/moss-pt-2730-02860.wav

@@ -2,6 +2,9 @@
 import { expect, test } from "bun:test";
 import { allClips } from "../../shared/pack/clips.ts";
 import { authoredClips } from "../../shared/anim/authored.ts";
+import { Pose } from "../../shared/anim/clip.ts";
+import { HUMAN_BONES } from "../../shared/anim/human.ts";
+import { HumanAnim } from "../../shared/anim/pose.ts";
 import { EMOTE_GROUP } from "../../shared/anim/emotes.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
 import { Assets } from "../../client/core/assets/assets.ts";
@@ -237,6 +240,22 @@ test("the survivors' emotes come after the first frame: none in the boot file, o
   // The server's clips, and their hash, are as before.
   const all = allClips(manifest, boot, (f) => files[f]!.bytes, () => new Uint8Array(0));
   expect([all.clips.length, all.hash]).toEqual([pack.clips.clips.length, pack.clips.hash]);
+});
+
+test("a skateboard streams its small pose bank on demand", () => {
+  const pose = new Pose(HUMAN_BONES);
+  const clips = ["coast", "carve_left", "carve_right"].map(id => ({
+    id: "human/skate/" + id, frames: 1, bones: HUMAN_BONES, loop: false, rot: pose.rot, root: pose.root,
+  }));
+  const whole = buildPack([], defaultPalette(), clips);
+  const { files, manifest } = splitPack(whole, "skate");
+  const boot = parsePack(files[0]!.bytes);
+  expect(boot.header.clips).toHaveLength(0);
+  expect(manifest.clips?.find(g => g.rig === "human/skate")?.clips.map(c => c.id).sort()).toEqual(clips.map(c => c.id).sort());
+  const anim = new HumanAnim(boot.clips);
+  expect(anim.skateCoast).toBeNull();
+  anim.addSkate(allClips(manifest, boot, f => files[f]!.bytes, () => new Uint8Array(0)));
+  expect([anim.skateCoast, anim.skateCarveLeft, anim.skateCarveRight].map(c => c?.id)).toEqual(clips.map(c => c.id));
 });
 
 test("the stress meshes: rocks of four times fewer triangles a level, each level its own colour, and a plate past 16 bits", () => {

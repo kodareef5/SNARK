@@ -163,13 +163,14 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
   for (const r of pack.header.rigs) if (r.names) skeletons.set(r.id, []);
   // The survivors' emotes (shared/anim/emotes.ts) come after the first frame too: a body plays one once they have come.
   skeletons.set(EMOTE_GROUP, []);
+  skeletons.set("human/skate", []);
   for (const c of pack.header.clips) skeletons.get(rigOf(c))?.push(c);
   const parts: Uint8Array[] = [];
   const streamed: ManifestClips[] = [];
   let end = PARTS_HEADER_BYTES;
   for (const [rig, list] of skeletons) {
     const bytes = list.reduce((sum, c) => sum + c.frames * (clipRotBytes(c.bones) + CLIP_ROOT_BYTES), 0);
-    if (bytes <= HELD_LEVEL_BYTES) continue;
+    if (!bytes || (bytes <= HELD_LEVEL_BYTES && rig !== "human/skate")) continue;
     const part = new Uint8Array(bytes);
     let at = 0;
     for (const c of list) {

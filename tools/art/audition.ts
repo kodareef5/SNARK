@@ -1,4 +1,4 @@
-// bun tools/art/audition.ts <quaternius-1|quaternius-2|mesh2motion> [--clip NAME]
+// bun tools/art/audition.ts <quaternius-1|quaternius-2|mesh2motion|cmu-134> [--clip NAME]
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { artModule } from "./source.ts";
@@ -11,6 +11,8 @@ import type { Clip } from "../../shared/anim/clip.ts";
 import { parsePack, type Pack } from "../../shared/pack/pack.ts";
 import { convertHumanClips, type ClipSpec } from "../pack/anim.ts";
 import { clipReach, plantedDrift } from "../pack/contacts.ts";
+import { CMU_JOINTS, readSkateBvh } from "../pack/bvh.ts";
+import { fitSkateTake, SKATE_TAKES } from "../pack/skate-fit.ts";
 import { readGltf } from "../pack/gltf.ts";
 import { unpackMeshes, type SourceLod } from "../pack/write.ts";
 import { ModelView } from "../snap.ts";
@@ -21,12 +23,14 @@ import { floor, skin } from "./measure.ts";
 import type { HumanClipsAsset } from "./spec.ts";
 
 const source = (await artModule("core/humans/human-clips/asset.ts")).default as HumanClipsAsset;
+const skateSource = (await artModule("core/humans/human-skate/asset.ts")).default as HumanClipsAsset;
 const root = new URL("../../", import.meta.url).pathname;
 const raw = join(root, "assets/raw");
 const sources = {
   "quaternius-1": "quaternius/animation-library/UAL1_Standard.glb",
   "quaternius-2": "quaternius/animation-library-2/UAL2_Standard.glb",
   mesh2motion: "mesh2motion/human",
+  "cmu-134": "cmu-134",
 };
 const width = 154, height = 165, count = 5;
 const escape = (s: string): string => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
@@ -108,31 +112,34 @@ function framing(body: Body, takes: readonly Clip[]): { centre: [number, number,
 
 export function audition(sourceName: keyof typeof sources, only?: string): string {
   const dir = sources[sourceName];
-  if (!dir) throw new Error("Choose quaternius-1, quaternius-2 or mesh2motion");
-  const files = sourceName === "mesh2motion" ? readdirSync(join(raw, dir)).filter(f => f.endsWith(".glb")).sort().map(f => join(dir, f)) : [dir];
+  if (!dir) throw new Error("Choose " + Object.keys(sources).join(", "));
+  const skate = sourceName === "cmu-134";
+  const suffix = skate ? ".bvh" : sourceName === "mesh2motion" ? ".glb" : null;
+  const files = suffix ? readdirSync(join(raw, dir)).filter(f => f.endsWith(suffix)).sort().map(f => join(dir, f)) : [dir];
   const pack = parsePack(readFileSync(join(root, "assets/source/core/humans/human-bodies/human-bodies.snpk")));
   const bodies = bodiesOf(pack), view = new ModelView(pack, width, height, [.19, .22, .25]);
-  const libraries = source.libraries;
+  const libraries = skate ? skateSource.libraries : source.libraries;
   const sections: string[] = [];
   for (const path of files) {
-    const g = readGltf(join(raw, path));
+    const g = skate ? readSkateBvh(join(raw, path)) : readGltf(join(raw, path));
     const selected = libraries.filter(row => row.raw === path).flatMap(row => row.clips);
-    const joints = sourceName === "mesh2motion" ? { Head: "head" } : undefined;
+    const joints = skate ? CMU_JOINTS : sourceName === "mesh2motion" ? { Head: "head" } : undefined;
     for (const action of g.json.animations ?? []) {
       const name = action.name!;
       const rows = selected.filter(row => row.source === name);
       const gait = /(?:walk|sprint|run|jog|crawl|swim|strafe)/i.test(name);
-      const options: readonly ClipSpec[] = rows.length ? rows : [{ id: name, source: name, gait, fit: gait ? undefined : { lying: /sleep|lay|lying/i.test(name) } }];
+      const full = { id: SKATE_TAKES[Number(name.slice(-2)) - 1] ?? name, source: name };
+      const options: readonly ClipSpec[] = skate ? [full, ...rows] : rows.length ? rows : [{ id: name, source: name, gait, fit: gait ? undefined : { lying: /sleep|lay|lying/i.test(name) } }];
       for (const spec of options) {
         if (only && !spec.id.toLowerCase().includes(only.toLowerCase()) && !name.toLowerCase().includes(only.toLowerCase())) continue;
         const rawClip = convertHumanClips(g, [{ ...spec, fit: undefined }], joints, false).clips[0]!;
         const fit = spec.gait || gait ? undefined : spec.fit ?? { lying: /sleep|lay|lying/i.test(name) };
-        const fitted = fit ? convertHumanClips(g, [{ ...spec, fit }], joints, false).clips[0]! : rawClip;
-        const level = rows.length ? 0 : 2;
+        const fitted = skate ? fitSkateTake({ ...rawClip, root: rawClip.root.slice(), rot: rawClip.rot.slice() }) : fit ? convertHumanClips(g, [{ ...spec, fit }], joints, false).clips[0]! : rawClip;
+        const level = skate && spec === full ? 2 : rows.length ? 0 : 2;
         const reach = clipReach(fitted);
         const frames = Array.from({ length: count }, (_, i) => Math.round((fitted.frames - 1) * i / (count - 1)));
         if (spec.strike !== undefined) frames[1] = 5;
-        const labels = [escape(name), ...(rows.length ? [escape(spec.id)] : [])].join(" · ");
+        const labels = [escape(name), ...(rows.length || skate ? [escape(spec.id)] : [])].join(" · ");
         const bodyRows: string[] = [];
         for (const body of bodies) {
           const { centre, radius } = framing(body, [rawClip, fitted]);
@@ -142,7 +149,7 @@ export function audition(sourceName: keyof typeof sources, only?: string): strin
             const low = lowest(body, take, level);
             const drift = plantedDrift(take, rawClip, body.rig.rest);
             const passes = low >= -.022 && (spec.gait || drift < .025) && reach <= BODY_REACH;
-            const version = rows.length && !spec.fit && label === "Fitted" ? "Trial fit" : label;
+            const version = !skate && rows.length && !spec.fit && label === "Fitted" ? "Trial fit" : label;
             const text = `${body.rig.id === "human_m" ? "Male" : "Female"} · ${version} · lowest skin ${(low * 100).toFixed(1)} cm · planted drift ${(drift * 100).toFixed(1)} cm`;
             bodyRows.push(`<figure><figcaption class="${passes ? "pass" : "fail"}">${text}</figcaption><img loading="lazy" width="${width * count}" height="${height}" alt="${escape(name)} at five points in time" src="data:image/png;base64,${strip(view, body, take, frames, centre, radius, seat)}"></figure>`);
           }

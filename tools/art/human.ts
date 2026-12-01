@@ -7,6 +7,8 @@ import { B_TOE_L, B_TOE_R, HUMAN, HUMAN_BONES, SLOT_COUNT, SLOT_FEET, SLOT_HANDS
 import { SKIN_ZONE_SLOT } from "../../shared/anim/skin-zones.ts";
 import { MATERIAL_EXHAUST, MATERIAL_INDICATOR, MATERIAL_LENS, parsePack, type PackRig } from "../../shared/pack/pack.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
+import { CMU_JOINTS, readSkateBvh } from "../pack/bvh.ts";
+import { fitSkateTake } from "../pack/skate-fit.ts";
 import { convertHumanClips } from "../pack/anim.ts";
 import { readGltf, type Gltf } from "../pack/gltf.ts";
 import { cookBody, restBody, RIGID_BONES, type Cooked, type CookOptions } from "../pack/body.ts";
@@ -50,7 +52,11 @@ export function convertClipLibraries(spec: HumanClipsAsset): { clips: Clip[]; wa
   const clips: Clip[] = [];
   const warnings: string[] = [];
   for (const library of spec.libraries) {
-    const report = convertHumanClips(readGltf(join(RAW, library.raw)), library.clips, library.joints);
+    const path = join(RAW, library.raw);
+    const skate = path.endsWith(".bvh");
+    const g = skate ? readSkateBvh(path) : readGltf(path);
+    const report = convertHumanClips(g, library.clips, skate ? CMU_JOINTS : library.joints, !skate);
+    if (skate) for (const c of report.clips) fitSkateTake(c);
     warnings.push(...report.warnings.map((w) => `${library.raw}: ${w}`));
     clips.push(...report.clips);
   }
