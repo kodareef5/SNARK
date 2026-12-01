@@ -88,7 +88,7 @@ def package(renders, rides, models, archive, out):
         still(renders / f'{name}.png', name)
     for name in model['rides']:
         ride = rides / name
-        for view in ('profile', 'controls', 'rider-view'):
+        for view in ['profile', 'controls', 'rider-view', *[f'orbit-{i:02d}' for i in range(24)]]:
             still(ride / f'{view}.png', f'{name}-{view}')
         mounted = media / f'{name}-ride.mp4'
         run('ffmpeg', '-v', 'error', '-y', '-i', str(ride / 'ride.webm'), '-an', '-vf',

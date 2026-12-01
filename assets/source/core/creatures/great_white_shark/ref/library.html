@@ -44,10 +44,11 @@ function mark(parent,selectedLabel){for(const b of parent.children)b.setAttribut
 function rows(items){const box=$('stats');box.replaceChildren();for(const [k,v] of items){const d=document.createElement('div'),t=document.createElement('dt'),n=document.createElement('dd');t.textContent=k;n.textContent=v;d.append(t,n);box.append(d)}}
 function show(name,note,file,tag){$('caption').textContent=name;$('explain').textContent=note;$('tag').textContent=tag;picture.alt=name;if(file)picture.src='media/'+file+'.webp'}
 const pretty=n=>n.toLocaleString('en-US');
-function drawOrbit(){const n=String(index).padStart(2,'0');picture.src='media/'+selected+'-'+n+'.webp';orbit.value=index;$('angle').textContent=Math.round((70+index*360/32)%360)+'°'}
+function drawOrbit(){const count=+orbit.max+1;index%=count;const n=String(index).padStart(2,'0');picture.src='media/'+selected+'-'+n+'.webp';orbit.value=index;$('angle').textContent=Math.round(((selected.endsWith('-orbit')?16:70)+index*360/count)%360)+'°'}
 function choose(id){
  selected=id;const entry=list[id];mark($('choices'),entry[0]);
- const motion=section==='Motion',rideFilm=section==='Ride'&&id.endsWith('-ride'),rotate=section==='Model'&&['tek','body','saddle'].includes(id);
+ const motion=section==='Motion',rideFilm=section==='Ride'&&id.endsWith('-ride'),rotate=section==='Model'&&['tek','body','saddle'].includes(id)||section==='Ride'&&id.endsWith('-orbit');
+ orbit.max=section==='Ride'?23:31;
  film.hidden=!(motion||rideFilm);picture.hidden=motion||rideFilm;film.controls=rideFilm;$('transport').hidden=!motion;$('orbitbar').hidden=!rotate;
  if(motion){const c=data.clips.find(c=>c.name===id);film.loop=c.loop;film.src='media/'+id+'.mp4';film.playbackRate=Number($('speed').value);film.play().catch(()=>{});seek.max=c.frames-1;show(entry[0],entry[1],null,c.loop?'Looping take':'One-shot take');rows([['Duration',(c.frames/30).toFixed(2)+' s'],['Sampling','30 fps'],['Frames',c.frames],['Take',id]])}
  else{film.pause();if(rideFilm){film.loop=true;film.playbackRate=1;film.src='media/'+id+'.mp4';film.play().catch(()=>{})}show(entry[0],entry[1],rotate||rideFilm?null:id,section==='Ride'?'In-game WebGL capture':'Native game mesh');if(rotate)drawOrbit();
@@ -61,7 +62,7 @@ function open(sec){section=sec;mark(tabBar,sec);$('title').textContent=sec==='Mo
  if(sec==='Ride'){
    list={};
    for(const [id,label] of [['tek','Tek'],['marine','Marine']]){
-     const views={ride:['ride',id==='tek'?'The rider dives, banks, fires the saddle and bites before resurfacing. Primary attack bites. Secondary attack fires one Element shard from the shark’s inventory. The Tek saddle engram unlocks at level 95.':'A survivor rides the refitted marine saddle through the same dive.'],profile:['side profile','The hips sit ahead of the dorsal fin. The chest lies low, with the knees folded and the boots braced behind.'],controls:['hand grips','The camera looks across both handlebars and the pilot cradle.'],'rider-view':['rider camera','The view from the survivor driving the shark.']};
+     const views={ride:['ride',id==='tek'?'The rider dives, banks, fires the saddle and bites before resurfacing. Primary attack bites. Secondary attack fires one Element shard from the shark’s inventory. The Tek saddle engram unlocks at level 95.':'A survivor rides the refitted marine saddle through the same dive.'],orbit:['ridden orbit','Drag across the image to circle the mounted survivor in the game.'],profile:['side profile','The hips sit ahead of the dorsal fin. The chest lies low, with the knees folded and the boots braced behind.'],controls:['hand grips','The camera looks across both handlebars and the pilot cradle.'],'rider-view':['rider camera','The view from the survivor driving the shark.']};
      Object.entries(views).forEach(([key,entry])=>{list[id+'-'+key]=[label+' '+entry[0],entry[1]]});
    }
  }
@@ -72,7 +73,7 @@ function sync(){const i=Math.max(0,Math.min(+seek.max,Math.floor(film.currentTim
 function frame(i){film.pause();film.currentTime=(Math.max(0,Math.min(+seek.max,i))+.02)/30;sync()}
 $('play').onclick=()=>{if(film.paused||film.ended)film.play().catch(()=>{});else film.pause()};$('prev').onclick=()=>frame(+seek.value-1);$('next').onclick=()=>frame(+seek.value+1);seek.oninput=()=>frame(+seek.value);$('speed').onchange=e=>film.playbackRate=+e.target.value;
 ['timeupdate','play','pause','ended','loadedmetadata','seeked'].forEach(e=>film.addEventListener(e,sync));
-function turn(i){index=(i+32)%32;drawOrbit()}$('rotL').onclick=()=>turn(index-1);$('rotR').onclick=()=>turn(index+1);orbit.oninput=()=>turn(+orbit.value);
+function turn(i){const count=+orbit.max+1;index=(i%count+count)%count;drawOrbit()}$('rotL').onclick=()=>turn(index-1);$('rotR').onclick=()=>turn(index+1);orbit.oninput=()=>turn(+orbit.value);
 let drag=null;picture.onpointerdown=e=>{if($('orbitbar').hidden)return;drag=[e.clientX,index];picture.setPointerCapture(e.pointerId)};picture.onpointermove=e=>{if(drag)turn(drag[1]+Math.round((e.clientX-drag[0])/12))};picture.onpointerup=picture.onpointercancel=()=>drag=null;
 $('native').href=data.archive;$('joint').textContent=data.joints;$('levels').textContent=data.body.length;
 Object.keys(descriptions).forEach(s=>button(tabBar,s,()=>open(s)));open('Ride');

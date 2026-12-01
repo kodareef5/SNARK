@@ -155,6 +155,7 @@ try {
         reader.onerror=()=>reject(reader.error);reader.readAsDataURL(new Blob(chunks,{type:recorder.mimeType}));
         stream.getTracks().forEach(t=>t.stop())};
     });
+    window.pauseSharkFilm=()=>recorder.pause();window.resumeSharkFilm=()=>recorder.resume();
     window.endSharkFilm=()=>recorder.stop();recorder.start(400);return recorder.state;
   })()`);
   await Bun.sleep(700);
@@ -177,6 +178,18 @@ try {
   await tab.shot(join(out, "rider-view.png"));
   ahead = 3.0; side = -2.40; lift = 2.64; focus = 1.15; focusY = 1.58;
   await frame("controls");
+  await observer.tab.value('window.pauseSharkFilm()');
+  focus = 1.04; focusY = 1.65; lift = 2.68;
+  for (let i = 0; i < 24; i++) {
+    const angle = (i * 15 + 16) * Math.PI / 180;
+    ahead = focus + 3.5 * Math.sin(angle); side = 3.5 * Math.cos(angle);
+    cameraLook();
+    const expected = [ents.x[camera], ents.z[camera]];
+    await waitFor(() => observer.tab.value('(()=>{const o=window.snarkTrip.app.session.own;return Math.hypot(o.x-('
+      + expected[0] + '),o.z-(' + expected[1] + '))<.45})()'), "The observer could not orbit the mount");
+    await frame("orbit-" + String(i).padStart(2,"0"));
+  }
+  await observer.tab.value('window.resumeSharkFilm()');
   ahead = 2.05; side = 5.35; lift = 2.20; focus = 0; focusY = 1.39;
   if (tek) {
     const bag = host.items.inv(rec);
