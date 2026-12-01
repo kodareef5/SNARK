@@ -283,6 +283,8 @@ export class Scene {
   supersampled = false;
   /** The share of the canvas a side a frame with a light target draws its scene at before the governor's steps (post.ts sceneShare). The app sets it. */
   share = 1;
+  /** The share of that share the governor leaves (governor.ts `share`): the scene smaller in the same light target. */
+  governed = 1;
   /** Whether this frame is drawn with the page's other effects off (FramePacket.alternate). */
   alternate = false;
   /** The time of this frame, in milliseconds, for what the asset library waits on and how far the clouds have blown. */
@@ -999,7 +1001,7 @@ export class Scene {
     this.budget.begin(this.assets.tier);
     p.tier = this.assets.tier;
     p.lit = p.tier.lit;
-    p.room = p.tier.post ? this.share : 1; p.share = p.tier.post ? this.share * (p.tier.post.scale ?? 1) : 1;
+    p.room = p.tier.post ? this.share : 1; p.share = p.tier.post ? this.share * this.governed * (p.tier.post.scale ?? 1) : 1;
     // A drone's feed is drawn from fewer pixels, which its finish takes up by the nearest (feed.ts).
     if (this.optic.feed && p.tier.post) p.share = feedShare(p.share, this.canvasHeight);
     p.viewProj.set(cam.split > 0 ? cam.ranges[PASS_NEAR] : cam.viewProj);

@@ -11,7 +11,8 @@ import type { OpticFacet } from "../../shared/content/defs.ts";
 import { GamepadInput, type PadSample, type PadTarget } from "./gamepad.ts";
 import type { AssetPort } from "./assets/port.ts";
 import { canvasRatio, forTouch, ownRatio, tierOf, type Tier } from "./assets/tiers.ts";
-import { Governor, PHONE_MS, ladder, workMs } from "./governor.ts";
+import { Governor, PHONE_MS, TARGET_MS, ladder, workMs } from "./governor.ts";
+import { Pacer } from "./pacer.ts";
 import type { FrameRing } from "./assets/frames.ts";
 import type { Effect } from "./passes.ts";
 import { RESOLUTIONS, sceneShare } from "./render/post.ts";
@@ -219,6 +220,8 @@ export class GameApp {
   private tools: ToolHooks | null = null;
   /** Keeps the frame steady under the tier chosen (governor.ts). The shell tells it what each frame took. */
   readonly governor = new Governor();
+  /** Which animation frames are drawn, so frames come at an even interval (pacer.ts). The shell asks it. */
+  readonly pacer = new Pacer();
   /** What each frame took and what came in it (assets/frames.ts), once the shell has fetched it. */
   frames: FrameRing | null = null;
   /** The page's map as its parts come (mapload.ts), for the debug bar's count of what it holds. */
@@ -782,6 +785,9 @@ export class GameApp {
     const crowns = budget && budget.squeeze < SQUEEZE_MOST ? budget.last.crowns : 0;
     const work = workMs(packet.triangles, packet.drawCount, packet.castTriangles, packet.castDraws, packet.tier.shadows.size);
     const city = (this.scene?.city?.drawn.reduce((n, t) => n + t, 0) ?? 0) + (this.scene?.blocks?.stats.triangles ?? 0);
+    this.pacer.hz = this.ui.settings.frameRate;
+    this.governor.target = Math.max(TARGET_MS, this.pacer.hz > 0 ? this.pacer.interval : 0);
+    this.governor.shares = true;
     this.governor.frame(this.nowMs, this.interval, ours, packet.assetUploads.length + packet.texUploads.length > 0, work, crowns * PHONE_MS.triangle, city * PHONE_MS.triangle, (this.scene?.screens.mask ?? 0) | (this.scene?.prints.mask ?? 0));
     this.session.prediction.page(ours, packet, this.scene?.assets.residency, this.governor, this.dpr, width, height);
   }
@@ -1211,6 +1217,7 @@ export class GameApp {
     const own = width * height * ownRatio(chosen, this.dpr) ** 2;
     scene.share = sceneShare(chosen, (tools ? tools.shareAsked : 0) || (RESOLUTIONS[this.ui.settings.resolution]?.share ?? 0), own);
     this.ui.settings.autoShare = sceneShare(chosen, 0, own);
+    scene.governed = tools ? 1 : this.governor.share;
     session.view(scene.assets.tier.view, this.ui.settings.snapshotBytes);
     // The map's own city is drawn to the end of the view, as blocks past the far city, so that is how far its pieces gone are asked for.
     session.askFar(scene.assets.tier.reach.bases, scene.assets.tier.reach.city > 0 ? scene.assets.tier.viewDistance : 0);

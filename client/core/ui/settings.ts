@@ -28,7 +28,7 @@ export const MOST_SETTING_TABS = 16;
 export interface SettingsTab { readonly name: string; readonly rows: readonly number[]; readonly part?: ScreenPart }
 /** The page's tabs in order. A tab from another file is its part and one line here. */
 export const SETTING_GROUPS: readonly SettingsTab[] = [
-  { name: "Display", rows: [11, 21, 18, 19, 12, 2, 0, 24] },
+  { name: "Display", rows: [11, 21, 18, 19, 12, 30, 2, 0, 24] },
   { name: "Audio", rows: [17, 5, 6, 7, 8, 9, 3, 4] },
   { name: INPUT_SETTINGS.label, rows: INPUT_ROWS, part: INPUT_SETTINGS },
   { name: "Interface", rows: [14, 15, 16, 23, 13, 20, 26] },

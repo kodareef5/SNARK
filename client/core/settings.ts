@@ -19,6 +19,8 @@ export class Settings {
    * (client/core/governor.ts). It never changes the tier. Off draws the tier exactly.
    */
   steady = true;
+  /** "Frame rate": 60 holds frames at an even 60 a second on a faster screen (client/core/pacer.ts); 0 draws at the screen's own rate. */
+  frameRate = 60;
   /**
    * "Render resolution": the pixels the scene is drawn at where the frame has a light target, the finish taking them up
    * to the canvas (render/post.ts RESOLUTIONS): the game's choice, the canvas's own, or a share of them a side. And the
@@ -126,7 +128,7 @@ export class Settings {
 }
 
 const SAVED_FLAGS = ["minimap", "compass", "thirdPerson", "diagnostics", "debug", "vitalLabels", "playControls", "damageNumbers", "toggleTalk", "steady", "muted", "keepAll", "keepPaused", "viewShake", "viewKick", "videoScreens", "rawMouse", "sportArc", "sportAssist"] as const;
-const SAVED_NUMBERS = [["sensitivity", .2, 3], ["zoomSensitivity", .5, 1.5], ["fov", 50, 100], ["voiceVolume", 0, 2], ["masterVolume", 0, 2], ["soundVolume", 0, 2], ["ambienceVolume", 0, 2], ["musicVolume", 0, 2], ["interfaceVolume", 0, 2], ["minimapZoom", -1, 3], ["padGlyphs", 0, 1], ["finishGloss", 0.5, 2], ["roadFinish", 0, 2], ["resolution", 0, RESOLUTIONS.length - 1]] as const;
+const SAVED_NUMBERS = [["sensitivity", .2, 3], ["zoomSensitivity", .5, 1.5], ["fov", 50, 100], ["voiceVolume", 0, 2], ["masterVolume", 0, 2], ["soundVolume", 0, 2], ["ambienceVolume", 0, 2], ["musicVolume", 0, 2], ["interfaceVolume", 0, 2], ["minimapZoom", -1, 3], ["padGlyphs", 0, 1], ["finishGloss", 0.5, 2], ["roadFinish", 0, 2], ["resolution", 0, RESOLUTIONS.length - 1], ["frameRate", 0, 60]] as const;
 
 export const VOLUME_MAX = 2;
 
@@ -202,7 +204,8 @@ export const SETTING_ROWS: readonly SettingRow[] = [
   // Shown in the Input group, after the sensitivities.
   { label: "Raw mouse", value: (s) => (s.rawMouseRefused ? "not offered" : s.rawMouse ? "on" : "off"), step: (s) => void (s.rawMouse = !s.rawMouse) },
   { label: "Ball trajectory", value: s => s.sportArc ? "on" : "off", step: s => { s.sportArc = !s.sportArc; } },
-  { label: "Ball aim assist", value: s => s.sportAssist ? "on" : "off", step: s => { s.sportAssist = !s.sportAssist; } },
+  { label: "Ball aim assist", value: s => s.sportAssist ? "on" : "off", step: s => { s.sportAssist = !s.sportAssist; } },  // Shown in the Display group, after Steady frame.
+  { label: "Frame rate", value: (s) => (s.frameRate > 0 ? `even ${s.frameRate}` : "the screen's"), step: (s) => void (s.frameRate = s.frameRate > 0 ? 0 : 60) },
 ];
 
 /** `/debug` in chat or the console: the debug bar on or off. Returns what the console says. */

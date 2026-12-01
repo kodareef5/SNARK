@@ -377,6 +377,8 @@ async function boot(): Promise<void> {
       launch=null;
     }
     requestAnimationFrame(frame);
+    // A page that measures draws every frame; play draws at an even interval (pacer.ts).
+    if (!measured && !app.pacer.draw(now)) return;
     const cssWidth = canvas.clientWidth;
     const cssHeight = canvas.clientHeight;
     const t0 = (marks[0] = performance.now());
