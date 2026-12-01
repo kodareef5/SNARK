@@ -11,7 +11,7 @@ import { COLOR_REGIONS, STAT_NAMES, type ColorSet, type StatCurve, type StatName
 import type { TameParams } from "../../sim/taming.ts";
 import { validateVehicleDefinition, type VehicleDefinition } from "../../sim/vehicle.ts";
 import { HOLD_HANDS, W_MELEE } from "../../sim/weapon.ts";
-import { creatureCombatFaults } from "../creature-combat.ts";
+import { creatureCombatFaults, groundActionsOf } from "../creature-combat.ts";
 import { drawnFaults, f, f32, icon, list, mesh, paletteIndex, row, stub, u16, u32, u8, type Fields, type Kind, type Named, type Slot } from "../kind.ts";
 import type { DamageType } from "./damage.ts";
 
@@ -116,7 +116,7 @@ export interface SpeciesDef extends Named {
    * how long one bite takes and `lands` is the tick it lands on. They default to 27 and 11. `stamina` is the points one
    * costs, none where not given: a stub until a ridden creature's bite spends it (FL2 of planning/reference/flyers-plan.md).
    */
-  readonly bite?: { readonly harvest?: "berries" | "carrion"; readonly reach: number; readonly ticks?: number; readonly lands?: number; readonly stamina?: number };
+  readonly bite?: { readonly secondary?: CreatureAttackDef & { readonly rear?: RearAttackRange }; readonly harvest?: "berries" | "carrion"; readonly reach: number; readonly ticks?: number; readonly lands?: number; readonly stamina?: number };
   /** Ground combat, with a primary attack and a secondary attack or a held charge. */
   readonly combat?: CreatureCombatFacet;
   /** Riding view measured against the body and saddle, independently of a long tail or horn. */
@@ -199,6 +199,9 @@ export interface SpeciesDef extends Named {
   readonly tamedHealth?: number;
   /** How big its body is, for the loot it holds (BODY_SIZES, shared/sim/loot.ts); medium where not given. */
   readonly size?: BodySize;
+  /** A related species with its own body and genome, sharing the base species' rig and saddle. */
+  readonly family?: { readonly base: string; readonly chance: number; readonly levelScale: number };
+
   // The rest are stubs: declared, checked and read by nothing yet. The catalogue says what each waits for.
   /** What kind of variant of its base it is: "alpha", "event". */
   readonly variant?: string;
@@ -228,6 +231,8 @@ export interface CreatureAttackDef {
   readonly name: string;
   readonly clip: string;
   readonly alternateClip?: string;
+  /** A planted strike brakes on entry and holds the body’s stance and heading until recovery ends. */
+  readonly braced?: boolean;
   /** Additive action layer on these bones, leaving the planted locomotion below it intact. Omitted, a whole-body clip. */
   readonly bones?: readonly string[];
   readonly socket: string;
@@ -281,15 +286,28 @@ export interface CreatureModeDef {
   readonly harvest?: CreatureHarvestFacet;
 }
 
-export interface CreatureCombatFacet {
+interface RearAttackRange {
+  readonly minDistance: number;
+  readonly maxDistance: number;
+  readonly arc: number;
+}
+
+export interface CreatureCombatFacet extends CreatureGroundActions {
+  readonly primary: CreatureAttackDef;
+}
+
+export interface CreatureGroundActions {
   /** Tactical input layered onto the existing hunt/order/path state; all distances are world metres. */
   readonly ai?: {
     /** Unsigned bearing from forward: primary turns toward the left/negative side, an alternate toward right/positive. */
     readonly primary?: { readonly bearing: number; readonly distance: number; readonly arc: number };
+    /** An engaged creature uses its secondary against a target already inside its rear arc. */
+    readonly rear?: RearAttackRange;
     /** Only attempt a charge within this band and along a clear, supported ground corridor. */
     readonly charge?: { readonly minDistance: number; readonly maxDistance: number };
   };
-  readonly primary: CreatureAttackDef;
+  /** Omit when the ordinary bite remains the primary. */
+  readonly primary?: CreatureAttackDef;
   readonly secondary?: CreatureAttackDef;
   readonly charge?: CreatureChargeDef;
   /** Reload cycles these modes, switching midway through switchTicks. At most three. */
@@ -398,6 +416,7 @@ const FIELDS = {
   tameBonus: stub("tameBonus", "facet", "TamingMaxStatAdditions and TamingMaxStatMultipliers"),
   tamedHealth: stub("tameBonus", "number", "TamedBaseHealthMultiplier"),
   variant: stub("bosses", "text", "a child blueprint's kind"),
+  family: f("facet", "a wild replacement, its chance and its level scale", { refs: { base: "species/creature" } }),
   attacks: stub("polish", "list", "AttackInfos"),
   saddle: stub("polish", "text", "SaddleItemClass", { refs: { "": "item/saddle" } }),
   buffs: stub("polish", "list", "DefaultBuffs", { refs: { "[]": "buff" }, open: true }),
@@ -548,6 +567,8 @@ function flight(f: SpeciesDef["fly"]) {
 const columns = (n: number) => ({
   /** The creatures that share each tag: a species and its variants. */
   tags: new Map<string, number[]>(),
+  /** Owner of the skeletal animations and saddle fit for each species. */
+  family: u16(n),
   /** Null for everything that is not a species. */
   move: list<MoveParams>(n),
   vehicle: list<VehicleDefinition>(n),
@@ -586,6 +607,7 @@ const columns = (n: number) => ({
    */
   alarm: f32(n),
   combat: list<CreatureCombatFacet>(n),
+  groundActions: list<CreatureGroundActions>(n),
   tamedMove: list<MoveParams>(n),
   drag: f32(n),
   mass: f32(n),
@@ -627,7 +649,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       ark: "a creature's character, its status component and its entry",
       shelf: "creatures",
       must: [...BODY, "stats"],
-      may: ["skeleton", "turn", "strafe", "swimSpeed", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "killXp", "temper", "blood", "sight", "leash", "taming", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "attacks", "size", "saddle", "buffs", "boss"],
+      may: ["skeleton", "turn", "strafe", "swimSpeed", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "killXp", "temper", "blood", "sight", "leash", "taming", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss"],
       slots: {
         body: mesh("must", "{mesh}", "box"),
         rig: { asset: "rig", need: "must", when: "skeleton", from: "{mesh}", fallback: ["rigid"] },
@@ -722,14 +744,25 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     errors.push(...flyerFaults(d), ...creatureCombatFaults(d, input));
     drawnFaults(d, cx);
   },
-  among(d, { errors }) {
+  among(d, { errors, input }) {
+    const family = d.family;
+    if (family) {
+      const base = input.find(b => b.id === family.base);
+      if (base?.type !== "species" || base.class !== "creature" || base.family || !base.skeleton || d.skeleton !== base.skeleton) errors.push(`${d.id}: family.base must be a base creature with the same skeleton`);
+      if (!(family.levelScale > 0 && Number.isFinite(family.levelScale))) errors.push(`${d.id}: family.levelScale must be positive`);
+      let chance = 0;
+      for (const s of input) if (s.type === "species" && s.family?.base === family.base) chance += s.family.chance;
+      if (!Number.isFinite(family.chance) || !(family.chance > 0 && chance <= 1)) errors.push(`${d.id}: family chances must be positive and total at most one per base`);
+    }
     if (d.breeds && !(d.breeds.incubate > 0 && d.breeds.mature > 0)) errors.push(`${d.id}: breeds needs incubate and mature above 0`);
   },
   columns,
   fill(d, i, reg) {
+    reg.family[i] = d.family ? reg.index.get(d.family.base)! : i;
     if (d.tag !== undefined) reg.tags.set(d.tag, [...(reg.tags.get(d.tag) ?? []), i]);
     reg.move[i] = moveParams(d);
     reg.combat[i] = d.combat ?? null;
+    reg.groundActions[i] = groundActionsOf(d) ?? null;
     reg.vehicle[i] = d.vehicle ?? null;
     // A survivor's tamed numbers are its own. A creature once tamed stands on steeper ground, and may run at another
     // speed, on the ground and in the air.

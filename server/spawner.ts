@@ -101,6 +101,12 @@ export interface Region {
   filling: boolean;
 }
 
+function kindsOf(table: SpawnTable): Set<number> {
+  const kinds = new Set(table.entries.flatMap(e => e.kinds));
+  for (const choices of table.variants?.values() ?? []) for (const choice of choices) kinds.add(choice.kind);
+  return kinds;
+}
+
 export class Spawner {
   /** Creatures made, and checks that found no place, since the server started. */
   made = 0;
@@ -113,6 +119,7 @@ export class Spawner {
   private readonly member = new Map<number, number>();
   private readonly ctx: SpawnerContext;
   private readonly rng: Rng;
+  private readonly variants: Rng;
   private readonly checkTicks = CHECK_SECONDS * TICK_RATE;
   private readonly creature: Uint8Array;
   private stamps = 0;
@@ -138,6 +145,8 @@ export class Spawner {
       parts.mark(PART.spawner);
     });
     this.rng = new Rng(seed);
+    // Variants leave every group's place, size and level draw on its original sequence.
+    this.variants = new Rng(seed ^ 0x9e3779b9);
     const reg = ctx.world.reg;
     this.creature = Uint8Array.from(reg.defs, (d) => (d?.type === "species" && d.class === "creature" ? 1 : 0));
     const multiplier = ctx.rules.num("DinoCountMultiplier");
@@ -146,7 +155,7 @@ export class Spawner {
       const table = k === undefined ? undefined : ctx.tables.get(k);
       if (!table) continue;
       const [rx, rz] = zone.half ?? [zone.radius ?? 0, zone.radius ?? 0];
-      const makes = new Set(table.entries.flatMap((e) => e.kinds));
+      const makes = kindsOf(table);
       this.regions.push({ x: zone.at[0], z: zone.at[1], rx, rz, round: !zone.half, spawns: k!, base: zone.count ?? 0, table, desired: Math.round((zone.count ?? 0) * multiplier), count: 0, of: new Map(), makes, due: 0, filling: false });
     }
   }
@@ -166,7 +175,7 @@ export class Spawner {
       r.desired = table ? Math.round(r.base * multiplier) : 0;
       if (!table) continue;
       r.table = table;
-      r.makes = new Set(table.entries.flatMap((e) => e.kinds));
+      r.makes = kindsOf(table);
     }
   }
 
@@ -372,9 +381,21 @@ export class Spawner {
     let made = 0;
     entry.kinds.forEach((kind, m) => {
       if (this.rng.float() >= entry.chances[m]! || this.full(r, kind)) return;
+      const choices = r.table.variants?.get(kind);
+      if (choices) {
+        let draw = this.variants.float();
+        for (const choice of choices) {
+          draw -= choice.chance;
+          if (draw >= 0) continue;
+          if (!this.full(r, choice.kind)) kind = choice.kind;
+          break;
+        }
+      }
       const [ox, oz] = entry.offsets[m]!;
       if ((m > 0 || ox !== 0 || oz !== 0) && !this.land(world.reg.move[kind]!, x + ox, z + oz)) return;
-      const e = creatures.spawn(kind, x + ox, z + oz, wildLevel(wildStep(this.rng), difficulty), "wild");
+      const def = world.reg.defs[kind];
+      const scale = def?.type === "species" ? def.family?.levelScale ?? 1 : 1;
+      const e = creatures.spawn(kind, x + ox, z + oz, wildLevel(wildStep(this.rng), difficulty * scale), "wild");
       if (e < 0) return;
       const rec = records.byPid.get(world.ents.pid[e]!)!;
       persistence?.attach(rec, e);
@@ -403,7 +424,10 @@ export class Spawner {
   /** Whether the region holds as many of `kind` as its limit allows. */
   private full(r: Region, kind: number): boolean {
     const share = r.table.limits.get(kind);
-    return share !== undefined && (r.of.get(kind) ?? 0) >= share * r.desired;
+    if (share === undefined) return false;
+    let count = r.of.get(kind) ?? 0;
+    for (const choice of r.table.variants?.get(kind) ?? []) if (this.ctx.world.reg.family[choice.kind] === kind) count += r.of.get(choice.kind) ?? 0;
+    return count >= share * r.desired;
   }
 
   /**

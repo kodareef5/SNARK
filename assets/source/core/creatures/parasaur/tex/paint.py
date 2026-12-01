@@ -1,232 +1,217 @@
-"""Bake original pigments to the Blender UVs. Run from any directory after sculpt.py."""
+"""Build SNARK's hide material in the original UV atlas after fitting the skin."""
+from io import BytesIO
+import json
+import subprocess
+import tempfile
 from pathlib import Path
-import sys
+
 import numpy as np
 from PIL import Image
 
-HERE=Path(__file__).resolve().parent
-sys.path.insert(0,str(HERE.parent))
-from plan import AXIS, CREST, interpolate
+HERE = Path(__file__).resolve().parent
 
-SCULPT=HERE.parent/'skin.npz'
-M=np.load(SCULPT)
-def smooth(a,b,t):
-    v=np.clip((t-a)/(b-a),0,1)
-    return v*v*(3-2*v)
-def gaussian(t):return np.exp(-np.minimum(80,t*t))
-def blend(a,b,v): return a+(b-a)*v[...,None]
-def rgb(r,g,b):return np.stack(np.broadcast_arrays(r,g,b),axis=-1)
-def pigment(v):return np.array(v,dtype=np.float32)
-def rnd(x,y,n=0):return (np.sin(x*127.1+y*311.7+n*13.19)*43758.5453)%1
-def clouds(x,y,n):
-    i=np.floor(x);j=np.floor(y);u=smooth(0,1,x-i);v=smooth(0,1,y-j)
-    return (rnd(i,j,n)*(1-u)+rnd(i+1,j,n)*u)*(1-v)+(rnd(i,j+1,n)*(1-u)+rnd(i+1,j+1,n)*u)*v
-def pebbles(a,b):
-    i=np.floor(a);j=np.floor(b)
-    near=np.full(a.shape,9.);second=near.copy();ident=near.copy()
-    for di in [-1,0,1]:
-        for dj in [-1,0,1]:
-            x=i+di;y=j+dj
-            val=rnd(x,y,21)
-            d=(a-x-.14-.72*val)**2+(b-y-.14-.72*rnd(x,y,8))**2
-            win=d<near
-            second=np.where(win,near,np.minimum(second,d))
-            near=np.minimum(near,d)
-            ident=np.where(win,val,ident)
-    ridge=smooth(.006,.20,np.sqrt(second)-np.sqrt(near))
-    return ridge*(1-.31*smooth(.02,.55,near)),ident
 
-def raster(index,N):
-    pos=np.zeros((N,N,3),dtype=np.float32)
-    tags=np.full((N,N),255,np.uint8)
-    for tri,uv,slot,tag in zip(M['tri'],M['uv'],M['slots'],M['coat']):
-        if slot!=index:continue
-        coord=uv.copy()*N
-        coord[:,1]=N-coord[:,1]
-        x0,y0=np.maximum(0,np.floor(coord.min(0)).astype(int))
-        x1,y1=np.minimum(N,np.ceil(coord.max(0)).astype(int)+1)
-        if x1<=x0 or y1<=y0:continue
-        a,b,c=coord
-        det=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1])
-        if abs(det)<1e-5:continue
-        iy,ix=np.mgrid[y0:y1,x0:x1]
-        ix=ix+.5;iy=iy+.5
-        wa=((b[1]-c[1])*(ix-c[0])+(c[0]-b[0])*(iy-c[1]))/det
-        wb=((c[1]-a[1])*(ix-c[0])+(a[0]-c[0])*(iy-c[1]))/det
-        wc=1-wa-wb
-        valid=(wa>=0)&(wb>=0)&(wc>=0)
-        pts=M['points'][tri]
-        pos[y0:y1,x0:x1][valid]=(wa[...,None]*pts[0]+wb[...,None]*pts[1]+wc[...,None]*pts[2])[valid]
-        tags[y0:y1,x0:x1][valid]=tag
-    # Extrude pixels outside the islands so game mips keep the same pigment.
-    for step in [1,1,2,4,8,16,32,64,128,256,512,1024]:
-        if (tags!=255).all():break
-        for axis,d in [(0,step),(1,-step),(0,-step),(1,step)]:
-            copied=np.roll(tags,d,axis)
-            empty=(tags==255)&(copied!=255)
-            pos[empty]=np.roll(pos,d,axis)[empty]
-            tags[empty]=copied[empty]
-    print('UV map',index,N,flush=True)
-    return pos,tags
+def source_images():
+    raw = (HERE.parent / 'source.glb').read_bytes()
+    end = 20 + int.from_bytes(raw[12:16], 'little')
+    doc = json.loads(raw[20:end])
 
-def field(p,tag):
-    x,h,z=p.T
-    x=np.abs(x)
-    body=interpolate(AXIS)
-    low=np.interp(z,body[:,0],body[:,2]); high=np.interp(z,body[:,0],body[:,3])
-    side=(h-low)/np.maximum(.08,high-low)
-    uv=z*1.18+x*.45
-    elev=h+.52*x
-    cloud=clouds(uv*3.1,elev*3.0,0)-.5
-    fine=clouds(uv*14,elev*19,2)-.5
-    dist=clouds(uv*1.48,elev*1.24,13)-.5
-    # The four main pigment fields. Oblique broken bars descend from the nape
-    # across the ribs, picking up again as rings around the narrowing tail.
-    bars_phase=z*11.9+1.83*np.sin(z*3.28)+2.9*side+4.2*dist+.81*np.sin(h*6.4-z*1.3)
-    bars=.5+.5*np.cos(bars_phase)
-    back=smooth(.59,.89,side+(.17+.08*dist)*bars+.05*cloud)
-    stripe=smooth(.55,.85,bars)*smooth(.29+.08*np.sin(z*4.2),.64,side+.14*cloud)
-    stripe*=.80+.20*smooth(.12,.71,clouds(z*5.4,h*4.2,5))
-    tail=smooth(-1.3,-2.55,z)
-    stripe=np.maximum(stripe,tail*.72*smooth(.70,.93,bars))
-    back=np.maximum(back,stripe*.81)
-    belly=1-smooth(.085,.35,side+.13*dist+.06*cloud)
-    onleg=(1-smooth(1.03,1.46,h))
-    belly*=1-.94*onleg
-    dorsal=pigment([67,100,91]); base=pigment([147,153,111]); sand=pigment([208,192,147])
-    col=blend(blend(base,dorsal,back),sand,belly)
-    col*=((.99+.15*dist+.10*cloud+.040*fine)*(1-.20*stripe))[...,None]
-    # Light, disconnected longitudinal flecks outline the lower border of
-    # each bar. Coarse enough to survive the approach mips.
-    freckle=gaussian((side-.50-.105*np.sin(bars_phase)-.09*dist)/.038)*smooth(.30,.67,bars+.25*cloud)
-    col=blend(col,pigment([202,190,131]),freckle*.89*(1-onleg))
-    # Small uneven chain of ocelli under the broad dorsal bars.
-    buckled=side-.45-.056*np.sin(7.2*z)-.075*cloud
-    spot=np.hypot(np.sin(15*z+.45*np.sin(7*z))/.70,buckled/.034)
-    ocelli=gaussian((spot-.79)/.32)*smooth(.1,.75,clouds(z*3.9,h*4,23))
-    col=blend(col,pigment([195,186,126]),ocelli*.83*(1-onleg))
-    col=blend(col,pigment([78,93,69]),(1-smooth(.30,.64,spot))*.76*(1-onleg))
-    col=blend(col,pigment([92,92,72]),onleg*.62)
-    stocking=(1-smooth(.11,.58,h+.055*np.sin(18*z)))
-    col=blend(col,pigment([79,73,64]),.68*stocking)
-    # Crescent scales on the ankle and ungual sheaths over the blunt toes.
-    digit=onleg*gaussian((h-.085)/.065)*smooth(.14,.25,np.maximum(z+.65,0))*((z<-.22)|(z>1.12))
-    col=blend(col,pigment([177,157,117]),digit*.75)
-    mitten=onleg*smooth(.244,.102,h)*smooth(.929,1.155,z)
-    col=blend(col,pigment([133,117,90]),mitten*.87)
-    toes=gaussian((h-.077)/.034)*smooth(1.11,1.25,z)
-    col=blend(col,pigment([173,151,114]),toes*.76)
-    face=smooth(1.87,2.15,z)
-    # Receding stripe from the eye to the nape; a lighter supralabial band
-    # curves down to the horny bill, leaving the orbital ring readable.
-    orbital=np.hypot((z-2.39)/.103,(h-2.808)/.081)
-    eyewash=gaussian((h-(2.805+.21*(z-2.39))-.02*np.sin(z*12))/.071)*gaussian((z-2.37)/.354)
-    liner=gaussian((orbital-.86)/.17)
-    col=blend(col,pigment([36,57,54]),face*np.maximum(.82*eyewash,.80*liner))
-    lipline=gaussian((h-(2.475+.035*np.sin((z-2.17)*4.0)))/.038)*gaussian((z-2.56)/.39)
-    col=blend(col,pigment([208,184,134]),.82*lipline)
-    lip=smooth(2.88,3.083,z)
-    beak=blend(pigment([84,76,63]),pigment([176,151,104]),smooth(2.38,2.60,h))
-    stria=.5+.5*np.sin(131*z+33*h+2.8*fine)
-    col=blend(col,beak*(.90+.10*stria[...,None]),lip)
-    naris=np.hypot((z-2.851)/.046,(h-2.638-.04*(z-2.85))/.024)
-    col=blend(col,pigment([185,162,113]),gaussian((naris-1.07)/.28)*.75)
-    col=blend(col,pigment([39,46,38]),(1-smooth(.53,1.0,naris))*.98)
-    # Crest follows the tubular passage from the muzzle: subdued coral base,
-    # red-brown midline and butter-yellow arcing bands with a dark rim.
-    cs=interpolate(CREST)
-    cl=np.interp(z,cs[:,0],cs[:,2]);ch=np.interp(z,cs[:,0],cs[:,3])
-    crest_y=(h-cl)/(ch-cl)
-    crest=smooth(-.28,.40,crest_y+.14*cloud+.09*np.sin(z*21))*smooth(2.88,2.59,z)
-    crest*=smooth(2.755,2.957,h+.34*(z-2.30))
-    phase=(z+.1*(crest_y-.55)**2)*11.3+.27*np.sin(z*6.2)+.15*cloud
-    scallop=(.5+.5*np.sin(phase))**1.3
-    red=blend(pigment([164,79,57]),pigment([212,128,78]),smooth(.03,.80,crest_y+.24*scallop))
-    red=blend(red,pigment([242,189,102]),smooth(.70,.93,scallop)*.87)
-    red=blend(red,pigment([71,68,54]),gaussian((crest_y-.15-.08*np.cos(phase))/.09)*.86)
-    red=blend(red,pigment([238,181,102]),gaussian((crest_y-.29-.08*np.cos(phase))/.045)*.63)
-    red=blend(red,pigment([117,77,54]),gaussian((scallop-.57)/.16)*.58)
-    red=blend(red,pigment([220,176,107]),smooth(.89,.995,crest_y)*.72)
-    col=blend(col,red,crest)
-    # Keratin and iris share the face sheet but have their own surface response.
-    eye=(tag==2)
-    iris=np.hypot((z-2.39)/.056,(h-2.81)/.053)
-    eye_col=blend(pigment([226,152,57]),pigment([87,75,41]),smooth(.46,1.12,iris))
-    pupil=np.hypot((z-2.389)/.019,(h-2.81)/.030)
-    eye_col=blend(eye_col,pigment([19,24,22]),1-smooth(.69,1.04,pupil))
-    dark_lid=gaussian((iris-1.23)/.355)
-    eye_col=blend(eye_col,pigment([35,42,32]),dark_lid)
-    glint=gaussian(np.hypot((z-2.409)/.008,(h-2.823)/.007))
-    eye_col=blend(eye_col,pigment([229,223,185]),.64*glint)
-    col=np.where(eye[:,None],eye_col,col)
-    col=blend(col,pigment([137,139,99]),.41*(tag==1)*(1-lip))
-    jaw=(tag==1)
-    width=np.interp(z,body[:,0],body[:,1]); inner=jaw*(1-smooth(.44,.83,x/width))*smooth(2.37,2.44,h)
-    col=blend(col,pigment([126,76,64])+(7*np.cos(58*z))[:,None],inner)
-    # Reticulate tubercles change size from trunk to face, interspersed with
-    # larger shield scales along the dorsal tract. Coordinates continue across UV seams.
-    size=22+14*face+6*onleg
-    sc,rand=pebbles((uv+.016*cloud)*size,(elev+.012*fine)*size*1.28)
-    scute,_=pebbles(uv*11+.06*cloud,elev*10.6)
-    skin_relief=(.40*sc+.105*scute*(.3+.7*back))
-    rip=(.5+.5*np.cos(h*81+z*12+cloud*2.8))**6
-    folds=rip*(gaussian((h-.76)/.12)+.55*gaussian((h-1.05)/.11))*onleg
-    relief=.20+skin_relief+.055*rand+.045*clouds(uv*74,elev*93,9)-.125*folds
-    relief=np.where(eye,.50+.15*gaussian(iris),relief)
-    relief=relief*(1-lip*.53)+(.38+.19*stria)*lip*.53
-    col*=(.927+.097*sc+.049*rand-.12*folds)[...,None]
-    masks=np.stack([(1-belly)*back,(1-belly)*(1-back),belly,crest],axis=-1)
-    masks[:,:3]*=(1-crest[:,None])
-    masks*=((1-.88*eye)*(1-.88*lip)*(1-.80*digit)*(1-.91*inner)*(.52+.17*(1-onleg)))[:,None]
-    # Local healed abrasions follow the long axis of the shoulder and hip.
-    wound=np.zeros_like(h)
-    for hz,hh,slope,extent in [(.73,1.73,.44,.27),(-.75,1.75,-.46,.35),(-1.52,1.95,.18,.29)]:
-        for j in range(3):
-            wound=np.maximum(wound,gaussian((h-hh-j*.042-slope*(z-hz))/.019)*gaussian((z-hz-j*.02)/extent))
-    wound*=smooth(.20,.52,x)*(1-.34*rand)
-    rot=smooth(.42,.73,clouds(z*4.6,elev*5.3,14)+.26*cloud)*(.65+.35*clouds(z*25,h*18,7))
-    rough=np.where(eye,.20,.78-.08*sc-.13*lip-.08*crest)
-    return col,relief,rough,.88+.10*sc-.08*folds,masks,wound,rot
+    def picture(reference):
+        texture = doc['textures'][reference['index']]
+        image = texture['source']
+        view = doc['bufferViews'][doc['images'][image]['bufferView']]
+        start = end + 8 + view.get('byteOffset', 0)
+        return np.array(Image.open(BytesIO(raw[start:start + view['byteLength']])).convert('RGB'))
 
-def save(name,base,height,rough,ao,masks=None,wound=None,decay=None):
-    def put(role,pic,side=0):
-        im=Image.fromarray(pic)
-        if side:im=im.resize((side,side),Image.Resampling.LANCZOS)
-        im.save(HERE/(name+'_'+role+'.png'),compress_level=6)
-    def u(a):return np.clip(a,0,255).astype(np.uint8)
-    put('base',u(base))
-    dy,dx=np.gradient(height)
-    normal=np.stack([-dx*2.7,dy*2.7,np.ones_like(dx)],-1)
-    normal/=np.linalg.norm(normal,axis=-1,keepdims=True)
-    put('normal',u((normal*.5+.5)*255))
-    put('height',(np.clip(height,0,1)*65535).astype(np.uint16))
-    put('packed',u(rgb(255*ao,255*rough,0*ao)))
-    if masks is not None:
-        put('mask',u(masks[...,:3]*255));put('mask2',u(rgb(masks[...,3]*255,0*ao,0*ao)))
-        w=u(wound*255)
-        injury=np.dstack([u(91+48*wound),u(44-17*wound),u(35-8*wound),w])
-        put('hurt',injury,256)
-        dirt=np.dstack([u(69+33*decay),u(66+18*decay),u(52+3*decay),u(decay*223)])
-        dirt=np.asarray(Image.fromarray(dirt).resize((256,256),Image.Resampling.LANCZOS)).copy()
-        hurt=np.asarray(Image.open(HERE/(name+'_hurt.png')))
-        dirt[hurt[...,3]>0,3]=0
-        put('decay',dirt)
+    mat = doc['materials'][0]
+    pbr = mat['pbrMetallicRoughness']
+    pigment = picture(pbr['baseColorTexture'])
+    normal = picture(mat['normalTexture']).astype(np.float32) * (2 / 255) - 1
+    normal[:, :, :2] *= mat['normalTexture'].get('scale', 1)
+    normal /= np.maximum(1e-6, np.linalg.norm(normal, axis=2, keepdims=True))
+    packed = picture(pbr['metallicRoughnessTexture'])
+    packed[:, :, 0] = 255
+    packed[:, :, 2] = np.rint(packed[:, :, 2] * pbr['metallicFactor'])
+    return pigment, normal, packed
 
-for index,name,N in [(0,'parasaur_hide',2048),(1,'parasaur_face',1024)]:
-    pos,tags=raster(index,N);chunks=[]
-    for y in range(0,N,32):
-        chunks.append(field(pos[y:y+32].reshape(-1,3),tags[y:y+32].ravel()))
-    maps=[np.concatenate(parts).reshape((N,N)+parts[0].shape[1:]) for parts in zip(*chunks)]
-    save(name,*maps)
-    print(name,'complete',flush=True)
-N=512
-v,u=np.mgrid[:N,:N]/N
-tag=np.minimum(3,(u*4).astype(int))
-grain=clouds(u*210,v*190,3)-.5
-weave=np.sin(u*820)*np.sin(v*779)
-colors=np.array([[107,87,63],[140,93,57],[89,61,43],[154,133,87]])[tag]
-base=colors*(1+.14*grain[...,None]+np.where(tag==0,.10*weave,0)[...,None])
-edge=(np.cos(v*110)>.68)&((u*4%1)<.21)
-base=blend(base,pigment([207,173,109]),edge*.64)
-h=.45+.23*grain+.10*weave*(tag==0)+.12*edge
-save('parasaur_tack',base,h,np.where(tag==3,.34,.76),.86+.12*(.5+grain))
+
+def smooth(low, high, value):
+    t = np.clip((value - low) / (high - low), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def anatomy(skin, size, cavity):
+    points, triangles = skin['points'], skin['tri']
+    faces = points[triangles]
+    area = np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0])
+    normals = np.zeros_like(points)
+    for corner in range(3):
+        np.add.at(normals, triangles[:, corner], area)
+    normals /= np.maximum(1e-8, np.linalg.norm(normals, axis=1, keepdims=True))
+    bones = skin['bones'][skin['joints']]
+    weights = skin['weights']
+    crest = np.sum(weights * np.char.startswith(bones, 'crest'), axis=1)
+    limbs = np.sum(weights * (np.char.endswith(bones, '_l') | np.char.endswith(bones, '_r')), axis=1)
+    fields = np.column_stack([points, normals, crest, limbs, cavity]).astype(np.float32)
+    atlas = np.zeros((size, size, fields.shape[1]), np.float32)
+    covered = np.zeros((size, size), bool)
+    uvs = skin['uv'].copy()
+    uvs[:, :, 1] = 1 - uvs[:, :, 1]
+    for tri, uv in zip(triangles, uvs * size):
+        x0, y0 = np.maximum(np.floor(uv.min(axis=0)).astype(int), 0)
+        x1, y1 = np.minimum(np.ceil(uv.max(axis=0)).astype(int), size)
+        if x0 >= x1 or y0 >= y1:
+            continue
+        a, b, c = uv
+        ab, ac = b - a, c - a
+        det = ab[0] * ac[1] - ac[0] * ab[1]
+        if abs(det) < 1e-8:
+            continue
+        y, x = np.ogrid[y0:y1, x0:x1]
+        x, y = x + .5 - a[0], y + .5 - a[1]
+        w1 = (ac[1] * x - ac[0] * y) / det
+        w2 = (ab[0] * y - ab[1] * x) / det
+        w0 = 1 - w1 - w2
+        on = (w0 >= 0) & (w1 >= 0) & (w2 >= 0)
+        atlas[y0:y1, x0:x1][on] = np.column_stack([w0[on], w1[on], w2[on]]) @ fields[tri]
+        covered[y0:y1, x0:x1] |= on
+    # Twelve pixels of padding keep the anatomical masks on their islands through the approach mips.
+    for _ in range(12):
+        grown = covered.copy()
+        for axis, delta in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            fill = ~grown & np.roll(covered, delta, axis)
+            atlas[fill] = np.roll(atlas, delta, axis)[fill]
+            grown |= fill
+        covered = grown
+    return atlas, covered
+
+
+def height_from_normals(normal):
+    """Find the least-squares height field whose central differences fit the source normals."""
+    size = normal.shape[0]
+    slope = normal[:, :, :2] / np.maximum(.12, normal[:, :, 2:])
+    dx = 1j * np.sin(2 * np.pi * np.fft.rfftfreq(size))[None, :]
+    dy = 1j * np.sin(2 * np.pi * np.fft.fftfreq(size))[:, None]
+    rhs = dx.conj() * np.fft.rfft2(-slope[:, :, 0]) + dy.conj() * np.fft.rfft2(slope[:, :, 1])
+    relief = np.fft.irfft2(rhs / (np.abs(dx) ** 2 + np.abs(dy) ** 2 + .0004), s=(size, size), axes=(0, 1))
+    lo, hi = np.percentile(relief, [.03, 99.97])
+    return (np.clip((relief - lo) / (hi - lo), 0, 1) * 65535).round().astype(np.uint16)
+
+
+def regions(atlas, covered, base, packed):
+    _, _, _, _, up, _, crest, limbs, _ = np.moveaxis(atlas, 2, 0)
+    r, g, b = np.moveaxis(base.astype(np.float32), 2, 0)
+    # The source paints the crest and the transverse dorsal bars slate blue.
+    blue = smooth(-3, 8, b - r) * smooth(0, 7, g - r)
+    back = np.maximum(smooth(.28, .82, up), blue) * (1 - limbs)
+    belly = smooth(-.15, -.80, up) * (1 - limbs) * (1 - back)
+    sides = 1 - back - belly
+    crest = smooth(.06, .72, crest)
+    mask = np.stack([back * (1 - crest), sides * (1 - crest), belly * (1 - crest), crest], axis=-1)
+    # The eye has a glossy island. The tongue and mouth have pink pigment.
+    dry = smooth(24, 110, packed[:, :, 1].astype(np.float32))
+    mouth = smooth(6, 21, r - g) * smooth(-3, 9, b - g)
+    strength = covered * dry * (1 - mouth) * (.51 + .18 * blue + .12 * crest)
+    return np.floor(mask * strength[:, :, None] * 255).astype(np.uint8)
+
+
+def hide_surface(atlas, covered, base, normal, source):
+    _, y, z, _, _, _, crest, _, cavity = np.moveaxis(atlas, 2, 0)
+    rough = source[:, :, 1].astype(np.float32) / 255
+    dry = smooth(.08, .64, rough)
+    bill = smooth(2.59, 2.94, z)
+    horn = np.maximum(bill, smooth(.30, .83, crest))
+    keratin = np.maximum(horn, smooth(.23, .08, y))
+    shade = base.astype(np.float32).mean(axis=2) / 255
+    grain = np.clip(np.linalg.norm(normal[:, :, :2], axis=2), 0, .50)
+    leather = .82 - .16 * keratin - .11 * shade + .12 * grain
+    rough = (1 - dry) * (.13 + .16 * rough) + dry * leather
+    occlusion = np.where(covered, 1 - .52 * cavity, 1)
+    rough = np.where(covered, rough, .79)
+    return np.rint(255 * np.stack([occlusion, rough, np.zeros_like(rough)], axis=2)).astype(np.uint8)
+
+
+def layers(atlas, covered, base):
+    x, y, z, outward, _, _, _, _, _ = np.moveaxis(atlas, 2, 0)
+    rake = np.zeros_like(x)
+    for forward, height, length, slope in ((.48, 1.65, .43, -.39), (-.82, 1.57, .34, .44)):
+        along = (z - forward) / length
+        for n in range(3):
+            gap = (y - height - n * .053 - slope * (z - forward) - .018 * along ** 2) / .020
+            rake = np.maximum(rake, np.exp(-np.minimum(80, gap ** 2 + along ** 4)))
+    shade = base.astype(np.float32).mean(axis=2) / 255
+    strength = np.clip(rake * smooth(.45, .78, abs(outward)) * covered, 0, 1)
+    fresh = np.stack([.38 + .12 * shade, .115 + .08 * shade, .08 + .075 * shade, .88 * strength], axis=2)
+    mottle = np.sin(3.8 * z + 4.6 * y + .7 * np.sin(12 * x)) * np.cos(7.6 * x + 5.2 * y)
+    rotten = np.stack([.21 + .24 * shade, .24 + .16 * shade, .19 + .10 * shade,
+                       (.28 + .17 * mottle + .13 * shade) * covered], axis=2)
+
+    def small(field):
+        image = Image.fromarray(np.rint(np.clip(field, 0, 1) * 255).astype(np.uint8))
+        return np.array(image.resize((256, 256), Image.Resampling.BOX))
+
+    hurt, decay = small(fresh), small(rotten)
+    decay[hurt[:, :, 3] > 0, 3] = 0
+    return hurt, decay
+
+
+
+def paint_tack():
+    """Rebuild the original leather, quilt and brass atlas shared by the saddle levels."""
+    size = 512
+    v, u = np.mgrid[:size, :size] / size
+    part = np.minimum(3, (u * 4).astype(int))
+    x, y = u * 210, v * 190
+    i, j = np.floor(x), np.floor(y)
+    fx, fy = smooth(0, 1, x - i), smooth(0, 1, y - j)
+
+    def noise(a, b):
+        return (np.sin(a * 127.1 + b * 311.7 + 3 * 13.19) * 43758.5453) % 1
+
+    grain = ((noise(i, j) * (1 - fx) + noise(i + 1, j) * fx) * (1 - fy)
+             + (noise(i, j + 1) * (1 - fx) + noise(i + 1, j + 1) * fx) * fy - .5)
+    weave = np.sin(u * 820) * np.sin(v * 779)
+    colors = np.array([[107, 87, 63], [140, 93, 57], [89, 61, 43], [154, 133, 87]])[part]
+    base = colors * (1 + .14 * grain[..., None] + np.where(part == 0, .10 * weave, 0)[..., None])
+    edge = (np.cos(v * 110) > .68) & ((u * 4 % 1) < .21)
+    base += (np.array([207, 173, 109]) - base) * (edge * .64)[..., None]
+    relief = .45 + .23 * grain + .10 * weave * (part == 0) + .12 * edge
+    dy, dx = np.gradient(relief)
+    normal = np.stack([-dx * 2.7, dy * 2.7, np.ones_like(dx)], axis=2)
+    normal /= np.linalg.norm(normal, axis=2, keepdims=True)
+    brass = part == 3
+    rough = np.where(brass, .39 + .08 * grain, .76 + .09 * grain)
+    metal = np.where(brass, .82 + .07 * grain, 0)
+    packed = np.stack([.86 + .12 * (.5 + grain), rough, metal], axis=2)
+    for role, data in [('base', base), ('normal', (normal * .5 + .5) * 255), ('packed', packed * 255)]:
+        Image.fromarray(np.clip(data, 0, 255).astype(np.uint8)).save(HERE / f'parasaur_tack_{role}.png')
+    Image.fromarray((np.clip(relief, 0, 1) * 65535).astype(np.uint16)).save(HERE / 'parasaur_tack_height.png')
+
+
+def build():
+    base, normal, packed = source_images()
+    skin = np.load(HERE.parent / 'skin.npz')
+    with tempfile.TemporaryDirectory() as work:
+        target = Path(work) / 'cavity.npy'
+        subprocess.run(['blender', '-b', '-t', '1', '--factory-startup', '--python-exit-code', '1',
+                        '-P', str(HERE / 'cavity.py'), '--', str(target)], check=True)
+        atlas, covered = anatomy(skin, base.shape[0], np.load(target))
+    masks = regions(atlas, covered, base, packed)
+    hurt, decay = layers(atlas, covered, base)
+    fourth = np.zeros_like(base)
+    fourth[:, :, 0] = masks[:, :, 3]
+    for role, data in [('base', base), ('normal', np.rint((normal + 1) * 127.5).astype(np.uint8)),
+                       ('packed', hide_surface(atlas, covered, base, normal, packed)), ('height', height_from_normals(normal)),
+                       ('mask', masks[:, :, :3]), ('mask2', fourth), ('hurt', hurt), ('decay', decay)]:
+        Image.fromarray(data).save(HERE / f'parasaur_hide_{role}.png')
+    for i, name in enumerate(('back', 'sides', 'belly', 'crest')):
+        w = masks[:, :, i].astype(np.float32)
+        if w.sum() == 0:
+            raise ValueError(f'The {name} has no dye coverage')
+        mean = (base * w[:, :, None]).sum(axis=(0, 1)) / w.sum()
+        print(f'{name}: coverage {w.mean() / 255:.2%}, mean paint {mean.round().astype(int).tolist()}')
+
+
+if __name__ == '__main__':
+    build()
+    paint_tack()

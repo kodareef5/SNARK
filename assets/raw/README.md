@@ -12,8 +12,9 @@ Two folders are not third-party packs: `air-support/` holds the game's own pictu
 its `finish.py`, and `fonts/barlow/` holds subsets that `tools/ui/font-subset.py` makes beside
 the original face.
 
-Third-party art uses CC0 or public domain sources. The HUD uses Barlow Semi Condensed under the
-SIL Open Font License 1.1 (`fonts/barlow/OFL.txt`), which ships beside it. The skateboard uses
+Model packs in this folder use CC0 or public-domain sources. The credited Parasaur lives in its
+[species folder](../source/core/creatures/parasaur/CREDIT.txt). The HUD font, Barlow Semi Condensed,
+uses the SIL Open Font License 1.1 (`fonts/barlow/OFL.txt`), which ships beside it. The skateboard uses
 one motion exception.
 
 ## CMU Graphics Lab subject 134

@@ -685,6 +685,7 @@ export interface LevelPlan {
   holdParts?: boolean;
   /** How a level's zones are kept, where its triangles have zones. */
   byZone?: ByZone;
+  authoredSurface?: boolean;
   distanceLods?: readonly SourceLod[];
   /** A garment's print rectangle on its sheet (shared/people/cuts.ts): its main colour there is region 2 at the flat levels, where a print's swatch shows. */
   printArea?: readonly [number, number, number, number];
@@ -722,9 +723,19 @@ export function withSurfaceLevels(mesh: SourceMesh, plan: LevelPlan): SourceMesh
   const colours = baker(fine, mesh.materials ?? [], plan.maps, plan.palette);
   const worth = (made: SourceLod, last: SourceLod): boolean => made.indices.length <= last.indices.length * 0.8;
   const surface = [fine];
-  for (const made of simplifySurface(fine, plan.budgets.slice(0, plan.flat - 1), plan.preserveBones, plan.byZone)) {
-    if (!worth(made.lod, surface[surface.length - 1]!)) break;
-    surface.push(made.lod);
+  if (plan.authoredSurface) {
+    if (mesh.lods.length !== plan.flat || plan.flat > plan.budgets.length + 1) throw new Error(`${mesh.id}: expected ${plan.flat} authored surface levels`);
+    for (const [i, lod] of mesh.lods.slice(1).entries()) {
+      if (!lod.indices.length || !lod.uvs || !lod.normals || lod.indices.length / 3 > plan.budgets[i]! || !worth(lod, surface[i]!)) {
+        throw new Error(`${mesh.id}: authored surface level ${i + 1} lacks a surface or misses its triangle budget or reduction target`);
+      }
+      surface.push(lod.tangents ? lod : { ...lod, tangents: tangentsOf({ ...lod, normals: lod.normals, uvs: lod.uvs }) });
+    }
+  } else {
+    for (const made of simplifySurface(fine, plan.budgets.slice(0, plan.flat - 1), plan.preserveBones, plan.byZone)) {
+      if (!worth(made.lod, surface[surface.length - 1]!)) break;
+      surface.push(made.lod);
+    }
   }
   const flat = surface.map(colours);
   const lods = surface.map((lod, level) => painted(lod, flat[level]!));
@@ -753,7 +764,7 @@ export function withSurfaceLevels(mesh: SourceMesh, plan: LevelPlan): SourceMesh
     const measuredError = surfaceError(fine, lod);
     // A simpler hand-built shell can fit a few sampled surfaces better than its predecessor.
     // Keep its screen-space switch beyond that predecessor, including after five-decimal packing.
-    const error = level >= lods.length - authored.length ? Math.max(measuredError, previousError + .0001) : measuredError;
+    const error = plan.authoredSurface || level >= lods.length - authored.length ? Math.max(measuredError, previousError + .0001) : measuredError;
     previousError = error;
     return { ...lod, error };
   });

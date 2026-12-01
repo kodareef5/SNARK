@@ -1,41 +1,43 @@
-# Coastal Parasaur
+# Parasaurolophus
 
-The axial profile, limb envelopes and bone pivots live in `plan.py`. The sculpt joins the crest, snout, neck, rib cage, tail and supporting limbs into one continuous hide. Three other surfaces supply the lower jaw and two corneas. The shoulder and thigh taper into the rib cage above the elbow and knee. The broad forefoot combines the central digits into a weight-bearing mitten and the larger hind foot ends in three separated tips.
+The credited Sketchfab download supplies the mesh, painted hide and scale normals. SNARK fits the rig, saddle and hit capsules and authors the animation and surface response. [Source and license](SOURCES.md)
 
-The reviewed rest surface is `skin.npz`. It holds model-space triangle positions, per-corner UVs, material and anatomical paint assignments, and up to four influences per vertex. Keeping this surface with the paint fixes its atlas coordinates across Blender voxel-remeshing versions and thread counts. The normal asset build restores it with `model.py`. The saddle and actions build on the original bones in the same Blender session.
+The editable rest surface in `skin.npz` keeps the source UV islands. The bind script joins their shared geometry, closes the relaxed bill, lifts the neck and fits the limbs. The same four feet support a quiet walk. The forelimbs fold for the sprint. The crest follows the skull through its full length.
 
-From the repository root, build or check the committed surface with Bun and Blender.
+Build the installed art from the repository root. The species archive includes its source GLB.
 
 ```sh
+bun run media art core-creatures-parasaur --copy
 bun run art -- core:parasaur --no-sheet
-bun run art -- core:parasaur --check
 ```
 
-To change the anatomy, edit the stations and relief fields in `plan.py` and `sculpt.py`. The following commands regenerate the rest surface and repaint it. The sculpt uses Blender's NumPy and the painter uses Python 3, NumPy and Pillow. Launch the sculpt script in the Blender interface to inspect its live mesh, material slots, UVs and weighted armature.
+After editing the rest pose or weights, regenerate the surface, zones, material maps and saddle sockets before building. Blender 5.3, Python 3, NumPy and Pillow were used for the refit.
 
 ```sh
 species=assets/source/core/creatures/parasaur
-blender -b -t 1 --factory-startup --python-exit-code 1 --python "$species/sculpt.py"
+blender -b -t 1 --factory-startup --python-exit-code 1 -P "$species/refit.py"
+python3 "$species/ref/zones.py"
 python3 "$species/tex/paint.py"
+blender -b -t 1 --factory-startup --python-exit-code 1 -P "$species/ref/distance.py"
+blender -b -t 1 --factory-startup --python-exit-code 1 -P "$species/ref/saddle-distance.py"
+PARASAUR_FIT=1 bun run art -- core:parasaur --relayout --no-sheet
 bun run art -- core:parasaur --no-sheet
 ```
 
-## Native review
+The body spans 7.78 m from bill to tail. Seven body meshes range from the full 17,010 source triangles to 164. The nearest four carry the source maps. The last two use 324 and 164 triangles fitted to the welded hide so the crest, toes and tail stay visible. The seat rests 3.04 m above ground over the rib cage. Its socket and the model-less seat anchor share that position. The seat, grips and stirrups move together. The ankle sits 12 cm behind the tread so the ball of the foot rests on it. The pad and girths flex with the chest. Check the seat anchor in the species definition after a fit change. The second build embeds the sockets measured during the first. For the four smallest saddle levels, each cinch, stirrup, grip and pad is simplified separately so a thin part still spans its fitted length.
 
-The model spans 1.46 m across, 3.59 m high and 7.68 m long. The seat sits at [0, 2.57, 0.70] in the standing rest pose. The head and trailing crest carry three distinct head capsules. The jaw supplies the fourth. The former six-body ragdoll order corresponds to pelvis, skull, proximal tail, distal tail, left thigh and right thigh. The ragdoll starts at death frame 16.
+The base idle has a 5.67-second breathing and weight-shift cycle. At rest the game can choose looking, listening, chewing, grazing, browsing, a tail flick or a call. A threat cues a separate, faster startle. Each planted foot stays in place while the torso moves over it. Death folds the legs in sequence and the native ragdoll takes over on frame 48. The head, limbs and tail can settle independently while the trunk keeps its shape. The skull, bill and crest use additional skin-fitted hit surfaces so an aim ray clears the gap beneath the tube. The ten-view audit matched 97.8% of drawn head pixels.
 
-The gate measured a 2 mm maximum slide for each hind foot during the 2.60 m walk and 47 mm during the 4.16 m sprint. The clips use 30 and 20 frames, respectively, matching the species' 2.60 and 6.24 m/s ground speeds. The forefeet join the walking support cycle two-thirds of a turn after the hind feet. An open-water stroke travels a stated 3 m over 35 frames. The strike closes the bill at tick 11 of the 27-tick attack.
+The hide keeps the original 1024-pixel pigment and normal detail. The 512-pixel masks dye the back, sides, belly and crest separately. A short-range ray bake adds occlusion around the jaw and limb folds. The bill and crest have a smoother finish than dry hide. Only the saddle hardware reflects as metal. The game stores occlusion, roughness and metalness together at 256 pixels and streams mip levels for the active GPU format. The final three body levels use palette dyes.
 
-Seven body levels contain 24,976, 10,500, 4,500, 1,700, 660, 250 and 96 triangles. Three use the hide and face maps. The fitted saddle ranges from 8,104 triangles to 42. Across both meshes the gate found zero open edges, flipped faces, inside-out components and stray influences. All 27 hit capsules are exposed. The largest texture variant uses 33.7 MiB, with 246 texels/m on the hide, 326 on the face and 29 on the tack. The lower-density tack shows broader, softer surface detail in close views.
+The heavy pivot turns the head and shoulders into the step while the hips and tail follow. The walk and run each have a left-hand arc authored at 110 degrees per second. The game mirrors each arc for the opposite direction. The rear strike follows the distal tail socket through both rear quarters. When waking, the forefeet brace before the hips lift. For high browse, the hindfeet take the load and the forefeet return in sequence.
 
-The following commands recreate the comparison photographs and the 14-second native motion loop. Both generations use the same four RGB swatches, camera and illumination in the comparison. Colored frames load the native material role maps. The clay review sets a constant base and neutral material maps over the native normals. The motion film samples the packed clips at 15 fps. Its three loops retain their individual periods.
+The review tools use the installed pack. The still renderer also accepts an earlier source directory and an output directory to photograph both versions with the same camera. The chaptered motion film shows the whole installed library. Its layered shots use the game pose sampler, and the death shot runs the ragdoll until it settles. The highlights use a ground grid and show the tail’s contact path during the attack. Use `--pack <older.snpk> --materials <older-asset-directory> --edition revised --focus` to compare with the preceding animation pass. Use `--edition published` for the first refit.
 
 ```sh
-species=assets/source/core/creatures/parasaur
-mkdir -p var/parasaur
-git show "4b39253f^:$species/parasaur.snpk" > var/parasaur/previous.snpk
-bun "$species/review.ts" --before=var/parasaur/previous.snpk
-python3 "$species/ref/sheets.py"
+bun "$species/review.ts"
+bun "$species/ref/motion.ts" var/parasaur/motion.mp4
+bun "$species/ref/motion.ts" var/parasaur/highlights.mp4 --focus
+bun "$species/ref/fall.ts" var/parasaur/death.mp4
+bun tools/rex/contact.ts core:parasaur
 ```
-
-The reviewed pack and an independent source rebuild both produced SHA-256 `9d358441769b793f58a8106015f4f486fd7e0af4ab4d67889a854c17d075d0db`. [Matched clay and painted silhouettes](native-comparison.jpg) · [Crest, forefoot, saddle and approach mesh](native-detail.jpg) · [Native walk, run and swim](native-motion.webp)

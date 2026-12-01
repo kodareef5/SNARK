@@ -163,7 +163,7 @@ export function loadoutFaults(book: unknown, reg?: Registry): LoadoutFault[] {
       return;
     }
     if (def.type !== "species" || def.class !== "creature") return bad(`${at}.tame`, `${e.tame} is not a creature or a vehicle`);
-    if (e.saddled === true && !game.saddled.has(k)) warn(`${at}.saddled`, `no saddle fits ${e.tame}`);
+    if (e.saddled === true && !game.saddled.has(game.reg.family[k]!)) warn(`${at}.saddled`, `no saddle fits ${e.tame}`);
   };
 
   const ids = new Set<string>();

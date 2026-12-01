@@ -161,6 +161,8 @@ export interface PackMesh {
   skeleton?: string;
   /** Index into `rigs` of the body this mesh was made on. Absent when it was made on the skeleton itself. */
   rig?: number;
+  /** A standalone body asset resolves its external rig when assembling the game pack. */
+  sharedRig?: { id: string; bind: string };
   /** The first level that is flat: it and every coarser one have no surface. Absent when every level is flat. */
   flat?: number;
   /**
@@ -319,6 +321,7 @@ export function parsePack(file: Uint8Array): Pack {
   }
   header.meshes.forEach((m, i) => {
     meshIndex.set(m.id, i);
+    if (m.sharedRig && (m.rig !== undefined || !m.sharedRig.id || !/^[0-9a-f]{64}$/.test(m.sharedRig.bind))) throw new Error(`pack: mesh ${m.id} has an invalid shared rig reference`);
     m.lods.forEach((lod, level) => {
       if ((lod.surfaceOffset !== undefined) !== level < (m.flat ?? 0)) throw new Error(`pack: mesh ${m.id} does not turn flat where it says`);
     });

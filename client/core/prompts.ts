@@ -438,8 +438,8 @@ export class Prompts implements FramePart {
     if (move && move !== JACK_FREE) return "";
     if (s.own.seat > 0 && s.own.seatSlot === IMPALE_SLOT) return "Impaled: held by a Stegosaurus";
     if (s.driving >= 0) {
-      const combat = reg.combat[s.bodyKind];
-      if (combat) return `LMB attack   ${combat.charge ? "hold RMB charge" : combat.secondary ? "RMB impale" : ""}   E get off`;
+      const combat = reg.groundActions[s.bodyKind];
+      if (combat) return `LMB attack   ${combat.charge ? "hold RMB charge" : combat.secondary ? `RMB ${combat.secondary.name.toLowerCase()}` : ""}   E get off`;
       if (reg.vehicle[s.bodyKind]) return "E  exit vehicle";
       const mount = reg.defs[s.bodyKind];
       return mount?.type === "species" && mount.roar ? "RMB  roar    E  get off" : "E  get off";

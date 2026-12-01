@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { MIND_FLEE } from "../../server/behavior.ts";
+import { parsePack } from "../../shared/pack/pack.ts";
+import { artTest } from "../fixtures/needs-art.ts";
 import { EVENT_HIT, RESULT_OK } from "../../shared/net/protocol.ts";
-import { BTN_PRIMARY } from "../../shared/sim/character.ts";
-import { ACT_SWING } from "../../shared/sim/weapon.ts";
+import { BTN_PRIMARY, BTN_SECONDARY } from "../../shared/sim/character.ts";
+import { ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -9,8 +13,7 @@ import { Harness } from "../fixtures/net.ts";
 import { frozenPack } from "../fixtures/pack.ts";
 import { camp, creature, id, pilot, press, record, ride, survivor, tame } from "../kit/kit.ts";
 
-function fixture(kind: string, across = 0) {
-  const pack = frozenPack();
+function fixture(kind: string, across = 0, pack = frozenPack()) {
   const map = flatMap(4, { minY: -128 });
   for (let j = 0; j < 129; j++) for (let i = 0; i < 129; i++) map.heights[j * 129 + i] = Math.round((128 + (i * 2 - 128) * across) * 256);
   const h = new Harness({}, 5, 60, { dev: true, clips: pack.clips, rigs: pack.header.rigs, map: writeMap(map) });
@@ -56,6 +59,69 @@ test("a ridden parasaur bites a survivor three metres ahead on a 20-degree cross
       expect(f.observer.events.filter(e => e.kind === EVENT_HIT)).toHaveLength(0);
     } finally { h.host.shutdown(); }
   }
+});
+
+function parasaurPack() {
+  return parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
+}
+
+artTest("a ridden parasaur hits both rear quarters once and misses targets off its tail", () => {
+  const { h, observer, rider, mount } = fixture("parasaur", 0, parasaurPack());
+  try {
+    const right = h.join("right"), front = h.join("front"), offside = h.join("offside");
+    h.run(300);
+    const ents = h.world.ents, by = h.host.records.byPid.get(ents.pid[mount]!)!;
+    const targets = ([[observer, -1.2, -3.3], [right, 1.8, -3.0], [front, 0, 3.6], [offside, 3.3, -3.6]] as const).map(([session, dx, dz]) => {
+      const c = h.client(session)!, x = ents.x[mount]! + dx, z = ents.z[mount]! + dz;
+      ents.setPosition(c.ent, x, h.world.hf.heightAt(x, z), z);
+      h.world.history.discontinuity(c.ent);
+      return h.host.records.byPid.get(c.pid)!;
+    });
+    const health = () => targets.map(rec => h.host.survival.value(rec, V_HEALTH));
+    const before = health(), hits = h.host.combat.hits;
+    h.pilots[0]!.buttons = BTN_SECONDARY;
+    h.run(180);
+    expect(ents.act[mount]).toBe(ACT_RELOAD);
+    expect(health()).toEqual(before);
+    h.run(1850);
+    expect(h.host.combat.hits - hits).toBe(2);
+    expect(h.host.combat.last.by).toBe(by.pid);
+    expect(h.host.combat.last.victim).toBe(targets[1]!.pid);
+    expect(health()[0]!).toBeLessThan(before[0]!);
+    expect(health()[1]!).toBeLessThan(before[1]!);
+    expect(health().slice(2)).toEqual(before.slice(2));
+    expect(rider.events.filter(event => event.kind === EVENT_HIT)).toHaveLength(2);
+  } finally { h.host.shutdown(); }
+});
+
+artTest("an engaged parasaur defends its rear while a startled wild parasaur flees", () => {
+  const { h, observer, mount, c } = fixture("parasaur", 0, parasaurPack());
+  try {
+    const ents = h.world.ents, mind = h.host.creatures.mind, foe = h.client(observer)!;
+    h.host.riding.dismount(c);
+    h.run(650);
+    expect(c.drive).toBe(-1);
+    const x = ents.x[mount]!, z = ents.z[mount]!;
+    ents.setPosition(c.ent, x + 8, ents.y[mount]!, z);
+    ents.setPosition(foe.ent, x, ents.y[mount]!, z - 3.6);
+    ents.yaw[mount] = 0;
+    h.host.creatures.provoke(mount, ents.x[foe.ent]!, ents.z[foe.ent]!, foe.ent);
+    const hits = h.host.combat.hits;
+    for (let tick = 0; tick < 32 && h.host.combat.hits === hits; tick++) h.server.tick();
+    expect(ents.act[mount]).toBe(ACT_RELOAD);
+    expect(h.host.combat.last.victim).toBe(foe.pid);
+    expect(h.host.combat.hits - hits).toBe(1);
+
+    const wild = h.host.spawnCreature("core:parasaur", x + 16, z, 1);
+    ents.yaw[wild] = 0;
+    ents.setPosition(foe.ent, x + 16, ents.y[wild]!, z - 3.6);
+    h.host.creatures.provoke(wild, ents.x[foe.ent]!, ents.z[foe.ent]!, foe.ent);
+    expect(mind.mind[wild]).toBe(MIND_FLEE);
+    for (let tick = 0; tick < 30; tick++) {
+      h.server.tick();
+      expect(ents.act[wild]).not.toBe(ACT_RELOAD);
+    }
+  } finally { h.host.shutdown(); }
 });
 
 test("wild and unmounted tame hits never send a marker to character creation or spectators", () => {

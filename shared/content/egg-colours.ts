@@ -18,6 +18,7 @@ function shell(background: number, marks: { blotches?: number; freckles?: number
 const SHELLS = new Map([
   ["core:dodo_egg", shell(0xbab2a5, { dashes: 0x807569 })],
   ["core:parasaur_egg", shell(0x61a9a5)],
+  ["core:tek_parasaur_egg", shell(0x879997, { streaks: 0x46c5d4 })],
   ["core:carbonemys_egg", shell(0x394838, { freckles: 0x779a94, dashes: 0x637959 })],
   ["core:trike_egg", shell(0xb9a681, { blotches: 0x523b29 })],
   ["core:raptor_egg", shell(0x7e9dc3, { freckles: 0x293444 })],

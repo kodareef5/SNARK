@@ -452,7 +452,7 @@ export class Taming {
     if (item !== expect || item === 0) return RESULT_STALE;
     // A saddle that fits leaves the inventory and is worn.
     if (world.reg.saddleFits[item] !== 0) {
-      if (world.reg.saddleFits[item] !== box.kind || box.saddle !== 0) return RESULT_INVALID;
+      if (world.reg.saddleFits[item] !== world.reg.family[box.kind] || box.saddle !== 0) return RESULT_INVALID;
       // Nothing young is saddled.
       if (box.grown !== 0) return RESULT_DENIED;
       if (box.team === 0 || !this.ctx.tribes.may(this.ctx.records.byPid.get(c.pid), box.team)) return RESULT_NOT_YOURS;

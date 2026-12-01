@@ -30,7 +30,10 @@ links ([distribution](../../distribution/README.md)). A few small assets keep th
 instead (`distribution/bundled-art.json`).
 
 The feathered Raptor uses the existing dino rig. The Parasaur has a native model, skeleton,
-clips and fitted saddle in its own folder. Some assets still build from the Quaternius files in
+clips and fitted saddle in its own folder. A creature with a compatible bind pose can name its
+rig owner in `sharedRig`. Its archive carries the new body and maps. The core build checks the
+joint order, parent chain and rest transforms before it binds the body to the existing rig.
+Install the rig owner alongside its variant. Some assets still build from the Quaternius files in
 [raw](../raw/README.md).
 
 A folder is an asset once it has an `asset.ts`. Until then it may hold a study in `ref/` and
@@ -182,7 +185,7 @@ own. Each clip named
 `idle_` and a word (`idle_look`) plays now and then in place of a whole turn
 of the idle, as `call` does. Without a clip, what the creature does besides
 goes on, except that knocked out it falls as its death does and lies as
-that ends. `held`, `carried` and `jump` wait for a game that does them.
+that ends. A ground launch plays `jump`, a ledge drop plays `fall`, and a hard water entry plays `land_swim` when present.
 
 - A one-shot is faded in over 6 ticks from what played before it and out
   into what plays after, so frames that meet as the animators built them
@@ -193,6 +196,9 @@ that ends. `held`, `carried` and `jump` wait for a game that does them.
 - `turn` is a quarter turn to its left on the spot, its body turning as a
   smooth step over the clip. It is played by the angle the body turns, and
   mirrored, by bones named `_l` and `_r` or `.L` and `.R`, to turn right.
+- An optional `turn_heavy` uses the whole rig for hard pivots. The world heading drives its foot placements.
+  The optional `walk_turn` and `run_turn` loops match the frame counts and stance timing of their straight gaits.
+  Author the left arc. The engine mirrors it half a cycle later to keep the same foot in stance on the right arc.
 - `swim` is a gait: give it a stated stride, or it plays at its own rate at
   the species' swim speed.
 

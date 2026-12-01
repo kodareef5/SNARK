@@ -5,9 +5,9 @@ import { TICK_DT } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { readBody, writeBody } from "../../shared/net/protocol.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
-import { BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, Body, MF_OUT, MODE_SWIM } from "../../shared/sim/character.ts";
+import { BTN_JUMP, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, Body, MF_OUT, MODE_SWIM, STANCE_STAND } from "../../shared/sim/character.ts";
 import { creatureHold, stepCreature } from "../../shared/sim/creature-actions.ts";
-import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { Rng } from "../../shared/rng.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
@@ -24,6 +24,33 @@ function setup(c: CreatureCombatFacet = charging) {
   const tick = (buttons = 0, quiet = false) => { stepCreature(w, b, 0, 127, 0, 0, buttons, buttons & ~previous, p, c, TICK_DT, true, quiet); previous = buttons; };
   return { w, b, p, tick };
 }
+test("the parasaur brakes and holds its feet and heading through a running tail swipe", () => {
+  const { w, b, p } = setup();
+  const actions = w.reg.groundActions[w.kind("core:parasaur")]!, swipe = actions.secondary!;
+  const drive = (yaw: number, buttons: number, pressed = 0) => stepCreature(w, b, 0, 127, yaw, 0, buttons, pressed, p, actions, TICK_DT);
+  for (let tick = 0; tick < 30; tick++) drive(0, BTN_SPRINT);
+  const speed = b.vz, heading = b.yaw, initialZ = b.z;
+  expect(speed).toBeGreaterThan(5);
+  const held = BTN_SECONDARY | BTN_SPRINT | BTN_PRONE | BTN_JUMP;
+  drive(16384, held, BTN_SECONDARY);
+  expect(b.act).toBe(ACT_RELOAD);
+  expect(b.vz).toBeLessThan(speed);
+  for (let tick = 1; tick < swipe.lands; tick++) drive(16384, held);
+  expect(b.z).toBeGreaterThan(initialZ);
+  expect([b.vx, b.vz]).toEqual([0, 0]);
+
+  const planted = [b.x, b.y, b.z, heading, STANCE_STAND];
+  for (let tick = swipe.lands; tick < swipe.ticks; tick++) {
+    drive(16384, held);
+    expect([b.x, b.y, b.z, b.yaw, b.stance]).toEqual(planted);
+    expect(b.grounded).toBe(true);
+  }
+  drive(16384, BTN_SPRINT);
+  expect(b.act).toBe(ACT_NONE);
+  expect(b.yaw).toBeGreaterThan(heading);
+  expect(Math.hypot(b.vx, b.vz)).toBeGreaterThan(0);
+});
+
 test("charge winds up without moving or regenerating, scales speed, pays once and recovers on cancel", () => {
   const { b, tick } = setup();
   tick(BTN_SECONDARY); expect(b.act).toBe(ACT_DRAW); expect(b.stamina).toBe(90000);

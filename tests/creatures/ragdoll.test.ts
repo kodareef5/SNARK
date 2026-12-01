@@ -3,13 +3,13 @@
 // falling again when the floor it lies on is taken away, the same every time. A client draws the bodies the server sends,
 // and each lies alike for every client and for the server.
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { Ragdoll } from "../../shared/anim/ragdoll.ts";
 import { buildRig, buildRigs, type Rig } from "../../shared/anim/rigs.ts";
-import { Solved, solve } from "../../shared/anim/skeleton.ts";
+import { boneToModel, Solved, solve } from "../../shared/anim/skeleton.ts";
 import { AnimState, CUE_DEAD, CUE_OUT } from "../../shared/anim/pose.ts";
 import { FALLING, Fall, layCorpse, wireX, wireY, wireYaw } from "../../shared/anim/corpse.ts";
 import { creatureAnims } from "../../shared/anim/creature.ts";
@@ -18,6 +18,9 @@ import { CORE_CONTENT } from "../../content/core.ts";
 import { slopeKind } from "../../content/slopes.ts";
 import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
+import { writeBones } from "../../client/core/render/characters.ts";
+import { parsePack } from "../../shared/pack/pack.ts";
+import { type SourceLod, unpackMeshes } from "../../tools/pack/write.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { Corpses, type Corpse } from "../../client/core/ragdoll.ts";
 import { RemoteSample } from "../../client/core/session.ts";
@@ -116,6 +119,135 @@ test("going limp is not a jump: the first pose of the ragdoll is the death clip'
     for (let k = 0; k < clip.rot.length; k++) off = Math.max(off, Math.abs(clip.rot[k]! - drawn.rot[k]!));
     expect([id, off < 1e-5]).toEqual([id, true]);
   }
+});
+
+artTest("moving the parasaur's crest leaves its back and tail in place", () => {
+  const pack = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
+  const mesh = unpackMeshes(pack).find(m => m.id === "core:parasaur")!;
+  const names = pack.header.rigs.find(r => r.id === mesh.id)!.names!;
+  const head = new Set(["skull", "jaw", "crest_root", "crest_tip", "neck_2"]);
+  for (const skin of [mesh.lods[0]!, mesh.lods[mesh.flat!]!]) {
+    let backVertices = 0, headWeight = 0;
+    for (let v = 0; v < skin.positions.length / 3; v++) {
+      if (skin.positions[v*3+1]! < 2.2 || skin.positions[v*3+2]! >= 0) continue;
+      backVertices++;
+      if (skin.weights && skin.joints) {
+        for (let k = 0; k < 4; k++) {
+          if (head.has(names[skin.joints[v*4+k]!]!)) headWeight += skin.weights[v*4+k]!;
+        }
+      } else if (head.has(names[skin.bones![v]!]!)) headWeight++;
+    }
+    expect(backVertices).toBeGreaterThan(10);
+    expect(headWeight).toBe(0);
+  }
+});
+
+function parasaurStanding() {
+  const pack = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
+  const rig = buildRig(pack.header.rigs.find(r => r.id === "core:parasaur")!, pack.clips)!;
+  const socket = (name: string) => {
+    const s = rig.sockets.get(name)!, point: [number, number, number] = [0, 0, 0];
+    boneToModel(rig.solved, s.bone, s.x, s.y, s.z, point);
+    return point;
+  };
+  return (name: string, fraction: number) => {
+    const clip = rig.clips.get(name)!;
+    sampleClip(clip, (clip.frames - 1) * fraction, rig.a);
+    solve(rig, rig.a, rig.solved);
+    const hip = rig.names.indexOf("pelvis") * 3;
+    return { height: rig.solved.pos[hip + 1]!, forward: rig.solved.pos[hip + 2]!, mouth: socket("mouth"),
+      leftHand: socket("hand_l"), rightHand: socket("hand_r"), leftFoot: socket("foot_l"), rightFoot: socket("foot_r") };
+  };
+}
+
+function separation(a: readonly number[], b: readonly number[]): number {
+  return Math.hypot(...a.map((v, i) => v - b[i]!));
+}
+
+artTest("the parasaur braces its forefeet before its hind legs push it to standing", () => {
+  const pose = parasaurStanding(), wake = (time: number) => pose("torpor_out", time);
+  const lying = pose("torpor_idle", 0), start = wake(0), alert = wake(.14), brace = wake(.40);
+  expect(separation(start.mouth, lying.mouth)).toBeLessThan(.01);
+  expect(separation(start.rightFoot, lying.rightFoot)).toBeLessThan(.01);
+  expect(alert.mouth[1] - start.mouth[1]).toBeGreaterThan(.40);
+  expect(Math.abs(alert.height - start.height)).toBeLessThan(.04);
+  expect(Math.abs(brace.leftHand[1])).toBeLessThan(.035);
+  expect(brace.rightHand[1] - brace.leftHand[1]).toBeGreaterThan(.08);
+  const gathering = wake(.51), pushing = wake(.64), raised = wake(.80);
+  expect(separation(brace.leftHand, pushing.leftHand)).toBeLessThan(.012);
+  expect(separation(gathering.rightHand, pushing.rightHand)).toBeLessThan(.012);
+  expect(gathering.rightFoot[1] - gathering.leftFoot[1]).toBeGreaterThan(.09);
+  expect(raised.height - gathering.height).toBeGreaterThan(.7);
+  expect(raised.leftFoot[1] - raised.rightFoot[1]).toBeGreaterThan(.055);
+  const lastStep = wake(.94);
+  expect(lastStep.rightFoot[1] - lastStep.leftFoot[1]).toBeGreaterThan(.045);
+  const standing = pose("idle", 0), done = wake(1);
+  for (const mark of ["leftHand", "rightHand", "leftFoot", "rightFoot"] as const) {
+    expect(separation(standing[mark], done[mark])).toBeLessThan(.012);
+  }
+});
+
+artTest("the browsing parasaur loads its hind feet and lands on staggered forefeet", () => {
+  const pose = parasaurStanding(), browse = (time: number) => pose("idle_browse", time);
+  const start = browse(0), loaded = browse(.12), high = browse(.54), catchStep = browse(.85), end = browse(1);
+  expect(start.height - loaded.height).toBeGreaterThan(.09);
+  expect(start.forward - loaded.forward).toBeGreaterThan(.08);
+  expect(separation(loaded.leftHand, start.leftHand)).toBeLessThan(.012);
+  expect(high.mouth[1] - start.mouth[1]).toBeGreaterThan(1.5);
+  expect(Math.min(high.rightHand[1], high.leftHand[1])).toBeGreaterThan(.95);
+  expect(start.forward - high.forward).toBeGreaterThan(.25);
+  expect(catchStep.rightHand[1] - catchStep.leftHand[1]).toBeGreaterThan(.08);
+  for (const sample of [loaded, high, catchStep, end]) {
+    expect(separation(sample.leftFoot, start.leftFoot)).toBeLessThan(.012);
+    expect(separation(sample.rightFoot, start.rightFoot)).toBeLessThan(.012);
+  }
+  expect(separation(end.leftHand, start.leftHand)).toBeLessThan(.012);
+  expect(separation(end.rightHand, start.rightHand)).toBeLessThan(.012);
+});
+
+function lowestSkin(rig: Rig, skin: SourceLod): number {
+  const matrices = new Float32Array(rig.bones * 12);
+  writeBones(matrices, 0, rig.solved, rig.rest, null, 0, 0, 0, 0);
+  let lowest = Infinity;
+  for (let v = 0; v < skin.positions.length / 3; v++) {
+    const x = skin.positions[v * 3]!, y = skin.positions[v * 3 + 1]!, z = skin.positions[v * 3 + 2]!;
+    let height = 0;
+    for (let k = 0; k < 4; k++) {
+      const row = 12 * skin.joints![v * 4 + k]! + 4;
+      height += skin.weights![v * 4 + k]! * (matrices[row]! * x + matrices[row + 1]! * y + matrices[row + 2]! * z + matrices[row + 3]!);
+    }
+    lowest = Math.min(lowest, height);
+  }
+  return lowest;
+}
+
+artTest("the parasaur's hide keeps ground contact as it rolls up and rears", () => {
+  const pack = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
+  const rig = buildRig(pack.header.rigs.find(r => r.id === "core:parasaur")!, pack.clips)!;
+  const skin = unpackMeshes(pack).find(m => m.id === "core:parasaur")!.lods[0]!;
+  for (const name of ["torpor_out", "idle_browse"]) {
+    const clip = rig.clips.get(name)!;
+    for (const time of [.37, .55, .82]) {
+      sampleClip(clip, time * (clip.frames - 1), rig.a);
+      solve(rig, rig.a, rig.solved);
+      const lowest = lowestSkin(rig, skin);
+      expect(lowest).toBeGreaterThan(-.02);
+      expect(lowest).toBeLessThan(.02);
+    }
+  }
+});
+
+artTest("the parasaur's visible skin rests on the ground after its death roll", () => {
+  const id = "core:parasaur";
+  const pack = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
+  const rig = buildRig(pack.header.rigs.find(r => r.id === id)!, pack.clips)!;
+  const skin = unpackMeshes(pack).find(m => m.id === id)!.lods[0]!;
+  const doll = drop(rig, 64, 0, 64, 0);
+  expect(rest(doll, world(0), settles(rig))).toBeGreaterThan(0);
+  doll.pose(rig.solved);
+  const lowest = lowestSkin(rig, skin);
+  expect(lowest).toBeGreaterThan(-.045);
+  expect(lowest).toBeLessThan(.05);
 });
 
 test("the ragdolls tested are small, middling and large, and on two legs, on four and with wings", () => {

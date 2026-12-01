@@ -1,65 +1,60 @@
-"""Lay out the native review frames. Requires Pillow and DejaVu Sans."""
+"""Compare two native captures and the replacement's distance levels."""
+import json
 from pathlib import Path
-from PIL import Image,ImageDraw,ImageFont
-import math
-HERE=Path(__file__).resolve().parent
-VIEWS=HERE.parents[5]/'var'/'parasaur'/'views'
-PAPER='#f1f0e9'
-INK='#223a35'
-MUTED='#53605a'
-FONTS=Path('/usr/share/fonts/truetype/dejavu')
-def font(size,bold=False):
-    name='DejaVuSans-Bold.ttf' if bold else 'DejaVuSans.ttf'
-    try:return ImageFont.truetype(str(FONTS/name),size)
-    except OSError:return ImageFont.load_default(size=size)
-def label(draw,x,y,s,size=17,bold=False,color=INK):
-    draw.text((x,y),s,font=font(size,bold),fill=color)
-def panel(canvas,name,x,y,w,h):
-    im=Image.open(VIEWS/(name+'.png')).convert('RGB')
-    canvas.paste(im.resize((w,h),Image.Resampling.LANCZOS),(x,y))
-def header(canvas,title,sub):
-    draw=ImageDraw.Draw(canvas)
-    label(draw,24,18,title,27,True)
-    label(draw,24,57,sub,15,False,MUTED)
-    return draw
+from PIL import Image, ImageDraw, ImageFont
 
-col,row=334,208
-sheet=Image.new('RGB',(4*col+5*14,2*row+198),PAPER)
-d=header(sheet,'Parasaurolophus • native silhouette comparison','Each pack uses its first idle frame. Camera, light and four RGB swatches match across both bare animals.')
-columns=[('previous','clay','Earlier mesh · clay'),('new','clay','Original sculpt · clay'),
-         ('previous','paint','Earlier mesh · color'),('new','paint','Original sculpt · color')]
-for i,(version,style,title) in enumerate(columns):
-    x=14+(col+14)*i
-    label(d,x,92,title,16,True)
-    for j,shot in enumerate(['profile','quarter']):
-        y=124+j*(row+20)
-        panel(sheet,version+'-'+style+'-'+shot,x,y,col,row)
-label(d,15,sheet.height-30,'Top   Profile       Bottom   Front three-quarter',15,False,MUTED)
-sheet.save(HERE/'native-comparison.jpg',quality=92,subsampling=0)
+ROOT = Path(__file__).resolve().parents[6]
+REVIEW = ROOT / 'var/parasaur'
+OUT = REVIEW / 'review'
+OUT.mkdir(parents=True, exist_ok=True)
+PAPER = '#eceee8'
+INK = '#263a35'
 
-col,row=488,304
-sheet=Image.new('RGB',(2*col+48,2*row+202),PAPER)
-d=header(sheet,'Parasaurolophus • field detail','The same native rig carries the jaw, both sections of the cranial crest and the fitted riding gear.')
-shots=[('new-paint-crest','Crest, eye and bill'),('new-paint-tack','Saddle tree, handgrips and stirrups'),
-       ('new-paint-hoof','Forefoot at rest'),('new-paint-approach','Approach mesh · 4,500 triangles')]
-for i,(name,title) in enumerate(shots):
-    x=16+(col+16)*(i%2);y=91+(row+49)*(i//2)
-    label(d,x,y,title,16,True)
-    panel(sheet,name,x,y+27,col,row)
-sheet.save(HERE/'native-detail.jpg',quality=92,subsampling=0)
 
-labels=['Walk · 2.60 m/s','Run · 6.24 m/s','Swim · 3 m per stroke']
-clips=['walk','run','swim']
-frames=[[Image.open(f).convert('RGB').resize((320,190),Image.Resampling.LANCZOS)
-         for f in sorted(VIEWS.glob('motion-'+clip+'-*.png'),key=lambda f:int(f.stem.split('-')[-1]))] for clip in clips]
-sheet=Image.new('RGB',(992,264),PAPER);d=ImageDraw.Draw(sheet)
-label(d,10,8,'Parasaur locomotion',21,True)
-for i,name in enumerate(labels):label(d,8+328*i,44,name,15,True)
-duration=math.lcm(*(len(seq) for seq in frames))
-animation=[]
-for tick in range(0,duration,2):
-    f=sheet.copy()
-    for i,seq in enumerate(frames):f.paste(seq[tick%len(seq)],(8+328*i,68))
-    animation.append(f)
-animation[0].save(HERE/'native-motion.webp',save_all=True,append_images=animation[1:],loop=0,
-                  duration=[67 if k%3!=2 else 66 for k in range(len(animation))],quality=77,method=3)
+def font(size, bold=False):
+    name = 'DejaVuSans-Bold.ttf' if bold else 'DejaVuSans.ttf'
+    return ImageFont.truetype(name, size)
+
+
+def label(im, x, y, text, size, bold=False):
+    ImageDraw.Draw(im).text((x,y), text, font=font(size,bold), fill=INK)
+
+
+def shot(im, path, x, y, w, h):
+    with Image.open(path) as frame:
+        im.paste(frame.resize((w,h),Image.Resampling.LANCZOS),(x,y))
+
+
+def sheet(name, title, cols):
+    w, h = 662, 388
+    im = Image.new('RGB',(2*w+56,2*h+180),PAPER)
+    label(im,18,12,title,30,True)
+    for i,(title,detail,files) in enumerate(cols):
+        x = 18+i*(w+18)
+        label(im,x,65,title,22,True)
+        label(im,x,98,detail,16)
+        for n,file in enumerate(files):
+            shot(im,file,x,137+n*(h+12),w,h)
+    im.save(OUT/name,quality=94,subsampling=0)
+
+
+before = REVIEW/'before'
+current = REVIEW/'views'
+sheet('01-before-and-after.jpg','Parasaurolophus  /  head and silhouette',[
+    ('Previous animal','Shipped mesh and its wild colors',[before/'profile.png',before/'face.png']),
+    ('Replacement','Original Sketchfab paint and refitted game rig',[current/'profile.png',current/'face.png']),
+])
+sheet('02-body-and-tack.jpg','Parasaurolophus  /  surface and equipment',[
+    ('Bare animal','Standing idle',[current/'quarter.png',current/'crest.png']),
+    ('Saddled animal','Trail saddle fitted to the rib cage',[current/'saddle.png',current/'tack.png']),
+])
+im = Image.new('RGB',(1436,805),PAPER)
+label(im,18,12,'Parasaurolophus  /  distance meshes',30,True)
+label(im,18,59,'The same pose and camera show which details survive each reduction.',17)
+for i,level in enumerate(json.loads((current/'levels.json').read_text())):
+    x = 18 + (i%4)*353
+    y = 108 + (i//4)*326
+    label(im,x,y,f'LOD {i}',21,True)
+    label(im,x,y+33,f'{level["triangles"]:,} triangles  ·  '+('textured' if level['textured'] else 'vertex color'),15)
+    shot(im,current/f'level-{i}.png',x,y+64,341,200)
+im.save(OUT/'03-distance-meshes.jpg',quality=93,subsampling=0)

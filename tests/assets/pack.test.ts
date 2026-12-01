@@ -7,10 +7,11 @@ import { CLIP_ROOT_STEPS, PACK_VERSION, VERTEX_BYTES, lodIndices, lodVertices, p
 import { HUMAN, SLOT_NAMES } from "../../shared/anim/human.ts";
 import { REGION_BASE, defaultPalette } from "../../shared/pack/palette.ts";
 import { MISSING_MESH, coreClips } from "../../tools/pack/build.ts";
+import { splitPack } from "../../tools/pack/split.ts";
 import { surfaceError } from "../../tools/pack/error.ts";
 import { importGlb } from "../../tools/pack/glb.ts";
 import { manifestOf, partHash } from "../../tools/pack/manifest.ts";
-import { buildPack, unpackMeshes, type SourceLod } from "../../tools/pack/write.ts";
+import { bindHash, boxMesh, buildPack, unpackMeshes, type SourceLod } from "../../tools/pack/write.ts";
 import { sampleGlb } from "../fixtures/glb.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
@@ -280,4 +281,20 @@ artTest("the manifest lists every level with the bytes that hold it, and reads b
   expect(bad((m) => (m.meshes[0]!.levels[0]!.at = file.length))).toThrow(/outside/);
   expect(bad((m) => (m.meshes[0]!.levels[0]!.verts += 1))).toThrow(/size/);
   expect(bad((m) => (m.meshes[0]!.levels = []))).toThrow(/no level/);
+});
+
+
+test("a standalone skin resolves its family rig only when the bind joints match", () => {
+  const rig = { id: "test:animal", skeleton: "animal", names: ["hip"], parent: [-1], rest: [0, 1, 0] };
+  const ref = { id: rig.id, bind: bindHash(rig) };
+  const bytes = buildPack([{ id: "test:shell", sharedRig: ref, lods: [boxMesh([1, 1, 1], 0)] }], defaultPalette());
+  expect(() => splitPack(bytes, "test")).toThrow("assemble its shared rig");
+  const standalone = parsePack(bytes);
+  expect(standalone.header.meshes[0]!.sharedRig).toEqual(ref);
+  expect([standalone.header.rigs.length, standalone.clips.clips.length]).toEqual([0, 0]);
+  const sources = unpackMeshes(standalone);
+  const assembled = parsePack(buildPack(sources, defaultPalette(), [], [rig]));
+  expect(assembled.header.meshes[0]!.rig).toBe(0);
+  expect(assembled.header.meshes[0]!.sharedRig).toBeUndefined();
+  expect(() => buildPack(sources, defaultPalette(), [], [{ ...rig, rest: [0, 1.01, 0] }])).toThrow("shared bind pose differs");
 });

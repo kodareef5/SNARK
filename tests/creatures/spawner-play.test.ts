@@ -339,3 +339,19 @@ test("a map file's spawn regions are added to its definition's", () => {
     expect(inBox || near(r, 60, 190) <= 12 + 2.5).toBe(true);
   }
 });
+
+test("natural Tek Parasaurs use the higher level step and count in the herd", () => {
+  const map = writeMap(flatMap(4, { regions: [{ kind: "spawn", spawns: "core:spawns_proving_herd", count: 80, at: [125, 125], radius: 95 }] }));
+  const host = createHost(reg, { wild: true, map, seed: 1 });
+  try {
+    ticks(host, 60);
+    const mechanical = of(host, "core:tek_parasaur"), regular = of(host, "core:parasaur");
+    expect(mechanical.length).toBeGreaterThan(0);
+    expect(regular.length).toBeGreaterThan(mechanical.length);
+    expect(mechanical.every(r => r.genome!.level % 6 === 0 && r.genome!.level <= 180)).toBe(true);
+    expect(regular.every(r => r.genome!.level % 5 === 0 && r.genome!.level <= 150)).toBe(true);
+    expect(host.spawner!.regions[0]!.count).toBe(mechanical.length + regular.length);
+  } finally {
+    host.shutdown();
+  }
+});

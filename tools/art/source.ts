@@ -99,5 +99,8 @@ export function readPacks(dir: string = SOURCE): SourceArt {
       out.details = { header: withBlastEffects(pack.header.details, dirname(file)), atlas: detailsAtlas(pack).slice() };
     }
   }
+  for (const mesh of out.meshes) if (dir === SOURCE && mesh.sharedRig && !from.has("rig " + mesh.sharedRig.id)) {
+    throw new Error(`${mesh.id}: the source packs lack its shared rig ${mesh.sharedRig.id}`);
+  }
   return out;
 }

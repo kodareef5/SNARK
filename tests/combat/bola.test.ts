@@ -79,7 +79,7 @@ test("the bola is ARK's: thrown and charged, no harm, stack 10, weight 0.5, its 
   const tangle = reg.defs[ENTANGLED] as BuffDef;
   expect(tangle).toMatchObject({ seconds: 30, survivorSeconds: 25, root: true, after: "core:entangle_spent" });
   // ARK's list by our ids: the grazer is no ARK creature.
-  expect([...tangle.only!].sort()).toEqual(["core:dodo", "core:parasaur", "core:raptor", "core:survivor"]);
+  expect([...tangle.only!].sort()).toEqual(["core:dodo", "core:parasaur", "core:raptor", "core:survivor", "core:tek_parasaur"]);
   expect(reg.defs[SPENT]).toMatchObject({ seconds: 10, only: ["core:survivor"] });
   expect([FIELDS.buff.only!.waits, FIELDS.buff.survivorSeconds!.waits, FIELDS.buff.after!.waits]).toEqual([undefined, undefined, undefined]);
   // What the fields name is checked, and a weapon with an ammo facet of its own must fly.

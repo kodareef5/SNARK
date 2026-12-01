@@ -1,6 +1,11 @@
 // Validation of the ground creature contracts, before any controller or contact evaluator sees them.
-import type { CreatureAttackDef, CreatureHarvestFacet, Def, SpeciesDef } from "./defs.ts";
+import type { CreatureAttackDef, CreatureGroundActions, CreatureHarvestFacet, Def, SpeciesDef } from "./defs.ts";
 import { DAMAGE_TYPES } from "../sim/damage.ts";
+
+export function groundActionsOf(d: SpeciesDef): CreatureGroundActions | undefined {
+  const secondary = d.bite?.secondary;
+  return d.combat ?? (secondary && { secondary, ai: secondary.rear && { rear: secondary.rear } });
+}
 
 export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): string[] {
   const errors: string[] = [];
@@ -23,6 +28,7 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
     if (!a) { errors.push(`${d.id}: an attack is missing`); return; }
     if (!a.name || !a.clip || !a.socket) errors.push(`${d.id}: an attack needs its name, clip and socket`);
     if (a.bones && (!Array.isArray(a.bones) || a.bones.length === 0 || a.bones.length > 64 || a.bones.some(x => typeof x !== "string" || !x) || new Set(a.bones).size !== a.bones.length)) errors.push(`${d.id}: attack bones must be distinct named joints`);
+    if (a.braced !== undefined && typeof a.braced !== "boolean") errors.push(`${d.id}: attack.braced must be boolean`);
     if (a.alternateClip !== undefined && !a.alternateClip) errors.push(`${d.id}: alternate attack clip must be named`);
     finite("attack.radius", a.radius, 0.01, 8); finite("attack.reach", a.reach, a.radius, 32);
     finite("attack.damage", a.damage, 0, 1e6); finite("attack.stamina", a.stamina, 0, 1e6);
@@ -42,10 +48,11 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
       finite("impale.damagePerSecond", a.impale.damagePerSecond, 0, 1e5);
     }
   };
-  const c = d.combat;
+  const c = groundActionsOf(d);
   if (c) {
     if (d.class !== "creature" || d.fly || d.vehicle) errors.push(`${d.id}: combat is for a ground creature`);
-    if (!c.primary) errors.push(`${d.id}: combat needs a primary attack`); else attack(c.primary);
+    if (c.primary) attack(c.primary);
+    else if (d.combat) errors.push(`${d.id}: combat needs a primary attack`);
     if (c.secondary) attack(c.secondary);
     if (c.secondary && c.charge) errors.push(`${d.id}: secondary is either an attack or a charge`);
     if (c.charge) {
@@ -57,9 +64,16 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
       finite("charge.staminaPerSecond", q.staminaPerSecond, 0, 1e5); attack(q.attack);
     }
     if (c.ai?.primary) {
+      if (!c.primary) errors.push(`${d.id}: primary AI needs a primary contact`);
       finite("ai.primary.bearing", c.ai.primary.bearing, 0, 180);
       finite("ai.primary.distance", c.ai.primary.distance, .1, c.primary?.reach ?? 32);
       finite("ai.primary.arc", c.ai.primary.arc, 1, 90);
+    }
+    if (c.ai?.rear) {
+      if (!c.secondary) errors.push(`${d.id}: rear AI needs a secondary attack`);
+      finite("ai.rear.minDistance", c.ai.rear.minDistance, 0, c.secondary?.reach ?? 32);
+      finite("ai.rear.maxDistance", c.ai.rear.maxDistance, c.ai.rear.minDistance + .01, c.secondary?.reach ?? 32);
+      finite("ai.rear.arc", c.ai.rear.arc, 1, 90);
     }
     if (c.ai?.charge) {
       if (!c.charge) errors.push(`${d.id}: charge AI needs a charge ability`);

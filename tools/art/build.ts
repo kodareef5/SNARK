@@ -17,7 +17,8 @@ import { spanOf, tangentsOf } from "../pack/surface.ts";
 import type { MaterialMaps } from "../pack/texture.ts";
 import { buildDetails } from "../pack/details.ts";
 import { stateFinishes } from "./finishes.ts";
-import { buildPack, unpackMeshes, type SourceDetails, type SourceLod, type SourceMesh } from "../pack/write.ts";
+import { rigOwner } from "./shared-rig.ts";
+import { bindHash, buildPack, unpackMeshes, type SourceDetails, type SourceLod, type SourceMesh } from "../pack/write.ts";
 import type { Asset } from "./assets.ts";
 import { RAW, blender, withScratch } from "./blender.ts";
 import { convertBodies, convertClipLibraries } from "./human.ts";
@@ -114,14 +115,14 @@ export function convertModel(asset: Asset & { spec: CreatureAsset }, glb: string
     }
   }
   // The bare body, then each saddle worn on it and the saddled model, each with the levels its own plan asks for.
-  const textured: { mesh: SourceMesh; maps: MaterialMaps[]; budgets: readonly number[]; flat?: number }[] = [];
+  const textured: { mesh: SourceMesh; maps: MaterialMaps[]; budgets: readonly number[]; flat?: number; authoredSurface?: boolean; distanceLods?: CreatureAsset["distanceLods"] }[] = [];
   const meshes = [made.mesh, ...made.extra].map((source) => {
     const plan = planOf(asset.id, spec, source.id);
     const names = Object.keys(plan.materials);
     if (names.length === 0) return withLevels(source); // A model that brings one level gets the rest from ours.
     // The finest level is the model's, and the rest are made from it in the colours its pictures give them.
-    const first = withMaterials({ ...source, flat: 1, materials: [] }, names, pictured);
-    textured.push({ ...first, budgets: plan.budgets.triangles.slice(1), flat: plan.flat });
+    const first = withMaterials({ ...source, flat: source.lods.length, materials: [] }, names, pictured);
+    textured.push({ ...first, budgets: plan.budgets.triangles.slice(1), flat: plan.flat, authoredSurface: plan.authoredSurface, distanceLods: plan.distanceLods });
     return first.mesh;
   });
   measureSpans(textured.map((t) => t.mesh));
@@ -132,14 +133,27 @@ export function convertModel(asset: Asset & { spec: CreatureAsset }, glb: string
       if (bone < 0) out.faults.push(`${asset.id}: preserved LOD bone "${name}" does not exist`);
       return bone;
     });
-    const distanceLods = t.mesh.id === asset.id ? spec.distanceLods?.(made.rig.names!, palette) : undefined;
+    const distanceLods = t.distanceLods?.(made.rig.names!, palette);
     meshes[meshes.indexOf(t.mesh)] = withSurfaceLevels(t.mesh, {
-      budgets: t.budgets, flat: t.flat ?? Math.max(1, t.budgets.length), maps: t.maps, palette, preserveBones, distanceLods, holdParts: spec.holdParts,
+      budgets: t.budgets, flat: t.flat ?? Math.max(1, t.budgets.length), maps: t.maps, palette, authoredSurface: t.authoredSurface, preserveBones, distanceLods, holdParts: spec.holdParts,
     });
   }
+  if (spec.sharedRig) {
+    const owner = rigOwner(asset, spec.sharedRig).rig;
+    const bind = bindHash(owner);
+    if (bindHash(made.rig) !== bind) out.faults.push(`${asset.id}: the bind joints differ from ${owner.id}`);
+    if (spec.clips.length || spec.ragdoll || spec.ground || spec.breath || spec.feet.length || spec.zones.length || spec.sockets.length || spec.hitSurfaces?.length || Object.keys(spec.gaits).length) {
+      out.faults.push(`${asset.id}: the shared rig already owns its clips, contacts, sockets and gaits`);
+    }
+    for (const mesh of meshes) {
+      delete mesh.rig;
+      mesh.sharedRig = { id: owner.id, bind };
+    }
+  } else {
+    out.rigs.push(made.rig);
+    out.clips.push(...made.clips);
+  }
   out.meshes.push(...meshes);
-  out.rigs.push(made.rig);
-  out.clips.push(...made.clips);
   out.warnings.push(...made.warnings);
   out.faults.push(...made.faults);
   const w = made.weights;
@@ -396,7 +410,7 @@ export function repack(file: Uint8Array, levels: boolean, asset?: Asset): Uint8A
   const meshes = unpackMeshes(pack).map((m) => {
     // What a piece's asset states of its levels' errors now, it states again.
     const measured = withStated({ ...m, lods: m.lods.map(({ error: _, ...lod }) => colour(m, lod)) }, stating.find((p) => p.id === m.id)?.errors, faults);
-    if (!levels || m.rig === undefined || !own.has(m.rig)) return measured;
+    if (!levels || (!m.sharedRig && (m.rig === undefined || !own.has(m.rig)))) return measured;
     if (!m.flat) return withLevels({ ...measured, lods: [measured.lods[0]!] });
     const spec = asset?.spec;
     if (!asset || spec?.kind !== "creature") throw new Error(`${m.id} is drawn with materials: its levels are made again only from its asset's pictures`);
@@ -404,16 +418,19 @@ export function repack(file: Uint8Array, levels: boolean, asset?: Asset): Uint8A
     // The body's plan, or a worn saddle's or the saddled model's own.
     const plan = planOf(asset.id, spec, m.id);
     const budgets = plan.budgets.triangles.slice(1);
-    const names = pack.header.rigs.find(r => r.id === m.rig)?.names ?? [];
+    const rig = m.sharedRig ? rigOwner(asset, m.sharedRig.id).rig : pack.header.rigs.find(r => r.id === m.rig);
+    if (m.sharedRig && bindHash(rig!) !== m.sharedRig.bind) throw new Error(`${m.id}: rebuild its shared bind pose`);
+    const names = rig?.names ?? [];
     const preserveBones = spec.preserveBones?.map(name => {
       const index = names.indexOf(name);
       if (index < 0) throw new Error(`${m.id}: preserved bone ${name} is absent from its rig`);
       return index;
     });
-    const distanceLods = m.id === asset.id ? spec.distanceLods?.(names, palette) : undefined;
-    return withSurfaceLevels({ ...measured, lods: [measured.lods[0]!] }, {
+    const distanceLods = plan.distanceLods?.(names, palette);
+    const lods = measured.lods.slice(0, plan.authoredSurface ? m.flat : 1);
+    return withSurfaceLevels({ ...measured, lods }, {
       budgets, flat: plan.flat ?? Math.max(1, budgets.length), maps: measured.materials!.map((d) => pictures.get(d.id) ?? {}),
-      palette, preserveBones, distanceLods, holdParts: spec.holdParts,
+      palette, authoredSurface: plan.authoredSurface, preserveBones, distanceLods, holdParts: spec.holdParts,
     });
   });
   // A creature's rig takes what its asset now says of how it moves and dies.

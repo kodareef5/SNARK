@@ -1265,7 +1265,7 @@ export class Agent implements ToolHost {
     if (target.entity < 0 || (target.flags & (VIEW_PROP | VIEW_PLAYER)) !== 0) throw new Bad(`${target.id} is not a creature`);
     const saddle = reg.saddleFits[item] !== 0;
     const dose = reg.doseTorpor[item]! > 0;
-    if (saddle && reg.saddleFits[item] !== target.kind) throw new Bad(`a ${this.nameOf(item)} fits a ${this.nameOf(reg.saddleFits[item]!)}, not a ${this.nameOf(target.kind)}`);
+    if (saddle && reg.saddleFits[item] !== reg.family[target.kind]) throw new Bad(`a ${this.nameOf(item)} fits a ${this.nameOf(reg.saddleFits[item]!)}, not a ${this.nameOf(target.kind)}`);
     const opened = await this.openCreature(target, amount(a, "wait_s", 0, 50, 25), ctx);
     if (opened.state !== "done") return opened;
     const want = saddle || (dose && a.count === undefined) ? 1 : a.count === undefined ? inv.total(item) : whole(a, "count", 1, 65535);

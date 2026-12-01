@@ -44,9 +44,9 @@ export const EXPLOSIVES: readonly Def[] = [
   // Iguanodon, Jerboa, Jug Bug, Kairuku, Lymantria, Lystrosaurus, Megalania, Megaloceros, Mesopithecus, Microraptor,
   // Moschops, Otter, Oviraptor, Ovis, Pachy, Pegomastax, Pelagornis, Phiomia, Pteranodon, Pulmonoscorpius, Ravager,
   // Sabertooth, Shinehorn, Tapejara, Terror Bird, Troodon, Tropeognathus, Unicorn, Vulture, Yeti, and the page's event,
-  // Tek, ghost and machine variants (Bunny and Party Dodo, Zomdodo, Tek Parasaur, Tek Raptor, Bulbdog Ghost, Direwolf
+  // Tek, ghost and machine variants (Bunny and Party Dodo, Zomdodo, Tek Raptor, Bulbdog Ghost, Direwolf
   // Ghost, Desert Titan Flock, Enforcer, Scout, Macrophage, Noglin).
-  { type: "buff", id: id("entangled"), label: "Entangled", color: 15, seconds: 30, survivorSeconds: 25, root: true, only: [id("dodo"), id("parasaur"), id("raptor"), id("survivor")], after: id("entangle_spent") },
+  { type: "buff", id: id("entangled"), label: "Entangled", color: 15, seconds: 30, survivorSeconds: 25, root: true, only: [id("dodo"), id("parasaur"), id("tek_parasaur"), id("raptor"), id("survivor")], after: id("entangle_spent") },
   // "A 10 second grace period after being released before a player can be Bola'd again" (patch 240.5): survivors only.
   { type: "buff", id: id("entangle_spent"), label: "Free of the snare", color: 15, seconds: 10, only: [id("survivor")] },
   ...making("bola", "Snare stones", 9, 8, 1, 3, [["thatch", 10], ["stone", 3], ["fiber", 15], ["hide", 3]]),

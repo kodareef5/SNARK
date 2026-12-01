@@ -80,7 +80,7 @@ export function readResource(s: ClientSession, uri: string, guide: string): stri
       out[label(sp)] = {
         ...(sp.class === "vehicle" ? { vehicle: true } : { temper: ["flees", "defends", "hunts"][reg.temper[k]!] ?? "flees" }),
         ...(reg.taming[k] ? { tames: true, eats: foods } : {}),
-        ...(saddles.has(k) ? { saddle: saddles.get(k) } : {}),
+        ...(saddles.has(reg.family[k]!) ? { saddle: saddles.get(reg.family[k]!) } : {}),
         ...(reg.flies[k] ? { flies: true } : {}),
         ...(reg.carriable[k] ? { carried_in_arms: true } : {}),
       };

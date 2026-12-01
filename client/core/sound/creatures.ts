@@ -216,7 +216,8 @@ export class CreatureSounds {
   private bookOf(kind: number): Book | null {
     const d = this.reg.defs[kind];
     if (d?.type !== "species") return null;
-    const book = new Book(d.id, `species/${d.class}`, this.made[kind] ?? null, this.reg.bodyHeight[kind]!, this.lib, this.res, d.bite ? (this.reg.weapon[kind]?.strikeTick ?? null) : null, this.sheets.find((s) => s.owner === d.id) ?? null, !!d.roar || d.id === PITBULL_BODY);
+    const owner = d.family?.base ?? d.id;
+    const book = new Book(owner, `species/${d.class}`, this.made[kind] ?? null, this.reg.bodyHeight[kind]!, this.lib, this.res, d.bite ? (this.reg.weapon[kind]?.strikeTick ?? null) : null, this.sheets.find((s) => s.owner === owner) ?? null, !!d.roar || d.id === PITBULL_BODY);
     return book.reach > 0 ? book : null;
   }
 
@@ -278,7 +279,7 @@ export class CreatureSounds {
           if (st.cue === CUE_ROAR) play(O_ROAR);
           else if (st.cue === CUE_STARTLE) play(O_STARTLED);
           else if (st.cue === CUE_LAND) play(O_LAND);
-          else if (st.cue === CUE_TAKEOFF) play(O_FLAP);
+          else if (st.cue === CUE_TAKEOFF && st.mode === MODE_FLYER) play(O_FLAP);
           else if (st.cue === CUE_TORPOR && st.out) {
             play(O_TORPOR_IN);
             // Knocked out off the ground, its body is heard as it lands.

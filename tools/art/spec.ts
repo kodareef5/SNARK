@@ -244,6 +244,8 @@ export interface CreatureAsset {
   /** Credit displayed in the creature’s game wiki entry for an adapted model. */
   readonly modelCredit?: string;
   readonly kind: "creature";
+  /** Native rig of a sibling creature whose exact bind joints this mesh follows. */
+  readonly sharedRig?: string;
   readonly source: ModelSource;
   /** Metres to one of the model's units. */
   readonly scale: number;
@@ -316,6 +318,8 @@ export interface CreatureAsset {
    * the crumbs around it. Opt in where `--check` shows the first flat levels coming in closer.
    */
   readonly holdParts?: boolean;
+  /** Read the textured body levels from consecutive _LOD objects before the first flat level. */
+  readonly authoredSurface?: boolean;
   /** Artist-built final texture-free body levels, in decreasing detail. Earlier flat levels use the simplifier. */
   readonly distanceLods?: (bones: readonly string[], palette: Uint8Array) => readonly SourceLod[];
   /** What goes limp when it dies. Without it the death clip plays and its last frame stays. */
@@ -352,6 +356,8 @@ export interface WornSpec {
   readonly budgets: { readonly triangles: readonly number[]; readonly texture?: TextureBudget };
   /** The first level drawn flat, as the body's `flat`. */
   readonly flat?: number;
+  /** Artist-built final flat levels for this saddle. */
+  readonly distanceLods?: CreatureAsset["distanceLods"];
 }
 
 /** The creature as it is saddled (CreatureAsset.saddled): the same rig, other meshes and maps. */

@@ -36,7 +36,7 @@ import { BTN_AIR_REMOTE, BTN_SECONDARY, Body, stepBody, stepOut, stillJet, suitC
 import { stepVehicleBody } from "../shared/sim/vehicle-body.ts";
 import type { VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { cancelSportThrow } from "../shared/sim/sport-action.ts";
-import { cancelCreatureAction, creatureHold, stepCreature } from "../shared/sim/creature-actions.ts";
+import { cancelCreatureAction, creatureHold, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
 import { ACT_NONE, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../shared/sim/weapon.ts";
 import { stepAim } from "../shared/sim/aim.ts";
 import { F_ALIVE, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
@@ -122,8 +122,8 @@ export class Players {
   readonly onMountLand = new Signal<[e: number, speed: number]>();
   /** A rising secondary input on the mounted body, after movement and its ordinary bite step. */
   readonly onMountSecondary = new Signal<[e: number]>();
-  /** A driven flyer `e` took off, set down from flight or began a barrel roll this tick, as stepOut still says. */
-  readonly onMountFlight = new Signal<[e: number]>();
+  /** A ridden creature launches, touches down or rolls in flight. Its step report still holds the contact. */
+  readonly onMountAirStep = new Signal<[e: number]>();
   /** Vehicle report is still current; authoritative damage consumes it immediately after the body is stored. */
   readonly onVehicleStep = new Signal<[e: number]>();
   /** The host adds resource contacts around this same shared vehicle step. */
@@ -261,7 +261,7 @@ export class Players {
         const vehicle = world.reg.vehicle[b.kind];
         // This body's own punch this tick: stepOut holds whichever body stepped last.
         let punch = -1;
-        const combat = world.reg.combat[b.kind];
+        const combat = world.reg.groundActions[b.kind];
         const resting = !driving && chainedEmote(ents.emote[e]!);
         const parent = ents.seat[e]! - 1;
         // Who sits in a seat of a car or a saddle and does not steer it is held there; a carried body has no seat slot.
@@ -315,7 +315,7 @@ export class Players {
         } else {
           // A mount's bite goes through the same action step as any blow.
           const jaws = world.reg.weapon[b.kind];
-          if (jaws && !combat) {
+          if (jaws && usesBite(combat, b.act)) {
             stepAction(b, c.heldButtons, c.pressed, jaws);
             if (actionOut.strike) c.did = DID_BITE;
             biteCost(b, world.reg.biteStamina[b.kind]!);
@@ -329,7 +329,7 @@ export class Players {
         ents.pitch[e] = c.heldPitch;
         ents.coast[e] = !driving && !passenger && suitCoasting(b, world.reg.tamedMove[b.kind]!) ? 1 : 0;
         ents.pose(e, T);
-        if (driving && (stepOut.tookOff || stepOut.setDown || stepOut.rolled)) this.onMountFlight.emit(e);
+        if (driving && !vehicle && (stepOut.jumped || stepOut.landSpeed || stepOut.waterEntrySpeed || stepOut.tookOff || stepOut.setDown || stepOut.rolled)) this.onMountAirStep.emit(e);
         if (!driving && (stepOut.glideOpened || stepOut.glideFolded)) this.onGlide.emit(c, stepOut.glideOpened);
         if (stepOut.landSpeed > 0) {
           if (driving) this.onMountLand.emit(e, stepOut.landSpeed);
@@ -370,7 +370,7 @@ export class Players {
     if (c.drive < 0) return;
     if ((ents.flags[c.drive]! & F_ALIVE) !== 0 && ents.gen[c.drive] === c.driveGen) {
       ents.driven[c.drive] = 0;
-      const combat = this.world.reg.combat[ents.kind[c.drive]!];
+      const combat = this.world.reg.groundActions[ents.kind[c.drive]!];
       if (combat) {
         const body = new Body();
         ents.loadBody(c.drive, body);

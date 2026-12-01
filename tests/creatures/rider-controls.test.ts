@@ -4,11 +4,16 @@ import { Pose } from "../../shared/anim/clip.ts";
 import { B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_HIPS, B_LOWER_ARM_L, B_LOWER_ARM_R, B_LOWER_LEG_L, B_LOWER_LEG_R, B_PROP_L, B_PROP_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { defaultLook, REGION_COUNT, lookScales, setRegion } from "../../shared/anim/look.ts";
 import { createMountMotion, mountPose } from "../../shared/anim/mount.ts";
-import { fitRiderControls, RIDER_FEET, RIDER_HANDS, RIDER_KNEES, RIDER_TARGET_FLOATS } from "../../shared/anim/rider-controls.ts";
+import { fitRiderControls, RIDER_FEET, RIDER_FOREARM_ALIGNMENT, RIDER_GRIP_HIGH, RIDER_GRIP_LOW, RIDER_GRIP_RADIUS, RIDER_GRIPS, RIDER_HANDS, RIDER_KNEES, RIDER_SOLES, RIDER_TARGET_FLOATS } from "../../shared/anim/rider-controls.ts";
+import { RiderGrips } from "../../shared/anim/rider-grips.ts";
+import { RiderSoles } from "../../shared/anim/rider-soles.ts";
+import { buildRig } from "../../shared/anim/rigs.ts";
+import { riderTargets } from "../../shared/anim/seat.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { quatAxis } from "../../shared/math/quat.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { fromArt, test } from "../fixtures/needs-art.ts";
+import { coreRegistry } from "../fixtures/world.ts";
 
 const pack = fromArt(() => parsePack(new Uint8Array(readFileSync(new URL("../../assets/source/core/humans/human-bodies/human-bodies.snpk", import.meta.url)))));
 const profile = createMountMotion();
@@ -127,4 +132,39 @@ test("default poles bend outward, authored poles redirect knees, and absent grou
   expect(Math.hypot(...knee.map((value, axis) => value - f.solved.pos[B_LOWER_LEG_L * 3 + axis]!))).toBeGreaterThan(.05);
   const saved = f.pose.rot.slice(); t[0] = 0;
   expect(fitRiderControls(f.pose, f.solved, rest, f.scale, t)).toBe(0); expect([...f.pose.rot]).toEqual([...saved]);
+});
+
+test("mounted parasaur riders reach both grips and plant both soles on the irons", () => {
+  const reg = coreRegistry();
+  const seat = reg.saddleSeats[reg.index.get("core:saddle_parasaur")!]![0]!;
+  const animal = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
+  const rig = buildRig(animal.header.rigs.find(r => r.id === "core:parasaur")!, animal.clips);
+  if (!rig) throw new Error("The Parasaur pack needs a working rig");
+  const targets = new Float64Array(RIDER_TARGET_FLOATS);
+  solve(rig, rig.a, rig.solved);
+  expect(riderTargets(rig, rig.solved, seat, targets)).toBe(true);
+  expect(targets[0]).toBe(RIDER_HANDS | RIDER_FEET | RIDER_KNEES | RIDER_SOLES | RIDER_GRIPS);
+
+  const narrowChest = defaultLook();
+  setRegion(narrowChest, 6, -.86);
+  setRegion(narrowChest, 7, .98);
+  setRegion(narrowChest, 11, -.88);
+  for (const body of pack.header.rigs) {
+    const rest = Float32Array.from(body.rest);
+    for (const [look, outfit] of [[defaultLook(), ""], [narrowChest, "armor/hide/"]] as const) {
+      const prefix = `core:${body.id}/${outfit}`;
+      const glove = body.grips!.find(g => g.mesh === prefix + "hands")!;
+      const footwear = body.soles!.find(s => s.mesh === prefix + "feet")!;
+      const grip = new RiderGrips().update(glove, look, targets[RIDER_GRIP_RADIUS]!, targets[RIDER_GRIP_LOW]!, targets[RIDER_GRIP_HIGH]!, 0, targets[RIDER_FOREARM_ALIGNMENT]!);
+      const soles = new RiderSoles().update(footwear.points, rest, look);
+      expect(grip).not.toBeNull();
+      expect(soles).not.toBeNull();
+
+      const pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES), scale = new Float32Array(HUMAN_BONES * 3);
+      lookScales(look, scale, rest);
+      mountPose(profile, { role: "ride", tick: 0, startTick: 0, durationTicks: 1 }, pose);
+      solve(HUMAN, pose, solved, rest, scale);
+      expect(fitRiderControls(pose, solved, rest, scale, targets, true, undefined, soles, grip)).toBeLessThan(.001);
+    }
+  }
 });

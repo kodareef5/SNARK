@@ -10,11 +10,16 @@ import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { flatWorld } from "../../tests/fixtures/world.ts";
+import { findAssets } from "../art/assets.ts";
+import { rigOwner } from "../art/shared-rig.ts";
 import { unpackMeshes } from "../pack/write.ts";
 
-const id = process.argv[2] ?? "core:rex", name = id.replace(/^core:/, "");
-const bytes = readFileSync(`assets/source/core/creatures/${name}/${name}.snpk`);
-const pack = parsePack(bytes), rig = buildRig(pack.header.rigs.find(r => r.id === id)!, pack.clips)!;
+const id = process.argv[2] ?? "core:rex";
+const asset = (await findAssets()).find(a => a.id === id);
+if (asset?.spec.kind !== "creature") throw new Error("Cannot find creature " + id);
+const bytes = readFileSync(asset.file), pack = parsePack(bytes);
+const owner = asset.spec.sharedRig ? rigOwner(asset, asset.spec.sharedRig) : null;
+const rig = buildRig(owner?.rig ?? pack.header.rigs.find(r => r.id === id)!, owner?.clips ?? pack.clips)!;
 const lod = unpackMeshes(pack).find(m => m.id === id)!.lods[0]!;
 const matrices = new Float32Array(rig.bones * 12);
 function sample(clip: string, frame: number, out: Solved = rig.solved): void {
@@ -28,8 +33,8 @@ function clearance(yaw: number, slope: number): { height: number; bone: string }
   for (let i = 0; i < lod.positions.length / 3; i++) {
     const x = lod.positions[i * 3]!, y = lod.positions[i * 3 + 1]!, z = lod.positions[i * 3 + 2]!;
     let above = 0, strongest = -1, joint = 0;
-    for (let k = 0; k < 4; k++) {
-      const j = lod.joints![i * 4 + k]!, w = lod.weights![i * 4 + k]!, b = 12 * j;
+    for (let k = 0; k < (lod.joints ? 4 : 1); k++) {
+      const j = lod.joints?.[i * 4 + k] ?? lod.bones![i]!, w = lod.weights?.[i * 4 + k] ?? 1, b = 12 * j;
       if (!w) continue;
       const worldX = matrices[b]! * x + matrices[b + 1]! * y + matrices[b + 2]! * z + matrices[b + 3]!;
       const worldY = matrices[b + 4]! * x + matrices[b + 5]! * y + matrices[b + 6]! * z + matrices[b + 7]!;

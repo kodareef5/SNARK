@@ -112,7 +112,7 @@ export const CUE_TORPOR = 3;
  * A creature that carries in its feet has HOLD_CARRY as its hold, as a survivor carrying in her arms does, so its grab
  * and its letting go can begin at its action's start and need no cue.
  */
-export const CUE_TAKEOFF = 4;
+export const CUE_TAKEOFF = 4; // A walker jumps and a flyer takes off.
 export const CUE_ROLL = 5;
 /** On a body (CUE_DEAD), for as long as it lies: it died in its own flight, and goes limp from its death in the air. */
 export const CUE_FELL = 6;

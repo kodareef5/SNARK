@@ -11,7 +11,7 @@ benchmark record. Links into the rest of `planning/` lead nowhere there.
 ## What the releases hold
 
 - **`art`**: textures, packs, sounds, music, fonts and the third-party models the conversions
-  read, one archive to an asset. `distribution/source-files.txt` lists every file in them.
+  read, one archive to an asset. Each asset’s `CREDIT.txt` travels with it. `distribution/source-files.txt` lists every file in them.
   Reference pictures, films and concept models are not included.
 - **`map-kits`**: one prepared kit to a city, the layers the map build reads. It spares you the
   8 to 10 GB of public downloads they were made from.

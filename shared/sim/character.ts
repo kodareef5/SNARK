@@ -174,6 +174,8 @@ const WATER_DRAG = 0.85;
 export const stepOut = {
   /** Downward speed at which an airborne body touched down this tick, or 0. A flyer setting down from flight has 0. */
   landSpeed: 0,
+  jumped: false,
+  waterEntrySpeed: 0,
   /** A flyer took off this tick, set down from flight on the ground or water unhurt, or began a barrel roll. */
   tookOff: false,
   setDown: false,
@@ -1049,6 +1051,8 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   const jetPressed = jetKeys & ~b.jetKeys;
   b.jetKeys = jetKeys;
   if (b.mode !== MODE_WALK || b.seat || !(b.jetGear & JET_CUIRASS)) b.jetJumpTap = b.jetArmed = b.jetCharge = b.jetCoast = 0;
+  stepOut.jumped = false;
+  stepOut.waterEntrySpeed = 0;
   stepOut.tookOff = false;
   stepOut.setDown = false;
   stepOut.rolled = false;
@@ -1696,8 +1700,10 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     grounded = false;
     b.jetThrust = b.jetCoast = 0;
     glide = 0;
+    stepOut.waterEntrySpeed = wasGrounded ? 0 : Math.max(0, -vy, fall);
     stepOut.landSpeed = 0;
   }
+  stepOut.jumped = jumped && !grounded && b.mode === MODE_WALK;
   if (glide !== 0 && !wasGliding) stepOut.glideOpened = true;
   else if (glide === 0 && wasGliding) stepOut.glideFolded = true;
   b.glide = glide;

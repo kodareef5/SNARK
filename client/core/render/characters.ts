@@ -53,7 +53,7 @@ import { Solved, boneToModel, solve, type Skeleton } from "../../../shared/anim/
 import { CreatureAnim, advanceCreature, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
 import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../../../shared/pitbull.ts";
-import { buildRig, buildRigs, type PlantLeg } from "../../../shared/anim/rigs.ts";
+import { buildRig, buildRigs, type Rig, type PlantLeg } from "../../../shared/anim/rigs.ts";
 import { fallenPose, blendFromFall } from "../../../shared/anim/human-fall.ts";
 import { BODY_REACH } from "../../../shared/anim/zones.ts";
 import type { Pack, PackRig, PackGrip } from "../../../shared/pack/pack.ts";
@@ -578,6 +578,7 @@ export class Characters {
   readonly anims: (CreatureAnim | null)[];
   private readonly waiting: { kind: number; body: Creature }[];
   private readonly rigs: readonly PackRig[];
+  private readonly streamedRigs = new Map<number, Rig>();
   /** Per content index. */
   private readonly worn: (Worn | null)[];
   /** Per item: the skin zones a garment hides while its cut is drawn, a bit each; 0 for anything else. */
@@ -894,14 +895,15 @@ export class Characters {
       if (d?.type !== "species" || d.skeleton === undefined || d.skeleton === HUMAN.id) return null;
       const id = bind.id(d.id, "rig");
       const rig = rigs.get(id);
-      const mesh = bind.own(d.id, "body");
+      let mesh = bind.own(d.id, "body");
+      if (d.family && (mesh < 0 || pack.header.rigs[table.rig[mesh]!]?.id !== id)) mesh = bind.own(d.family.base, "body");
       if (!rig || mesh < 0) return null;
       // A worn saddle must share the body’s specific rig and its rest pose.
       const on = (m: number): number => (m >= 0 && pack.header.rigs[table.rig[m]!]?.id === id ? m : -1);
       const saddled = on(bind.own(d.id, "saddled"));
       const worn = new Map<number, number>();
       reg.saddleFits.forEach((fits, item) => {
-        const m = fits === i ? on(bind.own(reg.ids[item]!, "worn")) : -1;
+        const m = fits === reg.family[i] ? on(bind.own(reg.ids[item]!, "worn")) : -1;
         if (m >= 0) worn.set(item, m);
       });
       const wreck = bind.own(d.id, "wreck");
@@ -2397,7 +2399,11 @@ export class Characters {
         this.waiting[kept++] = entry;
         continue;
       }
-      const rig = buildRig(this.rigs.find((r) => r.id === c.anim.rig.id)!, set)!;
+      let rig = this.streamedRigs.get(c.clips);
+      if (!rig) {
+        rig = buildRig(this.rigs.find((r) => r.id === c.anim.rig.id)!, set)!;
+        this.streamedRigs.set(c.clips, rig);
+      }
       c.anim = speciesAnim(this.reg, kind, rig);
       if (c !== this.puppy) this.anims[kind] = c.anim;
       const dog = this.creatures[this.dogKind];
@@ -2408,7 +2414,7 @@ export class Characters {
       for (const id of this.gaits.keys()) {
         const gait = this.gaits.get(id)!;
         if (gait.kind === kind) this.gaits.delete(id);
-        else if (this.reg.saddleFits[Math.floor(gait.riderProfile / (MAX_SEATS + 1))] === kind) gait.form = -1;
+        else if (this.reg.saddleFits[Math.floor(gait.riderProfile / (MAX_SEATS + 1))] === this.reg.family[kind]) gait.form = -1;
       }
     }
     this.waiting.length = kept;

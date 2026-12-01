@@ -49,7 +49,7 @@ export function fillAction(m: ActionModel & { ammo: string; buildSays?: string }
   }
   if (!session.weaponsAllowed) return;
   const b = session.own;
-  const creature = session.driving >= 0 ? reg.combat[b.kind] : null;
+  const creature = session.driving >= 0 ? reg.groundActions[b.kind] : null;
   if (creature) {
     const charge = creature.charge, impale = creature.secondary?.impale;
     if (b.act === ACT_DRAW && charge) {

@@ -139,6 +139,23 @@ function bent(lod: SourceLod): SourceLod {
   return { ...lod, positions };
 }
 
+test("authored textured levels keep their surface and bake their own paint", () => {
+  const tube = tubeMesh();
+  const source = { ...tube, lods: tube.lods.slice(0, 2) };
+  const { base, mask, mask2 } = tubePictures();
+  const reduced = source.lods[1]!;
+  const plan = { budgets: [tris(reduced)], flat: 2, maps: [{ base, mask, mask2 }, { base }], palette, authoredSurface: true };
+  const made = withSurfaceLevels(source, plan);
+  const lod = made.lods[1]!;
+  expect(made.flat).toBe(2);
+  expect(lod.indices.length).toBe(reduced.indices.length);
+  expect(corners(lod, 0)).toEqual(corners(reduced, 0));
+  expect(lod.colors.some(c => c >= REGION_BASE)).toBe(true);
+  expect(lod.error).toBeGreaterThan(0);
+  expect(() => withSurfaceLevels(source, { ...plan, budgets: [1] })).toThrow("triangle budget");
+  expect(() => withSurfaceLevels(tube, plan)).toThrow("expected 2 authored");
+});
+
 test("an authored far silhouette follows generated levels and retains its bone bindings", () => {
   const source = tubeMesh();
   const coarse = block(1);

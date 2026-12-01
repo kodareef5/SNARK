@@ -1,7 +1,8 @@
 // The mesh simplifier: coarser levels keep the shape, the outline of each colour, and the bone of every vertex.
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { parsePack } from "../../shared/pack/pack.ts";
-import { defaultPalette } from "../../shared/pack/palette.ts";
+import { defaultPalette, REGION_BASE } from "../../shared/pack/palette.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { corePackBytes, frozenPack } from "../fixtures/pack.ts";
 import { CREATURE_ASSETS } from "../fixtures/assets.ts";
@@ -206,5 +207,35 @@ artTest("the native Parasaur streams seven decreasing body meshes across its tex
       expect(lod.indexCount).toBeLessThan(mesh.lods[level - 1]!.indexCount);
       expect(lod.error).toBeGreaterThan(mesh.lods[level - 1]!.error);
     }
+  }
+});
+
+artTest("the far parasaur keeps its crest gap, dyed tip, four feet and tail", () => {
+  const path = new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url);
+  const pack = parsePack(readFileSync(path)), names = pack.header.rigs[0]!.names!;
+  const body = unpackMeshes(pack).find(m => m.id === "core:parasaur")!;
+  for (const lod of body.lods.slice(-2)) {
+    const surface = measureSurface(lod);
+    expect([surface.parts, surface.openEdges, surface.insideOut]).toEqual([1, 0, 0]);
+    for (const sole of ["manus_l", "manus_r", "toes_l", "toes_r"]) {
+      expect(lod.bones!.some((joint, v) => names[joint] === sole && lod.positions[v * 3 + 1]! < .035)).toBe(true);
+    }
+    expect(lod.bones!.some((joint, v) => names[joint] === "tail_5" && lod.positions[v * 3 + 2]! < -4.55)).toBe(true);
+    expect(lod.bones!.some((joint, v) => names[joint] === "crest_tip" && lod.colors[v] === REGION_BASE + 3)).toBe(true);
+    // A vertical slice passes through the neck and crest with open air between.
+    const occupied: number[][] = [];
+    for (let t = 0; t < lod.indices.length; t += 3) {
+      const cut: number[] = [];
+      for (let k = 0; k < 3; k++) {
+        const a = lod.indices[t + k]! * 3, b = lod.indices[t + (k + 1) % 3]! * 3;
+        const za = lod.positions[a + 2]!, zb = lod.positions[b + 2]!;
+        if ((za - 1.5) * (zb - 1.5) >= 0) continue;
+        const ya = lod.positions[a + 1]!, yb = lod.positions[b + 1]!;
+        cut.push(ya + (yb - ya) * (1.5 - za) / (zb - za));
+      }
+      if (cut.length) occupied.push([Math.min(...cut), Math.max(...cut)]);
+    }
+    const blocked = (y: number) => occupied.some(([lo, hi]) => lo! <= y && y <= hi!);
+    expect([blocked(2), blocked(2.75), blocked(3.16)]).toEqual([true, false, true]);
   }
 });

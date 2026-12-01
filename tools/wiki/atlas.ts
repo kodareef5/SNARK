@@ -109,8 +109,10 @@ export function obeliskMarks(eyes: readonly { name: string; x: number; z: number
 }
 
 /** The species each spawn table may add, those that wait for a feature left out. */
-function speciesOf(def: SpawnsDef): string[] {
-  return [...new Set(def.entries.filter((e) => !e.waits).flatMap((e) => e.group))];
+function speciesOf(def: SpawnsDef, defs: readonly Def[]): string[] {
+  const kinds = new Set(def.entries.filter((e) => !e.waits).flatMap((e) => e.group));
+  for (const d of defs) if (d.type === "species" && d.family && kinds.has(d.family.base)) kinds.add(d.id);
+  return [...kinds];
 }
 
 /** Pixels across and down a picture of the map whose longer side is `side`, each pixel as wide as it is deep. */
@@ -165,7 +167,7 @@ export function ground(palette: Uint8Array, map: ReturnType<typeof parseMap>, si
 export function buildAtlases(reg: Registry, palette: Uint8Array, maps: string, out: string, prefix: string): Atlas[] {
   mkdirSync(out, { recursive: true });
   const defs = reg.defs.filter((d): d is Def => d !== null);
-  const spawns = new Map(defs.filter((d): d is SpawnsDef => d.type === "spawns").map((d) => [d.id, speciesOf(d)]));
+  const spawns = new Map(defs.filter((d): d is SpawnsDef => d.type === "spawns").map((d) => [d.id, speciesOf(d, defs)]));
   const colours = JSON.stringify(defs.filter((d) => d.type === "node").map((d) => [d.id, d.color]));
   const atlases: Atlas[] = [];
   for (const def of MAPS as readonly MapDef[]) {
