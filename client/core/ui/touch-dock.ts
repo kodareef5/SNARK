@@ -164,7 +164,8 @@ interface Contact {
 
 /** How long a thumb rests on the rim before its key goes down, in milliseconds. A quicker tap is a press and release. */
 const HOLD_AFTER = 80;
-const RIM_PADDING = 12;
+export const RIM_PADDING = 12;
+export const actionRimWidth = (unit: number): number => clamp(46 * unit, 44, 46);
 const KEY_EDGE = 6, KEY_DISC = 7, KEY_FACE = 8, KEY_FAMILY = 10;
 
 export class TouchRims {
@@ -573,7 +574,7 @@ export class TouchRims {
     const x0 = W - f.right * u - view.width, rest = H * (W < H ? .52 : .51) - view.height / 2;
     // Shut, the fan stands where its way in is clear of the thumb's controls, and it opens where it stood.
     // The rim keeps at least a thumb's width even when the rest of the HUD scales down.
-    const column = clamp(46 * u, 44, 46);
+    const column = actionRimWidth(u);
     if (this.depth < 0) {
       const drop = freeRow(f, x0 + view.width - column, column, rest + s.cy, 64) - rest - s.cy;
       this.fanDrop = this.placed ? this.fanDrop + (drop - this.fanDrop) * this.ease : drop;

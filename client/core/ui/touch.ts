@@ -200,7 +200,8 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
   const driving = m.vehicle?.active === true, v = driving ? m.vehicle! : null;
   const auxiliary = t.tools || driving || situation !== "foot";
   // The right wheel's hub keeps its column at the edge.
-  const left = f.left + MARGIN, right = f.width - f.right - MARGIN - 35;
+  const rim = touchDock.actionRimWidth(f.unit) + touchDock.RIM_PADDING;
+  const left = f.left + MARGIN, right = f.width - f.right - Math.max(MARGIN + 35, rim / f.unit);
   let bottom = f.height - f.bottom - MARGIN;
   // Above the hotbar and the line over it that says what is loaded, where the cluster would reach them.
   if (hotbarRight + GAP > right - CLUSTER_W) bottom = hotbarTop - GAP - 22;
