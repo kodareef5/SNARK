@@ -4,7 +4,7 @@
 // animation frame whether to draw it. A browser whose GPU is behind slows its animation frames, so the display's rate
 // cannot always be learned: until it is, no frame is drawn sooner than EARLY of the interval asked after the last.
 
-import { RefreshTarget } from "./assets/frames.ts";
+import { RefreshTarget } from "./refresh.ts";
 
 /** The rate frames are held near by default, a second. */
 export const PACE_HZ = 60;
