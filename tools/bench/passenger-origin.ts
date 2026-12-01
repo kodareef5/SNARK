@@ -1,4 +1,4 @@
-// Native App/Host passenger course, not browser frame timing. The driver circles at full throttle while the
+// Native App/Host passenger course, not browser frame timing. The driver circles at full lock near 24 m/s while the
 // passenger aims, fires and reloads normally over seeded TCP loss (2%) and jitter (10 ms). No input/view timestamps
 // or acknowledgements are replaced. App installs the same posed shot-origin callback used during play.
 // bun tools/bench/passenger-origin.ts [all|50|150|300=all] [seconds=30]
@@ -44,7 +44,7 @@ export function passengerOriginTrial(rtt: number, seconds = 30, pack: Pack = cor
     h.run(2500);
     if (driver.driving !== car || passenger.driving >= 0 || passenger.own.seat !== car + 1) throw new Error("passenger course lost its seats");
     const app = new App(passenger, h.reg, pack); app.steer = false;
-    h.pilots[0]!.moveZ = 1; h.pilots[0]!.moveX = .35;
+    h.pilots[0]!.moveZ = 1; h.pilots[0]!.moveX = 1;
 
     const server: ServerShot[] = [], local: LocalShot[] = [];
     const combat = h.host.combat, projectiles = h.host.projectiles;
@@ -70,6 +70,8 @@ export function passengerOriginTrial(rtt: number, seconds = 30, pack: Pack = cor
     const update = passenger.update.bind(passenger);
     passenger.update = (now, mx, mz) => {
       frame++;
+      // Near 24 m/s at full lock the circle stays on the map; faster, the tyres' grip widens it past the edge.
+      h.pilots[0]!.moveZ = Math.hypot(ents.vx[car]!, ents.vz[car]!) < 24 ? 1 : 0;
       let buttons = BTN_SECONDARY;
       if (frame >= next && passenger.own.rounds > 0) buttons |= BTN_PRIMARY;
       if (passenger.own.rounds === 0 && frame >= reloadAt) { buttons |= BTN_RELOAD; reloadAt = frame + 240; }
