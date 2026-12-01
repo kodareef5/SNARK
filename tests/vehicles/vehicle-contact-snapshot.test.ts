@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test';
+import { JET_VEHICLE } from '../../content/vehicles/jet.ts';
+import { familyOf } from '../../shared/sim/families.ts';
+import '../../shared/sim/families/jet.ts';
+import { Body } from '../../shared/sim/character.ts';
 import { COMPACT_VEHICLE } from '../../content/vehicles/compact.ts';
 import { BitReader, BitWriter } from '../../shared/net/codec.ts';
-import { CONTACT_HEADER_BITS, CONTACT_LINEAR, CONTACT_MECHANICAL, ContactSnapshot, contactBody, readContacts, writeContacts } from '../../shared/net/contact.ts';
+import { CONTACT_HEADER_BITS, CONTACT_LINEAR, CONTACT_MECHANICAL, ContactSnapshot, contactBody, publicContactBody, readContacts, writeContacts } from '../../shared/net/contact.ts';
 import { makeHandle } from '../../shared/ids.ts';
 import { stepVehicleBody } from '../../shared/sim/vehicle-body.ts';
 import { flatWorld } from '../fixtures/world.ts';
@@ -36,6 +40,29 @@ test('contact snapshot carries only public motion with exact capsule shapes and 
     expect(b.parkingBrake).toBe(a.parkingBrake);
     expect(b.body.vehiclePayloadMass).toBe(0); expect(b.body.fuel).toBe(0);
   }
+});
+
+test('a driver meets only a nearby jet wheel that its contact snapshot shows', () => {
+  const src = new ContactSnapshot(), dst = new ContactSnapshot(), w = new BitWriter(512), r = new BitReader();
+  src.owner = makeHandle(18, 4); src.count = 1;
+  const row = src.rows[0]!, body = new Body();
+  row.handle = makeHandle(19, 4); row.vehicle = true; row.mass = 10000;
+  const world = flatWorld();
+  row.kind = world.kind('core:jet');
+  body.vehicle = true; body.kind = row.kind; body.x = body.z = 40; body.y = 1.3;
+  const car = { x: 40, y: 0, z: 40 + JET_VEHICLE.spec.noseGear, pitch: 0, yaw: 0, roll: 0 };
+  const family = familyOf(COMPACT_VEHICLE)!;
+  for (const gear of [0, 1]) {
+    body.vehicleGear = gear;
+    publicContactBody(body, row.body, JET_VEHICLE);
+    w.reset(); writeContacts(w, src, 4096); r.reset(w.bytes());
+    expect(readContacts(r, dst, 1)).toBe(true);
+    const jet = dst.rows[0]!.state;
+    expect(jet.gear).toBe(gear);
+    expect(!!family.meetsVehicle(COMPACT_VEHICLE, car, JET_VEHICLE, jet)).toBe(gear !== 0);
+  }
+  const parked = { x: body.x, y: body.y, z: body.z, pitch: 0, yaw: 0, roll: 0 };
+  expect(family.meetsVehicle(COMPACT_VEHICLE, car, JET_VEHICLE, parked)).not.toBeNull();
 });
 
 test('every contact packet budget keeps its priority prefix and leaves the following view readable', () => {

@@ -26,9 +26,10 @@ export function contactProxy(): ContactProxy {
   return { handle: 0, epoch: 0, kind: 0, response: 'dynamic', vehicle: false, grounded: false, parkingBrake: false, hitched: false,
     mass: 1, radius: .4, height: 1.8, state: dynamicState(), body: new Body() };
 }
-export function publicContactBody(source: Body, out: Body): void {
+export function publicContactBody(source: Body, out: Body, def?: VehicleDefinition | null): void {
   out.copy(neutral);
   out.kind = source.kind; out.vehicle = source.vehicle; out.grounded = source.grounded;
+  if (def?.movement === 'jet') out.vehicleGear = source.vehicleGear;
   for (const key of CONTACT_LINEAR) out[key] = source[key];
   if (source.vehicle) for (const key of CONTACT_MECHANICAL) out[key] = source[key];
 }
@@ -65,7 +66,7 @@ export function contactBody(b: Body, s: DynamicState): void {
   s.qz = b.vehicle ? b.vehicleQz : 0; s.qw = b.vehicle ? b.vehicleQw : 1;
   s.pitchRate = b.vehicle ? b.vehiclePitchRate : 0;
   s.yawRate = b.vehicle ? b.vehicleYawRate : 0; s.rollRate = b.vehicle ? b.vehicleRollRate : 0;
-  s.payloadMass = b.vehiclePayloadMass; s.flooding = b.vehicleFlooding; s.steering = b.steering;
+  s.payloadMass = b.vehiclePayloadMass; s.flooding = b.vehicleFlooding; s.steering = b.steering; s.gear = b.vehicleGear;
 }
 function writeProxy(w: BitWriter, p: ContactProxy): void {
   w.u32(p.handle); w.u32(p.epoch); w.u16(p.kind);
@@ -74,7 +75,10 @@ function writeProxy(w: BitWriter, p: ContactProxy): void {
   // Shapes use the authority's doubles: rounding a capsule changes grazing-contact and wall separation results.
   w.f64(p.mass); w.f64(p.radius); w.f64(p.height);
   for (const key of CONTACT_LINEAR) w.f32(p.body[key]);
-  if (p.vehicle) for (const key of CONTACT_MECHANICAL) w.f32(p.body[key]);
+  if (p.vehicle) {
+    w.bool(p.body.vehicleGear !== 0);
+    for (const key of CONTACT_MECHANICAL) w.f32(p.body[key]);
+  }
 }
 export function writeContacts(w: BitWriter, snapshot: ContactSnapshot, budgetBits: number): void {
   const start = w.pos;
@@ -118,7 +122,10 @@ export function readContacts(r: BitReader, out: ContactSnapshot, tick: number, s
     p.mass = r.f64(); p.radius = r.f64(); p.height = r.f64();
     b.copy(neutral); b.kind = p.kind; b.vehicle = p.vehicle; b.grounded = p.grounded;
     for (const key of CONTACT_LINEAR) b[key] = r.f32();
-    if (p.vehicle) for (const key of CONTACT_MECHANICAL) b[key] = r.f32();
+    if (p.vehicle) {
+      b.vehicleGear = r.bool() ? 1 : 0;
+      for (const key of CONTACT_MECHANICAL) b[key] = r.f32();
+    }
     if (!(p.mass >= 1 && p.mass <= 1e6 && p.radius >= .01 && p.radius <= 64 && p.height >= .01 && p.height <= 128) ||
         !(b.x >= -1 && b.x <= sizeX + 1 && b.z >= -1 && b.z <= sizeZ + 1 && b.y >= WORLD_MIN_Y && b.y <= WORLD_MAX_Y) ||
         !(Math.abs(b.vx) <= 256 && Math.abs(b.vy) <= 256 && Math.abs(b.vz) <= 256)) return false;

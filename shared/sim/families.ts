@@ -30,7 +30,7 @@ export interface VehicleFamily<D extends VehicleDefinition = VehicleDefinition> 
    */
   step(w: CollisionWorld, b: Body, moveX: number, moveZ: number, buttons: number, def: D, pilot: boolean, environment?: VehicleWorld, yaw?: number, pitch?: number): void;
   /** The parts it meets the world and other vehicles with, its hazard parts first. */
-  parts(def: D): readonly Shape[];
+  parts(def: D, frame?: VehicleFrame): readonly Shape[];
   /** Where its jointed parts stand at `frame`, by joint (a boat's outboards); null where no part turns on a joint. */
   mounts(def: D, frame: VehicleFrame): readonly SolidFrame[] | null;
   /** Its jointed parts swept between two frames, for a block test; undefined where none turns. */
@@ -85,7 +85,7 @@ export function laterFamily(name: string): LaterFamily {
     validateSpec: (d) => code?.validateSpec(d),
     validateRig: (d) => code?.validateRig(d),
     step: (w, b, moveX, moveZ, buttons, def, pilot, environment, yaw, pitch) => want()?.step(w, b, moveX, moveZ, buttons, def, pilot, environment, yaw, pitch),
-    parts: (def) => want()?.parts(def) ?? [],
+    parts: (def, frame) => want()?.parts(def, frame) ?? [],
     mounts: (def, frame) => want()?.mounts(def, frame) ?? null,
     joints: (def, from, to) => want()?.joints(def, from, to),
     jointPivot: (def, joint) => want()?.jointPivot(def, joint),

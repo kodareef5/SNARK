@@ -154,7 +154,7 @@ export class VehicleContacts {
       row.parkingBrake = !!other && (this.ctx.parkingBrake?.(e) ?? false);
       row.vehicle = !!other; row.grounded = (ents.flags[e]! & F_GROUNDED) !== 0;
       ents.loadBody(e, this.publicBody);
-      publicContactBody(this.publicBody, row.body);
+      publicContactBody(this.publicBody, row.body, other);
       row.radius = other ? Math.max(move.radius, contactReach(other)) : move.radius * scale;
       row.height = isSkateboard(other) && this.ctx.driverOf(e) ? SKATER_HEIGHT : stanceHeight(move, ents.stance[e]!) * scale;
       row.hitched = e === towed;
@@ -305,7 +305,8 @@ export class VehicleContacts {
     const ents = this.ctx.world.ents, v = ents.vrow[e]!, off = this.ctx.resting?.(e) ? STILL : 0;
     const near = (a: number, c: number): boolean => Math.abs(a - c) <= off;
     return near(b.x, ents.x[e]!) && near(b.y, ents.y[e]!) && near(b.z, ents.z[e]!) && near(b.vehicleQx, ents.vehicleQx[v]!) && near(b.vehicleQy, ents.vehicleQy[v]!) &&
-      near(b.vehicleQz, ents.vehicleQz[v]!) && near(b.vehicleQw, ents.vehicleQw[v]!) && b.steering === ents.steering[v];
+      near(b.vehicleQz, ents.vehicleQz[v]!) && near(b.vehicleQw, ents.vehicleQw[v]!) && b.steering === ents.steering[v] &&
+      (this.ctx.world.reg.vehicle[ents.kind[e]!]?.movement !== 'jet' || b.vehicleGear === ents.vehicleGear[v]);
   }
 
   private includeTravel(def: VehicleDefinition, dx: number, dz: number): void {
@@ -349,10 +350,10 @@ export class VehicleContacts {
     this.defA = world.reg.vehicle[ents.kind[car]!]!; this.defB = world.reg.vehicle[kind] ?? undefined;
     const scale = ents.grown[e] ? youngScale(world.reg.birthScale[kind]!, ents.span[e]!, ents.grown[e]!, world.tick) : 1;
     this.radiusB = move.radius * scale; this.heightB = stanceHeight(move, ents.stance[e]!) * scale;
-    this.loadRigid(car, this.a.state); this.fromBody(frame.body, this.a.prior);
+    this.loadRigid(car, this.a.state); contactBody(frame.body, this.a.prior);
     this.loadRigid(e, this.b.state); Object.assign(this.b.prior, this.b.state);
     const captured = this.defB ? this.frames.get(e) : undefined;
-    if (captured?.tick === world.tick && captured.handle === makeHandle(e, ents.gen[e]!) && captured.pid === ents.pid[e] && captured.motionEpoch === world.history.motionEpoch(e)) this.fromBody(captured.body, this.b.prior);
+    if (captured?.tick === world.tick && captured.handle === makeHandle(e, ents.gen[e]!) && captured.pid === ents.pid[e] && captured.motionEpoch === world.history.motionEpoch(e)) contactBody(captured.body, this.b.prior);
     // Vehicles have explicit pre-step captures. A rejected capture must not revive through an older history row.
     else if (!this.defB && world.history.at(world.tick - 1, e, this.past) && !this.past.seat) {
       this.b.prior.x = this.past.x; this.b.prior.y = this.past.y; this.b.prior.z = this.past.z;
@@ -409,14 +410,6 @@ export class VehicleContacts {
     return null;
   }
 
-  private fromBody(b: Body, s: DynamicState): void {
-    s.x = b.x; s.y = b.y; s.z = b.z; s.vx = b.vx; s.vy = b.vy; s.vz = b.vz;
-    s.yaw = b.vehicleYaw; s.pitch = b.vehiclePitch; s.roll = b.vehicleRoll;
-    s.qx = b.vehicleQx; s.qy = b.vehicleQy; s.qz = b.vehicleQz; s.qw = b.vehicleQw;
-    s.pitchRate = b.vehiclePitchRate; s.yawRate = b.vehicleYawRate; s.rollRate = b.vehicleRollRate;
-    s.payloadMass = b.vehiclePayloadMass; s.flooding = b.vehicleFlooding; s.steering = b.steering;
-  }
-
   private loadRigid(e: number, s: DynamicState): void {
     const ents = this.ctx.world.ents, v = ents.vrow[e]!;
     s.x = ents.x[e]!; s.y = ents.y[e]!; s.z = ents.z[e]!;
@@ -424,7 +417,7 @@ export class VehicleContacts {
     s.yaw = ents.vehicleYaw[v]!; s.pitch = ents.vehiclePitch[v]!; s.roll = ents.vehicleRoll[v]!;
     s.qx = ents.vehicleQx[v]!; s.qy = ents.vehicleQy[v]!; s.qz = ents.vehicleQz[v]!; s.qw = ents.vehicleQw[v]!;
     s.pitchRate = ents.vehiclePitchRate[v]!; s.yawRate = ents.vehicleYawRate[v]!; s.rollRate = ents.vehicleRollRate[v]!;
-    s.payloadMass = ents.vehiclePayloadMass[v]!; s.flooding = ents.vehicleFlooding[v]!; s.steering = ents.steering[v]!;
+    s.payloadMass = ents.vehiclePayloadMass[v]!; s.flooding = ents.vehicleFlooding[v]!; s.steering = ents.steering[v]!; s.gear = ents.vehicleGear[v]!;
   }
 
   private store(e: number, s: DynamicState, vehicle: boolean): void {

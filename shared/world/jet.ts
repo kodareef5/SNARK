@@ -99,14 +99,14 @@ function poseState(): JetState {
 function frameState(at: VehicleFrame, slot: 0 | 1 = 0): JetState {
   const state = poses[slot];
   state.x = at.x; state.y = at.y; state.z = at.z;
-  state.yaw = at.yaw; state.pitch = at.pitch; state.roll = at.roll;
+  state.yaw = at.yaw; state.pitch = at.pitch; state.roll = at.roll; state.gear = at.gear ?? 1;
   vehicleRotation(at, q);
   state.qx = q[0]!; state.qy = q[1]!; state.qz = q[2]!; state.qw = q[3]!;
   return state;
 }
 function interaction(def: JetVehicleDefinition, state: JetState, obstacle: Solid, slack: number): JetInteraction | null {
   interactionHit.otherRotor = interactionHit.otherPropeller = false;
-  for (const part of jetShapes(def)) {
+  for (const part of jetShapes(def, state.gear !== 0)) {
     sweep(part, state, state, interactionSweep);
     if (solidContact(interactionSweep.solid, obstacle, interactionHit, slack)) return interactionHit;
   }

@@ -14,7 +14,7 @@ export function meetOther<H extends OtherHit>(other: VehicleDefinition, otherFra
   const family = familyOf(other);
   if (!family) return null;
   const mounts = family.mounts(other, otherFrame);
-  for (const part of family.parts(other)) {
+  for (const part of family.parts(other, otherFrame)) {
     const pose = part.joint === undefined || !mounts ? target : mounts[part.joint]!;
     sweep(part, pose, pose, swept);
     const hit = meet(swept.solid);

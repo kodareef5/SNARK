@@ -58,7 +58,7 @@ export class ServerFootContacts {
     for (const i of found) {
       const v = ents.vrow[i]!;
       list.push(ents.kind[i]!, dequantX(quantX(ents.x[i]!)), dequantY(quantY(ents.y[i]!)), dequantX(quantX(ents.z[i]!)), packVehiclePose(ents.vehiclePitch[v]!, ents.vehicleRoll[v]!, ents.steering[v]!),
-        packVehicleQuaternionPair(ents.vehicleQx[v]!, ents.vehicleQy[v]!), packVehicleQuaternionPair(ents.vehicleQz[v]!, ents.vehicleQw[v]!));
+        packVehicleQuaternionPair(ents.vehicleQx[v]!, ents.vehicleQy[v]!), packVehicleQuaternionPair(ents.vehicleQz[v]!, ents.vehicleQw[v]!), ents.vehicleGear[v]!);
     }
     if (this.contacts.meet(before, b, p, list)) this.met++;
   }

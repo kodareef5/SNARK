@@ -122,7 +122,7 @@ export class VehiclePrediction {
       const index = snapshot.tick & 15, known = p.historyTick[index] === snapshot.tick ? p.history[index]! : p.fact.state;
       const changed = fresh || teleport || !p.active || physical !== wasPhysical || p.fact.parkingBrake !== fact.parkingBrake || p.fact.grounded !== fact.grounded || p.fact.kind !== fact.kind || p.fact.response !== fact.response || p.fact.radius !== fact.radius || p.fact.height !== fact.height ||
         p.fact.mass !== fact.mass || p.fact.body.vehicleGroundPitch !== fact.body.vehicleGroundPitch ||
-        p.fact.body.vehicleGroundRoll !== fact.body.vehicleGroundRoll || p.fact.body.vehicleRideOffset !== fact.body.vehicleRideOffset ||
+        p.fact.body.vehicleGear !== fact.body.vehicleGear || p.fact.body.vehicleGroundRoll !== fact.body.vehicleGroundRoll || p.fact.body.vehicleRideOffset !== fact.body.vehicleRideOffset ||
         p.fact.body.vehicleRideVelocity !== fact.body.vehicleRideVelocity || !sameMotion(known, fact.state);
       if (physical && changed || !physical && wasPhysical && p.lastContact > snapshot.tick) this.needsReplay = true;
       if (teleport) {

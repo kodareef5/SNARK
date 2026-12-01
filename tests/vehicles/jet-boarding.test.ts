@@ -121,6 +121,31 @@ test("a jet striking another aircraft at flight speed wrecks and releases its pi
   } finally { h.host.shutdown(); }
 });
 
+for (const [name, gear] of [
+  ["a jet with folded wheels clears a parked car", 0],
+  ["a jet with deployed wheels wrecks on the same car roof", 1],
+] as const) test(name, () => {
+  const { h, ada, at } = camp();
+  try {
+    const jet = vehicle(h, ada, "jet", { at: { x: at.x, z: at.z + 30 }, yaw: 0, drive: true });
+    const p = pilot(h, ada);
+    p.pitch = p.yaw = 0;
+    h.run(300);
+    const ents = h.world.ents, e = jet.e, v = ents.vrow[e]!, x = ents.x[e]!, z = ents.z[e]!;
+    expect(h.host.spawnVehicle("core:compact", x, z + 12, 0, 0)).toBeGreaterThanOrEqual(0);
+    ents.setPosition(e, x, 1.3, z);
+    ents.flags[e] = ents.flags[e]! & ~F_GROUNDED;
+    ents.vehicleRotorPhase[v] = 0; ents.vehicleGear[v] = gear; ents.vz[e] = 65;
+    h.world.history.discontinuity(e);
+    h.run(400);
+    expect(h.host.records.entOf.has(jet.rec.pid)).toBe(gear === 0);
+    if (gear === 0) {
+      expect(ada.driving).toBe(e);
+      expect(ents.z[e]! - z).toBeGreaterThan(24);
+    } else expect(until(h, () => ada.driving === -1, 1)).toBe(true);
+  } finally { h.host.shutdown(); }
+});
+
 for (const [name, z, y, vz, vy, gear, crash] of [
   ["a firm wheel landing preserves full hull health", -30, 1.18, 30, -6.4, 1, false],
   ["the wheels collapse in a steep plunge onto land", -30, 2, 30, -24, 1, true],

@@ -1763,7 +1763,7 @@ export class ClientSession {
       if (v) for (let j = 0, k = 0; j < v.count; j++) {
         if (!this.registry.vehicle[v.kind[j]!] || (v.flags[j]! & (F_PROP >>> 1)) !== 0) continue;
         const n = list.count;
-        list.push(v.kind[j]!, dequantX(v.qx[j]!), dequantY(v.qy[j]!), dequantX(v.qz[j]!), v.vehiclePose[j]!, v.vehicleAttitudeA[j]!, v.vehicleAttitudeB[j]!);
+        list.push(v.kind[j]!, dequantX(v.qx[j]!), dequantY(v.qy[j]!), dequantX(v.qz[j]!), v.vehiclePose[j]!, v.vehicleAttitudeA[j]!, v.vehicleAttitudeB[j]!, unpackVehicleGear(v.vehicleDrive[j]!));
         if (this.footFrom.length < n * 3 + 3) {
           const from = new Float64Array(n * 6), rate = new Float64Array(n * 6);
           from.set(this.footFrom); rate.set(this.footRate); this.footFrom = from; this.footRate = rate;

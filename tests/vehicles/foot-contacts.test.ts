@@ -2,6 +2,8 @@
 // and what it cannot know in time, a vehicle driving off or a creature's knock, is eased in and never shown back and forth.
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
+import { Body } from "../../shared/sim/character.ts";
+import { isJetVehicle } from "../../shared/sim/vehicle.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import type { LinkOptions } from "../../shared/net/loopback.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
@@ -24,6 +26,28 @@ function yard(link: LinkOptions, drivers = 0) {
   const car = (x: number, z: number) => h.host.spawnVehicle("core:compact", x, z, 0, 0);
   return { h, s, a, walker, put, car };
 }
+
+test("a survivor passes under a jet where only deployed wheels reach", () => {
+  const { h, a, walker } = yard({});
+  try {
+    const e = h.host.spawnVehicle("core:jet", 100, 100, 0, 0), v = a.vrow[e]!;
+    const def = h.reg.vehicle[a.kind[e]!]!;
+    if (!isJetVehicle(def)) throw new Error("jet required");
+    a.setPosition(e, 100, 1.5, 100);
+    const before = new Body(), after = new Body(), feet = h.server.players.feet;
+    a.loadBody(walker.ent, before);
+    const p = h.reg.move[before.kind]!;
+    before.x = 99; before.y = 0; before.z = 100 + def.spec.noseGear;
+    for (const gear of [0, 1]) {
+      a.vehicleGear[v] = gear;
+      after.copy(before); after.x = 100;
+      const met = feet.met;
+      feet.meet(walker.ent, before, after, p);
+      expect(feet.met - met).toBe(gear);
+      if (gear === 0) expect(after.x).toBe(100);
+    }
+  } finally { h.host.shutdown(); }
+});
 
 interface Watched { corrections: number; line: number; largest: number; step: number; hidden: number; reversals: number }
 /**
