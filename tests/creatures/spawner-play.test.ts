@@ -15,9 +15,9 @@ import { compilePacks } from "../../shared/content/packs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BitWriter } from "../../shared/net/codec.ts";
-import { MODE_WALK } from "../../shared/sim/character.ts";
+import { MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
-import { V_HEALTH } from "../../shared/sim/vitals.ts";
+import { V_HEALTH, V_OXYGEN } from "../../shared/sim/vitals.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { PROVING_POOL, PROVING_SEA_LEVEL } from "../../shared/world/proving.ts";
@@ -81,6 +81,31 @@ test("a new proving ground fills at once: the herd north of the plaza, raptors b
   expect(turtles.length).toBe(3);
   for (const turtle of turtles) expect(near(turtle, PROVING_POOL.x, PROVING_POOL.z)).toBeLessThanOrEqual(50 + 6.8);
   expect(look(other)).not.toEqual(look(host));
+});
+
+test("city oceans stock deep water and a wild great white patrols below the surface", () => {
+  const map = flatMap(4, { id: "core:miami", seaLevel: 0 });
+  const side = Math.sqrt(map.heights.length);
+  for (let i = 0; i < map.heights.length; i++) map.heights[i] = (i % side > 54 ? 34 : 18) * 256;
+  const host = createHost(reg, { wild: true, seed: 29, map: writeMap(map) });
+  try {
+    ticks(host, 10);
+    const [record] = of(host, "core:great_white_shark");
+    expect(record).toBeDefined();
+    const { ents } = host.world, shark = host.records.entOf.get(record!.pid)!;
+    expect(ents.mode[shark]).toBe(MODE_SWIM);
+    expect(record!.y).toBeGreaterThan(-14);
+    expect(record!.y).toBeLessThan(-2);
+    expect(host.spawnCreature("core:great_white_shark", 160, 80, 1)).toBe(-1);
+    const start = [ents.x[shark]!, ents.y[shark]!, ents.z[shark]!];
+    host.creatures.keepMoving(shark, true);
+    ticks(host, 75);
+    expect(Math.hypot(ents.x[shark]! - start[0]!, ents.z[shark]! - start[2]!)).toBeGreaterThan(1);
+    expect(Math.abs(ents.y[shark]! - start[1]!)).toBeGreaterThan(.15);
+    expect(host.survival.value(record!, V_OXYGEN)).toBe(record!.vitals!.max[V_OXYGEN]! / 1e6);
+  } finally {
+    host.shutdown();
+  }
 });
 
 test("what dies or is tamed is replaced at a later check, never within 60 m of a survivor", () => {

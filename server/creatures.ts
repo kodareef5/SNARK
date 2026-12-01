@@ -10,7 +10,7 @@ import type { CreatureCombatFacet } from "../shared/content/defs.ts";
 import { AnimState, bodySeed, CUE_LAND, CUE_NONE, CUE_OUT, CUE_ROLL, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE } from "../shared/anim/pose.ts";
 import { posedSubmerged } from "../shared/anim/breath.ts";
 import { TICK_DT, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
-import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, Body, JET_BOOTS, MF_DOWN, MF_NO_JUMP, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stanceEye, stepBody, stepOut, swimDepth, type MoveParams } from "../shared/sim/character.ts";
+import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, aquaticFloor, Body, JET_BOOTS, MF_DOWN, MF_NO_JUMP, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stanceEye, stepBody, stepOut, swimDepth, type MoveParams } from "../shared/sim/character.ts";
 import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_SWING, actionOut, stepAction } from "../shared/sim/weapon.ts";
 import { Behavior, GOAL_NONE } from "./behavior.ts";
 import type { GameServer } from "./game.ts";
@@ -241,7 +241,15 @@ export class Creatures {
     const world = this.world;
     const p = world.reg.move[kind];
     if (!p) return -1;
-    const y = atY ?? groundUnder(world.hf, x, z, p.radius);
+    const heading = p.aquatic ? this.rng.int(65536) : undefined;
+    let y = atY ?? groundUnder(world.hf, x, z, p.radius);
+    if (heading !== undefined) {
+      const floor = aquaticFloor(world.hf, x, z, heading, p);
+      const surface = world.hf.waterAt(x, z) - swimDepth(p);
+      if (floor > surface) return -1;
+      y = atY ?? surface - this.rng.range(.2, .7) * Math.min(16, surface - floor);
+      if (y < floor || y > surface) return -1;
+    }
     if (!Number.isFinite(y)) return -1;
     if (!placeFree(world, x, y, z, p.radius, p.height)) return -1;
     let colours = "";
@@ -255,7 +263,7 @@ export class Creatures {
     rec.x = x;
     rec.y = y;
     rec.z = z;
-    rec.yaw = this.rng.int(65536);
+    rec.yaw = heading ?? this.rng.int(65536);
     rec.genome = rollWild(this.rng, level, world.reg.colorSet[kind]!);
     if (colours !== "") colours.split(",").forEach((c, i) => void (i < rec.genome!.colors.length && Number(c) >= 0 && Number(c) <= 255 && c.trim() !== "" && (rec.genome!.colors[i] = Number(c))));
     const e = this.adopt(rec);
@@ -268,9 +276,10 @@ export class Creatures {
   /** Puts a creature that has a record, new or loaded, into the simulation. Returns -1, changing nothing, if the entity store has no place for it. */
   adopt(rec: EntityRecord): number {
     const ents = this.world.ents;
-    // It starts grounded until a step says otherwise.
-    const e = ents.create(rec.kind, rec.x, rec.y, rec.z, F_GROUNDED);
+    const submerged = this.world.reg.move[rec.kind]?.aquatic && rec.y < this.world.hf.waterAt(rec.x, rec.z);
+    const e = ents.create(rec.kind, rec.x, rec.y, rec.z, submerged ? 0 : F_GROUNDED);
     if (e < 0) return -1;
+    if (submerged) ents.mode[e] = MODE_SWIM;
     ents.yaw[e] = rec.yaw;
     ents.pid[e] = rec.pid;
     ents.creatureMode[e] = rec.creatureMode % (this.world.reg.combat[rec.kind]?.modes?.length ?? 1);
@@ -401,7 +410,7 @@ export class Creatures {
       const cold = (ents.mflags[e]! & MF_OUT) !== 0;
       // KO/recovery and the final return to legacy breathing can change submersion without moving. The helper
       // poses only during those cues; an opted-in resting awake body otherwise pays only the ordinary eye test.
-      if (swims || cold || world.anims[kind]?.rig.breath) this.breathe(e, p);
+      if (p.aquatic || swims || cold || world.anims[kind]?.rig.breath) this.breathe(e, p);
       const growingFloat = swims && ents.grown[e] !== 0 && ents.y[e]! > world.hf.waterAt(ents.x[e]!, ents.z[e]!) - swimDepth(p) + 1e-5;
       // Hovering still, with flight costing it nothing, its step would change only its flight counters.
       if (!flown && ents.mode[e] === MODE_FLYER && input.buttons === BTN_JUMP && move === 0 && pressed === 0 && ents.act[e] === ACT_NONE && ents.vx[e] === 0 && ents.vy[e] === 0 && ents.vz[e] === 0 && ents.yaw[e] === input.yaw && p.staminaFly === 0 && (ents.mflags[e]! & (MF_OUT | MF_ROOTED | MF_NO_JUMP | MF_WINDED)) === 0 && ents.stamina[e]! > 0 && ents.stamina[e]! <= ents.staminaMax[e]! * STAMINA_UNITS && this.wet[e] === 0) {
@@ -427,7 +436,7 @@ export class Creatures {
       ents.loadBody(e, b);
       let buttons = input.buttons | pressed;
       // In water it swims at its swim speed and comes up for air. A flyer floats up by itself, and its jump would take it off.
-      if (swims && !flown) buttons = (buttons & ~BTN_SPRINT) | (!p.flies && this.under(e, p) ? BTN_JUMP : 0);
+      if (swims && !flown && !p.aquatic) buttons = (buttons & ~BTN_SPRINT) | (!p.flies && this.under(e, p) ? BTN_JUMP : 0);
       const x0 = b.x;
       const z0 = b.z;
       const previousAct = b.act;
@@ -613,7 +622,7 @@ export class Creatures {
 
   /** Tells Survival when the head of `e` goes under water or comes up, so it loses its oxygen and then drowns as a survivor does. */
   private breathe(e: number, p: MoveParams): void {
-    const under = this.under(e, p) ? 1 : 0;
+    const under = this.under(e, p) !== Boolean(p.aquatic) ? 1 : 0;
     if (under === this.wet[e]) return;
     this.wet[e] = under;
     const rec = this.records.byPid.get(this.world.ents.pid[e]!);

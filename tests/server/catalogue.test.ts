@@ -33,6 +33,7 @@ import { FEATURES } from "../../shared/features.ts";
 import { CORE_PACK } from "../../content/core.ts";
 import { CREATURES } from "../../content/creatures/index.ts";
 import { CORPSES } from "../../content/corpses.ts";
+import { SPAWNS } from "../../content/spawns.ts";
 import { EGGS } from "../../content/eggs.ts";
 import { FOODS } from "../../content/foods.ts";
 import { KNOCKOUT } from "../../content/knockout.ts";
@@ -109,7 +110,7 @@ test("the core pack's definitions fall into the classes, each passing its row", 
     // And the jet's missile in flight.
     "prop/projectile": 5,
     buff: 7,
-    spawns: 4,
+    spawns: SPAWNS.length,
     map: 5, // miami-coast became Miami (D810)
   });
   // 253 with the supply drop's capsule (content/core.ts), the template hammer and its engram, air support's three vehicles,
