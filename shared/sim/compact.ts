@@ -21,5 +21,5 @@ export const WHEEL_CHASSIS: VehicleSpec = {
 
 export const COMPACT = { ...WHEEL_CHASSIS, tyre: {
   frontTraction: .8, rearTraction: .85, frontAntiLock: .68, rearAntiLock: .89,
-  brakeHold: 1.5, steerSlack: 1.7, steerTime: .17,
+  peakSlip: .075, slideGrip: .92, steerAlign: .35, brakeHold: 1.5, steerSlack: 1.7, steerTime: .17,
 } };

@@ -7,7 +7,7 @@ import { DEFAULT_DRIVETRAIN, stepDrivetrain } from "./vehicle-drivetrain.ts";
 import { vehicleRotation } from "./vehicle-frame.ts";
 import { vehicleWouldRun } from "./vehicle-presentation.ts";
 import { applyVehicleImpulse, integrateVehiclePose, vehicleMassProperties, vehiclePointInverseMass, vehiclePointVelocity } from "./vehicle-rigid.ts";
-import { pedalGrip, steerLock } from "./vehicle-tyre.ts";
+import { cornerForce, pedalGrip, steerLock } from "./vehicle-tyre.ts";
 import { holdParkedTyres } from "./vehicle-tyre-static.ts";
 import { applyCarWater, dragCarInWater } from "./vehicle-water.ts";
 import { applyThrusters, beginThrusterTick, endThrusterTick, thrustActive } from "./vehicle-thrusters.ts";
@@ -110,7 +110,13 @@ export function vehicleSubstep(t: VehicleTick, substep: number): void {
   wheelSupports(s, p, w, mass, wheels);
   const limit = steerLock(p, forward, wheels[0]?.surface.grip, input.handbrake);
   const slew = p.tyre && !input.handbrake ? Math.min(p.steerRate, limit / p.tyre.steerTime) : p.steerRate;
-  s.steering = approach(s.steering, steer * limit, slew * (steer === 0 ? 1.35 : 1) * dt);
+  let wanted = steer * limit;
+  if (p.tyre?.steerAlign && !input.handbrake && forward > 18 && wheels.length) {
+    const side = (up[1]! * ahead[2]! - up[2]! * ahead[1]!) * s.vx + (up[2]! * ahead[0]! - up[0]! * ahead[2]!) * s.vy + (up[0]! * ahead[1]! - up[1]! * ahead[0]!) * s.vz;
+    wanted += p.tyre.steerAlign * detAtan2(side + s.yawRate * p.wheelbase / 2, forward) * Math.min(1, (forward - 18) / 7);
+    wanted = clamp(wanted, -p.maxSteer, p.maxSteer);
+  }
+  s.steering = approach(s.steering, wanted, slew * (steer === 0 ? 1.35 : 1) * dt);
   s.grounded = wheels.some(wheel => wheel.load > mass * gravity * .01);
   const mechanical = stepDrivetrain(s, { throttle, forward, wheelRadius: p.wheelRadius, running: s.engineOn, kickDown: !!p.tyre,
     disengaged: brake > 0 || input.handbrake || !s.grounded || water.immersion > .75, neutral: input.neutral === true }, drivetrain, dt);
@@ -184,7 +190,12 @@ export function vehicleSubstep(t: VehicleTick, substep: number): void {
     }
     const slowing = Math.min(Math.abs(along) * stoppingMass / dt, (braking * mass + resistance) * share);
     const longBudget = input.handbrake && Math.abs(along) < .5 ? Math.max(grip, wheel.load * 1.3 * clamp(wheel.surface.grip / 7, 0, 1)) : grip * (braking > 0 ? 1.6 : 1);
-    const lateralDemand = -side * (p.corneringStiffness ?? 7) * mass * share;
+    let lateralDemand = -side * (p.corneringStiffness ?? 7) * mass * share;
+    if (p.tyre?.peakSlip && !input.handbrake && Math.abs(along) > 18) {
+      const blend = Math.min(1, (Math.abs(along) - 18) / 7);
+      const linear = clamp(lateralDemand, -grip, grip);
+      lateralDemand = linear + blend * (cornerForce(lateralDemand, side, along, grip, p.tyre) - linear);
+    }
     let cap = longBudget;
     if (p.tyre && !(input.handbrake && !wheel.front)) {
       const reserve = braking > 0 ? (wheel.front ? p.tyre.frontAntiLock : p.tyre.rearAntiLock) : (wheel.front ? p.tyre.frontTraction : p.tyre.rearTraction);

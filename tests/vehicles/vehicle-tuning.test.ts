@@ -174,3 +174,10 @@ test("a boat's TopSpeed holds it there at full throttle, and a higher one gives 
   expect(top('ConfigOverrideVehicle=(VehicleClass="core:boat",TopSpeed=5)')).toBeLessThan(5.5);
   expect(top('ConfigOverrideVehicle=(VehicleClass="core:boat",TopSpeed=34)')).toBeGreaterThan(own + 5);
 });
+
+test("road tyre overrides accept zero assist and reject an invalid slip peak", () => {
+  const value = tuned('ConfigOverrideVehicle=(VehicleClass="core:veloce",FrontAntiLock=0,RearTraction=0.64,PeakSlip=0.6,SteerTime=0.21)');
+  const tyre = car(value.reg, "core:veloce").tyre!;
+  expect([tyre.frontAntiLock, tyre.rearTraction, tyre.steerTime, tyre.peakSlip]).toEqual([0, .64, .21, 0]);
+  expect(value.passed.join(" ")).toContain("PeakSlip");
+});

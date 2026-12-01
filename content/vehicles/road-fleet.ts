@@ -33,7 +33,7 @@ interface RoadModel {
 }
 
 const sports: VehicleSpec = {
-  ...COMPACT, tyre: { ...COMPACT.tyre, rearTraction: .72 }, clearance: .115, mass: 1450, brake: 19, maxForward: 61, maxReverse: 9,
+  ...COMPACT, tyre: { ...COMPACT.tyre, rearTraction: .75, peakSlip: 0, steerAlign: 0 }, clearance: .115, mass: 1450, brake: 19, maxForward: 61, maxReverse: 9,
   maxSteer: .52, steerRate: 3.2, steerSpeed: 29, frontGrip: 1.72, rearGrip: 1.9,
   corneringStiffness: 11, suspensionFrequency: 14, suspensionDamping: .93, suspensionTravel: .13,
   yawDamping: 1.05, handbrakeGrip: .19, dragScale: .13, downforce: 1.7, frontDriveShare: .32,
@@ -46,7 +46,7 @@ const sports: VehicleSpec = {
   },
 };
 const van: VehicleSpec = {
-  ...COMPACT, clearance: .19, mass: 2240, brake: 13, maxForward: 29, maxReverse: 5,
+  ...COMPACT, tyre: { ...COMPACT.tyre, peakSlip: 0, steerAlign: 0 }, clearance: .19, mass: 2240, brake: 13, maxForward: 29, maxReverse: 5,
   maxSteer: .62, steerRate: 1.9, steerSpeed: 17, frontGrip: 1.13, rearGrip: 1.22, corneringStiffness: 7.1,
   suspensionFrequency: 8.7, suspensionDamping: .96, suspensionTravel: .24,
   yawDamping: 1.48, handbrakeGrip: .38, frontDriveShare: 0, dragScale: .34,
@@ -129,7 +129,7 @@ const panelVan = roadCar(PANEL_VAN_ART, "van", van, {
 });
 const rear = CARAVAN_ART.anchors;
 const caravan = roadCar(CARAVAN_ART, "van", {
-  ...van, mass: 1860, clearance: .155, maxForward: 35, frontDriveShare: 1, suspensionFrequency: 9.5,
+  ...van, tyre: { ...COMPACT.tyre, peakSlip: .05 }, mass: 1860, clearance: .155, maxForward: 35, frontDriveShare: 1, suspensionFrequency: 9.5,
   dragScale: .25, drivetrain: {
     ...COMPACT.drivetrain!, torqueCurve: [[850, 155], [2000, 260], [3800, 340], [5200, 315], [6500, 225]],
     redlineRpm: 6500, upshiftRpm: 5600, forwardRatios: [3.75, 2.38, 1.63, 1.2, .92, .74],
@@ -160,7 +160,7 @@ function patrolCar(art: typeof PATROL_JEEP_ART | typeof PATROL_SEDAN_ART, frame:
 }
 const sedanLamps = PATROL_SEDAN_ART.anchors, jeepLamps = PATROL_JEEP_ART.anchors;
 const patrolSedan = patrolCar(PATROL_SEDAN_ART, "car", {
-  ...COMPACT, mass: 1760, clearance: .16, maxForward: 52, brake: 17, fuelCapacity: 68,
+  ...COMPACT, tyre: { ...COMPACT.tyre, peakSlip: .05 }, mass: 1760, clearance: .16, maxForward: 52, brake: 17, fuelCapacity: 68,
   suspensionFrequency: 10.6, suspensionDamping: .76, suspensionTravel: .22, frontDriveShare: .23,
   frontGrip: 1.43, rearGrip: 1.53, steerSpeed: 28, yawDamping: 1.23, dragScale: .19,
   drivetrain: { ...COMPACT.drivetrain!, torqueCurve: [[800, 240], [2000, 380], [4000, 462], [5400, 438], [6800, 340]],
@@ -172,7 +172,7 @@ const patrolSedan = patrolCar(PATROL_SEDAN_ART, "car", {
 ]);
 
 const patrolJeep = patrolCar(PATROL_JEEP_ART, "off_road", {
-  ...COMPACT, mass: 2080, clearance: .315, maxForward: 38, brake: 14.5, fuelCapacity: 79, maxRise: .42, maxDrop: .64,
+  ...COMPACT, tyre: { ...COMPACT.tyre, peakSlip: 0, steerAlign: 0 }, mass: 2080, clearance: .315, maxForward: 38, brake: 14.5, fuelCapacity: 79, maxRise: .42, maxDrop: .64,
   suspensionFrequency: 7.65, suspensionDamping: .38, suspensionTravel: .37, frontDriveShare: .48,
   frontGrip: 1.3, rearGrip: 1.4, maxSteer: .64, steerSpeed: 20, yawDamping: 1.34, dragScale: .31,
   drivetrain: { ...COMPACT.drivetrain!, torqueCurve: [[800, 245], [1600, 365], [3200, 415], [4600, 390], [6100, 285]],

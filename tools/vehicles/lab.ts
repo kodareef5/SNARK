@@ -60,12 +60,20 @@ export function handlingRow(p: VehicleSpec) {
   const reverse = rolling(p, -p.maxReverse), turn = rolling(p, 25), recover = rolling(p, 20);
   recover.vx = 7; recover.yawRate = .8;
   const yawRates: number[] = [];
+  let jTurnTime = 0, reverseYaw = 0, righting = false;
   let peakSlip = 0, handTurn = 0, handSeconds = 0, recoverSeconds = 0;
   for (let tick = 0; tick < 180; tick++) {
     if (tick < 90) {
       key(power, p, 1, 1);
       peakSlip = Math.max(peakSlip, Math.abs(slip(power)));
-      key(reverse, p, tick < 18 ? 0 : 1, tick < 24 ? 1 : 0);
+    }
+    if (!jTurnTime) {
+      const before = reverse.yaw, turn = -reverseYaw * deg;
+      righting ||= turn >= 90;
+      key(reverse, p, righting ? 1 : -1, righting ? turn < 175 ? -1 : 0 : 1);
+      const delta = reverse.yaw - before;
+      reverseYaw += delta - Math.round(delta / (2 * Math.PI)) * 2 * Math.PI;
+      if (-reverseYaw * deg >= 170 && reverse.gear > 0 && along(reverse) > 3) jTurnTime = (tick + 1) * TICK_DT;
     }
     if (tick < 30) key(tap, p, 1, tick === 0 ? 1 : 0);
     if (tick < 60) {
@@ -94,7 +102,7 @@ export function handlingRow(p: VehicleSpec) {
   return {
     powerSlip: peakSlip, brakeSide: brake.x, brakeYaw: brake.yaw * deg, stop: stop(p, 0).z,
     tap: tap.yaw * deg, scrub: 15 - speed(coast), responseMs: (yawRates.findIndex(rate => rate >= finalRate * .9) + 1) * TICK_DT * 1000,
-    handDegrees: Math.abs(handTurn) * deg, handSeconds, jTurn: Math.abs(reverse.yaw * deg), slalom: slalomSpeed, recoverSeconds,
+    handDegrees: Math.abs(handTurn) * deg, handSeconds, jTurnSeconds: jTurnTime, slalom: slalomSpeed, recoverSeconds,
   };
 }
 

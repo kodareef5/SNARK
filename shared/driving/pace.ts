@@ -14,7 +14,7 @@ const DRIVE_GRIP = 0.95, BRAKE_GRIP = 1.6, STILL_GRIP = 1.3, STILL_FULL = 7, STI
 /** Kilograms one seated person adds (a civilian's body), which the brake and the engine move too. */
 const CREW_KG = 80;
 /** Fitted: the share of the yaw-damped grip a pursuit driver holds on a circle within half a metre. */
-const TURN_SHARE = 0.93;
+const TURN_SHARE = .93, ROAD_TURN_SHARE = .99;
 /** Fitted: how much more the wheels must turn than the yaw damping's slip says, read from full-lock circles. */
 const UNDERSTEER = 1.65;
 
@@ -92,7 +92,7 @@ export function holds(p: VehicleSpec, s: VehicleSurface, v = 10): number {
   const front = k.grip * k.frontGrip * load, rear = k.grip * k.rearGrip * load;
   const f = front * left(shift / k.front, front, p.tyre?.frontTraction ?? 0) * (v / (v + k.yawFront));
   const r = v > k.yawRear ? rear * left(shift / k.rear, rear, p.tyre?.rearTraction ?? 0) * (v / (v - k.yawRear)) : Infinity;
-  return Math.min(f, r) * TURN_SHARE;
+  return Math.min(f, r) * (p.tyre ? ROAD_TURN_SHARE : TURN_SHARE);
 }
 
 /** m/s² it slows at on the level under the driver's full brake (moveZ -127 going forward) at `v` m/s. */
