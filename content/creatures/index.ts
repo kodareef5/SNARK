@@ -19,7 +19,7 @@ import { PTERANODON } from "./pteranodon.ts";
 import { PITBULL } from "./pitbull.ts";
 import { RAPTOR } from "./raptor.ts";
 import { TRIKE } from "./trike.ts";
-import { SHARK_TEK_SADDLE } from "./shark-tek-saddle.ts";
+import { SHARK_TEK_SADDLE } from "../items/shark-tek-saddle.ts";
 import { STEGO } from "./stego.ts";
 import { BRACHIO } from "./brachio.ts";
 import { SPINO } from "./spino.ts";

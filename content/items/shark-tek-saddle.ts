@@ -1,6 +1,6 @@
 import type { Def } from "../../shared/content/defs.ts";
 import { making } from "../craft.ts";
-import { GREAT_WHITE_RIDER_SEATS } from "./great_white_shark.ts";
+import { GREAT_WHITE_RIDER_SEATS } from "../creatures/great_white_shark.ts";
 
 const item = "saddle_great_white_shark_tek";
 const label = "Great white Tek saddle";

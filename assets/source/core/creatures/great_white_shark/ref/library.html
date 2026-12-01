@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Great white shark · SNARK creature review</title>
+<title>Great white Tek saddle · SNARK</title>
 <style>
 :root{color-scheme:dark;--sea:#0a1b20;--card:#10282e;--ink:#edf6ef;--dim:#b0c9c8;--line:#345058;--aqua:#9ee4d4;--gold:#f0c88a;font-family:"Barlow","Segoe UI",sans-serif}
 *{box-sizing:border-box}body{margin:0;background:var(--sea);color:var(--ink)}main,header,footer{width:min(1320px,94%);margin:auto}header{display:flex;align-items:baseline;justify-content:space-between;padding:22px 0 16px;border-bottom:1px solid var(--line);gap:20px}header strong{font-size:18px;letter-spacing:.11em}header span{color:var(--dim);font-size:13px}.intro{display:flex;gap:24px;justify-content:space-between;align-items:end;padding:30px 0 22px}h1{font:clamp(42px,6vw,76px)/.98 Georgia,serif;letter-spacing:-.06em;margin:0}em{color:var(--dim)}.intro p{margin:9px 0 0}.metrics{display:flex;gap:26px;margin:0}.metrics dt{font-size:12px;color:var(--dim)}.metrics dd{margin:0 0 2px;font-size:21px;color:var(--aqua);font-variant-numeric:tabular-nums}.tabs{display:flex;gap:8px;border-bottom:1px solid var(--line);padding:0 0 13px;overflow:auto}
@@ -8,16 +8,16 @@ button,a.link,select{color:var(--ink);background:#163137;border:1px solid #42616
 @media(max-width:820px){.body{grid-template-columns:1fr;gap:14px}.panel{border:0;padding:0}.choices{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}.intro{align-items:start}.metrics{gap:15px}.metrics dd{font-size:16px}.tabs button{font-size:14px}.viewer{border-radius:5px}}@media(max-width:560px){.intro{display:block;padding-top:22px}.metrics{margin-top:18px}header{padding:13px 0}.caption{align-items:start;flex-direction:column;gap:3px}}
 </style></head>
 <body><header><strong>SNARK</strong><span>Creature review &nbsp; / &nbsp; Aquatic mounts</span></header>
-<main><div class="intro"><div><h1>Great white shark</h1><p><em>Carcharodon carcharias</em></p></div>
+<main><div class="intro"><div><h1>Great white Tek saddle</h1><p>Marine and Tek riding rigs for <em>Carcharodon carcharias</em></p></div>
 <dl class="metrics"><div><dd>5.34 m</dd><dt>Body length</dt></div><div><dd id="joint"></dd><dt>Rig joints</dt></div><div><dd id="levels"></dd><dt>Mesh LODs</dt></div></dl></div>
 <nav aria-label="Review sections" class="tabs" id="tabs"></nav>
-<section class="body"><div><div class="viewer"><video class="screen" id="film" muted autoplay playsinline preload="metadata" poster="media/body-00.webp"></video><img class="screen" id="picture" alt="" hidden draggable="false"><div class="caption"><b id="caption"></b><small id="tag"></small></div></div>
+<section class="body"><div><div class="viewer"><video class="screen" id="film" muted autoplay playsinline preload="metadata" poster="media/tek-profile.webp"></video><img class="screen" id="picture" alt="" hidden draggable="false"><div class="caption"><b id="caption"></b><small id="tag"></small></div></div>
 <div class="bar" id="transport"><button id="play">Pause</button><button id="prev" aria-label="Previous frame">−1 frame</button><button id="next" aria-label="Next frame">+1 frame</button><input id="seek" aria-label="Clip frame" type="range" min="0" value="0"><output id="counter"></output><label><select aria-label="Playback speed" id="speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="1.5">1½×</option></select></label></div>
 <div class="bar" id="orbitbar" hidden><button id="rotL" aria-label="Rotate left">←</button><input id="orbit" aria-label="Orbit angle" type="range" min="0" max="31" value="0"><button id="rotR" aria-label="Rotate right">→</button><output id="angle"></output></div>
 <p class="note" id="explain"></p></div>
 <aside class="panel"><h2 id="title"></h2><p id="summary"></p><div class="choices" id="choices"></div><dl class="stats" id="stats"></dl></aside></section>
-<div class="files"><a class="link" href="Great-White-Shark.glb" download>Rigged GLB</a><a class="link" href="Great-White-Shark-motion.mp4" download>Animation reel</a><a class="link" id="native" download>Game art archive</a><a class="link" href="CREDIT.txt">Artist credit</a></div></main>
-<footer><p>Great White Shark by <a href="https://sketchfab.com/3d-models/great-white-shark-26553d5c257d47cdae217c269fb3da6c">Mateus Schwaab</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. SNARK adapted the mesh and materials, refit the skeleton, authored the motion, and built the saddle.</p></footer>
+<div class="files"><a class="link" href="Great-White-Tek-Saddle.glb" download>Tek saddle GLB</a><a class="link" href="Great-White-Shark.glb" download>Marine saddle GLB</a><a class="link" href="Great-White-Shark-motion.mp4" download>Animation reel</a><a class="link" id="native" download>Game art archive</a><a class="link" href="CREDIT.txt">Artist credit</a></div></main>
+<footer><p>The Megalodon saddle in <a href="https://survivetheark.com/index.php?/gallery/image/18187-tek-megalodon-saddle/">Studio Wildcard’s release still</a> informed the armor placement and underwater silhouette. SNARK authored the saddle geometry, materials and rider fit.</p><p>Great White Shark by <a href="https://sketchfab.com/3d-models/great-white-shark-26553d5c257d47cdae217c269fb3da6c">Mateus Schwaab</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. SNARK adapted the mesh and materials, refit the skeleton, authored the motion, and built the saddle.</p></footer>
 <script>
 const data=__SHARK_REVIEW_DATA__;
 const $=id=>document.getElementById(id), film=$('film'), picture=$('picture'), seek=$('seek'), orbit=$('orbit');
@@ -37,7 +37,7 @@ const clips={
   torpor_out_swim:['Recover','The fins oppose the roll as the animal rights itself and swims on.'],
   death:['Death','A final tail pulse and roll lead into the constrained physics handoff.']
 };
-const descriptions={Motion:'Choose an authored take. Scrub or step a frame to inspect the fins, spine and jaw.',Model:'Drag across the model or use the angle slider. The saddle views use the wearable game mesh.',Ride:'Two local game clients share a dive. One drives the mount and the other follows it underwater.',Materials:'Compare the seven distance meshes and the textures decoded from the production client.'};
+const descriptions={Ride:'Switch saddles to see the riding position, the hand and foot contacts, and a dive recorded in the game.',Model:'Drag to rotate the fitted saddles. Select a detail view to inspect the pilot cradle or emitter housings.',Motion:'Choose an authored take. Scrub or step a frame to inspect the fins, spine and jaw.',Materials:'Compare the seven distance meshes and the textures decoded from the production client.'};
 const tabBar=$('tabs');let section='',selected='',index=0, list={};
 function button(parent,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;parent.append(b);return b}
 function mark(parent,selectedLabel){for(const b of parent.children)b.setAttribute('aria-pressed',String(b.textContent===selectedLabel))}
@@ -47,18 +47,24 @@ const pretty=n=>n.toLocaleString('en-US');
 function drawOrbit(){const n=String(index).padStart(2,'0');picture.src='media/'+selected+'-'+n+'.webp';orbit.value=index;$('angle').textContent=Math.round((70+index*360/32)%360)+'°'}
 function choose(id){
  selected=id;const entry=list[id];mark($('choices'),entry[0]);
- const motion=section==='Motion',rideFilm=section==='Ride'&&id==='drive',rotate=section==='Model'&&['body','saddle'].includes(id);
+ const motion=section==='Motion',rideFilm=section==='Ride'&&id.endsWith('-ride'),rotate=section==='Model'&&['tek','body','saddle'].includes(id);
  film.hidden=!(motion||rideFilm);picture.hidden=motion||rideFilm;film.controls=rideFilm;$('transport').hidden=!motion;$('orbitbar').hidden=!rotate;
  if(motion){const c=data.clips.find(c=>c.name===id);film.loop=c.loop;film.src='media/'+id+'.mp4';film.playbackRate=Number($('speed').value);film.play().catch(()=>{});seek.max=c.frames-1;show(entry[0],entry[1],null,c.loop?'Looping take':'One-shot take');rows([['Duration',(c.frames/30).toFixed(2)+' s'],['Sampling','30 fps'],['Frames',c.frames],['Take',id]])}
- else{film.pause();if(rideFilm){film.loop=true;film.playbackRate=1;film.src='media/ride.mp4';film.play().catch(()=>{})}show(entry[0],entry[1],rotate||rideFilm?null:id,section==='Ride'?'In-game WebGL capture':'Native game mesh');if(rotate)drawOrbit();
- if(section==='Model'){rows([['Body length','5.34 m'],['Fin span','2.84 m'],['Body triangles',pretty(data.body[0])],['Worn saddle',pretty(data.saddle[0])+' triangles'],['Paint zones',data.regions.join(' · ')]])}
- if(section==='Ride'){const q=data.ride;rows([['Dive achieved',(q.surface[1]-q.dive[1]).toFixed(2)+' m'],['Surface limit',q.resurfaced[1].toFixed(2)+' m'],['Cruising speed','3.2 m/s'],['Sprint speed','4.8 m/s'],['Bite','38 base damage']])}
- if(section==='Materials'){const l=id.startsWith('level-')?Number(id.slice(6)):0;rows([['Body triangles',pretty(data.body[l])],['Saddle triangles',pretty(data.saddle[l])],['Native file',(data.bytes/1048576).toFixed(2)+' MiB'],['Regions',data.regions.join(' · ')]])}
+ else{film.pause();if(rideFilm){film.loop=true;film.playbackRate=1;film.src='media/'+id+'.mp4';film.play().catch(()=>{})}show(entry[0],entry[1],rotate||rideFilm?null:id,section==='Ride'?'In-game WebGL capture':'Native game mesh');if(rotate)drawOrbit();
+ if(section==='Model'){rows([['Body length','5.34 m'],['Fin span','2.84 m'],['Body triangles',pretty(data.body[0])],['Tek saddle',pretty(data.tek[0])+' triangles'],['Marine saddle',pretty(data.saddle[0])+' triangles'],['Paint zones',data.regions.join(' · ')]])}
+ if(section==='Ride'){const q=data.rides[id.startsWith('tek-')?'tek':'marine'];rows([['Saddle armor',id.startsWith('tek-')?'45':'25'],['Dive achieved',(q.surface[1]-q.dive[1]).toFixed(2)+' m'],['Surface limit',q.resurfaced[1].toFixed(2)+' m'],['Cruising speed','3.2 m/s'],['Sprint speed','4.8 m/s'],['Bite','38 base damage'],...(q.shardsUsed?[['Fuel used on this ride',q.shardsUsed+' Element shard'+(q.shardsUsed===1?'':'s')]]:[])])}
+ if(section==='Materials'){const l=id.startsWith('level-')?Number(id.slice(6)):0;rows([['Body triangles',pretty(data.body[l])],['Tek triangles',pretty(data.tek[l])],['Marine triangles',pretty(data.saddle[l])],['Native file',(data.bytes/1048576).toFixed(2)+' MiB'],['Regions',data.regions.join(' · ')]])}
  }}
 function open(sec){section=sec;mark(tabBar,sec);$('title').textContent=sec==='Motion'?'Animation library':sec==='Model'?'Model and saddle':sec==='Ride'?'Mounted dive':'Surface and distance';$('summary').textContent=descriptions[sec];
  if(sec==='Motion')list=clips;
- if(sec==='Model')list={body:['Wild','The adapted shark skin at full detail.'],saddle:['Saddled','The double girth holds the seat ahead of the dorsal fin.'],bridle:['Saddle detail','The shaped pad, stainless hand grips and footboards share the chest joint.'],jaw:['Jaw and teeth','The upper and lower jaw have separate weights.'],paint:['Color zones','An alternate palette shows the back, flanks, belly and fin-tip masks.']};
- if(sec==='Ride')list={drive:['Watch the ride','The observer follows a live dive, turn, bite, ascent and underwater dismount.'],underwater:['Underwater','A booted survivor sits in the fitted saddle after diving and banking.'],swimming:['Under way','The rider is driving forward through the water when this frame is captured.'],surface:['At the surface','The shark reaches its float line. Hold W and aim to swim, Shift to sprint, Space to rise, and primary attack to bite. Use E to mount or dismount.']};
+ if(sec==='Model')list={tek:['Tek saddle','Rotate the plated rig to inspect its clearance around the gills, tail and moving jaw.'],'tek-shell':['Shell detail','Faceted cheek armor frames the shark’s own head and gill line.'],'tek-cockpit':['Pilot cradle','The dorsal cradle carries the low bars, hip pad and rear-set footboards.'],'tek-emitters':['Twin emitters','The sockets that launch the in-game plasma bolts sit at the two lens apertures.'],body:['Wild','The adapted shark skin at full detail.'],saddle:['Marine saddle','Webbing holds the low marine pad in place ahead of the dorsal fin.'],bridle:['Saddle detail','The shaped pad, stainless hand grips and footboards share the chest joint.'],jaw:['Jaw and teeth','The upper and lower jaw have separate weights.'],paint:['Color zones','An alternate palette shows the back, flanks, belly and fin-tip masks.']};
+ if(sec==='Ride'){
+   list={};
+   for(const [id,label] of [['tek','Tek'],['marine','Marine']]){
+     const views={ride:['ride',id==='tek'?'The rider dives, banks, fires the saddle and bites before resurfacing. Primary attack bites. Secondary attack fires one Element shard from the shark’s inventory. The Tek saddle engram unlocks at level 95.':'A survivor rides the refitted marine saddle through the same dive.'],profile:['side profile','The hips sit ahead of the dorsal fin. The chest lies low, with the knees folded and the boots braced behind.'],controls:['hand grips','The camera looks across both handlebars and the pilot cradle.'],'rider-view':['rider camera','The view from the survivor driving the shark.']};
+     Object.entries(views).forEach(([key,entry])=>{list[id+'-'+key]=[label+' '+entry[0],entry[1]]});
+   }
+ }
  if(sec==='Materials'){list={'codec-bc':['Desktop BC','Desktop block-compressed color, material and normal maps.'],'codec-astc':['Mobile ASTC','The mobile texture ranges decoded from the built client.'],'codec-rgba':['RGBA fallback','The uncompressed fallback uses its own mip cap.']};data.body.forEach((v,i)=>list['level-'+i]=['LOD '+i,'Distance mesh '+i+' uses '+pretty(v)+' body triangles.']);}
  $('choices').replaceChildren();Object.entries(list).forEach(([id,v])=>button($('choices'),v[0],()=>choose(id)));choose(Object.keys(list)[0])
 }
@@ -69,5 +75,5 @@ $('play').onclick=()=>{if(film.paused||film.ended)film.play().catch(()=>{});else
 function turn(i){index=(i+32)%32;drawOrbit()}$('rotL').onclick=()=>turn(index-1);$('rotR').onclick=()=>turn(index+1);orbit.oninput=()=>turn(+orbit.value);
 let drag=null;picture.onpointerdown=e=>{if($('orbitbar').hidden)return;drag=[e.clientX,index];picture.setPointerCapture(e.pointerId)};picture.onpointermove=e=>{if(drag)turn(drag[1]+Math.round((e.clientX-drag[0])/12))};picture.onpointerup=picture.onpointercancel=()=>drag=null;
 $('native').href=data.archive;$('joint').textContent=data.joints;$('levels').textContent=data.body.length;
-Object.keys(descriptions).forEach(s=>button(tabBar,s,()=>open(s)));open('Motion');
+Object.keys(descriptions).forEach(s=>button(tabBar,s,()=>open(s)));open('Ride');
 </script></body></html>

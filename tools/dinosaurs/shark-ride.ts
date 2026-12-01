@@ -1,4 +1,4 @@
-// bun tools/dinosaurs/shark-ride.ts CLIENT_DIST OUTPUT
+// bun tools/dinosaurs/shark-ride.ts CLIENT_DIST OUTPUT [--tek]
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,6 +16,8 @@ import { made } from "../map.ts";
 import { devtools } from "../map/trip.ts";
 
 const [dist, folder] = process.argv.slice(2);
+const tek = process.argv.includes("--tek");
+const saddleId = tek ? "core:saddle_great_white_shark_tek" : "core:saddle_great_white_shark";
 if (!dist || !folder || !builtWire(dist) || sourceWire() !== builtWire(dist)) throw new Error("Build the client for this revision first.");
 const out = resolve(folder), temp = mkdtempSync(join(tmpdir(), "snark-shark-"));
 mkdirSync(out, { recursive: true });
@@ -77,7 +79,7 @@ try {
   ents.setPosition(client.ent, initial[0] - .15, initial[1] + .75, initial[2] - 1.75);
   world.history.discontinuity(client.ent);
   const camera = observer.client.ent;
-  let ahead = 2.05, side = 5.35, lift = 2.45;
+  let ahead = 2.05, side = 5.35, lift = 2.45, focus = 0, focusY = 1.39;
   const cameraLook = () => {
     const [x,y,z] = position(), a = ents.yaw[shark]! * Math.PI / 32768;
     const dx = Math.sin(a) * ahead + Math.cos(a) * side;
@@ -85,7 +87,8 @@ try {
     ents.mode[camera] = MODE_GHOST;
     ents.setPosition(camera, x + dx, y + lift - 1.62, z + dz);
     ents.vx[camera] = ents.vy[camera] = ents.vz[camera] = 0;
-    return [Math.atan2(-dx, -dz), Math.atan2(1.39 - lift, Math.hypot(dx, dz))];
+    const tx = focus * Math.sin(a) - dx, tz = focus * Math.cos(a) - dz;
+    return [Math.atan2(tx, tz), Math.atan2(focusY - lift, Math.hypot(tx, tz))];
   };
   let lastYaw = NaN;
   hold = setInterval(() => {
@@ -100,12 +103,17 @@ try {
   const key = (code: string, down: boolean) => controls('a.controls.key(' + JSON.stringify(code) + ',' + down + ')');
   const use = async () => { await key("KeyE", true); await Bun.sleep(220); await key("KeyE", false); };
   const command = (id: number, writer: string) => tab.value('window.snarkTrip.app.session.command(' + id + ',w=>{' + writer + '})');
-  const saddle = reg.index.get("core:saddle_great_white_shark")!, boots = reg.index.get("core:hide_boots")!;
+  const saddle = reg.index.get(saddleId)!, boots = reg.index.get("core:hide_boots")!;
   host.items.mint(owner, boots, 1);
   const inv = host.items.inv(owner), bootSlot = inv.armor + SLOT_FEET;
   await command(CMD_MOVE, 'w.bits(0,1);w.varint(' + inv.item.indexOf(boots) + ');w.bits(0,1);w.varint(' + bootSlot + ');w.u16(0);w.u16(' + boots + ')');
   await waitFor(() => inv.item[bootSlot] === boots, "The rider could not equip boots");
   host.items.mint(rec, saddle, 1);
+  const shard = reg.index.get("core:element_shard")!;
+  if (tek) {
+    owner.engrams.push(reg.index.get("core:engram-saddle_great_white_shark_tek")!);
+    host.items.mint(rec, shard, 10);
+  }
   await command(CMD_OPEN, 'w.u32(' + shark + ')');
   await waitFor(() => client.open === rec.pid, "Shark inventory did not open");
   await command(CMD_FEED, 'w.varint(' + host.items.inv(rec).item.indexOf(saddle) + ');w.u16(' + saddle + ')');
@@ -124,13 +132,14 @@ try {
   const frame = async (name: string) => {
     const [yaw, pitch] = cameraLook();
     await observer.tab.value('window.snarkTrip.app.tools.holdLook(' + yaw + ',' + pitch + ')');
-    const expr = `(()=>{const s=window.snarkTrip.app.scene,p=s.packet,draw=[];for(let i=0;i<p.drawCount;i++){const id=s.assets.manifest.meshes[p.drawMesh[i]]?.id;if(id==="core:great_white_shark"||id==="core:saddle_great_white_shark/worn"||id?.includes("/armor/hide/feet"))draw.push([id,p.drawLod[i],p.drawFlags[i]])}return draw})()`;
+    const expr = `(()=>{const s=window.snarkTrip.app.scene,p=s.packet,draw=[];for(let i=0;i<p.drawCount;i++){const id=s.assets.manifest.meshes[p.drawMesh[i]]?.id;if(id==="core:great_white_shark"||id===${JSON.stringify(saddleId + "/worn")}||id?.includes("/armor/hide/feet"))draw.push([id,p.drawLod[i],p.drawFlags[i]])}return draw})()`;
     let draw: [string, number, number][] = [];
     await waitFor(async () => {
       draw = await observer.tab.value(expr);
       return draw.some(([id,l,f]) => id === "core:great_white_shark" && l < 2 && (f & 32)) && draw.some(([id]) => id.endsWith("/worn")) && draw.some(([id]) => id.includes("/armor/hide/feet"));
     }, "The streaming client did not draw the shark, boots and saddle for " + name, 55_000);
     await observer.tab.value('document.getElementById("ui").style.visibility="hidden"');
+    await Bun.sleep(360);
     await observer.tab.shot(join(out, name + ".png"));
     report[name + "Draw"] = draw;
     console.log("Captured", name, JSON.stringify(position()));
@@ -163,6 +172,21 @@ try {
   await Bun.sleep(650);
   lift = 2.2;
   await frame("underwater");
+  ahead = .97; side = 3.48; lift = 1.95; focus = .98; focusY = 1.68;
+  await frame("profile");
+  await tab.shot(join(out, "rider-view.png"));
+  ahead = 3.0; side = -2.40; lift = 2.64; focus = 1.15; focusY = 1.58;
+  await frame("controls");
+  ahead = 2.05; side = 5.35; lift = 2.20; focus = 0; focusY = 1.39;
+  if (tek) {
+    const bag = host.items.inv(rec);
+    const before = bag.total(shard);
+    await controls('a.mouseButton(2,true)');
+    await waitFor(() => bag.total(shard) < before, "The Tek secondary did not draw fuel");
+    await controls('a.mouseButton(2,false)');
+    report.shardsUsed = before - bag.total(shard);
+    await Bun.sleep(650);
+  }
   const stroke = position();
   await aim(ents.yaw[shark]! * Math.PI / 32768, 0);
   await key("KeyW", true);
