@@ -1,8 +1,11 @@
 // The fitted animal, its marine tack and its original UV pigment as they are shipped.
 import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { findAssets } from "../../tools/art/assets.ts";
+import { Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { buildRig } from "../../shared/anim/rigs.ts";
-import { boneToModel, solve } from "../../shared/anim/skeleton.ts";
+import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { decodePng } from "../../tools/pack/image.ts";
 import { unpackMeshes, type SourceLod } from "../../tools/pack/write.ts";
@@ -124,7 +127,7 @@ test("the Tek shark saddle seats the same pilot and lights both projector rims",
   expect(tek.rig).toBe(saddle.rig);
   expect(tek.lods.length).toBe(saddle.lods.length);
   const far = tek.lods.at(-1)!;
-  expect(far.indices.length / 3).toBeLessThan(120);
+  expect(far.indices.length / 3).toBeLessThan(200);
   const silhouette: number[] = [];
   for (let i = 0; i < far.positions.length; i += 3) {
     const x = far.positions[i]!, y = far.positions[i+1]!, z = far.positions[i+2]!;
@@ -151,4 +154,73 @@ test("the Tek shark saddle seats the same pilot and lights both projector rims",
     expect(recess).toBeGreaterThan(.004);
     expect(recess).toBeLessThan(.020);
   }
+});
+
+test("the armor wraps both flanks, the keel and the articulated tail cuff", () => {
+  const suit = asset.tek.lods[0]!, skin = asset.body.lods[0]!;
+  for (const z of [-1.49, -.47, .18]) {
+    const side = intersections(suit, 0, [0,1.18,z]), trunk = intersections(skin, 0, [0,1.18,z]);
+    expect(trunk[0] - side[0]).toBeGreaterThan(.004);
+    expect(side[1] - trunk[1]).toBeGreaterThan(.004);
+    expect(side[1] - trunk[1]).toBeLessThan(.07);
+  }
+  for (const z of [-1.16, -.14, .51, 1.39]) {
+    const p = [.042,1,z], belly = intersections(skin,1,p)[0] - intersections(suit,1,p)[0];
+    expect(belly).toBeGreaterThan(.005);
+    expect(belly).toBeLessThan(.075);
+  }
+  const far = asset.tek.lods.at(-1)!, tail = asset.rig.names.indexOf("tail_3");
+  expect(far.positions.some((z,i) => i%3 === 2 && z < -1.96 && far.bones![Math.floor(i/3)] === tail)).toBe(true);
+});
+
+test("the lower jaw guard and tail cuff travel with the skin in motion", () => {
+  const {rig, body, tek} = asset;
+  function nearest(level: SourceLod, target: ArrayLike<number>): number {
+    let best = Infinity, index = -1;
+    for (let i = 0; i < level.positions.length; i += 3) {
+      const d = (level.positions[i]! - target[0]!)**2 + (level.positions[i+1]! - target[1]!)**2 + (level.positions[i+2]! - target[2]!)**2;
+      if (d < best) { best = d; index = i/3; }
+    }
+    return index;
+  }
+  const pose = new Pose(rig.bones), solved = new Solved(rig.bones);
+  function posed(lod: SourceLod, vertex: number): number[] {
+    const point = [0,0,0], offset = new Float64Array(3);
+    for (let j=0; j<4; j++) {
+      const b = lod.joints![4*vertex+j]!, w = lod.weights![4*vertex+j]!;
+      if (!w) continue;
+      boneToModel(solved,b,lod.positions[3*vertex]! - rig.rest[3*b]!,lod.positions[3*vertex+1]! - rig.rest[3*b+1]!,lod.positions[3*vertex+2]! - rig.rest[3*b+2]!, offset);
+      for (let k=0; k<3; k++) point[k]! += w*offset[k]!;
+    }
+    return point;
+  }
+  for (const witness of [
+    { point:[.11,.84,2.04], clip:"attack", frame:13 },
+    { point:[.064,1.19,-1.87], clip:"swim_sprint", frame:6 },
+  ]) {
+    const suit = tek.lods[0]!, skin = body.lods[0]!, panel = nearest(suit,witness.point);
+    const at = suit.positions.subarray(3*panel,3*panel+3), under = nearest(skin,at);
+    sampleClip(rig.clips.get(witness.clip)!,witness.frame,pose); solve(rig,pose,solved);
+    const armor = posed(suit,panel), flesh = posed(skin,under);
+    expect(Math.hypot(...armor.map((v,k) => v-at[k]!))).toBeGreaterThan(.075);
+    expect(Math.hypot(...armor.map((v,k) => v-flesh[k]!))).toBeLessThan(.06);
+  }
+});
+
+test("the public art carries the wearable's PBR inputs and metallic finishes", async () => {
+  const release = new Set(readFileSync(new URL("../../distribution/source-files.txt",import.meta.url),"utf8").trimEnd().split("\n"));
+  const source = (await findAssets(fileURLToPath(folder)))[0]!;
+  if (source.spec.kind!=="creature") throw new Error("Expected a shark creature");
+  const shell = source.spec.worn!.find(w => w.object==="saddle_tek")!.materials!.tek_shark_shell!;
+  if (typeof shell.packed!=="string") throw new Error("Expected a packed metallic map");
+  for (const path of [shell.base,shell.normal,shell.packed]) {
+    expect(release.has("assets/source/core/creatures/great_white_shark/"+path)).toBe(true);
+  }
+  const orm = decodePng(readFileSync(new URL(shell.packed,folder)));
+  function metal(tile: number) {
+    const x = Math.floor(((tile%4)+.5)*orm.width/4), y = Math.floor((1.5-Math.floor(tile/4))*orm.height/2);
+    return orm.data[3*(y*orm.width+x)+2]!;
+  }
+  expect(Math.min(metal(3),metal(6))).toBeGreaterThan(220);
+  expect(Math.max(metal(1),metal(2),metal(4))).toBeLessThan(12);
 });

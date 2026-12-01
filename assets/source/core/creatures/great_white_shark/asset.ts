@@ -1,6 +1,7 @@
 import { GREAT_WHITE_REGIONS } from "../../../../../content/creatures/great_white_shark.ts";
 import type { CreatureAsset, Vec3, ZoneName, ZoneSpec } from "../../../../../tools/art/spec.ts";
 import { distanceLods } from "./distance.ts";
+import { armorDistance } from "./tek-distance.ts";
 import { clips, gaits } from "./motion.ts";
 
 function capsule(zone: ZoneName, on: string, a: Vec3, b: Vec3, radius: number): ZoneSpec {
@@ -75,6 +76,6 @@ export default {
         tek_shark_shell: {base:"tex/tek_base.png",normal:"tex/tek_normal.png",packed:"tex/tek_mro.png"},
         tek_shark_optic: {tint:[.015,.62,.92],emissive:1.65,indicator:true,flat:[40,211,246]},
       },
-      flat: 3, budgets: {triangles:[16000,5700,2800,880,370,170,104]},
+      flat: 3, distanceLods: armorDistance, budgets: {triangles:[25000,9200,4900,1600,780,490,215]},
     }],
 } satisfies CreatureAsset;

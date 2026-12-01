@@ -1,10 +1,11 @@
-"""Shark-fit ceramic brow, floating gill louvers and paired field projectors."""
+"""A fitted metal cuirass with floating gill louvers and articulated ventral and tail plates."""
 import math
 from functools import lru_cache
 
 import bmesh
 import bpy
 from mathutils import Vector
+from mathutils.geometry import barycentric_transform
 from mathutils.bvhtree import BVHTree
 
 from plan import blender
@@ -21,7 +22,15 @@ def atlas(tile, u, v):
 class Hardware:
     def __init__(self):
         self.points, self.weights, self.faces, self.surfaces = [], [], [], []
-        self.tree = BVHTree.FromObject(bpy.data.objects['great_white_body'], bpy.context.evaluated_depsgraph_get())
+        graph = bpy.context.evaluated_depsgraph_get()
+        body = bpy.data.objects['great_white_body'].evaluated_get(graph)
+        mesh = body.to_mesh(preserve_all_data_layers=True, depsgraph=graph)
+        mesh.calc_loop_triangles()
+        self.skin_points = [v.co.copy() for v in mesh.vertices]
+        self.skin_weights = [{body.vertex_groups[g.group].name:g.weight for g in v.groups} for v in mesh.vertices]
+        self.skin_faces = [tri.vertices[:] for tri in mesh.loop_triangles]
+        self.tree = BVHTree.FromPolygons(self.skin_points, self.skin_faces, all_triangles=True)
+        body.to_mesh_clear()
 
     def vert(self, point, bone):
         self.points.append(point)
@@ -170,6 +179,122 @@ class Hardware:
         self.plate(side, [(.19,41,43),(.29,43,45.5),(.40,42,44.5),(.50,39,41)],
                    OPTIC,.062,.002,'body',CARBON)
 
+    @lru_cache(None)
+    def skin(self, side, degrees, z):
+        # The outside ray finds the lower lip even when the mouth is open.
+        a = math.radians(degrees)
+        ray = Vector(blender((side*math.sin(a), math.cos(a), 0)))
+        center = Vector(blender((0,1.185,z)))
+        point, _, face, _ = self.tree.ray_cast(center+2*ray, -ray)
+        if point is None:
+            raise ValueError(f'No skin under plate at {degrees:g} degrees and {z:g} metres')
+        ids = self.skin_faces[face]
+        coords = [self.skin_points[i] for i in ids]
+        basis = [Vector((1,0,0)), Vector((0,1,0)), Vector((0,0,1))]
+        amounts = barycentric_transform(point, *coords, *basis)
+        weights = {}
+        for i, portion in zip(ids, amounts):
+            for bone, weight in self.skin_weights[i].items():
+                weights[bone] = weights.get(bone,0) + max(0,portion)*weight
+        best = sorted(weights.items(), key=lambda b: -b[1])[:4]
+        total = sum(w for _,w in best)
+        return (point.x,point.z,z), {n:w/total for n,w in best if w>0}, (ray.x,ray.z,0)
+
+    def fitted(self, side, angle, z, thickness):
+        point, weights, radial = self.skin(side,angle,z)
+        return self.vert(tuple(a+b*thickness for a,b in zip(point,radial)),weights)
+
+    def panel(self, side, aft, fore, angles, tile, sweep, rise, lip, keel=False):
+        # A chamfered perimeter catches grazing light. Each outer vertex follows its underlying skin triangle.
+        if keel:
+            us, vs = [0,.15,.5,.85,1], [0,.13,.55,.88,1]
+        else:
+            us, vs = [0,.055,.28,.52,.76,.945,1], [0,.065,.32,.66,.935,1]
+        top, grid = [], []
+        for j,v in enumerate(vs):
+            line, coords = [], []
+            for i,u in enumerate(us):
+                end = max(0,1-4*min(u,1-u))
+                z = aft+(fore-aft)*v + sweep*(1-abs(2*u-1)) + .024*end*(1-2*v)*min(1,(fore-aft)*3)
+                low,high = angles(z)
+                theta = low + (high-low)*u
+                bevel = min(1,i,len(us)-i-1,j,len(vs)-j-1)
+                crown = rise*(.58+.42*math.sin(math.pi*u))*bevel
+                line.append(self.fitted(side,theta,z,lip+crown))
+                coords.append((theta,z))
+            top.append(line)
+            grid.append(coords)
+        w,h = len(us)-1,len(vs)-1
+        for j in range(h):
+            for i in range(w):
+                self.face([top[j][i],top[j][i+1],top[j+1][i+1],top[j+1][i]],tile,
+                          [(us[i],vs[j]),(us[i+1],vs[j]),(us[i+1],vs[j+1]),(us[i],vs[j+1])])
+        border = [(0,i) for i in range(w)]+[(j,w) for j in range(h)]
+        border += [(h,i) for i in range(w,0,-1)]+[(j,0) for j in range(h,0,-1)]
+        edge = {(j,i):self.fitted(side,*grid[j][i],lip-.008) for j,i in border}
+        for n,(j,i) in enumerate(border):
+            k,t = border[(n+1)%len(border)]
+            self.face([top[j][i],top[k][t],edge[k,t],edge[j,i]],TITANIUM,
+                      [(n/len(border),0),((n+1)/len(border),0),((n+1)/len(border),1),(n/len(border),1)])
+        centers = [self.fitted(side,*row[w//2],lip-.012) for row in grid]
+        for j in range(h):
+            for i in [0,w]:
+                self.face([centers[j],edge[j,i],edge[j+1,i],centers[j+1]],CARBON,
+                          [(.5,vs[j]),(us[i],vs[j]),(us[i],vs[j+1]),(.5,vs[j+1])])
+        for j in [0,h]:
+            for i in range(w):
+                self.face([centers[j],edge[j,i],edge[j,i+1]],CARBON,[(.5,.5),(us[i],0),(us[i+1],0)])
+
+    def cuirass(self, side):
+        def window(z, start, end, feather):
+            t = max(0,min(1,(z-start)/feather,(end-z)/feather))
+            return t*t*(3-2*t)
+        def spine(z):
+            return 3 + 23*window(z,-.12,.80,.20) + 22*window(z,-2.20,-1.50,.21)
+        def flank(z):
+            return 55 + 6*math.cos(z*2.4) - 13*window(z,.36,1.18,.21)
+        def joint(z):
+            return window(z,.25,1.27,.22)
+        def belly(z):
+            return 148 + 20*window(z,-.88,-.34,.14)
+        panels = [
+            (-1.98,-1.67),(-1.64,-1.32),(-1.29,-.94),(-.915,-.51),(-.490,-.035),
+            (-.017,.39),(.412,.815),(.839,1.09),
+        ]
+        for i,(aft,fore) in enumerate(panels):
+            small = min(1,max(.42,(fore+2.30)*.90))
+            # Broad dorsal shields taper past the tail root and open around the dorsal fin.
+            high = (lambda z: (spine(z),flank(z)-1.1))
+            self.panel(side,aft,fore,high,TITANIUM if i in (0,3,5) else CERAMIC,
+                       -.062*small,.015*small,.020*small)
+            # Oblique flank plates form a plated lateral line that clears the pectoral hinge.
+            lateral = (lambda z: (flank(z)+1.0,110-30*joint(z)))
+            self.panel(side,aft-.021,fore-.019,lateral,CERAMIC if i in (0,2,4,6) else TITANIUM,
+                       .082*small,.023*small,.017*small)
+            # The ventral band rolls beneath the animal. The pelvic fin emerges through the split at its rear.
+            lower = (lambda z: (112+32*joint(z),belly(z)-2-28*window(z,-.89,-.35,.12)))
+            self.panel(side,aft+.020,fore+.018,lower,TITANIUM if i%3 else CARBON,
+                       -.052*small,.016*small,.017*small,keel=True)
+        # Pairs of keel shells nearly meet at the ventral seam; successive joints are offset from the side plates.
+        ribs = [(-1.91,-1.54),(-1.51,-1.12),(-1.10,-.72),(-.70,-.29),(-.27,.15),(.17,.67),
+                (.69,1.12),(1.14,1.60)]
+        for i,(aft,fore) in enumerate(ribs):
+            keel = (lambda z: (belly(z)+.5,178.8))
+            self.panel(side,aft,fore,keel,CERAMIC if i%3 else TITANIUM,
+                       .024,.013,.018,keel=True)
+        # The gill slots and eye stay exposed. This hooked guard continues below the emitter into the throat.
+        self.panel(side,1.12,1.56,lambda z:(141-33*window(z,1.12,1.79,.18),148),
+                   CERAMIC,-.057,.019,.021,keel=True)
+        self.panel(side,1.60,1.96,lambda z:(128+max(0,z-1.68)*69,176.8),
+                   TITANIUM,-.025,.018,.022,keel=True)
+        self.panel(side,1.985,2.145,lambda z:(149+max(0,z-2.01)*96,178),
+                   CERAMIC,-.012,.012,.018,keel=True)
+        # Interrupted cobalt reveals run alongside the armored flank; three small windows mark the tail sweep.
+        for aft,fore in [(-1.72,-1.46),(-1.27,-.98),(-.83,-.57),(-.40,-.10),(.045,.31)]:
+            self.panel(side,aft,fore,lambda z:(flank(z)+6,flank(z)+12),COBALT,-.023,.003,.047,keel=True)
+        for aft,fore in [(-1.56,-1.46),(-.79,-.65),(.096,.263)]:
+            self.panel(side,aft,fore,lambda z:(flank(z)+7.3,flank(z)+9.8),OPTIC,-.012,.002,.054,keel=True)
+
     def finish(self):
         mesh = bpy.data.meshes.new('Great white Tek dive saddle')
         mesh.from_pydata([blender(p) for p in self.points], [], self.faces)
@@ -203,6 +328,7 @@ def build():
     armor.cockpit(bpy.data.objects['saddle'])
     for side in [-1, 1]:
         armor.fairing(side)
+        armor.cuirass(side)
     return armor.finish()
 
 
