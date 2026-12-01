@@ -319,7 +319,8 @@ export function playSkateBuilt(b: BuiltSkate, mode: Mode, trace?: string[]): Pla
     // What the board could hold where it is: its measured top speed on that ground.
     topSum += env.cruiseFor(rollingUnder(w, body));
     if (sk && last.skate && sk.banks !== last.skate.banks) points += sk.bank;
-    if (sk && sk.landed === 0 && sk.grade !== 0) {
+    // The trick tally counts landings that paid points. A plain ollie also shows a grade.
+    if (sk && sk.landed === 0 && sk.grade !== 0 && sk.points > (last.skate?.points ?? 0)) {
       if (sk.grade === GRADE_PERFECT) grades[0]!++;
       else if (sk.grade === GRADE_CLEAN) grades[1]!++;
       else if (sk.grade === GRADE_SLOPPY) grades[2]!++;

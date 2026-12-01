@@ -22,6 +22,9 @@ export class SkateState {
   grace = 0;
   /** Ticks a pop let go of in the air waits for the ground. */
   buffer = 0;
+  /** The trick chosen on the ground and how long it can wait for takeoff. */
+  queued = 0;
+  queueTicks = 0;
   /** Ticks the pop has been held, up to CHARGE_TICKS. */
   charge = 0;
   /** Degrees the rider and deck have turned in this air, and are turning each tick. */
@@ -70,6 +73,7 @@ export function copySkate(target: SkateState | null, s: SkateState | null): Skat
   if (!s) return null;
   const t = target ?? new SkateState();
   t.move = s.move; t.trick = s.trick; t.ticks = s.ticks; t.keys = s.keys; t.grace = s.grace; t.buffer = s.buffer;
+  t.queued = s.queued; t.queueTicks = s.queueTicks;
   t.charge = s.charge; t.spin = s.spin; t.spinRate = s.spinRate; t.spinHold = s.spinHold; t.held = s.held; t.lock = s.lock; t.pressAge = s.pressAge;
   t.perfect = s.perfect; t.landed = s.landed; t.grade = s.grade; t.balance = s.balance; t.distance = s.distance; t.paid = s.paid;
   t.points = s.points; t.chain = s.chain; t.airPoints = s.airPoints; t.pending = s.pending; t.bank = s.bank; t.banks = s.banks;
@@ -82,7 +86,7 @@ export function sameSkate(a: SkateState | null, b: SkateState | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   if (a.move !== b.move || a.trick !== b.trick || a.ticks !== b.ticks || a.keys !== b.keys || a.grace !== b.grace ||
-    a.buffer !== b.buffer || a.charge !== b.charge || a.spin !== b.spin || a.spinRate !== b.spinRate ||
+    a.queued !== b.queued || a.queueTicks !== b.queueTicks || a.buffer !== b.buffer || a.charge !== b.charge || a.spin !== b.spin || a.spinRate !== b.spinRate ||
     a.spinHold !== b.spinHold || a.held !== b.held || a.lock !== b.lock || a.pressAge !== b.pressAge || a.perfect !== b.perfect || a.landed !== b.landed ||
     a.grade !== b.grade || a.balance !== b.balance || a.distance !== b.distance || a.paid !== b.paid || a.points !== b.points ||
     a.chain !== b.chain || a.airPoints !== b.airPoints || a.pending !== b.pending || a.bank !== b.bank ||
@@ -96,6 +100,7 @@ export function sameSkate(a: SkateState | null, b: SkateState | null): boolean {
 export function writeSkate(w: BitWriter, s: SkateState): void {
   w.u8(s.move); w.u8(s.trick); w.u8(s.ticks); w.u16(s.keys);
   w.bits(s.grace, 3); w.bits(s.buffer, 3); w.bits(s.charge, 4);
+  w.u8(s.queued); w.bits(s.queueTicks, 3);
   w.svarint(s.spin); w.sbits(s.spinRate, 7); w.bits(s.spinHold, 4); w.bits(s.held, 4); w.bits(s.lock, 4); w.u8(s.pressAge);
   w.bits(s.perfect, 2); w.u8(s.landed); w.bits(s.grade, 2);
   w.svarint(s.balance); w.varint(s.distance); w.bool(s.paid);
@@ -109,6 +114,7 @@ export function writeSkate(w: BitWriter, s: SkateState): void {
 export function readSkate(r: BitReader, s: SkateState): void {
   s.move = r.u8(); s.trick = r.u8(); s.ticks = r.u8(); s.keys = r.u16();
   s.grace = r.bits(3); s.buffer = r.bits(3); s.charge = r.bits(4);
+  s.queued = r.u8(); s.queueTicks = r.bits(3);
   s.spin = r.svarint(); s.spinRate = r.sbits(7); s.spinHold = r.bits(4); s.held = r.bits(4); s.lock = r.bits(4); s.pressAge = r.u8();
   s.perfect = r.bits(2); s.landed = r.u8(); s.grade = r.bits(2);
   s.balance = r.svarint(); s.distance = r.varint(); s.paid = r.bool();

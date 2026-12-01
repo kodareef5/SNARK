@@ -28,8 +28,8 @@ const SKATE: Readonly<Record<string,Binding>>={
   KeyW:b(6,"Push","Hold to push. In the air, with a trick key, picks the trick: pressed for it, not held from the push."),KeyS:b(6,"Brake","At rest, press again to step back. In the air, with a trick key, picks the trick."),
   KeyA:b(6,"Carve / spin","On the ground, turns. In the air, spins: a tap turns 180, holding turns more."),KeyD:b(6,"Carve / spin","On the ground, turns. In the air, spins: a tap turns 180, holding turns more."),
   Space:b(6,"Crouch / ollie","Hold to crouch and let go to pop: held longer, higher. Tap just before landing for a Perfect."),ShiftLeft:b(6,"Catch an edge","Hold coming down onto an edge: along it grinds, across it slides."),
-  KeyR:b(6,"Flip","In the air. A direction picks it: A kickflip, D heelflip, W impossible, S pop shove-it, the diagonals the varials."),Mouse0:b(6,"Flip","As R."),
-  KeyC:b(6,"Grab","Hold in the air and let go before landing. A direction picks it: A melon, D indy, W nosegrab, S tailgrab."),Mouse2:b(6,"Grab","As C."),
+  KeyR:b(6,"Flip","Tap to pop and flip, or press while crouched or airborne. A fresh direction picks it: A kickflip, D heelflip, W impossible, S pop shove-it, the diagonals the varials."),Mouse0:b(6,"Flip","As R."),
+  KeyC:b(6,"Grab","Hold while crouched or airborne. Release before landing for full points. A direction picks it: A melon, D indy, W nosegrab, S tailgrab."),Mouse2:b(6,"Grab","As C."),
   KeyX:b(6,"Manual","Hold rolling. W pressed with it puts the weight on the nose."),KeyQ:b(6,"Revert","Just after landing, turns the board half round and keeps the line going."),
   KeyG:b(6,"Special","In the air with the special meter full: a Christ air, or a 540 McTwist with A or D."),KeyH:b(6,"Trick list","Hold for every trick, its keys and its points."),
   KeyE:b(6,"Step off"),KeyF:b(6,"Pick up","Slow or stopped, steps off and puts the board in the bag."),
@@ -62,7 +62,7 @@ const PAD_DEFAULT:Readonly<Record<number,Binding>>={0:b(0,"Jump"),1:b(2,"Invento
 const PAD_FLIGHT:Readonly<Record<number,Binding>>={11:b(4,"Look / roll / brake","Look with the right stick. Hold its button to roll; hold LB / L1 first to brake."),0:b(4,"Take off / land")};
 const PAD_BUILD:Readonly<Record<number,Binding>>={7:b(3,"Place preview"),1:b(3,"Put away"),5:b(3,"Rotate preview"),4:b(3,"Rotate preview back"),3:b(3,"Next form","Cycle the piece through wall, doorframe and windowframe."),2:b(3,"Use / piece menu","Tap to use. Hold on a built piece to mend it, take it back, take it down or undo your last piece."),
   14:b(3,"Next snap point","Tap to cycle snaps. Hold to toggle free placement."),12:b(3,"Raise preview"),13:b(3,"Lower preview"),15:b(3,"Pick piece","Take in hand the piece that builds what you look at.")};
-const PAD_SKATE:Readonly<Record<number,Binding>>={0:b(6,"Crouch / ollie","Hold to crouch and let go to pop."),7:b(6,"Flip","In the air; the stick picks it."),5:b(6,"Grab","Hold in the air; the stick picks it."),
+const PAD_SKATE:Readonly<Record<number,Binding>>={0:b(6,"Crouch / ollie","Hold to crouch and let go to pop."),7:b(6,"Flip","Tap to pop and flip. The stick picks the trick."),5:b(6,"Grab","Hold while crouched or in the air. The stick picks the grab."),
   4:b(6,"Manual","Hold rolling."),2:b(6,"Revert","Just after landing."),6:b(6,"Special","In the air with the meter full."),10:b(6,"Catch an edge","Hold coming down onto an edge."),
   3:b(6,"Step off"),8:b(6,"Trick list","Hold for every trick.")};
 export function padBinding(button:number,group:number):Binding|undefined {

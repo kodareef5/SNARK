@@ -14,6 +14,7 @@ import {
   FAM_FLIP, FAM_GRAB, FAM_GRIND, FAM_MANUAL, FAM_SLIDE, FAM_SPECIAL, GRADE_CLEAN, GRADE_PERFECT, GRADE_SLOPPY,
   T_OLLIE, T_REVERT, T_SPIN, entryHalves, entryKey, entryTrick, lineEntry, skateDirection, trickFor, trickOf, trickPoints,
 } from "./skate-tricks.ts";
+import { SKATE_DEFAULT } from "./skate-params.ts";
 import { vehicleRotation } from "./vehicle-frame.ts";
 import type { VehicleSpec, VehicleStep } from "./vehicle.ts";
 
@@ -21,11 +22,6 @@ import type { VehicleSpec, VehicleStep } from "./vehicle.ts";
 const LINK_TICKS = 24, PUSH_TICKS = 22, GRACE_TICKS = 3, BUFFER_TICKS = 4;
 /** Ticks a pop pressed in the air leaves to land Perfect, and after landing in which a revert links. */
 const PERFECT_TICKS = 3, REVERT_WINDOW = 8, REVERT_TICKS = 8;
-/** Pop speed from a tap to a full charge, in metres a second, and gravity. */
-export const POP_LOW = 4.2, POP_HIGH = 6.2;
-const GRAVITY = 16;
-/** Spin in degrees a tick at full turn, the ticks a turn key is held before it spins, and how fast it comes up to speed. */
-export const SPIN_RATE = 20;
 const SPIN_START = 3, SPIN_RAMP = 7;
 /** Ticks a grab is held to count, and the ticks of each 25 points it earns held longer. */
 const GRAB_LEAST = 6, GRAB_BONUS_TICKS = 6;
@@ -90,21 +86,17 @@ function finish(s: SkateState, id: number, bonus = 0): void {
 function landAir(s: SkateState, keys: number): number {
   // A revert rolled off a kerb comes down still turning, and goes on turning.
   if (s.move === REVERT) return 0;
-  const t = trickOf(s.trick);
-  let sloppy = false, hurt = 0;
+  const ollie = s.move === OLLIE && !s.pending;
+  let sloppy = false;
   if (s.move === FLIP || s.move === SPECIAL) {
-    if (s.ticks < 6) hurt = 2;
-    else {
-      sloppy = s.ticks < t.ticks - 3;
-      finish(s, s.trick);
-    }
+    sloppy = true;
+    finish(s, s.trick);
   } else if (s.move === GRAB) {
-    if (keys & GRAB_KEYS) hurt = 1;
-    else if (s.ticks >= GRAB_LEAST) finish(s, s.trick, Math.floor((s.ticks - GRAB_LEAST) / GRAB_BONUS_TICKS));
+    sloppy = (keys & GRAB_KEYS) !== 0;
+    if (sloppy || s.ticks >= GRAB_LEAST) finish(s, s.trick, Math.max(0, Math.floor((s.ticks - GRAB_LEAST) / GRAB_BONUS_TICKS)));
   }
   const off = offStraight(s.spin), halves = Math.round(Math.abs(s.spin) / 180);
-  if (off > SLOPPY_OFF) hurt = Math.max(hurt, 2);
-  if (hurt) return hurt;
+  if (off > SLOPPY_OFF) return 2;
   if (halves) {
     const last = s.count - 1;
     if (s.pending && !trickOf(entryTrick(s.line[last % LINE_MOST]!)).spin) s.line[last % LINE_MOST] = (s.line[last % LINE_MOST]! & ~(7 << 7)) | (Math.min(7, halves) << 7);
@@ -114,7 +106,7 @@ function landAir(s: SkateState, keys: number): number {
   const grade = sloppy || off > CLEAN_OFF ? GRADE_SLOPPY : off <= PERFECT_OFF && s.perfect > 0 ? GRADE_PERFECT : GRADE_CLEAN;
   for (let i = s.count - s.pending; i < s.count; i++) pay(s, i, grade);
   if (s.pending && grade === GRADE_PERFECT) s.chain = Math.min(255, s.chain + 1);
-  s.grade = s.pending ? grade : 0;
+  s.grade = s.pending || ollie ? grade : 0;
   s.pending = 0; s.landed = 0; s.spin = s.spinRate = 0;
   s.move = ROLL; s.trick = 0; s.ticks = 0;
   return 0;
@@ -139,7 +131,7 @@ function link(s: SkateState, id: number): void {
 
 /** Positive Y is the bottom of the wheels. The standing rider shares the board's swept clearance. */
 export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInput: number, keys: number,
-  p: VehicleSpec, pilot: boolean, out: VehicleStep): void {
+  p: VehicleSpec, pilot: boolean, out: VehicleStep, tune = SKATE_DEFAULT): void {
   b.vehicle = true;
   const s = b.skate ??= new SkateState();
   if (!pilot) { keys = 0; zInput = xInput = 0; }
@@ -169,7 +161,7 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
   }
   const carving = b.grounded && !onEdge && s.move !== REVERT;
   b.steering = f32(b.steering + clamp((carving ? steer*p.maxSteer : 0) - b.steering, -p.steerRate*TICK_DT, p.steerRate*TICK_DT));
-  const yawRate = carving ? b.steering / p.maxSteer * (2.5 / (1+speed*.08)) * (s.move === MANUAL ? .25 : 1) : 0;
+  const yawRate = carving ? b.steering / p.maxSteer * (tune.turn / (1+speed*.08)) * (s.move === MANUAL ? .25 : 1) : 0;
   let heading = (!pilot && speed > .01 ? detAtan2(b.vx, b.vz) : b.vehicleYaw - (s.switched ? PI : 0) - s.spin*PI/180) + yawRate*TICK_DT;
   let fx = detSin(heading), fz = detCos(heading);
   let hurt = 0;
@@ -192,7 +184,7 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
   if (b.grounded && !onEdge) {
     const top = p.maxForward * (s.special >= SPECIAL_FULL ? 1.1 : 1);
     // A short power stroke followed by a glide. A held key repeats the stroke.
-    if (push > 0 && s.move === PUSH && speed < top) speed = Math.min(top, speed + push*p.acceleration*(s.ticks < 11 ? 1.8 : .2)*TICK_DT);
+    if (push > 0 && s.move === PUSH && speed < top) speed = Math.min(top, speed + push*p.acceleration*tune.push*(s.ticks < 11 ? 1.8 : .2)*TICK_DT);
     if (s.brake === 2) {
       speed = Math.min(1.2, speed - push * 3 * TICK_DT);
       fx = -fx; fz = -fz;
@@ -212,10 +204,17 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
   if (canPop && (keys & BTN_JUMP)) s.charge = Math.min(CHARGE_TICKS, s.charge + 1);
   if (pilot && !b.grounded && (pressed & BTN_JUMP)) s.perfect = PERFECT_TICKS;
   if (pilot && !canPop && (released & BTN_JUMP)) s.buffer = BUFFER_TICKS;
-  const pop = canPop && ((released & BTN_JUMP) !== 0 || s.buffer > 0 && b.grounded && !(keys & BTN_JUMP));
+  const family = pressed & BTN_MELEE && s.special >= SPECIAL_FULL ? FAM_SPECIAL
+    : pressed & FLIP_KEYS ? FAM_FLIP : pressed & GRAB_KEYS ? FAM_GRAB : -1;
+  if (pilot && b.grounded && canPop && family >= 0) {
+    s.queued = trickFor(family, dir);
+    s.queueTicks = keys & BTN_JUMP ? BUFFER_TICKS + 1 : BUFFER_TICKS;
+  }
+  const groundFlip = b.grounded && family === FAM_FLIP && !(keys & BTN_JUMP);
+  const pop = canPop && (groundFlip || (released & BTN_JUMP) !== 0 || s.buffer > 0 && b.grounded && !(keys & BTN_JUMP));
   if (pop) {
     const sliding = s.move === SLIDE;
-    b.vy = POP_LOW + (POP_HIGH - POP_LOW) * s.charge / CHARGE_TICKS + Math.max(0, speed * s.rise / 1000);
+    b.vy = tune.popLow + (tune.popHigh - tune.popLow) * s.charge / CHARGE_TICKS + Math.max(0, speed * s.rise / 1000);
     b.grounded = false; s.grace = s.buffer = s.charge = 0;
     s.move = OLLIE; s.trick = T_OLLIE; s.ticks = 0;
     s.spinHold = 0; s.pending = 0;
@@ -228,12 +227,12 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
   // In the air: one trick at a time, each started as the last ends; A/D spin.
   if (!b.grounded && pilot) {
     if (s.move === OLLIE || s.move === ROLL || s.move === PUSH) {
-      const special = (pressed & BTN_MELEE) !== 0 && s.special >= SPECIAL_FULL;
-      const family = special ? FAM_SPECIAL : pressed & FLIP_KEYS ? FAM_FLIP : pressed & GRAB_KEYS ? FAM_GRAB : -1;
-      if (family >= 0) {
-        s.trick = trickFor(family, dir); s.ticks = 0;
-        s.move = family === FAM_SPECIAL ? SPECIAL : family === FAM_FLIP ? FLIP : GRAB;
-        if (special) s.special = 0;
+      const picked = s.queued || (family >= 0 ? trickFor(family, dir) : 0);
+      if (picked) {
+        const move = trickOf(picked).family;
+        s.trick = picked; s.ticks = 0; s.queued = s.queueTicks = 0;
+        s.move = move === FAM_SPECIAL ? SPECIAL : move === FAM_FLIP ? FLIP : GRAB;
+        if (move === FAM_SPECIAL) s.special = 0;
         // A direction pressed with the trick picks it, and does not turn the rider until it is let go.
         if (side && s.spinHold < SPIN_START) { s.lock |= side < 0 ? KEY_LEFT : KEY_RIGHT; s.spinHold = 0; }
       }
@@ -248,20 +247,20 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
       const turning = side !== 0 && !(s.lock & (side < 0 ? KEY_LEFT : KEY_RIGHT));
       s.spinHold = turning ? Math.min(15, s.spinHold + 1) : 0;
       if (turning && s.spinHold >= SPIN_START) {
-        const want = -side * SPIN_RATE;
+        const want = -side * tune.spin;
         s.spinRate = want > 0 ? Math.min(want, Math.max(0, s.spinRate) + SPIN_RAMP) : Math.max(want, Math.min(0, s.spinRate) - SPIN_RAMP);
         s.spin = clamp(s.spin + s.spinRate, -1440, 1440);
       } else if (s.spinRate) {
         // Let go, it finishes the half turn it is in.
         const turn = s.spinRate < 0 ? -1 : 1;
         const stop = turn > 0 ? 180 * Math.ceil(s.spin / 180) : 180 * Math.floor(s.spin / 180);
-        s.spinRate = turn * Math.min(SPIN_RATE, Math.abs(s.spinRate) + SPIN_RAMP);
+        s.spinRate = turn * Math.min(tune.spin, Math.abs(s.spinRate) + SPIN_RAMP);
         const next = s.spin + s.spinRate;
         if (turn * (next - stop) >= 0) { s.spin = stop; s.spinRate = 0; } else s.spin = next;
       }
     }
     if (s.move === GRAB) {
-      if (keys & GRAB_KEYS) s.ticks = Math.min(255, s.ticks + 1);
+      if ((keys & GRAB_KEYS) || s.ticks === 0) s.ticks = Math.min(255, s.ticks + 1);
       else {
         if (s.ticks >= GRAB_LEAST) finish(s, s.trick, Math.floor((s.ticks - GRAB_LEAST) / GRAB_BONUS_TICKS));
         s.move = OLLIE; s.trick = T_OLLIE; s.ticks = 20;
@@ -274,7 +273,8 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
       }
     }
   }
-  if (!b.grounded) b.vy = Math.max(-35, b.vy - GRAVITY*TICK_DT);
+  if (s.queued && family < 0 && (s.queueTicks <= BUFFER_TICKS || !(keys & BTN_JUMP)) && --s.queueTicks === 0) s.queued = 0;
+  if (!b.grounded) b.vy = Math.max(-35, b.vy - tune.gravity*TICK_DT);
 
   const radius = pilot ? .4 : .17, height = pilot ? 1.8 : .34, lift = pilot ? RIDER_LIFT : .05;
   const startX = b.x, startZ = b.z;
@@ -295,7 +295,10 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
     if (edge && (edging || b.y >= edge.y - .025 && y <= edge.y + .12) && capsuleFree(w, edge.x, edge.y + .004 + lift, edge.z, radius, height - lift)) {
       if (!edging) {
         // Catching an edge lands the air on it.
-        if (!b.grounded) hurt = Math.max(hurt, landAir(s, keys));
+        if (!b.grounded) {
+          hurt = Math.max(hurt, landAir(s, keys));
+          if (s.grade === GRADE_SLOPPY && s.landed === 0) speed *= .7;
+        }
         const slide = edge.along < GRIND_LEAST;
         s.move = slide ? SLIDE : GRIND; s.trick = trickFor(slide ? FAM_SLIDE : FAM_GRIND, dir);
         s.ticks = 0; s.balance = s.distance = 0; s.spinRate = 0;
@@ -344,7 +347,7 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
       } else if (b.grounded) {
         // Off a lip the board keeps the rise it was climbing.
         const launch = speed * s.rise / 1000;
-        b.grounded = false; b.vy = launch > 0 ? launch : -GRAVITY*dt;
+        b.grounded = false; b.vy = launch > 0 ? launch : -tune.gravity*dt;
         if (s.move !== REVERT && s.move !== BAIL) { s.move = ROLL; s.trick = 0; }
         s.spinHold = 0; s.rise = 0;
       }
@@ -399,6 +402,7 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
   out.skateHurt = hurt;
   if (hurt || skateBail(out.impactSpeed, out.landSpeed) || out.water) {
     s.move = BAIL; s.trick = 0; s.ticks = 0; s.spin = s.spinRate = 0; s.special = 0;
+    s.queued = s.queueTicks = 0;
     clearLine(s);
     speed = Math.min(speed * .6, 3);
   }

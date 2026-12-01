@@ -92,12 +92,12 @@ function part(f: UiFrame, key: number, which: number, cx: number, cy: number, d:
 }
 
 /** A button `d` across about `cx`, `cy`: its glass, lit while held, its glyph, and what a finger presses. Returns its bit. */
-function button(f: UiFrame, t: TouchPlay, b: number, cx: number, cy: number, d: number, glass: number, icon: number, label: string, lit = false): number {
+function button(f: UiFrame, t: TouchPlay, b: number, cx: number, cy: number, d: number, glass: number, icon: number, label: string, lit = false, caption = false): number {
   part(f, KEY_TOUCH_ART + b * 4, glass + (lit || t.held(b) ? 1 : 0), cx, cy, d);
-  if (TOUCH_URL) art(f, KEY_TOUCH_ART + b * 4 + 1, cx - d * 0.44, cy - d * 0.44, d * 0.88, d * 0.88, (icon % ICON_COLUMNS) * ICON, ICON_Y + Math.floor(icon / ICON_COLUMNS) * ICON, ICON, ICON);
+  if (TOUCH_URL && !caption) art(f, KEY_TOUCH_ART + b * 4 + 1, cx - d * 0.44, cy - d * 0.44, d * 0.88, d * 0.88, (icon % ICON_COLUMNS) * ICON, ICON_Y + Math.floor(icon / ICON_COLUMNS) * ICON, ICON, ICON);
   const n = f.add(KEY_TOUCH_BUTTON + b, K_HOLD, cx - d / 2, cy - d / 2, d, d, S_KEY);
   // Without the painted sheet a button says what it is.
-  if (!TOUCH_URL) n.text = fitText(label, d, S_KEY);
+  if (!TOUCH_URL || caption) n.text = fitText(label, d, S_KEY);
   n.label = label; n.interactive = true;
   return 1 << b;
 }
@@ -214,19 +214,20 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
   // A button on the near arc (`place` 0 to 2) or the far one (3 to 6), `d` across.
   const at = (b: number, place: number, d: number, icon: number, label: string, lit = false): void => {
     const far = place >= NEAR.length, angle = (far ? FAR[place - NEAR.length]! : NEAR[place]!) * RADIANS, out = far ? OUTER : ARC;
-    if (low && (place === 3 || place === 4)) shown |= button(f, t, b, ax + OUTER * Math.cos(last) - ALONG * (place - 2), ay - OUTER * Math.sin(last), d, P_ROUND, icon, label, lit);
-    else shown |= button(f, t, b, ax + out * Math.cos(angle), ay - out * Math.sin(angle), d, P_ROUND, icon, label, lit);
+    if (low && (place === 3 || place === 4)) shown |= button(f, t, b, ax + OUTER * Math.cos(last) - ALONG * (place - 2), ay - OUTER * Math.sin(last), d, P_ROUND, icon, label, lit, v?.board);
+    else shown |= button(f, t, b, ax + out * Math.cos(angle), ay - out * Math.sin(angle), d, P_ROUND, icon, label, lit, v?.board);
   };
-  const corner = (b: number, icon: number, label: string): void => { shown |= button(f, t, b, ax, ay, ATTACK, P_ROUND, icon, label); };
+  const corner = (b: number, icon: number, label: string): void => { shown |= button(f, t, b, ax, ay, ATTACK, P_ROUND, icon, label, false, v?.board); };
   if (v?.board) {
     // The stick picks each trick's variant as it is pressed; in the air it spins the rider.
-    corner(T_JUMP, I_JUMP, "Hold to crouch, let go to ollie");
+    corner(T_JUMP, I_JUMP, "Ollie");
     at(T_RELOAD, 0, BUTTON, I_ROTATE, "Flip");
-    at(T_ROLL, 1, BUTTON, I_CROUCH, "Hold to grab, let go to land");
-    at(T_SHIFT, 2, BUTTON, I_SNAP, "Catch an edge on descent", t.shifted);
-    at(T_HOLD, 3, SMALL, I_ANCHOR, "Hold for a manual");
+    at(T_ROLL, 1, BUTTON, I_CROUCH, "Grab");
+    at(T_SHIFT, 2, BUTTON, I_SNAP, "Edge", t.shifted);
+    at(T_HOLD, 3, SMALL, I_ANCHOR, "Manual");
     at(T_SNAP, 4, SMALL, I_LEFT, "Revert");
     at(T_MELEE, 5, SMALL, I_RIGHT, "Special");
+    at(T_MORE, 6, SMALL, I_MORE, t.more ? "Close" : "Tricks", t.more);
   } else if (v?.jet) {
     corner(T_JUMP, I_UP, "Climb in VTOL");
     at(T_ROLL, 2, BUTTON, I_DOWN, "Descend in VTOL");

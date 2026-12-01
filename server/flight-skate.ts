@@ -43,7 +43,7 @@ export class Skater {
   readonly rider: number;
   readonly riderGen: number;
   readonly pilot: Pilot<SkateRide, SkateKeys>;
-  readonly craft: SkateCraft;
+  craft: SkateCraft;
   /** The board before the last step, and the move it was in, for what that step met. */
   readonly before = new Body();
   stepped = false;
@@ -190,6 +190,21 @@ export class Skating {
     c.faceAlong(ents.x[s.board]!, ents.z[s.board]!);
     s.lap = xs.length;
     return Math.round(way);
+  }
+
+  /** Riders keep their course when the registry gives their board new handling. */
+  retable(): void {
+    this.crafts.clear();
+    for (const rider of this.order) {
+      const ent = rider.board, ents = this.world.ents;
+      if (ents.gen[ent] !== rider.gen || !(ents.flags[ent]! & F_ALIVE)) continue;
+      const def = this.world.reg.vehicle[ents.kind[ent]!];
+      if (!isSkateboard(def) || def === rider.craft.def) continue;
+      const craft = this.craftsOf(def)[rider.craft.show > 0 ? 1 : 0]!, env = craft.env;
+      rider.craft = craft;
+      rider.course.fit(env.riderR, env.riderH, craft.cruise, craft.climb, craft.accel);
+      rider.pilot.recraft(craft, env.riderR, env.riderH);
+    }
   }
 
   /** The board `def` as measured on this world's content, made once. */

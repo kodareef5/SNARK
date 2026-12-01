@@ -3,9 +3,9 @@ import { BOARD_ID, BOARD_KIT } from "../../content/vehicles/skateboard.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { CMD_CRAFT, CMD_LEARN, CMD_VEHICLE, RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, VEHICLE_PACK, VEHICLE_RIDE } from "../../shared/net/protocol.ts";
-import { BTN_CROUCH, BTN_JUMP, BTN_RELOAD, BTN_USE } from "../../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_RELOAD } from "../../shared/sim/character.ts";
 import { FLIP } from "../../shared/sim/skate-state.ts";
-import { T_POP_SHOVE } from "../../shared/sim/skate-tricks.ts";
+import { GRADE_SLOPPY, T_POP_SHOVE } from "../../shared/sim/skate-tricks.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -14,7 +14,7 @@ import { Harness } from "../fixtures/net.ts";
 import { remoteVehiclePose } from "../../client/core/vehicle-view.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 
-test("a crafted board drops and rides, predicts a pop shove-it and a 180, and throws its rider on a hard drop", () => {
+test("a crafted board predicts tricks and throws the rider on a hard drop", () => {
   const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(3)) });
   try {
     const s = h.join("skater", { latencyMs: 45 }), watcher = h.join("watcher");
@@ -37,10 +37,10 @@ test("a crafted board drops and rides, predicts a pop shove-it and a 180, and th
     keys.moveZ = 1; h.run(1500);
     expect(s.own.vz).toBeGreaterThan(3);
     const corrections = s.stats.corrections, health = s.vitals.at(V_HEALTH, s.serverTick);
-    // A held pop, let go, then S with the flip key: a pop shove-it.
-    keys.moveZ = 0; keys.buttons = BTN_JUMP; h.run(250);
+    // Choose a shove-it while crouched, then let the board pop after the key is up.
+    keys.moveZ = -1; keys.buttons = BTN_JUMP | BTN_RELOAD; h.run(90);
+    keys.moveZ = 0; keys.buttons = BTN_JUMP; h.run(160);
     keys.buttons = 0; h.run(70);
-    keys.moveZ = -1; keys.buttons = BTN_RELOAD; h.run(70);
     expect(s.own.skate!.trick).toBe(T_POP_SHOVE);
     // The watcher draws a few ticks behind.
     h.run(150);
@@ -61,18 +61,15 @@ test("a crafted board drops and rides, predicts a pop shove-it and a 180, and th
     watcher.sampleRemote(remote);
     expect(remoteVehiclePose(remote, remote.id.subarray(0, remote.count).indexOf(e)).switched).toBe(true);
     expect(s.stats.corrections).toBe(corrections);
-    // A grab held into the landing: a light fall, back up without a ragdoll, then E steps back on from beside the board.
+    // A grab held into the landing stays on the board with half points and full health.
     keys.buttons = BTN_JUMP; h.run(250);
     keys.buttons = 0; h.run(70);
-    keys.buttons = BTN_CROUCH; h.run(1200);
-    keys.buttons = 0; h.run(300);
-    expect(s.driving).toBe(-1);
-    expect(h.host.falls.stats.fell).toBe(0);
-    const light = (health - s.vitals.at(V_HEALTH, s.serverTick)) / 1e6;
-    expect(light).toBeGreaterThan(0); expect(light).toBeLessThanOrEqual(2);
-    h.run(1200);
-    keys.buttons = BTN_USE; h.run(100); keys.buttons = 0; h.run(600);
+    keys.buttons = BTN_CROUCH; h.run(1000);
+    keys.buttons = 0; h.run(200);
     expect(s.driving).toBe(e);
+    expect(s.own.skate!.grade).toBe(GRADE_SLOPPY);
+    expect(s.vitals.at(V_HEALTH, s.serverTick)).toBe(health);
+    expect(h.host.falls.stats.fell).toBe(0);
     // A hard drop throws the rider down as a ragdoll.
     h.world.ents.setPosition(e, h.world.ents.x[e]!, 7, h.world.ents.z[e]!); c.ownDirty = true;
     h.run(1800);
@@ -80,7 +77,7 @@ test("a crafted board drops and rides, predicts a pop shove-it and a 180, and th
     expect(s.driving).toBe(-1);
     expect(h.host.urban.occupancy.seatOf(me.pid)).toBeNull();
     const lost = (health - s.vitals.at(V_HEALTH, s.serverTick)) / 1e6;
-    expect(lost).toBeGreaterThan(light); expect(lost).toBeLessThanOrEqual(light + 8);
+    expect(lost).toBeGreaterThan(0); expect(lost).toBeLessThanOrEqual(8);
     h.run(5000);
     expect(h.host.falls.stats.rose).toBe(1);
     expect(h.host.items.audit()).toEqual([]);
