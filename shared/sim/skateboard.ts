@@ -8,18 +8,19 @@ import { castWorld, HIT_NONE, rayHit } from "../world/ray.ts";
 import { vehicleSurfaceAt } from "../world/vehicle-surface.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_MOD, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, type Body } from "./character.ts";
 import {
-  BAIL, CHARGE_TICKS, FLIP, GRAB, GRIND, LINE_MOST, MANUAL, OLLIE, PUSH, REVERT, ROLL, SLIDE, SPECIAL, SPECIAL_FULL, SkateState,
+  BAIL, BOARD_ON, boardOnTicks, CHARGE_TICKS, FLIP, GRAB, GRIND, LINE_MOST, MANUAL, OLLIE, PUSH, REVERT, ROLL, SLIDE, SPECIAL, SPECIAL_FULL, SkateState,
 } from "./skate-state.ts";
 import {
   FAM_FLIP, FAM_GRAB, FAM_GRIND, FAM_MANUAL, FAM_SLIDE, FAM_SPECIAL, GRADE_CLEAN, GRADE_PERFECT, GRADE_SLOPPY,
   T_OLLIE, T_REVERT, T_SPIN, entryHalves, entryKey, entryTrick, lineEntry, skateDirection, trickFor, trickOf, trickPoints,
 } from "./skate-tricks.ts";
+import { PUSH_TICKS, pushDrive } from "./skate-stroke.ts";
 import { SKATE_DEFAULT } from "./skate-params.ts";
 import { vehicleRotation } from "./vehicle-frame.ts";
 import type { VehicleSpec, VehicleStep } from "./vehicle.ts";
 
-/** Ticks of rolling that bank a line, of a push stroke, of grace to pop after leaving the ground, of a pop let go of early. */
-const LINK_TICKS = 24, PUSH_TICKS = 22, GRACE_TICKS = 3, BUFFER_TICKS = 4;
+/** Ticks of rolling that bank a line, of grace to pop after leaving the ground, of a pop let go of early. */
+const LINK_TICKS = 24, GRACE_TICKS = 3, BUFFER_TICKS = 4;
 /** Ticks a pop pressed in the air leaves to land Perfect, and after landing in which a revert links. */
 const PERFECT_TICKS = 3, REVERT_WINDOW = 8, REVERT_TICKS = 8;
 const SPIN_START = 3, SPIN_RAMP = 7;
@@ -134,7 +135,10 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
   p: VehicleSpec, pilot: boolean, out: VehicleStep, tune = SKATE_DEFAULT): void {
   b.vehicle = true;
   const s = b.skate ??= new SkateState();
-  if (!pilot) { keys = 0; zInput = xInput = 0; }
+  if (s.move === BOARD_ON && (!pilot || ++s.ticks >= boardOnTicks(s.boardFrom))) {
+    s.move = ROLL; s.ticks = 0; s.boardFrom = 0;
+  }
+  if (!pilot || s.move === BOARD_ON) { keys = 0; zInput = xInput = 0; }
   const pressed = keys & ~s.keys, released = s.keys & ~keys;
   s.keys = keys;
   // A movement key picks a trick, or turns the rider in the air, only pressed for it: not one held since the push or carve.
@@ -168,7 +172,7 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
   if (s.move === BAIL && ++s.ticks > 20) { s.move = ROLL; s.ticks = 0; }
 
   // On the ground: push, coast, manual, revert.
-  if (b.grounded && !onEdge && s.move !== REVERT && s.move !== BAIL) {
+  if (b.grounded && !onEdge && s.move !== REVERT && s.move !== BAIL && s.move !== BOARD_ON) {
     if (pilot && (keys & BTN_PRONE) && speed >= 1.5) {
       if (s.move !== MANUAL) {
         s.move = MANUAL; s.trick = trickFor(FAM_MANUAL, dir); s.ticks = 0; s.balance = 0; s.distance = 0; s.paid = false;
@@ -176,15 +180,20 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
     } else if (pilot && (pressed & BTN_MOD)) {
       s.move = REVERT; s.trick = T_REVERT; s.ticks = 0; s.spin = side > 0 ? -1 : 1;
       if (s.landed <= REVERT_WINDOW && s.window) link(s, T_REVERT);
-    } else if (push > 0) {
-      if (s.move !== PUSH) s.ticks = 0;
-      s.move = PUSH; s.trick = 0; s.ticks = (s.ticks + 1) % PUSH_TICKS;
+    } else if (pilot && !(keys & BTN_JUMP) && (push > 0 || push === 0 && s.move === PUSH && s.ticks < PUSH_TICKS - 1)) {
+      if (s.move !== PUSH || s.ticks === PUSH_TICKS - 1) {
+        s.ticks = 0;
+        s.pushPressure = zInput;
+      } else s.ticks++;
+      s.move = PUSH; s.trick = 0;
     } else { s.move = ROLL; s.trick = 0; s.ticks = 0; }
   }
   if (b.grounded && !onEdge) {
     const top = p.maxForward * (s.special >= SPECIAL_FULL ? 1.1 : 1);
-    // A short power stroke followed by a glide. A held key repeats the stroke.
-    if (push > 0 && s.move === PUSH && speed < top) speed = Math.min(top, speed + push*p.acceleration*tune.push*(s.ticks < 11 ? 1.8 : .2)*TICK_DT);
+    if (s.move === PUSH && speed < top) {
+      const drive = pushDrive(s.ticks, speed) * (s.pushPressure / 127);
+      speed = Math.min(top, speed + drive * p.acceleration * tune.push * TICK_DT);
+    }
     if (s.brake === 2) {
       speed = Math.min(1.2, speed - push * 3 * TICK_DT);
       fx = -fx; fz = -fz;
@@ -406,6 +415,8 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
     clearLine(s);
     speed = Math.min(speed * .6, 3);
   }
+  if (s.move !== PUSH) s.pushPressure = 0;
+  if (s.move !== BOARD_ON) s.boardFrom = 0;
   b.x = f32(b.x); b.y = f32(b.y); b.z = f32(b.z);
   b.vx = f32(speed*fx); b.vz = f32(speed*fz); b.vy = f32(b.vy);
   const yaw = heading + (s.switched ? PI : 0) + s.spin*PI/180;
@@ -413,14 +424,17 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
   const edged = s.move === GRIND || s.move === SLIDE || s.move === MANUAL, t = trickOf(s.trick);
   const lean = (edged ? -s.balance*.00024 : 0) - b.steering*Math.min(.45, speed*.055);
   const tip = s.move === MANUAL || s.move === GRIND ? -t.along * (s.move === MANUAL ? .19 : .16) : 0;
-  b.vehicleRoll = f32(b.vehicleRoll + (floorRoll + lean - b.vehicleRoll)*.4);
-  b.vehiclePitch = f32(b.vehiclePitch + (floorPitch + tip - b.vehiclePitch)*.4);
+  b.vehicleGroundRoll = f32(s.switched !== (s.brake === 2) ? -floorRoll : floorRoll);
+  b.vehicleGroundPitch = f32(s.switched ? -floorPitch : floorPitch);
+  b.vehicleRoll = f32(b.vehicleRoll + (b.vehicleGroundRoll + lean - b.vehicleRoll)*.4);
+  b.vehiclePitch = f32(b.vehiclePitch + (b.vehicleGroundPitch + tip - b.vehiclePitch)*.4);
   deckFrame.yaw = yaw; deckFrame.pitch = b.vehiclePitch; deckFrame.roll = b.vehicleRoll;
   vehicleRotation(deckFrame, deckRotation);
   b.vehicleQx = f32(deckRotation[0]!); b.vehicleQy = f32(deckRotation[1]!);
   b.vehicleQz = f32(deckRotation[2]!); b.vehicleQw = f32(deckRotation[3]!);
   // The observer wheel phase carries the trick's phase: the push cycle, the deck's turn, the grab's reach.
-  const phase = s.move === PUSH ? s.ticks/PUSH_TICKS
+  const phase = s.move === BOARD_ON ? Math.min(.999, s.ticks/boardOnTicks(s.boardFrom))
+    : s.move === PUSH ? s.ticks/PUSH_TICKS
     : s.move === FLIP || s.move === SPECIAL ? Math.min(.999, s.ticks/Math.max(1, t.ticks))
     : s.move === GRAB ? Math.min(.999, s.ticks/8)
     : s.move === REVERT ? Math.min(.999, s.ticks/REVERT_TICKS)

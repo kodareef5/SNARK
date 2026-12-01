@@ -5,6 +5,7 @@ import type { Registry } from "../shared/content/registry.ts";
 import { blendDoors } from "../shared/sim/vehicle-panels.ts";
 import { ANIM_STRIDE_MASK, AnimState, bodySeed, fallFrameChanged } from "../shared/anim/pose.ts";
 import { seatMoveOf } from "../shared/anim/reactions.ts";
+import { BOARD_ON } from "../shared/sim/skate-state.ts";
 import { HUMAN } from "../shared/anim/human.ts";
 import type { ServerWorld } from "./world.ts";
 import { F_ALIVE, GEAR_WORN, wider, type EntityStore } from "../shared/sim/entities.ts";
@@ -17,7 +18,7 @@ const ROW_BYTES = 20;
 const VEHICLE_FIELDS = ["pitch", "roll", "qx", "qy", "qz", "qw", "steering"] as const;
 // Kept only while an entity has occupied a seat in the retained window. Host pose and saddle belong to that
 // instant: a dismount, changed saddle or recycled host slot must not rewrite an earlier seated hitbox.
-const SEAT_FIELDS = ["seat", "seatGen", "seatSlot", "saddle", "hostKind", "hostX", "hostY", "hostZ", "hostYaw", "hostAnim", "hostCue", "hostQx", "hostQy", "hostQz", "hostQw", "hostSteering", "hostEpoch"] as const;
+const SEAT_FIELDS = ["seat", "seatGen", "seatSlot", "saddle", "hostKind", "hostX", "hostY", "hostZ", "hostYaw", "hostAnim", "hostCue", "hostQx", "hostQy", "hostQz", "hostQw", "hostSteering", "hostEpoch", "boardFrom", "boardTick"] as const;
 
 export class Past {
   x = 0;
@@ -39,8 +40,10 @@ export class Past {
   hostX = 0; hostY = 0; hostZ = 0; hostYaw = 0; hostAnim = 0; hostCue = 0;
   hostQx = 0; hostQy = 0; hostQz = 0; hostQw = 1; hostSteering = 0; hostEpoch = 0;
 
+  boardTick = -1; boardFrom = 0;
+
   seatFrom(ents: EntityStore, e: number): void {
-    this.hostEpoch = 0;
+    this.hostEpoch = 0; this.boardTick = -1; this.boardFrom = 0;
     const host = ents.seat[e]! - 1;
     this.seat = host >= 0 && ents.seatSlot[e] !== 0 && ents.seatGen[e] === ents.gen[host] && (ents.flags[host]! & F_ALIVE) !== 0 ? host + 1 : 0;
     this.seatGen = this.seat ? ents.seatGen[e]! : 0;
@@ -53,6 +56,8 @@ export class Past {
     const v = ents.vrow[host]!;
     this.hostQx = ents.vehicleQx[v]!; this.hostQy = ents.vehicleQy[v]!; this.hostQz = ents.vehicleQz[v]!; this.hostQw = ents.vehicleQw[v]!;
     this.hostSteering = ents.steering[v]!;
+    const skate = ents.skate.get(v);
+    if (skate?.move === BOARD_ON) { this.boardTick = skate.ticks; this.boardFrom = skate.boardFrom; }
   }
 
   blendSeat(other: Past, k: number): void {
@@ -73,6 +78,9 @@ export class Past {
     if (norm > 1e-6) { this.hostQx /= norm; this.hostQy /= norm; this.hostQz /= norm; this.hostQw /= norm; }
     else { this.hostQx = this.hostQy = this.hostQz = 0; this.hostQw = 1; }
     this.hostSteering += (other.hostSteering - this.hostSteering) * k;
+    if (this.boardTick >= 0 && other.boardTick >= 0 && this.boardFrom === other.boardFrom) {
+      this.boardTick += (other.boardTick - this.boardTick) * k;
+    } else if (k >= .5) { this.boardTick = other.boardTick; this.boardFrom = other.boardFrom; }
     if (k >= 0.5) { this.hostAnim = other.hostAnim; this.hostCue = other.hostCue; }
   }
 

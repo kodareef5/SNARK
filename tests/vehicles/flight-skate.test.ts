@@ -11,7 +11,7 @@ import { SKATE_ROWS } from "../../shared/sim/skate-params.ts";
 import { isSkateboard } from "../../shared/sim/vehicle.ts";
 import { rowOf } from "../../server/settings/catalog.ts";
 import { Body } from "../../shared/sim/character.ts";
-import { BAIL } from "../../shared/sim/skate-state.ts";
+import { BAIL, BOARD_ON } from "../../shared/sim/skate-state.ts";
 import { stepVehicleBody, vehicleStep } from "../../shared/sim/vehicle-body.ts";
 import { hitKind } from "../../shared/world/bends.ts";
 import { castWorld, HIT_NONE, rayHit } from "../../shared/world/ray.ts";
@@ -175,7 +175,8 @@ test("skate show goes round a circuit stringing tricks until skate stop", () => 
       h.run(100);
       if (sk.pilot.gate < gate) laps++;
       gate = sk.pilot.gate;
-      still = Math.hypot(ents.vx[sk.board]!, ents.vz[sk.board]!) < 0.5 ? still + 1 : 0;
+      const riding = sk.pilot.now.body.skate?.move !== BOARD_ON;
+      still = riding && Math.hypot(ents.vx[sk.board]!, ents.vz[sk.board]!) < 0.5 ? still + 1 : 0;
       longest = Math.max(longest, still);
     }
     expect(laps).toBeGreaterThanOrEqual(2);

@@ -1558,6 +1558,7 @@ export class ClientSession {
     if (a) {
       const oldDrive = a.vehicleDrive[i]!;
       const newTrick = movement === "skateboard" && unpackVehicleGear(oldDrive) !== unpackVehicleGear(drive);
+      if (newTrick && k < .5) out.vehicleThrust[n] = a.vehicleRotor[i]!;
       if (b.vehicleAttitudeA[j] || b.vehicleAttitudeB[j]) {
         unpackVehicleQuaternion(a.vehicleAttitudeA[i]!, a.vehicleAttitudeB[i]!, this.rotorQuatA);
         this.rotorQuatB.set(this.rotorQuat);

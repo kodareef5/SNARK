@@ -80,8 +80,9 @@ export function occupantSeat(def: VehicleDefinition, seat: Seat, carrier: Vehicl
   out.x = direction[0]!; out.y = direction[1]!; out.z = direction[2]!;
   out.yaw = carrier.yaw; out.pitch = carrier.pitch; out.roll = carrier.roll;
   out.qx = carrier.qx; out.qy = carrier.qy; out.qz = carrier.qz; out.qw = carrier.qw;
-  out.steering = carrier.steering ?? 0;
+  out.steering = carrier.steering ?? 0; out.groundPitch = carrier.groundPitch; out.groundRoll = carrier.groundRoll;
   out.steer = isAircraft(def) ? 0 : out.steering / def.spec.maxSteer;
+  out.boardFrom = carrier.boardFrom; out.skateSpeed = carrier.skateSpeed;
   out.skateMove = carrier.skateMove; out.skateTrick = carrier.skateTrick; out.crouch = carrier.crouch; out.switched = carrier.switched; out.wheelAngle = carrier.wheelAngle;
   out.driver = seat.driver === true; out.role = seat.pose; out.definition = seat; out.aimYaw = aimYaw;
   out.vehicle = def;
@@ -243,7 +244,7 @@ export function occupantPose(anim: HumanAnim, st: AnimState, tick: number, out: 
     humanPose(anim, state, tick, out);
   }
   mountPose(profile, { role, tick: vehicle ? tick : 0, startTick: 0, durationTicks: 1,
-    skateMove: vehicle?.skateMove, skateTrick: vehicle?.skateTrick, crouch: vehicle?.crouch, skatePhase: vehicle?.wheelAngle, switched: vehicle?.switched, steering: vehicle?.steer, upper: upper ? out : undefined }, out);
+    boardFrom: vehicle?.boardFrom, skateSpeed: vehicle?.skateSpeed, skateMove: vehicle?.skateMove, skateTrick: vehicle?.skateTrick, crouch: vehicle?.crouch, skatePhase: vehicle?.wheelAngle, switched: vehicle?.switched, steering: vehicle?.steer, upper: upper ? out : undefined }, out);
   if (saddle && headTurn) {
     quatAxis(turn, 0, 0, 1, 0, headTurn * .35); quatMul(out.rot, B_NECK * 4, turn, 0, out.rot, B_NECK * 4);
     quatAxis(turn, 0, 0, 1, 0, headTurn * .65); quatMul(out.rot, B_HEAD * 4, turn, 0, out.rot, B_HEAD * 4);

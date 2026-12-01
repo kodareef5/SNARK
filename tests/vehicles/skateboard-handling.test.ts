@@ -4,8 +4,9 @@ import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { BOARD } from "../../content/vehicles/skateboard.ts";
 import { hitKind } from "../../shared/world/bends.ts";
 import { Body, BTN_CROUCH, BTN_JUMP, BTN_MOD, BTN_PRONE, BTN_RELOAD, BTN_SPRINT } from "../../shared/sim/character.ts";
-import { BAIL, FLIP, GRAB, GRIND, MANUAL, OLLIE, ROLL, SkateState, readSkate, sameSkate, writeSkate } from "../../shared/sim/skate-state.ts";
+import { BAIL, FLIP, GRAB, GRIND, MANUAL, OLLIE, PUSH, ROLL, SkateState, readSkate, sameSkate, writeSkate } from "../../shared/sim/skate-state.ts";
 import { GRADE_CLEAN, GRADE_SLOPPY, T_HEELFLIP, T_KICKFLIP, T_MELON, T_MANUAL, T_REVERT, entryTrick } from "../../shared/sim/skate-tricks.ts";
+import { PUSH_TICKS, PUSH_TOUCH, pushToeOff } from "../../shared/sim/skate-stroke.ts";
 import { stepVehicleBody, vehicleStep } from "../../shared/sim/vehicle-body.ts";
 import { flatWorld, type TestWorld } from "../fixtures/world.ts";
 
@@ -224,6 +225,8 @@ test("braking holds the stop and pressing back again steps away from the wall", 
   for (let i = 0; i < 45; i++) step(w, b, 0, -127, 0);
   expect(b.z).toBeLessThan(stopped - 1);
   expect(b.vz).toBeGreaterThanOrEqual(-1.2);
+  for (let t = 0; t <= PUSH_TOUCH; t++) step(w, b, 0, 127, 0);
+  expect(b.vz).toBe(0);
   step(w, b, 0, 127, 0);
   expect(b.vz).toBeGreaterThan(0);
 });
@@ -264,4 +267,58 @@ test("a grab waits four ticks before a pop and expires on the fifth", () => {
     expect(b.skate!.move).toBe(delay === 4 ? GRAB : OLLIE);
     if (delay === 4) expect(b.skate!.trick).toBe(T_MELON);
   }
+});
+
+test("holding forward drives only while the shoe is planted, across strokes", () => {
+  const w = flatWorld(), b = rolling(0);
+  let plants = 0, last = -1;
+  for (let i = 0; i < 3 * PUSH_TICKS; i++) {
+    const speed = b.vz;
+    step(w, b, 0, 127, 0);
+    const t = b.skate!.ticks;
+    expect(b.skate!.move).toBe(PUSH);
+    if (t === PUSH_TOUCH) plants++;
+    if (t <= PUSH_TOUCH || t - 1 >= pushToeOff(speed)) expect(b.vz).toBeLessThanOrEqual(speed);
+    else if (t === PUSH_TOUCH + 1) expect(b.vz).toBeGreaterThan(speed);
+    expect(t).toBe((last + 1) % PUSH_TICKS);
+    last = t;
+  }
+  expect(plants).toBe(3);
+  expect(b.vz).toBeGreaterThan(5);
+});
+
+test("a tap finishes one stroke at the chosen pressure through reconciliation", () => {
+  const w = flatWorld();
+  function tap(pressure: number) {
+    const b = rolling(0);
+    step(w, b, 0, pressure, 0);
+    const writer = new BitWriter(128);
+    writeSkate(writer, b.skate!);
+    const copy = new SkateState();
+    readSkate(new BitReader(writer.bytes()), copy);
+    expect(sameSkate(b.skate, copy)).toBe(true);
+    b.skate = copy;
+    for (let t = 1; t < PUSH_TICKS; t++) {
+      step(w, b, 0, 0, 0);
+      expect(b.skate!.move).toBe(PUSH);
+    }
+    step(w, b, 0, 0, 0);
+    expect(b.skate!.move).toBe(ROLL);
+    return b.vz;
+  }
+  const full = tap(127), light = tap(64);
+  expect(full).toBeGreaterThan(2);
+  expect(light).toBeGreaterThan(.9);
+  expect(light).toBeLessThan(full * .55);
+});
+
+test("charging an ollie takes the pushing foot off the pavement", () => {
+  const w = flatWorld(), b = rolling(3);
+  for (let i = 0; i <= PUSH_TOUCH; i++) step(w, b, 0, 127, 0);
+  const speed = b.vz;
+  for (let i = 0; i < 4; i++) step(w, b, 0, 127, BTN_JUMP);
+  expect(b.skate).toMatchObject({ move: ROLL, charge: 4 });
+  expect(b.vz).toBeLessThan(speed);
+  step(w, b, 0, 127, 0);
+  expect(b.skate!.move).toBe(OLLIE);
 });

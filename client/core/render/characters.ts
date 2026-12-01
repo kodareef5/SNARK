@@ -223,6 +223,8 @@ export interface VehicleRenderPose {
   cockpit?: boolean;
   /** A skateboard's move, trick and the crouch of a held pop (shared/sim/skate-state.ts). */
   skateMove?: number;
+  boardFrom?: number;
+  skateSpeed?: number;
   skateTrick?: number;
   crouch?: number;
   switched?: boolean;
@@ -1037,6 +1039,7 @@ export class Characters {
     out.groundPitch = vehicle.groundPitch; out.groundRoll = vehicle.groundRoll; out.rideOffset = vehicle.rideOffset; out.grounded = vehicle.grounded; out.doors = vehicle.doors; out.missingPanels = vehicle.missingPanels;
     out.vehicle = def; out.definition = seat; out.x = at[0]!; out.y = at[1]!; out.z = at[2]!; out.yaw = yaw; out.driver = seat.driver === true;
     out.steer = isAircraft(def) ? 0 : vehicle.steering / def.spec.maxSteer;
+    out.boardFrom = vehicle.boardFrom; out.skateSpeed = vehicle.skateSpeed;
     out.skateMove = vehicle.skateMove; out.skateTrick = vehicle.skateTrick; out.crouch = vehicle.crouch; out.switched = vehicle.switched; out.role = seat.pose; out.weapons = atDoor(slot) ? false : seat.weapons; out.aimYaw = aimYaw;
     return out;
   }
@@ -2904,7 +2907,11 @@ export class Characters {
     if (vehicleSeat && !over && !impaled) {
       const spring = this.posingId >= 0 && this.springs.active(this.posingId) ? this.spring : undefined;
       const skate = vehicleSeat.role === "skate" ? g.skate ??= new SkateBlend() : undefined;
-      if (skate) skate.speed = g.speed;
+      if (skate) {
+        skate.speed = vehicleSeat.skateSpeed ?? g.speed;
+        skate.worldX = vehicleSeat.x + (this.packet?.camX ?? 0);
+        skate.worldZ = vehicleSeat.z + (this.packet?.camZ ?? 0);
+      }
       g.seatDrop = poseSeated(this.anim, st, tick, vehicleSeat, set.rest, scales, this.pose, solved, this.mount, spring, this.standard, false, skate, soles);
       g.seatSide = seatFit.side; g.seatAhead = seatFit.ahead;
       return;

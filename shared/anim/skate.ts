@@ -1,28 +1,22 @@
 // The rider's poses on the board, written as code. Model space: +Z the deck's nose, +X its heel edge, the rider turned
 // side-on with the left foot forward. Each trick's pose comes from its row in the trick table (shared/sim/skate-tricks.ts).
-// The push follows Kenney's CC0 Mini Skate "skate" clip on the survivor's articulated legs.
-// Source: https://kenney.nl/assets/mini-skate · CC0-1.0 · character-skate-boy.glb
-// SHA-256 f2540556bb1bae1aabe08de36b7e6b2c19d366a6fa0f6fd31970ad7272a413d8
+// Mirrored CMU subject 134, Go Forward (02) and Push Turn (06/07), supplies the loading, arm swing and trailing heel.
 
+import { TICK_RATE } from "../coords.ts";
 import { quatAxis, quatMul, quatRotate, type Numbers } from "../math/quat.ts";
-import { PI, TAU, clamp, detAtan2, detSin } from "../math/scalar.ts";
-import { BAIL, FLIP, GRAB, GRIND, MANUAL, OLLIE, PUSH, REVERT, SLIDE, SPECIAL } from "../sim/skate-state.ts";
+import { PI, TAU, clamp, detAtan2, detCos, detSin } from "../math/scalar.ts";
+import { BAIL, BOARD_ON, FLIP, GRAB, GRIND, MANUAL, OLLIE, PUSH, REVERT, SLIDE, SPECIAL } from "../sim/skate-state.ts";
+import { PUSH_TICKS, PUSH_TOUCH, PUSH_TOE_OFF, pushToeOff } from "../sim/skate-stroke.ts";
 import { FAM_FLIP, FAM_GRAB, FAM_GRIND, FAM_MANUAL, FAM_SLIDE, FAM_SPECIAL, SKATE_TRICKS, T_5050, T_BOARDSLIDE, T_MANUAL, trickOf } from "../sim/skate-tricks.ts";
+import { sampleBoardOn } from "./skate-board-on.ts";
 import { clip, type PoseBuilder } from "./pose-builder.ts";
 import { blendPose, type Clip, Pose, sampleClip } from "./clip.ts";
 import { solve, Solved } from "./skeleton.ts";
 import { fist, foot, hand } from "./limb-pose.ts";
 import {
   B_CHEST, B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_HEAD, B_HIPS, B_LOWER_ARM_L,
-  B_LOWER_ARM_R, B_NECK, B_SPINE, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN, HUMAN_BONES,
+  B_LOWER_ARM_R, B_NECK, B_SPINE, B_TOE_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN, HUMAN_BONES,
 } from "./human.ts";
-
-// Right ankle rise and travel, torso drop (source metres) and torso yaw (degrees) at eighths of the push.
-const STROKE = [
-  [0, 0, 0, 0], [.027, .082, 0, 3.77], [.108, .198, 0, 9.76],
-  [.108, .208, -.007, 10.24], [-.037, .100, -.051, 3.12], [-.060, -.062, -.077, -5.96],
-  [.091, -.258, -.035, -15.91], [.207, -.250, 0, -12.49], [0, 0, 0, 0],
-] as const;
 
 interface Weight {
   /** Hips down, ahead along the deck, and the torso bent forward (+) or back, in degrees. */
@@ -62,6 +56,7 @@ function stance(b: PoseBuilder, w: Weight): void {
 
 /** Streamed, mirrored CMU subject 134 keys in deck space. */
 export interface SkateReferences {
+  readonly idle?: Clip | null;
   readonly skateCoast: Clip | null;
   readonly skateCarveLeft: Clip | null;
   readonly skateCarveRight: Clip | null;
@@ -105,6 +100,81 @@ function carve(b: PoseBuilder, steer: number, reference?: Clip | null): void {
   quatRotate(bindSolved.rot, B_HEAD*4, 0, 0, 1, referenceForward, 0);
   const gaze = detAtan2(referenceForward[0]!, referenceForward[2]!)*180/PI;
   b.level(B_HEAD).turn(B_HEAD, 4, clamp(gaze*.38, -24, 12)+steer*6);
+}
+
+// Tick, hips XYZ and yaw, forward bend, leading and trailing wrist XYZ. CMU 134_02 frames 0, 14, 20, 24, 26, 32 and 40.
+const pushKeys = [
+  [0, .008, .856, -.043, -78, 4, -.16,.906,.235, -.16,.874,-.235],
+  [3, -.047,.846, .012, -52, 7, -.015,.922,.32, -.38,.948,-.05],
+  [6, -.087,.779, .060, -34, 15, .046,.816,.34, -.426,.841,.135],
+  [10,-.090,.708, .015, -28, 22, .072,.732,.30, -.447,.773,.070],
+  [14,-.094,.670,-.036, -32, 23, .090,.728,.32, -.452,.848,.170],
+  [17,-.079,.731,-.012, -45, 14, .035,.842,.43, -.455,1.03,.230],
+  [20,-.028,.818, .009, -66, 7, -.090,.914,.34, -.320,.976,.015],
+  [22, .008,.856,-.043, -78, 4, -.16,.906,.235, -.16,.874,-.235],
+] as const;
+
+/** Each shoulder carries its loose wrist as the pelvis opens to face down the road. */
+function pushBody(b: PoseBuilder, phase: number): void {
+  const tick = phase*PUSH_TICKS;
+  let i = 0;
+  while (i < pushKeys.length-2 && tick > pushKeys[i+1]![0]) i++;
+  const a = pushKeys[i]!, z = pushKeys[i+1]!, t = (tick-a[0])/(z[0]-a[0]);
+  const v = (k: number) => a[k]!+(z[k]!-a[k]!)*t;
+  b.hips(v(1),v(2),v(3)).turn(B_HIPS, 0, v(4)).turn(B_SPINE, v(5)*.45, 6)
+    .turn(B_CHEST, v(5)*.55, 10).turn(B_NECK, -v(5)*.5, 8);
+  b.level(B_HEAD).turn(B_HEAD, v(5)*.18, -9);
+  hand(b, 1, [v(6),v(7),v(8)], [.65,-.65,.62]);
+  hand(b,-1, [-v(9),v(10),v(11)], [-.35,-.55,-.8]);
+  b.straighten(B_HAND_L).straighten(B_HAND_R);
+  fist(b,1,.16); fist(b,-1,.16);
+  // The standalone mount clip uses the same stroke at an ordinary rolling speed on the canonical rig.
+  const feet = new Float64Array([.046,.154,.13,-58*PI/180, .046,.154,-.22,-80*PI/180, 0,0,0,0,0,0,0]);
+  pushFeet(tick,2.4,feet);
+  for (const side of [1,-1] as const) {
+    const i = side === 1 ? 0 : 4, yaw = feet[i+3]!, knee = yaw+feet[KNEE_YAW+i/4]!;
+    foot(b,side,[feet[i]!*side,feet[i+1]!,feet[i+2]!],[detSin(knee)*side,0,detCos(knee)]);
+    b.turn(side === 1 ? B_FOOT_L : B_FOOT_R,feet[FOOT_PITCH+i/4]!*180/PI,yaw*180/PI);
+  }
+  b.local(B_TOE_R,-feet[TOE_FLEX+1]!*180/PI);
+}
+
+const smooth = (t: number): number => t*t*(3-2*t);
+const deck = .096;
+export const PUSH_LANE = -.255, PUSH_TOUCH_Z = .102;
+
+/** At touchdown the pushing sole stays in one road spot until the board has rolled past. */
+function pushFeet(tick: number, speed: number, feet: Float64Array, contact?: Float64Array): void {
+  const off = pushToeOff(speed), ground = .154-deck, lane = PUSH_LANE, touchZ = PUSH_TOUCH_Z;
+  const travel = contact?.[1] ?? Math.min(Math.max(tick-PUSH_TOUCH,0),off-PUSH_TOUCH)*speed/TICK_RATE;
+  const side = contact?.[0] ?? 0, turn = contact?.[2] ?? 0;
+  // The support knee opens toward the nose and the stepping knee passes outside it on the toe edge.
+  const open = smooth(clamp(Math.min(tick/4,(PUSH_TICKS-tick)/5),0,1));
+  feet[KNEE_YAW] = .38*open; feet[KNEE_YAW+1] = -.34*open;
+  feet[ROAD_SHARE] = smooth(clamp(Math.min(tick/PUSH_TOUCH,(PUSH_TICKS-tick)/5),0,1));
+  const backX = feet[4]!, backY = feet[5]!, backZ = feet[6]!, backYaw = feet[7]!;
+  if (tick < PUSH_TOUCH) {
+    const t = tick/PUSH_TOUCH, u = smooth(t), lift = detSin(PI*t);
+    feet[4] = backX+(lane-backX)*u;
+    feet[5] = backY+(ground-backY)*u+.14*lift*lift;
+    feet[6] = backZ+(touchZ-backZ)*u+Math.min(speed,4)*PUSH_TOUCH/TICK_RATE*t*t*(1-t);
+    feet[7] = backYaw*(1-u);
+    feet[FOOT_PITCH+1] = -.24*lift*lift;
+  } else if (tick <= off) {
+    const heel = smooth(clamp(((tick-PUSH_TOUCH)/(off-PUSH_TOUCH)-.44)/.56,0,1))*.48;
+    feet[4] = lane+side; feet[5] = ground; feet[6] = touchZ-travel; feet[7] = turn;
+    feet[FOOT_PITCH+1] = heel; feet[TOE_FLEX+1] = heel;
+  } else {
+    const t = (tick-off)/(PUSH_TICKS-off), u = smooth(t), lift = detSin(PI*t);
+    const outside = smooth(clamp((t-.2)/.8,0,1)), trailing = touchZ-travel;
+    const swing = smooth(clamp((t-.23)/.77,0,1));
+    feet[4] = lane+side+(backX-lane-side)*outside;
+    feet[5] = ground+(backY-ground)*u+.202*lift*lift;
+    feet[6] = trailing+(backZ-trailing)*swing-.16*detSin(PI*clamp(t/.68,0,1));
+    feet[7] = turn+(backYaw-turn)*smooth(clamp((t-.16)/.84,0,1));
+    feet[FOOT_PITCH+1] = .48*(1-u)+.20*lift*lift;
+    feet[TOE_FLEX+1] = .48*(1-smooth(clamp(t/.24,0,1)));
+  }
 }
 
 function flipClip(id: number): Clip {
@@ -158,11 +228,7 @@ function makeClips() {
     ride: clip("human/skate/ride", 1, false, b => carve(b, 0)),
     carve: clip("human/skate/carve", 3, false, (b, phase) => carve(b, phase*2-1)),
     crouch: clip("human/skate/crouch", 1, false, b => stance(b, { drop: .24, bend: 16, arms: .25, forward: .02 })),
-    push: clip("human/skate/push", STROKE.length, false, (b, phase) => {
-      const [rise, travel, torso, twist] = STROKE[Math.round(phase*8)]!;
-      const off = Math.min(1, detSin(PI*phase)*2.3);
-      stance(b, { drop: -torso*1.25, forward: off*.065, twist, backX: off*.19, backY: rise*1.6, backZ: travel*1.45 });
-    }),
+    push: clip("human/skate/push", PUSH_TICKS+1, false, pushBody),
     air: clip("human/skate/ollie", 13, false, (b, phase) => {
       const tuck = detSin(phase*PI);
       stance(b, { drop: .14*tuck, frontY: .16*tuck, backY: .12*tuck*tuck, arms: tuck });
@@ -184,8 +250,8 @@ export function skateClips() { return clips ??= makeClips(); }
 const crouched = new Pose(HUMAN_BONES);
 const fraction = (angle: number): number => angle / TAU - Math.floor(angle / TAU);
 
-/** Per foot, its authored ankle position and deck-relative yaw before the fit to the rider. */
-export const SKATE_FEET = 8;
+/** XYZ/yaw for each ankle, then left/right foot pitch, toe flex, knee yaw and the rear foot's share of road tilt. */
+export const FOOT_PITCH = 8, TOE_FLEX = 10, KNEE_YAW = 12, ROAD_SHARE = 14, SKATE_FEET = 15;
 const contacts = new WeakMap<Clip, Float32Array>();
 const bindPose = new Pose(HUMAN_BONES), bindSolved = new Solved(HUMAN_BONES), lowFeet = new Float64Array(SKATE_FEET);
 
@@ -264,7 +330,12 @@ function sampleCarve(steer: number, out: Pose, feet?: Float64Array, ref?: SkateR
 }
 
 /** The rider's pose for a move and trick at the phase the board's wheel angle carries, crouched by `crouch` (0 to 1). */
-export function sampleSkater(move: number, trick: number, angle: number, steer: number, out: Pose, crouch = 0, feet?: Float64Array, ref?: SkateReferences): void {
+export function sampleSkater(move: number, trick: number, angle: number, steer: number, out: Pose, crouch = 0, feet?: Float64Array, ref?: SkateReferences, speed = 0, boardFrom = 0, contact?: Float64Array, rest = HUMAN.rest, scale: Float32Array | null = null): void {
+  if (move === BOARD_ON) {
+    sampleCarve(0, out, feet, ref);
+    sampleBoardOn(fraction(angle), boardFrom, out, feet, ref?.idle, rest, scale);
+    return;
+  }
   const c = skateClips();
   let motion: Clip, t = fraction(angle);
   switch (move) {
@@ -280,7 +351,16 @@ export function sampleSkater(move: number, trick: number, angle: number, steer: 
     default: motion = c.ride;
   }
   const frame = t*(motion.frames - 1);
-  if (motion === c.ride) sampleCarve(steer, out, feet, ref);
+  if (motion === c.push) {
+    const at = t*PUSH_TICKS, off = pushToeOff(speed);
+    const key = at <= PUSH_TOUCH ? at : at <= off ? PUSH_TOUCH+(at-PUSH_TOUCH)*(PUSH_TOE_OFF-PUSH_TOUCH)/(off-PUSH_TOUCH)
+      : PUSH_TOE_OFF+(at-off)*(PUSH_TICKS-PUSH_TOE_OFF)/(PUSH_TICKS-off);
+    sampleCarve(steer, out, feet, ref);
+    sampleClip(motion, key, crouched);
+    const share = smooth(clamp(Math.min(key/3,(PUSH_TICKS-key)/3),0,1));
+    blendPose(out, out, crouched, share, B_HIPS, feet ? B_UPPER_LEG_L : HUMAN_BONES);
+    if (feet) pushFeet(at, speed, feet, contact);
+  } else if (motion === c.ride) sampleCarve(steer, out, feet, ref);
   else {
     sampleClip(motion, frame, out);
     if (feet) clipFeet(motion, frame, feet);
@@ -289,7 +369,7 @@ export function sampleSkater(move: number, trick: number, angle: number, steer: 
     sampleClip(c.crouch, 0, crouched);
     const share = Math.min(1, crouch) * (move === GRIND || move === SLIDE || move === MANUAL ? .6 : 1);
     blendPose(out, out, crouched, share);
-    if (feet) {
+    if (feet && move !== PUSH) {
       clipFeet(c.crouch, 0, lowFeet);
       for (let i = 0; i < feet.length; i++) feet[i]! += (lowFeet[i]!-feet[i]!)*share;
     }

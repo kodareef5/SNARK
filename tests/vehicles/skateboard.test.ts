@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
+import { Past } from "../../server/history.ts";
 import { BOARD_ID, BOARD_KIT } from "../../content/vehicles/skateboard.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { CMD_CRAFT, CMD_LEARN, CMD_VEHICLE, RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, VEHICLE_PACK, VEHICLE_RIDE } from "../../shared/net/protocol.ts";
-import { BTN_CROUCH, BTN_JUMP, BTN_RELOAD } from "../../shared/sim/character.ts";
-import { FLIP } from "../../shared/sim/skate-state.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_RELOAD, BTN_USE } from "../../shared/sim/character.ts";
+import { BOARD_ON, FLIP, boardFromX, boardFromZ, boardOnTicks } from "../../shared/sim/skate-state.ts";
 import { GRADE_SLOPPY, T_POP_SHOVE } from "../../shared/sim/skate-tricks.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -28,7 +29,18 @@ test("a crafted board predicts tricks and throws the rider on a hard drop", () =
     h.say(s, "tp 82 84"); h.run(400);
     // Set down at the feet and stepped onto in one command.
     s.command(CMD_VEHICLE, w => { w.u8(VEHICLE_RIDE); w.u8(inv.item.indexOf(item)); w.u16(0); });
-    h.run(700);
+    h.run(500);
+    expect(s.own.skate!.move).toBe(BOARD_ON);
+    const gettingOn = new RemoteSample();
+    watcher.sampleRemote(gettingOn);
+    const mounted = gettingOn.id.subarray(0, gettingOn.count).indexOf(s.driving);
+    expect(mounted).toBeGreaterThanOrEqual(0);
+    const onView = remoteVehiclePose(gettingOn, mounted);
+    expect(onView.skateMove).toBe(BOARD_ON);
+    expect(onView.boardFrom).toBe(s.own.skate!.boardFrom);
+    expect(boardFromX(onView.boardFrom!)).toBeCloseTo(-.34, 1);
+    expect(onView.wheelAngle).toBeGreaterThan(0);
+    h.run(200);
     expect(inv.total(item)).toBe(0);
     const rec = [...h.host.records.byPid.values()].find(r => r.kind === h.reg.index.get(BOARD_ID))!;
     const e = h.host.records.entOf.get(rec.pid)!;
@@ -134,5 +146,43 @@ test("packing returns one kit, protects cargo and restores the deck's condition"
     expect(placed.pid).not.toBe(rec.pid);
     expect(placed.vitals!.at(V_HEALTH, h.world.tick) / placed.vitals!.max[V_HEALTH]!).toBeCloseTo(packedCondition, 3);
     expect(h.host.items.audit()).toEqual([]);
+  } finally { h.host.shutdown(); }
+});
+
+test("E remount starts at the rider's position and walks to the parked board", () => {
+  const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(3)) });
+  try {
+    const s = h.join("rider"), w = h.join("observer");
+    h.run(600);
+    const c = h.client(s)!, rec = h.host.records.byPid.get(c.pid)!;
+    h.say(s, "enablecheats"); h.say(s, "tp 82 84");
+    const board = h.host.spawnVehicle(BOARD_ID, 82, 87, rec.team, 0);
+    h.pilots[0]!.yaw = Math.PI;
+    h.run(300);
+    h.pilots[0]!.buttons = BTN_USE;
+    h.run(120);
+    h.pilots[0]!.buttons = 0;
+    h.run(430);
+    expect(s.driving).toBe(board);
+    expect(s.own.skate!.move).toBe(BOARD_ON);
+    const word = s.own.skate!.boardFrom;
+    expect(boardFromZ(word)).toBeCloseTo(-3, 1);
+    expect(boardOnTicks(word)).toBeGreaterThan(60);
+    const actor = h.ent(s), history = new Past();
+    expect(h.world.history.at(h.world.tick - 2, actor, history)).toBe(true);
+    expect(history.boardFrom).toBe(word);
+    expect(history.boardTick).toBeGreaterThan(0);
+    expect(history.z).toBeLessThan(h.world.ents.z[board]! - 1);
+    const eye = new Float64Array(3);
+    expect(h.host.combat.eye(actor, eye, h.world.tick - 2, false)).toBe(true);
+    expect(eye[2]!).toBeLessThan(h.world.ents.z[board]! - 1);
+    expect(h.host.combat.castBodies(-1, eye[0]! - 1.2, eye[1]!, eye[2]!, 1, 0, 0, 2, 0, h.world.tick - 2)).toBe(actor);
+    const seen = new RemoteSample(); w.sampleRemote(seen);
+    const at = seen.id.subarray(0, seen.count).indexOf(board);
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(remoteVehiclePose(seen, at)).toMatchObject({ skateMove: BOARD_ON, boardFrom: word, skateTrick: 0 });
+    h.pilots[0]!.moveZ = 1;
+    h.run(3000);
+    expect(s.own.z).toBeGreaterThan(88);
   } finally { h.host.shutdown(); }
 });

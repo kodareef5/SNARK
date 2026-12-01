@@ -27,7 +27,7 @@ import type { FieldSet } from '../shared/sim/field-set.ts';
 import type { HelicopterInput } from '../shared/sim/helicopter.ts';
 import { vehiclePoint, vehicleRotation } from '../shared/sim/vehicle-frame.ts';
 import { skateBail } from "../shared/sim/skateboard.ts";
-import { BOARD_REACH } from "../shared/sim/skate-state.ts";
+import { BOARD_ON, BOARD_REACH, SkateState, boardFrom } from "../shared/sim/skate-state.ts";
 import { isAircraft, isJetVehicle, isSkateboard, isBoatVehicle, isRotorVehicle, isWheelVehicle, type BoatVehicleDefinition, type RotorVehicleDefinition, type VehicleDefinition, type VehicleSeat, type VehicleState } from '../shared/sim/vehicle.ts';
 import { ACT_NONE } from '../shared/sim/weapon.ts';
 import { V_HEALTH } from '../shared/sim/vitals.ts';
@@ -1815,9 +1815,9 @@ export class Urban {
     return RESULT_DENIED;
   }
   private state(e: number): VehicleState & { qx?: number; qy?: number; qz?: number; qw?: number } {
-    const ents = this.ctx.world.ents, v = ents.vrow[e]!;
+    const ents = this.ctx.world.ents, v = ents.vrow[e]!, skate = ents.skate.get(v);
     return { qx: ents.vehicleQx[v]!, qy: ents.vehicleQy[v]!, qz: ents.vehicleQz[v]!, qw: ents.vehicleQw[v]!, x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]!, yaw: ents.vehicleYaw[v]!, pitch: ents.vehiclePitch[v]!, roll: ents.vehicleRoll[v]!,
-      vx: ents.vx[e]!, vy: ents.vy[e]!, vz: ents.vz[e]!, grounded: (ents.flags[e]! & F_GROUNDED) !== 0, yawRate: ents.vehicleYawRate[v]!, pitchRate: ents.vehiclePitchRate[v]!, rollRate: ents.vehicleRollRate[v]!, groundPitch: ents.vehicleGroundPitch[v]!, groundRoll: ents.vehicleGroundRoll[v]!, rideOffset: ents.vehicleRideOffset[v]!, rideVelocity: ents.vehicleRideVelocity[v]!, steering: ents.steering[v]!, skateMove: ents.skate.get(v)?.move, switched: ents.skate.get(v)?.switched, wheelAngle: ents.wheelAngle[v]!, fuel: ents.fuel[v]!, gear: ents.vehicleGear[v]!, engineRpm: ents.vehicleRpm[v]!, shiftTime: ents.vehicleShiftTime[v]!, payloadMass: ents.vehiclePayloadMass[v]! };
+      vx: ents.vx[e]!, vy: ents.vy[e]!, vz: ents.vz[e]!, grounded: (ents.flags[e]! & F_GROUNDED) !== 0, yawRate: ents.vehicleYawRate[v]!, pitchRate: ents.vehiclePitchRate[v]!, rollRate: ents.vehicleRollRate[v]!, groundPitch: ents.vehicleGroundPitch[v]!, groundRoll: ents.vehicleGroundRoll[v]!, rideOffset: ents.vehicleRideOffset[v]!, rideVelocity: ents.vehicleRideVelocity[v]!, steering: ents.steering[v]!, skateMove: skate?.move, boardFrom: skate?.boardFrom, skateSpeed: skate ? Math.hypot(ents.vx[e]!, ents.vz[e]!) : undefined, switched: skate?.switched, wheelAngle: ents.wheelAngle[v]!, fuel: ents.fuel[v]!, gear: ents.vehicleGear[v]!, engineRpm: ents.vehicleRpm[v]!, shiftTime: ents.vehicleShiftTime[v]!, payloadMass: ents.vehiclePayloadMass[v]! };
   }
   /** An action's check, and at its commit the place it sets a body down taken for the rest of the tick. */
   private checked(action: Readonly<OccupancyAction>, phase: 'begin' | 'commit'): OccupancyApproval {
@@ -2208,6 +2208,16 @@ export class Urban {
         this.finishes.set(action.actor, { action, seat, move: JACK_HAUL, until: effect.tick + 22 });
         this.word(e, packSeatMove(JACK_HAUL, effect.tick, 22));
       }
+      if (isSkateboard(host.definition) && action.kind === 'enter') {
+        const board = host.entity, v = ents.vrow[board]!, frame = this.state(board);
+        vehicleRotation(frame, this.seatRotation);
+        quatUnrotate(this.seatRotation, 0, ents.x[e]! - frame.x, ents.y[e]! - frame.y, ents.z[e]! - frame.z, this.seatAt, 0);
+        const sk = new SkateState();
+        sk.move = BOARD_ON;
+        sk.boardFrom = boardFrom(this.seatAt[0]!, this.seatAt[1]!, this.seatAt[2]!, ents.yaw[e]! * TAU / 65536 - frame.yaw);
+        ents.skate.set(v, sk);
+        ents.wheelAngle[v] = 0;
+      }
       if (!jack?.posed && c && seat.driver && !game.take(c, host.entity)) console.error(`vehicle ${action.host}: validated takeover by ${action.actor} was refused`);
       ents.setSeat(e, host.entity, slot + 1); ents.stance[e] = STANCE_CROUCH;
       ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
@@ -2317,6 +2327,11 @@ export class Urban {
     const state = this.poseOn(actor, vehicle, seatDefinition, this.state(vehicle), true), seat = this.seatAt, rotation = this.seatRotation, origin = this.seatOrigin;
     ents.loadBody(actor, this.body);
     this.body.x = origin[0]!; this.body.y = origin[1]!; this.body.z = origin[2]!;
+    if (state.skateMove === BOARD_ON) {
+      const root = this.pose.root;
+      quatRotate(rotation, 0, root[0]!, root[1]!, root[2]!, seat, 0);
+      this.body.x += seat[0]!; this.body.y += seat[1]!; this.body.z += seat[2]!;
+    }
     const client = this.client(ents.pid[actor]!);
     if (!isWheelVehicle(def)) {
       // The cabin owns the seated body's orientation; yaw/pitch carry the occupant's world gaze.

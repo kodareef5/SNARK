@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
+import { BOARD_ON } from "../../shared/sim/skate-state.ts";
 import { BOARD_ID } from "../../content/vehicles/skateboard.ts";
 import { KEY_SKATE, KEY_TRICKS } from "../../client/core/hud/skate.ts";
 import { FAM_FLIP, FAM_OLLIE } from "../../shared/sim/skate-tricks.ts";
-import { camp, screen, vehicle } from "../kit/kit.ts";
+import { camp, screen, until, vehicle } from "../kit/kit.ts";
 import { App } from "../../client/core/app.ts";
 import { HudModel } from "../../client/core/hud.ts";
 import { HUD_WIDGETS } from "../../client/core/hud/widgets.ts";
@@ -64,6 +65,7 @@ test("a rider sees the ollie and its landing, and can flip with the list open", 
   const { h, ada } = camp({ screen: true }), { app } = screen(h, ada);
   try {
     vehicle(h, ada, BOARD_ID, { drive: true });
+    expect(until(h, () => ada.own.skate !== null && ada.own.skate.move !== BOARD_ON, 3)).toBe(true);
     h.run(150);
     const frame = app.ui.frame;
     expect(frame.find(KEY_SKATE + 8)?.text).toContain("Space");

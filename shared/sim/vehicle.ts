@@ -514,6 +514,8 @@ export interface VehicleSurface {
 
 export interface VehicleState extends VehicleDrivetrainState {
   skateMove?: number;
+  boardFrom?: number;
+  skateSpeed?: number;
   switched?: boolean;
   x: number;
   y: number;

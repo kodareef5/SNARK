@@ -4,7 +4,7 @@ import { writeBones } from "../../client/core/render/characters.ts";
 import { BONE_FLOATS } from "../../client/core/render/packet.ts";
 import { BOARD } from "../../content/vehicles/skateboard.ts";
 import { Pose } from "../../shared/anim/clip.ts";
-import { HUMAN_BONES, HUMAN_PLANT } from "../../shared/anim/human.ts";
+import { B_TOE_L, B_TOE_R, HUMAN_BONES, HUMAN_PLANT } from "../../shared/anim/human.ts";
 import { defaultLook, lookScales, LOOK_SEX } from "../../shared/anim/look.ts";
 import { createOccupantSeat, poseSeated, seatOrigin } from "../../shared/anim/occupant.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
@@ -13,7 +13,11 @@ import { SkateBlend } from "../../shared/anim/skate-rig.ts";
 import { Solved } from "../../shared/anim/skeleton.ts";
 import { quatRotate } from "../../shared/math/quat.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
-import { ROLL } from "../../shared/sim/skate-state.ts";
+import { Body } from "../../shared/sim/character.ts";
+import { ROLL, SkateState } from "../../shared/sim/skate-state.ts";
+import { PUSH_TICKS, PUSH_TOUCH, pushToeOff } from "../../shared/sim/skate-stroke.ts";
+import { stepVehicleBody } from "../../shared/sim/vehicle-body.ts";
+import { flatWorld } from "../../tests/fixtures/world.ts";
 import { coreAnim } from "../../tests/fixtures/pack.ts";
 import { skin } from "../art/measure.ts";
 import { unpackMeshes, type SourceLod } from "../pack/write.ts";
@@ -83,6 +87,11 @@ const mats = new Float32Array(BONE_FLOATS*HUMAN_BONES);
 const bench = process.argv.includes("--bench");
 seat.switched = process.argv.includes("--switch");
 const rows = [];
+const pushing = process.argv.includes("--push");
+const street = pushing ? flatWorld() : null;
+const strokes = [];
+const deckSeat = { ...seat };
+
 for (const rig of body.header.rigs!) {
   const rest = Float32Array.from(rig.rest!), look = defaultLook();
   look[LOOK_SEX] = Number(rig.id === "human_f");
@@ -93,6 +102,44 @@ for (const rig of body.header.rigs!) {
     blend.speed = 4;
     const vertices = new Float64Array(lod.positions.length), previous = new Float32Array(6);
     if (!soleOffsets(shoe.points,rest,scale,soles)) throw new Error("Missing calibration for "+shoe.mesh);
+    if (street) {
+      for (const initial of [0, 4, 8]) {
+        const skater = Object.assign(new Body(), { x: 34, z: 20, grounded: true, vz: initial,
+          skate: Object.assign(new SkateState(), { switched: seat.switched }), vehicleYaw: seat.switched ? Math.PI : 0 });
+        blend.reset();
+        let frontGap = 0, rearGap = 0, slip = 0, contactTicks = 0, touchX = 0, touchZ = 0;
+        for (let tick = 0; tick < PUSH_TICKS; tick++) {
+          stepVehicleBody(street, skater, 0, 127, 0, BOARD);
+          const speed = Math.hypot(skater.vx, skater.vz), phase = skater.skate.ticks;
+          Object.assign(seat, { x: skater.x, y: skater.y + BOARD.seats[0]!.anchor[1], z: skater.z, yaw: skater.vehicleYaw,
+            skateMove: skater.skate.move, wheelAngle: skater.wheelAngle, skateSpeed: speed });
+          blend.speed = speed;
+          poseSeated(anim,state,tick,seat,rest,scale,pose,solved,undefined,undefined,rest,false,blend,soles);
+          seatOrigin(solved,deckSeat,0,boardRotation,origin,rest);
+          writeBones(mats,0,solved,rest,scale,origin[0]!,origin[1]!,origin[2]!,0);
+          skin(lod,mats,vertices);
+          let grip = Infinity, floor = Infinity;
+          for (let j = 0; j < vertices.length; j += 3) {
+            if ((lod.positions[j]! < 0) === seat.switched) {
+              const deck = surface(vertices[j]!,vertices[j+2]!);
+              if (Number.isFinite(deck)) grip = Math.min(grip,vertices[j+1]!-deck);
+            } else floor = Math.min(floor,vertices[j+1]!+skater.y);
+          }
+          frontGap = Math.max(frontGap,Math.abs(grip));
+          if (phase < PUSH_TOUCH || phase > pushToeOff(speed)) continue;
+          const foot = (seat.switched ? B_TOE_L : B_TOE_R) * 3;
+          const direction = seat.switched ? -1 : 1;
+          const x = skater.x + direction*(solved.pos[foot]!+origin[0]!);
+          const z = skater.z + direction*(solved.pos[foot+2]!+origin[2]!);
+          if (!contactTicks) { touchX = x; touchZ = z; }
+          contactTicks++;
+          rearGap = Math.max(rearGap,Math.abs(floor));
+          slip = Math.max(slip,Math.hypot(x-touchX,z-touchZ));
+        }
+        strokes.push({ mesh: shoe.mesh, initial, contactTicks, frontGapMm: frontGap*1000, groundGapMm: rearGap*1000, slipMm: slip*1000 });
+      }
+      continue;
+    }
     const draw = (tick: number) => {
       seat.steer = Math.sin(tick * Math.PI/40);
       seat.steering = seat.steer*BOARD.spec.maxSteer;
@@ -138,7 +185,12 @@ for (const rig of body.header.rigs!) {
     rows.push({ mesh: shoe.mesh, thighDeg: thigh, shinDeg: shin, hingeDeg: plane, driftMm: drift*1000, minGapMm: minGap*1000, maxGapMm: maxGap*1000 });
   }
 }
-if (!bench) {
+if (pushing) {
+  console.log(JSON.stringify(strokes,null,2));
+  if (process.argv.includes("--verify") && strokes.some(r => !(r.contactTicks >= 2 && r.frontGapMm < 10 && r.groundGapMm < 10 && r.slipMm < 30))) {
+    throw new Error("The planted sole missed its support or slid during the stroke");
+  }
+} else if (!bench) {
   console.log(JSON.stringify(rows,null,2));
   if (process.argv.includes("--verify")) {
     const failed = rows.filter(row => !(row.thighDeg < 35 && row.shinDeg < 10 && row.hingeDeg <= 5

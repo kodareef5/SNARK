@@ -142,7 +142,7 @@ export function rayVehicleCover(def: VehicleDefinition, x: number, y: number, z:
 
 const panelRotation = new Float64Array(4), panelOrigin = new Float64Array(3), panelDirection = new Float64Array(3);
 
-export interface VehicleFrame { doors?: number; missingPanels?: number; skateMove?: number; skateTrick?: number; crouch?: number; switched?: boolean; wheelAngle?: number; x: number; y: number; z: number; yaw: number; pitch: number; roll: number; qx?: number; qy?: number; qz?: number; qw?: number; steering?: number; gear?: number }
+export interface VehicleFrame { doors?: number; missingPanels?: number; skateMove?: number; boardFrom?: number; skateSpeed?: number; groundPitch?: number; groundRoll?: number; skateTrick?: number; crouch?: number; switched?: boolean; wheelAngle?: number; x: number; y: number; z: number; yaw: number; pitch: number; roll: number; qx?: number; qy?: number; qz?: number; qw?: number; steering?: number; gear?: number }
 const rayRotation = new Float64Array(4), rayOrigin = new Float64Array(3), rayDirection = new Float64Array(3);
 const yaw = new Float64Array(4), roll = new Float64Array(4), pitch = new Float64Array(4), rotation = new Float64Array(4);
 

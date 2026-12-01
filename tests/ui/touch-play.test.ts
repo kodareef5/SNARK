@@ -5,6 +5,7 @@
 
 import { expect, test } from "bun:test";
 import { KEY_TRICKS } from "../../client/core/hud/skate.ts";
+import { BOARD_ON } from "../../shared/sim/skate-state.ts";
 import { BOARD_ID } from "../../content/vehicles/skateboard.ts";
 import { App } from "../../client/core/app.ts";
 import { VehicleTelemetry } from "../../client/core/hud.ts";
@@ -24,7 +25,7 @@ import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SPRINT } from "../../shared/sim/c
 import type { CharacterScreen } from "../../client/core/ui/character.ts";
 import { Harness, asShipped } from "../fixtures/net.ts";
 import { corePack } from "../fixtures/pack.ts";
-import { PHONES, camp, direct, nodes, screen, stood, vehicle, type Direct, type Phone, type Stood } from "../kit/kit.ts";
+import { PHONES, camp, direct, nodes, screen, stood, until, vehicle, type Direct, type Phone, type Stood } from "../kit/kit.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
 // The touch layer's layout, which a page fetches when a finger is first used; here it is at hand.
 import * as layout from "../../client/core/ui/touch.ts";
@@ -636,6 +637,7 @@ test("the board's touch captions open the trick families while the rider plays",
     app.ui.inputDevice = 2;
     [, view.width, view.height] = PHONES[0]!;
     vehicle(h, ada, BOARD_ID, { drive: true });
+    expect(until(h, () => ada.own.skate !== null && ada.own.skate.move !== BOARD_ON, 3)).toBe(true);
     h.run(150);
     const f = app.ui.frame;
     expect(f.find(KEY_TOUCH_BUTTON + T_JUMP)?.text).toBe("Ollie");

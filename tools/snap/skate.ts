@@ -149,8 +149,12 @@ export async function skateReview(arg: (name: string) => string | undefined): Pr
   const file = arg("pack") ?? join(dir, "core.pack");
   if (!existsSync(file)) writeFileSync(file, corePack());
   const pack = parsePack(Bun.mmap(file, { shared: false }));
-  const meshes = pack.header.meshes.map(m => m.id).filter(id => /human_[mf]|cloth_|skateboard|zruin_zwalk8g_concrete|zzstreet_bench/.test(id));
+  const meshes = pack.header.meshes.map(m => m.id).filter(id => /human_[mf]|cloth_|hide_|skateboard|zruin_zwalk8g_concrete|zzstreet_bench/.test(id));
   const files = await stageFiles(file, meshes), chrome = findChrome();
+  if (arg("sequence") === "push") {
+    const { pushReview } = await import("./skate-push.ts");
+    return pushReview(files, dir, chrome, arg);
+  }
   if (!chrome) throw new Error("The skate film needs Chrome");
   const views = arg("view") ? VIEWS.filter(v => v === arg("view")) : VIEWS;
   if (!views.length) throw new Error("Unknown skate camera");
