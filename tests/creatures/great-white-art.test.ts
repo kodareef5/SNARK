@@ -14,7 +14,8 @@ const asset = fromArt(() => {
   const meshes = unpackMeshes(pack);
   const rig = buildRig(pack.header.rigs[0]!, pack.clips)!;
   return { body: meshes.find(m => m.id === "core:great_white_shark")!,
-    saddle: meshes.find(m => m.id === "core:saddle_great_white_shark/worn")!, rig };
+    saddle: meshes.find(m => m.id === "core:saddle_great_white_shark/worn")!,
+    tek: meshes.find(m => m.id === "core:saddle_great_white_shark_tek/worn")!, rig };
 });
 
 function intersections(lod: SourceLod, axis: number, point: ArrayLike<number>): [number, number] {
@@ -114,4 +115,40 @@ test("the original countershading survives the four editable pigment regions", (
   expect(Math.min(...counts)).toBeGreaterThan(180);
   expect(luma[2]! / counts[2]!).toBeGreaterThan(luma[0]! / counts[0]! + 26);
   expect(maximumRoughness - minimumRoughness).toBeGreaterThan(30);
+});
+
+test("the Tek shark saddle seats the same pilot and lights both projector rims", () => {
+  const { rig, saddle, tek } = asset;
+  solve(rig, rig.a, rig.solved);
+  const fine = tek.lods[0]!, basic = saddle.lods[0]!;
+  expect(tek.rig).toBe(saddle.rig);
+  expect(tek.lods.length).toBe(saddle.lods.length);
+  const far = tek.lods.at(-1)!;
+  expect(far.indices.length / 3).toBeLessThan(120);
+  const silhouette: number[] = [];
+  for (let i = 0; i < far.positions.length; i += 3) {
+    const x = far.positions[i]!, y = far.positions[i+1]!, z = far.positions[i+2]!;
+    if (z > 1.68 && y > 1.1 && y < 1.39 && Math.abs(x) > .43) silhouette.push(Math.sign(x));
+    if (z > 2.17) silhouette.push(0);
+  }
+  expect(new Set(silhouette)).toEqual(new Set([-1, 0, 1]));
+  const optics = tek.materials!.find(m => m.id.endsWith("/tek_shark_optic"))!;
+  const shell = tek.materials!.find(m => m.id.endsWith("/tek_shark_shell"))!;
+  expect(optics.emissive).toBeGreaterThan(1);
+  expect(optics.base).toBe(-1);
+  expect([shell.base,shell.normal,shell.mro].every(t => t >= 0)).toBe(true);
+  const seat = socket("seat");
+  expect(intersections(fine, 1, seat)[1]).toBeCloseTo(intersections(basic, 1, seat)[1], 3);
+  for (const side of ["l", "r"]) {
+    const sole = socket("sole_" + side), grip = socket("grip_" + side), tip = socket("plasma_" + side);
+    const outside = Math.sign(grip[0]!) > 0 ? 1 : 0;
+    expect(intersections(fine, 1, sole)[1]).toBeCloseTo(intersections(basic, 1, sole)[1], 3);
+    expect(intersections(fine, 0, grip)[outside]).toBeCloseTo(intersections(basic, 0, grip)[outside], 3);
+    const rim = tip.slice();
+    rim[0] = rim[0]! + Math.sign(tip[0]!) * .074;
+    expect(intersections(fine, 2, rim)[1]).toBeCloseTo(tip[2]!, 3);
+    const recess = tip[2]! - intersections(fine, 2, tip)[1];
+    expect(recess).toBeGreaterThan(.004);
+    expect(recess).toBeLessThan(.020);
+  }
 });

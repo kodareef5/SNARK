@@ -15,7 +15,7 @@ function tack(name: string, x: number, y: number, z: number) {
 export default {
   kind: "creature",
   modelCredit: "Great White Shark by Mateus Schwaab (https://sketchfab.com/3d-models/great-white-shark-26553d5c257d47cdae217c269fb3da6c), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). SNARK refit, saddle, materials and animation.",
-  source: { scripts: ["rig.py", "model.py", "saddle.py", "clips.py"] },
+  source: { scripts: ["rig.py", "model.py", "saddle.py", "tek_saddle.py", "clips.py"] },
   skeleton: { id: "great_white_shark", root: "body", bones: 15 },
   scale: 1,
   zones: [
@@ -40,15 +40,16 @@ export default {
     }),
   ],
   sockets: [
-    tack("seat",0,1.765,1.110), tack("overhead",0,2.48,.11),
+    tack("seat",0,1.745,.995), tack("overhead",0,2.48,.11),
     { name:"head", bone:"skull", offset:[0,.142,.30] },
     { name:"bite", bone:"jaw", offset:[0,.004,.463] },
     { name:"mouth", bone:"jaw", offset:[0,-.013,.411] },
     { name:"vent", bone:"tail_1", offset:[0,-.33,-.25] },
     ...(["l","r"] as const).flatMap(side => {
       const s = side === "l" ? 1 : -1;
-      return [tack("grip_"+side,s*.185,2.065,1.380), tack("rest_"+side,s*.525,1.165,1.129),
-        tack("sole_"+side,s*.525,1.100,1.249), tack("knee_"+side,s*.423,1.495,1.278)];
+      return [tack("grip_"+side,s*.265,1.825,1.795), tack("rest_"+side,s*.525,1.395,.518),
+        tack("sole_"+side,s*.525,1.330,.638), tack("knee_"+side,s*.445,1.555,1.09),
+        tack("plasma_"+side,s*.514,1.245,1.880)];
     }),
   ],
   regions: GREAT_WHITE_REGIONS.map(r => ({ name:r.name, sample:r.colors[0]![0] })),
@@ -68,5 +69,12 @@ export default {
   budgets: { triangles:[24000,7600,2900,1150,600,265,105], texture:{ top:2048, megabytes:43, layer:256 } },
   worn: [{item:"core:saddle_great_white_shark",object:"saddle",materials:{shark_tack:{
     base:"tex/tack_base.png",normal:"tex/tack_normal.png",packed:"tex/tack_mro.png",tops:{normal:64}}},
-    flat:3,budgets:{triangles:[11700,3300,1150,530,250,110,54]}}],
+    flat:3,budgets:{triangles:[11700,3300,1150,530,250,110,54]}},
+    { item: "core:saddle_great_white_shark_tek", object: "saddle_tek",
+      materials: {
+        tek_shark_shell: {base:"tex/tek_base.png",normal:"tex/tek_normal.png",packed:"tex/tek_mro.png"},
+        tek_shark_optic: {tint:[.015,.62,.92],emissive:1.65,indicator:true,flat:[40,211,246]},
+      },
+      flat: 3, budgets: {triangles:[16000,5700,2800,880,370,170,104]},
+    }],
 } satisfies CreatureAsset;
