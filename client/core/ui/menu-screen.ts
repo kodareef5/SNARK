@@ -1,6 +1,7 @@
 // The game's menu as a row of SCREENS: the menu itself, and the pages it holds (settings, controls, creative). Escape
 // brings it up, and while it is up it takes every key and press before anything else. O opens settings alone.
 
+import { SETTING_ROWS } from "../settings.ts";
 import { CONTROL_GROUPS } from "./controls-guide.ts";
 import { buildControls, KEY_CONTROL_GLYPHS, KEY_CONTROL_GROUP } from "./controls-help.ts";
 import { CreativeScreen, KEY_CREATIVE_PASSWORD } from "./creative.ts";
@@ -31,7 +32,7 @@ export class MenuScreen implements Screen {
   readonly sound = "options";
   readonly bands = [
     { from: KEY_SETTINGS_TAB, count: KEY_SETTINGS_PANEL + 10 - KEY_SETTINGS_TAB },
-    { from: KEY_SETTINGS_ROW, count: 4 * 32 },
+    { from: KEY_SETTINGS_ROW, count: 4 * SETTING_ROWS.length },
     { from: KEY_MENU - 2, count: 5600 - KEY_MENU + 2 },
     { from: 5600, count: 400 },
     { from: 7000, count: 200 },
