@@ -32,8 +32,8 @@ function capture(files: GameFiles, dir: string, view: View, sex: number, movie: 
       const boot = parsePack(files.files[0]!);
       const street: MapStatic[] = [];
       for (let z = 72; z <= 152; z += 8) {
-        street.push({ kind: "core:zruin_zwalk8g_concrete", x: 108, y: .075, z, yaw: 49152 });
-        if (z % 24 === 0) street.push({ kind: "core:zzstreet_bench", x: 109, y: .15, z, yaw: 16384 });
+        street.push({ kind: "core:zruin_zwalk8g_concrete", x: 119, y: .075, z, yaw: 49152 });
+        if (z % 24 === 0) street.push({ kind: "core:zzstreet_bench", x: 120, y: .15, z, yaw: 16384 });
       }
       const map = flatMap(4, { seaLevel: -5, statics: street });
       map.tint.fill(100);
@@ -94,6 +94,9 @@ function capture(files: GameFiles, dir: string, view: View, sex: number, movie: 
         h.run(2100, frame);
         app.key("KeyW", false);
         h.run(200, frame);
+        const animation = scene.characters.anim;
+        if (!animation.skateCoast || !animation.skateCarveLeft || !animation.skateCarveRight)
+          throw new Error("The captured rider needs all three fitted CMU clips");
         const trace: number[][] = [];
         for (index = 0; index < FRAMES; index++) {
           if (index === 12 || index === 45) app.key("KeyA", index === 12);
@@ -103,6 +106,8 @@ function capture(files: GameFiles, dir: string, view: View, sex: number, movie: 
           h.run(1, frame);
           const b = session.own;
           if (session.driving !== board || b.skate?.move !== ROLL) throw new Error("Missed the riding stance at " + index);
+          const prev = trace[index - 1];
+          if (prev && Math.hypot(b.x-prev[0]!, b.z-prev[2]!) < .06) throw new Error("The board stopped during the carve at "+index);
           trace.push([b.x, b.y, b.z, b.vehicleYaw, b.steering, b.vehicleRoll]);
         }
         writeFileSync(join(dir, name + ".json"), JSON.stringify(trace));
