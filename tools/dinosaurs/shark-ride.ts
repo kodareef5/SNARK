@@ -100,7 +100,7 @@ try {
   }, 45);
   const controls = (js: string) => tab.value('(()=>{const a=window.snarkTrip.app;' + js + ';return a.session.driving})()');
   const aim = (yaw: number, pitch: number) => controls('a.tools.holdLook(' + yaw + ',' + pitch + ');a.controls.yaw=' + yaw + ';a.controls.pitch=' + pitch);
-  const key = (code: string, down: boolean) => controls('a.controls.key(' + JSON.stringify(code) + ',' + down + ')');
+  const key = (code: string, down: boolean) => controls('a.key(' + JSON.stringify(code) + ',' + down + ')');
   const use = async () => { await key("KeyE", true); await Bun.sleep(220); await key("KeyE", false); };
   const command = (id: number, writer: string) => tab.value('window.snarkTrip.app.session.command(' + id + ',w=>{' + writer + '})');
   const saddle = reg.index.get(saddleId)!, boots = reg.index.get("core:hide_boots")!;
@@ -121,6 +121,9 @@ try {
   await command(CMD_CLOSE, '');
   await waitFor(() => client.open === 0, "The inventory did not close");
   await tab.send("Page.bringToFront");
+  await waitFor(() => tab.value('window.snarkTrip.app.ui.screen("naming").isOpen()'), "The tame naming prompt did not arrive");
+  await controls('a.key("Escape",true);a.key("Escape",false)');
+  await waitFor(() => tab.value("window.snarkTrip.app.ui.wantsPointerLock"), "The rider did not return to the field");
   for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x: 260, y: 180, button: "left", clickCount: 1 });
   const dx = ents.x[shark]! - ents.x[client.ent]!, dz = ents.z[shark]! - ents.z[client.ent]!;
   await aim(Math.atan2(dx, dz), Math.atan2(ents.y[shark]! + 1.15 - ents.y[client.ent]! - 1.62, Math.hypot(dx, dz)));
@@ -194,6 +197,7 @@ try {
   if (tek) {
     const bag = host.items.inv(rec);
     const before = bag.total(shard);
+    await tab.send("Page.bringToFront");
     await controls('a.mouseButton(2,true)');
     await waitFor(() => bag.total(shard) < before, "The Tek secondary did not draw fuel");
     await controls('a.mouseButton(2,false)');
@@ -207,10 +211,10 @@ try {
   report.cruise = { from: stroke, to: position(), velocity: [ents.vx[shark], ents.vy[shark], ents.vz[shark]], yaw: ents.yaw[shark] };
   await frame("swimming");
   await key("KeyW", false);
-  await controls('a.controls.mouseButton(0,true)');
+  await controls('a.mouseButton(0,true)');
   await waitFor(() => ents.act[shark] !== 0, "Bite failed to begin");
   report.biteAction = ents.act[shark];
-  await controls('a.controls.mouseButton(0,false)');
+  await controls('a.mouseButton(0,false)');
   report.oxygen = { before: oxygenBefore, submerged: host.survival.value(owner, V_OXYGEN), gills: host.survival.value(rec, V_OXYGEN) };
   await key("Space", true);
   await waitFor(() => ents.y[shark]! >= initial[1] - .12, "The rider could not surface", 15_000);
