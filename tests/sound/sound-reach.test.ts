@@ -11,16 +11,16 @@ import { coreRegistry } from "../fixtures/world.ts";
 const ids = findSheets().flatMap((s) => Object.keys(s.sheet.sounds).map((name) => `${s.owner}/sound/${name}`));
 const heard = soundsHeard(ids, coreRegistry());
 
-test("what the game fires reaches a creature's own sounds, the shared ones, the interface, the world, a rotor's, a boat's and a car's engine", () => {
-  for (const id of ["core:rex/sound/roar", "core:dodo/sound/call", "core:dodo/sound/peck", "core:surface/sound/step/grass", "core:body/sound/eat", "core:structure/sound/fire/out", "core:weapon/sound/fire/pistol", "core:ui/sound/click", "core:world/sound/bed/jungle/day", "core:helicopter/sound/engine/idle", "core:helicopter/sound/wash", "core:boat/sound/hull/slow", "core:survivor/sound/voice/male/hurt", "core:vehicle/sound/engine/idle", "core:vehicle/sound/engine/start"]) {
+test("the shipped sounds include the cues fired during driving and collisions", () => {
+  for (const id of ["core:rex/sound/roar", "core:dodo/sound/call", "core:dodo/sound/peck", "core:surface/sound/step/grass", "core:body/sound/eat", "core:structure/sound/fire/out", "core:weapon/sound/fire/pistol", "core:ui/sound/click", "core:world/sound/bed/jungle/day", "core:helicopter/sound/engine/idle", "core:helicopter/sound/wash", "core:boat/sound/hull/slow", "core:survivor/sound/voice/male/hurt", "core:vehicle/sound/engine/idle", "core:vehicle/sound/engine/start", "core:vehicle/sound/tire/roll/asphalt", "core:vehicle/sound/crash/heavy"]) {
     expect(ids).toContain(id);
     expect(heard.has(id)).toBe(true);
   }
 });
 
-test("nothing reaches a sound whose cue waits, such as a car's tyres or horn, a creature with no definition or the voice library but for the emotes' lines", () => {
+test("unused vehicle cues and unrequested voices stay out of the game bank", () => {
   // A vehicle is asked only the vehicle cues: the helicopter's alarm and landing are not a creature's startle and landing.
-  for (const id of ["core:helicopter/sound/flyby", "core:helicopter/sound/alarm", "core:helicopter/sound/land", "core:plane/sound/touchdown", "core:truck/sound/engine/brake", "core:boat/sound/horn", "core:survivor/sound/voice/male/cough", "core:vehicle/sound/horn", "core:vehicle/sound/tire/roll/asphalt"]) {
+  for (const id of ["core:helicopter/sound/flyby", "core:helicopter/sound/alarm", "core:helicopter/sound/land", "core:plane/sound/touchdown", "core:truck/sound/engine/brake", "core:boat/sound/horn", "core:survivor/sound/voice/male/cough", "core:vehicle/sound/horn"]) {
     expect(ids).toContain(id);
     expect(heard.has(id)).toBe(false);
   }
