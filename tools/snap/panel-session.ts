@@ -59,11 +59,10 @@ export class PanelSession {
     const browser = Bun.spawn(
       [
         exe,
-        "--headless=new",
+        "--headless=new", "--mute-audio",
         ...CHROME_FLAGS,
         "--no-first-run",
         "--disable-extensions",
-        "--mute-audio",
         "--ignore-gpu-blocklist",
         "--enable-unsafe-swiftshader",
         "--remote-debugging-port=0",
