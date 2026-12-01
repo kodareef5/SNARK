@@ -26,7 +26,7 @@ export const SPAWNS: readonly Def[] = [
       { name: "Trike (1-2)", weight: 0.1, group: [trike, trike], chances: [1, 0.5], offsets: [[0, 6.8], [0, -6.8]] },
       { name: "Shore turtles", weight: 0.14, group: [carbonemys, carbonemys], chances: [1, 0.45], offsets: [[0, 0], [5, -3]] },
       // ARK keeps trilobites in the sea, five to a group at a weight of 0.38 among what swims (Spawn entries, 2026-11-21).
-      // Nothing swims here yet, so they are on the sand, at a weight chosen to put a group on a beach in every few.
+      // SNARK keeps trilobites on the sand.
       { name: "Trilobite (5)", weight: 0.12, group: [trilobite, trilobite, trilobite, trilobite, trilobite], chances: [1, 1, 1, 1, 1], offsets: [[0, 0], [2, 1.5], [-2, 1.5], [1.5, -2], [-1.5, -2]] },
     ],
     limits: [{ species: dodo, share: 0.6 }, { species: para, share: 0.2 }, { species: ptera, share: 0.25 }, { species: trike, share: 0.2 }, { species: carbonemys, share: 0.20 }, { species: trilobite, share: 0.15 }],
@@ -46,6 +46,7 @@ export const SPAWNS: readonly Def[] = [
     ],
     limits: [{ species: trike, share: 0.15 }, { species: stego, share: 0.1 }, { species: rex, share: 0.06 }],
   },
+  { type: "spawns", id: "core:spawns_ocean", entries: [{ name: "Great white", weight: 1, group: ["core:great_white_shark"] }] },
   // The proving ground's herd and hunters, each one species, in the groups ARK's jungle gives them.
   { type: "spawns", id: "core:spawns_proving_herd", entries: [{ name: "Para (1-3)", weight: 0.2, group: [para, para, para], chances: [1, 0.6, 0.3], offsets: [[0, 0], [0, 6.8], [0, -6.8]] }] },
   { type: "spawns", id: "core:spawns_proving_hunters", entries: [{ name: "Raptor (1-2)", weight: 0.13, group: [raptor, raptor], chances: [1, 0.5], offsets: [[0, -2.5], [0, 2.5]] }] },

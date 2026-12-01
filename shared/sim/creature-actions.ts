@@ -4,7 +4,7 @@ import type { CreatureGroundActions } from "../content/defs.ts";
 import { TICK_RATE } from "../coords.ts";
 import type { CollisionWorld } from "../world/collide.ts";
 import { copyMoveSize, type SizedMove } from "./move-size.ts";
-import { BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MODE_WALK, STAMINA_UNITS, stepBody, type Body, type MoveParams } from "./character.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stepBody, type Body, type MoveParams } from "./character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "./weapon.ts";
 
 /** Modes occupy the upper two hold bits, attack side the low one; 7 remains reserved for carrying. */
@@ -51,7 +51,8 @@ export function stepCreature(w: CollisionWorld, b: Body, mx: number, mz: number,
   if (b.creatureCooldown > 0) b.creatureCooldown--;
   if (b.creaturePrimaryCooldown > 0) b.creaturePrimaryCooldown--;
   if (b.creatureMode >= (c.modes?.length ?? 1)) b.creatureMode = 0;
-  const blocked = quiet || b.mode !== MODE_WALK || !b.grounded || (b.mflags & (MF_OUT | MF_ROOTED)) !== 0;
+  const supported = p.aquatic ? b.mode === MODE_SWIM : b.mode === MODE_WALK && b.grounded;
+  const blocked = quiet || !supported || (b.mflags & (MF_OUT | MF_ROOTED)) !== 0;
   const trySecondary = !blocked && b.creatureCooldown === 0 && (pressed & BTN_SECONDARY) !== 0;
   if (usesBite(c, b.act) && (b.act === ACT_SWING || !trySecondary)) {
     stepBody(w, b, quiet ? 0 : mx, quiet ? 0 : mz, yaw, pitch, quiet ? 0 : buttons, p, dt);

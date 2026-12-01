@@ -3,6 +3,9 @@ import type { ClientSession } from "../../client/core/session.ts";
 import { MIND_FLEE, MIND_HUNT, PATH_TICK_CELLS, PINNED_TICKS } from "../../server/behavior.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { flatGround } from "../fixtures/arena.ts";
+import { NO_CLIPS } from "../../shared/anim/clip.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
+import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 
 const QUARTER = 16384;
@@ -62,6 +65,29 @@ function walk(h: Harness, e: number, ms: number, done: () => boolean): { far: nu
   }
   return out;
 }
+
+test("a great white hunts a swimmer in depth and lets them escape onto shore", () => {
+  const beach = flatMap(4, { seaLevel: 0 });
+  const side = Math.sqrt(beach.heights.length);
+  for (let i = 0; i < beach.heights.length; i++) beach.heights[i] = (i % side < 64 ? 22 : 34) * 256;
+  const h = new Harness({}, 9, 30, { map: writeMap(beach), clips: NO_CLIPS, rigs: [] });
+  try {
+    const ada = h.join("ada");
+    h.run(500);
+    const me = h.ent(ada), ents = h.world.ents;
+    const shark = h.host.creatures.spawn(h.reg.index.get("core:great_white_shark")!, 117, 126, 1, "wild", -7.2);
+    expect(shark).toBeGreaterThanOrEqual(0);
+    ents.setPosition(me, 118, -1.5, 138);
+    h.run(1400);
+    expect(h.host.creatures.mind.targetOf(shark)).toBe(me);
+    expect(ents.y[shark]).toBeGreaterThan(-7);
+    ents.setPosition(me, 130, 2, 135);
+    h.run(700);
+    expect(h.host.creatures.mind.targetOf(shark)).toBe(-1);
+  } finally {
+    h.host.shutdown();
+  }
+});
 
 test("a hunter goes round a 24 m wall to its prey by nearly the shortest way, and the same world gives the same chase", () => {
   const chase = () => {

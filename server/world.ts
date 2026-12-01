@@ -22,6 +22,7 @@ import { StructureStore } from "../shared/world/structures.ts";
 import { Trust } from "./trust.ts";
 import { Claims } from "./claims.ts";
 import { History } from "./history.ts";
+import { oceanRegions } from "./ocean-regions.ts";
 import { UnloadedNodes } from "./place.ts";
 
 export interface ServerWorld extends CollisionWorld {
@@ -95,7 +96,7 @@ export interface WorldOptions {
 /** `entityMax` is the most entities the world may hold. Its store starts at `entityStart`, or at the limit if that is less. */
 export function createWorld(reg: Registry, dims: MapDims, hf: Heightfield, mapId: string, mapHash: number, spawn: ServerWorld["spawn"], entityMax: number, spawns?: ServerWorld["spawns"], nodeSource?: NodeSource, zones: ServerWorld["zones"] = [], entityStart = ENTITY_START): ServerWorld {
   const nodeField = nodeSource ? new NodeField(dims, reg, nodeSource) : null;
-  const ents = new EntityStore(dims, Math.min(entityStart, entityMax), entityMax, reg.vehicle, reg.move.map(carriageRate));
+  const ents = new EntityStore(dims, Math.min(entityStart, entityMax), entityMax, reg.vehicle, reg.move.map(carriageRate), reg.move.map(p => !!p?.aquatic));
   const structs = new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
   structs.fullHp = reg.maxHp;
   const trust = new Trust();
@@ -162,7 +163,9 @@ function defOf(reg: Registry, map: MapFile): MapDef | null {
 export function createMapWorld(reg: Registry, map: MapFile, opts: WorldOptions = {}): ServerWorld {
   // A server draws nothing, so its ground keeps no colours.
   const hf = mapHeightfield({ ...map, tint: new Uint8Array(0) });
-  const zones = [...(defOf(reg, map)?.zones ?? []).filter((z) => z.kind === "spawn"), ...(map.regions ?? [])];
+  const def = defOf(reg, map);
+  const zones = [...(def?.zones ?? []).filter((z) => z.kind === "spawn"), ...(map.regions ?? [])];
+  if (def?.oceanSpawns) zones.push(...oceanRegions(hf, def.oceanSpawns));
   const world = createWorld(reg, map.dims, hf, map.id, map.hash, map.spawns[0]!, opts.entityMax ?? ENTITY_LIMIT, map.spawns, mapNodes(map, hf, reg) ?? undefined, zones, opts.entityStart);
   placeStatics(map, world.structs, reg);
   // Without the order the map lists its pieces in: a slot's row is its chunk's first row plus the slot, and what a slot's

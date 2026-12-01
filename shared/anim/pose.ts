@@ -431,11 +431,13 @@ export class AnimState {
   }
 
   /** `yaw` and `pitch` are in radians. Set `mode` first: a flyer's speed counts `vy` too, which no other body's does. */
-  setMotion(vx: number, vz: number, yaw: number, pitch: number, vy = 0): void {
+  setMotion(vx: number, vz: number, yaw: number, pitch: number, vy = 0, aquatic = false): void {
     const s = detSin(yaw);
     const c = detCos(yaw);
     const forward = vx * s + vz * c;
     const left = vx * c - vz * s;
+    const swimming = aquatic && this.mode === MODE_SWIM;
+    if (swimming) pitch = detAtan2(vy, Math.sqrt(vx * vx + vz * vz));
     this.pitch = clamp(Math.floor((pitch / (PI / 2)) * PITCH_STEPS + 0.5), -PITCH_STEPS, PITCH_STEPS);
     if (this.mode === MODE_FLYER) {
       const through = Math.sqrt(vx * vx + vy * vy + vz * vz);
@@ -453,7 +455,7 @@ export class AnimState {
       this.climb = rise >= SIN_15 ? CLIMB_UP : rise <= -SIN_45 ? CLIMB_DIVE : rise <= -SIN_15 ? CLIMB_DOWN : CLIMB_LEVEL;
       return;
     }
-    const speed = Math.floor(Math.sqrt(vx * vx + vz * vz) / SPEED_STEP + 0.5);
+    const speed = Math.floor(Math.sqrt(vx * vx + vz * vz + (swimming ? vy * vy : 0)) / SPEED_STEP + 0.5);
     this.speed = speed > SPEED_MAX ? SPEED_MAX : speed;
     const turn = detAtan2(left, forward) / TAU;
     this.dir = this.speed === 0 ? 0 : (Math.floor(turn * DIR_STEPS + 0.5) + DIR_STEPS) % DIR_STEPS;

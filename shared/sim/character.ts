@@ -221,6 +221,7 @@ export interface MoveParams {
   /** Largest drop a grounded body follows without leaving the ground. */
   readonly stepDown: number;
   readonly swimSpeed: number;
+  readonly aquatic?: boolean;
   /** Authored float depth below the water; absent retains the exact height-based thresholds. */
   readonly swimDepth?: number;
   /** Breathing only: measured head elevation of a conscious swimmer, independent of its standing view. */
@@ -586,6 +587,24 @@ export function swimDepth(p: { readonly height: number; readonly swimDepth?: num
 
 export function stanceHeight(p: MoveParams, stance: number): number {
   return stance === STANCE_STAND ? p.height : stance === STANCE_CROUCH ? p.crouchHeight : p.proneHeight;
+}
+
+/** Lowest safe origin for an aquatic body, or Infinity where its trunk, head or tail cannot float. */
+export function aquaticFloor(hf: CollisionWorld["hf"], x: number, z: number, yaw: number, p: MoveParams): number {
+  const depth = swimDepth(p), clearance = p.height * .075;
+  let floor = groundUnder(hf, x, z, p.radius);
+  let water = hf.waterAt(x, z);
+  const angle = yaw * YAW_TO_RAD, sn = detSin(angle), cs = detCos(angle);
+  const ends = p.endRadius ?? 0;
+  if (ends > 0) {
+    for (let i = 0; i < 2; i++) {
+      const offset = i ? p.endFront! : p.endBack!, px = x + sn * offset, pz = z + cs * offset;
+      if (px < ends || pz < ends || px >= hf.sizeX - ends || pz >= hf.sizeZ - ends) return Infinity;
+      floor = Math.max(floor, groundUnder(hf, px, pz, ends));
+      water = Math.min(water, hf.waterAt(px, pz));
+    }
+  }
+  return floor + clearance <= water - depth ? floor + clearance : Infinity;
 }
 
 /** Above the feet. A body looks and aims from here. */
@@ -1081,6 +1100,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     const bodies = w.blockers;
     if (bodies && bodies.count > 0 && b.mode === MODE_WALK && !turnFree(bodies, b.kind, b.x, b.y, b.z, b.yaw, (b.yaw + turn) & 0xffff, stanceHeight(p, b.stance))) turn = 0;
     else if (turn !== 0 && b.mode === MODE_WALK && limbsFor(p) && limbsNear(w, b.x, b.y, b.z, 0, true)) turn = turnClear(w, b, p, want, turn, rate);
+    if (p.aquatic && turn && aquaticFloor(w.hf, b.x, b.z, (b.yaw + turn) & 0xffff, p) > b.y + GROUND_PROBE) turn = 0;
     b.yaw = (b.yaw + turn) & 0xffff;
   }
   yaw = b.yaw;
@@ -1100,7 +1120,9 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
       return;
     }
   }
+  if (p.aquatic && b.mode === MODE_WALK) b.mode = MODE_SWIM;
   if (b.mode === MODE_SWIM) {
+    if (p.aquatic) moveZ = Math.max(0, moveZ);
     stepSwim(w, b, moveX, moveZ, yaw, pitch, buttons, p, dt);
     return;
   }
@@ -1842,6 +1864,20 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
       if (vy > 0) vy = 0;
     }
 
+    let aquaticBottom = -Infinity;
+    if (p.aquatic) {
+      aquaticBottom = aquaticFloor(hf, nx, nz, yaw, p);
+      if (!Number.isFinite(aquaticBottom) || aquaticBottom - ny > maxRise) {
+        vx = vz = 0;
+        nx = x; nz = z;
+        aquaticBottom = aquaticFloor(hf, x, z, yaw, p);
+        if (!Number.isFinite(aquaticBottom)) { vy = 0; break; }
+        ny = Math.max(aquaticBottom, Math.min(y + sy, hf.waterAt(x, z) - sink));
+      } else ny = Math.max(ny, aquaticBottom);
+      if (ny > y + sy && vy < 0) vy = 0;
+    }
+
+    const sampledX = nx, sampledZ = nz;
     // At the bottom, slide up when the rise is small, else along one axis, else stay.
     let h = groundUnder(hf, nx, nz, r);
     if (ny < h) {
@@ -1901,7 +1937,9 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
     const ddx = nx - x;
     const ddz = nz - z;
     const ddy = ny - y;
-    if (ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || !capsuleFree(w, nx, ny, nz, r, p.height) || (fs && fs.bars(x, y, z, nx, ny, nz, r, p.height))) {
+    if (p.aquatic && (nx !== sampledX || nz !== sampledZ)) aquaticBottom = aquaticFloor(hf, nx, nz, yaw, p);
+    const outsideWater = p.aquatic && (ny < aquaticBottom - SKIN || ny > Math.max(y, hf.waterAt(nx, nz) - sink) + SKIN);
+    if (outsideWater || ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || !capsuleFree(w, nx, ny, nz, r, p.height) || (fs && fs.bars(x, y, z, nx, ny, nz, r, p.height))) {
       vx = 0;
       vy = 0;
       vz = 0;
@@ -1914,7 +1952,7 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
 
   // Too shallow to float, so it stands if there is support and falls if there is none.
   let grounded = false;
-  if (hf.waterAt(x, z) - y < swimDepth(p, SWIM_EXIT)) {
+  if (!p.aquatic && hf.waterAt(x, z) - y < swimDepth(p, SWIM_EXIT)) {
     b.mode = MODE_WALK;
     if ((y - groundUnder(hf, x, z, r) <= GROUND_PROBE && groundStands(p.slopeCos)) || !Number.isNaN(restingAt(w, x, y, z, r, p.height, GROUND_PROBE, p.slopeCos))) {
       grounded = true;

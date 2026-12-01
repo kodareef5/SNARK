@@ -354,10 +354,10 @@ export interface WornSpec {
   readonly materials?: Readonly<Record<string, MaterialSpec>>;
   /** Its triangles at each level. Its maps are stored as the body's are and count in the body's `texture` budget, so its own `texture` is not read. */
   readonly budgets: { readonly triangles: readonly number[]; readonly texture?: TextureBudget };
+  /** Artist-built final flat levels of the wearable on the creature's rig. */
+  readonly distanceLods?: CreatureAsset["distanceLods"];
   /** The first level drawn flat, as the body's `flat`. */
   readonly flat?: number;
-  /** Artist-built final flat levels for this saddle. */
-  readonly distanceLods?: CreatureAsset["distanceLods"];
 }
 
 /** The creature as it is saddled (CreatureAsset.saddled): the same rig, other meshes and maps. */

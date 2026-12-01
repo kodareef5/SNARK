@@ -25,7 +25,7 @@ import type { Blasts } from "./render/blasts.ts";
 import type { Camera } from "./render/camera.ts";
 import type { Characters } from "./render/characters.ts";
 import type { FramePacket } from "./render/packet.ts";
-import { SOURCE_BODY, SOURCE_MOUNT, type Emitter, type ShotSource } from "./emitters.ts";
+import { SOURCE_BODY, SOURCE_MOUNT, SOURCE_SADDLE, type Emitter, type ShotSource } from "./emitters.ts";
 import { PLASMA_CATCH_MS, PLASMA_FAR, boreFrom, plasmaSegment, type PlasmaBore } from "./plasma-flight.ts";
 import type { ShotEnd } from "./occasions.ts";
 import type { ClientSession, CombatEvent, RemoteSample } from "./session.ts";
@@ -355,6 +355,7 @@ export class Shots {
 
   constructor(reg: Registry, pack?: Pack) {
     this.reg = reg;
+    for (const pulse of reg.saddlePulse) if (pulse) this.sourceOfAmmo[pulse.ammo] = SOURCE_SADDLE;
     this.tekImpacts = new TekImpacts(tekWallKinds(reg.index));
     if (pack) this.name(new Assets(reg, pack));
   }

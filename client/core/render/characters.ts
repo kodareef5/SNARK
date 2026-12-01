@@ -461,7 +461,7 @@ const STILL_GAIT = { phase: 0, speed: 0, domain: FOOTFALL_NONE } as const;
 
 /** A pose a body stands in while the frame has no bones to pose it: its rows about its origin, and its bones this frame. */
 /** One allocation per observed rider, reused across frames; profile identifies a saddle seat's rigid fallback. */
-export interface RiderFit { profile: number; readonly targets: Float64Array }
+export interface RiderFit { profile: number; posture?: "tuck"; readonly targets: Float64Array }
 export function riderFitScratch(): RiderFit { return { profile: 0, targets: new Float64Array(RIDER_TARGET_FLOATS) }; }
 
 interface StandIn {
@@ -1113,7 +1113,11 @@ export class Characters {
   impaleDrop(kind: number, size = 1): number { return this.reg.bodyHeight[kind]! * size * .5; }
 
   seat(kind: number, x: number, y: number, z: number, yaw: number, st: AnimState, tick: number, out: Float64Array, seatSlot = 0, vehicle?: VehicleRenderPose, saddle = 0, id = -1, rigid = false, size = 1, rider?: RiderFit): boolean {
-    if (rider) rider.profile = 0;
+    if (rider) {
+      rider.profile = 0;
+      rider.posture = undefined;
+      rider.targets[0] = 0;
+    }
     const c = this.creatures[kind];
     const rig = c?.anim.rig;
     if (c?.vehicle) {
@@ -1127,6 +1131,10 @@ export class Characters {
     }
     // A body seated with no saddle seat to name (a picture's) sits on the rig's `seat`.
     const def = saddleSeat(this.reg, saddle, seatSlot);
+    if (rider && def?.rider?.posture) {
+      rider.posture = def.rider.posture;
+      rider.profile = saddle * (MAX_SEATS + 1) + seatSlot;
+    }
     const name = seatSlot === IMPALE_SLOT ? this.reg.combat[kind]?.secondary?.impale?.socket : def ? def.socket : "seat";
     const socket = name !== undefined ? rig?.sockets.get(name) : undefined;
     if (!c || !rig || !socket) {
@@ -1285,7 +1293,7 @@ export class Characters {
     } else {
       const body = this.kinds[kind]!.sets[set]!;
       if (impaled) this.seatedPose("impaled", 0, undefined, undefined);
-      else if (seated) this.seatedPose("ride", 0, undefined, undefined);
+      else if (seated) this.seatedPose(rider?.posture ?? "ride", 0, undefined, undefined);
       else humanPose(this.anim, like, 0, this.pose, null);
       solve(HUMAN, this.pose, (solved = new Solved(HUMAN_BONES)), body.rest, null);
       if (rider?.profile) {
@@ -2933,7 +2941,7 @@ export class Characters {
       humanPose(this.anim, st, tick, this.pose, g);
       this.seatedPose("impaled", 0, undefined, undefined);
     } else if (vehicleSeat || seat) {
-      occupantPose(this.anim, st, tick, this.pose, vehicleSeat, seat, seatAt, yaw, steers, this.mount, this.seatedHeadTurn);
+      occupantPose(this.anim, st, tick, this.pose, vehicleSeat, seat, seatAt, yaw, steers, rider?.posture, this.mount, this.seatedHeadTurn);
     }
     else {
       if (st.emote !== 0 && !this.anim.emotes[st.emote]) this.wantEmotes();

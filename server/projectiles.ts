@@ -580,7 +580,7 @@ export class Projectiles {
     const reg = world.reg;
     const now = world.tick;
     const sea = world.hf.waterAt(ox, oz);
-    const wet = reg.weapon[weapon]?.wet ?? false;
+    const wet = reg.saddlePulse[weapon] != null || (reg.weapon[weapon]?.wet ?? false);
     const full = reg.ammoSpeed[ammo]!;
     const speed = launchSpeed(full, draw) * (wet && oy < sea ? WATER_SPEED : 1);
     const back = now - view;
@@ -1166,7 +1166,7 @@ export class Projectiles {
   }
 
   /**
-   * A gun fixed to a vehicle (server/vehicle-weapons.ts): one round of `ammo` from `weapon` along the unit `d` from (ox, oy,
+   * A gun fixed to a vehicle or a saddle: one round of `ammo` from `weapon` along the unit `d` from (ox, oy,
    * oz), cast and struck as a round with no speed is, at `c`'s view tick, so its rewind and its credit to `rec` are a
    * hand-held shot's. The pilot and the vehicle it sits in are not in the round's way. The round names `vehicle`, the
    * vehicle's entity, as its shooter, and the pilot is told of it too, since its client predicts no round for a vehicle's gun.
@@ -1181,7 +1181,8 @@ export class Projectiles {
     this.toShooter = true;
     this.firing = vehicle;
     try {
-      this.ray(c, rec, weapon, 0, ammo, ox, oy, oz, d, view);
+      if (this.ctx.world.reg.ammoSpeed[ammo]! > 0) this.flight(c, rec, weapon, 0, ammo, 1, ox, oy, oz, d, view);
+      else this.ray(c, rec, weapon, 0, ammo, ox, oy, oz, d, view);
     } finally {
       this.toShooter = false;
       this.firing = -1;

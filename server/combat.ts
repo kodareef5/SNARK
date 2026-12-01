@@ -1134,7 +1134,7 @@ export class Combat {
         soles = this.soles.of(rec, gear);
         grips = this.grips.of(rec, gear, this.riderFit);
       }
-      this.occupant.saddle(world.anim, this.st, poseTick, this.seatAt, seat.driver === true, yaw, rest, fitted ? this.riderFit : null, soles, grips);
+      this.occupant.saddle(world.anim, this.st, poseTick, this.seatAt, seat, yaw, rest, fitted ? this.riderFit : null, soles, grips);
     }
     return true;
   }

@@ -1,0 +1,10 @@
+Great White Shark by Mateus Schwaab (Mehrus)
+https://sketchfab.com/3d-models/great-white-shark-26553d5c257d47cdae217c269fb3da6c
+
+The original shark mesh, UVs, rig, animations and textures are licensed under
+Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+
+SNARK adapted the scale, skeleton and skinning, authored new movement,
+built the marine riding saddle and articulated Tek armor, prepared game
+materials and reduced the meshes for streaming. These credits accompany the game art and its review model.

@@ -5,9 +5,11 @@
 import { CHUNK_SIZE, TICK_RATE } from "../shared/coords.ts";
 import type { Registry } from "../shared/content/registry.ts";
 import { Rng } from "../shared/rng.ts";
+import { aquaticFloor, swimDepth } from "../shared/sim/character.ts";
 import { F_PLAYER } from "../shared/sim/entities.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { groundUnder } from "../shared/world/collide.ts";
+import { seaHere } from "../shared/world/water.ts";
 import { GROUND_FREE, groundAt } from "../shared/world/path.ts";
 import { ROLE_CEILING, ROLE_FOUNDATION } from "../shared/world/snap.ts";
 import type { Buffs } from "./buffs.ts";
@@ -122,6 +124,7 @@ export class Spawner {
   private readonly variants: Rng;
   private readonly checkTicks = CHECK_SECONDS * TICK_RATE;
   private readonly creature: Uint8Array;
+  private readonly oceanTable?: number;
   private stamps = 0;
   /** Regions filling, each waiting its turn from `turn` on. */
   private readonly turns: number[] = [];
@@ -148,6 +151,8 @@ export class Spawner {
     // Variants leave every group's place, size and level draw on its original sequence.
     this.variants = new Rng(seed ^ 0x9e3779b9);
     const reg = ctx.world.reg;
+    const map = reg.defs[reg.index.get(ctx.world.mapId) ?? -1];
+    if (map?.type === "map" && map.oceanSpawns) this.oceanTable = reg.index.get(map.oceanSpawns);
     this.creature = Uint8Array.from(reg.defs, (d) => (d?.type === "species" && d.class === "creature" ? 1 : 0));
     const multiplier = ctx.rules.num("DinoCountMultiplier");
     for (const zone of ctx.world.zones) {
@@ -371,7 +376,7 @@ export class Spawner {
         x = this.rng.range(r.x - r.rx, r.x + r.rx);
         z = this.rng.range(r.z - r.rz, r.z + r.rz);
       }
-      found = this.land(lead, x, z) && !this.watched(x, z) && !this.guarded(x, z);
+      found = this.habitat(lead, x, z, r.spawns) && !this.watched(x, z) && !this.guarded(x, z);
     }
     if (!found) {
       this.refused++;
@@ -392,7 +397,7 @@ export class Spawner {
         }
       }
       const [ox, oz] = entry.offsets[m]!;
-      if ((m > 0 || ox !== 0 || oz !== 0) && !this.land(world.reg.move[kind]!, x + ox, z + oz)) return;
+      if ((m > 0 || ox !== 0 || oz !== 0) && !this.habitat(world.reg.move[kind]!, x + ox, z + oz, r.spawns)) return;
       const def = world.reg.defs[kind];
       const scale = def?.type === "species" ? def.family?.levelScale ?? 1 : 1;
       const e = creatures.spawn(kind, x + ox, z + oz, wildLevel(wildStep(this.rng), difficulty * scale), "wild");
@@ -435,8 +440,14 @@ export class Spawner {
    * has, its capsule runs from the ground to its height stepped up, so it covers both places groundAt and Creatures.spawn test.
    * A flyer is put down only under open sky, where it could have landed, since under a roof it cannot take off.
    */
-  private land(p: NonNullable<Registry["move"][number]>, x: number, z: number): boolean {
+  private habitat(p: NonNullable<Registry["move"][number]>, x: number, z: number, table: number): boolean {
     const world = this.ctx.world;
+    if (x < 0 || z < 0 || x >= world.hf.sizeX || z >= world.hf.sizeZ) return false;
+    if (table === this.oceanTable && !seaHere(world.hf.water, x, z)) return false;
+    if (p.aquatic) {
+      const floor = aquaticFloor(world.hf, x, z, 0, p);
+      return floor + 1 < world.hf.waterAt(x, z) - swimDepth(p);
+    }
     if (world.hf.heightAt(x, z) < world.hf.waterAt(x, z) || groundAt(world, p, x, z) !== GROUND_FREE) return false;
     const y = groundUnder(world.hf, x, z, p.radius);
     return !world.unloaded?.meets(x, y, z, p.radius, p.height + p.stepUp) && (!p.flies || openSky(world, p.radius, x, y, z));

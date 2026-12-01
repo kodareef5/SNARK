@@ -27,6 +27,8 @@ export interface MapDef extends Named {
   readonly label?: string;
   /** Its sea level, which must be what its file holds. Its size is its file's. */
   readonly seaLevel?: number;
+  /** A sparse offshore population wherever this cut contains open sea. */
+  readonly oceanSpawns?: string;
   readonly game?: string;
   readonly zones?: readonly MapZone[];
 }
@@ -34,6 +36,7 @@ export interface MapDef extends Named {
 const FIELDS = {
   label: stub("maps", "text"),
   seaLevel: f("number"),
+  oceanSpawns: f("text", "offshore spawn table", { refs: { "": "spawns" } }),
   game: stub("maps", "text", "the game data a level names", { refs: { "": "game" } }),
   zones: f("list", "zone managers and crate volumes", { refs: { "[].spawns": "spawns", "[].crate": "prop/crate" } }),
 } satisfies Fields<MapDef>;
@@ -42,7 +45,7 @@ export const maps: Kind<MapDef> = {
   type: "map",
   fields: FIELDS,
   rows: [
-    row("map", "map", FIELDS, { ark: "a level and the game data it names", status: "partial", waits: "maps", shelf: "maps", may: ["label", "seaLevel", "game", "zones"], doc: "A world. Its ground is the map file that carries its id, and its zones say what spawns, grows and drops where. A spawn zone with a spawns definition is kept stocked from it; one without is where a test's starting creatures are put." }),
+    row("map", "map", FIELDS, { ark: "a level and the game data it names", status: "partial", waits: "maps", shelf: "maps", may: ["label", "seaLevel", "oceanSpawns", "game", "zones"], doc: "A world. Its ground is the map file that carries its id, and its zones say what spawns, grows and drops where. A spawn zone with a spawns definition is kept stocked from it; one without is where a test's starting creatures are put." }),
   ],
   check(d, { errors }) {
     for (const z of d.zones ?? []) {

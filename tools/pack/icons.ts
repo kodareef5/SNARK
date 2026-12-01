@@ -92,6 +92,7 @@ export function iconSubjects(defs: readonly (Def | null)[], has: (mesh: string) 
   for (const d of items) {
     const icon = uses.find((u) => u.owner === d.id && u.slot === "icon")?.id ?? "";
     let [mesh, colors] = [own(d.id, "dropped") || own(d.id, "held"), colour(d)];
+    if (mesh === "" && d.class === "saddle") mesh = own(d.id, "worn");
     const iconMesh = meshes?.get(icon);
     if (iconMesh && has(iconMesh)) mesh = iconMesh;
     const egg = eggProp.get(d.id);

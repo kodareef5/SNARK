@@ -121,7 +121,7 @@ export class Players {
   readonly onGlide = new Signal<[c: Client, opened: boolean]>();
   readonly onMountLand = new Signal<[e: number, speed: number]>();
   /** A rising secondary input on the mounted body, after movement and its ordinary bite step. */
-  readonly onMountSecondary = new Signal<[e: number]>();
+  readonly onMountSecondary = new Signal<[e: number, rider: Client]>();
   /** A ridden creature launches, touches down or rolls in flight. Its step report still holds the contact. */
   readonly onMountAirStep = new Signal<[e: number]>();
   /** Vehicle report is still current; authoritative damage consumes it immediately after the body is stored. */
@@ -324,12 +324,12 @@ export class Players {
         }
         ents.storeBody(e, b);
         if (combat) ents.hold[e] = creatureHold(b);
-        if (driving && !vehicle && (c.pressed & BTN_SECONDARY) !== 0 && b.act === ACT_NONE) this.onMountSecondary.emit(e);
         if (vehicle) this.onVehicleStep.emit(e);
         ents.pitch[e] = c.heldPitch;
         ents.coast[e] = !driving && !passenger && suitCoasting(b, world.reg.tamedMove[b.kind]!) ? 1 : 0;
         ents.pose(e, T);
         if (driving && !vehicle && (stepOut.jumped || stepOut.landSpeed || stepOut.waterEntrySpeed || stepOut.tookOff || stepOut.setDown || stepOut.rolled)) this.onMountAirStep.emit(e);
+        if (driving && !vehicle && (c.pressed & BTN_SECONDARY) !== 0 && b.act === ACT_NONE) this.onMountSecondary.emit(e, c);
         if (!driving && (stepOut.glideOpened || stepOut.glideFolded)) this.onGlide.emit(c, stepOut.glideOpened);
         if (stepOut.landSpeed > 0) {
           if (driving) this.onMountLand.emit(e, stepOut.landSpeed);

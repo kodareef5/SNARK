@@ -9,7 +9,7 @@ import type { Registry } from "../shared/content/registry.ts";
 import { CHUNK_SIZE, TICK_RATE, chunkCount } from "../shared/coords.ts";
 import { Rng } from "../shared/rng.ts";
 import { DMG_MELEE } from "../shared/sim/damage.ts";
-import { BTN_BRAKE, BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, MF_OUT, MODE_FLY, MODE_FLYER, MODE_SWIM, MODE_WALK, stanceEye, swimDepth, type MoveParams } from "../shared/sim/character.ts";
+import { BTN_BRAKE, BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, MF_OUT, MODE_FLY, MODE_FLYER, MODE_SWIM, MODE_WALK, aquaticFloor, stanceEye, swimDepth, type MoveParams } from "../shared/sim/character.ts";
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_HELD, F_PLAYER, wider } from "../shared/sim/entities.ts";
 import { ACT_NONE } from "../shared/sim/weapon.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
@@ -55,6 +55,7 @@ export const MIND_HUNT = 2;
 /** A creature thinks once every THINK_TICKS. One that hunts, follows or flees corrects its heading every STEER_TICKS, and every tick on a way. */
 export const THINK_TICKS = 15;
 const STEER_TICKS = 3;
+const SWIM_ANGLES = [0, .55, -.55, 1.1, -1.1, 1.8, -1.8, Math.PI];
 const FLEE_TICKS = 5 * TICK_RATE;
 /** A hunt ends after HUNT_TICKS. After giving one up, a creature looks for no new prey for REST_TICKS. */
 const HUNT_TICKS = 40 * TICK_RATE;
@@ -581,6 +582,10 @@ export class Behavior {
     this.buttons[e] = this.pressed[e] = 0;
     this.pitch[e] = 0;
     this.look[e] = this.world.ents.yaw[e]!;
+    if (this.reg.move[this.world.ents.kind[e]!]?.aquatic) {
+      this.homeX[e] = this.world.ents.x[e]!;
+      this.homeZ[e] = this.world.ents.z[e]!;
+    }
     this.target[e] = -1;
     this.until[e] = 0;
     this.rested[e] = 0;
@@ -639,6 +644,10 @@ export class Behavior {
   wander(e: number): void {
     this.follow(e, -1);
     this.wanders[e] = 1;
+    if (this.reg.move[this.world.ents.kind[e]!]?.aquatic) {
+      this.homeX[e] = this.world.ents.x[e]!;
+      this.homeZ[e] = this.world.ents.z[e]!;
+    }
     if (this.reg.flies[this.world.ents.kind[e]!]) {
       const f = this.flight(e);
       f.homeX = this.world.ents.x[e]!;
@@ -1123,6 +1132,8 @@ export class Behavior {
 
   private hunt(e: number, prey: number, tick: number): void {
     const ents = this.world.ents;
+    const aquatic = this.reg.move[ents.kind[e]!]?.aquatic;
+    if (aquatic && !this.waterTarget(prey)) return;
     if (this.mind[e] !== MIND_HUNT) {
       this.homeX[e] = ents.x[e]!;
       this.homeZ[e] = ents.z[e]!;
@@ -1138,7 +1149,7 @@ export class Behavior {
     this.ordered[e] = 0;
     this.until[e] = tick + HUNT_TICKS;
     this.aim(e, prey);
-    if (this.blocked(e, prey, tick)) this.ask(e, tick, ASK_NOW);
+    if (!aquatic && this.blocked(e, prey, tick)) this.ask(e, tick, ASK_NOW);
     this.aimed(e);
   }
 
@@ -1332,7 +1343,7 @@ export class Behavior {
         const dx = ents.x[o]! - ex;
         const dz = ents.z[o]! - ez;
         const d2 = dx * dx + dz * dz;
-        if (d2 >= near) continue;
+        if (d2 >= near || (this.reg.move[kind]?.aquatic && !this.waterTarget(o))) continue;
         // The target must be in line of sight, with nothing castWorld hits between the eye and the target's middle.
         if (this.between(e, o) !== HIT_NONE) continue;
         near = d2;
@@ -1346,7 +1357,7 @@ export class Behavior {
         const dx = ents.x[o]! - ex;
         const dz = ents.z[o]! - ez;
         const d2 = dx * dx + dz * dz;
-        if (d2 >= near || this.between(e, o) !== HIT_NONE) continue;
+        if (d2 >= near || (this.reg.move[kind]?.aquatic && !this.waterTarget(o)) || this.between(e, o) !== HIT_NONE) continue;
         near = d2;
         best = o;
       }
@@ -1383,6 +1394,7 @@ export class Behavior {
       if (prey < 0 || (ents.flags[prey]! & F_ALIVE) === 0 || ents.gen[prey] !== this.targetGen[e] || !this.world.trust.isTarget(ents.team[e]!, ents.team[prey]!)) return this.rest(e, tick, 0);
       // One of Cast's people nobody is near any more is never hunted down.
       if (this.quarried[e] !== 0 && !this.quarry.has(prey)) return this.rest(e, tick, REST_TICKS);
+      if (reg.move[kind]?.aquatic && !this.waterTarget(prey)) return this.rest(e, tick, REST_TICKS);
       const flat = this.aim(e, prey);
       const hx = ents.x[e]! - this.homeX[e]!;
       const hz = ents.z[e]! - this.homeZ[e]!;
@@ -1408,6 +1420,7 @@ export class Behavior {
       }
       this.move[e] = 127;
       this.buttons[e] = BTN_SPRINT;
+      if (reg.move[kind]?.aquatic) return this.swimTo(e, ents.x[prey]!, ents.y[e]! + aimed.dy, ents.z[prey]!);
       // Where the decider steers, off the ladder it makes for where the prey will be: its way is searched there, and
       // heading straight it aims there where its body can walk straight there.
       const led = this.rung[e] === 0 && this.steers(e) && this.intercept(e, prey), gx = led ? ahead.x : ents.x[prey]!, gz = led ? ahead.z : ents.z[prey]!;
@@ -1425,6 +1438,7 @@ export class Behavior {
       }
       if (flyer) return this.wanders[e] !== 0 ? this.roam(e, tick, turn, heading) : this.attend(e, tick, turn, heading);
       if (this.wanders[e] !== 0) {
+        if (this.reg.move[ents.kind[e]!]?.aquatic) return this.patrol(e, tick, heading);
         if (this.rung[e] !== 0 && this.holding(e, tick)) return;
         return this.amble(e, tick);
       }
@@ -1475,6 +1489,13 @@ export class Behavior {
       }
       return this.roam(e, tick, turn, heading);
     }
+    if (this.reg.move[ents.kind[e]!]?.aquatic) {
+      if (turn && this.temper(e) === TEMPER_HUNTS && tick >= this.rested[e]!) {
+        const prey = this.prey(e);
+        if (prey >= 0) return this.hunt(e, prey, tick);
+      }
+      return this.patrol(e, tick, heading);
+    }
     if (this.rung[e] !== 0 && this.holding(e, tick)) {
       if (turn && this.temper(e) === TEMPER_HUNTS && tick >= this.rested[e]!) {
         const prey = this.prey(e);
@@ -1488,6 +1509,48 @@ export class Behavior {
       if (prey >= 0) return this.hunt(e, prey, tick);
     }
     this.amble(e, tick);
+  }
+
+  /** A hunter lets a survivor go when they leave the water. */
+  private waterTarget(e: number): boolean {
+    const { ents, hf } = this.world;
+    const x = ents.x[e]!, z = ents.z[e]!, water = hf.waterAt(x, z);
+    return ents.y[e]! < water && hf.heightAt(x, z) < water - .5;
+  }
+
+  /** A slow circuit revisits its home while the animal ranges up and down the water column. */
+  private patrol(e: number, tick: number, heading: boolean): void {
+    if (!heading || (this.move[e] === 0 && tick < this.until[e]!)) return;
+    const phase = tick / (7.5 * TICK_RATE) + e * 2.4;
+    const gx = this.homeX[e]! + 18 * Math.sin(phase), gz = this.homeZ[e]! + 14 * Math.cos(phase);
+    this.move[e] = 87;
+    this.buttons[e] = 0;
+    this.swimTo(e, gx, this.world.hf.waterAt(gx, gz) - 6 - 3 * Math.sin(phase * .7), gz);
+  }
+
+  /** Look ahead for navigable water and a clear hull, then steer toward the reachable depth. */
+  private swimTo(e: number, gx: number, gy: number, gz: number): void {
+    const { ents, hf } = this.world, p = this.walker(e)!;
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
+    const dx = gx - x, dz = gz - z;
+    const bearing = Math.atan2(dx, dz);
+    const ahead = Math.max(1.5, Math.min(5, Math.hypot(dx, dz)));
+    const sign = (e & 1) ? 1 : -1;
+    for (const offset of SWIM_ANGLES) {
+      const a = bearing + sign * offset;
+      const px = x + ahead * Math.sin(a), pz = z + ahead * Math.cos(a);
+      if (px < p.radius || px > hf.sizeX - p.radius || pz < p.radius || pz > hf.sizeZ - p.radius) continue;
+      const yaw = Math.round(a * 32768 / Math.PI) & 65535;
+      const bottom = aquaticFloor(hf, px, pz, yaw, p), surface = hf.waterAt(px, pz) - swimDepth(p);
+      if (bottom > surface) continue;
+      const level = Math.max(bottom, Math.min(surface, gy));
+      const rise = Math.max(-ahead * .7, Math.min(ahead * .7, level - y));
+      if (!capsuleFree(this.world, px, Math.max(bottom, Math.min(surface, y + rise)), pz, p.radius, p.height)) continue;
+      this.look[e] = yaw;
+      this.pitch[e] = Math.round(Math.atan2(rise, ahead) * 32768 / Math.PI);
+      return;
+    }
+    this.move[e] = this.buttons[e] = this.pitch[e] = 0;
   }
 
   /** Now and then it walks a new way, or stands a while. It walks at its walking speed, as ARK's wild creatures wander. */
@@ -1509,6 +1572,7 @@ export class Behavior {
     this.buttons[e] = pace === GOAL_RUN ? BTN_SPRINT : 0;
     this.homeX[e] = gx;
     this.homeZ[e] = gz;
+    if (this.reg.move[ents.kind[e]!]?.aquatic) return this.swimTo(e, gx, ents.y[e]!, gz);
     if (!this.holding(e, tick) && !this.head(e, tick, gx, gz, turn && this.blocked(e, -1, tick))) {
       this.move[e] = 0;
       this.buttons[e] = 0;
@@ -2063,8 +2127,15 @@ export class Behavior {
       return;
     }
     const flat = this.aim(e, whom);
-    this.pitch[e] = 0;
     const near = FOLLOW_NEAR + this.reg.bodyRadius[ents.kind[e]!]! * creatureSize(this.world, e) + this.reg.bodyRadius[ents.kind[whom]!]! * creatureSize(this.world, whom);
+    if (this.reg.move[ents.kind[e]!]?.aquatic) {
+      const gap = Math.hypot(flat, aimed.dy);
+      this.move[e] = gap <= near ? 0 : 110;
+      this.buttons[e] = gap > FOLLOW_RUN ? BTN_SPRINT : 0;
+      if (this.move[e]) this.swimTo(e, ents.x[whom]!, ents.y[e]! + aimed.dy, ents.z[whom]!);
+      return;
+    }
+    this.pitch[e] = 0;
     if (flat <= near) this.way[e] = WAY_STRAIGHT;
     this.move[e] = flat <= near ? 0 : flat > FOLLOW_RUN ? 127 : 90;
     this.buttons[e] = flat > FOLLOW_RUN ? BTN_SPRINT : 0;

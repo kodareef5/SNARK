@@ -124,7 +124,7 @@ export function poseSeated(anim: HumanAnim, st: AnimState, tick: number, seat: O
 
 function cabinPose(anim: HumanAnim, st: AnimState, tick: number, seat: OccupantSeat, rest: Float32Array, scale: Float32Array | null,
   pose: Pose, solved: Solved, profile: MountMotionProfile, perturb: ((pose: Pose, solved: Solved) => void) | undefined, standard: Float32Array, word: number, rig: Skeleton): number {
-  occupantPose(anim, st, tick, pose, seat, null, 0, seat.aimYaw ?? seat.yaw, seat.driver, profile, 0, word);
+  occupantPose(anim, st, tick, pose, seat, null, 0, seat.aimYaw ?? seat.yaw, seat.driver, undefined, profile, 0, word);
   perturb?.(pose, solved);
   if (rig === spine && seat.driver && seat.definition?.room && (!st.react || !seatMoveOf(st.react))) return driverPin(pose, solved, rest, seat.definition);
   if (seat.definition?.room && !seat.driver) rest = passengerRest(rest, standard);
@@ -214,10 +214,10 @@ export function clipSeatEye(world: CollisionWorld, anchor: Float64Array, eye: Fl
 
 /** Preserves weapon/action pose on open passenger seats; world gaze is turned into the whole seat frame first. */
 export function occupantPose(anim: HumanAnim, st: AnimState, tick: number, out: Pose, vehicle: OccupantSeat | undefined,
-  saddle: Float64Array | null, offset: number, yaw: number, driver: boolean, profile: MountMotionProfile = motion, headTurn = 0, word = st.react): void {
-  const role = vehicle?.role ?? (vehicle ? vehicle.driver ? "drive" : "passenger" : "ride");
+  saddle: Float64Array | null, offset: number, yaw: number, driver: boolean, posture: "ride" | "tuck" = "ride", profile: MountMotionProfile = motion, headTurn = 0, word = st.react): void {
+  const role = vehicle?.role ?? (vehicle ? vehicle.driver ? "drive" : "passenger" : posture);
   // Cabins and a personal watercraft's saddle hold the torso still; only the neck and head follow a look.
-  const fixedTorso = role === "pilot" || role === "cabin" || role === "pwc", steers = vehicle?.driver ?? driver;
+  const fixedTorso = role === "pilot" || role === "cabin" || role === "pwc" || role === "tuck", steers = vehicle?.driver ?? driver;
   const aim = vehicle ? vehicle.aimYaw : yaw, looks = !steers || role === "pilot" || !!vehicle?.definition?.controls;
   let localYaw = 0, localPitch = 0;
   if (looks && aim !== undefined) {
@@ -304,12 +304,12 @@ export class OccupantBody {
   }
 
   /** `targets` are riderTargets' saddle contacts, with `soles` and `grips` the rider's own corrections, or null. */
-  saddle(anim: HumanAnim, st: AnimState, tick: number, frame: Float64Array, driver: boolean, yaw: number, rest: Float32Array,
+  saddle(anim: HumanAnim, st: AnimState, tick: number, frame: Float64Array, seat: Pick<Seat, "driver" | "rider">, yaw: number, rest: Float32Array,
     targets: Float64Array | null = null, soles: Float64Array | null = null, grips: Float64Array | null = null): void {
     this.frame.set(frame);
-    occupantPose(anim, st, tick, this.pose, undefined, frame, 3, yaw, driver);
+    occupantPose(anim, st, tick, this.pose, undefined, frame, 3, yaw, !!seat.driver, seat.rider?.posture);
     solve(HUMAN, this.pose, this.solved, rest);
-    if (targets && targets[0]) fitRiderControls(this.pose, this.solved, rest, null, targets, driver, undefined, soles, grips);
+    if (targets && targets[0]) fitRiderControls(this.pose, this.solved, rest, null, targets, !!seat.driver, undefined, soles, grips);
     for (let axis = 0; axis < 3; axis++) this.anchor[axis] = frame[axis]! + frame[4 + axis * 3]! * SEAT_DROP;
   }
 

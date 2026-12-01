@@ -35,6 +35,7 @@ import { splitPack } from "../../tools/pack/split.ts";
 import { buildPack, unpackMeshes } from "../../tools/pack/write.ts";
 import { corePack, frozenPack } from "../fixtures/pack.ts";
 import { RAPTOR, SADDLE, SADDLED, SADDLE_OBJECT, WORN, saddleAsset, saddleGlb, saddledFrozenPack, type Ways } from "../fixtures/saddles.ts";
+import { block } from "../fixtures/shapes.ts";
 import { tubeGlb, tubePictures, writeGlb } from "../fixtures/textured.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
@@ -120,13 +121,16 @@ test("a worn saddle with pictures of its own is drawn with them at its finer lev
     gltf.scenes[0]!.nodes.push(gltf.nodes.length - 1);
     writeFileSync(join(root, "tube.glb"), writeGlb(gltf, glb.data));
     const horn = { base: "tex/base.png", tint: [0.9, 0.8, 0.55] as const, twoSided: true };
+    const coarse = block(1);
+    const farCollar: CreatureAsset["distanceLods"] = bones => [{ positions: coarse.positions, indices: coarse.indices,
+      colors: coarse.colors, bones: new Uint8Array(coarse.colors.length).fill(bones.indexOf("upper")) }];
     const spec: CreatureAsset = {
       kind: "creature", source: { scripts: [] }, scale: 1, skeleton: { id: "tube", root: "lower" }, zones: [], sockets: [], clips: [], feet: [], gaits: {},
       regions: [{ name: "one", sample: 8 }, { name: "two", sample: 7 }, { name: "three", sample: 14 }, { name: "four", sample: 6 }],
       materials: { hide: { base: "tex/base.png", normal: "tex/normal.png", packed: "tex/mro.png", regions: { mask: "tex/mask.png", mask2: "tex/mask2.png" } }, horn },
       budgets: { triangles: [512, 256, 128, 64], texture: { top: 64, megabytes: 1 } },
       flat: 2,
-      worn: [{ item: "t:collar", object: "Collar", materials: { horn }, budgets: { triangles: [128, 64, 32] }, flat: 1 }],
+      worn: [{ item: "t:collar", object: "Collar", materials: { horn }, budgets: { triangles: [128, 64, 32] }, flat: 1, distanceLods: farCollar }],
     };
     const asset = { id: "t:tube", name: "tube", dir, file: join(dir, "tube.snpk"), spec };
     const out = built();
@@ -135,6 +139,8 @@ test("a worn saddle with pictures of its own is drawn with them at its finer lev
     const collar = out.meshes[1]!;
     // Its own plan: its finest level with the horn's surface, then flat levels to its own budgets, on the tube's bones.
     expect([collar.flat, collar.lods.map((l) => l.uvs !== undefined), collar.materials!.map((m) => m.id), collar.skeleton, collar.rig]).toEqual([1, [true, false, false], ["t:tube/horn"], "tube", "t:tube"]);
+    expect(collar.lods.at(-1)!.indices.length).toBe(coarse.indices.length);
+    expect(new Set(collar.lods.at(-1)!.bones)).toEqual(new Set([1]));
     collar.lods.forEach((l, level) => expect(l.indices.length / 3).toBeLessThanOrEqual(spec.worn![0]!.budgets.triangles[level]!));
     const last = collar.lods.at(-1)!;
     const ink = new Uint8Array(last.positions.length / 3).fill((last.colors![0]! + 1) % 256);
@@ -153,6 +159,7 @@ test("a worn saddle with pictures of its own is drawn with them at its finer lev
     const file = packOf(out);
     const again = unpackMeshes(parsePack(repack(file, true, asset))).find((m) => m.id === "t:collar/worn")!;
     expect([again.flat, again.lods.map((l) => l.indices.length)]).toEqual([1, collar.lods.map((l) => l.indices.length)]);
+    expect(new Set(again.lods.at(-1)!.bones)).toEqual(new Set([1]));
     const { manifest } = splitPack(file, "t");
     expect(manifest.meshes.find((m) => m.id === "t:collar/worn")!.levels.map((l) => l.sections !== undefined)).toEqual([true, false, false]);
     const report = checkAsset(asset, parsePack(file));

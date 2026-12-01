@@ -77,7 +77,7 @@ export class SeatedAim {
       if (!seat) return false;
       const ms = this.hostState; ms.unpack(r.anim[host]!, r.cue[host]!); ms.seed = bodySeed(r.id[host]!);
       seatOn(this.creatures[r.kind[host]!] ?? null, seat, ms, r.tick, r.x[host]!, r.y[host]!, r.z[host]!, r.yaw[host]!, this.saddle);
-      this.body.saddle(this.human, st, poseTick, this.saddle, seat.driver === true, yaw, rest);
+      this.body.saddle(this.human, st, poseTick, this.saddle, seat, yaw, rest);
     }
     return true;
   }

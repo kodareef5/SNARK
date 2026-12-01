@@ -9,6 +9,6 @@ const body = new OccupantBody();
 export function raySeated(anim: HumanAnim, st: AnimState, tick: number, frame: Float64Array, driver: boolean, ox: number, oy: number, oz: number,
   dx: number, dy: number, dz: number, maxT: number, padding = 0, targets: Float64Array | null = null, yaw?: number,
   soles: Float64Array | null = null, grips: Float64Array | null = null): number {
-  body.saddle(anim, st, tick, frame, driver, yaw ?? Math.atan2(frame[5]!, frame[11]!), HUMAN.rest, targets, soles, grips);
+  body.saddle(anim, st, tick, frame, { driver }, yaw ?? Math.atan2(frame[5]!, frame[11]!), HUMAN.rest, targets, soles, grips);
   return body.ray(ox, oy, oz, dx, dy, dz, maxT, padding);
 }

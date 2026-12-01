@@ -38,7 +38,7 @@ function standing(r: ClassRow): string {
 }
 
 function slotLine(name: string, s: Slot): string {
-  const keys = s.keys === undefined ? "" : typeof s.keys === "string" ? `/<${s.keys}>` : `/{${s.keys.join(", ")}}`;
+  const keys = s.keys === "creatureActions" ? "/{idle, walk or swim, run or swim_sprint, attack, death}" : s.keys === undefined ? "" : typeof s.keys === "string" ? `/<${s.keys}>` : `/{${s.keys.join(", ")}}`;
   return `\`#${name}${keys}\` ${s.asset}, ${s.need}${s.when ? ` with \`${s.when}\`` : ""}, from \`${s.from}\`, else ${s.fallback.map((f) => `\`${f}\``).join(" then ")}`;
 }
 

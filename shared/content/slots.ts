@@ -41,6 +41,9 @@ function fill(template: string, d: Def, vars: Vars): string {
   return whole ? out : "";
 }
 
+const landActions = ["idle", "walk", "run", "attack", "death"];
+const waterActions = ["idle", "swim", "swim_sprint", "attack", "death"];
+
 const styles = (list: readonly { id: string; drawn: boolean }[]): string[] => list.filter((s) => s.drawn).map((s) => s.id);
 
 /** Every slot of every definition, in the order of the definitions. */
@@ -56,7 +59,8 @@ export function slotsOf(defs: readonly Def[]): SlotUse[] {
       // One drawn as nothing has no mesh to be found, its own or a stand-in.
       if (s.asset === "mesh" && "mesh" in d && d.mesh === "none") continue;
       if (s.when !== undefined && (d as unknown as Record<string, unknown>)[s.when] === undefined) continue;
-      const keys = s.keys === undefined ? [""] : s.keys === "hair" ? styles(HAIR_STYLES) : s.keys === "beard" ? styles(BEARD_STYLES) : s.keys === "any" ? [] : s.keys;
+      const actions = s.keys === "creatureActions";
+      const keys = actions ? (d.type === "species" && d.aquatic ? waterActions : landActions) : s.keys === undefined ? [""] : s.keys === "hair" ? styles(HAIR_STYLES) : s.keys === "beard" ? styles(BEARD_STYLES) : s.keys === "any" ? [] : s.keys;
       const sexes = s.from.includes("{sex}") ? SEX_IDS : [""];
       const cut = s.from.includes("{body}") ? bodies : [""];
       const family = d.type === "species" && d.family && (s.asset === "rig" || s.asset === "clip") ? meshes.get(d.family.base) ?? d.family.base : undefined;
