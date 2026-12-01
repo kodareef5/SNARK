@@ -9,7 +9,7 @@ import { SESSION_ALIVE } from "../../shared/net/protocol.ts";
 import { SURFACE_GROUND } from "../../shared/net/rockets.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import { PROVING_SPAWN } from "../../shared/world/proving.ts";
-import { tierOf, type Tier } from "./assets/tiers.ts";
+import { nearer, tierOf, type Tier } from "./assets/tiers.ts";
 import type { Controls } from "./controls.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
 import type { Governor } from "./governor.ts";
@@ -79,6 +79,10 @@ export class ToolHooks {
   private releaseLook = false;
   /** The scene's share a page that measures asks (`?scale=`, render/post.ts sceneShare), in place of the setting's; 0 for none. */
   shareAsked = 0;
+  /** The share of its distances the far city's levels end at that such a page asks (`?city=`, assets/tiers.ts nearer), and its first level alone (`?boxes=`); 1 for the tier's. */
+  private cityAsked = 1;
+  private boxesAsked = 1;
+  private readonly cityTiers = new Map<Tier, Tier>();
   /** The obelisks' clock a picture tool holds, in seconds, or null; whether it runs once the lines are sent, and from when. */
   private artEyeTime: number | null = null;
   private playEye = false;
@@ -105,8 +109,9 @@ export class ToolHooks {
 
   /**
    * What the page's address asks: `off`, effects turned off for a before and after (passes.ts). A page that pins pictures
-   * or hashes, or measures, holds the governor at the tier, or at `level`, and may name the `tier` and the scene's
-   * share of the canvas a side, `scale` (1 for the canvas's own). It plays at
+   * or hashes, or measures, holds the governor at the tier, or at `level`, and may name the `tier`, the scene's
+   * share of the canvas a side, `scale` (1 for the canvas's own), and the share of their distances the far city's
+   * levels end at, `city`, or its first alone, `boxes`. It plays at
    * MEASURED_VOLUME, or at `volume`. A tool's look at a place is such a page, and its `orders` are what the server the
    * tool started for it gave it, never the address's: `run`, lines sent as typed once the body is in the world, and
    * `look`, the way it faces held, yaw and pitch in radians. Any other page sends no line it was not typed and holds no view.
@@ -131,6 +136,9 @@ export class ToolHooks {
     settings.tier = tierOf(get("tier") ?? settings.tier).name;
     const share = Number(get("scale"));
     this.shareAsked = share > 0 && share <= 1 ? share : 0;
+    const city = Number(get("city")), boxes = Number(get("boxes"));
+    this.cityAsked = city > 0 && city < 1 ? city : 1;
+    this.boxesAsked = boxes > 0 && boxes < 1 ? boxes : 1;
     // Such a page runs unattended, often behind someone's other work, and its music would start at full volume. It is
     // not muted, since nobody is there to unmute it and the self-check listens for a sound.
     settings.muted = false;
@@ -176,9 +184,16 @@ export class ToolHooks {
     return this.runMs >= 0 ? this.runFrom + this.runMs : nowMs;
   }
 
-  /** `tier` with this frame's effects off. */
+  /** `tier` with this frame's effects off, and its city's levels as near as the page asks. */
   tier(tier: Tier): Tier {
-    return tierWithout(tier, this.offNow);
+    const off = tierWithout(tier, this.offNow);
+    if (this.cityAsked === 1 && this.boxesAsked === 1) return off;
+    let near = this.cityTiers.get(off);
+    if (!near) {
+      const levels = nearer(off.city.levels, this.cityAsked).map((l, k) => (k === 0 ? { ...l, to: l.to * this.boxesAsked } : l));
+      this.cityTiers.set(off, (near = { ...off, city: { ...off.city, levels } }));
+    }
+    return near;
   }
 
   /** Once the others are sampled: the tool's next line is typed, and its look held. */

@@ -209,7 +209,9 @@ const MB = 1024 * 1024;
 // pixels or less; on high and ultra the lattice bare of what is under 1.3 m across (beams, fins, sills, piers, half the
 // lattice's faces), which from 800 m at 1080p and 900 m at 1440p is a pixel across or less and crawls, and changes 0.1 to
 // 1.1% of the pixels of the views from the air, but for the posts, piers and fins that hold up what it draws, so that no
-// slab stands on air (shared/world/city.ts bareOut); a building's mass in cells `size` metres wide and 4 m tall.
+// slab stands on air (shared/world/city.ts bareOut); a building's mass in cells `size` metres wide and 4 m tall. On
+// high and ultra every box ends at 0.6 of where it once did, which the near store's hand-over still falls within: its
+// triangles were most of the far city's, and past there the lattice is the same picture to the eye.
 const boxes = (to: number): CityLevel => ({ to, gap: 0.01, least: 0, cell: 0, tall: 0 });
 const lattice = (to: number): CityLevel => ({ to, gap: 0.5, least: 2.1, cell: 0, tall: 0 });
 const bare = (to: number): CityLevel => ({ to, gap: 0.5, least: 2.1, cell: 0, tall: 0, thin: 1.3 });
@@ -217,7 +219,7 @@ const mass = (to: number, size: number): CityLevel => ({ to, gap: -1, least: 0, 
 /** `levels` each drawn `share` as far: the same forms, so nothing made of them is made again (render/farcity.ts). */
 export const nearer = (levels: readonly CityLevel[], share: number): CityLevel[] => levels.map((l) => ({ ...l, to: l.to * share }));
 const MEDIUM_CITY = [boxes(700), lattice(1100), bare(1500), mass(2000, 4), mass(Infinity, 8)];
-const HIGH_CITY = [boxes(900), lattice(1300), bare(1700), mass(2300, 4), mass(Infinity, 8)];
+const HIGH_CITY = [boxes(540), lattice(1300), bare(1700), mass(2300, 4), mass(Infinity, 8)];
 
 // The touch rule, from the iPhone's kept reports (planning/reference/device-reports, D349): a depth pass into a 1,024
 // map costs 0.18 ms per 100,000 triangles against 0.38 into a 2,048 one, and a lookup of 1 compared tap 0.06 ms a
@@ -282,7 +284,7 @@ export const TIERS: readonly Tier[] = [
   },
   {
     name: "ultra", roadLightCars: 3, reflectionHz: 4, texture: 4096, textureShare: 0.6, view: 2048, bones: 65536, threshold: 0.08, finest: 0, instanced: 512, pixelRatio: 0, fewest: 0, canvas: 0, anisotropy: 16, gpuBytes: 4096 * MB, uploadBytes: 4 * MB, diskBytes: 24576 * MB,
-    lit: true, split: 384, viewDistance: 8000, reach: { bases: 2048, city: 3000, trees: 2000, rocks: 1200, bushes: 600, parts: 3000 }, fade: 0.25, city: { levels: [boxes(1100), lattice(1500), bare(2000), mass(2500, 4), mass(Infinity, 8)] }, nodes: { chunks: 5, band: [280, 312], levels: 400, cover: { from: 8, per: 3, most: 8 } }, shadows: { cascades: 4, size: 2048, distance: 192, taps: 9, blend: 0.9, everyOther: false, moon: true, lamp: true, pools: true }, touch: { offered: false, fewest: 0, anisotropy: 1 }, finish: "full", finishes: 2048, relief: false, clouds: 2, water: "simple", waterMarks: 12, waterHits: 8, splashMeshes: 12,
+    lit: true, split: 384, viewDistance: 8000, reach: { bases: 2048, city: 3000, trees: 2000, rocks: 1200, bushes: 600, parts: 3000 }, fade: 0.25, city: { levels: [boxes(660), lattice(1500), bare(2000), mass(2500, 4), mass(Infinity, 8)] }, nodes: { chunks: 5, band: [280, 312], levels: 400, cover: { from: 8, per: 3, most: 8 } }, shadows: { cascades: 4, size: 2048, distance: 192, taps: 9, blend: 0.9, everyOther: false, moon: true, lamp: true, pools: true }, touch: { offered: false, fewest: 0, anisotropy: 1 }, finish: "full", finishes: 2048, relief: false, clouds: 2, water: "simple", waterMarks: 12, waterHits: 8, splashMeshes: 12,
     details: { pool: 6144, share: 1, reach: 1.25, fill: 2 }, bursts: { particles: 160, lobes: 3, noise: 2 }, fires: { most: 16, tongues: 4, lights: 4, plume: 600 }, breaks: { pieces: 1024, bones: 4096, draws: 64, rest: 12 }, budget: { triangles: 8e6, draws: 4096, spend: 2, spendTo: 5e6 }, bodyError: 1, finestBodies: [16, 16, 16, 16, 16],
     post: { bloom: 1, pixels: 0, mirage: true },
     orb: { octaves: 4, pucks: true, light: true, ground: true, video: true },
