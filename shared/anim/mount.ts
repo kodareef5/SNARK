@@ -14,7 +14,7 @@ import {
 import type { Solved } from "./skeleton.ts";
 
 /** `ride` sits astride a saddle (shared/anim/seat.ts): its rider's hands on the grips, a passenger's upper body its own. */
-export const MOUNT_MOTION_ROLES = ["drive", "passenger", "enter", "exit", "carjack", "displaced", "ride", "pilot", "cabin", "pwc", "impaled", "skate"] as const;
+export const MOUNT_MOTION_ROLES = ["drive", "passenger", "enter", "exit", "carjack", "displaced", "ride", "pilot", "cabin", "pwc", "impaled", "skate", "tuck"] as const;
 export type MountMotionRole = typeof MOUNT_MOTION_ROLES[number];
 
 export interface MountMotionProfile {
@@ -216,6 +216,22 @@ function astride(watercraft = false): Pose {
   return b.pose;
 }
 
+/** The pelvis pitches with the long pad while the shoulders reach over the bars and the chin lifts. */
+function tucked(): Pose {
+  const b = new PoseBuilder().hips(0, .630, 0)
+    .turn(B_HIPS, 47).turn(B_SPINE, 15).turn(B_CHEST, 8).turn(B_NECK, -40).turn(B_HEAD, -28);
+  for (const side of [1, -1] as const) {
+    const left = side === 1;
+    b.aim(left ? B_UPPER_LEG_L : B_UPPER_LEG_R, side * .28, -.22, .09);
+    b.aim(left ? B_LOWER_LEG_L : B_LOWER_LEG_R, side * .08, -.13, -.40);
+    b.level(left ? B_FOOT_L : B_FOOT_R);
+    b.aim(left ? B_UPPER_ARM_L : B_UPPER_ARM_R, side * .12, -.16, .11);
+    b.aim(left ? B_LOWER_ARM_L : B_LOWER_ARM_R, -side * .08, -.08, .27);
+    b.level(left ? B_HAND_L : B_HAND_R);
+  }
+  return b.pose;
+}
+
 function standing(): PoseBuilder {
   return new PoseBuilder()
     .aim(B_UPPER_ARM_L, 0.1, -1, 0.06).aim(B_LOWER_ARM_L, 0, -1, 0.12)
@@ -255,7 +271,7 @@ function fallbacks(): Fallbacks {
       carjack: keyframes("carjack", [stand, touch, grab, grab]),
       displaced: keyframes("displaced", [sit, recoil, duck, stand]),
       skate: skateClips().ride,
-      ride: keyframes("ride", [astride()]), pwc: keyframes("pwc", [astride(true)]),
+      ride: keyframes("ride", [astride()]), tuck: keyframes("tuck", [tucked()]), pwc: keyframes("pwc", [astride(true)]),
       impaled: keyframes("impaled", [impaled()]),
       pilot: keyframes("pilot", [cabinSeat(true)]), cabin: keyframes("cabin", [cabinSeat(false)]),
     },

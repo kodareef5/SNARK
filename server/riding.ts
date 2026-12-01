@@ -365,7 +365,7 @@ export class Riding {
     this.st.seed = bodySeed(e);
     const definition = world.reg.defs[ents.kind[e]!];
     const rest = this.occupant.rest(definition?.type === "species" ? definition.mesh : "human");
-    this.occupant.saddle(world.anim, this.st, world.tick, this.frame, seat.driver === true, ents.yaw[e]! * TAU / 65536, rest);
+    this.occupant.saddle(world.anim, this.st, world.tick, this.frame, seat, ents.yaw[e]! * TAU / 65536, rest);
     this.occupant.eye(out);
     return true;
   }

@@ -9,6 +9,12 @@ export const GREAT_WHITE_REGIONS = [
   region("Fin tips", 0x495d5d, 0x4e5558, 0x555e62),
 ].map(r => ({ ...r, colors: [[r.colors[0][0], 1], [0, 12], r.colors[1], r.colors[2]] as const }));
 
+export const GREAT_WHITE_RIDER_SEATS = [{
+  id: "rider", driver: true, socket: "seat", anchor: [0, 1.745, .995], entry: [1.23, 1.16, .995],
+  rider: { posture: "tuck", hands: ["grip_l", "grip_r"], knees: ["knee_l", "knee_r"], feet: ["rest_l", "rest_r"],
+    soles: { sockets: ["sole_l", "sole_r"], half: [.08, .12] }, grips: { radius: .019, span: [-.089, .085], forearmAlignment: 75 } },
+}] as const;
+
 export const GREAT_WHITE_SHARK: readonly Def[] = [
   {
     type: "species", class: "creature", id: "core:great_white_shark", tag: "great_white_shark",
@@ -30,9 +36,7 @@ export const GREAT_WHITE_SHARK: readonly Def[] = [
       weight: [300, .02, .04], melee: [1, .05, .017], speed: [1, 0, .01], torpidity: [650, .06, 0] },
   },
   { type: "item", class: "saddle", id: "core:saddle_great_white_shark", label: "Great white shark saddle", stack: 1, weight: 15, color: 3,
-    saddle: { fits: "core:great_white_shark", armor: 25, seats: [{ id: "rider", driver: true, socket: "seat", anchor: [0, 1.765, 1.11], entry: [1.23, 1.16, 1.11],
-      rider: { hands: ["grip_l", "grip_r"], knees: ["knee_l", "knee_r"], feet: ["rest_l", "rest_r"],
-        soles: { sockets: ["sole_l", "sole_r"], half: [.08, .12] }, grips: { radius: .019, span: [-.089, .085], forearmAlignment: 75 } } }] } },
+    saddle: { fits: "core:great_white_shark", armor: 25, seats: GREAT_WHITE_RIDER_SEATS } },
   ...crafting("core:saddle_great_white_shark", { needs: [{ item: "core:hide", count: 180 }, { item: "core:fiber", count: 95 }, { item: "core:ingot", count: 12 }], seconds: 10, xp: 50, at: "core:smithy" }),
   { type: "engram", id: "core:engram-saddle_great_white_shark", label: "Great white shark saddle", item: "core:saddle_great_white_shark", level: 40, cost: 18 },
 ];

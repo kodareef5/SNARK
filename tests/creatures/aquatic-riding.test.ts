@@ -1,21 +1,21 @@
 import { expect, test } from "bun:test";
 import { RemoteSample } from "../../client/core/session.ts";
 import { readFileSync } from "node:fs";
-import { joinClips, Pose, sampleClip } from "../../shared/anim/clip.ts";
+import { joinClips, NO_CLIPS, Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { artTest } from "../fixtures/needs-art.ts";
-import { HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { B_FOOT_L, B_HAND_L, B_HEAD, B_HIPS, B_NECK, HUMAN, HUMAN_BONES, SOCKET_EYE } from "../../shared/anim/human.ts";
 import { defaultLook, LOOK_SEX, lookScales } from "../../shared/anim/look.ts";
-import { createMountMotion, mountPose } from "../../shared/anim/mount.ts";
+import { OccupantBody, occupantPose } from "../../shared/anim/occupant.ts";
 import { fitRiderControls, RIDER_FEET, RIDER_GRIPS, RIDER_HANDS, RIDER_KNEES, RIDER_SOLES, RIDER_TARGET_FLOATS } from "../../shared/anim/rider-controls.ts";
 import { RiderGrips } from "../../shared/anim/rider-grips.ts";
 import { RiderSoles } from "../../shared/anim/rider-soles.ts";
 import { buildRig } from "../../shared/anim/rigs.ts";
-import { SEAT_DROP, riderTargets } from "../../shared/anim/seat.ts";
+import { SEAT_DROP, riderTargets, seatFrame } from "../../shared/anim/seat.ts";
 import { writeBones } from "../../client/core/render/characters.ts";
 import { unpackMeshes } from "../../tools/pack/write.ts";
-import { Solved, solve } from "../../shared/anim/skeleton.ts";
-import { AnimState } from "../../shared/anim/pose.ts";
+import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
+import { AnimState, HumanAnim } from "../../shared/anim/pose.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import { BOX_OPEN, BOX_SELF, CMD_CLOSE, CMD_FEED, CMD_MOVE, CMD_OPEN } from "../../shared/net/protocol.ts";
 import { BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, BTN_USE, Body, MODE_SWIM, aquaticFloor, stepBody } from "../../shared/sim/character.ts";
@@ -127,9 +127,9 @@ function skinned(lod: Lod, rows: Float32Array): number[][] {
   });
 }
 
-function treadBelow(lod: Lod, x: number, y: number, z: number): number {
-  let tread = -Infinity;
-  const v = lod.positions;
+function surfaceHeight(lod: Lod, x: number, z: number, ceiling = Infinity, underside?: Float32Array): number {
+  let surface = underside ? Infinity : -Infinity;
+  const v = underside ?? lod.positions;
   for (let t = 0; t < lod.indices.length; t += 3) {
     const a = lod.indices[t]! * 3, b = lod.indices[t + 1]! * 3, c = lod.indices[t + 2]! * 3;
     const bx = v[b]! - v[a]!, bz = v[b + 2]! - v[a + 2]!, cx = v[c]! - v[a]!, cz = v[c + 2]! - v[a + 2]!;
@@ -139,22 +139,22 @@ function treadBelow(lod: Lod, x: number, y: number, z: number): number {
     const w = (bx * (z - v[a + 2]!) - bz * (x - v[a]!)) / determinant;
     if (u < 0 || w < 0 || u + w > 1) continue;
     const height = v[a + 1]! + u * (v[b + 1]! - v[a + 1]!) + w * (v[c + 1]! - v[a + 1]!);
-    if (height < y + .015) tread = Math.max(tread, height);
+    if (height < ceiling) surface = underside ? Math.min(surface, height) : Math.max(surface, height);
   }
-  return tread;
+  return surface;
 }
 
-artTest("native hands grasp the shark bars and bare feet and boots touch the footboards", () => {
+function checkSharkFit(item: string, clip: string) {
   const pack = native("creatures/great_white_shark/great_white_shark.snpk"), rig = buildRig(pack.header.rigs[0]!, pack.clips)!;
-  const reg = coreRegistry(), seat = reg.saddleSeats[reg.index.get("core:saddle_great_white_shark")!]![0]!;
-  expect(pack.meshIndex.has("core:saddle_great_white_shark/worn")).toBe(true);
-  sampleClip(rig.clips.get("swim")!, 10, rig.a); solve(rig, rig.a, rig.solved);
+  const reg = coreRegistry(), seat = reg.saddleSeats[reg.index.get(item)!]![0]!;
+  expect(seat.rider?.posture).toBe("tuck");
+  sampleClip(rig.clips.get(clip)!, 10, rig.a); solve(rig, rig.a, rig.solved);
   const targets = new Float64Array(RIDER_TARGET_FLOATS);
   expect(riderTargets(rig, rig.solved, seat, targets)).toBe(true);
   expect(targets[0]).toBe(RIDER_HANDS | RIDER_KNEES | RIDER_FEET | RIDER_SOLES | RIDER_GRIPS);
-  const motion = createMountMotion(), look = defaultLook();
+  const anim = new HumanAnim(NO_CLIPS), state = new AnimState(), look = defaultLook();
   const humans = native("humans/human-bodies/human-bodies.snpk"), meshes = unpackMeshes(humans);
-  const gear = unpackMeshes(pack).find(m => m.id === "core:saddle_great_white_shark/worn")!.lods[0]!;
+  const gear = unpackMeshes(pack).find(m => m.id === item + "/worn")!.lods[0]!;
   const seatSocket = rig.sockets.get("seat")!, s = seatSocket.bone * 3;
   const origin = [rig.rest[s]! + seatSocket.x, rig.rest[s + 1]! + seatSocket.y - SEAT_DROP, rig.rest[s + 2]! + seatSocket.z];
   for (const side of [0, 1]) {
@@ -182,17 +182,29 @@ artTest("native hands grasp the shark bars and bare feet and boots touch the foo
       const soles = new RiderSoles().update(feet.points, rest, look);
       expect(grips).not.toBeNull(); expect(soles).not.toBeNull();
       const pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
-      mountPose(motion, { role: "ride", tick: 0, startTick: 0, durationTicks: 1 }, pose);
+      occupantPose(anim, state, 0, pose, undefined, null, 0, 0, true, seat.rider?.posture);
       solve(HUMAN, pose, solved, rest, scales);
       expect(fitRiderControls(pose, solved, rest, scales, targets, true, undefined, soles, grips)).toBeLessThan(.001);
+      const p = solved.pos, dy = p[B_NECK*3+1]! - p[B_HIPS*3+1]!, dz = p[B_NECK*3+2]! - p[B_HIPS*3+2]!;
+      const lean = Math.atan2(dz, dy) * 180 / Math.PI;
+      expect(lean).toBeGreaterThan(55);
+      expect(lean).toBeLessThan(70);
+      expect(p[B_HAND_L*3+2]! - p[B_HIPS*3+2]!).toBeGreaterThan(.65);
+      expect(p[B_FOOT_L*3+2]! - p[B_HIPS*3+2]!).toBeLessThan(-.40);
+      expect(Math.abs(solved.rot[B_HEAD*4]!)).toBeLessThan(.08);
       const rows = new Float32Array(HUMAN_BONES * 12); writeBones(rows, 0, solved, rest, scales, 0, 0, 0, 0);
+      const torso = meshes.find(m => m.id === `core:${body.id}/torso`)!.lods[0]!;
+      const skin = Float32Array.from(skinned(torso, rows).flatMap(p => p.map((v, axis) => v + origin[axis]!)));
+      const sternum = surfaceHeight(torso, 0, 1.30, Infinity, skin);
+      const cushion = surfaceHeight(gear, 0, 1.30);
+      expect(Math.abs(sternum - cushion)).toBeLessThan(.018);
       const shoes = skinned(meshes.find(m => m.id === feet.mesh)!.lods[0]!, rows);
       const hands = skinned(meshes.find(m => m.id === glove.mesh)!.lods[0]!, rows);
       for (const side of [0, 1]) {
         const i = side * 3;
         const sole = shoes.filter(p => side ? p[0]! < 0 : p[0]! > 0).reduce((a, b) => a[1]! < b[1]! ? a : b);
         const x = sole[0]! + origin[0]!, y = sole[1]! + origin[1]!, z = sole[2]! + origin[2]!;
-        const verticalGap = y - treadBelow(gear, x, y, z);
+        const verticalGap = y - surfaceHeight(gear, x, z, y + .015);
         expect(Math.abs(verticalGap)).toBeLessThan(.001);
         const palm = hands.filter(p => p[1]! >= targets[i + 2]! + bars.span[0] && p[1]! <= targets[i + 2]! + bars.span[1]);
         const clearance = Math.min(...palm.map(p => Math.hypot(p[0]! - targets[i + 1]!, p[2]! - targets[i + 3]!) - bars.radius));
@@ -200,4 +212,33 @@ artTest("native hands grasp the shark bars and bare feet and boots touch the foo
       }
     }
   }
+}
+
+artTest("bare and booted riders grasp the marine saddle and plant both feet aft", () => {
+  checkSharkFit("core:saddle_great_white_shark", "swim");
+});
+
+artTest("bare and booted riders stay folded against the Tek saddle through a turn", () => {
+  checkSharkFit("core:saddle_great_white_shark_tek", "swim_turn");
+});
+
+artTest("the camera and hit pose keep the tucked head above the bars in a bank", () => {
+  const pack = native("creatures/great_white_shark/great_white_shark.snpk"), rig = buildRig(pack.header.rigs[0]!, pack.clips)!;
+  const reg = coreRegistry(), seat = reg.saddleSeats[reg.index.get("core:saddle_great_white_shark")!]![0]!;
+  sampleClip(rig.clips.get("swim_turn")!, 19, rig.a); solve(rig, rig.a, rig.solved);
+  const targets = new Float64Array(RIDER_TARGET_FLOATS);
+  expect(riderTargets(rig, rig.solved, seat, targets)).toBe(true);
+  const frame = new Float64Array(12), state = new AnimState(), anim = new HumanAnim(NO_CLIPS);
+  seatFrame(rig.solved, rig.sockets.get("seat")!, 0, -3, 0, .7, frame);
+  const survivor = new OccupantBody(), eye = new Float64Array(3), hitEye = new Float64Array(3);
+  survivor.saddle(anim, state, 19, frame, seat, .7, HUMAN.rest);
+  survivor.eye(eye);
+  survivor.saddle(anim, state, 19, frame, seat, .7, HUMAN.rest, targets);
+  survivor.eye(hitEye);
+  for (let axis = 0; axis < 3; axis++) expect(hitEye[axis]).toBeCloseTo(eye[axis]!, 6);
+  const local = new Float64Array(3);
+  boneToModel(survivor.solved, SOCKET_EYE.bone, SOCKET_EYE.x, SOCKET_EYE.y, SOCKET_EYE.z, local);
+  expect(local[1]! - targets[2]!).toBeGreaterThan(.27);
+  expect(local[2]! - targets[3]!).toBeGreaterThan(-.17);
+  expect(local[2]! - targets[3]!).toBeLessThan(.05);
 });

@@ -6,8 +6,8 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from plan import blender
 
-SEAT_Z, SEAT_Y = 1.110, 1.765
-SOLE_X, SOLE_Y, SOLE_Z = .525, 1.095, 1.249
+SEAT_Z, SEAT_Y = .995, 1.745
+SOLE_X, SOLE_Y, SOLE_Z = .525, 1.325, .638
 PAD, SEAT, WEB, METAL, GRIP = range(5)
 
 
@@ -56,13 +56,14 @@ def build():
     for is_seat in [False,True]:
         rows=[]
         for u in np.linspace(0,1,23):
-            z=(.759+.715*u) if is_seat else (.675+.894*u)
+            z=(.693+.915*u) if is_seat else (.660+.991*u)
             w=(.282 if is_seat else .371)*(.88+.12*math.sin(math.pi*u))*(1-.17*math.exp(-((u-.72)/.2)**2))
             ring=[]
             for t in np.arange(40)*math.tau/40:
                 x=w*math.cos(t); bed=back(x,z)
                 if is_seat:
-                    top=SEAT_Y+.091*(abs(u-.49)*2)**2-.072*(x/w)**2
+                    sternum=.073*math.exp(-((z-1.407)/.142)**2)+.070*math.exp(-((z-1.345)/.186)**2)
+                    top=SEAT_Y+.095*max(0,(SEAT_Z-z)/.302)**2+sternum-.072*(x/w)**2
                     low=min(top-.016,bed+.041)
                 else:
                     low,top=bed+.006,bed+.049
@@ -79,12 +80,12 @@ def build():
             rows.append([hit+outward*(.015+.010*math.cos(a))+[0,0,.035*math.sin(a)] for a in np.arange(10)*math.tau/10])
         m.loft(rows,WEB,True)
     for side in [-1,1]:
-        for z,raise_by in [(.789,.076),(1.449,.051)]:
+        for z,raise_by in [(.735,.030),(1.589,.032)]:
             pts=[(x,back(x,z)+.089+raise_by*(1-(x/.263)**2),z) for x in np.linspace(-.263,.263,19)]
             if side==1: m.tube(pts,[.032]*len(pts),GRIP)
-        for z in [.89,1.447]:
+        for z in [.750,1.081]:
             h=back(side*.242,z)+.065
-            start=np.array([side*.235,h,z]);end=np.array([side*(SOLE_X+.023),SOLE_Y+.059,SOLE_Z+(-.075 if z<1.0 else .073)])
+            start=np.array([side*.235,h,z]);end=np.array([side*(SOLE_X+.023),SOLE_Y+.059,SOLE_Z+(-.075 if z<.90 else .073)])
             rows=[]
             for t in np.linspace(0,1,15):
                 center=start*(1-t)+end*t
@@ -105,8 +106,8 @@ def build():
             m.tube([(x-side*.047,SOLE_Y,SOLE_Z+dz),(x+side*.047,SOLE_Y,SOLE_Z+dz)],[.005,.005],GRIP,8)
         pts=[(side*(SOLE_X+dx),SOLE_Y+dy,SOLE_Z+dz) for dx,dy,dz in [(.062,-.004,-.111),(.085,.025,-.111),(.092,.093,-.084),(.092,.093,.077),(.085,.025,.112),(.062,-.004,.112)]]
         m.tube(pts,[.011]*len(pts),METAL)
-        gx=side*.185; gz=SEAT_Z+.270; gy=SEAT_Y+.300
-        m.tube([(side*.224,back(side*.224,1.445)+.109,1.445),(side*.222,gy-.146,1.442),(gx,gy-.100,gz),(gx,gy+.094,gz)],[.032,.028,.019,.019],METAL)
+        gx=side*.265; gz=1.795; gy=1.825
+        m.tube([(side*.224,back(side*.224,1.555)+.093,1.555),(side*.248,gy-.142,1.65),(gx,gy-.100,gz),(gx,gy+.094,gz)],[.032,.028,.019,.019],METAL)
         m.tube([(gx,gy-.095,gz),(gx,gy-.085,gz),(gx,gy+.082,gz),(gx,gy+.091,gz)],[.018,.019,.019,.018],GRIP,12)
     mesh=bpy.data.meshes.new('Great white marine saddle')
     mesh.from_pydata([blender(p) for p in m.points],[],m.faces)
