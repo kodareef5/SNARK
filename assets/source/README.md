@@ -182,7 +182,7 @@ own. Each clip named
 `idle_` and a word (`idle_look`) plays now and then in place of a whole turn
 of the idle, as `call` does. Without a clip, what the creature does besides
 goes on, except that knocked out it falls as its death does and lies as
-that ends. `held`, `carried` and `jump` wait for a game that does them.
+that ends. A ground launch plays `jump`, a ledge drop plays `fall`, and a hard water entry plays `land_swim` when present.
 
 - A one-shot is faded in over 6 ticks from what played before it and out
   into what plays after, so frames that meet as the animators built them

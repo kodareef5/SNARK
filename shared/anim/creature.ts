@@ -94,6 +94,7 @@ export class CreatureAnim {
   readonly startledSwim: Clip | null;
   readonly landSwim: Clip | null;
   readonly torporOutSwim: Clip | null;
+  readonly jump: Clip | null;
   readonly fall: Clip | null;
   readonly land: Clip | null;
   readonly turn: Clip | null;
@@ -199,6 +200,7 @@ export class CreatureAnim {
     this.startledSwim = named("startled_swim");
     this.landSwim = named("land_swim");
     this.torporOutSwim = named("torpor_out_swim");
+    this.jump = named("jump");
     this.fall = named("fall");
     this.land = named("land");
     this.turn = named("turn");
@@ -795,6 +797,9 @@ function steady(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: G
   } else if (!st.grounded && a.fall) sampleClip(a.fall, t, out);
   else if (a.sit && st.rivalry && !lying && st.grounded && st.speed === 0) sampleClip(a.sit, t, out);
   else onFoot(a, st, t, out, gait, distanceScale);
+  if (!lying && !st.grounded && st.mode === MODE_WALK && st.cue === CUE_TAKEOFF && a.jump) {
+    oneShot(a.rig, a.jump, since(tick, st.cueStart), out, null, 0);
+  }
 }
 
 /** Its bite, from the tick it began, for the length of its clip. False when none is under way. */

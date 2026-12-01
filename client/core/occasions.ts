@@ -11,7 +11,7 @@ import { socketDips } from "../../shared/anim/moments.ts";
 import { AnimState, CUE_DEAD, CUE_LAND, CUE_NONE, CUE_TAKEOFF, CUE_TORPOR, LAYER_FLINCH, SPEED_STEP, bodySeed } from "../../shared/anim/pose.ts";
 import type { Occasion } from "../../shared/pack/details.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { MODE_SWIM } from "../../shared/sim/character.ts";
+import { MODE_FLYER, MODE_SWIM } from "../../shared/sim/character.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
 import { ACT_NONE } from "../../shared/sim/weapon.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
@@ -163,7 +163,7 @@ export class Occasions {
         const cueChanged = (remote.cue[i]! & 0xffe) !== (b.cue & 0xffe);
         const landed = cueChanged && st.cue === CUE_LAND;
         if (landed) this.happen("land", started(tick, st.cueStart), remote, i);
-        else if (cueChanged && st.cue === CUE_TAKEOFF) this.happen("take_off", started(tick, st.cueStart), remote, i);
+        else if (cueChanged && st.cue === CUE_TAKEOFF && st.mode === MODE_FLYER) this.happen("take_off", started(tick, st.cueStart), remote, i);
         // Knocked out off the ground, it goes down where it lands.
         else if (cueChanged && st.cue === CUE_TORPOR && !(st.out && !st.grounded && st.mode !== MODE_SWIM)) this.happen(st.out ? "down" : "up", started(tick, st.cueStart), remote, i);
         // One knocked out has a landing cue only where its kind falls limp on a clip, so its landing is read from its state.

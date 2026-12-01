@@ -122,8 +122,8 @@ export class Players {
   readonly onMountLand = new Signal<[e: number, speed: number]>();
   /** A rising secondary input on the mounted body, after movement and its ordinary bite step. */
   readonly onMountSecondary = new Signal<[e: number]>();
-  /** A driven flyer `e` took off, set down from flight or began a barrel roll this tick, as stepOut still says. */
-  readonly onMountFlight = new Signal<[e: number]>();
+  /** A ridden creature launches, touches down or rolls in flight. Its step report still holds the contact. */
+  readonly onMountAirStep = new Signal<[e: number]>();
   /** Vehicle report is still current; authoritative damage consumes it immediately after the body is stored. */
   readonly onVehicleStep = new Signal<[e: number]>();
   /** The host adds resource contacts around this same shared vehicle step. */
@@ -329,7 +329,7 @@ export class Players {
         ents.pitch[e] = c.heldPitch;
         ents.coast[e] = !driving && !passenger && suitCoasting(b, world.reg.tamedMove[b.kind]!) ? 1 : 0;
         ents.pose(e, T);
-        if (driving && (stepOut.tookOff || stepOut.setDown || stepOut.rolled)) this.onMountFlight.emit(e);
+        if (driving && !vehicle && (stepOut.jumped || stepOut.landSpeed || stepOut.waterEntrySpeed || stepOut.tookOff || stepOut.setDown || stepOut.rolled)) this.onMountAirStep.emit(e);
         if (!driving && (stepOut.glideOpened || stepOut.glideFolded)) this.onGlide.emit(c, stepOut.glideOpened);
         if (stepOut.landSpeed > 0) {
           if (driving) this.onMountLand.emit(e, stepOut.landSpeed);

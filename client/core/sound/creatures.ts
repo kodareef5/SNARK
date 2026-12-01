@@ -278,7 +278,7 @@ export class CreatureSounds {
           if (st.cue === CUE_ROAR) play(O_ROAR);
           else if (st.cue === CUE_STARTLE) play(O_STARTLED);
           else if (st.cue === CUE_LAND) play(O_LAND);
-          else if (st.cue === CUE_TAKEOFF) play(O_FLAP);
+          else if (st.cue === CUE_TAKEOFF && st.mode === MODE_FLYER) play(O_FLAP);
           else if (st.cue === CUE_TORPOR && st.out) {
             play(O_TORPOR_IN);
             // Knocked out off the ground, its body is heard as it lands.

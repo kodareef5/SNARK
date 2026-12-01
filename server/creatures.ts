@@ -135,7 +135,7 @@ export class Creatures {
     // One that takes fright is startled before it runs.
     this.mind.onStartle = (e) => this.cue(e, CUE_STARTLE, false);
     game.players.onMountLand.on((e, speed) => this.landed(e, speed));
-    game.players.onMountFlight.on((e) => this.flew(e));
+    game.players.onMountAirStep.on((e) => this.airStep(e));
     this.still = Uint8Array.from(world.reg.defs, (d) => (d?.type === "species" && d.still ? 1 : 0));
     this.wildFlight = world.reg.move.map(unridden);
     this.tameFlight = world.reg.tamedMove.map(unridden);
@@ -166,11 +166,11 @@ export class Creatures {
     this.cue(e, CUE_TORPOR, false);
   }
 
-  /**
-   * Just after `e`'s step, ridden or not: the barrel roll, take-off or setting down from flight that stepOut says it began now
-   * (FL2, FL3). A flight set down has no landing speed, so the landing cue of a fall does not show it.
-   */
-  flew(e: number): void {
+  /** The pose cue follows the same movement contact for ridden and wild creatures. */
+  private airStep(e: number): void {
+    const ents = this.world.ents;
+    const anim = this.world.anims[ents.kind[e]!];
+    const out = (ents.mflags[e]! & MF_OUT) !== 0;
     if (stepOut.rolled) {
       this.rolled++;
       this.cue(e, CUE_ROLL, false);
@@ -180,6 +180,15 @@ export class Creatures {
     } else if (stepOut.setDown) {
       this.setDown++;
       this.cue(e, CUE_LAND, false);
+    } else if (!out && stepOut.jumped && anim?.jump) {
+      this.cue(e, CUE_TAKEOFF, false);
+    } else if (!out && stepOut.waterEntrySpeed >= LAND_SPEED && anim?.landSwim) {
+      this.cue(e, CUE_LAND, false);
+    } else if (stepOut.landSpeed > 0) {
+      this.cues.unpack(0, ents.cue[e]!);
+      const jumped = !!anim?.jump && this.cues.cue === CUE_TAKEOFF;
+      const lands = out ? anim?.torporFall : anim?.land && (jumped || stepOut.landSpeed >= LAND_SPEED);
+      if (lands) this.cue(e, CUE_LAND, false);
     }
   }
 
@@ -445,10 +454,7 @@ export class Creatures {
       // The tactic chose a mirrored strike from the actual target bearing before the shared action began.
       if (previousAct === ACT_NONE && b.act === ACT_SWING && input.side >= 0) b.creatureSide = input.side;
       const landing = stepOut.landSpeed;
-      if (landing >= LAND_SPEED && (b.mflags & MF_OUT) === 0 && world.anims[kind]?.land) this.cue(e, CUE_LAND, false);
-      // Knocked out, it lies down from its limp fall as it comes to the ground.
-      else if (landing > 0 && (b.mflags & MF_OUT) !== 0 && world.anims[kind]?.torporFall) this.cue(e, CUE_LAND, false);
-      if (p.flies) this.flew(e);
+      if (p.flies || landing || stepOut.jumped || stepOut.waterEntrySpeed) this.airStep(e);
       // Tactical braking/turning is deliberate, not a failed path step. Keep Behavior's cached path input intact.
       if (!flown && (!combat?.ai || move !== 0)) mind.moved(e, b.x - x0, b.z - z0, p.walkSpeed * (b.speedQ / 1000) * TICK_DT, stepOut.wallInto, stepOut.wallNx, stepOut.wallNz);
       // A bite goes through the same action step as any blow.
