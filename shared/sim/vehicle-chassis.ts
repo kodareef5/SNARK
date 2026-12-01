@@ -8,6 +8,7 @@ import { vehicleRotation } from "./vehicle-frame.ts";
 import { vehicleWouldRun } from "./vehicle-presentation.ts";
 import { applyVehicleImpulse, integrateVehiclePose, vehicleMassProperties, vehiclePointInverseMass, vehiclePointVelocity } from "./vehicle-rigid.ts";
 import { cornerForce, pedalGrip, steerLock } from "./vehicle-tyre.ts";
+import { hullAtRest } from "./vehicle-hull-rest.ts";
 import { holdParkedTyres } from "./vehicle-tyre-static.ts";
 import { applyCarWater, dragCarInWater } from "./vehicle-water.ts";
 import { applyThrusters, beginThrusterTick, endThrusterTick, thrustActive } from "./vehicle-thrusters.ts";
@@ -48,20 +49,6 @@ function wheelSupports(s: VehicleState, p: VehicleSpec, w: VehicleWorld, mass: n
 }
 
 
-/** A near-vertical hull may be statically braced by a floor and a wall, even when neither face alone contains its COM. */
-function bracedAtRest(s: VehicleState, p: VehicleSpec, w: VehicleWorld): boolean {
-  vehicleRotation(s, q);
-  if (Math.abs(2 * (q[1]! * q[2]! - q[3]! * q[0]!)) < .65) return false;
-  const floor = w.contact(s, { ...s, y: s.y - .01 }, p);
-  if (!floor || floor.ny < .8) return false;
-  for (const [x, z] of [[.015, 0], [-.015, 0], [0, .015], [0, -.015]]) {
-    const wall = w.contact(s, { ...s, x: s.x + x!, z: s.z + z! }, p);
-    if (wall && Math.abs(wall.ny) < .4) return true;
-  }
-  return false;
-}
-
-
 type ChassisState = VehicleState & Partial<Pick<CarState, "engineCondition" | "engineOn" | "hullCondition" | "flooding">>;
 
 type TickState = VehicleState & Required<Pick<CarState, "engineCondition" | "engineOn" | "hullCondition" | "flooding">>;
@@ -70,7 +57,7 @@ type TickState = VehicleState & Required<Pick<CarState, "engineCondition" | "eng
 export interface VehicleTick {
   s: TickState; input: VehicleInput; p: VehicleSpec; w: VehicleWorld; result: VehicleStep; contacts: VehicleContactQueries<VehicleState>;
   throttle: number; steer: number; brake: number; gravity: number; mass: number; ix: number; iy: number; iz: number; massRatio: number;
-  drivetrain: NonNullable<VehicleSpec["drivetrain"]>; thrusters: VehicleSpec["thrusters"]; restingContact: boolean; beforeFuel: number;
+  drivetrain: NonNullable<VehicleSpec["drivetrain"]>; thrusters: VehicleSpec["thrusters"]; restingContact: boolean; parkedTyres: boolean; quietStart: boolean; beforeFuel: number;
   startX: number; startY: number; startZ: number; startQx: number; startQy: number; startQz: number; startQw: number;
   /** The tyres on the ground this substep: this tick's own, so a pair stepped together never reads the other's. */
   wheels: Wheel[];
@@ -80,6 +67,7 @@ export function beginVehicleTick(s: ChassisState, input: VehicleInput, p: Vehicl
   const result: VehicleStep = { blocked: null, impactSpeed: 0, landSpeed: 0, fuelUsed: 0, surface: "air", water: false, immersion: 0 };
   const contacts: VehicleContactQueries<VehicleState> = {
     contact: (from, to) => w.contact(from, to, p),
+    hullSlide: (from, to) => !w.contact(from, to, p, .025),
     penetration: at => w.penetration(at, p),
     breakContact: w.breakContact ? (state, hit) => w.breakContact!(state, p, hit) : undefined,
   };
@@ -93,7 +81,7 @@ export function beginVehicleTick(s: ChassisState, input: VehicleInput, p: Vehicl
   const thrusters = p.thrusters;
   if (thrusters) beginThrusterTick(s, input.pilot === false ? { throttle: 0, steer: 0 } : { boost: input.boost, burst: input.burst, throttle, steer }, thrusters);
   vehicleRotation(s, q);
-  return { s: s as TickState, input, p, w, result, contacts, throttle, steer, brake, gravity, mass, ix, iy, iz, massRatio, drivetrain, thrusters, restingContact: false, beforeFuel,
+  return { s: s as TickState, input, p, w, result, contacts, throttle, steer, brake, gravity, mass, ix, iy, iz, massRatio, drivetrain, thrusters, restingContact: false, parkedTyres: false, quietStart: s.grounded && !s.vx && !s.vy && !s.vz && !s.pitchRate && !s.yawRate && !s.rollRate, beforeFuel,
     startX: s.x, startY: s.y, startZ: s.z, startQx: q[0]!, startQy: q[1]!, startQz: q[2]!, startQw: q[3]!, wheels: [] };
 }
 
@@ -122,10 +110,10 @@ export function vehicleSubstep(t: VehicleTick, substep: number): void {
     disengaged: brake > 0 || input.handbrake || !s.grounded || water.immersion > .75, neutral: input.neutral === true }, drivetrain, dt);
   const spent = Math.min(s.fuel, s.engineOn ? Math.abs(throttle) * p.fuelPerSecond * dt : 0); s.fuel -= spent;
   if (!(thrusters && thrustActive(s.thrust ?? 0)) && wheels.length === 0 && prior.grounded && (water.immersion === 0 || s.flooding >= .999) && len3(s.vx, s.vy, s.vz) < .001 && len3(s.pitchRate, s.yawRate, s.rollRate) < .001) {
-    const support = t.restingContact ? null : w.contact(s, { ...s, y: s.y - .01 }, p);
-    if (t.restingContact || support?.balanced && len3(support.nx, 0, support.nz) < support.ny * .45 || bracedAtRest(s, p, w)) {
+    if (t.restingContact || hullAtRest(s, p, w, true, false)) {
       t.restingContact = true;
-      s.grounded = true; result.surface = "ground"; s.rideVelocity = 0; return;
+      s.grounded = true; result.surface = "ground";
+      s.vx = s.vy = s.vz = s.pitchRate = s.yawRate = s.rollRate = s.rideVelocity = 0; return;
     }
   }
   s.vy -= gravity * dt;
@@ -208,6 +196,7 @@ export function vehicleSubstep(t: VehicleTick, substep: number): void {
     applyVehicleImpulse(s, p, wheel.x, wheel.y, wheel.z, (fx * longitudinal + sx * sideForce) * dt, (fy * longitudinal + sy * sideForce) * dt, (fz * longitudinal + sz * sideForce) * dt);
   }
   const supportedRest = staticParking && holdParkedTyres(s, p, wheels, serviceBrake > 0, input.handbrake, dt);
+  t.parkedTyres = supportedRest || staticParking && input.handbrake && wheels.length === 2 * (p.axles?.length ?? 2) && wheels.every(wheel => wheel.load > mass * gravity * .01 && wheel.surface.grip > 0);
   // Body-axis angular momentum transport, plus finite damping; no target upright attitude or air control.
   const wx = -s.pitchRate, wy = s.yawRate, wz = s.rollRate;
   s.pitchRate += (iz - iy) * wy * wz / ix * dt;
@@ -222,7 +211,9 @@ export function vehicleSubstep(t: VehicleTick, substep: number): void {
   }
   s.vx = clamp(s.vx, -120, 120); s.vy = clamp(s.vy, -100, 100); s.vz = clamp(s.vz, -120, 120);
   s.pitchRate = clamp(s.pitchRate, -12, 12); s.yawRate = clamp(s.yawRate, -12, 12); s.rollRate = clamp(s.rollRate, -12, 12);
-  integrateVehiclePose(s, p, dt); resolveVehicleContacts(s, prior, p, contacts, dt, result); integrateVehiclePose(s, p, 0);
+  integrateVehiclePose(s, p, dt);
+  if (resolveVehicleContacts(s, prior, p, contacts, dt, result)) s.vx = s.vy = s.vz = 0;
+  integrateVehiclePose(s, p, 0);
   s.vx = clamp(s.vx, -120, 120); s.vy = clamp(s.vy, -100, 100); s.vz = clamp(s.vz, -120, 120);
   s.pitchRate = clamp(s.pitchRate, -12, 12); s.yawRate = clamp(s.yawRate, -12, 12); s.rollRate = clamp(s.rollRate, -12, 12);
   s.wheelAngle = wrapAngle(s.wheelAngle + forward * dt / p.wheelRadius);
@@ -231,15 +222,18 @@ export function vehicleSubstep(t: VehicleTick, substep: number): void {
 export function endVehicleTick(t: VehicleTick): VehicleStep {
   const { s, p, w, result, contacts, thrusters, beforeFuel, startX, startY, startZ, startQx, startQy, startQz, startQw, wheels } = t;
   if (thrusters) endThrusterTick(s, thrusters);
-  if (!t.restingContact && wheels.length === 0 && len3(s.vx, s.vy, s.vz) < .4 && len3(s.pitchRate, s.yawRate, s.rollRate) < .4) {
+  const speed = len3(s.vx, s.vy, s.vz), rate = len3(s.pitchRate, s.yawRate, s.rollRate);
+  vehicleRotation(s, q);
+  const turned = 1 - Math.abs(startQx * q[0]! + startQy * q[1]! + startQz * q[2]! + startQw * q[3]!);
+  const still = turned < 1e-6 && len3(s.x - startX, s.y - startY, s.z - startZ) < .005;
+  const onHull = !wheels.length || still && (!!result.blocked || t.parkedTyres && speed > .04);
+  if (!t.restingContact && onHull && (speed < .4 && rate < .4 || still && speed < 1 && rate < 1.5)) {
     separateVehicleOverlap(s, contacts);
-    const support = w.contact(s, { ...s, y: s.y - .01 }, p);
-    const balanced = support?.balanced && len3(support.nx, 0, support.nz) < support.ny * .45;
-    vehicleRotation(s, q);
-    const turned = 1 - Math.abs(startQx * q[0]! + startQy * q[1]! + startQz * q[2]! + startQw * q[3]!);
-    const braced = turned < 1e-6 && len3(s.x - startX, s.y - startY, s.z - startZ) < .002 && bracedAtRest(s, p, w);
-    if ((balanced || braced) && (!result.water || s.flooding >= .999)) {
-      // A quiet roof/side resting over its support patch may sleep. An unsupported overhang keeps gravity/torque.
+    if ((!result.water || s.flooding >= .999) && hullAtRest(s, p, w, still, t.parkedTyres)) {
+      if (still && t.quietStart) {
+        s.x = startX; s.y = startY; s.z = startZ;
+        s.qx = startQx; s.qy = startQy; s.qz = startQz; s.qw = startQw;
+      }
       s.grounded = true; s.vx = s.vy = s.vz = s.pitchRate = s.yawRate = s.rollRate = s.rideVelocity = 0;
     }
   }

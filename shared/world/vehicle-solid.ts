@@ -188,14 +188,16 @@ export class StaticVehicleSolids {
   private separating = false;
   private center: ArrayLike<number> | undefined;
   private manifold = false;
+  private overlap = 0;
+  structureFace?: (hit: SolidContact, obstacle: Solid) => void;
   private readonly terrain: SolidContact = { reason: "terrain", hazard: false, nx: 0, ny: 1, nz: 0, x: 0, y: 0, z: 0, depth: 0 };
   private skin = .008;
   readonly world: CollisionWorld;
   private readonly ignoreNode: ((ref: number) => boolean) | undefined;
   forms?: VehicleForms;
   constructor(world: CollisionWorld, ignoreNode?: (ref: number) => boolean, forms?: VehicleForms) { this.forms = forms; this.world = world; this.ignoreNode = ignoreNode; }
-  blocked(from: Readonly<SolidFrame>, to: Readonly<SolidFrame>, shapes: readonly Shape[], joints?: readonly SolidJoint[], allowSeparating = false, skin = .008, center?: ArrayLike<number>, manifold = false): SolidContact | null {
-    this.skin = skin; this.center = center; this.manifold = manifold; this.hit.balanced = false; this.hit.points = undefined; this.contactPoints.length = 0;
+  blocked(from: Readonly<SolidFrame>, to: Readonly<SolidFrame>, shapes: readonly Shape[], joints?: readonly SolidJoint[], allowSeparating = false, skin = .008, center?: ArrayLike<number>, manifold = false, overlap = 0): SolidContact | null {
+    this.overlap = overlap; this.skin = skin; this.center = center; this.manifold = manifold; this.hit.balanced = false; this.hit.points = undefined; this.contactPoints.length = 0;
     let contacts = 0, weight = 0, blockedTerrain = false, blockedHazard = false, supportX = 0, supportY = 0, supportZ = 0, supportNX = 0, supportNY = 1, supportNZ = 0;
     const terrain = this.terrain; terrain.depth = 0; terrain.balanced = false; terrain.points = undefined;
     this.separating = allowSeparating && (from.x !== to.x || from.y !== to.y || from.z !== to.z || from.qx !== to.qx || from.qy !== to.qy || from.qz !== to.qz || from.qw !== to.qw);
@@ -206,7 +208,7 @@ export class StaticVehicleSolids {
       const out = this.swept[i]!, joint = local.joint === undefined ? undefined : joints?.[local.joint];
       out.hazard = local.hazard; sweep(local, joint?.from ?? from, joint?.to ?? to, out);
       if (allowSeparating && shapes.length === 1) out.pad = Math.max(out.pad, .002);
-      if (skin === 0) out.pad = 0;
+      if (skin === 0 && !overlap) out.pad = 0;
       if (this.separating) {
         out.initial ??= { ...local, solid: makeSolid(), pad: 0, bounds: bounds() };
         sweep(local, joint?.from ?? from, joint?.from ?? from, out.initial);
@@ -363,7 +365,7 @@ export class StaticVehicleSolids {
     }
     if (forcedX !== undefined) { this.hit.nx = forcedX; this.hit.ny = forcedY!; this.hit.nz = forcedZ!; }
     else this.normal(a.solid, b, a.realFaces, a.realEdges);
-    this.geometry(a.solid, b); return true;
+    this.geometry(a.solid, b); return !this.overlap || this.hit.depth > this.overlap;
   }
   private geometry(a: Solid, b: Solid): void {
     solidContactPoint(a, b, this.hit, this.patch);
@@ -407,6 +409,7 @@ export class StaticVehicleSolids {
     const take = (ref: number): boolean => {
       const hit = this.hit, saved = this.obstacleHit;
       hit.reason = `${name}:${ref}`;
+      if (name === "structure") this.structureFace?.(hit, this.obstacle);
       // Adjacent road pieces are one support patch. Join their actual contiguous supporting intervals;
       // choosing only the first plate would manufacture a roll impulse on an otherwise symmetric crossing.
       if (name !== "structure" || count !== 1 || hit.ny < .7 || hit.hazard || this.manifold) return false;

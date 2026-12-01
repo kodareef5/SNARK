@@ -10,6 +10,7 @@ import { capsuleKind } from "./collide.ts";
 import type { VehicleForms } from "./vehicle-forms.ts";
 import { vehicleSurfaceAt } from "./vehicle-surface.ts";
 import { vehicleRotation, type VehicleFrame } from "../sim/vehicle-frame.ts";
+import { barrierFace } from "./vehicle-barrier.ts";
 import { carShapes } from "./vehicle-shapes.ts";
 import { meetOther } from "./vehicle-meet.ts";
 import { StaticVehicleSolids, bounds, makeSolid, solidContact, sweep, tube, type ContactGeometry, type SolidFrame, type Swept } from "./vehicle-solid.ts";
@@ -90,6 +91,9 @@ export class StaticVehicleWorld implements VehicleWorld {
   private readonly solids: StaticVehicleSolids;
   private readonly q = new Float64Array(4);
   private readonly center = new Float64Array(3);
+  private barrierCar!: Readonly<VehicleState>;
+  private barrierSpec!: VehicleSpec;
+  private readonly barrier = (hit: Parameters<typeof barrierFace>[0], obstacle: Solid) => barrierFace(hit, obstacle, this.barrierCar, this.barrierSpec);
   private readonly supportWorld: CollisionWorld;
   readonly forms?: VehicleForms;
 
@@ -114,14 +118,17 @@ export class StaticVehicleWorld implements VehicleWorld {
     return this.contact(from, to, p)?.reason ?? null;
   }
 
-  contact(from: Readonly<VehicleState>, to: Readonly<VehicleState>, p: VehicleSpec): VehicleContact | null {
+  contact(from: Readonly<VehicleState>, to: Readonly<VehicleState>, p: VehicleSpec, overlap = 0): VehicleContact | null {
     const a = this.frame(from), b = this.frame(to), { comX, comY, comZ } = vehicleMassProperties(p, to);
     quatRotate(this.q, 0, comX, comY, comZ, this.center, 0);
     this.center[0] += to.x; this.center[1] += to.y; this.center[2] += to.z;
-    const rest = 1 - 2 * (b.qx * b.qx + b.qz * b.qz) < .5 && to.vx * to.vx + to.vy * to.vy + to.vz * to.vz < 4;
-    return this.solids.blocked(a, b, carShapes(p), undefined, true, .008, rest ? this.center : undefined, rest);
+    this.barrierCar = to; this.barrierSpec = p;
+    this.solids.structureFace = to.grounded && to.vx * to.vx + to.vz * to.vz > 14 * 14 && 1 - 2 * (b.qx * b.qx + b.qz * b.qz) > .8 ? this.barrier : undefined;
+    const rest = (!to.grounded || 1 - 2 * (b.qx * b.qx + b.qz * b.qz) < .5) && to.vx * to.vx + to.vy * to.vy + to.vz * to.vz < 4;
+    return this.solids.blocked(a, b, carShapes(p), undefined, true, overlap ? 0 : .008, rest ? this.center : undefined, rest, overlap);
   }
   penetration(at: Readonly<VehicleState>, p: VehicleSpec): VehicleContact | null {
+    this.solids.structureFace = undefined;
     const pose = this.frame(at); return this.solids.blocked(pose, pose, carShapes(p), undefined, false, 0);
   }
 
