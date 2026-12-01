@@ -627,18 +627,19 @@ ${PIECE_PLACE}  bool base = (aPiece & ${BASE_KEYED}u) != 0u;
       for (int j=0; j<${MAX_TIRE_CONTACTS}; j++) {
         vec4 floorHit = fTireContacts[j];
         if (floorHit.w == 0.0) break;
-        if (int(floorHit.w) != first+int(aBone)+1) continue;
-        vec3 up = vec3(floorHit.x,sqrt(max(0.0,1.0-dot(floorHit.xy,floorHit.xy))),floorHit.y);
-        vec3 center = uWheelCenters[aBone], hub = vec4(center+iPos,1.0)*m;
-        vec3 axle = vec4(1,0,0,0)*m;
-        float scale = length(axle), radius = max(0.12,center.y)*scale;
-        float height = dot(hub,up)-floorHit.z, above = dot(p,up)-floorHit.z;
-        float load = clamp((1.20-height/radius)/0.17,0.0,1.0)*clamp((16.0-length(hub))/5.0,0.0,1.0);
-        float low = smoothstep(0.5,0.94,(height-above)/radius)*smoothstep(0.67,0.89,length(vWheelPoint.yz))*load;
-        p += (axle/scale)*(clamp(vWheelPoint.x/0.2,-1.0,1.0)*0.095*radius*low);
-        float drop = min(0.16*radius,max(0.0,height-radius)+0.055*radius);
-        p += up*((max(0.0015,above-drop)-above)*low);
-        break;
+        if (!(int(floorHit.w) != first+int(aBone)+1)) {
+          vec3 up = vec3(floorHit.x,sqrt(max(0.0,1.0-dot(floorHit.xy,floorHit.xy))),floorHit.y);
+          vec3 center = uWheelCenters[aBone], hub = vec4(center+iPos,1.0)*m;
+          vec3 axle = vec4(1,0,0,0)*m;
+          float scale = length(axle), radius = max(0.12,center.y)*scale;
+          float height = dot(hub,up)-floorHit.z, above = dot(p,up)-floorHit.z;
+          float load = clamp((1.20-height/radius)/0.17,0.0,1.0)*clamp((16.0-length(hub))/5.0,0.0,1.0);
+          float low = smoothstep(0.5,0.94,(height-above)/radius)*smoothstep(0.67,0.89,length(vWheelPoint.yz))*load;
+          p += (axle/scale)*(clamp(vWheelPoint.x/0.2,-1.0,1.0)*0.095*radius*low);
+          float drop = min(0.16*radius,max(0.0,height-radius)+0.055*radius);
+          p += up*((max(0.0015,above-drop)-above)*low);
+          break;
+        }
       }
     }
     n = normalUnder(m, nv.xyz);

@@ -667,10 +667,11 @@ export function facadeMarks(o: FacadeOut, kind: number, x: number, y: number, w:
         const a = 6.2832 * fract(slot * (17.3 + k * 3.9)), r = 0.5 * Math.sqrt(fract(slot * (23.1 + k * 7.3)));
         const hx = cx + Math.cos(a) * r, hy = cy + Math.sin(a) * r, rad = 0.012 + 0.014 * fract(slot * (31.7 + k * 2.3));
         const d = Math.hypot(x - hx, y - hy);
-        if (d >= rad) continue;
-        scar = d < 0.45 * rad ? 2 : 1;
-        sxn = -(x - hx) / rad * 0.7;
-        syn = -(y - hy) / rad * 0.7;
+        if (!(d >= rad)) {
+          scar = d < 0.45 * rad ? 2 : 1;
+          sxn = -(x - hx) / rad * 0.7;
+          syn = -(y - hy) / rad * 0.7;
+        }
       }
       if (scar > 0) {
         for (let c = 0; c < 3; c++) o.albedo[c]! *= scar === 2 ? 0.35 : 1.25;
@@ -851,12 +852,13 @@ float facadeShopGlass(vec2 g, float w, float seed, float footprint) {
     }
   }
   for (int k = 0; k < 2; k++) {
-    if (fract(seed * (17.1 + float(k) * 4.3)) >= 0.4) continue;
-    int m = ${mark("poster")} + min(int(floor(fract(seed * (31.7 + float(k) * 3.1)) * ${fl(marks("poster"))})), ${marks("poster") - 1});
-    float c = facadeMark(m, g.x, g.y, 0.15 + fract(seed * (8.9 + float(k) * 2.7)) * (w - 0.9), 0.5 + fract(seed * (6.1 + float(k))) * 0.6, 0.6, 0.9, footprint);
-    if (c > cover) {
-      cover = c;
-      kept = fDecal;
+    if (!(fract(seed * (17.1 + float(k) * 4.3)) >= 0.4)) {
+      int m = ${mark("poster")} + min(int(floor(fract(seed * (31.7 + float(k) * 3.1)) * ${fl(marks("poster"))})), ${marks("poster") - 1});
+      float c = facadeMark(m, g.x, g.y, 0.15 + fract(seed * (8.9 + float(k) * 2.7)) * (w - 0.9), 0.5 + fract(seed * (6.1 + float(k))) * 0.6, 0.6, 0.9, footprint);
+      if (c > cover) {
+        cover = c;
+        kept = fDecal;
+      }
     }
   }
   fDecal = kept;
@@ -1002,28 +1004,30 @@ void facadeMarks(inout vec3 albedo, inout vec3 orm, inout vec3 n, int kind, floa
     for (int c = 0; c < 4; c++) {
       int right1 = c & 1, top = c >> 1;
       uint want = uint((right1 == 1 ? 2 : 1) | (top == 1 ? 8 : 4));
-      if ((stage < 2 && (edges & want) == 0u) || fract(seed * (7.13 + float(c) * 3.31)) >= CRACK_SHARE[stage]) continue;
-      float length1 = min((0.3 + 0.7 * fract(seed * (5.1 + float(c) * 1.7))) * CRACK_LONG[stage], CRACK_REACH[stage] * min(w, h));
-      vec2 a = vec2(right1 == 1 ? w : 0.0, top == 1 ? h : 0.0);
-      if (length(vec2(x, y) - a) > length1 + 0.05) continue;
-      vec2 sgn = vec2(right1 == 1 ? -1.0 : 1.0, top == 1 ? -1.0 : 1.0);
-      float along = 0.0;
-      for (int k = 0; k < 3; k++) {
-        float angle = 0.5 + 0.5 * fract(seed * (3.7 + float(c))) + 0.35 * (fract(seed * (11.3 + float(c) * 2.1 + float(k) * 5.7)) - 0.5);
-        vec2 b = a + sgn * vec2(cos(angle), sin(angle)) * length1 / 3.0;
-        vec2 e = b - a;
-        float t = clamp(dot(vec2(x, y) - a, e) / dot(e, e), 0.0, 1.0);
-        vec2 q = vec2(x, y) - a - e * t;
-        float d = length(q);
-        float half1 = (0.0012 + 0.0028 * (1.0 - (along + t * length1 / 3.0) / length1)) * CRACK_WIDE[stage];
-        float cover = clamp((half1 + 0.5 * fp - d) / fp, 0.0, 1.0) * min(1.0, 2.0 * half1 / fp);
-        if (cover > crack) {
-          crack = cover;
-          tx = d > 1e-6 ? -q.x / d : 0.0;
-          ty = d > 1e-6 ? -q.y / d : 0.0;
+      if (!((stage < 2 && (edges & want) == 0u) || fract(seed * (7.13 + float(c) * 3.31)) >= CRACK_SHARE[stage])) {
+        float length1 = min((0.3 + 0.7 * fract(seed * (5.1 + float(c) * 1.7))) * CRACK_LONG[stage], CRACK_REACH[stage] * min(w, h));
+        vec2 a = vec2(right1 == 1 ? w : 0.0, top == 1 ? h : 0.0);
+        if (!(length(vec2(x, y) - a) > length1 + 0.05)) {
+          vec2 sgn = vec2(right1 == 1 ? -1.0 : 1.0, top == 1 ? -1.0 : 1.0);
+          float along = 0.0;
+          for (int k = 0; k < 3; k++) {
+            float angle = 0.5 + 0.5 * fract(seed * (3.7 + float(c))) + 0.35 * (fract(seed * (11.3 + float(c) * 2.1 + float(k) * 5.7)) - 0.5);
+            vec2 b = a + sgn * vec2(cos(angle), sin(angle)) * length1 / 3.0;
+            vec2 e = b - a;
+            float t = clamp(dot(vec2(x, y) - a, e) / dot(e, e), 0.0, 1.0);
+            vec2 q = vec2(x, y) - a - e * t;
+            float d = length(q);
+            float half1 = (0.0012 + 0.0028 * (1.0 - (along + t * length1 / 3.0) / length1)) * CRACK_WIDE[stage];
+            float cover = clamp((half1 + 0.5 * fp - d) / fp, 0.0, 1.0) * min(1.0, 2.0 * half1 / fp);
+            if (cover > crack) {
+              crack = cover;
+              tx = d > 1e-6 ? -q.x / d : 0.0;
+              ty = d > 1e-6 ? -q.y / d : 0.0;
+            }
+            along += length1 / 3.0;
+            a = b;
+          }
         }
-        along += length1 / 3.0;
-        a = b;
       }
     }
   }
@@ -1054,10 +1058,11 @@ void facadeMarks(inout vec3 albedo, inout vec3 orm, inout vec3 n, int kind, floa
         vec2 hole = vec2(cx + cos(a) * r, cy + sin(a) * r);
         float rad = 0.012 + 0.014 * fract(slot * (31.7 + float(k) * 2.3));
         float d = length(vec2(x, y) - hole);
-        if (d >= rad) continue;
-        scar = d < 0.45 * rad ? 2 : 1;
-        sxn = -(x - hole.x) / rad * 0.7;
-        syn = -(y - hole.y) / rad * 0.7;
+        if (!(d >= rad)) {
+          scar = d < 0.45 * rad ? 2 : 1;
+          sxn = -(x - hole.x) / rad * 0.7;
+          syn = -(y - hole.y) / rad * 0.7;
+        }
       }
       if (scar > 0) {
         albedo *= scar == 2 ? 0.35 : 1.25;

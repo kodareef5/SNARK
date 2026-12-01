@@ -5,9 +5,10 @@
 // draws every frame of each of a check's shots on a canvas of the shot's size, reads back the marked ones, and says what
 // the device is. A check's shots are made when the page comes to it and judged once all of theirs is back, then let go
 // with what came back, so the probe holds one check's at a time.
-// `--checks words` runs only the checks whose names hold one of the words.
+// `--checks words` runs only the checks whose names hold one of the words. `--probes a,b` draws with the renderer's
+// probes (gl.ts GlRenderer.probes). `--keep dir` writes each picture read back to `dir`, for tools/snap/same-picture.ts.
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Heightfield } from "../shared/world/heightfield.ts";
@@ -46,6 +47,7 @@ const CHECKS: readonly LitCheck[] = [depthCheck, litCheck, postCheck, terrainChe
 const PAGE = `<!doctype html><meta charset="utf-8"><title>lit probe</title><body><script type="module">
 const load = (name) => import("/m/" + name + ".js");
 const { GlRenderer } = await load("gl");
+GlRenderer.probes = new Set(/*PROBES*/[]);
 const { FramePacket } = await load("packet");
 const { parsePack } = await load("pack");
 const { describePack } = await load("manifest");
@@ -298,6 +300,12 @@ function chosen(): readonly LitCheck[] {
   return CHECKS.filter((c) => words.some((w) => c.name.toLowerCase().includes(w)));
 }
 
+/** The value after `--name` on the command line, if there is one. */
+function option(name: string): string | undefined {
+  const at = process.argv.indexOf(`--${name}`);
+  return at < 0 ? undefined : process.argv[at + 1];
+}
+
 /** Runs the checks' shots in Chrome, every check's unless `checks` says which, and judges them. True if everything passed. */
 export async function litProbe(chrome: string, checks: readonly LitCheck[] = chosen(), late: readonly string[] = []): Promise<boolean> {
   /** The shots and raws of the checks not yet judged, and the check each is of, by key. */
@@ -336,6 +344,9 @@ export async function litProbe(chrome: string, checks: readonly LitCheck[] = cho
   if (!modules.success) throw new Error(modules.logs.map(String).join("\n"));
   const served = new Map<string, Blob>(modules.outputs.map((o) => [`/m/${o.path.slice(2)}`, o]));
   const pixels = new Map<string, Uint8Array>();
+  const probes = option("probes")?.split(",") ?? [];
+  const keep = option("keep");
+  if (keep) mkdirSync(keep, { recursive: true });
   const times = new Map<string, number>();
   const rounds = new Map<string, { card: boolean; ms: number[] }>();
   let device: Device | null = null;
@@ -382,7 +393,7 @@ export async function litProbe(chrome: string, checks: readonly LitCheck[] = cho
         }
       }
       if (kind === "raw" && raw) return name.endsWith(".bin") ? raw.send() : Response.json(raw.spec());
-      if (path === "/") return new Response(PAGE.replace("/*LATE*/[]", JSON.stringify(late.map((f) => f.replace(/^.*\//, "").replace(/\.ts$/, "")))), { headers: { "content-type": "text/html" } });
+      if (path === "/") return new Response(PAGE.replace("/*LATE*/[]", JSON.stringify(late.map((f) => f.replace(/^.*\//, "").replace(/\.ts$/, "")))).replace("/*PROBES*/[]", JSON.stringify(probes)), { headers: { "content-type": "text/html" } });
       if (served.has(path)) return new Response(served.get(path)!, { headers: { "content-type": "text/javascript" } });
       if (kind === "pack") {
         const pack = packs[Number(id)];
@@ -397,6 +408,7 @@ export async function litProbe(chrome: string, checks: readonly LitCheck[] = cho
       if (kind === "manifest" && shot instanceof Shot) return Response.json(shot.manifest);
       if (kind === "pixels" && shot) {
         pixels.set(`${shot.key}/${frame}`, topFirst(body!, shot.width, shot.height));
+        if (keep) writeFileSync(join(keep, `${shot.key}-${frame}-${shot.width}x${shot.height}.rgba`), body!);
         came(shot.key);
       } else if (kind === "time" && shot) {
         const told = JSON.parse(new TextDecoder().decode(body!)) as number | { card: boolean; ms: number[] };

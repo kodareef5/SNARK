@@ -153,22 +153,25 @@ float roadLight(vec3 rel, vec3 normal) {
     }
     float range = rear ? ${REVERSE_RANGE}.0 : ${HEADLIGHT_RANGE}.0;
     float distance2 = dot(d, d);
-    if (lens.w <= 0.0 || depth <= 0.0 || distance2 >= range * range) continue;
-    vec3 right = fRoadLights[at+3].xyz;
-    vec4 caps = fRoadLights[at+(rear ? 5 : 4)];
-    float spread = rear ? ${REAR_SPREAD} : ${FRONT_SPREAD};
-    float side = dot(d, right), width = caps.w + depth * spread, up = dot(d, cross(forward, right));
-    float top = rear ? 0.25 + 0.15 * depth : 0.13 + 0.022 * depth;
-    if (abs(side) >= width || up > top || up < -0.9 - 0.7 * depth) continue;
-    float part = min(1.0, abs(side) / max(0.01, depth * spread));
-    float cut = mix(caps.y, side < 0.0 ? caps.x : caps.z, part);
-    if (depth * cut >= 1.0) continue;
-    float facing = max(0.0, -dot(d,normal) * inversesqrt(max(0.0001,distance2)));
-    float receiver = min(1.0, 48.0 * facing) * (0.32 + 0.68 * facing);
-    float beam = (1.0-smoothstep(0.34,1.0,abs(side)/width)) * (1.0-smoothstep(top-0.15-depth*(rear ? 0.12 : 0.024),top,up));
-    float lower = smoothstep(-0.9-0.7*depth,-0.5-0.42*depth,up);
-    float t = sqrt(distance2) / range;
-    light += lens.w * (rear ? 1.6 : 5.2) * beam * lower * receiver * (1.0-smoothstep(0.68,1.0,t)) / (1.0+7.0*t*t);
+    if (!(lens.w <= 0.0 || depth <= 0.0 || distance2 >= range * range)) {
+      vec3 right = fRoadLights[at+3].xyz;
+      vec4 caps = fRoadLights[at+(rear ? 5 : 4)];
+      float spread = rear ? ${REAR_SPREAD} : ${FRONT_SPREAD};
+      float side = dot(d, right), width = caps.w + depth * spread, up = dot(d, cross(forward, right));
+      float top = rear ? 0.25 + 0.15 * depth : 0.13 + 0.022 * depth;
+      if (!(abs(side) >= width || up > top || up < -0.9 - 0.7 * depth)) {
+        float part = min(1.0, abs(side) / max(0.01, depth * spread));
+        float cut = mix(caps.y, side < 0.0 ? caps.x : caps.z, part);
+        if (!(depth * cut >= 1.0)) {
+          float facing = max(0.0, -dot(d,normal) * inversesqrt(max(0.0001,distance2)));
+          float receiver = min(1.0, 48.0 * facing) * (0.32 + 0.68 * facing);
+          float beam = (1.0-smoothstep(0.34,1.0,abs(side)/width)) * (1.0-smoothstep(top-0.15-depth*(rear ? 0.12 : 0.024),top,up));
+          float lower = smoothstep(-0.9-0.7*depth,-0.5-0.42*depth,up);
+          float t = sqrt(distance2) / range;
+          light += lens.w * (rear ? 1.6 : 5.2) * beam * lower * receiver * (1.0-smoothstep(0.68,1.0,t)) / (1.0+7.0*t*t);
+        }
+      }
+    }
   }
   return light;
 }
