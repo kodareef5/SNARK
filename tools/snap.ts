@@ -13,6 +13,7 @@
 // --fire draws a lit campfire and burning hulls from near, farther, far off and over them (tools/snap/fires.ts).
 // --fields draws fields' shells from outside and within, struck, spent, rising and falling (tools/snap/fields.ts).
 // --carjack draws a pull at the door (--kind ID, --side left|right, --cancel TICK, --eye thief|driver, --near, --rear).
+// --skate films the skateboard stance and carve with five camera views (tools/skate/README.md).
 // --strikes fists|hatchet|pick|soul_ball draws a blow as a sheet of its moments (tools/snap/strikes.ts).
 // --teleport draws a teleport's beats at both pads and from afar (tools/snap/teleport.ts).
 // --pad draws the teleporter's pad, unpowered and powered, by day and night, near and far (tools/snap/pad.ts).
@@ -1190,6 +1191,11 @@ if (import.meta.main) {
     const i = args.indexOf("--" + name);
     return i >= 0 ? args[i + 1] : undefined;
   };
+  if (args.includes("--skate")) {
+    const { skateReview } = await import("./snap/skate.ts");
+    await skateReview(arg);
+    process.exit(0);
+  }
   if (args.includes("--blast") || args.includes("--rocket") || args.includes("--bolt")) {
     blastSnap(args, arg, provingView);
     process.exit(0);
