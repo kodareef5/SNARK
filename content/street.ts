@@ -5,6 +5,7 @@
 // middle of its foot, +Y up, +Z toward the road it stands by (a sign's +Z is the way its face looks), in metres. A map
 // sets them down by tools/mapworld/street-furniture.ts. Their ids sort after every other core id, so no index moves.
 
+import { streetKind } from "../shared/content/street.ts";
 import { shapeHalf, type Def, type ShapeBox, type ShapeDef, type StructureDef } from "../shared/content/defs.ts";
 import { PI, detCos, detSin } from "../shared/math/scalar.ts";
 import type { HullDef } from "../shared/world/convex.ts";
@@ -204,7 +205,7 @@ export const STREET_PIECES: readonly StreetPiece[] = [
 ];
 
 /** A piece's static id, which is also its mesh's. */
-export const streetKind = (name: string): string => `core:zzstreet_${name}`;
+export { STREET_TOPPLES, streetKind } from "../shared/content/street.ts";
 const shapeId = (name: string): string => `core:zzstreetshape_${name}`;
 
 const SHAPES: readonly ShapeDef[] = STREET_PIECES.map((p) => ({ type: "shape", id: shapeId(p.name), role: "thing", boxes: p.boxes, ...(p.hulls ? { hulls: p.hulls } : {}) }));
@@ -218,13 +219,3 @@ const STATICS: readonly StructureDef[] = STREET_PIECES.map((p) => ({
 }));
 // The curb returns at street corners (content/curbs.ts) are the street's too.
 export const STREET: readonly Def[] = [...SHAPES, ...STATICS, ...CURB_RETURNS, ...BENT_SECTIONS];
-
-/**
- * What a car knocks down (server/vehicle-trees.ts): a lamp or a wooden pole hit hard enough becomes its fallen form where it
- * stood, for the joules its foot takes to give way, a trunk's account as the trees keep it (shared/sim/vehicle-tree.ts).
- */
-export const STREET_TOPPLES: Readonly<Record<string, { into: string; work: number }>> = {
-  [streetKind("lamp")]: { into: streetKind("lamp_fallen"), work: 30000 },
-  [streetKind("lamp_leaning")]: { into: streetKind("lamp_fallen"), work: 15000 },
-  [streetKind("pole")]: { into: streetKind("pole_leaning"), work: 60000 },
-};

@@ -6,6 +6,7 @@ import { sortU32 } from "../sort.ts";
 import type { CollisionWorld } from "./collide.ts";
 import { boxSolid, partSolid, solidsCross, type Solid } from "./convex.ts";
 import { frame, frameOf } from "./frame.ts";
+import type { VehicleForms } from "./vehicle-forms.ts";
 import { Found, type StructureStore } from "./structures.ts";
 import { faceSupports, terrainPatch, terrainSupports } from "./vehicle-support.ts";
 export interface SolidFrame { readonly x: number; readonly y: number; readonly z: number; readonly qx: number; readonly qy: number; readonly qz: number; readonly qw: number }
@@ -191,7 +192,8 @@ export class StaticVehicleSolids {
   private skin = .008;
   readonly world: CollisionWorld;
   private readonly ignoreNode: ((ref: number) => boolean) | undefined;
-  constructor(world: CollisionWorld, ignoreNode?: (ref: number) => boolean) { this.world = world; this.ignoreNode = ignoreNode; }
+  forms?: VehicleForms;
+  constructor(world: CollisionWorld, ignoreNode?: (ref: number) => boolean, forms?: VehicleForms) { this.forms = forms; this.world = world; this.ignoreNode = ignoreNode; }
   blocked(from: Readonly<SolidFrame>, to: Readonly<SolidFrame>, shapes: readonly Shape[], joints?: readonly SolidJoint[], allowSeparating = false, skin = .008, center?: ArrayLike<number>, manifold = false): SolidContact | null {
     this.skin = skin; this.center = center; this.manifold = manifold; this.hit.balanced = false; this.hit.points = undefined; this.contactPoints.length = 0;
     let contacts = 0, weight = 0, blockedTerrain = false, blockedHazard = false, supportX = 0, supportY = 0, supportZ = 0, supportNX = 0, supportNY = 1, supportNZ = 0;
@@ -396,7 +398,9 @@ export class StaticVehicleSolids {
     this.hit.nx = nx; this.hit.ny = ny; this.hit.nz = nz;
   }
   private obstacles(store: StructureStore, area: Bounds, count: number, name: string): SolidContact | null {
-    const n = store.query(area.minX, area.minZ, area.maxX, area.maxZ, this.found, area.minY, area.maxY);
+    let n = store.query(area.minX, area.minZ, area.maxX, area.maxZ, this.found, area.minY, area.maxY);
+    const forms = name === "structure" && this.forms?.size ? this.forms : undefined;
+    if (forms) n = forms.include(store, this.found, n, area.minX, area.minZ, area.maxX, area.maxZ);
     // Replicated rows rebuild the grid in a different insertion order. Pick the same real contact on both peers.
     sortU32(this.found.refs, n);
     let retained = false, low = 0, high = 0, centre = 0;
@@ -425,7 +429,7 @@ export class StaticVehicleSolids {
       return true;
     };
     for (let i = 0; i < n; i++) {
-      const ref = this.found.refs[i]!, row = store.chunks[Math.floor(ref / 65536)]!, slot = ref & 65535, kind = row.kind[slot]!;
+      const ref = this.found.refs[i]!, row = store.chunks[Math.floor(ref / 65536)]!, slot = ref & 65535, kind = forms?.kind(ref, row.kind[slot]!) ?? row.kind[slot]!;
       if (store.isSoft(kind) || name === "node" && this.ignoreNode?.(ref)) continue;
       const x = row.x[slot]!, y = row.y[slot]!, z = row.z[slot]!, yaw = row.yaw[slot]!, tw = row.twAt(slot);
       frameOf(yaw, tw); const cs = frame.cos, sn = frame.sin, stretch = frame.stretch, boxes = store.parts.box;

@@ -80,7 +80,7 @@ export class VehiclePrediction {
     this.treeFactory = treeFactory;
     this.registry = registry;
     if (ownTrees) this.treeBodies.set(this.own, ownTrees);
-    this.pair = new VehiclePairQueries(world, (body, ref) => this.treeBodies.get(body)?.omits(ref) ?? false);
+    this.pair = new VehiclePairQueries(world, (body, ref) => this.treeBodies.get(body)?.omits(ref) ?? false, body => this.treeBodies.get(body)?.forms);
   }
 
   /** Returns true for a qualified own-body discontinuity, including a teleport smaller than the fade limit. */

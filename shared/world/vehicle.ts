@@ -7,6 +7,7 @@ import type { CollisionWorld } from "./collide.ts";
 import { castWorld, HIT_NONE, rayHit } from "./ray.ts";
 import { type PartTable } from "./structures.ts";
 import { capsuleKind } from "./collide.ts";
+import type { VehicleForms } from "./vehicle-forms.ts";
 import { vehicleSurfaceAt } from "./vehicle-surface.ts";
 import { vehicleRotation, type VehicleFrame } from "../sim/vehicle-frame.ts";
 import { carShapes } from "./vehicle-shapes.ts";
@@ -90,10 +91,11 @@ export class StaticVehicleWorld implements VehicleWorld {
   private readonly q = new Float64Array(4);
   private readonly center = new Float64Array(3);
   private readonly supportWorld: CollisionWorld;
+  readonly forms?: VehicleForms;
 
-  constructor(world: CollisionWorld, surfaceAt: VehicleSurfaceAt = (hit, ref, x, z) => vehicleSurfaceAt(world, hit, ref, x, z), ignoreNode?: (ref: number)=> boolean) {
-    this.world = world;
-    this.solids = new StaticVehicleSolids(world, ignoreNode);
+  constructor(world: CollisionWorld, surfaceAt: VehicleSurfaceAt = (hit, ref, x, z) => vehicleSurfaceAt(world, hit, ref, x, z), ignoreNode?: (ref: number)=> boolean, forms?: VehicleForms) {
+    this.forms = forms; this.world = world;
+    this.solids = new StaticVehicleSolids(world, ignoreNode, forms);
     this.surfaceAt = surfaceAt;
     // Resource nodes obstruct the chassis but are not road support. Soft vegetation never becomes an elevated road.
     this.supportWorld = { hf: world.hf, structs: world.structs };
@@ -102,7 +104,7 @@ export class StaticVehicleWorld implements VehicleWorld {
   wheelRay(x: number, y: number, z: number, dx: number, dy: number, dz: number, reach: number, _p: VehicleSpec): WheelRayContact | null {
     const hf = this.world.hf;
     if (x < 0 || z < 0 || x >= hf.sizeX || z >= hf.sizeZ) return null;
-    const kind = castWorld(this.supportWorld, x, y, z, dx, dy, dz, reach, true);
+    const kind = castWorld(this.supportWorld, x, y, z, dx, dy, dz, reach, true, -1, this.forms);
     return kind === HIT_NONE ? null : { distance: rayHit.t, nx: rayHit.nx, ny: rayHit.ny, nz: rayHit.nz,
       surface: this.surfaceAt(kind, rayHit.ref, x + dx * rayHit.t, z + dz * rayHit.t) };
   }
