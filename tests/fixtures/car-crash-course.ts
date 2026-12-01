@@ -60,7 +60,7 @@ export function crash(speed: number, height: number, yaw = 0, heading = yaw) {
   return { b, world: world([[64, height / 2, 90.5, 12, height / 2, .5]]), powered: true };
 }
 export function follow({ b, world, powered }: ReturnType<typeof leaning> & { powered?: boolean }, limit: number) {
-  let settled = 0, restTick = -1, peak = b.y, impact = 0, rebound = 0, stuck = 0, longest = 0, farthest = b.z;
+  let settled = 0, restTick = -1, peak = b.y, peakSpeed = 0, impact = 0, rebound = 0, stuck = 0, longest = 0, farthest = b.z;
   for (let tick = 0; tick < limit; tick++) {
     const x = b.x, y = b.y, z = b.z, qx = b.vehicleQx, qy = b.vehicleQy, qz = b.vehicleQz, qw = b.vehicleQw;
     const drive = !!powered && tick < 20;
@@ -69,11 +69,11 @@ export function follow({ b, world, powered }: ReturnType<typeof leaning> & { pow
     const still = Math.hypot(b.x - x, b.y - y, b.z - z) < .001 && Math.abs(qx*b.vehicleQx + qy*b.vehicleQy + qz*b.vehicleQz + qw*b.vehicleQw) > .999999;
     stuck = still && speed > 2 ? stuck + 1 : 0; longest = Math.max(longest, stuck);
     settled = still && b.grounded && speed === 0 && rate === 0 && Math.abs(b.vehicleRideVelocity) < .001 && !drive ? settled + 1 : 0;
-    peak = Math.max(peak, b.y); farthest = Math.max(farthest, b.z);
+    peak = Math.max(peak, b.y); peakSpeed = Math.max(peakSpeed, speed); farthest = Math.max(farthest, b.z);
     impact = Math.max(impact, vehicleStep.impactSpeed); rebound = Math.max(rebound, -b.vz);
     if (settled === 10) { restTick = tick - 9; break; }
   }
   const up = 1 - 2 * (b.vehicleQx ** 2 + b.vehicleQz ** 2), forward = 2 * (b.vehicleQy * b.vehicleQz - b.vehicleQw * b.vehicleQx);
   const face = Math.abs(up) > .97 || Math.abs(up) < .08 && Math.abs(forward) < .08;
-  return { restTick, face, peak, impact, rebound, longest, farthest };
+  return { restTick, face, peak, peakSpeed, impact, rebound, longest, farthest };
 }

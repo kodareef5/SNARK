@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { COMPACT } from "../../content/vehicles/compact.ts";
 import { crash, follow, gap, kerb, leaning, perched } from "../fixtures/car-crash-course.ts";
 
 for (const [name, scenario, ticks] of [
@@ -23,7 +24,9 @@ for (const [name, scenario, ticks] of [
 
 test("a car wedged across a narrow slot settles and moves when a wall goes", () => {
   const scenario = gap(-35), { b, world } = scenario;
+  const freeFall = Math.sqrt(2 * COMPACT.gravity * (b.y + COMPACT.height));
   const pinned = follow(scenario, 420);
+  expect(pinned.peakSpeed).toBeLessThan(freeFall);
   expect(pinned.longest).toBeLessThan(3); expect(pinned.restTick).toBeGreaterThan(0);
   const before = [b.y, b.z, b.vehicleQx];
   world.structs.remove(world.walls[1]!);
