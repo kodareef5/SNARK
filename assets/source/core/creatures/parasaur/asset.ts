@@ -8,7 +8,7 @@ function material(name: string, alive = true): MaterialSpec {
   const image = (role: string) => `tex/${name}_${role}.png`;
   return {
     base: image("base"), normal: image("normal"), packed: image("packed"), height: image("height"),
-    ...(alive ? { regions: { mask: image("mask"), mask2: image("mask2") }, hurt: image("hurt"), decay: image("decay") } : {}),
+    ...(alive ? { tops: { mro: 256 }, regions: { mask: image("mask"), mask2: image("mask2") }, hurt: image("hurt"), decay: image("decay") } : {}),
   };
 }
 

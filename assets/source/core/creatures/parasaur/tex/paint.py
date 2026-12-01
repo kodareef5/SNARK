@@ -1,6 +1,8 @@
 """Build SNARK's hide material in the original UV atlas after fitting the skin."""
 from io import BytesIO
 import json
+import subprocess
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -38,7 +40,7 @@ def smooth(low, high, value):
     return t * t * (3 - 2 * t)
 
 
-def anatomy(skin, size):
+def anatomy(skin, size, cavity):
     points, triangles = skin['points'], skin['tri']
     faces = points[triangles]
     area = np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0])
@@ -50,7 +52,7 @@ def anatomy(skin, size):
     weights = skin['weights']
     crest = np.sum(weights * np.char.startswith(bones, 'crest'), axis=1)
     limbs = np.sum(weights * (np.char.endswith(bones, '_l') | np.char.endswith(bones, '_r')), axis=1)
-    fields = np.column_stack([points, normals, crest, limbs]).astype(np.float32)
+    fields = np.column_stack([points, normals, crest, limbs, cavity]).astype(np.float32)
     atlas = np.zeros((size, size, fields.shape[1]), np.float32)
     covered = np.zeros((size, size), bool)
     uvs = skin['uv'].copy()
@@ -97,7 +99,7 @@ def height_from_normals(normal):
 
 
 def regions(atlas, covered, base, packed):
-    _, _, _, _, up, _, crest, limbs = np.moveaxis(atlas, 2, 0)
+    _, _, _, _, up, _, crest, limbs, _ = np.moveaxis(atlas, 2, 0)
     r, g, b = np.moveaxis(base.astype(np.float32), 2, 0)
     # The source paints the crest and the transverse dorsal bars slate blue.
     blue = smooth(-3, 8, b - r) * smooth(0, 7, g - r)
@@ -113,8 +115,24 @@ def regions(atlas, covered, base, packed):
     return np.floor(mask * strength[:, :, None] * 255).astype(np.uint8)
 
 
+def hide_surface(atlas, covered, base, normal, source):
+    _, y, z, _, _, _, crest, _, cavity = np.moveaxis(atlas, 2, 0)
+    rough = source[:, :, 1].astype(np.float32) / 255
+    dry = smooth(.08, .64, rough)
+    bill = smooth(2.59, 2.94, z)
+    horn = np.maximum(bill, smooth(.30, .83, crest))
+    keratin = np.maximum(horn, smooth(.23, .08, y))
+    shade = base.astype(np.float32).mean(axis=2) / 255
+    grain = np.clip(np.linalg.norm(normal[:, :, :2], axis=2), 0, .50)
+    leather = .82 - .16 * keratin - .11 * shade + .12 * grain
+    rough = (1 - dry) * (.13 + .16 * rough) + dry * leather
+    occlusion = np.where(covered, 1 - .52 * cavity, 1)
+    rough = np.where(covered, rough, .79)
+    return np.rint(255 * np.stack([occlusion, rough, np.zeros_like(rough)], axis=2)).astype(np.uint8)
+
+
 def layers(atlas, covered, base):
-    x, y, z, outward, _, _, _, _ = np.moveaxis(atlas, 2, 0)
+    x, y, z, outward, _, _, _, _, _ = np.moveaxis(atlas, 2, 0)
     rake = np.zeros_like(x)
     for forward, height, length, slope in ((.48, 1.65, .43, -.39), (-.82, 1.57, .34, .44)):
         along = (z - forward) / length
@@ -161,7 +179,10 @@ def paint_tack():
     dy, dx = np.gradient(relief)
     normal = np.stack([-dx * 2.7, dy * 2.7, np.ones_like(dx)], axis=2)
     normal /= np.linalg.norm(normal, axis=2, keepdims=True)
-    packed = np.stack([.86 + .12 * (.5 + grain), np.where(part == 3, .34, .76), np.zeros_like(u)], axis=2)
+    brass = part == 3
+    rough = np.where(brass, .39 + .08 * grain, .76 + .09 * grain)
+    metal = np.where(brass, .82 + .07 * grain, 0)
+    packed = np.stack([.86 + .12 * (.5 + grain), rough, metal], axis=2)
     for role, data in [('base', base), ('normal', (normal * .5 + .5) * 255), ('packed', packed * 255)]:
         Image.fromarray(np.clip(data, 0, 255).astype(np.uint8)).save(HERE / f'parasaur_tack_{role}.png')
     Image.fromarray((np.clip(relief, 0, 1) * 65535).astype(np.uint16)).save(HERE / 'parasaur_tack_height.png')
@@ -170,13 +191,17 @@ def paint_tack():
 def build():
     base, normal, packed = source_images()
     skin = np.load(HERE.parent / 'skin.npz')
-    atlas, covered = anatomy(skin, base.shape[0])
+    with tempfile.TemporaryDirectory() as work:
+        target = Path(work) / 'cavity.npy'
+        subprocess.run(['blender', '-b', '-t', '1', '--factory-startup', '--python-exit-code', '1',
+                        '-P', str(HERE / 'cavity.py'), '--', str(target)], check=True)
+        atlas, covered = anatomy(skin, base.shape[0], np.load(target))
     masks = regions(atlas, covered, base, packed)
     hurt, decay = layers(atlas, covered, base)
     fourth = np.zeros_like(base)
     fourth[:, :, 0] = masks[:, :, 3]
     for role, data in [('base', base), ('normal', np.rint((normal + 1) * 127.5).astype(np.uint8)),
-                       ('packed', packed), ('height', height_from_normals(normal)),
+                       ('packed', hide_surface(atlas, covered, base, normal, packed)), ('height', height_from_normals(normal)),
                        ('mask', masks[:, :, :3]), ('mask2', fourth), ('hurt', hurt), ('decay', decay)]:
         Image.fromarray(data).save(HERE / f'parasaur_hide_{role}.png')
     for i, name in enumerate(('back', 'sides', 'belly', 'crest')):
