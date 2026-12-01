@@ -162,10 +162,11 @@ test("a rolled car's wheels hang still at the end of their travel while its hull
   for (let z = 0; z < hf.nz; z++) for (let x = 0; x < hf.nx; x++) hf.setSample(x, z, Math.tan(12 * Math.PI / 180) * (z - 64));
   const world = { hf, structs: new StructureStore(dims, new Float32Array([0]), new Float32Array([0]), new Float32Array([0])) };
   // The real chassis dropped on its side on a slope rocks to rest. Its grounded bit is its hull's contact as well as its
-  // wheels', so it comes and goes as the hull rocks; then the rest is reported with that bit changing every tick.
+  // wheels', so it comes and goes as the hull rocks; then the rest is reported with that bit changing every tick. It
+  // lands at a heading where it stays on its side: at others the drop tips it back onto its wheels.
   const car = new Body(), q = new Float64Array(4);
   car.vehicle = true; car.x = car.z = 64; car.y = 1.5; car.fuel = def.spec.fuelCapacity;
-  vehicleRotation({ x: 64, y: 1.5, z: 64, yaw: .3, pitch: 0, roll: Math.PI / 2 }, q);
+  vehicleRotation({ x: 64, y: 1.5, z: 64, yaw: -.8, pitch: 0, roll: Math.PI / 2 }, q);
   [car.vehicleQx, car.vehicleQy, car.vehicleQz, car.vehicleQw] = [q[0]!, q[1]!, q[2]!, q[3]!];
   const ticks: Body[] = [];
   for (let t = 0; t < 120; t++) { stepVehicleBody(world, car, 0, 0, BTN_JUMP, def, undefined, undefined, false); ticks.push(Object.assign(new Body(), car)); }
