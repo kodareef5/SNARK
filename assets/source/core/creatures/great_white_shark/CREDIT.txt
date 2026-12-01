@@ -6,5 +6,5 @@ Creative Commons Attribution 4.0 International.
 https://creativecommons.org/licenses/by/4.0/
 
 SNARK adapted the scale, skeleton and skinning, authored new movement,
-built a fitted riding saddle, prepared game materials and reduced the meshes
-for streaming. These credits accompany the game art and its review model.
+built the marine riding saddle and articulated Tek armor, prepared game
+materials and reduced the meshes for streaming. These credits accompany the game art and its review model.
