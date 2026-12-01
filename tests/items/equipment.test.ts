@@ -3,6 +3,8 @@ import { TURRET_GUNS } from "../../content/items/turrets.ts";
 import { JET_ARMS } from "../../content/vehicles/jet.ts";
 import { BTN_JUMP } from "../../shared/sim/character.ts";
 import { afterAll, expect, test } from "bun:test";
+import { CARD } from "../../client/core/ui/equipment-card.ts";
+import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_EQUIP, PACK_TRANSFER } from "../../client/core/ui/survivor-pack.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +13,7 @@ import { DRAW_NEAR, DRAW_SKINNED } from "../../client/core/render/packet.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { KEY_HOTBAR } from "../../client/core/ui/hud.ts";
 import { KEY_HOTBAR_LIT } from "../../client/core/hud/hotbar.ts";
-import { KEY_INV_ACTION, KEY_INV_PANEL, KEY_INV_ROW_LABEL, KEY_INV_SLOT, KEY_INV_INFO } from "../../client/core/ui/inventory.ts";
+import { KEY_INV_ACTION, KEY_INV_INFO, KEY_INV_SLOT, KEY_INV_USE } from "../../client/core/ui/inventory.ts";
 import { K_TEXT, textWidth, type UiFrame } from "../../client/core/ui/nodes.ts";
 import { BAG_TICKS } from "../../server/death.ts";
 import type { EngramDef, ItemDef } from "../../shared/content/defs.ts";
@@ -561,56 +563,60 @@ artTest("the client draws what is worn and held, and the hotbar and inventory sc
   expect(f.find(KEY_HOTBAR)).not.toBeNull();
   expect(f.find(KEY_HOTBAR + 9 * 3)).not.toBeNull();
   expect(f.find(KEY_HOTBAR + 1)).toBeNull();
+  // The survivor pack: a stack is chosen by a click and acted on by the buttons beside it (client/core/ui/survivor-pack.ts).
   app.key("KeyI", true);
   for (const [name, aspect] of [["4:3", 4 / 3], ["16:9", 16 / 9], ["21:9", 21 / 9], ["phone upright", 9 / 16]] as const) {
     app.ui.build(aspect, app.hud, s);
     fits(f, name);
-    expect(f.find(cell(inv.hotbar + 9))!.interactive).toBe(true);
-    expect(f.find(cell(inv.armor + 4))!.interactive).toBe(true);
-    expect(f.find(KEY_INV_ROW_LABEL)!.text).toBe("Hotbar");
-    expect(f.find(KEY_INV_ACTION + 3)!.text).toBe("Detach");
+    for (const key of [PACK_BAG, PACK_BELT, PACK_EQUIP, PACK_TRANSFER, PACK_ARRANGE, CARD, KEY_INV_USE, KEY_INV_ACTION]) expect(f.find(key)?.interactive, `${name} ${key}`).toBe(true);
+    expect(f.find(cell(slotOf("rifle")))!.interactive).toBe(true);
   }
   run(50);
-  // A click picks a stack up and a second click puts it down.
+  const choose = (slot: number): void => click(cell(slot));
+  // Move, then the rifle: rounds put on it set its ammunition, and a scope put on it is fitted.
+  choose(slotOf("round_rifle"));
+  click(PACK_ARRANGE);
   click(cell(slotOf("rifle")));
-  click(cell(inv.hotbar));
-  click(cell(slotOf("bow")));
-  click(cell(inv.hotbar + 1));
-  expect([inv.item[inv.hotbar], inv.item[inv.hotbar + 1]]).toEqual([id("rifle"), id("bow")]);
-  // Rounds put down on the rifle set its ammunition, and a scope put down on it is fitted.
-  click(cell(slotOf("round_rifle")));
-  click(cell(inv.hotbar));
-  expect(inv.ammo[inv.hotbar]).toBe(id("round_rifle"));
+  expect(inv.ammo[slotOf("rifle")]).toBe(id("round_rifle"));
   expect(inv.total(id("round_rifle"))).toBe(9); // the stack stayed where it was
-  click(cell(slotOf("scope")));
-  click(cell(inv.hotbar));
-  expect(inv.attach[inv.hotbar]).toBe(id("scope"));
-  expect(sent.slice(-4)).toEqual([CMD_MOVE, CMD_MOVE, CMD_LOAD, CMD_ATTACH]);
+  choose(slotOf("scope"));
+  click(PACK_ARRANGE);
+  click(cell(slotOf("rifle")));
+  expect(inv.attach[slotOf("rifle")]).toBe(id("scope"));
+  // Hotbar puts the chosen stack in the first free slot of the hotbar.
+  choose(slotOf("rifle"));
+  click(PACK_TRANSFER);
+  choose(slotOf("bow"));
+  click(PACK_TRANSFER);
+  expect([inv.item[inv.hotbar], inv.item[inv.hotbar + 1]]).toEqual([id("rifle"), id("bow")]);
+  expect(sent.slice(-4)).toEqual([CMD_LOAD, CMD_ATTACH, CMD_MOVE, CMD_MOVE]);
   // A right click puts armor on.
   click(cell(slotOf("flak_shirt")), 2);
   click(cell(slotOf("hide_hat")), 2);
   expect([inv.item[inv.armor], inv.item[inv.armor + 1]]).toEqual([id("hide_hat"), id("flak_shirt")]);
-  // Hovering the rifle shows its name, durability, load and attachment.
+  // Chosen on the hotbar's tab, the rifle shows its wear; its card shows its load and attachment, and takes them off.
   items.load(rec, inv.hotbar, id("round_rifle"), 1);
   run(100);
-  app.pointer(2, cell(inv.hotbar), 0, 0, 0);
-  run(34);
-  expect(f.find(KEY_INV_INFO)!.text).toBe("primitive long rifle  70/70  1 rifle round  + scope");
-  expect(f.find(cell(inv.hotbar) + 2)!.text).toBe("1"); // the rounds in it
-  // The Detach and Unload buttons act on the stack that is picked up.
-  click(cell(inv.hotbar));
-  click(KEY_INV_ACTION + 3);
-  click(cell(inv.hotbar));
-  click(KEY_INV_ACTION + 2);
+  click(PACK_BELT);
+  choose(inv.hotbar);
+  expect(f.find(KEY_INV_INFO)!.text).toContain("70 / 70");
+  click(CARD);
+  const card = f.nodes.slice(0, f.count).map((n) => n.text ?? "");
+  expect([card.includes("Unload"), card.includes("Remove attachment")]).toEqual([true, true]);
+  click(CARD + 15);
+  click(CARD + 14);
   expect([inv.attach[inv.hotbar], inv.loaded[inv.hotbar], inv.total(id("scope")), inv.total(id("round_rifle"))]).toEqual([0, 0, 1, 9]);
   expect(sent.slice(-2)).toEqual([CMD_DETACH, CMD_UNLOAD]);
-  click(cell(slotOf("scope")));
+  click(CARD + 2);
+  // Drop throws the chosen stack down.
+  click(PACK_BAG);
+  choose(slotOf("scope"));
   click(KEY_INV_ACTION);
   expect(inv.total(id("scope"))).toBe(0);
   expect(sent[sent.length - 1]).toBe(CMD_DROP);
   app.key("KeyI", true);
   run(50);
-  expect(f.find(KEY_INV_PANEL)).toBeNull();
+  expect(f.find(PACK_BAG)).toBeNull();
 
   // A number key takes its slot in hand. The same key again puts it away.
   app.key("Digit1", true);
