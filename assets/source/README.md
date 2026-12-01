@@ -196,8 +196,9 @@ that ends. `held`, `carried` and `jump` wait for a game that does them.
 - `swim` is a gait: give it a stated stride, or it plays at its own rate at
   the species' swim speed.
 
-Its model is either `source: { raw: "..." }`, a file under `assets/raw`
-converted as it is, or `source: { scripts: [...] }`. Scripts run in order in
+`source: { glb: "..." }` reads a rigged GLB in the asset folder directly.
+`source: { raw: "..." }` converts a model under `assets/raw` with Blender.
+`source: { scripts: [...] }` builds the model from scripts. Scripts run in order in
 one Blender session that starts empty, at 30 frames a second (a frame is a
 tick). Each finds the scene as the one before left it, and any of them may
 import a module from the folder to share numbers. When the last has run the

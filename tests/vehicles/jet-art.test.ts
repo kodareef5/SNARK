@@ -143,6 +143,26 @@ test("the finest mesh lies within the jet's half sizes, and its body boxes withi
   }
 });
 
+test("the fuselage, both fixed wings and both fins carry a skin at any distance", () => {
+  const levels = art.mesh.lods;
+  for (const lod of [levels[0]!, levels[levels.length - 1]!]) {
+    const chassis = art.rig.names!.indexOf("chassis");
+    const skin = { ...lod, indices: lod.indices.filter(i => lod.bones![i] === chassis) };
+    for (const [x, z, thickness] of [
+      [.13, 6.5, .4], [.21, -2.3, 1.4], [3.46, -2.56, .04], [-3.46, -3.12, .04], [4.5, -3.2, .01], [-4.5, -3.2, .01],
+    ] as const) {
+      const top = 8 - meshDistance(skin, [x, 8, z], [0, -1, 0]);
+      const bottom = meshDistance(skin, [x, 0, z], [0, 1, 0]);
+      expect(top - bottom).toBeGreaterThan(thickness);
+    }
+    for (const side of [-1, 1]) {
+      const fin = 6 - meshDistance(skin, [6 * side, 2.94, -6.21], [-side, 0, 0]);
+      expect(fin).toBeGreaterThan(1.8);
+      expect(fin).toBeLessThan(2.1);
+    }
+  }
+});
+
 test("every built level is closed and outward, within budget, and keeps the moving bones", () => {
   const budgets = [18000, 9000, 2600, 1000, 480];
   expect(art.mesh.lods.length).toBe(budgets.length);
