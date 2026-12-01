@@ -138,6 +138,7 @@ function tamingTable(d: SpeciesDef, defs: readonly Def[]): Table | null {
   const head: Cell[] = ["Level", "Torpor", "Wakes after", ...d.eats.map((f) => ({ id: f.item })), ...doses.map((x) => ({ id: x.id }))];
   const taming: TamingInput = {
     p: d.taming,
+    ...(d.family ? { levelScale: d.family.levelScale } : {}),
     torpor: [d.stats.torpidity[0], d.stats.torpidity[1], d.torporDrain ?? 1],
     eats: d.eats.map((f) => [f.affinity, f.food] as const),
     doses: doses.map((x) => [x.dose!.torpor, x.dose!.seconds] as const),
@@ -277,7 +278,8 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
       if (creature) {
         fact("Temperament", TEMPER[d.temper ?? "flees"]);
         fact("Tameable", d.taming && d.stats?.torpidity ? "By knockout" : "No");
-        const saddle = items.find((s) => s.saddle?.fits === d.id);
+        if (d.family) fact("Wild variant", pct(d.family.chance) + " of ", { id: d.family.base }, ` spawns, at ${num(d.family.levelScale)}× wild level`);
+        const saddle = items.find((s) => s.saddle?.fits === (d.family?.base ?? d.id));
         fact("Rideable", ...(saddle ? ["With a ", { id: saddle.id }] : ["No"]));
         if (d.breeds) {
           const egg = d.breeds.egg ? byId.get(d.breeds.egg) : undefined;
@@ -433,7 +435,13 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
     if (d.cooks) back(d.cooks.into, "Cooked from", { id: d.id });
     if (d.spoilsInto) back(d.spoilsInto, "Spoiled from", { id: d.id });
     if (d.deploys) back(d.deploys, "Built from", { id: d.id });
-    if (d.saddle) back(d.saddle.fits, "Ridden with", { id: d.id });
+    if (d.saddle) {
+      back(d.saddle.fits, "Ridden with", { id: d.id });
+      for (const s of of("species")) if (s.family?.base === d.saddle.fits) {
+        back(s.id, "Ridden with", { id: d.id });
+        back(d.id, "Also fits", { id: s.id });
+      }
+    }
     for (const b of [d.ammo?.buff, d.weapon?.cloud?.buff, ...(d.use?.buffs ?? [])]) if (b) back(b, "Given by", { id: d.id });
   }
   for (const s of of("species")) {

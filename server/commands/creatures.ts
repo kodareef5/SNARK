@@ -55,7 +55,7 @@ export function addCreatureCommands(con: Console): void {
           host.discardCreature(rec);
           return why;
         }
-        const saddle = reg.saddleFits.indexOf(kind);
+        const saddle = reg.saddleFits.indexOf(reg.family[kind]!);
         const tamed = `summoned ${id} level ${rec.genome ? rec.genome.level : level}, tamed`;
         if (saddle <= 0 || rec.grown !== 0) return tamed;
         // Worn as a saddle put on through its inventory is: out of the ledger until it is taken off.

@@ -83,3 +83,15 @@ test("the spawn settings: override, then add, then subtract; one species for ano
   expect(lists.missing.map((m) => m.name)).toEqual(["Allo_Character_BP_C"]);
   expect(made.passed).toEqual(['DinoSpawnWeightMultipliers: no creature here has the tag "allo"']);
 });
+
+test("a Tek replacement follows the Parasaur group and can be disabled alone", () => {
+  const base = k("core:parasaur"), tek = k("core:tek_parasaur");
+  const { beach } = tables([]);
+  expect(beach.variants!.get(base)).toEqual([{ kind: tek, chance: .05 }]);
+  const disabled = tables(['NPCReplacements=(FromClassName="core:tek_parasaur",ToClassName="")']).beach;
+  expect(disabled.variants!.has(base)).toBe(false);
+  expect(disabled.entries).toEqual(beach.entries);
+  expect(reg.family[tek]).toBe(base);
+  expect(reg.breedEgg[tek]).toBe(k("core:egg_tek_parasaur"));
+  expect(reg.breedEgg[tek]).not.toBe(reg.breedEgg[base]);
+});

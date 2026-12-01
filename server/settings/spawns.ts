@@ -21,6 +21,7 @@ export interface SpawnTable {
   readonly entries: readonly Entry[];
   /** The most of a region's creatures each species may be, as a share of the number it holds. */
   readonly limits: ReadonlyMap<number, number>;
+  readonly variants?: ReadonlyMap<number, readonly { kind: number; chance: number }[]>;
 }
 
 interface Member {
@@ -32,6 +33,7 @@ interface Member {
 interface Table {
   entries: { members: Member[]; weight: number }[];
   limits: Map<string, number>;
+  excluded: Set<string>;
 }
 
 /** ARK writes offsets in its units, which are centimetres. */
@@ -44,6 +46,7 @@ const items = (n: IniNode | undefined): readonly IniNode[] => (isList(n) ? n.ite
 function fromDef(d: SpawnsDef): Table {
   // An entry or limit that waits for a feature is not in the table until its package builds the feature.
   return {
+    excluded: new Set(),
     entries: d.entries.filter((e) => e.waits === undefined).map((e) => ({ weight: e.weight, members: e.group.map((id, i) => ({ id, chance: e.chances?.[i] ?? 1, offset: e.offsets?.[i] ?? [0, 0] })) })),
     limits: new Map((d.limits ?? []).filter((l) => l.waits === undefined).map((l) => [l.species, l.share])),
   };
@@ -110,6 +113,7 @@ export function spawnTables(reg: Registry, rules: Rules, lists: Lists): { tables
     const t = isList(entry) ? tableOf("ConfigSubtractNPCSpawnEntriesContainer", entry) : null;
     if (!t) continue;
     const gone = new Set(items(field(entry as IniList, "NPCSpawnEntries")).flatMap((one) => (isList(one) ? membersOf("ConfigSubtractNPCSpawnEntriesContainer", one).map((m) => m.id) : [])));
+    for (const id of gone) t.excluded.add(id);
     t.entries = t.entries.map((e) => ({ ...e, members: e.members.filter((m) => !gone.has(m.id)) })).filter((e) => e.members.length > 0);
     for (const [id] of limitsIn("ConfigSubtractNPCSpawnEntriesContainer", entry as IniList, false)) t.limits.delete(id);
   }
@@ -161,7 +165,18 @@ export function spawnTables(reg: Registry, rules: Rules, lists: Lists): { tables
       if (kind !== 0) limits.set(kind, share);
     }
     for (const [kind, s] of scale) if (s.limit !== null) limits.set(kind, s.limit);
-    out.set(k, { entries, limits });
+    const present = new Set(entries.flatMap(e => e.kinds));
+    const variants = new Map<number, { kind: number; chance: number }[]>();
+    for (const d of reg.defs) {
+      if (d?.type !== "species" || !d.family || t.excluded.has(d.id)) continue;
+      const base = reg.index.get(d.family.base)!;
+      const kind = kindOf(d.id);
+      if (!present.has(base) || !kind || kind === base) continue;
+      const choices = variants.get(base) ?? [];
+      choices.push({ kind, chance: d.family.chance });
+      variants.set(base, choices);
+    }
+    out.set(k, { entries, limits, variants });
   }
   return { tables: out, passed };
 }

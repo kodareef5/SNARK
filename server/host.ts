@@ -1897,10 +1897,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       if (!zone || rules.flag("NoDinos") === true) return;
       const [cx, cz] = zone.at;
       const [hx, hz] = zone.half ?? [zone.radius ?? 0, zone.radius ?? 0];
+      const def = reg.defs[reg.index.get(species) ?? 0];
+      const scale = def?.type === "species" ? def.family?.levelScale ?? 1 : 1;
       for (let tries = wanted * 20; wanted > 0 && tries > 0; tries--) {
         const x = rng.range(cx - hx, cx + hx);
         const z = rng.range(cz - hz, cz + hz);
-        const level = wildLevel(wildStep(rng), difficulty);
+        const level = wildLevel(wildStep(rng), difficulty * scale);
         if (!zone.half && (x - cx) * (x - cx) + (z - cz) * (z - cz) > hx * hx) continue;
         if (spawnCreature(species, x, z, level) >= 0) wanted--;
       }

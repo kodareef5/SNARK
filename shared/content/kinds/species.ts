@@ -199,6 +199,9 @@ export interface SpeciesDef extends Named {
   readonly tamedHealth?: number;
   /** How big its body is, for the loot it holds (BODY_SIZES, shared/sim/loot.ts); medium where not given. */
   readonly size?: BodySize;
+  /** A related species with its own body and genome, sharing the base species' rig and saddle. */
+  readonly family?: { readonly base: string; readonly chance: number; readonly levelScale: number };
+
   // The rest are stubs: declared, checked and read by nothing yet. The catalogue says what each waits for.
   /** What kind of variant of its base it is: "alpha", "event". */
   readonly variant?: string;
@@ -413,6 +416,7 @@ const FIELDS = {
   tameBonus: stub("tameBonus", "facet", "TamingMaxStatAdditions and TamingMaxStatMultipliers"),
   tamedHealth: stub("tameBonus", "number", "TamedBaseHealthMultiplier"),
   variant: stub("bosses", "text", "a child blueprint's kind"),
+  family: f("facet", "a wild replacement, its chance and its level scale", { refs: { base: "species/creature" } }),
   attacks: stub("polish", "list", "AttackInfos"),
   saddle: stub("polish", "text", "SaddleItemClass", { refs: { "": "item/saddle" } }),
   buffs: stub("polish", "list", "DefaultBuffs", { refs: { "[]": "buff" }, open: true }),
@@ -563,6 +567,8 @@ function flight(f: SpeciesDef["fly"]) {
 const columns = (n: number) => ({
   /** The creatures that share each tag: a species and its variants. */
   tags: new Map<string, number[]>(),
+  /** Owner of the skeletal animations and saddle fit for each species. */
+  family: u16(n),
   /** Null for everything that is not a species. */
   move: list<MoveParams>(n),
   vehicle: list<VehicleDefinition>(n),
@@ -643,7 +649,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       ark: "a creature's character, its status component and its entry",
       shelf: "creatures",
       must: [...BODY, "stats"],
-      may: ["skeleton", "turn", "strafe", "swimSpeed", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "killXp", "temper", "blood", "sight", "leash", "taming", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "attacks", "size", "saddle", "buffs", "boss"],
+      may: ["skeleton", "turn", "strafe", "swimSpeed", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "killXp", "temper", "blood", "sight", "leash", "taming", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss"],
       slots: {
         body: mesh("must", "{mesh}", "box"),
         rig: { asset: "rig", need: "must", when: "skeleton", from: "{mesh}", fallback: ["rigid"] },
@@ -738,11 +744,21 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     errors.push(...flyerFaults(d), ...creatureCombatFaults(d, input));
     drawnFaults(d, cx);
   },
-  among(d, { errors }) {
+  among(d, { errors, input }) {
+    const family = d.family;
+    if (family) {
+      const base = input.find(b => b.id === family.base);
+      if (base?.type !== "species" || base.class !== "creature" || base.family || !base.skeleton || d.skeleton !== base.skeleton) errors.push(`${d.id}: family.base must be a base creature with the same skeleton`);
+      if (!(family.levelScale > 0 && Number.isFinite(family.levelScale))) errors.push(`${d.id}: family.levelScale must be positive`);
+      let chance = 0;
+      for (const s of input) if (s.type === "species" && s.family?.base === family.base) chance += s.family.chance;
+      if (!Number.isFinite(family.chance) || !(family.chance > 0 && chance <= 1)) errors.push(`${d.id}: family chances must be positive and total at most one per base`);
+    }
     if (d.breeds && !(d.breeds.incubate > 0 && d.breeds.mature > 0)) errors.push(`${d.id}: breeds needs incubate and mature above 0`);
   },
   columns,
   fill(d, i, reg) {
+    reg.family[i] = d.family ? reg.index.get(d.family.base)! : i;
     if (d.tag !== undefined) reg.tags.set(d.tag, [...(reg.tags.get(d.tag) ?? []), i]);
     reg.move[i] = moveParams(d);
     reg.combat[i] = d.combat ?? null;

@@ -11,7 +11,7 @@ list is refused. Names and ids are this engine's own. The ARK column says what
 the class corresponds to, so that what is known of ARK carries over.
 
 There are 51 classes: 39 built, 7 partly built, and 5 stubs that
-wait for a feature. The core pack holds 6358 definitions.
+wait for a feature. The core pack holds 6362 definitions.
 
 An asset slot is addressed `owner#slot`, or `owner#slot/key` for a slot with
 several values: `core:raptor#clip/walk`. Levels of detail are inside the asset
@@ -39,7 +39,7 @@ share a `tag`.
 | `item/saddle` | PrimalItemArmor_, DinoSaddle | built | `stack`, `saddle` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels` | 9 |
 | `item/structure` | PrimalItemStructure_ | built | `stack`, `places` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels` | 135 |
 | `item/vehicle` | a deployable vehicle assembly | built | `stack`, `deploys` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels` | 3 |
-| `item/egg` | PrimalItemConsumable_Egg_ | built | `stack` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels`, `eat`, `spoilHours`, `spoilsInto` | 20 |
+| `item/egg` | PrimalItemConsumable_Egg_ | built | `stack` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels`, `eat`, `spoilHours`, `spoilsInto` | 22 |
 | `item/feces` | the feces items, small to massive | built | `stack` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels`, `spoilHours`, `spoilsInto`, `fuel` | 4 |
 | `item/glider` | PrimalItemConsumable_Parachute, and the Glider Suit skin | built | `stack`, `glide` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels` | 1 |
 | `item/shield` | equipment type Shield | stub: cosmetics | `stack` | `weight`, `label`, `color`, `craft`, `description`, `folder`, `blueprint`, `decomposeHours`, `travels` | 0 |
@@ -137,7 +137,7 @@ ARK's names: `xp` is LevelExperienceRampOverrides; `engramPoints` is OverridePla
 | --- | --- | --- | --- | --- | --- |
 | `species` | a character | a group |  |  |  |
 | `species/survivor` | the player's character | built | `mesh`, `color`, `radius`, `height`, `eyeHeight`, `walkSpeed`, `sprintMul`, `jumpSpeed`, `skeleton`, `stats`, `equips` | `crouch`, `prone`, `swimSpeed`, `stamina`, `suit`, `food`, `waterPerHour`, `slots`, `fists`, `fistsTorpor`, `drops`, `takes`, `zones`, `killXp`, `torporDrain` | 1 |
-| `species/creature` | a creature's character, its status component and its entry | built | `mesh`, `color`, `radius`, `height`, `eyeHeight`, `walkSpeed`, `sprintMul`, `jumpSpeed`, `stats` | `skeleton`, `turn`, `strafe`, `swimSpeed`, `swimDepth`, `swimEyeHeight`, `stamina`, `food`, `slots`, `keeps`, `fists`, `bite`, `roar`, `combat`, `camera`, `drops`, `corpse`, `takes`, `zones`, `killXp`, `temper`, `blood`, `sight`, `leash`, `taming`, `eats`, `torporDrain`, `breeds`, `still`, `tag`, `regions`, `mutations`, `alarm`, `tamedWalkSpeed`, `tamedSwimSpeed`, `tamedSprintMul`, `drag`, `mass`, `footprint`, `carriable`, `feces`, `eggChance`, `fistsTorpor`, `fly`, `grab`, `defendsEgg`, `riderWeight`, `missiles`, `structures`, `tameBonus`, `tamedHealth`, `variant`, `attacks`, `size`, `saddle`, `buffs`, `boss` | 13 |
+| `species/creature` | a creature's character, its status component and its entry | built | `mesh`, `color`, `radius`, `height`, `eyeHeight`, `walkSpeed`, `sprintMul`, `jumpSpeed`, `stats` | `skeleton`, `turn`, `strafe`, `swimSpeed`, `swimDepth`, `swimEyeHeight`, `stamina`, `food`, `slots`, `keeps`, `fists`, `bite`, `roar`, `combat`, `camera`, `drops`, `corpse`, `takes`, `zones`, `killXp`, `temper`, `blood`, `sight`, `leash`, `taming`, `eats`, `torporDrain`, `breeds`, `still`, `tag`, `regions`, `mutations`, `alarm`, `tamedWalkSpeed`, `tamedSwimSpeed`, `tamedSprintMul`, `drag`, `mass`, `footprint`, `carriable`, `feces`, `eggChance`, `fistsTorpor`, `fly`, `grab`, `defendsEgg`, `riderWeight`, `missiles`, `structures`, `tameBonus`, `tamedHealth`, `variant`, `family`, `attacks`, `size`, `saddle`, `buffs`, `boss` | 14 |
 | `species/civilian` | a humanoid creature | built | `mesh`, `color`, `radius`, `height`, `eyeHeight`, `walkSpeed`, `sprintMul`, `jumpSpeed`, `skeleton`, `stats` | `equips`, `slots`, `crouch`, `prone`, `strafe`, `turn`, `swimSpeed`, `stamina`, `food`, `fists`, `fistsTorpor`, `takes`, `zones`, `killXp`, `temper`, `sight`, `leash`, `torporDrain`, `still`, `drops`, `mass`, `suit` | 1 |
 | `species/vehicle` | a mechanical mount | built | `mesh`, `color`, `radius`, `height`, `eyeHeight`, `walkSpeed`, `sprintMul`, `jumpSpeed`, `vehicle`, `stats` | `skeleton`, `slots`, `keeps`, `still`, `takes`, `mass`, `fists`, `stamina`, `swimSpeed`, `strafe`, `drag`, `carriable`, `regions`, `corpse`, `drops` | 37 |
 | `species/target` | none, ours | built | `mesh`, `color`, `radius`, `height`, `eyeHeight`, `walkSpeed`, `sprintMul`, `jumpSpeed`, `skeleton`, `still` | `stats`, `equips`, `slots`, `zones`, `takes`, `torporDrain`, `crouch`, `prone`, `stamina`, `fists`, `food`, `drops`, `killXp` | 1 |
@@ -157,9 +157,9 @@ Asset slots:
 - `species/vehicle`: `#wreck` mesh, may with `vehicle`, from `{vehicle.wreck}`, else `none`; `#body` mesh, must, from `{mesh}`, else `box`; `#rig` rig, must, from `{mesh}`, else `rigid`; `#icon` icon, may, from `{id}/icon`, else `swatch`.
 - `species/target`: `#body/{head, torso, hands, legs, feet}` mesh, must with `skeleton`, from `{mesh}_{sex}/{key}`, else `{mesh}/{key}` then `core:mannequin/{key}`; `#hair/<hair>` mesh, may with `skeleton`, from `{mesh}_{sex}/hair/{key}`, else `none`; `#beard/<beard>` mesh, may with `skeleton`, from `{mesh}_{sex}/beard/{key}`, else `none`; `#icon` icon, may, from `{id}/icon`, else `swatch`.
 
-ARK's names: `swimDepth` is the origin's depth below water while floating, independent of tall plates or horns; `swimEyeHeight` is the breathing point's height in the conscious swimming pose; `suit` is ours: the flight suit's numbers, from the server's settings; `keeps` is GetSpoilingTimeMultiplier of its inventory; `fistsTorpor` is the torpor of a bare-handed strike; `drops` is DeathHarvestingComponent; `corpse` is DeathHarvestingComponent's health and damage per roll; `stats` is MaxStatusValues and the per-level gains; `takes` is DamageTypeAdjusters; `blood` is none: ours, how it shows in a visor's heat view; `bite` is AttackInfos; `combat` is ground attacks, charge and plate modes; `camera` is the mounted view measured against the saddle; `roar` is mounted roar range and interruption; `taming` is RequiredTameAffinity; `eats` is DinoSettings food effectiveness; `breeds` is EggItemsToSpawn, BabyAgeSpeed; `tag` is DinoNameTag; `regions` is the ColorSetDefinitions of RandomColorSetsMale, PreventColorizationRegions; `alarm` is the herd that flees with a creature when it is hurt; `tamedWalkSpeed` is the tamed base walking speed; `tamedSwimSpeed` is the tamed base swimming speed; `tamedSprintMul` is the tamed running speed; `drag` is drag weight; `mass` is mass; `footprint` is its body as others on foot meet it: back, front and radius along its facing; `carriable` is picked up and thrown by a player; `size` is the size of its body, which the loot it holds goes by; ARK's DeathInventoryTemplates; `feces` is the creature's feces item; `eggChance` is the chance of an egg in place of feces; `fly` is the flying speed, sprint and stamina, and the barrel roll; `grab` is the most drag weight a flyer carries; `defendsEgg` is a skittish flyer that turns on an egg thief; `riderWeight` is PassengerWeightMultiplier; `missiles` is the flyers' damage from projectiles that are not bullets; `structures` is the flyers' damage to structures; `tameBonus` is TamingMaxStatAdditions and TamingMaxStatMultipliers; `tamedHealth` is TamedBaseHealthMultiplier; `variant` is a child blueprint's kind; `attacks` is AttackInfos; `saddle` is SaddleItemClass; `buffs` is DefaultBuffs; `boss` is bIsBossDino.
+ARK's names: `swimDepth` is the origin's depth below water while floating, independent of tall plates or horns; `swimEyeHeight` is the breathing point's height in the conscious swimming pose; `suit` is ours: the flight suit's numbers, from the server's settings; `keeps` is GetSpoilingTimeMultiplier of its inventory; `fistsTorpor` is the torpor of a bare-handed strike; `drops` is DeathHarvestingComponent; `corpse` is DeathHarvestingComponent's health and damage per roll; `stats` is MaxStatusValues and the per-level gains; `takes` is DamageTypeAdjusters; `blood` is none: ours, how it shows in a visor's heat view; `bite` is AttackInfos; `combat` is ground attacks, charge and plate modes; `camera` is the mounted view measured against the saddle; `roar` is mounted roar range and interruption; `taming` is RequiredTameAffinity; `eats` is DinoSettings food effectiveness; `breeds` is EggItemsToSpawn, BabyAgeSpeed; `tag` is DinoNameTag; `regions` is the ColorSetDefinitions of RandomColorSetsMale, PreventColorizationRegions; `alarm` is the herd that flees with a creature when it is hurt; `tamedWalkSpeed` is the tamed base walking speed; `tamedSwimSpeed` is the tamed base swimming speed; `tamedSprintMul` is the tamed running speed; `drag` is drag weight; `mass` is mass; `footprint` is its body as others on foot meet it: back, front and radius along its facing; `carriable` is picked up and thrown by a player; `size` is the size of its body, which the loot it holds goes by; ARK's DeathInventoryTemplates; `feces` is the creature's feces item; `eggChance` is the chance of an egg in place of feces; `fly` is the flying speed, sprint and stamina, and the barrel roll; `grab` is the most drag weight a flyer carries; `defendsEgg` is a skittish flyer that turns on an egg thief; `riderWeight` is PassengerWeightMultiplier; `missiles` is the flyers' damage from projectiles that are not bullets; `structures` is the flyers' damage to structures; `tameBonus` is TamingMaxStatAdditions and TamingMaxStatMultipliers; `tamedHealth` is TamedBaseHealthMultiplier; `variant` is a child blueprint's kind; `family` is a wild replacement, its chance and its level scale; `attacks` is AttackInfos; `saddle` is SaddleItemClass; `buffs` is DefaultBuffs; `boss` is bIsBossDino.
 
-What names what: `drops[].item` names a `item`; `eats[].item` names a `item`; `breeds.egg` names a `prop/egg`; `feces` names a `item/feces`; `saddle` names a `item/saddle`; `buffs[]` names a `buff`.
+What names what: `drops[].item` names a `item`; `eats[].item` names a `item`; `breeds.egg` names a `prop/egg`; `feces` names a `item/feces`; `family.base` names a `species/creature`; `saddle` names a `item/saddle`; `buffs[]` names a `buff`.
 
 Packs may add to: `drops`, `eats`, `buffs`.
 
@@ -244,7 +244,7 @@ Packs may add to: `yields`.
 | `prop/container` | a death cache, a dropped bag | built | `mesh`, `color`, `radius`, `height`, `slots` |  | 4 |
 | `prop/sport` | A loose sports ball | built | `mesh`, `color`, `radius`, `height`, `slots`, `pitched` |  | 6 |
 | `prop/projectile` | a projectile actor | partial | `mesh`, `color`, `radius`, `height` | `pitched` | 6 |
-| `prop/egg` | a laid or dropped egg, fertilised or not | built | `mesh`, `color`, `radius`, `height` | `size`, `item`, `fertile` | 10 |
+| `prop/egg` | a laid or dropped egg, fertilised or not | built | `mesh`, `color`, `radius`, `height` | `size`, `item`, `fertile` | 11 |
 | `prop/cloud` | the gas and smoke actors of grenades | built | `mesh`, `color`, `radius`, `height` |  | 2 |
 | `prop/crate` | SupplyCrate_ | built | `mesh`, `color`, `radius`, `height`, `slots` |  | 3 |
 
@@ -407,7 +407,7 @@ built.
 
 **`item/vehicle`** (3): zzzzzskateboard_assembly, boat_assembly, helicopter_assembly.
 
-**`item/egg`** (20): dodo_egg, dodo_egg_fertile, parasaur_egg, parasaur_egg_fertile, pteranodon_egg, pteranodon_egg_fertile, raptor_egg, raptor_egg_fertile, trike_egg, trike_egg_fertile, stego_egg, stego_egg_fertile, carbonemys_egg, carbonemys_egg_fertile, rex_egg, rex_egg_fertile, spino_egg, spino_egg_fertile, brachio_egg, brachio_egg_fertile.
+**`item/egg`** (22): dodo_egg, dodo_egg_fertile, parasaur_egg, parasaur_egg_fertile, pteranodon_egg, pteranodon_egg_fertile, raptor_egg, raptor_egg_fertile, trike_egg, trike_egg_fertile, stego_egg, stego_egg_fertile, carbonemys_egg, carbonemys_egg_fertile, rex_egg, rex_egg_fertile, spino_egg, spino_egg_fertile, brachio_egg, brachio_egg_fertile, tek_parasaur_egg, tek_parasaur_egg_fertile.
 
 **`item/feces`** (4): feces_small, feces_medium, feces_large, feces_massive.
 
@@ -427,7 +427,7 @@ built.
 
 **`species/survivor`** (1): survivor.
 
-**`species/creature`** (13): dodo, grazer, parasaur, pteranodon, raptor, trike, stego, carbonemys, rex, spino, brachio, trilobite, pitbull.
+**`species/creature`** (14): dodo, grazer, parasaur, pteranodon, raptor, trike, stego, carbonemys, rex, spino, brachio, trilobite, pitbull, tek_parasaur.
 
 **`species/civilian`** (1): civilian.
 
@@ -459,7 +459,7 @@ built.
 
 **`prop/projectile`** (6): jet_missile_live, flare_live, grenade_live, arrow_stuck, grenade_smoke_live, grenade_poison_live.
 
-**`prop/egg`** (10): egg_dodo, egg_parasaur, egg_pteranodon, egg_raptor, egg_trike, egg_stego, egg_carbonemys, egg_rex, egg_spino, egg_brachio.
+**`prop/egg`** (11): egg_dodo, egg_parasaur, egg_pteranodon, egg_raptor, egg_trike, egg_stego, egg_carbonemys, egg_rex, egg_spino, egg_brachio, egg_tek_parasaur.
 
 **`prop/cloud`** (2): cloud_smoke, cloud_poison.
 

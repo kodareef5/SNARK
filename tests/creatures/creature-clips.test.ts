@@ -2,6 +2,12 @@
 // standing at rest, and from the frame they come is posed as a client that had every clip from the first poses it.
 
 import { expect } from "bun:test";
+import { readFileSync } from "node:fs";
+import { parsePack } from "../../shared/pack/pack.ts";
+import { GEAR_WORN } from "../../shared/sim/entities.ts";
+import { findAssets } from "../../tools/art/assets.ts";
+import { splitPack } from "../../tools/pack/split.ts";
+import { buildPack, unpackMeshes } from "../../tools/pack/write.ts";
 import { BONE_FLOATS, type FramePacket } from "../../client/core/render/packet.ts";
 import { writeBones } from "../../client/core/render/characters.ts";
 import { Pose } from "../../shared/anim/clip.ts";
@@ -87,4 +93,44 @@ test("a creature met before its clips have come is drawn at rest, and once they 
     if (k >= came) expect(rows(p)).toEqual(seen[k]!);
     else expect(atRest(today, p, 2)).toBe(false);
   }
+});
+
+test("the Tek body and saddle use the same streamed poses as a regular Parasaur", async () => {
+  const root = "core:parasaur", id = "core:tek_parasaur";
+  const specs = await findAssets();
+  const read = (name: string) => parsePack(readFileSync(specs.find(a => a.id === name)!.file));
+  const owner = read(root), shell = read(id);
+  const whole = buildPack([...unpackMeshes(owner), ...unpackMeshes(shell)], owner.palette, owner.clips.clips, owner.header.rigs);
+  const { manifest, files } = splitPack(whole, "animals");
+  expect(manifest.clips!.map(c => c.rig)).toEqual([root]);
+  const view = provingView(64, 36, { latencyMs: 100 }, { manifest, files: files.map(f => f.bytes) });
+  const { assets, characters } = view.scene;
+  const normal = view.reg.index.get(root)!, tek = view.reg.index.get(id)!, slot = assets.table.skeletons.get(root)!;
+  const worn = "core:saddle_parasaur/worn";
+  const body = assets.bind.own(id, "body");
+  expect(body).toBe(assets.table.find(id));
+  expect(assets.table.rig[body]).toBe(assets.table.rig[assets.table.find(worn)!]);
+  expect(assets.bind.id(id, "rig")).toBe(root);
+  expect(assets.bind.id(id, "clip", "run")).toBe(root + "/run");
+  expect(assets.clips(slot)).toBeNull();
+  view.remote.count = 1;
+  view.remote.kind[0] = tek; view.remote.id[0] = 42; view.remote.flags[0] = 1;
+  view.remote.x[0] = view.cam.x; view.remote.z[0] = view.cam.z + 7;
+  view.remote.y[0] = view.hf.heightAt(view.remote.x[0]!, view.remote.z[0]!);
+  view.remote.gear[GEAR_WORN] = view.reg.index.get("core:saddle_parasaur")!;
+  const drawn = new Set<string>();
+  for (let k = 0; k < 8; k++) {
+    view.scene.now = k * 100; view.port!.advance(view.scene.now);
+    const packet = view.scene.build(view.cam, view.remote);
+    for (let d = 0; d < packet.drawCount; d++) drawn.add(manifest.meshes[packet.drawMesh[d]!]?.id ?? "");
+  }
+  expect(drawn.has(id)).toBe(true);
+  expect(drawn.has(worn)).toBe(true);
+  expect(assets.clips(slot)).not.toBeNull();
+  const a = characters.creature(normal)!, b = characters.creature(tek)!;
+  expect(b.rig).toBe(a.rig);
+  expect(b.run).toBe(a.run);
+  expect(b.turnRight).toBe(a.turnRight);
+  expect(b.heavyTurns![1]).toBe(a.heavyTurns![1]);
+  expect(b.cornerGaits![1][0]!.clip).toBe(a.cornerGaits![1][0]!.clip);
 });

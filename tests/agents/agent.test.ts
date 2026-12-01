@@ -59,6 +59,7 @@ test("the protocol: a malformed line gets the parse error, a notification gets n
   expect(recipes.pick).toMatchObject({ needs: { stone: 1, wood: 1, thatch: 10 }, at: "hands", level: 1, known: false });
   expect((await p.ask("resources/read", { uri: "snark://nothing" }))!.error).toMatchObject({ code: INVALID_PARAMS, data: { uri: "snark://nothing" } });
   const creatures = JSON.parse((await p.ask("resources/read", { uri: "snark://creatures" }))!.result.contents[0].text);
+  expect(creatures.tek_parasaur).toMatchObject({ saddle: "saddle_parasaur", tames: true });
   expect(creatures.raptor).toMatchObject({ temper: "hunts", tames: true });
 });
 

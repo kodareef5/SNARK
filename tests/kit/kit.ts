@@ -304,7 +304,7 @@ export function tame(h: Harness, s: ClientSession, species: string, o: { at?: Sp
   look(h, s, made.e);
   told(h, s, "forcetame", "tamed ");
   if (o.saddled) {
-    const saddle = reg.saddleFits.indexOf(made.rec.kind);
+    const saddle = reg.saddleFits.indexOf(reg.family[made.rec.kind]!);
     if (saddle <= 0) throw new Error(`no saddle fits a ${species}`);
     told(h, s, `give ${reg.ids[saddle]} 1`, "gave 1 ");
     const from = s.inventory!.item.indexOf(saddle);

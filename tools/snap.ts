@@ -1623,7 +1623,7 @@ if (import.meta.main) {
   const saddles = arg("saddles");
   if (saddles !== undefined && !["worn", "saddled", "both", "own"].includes(saddles)) throw new Error(`--saddles takes worn, saddled, both or own, not "${saddles}"`);
   const species = arg("species") ?? "core:raptor";
-  const saddleOf = (reg: Registry): string => reg.ids[reg.saddleFits.findIndex((fits) => fits === reg.index.get(species))] ?? "";
+  const saddleOf = (reg: Registry): string => reg.ids[reg.saddleFits.findIndex((fits) => fits === reg.family[reg.index.get(species) ?? -1])] ?? "";
   const sampleSaddle = saddles && saddles !== "own" ? saddleAsset(saddles as Ways) : null;
   const extra = sampleSaddle ? saddleMeshes(frozenPack(), saddles as Ways) : [];
   // The conversion examples are skinned to the historical fixture, whose joints differ from the production rig.

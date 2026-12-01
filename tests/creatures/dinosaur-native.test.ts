@@ -19,7 +19,7 @@ import type { BitWriter } from "../../shared/net/codec.ts";
 import { BOX_OPEN, BOX_SELF, CMD_CLOSE, CMD_CRAFT, CMD_FEED, CMD_LEARN, CMD_MOVE, CMD_OPEN, RESULT_OK } from "../../shared/net/protocol.ts";
 import { BTN_MELEE, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, BTN_USE } from "../../shared/sim/character.ts";
 import { F_AWAKE, F_GROUNDED, F_PLAYER } from "../../shared/sim/entities.ts";
-import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE } from "../../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD } from "../../shared/sim/weapon.ts";
 import { IMPALE_SLOT } from "../../shared/sim/seats.ts";
 import { V_HEALTH, V_TORPOR } from "../../shared/sim/vitals.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
@@ -43,14 +43,14 @@ function yard(species = "trike", node?: { kind: string; x: number; z: number }) 
   h.host.creatures.mind.stay(e, 0xffffffff); ents.yaw[e] = 0; ents.pose(e, h.world.tick);
   const anim = h.world.anims[rec.kind]!;
   expect(anim).not.toBeNull();
-  expect(anim.rig.bones).toBeGreaterThanOrEqual(30);
+  expect(anim.rig.bones).toBeGreaterThanOrEqual(species === "tek_parasaur" ? 27 : 30);
   expect(anim.rig.clips.get("attack")!.bones).toBe(anim.rig.bones);
   expect(anim.rig.sockets.has("seat")).toBe(true);
   const pilot = h.pilots[0]!;
   if (node) h.host.harvest!.field.retain(5, 0, 1, () => false);
   const mount = () => {
     expect(h.host.taming.give(rec, me, 0, "forced")).toBe(true);
-    rec.saddle = h.reg.index.get(`core:saddle_${species}`)!;
+    rec.saddle = h.reg.saddleFits.indexOf(h.reg.family[rec.kind]!);
     h.host.refreshBody(rec); h.host.creatures.claimed(e);
     h.host.creatures.mind.stay(e, 0xffffffff);
     expect(h.host.riding.mount(client, e)).toBe(RESULT_OK);
@@ -143,14 +143,15 @@ test("native Trike defense recruits its herd and chooses an opportunistic charge
 });
 
 const saddleCases = [
-  { species: "trike", hide: 140, fiber: 80, wood: 25, torpor: 251 },
-  { species: "stego", hide: 200, fiber: 110, wood: 35, torpor: 501 },
+  { species: "trike", saddleName: "trike", hide: 140, fiber: 80, wood: 25, torpor: 251, beforeBite: 16000 },
+  { species: "stego", saddleName: "stego", hide: 200, fiber: 110, wood: 35, torpor: 501, beforeBite: 16000 },
+  { species: "tek_parasaur", saddleName: "parasaur", hide: 80, fiber: 50, wood: 15, torpor: 151, beforeBite: 10000 },
 ];
 
-for (const { species, hide, fiber, wood, torpor } of saddleCases) test(`a survivor crafts a native ${species} saddle, tames with berries and mounts the moving seat`, () => {
+for (const { species, saddleName, hide, fiber, wood, torpor, beforeBite } of saddleCases) test(`a survivor feeds a ${species} berries and rides with its crafted saddle`, () => {
   const f = yard(species);
   const id = (name: string) => f.h.reg.index.get(`core:${name}`)!;
-  const berry = id("berry"), saddle = id(`saddle_${species}`);
+  const berry = id("berry"), saddle = id(`saddle_${saddleName}`);
   const bag = f.h.host.items.inv(f.me);
   const command = (op: number, write?: (w: BitWriter) => void) => {
     const seq = f.ada.command(op, write);
@@ -181,7 +182,7 @@ for (const { species, hide, fiber, wood, torpor } of saddleCases) test(`a surviv
   for (const [item, count] of materials) expect(f.h.host.items.mint(f.me, item, count)).toBe(count);
   expect(f.h.host.items.mint(f.me, berry, 3)).toBe(3);
   f.h.host.progression.addXp(f.me, 1_000_000); f.h.run(300);
-  command(CMD_LEARN, w => w.u16(id(`engram-saddle_${species}`)));
+  command(CMD_LEARN, w => w.u16(id(`engram-saddle_${saddleName}`)));
   command(CMD_CRAFT, w => { w.u16(saddle); w.u8(1); });
   f.h.run(10000);
   expect(bag.total(saddle)).toBe(1);
@@ -194,7 +195,7 @@ for (const { species, hide, fiber, wood, torpor } of saddleCases) test(`a surviv
   expect(f.client.open).toBe(f.rec.pid);
   transfer(berry);
   expect(bag.total(berry)).toBe(0); expect(f.rec.inv!.total(berry)).toBe(3);
-  f.h.run(16000);
+  f.h.run(beforeBite);
   expect(f.h.host.taming.bites).toBe(0); expect(f.rec.team).toBe(0);
   f.h.run(4000);
   expect([f.h.host.taming.bites, f.h.host.taming.tamed, f.rec.out, f.rec.tame, f.rec.team]).toEqual([1, 1, false, null, f.me.team]);
@@ -423,5 +424,31 @@ test("parasaur dyes reach four body regions and spare the glossy eyes", async ()
       const [r, g, b] = pack.palette.subarray(index * 4, index * 4 + 3);
       expect(bare.some(rgb => Math.hypot(rgb[0]! - r!, rgb[1]! - g!, rgb[2]! - b!) < 30)).toBe(true);
     }
+  }
+});
+
+test("a summoned Tek Parasaur mounts on the base saddle and drives its tail", () => {
+  const h = new Harness({}, 1, 60, { dev: true, map: writeMap(flatMap(4)) });
+  try {
+    const ada = h.join("ada");
+    h.run(350); h.say(ada, "enablecheats"); h.say(ada, "tp 122 120");
+    expect(h.say(ada, "gmsummon tek_parasaur 180")).toEqual(["summoned core:tek_parasaur level 180, tamed and saddled"]);
+    const kind = h.reg.index.get("core:tek_parasaur")!, base = h.reg.index.get("core:parasaur")!;
+    const rec = [...h.host.records.byPid.values()].find(r => r.kind === kind)!;
+    expect(rec.saddle).toBe(h.reg.index.get("core:saddle_parasaur")!);
+    const anim = h.world.anims[kind]!;
+    expect(anim.rig).toBe(h.world.anims[base]!.rig);
+    expect(anim.rig.ragdoll!.bone.length).toBeGreaterThan(1);
+    expect(anim.rig.sockets.has("tail_strike")).toBe(true);
+    expect(anim.rig.clips.has("attack_tail")).toBe(true);
+    const ent = h.host.records.entOf.get(rec.pid)!;
+    expect(h.host.riding.mount(h.client(ada)!, ent)).toBe(RESULT_OK);
+    h.run(250);
+    expect(ada.driving).toBe(ent);
+    h.pilots[0]!.buttons = BTN_SECONDARY; h.run(150);
+    expect(h.world.ents.act[ent]).toBe(ACT_RELOAD);
+    expect(h.reg.groundActions[kind]!.secondary!.socket).toBe("tail_strike");
+  } finally {
+    h.host.shutdown();
   }
 });

@@ -216,7 +216,8 @@ export class CreatureSounds {
   private bookOf(kind: number): Book | null {
     const d = this.reg.defs[kind];
     if (d?.type !== "species") return null;
-    const book = new Book(d.id, `species/${d.class}`, this.made[kind] ?? null, this.reg.bodyHeight[kind]!, this.lib, this.res, d.bite ? (this.reg.weapon[kind]?.strikeTick ?? null) : null, this.sheets.find((s) => s.owner === d.id) ?? null, !!d.roar || d.id === PITBULL_BODY);
+    const owner = d.family?.base ?? d.id;
+    const book = new Book(owner, `species/${d.class}`, this.made[kind] ?? null, this.reg.bodyHeight[kind]!, this.lib, this.res, d.bite ? (this.reg.weapon[kind]?.strikeTick ?? null) : null, this.sheets.find((s) => s.owner === owner) ?? null, !!d.roar || d.id === PITBULL_BODY);
     return book.reach > 0 ? book : null;
   }
 

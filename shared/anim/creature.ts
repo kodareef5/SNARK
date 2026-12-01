@@ -206,9 +206,9 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     this.fall = named("fall");
     this.land = named("land");
     this.turn = named("turn");
-    this.turnRight = this.turn ? mirrored(this.turn, rig.names) : null;
+    this.turnRight = this.turn ? mirrored(this.turn, rig) : null;
     const heavy = turns && this.turn ? named("turn_heavy") : null;
-    this.heavyTurns = heavy ? [heavy, mirrored(heavy, rig.names)] : null;
+    this.heavyTurns = heavy ? [heavy, mirrored(heavy, rig)] : null;
     this.startled = named("startled");
     this.flinch = named("flinch");
     this.torporIn = named("torpor_in");
@@ -237,7 +237,7 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     const corners = this.gaits.map(g => rig.clips.get(g === this.walkGait ? "walk_turn" : "run_turn"));
     this.cornerGaits = turns && corners.length > 0 && corners.every((c, i) => c?.loop && c.frames === this.gaits[i]!.clip.frames)
       ? [this.gaits.map((g, i) => ({ ...g, clip: corners[i]! })),
-         this.gaits.map((g, i) => ({ ...g, start: g.start + .5, clip: mirrored(corners[i]!, rig.names) }))]
+         this.gaits.map((g, i) => ({ ...g, start: g.start + .5, clip: mirrored(corners[i]!, rig) }))]
       : null;
     // Walk speed is two thirds of the threshold in Registry.runAt.
     this.carriage = turns && !this.cornerGaits && rig.sections.head >= 0 ? new Carriage(rig, (runAt * 2) / 3) : null;
@@ -363,8 +363,15 @@ function turnedBones(clip: Clip, legs: Uint8Array): Uint8Array {
   return Uint8Array.from(out);
 }
 
+const mirrors = new WeakMap<Rig, WeakMap<Clip, Clip>>();
+
 /** `clip` with left and right swapped: bones named "_l" and "_r", or ".L" and ".R", trade places across the body's middle. */
-function mirrored(clip: Clip, names: readonly string[]): Clip {
+function mirrored(clip: Clip, rig: Rig): Clip {
+  let bank = mirrors.get(rig);
+  if (!bank) mirrors.set(rig, bank = new WeakMap());
+  const cached = bank.get(clip);
+  if (cached) return cached;
+  const names = rig.names;
   const other = names.map((n, b) => {
     const m = n.replace(/([._])([lLrR])$/, (_, mark: string, side: string) => mark + ({ l: "r", r: "l", L: "R", R: "L" } as Record<string, string>)[side]);
     const i = names.indexOf(m);
@@ -386,7 +393,9 @@ function mirrored(clip: Clip, names: readonly string[]): Clip {
     root[f * 3 + 1] = clip.root[f * 3 + 1]!;
     root[f * 3 + 2] = clip.root[f * 3 + 2]!;
   }
-  return { id: `${clip.id}/mirrored`, bones: clip.bones, frames: clip.frames, loop: clip.loop, rot, root };
+  const result = { id: `${clip.id}/mirrored`, bones: clip.bones, frames: clip.frames, loop: clip.loop, rot, root };
+  bank.set(clip, result);
+  return result;
 }
 
 function smooth(x: number): number {
@@ -1161,7 +1170,7 @@ export function speciesAnim(reg: Registry, i: number, rig: Rig): CreatureAnim {
 export function creatureAnims(reg: Registry, rigOf: (d: SpeciesDef) => Rig | null | undefined, puppy?: Rig): (CreatureAnim | null)[] {
   return reg.defs.map((d, i) => {
     if (d?.type !== "species" || d.skeleton === undefined || d.skeleton === HUMAN.id) return null;
-    const rig = rigOf(d);
+    const rig = rigOf(reg.defs[reg.family[i]!] as SpeciesDef);
     const adult = rig ? speciesAnim(reg, i, rig) : null;
     if (adult && d.id === PITBULL_BODY && puppy) adult.puppy = speciesAnim(reg, i, puppy);
     return adult;

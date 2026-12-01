@@ -335,11 +335,11 @@ artTest("what hatches is nobody's and helpless until someone takes it; then it i
 
   // At a quarter of adult size, a ray at 1.6 m passes over it and a ray at 0.4 m hits it.
   // Each ray comes level from 4 m off on the side given and ends just past the body's middle. It ignores Ada.
-  const cast = (who: number, up: number, ux: number, uz: number): number => h.host.combat.castBodies(h.ent(ada), ents.x[who]! + ux * 4, ents.y[who]! + up, ents.z[who]! + uz * 4, -ux, 0, -uz, 4.5);
+  const cast = (who: number, up: number, ux: number, uz: number, reach = 4.5): number => h.host.combat.castBodies(h.ent(ada), ents.x[who]! + ux * 4, ents.y[who]! + up, ents.z[who]! + uz * 4, -ux, 0, -uz, reach);
   const [ux, uz] = [(first.x - ents.x[f.e]!) / off, (first.z - ents.z[f.e]!) / off];
   expect(cast(m.e, 1.6, 1, 0)).toBe(m.e);
-  // The high ray can reach the mother's flank behind her hatchling.
-  expect(cast(e, 1.6, ux, uz)).toBe(f.e);
+  // The high ray continues past the hatchling to the middle of its mother.
+  expect(cast(e, 1.6, ux, uz, 4 + off)).toBe(f.e);
   expect(cast(e, 0.4, ux, uz)).toBe(e);
   expect(youngScale(reg.birthScale[baby.kind]!, baby.span, baby.grown, h.world.tick)).toBeLessThan(0.35);
   // Clients get span and grown, the two numbers they scale the drawn body by.
@@ -578,4 +578,33 @@ test("a whole client, looking at an egg, is told when it will hatch and takes it
   app.key("KeyE", false);
   run(400);
   expect([baby.team, app.ui.screen<NamePrompt>("naming").open, app.ui.frame.find(KEY_NAME_TITLE)!.text]).toEqual([me.team, true, `Yours: a young parasaur, level ${baby.genome!.level}`]);
+});
+
+test("two Tek Parasaurs hatch a Tek egg while an ordinary Parasaur cannot pair", () => {
+  const { h, ada, at, me } = pen();
+  try {
+    h.say(ada, "setting EggHatchSpeedMultiplier 500");
+    const female = tame(h, me, "tek_parasaur", at.x - 2, at.z + 3, true);
+    const regular = tame(h, me, "parasaur", at.x + 2, at.z + 3, false);
+    expect(order(h, ada, female.e, ORDER_MATE)).toBe(RESULT_OK);
+    expect(order(h, ada, regular.e, ORDER_MATE)).toBe(RESULT_OK);
+    h.run(2200);
+    expect(h.host.breeding.pairCount).toBe(0);
+    const male = tame(h, me, "tek_parasaur", at.x - 2, at.z + 6.5, false);
+    expect(order(h, ada, male.e, ORDER_MATE)).toBe(RESULT_OK);
+    h.run(33000);
+    const laid = eggs(h);
+    expect(laid.length).toBeGreaterThan(0);
+    for (const rec of laid) {
+      expect(rec.kind).toBe(id("egg_tek_parasaur"));
+      expect(reg.propFertile[rec.kind]).toBe(id("tek_parasaur_egg_fertile"));
+      expect(rec.egg!.species).toBe(id("tek_parasaur"));
+      expect([rec.genome!.mother, rec.genome!.father]).toEqual([female.rec.pid, male.rec.pid]);
+    }
+    h.run(12000);
+    expect(eggs(h)).toHaveLength(0);
+    expect(young(h).map(r => r.kind)).toEqual(laid.map(() => id("tek_parasaur")));
+  } finally {
+    h.host.shutdown();
+  }
 });

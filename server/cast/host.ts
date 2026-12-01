@@ -1172,7 +1172,7 @@ export class CastHost {
     const saddleIn = (rec: EntityRecord, kind: number): number => {
       if (!rec.inv) return -1;
       const inv = items.inv(rec);
-      for (let s = 0; s < carriedSlots(inv); s++) if (inv.item[s] !== 0 && reg.saddleFits[inv.item[s]!] === kind) return s;
+      for (let s = 0; s < carriedSlots(inv); s++) if (inv.item[s] !== 0 && reg.saddleFits[inv.item[s]!] === reg.family[kind]) return s;
       return -1;
     };
     const mount: CastMount | undefined = riding ? {

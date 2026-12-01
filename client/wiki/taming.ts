@@ -12,7 +12,7 @@ export function setupTamingTools(settings: Promise<ServerSaid | null>): void {
     const tame = JSON.parse(table.dataset.taming) as TamingInput;
     let world = AT_DEFAULTS;
     const update = (): void => {
-      const maximum = tamingMaximum(world);
+      const maximum = tamingMaximum(world, tame.levelScale);
       input.max = String(maximum);
       const level = input.valueAsNumber;
       const valid = Number.isInteger(level) && level >= 1 && level <= maximum;

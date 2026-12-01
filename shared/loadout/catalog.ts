@@ -47,7 +47,7 @@ export function loadoutCatalog(reg: Registry): LoadoutCatalog {
   for (let i = 1; i < reg.defs.length; i++) {
     const d = reg.defs[i];
     if (d?.type !== "species" || d.class !== "creature") continue;
-    species.push({ id: d.id, label: (d as { label?: string }).label ?? words(d.id), saddle: saddled.has(i) });
+    species.push({ id: d.id, label: (d as { label?: string }).label ?? words(d.id), saddle: saddled.has(reg.family[i]!) });
   }
   return { items, species, quality: [...QUALITY_NAMES] };
 }

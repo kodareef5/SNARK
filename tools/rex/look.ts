@@ -110,7 +110,7 @@ async function ride(port: number, who: number, id: string, tier: string): Promis
   if (!p) throw new Error(`${id} is not among --species`);
   const reg = world.reg, owner = server.host.records.byPid.get(client.pid)!, rec = server.host.records.byPid.get(world.ents.pid[p.e]!)!;
   if (!server.host.taming.give(rec, owner, 0, "forced")) throw new Error(`could not tame ${id}`);
-  rec.saddle = reg.saddleFits.indexOf(reg.index.get(id)!);
+  rec.saddle = reg.saddleFits.indexOf(reg.family[rec.kind]!);
   if (rec.saddle <= 0) throw new Error(`no saddle fits ${id}`);
   server.host.refreshBody(rec);
   world.ents.setPosition(client.ent, p.x, ground(p.x, p.z), p.z - 3);

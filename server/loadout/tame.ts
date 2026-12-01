@@ -54,7 +54,7 @@ export function keptTame(ctx: TameContext, owner: EntityRecord, kind: number, le
   p.team = owner.team;
   p.te = 0;
   // Worn as a saddle put on through its inventory is: out of the ledger until it is taken off.
-  p.saddle = saddled ? Math.max(0, reg.saddleFits.indexOf(kind)) : 0;
+  p.saddle = saddled ? Math.max(0, reg.saddleFits.indexOf(reg.family[kind]!)) : 0;
   // Where a load sets it, should no ball name it then (Balls.resume).
   const e = records.entOf.get(owner.pid);
   const ents = world.ents;

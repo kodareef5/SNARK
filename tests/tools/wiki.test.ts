@@ -39,7 +39,7 @@ test("the wiki is of what a player meets: no scenery, no target, no creature wit
     "core:air_carrier", "core:air_trailer",
     "core:belvedere", "core:berlinetta", "core:boat", "core:boat_police", "core:boat_rescue", "core:brachio", "core:bus", "core:caravan", "core:carbonemys", "core:civilian", "core:compact", "core:concept003", "core:dodo", "core:fastback", "core:helicopter",
     "core:helicopter_police", "core:helicopter_rescue", "core:jon_boat", "core:lagoon", "core:manta", "core:meridian", "core:monster_truck", "core:muscle_car", "core:needle",
-    "core:panel_van", "core:parasaur", "core:patrol_jeep", "core:patrol_sedan", "core:pitbull", "core:pteranodon", "core:raptor", "core:rex", "core:riptide", "core:semi", "core:solstice", "core:sovereign", "core:spino", "core:stego", "core:survey_drone", "core:survivor", "core:tanker", "core:taxi", "core:thunderbolt",
+    "core:panel_van", "core:parasaur", "core:patrol_jeep", "core:patrol_sedan", "core:pitbull", "core:pteranodon", "core:raptor", "core:rex", "core:riptide", "core:semi", "core:solstice", "core:sovereign", "core:spino", "core:stego", "core:survey_drone", "core:survivor", "core:tanker", "core:taxi", "core:tek_parasaur", "core:thunderbolt",
     "core:trike", "core:veloce", "core:zephyr", "core:zzzzzskateboard",
   ]);
   expect(entries.filter((e) => e.kind === "landmarks").map((e) => e.id).sort()).toEqual(LANDMARKS.map((l) => l.name).sort());
@@ -61,6 +61,9 @@ test("a creature's page has its stats by level, the wiki's taming table, its dro
     ["120", "244", "4 min 27 s", "40 in 5 min 20 s", "5", "2"],
     ["150", "298", "4 min 48 s", "48 in 6 min 24 s", "10", "3"],
   ]);
+  const tek = byId("core:tek_parasaur");
+  expect(tek.facts.find(f => f.label === "Rideable")!.value).toContainEqual({ id: "core:saddle_parasaur" });
+  expect(tek.tables.find(t => t.title === "Taming")!.rows.at(-1)![0]).toBe("180");
   const raptor = byId("core:raptor");
   expect(raptor.tables.find((t) => t.title === "Stats")!.rows[0]).toEqual(["Health", "200", "+40 (20%)", "+5.4%"]);
   expect(raptor.tables.find((t) => t.title === "Harvesting")!.rows).toEqual([

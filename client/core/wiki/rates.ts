@@ -74,6 +74,7 @@ export const settingText = (v: number | boolean | string): string => (typeof v =
 /** A species' taming, as its table is worked out: its numbers, its torpor curve, what it eats and the doses that keep it down. */
 export interface TamingInput {
   readonly p: TameParams;
+  readonly levelScale?: number;
   /** The torpidity curve's base and gain a wild level, and the torpor it loses a second at level 1. */
   readonly torpor: readonly [base: number, gain: number, drain: number];
   readonly eats: readonly (readonly [affinity: number, food: number])[];
@@ -82,13 +83,13 @@ export interface TamingInput {
 
 const wildDifficulty = (s: ServerSaid): number => difficulty(value(s, "DifficultyOffset"), value(s, "OverrideOfficialDifficulty"));
 
-export function tamingMaximum(s: ServerSaid = AT_DEFAULTS): number {
-  return wildLevel(30, wildDifficulty(s));
+export function tamingMaximum(s: ServerSaid = AT_DEFAULTS, levelScale = 1): number {
+  return wildLevel(30, wildDifficulty(s) * levelScale);
 }
 
 /** The levels a taming table is given at: 1 and each fifth of the way to the most a wild creature is on the server. */
-export function tamingLevels(s: ServerSaid = AT_DEFAULTS): number[] {
-  const d = wildDifficulty(s);
+export function tamingLevels(s: ServerSaid = AT_DEFAULTS, levelScale = 1): number[] {
+  const d = wildDifficulty(s) * levelScale;
   return [...new Set([1, 6, 12, 18, 24, 30].map((step, k) => (k === 0 ? 1 : wildLevel(step, d))))];
 }
 
@@ -107,5 +108,5 @@ export function tamingRow(t: TamingInput, level: number, s: ServerSaid = AT_DEFA
 }
 
 export function tamingRows(t: TamingInput, s: ServerSaid = AT_DEFAULTS): string[][] {
-  return tamingLevels(s).map((level) => tamingRow(t, level, s));
+  return tamingLevels(s, t.levelScale).map((level) => tamingRow(t, level, s));
 }
