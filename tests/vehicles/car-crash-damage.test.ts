@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
+import { BTN_JUMP } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -40,6 +41,9 @@ function crash(speed: number, angle: number, remaining = 800, multiplier = .5) {
     expect(record.inv!.total(cargo)).toBe(3);
     const health = hp(), hull = ents.vehicleHullCondition[v], engine = ents.vehicleEngineCondition[v], on = ents.vehicleEngineOn[v];
     if (hull === 0) {
+      h.pilots[0]!.buttons = BTN_JUMP;
+      for (let i = 0; i < 50 && !h.host.vehicles.stopped(car); i++) h.run(100);
+      expect(h.host.vehicles.stopped(car)).toBe(true);
       h.host.urban.dismount(a);
       h.run(1300);
       ents.setPosition(a.ent, ents.x[car]! + 2, ents.y[car]!, ents.z[car]!);
