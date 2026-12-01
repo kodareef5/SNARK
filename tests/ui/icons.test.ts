@@ -94,6 +94,16 @@ test("an item is drawn from its own dropped mesh, else its own held mesh, and ne
   expect(subjects(["core:pick", "core:pick/dropped", "core:stone/dropped"]).sort()).toEqual(["core:pick/icon core:pick/dropped", "core:stone/icon core:stone/dropped"]);
 });
 
+test("a saddle without dropped art shows its fitted equipment in inventory", () => {
+  const items = ["core:saddle_great_white_shark", "core:saddle_great_white_shark_tek"];
+  const worn = items.map(id => id + "/worn");
+  const subjects = iconSubjects(reg.defs, id => worn.includes(id));
+  for (const id of items) expect(subjects.find(s => s.owner === id)?.mesh).toBe(id + "/worn");
+  const dropped = items[0] + "/dropped";
+  expect(iconSubjects(reg.defs, id => id === dropped || worn.includes(id))
+    .find(s => s.owner === items[0])?.mesh).toBe(dropped);
+});
+
 test("a structure's item with no mesh of its own is drawn as the first structure it places stands, in that structure's colour", () => {
   const subjects = (meshes: string[]): string[] => iconSubjects(reg.defs, (id) => meshes.includes(id)).map((s) => `${s.icon} ${s.mesh} ${s.colors[0]}`);
   const mortar = reg.defs.find((d) => d?.id === "core:mortar") as { color: number };
