@@ -8,7 +8,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FACADE_TIERS } from "../../client/core/render/facade.ts";
-import { TIERS, forTouch, tierOf } from "../../client/core/assets/tiers.ts";
+import { TIERS, forTouch, looksFar, tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { GL } from "../../client/core/devicegpu.ts";
 import { ladder } from "../../client/core/governor.ts";
@@ -136,7 +136,9 @@ test("the lit tiers look the sun's shadow up as their tier says, with the same t
       // A textured draw wears a bent kerb (bend.ts), and a built piece past worn its core (surface.ts), where the finishes are read in full.
       const street = name === "flat" || name === "seeThrough" ? "#define STREET_FINISH\n#define STREET\n" : name === "surface" ? `#define STREET\n${tier.finish === "full" ? "#define BENT_WEAR\n#define PIECE_SPALL\n" : ""}` : "";
       const cells = pad ? pad + "#define TEK_CELLS\n" : "";
-      expect(p.defines).toBe(`${name === "surface" ? "#define TRANSFER_CUT\n" : ""}${road}${street}${relief}${slant}${weather}${facades}#define SHADOW_CASCADES ${MAX_CASCADES}\n#define SHADOW_TAPS ${Math.sqrt(taps)}\n#define SHADOW_SIZE ${size}.0\n${tier.shadows.lamp ? "#define LAMP\n" : ""}#define ORB_SHADE\n${(name === "terrain" ? tier.orb.ground : tier.orb.light) ? "#define ORB_LIGHT\n" : ""}${tier.fields.line > (name === "terrain" ? 0 : 1) ? "#define FIELD_LINE\n" : ""}${tier.fires.lights > 0 ? "#define FIRE_LIGHT\n" : ""}#define ROAD_LIGHT_CARS ${tier.roadLightCars}\n${tier.contact ? "#define CONTACT\n" : ""}${tier.roofs ? "#define ROOF\n" : ""}${cells}`);
+      // The near ground, statics and far meshes fade into the far look where the tier draws one (programs.ts fadeOf).
+      const fade = ["flat", "terrain", "far"].includes(name) && looksFar(tier) ? "#define LOOK_FADE\n" : "";
+      expect(p.defines).toBe(`${name === "surface" ? "#define TRANSFER_CUT\n" : ""}${road}${street}${relief}${slant}${weather}${facades}${fade}#define SHADOW_CASCADES ${MAX_CASCADES}\n#define SHADOW_TAPS ${Math.sqrt(taps)}\n#define SHADOW_SIZE ${size}.0\n${tier.shadows.lamp ? "#define LAMP\n" : ""}#define ORB_SHADE\n${(name === "terrain" ? tier.orb.ground : tier.orb.light) ? "#define ORB_LIGHT\n" : ""}${tier.fields.line > (name === "terrain" ? 0 : 1) ? "#define FIELD_LINE\n" : ""}${tier.fires.lights > 0 ? "#define FIRE_LIGHT\n" : ""}#define ROAD_LIGHT_CARS ${tier.roadLightCars}\n${tier.contact ? "#define CONTACT\n" : ""}${tier.roofs ? "#define ROOF\n" : ""}${cells}`);
       expect(p.samplers.uShadow).toBe(UNIT.shadow);
       expect(PROGRAMS[name]!(tier, "rgba", true).defines).toContain(`${size}.0\n#define SHADOW_HARD\n`);
       // One cascade fewer, none, or shadows turned off: the lookup stops at the frame's cascades, and nothing is compiled again.
