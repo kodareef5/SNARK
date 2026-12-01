@@ -244,6 +244,8 @@ export interface CreatureAsset {
   /** Credit displayed in the creature’s game wiki entry for an adapted model. */
   readonly modelCredit?: string;
   readonly kind: "creature";
+  /** Native rig of a sibling creature whose exact bind joints this mesh follows. */
+  readonly sharedRig?: string;
   readonly source: ModelSource;
   /** Metres to one of the model's units. */
   readonly scale: number;

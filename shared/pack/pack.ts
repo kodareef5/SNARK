@@ -161,6 +161,8 @@ export interface PackMesh {
   skeleton?: string;
   /** Index into `rigs` of the body this mesh was made on. Absent when it was made on the skeleton itself. */
   rig?: number;
+  /** A standalone body asset resolves its external rig when assembling the game pack. */
+  sharedRig?: { id: string; bind: string };
   /** The first level that is flat: it and every coarser one have no surface. Absent when every level is flat. */
   flat?: number;
   /**

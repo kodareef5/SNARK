@@ -22,7 +22,8 @@ import { detailInputs } from "../pack/details.ts";
 import { SLOW_MOST, slowSurfaceError, surfaceError } from "../pack/error.ts";
 import { boundsOf } from "../pack/lying.ts";
 import { spanOf } from "../pack/surface.ts";
-import { unpackMeshes, type SourceLod, type SourceMesh } from "../pack/write.ts";
+import { rigOwner } from "./shared-rig.ts";
+import { bindHash, unpackMeshes, type SourceLod, type SourceMesh } from "../pack/write.ts";
 import { landmarkOf, type Asset } from "./assets.ts";
 import { HOLD_BONES } from "./build.ts";
 import type { CreatureAsset, PieceSpec } from "./spec.ts";
@@ -508,13 +509,16 @@ function measureGait(poser: Poser, clip: Clip, name: string, feet: readonly stri
 
 function checkCreature(asset: Asset, spec: CreatureAsset, pack: Pack, meshes: SourceMesh[], report: Report): void {
   const { faults, notes } = report;
-  const packRig = pack.header.rigs.find((r) => r.id === asset.id);
-  const rig = packRig && buildRig(packRig, pack.clips);
+  const shared = spec.sharedRig ? rigOwner(asset, spec.sharedRig) : null;
+  const packRig = shared?.rig ?? pack.header.rigs.find((r) => r.id === asset.id);
+  const rig = packRig && buildRig(packRig, shared?.clips ?? pack.clips);
   const mesh = meshes.find((m) => m.id === asset.id);
   if (!rig || !packRig || !mesh) {
     faults.push(`${asset.id}: the pack has no ${mesh ? "rig" : "mesh"} of that id`);
     return;
   }
+  if (shared && (mesh.sharedRig?.id !== shared.rig.id || mesh.sharedRig.bind !== bindHash(shared.rig) || pack.header.rigs.length || pack.clips.clips.length))
+    faults.push(`${asset.id}: the standalone mesh must reference the current shared rig and own no animation data`);
   report.meshes.push(measureMesh(mesh, pack, spec.budgets.triangles, faults, rig.bones));
   const poser = new Poser(rig);
   report.rig = { skeleton: packRig.skeleton, bones: rig.bones, capsules: (packRig.caps?.length ?? 0) / 9, buried: buriedCapsules(poser), sockets: [...rig.sockets.keys()] };
@@ -555,7 +559,7 @@ function checkCreature(asset: Asset, spec: CreatureAsset, pack: Pack, meshes: So
   if (spec.ragdoll) report.ragdoll = checkRagdoll(rig, spec, pack, faults, notes);
   if (spec.breath !== undefined) {
     if (!Array.isArray(spec.breath) || spec.breath.length !== 2 || spec.breath[0] === spec.breath[1] || !rig.breath || spec.breath.some((name, i) => rig.sockets.get(name) !== rig.breath![i])) faults.push("breathing: missing or invalid native airway pair; build the asset again");
-  } else if (packRig.breath !== undefined) faults.push("breathing: native airway pair is absent from the asset; build the asset again");
+  } else if (!shared && packRig.breath !== undefined) faults.push("breathing: native airway pair is absent from the asset; build the asset again");
   if (spec.ground) {
     const ground = rig.ground, wanted = spec.ground;
     if (!ground || ground.legs.length !== wanted.legs.length) faults.push("ground fitting: missing or invalid native leg chains; build the asset again");

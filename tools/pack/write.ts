@@ -1,5 +1,6 @@
 // Builds pack files from meshes in authoring form.
 
+import { createHash } from "node:crypto";
 import type { Clip } from "../../shared/anim/clip.ts";
 import { B_FOOT_L, B_FOOT_R, B_TOE_L, B_TOE_R, B_LOWER_LEG_L, B_LOWER_LEG_R, HUMAN } from "../../shared/anim/human.ts";
 import {
@@ -13,6 +14,11 @@ import { cornerByte } from "../../shared/world/city.ts";
 import { surfaceError } from "./error.ts";
 import { rankSprays } from "./sprays.ts";
 import { decodeSkin, decodeSurface, encodeSkin, encodeSurface, tangentsOf, uvRange } from "./surface.ts";
+
+/** Joint order, hierarchy and bind coordinates must match before a shared skin can draw. */
+export function bindHash(rig: PackRig): string {
+  return createHash("sha256").update(JSON.stringify([rig.skeleton, rig.names, rig.parent, rig.rest])).digest("hex");
+}
 
 /** One level of detail before quantization. */
 export interface SourceLod {
@@ -48,6 +54,7 @@ export interface SourceMesh {
   /** Skeleton the vertices follow, and optionally the rig (by id) the mesh was made on. */
   skeleton?: string;
   rig?: string;
+  sharedRig?: PackMesh["sharedRig"];
   /**
    * The first level that is flat. The levels before it are drawn with materials. It and every coarser one are written
    * flat, whatever else they have. Absent when every level is flat.
@@ -238,7 +245,12 @@ export function buildPack(meshes: SourceMesh[], palette: Uint8Array, clips: read
     const out: PackMesh = { id: mesh.id, center, half, lods: [] };
     if (mesh.collider) out.collider = mesh.collider;
     if (mesh.skeleton) out.skeleton = mesh.skeleton;
-    if (mesh.rig) {
+    if (mesh.sharedRig) {
+      const index = header.rigs.findIndex(r => r.id === mesh.sharedRig!.id);
+      if (index < 0) out.sharedRig = mesh.sharedRig;
+      else if (bindHash(header.rigs[index]!) !== mesh.sharedRig.bind) throw new Error(`${mesh.id}: shared bind pose differs from ${mesh.sharedRig.id}`);
+      else out.rig = index;
+    } else if (mesh.rig) {
       out.rig = header.rigs.findIndex((r) => r.id === mesh.rig);
       if (out.rig < 0) throw new Error(`${mesh.id}: rig "${mesh.rig}" is not in the pack`);
     }
@@ -410,6 +422,7 @@ export function unpackMeshes(pack: Pack): SourceMesh[] {
     if (m.collider) out.collider = m.collider;
     if (m.skeleton) out.skeleton = m.skeleton;
     if (m.rig !== undefined) out.rig = pack.header.rigs[m.rig]!.id;
+    if (m.sharedRig) out.sharedRig = m.sharedRig;
     const faces = meshFaces(pack, m);
     if (faces) out.faces = faces.slice();
     if (m.flat === undefined) return out;

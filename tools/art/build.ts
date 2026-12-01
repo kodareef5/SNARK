@@ -17,7 +17,8 @@ import { spanOf, tangentsOf } from "../pack/surface.ts";
 import type { MaterialMaps } from "../pack/texture.ts";
 import { buildDetails } from "../pack/details.ts";
 import { stateFinishes } from "./finishes.ts";
-import { buildPack, unpackMeshes, type SourceDetails, type SourceLod, type SourceMesh } from "../pack/write.ts";
+import { rigOwner } from "./shared-rig.ts";
+import { bindHash, buildPack, unpackMeshes, type SourceDetails, type SourceLod, type SourceMesh } from "../pack/write.ts";
 import type { Asset } from "./assets.ts";
 import { RAW, blender, withScratch } from "./blender.ts";
 import { convertBodies, convertClipLibraries } from "./human.ts";
@@ -137,9 +138,22 @@ export function convertModel(asset: Asset & { spec: CreatureAsset }, glb: string
       budgets: t.budgets, flat: t.flat ?? Math.max(1, t.budgets.length), maps: t.maps, palette, preserveBones, distanceLods, holdParts: spec.holdParts,
     });
   }
+  if (spec.sharedRig) {
+    const owner = rigOwner(asset, spec.sharedRig).rig;
+    const bind = bindHash(owner);
+    if (bindHash(made.rig) !== bind) out.faults.push(`${asset.id}: the bind joints differ from ${owner.id}`);
+    if (spec.clips.length || spec.ragdoll || spec.ground || spec.breath || spec.feet.length || spec.zones.length || spec.sockets.length || spec.hitSurfaces?.length || Object.keys(spec.gaits).length) {
+      out.faults.push(`${asset.id}: the shared rig already owns its clips, contacts, sockets and gaits`);
+    }
+    for (const mesh of meshes) {
+      delete mesh.rig;
+      mesh.sharedRig = { id: owner.id, bind };
+    }
+  } else {
+    out.rigs.push(made.rig);
+    out.clips.push(...made.clips);
+  }
   out.meshes.push(...meshes);
-  out.rigs.push(made.rig);
-  out.clips.push(...made.clips);
   out.warnings.push(...made.warnings);
   out.faults.push(...made.faults);
   const w = made.weights;
@@ -396,7 +410,7 @@ export function repack(file: Uint8Array, levels: boolean, asset?: Asset): Uint8A
   const meshes = unpackMeshes(pack).map((m) => {
     // What a piece's asset states of its levels' errors now, it states again.
     const measured = withStated({ ...m, lods: m.lods.map(({ error: _, ...lod }) => colour(m, lod)) }, stating.find((p) => p.id === m.id)?.errors, faults);
-    if (!levels || m.rig === undefined || !own.has(m.rig)) return measured;
+    if (!levels || (!m.sharedRig && (m.rig === undefined || !own.has(m.rig)))) return measured;
     if (!m.flat) return withLevels({ ...measured, lods: [measured.lods[0]!] });
     const spec = asset?.spec;
     if (!asset || spec?.kind !== "creature") throw new Error(`${m.id} is drawn with materials: its levels are made again only from its asset's pictures`);
@@ -404,7 +418,9 @@ export function repack(file: Uint8Array, levels: boolean, asset?: Asset): Uint8A
     // The body's plan, or a worn saddle's or the saddled model's own.
     const plan = planOf(asset.id, spec, m.id);
     const budgets = plan.budgets.triangles.slice(1);
-    const names = pack.header.rigs.find(r => r.id === m.rig)?.names ?? [];
+    const rig = m.sharedRig ? rigOwner(asset, m.sharedRig.id).rig : pack.header.rigs.find(r => r.id === m.rig);
+    if (m.sharedRig && bindHash(rig!) !== m.sharedRig.bind) throw new Error(`${m.id}: rebuild its shared bind pose`);
+    const names = rig?.names ?? [];
     const preserveBones = spec.preserveBones?.map(name => {
       const index = names.indexOf(name);
       if (index < 0) throw new Error(`${m.id}: preserved bone ${name} is absent from its rig`);
