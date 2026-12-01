@@ -1,0 +1,425 @@
+"""Original mechanical Parasaur body. All dimensions are metres, Y up, +Z forward."""
+from math import cos, pi, sin
+from pathlib import Path
+import sys
+
+import numpy as np
+
+sys.path.append(str(Path(__file__).resolve().parent.parent / 'parasaur'))
+from plan import BONES
+
+JOINTS = {name: (np.array(head), np.array(end)) for name, _, head, end in BONES}
+ENAMEL, IVORY, BELLY, CREST, FRAME, STEEL, COPPER, DARK, EDGE, SILVER, RUBBER, ALLOY, VENT, SERVICE, TREAD, PISTON, LENS = range(17)
+
+
+def vec(*xyz):
+    return np.array(xyz, dtype=float)
+
+
+def mix(a, b, t):
+    return (1 - t) * np.asarray(a) + t * np.asarray(b)
+
+
+class Assembly:
+    def __init__(self, level=0):
+        self.level=level
+        self.xyz, self.bones, self.faces, self.tiles, self.uv, self.smooth = [], [], [], [], [], []
+
+    def loft(self, rings, bone, tile, smooth=False, trim=None, contour=None):
+        """Closed ring loft; caps take planar UVs and the outer skin wraps its length."""
+        rings = np.array(rings)
+        height, width, _ = rings.shape
+        level=self.level
+        if level:
+            extents=np.sort(np.ptp(rings.reshape(-1,3),axis=0))
+            longest,span=extents[-1],extents[-2]
+            sole=isinstance(bone,str) and bone.startswith(('manus_','toes_')) and longest>.175 and tile==DARK
+            if not sole and tile!=LENS and (longest<[0,.115,.221,.385][level] or span<[0,.045,.076,.120][level]):
+                return
+            if tile==LENS and span<.030 and level>=2:
+                return
+            columns=list(range(width))
+            widest=[0,6,5,4][level] if width<25 else [0,16,12,8][level]
+            # Remove the least distinctive corner across all rings without shifting any survivor.
+            if contour=='shell':
+                half=width//2
+                arc=np.rint(np.linspace(0,half-1,[0,9,7,5][level])).astype(int)
+                columns=[*arc,*(width-1-arc[::-1])]
+                widest=len(columns)
+            elif contour=='round' and width>widest:
+                columns=np.rint(np.arange(widest)*width/widest).astype(int).tolist()
+            while len(columns)>widest:
+                sections=rings[:,columns]
+                chord=np.roll(sections,-1,axis=1)-np.roll(sections,1,axis=1)
+                error=np.linalg.norm(np.cross(chord,sections-np.roll(sections,1,axis=1)),axis=2)
+                error/=np.maximum(1e-9,np.linalg.norm(chord,axis=2))
+                columns.pop(int(np.argmin(error.max(axis=0))))
+            rows=list(range(height))
+            limit=3 if longest>(.35 if level==1 else .60 if level==2 else .92) else 2
+            if sole and height>=3:
+                limit=max(limit,3)
+            if isinstance(bone,str) and height>limit:
+                while len(rows)>limit:
+                    path=rings[rows][:,columns]
+                    mid=(path[2:]+path[:-2])*.5
+                    d=np.linalg.norm(path[1:-1]-mid,axis=2)
+                    rows.pop(int(np.argmin(d.max(axis=1)))+1)
+            if trim:
+                shade=trim
+                trim=lambda r,c: shade(rows[r],columns[c])
+            rings=rings[rows][:,columns]
+            if not isinstance(bone,str):
+                bone=[bone[r] for r in rows]
+            height,width,_=rings.shape
+        xyz = rings.reshape(-1, 3)
+        face, swatch, uvs, normals = [], [], [], []
+        for end, ring in [(False, rings[0]), (True, rings[-1])]:
+            ids = list(range(width))
+            normal = np.cross(ring - ring.mean(0), np.roll(ring, -1, axis=0) - ring.mean(0)).sum(0)
+            plane = np.delete(ring, np.argmax(np.abs(normal)), axis=1)
+            tex = (plane - plane.min(0)) / np.maximum(np.ptp(plane, axis=0), .00001)
+            if not end:
+                ids.reverse()
+            face.append([i + (width * (height - 1) if end else 0) for i in ids])
+            swatch.append(tile)
+            uvs.append(tex[ids].tolist())
+            normals.append(False)
+        for j in range(height - 1):
+            for i in range(width):
+                k = (i + 1) % width
+                face.append([j * width + i, j * width + k, (j + 1) * width + k, (j + 1) * width + i])
+                swatch.append(trim(j, i) if trim else tile)
+                uvs.append([(i / width, j / (height - 1)), ((i+1) / width, j / (height - 1)),
+                            ((i+1) / width, (j+1) / (height-1)), (i / width, (j+1) / (height-1))])
+                normals.append(smooth)
+        # The same tool sweeps plates on either side and tubes along either direction.
+        centred = xyz - xyz.mean(0)
+        triangles = np.array([[f[0], f[i], f[i+1]] for f in face for i in range(1, len(f)-1)])
+        a, b, c = centred[triangles].transpose(1, 0, 2)
+        if np.einsum('ij,ij->', a, np.cross(b, c)) < 0:
+            face = [f[::-1] for f in face]
+            uvs = [u[::-1] for u in uvs]
+        off = len(self.xyz)
+        self.xyz.extend(xyz.tolist())
+        self.bones.extend([bone] * len(xyz) if isinstance(bone, str) else [b for b in bone for _ in range(width)])
+        self.faces.extend([[off + k for k in f] for f in face])
+        self.tiles.extend(swatch)
+        self.uv.extend(uvs)
+        self.smooth.extend(normals)
+
+
+def tube(a, bone, p, q, profile, tile, n=10, phase=0, smooth=True, trim=None):
+    """Sweep an elliptical profile along an actuator axis with local X tangent when possible."""
+    p, q = np.array(p), np.array(q)
+    axis = (q-p) / np.linalg.norm(q-p)
+    side = vec(1, 0, 0) if abs(axis[0]) < .85 else vec(0, 1, 0)
+    side -= axis * np.dot(side, axis)
+    side /= np.linalg.norm(side)
+    up = np.cross(axis, side)
+    theta = np.arange(n) * (2*pi/n) + phase
+    rings = [mix(p, q, t) + np.outer(np.cos(theta) * w, side) + np.outer(np.sin(theta) * h, up) for t,w,h in profile]
+    a.loft(rings, bone, tile, smooth, trim, 'round')
+
+
+def strut(a, bone, p, q, r, tile=STEEL, n=10, oval=1):
+    rings=[(0,.78*r,.78*r*oval),(.10,r,r*oval),(.90,r,r*oval),(1,.78*r,.78*r*oval)]
+    if r<.035:
+        rings=[(0,r,r*oval),(1,r,r*oval)]
+    tube(a, bone, p, q, rings, tile, max(5,n-1))
+
+
+def disc(a, bone, sign, x, y, z, rad, width, tile, n=16):
+    start = (sign*x, y, z)
+    end = (sign*(x+width), y, z)
+    rings=[(0,rad*.85,rad*.85),(.14,rad,rad),(.78,rad,rad),(1,rad*.82,rad*.82)]
+    if rad<.10:
+        rings=[(0,rad,rad),(.76,rad,rad),(1,rad*.81,rad*.81)]
+    tube(a, bone, start, end, rings, tile, max(6,n-2))
+
+
+def plate(a, bone, sign, poly, x, thick, tile, bevel=.12, edge=ALLOY):
+    """Cast side panel with inclined edges. poly is an outline in Z,Y order."""
+    outline = np.array(poly)
+    centre = outline.mean(0)
+    rings = []
+    for off, size in [(0,.92), (.3,1), (.72,1), (1,1-bevel)]:
+        ring = centre + (outline-centre)*size
+        rings.append([(sign*(x(z,y) if callable(x) else x) + sign*off*thick, y, z) for z,y in ring])
+    a.loft(rings, bone, tile, trim=lambda j,i: edge if j == 1 else tile)
+
+
+def spindle(a, bone, sections, tile, n=12, trim=None, smooth=True):
+    theta = np.arange(n) * 2*pi/n
+    rings = [[(w*sin(t), y+h*cos(t), z) for t in theta] for z,y,w,h in sections]
+    a.loft(rings,bone,tile,smooth,trim,'round')
+
+
+# The spine and its shell meet the saddle pad just below its four bearing points.
+BODY = np.array([
+    [-1.58,2.30,.34,.62],[-1.29,2.26,.47,.75],[-.98,2.20,.58,.84],
+    [-.58,2.16,.63,.85],[-.18,2.10,.62,.84],[.24,2.00,.56,.86],
+    [.62,1.95,.49,.80],[.91,1.89,.43,.69],[1.19,1.88,.35,.48],[1.41,1.91,.26,.34],
+])
+
+
+def section(z):
+    return [np.interp(z,BODY[:,0],BODY[:,i]) for i in [1,2,3]]
+
+
+def shield(a, owner, start, end, ang, sweep, tile):
+    """A broad overlapping armor leaf drawn across the dorsal arc, ending in tucked side points."""
+    angles = np.linspace(-ang, ang, 15)
+    loops = []
+    for along, lift in [(0,.00),(.16,.025),(.78,.028),(1,.006)]:
+        line = []
+        for t in angles:
+            flank = abs(t)/ang
+            stagger = sweep * (sin(abs(t))**2 - .32*flank)
+            z = start+(end-start)*along+stagger + .05*along*flank**3
+            y, w, h = section(z)
+            line.append(vec((w+lift)*sin(t), y+(h+lift)*cos(t), z))
+        inner = [vec(p[0]*.949,section(p[2])[0]+(p[1]-section(p[2])[0])*.950,p[2]) for p in line]
+        loops.append(line+inner[::-1])
+    a.loft(loops,owner,tile,trim=lambda j,i: EDGE if j == 0 and i < len(angles)-1 else tile if i < len(angles)-1 else FRAME,contour='shell')
+
+
+def torso(a):
+    spindle(a, ['tail_2','tail_1','pelvis','pelvis','pelvis','chest','chest','chest','neck_1','neck_1'],
+            [(z,y,w*.91,h*.94) for z,y,w,h in BODY],FRAME,20,
+            trim=lambda j,i: RUBBER if j in (1,4,7) else FRAME)
+    for start,end,tilt,ang,bone,tile in [
+        (-1.52,-1.15,-.20,1.95,'tail_1',IVORY),(-1.14,-.80,-.25,2.08,'pelvis',ENAMEL),
+        (-.81,-.36,-.31,2.05,'pelvis',ENAMEL),(-.38,.045,-.32,2.22,'pelvis',IVORY),
+        (.02,.42,-.29,2.39,'chest',IVORY),(.39,.76,-.28,2.38,'chest',IVORY),
+        (.73,1.04,-.25,2.25,'chest',ENAMEL),(1.01,1.27,-.17,2.0,'neck_1',IVORY)]:
+        shield(a,bone,start+.037,end-.028,min(1.58,ang*.74),tilt,tile)
+    for s in (-1,1):
+        def outer(z,y):
+            mid,w,h=section(z)
+            return w*np.sqrt(max(.08,1-((y-mid)/h)**2))+.018
+        # Beneath each dorsal leaf a separate splayed flank blade drops across the rib cage.
+        for z,size,bone,tile in [(-1.14,.73,'tail_1',IVORY),(-.82,1,'pelvis',IVORY),(-.46,1,'pelvis',IVORY),
+                                (-.08,1,'pelvis',IVORY),(.29,1,'chest',IVORY),(.63,.86,'chest',IVORY),(.95,.70,'chest',IVORY)]:
+            y,w,h=section(z)
+            def shape(pts):
+                return [(z+v*size,y+t*h) for v,t in pts]
+            polygon=shape([(-.24,-.62),(-.30,-.44),(-.10,.02),(-.037,.48),(.12,.57),
+                           (.235,.45),(.19,.23),(.055,-.16),(-.035,-.48),(-.17,-.70)])
+            plate(a,bone,s,polygon,outer,.041,tile,.08,STEEL)
+            plate(a,bone,s,shape([(-.108,-.42),(-.02,-.30),(.13,.15),(.123,.26),(.037,.14),
+                                   (-.137,-.27)]),lambda z,y:outer(z,y)+.042,.011,COPPER,.09,DARK)
+        # Pale bolted side plates bracket a dark thermal cassette above the hip and shoulder.
+        for z,y,scale,bone in [(-.82,2.43,1,'pelvis'),(.70,2.25,.74,'chest')]:
+            def panel(pts):
+                return [(z+v*scale,y+t*scale) for v,t in pts]
+            plate(a,bone,s,panel([(-.40,.05),(-.27,.22),(.02,.25),(.34,.12),(.30,-.045),
+                                   (.11,-.17),(-.26,-.18),(-.39,-.08)]),lambda z,y:outer(z,y)+.034,.047,STEEL,.065,DARK)
+            plate(a,bone,s,panel([(-.34,.032),(-.23,.156),(.026,.185),(.267,.098),(.222,-.011),
+                                   (.082,-.102),(-.236,-.118),(-.32,-.052)]),lambda z,y:outer(z,y)+.080,.019,DARK,.055,FRAME)
+            plate(a,bone,s,panel([(-.275,.026),(-.16,.105),(.03,.109),(.170,.051),(.12,-.035),
+                                   (-.19,-.068)]),lambda z,y:outer(z,y)+.098,.009,VENT,.05,FRAME)
+            for k in range(3):
+                dz=(-.15+k*.092)*scale
+                p0=(s*(outer(z+dz,y)+.111),y-.04*scale,z+dz)
+                p1=(s*(outer(z+dz+.065*scale,y+.08*scale)+.112),y+.08*scale,z+dz+.065*scale)
+                strut(a,bone,p0,p1,.010*scale,PISTON,7)
+            for dz,dy in [(-.28,.12),(.215,.08),(-.24,-.09)]:
+                zz,yy=z+dz*scale,y+dy*scale
+                disc(a,bone,s,outer(zz,yy)+.080,yy,zz,.024*scale,.015,ALLOY,8)
+        for start,y,size,bone in [(-.43,1.56,.94,'pelvis'),(.0,1.47,1,'chest'),(.39,1.43,.90,'chest'),(.70,1.48,.71,'chest')]:
+            poly=[(start-.24*size,y+.04),(start-.09*size,y+.27*size),(start+.13*size,y+.23*size),
+                  (start+.24*size,y+.03),(start+.04*size,y-.12*size),(start-.17*size,y-.08*size)]
+            plate(a,bone,s,poly,lambda z,h: section(z)[1]*(.83 + .22*(h-y)),.035,BELLY,edge=COPPER)
+        # Chest heat exchanger and its three protective louvers.
+        plate(a,'chest',s,[(.60,1.73),(.68,2.02),(1.06,2.00),(1.21,1.79),(.91,1.56)],.411,.043,DARK)
+        plate(a,'chest',s,[(.68,1.77),(.75,1.94),(.99,1.94),(1.09,1.80),(.87,1.64)],.461,.020,VENT)
+        for t in range(3):
+            z=.73+t*.085
+            strut(a,'chest',(s*.481,1.80,z),(s*.482,1.92,z+.067),.012,STEEL,6)
+
+
+def tail(a):
+    # Each repeating shroud rides one joint; the graphite bellows bridge the travel underneath.
+    profile = np.array([[-4.74,2.239,.016,.024],[-4.35,2.31,.056,.12],[-3.80,2.40,.094,.19],
+                        [-3.30,2.44,.135,.245],[-2.9,2.49,.168,.30],[-2.5,2.48,.213,.39],
+                        [-2.10,2.42,.273,.50],[-1.72,2.37,.325,.575],[-1.36,2.29,.40,.70]])
+    def cross(z):
+        return tuple(np.interp(z,profile[:,0],profile[:,i]) for i in (1,2,3))
+    cuts=[-4.75,-4.25,-3.79,-3.34,-2.94,-2.53,-2.13,-1.77,-1.40]
+    owners=['tail_5','tail_5','tail_4','tail_4','tail_3','tail_3','tail_2','tail_2']
+    for lo,hi,b in zip(cuts,cuts[1:],owners):
+        mid=(lo+hi)/2; y,w,h=cross(mid)
+        case = []
+        for z,scale in [(lo-.025,.68),(lo+.032,1.0),(mid,.99),(hi-.050,.95),(hi-.018,.76)]:
+            y,w,h=cross(z)
+            case.append((z,y,w*scale,h*scale))
+        spindle(a,b,case,IVORY,10,trim=lambda j,i: (EDGE if j==0 else COPPER if j==3 else ENAMEL if i in (0,1,8,9) else IVORY if i in (2,7) else FRAME),smooth=False)
+        y,w,h=cross(hi)
+        spindle(a,b,[(hi-.115,y,w*.72,h*.74),(hi-.025,y,w*.79,h*.78),(hi+.07,y,w*.70,h*.72)],RUBBER,10)
+    # Small dorsal chevrons protect the two largest tail junctions.
+    for z,b in [(-1.73,'tail_2'),(-2.14,'tail_2'),(-2.54,'tail_3')]:
+        y,w,h=cross(z)
+        for s in (-1,1):
+            plate(a,b,s,[(z-.16,y+.55*h),(z+.11,y+.83*h),(z+.16,y+.5*h),(z-.08,y+.32*h)],w*.70,.033,COPPER,edge=FRAME)
+
+
+def neck(a):
+    points=[(1.06,1.88,.31,.41),(1.27,1.89,.28,.38),(1.44,1.96,.235,.34),
+            (1.61,2.08,.20,.30),(1.78,2.24,.192,.282),(1.94,2.42,.182,.27),(2.105,2.60,.177,.236)]
+    owner=['neck_1','neck_1','neck_1','neck_2','neck_2','neck_2','skull']
+    spindle(a,owner,[(z,y,w*.80,h*.82) for z,y,w,h in points],RUBBER,14)
+    for i,(v,q) in enumerate(zip(points,points[1:])):
+        p0,p1=np.array(v),np.array(q)
+        case=[mix(p0,p1,t) for t in [0,.15,.62,.86]]
+        for c,m in zip(case,[.91,1.04,1,.90]): c[2:]*=m
+        spindle(a,owner[i],case,IVORY,12,trim=lambda j,k: EDGE if j==0 else COPPER if j==2 else ENAMEL if k in (0,1,10,11) else IVORY if k in (2,3,8,9) else FRAME)
+        z,y,w,h=mix(p0,p1,.47)
+        for s in (-1,1):
+            disc(a,owner[i],s,w*.94,y+.03,z,.045 if i<3 else .032,.017,STEEL,10)
+
+
+def head(a):
+    # Cast cranium, separate moving lower bill and an inset black commissure between the blades.
+    spindle(a,'skull',[(1.89,2.62,.083,.14),(1.99,2.70,.160,.238),(2.14,2.79,.198,.287),
+        (2.36,2.84,.198,.267),(2.55,2.80,.156,.194),(2.73,2.73,.112,.122),(2.91,2.67,.119,.077),
+        (3.008,2.65,.114,.041)],DARK,14,trim=lambda j,i: FRAME if i in (4,5,6,7,8,9) else ALLOY)
+    spindle(a,'jaw',[(2.07,2.57,.083,.085),(2.25,2.54,.157,.089),(2.48,2.516,.143,.076),
+        (2.71,2.507,.105,.057),(2.91,2.529,.121,.043),(3.004,2.551,.10,.027)],
+        FRAME,12,trim=lambda j,i: BELLY if 3<=i<=8 and j<4 else DARK, smooth=False)
+    spindle(a,'skull',[(2.65,2.704,.103,.088),(2.77,2.690,.119,.081),(2.88,2.651,.156,.072),
+        (2.99,2.628,.185,.055),(3.075,2.608,.151,.034)],DARK,12,
+        trim=lambda j,i: ALLOY if j==2 and i in (1,2,9,10) else DARK)
+    # A dark baffle rides the jaw behind the mouth seam. The bill plates can open without exposing a hollow skull.
+    spindle(a,'jaw',[(2.21,2.596,.142,.054),(2.42,2.603,.138,.077),(2.62,2.574,.119,.058),
+        (2.83,2.567,.101,.036),(2.99,2.567,.099,.018)],RUBBER,12)
+    for s in (-1,1):
+        plate(a,'skull',s,[(1.94,2.71),(2.01,2.88),(2.23,2.99),(2.46,2.89),(2.41,2.76),
+            (2.31,2.67),(2.15,2.61),(2.01,2.63)],lambda z,h:.161+.012*(h-2.7),.050,IVORY,.10,DARK)
+        # Black ceramic optical socket, inset lens and an overhanging upper brow.
+        plate(a,'skull',s,[(2.175,2.858),(2.236,2.967),(2.427,2.980),(2.523,2.910),
+            (2.450,2.844),(2.285,2.819)],.202,.040,FRAME,.08,ALLOY)
+        plate(a,'skull',s,[(2.251,2.899),(2.302,2.937),(2.442,2.935),(2.467,2.910),
+            (2.413,2.888),(2.303,2.882)],.241,.016,LENS,.09,DARK)
+        plate(a,'skull',s,[(2.125,2.908),(2.187,3.020),(2.362,3.075),(2.532,2.974),
+            (2.562,2.910),(2.442,2.952),(2.280,2.963)],.187,.059,ENAMEL,.07,STEEL)
+        plate(a,'skull',s,[(2.385,2.819),(2.553,2.933),(2.781,2.791),(2.902,2.681),
+            (2.784,2.688),(2.562,2.732)],lambda z,h:.155-.1*(z-2.45),.034,IVORY)
+        # The steel bill forks into two striking edges and flares across the tip like a duck bill.
+        plate(a,'skull',s,[(2.52,2.778),(2.643,2.799),(2.845,2.712),(2.986,2.664),(3.043,2.625),
+            (2.962,2.637),(2.837,2.654),(2.762,2.672),(2.628,2.708)],lambda z,h:.146-.023*(z-2.52),.026,ALLOY,.075,DARK)
+        plate(a,'skull',s,[(2.575,2.770),(2.635,2.776),(2.770,2.721),(2.737,2.710),(2.63,2.744)],
+            .166,.009,DARK,.10,STEEL)
+        strut(a,'skull',(s*.201,2.731,2.202),(s*.205,2.750,2.302),.009,COPPER,7)
+        plate(a,'jaw',s,[(2.14,2.569),(2.27,2.594),(2.568,2.545),(2.80,2.55),(2.773,2.505),
+            (2.579,2.486),(2.34,2.475),(2.195,2.494)],lambda z,h:.132-.06*(z-2.30),.025,BELLY,.08,COPPER)
+        plate(a,'skull',s,[(2.017,2.771),(2.055,2.860),(2.160,2.895),(2.212,2.857),
+            (2.169,2.803),(2.082,2.758)],.213,.025,DARK,.09,COPPER)
+        for j in range(3):
+            z=2.070+.032*j
+            strut(a,'skull',(s*.239,2.794+.012*j,z),(s*.241,2.844+.012*j,z+.019),.007,ALLOY,6)
+        disc(a,'skull',s,.211,2.704,2.104,.041,.015,STEEL,12)
+        disc(a,'skull',s,.224,2.704,2.104,.023,.012,COPPER,8)
+        disc(a,'jaw',s,.174,2.616,2.181,.067,.035,STEEL,16)
+        disc(a,'jaw',s,.207,2.616,2.181,.038,.013,COPPER,12)
+        strut(a,'skull',(s*.139,2.728,2.705),(s*.137,2.705,2.759),.015,FRAME,8)
+    # The arch separates into two rails over a clear side window. Attach its back half to the tip joint.
+    rail=[(2.51,2.977,.108,.102),(2.32,3.113,.139,.117),(2.14,3.216,.130,.103),
+          (1.935,3.284,.118,.082),(1.73,3.315,.104,.066),(1.49,3.310,.087,.052),
+          (1.24,3.264,.065,.045),(1.048,3.195,.055,.039),(.987,3.143,.036,.035)]
+    railbones=['skull','crest_root','crest_root','crest_root','crest_tip','crest_tip','crest_tip','crest_tip','crest_tip']
+    spindle(a,railbones,rail,CREST,10,trim=lambda j,i: CREST if i not in (4,5) else FRAME)
+    low=[(2.36,3.027,.100,.052),(2.18,3.086,.105,.046),(1.953,3.119,.096,.039),
+         (1.73,3.135,.078,.037),(1.493,3.151,.070,.032),(1.248,3.156,.050,.029),(1.021,3.142,.045,.028)]
+    spindle(a,['skull','crest_root','crest_root','crest_tip','crest_tip','crest_tip','crest_tip'],low,DARK,8,
+            trim=lambda j,i: COPPER if i in (3,4) else DARK,smooth=False)
+    for s in (-1,1):
+        plate(a,'crest_root',s,[(2.23,3.135),(2.32,3.173),(2.39,3.123),(2.31,3.087)],.103,.034,IVORY)
+        for j in [2,3,4,5,6]:
+            z,y,w,h=rail[j]; zz,yy,ww,hh=rail[j+1]
+            p=(s*(w*.98),y+.012,z);q=(s*(ww*.98), yy+.012,zz)
+            strut(a,railbones[j],p,q,.011 if j<5 else .008,LENS,6,oval=.80)
+        for z,y,b in [(2.10,3.169,'crest_root'),(1.139,3.178,'crest_tip')]:
+            strut(a,b,(s*.064,y-.034,z+.055),(s*.060,y+.043,z-.023),.016,ALLOY,7)
+
+
+def legs(a):
+    for s,abbr in [(1,'l'),(-1,'r')]:
+        for hind in [True,False]:
+            names=['thigh','shank','hock','toes'] if hind else ['upper_arm','forearm','manus']
+            group=[name+'_'+abbr for name in names]
+            girth=[(.206,.314),(.134,.180),(.096,.122)] if hind else [(.143,.182),(.099,.126)]
+            for j,(w,h) in enumerate(girth):
+                b=group[j];p,q=JOINTS[b]
+                tube(a,b,p,q,[(.005,w*.68,h*.68),(.14,w*.86,h*.93),(.75,w*.62,h*.70),(.94,w*.49,h*.49)],FRAME,12)
+                # A layered outside greave stops before each axis; a polished piston remains visible in the gap.
+                lateral=vec(s*w*.36,0,0)
+                tube(a,b,p+lateral,q+lateral,[(.075,w*.77,h*.79),(.18,w*1.11,h*1.01),(.39,w*1.03,h*.98),
+                     (.67,w*.83,h*.75),(.83,w*.51,h*.50)],IVORY,10,phase=pi/10,
+                     trim=lambda band,k: EDGE if band==0 else (ENAMEL if k in (0,1,8,9) else IVORY) if band<3 else DARK,smooth=False)
+                shift=vec(s*w*.64,0,(-1 if j%2 else 1)*h*.79)
+                drive0=mix(p,q,.29)+shift; drive1=mix(p,q,.93)+shift*.51
+                strut(a,b,drive0,drive1,w*.245,PISTON,10)
+                strut(a,b,drive0,mix(drive0,drive1,.55),w*.40,FRAME,12)
+                strut(a,b,mix(drive0,drive1,.51),mix(drive0,drive1,.60),w*.42,COPPER,12)
+                y,z=p[1:];x=abs(p[0]);r=w*(1.18 if not j else .96)
+                # The hip cassettes extend outside the pelvic shroud.
+                outer=max(x+w*.46,.572 if hind else .42) if j==0 else x+w*.58
+                disc(a,b,s,outer-w*.26,y,z,r,w*.66,FRAME)
+                disc(a,b,s,outer+w*.35,y,z,r*.82,w*.30,IVORY)
+                disc(a,b,s,outer+w*.60,y,z,r*.66,w*.14,ALLOY)
+                disc(a,b,s,outer+w*.72,y,z,r*.45,w*.12,COPPER)
+                disc(a,b,s,outer+w*.82,y,z,r*.24,w*.09,DARK,8)
+                if j==0:
+                    xx=outer+w*.38
+                    for angle in [.35*pi,1.02*pi,1.66*pi]:
+                        disc(a,b,s,xx+w*.30,y+r*.68*cos(angle),z+r*.68*sin(angle),r*.073,.012,FRAME,6)
+                    plate(a,b,s,[(z-.15,y-.12),(z+.10,y-.13),(z+.16,y-.22),(z+.05,y-.41),
+                        (z-.13,y-.39),(z-.20,y-.27)],x+w*.62,.031,SERVICE,.13,STEEL)
+            # Three separate rockers carry hard soles; the middle toe leads, the outer toes splay.
+            b=group[-1];p,_=JOINTS[b]; x,y,z=p
+            length=.421 if hind else .244
+            width=.115 if hind else .084
+            ankle=abs(x)
+            disc(a,b,s,ankle-.028,y+.009,z,width*.78,.082,FRAME,12)
+            disc(a,b,s,ankle+.04,y+.009,z,width*.56,.031,ALLOY,10)
+            if hind:
+                # This lateral rocker bears against the ground while the animal rests on its side.
+                outline=np.array([(.015,-.080),(.108,-.044),(.200,.035),(.288,.128),(.296,.187),
+                                  (.245,.265),(.156,.303),(.107,.281),(.139,.173),(.085,.091),(.012,.057)])
+                centre=outline.mean(0)
+                loops=[]
+                for yy,scale in [(.018,.84),(.037,1),(.077,1),(.102,.76)]:
+                    cross=centre+(outline-centre)*scale
+                    loops.append([(x+s*dx,yy,z+dz) for dx,dz in cross])
+                a.loft(loops,b,DARK,trim=lambda j,i: TREAD if j<2 else ALLOY)
+                strut(a,b,(x+s*.079,.107,z+.020),(x+s*.223,.092,z+.156),.034,BELLY,8,oval=.73)
+            for k in [-1,0,1]:
+                length1=length*(1 if k==0 else .79)
+                start=np.array([x+s*k*width*.39, y*.69,z+.012])
+                front=np.array([x+s*k*width*1.20,.052 if hind else .044,z+length1])
+                r=width*(.58 if k==0 else .48)
+                tube(a,b,start,front,[(0,r*.72,.035),(.19,r,.055),(.61,r*.94,.048),(.89,r*.78,.031),(1,r*.36,.019)],
+                     DARK,8,trim=lambda j,i: BELLY if i in (0,1,2,3) else TREAD,smooth=False)
+                for t in [.27,.61]:
+                    c=mix(start,front,t);q=mix(start,front,t+.19)
+                    c[1]+=.037; q[1]+=.032
+                    tube(a,b,c,q,[(0,r*.74,.019),(.24,r*.86,.03),(.85,r*.74,.027),(1,r*.6,.015)],EDGE,6,smooth=False)
+
+
+def detail(level=0):
+    a=Assembly(level)
+    torso(a)
+    tail(a)
+    neck(a)
+    head(a)
+    legs(a)
+    # Seat the outer hip clutches and pelvic cassettes inside the folded hind limb's bearing envelope.
+    for p,bone in zip(a.xyz,a.bones):
+        if bone.startswith('thigh_'):
+            inset=.29
+        elif bone in ('pelvis','chest','tail_1'):
+            inset=.27*np.exp(-((p[2]+.74)/.91)**4)
+        else:
+            continue
+        p[0]=np.sign(p[0])*(abs(p[0])-inset*max(0,abs(p[0])-.40))
+    return a
