@@ -186,7 +186,7 @@ function turnedAbout(from: Solved, to: Solved, b: number, axis: number): number 
 artTest("a creature at full turn bends, leads, swings its tail and leans, bounded", () => {
   const all = anims();
   // Every modelled creature that does not strafe has one.
-  expect(all.every((a) => (a.carriage !== null) === a.turns) && all.some((a) => a.carriage)).toBe(true);
+  expect(all.every((a) => (a.carriage !== null || a.cornerGaits !== null) === a.turns) && all.some((a) => a.carriage)).toBe(true);
   const near = (x: number, want: number): boolean => Math.abs(x - want) < 0.02 * DEG;
   for (const a of all) {
     if (!a.carriage) continue;
@@ -286,4 +286,31 @@ artTest("a ridden raptor shows the same turn to its rider as the server sends ev
     expect([look, ...shown()]).toEqual([look, steps, steps]);
   }
   p.moveZ = 0;
+});
+
+artTest("the Parasaur bends into both pivots and its walking and running arcs", () => {
+  const a = anims().find(a => a.rig.id === "core:parasaur")!;
+  const r = a.rig, chest = r.names.indexOf("chest"), tail = r.names.indexOf("tail_5");
+  const snap = (speed: number, steps: number, yaw: number) => {
+    const st = moving(speed, false, steps);
+    poseCreatureOn(a, st, 26.5, null, 0, 0, 0, yaw);
+    return { chest: r.a.rot[chest * 4 + 1]!, tail: r.solved.pos[tail * 3]!,
+      head: r.solved.pos[r.sections.head * 3]!, pose: new Float32Array(r.a.rot) };
+  };
+  const left = snap(0, TURN_STEPS, .64), right = snap(0, -TURN_STEPS, -.64);
+  expect(left.chest).toBeGreaterThan(.09);
+  expect(left.chest + right.chest).toBeCloseTo(0, 4);
+  expect(left.head + right.head).toBeCloseTo(0, 3);
+  expect(left.tail + right.tail).toBeCloseTo(0, 3);
+  expect(left.pose).not.toEqual(snap(0, TURN_STEPS, .17).pose);
+  expect(snap(0, 0, .64).pose).toEqual(snap(0, 0, -.64).pose);
+  for (const speed of [5, 12]) {
+    const straight = snap(speed, 0, 0), gentle = snap(speed, 1, 0);
+    const into = snap(speed, TURN_STEPS, .64), away = snap(speed, -TURN_STEPS, -.64);
+    expect(gentle.head).toBeGreaterThan(straight.head + .05);
+    expect(into.head).toBeGreaterThan(gentle.head + .15);
+    expect(away.head).toBeLessThan(straight.head - .25);
+    expect(into.chest - away.chest).toBeGreaterThan(.15);
+    expect(Math.abs(into.tail - away.tail)).toBeGreaterThan(1);
+  }
 });

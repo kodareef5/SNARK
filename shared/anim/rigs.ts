@@ -26,6 +26,7 @@ export const RIG_CLIPS = [
   "take_off", "hover", "fly", "fly_fast", "glide", "dive", "attack_air", "barrel_roll", "grab", "carry", "release",
   "torpor_fall", "death_air",
   "startled_swim", "land_swim", "torpor_out_swim",
+  "turn_heavy", "walk_turn", "run_turn",
   "attack_right", "charge_windup", "charge", "charge_stop",
   "impale_in", "impale_hold", "impale_out", "plate_switch", "plate_hardened", "plate_heavy", "plate_sharpened",
 ] as const;

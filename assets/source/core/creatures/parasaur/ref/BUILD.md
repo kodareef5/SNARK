@@ -27,11 +27,14 @@ The body spans 7.78 m from bill to tail. Seven body meshes range from the full 1
 
 The base idle has a 5.67-second breathing and weight-shift cycle. At rest the game can choose looking, listening, chewing, grazing, browsing, a tail flick or a call. A threat cues a separate, faster startle. Each planted foot stays in place while the torso moves over it. Death folds the legs in sequence and the native ragdoll takes over on frame 48. The head, limbs and tail can settle independently while the trunk keeps its shape. The skull, bill and crest use additional skin-fitted hit surfaces so an aim ray clears the gap beneath the tube. The ten-view audit matched 97.8% of drawn head pixels.
 
-The review tools use the installed pack. The still renderer also accepts an earlier source directory and an output directory to photograph both versions with the same camera. The chaptered motion film shows the whole installed library. Its layered shots use the game pose sampler, and the death shot runs the ragdoll until it settles. Use `--pack <older.snpk> --edition published` for the first refit.
+The heavy pivot turns the head and shoulders into the step while the hips and tail follow. The walk and run each have a left-hand arc authored at 110 degrees per second. The game mirrors each arc for the opposite direction. The rear strike follows the distal tail socket through both rear quarters. When waking, the forefeet brace before the hips lift. For high browse, the hindfeet take the load and the forefeet return in sequence.
+
+The review tools use the installed pack. The still renderer also accepts an earlier source directory and an output directory to photograph both versions with the same camera. The chaptered motion film shows the whole installed library. Its layered shots use the game pose sampler, and the death shot runs the ragdoll until it settles. The highlights use a ground grid and show the tail’s contact path during the attack. Use `--pack <older.snpk> --edition revised --focus` to compare with the preceding animation pass. Use `--edition published` for the first refit.
 
 ```sh
 bun "$species/review.ts"
 bun "$species/ref/motion.ts" var/parasaur/motion.mp4
+bun "$species/ref/motion.ts" var/parasaur/highlights.mp4 --focus
 bun "$species/ref/fall.ts" var/parasaur/death.mp4
 bun tools/rex/contact.ts core:parasaur
 ```

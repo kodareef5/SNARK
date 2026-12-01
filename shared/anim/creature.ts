@@ -25,7 +25,7 @@ import { blendPose, sampleClip, type Clip, type Pose } from "./clip.ts";
 import { footStart, gaitClip, gaitShares, playGaits, tickPhase, type Gait, type GaitClip } from "./gait.ts";
 import { HUMAN } from "./human.ts";
 import { Carriage } from "./carriage.ts";
-import { AnimState, BANK_STEPS, CLIMB_DIVE, CLIMB_DOWN, CUE_LAND, CUE_ROLL, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, LAYER_NONE, PITCH_STEPS, SPEED_STEP, backward } from "./pose.ts";
+import { AnimState, BANK_STEPS, CLIMB_DIVE, CLIMB_DOWN, CUE_LAND, CUE_ROLL, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, LAYER_NONE, PITCH_STEPS, SPEED_STEP, TURN_STEPS, backward, turnOf } from "./pose.ts";
 import type { Rig, RigClip } from "./rigs.ts";
 import { boneToModel, rayZones, solve, zoneHit, type Solved } from "./skeleton.ts";
 import { conformCreature, groundSpeedScale } from "./ground-conform.ts";
@@ -100,6 +100,10 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
   readonly turn: Clip | null;
   /** The turn mirrored, to turn to its right. */
   readonly turnRight: Clip | null;
+  /** Left and right whole-body quarter turns, sampled by the heading of the feet. */
+  readonly heavyTurns: readonly [Clip, Clip] | null;
+  /** Left and right cornering cycles in the same order and contact phase as the straight gaits. */
+  readonly cornerGaits: readonly [readonly GaitClip[], readonly GaitClip[]] | null;
   readonly startled: Clip | null;
   readonly call: Clip | null;
   readonly flinch: Clip | null;
@@ -180,8 +184,6 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
   constructor(rig: Rig, runAt: number, swimSpeed: number, combat: C | null = null, turns = false) {
     this.combat = combat;
     this.turns = turns;
-    // It walks at two thirds of the speed it runs from (Registry.runAt).
-    this.carriage = turns && rig.sections.head >= 0 ? new Carriage(rig, (runAt * 2) / 3) : null;
     this.modeBones = Uint8Array.from({ length: rig.bones }, (_, i) => i);
     const mask = (names: readonly string[] | undefined): Uint8Array | null => names ? Uint8Array.from(names.map(n => rig.names.indexOf(n)).filter(n => n >= 0)) : null;
     this.primaryBones = mask(combat?.primary?.bones);
@@ -205,6 +207,8 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     this.land = named("land");
     this.turn = named("turn");
     this.turnRight = this.turn ? mirrored(this.turn, rig.names) : null;
+    const heavy = turns && this.turn ? named("turn_heavy") : null;
+    this.heavyTurns = heavy ? [heavy, mirrored(heavy, rig.names)] : null;
     this.startled = named("startled");
     this.flinch = named("flinch");
     this.torporIn = named("torpor_in");
@@ -230,6 +234,13 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     this.chargeGait = gait(named("charge"), "charge");
     const moving = [this.walk ? this.walkGait : undefined, this.run ? this.runGait : undefined].filter((g) => g !== undefined);
     this.gaits = moving.length > 0 && moving.every((g) => g !== null) ? (moving as GaitClip[]).sort((p, r) => p.speed - r.speed) : [];
+    const corners = this.gaits.map(g => rig.clips.get(g === this.walkGait ? "walk_turn" : "run_turn"));
+    this.cornerGaits = turns && corners.length > 0 && corners.every((c, i) => c?.loop && c.frames === this.gaits[i]!.clip.frames)
+      ? [this.gaits.map((g, i) => ({ ...g, clip: corners[i]! })),
+         this.gaits.map((g, i) => ({ ...g, start: g.start + .5, clip: mirrored(corners[i]!, rig.names) }))]
+      : null;
+    // Walk speed is two thirds of the threshold in Registry.runAt.
+    this.carriage = turns && !this.cornerGaits && rig.sections.head >= 0 ? new Carriage(rig, (runAt * 2) / 3) : null;
     const swum = this.swim && this.swim.loop ? (rig.strides.get("swim") ?? (swimSpeed * this.swim.frames) / TICK_RATE) : 0;
     this.swimGait = swum > 0 ? gaitClip(this.swim!, swum, 0) : null;
     const legs = legBones(rig);
@@ -500,6 +511,7 @@ function movesFeet(a: CreatureAnim, clip: Clip | null | undefined, bones: Uint8A
 export function creatureFootfallDomain(a: CreatureAnim, st: AnimState, tick: number): number {
   if (!st.grounded || st.mode === MODE_SWIM || st.mode === MODE_FLYER || st.out || st.dead || st.held) return FOOTFALL_NONE;
   if (a.sit && st.rivalry && st.speed === 0) return FOOTFALL_NONE;
+  if (a.heavyTurns && st.speed === 0 && turnOf(st.dir) !== 0) return FOOTFALL_NONE;
   const act = st.action & 7, s = since(tick, st.actionStart), c = a.combat;
   // Legacy strike intentionally uses its original unsigned elapsed tick, including just-before-start snapshots.
   const strikeAge = (((Math.floor(tick) & 255) - st.actionStart) & 255) + (tick - Math.floor(tick));
@@ -632,8 +644,22 @@ function idleAt(a: CreatureAnim, seed: number, t: number, out: Pose): void {
 }
 
 /** Standing and moving on its gaits, by the tick `t` (seed added) or by `gait`, which also turns it on the spot. */
-function onFoot(a: CreatureAnim, st: AnimState, t: number, out: Pose, gait: Gait | null, distanceScale = 1): void {
+function onFoot(a: CreatureAnim, st: AnimState, t: number, out: Pose, gait: Gait | null, distanceScale: number, yaw: number): void {
   const rig = a.rig;
+  const steering = a.turns ? turnOf(st.dir) / TURN_STEPS : 0;
+  if (a.heavyTurns && a.idle && st.speed === 0 && steering && st.grounded && st.mode === MODE_WALK) {
+    const left = steering > 0;
+    const heavy = a.heavyTurns[left ? 0 : 1], gentle = left ? a.turn! : a.turnRight!;
+    const quarters = (left ? yaw : -yaw) / QUARTER;
+    const phase = unsmooth(quarters - Math.floor(quarters));
+    const weight = Math.abs(steering);
+    sampleClip(gentle, (gentle.frames - 1) * phase, rig.b);
+    sampleClip(heavy, (heavy.frames - 1) * phase, rig.c);
+    blendPose(rig.b, rig.b, rig.c, smooth((weight - 1 / TURN_STEPS) / (1 - 1 / TURN_STEPS)));
+    idleAt(a, st.seed, t, out);
+    blendPose(out, out, rig.b, weight);
+    return;
+  }
   const speed = gait ? gait.speed : st.speed * SPEED_STEP * distanceScale;
   const moves = speed > 0 ? movesAt(a, speed) : null;
   const clip = speed > 0 && !moves ? (speed >= a.runAt && a.run ? a.run : (a.walk ?? a.run)) : null;
@@ -641,7 +667,7 @@ function onFoot(a: CreatureAnim, st: AnimState, t: number, out: Pose, gait: Gait
   // The idle is under whatever share the gaits leave.
   if (moves ? rig.w[0]! + (moves.length > 1 ? rig.w[1]! : 0) < 1 : !clip || (speed < EASE_IN && clip === a.walk)) {
     idleAt(a, st.seed, t, out);
-    const share = gait && a.turn && st.speed === 0 ? Math.abs(gait.spin) / a.spinAt : 0;
+    const share = gait && a.turn && !a.heavyTurns && st.speed === 0 ? Math.abs(gait.spin) / a.spinAt : 0;
     if (share > 0.01) {
       // Turning where it stands, by the angle turned: one turn of the clip a quarter turn.
       const turns = Math.abs(gait!.turned) / QUARTER;
@@ -655,8 +681,21 @@ function onFoot(a: CreatureAnim, st: AnimState, t: number, out: Pose, gait: Gait
   }
   // Moving away from where it faces, it plays its gait in reverse.
   const back = backward(st.dir);
-  if (moves) playGaits(moves, rig.w, gait ? gait.phase : tickPhase(t, speed, stride), back, out, rig.b, rig.c);
-  else if (clip && speed < EASE_IN && a.idle && clip === a.walk) {
+  if (moves) {
+    const phase = gait ? gait.phase : tickPhase(t, speed, stride);
+    if (a.cornerGaits && steering && st.grounded && st.mode === MODE_WALK) {
+      // A left arc played backwards turns to the right. The mirrored cycle exchanges its feet half a stride apart.
+      const corners = a.cornerGaits[(steering > 0) !== back ? 0 : 1];
+      const share = Math.abs(steering);
+      if (share === 1) playGaits(corners, rig.w, phase, back, out, rig.b, rig.c);
+      else {
+        blendPose(rig.d, out, out, 0);
+        playGaits(corners, rig.w, phase, back, rig.d, rig.b, rig.c);
+        playGaits(moves, rig.w, phase, back, out, rig.b, rig.c);
+        blendPose(out, out, rig.d, share);
+      }
+    } else playGaits(moves, rig.w, phase, back, out, rig.b, rig.c);
+  } else if (clip && speed < EASE_IN && a.idle && clip === a.walk) {
     sampleClip(clip, back ? -t : t, rig.b);
     blendPose(out, out, rig.b, speed / EASE_IN);
   } else if (clip) sampleClip(clip, back ? -t : t, out);
@@ -778,7 +817,7 @@ function airborne(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait:
 }
 
 /** What it does throughout, by the tick: lies knocked out when `lying` (limp while it falls), else flies, floats, falls, or stands and moves. */
-function steady(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null, lying: boolean, distanceScale = 1): void {
+function steady(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null, lying: boolean, distanceScale = 1, yaw = 0): void {
   const t = tick + st.seed;
   if (lying && a.torporFall && !st.grounded && st.mode !== MODE_SWIM) sampleClip(a.torporFall, t, out);
   else if (lying && a.torporIdle) sampleClip(a.torporIdle, t, out);
@@ -796,7 +835,7 @@ function steady(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: G
     playGaits(single, a.rig.w, gait ? gait.phase : tickPhase(t, speed, stride), false, out, a.rig.b, a.rig.c);
   } else if (!st.grounded && a.fall) sampleClip(a.fall, t, out);
   else if (a.sit && st.rivalry && !lying && st.grounded && st.speed === 0) sampleClip(a.sit, t, out);
-  else onFoot(a, st, t, out, gait, distanceScale);
+  else onFoot(a, st, t, out, gait, distanceScale, yaw);
   if (!lying && !st.grounded && st.mode === MODE_WALK && st.cue === CUE_TAKEOFF && a.jump) {
     oneShot(a.rig, a.jump, since(tick, st.cueStart), out, null, 0);
   }
@@ -863,11 +902,11 @@ function plateMode(a: CreatureAnim, st: AnimState, tick: number, out: Pose): voi
  * Fills `out` with its pose at `tick`, which may fall between ticks. With `gait` its legs are where that says, and without
  * it where the tick puts them.
  */
-export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null = null, distanceScale = 1): void {
+export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null = null, distanceScale = 1, yaw = gait?.yaw ?? 0): void {
   const rig = a.rig;
   // Held, nothing that plays on its feet plays, unless it is knocked out.
   if (st.held && !st.out) inArms(a, st, tick, out);
-  else steady(a, st, tick, out, gait, st.out, distanceScale);
+  else steady(a, st, tick, out, gait, st.out, distanceScale, yaw);
   if (st.out) {
     const s = since(tick, st.cueStart);
     if (st.cue === CUE_LAND) {
@@ -882,14 +921,14 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
       // Knocked out off the ground it goes limp from what it was doing there.
       if (s < FADE) {
         if (a.flies) airborne(a, st, tick, rig.e, gait);
-        else steady(a, st, tick, rig.e, gait, false, distanceScale);
+        else steady(a, st, tick, rig.e, gait, false, distanceScale, yaw);
         blendPose(out, rig.e, out, smooth(s / FADE));
       }
     } else {
       // Going down, from what it was doing into lying. Without its own clip it falls as it dies.
       const clip = a.torporIn ?? a.death;
       if (clip) {
-        if (s < FADE) steady(a, st, tick, rig.e, gait, false, distanceScale);
+        if (s < FADE) steady(a, st, tick, rig.e, gait, false, distanceScale, yaw);
         oneShot(rig, clip, s, out, rig.e);
       }
     }
@@ -1067,7 +1106,7 @@ export function rayCreature(a: CreatureAnim, st: AnimState, tick: number, bx: nu
 /** Authored pose, slope-aware stride rate and spatial support shared by drawing, seats and authoritative contacts. */
 export function poseCreatureOn(a: CreatureAnim, st: AnimState, tick: number, world: CollisionWorld | null | undefined, x: number, y: number, z: number, yaw: number, size = 1, gait: Gait | null = null, solved: Solved = a.rig.solved, adjust: ((pose: Pose) => void) | null = null): void {
   const rig = a.rig;
-  creaturePose(a, st, tick, rig.a, gait, groundSpeedScale(rig, st, world, x, y, z, yaw, size, a.turns) / size);
+  creaturePose(a, st, tick, rig.a, gait, groundSpeedScale(rig, st, world, x, y, z, yaw, size, a.turns) / size, yaw);
   // A drawing's own turns before the pose is solved (client/core/render/impact-springs.ts); the server passes none.
   adjust?.(rig.a);
   solve(rig, rig.a, solved);

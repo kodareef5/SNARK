@@ -193,6 +193,9 @@ that ends. A ground launch plays `jump`, a ledge drop plays `fall`, and a hard w
 - `turn` is a quarter turn to its left on the spot, its body turning as a
   smooth step over the clip. It is played by the angle the body turns, and
   mirrored, by bones named `_l` and `_r` or `.L` and `.R`, to turn right.
+- An optional `turn_heavy` uses the whole rig for hard pivots. The world heading drives its foot placements.
+  The optional `walk_turn` and `run_turn` loops match the frame counts and stance timing of their straight gaits.
+  Author the left arc. The engine mirrors it half a cycle later to keep the same foot in stance on the right arc.
 - `swim` is a gait: give it a stated stride, or it plays at its own rate at
   the species' swim speed.
 
