@@ -1,93 +1,223 @@
-// Run with Bun from the repository root. The first argument names the review MP4.
-import { mkdirSync, readFileSync, renameSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+// bun assets/source/core/creatures/parasaur/ref/motion.ts OUT.mp4 [--pack PATH] [--edition published|revised] [--jobs 4]
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { PARASAUR_DYES } from "../../../../../../content/creatures/parasaur.ts";
 import { sampleClip } from "../../../../../../shared/anim/clip.ts";
+import { Fall, layCorpse } from "../../../../../../shared/anim/corpse.ts";
 import { CreatureAnim, creaturePose } from "../../../../../../shared/anim/creature.ts";
-import { AnimState, CUE_LAND } from "../../../../../../shared/anim/pose.ts";
+import { AnimState, CUE_LAND, CUE_TAKEOFF, LAYER_EAT, LAYER_FLINCH } from "../../../../../../shared/anim/pose.ts";
 import { buildRig } from "../../../../../../shared/anim/rigs.ts";
 import { solve } from "../../../../../../shared/anim/skeleton.ts";
+import { MODE_SWIM } from "../../../../../../shared/sim/character.ts";
 import { parsePack } from "../../../../../../shared/pack/pack.ts";
-import { coreRegistry } from "../../../../../../tests/fixtures/world.ts";
+import { coreRegistry, flatWorld } from "../../../../../../tests/fixtures/world.ts";
 import { findAssets } from "../../../../../../tools/art/assets.ts";
 import { materialsOf } from "../../../../../../tools/art/materials.ts";
 import { Overlay } from "../../../../../../tools/art/sheet.ts";
 import { ModelView } from "../../../../../../tools/snap.ts";
 import { rgbaOf } from "../../../../../../tools/snap/files.ts";
 
-const output = resolve(process.argv[2] ?? "var/parasaur/motion.mp4");
+const { positionals, values } = parseArgs({ allowPositionals: true, options: {
+  pack: { type: "string" }, edition: { type: "string", default: "revised" }, jobs: { type: "string", default: "4" },
+  parts: { type: "string" }, worker: { type: "string" }, only: { type: "string" },
+} });
+const output = resolve(positionals[0] ?? "var/parasaur/motion.mp4");
+if (values.edition !== "published" && values.edition !== "revised") throw new Error("Expected a published or revised edition");
+const published = values.edition === "published";
+const workers = Number(values.jobs);
+if (!Number.isInteger(workers) || workers < 1 || workers > 16) throw new Error("Expected 1 to 16 workers");
 const asset = (await findAssets()).find(a => a.id === "core:parasaur")!;
-const pack = parsePack(readFileSync(asset.file));
-const rig = buildRig(pack.header.rigs[0]!, pack.clips)!;
+const source = resolve(values.pack ?? asset.file);
+const pack = parsePack(readFileSync(source));
+const rig = buildRig(pack.header.rigs[0]!, pack.clips);
+if (!rig?.ragdoll) throw new Error("The review needs the packed body rig and ragdoll");
 const registry = coreRegistry(), kind = registry.index.get(asset.id)!;
 const move = registry.move[kind]!;
 const anim = new CreatureAnim(rig, registry.runAt[kind]!, move.swimSpeed);
-const fps = 30;
-const width = 960, height = 540;
-const view = new ModelView(pack, width, height, [.84, .85, .83]);
-const grid = new Overlay(view);
-const materials = materialsOf(asset);
-for (const [i, tex] of (pack.header.textures ?? []).entries()) {
-  const material = materials.find(m => tex.id === m.id + "/" + tex.role)!;
-  view.texture(i, tex.role, rgbaOf(material, tex.role, tex.top).pictures);
-}
-const landingHeight = 2.5;
-const landingTick = Math.ceil(Math.sqrt(2 * landingHeight / move.gravity) * fps);
-const shots = [
-  { name: "walk", label: `Walk   ·   ${move.walkSpeed.toFixed(2)} m/s`, frames: anim.walk!.frames * 3, view: 82 },
-  { name: "run", label: `Run   ·   ${(move.walkSpeed * move.sprintMul).toFixed(2)} m/s`, frames: anim.run!.frames * 4, view: 73 },
-  { name: "idle_graze", label: "Graze", frames: rig.clips.get("idle_graze")!.frames, view: 68 },
-  { name: "idle_browse", label: "Browse", frames: rig.clips.get("idle_browse")!.frames, view: 77 },
-  { name: "fall", label: "Fall and landing   ·   half speed", frames: (landingTick + anim.land!.frames + 4) * 2, view: 68 },
-  { name: "swim", label: "Swim", frames: anim.swim!.frames * 2, view: 66 },
-  { name: "call", label: "Call", frames: anim.call!.frames, view: 60 },
-];
-let end = 0;
-const labels = shots.map(shot => {
-  const start = end;
-  end += shot.frames;
-  return `drawtext=font='Sans':text='${shot.label}':fontsize=23:fontcolor=0x25332e:x=30:y=24:enable='between(n,${start},${end - 1})'`;
-});
-mkdirSync(dirname(output), { recursive: true });
-const partial = output + ".partial.mp4";
-const encoder = Bun.spawn(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba",
-  "-s", `${width}x${height}`, "-framerate", String(fps), "-i", "pipe:0", "-vf", labels.join(","),
-  "-c:v", "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart", partial],
-{ stdin: "pipe", stderr: "inherit" });
+const fps = 30, width = 960, height = 540;
+const fallHeight = 2.5;
+const jumpLanding = Math.ceil(2 * move.jumpSpeed / move.gravity * fps);
+const landingTick = Math.ceil(Math.sqrt(2 * fallHeight / move.gravity) * fps);
 
-for (const shot of shots) {
-  const clip = rig.clips.get(shot.name)!;
-  for (let frame = 0; frame < shot.frames; frame++) {
-    let altitude = 0;
-    if (shot.name === "fall") {
-      const tick = frame / 2, state = new AnimState();
-      altitude = Math.max(0, landingHeight - .5 * move.gravity * (tick / fps) ** 2);
-      state.grounded = tick >= landingTick;
-      if (state.grounded) { state.cue = CUE_LAND; state.cueStart = landingTick; }
-      creaturePose(anim, state, tick, rig.a);
-    } else {
-      sampleClip(clip, frame, rig.a);
+type Shot = { name: string; title: string; description: string; cycles: number; angle: number };
+const shot = (name: string, title: string, description: string, cycles = 1, angle = 74): Shot => ({ name, title, description, cycles, angle });
+const shots = [
+  shot("walk", "Walk", `Four stride cycles at ${move.walkSpeed.toFixed(2)} m/s`, 4, 85),
+  shot("run", "Run", `Six stride cycles at ${(move.walkSpeed * move.sprintMul).toFixed(2)} m/s`, 6, 79),
+  shot("idle", "Calm idle", "Breath and weight shift", 2),
+  shot("idle_look", "Look around", "Idle alternate"),
+  ...(rig.clips.has("idle_listen") ? [shot("idle_listen", "Listen", "Idle alternate", 1, 66)] : []),
+  shot("idle_browse", "Browse", "Idle alternate"),
+  shot("idle_graze", "Graze", "Idle alternate", 1, 81),
+  shot("graze_close", "Grazing detail", "Head, beak and jaw", 1, 72),
+  ...(rig.clips.has("idle_chew") ? [shot("idle_chew", "Chew", "Idle alternate", 1, 62)] : []),
+  ...(rig.clips.has("idle_tail_flick") ? [shot("idle_tail_flick", "Tail flick", "Idle alternate", 1, 88)] : []),
+  shot("startled", "Startle", "Ground alert", 2, 67),
+  shot("call", "Call", "Standing call", 1, 61),
+  shot("turn", "Turn", "Stepping turn", 2, 65),
+  shot("attack", "Attack", "Ground strike", 2, 71),
+  shot("flinch", "Flinch", "Game layer on the standing idle", 2, 66),
+  shot("jump", published ? "Jump study" : "Takeoff", published ? "Authored clip in the published pack" : "Authored takeoff, then the game jump and landing", 2),
+  shot("fall", "Fall", "Airborne pose", 2),
+  shot("land", "Land", "Ground landing", 2),
+  shot("fall_land", "Drop to landing", "Game fall and ground contact at half speed"),
+  shot("swim", "Swim", "Active swimming", 3, 81),
+  shot("swim_idle", "Float", "Stationary swimming", 1, 67),
+  shot("startled_swim", "Water startle", "Swimming alert", 2, 65),
+  shot("land_swim", "Water entry", published ? "Water landing" : "Game drop into swimming", 2, 71),
+  shot("torpor_in", "Going under", "Loss of consciousness"),
+  shot("torpor_idle", "Unconscious idle", "Breathing on the ground", 1, 68),
+  shot("torpor_eat", "Torpor feeding", "Game feeding layer on the unconscious idle", 2, 68),
+  shot("feeding_close", "Feeding detail", "Game feeding layer, head and jaw", 2, 64),
+  shot("torpor_out", "Waking up", "Return to standing"),
+  shot("death", "Authored death", "Full source pose sequence", 1, 78),
+  shot("ragdoll", "Death in game", "Authored collapse, constrained ragdoll and rest", 1, 70),
+];
+const variants: Record<string, string> = {
+  graze_close: "idle_graze", feeding_close: "torpor_eat", fall_land: "fall", ragdoll: "death",
+};
+for (const name of rig.clips.keys()) {
+  if (!shots.some(s => s.name === name)) shots.push(shot(name, name.replaceAll("_", " "), "Additional packed clip"));
+}
+const parts = values.parts ? resolve(values.parts) : mkdtempSync(join(tmpdir(), "snark-parasaur-film-"));
+const titleOf = (n: number) => shots[n]!.title;
+const segment = (n: number) => join(parts, `chapter-${String(n).padStart(2, "0")}`);
+
+if (values.worker !== undefined) {
+  const view = new ModelView(pack, width, height, [.84, .85, .83]);
+  const grid = new Overlay(view);
+  const materials = materialsOf(asset);
+  for (const [i, tex] of (pack.header.textures ?? []).entries()) {
+    const material = materials.find(m => tex.id === m.id + "/" + tex.role)!;
+    view.texture(i, tex.role, rgbaOf(material, tex.role, tex.top).pictures);
+  }
+  const mesh = pack.meshIndex.get(asset.id)!, world = flatWorld();
+  for (let index = Number(values.worker); index < shots.length; index += workers) {
+    const chapter = shots[index]!, base = segment(index);
+    if (values.only && !values.only.split(",").includes(chapter.name)) continue;
+    const name = variants[chapter.name] ?? chapter.name;
+    const clip = rig.clips.get(name);
+    if (!clip) throw new Error(`Missing native clip ${name}`);
+    writeFileSync(base + ".title", chapter.title);
+    writeFileSync(base + ".description", chapter.description);
+    writeFileSync(base + ".edition", published ? "PUBLISHED" : "REVISED");
+    const settled = chapter.name === "ragdoll", drop = chapter.name === "fall_land";
+    const jump = !published && name === "jump", splash = !published && name === "land_swim";
+    const filters = [
+      `drawtext=font='DejaVu Sans':textfile='${base}.title':fontsize=29:fontcolor=0x23322f:x=28:y=20`,
+      `drawtext=font='DejaVu Sans':textfile='${base}.description':fontsize=15:fontcolor=0x3f504b:x=29:y=59`,
+      `drawtext=font='DejaVu Sans':textfile='${base}.edition':fontsize=13:fontcolor=0x52645c:x=w-tw-29:y=27`,
+    ];
+    if (settled) {
+      writeFileSync(base + ".credit", "Model and textures by kenchoo, based on work by HasanBODOAMAT  |  CC BY 4.0");
+      filters.push(`drawtext=font='DejaVu Sans':textfile='${base}.credit':fontsize=14:fontcolor=0x293831:x=28:y=h-31`);
     }
-    solve(rig, rig.a, rig.solved);
-    if (altitude) for (let i = 1; i < rig.solved.pos.length; i += 3) rig.solved.pos[i]! += altitude;
-    const close = shot.name === "call", water = shot.name === "swim";
-    const head = rig.sections.head * 3;
-    const centre: [number, number, number] = close
-      ? [0, rig.solved.pos[head + 1]! + .36, rig.solved.pos[head + 2]! - .08]
-      : [0, 2.03 + .70 * altitude, -.70];
-    view.draw({ mesh: pack.meshIndex.get(asset.id)!, level: 0, rig, colors: PARASAUR_DYES,
-      around: shot.view, above: 7, centre, radius: close ? 1.5 : 2.86, textured: true, studio: {} });
-    if (!close) {
-      const stride = rig.strides.get(shot.name) ?? 0;
-      const offset = stride * frame / clip.frames % 1;
-      const h = water ? rig.mid : 0;
-      for (let z = -6; z <= 5; z++) grid.line(-1.8, h, z - offset, 1.8, h, z - offset, water ? [175, 199, 200] : [186, 193, 187], false, 1);
-      for (const x of [-1.8, 1.8]) grid.line(x, h, -6, x, h, 5, [181, 190, 184], false, 1);
+    const encoder = Bun.spawn(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba",
+      "-s", `${width}x${height}`, "-framerate", String(fps), "-i", "pipe:0", "-vf", filters.join(","),
+      "-threads", "2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p", "-g", "30", base + ".mp4"],
+    { stdin: "pipe", stderr: "inherit" });
+    const layered = name === "flinch" || name === "torpor_eat";
+    const close = chapter.name === "graze_close" || chapter.name === "feeding_close";
+    const water = name.includes("swim");
+    const cycle = clip.frames + (clip.loop ? 0 : 12);
+    const frames = drop ? (landingTick + anim.land!.frames + 10) * 2
+      : jump ? cycle + jumpLanding + anim.land!.frames + 16
+      : splash ? landingTick + clip.frames + 18 : cycle * chapter.cycles;
+    let fall: Fall | null = null, still = 0, frame = 0;
+    for (; settled ? still < 26 : frame < frames; frame++) {
+      let altitude = 0;
+      if (settled) {
+        if (frame < rig.ragdoll.limp) {
+          sampleClip(clip, frame, rig.a);
+          solve(rig, rig.a, rig.solved);
+        } else {
+          if (!fall) fall = new Fall(layCorpse(anim, false, false, 64, 0, 64, 0, 1, rig.solved)!);
+          else fall.tick(world);
+          fall.ragdoll.pose(rig.solved);
+          if (fall.still) still++;
+          if (frame > fps * 15) throw new Error("The ragdoll did not settle");
+        }
+      } else {
+        if (layered) {
+          const state = new AnimState();
+          state.grounded = true;
+          state.out = name === "torpor_eat";
+          state.layer = state.out ? LAYER_EAT : LAYER_FLINCH;
+          state.layerStart = frame - frame % cycle;
+          creaturePose(anim, state, frame, rig.a);
+        } else if (drop || splash || (jump && frame >= cycle)) {
+          const tick = jump ? frame - cycle : drop ? frame / 2 : frame;
+          const contact = jump ? jumpLanding : landingTick;
+          const state = new AnimState(), time = tick / fps;
+          altitude = Math.max(0, (jump ? move.jumpSpeed * time : fallHeight) - .5 * move.gravity * time ** 2);
+          state.grounded = tick >= contact && !splash;
+          if (tick >= contact) {
+            state.cue = CUE_LAND;
+            state.cueStart = contact;
+            if (splash) state.mode = MODE_SWIM;
+          } else if (jump) state.cue = CUE_TAKEOFF;
+          creaturePose(anim, state, tick, rig.a);
+        } else {
+          sampleClip(clip, frame % cycle, rig.a);
+          if (name === "fall") altitude = .45;
+        }
+        solve(rig, rig.a, rig.solved);
+        if (altitude) for (let i = 1; i < rig.solved.pos.length; i += 3) rig.solved.pos[i]! += altitude;
+      }
+      const head = rig.sections.head * 3;
+      const lying = name === "torpor_eat" || name === "torpor_idle";
+      const centre: [number, number, number] = close
+        ? [rig.solved.pos[head]!, rig.solved.pos[head + 1]! + .12, rig.solved.pos[head + 2]! + .16]
+        : [0, lying ? 1.04 : settled ? 1.5 : 2 + .74 * altitude, -.62];
+      view.draw({ mesh, level: 0, rig, colors: PARASAUR_DYES, around: chapter.angle, above: lying || settled ? 15 : 8,
+        centre, radius: close ? 1.60 : 2.83, textured: true, studio: {} });
+      if (!close) {
+        const stride = rig.strides.get(name) ?? 0;
+        const offset = stride * frame / clip.frames % 1;
+        const h = water ? rig.mid : 0;
+        for (let z = -6; z <= 5; z++) grid.line(-1.8, h, z - offset, 1.8, h, z - offset, water ? [164, 191, 194] : [183, 191, 184], false, 1);
+        for (const x of [-1.8, 1.8]) grid.line(x, h, -6, x, h, 5, [181, 190, 184], false, 1);
+      }
+      encoder.stdin.write(view.raster.color);
+      await encoder.stdin.flush();
     }
-    encoder.stdin.write(view.raster.color);
-    await encoder.stdin.flush();
+    encoder.stdin.end();
+    if (await encoder.exited !== 0) throw new Error(`Failed to encode ${name}`);
+    writeFileSync(base + ".frames", String(frame));
+    console.log(`${index + 1}/${shots.length}  ${chapter.title}  ${frame} frames`);
+  }
+} else {
+  if (values.only && !values.parts) throw new Error("Select a retained parts directory to refresh individual chapters");
+  mkdirSync(dirname(output), { recursive: true });
+  mkdirSync(parts, { recursive: true });
+  const partial = output + ".partial.mp4";
+  try {
+    const children = Array.from({ length: Math.min(workers, shots.length) }, (_, n) =>
+      Bun.spawn([process.execPath, import.meta.path, output, "--pack", source, "--edition", values.edition!, "--jobs", String(workers),
+        "--parts", parts, "--worker", String(n), ...(values.only ? ["--only", values.only] : [])], { stdout: "inherit", stderr: "inherit" }));
+    if ((await Promise.all(children.map(child => child.exited))).some(code => code !== 0)) throw new Error("A review chapter failed");
+    const ffmeta = [";FFMETADATA1", `title=SNARK Parasaurolophus | ${published ? "Published" : "Revised"} animation review`,
+      "comment=Parasaurolophus by kenchoo (https://sketchfab.com/3d-models/76e4a8b9f9b84ea4b4aaaee7cc5b7fed), based on Parasaurolophus Jwd by HasanBODOAMAT (https://skfb.ly/oypXq). Model and textures under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). SNARK adapted the rig, animation and materials.",
+      "artist=SNARK"];
+    let tick = 0;
+    const concat = shots.map((_, n) => {
+      const start = tick;
+      tick += Number(readFileSync(segment(n) + ".frames", "utf8"));
+      ffmeta.push("[CHAPTER]", `TIMEBASE=1/${fps}`, `START=${start}`, `END=${tick}`, `title=${titleOf(n)}`);
+      return `file '${segment(n)}.mp4'`;
+    });
+    writeFileSync(join(parts, "chapters.ffmeta"), ffmeta.join("\n") + "\n");
+    writeFileSync(join(parts, "concat.txt"), concat.join("\n") + "\n");
+    const mux = Bun.spawn(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", join(parts, "concat.txt"),
+      "-f", "ffmetadata", "-i", join(parts, "chapters.ffmeta"), "-map", "0:v", "-map_metadata", "1", "-map_chapters", "1",
+      "-c:v", "copy", "-movflags", "+faststart", partial], { stderr: "inherit" });
+    if (await mux.exited !== 0) throw new Error("The chaptered MP4 could not be written");
+    renameSync(partial, output);
+    console.log(`${output} — ${shots.length} chapters, ${(tick / fps).toFixed(1)} s`);
+  } finally {
+    if (!values.parts) rmSync(parts, { recursive: true, force: true });
+    rmSync(partial, { force: true });
   }
 }
-encoder.stdin.end();
-if (await encoder.exited !== 0) throw new Error("The parasaur film encoder failed");
-renameSync(partial, output);
