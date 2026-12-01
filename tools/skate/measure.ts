@@ -137,4 +137,11 @@ for (const rig of body.header.rigs!) {
     rows.push({ mesh: shoe.mesh, thighDeg: thigh, shinDeg: shin, hingeDeg: plane, driftMm: drift*1000, minGapMm: minGap*1000, maxGapMm: maxGap*1000 });
   }
 }
-if (!bench) console.log(JSON.stringify(rows,null,2));
+if (!bench) {
+  console.log(JSON.stringify(rows,null,2));
+  if (process.argv.includes("--verify")) {
+    const failed = rows.filter(row => !(row.thighDeg < 35 && row.shinDeg < 10 && row.hingeDeg <= 5
+      && row.minGapMm > -10 && row.maxGapMm < 10));
+    if (failed.length) throw new Error("Rider fit outside review limits for "+failed.map(row=>row.mesh).join(", "));
+  }
+}
