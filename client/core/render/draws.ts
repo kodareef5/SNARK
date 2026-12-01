@@ -10,6 +10,7 @@ import { FAR_FROM } from "./camera.ts";
 import { DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_NEAR, DRAW_ORB, DRAW_RANGED, DRAW_SCREENS, DRAW_SKYLINE, DRAW_TEXTURED, MAX_DRAWS, PASS_FAR, PASS_NEAR, STEP_BODY, STEP_FAR, STEP_FAR_SEE, STEP_NEAR, STEP_NEAR_SEE, type FramePacket } from "./packet.ts";
 import { PROGRAM, drawProgram, orderedAs } from "./programs.ts";
 import { WEAR_KEY } from "./wear.ts";
+import { len3 } from "../../../shared/math/scalar.ts";
 
 /** The one run of a level drawn flat: no material, and all its indices. */
 const FLAT: readonly number[] = [-1, 0, 0];
@@ -486,7 +487,7 @@ export class Draws {
 
   /** Gives draws `from` up to `to` the camera-relative box from (x0, y0, z0) to (x1, y1, z1), and how far off its nearest point is. */
   boxRows(from: number, to: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): void {
-    const near = Math.hypot(Math.max(x0, -x1, 0), Math.max(y0, -y1, 0), Math.max(z0, -z1, 0));
+    const near = len3(Math.max(x0, -x1, 0), Math.max(y0, -y1, 0), Math.max(z0, -z1, 0));
     const b = this.boxOf;
     for (let d = from; d < to; d++) {
       this.boxed[d] = 1;

@@ -298,6 +298,7 @@ Bun.gc(true);
 const objectsBefore = heapStats().objectCount;
 const times: number[] = [];
 const TICKS = 900;
+const partsBefore = Float64Array.from(host.game.parts.all);
 run(TICKS, times);
 Bun.gc(true);
 const objectsAfter = heapStats().objectCount;
@@ -305,6 +306,11 @@ times.sort((a, b) => a - b);
 record("tick time, median", percentile(times, 0.5), "ms", 8);
 record("tick time, 99th percentile", percentile(times, 0.99), "ms", 16);
 record("tick time, worst", times[times.length - 1]!, "ms", 33.3);
+// Where the tick's time went, part by part, as the server's own clock has it (server/admin/parts.ts): the mean a tick.
+for (let k = 0; k < PART.sockets; k++) {
+  const ms = (host.game.parts.all[k]! - partsBefore[k]!) / TICKS;
+  if (ms >= 0.01) record(`tick part, ${PARTS[k]}, mean`, ms, "ms", null);
+}
 record("creatures stepped through collision per tick", host.creatures.stepped, "");
 record("live objects gained over 900 ticks, after collection", objectsAfter - objectsBefore, "", 5000);
 commitTimes.sort((a, b) => a - b);

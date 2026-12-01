@@ -24,6 +24,7 @@ import { WORTH, type Hider } from "./hide.ts";
 import { FAR_SLOTS, FAR_TILE, FAR_TILE_METRES } from "./far.ts";
 import { HAND_FAR } from "./hand.ts";
 import { ATLAS_REGION, ATLAS_ROWS, ATLAS_WIDTH, InstanceWriter, type FramePacket } from "./packet.ts";
+import { len2, len3 } from "../../../shared/math/scalar.ts";
 
 /** Instance buffers of far node tiles are numbered from here, clear of chunks, the node store's and the far blocks'. */
 export const FAR_NODE_BUFFERS = 3 << 20;
@@ -569,7 +570,7 @@ export class FarNodes {
   private off(t: number, x: number, z: number): number {
     const ox = (t % this.tilesX) * FAR_TILE_METRES;
     const oz = Math.floor(t / this.tilesX) * FAR_TILE_METRES;
-    return Math.hypot(Math.max(ox - x, x - ox - FAR_TILE_METRES, 0), Math.max(oz - z, z - oz - FAR_TILE_METRES, 0));
+    return len2(Math.max(ox - x, x - ox - FAR_TILE_METRES, 0), Math.max(oz - z, z - oz - FAR_TILE_METRES, 0));
   }
 
   private remake(p: FramePacket, t: number, tile: Tile, off: number): void {
@@ -794,12 +795,12 @@ function grow(box: Float32Array | Float64Array, o: number, b: Float32Array, from
 
 /** Metres from the camera to the nearest point of the world box at `o` of `b`. */
 function near(b: Float32Array | Float64Array, o: number, cam: Camera): number {
-  return Math.hypot(Math.max(b[o]! - cam.x, cam.x - b[o + 3]!, 0), Math.max(b[o + 1]! - cam.y, cam.y - b[o + 4]!, 0), Math.max(b[o + 2]! - cam.z, cam.z - b[o + 5]!, 0));
+  return len3(Math.max(b[o]! - cam.x, cam.x - b[o + 3]!, 0), Math.max(b[o + 1]! - cam.y, cam.y - b[o + 4]!, 0), Math.max(b[o + 2]! - cam.z, cam.z - b[o + 5]!, 0));
 }
 
 /** Metres from the camera to the farthest corner of the world box at `o` of `b`. */
 function far(b: Float32Array, o: number, cam: Camera): number {
-  return Math.hypot(Math.max(Math.abs(b[o]! - cam.x), Math.abs(b[o + 3]! - cam.x)), Math.max(Math.abs(b[o + 1]! - cam.y), Math.abs(b[o + 4]! - cam.y)), Math.max(Math.abs(b[o + 2]! - cam.z), Math.abs(b[o + 5]! - cam.z)));
+  return len3(Math.max(Math.abs(b[o]! - cam.x), Math.abs(b[o + 3]! - cam.x)), Math.max(Math.abs(b[o + 1]! - cam.y), Math.abs(b[o + 4]! - cam.y)), Math.max(Math.abs(b[o + 2]! - cam.z), Math.abs(b[o + 5]! - cam.z)));
 }
 
 function visible(b: Float32Array | Float64Array, o: number, cam: Camera): boolean {

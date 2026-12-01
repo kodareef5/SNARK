@@ -13,7 +13,7 @@
 //   face covers all of it, at the face's farthest depth over the pixel. A test finds the pixels a box's corners span.
 
 import { YAW_UNITS } from "../../../shared/coords.ts";
-import { TAU, detCos, detSin } from "../../../shared/math/scalar.ts";
+import { TAU, detCos, detSin, len3 } from "../../../shared/math/scalar.ts";
 import { sortF64 } from "../../../shared/sort.ts";
 import type { CityStatics } from "../../../shared/world/city.ts";
 import type { Camera } from "./camera.ts";
@@ -402,7 +402,7 @@ export class Hiding {
    */
   hidesOver(minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number): boolean {
     if (!this.on) return false;
-    const far = Math.hypot(Math.max(-minX, maxX), Math.max(-minY, maxY), Math.max(-minZ, maxZ));
+    const far = len3(Math.max(-minX, maxX), Math.max(-minY, maxY), Math.max(-minZ, maxZ));
     if (this.under && far <= this.underReach) {
       const ground = this.under(minX, minZ, maxX, maxZ) - SLACK - MARGIN * far;
       if (ground > maxY) {
@@ -567,7 +567,7 @@ export function chunkOccluders(city: CityStatics, chunk: number, mine: Uint8Arra
     const a = (framed[o + 6]! / YAW_UNITS) * TAU;
     const c = detCos(a), s = detSin(a);
     const fx = framed[o]! + dx / 2, fy = framed[o + 1]! + dy / 2, fz = framed[o + 2]! + dz / 2;
-    out.push(c * fx + s * fz, fy, c * fz - s * fx, hx, hy, hz, c, s, Math.hypot(hx, hy, hz), 2 * (hx + hy + hz - Math.max(hx, hy, hz) - Math.min(hx, hy, hz)));
+    out.push(c * fx + s * fz, fy, c * fz - s * fx, hx, hy, hz, c, s, len3(hx, hy, hz), 2 * (hx + hy + hz - Math.max(hx, hy, hz) - Math.min(hx, hy, hz)));
   }
   return Float32Array.from(out);
 }

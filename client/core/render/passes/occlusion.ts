@@ -16,6 +16,7 @@ import type { Frame, Pass } from "../pass.ts";
 import type { RenderWorld } from "../scene.ts";
 import type { TerrainLod } from "../terrain.ts";
 import { CHUNK_CELLS, type NearStore } from "./near-store.ts";
+import { len3 } from "../../../../shared/math/scalar.ts";
 
 const NEAR = 1 << PASS_NEAR;
 const FAR = 1 << PASS_FAR;
@@ -125,7 +126,7 @@ export class Occlusion implements Pass {
     for (let t = 0; t < p.tileCount; t++) {
       if ((p.tilePass[t]! & (NEAR | FAR)) === 0 || low[t]! <= lowest + RELIEF) continue;
       const x0 = p.tiles[t * 4]!, z0 = p.tiles[t * 4 + 1]!, size = p.tiles[t * 4 + 2]! * TILE_QUADS;
-      if (Math.hypot(Math.max(-x0, x0 + size), Math.max(-z0, z0 + size), up) > this.f.view || low[t]! <= floor) continue;
+      if (len3(Math.max(-x0, x0 + size), Math.max(-z0, z0 + size), up) > this.f.view || low[t]! <= floor) continue;
       h.box(x0 + size / 2, (floor + low[t]!) / 2, z0 + size / 2, size / 2, (low[t]! - floor) / 2, size / 2, 1, 0);
     }
     if (this.store.near && !this.nearPiece(cam, reach)) {
@@ -305,7 +306,7 @@ export class Occlusion implements Pass {
     if (!city) return false;
     // No piece came nearer than `clear` from where it was last looked for: none can be within reach until the camera has moved the difference.
     const at = this.clearAt;
-    if (Math.hypot(cam.x - at[0]!, cam.y - at[1]!, cam.z - at[2]!) < at[3]! - reach * 1.1) return false;
+    if (len3(cam.x - at[0]!, cam.y - at[1]!, cam.z - at[2]!) < at[3]! - reach * 1.1) return false;
     let clear = CLEAR;
     const { halfX, halfY, halfZ } = city.statics;
     const cx = Math.floor(cam.x / CHUNK_SIZE), cz = Math.floor(cam.z / CHUNK_SIZE);

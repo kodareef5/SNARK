@@ -37,6 +37,7 @@ import { CITY_BUFFER, FAR_HEIGHT } from "./far.ts";
 export { CITY_BUFFER } from "./far.ts";
 import { MeshSender } from "./mesh-sender.ts";
 import type { FramePacket } from "./packet.ts";
+import { len2, len3 } from "../../../shared/math/scalar.ts";
 
 /** Chunks along a tile's side, a whole number of tiles to a sector of 16, and its side in metres. */
 export const CITY_TILE = 4;
@@ -178,6 +179,12 @@ interface Asked {
   readonly form: number;
   readonly epoch: number;
   readonly version: number;
+}
+
+/** Whether any form of a tile is on the card: a loop, as a closure each tile each frame was garbage. */
+function anyHeld(held: readonly (object | null)[]): boolean {
+  for (let f = 0; f < held.length; f++) if (held[f] !== null) return true;
+  return false;
 }
 
 export class FarCity {
@@ -494,7 +501,7 @@ export class FarCity {
         bits |= this.needed(tile, cam, off, share, 1, false);
       } else if (this.updates < tile.zoomedUntil) bits |= tile.zoomed;
       const needed = (tile.wants = this.formsOf(bits));
-      const any = tile.held.some((h) => h !== null);
+      const any = anyHeld(tile.held);
       // A tile come into reach waits a moment for the lists of its pieces gone, so it is not made and then made again.
       if (!any && tile.entered < 0) tile.entered = now;
       const waits = !any && lists !== null && this.makeMs !== Infinity && now - tile.entered < FIRST_WAIT && !this.told(tile, lists);
@@ -586,9 +593,9 @@ export class FarCity {
       const bx = b[3]! - cam.x;
       const by = b[4]! - cam.y;
       const bz = b[5]! - cam.z;
-      const near = Math.hypot(Math.max(ax, -bx, 0), Math.max(ay, -by, 0), Math.max(az, -bz, 0));
+      const near = len3(Math.max(ax, -bx, 0), Math.max(ay, -by, 0), Math.max(az, -bz, 0));
       this.shownAt[n] = this.drawCount;
-      this.shownAs[n] = near >= tileReach || !tile.held.some((h) => h !== null) ? 0 : Math.hypot(Math.max(-ax, bx), Math.max(-ay, by), Math.max(-az, bz)) < whole ? 1 : 2;
+      this.shownAs[n] = near >= tileReach || !anyHeld(tile.held) ? 0 : len3(Math.max(-ax, bx), Math.max(-ay, by), Math.max(-az, bz)) < whole ? 1 : 2;
       if (near >= tileReach || !cam.boxVisible(ax - ACROSS, ay, az - ACROSS, bx + ACROSS, by, bz + ACROSS)) {
         tile.unseen = 0;
         continue;
@@ -602,7 +609,7 @@ export class FarCity {
       }
       const hides = hidden >= WORTH ? hider : undefined;
       // A tile in view whose levels are none of them made yet, empty ones aside, is not drawn at all.
-      if (!tile.held.some((h) => h !== null)) {
+      if (!anyHeld(tile.held)) {
         stats.unseen++;
         stats.unseenAt = Math.min(stats.unseenAt, near);
         stats.unseenFrames = Math.max(stats.unseenFrames, ++tile.unseen);
@@ -619,7 +626,7 @@ export class FarCity {
       }
       const tx = this.cornerX(tile.t), tz = this.cornerZ(tile.t);
       const ox = tx - LOCAL - cam.x, oy = tile.base - cam.y, oz = tz - LOCAL - cam.z;
-      const most = Math.hypot(Math.max(-ax, bx), Math.max(-ay, by), Math.max(-az, bz));
+      const most = len3(Math.max(-ax, bx), Math.max(-ay, by), Math.max(-az, bz));
       const plain = most < whole ? 0 : tileReach;
       // Each level drawn, and last another tier's form drawn in their place.
       for (let k = 0; k <= levels.length; k++) {
@@ -648,8 +655,8 @@ export class FarCity {
           const o = r * 6;
           const x0 = from[o]! - across, y0 = from[o + 1]! - up, z0 = from[o + 2]! - across;
           const x1 = from[o + 3]! + across, y1 = from[o + 4]! + up, z1 = from[o + 5]! + across;
-          const nearest = Math.hypot(Math.max(x0, -x1, 0), Math.max(y0, -y1, 0), Math.max(z0, -z1, 0));
-          const farthest = Math.hypot(Math.max(-x0, x1), Math.max(-y0, y1), Math.max(-z0, z1));
+          const nearest = len3(Math.max(x0, -x1, 0), Math.max(y0, -y1, 0), Math.max(z0, -z1, 0));
+          const farthest = len3(Math.max(-x0, x1), Math.max(-y0, y1), Math.max(-z0, z1));
           const left = far[r] === 0 || (out && nearest >= end) || (into && farthest < start) || !cam.boxVisible(x0, y0, z0, x1, y1, z1) || (hides !== undefined && hides.hides(x0, y0, z0, x1, y1, z1));
           kept[r] = left ? 0 : cam.passes(x0, y0, z0, x1, y1, z1);
           nears[r] = nearest;
@@ -749,8 +756,8 @@ export class FarCity {
     if (!this.on || n < 0 || this.listed[n] !== 1 || this.source.complete(chunk)) return false;
     const tile = this.tiles[n]!, b = tile.box;
     const ax = b[0]! - cam.x, ay = b[1]! - cam.y, az = b[2]! - cam.z, bx = b[3]! - cam.x, by = b[4]! - cam.y, bz = b[5]! - cam.z;
-    const near = Math.hypot(Math.max(ax, -bx, 0), Math.max(ay, -by, 0), Math.max(az, -bz, 0));
-    if (near >= reach || Math.hypot(Math.max(-ax, bx), Math.max(-ay, by), Math.max(-az, bz)) >= reach * (1 - this.share) || !tile.held.some((h) => h !== null)) return false;
+    const near = len3(Math.max(ax, -bx, 0), Math.max(ay, -by, 0), Math.max(az, -bz, 0));
+    if (near >= reach || len3(Math.max(-ax, bx), Math.max(-ay, by), Math.max(-az, bz)) >= reach * (1 - this.share) || !anyHeld(tile.held)) return false;
     const drawn = this.chosen(tile, cam, near);
     const exact = (f: number): boolean => {
       const { gap, least, cell, thin = 0 } = this.forms[f]!;
@@ -785,7 +792,7 @@ export class FarCity {
     if (keep) tile.primary = l;
     let bits = 1 << l;
     const b = tile.box;
-    const most = Math.hypot(Math.max(cam.x - b[0]!, b[3]! - cam.x), Math.max(cam.y - b[1]!, b[4]! - cam.y), Math.max(cam.z - b[2]!, b[5]! - cam.z)) / zoom;
+    const most = len3(Math.max(cam.x - b[0]!, b[3]! - cam.x), Math.max(cam.y - b[1]!, b[4]! - cam.y), Math.max(cam.z - b[2]!, b[5]! - cam.z)) / zoom;
     if (this.blends(l + 1) && most > levels[l]!.to * (1 - share)) bits |= 1 << (l + 1);
     if (this.blends(l) && at < levels[l - 1]!.to) bits |= 1 << (l - 1);
     return bits;
@@ -794,7 +801,7 @@ export class FarCity {
   /** Metres from the camera to tile's box. */
   private off(tile: Tile, cam: Camera): number {
     const b = tile.box;
-    return Math.hypot(Math.max(b[0]! - cam.x, cam.x - b[3]!, 0), Math.max(b[1]! - cam.y, cam.y - b[4]!, 0), Math.max(b[2]! - cam.z, cam.z - b[5]!, 0));
+    return len3(Math.max(b[0]! - cam.x, cam.x - b[3]!, 0), Math.max(b[1]! - cam.y, cam.y - b[4]!, 0), Math.max(b[2]! - cam.z, cam.z - b[5]!, 0));
   }
 
   /**
@@ -806,7 +813,7 @@ export class FarCity {
     const at = this.aroundAt;
     // Through a sight, or while a tile keeps a sight's reach, they are found each update: the window turns as the camera does.
     const sighted = cam.zoom > 1 && this.view > reach;
-    if (!sighted && this.updates >= this.farUntil && reach === at[2] && Math.hypot(cam.x - at[0], cam.z - at[1]) < TILE_METRES) return this.around;
+    if (!sighted && this.updates >= this.farUntil && reach === at[2] && len2(cam.x - at[0], cam.z - at[1]) < TILE_METRES) return this.around;
     at[0] = cam.x;
     at[1] = cam.z;
     at[2] = sighted || this.updates < this.farUntil ? NaN : reach;
@@ -816,7 +823,7 @@ export class FarCity {
       const tile = this.tiles[n];
       if (!tile) continue;
       const b = tile.box;
-      const off = Math.hypot(Math.max(b[0]! - cam.x, cam.x - b[3]!, 0), Math.max(b[2]! - cam.z, cam.z - b[5]!, 0));
+      const off = len2(Math.max(b[0]! - cam.x, cam.x - b[3]!, 0), Math.max(b[2]! - cam.z, cam.z - b[5]!, 0));
       const windowed = sighted && off <= most + TILE_METRES && cam.boxVisible(b[0]! - cam.x, b[1]! - cam.y, b[2]! - cam.z, b[3]! - cam.x, b[4]! - cam.y, b[5]! - cam.z);
       if (off > reach + 2 * TILE_METRES && !windowed && !(this.updates < tile.farUntil && off <= tile.farReach + 2 * TILE_METRES)) continue;
       list.push(n);

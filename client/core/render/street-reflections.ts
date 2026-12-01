@@ -18,6 +18,7 @@ import type { OwnBody, RenderWorld } from "./scene.ts";
 import { FRAME, type FramePacket } from "./packet.ts";
 
 import { GLASS, RUST, STEEL, FINE_STREET_WIDTH, STREET_WIDTH, captureByte, streetWidth, type StreetImage, streetPriority } from "./street-finish.ts";
+import { len2, len3 } from "../../../shared/math/scalar.ts";
 const TAU = 2 * Math.PI, REACH = 36, MAX_PROXIES = 128, ROWS_PER_CHUNK = 192;
 function captureGrid(width: number) {
   const height = width / 2;
@@ -134,7 +135,7 @@ export class StreetReflections {
       this.next = -Infinity;
       return;
     }
-    if (Math.hypot(cam.x - this.lastX, cam.z - this.lastZ) > 20 || (this.anchor !== -1 && Math.abs(cam.y - this.y) > 24)) {
+    if (len2(cam.x - this.lastX, cam.z - this.lastZ) > 20 || (this.anchor !== -1 && Math.abs(cam.y - this.y) > 24)) {
       this.anchor = -1;
       this.next = -Infinity;
     }
@@ -189,7 +190,7 @@ export class StreetReflections {
       if (this.winner) {
         const winner: Proxy = this.winner;
         if (world.nodes) this.gather(world.nodes, cam, true, hidden);
-        const travel = Math.hypot(winner.x - this.x, winner.y - this.y, winner.z - this.z);
+        const travel = len3(winner.x - this.x, winner.y - this.y, winner.z - this.z);
         const cut = this.anchor === -1 || travel > 16;
         if (cut) {
           this.started = now;

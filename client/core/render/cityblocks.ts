@@ -26,6 +26,7 @@ import type { TopFix, TopRows } from "./topfix.ts";
 import { MeshSender } from "./mesh-sender.ts";
 import type { FramePacket } from "./packet.ts";
 import { COARSE } from "./terrain.ts";
+import { len2, len3 } from "../../../shared/math/scalar.ts";
 
 /** Slots of tiles of blocks on the card: the span after the far blocks' (far.ts), short of the far city's. */
 export const BLOCK_SLOTS = FAR_SLOTS + FAR_SPAN;
@@ -255,7 +256,7 @@ export class CityBlocks {
         if (!(held.high[g]! > held.low[g]!)) continue;
         const x0 = tx + (g % ACROSS) * G - cam.x, z0 = tz + Math.floor(g / ACROSS) * G - cam.z;
         const y0 = base + held.low[g]! - cam.y, y1 = base + held.high[g]! - cam.y;
-        const near = (nears[g] = Math.hypot(Math.max(x0, -x0 - G, 0), Math.max(y0, -y1, 0), Math.max(z0, -z0 - G, 0)));
+        const near = (nears[g] = len3(Math.max(x0, -x0 - G, 0), Math.max(y0, -y1, 0), Math.max(z0, -z0 - G, 0)));
         if (near >= view || !cam.boxVisible(x0, y0, z0, x0 + G, y1, z0 + G) || (hider !== undefined && hider.hides(x0, y0, z0, x0 + G, y1, z0 + G))) continue;
         passes[g] = cam.passes(x0, y0, z0, x0 + G, y1, z0 + G);
       }
@@ -513,7 +514,7 @@ export class CityBlocks {
   /** Metres from (x, z) to tile `t`'s square. */
   private off(t: number, x: number, z: number): number {
     const ox = this.cornerX(t), oz = this.cornerZ(t);
-    return Math.hypot(Math.max(ox - x, x - ox - BLOCK_TILE_METRES, 0), Math.max(oz - z, z - oz - BLOCK_TILE_METRES, 0));
+    return len2(Math.max(ox - x, x - ox - BLOCK_TILE_METRES, 0), Math.max(oz - z, z - oz - BLOCK_TILE_METRES, 0));
   }
 
   private tileOf(chunk: number): number {

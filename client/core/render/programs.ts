@@ -239,7 +239,22 @@ ${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (drawsLight(tier, light) 
   splash: (tier, format, hard = false, light = false): ProgramText => LATE.splash === null ? MAKE.signal(tier, format, hard, light) : ({ vertex: LATE.splash.vertex, fragment: LATE.splash.fragment, defines: shadowDefines(tier.shadows, hard) + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: { uSkyTable: UNIT.sky, uShadow: UNIT.shadow } }),
   // A field's shell (packet.ts DRAW_FIELD, field-shell.ts), which low poly draws as a flat rim. Signal's texts stand in until the late ones have come.
   field: (tier, format, hard, light = false): ProgramText => LATE.field === null ? MAKE.signal(tier, format, hard, light) : { ...LATE.field, defines: (tier.lit ? "" : "#define FIELD_FLAT\n") + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: {} },
+  // The flat program for draws in the far depth range (from split * FAR_FROM, 376 m on high): what reaches no pixel that
+  // far is left out, so the GPU keeps more pixels in flight. Bodies' contact reaches 60 m and five of a body's half
+  // extents past it, cars' beams light within 160 m of the eye and 90 m past the car, the street lamp's light and pools
+  // within 180 m. Fires and orbs light farther, and stay (frame-review-13).
+  flatFar: (tier, format, hard = false, light = false): ProgramText => MAKE.flat(nearOnly(tier), format, hard, light),
 } satisfies Record<string, Make>;
+
+/** `tier` as the far depth range sees it: nothing that lights within a few hundred metres of the eye alone. */
+function nearOnly(tier: Tier): Tier {
+  const far = nearOnlyOf.get(tier);
+  if (far) return far;
+  const made: Tier = { ...tier, contact: false, roadLightCars: 0, shadows: { ...tier.shadows, lamp: false } };
+  nearOnlyOf.set(tier, made);
+  return made;
+}
+const nearOnlyOf = new WeakMap<Tier, Tier>();
 
 /**
  * The programs by name. A lit tier draws flat with LIT where low poly has FLAT, and draws the dome, "sky", where low
@@ -310,6 +325,7 @@ const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   mirage: warm(WARM_FORM.detail, WARM_STATE.blended),
   splash: warm(MESH_FORM, WARM_STATE.blended, null, true),
   field: warm(MESH_FORM, CUT),
+  flatFar: warm(MESH_FORM, CUT),
 };
 /**
  * The programs the first frame waits for (WarmDraw.early). The world's own are drawn at once by the first frame or a
@@ -363,6 +379,7 @@ const ROWS: Readonly<Record<keyof typeof MAKE, readonly UniformRow[]>> = {
   mirage: [],
   splash: [...FRAME_ROWS, ...MESH_ROWS],
   field: FLAT_DRAW,
+  flatFar: FLAT_DRAW,
 };
 /** The same by a program's number. */
 export const UNIFORMS: readonly (readonly UniformRow[])[] = Object.keys(MAKE).map((name) => ROWS[name as keyof typeof MAKE]);
@@ -382,7 +399,7 @@ const PRINTED = ["surfacePrinted", "surfacePrintedCut", "surfacePrintedLayer"];
 
 /** The programs a frame of `tier` may ask for, by number, which a shell may begin making before one does. */
 export function tierPrograms(tier: Tier): number[] {
-  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" || tier.split > 0) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
+  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" || tier.split > 0) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
 }
 
 /**

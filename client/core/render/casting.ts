@@ -15,6 +15,7 @@ import { shadowLayer } from "./shadowtext.ts";
 import type { StreetLamps } from "./street-lamps.ts";
 import { moonCasts } from "./surface.ts";
 import type { CastTest, TerrainLod } from "./terrain.ts";
+import { len3 } from "../../../shared/math/scalar.ts";
 
 /** The one run of a level cast flat: no material, and all its indices. */
 const FLAT: readonly number[] = [-1, 0, 0];
@@ -77,7 +78,7 @@ export class Casting {
   readonly bodyShadows: BodyShadows = {
     body: (x, y, z, r) => {
       const lamp = this.lamp.sphere(x, y, z, r);
-      if (this.cascades.count === 0 || Math.hypot(x, y, z) - r > this.castRange) return lamp;
+      if (this.cascades.count === 0 || len3(x, y, z) - r > this.castRange) return lamp;
       const stretch = this.stretch(x - r, z - r, x + r, z + r, y + r);
       return (this.inView(x - r, y - r, z - r, x + r, y + r, z + r, stretch) ? this.cascades.sphereMask(x, y, z, r, stretch) : 0) | lamp;
     },
@@ -170,7 +171,7 @@ export class Casting {
       const x = c.sphere[i * 4]!, y = c.sphere[i * 4 + 1]!, z = c.sphere[i * 4 + 2]!, r = c.sphere[i * 4 + 3]!;
       floor = Math.min(floor, Math.max(cam.y + y - r, this.terrain.lowest(cam.x + x - r, cam.z + z - r, cam.x + x + r, cam.z + z + r)));
       // The cube is snapped less than a texel from the sphere's middle.
-      range = Math.max(range, Math.hypot(x, y, z) + (c.half[i]! + c.texel[i]!) * Math.sqrt(3));
+      range = Math.max(range, len3(x, y, z) + (c.half[i]! + c.texel[i]!) * Math.sqrt(3));
     }
     this.floor = floor;
     this.castRange = range + MAX_REACH;

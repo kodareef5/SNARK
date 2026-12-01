@@ -175,7 +175,8 @@ export class GlRenderer {
    * name starts with NAME (programs.ts MAKE: terrain, surface, far, flat, sky). heavy: every scene program runs a fixed
    * loop after its own work, so the time it adds says how many pixels were shaded, hidden ones included. nodiscard:
    * no program but the cut-out ones can discard, to measure what a discard that is never taken costs (cut-outs, fades
-   * and Tek openings are drawn whole).
+   * and Tek openings are drawn whole). nofarflat: buildings in the far depth range drawn with the flat program, as before
+   * they had their own.
    * def-NAME, undef-NAME: every program is compiled with NAME defined, or not (the PROBE_ switches in the shader
    * texts leave one part of a pixel's work out). only-NAME: those apply to the programs whose name starts with NAME.
    */
@@ -221,6 +222,8 @@ export class GlRenderer {
   prints!: PictureArray;
   private printsBegun = false;
   private fieldsBegun = false;
+  /** Whether far buildings take their own program (programs.ts flatFar); a bench's `?probe=nofarflat` draws them with flat's. */
+  private readonly farFlat = !GlRenderer.probes.has("nofarflat");
   private boneRows = 0;
   /**
    * Each tier's programs by number, as client/core/render/programs.ts numbers them, all begun when a frame of that tier
@@ -1722,7 +1725,9 @@ export class GlRenderer {
       c.m = m;
       c.material = this.materials[m];
       c.skinned = lod.skin;
-      const prog = this.use(drawProgram(p, d, c.material), p);
+      // In the far depth range a building's pixel is past what lights only near the eye (programs.ts flatFar).
+      const chosen = drawProgram(p, d, c.material);
+      const prog = this.use(chosen === PROGRAM.flat && s === STEP_FAR && p.split > 0 && this.farFlat ? PROGRAM.flatFar : chosen, p);
       const fire = (flags & DRAW_FIRE) !== 0;
       this.set(blend, (textured || !blend || fire) && (flags & DRAW_TWO_SIDED) === 0, (flags & DRAW_CUTOUT) !== 0, false, fire);
       this.give(prog, prog.draw);

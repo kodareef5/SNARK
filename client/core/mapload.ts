@@ -753,7 +753,8 @@ export class MapLoader {
     const at = this.where();
     if (at) {
       const last = (this.last ??= { x: 0, z: 0, vx: 0, vz: 0 });
-      [last.x, last.z] = [at.x, at.z];
+      last.x = at.x;
+      last.z = at.z;
       return at;
     }
     if (this.last) return this.last;

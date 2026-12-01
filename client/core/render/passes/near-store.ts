@@ -39,6 +39,7 @@ import { DOOR_FRONTIER, DOOR_OPEN, RoomFinder, Rooms } from "../rooms.ts";
 import type { RenderWorld } from "../scene.ts";
 import type { StreetReflections } from "../street-reflections.ts";
 import { shimmerSwell } from "../shimmer-glsl.ts";
+import { len2, len3 } from "../../../../shared/math/scalar.ts";
 
 const NEAR = 1 << PASS_NEAR;
 const FAR = 1 << PASS_FAR;
@@ -619,7 +620,7 @@ export class NearStore implements Pass {
       // A chunk emptied of the map's pieces is followed still: the last of them to go held faces too.
       if ((chunks[chunk]!.live === 0 && statics!.in(chunk) === 0) || this.far?.isFar(chunk) || this.city?.isFar(chunk) || this.landmarks?.isFar(chunk)) continue;
       const x0 = chunkCx(world.dims, chunk) * CHUNK_SIZE, z0 = chunkCz(world.dims, chunk) * CHUNK_SIZE;
-      const across = Math.hypot(x0 + CHUNK_SIZE / 2 - cam.x, z0 + CHUNK_SIZE / 2 - cam.z);
+      const across = len2(x0 + CHUNK_SIZE / 2 - cam.x, z0 + CHUNK_SIZE / 2 - cam.z);
       const sooner = cam.zoom > 1 && cam.boxVisible(x0 - cam.x, -CHUNK_COLUMN - cam.y, z0 - cam.z, x0 + CHUNK_SIZE - cam.x, CHUNK_COLUMN - cam.y, z0 + CHUNK_SIZE - cam.z) ? cam.zoom : 1;
       near.of(chunk, chunks[chunk]!, statics!, this.chunkCells, across / sooner);
     }
@@ -829,7 +830,7 @@ export class NearStore implements Pass {
       for (let s = 0; s < t.high; s++) if (kinds[t.kind[s]!] === 1) return 0;
       return 1;
     };
-    const across = (chunk: number): number => Math.hypot((chunkCx(dims, chunk) + 0.5) * CHUNK_SIZE - cam.x, (chunkCz(dims, chunk) + 0.5) * CHUNK_SIZE - cam.z);
+    const across = (chunk: number): number => len2((chunkCx(dims, chunk) + 0.5) * CHUNK_SIZE - cam.x, (chunkCz(dims, chunk) + 0.5) * CHUNK_SIZE - cam.z);
     const rank = new Map(firsts.map((c) => [c, turret(c) * 1e7 + across(c)]));
     firsts.sort((a, b) => rank.get(a)! - rank.get(b)!);
     const began = clock();
@@ -884,7 +885,7 @@ export class NearStore implements Pass {
       for (let k = 0; k < waiting.length; k++) {
         const chunk = waiting[k]!;
         if (chunk < 0) continue;
-        const d = Math.hypot((chunkCx(dims, chunk) + 0.5) * CHUNK_SIZE - cam.x, (chunkCz(dims, chunk) + 0.5) * CHUNK_SIZE - cam.z);
+        const d = len2((chunkCx(dims, chunk) + 0.5) * CHUNK_SIZE - cam.x, (chunkCz(dims, chunk) + 0.5) * CHUNK_SIZE - cam.z);
         if (d < near) {
           near = d;
           best = k;
@@ -1077,7 +1078,7 @@ export class NearStore implements Pass {
         let seen = dist / reach, hand = 0, level = near, crown = b.crown[q]!, thin = b.thin[q]!, swap = 0;
         if (!one) {
           if (sized) {
-            const most = Math.hypot(Math.max(Math.abs(box[k]! - cam.x), Math.abs(box[k + 3]! - cam.x)), Math.max(Math.abs(box[k + 1]! - cam.y), Math.abs(box[k + 4]! - cam.y)), Math.max(Math.abs(box[k + 2]! - cam.z), Math.abs(box[k + 5]! - cam.z)));
+            const most = len3(Math.max(Math.abs(box[k]! - cam.x), Math.abs(box[k + 3]! - cam.x)), Math.max(Math.abs(box[k + 1]! - cam.y), Math.abs(box[k + 4]! - cam.y)), Math.max(Math.abs(box[k + 2]! - cam.z), Math.abs(box[k + 5]! - cam.z)));
             hand = most > from ? HAND_NEAR : 0;
           }
           seen = d / b.cellReach[qc]!;
@@ -1981,9 +1982,9 @@ export class NearStore implements Pass {
       if (v1 === v0) continue;
       const qc = q * b.cells + c, k = qc * 6, e = qc * 3;
       const tx = Math.min(Math.max(cam.x, box[k]!), box[k + 3]!), tz = Math.min(Math.max(cam.z, box[k + 2]!), box[k + 5]!);
-      if (Math.hypot(tx - cam.x, tz - cam.z) >= to || !this.cellShows(cam, b, q, c, mesh)) continue;
+      if (len2(tx - cam.x, tz - cam.z) >= to || !this.cellShows(cam, b, q, c, mesh)) continue;
       const eye = b.cellEye;
-      if (b.cellCount[qc]! < 0 || b.cellMade[qc] !== this.cover.made || Math.hypot(cam.x - eye[e]!, cam.y - eye[e + 1]!, cam.z - eye[e + 2]!) > COVER_MOVE) {
+      if (b.cellCount[qc]! < 0 || b.cellMade[qc] !== this.cover.made || len3(cam.x - eye[e]!, cam.y - eye[e + 1]!, cam.z - eye[e + 2]!) > COVER_MOVE) {
         let least = Infinity;
         for (let i = v0; i < v1 && least >= open; i++) {
           const s = b.slots[i]!, k = this.sizeOfForm[b.kinds[i]!]! / SIZE_UNITS;

@@ -19,6 +19,11 @@ export function len3(x: number, y: number, z: number): number {
   return Math.sqrt(x * x + y * y + z * z);
 }
 
+/** The length of (x, y), as len3. Math.hypot also makes garbage in Chrome each call: 9.5 MB a second in one frame's code. */
+export function len2(x: number, y: number): number {
+  return Math.sqrt(x * x + y * y);
+}
+
 /** detSin and detCos have an absolute error below 1e-9. */
 export function detSin(x: number): number {
   let t = x * INV_TAU;

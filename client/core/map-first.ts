@@ -1,4 +1,5 @@
 import { CHUNK_SIZE, SECTOR_CHUNKS } from "../../shared/coords.ts";
+import { len2 } from "../../shared/math/scalar.ts";
 import { OVERVIEW_CHUNKS, squareOf, type MapHead, type MapPart } from "../../shared/world/mapfile.ts";
 
 /**
@@ -49,6 +50,9 @@ export function firstFrameParts(head: MapHead, x: number, z: number): MapPart[] 
 
 /** Metres from (x, z) to the map's part `p`'s square, an overview's (whose tops are of the same square) or a sector's. */
 export function partDistance(head: MapHead, p: MapPart, x: number, z: number): number {
-  const sq = squareOf(head.dims, p.kind === "overview" || p.kind === "tops" ? OVERVIEW_CHUNKS : SECTOR_CHUNKS, p.col, p.row)!;
-  return Math.hypot(Math.max(sq.cx0 * CHUNK_SIZE - x, x - sq.cx1 * CHUNK_SIZE, 0), Math.max(sq.cz0 * CHUNK_SIZE - z, z - sq.cz1 * CHUNK_SIZE, 0));
+  // The square's chunks as squareOf finds them, made here: the loader asks this of every part each frame.
+  const d = head.dims, size = p.kind === "overview" || p.kind === "tops" ? OVERVIEW_CHUNKS : SECTOR_CHUNKS;
+  const ox = p.col * size - d.frameX, oz = p.row * size - d.frameZ;
+  const cx0 = Math.max(0, ox), cz0 = Math.max(0, oz), cx1 = Math.min(d.chunksX, ox + size), cz1 = Math.min(d.chunksZ, oz + size);
+  return len2(Math.max(cx0 * CHUNK_SIZE - x, x - cx1 * CHUNK_SIZE, 0), Math.max(cz0 * CHUNK_SIZE - z, z - cz1 * CHUNK_SIZE, 0));
 }
