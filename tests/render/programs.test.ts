@@ -32,6 +32,33 @@ test("low-poly meshes support phase and transfer cuts without material samplers"
   expect(field.samplers).not.toHaveProperty("uTexgen");
 });
 
+/** `text` as the preprocessor leaves it with `defines`: the lines of each #ifdef or #ifndef branch not taken left out, an #if kept. */
+function kept(text: string, defines: string): string {
+  const named = new Set([...defines.matchAll(/^#define (\w+)/gm)].map((m) => m[1]!).concat([...text.matchAll(/^#define (\w+)/gm)].map((m) => m[1]!)));
+  const open: boolean[] = [], lines: string[] = [];
+  for (const line of text.split("\n")) {
+    const word = line.trim();
+    if (word.startsWith("#ifdef ")) open.push(named.has(word.slice(7).trim()));
+    else if (word.startsWith("#ifndef ")) open.push(!named.has(word.slice(8).trim()));
+    else if (word.startsWith("#if ")) open.push(true);
+    else if (word === "#else") open.push(!open.pop()!);
+    else if (word === "#endif") open.pop();
+    else if (open.every((k) => k)) lines.push(line);
+  }
+  return lines.join("\n");
+}
+
+test("the far city's draws in the far range drop no fragment: flatFar's text without the Tek phase, digitizing and transfer cut", () => {
+  for (const tier of TIERS.filter((t) => t.lit && t.split > 0)) {
+    const far = PROGRAMS.flatFar!(tier, "rgba"), city = PROGRAMS.cityFar!(tier, "rgba");
+    expect(city.defines, tier.name).toBe(far.defines.replace("#define TRANSFER_CUT\n", "").replace("#define TEK_CELLS\n", ""));
+    expect(city.samplers).toEqual(far.samplers);
+    expect([kept(far.fragment, far.defines).includes("discard"), kept(city.fragment, city.defines).includes("discard")], tier.name).toEqual([true, false]);
+    expect(city.fragment).not.toContain("tekFront(");
+    expect(city.fragment).not.toContain("digitAt(");
+  }
+});
+
 test("each declared sampler reads a unit of its own", () => {
   for (const tier of TIERS) {
     for (const format of TEXTURE_FORMATS) {

@@ -122,6 +122,11 @@ function phaseMesh(tier: Tier, text: ProgramText): ProgramText {
   return { ...made, vertex: tekPhaseVertex(made.vertex), fragment: tekPhaseFragment(made.fragment), defines: made.defines + "#define TRANSFER_CUT\n" + (tier.lit ? "#define TEK_CELLS\n" : "") };
 }
 
+/** The flat program's text before a body's Tek phase and digitizing are put in (`phaseMesh`, `digitMesh`). */
+function flatText(tier: Tier, format: TextureFormat, hard: boolean, light: boolean): ProgramText {
+  return flatOr(tier, format, hard, light, FLAT_MESH_VERTEX, FLAT_BODY_FRAGMENT, LIT_MESH_FRAGMENT, MESH, undefined, true);
+}
+
 /** The same where a body may be drawn digitizing (digitize.ts). */
 const digitMesh = (text: ProgramText): ProgramText => ({ ...text, fragment: digitFragment(text.fragment) });
 
@@ -145,7 +150,7 @@ function water(tier: Tier, hard: boolean, light: boolean, wakes: boolean): Progr
 export const LATE: { orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null } = { orb: null, prints: false, splash: null, field: null };
 
 const MAKE = {
-  flat: (tier, format, hard = false, light = false) => digitMesh(phaseMesh(tier, flatOr(tier, format, hard, light, FLAT_MESH_VERTEX, FLAT_BODY_FRAGMENT, LIT_MESH_FRAGMENT, MESH, undefined, true))),
+  flat: (tier, format, hard = false, light = false) => digitMesh(phaseMesh(tier, flatText(tier, format, hard, light))),
   // Where the tier reads the finishes in full, asphalt, sand and walks wear (world-surfaces.ts `roadWorn`, `walkWorn`).
   terrain: (tier, format, hard = false, light = false) => {
     const t = flatOr(tier, format, hard, light, FLAT_TERRAIN_VERTEX, FLAT_FRAGMENT, LIT_TERRAIN_FRAGMENT, tier.lit ? { ...GROUND, uRoad: UNIT.road, uStreets: UNIT.streets, uStreetKinds: UNIT.streetKinds } : GROUND, LIT_TERRAIN_VERTEX);
@@ -244,6 +249,9 @@ ${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (drawsLight(tier, light) 
   // extents past it, cars' beams light within 160 m of the eye and 90 m past the car, the street lamp's light and pools
   // within 180 m. Fires and orbs light farther, and stay (frame-review-13).
   flatFar: (tier, format, hard = false, light = false): ProgramText => MAKE.flat(nearOnly(tier), format, hard, light),
+  // flatFar for the far city's draws (far.ts CITY_BUFFER), which never phase, digitize or carry a body across: without
+  // that text and its discards.
+  cityFar: (tier, format, hard = false, light = false): ProgramText => mesh(tier, flatText(nearOnly(tier), format, hard, light)),
 } satisfies Record<string, Make>;
 
 /** `tier` as the far depth range sees it: nothing that lights within a few hundred metres of the eye alone. */
@@ -326,6 +334,7 @@ const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   splash: warm(MESH_FORM, WARM_STATE.blended, null, true),
   field: warm(MESH_FORM, CUT),
   flatFar: warm(MESH_FORM, CUT),
+  cityFar: warm(MESH_FORM, WARM_STATE.opaque),
 };
 /**
  * The programs the first frame waits for (WarmDraw.early). The world's own are drawn at once by the first frame or a
@@ -380,6 +389,7 @@ const ROWS: Readonly<Record<keyof typeof MAKE, readonly UniformRow[]>> = {
   splash: [...FRAME_ROWS, ...MESH_ROWS],
   field: FLAT_DRAW,
   flatFar: FLAT_DRAW,
+  cityFar: FLAT_DRAW,
 };
 /** The same by a program's number. */
 export const UNIFORMS: readonly (readonly UniformRow[])[] = Object.keys(MAKE).map((name) => ROWS[name as keyof typeof MAKE]);
@@ -399,7 +409,7 @@ const PRINTED = ["surfacePrinted", "surfacePrintedCut", "surfacePrintedLayer"];
 
 /** The programs a frame of `tier` may ask for, by number, which a shell may begin making before one does. */
 export function tierPrograms(tier: Tier): number[] {
-  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" || tier.split > 0) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
+  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
 }
 
 /**

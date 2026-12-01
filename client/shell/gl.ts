@@ -12,6 +12,7 @@ import { MASK_LAYER, MASK_MATERIALS, SURFACE_NAMES, SURFACE_PREFIX } from "../..
 import { SKY_MATERIAL } from "../core/render/atmosphere.ts";
 import { DetailAtlas, type ReadAtlas } from "./detail-atlas.ts";
 import { PIECE_KEYS, PIECE_ROWS } from "../core/render/pieces.ts";
+import { CITY_BUFFER } from "../core/render/far.ts";
 import { LATE, PROGRAM, PROGRAMS, UNIFORMS, UNIT, WARM_AIM, WARM_DRAWS, WARM_FORM, drawProgram, tierPrograms, type ProgramText } from "../core/render/programs.ts";
 import { MIRAGE_NONE } from "../core/render/mirage.ts";
 import { PictureArray } from "./picture-array.ts";
@@ -224,6 +225,8 @@ export class GlRenderer {
   private fieldsBegun = false;
   /** Whether far buildings take their own program (programs.ts flatFar); a bench's `?probe=nofarflat` draws them with flat's. */
   private readonly farFlat = !GlRenderer.probes.has("nofarflat");
+  /** Whether the far city's draws there take theirs (programs.ts cityFar); `?probe=nocityfar` draws them with flatFar's. */
+  private readonly cityFar = !GlRenderer.probes.has("nocityfar");
   private boneRows = 0;
   /**
    * Each tier's programs by number, as client/core/render/programs.ts numbers them, all begun when a frame of that tier
@@ -1727,7 +1730,8 @@ export class GlRenderer {
       c.skinned = lod.skin;
       // In the far depth range a building's pixel is past what lights only near the eye (programs.ts flatFar).
       const chosen = drawProgram(p, d, c.material);
-      const prog = this.use(chosen === PROGRAM.flat && s === STEP_FAR && p.split > 0 && this.farFlat ? PROGRAM.flatFar : chosen, p);
+      const far = chosen === PROGRAM.flat && s === STEP_FAR && p.split > 0 && this.farFlat;
+      const prog = this.use(!far ? chosen : this.cityFar && p.drawBuffer[d] === CITY_BUFFER ? PROGRAM.cityFar : PROGRAM.flatFar, p);
       const fire = (flags & DRAW_FIRE) !== 0;
       this.set(blend, (textured || !blend || fire) && (flags & DRAW_TWO_SIDED) === 0, (flags & DRAW_CUTOUT) !== 0, false, fire);
       this.give(prog, prog.draw);
