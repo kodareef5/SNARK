@@ -1057,7 +1057,7 @@
       const data = JSON.parse($('#model-data').textContent);
       const model = data.model;
       const number = (n) => n.toLocaleString('en-US');
-      const path = (id) => (id === 'studio' ? 'Tek-Parasaur-studio.jpg' : 'media/' + id + '.webp');
+      const path = (id) => data.photos[id] ?? 'media/' + id + '.webp';
       const label = (s) => s[0].toUpperCase() + s.slice(1);
       function make(tag, text, css) {
         const element = document.createElement(tag);
@@ -1154,10 +1154,10 @@
       rotate(0);
 
       const panels = {
-        detail: data.details.map(([id, title]) => ({
+        detail: data.details.map(([id, title, note = 'Native model']) => ({
           id,
           title,
-          note: id === 'studio' ? 'Portable GLB' : 'Native model',
+          note,
         })),
         dye: model.regions.map((r, i) => ({
           id: 'zone-' + i,

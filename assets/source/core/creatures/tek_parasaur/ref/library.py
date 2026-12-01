@@ -15,6 +15,8 @@ ROOT = HERE.parents[5]
 DEFAULT_OUTPUT = Path.home() / 'Desktop' / 'SNARK-Tek-Parasaur'
 DETAILS = [('crest', 'Crest and bill'), ('optic', 'Optics at night'), ('drive', 'Drive assembly'),
            ('saddle', 'Saddle fit'), ('profile', 'Side profile')]
+PHOTOS = [('studio', 'Studio portrait', 'Tek-Parasaur-studio.jpg', 'Portable GLB'),
+          ('mounted', 'Mounted in game', 'In-game.jpg', 'Gameplay capture')]
 CODECS = [('rgba', 'RGBA fallback', 'Uncompressed pixels'), ('bc', 'Desktop BC', 'BC7 color and BC5 normals'),
           ('astc', 'Mobile ASTC', 'Block-compressed color and normals')]
 
@@ -95,8 +97,13 @@ def assemble(stills, output):
     shutil.copyfile(HERE.parent / 'CREDIT.txt', media / 'credits.txt')
     font = ROOT / 'assets/raw/fonts/barlow'
     shutil.copyfile(font / 'OFL.txt', media / 'font-license.txt')
-    details = ([('studio', 'Studio portrait')] if (output / 'Tek-Parasaur-studio.jpg').is_file() else []) + DETAILS
-    data = {'model': model, 'chapters': chapters, 'details': details, 'codecs': CODECS,
+    details = []
+    photos = {}
+    for key, title, filename, note in PHOTOS:
+        if (output / filename).is_file():
+            details.append((key, title, note))
+            photos[key] = filename
+    data = {'model': model, 'chapters': chapters, 'photos': photos, 'details': details + DETAILS, 'codecs': CODECS,
             'files': {'glb': glb.name, 'native': archive, 'base': base, 'motion': movie.name}}
     html = (HERE / 'library.html').read_text()
     html = html.replace('LOCAL_FONT', base64.b64encode((font / 'latin.woff2').read_bytes()).decode())
