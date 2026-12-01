@@ -2,6 +2,7 @@
 import { detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { quatAxis, quatMul, quatMulConj, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { vehiclePoint, vehicleRotation, type VehicleFrame } from "../sim/vehicle-frame.ts";
+import { copySkateMotion } from "../sim/skate-state.ts";
 import { isAircraft, type VehicleDefinition } from "../sim/vehicle.ts";
 import type { Seat } from "../sim/seats.ts";
 import type { PackMesh, PackRig } from "../pack/pack.ts";
@@ -77,11 +78,12 @@ export function createOccupantSeat(): OccupantSeat {
 /** Bind a definition's pelvis target to this carrier pose, independent of whether its art is loaded. */
 export function occupantSeat(def: VehicleDefinition, seat: Seat, carrier: VehicleFrame, aimYaw: number | undefined, out: OccupantSeat): void {
   vehiclePoint(carrier, seat.anchor, direction);
-  out.x = direction[0]!; out.y = direction[1]!; out.z = direction[2]!;
+  out.x = direction[0]!; out.y = direction[1]! + (seat.pose === "skate" ? carrier.rideOffset ?? 0 : 0); out.z = direction[2]!;
   out.yaw = carrier.yaw; out.pitch = carrier.pitch; out.roll = carrier.roll;
   out.qx = carrier.qx; out.qy = carrier.qy; out.qz = carrier.qz; out.qw = carrier.qw;
   out.steering = carrier.steering ?? 0; out.groundPitch = carrier.groundPitch; out.groundRoll = carrier.groundRoll;
   out.steer = isAircraft(def) ? 0 : out.steering / def.spec.maxSteer;
+  copySkateMotion(out, carrier);
   out.boardFrom = carrier.boardFrom; out.skateSpeed = carrier.skateSpeed;
   out.skateMove = carrier.skateMove; out.skateTrick = carrier.skateTrick; out.crouch = carrier.crouch; out.switched = carrier.switched; out.wheelAngle = carrier.wheelAngle;
   out.driver = seat.driver === true; out.role = seat.pose; out.definition = seat; out.aimYaw = aimYaw;
@@ -244,6 +246,7 @@ export function occupantPose(anim: HumanAnim, st: AnimState, tick: number, out: 
     humanPose(anim, state, tick, out);
   }
   mountPose(profile, { role, tick: vehicle ? tick : 0, startTick: 0, durationTicks: 1,
+    skateAir: vehicle?.skateAir, skatePop: vehicle?.skatePop, skateLanding: vehicle?.skateLanding, skateImpact: vehicle?.skateImpact, skateBalance: vehicle?.skateBalance,
     boardFrom: vehicle?.boardFrom, skateSpeed: vehicle?.skateSpeed, skateMove: vehicle?.skateMove, skateTrick: vehicle?.skateTrick, crouch: vehicle?.crouch, skatePhase: vehicle?.wheelAngle, switched: vehicle?.switched, steering: vehicle?.steer, upper: upper ? out : undefined }, out);
   if (saddle && headTurn) {
     quatAxis(turn, 0, 0, 1, 0, headTurn * .35); quatMul(out.rot, B_NECK * 4, turn, 0, out.rot, B_NECK * 4);

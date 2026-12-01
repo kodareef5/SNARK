@@ -1,5 +1,6 @@
 // Native wheel chassis contract. Authority and prediction use the same fixed-tick solver.
 // Occupancy grants control; this module does not grant ownership or spend inventory items.
+import { type SkateMotionState } from "./skate-state.ts";
 import { clamp, detCos, detSin } from "../math/scalar.ts";
 import type { SkateParams } from "./skate-params.ts";
 import { familyOf } from "./families.ts";
@@ -512,7 +513,7 @@ export interface VehicleSurface {
   readonly drag: number;
 }
 
-export interface VehicleState extends VehicleDrivetrainState {
+export interface VehicleState extends VehicleDrivetrainState, SkateMotionState {
   skateMove?: number;
   boardFrom?: number;
   skateSpeed?: number;

@@ -4,13 +4,16 @@ import { quatAxis, quatMul, quatMulConj, quatNlerp, quatRotate } from "../math/q
 import { PI, TAU, clamp, detCos, detSin, wrapAngle } from "../math/scalar.ts";
 import { vehicleRotation } from "../sim/vehicle-frame.ts";
 import { PUSH_TICKS, PUSH_TOUCH, pushToeOff } from "../sim/skate-stroke.ts";
-import { PUSH, ROLL } from "../sim/skate-state.ts";
+import { FLIP, GRAB, PUSH, ROLL, SPECIAL } from "../sim/skate-state.ts";
 import { Pose, blendPose, type Clip } from "./clip.ts";
 import { mirrorPose } from "./emote.ts";
 import { B_SPINE, B_TOE_L, B_TOE_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES } from "./human.ts";
 import { legRotations, twoBone } from "./ik.ts";
 import type { OccupantSeat } from "./occupant.ts";
 import { carveHips, FOOT_PITCH, KNEE_YAW, PUSH_LANE, PUSH_TOUCH_Z, ROAD_SHARE, SKATE_FEET, TOE_FLEX, sampleSkater, type SkateReferences } from "./skate.ts";
+import { airMove, airShoeRotation, DECK_PIVOT_HEIGHT, heldDeckOffset, INVERSION_HEIGHT, trickInversion } from "./skate-air.ts";
+import { T_CHRIST_AIR, T_MCTWIST } from "../sim/skate-tricks.ts";
+import { fitSkateGrip } from "./skate-grip.ts";
 import { BoundSkeleton, type Solved } from "./skeleton.ts";
 
 const BLEND_TICKS = 3.6;
@@ -130,7 +133,8 @@ export class SkateBlend {
   }
 
   apply(sample: SkateSample): boolean {
-    const age = (this.tick-this.start)/BLEND_TICKS;
+    const duration = this.key >>> 8 === FLIP ? 1.65 : BLEND_TICKS;
+    const age = (this.tick-this.start)/duration;
     if (age < 1) {
       const t = age*age*(3-2*age);
       blendPose(sample.body, this.from.body, sample.body, t);
@@ -144,6 +148,7 @@ const target = new SkateSample(), original = new Pose(HUMAN_BONES);
 const halfTurn = new Float64Array([0, 1, 0, 0]), pitch = new Float64Array(4), roll = new Float64Array(4);
 const point = new Float64Array(3), joints = new Float64Array(6), worldRot = new Float64Array(8);
 const footTurn = new Float64Array(4), carrier = new Float64Array(4), road = new Float64Array(4);
+const position = new Float64Array(3);
 const upright = new Float64Array([0,0,0,1]);
 
 /** The pavement frame relative to the banking deck, fading out as the shoe comes back on board. */
@@ -161,7 +166,7 @@ function roadRotation(seat: OccupantSeat, share: number): Float64Array | undefin
 
 /** Compute both local leg rotations and the foot's local turn before the single full-body forward solve. */
 function fitLeg(pose: Pose, rest: Float32Array, scale: Float32Array | null, upper: number, at: number, switched: boolean,
-  anchorY: number, soles: Float64Array | null, feet: Float64Array, ground?: Float64Array): void {
+  anchorY: number, soles: Float64Array | null, feet: Float64Array, ground?: Float64Array, pivot = 0, shift?: Float64Array): void {
   const lower = upper+1, end = lower+1, u = upper*3, l = lower*3, e = end*3, side = upper === B_UPPER_LEG_L ? 0 : 3;
   quatRotate(pose.rot, 0, (rest[u]!-rest[0]!)*(scale?.[0] ?? 1), (rest[u+1]!-rest[1]!)*(scale?.[1] ?? 1),
     (rest[u+2]!-rest[2]!)*(scale?.[2] ?? 1), point, 0);
@@ -183,11 +188,12 @@ function fitLeg(pose: Pose, rest: Float32Array, scale: Float32Array | null, uppe
   const knee = yaw+sign*feet[KNEE_YAW+at/4]!;
   let px = detSin(knee), py = 0, pz = detCos(knee);
   if (ground) {
-    quatRotate(ground,0,gx-rest[0]!,gy-rest[1]!+anchorY,gz-rest[2]!,point,0);
-    gx = rest[0]!+point[0]!; gy = rest[1]!-anchorY+point[1]!; gz = rest[2]!+point[2]!;
+    quatRotate(ground,0,gx-rest[0]!,gy-rest[1]!+anchorY-pivot,gz-rest[2]!,point,0);
+    gx = rest[0]!+point[0]!; gy = rest[1]!-anchorY+pivot+point[1]!; gz = rest[2]!+point[2]!;
     quatRotate(ground,0,px,py,pz,point,0);
     px = point[0]!; py = point[1]!; pz = point[2]!;
   }
+  if (shift) { gx += shift[0]!; gy += shift[1]!; gz += shift[2]!; }
   if (twoBone(joints, 0, sx, sy, sz, gx, gy, gz, a, b, px, py, pz) < 0) return;
   legRotations(worldRot, ux, uy, uz, lx, ly, lz, joints[3]!-sx, joints[4]!-sy, joints[5]!-sz,
     joints[0]!-joints[3]!, joints[1]!-joints[4]!, joints[2]!-joints[5]!);
@@ -258,13 +264,13 @@ export function skateRig(seat: OccupantSeat, tick: number, rest: Float32Array, s
   const load = history?.advance(move*256+trick, switched, tick, move === ROLL ? steer : 0, capture) ?? steer;
   const sample = history?.current ?? target, body = sample.body, feet = sample.feet;
   const speed = seat.skateSpeed ?? history?.speed ?? 0;
-  sampleSkater(move, trick, seat.wheelAngle ?? 0, seat.steer, switched ? original : body, seat.crouch ?? 0, pinOnly ? undefined : feet, ref, speed, seat.boardFrom, move === PUSH ? history?.pushContact(seat, speed) : undefined, rest, scale);
+  sampleSkater(move, trick, seat.wheelAngle ?? 0, seat.steer, switched ? original : body, seat.crouch ?? 0, pinOnly ? undefined : feet, ref, speed, seat.boardFrom, move === PUSH ? history?.pushContact(seat, speed) : undefined, rest, scale, seat);
   if (switched) {
     mirrorPose(original, body);
     quatMul(body.rot, 0, halfTurn, 0, body.rot, 0);
     body.root[0] = original.root[0]!; body.root[2] = -original.root[2]!;
   }
-  const riding = move === ROLL && !seat.crouch;
+  const riding = move === ROLL && seat.skateAir === undefined && !seat.crouch && !seat.skateLanding;
   if (riding) {
     if (load !== steer) groundHips(load, switched, body);
     history?.balance(body, steer, switched);
@@ -281,10 +287,29 @@ export function skateRig(seat: OccupantSeat, tick: number, rest: Float32Array, s
   const crossing = history?.apply(sample);
   pose.rot.set(body.rot); pose.root.set(body.root);
   perturb?.(pose, solved);
-  if (pinOnly) return;
+  if (pinOnly && move !== GRAB && move !== SPECIAL) return;
   const anchorY = seat.definition?.anchor[1] ?? .935;
   if (history && riding && !crossing && !perturb) {
     history.legs.sample(load, switched, anchorY, rest, scale, soles, pose, feet);
+    return;
+  }
+  if (airMove(move,seat)) {
+    const turns = (seat.wheelAngle ?? 0)/TAU, t = turns-Math.floor(turns);
+    airShoeRotation(move,trick,t,carrier,seat);
+    const held = move === GRAB || move === SPECIAL && trick !== T_CHRIST_AIR;
+    if (held) heldDeckOffset(move,trick,t,position,seat);
+    const shift = held ? position : undefined;
+    if (!pinOnly) {
+      fitLeg(pose,rest,scale,B_UPPER_LEG_L,switched ? 4 : 0,switched,anchorY,soles,feet,carrier,DECK_PIVOT_HEIGHT,shift);
+      fitLeg(pose,rest,scale,B_UPPER_LEG_R,switched ? 0 : 4,switched,anchorY,soles,feet,carrier,DECK_PIVOT_HEIGHT,shift);
+    }
+    if (move === GRAB || move === SPECIAL) fitSkateGrip(move,trick,t,seat,pose,rest,scale,anchorY);
+    if (move === SPECIAL && trick === T_MCTWIST) {
+      trickInversion(t,carrier,seat);
+      quatRotate(carrier,0,pose.root[0]!,pose.root[1]!+anchorY-INVERSION_HEIGHT,pose.root[2]!,point,0);
+      pose.root[0] = point[0]!; pose.root[1] = point[1]!+INVERSION_HEIGHT-anchorY; pose.root[2] = point[2]!;
+      quatMul(pose.rot,0,carrier,0,pose.rot,0);
+    }
     return;
   }
   const ground = feet[ROAD_SHARE] ? roadRotation(seat,feet[ROAD_SHARE]!) : undefined;

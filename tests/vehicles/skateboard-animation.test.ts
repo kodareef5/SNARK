@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { NO_CLIPS, Pose } from "../../shared/anim/clip.ts";
-import { B_FINGERTIPS_L, B_FINGERTIPS_R, B_FOOT_L, B_FOOT_R, B_HAND_L, B_HIPS, B_LOWER_LEG_L, B_LOWER_LEG_R, B_TOE_L, B_TOE_R, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { B_FINGERTIPS_L, B_FINGERTIPS_R, B_FOOT_L, B_FOOT_R, B_HAND_L, B_HEAD, B_HIPS, B_LOWER_LEG_L, B_LOWER_LEG_R, B_TOE_L, B_TOE_R, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { createMountMotion, mountOrigin, mountPose } from "../../shared/anim/mount.ts";
 import { BOARD } from "../../content/vehicles/skateboard.ts";
-import { createOccupantSeat, poseSeated } from "../../shared/anim/occupant.ts";
+import { createOccupantSeat, poseSeated, type OccupantSeat } from "../../shared/anim/occupant.ts";
 import { AnimState, HumanAnim } from "../../shared/anim/pose.ts";
 import { SkateBlend } from "../../shared/anim/skate-rig.ts";
 import { readFileSync } from "node:fs";
@@ -12,12 +12,12 @@ import { soleOffsets } from "../../shared/anim/rider-soles.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { skateDeckRotation } from "../../shared/anim/skate.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
-import { quatRotate } from "../../shared/math/quat.ts";
+import { quatRotate, quatUnrotate } from "../../shared/math/quat.ts";
 import { TAU } from "../../shared/math/scalar.ts";
-import { FLIP, GRAB, PUSH, ROLL } from "../../shared/sim/skate-state.ts";
+import { FLIP, GRAB, OLLIE, PUSH, ROLL, SPECIAL } from "../../shared/sim/skate-state.ts";
 import { PUSH_TICKS, PUSH_TOUCH, pushToeOff } from "../../shared/sim/skate-stroke.ts";
 import { vehicleRotation } from "../../shared/sim/vehicle-frame.ts";
-import { T_HEELFLIP, T_INDY, T_KICKFLIP, T_MELON } from "../../shared/sim/skate-tricks.ts";
+import { T_HEELFLIP, T_INDY, T_KICKFLIP, T_MCTWIST, T_MELON } from "../../shared/sim/skate-tricks.ts";
 
 const motion = createMountMotion(), anim = new HumanAnim(NO_CLIPS), state = new AnimState();
 function joints(move: number, phase: number, switched = false, trick = 0, crouch = 0) {
@@ -96,17 +96,17 @@ test("the pushing toe holds the road under an accelerating and banking board", (
 });
 
 test("a melon reaches the heel edge and an indy reaches the toe edge", () => {
-  const origin = new Float64Array(3), ride = joints(ROLL, 0);
-  const melon = joints(GRAB, .99, false, T_MELON), indy = joints(GRAB, .99, false, T_INDY);
-  mountOrigin(melon, [0, .935, 0], [0, 0, 0, 1], origin, HUMAN.rest);
-  expect(melon.pos[B_FINGERTIPS_L*3]! + origin[0]!).toBeCloseTo(.10, 1);
-  expect(melon.pos[B_FINGERTIPS_L*3+1]! + origin[1]!).toBeCloseTo(.12, 1);
-  expect(melon.pos[B_HIPS*3+1]!).toBeLessThan(ride.pos[B_HIPS*3+1]! - .4);
-  mountOrigin(indy, [0, .935, 0], [0, 0, 0, 1], origin, HUMAN.rest);
-  expect(indy.pos[B_FINGERTIPS_R*3]! + origin[0]!).toBeLessThan(0);
-  const before = joints(GRAB, 0, false, T_MELON);
-  for (const foot of [B_FOOT_L, B_FOOT_R]) for (let k = 0; k < 3; k++) {
-    expect(before.pos[foot*3+k]).toBeCloseTo(ride.pos[foot*3+k]!, 5);
+  const origin = new Float64Array(3), q = new Float64Array(4), shift = new Float64Array(3), tip = new Float64Array(3);
+  for (const [id, hand, edge] of [[T_MELON,B_FINGERTIPS_L,1],[T_INDY,B_FINGERTIPS_R,-1]] as const) {
+    const grabbed = joints(GRAB,.99,false,id);
+    mountOrigin(grabbed,[0,.935,0],[0,0,0,1],origin,HUMAN.rest);
+    skateDeckRotation(GRAB,id,.99*TAU,q,undefined,shift);
+    const f = hand*3;
+    quatUnrotate(q,0,grabbed.pos[f]!+origin[0]!-shift[0]!,grabbed.pos[f+1]!+origin[1]!-shift[1]!-.08,
+      grabbed.pos[f+2]!+origin[2]!-shift[2]!,tip,0);
+    expect(tip[0]).toBeCloseTo(edge*.098,4);
+    expect(tip[1]!+.08).toBeCloseTo(.087,4);
+    expect(tip[2]).toBeCloseTo(0,4);
   }
 });
 
@@ -114,12 +114,64 @@ test("a kickflip turns the deck about its length one way and a heelflip the othe
   const kick = new Float64Array(4), heel = new Float64Array(4);
   skateDeckRotation(FLIP, T_KICKFLIP, .25*TAU, kick);
   skateDeckRotation(FLIP, T_HEELFLIP, .25*TAU, heel);
-  expect(kick[2]).toBeCloseTo(Math.sin(Math.PI/4), 5);
-  expect(heel[2]).toBeCloseTo(-Math.sin(Math.PI/4), 5);
+  const edge = new Float64Array(3);
+  quatRotate(kick,0,0,1,0,edge,0);
+  expect(edge[0]!).toBeLessThan(-.65);
+  quatRotate(heel,0,0,1,0,edge,0);
+  expect(edge[0]!).toBeGreaterThan(.65);
   // A wrapped observer phase gives the same turn.
   const wrapped = new Float64Array(4);
   skateDeckRotation(FLIP, T_KICKFLIP, -.75*TAU, wrapped);
   for (let i = 0; i < 4; i++) expect(wrapped[i]).toBeCloseTo(kick[i]!, 5);
+});
+
+test("the ollie levels at the apex and absorbs a faster landing more deeply", () => {
+  const pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
+  const seat: OccupantSeat = { ...createOccupantSeat(), role:"skate" as const, driver:true, skateMove:OLLIE, skateAir:.14,
+    skatePop:5.8, wheelAngle:.999*TAU, skateLanding:0, skateImpact:0 };
+  const draw = () => poseSeated(anim,state,0,seat,HUMAN.rest,null,pose,solved);
+  const lead = B_FOOT_L*3+1, rear = B_FOOT_R*3+1;
+  draw();
+  expect(solved.pos[lead]!-solved.pos[rear]!).toBeGreaterThan(.14);
+  seat.skateAir = .52; draw();
+  const apex = solved.pos[1]!;
+  expect(Math.abs(solved.pos[lead]!-solved.pos[rear]!)).toBeLessThan(.045);
+  seat.skateAir = .94; draw();
+  expect(solved.pos[1]!-apex).toBeGreaterThan(.15);
+  seat.skateMove = ROLL; seat.skateLanding = .8; seat.skateImpact = 3; draw();
+  const soft = solved.pos[1]!, feet = [solved.pos[lead]!,solved.pos[rear]!];
+  seat.skateImpact = 8; draw();
+  expect(solved.pos[1]!).toBeLessThan(soft-.10);
+  expect(solved.pos[lead]).toBeCloseTo(feet[0]!,5);
+  expect(solved.pos[rear]).toBeCloseTo(feet[1]!,5);
+});
+
+test("rolling off a lip tucks in flight and keeps both feet against the deck", () => {
+  const seat = { ...createOccupantSeat(), role: "skate" as const, skateMove: ROLL, skateAir: .5, skatePop: 1 };
+  const pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
+  const draw = () => poseSeated(anim,state,0,seat,HUMAN.rest,null,pose,solved);
+  draw();
+  const smallDrop = solved.pos[B_HIPS*3+1]!;
+  seat.skatePop = 6;
+  draw();
+  expect(smallDrop-solved.pos[B_HIPS*3+1]!).toBeGreaterThan(.035);
+  expect(Math.abs(solved.pos[B_FOOT_L*3+1]!-solved.pos[B_FOOT_R*3+1]!)).toBeLessThan(.055);
+});
+
+test("the camera and mount both follow the inverted McTwist rider", () => {
+  const pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES), mounted = new Solved(HUMAN_BONES);
+  const seat = { ...createOccupantSeat(), role: "skate" as const, skateMove: SPECIAL, skateTrick: T_MCTWIST,
+    skateAir: .55, skatePop: 5.5, wheelAngle: .48*TAU, switched: true };
+  poseSeated(anim,state,0,seat,HUMAN.rest,null,pose,solved);
+  const expected = solved.pos.slice(B_HEAD*3,B_HEAD*3+3);
+  expect(expected[1]!).toBeLessThan(solved.pos[B_FOOT_R*3+1]!-.24);
+  poseSeated(anim,state,0,seat,HUMAN.rest,null,pose,solved,undefined,undefined,HUMAN.rest,true);
+  mountPose(motion,{ ...seat, tick: 0, startTick: 0, durationTicks: 1, skatePhase: seat.wheelAngle },pose);
+  solve(HUMAN,pose,mounted);
+  for (let k = 0; k < 3; k++) {
+    expect(solved.pos[B_HEAD*3+k]).toBeCloseTo(expected[k]!,4);
+    expect(mounted.pos[B_HEAD*3+k]).toBeCloseTo(expected[k]!,4);
+  }
 });
 
 test("a held pop crouches the rider and riding switch plants the opposite foot", () => {

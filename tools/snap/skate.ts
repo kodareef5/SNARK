@@ -144,6 +144,10 @@ function capture(files: GameFiles, dir: string, view: View, sex: number, movie: 
 }
 
 export async function skateReview(arg: (name: string) => string | undefined): Promise<void> {
+  if (arg("sequence") === "moves") {
+    const { movesReview } = await import("./skate-moves.ts");
+    return movesReview(arg);
+  }
   const dir = resolve(arg("out") ?? ".cache/skate-review");
   mkdirSync(dir, { recursive: true });
   const file = arg("pack") ?? join(dir, "core.pack");

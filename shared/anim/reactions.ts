@@ -7,9 +7,10 @@
 import { clamp, detAtan2, detCos, detSin, TAU } from "../math/scalar.ts";
 import { REACT_FRAMES, reactClass } from "../sim/react.ts";
 import { STANCE_STAND } from "../sim/stance.ts";
-import { blendPose, Pose } from "./clip.ts";
+import { blendPose, Pose, sampleClip } from "./clip.ts";
 import { B_HEAD, B_HIPS, B_UPPER_ARM_L, B_UPPER_ARM_R, HUMAN, HUMAN_BONES, HUMAN_RAGDOLL } from "./human.ts";
 import { getUpPose } from "./get-up.ts";
+import { skateRecovery } from "./skate-recovery.ts";
 import { jackPose, WIND } from "./jack-poses.ts";
 
 // A topple or rise uses 3 bits for kind, 8 for its start, 8 for its lying pose, 7 for facing and 6 for signed half turns.
@@ -56,7 +57,12 @@ export function doorRecoil(phase: number, side: number, yaw: number, drop: numbe
     (Math.round(clamp(drop * 16, 0, 7)) << 29)) >>> 0;
 }
 
-export const isDoorRecoil = (word: number): boolean => reactClass(word) === REACT_STAGGER && (word >>> 19) !== 0;
+export const isDoorRecoil = (word: number): boolean => reactClass(word) === REACT_STAGGER && ((word >>> 19) & 15) !== 0;
+
+/** A zero door frame leaves the high bits for the board's heading and the boot that catches the fall. */
+export const skateRecoil = (yaw: number, switched: boolean): number =>
+  (0x80000000 | ((Math.round(yaw*128/TAU) & 127) << 24) | (+switched << 23)) >>> 0;
+export const isSkateRecoil = (word: number): boolean => reactClass(word) === REACT_STAGGER && (word >>> 31) !== 0 && !isDoorRecoil(word);
 
 /** The two offsets are metres in the car's frame, rounded to sixteenths. */
 export function packSeatMove(move: number, start: number, ticks: number, across = 0, along = 0): number {
@@ -309,6 +315,13 @@ export function react(pose: Pose, word: number, tick: number, twist = 0, facing 
   const age = reactAge(word, tick), frames = reactFrames(word);
   if (!(age >= 0) || age >= frames) return;
   const kind = reactKind(word);
+  if (isSkateRecoil(word)) {
+    const motion = skateRecovery((word & (1 << 23)) !== 0);
+    sampleClip(motion, Math.min(age, motion.frames - 1), releasePose);
+    if (Number.isFinite(facing)) turnAbout(releasePose, (((word >>> 24) & 127) / 128 - facing)*TAU);
+    blendPose(pose, pose, releasePose, 1-smooth((age-12)/(frames-12)));
+    return;
+  }
   if (isDoorRecoil(word) && age < 12) {
     const phase = (((word >>> 19) & 15) - 1) / 14, side = (word & (1 << 23)) ? -1 : 1;
     jackPose(WIND, phase, side, releasePose);

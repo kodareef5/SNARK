@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
+import { isSkateRecoil, reactAge } from "../../shared/anim/reactions.ts";
 import { Past } from "../../server/history.ts";
 import { BOARD_ID, BOARD_KIT } from "../../content/vehicles/skateboard.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { CMD_CRAFT, CMD_LEARN, CMD_VEHICLE, RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, VEHICLE_PACK, VEHICLE_RIDE } from "../../shared/net/protocol.ts";
-import { BTN_CROUCH, BTN_JUMP, BTN_RELOAD, BTN_USE } from "../../shared/sim/character.ts";
-import { BOARD_ON, FLIP, boardFromX, boardFromZ, boardOnTicks } from "../../shared/sim/skate-state.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_PRONE, BTN_RELOAD, BTN_USE } from "../../shared/sim/character.ts";
+import { BOARD_OFF, BOARD_ON, FLIP, ROLL, BOARD_OFF_TICKS, boardOffTicks, boardFromX, boardFromZ, boardOnTicks } from "../../shared/sim/skate-state.ts";
 import { GRADE_SLOPPY, T_POP_SHOVE } from "../../shared/sim/skate-tricks.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -61,6 +62,16 @@ test("a crafted board predicts tricks and throws the rider on a hard drop", () =
     expect(i).toBeGreaterThanOrEqual(0);
     expect(remote.vehicleGear[i]).toBe(FLIP);
     expect(remoteVehiclePose(remote, i).skateTrick).toBe(T_POP_SHOVE);
+    const past = new Past(), previous = new Past();
+    expect(h.world.history.at(h.world.tick - 1, c.ent, past)).toBe(true);
+    expect(past.skateMove).toBe(FLIP);
+    expect(past.skateTrick).toBe(T_POP_SHOVE);
+    expect(past.skateMotion & 63).toBeGreaterThan(1);
+    expect(h.world.history.at(h.world.tick - 2, c.ent, previous)).toBe(true);
+    const phase = (past.skatePhase + previous.skatePhase)/2;
+    expect(h.world.history.sample(h.world.tick - 1.5, c.ent, past)).toBe(true);
+    expect(past.skatePhase).toBeCloseTo(phase, 4);
+    expect(past.skateTime).toBeGreaterThan(1);
     keys.buttons = 0; keys.moveZ = 0; h.run(1850);
     expect(s.own.skate!.bank).toBe(100);
     expect(s.stats.corrections).toBe(corrections);
@@ -149,7 +160,7 @@ test("packing returns one kit, protects cargo and restores the deck's condition"
   } finally { h.host.shutdown(); }
 });
 
-test("E remount starts at the rider's position and walks to the parked board", () => {
+test("E walks onto a parked board and brakes a rolling board to step off", () => {
   const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(3)) });
   try {
     const s = h.join("rider"), w = h.join("observer");
@@ -171,7 +182,7 @@ test("E remount starts at the rider's position and walks to the parked board", (
     const actor = h.ent(s), history = new Past();
     expect(h.world.history.at(h.world.tick - 2, actor, history)).toBe(true);
     expect(history.boardFrom).toBe(word);
-    expect(history.boardTick).toBeGreaterThan(0);
+    expect(history.skatePhase).toBeGreaterThan(0);
     expect(history.z).toBeLessThan(h.world.ents.z[board]! - 1);
     const eye = new Float64Array(3);
     expect(h.host.combat.eye(actor, eye, h.world.tick - 2, false)).toBe(true);
@@ -184,5 +195,78 @@ test("E remount starts at the rider's position and walks to the parked board", (
     h.pilots[0]!.moveZ = 1;
     h.run(3000);
     expect(s.own.z).toBeGreaterThan(88);
+    const keys = h.pilots[0]!;
+    keys.moveZ = 0; keys.buttons = BTN_USE;
+    h.run(75); keys.buttons = 0; h.run(250);
+    expect(s.driving).toBe(board);
+    expect(s.own.skate!.move).toBe(BOARD_OFF);
+    const exit = s.own.skate!.boardFrom;
+    expect(boardOffTicks(exit)).toBeGreaterThan(30);
+    w.sampleRemote(seen);
+    expect(remoteVehiclePose(seen, seen.id.subarray(0, seen.count).indexOf(board))).toMatchObject({ skateMove: BOARD_OFF, boardFrom: exit });
+    h.run(2300);
+    expect(s.driving).toBe(-1);
+    expect(h.world.ents.x[actor]! - h.world.ents.x[board]!).toBeCloseTo(boardFromX(exit), 1);
+    expect(h.world.ents.y[actor]).toBeCloseTo(h.world.ents.y[board]!, 2);
+    expect(Math.hypot(h.world.ents.vx[board]!, h.world.ents.vz[board]!)).toBeLessThan(.02);
+  } finally { h.host.shutdown(); }
+});
+
+test("losing manual balance sends both views the running recovery", () => {
+  const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(3)) });
+  try {
+    const s = h.join("skater"), watcher = h.join("watcher");
+    h.run(400);
+    const c = h.client(s)!, ents = h.world.ents, actor = c.ent;
+    const board = h.host.spawnVehicle(BOARD_ID, 83, 84, h.host.records.byPid.get(c.pid)!.team, 0);
+    ents.setPosition(actor, 82.6, 0, 84);
+    expect(h.host.urban.mount(c, board)).toBe(RESULT_OK);
+    h.run(1500);
+    const keys = h.pilots[0]!;
+    keys.moveZ = 1; h.run(1600);
+    keys.moveZ = 0; keys.moveX = 1; keys.buttons = BTN_PRONE;
+    for (let t = 0; t < 45 && c.drive >= 0; t++) h.run(34);
+    expect(c.drive).toBe(-1);
+    keys.moveX = 0; keys.buttons = 0;
+    const word = ents.react[actor]!;
+    expect(isSkateRecoil(word)).toBe(true);
+    expect(reactAge(word, h.world.tick)).toBeLessThan(3);
+    const p = [ents.x[actor]!, ents.z[actor]!];
+    h.run(260);
+    expect(s.own.react).toBe(word);
+    const view = new RemoteSample(); watcher.sampleRemote(view);
+    const found = view.id.subarray(0, view.count).indexOf(actor);
+    expect(view.react[found]).toBe(word);
+    expect(Math.hypot(ents.x[actor]!-p[0]!, ents.z[actor]!-p[1]!)).toBeGreaterThan(.04);
+    expect(h.host.falls.stats.fell).toBe(0);
+    h.run(800);
+    expect(ents.react[actor]).toBe(0);
+  } finally { h.host.shutdown(); }
+});
+
+test("a blocked sidewalk side redirects the step and a late blocker cancels it", () => {
+  const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(3)) });
+  try {
+    const s = h.join("skater"), blocker = h.join("pedestrian");
+    h.run(600);
+    const c = h.client(s)!, actor = h.ent(blocker), ents = h.world.ents;
+    const board = h.host.spawnVehicle(BOARD_ID, 83, 84, h.host.records.byPid.get(c.pid)!.team, 0);
+    ents.setPosition(c.ent, 82.6, 0, 84);
+    expect(h.host.urban.mount(c, board)).toBe(RESULT_OK);
+    h.run(1500);
+    ents.setPosition(actor, 82.13, 0, 84);
+    h.host.urban.dismount(c); h.run(200);
+    expect(s.own.skate!.move).toBe(BOARD_OFF);
+    const exit = s.own.skate!.boardFrom;
+    expect(boardFromX(exit)).toBeCloseTo(.55, 2);
+    expect(boardOffTicks(exit)).toBe(BOARD_OFF_TICKS);
+    ents.setPosition(actor, 83.9, 0, 84);
+    h.run(1050);
+    expect(s.driving).toBe(board);
+    expect(s.own.skate!.move).toBe(ROLL);
+    ents.setPosition(actor, 90, 0, 84);
+    h.host.urban.dismount(c); h.run(1500);
+    expect(s.driving).toBe(-1);
+    expect(ents.x[c.ent]! - ents.x[board]!).toBeCloseTo(-.55, 1);
   } finally { h.host.shutdown(); }
 });

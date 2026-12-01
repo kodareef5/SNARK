@@ -3,11 +3,13 @@
 // Mirrored CMU subject 134, Go Forward (02) and Push Turn (06/07), supplies the loading, arm swing and trailing heel.
 
 import { TICK_RATE } from "../coords.ts";
-import { quatAxis, quatMul, quatRotate, type Numbers } from "../math/quat.ts";
+import { quatIdentity, quatRotate, type Numbers } from "../math/quat.ts";
 import { PI, TAU, clamp, detAtan2, detCos, detSin } from "../math/scalar.ts";
-import { BAIL, BOARD_ON, FLIP, GRAB, GRIND, MANUAL, OLLIE, PUSH, REVERT, SLIDE, SPECIAL } from "../sim/skate-state.ts";
+import { BAIL, BOARD_OFF, BOARD_ON, GRIND, MANUAL, PUSH, REVERT, SLIDE, type SkateMotionState } from "../sim/skate-state.ts";
 import { PUSH_TICKS, PUSH_TOUCH, PUSH_TOE_OFF, pushToeOff } from "../sim/skate-stroke.ts";
-import { FAM_FLIP, FAM_GRAB, FAM_GRIND, FAM_MANUAL, FAM_SLIDE, FAM_SPECIAL, SKATE_TRICKS, T_5050, T_BOARDSLIDE, T_MANUAL, trickOf } from "../sim/skate-tricks.ts";
+import { groundDeckRotation, sampleGroundMove } from "./skate-ground.ts";
+import { airDeckOffset, airDeckRotation, airMove, sampleAir, sampleLanding } from "./skate-air.ts";
+import { sampleBoardOff } from "./skate-board-off.ts";
 import { sampleBoardOn } from "./skate-board-on.ts";
 import { clip, type PoseBuilder } from "./pose-builder.ts";
 import { blendPose, type Clip, Pose, sampleClip } from "./clip.ts";
@@ -18,39 +20,15 @@ import {
   B_LOWER_ARM_R, B_NECK, B_SPINE, B_TOE_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN, HUMAN_BONES,
 } from "./human.ts";
 
-interface Weight {
-  /** Hips down, ahead along the deck, and the torso bent forward (+) or back, in degrees. */
-  drop?: number; forward?: number; bend?: number;
-  /** Lean toward the heel edge (+) for balance, the torso's twist, and the arms out (0 down to 1 wide). */
-  tilt?: number; twist?: number; arms?: number; armsUp?: number;
-  /** A grab: how far in (0 to 1), which hand (1 front, -1 back), where on the deck (along: nose +1; across: toe +1). */
-  grab?: number; hand?: number; along?: number; across?: number;
-  backX?: number; backY?: number; backZ?: number; frontX?: number; frontY?: number; frontZ?: number;
-}
-
-function stance(b: PoseBuilder, w: Weight): void {
-  const tilt = w.tilt ?? 0, spread = w.arms ?? 0, grab = w.grab ?? 0, twist = w.twist ?? 0, bend = w.bend ?? 0;
-  const front = grab > 0 && w.hand === 1, back = grab > 0 && w.hand === -1;
-  b.hips(.02 + tilt*.05, .87 - (w.drop ?? 0), -.041 + (w.forward ?? 0))
-    .turn(B_HIPS, 0, -74, -tilt*7).turn(B_SPINE, 6 + bend*.5, 14 + twist, -24*grab)
-    .turn(B_CHEST, 5 + bend*.5, 12, -28*grab).turn(B_NECK, -4 - bend*.4, 23 - twist*.5).turn(B_HEAD, -4 - bend*.3, 22);
-  // Deck + ankle height in the model frame. The heels sit over the bolts with toes across the board.
-  const ankle = .154;
-  foot(b, 1, [.046 + (w.frontX ?? 0), ankle + (w.frontY ?? 0), .13 + (w.frontZ ?? 0)], [-.9, 0, .45]);
-  foot(b, -1, [-.046 - (w.backX ?? 0), ankle + (w.backY ?? 0), -.22 + (w.backZ ?? 0)], [.9, 0, -.08]);
-  b.turn(B_FOOT_L, 0, -58).turn(B_FOOT_R, 0, -80 + 62*Math.min(1, Math.abs(w.backX ?? 0)*5));
-  const up = w.armsUp ?? 0;
-  for (const side of [1, -1] as const) {
-    const left = side === 1;
-    if ((left && front) || (!left && back)) continue;
-    b.aim(left ? B_UPPER_ARM_L : B_UPPER_ARM_R, -.25 + up*.25, -.78 + spread*.62 + side*tilt*.22 + up, side*(.54 + spread*.5) + twist*.012);
-    b.aim(left ? B_LOWER_ARM_L : B_LOWER_ARM_R, -.33 + up*.3, -.66 + spread*.48 + up*1.1, side*.72 + twist*.014);
-  }
-  if (front || back) {
-    // The hand meets the deck: +X is the heel edge, so a toe-side grab reaches to -X.
-    const s = front ? 1 : -1, x = -(w.across ?? 0) * .095, z = .03 + (w.along ?? 0) * .36;
-    hand(b, s, [x * s, .69 - .46*grab, z], [-1, .2, .65 * s]);
-    b.level(front ? B_HAND_L : B_HAND_R).turn(front ? B_HAND_L : B_HAND_R, 0, 0, -86*grab*s);
+function crouch(b: PoseBuilder): void {
+  b.hips(.02,.63,-.021).turn(B_HIPS,0,-74).turn(B_SPINE,14,14).turn(B_CHEST,13,12)
+    .turn(B_NECK,-10.4,23).turn(B_HEAD,-8.8,22);
+  foot(b,1,[.046,.154,.13],[-.9,0,.45]);
+  foot(b,-1,[-.046,.154,-.22],[.9,0,-.08]);
+  b.turn(B_FOOT_L,0,-58).turn(B_FOOT_R,0,-80);
+  for (const side of [1,-1] as const) {
+    b.aim(side === 1 ? B_UPPER_ARM_L : B_UPPER_ARM_R,-.25,-.625,side*.665);
+    b.aim(side === 1 ? B_LOWER_ARM_L : B_LOWER_ARM_R,-.33,-.54,side*.72);
   }
 }
 
@@ -177,70 +155,12 @@ function pushFeet(tick: number, speed: number, feet: Float64Array, contact?: Flo
   }
 }
 
-function flipClip(id: number): Clip {
-  const t = trickOf(id), frames = Math.max(2, t.ticks);
-  return clip(`human/skate/${id}`, frames, false, (b, phase) => {
-    const tuck = detSin(phase*PI), flick = Math.max(0, detSin(phase*TAU));
-    // A flip flicks the front foot off the toe edge (heelflip off the heel); a shove-it scoops the back foot.
-    stance(b, {
-      drop: .14*tuck, frontY: (.16 + .06*Math.abs(t.flip))*tuck, backY: (.12 + .08*Math.abs(t.pitch))*tuck*tuck, arms: tuck,
-      frontX: -.14*flick*t.flip, backX: .1*flick*Math.min(1, Math.abs(t.shove)), backZ: -.06*flick*t.pitch,
-    });
-  });
-}
-
-function grabClip(id: number): Clip {
-  const t = trickOf(id);
-  return clip(`human/skate/${id}`, 8, false, (b, p) => {
-    const hold = Math.min(1, p*2);
-    stance(b, { drop: .5*hold, grab: hold, hand: t.hand, along: t.along, across: t.across,
-      frontY: (.045 + (t.along > 0 ? .06 : 0))*hold, backY: (.035 + (t.along < 0 ? .06 : 0))*hold, arms: .65*hold,
-      frontX: t.id % 2 ? -.06*hold : 0 });
-  });
-}
-
-/** A balance pose over three frames, from leaning to the toe edge to leaning to the heel edge. */
-function balanceClip(id: number, w: Weight): Clip {
-  return clip(`human/skate/${id}`, 3, false, (b, p) => stance(b, { ...w, tilt: p*2-1 }));
-}
-
 function makeClips() {
-  const byTrick: Clip[] = [];
-  for (const t of SKATE_TRICKS) {
-    if (t.family === FAM_FLIP) byTrick[t.id] = flipClip(t.id);
-    else if (t.family === FAM_GRAB) byTrick[t.id] = grabClip(t.id);
-    else if (t.family === FAM_GRIND) {
-      byTrick[t.id] = balanceClip(t.id, { drop: .12 + .04*Math.abs(t.along), forward: .08*t.along, bend: 10*t.along, arms: 1,
-        frontY: t.along < 0 ? .05 : 0, backY: t.along > 0 ? .05 : 0, twist: 8*t.across });
-    } else if (t.family === FAM_SLIDE) {
-      byTrick[t.id] = balanceClip(t.id, { drop: .16, forward: .06*t.along, bend: 6 + 8*t.along, arms: .9, twist: 12 });
-    } else if (t.family === FAM_MANUAL) {
-      byTrick[t.id] = balanceClip(t.id, { drop: .1, forward: .12*t.along, bend: 14*t.along, arms: .8 });
-    } else if (t.family === FAM_SPECIAL) byTrick[t.id] = t.hand === 2
-      ? clip(`human/skate/${t.id}`, 8, false, (b, p) => {
-        const open = Math.min(1, p*2.5);
-        stance(b, { drop: -.04*open, arms: 1, armsUp: .55*open, frontY: .05*open, backY: .05*open, bend: -10*open });
-      })
-      : grabClip(t.id);
-  }
   return {
-    byTrick,
-    ride: clip("human/skate/ride", 1, false, b => carve(b, 0)),
-    carve: clip("human/skate/carve", 3, false, (b, phase) => carve(b, phase*2-1)),
-    crouch: clip("human/skate/crouch", 1, false, b => stance(b, { drop: .24, bend: 16, arms: .25, forward: .02 })),
-    push: clip("human/skate/push", PUSH_TICKS+1, false, pushBody),
-    air: clip("human/skate/ollie", 13, false, (b, phase) => {
-      const tuck = detSin(phase*PI);
-      stance(b, { drop: .14*tuck, frontY: .16*tuck, backY: .12*tuck*tuck, arms: tuck });
-    }),
-    revert: clip("human/skate/revert", 8, false, (b, p) => {
-      const lean = detSin(p*PI);
-      stance(b, { drop: .1 + .08*lean, bend: 12*lean, arms: .7*lean, twist: -18*lean, backY: .03*lean });
-    }),
-    bail: clip("human/skate/bail", 8, false, (b, p) => {
-      const fall = Math.min(1, p*1.6);
-      stance(b, { drop: .1*fall, bend: -26*fall, arms: 1, armsUp: .8*fall, tilt: .8*fall, frontY: .1*fall, backY: .2*fall });
-    }),
+    ride: clip("human/skate/ride",1,false,b => carve(b,0)),
+    carve: clip("human/skate/carve",3,false,(b,phase) => carve(b,phase*2-1)),
+    crouch: clip("human/skate/crouch",1,false,crouch),
+    push: clip("human/skate/push",PUSH_TICKS+1,false,pushBody),
   };
 }
 
@@ -330,40 +250,34 @@ function sampleCarve(steer: number, out: Pose, feet?: Float64Array, ref?: SkateR
 }
 
 /** The rider's pose for a move and trick at the phase the board's wheel angle carries, crouched by `crouch` (0 to 1). */
-export function sampleSkater(move: number, trick: number, angle: number, steer: number, out: Pose, crouch = 0, feet?: Float64Array, ref?: SkateReferences, speed = 0, boardFrom = 0, contact?: Float64Array, rest = HUMAN.rest, scale: Float32Array | null = null): void {
+export function sampleSkater(move: number, trick: number, angle: number, steer: number, out: Pose, crouch = 0, feet?: Float64Array, ref?: SkateReferences, speed = 0, boardFrom = 0, contact?: Float64Array, rest = HUMAN.rest, scale: Float32Array | null = null, state?: SkateMotionState & { yaw?: number; aimYaw?: number }): void {
+  if (airMove(move,state)) {
+    sampleCarve(steer,out,feet,ref);
+    sampleAir(move,trick,fraction(angle),out,feet,state);
+    return;
+  }
+  if (move === BOARD_OFF) {
+    sampleCarve(0, out, feet, ref);
+    sampleBoardOff(fraction(angle), boardFrom, out, feet, ref?.idle, rest, scale, (state?.aimYaw ?? state?.yaw ?? 0) - (state?.yaw ?? 0), state?.switched);
+    return;
+  }
   if (move === BOARD_ON) {
     sampleCarve(0, out, feet, ref);
     sampleBoardOn(fraction(angle), boardFrom, out, feet, ref?.idle, rest, scale);
     return;
   }
-  const c = skateClips();
-  let motion: Clip, t = fraction(angle);
-  switch (move) {
-    case PUSH: motion = c.push; break;
-    case FLIP: case GRAB: case SPECIAL: motion = c.byTrick[trick] ?? c.air; break;
-    case GRIND: case SLIDE: case MANUAL:
-      motion = c.byTrick[trick] ?? c.byTrick[move === GRIND ? T_5050 : move === SLIDE ? T_BOARDSLIDE : T_MANUAL]!;
-      t = .5 + clamp(steer, -1, 1)*.5;
-      break;
-    case OLLIE: motion = c.air; break;
-    case REVERT: motion = c.revert; break;
-    case BAIL: motion = c.bail; break;
-    default: motion = c.ride;
-  }
-  const frame = t*(motion.frames - 1);
-  if (motion === c.push) {
+  const c = skateClips(), t = fraction(angle);
+  sampleCarve(steer,out,feet,ref);
+  if (move === PUSH) {
     const at = t*PUSH_TICKS, off = pushToeOff(speed);
     const key = at <= PUSH_TOUCH ? at : at <= off ? PUSH_TOUCH+(at-PUSH_TOUCH)*(PUSH_TOE_OFF-PUSH_TOUCH)/(off-PUSH_TOUCH)
       : PUSH_TOE_OFF+(at-off)*(PUSH_TICKS-PUSH_TOE_OFF)/(PUSH_TICKS-off);
-    sampleCarve(steer, out, feet, ref);
-    sampleClip(motion, key, crouched);
+    sampleClip(c.push, key, crouched);
     const share = smooth(clamp(Math.min(key/3,(PUSH_TICKS-key)/3),0,1));
     blendPose(out, out, crouched, share, B_HIPS, feet ? B_UPPER_LEG_L : HUMAN_BONES);
     if (feet) pushFeet(at, speed, feet, contact);
-  } else if (motion === c.ride) sampleCarve(steer, out, feet, ref);
-  else {
-    sampleClip(motion, frame, out);
-    if (feet) clipFeet(motion, frame, feet);
+  } else if (move === GRIND || move === SLIDE || move === MANUAL || move === REVERT || move === BAIL) {
+    sampleGroundMove(move,trick,t,steer,out,feet,state);
   }
   if (crouch > 0) {
     sampleClip(c.crouch, 0, crouched);
@@ -374,20 +288,18 @@ export function sampleSkater(move: number, trick: number, angle: number, steer: 
       for (let i = 0; i < feet.length; i++) feet[i]! += (lowFeet[i]!-feet[i]!)*share;
     }
   }
+  sampleLanding(out,feet,state);
 }
 
-const axis = new Float64Array(4);
 /** The deck's own turn within its frame: a flip's, a shove-it's and an impossible's, a grab's tweak, a bail's tumble. */
-export function skateDeckRotation(move: number, trick: number, angle: number, out: Numbers): void {
-  const t = fraction(angle), row = trickOf(trick);
-  if (move === FLIP) {
-    quatAxis(out, 0, 0, 1, 0, row.shove * t * TAU);
-    if (row.flip) { quatAxis(axis, 0, 0, 0, 1, row.flip * t * TAU); quatMul(out, 0, out, 0, axis, 0); }
-    if (row.pitch) { quatAxis(axis, 0, 1, 0, 0, row.pitch * t * TAU); quatMul(out, 0, out, 0, axis, 0); }
-  } else if (move === GRAB || move === SPECIAL) quatAxis(out, 0, 0, 0, 1, -.28 * Math.min(1, t*2) * (row.across || 1));
-  else if (move === OLLIE) quatAxis(out, 0, 1, 0, 0, -.24 * detSin(t*TAU));
-  else if (move === BAIL) {
-    quatAxis(out, 0, 0, 0, 1, t * TAU);
-    quatAxis(axis, 0, 0, 1, 0, t * PI); quatMul(out, 0, axis, 0, out, 0);
+export function skateDeckRotation(move: number, trick: number, angle: number, out: Numbers, state?: SkateMotionState, translation?: Numbers): void {
+  const t = fraction(angle);
+  if (airMove(move,state)) {
+    airDeckRotation(move,trick,t,out,state);
+    if (translation) airDeckOffset(move,trick,t,translation,state);
+    return;
   }
+  if (translation) translation[0] = translation[1] = translation[2] = 0;
+  quatIdentity(out,0);
+  groundDeckRotation(move,trick,t,out,translation);
 }

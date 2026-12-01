@@ -20,7 +20,8 @@ import { stepVehicleBody } from "../../shared/sim/vehicle-body.ts";
 import { flatWorld } from "../../tests/fixtures/world.ts";
 import { coreAnim } from "../../tests/fixtures/pack.ts";
 import { skin } from "../art/measure.ts";
-import { unpackMeshes, type SourceLod } from "../pack/write.ts";
+import { unpackMeshes } from "../pack/write.ts";
+import { deckSurface } from "./deck-surface.ts";
 
 type Vec = [number, number, number];
 const degrees = 180 / Math.PI;
@@ -49,32 +50,6 @@ function hinge(solved: Solved, rest: Float32Array, hip: number, knee: number, an
   return degrees*Math.acos(Math.max(-1,Math.min(1,dot)));
 }
 
-function deckSurface(lod: SourceLod): (x: number,z: number) => number {
-  const v = lod.positions, index = lod.indices;
-  const cell = .025, bins = new Map<string, number[]>();
-  for (let i = 0; i < index.length; i += 3) {
-    const corners = [index[i]!*3,index[i+1]!*3,index[i+2]!*3];
-    if (corners.some(j => v[j+1]! < .075)) continue;
-    const xs = corners.map(j => Math.floor(v[j]!/cell)), zs = corners.map(j => Math.floor(v[j+2]!/cell));
-    for (let x = Math.min(...xs); x <= Math.max(...xs); x++) for (let z = Math.min(...zs); z <= Math.max(...zs); z++) {
-      const key = x+","+z;
-      if (!bins.has(key)) bins.set(key,[]);
-      bins.get(key)!.push(i);
-    }
-  }
-  return (x,z) => {
-    let top = -Infinity;
-    for (const i of bins.get(Math.floor(x/cell)+","+Math.floor(z/cell)) ?? []) {
-      const a = index[i]!*3, b = index[i+1]!*3, c = index[i+2]!*3;
-      const bx = v[b]!-v[a]!, bz = v[b+2]!-v[a+2]!, cx = v[c]!-v[a]!, cz = v[c+2]!-v[a+2]!;
-      const det = bx*cz-bz*cx;
-      if (Math.abs(det) < 1e-12) continue;
-      const u = ((x-v[a]!)*cz-(z-v[a+2]!)*cx)/det, t = (bx*(z-v[a+2]!)-bz*(x-v[a]!))/det;
-      if (u >= 0 && t >= 0 && u+t <= 1) top = Math.max(top,v[a+1]!+u*(v[b+1]!-v[a+1]!)+t*(v[c+1]!-v[a+1]!));
-    }
-    return top;
-  };
-}
 const body = parsePack(readFileSync("assets/source/core/humans/human-bodies/human-bodies.snpk"));
 const shoes = unpackMeshes(body);
 const mesh = unpackMeshes(parsePack(readFileSync("assets/source/core/vehicles/skateboard/skateboard.snpk")))[0]!;

@@ -27,7 +27,7 @@ import type { FieldSet } from '../shared/sim/field-set.ts';
 import type { HelicopterInput } from '../shared/sim/helicopter.ts';
 import { vehiclePoint, vehicleRotation } from '../shared/sim/vehicle-frame.ts';
 import { skateBail } from "../shared/sim/skateboard.ts";
-import { BOARD_ON, BOARD_REACH, SkateState, boardFrom } from "../shared/sim/skate-state.ts";
+import { BAIL, BOARD_BRAKE, BOARD_OFF, BOARD_OFF_TICKS, BOARD_ON, BOARD_REACH, CHARGE_TICKS, ROLL, SkateState, boardFrom, boardFromX, readSkateMotion } from "../shared/sim/skate-state.ts";
 import { isAircraft, isJetVehicle, isSkateboard, isBoatVehicle, isRotorVehicle, isWheelVehicle, type BoatVehicleDefinition, type RotorVehicleDefinition, type VehicleDefinition, type VehicleSeat, type VehicleState } from '../shared/sim/vehicle.ts';
 import { ACT_NONE } from '../shared/sim/weapon.ts';
 import { V_HEALTH } from '../shared/sim/vitals.ts';
@@ -242,7 +242,7 @@ export class Urban {
   onSeatMove: ((body: number) => void) | null = null;
   onJackOut: ((body: number, by: number, solved: Solved, rotation: Float64Array) => boolean) | null = null;
   /** A rider thrown from a board falls on a hard landing and stumbles on a softer one. */
-  onSkateFall: ((actor: number, yaw: number, hard: boolean) => void) | null = null;
+  onSkateFall: ((actor: number, yaw: number, hard: boolean, switched: boolean, solved: Solved, rotation: Float64Array) => void) | null = null;
   /** A swinging door passes its car's speed and the direction of its blow to the host. */
   onDoorStrike: ((vehicle: number, body: number, speed: number, dx: number, dz: number) => void) | null = null;
   /** Diagnostics: bodies struck by doors. */
@@ -891,15 +891,21 @@ export class Urban {
       const fall = skateBail(report.speed, report.landing), hurt = Math.max(report.skateHurt, fall), rider = this.riderOf(e);
       if ((hurt || report.water) && rider) {
         const actor = this.entity(rider.pid), hard = fall > 0;
+        if (actor >= 0 && hurt) {
+          const frame = this.state(e);
+          frame.skateMove = BAIL; frame.wheelAngle = 0;
+          this.poseOn(actor, e, host.definition.seats[0]!, frame);
+        }
         for (const effect of this.occupancy.remove(rider.pid, world.tick)) this.apply(effect);
         if (actor >= 0) {
-          if (hard) {
-            ents.setPosition(actor, ents.x[e]!, ents.y[e]! + host.definition.spec.height, ents.z[e]!);
+          if (hurt) {
+            ents.setPosition(actor, this.seatOrigin[0]!, this.seatOrigin[1]!, this.seatOrigin[2]!);
             ents.stance[actor] = STANCE_STAND;
           } else if (!this.standBeside(actor, host)) this.recover(actor);
           ents.vx[actor] = ents.vy[actor] = ents.vz[actor] = 0;
           ents.pose(actor, world.tick); records.dirty.add(rider.pid);
-          if (hurt) this.onSkateFall?.(actor, ents.vehicleYaw[v]!, hard);
+          world.history.seatExit(actor);
+          if (hurt) this.onSkateFall?.(actor, ents.vehicleYaw[v]!, hard, !!ents.skate.get(v)?.switched, this.solved, this.seatRotation);
         }
         const client = this.client(rider.pid);
         if (client) { client.ownDirty = true; this.ctx.game.sendText(client, TEXT_NOTICE, hurt ? `Bail · ${hurt} damage` : "Stepped off in water"); }
@@ -1788,9 +1794,23 @@ export class Urban {
     const scope = this.scope(actor);
     this.touch(vehicle);
     const { rules, world, records, game } = this.ctx;
-    const ticks = kind === 'carjack' ? Math.round(rules.num("CarjackSeconds") * TICK_RATE) : vehicle.definition.actionTicks;
+    const boardExit = kind === 'exit' && isSkateboard(vehicle.definition);
+    const { ents } = world, e = vehicle.entity;
+    const brake = boardExit ? Math.min(127, Math.ceil(Math.hypot(ents.vx[e]!, ents.vz[e]!) / BOARD_BRAKE)) : 0;
+    const ticks = boardExit ? BOARD_OFF_TICKS + brake : kind === 'carjack' ? Math.round(rules.num("CarjackSeconds") * TICK_RATE) : vehicle.definition.actionTicks;
     const result = this.occupancy.begin({ actor, actorEpoch: scope.epoch, requestId: scope.request++, host, seat, kind }, world.tick, ticks);
     if (result.ok) {
+      if (boardExit && result.landing) {
+        const state = this.state(e), v = ents.vrow[e]!, sk = ents.skate.get(v) ?? new SkateState();
+        const p = result.landing;
+        vehicleRotation(state, this.seatRotation);
+        quatUnrotate(this.seatRotation, 0, p.x-state.x, p.y-state.y, p.z-state.z, this.seatAt, 0);
+        sk.boardFrom = (boardFrom(this.seatAt[0]!, this.seatAt[1]!, this.seatAt[2]!, 0) | brake << 25) >>> 0;
+        sk.move = BOARD_OFF; sk.trick = sk.ticks = sk.motion = sk.charge = sk.queueTicks = sk.buffer = 0;
+        ents.skate.set(v, sk); ents.wheelAngle[v] = 0;
+        const c = this.client(actor);
+        if (c) c.ownDirty = true;
+      }
       if (kind === 'carjack') {
         const e = vehicle.entity, ents = world.ents;
         const slip = isBoatVehicle(vehicle.definition) ? Infinity : rules.num("CarjackSlipMetres");
@@ -1816,8 +1836,10 @@ export class Urban {
   }
   private state(e: number): VehicleState & { qx?: number; qy?: number; qz?: number; qw?: number } {
     const ents = this.ctx.world.ents, v = ents.vrow[e]!, skate = ents.skate.get(v);
-    return { qx: ents.vehicleQx[v]!, qy: ents.vehicleQy[v]!, qz: ents.vehicleQz[v]!, qw: ents.vehicleQw[v]!, x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]!, yaw: ents.vehicleYaw[v]!, pitch: ents.vehiclePitch[v]!, roll: ents.vehicleRoll[v]!,
-      vx: ents.vx[e]!, vy: ents.vy[e]!, vz: ents.vz[e]!, grounded: (ents.flags[e]! & F_GROUNDED) !== 0, yawRate: ents.vehicleYawRate[v]!, pitchRate: ents.vehiclePitchRate[v]!, rollRate: ents.vehicleRollRate[v]!, groundPitch: ents.vehicleGroundPitch[v]!, groundRoll: ents.vehicleGroundRoll[v]!, rideOffset: ents.vehicleRideOffset[v]!, rideVelocity: ents.vehicleRideVelocity[v]!, steering: ents.steering[v]!, skateMove: skate?.move, boardFrom: skate?.boardFrom, skateSpeed: skate ? Math.hypot(ents.vx[e]!, ents.vz[e]!) : undefined, switched: skate?.switched, wheelAngle: ents.wheelAngle[v]!, fuel: ents.fuel[v]!, gear: ents.vehicleGear[v]!, engineRpm: ents.vehicleRpm[v]!, shiftTime: ents.vehicleShiftTime[v]!, payloadMass: ents.vehiclePayloadMass[v]! };
+    const state = { qx: ents.vehicleQx[v]!, qy: ents.vehicleQy[v]!, qz: ents.vehicleQz[v]!, qw: ents.vehicleQw[v]!, x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]!, yaw: ents.vehicleYaw[v]!, pitch: ents.vehiclePitch[v]!, roll: ents.vehicleRoll[v]!,
+      vx: ents.vx[e]!, vy: ents.vy[e]!, vz: ents.vz[e]!, grounded: (ents.flags[e]! & F_GROUNDED) !== 0, yawRate: ents.vehicleYawRate[v]!, pitchRate: ents.vehiclePitchRate[v]!, rollRate: ents.vehicleRollRate[v]!, groundPitch: ents.vehicleGroundPitch[v]!, groundRoll: ents.vehicleGroundRoll[v]!, rideOffset: ents.vehicleRideOffset[v]!, rideVelocity: ents.vehicleRideVelocity[v]!, steering: ents.steering[v]!, skateMove: skate?.move, skateTrick: skate?.trick, crouch: skate ? skate.charge / CHARGE_TICKS : 0, skateBalance: skate ? skate.balance / 1000 : 0, boardFrom: skate?.boardFrom, skateSpeed: skate ? Math.hypot(ents.vx[e]!, ents.vz[e]!) : undefined, switched: skate?.switched, wheelAngle: ents.wheelAngle[v]!, fuel: ents.fuel[v]!, gear: ents.vehicleGear[v]!, engineRpm: ents.vehicleRpm[v]!, shiftTime: ents.vehicleShiftTime[v]!, payloadMass: ents.vehiclePayloadMass[v]! };
+    if (skate) readSkateMotion(state, skate.motion);
+    return state;
   }
   /** An action's check, and at its commit the place it sets a body down taken for the rest of the tick. */
   private checked(action: Readonly<OccupancyAction>, phase: 'begin' | 'commit'): OccupancyApproval {
@@ -1863,6 +1885,27 @@ export class Urban {
     return true;
   }
 
+  /** The back shoe reaches a clear strip of street; the front foot follows once the board stops. */
+  private skateExit(pid: number, host: HostSeat): OccupancyApproval {
+    const { world } = this.ctx, ents = world.ents, actor = this.entity(pid), state = this.state(host.entity);
+    if (!state.grounded) return { ok: false, reason: 'airborne' };
+    const move = world.reg.move[ents.kind[actor]!]!, sk = ents.skate.get(ents.vrow[host.entity]!);
+    if (sk?.move === BOARD_ON) return { ok: false, reason: 'host-moving' };
+    const sides = sk?.move === BOARD_OFF ? [boardFromX(sk.boardFrom)] : [-.55, .55];
+    const start = { x: state.x, y: state.y, z: state.z }, ignored = [pid], out = this.seatAt;
+    const hostPid = ents.pid[host.entity]!;
+    for (const side of sides) {
+      vehiclePoint(state, [side, 0, 0], out);
+      const ground = groundUnder(world.hf, out[0]!, out[2]!, move.radius);
+      const probe = { x: out[0]!, y: Math.max(ground, out[1]! - move.stepDown), z: out[2]! };
+      const landing = this.seatFloor(probe, move);
+      if (!landing || Math.abs(landing.y - start.y) > move.stepUp || !this.spare(landing, move.radius, move.height) ||
+        !this.seating.free(landing, pid, ignored, hostPid) || !this.seatCorridor(start, landing, move, pid, ignored, hostPid)) continue;
+      return { ok: true, landing: { ...landing, yaw: state.yaw } };
+    }
+    return { ok: false, reason: 'landing-blocked' };
+  }
+
   private jackRouteClear(route: ReturnType<typeof jackRoute>, landing: Point, action: Readonly<OccupancyAction>, move: MoveParams): boolean {
     const victim = action.victim, ignored = [victim, action.actor];
     const caught = this.seatFloor(route.caught, move), sill = this.seatFloor(route.sill, move), release = this.seatFloor(route.release, move);
@@ -1891,6 +1934,7 @@ export class Urban {
     }
     const state = this.state(host.entity), out = [0, 0, 0];
     if (isBoatVehicle(host.definition)) return this.boatAction(action, host, ae);
+    if (isSkateboard(host.definition) && action.kind === "exit") return this.skateExit(action.actor, host);
     if (isSkateboard(host.definition) && action.kind === "enter") {
       const start = { x: ents.x[ae]!, y: ents.y[ae]!, z: ents.z[ae]! };
       const deck = { x: state.x, y: state.y + host.definition.spec.height, z: state.z };
@@ -2133,6 +2177,16 @@ export class Urban {
     if (jack && effect.type !== 'detach') this.jacks.delete(effect.action.actor);
     if (effect.type === 'cancel') {
       const { action, reason, tick } = effect, c = this.client(action.actor);
+      if (action.kind === 'exit') {
+        const host = this.hosts.get(action.host);
+        if (host && host.handle === action.hostHandle && isSkateboard(host.definition)) {
+          const v = ents.vrow[host.entity]!, sk = ents.skate.get(v);
+          if (sk?.move === BOARD_OFF) {
+            sk.move = ROLL; sk.ticks = sk.boardFrom = 0; ents.wheelAngle[v] = 0;
+            if (c) c.ownDirty = true;
+          }
+        }
+      }
       if (jack?.posed) this.cancelPull(action);
       else if (jack && (reason === 'rolled' || reason === 'host-moving')) {
         const body = ents.resolve(action.actorHandle), car = ents.resolve(action.hostHandle);
@@ -2327,7 +2381,7 @@ export class Urban {
     const state = this.poseOn(actor, vehicle, seatDefinition, this.state(vehicle), true), seat = this.seatAt, rotation = this.seatRotation, origin = this.seatOrigin;
     ents.loadBody(actor, this.body);
     this.body.x = origin[0]!; this.body.y = origin[1]!; this.body.z = origin[2]!;
-    if (state.skateMove === BOARD_ON) {
+    if (isSkateboard(def)) {
       const root = this.pose.root;
       quatRotate(rotation, 0, root[0]!, root[1]!, root[2]!, seat, 0);
       this.body.x += seat[0]!; this.body.y += seat[1]!; this.body.z += seat[2]!;

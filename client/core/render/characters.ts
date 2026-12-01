@@ -1,3 +1,4 @@
+import { copySkateMotion, type SkateMotionState } from "../../../shared/sim/skate-state.ts";
 import { SkateBlend } from "../../../shared/anim/skate-rig.ts";
 import { skateDeckRotation } from "../../../shared/anim/skate.ts";
 import { caughtStrikeTick } from "./strike-contact.ts";
@@ -218,7 +219,7 @@ interface VehicleRig {
   jet?: JetRig;
 }
 
-export interface VehicleRenderPose {
+export interface VehicleRenderPose extends SkateMotionState {
   /** The camera is inside this vehicle for the current draw. */
   cockpit?: boolean;
   /** A skateboard's move, trick and the crouch of a held pop (shared/sim/skate-state.ts). */
@@ -1037,8 +1038,9 @@ export class Characters {
     out.rotorRpm = vehicle.rotorRpm; out.rotorPhase = vehicle.rotorPhase; out.engineCondition = vehicle.engineCondition; out.rotorCondition = vehicle.rotorCondition;
     out.engineRpm = vehicle.engineRpm; out.engineOn = vehicle.engineOn; out.hullCondition = vehicle.hullCondition; out.flooding = vehicle.flooding;
     out.groundPitch = vehicle.groundPitch; out.groundRoll = vehicle.groundRoll; out.rideOffset = vehicle.rideOffset; out.grounded = vehicle.grounded; out.doors = vehicle.doors; out.missingPanels = vehicle.missingPanels;
-    out.vehicle = def; out.definition = seat; out.x = at[0]!; out.y = at[1]!; out.z = at[2]!; out.yaw = yaw; out.driver = seat.driver === true;
+    out.vehicle = def; out.definition = seat; out.x = at[0]!; out.y = at[1]! + (seat.pose === "skate" ? vehicle.rideOffset ?? 0 : 0); out.z = at[2]!; out.yaw = yaw; out.driver = seat.driver === true;
     out.steer = isAircraft(def) ? 0 : vehicle.steering / def.spec.maxSteer;
+    copySkateMotion(out, vehicle);
     out.boardFrom = vehicle.boardFrom; out.skateSpeed = vehicle.skateSpeed;
     out.skateMove = vehicle.skateMove; out.skateTrick = vehicle.skateTrick; out.crouch = vehicle.crouch; out.switched = vehicle.switched; out.role = seat.pose; out.weapons = atDoor(slot) ? false : seat.weapons; out.aimYaw = aimYaw;
     return out;
@@ -1519,6 +1521,7 @@ export class Characters {
       size = fallen.size ?? size;
     }
     if (kind === this.dogKind) c = pitbullForm(c, this.puppy, size);
+    if (c.vehicle && isSkateboard(c.vehicle.def)) y += vehicle?.rideOffset ?? 0;
     const rig = c.anim.rig, set = c === this.puppy ? 1 : 0;
     // A saddle is drawn as the saddled model in place of the body, or else as its own mesh on the body's bones (D491).
     const saddle = gear ? gear[gearAt + GEAR_WORN]! : 0;
@@ -1551,7 +1554,7 @@ export class Characters {
       if (v) {
         rig.a.rest();
         if (isSkateboard(v.def)) {
-          skateDeckRotation(vehicle?.skateMove ?? 0, vehicle?.skateTrick ?? 0, vehicle?.wheelAngle ?? 0, rig.a.rot);
+          skateDeckRotation(vehicle?.skateMove ?? 0, vehicle?.skateTrick ?? 0, vehicle?.wheelAngle ?? 0, rig.a.rot, vehicle, rig.a.root);
         }
         const steering = vehicle?.steering ?? 0, s = v.def.steeringWheel;
         if (s && v.steer >= 0) quatAxis(rig.a.rot, v.steer * 4, s.axis[0], s.axis[1], s.axis[2], steering * s.ratio);

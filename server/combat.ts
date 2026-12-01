@@ -1,7 +1,7 @@
 // Finds what a swing or shot lands on, on the server, from the body's own eye. A client never names what it hit.
 // What a hit does is resolveDamage (shared/sim/damage.ts) and nothing else. The attacker's events never say what the victim has left.
 
-import { BOARD_ON, ROLL, boardOnTicks } from "../shared/sim/skate-state.ts";
+import { ROLL, readSkateMotion, skateTransfer } from "../shared/sim/skate-state.ts";
 import type { Solved } from "../shared/anim/skeleton.ts";
 import type { CorpseImpact } from "../shared/anim/corpse.ts";
 import { HUMAN } from "../shared/anim/human.ts";
@@ -253,7 +253,7 @@ export class Combat {
   private readonly seatAt = new Float64Array(SEAT_FLOATS);
   private readonly occupant: OccupantBody;
   private readonly seatedAt = createOccupantSeat();
-  private readonly carrierFrame = { skateMove: ROLL, boardFrom: 0, wheelAngle: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, qx: 0, qy: 0, qz: 0, qw: 1, steering: 0 };
+  private readonly carrierFrame = { skateMove: ROLL, skateTrick: 0, boardFrom: 0, wheelAngle: 0, switched: false, crouch: 0, skateSpeed: 0, skateBalance: 0, groundPitch: 0, groundRoll: 0, rideOffset: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, qx: 0, qy: 0, qz: 0, qw: 1, steering: 0 };
   private readonly eyeAt = new Float64Array(3);
   private readonly eyePast = new Past();
   private readonly eyeNow = new Past();
@@ -1079,7 +1079,7 @@ export class Combat {
     const def = this.ctx.world.reg.vehicle[was.hostKind], seat = def?.seats[seatIndexOf(was.seatSlot)];
     if (!def || !seat) return true;
     // The mount's walk-up can start a few metres from the deck. The first pass already checked the moving body there.
-    if (was.boardTick >= 0) return true;
+    if (skateTransfer(was.skateMove)) return true;
     const q = this.seatQ, p = this.pelvis;
     q[0] = was.hostQx; q[1] = was.hostQy; q[2] = was.hostQz; q[3] = was.hostQw;
     const frame = this.recordedCarrier(was);
@@ -1092,8 +1092,15 @@ export class Combat {
 
   private recordedCarrier(was: Past) {
     const frame = this.carrierFrame;
-    frame.skateMove = was.boardTick >= 0 ? BOARD_ON : ROLL; frame.boardFrom = was.boardFrom;
-    frame.wheelAngle = was.boardTick >= 0 ? TAU * was.boardTick / boardOnTicks(was.boardFrom) : 0;
+    const skate = was.skateMove >= 0;
+    frame.skateMove = skate ? was.skateMove : ROLL; frame.skateTrick = skate ? was.skateTrick : 0;
+    frame.switched = skate && !!was.skateSwitch; frame.boardFrom = skate ? was.boardFrom : 0;
+    frame.wheelAngle = skate ? was.skatePhase : 0; frame.skateSpeed = skate ? was.skateSpeed : 0;
+    frame.crouch = skate ? was.skateCrouch : 0; frame.skateBalance = skate ? was.skateBalance : 0;
+    frame.pitch = skate ? was.hostPitch : 0; frame.roll = skate ? was.hostRoll : 0;
+    frame.groundPitch = skate ? was.hostGroundPitch : 0; frame.groundRoll = skate ? was.hostGroundRoll : 0;
+    frame.rideOffset = skate ? was.hostRide : 0;
+    readSkateMotion(frame, skate ? was.skateMotion : 0, skate ? was.skateTime : 0);
     frame.x = was.hostX; frame.y = was.hostY; frame.z = was.hostZ; frame.yaw = was.hostYaw * TAU / 65536;
     frame.qx = was.hostQx; frame.qy = was.hostQy; frame.qz = was.hostQz; frame.qw = was.hostQw; frame.steering = was.hostSteering;
     return frame;

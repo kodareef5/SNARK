@@ -8,12 +8,13 @@ import { castWorld, HIT_NONE, rayHit } from "../world/ray.ts";
 import { vehicleSurfaceAt } from "../world/vehicle-surface.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_MOD, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, type Body } from "./character.ts";
 import {
-  BAIL, BOARD_ON, boardOnTicks, CHARGE_TICKS, FLIP, GRAB, GRIND, LINE_MOST, MANUAL, OLLIE, PUSH, REVERT, ROLL, SLIDE, SPECIAL, SPECIAL_FULL, SkateState,
+  BAIL, BOARD_BRAKE, BOARD_BRAKE_TICK, BOARD_OFF, BOARD_ON, airMotion, boardOffTicks, boardOnTicks, landMotion, skateTransfer, CHARGE_TICKS, FLIP, GRAB, GRIND, LINE_MOST, MANUAL, OLLIE, PUSH, REVERT, ROLL, SLIDE, SPECIAL, SPECIAL_FULL, SkateState,
 } from "./skate-state.ts";
 import {
   FAM_FLIP, FAM_GRAB, FAM_GRIND, FAM_MANUAL, FAM_SLIDE, FAM_SPECIAL, GRADE_CLEAN, GRADE_PERFECT, GRADE_SLOPPY,
   T_OLLIE, T_REVERT, T_SPIN, entryHalves, entryKey, entryTrick, lineEntry, skateDirection, trickFor, trickOf, trickPoints,
 } from "./skate-tricks.ts";
+import { skateSupportHeight, skateSupportZ, skateTip } from "./skate-support.ts";
 import { PUSH_TICKS, pushDrive } from "./skate-stroke.ts";
 import { SKATE_DEFAULT } from "./skate-params.ts";
 import { vehicleRotation } from "./vehicle-frame.ts";
@@ -135,10 +136,16 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
   p: VehicleSpec, pilot: boolean, out: VehicleStep, tune = SKATE_DEFAULT): void {
   b.vehicle = true;
   const s = b.skate ??= new SkateState();
+  const wasAir = !b.grounded;
+  let launch = wasAir && (s.motion & 63) > 0 && (s.motion & 63) <= 32 ? (s.motion >>> 6) / 4 : Math.max(0, b.vy);
+  if (s.move === BOARD_OFF) {
+    if (pilot) s.ticks = Math.min(s.ticks + 1, boardOffTicks(s.boardFrom));
+    else { s.move = ROLL; s.ticks = 0; s.boardFrom = 0; }
+  }
   if (s.move === BOARD_ON && (!pilot || ++s.ticks >= boardOnTicks(s.boardFrom))) {
     s.move = ROLL; s.ticks = 0; s.boardFrom = 0;
   }
-  if (!pilot || s.move === BOARD_ON) { keys = 0; zInput = xInput = 0; }
+  if (!pilot || skateTransfer(s.move)) { keys = 0; zInput = xInput = 0; }
   const pressed = keys & ~s.keys, released = s.keys & ~keys;
   s.keys = keys;
   // A movement key picks a trick, or turns the rider in the air, only pressed for it: not one held since the push or carve.
@@ -172,13 +179,13 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
   if (s.move === BAIL && ++s.ticks > 20) { s.move = ROLL; s.ticks = 0; }
 
   // On the ground: push, coast, manual, revert.
-  if (b.grounded && !onEdge && s.move !== REVERT && s.move !== BAIL && s.move !== BOARD_ON) {
+  if (b.grounded && !onEdge && s.move !== REVERT && s.move !== BAIL && !skateTransfer(s.move)) {
     if (pilot && (keys & BTN_PRONE) && speed >= 1.5) {
       if (s.move !== MANUAL) {
         s.move = MANUAL; s.trick = trickFor(FAM_MANUAL, dir); s.ticks = 0; s.balance = 0; s.distance = 0; s.paid = false;
       }
     } else if (pilot && (pressed & BTN_MOD)) {
-      s.move = REVERT; s.trick = T_REVERT; s.ticks = 0; s.spin = side > 0 ? -1 : 1;
+      s.move = REVERT; s.trick = T_REVERT; s.ticks = 0; s.spin = side > 0 ? -1 : 1; s.balance = s.spin*1000;
       if (s.landed <= REVERT_WINDOW && s.window) link(s, T_REVERT);
     } else if (pilot && !(keys & BTN_JUMP) && (push > 0 || push === 0 && s.move === PUSH && s.ticks < PUSH_TICKS - 1)) {
       if (s.move !== PUSH || s.ticks === PUSH_TICKS - 1) {
@@ -198,6 +205,7 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
       speed = Math.min(1.2, speed - push * 3 * TICK_DT);
       fx = -fx; fz = -fz;
     } else speed -= (push < 0 && s.move !== MANUAL ? -push*p.brake : pilot ? .32 : 3.2)*TICK_DT;
+    if (s.move === BOARD_OFF && s.ticks >= BOARD_BRAKE_TICK) speed = Math.max(0, speed - BOARD_BRAKE);
     speed = clamp(speed, 0, top + 4);
   }
   if (s.move === REVERT) {
@@ -205,7 +213,7 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
     s.ticks++; s.window = s.window ? LINK_TICKS : 0;
     s.spin = turn * Math.round(180 * Math.min(1, s.ticks / REVERT_TICKS));
     speed *= .985;
-    if (s.ticks >= REVERT_TICKS) { s.switched = !s.switched; s.spin = 0; s.move = ROLL; s.trick = 0; s.ticks = 0; }
+    if (s.ticks >= REVERT_TICKS) { s.switched = !s.switched; s.balance = s.spin = 0; s.move = ROLL; s.trick = 0; s.ticks = 0; }
   }
 
   // The pop: held to crouch, let go to jump. Let go just before landing, it jumps on landing.
@@ -224,6 +232,7 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
   if (pop) {
     const sliding = s.move === SLIDE;
     b.vy = tune.popLow + (tune.popHigh - tune.popLow) * s.charge / CHARGE_TICKS + Math.max(0, speed * s.rise / 1000);
+    launch = b.vy;
     b.grounded = false; s.grace = s.buffer = s.charge = 0;
     s.move = OLLIE; s.trick = T_OLLIE; s.ticks = 0;
     s.spinHold = 0; s.pending = 0;
@@ -285,6 +294,7 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
   if (s.queued && family < 0 && (s.queueTicks <= BUFFER_TICKS || !(keys & BTN_JUMP)) && --s.queueTicks === 0) s.queued = 0;
   if (!b.grounded) b.vy = Math.max(-35, b.vy - tune.gravity*TICK_DT);
 
+  const descending = Math.max(0, -b.vy);
   const radius = pilot ? .4 : .17, height = pilot ? 1.8 : .34, lift = pilot ? RIDER_LIFT : .05;
   const startX = b.x, startZ = b.z;
   let climb = 0;
@@ -311,12 +321,15 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
         const slide = edge.along < GRIND_LEAST;
         s.move = slide ? SLIDE : GRIND; s.trick = trickFor(slide ? FAM_SLIDE : FAM_GRIND, dir);
         s.ticks = 0; s.balance = s.distance = 0; s.spinRate = 0;
-        s.spin = slide ? edge.side * 90 : 0;
+        s.spin = slide ? edge.side * 90 : trickOf(s.trick).across * edge.side * 24;
         if (slide) speed *= Math.max(.6, edge.along);
         link(s, s.trick); s.paid = true;
       }
       x = edge.x; y = edge.y + .004; z = edge.z;
       fx = edge.dx; fz = edge.dz; heading = detAtan2(fx, fz);
+      // Only the sideways component changes the chassis track. The loaded truck or slide pad stays over the edge.
+      const cross = skateSupportZ(s.move,trickOf(s.trick))*detSin(s.spin*PI/180);
+      x -= fz*cross; z += fx*cross;
       floorPitch = detAtan2(edge.rise, 1);
       s.rise = clamp(Math.round(edge.rise * 1000), -3000, 3000);
       // Grinds keep 95% of their speed a second, and run faster downhill.
@@ -355,7 +368,7 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
         }
       } else if (b.grounded) {
         // Off a lip the board keeps the rise it was climbing.
-        const launch = speed * s.rise / 1000;
+        launch = speed * s.rise / 1000;
         b.grounded = false; b.vy = launch > 0 ? launch : -tune.gravity*dt;
         if (s.move !== REVERT && s.move !== BAIL) { s.move = ROLL; s.trick = 0; }
         s.spinHold = 0; s.rise = 0;
@@ -415,31 +428,44 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
     clearLine(s);
     speed = Math.min(speed * .6, 3);
   }
+  if (!b.grounded && pilot) {
+    const hit = castWorld(w, b.x, b.y + .02, b.z, 0, -1, 0, 64, true);
+    const height = hit === HIT_NONE ? 64 : Math.max(0, rayHit.t - .02);
+    const left = (b.vy + Math.sqrt(b.vy*b.vy + 2*tune.gravity*height)) / tune.gravity;
+    const elapsed = Math.max(TICK_DT, (launch - b.vy) / tune.gravity);
+    s.motion = airMotion(elapsed / (elapsed + left), launch);
+  } else if (wasAir || pop) s.motion = landMotion(0, Math.max(descending, out.landSpeed));
+  else if ((s.motion & 63) >= 33) s.motion = landMotion((s.motion & 63) - 32, (s.motion >>> 6)/4);
+  else s.motion = 0;
   if (s.move !== PUSH) s.pushPressure = 0;
-  if (s.move !== BOARD_ON) s.boardFrom = 0;
+  if (!skateTransfer(s.move)) s.boardFrom = 0;
   b.x = f32(b.x); b.y = f32(b.y); b.z = f32(b.z);
   b.vx = f32(speed*fx); b.vz = f32(speed*fz); b.vy = f32(b.vy);
   const yaw = heading + (s.switched ? PI : 0) + s.spin*PI/180;
   b.vehicleYaw = f32(yaw % TAU); b.yaw = Math.round(yaw*YAW_UNITS/TAU) & 65535;
   const edged = s.move === GRIND || s.move === SLIDE || s.move === MANUAL, t = trickOf(s.trick);
   const lean = (edged ? -s.balance*.00024 : 0) - b.steering*Math.min(.45, speed*.055);
-  const tip = s.move === MANUAL || s.move === GRIND ? -t.along * (s.move === MANUAL ? .19 : .16) : 0;
+  const tip = skateTip(s.move,t)*(s.switched ? -1 : 1);
   b.vehicleGroundRoll = f32(s.switched !== (s.brake === 2) ? -floorRoll : floorRoll);
   b.vehicleGroundPitch = f32(s.switched ? -floorPitch : floorPitch);
   b.vehicleRoll = f32(b.vehicleRoll + (b.vehicleGroundRoll + lean - b.vehicleRoll)*.4);
   b.vehiclePitch = f32(b.vehiclePitch + (b.vehicleGroundPitch + tip - b.vehiclePitch)*.4);
+  const supportPitch = (b.vehiclePitch - b.vehicleGroundPitch)*(s.switched ? -1 : 1);
+  b.vehicleRideOffset = f32(b.grounded ? skateSupportHeight(s.move,t,supportPitch,b.vehicleRoll-b.vehicleGroundRoll) : b.vehicleRideOffset*.65);
   deckFrame.yaw = yaw; deckFrame.pitch = b.vehiclePitch; deckFrame.roll = b.vehicleRoll;
   vehicleRotation(deckFrame, deckRotation);
   b.vehicleQx = f32(deckRotation[0]!); b.vehicleQy = f32(deckRotation[1]!);
   b.vehicleQz = f32(deckRotation[2]!); b.vehicleQw = f32(deckRotation[3]!);
   // The observer wheel phase carries the trick's phase: the push cycle, the deck's turn, the grab's reach.
   const phase = s.move === BOARD_ON ? Math.min(.999, s.ticks/boardOnTicks(s.boardFrom))
+    : s.move === BOARD_OFF ? Math.min(.999, s.ticks/boardOffTicks(s.boardFrom))
     : s.move === PUSH ? s.ticks/PUSH_TICKS
     : s.move === FLIP || s.move === SPECIAL ? Math.min(.999, s.ticks/Math.max(1, t.ticks))
     : s.move === GRAB ? Math.min(.999, s.ticks/8)
     : s.move === REVERT ? Math.min(.999, s.ticks/REVERT_TICKS)
     : s.move === BAIL ? Math.min(.999, s.ticks/20)
-    : s.move === OLLIE ? Math.min(.999, s.ticks/13) : 0;
+    : edged ? s.ticks / 256
+    : s.move === OLLIE ? Math.min(.999, Math.max(0, ((s.motion & 63) - 1)/31)) : 0;
   b.wheelAngle = f32(TAU * phase);
   // A board thrown in a bail tumbles a moment on its own; otherwise a parked board keeps no line.
   if (!pilot && !(s.move === BAIL && s.ticks < 20)) b.skate = null;

@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
+import { skatePiece } from "../../content/skate-park.ts";
 import { curbReturnKind, returnMiddle } from "../../content/curbs.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { BOARD } from "../../content/vehicles/skateboard.ts";
 import { hitKind } from "../../shared/world/bends.ts";
 import { Body, BTN_CROUCH, BTN_JUMP, BTN_MOD, BTN_PRONE, BTN_RELOAD, BTN_SPRINT } from "../../shared/sim/character.ts";
-import { BAIL, FLIP, GRAB, GRIND, MANUAL, OLLIE, PUSH, ROLL, SkateState, readSkate, sameSkate, writeSkate } from "../../shared/sim/skate-state.ts";
+import { BAIL, FLIP, GRAB, GRIND, LANDING_TICKS, MANUAL, OLLIE, PUSH, ROLL, SLIDE, SkateState, packSkateWord, readSkate, readSkateMotion, sameSkate, skateWordMotion, writeSkate, type SkateMotionState } from "../../shared/sim/skate-state.ts";
 import { GRADE_CLEAN, GRADE_SLOPPY, T_HEELFLIP, T_KICKFLIP, T_MELON, T_MANUAL, T_REVERT, entryTrick } from "../../shared/sim/skate-tricks.ts";
 import { PUSH_TICKS, PUSH_TOUCH, pushToeOff } from "../../shared/sim/skate-stroke.ts";
 import { stepVehicleBody, vehicleStep } from "../../shared/sim/vehicle-body.ts";
@@ -321,4 +322,65 @@ test("charging an ollie takes the pushing foot off the pavement", () => {
   expect(b.vz).toBeLessThan(speed);
   step(w, b, 0, 127, 0);
   expect(b.skate!.move).toBe(OLLIE);
+});
+
+test("flight and impact follow the board through a trick and a snapshot", () => {
+  const w = flatWorld(), b = rolling(5), view: SkateMotionState = {};
+  pop(w,b,9);
+  let previous = -1, phases = 0;
+  while (!b.grounded && phases < 40) {
+    const s = b.skate!;
+    readSkateMotion(view,skateWordMotion(packSkateWord(s)));
+    expect(view.skateAir!).toBeGreaterThanOrEqual(previous);
+    expect(view.skatePop!).toBeGreaterThan(5);
+    previous = view.skateAir!;
+    if (phases === 6) {
+      const writer = new BitWriter(256);
+      writeSkate(writer,s);
+      readSkate(new BitReader(writer.bytes()),b.skate = new SkateState());
+      expect(b.skate.motion).toBe(s.motion);
+    }
+    step(w,b,0,0,phases === 3 ? BTN_RELOAD : 0);
+    phases++;
+  }
+  expect(previous).toBeGreaterThan(.9);
+  expect(phases).toBeGreaterThan(15);
+  for (let age = 0; age <= LANDING_TICKS; age++) {
+    readSkateMotion(view,skateWordMotion(packSkateWord(b.skate!)));
+    expect(view.skateAir).toBeUndefined();
+    expect(view.skateLanding).toBeCloseTo(1-age/LANDING_TICKS,5);
+    if (!age) expect(view.skateImpact!).toBeGreaterThan(5);
+    step(w,b,0,0,0);
+  }
+});
+
+test("a manual tips around its loaded wheels in either stance", () => {
+  const w = flatWorld();
+  for (const switched of [false,true]) {
+    const b = rolling(5);
+    b.vehicleYaw = switched ? Math.PI : 0;
+    b.skate = Object.assign(new SkateState(),{ switched });
+    for (let tick = 0; tick < 12; tick++) step(w,b,0,0,BTN_PRONE);
+    expect(b.skate.move).toBe(MANUAL);
+    const angle = b.vehiclePitch*(switched ? -1 : 1);
+    expect(angle).toBeGreaterThan(.2);
+    const loaded = b.vehicleRideOffset - Math.sin(angle)*BOARD.spec.wheelbase/2;
+    expect(Math.abs(loaded)).toBeLessThan(.002);
+    expect(b.vehicleRideOffset + Math.sin(angle)*BOARD.spec.wheelbase/2).toBeGreaterThan(.075);
+  }
+});
+
+test("a noseslide carries the nose over the rail in either stance", () => {
+  const w = flatWorld();
+  w.structs.add(w.kind(skatePiece("rail")),40,.225,40,0,0,1000);
+  for (const switched of [false,true]) {
+    const b = Object.assign(new Body(),{ x:39.4, y:.48, z:39.82, vx:5, vy:-1, vz:3,
+      vehicleYaw:Math.atan2(5,3)+(switched ? Math.PI : 0), skate:Object.assign(new SkateState(),{ switched }) });
+    for (let i=0;i<4;i++) step(w,b,0,127,BTN_SPRINT);
+    expect(b.skate.move).toBe(SLIDE);
+    const nose = switched ? -.27 : .27, z = b.z+Math.cos(b.vehicleYaw)*nose;
+    expect(Math.abs(z-40)).toBeLessThan(.003);
+    const y = b.y+b.vehicleRideOffset+.077+Math.sin(b.vehiclePitch)*nose;
+    expect(Math.abs(y-.45)).toBeLessThan(.006);
+  }
 });

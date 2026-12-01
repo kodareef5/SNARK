@@ -8,7 +8,7 @@ import { AnimState, HumanAnim } from "../../shared/anim/pose.ts";
 import { soleOffsets } from "../../shared/anim/rider-soles.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
-import { BOARD_ON, BOARD_ON_TICKS, ROLL, boardFrom, boardFromX, boardOnTicks } from "../../shared/sim/skate-state.ts";
+import { BOARD_ON, BOARD_OFF, BOARD_ON_TICKS, boardOffTicks, ROLL, boardFrom, boardFromX, boardOnTicks } from "../../shared/sim/skate-state.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 
 artTest("each boot takes its weight in turn before settling into the riding stance", () => {
@@ -46,6 +46,21 @@ artTest("each boot takes its weight in turn before settling into the riding stan
     expect(settled.right[1]).toBeCloseTo(.096, 3);
     seat.skateMove = ROLL;
     expect(draw(0)).toEqual(settled);
+    seat.skateMove = BOARD_OFF;
+    for (const brake of [0, 15]) {
+      seat.boardFrom = (boardFrom(-.55, 0, 0, 0) | brake << 25) >>> 0;
+      const ticks = boardOffTicks(seat.boardFrom);
+      const riding = draw(0), trailing = draw(4/ticks), braking = draw(7/ticks);
+      const stopped = draw((7 + brake)/ticks), lead = draw((16 + brake)/ticks), standing = draw(.999);
+      expect(trailing.right[1]!).toBeGreaterThan(.15);
+      for (let k = 0; k < 3; k++) expect(trailing.left[k]).toBeCloseTo(riding.left[k]!, 4);
+      expect(braking.right[1]).toBeCloseTo(0, 2);
+      for (let k = 0; k < 3; k++) expect(stopped.left[k]).toBeCloseTo(riding.left[k]!, 4);
+      expect(lead.left[1]!).toBeGreaterThan(.16);
+      expect(lead.right[1]).toBeCloseTo(0, 2);
+      expect(standing.hips).toBeLessThan(riding.hips - .3);
+      for (const boot of [standing.left, standing.right]) expect(boot[1]).toBeCloseTo(0, 2);
+    }
     seat.skateMove = BOARD_ON;
     seat.boardFrom = boardFrom(-.52, 0, 0, 0);
     expect(boardOnTicks(seat.boardFrom)).toBe(BOARD_ON_TICKS);
@@ -54,6 +69,17 @@ artTest("each boot takes its weight in turn before settling into the riding stan
     for (const [boot, bone] of [[acquired.left, B_FOOT_L], [acquired.right, B_FOOT_R]] as const) {
       expect(boot[0]).toBeCloseTo(boardFromX(seat.boardFrom) + standing.pos[bone * 3]!, 2);
       expect(boot[2]).toBeCloseTo(standing.pos[bone * 3 + 2]!, 2);
+    }
+    seat.skateMove = BOARD_OFF;
+    for (const [switched, yaw] of [[false, Math.PI/2], [true, -Math.PI/2]] as const) {
+      seat.switched = switched; seat.aimYaw = yaw;
+      seat.boardFrom = boardFrom(.55, 0, 0, 0);
+      const landed = draw(.999), sin = Math.sin(yaw), cos = Math.cos(yaw);
+      for (const [foot, bone] of [[landed.left, B_FOOT_L], [landed.right, B_FOOT_R]] as const) {
+        const x = standing.pos[bone*3]!, z = standing.pos[bone*3+2]!;
+        expect(foot[0]).toBeCloseTo(.55 + x*cos + z*sin, 2);
+        expect(foot[2]).toBeCloseTo(z*cos - x*sin, 2);
+      }
     }
   }
 });

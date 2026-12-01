@@ -58,7 +58,7 @@ export type OccupancyEffect =
   | { type: 'cancel'; action: Readonly<OccupancyAction>; tick: number; reason: string }
   | { type: 'detach'; actor: number; actorHandle: number; host: number; hostHandle: number;
       seat: string; tick: number; control: OccupancyControl };
-export type OccupancyBegin = { ok: true; action: Readonly<OccupancyAction> } | { ok: false; reason: string };
+export type OccupancyBegin = { ok: true; action: Readonly<OccupancyAction>; landing?: OccupancyLanding } | { ok: false; reason: string };
 export interface OccupancySnapshot {
   version: 1;
   nextActionId: number;
@@ -187,7 +187,7 @@ export class Occupancy {
     seat.claim = action.id;
     this.actorClaims.set(action.actor, action.id);
     if (victim) this.actorClaims.set(victim, action.id);
-    return { ok: true, action };
+    return { ...approval, action };
   }
 
   /** Fixed-tick owner calls this before publishing effects/replication. */

@@ -4,13 +4,14 @@ import { quatAxis, quatMul, quatRotate } from "../math/quat.ts";
 import { BOARD_ON_TICKS, boardFromX, boardFromY, boardFromYaw, boardFromZ, boardOnTicks, boardStandX, boardStandZ } from "../sim/skate-state.ts";
 import { blendPose, Pose, sampleClip, type Clip } from "./clip.ts";
 import { B_CHEST, B_HEAD, B_FOOT_L, B_FOOT_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_UPPER_ARM_L, B_UPPER_ARM_R, HUMAN, HUMAN_BONES } from "./human.ts";
+import { mirrorPose } from "./emote.ts";
 import { lookJoints, plantLookFeet } from "./look.ts";
 import { solve, Solved } from "./skeleton.ts";
 import { PoseBuilder } from "./pose-builder.ts";
 
 const stand = new PoseBuilder().aim(B_UPPER_ARM_L, .13, -.9, -.09).aim(B_LOWER_ARM_L, .035, -.8, .20)
   .aim(B_UPPER_ARM_R, -.13, -.9, -.09).aim(B_LOWER_ARM_R, -.035, -.8, .20).pose;
-const start = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES), joints = new Float32Array(HUMAN_BONES * 3);
+const start = new Pose(HUMAN_BONES), mirrored = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES), joints = new Float32Array(HUMAN_BONES * 3);
 const turn = new Float64Array(4), forward = new Float64Array(3);
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 const unit = (x: number): number => Math.max(0, Math.min(1, x));
@@ -29,7 +30,7 @@ function footprint(beat: number, steps: number, side: number): number {
 
 /** The caller supplies the final coast pose and its contact targets; release both unchanged once the feet have settled. */
 export function sampleBoardOn(phase: number, word: number, body: Pose, feet?: Float64Array, idle?: Clip | null,
-  rest = HUMAN.rest, scale: Float32Array | null = null): void {
+  rest = HUMAN.rest, scale: Float32Array | null = null, switchExit = false): void {
   if (phase >= .999) return;
   const total = boardOnTicks(word), lead = total - BOARD_ON_TICKS, tick = phase * total;
   const walk = lead ? unit(tick / lead) : 1, t = unit((tick - lead - 4) / (BOARD_ON_TICKS - 4));
@@ -43,6 +44,7 @@ export function sampleBoardOn(phase: number, word: number, body: Pose, feet?: Fl
   const upper = smooth((t - .13) / .8), transfer = smooth((t - .21) / .49);
   if (idle) sampleClip(idle, 0, start);
   else { start.rot.set(stand.rot); start.root.set(stand.root); }
+  if (switchExit) { mirrorPose(start, mirrored); start.rot.set(mirrored.rot); start.root.set(mirrored.root); }
   lookJoints(rest, scale, joints);
   solve(HUMAN, start, solved, rest, scale, joints);
   if (scale) plantLookFeet(start, solved, scale, rest);
