@@ -485,7 +485,7 @@ async function boot(): Promise<void> {
   // The first frame waits for the warm draws, so the driver's first draws with each program come before play.
   await Promise.race([warm, new Promise((go) => setTimeout(go, WARM_MOST_MS))]);
   // The interface takes the page's line from here.
-  const view = new UiView(root, { text: (key, value) => app.textInput(key, value), pointer: (kind, key, x, y, button, finger) => app.pointer(kind, key, x, y, button, finger), typing: () => app.ui.typing });
+  const view = new UiView(root, { dismissPanel: id => app.ui.dismissPanel(id), text: (key, value) => app.textInput(key, value), pointer: (kind, key, x, y, button, finger) => app.pointer(kind, key, x, y, button, finger), typing: () => app.ui.typing });
   requestAnimationFrame(frame);
 }
 

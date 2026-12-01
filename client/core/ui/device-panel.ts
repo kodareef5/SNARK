@@ -18,7 +18,7 @@ import { fitBytes } from "./tame.ts";
 
 const BASE = PANEL_BANDS[0].from;
 export const KEY_DEVICE_PANEL = BASE, KEY_DEVICE_TITLE = BASE + 1, KEY_DEVICE_NOTICE = BASE + 2;
-export const KEY_DEVICE_CLOSE = BASE + 3, KEY_DEVICE_BACK = BASE + 4, KEY_DEVICE_MORE = BASE + 5, KEY_DEVICE_PAGE = BASE + 6, KEY_DEVICE_MOUNT = BASE + 7;
+export const KEY_DEVICE_BACK = BASE + 4, KEY_DEVICE_MORE = BASE + 5, KEY_DEVICE_PAGE = BASE + 6, KEY_DEVICE_MOUNT = BASE + 7;
 const MOUNT_STATES = ["Idle", "Warning", "Firing", "Empty"];
 
 /** A turret's line under its panel's title: its state, magazine, ammunition stored and power. */
@@ -100,6 +100,8 @@ export class DevicePanel implements Screen {
     this.shut();
   }
 
+  dismiss(c: ScreenCtx): void { this.close(c); }
+
   /** Shut without a word to the server, as when it sent no panel. */
   shut(): void {
     this.panel = null;
@@ -154,7 +156,6 @@ export class DevicePanel implements Screen {
   click(key: number, c: ScreenCtx): boolean {
     const s = c.session;
     if (!this.panel || !s) return false;
-    if (key === KEY_DEVICE_CLOSE) return this.close(c), true;
 
     const hit = this.hits[key - KEY_DEVICE_ROWS];
     if (!hit || key < KEY_DEVICE_ROWS) return false;
@@ -239,10 +240,8 @@ export class DevicePanel implements Screen {
     const head=75*u+(this.mount ? 26*u : 0)+(this.notice ? 26*u : 0);
     const lines=this.layout(p,inner,rowH,labelH,gap);
     panelField(f,KEY_DEVICE_PANEL,x,y,w,head,true);
-    panelWords(f,BASE+8,x+pad,y+8*u,inner-52*u,"Device console","muted");
-    panelWords(f,KEY_DEVICE_TITLE,x+pad,y+29*u,inner-50*u,p.title,"title");
-    const close=panelButton(f,KEY_DEVICE_CLOSE,x+w-pad-44*u,y+11*u,44*u,44*u,"×");
-    close.panelClass="panel-close";close.label="Close device";
+    panelWords(f,BASE+8,x+pad,y+8*u,inner,"Device console","muted");
+    panelWords(f,KEY_DEVICE_TITLE,x+pad,y+29*u,inner,p.title,"title");
     let y0=y+70*u;
     if(this.mount){panelWords(f,KEY_DEVICE_MOUNT,x+pad,y0,inner,this.mount);y0+=26*u;}
     if(this.notice){const n=f.text(KEY_DEVICE_NOTICE,x+pad,y0,inner,S_MENU_WARN,this.notice);n.panelClass="panel-label station-short";}
@@ -270,7 +269,7 @@ export class DevicePanel implements Screen {
       n.panelClass=n.kind===K_INPUT ? "panel-search" : "panel-label";
     }
     const bottom=cy+pad;body.h=bottom-body.y;
-    finishPanel(f,id,p.title,start,bottom,touch);f.panelPage!.hasClose=true;
+    finishPanel(f,id,p.title,start,bottom,touch);
   }
 
   /** Draws one line of row `r` at `y`. */

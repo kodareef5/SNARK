@@ -30,7 +30,6 @@ export const KEY_HAMMER_DELETE = 8420;
 export const KEY_HAMMER_IMPORT_INPUT = 8460;
 export const KEY_HAMMER_IMPORT = 8461;
 export const KEY_HAMMER_TEXT = 8462;
-export const KEY_HAMMER_CLOSE = 8463;
 export const KEY_HAMMER_NAME_INPUT = 8464;
 export const KEY_HAMMER_META = 8470;
 
@@ -147,8 +146,7 @@ export class HammerPanel implements Screen {
       return true;
     }
     if (!h.panel) return false;
-    if (key === KEY_HAMMER_CLOSE) h.panel = false;
-    else if (key === KEY_HAMMER_IMPORT) h.takeText();
+    if (key === KEY_HAMMER_IMPORT) h.takeText();
     else if (key >= KEY_HAMMER_ROW && key < KEY_HAMMER_ROW + ROWS_MOST) h.selected = key - KEY_HAMMER_ROW;
     else if (key >= KEY_HAMMER_PLACE && key < KEY_HAMMER_PLACE + ROWS_MOST) h.choose(key - KEY_HAMMER_PLACE);
     else if (key >= KEY_HAMMER_EXPORT && key < KEY_HAMMER_EXPORT + ROWS_MOST) h.export((h.selected = key - KEY_HAMMER_EXPORT));
@@ -248,10 +246,8 @@ export class HammerPanel implements Screen {
     const {x,y,w,u}=panelBox(f,574,false,f.height*f.unit<520?12:Math.min(135,f.height*f.unit*.14));
     const pad=16*u,gap=5*u,left=x+pad,inner=w-2*pad,right=left+inner;
     panelField(f,KEY_HAMMER_PANEL,x,y,w,78*u,true);
-    panelWords(f,KEY_HAMMER_LIST,left,y+7*u,inner-45*u,"Template hammer","muted");
-    panelWords(f,KEY_HAMMER_TITLE,left,y+30*u,inner-46*u,"Templates: "+h.templates.list.length,"title");
-    const close=panelButton(f,KEY_HAMMER_CLOSE,right-44*u,y+12*u,44*u,44*u,"×");
-    close.label="Close templates";close.panelClass="panel-close";
+    panelWords(f,KEY_HAMMER_LIST,left,y+7*u,inner,"Template hammer","muted");
+    panelWords(f,KEY_HAMMER_TITLE,left,y+30*u,inner,"Templates: "+h.templates.list.length,"title");
     const body=panelField(f,KEY_HAMMER_PANEL+3,x,y+78*u,w,1);
     let cy=body.y+pad;
     const textbox=(key:number,xx:number,ww:number,value:string,label:string,enabled=true)=>{
@@ -297,6 +293,6 @@ export class HammerPanel implements Screen {
     });
     const bottom=cy+Math.ceil(h.templates.list.length/cols)*(hh+gap)+pad;
     body.h=bottom-body.y;
-    finishPanel(f,"templates","Saved templates",start,bottom,touch);f.panelPage!.hasClose=true;
+    finishPanel(f,"templates","Saved templates",start,bottom,touch);
   }
 }

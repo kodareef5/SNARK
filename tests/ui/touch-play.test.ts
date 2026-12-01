@@ -6,8 +6,8 @@
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
 import { VehicleTelemetry } from "../../client/core/hud.ts";
-import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_BAG, T_CHARACTER, T_CHAT, T_CLOSE, T_COUNT, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MAP, T_MELEE, T_MENU, T_MIC, T_MORE, T_ORBIT, T_PACK, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, type TouchTarget } from "../../client/core/touch.ts";
-import { KEY_CHAT_CLOSE, KEY_CHAT_OPEN, KEY_CHAT_INPUT, KEY_CHAT_PANEL, KEY_CHAT_ROW, KEY_CHAT_SEND, KEY_CHAT_TAG } from "../../client/core/ui/chat.ts";
+import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_BAG, T_CHARACTER, T_CHAT, T_COUNT, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MAP, T_MELEE, T_MENU, T_MIC, T_MORE, T_ORBIT, T_PACK, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, type TouchTarget } from "../../client/core/touch.ts";
+import { KEY_CHAT_OPEN, KEY_CHAT_INPUT, KEY_CHAT_PANEL, KEY_CHAT_ROW, KEY_CHAT_SEND, KEY_CHAT_TAG } from "../../client/core/ui/chat.ts";
 import { BitReader } from "../../shared/net/codec.ts";
 import { C_INPUT, InputBuffer, TEXT_GLOBAL, TEXT_MOTD, readInputs } from "../../shared/net/protocol.ts";
 import { KEY_CONSOLE_INPUT } from "../../client/core/ui/console.ts";
@@ -19,7 +19,6 @@ import { KEY_MAP_ATLAS, KEY_MAP_IMAGE, KEY_MAP_TOOLS } from "../../client/core/u
 import { K_HOLD, MIN_WIDTH, SCALE_FLOOR, textWidth, type UiFrame } from "../../client/core/ui/nodes.ts";
 import type { Ui } from "../../client/core/ui/ui.ts";
 import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SPRINT } from "../../shared/sim/character.ts";
-import type { CharacterScreen } from "../../client/core/ui/character.ts";
 import { Harness, asShipped } from "../fixtures/net.ts";
 import { corePack } from "../fixtures/pack.ts";
 import { PHONES, camp, direct, nodes, screen, stood, vehicle, type Direct, type Phone, type Stood } from "../kit/kit.ts";
@@ -133,7 +132,7 @@ const SECOND_PAGE = [[T_ATTACK, T_MORE, T_MELEE, T_VIEW, T_ORBIT, T_FOLLOW, T_ST
 /** The shut log's lines. */
 const chatLog = (f: UiFrame): string[] => f.nodes.slice(0, f.count).filter((n) => n.key >= KEY_CHAT_ROW && n.key < KEY_CHAT_ROW + 14).map((n) => n.text);
 
-/** The open chat box stands at the top, a finger's size, inside the edges, its way out clear of it. */
+/** The open chat box stands at the top, a finger's size, inside the safe edges. */
 function chatBoxFits(f: UiFrame, [name, , hh, insets]: Phone): void {
   const field = f.find(KEY_CHAT_INPUT)!, send = f.find(KEY_CHAT_SEND)!, tag = f.find(KEY_CHAT_TAG)!, unit = hh / f.height;
   expect(field.focus, name).toBe(true);
@@ -144,9 +143,8 @@ function chatBoxFits(f: UiFrame, [name, , hh, insets]: Phone): void {
   expect(tag.x >= insets[0]! / unit && send.x + send.w <= f.width - insets[2]! / unit, name).toBe(true);
   expect(tag.x + tag.w <= field.x && field.x + field.w <= send.x, name).toBe(true);
   expect(textWidth(send.text, send.style), name).toBeLessThanOrEqual(send.w);
-  // The way out is there, the radio's own close, and covers neither the field nor its buttons.
-  const close = f.find(KEY_CHAT_CLOSE) ?? f.find(KEY_TOUCH_BUTTON + T_CLOSE)!;
-  for (const n of [field, send, tag]) expect(close.x < n.x + n.w && n.x < close.x + close.w && close.y < n.y + n.h && n.y < close.y + close.h, name).toBe(false);
+  expect(f.panelPage?.id).toBe("chat");
+  expect(f.nodes.slice(0, f.count).some(n => n.interactive && n.label === "Close radio")).toBe(false);
 }
 
 test("the touch layer fits every phone and tablet, either way up", () => {
@@ -167,8 +165,8 @@ test("two thumbs play: the stick walks and sprints, a drag turns, Attack strikes
   run(600);
   const f = app.ui.frame, z = app.session.own.z;
   // Forward on the stick, to its rim: the body walks north and sprints.
-  app.pointer(0, KEY_ZONE_MOVE, 150, 350, 0, 1);
-  app.pointer(2, KEY_ZONE_MOVE, 150, 280, 0, 1);
+  app.pointer(0, KEY_ZONE_MOVE, app.touch.stickX, app.touch.stickY, 0, 1);
+  app.pointer(2, KEY_ZONE_MOVE, app.touch.stickX, app.touch.stickY - 70, 0, 1);
   expect([app.controls.moveZ, app.controls.moveX, app.controls.buttons & BTN_SPRINT]).toEqual([1, 0, BTN_SPRINT]);
   run(500);
   expect(app.session.own.z).toBeGreaterThan(z + 1);
@@ -180,7 +178,7 @@ test("two thumbs play: the stick walks and sprints, a drag turns, Attack strikes
   expect(app.controls.pitch).toBeGreaterThan(0);
   expect(app.controls.moveZ).toBe(1);
   app.pointer(1, KEY_ZONE_LOOK, 760, 180, 0, 2);
-  app.pointer(1, KEY_ZONE_MOVE, 150, 280, 0, 1);
+  app.pointer(1, KEY_ZONE_MOVE, app.touch.stickX, app.touch.stickY - 70, 0, 1);
   expect([app.controls.moveZ, app.controls.buttons]).toEqual([0, 0]);
   // The field kit opens the sustained controls beside the two contact zones.
   openFieldKit(app, run);
@@ -200,25 +198,22 @@ test("two thumbs play: the stick walks and sprints, a drag turns, Attack strikes
   tapLabel(app, "Inventory", run);
   run(50);
   expect([app.ui.screen<InventoryScreen>("inventory").open, f.find(KEY_ZONE_MOVE), f.find(KEY_TOUCH_BUTTON + T_ATTACK)]).toEqual([true, null, null]);
-  // Each screen has a way out in the corner that covers none of its own controls, on every phone.
-  for (const [button, open] of [[T_BAG, () => app.ui.screen<InventoryScreen>("inventory").open], [T_CHARACTER, () => app.ui.screen<CharacterScreen>("character").open]] as const) for (const [name, w, hh] of PHONES) {
-    if (!open()) { app.key(button === T_CHARACTER ? "KeyP" : "KeyI", true, false, 2); h.run(50, (now) => app.frame(now, w, hh)); }
-    h.run(50, (now) => app.frame(now, w, hh));
-    // A glass page with its own close has no second one in the corner.
-    const own = f.panelPage?.hasClose ? f.nodes.slice(0, f.count).find((n) => n.panelClass?.includes("panel-close")) ?? null : null;
-    const close = own ?? f.find(KEY_TOUCH_BUTTON + T_CLOSE)!, where = `${name}, screen ${button}`;
-    expect([open(), close !== null], where).toEqual([true, true]);
-    for (const n of f.nodes.slice(0, f.count)) if (n !== close && n.interactive) expect(close.x < n.x + n.w && n.x < close.x + close.w && close.y < n.y + n.h && n.y < close.y + close.h, `${where}: over ${n.key} "${n.label}"`).toBe(false);
+  for (const [key, id] of [["KeyI", "bag"], ["KeyP", "stats"]] as const) {
+    for (const [name, w, hh] of PHONES) {
+      if (!f.panelPage) app.key(key, true, false, 2);
+      h.run(50, (now) => app.frame(now, w, hh));
+      expect(f.panelPage?.id, name).toBe(id);
+      expect(f.nodes.slice(0, f.count).some(n => n.interactive && n.text === "×"), name).toBe(false);
+      app.ui.dismissPanel(id);
+      app.key(key, false, false, 2);
+      run(50);
+      expect(f.panelPage, name).toBeNull();
+    }
   }
-  const way = (f.panelPage?.hasClose ? f.nodes.slice(0, f.count).find((n) => n.panelClass?.includes("panel-close"))?.key : undefined) ?? KEY_TOUCH_BUTTON + T_CLOSE;
-  app.pointer(0, way, 0, 0, 0, 3);
-  app.pointer(1, way, 0, 0, 0, 3);
-  run(50);
-  expect([app.ui.opened("map"), app.ui.screen<InventoryScreen>("inventory").open, app.ui.screen<CharacterScreen>("character").open, f.find(KEY_TOUCH_BUTTON + T_CLOSE)]).toEqual([false, false, false, null]);
   expect(f.find(KEY_ZONE_MOVE)).not.toBeNull();
   // The menu: everything held is let go, and the layer is gone until it is resumed.
-  app.pointer(0, KEY_ZONE_MOVE, 150, 350, 0, 1);
-  app.pointer(2, KEY_ZONE_MOVE, 150, 300, 0, 1);
+  app.pointer(0, KEY_ZONE_MOVE, app.touch.stickX, app.touch.stickY, 0, 1);
+  app.pointer(2, KEY_ZONE_MOVE, app.touch.stickX, app.touch.stickY - 70, 0, 1);
   tapLabel(app, "Field menus", run);
   tapLabel(app, "Menu", run);
   run(50);
@@ -412,19 +407,19 @@ test("More turns the cluster's page and back, a way of going is held on by its b
   press(T_MORE);
   expect([has(T_JUMP), has(T_MELEE)]).toEqual([true, false]);
   // On foot the rim sprints.
-  app.pointer(0, KEY_ZONE_MOVE, 150, 350, 0, 1);
-  app.pointer(2, KEY_ZONE_MOVE, 150, 280, 0, 1);
+  app.pointer(0, KEY_ZONE_MOVE, app.touch.stickX, app.touch.stickY, 0, 1);
+  app.pointer(2, KEY_ZONE_MOVE, app.touch.stickX, app.touch.stickY - 70, 0, 1);
   expect(app.controls.buttons & BTN_SPRINT).toBe(BTN_SPRINT);
-  app.pointer(1, KEY_ZONE_MOVE, 150, 280, 0, 1);
+  app.pointer(1, KEY_ZONE_MOVE, app.touch.stickX, app.touch.stickY - 70, 0, 1);
   // At a helm it does not, and Precision holds Shift from one press to the next; leaving the helm lets it go.
   Object.assign(app.vehicleTelemetry, { active: true, rotor: false, boat: true });
   Object.assign(app.hud, { vehicle: app.vehicleTelemetry });
   app.ui.build(844 / 390, app.hud, app.session);
   expect([has(T_SHIFT), app.touch.rim]).toEqual([true, false]);
-  app.pointer(0, KEY_ZONE_MOVE, 150, 350, 0, 1);
-  app.pointer(2, KEY_ZONE_MOVE, 150, 280, 0, 1);
+  app.pointer(0, KEY_ZONE_MOVE, app.touch.stickX, app.touch.stickY, 0, 1);
+  app.pointer(2, KEY_ZONE_MOVE, app.touch.stickX, app.touch.stickY - 70, 0, 1);
   expect([app.controls.moveZ, app.controls.buttons & BTN_SPRINT]).toEqual([1, 0]);
-  app.pointer(1, KEY_ZONE_MOVE, 150, 280, 0, 1);
+  app.pointer(1, KEY_ZONE_MOVE, app.touch.stickX, app.touch.stickY - 70, 0, 1);
   app.pointer(0, KEY_TOUCH_BUTTON + T_SHIFT, 0, 0, 0, 2);
   app.pointer(1, KEY_TOUCH_BUTTON + T_SHIFT, 0, 0, 0, 2);
   expect([app.touch.shifted, app.controls.buttons & BTN_SPRINT]).toEqual([true, BTN_SPRINT]);

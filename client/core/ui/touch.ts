@@ -1,4 +1,4 @@
-// The touch layout draws each thumb pad at its contact and offers held controls in the field kit.
+// The touch layout draws the movement pad, view contact and field controls.
 //
 // Nothing imports this module's values but a page that is touched: the interface holds it as `Ui.layer`, which the
 // shell fetches when a finger is first used, so a page played with a mouse or a pad never downloads the layout or the
@@ -7,11 +7,11 @@
 export { installMobileArt } from "./mobile-art.ts";
 
 import type { HudModel } from "../hud.ts";
-import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_CANCEL, T_CLOSE, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MELEE, T_MIC, T_MORE, T_ORBIT, T_PACK, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, type TouchPlay } from "../touch.ts";
+import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MELEE, T_MIC, T_MORE, T_ORBIT, T_PACK, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, type TouchPlay } from "../touch.ts";
 import { usePrompt } from "./use-prompt.ts";
 import { K_HOLD, K_IMAGE, fitText, textWidth, type UiFrame, type UiNode } from "./nodes.ts";
 import { S_KEY, S_LABEL, S_PROMPT } from "./style.ts";
-import { BODY, ICON, ICON_COLUMNS, ICON_Y, IMAGE_TOUCH, I_AIM, I_ANCHOR, I_ATTACK, I_BAG, I_BRAKE, I_CANCEL, I_CREATURE, I_CROUCH, I_DOWN, I_JUMP, I_LEFT, I_LIGHTS, I_MELEE, I_MIC, I_MORE, I_ORBIT, I_PLACE, I_PROPELLER, I_RELOAD, I_RIGHT, I_ROTATE, I_ROTOR, I_SNAP, I_SPRINT, I_UP, I_VARIANT, I_VIEW, I_WHISTLE, I_WINGS, PART, PILL_BODY, PILL_CAP, PILL_H, PILL_W, PILL_Y, P_KNOB, P_RING, P_ROUND, P_SQUARE, TOUCH_HEIGHT, TOUCH_URL, TOUCH_WIDTH, touchPixels } from "./touch-art.ts";
+import { BODY, ICON, ICON_COLUMNS, ICON_Y, IMAGE_TOUCH, I_AIM, I_ANCHOR, I_ATTACK, I_BAG, I_BRAKE, I_CANCEL, I_CREATURE, I_CROUCH, I_DOWN, I_JUMP, I_LEFT, I_LIGHTS, I_MELEE, I_MIC, I_MORE, I_ORBIT, I_PLACE, I_PROPELLER, I_RELOAD, I_RIGHT, I_ROTATE, I_ROTOR, I_SNAP, I_SPRINT, I_UP, I_VARIANT, I_VIEW, I_WHISTLE, I_WINGS, PART, PILL_BODY, PILL_CAP, PILL_H, PILL_W, PILL_Y, P_KNOB, P_RING, P_ROUND, TOUCH_HEIGHT, TOUCH_URL, TOUCH_WIDTH, touchPixels } from "./touch-art.ts";
 
 import * as touchDock from "./touch-dock.ts";
 export { touchDock };
@@ -21,8 +21,8 @@ const KEY_TOUCH_ART = 3300000;
 /** The share of the canvas's width the move zone takes, from the left. */
 export const MOVE_SHARE = 0.5;
 const MARGIN = 12;
-/** Sizes, in units: the buttons across, a bar button and the step from one to the next, and a pill's height. */
-const ATTACK = 76, BUTTON = 56, SMALL = 48, BAR = 44, PILL = 44;
+/** Sizes, in units: the buttons across and the height of a pill. */
+const ATTACK = 76, BUTTON = 56, SMALL = 48, PILL = 44;
 const GAP = 8;
 /**
  * The cluster is an arc about Attack, which stands in the corner: a thumb pivots there and its tip sweeps the rest.
@@ -127,7 +127,13 @@ export function chatTop(f: UiFrame, touch: TouchPlan): { top: number; bottom: nu
 }
 
 /** The two zones, under everything else the HUD draws: call before it. */
-export function touchZones(f: UiFrame): void {
+export function touchZones(f: UiFrame, t: TouchPlay): void {
+  if (!t.floatingPad) {
+    const portrait = f.height > f.width;
+    const radius = t.padRadius / f.unit;
+    t.stickX = Math.min(f.width * MOVE_SHARE - radius, f.left + (portrait ? 84 : 128) / f.unit);
+    t.stickY = f.height - f.bottom - (portrait ? 128 : 84) / f.unit;
+  }
   const split = Math.round(f.width * MOVE_SHARE);
   const move = f.add(KEY_ZONE_MOVE, K_HOLD, 0, 0, split, f.height, S_KEY);
   move.label = "Move"; move.interactive = true;
@@ -154,26 +160,23 @@ export function touchBar(f: UiFrame, t: TouchPlay, mic: boolean): number {
 /** The drone flies forward on its own. The right thumb steers and the left toggles boost. */
 export function touchDrone(f: UiFrame, t: TouchPlay): number {
   t.rim = false; t.worldAction = false;
-  touchContacts(f, t);
+  touchContacts(f, t, "", false);
   return button(f, t, T_SHIFT, f.left + MARGIN + BUTTON / 2, f.height - f.bottom - MARGIN - BUTTON / 2, BUTTON, P_ROUND, I_SPRINT, "Boost", t.shifted);
 }
 
-/** The way out of a screen a finger opened, in the top right, over it: what Escape is to a keyboard. Returns its bit. */
-export function touchClose(f: UiFrame, t: TouchPlay): number {
-  return button(f, t, T_CLOSE, f.width - f.right - MARGIN - BAR / 2, f.top + MARGIN + BAR / 2, BAR, P_SQUARE, I_CANCEL, "Close");
-}
-
-/** Each thumb appears at its own contact and sits below the field controls. */
-function touchContacts(f: UiFrame, t: TouchPlay, item = ""): void {
+/** The fixed pad stays visible between contacts. */
+function touchContacts(f: UiFrame, t: TouchPlay, item = "", showFixed = true): void {
   t.width = f.width; t.height = f.height;
   const k = KEY_TOUCH_ART + 900;
-  if (t.stick) {
-    const ring = 108 * t.contactScale(false) / f.unit, knob = ring * 0.39;
-    if (!f.picture(k, t.stickX - ring / 2, t.stickY - ring / 2, ring, ring, S_LABEL, "ui:glass-touch-move"))
-      part(f, k, P_RING, t.stickX, t.stickY, ring * .89).alpha = .8;
+  if (t.stick || (showFixed && !t.floatingPad)) {
+    const ring = 2 * t.padRadius * (t.floatingPad ? t.contactScale(false) : 1) / f.unit, knob = ring * .39;
+    const base = f.picture(k, t.stickX - ring / 2, t.stickY - ring / 2, ring, ring, S_LABEL, "ui:glass-touch-move")
+      ?? part(f, k, P_RING, t.stickX, t.stickY, ring * .89);
+    base.alpha = t.stick ? 1 : .58;
     const x = t.stickX + t.knobX * .74, y = t.stickY + t.knobY * .74;
-    if (!f.picture(k + 1, x - knob / 2, y - knob / 2, knob, knob, S_LABEL, "ui:glass-touch-knob"))
-      part(f, k + 1, P_KNOB, x, y, knob * .83);
+    const cap = f.picture(k + 1, x - knob / 2, y - knob / 2, knob, knob, S_LABEL, "ui:glass-touch-knob")
+      ?? part(f, k + 1, P_KNOB, x, y, knob * .83);
+    cap.alpha = t.stick ? 1 : .72;
   }
   if (t.action) {
     const ring = (t.looking ? 66 : 86) * t.contactScale(true) / f.unit, size = ring * .42;

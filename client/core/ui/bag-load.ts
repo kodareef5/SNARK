@@ -1,12 +1,13 @@
 // Keep the Inventory and Character entries live while their panels load on first use.
 
 import { CMD_CLOSE } from "../../../shared/net/protocol.ts";
+import { finishPanel, panelField } from "./panel-layout.ts";
 import { ContainerVisit } from "./container-visit.ts";
 import { TAB_STATS, characterDock, inventoryDock } from "./bag-dock.ts";
-import { K_BUTTON, K_PANEL, fitText, type UiFrame } from "./nodes.ts";
+import { K_BUTTON, fitText, type UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
 import { screenRows } from "./screen-rows.ts";
-import { S_BUTTON, S_PANEL, S_TITLE } from "./style.ts";
+import { S_BUTTON, S_TITLE } from "./style.ts";
 import { GameUi } from "./game-ui.ts";
 
 class WaitingPanel implements Screen {
@@ -37,9 +38,10 @@ class WaitingPanel implements Screen {
   }
   close(): void { this.open = false; }
 
-  build(f: UiFrame): void {
+  build(f: UiFrame, c: ScreenCtx): void {
+    const start = f.count;
     const width = Math.min(280, f.width - 24), x = (f.width - width) / 2, y = (f.height - 84) / 2;
-    f.add(this.panelKey, K_PANEL, x, y, width, 84, S_PANEL);
+    panelField(f, this.panelKey, x, y, width, 84, true);
     const title = this.failed ? `Could not open ${this.label}` : `Opening ${this.label}…`;
     f.text(this.panelKey + 1, x + 12, y + 10, width - 24, S_TITLE, fitText(title, width - 24, S_TITLE));
     if (this.failed) {
@@ -47,6 +49,7 @@ class WaitingPanel implements Screen {
       retry.text = "Retry";
       retry.interactive = true;
     }
+    finishPanel(f, this.name + "-loading", title, start, y + 84, c.inputDevice === 2);
   }
 
   pointer(kind: number, key: number, _x: number, _y: number, button: number): boolean {

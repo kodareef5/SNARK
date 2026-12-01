@@ -7,7 +7,7 @@ import type { ClientSession } from "../session.ts";
 import { ConsoleState, KEY_CONSOLE_DONE, KEY_CONSOLE_INPUT } from "./console.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { buildFeed } from "../hud/air-feed.ts";
-import { ChatState, KEY_CHAT_CLOSE, KEY_CHAT_INPUT, KEY_CHAT_OPEN, KEY_CHAT_SEND, KEY_CHAT_TAG } from "./chat.ts";
+import { ChatState, KEY_CHAT_INPUT, KEY_CHAT_OPEN, KEY_CHAT_SEND, KEY_CHAT_TAG } from "./chat.ts";
 import { buildCombat } from "./combat.ts";
 import { buildHud, chatBand, hotbarCell, hotbarLeft, hotbarTop } from "./hud.ts";
 import type { TouchPlay } from "../touch.ts";
@@ -261,6 +261,24 @@ export class GameUi {
     }
   }
 
+  /** Only the page that owned the completed tap may step back. */
+  dismissPanel(id: string): void {
+    if (this.frame.diagnosticPage?.id === id && this.debug?.holdsPointer) {
+      this.debug.close();
+      return;
+    }
+    const page = this.frame.panelPage;
+    if (!page || page.id !== id) return;
+    if (id === "console") { this.console.open = false; return; }
+    if (id === "chat") { this.chat.close(); return; }
+    const owner = this.frame.nodes[page.start]?.owner ?? -1;
+    const screen = this.screens[owner];
+    if (!screen?.isOpen()) return;
+    const context = this.at(this.ctx.session);
+    if (screen.dismiss) screen.dismiss(context);
+    else if (!screen.key?.("Escape", true, false, context)) screen.close(context);
+  }
+
   /** A press on the world itself, where no node took it: the debug bar's drawer gives the pointer back to the game. */
   clickWorld(): void {
     this.fieldPress(0);
@@ -293,7 +311,7 @@ export class GameUi {
 
   private moveFocus(by: number): void {
     // A screen that moves its own focus keeps it among its own buttons.
-    const own = this.focusing();
+    const own = this.takingAll() ?? this.focusing();
     const at0 = own ? this.screens.indexOf(own) : -1;
     const keys = this.frame.nodes.slice(0, this.frame.count).filter((n) => n.interactive && (!own || (n.owner === at0 && !n.inPlay))).map((n) => n.key);
     const at = keys.indexOf(this.menuFocus);
@@ -446,7 +464,6 @@ export class GameUi {
       this.chat.begin(this.chat.channel, session);
       return;
     }
-    if (kind === 0 && key === KEY_CHAT_CLOSE) { this.chat.close(); return; }
     if (kind === 0 && key === KEY_CHAT_TAG) {
       this.chat.cycle(session);
       return;
@@ -509,7 +526,11 @@ export class GameUi {
       this.ctx.touchHelp = play && !this.openedField() && !this.settings.playControls && !hud.prompt &&
         !this.placing && !this.building && !this.flyer && !hud.vehicle?.active && !session?.airSupport.flight &&
         !this.touchPlay!.stick && !this.touchPlay!.action;
-      if (play) layer!.touchZones(f);
+      if (play) {
+        this.touchPlay!.floatingPad = this.settings.floatingPad;
+        this.touchPlay!.padTravel = this.settings.padTravel;
+        layer!.touchZones(f, this.touchPlay!);
+      }
       if (session?.airSupport.flight && controls && !this.dead) {
         // The drone's feed and its tracking boxes stand in for the HUD (hud/air-feed.ts).
         buildFeed(f, hud, this.inputDevice);
@@ -541,8 +562,6 @@ export class GameUi {
     if (!this.console.open && !this.chat.open) this.buildModal(f, session, hud);
     // The screens over the rest, such as the name prompt, go over every other screen but under the console.
     if (!this.creating && !this.console.open && !this.takingAll()) this.buildOver(f, session, hud);
-    // A screen, the chat box or a prompt that a keyboard would leave by Escape has a button for it by touch.
-    if (plan && this.touchPlay && !f.panelPage?.hasClose && !this.openedField() && !this.wantsPointerLock && !this.hudHidden() && !this.dead && !this.console.open) this.touchShown |= layer!.touchClose(f, this.touchPlay);
     if (!this.touch && this.settings.muted && !this.console.open)
       unmuteButton(f, this.hudHidden() ? 0 : hud.compassBottom, this.hudHidden() ? null : hud);
     if (this.settings.debug) this.debug?.build(f);

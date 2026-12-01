@@ -317,7 +317,6 @@ export class NamePrompt implements Screen {
     panelButton(f,NAME_SAVE,x+pad,body.y+88*u,width,44*u,"Save name",Boolean(this.typed.trim()));
     panelButton(f,NAME_SKIP,x+pad+width+6*u,body.y+88*u,width,44*u,"Keep current name");
     finishPanel(f,"creature-name","Name creature",start,body.y+body.h,false);
-    f.panelPage!.hasClose=true;
     field.text = this.typed;
     field.interactive = true;
     field.focus = true;

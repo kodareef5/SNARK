@@ -49,8 +49,9 @@ test("the canvas follows the window: 720 units high, shorter for a short window,
   expect(f.snap(10.3) * 0.8).toBeCloseTo(8, 9);
 });
 
-test("the stick is where the thumb lands: still in its middle, analog to the rim, sprinting there, and at rest when let go", () => {
+test("the floating pad follows the thumb beyond its rim and rests on release", () => {
   const t = target(), p = new TouchPlay();
+  p.floatingPad = true;
   expect(p.pointer(0, KEY_ZONE_MOVE, 200, 400, 7, 0, t, 1)).toBe(true);
   expect([p.stick, p.stickX, p.stickY, t.x, t.z]).toEqual([true, 200, 400, 0, 0]);
   p.pointer(2, KEY_ZONE_MOVE, 200 + STICK_DEAD - 1, 400, 7, 0, t, 1);
@@ -81,6 +82,7 @@ test("the stick is where the thumb lands: still in its middle, analog to the rim
 test("the same thumb travel gives the same speed on every screen", () => {
   for (const unit of [0.8, 1, 1.5]) {
     const t = target(), p = new TouchPlay();
+    p.floatingPad = true;
     p.pointer(0, KEY_ZONE_MOVE, 100, 150, 1, 0, t, unit);
     p.pointer(2, KEY_ZONE_MOVE, 100 + 20 / unit, 150, 1, 20, t, unit);
     expect(t.x).toBeCloseTo(0.5, 8);
@@ -92,6 +94,7 @@ test("the same thumb travel gives the same speed on every screen", () => {
 
 test("a drag on the right turns the view as a mouse does, in pixels; a finger on Attack fires and turns it too", () => {
   const t = target(), p = new TouchPlay();
+  p.floatingPad = true;
   p.pointer(0, KEY_ZONE_LOOK, 600, 200, 3, 0, t, 0.8);
   expect([t.dx, t.dy]).toEqual([0, 0]);
   p.pointer(2, KEY_ZONE_LOOK, 650, 190, 3, 0, t, 0.8);
@@ -149,6 +152,7 @@ test("buttons: held keys, taps, aim on and off, a short press crouches and a lon
 
 test("a button that is no longer shown lets go, aim goes off with its button, and a blur forgets every finger", () => {
   const t = target(), p = new TouchPlay();
+  p.floatingPad = true;
   p.pointer(0, KEY_TOUCH_BUTTON + T_ATTACK, 0, 0, 1, 0, t, 1);
   p.pointer(0, KEY_TOUCH_BUTTON + T_AIM, 0, 0, 2, 0, t, 1);
   p.pointer(1, KEY_TOUCH_BUTTON + T_AIM, 0, 0, 2, 0, t, 1);

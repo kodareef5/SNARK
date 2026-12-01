@@ -14,10 +14,10 @@ const lines:string[]=[];
 
 /** The touch page: what each zone and button does, in words. */
 const TOUCH: readonly (readonly [string, string])[] = [
-  ["Left side", "Drag to move. Push the stick to its rim to sprint."],
+  ["Movement pad", "Push to move. Reach the rim to sprint. Settings › Input lets the pad follow your thumb."],
   ["Right side", "Tap to use your held item. Drag to look while moving with your other thumb."],
   ["Bottom dock", "Slide along the items. Lift on a slot to equip it. Slide away to cancel."],
-  ["Left wheel", "Tap or pull it in for menus. Turn it under your thumb and lift to open what it stops on."],
+  ["Left wheel", "Turn the wheel and lift to open a menu. Tap outside the menu to go back."],
   ["Right rim", "Tap it to jump. Pull it in for the other actions; the one you choose becomes what a tap does. Slide up or down on the rim to turn to another move."],
   ["Play controls", "In the right fan, open Field kit, then Play controls for a full set of buttons: held attack, aim and stance."],
   ["World prompt", "Tap to ride, open or exit. Hold on a structure for its actions."],
@@ -50,7 +50,6 @@ export function buildControls(f:UiFrame,device:number,focus:number,group=0,glyph
       for(let k=0;k<lines.length && k<3;k++)f.text(KEY_CONTROL_DETAIL+11+i*4+k,x+36,ry+19+k*18,inner-12,S_MENU_NOTE,fitText(lines[k]!,inner-12,S_MENU_NOTE)).alpha=.8;
     });
     finishPanel(f,"touch-help","Touch controls",start,y+h,touch);
-    f.panelPage!.hasClose=true;
     return;
   }
   if(device===1)smallButton(f,KEY_CONTROL_GLYPHS,x+w-162,y+16,72,36,glyphs?(compact?"PS":"PlayStation"):"Xbox","Switch Xbox / PlayStation symbols",true);
@@ -66,5 +65,4 @@ export function buildControls(f:UiFrame,device:number,focus:number,group=0,glyph
   const footer = f.text(KEY_CONTROL_DETAIL+5,x+24,y+h-28,inner,S_MENU_NOTE,compact?"Select a control for details.":"Select a control for details.  ·  Highlighted controls belong to this context.");
   footer.panelClass="panel-muted";
   finishPanel(f,device===0?"keyboard":"controller",device===0?"Keyboard controls":"Controller controls",start,y+h,touch);
-  f.panelPage!.hasClose=true;
 }

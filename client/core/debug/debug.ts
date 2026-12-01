@@ -25,7 +25,7 @@ import { FULL_QUALITY, FULL_WIDE, captureHead, saveCapture } from "./save.ts";
 import { ShotRing, type ShotPose } from "./shots.ts";
 import { LANE_FRAME, MOST_SLOTS, SpanFrame, SpanRing } from "./spans.ts";
 import { D_BAR, D_BADGE, D_BAD, D_DRAWER, D_FAINT, D_GOOD, D_NUM, D_NUM_DIM, D_TAB, D_TAB_ON, D_WARN, FILL_RULE } from "./styles.ts";
-import { ACT_CLOSE, ACT_DRAWER, ACT_OPEN, ACT_PLAY, ACT_SAVE, ACT_ZIP, ACT_TAB, TAB_ACT, type Tab } from "./tab.ts";
+import { ACT_DRAWER, ACT_OPEN, ACT_PLAY, ACT_SAVE, ACT_ZIP, ACT_TAB, TAB_ACT, type Tab } from "./tab.ts";
 import { AssetsTab } from "./tab-assets.ts";
 import { FrameTab } from "./tab-frame.ts";
 import { LogTab } from "./tab-log.ts";
@@ -548,9 +548,9 @@ export class DebugBar {
     return true;
   }
 
-  /** A press on the world over the drawer: the pointer goes back to the game, and the drawer stays. */
+  /** Tapping outside dismisses the focused drawer and leaves the diagnostic strip available. */
   clickWorld(): void {
-    if (this.open && this.focused) { this.focused = false; this.restartPage(); }
+    if (this.holdsPointer) this.close();
   }
 
   wheel(dy: number): boolean {
@@ -577,15 +577,13 @@ export class DebugBar {
     if (act === ACT_TAB) {
       if (this.open && this.tab === arg) this.close();
       else this.show(arg);
-    } else if (act === ACT_PLAY) this.clickWorld();
-    else if (act === ACT_OPEN) this.toggle();
+    } else if (act === ACT_PLAY) {
+      this.focused = false;
+      this.restartPage();
+    } else if (act === ACT_OPEN) this.toggle();
     else if (act === ACT_SAVE) this.save("");
     else if (act === ACT_ZIP) this.save("", true);
-    else if (act === ACT_CLOSE) {
-      this.close();
-      this.app.ui.settings.debug = false;
-      this.app.ui.settings.changed();
-    } else if (act >= TAB_ACT) this.tabs[this.tab]!.press?.(this, { act, arg, fx: (x - box.x) / box.w, fy: (y - box.y) / box.h });
+    else if (act >= TAB_ACT) this.tabs[this.tab]!.press?.(this, { act, arg, fx: (x - box.x) / box.w, fy: (y - box.y) / box.h });
     return true;
   }
 
@@ -606,9 +604,13 @@ export class DebugBar {
     if (this.dirty || nowMs - this.madeAt >= REFRESH_MS || f.width !== this.madeW || f.height !== this.madeH) this.lay(f, nowMs);
     const start=f.count;
     this.draw.play(f);
-    const tab=this.tabs[this.tab]!;
-    if (tab.page && this.holdsPointer) {
-      f.diagnosticPage = {id:tab.page,label:"Diagnostics · "+tab.name,start,end:start+this.pageEnd,bottom:this.pageBottom,clearance:this.inset+BAR_H,visit:this.pageVisit,scrollRequest:this.initialScroll,nonmodal:true,onScroll:this.scrolled};
+    if (this.holdsPointer) {
+      const tab = this.tabs[this.tab]!;
+      f.diagnosticPage = {
+        id: tab.page ?? "debug-" + tab.name.toLowerCase(), label: "Diagnostics · " + tab.name,
+        start, end: start + this.pageEnd, bottom: this.pageBottom, clearance: this.inset + BAR_H, visit: this.pageVisit,
+        scrollRequest: this.initialScroll, onScroll: tab.page ? this.scrolled : undefined,
+      };
     }
   }
 
@@ -629,31 +631,28 @@ export class DebugBar {
       const tab=this.tabs[this.tab]!;
       tab.lay(this, d, left + f.left + 14, top + 10, width - f.left - f.right - 28, h - 16, nowMs);
       this.pageEnd=d.count;
-      this.pageBottom=Math.max(barY,d.bottom+6);
+      this.pageBottom = tab.page ? Math.max(barY, d.bottom+6) : barY;
       if (tab.page && this.holdsPointer) d.heightOfFirst(this.pageBottom-top);
     }
     this.layBar(f, barY);
     this.cost += this.spans.now() - t0;
   }
 
-  /** The strip: the tabs at the left, the frame's numbers at the right, and save and close. */
+  /** The strip holds the tabs, frame readings and capture actions. */
   private layBar(f: UiFrame, y: number): void {
     const d = this.draw, admin = this.app.session.admin;
     d.box(0, y, f.width, BAR_H, D_BAR, -1, 1, ACT_DRAWER);
     let x = f.left + 8;
     d.button(x, y + 2, 22, BAR_H - 4, this.open ? D_TAB_ON : D_TAB, this.open ? "▾" : "▴", ACT_OPEN, 0, this.open ? "Close the drawer (Shift+F3)" : "Open the drawer (Shift+F3)");
     x += 26;
-    // From the right: close, save, then the numbers as far as there is room.
     let right = f.width - f.right - 6;
-    d.button(right - 20, y + 2, 20, BAR_H - 4, D_TAB, "×", ACT_CLOSE, 0, "Turn the debug bar off");
-    right -= 24;
     if (admin) {
       d.button(right - 54, y + 2, 54, BAR_H - 4, D_TAB, "Upload", ACT_SAVE, 0, "Save a capture on the server (F8)");
       right -= 58;
     }
     d.button(right - 48, y + 2, 48, BAR_H - 4, D_TAB, "ZIP", ACT_ZIP, 0, "Download a debug ZIP");
     right -= 52;
-    if (this.holdsPointer && this.tabs[this.tab]!.page) {
+    if (this.holdsPointer) {
       d.button(right - 42, y + 2, 42, BAR_H - 4, D_TAB, "Play", ACT_PLAY, 0, "Return control to the world");
       right -= 46;
     }

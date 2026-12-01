@@ -66,7 +66,7 @@
     scrollbar-color: #789fb3 #101b2366; outline: none;
   }
   #ui > .hud-page[data-nonmodal] { pointer-events:none; }
-  #ui .hud-page[data-nonmodal] :is(.panel-header,.panel-body) { pointer-events:auto !important; }
+  #ui .hud-page :is(.panel-header,.panel-body) { pointer-events:auto !important; }
   .hud-page-content .panel-map-surface { touch-action:none; }
   .hud-page-content {position: relative; min-height: 100%; width: 100%}
   .hud-page-content > * {position: absolute; top: 0; left: 0; box-sizing: border-box; white-space: pre; overflow: hidden; touch-action: pan-y pinch-zoom}
@@ -97,6 +97,14 @@
   .hud-page-content .panel-slot {border:1px solid #a3cbe16b;box-shadow:inset 0 1px #cae7f847,inset 0 -1px #051e32ab;background:linear-gradient(145deg,#6fa8ce26,#0e32564f 26%,#102a4861 79%,#4b85a641) !important;clip-path:polygon(4px 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%,0 4px)}
   .hud-page-content .panel-action {border:1px solid #b1d3e691;background:linear-gradient(124deg,#8ed9f66a,#4f9cc264 39%,#173e6878 73%,#5e9db688) !important}
   .hud-page-content :is(.panel-slot,.panel-action)[aria-disabled=false]:is(:hover,:focus-visible) {border-color:#d1efff;background-color:#88cdeb35 !important}
+  #ui .panel-advance[aria-disabled=false] {
+    border: 1px solid #c5ebff; box-shadow: inset 3px 0 #e7f8ff;
+    background: linear-gradient(110deg,#347294e8,#244e6ed9 70%,#37617bbd) !important;
+    color: #fff !important;
+  }
+  #ui .panel-advance[aria-disabled=false]:is(:hover,:focus-visible) {
+    border-color: #fff; box-shadow: inset 3px 0 #fff, inset 0 0 12px #99deff48;
+  }
   .hud-page-content .wreck-toolbar {border-top:1px solid #cce3ee78;background:linear-gradient(#79aebe20,#12375450 10%,#08284265 82%,#6997ab37) !important}
   .hud-page-content .wreck-action {font-size:20px !important;clip-path:polygon(13px 0,100% 0,100% 100%,0 100%);text-align:right !important;padding-right:15px}
   .hud-page-content .wreck-name {font-size:19px !important; text-align:left !important}
@@ -151,7 +159,7 @@
     box-shadow: inset 3px 0 #bdebff; background-color: #80c2ed38 !important;
     border-color: #b4dbee;
   }
-  #ui .hud-page-content .panel-close { font: 26px Hud, Arial, sans-serif !important; background: transparent !important; }
+  #ui .hud-page-content .panel-back { font: 26px Hud, Arial, sans-serif !important; background: transparent !important; }
 </style>
 </head>
 <body>

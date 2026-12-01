@@ -155,6 +155,17 @@ test("the field takes typing up to its most and Enter sends it", () => {
   expect([panel.keyboard(), panel.isOpen()]).toEqual([false, true]);
 });
 
+test("an outside tap dismisses an edited device without submitting its draft", () => {
+  const { draw, panel, ctx, sent } = opened();
+  const field = draw().find(n => n.kind === K_INPUT)!;
+  panel.pointer(0, field.key, 0, 0, 0, ctx);
+  panel.text(field.key, "draft");
+  expect(panel.typing()).toBe(true);
+  panel.dismiss(ctx);
+  expect([panel.isOpen(), panel.typing()]).toEqual([false, false]);
+  expect(sent).toEqual([{ ref: REF, action: DEVICE_CLOSE, arg: 0, text: "" }]);
+});
+
 test("a newer panel of the same device replaces the rows and keeps the typing", () => {
   const { draw, panel, ctx, session } = opened();
   const field = draw().find((n) => n.kind === K_INPUT)!;
@@ -239,6 +250,10 @@ test("the hold-E menu of a device lists its use word, lock, unlock, PIN and name
   menu.draw(f, session, reg);
   const labels = f.nodes.slice(0, f.count).filter((n) => n.kind === K_BUTTON).map((n) => n.text);
   expect(labels).toEqual(expect.arrayContaining(["1  Open", expect.stringContaining("Lock it"), expect.stringContaining("Unlock it"), expect.stringContaining("Give it a PIN"), expect.stringContaining("Name it")]));
+  menu.choose(actions.indexOf(STRUCT_NAME), session);
+  expect([menu.open, menu.pad]).toEqual([true, STRUCT_NAME]);
+  menu.dismiss();
+  expect([menu.open, menu.pad, ops]).toEqual([true, 0, []]);
   // The use word sends the def's first action; a PIN asked for opens the pad, whose digits go with STRUCT_USE.
   menu.click(KEY_STRUCT_BUTTON, session);
   expect(sent).toEqual([{ ref, action: 0, arg: 0, text: "" }]);

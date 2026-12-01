@@ -261,6 +261,7 @@ export class GameApp {
   /** Play by touch: its state, and what it drives. */
   readonly touch = new TouchPlay();
   private readonly touchTarget: TouchTarget = {
+    tapWorld: finger => this.ui.fieldPress(finger),
     cancelPrimary: () => {
       if (this.earlySource === 2) this.earlyTap = 0;
       this.builder?.cancel();
@@ -683,10 +684,7 @@ export class GameApp {
    */
   pointer(kind: number, key: number, x: number, y: number, button: number, finger = 0): void {
     if (finger > 0) this.ui.inputDevice = 2;
-    if (kind === 0 && (key === KEY_ZONE_MOVE || key === KEY_ZONE_LOOK)) {
-      if (this.ui.fieldPress(finger)) return;
-      if (!this.ui.playingField) return;
-    }
+    if (kind === 0 && (key === KEY_ZONE_MOVE || key === KEY_ZONE_LOOK) && !this.ui.playingField) return;
     if (this.touch.pointer(kind, key, x, y, finger, this.nowMs, this.touchTarget, this.unit)) return;
     if ((this.ui.playingField || this.ui.inspect) && kind === 0 && button === 0) pressHud(this.hud, key, this.ui.settings);
     this.ui.pointer(kind, key, x, y, button, this.session, finger);

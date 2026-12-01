@@ -4,10 +4,11 @@ import type { PanelPage } from "../core/ui/nodes.ts";
 export class PanelSurface {
   private visit?: object;
   private scrollRequest?: number;
+  private outside?: { pointer: number; x: number; y: number; scroll: number; released: boolean };
   readonly viewport = document.createElement("div");
   readonly content = document.createElement("div");
 
-  constructor(root: HTMLElement) {
+  constructor(root: HTMLElement, dismiss: (id: string) => void) {
     this.viewport.className = "hud-page";
     this.viewport.setAttribute("role", "dialog");
     this.viewport.setAttribute("aria-modal", "true");
@@ -16,6 +17,30 @@ export class PanelSurface {
     this.viewport.append(this.content);
     this.viewport.hidden = true;
     root.append(this.viewport);
+
+    const outside = (target: EventTarget | null) => target === this.content || target === this.viewport;
+    const check = (e: PointerEvent) => {
+      const tap = this.outside;
+      if (tap && (e.pointerId !== tap.pointer || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8 || this.viewport.scrollTop !== tap.scroll)) this.outside = undefined;
+    };
+    this.viewport.addEventListener("pointerdown", e => {
+      // The scrollbar belongs to the document, including its empty track.
+      this.outside = e.isPrimary && e.button === 0 && outside(e.target) && e.clientX < this.viewport.clientWidth
+        ? { pointer: e.pointerId, x: e.clientX, y: e.clientY, scroll: this.viewport.scrollTop, released: false } : undefined;
+    });
+    this.viewport.addEventListener("pointermove", check);
+    this.viewport.addEventListener("pointercancel", () => { this.outside = undefined; });
+    this.viewport.addEventListener("pointerup", e => {
+      check(e);
+      if (this.outside) this.outside.released = outside(document.elementFromPoint(e.clientX, e.clientY));
+    });
+    this.viewport.addEventListener("click", e => {
+      const tap = this.outside, id = this.viewport.dataset.panel;
+      this.outside = undefined;
+      if (!tap?.released || !id || !outside(e.target) || tap.scroll !== this.viewport.scrollTop) return;
+      e.preventDefault();
+      dismiss(id);
+    });
   }
 
   apply(page: PanelPage | null, scale: number): void {
@@ -32,6 +57,7 @@ export class PanelSurface {
     if (this.viewport.getAttribute("aria-modal") !== modal) this.viewport.setAttribute("aria-modal", modal);
     const fresh = this.viewport.dataset.panel !== page.id || this.visit !== page.visit;
     if (fresh) {
+      this.outside = undefined;
       this.visit = page.visit;
       this.scrollRequest = undefined;
       this.viewport.dataset.panel = page.id;

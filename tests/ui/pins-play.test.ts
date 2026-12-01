@@ -11,7 +11,7 @@ import { KEY_COMPASS } from "../../client/core/ui/compass.ts";
 import { KEY_MARKER } from "../../client/core/ui/hud.ts";
 import type { UiNode } from "../../client/core/ui/nodes.ts";
 import { KEY_PIN_KIND, KEY_PIN_LABEL, KEY_PIN_REMOVE, KEY_PIN_ROW, KEY_PIN_SHARE } from "../../client/core/ui/pins-panel.ts";
-import { KEY_MAP_CLOSE, KEY_MAP_MARK, KEY_MAP_MARK_TOOL, KEY_MAP_SAVE, KEY_MAP_SURFACE, KEY_MAP_TOOLS } from "../../client/core/ui/screens.ts";
+import { KEY_MAP_MARK, KEY_MAP_MARK_TOOL, KEY_MAP_SAVE, KEY_MAP_SURFACE, KEY_MAP_TOOLS } from "../../client/core/ui/screens.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
 import { WAYPOINT_KINDS } from "../../shared/world/course.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -90,7 +90,7 @@ test("a pin placed on the map reaches the tribe's map, minimap and compass, not 
   expect(p.at(bob, KEY_PIN_REMOVE)).toBeNull();
 
   // Near it, Bob's minimap and compass show it in its kind's colour, and the map does; Cat's show nothing of it.
-  p.click(bob, KEY_MAP_CLOSE);
+  bob.ui.dismissPanel("pins");
   bob.session.text(`tp ${(pin!.x - 40).toFixed(2)} ${pin!.z.toFixed(2)}`);
   cat.session.text(`tp ${(pin!.x + 40).toFixed(2)} ${pin!.z.toFixed(2)}`);
   p.run(1500);

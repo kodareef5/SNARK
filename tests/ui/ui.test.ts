@@ -12,12 +12,12 @@ import { ConsoleState, KEY_CONSOLE_INPUT, KEY_CONSOLE_PANEL, KEY_CONSOLE_ROW, MA
 import { bindTextInput } from "../../client/core/ui/events.ts";
 import { KEY_BANNER, KEY_CROSS, KEY_MARKER, KEY_SELF_ARROW, KEY_MINIMAP, KEY_READOUT, KEY_VITAL, KEY_VOICE } from "../../client/core/ui/hud.ts";
 import { K_BAR, K_INPUT, K_TEXT, canvasHeight, textWidth, wrap, type UiFrame, type UiNode } from "../../client/core/ui/nodes.ts";
-import { KEY_TOUCH_BUTTON, T_CLOSE, TouchPlay } from "../../client/core/touch.ts";
+import { TouchPlay } from "../../client/core/touch.ts";
 import * as touchLayout from "../../client/core/ui/touch.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { KEY_INV_PANEL, KEY_INV_SLOT, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { KEY_MAP_IMAGE, KEY_MAP_TOOLS, KEY_MAP_ATLAS, KEY_MAP_LINE, KEY_MAP_PIN } from "../../client/core/ui/screens.ts";
-import { KEY_CHOOSE_FILTER, KEY_CHOOSE_MAP, KEY_CHOOSE_PAGE, KEY_CHOOSE_PANEL, KEY_CHOOSE_PIN, KEY_CHOOSE_RISE, KEY_CHOOSE_ROW, KEY_CHOOSE_TITLE, type ChoosingScreen } from "../../client/core/ui/choosing.ts";
+import { KEY_CHOOSE_FILTER, KEY_CHOOSE_MAP, KEY_CHOOSE_PANEL, KEY_CHOOSE_PIN, KEY_CHOOSE_RISE, KEY_CHOOSE_ROW, KEY_CHOOSE_TITLE, type ChoosingScreen } from "../../client/core/ui/choosing.ts";
 import { KEY_CHAR_ENGRAM, KEY_CHAR_JOBS, KEY_CHAR_PAGE, KEY_CHAR_PANEL, KEY_CHAR_POINTS, KEY_CHAR_RECIPE, KEY_CHAR_STAT, KEY_CHAR_TAB, KEY_CHAR_TITLE, engramOrder, type CharacterScreen } from "../../client/core/ui/character.ts";
 import { KEY_PIN_BUTTON, KEY_PIN_CLEAR, KEY_PIN_DIGITS, KEY_PIN_PANEL, KEY_STRUCT_BACK, KEY_STRUCT_BUTTON, KEY_STRUCT_HEALTH, KEY_STRUCT_NAME_INPUT, KEY_STRUCT_PANEL, actionsOf, type StructMenu } from "../../client/core/ui/structure.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
@@ -26,7 +26,7 @@ import { KEY_OPEN_LEVEL, KEY_OPEN_MATE, KEY_OPEN_ORDER, KEY_OPEN_UNSADDLE, waitW
 import { KEY_NAME_INPUT, KEY_NAME_PANEL, KEY_NAME_TITLE, type NamePrompt } from "../../client/core/ui/tame.ts";
 import { CMD_FEED, CMD_NAME, CMD_ORDER, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, RESULT_DENIED, RESULT_OK, RESULT_PIN } from "../../shared/net/protocol.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { CHOOSE_DIED, CHOOSE_TRAVEL, CMD_CRAFT, CMD_LEARN, CMD_MOVE, CMD_RESPAWN, CMD_SPEND, CMD_STRUCT, CMD_USE, MARKER_DEATH, MAX_CHAT_CHARS, MAX_NAME_BYTES, SESSION_ALIVE, SESSION_DEAD, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../../shared/net/protocol.ts";
+import { CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_CRAFT, CMD_LEARN, CMD_MOVE, CMD_RESPAWN, CMD_SPEND, CMD_STRUCT, CMD_USE, MARKER_DEATH, MAX_CHAT_CHARS, MAX_NAME_BYTES, SESSION_ALIVE, SESSION_DEAD, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../../shared/net/protocol.ts";
 import { STAT_NAMES } from "../../shared/sim/genome.ts";
 import { flatWorld } from "../fixtures/world.ts";
 import { corePack } from "../fixtures/pack.ts";
@@ -547,9 +547,10 @@ test("the inventory screen turns clicks into commands and never changes anything
   expect(ui.wantsPointerLock).toBe(true);
 });
 
-test("the choosing and map screens fit every window shape, and a place picked in the list or on the map is the one asked for", () => {
-  const world = flatWorld(8);
-  for (const [name, aspect] of ASPECTS) {
+test("The map fits the screen and a pin names its destination before travel", () => {
+  const world = flatWorld(8), hud = fullHud();
+  const shapes: [string, number][] = [...ASPECTS, ["short landscape", 844 / 390]];
+  for (const [name, aspect] of shapes) {
     for (const dead of [true, false]) {
       const { session, sent } = fakeSession(new Inventory(40));
       Object.assign(session, {
@@ -568,14 +569,18 @@ test("the choosing and map screens fit every window shape, and a place picked in
       });
       const ui = newUi();
       ui.registry = reg;
+      if (name === "short landscape") {
+        ui.canvasHeight = canvasHeight(844, 390);
+        ui.frame.unit = 390 / ui.canvasHeight;
+      }
       if (!dead) {
         expect(ui.key("KeyM", true, false, session)).toBe(true);
-        ui.build(aspect, fullHud(), session);
+        ui.build(aspect, hud, session);
         ui.pointer(0, KEY_MAP_TOOLS, 0, 0, 0, session);
-        ui.build(aspect, fullHud(), session);
+        ui.build(aspect, hud, session);
         ui.pointer(0, KEY_MAP_ATLAS, 0, 0, 0, session);
       }
-      ui.build(aspect, fullHud(), session);
+      ui.build(aspect, hud, session);
       const f = ui.frame;
       for (let i = 0; i < f.count; i++) {
         const n = f.nodes[i]!;
@@ -589,33 +594,48 @@ test("the choosing and map screens fit every window shape, and a place picked in
       }
       expect(ui.wantsPointerLock).toBe(false);
       if (dead) {
-        // The map does not open over the choice. Each place is listed with what it still waits, and pinned on the map.
-        expect([f.find(KEY_CHOOSE_TITLE)!.text, f.find(KEY_CHOOSE_ROW + 1)!.text, f.find(KEY_CHOOSE_ROW + 2)!.text]).toEqual(["Travel to", "a place with a long name  (0:34)", "Poolside"]);
-        expect([f.find(KEY_MAP_IMAGE), f.find(KEY_CHOOSE_PIN + 2) !== null]).toEqual([null, true]);
-        // A row picks a place, and the button asks for it, in the list it was picked from. A place that waits is not asked for.
+        expect(f.find(KEY_CHOOSE_TITLE)!.text).toBe("Travel to");
+        expect(f.find(KEY_CHOOSE_ROW + 1)!.text).toBe("a place with a long name · Ready in 0:34");
+        expect(f.find(KEY_CHOOSE_ROW + 1)!.interactive).toBe(false);
+        expect(f.find(KEY_CHOOSE_ROW + 2)!.text).toBe("Travel to Poolside");
+        expect(f.find(KEY_MAP_IMAGE)).toBeNull();
+        expect(f.find(KEY_CHOOSE_RISE)).toBeNull();
         ui.pointer(0, KEY_CHOOSE_ROW + 1, 0, 0, 0, session);
-        ui.pointer(0, KEY_CHOOSE_ROW + 7, 0, 0, 0, session); // not a place
-        ui.build(aspect, fullHud(), session);
-        expect(f.find(KEY_CHOOSE_RISE)!.interactive).toBe(false);
-        ui.pointer(0, KEY_CHOOSE_RISE, 0, 0, 0, session);
-        expect(sent).toEqual([]);
-        // A click on the map picks the place pinned nearest it.
-        ui.build(aspect, fullHud(), session);
         const pin = f.find(KEY_CHOOSE_PIN + 2)!;
-        ui.pointer(0, KEY_CHOOSE_MAP, pin.x + pin.w / 2 + 2, pin.y + pin.h / 2 - 1, 0, session);
-        ui.build(aspect, fullHud(), session);
-        expect(f.find(KEY_CHOOSE_ROW + 2)!.text).toBe("> Poolside");
+        const px = pin.x + pin.w / 2, py = pin.y + pin.h / 2;
+        ui.pointer(0, KEY_CHOOSE_MAP, px, py, 0, session, 1);
+        ui.build(aspect, hud, session);
+        const action = f.find(KEY_CHOOSE_RISE)!;
+        expect(action.text).toBe("Travel to Poolside");
+        expect(action.y + action.h).toBeLessThanOrEqual(f.height - f.bottom);
+        expect(action.y).toBeGreaterThan(f.find(KEY_CHOOSE_MAP)!.y + f.find(KEY_CHOOSE_MAP)!.h);
+        expect(sent).toEqual([]);
+        ui.key("Escape", true, false, session);
+        ui.build(aspect, hud, session);
+        expect(f.find(KEY_CHOOSE_RISE)).toBeNull();
+        expect(ui.opened("menu")).toBe(false);
+        ui.pointer(0, KEY_CHOOSE_MAP, px, py, 0, session);
+        ui.build(aspect, hud, session);
         ui.pointer(0, KEY_CHOOSE_RISE, 0, 0, 0, session);
-        expect(sent.map((c) => [c.op, c.bytes[0], c.bytes[1]])).toEqual([[CMD_RESPAWN, 2, 7]]);
-        // The filter keeps to the places whose names hold what is typed, and has the keyboard until Enter.
-        ui.pointer(0, KEY_CHOOSE_FILTER, 0, 0, 0, session);
-        expect([ui.captureKeyboard, ui.key("KeyP", true, false, session)]).toEqual([true, false]);
-        ui.input(KEY_CHOOSE_FILTER, "POOL");
-        ui.build(aspect, fullHud(), session);
-        expect([f.find(KEY_CHOOSE_ROW)!.text, f.find(KEY_CHOOSE_ROW + 1)]).toEqual(["> Poolside", null]);
-        expect([ui.key("Enter", true, false, session), ui.captureKeyboard, ui.screen<ChoosingScreen>("choosing").filter]).toEqual([true, false, "POOL"]);
         ui.pointer(0, KEY_CHOOSE_ROW, 0, 0, 0, session);
-        expect(ui.screen<ChoosingScreen>("choosing").picked).toBe(2);
+        ui.build(aspect, hud, session);
+        expect(f.find(KEY_CHOOSE_ROW + 2)!.text).toBe("Travelling to Poolside");
+        expect(sent.map(c => [c.op, ...c.bytes])).toEqual([[CMD_RESPAWN, 2, 7]]);
+        ui.results(1, RESULT_DENIED);
+        ui.build(aspect, hud, session);
+        expect(f.nodes.slice(0, f.count).some(n => n.text === "This place is unavailable.")).toBe(true);
+        ui.pointer(0, KEY_CHOOSE_FILTER, 0, 0, 0, session);
+        ui.input(KEY_CHOOSE_FILTER, "POOL");
+        ui.build(aspect, hud, session);
+        expect(f.find(KEY_CHOOSE_ROW)!.text).toBe("Travel to Poolside");
+        expect(f.find(KEY_CHOOSE_ROW + 1)).toBeNull();
+        expect(f.find(KEY_CHOOSE_RISE)).toBeNull();
+        expect(ui.key("Enter", true, false, session)).toBe(true);
+        expect(ui.screen<ChoosingScreen>("choosing").filter).toBe("POOL");
+        ui.build(aspect, hud, session);
+        expect(f.find(KEY_CHOOSE_ROW)!.focus).toBe(true);
+        ui.key("Enter", true, false, session);
+        expect(sent.map(c => [c.op, ...c.bytes])).toEqual([[CMD_RESPAWN, 2, 7], [CMD_RESPAWN, 2, 7]]);
       } else {
         // The map has the picture, a pin for each death and one for the survivor, and a line for each death.
         expect(f.find(KEY_CHOOSE_PANEL)).toBeNull();
@@ -640,21 +660,43 @@ test("every respawn destination is reachable on one scrolling card", () => {
     const ui = newUi();
     ui.registry = reg;
     const f = ui.frame;
-    const chosen: number[] = [];
-    ui.build(aspect,fullHud(),session);
-    expect(f.panelPage?.id,name).toBe("respawn");
-    expect(f.panelPage!.bottom,name).toBeGreaterThan(f.height);
-    expect(f.find(KEY_CHOOSE_PAGE)).toBeNull();
-    for (let i=0;i<places.length;i++) {
-      const key=placeRow(i);
-      expect(f.find(key)?.text).toContain(places[i]!.name);
-      ui.pointer(0,key,0,0,0,session);
-      chosen.push(ui.screen<ChoosingScreen>("choosing").picked);
-      ui.pointer(0,KEY_CHOOSE_RISE,0,0,0,session);
+    ui.build(aspect, fullHud(), session);
+    expect(f.panelPage?.id, name).toBe("respawn");
+    expect(f.panelPage!.bottom, name).toBeGreaterThan(f.height);
+    for (const [i, place] of places.entries()) {
+      const key = placeRow(i);
+      expect(f.find(key)?.text).toContain(place.name);
+      ui.pointer(0, key, 0, 0, 0, session);
+      ui.results(sent.length, RESULT_DENIED);
     }
-    expect(chosen).toEqual(places.map((_,i)=>i));
-    expect(sent.map(c=>[c.op,c.bytes[0],c.bytes[1]])).toEqual(places.flatMap((_,i)=>i===20?[]:[[CMD_RESPAWN,i,3]]));
+    expect(sent.map(c => [c.op, ...c.bytes])).toEqual(places.flatMap((_, i) => i === 20 ? [] : [[CMD_RESPAWN, i, 3]]));
+
   }
+});
+
+test("An arrival uses the displayed list and sends one request until the body arrives", () => {
+  const { session, sent } = fakeSession(new Inventory(40));
+  Object.assign(session, {
+    sessionState: SESSION_DEAD, choosing: CHOOSE_ARRIVED, placesList: 7,
+    respawnPoints: [{ kind: 0, name: "Pier", x: 1, z: 1, readyAt: 0 }], world: flatWorld(2),
+  });
+  const ui = newUi();
+  ui.build(16 / 9, fullHud(), session);
+  expect(ui.frame.find(KEY_CHOOSE_ROW)?.text).toBe("Arrive at Pier");
+  session.placesList++;
+  session.respawnPoints[0]!.name = "Park";
+  ui.pointer(0, KEY_CHOOSE_ROW, 0, 0, 0, session);
+  expect(sent).toEqual([]);
+  ui.build(16 / 9, fullHud(), session);
+  ui.pointer(0, KEY_CHOOSE_ROW, 0, 0, 2, session);
+  expect(sent).toEqual([]);
+  ui.pointer(0, KEY_CHOOSE_ROW, 0, 0, 0, session);
+  ui.results(1, RESULT_OK);
+  ui.pointer(0, KEY_CHOOSE_ROW, 0, 0, 0, session);
+  expect(sent.map(c => [c.op, ...c.bytes])).toEqual([[CMD_RESPAWN, 0, 8]]);
+  session.sessionState = SESSION_ALIVE;
+  ui.build(16 / 9, fullHud(), session);
+  expect(ui.opened("choosing")).toBe(false);
 });
 
 test("the character screen fits every window shape on every tab and page, and its buttons send what they say", () => {
@@ -1031,8 +1073,8 @@ test("structure actions and dialogs fit touch screens with safe areas", () => {
       expect(panel.y).toBeGreaterThanOrEqual(f.top);
       expect(panel.x + panel.w).toBeLessThanOrEqual(f.width - f.right);
       expect(panel.y + panel.h).toBeLessThanOrEqual(f.height - f.bottom);
-      expect(f.find(KEY_STRUCT_BACK)?.interactive).toBe(true);
-      expect(f.find(KEY_TOUCH_BUTTON + T_CLOSE)).toBeNull();
+      expect(!!f.find(KEY_STRUCT_BACK)?.interactive).toBe(panelKey === KEY_PIN_PANEL);
+      expect(f.nodes.slice(0, f.count).some(n => n.interactive && n.text === "×")).toBe(false);
       for (const [i, n] of f.nodes.slice(0, f.count).entries()) {
         if (n.owner !== panel.owner || !n.interactive) continue;
         expect(n.w * unit).toBeGreaterThanOrEqual(44);

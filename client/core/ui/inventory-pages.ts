@@ -138,12 +138,10 @@ export class InventoryPages {
     let word = STORE_KEYS + 40;
     const label = (xx: number, yy: number, ww: number, str: string, muted = false) =>
       panelWords(f, word++, xx, yy, ww, str, muted ? "muted" : "label");
-    label(left, y + 8 * u, inner - 54 * u, category).panelClass = "wreck-eyebrow";
-    panelWords(f, STORE_KEYS + 12, left, y + 29 * u, inner - 48 * u, title, "title");
-    const close = panelButton(f, LEAVE, right - 44 * u, y + 8 * u, 44 * u, 44 * u, "×");
-    close.label = gear ? "Back to bag" : "Close inventory";
-    close.panelClass = "panel-close";
-    if (f.picture(STORE_KEYS + 13, close.x + 12 * u, close.y + 12 * u, 20 * u, 20 * u, S_LABEL, "ui:glyph-close")) close.text = "";
+    const titleWidth = gear ? inner - 68 * u : inner;
+    label(left, y + 8 * u, titleWidth, category).panelClass = "wreck-eyebrow";
+    panelWords(f, STORE_KEYS + 12, left, y + 29 * u, titleWidth, title, "title");
+    if (gear) panelButton(f, LEAVE, right - 62 * u, y + 8 * u, 62 * u, 44 * u, "Back").label = "Back to bag";
     const tabY = y + 73 * u;
     if (gear) {
       const bw = (inner - gap) / 2;
@@ -364,7 +362,6 @@ export class InventoryPages {
     const bottom = cy + 14 * u;
     field.h = bottom - field.y;
     finishPanel(f, id, title, start, bottom, touch);
-    f.panelPage!.hasClose = true;
     if (source && !gear) f.panelPage!.visit = source;
   }
 }

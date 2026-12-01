@@ -9,7 +9,6 @@ import { finishPanel, panelField } from "./panel-layout.ts";
 import { S_HUD_COUNT, S_HUD_HIT, S_ICE, S_LABEL, S_MENU_NOTE, S_TITLE } from "./style.ts";
 
 export const KEY_STATUS_STRIP = 18500;
-export const KEY_STATUS_CLOSE = 18501;
 const PANEL = 18502;
 const ROW = 18510;
 const EFFECT = 14920000;
@@ -42,7 +41,6 @@ export class TouchVitals implements Screen {
   pointer(kind: number, key: number, _x: number, _y: number, button: number): boolean {
     if (kind === 0 && button === 0) {
       if (key === KEY_STATUS_STRIP) this.open = !this.open;
-      if (key === KEY_STATUS_CLOSE) this.close();
     }
     return true;
   }
@@ -81,9 +79,7 @@ export class TouchVitals implements Screen {
     const surface = panelField(f, PANEL, x, y, w, header, true);
     surface.interactive = true; surface.label = "Survivor status";
     panelField(f, PANEL + 4, x, y + header, w, h - header).interactive = true;
-    f.text(PANEL + 1, x + gap, y + 9 * px, w - header - gap, S_TITLE, "Survivor vitals");
-    const close = f.add(KEY_STATUS_CLOSE, K_BUTTON, x + w - header, y, header, header, S_HUD_HIT);
-    close.text = "×"; close.label = "Close vitals"; close.interactive = true;
+    f.text(PANEL + 1, x + gap, y + 9 * px, w - 2 * gap, S_TITLE, "Survivor vitals");
     for (let i = 0; i < shown.length; i++) {
       const vital = shown[i]!, key = ROW + i * 6, top = y + header + i * row;
       const value = Math.min(1, Math.max(0, vital.fraction));
@@ -119,6 +115,6 @@ export class TouchVitals implements Screen {
       });
     }
     finishPanel(f, "vitals", "Survivor vitals", start, y + h, c.inputDevice === 2);
-    f.panelPage!.hasClose = f.panelPage!.nonmodal = true;
+    f.panelPage!.nonmodal = true;
   }
 }

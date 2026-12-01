@@ -7,7 +7,7 @@ import { Rng } from "../../shared/rng.ts";
 import { loadIdentity } from "../core/identity.ts";
 import { readLaunch, launchKey, savedName, validName, type EntrySurvivor, type Launch, type Remembered } from "../core/entry-state.ts";
 import { appearanceFields, bodyFields, faceFields, identityFields } from "./forms.ts";
-import { button, esc, field, entryCard } from "../core/entry-card.ts";
+import { button, esc, field, entryCard, spawnButton, spawnCard } from "../core/entry-card.ts";
 import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld } from "../core/player-flow.ts";
 import { sceneFor } from "./scenery.ts";
 import { listingsOf, mergeListings, type Listing } from "../core/directories.ts";
@@ -107,8 +107,7 @@ let pending: Launch | null = null;
 let afterWorld: Screen = "roster";
 let directoryOffline = false;
 let mapsOpen = false;
-let worldChoice = "";
-let manualWorldChoice = false;
+let entering = false;
 let listRequest = 0;
 let browserVisit = 0;
 let recoveryName = "";
@@ -279,8 +278,10 @@ async function selectWorld(w: World, to: Screen = "roster", wanted = ""): Promis
   try {
     const asked = owner("roster").catch((e: Error) => e);
     const info = await json(new URL("entry-world.json", address).href);
+    if (v !== version) return false;
     const signed = info.signin ? await signedIn() : null;
     let roster = await asked;
+    if (v !== version) return false;
     // A sign-in finished just now was not yet in force when the roster was asked for.
     if (signed?.ok && roster instanceof Error) roster = await owner("roster");
     if (v !== version) return false;
@@ -428,21 +429,9 @@ function renderList() {
   const list = root.querySelector("#results");
   if (!list) return;
   const rows = visibleWorlds();
-  let chosen = rows.find((w) => w.address === worldChoice);
-  if (!manualWorldChoice && (!chosen || !joinable(chosen))) {
-    const open = playWorld(rows.filter(joinable), direct ? home : null, location.origin);
-    worldChoice = open?.address ?? "";
-    chosen = open ?? undefined;
-  }
-  updateCards(list, rows.map((world) => serverCard(world, world.address === worldChoice)).join("") || "<p>No matching servers.</p>");
+  updateCards(list, rows.map(serverCard).join("") || "<p>No matching servers.</p>");
   const n = root.querySelector("#result-count");
   if (n) n.textContent = rows.length + " " + (rows.length === 1 ? "world" : "worlds");
-  const advance = root.querySelector<HTMLButtonElement>('[data-action="choose-world"]');
-  if (advance) {
-    advance.disabled = !chosen || !joinable(chosen);
-    advance.textContent = !chosen ? "Select a world" : chosen.online === false ? chosen.name + " is offline"
-      : !joinable(chosen) ? chosen.name + " is full" : "Use " + chosen.name;
-  }
 }
 function survivors(): { content: string; primary: string } {
   const local = fromWorld ? known : remembered();
@@ -453,46 +442,22 @@ function survivors(): { content: string; primary: string } {
         server = saved?.server ?? selected?.name,
         map = saved?.map ?? selected?.map;
       const art = mapArt(saved ? undefined : selected?.mapId, map);
-      return (
-        '<article class="survivor-card" data-selected="' +
-        (fromWorld && r.name === pick) +
-        '"><button class="pick" type="button" data-action="pick" data-world="' +
-        esc(address) +
-        '" data-name="' +
-        esc(r.name) +
-        '" aria-pressed="' +
-        (fromWorld && r.name === pick) +
-        '">' +
-        imageTile(art?.cover) +
-        "<span><small>" +
-        esc([...new Set([server, map].filter(Boolean))].join(" · ")) +
-        "</small><strong>" +
-        esc(r.name) +
-        '</strong></span><span class="pick-mark" aria-hidden="true">' +
-        (fromWorld && r.name === pick ? "✓" : "›") +
-        "</span></button>" +
-        survivorStats(r) +
-        (r.dead ? '<span class="respawn-note">Awaiting respawn</span>' : "") +
-        "</article>"
-      );
+      const name = esc(r.name), attr = `data-name="${name}"`;
+      const manage = fromWorld && !account
+        ? `<details class="survivor-tools"><summary>Manage ${name}</summary>${button("approve", "Link another browser", "quiet", attr)}${button("backup", "Save recovery code", "quiet", attr)}</details>`
+        : "";
+      const label = (r.dead ? "Return as " : "Play as ") + r.name;
+      return `<article class="survivor-card"><button class="pick" type="button" data-action="pick" data-world="${esc(address)}" ${attr}>
+        ${imageTile(art?.cover)}<span><small>${esc([...new Set([server, map].filter(Boolean))].join(" · "))}</small><strong>${esc(label)}</strong></span>
+        <b class="choice-arrow" aria-hidden="true">→</b></button>${survivorStats(r)}
+        ${r.dead ? '<span class="respawn-note">Choose a respawn point after entering the world.</span>' : ""}${manage}</article>`;
     })
     .join("");
-  const chosen = fromWorld && selectedRow();
-  const primary = loadError ? button("retry-world", "Retry world", "primary") :
-    loadingWorld ? button("wait", "Finding survivors…", "primary", "disabled") :
-    chosen ? button("continue", chosen.dead ? "Return as " + pick : "Play as " + pick, "primary") :
-    button("new", "Create a survivor", "primary");
   return {
-    primary,
-    content: (chosen && chosen.dead ? '<p class="lead">Choose a respawn point after entering the world.</p>' : "")
-      + '<div class="roster-grid">' + (loadingWorld ? "" : cards || "<p>No survivors yet.</p>") + '</div>'
-      + '<div class="support">'
-      + (chosen ? button("new", "Create a survivor", "quiet") : "")
-      // An account's survivors follow it to any browser, so there is nothing to link or recover.
+    primary: loadingWorld ? button("wait", "Finding survivors…", "primary", "disabled") : button("new", "Create a survivor", local.length ? "quiet" : "primary"),
+    content: '<div class="roster-grid">' + (loadingWorld ? "" : cards || "<p>No survivors yet.</p>") + '</div><div class="support">'
       + (fromWorld && account ? button("signout", "Sign out of " + (account.name ?? "Discord"), "quiet")
-        : button(fromWorld ? "link" : "link-world", "Link this browser", "quiet")
-          + (chosen ? button("approve", "Link another browser", "quiet") + button("backup", "Save recovery code", "quiet") : ""))
-      + "</div>",
+        : button(fromWorld ? "link" : "link-world", "Link this browser", "quiet")) + "</div>",
   };
 }
 
@@ -523,7 +488,7 @@ function render() {
       <div class="results-heading"><p class="context" id="result-count"></p>${mapFilter ? button("choose-map", "Clear map filter", "quiet", 'data-map=""') : ""}</div>
       <div id="results" class="server-grid"></div>
       <p id="directory-offline" ${directoryOffline ? "" : "hidden"}>Public directory unavailable. Cluster worlds and direct joins are available.</p>
-      <div class="support">${button("direct", "Join by address", "quiet")}</div>`, button("choose-world", "Select a world", "primary", "disabled"), "world-browser");
+      <div class="support">${button("direct", "Join by address", "quiet")}</div>`, "", "world-browser");
   } else if (screen === "roster") {
     const r = survivors();
     html = panel("Your survivors", r.content, r.primary, "roster");
@@ -543,14 +508,18 @@ function render() {
       <div class="support">${button("customise", "Customize appearance", "quiet")}</div>`;
     html = panel(title, customise ? controls : identity, button("spawn", "Choose spawn", "primary"), "creator");
   } else if (screen === "spawn") {
-    const points = data?.spawns ?? [], point = points[spawn], art = mapArt(selected?.mapId, selected?.map);
-    const pins = points.map((p, i) => `<button type="button" class="pin" aria-label="${esc(p.name)}" title="${esc(p.name)}" data-action="place" data-index="${i}" aria-pressed="${i === spawn}" style="left:${(1 - p.x / data!.width) * 100}%;top:${(1 - p.z / data!.height) * 100}%"></button>`).join("");
-    const places = chart && art?.overview && data
-      ? `<div class="chart" style="aspect-ratio:${data.width / data.height};background-image:url('${esc(art.overview)}')">${pins}</div>`
-      : regionTiles(points, art, spawn, data?.width ?? 1, data?.height ?? 1);
-    html = panel("Choose a spawn", `<div class="spawn-current"><div><p class="context">${esc(draft)} · ${esc(selected?.map)}</p><strong>${esc(point?.name ?? "No spawn selected")}</strong></div>
-      ${art?.overview ? `<div class="chips" role="group" aria-label="Spawn view">${button("places", "Places", "chip", `aria-pressed="${!chart}"`)}${button("chart", "Map", "chip", `aria-pressed="${chart}"`)}</div>` : ""}</div>${places}`,
-      button("commit", point ? "Enter at " + point.name : "Enter world", "primary", point ? "" : "disabled"), "spawn-page");
+    const points = data?.spawns ?? [], art = mapArt(selected?.mapId, selected?.map);
+    let places: string;
+    if (chart && art?.overview && data) {
+      const { width, height } = data;
+      const pins = points.map((p, i) => spawnButton(i, p.name, "pin", String(i + 1),
+        { x: (1 - p.x / width) * 100, y: (1 - p.z / height) * 100 }));
+      const names = points.map((p, i) => spawnButton(i, p.name, "chart-place",
+        `<span aria-hidden="true">${i + 1}</span> ${esc(p.name)} <b class="choice-arrow" aria-hidden="true">→</b>`));
+      places = `<div class="chart" style="aspect-ratio:${width / height};background-image:url('${esc(art.overview)}')">${pins.join("")}</div>
+        <div class="chart-names">${names.join("")}</div>`;
+    } else places = regionTiles(points, art, data?.width ?? 1, data?.height ?? 1);
+    html = spawnCard(draft, selected?.map ?? "", places, !!art?.overview, chart, notice);
   } else if (screen === "direct") {
     html = panel("Join by address",
       field("address", "Server address", "", 'placeholder="https://play.example.org/" inputmode="url" autocomplete="url"'),
@@ -634,6 +603,7 @@ function enter(launch: Launch) {
   }
   dest.searchParams.set("name", launch.name);
   location.assign(dest.href);
+  entering = true;
 }
 async function poll(world: string, token: string) {
   try {
@@ -654,6 +624,7 @@ async function poll(world: string, token: string) {
   }
 }
 async function action(a: string, b: HTMLElement) {
+  const gesture = actionVersion;
   if (a === "back") {
     if (screen === "create" && customise) {
       customise = false;
@@ -716,29 +687,25 @@ async function action(a: string, b: HTMLElement) {
     void discoverSurvivors();
     return;
   }
-  if (a === "world") {
-    manualWorldChoice = true;
-    worldChoice = b.dataset.world ?? "";
-    renderList();
-    return;
-  }
   if (a === "retry-world" && lastWorldRequest && selected) {
     await selectWorld(selected, lastWorldRequest.screen, lastWorldRequest.wanted);
     return;
   }
   if (a === "discord") {
     const { url } = await sign("start");
+    if (gesture !== actionVersion) return;
     if (new URL(url).origin !== "https://discord.com") throw Error("The server did not give a Discord address.");
     location.assign(url);
     return;
   }
   if (a === "signout" && selected) {
     await sign("out");
+    if (gesture !== actionVersion) return;
     await selectWorld(selected, "roster");
     return;
   }
-  if (a === "choose-world") {
-    const w = visibleWorlds().find((w) => w.address === worldChoice);
+  if (a === "world") {
+    const w = visibleWorlds().find((w) => w.address === b.dataset.world);
     if (w && joinable(w)) {
       const next = afterWorld;
       if (next === "create") createDraft();
@@ -747,14 +714,14 @@ async function action(a: string, b: HTMLElement) {
     return;
   }
   if (a === "pick") {
+    const name = b.dataset.name!;
     if (!fromWorld) {
-      const r = remembered().find((r) => r.world === b.dataset.world && r.name === b.dataset.name);
-      if (r) await selectWorld({ address: r.world, name: r.server, map: r.map, mapId: "", players: 0, max: 0 }, "roster", r.name);
-    } else {
-      pick = b.dataset.name!;
-      warm();
-      render();
+      const r = remembered().find((r) => r.world === b.dataset.world && r.name === name);
+      if (!r || !await selectWorld({ address: r.world, name: r.server, map: r.map, mapId: "", players: 0, max: 0 }, "roster", name)) return;
     }
+    if (!known.some(r => r.name === name)) throw Error(name + " is no longer available on this browser.");
+    pick = name;
+    enter({ intent: "resume", name, password: "" });
     return;
   }
   if (a === "new") {
@@ -766,10 +733,6 @@ async function action(a: string, b: HTMLElement) {
     }
     createDraft();
     nav("create");
-    return;
-  }
-  if (a === "continue" && selectedRow()) {
-    enter({ intent: "resume", name: pick, password: "" });
     return;
   }
   if (a === "access" || a === "choose-map") {
@@ -831,7 +794,7 @@ async function action(a: string, b: HTMLElement) {
     if (!data || spawn < 0) throw Error("This world has no public spawn points.");
     const checking = draft, selectedVersion = version;
     const answer = await owner("available", { name: checking });
-    if (screen !== "create" || checking !== draft || selectedVersion !== version) return;
+    if (gesture !== actionVersion || screen !== "create" || checking !== draft || selectedVersion !== version) return;
     if (!answer.available) throw Error("That name is already in use on this world.");
     nav("spawn");
     warm();
@@ -839,14 +802,11 @@ async function action(a: string, b: HTMLElement) {
   }
   if (a === "place") {
     const next = Number(b.dataset.index);
-    if (!data?.spawns[next] || next === spawn) return;
-    spawn = next;
-    notice = "";
-    warm();
-    render();
-    return;
-  }
-  if (a === "commit" && data?.spawns[spawn]) {
+    if (!data?.spawns[next]) return;
+    if (spawn !== next) {
+      spawn = next;
+      warm();
+    }
     write("snark.spawn." + base(), data.spawns[spawn]!.name);
     const request = priorLaunch?.intent === "create" && priorLaunch.name === draft && priorLaunch.spawn === spawn
       && priorLaunch.look?.every((n, i) => n === look[i]) ? priorLaunch.request : undefined;
@@ -868,7 +828,11 @@ async function action(a: string, b: HTMLElement) {
     location.assign(dest.href);
     return;
   }
-  if (a === "backup") backup = "";
+  if (a === "backup" || a === "approve") {
+    if (!known.some(r => r.name === b.dataset.name)) return;
+    pick = b.dataset.name!;
+    backup = "";
+  }
   if (a === "recover") recoveryName = pick;
   if (["direct", "link", "approve", "recover", "backup"].includes(a)) {
     nav(a as Screen);
@@ -912,10 +876,34 @@ async function action(a: string, b: HTMLElement) {
     return;
   }
 }
+const outsideCard = (target: EventTarget | null) =>
+  target instanceof Element && !target.closest(".panel, a, button, input, summary");
+let outsidePress: { screen: Screen; id: number; x: number; y: number } | null = null;
+document.addEventListener("pointerdown", (e) => {
+  outsidePress = e.isPrimary && e.button === 0 && screen !== "title" && outsideCard(e.target)
+    ? { screen, id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+});
+document.addEventListener("pointermove", (e) => {
+  if (outsidePress?.id === e.pointerId && Math.hypot(e.clientX - outsidePress.x, e.clientY - outsidePress.y) > 8) outsidePress = null;
+});
+document.addEventListener("pointercancel", () => { outsidePress = null; });
+document.addEventListener("pointerup", (e) => {
+  if (outsidePress?.id === e.pointerId && !outsideCard(document.elementFromPoint(e.clientX, e.clientY))) outsidePress = null;
+});
+document.addEventListener("click", (e) => {
+  const dismiss = e.detail > 0 && outsidePress?.screen === screen && outsideCard(e.target);
+  outsidePress = null;
+  if (dismiss) {
+    e.preventDefault();
+    e.stopPropagation();
+    root.querySelector<HTMLButtonElement>("button.back")?.click();
+  }
+}, true);
+
 let actionVersion = 0;
 root.addEventListener("click", async (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>("[data-action]");
-  if (!b || (connecting && b.dataset.action !== "back")) return;
+  if (!b || entering || (connecting && b.dataset.action !== "back")) return;
   connecting = true;
   const actionId = ++actionVersion;
   notice = "";
@@ -929,6 +917,15 @@ root.addEventListener("click", async (e) => {
     else render();
   } finally {
     if (actionId === actionVersion) connecting = false;
+  }
+});
+addEventListener("pageshow", () => { entering = false; });
+root.addEventListener("focusin", (e) => {
+  const name = (e.target as HTMLElement).closest<HTMLElement>('[data-action="pick"]')?.dataset.name;
+  if (fromWorld && name && name !== pick) {
+    pick = name;
+    warm();
+    syncScene();
   }
 });
 root.addEventListener("input", (e) => {

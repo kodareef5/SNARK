@@ -9,12 +9,11 @@ import { itemLabel } from "./item-words.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { burnsIn, clockWords, MAX_MAKE, type StationRow } from "./station.ts";
 import type { TakeAll } from "./take-all.ts";
-import { K_PANEL, type UiFrame } from "./nodes.ts";
-import { S_LABEL, S_PANEL } from "./style.ts";
+import { fitText, K_PANEL, type UiFrame } from "./nodes.ts";
+import { S_HUD_HIT, S_LABEL, S_PANEL } from "./style.ts";
 
 export const WORK = 23300;
-export const WORK_STORE = WORK + 1,
-  WORK_CLOSE = WORK + 2;
+export const WORK_STORE = WORK + 1;
 export const WORK_COUNT = WORK + 3,
   WORK_CRAFT = WORK + 4;
 const ALL_RECIPES = WORK + 5,
@@ -108,48 +107,51 @@ export class StationWork {
       n.panelClass = "panel-label station-heading";
       return n;
     };
-    panelField(f, WORK + 10, x, y, w, 124 * u, true);
-    text(left + 5 * u, y + 8 * u, w - 185 * u, "Crafting station").panelClass = "wreck-eyebrow";
-    panelWords(f, WORK + 11, left + 5 * u, y + 29 * u, w - 181 * u, source, "title");
-    panelButton(f, WORK_STORE, right - 115 * u, y + 12 * u, 74 * u, 44 * u, "Storage").panelClass = "station-link panel-label";
-    const close = panelButton(f, WORK_CLOSE, right - 38 * u, y + 12 * u, 44 * u, 44 * u, "");
-    close.label = "Close station";
-    close.panelClass = "wreck-close";
-    if (!f.picture(WORK + 12, right - 28 * u, y + 23 * u, 22 * u, 22 * u, S_LABEL, "ui:glyph-close")) close.text = "×";
-    const bar = f.add(WORK + 13, K_PANEL, x, y + 66 * u, w, 58 * u, S_PANEL);
-    bar.panelClass = "wreck-toolbar";
-    const toolW = 154 * u,
-      nameW = inner - toolW - 7 * u;
-    text(left, y + 69 * u, nameW, row ? recipeName(row, reg, box) : "Station").panelClass = "panel-label station-heading";
+    const headerH = (mobile ? 66 : 124) * u;
+    panelField(f, WORK + 10, x, y, w, headerH, true);
+    text(left + 5 * u, y + 8 * u, inner - 90 * u, "Crafting station").panelClass = "wreck-eyebrow";
+    panelWords(f, WORK + 11, left + 5 * u, y + 29 * u, inner - 90 * u, source, "title");
+    panelButton(f, WORK_STORE, right - 74 * u, y + 12 * u, 74 * u, 44 * u, "Storage").panelClass = "station-link panel-label";
     const reason =
       this.feedback ||
       (row?.fired
         ? "Automatic recipe"
         : row?.why || (count > (row?.can ?? 0) ? "Short on materials" : row ? row.can + " can be made" : "No recipes"));
-    text(left, y + 96 * u, nameW, upper(reason), true);
-    const batch = panelButton(
-      f,
-      WORK_COUNT,
-      right - toolW,
-      y + 73 * u,
-      73 * u,
-      44 * u,
-      sizes[this.size] ? "Batch " + sizes[this.size] : "Batch all",
-      !!row && !row.fired,
-    );
-    batch.label = "Change batch size. " + batch.text;
-    panelButton(
-      f,
-      WORK_CRAFT,
-      right - 76 * u,
-      y + 73 * u,
-      76 * u,
-      44 * u,
-      count ? "Queue " + count : "Queue",
-      !!row && !row.fired && !row.why && count > 0 && count <= row.can && !this.pending,
-    );
-    const body = panelField(f, WORK + 14, x, y + 124 * u, w, 1);
-    let cy = y + 137 * u;
+    const toolW = 184 * u;
+    const queueActions = (at: number): number => {
+      if (row && !row.fired) {
+        const width = mobile ? inner : toolW;
+        const batchW = 82 * u, gap = 6 * u, queueW = width - batchW - gap;
+        const batchLabel = sizes[this.size] ? "Batch " + sizes[this.size] : "Batch all";
+        const batch = panelButton(f, WORK_COUNT, right - width, at, batchW, 44 * u, batchLabel);
+        batch.label = "Change batch size. " + batchLabel;
+        const verb = count ? "Queue " + count : "Queue";
+        const command = verb + " · " + upper(itemLabel(reg, row.item));
+        const queue = panelButton(
+          f, WORK_CRAFT, right - queueW, at, queueW, 44 * u,
+          mobile ? fitText(command, queueW - 20 * u, S_HUD_HIT) : verb,
+          !row.why && count > 0 && count <= row.can && count <= MAX_MAKE && !this.pending,
+        );
+        queue.label = verb + " · " + recipeName(row, reg, box);
+        if (queue.interactive) queue.panelClass += " panel-advance";
+        at += 49 * u;
+      }
+      if (mobile) {
+        text(left, at, inner, upper(reason), true);
+        at += 26 * u;
+      }
+      return at;
+    };
+    if (!mobile) {
+      const bar = f.add(WORK + 13, K_PANEL, x, y + 66 * u, w, 58 * u, S_PANEL);
+      bar.panelClass = "wreck-toolbar";
+      const nameW = row && !row.fired ? inner - toolW - 8 * u : inner;
+      heading(left, y + 69 * u, nameW, row ? recipeName(row, reg, box) : "Station");
+      text(left, y + 96 * u, nameW, upper(reason), true);
+      queueActions(y + 73 * u);
+    }
+    const body = panelField(f, WORK + 14, x, y + headerH, w, 1);
+    let cy = y + headerH + 13 * u;
     if (lights) {
       const fuel = this.fuelled(session, reg);
       const seconds = station.out > tick ? clockWords((station.out - tick) / TICK_RATE) : "";
@@ -179,7 +181,7 @@ export class StationWork {
     cy += 29 * u;
     const tabs = mobile && !this.expanded;
     const cellW = tabs ? (listW - 8 * u) / 3 : listW;
-    const batchTop = cy;
+    const listTop = cy;
     this.patterns.forEach((r, idx) => {
       const px = left + (tabs ? idx * (cellW + 4 * u) : 0),
         py = cy;
@@ -206,9 +208,12 @@ export class StationWork {
         recipeName(r, reg, box),
       );
       t.panelClass = tabs ? "panel-label station-tab" : "panel-label";
-      if (!tabs) cy += bh + 4 * u;
+      if (!tabs) {
+        cy += bh + 4 * u;
+        if (mobile && r === row) cy = queueActions(cy);
+      }
     });
-    if (tabs && this.patterns.length) cy = batchTop + 74 * u;
+    if (tabs && row) cy = queueActions(listTop + 74 * u);
     if (rows.length > 3) {
       panelButton(f, ALL_RECIPES, left, cy, listW, 44 * u, this.expanded ? "Fewer recipes" : "All " + rows.length + " recipes").panelClass =
         "station-link panel-label";
@@ -329,7 +334,6 @@ export class StationWork {
             ? "powered-station"
             : "processing";
     finishPanel(f, id, source, start, bottom, touch);
-    f.panelPage!.hasClose = true;
     f.panelPage!.visit = box;
   }
 
@@ -354,7 +358,6 @@ export class StationWork {
       const choice = this.patterns[(key - PATTERN) / 3];
       if (choice) {
         this.choice = choice;
-        this.expanded = false;
         this.feedback = "";
       }
       return true;

@@ -95,6 +95,8 @@ export interface Screen {
   /** Brings it up by its hotkey. Without one only its own file opens it. */
   show?(c: ScreenCtx): void;
   close(c: ScreenCtx): void;
+  /** A tap beside this card goes back even when a field has the keyboard. */
+  dismiss?(c: ScreenCtx): void;
   /** While open, the mouse stays with the camera. Without it an open screen frees the pointer. */
   keepsPointer?: boolean;
   /** While open the body is still played, by keys and by fingers; only the mouse is freed. The dock and the corner chart. */

@@ -141,7 +141,7 @@ export class EquipmentCard {
     panelWords(f,CARD+63,left,y+7*u,inner-48*u,hotkeys ? "Survivor hotbar" : bp ? "Crafting blueprint" : "Item inspection","muted");
     panelWords(f,CARD+5,left,y+29*u,inner-44*u,hotkeys ? "Assign hotkey" : name,"title");
     const back=panelButton(f,BACK,right-43*u,y+12*u,44*u,44*u,"‹");
-    back.label="Back to "+(hotkeys?"item":"inventory");back.panelClass="panel-close";
+    back.label="Back to "+(hotkeys?"item":"inventory");back.panelClass="panel-back";
     glyph(f,CARD+60,back,"back","‹",.58);
     let cy=y+92*u, key=CARD+72;
     if (!hotkeys) {
@@ -194,6 +194,5 @@ export class EquipmentCard {
     }
     const bottom=cy+15*u;body.h=bottom-body.y;
     finishPanel(f,kind,hotkeys?"Assign hotkey":name,start,bottom,touch);
-    f.panelPage!.hasClose=true;
   }
 }

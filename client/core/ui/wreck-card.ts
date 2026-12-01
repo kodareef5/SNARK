@@ -7,8 +7,7 @@ import { panelClearance } from "./panel-page.ts";
 import { S_BUTTON, S_LABEL, S_PANEL, S_SLOT } from "./style.ts";
 import type { TakeAll } from "./take-all.ts";
 
-export const KEY_WRECK_CLOSE = 23100;
-const CHROME = KEY_WRECK_CLOSE + 1;
+export const KEY_WRECK_HEADER = 23101;
 export const KEY_WRECK_STACK = 1200000;
 const STRIDE = 4;
 const upper = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
@@ -90,34 +89,30 @@ export class WreckCard {
     };
     const icon = (key: number, nx: number, ny: number, size: number, owner: string) => f.picture(key, nx, ny, size, size, S_LABEL, owner);
 
-    node(CHROME, K_PANEL, x, top, w, headH, "panel-header");
-    node(CHROME + 1, K_PANEL, x, top + headH, w, bodyH, "panel-body");
+    node(KEY_WRECK_HEADER, K_PANEL, x, top, w, headH, "panel-header");
+    node(KEY_WRECK_HEADER + 1, K_PANEL, x, top + headH, w, bodyH, "panel-body");
     node(
-      CHROME + 2,
+      KEY_WRECK_HEADER + 2,
       K_TEXT,
       x + css(23),
       top + css(short ? 5 : 12),
-      w - css(82),
+      w - css(46),
       css(20),
       "wreck-eyebrow",
       id === "wreck" ? "Wreck inventory" : id === "supply-drop" ? "Supply inventory" : "Container inventory",
     );
-    node(titleKey, K_TEXT, x + css(23), top + css(short ? 22 : 29), w - css(83), css(43), "panel-title", title);
-    const close = node(KEY_WRECK_CLOSE, K_BUTTON, x + w - css(58), top + css(9), css(44), css(44), "wreck-close");
-    close.label = "Close " + title;
-    close.interactive = true;
-    if (!icon(CHROME + 3, x + w - css(47), top + css(20), css(22), "ui:glyph-close")) close.text = "×";
+    node(titleKey, K_TEXT, x + css(23), top + css(short ? 22 : 29), w - css(46), css(43), "panel-title", title);
     const by = top + identityH;
-    node(CHROME + 4, K_PANEL, x, by, w, barH, "wreck-toolbar");
+    node(KEY_WRECK_HEADER + 4, K_PANEL, x, by, w, barH, "wreck-toolbar");
     const summary = left ? left + (left === 1 ? " stack" : " stacks") : id === "wreck" ? "Wreck empty" : "Container empty";
-    node(CHROME + 5, K_TEXT, x + css(22), by + css(3), w - css(160), css(21), "panel-label", summary);
+    node(KEY_WRECK_HEADER + 5, K_TEXT, x + css(22), by + css(3), w - css(160), css(21), "panel-label", summary);
     const help = !left ? "All stacks taken." : full ? "Your bag is full." : taking.busy ? "Moving stacks…" : "Select a stack to take it.";
-    node(CHROME + 6, K_TEXT, x + css(22), by + css(23), w - css(156), css(21), "wreck-detail", help);
+    node(KEY_WRECK_HEADER + 6, K_TEXT, x + css(22), by + css(23), w - css(156), css(21), "wreck-detail", help);
     const aw = css(123),
       take = node(takeKey, K_BUTTON, x + w - aw, by, aw, barH, "panel-action wreck-action", "Take all");
     take.interactive = !!left && !full;
     take.alpha = take.interactive ? 1 : 0.5;
-    icon(CHROME + 7, x + w - aw + css(19), by + css(13), css(24), "ui:glass-bag");
+    icon(KEY_WRECK_HEADER + 7, x + w - aw + css(19), by + css(13), css(24), "ui:glass-bag");
 
     let display = 0;
     for (const [slot, saved] of this.seen) {
@@ -142,6 +137,6 @@ export class WreckCard {
       node(key + 2, K_TEXT, sx + css(7), sy + css(3), slotW - css(17), css(23), "wreck-count", count);
       node(key + 3, K_TEXT, sx + css(11), sy + slotH - css(31), slotW - css(20), css(26), "wreck-name", label);
     }
-    f.panelPage = { id, label: title, start, end: f.count, bottom, clearance: panelClearance(f, touch), hasClose: true, visit: box };
+    f.panelPage = { id, label: title, start, end: f.count, bottom, clearance: panelClearance(f, touch), visit: box };
   }
 }

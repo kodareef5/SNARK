@@ -231,8 +231,11 @@ test("A press on the world shuts the dock, by mouse and by finger", () => {
   phone.pull();
   expect(phone.dock.isOpen()).toBe(true);
   phone.pointer(0, KEY_ZONE_LOOK, { x: 600, y: 200 });
+  expect(phone.dock.isOpen()).toBe(true);
+  phone.pointer(1, KEY_ZONE_LOOK, { x: 600, y: 200 });
   phone.run();
   expect(phone.dock.isOpen()).toBe(false);
+  expect(phone.app.touch.pendingPrimary).toBe(false);
 });
 
 test("An empty shelf follows a drag and its reversal on the next frame", () => {

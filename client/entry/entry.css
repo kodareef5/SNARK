@@ -200,18 +200,18 @@ body:has(.panel) .shade {
   min-height: 44px;
 }
 .entry-actions .primary:not(.discord) {
-  border: 1px solid #aed9ec96;
+  border: 1px solid #d5effce0;
   border-radius: 0;
   padding-inline: 12px;
-  background: linear-gradient(124deg, #8ed9f66a, #4f9cc264 39%, #173e6878 73%, #5e9db688);
+  background: linear-gradient(124deg, #78bad88c, #3c82a690 39%, #1b4d6eaa 73%, #5998b187);
   clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 7px);
-  box-shadow: none;
+  box-shadow: inset 0 1px #d1ebff6b;
   color: var(--ink);
   text-shadow: inherit;
 }
 .entry-actions .primary:not(.discord):hover:enabled { background-color: #86c8e83d; }
 .entry-actions .primary:focus-visible { outline-offset: -4px; }
-.entry-actions .message:empty { display: none; }
+.entry-actions .message:empty, .entry-actions:has(> .message:only-child:empty) { display: none; }
 .entry-content {
   padding: 15px 20px 20px;
   background: linear-gradient(100deg, #14345277, #092743a1), var(--lens);
@@ -347,7 +347,7 @@ legend { margin-bottom: 6px; color: var(--muted); padding: 0; }
   background: linear-gradient(0deg, #091923f5, #0a1c29c0 42%, #10212b35);
   z-index: -1;
 }
-:is(.server-card, .map-option, .region-card, .pick)[aria-pressed="true"] { border-color: var(--ice); box-shadow: inset 0 0 0 1px var(--ice); }
+.map-option[aria-pressed="true"] { border-color: var(--ice); box-shadow: inset 0 0 0 1px var(--ice); }
 :is(.server-card, .map-option, .region-card, .pick):hover { border-color: var(--ice); }
 .server-card { min-height: 129px; display: grid; align-content: end; gap: 7px; }
 .server-copy { display: grid; gap: 2px; }
@@ -366,14 +366,19 @@ legend { margin-bottom: 6px; color: var(--muted); padding: 0; }
 .survivor-card .pick { min-height: 72px; display: flex; align-items: center; justify-content: space-between; }
 .pick strong, .pick small { display: block; }
 .pick small { color: var(--muted); margin-bottom: 3px; }
-.pick-mark { min-width: 18px; text-align: right; color: var(--ice); }
+.choice-arrow { color: #edfaff; font-size: 1.2rem; font-weight: 500; }
+.survivor-tools { color: var(--ice); }
+.survivor-tools summary { width: fit-content; padding: 8px 0; cursor: pointer; }
 .survivor-stats { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 15px; padding: 6px 2px; }
 .survivor-stats dt { color: var(--muted); font-size: .78rem; }
 .survivor-stats dd { font-size: .88rem; }
 .respawn-note { display: block; color: #ffc9ad; font-size: .84rem; }
 .spawn-current { display: flex; justify-content: space-between; gap: 7px 12px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
-.spawn-current strong { display: block; font-size: 1.35rem; }
-.region-card { min-height: 104px; display: flex; align-items: end; }
+.region-card { min-height: 104px; display: flex; align-items: end; border-color: #c6e9faad; }
+:is(.region-card, .chart-place, .server-card, .pick):is(:hover:enabled, :focus-visible, :active:enabled) {
+  border-color: #eefbff;
+  box-shadow: inset 0 0 0 1px #dcf6ff;
+}
 .region-caption { width: 100%; }
 .chart {
   position: relative;
@@ -385,14 +390,21 @@ legend { margin-bottom: 6px; color: var(--muted); padding: 0; }
 }
 .pin {
   position: absolute;
-  width: 26px;
-  height: 26px;
+  min-width: 28px;
+  height: 28px;
   transform: translate(-50%, -50%);
+  padding: 0 3px;
+  border: 1px solid #f2faff;
   border-radius: 50%;
-  border: 5px solid #11242edb;
-  background: #f8e8d2;
+  color: #fff;
+  background: #104062;
+  box-shadow: 0 1px 4px #071522;
+  font-weight: 650;
 }
-.pin[aria-pressed="true"] { border-color: #e3f3f3; background: #166d85; }
+.chart-names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 9px; }
+.chart-place { display: flex; align-items: center; gap: 6px; min-height: 44px; text-align: left; border: 1px solid var(--edge); background: #12365080; }
+.chart-place > span { color: var(--ice); font-weight: 650; }
+.chart-place .choice-arrow { margin-left: auto; }
 
 #title-changelog, .release-link { display: none; }
 body:has(.home) .release-link { display: inline; }

@@ -11,7 +11,7 @@ import { S_INPUT, S_LABEL, S_SLOT, S_SWATCH, S_TITLE } from "./style.ts";
 
 export const PACK_KEYS = 10000000;
 export const PACK_BAG = PACK_KEYS, PACK_BELT = PACK_KEYS+1, PACK_EQUIP = PACK_KEYS+2;
-export const PACK_SEARCH = PACK_KEYS+3, PACK_TRANSFER = PACK_KEYS+4, PACK_CLOSE = PACK_KEYS+5;
+export const PACK_SEARCH = PACK_KEYS+3, PACK_TRANSFER = PACK_KEYS+4;
 export const PACK_ARRANGE = PACK_KEYS+16;
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -85,12 +85,8 @@ export class SurvivorPack {
     panelWords(f,KEY_INV_TITLE,x+pad,y+27*u,w*.57-pad,"Survivor pack","title");
     const load = s.carryWeight;
     const weight = load ? load[0].toFixed(1)+" / "+load[1]+" kg" : inv.weight(reg).toFixed(1)+" kg";
-    panelWords(f,PACK_KEYS+9,x+w*.59,y+9*u,w*.29,"Carry weight","muted");
-    panelWords(f,PACK_KEYS+10,x+w*.59,y+32*u,w*.30,weight);
-    const close = panelButton(f,PACK_CLOSE,x+w-47*u,y+10*u,44*u,44*u,"×");
-    close.label = "Close survivor pack";
-    close.panelClass = "panel-close";
-    if (f.picture(PACK_KEYS+15, close.x+12*u,close.y+12*u,20*u,20*u,S_LABEL,"ui:glyph-close")) close.text = "";
+    panelWords(f,PACK_KEYS+9,x+w*.59,y+9*u,w*.41-pad,"Carry weight","muted");
+    panelWords(f,PACK_KEYS+10,x+w*.59,y+32*u,w*.41-pad,weight);
     const tabY = y+68*u, tabW = Math.min((w-2*pad)*.18,84*u);
     panelButton(f,PACK_BAG,x+pad,tabY,tabW,44*u,"Bag",true,!belt);
     panelButton(f,PACK_BELT,x+pad+tabW,tabY,tabW,44*u,"Hotbar",inv.hotbar>=0,belt);
@@ -143,6 +139,5 @@ export class SurvivorPack {
       panelButton(f,KEY_INV_ACTION,colX+(actionW+gap)*2,ay+bh+gap,actionW,bh,"Drop");
     }
     finishPanel(f,"bag","Survivor pack",start,bottom,touch);
-    f.panelPage!.hasClose = true;
   }
 }

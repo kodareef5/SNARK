@@ -137,10 +137,10 @@ export class ConsoleState {
     const {x,y,w,u} = panelBox(f,760,true,18);
     const pad = 15*u, inner = w-2*pad;
     const rowHeight = Math.max(lineHeight(S_CONSOLE_TEXT),21*u);
-    const closeW = (this.shown ? 148 : 60)*u;
+    const hideW = this.shown ? 148*u : 0;
     panelField(f,KEY_CONSOLE_PANEL,x,y,w,116*u,true);
-    panelWords(f,203,x+pad,y+13*u,inner-closeW-6*u,"Console","title");
-    panelButton(f,KEY_CONSOLE_DONE,x+w-pad-closeW,y+10*u,closeW,44*u,this.shown?"Hide the password":"Close");
+    panelWords(f,203,x+pad,y+13*u,inner-hideW,"Console","title");
+    if (this.shown) panelButton(f,KEY_CONSOLE_DONE,x+w-pad-hideW,y+10*u,hideW,44*u,"Hide the password");
     const field = f.add(KEY_CONSOLE_INPUT,K_INPUT,x+pad,y+61*u,inner,42*u,S_INPUT);
     field.text = this.input;
     field.label = "Command";
@@ -160,7 +160,6 @@ export class ConsoleState {
     });
     this.scroll = Math.min(this.scroll,Math.max(0,this.rows.length-1));
     finishPanel(f,"console","Command console",start,body.y+body.h,false);
-    f.panelPage!.hasClose=true;
     f.panelPage!.scrollRequest=this.scroll*rowHeight;
   }
 
