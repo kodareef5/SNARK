@@ -158,12 +158,13 @@ interface Contact {
   wasOpen: boolean; phase: number; station: number; hub: boolean; first: number; last: number | null; travel: number;
   scrub: boolean; out: boolean; centre: boolean; dy: number;
   // The fan and the shelf.
-  axis: "" | "x" | "y"; depth: number; group: number; leaf: number; family: number; child: number; isHub: boolean; overAction: boolean;
+  axis: "" | "x" | "y"; depth: number; group: number; leaf: number; family: number; child: number; isHub: boolean; overAction: boolean; holdInside: boolean;
   offset: number;
 }
 
 /** How long a thumb rests on the rim before its key goes down, in milliseconds. A quicker tap is a press and release. */
 const HOLD_AFTER = 80;
+const HOLD_INSET = 6;
 export const RIM_PADDING = 12;
 export const actionRimWidth = (unit: number): number => clamp(46 * unit, 44, 46);
 const KEY_EDGE = 6, KEY_DISC = 7, KEY_FACE = 8, KEY_FAMILY = 10;
@@ -253,7 +254,7 @@ export class TouchRims {
     this.clock = this.now = now;
     const dt = clamp(ms / 1000, .003, .029), d = this.contact;
     // A thumb resting on the rim holds its key down. Not at once: a pull or a turn starts as a touch too, and is no press.
-    if (d?.host === "action" && d.depth < 0 && this.depth < 0 && d.overAction && !d.axis && !this.release && now - d.since >= HOLD_AFTER) {
+    if (d?.host === "action" && d.depth < 0 && this.depth < 0 && d.holdInside && d.overAction && !d.axis && !this.release && now - d.since >= HOLD_AFTER) {
       const armed = this.armed(h), code = armed?.hold;
       if (code && h.available(armed!)) {
         h.hold(code, true);
@@ -308,7 +309,7 @@ export class TouchRims {
       finger, host: side, key, x: px, y: py, since: this.now, moved: false,
       wasOpen: this.mode === "left", phase: this.phase, station: -1, hub: false, first: Math.atan2(py - this.cy, px - this.cx), last: null, travel: 0,
       scrub: false, out: false, centre: false, dy: 0,
-      axis: "", depth: this.depth, group: this.group, leaf: this.leaf, family: -1, child: -1, isHub: key === h.hubs + 3, overAction: true,
+      axis: "", depth: this.depth, group: this.group, leaf: this.leaf, family: -1, child: -1, isHub: key === h.hubs + 3, overAction: true, holdInside: false,
       offset: 0,
     };
     const station = key - h.leaves, inRing = station >= 0 && station < 40;
@@ -316,6 +317,7 @@ export class TouchRims {
       if (inRing) c.station = station;
       c.hub = c.wasOpen && Math.hypot(px - this.cx, py - this.cy) < this.r * .36;
     } else if (side === "action") {
+      if (c.depth < 0) c.holdInside = insideHold(f, key, px, py);
       if (key >= h.rims + KEY_FAMILY) c.family = key - h.rims - KEY_FAMILY;
       else if (inRing && this.depth === 1) c.child = station;
       else if (inRing) c.family = station;
@@ -361,6 +363,11 @@ export class TouchRims {
     }
     if (d.host === "action" && !d.axis) {
       d.overAction &&= within(f, d.key, px, py);
+      if (d.depth < 0 && !this.release) {
+        const inside = d.overAction && insideHold(f, d.key, px, py);
+        if (inside && !d.holdInside) d.since = this.now;
+        d.holdInside = inside;
+      }
       if (!d.overAction) this.letKey();
     }
     if (!d.axis && Math.hypot(dx, dy) > 8) d.axis = Math.abs(dx) > Math.abs(dy) * .92 ? "x" : "y";
@@ -669,6 +676,13 @@ function clearOf(f: UiFrame, x: number, y: number, w: number, h: number, cy: num
     if (b <= cy) top = b; else foot = a;
   }
   return [top, foot];
+}
+
+/** A hold begins inside the margin along the three edges that face the world. */
+function insideHold(f: UiFrame, key: number, px: number, py: number): boolean {
+  const n = f.find(key);
+  return !!n && px >= n.x * f.unit + HOLD_INSET && py >= n.y * f.unit + HOLD_INSET &&
+    py <= (n.y + n.h) * f.unit - HOLD_INSET;
 }
 
 function within(f: UiFrame, key: number, px: number, py: number, padding = 0): boolean {

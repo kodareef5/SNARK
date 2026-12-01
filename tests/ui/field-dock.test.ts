@@ -388,8 +388,12 @@ test("Slipping off a wheel cancels its tap and leaves the world alone", () => {
   const { app, dock, tap, run, pull, pointer, pressed, held } = survivor(true);
   const f = app.ui.frame, rim = f.find(KEY_FIELD_HUB + 3)!;
   const y = rim.y + rim.h / 2, from = { x: rim.x + 2 / f.unit, y }, to = { x: rim.x - 3 / f.unit, y };
-  pointer(0, rim.key, from); pointer(2, rim.key, to); run(150); pointer(1, rim.key, to);
+  pointer(0, rim.key, from); run(200);
+  expect(held).toEqual([]);
+  pointer(2, rim.key, to); run(150); pointer(1, rim.key, to);
   expect([pressed, held, app.touch.pendingPrimary]).toEqual([[], [], false]);
+  pointer(0, rim.key, from); pointer(1, rim.key, from);
+  expect(pressed).toEqual(["Space"]);
   pull();
   const face = f.nodes.slice(0, f.count).find(n => n.label === "Turn the action fan")!;
   const at = { x: face.x - 6 / f.unit, y: face.y + face.h / 2 };
