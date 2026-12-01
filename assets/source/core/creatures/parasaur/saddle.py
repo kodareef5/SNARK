@@ -150,7 +150,7 @@ def build():
             (.185,grip_y-.105,grip_z),(.185,grip_y-.058,grip_z),
             (.185,grip_y+.080,grip_z),(.185,grip_y+.092,grip_z)]]
         m.tube(grip,[.034,.031,.025,.019,.019,.014],2,14)
-        places.update({f'grip_{side}':(sign*.185,grip_y,grip_z), f'rest_{side}':(sign*(width+.02),iron_y+.09,iron_z),
+        places.update({f'grip_{side}':(sign*.185,grip_y,grip_z), f'rest_{side}':(sign*(width+.02),iron_y+.09,iron_z-.12),
                        f'sole_{side}':(sign*(width+.02),iron_y+.025,iron_z),
                        f'knee_{side}':(sign*max(.37,flank(seat_y-.27,.74,sign)+.065),seat_y-.27,.74)})
     offsets = {name:[round(float(v),3) for v in np.array(p)+[0,0,TREE_START]-PELVIS] for name,p in places.items()}
