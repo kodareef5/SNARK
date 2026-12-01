@@ -97,7 +97,7 @@ test("a creature stands, walks, runs and strikes on its clips: its feet stay by 
     for (const [speed, strike] of [[0, false], [3, false], [13, false], [0, true]] as const) {
       let low = Infinity;
       let high = -Infinity;
-      let apart = 0;
+      const nearest = feet.map(() => Infinity), farthest = feet.map(() => -Infinity);
       for (let tick = 200; tick < 320; tick += 1.5) {
         st.speed = speed;
         st.seed = 11;
@@ -110,7 +110,7 @@ test("a creature stands, walks, runs and strikes on its clips: its feet stay by 
         const lower = Math.min(...feet.map((b) => pos[b * 3 + 1]!));
         if (lower < low) low = lower;
         if (lower > high) high = lower;
-        if (feet.length > 1) apart = Math.max(apart, Math.abs(pos[feet[0]! * 3 + 2]! - pos[feet[1]! * 3 + 2]!));
+        feet.forEach((b, i) => { nearest[i] = Math.min(nearest[i]!, pos[b * 3 + 2]!); farthest[i] = Math.max(farthest[i]!, pos[b * 3 + 2]!); });
         if (head >= 0) {
           expect(pos[head * 3 + 2]!).toBeGreaterThan(pos[2]!);
           expect(pos[head * 3 + 1]!).toBeGreaterThan(scale * 0.5);
@@ -121,7 +121,8 @@ test("a creature stands, walks, runs and strikes on its clips: its feet stay by 
         expect(low, where).toBeGreaterThan(-0.25 * scale);
         expect(high, where).toBeLessThan(0.45 * scale);
       }
-      if (speed > 0 && feet.length > 1 && a.walk) expect(apart, where).toBeGreaterThan(0.3 * hipScale);
+      // Each foot strides: a gallop's front paws land together, so it is each foot's own travel, not two feet apart.
+      if (speed > 0 && feet.length > 1 && a.walk) expect(Math.min(...feet.map((_, i) => farthest[i]! - nearest[i]!)), where).toBeGreaterThan(0.3 * hipScale);
     }
     // Below walking speed the pose is a blend of standing and walking.
     if (!a.idle || !a.walk) continue;
