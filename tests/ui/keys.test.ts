@@ -157,6 +157,10 @@ test("N marks through a glass, then works a visor, then is the body's modifier",
   expect(app.nDownAt).toBeGreaterThanOrEqual(0);
   expect(app.controls.buttons & BTN_MOD).toBe(0);
   app.key("KeyN", false);
+  app.controls.jet(true, true);
+  expect(press("KeyN")).toBe("jet lift fan");
+  expect(app.controls.vtol).toBe(false);
+  app.controls.jet(false, false);
   app.visorOptic = null;
   expect(press("KeyN")).toBe("body");
 });

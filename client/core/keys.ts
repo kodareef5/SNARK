@@ -295,6 +295,10 @@ export const KEY_ROWS: readonly KeyRow[] = [
   INSPECT_ZOOM,
   TYPING,
   ...FEED_KEYS,
+  {
+    name: "jet lift fan", keys: ["KeyN", "KeyX"], when: c => c.controls.onJet,
+    press: (c, code, down, _repeat, source) => code === "KeyN" || source === 2 ? c.controls.key("KeyN", down, source) : undefined,
+  },
   ...SIGHT_KEYS,
   ...GLASS_KEYS,
   ...VISOR_KEYS,

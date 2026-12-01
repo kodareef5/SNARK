@@ -12,6 +12,7 @@ export interface PadTarget {
   readonly flying: boolean;
   readonly patrol: boolean;
   readonly skating?: boolean;
+  readonly jet?: boolean;
   readonly airRadio?: boolean;
   readonly airMarking?: boolean;
   /** A sight that zooms is raised (a scope, a glass, a visor): the d-pad's up and down step it (`zoom`), not the hotbar. */
@@ -38,6 +39,7 @@ export const PAD_DEAD_ZONE=.18;
 /** With a piece in hand: B puts it away, X uses, Y is the next form, and the d-pad lifts it and takes the next snap. */
 export const PAD_BUILD: Readonly<Record<number, string>> = { 1: "KeyX", 2: "KeyE", 3: "KeyT", 12: "ArrowUp", 13: "ArrowDown", 14: "KeyQ" };
 const SKATE_KEYS: Readonly<Record<number, string>> = { 0: "Space", 2: "KeyQ", 3: "KeyE", 4: "KeyX", 5: "KeyC", 6: "KeyG", 7: "KeyR", 10: "ShiftLeft" };
+const JET_KEYS: Readonly<Record<number, string>> = { 2: "ControlLeft", 5: "KeyC", 11: "KeyN" };
 const PAD_SLOTS:Readonly<Record<number,number>>={12:0,15:1,13:2,14:3};
 export function padAxis(value: number): number {
   if(!Number.isFinite(value))return 0;
@@ -58,7 +60,7 @@ export class GamepadInput {
   private menu=false;
   private flying=false;
   private patrol=false;
-  private skating=false;
+  private vehicleKeys: Readonly<Record<number, string>> | undefined;
   private building=false;
   private selecting=false;
   private reload=false;
@@ -73,9 +75,10 @@ export class GamepadInput {
     const touchpad=pad.buttons.length>17 && /054c|DualSense|DualShock|Sony/i.test(pad.id??"");
     const down=(i:number):boolean=>{const b=pad.buttons[i===8 && touchpad?17:i];return !!b && (b.pressed || b.value>.55);};
     if(target.inMenu!==this.menu){this.release(target,target.inspecting);this.menu=target.inMenu;}
-    if (!!target.skating !== this.skating) {
+    const vehicleKeys = target.jet ? JET_KEYS : target.skating ? SKATE_KEYS : undefined;
+    if (vehicleKeys !== this.vehicleKeys) {
       this.release(target);
-      this.skating = !!target.skating;
+      this.vehicleKeys = vehicleKeys;
     }
     if (!!target.building !== this.building) {
       this.release(target);
@@ -120,8 +123,8 @@ export class GamepadInput {
         else if(i===1)this.pulse("Escape",target);
         continue;
       }
-      const trickKey = target.skating ? SKATE_KEYS[i] : undefined;
-      if (trickKey) { this.hold(i, trickKey, target); continue; }
+      const vehicleKey = target.jet && down(4) ? undefined : vehicleKeys?.[i];
+      if (vehicleKey) { this.hold(i, vehicleKey, target); continue; }
       if (target.building) {
         const key = PAD_BUILD[i];
         if (key) { this.hold(i, key, target); continue; }
