@@ -8,8 +8,8 @@ import { FLAT_BODY_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_TERRAIN_VERTE
 import { tekPhaseFragment, tekPhaseVertex } from "../../client/core/render/tek-phase.ts";
 import { digitFragment } from "../../client/core/render/digitize.ts";
 import { HAND_FAR, HAND_NEAR } from "../../client/core/render/hand.ts";
-import { ROAD_LIGHT_AT, ROAD_LIGHT_CARS, ROAD_LIGHT_LANES, FIELDS_AT, FIELD_LANES, FIRES_AT, FIRE_LIGHTS, MIRAGE_AT, ORB_AT, ORB_LANES, DROPS_AT, DROP_LANES, CAST_AT, GLASS_AT, LAMP_AT, DRAW_BLEND, DRAW_CUTOUT, DRAW_SKINNED, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, FRAME, FRAME_BLOCK, FRAME_FLOATS, FramePacket, MAX_CASCADES, MAX_TIRE_CONTACTS, MAX_CONTACTS, MAX_WATER_MARKS, MAX_WATER_HITS, ROOF_AT, WATER_HIT_COUNT, WATER_HIT_LANES, WATER_HITS_AT, WATER_MARK_COUNT, WATER_PATHS, WATER_BOUNDS, WATER_MARKS, SHORE_AT, OPTIC_AT, MADE_AT, WINDOW_AT } from "../../client/core/render/packet.ts";
-import { LATE, PROGRAMS, UNIT, drawProgram, tierPrograms, type ProgramText } from "../../client/core/render/programs.ts";
+import { ROAD_LIGHT_AT, ROAD_LIGHT_CARS, ROAD_LIGHT_LANES, FIELDS_AT, FIELD_LANES, FIRES_AT, FIRE_LIGHTS, MIRAGE_AT, ORB_AT, ORB_LANES, DROPS_AT, DROP_LANES, CAST_AT, GLASS_AT, LAMP_AT, DRAW_BLEND, DRAW_CUTOUT, DRAW_SKINNED, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, FRAME, FRAME_BLOCK, FRAME_FLOATS, FramePacket, MAX_CASCADES, MAX_TIRE_CONTACTS, MAX_CONTACTS, MAX_WATER_MARKS, MAX_WATER_HITS, ROOF_AT, WATER_HIT_COUNT, WATER_HIT_LANES, WATER_HITS_AT, WATER_MARK_COUNT, WATER_PATHS, WATER_BOUNDS, WATER_MARKS, SHORE_AT, OPTIC_AT, MADE_AT, WINDOW_AT, FAR_LOOK_AT } from "../../client/core/render/packet.ts";
+import { LATE, PROGRAM, PROGRAMS, UNIT, drawProgram, tierPrograms, type ProgramText } from "../../client/core/render/programs.ts";
 // The orb's program is a tier's once its late text has come, as it has here.
 import "../../client/core/render/orb-late.ts";
 import type { PackMaterial } from "../../shared/pack/pack.ts";
@@ -48,15 +48,23 @@ function kept(text: string, defines: string): string {
   return lines.join("\n");
 }
 
-test("the far city's draws in the far range drop no fragment: flatFar's text without the Tek phase, digitizing and transfer cut", () => {
+test("the far range draws the far look: no facades, weathering, edges or street finish, and the far city's draws drop no fragment", () => {
+  const detail = ["FACADE", "STREET_FINISH", "WORLD_EDGES", "WORLD_EDGE_LINE", "WORLD_ROAD", "GROUND_ROAD"];
   for (const tier of TIERS.filter((t) => t.lit && t.split > 0)) {
-    const far = PROGRAMS.flatFar!(tier, "rgba"), city = PROGRAMS.cityFar!(tier, "rgba");
-    expect(city.defines, tier.name).toBe(far.defines.replace("#define TRANSFER_CUT\n", "").replace("#define TEK_CELLS\n", ""));
-    expect(city.samplers).toEqual(far.samplers);
+    const flat = PROGRAMS.flat!(tier, "rgba"), far = PROGRAMS.flatFar!(tier, "rgba"), city = PROGRAMS.cityFar!(tier, "rgba");
+    for (const [name, p] of Object.entries({ far, city, terrainFar: PROGRAMS.terrainFar!(tier, "rgba"), terrainWindowFar: PROGRAMS.terrainWindowFar!(tier, "rgba") })) {
+      expect([p.defines.includes("#define FAR_LOOK\n"), detail.filter((d) => p.defines.includes(`#define ${d}\n`))], `${tier.name} ${name}`).toEqual([true, []]);
+    }
+    // The near programs fade into it; a far one keeps a piece's tek where it may draw one, the far city's none.
+    expect([flat.defines.includes("#define LOOK_FADE\n"), PROGRAMS.terrain!(tier, "rgba").defines.includes("#define LOOK_FADE\n")]).toEqual([true, true]);
+    expect([far.defines.includes("#define WORLD_WEATHER\n"), city.defines.includes("#define WORLD_WEATHER\n")]).toEqual([tier.finish === "full", false]);
     expect([kept(far.fragment, far.defines).includes("discard"), kept(city.fragment, city.defines).includes("discard")], tier.name).toEqual([true, false]);
     expect(city.fragment).not.toContain("tekFront(");
     expect(city.fragment).not.toContain("digitAt(");
   }
+  // Off for a bench's before and after: the far range as it was.
+  const off = { ...tierOf("high"), farLook: false as const };
+  expect([PROGRAMS.flat!(off, "rgba").defines.includes("LOOK"), PROGRAMS.cityFar!(off, "rgba").defines.includes("LOOK"), tierPrograms(off).includes(PROGRAM.terrainFar!)]).toEqual([false, false, false]);
 });
 
 test("each declared sampler reads a unit of its own", () => {
@@ -105,11 +113,11 @@ test("the frame block: each value inside its slot, a GLSL slot for every four fl
   expect(WATER_MARKS + 8 * MAX_WATER_MARKS).toBe(WATER_PATHS);
   // The supply drops' casts, a visor's optic, the made materials and the orb's screen are the block's last lanes
   // (supply-sky.ts, post.ts opticFrame, texgen/slots.ts, orb.ts writeOrb), then the terrain window's corner (terrain.ts)
-  // and the lights from fire (fire-lights.ts), the hot air's lane (mirage.ts), the fields' (passes/fields.ts) and the
-  // things meeting water (water-rings.ts).
-  expect([WATER_PATHS + 4 * MAX_WATER_MARKS, ROOF_AT + 4, CAST_AT + 4, LAMP_AT + 8 + 16 + 4, GLASS_AT + 4, SHORE_AT + 4, DROPS_AT + 4 * DROP_LANES, OPTIC_AT + 8, MADE_AT + 8 * MATERIAL_RECIPES.length, ORB_AT + 4 * ORB_LANES, WINDOW_AT + 4, FIRES_AT + 8 * FIRE_LIGHTS, MIRAGE_AT + 4, FIELDS_AT + 4 * FIELD_LANES, WATER_HITS_AT + 4 * WATER_HIT_LANES * MAX_WATER_HITS, ROAD_LIGHT_AT + 4 + 4 * ROAD_LIGHT_LANES * ROAD_LIGHT_CARS]).toEqual([ROOF_AT, CAST_AT, LAMP_AT, GLASS_AT, SHORE_AT, DROPS_AT, OPTIC_AT, MADE_AT, ORB_AT, WINDOW_AT, FIRES_AT, MIRAGE_AT, FIELDS_AT, WATER_HIT_COUNT, ROAD_LIGHT_AT, FRAME_FLOATS]);
+  // and the lights from fire (fire-lights.ts), the hot air's lane (mirage.ts), the fields' (passes/fields.ts), the
+  // things meeting water (water-rings.ts), the cars' lights on the road and the far look's band (scene.ts lookFrame).
+  expect([WATER_PATHS + 4 * MAX_WATER_MARKS, ROOF_AT + 4, CAST_AT + 4, LAMP_AT + 8 + 16 + 4, GLASS_AT + 4, SHORE_AT + 4, DROPS_AT + 4 * DROP_LANES, OPTIC_AT + 8, MADE_AT + 8 * MATERIAL_RECIPES.length, ORB_AT + 4 * ORB_LANES, WINDOW_AT + 4, FIRES_AT + 8 * FIRE_LIGHTS, MIRAGE_AT + 4, FIELDS_AT + 4 * FIELD_LANES, WATER_HITS_AT + 4 * WATER_HIT_LANES * MAX_WATER_HITS, ROAD_LIGHT_AT + 4 + 4 * ROAD_LIGHT_LANES * ROAD_LIGHT_CARS, FAR_LOOK_AT + 4]).toEqual([ROOF_AT, CAST_AT, LAMP_AT, GLASS_AT, SHORE_AT, DROPS_AT, OPTIC_AT, MADE_AT, ORB_AT, WINDOW_AT, FIRES_AT, MIRAGE_AT, FIELDS_AT, WATER_HIT_COUNT, ROAD_LIGHT_AT, FAR_LOOK_AT, FRAME_FLOATS]);
   expect(FRAME_BLOCK).toContain(`highp vec4 fDrops[${DROP_LANES}]`);
-  expect(FRAME_BLOCK).toContain("highp vec4 fRoof, fCast, fLamp, fLampColor;\n  highp mat4 fLampShadow;\n  highp vec4 fLampWay, fGlass;\n  highp vec4 fShore;\n  highp vec4 fDrops[11];\n  highp vec4 fOptic, fPhosphor;\n  highp vec4 fMade[" + MATERIAL_RECIPES.length * 2 + "];\n  highp vec4 fOrb[" + ORB_LANES + "];\n  highp vec4 fWindow;\n  highp vec4 fFires[" + FIRE_LIGHTS * 2 + "];\n  highp vec4 fMirage;\n  highp vec4 fFields[" + FIELD_LANES + "];\n  highp vec4 fHits, fWaterHits[" + MAX_WATER_HITS * WATER_HIT_LANES + "];\n  highp vec4 fRoadCount, fRoadLights[" + ROAD_LIGHT_LANES * ROAD_LIGHT_CARS + "];\n};");
+  expect(FRAME_BLOCK).toContain("highp vec4 fRoof, fCast, fLamp, fLampColor;\n  highp mat4 fLampShadow;\n  highp vec4 fLampWay, fGlass;\n  highp vec4 fShore;\n  highp vec4 fDrops[11];\n  highp vec4 fOptic, fPhosphor;\n  highp vec4 fMade[" + MATERIAL_RECIPES.length * 2 + "];\n  highp vec4 fOrb[" + ORB_LANES + "];\n  highp vec4 fWindow;\n  highp vec4 fFires[" + FIRE_LIGHTS * 2 + "];\n  highp vec4 fMirage;\n  highp vec4 fFields[" + FIELD_LANES + "];\n  highp vec4 fHits, fWaterHits[" + MAX_WATER_HITS * WATER_HIT_LANES + "];\n  highp vec4 fRoadCount, fRoadLights[" + ROAD_LIGHT_LANES * ROAD_LIGHT_CARS + "];\n  highp vec4 fFarLook;\n};");
   expect(FRAME_BLOCK).toContain(`fWaterMarks[${2 * MAX_WATER_MARKS}]`);
   const p = new FramePacket();
   p.split = 384;

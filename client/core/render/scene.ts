@@ -52,7 +52,8 @@ import type { SupplyView } from "../supply.ts";
 import { writeDropSky } from "./supply-sky.ts";
 import type { RemoteSample } from "../session.ts";
 import type { CameraBody } from "../camera-body.ts";
-import { farPlane, type Camera } from "./camera.ts";
+import { FAR_FROM, farPlane, type Camera } from "./camera.ts";
+import { looksFar } from "../assets/tiers.ts";
 import { Characters, riderFitScratch, seatScratch, type RiderFit, type VehicleRenderPose, type VehicleSeatPose } from "./characters.ts";
 import { exhaustPhase } from "./suit-finish.ts";
 import { Blasts } from "./blasts.ts";
@@ -72,7 +73,7 @@ import { CrownCover } from "./cover.ts";
 import { FarNodes, familyOf, type FarNodeSource } from "./farnodes.ts";
 import { Hiding } from "./hide.ts";
 import type { NearCity } from "./nearcity.ts";
-import { MADE_AT, OPTIC_AT, OPTIC_HEAT } from "./packet.ts";
+import { FAR_LOOK_AT, FAR_LOOK_NEAR, FAR_LOOK_NONE, FAR_LOOK_ON, MADE_AT, OPTIC_AT, OPTIC_HEAT } from "./packet.ts";
 import { SLOT_HEAD } from "../../../shared/anim/human.ts";
 import { FACE_ROWS } from "../../../shared/people/faces.ts";
 import { HAIR_ROWS } from "./hair-motion.ts";
@@ -1015,6 +1016,7 @@ export class Scene {
     // The sun rises at six, peaks at noon and sets at eighteen. At night the light comes from a fixed moon and is dimmer.
     p.light = flatLight(this.hour, p.sun);
     p.alternate = this.alternate;
+    lookFrame(p, cam.zoom);
     // Through a sight the near trees hand over to the far its zoom times as far, so those round what it is on are drawn
     // near (D1090); out of its window none is drawn at all.
     this.handScale = cam.zoom > 1 ? cam.zoom : 1;
@@ -1736,3 +1738,21 @@ export class Scene {
 }
 
 export { bodySeed, CHUNK_CELLS, CUTOUTS, NEAR_BUCKETS, NODE_BUFFERS, type Cutouts, type Thing };
+
+/** Where the near programs fade into the far look, as a share of the split, and the zoom past which a sight keeps the far range's detail. */
+const LOOK_FROM = 0.65;
+const LOOK_ZOOM = 1.5;
+
+/**
+ * The frame's far look (packet.ts FAR_LOOK_AT): the near programs fade into it over the band from LOOK_FROM of the
+ * split to where the far range begins, and the far range draws in it. Through a sight past LOOK_ZOOM the band moves out
+ * by the zoom and the far range draws with the near programs, so what it magnifies keeps its detail.
+ */
+function lookFrame(p: FramePacket, zoom: number): void {
+  const on = looksFar(p.tier), near = on && zoom > LOOK_ZOOM, scale = near ? zoom : 1;
+  const from = p.split * LOOK_FROM * scale, to = p.split * FAR_FROM * scale;
+  p.frame[FAR_LOOK_AT] = on ? from : 1e30;
+  p.frame[FAR_LOOK_AT + 1] = on ? 1 / (to - from) : 0;
+  p.frame[FAR_LOOK_AT + 2] = !on ? FAR_LOOK_NONE : near ? FAR_LOOK_NEAR : FAR_LOOK_ON;
+  p.frame[FAR_LOOK_AT + 3] = 0;
+}

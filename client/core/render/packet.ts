@@ -428,6 +428,7 @@ export const FRAME_SECTIONS = [
   { name: "fields", first: "fFields", floats: FIELD_LANES * 4 },
   { name: "waterHits", first: "fHits", floats: 4 + MAX_WATER_HITS * WATER_HIT_LANES * 4 },
   { name: "roadLights", first: "fRoadCount", floats: 4 + ROAD_LIGHT_CARS * ROAD_LIGHT_LANES * 4 },
+  { name: "farLook", first: "fFarLook", floats: 4 },
 ] as const satisfies readonly FrameSection[];
 
 /** Where each section of `rows` begins, in floats, by its name, and where the last ends, `end`. */
@@ -681,6 +682,15 @@ export const OPTIC_HEAT = 2;
 /** A drone's camera feed (air-feed.ts): its own view, a cool grade over plain light; night and heat go inside it. */
 export const OPTIC_FEED = 3;
 export const ROAD_LIGHT_AT = SECTION.roadLights;
+/**
+ * fFarLook: where the near programs begin to fade into the far look (world-surfaces.ts WORLD_GLSL), metres from the eye,
+ * and 1 over the band's length; then how the far range is drawn: FAR_LOOK_NONE as the near (no far look), FAR_LOOK_ON
+ * by the far programs, FAR_LOOK_NEAR by the near programs, through a sight, the band moved out by its zoom.
+ */
+export const FAR_LOOK_AT = SECTION.farLook;
+export const FAR_LOOK_NONE = 0;
+export const FAR_LOOK_ON = 1;
+export const FAR_LOOK_NEAR = 2;
 export const FRAME_FLOATS = SECTION.end;
 /** The frame block as GLSL declares it, for any program that reads it. */
 export const FRAME_BLOCK = `layout(std140) uniform Frame {
@@ -707,6 +717,7 @@ export const FRAME_BLOCK = `layout(std140) uniform Frame {
   highp vec4 fFields[${FIELD_LANES}];
   highp vec4 fHits, fWaterHits[${MAX_WATER_HITS * WATER_HIT_LANES}];
   highp vec4 fRoadCount, fRoadLights[${ROAD_LIGHT_CARS * ROAD_LIGHT_LANES}];
+  highp vec4 fFarLook;
 };
 #define fSkyScale fSkyAbove.w
 #define fTrueSun (-fMoon.xyz)

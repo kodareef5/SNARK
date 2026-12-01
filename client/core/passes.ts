@@ -178,9 +178,10 @@ export const BENCH_TURN_MS = 15000;
  * `orbShade`). "wakes" draws the sea with none of its local marks (render/water-trails.ts), which are still kept.
  * "splash" throws up no water from what meets it (render/splashes.ts): no sheet, spray, drop or mist of a hit, a hull's
  * bow or a rooster tail. "splashmesh" draws no hit's crown, column or bow sheet as a mesh (render/splash-meshes.ts),
- * and its particles' crown and column are thrown up whole in their place.
+ * and its particles' crown and column are thrown up whole in their place. "farlook" draws the far range with every
+ * detail of the near (render/programs.ts looksFar).
  */
-export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "headlights", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "taps", "cascades", "wakes", "splash", "splashmesh", "souls"] as const;
+export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "headlights", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "taps", "cascades", "wakes", "splash", "splashmesh", "souls", "farlook"] as const;
 export type Effect = (typeof EFFECTS)[number];
 
 export function effectsOff(text: string | null): ReadonlySet<Effect> {
@@ -204,6 +205,7 @@ export function tierWithout(tier: Tier, off: ReadonlySet<Effect>): Tier {
     if (off.has("farblocks")) copy = { ...copy, reach: { ...copy.reach, bases: 0 } };
     if (off.has("farnodes")) copy = { ...copy, reach: { ...copy.reach, trees: 0, rocks: 0, bushes: 0 } };
     if (off.has("farcity")) copy = { ...copy, reach: { ...copy.reach, city: 0 } };
+    if (off.has("farlook")) copy = { ...copy, farLook: false };
     if (off.has("light")) copy = { ...copy, post: null };
     if (off.has("bloom") && copy.post) copy = { ...copy, post: { ...copy.post, bloom: 0 } };
     if (off.has("mirage") && copy.post) copy = { ...copy, post: { ...copy.post, mirage: false } };

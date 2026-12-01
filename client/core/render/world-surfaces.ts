@@ -569,11 +569,12 @@ function finishMaps(id: number, u: number, v: number, spread: number, sample: Wo
  * and otherwise the face's is. `early` is the frame's (FramePacket `worldEarly`): 1 while only the base colours have
  * come, read as the far path reads them, and 2 before any has, the finish its means. `eye`, where given, is the way to the eye, and the finish is read where that ray meets
  * its painted height (assets/tiers.ts `relief`). `wears` is the material made from a recipe the face wears, or 0, drawn
- * where `slots` and `masks` are given (made).
+ * where `slots` and `masks` are given (made). `farLook` draws the far look, as WORLD_GLSL's farLook: the finish's means,
+ * no stain and no made material.
  */
 export function worldSurface(albedo: Out, orm: Out, normal: Out, palette: Numbers, index: number, x: number, y: number, z: number,
   nx: number, ny: number, nz: number, footprint: number, city: Numbers, sample: WorldSample, light = false, smooth: Numbers | null = null, eye: Numbers | null = null, early = 0,
-  wears = 0, slots: Numbers | null = null, masks: WorldSample | null = null, piece: PiecePixel | null = null): number {
+  wears = 0, slots: Numbers | null = null, masks: WorldSample | null = null, piece: PiecePixel | null = null, farLook = false): number {
   const f = finishes[index]!;
   let axis = Math.abs(ny) >= Math.max(Math.abs(nx), Math.abs(nz)) ? 1 : Math.abs(nx) > Math.abs(nz) ? 0 : 2;
   const metres = finishMetres(index, city);
@@ -591,17 +592,23 @@ export function worldSurface(albedo: Out, orm: Out, normal: Out, palette: Number
   scales.rough = f.rough;
   scales.bump = f.bump;
   scales.height = f.height;
-  const wearing = wears > 0 && slots !== null && masks !== null && !light && (!MADE_READS[wears - 1]!.lies || (axis === 1 && ny > 0));
+  const wearing = !farLook && wears > 0 && slots !== null && masks !== null && !light && (!MADE_READS[wears - 1]!.lies || (axis === 1 && ny > 0));
   const own = wearing && piece !== null && (piece.bits & PIECE_OWN) !== 0 ? piece : null;
   if (own) {
     // The face's normal in the piece's frame chooses the way it is read.
     const ax = Math.abs(own.c * nx - own.s * nz), az = Math.abs(own.s * nx + own.c * nz);
     axis = Math.abs(ny) >= Math.max(ax, az) ? 1 : ax > az ? 0 : 2;
   }
-  if (wearing) made(wears, index, axis, x, y, z, nx, nz, footprint, slots!, masks!, secondShare(u, v), own);
+  if (farLook) {
+    for (let c = 0; c < 4; c++) maps.base[c] = f.base[c]!;
+    for (let c = 0; c < 3; c++) maps.mro[c] = f.mean[c]!;
+    maps.mro[3] = 0.5;
+    maps.lean[0] = maps.lean[1] = 0;
+    maps.patch = 0.5;
+  } else if (wearing) made(wears, index, axis, x, y, z, nx, nz, footprint, slots!, masks!, secondShare(u, v), own);
   else finishMaps(index, u, v, spread, sample, light, tangent, depth, early);
   const macro = surfaceNoise(x / 37 + y / 53, z / 37);
-  const stain = light ? 0 : 0.75 * surfaceNoise(x / 8 + z / 19, y / 17 + z / 11) + 0.25 * surfaceNoise(x / 2.9 + z / 7.3, y / 4.1 + z / 3.7);
+  const stain = light || farLook ? 0 : 0.75 * surfaceNoise(x / 8 + z / 19, y / 17 + z / 11) + 0.25 * surfaceNoise(x / 2.9 + z / 7.3, y / 4.1 + z / 3.7);
   const weather = f.weather * city[4]!;
   const wet = clamp(f.wetness + city[5]!);
   const growth = clamp((f.growth + city[6]!) * clamp((macro - 0.42) * 3) * (ny > 0.2 ? 1 : 0.4));
@@ -1267,6 +1274,20 @@ vec2 spalled(vec3 p, vec3 n, int stage) {
  * Texture reads take their footprint from those steps, so they may be made where pixels go different ways.
  */
 export const WORLD_GLSL = `
+// The far look (programs.ts Look): a far program draws it everywhere; a near one blends into it over the band before
+// the far range begins (scene.ts lookFrame) by lookShare, and draws it past that; any other never. It is the finish's
+// means, without the detail that a pixel there is too coarse to show. A near program sets farLook where the share is 1,
+// and while it works out the far look's own finish in the band.
+#ifdef FAR_LOOK
+const bool farLook = true;
+#elif defined(LOOK_FADE)
+bool farLook = false;
+float lookShare(vec3 rel) {
+  return clamp((length(rel) - fFarLook.x) * fFarLook.y, 0.0, 1.0);
+}
+#else
+const bool farLook = false;
+#endif
 uniform vec3 uWorldEye;
 uniform vec3 uWorldPhase[${N}];
 uniform vec4 uSurfaceCity[3];
@@ -1528,18 +1549,25 @@ float worldSurface(inout vec3 albedo, out vec3 orm, inout vec3 n, vec3 face, int
   if (view.z > 0.1) depth = WM[id].z * 0.001 / metres * clamp(2.0 - max(length(dx), length(dy)) * ${fl(RELIEF_TEXELS)}, 0.0, 1.0);
 #endif
   vec3 scales = vec3(f.z, f.y, WM[id].z);
-#ifdef WORLD_WEATHER
   bool own = false;
-  if (worldMade > 0 && (!ML[worldMade] || (axis == 1 && face.y > 0.0))) own = made(worldMade, id, axis, face, rel, dpx, dpy, at, base, mro, bump, tone, scales);
-  else
+  if (farLook) {
+    base = WB[id];
+    mro = WO[id];
+    bump = vec2(0.0);
+    tone = 0.5;
+  } else {
+#ifdef WORLD_WEATHER
+    if (worldMade > 0 && (!ML[worldMade] || (axis == 1 && face.y > 0.0))) own = made(worldMade, id, axis, face, rel, dpx, dpy, at, base, mro, bump, tone, scales);
+    else
 #endif
-  finishMaps(id, q, at, dx, dy, view, depth, base, mro, bump, tone);
+    finishMaps(id, q, at, dx, dy, view, depth, base, mro, bump, tone);
+  }
   float macro = surfaceNoise(vec2(p.x/37.0+p.y/53.0,p.z/37.0));
 #ifdef WORLD_LIGHT
   float stain = 0.0;
   bump = vec2(0.0);
 #else
-  float stain = 0.75*surfaceNoise(vec2(p.x/8.0+p.z/19.0,p.y/17.0+p.z/11.0))+0.25*surfaceNoise(vec2(p.x/2.9+p.z/7.3,p.y/4.1+p.z/3.7));
+  float stain = farLook ? 0.0 : 0.75*surfaceNoise(vec2(p.x/8.0+p.z/19.0,p.y/17.0+p.z/11.0))+0.25*surfaceNoise(vec2(p.x/2.9+p.z/7.3,p.y/4.1+p.z/3.7));
 #endif
   float weather = w.x*uSurfaceCity[1].x;
   float wet = clamp(w.y+uSurfaceCity[1].y,0.0,1.0);

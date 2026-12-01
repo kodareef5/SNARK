@@ -88,6 +88,9 @@ flat in int vMade;
 #endif
 #ifdef FACADE
 flat in int vFacade;
+#ifdef LOOK_FADE
+flat in vec3 vFarColour;
+#endif
 #endif
 uniform float uSolid, uAlpha, uSkin;
 out vec4 o;
@@ -102,10 +105,33 @@ ${TEK_INLAY_GLSL}
 #endif
 void main() {
 ${TRANSFER_CLIP}  vec3 dx = dFdx(vRel), dy = dFdy(vRel);
+#ifdef LOOK_FADE
+  float look = lookShare(vRel);
+  farLook = look >= 1.0;
+#else
+  float look = farLook ? 1.0 : 0.0;
+#endif
   vec3 geometric = normalize(cross(dx, dy));
   vec3 n = geometric;
   vec3 albedo = vColor;
+#if defined(FACADE) && defined(LOOK_FADE)
+  if (farLook) albedo = vFarColour;
+#endif
   vec3 orm = vec3(1.0, 1.0, 0.0);
+#ifdef LOOK_FADE
+  // In the band, the far look's finish to blend into: as the far programs make it.
+  vec3 farAlbedo = albedo, farOrm = orm, farN = geometric;
+#ifdef FACADE
+  farAlbedo = vFarColour;
+#endif
+#ifndef PROBE_NO_SURFACE
+  if (look > 0.0 && !farLook && uSolid < 1.5 && uWorldReady > 0.5) {
+    farLook = true;
+    worldSurface(farAlbedo, farOrm, farN, geometric, vSurface, vRel, dx, dy);
+    farLook = false;
+  }
+#endif
+#endif
   float painted = 0.0;
   int surface = vSurface;
 #ifdef WORLD_WEATHER
@@ -124,7 +150,7 @@ ${TRANSFER_CLIP}  vec3 dx = dFdx(vRel), dy = dFdy(vRel);
   }
 #endif
   float rim = 0.0;
-  if ((wear & ${WEAR_STAGE}) >= 2 && uSolid < 1.5 && uSkin < 0.5 && uWorldReady > 0.5) {
+  if (!farLook && (wear & ${WEAR_STAGE}) >= 2 && uSolid < 1.5 && uSkin < 0.5 && uWorldReady > 0.5) {
     vec2 lost = spalled(vRel + uWorldEye, geometric, wear & ${WEAR_STAGE});
     rim = lost.y;
     if (lost.x > 0.5) {
@@ -151,7 +177,7 @@ ${TRANSFER_CLIP}  vec3 dx = dFdx(vRel), dy = dFdy(vRel);
   float risen = 2.0 - uWorldReady;
 #ifdef WORLD_WEATHER
   // No ground known under it (skyopen.ts NO_GROUND), no weathering by its height over it.
-  if (uSolid < 1.5 && uSkin < 0.5 && uWorldReady > 0.5 && risen > 0.0 && fFacade.z < 1.5 && over < 1e5
+  if (!farLook && uSolid < 1.5 && uSkin < 0.5 && uWorldReady > 0.5 && risen > 0.0 && fFacade.z < 1.5 && over < 1e5
 #ifdef PROBE_NO_WEATHER
     && false
 #endif
@@ -164,7 +190,7 @@ ${TRANSFER_CLIP}  vec3 dx = dFdx(vRel), dy = dFdy(vRel);
   }
 #endif
 #if defined(WORLD_EDGES) || defined(WORLD_EDGE_LINE)
-  if (uSolid < 1.5 && uSkin < 0.5 && uWorldReady > 0.5 && risen > 0.0 && mod(fFacade.z, 2.0) < 0.5
+  if (!farLook && uSolid < 1.5 && uSkin < 0.5 && uWorldReady > 0.5 && risen > 0.0 && mod(fFacade.z, 2.0) < 0.5
 #ifdef PROBE_NO_EDGES
     && false
 #endif
@@ -182,15 +208,25 @@ ${TRANSFER_CLIP}  vec3 dx = dFdx(vRel), dy = dFdy(vRel);
   float roomOpen = 0.0;
   int front = 0;
 #if defined(FACADE) && !defined(PROBE_NO_FACADE)
-  if (uSolid < 1.5 && uSkin < 0.5 && fFacade.y > 0.5 && (front = facade(albedo, orm, n, room, far, roomAt, vFacade, vFace, dFdx(vFace), dFdy(vFace), vOwn, dFdx(vOwn), dFdy(vOwn), vPlace, vEdges, vRel, dx, dy, geometric, vRel.y + uWorldEye.y, over, wear)) == 2) worldSharp = true;
+  if (!farLook && uSolid < 1.5 && uSkin < 0.5 && fFacade.y > 0.5 && (front = facade(albedo, orm, n, room, far, roomAt, vFacade, vFace, dFdx(vFace), dFdy(vFace), vOwn, dFdx(vOwn), dFdy(vOwn), vPlace, vEdges, vRel, dx, dy, geometric, vRel.y + uWorldEye.y, over, wear)) == 2) worldSharp = true;
   // A room is lit by the sky's share over the street at the top of its opening (facade.ts ROOM_OUT).
-  roomOpen = max(skyOpen(roomAt.xyz, geometric, roomAt.w, 0.0), ${ROOM_OPEN_LEAST.toFixed(2)});
+  if (!farLook) roomOpen = max(skyOpen(roomAt.xyz, geometric, roomAt.w, 0.0), ${ROOM_OPEN_LEAST.toFixed(2)});
+#endif
+#ifdef LOOK_FADE
+  if (look > 0.0 && !farLook) {
+    albedo = mix(albedo, farAlbedo, look);
+    orm = mix(orm, farOrm, look);
+    n = normalize(mix(n, farN, look));
+    room *= 1.0 - look;
+    far.a *= 1.0 - look;
+    if (look >= 0.5) worldSharp = orm.y < ${f(WORLD_SHARP)};
+  }
 #endif
   vec3 v = -normalize(vRel);
   // A rough finish mirrors the sky's light, which is a colour; only a smooth one shows the sky's picture.
 #ifdef STREET_FINISH
   float fixtureShare = 0.8;
-  if (vFixture > 0) {
+  if (!farLook && vFixture > 0) {
     albedo = vColor;
     n = geometric;
     vec3 place = vRel + uWorldEye;
@@ -253,13 +289,16 @@ ${TRANSFER_CLIP}  vec3 dx = dFdx(vRel), dy = dFdy(vRel);
   vec3 mirrored = orm.y >= 1.0 ? vec3(0.0) : worldSharp ? skyFrom(r) : skyLight(r);
   mirrored = mix(mirrored, far.rgb * skyLight(-geometric), far.a);
 #ifdef STREET_FINISH
-  float receives = vFixture > 0 ? fixtureShare : front == 2 ? 1.0 : front == 3 ? clamp((0.85-orm.y)*3.0,0.0,1.0) : 0.0;
-  if (front == 0 && uSolid < 1.5 && uSkin < 0.5 && vFixture == 0) {
-    if (surface == ${GLASS}) receives = clamp((0.8-orm.y)*2.5,0.0,1.0);
-    else if (surface == ${STEEL} || surface == ${RUST}) receives = clamp((0.85-orm.y)*3.0,0.0,1.0)*orm.z;
+  if (!farLook) {
+    float receives = vFixture > 0 ? fixtureShare : front == 2 ? 1.0 : front == 3 ? clamp((0.85-orm.y)*3.0,0.0,1.0) : 0.0;
+    if (front == 0 && uSolid < 1.5 && uSkin < 0.5 && vFixture == 0) {
+      if (surface == ${GLASS}) receives = clamp((0.8-orm.y)*2.5,0.0,1.0);
+      else if (surface == ${STEEL} || surface == ${RUST}) receives = clamp((0.85-orm.y)*3.0,0.0,1.0)*orm.z;
+    }
+    receives *= 1.0 - look;
+    orm.y = receives > 0.0 ? glossRoughness(orm.y,receives) : orm.y;
+    mirrored = streetMirror(mirrored,r,vRel,orm.y,receives);
   }
-  orm.y = receives > 0.0 ? glossRoughness(orm.y,receives) : orm.y;
-  mirrored = streetMirror(mirrored,r,vRel,orm.y,receives);
 #endif
 #ifdef PROBE_NO_MIRROR
   mirrored = skyLight(r);
@@ -288,7 +327,7 @@ export const LIT_MESH_FRAGMENT = [
   ["void main() {\n", `${THROUGH}void main() {\n`],
   ["  vec3 orm = vec3(1.0, 1.0, 0.0);\n", "  vec3 orm = vFinish.xyz;\n"],
   ["  vec3 v = -normalize(vRel);\n", "  vec3 v = -normalize(vRel);\n  if (vShare < 1.0) n = v;\n"],
-  ["  orm.y = receives > 0.0", "  if (uSolid >= 2.0 && vShare >= 1.0) receives = max(receives,clamp((0.85-orm.y)*3.0,0.0,1.0)*orm.z);\n  orm.y = receives > 0.0"],
+  ["    receives *= 1.0 - look;\n", "    if (uSolid >= 2.0 && vShare >= 1.0) receives = max(receives,clamp((0.85-orm.y)*3.0,0.0,1.0)*orm.z);\n    receives *= 1.0 - look;\n"],
   ["worldSharp ? skyFrom(r)", "worldSharp || vFinish.y < 1.0 ? skyFrom(r)"],
   ["  o = vec4(shown(lit(albedo, orm * vec3(open, 1.0, 1.0), n, v, mirrored, sunShadow(vRel, geometric)) + localLight, vRel), uAlpha);", "  float shade = sunShadow(vRel, sunward(geometric, vFinish.w));\n  o = vec4(shown(lit(albedo, orm * vec3(open, 1.0, 1.0), n, v, mirrored, shade) + through(albedo, orm, n, vFinish.w, shade) + localLight, vRel), uAlpha * vShare);"],
 ].reduce((text, [from, to]) => swap(text, from!, to!), LIT_FRAGMENT);
@@ -436,12 +475,32 @@ ${LIGHT}${SHADOW_GLSL}${SKY_OPEN_GLSL}${ROOF_GLSL}${AIR}${WORLD_GLSL.replace("WO
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 // The tints of the four samples from i, the picture's samples wrapped round its size as the vertex text reads them.
+// In the band before the far range, a cover's finish and wear blended into the far look's: its finish's means.
+void groundLook(inout vec3 albedo, inout vec3 orm, inout vec3 n, vec3 a0, vec3 level, vec3 geometric, int id, float look, vec3 dx, vec3 dy) {
+#ifdef LOOK_FADE
+  if (look <= 0.0 || farLook) return;
+  vec3 fa = a0, fo, fn = level;
+  farLook = true;
+  worldSurface(fa, fo, fn, geometric, id, vRel, dx, dy);
+  farLook = false;
+  albedo = mix(albedo, fa, look);
+  orm = mix(orm, fo, look);
+  n = normalize(mix(n, fn, look));
+  worldSharp = orm.y < ${f(WORLD_SHARP)};
+#endif
+}
 ivec4 tintsAt(ivec2 i) {
   ivec2 n = textureSize(uTint, 0), w = ivec2(uWrap);
   return ivec4(texelFetch(uTint, (i + w) % n, 0).r, texelFetch(uTint, (i + ivec2(1, 0) + w) % n, 0).r, texelFetch(uTint, (i + ivec2(0, 1) + w) % n, 0).r, texelFetch(uTint, (i + 1 + w) % n, 0).r);
 }
 void main() {
   vec3 dx = dFdx(vRel), dy = dFdy(vRel);
+#ifdef LOOK_FADE
+  float look = lookShare(vRel);
+  farLook = look >= 1.0;
+#else
+  float look = farLook ? 1.0 : 0.0;
+#endif
   vec3 geometric = normalize(cross(dx, dy));
   float footprint = max(length(dx.xz), length(dy.xz));
   vec2 world = vRel.xz + uWorldEye.xz;
@@ -453,7 +512,7 @@ void main() {
   uvec4 streetK;
   streets = streetsAt(world, streetE, streetK);
 #endif
-  vec2 s = clamp(vAt + (streets ? vec2(0.0) : groundWander(world, footprint) / uField.z), vec2(0.0), uLast);
+  vec2 s = clamp(vAt + (streets || farLook ? vec2(0.0) : groundWander(world, footprint) * (1.0 - look) / uField.z), vec2(0.0), uLast);
   ivec2 i = min(ivec2(s), ivec2(uLast) - 1);
   ivec4 tints = tintsAt(i);
   // A walk's edge is straight: where the sidewalk is one of the four, the cover is looked up where the pixel is.
@@ -476,11 +535,15 @@ void main() {
 #else
   if (uWorldReady > 0.5) {
 #endif
+    vec3 a0 = albedo;
     float h = worldSurface(albedo, orm, n, geometric, groundSurface(tint), vRel, dx, dy), share;
 #ifdef WORLD_ROAD
-    groundWorn(albedo, orm, n, groundSurface(tint), vRel + uWorldEye, vAt, dx, dy);
-    worldSharp = orm.y < ${f(WORLD_SHARP)};
+    if (!farLook) {
+      groundWorn(albedo, orm, n, groundSurface(tint), vRel + uWorldEye, vAt, dx, dy);
+      worldSharp = orm.y < ${f(WORLD_SHARP)};
+    }
 #endif
+    groundLook(albedo, orm, n, a0, level, geometric, groundSurface(tint), look, dx, dy);
     // Where it meets another finish, the higher of the two shows through the other, and a walk meets it on a line; a
     // street's band meets the next on its line.
     int other = streets ? streetOther : groundMeet(tint, tints, s - vec2(i), share);
@@ -488,12 +551,13 @@ void main() {
     bool straight = streets || (other >= 0 && (groundSurface(tint) == GROUND_WALK || groundSurface(other) == GROUND_WALK));
     if (straight && !streets) share = walkMeet(share, footprint);
     if (share > 0.0) {
-      vec3 albedo2 = groundColour(other), orm2, n2 = level;
+      vec3 albedo2 = groundColour(other), orm2, n2 = level, b0 = albedo2;
       float h2 = worldSurface(albedo2, orm2, n2, geometric, groundSurface(other), vRel, dx, dy);
       float b = straight ? share : higher(h, h2, share, ${f(GROUND_SCALE)}, ${f(GROUND_BAND)});
 #ifdef WORLD_ROAD
-      groundWorn(albedo2, orm2, n2, groundSurface(other), vRel + uWorldEye, vAt, dx, dy);
+      if (!farLook) groundWorn(albedo2, orm2, n2, groundSurface(other), vRel + uWorldEye, vAt, dx, dy);
 #endif
+      groundLook(albedo2, orm2, n2, b0, level, geometric, groundSurface(other), look, dx, dy);
       asphalt = mix(asphalt,groundSurface(other) == ${DRY_ASPHALT.surface} ? 1.0 : 0.0,b);
       albedo = mix(albedo, albedo2, b);
       orm = mix(orm, orm2, b);

@@ -7,6 +7,9 @@ import {
   DRAW_SCREENS, FACE_FLOATS, FACE_HIGH, FACE_LEVELS, FACE_WIDE, DRAW_RANGED, DRAW_TEXTURED, DRAW_TWO_SIDED, DRAW_WATER, FRAME, FRAME_FLOATS, FramePacket, MAX_CASCADES, MAX_CASTERS, MAX_DRAWS, SOURCE_MAP,
   SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, STEP_NEAR_SEE, STREET_SIDE, STREET_TILE_BYTES, STREET_TILE_SIDE, TILE_CASTS, TRANSIENT_BUFFER, boneRows,
   quadIndices, stepOf, type TextureUpload,
+  FAR_LOOK_AT,
+  FAR_LOOK_NEAR,
+  FAR_LOOK_ON,
 } from "../core/render/packet.ts";
 import { MASK_LAYER, MASK_MATERIALS, SURFACE_NAMES, SURFACE_PREFIX } from "../../content/surfaces.ts";
 import { SKY_MATERIAL } from "../core/render/atmosphere.ts";
@@ -1730,7 +1733,7 @@ export class GlRenderer {
       c.skinned = lod.skin;
       // In the far depth range a building's pixel is past what lights only near the eye (programs.ts flatFar).
       const chosen = drawProgram(p, d, c.material);
-      const far = chosen === PROGRAM.flat && s === STEP_FAR && p.split > 0 && this.farFlat;
+      const far = chosen === PROGRAM.flat && s === STEP_FAR && p.split > 0 && this.farFlat && p.frame[FAR_LOOK_AT + 2] !== FAR_LOOK_NEAR;
       const prog = this.use(!far ? chosen : this.cityFar && p.drawBuffer[d] === CITY_BUFFER ? PROGRAM.cityFar : PROGRAM.flatFar, p);
       const fire = (flags & DRAW_FIRE) !== 0;
       this.set(blend, (textured || !blend || fire) && (flags & DRAW_TWO_SIDED) === 0, (flags & DRAW_CUTOUT) !== 0, false, fire);
@@ -2144,7 +2147,11 @@ export class GlRenderer {
    * `tiles`, draws the step's terrain tiles in its range where `groundAt` puts them.
    */
   private step(p: FramePacket, s: number, tiles = false): void {
-    if (this.groundLeft) this.tiles(p, 1 << (tiles ? s : s - 1), PROGRAM.terrain, PROGRAM.terrainWindow);
+    if (this.groundLeft) {
+      // The ground in the far range in the far look (programs.ts terrainFar).
+      const at = tiles ? s : s - 1, look = at === STEP_FAR && p.frame[FAR_LOOK_AT + 2] === FAR_LOOK_ON;
+      this.tiles(p, 1 << at, look ? PROGRAM.terrainFar : PROGRAM.terrain, look ? PROGRAM.terrainWindowFar : PROGRAM.terrainWindow);
+    }
     this.groundLeft = false;
     if (tiles) return;
     const gl = this.gl;
@@ -2208,7 +2215,7 @@ export class GlRenderer {
       gl.drawElementsInstanced(gl.TRIANGLES, this.tileGround, gl.UNSIGNED_SHORT, 0, n);
       this.drawCalls++;
       // The skirts hide gaps between tiles from the view. Cast, they would stand under the ground.
-      if (map !== PROGRAM.terrain) continue;
+      if (map !== PROGRAM.terrain && map !== PROGRAM.terrainFar) continue;
       this.set(false, false, false, true);
       gl.polygonOffset(0, SKIRT_BEHIND);
       gl.drawElementsInstanced(gl.TRIANGLES, this.tileIndexCount - this.tileGround, gl.UNSIGNED_SHORT, this.tileGround * 2, n);

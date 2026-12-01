@@ -52,7 +52,7 @@ import { fieldSees } from "../../client/core/render/field-line.ts";
 import { drawSplash } from "./splash.ts";
 import { FACE_PLAIN, FACE_WEARS, PIECE_MADE_AT, PIECE_MADE_BITS, PIECE_STAGE, PIECE_STATE_AT, PieceFit } from "../../client/core/render/piece-fit.ts";
 import { WEAR_OVER_MADE, WEAR_STAGE, pieceMade, pieceShown, pieceWear, wearShade } from "../../client/core/render/pieces.ts";
-import { MADE_AT, DROPS_AT, DROP_STREAKS, ATLAS_REGION, ATLAS_WIDTH, BEND_BUFFERS, BONE_FLOATS, DRAW_BENT, DRAW_HEAT_SHIFT, GLASS_AT, DETAIL, DETAIL_FLOATS, DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, GLOW_STEPS, SMOKE_STEPS, DRAW_FIELD, DRAW_FIRE, DRAW_SPLASH, DETAIL_GLASS, DETAIL_TIRE, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_WAKE, DETAIL_WIRE, DRAW_ORB, DRAW_SCREENS, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_EMISSIVE, DRAW_SKYLINE, SKYLINE_MAX_FOG, DRAW_ONE_BONE, DRAW_PIECE, DRAW_PLAIN, DRAW_PRINTED, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, SIZE_REGION, SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER, WORLD_LAYERS, quadIndices, stepOf, type TextureUpload, SHORE_AT, DETAIL_SHADED_POOL, MAX_CONTACTS } from "../../client/core/render/packet.ts";
+import { FAR_LOOK_AT, MADE_AT, DROPS_AT, DROP_STREAKS, ATLAS_REGION, ATLAS_WIDTH, BEND_BUFFERS, BONE_FLOATS, DRAW_BENT, DRAW_HEAT_SHIFT, GLASS_AT, DETAIL, DETAIL_FLOATS, DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, GLOW_STEPS, SMOKE_STEPS, DRAW_FIELD, DRAW_FIRE, DRAW_SPLASH, DETAIL_GLASS, DETAIL_TIRE, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_WAKE, DETAIL_WIRE, DRAW_ORB, DRAW_SCREENS, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_EMISSIVE, DRAW_SKYLINE, SKYLINE_MAX_FOG, DRAW_ONE_BONE, DRAW_PIECE, DRAW_PLAIN, DRAW_PRINTED, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, SIZE_REGION, SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER, WORLD_LAYERS, quadIndices, stepOf, type TextureUpload, SHORE_AT, DETAIL_SHADED_POOL, MAX_CONTACTS } from "../../client/core/render/packet.ts";
 import { HALF_HEIGHT, OUTLINE_RGB, digitsOf, halfWidth } from "../../client/core/render/digits.ts";
 import { WET_DARK, WET_ROUGH, shoreWet } from "../../client/core/render/bank.ts";
 import { AMBIENT, CHECK_COARSE, CHECK_COARSE_FADE, CHECK_COARSE_SIZE, CHECK_FINE, CHECK_FINE_FADE, CHECK_INSET, DIFFUSE, WATER_ALPHA } from "../../client/core/render/shading.ts";
@@ -313,7 +313,7 @@ let streetEye = [0, 0], streetsDrawn = false;
  * metres wide, as LIT_TERRAIN_FRAGMENT chooses it from the picture's own samples (world-surfaces.ts `groundCover`), and
  * into `out` the other finish's tint it meets there and how much of it is wanted (`groundMeet`).
  */
-function groundPair(hf: Heightfield, pic: GroundPicture, x: number, z: number, footprint: number, desert: boolean, out: Float64Array): number {
+function groundPair(hf: Heightfield, pic: GroundPicture, x: number, z: number, footprint: number, desert: boolean, out: Float64Array, look = 0): number {
   const metres = hf.cell * pic.step, finish = (tint: number): number => surfaceIndex(tint, true, desert ? "las-vegas" : "default");
   // Near a street, on the window's tiles round the camera, its edges from its lines (STREETS_GLSL), the cover looked up
   // where the point is; a share of -1 - share says so to the shading (litFlat). Where one of the four samples is of a
@@ -336,7 +336,10 @@ function groundPair(hf: Heightfield, pic: GroundPicture, x: number, z: number, f
     return cover;
   }
   groundWander(x, z, footprint, wander);
-  const look = (wx: number, wz: number): number => {
+  // The far look wanders not at all, and the band toward it less (LIT_TERRAIN_FRAGMENT).
+  wander[0]! *= look >= 1 ? 0 : 1 - look;
+  wander[1]! *= look >= 1 ? 0 : 1 - look;
+  const coverAt = (wx: number, wz: number): number => {
     const s = Math.min(Math.max((x + wx) / metres - pic.i / pic.step, 0), pic.lastI);
     const t = Math.min(Math.max((z + wz) / metres - pic.j / pic.step, 0), pic.lastJ);
     const i = Math.min(Math.floor(s), pic.lastI - 1), j = Math.min(Math.floor(t), pic.lastJ - 1);
@@ -344,12 +347,34 @@ function groundPair(hf: Heightfield, pic: GroundPicture, x: number, z: number, f
     const v = hf.tints(si, sj, si + pic.step, sj + pic.step), at = v.off + sj * v.stride + si, down = pic.step * v.stride;
     const a = v.tint[at]!, b = v.tint[at + pic.step]!, c = v.tint[at + down]!, d = v.tint[at + down + pic.step]!;
     // A walk's edge is straight: where the sidewalk is one of the four, the cover is looked up where the point is.
-    if ((wx !== 0 || wz !== 0) && [a, b, c, d].some((tint) => finish(tint) === GROUND_WALK)) return look(0, 0);
+    if ((wx !== 0 || wz !== 0) && [a, b, c, d].some((tint) => finish(tint) === GROUND_WALK)) return coverAt(0, 0);
     const cover = groundCover(a, b, c, d, s - i, t - j);
     groundMeet(cover, a, b, c, d, s - i, t - j, finish, out);
     return cover;
   };
-  return look(wander[0]!, wander[1]!);
+  return coverAt(wander[0]!, wander[1]!);
+}
+/** How far into the band before the far range a point `dist` metres off is drawn in the far look, as WORLD_GLSL's lookShare. */
+function lookShare(p: FramePacket, dist: number): number {
+  return Math.min(1, Math.max(0, (dist - p.frame[FAR_LOOK_AT]!) * p.frame[FAR_LOOK_AT + 1]!));
+}
+const farAlbedo = new Float64Array(3), farOrm = new Float64Array(3), farNormal = new Float64Array(3);
+/** In the band, `albedo`, `orm` and `normal` blended by `look` into the far look's (WORLD_GLSL groundLook and LIT's blend). */
+function blendFar(albedoIn: Float64Array, ormIn: Float64Array, normalIn: Float64Array, look: number): void {
+  for (let c = 0; c < 3; c++) {
+    albedoIn[c] = albedoIn[c]! + (farAlbedo[c]! - albedoIn[c]!) * look;
+    ormIn[c] = ormIn[c]! + (farOrm[c]! - ormIn[c]!) * look;
+    normalIn[c] = normalIn[c]! + (farNormal[c]! - normalIn[c]!) * look;
+  }
+  const l = Math.hypot(normalIn[0]!, normalIn[1]!, normalIn[2]!);
+  for (let c = 0; c < 3; c++) normalIn[c]! /= l;
+}
+/** A cover's finish and wear blended into the far look's means of it by `look`, as LIT_TERRAIN_FRAGMENT's groundLook. */
+function groundLook(albedoIn: Float64Array, ormIn: Float64Array, normalIn: Float64Array, a0: Float64Array, index: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, footprint: number, p: FramePacket, sample: WorldSample, touch: boolean, smooth: Float64Array | null, eyeIn: Float64Array, look: number): void {
+  farAlbedo.set(a0);
+  farNormal[0] = smooth ? smooth[0]! : nx; farNormal[1] = smooth ? smooth[1]! : ny; farNormal[2] = smooth ? smooth[2]! : nz;
+  worldSurface(farAlbedo, farOrm, farNormal, farAlbedo, index, x, y, z, nx, ny, nz, footprint, p.surfaceCity, sample, touch, smooth, p.tier.relief ? eyeIn : null, finishesEarly, 0, null, null, null, true);
+  blendFar(albedoIn, ormIn, normalIn, look);
 }
 /** What LIT lights a flat draw as: no occlusion, fully rough, not metal. Its highlight mirrors nothing. */
 const ROUGH = [1, 1, 0];
@@ -383,6 +408,8 @@ const ballShade = (p: FramePacket, x: number, y: number, z: number): number => (
 function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: number, rx: number, ry: number, rz: number, nx: number, ny: number, nz: number, sample: WorldSample | null = null, ground = false, footprint = 0, look?: (view: ArrayLike<number>, out: Float64Array | Float32Array | number[]) => void, smooth: Float64Array | null = null, finish?: FinishTable, row = 0, open = 1, other = -1, share = 0, weather: ArrayLike<number> | null = null, over = 0, edge: ArrayLike<number> | null = null, facade: ArrayLike<number> | null = null, facadeSample: FacadeSample | null = null, roomOpen: RoomOpen | null = null, fixture = 0, made = 0, input: ArrayLike<number> | null = null, seams = 0): void {
   const headlights = roadLight(p.frame, rx, ry, rz, nx, ny, nz);
   const dist = Math.sqrt(rx * rx + ry * ry + rz * rz), cast = ballShade(p, rx, ry, rz);
+  // The far look past the band before the far range, blended into over it (WORLD_GLSL).
+  const toFar = lookShare(p, dist), farLook = toFar >= 1;
   // A near chunk's piece's wear rides over its material (pieces.ts): it is darker by its stage, as PIECE_SHADE has it.
   const wear = made >> WEAR_OVER_MADE, dim = wearShade(wear);
   made &= (1 << WEAR_OVER_MADE) - 1;
@@ -399,9 +426,10 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
   }
   const piece = joined ? joinedPiece : input;
   for (let c = 0; c < 3; c++) albedo[c] = srgbToLinear((pal[colorIndex * 4 + c]! / 255) * dim);
-  // Where no facade's part is drawn, a window is its bay's mean (facade.ts facadeFarVertex).
-  const bay = !ground && facade && facade[0] === FACADE_FAR && FACADE_TIERS[p.tier.name] ? facadeFarColour(colorIndex) : null;
-  if (bay) for (let c = 0; c < 3; c++) albedo[c] = srgbToLinear(bay[c]! * dim);
+  // Where no facade's part is drawn, a window is its bay's mean (facade.ts facadeFarVertex), and so in the far look.
+  const bay = !ground && facade && (facade[0] === FACADE_FAR || toFar > 0) && FACADE_TIERS[p.tier.name] ? facadeFarColour(colorIndex) : null;
+  for (let c = 0; c < 3; c++) farAlbedo[c] = bay ? srgbToLinear(bay[c]! * dim) : albedo[c]!;
+  if (bay && (facade![0] === FACADE_FAR || farLook)) albedo.set(farAlbedo);
   normal[0] = smooth ? smooth[0]! : nx;
   normal[1] = smooth ? smooth[1]! : ny;
   normal[2] = smooth ? smooth[2]! : nz;
@@ -419,15 +447,15 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
     const twice = 2 * (normal[0]! * eye[0]! + normal[1]! * eye[1]! + normal[2]! * eye[2]!);
     for (let c = 0; c < 3; c++) reflected[c] = twice * normal[c]! - eye[c]!;
     if (worldOrm[1]! < 1 && look) skyFrom(mirrored, p.frame, reflected, look);
-    if (finish.pixels[own + 3] === 255) {
-      const share = Math.max(0, Math.min(1, (0.85 - worldOrm[1]!) * 3)) * worldOrm[2]!;
+    if (finish.pixels[own + 3] === 255 && !farLook) {
+      const share = Math.max(0, Math.min(1, (0.85 - worldOrm[1]!) * 3)) * worldOrm[2]! * (1 - toFar);
       if (share) worldOrm[1] = glossRoughness(worldOrm[1]!, share, p.frame[FRAME.streetLook]!);
       streetMirror(mirrored,p,reflected,rx,ry,rz,worldOrm[1]!,share);
     }
     opened.set([worldOrm[0]! * open, worldOrm[1]!, worldOrm[2]!]);
     lit(light, albedo, opened, normal, eye, p.frame, worldOrm[1]! < 1 && look ? mirrored : NOTHING, cast, DIELECTRIC, headlights);
     through(light, albedo, worldOrm, normal, p.frame, finish.pixels[own + 1027]! / 255, cast);
-  } else if (fixture) {
+  } else if (fixture && !farLook) {
     const twice = 2*(nx*eye[0]!+ny*eye[1]!+nz*eye[2]!);
     for (let c=0; c<3; c++) reflected[c] = twice*normal[c]!-eye[c]!;
     const originalRough = (fixture === 1 ? 0.37 : fixture === 2 ? 0.58 : 0.26) + 0.055*Math.sin((rx+p.camX)*3+(rz+p.camZ)*2+(ry+p.camY)*9);
@@ -442,6 +470,7 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
       weatherVehicle(albedo,opened,wx,wy,wz,0,0.32);
       share = tire ? 0 : (1-opened[1]!)*(fixture === 7 ? 0.32 : 1);
     }
+    share *= 1 - toFar;
     const rough = glossRoughness(opened[1]!, share, p.frame[FRAME.streetLook]!);
     if ((fixture === 3 || fixture === 4) && look) skyFrom(mirrored,p.frame,reflected,look);
     else skyLight(mirrored,p.frame,reflected);
@@ -452,9 +481,15 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
     const city = p.surfaceCity[7] ? "las-vegas" : "default", touch = p.tier.finish === "light";
     // A piece's face that wears its material in a colour of the mesh's own takes the piece's finish (worldVertex).
     let index = surfaceIndex(piece && piece[5]! >= 65536 ? (piece[5]! >> 16) - 1 : colorIndex, ground, city);
+    // In the band, the far look's own finish to blend into, as the far programs make it.
+    const blend = !ground && toFar > 0 && !farLook;
+    if (blend) {
+      farNormal[0] = smooth ? smooth[0]! : nx; farNormal[1] = smooth ? smooth[1]! : ny; farNormal[2] = smooth ? smooth[2]! : nz;
+      worldSurface(farAlbedo, farOrm, farNormal, farAlbedo, index, rx + p.camX, ry + p.camY, rz + p.camZ, nx, ny, nz, footprint, p.surfaceCity, sample, touch, smooth, p.tier.relief ? eye : null, finishesEarly, 0, null, null, null, true);
+    }
     // Past worn, a wall is lost to its core in patches, where the program weathers, as LIT has it.
     let rim = 0;
-    if ((wear & WEAR_STAGE) >= 2 && !ground && !touch && weather && weather[3]! >= 0) {
+    if (!farLook && (wear & WEAR_STAGE) >= 2 && !ground && !touch && weather && weather[3]! >= 0) {
       const lost = spalled(rx + p.camX, ry + p.camY, rz + p.camZ, nx, ny, nz, wear & WEAR_STAGE);
       rim = lost[1]!;
       if (lost[0]! > 0.5) {
@@ -466,7 +501,8 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
     let asphalt = ground && index === DRY_ASPHALT.surface ? 1 : 0;
     // A material made from a recipe is drawn where the tier makes its layers, on what weathers.
     const side = ground || touch || !weather || weather[3]! < 0 || made === 0 ? 0 : texgenSide(p.tier, p.tier.finishes);
-    const h = worldSurface(albedo, worldOrm, normal, albedo, index, rx + p.camX, ry + p.camY, rz + p.camZ, nx, ny, nz, footprint, p.surfaceCity, sample, touch, smooth, p.tier.relief ? eye : null, finishesEarly, side > 0 ? made : 0, TWIN_SLOTS, side > 0 ? madeTwin(side) : null, side > 0 && piece && (piece[5]! & PIECE_OWN) !== 0 ? piecePixel(piece) : null);
+    const a0 = ground ? Float64Array.from(albedo) : null;
+    const h = worldSurface(albedo, worldOrm, normal, albedo, index, rx + p.camX, ry + p.camY, rz + p.camZ, nx, ny, nz, footprint, p.surfaceCity, sample, touch, smooth, p.tier.relief ? eye : null, finishesEarly, side > 0 ? made : 0, TWIN_SLOTS, side > 0 ? madeTwin(side) : null, side > 0 && piece && (piece[5]! & PIECE_OWN) !== 0 ? piecePixel(piece) : null, farLook);
     if (rim > 0) for (let c = 0; c < 3; c++) albedo[c]! *= 1 - SPALL_RIM * rim;
     // Asphalt's and sand's wear, as LIT_TERRAIN_FRAGMENT has it where the tier reads the finishes in full: it reads the
     // packed array's masks, so it comes up with them as the weathering does.
@@ -477,17 +513,20 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
     if (nearStreet) share = -10 - share;
     else if (lined) share = -1 - share;
     const worn = ground && !touch && (road || walks) && finishesEarly < 1;
-    if (worn) wornGround(albedo, worldOrm, normal, index, rx + p.camX, rz + p.camZ, footprint, p.surfaceCity, sample, road, walks, lined, nearStreet);
+    if (worn && !farLook) wornGround(albedo, worldOrm, normal, index, rx + p.camX, rz + p.camZ, footprint, p.surfaceCity, sample, road, walks, lined, nearStreet);
+    if (a0 && toFar > 0 && !farLook) groundLook(albedo, worldOrm, normal, a0, index, rx + p.camX, ry + p.camY, rz + p.camZ, nx, ny, nz, footprint, p, sample, touch, smooth, eye, toFar);
     // A walk meets another finish on a line (walkMeet), and elsewhere the higher of the two shows through.
     const second = other >= 0 ? surfaceIndex(other, true, city) : -1;
     const straight = lined || (ground && other >= 0 && (index === GROUND_WALK || second === GROUND_WALK));
     if (straight && !lined) share = walkMeet(share, footprint);
     if (other >= 0 && share > 0) {
       for (let c = 0; c < 3; c++) albedo2[c] = srgbToLinear(pal[other * 4 + c]! / 255);
-      const h2 = worldSurface(albedo2, orm2, normal2, albedo2, second, rx + p.camX, ry + p.camY, rz + p.camZ, nx, ny, nz, footprint, p.surfaceCity, sample, touch, smooth, p.tier.relief ? eye : null, finishesEarly);
+      const b0 = Float64Array.from(albedo2);
+      const h2 = worldSurface(albedo2, orm2, normal2, albedo2, second, rx + p.camX, ry + p.camY, rz + p.camZ, nx, ny, nz, footprint, p.surfaceCity, sample, touch, smooth, p.tier.relief ? eye : null, finishesEarly, 0, null, null, null, farLook);
       const b = straight ? share : higher(h, h2, share, GROUND_SCALE, GROUND_BAND);
       if (ground) asphalt += ((second === DRY_ASPHALT.surface ? 1 : 0) - asphalt) * b;
-      if (worn) wornGround(albedo2, orm2, normal2, second, rx + p.camX, rz + p.camZ, footprint, p.surfaceCity, sample, road, walks, lined, nearStreet);
+      if (worn && !farLook) wornGround(albedo2, orm2, normal2, second, rx + p.camX, rz + p.camZ, footprint, p.surfaceCity, sample, road, walks, lined, nearStreet);
+      if (ground && toFar > 0 && !farLook) groundLook(albedo2, orm2, normal2, b0, second, rx + p.camX, ry + p.camY, rz + p.camZ, nx, ny, nz, footprint, p, sample, touch, smooth, eye, toFar);
       for (let c = 0; c < 3; c++) {
         albedo[c] = albedo[c]! * (1 - b) + albedo2[c]! * b;
         worldOrm[c] = worldOrm[c]! * (1 - b) + orm2[c]! * b;
@@ -509,7 +548,7 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
     }
     // The weathering and the edges read the packed maps, so they come up with them, as LIT has it.
     const risen = 1 - finishesEarly;
-    if (weather && weather[3]! >= 0 && !ground && !touch && risen > 0 && over < 1e5) {
+    if (!farLook && weather && weather[3]! >= 0 && !ground && !touch && risen > 0 && over < 1e5) {
       risenFrom(albedo, worldOrm, normal);
       // A piece's weathering runs by its own axis nearest the face's normal, as LIT has it.
       const wf = piece && (piece[5]! & PIECE_OWN) !== 0 ? ownFace(piecePixel(piece), nx, ny, nz, faceNow) : null;
@@ -535,7 +574,14 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
     facadeIO.coated = false;
     facadeIO.room.fill(0);
     facadeIO.farShare = 0;
-    if (facade && facade[0]! >= 0 && facadeSample && tier && p.frame[FRAME.facade + 1]! > 0.5) glass = facadeFlat(facade, nx, ny, nz, rx, ry, rz, dist, over, p.frame[FRAME.facade]!, tier, facadeSample, wear);
+    if (!farLook && facade && facade[0]! >= 0 && facadeSample && tier && p.frame[FRAME.facade + 1]! > 0.5) glass = facadeFlat(facade, nx, ny, nz, rx, ry, rz, dist, over, p.frame[FRAME.facade]!, tier, facadeSample, wear);
+    // In the band, all that blended into the far look's own, its room's light and its mirror's with it (LIT).
+    if (blend) {
+      blendFar(albedo, worldOrm, normal, toFar);
+      for (let c = 0; c < 3; c++) facadeIO.room[c]! *= 1 - toFar;
+      facadeIO.farShare *= 1 - toFar;
+      if (toFar >= 0.5) glass = false;
+    }
     const plate = !touch && made === TEK_FIELD && piece !== null && (piece[5]! & (PIECE_OWN | PIECE_FIXED)) === PIECE_OWN;
     const solid = piece !== null && (piece[5]! & PIECE_ALLOY) !== 0;
     const field = plate && !solid;
@@ -575,11 +621,11 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
     const plainFace = !facade || facade[0]! <= 0 || !facadeSample || !tier || p.frame[FRAME.facade+1]! <= 0.5;
     const surfaceShare = !ground && plainFace ? worldReceiver(index,worldOrm[1]!,worldOrm[2]!) : 0;
     const coated = facadeIO.coated;
-    const finishShare = glass ? 1 : coated ? Math.max(0,Math.min(1,(0.85-worldOrm[1]!)*3)) : surfaceShare;
+    const finishShare = farLook ? 0 : (glass ? 1 : coated ? Math.max(0,Math.min(1,(0.85-worldOrm[1]!)*3)) : surfaceShare) * (1 - toFar);
     if (finishShare) worldOrm[1] = glossRoughness(worldOrm[1]!,finishShare,p.frame[FRAME.streetLook]!);
     // The ground mirrors the ball too, as LIT_TERRAIN_FRAGMENT has it.
     if (ground && worldOrm[1]! < 1) orbMirror(mirrored, p.frame, reflected, rx, ry, rz, worldOrm[1]!, 1);
-    streetMirror(mirrored,p,reflected,rx,ry,rz,worldOrm[1]!,finishShare);
+    if (!farLook) streetMirror(mirrored,p,reflected,rx,ry,rz,worldOrm[1]!,finishShare);
     worldOrm[0]! *= open;
     lit(light, albedo, worldOrm, normal, eye, p.frame, (sharp && !look) || worldOrm[1]! >= 1 ? NOTHING : mirrored, cast, DIELECTRIC, headlights);
     if (field) {
@@ -2292,7 +2338,7 @@ export class Rasterizer {
             // Only what ends in front is shaded, once the opaque draws are done (`resolve`). The ground's cover is chosen here.
             const s = this.deferredAt;
             const g6 = at * 6;
-            const tint = ground ? groundPair(this.hf, this.picture, rx + p.camX, rz + p.camZ, reach, p.surfaceCity[7] !== 0, meet) : colorIndex;
+            const tint = ground ? groundPair(this.hf, this.picture, rx + p.camX, rz + p.camZ, reach, p.surfaceCity[7] !== 0, meet, lookShare(p, Math.hypot(rx, ry, rz))) : colorIndex;
             this.deferredOther[at] = ground ? meet[0]! : -1;
             this.deferredShare[at] = ground ? meet[1]! : 0;
             this.owned(rx, ry, rz, nx, ny, nz, ownNow);

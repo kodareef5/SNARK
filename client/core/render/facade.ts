@@ -1169,6 +1169,24 @@ export function facadeFarVertex(vertex: string): string {
   const lines = FAR_COLOURS.map(([i, c], k) => `  ${k ? "else " : ""}if (i == ${i}u) vColor = vec3(${c.map((v) => v.toFixed(4)).join(", ")});\n`);
   return vertex.replace(fetch, fetch + lines.join(""));
 }
+/**
+ * A near facade program's vertex text that fades into the far look (programs.ts Look): the colour the far programs draw
+ * the vertex in, vFarColour, as light. It is made as facadeFarVertex makes theirs, after the palette's read and what a
+ * landmark's own finish puts there (glsl.ts finishVertex, which goes in after this): a glazed colour its bay's mean,
+ * then darkened by a piece's wear as vColor is, and made light as worldVertex makes vColor.
+ */
+export function farColourVertex(vertex: string): string {
+  const fetch = "  vColor = texelFetch(uPalette, ivec2(int(i), 0), 0).rgb;\n";
+  const light = "  vColor = mix(vColor / 12.92, pow((vColor + 0.055) / 1.055, vec3(2.4)), step(0.04045, vColor));\n";
+  const from = vertex.indexOf(fetch) + fetch.length, to = vertex.indexOf(light);
+  if (from < fetch.length || to < from || !vertex.includes("out vec3 vRel;")) throw new Error("farColourVertex: not a lit flat vertex text");
+  const means = FAR_COLOURS.map(([i, c], k) => `  ${k ? "else " : ""}if (i == ${i}u) farColour = vec3(${c.map((v) => v.toFixed(4)).join(", ")});\n`).join("");
+  // Whatever changes vColor between the two changes the far colour the same way: a piece's wear darkens both.
+  const between = vertex.slice(from, to).replace(/^(\s*)if \((.+)\) vColor \*= (.+);$/gm, "$1if ($2) { vColor *= $3; farColour *= $3; }");
+  if (/\bvColor\s*\*?=/.test(between.replace(/\{ vColor \*= [^;]+; farColour \*= [^;]+; \}/g, ""))) throw new Error("farColourVertex: vColor changes in a way the far colour does not follow");
+  const lit = light.replaceAll("vColor", "farColour").replace("  farColour =", "  vFarColour =");
+  return vertex.slice(0, from).replace("out vec3 vRel;", "out vec3 vRel;\nflat out vec3 vFarColour;") + `  vec3 farColour = vColor;\n${means}` + between + light + lit + vertex.slice(to + light.length);
+}
 /** The palette colours facadeFarVertex draws as their bay's mean, and that mean as a display value, to four places. */
 const FAR_COLOURS: readonly (readonly [number, readonly number[]])[] = Object.entries(FACADE_COLOURS).filter(([, c]) => c === 1 || c === 2).sort((a, b) => a[1] - b[1]).map(([i, c]) => [Number(i), farMean(c).map((v) => Number(toSrgb(v).toFixed(4)))]);
 /** facadeFarVertex's twin: the display value palette colour `i` is drawn in where no facade's part is, or null for its own. */

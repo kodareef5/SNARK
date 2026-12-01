@@ -48,6 +48,8 @@ export interface Tier {
   readonly lit: boolean;
   /** Metres from the camera at which the far depth range begins. 0 for one range. */
   readonly split: number;
+  /** false: the far range keeps every detail of the near, as a bench's `off=farlook` asks (render/programs.ts looksFar). */
+  readonly farLook?: false;
   /**
    * Metres to the end of the view: the ground, the sea, lakes and the city past the far city (as blocks of its tops,
    * render/cityblocks.ts) are drawn to it, the haze gives way to the dome over its last fifth, and the camera's far plane
@@ -362,3 +364,6 @@ export function forTouch(tier: Tier, touchFirst: boolean): Tier {
 
 /** The tiers the settings offer: on a touch-first device, those whose touch rule does not leave them out. */
 export const offeredTiers = (touchFirst: boolean): readonly Tier[] => TIERS.filter((t) => !touchFirst || t.touch?.offered !== false);
+
+/** Whether a tier draws its far range in the far look (render/programs.ts Look): a lit tier that splits the view, unless a bench turns it off. */
+export const looksFar = (tier: Tier): boolean => tier.lit && tier.split > 0 && tier.farLook !== false;

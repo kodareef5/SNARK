@@ -4,12 +4,12 @@
 
 import type { PackMaterial } from "../../../shared/pack/pack.ts";
 import type { TextureFormat } from "../../../shared/pack/texture.ts";
-import type { Tier } from "../assets/tiers.ts";
+import { looksFar, type Tier } from "../assets/tiers.ts";
 import { AIR, SKY_FRAGMENT, SKY_VERTEX } from "./atmosphere.ts";
 import { tekPhaseFragment, tekPhaseVertex } from "./tek-phase.ts";
 import { digitFragment } from "./digitize.ts";
 import { DETAIL_FLAT_FRAGMENT, DETAIL_LIT_FRAGMENT, DETAIL_LIT_VERTEX, DETAIL_VERTEX, smokeBillows } from "./detailtext.ts";
-import { FACADE_GLSL, FACADE_TIERS, facadeFarVertex, facadeVertex } from "./facade.ts";
+import { FACADE_GLSL, FACADE_TIERS, facadeFarVertex, facadeVertex, farColourVertex } from "./facade.ts";
 import { FIRE_FRAGMENT, FIRE_VERTEX } from "./fire-light.ts";
 import { FAR_MESH_VERTEX, FLAT_BODY_FRAGMENT, FLAT_FAR_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_SPLIT_FRAGMENT, FLAT_TERRAIN_VERTEX, LIT_FAR_FRAGMENT, LIT_MESH_FRAGMENT, LIT_SPLIT_FRAGMENT, LIT_TERRAIN_FRAGMENT, LIT_TERRAIN_VERTEX, PULLED_VERTEX, finishVertex } from "./glsl.ts";
 import { EYE_DOME_FRAGMENT, EYE_DOME_VERTEX, EYE_ENERGY_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
@@ -78,19 +78,38 @@ const smokeNoise = (tier: Tier): string => (smokeBillows(tier) ? "#define SMOKE_
 const fireLight = (tier: Tier): string => (tier.lit && tier.fires.lights > 0 ? "#define FIRE_LIGHT\n" : "");
 
 /**
+ * How a lit program meets the far look (world-surfaces.ts WORLD_GLSL): not at all; fading into it over the band before
+ * the far range; or wholly in it, a far program, which draws no facades, weathering, edges or street finish, and keeps
+ * a piece's tek (`farTek`, so built pieces and bodies there still glow) or not (`far`).
+ */
+export type Look = "none" | "fade" | "far" | "farTek";
+
+const fadeOf = (tier: Tier): Look => (looksFar(tier) ? "fade" : "none");
+
+/**
  * A program of FLAT's vertex text: FLAT's fragment on low poly, and on a lit tier `lit`, which reads the sky table for
  * the haze and looks the sun's shadow up. The ground has a vertex text of its own on a lit tier, `litVertex`. A near
  * static's program (`weather`) weathers its walls where the tier reads the finishes in full (world-surfaces.ts
  * `ownVertex`, `weathered`), and rounds its edges on high and ultra and draws their wear alone on medium (`edged`).
+ * `look` says how it meets the far look; a far program draws a glazed palette colour as its bay's mean, as the near
+ * program's vFarColour has it (facade.ts).
  */
-function flatOr(tier: Tier, format: TextureFormat, hard: boolean, light: boolean, vertex: string, flat: string, lit: string, samplers: Record<string, number>, litVertex?: string, weather = false): ProgramText {
+function flatOr(tier: Tier, format: TextureFormat, hard: boolean, light: boolean, vertex: string, flat: string, lit: string, samplers: Record<string, number>, litVertex?: string, weather = false, look: Look = "none"): ProgramText {
   if (!tier.lit) return { vertex, fragment: tier.roadLightCars ? flatRoadBeams(flat) : flat, defines: roadLights(tier), samplers };
-  const weathers = weather && tier.finish === "full";
+  const far = look === "far" || look === "farTek";
+  const street = weather && !far;
+  const full = weather && tier.finish === "full";
+  const weathers = full && look !== "far";
   // A static's facade parts and marks where it weathers and the tier draws them (facade.ts), on five units of their own.
-  const facades = weathers ? FACADE_TIERS[tier.name] : null;
+  const facades = full && !far ? FACADE_TIERS[tier.name] : null;
+  const means = (full && far) || vertex === FAR_MESH_VERTEX ? FACADE_TIERS[tier.name] : null;
   const own = weathers ? ownVertex(worldVertex(vertex)) : worldVertex(vertex);
   const facadeUnits: Record<string, number> = facades ? { uFacadeBase: UNIT.facade, uFacadeNormal: UNIT.facade + 1, uFacadeOrm: UNIT.facade + 2, uFacadeRooms: UNIT.facade + 3, uFacadeMarks: UNIT.facade + 4 } : {};
-  return { vertex: litVertex ?? (facades ? facadeVertex(own) : FACADE_TIERS[tier.name] && vertex === FAR_MESH_VERTEX ? facadeFarVertex(own) : own), fragment: texgenText(streetText((facades ? lit.replaceAll("FACADE_NORMAL", format === "astc" ? "ra" : "rg") : lit.replace(FACADE_GLSL, "")).replace("nn.rg", format === "astc" ? "nn.ra" : "nn.rg"), weather && tier.lit), weathers), defines: (weather ? "#define STREET_FINISH\n" : "") + (weather && tier.lit ? "#define STREET\n" : "") + (tier.finish === "light" ? "#define WORLD_LIGHT\n" : tier.relief ? "#define WORLD_RELIEF\n" : "") + `#define WORLD_TAPS ${Math.max(1, tier.anisotropy).toFixed(1)}\n` + (weathers ? `#define WORLD_WEATHER\n${tier.finishes >= 1024 ? "#define WORLD_EDGES\n" : "#define WORLD_EDGE_LINE\n"}` : "") + (facades ? `#define FACADE\n${facades.reflect ? "#define FACADE_ROOMS\n" : ""}` : "") + shadowDefines(tier.shadows, hard) + lights(tier, light, litVertex !== undefined), samplers: { ...samplers, uWorldBase: UNIT.maps, uWorldNormal: UNIT.maps + 1, uWorldOrm: UNIT.maps + 2, uSkyTable: UNIT.sky, uShadow: UNIT.shadow, uSkyOpen: UNIT.open, uRoof: UNIT.roof, ...(litVertex ? {} : { uGroundHeight: UNIT.heights }), ...facadeUnits, ...(weather && tier.lit ? { uStreetEnv: UNIT.street } : {}), ...(weathers ? { uTexgen: UNIT.texgen } : {}) } };
+  const madeVertex = facades ? (look === "fade" ? farColourVertex(facadeVertex(own)) : facadeVertex(own)) : means ? facadeFarVertex(own) : own;
+  const fragment = texgenText(streetText((facades ? lit.replaceAll("FACADE_NORMAL", format === "astc" ? "ra" : "rg") : lit.replace(FACADE_GLSL, "")).replace("nn.rg", format === "astc" ? "nn.ra" : "nn.rg"), street), weathers);
+  const edges = weathers && !far ? (tier.finishes >= 1024 ? "#define WORLD_EDGES\n" : "#define WORLD_EDGE_LINE\n") : "";
+  const defines = (street ? "#define STREET_FINISH\n#define STREET\n" : "") + (tier.finish === "light" ? "#define WORLD_LIGHT\n" : tier.relief ? "#define WORLD_RELIEF\n" : "") + `#define WORLD_TAPS ${Math.max(1, tier.anisotropy).toFixed(1)}\n` + (weathers ? `#define WORLD_WEATHER\n${edges}` : "") + (facades ? `#define FACADE\n${facades.reflect ? "#define FACADE_ROOMS\n" : ""}` : "") + (far ? "#define FAR_LOOK\n" : look === "fade" ? "#define LOOK_FADE\n" : "") + shadowDefines(tier.shadows, hard) + lights(tier, light, litVertex !== undefined);
+  return { vertex: litVertex ?? madeVertex, fragment, defines, samplers: { ...samplers, uWorldBase: UNIT.maps, uWorldNormal: UNIT.maps + 1, uWorldOrm: UNIT.maps + 2, uSkyTable: UNIT.sky, uShadow: UNIT.shadow, uSkyOpen: UNIT.open, uRoof: UNIT.roof, ...(litVertex ? {} : { uGroundHeight: UNIT.heights }), ...facadeUnits, ...(street ? { uStreetEnv: UNIT.street } : {}), ...(weathers ? { uTexgen: UNIT.texgen } : {}) } };
 }
 
 /** A SURFACE program of a variant: a material's maps on their units, and the masks and palette only where it is dyed. */
@@ -123,8 +142,8 @@ function phaseMesh(tier: Tier, text: ProgramText): ProgramText {
 }
 
 /** The flat program's text before a body's Tek phase and digitizing are put in (`phaseMesh`, `digitMesh`). */
-function flatText(tier: Tier, format: TextureFormat, hard: boolean, light: boolean): ProgramText {
-  return flatOr(tier, format, hard, light, FLAT_MESH_VERTEX, FLAT_BODY_FRAGMENT, LIT_MESH_FRAGMENT, MESH, undefined, true);
+function flatText(tier: Tier, format: TextureFormat, hard: boolean, light: boolean, look: Look): ProgramText {
+  return flatOr(tier, format, hard, light, FLAT_MESH_VERTEX, FLAT_BODY_FRAGMENT, LIT_MESH_FRAGMENT, MESH, undefined, true, look);
 }
 
 /** The same where a body may be drawn digitizing (digitize.ts). */
@@ -150,10 +169,10 @@ function water(tier: Tier, hard: boolean, light: boolean, wakes: boolean): Progr
 export const LATE: { orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null } = { orb: null, prints: false, splash: null, field: null };
 
 const MAKE = {
-  flat: (tier, format, hard = false, light = false) => digitMesh(phaseMesh(tier, flatText(tier, format, hard, light))),
+  flat: (tier, format, hard = false, light = false) => digitMesh(phaseMesh(tier, flatText(tier, format, hard, light, fadeOf(tier)))),
   // Where the tier reads the finishes in full, asphalt, sand and walks wear (world-surfaces.ts `roadWorn`, `walkWorn`).
   terrain: (tier, format, hard = false, light = false) => {
-    const t = flatOr(tier, format, hard, light, FLAT_TERRAIN_VERTEX, FLAT_FRAGMENT, LIT_TERRAIN_FRAGMENT, tier.lit ? { ...GROUND, uRoad: UNIT.road, uStreets: UNIT.streets, uStreetKinds: UNIT.streetKinds } : GROUND, LIT_TERRAIN_VERTEX);
+    const t = flatOr(tier, format, hard, light, FLAT_TERRAIN_VERTEX, FLAT_FRAGMENT, LIT_TERRAIN_FRAGMENT, tier.lit ? { ...GROUND, uRoad: UNIT.road, uStreets: UNIT.streets, uStreetKinds: UNIT.streetKinds } : GROUND, LIT_TERRAIN_VERTEX, false, fadeOf(tier));
     return tier.lit && tier.finish === "full" ? { ...t, defines: `#define WORLD_ROAD\n${t.defines}` } : t;
   },
   // The same, for the tiles that read the window round the camera (terrain.ts), where asphalt wears along the roads' frame
@@ -167,9 +186,9 @@ const MAKE = {
   seeThrough: (tier, format, hard = false, light = false) => phaseMesh(tier, flatOr(tier, format, hard, light, FLAT_MESH_VERTEX, FLAT_SPLIT_FRAGMENT, LIT_SPLIT_FRAGMENT, MESH, undefined, true)),
   // Far blocks (far.ts), which fade out over the last of their reach, and nodes in the hand-over between the near store
   // and the far one (hand.ts). A program of their own keeps the discard out of the rest.
-  far: (tier, format, hard = false, light = false) => mesh(tier, flatOr(tier, format, hard, light, FAR_MESH_VERTEX, FLAT_FAR_FRAGMENT, LIT_FAR_FRAGMENT, MESH)),
+  far: (tier, format, hard = false, light = false) => mesh(tier, flatOr(tier, format, hard, light, FAR_MESH_VERTEX, FLAT_FAR_FRAGMENT, LIT_FAR_FRAGMENT, MESH, undefined, false, fadeOf(tier))),
   // Far nodes of every mesh in one draw (packet.ts DRAW_PULLED), their vertices read from the atlas.
-  pulled: (tier, format, hard = false, light = false) => mesh(tier, flatOr(tier, format, hard, light, PULLED_VERTEX, FLAT_FAR_FRAGMENT, LIT_FAR_FRAGMENT, { uPalette: UNIT.palette, uAtlas: UNIT.atlas })),
+  pulled: (tier, format, hard = false, light = false) => mesh(tier, flatOr(tier, format, hard, light, PULLED_VERTEX, FLAT_FAR_FRAGMENT, LIT_FAR_FRAGMENT, { uPalette: UNIT.palette, uAtlas: UNIT.atlas }, undefined, false, fadeOf(tier))),
   // A textured draw (surface.ts), dyed and able to drop fragments; and the same undyed, never dropping, or both, which
   // `drawProgram` takes where a draw allows (SurfaceVariant).
   surface: (tier, format, hard = false, light = false) => surface(tier, format, hard, light, SURFACE_ANY),
@@ -248,10 +267,17 @@ ${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (drawsLight(tier, light) 
   // far is left out, so the GPU keeps more pixels in flight. Bodies' contact reaches 60 m and five of a body's half
   // extents past it, cars' beams light within 160 m of the eye and 90 m past the car, the street lamp's light and pools
   // within 180 m. Fires and orbs light farther, and stay (frame-review-13).
-  flatFar: (tier, format, hard = false, light = false): ProgramText => MAKE.flat(nearOnly(tier), format, hard, light),
+  // In the far look where the tier draws it (looksFar).
+  flatFar: (tier, format, hard = false, light = false): ProgramText => (looksFar(tier) ? digitMesh(phaseMesh(tier, flatText(nearOnly(tier), format, hard, light, "farTek"))) : MAKE.flat(nearOnly(tier), format, hard, light)),
   // flatFar for the far city's draws (far.ts CITY_BUFFER), which never phase, digitize or carry a body across: without
-  // that text and its discards.
-  cityFar: (tier, format, hard = false, light = false): ProgramText => mesh(tier, flatText(nearOnly(tier), format, hard, light)),
+  // that text and its discards, nor a piece's tek.
+  cityFar: (tier, format, hard = false, light = false): ProgramText => mesh(tier, flatText(nearOnly(tier), format, hard, light, looksFar(tier) ? "far" : "none")),
+  // The ground in the far range in the far look: no wear of roads and walks, and the window's tiles keep the streets' edges.
+  terrainFar: (tier, format, hard = false, light = false): ProgramText => flatOr(tier, format, hard, light, FLAT_TERRAIN_VERTEX, FLAT_FRAGMENT, LIT_TERRAIN_FRAGMENT, tier.lit ? { ...GROUND, uRoad: UNIT.road, uStreets: UNIT.streets, uStreetKinds: UNIT.streetKinds } : GROUND, LIT_TERRAIN_VERTEX, false, "far"),
+  terrainWindowFar: (tier, format, hard, light): ProgramText => {
+    const t = MAKE.terrainFar(tier, format, hard, light);
+    return { ...t, defines: tier.lit && tier.finish === "full" ? `#define GROUND_STREETS\n${t.defines}` : t.defines, samplers: { ...t.samplers, ...WINDOW } };
+  },
 } satisfies Record<string, Make>;
 
 /** `tier` as the far depth range sees it: nothing that lights within a few hundred metres of the eye alone. */
@@ -335,6 +361,8 @@ const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   field: warm(MESH_FORM, CUT),
   flatFar: warm(MESH_FORM, CUT),
   cityFar: warm(MESH_FORM, WARM_STATE.opaque),
+  terrainFar: warm(TILE_FORM, WARM_STATE.opaque),
+  terrainWindowFar: warm(TILE_FORM, WARM_STATE.opaque),
 };
 /**
  * The programs the first frame waits for (WarmDraw.early). The world's own are drawn at once by the first frame or a
@@ -390,6 +418,8 @@ const ROWS: Readonly<Record<keyof typeof MAKE, readonly UniformRow[]>> = {
   field: FLAT_DRAW,
   flatFar: FLAT_DRAW,
   cityFar: FLAT_DRAW,
+  terrainFar: GROUND_TILES,
+  terrainWindowFar: WINDOW_TILES,
 };
 /** The same by a program's number. */
 export const UNIFORMS: readonly (readonly UniformRow[])[] = Object.keys(MAKE).map((name) => ROWS[name as keyof typeof MAKE]);
@@ -409,7 +439,7 @@ const PRINTED = ["surfacePrinted", "surfacePrintedCut", "surfacePrintedLayer"];
 
 /** The programs a frame of `tier` may ask for, by number, which a shell may begin making before one does. */
 export function tierPrograms(tier: Tier): number[] {
-  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
+  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("terrain") || !name.endsWith("Far") || looksFar(tier)) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
 }
 
 /**

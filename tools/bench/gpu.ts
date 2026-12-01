@@ -68,7 +68,7 @@ interface Run {
   passes?: boolean;
   off?: Effect | "far";
   /** An effect every other frame draws without, on the page's clock. */
-  ab?: Effect | `${Effect},${Effect},${Effect}`;
+  ab?: Effect | `${Effect},${string}`;
   /** Metres ahead of the view a rocket's blast is set off, every second and a half of the run. */
   blast?: number;
   /** Metres ahead of the view a rocket is flown across it, every three seconds of the run. */

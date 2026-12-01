@@ -189,7 +189,11 @@ test("far off, where no part is drawn, a window and a curtain wall are their bay
   }
   expect(PROGRAMS.far!(TIERS[2]!, "bc").vertex).toContain("if (i == 83u)");
   expect(PROGRAMS.far!(TIERS[0]!, "bc").vertex).not.toContain("if (i == 83u)");
-  expect(PROGRAMS.flat!(TIERS[2]!, "bc").vertex).not.toContain("if (i == 83u)");
+  // A near flat program draws its own colour, and carries the bay's mean for the far look it fades into (farColourVertex).
+  const near = PROGRAMS.flat!(TIERS[2]!, "bc").vertex;
+  expect(near).not.toContain("if (i == 83u) vColor");
+  expect(near).toContain(`if (i == 83u) farColour = vec3(${facadeFarColour(83)!.map((v) => v.toFixed(4)).join(", ")});`);
+  expect(near).toContain("{ vColor *= 1.0 - 0.07 * float((piece.r >> 1u) & 3u); farColour *= 1.0 - 0.07 * float((piece.r >> 1u) & 3u); }");
 });
 
 test("a shop's sign is its module's: the next shops along a street wear others, a corner shop's two bands agree, and a band turned in its instance agrees", () => {

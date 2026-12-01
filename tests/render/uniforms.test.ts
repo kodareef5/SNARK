@@ -13,7 +13,7 @@ import { CELL } from "../../shared/pack/details.ts";
 import { TEXTURE_FORMATS } from "../../shared/pack/texture.ts";
 
 /** Uniforms a program declares and nothing sets: they hold 0, the world's own heat and no span, from when it links. */
-const LEFT: Record<string, readonly string[]> = { sky: ["uHeat"], details: ["uHeat"], terrain: ["uHeat"], terrainWindow: ["uHeat"], depth: ["uUv"] };
+const LEFT: Record<string, readonly string[]> = { sky: ["uHeat"], details: ["uHeat"], terrain: ["uHeat"], terrainWindow: ["uHeat"], terrainFar: ["uHeat"], terrainWindowFar: ["uHeat"], depth: ["uUv"] };
 
 test("every uniform a program declares is a row of its list, or one of the shell's own", () => {
   const own: readonly string[] = SHELL_UNIFORMS;
