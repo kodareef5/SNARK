@@ -148,3 +148,24 @@ test('late-join structure relinking cannot change the ordered capsule correction
     expect(blocked).toBeGreaterThan(100); expect(differentUnordered).toBeGreaterThan(0);
   } finally { h.host.shutdown(); }
 });
+
+test('the driver receives all four adjacent cars through acknowledged snapshots', () => {
+  const h = fixture();
+  try {
+    const session = h.join('cluster-driver', { tcp: true, latencyMs: 75, jitterMs: 10 });
+    h.run(2500);
+    const c = h.client(session)!, ents = h.world.ents;
+    const car = h.host.spawnVehicle('core:compact', 128, 96);
+    ents.setPosition(c.ent, 129.6, 0, 96.12);
+    expect(h.host.urban.mount(c, car)).toBe(RESULT_OK);
+    h.run(1600);
+    for (const [x, z] of [[124, 96], [132, 96], [128, 101], [128, 91]] as const) {
+      expect(h.host.spawnVehicle('core:compact', x, z)).toBeGreaterThanOrEqual(0);
+    }
+    h.run(1600);
+    const stats = session.vehicleContacts!.stats;
+    expect(stats.proxies).toBe(4);
+    expect(stats.truncated).toBe(false);
+    expect(session.stats.undecodable).toBe(0);
+  } finally { h.host.shutdown(); }
+});
