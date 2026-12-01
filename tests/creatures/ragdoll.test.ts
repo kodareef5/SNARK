@@ -250,7 +250,7 @@ artTest("the parasaur's visible skin rests on the ground after its death roll", 
   expect(lowest).toBeLessThan(.05);
 });
 
-test("the ragdolls tested are small, middling and large, and on two legs, on four and with wings", () => {
+artTest("the ragdolls tested are small, middling and large, and on two legs, on four and with wings", () => {
   const seen = dolls().filter(([id]) => id !== "strider");
   expect(SIZES.map((c) => seen.some(([, rig]) => sizeOf(rig) === c.name))).toEqual(SIZES.map(() => true));
   expect(new Set(seen.map(([id, rig]) => build(id, rig)))).toEqual(new Set(["two legs", "four legs", "wings"]));
