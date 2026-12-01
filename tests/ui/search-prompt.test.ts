@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { KEY_TOUCH_BUTTON, T_USE } from "../../client/core/touch.ts";
 import * as touch from "../../client/core/ui/touch.ts";
 import { KEY_INV_INFO, KEY_OPEN_TAKE_ALL, KEY_OPEN_TITLE, itemLabel } from "../../client/core/ui/inventory.ts";
-import { KEY_WRECK_CLOSE, KEY_WRECK_STACK } from "../../client/core/ui/wreck-card.ts";
+import { KEY_WRECK_STACK } from "../../client/core/ui/wreck-card.ts";
 import { KEY_HOTBAR } from "../../client/core/hud/hotbar.ts";
 import { K_PANEL, UiFrame } from "../../client/core/ui/nodes.ts";
 import { panelClearance } from "../../client/core/ui/panel-page.ts";
@@ -179,7 +179,7 @@ test("a searched wreck keeps its named card while stacks transfer or the bag fil
   expect(until(h, () => ada.open?.inventory.used() === 0, 3)).toBe(true);
   expect(shown(view, KEY_OPEN_TITLE)).toBe(name);
   expect(frame.panelPage?.id).toBe("wreck");
-  view.app.pointer(0, KEY_WRECK_CLOSE, 0, 0, 0);
+  view.app.ui.dismissPanel("wreck");
   expect(until(h, () => !ada.open && !frame.panelPage, 2)).toBe(true);
 });
 

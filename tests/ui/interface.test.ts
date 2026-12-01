@@ -397,3 +397,26 @@ test("raw mouse is off until chosen, is kept, and is not asked for once the brow
   later.restoreInterface(ui.settings.interfacePreferences());
   expect([later.rawMouse, later.rawMouseRefused]).toEqual([true, false]);
 });
+
+
+test("Touch input offers a fixed or floating pad and saves thumb travel", () => {
+  const ui = new Ui(), hud = new HudModel(), menu = ui.screen<MenuScreen>("menu");
+  menu.menu = menu.options = true;
+  ui.settings.tab = 2;
+  const visible = () => ui.frame.nodes.slice(0, ui.frame.count);
+  ui.build(16/9, hud, null);
+  expect(visible().some(n => n.label === "Pad travel")).toBe(false);
+  ui.inputDevice = 2;
+  ui.build(9/16, hud, null);
+  const floating = visible().find(n => n.label === "Floating")!;
+  expect(visible().find(n => n.label === "Fixed")!.panelClass).toContain("panel-selected");
+  ui.pointer(0, floating.key, floating.x, floating.y, 0, null);
+  ui.pointer(0, floating.key, floating.x, floating.y, 0, null);
+  ui.input(visible().find(n => n.label === "Pad travel")!.key, ".8");
+  const saved = new Settings();
+  saved.restoreInterface(ui.settings.interfacePreferences());
+  expect([saved.floatingPad, saved.padTravel]).toEqual([true, 45]);
+  const old = new Settings();
+  old.restoreInterface('{"version":2,"minimap":false}');
+  expect([old.floatingPad, old.padTravel]).toEqual([false, 35]);
+});

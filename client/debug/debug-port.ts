@@ -194,13 +194,14 @@ async function offerCapture(name: string, fields: readonly (readonly [string, st
   const archive = new Blob(storedZip(files), { type: "application/zip" });
   const dialog = document.createElement("dialog"), link = document.createElement("a"), close = document.createElement("button");
   dialog.setAttribute("aria-label", "Debug capture");
+  dialog.setAttribute("closedby", "any");
   dialog.style.cssText = "color-scheme:dark;background:#142335;color:#eef5ff;border:1px solid #53769a;border-radius:8px;padding:20px;font:16px system-ui";
   link.href = URL.createObjectURL(archive);
   link.download = name;
   link.textContent = "Download ZIP";
   link.style.cssText = "display:inline-block;padding:10px 14px;color:#b7d9ff;font-weight:600";
   close.type = "button";
-  close.textContent = "Close";
+  close.textContent = "Back";
   close.style.cssText = "margin-left:12px;padding:8px 12px;font:inherit";
   close.onclick = () => dialog.close();
   link.onclick = () => setTimeout(() => dialog.close(), 0);

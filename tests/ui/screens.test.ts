@@ -80,6 +80,39 @@ function openTravel(ui: Ui): TravelScreen {
   return travel;
 }
 
+test("An outside tap backs out of only the card that received it", () => {
+  const ui = new Ui(), { session, sent } = fakeSession(), menu = ui.screen<MenuScreen>("menu");
+  ui.key("KeyO", true, false, session);
+  drawn(ui, menu, session);
+  const settings = ui.frame.panelPage!.id;
+  ui.dismissPanel("bag");
+  expect(menu.options).toBe(true);
+  ui.dismissPanel(settings);
+  drawn(ui, menu, session);
+  expect([menu.menu, menu.options, ui.frame.panelPage?.id]).toEqual([true, false, "menu"]);
+  ui.dismissPanel(settings);
+  expect(menu.menu).toBe(true);
+  ui.dismissPanel("menu");
+  drawn(ui, menu, session);
+  expect([menu.menu, ui.frame.panelPage, sent]).toEqual([false, null, []]);
+  ui.dismissPanel("menu");
+  expect(menu.menu).toBe(false);
+});
+
+test("The game menu keeps keyboard focus when it covers the respawn chooser", () => {
+  const ui = new Ui(), { session } = fakeSession(), menu = ui.screen<MenuScreen>("menu");
+  Object.assign(session, { sessionState: SESSION_DEAD, choosing: CHOOSE_DIED, placesList: 1, respawnPoints: [] });
+  drawn(ui, menu, session);
+  ui.escaped();
+  drawn(ui, menu, session);
+  ui.key("Tab", true, false, session);
+  expect(ui.frame.find(ui.menuFocus)?.owner).toBe(ui.screens.indexOf(menu));
+  ui.dismissPanel("menu");
+  drawn(ui, menu, session);
+  ui.dismissPanel("respawn");
+  expect(ui.opened("choosing")).toBe(true);
+});
+
 test("screens have names of their own and key bands that do not meet", () => {
   const ui = new Ui();
   const names = ui.screens.map((s) => s.name);

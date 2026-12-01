@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { join, resolve } from "node:path";
 import { PIN_TINT } from "../../client/core/pins.ts";
 import { KEY_PIN_KIND, KEY_PIN_LABEL, KEY_PIN_ROW, KEY_PIN_SEND } from "../../client/core/ui/pins-panel.ts";
-import { KEY_MAP_CLOSE, KEY_MAP_MARK_TOOL, KEY_MAP_SAVE, KEY_MAP_SURFACE, KEY_MAP_TOOLS } from "../../client/core/ui/screens.ts";
+import { KEY_MAP_MARK_TOOL, KEY_MAP_SAVE, KEY_MAP_SURFACE, KEY_MAP_TOOLS } from "../../client/core/ui/screens.ts";
 import { PAGE_ACTOR } from "../../server/acts.ts";
 import type { Client } from "../../server/game.ts";
 import { startServer } from "../../server/main.ts";
@@ -189,7 +189,7 @@ try {
   await Bun.sleep(1500);
   const going = host.courses.of(tame);
   hold("a tame is sent to the pin from the panel", sent && going !== null, sent ? "the send button" : "the panel offers no send");
-  await click(KEY_MAP_CLOSE);
+  await key("KeyM", 77, "m");
   await look(Math.atan2(pins[0] ? pins[0].x - here.x : 0, pins[0] ? pins[0].z - here.z : 1), -0.1);
   await Bun.sleep(2500);
   await shot("09-hud-pin-and-tame-going");

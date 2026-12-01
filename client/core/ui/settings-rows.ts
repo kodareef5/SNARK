@@ -27,26 +27,26 @@ export function rowPages(rows: readonly number[], at: RowRoom, reserve: number):
 }
 
 /** Draws page `page` of `rows`, `perPage` to a page, in `at`. */
-export function drawRows(f: UiFrame, s: Settings, rows: readonly number[], at: RowRoom, page: number, perPage: number, focus: number, keys: RowKeys): void {
+export function drawRows(f: UiFrame, s: Settings, rows: readonly number[], at: RowRoom, page: number, perPage: number, focus: number, keys: RowKeys, touch = false): void {
   const narrow = narrowRoom(at), right = at.x + at.w, inner = at.w;
   rows.forEach((i, n) => {
     const rowAt = n - page * perPage;
     if (rowAt < 0 || rowAt >= perPage) return;
-    const row = SETTING_ROWS[i]!, ry = at.y + rowAt * ROW, key = keys.row(i);
-    f.text(key, at.x, ry + 5, narrow ? inner - 112 : 196, S_MENU_NOTE, fitText(row.label, narrow ? inner - 112 : 196, S_MENU_NOTE));
+    const row = SETTING_ROWS[i]!, label = touch && i === 1 ? "Look sensitivity" : row.label, ry = at.y + rowAt * ROW, key = keys.row(i);
+    f.text(key, at.x, ry + 5, narrow ? inner - 112 : 196, S_MENU_NOTE, fitText(label, narrow ? inner - 112 : 196, S_MENU_NOTE));
     const valueX = narrow ? right - 106 : right - 186;
     f.text(key + 1, valueX, ry + 5, 106, S_HUD_COUNT, fitText(row.value(s), 106, S_HUD_COUNT));
     const controlsY = narrow ? ry + 22 : ry - 3;
     if (row.range) {
       const r = row.range, sx = narrow ? at.x - 8 : at.x + 200, sw = narrow ? inner - 64 : inner - 394;
-      slider(f, keys.slider(i), sx, controlsY, sw, 30, (r.get(s) - r.min) / (r.max - r.min), r.step / (r.max - r.min), row.label, row.value(s));
-      for (let k = 0; k < 2; k++) smallButton(f, key + 2 + k, right - 68 + k * 36, controlsY, 32, 30, k ? "+" : "−", `${k ? "Increase" : "Decrease"} ${row.label}`, focus === key + 2 + k);
+      slider(f, keys.slider(i), sx, controlsY, sw, 30, (r.get(s) - r.min) / (r.max - r.min), r.step / (r.max - r.min), label, row.value(s));
+      for (let k = 0; k < 2; k++) smallButton(f, key + 2 + k, right - 68 + k * 36, controlsY, 32, 30, k ? "+" : "−", `${k ? "Increase" : "Decrease"} ${label}`, focus === key + 2 + k);
     } else if (TOGGLES.has(i)) {
       // The complete value is a button. Its underline reads as an action, not a fake slider track.
       smallButton(f, key + 3, valueX, ry, 106, 30, "", `Change ${row.label}: ${row.value(s)}`, focus === key + 3);
       f.add(keys.underline(i), K_PANEL, valueX + 8, ry + 28, 90, 1, S_ICE).alpha = .4;
     } else {
-      for (let k = 0; k < 2; k++) smallButton(f, key + 2 + k, right - 68 + k * 36, controlsY, 32, 30, k ? "›" : "‹", `${k ? "Next" : "Previous"} ${row.label}`, focus === key + 2 + k);
+      for (let k = 0; k < 2; k++) smallButton(f, key + 2 + k, right - 68 + k * 36, controlsY, 32, 30, k ? "›" : "‹", `${k ? "Next" : "Previous"} ${label}`, focus === key + 2 + k);
     }
   });
 }

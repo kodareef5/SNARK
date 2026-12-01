@@ -179,7 +179,7 @@ const docks: Record<string, string> = {
 };
 for (const [id, name] of Object.entries(docks)) add(id, "", "snarkTrip.app.ui.screen('dock').page===" + JSON.stringify(name));
 add("shelf", "", "snarkTrip.app.ui.screen('dock').rims?.mode==='bottom'");
-add("vitals", "", visible("vitals") + " && " + drawn(18501));
+add("vitals", "", visible("vitals") + " && " + drawn(18502));
 const debugTabs = ["timeline", "frame", "network", "log", "shots", "assets", "server"];
 for (const [i, tab] of debugTabs.entries()) add("debug-" + tab, "", "snarkTrip.app.ui.debug?.open && snarkTrip.app.ui.debug.tab===" + i);
 

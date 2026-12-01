@@ -112,8 +112,8 @@ test("the stick's rim aloft in the suit sends Shift only while Jump is held", ()
   const target: TouchTarget = { key: (code, down) => { keys.push(`${code}:${down}`); }, mouse: () => {}, move: () => {}, look: () => {} };
   const t = new TouchPlay();
   t.aloft = true;
-  t.pointer(0, KEY_ZONE_MOVE, 100, 100, 1, 0, target, 1);
-  t.pointer(2, KEY_ZONE_MOVE, 100, 0, 1, 10, target, 1);
+  t.pointer(0, KEY_ZONE_MOVE, t.stickX, t.stickY, 1, 0, target, 1);
+  t.pointer(2, KEY_ZONE_MOVE, t.stickX, t.stickY - 100, 1, 10, target, 1);
   expect(keys).toEqual([]);
   t.pointer(0, KEY_TOUCH_BUTTON + T_JUMP, 300, 300, 2, 20, target, 1);
   expect(keys).toEqual(["Space:true", "ShiftLeft:true"]);

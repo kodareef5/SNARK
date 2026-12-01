@@ -15,7 +15,7 @@ export const KEY_CHAT_INPUT = 14;
 export const KEY_CHAT_TAG = 15;
 /** Sends the draft, as Enter does. */
 export const KEY_CHAT_SEND = 5397;
-export const KEY_CHAT_CLOSE = 14910000;
+const RADIO = 14910000;
 export const KEY_CHAT_HISTORY = 14900000;
 export const KEY_CHAT_OPEN = 9100;
 const KEY_RADIO_ICON = 9101;
@@ -297,8 +297,7 @@ export class ChatState {
     const { x, y, w, u } = box, start = f.count, gap = 12 * u, left = x + gap;
     const titleH = 49 * u, composeH = 57 * u, headH = titleH + composeH;
     panelField(f, KEY_CHAT_PANEL, x, y, w, headH, true);
-    panelWords(f, KEY_CHAT_CLOSE + 1, left, y + 7 * u, w - 65 * u, "Field radio", "title");
-    panelButton(f, KEY_CHAT_CLOSE, x + w - 50 * u, y + 3 * u, 44 * u, 44 * u, "×").label = "Close radio";
+    panelWords(f, RADIO + 1, left, y + 7 * u, w - 2 * gap, "Field radio", "title");
     const at = y + titleH, tagW = 69 * u, sendW = 55 * u, inputX = left + tagW + 4 * u;
     panelButton(f, KEY_CHAT_TAG, left, at, tagW, 44 * u, TAG[this.channel] ?? "").label = "Change channel";
     const input = f.add(KEY_CHAT_INPUT, K_INPUT, inputX, at, w - 2 * gap - tagW - sendW - 8 * u, 44 * u, S_INPUT);
@@ -308,9 +307,9 @@ export class ChatState {
     const unavailable = [this.usable(TEXT_GLOBAL, session) ? "" : "Global disabled by world", this.usable(TEXT_TRIBE, session) ? "" : "Tribe requires membership"].filter(Boolean).join(" · ");
     const info = ((voice ? 24 : 0) + (unavailable ? 24 : 0)) * u;
     const bodyY = y + headH, height = info + Math.max(1, this.rows.length) * rowH + gap * 2;
-    panelField(f, KEY_CHAT_CLOSE + 2, x, bodyY, w, height);
-    if (voice) panelWords(f, KEY_CHAT_CLOSE + 3, left, bodyY + 5 * u, w - 2 * gap, voice, "muted");
-    if (unavailable) panelWords(f, KEY_CHAT_CLOSE + 5, left, bodyY + (voice ? 29 : 5) * u, w - 2 * gap, unavailable, "muted");
+    panelField(f, RADIO + 2, x, bodyY, w, height);
+    if (voice) panelWords(f, RADIO + 3, left, bodyY + 5 * u, w - 2 * gap, voice, "muted");
+    if (unavailable) panelWords(f, RADIO + 5, left, bodyY + (voice ? 29 : 5) * u, w - 2 * gap, unavailable, "muted");
     let index = 0;
     for (let line = this.starts.length - 1; line >= 0; line--) {
       for (let i = this.starts[line]!; i < (this.starts[line + 1] ?? this.rows.length); i++) {
@@ -320,8 +319,7 @@ export class ChatState {
         index++;
       }
     }
-    if (!index) panelWords(f, KEY_CHAT_CLOSE + 4, left, bodyY + info + gap, w - 2 * gap, "No messages yet", "muted");
+    if (!index) panelWords(f, RADIO + 4, left, bodyY + info + gap, w - 2 * gap, "No messages yet", "muted");
     finishPanel(f, "chat", "Field radio", start, bodyY + height, touch);
-    f.panelPage!.hasClose = true;
   }
 }

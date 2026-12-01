@@ -1,4 +1,4 @@
-import { esc } from "../core/entry-card.ts";
+import { esc, spawnButton } from "../core/entry-card.ts";
 import type { EntrySurvivor } from "../core/entry-state.ts";
 
 export interface WorldCard {
@@ -56,7 +56,7 @@ export function imageTile(src: string | undefined, extra = "") {
   );
 }
 /** A server in the list: the card that opens it, and beside it its Discord, a link of its own since a button holds none. */
-export function serverCard(w: WorldCard, selected = false) {
+export function serverCard(w: WorldCard) {
   const art = mapArt(w.mapId, w.map),
     live = w.online !== false,
     full = w.max > 0 && w.players >= w.max,
@@ -65,7 +65,7 @@ export function serverCard(w: WorldCard, selected = false) {
   return (
     '<div class="server-entry"><button type="button" class="server-card" data-action="world" data-world="' +
     esc(w.address) +
-    '" aria-pressed="' + selected + '">' +
+    '"' + (live && !full ? "" : " disabled") + ">" +
     imageTile(art?.cover) +
     '<span class="server-copy"><span class="map-label">' +
     esc(w.map) +
@@ -78,7 +78,7 @@ export function serverCard(w: WorldCard, selected = false) {
     (live ? "<i></i>" + esc(w.players) + (w.max > 0 ? " / " + esc(w.max) : "") + (full ? " players · Full" : " players") : "Offline") +
     '</span></span><span class="card-foot">' +
     (w.pve === undefined ? access : (w.pve ? "PvE" : "PvP") + " · " + access) +
-    '<span aria-hidden="true">' + (selected ? "✓" : "›") + "</span></span></button>" +
+    (live && !full ? '<b class="choice-arrow" aria-hidden="true">→</b>' : "") + "</span></button>" +
     (w.discord ? '<a class="server-link" href="' + esc(w.discord) + '" target="_blank" rel="noopener noreferrer">Discord ↗</a>' : "") +
     "</div>"
   );
@@ -135,7 +135,6 @@ export function survivorStats(r: EntrySurvivor) {
 export function regionTiles(
   points: { name: string; x: number; z: number }[],
   art: MapArt | undefined,
-  selected: number,
   width: number,
   height: number,
 ) {
@@ -157,19 +156,8 @@ export function regionTiles(
               y +
               '%"></span>'
             : imageTile(undefined);
-        return (
-          '<button class="region-card" type="button" data-action="place" data-index="' +
-          i +
-          '" aria-pressed="' +
-          (i === selected) +
-          '">' +
-          thumb +
-          '<span class="region-caption"><strong>' +
-          esc(p.name) +
-          '</strong><i aria-hidden="true">' +
-          (i === selected ? "✓" : "") +
-          "</i></span></button>"
-        );
+        const caption = `<span class="region-caption"><strong>${esc(p.name)}</strong><b class="choice-arrow" aria-hidden="true">→</b></span>`;
+        return spawnButton(i, p.name, "region-card", thumb + caption);
       })
       .join("") +
     "</div>"

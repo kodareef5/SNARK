@@ -160,7 +160,7 @@ test("log and shots scroll their whole drawer while the strip stays in place", a
   expect(bar.wheel(3)).toBe(false);
   const rows = () => f.nodes.slice(f.diagnosticPage!.start,f.diagnosticPage!.end);
   expect(rows().some(n=>n.text==="Diagnostic 1999")).toBe(true);
-  const strip = () => f.nodes.slice(f.diagnosticPage!.end,f.count).find(n=>n.label==="Turn the debug bar off")!;
+  const strip = () => f.nodes.slice(f.diagnosticPage!.end,f.count).find(n=>n.label==="Download a debug ZIP")!;
   const fixedY=strip().y;
   const bottom=()=>f.diagnosticPage!.bottom+f.diagnosticPage!.clearance-f.height;
   f.diagnosticPage!.onScroll!(bottom());run(50);
@@ -195,14 +195,19 @@ test("log and shots scroll their whole drawer while the strip stays in place", a
   expect([bar.open,bar.holdsPointer,f.diagnosticPage]).toEqual([true,false,null]);
 });
 
-test("Escape gives the pointer to an open drawer, and a press on the world gives it back", async () => {
+test("Outside dismisses diagnostics and Play keeps its readings on screen", async () => {
   const h = new Harness({}, 1, 60, { dev: true }), { app, run } = client(h, fakePort());
   app.ui.settings.debug = true;
   const bar = await barOf(app, run);
   bar.show(0);
   run(50);
   app.ui.clickWorld();
-  expect([bar.open, bar.holdsPointer, app.ui.wantsPointerLock]).toEqual([true, false, true]);
+  expect([bar.open, bar.holdsPointer, app.ui.settings.debug]).toEqual([false, false, true]);
+  bar.show(0);
+  run(50);
+  const play = app.ui.frame.nodes.slice(0, app.ui.frame.count).find(n => n.label === "Return control to the world")!;
+  app.pointer(0, play.key, play.x, play.y, 0);
+  expect([bar.open, bar.holdsPointer]).toEqual([true, false]);
   // The browser lets the lock go on Escape; the drawer takes the pointer and the menu stays shut.
   app.ui.escaped();
   expect([bar.holdsPointer, app.ui.screen<MenuScreen>("menu").menu]).toEqual([true, false]);

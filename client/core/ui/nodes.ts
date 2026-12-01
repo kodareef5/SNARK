@@ -63,7 +63,6 @@ export interface PanelPage {
   end: number;
   bottom: number;
   clearance: number;
-  hasClose?: boolean;
   scrollRequest?: number;
   onScroll?(offset: number): void;
   nonmodal?: boolean;

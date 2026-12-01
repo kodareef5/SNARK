@@ -68,19 +68,20 @@ export class UiView {
     this.root = root;
     this.events = events;
     root.textContent = "";
-    this.page = new PanelSurface(root);
+    this.page = new PanelSurface(root, events.dismissPanel);
     const held = new Map<number, number>();
     let touchedButton: HTMLElement | null = null;
     const forward = (kind: number) => (e: PointerEvent) => {
       const el = (e.target as HTMLElement).closest?.<HTMLElement>("[data-k]");
       const onPage = el?.closest<HTMLElement>(".hud-page");
       if (kind === 0) touchedButton = null;
-      if (onPage && e.pointerType === "touch" && el instanceof HTMLButtonElement) {
-        if (kind === 0) touchedButton = el;
+      if (onPage && el instanceof HTMLButtonElement && (e.pointerType === "touch" || el.classList.contains("panel-advance"))) {
+        if (kind === 0 && e.pointerType === "touch") touchedButton = el;
         if (kind === 3) touchedButton = null;
         return;
       }
       const owner = held.get(e.pointerId);
+      if (onPage && el && !this.bound.get(Number(el.dataset.k))?.interactive && owner === undefined) return;
       const key = owner ?? Number(el?.dataset.k ?? 0);
       if (kind === 3 && owner === undefined) return;
       if (kind === 0 && el) {
@@ -105,12 +106,13 @@ export class UiView {
       const el = (e.target as HTMLElement).closest<HTMLElement>("[data-k]");
       const key = Number(el?.dataset.k ?? 0);
       const type = (e as PointerEvent).pointerType;
-      const touch = (type === "touch" || (!type && e.detail > 0 && touchedButton === el)) && el instanceof HTMLButtonElement && el.closest(".hud-page");
+      const touch = type === "touch" || (!type && e.detail > 0 && touchedButton === el);
+      const pageButton = el instanceof HTMLButtonElement && el.closest(".hud-page");
       touchedButton = null;
-      if (touch && this.scale > 0 && key) {
+      if (pageButton && e.button === 0 && (touch || (e.detail > 0 && el.classList.contains("panel-advance"))) && this.scale > 0 && key) {
         const y = (e.clientY + (el?.closest<HTMLElement>(".hud-page")?.scrollTop ?? 0)) / this.scale;
-        events.pointer(0, key, e.clientX / this.scale, y, 0, 1);
-        events.pointer(1, key, e.clientX / this.scale, y, 0, 1);
+        events.pointer(0, key, e.clientX / this.scale, y, 0, touch ? 1 : 0);
+        events.pointer(1, key, e.clientX / this.scale, y, 0, touch ? 1 : 0);
       } else if (e.detail === 0 && key) events.pointer(0, key, 0, 0, 0, 0);
     });
   }
@@ -122,7 +124,7 @@ export class UiView {
     this.scale = scale;
     const pass = ++this.pass;
     this.page.apply(f.panelPage, scale);
-    if (f.diagnosticPage) this.diagnostics ??= new PanelSurface(this.root);
+    if (f.diagnosticPage) this.diagnostics ??= new PanelSurface(this.root, this.events.dismissPanel);
     this.diagnostics?.apply(f.diagnosticPage, scale);
     if (document.activeElement === this.lure && !this.events.typing?.()) this.lure.blur();
     for (let i = 0; i < f.count; i++) {
@@ -137,7 +139,11 @@ export class UiView {
       const diagnostic = f.diagnosticPage && i >= f.diagnosticPage.start && i < f.diagnosticPage.end;
       const parent = diagnostic ? this.diagnostics!.content : f.panelPage && i >= f.panelPage.start && i < f.panelPage.end ? this.page.content : this.root;
       if (b.el.parentElement !== parent) parent.append(b.el);
-      if (b.el.className !== (n.panelClass ?? "")) b.el.className = n.panelClass ?? "";
+      if (b.el.className !== (n.panelClass ?? "")) {
+        b.el.className = n.panelClass ?? "";
+        if (b.el.classList.contains("panel-toggle")) b.el.setAttribute("aria-pressed", String(b.el.classList.contains("panel-selected")));
+        else b.el.removeAttribute("aria-pressed");
+      }
       const s = b.el.style;
       if (rescaled || b.x !== n.x || b.y !== n.y || b.w !== n.w || b.h !== n.h) {
         b.x = n.x;

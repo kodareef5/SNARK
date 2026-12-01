@@ -158,12 +158,15 @@ interface Contact {
   wasOpen: boolean; phase: number; station: number; hub: boolean; first: number; last: number | null; travel: number;
   scrub: boolean; out: boolean; centre: boolean; dy: number;
   // The fan and the shelf.
-  axis: "" | "x" | "y"; depth: number; group: number; leaf: number; family: number; child: number; isHub: boolean;
+  axis: "" | "x" | "y"; depth: number; group: number; leaf: number; family: number; child: number; isHub: boolean; overAction: boolean; holdInside: boolean;
   offset: number;
 }
 
 /** How long a thumb rests on the rim before its key goes down, in milliseconds. A quicker tap is a press and release. */
 const HOLD_AFTER = 80;
+const HOLD_INSET = 6;
+export const RIM_PADDING = 12;
+export const actionRimWidth = (unit: number): number => clamp(46 * unit, 44, 46);
 const KEY_EDGE = 6, KEY_DISC = 7, KEY_FACE = 8, KEY_FAMILY = 10;
 
 export class TouchRims {
@@ -180,6 +183,7 @@ export class TouchRims {
   private releaseAt = 0; private rest = 0;
   private cx = 0; private cy = 0; private r = 1;
   // The fan.
+  private fanX = 0; private fanY = 0; private fanRadius = 0;
   private depth = -1; private group = 0; private leaf = 0;
   private rootPhase = 0; private rootTo = 0; private leafPhase = 0; private leafTo = 0;
   /** The leaf the shut rim stands for: a tap there does it, and choosing another on the fan puts that one in its place. */
@@ -199,6 +203,15 @@ export class TouchRims {
     if (this.mode === "left") return "emblem";
     if (this.mode !== "action") return null;
     return this.depth === 1 ? h.families()[this.group]?.id ?? "actions" : "actions";
+  }
+
+  /** An otherwise free world press within a thumb's margin of either wheel. */
+  nearRim(x: number, y: number, f: UiFrame, h: RimHost): boolean {
+    if (!f.find(h.rims)) return false;
+    const px = x * f.unit, py = y * f.unit;
+    return Math.hypot(px - this.cx, py - this.cy) <= this.r + RIM_PADDING ||
+      Math.hypot(px - this.fanX, py - this.fanY) <= this.fanRadius + RIM_PADDING ||
+      (this.depth < 0 && within(f, h.hubs + 3, px, py, RIM_PADDING));
   }
 
   /** Puts every rim away at once. */
@@ -241,7 +254,7 @@ export class TouchRims {
     this.clock = this.now = now;
     const dt = clamp(ms / 1000, .003, .029), d = this.contact;
     // A thumb resting on the rim holds its key down. Not at once: a pull or a turn starts as a touch too, and is no press.
-    if (d?.host === "action" && d.depth < 0 && this.depth < 0 && !d.axis && !this.release && now - d.since >= HOLD_AFTER) {
+    if (d?.host === "action" && d.depth < 0 && this.depth < 0 && d.holdInside && d.overAction && !d.axis && !this.release && now - d.since >= HOLD_AFTER) {
       const armed = this.armed(h), code = armed?.hold;
       if (code && h.available(armed!)) {
         h.hold(code, true);
@@ -277,7 +290,10 @@ export class TouchRims {
 
   /** A press on a rim: `kind` 0 down, 1 up, 2 moved, 3 cancelled, at `x`, `y` in units. False for a key that is no rim's. */
   pointer(kind: number, key: number, x: number, y: number, finger: number, f: UiFrame, h: RimHost): boolean {
-    const d = this.contact, px = x * f.unit, py = y * f.unit;
+    const keyboard = kind === 0 && finger === 0 && x === 0 && y === 0;
+    const node = keyboard ? f.find(key) : null;
+    const px = (node ? node.x + node.w / 2 : x) * f.unit, py = (node ? node.y + node.h / 2 : y) * f.unit;
+    const d = this.contact;
     if (kind !== 0) {
       if (!d) return this.side(key, h) !== null;
       if (d.finger !== finger) return true;
@@ -293,7 +309,7 @@ export class TouchRims {
       finger, host: side, key, x: px, y: py, since: this.now, moved: false,
       wasOpen: this.mode === "left", phase: this.phase, station: -1, hub: false, first: Math.atan2(py - this.cy, px - this.cx), last: null, travel: 0,
       scrub: false, out: false, centre: false, dy: 0,
-      axis: "", depth: this.depth, group: this.group, leaf: this.leaf, family: -1, child: -1, isHub: key === h.hubs + 3,
+      axis: "", depth: this.depth, group: this.group, leaf: this.leaf, family: -1, child: -1, isHub: key === h.hubs + 3, overAction: true, holdInside: false,
       offset: 0,
     };
     const station = key - h.leaves, inRing = station >= 0 && station < 40;
@@ -301,6 +317,7 @@ export class TouchRims {
       if (inRing) c.station = station;
       c.hub = c.wasOpen && Math.hypot(px - this.cx, py - this.cy) < this.r * .36;
     } else if (side === "action") {
+      if (c.depth < 0) c.holdInside = insideHold(f, key, px, py);
       if (key >= h.rims + KEY_FAMILY) c.family = key - h.rims - KEY_FAMILY;
       else if (inRing && this.depth === 1) c.child = station;
       else if (inRing) c.family = station;
@@ -314,7 +331,7 @@ export class TouchRims {
     }
     this.contact = c;
     // A keyboard's click on a node comes with no place and no release.
-    if (finger === 0 && x === 0 && y === 0) this.lifted(c, c.x, c.y, false, f, h);
+    if (keyboard) this.lifted(c, px, py, false, f, h);
     return true;
   }
 
@@ -343,6 +360,15 @@ export class TouchRims {
       }
       this.target = d.out ? .52 : 1;
       return;
+    }
+    if (d.host === "action" && !d.axis) {
+      d.overAction &&= within(f, d.key, px, py);
+      if (d.depth < 0 && !this.release) {
+        const inside = d.overAction && insideHold(f, d.key, px, py);
+        if (inside && !d.holdInside) d.since = this.now;
+        d.holdInside = inside;
+      }
+      if (!d.overAction) this.letKey();
     }
     if (!d.axis && Math.hypot(dx, dy) > 8) d.axis = Math.abs(dx) > Math.abs(dy) * .92 ? "x" : "y";
     if (!d.axis) return;
@@ -375,6 +401,10 @@ export class TouchRims {
     if (cancelled) return this.shut(h);
     if (d.host === "left") {
       const r = this.r, stations = h.menu().length, far = Math.hypot(px - this.cx, py - this.cy);
+      if (d.wasOpen && !d.out && far > r && !within(f, d.key, px, py)) {
+        this.phaseTo = Math.round(this.phaseTo);
+        return;
+      }
       const overHub = this.reveal > .72 && far < r * .36;
       if (d.out || d.centre || (d.wasOpen && d.hub) || (d.scrub && overHub)) return this.shut(h);
       const turned = wrap(Math.round(this.phaseTo), stations);
@@ -404,7 +434,7 @@ export class TouchRims {
         // A tap on the rim does what it stands for: a held key was down all the while, and anything else happens now.
         const armed = this.armed(h);
         if (this.release) this.letKey();
-        else if (d.axis === "" && armed && h.available(armed)) h.run(armed);
+        else if (d.overAction && d.axis === "" && armed && h.available(armed)) h.run(armed);
         return;
       }
       // Turned up or down, the leaf it stopped on is the rim's from now on. Pulled in, the fan stays out.
@@ -421,6 +451,7 @@ export class TouchRims {
       return;
     }
     if (d.axis === "y") { if (d.depth === 1) this.toLeaf(this.leaf, h); else this.family(this.group, false, h); return; }
+    if (!d.overAction) return;
     if (d.isHub) this.back(h);
     else if (d.family >= 0) this.family(d.family, true, h);
     else if (d.child >= 0 && this.depth === 1) this.choose(d.child, h);
@@ -549,15 +580,16 @@ export class TouchRims {
     const s = fanShape(view), keys = h.rims, open = this.mode === "action", dim = this.mode && !open ? .38 : 1;
     const x0 = W - f.right * u - view.width, rest = H * (W < H ? .52 : .51) - view.height / 2;
     // Shut, the fan stands where its way in is clear of the thumb's controls, and it opens where it stood.
-    // The thumb's cluster keeps a column this wide clear at the edge (touch.ts touchControls), in the frame's units.
-    const column = Math.min(46, 46 * u);
+    // The rim keeps at least a thumb's width even when the rest of the HUD scales down.
+    const column = actionRimWidth(u);
     if (this.depth < 0) {
       const drop = freeRow(f, x0 + view.width - column, column, rest + s.cy, 64) - rest - s.cy;
       this.fanDrop = this.placed ? this.fanDrop + (drop - this.fanDrop) * this.ease : drop;
       this.placed = true;
     }
     const y0 = rest + this.fanDrop;
-    const cx = x0 + s.cx, cy = y0 + s.cy;
+    const cx = this.fanX = x0 + s.cx, cy = this.fanY = y0 + s.cy;
+    this.fanRadius = this.depth < 0 ? s.root + s.half : rootR * (this.depth === 1 ? 1.78 : 1.33);
     const at = (radius: number, angle: number): [number, number] => [cx - Math.cos(angle) * radius, cy + Math.sin(angle) * radius];
     repaint(this.fanGlass, view.width, view.height, [rootR, this.openness, this.level, this.rootPhase, this.leafPhase, this.pressed].map((n) => n.toFixed(3)).join("/") + `/${this.depth}/${this.group}/${leaves.length}`, (c) => paintFan(c, view));
     painted(f, keys + 1, IMAGE_FAN, this.fanGlass, x0, y0, view.width, view.height, dim);
@@ -566,7 +598,7 @@ export class TouchRims {
       if (pic) pic.alpha = alpha * dim * (h.available(leaf) ? 1 : .39);
     };
     if (this.depth >= 0) {
-      const face = rootR * (this.depth === 1 ? 1.78 : 1.33);
+      const face = this.fanRadius;
       hold(f, keys + KEY_FACE, cx - face, cy - face, 2 * face, 2 * face, "Turn the action fan", true);
     }
     const track = (list: readonly RimLeaf[], radius: number, width: number, station: number, child: boolean): void => {
@@ -644,6 +676,21 @@ function clearOf(f: UiFrame, x: number, y: number, w: number, h: number, cy: num
     if (b <= cy) top = b; else foot = a;
   }
   return [top, foot];
+}
+
+/** A hold begins inside the margin along the three edges that face the world. */
+function insideHold(f: UiFrame, key: number, px: number, py: number): boolean {
+  const n = f.find(key);
+  return !!n && px >= n.x * f.unit + HOLD_INSET && py >= n.y * f.unit + HOLD_INSET &&
+    py <= (n.y + n.h) * f.unit - HOLD_INSET;
+}
+
+function within(f: UiFrame, key: number, px: number, py: number, padding = 0): boolean {
+  const n = f.find(key);
+  if (!n) return false;
+  const dx = px - (n.x + n.w / 2) * f.unit, dy = py - (n.y + n.h / 2) * f.unit;
+  const rx = n.w * f.unit / 2 + padding, ry = n.h * f.unit / 2 + padding;
+  return n.round ? Math.hypot(dx / rx, dy / ry) <= 1 : Math.abs(dx) <= rx && Math.abs(dy) <= ry;
 }
 
 /** A box a finger holds, in CSS pixels. */

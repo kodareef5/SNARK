@@ -5,6 +5,8 @@ export interface TouchTarget {
   key(code: string, down: boolean): void;
   mouse(button: number, down: boolean): void;
   cancelPrimary?(): void;
+  /** A quiet tap outside a field panel can dismiss it before it reaches the world. */
+  tapWorld?(finger: number): boolean;
   /** -1..1 each: right, forward. */
   move(x: number, z: number): void;
   /** In CSS pixels, as a mouse moves. */
@@ -17,7 +19,7 @@ export interface TouchTarget {
 export const KEY_ZONE_MOVE = 5600;
 export const KEY_ZONE_LOOK = 5601;
 export const KEY_TOUCH_BUTTON = 5610;
-export const T_ATTACK = 0, T_JUMP = 1, T_AIM = 2, T_STANCE = 3, T_RELOAD = 4, T_USE = 5, T_MENU = 6, T_BAG = 7, T_CHARACTER = 8, T_MAP = 9, T_CLOSE = 10;
+export const T_ATTACK = 0, T_JUMP = 1, T_AIM = 2, T_STANCE = 3, T_RELOAD = 4, T_USE = 5, T_MENU = 6, T_BAG = 7, T_CHARACTER = 8, T_MAP = 9;
 /** More turns the cluster to its second page: a blow by hand, the view, the orbit camera and the whistles. */
 export const T_MORE = 11, T_MELEE = 12, T_VIEW = 13, T_ORBIT = 14, T_FOLLOW = 15, T_STAY = 16, T_SIC = 17;
 /** Building and placing: turn the piece, the next snap (held: free placement), up and down, and leave off. */
@@ -45,7 +47,7 @@ const LOOK_SLOP_PX = 9;
 
 /** What a tap of a button presses for a moment. */
 const TAPS: Readonly<Record<number, string>> = {
-  [T_MENU]: "Escape", [T_BAG]: "KeyI", [T_CHARACTER]: "KeyP", [T_MAP]: "KeyM", [T_CLOSE]: "Escape", [T_CANCEL]: "Escape", [T_CHAT]: "Enter",
+  [T_MENU]: "Escape", [T_BAG]: "KeyI", [T_CHARACTER]: "KeyP", [T_MAP]: "KeyM", [T_CANCEL]: "Escape", [T_CHAT]: "Enter",
   [T_VIEW]: "KeyV", [T_ORBIT]: "KeyK", [T_FOLLOW]: "KeyJ", [T_STAY]: "KeyU", [T_STAY_ONE]: "KeyY", [T_SIC]: "Period", [T_ROTATE]: "KeyE", [T_RAISE]: "ArrowUp", [T_LOWER]: "ArrowDown",
 };
 /** What a button holds down while a finger is on it. The same key means what the body's state makes of it: R reloads on foot and yaws a helicopter. */
@@ -60,6 +62,16 @@ export class TouchPlay {
   /** The finger on each zone, as the shell numbers it plus one; 0 for none. */
   private moveFinger = 0;
   private moveSince = 0;
+  private moveStartX = 0;
+  private moveStartY = 0;
+  private moveOnPad = false;
+  private stickMoved = false;
+  floatingPad = false;
+  padTravel = STICK_REACH;
+  get padRadius(): number { return this.padTravel + 19; }
+  onPad(x: number, y: number, unit: number): boolean {
+    return Math.hypot(x - this.stickX, y - this.stickY) * unit <= this.padRadius;
+  }
   private clock = 0;
   private lookFinger = 0;
   /** Where the stick's middle is and where its knob is from there, in units. */
@@ -121,7 +133,7 @@ export class TouchPlay {
   aloft = false;
   private atRim = false;
 
-  get stick(): boolean { return this.moveFinger !== 0; }
+  get stick(): boolean { return this.moveFinger !== 0 && this.moveOnPad; }
   held(button: number): boolean { return this.finger[button] !== 0; }
 
   /**
@@ -131,10 +143,25 @@ export class TouchPlay {
   pointer(kind: number, key: number, x: number, y: number, finger: number, nowMs: number, t: TouchTarget, unit: number): boolean {
     const who = finger + 1;
     if (key === KEY_ZONE_MOVE) {
-      if (kind === 0 && this.moveFinger === 0) { this.moveFinger = who; this.moveSince = nowMs; this.stickX = x; this.stickY = y; this.knobX = this.knobY = 0; }
-      else if (who !== this.moveFinger) return true;
-      else if (kind === 1 || kind === 3) this.letGo(t);
-      else if (kind === 2) this.push(x, y, t, unit);
+      if (kind === 0) {
+        const hit = this.floatingPad || this.onPad(x, y, unit);
+        if (this.moveFinger && (this.moveOnPad || !hit)) return true;
+        this.moveOnPad = hit;
+        this.moveFinger = who;
+        this.moveSince = nowMs;
+        this.moveStartX = x;
+        this.moveStartY = y;
+        this.stickMoved = false;
+        if (this.floatingPad) { this.stickX = x; this.stickY = y; }
+        else if (hit) this.push(x, y, t, unit);
+      } else if (who === this.moveFinger) {
+        if (Math.hypot(x - this.moveStartX, y - this.moveStartY) * unit > STICK_DEAD) this.stickMoved = true;
+        if (kind === 2 && this.moveOnPad) this.push(x, y, t, unit);
+        if (kind === 1 || kind === 3) {
+          if (kind === 1 && !this.stickMoved && nowMs - this.moveSince < TAP_MS) t.tapWorld?.(finger);
+          this.letGo(t);
+        }
+      }
       return true;
     }
     if (key === KEY_ZONE_LOOK) {
@@ -150,8 +177,8 @@ export class TouchPlay {
         if (kind === 1) this.turn(x, y, t, unit);
         this.lookFinger = 0;
         const inside = x >= 0 && x < this.width && y >= 0 && y < this.height;
-        if (kind === 1 && inside && this.worldAction && !this.looking && !this.lookLong &&
-          nowMs - this.lookSince < TAP_MS && !this.held(T_ATTACK) && !this.primaryPulse) {
+        if (kind === 1 && inside && !this.looking && !this.lookLong && nowMs - this.lookSince < TAP_MS &&
+          !t.tapWorld?.(finger) && this.worldAction && !this.held(T_ATTACK) && !this.primaryPulse) {
           this.primaryPulse = true;
           t.mouse(0, true);
         }
@@ -256,12 +283,14 @@ export class TouchPlay {
   }
 
   private push(x: number, y: number, t: TouchTarget, unit: number): void {
-    const reach = STICK_REACH / unit, dead = STICK_DEAD / unit;
+    const reach = this.padTravel / unit, dead = STICK_DEAD / unit;
     let dx = x - this.stickX, dy = y - this.stickY;
     const far = Math.hypot(dx, dy);
     if (far > reach) {
-      // The middle follows a thumb that has gone past the rim, so turning back answers at once.
-      this.stickX += (dx / far) * (far - reach); this.stickY += (dy / far) * (far - reach);
+      if (this.floatingPad) {
+        this.stickX += (dx / far) * (far - reach);
+        this.stickY += (dy / far) * (far - reach);
+      }
       dx = (dx / far) * reach; dy = (dy / far) * reach;
     }
     this.knobX = dx; this.knobY = dy;
@@ -280,7 +309,8 @@ export class TouchPlay {
     this.moveFinger = 0;
     this.knobX = this.knobY = 0;
     this.atRim = false;
-    t.move(0, 0);
+    if (this.moveOnPad) t.move(0, 0);
+    this.moveOnPad = false;
     if (this.sprinting) t.key("ShiftLeft", (this.sprinting = false));
   }
 

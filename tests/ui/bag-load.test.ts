@@ -98,7 +98,8 @@ test("a container closes while the inventory loads, and a failed load can retry"
     expect(app.ui.frame.find(KEY_INV_TITLE)?.text).toBe("Opening old cache…");
     expect(app.ui.opened("inventory")).toBe(true);
     expect(requests()).toBe(1);
-    app.key("Escape", true);
+    expect(app.ui.frame.panelPage?.id).toBe("inventory-loading");
+    app.ui.dismissPanel("inventory-loading");
     run(300);
     expect(h.client(app.session)!.open).toBe(0);
     fail();

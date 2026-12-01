@@ -20,17 +20,18 @@ function rig() {
   return { touch, edges, pointer, target };
 }
 
-test("Both field contacts appear under the player’s fingers and vanish on lift", () => {
+test("Floating contacts appear under the player’s fingers and vanish on lift", () => {
   const { touch, pointer } = rig(), frame = new UiFrame(), hud = new HudModel();
   const samples: string[] = [];
   frame.icons = { place: (_n, id) => { samples.push(id); return true; } };
   const draw = () => {
     samples.length = 0;
     frame.begin(16 / 9);
-    touchZones(frame);
+    touchZones(frame, touch);
     touchControls(frame, touch, hud, "foot", 0, frame.height, 0);
     return [...samples];
   };
+  touch.floatingPad = true;
   expect(draw()).toEqual([]);
   expect(frame.find(KEY_ZONE_MOVE)!.w).toBe(frame.width / 2);
   expect(frame.find(KEY_ZONE_LOOK)!.x).toBe(frame.width / 2);
@@ -47,6 +48,26 @@ test("Both field contacts appear under the player’s fingers and vanish on lift
   expect(draw()).toEqual(["ui:glass-touch-move", "ui:glass-touch-knob"]);
   pointer(1, KEY_ZONE_MOVE, 200, 240, 7, 90);
   expect(draw()).toEqual([]);
+});
+
+test("Only a completed field tap dismisses a panel and consumes the world action", () => {
+  const { touch, pointer, target, edges } = rig();
+  const taps: number[] = [];
+  target.tapWorld = finger => { taps.push(finger); return true; };
+  pointer(0, KEY_ZONE_MOVE, 100, 100, 1, 0);
+  pointer(2, KEY_ZONE_MOVE, 130, 100, 1, 20);
+  pointer(2, KEY_ZONE_MOVE, 100, 100, 1, 40);
+  pointer(1, KEY_ZONE_MOVE, 100, 100, 1, 50);
+  pointer(0, KEY_ZONE_LOOK, 600, 250, 2, 100);
+  pointer(3, KEY_ZONE_LOOK, 600, 250, 2, 130);
+  expect(taps).toEqual([]);
+  pointer(0, KEY_ZONE_MOVE, 100, 100, 3, 200);
+  pointer(1, KEY_ZONE_MOVE, 100, 100, 3, 240);
+  pointer(0, KEY_ZONE_LOOK, 600, 250, 4, 300);
+  pointer(1, KEY_ZONE_LOOK, 600, 250, 4, 340);
+  expect(taps).toEqual([3, 4]);
+  expect(touch.pendingPrimary).toBe(false);
+  expect(edges.some(edge => edge.startsWith("mouse"))).toBe(false);
 });
 
 test("A quick right tap uses the held tool through one input sample", () => {
@@ -82,6 +103,7 @@ test("A right drag, a long press and a canceled touch cannot use a tool", () => 
 
 test("Opening a modal releases walking and discards an armed field contact", () => {
   const { touch, pointer, target, edges } = rig();
+  touch.floatingPad = true;
   pointer(0, KEY_ZONE_MOVE, 50, 150, 1, 0);
   pointer(2, KEY_ZONE_MOVE, 50, 80, 1, 50);
   pointer(0, KEY_ZONE_LOOK, 500, 280, 2, 100);
@@ -107,4 +129,47 @@ test("Canceling a held attack or stance releases it without committing", () => {
   touch.sampled(target);
   expect(touch.aiming || touch.more || touch.shifted).toBe(false);
   expect(edges).toEqual(["mouse 0 true", "cancel"]);
+});
+
+
+test("The fixed pad stays under the left thumb across drags and device rotations", () => {
+  const { touch, pointer, edges } = rig(), frame = new UiFrame(), hud = new HudModel();
+  const art: string[] = [];
+  frame.icons = { place: (_node, id) => { art.push(id); return true; } };
+  for (const [w, h] of [[390, 844], [844, 390]]) {
+    frame.begin(w / h, h);
+    frame.unit = 1;
+    frame.left = 24; frame.bottom = 16;
+    touchZones(frame, touch);
+    touchControls(frame, touch, hud, "foot", 0, frame.height, 0);
+    expect(art.splice(0)).toEqual(["ui:glass-touch-move", "ui:glass-touch-knob"]);
+    const x = touch.stickX, y = touch.stickY;
+    expect(x - touch.padRadius).toBeGreaterThan(frame.left);
+    expect(y + touch.padRadius).toBeLessThan(h - frame.bottom);
+    pointer(0, KEY_ZONE_MOVE, x, y, 1, 0);
+    pointer(2, KEY_ZONE_MOVE, x, y - 110, 1, 40);
+    expect([touch.stickX, touch.stickY, touch.knobY]).toEqual([x, y, -touch.padTravel]);
+    expect(edges).toContain("move 0 1");
+    pointer(1, KEY_ZONE_MOVE, x, y - 110, 1, 65);
+    expect([touch.stick, touch.knobY, touch.stickX, touch.stickY]).toEqual([false, 0, x, y]);
+    edges.length = 0;
+    pointer(0, KEY_ZONE_MOVE, x, y - 120, 2, 100);
+    pointer(2, KEY_ZONE_MOVE, x, y, 2, 125);
+    pointer(1, KEY_ZONE_MOVE, x, y, 2, 150);
+    expect(edges).toEqual([]);
+  }
+});
+
+test("Pad travel sets full speed in CSS pixels in either mode", () => {
+  for (const floating of [false, true]) {
+    const { touch, target, edges } = rig();
+    touch.floatingPad = floating;
+    touch.padTravel = 50;
+    touch.stickX = touch.stickY = 100;
+    touch.pointer(0, KEY_ZONE_MOVE, 100, 100, 1, 0, target, .8);
+    touch.pointer(2, KEY_ZONE_MOVE, 100, 100 - 27.5 / .8, 1, 10, target, .8);
+    expect(edges.at(-1)).toBe("move 0 0.5");
+    touch.pointer(2, KEY_ZONE_MOVE, 100, 100 - 50 / .8, 1, 30, target, .8);
+    expect(edges.slice(-2)).toEqual(["move 0 1", "ShiftLeft true"]);
+  }
 });

@@ -22,7 +22,6 @@ export const KEY_MAP_ZOOM = 953;
 export const KEY_MAP_TOOLS = 955;
 export const KEY_MAP_MARK_TOOL = 956;
 export const KEY_MAP_SAVE = 957;
-export const KEY_MAP_CLOSE = 958;
 export const KEY_MAP_ATLAS = 959;
 export const KEY_MAP_PIN = 960;
 export const KEY_MAP_SURFACE = 977;
@@ -45,12 +44,8 @@ export class MapScreen implements Screen {
   get cornerOpen(): boolean { return this.open && this.mode !== "atlas"; }
   /** The corner chart leaves the body to be played around it. */
   get keepsField(): boolean { return this.cornerOpen; }
-  /** A mouse's press on the world puts the corner chart away; a finger's moves or acts, and leaves it up. */
-  pressWorld(_c: ScreenCtx, finger: number): boolean {
-    if (finger !== 0) return false;
-    this.close();
-    return false;
-  }
+  dismiss(): void { this.close(); }
+  pressWorld(): boolean { this.dismiss(); return true; }
   letGo(): void { this.cancelContact(); }
   get bareHud(): boolean { return this.open && this.mode === "atlas"; }
   private readonly grip = mapGrip();
@@ -162,7 +157,6 @@ export class MapScreen implements Screen {
     if (!this.open && key === KEY_MAP_TOOLS && kind === 0) { this.show(); return true; }
     if (!this.open) return false;
     if (kind === 3) { this.cancelContact(); return true; }
-    if (kind === 0 && key === KEY_MAP_CLOSE) { this.close(); return true; }
     if (this.mode === "atlas") return mapPointer(hud, kind, key, x, y, c.finger, this.grip);
     if (kind === 0) {
       if (key === KEY_MAP_TOOLS) { this.cancel(); this.mode = this.mode === "peek" ? "tools" : "peek"; return true; }
@@ -212,9 +206,8 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
   } else {
     panelField(f, KEY_MAP_PANEL, x - 8 * u, y, size + 16 * u, top - y, true);
     panelField(f, KEY_MAP_LINE + 18, x - 8 * u, top, size + 16 * u, size + listH + 15 * u);
-    panelWords(f, KEY_MAP_TITLE, x + 5 * u, y + 3 * u, size - 140 * u, "World atlas", "title");
+    panelWords(f, KEY_MAP_TITLE, x + 5 * u, y + 3 * u, size - 98 * u, "World atlas", "title");
     panelWords(f, KEY_MAP_LINE + 17, x + 5 * u, y + 37 * u, size, latLonText(hud.lat, hud.lon), "muted");
-    panelButton(f, KEY_MAP_CLOSE, x + size - 42 * u, y + 8 * u, 42 * u, 44 * u, "×").label = "Close atlas";
   }
   const picture = f.add(KEY_MAP_IMAGE, K_IMAGE, x, top, size, size, S_FRAME);
   picture.image = IMAGE_MAP;
@@ -236,7 +229,7 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
     hud.mapBox.size = size;
     picture.interactive = !corner;
     if (!corner) for (let i = 0; i < 2; i++) {
-      const b = panelButton(f, KEY_MAP_ZOOM + i, x + size - (136 - i * 46) * u, y + 8 * u, 44 * u, 44 * u, i ? "+" : "−",
+      const b = panelButton(f, KEY_MAP_ZOOM + i, x + size - (90 - i * 46) * u, y + 8 * u, 44 * u, 44 * u, i ? "+" : "−",
         i ? chart.fullZoom < ZOOMS - 1 : chart.fullZoom > 0);
       b.label = i ? "Zoom in" : "Zoom out";
     }
@@ -292,7 +285,6 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
   }
   if (!corner) {
     finishPanel(f, "atlas", "World atlas", start, top + size + listH + 15 * u, touch);
-    f.panelPage!.hasClose = true;
     return;
   }
   const side = Math.min(36, Math.floor(size / 5));
@@ -301,25 +293,23 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
   surface.interactive = true;
   surface.label = corner.mode === "mark" ? "Choose where to pin" : "Corner chart";
   if (corner.pendingU >= 0) pin(KEY_MAP_LINE + 15, corner.pendingU, corner.pendingV, 3, S_ICE, 0xffffff);
-  const backing = f.add(KEY_MAP_LINE + 12, K_PANEL, x, top, size - side, side, S_FRAME);
+  const backing = f.add(KEY_MAP_LINE + 12, K_PANEL, x, top, size, side, S_FRAME);
   backing.tint = 0x183c56; backing.alpha = .45;
-  f.text(KEY_MAP_TITLE, x + 7, top + 4, size - side - 7, S_HUD_KEY,
-    fitText((/^\d+$/.test(hud.chartName) ? "" : hud.chartName) || "Map", size - side - 7, S_HUD_KEY));
+  f.text(KEY_MAP_TITLE, x + 7, top + 4, size - 14, S_HUD_KEY,
+    fitText((/^\d+$/.test(hud.chartName) ? "" : hud.chartName) || "Map", size - 14, S_HUD_KEY));
   const shield = (key: number, left: number, y: number, width: number): void => {
     if (width <= 0) return;
     const shield = f.add(key, K_HOLD, left, y, width, side, S_HUD_HIT);
     shield.interactive = true; shield.label = "Chart frame";
   };
-  shield(KEY_MAP_LINE + 10, x, top, size - side);
+  shield(KEY_MAP_LINE + 10, x, top, size);
   const count = corner.mode === "tools" ? 5 : corner.mode === "mark" ? 2 : 1;
   shield(KEY_MAP_LINE + 11, x + count * side, top + size - side, size - count * side);
   const control = (key: number, n: number, name: string, symbol: string, label: string, enabled = true): void => {
-    const upper = n < 0;
-    const b = f.add(key, K_BUTTON, upper ? x + size - side : x + n * side, upper ? top : top + size - side, side, side, S_BUTTON);
+    const b = f.add(key, K_BUTTON, x + n * side, top + size - side, side, side, S_BUTTON);
     b.panelClass = "instrument-key"; b.label = label; b.interactive = enabled; b.alpha = enabled ? .95 : .45;
     glyph(f, key + 60000, b, name, symbol, 0.5);
   };
-  control(KEY_MAP_CLOSE, -1, "close", "×", "Close map");
   control(KEY_MAP_TOOLS, 0, corner.mode === "peek" ? "more" : "back", corner.mode === "peek" ? "⋯" : "‹", corner.mode === "peek" ? "Map tools" : "Back to chart");
   if (corner.mode === "tools") {
     control(KEY_MAP_ZOOM, 1, "zoom-out", "−", "Zoom out", !!chart && chart.fullZoom > 0);
@@ -334,7 +324,7 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
     const position = corner.pendingU < 0 ? "" : latLonText(latOf(hf.dims, zOfV(hf, corner.pendingV)), lonOf(hf.dims, xOfU(hf, corner.pendingU)));
     const height = buildPins(f, session, corner.pins, beside ? x - width - 8 * u : Math.max(f.left + 8 * u, x + size - width), py, width, position);
     finishPanel(f, position ? "edit-pin" : "pins", position ? "Place a pin" : "Map pins", start, Math.max(py + height, top + size), touch);
-    f.panelPage!.nonmodal = f.panelPage!.hasClose = true;
+    f.panelPage!.nonmodal = true;
   } else if (chart) {
     const metres = Math.max(hf.sizeX * view.du, hf.sizeZ * view.dv);
     const label = metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres)} m`;

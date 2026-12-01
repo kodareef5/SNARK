@@ -161,6 +161,11 @@ export class StructMenu implements Screen {
     this.pad = 0;
   }
 
+  dismiss(): void {
+    if (this.pad && this.pad !== STRUCT_USE) this.pad = 0;
+    else this.close();
+  }
+
   isOpen(): boolean {
     return this.open;
   }
@@ -291,8 +296,7 @@ export class StructMenu implements Screen {
   click(key: number, session: ClientSession): boolean {
     if (!this.open) return false;
     if (key === BACK) {
-      if (this.pad && this.pad !== STRUCT_USE) this.pad=0;
-      else this.close();
+      this.dismiss();
       return true;
     }
     if (key === SAVE && this.naming) { this.send(session,this.ref,STRUCT_NAME); this.close(); return true; }
@@ -379,14 +383,14 @@ export class StructMenu implements Screen {
     const button=(key:number,xx:number,yy:number,ww:number,text:string)=>panelButton(f,key,xx,yy,ww,rowH,text,true,focus===key);
     const header=(key:number,titleKey:number,title:string,category:string) => {
       panelField(f,key,x0,y0,w,76*u,true);
-      panelWords(f,CAPTION,x,y0+7*u,inner-50*u,category,"muted");
-      panelWords(f,titleKey,x,y0+29*u,inner-51*u,title,"title");
-      const back=button(BACK,x0+w-pad-43*u,y0+10*u,44*u,this.pad?"‹":"×");
-      back.label=this.pad && this.pad!==STRUCT_USE ? "Back to structure" : "Close";back.panelClass="panel-close";
+      const nested = this.pad !== 0 && this.pad !== STRUCT_USE;
+      const titleWidth = nested ? inner - 68*u : inner;
+      panelWords(f,CAPTION,x,y0+7*u,titleWidth,category,"muted");
+      panelWords(f,titleKey,x,y0+29*u,titleWidth,title,"title");
+      if (nested) button(BACK,x0+w-pad-62*u,y0+10*u,62*u,"Back").label = "Back to structure";
     };
     const finish=(bottom:number)=>{
       finishPanel(f,profile,name,start,bottom,touch);
-      f.panelPage!.hasClose=true;
     };
     if (this.pad) {
       const naming=this.naming,setting=this.pad===STRUCT_PIN;

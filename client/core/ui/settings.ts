@@ -85,7 +85,6 @@ export function buildSettings(f: UiFrame, s: Settings, micLevel = 0, focus = 0, 
   body.h = bottom+pad-body.y;
   const id = s.tab === STORAGE_TAB ? "storage-settings" : group.name.toLowerCase();
   finishPanel(f,id,group.name+" settings",start,body.y+body.h,c?.inputDevice===2);
-  f.panelPage!.hasClose = true;
 }
 
 /**

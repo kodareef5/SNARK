@@ -472,3 +472,46 @@ test("the station card queues a learned batch and names missing supplies", () =>
   click(WORK_STORE);
   expect(work.storage).toBe(true);
 });
+
+test("an expanded list keeps Queue beside the chosen recipe on every screen", () => {
+  const slots = new Inventory(12);
+  slots.set(0, id(reg, "stone"), 100, 0, 0, 0);
+  slots.set(1, id(reg, "fiber"), 100, 0, 0, 0);
+  const known = Array.from({ length: 27 }, (_, k) => dish(k).replace("test:", "test:engram-"));
+  const { session, sent } = standIn(reg, slots, {}, known);
+  const work = new StationWork(), panel = new StationPanel(), taking = new TakeAll();
+  const f = new UiFrame(), rows = () => panel.rows(session, reg);
+  const click = (key: number) => work.click(key, session, reg, taking, rows);
+  const build = (width: number) => {
+    f.unit = width < 405 ? width / 405 : 1;
+    f.begin(width / 844, Math.round(844 / f.unit));
+    work.draw(f, session, reg, rows(), width < 642);
+    return f.nodes.slice(0, f.count);
+  };
+  const compact = build(320);
+  const all = compact.find(n => n.text === "All 30 recipes")!;
+  expect(all.y).toBeGreaterThan(f.find(WORK_CRAFT)!.y);
+  click(all.key);
+  const dish20 = build(320).find(n => n.label === "Dish20")!;
+  click(dish20.key);
+  for (const width of [320, 390, 1440]) {
+    const nodes = build(width);
+    const selected = nodes.find(n => n.label === "Dish20")!;
+    const actions = nodes.filter(n => n.key === WORK_CRAFT);
+    expect(actions).toHaveLength(1);
+    const queue = actions[0]!;
+    expect(queue.text).toBe(width < 642 ? "Queue 1 · Dish20" : "Queue 1");
+    expect(queue.label).toBe("Queue 1 · Dish20");
+    expect(queue.panelClass).toContain("panel-advance");
+    expect(textWidth(queue.text, queue.style)).toBeLessThan(queue.w);
+    expect((queue.y - selected.y - selected.h) * f.unit).toBeCloseTo(4);
+    expect(nodes.some(n => n.text === "Fewer recipes")).toBe(true);
+  }
+  expect(sent).toHaveLength(0);
+  click(WORK_CRAFT);
+  click(WORK_CRAFT);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.op).toBe(P.CMD_CRAFT_AT);
+  const wire = new BitReader(sent[0]!.bytes);
+  expect([wire.u16(), wire.u8()]).toEqual([id(reg, dish(20)), 1]);
+});

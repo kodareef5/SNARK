@@ -145,7 +145,6 @@ export class CreativeScreen {
     for (let i=start+2;i<f.count;i++) bottom=Math.max(bottom,f.nodes[i]!.y+f.nodes[i]!.h);
     body.h=bottom+18-body.y;
     finishPanel(f,session.admin?"sundial":"creative","Creative",start,body.y+body.h,false);
-    f.panelPage!.hasClose=true;
   }
 
   /** What anyone without the admin role is shown: why, the password, and how many wrong guesses are left before the server ends the connection. */

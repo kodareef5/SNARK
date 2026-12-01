@@ -7,9 +7,9 @@ import { KEY_CONSOLE_INPUT } from "../../client/core/ui/console.ts";
 import { TAB_MAKE, type CharacterScreen } from "../../client/core/ui/character.ts";
 import * as touch from "../../client/core/ui/touch.ts";
 import { KEY_HOTBAR_RAIL } from "../../client/core/hud/hotbar.ts";
-import { K_IMAGE } from "../../client/core/ui/nodes.ts";
+import { K_IMAGE, type UiFrame } from "../../client/core/ui/nodes.ts";
 import { IMAGE_TOUCH, I_CROUCH, I_JUMP, I_MELEE, I_PRONE, I_RELOAD, I_VIEW } from "../../client/core/ui/touch-art.ts";
-import { KEY_ZONE_LOOK, KEY_ZONE_MOVE } from "../../client/core/touch.ts";
+import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_ATTACK, T_USE } from "../../client/core/touch.ts";
 import { EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
 import type { EmoteMenu } from "../../client/core/ui/emotes.ts";
 import { V_FOOD } from "../../shared/sim/vitals.ts";
@@ -17,12 +17,12 @@ import { Harness } from "../fixtures/net.ts";
 import { CMD_SELECT } from "../../shared/net/protocol.ts";
 import { corePack } from "../fixtures/pack.ts";
 
-function survivor(phone = false) {
+function survivor(phone = false, width = phone ? 844 : 1440, height = phone ? 390 : 810) {
   const h = new Harness({}, 1, 60, { dev: true });
   const app = new App(h.join("dock", { latencyMs: 20 }, { manual: true }), h.reg, corePack());
   app.ui.layer = touch;
   app.ui.inputDevice = phone ? 2 : 0;
-  const run = (ms = 60) => h.run(ms, now => app.frame(now, phone ? 844 : 1440, phone ? 390 : 810));
+  const run = (ms = 60) => h.run(ms, now => app.frame(now, width, height));
   run(500);
   const point = (key: number) => {
     const n = app.ui.frame.find(key)!;
@@ -231,8 +231,11 @@ test("A press on the world shuts the dock, by mouse and by finger", () => {
   phone.pull();
   expect(phone.dock.isOpen()).toBe(true);
   phone.pointer(0, KEY_ZONE_LOOK, { x: 600, y: 200 });
+  expect(phone.dock.isOpen()).toBe(true);
+  phone.pointer(1, KEY_ZONE_LOOK, { x: 600, y: 200 });
   phone.run();
   expect(phone.dock.isOpen()).toBe(false);
+  expect(phone.app.touch.pendingPrimary).toBe(false);
 });
 
 test("An empty shelf follows a drag and its reversal on the next frame", () => {
@@ -317,6 +320,94 @@ test("A thumb anywhere on the wheel's glass turns it, and the move stick never t
   expect(point(KEY_FIELD_LEAF).y).toBeGreaterThan(first.y + 20);
   pointer(3, disc.key, from); run(400);
   expect(dock.isOpen()).toBe(false);
+});
+
+function hitAt(f: UiFrame, x: number, y: number) {
+  return f.nodes.slice(0, f.count).reverse().find(n => {
+    if (!n.interactive || x < n.x || x >= n.x + n.w || y < n.y || y >= n.y + n.h) return false;
+    return !n.round || Math.hypot(2 * (x - n.x) / n.w - 1, 2 * (y - n.y) / n.h - 1) <= 1;
+  })!;
+}
+
+test("The wheel margins catch missed taps and world taps work beyond them", () => {
+  for (const [width, height] of [[844, 390], [390, 844]] as const) {
+    const { app, dock, tap, run, pointer, pressed } = survivor(true, width, height);
+    const f = app.ui.frame, rim = f.find(KEY_FIELD_HUB + 3)!;
+    expect(rim.w * f.unit).toBeGreaterThanOrEqual(44 - .001);
+    const y = rim.y + rim.h / 2, x = rim.x - 6 / f.unit;
+    const near = hitAt(f, x, y), far = hitAt(f, rim.x - 28 / f.unit, y);
+    expect([near.key, far.key]).toEqual([KEY_ZONE_LOOK, KEY_ZONE_LOOK]);
+    pointer(0, near.key, { x, y });
+    expect(app.touch.action).toBe(false);
+    pointer(1, near.key, { x: x - 32 / f.unit, y });
+    expect([app.touch.action, app.touch.pendingPrimary, dock.isOpen(), pressed]).toEqual([false, false, false, []]);
+    const world = { x: rim.x - 28 / f.unit, y };
+    pointer(0, far.key, world);
+    pointer(1, far.key, world);
+    expect(app.touch.pendingPrimary).toBe(true);
+    run();
+    tap(KEY_FIELD_HUB); run(500);
+    const disc = f.nodes.slice(0, f.count).find(n => n.label === "Turn the menu wheel" && n.round)!;
+    const edge = disc.x + disc.w, mid = disc.y + disc.h / 2;
+    const outside = { x: edge + 6 / f.unit, y: mid };
+    const guard = hitAt(f, outside.x, outside.y);
+    expect([KEY_ZONE_MOVE, KEY_ZONE_LOOK]).toContain(guard.key);
+    pointer(0, guard.key, outside); pointer(1, guard.key, outside);
+    expect(dock.page).toBe("emblem");
+    const beyond = { x: edge + 24 / f.unit, y: mid };
+    const zone = hitAt(f, beyond.x, beyond.y).key;
+    expect([KEY_ZONE_MOVE, KEY_ZONE_LOOK]).toContain(zone);
+    pointer(0, zone, beyond); pointer(1, zone, beyond);
+    expect(dock.isOpen()).toBe(false);
+  }
+});
+
+test("The fixed pad, held actions, prompt and belt keep their touch targets", () => {
+  for (const [width, height] of [[640, 300], [390, 844]] as const) {
+    const { app, pointer, point } = survivor(true, width, height);
+    app.ui.settings.playControls = true;
+    app.hud.prompt = "E  inspect";
+    app.ui.build(width / height, app.hud, app.session);
+    const f = app.ui.frame, pad = { x: app.touch.stickX, y: app.touch.stickY };
+    expect(hitAt(f, pad.x, pad.y).key).toBe(KEY_ZONE_MOVE);
+    pointer(0, KEY_ZONE_MOVE, pad);
+    expect(app.touch.stick).toBe(true);
+    pointer(1, KEY_ZONE_MOVE, pad);
+    for (const key of [KEY_TOUCH_BUTTON + T_USE, KEY_DOCK_SLOT, KEY_TOUCH_BUTTON + T_ATTACK]) {
+      const at = point(key);
+      expect(hitAt(f, at.x, at.y).key).toBe(key);
+    }
+    pointer(0, KEY_TOUCH_BUTTON + T_ATTACK);
+    expect(app.touch.held(T_ATTACK)).toBe(true);
+    pointer(1, KEY_TOUCH_BUTTON + T_ATTACK);
+    expect(app.touch.held(T_ATTACK)).toBe(false);
+  }
+});
+
+test("Slipping off a wheel cancels its tap and leaves the world alone", () => {
+  const { app, dock, tap, run, pull, pointer, pressed, held } = survivor(true);
+  const f = app.ui.frame, rim = f.find(KEY_FIELD_HUB + 3)!;
+  const y = rim.y + rim.h / 2, from = { x: rim.x + 2 / f.unit, y }, to = { x: rim.x - 3 / f.unit, y };
+  pointer(0, rim.key, from); run(200);
+  expect(held).toEqual([]);
+  pointer(2, rim.key, to); run(150); pointer(1, rim.key, to);
+  expect([pressed, held, app.touch.pendingPrimary]).toEqual([[], [], false]);
+  pointer(0, rim.key, from); pointer(1, rim.key, from);
+  expect(pressed).toEqual(["Space"]);
+  pull();
+  const face = f.nodes.slice(0, f.count).find(n => n.label === "Turn the action fan")!;
+  const at = { x: face.x - 6 / f.unit, y: face.y + face.h / 2 };
+  const guard = hitAt(f, at.x, at.y);
+  expect(guard.key).toBe(KEY_ZONE_LOOK);
+  pointer(0, guard.key, at); pointer(1, guard.key, at);
+  expect(dock.page).toBe("moves");
+  tap(KEY_FIELD_HUB); run(500);
+  const disc = f.nodes.slice(0, f.count).find(n => n.label === "Turn the menu wheel" && n.round)!;
+  const edge = disc.x + disc.w, mid = disc.y + disc.h / 2;
+  const start = { x: edge - 1 / f.unit, y: mid }, end = { x: edge + 4 / f.unit, y: mid };
+  const key = hitAt(f, start.x, start.y).key;
+  pointer(0, key, start); pointer(1, key, end);
+  expect([dock.page, app.touch.pendingPrimary]).toEqual(["emblem", false]);
 });
 
 test("A swipe up the shut rim turns the wheel and letting go opens what it stopped on", () => {

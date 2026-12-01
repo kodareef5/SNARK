@@ -190,7 +190,7 @@ test("a claimed password never enters the session's log or the chat box", () => 
   }
 });
 
-test("the console that opened for a secret has a button that closes it", () => {
+test("Only a revealed password offers the hide action", () => {
   const ui = new Ui();
   const s = { log: [], logVersion: 0, secret: SECRET };
   ui.console.absorb(s as unknown as ClientSession);
@@ -204,5 +204,5 @@ test("the console that opened for a secret has a button that closes it", () => {
   ui.console.open = true;
   f.begin(16 / 9);
   ui.console.build(f);
-  expect(f.find(KEY_CONSOLE_DONE)?.text).toBe("Close");
+  expect(f.find(KEY_CONSOLE_DONE)).toBeNull();
 });

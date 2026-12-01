@@ -226,8 +226,7 @@ export class AirRadio implements Screen {
     const left = x + 16, wide = w - 32, half = (wide - 8) / 2;
     panelField(f,BASE+30,x,y,w,80,true);
     panelField(f,BASE+45,x,y+80,w,h-80);
-    f.text(BASE + 31, left, y + 15, wide - 70, S_TITLE, "Air support");
-    button(f, CLOSE, x + w - 78, y + 10, 62, "Close");
+    f.text(BASE + 31, left, y + 15, wide, S_TITLE, "Air support");
     const message = this.message(s) || (pod ? "Drone rack connected" : "Freight dispatch");
     f.text(BASE + 32, left, y + 55, wide, S_LABEL, fitText(message, wide, S_LABEL));
     if (pod) {
@@ -249,6 +248,5 @@ export class AirRadio implements Screen {
     const focused = this.ownsButton(focus) ? f.find(focus) : null;
     if (focused?.interactive) focused.style = S_MENU_FOCUS;
     finishPanel(f,pod?"drone-rack":"air-radio","Air support",start,y+h,touch);
-    f.panelPage!.hasClose=true;
   }
 }
