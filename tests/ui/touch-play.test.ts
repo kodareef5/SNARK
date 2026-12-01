@@ -378,6 +378,7 @@ test("each situation has its own cluster on the same arcs, at every window", () 
     ["a car", helm(false, false, { lightMode: 0 }), [T_JUMP, T_VIEW, T_ORBIT], [T_ATTACK, T_STANCE, T_MORE]],
     ["a skateboard", helm(false, false, { board: true }), [T_JUMP, T_RELOAD, T_MELEE, T_SHIFT, T_HOLD, T_ROLL, T_SNAP], [T_ATTACK, T_STANCE, T_MORE]],
     ["a boat", helm(true, false), [T_JUMP, T_SHIFT, T_VIEW], [T_ATTACK, T_STANCE, T_MORE]],
+    ["a jet", helm(false, false, { jet: true }), [T_JUMP, T_ROLL, T_DOWN, T_HOLD, T_SHIFT, T_VIEW], [T_STANCE, T_ORBIT, T_MORE]],
     ["a helicopter", helm(false, true), [T_JUMP, T_DOWN, T_SNAP, T_RELOAD, T_ROLL, T_HOLD, T_SHIFT, T_VIEW], [T_ATTACK, T_STANCE, T_MORE]],
   ];
   for (const [what, set, has, lacks] of SITUATIONS) for (const window of PHONES) {

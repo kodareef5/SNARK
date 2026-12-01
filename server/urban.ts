@@ -31,6 +31,7 @@ import { BOARD_REACH } from "../shared/sim/skate-state.ts";
 import { isAircraft, isJetVehicle, isSkateboard, isBoatVehicle, isRotorVehicle, isWheelVehicle, type BoatVehicleDefinition, type RotorVehicleDefinition, type VehicleDefinition, type VehicleSeat, type VehicleState } from '../shared/sim/vehicle.ts';
 import { ACT_NONE } from '../shared/sim/weapon.ts';
 import { V_HEALTH } from '../shared/sim/vitals.ts';
+import { MICRO } from '../shared/sim/lazy.ts';
 import { Found } from '../shared/world/structures.ts';
 import { capsuleBox, capsuleFree, groundUnder, push, stepOnto } from '../shared/world/collide.ts';
 import { boatMeetsCapsule } from '../shared/world/boat.ts';
@@ -132,6 +133,11 @@ const MAX_ACTORS = 1 << 16;
 const REST_TICKS = 30;
 /** Metres a second of a strike, and of an aircraft's or a boat's landing, under which a vehicle takes no health. */
 export const HURT_IMPACT = 5, HURT_LANDING = 6;
+/** A jet breaks up when its airframe hits a solid at this many metres a second. */
+const JET_CRASH_SPEED = 20;
+function jetCrashDamage(rec: EntityRecord, speed: number, tick: number): number {
+  return speed >= JET_CRASH_SPEED && rec.vitals ? rec.vitals.at(V_HEALTH, tick) / MICRO : 0;
+}
 /** Ticks a vehicle has nothing to do before it sleeps: two heartbeats, and longer than History keeps. */
 const SLEEP_AFTER = 2 * REST_TICKS;
 /** Metres past the reach of the contact sweeps within which nothing may be awake round a sleeping vehicle. */
@@ -825,8 +831,12 @@ export class Urban {
         continue;
       }
       const speed = Math.max(0, party.deltaSpeed - (isBoatVehicle(def) ? 3 : 5));
-      const damage = (pair.fresh ? speed * speed * (isWheelVehicle(def) ? .8 : 7) : 0) +
+      let damage = (pair.fresh ? speed * speed * (isWheelVehicle(def) ? .8 : 7) : 0) +
         (isRotorVehicle(def) && rotorHit ? 45 + speed * 8 : 0) + (isBoatVehicle(def) && propHit ? 20 + speed * 6 : 0);
+      if (pair.fresh && opposing && isJetVehicle(def)) {
+        const strike = (ents.flags[party.entity]! & F_GROUNDED) === 0 ? pair.relativeSpeed : pair.signedClosingSpeed;
+        damage = Math.max(damage, jetCrashDamage(victim, strike, world.tick));
+      }
       if (damage > 0) this.collisionCharges.push({ party, by, damage, rotor: rotorHit, propeller: propHit });
     }
   }
@@ -901,6 +911,7 @@ export class Urban {
     const speed = Math.max(0, report.speed - (boat ? 3 : HURT_IMPACT), report.landing - (isWheelVehicle(host.definition) ? 12 : isJetVehicle(host.definition) ? JET_GEAR_SINK : HURT_LANDING));
     const fresh = world.tick - (this.hurtAt.get(pid) ?? -1000) >= 12;
     let damage = fresh ? speed * speed * (isWheelVehicle(host.definition) ? .8 : 7) : 0;
+    if (isJetVehicle(host.definition)) damage = Math.max(damage, jetCrashDamage(rec, Math.max(report.speed, report.landing), world.tick));
     if (rotor && report.rotor && fresh && ents.vehicleRotorRpm[v]! > 30) {
       ents.vehicleRotorCondition[v] = Math.fround(Math.max(0, ents.vehicleRotorCondition[v]! - .2 - speed * .025));
       damage += 45 + speed * 8;

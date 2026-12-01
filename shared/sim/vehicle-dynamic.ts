@@ -3,7 +3,7 @@ import { len3 } from "../math/scalar.ts";
 import { quatNlerp, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { applyVehicleImpulse, vehiclePointInverseMass, vehiclePointVelocity, type VehicleRigidSpec, type VehicleRigidState } from "./vehicle-rigid.ts";
 
-export interface DynamicState extends VehicleRigidState { qx: number; qy: number; qz: number; qw: number }
+export interface DynamicState extends VehicleRigidState { gear: number; qx: number; qy: number; qz: number; qw: number }
 export type DynamicResponse = "dynamic" | "protected" | "fixed";
 export interface DynamicBody {
   readonly prior: DynamicState;
@@ -23,7 +23,7 @@ export interface DynamicQueries {
 export interface DynamicResult { signedClosingSpeed: number; pointSpeedA: number; pointSpeedB: number; impulse: number; deltaSpeedA: number; deltaSpeedB: number; unresolved: boolean }
 export function dynamicState(): DynamicState {
   return { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, qx: 0, qy: 0, qz: 0, qw: 1,
-    vx: 0, vy: 0, vz: 0, pitchRate: 0, yawRate: 0, rollRate: 0, payloadMass: 0, flooding: 0 };
+    vx: 0, vy: 0, vz: 0, pitchRate: 0, yawRate: 0, rollRate: 0, payloadMass: 0, flooding: 0, gear: 1 };
 }
 /** One scratch owner per contact runner; no temporary vectors or closures per candidate. */
 export class DynamicScratch {

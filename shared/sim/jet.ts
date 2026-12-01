@@ -91,6 +91,13 @@ const approach = (value: number, target: number, amount: number): number => valu
 const unit = (value: number): number => Number.isFinite(value) ? clamp(value, -1, 1) : 0;
 const square = (value: number): number => value * value;
 const wrap = (value: number): number => value - Math.floor((value + TAU / 2) / TAU) * TAU;
+
+/** Height of the origin when the lowest tyre touches the runway at this relative pitch and bank. */
+function wheelLift(p: JetSpec, pitch: number, roll: number): number {
+  const nose = detSin(pitch), bank = Math.abs(detSin(roll));
+  return Math.max(-p.noseGear * nose, -p.mainGear * nose + p.gearTrack * bank) + .25 * Math.abs(nose) + .15 * bank;
+}
+
 const box = new Float64Array(6);
 /** The box about the origin the jet's boxes and wheels fill at the attitude in `q`, into `box`. */
 function partsBox(p: JetSpec): void {
@@ -174,10 +181,16 @@ function writeRotation(s: JetState): void {
   s.pitch = detAtan2(ahead[1]!, horizontal);
   s.roll = detAtan2(-(upright[0]! * detCos(s.yaw) - upright[2]! * detSin(s.yaw)), upright[1]!);
 }
+/** Turn round the nose last to hold the compass heading while pitched and banked. */
 function targetRotation(yaw: number, pitch: number, roll: number): void {
+  const bank = detAtan2(detSin(roll) * detCos(pitch), detCos(roll));
   quatAxis(wanted, 0, 0, 1, 0, yaw);
-  quatAxis(turn, 0, 0, 0, 1, roll); quatMul(wanted, 0, wanted, 0, turn, 0);
   quatAxis(turn, 0, 1, 0, 0, -pitch); quatMul(wanted, 0, wanted, 0, turn, 0);
+  quatAxis(turn, 0, 0, 0, 1, bank); quatMul(wanted, 0, wanted, 0, turn, 0);
+}
+function runwayPose(s: JetState, yaw: number, pitch: number, roll: number): void {
+  targetRotation(yaw, pitch, roll);
+  q.set(wanted); writeRotation(s);
 }
 function rotationError(): void {
   const x = q[0]!, y = q[1]!, z = q[2]!, w = q[3]!;
@@ -245,8 +258,10 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
   if (pilot && usable && !wet && !s.engineOn && (input.throttle > 0 || climb > 0)) s.engineOn = true;
   if (!usable || wet || (!pilot && s.grounded)) s.engineOn = false;
   s.throttle = pilot ? clamp(s.throttle + unit(input.throttle) * .5 * TICK_DT, 0, 1) : approach(s.throttle, 0, .5 * TICK_DT);
-  const burning = s.engineOn && pilot && input.afterburner;
-  const spoolTarget = s.engineOn ? (burning ? ab : Math.max(.06, s.throttle)) : 0;
+  const brake = pilot && input.airbrake;
+  const drive = brake ? 0 : s.throttle;
+  const burning = s.engineOn && pilot && input.afterburner && !brake;
+  const spoolTarget = s.engineOn ? (burning ? ab : Math.max(.06, drive)) : 0;
   s.spool = approach(s.spool, spoolTarget, (spoolTarget > s.spool ? p.spoolUp : p.spoolDown) * TICK_DT);
   s.shiftTime = burning && s.spool > 1 ? 1 : 0;
   s.engineRpm = s.engineOn ? JET_IDLE_RPM + s.spool * JET_RPM_SPAN : s.spool * JET_RPM_SPAN;
@@ -259,14 +274,21 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
   const speed0 = len3(s.vx, s.vy, s.vz);
   // The lift fan carries the jet below vtolSpeed and fades out over vtolFade more, so the wing takes over unbroken.
   const fade = clamp((p.vtolSpeed + p.vtolFade - speed0) / p.vtolFade, 0, 1), hover = s.nozzle * fade;
-  if (s.gear === 0 && (s.grounded || speed0 < GEAR_DOWN_SPEED || hover > .5)) s.gear = 1;
+  const gearDown = brake ? GEAR_UP_SPEED : GEAR_DOWN_SPEED;
+  if (s.gear === 0 && (s.grounded || speed0 < gearDown || hover > .5)) s.gear = 1;
   else if (s.gear !== 0 && !s.grounded && speed0 > GEAR_UP_SPEED && hover < .5) s.gear = 0;
-  // The nose lifts about the main wheels, which raises the origin ahead of them: `raised` is how far, at a rotation.
-  const raised = (rotation: number): number => -p.mainGear * detSin(Math.max(0, rotation));
-  const initialSupport = s.gear !== 0 && upright[1]! > .85 ? world.support(s.x, s.y + .06, s.z, s.yaw, .16 + raised(.3), p) : null;
-  let rotation = initialSupport ? clamp(s.pitch - initialSupport.pitch, 0, .3) : 0;
-  s.grounded = !!initialSupport && s.y - raised(rotation) <= initialSupport.y + (s.grounded ? .03 : .001) && s.vy <= .01;
-  if (!s.grounded) rotation = 0;
+  const initialSupport = s.gear !== 0 && upright[1]! > .85 ? world.support(s.x, s.y + .06, s.z, s.yaw, 2.1, p) : null;
+  const clearance = initialSupport ? s.y - initialSupport.y : Infinity;
+  let rotation = initialSupport ? s.pitch - initialSupport.pitch : 0;
+  let bankOnWheels = initialSupport ? s.roll - initialSupport.roll : 0;
+  s.grounded = s.grounded && !!initialSupport && clearance <= wheelLift(p, rotation, bankOnWheels) + .04;
+  if (s.grounded && initialSupport) {
+    // A newly placed jet starts level. Seat its wheels on the measured plane before the first sweep.
+    rotation = s.pitch - s.groundPitch; bankOnWheels = s.roll - s.groundRoll;
+    s.groundPitch = initialSupport.pitch; s.groundRoll = initialSupport.roll;
+    s.y = initialSupport.y + wheelLift(p, rotation, bankOnWheels);
+    runwayPose(s, s.yaw, s.groundPitch + rotation, s.groundRoll + bankOnWheels);
+  }
 
   // The aim, in the body frame: +X left, +Y up, +Z ahead.
   const aimYaw = pilot ? input.aimYaw : s.yaw, aimPitch = pilot ? clamp(input.aimPitch, -1.5, 1.5) : 0;
@@ -281,7 +303,7 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
     // Wing-borne: bank toward the aim and pull toward it, within the g limit and short of the critical angle.
     // The bank is chosen from the heading's error over the ground, so it does not shrink as the wing rolls into the turn.
     const bank = clamp(wrap(aimYaw - s.yaw) * 2.5, -1.3, 1.3);
-    const flightRoll = rollInput !== 0 ? rollInput * p.rollRate : clamp(wrap(-bank - s.roll) * p.aimResponse, -p.rollRate, p.rollRate);
+    let flightRoll = rollInput !== 0 ? rollInput * p.rollRate : clamp(wrap(-bank - s.roll) * p.aimResponse, -p.rollRate, p.rollRate);
     quatUnrotate(q, 0, s.vx, s.vy, s.vz, local, 0);
     const alpha = local[2]! > 1e-3 ? detAtan2(-local[1]!, local[2]!) : 0;
     // Wing-borne, the controls fly the path along the aim, so a level aim holds height and the nose rides its angle of
@@ -290,9 +312,19 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
     const pull = Math.min(p.pitchRate, p.gLimit * p.gravity / Math.max(speed0, 1) + .05);
     let flightPitch = clamp((pitchError + alpha * path) * p.aimResponse, -pull, pull);
     flightPitch = Math.min(flightPitch, (p.criticalAngle * .95 - alpha) * p.aimResponse + .02);
+    // On departure the wheels need clearance before the jet can pull up or bank away from the runway.
+    if (initialSupport && aimPitch >= initialSupport.pitch && Math.abs(rotation) < .3 && Math.abs(bankOnWheels) < .3) {
+      const room = Math.max(0, clearance - wheelLift(p, rotation, bankOnWheels));
+      flightPitch = clamp(flightPitch, -room / p.halfLength, room / p.halfLength);
+      flightRoll = clamp(flightRoll, -room / p.halfWidth, room / p.halfWidth);
+    }
     const flightYaw = clamp(yawError * p.aimResponse * .5, -p.yawRate, p.yawRate);
     // In the hover: hold the nose a little up or down of level, turn to the aim, and lean with A and D.
-    targetRotation(aimYaw, clamp(aimPitch, -.12, .25), rollInput * .15); rotationError();
+    // The fan lifts level off its pad and levels the wheels as it settles back onto it.
+    const tilt = clamp(clearance / 2, 0, 1);
+    const hoverTilt = clamp(aimPitch, -.12, .25) * tilt + (initialSupport?.pitch ?? 0) * (1 - tilt);
+    const hoverBank = rollInput * .15 * tilt + (initialSupport?.roll ?? 0) * (1 - tilt);
+    targetRotation(aimYaw, hoverTilt, hoverBank); rotationError();
     const hoverPitch = clamp(-2 * error[0]! * p.aimResponse, -p.pitchRate, p.pitchRate);
     const hoverRoll = clamp(2 * error[2]! * p.aimResponse, -p.rollRate, p.rollRate);
     const hoverYaw = clamp(2 * error[1]! * p.aimResponse, -p.yawRate, p.yawRate);
@@ -304,11 +336,12 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
   s.pitchRate = approach(s.pitchRate, wantedPitch, acceleration * TICK_DT);
   s.rollRate = approach(s.rollRate, wantedRoll, acceleration * TICK_DT);
   s.yawRate = approach(s.yawRate, wantedYaw, acceleration * TICK_DT);
-  if (s.grounded) { s.vy = 0; s.pitchRate = s.rollRate = 0; result.surface = wet ? "water" : "ground"; }
+  if (s.grounded) { s.pitchRate = s.rollRate = 0; result.surface = wet ? "water" : "ground"; }
   // Nose-wheel steering toward the aim, tighter the slower it rolls, and the nose lifted from the rotation speed.
   const groundTurn = .6 * clamp(speed0 / 4, 0, 1) * clamp(1 - speed0 / 80, .05, 1);
   const groundYaw = s.grounded ? clamp(yawError * 2, -groundTurn, groundTurn) : 0;
-  const rotate = s.grounded && speed0 >= p.rotateSpeed ? clamp(aimPitch, 0, .22) : 0;
+  const takeoff = pilot && (drive > .85 || burning) && aimPitch >= 0;
+  const rotate = s.grounded && speed0 >= p.rotateSpeed ? clamp(aimPitch, takeoff ? .14 : 0, .16) : 0;
 
   const thrustAcceleration = p.thrust * s.spool * power;
   const lift = p.vtolLift * hover * power;
@@ -319,6 +352,7 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
   const count = Math.max(2, Math.min(12, Math.ceil(travel / 1.2))), dt = TICK_DT / count;
   // A substep in open air needs no sweep: its parts' box as they stand, widened by twice as far as they may go in it.
   const reach = reachOf(p);
+  const gradeTravel = s.gear === 0 ? 0 : Math.sqrt(1 - square(p.minGroundNormal)) / p.minGroundNormal * speed0 * dt;
   for (let step = 0; step < count; step++) {
     readRotation(s);
     let clear = false;
@@ -330,14 +364,9 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
     const previous = clear ? s : { ...s }, previousY = s.y;
     if (s.grounded) {
       rotation = approach(rotation, rotate, .5 * dt);
+      bankOnWheels = approach(bankOnWheels, 0, .65 * dt);
       s.yawRate = approach(s.yawRate, groundYaw, 3 * dt);
-      const yaw = s.yaw + s.yawRate * dt;
-      const support = world.support(s.x, previousY + .08, s.z, yaw, .16 + raised(.3) + speed0 * dt, p);
-      if (!support) { s.grounded = false; writeRotation(s); }
-      else {
-        targetRotation(yaw, support.pitch + rotation, support.roll); q.set(wanted); writeRotation(s);
-        s.y = support.y + raised(rotation); s.groundPitch = support.pitch; s.groundRoll = support.roll;
-      }
+      runwayPose(s, s.yaw + s.yawRate * dt, s.groundPitch + rotation, s.groundRoll + bankOnWheels);
     } else {
       const rate = len3(s.pitchRate, s.yawRate, s.rollRate);
       if (rate > 1e-9) {
@@ -346,7 +375,7 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
       }
       writeRotation(s);
     }
-    aero(s, p, thrustAcceleration * (1 - hover), pilot && input.airbrake);
+    aero(s, p, thrustAcceleration * (1 - hover), brake);
     let ax = force[0]!, ay = force[1]! - p.gravity, az = force[2]!;
     // The lift fan and nozzle: as much up thrust as the climb asked for wants, within what they can give, and in the hover
     // a vectored push toward the throttle's crawl speed ahead and the stick's sideways.
@@ -360,7 +389,7 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
       const along = s.vx * sn + s.vz * cs, side = s.vx * cs - s.vz * sn;
       const push = 4 * hover * power;
       // Full throttle asks past the fade, so the main nozzle takes over as the fan lets go and the jet goes on to fly.
-      const forward = clamp((s.throttle * (p.vtolSpeed + p.vtolFade) - along) * 1.5, -push, push);
+      const forward = clamp((drive * (p.vtolSpeed + p.vtolFade) - along) * 1.5, -push, push);
       const sideways = clamp((-rollInput * 8 - side) * 1.5, -push, push);
       ax += sn * forward + cs * sideways; az += cs * forward - sn * sideways;
     }
@@ -371,13 +400,27 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
       let along = s.vx * sn + s.vz * cs, side = s.vx * cs - s.vz * sn;
       const forward = ax * sn + az * cs;
       along += forward * dt;
-      const braking = (pilot ? input.airbrake || (s.throttle === 0 && !s.engineOn) : true) ? p.brake : .4;
+      const braking = (!pilot || brake || (s.throttle === 0 && !s.engineOn)) ? p.brake : .4;
       along = approach(along, 0, braking * dt);
       side = approach(side, 0, 15 * dt);
       s.vx = sn * along + cs * side; s.vz = cs * along - sn * side;
       s.x += s.vx * dt; s.z += s.vz * dt;
       s.wheelAngle = wrap(s.wheelAngle + along * dt / .4);
-      if (ay > .3) { s.grounded = false; s.vy = ay * dt; s.y += s.vy * dt; }
+      const road = previousY - wheelLift(p, previous.pitch - previous.groundPitch, previous.roll - previous.groundRoll);
+      const rise = .08 + gradeTravel;
+      const support = world.support(s.x, road + rise, s.z, s.yaw, 2 * rise, p);
+      if (support) {
+        s.y = support.y + wheelLift(p, rotation, bankOnWheels);
+        s.groundPitch = support.pitch; s.groundRoll = support.roll;
+        s.vy = along || side ? (support.y - road) / dt : 0;
+        runwayPose(s, s.yaw, support.pitch + rotation, support.roll + bankOnWheels);
+      }
+      if (!support || ay > .3) {
+        s.grounded = false;
+        if (!support) s.y += s.vy * dt;
+        s.vy += ay * dt;
+        s.y += ay * dt * dt;
+      }
     } else {
       s.vx += ax * dt; s.vy += ay * dt; s.vz += az * dt;
       const speed = len3(s.vx, s.vy, s.vz);
@@ -385,16 +428,22 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
       if (wet) { const k = Math.max(0, 1 - 3 * dt); s.vx *= k; s.vz *= k; s.vy = approach(s.vy * k, -1, 4 * dt); }
       s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
       if (s.y > WORLD_MAX_Y - p.height) { s.y = WORLD_MAX_Y - p.height; s.vy = Math.min(0, s.vy); }
-      // The main wheels meet the ground first in a nose-high landing; the nose then comes down as the rotation does.
-      const support = s.gear !== 0 && upright[1]! > .85 && s.vy <= 0 ? world.support(s.x, previousY + .04, s.z, s.yaw, Math.max(.12, previousY - s.y + .06) + raised(.3), p) : null;
-      const lifted = support ? raised(Math.min(.3, s.pitch - support.pitch)) : 0;
-      if (support && s.y - lifted <= support.y + .012 && previousY - lifted >= support.y - .012) {
-        const sink = -s.vy;
-        result.landSpeed = Math.max(result.landSpeed, sink);
-        result.impactSpeed = Math.max(result.impactSpeed, sink);
-        rotation = clamp(s.pitch - support.pitch, 0, .3);
-        s.y = support.y + raised(rotation); s.vy = 0; s.grounded = true; s.groundPitch = support.pitch; s.groundRoll = support.roll;
-        s.pitchRate = s.rollRate = 0;
+      const rise = .04 + gradeTravel;
+      const support = s.gear !== 0 && upright[1]! > .85 ? world.support(s.x, previousY + rise, s.z, s.yaw, 2.1 + rise + Math.max(0, previousY - s.y), p) : null;
+      if (support) {
+        rotation = s.pitch - support.pitch;
+        bankOnWheels = s.roll - support.roll;
+        const contactY = support.y + wheelLift(p, rotation, bankOnWheels);
+        if (Math.abs(rotation) <= .3 && Math.abs(bankOnWheels) <= .3 && s.y <= contactY + .012 && previousY >= support.y - rise) {
+          const sn = detSin(s.yaw), cs = detCos(s.yaw);
+          const along = s.vx * sn + s.vz * cs, across = s.vx * cs - s.vz * sn;
+          const sink = along * detSin(support.pitch) / detCos(support.pitch) + across * detSin(support.roll) / detCos(support.roll) - s.vy;
+          if (sink >= 0) {
+            result.landSpeed = Math.max(result.landSpeed, sink);
+            s.y = contactY; s.vy = 0; s.grounded = true; s.groundPitch = support.pitch; s.groundRoll = support.roll;
+            s.pitchRate = s.rollRate = 0;
+          }
+        }
       }
     }
     const hit = clear ? null : world.blocked(previous, s, def);
@@ -403,17 +452,22 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
       const nx = hit.nx ?? 0, ny = hit.ny ?? 0, nz = hit.nz ?? 0;
       const into = Math.min(0, vx * nx + vy * ny + vz * nz);
       result.blocked ??= hit.reason;
-      result.impactSpeed = Math.max(result.impactSpeed, len3(nx, ny, nz) > .9 ? -into : len3(vx, vy, vz));
+      const blow = !previous.grounded || len3(nx, ny, nz) < .9 ? len3(previous.vx, previous.vy, previous.vz) : -into;
+      if (hit.reason !== "map-edge") result.impactSpeed = Math.max(result.impactSpeed, blow);
       Object.assign(s, previous); s.yawRate = s.pitchRate = s.rollRate = 0;
-      const slide = { ...s, vx: vx - nx * into, vy: vy - ny * into, vz: vz - nz * into, grounded: false };
+      const slide = { ...s, vx: vx - nx * into, vy: vy - ny * into, vz: vz - nz * into };
       slide.x += slide.vx * dt; slide.y += slide.vy * dt; slide.z += slide.vz * dt;
       if (len3(nx, ny, nz) > .9 && !world.blocked(s, slide, def)) Object.assign(s, slide);
-      else { s.vx = s.vy = s.vz = 0; }
+      else { s.vx = s.vy = s.vz = 0; break; }
     }
     if (s.grounded) result.surface = wet ? "water" : "ground";
   }
   // The engine burns by its thrust, and more while it drives the lift fan.
   if (s.engineOn) s.fuel = Math.max(0, s.fuel - p.fuelPerSecond * (.25 + s.spool + used) * TICK_DT);
+  if (!wet && s.y + p.clearance < world.waterAt(s.x, s.z)) {
+    result.impactSpeed = Math.max(result.impactSpeed, speed0);
+    result.water = true; result.surface = "water";
+  }
   if (result.water) { s.engineOn = false; s.engineRpm = 0; }
   if (s.fuel <= 0) s.engineOn = false;
   result.fuelUsed = beforeFuel - s.fuel;

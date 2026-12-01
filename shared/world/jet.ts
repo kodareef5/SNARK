@@ -31,18 +31,21 @@ export class StaticJetWorld implements JetWorld {
     for (let z = Math.floor(minZ / hf.cell), z1 = Math.min(hf.nz - 1, Math.ceil(maxZ / hf.cell)); z <= z1; z++) {
       for (let x = Math.floor(minX / hf.cell), x1 = Math.min(hf.nx - 1, Math.ceil(maxX / hf.cell)); x <= x1; x++) if (hf.sample(x, z) >= minY) return false;
     }
-    if (this.world.structs.query(minX, minZ, maxX, maxZ, this.found, minY, maxY) > 0) return false;
+    if (this.world.structs.any(minX, minZ, maxX, maxZ, minY, maxY)) return false;
     return !this.world.nodes || this.world.nodes.query(minX, minZ, maxX, maxZ, this.found, minY, maxY) === 0;
   }
   /** The nose wheel and the two main wheels each find ground within `reach`; the plane through them is the support. */
   support(x: number, y: number, z: number, yaw: number, reach: number, p: JetSpec): JetSupport | null {
     const sn = detSin(yaw), cs = detCos(yaw), hf = this.world.hf, heights = this.heights;
+    const grade = Math.sqrt(1 - p.minGroundNormal * p.minGroundNormal) / p.minGroundNormal;
     for (let wheel = 0; wheel < 3; wheel++) {
       const localX = wheel === 0 ? 0 : wheel === 1 ? p.gearTrack : -p.gearTrack, localZ = wheel === 0 ? p.noseGear : p.mainGear;
       const px = x + cs * localX + sn * localZ, pz = z - sn * localX + cs * localZ;
       if (px < 0 || pz < 0 || px >= hf.sizeX || pz >= hf.sizeZ) return null;
-      if (castWorld(this.supportWorld, px, y, pz, 0, -1, 0, reach, true) === HIT_NONE || rayHit.ny < p.minGroundNormal) return null;
-      heights[wheel] = y - rayHit.t;
+      // On a slope the nose and main wheels can lie outside the origin's search interval.
+      const rise = Math.min(WORLD_MAX_Y - WORLD_MIN_Y, grade * Math.sqrt(localX * localX + localZ * localZ));
+      if (castWorld(this.supportWorld, px, y + rise, pz, 0, -1, 0, reach + 2 * rise, true) === HIT_NONE || rayHit.ny < p.minGroundNormal) return null;
+      heights[wheel] = y + rise - rayHit.t;
     }
     const main = (heights[1]! + heights[2]!) / 2, base = p.noseGear - p.mainGear;
     const pitch = detAtan2(heights[0]! - main, base);
@@ -50,10 +53,11 @@ export class StaticJetWorld implements JetWorld {
     if (detCos(pitch) * detCos(roll) < p.minGroundNormal) return null;
     // The ground under the origin, on the plane through the three wheels.
     this.supportHit.y = main + (heights[0]! - main) * (-p.mainGear / base);
+    if (this.supportHit.y > y + 1e-6 || this.supportHit.y < y - reach - 1e-6) return null;
     this.supportHit.pitch = pitch; this.supportHit.roll = roll; return this.supportHit;
   }
   blocked(from: Readonly<JetState>, to: Readonly<JetState>, def: JetVehicleDefinition): JetContact | null {
-    const contact = this.collision.blocked(from, to, jetShapes(def));
+    const contact = this.collision.blocked(from, to, jetShapes(def, to.gear !== 0));
     if (!contact) return null;
     this.hit.reason = contact.reason;
     this.hit.nx = contact.nx; this.hit.ny = contact.ny; this.hit.nz = contact.nz; return this.hit;
@@ -95,14 +99,14 @@ function poseState(): JetState {
 function frameState(at: VehicleFrame, slot: 0 | 1 = 0): JetState {
   const state = poses[slot];
   state.x = at.x; state.y = at.y; state.z = at.z;
-  state.yaw = at.yaw; state.pitch = at.pitch; state.roll = at.roll;
+  state.yaw = at.yaw; state.pitch = at.pitch; state.roll = at.roll; state.gear = at.gear ?? 1;
   vehicleRotation(at, q);
   state.qx = q[0]!; state.qy = q[1]!; state.qz = q[2]!; state.qw = q[3]!;
   return state;
 }
 function interaction(def: JetVehicleDefinition, state: JetState, obstacle: Solid, slack: number): JetInteraction | null {
   interactionHit.otherRotor = interactionHit.otherPropeller = false;
-  for (const part of jetShapes(def)) {
+  for (const part of jetShapes(def, state.gear !== 0)) {
     sweep(part, state, state, interactionSweep);
     if (solidContact(interactionSweep.solid, obstacle, interactionHit, slack)) return interactionHit;
   }

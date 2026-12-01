@@ -2,14 +2,47 @@
 // holds its boom behind the jet at full speed.
 
 import { expect, test } from "bun:test";
-import { BTN_JUMP, BTN_MOD, BTN_SPRINT } from "../../shared/sim/character.ts";
+import { KEY_TOUCH_BUTTON, T_DOWN, T_HOLD, T_JUMP, T_ROLL } from "../../client/core/touch.ts";
+import * as touchLayout from "../../client/core/ui/touch.ts";
+import { BTN_JUMP, BTN_MOD, BTN_PRONE, BTN_SPRINT } from "../../shared/sim/character.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
-import { camp, pilot, screen, tap, vehicle, type Place } from "../kit/kit.ts";
+import { camp, pilot, resize, screen, tap, until, vehicle, type Place } from "../kit/kit.ts";
 
 /** Six kilometres of level ground, the survivor near its south edge. */
 const RUNWAY: Place = { map: writeMap(flatMap(96)), at: () => ({ x: 3072, z: 300 }) };
 const LINE = { latencyMs: 90, jitterMs: 10, loss: .02 };
+
+test("a touch pilot lifts and lands while looking down at the runway", () => {
+  const place = { map: writeMap(flatMap(4)), at: () => ({ x: 128, z: 80 }) };
+  const { h, ada, at } = camp({ place, screen: true });
+  const view = screen(h, ada), app = view.app;
+  try {
+    vehicle(h, ada, "jet", { at: { x: at.x, z: at.z + 30 }, yaw: 0, drive: true });
+    app.ui.layer = touchLayout; app.ui.inputDevice = 2;
+    resize(h, view, 844, 390);
+    const button = (id: number, down: boolean): void => {
+      const n = app.ui.frame.find(KEY_TOUCH_BUTTON + id)!;
+      app.pointer(down ? 0 : 1, n.key, n.x + n.w / 2, n.y + n.h / 2, 0, id);
+    };
+    expect(app.ui.frame.find(KEY_TOUCH_BUTTON + T_ROLL)?.label).toBe("Descend in VTOL");
+    expect(app.controls.vtol).toBe(true);
+    button(T_HOLD, true); button(T_HOLD, false);
+    expect(app.controls.vtol).toBe(false);
+    button(T_HOLD, true); button(T_HOLD, false);
+    app.controls.pitch = -.15;
+    button(T_JUMP, true);
+    const runway = ada.own.y;
+    expect(until(h, () => ada.own.y > runway + 5, 8)).toBe(true);
+    button(T_JUMP, false);
+    button(T_DOWN, true); button(T_ROLL, true);
+    expect(app.controls.buttons & BTN_PRONE).toBe(BTN_PRONE);
+    expect(until(h, () => ada.own.grounded, 10)).toBe(true);
+    button(T_ROLL, false); button(T_DOWN, false); h.run(400);
+    expect(ada.own.y).toBeCloseTo(runway, 2);
+    expect(ada.own.grounded).toBe(true);
+  } finally { h.host.shutdown(); }
+});
 
 test("the predicted jet equals the server's after each acknowledged tick at 180 ms and 2% loss", () => {
   const { h, ada, at } = camp({ place: RUNWAY, link: LINE });

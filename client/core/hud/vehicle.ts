@@ -137,12 +137,13 @@ export class Dash implements FramePart {
     const session = f.session, c = f.controls, world = f.world, car = f.car, t = this.telemetry;
     if (f.alive && car && session.driving >= 0 && !session.airCamera.id) {
       t.board = isSkateboard(car);
+      t.gamepad = f.ui.inputDevice === 1;
       if (t.board) {
         const b = session.own, s = b.skate;
         t.active = true; t.id = session.driving; t.boat = t.rotor = t.thrusters = false;
         t.speed = Math.hypot(b.vx, b.vz); t.trick = s?.move ?? 0;
         t.points = s?.points ?? 0; t.chain = s?.chain ?? 0; t.bank = s?.bank ?? 0;
-        t.balance = s?.balance ?? 0; t.switched = s?.switched ?? false; t.gamepad = f.ui.inputDevice === 1;
+        t.balance = s?.balance ?? 0; t.switched = s?.switched ?? false;
       } else if (car.movement === "rotor") {
         const altitude = castWorld(world, f.bx, f.by + .05, f.bz, 0, -1, 0, 2000) !== HIT_NONE ? Math.max(0, rayHit.t - .05) : f.by - world.hf.heightAt(f.bx, f.bz);
         t.updateRotor(session.driving, session.own, car.spec, altitude, c.directFlight, f.steer && (c.buttons & BTN_PRONE) !== 0);

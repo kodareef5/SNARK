@@ -61,13 +61,13 @@ export const FIGHTER: JetCode["fighter"] = {
     f.text(KEY_FIGHTER + 5, x + 12, y + 83, line, arms && arms.rounds === 0 ? S_WARNING : S_MENU_NOTE, arms ? `Cannon ${arms.rounds} · Missiles ${arms.missiles}/${arms.missilesMax}` : v.engineOn ? "ENGINE ON" : "ENGINE OFF");
     const lock = !arms || arms.lock === 0 ? "" : arms.lock === 2 ? `LOCKED ${m.lockName.toUpperCase()} · let go to fire` : `LOCKING ${Math.round(arms.progress * 100)}%`;
     f.text(KEY_FIGHTER + 6, x + 12, y + 101, line, warning || arms?.lock === 2 ? S_WARNING : S_MENU_NOTE, warning || lock || (v.engineCondition < .7 ? `Engine ${Math.round(v.engineCondition * 100)}%` : v.grounded ? "On the ground" : "Land to get out"));
-    if (lean) f.text(KEY_FIGHTER + 7, x + 12, y + 119, line, S_MENU_NOTE, v.engineOn ? "Aim with the view" : "Push the stick to start");
+    if (lean) f.text(KEY_FIGHTER + 7, x + 12, y + 119, line, S_MENU_NOTE, v.grounded ? "Hold Climb in VTOL to lift off" : "Brake, switch to VTOL, hold Descend");
     else {
-      f.text(KEY_FIGHTER + 7, x + 12, y + 119, line, S_MENU_NOTE, "W/S throttle · A/D roll · Mouse aim");
-      f.text(KEY_FIGHTER + 8, x + 12, y + 137, line, S_MENU_NOTE, "Shift burner · Ctrl brake · N VTOL");
-      f.text(KEY_FIGHTER + 9, x + 12, y + 155, line, S_MENU_NOTE, "Space/C VTOL climb and sink");
-      f.text(KEY_FIGHTER + 11, x + 12, y + 173, line, S_MENU_NOTE, "LMB cannon · Hold RMB lock, let go fire");
-      f.text(KEY_FIGHTER + 12, x + 12, y + 191, line, S_MENU_NOTE, v.grounded ? "E exit · F service" : "Land to get out");
+      f.text(KEY_FIGHTER + 7, x + 12, y + 119, line, S_MENU_NOTE, v.gamepad ? "Left stick throttle / roll · Right aim" : "W/S throttle · A/D roll · Mouse aim");
+      f.text(KEY_FIGHTER + 8, x + 12, y + 137, line, S_MENU_NOTE, v.gamepad ? "LS burner · X brake · RS VTOL" : "Shift burner · Ctrl brake · N VTOL");
+      f.text(KEY_FIGHTER + 9, x + 12, y + 155, line, S_MENU_NOTE, v.gamepad ? "A/RB VTOL climb and sink" : "Space/C VTOL climb and sink");
+      f.text(KEY_FIGHTER + 11, x + 12, y + 173, line, S_MENU_NOTE, v.gamepad ? "RT cannon · Hold LT lock, let go fire" : "LMB cannon · Hold RMB lock, let go fire");
+      f.text(KEY_FIGHTER + 12, x + 12, y + 191, line, S_MENU_NOTE, v.grounded ? (v.gamepad ? "Y exit" : "E exit · F service") : "Brake into hover, then descend");
     }
     if (m.lockU >= 0 && m.lockU <= 1 && m.lockV >= 0 && m.lockV <= 1) {
       const cx = m.lockU * W, cy = m.lockV * H, half = LOCK_BOX / 2, style = arms?.lock === 2 ? S_WARNING : S_CROSS;

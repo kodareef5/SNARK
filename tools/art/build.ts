@@ -278,9 +278,9 @@ export function buildAsset(asset: Asset): Built {
       if (moved) out.layoutMoved = moved[0];
     };
     if (spec.kind === "creature") {
-      const glb = join(dir, "model.glb");
+      const glb = "glb" in spec.source ? join(asset.dir, spec.source.glb) : join(dir, "model.glb");
       if ("raw" in spec.source) blender("convert.py", [join(RAW, spec.source.raw), glb], "convert: wrote");
-      else scripted(spec.source.scripts, { out: glb });
+      else if ("scripts" in spec.source) scripted(spec.source.scripts, { out: glb });
       convertModel({ ...asset, spec }, glb, out);
     } else if (spec.kind === "pieces") {
       if ("bake" in spec.source) {

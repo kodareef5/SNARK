@@ -147,7 +147,7 @@ export class VehiclePairQueries implements DynamicQueries {
     if (def) {
       this.checking = body;
       const family = familyOf(def)!;
-      const hit = this.solids.blocked(from, to, family.parts(def), family.joints(def, from, to), true);
+      const hit = this.solids.blocked(from, to, family.parts(def, to), family.joints(def, from, to), true);
       if (!hit) return true;
       blocker[0] = hit.nx; blocker[1] = hit.ny; blocker[2] = hit.nz; blocker[3] = hit.x; blocker[4] = hit.y; blocker[5] = hit.z;
       return false;

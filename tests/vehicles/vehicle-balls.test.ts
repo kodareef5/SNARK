@@ -471,7 +471,7 @@ test("a sick car refuses a ball and a driver and takes more harm in a ram", () =
     const before = health();
     h.host.urban.collisionPair({
       tick: h.world.tick, a: party(body, 7), b: party(other.e, 0), x: 32, y: .5, z: 33, nx: 0, ny: 0, nz: 1,
-      signedClosingSpeed: 7, impulse: 7700, fresh: true, protectedA: false, protectedB: false,
+      signedClosingSpeed: 7, relativeSpeed: 7, impulse: 7700, fresh: true, protectedA: false, protectedB: false,
       rotorA: false, rotorB: false, propellerA: false, propellerB: false, hazardFreshA: false, hazardFreshB: false,
     });
     h.host.urban.beforeStep();

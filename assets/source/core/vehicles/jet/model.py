@@ -1,5 +1,4 @@
-"""Rigs the converted XF-51 (jet.glb, made by convert.py) on the bones of content/vehicles/jet-rig.json: each object is
-one bone's part, named `<bone>` or `<bone>__<what>`, every vertex of it on that bone."""
+"""Finish the XF-51 scene from convert.py. Each object follows the bone at the start of its name."""
 
 import json
 import sys
@@ -11,6 +10,7 @@ import bpy
 folder = Path(__file__).resolve().parent
 sys.path.insert(0, str(folder))
 import layout
+import panels
 
 
 def footwell():
@@ -68,8 +68,20 @@ def footwell():
 
 
 rig = json.loads((folder.parents[4] / "content/vehicles/jet-rig.json").read_text())
-bpy.ops.import_scene.gltf(filepath=str(folder / "jet.glb"))
 footwell()
+bpy.data.objects.remove(bpy.data.objects["nozzle"], do_unlink=True)
+skins = [(f"chassis__skin{i}", part) for i, part in enumerate(panels.skins())]
+for name, (points, faces) in skins + [("nozzle__sleeve", panels.nozzle())]:
+    mesh = bpy.data.meshes.new("Exterior skin")
+    mesh.from_pydata([(x, -z, y) for x, y, z in points], [], faces)
+    mesh.update()
+    mesh.materials.append(bpy.data.materials["paint"])
+    uv = mesh.uv_layers.new(name="UVMap")
+    for face in mesh.polygons:
+        for loop, texel in zip(face.loop_indices, panels.texels(points, face.vertices, name.startswith("nozzle"))):
+            uv.data[loop].uv = texel
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
 meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
 arm = bpy.data.armatures.new("XF-51")
 skeleton = bpy.data.objects.new("XF-51", arm)
@@ -84,6 +96,10 @@ for name in rig["pivots"]:
         arm.edit_bones[name].parent = arm.edit_bones[rig["parents"].get(name, "chassis")]
 bpy.ops.object.mode_set(mode="OBJECT")
 for obj in meshes:
+    if obj.name != "chassis__footwell":
+        for face in obj.data.polygons:
+            face.use_smooth = True
+        obj.data.set_sharp_from_angle(angle=.75)
     bone = obj.name.split("__", 1)[0].split(".", 1)[0]
     if bone not in rig["pivots"]:
         raise ValueError(f"no bone for the part {obj.name}")

@@ -39,7 +39,7 @@ export const JET: VehicleFamily<JetVehicleDefinition> = {
     stepOut.landSpeed = vehicleStep.landSpeed;
     storeState(b, state);
   },
-  parts: (def) => jetShapes(def),
+  parts: (def, frame) => jetShapes(def, frame?.gear !== 0),
   mounts: () => null,
   joints: () => undefined,
   jointPivot: () => undefined,

@@ -32,18 +32,19 @@ export class FootVehicles {
   x: Float64Array = new Float64Array(16);
   y: Float64Array = new Float64Array(16);
   z: Float64Array = new Float64Array(16);
+  gearDown: Uint32Array = new Uint32Array(16);
   pose: Uint32Array = new Uint32Array(16);
   attitudeA: Uint32Array = new Uint32Array(16);
   attitudeB: Uint32Array = new Uint32Array(16);
 
-  push(kind: number, x: number, y: number, z: number, pose: number, attitudeA: number, attitudeB: number): void {
+  push(kind: number, x: number, y: number, z: number, pose: number, attitudeA: number, attitudeB: number, gear = 1): void {
     const n = this.count;
     if (n === this.kind.length) {
       this.kind = wider(this.kind); this.x = widerFloat(this.x); this.y = widerFloat(this.y); this.z = widerFloat(this.z);
-      this.pose = wider(this.pose); this.attitudeA = wider(this.attitudeA); this.attitudeB = wider(this.attitudeB);
+      this.gearDown = wider(this.gearDown); this.pose = wider(this.pose); this.attitudeA = wider(this.attitudeA); this.attitudeB = wider(this.attitudeB);
     }
     this.kind[n] = kind; this.x[n] = x; this.y[n] = y; this.z[n] = z;
-    this.pose[n] = pose; this.attitudeA[n] = attitudeA; this.attitudeB[n] = attitudeB;
+    this.gearDown[n] = gear === 0 ? 0 : 1; this.pose[n] = pose; this.attitudeA[n] = attitudeA; this.attitudeB[n] = attitudeB;
     this.count = n + 1;
   }
 }
@@ -107,7 +108,7 @@ export class FootContacts {
       upright(s, x, y, z);
       unpackVehicleQuaternion(list.attitudeA[i]!, list.attitudeB[i]!, q);
       s.qx = q[0]!; s.qy = q[1]!; s.qz = q[2]!; s.qw = q[3]!;
-      s.steering = unpackVehicleSteering(list.pose[i]!);
+      s.steering = unpackVehicleSteering(list.pose[i]!); s.gear = list.gearDown[i]!;
       s.vx = s.vy = s.vz = 0;
       Object.assign(v.prior, s);
       v.spec = def.spec;

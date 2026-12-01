@@ -24,6 +24,7 @@ import hashlib
 import json
 import math
 import pathlib
+import runpy
 import sys
 
 import bmesh
@@ -300,7 +301,7 @@ for name, group in parts.items():
     skin.thickness = voxel * 2.5
     skin.offset = -1.0
     skin.use_rim = True
-    skin.use_even_offset = True
+    skin.use_even_offset = False
     bpy.ops.object.modifier_apply(modifier=skin.name)
     remesh = obj.modifiers.new("close", "REMESH")
     remesh.mode = "VOXEL"
@@ -692,7 +693,7 @@ for obj in bpy.data.objects:
     # where the simplifier met the mirror) is closed by a twin of each face along it, facing the other way.
     bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if len(e.link_faces) == 1], sides=16)
     bmesh.ops.triangulate(bm, faces=bm.faces)
-    seen = set()
+    seen, crumbs = set(), []
     for f in bm.faces:
         if f in seen:
             continue
@@ -708,11 +709,11 @@ for obj in bpy.data.objects:
                         stack.append(h)
         mid = sum((v.co for g in part for v in g.verts), Vector()) / sum(len(g.verts) for g in part)
         vol = sum((g.verts[0].co - mid).dot((g.verts[1].co - mid).cross(g.verts[2].co - mid)) / 6 for g in part)
-        area = sum(g.calc_area() for g in part)
         if len(part) < 4:
-            bmesh.ops.delete(bm, geom=part, context="FACES")
+            crumbs.extend(part)
         elif vol < 0:
             bmesh.ops.reverse_faces(bm, faces=part)
+    bmesh.ops.delete(bm, geom=crumbs, context="FACES")
     along = list({f for e in bm.edges if len(e.link_faces) == 1 for f in e.link_faces})
     if along:
         made = bmesh.ops.duplicate(bm, geom=along)
@@ -729,15 +730,16 @@ for obj in bpy.data.objects:
             print(f"convert: {obj.name} still open along {len(rim)} edges, first at {tuple(round(c, 3) for c in rim[0].verts[0].co)}")
         bm.free()
 
-# 8. Written as glTF, one object a bone (`<bone>` or `<bone>__<what>`), which model.py rigs.
-total = 0
+# 8. The finished GLB carries its exterior skins, cockpit and rig.
 for obj in bpy.data.objects:
     if obj.type == "MESH":
         bpy.context.view_layer.objects.active = obj
         tri = obj.modifiers.new("tri", "TRIANGULATE")
         bpy.ops.object.modifier_apply(modifier=tri.name)
-        total += len(obj.data.polygons)
+runpy.run_path(str(HERE / "model.py"))
+total = sum(triangles(obj) for obj in bpy.context.scene.objects if obj.type == "MESH")
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=str(HERE / "jet.glb"), export_format="GLB", use_selection=False, export_apply=True,
-                          export_materials="EXPORT", export_image_format="NONE", export_animations=False)
+                          export_materials="EXPORT", export_image_format="NONE", export_animations=False,
+                          export_skins=True, export_tangents=True)
 print(f"convert: wrote jet.glb, {total} triangles, {(env_hi.y - env_lo.y):.2f} x {(env_hi.x - env_lo.x):.2f} x {(env_hi.z - env_lo.z):.2f} m")

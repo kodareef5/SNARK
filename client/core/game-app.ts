@@ -317,6 +317,7 @@ export class GameApp {
       get inspecting() { return app.ui.inspect; },
       get flying() { return app.controls.onFlyer; },
       get skating() { return app.controls.onBoard; },
+      get jet() { return app.controls.onJet; },
       get airRadio() { return app.ui.screen<AirRadio>("air").available(app.session); },
       get airMarking() { return app.ui.screen<AirRadio>("air").marking; },
       get patrol() { return app.session.driving >= 0 && app.vehicleTelemetry.lightMode >= 0; },

@@ -22,14 +22,14 @@ export type ZoneName = keyof typeof ZONES;
 export type Vec3 = readonly [number, number, number];
 
 /**
- * What builds the model.
+ * What builds the model. `glb` is a finished rigged GLB in the asset folder.
  * `raw` is a file under assets/raw, converted as it is by tools/blender/convert.py.
  * `scripts` are Blender scripts in the asset's folder, run in order in one session that starts empty
  * (tools/blender/build.py). When the last has run the scene holds one armature, the meshes skinned to it, and one action
  * for each clip. A mesh object named "<anything>_LOD<n>" is level n. With no such names there is one level and the rest
  * are made from it.
  */
-export type ModelSource = { readonly raw: string } | { readonly scripts: readonly string[] };
+export type ModelSource = { readonly raw: string } | { readonly scripts: readonly string[] } | { readonly glb: string };
 
 /** A hit capsule on a bone. Fitted to the mesh, or given outright. */
 export type ZoneSpec =

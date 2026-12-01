@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { GamepadInput, padAxis, type PadTarget } from "../../client/core/gamepad.ts";
 import { Controls } from "../../client/core/controls.ts";
-import { BTN_JUMP, BTN_PRIMARY, BTN_RELOAD, BTN_ROLL, BTN_BRAKE } from "../../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_MOD, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_ROLL, BTN_BRAKE } from "../../shared/sim/character.ts";
 
 function rig() {
   const controls = new Controls(), driver = new GamepadInput(), actions: string[] = [];
@@ -164,6 +164,20 @@ test("LB and the right stick's press hold a helmet's visor up as the middle mous
   r.pad.buttons[13]!.pressed=true; r.step(); r.pad.buttons[13]!.pressed=false; r.step();
   r.pad.buttons[4]!.pressed=true; r.pad.buttons[12]!.pressed=true; r.step();
   expect(zooms).toEqual(["-1:false","1:false","-1:true"]);
+});
+
+test("a jet pilot can brake, switch to VTOL and hold descent on the pad", () => {
+  const r = rig();
+  r.controls.jet(true, false);
+  Object.assign(r.target, { jet: true });
+  for (const i of [2, 5, 11]) r.pad.buttons[i]!.pressed = true;
+  r.step(); r.step(400);
+  expect(r.controls.buttons).toBe(BTN_PRONE | BTN_CROUCH | BTN_MOD);
+  for (const i of [2, 5, 11]) r.pad.buttons[i]!.pressed = false;
+  r.step();
+  expect(r.controls.buttons).toBe(BTN_MOD);
+  r.pad.buttons[0]!.pressed = true; r.step();
+  expect(r.controls.buttons).toBe(BTN_JUMP | BTN_MOD);
 });
 
 test("a skater's buttons hold while pressed, and a tap lasts long enough for the step to see it", () => {

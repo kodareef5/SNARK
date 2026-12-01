@@ -230,6 +230,13 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
     at(T_HOLD, 3, SMALL, I_ANCHOR, "Hold for a manual");
     at(T_SNAP, 4, SMALL, I_LEFT, "Revert");
     at(T_MELEE, 5, SMALL, I_RIGHT, "Special");
+  } else if (v?.jet) {
+    corner(T_JUMP, I_UP, "Climb in VTOL");
+    at(T_ROLL, 2, BUTTON, I_DOWN, "Descend in VTOL");
+    at(T_DOWN, 1, BUTTON, I_BRAKE, "Brake");
+    at(T_HOLD, 0, BUTTON, I_ROTOR, "Toggle VTOL", v.vtol);
+    at(T_SHIFT, 5, SMALL, I_SPRINT, "Afterburner", t.shifted);
+    at(T_VIEW, 6, SMALL, I_VIEW, "View");
   } else if (v?.rotor) {
     // A helicopter: the collective under the thumb, yaw side by side above it, and the rest about them.
     corner(T_JUMP, I_UP, "Collective up");

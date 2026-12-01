@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
+import { Controls } from "../../client/core/controls.ts";
 import { JET as spec, JET_VEHICLE as def } from "../../content/vehicles/jet.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import { Body, BTN_JUMP, BTN_MOD, BTN_SPRINT, MODE_WALK } from "../../shared/sim/character.ts";
 import { createJet, jetLift, stepJet, type JetInput, type JetState, type JetWorld } from "../../shared/sim/jet.ts";
 import { JET_SPEED_CAP, validateVehicleDefinition } from "../../shared/sim/vehicle.ts";
-import { stepVehicleBody } from "../../shared/sim/vehicle-body.ts";
+import { stepVehicleBody, vehicleStep } from "../../shared/sim/vehicle-body.ts";
 import { Heightfield } from "../../shared/world/heightfield.ts";
 import { StaticJetWorld } from "../../shared/world/jet.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
@@ -111,7 +112,8 @@ test("on the runway it rolls, rotates and lifts off, and lands on its wheels and
   const { world } = ground(), s = createJet(spec, 256, 0, 200);
   let liftoff = -1;
   for (let t = 0; t < 600 && s.y < 30; t++) {
-    stepJet(s, command({ throttle: 1, afterburner: true, aimPitch: .2 }), def, world);
+    const r = stepJet(s, command({ throttle: 1, afterburner: true, aimPitch: .2 }), def, world);
+    expect(r.blocked).toBeNull();
     if (liftoff < 0 && !s.grounded) liftoff = t;
     if (s.grounded) expect(Math.abs(s.vx)).toBeLessThan(.01);
   }
@@ -127,6 +129,71 @@ test("on the runway it rolls, rotates and lifts off, and lands on its wheels and
   expect(stopped).toBeGreaterThan(0);
   expect(land).toBeGreaterThan(0); expect(land).toBeLessThan(4);
   expect(landing.y).toBeCloseTo(0, 2);
+});
+
+test("the jet keeps its heading and clears the wheels on a sloping runway", () => {
+  const { raw, world } = ground(), hf = raw.hf;
+  for (let z = 0; z < hf.nz; z++) for (let x = 0; x < hf.nx; x++)
+    hf.heights[z * hf.nx + x] = 4096 + Math.min(x, 200) * 24 + Math.min(z, 300) * 32;
+  const s = createJet(spec, 256, hf.heightAt(256, 200), 200);
+  Object.assign(s, { vz: 55, engineOn: true, throttle: 1, spool: 1, nozzle: 0 });
+  let rolled = false;
+  for (let tick = 0; tick < 90; tick++) {
+    const r = stepJet(s, command({ aimPitch: .2, throttle: 1 }), def, world);
+    expect(r.blocked).toBeNull();
+    if (s.grounded) {
+      rolled = true;
+      expect(Math.abs(s.x - 256)).toBeLessThan(.3);
+    }
+  }
+  expect(rolled).toBe(true);
+  expect(s.y - hf.heightAt(s.x, s.z)).toBeGreaterThan(3);
+});
+
+test("the pilot can look down, rise from the pad and settle back on the wheels", () => {
+  const { raw } = ground(), keys = new Controls(), b = new Body();
+  b.kind = 1; b.mode = MODE_WALK; b.vehicle = true; b.grounded = true;
+  b.x = 256; b.z = 200; b.vehicleQw = 1; b.fuel = spec.fuelCapacity;
+  b.vehicleGear = b.vehicleEngineCondition = b.vehicleRotorPhase = 1;
+  keys.jet(true, true);
+  keys.look(0, 150);
+  let sink = 0;
+  function step(): void {
+    const pitch = Math.round(keys.pitch * 65536 / (Math.PI * 2));
+    stepVehicleBody(raw, b, keys.moveX * 127, keys.moveZ * 127, keys.buttons, def, TICK_DT, 0, true, undefined, pitch);
+    expect(vehicleStep.blocked).toBeNull();
+    expect(vehicleStep.impactSpeed).toBe(0);
+    sink = Math.max(sink, vehicleStep.landSpeed);
+  }
+  keys.key("Space", true);
+  for (let t = 0; t < 32; t++) step();
+  expect(b.y).toBeGreaterThan(2);
+  keys.key("Space", false); keys.key("KeyC", true);
+  for (let t = 0; t < 70; t++) step();
+  expect(b.grounded).toBe(true);
+  expect(b.y).toBeCloseTo(0, 3);
+  expect(sink).toBeGreaterThan(1);
+  expect(sink).toBeLessThan(spec.descendSpeed + .1);
+});
+
+test("the brake lowers the gear on approach and idles a held throttle in VTOL", () => {
+  const { world } = ground(), s = { ...flying(1.6, 65), vy: -2.5 };
+  let sink = 0, touchdown = 0;
+  for (let t = 0; t < 35; t++) {
+    const r = stepJet(s, command({ aimPitch: -.05, airbrake: true }), def, world);
+    expect(s.gear).toBe(1); expect(r.blocked).toBeNull(); expect(r.impactSpeed).toBe(0);
+    if (r.landSpeed > 0) { sink = r.landSpeed; touchdown = speed(s); }
+  }
+  expect(s.grounded).toBe(true); expect(sink).toBeGreaterThan(0);
+  expect(touchdown).toBeGreaterThan(60);
+
+  const hover = { ...flying(25, 4), nozzle: 1, gear: 1 };
+  const brake = command({ airbrake: true, vtol: true });
+  run(hover, 90, brake, world);
+  expect(speed(hover)).toBeLessThan(.1);
+  expect(hover.throttle).toBe(1);
+  run(hover, 30, command({ vtol: true }), world);
+  expect(hover.vz).toBeGreaterThan(3);
 });
 
 test("the same inputs give the same bits, through the shared vehicle body as on its own", () => {

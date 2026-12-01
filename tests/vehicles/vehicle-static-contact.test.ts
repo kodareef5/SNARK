@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test';
 import { ASPHALT, COMPACT, COMPACT_VEHICLE } from '../../content/vehicles/compact.ts';
+import { JET, JET_VEHICLE } from '../../content/vehicles/jet.ts';
 import { Body } from '../../shared/sim/character.ts';
+import { createJet } from '../../shared/sim/jet.ts';
 import { stepVehicleBody } from '../../shared/sim/vehicle-body.ts';
 import { createVehicle, stepVehicle } from '../../shared/sim/vehicle.ts';
 import { Heightfield } from '../../shared/world/heightfield.ts';
+import { StaticJetWorld } from '../../shared/world/jet.ts';
 import { StructureStore } from '../../shared/world/structures.ts';
 import { StaticVehicleWorld } from '../../shared/world/vehicle.ts';
 import { bounds, box, makeSolid, StaticVehicleSolids, sweep, type Swept } from '../../shared/world/vehicle-solid.ts';
@@ -15,6 +18,29 @@ function world(height: (x: number, z: number) => number, half: [number, number, 
   return { world: new StaticVehicleWorld({ hf, structs }, () => ASPHALT), structs };
 }
 const coast = { throttle: 0, steer: 0, brake: 0, handbrake: false, neutral: true };
+
+test('the three jet wheels find an inclined runway in either direction', () => {
+  const { world: w } = world((_x, z) => z / 8);
+  const jet = new StaticJetWorld(w.world);
+  for (const yaw of [0, Math.PI]) {
+    const support = jet.support(32, 4.06, 32, yaw, .16, JET);
+    expect(support?.y).toBeCloseTo(4, 3);
+    expect(support?.pitch).toBeCloseTo(Math.atan(1 / 8) * (yaw === 0 ? 1 : -1), 3);
+    expect(jet.support(32, 4.5, 32, yaw, .16, JET)).toBeNull();
+    expect(jet.support(32, 3.9, 32, yaw, .16, JET)).toBeNull();
+  }
+});
+
+test('retracting the gear clears a roof until the airframe itself clips it', () => {
+  const { world: w, structs } = world(() => 0, [4, .2, 4]);
+  structs.add(1, 48, 8, 48, 0, 0, 100);
+  const jet = new StaticJetWorld(w.world);
+  const from = { ...createJet(JET, 48, 7.8, 37), gear: 0, grounded: false };
+  const to = { ...from, z: 48 };
+  expect(jet.blocked(from, to, JET_VEHICLE)).toBeNull();
+  expect(jet.blocked({ ...from, gear: 1 }, { ...to, gear: 1 }, JET_VEHICLE)?.reason).toStartWith('structure:');
+  expect(jet.blocked({ ...from, y: 7 }, { ...to, y: 7 }, JET_VEHICLE)?.reason).toStartWith('structure:');
+});
 
 test('a stationary hull keeps the same two endpoint sets and separating axes', () => {
   const part = box([.1, .6, -.3], [1.2, .5, 2]);

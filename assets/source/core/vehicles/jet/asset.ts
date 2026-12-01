@@ -5,18 +5,17 @@
 //   python3 assets/source/core/vehicles/jet/paint.py
 //   bun run art -- core:jet
 //
-// convert.py writes jet.glb, the rig's measures (content/vehicles/jet-rig.json) and where paint.py paints
-// (tex/layout.json); model.py rigs jet.glb on those bones. Its paint is colour region 0 and its darker greys region 1,
-// as content/vehicles/jet.ts names them; its lines of light and its afterburner glow on their own material.
+// The art build reads the bundled, rigged jet.glb. convert.py rebuilds it from the CC0 source, measures the rig
+// and lays out the paint. The paint uses colour region 0, the panel lines region 1 and the burner a glow material.
 import rig from "../../../../../content/vehicles/jet-rig.json" with { type: "json" };
 import type { CreatureAsset, MaterialSpec } from "../../../../../tools/art/spec.ts";
 
 const order = Object.keys(rig.pivots);
 const PAINT: MaterialSpec = { base: "tex/paint_base.png", normal: "tex/paint_normal.png", packed: "tex/paint_packed.png", regions: { mask: "tex/paint_mask.png" }, height: "tex/paint_height.png" };
 
-export function jetAsset(scripts: readonly string[] = ["model.py"]): CreatureAsset {
+export function jetAsset(scripts?: readonly string[]): CreatureAsset {
   return {
-    kind: "creature", source: { scripts }, scale: 1,
+    kind: "creature", source: scripts ? { scripts } : { glb: "jet.glb" }, scale: 1,
     modelCredit: "mgg8 · CC0",
     skeleton: { id: "core:jet", root: "chassis", bones: order.length, order },
     zones: [], clips: [], feet: [], gaits: {},
