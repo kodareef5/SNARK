@@ -115,14 +115,14 @@ export function convertModel(asset: Asset & { spec: CreatureAsset }, glb: string
     }
   }
   // The bare body, then each saddle worn on it and the saddled model, each with the levels its own plan asks for.
-  const textured: { mesh: SourceMesh; maps: MaterialMaps[]; budgets: readonly number[]; flat?: number; distanceLods?: CreatureAsset["distanceLods"] }[] = [];
+  const textured: { mesh: SourceMesh; maps: MaterialMaps[]; budgets: readonly number[]; flat?: number; authoredSurface?: boolean; distanceLods?: CreatureAsset["distanceLods"] }[] = [];
   const meshes = [made.mesh, ...made.extra].map((source) => {
     const plan = planOf(asset.id, spec, source.id);
     const names = Object.keys(plan.materials);
     if (names.length === 0) return withLevels(source); // A model that brings one level gets the rest from ours.
     // The finest level is the model's, and the rest are made from it in the colours its pictures give them.
-    const first = withMaterials({ ...source, flat: 1, materials: [] }, names, pictured);
-    textured.push({ ...first, budgets: plan.budgets.triangles.slice(1), flat: plan.flat, distanceLods: plan.distanceLods });
+    const first = withMaterials({ ...source, flat: source.lods.length, materials: [] }, names, pictured);
+    textured.push({ ...first, budgets: plan.budgets.triangles.slice(1), flat: plan.flat, authoredSurface: plan.authoredSurface, distanceLods: plan.distanceLods });
     return first.mesh;
   });
   measureSpans(textured.map((t) => t.mesh));
@@ -135,7 +135,7 @@ export function convertModel(asset: Asset & { spec: CreatureAsset }, glb: string
     });
     const distanceLods = t.distanceLods?.(made.rig.names!, palette);
     meshes[meshes.indexOf(t.mesh)] = withSurfaceLevels(t.mesh, {
-      budgets: t.budgets, flat: t.flat ?? Math.max(1, t.budgets.length), maps: t.maps, palette, preserveBones, distanceLods, holdParts: spec.holdParts,
+      budgets: t.budgets, flat: t.flat ?? Math.max(1, t.budgets.length), maps: t.maps, palette, authoredSurface: t.authoredSurface, preserveBones, distanceLods, holdParts: spec.holdParts,
     });
   }
   if (spec.sharedRig) {
@@ -427,9 +427,10 @@ export function repack(file: Uint8Array, levels: boolean, asset?: Asset): Uint8A
       return index;
     });
     const distanceLods = plan.distanceLods?.(names, palette);
-    return withSurfaceLevels({ ...measured, lods: [measured.lods[0]!] }, {
+    const lods = measured.lods.slice(0, plan.authoredSurface ? m.flat : 1);
+    return withSurfaceLevels({ ...measured, lods }, {
       budgets, flat: plan.flat ?? Math.max(1, budgets.length), maps: measured.materials!.map((d) => pictures.get(d.id) ?? {}),
-      palette, preserveBones, distanceLods, holdParts: spec.holdParts,
+      palette, authoredSurface: plan.authoredSurface, preserveBones, distanceLods, holdParts: spec.holdParts,
     });
   });
   // A creature's rig takes what its asset now says of how it moves and dies.

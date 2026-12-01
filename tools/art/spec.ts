@@ -318,6 +318,8 @@ export interface CreatureAsset {
    * the crumbs around it. Opt in where `--check` shows the first flat levels coming in closer.
    */
   readonly holdParts?: boolean;
+  /** Read the textured body levels from consecutive _LOD objects before the first flat level. */
+  readonly authoredSurface?: boolean;
   /** Artist-built final texture-free body levels, in decreasing detail. Earlier flat levels use the simplifier. */
   readonly distanceLods?: (bones: readonly string[], palette: Uint8Array) => readonly SourceLod[];
   /** What goes limp when it dies. Without it the death clip plays and its last frame stays. */

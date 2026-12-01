@@ -19,7 +19,7 @@ export const MOST_WEIGHTS = 4;
 export const wornId = (item: string): string => `${item}/worn`;
 export const saddledId = (creature: string): string => `${creature}/saddled`;
 
-type MeshPlan = Pick<CreatureAsset, "budgets" | "flat" | "distanceLods"> & { materials: Readonly<Record<string, MaterialSpec>> };
+type MeshPlan = Pick<CreatureAsset, "budgets" | "flat" | "distanceLods" | "authoredSurface"> & { materials: Readonly<Record<string, MaterialSpec>> };
 
 /**
  * The meshes a creature asset makes besides its bare body, each with its levels' plan: a worn saddle's and the saddled
@@ -34,14 +34,14 @@ export function extraMeshes(id: string, spec: CreatureAsset): (MeshPlan & { id: 
 
 /** The levels' plan of a mesh a creature asset makes: the body's, or a worn saddle's or the saddled model's own. */
 export function planOf(id: string, spec: CreatureAsset, mesh: string): MeshPlan {
-  return extraMeshes(id, spec).find((m) => m.id === mesh) ?? { materials: spec.materials ?? {}, budgets: spec.budgets, flat: spec.flat, distanceLods: spec.distanceLods };
+  return extraMeshes(id, spec).find((m) => m.id === mesh) ?? { materials: spec.materials ?? {}, budgets: spec.budgets, flat: spec.flat, distanceLods: spec.distanceLods, authoredSurface: spec.authoredSurface };
 }
 
 export interface ConvertedCreature {
   rig: PackRig;
   /**
    * The levels the model came with. One, unless its mesh objects are named "..._LOD<n>". Where the asset gives its
-   * materials pictures, it is the finest level alone, with its surface and four bones a vertex, and a triangle's
+   * materials pictures, the finest or the requested authored levels keep their surface and four bones a vertex. A triangle's
    * section is the place of its material among the asset's `materials`.
    */
   mesh: SourceMesh;
@@ -259,7 +259,7 @@ export function convertCreature(g: Gltf, id: string, spec: CreatureAsset, palett
   const extra = extraMeshes(id, spec);
   const parts = [{ id, materials: spec.materials ?? {} }, ...extra].map((m) => ({
     ...m,
-    // With pictures the finest level alone is read, with its surface: a primitive is a section, drawn with its material.
+    // A textured primitive keeps its material section on every level the plan imports.
     pictured: Object.keys(m.materials),
     levels: [] as Level[],
     weights: { vertices: 0, none: 0, over: 0, shared: 0 },
@@ -282,7 +282,7 @@ export function convertCreature(g: Gltf, id: string, spec: CreatureAsset, palett
     const at = Number(/_LOD(\d)$/i.exec(node.name ?? "")?.[1] ?? 0);
     const part = parts[partOf(node.name ?? "")]!;
     const { pictured, weights } = part;
-    if (pictured.length > 0 && at > 0) {
+    if (pictured.length > 0 && at > 0 && !(part === parts[0] && spec.authoredSurface)) {
       passed++;
       continue;
     }
