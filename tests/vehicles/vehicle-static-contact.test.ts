@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 import { ASPHALT, COMPACT, COMPACT_VEHICLE } from '../../content/vehicles/compact.ts';
 import { JET, JET_VEHICLE } from '../../content/vehicles/jet.ts';
 import { Body } from '../../shared/sim/character.ts';
+import { resolveVehicleContacts } from '../../shared/sim/vehicle-contact.ts';
+import { integrateVehiclePose, vehiclePointVelocity } from '../../shared/sim/vehicle-rigid.ts';
 import { createJet } from '../../shared/sim/jet.ts';
 import { stepVehicleBody } from '../../shared/sim/vehicle-body.ts';
 import { createVehicle, stepVehicle } from '../../shared/sim/vehicle.ts';
@@ -236,5 +238,24 @@ test("a contact remainder cannot cross a thin wall between two clear poses", () 
     from.z = start;
     const fresh = new StaticVehicleWorld(w.world);
     expect(w.contact(from, to, COMPACT, .025)).toEqual(fresh.contact(from, to, COMPACT, .025));
+  }
+});
+
+test("a second wall impulse still respects the first wheel-car contact", () => {
+  const start = createVehicle(COMPACT, 64, 0, 64), car = { ...start, vx: 1, vz: 8, grounded: true };
+  const contacts = [
+    { reason: "side", x: 64, y: .52, z: 66, nx: -1, ny: 0, nz: 0 },
+    { reason: "front", x: 64.9, y: .52, z: 64, nx: 0, ny: 0, nz: -1 },
+  ];
+  let hit = 0;
+  integrateVehiclePose(car, COMPACT, 1 / 120);
+  resolveVehicleContacts(car, start, COMPACT, {
+    contact: () => contacts[hit] ?? null, penetration: () => null, onContact: () => { hit++; },
+  }, 1 / 120, { impactSpeed: 0, blocked: null, landSpeed: 0 });
+  expect(hit).toBe(2);
+  const v = new Float64Array(3);
+  for (const c of contacts) {
+    vehiclePointVelocity(car, COMPACT, c.x, c.y, c.z, v);
+    expect(v[0]! * c.nx + v[2]! * c.nz).toBeGreaterThanOrEqual(-.001);
   }
 });
