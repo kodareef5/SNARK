@@ -14,7 +14,7 @@ import { Camera } from "../../client/core/render/camera.ts";
 import { writeBones } from "../../client/core/render/characters.ts";
 import { BONE_FLOATS } from "../../client/core/render/packet.ts";
 import { provingView } from "../../tools/snap.ts";
-import { CREATURE_ASSETS } from "../fixtures/assets.ts";
+import { RIG_OWNERS } from "../fixtures/assets.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { coreAnim, corePack } from "../fixtures/pack.ts";
 import { FOOT_L, FOOT_R, HIP_L, strider } from "../fixtures/strider.ts";
@@ -222,7 +222,7 @@ artTest("a body in water strokes by the water it covers, a creature and a surviv
 });
 
 artTest("the creatures in the repository slide a planted foot no farther over one time down than their own clips do, at three speeds and two sizes", () => {
-  for (const { id, spec } of CREATURE_ASSETS) {
+  for (const { id, spec } of RIG_OWNERS) {
     const rig = rigs.get(id)!;
     const feet = spec.feet.map((n) => rig.names.indexOf(n));
     const plays = species(rig, 99);

@@ -12,7 +12,7 @@ import { lodVertices, VERTEX_BYTES } from "../../shared/pack/pack.ts";
 import { MODE_FLYER } from "../../shared/sim/character.ts";
 import { ACT_EQUIP, ACT_NONE, ACT_SWING, HOLD_CARRY, HOLD_HANDS } from "../../shared/sim/weapon.ts";
 import { ZONES } from "../../tools/art/spec.ts";
-import { CREATURE_ASSETS } from "../fixtures/assets.ts";
+import { RIG_OWNERS } from "../fixtures/assets.ts";
 import { clipTurns, flyerAnim, turnBetween } from "../fixtures/flyer/flyer.ts";
 import { fromArt, test } from "../fixtures/needs-art.ts";
 import { corePack } from "../fixtures/pack.ts";
@@ -23,9 +23,9 @@ const rigs = buildRigs(pack.header.rigs, pack.clips);
 const reg = coreRegistry();
 
 test("the pack carries each creature as its asset describes it: a rig that is a whole skeleton, one mesh on it with every vertex on one bone, and its clips", () => {
-  expect(CREATURE_ASSETS.length).toBeGreaterThan(0);
-  expect([...rigs.keys()].sort()).toEqual(CREATURE_ASSETS.map((a) => a.id).sort());
-  for (const { id, spec } of CREATURE_ASSETS) {
+  expect(RIG_OWNERS.length).toBeGreaterThan(0);
+  expect([...rigs.keys()].sort()).toEqual(RIG_OWNERS.map((a) => a.id).sort());
+  for (const { id, spec } of RIG_OWNERS) {
     const raw = pack.header.rigs.find((r) => r.id === id)!;
     const rig = rigs.get(id)!;
     expect([id, raw.skeleton, rig.names[0], rig.parent[0]]).toEqual([id, spec.skeleton.id, spec.skeleton.root, -1]);
@@ -84,7 +84,7 @@ test("the pack carries each creature as its asset describes it: a rig that is a 
 
 test("a creature stands, walks, runs and strikes on its clips: its feet stay by the ground and its head stays ahead of it", () => {
   const st = new AnimState();
-  for (const { id, spec } of CREATURE_ASSETS) {
+  for (const { id, spec } of RIG_OWNERS) {
     const rig = rigs.get(id)!;
     const a = new CreatureAnim(rig, 4, 0);
     const scale = rig.mid;
@@ -144,7 +144,7 @@ test("a creature stands, walks, runs and strikes on its clips: its feet stay by 
 test("a creature is hit where it is: its head from in front, every zone from some side, and nothing where it is not", () => {
   const st = new AnimState();
   st.setAction(ACT_NONE, HOLD_HANDS, 0);
-  for (const { id, spec } of CREATURE_ASSETS) {
+  for (const { id, spec } of RIG_OWNERS) {
     const rig = rigs.get(id)!;
     const a = new CreatureAnim(rig, 4, 0);
     creaturePose(a, st, 0, rig.a);

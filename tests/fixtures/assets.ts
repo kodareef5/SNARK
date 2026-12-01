@@ -8,3 +8,5 @@ import type { CreatureAsset } from "../../tools/art/spec.ts";
 export const ASSETS: readonly Asset[] = (await findAssets()).filter((a) => existsSync(a.file));
 
 export const CREATURE_ASSETS: readonly (Asset & { spec: CreatureAsset })[] = ASSETS.flatMap((a) => (a.spec.kind === "creature" ? [{ ...a, spec: a.spec }] : []));
+/** The creature assets with a rig of their own: a variant on its base's rig (`sharedRig`) is tested through that base. */
+export const RIG_OWNERS = CREATURE_ASSETS.filter((a) => !a.spec.sharedRig);
