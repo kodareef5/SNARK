@@ -19,11 +19,12 @@ blender -b -t 1 --factory-startup --python-exit-code 1 -P "$species/refit.py"
 python3 "$species/ref/zones.py"
 python3 "$species/tex/paint.py"
 blender -b -t 1 --factory-startup --python-exit-code 1 -P "$species/ref/distance.py"
+blender -b -t 1 --factory-startup --python-exit-code 1 -P "$species/ref/saddle-distance.py"
 PARASAUR_FIT=1 bun run art -- core:parasaur --relayout --no-sheet
 bun run art -- core:parasaur --no-sheet
 ```
 
-The body spans 7.78 m from bill to tail. Seven body meshes range from the full 17,010 source triangles to 164. The nearest four carry the source maps. The last two use 324 and 164 triangles fitted to the welded hide so the crest, toes and tail stay visible. The seat rests 3.04 m above ground over the rib cage. Its socket and the model-less seat anchor share that position. The seat, grips and stirrups move together. The ankle sits 12 cm behind the tread so the ball of the foot rests on it. The pad and girths flex with the chest. Check the seat anchor in the species definition after a fit change. The second build embeds the sockets measured during the first.
+The body spans 7.78 m from bill to tail. Seven body meshes range from the full 17,010 source triangles to 164. The nearest four carry the source maps. The last two use 324 and 164 triangles fitted to the welded hide so the crest, toes and tail stay visible. The seat rests 3.04 m above ground over the rib cage. Its socket and the model-less seat anchor share that position. The seat, grips and stirrups move together. The ankle sits 12 cm behind the tread so the ball of the foot rests on it. The pad and girths flex with the chest. Check the seat anchor in the species definition after a fit change. The second build embeds the sockets measured during the first. For the four smallest saddle levels, each cinch, stirrup, grip and pad is simplified separately so a thin part still spans its fitted length.
 
 The base idle has a 5.67-second breathing and weight-shift cycle. At rest the game can choose looking, listening, chewing, grazing, browsing, a tail flick or a call. A threat cues a separate, faster startle. Each planted foot stays in place while the torso moves over it. Death folds the legs in sequence and the native ragdoll takes over on frame 48. The head, limbs and tail can settle independently while the trunk keeps its shape. The skull, bill and crest use additional skin-fitted hit surfaces so an aim ray clears the gap beneath the tube. The ten-view audit matched 97.8% of drawn head pixels.
 
