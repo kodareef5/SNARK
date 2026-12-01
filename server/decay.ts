@@ -55,6 +55,16 @@ export class Decay {
     this.dirty = true;
   }
 
+  /** The shortest time any kind lasts unvisited, lone or not, in ticks; Infinity where none decays. */
+  private soonest(): number {
+    let least = Infinity;
+    for (let kind = 0; kind < this.reg.decayDays.length; kind++) {
+      const lone = this.period(kind, true);
+      if (lone > 0 && lone < least) least = lone;
+    }
+    return least;
+  }
+
   /** Ticks a structure of `kind` lasts unvisited, or 0 for no decay. `lone` is a root with nothing joined to it. */
   period(kind: number, lone: boolean): number {
     const days = this.reg.decayDays[kind]!;
@@ -96,10 +106,12 @@ export class Decay {
     // ARK's -AutoDestroyStructures. A multiplier of 1 removes a piece as soon as anyone could demolish it.
     const after = this.rules.num("AutoDestroyOldStructuresMultiplier");
     if (this.rules.flag("AutoDestroyStructures") !== true || !(after > 0) || !this.active()) return;
-    const structs = this.world.structs;
+    const structs = this.world.structs, soonest = this.soonest() * after;
     let taken = 0;
     for (const [team, of] of this.clocks) {
       for (const [chunk, last] of of) {
+        // A chunk visited more recently than any piece can expire holds nothing to take: its slots are not read.
+        if (tick - last < soonest) continue;
         // A clock outlives the team's last piece in its chunk, and such a chunk's slots are not read.
         const t = this.world.claims.has(team, chunk) ? structs.chunks[chunk] : null;
         for (let s = 0; t && s < t.high && taken < SWEEP_MAX; s++) {
