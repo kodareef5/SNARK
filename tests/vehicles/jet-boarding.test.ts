@@ -8,8 +8,10 @@ import { Body as SimBody, BTN_CROUCH, BTN_JUMP, BTN_MOD, BTN_USE } from "../../s
 import { familyOf } from "../../shared/sim/families.ts";
 import { afterburnerRatio, jetNozzleAt, jetSpoolAt } from "../../shared/sim/jet.ts";
 import { JET_SPEED_CAP } from "../../shared/sim/vehicle.ts";
+import { vehicleStep } from "../../shared/sim/vehicle-body.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
-import { camp, drive, pilot, pos, press, restart, survivor, until, vehicle } from "../kit/kit.ts";
+import { V_HEALTH } from "../../shared/sim/vitals.ts";
+import { camp, drive, pilot, pond, pos, press, restart, survivor, until, vehicle } from "../kit/kit.ts";
 
 const def = JET_VEHICLE;
 
@@ -35,6 +37,7 @@ test("a jet in the air keeps its pilot; on the ground it lets them out", () => {
   const { h, ada, at } = camp();
   const jet = vehicle(h, ada, "jet", { at: { x: at.x, z: at.z + 30 }, yaw: 0, drive: true });
   const ents = h.world.ents, p = pilot(h, ada);
+  const health = h.host.survival.value(jet.rec, V_HEALTH);
   p.buttons = BTN_MOD | BTN_JUMP;
   h.run(6000);
   expect(ents.y[jet.e]! - h.world.hf.heightAt(ents.x[jet.e]!, ents.z[jet.e]!)).toBeGreaterThan(10);
@@ -49,10 +52,100 @@ test("a jet in the air keeps its pilot; on the ground it lets them out", () => {
   h.run(500);
   press(h, ada, BTN_USE);
   expect(until(h, () => ada.driving === -1, 5)).toBe(true);
+  expect(h.host.survival.value(jet.rec, V_HEALTH)).toBe(health);
   // Out by the cockpit's door, not round the wing.
   const me = pos(h, ada), door = [0, 0, 0];
   h.host.urban.door(jet.e, def.seats[0]!, .4, door);
   expect(Math.hypot(me.x - door[0]!, me.z - door[2]!)).toBeLessThan(1.5);
+});
+
+test("a wing clipping a low roof releases the pilot and leaves one resting wreck", () => {
+  const { h, ada, at } = camp({ rules: { JetHealth: 100000 } });
+  try {
+    const jet = vehicle(h, ada, "jet", { at: { x: at.x, z: at.z + 30 }, yaw: 0, drive: true });
+    const ents = h.world.ents, e = jet.e, v = ents.vrow[e]!, x = ents.x[e]!, z = ents.z[e]!;
+    const tile = h.reg.index.get("core:ceiling")!, roof: number[] = [];
+    for (let dz = -6; dz <= 12; dz += 3) roof.push(h.world.structs.add(tile, x + 4.5, 6, z + dz, 0, 0, 1000));
+    // The fuselage clears the edge as the wing descends onto it.
+    ents.setPosition(e, x, 4.65, z);
+    ents.flags[e] = ents.flags[e]! & ~F_GROUNDED;
+    ents.vz[e] = 75; ents.vy[e] = -3;
+    ents.vehicleGear[v] = 0; ents.vehicleRotorPhase[v] = 0;
+    h.world.history.discontinuity(e);
+    expect(until(h, () => !h.host.records.entOf.has(jet.rec.pid), .5)).toBe(true);
+    expect(until(h, () => ada.driving === -1, 1)).toBe(true);
+    expect(ents.seat[h.ent(ada)]).toBe(0);
+    const wrecks = () => [...h.host.corpses.bodies.values()].filter(b => b.kind === jet.rec.kind);
+    expect(wrecks()).toHaveLength(1);
+    const wreck = wrecks()[0]!;
+    expect(wreck.wreck).not.toBeNull();
+    expect(until(h, () => !wreck.drop, 6)).toBe(true);
+    const rest = [wreck.x, wreck.y, wreck.z];
+    h.run(1000);
+    expect(wrecks()).toHaveLength(1);
+    expect([wreck.x, wreck.y, wreck.z, wreck.drop]).toEqual([...rest, null]);
+    for (const ref of roof) h.world.structs.remove(ref);
+    expect(until(h, () => wreck.y < 1 && !wreck.drop, 6)).toBe(true);
+  } finally { h.host.shutdown(); }
+});
+
+test("a slow taxi bump stops the jet with its hull and pilot intact", () => {
+  const { h, ada, at } = camp();
+  try {
+    const jet = vehicle(h, ada, "jet", { at: { x: at.x, z: at.z + 30 }, yaw: 0, drive: true });
+    const ents = h.world.ents, e = jet.e, health = h.host.survival.value(jet.rec, V_HEALTH);
+    h.world.structs.add(h.reg.index.get("core:wall")!, ents.x[e]!, 1.5, ents.z[e]! + 6.2, 0, 0, 1000);
+    let met = false;
+    h.server.players.onVehicleStep.on(body => { if (body === e && vehicleStep.blocked) met = true; });
+    ents.vz[e] = 4;
+    h.run(700);
+    expect(met).toBe(true);
+    expect([ada.driving, h.host.survival.value(jet.rec, V_HEALTH)]).toEqual([e, health]);
+    expect(Math.abs(ents.vz[e]!)).toBeLessThan(.1);
+  } finally { h.host.shutdown(); }
+});
+
+test("a jet striking another aircraft at flight speed wrecks and releases its pilot", () => {
+  const { h, ada, at } = camp({ rules: { JetHealth: 100000 } });
+  try {
+    const jet = vehicle(h, ada, "jet", { at: { x: at.x, z: at.z + 30 }, yaw: 0, drive: true });
+    const ents = h.world.ents, e = jet.e, v = ents.vrow[e]!, x = ents.x[e]!, z = ents.z[e]!;
+    expect(h.host.spawnVehicle("core:helicopter", x, z + 20, 0, 0)).toBeGreaterThanOrEqual(0);
+    ents.setPosition(e, x, 1.8, z);
+    ents.flags[e] = ents.flags[e]! & ~F_GROUNDED;
+    ents.vehicleGear[v] = 0; ents.vehicleRotorPhase[v] = 0;
+    ents.vz[e] = 75;
+    h.world.history.discontinuity(e);
+    expect(until(h, () => !h.host.records.entOf.has(jet.rec.pid), .5)).toBe(true);
+    expect(until(h, () => ada.driving === -1, 1)).toBe(true);
+  } finally { h.host.shutdown(); }
+});
+
+for (const [name, z, y, vz, vy, gear, crash] of [
+  ["a firm wheel landing preserves full hull health", -30, 1.18, 30, -6.4, 1, false],
+  ["the wheels collapse in a steep plunge onto land", -30, 2, 30, -24, 1, true],
+  ["a fast jet wrecks on entering the water", 30, .2, 80, -12, 0, true],
+] as const) test(name, () => {
+  const { h, ada, at } = camp({ place: pond(), rules: { JetHealth: 100000 } });
+  try {
+    const jet = vehicle(h, ada, "jet", { at: { x: at.x, z: at.z - 30 }, yaw: 0, drive: true });
+    const ents = h.world.ents, e = jet.e, v = ents.vrow[e]!;
+    ents.setPosition(e, at.x, y, at.z + z);
+    ents.flags[e] = ents.flags[e]! & ~F_GROUNDED;
+    ents.vehicleRotorPhase[v] = 0;
+    ents.vehicleGear[v] = gear;
+    ents.vy[e] = vy;
+    ents.vz[e] = vz;
+    h.world.history.discontinuity(e);
+    h.run(200);
+    if (crash) {
+      expect(h.host.records.entOf.has(jet.rec.pid)).toBe(false);
+      expect(until(h, () => ada.driving === -1, 1)).toBe(true);
+    } else {
+      expect(h.host.survival.value(jet.rec, V_HEALTH)).toBe(100000);
+      expect([ents.flags[e]! & F_GROUNDED, ada.driving]).toEqual([F_GROUNDED, e]);
+    }
+  } finally { h.host.shutdown(); }
 });
 
 test("a parked jet does not rest until its engine has wound down, then rests", () => {

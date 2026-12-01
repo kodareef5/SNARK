@@ -29,7 +29,7 @@ export interface VehicleCollisionParty {
 export interface VehicleCollisionPair {
   tick: number; a: VehicleCollisionParty; b: VehicleCollisionParty;
   x: number; y: number; z: number; nx: number; ny: number; nz: number;
-  signedClosingSpeed: number; impulse: number; fresh: boolean; protectedA: boolean; protectedB: boolean;
+  signedClosingSpeed: number; relativeSpeed: number; impulse: number; fresh: boolean; protectedA: boolean; protectedB: boolean;
   rotorA: boolean; rotorB: boolean; propellerA: boolean; propellerB: boolean;
   hazardFreshA: boolean; hazardFreshB: boolean;
 }
@@ -500,6 +500,7 @@ export class VehicleContacts {
     world.history.track(c.entity);
     // Only a car someone drives harms what it meets, run over or struck.
     if (!isSkateboard(this.defA) && by && !other && movable && !fixed && fresh && definition?.type === 'species' && definition.class === 'creature' && this.driver(car, frame) === by && this.runOver(car, frame, c, by)) return true;
+    const relativeSpeed = len3(a.state.vx - b.state.vx, a.state.vy - b.state.vy, a.state.vz - b.state.vz);
     resolveDynamicContact(a, b, c, this.queries, this.scratch, result);
     this.store(car, a.state, true); this.store(c.entity, b.state, !!other);
     // The impulse can move either vehicle again, including across a chunk boundary, before the next gather.
@@ -519,7 +520,7 @@ export class VehicleContacts {
       a: { entity: car, handle: frame.handle, pid: frame.pid, vehicle: true, driverPid: by?.pid ?? 0, driverHandle: by ? frame.byHandle : 0, mass: a.mass, deltaSpeed: result.deltaSpeedA },
       b: { entity: c.entity, handle: c.handle, pid: c.pid, vehicle: !!other, driverPid: otherDriver?.pid ?? 0, driverHandle: otherDriver ? otherFrame!.byHandle : 0, mass: b.mass, deltaSpeed: result.deltaSpeedB },
       x: c.x, y: c.y, z: c.z, nx: c.nx, ny: c.ny, nz: c.nz,
-      signedClosingSpeed: result.signedClosingSpeed, impulse: result.impulse, fresh,
+      signedClosingSpeed: result.signedClosingSpeed, relativeSpeed, impulse: result.impulse, fresh,
       protectedA: anchoredA, protectedB: !movable || anchoredB, rotorA: c.rotor, rotorB: c.otherRotor, propellerA: c.propeller, propellerB: c.otherPropeller,
       hazardFreshA, hazardFreshB,
     };
