@@ -16,7 +16,7 @@ function snapshot() {
   for (let i = 0; i < out.count; i++) {
     const p = out.rows[i]!, b = p.body;
     p.handle = makeHandle(40 + i, i + 1); p.epoch = 3;
-    p.mass = 1100; p.radius = .432123456; p.height = 1.5123456789;
+    p.mass = i === 0 ? 1100.00000004 : 1100; p.radius = .432123456; p.height = 1.5123456789;
     p.response = i % 3 === 0 ? 'protected' : i % 3 === 1 ? 'fixed' : 'dynamic';
     b.kind = world.kind('core:compact'); b.vehicle = true; b.fuel = 40; b.vehiclePayloadMass = 280;
     b.x = 40; b.z = 40;
@@ -36,7 +36,7 @@ test('contact snapshot carries only public motion with exact capsule shapes and 
   for (let i = 0; i < src.count; i++) {
     const a = src.rows[i]!, b = dst.rows[i]!;
     for (const key of [...CONTACT_LINEAR, ...CONTACT_MECHANICAL]) expect(b.body[key]).toBe(Math.fround(a.body[key]));
-    expect([b.handle, b.epoch, b.response, b.mass, b.radius, b.height]).toEqual([a.handle, a.epoch, a.response, 1100, a.radius, a.height]);
+    expect([b.handle, b.epoch, b.response, b.mass, b.radius, b.height]).toEqual([a.handle, a.epoch, a.response, a.mass, a.radius, a.height]);
     expect(b.parkingBrake).toBe(a.parkingBrake);
     expect(b.body.vehiclePayloadMass).toBe(0); expect(b.body.fuel).toBe(0);
   }
@@ -181,4 +181,27 @@ test('acknowledged contacts grow past a truncated packet and survive loss and re
   expect(packet(true, 120)).toBe(src.count);
   src.epoch++;
   expect(packet(true, 121)).toBeLessThan(src.count);
+});
+
+test('four cars steering under power fit the contact budget as their poses change', () => {
+  const src = snapshot(), dst = new ContactSnapshot(), sent = new ContactBaseline(), received = new ContactBaseline();
+  const world = flatWorld(), w = new BitWriter(320), r = new BitReader();
+  src.count = 4;
+  for (let tick = 0; tick < 12; tick++) {
+    for (let i = 0; i < src.count; i++) {
+      const p = src.rows[i]!;
+      for (let step = 0; step < 3; step++) stepVehicleBody(world, p.body, i % 2 ? 70 : -70, 127, 0, COMPACT_VEHICLE);
+      p.grounded = p.body.grounded;
+    }
+    w.reset();
+    const count = writeContacts(w, src, 320 * 8, sent);
+    expect(w.overflow).toBe(false);
+    r.reset(w.bytes());
+    expect(readContacts(r, dst, tick, 256, 256, received)).toBe(true);
+    if (tick >= 4) expect(count).toBe(4);
+    for (let i = 0; i < count; i++) {
+      for (const key of [...CONTACT_LINEAR, ...CONTACT_MECHANICAL]) expect(dst.rows[i]!.body[key]).toBe(Math.fround(src.rows[i]!.body[key]));
+    }
+    sent.keep(src, count); received.keep(dst, count);
+  }
 });

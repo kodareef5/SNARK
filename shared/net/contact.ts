@@ -114,12 +114,20 @@ function writeProxy(w: BitWriter, p: ContactProxy, index: number, base?: Contact
   w.bool(!!was);
   if (was) w.bits(slot, 4);
   else {
-    w.u32(p.handle); w.u32(p.epoch); w.u16(p.kind);
-    w.f64(p.mass); w.f64(p.radius); w.f64(p.height);
+    w.u32(p.handle); w.varint(p.epoch); w.u16(p.kind);
+    const wholeMass = Number.isInteger(p.mass) && p.mass >= 1 && p.mass <= 1e6;
+    w.bool(wholeMass);
+    if (wholeMass) w.varint(p.mass);
+    else w.f64(p.mass);
+    w.f64(p.radius); w.f64(p.height);
   }
   w.bits(flags, 7);
   w.bits(mask, fields);
-  for (let j = 0; j < fields; j++) if (mask & (1 << j)) w.f32(p.body[motion[j]!]);
+  for (let j = 0; j < fields; j++) if (mask & (1 << j)) {
+    const value = p.body[motion[j]!];
+    if (was) w.f32Delta(value, was.values[j]!);
+    else w.f32(value);
+  }
 }
 
 export function writeContacts(w: BitWriter, snapshot: ContactSnapshot, budgetBits: number, base?: ContactBaseline): number {
@@ -160,10 +168,11 @@ export function readContacts(r: BitReader, out: ContactSnapshot, tick: number, s
     const slot = same ? i : r.bool() ? r.bits(4) : -1;
     const was = slot >= 0 && base && slot < base.count ? base.rows[slot] : undefined;
     if (slot >= 0 && !was) return false;
-    p.handle = was ? was.handle : r.u32(); p.epoch = was ? was.epoch : r.u32(); p.kind = was ? was.kind : r.u16();
+    p.handle = was ? was.handle : r.u32(); p.epoch = was ? was.epoch : r.varint(); p.kind = was ? was.kind : r.u16();
     if (!handleGen(p.handle) || handleIndex(p.handle) === handleIndex(out.owner)) return false;
     for (let j = 0; j < i; j++) if (handleIndex(out.rows[j]!.handle) === handleIndex(p.handle)) return false;
-    p.mass = was ? was.mass : r.f64(); p.radius = was ? was.radius : r.f64(); p.height = was ? was.height : r.f64();
+    p.mass = was ? was.mass : r.bool() ? r.varint() : r.f64();
+    p.radius = was ? was.radius : r.f64(); p.height = was ? was.height : r.f64();
     const flags = same ? was!.flags : r.bits(7), response = flags & 3;
     if (response > 2 || (!(flags & 4) && (flags & 112)) || (was && ((flags ^ was.flags) & 4))) return false;
     p.response = response === 2 ? 'fixed' : response === 1 ? 'protected' : 'dynamic';
@@ -172,7 +181,8 @@ export function readContacts(r: BitReader, out: ContactSnapshot, tick: number, s
     const fields = p.vehicle ? motion.length : CONTACT_LINEAR.length, mask = same ? 0 : r.bits(fields);
     for (let j = 0; j < fields; j++) {
       const key = motion[j]!;
-      b[key] = mask & (1 << j) ? r.f32() : was?.values[j] ?? neutral[key];
+      if (mask & (1 << j)) b[key] = was ? r.f32Delta(was.values[j]!) : r.f32();
+      else b[key] = was?.values[j] ?? neutral[key];
     }
     if (!(p.mass >= 1 && p.mass <= 1e6 && p.radius >= .01 && p.radius <= 64 && p.height >= .01 && p.height <= 128) ||
         !(b.x >= -1 && b.x <= sizeX + 1 && b.z >= -1 && b.z <= sizeZ + 1 && b.y >= WORLD_MIN_Y && b.y <= WORLD_MAX_Y) ||

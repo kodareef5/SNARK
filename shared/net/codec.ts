@@ -123,6 +123,17 @@ export class BitWriter {
     this.bits(F32_BITS[0]!, 32);
   }
 
+  /** A moving coordinate often carries the same upper bytes as its acknowledged value. */
+  f32Delta(v: number, base: number): void {
+    F32[0] = base;
+    const before = F32_BITS[0]!;
+    F32[0] = v;
+    const difference = F32_BITS[0]! ^ before;
+    const bytes = Math.max(1, 4 - (Math.clz32(difference) >>> 3));
+    this.bits(bytes - 1, 2);
+    this.bits(difference, bytes * 8);
+  }
+
   f64(v: number): void {
     F64[0] = v;
     this.bits(F64_BITS[0]!, 32);
@@ -317,6 +328,13 @@ export class BitReader {
 
   f32(): number {
     F32_BITS[0] = this.bits(32);
+    return F32[0]!;
+  }
+
+  f32Delta(base: number): number {
+    const bytes = 1 + this.bits(2);
+    F32[0] = base;
+    F32_BITS[0] = F32_BITS[0]! ^ this.bits(bytes * 8);
     return F32[0]!;
   }
 
