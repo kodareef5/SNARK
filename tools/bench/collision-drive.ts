@@ -18,6 +18,12 @@ const city = course !== "tree";
 const miami = course === "miami";
 const boost = process.argv.includes("--boost");
 if (boost && !miami) throw new Error("The boost course needs Miami.");
+function tickTimes(times: number[]) {
+  if (!times.length) return null;
+  times.sort((a, b) => a - b);
+  const at = (fraction: number) => Number(times[Math.min(times.length - 1, Math.floor(fraction * times.length))]!.toFixed(2));
+  return { ticks: times.length, medianMs: at(.5), p95Ms: at(.95), p99Ms: at(.99), worstMs: at(1) };
+}
 const profile = mkdtempSync(join(tmpdir(), "snark-collision-"));
 let server: ReturnType<typeof startServer> | undefined;
 let browser: Awaited<ReturnType<typeof gameBrowser>> | undefined;
@@ -62,13 +68,16 @@ try {
   const sx = ents.x[car]!, sz = ents.z[car]!;
   let speedBefore = 0, speedAfter = 0, maxSide = 0, minUp = 1, peak = 0, broke = false;
   const speed = () => Math.hypot(ents.vx[car]!, ents.vz[car]!);
-  const fastTicks: number[] = [];
+  const driveTicks: number[] = [], fastTicks: number[] = [];
+  let measuring = false;
   let fastStart = 0, fastEnd = 0, longestStart = 0, longestEnd = 0;
   const tick = host.game.tick.bind(host.game);
   host.game.tick = () => {
     const before = speed(), at = performance.now(); tick();
-    if (boost && before >= 75) {
-      fastTicks.push(performance.now() - at);
+    const cost = performance.now() - at;
+    if (measuring) driveTicks.push(cost);
+    if (measuring && boost && before >= 75) {
+      fastTicks.push(cost);
       fastEnd = performance.timeOrigin + at;
       if (!fastStart) fastStart = fastEnd;
       if (fastEnd - fastStart >= longestEnd - longestStart) { longestStart = fastStart; longestEnd = fastEnd; }
@@ -91,6 +100,7 @@ try {
   await tab.value("snarkTrip.app.ui.debug.shots.paused = true");
   const before = await counters();
   const begin = world.tick;
+  measuring = true;
   if (boost) await key("ShiftLeft", true);
   await key("KeyW", true);
   const distance = () => (ents.x[car]!-sx)*dx + (ents.z[car]!-sz)*dz;
@@ -102,30 +112,30 @@ try {
   await key("KeyW", false);
   if (boost) await key("ShiftLeft", false);
   const after = await counters();
+  measuring = false;
+  const distanceRun = distance(), simulatedSeconds = (world.tick - begin) / TICK_RATE;
+  const hullDamage = health - hp(), occupantDamage = crew - host.survival.value(driver, V_HEALTH), xpGained = driver.xp - xp, seated = client.drive === car;
+  host.game.tick = tick;
   const frames = (from: number, to: number) => tab.value<{ frames: number; middle: number; p95: number; p99: number; worst: number; over33: number; longTasks: number }>(
     `snarkTrip.app.ui.debug.perf.summary(${from}, ${to})`);
   const perf = await frames(before.at, after.at);
   const seconds = (after.at - before.at) / 1000, bytesIn = after.bytesIn - before.bytesIn;
-  const distanceRun = distance(), simulatedSeconds = (world.tick - begin) / TICK_RATE;
-  host.game.tick = tick;
   const stats = await fetch(`http://127.0.0.1:${server.port}/admin/stats.json`).then(r => r.json()) as Stats;
   const meter = stats.ticks.seconds, full = meter.at.flatMap((at, i) => at >= before.origin + before.at && at + 1000 <= after.origin + after.at ? [i] : []);
   const parts = host.game.parts.report();
   const slowest = parts.recent.filter(t => t.at >= before.origin + before.at && t.at <= after.origin + after.at).sort((a, b) => b.ms - a.ms)[0];
-  const serverTicks = { seconds: full.length, ticks: full.reduce((n, i) => n + meter.ticks[i]!, 0),
-    worstMs: Math.max(0, ...full.map(i => meter.worst[i]!)), dropped: full.reduce((n, i) => n + meter.dropped[i]!, 0),
+  const serverTicks = { ...tickTimes(driveTicks), meterSeconds: full.length, meterTicks: full.reduce((n, i) => n + meter.ticks[i]!, 0),
+    meterWorstMs: Math.max(0, ...full.map(i => meter.worst[i]!)), dropped: full.reduce((n, i) => n + meter.dropped[i]!, 0),
     slowestLongTick: slowest ? { ms: slowest.ms, lateMs: slowest.late, cause: measure(parts.limit, slowest).whose, parts: partsText(slowest) } : null };
-  fastTicks.sort((a, b) => a - b);
   const fastFrames = longestEnd > longestStart ? await frames(longestStart - before.origin, longestEnd - before.origin) : null;
-  const at75 = fastFrames ? { ticks: fastTicks.length, simulatedSeconds: fastTicks.length / TICK_RATE,
-    tickP99Ms: fastTicks[Math.floor(.99 * fastTicks.length)], tickWorstMs: fastTicks.at(-1),
+  const at75 = fastFrames ? { serverTicks: tickTimes(fastTicks), simulatedSeconds: fastTicks.length / TICK_RATE,
     longestSeconds: (longestEnd - longestStart) / 1000, frames: fastFrames.frames, frameP99Ms: fastFrames.p99, frameWorstMs: fastFrames.worst,
     over33Ms: Math.round(fastFrames.over33 * fastFrames.frames), longTasks: fastFrames.longTasks } : null;
   const result = { course, model, frames: perf.frames, medianMs: perf.middle, p95Ms: perf.p95, p99Ms: perf.p99, worstMs: perf.worst,
     over33Ms: Math.round(perf.over33 * perf.frames), longTasks: perf.longTasks, corrections: after.corrections - before.corrections,
     stateCorrections: after.stateCorrections - before.stateCorrections, unheld: after.unheld - before.unheld, bytesIn, bytesOut: after.bytesOut - before.bytesOut,
     bytesInPerSecond: Math.round(bytesIn / seconds), distance: distanceRun, seconds, simulatedSeconds, serverTicks, at75,
-    peak, minUp, maxSide, broke, speedBefore, speedAfter, hullDamage: health-hp(), occupantDamage: crew-host.survival.value(driver,V_HEALTH), xp: driver.xp-xp, seated: client.drive === car };
+    peak, minUp, maxSide, broke, speedBefore, speedAfter, hullDamage, occupantDamage, xp: xpGained, seated };
   console.log(JSON.stringify(result));
   const reachedSpeed = boost ? peak >= 79 && fastFrames && fastFrames.frames >= 10 : peak >= 40;
   const stayedOnRoad = minUp >= .85 && maxSide <= (boost ? 6 : 3) && (!miami || reachedSpeed && !result.hullDamage);
