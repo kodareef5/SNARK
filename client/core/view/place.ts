@@ -80,6 +80,13 @@ function pointIn(d: Director, at: Parameters<typeof vehiclePoint>[0], x: number,
   vehiclePoint(at, local, d.seatSpot);
 }
 
+/** The camera eases toward travel as speed rises and stays behind the bonnet in reverse. */
+export function roadChaseHeading(yaw: number, vx: number, vz: number, gear: number): number {
+  const blend = Math.min(1, Math.max(0, (Math.hypot(vx, vz) - 5) / 3));
+  const travel = Math.atan2(gear < 0 ? -vx : vx, gear < 0 ? -vz : vz);
+  return yaw + blend * Math.atan2(Math.sin(travel - yaw), Math.cos(travel - yaw));
+}
+
 /** A vehicle the body drives: its chase camera, or the driver's eye in its cabin. */
 function driving(d: Director, f: AppFrame): void {
   const session = f.session, c = f.controls, cam = f.cam, world = f.world, car = f.car!, vehiclePose = f.vehiclePose!, carYaw = f.carYaw;
@@ -90,16 +97,19 @@ function driving(d: Director, f: AppFrame): void {
     pointIn(d, at, 0, board ? 1 : boat && !car.family ? 1.1 : rotor ? 1.65 : car.spec.height * 2 / 3, rotor || boat ? -.35 : 0);
     // A board's view follows where it travels, not the deck, which spins, slides crosswise and rides switch; a little
     // to the side, to see the rider's stance. It turns after the travel sooner than a car's, and dips as it lands.
-    const travel = board && speed > .5 ? Math.atan2(own.vx, own.vz) : carYaw - (own.skate?.switched ? Math.PI : 0);
+    let travel = board && speed > .5 ? Math.atan2(own.vx, own.vz) : carYaw - (board && own.skate?.switched ? Math.PI : 0);
     const motion = motionOf(d, own.vx, own.vy, own.vz, session.driving, board ? 3.6 : rotor || boat || jet ? Math.max(boat ? 8 : 10, car.spec.halfLength * 2) : car.spec.halfLength * 3);
     if (board) {
       motion.followAfter = 350; motion.followEase = 650;
       if (own.grounded && !d.boardGrounded && d.boardFall > 2) motion.kick = Math.min(2.4, d.boardFall * .35);
       d.boardGrounded = own.grounded; d.boardFall = -own.vy;
+    } else if (isWheelVehicle(car)) {
+      motion.followAfter = 150; motion.followEase = 350;
+      travel = roadChaseHeading(carYaw, own.vx, own.vz, own.vehicleGear);
     }
     // A jet's view is its aim: it is not drawn round behind the jet as a car's is.
     const free = rotor || boat || jet;
-    const heading = d.view.placeVehicle(cam, world, spot[0]!, spot[1]!, spot[2]!, c.yaw, c.pitch - (board ? .09 : 0), board ? travel + .24 : carYaw, speed, f.dt, !free, motion);
+    const heading = d.view.placeVehicle(cam, world, spot[0]!, spot[1]!, spot[2]!, c.yaw, c.pitch - (board ? .09 : 0), travel + (board ? .24 : 0), speed, f.dt, !free, motion);
     if (!free) c.yaw = heading;
   } else {
     const slot = driverSlot(car.seats), ch = f.scene.characters;

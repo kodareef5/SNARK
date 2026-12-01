@@ -110,6 +110,7 @@ import {
   S_EVENT,
   S_NODES,
   EVENT_DEATH,
+  EVENT_CRASH,
   EVENT_HIT,
   EVENT_STRIKE,
   EVENT_TAMED,
@@ -175,10 +176,13 @@ import { B_CHEST, ZONE_NONE } from "../../shared/anim/human.ts";
 import { quatNlerp } from "../../shared/math/quat.ts";
 import { unpackBoatHullCondition, unpackBoatFlooding, interpolateRotorPhase, unpackVehicleQuaternion, unpackRotorRpm, unpackRotorPhase, unpackVehicleFuel, unpackEngineCondition, unpackRotorCondition, vehicleEngineRunning } from "../../shared/sim/vehicle-presentation.ts";
 import { blendDoors } from "../../shared/sim/vehicle-panels.ts";
-import { isSkateboard } from "../../shared/sim/vehicle.ts";
+import { isSkateboard, isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { jetSpoolOfRpm, unpackJetNozzle } from "../../shared/sim/jet-gauge.ts";
 import { PredictionTrace } from "./diagnostics.ts";
-import { stepVehicleBody, unpackVehiclePitch, unpackVehicleRoll, unpackVehicleSteering, unpackVehicleWheel, unpackVehicleGroundPitch, unpackVehicleGroundRoll, unpackVehicleRideOffset, vehicleRideGrounded, unpackVehicleGear, unpackVehicleRpm, vehicleShifting, unpackVehicleLightMode, unpackVehicleMissingPanels } from "../../shared/sim/vehicle-body.ts";
+import { sampleTyres } from "./car-tyres.ts";
+import { CarCrashes } from "./car-crashes.ts";
+import { readCrash, type RoadImpact } from "../../shared/net/car-crash.ts";
+import { vehicleStep, stepVehicleBody, unpackVehiclePitch, unpackVehicleRoll, unpackVehicleSteering, unpackVehicleWheel, unpackVehicleGroundPitch, unpackVehicleGroundRoll, unpackVehicleRideOffset, vehicleRideGrounded, unpackVehicleGear, unpackVehicleRpm, vehicleShifting, unpackVehicleLightMode, unpackVehicleMissingPanels } from "../../shared/sim/vehicle-body.ts";
 import { stepCreature } from "../../shared/sim/creature-actions.ts";
 import { ACT_NONE, FISTS, actionOut, biteCost, poseHold, stepAction, suitButtons } from "../../shared/sim/weapon.ts";
 import { aimSeed, aimShot, scopeFitted, shotAim, stepAim, zeroUnits } from "../../shared/sim/aim.ts";
@@ -340,6 +344,8 @@ export class RemoteSample {
   readonly vehicleGroundPitch = new Float32Array(MAX_VIEW);
   readonly vehicleGroundRoll = new Float32Array(MAX_VIEW);
   readonly vehicleRideOffset = new Float32Array(MAX_VIEW);
+  readonly tyreSpeed = new Float32Array(MAX_VIEW);
+  readonly tyreSlip = new Float32Array(MAX_VIEW);
   readonly vehicleGrounded = new Uint8Array(MAX_VIEW);
   /** Each door's open share, 8 bits a door (shared/sim/vehicle-body.ts vehicleDoor). */
   readonly vehicleDoors = new Uint32Array(MAX_VIEW);
@@ -770,6 +776,7 @@ export class ClientSession {
   private bumpTick = 0;
   private wallTick = -2;
   /** Oldest first. Shots.absorb takes the shots and blasts, then Feedback.absorb empties it. */
+  readonly crashes = new CarCrashes();
   readonly events: CombatEvent[] = [];
   /** Blows that landed on bodies near, oldest first (EVENT_IMPACT). The scene takes them each frame. */
   readonly impacts: Impact[] = [];
@@ -1512,6 +1519,9 @@ export class ClientSession {
           out.z[n]! += (launch.z - out.z[n]!) * back;
         }
       }
+      out.tyreSpeed[n] = out.tyreSlip[n] = 0;
+      if (vehicle && isWheelVehicle(vehicle) && !isSkateboard(vehicle)) sampleTyres(out, n, vehicle.spec.wheelbase,
+        id === this.driving && this.predicting ? this.own : null, sameSeat && !switched && !across ? a : null, i, b, j);
       out.anim[n] = attachment.anim[attachmentRow]!;
       out.cue[n] = attachment.cue[attachmentRow]!;
       out.emote[n] = sameSeat && !switched && !across ? emoteAt(a!.emote[i]!, b.emote[j]!, at, b.tick) : attachment.emote[attachmentRow]!;
@@ -1651,7 +1661,12 @@ export class ClientSession {
     if (at <= this.simTick) this.fieldsReplay = true;
   }
 
-  private step(t: number, pilot = true): void {
+  feelsCrash(hit: RoadImpact): boolean {
+    const car = this.driving >= 0 ? this.treeDriver : this.own.seat ? makeHandle(this.own.seat - 1, this.own.seatGen) : 0;
+    return car !== 0 && (hit.car === car || hit.other === car);
+  }
+
+  private step(t: number, pilot = true, replay = false): void {
     const i = t & this.inputs.mask;
     const inp = this.inputs;
     const remote = (inp.buttons[i]! & BTN_AIR_REMOTE) !== 0;
@@ -1676,7 +1691,9 @@ export class ClientSession {
       if (!this.vehicleContacts?.stepTowing(t, this.own, inp.moveX[i]!, inp.moveZ[i]!, buttons, vehicle, pilot, this.vehicleTrees ?? undefined)) {
         stepVehicleBody(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, buttons, vehicle, TICK_DT, inp.yaw[i]!, pilot, this.vehicleTrees ?? undefined, inp.pitch[i]!);
       }
-      this.vehicleContacts?.step(t, this.contactBefore, this.own, vehicle);
+      const fresh = !replay && this.treeDriver !== 0 && isWheelVehicle(vehicle) && !isSkateboard(vehicle);
+      if (fresh && vehicleStep.crash) this.crashes.add({ ...vehicleStep.crash, tick: t, car: this.treeDriver, other: 0, kind: this.own.kind });
+      this.vehicleContacts?.step(t, this.contactBefore, this.own, vehicle, fresh ? this.crashes : undefined);
     }
     // Any vehicle seat slot other than 0 holds the body still, as the server does (server/game.ts).
     else if (resting && bedCarriesBody(this.ownEmote)) stillJet(this.own);
@@ -2540,6 +2557,11 @@ export class ClientSession {
   private event(r: BitReader): void {
     const kind = r.u8();
     const ev: CombatEvent = { kind, x: 0, y: 0, z: 0, zone: 0, damage: 0, kill: false, blocked: false, bearing: 0, side: false, silenced: false, name: "", item: 0, far: 0, level: 0, xp: 0, flies: false, vx: 0, vy: 0, vz: 0, back: 0, rays: 1, seed: 0, id: 0, own: false, surface: 0, made: 0 };
+    if (kind === EVENT_CRASH) {
+      const hit = readCrash(r);
+      if (!r.overflow && this.registry.vehicle[hit.kind] && Number.isFinite(hit.x + hit.y + hit.z)) this.crashes.add(hit);
+      return;
+    }
     if (kind === EVENT_BOLTS) {
       // The tick's rounds of one ray, each read as the shot it is. One that flies has its ammunition's speed, and `far` the
       // metres it had gone if it has ended. One with no speed is a shot that ended `ended` metres along its way.
@@ -2707,6 +2729,7 @@ export class ClientSession {
     // A new connection is told its weapons and warnings afresh, and only when it has some.
     this.arms.now = null; this.arms.warned = 0;
     this.hasCompanion = false;
+    this.crashes.clear();
     this.motions.clear(); this.corpseMotions.clear(); this.corpseRetryAt = -TICK_RATE;
     this.roadLights.clear();
     const version = r.u32();
@@ -3145,7 +3168,7 @@ export class ClientSession {
         this.letGo[t & (HISTORY - 1)] = 0;
       }
       if (t === this.simTick) this.ownPrev.copy(this.own);
-      this.step(t, pilot);
+      this.step(t, pilot, true);
     }
     // Replaying a seated body only steps look/action/aim. Its spatial state is the latest authoritative pin;
     // rendering attaches it to the interpolated host, so it needs no independent correction fade.

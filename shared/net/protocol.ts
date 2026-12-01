@@ -919,6 +919,7 @@ export const EVENT_ROCKET = eventKind();
 export const EVENT_STRIKE = eventKind();
 /** Item, contact position, normal speed in eighths of a metre per second and body flag. */
 export const EVENT_SPORT_CONTACT = eventKind();
+export const EVENT_CRASH = eventKind();
 
 /** A removal older than this many ticks is sent as taken, without its cause. */
 export const REMOVAL_NEWS_TICKS = 60;

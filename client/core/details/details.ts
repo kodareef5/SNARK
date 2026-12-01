@@ -19,6 +19,8 @@ import { rayVehicle, vehiclePoint, vehicleRotation } from "../../../shared/sim/v
 import { boatDrives, type VehicleDefinition } from "../../../shared/sim/vehicle.ts";
 import { quatAxis, quatRotate } from "../../../shared/math/quat.ts";
 import type { CollisionWorld } from "../../../shared/world/collide.ts";
+import type { RoadImpact } from "../../../shared/net/car-crash.ts";
+import { isSkateboard, isWheelVehicle } from "../../../shared/sim/vehicle.ts";
 import { castWorld, HIT_NONE, rayHit } from "../../../shared/world/ray.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { MAX_VIEW } from "../../../shared/net/view.ts";
@@ -151,6 +153,10 @@ export class Details {
   private posed = -1;
   private posedAt = 0;
   private readonly birth: Float32Array;
+  private readonly engineSmoke: number;
+  private readonly crashSparks: number;
+  private readonly crashChips: number;
+  private readonly wreckSmokeAt = new Map<number, number>();
   private readonly rotorKinds: Uint8Array;
   private readonly boatKinds: Uint8Array;
   private readonly emissions = new Map<number, { wash: number; tail: number; bow: number; smoke: number; seen: number; tick: number; x: number; z: number; speed: number; yaw: number; turn: number; travel: number }>();
@@ -229,6 +235,9 @@ export class Details {
     this.libraryWater = Uint8Array.from(this.effects, (e) => (e.id === "core:details/splash_drops" || e.id === "core:details/splash_ring" ? 1 : 0));
     this.bowSheet = this.effectOf("splash/bow");
     this.tailFan = this.effectOf("splash/tail");
+    this.engineSmoke = this.effectOf("core:details/blast_smoke");
+    this.crashSparks = this.effectOf("core:details/blast_sparks");
+    this.crashChips = this.effectOf("core:details/blast_debris");
     this.bowSpray = this.effectOf("splash/fan");
     this.splashDrop = this.effectOf("splash/drops");
     this.thrown = new Uint8Array(this.effects.length);
@@ -299,6 +308,12 @@ export class Details {
     const index = this.breakFirst + part, effect = this.effects[index]!;
     const h: Happening = { occasion: "struck", id, kind: 0, tick, x, y, z, yaw: 0, size, anim: 0, cue: 0, grounded: true, colours: this.nodeColours, fromX: NaN, fromY: NaN, fromZ: NaN, foot: -1, corpse: null };
     this.waiting.push({ h, answer: { effect, delay: 0, entry: { effect: index, from: "ground", at: "now", count: [count, count] } }, due, index: part, origin: { x, y, z, floor }, broke: rgb });
+  }
+
+  carCrash(hit: RoadImpact): void {
+    const size = Math.min(1.1, .22 + hit.speed / 70), seed = hit.car ^ hit.tick;
+    this.burst(this.crashSparks, hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, seed, size, Math.round(12 * size));
+    this.burst(this.crashChips, hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, seed + 1, size * .65, Math.round(5 * size), 0x494d52);
   }
 
   /** Effect `i` (`effectOf`), or null for none. */
@@ -610,9 +625,26 @@ export class Details {
     const frameNumber = ++this.emissionFrame;
     for (let i = 0; i < r.count; i++) {
       const kind = r.kind[i]!, book = this.books[kind];
+      const def = this.reg.vehicle[kind];
+      if (def && isWheelVehicle(def) && !isSkateboard(def) && r.vehicleHullCondition[i] === 0 && r.vehicleEngineCondition[i] === 0 &&
+        !r.vehicleEngineOn[i] && !(r.cue[i]! & CUE_DEAD) && Math.hypot(r.x[i]! - cam.x, r.y[i]! - cam.y, r.z[i]! - cam.z) < 70) {
+        const handle = r.id[i]! + r.gen[i]! * 1048576, beat = Math.floor(r.tick / 10);
+        if (this.wreckSmokeAt.get(handle) !== beat) {
+          this.wreckSmokeAt.set(handle, beat);
+          const hood = this.emitter;
+          hood[0] = 0; hood[1] = def.beltline; hood[2] = def.spec.halfLength * .66;
+          const frame = this.machine;
+          frame.x = r.x[i]!; frame.y = r.y[i]!; frame.z = r.z[i]!; frame.yaw = r.yaw[i]!;
+          frame.qx = r.vehicleQx[i]!; frame.qy = r.vehicleQy[i]!; frame.qz = r.vehicleQz[i]!; frame.qw = r.vehicleQw[i]!;
+          vehiclePoint(frame, hood, hood);
+          if (hood[1]! > hf.waterAt(hood[0]!, hood[2]!)) this.burst(this.engineSmoke, hood[0]!, hood[1]!, hood[2]!, 0, 1, 0, handle ^ beat, .25, 1, 0x474a4d);
+        }
+      }
       if ((!this.rotorKinds[kind] && !this.boatKinds[kind]) || !book || (r.cue[i]! & CUE_DEAD) !== 0 || Math.hypot(r.x[i]! - cam.x, r.y[i]! - cam.y, r.z[i]! - cam.z) > 90) continue;
       this.machinery(r, i, book, hf, world, frameNumber);
     }
+    const beat = Math.floor(r.tick / 10);
+    for (const key of this.wreckSmokeAt.keys()) if (this.wreckSmokeAt.get(key) !== beat) this.wreckSmokeAt.delete(key);
     for (const key of this.emissions.keys()) if (this.emissions.get(key)!.seen !== frameNumber) this.emissions.delete(key);
   }
 

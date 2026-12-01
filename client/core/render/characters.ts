@@ -1,3 +1,4 @@
+import { makeHandle } from "../../../shared/ids.ts";
 import { skateDeckRotation } from "../../../shared/anim/skate.ts";
 import { caughtStrikeTick } from "./strike-contact.ts";
 import { ownArms, ownSeatArms, PunchGuard } from "./own-arms.ts";
@@ -1634,7 +1635,7 @@ export class Characters {
           for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) p.bones[(first + b) * BONE_FLOATS + row * 4 + col]! *= 1e-4;
         }
         if (fittings && p.tier.contact && isWheelVehicle(v.def) && Math.hypot(x,y,z) < 16 + v.def.spec.halfLength * size) {
-          this.tireContacts.consider(p, first, v.wheels, rig.rest, v.def.spec.wheelRadius * size);
+          this.tireContacts.consider(p, first, v.wheels, rig.rest, v.def.spec.wheelRadius * size, makeHandle(id, generation));
         }
         if (fittings && v.def.movement === "rotor") {
           for (let r = 0; r < v.def.rotors.length; r++) {

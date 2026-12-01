@@ -101,3 +101,36 @@ test('a nearby driver gets actor movement without the other survivor’s private
     expect([body.rounds, body.bloom, body.kick]).toEqual([7, 15, 9]);
   } finally { h.host.shutdown(); }
 });
+
+test("a nearby watcher and the driver hear the same physical hit once", () => {
+  const h = new Harness({}, 17, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(4)) });
+  try {
+    const drive = h.join("at the wheel", { tcp: true, latencyMs: 70 });
+    const watch = h.join("at the roadside");
+    h.run(1200);
+    const a = h.world.ents, c = h.client(drive)!, w = h.client(watch)!;
+    const car = h.host.spawnVehicle("core:compact", 64, 40, 0);
+    const parked = h.host.spawnVehicle("core:compact", 64, 55, 0);
+    a.setPosition(c.ent, 65.65, 0, 40.12); a.setPosition(w.ent, 72, 0, 55);
+    expect(h.host.urban.mount(c, car)).toBe(RESULT_OK);
+    h.run(1900);
+    expect(drive.driving).toBe(car);
+    const hs = [a.handleOf(car), a.handleOf(parked)];
+    const pair = (s: ClientSession) => s.crashes.pending.filter(hit => hs.includes(hit.car) && hs.includes(hit.other));
+    h.pilots[0]!.moveZ = 1;
+    let driverAt = Infinity, watcherAt = Infinity;
+    h.run(5000, now => {
+      if (pair(drive).length) driverAt = Math.min(driverAt, now);
+      if (pair(watch).length) { watcherAt = Math.min(watcherAt, now); h.pilots[0]!.moveZ = 0; }
+    });
+    expect(pair(drive)).toHaveLength(1);
+    expect(pair(watch)).toHaveLength(1);
+    expect(driverAt).toBeLessThan(watcherAt + 70);
+    const hit = pair(watch)[0]!;
+    expect(hit.z).toBeGreaterThan(49); expect(hit.z).toBeLessThan(56);
+    expect(Math.abs(hit.nz)).toBeGreaterThan(.8);
+    expect(hit.speed).toBeGreaterThan(5);
+    expect(drive.feelsCrash(hit)).toBe(true);
+    expect(watch.feelsCrash(hit)).toBe(false);
+  } finally { h.host.shutdown(); }
+});

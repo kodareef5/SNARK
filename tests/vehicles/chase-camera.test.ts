@@ -4,6 +4,7 @@
 import { expect, test } from "bun:test";
 import { Camera } from "../../client/core/render/camera.ts";
 import { Viewpoint } from "../../client/core/viewpoint.ts";
+import { roadChaseHeading } from "../../client/core/view/place.ts";
 
 /** A Zephyr's boom at rest: three times its half length (client/core/view/place.ts). */
 const BOOM = 6.6;
@@ -74,4 +75,19 @@ test("a chase camera cuts to a car that was put somewhere else", () => {
   run.z += 30;
   run.frame(47);
   expect(Math.abs(run.gap - steady)).toBeLessThan(0.05);
+});
+
+test("a chase camera follows a slide smoothly and stays behind a reversing car", () => {
+  expect(roadChaseHeading(0, 0, -12, -1)).toBeCloseTo(0, 8);
+  expect(roadChaseHeading(0, 3, 2, 1)).toBe(0);
+  const heading = roadChaseHeading(0, 9, 12, 1);
+  expect(heading).toBeCloseTo(Math.atan2(9, 12), 8);
+  const view = new Viewpoint(), cam = new Camera();
+  const motion = { vx: 9, vy: 0, vz: 12, id: 1, followAfter: 150, followEase: 350 };
+  let yaw = 0;
+  for (let i = 0; i < 10; i++) yaw = view.placeVehicle(cam, null, 0, 1, 0, yaw, 0, heading, 15, 16, true, motion);
+  expect(yaw).toBe(0);
+  for (let i = 0; i < 24; i++) yaw = view.placeVehicle(cam, null, 0, 1, 0, yaw, 0, heading, 15, 16, true, motion);
+  expect(yaw).toBeGreaterThan(heading * .6);
+  expect(view.placeVehicle(cam, null, 0, 1, 0, -1.5, 0, heading, 15, 16, true, motion)).toBe(-1.5);
 });
