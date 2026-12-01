@@ -247,7 +247,8 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
          this.gaits.map((g, i) => ({ ...g, start: g.start + .5, clip: mirrored(corners[i]!, rig) }))]
       : null;
     // Walk speed is two thirds of the threshold in Registry.runAt.
-    this.carriage = turns && !this.cornerGaits && rig.sections.head >= 0 ? new Carriage(rig, (runAt * 2) / 3) : null;
+    // A body that only swims never walks, so it has no carriage.
+    this.carriage = turns && !aquatic && !this.cornerGaits && rig.sections.head >= 0 ? new Carriage(rig, (runAt * 2) / 3) : null;
     const swum = this.swim && this.swim.loop ? (rig.strides.get("swim") ?? (swimSpeed * this.swim.frames) / TICK_RATE) : 0;
     this.swimGait = swum > 0 ? gaitClip(this.swim!, swum, 0) : null;
     const sprint = gait(named("swim_sprint"), "swim_sprint");

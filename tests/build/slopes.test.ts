@@ -23,7 +23,7 @@ if (!compiled.registry) throw new Error(compiled.errors.join("\n"));
 const reg: Registry = compiled.registry;
 const kind = (id: string): number => reg.index.get(id)!;
 const move = (id: string): MoveParams => reg.move[kind(id)]!;
-const WALKERS = reg.defs.flatMap((d) => (d?.type === "species" && !d.still ? [d.id] : []));
+const WALKERS = reg.defs.flatMap((d) => (d?.type === "species" && !d.still && !d.aquatic ? [d.id] : []));
 const G = move("core:survivor").gravity;
 
 /** Flat ground at y = 0. */

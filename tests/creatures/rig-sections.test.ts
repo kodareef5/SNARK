@@ -76,10 +76,12 @@ test("every creature rig names its spine, neck, head, jaw, tail and legs", () =>
   // Any creature's rig, these and those to come: each chain runs root to tip, every bone the parent of the next, and
   // the spine runs from the root to the neck and the neck to the head.
   const creatures = [...new Set(rigged(false))].filter((id) => all.has(id));
+  // A creature that only swims, as the shark does, has no legs.
+  const swimmers = new Set(reg.defs.flatMap((d) => (d?.type === "species" && d.aquatic ? [d.mesh] : [])));
   expect(Object.keys(PARTS).every((id) => creatures.includes(id))).toBe(true);
   for (const id of creatures) {
     const rig = all.get(id)!, s = rig.sections;
-    expect([id, s.head > 0, s.spine[0], s.legs.length > 0]).toEqual([id, true, 0, true]);
+    expect([id, s.head > 0, s.spine[0], s.legs.length > 0 || swimmers.has(id)]).toEqual([id, true, 0, true]);
     for (const chain of [s.spine, s.neck, s.tail, ...s.legs]) for (let k = 1; k < chain.length; k++) expect([id, rig.parent[chain[k]!]]).toEqual([id, chain[k - 1]!]);
     expect([id, rig.parent[s.neck[0] ?? s.head]]).toEqual([id, s.spine[s.spine.length - 1]!]);
     if (s.neck.length > 0) expect([id, rig.parent[s.head]]).toEqual([id, s.neck[s.neck.length - 1]!]);

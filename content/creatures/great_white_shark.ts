@@ -27,7 +27,7 @@ export const GREAT_WHITE_SHARK: readonly Def[] = [
     fists: 38, bite: { harvest: "carrion", reach: 2.85, ticks: 36, lands: 15, stamina: 8 },
     combat: { primary: { name: "Bite", clip: "attack", socket: "bite",
       reach: 2.85, radius: .4, damage: 38, type: "melee", ticks: 36, lands: 15, through: 17, stamina: 8 } },
-    slots: 90, keeps: 4, torporDrain: .4, killXp: 22,
+    slots: 90, keeps: 4, torporDrain: .4, killXp: 22, takes: { bullet: .7 },
     food: { max: 2000, perHour: .48 }, taming: { a0: 4000, a1: 180, foodBase: .0034, proneMult: 260, k: .15 },
     eats: [{ item: "core:meat_prime", food: 50, affinity: 150 }, { item: "core:meat", food: 50, affinity: 50 }],
     corpse: { health: 350, roll: 12 },

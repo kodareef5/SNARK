@@ -13,7 +13,7 @@ import { coreRegistry, type TestWorld } from "../fixtures/world.ts";
 
 const reg = coreRegistry();
 const kind = (id: string): number => reg.index.get(id)!;
-const WALKERS = reg.defs.flatMap((d) => (d?.type === "species" && !d.still ? [d.id] : []));
+const WALKERS = reg.defs.flatMap((d) => (d?.type === "species" && !d.still && !d.aquatic ? [d.id] : []));
 const wild = (id: string): MoveParams => reg.move[kind(id)]!;
 const tamed = (id: string): MoveParams => reg.tamedMove[kind(id)]!;
 const G = wild("core:survivor").gravity;
