@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "4ec9e5afbd16fc23",
+    "id": "3d9cbd561152b9e8",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -20,7 +20,7 @@
       {"name": "core-creatures-doedicurus", "file": "core-creatures-doedicurus.0dd3bb6e5e18.tar.zst", "bytes": 2295522, "sha256": "0dd3bb6e5e182eb69f3862fce9c56116b46c11b7e36783973690f6175e819300"},
       {"name": "core-creatures-gallimimus", "file": "core-creatures-gallimimus.4813a8b15b9c.tar.zst", "bytes": 2383690, "sha256": "4813a8b15b9ccb8ea0ffd75aa0547bb14d06445eeeb91746c811087ff0580b9d"},
       {"name": "core-creatures-giga", "file": "core-creatures-giga.22ec25ccc5dc.tar.zst", "bytes": 3582566, "sha256": "22ec25ccc5dc334463e77b6c9b6bca43becc87fc58b78df857df7608d232719d"},
-      {"name": "core-creatures-great_white_shark", "file": "core-creatures-great_white_shark.b55591a51503.tar.zst", "bytes": 5222058, "sha256": "b55591a51503376f54ea705f2a0a9159335d250cb088f81653afa39570491aa8"},
+      {"name": "core-creatures-great_white_shark", "file": "core-creatures-great_white_shark.cd90f8cfc564.tar.zst", "bytes": 6234978, "sha256": "cd90f8cfc5643c959a79c25335c69af5334c00a0810b14a4f2277809ff96ba42"},
       {"name": "core-creatures-ichthy", "file": "core-creatures-ichthy.7af438bd3ac3.tar.zst", "bytes": 2037722, "sha256": "7af438bd3ac34744c14134b747ba495fc91f02a59f046d3a84f34c21836dd498"},
       {"name": "core-creatures-kapro", "file": "core-creatures-kapro.3ab563d96e02.tar.zst", "bytes": 2503883, "sha256": "3ab563d96e022a0bd4cba0394f8314902b798a8dce39648cc28655b006302c0e"},
       {"name": "core-creatures-mammoth", "file": "core-creatures-mammoth.83b6a7536758.tar.zst", "bytes": 7247364, "sha256": "83b6a75367581cc19616874100ad65b1bac8fcab8ab5e3c027a7576ba94d3e5c"},
