@@ -12,9 +12,17 @@ function material(name: string, alive = true): MaterialSpec {
   };
 }
 
-const loops = ["idle", "walk", "run", "swim", "swim_idle", "fall", "torpor_idle"];
+const loops = ["idle", "walk", "run", "walk_turn", "run_turn", "swim", "swim_idle", "fall", "torpor_idle"];
 const actions = ["idle_look", "idle_graze", "idle_browse", "idle_listen", "idle_chew", "idle_tail_flick",
-  "land_swim", "startled_swim", "turn", "attack", "call", "startled", "flinch", "jump", "land", "torpor_in", "torpor_eat", "torpor_out", "death"];
+  "land_swim", "startled_swim", "turn", "turn_heavy", "attack", "attack_tail", "call", "startled", "flinch", "jump", "land", "torpor_in", "torpor_eat", "torpor_out", "death"];
+
+const walk = { stride: 2.6, footfalls: [
+  { foot: "toes_l", plant: 0, lift: .57 }, { foot: "toes_r", plant: .5, lift: .07 },
+] };
+const run = { stride: 4.16, footfalls: [
+  { foot: "toes_l", plant: 0, lift: .36 }, { foot: "toes_r", plant: .5, lift: .86 },
+] };
+const corner = "The body travels this arc length with its stance feet fixed through a 110°/s turn.";
 
 export default {
   kind: "creature",
@@ -32,6 +40,7 @@ export default {
   sockets: [
     ...Object.entries(rider).map(([name, offset]) => ({ name, bone: "pelvis", offset: offset as [number, number, number] })),
     { name: "mouth", bone: "jaw", offset: [0,-.136,.811] },
+    { name: "tail_strike", bone: "tail_4", offset: [0,.06,-.80] },
     { name: "bite", bone: "skull", offset: [0,.05,.913] },
     { name: "head", bone: "skull", offset: [0,.21,.24] },
     { name: "overhead", bone: "chest", offset: [0,1.66,.15] },
@@ -46,12 +55,9 @@ export default {
   clips: [...loops,...actions].map(name => ({ name, source: name, loop: loops.includes(name) })),
   feet: ["toes_l","toes_r"],
   gaits: {
-    walk: { stride: 2.6, footfalls: [
-      { foot: "toes_l", plant: 0, lift: .57 }, { foot: "toes_r", plant: .5, lift: .07 },
-    ] },
-    run: { stride: 4.16, footfalls: [
-      { foot: "toes_l", plant: 0, lift: .36 }, { foot: "toes_r", plant: .5, lift: .86 },
-    ] },
+    walk, run,
+    walk_turn: { ...walk, stated: corner },
+    run_turn: { ...run, stated: corner },
     swim: { stride: 3, stated: "Alternating limb sweeps drive a 3 m water stroke." },
   },
   ragdoll: {

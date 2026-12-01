@@ -6,7 +6,7 @@ import { CreatureAnim, FADE, advanceCreature, creaturePose, idleOf, layer, rayCr
 import { Gait, tickPhase } from "../../shared/anim/gait.ts";
 import { ZONE_HEAD } from "../../shared/anim/human.ts";
 import { PI } from "../../shared/math/scalar.ts";
-import { AnimState, CUE_LAND, CUE_NONE, CUE_STARTLE, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE } from "../../shared/anim/pose.ts";
+import { AnimState, CUE_LAND, CUE_NONE, CUE_STARTLE, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE, TURN_STEPS } from "../../shared/anim/pose.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
 import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
@@ -120,6 +120,17 @@ test("each state draws its clip at its frame on a species that has it", () => {
   }
 });
 
+function pointAt(anim: CreatureAnim, bone: number, x: number, y: number, z: number) {
+  const p = new Float64Array(3);
+  boneToModel(anim.rig.solved, bone, x, y, z, p);
+  return p;
+}
+
+function socketAt(anim: CreatureAnim, name: string) {
+  const s = anim.rig.sockets.get(name)!;
+  return pointAt(anim, s.bone, s.x, s.y, s.z);
+}
+
 function parasaurAtRest(anim: CreatureAnim, name: string, phase: number) {
   const rig = anim.rig, state = standing();
   const index = anim.idles.findIndex(c => c.id === `core:parasaur/${name}`);
@@ -128,15 +139,8 @@ function parasaurAtRest(anim: CreatureAnim, name: string, phase: number) {
   const slot = standingIn(anim, state.seed, index) - FADE - 3;
   creaturePose(anim, state, slot + phase * (clip.frames - 1), rig.a);
   solve(rig, rig.a, rig.solved);
-  function point(bone: number, x: number, y: number, z: number) {
-    const p = new Float64Array(3);
-    boneToModel(rig.solved, bone, x, y, z, p);
-    return p;
-  }
-  function socket(name: string) {
-    const s = rig.sockets.get(name)!;
-    return point(s.bone, s.x, s.y, s.z);
-  }
+  const point = (bone: number, x: number, y: number, z: number) => pointAt(anim, bone, x, y, z);
+  const socket = (name: string) => socketAt(anim, name);
   const jaw = rig.names.indexOf("jaw");
   return {
     bill: socket("mouth"), hand: socket("hand_l"), foot: socket("foot_l"),
@@ -197,6 +201,83 @@ test("the parasaur's hind foot stays on its mark through walk and sprint", () =>
     const early = sole(contact.plant + .025), late = sole(contact.lift - .025);
     expect(early[1]!).toBeLessThan(.035);
     expect(Math.hypot(...early.map((v, i) => v - late[i]!))).toBeLessThan(.015);
+  }
+});
+
+function around(p: Float64Array, yaw: number, radius = 0): number[] {
+  const c = Math.cos(yaw), s = Math.sin(yaw), x = p[0]! - radius, z = p[2]!;
+  return [radius + x * c + z * s, p[1]!, -x * s + z * c];
+}
+
+function distance(p: ArrayLike<number>, q: ArrayLike<number>): number {
+  return Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!);
+}
+
+test("a parasaur leads its pivot with its gaze and steps around planted feet", () => {
+  const rig = rigs.get("core:parasaur")!, base = of("core:parasaur");
+  const anim = new CreatureAnim(rig, base.runAt, 0, null, true);
+  const state = standing();
+  function pivot(phase: number, side: number, strength = TURN_STEPS) {
+    const yaw = side * Math.PI / 2 * phase * phase * (3 - 2 * phase);
+    state.setTurn(side * strength);
+    creaturePose(anim, state, 0, rig.a, null, 1, yaw);
+    solve(rig, rig.a, rig.solved);
+    const feet = ["hand_l", "hand_r", "foot_l", "foot_r"].map(name => around(socketAt(anim, name), yaw));
+    return { feet, bill: socketAt(anim, "mouth")[0]! * side, tail: socketAt(anim, "tail_strike")[0]! * side };
+  }
+  for (const side of [-1, 1]) {
+    const look = pivot(.18, side), whip = pivot(.44, side), settle = pivot(.80, side);
+    expect(look.bill).toBeGreaterThan(.65);
+    expect(look.bill).toBeGreaterThan(3 * pivot(.18, side, 1).bill);
+    expect(whip.tail).toBeGreaterThan(.9);
+    expect(settle.tail).toBeLessThan(-.23);
+    const lifted = side > 0 ? 0 : 1;
+    const grounded = 1 - lifted;
+    const early = pivot(.06, side).feet[grounded]!;
+    expect(distance(early, look.feet[grounded]!)).toBeLessThan(.009);
+    expect(pivot(.12, side).feet[lifted]![1]! - early[1]!).toBeGreaterThan(.13);
+  }
+});
+
+test("a turning parasaur keeps its outside foot on the circular walk and run", () => {
+  const anim = of("core:parasaur"), rig = anim.rig;
+  for (const [clip, gait, foot, begin, end] of [
+    ["walk_turn", anim.walkGait!, "hand_r", -.145, .325],
+    ["run_turn", anim.runGait!, "foot_r", .535, .82],
+  ] as const) {
+    const arc = rig.clips.get(clip)!;
+    const radius = gait.speed / (110 * Math.PI / 180);
+    function sole(phase: number) {
+      sampleClip(arc, (phase % 1 + 1) % 1 * arc.frames, rig.a);
+      solve(rig, rig.a, rig.solved);
+      return around(socketAt(anim, foot), phase * gait.stride / radius, radius);
+    }
+    for (const phase of [(begin + end) / 2, end]) {
+      const p = sole(phase);
+      expect(p[1]!).toBeLessThan(.04);
+      expect(distance(sole(begin), p)).toBeLessThan(.015);
+    }
+  }
+});
+
+test("the parasaur braces its feet and drives its tail through the rear arc", () => {
+  const anim = of("core:parasaur"), rig = anim.rig;
+  const clip = rig.clips.get("attack_tail")!;
+  function attack(tick: number) {
+    sampleClip(clip, tick, rig.a);
+    solve(rig, rig.a, rig.solved);
+    return { tail: socketAt(anim, "tail_strike"), foot: socketAt(anim, "foot_r"), hand: socketAt(anim, "hand_l") };
+  }
+  const start = attack(0), wind = attack(15), rear = attack(19.5), through = attack(25), end = attack(clip.frames - 1);
+  expect(wind.tail[0]!).toBeLessThan(-1.6);
+  expect(Math.abs(rear.tail[0]!)).toBeLessThan(.20);
+  expect(rear.tail[1]!).toBeLessThan(1.55);
+  expect(rear.tail[2]!).toBeLessThan(-3.5);
+  expect(through.tail[0]!).toBeGreaterThan(2.1);
+  expect(distance(end.tail, start.tail)).toBeLessThan(.005);
+  for (const pose of [wind, rear, through]) {
+    expect(distance(start.hand, pose.hand)).toBeLessThan(.005);
+    expect(distance(start.foot, pose.foot)).toBeLessThan(.005);
   }
 });
 

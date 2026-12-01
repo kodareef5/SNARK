@@ -1,5 +1,7 @@
 """30 Hz original behaviour. Solve the supporting limbs in animal space."""
 import math
+import sys
+import rise
 import bpy
 import numpy as np
 from mathutils import Quaternion,Vector
@@ -48,7 +50,7 @@ def origin(name):
         return R.data.bones[name].head_local+SHIFT
     parent=PARENT[name]
     return origin(parent)+G.get(parent,Quaternion())@(R.data.bones[name].head_local-R.data.bones[parent].head_local)
-def support(side,hind,step=0,lift=0,ankle_pitch=0,foot_pitch=0,across=0):
+def support(side,hind,step=0,lift=0,ankle_pitch=0,foot_pitch=0,across=0,foot_yaw=0):
     sg=1 if side=='l' else -1
     pivots=HIND_JOINTS if hind else FORE_JOINTS
     v=[vec((sg*x,h,z)) for x,h,z in pivots]
@@ -56,7 +58,7 @@ def support(side,hind,step=0,lift=0,ankle_pitch=0,foot_pitch=0,across=0):
     names=[n+'_'+side for n in names]
     start=origin(names[0])
     target=v[-1]+vec((across,lift,step))
-    q=rot(ankle_pitch)
+    q=rot(ankle_pitch,foot_yaw)
     joint=target-q@(v[3]-v[2]) if hind else target
     d=joint-start
     axis=d.normalized(); l1=(v[1]-v[0]).length; l2=(v[2]-v[1]).length
@@ -68,7 +70,7 @@ def support(side,hind,step=0,lift=0,ankle_pitch=0,foot_pitch=0,across=0):
     for j,(a,b) in enumerate([(start,mid),(mid,joint)]):
         absolute(names[j],(v[j+1]-v[j]).normalized().rotation_difference((b-a).normalized()))
     if hind:absolute(names[2],q)
-    absolute(names[-1],rot(foot_pitch))
+    absolute(names[-1],rot(foot_pitch,foot_yaw))
 def planted():
     for side in ['l','r']:
         support(side,True);support(side,False)
@@ -81,7 +83,21 @@ def swing(phase,stride,stance,clear):
     advance = s ** 3 * (10 - 15 * s + 6 * s * s)
     z = stride * (-stance * .5 + advance - (phase - stance))
     return (z,clear*a**1.40,14*math.sin(TAU*s)*a,12*math.sin(TAU*s)*a)
-def gait(t,run):
+def gait_foot(side, hind, swing_pose, radius):
+    step, lift, ankle, toe = swing_pose
+    along, across, heading = step, 0, 0
+    if radius:
+        x, _, z = (HIND_JOINTS if hind else FORE_JOINTS)[-1]
+        x = (x if side == 'l' else -x) - radius
+        # The foot stays on the circle about the inside of the turn throughout stance.
+        angle = step / radius
+        across = x * (math.cos(angle) - 1) + z * math.sin(angle)
+        along = z * (math.cos(angle) - 1) - x * math.sin(angle)
+        heading = math.degrees(angle)
+    support(side, hind, along, lift, ankle - 31 * step if hind else ankle, toe, across, heading)
+
+
+def gait(t,run,corner=False):
     stride=4.16 if run else 2.6
     # The hip sinks on the loaded hind foot. The shoulder and head return against it.
     cycle = TAU * t
@@ -89,25 +105,29 @@ def gait(t,run):
     side_beat = math.sin(cycle)
     hip_yaw = (2.4 if run else 1.9) * side_beat
     pitch = (-8.3 if run else .35) + (1.7 if run else .8) * load
-    root((.208 if run else .156) + (.05 if run else .027) * load,
-         pitch, 1.3 * side_beat, .023 * side_beat, yaw=hip_yaw)
-    turn('chest', -.55 * load, -1.45 * hip_yaw, -.6 * side_beat)
-    turn('neck_1', (3 if run else -1) - .9 * load, .28 * hip_yaw)
-    turn('neck_2', (2 if run else 0) + .9 * math.sin(2 * cycle - .5))
-    turn('skull', .72 * math.sin(2 * cycle - 1.1), .17 * hip_yaw)
+    inside = .5 + .5 * math.sin(cycle + .22)
+    lean = (4.4 if run else 3.0) + 1.2 * inside
+    outer_load = .5 + .5 * math.cos(2 * cycle - TAU * .70)
+    lower = .063 if run else .115 + .104 * outer_load
+    root((.208 if run else .156) + (.05 if run else .027) * load + lower * corner,
+         pitch, 1.3 * side_beat - lean * corner, .023 * side_beat + .054 * corner, yaw=hip_yaw - 4 * corner)
+    turn('chest', -.55 * load, -1.45 * hip_yaw + 12 * corner, -.6 * side_beat - 1.8 * corner)
+    turn('neck_1', (3 if run else -1) - .9 * load, .28 * hip_yaw + 7.5 * corner)
+    turn('neck_2', (2 if run else 0) + .9 * math.sin(2 * cycle - .5), 8.5 * corner)
+    turn('skull', .72 * math.sin(2 * cycle - 1.1), .17 * hip_yaw + 4 * corner, 3.6 * corner)
     turn('jaw', .65)
-    tail(t, 1.65 if run else 1)
+    tail(t, 1.65 if run else 1, -5.4 * corner)
+    radius = stride * (1.5 if run else 1) / math.radians(110) if corner else 0
     for side,offset in [('l',0),('r',.5)]:
         phase=t+offset
-        step, lift, ankle, toe = swing(phase, stride, .36 if run else .57, .515 if run else .275)
-        support(side, True, step, lift, ankle - 31 * step, toe)
+        gait_foot(side, True, swing(phase, stride, .36 if run else .57, .515 if run else .275), radius)
         if run:
             # Gather the manus under the brisket while the hind toes drive.
             beat=math.sin(phase*TAU)
             turn('upper_arm_'+side,19+8*beat)
             turn('forearm_'+side,-54-12*math.sin(phase*TAU-.5))
             turn('manus_'+side,37+6*beat)
-        else:support(side,False,*swing(phase+.67,stride,.53,.18))
+        else:gait_foot(side, False, swing(phase + .67, stride, .53, .18), radius)
 def swim(t,quiet):
     root(.12+.016*math.sin(t*TAU),-5)
     head(-8+1.8*math.sin(t*TAU),1.9*math.sin(t*TAU),2)
@@ -155,28 +175,6 @@ def graze(t):
     crop_pose(reach, sweep, chew, jaw, GRAZING_BEND)
     tail(t, .42, 1.6 * reach)
     planted()
-
-
-def browse(t):
-    gather = pulse(t, 0, .18, .42)
-    rise = smooth((t - .12) / .26) * (1 - smooth((t - .65) / .30))
-    settle = pulse(t, .70, .89, 1)
-    root(.018 + .14 * gather + .055 * rise + .08 * settle, -22 * rise,
-         forward=-.13 * rise)
-    turn('chest', -7 * rise)
-    turn('neck_1', -11 * rise, 6 * rise)
-    turn('neck_2', 2 * rise, 3 * rise)
-    turn('skull', 16 * rise - 3 * pulse(t, .46, .53, .64))
-    turn('jaw', 1 + 8 * pulse(t, .40, .48, .55) + 4 * pulse(t, .60, .66, .74))
-    tail(t, .58, -1.8 * rise, 3.8 * rise)
-    for side in ('l', 'r'):
-        support(side, True)
-        # The hand leaves its mark as the shoulder rises, then returns to it.
-        support(side, False)
-        for name, angle in [('upper_arm', 22), ('forearm', -28), ('manus', 39)]:
-            bone = name + '_' + side
-            folded = G[PARENT[bone]] @ rot(angle)
-            absolute(bone, G[bone].slerp(folded, rise))
 
 
 def quiet(t):
@@ -244,6 +242,86 @@ def calling(t):
     turn('skull', -3.5 * note + .85 * note * math.sin(3 * TAU * t))
     turn('jaw', .65 + 14.5 * note + 1.3 * note * math.sin(3 * TAU * t))
     tail(t, .4, -.7 * note)
+
+
+# World headings at footfall, in degrees from the start of the quarter turn.
+PIVOT_STEPS = [
+    ('l', False, [(.040, .190, 15), (.365, .525, 56), (.695, .835, 90)]),
+    ('r', True,  [(.085, .232, 19), (.405, .558, 61), (.735, .875, 90)]),
+    ('r', False, [(.205, .360, 35), (.555, .704, 79), (.890, .982, 90)]),
+    ('l', True,  [(.252, .399, 40), (.600, .751, 84), (.920, .995, 90)]),
+]
+
+
+def pivot_step(t, side, hind, steps, heavy):
+    x, _, z = (HIND_JOINTS if hind else FORE_JOINTS)[-1]
+    x *= 1 if side == 'l' else -1
+    heading, arc = 0, 0
+    for start, end, landing in steps:
+        if t < start:
+            break
+        if t < end:
+            progress = (t - start) / (end - start)
+            # A short final correction needs less clearance than a driven step.
+            arc = math.sin(math.pi * progress) ** 1.7 * min(1, (landing - heading) / 23)
+            heading += (landing - heading) * smooth(progress)
+            break
+        heading = landing
+    relative = heading - 90 * smooth(t)
+    a = math.radians(relative)
+    out = (1 if side == 'l' else -1) * arc * (.059 if heavy else .023)
+    across = x * (math.cos(a) - 1) + z * math.sin(a) + out
+    along = z * (math.cos(a) - 1) - x * math.sin(a)
+    lift = arc * ((.20 if hind else .24) if heavy else (.105 if hind else .14))
+    support(side, hind, along, lift, -6 * arc, 5 * arc, across, relative)
+
+
+def pivot(t, heavy):
+    strength = 1 if heavy else .44
+    look = pulse(t, 0, .20, .85)
+    carry = pulse(t, .10, .47, .95)
+    catch = pulse(t, .48, .73, 1)
+    transfer = (pulse(t, 0, .15, .30) - pulse(t, .19, .31, .46)
+                + pulse(t, .34, .47, .62) - pulse(t, .53, .65, .79)
+                + .58 * pulse(t, .67, .80, .94))
+    root(.024 + strength * (.086 * carry + .021 * abs(transfer)), 1.4 * carry,
+         -2.8 * strength * transfer, -.069 * strength * transfer,
+         forward=-.034 * carry, yaw=strength * (-9 * carry + 4 * catch))
+    turn('chest', -.8 * carry, strength * (15 * carry - 3 * catch), strength * 2.0 * transfer)
+    turn('neck_1', -2.8 * look, strength * (9 * look + 4 * carry))
+    turn('neck_2', -4 * look + 1.5 * catch, strength * (13 * look + 5 * carry))
+    turn('skull', 2.1 * look, strength * (12 * look - 4.5 * catch), -3.5 * strength * look)
+    turn('jaw', .65)
+    for i, angle in enumerate([4.1, 5.4, 7.2, 7.6, 8.6]):
+        delay = .032 * i
+        lag = pulse(t, .05 + delay, .37 + delay, .76 + delay)
+        rebound = pulse(t, .51 + delay, .74 + delay, .857 + delay)
+        turn(f'tail_{i + 1}', strength * (.6 * lag - .7 * rebound),
+             strength * angle * (-lag + .48 * rebound))
+    for side, hind, steps in PIVOT_STEPS:
+        pivot_step(t, side, hind, steps, heavy)
+
+
+def rear_sweep(t):
+    wind = pulse(t, .015, .285, .53)
+    drive = pulse(t, .27, .535, .82)
+    follow = pulse(t, .45, .68, .95)
+    low = smooth(t / .27) * (1 - smooth((t - .68) / .32))
+    root(.024 + .092 * low, -1.5 * wind + 1.6 * drive, -2.4 * wind + 3.8 * drive,
+         .068 * wind - .078 * drive, forward=.044 * drive, yaw=7 * wind - 11 * drive)
+    turn('chest', 2.4 * low, -14 * wind + 17 * drive, 1.8 * wind - 3.0 * drive)
+    turn('neck_1', 2 * wind, -11 * wind + 5.5 * follow)
+    turn('neck_2', -2 * low, -15 * wind + 6 * follow)
+    turn('skull', 2 * low, -9 * wind + 3.5 * follow, 3.5 * wind)
+    turn('jaw', .65 + 3.2 * wind)
+    for i, (load, lash, down) in enumerate([(15, 19, 11), (12, 16, 4), (13, 17, 3),
+                                             (13, 18, 2), (11, 20, 1)]):
+        beat = t - .022 * i
+        coil = pulse(beat, .018, .265, .52)
+        sweep = pulse(beat, .273, .542, .86)
+        recoil = pulse(beat, .64, .785, .905)
+        turn(f'tail_{i + 1}', -down * low + 1.2 * recoil, load * coil - lash * sweep + .15 * lash * recoil)
+    planted()
 
 
 def airborne(t, jump):
@@ -322,13 +400,18 @@ def ground_skin():
     mesh.data.vertices.foreach_get('co',vertices)
     R.pose.bones['pelvis'].location+=REST['pelvis'].inverted()@Vector((0,0,-float(vertices[2::3].min())))
 def animate(name,t):
-    if name in ('walk','run'):gait(t,name=='run');return
+    if name in ('walk', 'run', 'walk_turn', 'run_turn'):
+        gait(t, name.startswith('run'), name.endswith('_turn'))
+        return
     if name in ('swim','swim_idle'):swim(t,name=='swim_idle');return
     if name == 'death':
         collapse(t)
         return
-    if name in ('torpor_in','torpor_out','torpor_idle'):
-        amount=smooth(t/.83) if name=='torpor_in' else 1-smooth(t) if name=='torpor_out' else 1
+    if name == 'torpor_out':
+        rise.wake(t, sys.modules[__name__])
+        return
+    if name in ('torpor_in','torpor_idle'):
+        amount=smooth(t/.83) if name=='torpor_in' else 1
         recumbent(t,amount,math.sin(TAU*t) if name=='torpor_idle' else 0);return
     if name=='torpor_eat':
         turn('jaw',8.2*math.sin(2*math.pi*t)**2)
@@ -358,7 +441,7 @@ def animate(name,t):
         graze(t)
         return
     if name == 'idle_browse':
-        browse(t)
+        rise.browse(t, sys.modules[__name__])
         return
     if name == 'land':
         landing(t)
@@ -369,12 +452,11 @@ def animate(name,t):
     if name in ('land_swim', 'startled_swim'):
         water_reaction(t, name == 'land_swim')
         return
-    if name=='turn':
-        root(.13,0,1.4*math.sin(TAU*t))
-        head(-1,-9*math.sin(math.pi*t))
-        for side,o in [('l',0),('r',.5)]:
-            for hind,k in [(True,0),(False,.25)]:
-                s=math.sin(TAU*(t+o+k));support(side,hind,.16*s,.16*max(0,s),across=.08*s)
+    if name in ('turn', 'turn_heavy'):
+        pivot(t, name == 'turn_heavy')
+        return
+    if name == 'attack_tail':
+        rear_sweep(t)
         return
     planted()
 RESTING_ACTIONS = {
@@ -384,8 +466,8 @@ RESTING_ACTIONS = {
 
 def build():
     durations={'idle':170,'idle_look':76,'walk':30,'run':20,'swim':35,'swim_idle':79,'turn':44,'attack':27,'call':76,
-               'startled':33,'flinch':15,'jump':26,'fall':38,'land':24,'torpor_in':55,'torpor_idle':82,'torpor_eat':34,'torpor_out':69,'death':62}
-    durations.update(idle_graze=134, idle_browse=112, idle_listen=102, idle_chew=131,
+               'startled':33,'flinch':15,'jump':26,'fall':38,'land':24,'torpor_in':55,'torpor_idle':82,'torpor_eat':34,'torpor_out':112,'death':62}
+    durations.update(idle_graze=134, idle_browse=150, turn_heavy=44, attack_tail=48, walk_turn=30, run_turn=20, idle_listen=102, idle_chew=131,
                      idle_tail_flick=85, land_swim=36, startled_swim=32)
     R.animation_data_create()
     for name,frames in durations.items():
