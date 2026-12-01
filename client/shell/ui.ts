@@ -139,7 +139,11 @@ export class UiView {
       const diagnostic = f.diagnosticPage && i >= f.diagnosticPage.start && i < f.diagnosticPage.end;
       const parent = diagnostic ? this.diagnostics!.content : f.panelPage && i >= f.panelPage.start && i < f.panelPage.end ? this.page.content : this.root;
       if (b.el.parentElement !== parent) parent.append(b.el);
-      if (b.el.className !== (n.panelClass ?? "")) b.el.className = n.panelClass ?? "";
+      if (b.el.className !== (n.panelClass ?? "")) {
+        b.el.className = n.panelClass ?? "";
+        if (b.el.classList.contains("panel-toggle")) b.el.setAttribute("aria-pressed", String(b.el.classList.contains("panel-selected")));
+        else b.el.removeAttribute("aria-pressed");
+      }
       const s = b.el.style;
       if (rescaled || b.x !== n.x || b.y !== n.y || b.w !== n.w || b.h !== n.h) {
         b.x = n.x;

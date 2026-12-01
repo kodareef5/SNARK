@@ -206,7 +206,7 @@ export const SETTING_ROWS: readonly SettingRow[] = [
   { label: "Raw mouse", value: (s) => (s.rawMouseRefused ? "not offered" : s.rawMouse ? "on" : "off"), step: (s) => void (s.rawMouse = !s.rawMouse) },
   { label: "Ball trajectory", value: s => s.sportArc ? "on" : "off", step: s => { s.sportArc = !s.sportArc; } },
   { label: "Ball aim assist", value: s => s.sportAssist ? "on" : "off", step: s => { s.sportAssist = !s.sportAssist; } },
-  { label: "Movement pad", value: s => s.floatingPad ? "Floating" : "Fixed", step: s => { s.floatingPad = !s.floatingPad; } },
+  { label: "Movement pad", value: s => s.floatingPad ? "Floating" : "Fixed", step: (s, by) => { s.floatingPad = by > 0; } },
   range("Pad travel", "padTravel", 25, 50, 5),
 ];
 

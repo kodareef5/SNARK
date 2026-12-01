@@ -473,7 +473,7 @@ test("the station card queues a learned batch and names missing supplies", () =>
   expect(work.storage).toBe(true);
 });
 
-test("a phone queues from the chosen recipe in a long list", () => {
+test("an expanded list keeps Queue beside the chosen recipe on every screen", () => {
   const slots = new Inventory(12);
   slots.set(0, id(reg, "stone"), 100, 0, 0, 0);
   slots.set(1, id(reg, "fiber"), 100, 0, 0, 0);
@@ -483,9 +483,9 @@ test("a phone queues from the chosen recipe in a long list", () => {
   const f = new UiFrame(), rows = () => panel.rows(session, reg);
   const click = (key: number) => work.click(key, session, reg, taking, rows);
   const build = (width: number) => {
-    f.unit = width / 405;
+    f.unit = width < 405 ? width / 405 : 1;
     f.begin(width / 844, Math.round(844 / f.unit));
-    work.draw(f, session, reg, rows(), true);
+    work.draw(f, session, reg, rows(), width < 642);
     return f.nodes.slice(0, f.count);
   };
   const compact = build(320);
@@ -494,14 +494,14 @@ test("a phone queues from the chosen recipe in a long list", () => {
   click(all.key);
   const dish20 = build(320).find(n => n.label === "Dish20")!;
   click(dish20.key);
-  for (const width of [320, 390]) {
+  for (const width of [320, 390, 1440]) {
     const nodes = build(width);
     const selected = nodes.find(n => n.label === "Dish20")!;
     const actions = nodes.filter(n => n.key === WORK_CRAFT);
     expect(actions).toHaveLength(1);
     const queue = actions[0]!;
-    expect(queue.text).toBe("Queue 1 · Dish20");
-    expect(queue.label).toBe(queue.text);
+    expect(queue.text).toBe(width < 642 ? "Queue 1 · Dish20" : "Queue 1");
+    expect(queue.label).toBe("Queue 1 · Dish20");
     expect(queue.panelClass).toContain("panel-advance");
     expect(textWidth(queue.text, queue.style)).toBeLessThan(queue.w);
     expect((queue.y - selected.y - selected.h) * f.unit).toBeCloseTo(4);

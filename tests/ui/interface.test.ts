@@ -408,8 +408,10 @@ test("Touch input offers a fixed or floating pad and saves thumb travel", () => 
   expect(visible().some(n => n.label === "Pad travel")).toBe(false);
   ui.inputDevice = 2;
   ui.build(9/16, hud, null);
-  const toggle = visible().find(n => n.label === "Change Movement pad: Fixed")!;
-  ui.pointer(0, toggle.key, toggle.x, toggle.y, 0, null);
+  const floating = visible().find(n => n.label === "Floating")!;
+  expect(visible().find(n => n.label === "Fixed")!.panelClass).toContain("panel-selected");
+  ui.pointer(0, floating.key, floating.x, floating.y, 0, null);
+  ui.pointer(0, floating.key, floating.x, floating.y, 0, null);
   ui.input(visible().find(n => n.label === "Pad travel")!.key, ".8");
   const saved = new Settings();
   saved.restoreInterface(ui.settings.interfacePreferences());

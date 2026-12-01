@@ -107,7 +107,9 @@ export class StationWork {
       n.panelClass = "panel-label station-heading";
       return n;
     };
-    const headerH = (mobile ? 66 : 124) * u;
+    const inline = mobile || this.expanded;
+    const listW = mobile ? inner : inner * 0.36;
+    const headerH = (inline ? 66 : 124) * u;
     panelField(f, WORK + 10, x, y, w, headerH, true);
     text(left + 5 * u, y + 8 * u, inner - 90 * u, "Crafting station").panelClass = "wreck-eyebrow";
     panelWords(f, WORK + 11, left + 5 * u, y + 29 * u, inner - 90 * u, source, "title");
@@ -120,15 +122,16 @@ export class StationWork {
     const toolW = 184 * u;
     const queueActions = (at: number): number => {
       if (row && !row.fired) {
-        const width = mobile ? inner : toolW;
+        const width = inline ? listW : toolW;
+        const end = inline ? left + width : right;
         const batchW = 82 * u, gap = 6 * u, queueW = width - batchW - gap;
         const batchLabel = sizes[this.size] ? "Batch " + sizes[this.size] : "Batch all";
-        const batch = panelButton(f, WORK_COUNT, right - width, at, batchW, 44 * u, batchLabel);
+        const batch = panelButton(f, WORK_COUNT, end - width, at, batchW, 44 * u, batchLabel);
         batch.label = "Change batch size. " + batchLabel;
         const verb = count ? "Queue " + count : "Queue";
         const command = verb + " · " + upper(itemLabel(reg, row.item));
         const queue = panelButton(
-          f, WORK_CRAFT, right - queueW, at, queueW, 44 * u,
+          f, WORK_CRAFT, end - queueW, at, queueW, 44 * u,
           mobile ? fitText(command, queueW - 20 * u, S_HUD_HIT) : verb,
           !row.why && count > 0 && count <= row.can && count <= MAX_MAKE && !this.pending,
         );
@@ -136,13 +139,13 @@ export class StationWork {
         if (queue.interactive) queue.panelClass += " panel-advance";
         at += 49 * u;
       }
-      if (mobile) {
-        text(left, at, inner, upper(reason), true);
+      if (inline) {
+        text(left, at, listW, upper(reason), true);
         at += 26 * u;
       }
       return at;
     };
-    if (!mobile) {
+    if (!inline) {
       const bar = f.add(WORK + 13, K_PANEL, x, y + 66 * u, w, 58 * u, S_PANEL);
       bar.panelClass = "wreck-toolbar";
       const nameW = row && !row.fired ? inner - toolW - 8 * u : inner;
@@ -173,10 +176,9 @@ export class StationWork {
       );
       cy += 51 * u;
     }
-    const listW = mobile ? inner : inner * 0.36,
-      recipeX = mobile ? left : left + listW + 14 * u,
+    const recipeX = mobile ? left : left + listW + 14 * u,
       recipeW = right - recipeX;
-    const listingTop = cy;
+    let detailTop = cy;
     heading(left, cy, listW, "Recipes");
     cy += 29 * u;
     const tabs = mobile && !this.expanded;
@@ -210,7 +212,10 @@ export class StationWork {
       t.panelClass = tabs ? "panel-label station-tab" : "panel-label";
       if (!tabs) {
         cy += bh + 4 * u;
-        if (mobile && r === row) cy = queueActions(cy);
+        if (inline && r === row) {
+          detailTop = py;
+          cy = queueActions(cy);
+        }
       }
     });
     if (tabs && row) cy = queueActions(listTop + 74 * u);
@@ -220,7 +225,7 @@ export class StationWork {
       cy += 48 * u;
     }
     const listBottom = cy;
-    let ry = mobile ? cy + 5 * u : listingTop;
+    let ry = mobile ? cy + 5 * u : detailTop;
     this.offer = null;
     if (row) {
       const def = reg.defs[row.item] as ItemDef,
