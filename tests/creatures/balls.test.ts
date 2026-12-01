@@ -414,7 +414,7 @@ test("when its charge is gone the tame is lost, its tribe is told, and the ball 
   h.host.shutdown();
 });
 
-test("loosed within five minutes of the last, a tame is ball sick on PvP; on PvE only where the server says", () => {
+test("loosed within the chill of the last, a tame is ball sick on PvP, on PvE where the server says, as long as it says", () => {
   const { h, ada, at, me, pilot } = pen({}, 2);
   const [CHILL, SICKNESS] = [id("ball_chill"), id("ball_sick")];
   const a = tame(h, me, at.x - 1.5, at.z + 3, "First");
@@ -478,6 +478,30 @@ test("loosed within five minutes of the last, a tame is ball sick on PvP; on PvE
   looseAt(1, 0.4);
   looseAt(0, -0.4);
   expect([buffs.has(b.rec, SICKNESS), buffs.has(a.rec, SICKNESS), a.rec.out, buffs.has(me, CHILL), h.host.balls.sickened]).toEqual([false, true, true, true, 2]);
+
+  // The chill lasts as long as the server says (SoulBallChillSeconds): after a minute's, the next tame comes out well.
+  h.run(301000);
+  a.rec.vitals!.rebase(h.world.tick);
+  a.rec.vitals!.value[V_TORPOR] = 0;
+  h.host.survival.add(a.rec, V_TORPOR, 0);
+  h.run(500);
+  h.say(ada, "setting SoulBallChillSeconds 60");
+  keepBoth();
+  looseAt(1, 0.4);
+  const chill = me.buffs.find((on) => on.buff === CHILL)!;
+  expect(Math.round((chill.until - h.world.tick) / TICK_RATE)).toBeGreaterThanOrEqual(58);
+  expect(Math.round((chill.until - h.world.tick) / TICK_RATE)).toBeLessThanOrEqual(60);
+  h.run(61000);
+  expect(buffs.has(me, CHILL)).toBe(false);
+  looseAt(0, -0.4);
+  expect([buffs.has(a.rec, SICKNESS), a.rec.out, h.host.balls.sickened]).toEqual([false, false, 2]);
+  // And 0 is no chill: two tames loosed one after the other both come out well.
+  h.run(61000);
+  h.say(ada, "setting SoulBallChillSeconds 0");
+  keepBoth();
+  looseAt(1, 0.4);
+  looseAt(0, -0.4);
+  expect([buffs.has(a.rec, SICKNESS), buffs.has(b.rec, SICKNESS), a.rec.out, buffs.has(me, CHILL), h.host.balls.sickened]).toEqual([false, false, false, false, 2]);
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
 });

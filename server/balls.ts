@@ -206,7 +206,12 @@ export class Balls {
   /** Whether loosing a body chills the survivor, and loosing another while chilled sickens it, on this server. */
   private sickens(): boolean {
     const rules = this.ctx.rules;
-    return this.chill !== 0 && this.sick !== 0 && (!rules.on("serverPVE") || rules.on("EnableCryoSicknessPVE"));
+    return this.chill !== 0 && this.sick !== 0 && this.chillSeconds() > 0 && (!rules.on("serverPVE") || rules.on("EnableCryoSicknessPVE"));
+  }
+
+  /** How long the chill lasts on this server (SoulBallChillSeconds); 0 is no chill. */
+  private chillSeconds(): number {
+    return this.ctx.rules.num("SoulBallChillSeconds");
   }
 
   /** The empty ball in `slot` of `me` takes in the tame `me` looks at. */
@@ -399,7 +404,7 @@ export class Balls {
         this.sickened++;
         sick = true;
       }
-      buffs.give(me, this.chill, me.pid);
+      buffs.give(me, this.chill, me.pid, this.chillSeconds());
     }
     this.show(false, sick, this.handle(me), ents.handleOf(e), rec.kind, rec.x, rec.y, rec.z);
     if (!vehicle && !sick && world.anims[rec.kind]?.land) this.landing.push({ pid: rec.pid, e, at: tick + BALL_LANDS });

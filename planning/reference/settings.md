@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 798 of them: 457 take effect,
+is listed here, 799 of them: 458 take effect,
 152 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -62,7 +62,8 @@ the admin's settings page may change a setting without a restart.
 | `MaxTamedDinos_SoftTameLimit_CountdownForDeletionDuration` | 604800 | Seconds a tame may stay marked before the server can remove it. | yes |
 | `DestroyTamesOverTheSoftTameLimit` | False | Remove marked tames once their countdown ends. | yes |
 | `ArmadoggoDeathCooldown` | 3600 | Seconds a bonded pit bull rests after defeat. | yes |
-| `EnableCryoSicknessPVE` | False | On PvE, a tame loosed from a soul ball within five minutes of the last is knocked out and takes ten times the harm, as it always is on PvP. | yes |
+| `EnableCryoSicknessPVE` | False | On PvE, a tame loosed from a soul ball while its survivor is ball chilled is knocked out and takes ten times the harm, as it always is on PvP. | yes |
+| `SoulBallChillSeconds` | 300 | Seconds a survivor is ball chilled after loosing a body from a soul ball: a tame loosed meanwhile comes out sick, and a vehicle waits for it to pass. 0 turns the chill off. *Ours: ARK's is five minutes and fixed.* | yes |
 | `DisableStructureDecayPvE` | False | Nothing built decays. | yes |
 | `PvEStructureDecayPeriodMultiplier` | 1 | Time before something built that its tribe has not come near decays. Higher is longer. *Applies in PvP too when decay is on there, despite the name.* | yes |
 | `PvPStructureDecay` | False | Things built decay on a PvP server too. | yes |
