@@ -203,7 +203,9 @@ export function vehicleSubstep(t: VehicleTick, substep: number): void {
   }
   s.vx = clamp(s.vx, -120, 120); s.vy = clamp(s.vy, -100, 100); s.vz = clamp(s.vz, -120, 120);
   s.pitchRate = clamp(s.pitchRate, -12, 12); s.yawRate = clamp(s.yawRate, -12, 12); s.rollRate = clamp(s.rollRate, -12, 12);
-  integrateVehiclePose(s, p, dt); resolveVehicleContacts(s, prior, p, contacts, dt, result); integrateVehiclePose(s, p, 0);
+  integrateVehiclePose(s, p, dt);
+  if (resolveVehicleContacts(s, prior, p, contacts, dt, result)) s.vx = s.vy = s.vz = 0;
+  integrateVehiclePose(s, p, 0);
   s.vx = clamp(s.vx, -120, 120); s.vy = clamp(s.vy, -100, 100); s.vz = clamp(s.vz, -120, 120);
   s.pitchRate = clamp(s.pitchRate, -12, 12); s.yawRate = clamp(s.yawRate, -12, 12); s.rollRate = clamp(s.rollRate, -12, 12);
   s.wheelAngle = wrapAngle(s.wheelAngle + forward * dt / p.wheelRadius);
