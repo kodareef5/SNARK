@@ -24,7 +24,7 @@ import { blast, readBlast, readRocket, rocket } from "../../shared/net/rockets.t
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { makePlaced, readPlaced, type Placed } from "../../shared/net/placed.ts";
 import { readChat, type TextRun } from "../../shared/net/chat.ts";
-import { ContactSnapshot, readContacts } from "../../shared/net/contact.ts";
+import { ContactBaseline, ContactSnapshot, readContacts } from "../../shared/net/contact.ts";
 import { AirCamera } from "./air-camera.ts";
 import { airFeedView, type AirFeedView } from "./air-feed.ts";
 import { FarRoadLights } from "./far-road-lights.ts";
@@ -2889,11 +2889,6 @@ export class ClientSession {
     readBody(r, sb);
     this.mark(SNAP_OWN);
     if (r.overflow || tick <= this.latestSnapshot) return;
-    if (!readContacts(r, this.contactSnapshot, tick, this.world?.hf.sizeX, this.world?.hf.sizeZ)) { this.stats.undecodable++; return; }
-    this.mark(SNAP_CONTACTS);
-    const gapMs = this.snapshotAt < 0 ? 0 : this.lastNow - this.snapshotAt;
-    this.snapshotAt = this.lastNow;
-
     const base = age > 0 ? this.views.find(tick - age) : null;
     if (age > 0 && !base) {
       // Encoded against a view this client no longer has. Ask for a full one.
@@ -2901,6 +2896,11 @@ export class ClientSession {
       this.needFull = true;
       return;
     }
+    if (!readContacts(r, this.contactSnapshot, tick, this.world?.hf.sizeX, this.world?.hf.sizeZ, base?.contacts)) { this.stats.undecodable++; this.needFull = true; return; }
+    this.mark(SNAP_CONTACTS);
+    const gapMs = this.snapshotAt < 0 ? 0 : this.lastNow - this.snapshotAt;
+    this.snapshotAt = this.lastNow;
+
     const next = this.views.alloc(tick);
     const drawn = this.drawn.alloc(tick);
     const dying = this.dying;
@@ -2913,6 +2913,8 @@ export class ClientSession {
       this.needFull = true;
       return;
     }
+    if (this.contactSnapshot.count) (next.contacts ??= new ContactBaseline()).keep(this.contactSnapshot, this.contactSnapshot.count);
+    else if (next.contacts) next.contacts.count = 0;
     if (launch) this.corpseMotions.set(launch.id, launch);
     // A death is told again until a snapshot that told it is acknowledged, so the first telling is the one kept.
     for (const id of dying) if (!this.died.has(id)) this.died.set(id, tick);

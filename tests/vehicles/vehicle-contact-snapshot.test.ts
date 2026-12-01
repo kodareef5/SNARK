@@ -5,7 +5,7 @@ import '../../shared/sim/families/jet.ts';
 import { Body } from '../../shared/sim/character.ts';
 import { COMPACT_VEHICLE } from '../../content/vehicles/compact.ts';
 import { BitReader, BitWriter } from '../../shared/net/codec.ts';
-import { CONTACT_HEADER_BITS, CONTACT_LINEAR, CONTACT_MECHANICAL, ContactSnapshot, contactBody, publicContactBody, readContacts, writeContacts } from '../../shared/net/contact.ts';
+import { CONTACT_HEADER_BITS, CONTACT_LINEAR, CONTACT_MECHANICAL, ContactBaseline, ContactSnapshot, contactBody, publicContactBody, readContacts, writeContacts } from '../../shared/net/contact.ts';
 import { makeHandle } from '../../shared/ids.ts';
 import { stepVehicleBody } from '../../shared/sim/vehicle-body.ts';
 import { flatWorld } from '../fixtures/world.ts';
@@ -142,4 +142,43 @@ test('a reused decoder row clears the vehicle-only parking bit before reading th
   w.reset(); writeContacts(w, src, 8000); w.u32(0xcafef00d); r.reset(w.bytes());
   expect(readContacts(r, dst, 101)).toBe(true); expect(dst.rows[0]!.parkingBrake).toBe(false);
   expect(r.u32()).toBe(0xcafef00d); expect(r.overflow).toBe(false);
+});
+
+test('acknowledged contacts grow past a truncated packet and survive loss and reordering', () => {
+  const src = snapshot(), dst = new ContactSnapshot(), w = new BitWriter(324), r = new BitReader();
+  const sent = new ContactBaseline(), received = new ContactBaseline();
+  function packet(ack: boolean, tick: number) {
+    w.reset();
+    const count = writeContacts(w, src, 320 * 8, sent);
+    w.u32(0x51de);
+    if (ack) {
+      r.reset(w.bytes());
+      expect(readContacts(r, dst, tick, 128, 128, received)).toBe(true);
+      expect(r.u32()).toBe(0x51de);
+      expect(dst.count).toBe(count);
+      for (let i = 0; i < count; i++) {
+        const a = src.rows[i]!, b = dst.rows[i]!;
+        expect([b.handle, b.parkingBrake, b.radius, b.epoch, b.hitched, b.body.vx]).toEqual(
+          [a.handle, a.parkingBrake, a.radius, a.epoch, a.hitched, Math.fround(a.body.vx)]);
+      }
+      received.keep(dst, count);
+      sent.keep(src, count);
+    }
+    return count;
+  }
+  expect(packet(true, 100)).toBeLessThan(src.count);
+  src.rows[0]!.body.vx = 17;
+  packet(false, 101);
+  src.rows[0]!.body.vx = 7;
+  for (let i = 0; i < 10 && received.count < src.count; i++) packet(true, 102 + i);
+  expect(received.count).toBe(src.count);
+  w.reset(); writeContacts(w, src, 320 * 8, sent);
+  expect(w.pos).toBe(CONTACT_HEADER_BITS + src.count);
+  const first = src.rows[0]!;
+  src.rows[0] = src.rows[3]!; src.rows[3] = first;
+  first.radius = .79; first.parkingBrake = false;
+  src.rows[1]!.handle = makeHandle(41, 8); src.rows[1]!.epoch++; src.rows[2]!.hitched = true;
+  expect(packet(true, 120)).toBe(src.count);
+  src.epoch++;
+  expect(packet(true, 121)).toBeLessThan(src.count);
 });
