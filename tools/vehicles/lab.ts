@@ -1,8 +1,9 @@
-// bun tools/vehicles/lab.ts [--base <git ref>] [--car <id>] [--fleet]
+// bun tools/vehicles/lab.ts [--base <git ref>] [--car <id> | --fleet] [--set tyre.frontAntiLock=.8]
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { ROAD_FLEET } from "../../content/vehicles/road-fleet.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import { createVehicle, isWheelVehicle, stepVehicle, type VehicleSpec, type VehicleState } from "../../shared/sim/vehicle.ts";
@@ -55,6 +56,27 @@ function slalom(p: VehicleSpec, entry: number): boolean {
   return false;
 }
 
+// Compare the first upshift with the same corner held in first for six more ticks.
+function shiftStep(p: VehicleSpec): number | null {
+  const box = p.drivetrain!;
+  const shiftSpeed = box.upshiftRpm * 2 * Math.PI * p.wheelRadius / (60 * box.finalDrive * box.forwardRatios[0]!);
+  const car = rolling(p, Math.max(.1, shiftSpeed - 1));
+  for (let tick = 0; tick < 120; tick++) {
+    const held = { ...car };
+    key(car, p, 1, 1);
+    if (held.gear !== 1 || car.gear !== 2) continue;
+    let peak = 0;
+    for (let i = 0; i < 6; i++) {
+      held.shiftTime = box.shiftCooldown - box.shiftDuration;
+      key(held, p, 1, 1);
+      if (i) key(car, p, 1, 1);
+      peak = Math.max(peak, Math.abs(speed(car) * car.yawRate - speed(held) * held.yawRate));
+    }
+    return peak;
+  }
+  return null;
+}
+
 export function handlingRow(p: VehicleSpec) {
   const power = rolling(p, 10), tap = rolling(p, 30), hand = rolling(p, 20), coast = rolling(p, 15);
   const reverse = rolling(p, -p.maxReverse), turn = rolling(p, 25), recover = rolling(p, 20);
@@ -102,32 +124,42 @@ export function handlingRow(p: VehicleSpec) {
   return {
     powerSlip: peakSlip, brakeSide: brake.x, brakeYaw: brake.yaw * deg, stop: stop(p, 0).z,
     tap: tap.yaw * deg, scrub: 15 - speed(coast), responseMs: (yawRates.findIndex(rate => rate >= finalRate * .9) + 1) * TICK_DT * 1000,
-    handDegrees: Math.abs(handTurn) * deg, handSeconds, jTurnSeconds: jTurnTime, slalom: slalomSpeed, recoverSeconds,
+    shiftStep: shiftStep(p), handDegrees: Math.abs(handTurn) * deg, handSeconds, jTurnSeconds: jTurnTime, slalom: slalomSpeed, recoverSeconds,
   };
 }
 
 const sample = ["compact", "veloce", "berlinetta", "panel_van", "muscle_car", "taxi"];
 
-function print(args: string[]) {
-  const at = args.indexOf("--car"), ids = at >= 0 ? [args[at + 1]] : sample;
+function print(car: string | undefined, fleet: boolean, patches: readonly string[]) {
+  const ids = car ? [car.replace(/^core:/, "")] : sample;
   let count = 0;
   for (const species of ROAD_FLEET) {
     const vehicle = species.vehicle, id = species.id.split(":")[1]!;
-    if (!vehicle || !isWheelVehicle(vehicle) || !vehicle.spec.drivetrain || !(ids.includes(id) || args.includes("--fleet"))) continue;
-    const row = handlingRow(vehicle.spec);
-    if (!count++) {
-      console.log(["car", ...Object.keys(row)].join("\t"));
+    if (!vehicle || !isWheelVehicle(vehicle) || !vehicle.spec.drivetrain || !(ids.includes(id) || fleet)) continue;
+    let spec = vehicle.spec;
+    for (const patch of fleet && !spec.tyre ? [] : patches) {
+      const match = /^tyre\.(\w+)=(.+)$/.exec(patch);
+      if (!match || !spec.tyre || !Object.hasOwn(spec.tyre, match[1]!)) throw new Error("Unknown tyre override for " + id + ": " + patch);
+      spec = { ...spec, tyre: { ...spec.tyre, [match[1]!]: Number(match[2]) } };
     }
-    console.log([id, ...Object.values(row).map(v => v.toFixed(2))].join("\t"));
+    const row = handlingRow(spec);
+    if (!count++) {
+      const headings = { powerSlip: "power slip °", brakeSide: "brake side m", brakeYaw: "brake yaw °", stop: "stop m", tap: "tap °", scrub: "coast loss m/s", responseMs: "yaw t90 ms",
+        shiftStep: "shift Δ m/s²", handDegrees: "handbrake °", handSeconds: "180 s", jTurnSeconds: "J-turn s", slalom: "slalom m/s", recoverSeconds: "recovery s" } satisfies Record<keyof typeof row, string>;
+      console.log(["car", ...Object.values(headings)].join("\t"));
+    }
+    console.log([id, ...Object.values(row).map(v => v === null ? "no shift" : v.toFixed(2))].join("\t"));
   }
   if (!count) throw new Error("No matching road car");
 }
 
 if (import.meta.main) {
-  const args = process.argv.slice(2), base = args.indexOf("--base");
-  if (base >= 0) {
-    const ref = args[base + 1];
-    if (!ref) throw new Error("--base requires a git ref");
+  const { values } = parseArgs({ args: process.argv.slice(2), options: {
+    base: { type: "string" }, car: { type: "string" }, fleet: { type: "boolean" }, set: { type: "string", multiple: true },
+  } });
+  if (values.car && values.fleet) throw new Error("Choose --car or --fleet");
+  if (values.base) {
+    const ref = values.base;
     const rev = execFileSync("git", ["rev-parse", "--verify", "--end-of-options", ref + "^{commit}"], { encoding: "utf8" }).trim();
     const dir = mkdtempSync(join(tmpdir(), "car-lab-"));
     try {
@@ -136,7 +168,7 @@ if (import.meta.main) {
       execFileSync("tar", ["-xf", tar, "-C", dir]);
       mkdirSync(join(dir, "tools/vehicles"), { recursive: true });
       copyFileSync(import.meta.path, join(dir, "tools/vehicles/lab.ts"));
-      args.splice(base, 2);
+      const args = values.car ? ["--car", values.car] : values.fleet ? ["--fleet"] : [];
       console.log(ref, rev);
       execFileSync(process.execPath, ["tools/vehicles/lab.ts", ...args], { cwd: dir, stdio: "inherit" });
     } finally {
@@ -144,5 +176,5 @@ if (import.meta.main) {
     }
     console.log("Working tree");
   }
-  print(args);
+  print(values.car, !!values.fleet, values.set ?? []);
 }
