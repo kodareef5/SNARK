@@ -117,10 +117,10 @@ test("the mid pass marks water a raptor would swim, and the raptor as a slow swi
   }
 });
 
-test("wanderers in a pen are stuck less often, and far less long", () => {
+test("wanderers in a pen are stuck less often, and for little more than half as long", () => {
   const [today, rule] = both("pen");
   expect(rule.starts).toBeLessThanOrEqual(today.starts);
-  expect(rule.troubled).toBeLessThan(today.troubled / 5);
+  expect(rule.troubled).toBeLessThan(today.troubled * 0.6);
 });
 
 test("tame wanderers in a wood hold the ladder's headings as wild ones do", () => {

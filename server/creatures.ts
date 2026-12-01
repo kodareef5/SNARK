@@ -465,7 +465,8 @@ export class Creatures {
       const landing = stepOut.landSpeed;
       if (p.flies || landing || stepOut.jumped || stepOut.waterEntrySpeed) this.airStep(e);
       // Tactical braking/turning is deliberate, not a failed path step. Keep Behavior's cached path input intact.
-      if (!flown && (!combat?.ai || move !== 0)) mind.moved(e, b.x - x0, b.z - z0, p.walkSpeed * (b.speedQ / 1000) * TICK_DT, stepOut.wallInto, stepOut.wallNx, stepOut.wallNz);
+      // A body that means to stand still is told so, which clears an old stuck count.
+      if (!flown && (!combat?.ai || move !== 0 || mind.move[e] === 0)) mind.moved(e, b.x - x0, b.z - z0, p.walkSpeed * (b.speedQ / 1000) * TICK_DT, stepOut.wallInto, stepOut.wallNx, stepOut.wallNz);
       // A bite goes through the same action step as any blow.
       const jaws = world.reg.weapon[kind];
       let struck = false;

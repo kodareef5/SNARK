@@ -248,7 +248,9 @@ artTest("egg pairs share the laid shell and colour only the fertile ring", async
       for (const axis of [0, 2] as const) expect(Math.max(-from[axis], to[axis]), def.id).toBeLessThanOrEqual(def.radius + 0.001);
     }
   }
-  expect(icons.size).toBe(20);
+  // A plain and a fertile icon for each egg, and no other.
+  const pairs = CORE_CONTENT.filter((d) => d.type === "prop" && d.class === "egg" && d.item && d.fertile).length;
+  expect(icons.size).toBe(2 * pairs);
   expect(eggSizes).toEqual(new Set(meshes.keys()));
   expect(eggSizes.size).toBe(5);
   for (const mesh of meshes.values()) expectLevels(mesh, 500);
