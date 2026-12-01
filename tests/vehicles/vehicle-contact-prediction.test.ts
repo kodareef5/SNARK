@@ -134,3 +134,33 @@ test("a nearby watcher and the driver hear the same physical hit once", () => {
     expect(watch.feelsCrash(hit)).toBe(false);
   } finally { h.host.shutdown(); }
 });
+
+test("the driver feels a wall before the observer receives its contact point", () => {
+  const map = flatMap(4, { statics: [{ kind: "core:wall", x: 64, y: 1.5, z: 65, yaw: 0 }] });
+  const h = new Harness({}, 7, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(map) });
+  try {
+    const link = { tcp: true, latencyMs: 90 };
+    const drive = h.join("wall driver", link), watch = h.join("wall watcher", link);
+    h.run(1600);
+    const a = h.world.ents, c = h.client(drive)!, w = h.client(watch)!;
+    const car = h.host.spawnVehicle("core:compact", 64, 42, 0);
+    a.setPosition(c.ent, 65.65, 0, 42.1); a.setPosition(w.ent, 70, 0, 65);
+    expect(h.host.urban.mount(c, car)).toBe(RESULT_OK);
+    h.run(1600);
+    expect(drive.driving).toBe(car);
+    const hits = (session: ClientSession) => session.crashes.pending.filter(hit => hit.car === a.handleOf(car) && hit.other === 0);
+    let localAt = Infinity, remoteAt = Infinity;
+    h.pilots[0]!.moveZ = 1;
+    h.run(5000, now => {
+      if (hits(drive).length) { localAt = Math.min(now, localAt); h.pilots[0]!.moveZ = 0; }
+      if (hits(watch).length) remoteAt = Math.min(now, remoteAt);
+    });
+    expect(hits(drive)).toHaveLength(1);
+    expect(hits(watch)).toHaveLength(1);
+    expect(remoteAt - localAt).toBeGreaterThan(40);
+    const wall = hits(watch)[0]!;
+    expect(wall.nz).toBeLessThan(-.9);
+    expect(wall.z).toBeCloseTo(65, 0);
+    expect(Math.abs(hits(drive)[0]!.speed - wall.speed)).toBeLessThan(.2);
+  } finally { h.host.shutdown(); }
+});
