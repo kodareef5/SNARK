@@ -10,7 +10,7 @@
 
 import { TICK_RATE } from "../coords.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_PRONE, BTN_RELOAD, BTN_SPRINT, Body } from "../sim/character.ts";
-import { BAIL, FLIP, GRAB, GRIND, MANUAL, OLLIE, REVERT, ROLL, SLIDE, type SkateState } from "../sim/skate-state.ts";
+import { BAIL, FLIP, GRAB, GRIND, MANUAL, OLLIE, REVERT, ROLL, SLIDE, skateTransfer, type SkateState } from "../sim/skate-state.ts";
 import { T_HEELFLIP, T_IMPOSSIBLE, T_KICKFLIP, T_POP_SHOVE, T_VARIAL_KICKFLIP, trickOf } from "../sim/skate-tricks.ts";
 import { stepVehicleBody, vehicleStep } from "../sim/vehicle-body.ts";
 import type { WheelVehicleDefinition } from "../sim/vehicle.ts";
@@ -358,6 +358,8 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
     let cap = cruise;
     if (id === SLOW && t < SLOW_TICKS) cap = cruise * 0.5;
     seek(env, b, aim, cap, braking * late, entry, id !== CENTRE, ref);
+    // The board reads no keys while the rider steps on or off: a crouch sent then would be counted and never popped.
+    if (sk && skateTransfer(sk.move)) return;
     if (id === OLLIE_LIP && !s.popped && b.grounded) {
       // Rolled on until the ground ahead drops away or rises a kerb's height, then a tap.
       if ((s.crouch > 0 || lipAhead(this.w, env, b)) && s.crouch < TAP) ref.burst = B_CROUCH;
