@@ -120,22 +120,36 @@ test("each state draws its clip at its frame on a species that has it", () => {
   }
 });
 
-test("a parasaur crops low plants and browses above its standing reach", () => {
-  const anim = of("core:parasaur"), rig = anim.rig, state = standing();
-  function reach(variant: string, phase: number) {
-    const index = anim.idles.findIndex(c => c.id === `core:parasaur/${variant}`);
-    expect(index).toBeGreaterThanOrEqual(0);
-    const slot = standingIn(anim, state.seed, index) - FADE - 3;
-    const elapsed = phase * (anim.idles[index]!.frames - 1);
-    creaturePose(anim, state, slot + elapsed, rig.a);
-    solve(rig, rig.a, rig.solved);
-    function socketPoint(name: string) {
-      const socket = rig.sockets.get(name)!, point = new Float64Array(3);
-      boneToModel(rig.solved, socket.bone, socket.x, socket.y, socket.z, point);
-      return point;
-    }
-    return { bill: socketPoint("mouth"), hand: socketPoint("hand_l"), foot: socketPoint("foot_l") };
+function parasaurAtRest(anim: CreatureAnim, name: string, phase: number) {
+  const rig = anim.rig, state = standing();
+  const index = anim.idles.findIndex(c => c.id === `core:parasaur/${name}`);
+  if (name !== "idle") expect(index).toBeGreaterThanOrEqual(0);
+  const clip = index < 0 ? anim.idle! : anim.idles[index]!;
+  const slot = standingIn(anim, state.seed, index) - FADE - 3;
+  creaturePose(anim, state, slot + phase * (clip.frames - 1), rig.a);
+  solve(rig, rig.a, rig.solved);
+  function point(bone: number, x: number, y: number, z: number) {
+    const p = new Float64Array(3);
+    boneToModel(rig.solved, bone, x, y, z, p);
+    return p;
   }
+  function socket(name: string) {
+    const s = rig.sockets.get(name)!;
+    return point(s.bone, s.x, s.y, s.z);
+  }
+  const jaw = rig.names.indexOf("jaw");
+  return {
+    bill: socket("mouth"), hand: socket("hand_l"), foot: socket("foot_l"),
+    soles: ["hand_l", "hand_r", "foot_l", "foot_r"].map(socket),
+    gape: 2 * Math.acos(Math.min(1, Math.abs(rig.a.rot[jaw * 4 + 3]!))),
+    tail: point(rig.names.indexOf("tail_5"), 0, 0, -.96),
+    ribs: point(rig.names.indexOf("chest"), 0, .50, .40),
+  };
+}
+
+test("a parasaur crops low plants and browses above its standing reach", () => {
+  const anim = of("core:parasaur");
+  const reach = (clip: string, phase: number) => parasaurAtRest(anim, clip, phase);
   const stand = reach("idle_graze", 0);
   const crop = reach("idle_graze", .45);
   expect(crop.bill[1]!).toBeGreaterThan(0);
@@ -146,6 +160,25 @@ test("a parasaur crops low plants and browses above its standing reach", () => {
   expect(high.hand[1]! - stand.hand[1]!).toBeGreaterThan(.6);
   for (const [before, after] of [[stand.hand, crop.hand], [stand.foot, crop.foot], [stand.foot, high.foot]] as const) {
     expect(Math.hypot(...before.map((v, i) => v - after[i]!))).toBeLessThan(.025);
+  }
+});
+
+test("a resting parasaur breathes, listens, chews and flicks its tail", () => {
+  const anim = of("core:parasaur");
+  const at = (clip: string, phase: number) => parasaurAtRest(anim, clip, phase);
+  const stand = at("idle", 0), breath = at("idle", .19);
+  expect(breath.ribs[1]! - stand.ribs[1]!).toBeGreaterThan(.021);
+  const listen = at("idle_listen", .38);
+  expect(listen.bill[0]! - stand.bill[0]!).toBeGreaterThan(.6);
+  expect(listen.bill[1]! - stand.bill[1]!).toBeGreaterThan(.5);
+  const first = at("idle_chew", .17), closed = at("idle_chew", .28), second = at("idle_chew", .37);
+  expect(Math.min(first.gape, second.gape) - closed.gape).toBeGreaterThan(.10);
+  const flick = at("idle_tail_flick", .39), rebound = at("idle_tail_flick", .61);
+  expect(rebound.tail[0]! - flick.tail[0]!).toBeGreaterThan(1.2);
+  for (const pose of [breath, listen, first, second, flick, rebound]) {
+    pose.soles.forEach((p, i) => {
+      expect(Math.hypot(...p.map((v, axis) => v - stand.soles[i]![axis]!))).toBeLessThan(.005);
+    });
   }
 });
 

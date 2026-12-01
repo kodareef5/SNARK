@@ -13,7 +13,8 @@ function material(name: string, alive = true): MaterialSpec {
 }
 
 const loops = ["idle", "walk", "run", "swim", "swim_idle", "fall", "torpor_idle"];
-const actions = ["idle_look", "idle_graze", "idle_browse", "land_swim", "startled_swim", "turn", "attack", "call", "startled", "flinch", "jump", "land", "torpor_in", "torpor_eat", "torpor_out", "death"];
+const actions = ["idle_look", "idle_graze", "idle_browse", "idle_listen", "idle_chew", "idle_tail_flick",
+  "land_swim", "startled_swim", "turn", "attack", "call", "startled", "flinch", "jump", "land", "torpor_in", "torpor_eat", "torpor_out", "death"];
 
 export default {
   kind: "creature",

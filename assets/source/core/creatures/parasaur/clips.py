@@ -179,6 +179,73 @@ def browse(t):
             absolute(bone, G[bone].slerp(folded, rise))
 
 
+def quiet(t):
+    breath = pulse(t, 0, .19, .50) + .78 * pulse(t, .51, .73, 1)
+    weight = math.sin(TAU * t)
+    root(.024 - .015 * breath, -.30 * breath, .72 * weight, .020 * weight)
+    turn('chest', -1.55 * breath, -.8 * weight, -.52 * weight)
+    turn('neck_1', .65 * breath, 1.5 * weight)
+    turn('neck_2', -.72 * breath, 1.2 * math.sin(TAU * t - .32))
+    turn('skull', 1.05 * breath - .40 * math.sin(2 * TAU * t), -.58 * weight)
+    turn('jaw', .65 + .35 * breath)
+    tail(t, .38, -.36 * weight)
+
+
+def listen(t):
+    notice = smooth(t / .16) * (1 - smooth((t - .74) / .26))
+    locate = smooth((t - .08) / .23) * (1 - smooth((t - .72) / .27))
+    second = pulse(t, .45, .56, .72)
+    root(.024 + .018 * notice, -.8 * notice, sway=-.032 * locate)
+    turn('chest', -1.6 * notice, 2.4 * locate)
+    turn('neck_1', -8 * notice, 9 * locate)
+    turn('neck_2', -9 * notice, 13 * locate - 5 * second)
+    turn('skull', -3 * notice + 2 * second, 9 * locate - 4 * second, 12 * locate - 5 * second)
+    turn('jaw', .65 * (1 - notice))
+    tail(t, .35 * (1 - notice), -1.1 * locate)
+
+
+def chew(t):
+    lower = smooth(t / .18) * (1 - smooth((t - .78) / .22))
+    stroke = 0
+    shear = 0
+    for start, duration, gape, side in [(.10, .17, 6.8, 1), (.29, .20, 8.8, -1),
+                                        (.50, .18, 7.6, 1), (.68, .14, 4.8, -1)]:
+        end = start + duration
+        stroke += gape * pulse(t, start, start + .40 * duration, end)
+        shear += side * 2.0 * pulse(t, start + .23 * duration, start + .68 * duration, end)
+    swallow = pulse(t, .80, .86, .97)
+    root(.024 + .013 * lower, sway=.018 * lower)
+    turn('chest', .8 * lower)
+    turn('neck_1', 3 * lower - 2 * swallow, -3.5 * lower)
+    turn('neck_2', 3.6 * lower - 1.9 * swallow)
+    turn('skull', 1.8 * lower - .13 * stroke, 1.6 * lower)
+    turn('jaw', .65 + stroke, shear)
+    tail(t, .38)
+
+
+def tail_flick(t):
+    brace = pulse(t, .06, .25, .55)
+    root(.024 + .025 * brace, roll=.9 * brace, sway=.042 * brace)
+    head(1.2 * brace, -4.3 * brace, .65)
+    for i, peak in enumerate([1.4, 3.2, 6.8, 11.6, 16.0]):
+        later = t - i * .033
+        sweep = pulse(later, .10, .31, .52) - .55 * pulse(later, .36, .51, .74)
+        turn(f'tail_{i + 1}', .12 * peak * sweep, peak * sweep)
+
+
+def calling(t):
+    intake = pulse(t, 0, .13, .29)
+    note = smooth((t - .10) / .21) * (1 - smooth((t - .58) / .22))
+    release = pulse(t, .62, .80, 1)
+    root(.024 + .045 * intake + .020 * note, forward=.022 * note)
+    turn('chest', -2.3 * intake - 1.8 * note)
+    turn('neck_1', -5.5 * note + 1.8 * release, 2.3 * note)
+    turn('neck_2', -8.5 * note + 2.2 * release, 1.4 * note)
+    turn('skull', -3.5 * note + .85 * note * math.sin(3 * TAU * t))
+    turn('jaw', .65 + 14.5 * note + 1.3 * note * math.sin(3 * TAU * t))
+    tail(t, .4, -.7 * note)
+
+
 def airborne(t, jump):
     tuck = math.sin(math.pi * t) if jump else 1
     drift = math.sin(TAU * t)
@@ -268,6 +335,10 @@ def animate(name,t):
         turn('skull',1.8*math.sin(2*math.pi*t));return
     if name=='flinch':
         recoil=pulse(t,0,.22,1);head(-5.5*recoil,-11.4*recoil,6*recoil);return
+    if name in RESTING_ACTIONS:
+        RESTING_ACTIONS[name](t)
+        planted()
+        return
     root(.012+.009*math.sin(TAU*t))
     head(.64*math.sin(TAU*t),1.0*math.sin(TAU*t+.3),.75+.63*math.sin(TAU*t))
     tail(t,.52)
@@ -276,9 +347,6 @@ def animate(name,t):
         lunge=pulse(t,3/27,11/27,1)
         root(.11*lunge,2*lunge,forward=.125*lunge)
         head(-10*open_beak+16*lunge,2.4*open_beak,16*open_beak+1.3*lunge)
-    if name=='call':
-        a=pulse(t,0,.27,1)
-        head(-18*a+1.3*a*math.sin(TAU*t*3),4.3*a,15*a+1.2*a*math.sin(TAU*t*4))
     if name=='idle_look':
         a=pulse(t,.05,.45,.94)
         head(-7*a,-29*a,2*a)
@@ -309,10 +377,16 @@ def animate(name,t):
                 s=math.sin(TAU*(t+o+k));support(side,hind,.16*s,.16*max(0,s),across=.08*s)
         return
     planted()
+RESTING_ACTIONS = {
+    'idle': quiet, 'idle_listen': listen, 'idle_chew': chew, 'idle_tail_flick': tail_flick, 'call': calling,
+}
+
+
 def build():
-    durations={'idle':86,'idle_look':76,'walk':30,'run':20,'swim':35,'swim_idle':79,'turn':44,'attack':27,'call':76,
+    durations={'idle':170,'idle_look':76,'walk':30,'run':20,'swim':35,'swim_idle':79,'turn':44,'attack':27,'call':76,
                'startled':33,'flinch':15,'jump':26,'fall':38,'land':24,'torpor_in':55,'torpor_idle':82,'torpor_eat':34,'torpor_out':69,'death':62}
-    durations.update(idle_graze=134, idle_browse=112, land_swim=36, startled_swim=32)
+    durations.update(idle_graze=134, idle_browse=112, idle_listen=102, idle_chew=131,
+                     idle_tail_flick=85, land_swim=36, startled_swim=32)
     R.animation_data_create()
     for name,frames in durations.items():
         R.animation_data.action=bpy.data.actions.new(name)
