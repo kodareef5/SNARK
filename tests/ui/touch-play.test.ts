@@ -7,7 +7,7 @@ import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
 import { VehicleTelemetry } from "../../client/core/hud.ts";
 import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_BAG, T_CHARACTER, T_CHAT, T_CLOSE, T_COUNT, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MAP, T_MELEE, T_MENU, T_MIC, T_MORE, T_ORBIT, T_PACK, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, type TouchTarget } from "../../client/core/touch.ts";
-import { KEY_CHAT_OPEN, KEY_CHAT_INPUT, KEY_CHAT_PANEL, KEY_CHAT_ROW, KEY_CHAT_SEND, KEY_CHAT_TAG } from "../../client/core/ui/chat.ts";
+import { KEY_CHAT_CLOSE, KEY_CHAT_OPEN, KEY_CHAT_INPUT, KEY_CHAT_PANEL, KEY_CHAT_ROW, KEY_CHAT_SEND, KEY_CHAT_TAG } from "../../client/core/ui/chat.ts";
 import { BitReader } from "../../shared/net/codec.ts";
 import { C_INPUT, InputBuffer, TEXT_GLOBAL, TEXT_MOTD, readInputs } from "../../shared/net/protocol.ts";
 import { KEY_CONSOLE_INPUT } from "../../client/core/ui/console.ts";
@@ -139,12 +139,13 @@ function chatBoxFits(f: UiFrame, [name, , hh, insets]: Phone): void {
   expect(field.focus, name).toBe(true);
   // The field is in the top half of the screen with room to spare, a finger's height, inside the screen's edges, beside its buttons.
   expect((field.y + field.h) * unit, name).toBeLessThan(hh * 0.45);
-  expect(Math.min(field.h, send.h, tag.h), name).toBeGreaterThanOrEqual(44);
+  // A finger's height is 44 of the screen's pixels, whatever the frame's unit on that screen.
+  expect(Math.min(field.h, send.h, tag.h) * unit, name).toBeGreaterThanOrEqual(44 - 1e-6);
   expect(tag.x >= insets[0]! / unit && send.x + send.w <= f.width - insets[2]! / unit, name).toBe(true);
   expect(tag.x + tag.w <= field.x && field.x + field.w <= send.x, name).toBe(true);
   expect(textWidth(send.text, send.style), name).toBeLessThanOrEqual(send.w);
-  // The way out is there, and covers neither the field nor its buttons.
-  const close = f.find(KEY_TOUCH_BUTTON + T_CLOSE)!;
+  // The way out is there, the radio's own close, and covers neither the field nor its buttons.
+  const close = f.find(KEY_CHAT_CLOSE) ?? f.find(KEY_TOUCH_BUTTON + T_CLOSE)!;
   for (const n of [field, send, tag]) expect(close.x < n.x + n.w && n.x < close.x + close.w && close.y < n.y + n.h && n.y < close.y + close.h, name).toBe(false);
 }
 
@@ -203,12 +204,15 @@ test("two thumbs play: the stick walks and sprints, a drag turns, Attack strikes
   for (const [button, open] of [[T_BAG, () => app.ui.screen<InventoryScreen>("inventory").open], [T_CHARACTER, () => app.ui.screen<CharacterScreen>("character").open]] as const) for (const [name, w, hh] of PHONES) {
     if (!open()) { app.key(button === T_CHARACTER ? "KeyP" : "KeyI", true, false, 2); h.run(50, (now) => app.frame(now, w, hh)); }
     h.run(50, (now) => app.frame(now, w, hh));
-    const close = f.find(KEY_TOUCH_BUTTON + T_CLOSE)!, where = `${name}, screen ${button}`;
+    // A glass page with its own close has no second one in the corner.
+    const own = f.panelPage?.hasClose ? f.nodes.slice(0, f.count).find((n) => n.panelClass?.includes("panel-close")) ?? null : null;
+    const close = own ?? f.find(KEY_TOUCH_BUTTON + T_CLOSE)!, where = `${name}, screen ${button}`;
     expect([open(), close !== null], where).toEqual([true, true]);
     for (const n of f.nodes.slice(0, f.count)) if (n !== close && n.interactive) expect(close.x < n.x + n.w && n.x < close.x + close.w && close.y < n.y + n.h && n.y < close.y + close.h, `${where}: over ${n.key} "${n.label}"`).toBe(false);
   }
-  app.pointer(0, KEY_TOUCH_BUTTON + T_CLOSE, 0, 0, 0, 3);
-  app.pointer(1, KEY_TOUCH_BUTTON + T_CLOSE, 0, 0, 0, 3);
+  const way = (f.panelPage?.hasClose ? f.nodes.slice(0, f.count).find((n) => n.panelClass?.includes("panel-close"))?.key : undefined) ?? KEY_TOUCH_BUTTON + T_CLOSE;
+  app.pointer(0, way, 0, 0, 0, 3);
+  app.pointer(1, way, 0, 0, 0, 3);
   run(50);
   expect([app.ui.opened("map"), app.ui.screen<InventoryScreen>("inventory").open, app.ui.screen<CharacterScreen>("character").open, f.find(KEY_TOUCH_BUTTON + T_CLOSE)]).toEqual([false, false, false, null]);
   expect(f.find(KEY_ZONE_MOVE)).not.toBeNull();
@@ -344,36 +348,29 @@ test("the bag by touch: a stack picked up is used with Use, and Half puts down h
   press(KEY_HOTBAR);
   tapLabel(app, "Field menus", run);
   tapLabel(app, "Inventory", run);
+  // The survivor pack has a stack chosen, with its Use, Split and Drop side by side and their words whole.
   const f = app.ui.frame, slot = (s: number): number => KEY_INV_SLOT + s * 3;
-  expect([app.ui.screen<InventoryScreen>("inventory").open, f.find(KEY_INV_USE) !== null, f.find(KEY_INV_HALF)!.text, f.find(KEY_INV_INFO)!.text]).toEqual([true, true, "Half", "press a stack to pick it up"]);
-  // The row's six buttons stand side by side, with their words whole.
-  const row = [KEY_INV_USE, KEY_INV_HALF, KEY_INV_ACTION, KEY_INV_ACTION + 3].map((k) => f.find(k)!);
+  const chosen = (): number => (app.ui.screen<InventoryScreen>("inventory") as unknown as { pack: { selected: number } }).pack.selected;
+  expect([app.ui.screen<InventoryScreen>("inventory").open, f.find(KEY_INV_USE)?.text, f.find(KEY_INV_HALF)?.text, f.find(KEY_INV_ACTION)?.text]).toEqual([true, "Use", "Split", "Drop"]);
+  const row = [KEY_INV_USE, KEY_INV_HALF, KEY_INV_ACTION].map((k) => f.find(k)!);
   for (let i = 1; i < row.length; i++) expect(row[i]!.x).toBeGreaterThanOrEqual(row[i - 1]!.x + row[i - 1]!.w);
   for (const b of row) expect(textWidth(b.text, b.style)).toBeLessThanOrEqual(b.w);
-  // Eat a berry: pick the stack up, then Use.
+  // Eat a berry: choose the stack, then Use.
   const berries = app.session.inventory!.item.indexOf(h.reg.index.get("core:berry")!), food = h.host.survival.value(rec, V_FOOD);
   press(slot(berries));
-  expect(app.ui.screen<InventoryScreen>("inventory").held).toBe(berries);
+  expect(chosen()).toBe(berries);
   press(KEY_INV_USE);
   run(300);
-  expect([inv.count[berries], app.ui.screen<InventoryScreen>("inventory").held]).toEqual([4, -1]);
+  expect(inv.count[berries]).toBe(4);
   expect(h.host.survival.value(rec, V_FOOD)).toBeGreaterThan(food + 1.4);
-  // Half of the hundred stones to an empty slot.
-  const stones = app.session.inventory!.item.indexOf(h.reg.index.get("core:stone")!), empty = app.session.inventory!.item.indexOf(0, 12);
-  expect(inv.count[stones]).toBe(100);
+  // Split the hundred stones: half of them to the bag's first empty slot.
+  const stones = app.session.inventory!.item.indexOf(h.reg.index.get("core:stone")!), empty = app.session.inventory!.item.indexOf(0);
+  expect([inv.count[stones], empty >= 0 && empty < app.session.inventory!.bag]).toEqual([100, true]);
   press(slot(stones));
+  expect(f.find(KEY_INV_INFO)!.text).toContain("100 in stack");
   press(KEY_INV_HALF);
-  expect(f.find(KEY_INV_HALF)!.label).toBe("Half of the stack will be put down");
-  press(slot(empty));
   run(300);
   expect([inv.count[stones], inv.count[empty]]).toEqual([50, 50]);
-  // Nothing picked up, Use and Half do nothing.
-  press(KEY_INV_USE); press(KEY_INV_HALF);
-  expect(app.ui.screen<InventoryScreen>("inventory").held).toBe(-1);
-  // A mouse's screen has no such buttons, and its hint names its buttons.
-  app.key("KeyW", true); app.key("KeyW", false);
-  run(60);
-  expect([f.find(KEY_INV_USE), f.find(KEY_INV_HALF), f.find(KEY_INV_INFO)!.text.startsWith("left click")]).toEqual([null, null, true]);
 });
 
 test("each situation has its own cluster on the same arcs, at every window", () => {
@@ -559,12 +556,12 @@ test("with voice the bar has Talk; one creature is whistled to; chat stands unde
     d.ui.creatureAhead = true;
     d.build();
     expect([f.find(KEY_TOUCH_BUTTON + T_FOLLOW), f.find(KEY_TOUCH_BUTTON + T_FOLLOW_ONE)!.label, f.find(KEY_TOUCH_BUTTON + T_STAY_ONE)!.label], name).toEqual([null, "Whistle: this one follow", "Whistle: this one stay"]);
-    // The chat box, open, starts under the bar and under the vitals where they stand under the bar.
+    // The chat box, open, is the radio's own page: no touch control is drawn under it.
     d.ui.touchPlay!.more = false;
     d.ui.chat.begin(TEXT_GLOBAL, d.session);
     d.build();
     const box = f.find(KEY_CHAT_PANEL)!, vital = f.find(KEY_VITAL + 1)!, field = f.find(KEY_CHAT_INPUT)!;
-    expect(box.y, name).toBeGreaterThanOrEqual(f.top + 12 + 44);
+    expect(f.nodes.slice(0, f.count).filter((n) => n.key >= KEY_TOUCH_BUTTON && n.key < KEY_TOUCH_BUTTON + 100).length, name).toBe(0);
     // Upright, under the vitals too; on its side the keyboard leaves no room for that, and the box may cover them.
     if (f.width < f.height && vital.y > f.top + 12 + 44) expect(box.y, name).toBeGreaterThanOrEqual(vital.y + vital.h - 6);
     expect((field.y + field.h) * unit, name).toBeLessThan(hh * 0.45);

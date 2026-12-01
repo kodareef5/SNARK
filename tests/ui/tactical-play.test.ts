@@ -314,12 +314,13 @@ test("the minimap is a window on one zoom around its reader, and the map screen 
   frames(200);
   const here = latLonText(hud.lat, hud.lon);
   expect(hud.readout[0]!.startsWith(here)).toBe(true);
-  expect(f.find(KEY_MAP_TITLE)!.text).toBe(`Map  ${here}`);
+  // The atlas says where its reader is on the line under its title.
+  expect([f.find(KEY_MAP_TITLE)!.text, f.find(KEY_MAP_LINE + 17)!.text]).toEqual(["World atlas", here]);
   // The reader is an arrow; its middle is where the reader stands.
   const self = f.find(KEY_MAP_PIN + 16)!;
   expect(mapPointer(hud, 2, KEY_MAP_IMAGE, self.x + self.w / 2, self.y + self.h / 2)).toBe(true);
   frames(50);
-  expect(f.find(KEY_MAP_LINE + 16)!.text).toBe(`zoom 1 of 4   ${here}`);
+  expect(f.find(KEY_MAP_LINE + 16)!.text).toBe(`Zoom 1 / 4   ${here}`);
   // Its button zooms in, the server sends finer cells, and at every zoom the hut and the pin are where their coordinates put them.
   const full = chart.full;
   const image = f.find(KEY_MAP_IMAGE)!;
