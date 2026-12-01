@@ -37,7 +37,7 @@ export function resolveVehicleContacts<S extends VehicleState, C extends Vehicle
   let start = prior, remaining = dt, lastBalanced = false;
   const chassis = p.wheelbase !== undefined;
   const carManifold = chassis ? pool ??= new CarContactManifold() : undefined;
-  if (carManifold) carManifold.count = 0;
+  if (carManifold) { carManifold.count = 0; carManifold.slide = false; }
   let nx = 0, ny = 0, nz = 0;
   for (let iteration = 0; iteration < 4; iteration++) {
     const raw = w.contact(start, s);
@@ -105,7 +105,8 @@ export function resolveVehicleContacts<S extends VehicleState, C extends Vehicle
     const closing = respond(s, p, hit, Math.max(1, pointCount));
     if (carManifold) {
       recordCarCrash(result, hit, closing, s.x, s.y, s.z);
-      if (!s.grounded || Math.abs(s.pitch) > .5 || Math.abs(s.roll) > .5 || iteration > 0 && !repeated) carManifold.meet(s, p, hit, manifold, Math.max(1, pointCount));
+      const onHull = !s.grounded || Math.abs(s.pitch) > .5 || Math.abs(s.roll) > .5;
+      carManifold.meet(s, p, hit, manifold, Math.max(1, pointCount), onHull);
     }
     if (closing > .01) {
       // Wheel cars distinguish upward support/underbody contacts from wall crashes. Boats keep their existing impact channel.
@@ -123,7 +124,7 @@ export function resolveVehicleContacts<S extends VehicleState, C extends Vehicle
   // Exhausting the local contact budget retains the last tested pose and the physically resolved velocities.
   s.x = start.x; s.y = start.y; s.z = start.z; s.qx = start.qx; s.qy = start.qy; s.qz = start.qz; s.qw = start.qw;
   if (w.steeringJoint) s.steering = start.steering;
-  if (carManifold && carManifold.count > 1 && w.hullSlide) {
+  if (carManifold?.slide && carManifold.count > 1 && w.hullSlide) {
     const candidate = { ...s };
     integrateVehiclePose(candidate, p, remaining);
     if (w.hullSlide(s, candidate)) { Object.assign(s, candidate); return false; }
