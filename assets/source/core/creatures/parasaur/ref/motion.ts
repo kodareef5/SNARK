@@ -1,4 +1,4 @@
-// bun assets/source/core/creatures/parasaur/ref/motion.ts OUT.mp4 [--pack PATH] [--edition round2|revised|published] [--focus] [--jobs 4]
+// bun assets/source/core/creatures/parasaur/ref/motion.ts OUT.mp4 [--pack PATH] [--materials ASSET_DIR] [--edition round2|revised|published] [--focus] [--jobs 4]
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -22,7 +22,7 @@ import { ModelView } from "../../../../../../tools/snap.ts";
 import { rgbaOf } from "../../../../../../tools/snap/files.ts";
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: {
-  pack: { type: "string" }, edition: { type: "string", default: "round2" }, jobs: { type: "string", default: "4" },
+  pack: { type: "string" }, materials: { type: "string" }, edition: { type: "string", default: "round2" }, jobs: { type: "string", default: "4" },
   parts: { type: "string" }, worker: { type: "string" }, only: { type: "string" }, focus: { type: "boolean" },
 } });
 const output = resolve(positionals[0] ?? "var/parasaur/motion.mp4");
@@ -110,7 +110,7 @@ const segment = (n: number) => join(parts, `chapter-${String(n).padStart(2, "0")
 if (values.worker !== undefined) {
   const view = new ModelView(pack, width, height, [.84, .85, .83]);
   const grid = new Overlay(view);
-  const materials = materialsOf(asset);
+  const materials = materialsOf(values.materials ? { ...asset, dir: resolve(values.materials) } : asset);
   for (const [i, tex] of (pack.header.textures ?? []).entries()) {
     const material = materials.find(m => tex.id === m.id + "/" + tex.role)!;
     view.texture(i, tex.role, rgbaOf(material, tex.role, tex.top).pictures);
@@ -256,7 +256,7 @@ if (values.worker !== undefined) {
   try {
     const children = Array.from({ length: Math.min(workers, shots.length) }, (_, n) =>
       Bun.spawn([process.execPath, import.meta.path, output, "--pack", source, "--edition", values.edition!, "--jobs", String(workers),
-        "--parts", parts, "--worker", String(n), ...(values.only ? ["--only", values.only] : []), ...(values.focus ? ["--focus"] : [])], { stdout: "inherit", stderr: "inherit" }));
+        "--parts", parts, "--worker", String(n), ...(values.materials ? ["--materials", values.materials] : []), ...(values.only ? ["--only", values.only] : []), ...(values.focus ? ["--focus"] : [])], { stdout: "inherit", stderr: "inherit" }));
     if ((await Promise.all(children.map(child => child.exited))).some(code => code !== 0)) throw new Error("A review chapter failed");
     const ffmeta = [";FFMETADATA1", `title=SNARK Parasaurolophus | ${published ? "Published" : values.edition === "round2" ? "Round two" : "Previous pass"} animation review`,
       "comment=Parasaurolophus by kenchoo (https://sketchfab.com/3d-models/76e4a8b9f9b84ea4b4aaaee7cc5b7fed), based on Parasaurolophus Jwd by HasanBODOAMAT (https://skfb.ly/oypXq). Model and textures under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). SNARK adapted the rig, animation and materials.",
