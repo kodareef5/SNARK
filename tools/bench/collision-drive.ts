@@ -1,5 +1,6 @@
 // bun tools/bench/collision-drive.ts tree | bridge san-francisco.snmap | miami miami.snmap [--boost] [--software]
 // Drives the built desktop client through keyboard input. Uses a fresh local session and an ephemeral world.
+// Miami starts the Berlinetta from rest. --boost gives a Zephyr a 60 m/s rolling entry on the same street.
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -40,8 +41,7 @@ try {
   server = startServer({ dev: true, hostname: "127.0.0.1", port: 0, map: path, clientDir: process.env.CLIENT_DIR });
   const host = server.host, { world } = host, ents = world.ents;
   host.setSetting("GenericXPMultiplier", "0");
-  const start: [number, number, number, number, number] = boost ? [3591.5289, 9180.4304, -.99994462, -.01052453, 805] :
-    miami ? [8782.1372, 7811.555, .03872067, .99925007, 400] :
+  const start: [number, number, number, number, number] = miami ? [8782.1372, 7811.555, .03872067, .99925007, boost ? 250 : 400] :
     city ? [158.519, 110.690, 210.477 - 158.519, 106.761 - 110.690, 52.1] : [152, 35, 0, 1, 77];
   const [x, z, dx0, dz0, length] = start;
   const yaw = Math.atan2(dx0, dz0), dx = Math.sin(yaw), dz = Math.cos(yaw);
@@ -66,6 +66,7 @@ try {
   const driver = host.records.byPid.get(client.pid)!, vehicle = host.records.byPid.get(ents.pid[car]!)!;
   const hp = () => host.survival.value(vehicle, V_HEALTH), health = hp(), crew = host.survival.value(driver, V_HEALTH), xp = driver.xp;
   const sx = ents.x[car]!, sz = ents.z[car]!;
+  const along = () => (ents.x[car]!-sx)*dx + (ents.z[car]!-sz)*dz;
   let speedBefore = 0, speedAfter = 0, maxSide = 0, minUp = 1, peak = 0, broke = false;
   const speed = () => Math.hypot(ents.vx[car]!, ents.vz[car]!);
   const driveTicks: number[] = [], fastTicks: number[] = [];
@@ -98,12 +99,18 @@ try {
   await tab.value("snarkTrip.app.ui.settings.debug = true");
   await until(() => tab.value<boolean>("!!snarkTrip.app.ui.debug?.shots"), "Debug recorder");
   await tab.value("snarkTrip.app.ui.debug.shots.paused = true");
+  if (boost) {
+    ents.vx[car] = 60 * dx; ents.vz[car] = 60 * dz;
+    world.history.discontinuity(car);
+    await until(() => tab.value<boolean>("Math.hypot(snarkTrip.app.session.own.vx, snarkTrip.app.session.own.vz) > 55"), "Rolling entry", 5000);
+    await Bun.sleep(150);
+  }
+  const entrySpeed = speed(), startAlong = along(), distance = () => along() - startAlong;
   const before = await counters();
   const begin = world.tick;
   measuring = true;
   if (boost) await key("ShiftLeft", true);
   await key("KeyW", true);
-  const distance = () => (ents.x[car]!-sx)*dx + (ents.z[car]!-sz)*dz;
   try {
     await until(() => distance() >= length && (city || broke), course+" crossing", 45000);
   } catch (e) {
@@ -131,14 +138,14 @@ try {
   const at75 = fastFrames ? { serverTicks: tickTimes(fastTicks), simulatedSeconds: fastTicks.length / TICK_RATE,
     longestSeconds: (longestEnd - longestStart) / 1000, frames: fastFrames.frames, frameP99Ms: fastFrames.p99, frameWorstMs: fastFrames.worst,
     over33Ms: Math.round(fastFrames.over33 * fastFrames.frames), longTasks: fastFrames.longTasks } : null;
-  const result = { course, model, frames: perf.frames, medianMs: perf.middle, p95Ms: perf.p95, p99Ms: perf.p99, worstMs: perf.worst,
+  const result = { course, model, launch: boost ? "rolling" : "standing", seededSpeed: boost ? 60 : 0, entrySpeed, frames: perf.frames, medianMs: perf.middle, p95Ms: perf.p95, p99Ms: perf.p99, worstMs: perf.worst,
     over33Ms: Math.round(perf.over33 * perf.frames), longTasks: perf.longTasks, corrections: after.corrections - before.corrections,
     stateCorrections: after.stateCorrections - before.stateCorrections, unheld: after.unheld - before.unheld, bytesIn, bytesOut: after.bytesOut - before.bytesOut,
     bytesInPerSecond: Math.round(bytesIn / seconds), distance: distanceRun, seconds, simulatedSeconds, serverTicks, at75,
     peak, minUp, maxSide, broke, speedBefore, speedAfter, hullDamage, occupantDamage, xp: xpGained, seated };
   console.log(JSON.stringify(result));
   const reachedSpeed = boost ? peak >= 79 && fastFrames && fastFrames.frames >= 10 : peak >= 40;
-  const stayedOnRoad = minUp >= .85 && maxSide <= (boost ? 6 : 3) && (!miami || reachedSpeed && !result.hullDamage);
+  const stayedOnRoad = minUp >= .85 && maxSide <= 3 && (!miami || reachedSpeed && !result.hullDamage);
   const struckTree = broke && speedAfter < speedBefore && result.hullDamage > 0 && !result.xp;
   if (!serverTicks.ticks || perf.frames < 30 || !result.seated || result.occupantDamage || !(city ? stayedOnRoad : struckTree)) throw new Error("Course outcome failed");
 } catch (error) {
