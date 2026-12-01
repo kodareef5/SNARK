@@ -228,6 +228,8 @@ export interface CreatureAttackDef {
   readonly name: string;
   readonly clip: string;
   readonly alternateClip?: string;
+  /** A planted strike brakes on entry and holds the body’s stance and heading until recovery ends. */
+  readonly braced?: boolean;
   /** Additive action layer on these bones, leaving the planted locomotion below it intact. Omitted, a whole-body clip. */
   readonly bones?: readonly string[];
   readonly socket: string;

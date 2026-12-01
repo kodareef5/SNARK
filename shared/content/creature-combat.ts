@@ -28,6 +28,7 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
     if (!a) { errors.push(`${d.id}: an attack is missing`); return; }
     if (!a.name || !a.clip || !a.socket) errors.push(`${d.id}: an attack needs its name, clip and socket`);
     if (a.bones && (!Array.isArray(a.bones) || a.bones.length === 0 || a.bones.length > 64 || a.bones.some(x => typeof x !== "string" || !x) || new Set(a.bones).size !== a.bones.length)) errors.push(`${d.id}: attack bones must be distinct named joints`);
+    if (a.braced !== undefined && typeof a.braced !== "boolean") errors.push(`${d.id}: attack.braced must be boolean`);
     if (a.alternateClip !== undefined && !a.alternateClip) errors.push(`${d.id}: alternate attack clip must be named`);
     finite("attack.radius", a.radius, 0.01, 8); finite("attack.reach", a.reach, a.radius, 32);
     finite("attack.damage", a.damage, 0, 1e6); finite("attack.stamina", a.stamina, 0, 1e6);

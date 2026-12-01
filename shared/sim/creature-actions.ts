@@ -11,6 +11,7 @@ import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWIN
 export function creatureHold(b: Body): number { return (b.creatureMode << 1) | (b.creatureSide & 1); }
 export function creatureMode(hold: number): number { return (hold >> 1) % 3; }
 
+const stanceButton = [0, BTN_CROUCH, BTN_PRONE];
 const movement = new WeakMap<MoveParams, WeakMap<CreatureGroundActions, readonly [MoveParams, MoveParams, MoveParams]>>();
 function moves(p: MoveParams, c: CreatureGroundActions): readonly [MoveParams, MoveParams, MoveParams] {
   let byCombat = movement.get(p);
@@ -105,11 +106,14 @@ export function stepCreature(w: CollisionWorld, b: Body, mx: number, mz: number,
   const active = b.act !== ACT_NONE;
   const [action, stopped, rushing] = moves(p, c);
   const charging = b.act === ACT_HOLD && charge !== undefined;
-  const rooted = b.act === ACT_DRAW || b.act === ACT_EQUIP || b.act === ACT_COOL || (b.act === ACT_HOLD && !charge);
+  const braced = b.act === ACT_SWING ? c.primary?.braced : b.act === ACT_RELOAD && c.secondary?.braced;
+  const rooted = braced || b.act === ACT_DRAW || b.act === ACT_EQUIP || b.act === ACT_COOL || (b.act === ACT_HOLD && !charge);
   const beforeX = b.x, beforeZ = b.z, beforeSpeed = b.speedQ;
   if (charging) b.speedQ = Math.round(beforeSpeed * (.6 + .4 * b.creaturePower / 255));
-  stepBody(w, b, charging || rooted ? 0 : mx, charging ? 127 : rooted ? 0 : mz, yaw, pitch,
-    buttons & ~(BTN_CROUCH | BTN_PRONE | (active ? BTN_JUMP | BTN_SPRINT : 0)), charging ? rushing : rooted ? stopped : active ? action : p, dt);
+  let moveButtons = buttons & ~(BTN_CROUCH | BTN_PRONE | (active ? BTN_JUMP | BTN_SPRINT : 0));
+  if (braced) moveButtons |= stanceButton[b.stance] ?? 0;
+  stepBody(w, b, charging || rooted ? 0 : mx, charging ? 127 : rooted ? 0 : mz, braced ? b.yaw : yaw, pitch,
+    moveButtons, charging ? rushing : rooted ? stopped : active ? action : p, dt);
   b.speedQ = beforeSpeed;
   // A stopped hull ends its charge: holding the button against a wall cannot keep hitting through it.
   if (charging && (b.mode !== MODE_WALK || !b.grounded || (b.actTicks > 3 && Math.sqrt((b.x - beforeX) * (b.x - beforeX) + (b.z - beforeZ) * (b.z - beforeZ)) < charge.speed * dt * .1))) {
