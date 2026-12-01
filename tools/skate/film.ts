@@ -44,7 +44,8 @@ try {
   // All parts have the same codec, frame size and time base.
   const list = join(directory,"takes.txt");
   await Bun.write(list,shots.map((_,i)=>`file '${i}.mp4'`).join("\n"));
-  ffmpeg("-f","concat","-safe","1","-i",list,"-c","copy","-movflags","+faststart","-metadata","title=Skateboard rider | Stance and carve",part);
+  ffmpeg("-f","concat","-safe","1","-i",list,"-c","copy","-movflags","+faststart","-metadata","title=Skateboard rider | Stance and carve",
+    "-metadata","comment=The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.",part);
   ffmpeg("-i",part,"-f","null","-");
   renameSync(part,output);
 } finally { rmSync(directory,{recursive:true,force:true}); }
