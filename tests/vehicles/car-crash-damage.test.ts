@@ -145,3 +145,21 @@ test("queued crash damage cannot injure a replacement vehicle in a recycled reci
     expect(a.vehicleEngineCondition[v]).toBe(engine); expect(a.vehicleHullCondition[v]).toBe(hull);
   } finally { h.host.shutdown(); }
 });
+
+test("an empty unowned wreck clears after WreckClearDays out of view, and a server at 0 keeps it", () => {
+  for (const days of [0.0002, 0]) {
+    const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(2)) });
+    try {
+      h.host.setSetting("WreckClearDays", String(days));
+      const e = h.host.spawnVehicle("core:compact", 64, 64, 0), ents = h.world.ents, rec = h.host.records.byPid.get(ents.pid[e]!)!;
+      h.run(1000);
+      // The crash path's own damage: down to the floor, which disables the car where it stands.
+      const urban = h.host.urban as unknown as { ctx: { damage(rec: unknown, points: number, by: number): number } };
+      urban.ctx.damage(rec, 1e6, 0);
+      const v = ents.vrow[e]!;
+      expect([ents.vehicleHullCondition[v], ents.vehicleEngineCondition[v], rec.dead]).toEqual([0, 0, false]);
+      h.run(5000);
+      expect([days, h.host.records.entOf.get(rec.pid) === undefined]).toEqual([days, days > 0]);
+    } finally { h.host.shutdown(); }
+  }
+});

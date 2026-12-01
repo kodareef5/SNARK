@@ -225,6 +225,8 @@ test("live board tuning reaches prediction and a pilot already riding its course
     const rider = h.host.skating.get(h.host.skating.report().list[0]!.board)!;
     const old = rider.craft.manoeuvres[0]!.horizon, course = rider.course;
     const values = { push: 1.25, popLow: 5, popHigh: 7, gravity: 12, spin: 25, turn: 2 };
+    // Each by its name, as an admin types it.
+    expect(SKATE_ROWS.map((row) => row.name)).toEqual(["SkatePushMultiplier", "SkatePopLow", "SkatePopHigh", "SkateGravity", "SkateSpinRate", "SkateTurnRate"]);
     for (const row of SKATE_ROWS) {
       expect(rowOf(row.name)).toMatchObject({ live: true, public: true, def: row.def });
       expect(h.host.setSetting(row.name, String(values[row.key]))).toBe("");
