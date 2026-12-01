@@ -24,7 +24,7 @@ for (const [name, scenario, ticks] of [
 
 test("a car wedged across a narrow slot settles and moves when a wall goes", () => {
   const scenario = gap(-35), { b, world } = scenario;
-  const freeFall = Math.sqrt(2 * COMPACT.gravity * (b.y + COMPACT.height));
+  const freeFall = Math.sqrt(2 * (COMPACT.gravity ?? 18) * (b.y + COMPACT.height));
   const pinned = follow(scenario, 420);
   expect(pinned.peakSpeed).toBeLessThan(freeFall);
   expect(pinned.longest).toBeLessThan(3); expect(pinned.restTick).toBeGreaterThan(0);
