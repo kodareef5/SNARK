@@ -195,3 +195,27 @@ test("a skater's buttons hold while pressed, and a tap lasts long enough for the
     expect(r.controls.buttons).toBe(0);
   }
 });
+
+test("the driver's triggers are analog pedals and release when leaving the wheel", () => {
+  const r = rig();
+  r.pad.buttons[7]!.value = 1;
+  r.step();
+  expect(r.controls.buttons & BTN_PRIMARY).toBeTruthy();
+  Object.assign(r.target, { drivingCar: true });
+  r.pad.axes = [.7, 1, 0, 0];
+  r.step();
+  expect(r.controls.buttons & BTN_PRIMARY).toBe(0);
+  expect(r.controls.moveZ).toBe(1);
+  r.pad.buttons[6]!.value = .75;
+  r.pad.buttons[7]!.value = .25;
+  r.step();
+  expect(r.controls.moveX).toBeCloseTo(padAxis(.7));
+  expect(r.controls.moveZ).toBe(-.5);
+  Object.assign(r.target, { inMenu: true });
+  r.step();
+  expect(r.controls.moveZ).toBe(0);
+  Object.assign(r.target, { drivingCar: false, inMenu: false });
+  r.step();
+  expect(r.controls.moveZ).toBe(-1);
+  expect(r.controls.buttons).toBe(0);
+});

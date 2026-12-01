@@ -57,7 +57,7 @@ import { Shots } from "./shots.ts";
 import type { SoulShow } from "./soul-show.ts";
 import { SupplyView } from "./supply.ts";
 import { Falling } from "./rubble.ts";
-import { isSkateboard } from "../../shared/sim/vehicle.ts";
+import { isWheelVehicle, isSkateboard } from "../../shared/sim/vehicle.ts";
 import { thrustersOf } from "../../shared/sim/vehicle-thrusters.ts";
 import { BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD } from "../../shared/sim/character.ts";
 import { CUE_HELD } from "../../shared/anim/pose.ts";
@@ -315,6 +315,10 @@ export class GameApp {
       get inMenu() { return !app.ui.wantsPointerLock; },
       get inspecting() { return app.ui.inspect; },
       get flying() { return app.controls.onFlyer; },
+      get drivingCar() {
+        const vehicle = app.reg.vehicle[app.session.own.kind];
+        return app.session.driving >= 0 && !!vehicle && isWheelVehicle(vehicle) && !isSkateboard(vehicle);
+      },
       get skating() { return app.controls.onBoard; },
       get jet() { return app.controls.onJet; },
       get airRadio() { return app.ui.screen<AirRadio>("air").available(app.session); },
