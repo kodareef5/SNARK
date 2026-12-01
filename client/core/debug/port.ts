@@ -35,12 +35,16 @@ export interface LongFrame {
   source: string;
 }
 
-/** The browser, the card, the textures' format, and the display as a number that changes when the page changes screen. */
+/**
+ * The browser, the card, the textures' format, the display as a number that changes when the page changes screen, and
+ * each program, target and state play drew in that no warm draw had met.
+ */
 export interface PageFacts {
   browser: string;
   card: string;
   format: string;
   display: number;
+  cold?: readonly string[];
 }
 
 export interface DebugPort {

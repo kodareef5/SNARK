@@ -71,8 +71,9 @@ const AIM: Shape = {
   fields: { what: { oneOf: ["none", "ground", "structure", "node", "body"] }, id: WORD, distance: N, hit: POINT, water: B, mesh: I, meshId: WORD, wanted: I, shown: I, material: I, materialId: WORD, body: I },
 };
 const SKY: Shape = { fields: { hour: N, sun: POINT, light: N, fog: PAIR } };
+/** `cold`: each program, target and state play drew in that no warm draw had met (client/shell/gl.ts `cold`). */
 const PAGE: Shape = {
-  fields: { browser: { text: 300 }, card: { text: 200 }, dpr: N, canvas: PAIR, css: PAIR, tier: WORD, governor: { fields: { level: I, name: WORD } }, share: N, format: WORD, fps: N },
+  fields: { browser: { text: 300 }, card: { text: 200 }, dpr: N, canvas: PAIR, css: PAIR, tier: WORD, governor: { fields: { level: I, name: WORD } }, share: N, format: WORD, fps: N, cold: { list: { text: 160 }, most: 64 } },
 };
 /**
  * The governor's own record (client/core/governor.ts): its level and that level's name, the level it is held at where a
@@ -328,7 +329,7 @@ export interface Report {
   sky?: { hour?: number; sun?: Point; light?: number; fog?: [number, number] };
   map?: { id?: string; hash?: number };
   build?: ReportBuild;
-  page?: { browser?: string; card?: string; dpr?: number; canvas?: [number, number]; css?: [number, number]; tier?: string; governor?: { level?: number; name?: string }; share?: number; format?: string; fps?: number };
+  page?: { browser?: string; card?: string; dpr?: number; canvas?: [number, number]; css?: [number, number]; tier?: string; governor?: { level?: number; name?: string }; share?: number; format?: string; fps?: number; cold?: string[] };
   governor?: ReportGovernor;
   settings?: Record<string, number | boolean>;
   survivor?: { alive?: boolean; kind?: string; mode?: number; held?: string; driving?: string };

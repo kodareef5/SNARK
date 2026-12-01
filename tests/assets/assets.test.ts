@@ -131,6 +131,11 @@ test("the graphics setting steps through the tiers and stops at either end", () 
   expect(steady.value(s)).toBe("automatic");
   steady.step(s, 1);
   expect([steady.value(s), s.steady]).toEqual(["off", false]);
+  // Frames are held at an even 60 unless the screen's own rate is chosen.
+  const rate = SETTING_ROWS.find((r) => r.label === "Frame rate")!;
+  expect(rate.value(s)).toBe("even 60");
+  rate.step(s, 1);
+  expect([rate.value(s), s.frameRate]).toEqual(["the screen's", 0]);
 });
 
 test("a desktop with a GPU and a light target starts on high; a phone, the CPU drawing, a small memory or no light target start on medium, and a tier chosen is kept", () => {

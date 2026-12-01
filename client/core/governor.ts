@@ -81,6 +81,21 @@ const PROBATION_MS = 60000;
  */
 const CROWNS = 0.1;
 const CITY = 0.1;
+/**
+ * Where a light target is drawn, the governor first gives the frame room with the scene's own share a side (`share`),
+ * which costs no program, target or level made again: a twentieth less after a window with more than SHARE_LATE of its
+ * frames late, down to SHARE_LEAST, and only then a level. A twentieth back after SHARE_WAIT_MS at the tier with none
+ * late, then one each SHARE_STEP_MS. A frame is late a quarter past the frame held. A rise undone within SHARE_PROBE_MS
+ * doubles the wait, up to SHARE_WAIT_MOST. The ladder's own scene steps come on top of it.
+ */
+const SHARE_STEP = 0.05;
+export const SHARE_LEAST = 0.8;
+const SHARE_STEP_MS = 4000;
+const SHARE_LATE = 0.05;
+const LATE = 1.25;
+const SHARE_WAIT_MS = 10000;
+const SHARE_WAIT_MOST = 160000;
+const SHARE_PROBE_MS = 8000;
 
 /**
  * What the iPhone's GPU spends at full clock, in ms (D349, D423): a drawn triangle, as the elder oaks took 6.5 ms a
@@ -108,7 +123,6 @@ interface Knobs {
   details?: number;
   bodies?: number;
   own?: boolean;
-  noLightTarget?: boolean;
   /** Screens on props: their clips' frames a second, no clip decoded, the most drawn. */
   screenFps?: number;
   stills?: boolean;
@@ -147,9 +161,10 @@ export const SCREENS_NEAREST = 8;
  * all of these a desktop gives back what it was given beyond a phone: first the pixels a tier draws past the screen's
  * own, which none does now, then the scene's pixels in three steps, which the finish takes up to the canvas
  * (render/post.ts): at a laptop's canvas a desktop's frame is bound by its pixels, not its triangles
- * (planning/workstreams/pixels.md). Where the light target is drawn the pixel steps near the end are of the scene too. The light target itself goes last but for small details: without it a frame on an M5 is 1 to 2 ms
- * dearer at 1080p, and draws the canvas's own pixels. A touch-first device draws no light target, so none of these is
- * a step of a phone's.
+ * (planning/workstreams/pixels.md). Where the light target is drawn the pixel steps near the end are of the scene too.
+ * No step takes the light target away: without it a frame on an M5 is 1 to 2 ms dearer and draws the canvas's own
+ * pixels, and its first frames drew programs no warm draw had met (frame-review-1). A touch-first device draws no light
+ * target, so none of these is a step of a phone's.
  */
 export const STEPS: readonly { readonly name: string; readonly knobs: Knobs; readonly screens?: number }[] = [
   // Screens on props are given up before anything else, whatever they buy: a picture on a billboard matters least.
@@ -176,7 +191,6 @@ export const STEPS: readonly { readonly name: string; readonly knobs: Knobs; rea
   { name: "bodies a level coarser", knobs: { bodies: 2 } },
   { name: "85% of the pixels a side", knobs: { ratio: 0.85 } },
   { name: "70% of the pixels a side", knobs: { ratio: 0.7 } },
-  { name: "no light target", knobs: { noLightTarget: true } },
   { name: "small details: half the pool, of each burst and of the fill", knobs: { details: 0.5 } },
 ];
 
@@ -188,7 +202,7 @@ function governed(base: Tier, knobs: Knobs, dpr: number): Tier {
   const s = base.shadows;
   const ratio = base.pixelRatio > 0 ? Math.min(dpr, base.pixelRatio) : dpr;
   const far = knobs.farReach ?? 1, cascades = Math.max(1, s.cascades - (knobs.fewerCascades ?? 0));
-  const post = knobs.noLightTarget || !base.post ? null : knobs.scale || knobs.ratio ? { ...base.post, scale: (knobs.scale ?? 1) * (knobs.ratio ?? 1) } : base.post;
+  const post = !base.post ? null : knobs.scale || knobs.ratio ? { ...base.post, scale: (knobs.scale ?? 1) * (knobs.ratio ?? 1) } : base.post;
   return {
     ...base,
     threshold: base.threshold * (knobs.levels ?? 1),
@@ -265,6 +279,17 @@ export class Governor {
   moved = 0;
   /** The interval the display was found to give frames at however light the frame, ms; 0 while none is known. */
   paced = 0;
+  /** The frame it holds, ms: the pacer's interval (pacer.ts), never shorter than TARGET_MS. */
+  target = TARGET_MS;
+  /** Whether it may give room by the scene's share (SHARE_STEP) where a light target is drawn; the app turns it on. */
+  shares = false;
+  /** The share of the scene's share a side it leaves, SHARE_LEAST to 1 (Scene.governed). */
+  share = 1;
+  private shareOn = false;
+  private shareAt = 0;
+  private shareWait = SHARE_WAIT_MS;
+  private shareRose = -Infinity;
+  private late = 0;
   /** The shortest interval a window of steady frames has come at, ms: the display's own, until it shows a shorter. */
   display = TARGET_MS;
 
@@ -316,6 +341,8 @@ export class Governor {
       this.reset(now);
     }
     if (this.held !== null) return levels[Math.min(this.held, this.top)]!.tier;
+    this.shareOn = on && this.shares && base.post !== null;
+    if (!this.shareOn) this.share = 1;
     if (!on && this.level > 0) this.move(now, 0, "turned off");
     return levels[on ? this.level : 0]!.tier;
   }
@@ -344,6 +371,7 @@ export class Governor {
     if (this.windowAt < 0) this.windowAt = now;
     this.counted++;
     if (!busy && interval > 0) {
+      if (interval > this.target * LATE) this.late++;
       this.intervals.push(interval);
       this.ours.push(ours);
       this.work = Math.max(this.work, work);
@@ -361,7 +389,7 @@ export class Governor {
     const n = sorted.length;
     const steady = n > 0 && sorted[Math.floor(n * 0.9)]! - sorted[Math.floor(n * 0.1)]! < frame * PACED;
     const ours = middleMean(this.ours.sort((a, b) => a - b));
-    const work = this.work;
+    const work = this.work, late = n > 0 ? this.late / n : 0;
     if (this.work > 0) [this.crownShare, this.cityShare] = [this.crowns / this.work, this.city / this.work];
     this.screensSeen = this.screens;
     this.clear();
@@ -370,8 +398,11 @@ export class Governor {
     const whole = Math.round(frame / this.display);
     const paced = steady && whole >= 2 && Math.abs(frame / this.display - whole) < PACED;
     if (this.paced > 0 && frame < this.paced * FASTER) this.paced = 0;
-    const slow = frame > Math.max(TARGET_MS, this.paced) * MISS;
-    const miss = slow && ours < OURS * frame;
+    const slow = frame > Math.max(this.target, this.paced) * MISS;
+    // Where the share gives room, late frames are a miss though the mean is not: a frame in ten at 25 ms on a 16.7 ms
+    // pace is the stutter the share and the steps are for.
+    const miss = (slow || (this.shareOn && late > SHARE_LATE)) && ours < OURS * frame;
+    if (this.shareOn && !this.down && !this.trying && this.byShare(now, miss, late === 0)) return;
 
     if (this.down) {
       const { before, from, tried, paced: was, at, work: asked } = this.down;
@@ -443,6 +474,27 @@ export class Governor {
     }
   }
 
+  /**
+   * Gives the frame room by the scene's share before any level: a twentieth less where the window was `pressed`, while
+   * the share is above SHARE_LEAST; a twentieth more where it was `calm` at the tier, once the wait is out. Whether it
+   * moved the share, or held it for a level step to wait on.
+   */
+  private byShare(now: number, pressed: boolean, calm: boolean): boolean {
+    if (pressed) {
+      if (this.share <= SHARE_LEAST + 1e-6) return false;
+      if (now - this.shareRose <= SHARE_PROBE_MS) this.shareWait = Math.min(this.shareWait * 2, SHARE_WAIT_MOST);
+      this.share = Math.max(SHARE_LEAST, Math.round((this.share - SHARE_STEP) * 20) / 20);
+      this.shareAt = now + this.shareWait;
+      this.misses = 0;
+      return true;
+    }
+    if (!calm || this.level !== 0 || this.share >= 1 || now < this.shareAt) return false;
+    this.share = Math.min(1, Math.round((this.share + SHARE_STEP) * 20) / 20);
+    this.shareRose = now;
+    this.shareAt = now + SHARE_STEP_MS;
+    return true;
+  }
+
   /** The level a try up goes to: the one above, past any screen step where the screens would draw nothing it takes. */
   private above(): number {
     const levels = ladder(this.base!, this.dpr);
@@ -483,6 +535,7 @@ export class Governor {
     [this.fails, this.workAt, this.passed, this.lightSince] = [[], [], [], -1];
     [this.down, this.trying, this.probation] = [null, null, null];
     [this.rest, this.restUntil, this.misses] = [REST_MS, 0, 0];
+    [this.share, this.shareAt, this.shareWait, this.shareRose] = [1, 0, SHARE_WAIT_MS, -Infinity];
     this.pause(now, JOIN_MS);
     this.steadySince = now;
   }
@@ -491,6 +544,6 @@ export class Governor {
     this.windowAt = -1;
     this.intervals.length = this.ours.length = 0;
     this.counted = 0;
-    this.work = this.crowns = this.city = this.screens = 0;
+    this.work = this.crowns = this.city = this.screens = this.late = 0;
   }
 }

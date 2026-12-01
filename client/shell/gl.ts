@@ -12,7 +12,7 @@ import { MASK_LAYER, MASK_MATERIALS, SURFACE_NAMES, SURFACE_PREFIX } from "../..
 import { SKY_MATERIAL } from "../core/render/atmosphere.ts";
 import { DetailAtlas, type ReadAtlas } from "./detail-atlas.ts";
 import { PIECE_KEYS, PIECE_ROWS } from "../core/render/pieces.ts";
-import { PROGRAM, PROGRAMS, UNIFORMS, UNIT, WARM_AIM, WARM_DRAWS, WARM_FORM, drawProgram, tierPrograms, type ProgramText } from "../core/render/programs.ts";
+import { LATE, PROGRAM, PROGRAMS, UNIFORMS, UNIT, WARM_AIM, WARM_DRAWS, WARM_FORM, drawProgram, tierPrograms, type ProgramText } from "../core/render/programs.ts";
 import { MIRAGE_NONE } from "../core/render/mirage.ts";
 import { PictureArray } from "./picture-array.ts";
 import {
@@ -79,7 +79,7 @@ export interface FirstDraw {
   frame: number;
 }
 
-/** How many programs a step before the first frame draws warm (GlRenderer.warmStep); a frame of play draws one. */
+/** How many programs a step before the first frame draws warm (GlRenderer.warmStep); a frame of play draws one state of one. */
 const WARM_BEFORE = 4;
 /** The states of a warm draw a target holds as bits of a program's `warm`, and the targets' names in the first draws' notes. */
 const WARM_STATES = 4;
@@ -218,6 +218,7 @@ export class GlRenderer {
   /** The prints on garments on UNIT.prints (core/render/prints.ts), and whether their programs have been begun. */
   prints!: PictureArray;
   private printsBegun = false;
+  private fieldsBegun = false;
   private boneRows = 0;
   /**
    * Each tier's programs by number, as client/core/render/programs.ts numbers them, all begun when a frame of that tier
@@ -235,7 +236,7 @@ export class GlRenderer {
    * drawn, and the small targets and vertex arrays they are drawn with. The canvas is its own: a draw of nothing leaves
    * its pixels. Off (`?nowarm`) to measure play without them.
    */
-  private readonly warming: { prog: Program; n: number; aim: number; bent: boolean }[] = [];
+  private readonly warming: { prog: Program; n: number; aim: number; bent: boolean; done: number }[] = [];
   private warmFence: WebGLSync | null = null;
   private warmTargets: (WebGLFramebuffer | undefined)[] = [];
   private warmForms: (WebGLVertexArrayObject | undefined)[] = [];
@@ -245,6 +246,12 @@ export class GlRenderer {
   /** When the last warm draw was handed to the card, and how many there have been. */
   warmedAt = 0;
   warmDraws = 0;
+  /**
+   * Each program, target and state play drew in that no warm draw was put in line for, the first time (WARM_DRAWS
+   * misses it), as "program, target, state"; the first 64. The program `use` last took, for `set` to look up.
+   */
+  readonly cold: string[] = [];
+  private using = -1;
   /** Where the frame's GPU time goes (passes.ts), if anything times it. */
   passes: PassClock | null = null;
   /** The page's own time in each pass, which each draw fills while the debug bar reads it (passes.ts PassCpu). */
@@ -417,7 +424,7 @@ export class GlRenderer {
     this.screen = { texture: null, w: 0, h: 0 };
     this.faces = { texture: null, layers: 0, from: null, to: null, frames: [] };
     this.prints = new PictureArray(gl, UNIT.prints);
-    this.printsBegun = false;
+    this.printsBegun = this.fieldsBegun = false;
     this.programs.clear();
     this.linked.clear();
     this.neutral = [];
@@ -642,6 +649,11 @@ export class GlRenderer {
   private printPictures(p: FramePacket): void {
     if (p.printLayers > 0 && !this.printsBegun) {
       this.printsBegun = true;
+      this.late();
+    }
+    // The fields' shell comes with their code, which tells the page nothing: its program is begun the first frame after.
+    if (LATE.field !== null && !this.fieldsBegun) {
+      this.fieldsBegun = true;
       this.late();
     }
     this.prints.size(p.printSide, p.printLayers);
@@ -887,8 +899,7 @@ export class GlRenderer {
 
   /**
    * Puts each program a frame of `tier` may draw with in line to be drawn warm under the states it will meet, at the
-   * front of the line where `first`, and only those the first frame waits for where `early` (WarmDraw.early). The
-   * copies a governor's step to no light target draws wait for that step.
+   * front of the line where `first`, and only those the first frame waits for where `early` (WarmDraw.early).
    */
   private warmTier(tier: Tier, first = false, early = false): void {
     if (!this.warmOn) return;
@@ -899,14 +910,14 @@ export class GlRenderer {
       const bits = warm.states << (aim * WARM_STATES);
       if ((prog.warm & bits) !== bits) {
         prog.warm |= bits;
-        jobs.push({ prog, n, aim, bent: false });
+        jobs.push({ prog, n, aim, bent: false, done: 0 });
       }
       // A level bent along a street is another set of streams. Streets are the world's own: no first frame waits for
       // it, and it goes to the end of the line.
       const bentBit = 1 << (WARM_STATES * WARM_AIMS.length + aim);
       if (!early && (warm.form === WARM_FORM.mesh || warm.form === WARM_FORM.surface) && (prog.warm & bentBit) === 0) {
         prog.warm |= bentBit;
-        bent.push({ prog, n, aim, bent: true });
+        bent.push({ prog, n, aim, bent: true, done: 0 });
       }
     }
     if (first) this.warming.unshift(...jobs);
@@ -918,9 +929,11 @@ export class GlRenderer {
    * Draws the next programs in line, up to `most`, once under each state play will draw them in, into a small target of
    * the format and samples play draws into: a driver that makes a program again for a target's samples or a cut-out's
    * coverage does it now, not in the frame that first meets the program. A program waits its turn until it has linked
-   * and the card has done the last step's draws, so asking after either waits for nothing. Whether none are left.
+   * and the card has done the last step's draws, so asking after either waits for nothing. With `states`, a program is
+   * drawn that many states at a time and keeps its place: each state can be a pipeline the driver makes, 250 to 500 ms
+   * on Intel. Whether none are left.
    */
-  private warmStep(most: number): boolean {
+  private warmStep(most: number, states = Infinity): boolean {
     const gl = this.gl;
     if (this.warmFence) {
       if (gl.getSyncParameter(this.warmFence, gl.SYNC_STATUS) !== gl.SIGNALED) return false;
@@ -934,10 +947,14 @@ export class GlRenderer {
         i++;
         continue;
       }
-      this.warming.splice(i, 1);
       // One that failed to link is left to its first draw, which says why.
-      if (!this.setUp(prog)) continue;
-      this.warmDraw(prog, job.n, job.aim, job.bent);
+      if (!this.setUp(prog)) {
+        this.warming.splice(i, 1);
+        continue;
+      }
+      const next = this.warmDraw(prog, job.n, job.aim, job.bent, job.done, states);
+      if (next < 0) this.warming.splice(i, 1);
+      else job.done = next;
       drawn++;
     }
     if (drawn > 0) {
@@ -950,28 +967,42 @@ export class GlRenderer {
 
   /**
    * Program `n`'s draws of nothing into target `aim` under each of its states, from vertices of the form its draws give,
-   * a textured level's in each of its sets of streams but the bent one, or with `bent` in that one alone.
+   * a textured level's in each of its sets of streams but the bent one, or with `bent` in that one alone: from its
+   * `skip`-th such draw, `most` of them at most. Where the next would begin, or -1 when all are drawn.
    */
-  private warmDraw(prog: Program, n: number, aim: number, bent: boolean): void {
+  private warmDraw(prog: Program, n: number, aim: number, bent: boolean, skip = 0, most = Infinity): number {
     const gl = this.gl, { form, states, weighed } = WARM_DRAWS[n]!;
     // Bound whatever the mirrors say: the textures the card makes are drawn between these steps and leave them behind.
     gl.useProgram((this.current = prog).program);
+    this.using = -1;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.warmTarget(aim));
     gl.viewport(0, 0, 1, 1);
+    let at = 0;
     for (let streams = form === WARM_FORM.mesh ? 2 : 0; streams < (form === WARM_FORM.mesh || form === WARM_FORM.surface ? WARM_STREAMS : 1); streams++) {
       if ((streams === WARM_BENT) !== bent) continue;
-      gl.bindVertexArray((this.vao = this.warmForm(form, streams)));
       for (let s = 0; s < WARM_STATES; s++) {
-        if ((states & (1 << s)) === 0) continue;
+        if ((states & (1 << s)) === 0 || at++ < skip) continue;
+        if (at > skip + most) return at - 1;
+        gl.bindVertexArray((this.vao = this.warmForm(form, streams)));
         // With the blend's own factors: a draw that blends weighed light is another program to the driver.
         this.set(s >= 2, false, (s & 1) === 1, false, s >= 2 && weighed);
         if (form === WARM_FORM.none) gl.drawArrays(gl.TRIANGLES, 0, 3);
         else if (form === WARM_FORM.detail || form === WARM_FORM.face) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
         else gl.drawElementsInstanced(gl.TRIANGLES, 3, gl.UNSIGNED_SHORT, 0, 1);
         this.warmDraws++;
+        this.warmedAt = performance.now();
       }
     }
-    this.warmedAt = performance.now();
+    return -1;
+  }
+
+  /** Notes program `n`'s draw in state `state` (a WARM_STATE bit's place) where nothing warmed it, once. */
+  private noteCold(prog: Program, n: number, state: number): void {
+    const aim = WARM_DRAWS[n]!.aim ?? (this.drawn.lightTarget ? WARM_AIM.light : WARM_AIM.canvas);
+    const bit = 1 << (aim * WARM_STATES + state);
+    if ((prog.warm & bit) !== 0 || !this.warmOn) return;
+    prog.warm |= bit;
+    if (this.cold.length < 64) this.cold.push(`${prog.label}, ${WARM_AIMS[aim]}, ${["opaque", "covered", "blended", "blended covered"][state]}`);
   }
 
   /**
@@ -1127,8 +1158,7 @@ export class GlRenderer {
   }
 
   /**
-   * Whether every program a frame of `tier` draws with has linked, with the copies a step to no light target draws,
-   * beginning any not begun. Where the card links away from the page (KHR_parallel_shader_compile) asking waits for
+   * Whether every program a frame of `tier` draws with has linked, beginning any not begun. Where the card links away from the page (KHR_parallel_shader_compile) asking waits for
    * nothing, so a new tier or a governor's step can be drawn once it is ready; elsewhere it is ready at once, and its
    * first frame waits for the links as it always did.
    */
@@ -1136,14 +1166,12 @@ export class GlRenderer {
     if (!this.parallel) return true;
     let progs = this.asked.get(tier);
     if (!progs) {
-      const lights = drawsLight(tier, this.light) ? [true, false] : [this.light > 0];
-      progs = tierPrograms(tier).flatMap((n) => lights.map((light) => this.program(n, light, tier)));
+      progs = tierPrograms(tier).map((n) => this.program(n, this.light > 0, tier));
       this.asked.set(tier, progs);
     }
     return progs.every((prog) => !prog.text || this.gl.getProgramParameter(prog.program, COMPLETION_STATUS));
   }
 
-  /** Begins the programs of the tier being drawn that a late file has just brought (programs.ts LATE), so their first draw waits for less. */
   /**
    * An orb's screen picture, a video's frame or a poster, on UNIT.screen as sRGB, so a read gives linear light: made
    * again with all its levels at a new size, and its levels made from it where `mips` asks.
@@ -1169,11 +1197,11 @@ export class GlRenderer {
     }
   }
 
+  /** Begins the programs of the tier being drawn that a late file has just brought (programs.ts LATE), so their first draw waits for less. */
   late(): void {
     this.asked.clear();
     if (!this.warmed) return;
     for (const n of tierPrograms(this.warmed)) if (!this.made[n]) this.program(n);
-    if (drawsLight(this.warmed, this.light)) for (const n of tierPrograms(this.warmed)) this.program(n, false);
     this.warmTier(this.warmed, true);
   }
 
@@ -1286,6 +1314,7 @@ export class GlRenderer {
    */
   private set(blend: boolean, cull: boolean, cover: boolean, offset = false, weighed = false): void {
     const gl = this.gl;
+    if (this.using >= 0 && this.current) this.noteCold(this.current, this.using, (blend ? 2 : 0) | (cover ? 1 : 0));
     if (blend && weighed !== this.weighed) gl.blendFuncSeparate((this.weighed = weighed) ? gl.ONE : gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
     if (offset !== this.offsetting) {
       if ((this.offsetting = offset)) gl.enable(gl.POLYGON_OFFSET_FILL);
@@ -1332,6 +1361,7 @@ export class GlRenderer {
   private use(n: number, p: FramePacket): Program {
     const gl = this.gl;
     const prog = this.made[n] ?? this.program(n);
+    this.using = n;
     const at = prog.at;
     if (prog.text && !this.setUp(prog)) {
       const shaders = gl.getAttachedShaders(prog.program)!.map((s) => gl.getShaderInfoLog(s)).join("");
@@ -1438,8 +1468,6 @@ export class GlRenderer {
       this.made = this.programs.get(p.tier) ?? [];
       this.programs.set((this.warmed = p.tier), this.made);
       for (const n of tierPrograms(p.tier)) if (!this.made[n]) this.program(n);
-      // The governor's step to no light target draws the same tier with these, which a step should not wait to link.
-      if (drawsLight(p.tier, this.light)) for (const n of tierPrograms(p.tier)) this.program(n, false);
       this.warmTier(p.tier, true);
       for (let r = 0; r < this.world.length; r++) {
         const t = this.world[r];
@@ -1710,8 +1738,9 @@ export class GlRenderer {
     this.mirage(p);
     gl.disable(gl.SCISSOR_TEST);
     if (finish) this.toCanvas(p);
-    // A program still waiting to be drawn warm is drawn after the frame, one a frame.
-    if (this.warming.length > 0) this.warmStep(1);
+    this.using = -1;
+    // A program still waiting to be drawn warm is drawn after the frame, one state a frame.
+    if (this.warming.length > 0) this.warmStep(1, 1);
     // Every draw ends in the state the next begins from, as the mirror of it says, whatever another user of the context
     // (the device page) puts back between. The next frame's clear writes depth.
     this.set(false, false, false);

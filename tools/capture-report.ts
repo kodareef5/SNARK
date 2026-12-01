@@ -84,6 +84,7 @@ export function captureReport(path: string, root: string): string[] {
     `${summary.frames ?? 0} timed frames. Median ${ms(summary.middle)}, 95th percentile ${ms(summary.p95)}, worst ${ms(summary.worst)}.`,
     ...(summary.gpu?.frames ? [`GPU time over ${summary.gpu.frames} frames: median ${ms(summary.gpu.middle)}, worst ${ms(summary.gpu.worst)}${gpuTimedText(summary.gpu) ? `, timed by ${gpuTimedText(summary.gpu)}` : ""}.`] : []),
     ...governorLines(report.governor),
+    ...(report.page?.cold?.length ? [`Drawn with no warm draw first (${report.page.cold.length}): ${report.page.cold.join("; ")}.`] : []),
     `Pictures (${pictures.length}): ${pictures.join(", ") || "none"}.`,
     ...captureText(".", files),
     ...serverLines(zip["server.json"]),

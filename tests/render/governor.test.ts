@@ -15,15 +15,14 @@ const S = SCREEN_STEPS.length;
 /** Each step past the screens' leaves this share of the GPU's time: a made-up card on which every step buys a little. */
 const leave = (level: number): number => 0.88 ** Math.max(0, level - S);
 
-test("a tier's levels are its steps that change something, on a desktop's high the scene's pixels first, then levels and leaves, the light target and small details last, none takes the sun's shadows, and none touches the near nodes or the far bases", () => {
+test("a tier's levels are its steps that change something, on a desktop's high the scene's pixels first, then levels and leaves, small details last, none takes the sun's shadows, and none touches the near nodes or the far bases", () => {
   const names = (tier: string, dpr: number) => ladder(tierOf(tier), dpr).map((l) => l.name);
   const details = "small details: half the pool, of each burst and of the fill";
   const levels = ["levels: half again the error", "levels: twice the error", "levels: three times the error"];
   const city = "the far city's levels to 70% as far";
-  const target = "no light target";
   const view = "the view to 4 km";
   const scene = ["the scene at 90% a side", "the scene at 80% a side", "the scene at 70% a side"];
-  expect(names("high", 3)).toEqual(["the tier", ...SCREEN_STEPS, ...scene, levels[0], city, view, "leaves: the frame's triangles to 75%", "the farther cascade every other frame", levels[1], "far trees, rocks and bushes to 70% as far", "leaves: the frame's triangles to 50%", levels[2], "one cascade fewer", "bodies a level coarser", "85% of the pixels a side", "70% of the pixels a side", target, details]);
+  expect(names("high", 3)).toEqual(["the tier", ...SCREEN_STEPS, ...scene, levels[0], city, view, "leaves: the frame's triangles to 75%", "the farther cascade every other frame", levels[1], "far trees, rocks and bushes to 70% as far", "leaves: the frame's triangles to 50%", levels[2], "one cascade fewer", "bodies a level coarser", "85% of the pixels a side", "70% of the pixels a side", details]);
   // A screen of one device pixel a CSS pixel has no pixels to spare; low poly casts nothing.
   expect(names("medium", 1)).not.toContain("85% of the pixels a side");
   // Low poly decodes no clip and draws its eight screens at most, so it can only turn them off.
@@ -49,22 +48,25 @@ test("a tier's levels are its steps that change something, on a desktop's high t
   expect(ladder(tierOf("high"), 3)[3]!.tier).toBe(ladder(tierOf("high"), 3)[3]!.tier);
 });
 
-test("high and ultra give back the scene's pixels first, which the finish takes up to the canvas, and the light target last but small details; no tier draws past the screen's own pixels to give back; a phone's ladder has none of these", () => {
+test("high and ultra give back the scene's pixels first, which the finish takes up to the canvas, and no step takes the light target; no tier draws past the screen's own pixels to give back; a phone's ladder has none of these", () => {
   const own = "no more pixels than the screen's own";
-  const target = "no light target";
   const names = (tier: string, dpr: number) => ladder(tierOf(tier), dpr).map((l) => l.name);
   const scene = ["the scene at 90% a side", "the scene at 80% a side", "the scene at 70% a side"];
-  const after = [target, "small details: half the pool, of each burst and of the fill"];
+  const after = ["small details: half the pool, of each burst and of the fill"];
   expect(names("ultra", 1).slice(0, S + 5)).toEqual(["the tier", ...SCREEN_STEPS, ...scene, "levels: half again the error"]);
   // With the light target the canvas's pixel steps are the scene's too, so a screen of one device pixel a CSS pixel has them.
-  for (const dpr of [1, 1.5]) expect(names("ultra", dpr).slice(-5)).toEqual(["bodies a level coarser", "85% of the pixels a side", "70% of the pixels a side", ...after]);
+  for (const dpr of [1, 1.5]) expect(names("ultra", dpr).slice(-4)).toEqual(["bodies a level coarser", "85% of the pixels a side", "70% of the pixels a side", ...after]);
   for (const t of TIERS) for (const dpr of [1, 1.5, 2, 3]) expect(names(t.name, dpr).includes(own)).toBe(false);
-  for (const t of TIERS) expect(names(t.name, 3).includes(target)).toBe(t.post !== null);
-  // Each step takes its share of the scene a side, steps adding up, and the canvas keeps its pixels until the light target goes.
+  // No step turns the light target off or draws the canvas at more pixels than the tier did.
+  for (const t of TIERS) for (const dpr of [1, 1.5, 2, 3]) for (const { tier } of ladder(t, dpr)) {
+    expect(tier.post !== null).toBe(t.post !== null);
+    expect(canvasRatio(tier, dpr, 2560, 1440)).toBeLessThanOrEqual(canvasRatio(t, dpr, 2560, 1440));
+  }
+  // Each step takes its share of the scene a side, steps adding up, and the canvas keeps its pixels.
   const ultra = ladder(tierOf("ultra"), 1.5);
-  expect(ultra.map((l) => [l.tier.post !== null, l.tier.contact])).toEqual([...ultra.slice(0, -2).map(() => [true, true]), [false, true], [false, true]]);
-  expect(ultra.map((l) => Math.round((l.tier.post?.scale ?? 1) * 1000) / 1000)).toEqual([...Array(S + 1).fill(1), 0.9, 0.8, 0.7, ...Array(11).fill(0.7), 0.595, 0.49, 1, 1]);
-  expect(ultra.map((l) => canvasRatio(l.tier, 1.5, 2560, 1440))).toEqual([...Array(S + 17).fill(1.5), 1.05, 1.05]);
+  expect(ultra.map((l) => [l.tier.post !== null, l.tier.contact])).toEqual(ultra.map(() => [true, true]));
+  expect(ultra.map((l) => Math.round((l.tier.post?.scale ?? 1) * 1000) / 1000)).toEqual([...Array(S + 1).fill(1), 0.9, 0.8, 0.7, ...Array(11).fill(0.7), 0.595, 0.49, 0.49]);
+  expect(ultra.map((l) => canvasRatio(l.tier, 1.5, 2560, 1440))).toEqual(Array(S + 18).fill(1.5));
   // A phone draws no light target, and its ladder is what it was.
   expect(ladder(forTouch(tierOf("high"), true), 3).map((l) => l.name)).toEqual(["the tier", ...SCREEN_STEPS, "levels: half again the error", "the far city's levels to 70% as far", "leaves: the frame's triangles to 75%", "the farther cascade every other frame", "levels: twice the error", "far trees, rocks and bushes to 70% as far", "leaves: the frame's triangles to 50%", "levels: three times the error", "one cascade fewer", "bodies a level coarser", "85% of the pixels a side", "70% of the pixels a side", "small details: half the pool, of each burst and of the fill"]);
   expect(ladder(forTouch(tierOf("high"), true), 3).map((l) => l.tier.pixelRatio).slice(-3)).toEqual([1.7, 1.4, 1.4]);
