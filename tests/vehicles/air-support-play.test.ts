@@ -85,7 +85,8 @@ test("the cab radio rotates and places a ground pod from the yard spawn", () => 
     tap(h, view, "KeyJ");
     tap(h, view, "Tab");
     expect(view.app.ui.console.open).toBe(false);
-    expect(view.app.ui.frame.find(view.app.ui.menuFocus)?.text).toBe("Close");
+    // Tab goes into the radio, to its first button: it has no Close, as a panel closes on a tap outside it.
+    expect(view.app.ui.frame.find(view.app.ui.menuFocus)?.text).toBe("Request trailer");
     click(view, "Mark ground drop");
     h.run(100);
     const start = { ...view.app.ui.screen<AirRadio>("air").spot };
