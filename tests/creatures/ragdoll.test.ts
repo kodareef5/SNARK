@@ -3,7 +3,7 @@
 // falling again when the floor it lies on is taken away, the same every time. A client draws the bodies the server sends,
 // and each lies alike for every client and for the server.
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Pose, sampleClip } from "../../shared/anim/clip.ts";
@@ -18,6 +18,9 @@ import { CORE_CONTENT } from "../../content/core.ts";
 import { slopeKind } from "../../content/slopes.ts";
 import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
+import { writeBones } from "../../client/core/render/characters.ts";
+import { parsePack } from "../../shared/pack/pack.ts";
+import { unpackMeshes } from "../../tools/pack/write.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { Corpses, type Corpse } from "../../client/core/ragdoll.ts";
 import { RemoteSample } from "../../client/core/session.ts";
@@ -116,6 +119,51 @@ test("going limp is not a jump: the first pose of the ragdoll is the death clip'
     for (let k = 0; k < clip.rot.length; k++) off = Math.max(off, Math.abs(clip.rot[k]! - drawn.rot[k]!));
     expect([id, off < 1e-5]).toEqual([id, true]);
   }
+});
+
+artTest("moving the parasaur's crest leaves its back and tail in place", () => {
+  const pack = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
+  const mesh = unpackMeshes(pack).find(m => m.id === "core:parasaur")!;
+  const names = pack.header.rigs.find(r => r.id === mesh.id)!.names!;
+  const head = new Set(["skull", "jaw", "crest_root", "crest_tip", "neck_2"]);
+  for (const skin of [mesh.lods[0]!, mesh.lods[mesh.flat!]!]) {
+    let backVertices = 0, headWeight = 0;
+    for (let v = 0; v < skin.positions.length / 3; v++) {
+      if (skin.positions[v*3+1]! < 2.2 || skin.positions[v*3+2]! >= 0) continue;
+      backVertices++;
+      if (skin.weights && skin.joints) {
+        for (let k = 0; k < 4; k++) {
+          if (head.has(names[skin.joints[v*4+k]!]!)) headWeight += skin.weights[v*4+k]!;
+        }
+      } else if (head.has(names[skin.bones![v]!]!)) headWeight++;
+    }
+    expect(backVertices).toBeGreaterThan(10);
+    expect(headWeight).toBe(0);
+  }
+});
+
+artTest("the parasaur's visible skin rests on the ground after its death roll", () => {
+  const id = "core:parasaur";
+  const pack = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
+  const rig = buildRig(pack.header.rigs.find(r => r.id === id)!, pack.clips)!;
+  const skin = unpackMeshes(pack).find(m => m.id === id)!.lods[0]!;
+  const matrices = new Float32Array(rig.bones * 12);
+  const doll = drop(rig, 64, 0, 64, 0);
+  expect(rest(doll, world(0), settles(rig))).toBeGreaterThan(0);
+  doll.pose(rig.solved);
+  writeBones(matrices, 0, rig.solved, rig.rest, null, 0, 0, 0, 0);
+  let lowest = Infinity;
+  for (let v = 0; v < skin.positions.length / 3; v++) {
+    const x = skin.positions[v * 3]!, y = skin.positions[v * 3 + 1]!, z = skin.positions[v * 3 + 2]!;
+    let height = 0;
+    for (let k = 0; k < 4; k++) {
+      const row = 12 * skin.joints![v * 4 + k]! + 4;
+      height += skin.weights![v * 4 + k]! * (matrices[row]! * x + matrices[row + 1]! * y + matrices[row + 2]! * z + matrices[row + 3]!);
+    }
+    lowest = Math.min(lowest, height);
+  }
+  expect(lowest).toBeGreaterThan(-.045);
+  expect(lowest).toBeLessThan(.05);
 });
 
 test("the ragdolls tested are small, middling and large, and on two legs, on four and with wings", () => {

@@ -8,7 +8,7 @@ import { ZONE_HEAD } from "../../shared/anim/human.ts";
 import { PI } from "../../shared/math/scalar.ts";
 import { AnimState, CUE_LAND, CUE_NONE, CUE_STARTLE, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE } from "../../shared/anim/pose.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
-import { Solved, solve } from "../../shared/anim/skeleton.ts";
+import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
 import { ACT_SWING, HOLD_HANDS } from "../../shared/sim/weapon.ts";
 import { birdAnim } from "../fixtures/bird.ts";
@@ -117,6 +117,53 @@ test("each state draws its clip at its frame on a species that has it", () => {
       layer(base, clip, plain - START, kind === LAYER_FLINCH ? a.flinchBones : a.eatBones);
       expect([name, kind, drawn(a, over, plain)]).toEqual([name, kind, [...base.rot, ...base.root]]);
     }
+  }
+});
+
+test("a parasaur crops low plants and browses above its standing reach", () => {
+  const anim = of("core:parasaur"), rig = anim.rig, state = standing();
+  function reach(variant: string, phase: number) {
+    const index = anim.idles.findIndex(c => c.id === `core:parasaur/${variant}`);
+    expect(index).toBeGreaterThanOrEqual(0);
+    const slot = standingIn(anim, state.seed, index) - FADE - 3;
+    const elapsed = phase * (anim.idles[index]!.frames - 1);
+    creaturePose(anim, state, slot + elapsed, rig.a);
+    solve(rig, rig.a, rig.solved);
+    function socketPoint(name: string) {
+      const socket = rig.sockets.get(name)!, point = new Float64Array(3);
+      boneToModel(rig.solved, socket.bone, socket.x, socket.y, socket.z, point);
+      return point;
+    }
+    return { bill: socketPoint("mouth"), hand: socketPoint("hand_l"), foot: socketPoint("foot_l") };
+  }
+  const stand = reach("idle_graze", 0);
+  const crop = reach("idle_graze", .45);
+  expect(crop.bill[1]!).toBeGreaterThan(0);
+  expect(crop.bill[1]!).toBeLessThan(.35);
+  expect(Math.abs(reach("idle_graze", .65).bill[0]! - crop.bill[0]!)).toBeGreaterThan(.15);
+  const high = reach("idle_browse", .55);
+  expect(high.bill[1]! - stand.bill[1]!).toBeGreaterThan(1);
+  expect(high.hand[1]! - stand.hand[1]!).toBeGreaterThan(.6);
+  for (const [before, after] of [[stand.hand, crop.hand], [stand.foot, crop.foot], [stand.foot, high.foot]] as const) {
+    expect(Math.hypot(...before.map((v, i) => v - after[i]!))).toBeLessThan(.025);
+  }
+});
+
+test("the parasaur's hind foot stays on its mark through walk and sprint", () => {
+  const anim = of("core:parasaur"), rig = anim.rig, socket = rig.sockets.get("foot_l")!;
+  for (const gait of [anim.walkGait!, anim.runGait!]) {
+    const contact = gait.footfalls!.find(row => row.bone === socket.bone)!;
+    function sole(phase: number) {
+      sampleClip(gait.clip, phase * gait.clip.frames, rig.a);
+      solve(rig, rig.a, rig.solved);
+      const p = new Float64Array(3);
+      boneToModel(rig.solved, socket.bone, socket.x, socket.y, socket.z, p);
+      p[2]! += phase * gait.stride;
+      return p;
+    }
+    const early = sole(contact.plant + .025), late = sole(contact.lift - .025);
+    expect(early[1]!).toBeLessThan(.035);
+    expect(Math.hypot(...early.map((v, i) => v - late[i]!))).toBeLessThan(.015);
   }
 });
 

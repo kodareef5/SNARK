@@ -4,13 +4,48 @@ import bpy
 import bmesh
 import numpy as np
 from mathutils import Vector
-from sculpt import Sculpt, material, skin, split_uv_signs
-from plan import AXIS, interpolate
+from mathutils.bvhtree import BVHTree
+from pathlib import Path
+import json
+import os
+from plan import PELVIS, blender
 
-PROFILE=interpolate(AXIS,8)
-def back(z,x):
-    w,low,hi=[np.interp(z,PROFILE[:,0],PROFILE[:,i]) for i in range(1,4)]
-    return (low+hi)/2+(hi-low)/2*max(0,1-(x/w)**2)**.49
+# The saddle tree starts behind the shoulders, clear of the cranial tube.
+TREE_START = -.65
+
+class Sculpt:
+    def __init__(self):
+        self.v=[];self.f=[]
+    def rings(self,sections):
+        start=len(self.v)
+        k=len(sections[0])
+        for j,row in enumerate(sections):
+            self.v.extend([blender((x, h, z + TREE_START)) for x, h, z in row])
+            if j:
+                for i in range(k):
+                    a=start+k*(j-1)+i; b=start+k*(j-1)+(i+1)%k
+                    self.f.append((a,b,b+k,a+k))
+        self.f.extend([tuple(start+i for i in reversed(range(k))),
+                       tuple(start+k*(len(sections)-1)+i for i in range(k))])
+    def obj(self,name):
+        mesh=bpy.data.meshes.new(name)
+        mesh.from_pydata(self.v,[],self.f)
+        obj=bpy.data.objects.new(name,mesh)
+        bpy.context.collection.objects.link(obj)
+        bm=bmesh.new()
+        bm.from_mesh(mesh)
+        bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:])
+        bm.to_mesh(mesh); bm.free()
+        return obj
+
+def split_uv_signs(mesh):
+    uv=mesh.uv_layers.active.data
+    for p in uv:
+        p.uv=[round(c*65535)/65535 for c in p.uv]
+    for polygon in mesh.polygons:
+        a,b,c=[uv[k].uv for k in polygon.loop_indices]
+        if (b.x-a.x)*(c.y-a.y)<(b.y-a.y)*(c.x-a.x):
+            for k in polygon.loop_indices: uv[k].uv.x+=2/65535
 
 class Tack(Sculpt):
     def __init__(self):
@@ -29,7 +64,7 @@ class Tack(Sculpt):
             v=axis.cross(u).normalized();previous=u
             rows.append([tuple(p+r*(u*math.cos(j*math.tau/n)+v*math.sin(j*math.tau/n))) for j in range(n)])
         self.part(rows,tag)
-    def leather(self,zfront,zback,width,raise_by,depth,tag):
+    def leather(self,zfront,zback,width,raise_by,depth,tag,back,seat=False):
         rows=[]
         for t in np.linspace(0,1,23):
             z=zback+(zfront-zback)*t
@@ -37,7 +72,12 @@ class Tack(Sculpt):
             row=[]
             for a in np.arange(36)*math.tau/36:
                 x=w*math.cos(a)
-                h=back(z,x)+raise_by(t,x/w)+depth*math.sin(a)
+                top = back(z,x) + raise_by(t,x/w) + depth
+                bottom = top - 2*depth
+                if seat:
+                    top = back(z,0) + raise_by(t,x/w) + depth - .10*(x/w)**2
+                    bottom = min(top-.018, back(z,x)+.055)
+                h = (top+bottom)/2 + (top-bottom)/2*math.sin(a)
                 row.append((x,h,z))
             rows.append(row)
         self.part(rows,tag)
@@ -48,41 +88,82 @@ class Tack(Sculpt):
         self.part(rows,tag)
 
 def build():
-    m=Tack()
-    m.leather(1.139,.03,.455,lambda t,u:.050,.022,0)
-    m.leather(1.035,.205,.354,lambda t,u:.105+.103*(abs(2*t-1)**2)-.030*u*u,.040,1)
-    # Curved cantle and pommel span the saddle tree; their edges taper to flaps.
-    for z,h in [(.235,.196),(.994,.157)]:
-        pts=[(x,back(z,x)+h+.07*(1-(x/.356)**2),z) for x in np.linspace(-.355,.355,23)]
-        m.tube(pts,[.035+.017*math.sin(math.pi*t) for t in np.linspace(0,1,len(pts))],2)
-    for z in [.290,.916]:
-        # Continuous load-bearing girth wrapping under the sternum.
-        w,low,hi=[np.interp(z,PROFILE[:,0],PROFILE[:,i]) for i in range(1,4)]
-        rows=[]
-        for t in np.linspace(.66,math.tau-.66,56):
-            row=[]
-            for a in np.arange(12)*math.tau/12:
-                depth=.018+.012*math.cos(a)
-                row.append(((w+depth)*math.sin(t),(low+hi)/2+((hi-low)/2+depth)*math.cos(t),z+.044*math.sin(a)))
-            rows.append(row)
+    body = bpy.data.objects['parasaur_model']
+    bpy.context.view_layer.update()
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+
+    def cast(origin, direction):
+        x,h,z = origin
+        hit = tree.ray_cast(Vector(blender((x,h,z+TREE_START))), Vector(blender(direction)))[0]
+        if hit is None:
+            raise ValueError(f'The saddle missed the skin at {origin}')
+        return np.array((hit.x, hit.z, -hit.y-TREE_START))
+
+    def back(z, x):
+        return cast((x, 5, z), (0, -1, 0))[1]
+
+    def flank(y, z, sign):
+        return abs(cast((sign*2, y, z), (-sign, 0, 0))[0])
+
+    m = Tack()
+    m.leather(1.06,.03,.38,lambda t,u:.038,.018,0,back)
+    m.leather(.99,.17,.31,lambda t,u:.095+.095*abs(2*t-1)**2-.023*u*u,.032,1,back,seat=True)
+    for z,h in [(.20,.17),(.94,.15)]:
+        pts = [(x,back(z,0)+h+.06-.17*(x/.32)**2,z) for x in np.linspace(-.319,.319,23)]
+        m.tube(pts,[.031+.014*math.sin(math.pi*t) for t in np.linspace(0,1,len(pts))],2)
+    for z in [.33,.86]:
+        rows = []
+        centre = np.array([0., 1.94, z])
+        for t in np.linspace(.22, math.tau-.22, 80):
+            direction = np.array([math.sin(t),math.cos(t),0])
+            hit = cast(centre, direction)
+            rows.append([hit + direction*(.016+.009*math.cos(a)) + [0,0,.039*math.sin(a)]
+                         for a in np.arange(12)*math.tau/12])
         m.part(rows,2)
-    for sign in [-1,1]:
-        def p(x,h,z):return (sign*x,h,z)
-        m.ribbon([p(.31,back(.75,.31)+.095,.75),p(.450,2.27,.771),p(.56,2.085,.787),p(.603,1.85,.799),p(.61,1.718,.805)],.032,.011,2)
-        # Forged stirrup with the bar directly below the rider's instep.
-        stirrup=[p(.61,1.739,.804),p(.638,1.708,.736),p(.651,1.587,.697),p(.651,1.564,.705),
-                 p(.651,1.557,.887),p(.651,1.588,.909),p(.632,1.707,.854),p(.611,1.732,.812)]
-        m.tube(stirrup,[.017]*len(stirrup),3)
-        for z in [.301,.911]:
-            pts=[p(.542,2.04,z-.061),p(.548,2.001,z-.061),p(.549,1.973,z-.053),
-                 p(.549,1.973,z+.05),p(.548,2.00,z+.061),p(.542,2.042,z+.061),p(.543,2.039,z-.048)]
-            m.tube(pts,[.009]*len(pts),3,8)
-        m.tube([p(.175,2.499,1.017),p(.192,2.567,1.056),p(.196,2.61,1.088),
-                p(.195,2.637,1.160),p(.178,2.57,1.178),p(.161,2.473,1.136)],
-               [.024,.023,.022,.021,.022,.025],2)
-    obj=m.obj('saddle')
-    obj.data.materials.append(material('parasaur_tack'))
-    skin(obj,'chest')
+    seat_z = .59
+    seat_y = back(seat_z,0) + .13
+    places = {'seat': (0, seat_y, seat_z)}
+    for sign, side in [(1,'l'),(-1,'r')]:
+        iron_y = seat_y - .70
+        iron_z = .71
+        width = max(flank(iron_y+d,iron_z,sign) for d in [0,.09,.19]) + .045
+        pts = [(sign*.265, back(.72,.265)+.082,.72)]
+        for t in np.linspace(.14,1,10):
+            y = (1-t)*pts[0][1]+t*(iron_y+.19)
+            x = max(flank(y,.72,sign)+.023 if y < back(.72,0) else .3, width*t)
+            pts.append((sign*x,y,.72))
+        m.ribbon(pts,.030,.009,2)
+        loop = [(0,.196,-.01),(.012,.174,-.065),(.025,.028,-.091),(.023,0,-.075),
+                (.023,0,.094),(.025,.027,.106),(.014,.155,.052),(0,.198,-.002)]
+        m.tube([(sign*(width+x),iron_y+h,iron_z+z) for x,h,z in loop],[.016]*len(loop),3)
+        for z in [.33,.86]:
+            y = seat_y-.48
+            corners = [(-.04,-.043),(-.037,.043),(.036,.043),(.039,-.043),(-.04,-.043)]
+            m.tube([(sign*(flank(y+h,z+dz,sign)+.029),y+h,z+dz) for h,dz in corners],[.008]*5,3,8)
+        grip = [(sign*x,back(z,0)+h-.062,z) for x,h,z in
+                [(.15,.07,.91),(.18,.17,.94),(.185,.225,1.02),(.18,.232,1.09),(.16,.13,1.10),(.15,.05,1.04)]]
+        m.tube(grip,[.023,.022,.021,.021,.021,.024],2)
+        places.update({f'grip_{side}':grip[2], f'rest_{side}':(sign*(width+.02),iron_y+.09,iron_z),
+                       f'sole_{side}':(sign*(width+.02),iron_y+.025,iron_z),
+                       f'knee_{side}':(sign*(flank(seat_y-.27,.74,sign)+.065),seat_y-.27,.74)})
+    offsets = {name:[round(float(v),3) for v in np.array(p)+[0,0,TREE_START]-PELVIS] for name,p in places.items()}
+    path = Path(__file__).parent/'ref'/'rider.json'
+    if os.environ.get('PARASAUR_FIT') == '1':
+        path.write_text(json.dumps(offsets,indent=2)+'\n')
+    elif json.loads(path.read_text()) != offsets:
+        raise ValueError('The rider sockets need fitting with PARASAUR_FIT=1')
+    obj = m.obj('saddle')
+    obj.data.materials.append(bpy.data.materials.new('parasaur_tack'))
+    rig = bpy.data.objects['parasaur']
+    obj.parent = rig
+    obj.modifiers.new('Saddle skin','ARMATURE').object = rig
+    groups = [obj.vertex_groups.new(name=name) for name in ('pelvis','chest')]
+    for v in obj.data.vertices:
+        t = float(np.clip(((-v.co.y+.36)/.47-.17)/1.5,0,1))
+        chest = t*t*(3-2*t)
+        for g,w in zip(groups,[1-chest,chest]):
+            if w > 0:
+                g.add([v.index],w,'REPLACE')
     uv=obj.data.uv_layers.new(name='Tack')
     # Tile small original woven/stitched/leather/metal swatches along the cuts.
     for face,tag in zip(obj.data.polygons,m.tags):

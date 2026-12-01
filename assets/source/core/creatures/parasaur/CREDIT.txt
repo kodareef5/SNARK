@@ -1,0 +1,8 @@
+Parasaurolophus — model and textures by kenchoo, based on Parasaurolophus Jwd by HasanBODOAMAT.
+Both artists share the model under Creative Commons Attribution 4.0 International.
+https://sketchfab.com/3d-models/parasaurolophus-76e4a8b9f9b84ea4b4aaaee7cc5b7fed
+https://sketchfab.com/3d-models/parasaurolophus-jwd-8838fb86aeca419a9705504671a134eb
+https://creativecommons.org/licenses/by/4.0/
+
+SNARK adapted the mesh, weights, materials and levels of detail, and fitted its saddle,
+animation and death physics to the animal. The adapted model and textures are CC BY 4.0.

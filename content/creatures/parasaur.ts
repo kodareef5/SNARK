@@ -4,10 +4,10 @@ import { naturalRegion } from "../colours.ts";
 
 // Region positions are the six dye bytes carried by saved genomes.
 const REGIONS = [
-  naturalRegion("back", 0x365653, 0x3c503c, 0x405d69, 0x574333),
-  naturalRegion("sides", 0x839266, 0x968159, 0x79887d, 0xa4a07b),
-  naturalRegion("belly", 0xc6b58a, 0xd8c9a6, 0xb5b99a, 0xd9bb91),
-  naturalRegion("crest", 0xbc6747, 0xbf944d, 0x9f493e, 0xd98868),
+  naturalRegion("back", 0x363f44, 0x4c5965, 0x594b3d, 0x425b4b),
+  naturalRegion("sides", 0x504640, 0x625044, 0x716153, 0x596657),
+  naturalRegion("belly", 0x635a54, 0x786b5a, 0x797567, 0x887667),
+  naturalRegion("crest", 0x40505d, 0x48677a, 0x844e41, 0x586654),
 ];
 
 export const PARASAUR_DYES: readonly number[] = REGIONS.map((r) => r.colors[0]![0]);
@@ -59,7 +59,9 @@ export const PARASAUR: readonly Def[] = [
   { type: "item", class: "egg", id: "core:parasaur_egg", label: "parasaur egg", color: 9, stack: 100, weight: 5, eat: { food: 25, health: 25 }, spoilHours: (8 * 3600) / 140, decomposeHours: (30 * 60) / 140 },
   { type: "item", class: "egg", id: "core:parasaur_egg_fertile", label: "fertilised parasaur egg", color: 9, stack: 1, weight: 5, eat: { food: 25, health: 25 }, spoilHours: (8 * 3600) / 140 },
   // One seat, ARK's: the rider's, on the rig's `seat` socket, got onto and off from its left.
-  { type: "item", class: "saddle", id: "core:saddle_parasaur", stack: 1, weight: 10, label: "parasaur saddle", color: 3, saddle: { fits: "core:parasaur", armor: 25, seats: [{ id: "rider", driver: true, socket: "seat", anchor: [0, 2.57, 0.7], entry: [1.7, 0, 0.7] }] } },
+  { type: "item", class: "saddle", id: "core:saddle_parasaur", stack: 1, weight: 10, label: "parasaur saddle", color: 3, saddle: { fits: "core:parasaur", armor: 25, seats: [{ id: "rider", driver: true, socket: "seat", anchor: [0, 3.038, -.06], entry: [1.7, 0, -.06],
+    rider: { hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"], knees: ["knee_l", "knee_r"],
+      soles: { sockets: ["sole_l", "sole_r"], half: [.08,.09] }, grips: { radius: .021, span: [-.06,.08], forearmAlignment: 75 } } }] } },
   ...crafting("core:saddle_parasaur", { needs: [{ item: "core:hide", count: 80 }, { item: "core:fiber", count: 50 }, { item: "core:wood", count: 15 }], seconds: 10, xp: 6 }),
   { type: "engram", id: "core:engram-saddle_parasaur", label: "Parasaur saddle", level: 9, cost: 9, item: "core:saddle_parasaur" },
 ];

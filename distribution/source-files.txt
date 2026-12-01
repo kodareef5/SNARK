@@ -2186,6 +2186,7 @@ assets/source/core/creatures/pachy/sound/takes/hurt/moss-pt-8890-04305.wav
 assets/source/core/creatures/pachy/sound/takes/startled/moss-pt-8880-00205.wav
 assets/source/core/creatures/pachy/sound/takes/startled/moss-pt-8880-06325.wav
 assets/source/core/creatures/pachy/sound/takes/step/moss-pt-8920-02477.wav
+assets/source/core/creatures/parasaur/CREDIT.txt
 assets/source/core/creatures/parasaur/parasaur.snpk
 assets/source/core/creatures/parasaur/skin.npz
 assets/source/core/creatures/parasaur/sound/takes/attack/moss-pt-2800-02065.wav
@@ -2230,14 +2231,7 @@ assets/source/core/creatures/parasaur/sound/takes/step/moss-pt-6680-07102.wav
 assets/source/core/creatures/parasaur/sound/takes/step/moss-pt-6681-01687.wav
 assets/source/core/creatures/parasaur/sound/takes/step/moss-pt-6681-04377.wav
 assets/source/core/creatures/parasaur/sound/takes/step/moss-pt-6681-05702.wav
-assets/source/core/creatures/parasaur/tex/parasaur_face_base.png
-assets/source/core/creatures/parasaur/tex/parasaur_face_decay.png
-assets/source/core/creatures/parasaur/tex/parasaur_face_height.png
-assets/source/core/creatures/parasaur/tex/parasaur_face_hurt.png
-assets/source/core/creatures/parasaur/tex/parasaur_face_mask.png
-assets/source/core/creatures/parasaur/tex/parasaur_face_mask2.png
-assets/source/core/creatures/parasaur/tex/parasaur_face_normal.png
-assets/source/core/creatures/parasaur/tex/parasaur_face_packed.png
+assets/source/core/creatures/parasaur/source.glb
 assets/source/core/creatures/parasaur/tex/parasaur_hide_base.png
 assets/source/core/creatures/parasaur/tex/parasaur_hide_decay.png
 assets/source/core/creatures/parasaur/tex/parasaur_hide_height.png

@@ -1,4 +1,4 @@
-"""Create the hadrosaur's original axial, mandibular and limb chains."""
+"""Create the native rig at the fitted axial, jaw and limb pivots."""
 import bpy
 from plan import BONES, blender
 

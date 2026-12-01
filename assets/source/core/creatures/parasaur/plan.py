@@ -1,82 +1,59 @@
-"""Parasaur in model metres. X is left, H is altitude and Z points to its beak."""
-import numpy as np
+"""Fit the native joints to the imported hadrosaur in metres, Y up and +Z forward."""
+import math
+
 
 def blender(p):
-    x,h,z = p
-    return (x,-z,h)
+    x, h, z = p
+    return x, -z, h
 
-# Forward station, half width, lowest and highest skin. The dorsal line stays
-# high over the sacrum; the thorax slopes down before the neck lifts the face.
-AXIS = [
- (-4.42,.018,1.15,1.19),(-4.19,.049,1.14,1.24),(-3.78,.086,1.16,1.35),
- (-3.27,.136,1.23,1.54),(-2.77,.204,1.30,1.76),(-2.28,.289,1.37,2.03),
- (-1.82,.389,1.37,2.29),(-1.43,.487,1.30,2.48),(-1.04,.565,1.18,2.59),
- (-.63,.608,1.07,2.64),(-.18,.626,.985,2.60),(.26,.619,.955,2.49),
- (.66,.575,.993,2.392),(1.00,.492,1.14,2.325),(1.27,.401,1.37,2.36),
- (1.49,.318,1.65,2.43),(1.72,.270,1.88,2.56),(1.91,.252,2.08,2.70),
- (2.05,.257,2.23,2.81),(2.18,.280,2.31,2.94),(2.31,.294,2.39,3.035),
- (2.43,.287,2.435,3.022),(2.57,.238,2.44,2.942),(2.71,.192,2.445,2.835),
- (2.85,.164,2.425,2.73),(2.97,.167,2.407,2.65),(3.08,.191,2.396,2.565),
- (3.17,.199,2.387,2.515),(3.235,.165,2.382,2.475),(3.266,.085,2.393,2.442)]
-# Distinct lower oral margin. The enlarged surangular carries the cheek and
-# narrows to the lower horny bill, leaving a slit in front of the dental battery.
-JAW = [(2.065,.049,2.34,2.46),(2.16,.170,2.310,2.476),(2.29,.220,2.310,2.485),
-       (2.42,.221,2.302,2.485),(2.58,.184,2.291,2.468),(2.72,.149,2.294,2.45),
-       (2.86,.133,2.297,2.430),(3.015,.149,2.298,2.401),(3.13,.177,2.315,2.390),
-       (3.202,.138,2.338,2.38),(3.224,.051,2.353,2.375)]
-CREST = [(1.005,.008,3.408,3.425),(1.023,.041,3.388,3.453),(1.06,.067,3.369,3.482),(1.13,.089,3.358,3.537),(1.23,.108,3.369,3.57),
-         (1.40,.123,3.382,3.612),(1.62,.137,3.354,3.605),(1.86,.148,3.283,3.548),
-         (2.055,.16,3.177,3.463),(2.215,.177,3.04,3.365),(2.365,.202,2.835,3.225),
-         (2.52,.204,2.69,3.065),(2.68,.149,2.628,2.87),(2.82,.071,2.59,2.72)]
-# Muscle envelopes sampled from sole through hip/shoulder: altitude, lateral
-# centre, forward centre, lateral radius, fore-aft radius.
-HIND = [(0.03,.458,-.68,.159,.171),(.115,.462,-.67,.168,.189),(.21,.464,-.70,.126,.159),
- (.37,.466,-.75,.09,.125),(.57,.471,-.83,.086,.109),(.72,.481,-.88,.109,.139),
- (.83,.494,-.865,.121,.144),(.98,.51,-.755,.132,.182),(1.13,.515,-.64,.163,.229),
- (1.27,.519,-.54,.194,.267),(1.405,.523,-.468,.215,.292),(1.57,.505,-.527,.240,.371),
- (1.77,.487,-.65,.272,.409),(1.96,.458,-.754,.271,.402),(2.11,.428,-.813,.248,.358),
- (2.27,.393,-.828,.204,.289),(2.40,.365,-.841,.142,.194),(2.46,.32,-.85,.055,.082)]
-FORE = [(.019,.438,1.117,.130,.152),(.055,.438,1.125,.149,.170),(.118,.441,1.102,.143,.160),(.169,.443,1.069,.123,.135),(.223,.447,1.021,.095,.100),(.286,.448,.982,.076,.090),
- (.375,.447,.971,.069,.085),(.565,.448,.971,.071,.092),(.744,.452,.915,.093,.114),
- (.899,.454,.859,.105,.132),(1.045,.458,.796,.124,.151),(1.165,.463,.779,.136,.18),
- (1.30,.465,.818,.160,.189),(1.45,.454,.912,.180,.211),(1.64,.430,.962,.205,.257),
- (1.82,.395,.949,.214,.271),(2.00,.365,.862,.181,.234),(2.14,.338,.797,.115,.181),
- (2.23,.303,.72,.054,.104)]
-HIND_JOINTS = [(.446,1.965,-.773),(.508,1.27,-.410),(.482,.735,-.906),(.458,.122,-.670)]
-FORE_JOINTS = [(.397,1.816,.954),(.469,1.04,.749),(.439,.222,1.032)]
-TORSO = [('pelvis',None,(0,1.965,-.773),(0,1.855,.18)),
- ('chest','pelvis',(0,1.855,.18),(0,1.898,1.105)),
- ('neck_1','chest',(0,1.898,1.105),(0,2.112,1.605)),
- ('neck_2','neck_1',(0,2.112,1.605),(0,2.58,2.19)),
- ('skull','neck_2',(0,2.58,2.19),(0,2.488,3.18)),
- ('jaw','skull',(0,2.48,2.235),(0,2.353,3.20))]
-TAIL = [(0,1.965,-.773),(0,1.89,-1.60),(0,1.68,-2.33),(0,1.436,-3.04),(0,1.27,-3.71),(0,1.171,-4.42)]
-BONES = list(TORSO)
-BONES += [('crest_root','skull',(0,2.96,2.40),(0,3.39,1.90)),
-          ('crest_tip','crest_root',(0,3.39,1.90),(0,3.42,1.025))]
-for i,(a,b) in enumerate(zip(TAIL, TAIL[1:])):
-    BONES.append((f'tail_{i+1}', 'pelvis' if i==0 else f'tail_{i}', a,b))
-for side,sign in [('l',1),('r',-1)]:
-    for names,points,root in [
-        (['thigh','shank','hock','toes'],HIND_JOINTS+[(.462,.074,-.336)],'pelvis'),
-        (['upper_arm','forearm','manus'],FORE_JOINTS+[(.437,.042,1.135)],'chest')]:
-        for i,name in enumerate(names):
-            def mirror(p): return (sign*p[0],p[1],p[2])
-            BONES.append((name+'_'+side,root if i==0 else names[i-1]+'_'+side,mirror(points[i]),mirror(points[i+1])))
 
-def interpolate(rows, subdivisions=4):
-    """Shape-preserving cubic Hermite over strictly increasing stations."""
-    a=np.array(rows,dtype=float)
-    x=a[:,0]; y=a[:,1:]; h=np.diff(x); delta=np.diff(y,axis=0)/h[:,None]
-    m=np.zeros_like(y); m[0]=delta[0];m[-1]=delta[-1]
-    for i in range(1,len(a)-1):
-        pos=delta[i]*delta[i-1]>0
-        w1=2*h[i]+h[i-1];w2=h[i]+2*h[i-1]
-        m[i,pos]=(w1+w2)/(w1/delta[i-1,pos]+w2/delta[i,pos])
-    out=[]
-    for i in range(len(h)):
-        for t in np.arange(subdivisions)/subdivisions:
-            v=(2*t**3-3*t*t+1)*y[i]+(-2*t**3+3*t*t)*y[i+1]
-            v+=(t**3-2*t*t+t)*h[i]*m[i]+(t**3-t*t)*h[i]*m[i+1]
-            out.append([x[i]+t*h[i],*v])
-    return np.array(out+[list(a[-1])])
+def bend(h, z, angle, pivot_h, pivot_z):
+    sine = math.sin(math.radians(angle))
+    cosine = math.cos(math.radians(angle))
+    above = h - pivot_h
+    ahead = z - pivot_z
+    return pivot_h + cosine * above + sine * ahead, pivot_z + cosine * ahead - sine * above
+
+
+def fit(x, h, z, neck=0, jaw=0, heel=0):
+    h, z = bend(h, z, 10 * jaw, 4.06, 5.68)
+    h, z = bend(h, z, 22 * neck, 3.85, 2.62)
+    return x * .47, (h + .535 - .103 * heel) * .47, z * .47 - .36
+
+
+HIND_JOINTS = [
+    fit(.87, 4.03, -.49), fit(.96, 2.12, -.29),
+    fit(.89, .78, -1.09, heel=.65), fit(.96, -.16, -.84, heel=1),
+]
+FORE_JOINTS = [
+    fit(.72, 3.33, 2.78), fit(.73, 1.29, 2.38), fit(.69, -.10, 2.77),
+]
+PELVIS = fit(0, 4.03, -.49)
+CHEST = fit(0, 3.85, 1.09)
+NAPE = fit(0, 3.85, 2.62)
+NECK = fit(0, 3.63, 4.02, neck=.7)
+SKULL = fit(0, 3.91, 5.46, neck=1)
+JAW = fit(0, 4.06, 5.68, neck=1)
+BILL = fit(0, 3.28, 7.30, neck=1)
+LIP = fit(0, 2.90, 6.99, neck=1, jaw=1)
+CREST = [fit(0, h, z, neck=1) for h, z in [(4.87, 6.28), (5.58, 5.28), (5.89, 3.84)]]
+BONES = [
+    ('pelvis', None, PELVIS, CHEST), ('chest', 'pelvis', CHEST, NAPE),
+    ('neck_1', 'chest', NAPE, NECK), ('neck_2', 'neck_1', NECK, SKULL),
+    ('skull', 'neck_2', SKULL, BILL), ('jaw', 'skull', JAW, LIP),
+    ('crest_root', 'skull', CREST[0], CREST[1]),
+    ('crest_tip', 'crest_root', CREST[1], CREST[2]),
+]
+TAIL = [fit(0, h, z) for h, z in [(4.03, -.49), (4.3, -2.21), (4.46, -3.77),
+                                    (4.53, -5.48), (4.49, -7.29), (4.24, -9.34)]]
+for i, (a, b) in enumerate(zip(TAIL, TAIL[1:])):
+    BONES.append((f'tail_{i+1}', f'tail_{i}' if i else 'pelvis', a, b))
+for side, sign in [('l', 1), ('r', -1)]:
+    for names, points, parent in [
+        (['thigh', 'shank', 'hock', 'toes'], HIND_JOINTS + [fit(.99, -.31, .04, heel=1)], 'pelvis'),
+        (['upper_arm', 'forearm', 'manus'], FORE_JOINTS + [fit(.68, -.44, 3.05)], 'chest'),
+    ]:
+        for i, name in enumerate(names):
+            a, b = points[i:i + 2]
+            BONES.append((f'{name}_{side}', parent, (sign*a[0], *a[1:]), (sign*b[0], *b[1:])))
+            parent = f'{name}_{side}'

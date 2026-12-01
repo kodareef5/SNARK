@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "f7cbf0a66fb1f1d2",
+    "id": "b00f4514311cd55b",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -29,7 +29,7 @@
       {"name": "core-creatures-onyc", "file": "core-creatures-onyc.fa7a097ab951.tar.zst", "bytes": 2838928, "sha256": "fa7a097ab951e133c1c8208b0d5680f8aaa196ea68f7400f9680b9f118886454"},
       {"name": "core-creatures-ovis", "file": "core-creatures-ovis.a229802e4a9a.tar.zst", "bytes": 3150752, "sha256": "a229802e4a9a7ef4c1deed49abe0ef54e14978cef022223f06479c14d9775b73"},
       {"name": "core-creatures-pachy", "file": "core-creatures-pachy.ff0615d5f855.tar.zst", "bytes": 2020709, "sha256": "ff0615d5f855e552b9744245f562affb758c6ce56b5d3a3a831a682069143d6a"},
-      {"name": "core-creatures-parasaur", "file": "core-creatures-parasaur.e85351f19724.tar.zst", "bytes": 29729641, "sha256": "e85351f19724e417abd7e1f4f7dcafe87c2307c2482f29e1559b0afb19a1cd82"},
+      {"name": "core-creatures-parasaur", "file": "core-creatures-parasaur.969ad10d5d16.tar.zst", "bytes": 20196111, "sha256": "969ad10d5d16d06c063c6b97f8edb2cfdebad6153a58e5499cfbd3bf5483e618"},
       {"name": "core-creatures-phiomia", "file": "core-creatures-phiomia.2749a23587e4.tar.zst", "bytes": 2760347, "sha256": "2749a23587e4fa40ee6b5391ba66fdeed419b4faec79c2e369c80d59ee785917"},
       {"name": "core-creatures-piranha", "file": "core-creatures-piranha.e9b4a6913d8a.tar.zst", "bytes": 1845249, "sha256": "e9b4a6913d8a21dc8b15acfefc704e1505de14eea5c8617e989eacdec8257ebc"},
       {"name": "core-creatures-plesio", "file": "core-creatures-plesio.4a714d56cf2d.tar.zst", "bytes": 2552575, "sha256": "4a714d56cf2d77939f9b4db886e285cfa36028e8e9d61beacadaf793c4db9618"},
