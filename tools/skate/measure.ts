@@ -90,6 +90,7 @@ for (const rig of body.header.rigs!) {
   for (const shoe of rig.soles!) {
     if (bench && (rig.id !== "human_m" || !shoe.mesh.includes("/cloth/"))) continue;
     const lod = shoes.find(s => s.id === shoe.mesh)!.lods[0]!, blend = new SkateBlend();
+    blend.speed = 4;
     const vertices = new Float64Array(lod.positions.length), previous = new Float32Array(6);
     if (!soleOffsets(shoe.points,rest,scale,soles)) throw new Error("Missing calibration for "+shoe.mesh);
     const draw = (tick: number) => {
