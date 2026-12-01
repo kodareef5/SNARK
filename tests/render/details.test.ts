@@ -25,7 +25,7 @@ import { detailsAtlas, parsePack } from "../../shared/pack/pack.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
 import { splitPack } from "../../tools/pack/split.ts";
 import { buildPack } from "../../tools/pack/write.ts";
-import { MODE_SWIM } from "../../shared/sim/character.ts";
+import { MODE_SWIM, MODE_FLYER } from "../../shared/sim/character.ts";
 import { GEAR_COUNT } from "../../shared/sim/entities.ts";
 import { ACT_SWING, HOLD_TOOL } from "../../shared/sim/weapon.ts";
 import { buildProvingHeightfield } from "../../shared/world/proving.ts";
@@ -130,7 +130,8 @@ test("a client reads each occasion from what it already has of a body, once, and
   run(330, (s) => (s.grounded = false));
   run(331, (s) => (s.mode = MODE_SWIM));
   // Taking off; then knocked out in the air, it goes down only as it reaches the ground, once.
-  run(340, (s) => ((s.cue = CUE_TAKEOFF), (s.cueStart = 340)));
+  // A take-off is a flyer's: a walker's jump cue reads as no occasion.
+  run(340, (s) => ((s.cue = CUE_TAKEOFF), (s.cueStart = 340), (s.mode = MODE_FLYER)));
   run(350, (s) => (s.grounded = false));
   run(351, (s) => ((s.grounded = false), (s.out = true), (s.cue = CUE_TORPOR), (s.cueStart = 351)));
   run(380, (s) => ((s.out = true), (s.cue = CUE_LAND), (s.cueStart = 380)));
