@@ -183,6 +183,15 @@ def shield(a, owner, start, end, ang, sweep, tile):
     a.loft(loops,owner,tile,trim=lambda j,i: EDGE if j == 0 and i < len(angles)-1 else tile if i < len(angles)-1 else FRAME,contour='shell')
 
 
+def saddle_recess(assembly):
+    """Press the barrel, ribs and overlapping leaves into the shared saddle's stirrup channel."""
+    for p in assembly.xyz:
+        x,y,z=p
+        span=np.interp(z,[-.85,-.46,-.28,.24,.40,.72],[0,.70,1,1,.85,0])
+        inset=np.interp(y,[2.02,2.17,2.30,2.48,2.66,2.80,2.94,3.10],[0,.22,.41,.45,.53,.59,.48,0])
+        p[0]=x*(1-span*inset)
+
+
 def torso(a):
     spindle(a, ['tail_2','tail_1','pelvis','pelvis','pelvis','chest','chest','chest','neck_1','neck_1'],
             [(z,y,w*.91,h*.94) for z,y,w,h in BODY],FRAME,20,
@@ -409,6 +418,7 @@ def legs(a):
 def detail(level=0):
     a=Assembly(level)
     torso(a)
+    saddle_recess(a)
     tail(a)
     neck(a)
     head(a)

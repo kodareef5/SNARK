@@ -3,7 +3,7 @@ import json
 from math import cos, pi, sin
 from pathlib import Path
 import numpy as np
-from geometry import Assembly, COPPER, CREST, DARK, ENAMEL, FRAME, IVORY, BELLY, LENS, JOINTS, STEEL, spindle
+from geometry import Assembly, COPPER, CREST, DARK, ENAMEL, FRAME, IVORY, BELLY, LENS, JOINTS, STEEL, saddle_recess, spindle
 
 # Joint name, fore-aft station, centre height, half breadth and half depth.
 SPINE = [
@@ -77,8 +77,8 @@ def limb(a,side,hind,level):
 
 def make(level):
     a=Assembly()
-    use=[[i for i in range(len(SPINE)) if i not in (1,12)],[0,2,4,6,8,10,11,13,15,16,17,19,20,21,23,25],
-         [0,2,4,6,8,10,11,13,15,17,19,21,25]][level]
+    use=[[i for i in range(len(SPINE)) if i!=1],[0,2,4,6,8,10,11,12,13,15,16,17,19,20,21,23,25],
+         [0,2,4,6,8,10,11,12,13,15,17,19,21,25]][level]
     rows=[SPINE[i] for i in use]
     n=[7,5,4][level]
     def tile(j,i):
@@ -90,6 +90,7 @@ def make(level):
         if n*.3 < i < n*.65: return BELLY if z>-.8 else FRAME
         return IVORY
     spindle(a,[r[0] for r in rows],[r[1:] for r in rows],IVORY,n,trim=tile,smooth=False)
+    saddle_recess(a)
     head(a,level)
     for side in ['l','r']:
         for hind in [True,False]: limb(a,side,hind,level)
