@@ -4,6 +4,8 @@
 
 import { expect, test } from "bun:test";
 import { airGoal, clearFlight, type AirState, type Flight } from "../../server/cast/fly.ts";
+import { dress } from "../../server/commands/combat.ts";
+import type { Scene } from "../../shared/cast/catalogue.ts";
 import type { Body } from "../../server/cast/verbs/api.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { vehiclePoint } from "../../shared/sim/vehicle-frame.ts";
@@ -182,4 +184,48 @@ test("a pilot climbs before a guarded crossing and refuses a guarded descent", (
   st.x = fl.tx = 60;
   airGoal(st, fl, "land");
   expect(clearFlight(st, fl, "land", pass)).toBe(false);
+});
+
+test("a cast person in a tek suit flies it to the roof at its place and lands there", () => {
+  const { h, ana, ch, ent, at, body } = coast();
+  const sc: Scene = {
+    id: "test:suit", name: "test:suit", about: "", roles: [{ role: "pilot", archetypes: ["cast:pilot"], count: [1, 1] }], place: { tags: ["park"] },
+    script: { pilot: [{ do: "wait", s: [3, 3] }, { do: "fly", to: "place", land: true }, { do: "wait", s: [60, 60] }] },
+    tags: ["calm"], needs: [], weight: 0, cooldown: 0, most: 900,
+  };
+  ch.cast.scenes.set(sc.id, sc);
+  const w = h.world, place = { x: 120, z: 380 }, height = 4.5;
+  const slab = w.reg.index.get("core:ceiling_stone")!, wall = w.reg.index.get("core:wall_stone")!, ground = w.hf.heightAt(place.x, place.z);
+  for (let i = -1; i <= 1; i++) {
+    for (let j = -1; j <= 1; j++) w.structs.add(slab, place.x + 3 * i, ground + height - w.reg.halfY[slab]!, place.z + 3 * j, 0, 0, 10000);
+    for (const side of [-1, 1]) for (let y = 1.5; y < height; y += 3) {
+      w.structs.add(wall, place.x + 3 * i, ground + y, place.z + side * 4.5, 0, 0, 10000);
+      w.structs.add(wall, place.x + side * 4.5, ground + y, place.z + 3 * i, 16384, 0, 10000);
+    }
+  }
+  // A survivor watches from by the place, so the flyer is awake: unseen, it goes on foot.
+  h.say(ana, `tp ${place.x + 15} ${place.z + 15}`);
+  h.run(500);
+  const s = ch.cast.play(sc.id, place)!;
+  let dressed = false, top = -Infinity, flown = 0;
+  for (let t = 0; t < 120 && ch.stage.counts.landed === 0; t++) {
+    h.run(1000);
+    const b = body(s, "pilot");
+    if (!b) continue;
+    if (!dressed) {
+      const rec = h.host.records.byPid.get(b.pid)!;
+      for (const piece of ["hat", "shirt", "gloves", "pants", "boots"]) dress(h.host, rec, w.reg.index.get(`core:meridian_${piece}`)!);
+      h.host.refreshBody(rec);
+      dressed = true;
+    }
+    if (h.host.flight.get(ent(b.pid))) flown++;
+    top = Math.max(top, at(b.pid)!.y - ground);
+  }
+  expect(ch.stage.counts.landed).toBe(1);
+  const p = at(body(s, "pilot")!.pid)!;
+  expect([p.grounded, Math.hypot(p.x - place.x, p.z - place.z) < 4]).toEqual([true, true]);
+  expect(p.y - ground).toBeCloseTo(height, 0);
+  expect(flown).toBeGreaterThan(0);
+  expect(top).toBeGreaterThan(height);
+  h.host.shutdown();
 });
