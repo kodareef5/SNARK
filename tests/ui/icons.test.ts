@@ -95,7 +95,7 @@ test("an item is drawn from its own dropped mesh, else its own held mesh, and ne
 });
 
 test("a saddle without dropped art shows its fitted equipment in inventory", () => {
-  const items = ["core:saddle_great_white_shark", "core:saddle_great_white_shark_tek"];
+  const items = ["core:saddle_great_white_shark", "core:saddle_great_white_shark_tek", "core:saddle_rex_tek"];
   const worn = items.map(id => id + "/worn");
   const subjects = iconSubjects(reg.defs, id => worn.includes(id));
   for (const id of items) expect(subjects.find(s => s.owner === id)?.mesh).toBe(id + "/worn");
