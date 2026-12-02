@@ -68,6 +68,8 @@ export class AgentFlightPilot {
   /** The nearest the suit has come to the gate it makes for, and the tick it last got nearer. */
   private best = Infinity;
   private bestTick = 0;
+  /** The suit got no nearer its gate for STALL_S under the city flyer and again under the hand pilot: the trip is stuck. */
+  stuck = false;
 
   private readonly session: ClientSession;
   private readonly remote: RemoteSample;
@@ -84,6 +86,7 @@ export class AgentFlightPilot {
     this.lastTick = -1;
     this.yawDuty = this.liftDuty = 0;
     this.best = Infinity;
+    this.stuck = false;
   }
 
   /** Whether the suit is being flown now: a new destination then carries the same flight on. */
@@ -123,6 +126,7 @@ export class AgentFlightPilot {
       for (const p of via) course.add(GATE_NEAR, p.x, p.y + mid, p.z, 0, 1, 2, 2, VIA_RADIUS);
       course.add(kind, x, gy, z, 0, 1, 2, 2, radius);
       this.best = Infinity;
+      this.stuck = false;
       // A new destination is the city flyer's again, though the hand pilot took the last one over.
       if (f.mode === "suit" && f.city && !f.pilot.directKeys) {
         f.pilot.directKeys = cityKeys(f.city, f.pilot);
@@ -132,15 +136,19 @@ export class AgentFlightPilot {
       course.move(last, x, gy, z, 0, 0, 0);
       course.radius[last] = radius;
     }
-    // A city flyer that gets no nearer its gate for a while hands the rest of the way to the hand pilot.
-    if (f.mode === "suit" && f.pilot.directKeys) {
+    // A city flyer that gets no nearer its gate for a while hands the rest of the way to the hand pilot; the hand pilot
+    // getting no nearer either, the trip is stuck.
+    if (f.mode === "suit") {
       const i = Math.min(f.pilot.gate, course.n - 1), d = Math.hypot(course.gx[i]! - b.x, course.gy[i]! - mid - b.y, course.gz[i]! - b.z);
       if (d < this.best - ON || this.best === Infinity) {
         this.best = d;
         this.bestTick = s.simTick;
       } else if (s.simTick - this.bestTick > STALL_S * TICK_RATE) {
-        f.pilot.directKeys = null;
-        f.pilot.fair.turn = 0;
+        if (f.pilot.directKeys) {
+          f.pilot.directKeys = null;
+          f.pilot.fair.turn = 0;
+          this.bestTick = s.simTick;
+        } else this.stuck = true;
       }
     }
     const k = this.keys, budget = this.budget;
