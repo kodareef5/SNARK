@@ -128,17 +128,20 @@ test("a rex's legs shove a lying body aside and walk on; a dodo is no solid", ()
   for (const [yaw, off] of [[0, 0], [Math.PI / 2, 0], [0, .4], [Math.PI / 2, .4]] as const) {
     const w = flat(), r = layHuman(40 + off, 0, 40, yaw, true);
     for (let f = 0; f < 30; f++) r.step(w, STEP);
-    const x0 = r.x[0]!, z0 = r.x[2]!;
-    let z = 32;
+    const z0 = r.x[2]!;
+    let z = 32, fastest = 0;
     for (let f = 0; f < 150; f++) {
-      const next = z + 3 * STEP;
+      const next = z + 3 * STEP, px = r.x[0]!, pz = r.x[2]!;
       r.movers = [{ from: at(40, 0, z), to: at(40, 0, next), boxes: rex!.boxes, aside: !rex!.vehicle }];
       r.step(w, STEP);
       z = next;
+      fastest = Math.max(fastest, Math.hypot(r.x[0]! - px, r.x[2]! - pz) / STEP);
     }
-    // Shoved out past the side of its legs, not carried along the 15 m it walked.
-    expect(Math.abs(r.x[0]! - x0), `yaw ${yaw} off ${off}`).toBeGreaterThan(rex!.boxes[3]!);
+    // It ends out past the side of the legs, not carried along the 15 m they walked, and it left at the push's
+    // speed: its hips never moved faster than 4 m/s.
+    expect(Math.abs(r.x[0]! - 40), `yaw ${yaw} off ${off}`).toBeGreaterThan(rex!.boxes[3]!);
     expect(Math.abs(r.x[2]! - z0), `yaw ${yaw} off ${off}`).toBeLessThan(1);
+    expect(fastest, `yaw ${yaw} off ${off}`).toBeLessThan(4);
   }
 });
 

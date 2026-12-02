@@ -208,6 +208,8 @@ export class Ragdoll {
   private still = 0;
   private stillMove = 0;
   private readonly stillX: Float64Array;
+  /** How far each body was pushed this substep out from under what walks over it: its capsules and contacts share one push. */
+  private readonly asideOut: Float64Array;
   private readonly stillQ: Float64Array;
   /** The structures and nodes near it, gathered once a call: the ref, and 1 for a node, 2 for a structure with convex parts. */
   private readonly refs = new Uint32Array(MOST_REFS);
@@ -290,6 +292,7 @@ export class Ragdoll {
     this.swingNow = new Float64Array(n);
     this.twistNow = new Float64Array(n);
     this.stillX = new Float64Array(n * 3);
+    this.asideOut = new Float64Array(n * 3);
     this.stillQ = new Float64Array(n * 4);
     this.owner = new Int16Array(skel.bones);
     this.rel = new Float64Array(skel.bones * 4);
@@ -1076,6 +1079,7 @@ export class Ragdoll {
     if (pairs) this.apart();
     if (this.movers.length) this.placeMovers(t);
     this.nc = 0;
+    if (this.movers.length) this.asideOut.fill(0);
     for (let i = 0; i < n; i++) if (!anchored[i]) this.collide(world, i);
     for (let c = 0; c < this.contactBone.length; c++) if (!anchored[this.contactOwner[c]!]) this.collide(world, this.contactOwner[c]!, c);
     this.velocities(h);
@@ -1475,6 +1479,11 @@ export class Ragdoll {
     const reach = Math.sqrt(gx * gx + gy * gy + gz * gz) + r;
     const len = gx * gx + gy * gy + gz * gz;
     const boxes = this.movers[m]!.boxes, aside = this.movers[m]!.aside === true;
+    let side = 1;
+    if (aside) {
+      quatUnrotate(mq, mo, x[0]! - px, x[1]! - py, x[2]! - pz, local, 0);
+      side = local[0]! < 0 ? -1 : 1;
+    }
     for (let b = 0; b < boxes.length; b += 6) {
       const hx = boxes[b + 3]!, hy = boxes[b + 4]!, hz = boxes[b + 5]!;
       const lx = fx - boxes[b]!, ly = fy - boxes[b + 1]!, lz = fz - boxes[b + 2]!;
@@ -1497,8 +1506,9 @@ export class Ragdoll {
         if (aside) {
           // Out to the side it is on, from in front of the box as from inside it.
           if (Math.abs(ay) >= hy + r || Math.abs(az) >= hz + r || Math.abs(ax) >= hx + r) continue;
-          nx = ax < 0 ? -1 : 1; ny = 0; nz = 0;
-          deep = hx + r - Math.abs(ax);
+          // The whole body goes to the side its root is on, so its two ends are not pushed apart under the walker.
+          nx = side; ny = 0; nz = 0;
+          deep = hx + r - side * ax;
         } else if (d > 1e-9) {
           if (d >= r) continue;
           deep = r - d;
@@ -1537,7 +1547,15 @@ export class Ragdoll {
     this.touched = true;
     if (ny > .35) this.supported = true;
     const toward = svx * nx + svy * ny + svz * nz;
-    const most = (PUSH_OUT + (toward > 0 ? toward : 0)) * this.h;
+    let most = (PUSH_OUT + (toward > 0 ? toward : 0)) * this.h;
+    if (slick) {
+      // A body under a walker's feet leaves at the push's speed, not that speed for each of its capsules.
+      const out = this.asideOut, o = i * 3;
+      const done = out[o]! * nx + out[o + 1]! * ny + out[o + 2]! * nz;
+      if (done > 0) most = most > done ? most - done : 0;
+      const d = deep > most ? most : deep;
+      out[o]! += nx * d; out[o + 1]! += ny * d; out[o + 2]! += nz * d;
+    }
     if (deep > most) deep = most;
     quatUnrotate(this.q, i * 4, rx, ry, rz, g4, 0);
     const lx = g4[0]!, ly = g4[1]!, lz = g4[2]!;

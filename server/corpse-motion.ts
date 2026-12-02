@@ -23,6 +23,8 @@ interface Told {
 const BYTES_PER_SNAPSHOT = 16384;
 /** Corrections sent a client in a snapshot: checkpoints of bodies it already lays, which a car or a creature disturbs. */
 const CORRECTIONS_PER_SNAPSHOT = 2;
+/** Corrections besides, of bodies whose carrier let go or took them up since the client's checkpoint: its replay parts from the server's there. */
+const RELEASES_PER_SNAPSHOT = 2;
 /** Sorts a body a client has no checkpoint of before every correction. */
 const CORRECTION = 1e12;
 
@@ -50,6 +52,7 @@ export class CorpseReplication {
   private readonly from: MotionSource[] = [];
   private readonly revisions: number[] = [];
   private readonly keys: number[] = [];
+  private readonly released: number[] = [];
   private readonly order: number[] = [];
   private readonly byKey = (a: number, b: number): number => this.keys[a]! - this.keys[b]! || a - b;
   constructor(game: GameServer, sources: readonly MotionSource[], launches?: ReadonlyMap<number, CorpseMotion>) {
@@ -118,13 +121,14 @@ export class CorpseReplication {
       const age = Math.max(1, tick - (had?.tick ?? 0));
       const release = had?.carrier && had.carrier !== (source.motionCarrier?.(e) ?? 0);
       keys[k] = fresh ? far : CORRECTION + far / (age * (release ? 4 : 1));
+      this.released[k] = release ? 1 : 0;
       order.push(k);
     }
     order.sort(this.byKey);
-    let left = BYTES_PER_SNAPSHOT, corrections = CORRECTIONS_PER_SNAPSHOT;
+    let left = BYTES_PER_SNAPSHOT, corrections = CORRECTIONS_PER_SNAPSHOT, releases = RELEASES_PER_SNAPSHOT;
     for (const k of order) {
-      const correction = keys[k]! >= CORRECTION;
-      if (correction && corrections === 0) { this.stats.deferred++; continue; }
+      const correction = keys[k]! >= CORRECTION, release = correction && this.released[k] === 1;
+      if (correction && (release ? releases : corrections) === 0) { this.stats.deferred++; continue; }
       const id = this.ids[k]!, motion = this.from[k]!.motion(this.ents[k]!, correction ? "correction" : "first");
       if (!motion) continue;
       const bytes = motion.data.length + 16;
@@ -134,7 +138,7 @@ export class CorpseReplication {
       const sent = writer.bytes().length;
       this.game.endOwn(c);
       left -= sent; this.stats.bytes += sent; this.stats.checkpoints++;
-      if (correction) { corrections--; this.stats.corrections++; }
+      if (correction) { if (release) releases--; else corrections--; this.stats.corrections++; }
       const carrier = this.from[k]!.motionCarrier?.(this.ents[k]!) ?? 0;
       const last = state.sent.get(id);
       if (last) { last.revision = this.revisions[k]!; last.tick = tick; last.carrier = carrier; }

@@ -45,6 +45,8 @@ type Row = (name: string, value: number, unit: string, budget?: number | null) =
 export interface PhysicsRun {
   clock?: () => number;
   seed?: number;
+  /** Where the braking car of the crowd run starts to brake, its z in metres: 92.5, the crowd's third rank, unless given. */
+  brakeAt?: number;
 }
 
 /** The process's CPU time in ms, to the microsecond: a thread's own is counted only in whole milliseconds. */
@@ -454,7 +456,7 @@ export function benchCrowd(section: Section, record: Row, run: PhysicsRun = {}, 
     const meter = new Meter(h, clock, () => {
       carZ.push(ents.z[car]!);
       if (held++ >= DRIVE_TICKS) return;
-      if (drive === "braking" && ents.z[car]! > 92.5) speed = Math.max(0, speed - 9 / TICK_RATE);
+      if (drive === "braking" && ents.z[car]! > (run.brakeAt ?? 92.5)) speed = Math.max(0, speed - 9 / TICK_RATE);
       if (drive === "turning") ents.vehicleYawRate[v] = ents.z[car]! > 86 ? 0.7 : 0;
       const yaw = drive === "turning" ? ents.vehicleYaw[v]! : 0;
       ents.vx[car] = Math.sin(yaw) * speed;

@@ -202,7 +202,7 @@ test("a visible corpse burst respects the existing reliable window and deferred 
   } finally { h.host.shutdown(); }
 });
 
-test("a watcher sees a lost roof sooner within its two corrections per snapshot", () => {
+test("a watcher is sent a lost roof at once, besides its two corrections a snapshot", () => {
   const { h, c, ents } = camp();
   try {
     const other = h.join("roadside");
@@ -229,12 +229,16 @@ test("a watcher sees a lost roof sooner within its two corrections per snapshot"
     expect(sent.splice(0)).toEqual(bodies);
     revision++;
     h.run(100);
+    // The body whose car let go since this watcher's checkpoint goes first and is not counted among the two.
     stream.sync(c, view);
-    expect(sent.splice(0)).toEqual([roof, bodies[0]!]);
+    expect(sent.splice(0)).toEqual([roof, bodies[0]!, bodies[1]!]);
+    // The roadside watcher's checkpoint was already off the car: its two nearest, then the third.
     stream.sync(roadside, view);
     expect(sent.splice(0)).toEqual(bodies.slice(0, 2));
+    stream.sync(roadside, view);
+    expect(sent.splice(0)).toEqual([roof]);
     stream.sync(c, view);
-    expect(sent.splice(0)).toEqual([bodies[1]!]);
-    expect(stream.stats.corrections).toBe(5);
+    expect(sent.splice(0)).toEqual([]);
+    expect(stream.stats.corrections).toBe(6);
   } finally { h.host.shutdown(); }
 });
