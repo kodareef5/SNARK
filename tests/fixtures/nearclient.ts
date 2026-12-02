@@ -54,6 +54,8 @@ export function nearClient(map: MapData, maker?: CityMaker) {
   scene.assets.tier = tierOf("high");
   scene.viewHeight = 540;
   scene.city!.makeMs = Infinity;
+  // Near meshes made whole however busy the machine: how a chunk's making is split changes which draws join.
+  scene.near!.makeMs = Infinity;
   const cam = new Camera();
   cam.aspect = 16 / 9;
   // What the card holds: each chunk's instances as last sent, and the levels of meshes on it.
