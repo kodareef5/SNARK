@@ -338,5 +338,10 @@
       {"city": "san-francisco", "cut": "62218c62e8", "file": "san-francisco-62218c62e8.3821b636104e.tar.gz", "bytes": 121825835, "sha256": "3821b636104e67e2ac0229037e2a9743c44d2933d0306586df8c0ab96b3e7170", "made": "2026-11-29T12:41:29.585Z"},
       {"city": "tampa", "cut": "58c2224125", "file": "tampa-58c2224125.475f9982d263.tar.gz", "bytes": 107221802, "sha256": "475f9982d2635c5c76a0f538a1e5d38d95ac8fed34bd70f3eeac024aa6b96dfd", "made": "2026-11-29T12:41:28.325Z"}
     ]
+  },
+  "pictures": {
+    "files": [
+      {"name": "cooked-pictures", "file": "cooked-pictures.432d4db4c610.tar.zst", "bytes": 242015581, "sha256": "432d4db4c6109bb049d00a4fd2262b237e8eca2793120162e4532ed7839e0725"}
+    ]
   }
 }

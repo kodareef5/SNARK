@@ -34,6 +34,9 @@ build them.
   installs one, and `bun run media art core-sfx` every archive whose name starts that way.
   With all of them installed, `bun run build` builds the painted game. Without them, the game
   uses generated geometry and the built-in HUD.
+- `bun run media pictures --archive PATH` installs the cooked desktop pictures from a
+  local archive. With the art installed, hosts can build the small BC file without Pillow.
+  Other checkouts on the same machine can run `bun run media pictures --offline`.
 - `bun run media kit CITY` restores one city's prepared data to `var/mapdata/CITY`. Then
   `bun tools/maps/city.ts CITY` builds `var/maps/CITY.snmap`. Stages whose code changed since the
   kit was packed run again; those need the Python environment in
@@ -63,6 +66,12 @@ client and maps are built, run `bun run wiki`. It writes `client/dist/wiki`, whi
 server serves at `/wiki/`. Photos are cached in `.cache/wiki/photographs`.
 
 ## Packing a release
+
+`python3 tools/release/pack.py pictures OUTPUT` packs the cooked decisions from a
+finished painted build and pins their archive in `distribution/release.json`.
+`--root CHECKOUT` reads a build in another worktree. The archive includes each
+qualifying AVIF and each decision to keep blocks. The host still installs the
+source art for the masks, small mips and other texture formats.
 
 1. With the art installed, `python3 tools/release/pack.py art OUTPUT` writes one archive to an
    asset and pins them in `distribution/release.json`. An unchanged asset packs to the same file
