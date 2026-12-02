@@ -6,15 +6,19 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
+import { REPAIRS_MATERIAL, ROAD_MATERIAL } from "../../content/surfaces.ts";
+import { storedStep } from "../../shared/pack/manifest.ts";
+import { joinPicture } from "../../shared/pack/picture.ts";
 import { textureParts } from "../../client/core/assets/port.ts";
 import { unfilterPart } from "../../shared/pack/stored.ts";
-import { MAP_ROLES, TEXTURE_FORMATS, type TextureRole } from "../../shared/pack/texture.ts";
+import { MAP_ROLES, TEXTURE_FORMATS, pictureBytes, type TextureRole } from "../../shared/pack/texture.ts";
 import { Rng } from "../../shared/rng.ts";
 import { buildTextures, eachTexture, writeTextures, type TextureSource } from "../../tools/pack/encode.ts";
+import { pictureEligible } from "../../tools/pack/pictures.ts";
 import { partHash } from "../../tools/pack/manifest.ts";
 import { splitPack } from "../../tools/pack/split.ts";
 import { storeParts } from "../../tools/pack/store.ts";
-import { materialMips } from "../../tools/pack/texture.ts";
+import { materialMips, writeTextureFile } from "../../tools/pack/texture.ts";
 import { textureRanges } from "../../tools/sizes.ts";
 import { TUBE, TUBE_PIXELS, tubePack, tubePictures } from "../fixtures/textured.ts";
 
@@ -185,4 +189,30 @@ test("a build whose textures are all made from what the last one's were takes it
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("picture steps keep their wire hashes between ordinary BC steps", async () => {
+  for (const role of ["mask", "mask2"] as const) expect(pictureEligible("test:cloth", role)).toBe(false);
+  for (const material of [ROAD_MATERIAL, REPAIRS_MATERIAL]) expect(pictureEligible(material + "/mro", "mro")).toBe(false);
+  const wire = joinPicture(new Uint8Array(480).fill(31));
+  const pictures = Array.from({ length: 10 }, (_, k) => k === 8 ? wire : new Uint8Array(pictureBytes("bc", "base", 1 << k, 4)).fill(k));
+  const entries = [pictures, pictures.slice(0, 9)].map(p => ({ role: "base" as const, block: 4, pictures: p, pictureSteps: 4 }));
+  const { bytes, placed } = writeTextureFile("bc", entries, true);
+  const manifest = splitPack(tubePack(), "tube").manifest;
+  manifest.meshes = [];
+  delete manifest.clips;
+  delete manifest.faces;
+  manifest.files = [{ name: "mixed.sntx", bytes: bytes.length, role: "tex", format: "bc" }];
+  manifest.textures = placed.map((p, i) => ({ id: "test:mixed" + i, role: "base", top: i ? 256 : 512, in: { bc: { file: 0, ...p } } }));
+  const result = await storeParts([{ name: "mixed.sntx", role: "tex", bytes }], manifest, { workers: 1, cache: null });
+  const [long, short] = manifest.textures.map(t => t.in.bc!);
+  expect(long!.at).toBe(short!.at);
+  expect(short!.stored).toEqual(long!.stored!.slice(0, 3));
+  expect(short!.hash).toEqual(long!.hash.slice(0, 3));
+  const before = storedStep(long!, "bc", "base", 0) + storedStep(long!, "bc", "base", 1);
+  expect(storedStep(long!, "bc", "base", 2)).toBe(wire.length);
+  expect(result.files[0]!.bytes.subarray(long!.at + before, long!.at + before + wire.length)).toEqual(wire);
+  expect(long!.hash[2]).toBe(partHash(wire));
+  expect(long!.stored![3]).toBeLessThan(pictures[9]!.length);
+  expect(long!.pictures).toBe(4);
 });

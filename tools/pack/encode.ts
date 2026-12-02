@@ -7,13 +7,14 @@ import { closeSync, copyFileSync, existsSync, linkSync, mkdirSync, openSync, rea
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { Worker } from "node:worker_threads";
-import { SURFACE_PREFIX } from "../../content/surfaces.ts";
+import { MASK_MATERIALS, SURFACE_PREFIX } from "../../content/surfaces.ts";
 import type { Manifest } from "../../shared/pack/manifest.ts";
 import { MATERIAL_CUTOUT, setTexture, textureOf } from "../../shared/pack/pack.ts";
 import { STORED_TEXTURE_VERSION } from "../../shared/pack/stored.ts";
-import { TEXTURE_FORMATS, TEXTURE_HEADER_BYTES, TEXTURE_ROLES, stepBytes, stepOffset, type TextureFormat, type TextureRole } from "../../shared/pack/texture.ts";
+import { TEXTURE_FORMATS, TEXTURE_HEADER_BYTES, TEXTURE_ROLES, type TextureFormat, type TextureRole } from "../../shared/pack/texture.ts";
 import type { AstcKind } from "./astc.ts";
 import { fileHash } from "./manifest.ts";
+import { PictureCook, hasPillow, pictureEligible, picturePython, pictureVersion } from "./pictures.ts";
 import type { SplitFile } from "./split.ts";
 import { PartStore, textureFilters, type StoreReport } from "./store.ts";
 import { isNeutral, laidOut, placedAt, rgbaTexture, textureHeader, TexturePrefixes, writeTextureFile, type EncodedTexture, type PlacedTexture } from "./texture.ts";
@@ -136,6 +137,13 @@ function keep(dir: string, key: string, picture: Uint8Array): void {
 export interface EncodeOptions {
   /** Worker threads. Every core where not given. */
   workers?: number;
+  /** Try AVIF on BC steps above 128 pixels. */
+  pictures?: boolean;
+  python?: string;
+  /** Packed maps the road samples as masks. */
+  exact?: ReadonlySet<string>;
+  /** The cache for the existing stored blocks the picture must beat. */
+  parts?: string | null;
   /** Blocks in the range a thread is sent at a time. */
   cut?: number;
   /** The folder encoded pictures are kept in, or null to keep none. The repo's .cache/textures where not given. */
@@ -183,6 +191,8 @@ export type Variants = Record<TextureFormat, EncodedTexture>;
 export async function eachTexture(sources: readonly TextureSource[], opts: EncodeOptions, take: (t: Variants) => Promise<void>): Promise<{ report: EncodeReport; places: number[] }> {
   const cache = opts.cache === undefined ? TEXTURE_CACHE : opts.cache;
   const cut = opts.cut ?? CUT;
+  const cook = opts.pictures ? new PictureCook(cache, opts.python ?? picturePython) : null;
+  const compare = cook ? new PartStore({ workers: opts.workers, cache: opts.parts }) : null;
   const text = (file: string): string => readFileSync(join(import.meta.dir, file), "utf8");
   const encoder = { bc: sha(opts.encoders?.bc ?? text("bc.ts")), astc: sha(opts.encoders?.astc ?? text("astc.ts")) };
   const threads = pool(opts.workers ?? availableParallelism());
@@ -218,12 +228,13 @@ export async function eachTexture(sources: readonly TextureSource[], opts: Encod
       const mips = s.mips();
       if (mips.length !== Math.log2(s.top) + 1 || mips.some((m, i) => m.length !== 4 ** i * 4)) throw new Error(`texture ${s.id}: its pictures are not the sizes from 1 to ${s.top} pixels across`);
       const alpha = ((s.role === "base" || s.role === "mro") && (opts.alpha?.has(s.id) ?? false)) || s.role === "layer";
+      const eligible = !!cook && pictureEligible(s.id, s.role) && !opts.exact?.has(s.id);
       if (opts.share) {
         if (isNeutral(s.role, alpha, mips)) {
           places[i] = -1;
           continue;
         }
-        const same = sha(JSON.stringify([s.role, alpha, ...mips.map((m) => sha(m))]));
+        const same = sha(JSON.stringify([s.role, alpha, eligible, ...mips.map((m) => sha(m))]));
         const had = written.get(same);
         if (had !== undefined) {
           places[i] = had;
@@ -232,6 +243,7 @@ export async function eachTexture(sources: readonly TextureSource[], opts: Encod
         written.set(same, count);
       }
       places[i] = count++;
+      let pictureSteps = 0;
       const pictures: Promise<Uint8Array>[][] = [[], []];
       mips.forEach((mip, i) => {
         const rgba = new Uint8Array(new SharedArrayBuffer(mip.length));
@@ -246,18 +258,30 @@ export async function eachTexture(sources: readonly TextureSource[], opts: Encod
             made.set(key, (picture = encode(key, how, rgba, 1 << i)));
             if (cache) picture.then(() => made.delete(key), () => made.delete(key));
           }
+          if (format === "bc" && eligible && i >= 8) {
+            const step = i - 6;
+            picture = picture.then(async blocks => {
+              const part = await cook!.part(rgba, pixels, 1 << i, s.role, alpha);
+              if (!part || part.length >= blocks.length) return blocks;
+              const prior = await compare!.part(blocks, textureFilters("bc", s.role, step), s.id);
+              if (part.length >= prior.length) return blocks;
+              pictureSteps |= 1 << step;
+              return part;
+            });
+          }
           pictures[f]!.push(picture);
           report.pictures++;
         });
       });
       const [bc, astc] = await Promise.all(pictures.map((p) => Promise.all(p)));
       await taking;
-      taking = take({ bc: { role: s.role, block: 4, pictures: bc! }, astc: { role: s.role, block: astcBlock(s.role, alpha), pictures: astc! }, rgba: rgbaTexture(s.role, mips) });
+      taking = take({ bc: { role: s.role, block: 4, pictures: bc!, pictureSteps }, astc: { role: s.role, block: astcBlock(s.role, alpha), pictures: astc! }, rgba: rgbaTexture(s.role, mips) });
     }
     await taking;
   } finally {
     await taking.catch(() => undefined);
     await threads.close();
+    await compare?.close();
   }
   return { report, places };
 }
@@ -280,7 +304,7 @@ export interface TextureFile extends SplitFile {
  * those it does not name. And the ids of the base colours and packed maps whose alpha something reads: a cut-out's or
  * a glowing material's base colour, and a world finish's base colour (its tint mask) and packed map (its height).
  */
-function buildOrder(manifest: Manifest, sources: readonly TextureSource[]): { all: TextureSource[]; alpha: Set<string> } {
+function buildOrder(manifest: Manifest, sources: readonly TextureSource[]): { all: TextureSource[]; alpha: Set<string>; exact: Set<string> } {
   const named = manifest.textures ?? [];
   const byId = new Map(sources.map((s) => [s.id, s]));
   if (byId.size !== sources.length) throw new Error("textures: two sources have one id");
@@ -293,11 +317,13 @@ function buildOrder(manifest: Manifest, sources: readonly TextureSource[]): { al
   });
   all.push(...byId.values());
   const alpha = new Set<string>();
+  const exact = new Set<string>();
   for (const m of manifest.materials ?? []) {
+    if (MASK_MATERIALS.some(id => id === m.id) && m.mro >= 0) exact.add(named[m.mro]!.id);
     if (m.base >= 0 && ((m.flags & MATERIAL_CUTOUT) !== 0 || m.emissive > 0)) alpha.add(named[m.base]!.id);
     if (m.id.startsWith(SURFACE_PREFIX)) for (const t of [m.base, m.mro]) if (t >= 0) alpha.add(named[t]!.id);
   }
-  return { all, alpha };
+  return { all, alpha, exact };
 }
 
 /** Lists in the manifest the textures written, where each is in the file of each variant (`placed`, by format, from file `first`), and tells the materials their places. */
@@ -321,9 +347,9 @@ function listTextures(manifest: Manifest, all: readonly TextureSource[], places:
  * none when there are no textures.
  */
 export async function buildTextures(manifest: Manifest, sources: readonly TextureSource[], name: string, opts: EncodeOptions = {}): Promise<{ files: TextureFile[]; report: EncodeReport }> {
-  const { all, alpha } = buildOrder(manifest, sources);
+  const { all, alpha, exact } = buildOrder(manifest, sources);
   if (all.length === 0) return { files: [], report: { pictures: 0, encoded: 0, megapixels: 0 } };
-  const { variants, report, places } = await encodeTextures(all, { ...opts, alpha, share: true });
+  const { variants, report, places } = await encodeTextures(all, { ...opts, alpha, exact, share: true });
   listTextures(manifest, all, places, variants.map((v) => v.placed), manifest.files.length);
   const files = variants.map((v): TextureFile => ({ name: `${name}.tex.${v.format}.sntx`, role: "tex", format: v.format, bytes: v.bytes }));
   for (const f of files) manifest.files.push({ name: f.name, bytes: f.bytes.length, role: "tex", format: f.format });
@@ -372,9 +398,9 @@ function packingCode(): string {
 }
 
 /** What a build's texture files are kept under, or null where a texture cannot say what it is made from. */
-function builtKey(name: string, all: readonly TextureSource[], alpha: ReadonlySet<string>): string | null {
+function builtKey(name: string, all: readonly TextureSource[], alpha: ReadonlySet<string>, policy: unknown): string | null {
   if (!all.every((s) => s.key)) return null;
-  return sha(JSON.stringify([BUILT_VERSION, packingCode(), name, [...alpha].sort(), all.map((s) => [s.id, s.role, s.top, s.key!()])]));
+  return sha(JSON.stringify([BUILT_VERSION, packingCode(), name, policy, [...alpha].sort(), all.map((s) => [s.id, s.role, s.top, s.key!()])]));
 }
 
 /** `from` at `to`: the same file where the two are on one disk, a copy where not. */
@@ -434,14 +460,15 @@ function keepBuilt(root: string, name: string, key: string, dir: string, made: B
  * before they were stored, and what each stage did.
  */
 export async function writeTextures(manifest: Manifest, sources: readonly TextureSource[], name: string, dir: string, opts: EncodeOptions & { parts?: string | null; storing?: number } = {}): Promise<{ raw: number; report: EncodeReport; stored: StoreReport }> {
-  const { all, alpha } = buildOrder(manifest, sources);
+  const { all, alpha, exact } = buildOrder(manifest, sources);
   const stored: StoreReport = { parts: 0, deflated: 0, made: 0, raw: 0, stored: 0 };
   if (all.length === 0) return { raw: 0, report: { pictures: 0, encoded: 0, megapixels: 0 }, stored };
   // Where every texture is made from what the last build's was, its files are this build's: no picture is decoded,
   // hashed or stored again, which was four fifths of a build with nothing new in it.
   const built = opts.built !== undefined ? opts.built : opts.cache === undefined ? join(TEXTURE_CACHE, "built") : null;
   const safe = name.replace(/[^\w-]/g, "_");
-  const key = built ? builtKey(name, all, alpha) : null;
+  const canKeep = !opts.pictures || hasPillow(opts.python ?? picturePython);
+  const key = built && canKeep ? builtKey(name, all, alpha, opts.pictures ? [pictureVersion, [...exact].sort()] : null) : null;
   const had = key ? takeBuilt(join(built!, `${safe}.${key}`), dir) : null;
   if (had) {
     listTextures(manifest, all, had.places, had.placed, manifest.files.length);
@@ -462,18 +489,17 @@ export async function writeTextures(manifest: Manifest, sources: readonly Textur
     while (held > (opts.storing ?? STORING)) await queue.shift()!;
   };
   try {
-    const { report, places } = await eachTexture(all, { ...opts, alpha, share: true }, (t) => {
+    const { report, places } = await eachTexture(all, { ...opts, alpha, exact, share: true }, (t) => {
       const i = count++;
       const laid = files.map((file) => {
-        const { role, block } = t[file.format];
-        const { bytes, hash } = laidOut(file.format, t[file.format], i);
-        const steps = hash.map((_, s) => {
-          const from = stepOffset(file.format, role, s, block);
-          return bytes.subarray(from, from + stepBytes(file.format, role, s, block));
-        });
-        const placed = placedAt(file.format, t[file.format], 0, hash);
+        const texture = t[file.format];
+        const { role } = texture;
+        const { steps, hash } = laidOut(file.format, texture, i);
+        const placed = placedAt(file.format, texture, 0, hash, steps);
         const owner = file.prefixes.owner(role, placed);
-        return { placed, owner, steps, stored: owner ? [] : Promise.all(steps.map((raw, s) => store.part(raw, textureFilters(file.format, role, s), file.path))) };
+        const stored = owner ? [] : Promise.all(steps.map((raw, s) =>
+          ((placed.pictures ?? 0) & (1 << s)) ? raw : store.part(raw, textureFilters(file.format, role, s), file.path)));
+        return { placed, owner, steps, stored };
       });
       const bytes = laid.reduce((sum, l) => sum + l.steps.reduce((n, s) => n + s.length, 0), 0);
       const ready = Promise.all(laid.map((l) => l.stored));
@@ -487,7 +513,7 @@ export async function writeTextures(manifest: Manifest, sources: readonly Textur
           if (owner) {
             placed.at = owner.at;
             const sizes = owner.stored?.slice(0, steps.length);
-            if (sizes?.some((n, s) => n < steps[s]!.length)) placed.stored = sizes;
+            if (sizes && (placed.pictures || sizes.some((n, s) => n < steps[s]!.length))) placed.stored = sizes;
             return;
           }
           placed.at = file.at;
@@ -501,7 +527,7 @@ export async function writeTextures(manifest: Manifest, sources: readonly Textur
             if (part.length < steps[s]!.length) stored.deflated++;
             return part.length;
           });
-          if (sizes.some((n, s) => n < steps[s]!.length)) placed.stored = sizes;
+          if (placed.pictures || sizes.some((n, s) => n < steps[s]!.length)) placed.stored = sizes;
         });
         held -= bytes;
       });

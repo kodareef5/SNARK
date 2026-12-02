@@ -3,7 +3,7 @@
 // rgba variant needs no encoder and is made here.
 
 import { NEUTRAL } from "../../client/core/render/surface.ts";
-import { RGBA_TOP, STEP0_SIZE, TEXTURE_FORMATS, TEXTURE_HEADER_BYTES, TEXTURE_MAGIC, TEXTURE_VERSION, pictureBytes, stepBytes, stepOf, stepOffset, textureBytes, topIn, type TextureFormat, type TextureRole } from "../../shared/pack/texture.ts";
+import { RGBA_TOP, STEP0_SIZE, TEXTURE_FORMATS, TEXTURE_HEADER_BYTES, TEXTURE_MAGIC, TEXTURE_VERSION, pictureBytes, stepOf, topIn, type TextureFormat, type TextureRole } from "../../shared/pack/texture.ts";
 import { baseMips, layerMips, layerPicture, normalMips, packedMips, type Picture } from "./image.ts";
 import { partHash } from "./manifest.ts";
 import { checkMasks, maskMips, readMasks, readRegions } from "./mask.ts";
@@ -14,6 +14,8 @@ export interface EncodedTexture {
   block: number;
   /** One picture for every side from 1 pixel up to the top, each in the variant's encoding. */
   pictures: readonly Uint8Array[];
+  /** The BC steps whose pictures carry AVIF. */
+  pictureSteps?: number;
 }
 
 /** Where a texture starts in its file, and the hash of each of its steps: what the manifest lists under the variant, with the file. */
@@ -21,6 +23,7 @@ export interface PlacedTexture {
   at: number;
   hash: string[];
   block?: number;
+  pictures?: number;
   /** The bytes each step is stored in, where one is deflated (tools/pack/store.ts). */
   stored?: number[];
 }
@@ -47,30 +50,28 @@ export function textureHeader(format: TextureFormat, count: number, version: num
  * Texture `i` as its variant's file holds it: its pictures one after another, and the hash of each step. Throws if it
  * has a top its variant does not hold, or a picture that is not the size the layout gives it.
  */
-export function laidOut(format: TextureFormat, t: EncodedTexture, i: number): { bytes: Uint8Array; hash: string[] } {
+export function laidOut(format: TextureFormat, t: EncodedTexture, i: number): { steps: Uint8Array[]; hash: string[] } {
   const top = 1 << (t.pictures.length - 1);
   if (stepOf(top) < 0 || topIn(format, top) !== top) throw new Error(`texture file: texture ${i} is ${top} pixels across, which ${format} does not hold`);
   t.pictures.forEach((p, k) => {
+    if (k >= 8 && ((t.pictureSteps ?? 0) & (1 << (k - 6)))) return;
     const want = pictureBytes(format, t.role, 1 << k, t.block);
     if (p.length !== want) throw new Error(`texture file: the ${1 << k}-pixel picture of texture ${i} is ${p.length} bytes, not ${want}`);
   });
-  const bytes = new Uint8Array(textureBytes(format, t.role, top, t.block));
-  let at = 0;
-  for (const p of t.pictures) {
-    bytes.set(p, at);
-    at += p.length;
-  }
-  const hash: string[] = [];
-  for (let s = 0; s <= stepOf(top); s++) {
-    const from = stepOffset(format, t.role, s, t.block);
-    hash.push(partHash(bytes.subarray(from, from + stepBytes(format, t.role, s, t.block))));
-  }
-  return { bytes, hash };
+  const first = Math.log2(STEP0_SIZE) + 1;
+  const steps = [Buffer.concat(t.pictures.slice(0, first)), ...t.pictures.slice(first)];
+  return { steps, hash: steps.map(partHash) };
 }
 
-/** What the manifest lists of a texture starting `at` in its file. */
-export function placedAt(format: TextureFormat, t: EncodedTexture, at: number, hash: string[]): PlacedTexture {
-  return format === "astc" && t.block !== 4 ? { at, hash, block: t.block } : { at, hash };
+/** What the manifest lists of a texture starting at this offset. */
+export function placedAt(format: TextureFormat, t: EncodedTexture, at: number, hash: string[], steps: readonly Uint8Array[]): PlacedTexture {
+  const placed: PlacedTexture = { at, hash };
+  if (format === "astc" && t.block !== 4) placed.block = t.block;
+  if (t.pictureSteps) {
+    placed.pictures = t.pictureSteps;
+    placed.stored = steps.map(s => s.length);
+  }
+  return placed;
 }
 
 /** Textures arrive largest first. A smaller texture can use the start of a longer chain with the same encoded steps. */
@@ -100,12 +101,12 @@ export function writeTextureFile(format: TextureFormat, textures: readonly Encod
   for (const i of order) {
     const t = textures[i]!;
     const laid = laidOut(format, t, i);
-    const entry = placedAt(format, t, size, laid.hash);
+    const entry = placedAt(format, t, size, laid.hash, laid.steps);
     const owner = share ? prefixes.owner(t.role, entry) : undefined;
     if (owner) entry.at = owner.at;
     else {
-      chunks.push(laid.bytes);
-      size += laid.bytes.length;
+      chunks.push(...laid.steps);
+      for (const step of laid.steps) size += step.length;
     }
     placed[i] = entry;
   }

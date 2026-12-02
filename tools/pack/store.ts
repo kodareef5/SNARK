@@ -9,9 +9,9 @@ import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { Worker } from "node:worker_threads";
 import { inflateRawSync } from "node:zlib";
-import { MANIFEST_VERSION, type Manifest } from "../../shared/pack/manifest.ts";
+import { MANIFEST_VERSION, storedStep, type Manifest } from "../../shared/pack/manifest.ts";
 import { FILTER_LEVEL, FILTER_NONE, FILTER_PIXELS, FILTER_PLANES, FILTER_SURFACE, PARTS_HEADER_BYTES, PARTS_MAGIC, PARTS_VERSION, STORED_TEXTURE_VERSION, filterPart, unfilterPart } from "../../shared/pack/stored.ts";
-import { STEP0_SIZE, TEXTURE_HEADER_BYTES, blockOf, stepBytes, stepOffset, type TextureFormat, type TextureRole } from "../../shared/pack/texture.ts";
+import { STEP0_SIZE, TEXTURE_HEADER_BYTES, blockOf, stepBytes, type TextureFormat, type TextureRole } from "../../shared/pack/texture.ts";
 import { partHash } from "./manifest.ts";
 import type { SplitFile } from "./split.ts";
 
@@ -77,13 +77,16 @@ function partsOf(files: readonly SplitFile[], manifest: Manifest): Part[][] {
     for (const [format, v] of Object.entries(tex.in) as [TextureFormat, NonNullable<(typeof tex.in)[TextureFormat]>][]) {
       if (v.file >= files.length) continue;
       const stored: number[] = [];
+      let next = v.at;
       v.hash.forEach((_, step) => {
-        const bytes = stepBytes(format, tex.role, step, blockOf(format, v));
-        const at = v.at + stepOffset(format, tex.role, step, blockOf(format, v));
+        const picture = ((v.pictures ?? 0) & (1 << step)) !== 0;
+        const bytes = picture ? storedStep(v, format, tex.role, step) : stepBytes(format, tex.role, step, blockOf(format, v));
+        const at = next;
+        next += bytes;
         const put = (to: number, size: number): void => {
           if (step === 0) v.at = to;
           stored[step] = size;
-          if (size < bytes) v.stored = stored;
+          if (v.pictures || size < bytes) v.stored = stored;
         };
         const seen = textureParts[v.file]!.get(at);
         if (seen) {
@@ -91,7 +94,7 @@ function partsOf(files: readonly SplitFile[], manifest: Manifest): Part[][] {
           const prior = seen.put;
           seen.put = (to, size) => { prior(to, size); put(to, size); };
         } else {
-          const part = { at, bytes, filters: textureFilters(format, tex.role, step), put };
+          const part = { at, bytes, filters: picture ? [] : textureFilters(format, tex.role, step), put };
           textureParts[v.file]!.set(at, part);
           parts[v.file]!.push(part);
         }

@@ -11,6 +11,7 @@ import { unfilterPart } from "../../shared/pack/stored.ts";
 import { blockOf, pictureBytes, stepBytes, stepOf, TEXTURE_ROLES, topIn, type TextureFormat, type TextureRole } from "../../shared/pack/texture.ts";
 import { decodeAstc } from "../pack/astc.ts";
 import { decodeBc5, decodeBc7 } from "../pack/bc.ts";
+import { pictureBlocks } from "../pack/pictures.ts";
 import { partHash } from "../pack/manifest.ts";
 import type { ModelView } from "../snap.ts";
 
@@ -52,9 +53,10 @@ export function bindBuiltTextures(view: ModelView, pack: Pack, dist: string, for
     for (let step = 0, at = v.at; step <= stepOf(top); step++) {
       const length = storedStep(v, format, t.role, step), bytes = stepBytes(format, t.role, step, block);
       const stored = read(v.file, at, length);
-      const restored = length < bytes ? unfilterPart(new Uint8Array(inflateRawSync(stored)), bytes) : stored;
-      if (!restored || restored.length !== bytes || partHash(restored) !== v.hash[step]) throw new Error(`built textures: ${t.id} step ${step} failed its stored hash`);
-      steps.push(restored); at += length;
+      const picture = ((v.pictures ?? 0) & (1 << step)) !== 0;
+      const restored = !picture && length < bytes ? unfilterPart(new Uint8Array(inflateRawSync(stored)), bytes) : stored;
+      if (!restored || (!picture && restored.length !== bytes) || partHash(restored) !== v.hash[step]) throw new Error(`built textures: ${t.id} step ${step} failed its stored hash`);
+      steps.push(picture ? pictureBlocks(restored, 64 << step, t.role) : restored); at += length;
     }
     const all = Buffer.concat(steps), pictures: Uint8Array[] = [];
     for (let size = 1, at = 0; size <= top; size <<= 1) {
