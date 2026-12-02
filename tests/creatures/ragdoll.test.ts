@@ -11,7 +11,8 @@ import { Ragdoll } from "../../shared/anim/ragdoll.ts";
 import { buildRig, buildRigs, type Rig } from "../../shared/anim/rigs.ts";
 import { boneToModel, Solved, solve } from "../../shared/anim/skeleton.ts";
 import { AnimState, CUE_DEAD, CUE_OUT } from "../../shared/anim/pose.ts";
-import { FALLING, Fall, layCorpse, wireX, wireY, wireYaw } from "../../shared/anim/corpse.ts";
+import { FALLING, Fall, SETTLE_TICKS, layCorpse, wireX, wireY, wireYaw } from "../../shared/anim/corpse.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { creatureAnims } from "../../shared/anim/creature.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
@@ -64,8 +65,8 @@ function build(id: string, rig: Rig): Build {
 const SIZES = [{ name: "small", under: 4, seconds: 3 }, { name: "middling", under: 7, seconds: 4 }, { name: "large", under: Infinity, seconds: 4.5 }] as const;
 /**
  * The creatures that live and die in water. Their dolls are dropped under it: the water carries most of a body's weight
- * and slows it, so it sinks for longer than a body falls. The great white takes 10.1 s to rest on the slope. Out of
- * water its limbless body creeps down a built ramp for up to 39 s, which the game stops at SETTLE_TICKS.
+ * and slows it, so it sinks for longer than a body falls. The great white takes 11.2 s to rest on the slope. Out of
+ * water it is given the game's own settling limit (a test below).
  */
 const SWIMMERS = new Set(CORE_CONTENT.flatMap((d) => (d.type === "species" && d.aquatic ? [d.mesh] : [])));
 const SINKING = 12;
@@ -343,9 +344,19 @@ test("a ragdoll lies on a ramp, on the slope of a pitched roof and across its ri
       for (const z of [65.5, 64]) {
         const r = drop(rig, 90, roof(90, 64) + 0.2, z, yaw, size);
         rest(r, w, settles(rig));
-        // The great white's stiff pectoral fin props it across the ridge and rests 7 cm into the roof.
-        expect([id, yaw, z, r.deepest(w) < (SWIMMERS.has(id) ? 0.1 : 0.01), above(r, roof)]).toEqual([id, yaw, z, true, true]);
+        expect([id, yaw, z, r.deepest(w) < 0.01, above(r, roof)]).toEqual([id, yaw, z, true, true]);
       }
+    }
+  }
+});
+
+test("a swimmer's body out of water rests on a ramp within the game's settling limit, with nothing in the ramp", () => {
+  const w = world(0);
+  for (const [id, rig] of dolls().filter(([id]) => SWIMMERS.has(id))) {
+    const ramp = layRamp(w, reg, rig.reach * 0.8).height;
+    for (const yaw of [0.4, 1.4, 2.4]) {
+      const d = drop(rig, 60, ramp(60, 64.5), 64.5, yaw, 0.8);
+      expect([id, yaw, rest(d, w, SETTLE_TICKS / TICK_RATE) > 0, d.deepest(w) < 0.01]).toEqual([id, yaw, true, true]);
     }
   }
 });
