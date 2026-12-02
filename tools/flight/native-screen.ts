@@ -132,7 +132,7 @@ export async function nativeScreen(assets: string, clips: ScreenClip[], work: st
     }
     return serveFile(assets, req, path);
   } });
-  const browser = Bun.spawn([chrome, "--headless=new", ...CHROME_FLAGS, "--enable-unsafe-swiftshader", "--no-first-run",
+  const browser = Bun.spawn([chrome, "--headless=new", ...CHROME_FLAGS, "--mute-audio", "--enable-unsafe-swiftshader", "--no-first-run",
     "--disable-dev-shm-usage", "--user-data-dir=" + join(work, "chrome"), server.url.href], { stdout: "ignore", stderr: "ignore" });
   const stall = setInterval(() => { if (Date.now() - activity > 120000) done.reject(Error("game capture stalled")); }, 1000);
   try {
