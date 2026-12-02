@@ -7,6 +7,10 @@ import { Course, GATE_CATCH, GATE_FLEE, GATE_LAND, GATE_PASS, GATE_STOP } from "
 import { JET_BOOTS, JET_FULL_SUIT } from "../../shared/sim/character.ts";
 import { Rng } from "../../shared/rng.ts";
 import { SUIT_DEFAULT as SUIT } from "../../shared/sim/suit-params.ts";
+import { drawSpot, type SpotDinosaur } from "../../server/flight-spot.ts";
+import { drawCity, type CityChange, type CityPart } from "../../server/flight-city.ts";
+import { miamiSlice } from "../../tests/fixtures/cityslice.ts";
+import { lab, type Lab } from "../decide/world.ts";
 
 /** A structure set down by its content id, its middle and yaw in radians. */
 export interface Piece {
@@ -39,13 +43,42 @@ export interface Other {
   runs?: boolean;
 }
 
+/**
+ * A spot scene's change of mind: at `at` seconds, or the first tick after with the suit in `when`, its dinosaur comes into
+ * its sight (server/flight-spot.ts), and a reaction later its course is swapped to a flight from it (a threat) or a catch
+ * of it (a quarry).
+ */
+export interface Spot extends SpotDinosaur {
+  start: SpotStart;
+  at: number;
+  when: "any" | "boost" | "coast";
+}
+
+/**
+ * A city flight's route (server/flight-city.ts): what each gate is for, the gates it turns at, and its change of objective,
+ * `delay` seconds after gate `half` is passed or at `latest` seconds; `none` says why a seed has no route.
+ */
+export interface CityScene {
+  parts: CityPart[];
+  turns: number[];
+  half: number;
+  halfWay: number;
+  delay: number;
+  latest: number;
+  change: CityChange;
+  none?: string;
+}
+
+export const SPOT_STARTS = ["open-low", "open-high", "blocks-low", "blocks-high", "boost", "glide", "takeoff"] as const;
+export type SpotStart = (typeof SPOT_STARTS)[number];
+
 export interface Scene {
   family: string;
   seed: number;
-  /** The map: flat ground of `chunks`, a wood on it, or the Miami slice. */
-  map: { kind: "flat" | "wood" | "miami"; chunks: number; trees?: number };
+  /** The map: flat ground of `chunks`, a wood on it, the Miami slice, or a slice cut for training (var/learn/slices/<slice>.gz). */
+  map: { kind: "flat" | "wood" | "miami" | "slice"; chunks: number; trees?: number; slice?: string };
   pieces: Piece[];
-  start: { x: number; y: number; z: number; yaw: number; aloft: boolean };
+  start: { x: number; y: number; z: number; yaw: number; aloft: boolean; speed?: number };
   /** JET_ bits worn, and seconds of hovering left in the reserve where it is not full (the lab counts them in the flyer's own units). */
   gear: number;
   left?: number;
@@ -53,14 +86,18 @@ export interface Scene {
   kite?: boolean;
   gates: GateSpec[];
   other?: Other;
+  /** A gate moved once in mid-leg: at `at` seconds gate `gate` is set at (x, y, z). */
+  move?: { at: number; gate: number; x: number; y: number; z: number };
   /** Ticks the scene is played for at most, and seconds of its way at the suit's cruise (the bound). */
   limit: number;
   bound: number;
   /** Metres of the way through every gate. */
   way: number;
+  spot?: Spot;
+  city?: CityScene;
 }
 
-export const FAMILIES = ["slalom", "window", "bridge", "canyon", "wood", "streets", "wall", "chase", "flee", "roof", "spent", "duel", "getaway", "sky", "mixed", "long", "laps", "kitespent", "reach", "stretch"] as const;
+export const FAMILIES = ["slalom", "window", "bridge", "canyon", "wood", "streets", "wall", "chase", "flee", "roof", "spent", "duel", "getaway", "sky", "mixed", "long", "laps", "kitespent", "reach", "stretch", "veer", "spot", "city"] as const;
 export type Family = (typeof FAMILIES)[number];
 
 /** Seeds of each family start here, so two families never share a scene's seed. */
@@ -100,7 +137,7 @@ function bar(out: Piece[], x: number, y: number, z: number, yaw: number, width: 
 }
 
 /** A gate frame round an opening `hw` by `hh` (halves) centred at (x, y, z), facing (nx, nz). */
-function frame(out: Piece[], x: number, y: number, z: number, nx: number, nz: number, hw: number, hh: number): void {
+export function frame(out: Piece[], x: number, y: number, z: number, nx: number, nz: number, hw: number, hh: number): void {
   const ux = -nz, uz = nx, yaw = Math.atan2(nx, nz);
   for (const side of [-1, 1]) post(out, x + ux * side * (hw + 0.25), z + uz * side * (hw + 0.25), y + hh + 0.3);
   bar(out, x, y + hh + 0.15, z, yaw, 2 * hw + 1);
@@ -108,7 +145,7 @@ function frame(out: Piece[], x: number, y: number, z: number, nx: number, nz: nu
 }
 
 /** A wall of 3 m panels from `l0` to `l1` across the way at `f`, `storeys` high, leaving out the panels `gap` says. */
-function wall(out: Piece[], fr: Frame, f: number, l0: number, l1: number, storeys: number, ground: number, gap?: (col: number, row: number) => boolean): void {
+export function wall(out: Piece[], fr: Frame, f: number, l0: number, l1: number, storeys: number, ground: number, gap?: (col: number, row: number) => boolean): void {
   const yaw = fr.quarter % 2 === 0 ? 0 : Math.PI / 2;
   spread(l0, l1, (col, l) => {
     for (let row = 0; row < storeys; row++) if (!gap?.(col, row)) out.push({ id: "core:wall", x: fr.x(f, l), y: ground + 1.5 + 3 * row, z: fr.z(f, l), yaw });
@@ -122,7 +159,7 @@ function spread(a: number, b: number, at: (col: number, middle: number) => void)
 }
 
 /** A wall along the way at `l`, from `f0` to `f1`. */
-function side(out: Piece[], fr: Frame, l: number, f0: number, f1: number, storeys: number, ground: number): void {
+export function side(out: Piece[], fr: Frame, l: number, f0: number, f1: number, storeys: number, ground: number): void {
   const yaw = fr.quarter % 2 === 0 ? Math.PI / 2 : 0;
   spread(f0, f1, (_c, f) => {
     for (let row = 0; row < storeys; row++) out.push({ id: "core:wall", x: fr.x(f, l), y: ground + 1.5 + 3 * row, z: fr.z(f, l), yaw });
@@ -142,7 +179,7 @@ function wayOf(x: number, y: number, z: number, gates: readonly GateSpec[]): num
 }
 
 /** The facing of each pass gate, as the pilot's course faces it (Course.faceAlong). */
-function facings(x: number, z: number, gates: readonly GateSpec[]): { nx: number; nz: number }[] {
+export function facings(x: number, z: number, gates: readonly GateSpec[]): { nx: number; nz: number }[] {
   const c = new Course();
   for (const g of gates) c.add(g.kind, g.x, g.y, g.z, 0, 1, g.hw, g.hh, g.radius);
   c.faceAlong(x, z);
@@ -157,7 +194,7 @@ function limitOf(bound: number, more = 6): number {
 /** The pace scenes' bounds and limits are drawn at; the lab rescales a bound to the suit's own hover as measured. */
 export const PACE = 10;
 
-function finish(s: Omit<Scene, "limit" | "bound" | "way">, more = 6, pace = PACE): Scene {
+export function finish(s: Omit<Scene, "limit" | "bound" | "way">, more = 6, pace = PACE): Scene {
   const way = wayOf(s.start.x, s.start.y + 0.9, s.start.z, s.gates);
   const bound = way / pace;
   return { ...s, way: round(way), bound: round(bound), limit: limitOf(bound, more) };
@@ -180,7 +217,7 @@ export function scenes(families: readonly Family[], n: number, first = 1): Scene
 
 const FLAT = 6;
 
-function base(family: string, seed: number, rng: Rng, map: Scene["map"] = { kind: "flat", chunks: FLAT }): { fr: Frame; s: Omit<Scene, "limit" | "bound" | "way"> } {
+export function base(family: string, seed: number, rng: Rng, map: Scene["map"] = { kind: "flat", chunks: FLAT }): { fr: Frame; s: Omit<Scene, "limit" | "bound" | "way"> } {
   const side = map.chunks * CHUNK_SIZE;
   const quarter = rng.int(4);
   // The way starts 40 m in from the edge it leaves, so a course of 260 m fits.
@@ -503,6 +540,57 @@ const MAKERS: Record<Family, (rng: Rng, seed: number) => Scene> = {
     return finish(s);
   },
 
+  // One wide gate 140 to 220 m on, moved once at a seeded moment 2 to 6 s in: 25 to 60 m to a side, up or down by up to 6 m.
+  veer(rng, seed) {
+    const { fr, s } = base("veer", seed, rng, { kind: "flat", chunks: 10 });
+    const f = rng.range(140, 220), y = rng.range(6, 16), side = (rng.int(2) === 0 ? 1 : -1) * rng.range(25, 60), dy = rng.range(-6, 6);
+    s.gates.push({ kind: GATE_PASS, x: fr.x(f, 0), y, z: fr.z(f, 0), hw: 3, hh: 3, radius: 0 });
+    s.start.aloft = true;
+    s.start.y = rng.range(3, 8);
+    const at = rng.range(2, 6), to = f + rng.range(-20, 20);
+    return { ...finish(s), move: { at, gate: 0, x: fr.x(to, side), y: Math.max(4, y + dy), z: fr.z(to, side) } };
+  },
+  // A leg of 150 to 300 m on which a dinosaur comes into sight: odd seeds a threat to get away from, even ones a quarry to
+  // catch; the start (open or over blocks, low or high, boosting, gliding, just off the ground) by turns through the seeds.
+  spot(rng, seed) {
+    const kind = seed % 2 === 1 ? "threat" : "quarry", start = SPOT_STARTS[Math.floor((seed - 1) / 2) % SPOT_STARTS.length]!;
+    const { fr, s } = base("spot", seed, rng, { kind: "flat", chunks: 10 });
+    // The way starts 150 m in from its edge, so a quarry behind is on the map.
+    const fr2 = new Frame(fr.x(110, 0), fr.z(110, 0), fr.quarter);
+    const leg = rng.range(150, 300), across = rng.range(-30, 30);
+    const high = start === "open-high" || start === "blocks-high", blocks = start === "blocks-low" || start === "blocks-high";
+    const gy = high ? rng.range(25, 40) : start === "boost" ? rng.range(8, 15) : start === "glide" ? rng.range(12, 22) : rng.range(3, 6);
+    if (blocks) {
+      for (let i = 0, n = 18 + rng.int(10); i < n; i++) {
+        const f = rng.range(10, leg - 10), l = rng.range(-35, 35);
+        // Low, the columns stand clear of the line; high, they stand under it.
+        if (!high && Math.abs(l - (across * f) / leg) < 6) continue;
+        const storeys = high ? 4 + rng.int(7) : 2 + rng.int(4);
+        for (let r = 0; r < storeys; r++) s.pieces.push({ id: "core:block", x: fr2.x(f, l), y: 1 + 2 * r, z: fr2.z(f, l), yaw: 0 });
+      }
+    }
+    // Just taken off: a metre or two up on a third to a half of the reserve.
+    s.start = { x: fr2.x(0, 0), y: 0, z: fr2.z(0, 0), yaw: fr2.yaw, aloft: true };
+    s.start.y = high ? gy - rng.range(0, 8) : start === "boost" || start === "glide" ? gy - rng.range(0, 4) : start === "takeoff" ? rng.range(1, 2) : rng.range(2, 4);
+    if (start === "takeoff") s.left = rng.range(3, 5);
+    s.gates = [{ kind: GATE_PASS, x: fr2.x(leg, across), y: gy, z: fr2.z(leg, across), hw: 3, hh: 3, radius: 0 }];
+    const air = rng.int(2) === 0;
+    // Early enough that a leg begun on a boost still has some of its reserve.
+    const at = start === "takeoff" ? rng.range(0.8, 2) : start === "glide" ? rng.range(2, 6) : start === "boost" ? rng.range(1.5, 3.5) : rng.range(1.5, 4.5);
+    const d = drawSpot(rng, kind, air);
+    s.spot = { kind, start, air, species: d.species, at, when: start === "boost" ? "boost" : start === "glide" ? "coast" : "any", dist: d.dist, bearing: d.bearing, up: d.up, radius: d.radius };
+    const sc = finish(s, 0);
+    sc.limit = Math.round((s.spot.at + 4 + 20) * TICK_RATE) + 30;
+    return sc;
+  },
+
+  // A flight of 400 to 700 m over the Miami slice: streets turned at their junctions, over a block, through a gap between
+  // buildings and down onto a roof or a street; past its middle the landing moves (odd seeds) or a dinosaur comes into
+  // sight, a threat and a quarry by turns (even seeds). The route is drawn where the game's `flyer city` draws it.
+  city(_rng, seed) {
+    return cityScene(cityWorld().world, { kind: "miami", chunks: 9 }, seed);
+  },
+
   // A landing on a small roof at low speed.
   roof(rng, seed) {
     const { fr, s } = base("roof", seed, rng);
@@ -531,3 +619,27 @@ const MAKERS: Record<Family, (rng: Rng, seed: number) => Scene> = {
 };
 
 export const KINDS = { GATE_PASS, GATE_STOP, GATE_LAND, GATE_CATCH, GATE_FLEE };
+
+let cityLab: Lab | null = null;
+/** A world of the Miami slice kept to draw city routes on: what is built there is the same in every world of it. */
+function cityWorld(): Lab {
+  return (cityLab ??= lab(miamiSlice().map, 1));
+}
+
+/** Draw the same city task over the ground used to play it. */
+export function cityScene(w: Parameters<typeof drawCity>[0], m: Scene["map"], seed: number): Scene {
+  const r = drawCity(w, seed);
+  if (typeof r === "string") {
+    const none: Scene = { family: "city", seed, map: m, pieces: [], start: { x: 288, y: 5, z: 288, yaw: 0, aloft: true }, gear: JET_FULL_SUIT, gates: [{ kind: GATE_STOP, x: 288, y: 6, z: 300, hw: 2, hh: 2, radius: 2 }], limit: 1, bound: 0, way: 0 };
+    return { ...none, city: { parts: [], turns: [], half: 0, halfWay: 0, delay: 0, latest: 0, change: { kind: "move", x: 0, y: 0, z: 0, roof: false }, none: r } };
+  }
+  const ground = w.hf.heightAt(r.start.x, r.start.z);
+  const s: Omit<Scene, "limit" | "bound" | "way"> = {
+    family: "city", seed, map: m, pieces: [], gear: JET_FULL_SUIT, gates: r.gates,
+    start: { x: r.start.x, y: Math.round((r.start.y - ground) * 100) / 100, z: r.start.z, yaw: r.start.yaw, aloft: true },
+  };
+  const sc = finish(s, 0);
+  // Room to fly to the middle at a slow flyer's pace, and then to land elsewhere or deal with a dinosaur.
+  sc.limit = Math.round((r.latest + (r.change.kind === "move" ? 60 : 26)) * TICK_RATE);
+  return { ...sc, city: { parts: r.parts, turns: r.turns, half: r.half, halfWay: r.halfWay, delay: r.delay, latest: r.latest, change: r.change } };
+}

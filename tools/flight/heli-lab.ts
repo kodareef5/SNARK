@@ -20,6 +20,7 @@ import type { Mode, Played } from "./played.ts";
 import type { ServerWorld as World } from "../../server/world.ts";
 import { facings, type HeliScene } from "./heli-scenes.ts";
 import { touchesOf, watchTouches } from "./touch.ts";
+import { SheetKeeper } from "./sheet.ts";
 
 export const HELI = HELICOPTER_VEHICLE.id;
 
@@ -190,8 +191,11 @@ export function playBuiltHeli(b: BuiltHeli, mode: Mode, trace?: string[]): Playe
   let t = 0, levelSum = 0, fastest = 0, aloft = 0, jerk = 0, paceJerk = 0, smooth = 0, lastRate = 0, lastAccel = 0;
   let lastLevel = Math.hypot(ents.vx[e]!, ents.vz[e]!);
   const watch = new HeliWatch(ents.y[e]!);
+  const k = flyer.input, keys = () => [k.forward, -k.forward, -k.right, k.right, -k.yaw, k.yaw, k.climb, -k.climb, k.cruise ? 1 : 0, k.brake ? 1 : 0];
+  const keeper = new SheetKeeper(w, `heli ${s.family}:${s.seed}`, "heli", s.family, s.seed, ["none"], ["fwd", "back", "left", "right", "yaw L", "yaw R", "up", "down", "cruise", "brake"], [{ role: "helicopter", e, pilot: flyer.pilot, keys, energy: () => ents.fuel[ents.vrow[e]!]! / spec.fuelCapacity }], flyer.course, { kind: { energy: false, coast: false, kite: false, afoot: false, top: ENV.top } });
   for (; t < s.limit; t++) {
     l.tick();
+    keeper.tick(t);
     alive = ents.pid[e] === pid && (ents.flags[e]! & F_ALIVE) !== 0;
     if (!alive) break;
     fuel = ents.fuel[ents.vrow[e]!]!;
@@ -234,7 +238,7 @@ export function playBuiltHeli(b: BuiltHeli, mode: Mode, trace?: string[]): Playe
   const health = max <= 0 ? 0 : !alive ? 100 : (100 * Math.max(0, Math.min(health0, health0 - rec.vitals!.at(V_HEALTH, w.tick)))) / max;
   const played = Math.max(1, t) / TICK_RATE;
   const c = flyer.pilot.counts;
-  return {
+  const out: Played = {
     family: s.family, seed: s.seed, mode,
     gates: flyer.pilot.gate, of: flyer.course.n, arrived: arrivedAt >= 0, seconds: arrivedAt >= 0 ? arrivedAt / TICK_RATE : NaN, bound: s.bound,
     contacts: c.hits, worst: Math.round(c.worst * 100) / 100, health: Math.round(health * 10) / 10,
@@ -250,6 +254,8 @@ export function playBuiltHeli(b: BuiltHeli, mode: Mode, trace?: string[]): Playe
     held: Object.fromEntries(flyer.pilot.craft.manoeuvres.map((m) => [m.name, c.held[m.id]!])),
     ...(flyer.pilot.traits !== EVEN ? { traits: LAB_TRAITS.name } : {}),
   };
+  keeper.finish(out);
+  return out;
 }
 
 export function playHeli(s: HeliScene, mode: Mode, trace?: string[]): Played {

@@ -4,7 +4,7 @@
 // manoeuvre is a short program of references. Nothing here sets a position or a velocity: every craft moves by its keys.
 
 import type { CollisionWorld } from "../world/collide.ts";
-import type { Aim } from "./course.ts";
+import type { Aim, Course } from "./course.ts";
 import type { Prices } from "./pilot.ts";
 import type { Traits } from "./traits.ts";
 
@@ -16,6 +16,8 @@ export interface Moving {
   vx: number;
   vy: number;
   vz: number;
+  /** Standing on something, where the craft's body says: a landing is made only once it touches down. */
+  grounded?: boolean;
 }
 
 /** A craft's state as the pilot copies it: what moves, and whatever the craft's reflex remembers between ticks. */
@@ -88,6 +90,8 @@ export interface Craft<S extends CraftState, K> {
   readonly calm?: number;
   /** A floor ahead (a face turned up) is somewhere it comes down on, not a wall it strikes: a glider sinks onto one. */
   readonly floorsAhead?: boolean;
+  /** False for a craft that lets go a hand over its landing and drops onto it: its landing is made there, not at the touchdown. */
+  readonly touchesDown?: boolean;
   /**
    * Whether `s`, now, is held from the course while its seconds to go do not fall, though it moves: a craft that hovers
    * and sidles short of a place to stop at that it cannot reach straight (a helicopter at a wall) counts as held still
@@ -133,6 +137,15 @@ export interface Craft<S extends CraftState, K> {
    * striking something going on as it goes (0 where it stops in time), or -1 for nothing in its way.
    */
   ahead?(w: CollisionWorld, s: S): number;
-  /** Seconds that what `to` has spent since `from` is worth (a reserve, fuel, stamina), given `need` seconds of the course left. */
-  price(from: S, to: S, need: number): number;
+  /**
+   * Seconds left from `s`, at the end of a look `t` seconds on, making for gate `gate` of `course`, by the craft's own
+   * guide where it has one for that gate (shared/flight/guide.ts), the reserve it would spend counted in them; NaN where
+   * the course's toGo serves.
+   */
+  value?(w: CollisionWorld, s: S, course: Course, gate: number, t: number, aim: Aim): number;
+  /**
+   * Seconds that what `to` has spent since `from` is worth (a reserve, fuel, stamina), given `need` seconds of the course
+   * left; `guided` where the craft's own value (Craft.value) already counted what the reserve is worth.
+   */
+  price(from: S, to: S, need: number, guided?: boolean): number;
 }

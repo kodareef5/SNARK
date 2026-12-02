@@ -9,6 +9,15 @@
 // `--map miami` plays on the Miami slice, where the cars' acts belong (hurry, highway, creep, park, chase, getaway):
 // Cast's drivers as an admin's cheats put them on the street, filmed and traced the same way.
 //
+// The spot acts (spot-hand, spot-model, spot-quarry-hand, spot-quarry-model) stage the lab's spot encounter by
+// `flyer spot` from one place and seed, flown by the hand pilot or the trained reflex, filmed from the side to see both.
+//
+// Each city-<seed>-<pilot> act on --map miami stages the city flight for hand, model, curve, adaptive, or expert
+// by `flyer city`, filmed by a chase camera 7 m behind and a little above on its smoothed heading: JPEG frames ten a
+// second for the second either side of its change of objective and four a second elsewhere, written with their times
+// to `<act>-frames.json` (tools/flight/blind.py makes the blind sheet of them), with `city-ground.json`, the slice's
+// built heights, to draw the way on. --city-fps fixes the capture rate throughout the flight.
+//
 // For each act it writes `<act>-NN.png` frames, `<act>-film.png` (the frames on one sheet), `<act>-path.json` and
 // `<act>-path.png` (the path from above and its height and speed against time). The client must be built:
 // `bun tools/build-client.ts --quick --dist <folder>` is enough.
@@ -31,6 +40,10 @@ import { flatMap } from "../../tests/fixtures/map.ts";
 import { CHROME_FLAGS, findChrome } from "../chrome.ts";
 import { miamiStreets } from "../decide/streets.ts";
 import { devtools } from "../map/trip.ts";
+import { stagedCities } from "../../server/commands/flight.ts";
+import { cityPlan } from "../../server/flight-city.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+import { castWorld, rayHit } from "../../shared/world/ray.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const value = (flag: string, otherwise: string): string => {
@@ -58,6 +71,10 @@ interface Act {
   aim?: { ahead: number; right: number };
   /** The watcher goes off down the street at this many metres a second, looking back: something to chase. */
   flee?: number;
+  /** The watcher goes back to where it first stood before the cheat is said, so two acts stage alike. */
+  home?: boolean;
+  /** Once the cheat brings a second body (a spot's dinosaur), the watcher stands off to the side to see both. */
+  pair?: boolean;
 }
 const ACTS: Record<string, Act> = {
   slalom: { say: ["flyer slalom 4"], seconds: 45, end: ["flyer clear"], pitch: -0.05 },
@@ -77,13 +94,27 @@ const ACTS: Record<string, Act> = {
   getaway: { say: ["castgetaway"], seconds: 25, end: ["caststop all"], pitch: -0.05 },
   tail: { say: ["castgetaway"], seconds: 30, end: ["caststop all"], pitch: -0.05, follow: true },
   quarry: { say: ["castchase"], seconds: 30, end: ["caststop all"], pitch: -0.05, flee: 9 },
+  // The spot encounter flown by each pilot from the same place and seed: a pteranodon closing from 31 m ahead and to the
+  // right, and a pteranodon wheeling 78 m off to the right to be caught.
+  "spot-hand": { say: ["flyer spot threat air hand falcon"], seconds: 12, end: ["flyer clear"], pitch: -0.05, follow: true, home: true, pair: true },
+  "spot-model": { say: ["flyer spot threat air model falcon"], seconds: 12, end: ["flyer clear"], pitch: -0.05, follow: true, home: true, pair: true },
+  "spot-quarry-hand": { say: ["flyer spot quarry air hand scene"], seconds: 12, end: ["flyer clear"], pitch: -0.05, follow: true, home: true, pair: true },
+  "spot-quarry-model": { say: ["flyer spot quarry air model scene"], seconds: 12, end: ["flyer clear"], pitch: -0.05, follow: true, home: true, pair: true },
 };
 /** The slalom the cheat lays for four gates a side, looking north from the world's middle: its middle and half its length and width. */
 const OVAL = { x: 256, z: 256 + 8 + 6 * 4 + 6, along: 8 + 6 * 4, across: 4 + 2.5 * 4 };
 const city = value("--map", "flat") === "miami";
 /** The cars' acts are for the city; the pilots' for open ground. */
 const CARS = ["hurry", "highway", "creep", "park", "parkback", "chase", "getaway", "tail", "quarry"];
-const wanted = value("--acts", Object.keys(ACTS).filter((a) => CARS.includes(a) === city).join(",")).split(",").filter((a) => a in ACTS);
+/** A city act's name: its seed and its pilot. */
+const CITY_ACT = /^city-(\d+)-(hand|model|curve|adaptive|expert)$/;
+const wanted = value("--acts", Object.keys(ACTS).filter((a) => CARS.includes(a) === city).join(",")).split(",").filter((a) => a in ACTS || (city && CITY_ACT.test(a)));
+/** The chase camera: metres behind and above what it follows, seconds its heading takes to settle, seconds it leads by for the page hearing late. */
+const CHASE = { back: 7, up: 2.5, settle: 0.6, lead: 0.15 };
+/** Seconds between a city act's frames near its change (within NEAR_CHANGE seconds) and elsewhere. */
+const cityFps = Number(value("--city-fps", "0"));
+if (!Number.isFinite(cityFps) || cityFps < 0 || cityFps > 60) throw new Error("--city-fps takes a capture rate up to 60");
+const NEAR_EVERY = cityFps ? 1 / cityFps : 0.1, FAR_EVERY = cityFps ? 1 / cityFps : 0.25, NEAR_CHANGE = 1;
 
 const results: [string, boolean][] = [];
 const hold = (what: string, ok: boolean, detail = ""): void => {
@@ -96,6 +127,7 @@ writeFileSync(map, writeMap(city ? miamiStreets() : flatMap(8)));
 const config = new Rules();
 const refused = config.set(rowOf("NoDinos", true)!, "True", "command line");
 if (refused !== "") throw new Error(refused);
+mkdirSync(join(ROOT, "var/flight"), { recursive: true });
 const scratch = mkdtempSync(join(ROOT, "var/flight/trip-"));
 const server = startServer({ dev: true, hostname: "127.0.0.1", port: 0, clientDir: dist, config, map, dbPath: join(scratch, "world.db"), noBackups: true });
 const host = server.host, ents = host.world.ents;
@@ -182,6 +214,119 @@ try {
     for (let e = 0; e < ents.cap; e++) if ((ents.flags[e]! & F_ALIVE) !== 0) s.add(e);
     return s;
   };
+  const home = { x: ents.x[body]!, y: ents.y[body]!, z: ents.z[body]! };
+  /** Where the watcher stands to see `a` and `o` side by side: off the line between them, on the side `a` is not heading for; null where they are too close for a line. */
+  const twoShot = (a: number, o: number): { x: number; y: number; z: number } | null => {
+    const ax = ents.x[a]! + ents.vx[a]! * 0.15, ay = ents.y[a]!, az = ents.z[a]! + ents.vz[a]! * 0.15;
+    const ox = ents.x[o]! + ents.vx[o]! * 0.15, oy = ents.y[o]!, oz = ents.z[o]! + ents.vz[o]! * 0.15;
+    const gap = Math.hypot(ox - ax, oz - az);
+    if (gap < 4) return null;
+    const ux = (ox - ax) / gap, uz = (oz - az) / gap, k = Math.min(0.35 * gap, 12), back = Math.max(18, Math.min(30, 0.6 * gap));
+    // Never ahead of what flies, so the watcher is not in its way.
+    const side = -uz * ents.vx[a]! + ux * ents.vz[a]! > 0 ? -1 : 1;
+    const x = ax + ux * k - uz * back * side, z = az + uz * k + ux * back * side;
+    return { x, y: Math.max(host.world.hf.heightAt(x, z) + 2, ay + ((oy - ay) * k) / gap + 5), z };
+  };
+  /** The view from the watcher to `a`, turned to take in `o` too where the frame holds both. */
+  const aimAt = (a: number, o: number): [number, number] => {
+    const toward = (e: number): [number, number] => {
+      const dx = ents.x[e]! - ents.x[body]!, dz = ents.z[e]! - ents.z[body]!, dy = ents.y[e]! + 1 - (ents.y[body]! + 1.7);
+      return [Math.atan2(dx, dz), Math.atan2(dy, Math.hypot(dx, dz))];
+    };
+    const [ya, pa] = toward(a);
+    if (o < 0) return [ya, pa];
+    const [yo, po] = toward(o), dyaw = Math.atan2(Math.sin(yo - ya), Math.cos(yo - ya));
+    return Math.abs(dyaw) < 1.4 && Math.abs(po - pa) < 0.9 ? [ya + dyaw / 2, (pa + po) / 2] : [ya, pa];
+  };
+
+
+  /** Films the lab's city flight of `seed` flown by `pilot` from behind, as CHASE says, until it lands, gets away or catches, or 25 s after its change. */
+  const filmCity = async (name: string, seed: number, pilot: string): Promise<void> => {
+    if (!existsSync(join(out, "city-ground.json"))) {
+      const g = cityPlan(host.world).grid;
+      const height = Array.from(g.top, (top, c) => Math.max(0, Math.min(99, Math.round(top - g.ground[c]!))));
+      writeFileSync(join(out, "city-ground.json"), JSON.stringify({ x0: g.x0, z0: g.z0, cell: (host.world.hf.sizeX - g.x0) / g.cols, cols: g.cols, rows: g.rows, height }));
+    }
+    ents.mode[body] = MODE_WALK;
+    ents.setPosition(body, street.x, street.y, street.z);
+    host.world.history.discontinuity(body);
+    await Bun.sleep(700);
+    if (process.argv.includes("--hide-hud")) await p.value('document.getElementById("ui").style.visibility = "hidden"');
+    const before = new Set(stagedCities(host).map((c) => c.e));
+    const line = `flyer city ${pilot} ${seed}`;
+    await say(line);
+    await Bun.sleep(300);
+    console.log(`  ${line}`);
+    const staged = stagedCities(host).find((c) => !before.has(c.e));
+    hold(`${name}: the route is staged`, staged !== undefined);
+    if (!staged) return;
+    const flyer = host.flight.get(staged.e)!;
+    const expected = pilot === "hand" ? "off" : pilot;
+    if ((flyer.policy || host.rules.text("FlightSuitPolicy")) !== expected) throw new Error(`city flyer did not select ${pilot}`);
+    const e = staged.e, gen = ents.gen[e]!, frames: { file: string; t: number; near: boolean }[] = [], path: number[][] = [];
+    const t0 = performance.now(), live = () => ents.gen[e] === gen && (ents.flags[e]! & F_ALIVE) !== 0;
+    let heading = Math.atan2(ents.vx[e]!, ents.vz[e]!), last = t0, next = 0, change = NaN, endAt = Infinity, kind = staged.kind, other = -1;
+    const course = host.flight.get(e)!.course;
+    if (Math.hypot(ents.vx[e]!, ents.vz[e]!) < 1) heading = Math.atan2(course.gx[0]! - ents.x[e]!, course.gz[0]! - ents.z[e]!);
+    ents.mode[body] = MODE_GHOST;
+    while (live() && host.flight.get(e)) {
+      const now = performance.now(), t = (now - t0) / 1000, dt = (now - last) / 1000;
+      last = now;
+      if (t > endAt || t > 200) break;
+      const c = stagedCities(host).find((q) => q.e === e);
+      if (c) {
+        change = t + (c.changeAt - host.world.tick) / TICK_RATE;
+        kind = c.kind;
+        other = c.other;
+        const f = host.flight.get(e)!;
+        // The end: landed where the landing moved, a quarry caught, a threat 40 m behind; or 25 s on.
+        if (c.changed && endAt === Infinity) {
+          const gone = other >= 0 && Math.hypot(ents.x[other]! - ents.x[e]!, ents.y[other]! - ents.y[e]!, ents.z[other]! - ents.z[e]!) >= 40;
+          if ((kind !== "threat" && f.pilot.done && t > change + 0.5) || (kind === "threat" && gone)) endAt = t + 2;
+          else if (t > change + 25) endAt = t;
+        }
+      }
+      const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, vx = ents.vx[e]!, vz = ents.vz[e]!;
+      path.push([Math.round(t * 100) / 100, x, y, z, Math.hypot(vx, ents.vy[e]!, vz)]);
+      // Behind it on its heading eased toward the way it goes, pulled in where a wall stands between.
+      if (Math.hypot(vx, vz) > 1.5) {
+        const want = Math.atan2(vx, vz), k = 1 - Math.exp(-dt / CHASE.settle);
+        heading += Math.atan2(Math.sin(want - heading), Math.cos(want - heading)) * k;
+      }
+      const fx = x + vx * CHASE.lead, fy = y + 1.2, fz = z + vz * CHASE.lead;
+      const bx = -Math.sin(heading) * CHASE.back, by = CHASE.up, bz = -Math.cos(heading) * CHASE.back, far = Math.hypot(bx, by, bz);
+      const reach = castWorld(host.world, fx, fy, fz, bx / far, by / far, bz / far, far, true) !== 0 ? Math.max(2, rayHit.t - 0.6) : far;
+      const cx = fx + (bx / far) * reach, cz = fz + (bz / far) * reach, cy = Math.max(host.world.hf.heightAt(cx, cz) + 1.5, fy + (by / far) * reach);
+      // A cut to the side shows the dinosaur entering the flight, where the street gives the camera room.
+      const both = c?.changed && other >= 0 && t - change < 5 ? twoShot(e, other) : null;
+      const pair = both && [e, other].every((actor) => {
+        const dx = ents.x[actor]! - both.x, dy = ents.y[actor]! + 1 - both.y, dz = ents.z[actor]! - both.z;
+        const range = Math.hypot(dx, dy, dz);
+        return range > 0 && castWorld(host.world, both.x, both.y, both.z, dx / range, dy / range, dz / range, range, true) === 0;
+      });
+      if (pair) ents.setPosition(body, both.x, both.y - 1.6, both.z);
+      else ents.setPosition(body, cx, cy - 1.6, cz);
+      host.world.history.discontinuity(body);
+      ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
+      await look(...aimAt(e, pair ? other : -1));
+      if (t >= next) {
+        const near = Math.abs(t - change) <= NEAR_CHANGE;
+        const file = join(out, `${name}-${String(frames.length).padStart(4, "0")}.jpg`);
+        const shot = await p.send("Page.captureScreenshot", { format: "jpeg", quality: 82 });
+        writeFileSync(file, Buffer.from(shot.data, "base64"));
+        frames.push({ file, t: Math.round(t * 1000) / 1000, near });
+        // Meet the beginning of the change window even where it falls between frames.
+        next = t + (near ? NEAR_EVERY : FAR_EVERY);
+        if (!near && change - NEAR_CHANGE > t && change - NEAR_CHANGE < next) next = change - NEAR_CHANGE;
+      } else await Bun.sleep(10);
+    }
+    await say("flyer clear");
+    const length = path.reduce((sum, q, i) => (i === 0 ? 0 : sum + Math.hypot(q[1]! - path[i - 1]![1]!, q[2]! - path[i - 1]![2]!, q[3]! - path[i - 1]![3]!)), 0);
+    const near = frames.filter((f) => f.near).length;
+    hold(`${name}: it flew its route`, length > 50, `${length.toFixed(0)} m, ${frames.length} frames (${near} by its change at ${change.toFixed(1)} s), ${kind}`);
+    writeFileSync(join(out, `${name}-frames.json`), JSON.stringify({ act: name, seed, pilot, kind, change: Math.round(change * 100) / 100, frames: frames.map((f) => ({ ...f, file: f.file.slice(out.length + 1) })), path }));
+    await Bun.sleep(800);
+  };
 
   if (city) {
     chooseStreet(host.world.reg.move[ents.kind[body]!]!);
@@ -194,12 +339,19 @@ try {
   }
   let watched = -1;
   for (const name of wanted) {
+    const cityAct = CITY_ACT.exec(name);
+    if (cityAct) {
+      await filmCity(name, Number(cityAct[1]), cityAct[2]!);
+      continue;
+    }
     const act = ACTS[name]!;
-    if (city) {
-      // Each act begins from the street: the cheats put their cars ahead of where the watcher stands and looks.
+    if (city || act.home) {
+      // Each act begins from the street, or from where the watcher first stood: the cheats put what they make by it.
+      const at = city ? street : home;
       ents.mode[body] = MODE_WALK;
-      ents.setPosition(body, street.x, street.y, street.z);
+      ents.setPosition(body, at.x, at.y, at.z);
       host.world.history.discontinuity(body);
+      ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
       await Bun.sleep(700);
     }
     const before = alive();
@@ -227,7 +379,7 @@ try {
     const path: number[][] = [];
     const frames: string[] = [];
     const t0 = performance.now();
-    let shot = 0, heading = street.yaw;
+    let shot = 0, heading = street.yaw, other = -1;
     if (act.follow || act.flee) ents.mode[body] = MODE_GHOST;
     while (performance.now() - t0 < act.seconds * 1000) {
       const t = (performance.now() - t0) / 1000;
@@ -245,7 +397,14 @@ try {
       path.push([Math.round(t * 100) / 100, x, y, z, speed]);
       // A frame every half second, the view turned to what flies.
       if (t >= shot * 0.5) {
-        if (act.follow) {
+        if (act.pair && other < 0) other = [...alive()].find((e) => !before.has(e) && e !== watched) ?? -1;
+        const both = other >= 0 && (ents.flags[other]! & F_ALIVE) !== 0 ? twoShot(watched, other) : null;
+        if (both) {
+          ents.setPosition(body, both.x, both.y, both.z);
+          host.world.history.discontinuity(body);
+          ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
+          await Bun.sleep(130);
+        } else if (act.follow) {
           // Behind and above it, the way it goes; where it will be a moment on, since the page hears of the move a little late.
           const vx = ents.vx[watched]!, vz = ents.vz[watched]!;
           if (Math.hypot(vx, vz) > 1) heading = Math.atan2(vx, vz);
@@ -254,8 +413,7 @@ try {
           ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
           await Bun.sleep(130);
         }
-        const dx = ents.x[watched]! - ents.x[body]!, dz = ents.z[watched]! - ents.z[body]!, dy = ents.y[watched]! + 1 - (ents.y[body]! + 1.7);
-        await look(Math.atan2(dx, dz), Math.atan2(dy, Math.hypot(dx, dz)));
+        await look(...aimAt(watched, both ? other : -1));
         await Bun.sleep(90);
         const file = join(out, `${name}-${String(shot).padStart(2, "0")}.png`);
         await p.shot(file);

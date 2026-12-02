@@ -8,20 +8,25 @@
 // ways: a cap on the look-ahead's steps a tick, the lane's say on work that can wait, a cut that keeps what is in hand,
 // counts an admin can read (/admin/ticks.json, `flight`), and nothing at all done where nothing flies.
 
+import { join } from "node:path";
+import { weightBytes } from "./weight-file.ts";
 import { TICK_RATE } from "../shared/coords.ts";
+import type { Net } from "../shared/learn/net.ts";
+import { CityPlayer, newTold, playerTold, readCityNet } from "../shared/flight/suit-city-player.ts";
 import { Course, GATE_CATCH, GATE_FLEE, GATE_STOP } from "../shared/flight/course.ts";
+import { creatureEnvelope } from "../shared/flight/creature-measure.ts";
 import { Budget, Crowd, Pilot } from "../shared/flight/pilot.ts";
 import { traitsOf } from "../shared/flight/traits.ts";
 import type { BodyCraft, BodyKeys, BodyState } from "../shared/flight/body.ts";
 import { CreatureCraft } from "../shared/flight/creature.ts";
 import { GliderCraft } from "../shared/flight/glider.ts";
 import { SuitCraft } from "../shared/flight/suit.ts";
-import { type Body, type MoveParams } from "../shared/sim/character.ts";
+import { JET_CAPACITY, JET_CUIRASS, type Body, type MoveParams } from "../shared/sim/character.ts";
 import { F_ALIVE, F_AWAKE, F_PLAYER } from "../shared/sim/entities.ts";
 import type { Lane } from "./lane.ts";
 import type { ServerWorld } from "./world.ts";
 
-/** Settings rows FlightReactionTicks, FlightTurnRate and FlightStepsPerTick (server/settings/rows-server.ts). */
+/** Settings rows FlightReactionTicks, FlightTurnRate, FlightStepsPerTick and FlightSuitPolicy (server/settings/rows-server.ts). */
 export interface FlightSettings {
   /** Ticks before a body newly seen, or a body's move, may change a plan. */
   reaction: number;
@@ -29,6 +34,22 @@ export interface FlightSettings {
   turnRate: number;
   /** Look-ahead steps all flyers together may take in a tick. */
   steps: number;
+  /** Who flies a suit: city-player (the trained city player, on player keys) or off (the hand pilot). */
+  policy?: string;
+}
+
+/** The city player's weights, beside this file; without them the hand pilot flies. */
+export const CITY_PLAYER_WEIGHTS = join(import.meta.dir, "flight-weights", "suit-city-player.json.gz");
+/** Metres from a body chased where the city player hands its keys to the hand pilot to punch, and takes them back. */
+const STRIKE_NEAR = 3, STRIKE_LEAVE = 6;
+
+/** The city player's network from `file`, or in words why there is none. */
+export function cityNet(file = CITY_PLAYER_WEIGHTS): Net | string {
+  try {
+    return readCityNet(JSON.parse(weightBytes(file).toString("utf8")));
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
 }
 
 /** The crafts flown on foot, by name: each made for the moves of a kind. A new one is a line here. */
@@ -49,6 +70,10 @@ const OWN_FLIGHT = "creature";
 /** The most ticks a reaction may be, and the metres round a flyer it looks for bodies in. */
 export const REACTION_MOST = 15;
 const SEEN = 24;
+/** What is noted of a target a tick: its middle, its velocity and the share of its suit's reserve left. */
+const SEEN_SLOTS = 7;
+/** Ticks between the looks of a flight for cover, and the share of the reserve by which a pursuer with less is outlasted in the open. */
+const COVER_EVERY = 10, OUTLAST = 0.15;
 
 /** A body being flown: its pilot, its keys as the creatures' step reads them, and what it sees, a reaction behind. */
 export class Flown {
@@ -72,11 +97,22 @@ export class Flown {
   readonly targetSeen: Float64Array;
   /** The last tick it was flown, and before the step its vertical speed and whether it stood, for what the step met. */
   lastTick = -2;
+  /** The charge of its last flying punch to leave, and the tick it left (stepOut.punch), for its blow's damage. */
+  punch = 0;
+  punchAt = -1e9;
   vy0 = 0;
   grounded0 = false;
 
   /** The craft it is flown as, made anew when its moves change (Flight.retable). */
   craft: BodyCraft;
+  /** May the city player fly it, where the server says (off for the lab's other bodies, kept as they were). */
+  learned = true;
+  /** A per-flyer override of the server's FlightSuitPolicy. */
+  policy = "";
+  /** The city player flying it; null for the hand pilot. */
+  player: CityPlayer | null = null;
+  /** Whether the hand pilot has a city player's keys to punch the body it chases. */
+  striking = false;
 
   constructor(e: number, gen: number, craft: BodyCraft, pilot: Pilot<BodyState, BodyKeys>) {
     this.e = e;
@@ -84,7 +120,7 @@ export class Flown {
     this.craft = craft;
     this.pilot = pilot;
     this.seen = Array.from({ length: REACTION_MOST + 1 }, () => new Crowd());
-    this.targetSeen = new Float64Array((REACTION_MOST + 1) * 6);
+    this.targetSeen = new Float64Array((REACTION_MOST + 1) * SEEN_SLOTS);
   }
 
   get course(): Course {
@@ -108,6 +144,8 @@ export interface FlightReport {
   settings: FlightSettings;
   /** By craft: flyers, look-ahead steps, looks and probes, over every tick. */
   crafts: Record<string, { flyers: number; steps: number; decisions: number; probes: number }>;
+  /** The city player's ticks flown and decisions, and why its weights were refused; absent until it is first asked for. */
+  cityPlayer?: { activeTicks: number; decisions: number; refused: string };
   list: { e: number; craft: string; gate: number; gates: number; hand: string; reserve: number; hits: number; decisions: number; switches: number; steps: number; probes: number }[];
 }
 
@@ -124,6 +162,8 @@ export class Flight {
   private lastSteps = 0;
   private mostSteps = 0;
   private settled: FlightSettings = { reaction: 6, turnRate: 720, steps: 300 };
+  /** The city player's network, read the first time it is asked for, or why it was refused; its ticks and decisions. */
+  private readonly city: { net: Net | string | null; activeTicks: number; decisions: number } = { net: null, activeTicks: 0, decisions: 0 };
   /** Metres a second down a body of a kind may land at unhurt (Survival.safeLanding), told to each craft's state. */
   safeLanding: (kind: number) => number = () => Infinity;
   /** The moves the creatures' step steps `e` by (Creatures.movesOf), which a flying kind's own flight is flown by. */
@@ -152,7 +192,7 @@ export class Flight {
     const had = this.flown.get(e);
     if (had && had.gen === ents.gen[e] && had.craft.name === name) return had;
     const p = own ? this.moves(e) : this.world.reg.move[ents.kind[e]!];
-    const craft = p ? this.craftFor(name, p) : null;
+    const craft = p ? this.craftFor(name, p, kind) : null;
     if (!p || !craft) return null;
     const course = fitted(new Course(), p, craft);
     const f = new Flown(e, ents.gen[e]!, craft, new Pilot(craft, course, p.radius, p.height));
@@ -164,14 +204,18 @@ export class Flight {
     return f;
   }
 
-  /** The craft `name` for moves `p`, made once; null where there is no such craft. */
-  private craftFor(name: string, p: MoveParams): BodyCraft | null {
+  /** The craft `name` for moves `p` of kind `kind`, made once; null where there is no such craft. */
+  private craftFor(name: string, p: MoveParams, kind: number): BodyCraft | null {
     const make = BODY_CRAFTS[name];
     if (!make) return null;
     let byMove = this.crafts.get(name);
     if (!byMove) this.crafts.set(name, (byMove = new Map()));
     let craft = byMove.get(p);
-    if (!craft) byMove.set(p, (craft = make(p)));
+    if (!craft) {
+      byMove.set(p, (craft = make(p)));
+      // A suit's punch is thrown to land within the reach of the kind's hands.
+      if (craft instanceof SuitCraft) craft.reach = this.world.reg.reach[kind] ?? craft.reach;
+    }
     return craft;
   }
 
@@ -186,7 +230,7 @@ export class Flight {
       const e = f.e;
       if (ents.gen[e] !== f.gen || (ents.flags[e]! & F_ALIVE) === 0) continue;
       const name = f.craft.name, p = name === OWN_FLIGHT ? this.moves(e) : this.world.reg.move[ents.kind[e]!];
-      const craft = p ? this.craftFor(name, p) : null;
+      const craft = p ? this.craftFor(name, p, ents.kind[e]!) : null;
       if (!p || !craft || craft === f.craft) continue;
       f.craft = craft;
       fitted(f.course, p, craft);
@@ -217,7 +261,20 @@ export class Flight {
     f.target = target;
     f.targetGen = ents.gen[target]!;
     f.course.clear();
+    f.course.minX = f.course.minZ = 0;
+    f.course.maxX = this.world.hf.sizeX;
+    f.course.maxZ = this.world.hf.sizeZ;
     f.course.add(flee ? GATE_FLEE : GATE_CATCH, ents.x[target]!, ents.y[target]! + 1, ents.z[target]!, 0, 1, 2, 2, radius);
+    // A body in a suit is flown as this one is, by its reserve and its pilot: no guide prices that fight.
+    f.course.guide = (ents.jetGear[target]! & JET_CUIRASS) === 0;
+    // What a player knows of a pursuer by its kind: how fast it goes at its best and gains it, whether it flies, and how near it strikes.
+    const p = flee && f.course.guide ? this.moves(target) : null;
+    if (p) {
+      f.course.pursuerFlies = p.flies === true;
+      f.course.pursuerTop = p.flies ? creatureEnvelope(p).sprint : p.walkSpeed * p.sprintMul;
+      f.course.pursuerAccel = p.flies ? creatureEnvelope(p).accel : p.accelGround;
+      f.course.pursuerReach = f.course.r + p.radius + (this.world.reg.reach[ents.kind[target]!] ?? 0);
+    }
     for (let k = 0; k <= REACTION_MOST; k++) this.note(f, k);
   }
 
@@ -258,10 +315,20 @@ export class Flight {
       f.vy0 = pilot.now.body.vy;
       f.grounded0 = pilot.now.body.grounded;
       pilot.fair.turn = turn;
-      // Back from asleep, what it saw before is no use: it sees afresh, a reaction from now.
-      if (f.lastTick !== tick - 1) this.forget(f, tick);
+      let policy = f.policy || (s.policy ?? "off");
+      // The hand pilot flies what the city player never learned: a hover, a punch, and all without its weights.
+      if (policy === "city-player" && (typeof this.cityModel() === "string" || this.handBack(f))) policy = "off";
+      const wasDirect = pilot.directKeys !== null;
+      this.hand(f, policy === "city-player" && f.learned && f.craft instanceof SuitCraft);
+      if (!pilot.directKeys) {
+        if (f.lastTick !== tick - 1 || wasDirect) this.forget(f, tick);
+        this.look(f, tick);
+      } else {
+        // The city player sees only its target, kept as any pilot keeps it.
+        if (f.lastTick !== tick - 1 || !wasDirect) this.forget(f, tick);
+        this.note(f, tick);
+      }
       f.lastTick = tick;
-      this.look(f, tick);
       const ring = REACTION_MOST + 1;
       const crowd = f.seen[(tick - reaction + ring * 1024) % ring]!;
       pilot.crowdAge = reaction / TICK_RATE;
@@ -270,6 +337,7 @@ export class Flight {
         f.target = -1;
         f.course.clear().add(GATE_STOP, ents.x[e]!, ents.y[e]! + 1.5, ents.z[e]!, 0, 1, 2, 2, 1.5);
       }
+      // The city player is told its target through the same gate, a reaction late.
       if (f.target >= 0) this.targetAt(f, tick, reaction);
       const keys = pilot.tick(this.world, tick, crowd, budget);
       f.pressed = keys.buttons & ~f.buttons;
@@ -285,6 +353,53 @@ export class Flight {
     }
     this.lastSteps = budget.steps - before;
     if (this.lastSteps > this.mostSteps) this.mostSteps = this.lastSteps;
+  }
+
+  /** Whether `f` hovers, or is near enough the body it chases to punch it (nearer to start than to stop). */
+  private handBack(f: Flown): boolean {
+    const c = f.course, b = f.pilot.now.body, i = f.pilot.gate;
+    if (c.n > 0 && c.kind[Math.min(i, c.n - 1)] === GATE_STOP) return true;
+    if (f.target < 0 || c.done(i) || c.kind[i] !== GATE_CATCH) return (f.striking = false);
+    const d = Math.hypot(c.gx[i]! - b.x, c.gy[i]! - b.y, c.gz[i]! - b.z);
+    return (f.striking = d < (f.striking ? STRIKE_LEAVE : STRIKE_NEAR));
+  }
+
+  /** Gives `f`'s keys to the city player where `city` says, else back to the hand pilot. */
+  private hand(f: Flown, city: boolean): void {
+    const pilot = f.pilot;
+    if (!city) {
+      pilot.directKeys = null;
+      f.player = null;
+      return;
+    }
+    if (pilot.directKeys && f.player) return;
+    const net = this.cityModel(), counts = this.city;
+    const player = f.player = typeof net === "string" ? null : new CityPlayer(net);
+    const goal = newTold();
+    pilot.directKeys = (w, s, course, gate, tick, keys) => {
+      // A flight from a body or a chase is told as any gate: the body, where it was seen a reaction ago, in the other-body inputs.
+      if (!player || course.n === 0) {
+        keys.moveX = keys.moveZ = keys.buttons = 0;
+        keys.yaw = s.body.yaw;
+        keys.pitch = s.pitch;
+        return;
+      }
+      // Past its last gate it holds where that gate was.
+      const landing = playerTold(w, course, gate, s.body, goal, 0);
+      s.landing = landing && Math.hypot(goal.x - s.body.x, goal.z - s.body.z) <= (course.done(gate) ? 3 : course.radius[gate]!);
+      const before = player.decisions;
+      Object.assign(keys, player.keys(w, s.body, goal, s.pitch, tick, pilot.fair.turn));
+      s.pitch = keys.pitch;
+      counts.activeTicks++;
+      counts.decisions += player.decisions - before;
+    };
+  }
+
+  /** The city player's network, read once (again with `retry` after a refusal), or why it was refused. */
+  cityModel(retry = false): Net | string {
+    const c = this.city;
+    if (c.net === null || (retry && typeof c.net === "string")) c.net = cityNet();
+    return c.net;
   }
 
   /** What `f` sees this tick, into its ring: the bodies within SEEN metres, and its target. */
@@ -326,19 +441,30 @@ export class Flight {
   private note(f: Flown, tick: number): void {
     const t = f.target, ents = this.world.ents;
     if (t < 0 || ents.gen[t] !== f.targetGen || (ents.flags[t]! & F_ALIVE) === 0) return;
-    const at = (tick % (REACTION_MOST + 1)) * 6, ts = f.targetSeen;
+    const at = (tick % (REACTION_MOST + 1)) * SEEN_SLOTS, ts = f.targetSeen;
     ts[at] = ents.x[t]!;
     ts[at + 1] = ents.y[t]! + (this.world.reg.move[ents.kind[t]!]?.height ?? 1.8) * 0.5;
     ts[at + 2] = ents.z[t]!;
     ts[at + 3] = ents.vx[t]!;
     ts[at + 4] = ents.vy[t]!;
     ts[at + 5] = ents.vz[t]!;
+    ts[at + 6] = 1 - ents.jetSpent[t]! / JET_CAPACITY;
   }
 
-  /** Moves `f`'s catch or flight gate to where its target was a reaction ago, carried on by the velocity it had. */
+  /**
+   * Moves `f`'s catch or flight gate to where its target was a reaction ago, carried on by the velocity it had. A flight
+   * makes for cover from a pursuer as fresh as it is, and stays in the open to outlast one with less reserve left.
+   */
   private targetAt(f: Flown, tick: number, reaction: number): void {
-    const ring = REACTION_MOST + 1, at = ((tick - reaction + ring * 1024) % ring) * 6, ts = f.targetSeen, age = reaction / TICK_RATE;
-    f.course.move(0, ts[at]! + ts[at + 3]! * age, ts[at + 1]! + ts[at + 4]! * age, ts[at + 2]! + ts[at + 5]! * age, ts[at + 3]!, ts[at + 4]!, ts[at + 5]!);
+    const ring = REACTION_MOST + 1, at = ((tick - reaction + ring * 1024) % ring) * SEEN_SLOTS, ts = f.targetSeen, age = reaction / TICK_RATE;
+    const c = f.course;
+    const vx = ts[at + 3]!, vy = ts[at + 4]!, vz = ts[at + 5]!;
+    const px = ts[at]! + vx * age, py = ts[at + 1]! + vy * age, pz = ts[at + 2]! + vz * age;
+    c.move(0, px, py, pz, vx, vy, vz);
+    if (c.kind[0] !== GATE_FLEE || (tick + f.e) % COVER_EVERY !== 0) return;
+    const ents = this.world.ents, e = f.e;
+    if (ts[at + 6]! < 1 - ents.jetSpent[e]! / JET_CAPACITY - OUTLAST) c.coverX = c.coverY = c.coverZ = NaN;
+    else c.findCover(this.world, ents.x[e]!, ents.y[e]! + c.h * 0.5, ents.z[e]!, px, py, pz);
   }
 
   report(): FlightReport {
@@ -352,6 +478,8 @@ export class Flight {
       k.decisions += c.decisions;
       k.probes += c.probes;
     }
-    return { flyers: this.flown.size, decisions: b.decisions, steps: b.steps, probes: b.probes, pruned: b.pruned, cutCap: b.cutCap, cutLane: b.cutLane, lastSteps: this.lastSteps, mostSteps: this.mostSteps, settings: this.settled, crafts, list };
+    const { net, activeTicks, decisions } = this.city;
+    const cityPlayer = net === null ? undefined : { activeTicks, decisions, refused: typeof net === "string" ? net : "" };
+    return { ...(cityPlayer ? { cityPlayer } : {}), flyers: this.flown.size, decisions: b.decisions, steps: b.steps, probes: b.probes, pruned: b.pruned, cutCap: b.cutCap, cutLane: b.cutLane, lastSteps: this.lastSteps, mostSteps: this.mostSteps, settings: this.settled, crafts, list };
   }
 }

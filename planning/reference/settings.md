@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 807 of them: 466 take effect,
+is listed here, 808 of them: 467 take effect,
 152 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -193,6 +193,7 @@ the admin's settings page may change a setting without a restart.
 | `FlightStepsPerTick` | 300 | Look-ahead steps all flyers together may take in a tick. A look that would pass it waits a tick and the flyer keeps what it is doing. At least two of a look's 24-tick manoeuvres. *Ours. A step is a few microseconds; the bench in tools/flight/bench.ts sets the default.* | yes |
 | `FlightSkateStepsPerTick` | 600 | Look-ahead steps all skateboards the server rides may take in a tick, on their own budget. The horizon follows a charged pop and its flight. A smaller budget spreads a look across ticks. *Ours. Boards are not in fights, so their cap is apart from the flyers'.* | yes |
 | `FlightHeliStepsPerTick` | 120 | Look-ahead steps all helicopters the server flies may take in a tick, on their own budget. The look steps a model of the rotor measured from its physics, about a microsecond and a half a step, so a look of its 11 manoeuvres 45 ticks ahead takes some 0.5 ms whole; at 120 it is spread over about four ticks. *Ours (planning/workstreams/flight.md). At 120 the lab's helicopter scenes (6 families of 12) arrive best; at 250 and 400 the pilot switches more and loses 4 to 5. One helicopter costs about 0.08 ms a tick on average and 0.4 ms at the 99th (a busy machine).* | yes |
+| `FlightSuitPolicy` | `city-player` | Who flies a suit the server flies: city-player, the default, is the trained city flyer on player keys (server/flight-weights/suit-city-player.json.gz), and flies to landings, through gates, after a body and away from one; the hand pilot takes a hover and the last metres of a chase to punch. off is the hand pilot alone. Without the weights the hand pilot flies. *Ours (planning/workstreams/city-player.md).* | yes |
 | `WorldLootEnabled` | True | Loot lies in the world besides supply drops: in creatures' bodies, by the drop book's sources. Off, nothing of it is rolled. *Ours (planning/workstreams/loot.md).* | yes |
 | `BodyLootEnabled` | True | A wild creature's body holds loot, more for a bigger creature of a higher level. Off, a body holds only what the creature carried. *Ours.* | yes |
 | `VehicleLootEnabled` | True | A found car or boat holds loot, rolled when its hold is first opened, and dead wrecks and hulls are searched. Off, a found vehicle is empty and a wreck is only salvage. *Ours.* | yes |

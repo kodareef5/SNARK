@@ -811,7 +811,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }
   const combat = new Combat({ world, game, records, items, survival, progression, creatures, buffs, rules, lists, harvest, bus, rigs: opts.rigs }, (opts.seed ?? 1) + 53);
   containers.eye = (e, out) => { combat.eye(e, out); };
-  creatures.onStrike = (e) => combat.bite(e);
+  creatures.onStrike = (e, punch) => combat.bite(e, punch);
   const tribes = new Tribes(world, records);
   const fought = new Fought(() => world.tick, world.trust);
   combat.onFought = (pidA, teamA, pidB, teamB) => fought.mark(pidA, teamA, pidB, teamB, world.tick);
@@ -1409,11 +1409,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   creatures.onRemove.on((e) => void courses.stop(e));
   // Bodies the server flies (server/flight.ts): none until something is asked to fly. Made before the world loads, so a
   // tame flyer's saved order is flown as it is adopted.
-  const flightSettings = { reaction: 0, turnRate: 0, steps: 0 };
+  const flightSettings = { reaction: 0, turnRate: 0, steps: 0, policy: "off" };
   const flight = new Flight(world, game.lane, () => {
     flightSettings.reaction = rules.num("FlightReactionTicks");
     flightSettings.turnRate = rules.num("FlightTurnRate");
     flightSettings.steps = rules.num("FlightStepsPerTick");
+    flightSettings.policy = rules.text("FlightSuitPolicy");
     return flightSettings;
   });
   creatures.flight = flight;
