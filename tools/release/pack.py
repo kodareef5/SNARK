@@ -79,7 +79,7 @@ def archive(output, name, root, paths, validate=None):
             with subprocess.Popen(["zstd", "-q", "-T1", "-3", "-c"], stdin=subprocess.PIPE, stdout=dest) as proc:
                 with tarfile.open(fileobj=proc.stdin, mode="w|", format=tarfile.GNU_FORMAT) as tar:
                     for path in sorted(paths):
-                        info = tarfile.TarInfo(str(path))
+                        info = tarfile.TarInfo(Path(path).as_posix())
                         info.mode = 0o644
                         with (root / path).open("rb") as source:
                             info.size = os.fstat(source.fileno()).st_size
@@ -181,7 +181,7 @@ def pack_pictures(output, root):
     assets = root / "client/dist/assets"
     keys = set(picture_keys(root, assets / "manifest.json", "core"))
     landmarks = root / "assets/source/landmarks"
-    for landmark in sorted(landmarks.glob("*/")):
+    for landmark in sorted(p for p in landmarks.glob("*") if p.is_dir()):
         keys.update(picture_keys(root, assets / "landmarks" / (landmark.name + ".json"), landmark.name))
     if not keys:
         raise SystemExit("The built textures did not use any cooked picture keys.")
