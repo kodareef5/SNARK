@@ -324,6 +324,7 @@ class Watching {
     record("watchers: of them not drawn, for want of room", this.undrawn, "", 0);
     record("watchers: toppled or waiting, drawn upright", this.upright, "", 0);
     record("watchers: a laid fall drawn whole, head or hips from the server's, median", at(this.wholeOff, 0.5) * 100, "cm", null);
+    record("watchers: a laid fall drawn whole, head or hips from the server's, 99th percentile", at(this.wholeOff, 0.99) * 100, "cm", null);
     record("watchers: a laid fall drawn whole, head or hips from the server's, the most", at(this.wholeOff, 1) * 100, "cm", null);
     record("watchers: a laid fall on one bone, hips from the server's, the most", at(this.oneBoneHips, 1) * 100, "cm", null);
     record("watchers: bodies drawn toppling while their fall came, body-ticks", this.toppled, "", null);
@@ -522,10 +523,13 @@ export function benchRexCorpses(section: Section, record: Row, run: PhysicsRun =
     const me = h.host.records.byPid.get(ents.pid[watcher!]!)!;
     for (const e of lying) h.host.survival.hurt(h.host.records.byPid.get(ents.pid[e]!)!, 1e6, me.pid);
     for (let t = 0; t < 20 * 10 && [...corpses.bodies.values()].some((b) => b.fall && !b.fall.still); t++) h.run(TICK_MS);
-    const before = new Map([...corpses.bodies.values()].map((b) => [b, b.z]));
+    // Each body's hips: a body asleep since its death still has the place it stood at, up to 0.65 m from them.
+    const hips = new Float64Array(3);
+    const hipsZ = (b: { z: number; fall: { ragdoll: { rootPosition(out: Float64Array): void } } | null }): number => (b.fall ? (b.fall.ragdoll.rootPosition(hips), hips[2]!) : b.z);
+    const before = new Map([...corpses.bodies.values()].map((b) => [b, hipsZ(b)]));
     const through = walk(68);
     // How far along its way the rex took a body: its legs shove one aside, never carry it.
-    const carried = Math.max(0, ...[...before].map(([b, z]) => Math.abs(b.z - z)));
+    const carried = Math.max(0, ...[...before].map(([b, z]) => Math.abs(hipsZ(b) - z)));
     record("bodies lying", corpses.bodies.size, "", null);
     record("bare ground: creatures row a tick, median", at(bare.meter.row("creatures"), 0.5), "ms", null);
     record("bare ground: creatures row, worst tick", at(bare.meter.row("creatures"), 1), "ms", null);
