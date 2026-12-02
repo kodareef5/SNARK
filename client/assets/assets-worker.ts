@@ -2,8 +2,9 @@
 // hash, and keeps them as stored, in memory and on disk, off the page's thread. What to fetch and when is decided in
 // client/core/assets. This file joins those decisions to the browser.
 
-import { FAIL_HASH, FAIL_NET, FAIL_RANGE, rangeAsk, type AssetPart, type WorkerTotals } from "../core/assets/port.ts";
-import { PictureQueue } from "../core/assets/pictures.ts";
+import { FAIL_HASH, FAIL_NET, FAIL_PICTURE, FAIL_RANGE, rangeAsk, type AssetPart, type WorkerTotals } from "../core/assets/port.ts";
+import { PictureError } from "../core/assets/pictures.ts";
+import { hashOf, picturePool } from "./picture-source.ts";
 import { BulkFill, FILL_LANES, KEEP_ON, type KeepPart } from "../core/assets/bulk.ts";
 import { unfilterPart } from "../../shared/pack/stored.ts";
 import { DiskWrites, writePart, type PartFile } from "../core/assets/disk-io.ts";
@@ -39,7 +40,6 @@ const KEEP_MEMORY_TOUCH = 16 * MB;
 let keepMemory = KEEP_MEMORY;
 const kept = new Map<string, Bytes>();
 let keptBytes = 0;
-const pictures = new PictureQueue(() => new Worker("pictures-worker.js", { type: "module" }));
 let picturesFailed = false;
 const under = new Map<number, AbortController>();
 
@@ -272,6 +272,7 @@ async function fill(): Promise<void> {
   runs.delete(stop);
   totals.netBytes += got?.fetched ?? 0;
   if (!got?.data && stop.signal.aborted) totals.fillTimeouts += run.length;
+  if (parts.some(p => p.picture)) await picturePool().catch(() => {});
   const kept: boolean[] = [];
   for (let k = 0; k < run.length; k++) {
     const p = parts[k]!;
@@ -326,8 +327,6 @@ function fromMemory(hash: string): Bytes | undefined {
   return data;
 }
 
-const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-const hashOf = async (data: Bytes): Promise<string> => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", data)).subarray(0, 8));
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /** Writes a part's bytes into `into` from what is stored, inflated and its filter undone where it is stored deflated. False where they do not come back to its hash. */
@@ -465,18 +464,19 @@ async function answer(a: Ask): Promise<void> {
     clearTimeout(timer);
     if (fail === 0 && toDecode.size) {
       try {
+        const pictures = await picturePool();
         await Promise.all(Array.from(toDecode, async ([k, bytes]) => {
           const picture = a.parts[k]!.picture!;
           const blocks = await pictures.decode(bytes, picture.side, picture.normal, a.priority, stop.signal);
           into(k).set(blocks);
         }));
-      } catch {
-        if (!stop.signal.aborted && !picturesFailed) {
+      } catch (e) {
+        if (e instanceof PictureError && e.kind === "codec" && !stop.signal.aborted && !picturesFailed) {
           picturesFailed = true;
           scope.postMessage({ picturesFailed: true });
         }
         stop.abort();
-        fail = FAIL_NET;
+        fail = e instanceof PictureError && e.kind === "part" ? FAIL_PICTURE : FAIL_NET;
       }
     }
   } catch {
@@ -514,6 +514,7 @@ scope.onmessage = (e) => {
   if (m.fill) {
     totals.fillAsked += m.fill.length;
     bulk.name(m.fill);
+    if (bulk.mode === KEEP_ON && m.fill.some(p => p.part.picture)) void picturePool().catch(() => {});
   }
   if (m.keep || m.fill || m.limit !== undefined) {
     void fill();

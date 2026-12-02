@@ -24,7 +24,7 @@ import { Rng } from "../../../shared/rng.ts";
 import { FinishMaps } from "../render/finish-maps.ts";
 import { tierOf, type Tier } from "./tiers.ts";
 import type { TextureUpload } from "../render/packet.ts";
-import { FAIL_HASH, FAIL_RANGE, levelParts, textureParts, wholePart, type AssetArrival, type AssetPart, type AssetPort } from "./port.ts";
+import { FAIL_HASH, FAIL_PICTURE, FAIL_RANGE, levelParts, textureParts, wholePart, type AssetArrival, type AssetPart, type AssetPort } from "./port.ts";
 import type { StorageInfo } from "./storage.ts";
 
 /**
@@ -153,14 +153,14 @@ export class Residency {
   /** Set while the game's socket is held back (session.ts behind): few requests are under way, so its packets come first. */
   holdBack = false;
   /**
-   * Requests that failed are `failed` (to be asked again) or `dead` (given up), and by kind `failNet`, `failHash` and
+   * Requests that failed are `failed` (to be asked again) or `dead` (given up), and by kind `failNet`, `failPicture`, `failHash` and
    * `failRange`, with the HTTP status of the last on the network, 0 for no answer. `refused` counts uploads the card refused.
    * `stale` is bytes that came over the network for a request no longer waited on, which `fetched` leaves out. Of
    * `cached`, `memory` and `disk` are the bytes from each, where the port tells them apart.
    */
   /** The resource monitor's record of requests (requests.ts), told of each as it is asked, taken in and sent to the card; null while the monitor is off. */
   log: import("./requests.ts").RequestLog | null = null;
-  readonly stats = { requests: 0, cancelled: 0, failed: 0, dead: 0, failNet: 0, failHash: 0, failRange: 0, lastStatus: 0, refused: 0, evicted: 0, wasted: 0, fetched: 0, cached: 0, memory: 0, disk: 0, stale: 0, uploaded: 0, used: 0, skipped: 0, shrunk: 0 };
+  readonly stats = { requests: 0, cancelled: 0, failed: 0, dead: 0, failNet: 0, failPicture: 0, failHash: 0, failRange: 0, lastStatus: 0, refused: 0, evicted: 0, wasted: 0, fetched: 0, cached: 0, memory: 0, disk: 0, stale: 0, uploaded: 0, used: 0, skipped: 0, shrunk: 0 };
 
   private readonly manifest: Manifest;
   private readonly boot: Pack;
@@ -254,7 +254,7 @@ export class Residency {
   private readonly matCut: Uint8Array;
   /**
    * Per texture: the step the card draws with and the step of the copy on its way, -1 for none, and the last step that
-   * can be had, which is set lower where a step failed for good, and then `lowered`.
+   * can be had, which is set lower where a step failed for good, and then `lowered` records the failure.
    */
   private readonly has: Int8Array;
   private readonly goal: Int8Array;
@@ -682,12 +682,13 @@ export class Residency {
       this.undo(slot);
       if (a.fail === FAIL_HASH) this.stats.failHash++;
       else if (a.fail === FAIL_RANGE) this.stats.failRange++;
+      else if (a.fail === FAIL_PICTURE) this.stats.failPicture++;
       else {
         this.stats.failNet++;
         this.stats.lastStatus = a.status ?? 0;
       }
-      if (a.fail === FAIL_RANGE || (a.fail === FAIL_HASH && this.rehashed[slot] === 1)) {
-        // The manifest is wrong about it, or its bytes are wrong twice. Asking again would change nothing.
+      if (a.fail === FAIL_PICTURE || a.fail === FAIL_RANGE || (a.fail === FAIL_HASH && this.rehashed[slot] === 1)) {
+        // The same stored bytes cannot fix a bad picture, range or repeated hash mismatch.
         this.stats.dead++;
         if (rider >= 0) {
           // Which of the two is wrong is not known. The surface is given up, and the level is asked for alone.
@@ -697,7 +698,7 @@ export class Residency {
         } else if (this.isTexture(slot)) {
           // The texture stays at the step before.
           this.limit[slot - this.texBase] = this.goal[slot - this.texBase]! - 1;
-          this.lowered[slot - this.texBase] = 1;
+          this.lowered[slot - this.texBase] = a.fail;
           this.state[slot] = ABSENT;
           this.rehashed[slot] = 0;
           if (this.goal[slot - this.texBase] === 0) for (let s = 0; s < this.levels; s++) this.can[s] = this.canDraw(s);
@@ -1158,7 +1159,9 @@ export class Residency {
     if (cap >= 0) {
       const most = new Int8Array(this.has.length).fill(-1);
       const take = (t: number, step: number): void => {
-        if (t >= 0) most[t] = Math.max(most[t]!, Math.min(step, this.limit[t]!));
+        if (t < 0) return;
+        const limit = this.lowered[t] === FAIL_PICTURE ? stepOf(topIn(this.made, this.manifest.textures![t]!.top)) : this.limit[t]!;
+        most[t] = Math.max(most[t]!, Math.min(step, limit));
       };
       const finishes = this.keepFinishes!;
       if (!pageMaterials) for (let r = 0; r < finishes.textures.length; r++) {

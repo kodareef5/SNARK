@@ -121,7 +121,7 @@ export function inspectTexture(r: Residency, t: number): TextureInspection {
     variant,
     tier: r.cap < 0 ? 0 : STEP0_SIZE << r.cap,
     most: limit < 0 ? 0 : STEP0_SIZE << limit,
-    lowered: r["lowered"][t] === 1,
+    lowered: r["lowered"][t] !== 0,
     state: STATES[state]!,
     why: waits ? WHYS[r["why"][slot]!]! : "",
     bytes: has < 0 ? 0 : r["through"][t * STEPS + has]!,

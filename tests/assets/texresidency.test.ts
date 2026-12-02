@@ -1,7 +1,7 @@
 // The asset library streaming surfaces and textures: a body is drawn with its materials only when the card holds all
 // that takes, textures climb a step at a time within their share of the card, and low poly asks for none of it.
 import { expect, test } from "bun:test";
-import { FAIL_NET, type AssetArrival } from "../../client/core/assets/port.ts";
+import { FAIL_NET, FAIL_PICTURE, type AssetArrival } from "../../client/core/assets/port.ts";
 import { SMALL_PART, FIRST, IN_FLIGHT_HELD, OVERFLOW, SMALL_LANES_HELD } from "../../client/core/assets/residency.ts";
 import { inspectMesh, inspectTexture, type LevelInspection, type TextureInspection } from "../../client/core/assets/inspect.ts";
 import { forTouch, tierOf, type Tier } from "../../client/core/assets/tiers.ts";
@@ -378,6 +378,26 @@ test("low poly asks for no surface and no texture: its requests and uploads are 
   const log = flights[0]![0] as string[];
   // Every request was for one part, the flat one, of a level.
   expect([log.length > 4, log.some((line) => line.includes("x") || Number(line.split(" ")[2]) >= LEVELS * 4)]).toEqual([true, false]);
+});
+
+test("a bad picture keeps its lower BC mips and leaves other textures sharp", () => {
+  const set = texturedSet(1, 256, ["bc"], 400);
+  const w = world([{ mesh: 0, z: 0 }], {}, {}, set);
+  const slot = texSlot(set, BASE), take = w.port.take.bind(w.port);
+  w.port.take = out => {
+    const count = take(out);
+    for (let i = 0; i < count; i++) {
+      const a = out[i]!;
+      if (a.slot === slot && a.data && a.data.length > textureBytes("bc", "base", 128, 4)) out[i] = { ...a, fail: FAIL_PICTURE, data: null };
+    }
+    return count;
+  };
+  w.frame(-1);
+  const bulk = w.r.download(256);
+  w.run(5, -1);
+  expect(w.r.stats.failPicture).toBe(1);
+  expect([w.card.textures.get(BASE)?.top, w.card.textures.get(NORMAL)?.top]).toEqual([128, 256]);
+  expect(w.r.download(256)).toBe(bulk);
 });
 
 test("an RGBA reply already posted when its slot is reissued for ASTC cannot replace the current reply or its retry", () => {

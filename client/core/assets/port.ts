@@ -6,10 +6,11 @@ import { blockOf, stepSize, stepBytes, type TextureFormat } from "../../../share
 import type { KeepReport } from "./bulk.ts";
 import type { StorageInfo } from "./storage.ts";
 
-/** Why a part did not come: the network, bytes that do not have the hash listed, or a range the file does not have. */
+/** A request can fail in transit, on its hash or range, or while decoding a verified picture. */
 export const FAIL_NET = 1;
 export const FAIL_HASH = 2;
 export const FAIL_RANGE = 3;
+export const FAIL_PICTURE = 4;
 
 /**
  * A run of bytes in an asset file, and the hash its bytes must have. A part stored deflated (shared/pack/stored.ts)
