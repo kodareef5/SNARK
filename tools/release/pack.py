@@ -68,7 +68,10 @@ def write_manifest(update):
             lines.append(f"    ]\n  }}{comma}")
         else:
             lines.append(f"  {json.dumps(key)}: {json.dumps(value)}{comma}")
-    MANIFEST.write_text("\n".join(lines) + "\n}\n")
+    with tempfile.TemporaryDirectory(dir=MANIFEST.parent) as tmp:
+        part = Path(tmp) / MANIFEST.name
+        part.write_text("\n".join(lines) + "\n}\n")
+        part.replace(MANIFEST)
 
 
 def archive(output, name, root, paths, validate=None):
