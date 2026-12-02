@@ -185,6 +185,7 @@ export function cityWorld(options: CityWorldOptions) {
   if (scene.blocks) scene.blocks.here = Infinity;
   // Near meshes and base chunks made whole in their frame, however busy the machine: the budgets are far.test.ts's.
   if (scene.near) scene.near.makeMs = Infinity;
+  if (scene.farShadow) scene.farShadow.makeMs = Infinity;
   scene.layOutMs = Infinity;
   const [W, H] = [o.width ?? 320, o.height ?? 180];
   scene.viewHeight = H;

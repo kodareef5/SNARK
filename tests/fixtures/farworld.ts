@@ -70,6 +70,8 @@ export function farWorld(o: FarWorldOptions) {
   const thePack = o.pack ?? farPack();
   const scene = new Scene({ dims, hf, structs, far }, reg, thePack);
   scene.assets.tier = { ...tierOf("medium"), ...o.tier };
+  // A frame lays out every chunk it wants, however busy the machine. The test of the budget sets its own.
+  scene.layOutMs = Infinity;
   const [W, H] = [o.width ?? 160, o.height ?? 90];
   scene.viewHeight = H;
   const cam = new Camera();
