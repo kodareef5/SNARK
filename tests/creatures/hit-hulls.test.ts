@@ -7,7 +7,9 @@ import { Pose } from "../../shared/anim/clip.ts";
 import { ZONE_HEAD, ZONE_TORSO } from "../../shared/anim/human.ts";
 import { buildRig } from "../../shared/anim/rigs.ts";
 import { rayZones, solve } from "../../shared/anim/skeleton.ts";
-import { parsePack, type PackHitSurface } from "../../shared/pack/pack.ts";
+import { parsePack, type PackHitSurface, type PackRig } from "../../shared/pack/pack.ts";
+import type { CreatureAsset, ZoneSpec } from "../../tools/art/spec.ts";
+import { withStatedZones, zoneFaults } from "../../tools/pack/creature.ts";
 
 const head: PackHitSurface = { root: 1, zone: 1, bones: [{ bone: 1, pieces: [
   { box: [-1, 1, -1, 1, -1, 1], planes: [Math.SQRT1_2, Math.SQRT1_2, 0, 0] },
@@ -59,4 +61,22 @@ artTest("the parasaur brow and bill take head hits and the crest clears the neck
   expect(side(3.21, 1.50)).toBe(ZONE_HEAD);
   expect(side(2.90, 1.80)).toBe(0);
   expect(side(2.04, 1.46)).toBe(ZONE_TORSO);
+});
+
+test("a bone carries one hit zone, and a repack takes the capsules an asset states outright", () => {
+  const rig: PackRig = { id: "t:fish", skeleton: "fish", names: ["body", "skull"], parent: [-1, 0], rest: [0, 1, 0, 0, 1, 1],
+    caps: [0, 2, 0, 0, 0, 0, 0, 1, .3, 1, 1, 0, 0, .4, 0, 0, .6, .08] };
+  const of = (zones: ZoneSpec[]) => ({ zones }) as unknown as CreatureAsset;
+  const torso: ZoneSpec = { zone: "torso", on: "body", a: [0, 0, 0], b: [0, 0, 1], radius: .3 };
+  const head: ZoneSpec = { zone: "head", on: "skull", a: [0, 0, 0], b: [0, 0, .5], radius: .24 };
+  // A second zone on a bone would replace the first in the rig, so the build refuses it.
+  expect(zoneFaults(of([torso, head]))).toEqual([]);
+  expect(zoneFaults(of([torso, head, { ...head, radius: .08 }]))).toEqual(['two hit zones on "skull": a bone carries one']);
+  const faults: string[] = [];
+  expect(withStatedZones(rig, of([torso, head]), faults).caps).toEqual([0, 2, 0, 0, 0, 0, 0, 1, .3, 1, 1, 0, 0, 0, 0, 0, .5, .24]);
+  expect(faults).toEqual([]);
+  // A zone fitted to the mesh needs the build, and so does a bone the rig lacks.
+  expect(withStatedZones(rig, of([torso, { zone: "head", on: "skull", covers: ["skull"] }]), faults)).toBe(rig);
+  withStatedZones(rig, of([torso, { ...head, on: "snout" }]), faults);
+  expect(faults).toEqual(['hit zone on "snout" is not a bone of the rig']);
 });

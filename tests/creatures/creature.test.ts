@@ -75,10 +75,11 @@ test("the pack carries each creature as its asset describes it: a rig that is a 
       expect(mesh.lods[l]!.error).toBeGreaterThan(mesh.lods[l - 1]!.error);
     }
   }
-  // A species that is drawn on a skeleton of its own has that rig in the pack.
+  // A species that names a skeleton is drawn on a rig of it: its own, or the one its mesh shares, as the tek parasaur does.
   for (const d of reg.defs) {
     if (d?.type !== "species" || d.class !== "creature" || d.skeleton === undefined) continue;
-    expect([d.id, pack.header.rigs.find((r) => r.id === d.mesh)?.skeleton]).toEqual([d.id, d.skeleton]);
+    const mesh = pack.header.meshes[pack.meshIndex.get(d.mesh) ?? -1];
+    expect([d.id, pack.header.rigs[mesh?.rig ?? -1]?.skeleton]).toEqual([d.id, d.skeleton]);
   }
 });
 

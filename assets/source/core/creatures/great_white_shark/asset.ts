@@ -22,8 +22,8 @@ export default {
   zones: [
     capsule("torso","body",[0,-.04,-.30],[0,-.04,.59],.36),
     capsule("torso","chest",[0,-.04,-.15],[0,-.08,.71],.415),
-    capsule("head","skull",[0,-.04,-.20],[0,.03,.47],.238),
-    capsule("head","skull",[0,.03,.43],[0,.05,.66],.080),
+    // One capsule a bone: its round end reaches the snout's tip.
+    capsule("head","skull",[0,-.04,-.20],[0,.03,.50],.238),
     capsule("head","jaw",[0,-.01,.02],[0,-.04,.36],.141),
     capsule("torso","dorsal",[0,.05,.0],[0,.425,-.18],.067),
     capsule("tail","tail_1",[0,-.025,-.04],[0,.006,-.81],.252),

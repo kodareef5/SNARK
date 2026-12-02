@@ -106,6 +106,29 @@ export function fitCapsule(positions: ArrayLike<number>, verts: readonly number[
   return { a: d.map((c, k) => origin[k]! + c * t0), b: d.map((c, k) => origin[k]! + c * t1), radius };
 }
 
+/** Hit zones on a bone that already carries one. A rig keeps one capsule a bone (shared/anim/rigs.ts), so a second would replace the first. */
+export function zoneFaults(spec: CreatureAsset): string[] {
+  const twice = spec.zones.map((z) => z.on).filter((on, i, all) => all.indexOf(on) !== i);
+  return [...new Set(twice)].map((on) => `two hit zones on "${on}": a bone carries one`);
+}
+
+/**
+ * `rig` with the hit capsules its asset states outright, so a repack can move one without Blender. A zone fitted to
+ * the mesh, or a hit surface fitted to the capsules, needs the build: such a rig keeps its own.
+ */
+export function withStatedZones(rig: PackRig, spec: CreatureAsset, faults: string[]): PackRig {
+  if (spec.zones.length === 0 || spec.hitSurfaces?.length || spec.zones.some((z) => !("radius" in z))) return rig;
+  faults.push(...zoneFaults(spec));
+  const names = rig.names ?? [], caps: number[] = [];
+  for (const z of spec.zones) {
+    if (!("radius" in z)) continue;
+    const b = names.indexOf(z.on);
+    if (b < 0) faults.push(`hit zone on "${z.on}" is not a bone of the rig`);
+    else caps.push(b, ZONES[z.zone], ...z.a, ...z.b, z.radius);
+  }
+  return { ...rig, caps };
+}
+
 /**
  * `rig` with what its asset says of how it moves and dies, by bone index: its feet, the stride of each gait, and the
  * bodies of its ragdoll with their limits. What names a bone the rig lacks is a fault. `clips` are its own.
@@ -435,6 +458,7 @@ export function convertCreature(g: Gltf, id: string, spec: CreatureAsset, palett
   const made = convertClips(g, names, parent, specs, scale);
   warnings.push(...made.warnings);
   for (const c of spec.clips) if (!made.clips.some((m) => m.id === `${id}/${c.name}`)) faults.push(`clip "${c.name}" was not made`);
+  faults.push(...zoneFaults(spec));
   const rig = withMotion({ id, skeleton: skeleton.id, rest: rest.map((v) => +v.toFixed(5)), names, parent, caps, sockets }, spec, made.clips, faults);
   if (spec.hitSurfaces) rig.hitSurfaces = spec.hitSurfaces.map(s => fitHitSurface(s, fine, names, parent, rest, caps));
   const meshes = parts.filter((p) => p.levels.length > 0).map((p): SourceMesh => {

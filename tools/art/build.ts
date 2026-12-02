@@ -7,7 +7,7 @@ import { B_PROP_L, B_PROP_R, HUMAN } from "../../shared/anim/human.ts";
 import { MOST_SECTIONS, detailsAtlas, parsePack, setTexture, textureOf, type PackMaterial, type PackRig, type PackTexture } from "../../shared/pack/pack.ts";
 import { RAMP_BASE, SKIN_BASE, defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
 import { LAST_STEP, TEXTURE_ROLES, stepSize } from "../../shared/pack/texture.ts";
-import { convertCreature, planOf, withMotion } from "../pack/creature.ts";
+import { convertCreature, planOf, withMotion, withStatedZones } from "../pack/creature.ts";
 import { baker, painted } from "../pack/bake.ts";
 import { glbMaterials, importGlb } from "../pack/glb.ts";
 import { readGltf } from "../pack/gltf.ts";
@@ -433,9 +433,9 @@ export function repack(file: Uint8Array, levels: boolean, asset?: Asset): Uint8A
       palette, authoredSurface: plan.authoredSurface, preserveBones, distanceLods, holdParts: spec.holdParts,
     });
   });
-  // A creature's rig takes what its asset now says of how it moves and dies.
+  // A creature's rig takes what its asset now says of where it is hit, how it moves and how it dies.
   const spec = asset?.spec;
-  const rigs = pack.header.rigs.map((r) => (spec?.kind === "creature" && r.id === asset!.id ? withMotion(r, spec, pack.clips.clips, faults) : r));
+  const rigs = pack.header.rigs.map((r) => (spec?.kind === "creature" && r.id === asset!.id ? withMotion(withStatedZones(r, spec, faults), spec, pack.clips.clips, faults) : r));
   if (spec?.kind === "creature" && spec.materials) withLayers(meshes, asset as Asset & { spec: CreatureAsset }, palette, faults);
   if (faults.length > 0) throw new Error(`${asset!.id}: ${faults.join("; ")}`);
   return buildPack(meshes, palette, pack.clips.clips, rigs, pack.header.details ? { header: pack.header.details, atlas: detailsAtlas(pack).slice() } : null, [], pack.header.finishes ?? []);
