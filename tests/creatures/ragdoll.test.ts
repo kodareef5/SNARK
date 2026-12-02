@@ -15,9 +15,6 @@ import { FALLING, Fall, layCorpse, wireX, wireY, wireYaw } from "../../shared/an
 import { creatureAnims } from "../../shared/anim/creature.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
-import { slopeKind } from "../../content/slopes.ts";
-import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
-import { StructureStore } from "../../shared/world/structures.ts";
 import { writeBones } from "../../client/core/render/characters.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { type SourceLod, unpackMeshes } from "../../tools/pack/write.ts";
@@ -31,6 +28,7 @@ import { provingView } from "../../tools/snap.ts";
 import { CREATURE_ASSETS } from "../fixtures/assets.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { corePack } from "../fixtures/pack.ts";
+import { FLOOR_Y, layFloor, layRamp, layRoof, slopeWorld, type RestWorld } from "../fixtures/rest-scenes.ts";
 import { strider } from "../fixtures/strider.ts";
 import { TUBE, tubeGlb } from "../fixtures/textured.ts";
 
@@ -73,17 +71,11 @@ const SWIMMERS = new Set(CORE_CONTENT.flatMap((d) => (d.type === "species" && d.
 const SINKING = 12;
 const settles = (rig: Rig): number => (SWIMMERS.has(rig.id) ? SINKING : SIZES.find((c) => rig.reach < c.under)!.seconds);
 /** Puts the world under water for a swimmer's doll, and dry for any other. */
-const flood = (w: ReturnType<typeof world>, rig: Rig): void => void (w.hf.seaLevel = SWIMMERS.has(rig.id) ? 50 : -Infinity);
+const flood = (w: RestWorld, rig: Rig): void => void (w.hf.seaLevel = SWIMMERS.has(rig.id) ? 50 : -Infinity);
 const sizeOf = (rig: Rig): string => SIZES.find((c) => rig.reach < c.under)!.name;
 
 /** Ground rising `slope` metres a metre toward +X, and a structure store for what is built on it. */
-function world(slope: number) {
-  const dims = { chunksX: 2, chunksZ: 2 };
-  const hf = new Heightfield(dims, TERRAIN_CELL, -32, 1 / 256);
-  for (let j = 0; j < hf.nz; j++) for (let i = 0; i < hf.nx; i++) hf.setSample(i, j, i * TERRAIN_CELL * slope);
-  const structs = new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
-  return { hf, structs };
-}
+const world = (slope: number): RestWorld => slopeWorld(reg, slope);
 
 /** The pose of the death clip at `frame`, solved. */
 function dying(rig: Rig, frame: number): Solved {
@@ -102,7 +94,7 @@ function drop(rig: Rig, x: number, y: number, z: number, yaw: number, size = 1):
 }
 
 /** Steps a sixtieth of a second at a time for up to `seconds` and returns when it fell asleep, or -1. */
-function rest(d: Ragdoll, w: ReturnType<typeof world>, seconds: number): number {
+function rest(d: Ragdoll, w: RestWorld, seconds: number): number {
   for (let f = 1; f <= seconds / STEP; f++) if (!d.step(w, STEP)) return f * STEP;
   return -1;
 }
@@ -308,20 +300,13 @@ artTest("the dodo comes to rest on the slope and on a floor from every one of 32
 
 test("a ragdoll on a floor rests on it, falls again when the floor is taken away, and rests on the ground", () => {
   const w = world(0);
-  const ceiling = reg.index.get("core:ceiling_wood")!;
-  const floor = 2.5;
-  const side = 2 * reg.halfX[ceiling]!;
-  // A square floor two and a half metres up, of pieces enough to hold the doll lying down: six metres or more across.
-  const lay = (reach: number): number[] => {
-    const n = Math.max(2, Math.ceil(reach / side));
-    const at = (i: number): number => (i - (n - 1) / 2) * side;
-    return Array.from({ length: n * n }, (_, i) => w.structs.add(ceiling, 60 + at(i % n), floor, 64 + at(Math.floor(i / n)), 0, 0, 1));
-  };
+  const floor = FLOOR_Y;
   for (const [id, rig] of dolls()) {
     const size = id === "strider" ? 1 : 0.8;
     flood(w, rig);
-    const refs = lay(rig.reach * size);
-    const d = drop(rig, 60, floor + reg.halfY[ceiling]!, 64, 0.4, size);
+    // A square floor two and a half metres up, of pieces enough to hold the doll lying down.
+    const { refs, top } = layFloor(w, reg, rig.reach * size);
+    const d = drop(rig, 60, top, 64, 0.4, size);
     expect([id, rest(d, w, settles(rig)) > 0, d.deepest(w) < 0.01]).toEqual([id, true, true]);
     const high = d.x[1]!;
     expect(high).toBeGreaterThan(floor);
@@ -338,18 +323,12 @@ test("a ragdoll lies on a ramp, on the slope of a pitched roof and across its ri
   // A ramp rising a third toward +Z (18 degrees), its top 0.2 m over its middle line; a roof of 32 degrees, 2.75 m high at its
   // ridge along X.
   // The ramp is as many pieces side by side (along X) as the doll needs to lie across it: one, three or more.
-  const rampKind = reg.index.get(slopeKind("ramp"))!, wide = 2 * reg.halfX[rampKind]!;
-  let pieces: number[] = [], across = 0;
+  let pieces: number[] = [], ramp = (_x: number, _z: number): number => -Infinity;
   const lay = (reach: number): void => {
     for (const ref of pieces) w.structs.remove(ref);
-    // An odd number, so the doll falls on the middle of a piece and not on the seam between two.
-    const n = 2 * Math.ceil(Math.max(0, reach - wide) / (2 * wide)) + 1;
-    pieces = Array.from({ length: n }, (_, i) => w.structs.add(rampKind, 60 + (i - (n - 1) / 2) * wide, 1.5, 64, 0, 0, 1));
-    across = (n * wide) / 2;
+    ({ refs: pieces, height: ramp } = layRamp(w, reg, reach));
   };
-  w.structs.add(reg.index.get(slopeKind("roof"))!, 90, 1.375, 64, 0, 0, 1);
-  const ramp = (x: number, z: number): number => (Math.abs(x - 60) < across && Math.abs(z - 64) < 3 ? 1.7 + (z - 64) / 3 : -Infinity);
-  const roof = (x: number, z: number): number => (Math.abs(x - 90) < 4 && Math.abs(z - 64) < 4 ? 2.75 - (Math.abs(z - 64) * 2.5) / 4 : -Infinity);
+  const roof = layRoof(w, reg).height;
   const above = (d: Ragdoll, on: (x: number, z: number) => number): boolean => Array.from({ length: d.n }, (_, i) => d.x[i * 3 + 1]! > on(d.x[i * 3]!, d.x[i * 3 + 2]!)).every((b) => b);
   for (const [id, rig] of dolls()) {
     const size = id === "strider" ? 1 : 0.8;

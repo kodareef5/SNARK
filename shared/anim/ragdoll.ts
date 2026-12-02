@@ -1853,15 +1853,24 @@ export class Ragdoll {
     v[o + 2]! -= tz * slow;
   }
 
-  /** The deepest any of its capsules is under the ground or inside a box or part of the world, in metres. 0 when clear. */
-  deepest(world: CollisionWorld): number {
+  /**
+   * The deepest any of its capsules is under the ground or inside a box or part of the world, in metres. 0 when clear.
+   * `each` is told every capsule's own depth by its bone: its bodies', then its rigid contacts'.
+   */
+  deepest(world: CollisionWorld, each?: (bone: number, deep: number) => void): number {
     this.probing = true;
-    this.worst = 0;
     this.gather(world, 0);
-    for (let i = 0; i < this.n; i++) this.collide(world, i);
-    for (let c = 0; c < this.contactBone.length; c++) this.collide(world, this.contactOwner[c]!, c);
+    let most = 0;
+    const probe = (i: number, extra: number, bone: number): void => {
+      this.worst = 0;
+      this.collide(world, i, extra);
+      each?.(bone, this.worst);
+      if (this.worst > most) most = this.worst;
+    };
+    for (let i = 0; i < this.n; i++) probe(i, -1, this.def.bone[i]!);
+    for (let c = 0; c < this.contactBone.length; c++) probe(this.contactOwner[c]!, c, this.contactBone[c]!);
     this.probing = false;
-    return this.worst;
+    return most;
   }
 }
 
