@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { weightBytes } from "./weight-file.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import type { Net } from "../shared/learn/net.ts";
-import { CityPlayer, newTold, playerTold, readCityNet } from "../shared/flight/suit-city-player.ts";
+import { CityPlayer, cityHandBack, cityKeys, readCityNet } from "../shared/flight/suit-city-player.ts";
 import { Course, GATE_CATCH, GATE_FLEE, GATE_STOP } from "../shared/flight/course.ts";
 import { creatureEnvelope } from "../shared/flight/creature-measure.ts";
 import { Budget, Crowd, Pilot } from "../shared/flight/pilot.ts";
@@ -40,8 +40,6 @@ export interface FlightSettings {
 
 /** The city player's weights, beside this file; without them the hand pilot flies. */
 export const CITY_PLAYER_WEIGHTS = join(import.meta.dir, "flight-weights", "suit-city-player.json.gz");
-/** Metres from a body chased where the city player hands its keys to the hand pilot to punch, and takes them back. */
-const STRIKE_NEAR = 3, STRIKE_LEAVE = 6;
 
 /** The city player's network from `file`, or in words why there is none. */
 export function cityNet(file = CITY_PLAYER_WEIGHTS): Net | string {
@@ -317,7 +315,7 @@ export class Flight {
       pilot.fair.turn = turn;
       let policy = f.policy || (s.policy ?? "off");
       // The hand pilot flies what the city player never learned: a hover, a punch, and all without its weights.
-      if (policy === "city-player" && (typeof this.cityModel() === "string" || this.handBack(f))) policy = "off";
+      if (policy === "city-player" && (typeof this.cityModel() === "string" || cityHandBack(f.course, pilot.gate, pilot.now.body, f.target >= 0, f))) policy = "off";
       const wasDirect = pilot.directKeys !== null;
       this.hand(f, policy === "city-player" && f.learned && f.craft instanceof SuitCraft);
       if (!pilot.directKeys) {
@@ -355,15 +353,6 @@ export class Flight {
     if (this.lastSteps > this.mostSteps) this.mostSteps = this.lastSteps;
   }
 
-  /** Whether `f` hovers, or is near enough the body it chases to punch it (nearer to start than to stop). */
-  private handBack(f: Flown): boolean {
-    const c = f.course, b = f.pilot.now.body, i = f.pilot.gate;
-    if (c.n > 0 && c.kind[Math.min(i, c.n - 1)] === GATE_STOP) return true;
-    if (f.target < 0 || c.done(i) || c.kind[i] !== GATE_CATCH) return (f.striking = false);
-    const d = Math.hypot(c.gx[i]! - b.x, c.gy[i]! - b.y, c.gz[i]! - b.z);
-    return (f.striking = d < (f.striking ? STRIKE_LEAVE : STRIKE_NEAR));
-  }
-
   /** Gives `f`'s keys to the city player where `city` says, else back to the hand pilot. */
   private hand(f: Flown, city: boolean): void {
     const pilot = f.pilot;
@@ -374,25 +363,11 @@ export class Flight {
     }
     if (pilot.directKeys && f.player) return;
     const net = this.cityModel(), counts = this.city;
-    const player = f.player = typeof net === "string" ? null : new CityPlayer(net);
-    const goal = newTold();
-    pilot.directKeys = (w, s, course, gate, tick, keys) => {
-      // A flight from a body or a chase is told as any gate: the body, where it was seen a reaction ago, in the other-body inputs.
-      if (!player || course.n === 0) {
-        keys.moveX = keys.moveZ = keys.buttons = 0;
-        keys.yaw = s.body.yaw;
-        keys.pitch = s.pitch;
-        return;
-      }
-      // Past its last gate it holds where that gate was.
-      const landing = playerTold(w, course, gate, s.body, goal, 0);
-      s.landing = landing && Math.hypot(goal.x - s.body.x, goal.z - s.body.z) <= (course.done(gate) ? 3 : course.radius[gate]!);
-      const before = player.decisions;
-      Object.assign(keys, player.keys(w, s.body, goal, s.pitch, tick, pilot.fair.turn));
-      s.pitch = keys.pitch;
+    f.player = typeof net === "string" ? null : new CityPlayer(net);
+    pilot.directKeys = cityKeys(f.player, pilot, (decisions) => {
       counts.activeTicks++;
-      counts.decisions += player.decisions - before;
-    };
+      counts.decisions += decisions;
+    });
   }
 
   /** The city player's network, read once (again with `retry` after a refusal), or why it was refused. */
