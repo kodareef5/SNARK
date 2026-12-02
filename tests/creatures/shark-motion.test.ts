@@ -156,10 +156,17 @@ test("the native bite socket reaches the teeth as they close on the strike tick"
 test("water death releases a rolled body and torpor wakes from its floating pose", () => {
   const left = () => point("pectoral_l", .946, -.948, -.345)[1]!;
   const right = () => point("pectoral_r", -.946, -.948, -.345)[1]!;
+  // Rolled onto its right side: the left fin's root stands over the right's and the dorsal fin leans out.
+  const roots = () => point("pectoral_l", 0, 0, 0)[1]! - point("pectoral_r", 0, 0, 0)[1]!;
+  const dorsal = () => point("dorsal", 0, .425, -.18)[0]!;
   sample("death", shark.rig.ragdoll!.limp);
-  expect(left() - right()).toBeGreaterThan(1.9);
+  expect([roots() > .8, dorsal() < -.6]).toEqual([true, true]);
+  // The fin it rolls onto is folded back along the flank, over the body's place: left to point down it would go
+  // limp 0.7 m inside what the body lands on.
+  expect(right()).toBeGreaterThan(.5);
+  expect(left() - right()).toBeGreaterThan(.8);
   sample("death", 74);
-  expect(left() - right()).toBeGreaterThan(2.2);
+  expect([roots() > .85, dorsal() < -.7, right() > .5]).toEqual([true, true, true]);
   sample("torpor_in", 58);
   const sleeping = [...snout(), ...tail()];
   for (const name of ["torpor_idle", "torpor_out_swim"]) {

@@ -64,12 +64,14 @@ def caudal(phase, power, bend=0, sag=0):
     joint('caudal_lower', pitch=-1.6*power*math.cos(phase-2.1), yaw=6.5*pressure, roll=1.6*pressure)
 
 
-def fins(phase, power, trim=0, turn=0, tuck=0):
+def fins(phase, power, trim=0, turn=0, tuck=0, fold=0):
+    # `fold`, 0 to 1, lays the right pectoral fin level and sweeps it back along the flank: the side a dying shark rolls onto.
     for side, sign in [('l', 1), ('r', -1)]:
         load = math.sin(phase-.55)*power
+        folded = fold if side == 'r' else 0
         joint('pectoral_'+side, pitch=-1.5*trim,
-              yaw=sign*(1.6*power + 8.5*tuck - 1.0*trim) + .7*load - 3.2*turn,
-              roll=sign*(.8*power + 6.8*trim + .4*power*math.cos(2*phase)) + .8*load - 5.4*turn)
+              yaw=sign*(1.6*power + 8.5*tuck - 1.0*trim) + .7*load - 3.2*turn - 75*folded,
+              roll=sign*(.8*power + 6.8*trim + .4*power*math.cos(2*phase)) + .8*load - 5.4*turn - 44*folded)
         joint('pelvic_'+side, yaw=sign*(1.3*power+4*tuck) + 1.25*load,
               roll=sign*(2.3*trim+.6*power) + .9*load - 2.1*turn)
     joint('dorsal', roll=-1.6*power*math.sin(phase-.35) + 3*turn)
@@ -154,7 +156,8 @@ def death(t):
     joint('skull', pitch=3.7*fall, roll=-5.4*fall)
     joint('jaw', pitch=10*fall+8*pulse(t, 0, .17, .58))
     caudal(phase, last_beat, bend=-.42*fall, sag=4.2*fall)
-    fins(phase, last_beat, trim=-.63*fall, turn=-.23*fall, tuck=.66*fall)
+    # The fin on the side it rolls onto folds back along the flank as it rolls, or it would point 0.7 m below the body.
+    fins(phase, last_beat, trim=-.63*fall, turn=-.23*fall, tuck=.66*fall, fold=rise(t, .03, .55))
     joint('pectoral_l', pitch=5*fall, yaw=8*fall, roll=-11*fall+12*pulse(t, .05, .22, .55))
 
 
