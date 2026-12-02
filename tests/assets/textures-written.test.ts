@@ -1,20 +1,21 @@
 // The texture build as `bun run build` runs it (tools/pack/encode.ts writeTextures): each texture stored as soon as it
 // is encoded and written once those before it are, to the files and manifest that encoding every texture and storing
 // the files whole make. What it holds is counted here in textures; the build's measured footprint is the proof at scale.
-import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { expect, spyOn, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { REPAIRS_MATERIAL, ROAD_MATERIAL } from "../../content/surfaces.ts";
-import { storedStep } from "../../shared/pack/manifest.ts";
+import { MANIFEST_VERSION, storedStep, type Manifest } from "../../shared/pack/manifest.ts";
 import { joinPicture } from "../../shared/pack/picture.ts";
 import { textureParts } from "../../client/core/assets/port.ts";
 import { unfilterPart } from "../../shared/pack/stored.ts";
 import { MAP_ROLES, TEXTURE_FORMATS, pictureBytes, type TextureRole } from "../../shared/pack/texture.ts";
 import { Rng } from "../../shared/rng.ts";
 import { buildTextures, eachTexture, writeTextures, type TextureSource } from "../../tools/pack/encode.ts";
-import { pictureEligible } from "../../tools/pack/pictures.ts";
+import { pictureEligible, pictureVersion } from "../../tools/pack/pictures.ts";
 import { partHash } from "../../tools/pack/manifest.ts";
 import { splitPack } from "../../tools/pack/split.ts";
 import { storeParts } from "../../tools/pack/store.ts";
@@ -215,4 +216,58 @@ test("picture steps keep their wire hashes between ordinary BC steps", async () 
   expect(long!.hash[2]).toBe(partHash(wire));
   expect(long!.stored![3]).toBeLessThan(pictures[9]!.length);
   expect(long!.pictures).toBe(4);
+});
+
+test("a host reuses its texture build until missing cooked pictures arrive", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "snark-cooked-"));
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const opts = { built: join(dir, "built"), cache: join(dir, "cache"), parts: null, python: join(dir, "absent"), pictures: true, workers: 1 };
+    let reads = 0;
+    const digest = (data: string | Uint8Array) => createHash("sha256").update(data).digest();
+    const paint = (value: number) => {
+      const mips = Array.from({ length: 9 }, (_, i) => {
+        const rgba = new Uint8Array(4 ** i * 4).fill(value);
+        for (let a = 3; a < rgba.length; a += 4) rgba[a] = 255;
+        return rgba;
+      });
+      const pixels = digest(mips[8]!).toString("hex");
+      const source = { id: "paint" + value, role: "mro" as const, top: 256, mips: () => { reads++; return mips; }, key: () => pixels };
+      return { source, key: digest(JSON.stringify([pictureVersion, pixels, 256, "mro", false])).toString("hex") };
+    };
+    const one = paint(120), two = paint(80);
+    const put = (key: string, part: Uint8Array) => {
+      const shard = join(opts.cache, "pictures", key.slice(0, 2));
+      mkdirSync(shard, { recursive: true });
+      writeFileSync(join(shard, key), Buffer.concat([digest(part), part]));
+    };
+    const make = async () => {
+      const manifest: Manifest = { files: [], meshes: [], clipHash: 0, boot: 0, version: MANIFEST_VERSION };
+      const { report } = await writeTextures(manifest, [one.source, two.source], "mixed", dir, opts);
+      return { taken: !!report.taken, formats: manifest.textures!.map(t => t.in.bc!.pictures ?? 0) };
+    };
+    put(two.key, new Uint8Array());
+    expect(await make()).toEqual({ taken: false, formats: [0, 0] });
+    const first = readdirSync(opts.built)[0]!;
+    const partial = JSON.parse(readFileSync(join(opts.built, first, "built.json"), "utf8"));
+    expect(partial.pictureKeys).toEqual([one.key, two.key].sort());
+    expect(partial.missingPictureKeys).toEqual([one.key]);
+    const shard = join(opts.cache, "pictures", one.key.slice(0, 2));
+    mkdirSync(shard, { recursive: true });
+    writeFileSync(join(shard, one.key), new Uint8Array(32));
+    expect(await make()).toEqual({ taken: true, formats: [0, 0] });
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls[0]![0]).toContain("Pillow");
+    expect(reads).toBe(2);
+
+    put(one.key, joinPicture(Uint8Array.of(1, 2, 3)));
+    expect(await make()).toEqual({ taken: false, formats: [4, 0] });
+    rmSync(join(opts.cache, "pictures"), { recursive: true });
+    expect(await make()).toEqual({ taken: true, formats: [4, 0] });
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(reads).toBe(4);
+  } finally {
+    warn.mockRestore();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

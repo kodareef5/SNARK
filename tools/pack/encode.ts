@@ -126,6 +126,19 @@ function kept(dir: string, key: string, bytes: number): Uint8Array | null {
   }
 }
 
+/** A cooked decision is a digest followed by the picture, or just the digest of an empty payload for a quality miss. */
+function hasCookedEntry(cache: string | null, key: string, emptyOnly = false): boolean {
+  if (!cache) return false;
+  const path = join(cache, "pictures", key.slice(0, 2), key);
+  try {
+    if (emptyOnly && statSync(path).size !== 32) return false;
+    const entry = readFileSync(path);
+    return entry.subarray(0, 32).equals(createHash("sha256").update(entry.subarray(32)).digest());
+  } catch {
+    return false;
+  }
+}
+
 /** Written whole or not at all, so checkouts may share one cache folder through a link. */
 function keep(dir: string, key: string, picture: Uint8Array): void {
   mkdirSync(join(dir, key.slice(0, 2)), { recursive: true });
@@ -188,7 +201,7 @@ export type Variants = Record<TextureFormat, EncodedTexture>;
  * picture that is the same as one before it is encoded once: read back from the cache, or held for the whole build
  * where there is none. Where nothing reads alpha the block variants are given it as 255, so no bits are spent on it.
  */
-export async function eachTexture(sources: readonly TextureSource[], opts: EncodeOptions, take: (t: Variants) => Promise<void>): Promise<{ report: EncodeReport; places: number[] }> {
+export async function eachTexture(sources: readonly TextureSource[], opts: EncodeOptions, take: (t: Variants) => Promise<void>): Promise<{ report: EncodeReport; places: number[]; pictureKeys: string[]; missingPictureKeys: string[] }> {
   const cache = opts.cache === undefined ? TEXTURE_CACHE : opts.cache;
   const cut = opts.cut ?? CUT;
   const cook = opts.pictures ? new PictureCook(cache, opts.python ?? picturePython) : null;
@@ -213,6 +226,8 @@ export async function eachTexture(sources: readonly TextureSource[], opts: Encod
   /** By key, so that pictures that are the same are encoded once. With a cache, only while they are being encoded. */
   const made = new Map<string, Promise<Uint8Array>>();
   const places: number[] = [];
+  const pictureKeys = new Set<string>();
+  const missingPictureKeys = new Set<string>();
   const order = sources.map((_, i) => i);
   if (opts.share) order.sort((a, b) => sources[b]!.top - sources[a]!.top);
   /** The place of each texture handed on, by its role, alpha and pictures as given. */
@@ -262,6 +277,9 @@ export async function eachTexture(sources: readonly TextureSource[], opts: Encod
             const step = i - 6;
             picture = picture.then(async blocks => {
               const part = await cook!.part(rgba, pixels, 1 << i, s.role, alpha);
+              const key = sha(JSON.stringify([pictureVersion, pixels, 1 << i, s.role, alpha]));
+              pictureKeys.add(key);
+              if (!part && !cook!.available && !hasCookedEntry(cache, key, true)) missingPictureKeys.add(key);
               if (!part || part.length >= blocks.length) return blocks;
               const prior = await compare!.part(blocks, textureFilters("bc", s.role, step), s.id);
               if (part.length >= prior.length) return blocks;
@@ -283,7 +301,7 @@ export async function eachTexture(sources: readonly TextureSource[], opts: Encod
     await threads.close();
     await compare?.close();
   }
-  return { report, places };
+  return { report, places, pictureKeys: [...pictureKeys].sort(), missingPictureKeys: [...missingPictureKeys].sort() };
 }
 
 /** The texture file of each variant, in the order of TEXTURE_FORMATS, where each texture is in it, and the place in the files of each source (eachTexture). */
@@ -376,6 +394,8 @@ interface Built {
   placed: PlacedTexture[][];
   raw: number;
   pictures: number;
+  pictureKeys?: string[];
+  missingPictureKeys?: string[];
   stored: StoreReport;
 }
 
@@ -414,9 +434,10 @@ function place(from: string, to: string): void {
 }
 
 /** Puts a kept build's files in `dir` and gives what it made, or null where it is not there whole. */
-function takeBuilt(kept: string, dir: string): Built | null {
+function takeBuilt(kept: string, dir: string, accept?: (made: Built) => boolean): Built | null {
   try {
     const made = JSON.parse(readFileSync(join(kept, "built.json"), "utf8")) as Built;
+    if (accept && !accept(made)) return null;
     if (made.files.some((f) => statSync(join(kept, f.name)).size !== f.bytes)) return null;
     for (const f of made.files) place(join(kept, f.name), join(dir, f.name));
     // Used now: of a name's kept builds the one used longest ago gives way.
@@ -467,10 +488,24 @@ export async function writeTextures(manifest: Manifest, sources: readonly Textur
   // hashed or stored again, which was four fifths of a build with nothing new in it.
   const built = opts.built !== undefined ? opts.built : opts.cache === undefined ? join(TEXTURE_CACHE, "built") : null;
   const safe = name.replace(/[^\w-]/g, "_");
-  const canKeep = !opts.pictures || hasPillow(opts.python ?? picturePython);
-  const key = built && canKeep ? builtKey(name, all, alpha, opts.pictures ? [pictureVersion, [...exact].sort()] : null) : null;
-  const had = key ? takeBuilt(join(built!, `${safe}.${key}`), dir) : null;
+  const cache = opts.cache === undefined ? TEXTURE_CACHE : opts.cache;
+  const key = built ? builtKey(name, all, alpha, opts.pictures ? [pictureVersion, [...exact].sort()] : null) : null;
+  const previous = key && join(built!, `${safe}.${key}`);
+  let had = previous ? takeBuilt(previous, dir) : null;
+  if (previous && !had && opts.pictures) {
+    had = takeBuilt(previous + ".fallback", dir, ({ missingPictureKeys }) => {
+      if (!missingPictureKeys?.length || hasPillow(opts.python ?? picturePython)) return false;
+      return !missingPictureKeys.some(k => hasCookedEntry(cache, k));
+    });
+  }
+  const warnMissing = (missing: string[] | undefined, files: Built["files"]) => {
+    if (!missing?.length) return;
+    const mb = (files.find(f => f.format === "bc")!.bytes / 1e6).toFixed(1);
+    const archive = cache ? `Install the cooked picture cache in ${join(cache, "pictures")} or install` : "Install";
+    console.warn(`textures: ${name} uses larger desktop blocks for ${missing.length} uncooked steps (BC file ${mb} MB). ${archive} AVIF-enabled Pillow in the build's Python and rebuild.`);
+  };
   if (had) {
+    warnMissing(had.missingPictureKeys, had.files);
     listTextures(manifest, all, had.places, had.placed, manifest.files.length);
     for (const f of had.files) manifest.files.push({ name: f.name, bytes: f.bytes, role: "tex", format: f.format });
     return { raw: had.raw, report: { pictures: had.pictures, encoded: 0, megapixels: 0, taken: true }, stored: { ...had.stored, made: 0 } };
@@ -489,7 +524,7 @@ export async function writeTextures(manifest: Manifest, sources: readonly Textur
     while (held > (opts.storing ?? STORING)) await queue.shift()!;
   };
   try {
-    const { report, places } = await eachTexture(all, { ...opts, alpha, exact, share: true }, (t) => {
+    const { report, places, pictureKeys, missingPictureKeys } = await eachTexture(all, { ...opts, alpha, exact, share: true }, (t) => {
       const i = count++;
       const laid = files.map((file) => {
         const texture = t[file.format];
@@ -550,7 +585,11 @@ export async function writeTextures(manifest: Manifest, sources: readonly Textur
       written.push({ name: named, bytes: file.at, format: file.format });
     }
     const raw = files.reduce((sum, f) => sum + f.raw, 0);
-    if (key) keepBuilt(built!, safe, key, dir, { files: written, places, placed: files.map((f) => f.placed), raw, pictures: report.pictures, stored });
+    warnMissing(missingPictureKeys, written);
+    if (key) keepBuilt(built!, safe, missingPictureKeys.length ? key + ".fallback" : key, dir, {
+      files: written, places, placed: files.map(f => f.placed), raw, pictures: report.pictures, stored,
+      pictureKeys: opts.pictures ? pictureKeys : undefined, missingPictureKeys: missingPictureKeys.length ? missingPictureKeys : undefined,
+    });
     return { raw, report, stored };
   } finally {
     await writing.catch(() => undefined);
