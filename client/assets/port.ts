@@ -12,6 +12,7 @@ export class WorkerPort implements AssetPort {
   protocol = (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.nextHopProtocol ?? "";
   readonly storage = new StorageInfo(navigator.storage);
   named = 0;
+  onPictureFailure?: () => void;
   private readonly worker = new Worker("assets-worker.js", { type: "module" });
   private readonly manifest: Manifest;
   private readonly folder: string;
@@ -25,8 +26,9 @@ export class WorkerPort implements AssetPort {
     this.manifest = manifest;
     this.folder = folder;
     this.worker.onmessage = (e) => {
-      const m = e.data as AssetArrival & { cache?: AssetPort["cache"] & { protocol: string } };
-      if (m.cache) {
+      const m = e.data as AssetArrival & { picturesFailed?: boolean; cache?: AssetPort["cache"] & { protocol: string } };
+      if (m.picturesFailed) this.onPictureFailure?.();
+      else if (m.cache) {
         const { protocol, ...cache } = m.cache;
         this.cache = cache;
         if (protocol) this.protocol = protocol;
@@ -40,7 +42,7 @@ export class WorkerPort implements AssetPort {
   }
 
   request(r: AssetRequest): void {
-    const ask: Ask = { slot: r.slot, generation: r.generation, url: this.url(r.file), parts: [...r.parts], fresh: r.fresh };
+    const ask: Ask = { slot: r.slot, generation: r.generation, url: this.url(r.file), parts: [...r.parts], fresh: r.fresh, priority: r.priority };
     this.worker.postMessage({ ask });
   }
 

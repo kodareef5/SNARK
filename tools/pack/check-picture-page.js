@@ -1,3 +1,5 @@
+import { PictureQueue } from "../../client/core/assets/pictures.ts";
+import { joinPicture } from "../../shared/pack/picture.ts";
 const read = async path => {
   const response = await fetch(path);
   if (!response.ok) throw new Error(path + " " + response.status);
@@ -63,14 +65,6 @@ async function scene() {
     renderer: gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER), triangles: indices.byteLength / 12 * 25 };
 }
 
-function thread() {
-  const worker = new Worker("/worker.js");
-  return data => new Promise((resolve, reject) => {
-    worker.onmessage = ({ data }) => data.error ? reject(new Error(data.error)) : resolve(data);
-    worker.onerror = e => reject(new Error(e.message));
-    worker.postMessage(data);
-  });
-}
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 const quantile = (v, q) => v.toSorted((a, b) => a - b)[Math.ceil(v.length * q) - 1];
 
@@ -79,25 +73,12 @@ async function run() {
   const pictures = await Promise.all(samples.map((s, i) => Promise.all([
     read("/" + i + ".avif"), s.alpha ? read("/" + i + ".alpha.avif") : null,
   ])));
-  const workers = [thread(), thread()];
-  await Promise.all(workers.map(w => w({ samples, pictures })));
+  const encoded = pictures.map(([image, alpha]) => joinPicture(new Uint8Array(image), alpha ? new Uint8Array(alpha) : undefined));
+  const queue = new PictureQueue(() => new Worker("/worker.js", { type: "module" }));
+  const signal = new AbortController().signal;
+  const runStep = i => queue.decode(encoded[i], samples[i].side, samples[i].role === "normal", 0, signal);
   const animation = await scene();
-  const service = {};
-  const batch = async timed => {
-    let next = 0;
-    await Promise.all(workers.map(async w => {
-      while (next < samples.length) {
-        const i = next++, sample = samples[i];
-        const result = await w({ i });
-        if (timed) {
-          const row = service[sample.role] ??= { megapixels: 0, decodeMs: 0, encodeMs: 0 };
-          row.megapixels += sample.side ** 2 / 1e6;
-          row.decodeMs += result.decodeMs;
-          row.encodeMs += result.encodeMs;
-        }
-      }
-    }));
-  };
+  const batch = () => Promise.all(samples.map(async (_, i) => { await runStep(i); }));
   await batch();
   const large = samples.map((s, i) => ({ id: s.id, i, side: s.side, bytes: pictures[i].reduce((sum, b) => sum + (b?.byteLength ?? 0), 0), runs: [] }))
     .filter(s => s.side === 2048).sort((a, b) => a.bytes - b.bytes);
@@ -105,7 +86,7 @@ async function run() {
   for (let n = 0; n < 3; n++) {
     for (const sample of large) {
       const t = performance.now();
-      await workers[0]({ i: sample.i });
+      await runStep(sample.i);
       sample.runs.push(performance.now() - t);
     }
   }
@@ -116,7 +97,7 @@ async function run() {
     animation.reset();
     if (load) {
       const start = performance.now();
-      do { await batch(true); batches++; } while (animation.times().length < 240);
+      do { await batch(); batches++; } while (animation.times().length < 240);
       milliseconds += performance.now() - start;
       await frame();
     } else {
@@ -126,11 +107,12 @@ async function run() {
   }
   // Only the completed worker blocks leave the page for the independent decoder, outside every timed phase.
   for (let i = 0; i < samples.length; i++) {
-    const { blocks } = await workers[0]({ i });
+    const blocks = await runStep(i);
     const response = await fetch("/blocks/" + i, { method: "POST", body: blocks });
     if (!response.ok) throw new Error(await response.text());
   }
-  return { service, decoder: "WebCodecs ImageDecoder + VideoFrame.copyTo", renderer: animation.renderer, triangles: animation.triangles, browser: navigator.userAgent,
+  const decoder = globalThis.ImageDecoder && await ImageDecoder.isTypeSupported("image/avif") ? "WebCodecs ImageDecoder + VideoFrame.copyTo" : "createImageBitmap + OffscreenCanvas";
+  return { decoder, renderer: animation.renderer, triangles: animation.triangles, browser: navigator.userAgent,
     mpxPerSecond: samples.reduce((px, s) => px + s.side ** 2, 0) * batches / (1000 * milliseconds),
     singleMs: quantile(representative.runs, 0.5), singleSample: representative.id, singles: large.map(s => ({ id: s.id, bytes: s.bytes, medianMs: quantile(s.runs, 0.5) })),
     baselineP99: quantile(idle, 0.99), loadedP99: quantile(busy, 0.99), baselineFrames: idle.length, loadedFrames: busy.length, batches };

@@ -3,6 +3,7 @@
 // client/core/assets. This file joins those decisions to the browser.
 
 import { FAIL_HASH, FAIL_NET, FAIL_RANGE, rangeAsk, type AssetPart, type WorkerTotals } from "../core/assets/port.ts";
+import { PictureQueue } from "../core/assets/pictures.ts";
 import { BulkFill, FILL_LANES, KEEP_ON, type KeepPart } from "../core/assets/bulk.ts";
 import { unfilterPart } from "../../shared/pack/stored.ts";
 import { DiskWrites, writePart, type PartFile } from "../core/assets/disk-io.ts";
@@ -20,6 +21,7 @@ export interface Ask {
   url: string;
   parts: AssetPart[];
   fresh: boolean;
+  priority: number;
 }
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -37,6 +39,8 @@ const KEEP_MEMORY_TOUCH = 16 * MB;
 let keepMemory = KEEP_MEMORY;
 const kept = new Map<string, Bytes>();
 let keptBytes = 0;
+const pictures = new PictureQueue(() => new Worker("pictures-worker.js", { type: "module" }));
+let picturesFailed = false;
 const under = new Map<number, AbortController>();
 
 // The disk cache is a folder in the browser's private file system for this site: one file for each part, as stored, named by its hash.
@@ -271,7 +275,9 @@ async function fill(): Promise<void> {
   const kept: boolean[] = [];
   for (let k = 0; k < run.length; k++) {
     const p = parts[k]!;
-    kept.push(got?.data ? (await open(got.data[k]!, p, new Uint8Array(p.inflated ?? p.length))) && (await toDisk(p.hash, got.data[k]!)) : false);
+    const bytes = got?.data?.[k];
+    const good = bytes && await open(bytes, p);
+    kept.push(good ? await toDisk(p.hash, bytes!) : false);
     if (!kept[k]) continue;
     totals.netParts++;
     totals.fillDone++;
@@ -325,10 +331,12 @@ const hashOf = async (data: Bytes): Promise<string> => hex(new Uint8Array(await 
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /** Writes a part's bytes into `into` from what is stored, inflated and its filter undone where it is stored deflated. False where they do not come back to its hash. */
-async function open(stored: Bytes, part: AssetPart, into: Bytes): Promise<boolean> {
+async function open(stored: Bytes, part: AssetPart, target?: Bytes): Promise<boolean> {
+  if (stored.length !== part.length) return false;
+  if (part.picture) return await hashOf(stored) === part.hash;
+  const into = target ?? (part.inflated === undefined ? stored : new Uint8Array(part.inflated));
   if (part.inflated === undefined) {
-    if (stored.length !== part.length) return false;
-    into.set(stored);
+    if (target) into.set(stored);
   } else {
     try {
       const inflate = new DecompressionStream("deflate-raw");
@@ -376,11 +384,15 @@ async function answer(a: Ask): Promise<void> {
   const n = a.parts.length;
   const at = new Array<number>(n + 1);
   at[0] = 0;
-  for (let k = 0; k < n; k++) at[k + 1] = at[k]! + (a.parts[k]!.inflated ?? a.parts[k]!.length);
+  for (let k = 0; k < n; k++) {
+    const part = a.parts[k]!;
+    at[k + 1] = at[k]! + (part.picture ? part.picture.side ** 2 : part.inflated ?? part.length);
+  }
   const data = new Uint8Array(at[n]!);
   const into = (k: number): Bytes => data.subarray(at[k]!, at[k + 1]!);
   const memory = a.fresh ? [] : a.parts.map((p) => fromMemory(p.hash));
   const stored = a.fresh ? new Array<Bytes | null>(n).fill(null) : await Promise.all(a.parts.map((p, k) => memory[k] ?? fromDisk(p.hash)));
+  const toDecode = new Map<number, Bytes>();
   let cached = 0;
   /** Of `cached`, the bytes memory held. */
   let remembered = 0;
@@ -416,6 +428,7 @@ async function answer(a: Ask): Promise<void> {
         const k = run.k + j;
         if (!(await open(got.data[j]!, a.parts[k]!, into(k)))) fail = FAIL_HASH;
         else {
+          if (a.parts[k]!.picture) toDecode.set(k, got.data[j]!);
           totals.netParts++;
           keep(a.parts[k]!.hash, got.data[j]!);
           void toDisk(a.parts[k]!.hash, got.data[j]!);
@@ -430,6 +443,7 @@ async function answer(a: Ask): Promise<void> {
       const s = stored[k];
       if (!s) continue;
       good[k] = await open(s, a.parts[k]!, into(k));
+      if (good[k] && a.parts[k]!.picture) toDecode.set(k, s);
       if (good[k] && memory[k]) {
         cached += s.length;
         remembered += s.length;
@@ -448,6 +462,23 @@ async function answer(a: Ask): Promise<void> {
     }
     await first;
     if (fail === 0 && good.some((g) => !g)) await network(good);
+    clearTimeout(timer);
+    if (fail === 0 && toDecode.size) {
+      try {
+        await Promise.all(Array.from(toDecode, async ([k, bytes]) => {
+          const picture = a.parts[k]!.picture!;
+          const blocks = await pictures.decode(bytes, picture.side, picture.normal, a.priority, stop.signal);
+          into(k).set(blocks);
+        }));
+      } catch {
+        if (!stop.signal.aborted && !picturesFailed) {
+          picturesFailed = true;
+          scope.postMessage({ picturesFailed: true });
+        }
+        stop.abort();
+        fail = FAIL_NET;
+      }
+    }
   } catch {
     fail = FAIL_NET;
   }

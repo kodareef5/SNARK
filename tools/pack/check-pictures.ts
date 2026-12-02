@@ -16,7 +16,6 @@ if (values.prepare && values.corpus) throw new Error("Use --prepare or --corpus"
 const scratch = mkdtempSync(join(tmpdir(), "snark-picture-check-"));
 
 interface Timing {
-  service: Record<string, { megapixels: number; decodeMs: number; encodeMs: number }>;
   browser: string; decoder: string; renderer: string; triangles: number; singleMs: number; singleSample: string; singles: { id: string; bytes: number; medianMs: number }[];
   mpxPerSecond: number; baselineP99: number; loadedP99: number; baselineFrames: number; loadedFrames: number; batches: number;
 }
@@ -58,10 +57,10 @@ async function run(dir: string) {
   }
   const chrome = findChrome();
   if (!chrome) throw new Error("Set CHROME to the path of a Chromium browser");
-  const built = await Bun.build({ entrypoints: [join(import.meta.dir, "check-picture-worker.js")], target: "browser" });
-  if (!built.success) throw new Error(built.logs.join("\n"));
-  const worker = await built.outputs[0]!.text();
-  const page = readFileSync(join(import.meta.dir, "check-picture-page.js"), "utf8");
+  const scripts = await Bun.build({ entrypoints: [join(import.meta.dir, "../../client/assets/pictures-worker.ts"), join(import.meta.dir, "check-picture-page.js")], target: "browser" });
+  if (!scripts.success) throw new Error(scripts.logs.join("\n"));
+  const worker = await scripts.outputs.find(o => o.path.endsWith("/pictures-worker.js"))!.text();
+  const page = await scripts.outputs.find(o => o.path.endsWith("/check-picture-page.js"))!.text();
   const bytes = samples.map((s, i) => statSync(join(dir, i + ".avif")).size + (s.alpha ? statSync(join(dir, i + ".alpha.avif")).size : 0));
   const histogram = new Uint32Array(180001);
   const scores = new Map<number, Errors>();
@@ -122,7 +121,7 @@ async function run(dir: string) {
     ];
     const verdict = measures.some(m => m.grade === "stop") ? "stop" : measures.some(m => m.grade === "tune") ? "tune" : "pass";
     const report = { verdict, measures, timing, packedDb: db(totals.mro), layerDb: db(totals.layer),
-      avifBytes: bytes.reduce((a, b) => a + b), blockWireBytes: samples.reduce((a, s) => a + s.wire, 0), steps: details };
+      avifBytes: bytes.reduce((a, b) => a + b), builtWireBytes: samples.reduce((a, s) => a + s.wire, 0), steps: details };
     console.log(JSON.stringify(report, (k, v) => k === "steps" ? undefined : v, 2));
     if (values.report) writeFileSync(values.report, JSON.stringify(report, null, 2) + "\n");
     process.exitCode = verdict === "stop" ? 2 : verdict === "tune" ? 1 : 0;
