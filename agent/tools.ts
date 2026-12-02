@@ -27,12 +27,15 @@ import { Found } from "../shared/world/structures.ts";
 import { NO_PIN, STRUCT_DEMOLISH, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_TRAVEL, STRUCT_UNLOCK, STRUCT_USE } from "../shared/world/upkeep.ts";
 import { Commands, resultWords } from "./commands.ts";
 import { Controller, type Target } from "./controller.ts";
+import type { Via } from "./flight-pilot.ts";
 import { toolDefs } from "./defs.ts";
 import { GUIDE } from "./guide.ts";
 import { RESOURCES, readResource } from "./lookup.ts";
 import type { Answer, CallContext, ResourceDef, ToolDef, ToolHost } from "./mcp.ts";
 import { VIEW_PLAYER, VIEW_PROP, compass, observe, shortName, structureInReach, type FarLayer } from "./observe.ts";
 
+/** Metres over what is there a suit flies by a point given with no height. */
+const VIA_UP = 4;
 export { INSTRUCTIONS, toolDefs } from "./defs.ts";
 
 /** Chat lines a survivor may say at once, and the milliseconds that earn another, as server/chat.ts counts them. */
@@ -517,6 +520,8 @@ export class Agent implements ToolHost {
     if (a.id === undefined && !at) throw new Bad("give x and z, lat and lon, or an id");
     const suit = a.suit === true;
     if (suit && !this.canPilotSuit()) return Promise.resolve(refused("suit flight needs a charged tek chestpiece and a survivor on foot"));
+    // A trip in the suit already under way gives way to the new destination, and the flight carries on to it.
+    if (suit && c.suitTrip) c.cancel("replaced by a new destination");
     if (suit && a.land === false) return Promise.resolve(refused("suit travel needs a place to land"));
     const reg = this.session.registry;
     const flown = this.session.driving >= 0 ? reg.vehicle[this.session.bodyKind]?.movement : undefined;
@@ -530,13 +535,27 @@ export class Agent implements ToolHost {
       target.y = top;
     }
     if (a.y !== undefined) target.y = amount(a, "y", -1000, 5000, 0);
+    const via = suit ? this.via(a.via) : [];
     // A ridden creature runs unless told not to: at a walk a ride is slower than going on foot.
     c.sprint = typeof a.run === "boolean" ? a.run : this.session.driving >= 0 && !reg.vehicle[this.session.bodyKind];
     c.swim = a.swim !== false;
     const vehicle = this.session.driving >= 0 && this.session.own.vehicle;
-    // In the suit the pilot chooses to run or fly unless flying is asked for; a flyer flies unless told to walk.
-    c.walkTo(this.now, target, a.within === undefined && (vehicle || this.flying() || suit) ? 4 : near, suit ? a.fly === true : a.fly !== false, a.land !== false, suit);
+    // The suit and a flyer fly unless told to walk; with no height asked, the suit lands on what is uppermost there.
+    c.walkTo(this.now, target, a.within === undefined && (vehicle || this.flying() || suit) ? 4 : near, a.fly !== false, a.land !== false, suit, via, suit && a.y === undefined && a.id === undefined);
     return this.finish(seconds, ctx);
+  }
+
+  /** The points a suit flies by, at their feet: each [x, z] or [x, y, z], 4 m over what is there where y is left out. */
+  private via(v: unknown): Via[] {
+    if (v === undefined) return [];
+    if (!Array.isArray(v) || v.length > 8) throw new Bad("via is a list of at most 8 points");
+    const w = this.session.world!;
+    return v.map((p) => {
+      if (!Array.isArray(p) || (p.length !== 2 && p.length !== 3) || !p.every((n) => typeof n === "number" && Number.isFinite(n))) throw new Bad("a via point is [x, z] or [x, y, z]");
+      const x = p[0] as number, z = p[p.length - 1] as number;
+      const y = p.length === 3 ? (p[1] as number) : Math.max(w.hf.heightAt(x, z), w.structs.topIn(x, z, x, z)) + VIA_UP;
+      return { x, y, z };
+    });
   }
 
   /** Whether what is steered is a flyer. */

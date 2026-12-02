@@ -360,12 +360,15 @@ export class SnarkWorld implements GameWorld {
         if (a.kind === "pilot") {
           const suit = a.target === this.me.id && this.agent.canPilotSuit();
           if (!suit && (s.driving < 0 || a.target !== `e${s.driving}` || !this.rideTags(s.bodyKind).includes("pilot"))) return "not_permitted";
-          const dest = a.destination;
-          if (typeof dest !== "string" && !(Array.isArray(dest) && dest.length === 2 && dest.every(Number.isFinite))) return "bad_arguments";
-          const at = typeof dest === "string" ? { id: dest } : { x: -dest[0], z: -dest[1] };
+          const dest = a.destination, point = (p: unknown): p is number[] => Array.isArray(p) && (p.length === 2 || p.length === 3) && p.every(Number.isFinite);
+          if (typeof dest !== "string" && !point(dest)) return "bad_arguments";
+          if (a.via !== undefined && (!suit || !Array.isArray(a.via) || a.via.length > 8 || !a.via.every(point))) return "bad_arguments";
+          // The protocol's frame turns x and z about; y is up in both.
+          const game = (p: number[]): number[] => (p.length === 3 ? [-p[0]!, p[1]!, -p[2]!] : [-p[0]!, -p[1]!]);
+          const at = typeof dest === "string" ? { id: dest } : { x: -dest[0]!, z: -dest[dest.length - 1]!, ...(dest.length === 3 ? { y: dest[1] } : {}) };
           this.releaseAll("replaced");
-          // No `fly`: a ride flies by default, and in the suit it would fly where the pilot would rather run.
-          return this.call(command, index, "go_to", { ...at, within: a.within ?? 3, land: true, suit, wait_s: 50 }, undefined, true);
+          // A ride and the suit fly; a suit already in the air carries on to the new destination.
+          return this.call(command, index, "go_to", { ...at, ...(a.via ? { via: a.via.map(game) } : {}), within: a.within ?? 3, land: true, suit, wait_s: 50 }, undefined, true);
         }
         if (a.kind === "follow") return this.follow(command, index, a);
         if (a.kind === "repair") return this.repairBase(command, index, a.target);

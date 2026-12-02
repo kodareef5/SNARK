@@ -164,8 +164,15 @@ function pilotable(b: Belief, ride: Remembered): boolean {
   return !!(b.assists?.kinds.includes("pilot") && ride.tags?.includes("pilot"));
 }
 
-function* pilot(ctx: SkillContext, target: string, destination: string | Vec3, reach: number): Run<SkillResult> {
-  const to = typeof destination === "string" ? destination : [destination[0], destination[2]] as [number, number];
+/** Metres a second a suit's trained flyer makes over a city route, its rests and climbs counted, and seconds to set off and land. */
+const SUIT_PACE = 15, SUIT_OFF = 4;
+
+/**
+ * Hands the steering to the game's pilot (a ride's, or the suit's trained flyer) for `destination`, and watches: a place
+ * in the suit goes with its height, so a roof is landed on. The pilot finds its own way and corrects as it goes.
+ */
+function* pilot(ctx: SkillContext, target: string, destination: string | Vec3, reach: number, suit = false): Run<SkillResult> {
+  const to = typeof destination === "string" ? destination : suit ? destination : [destination[0], destination[2]] as [number, number];
   const b = ctx.belief;
   const at = () => (typeof destination === "string" ? b.things.get(destination)?.pos : destination);
   // The assist does not always say it arrived: end it when the survivor has been within reach and still for 5 s.
@@ -176,8 +183,15 @@ function* pilot(ctx: SkillContext, target: string, destination: string | Vec3, r
     return !!p && Math.hypot(p[0] - b.pos[0], p[2] - b.pos[2]) <= reach && b.now - still.since > 5000;
   };
   const request = ctx.body.act([{ control: "assist", kind: "pilot", target, destination: to, within: reach }], "pilot to destination");
+  // It checks in every few seconds and says how far is left as that falls; the pilot needs nothing from it meanwhile.
+  let told = Infinity;
   try {
-    yield { until: () => request.state.done || settled(), ms: 310_000 };
+    for (const end = b.now + 310_000; !request.state.done && !settled() && b.now < end;) {
+      yield { until: () => request.state.done || settled(), ms: 5000 };
+      const p = at();
+      const left = p ? Math.round(Math.hypot(p[0] - b.pos[0], p[2] - b.pos[2])) : 0;
+      if (left < told * 0.66 && left > 30) ctx.note(`${(told = left)} m to go`);
+    }
   } finally {
     if (!request.state.done) ctx.body.stop("pilot to destination");
   }
@@ -254,7 +268,7 @@ function ways(b: Belief, goal: Vec3): Way[] {
   }
   // Some games power a suit from its own reserve. Others burn element carried by the rider.
   if (b.assists?.kinds.includes("pilot") && b.self?.status.includes("flight_suit_ready")) {
-    out.push({ id: "suit", how: "the tek suit", seconds: Math.round(b.distance(goal) / SUIT.speed + 16), kind: SUIT, suit: "equipped" });
+    out.push({ id: "suit", how: "the tek suit", seconds: Math.round(b.distance(goal) / SUIT_PACE + SUIT_OFF), kind: SUIT, suit: "equipped" });
   } else if (nav.w && (b.count("tek_suit") > 0 || b.self?.status.includes("tek_suit"))) {
     const flown = nav.route(b.pos, goal, costsFor(SUIT), []);
     if (flown) {
@@ -359,7 +373,7 @@ function* travel(ctx: SkillContext, args: Record<string, unknown>): Run<SkillRes
   if (pilotId) {
     const dest = way.stop ?? to ?? point();
     if (!dest) return { status: "blocked", summary: `I lost track of ${label}`, data: { reason: "lost" } };
-    const carried = yield* pilot(ctx, pilotId, dest, reach);
+    const carried = yield* pilot(ctx, pilotId, dest, reach, suitPilot);
     if (carried.status !== "done") return carried;
     r = way.stop ? "near" : "arrived";
   } else {

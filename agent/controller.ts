@@ -22,7 +22,7 @@ import type { NodeForms } from "../shared/world/nodes.ts";
 import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayHit } from "../shared/world/ray.ts";
 import { NO_PIN, STRUCT_NAME, STRUCT_PIN, STRUCT_USE } from "../shared/world/upkeep.ts";
 import { resultWords, type Commands } from "./commands.ts";
-import { AgentFlightPilot, type FlightMode } from "./flight-pilot.ts";
+import { AgentFlightPilot, type Via, type FlightMode } from "./flight-pilot.ts";
 import { RoadPilot } from "./road-pilot.ts";
 import type { Answer } from "./mcp.ts";
 import { VIEW_PLAYER, VIEW_PROP, compass, shortName } from "./observe.ts";
@@ -104,6 +104,9 @@ interface Task {
   fly: boolean;
   suit: boolean;
   land: boolean;
+  /** In the suit: points to fly by on the way, and whether to land on what is uppermost at the goal (a roof). */
+  via: Via[];
+  top: boolean;
 }
 
 /** Radians a second it turns, and how nearly it must face its heading before it walks. */
@@ -330,9 +333,9 @@ export class Controller {
    * Starts going: walking, or riding, flying or driving what is steered. `near` is how close to come: to the place, or to the
    * thing's side. On a flyer `fly` flies there, and `land` sets down at the end. In the suit, `fly` flies where its pilot would run.
    */
-  walkTo(now: number, target: Target, near: number, fly = true, land = true, suit = false): void {
+  walkTo(now: number, target: Target, near: number, fly = true, land = true, suit = false, via: Via[] = [], top = false): void {
     const own = this.session.registry.move[this.session.bodyKind]!.radius;
-    this.begin(now, { kind: "go_to", target, stop: target.id === "" ? near : near + target.half + own, fly, land, suit });
+    this.begin(now, { kind: "go_to", target, stop: target.id === "" ? near : near + target.half + own, fly, land, suit, via, top });
   }
 
   /** Starts gathering from a node, until `count` more of `item` are carried, or with 0 until the node is gone. `tool` is an item to take in hand first, or 0. */
@@ -420,10 +423,15 @@ export class Controller {
   }
 
   /** Stops the running task. Returns its name, or null if there was none. */
-  cancel(): string | null {
+  cancel(reason = "cancelled"): string | null {
     const kind = this.busy;
-    if (kind) this.end({ state: "blocked", reason: "cancelled" });
+    if (kind) this.end({ state: "blocked", reason });
     return kind;
+  }
+
+  /** Whether the running task is a trip in the suit: a new destination may take its place in the air. */
+  get suitTrip(): boolean {
+    return this.task?.kind === "go_to" && this.task.suit;
   }
 
   /** Where the running task has got to. */
@@ -431,7 +439,7 @@ export class Controller {
     const t = this.task;
     if (!t) return {};
     const b = this.session.own;
-    return { task: t.kind, doing: t.phase, left_m: Math.round(Math.max(0, Math.hypot(t.gx - b.x, t.gz - b.z) - t.stop) * 10) / 10, ...(t.ranged ? { shots: t.shots, hits: t.hits } : {}), ...(t.kind === "harvest" || t.kind === "attack" ? { gathered: this.gathered() } : {}) };
+    return { task: t.kind, doing: t.phase, left_m: Math.round(Math.max(0, Math.hypot(t.gx - b.x, t.gz - b.z) - t.stop) * 10) / 10, ...(t.ranged ? { shots: t.shots, hits: t.hits } : {}), ...(t.kind === "harvest" || t.kind === "attack" ? { gathered: this.gathered() } : {}), ...(t.suit ? { pilot: this.flightPilot.cityFlying ? "trained" : "hand" } : {}) };
   }
 
   /** What threatens the survivor now, in words. */
@@ -494,10 +502,11 @@ export class Controller {
 
   private begin(now: number, task: Partial<Task> & Pick<Task, "kind" | "target">): void {
     this.started++;
-    this.task = { phase: "walking", gx: task.target.x, gz: task.target.z, stop: 0, stood: false, item: 0, count: 0, tool: 0, out: false, pin: NO_PIN, action: 0, words: "", step: 0, tries: 0, asides: 0, aimYaw: 0, aimPitch: 0, seq: 0, hold: 0, since: now, began: now, ranged: false, range: 0, shots: 0, hits: 0, seenX: task.target.x, seenY: task.target.y, seenZ: task.target.z, seenTick: -1, until: null, wheel: 0, fly: false, suit: false, land: true, ...task };
+    this.task = { phase: "walking", gx: task.target.x, gz: task.target.z, stop: 0, stood: false, item: 0, count: 0, tool: 0, out: false, pin: NO_PIN, action: 0, words: "", step: 0, tries: 0, asides: 0, aimYaw: 0, aimPitch: 0, seq: 0, hold: 0, since: now, began: now, ranged: false, range: 0, shots: 0, hits: 0, seenX: task.target.x, seenY: task.target.y, seenZ: task.target.z, seenTick: -1, until: null, wheel: 0, fly: false, suit: false, land: true, via: [], top: false, ...task };
     this.hover = false;
     this.roadPilot = null;
-    this.flightPilot.reset();
+    // A new destination for a suit in flight carries the same flight on: no let-go in the air.
+    if (!(task.suit && this.flightPilot.flyingSuit)) this.flightPilot.reset();
     this.liftFrom = this.session.own.grounded ? this.session.own.y : NaN;
     this.ended = null;
     this.planned = false;
@@ -976,8 +985,8 @@ export class Controller {
     this.flyKeys("rotor", low ? b.x : t.gx, y, low ? b.z : t.gz, Math.min(t.stop, 2));
   }
 
-  private flyKeys(mode: FlightMode, x: number, y: number, z: number, radius: number, land = false, fly = false): void {
-    const input = this.flightPilot.step(mode, x, y, z, radius, land, fly);
+  private flyKeys(mode: FlightMode, x: number, y: number, z: number, radius: number, land = false, fly = false, via: readonly Via[] = []): void {
+    const input = this.flightPilot.step(mode, x, y, z, radius, land, fly, via);
     if (!input) return this.end({ state: "blocked", reason: "the flight controls are no longer available" });
     this.moveX = input.moveX;
     this.moveZ = input.moveZ;
@@ -991,9 +1000,10 @@ export class Controller {
     const b = s.own;
     if (s.driving >= 0 || !(b.jetGear & JET_CUIRASS)) return this.end({ state: "blocked", reason: "the tek chestpiece is no longer available" });
     if (now - t.began > FLIGHT_MS) return this.end({ state: "blocked", reason: "five minutes have passed: go_to again from here" });
-    const y = Math.max(t.target.y, s.world!.hf.heightAt(t.gx, t.gz));
+    const w = s.world!, ground = w.hf.heightAt(t.gx, t.gz);
+    const y = t.top ? Math.max(ground, w.structs.topIn(t.gx, t.gz, t.gx, t.gz)) : Math.max(t.target.y, ground);
     if (b.grounded && Math.abs(b.y - y) < 1.5 && Math.hypot(t.gx - b.x, t.gz - b.z) <= t.stop) return this.end({ state: "done", landed: true });
-    this.flyKeys("suit", t.gx, y, t.gz, t.stop, true, t.fly);
+    this.flyKeys("suit", t.gx, y, t.gz, t.stop, true, t.fly, t.via);
   }
 
   private driveRoad(now: number, t: Task): void {
