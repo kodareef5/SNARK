@@ -293,6 +293,13 @@ export interface Keys {
 /** The point on the route the last keys steered at. */
 export const aim = { x: 0, z: 0 };
 
+/**
+ * A driver's own hands in place of `keys()` (a trained driver): the keys for `car` along `route` from waypoint `next`,
+ * at `tick`, in the world the driver sees, with the waypoint it has come to, whether it is there, and the metres a second
+ * it wants. The route, parking, a quarry's aim, getting unstuck and the outcomes stay the driver's.
+ */
+export type DrivePolicy = (w: DrivingWorld, tick: number, car: CarState, route: Route, next: number) => Keys;
+
 /** Metres a second a driver keeps to in town, and slows to in a turn. */
 export const CRUISE = 9, TURNING = 3.5;
 /** The vehicle's steer is the negative of moveX (shared/sim/vehicle-body.ts): turning toward a point to the right wants
@@ -441,6 +448,8 @@ export type Turn = "none" | "back" | "drive" | "done";
  * stuck), and until when it backs off. A car barely moved for two seconds backs off a moment and finds its way again.
  */
 export class Driver {
+  /** Its hands, where they are not `keys()`'s: null for the hand driver. */
+  policy: DrivePolicy | null = null;
   route: Route | null = null;
   next = 0;
   lastX = 0;
@@ -601,7 +610,7 @@ export class Driver {
     this.odoX = car.x;
     this.odoZ = car.z;
     const sees = this.sees || this.style.sees;
-    const k = keys(car, this.route, this.next, ahead(car), Math.min(this.wish(cruise), this.cap), sees ? w : undefined, false, this.style, w);
+    const k = this.policy ? this.policy(w, tick, car, this.route, this.next) : keys(car, this.route, this.next, ahead(car), Math.min(this.wish(cruise), this.cap), sees ? w : undefined, false, this.style, w);
     this.next = k.next;
     if (k.done) return this.press(0, 0, true, "done");
     if (arcs) {
