@@ -1,16 +1,19 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rex Tek saddle · SNARK</title><style>
-:root{color-scheme:dark;--bg:#101b20;--panel:#17262c;--edge:#34474e;--text:#edf1e9;--muted:#acbebd;--accent:#8de7e7;font:15px/1.46 "Barlow",system-ui,sans-serif}
+:root{color-scheme:dark;--bg:#151819;--panel:#202526;--edge:#42494a;--text:#f2f0e9;--muted:#b5bab6;--accent:#e8bc75;font:15px/1.46 "Barlow",system-ui,sans-serif}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text)}main{max-width:1510px;margin:auto;padding:28px clamp(17px,4vw,66px) 40px}
-header{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;border-bottom:1px solid var(--edge);padding-bottom:18px}h1{font:normal clamp(39px,5.2vw,76px)/.98 "Instrument Serif",Georgia,serif;letter-spacing:-.055em;margin:0}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;border-bottom:1px solid var(--edge);padding-bottom:18px}h1{font:750 clamp(36px,4.6vw,64px)/.98 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;letter-spacing:-.05em;margin:0}
 header a,footer a{color:var(--muted);text-underline-offset:4px}a:hover{color:var(--accent)}nav,aside,.steps,.turn,.scrub,footer{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 nav{margin:18px 0}button,a{touch-action:manipulation}button,select{font:inherit;color:var(--text);border:1px solid var(--edge);border-radius:4px;background:transparent;padding:7px 12px;cursor:pointer}
-button:hover,select:hover{border-color:var(--accent)}button[aria-pressed=true]{color:#12272b;background:#b9ece7;border-color:#b9ece7;font-weight:600}
+button:hover,select:hover{border-color:var(--accent)}button[aria-pressed=true]{color:#201d15;background:var(--accent);border-color:var(--accent);font-weight:600}
 select{background:var(--panel)}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 215px;gap:20px;align-items:start}
 figure{margin:0;overflow:hidden;border:1px solid var(--edge);border-radius:6px;background:var(--panel)}
 .stage{aspect-ratio:16/9;position:relative;background:#8ca1a6;overflow:hidden}.stage>img,.stage>video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.stage[data-rotate=true]{touch-action:pan-y;cursor:grab}
+.stage[data-compare=true]{touch-action:pan-y;cursor:ew-resize}#before{clip-path:inset(0 calc(100% - var(--split,50%)) 0 0)}
+#divider{position:absolute;top:0;bottom:0;left:var(--split,50%);width:2px;background:#fff;box-shadow:0 0 3px #222;pointer-events:none}
+#labels{position:absolute;inset:9px 10px auto;display:flex;justify-content:space-between;pointer-events:none}#labels span{padding:3px 8px;background:#111b;color:white;font:600 13px/1.5 system-ui,sans-serif}
 figcaption{padding:14px 16px 15px}h2{font:600 19px/1.25 "Barlow",system-ui,sans-serif;margin:0}#detail{color:var(--muted);margin:4px 0 0}
 aside{align-items:stretch;flex-direction:column}aside button{text-align:left;width:100%;padding:8px 13px}aside h3{color:var(--muted);font:500 12px/1.2 "Barlow",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.12em;margin:10px 0 2px}
 .steps,.turn,.scrub{margin:9px 0;min-height:36px}.turn input,.scrub input{accent-color:var(--accent);min-width:98px;flex:1}.scrub #frame{min-width:90px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}.turn button,.scrub button{padding:5px 12px}
@@ -20,9 +23,10 @@ footer{gap:10px 24px;border-top:1px solid var(--edge);padding-top:15px;margin-to
 <header><h1>Rex Tek saddle</h1><a id="glb" download href="Rex-Tek-Saddle.glb">Download animated model ↗</a></header>
 <nav id="tabs" aria-label="Review sections"></nav>
 <div class="layout"><div class="canvas"><figure>
-<div id="stage" class="stage"><img id="picture" alt=""><video id="film" hidden playsinline muted controls preload="metadata"></video></div>
+<div id="stage" class="stage"><img id="picture" alt=""><video id="film" hidden playsinline muted controls preload="metadata"></video><img hidden id="before" alt="Earlier Tek saddle from the same angle"><div hidden id="divider"></div><div hidden id="labels"><span>First pass</span><span>Current pass</span></div></div>
 <figcaption><h2 id="title"></h2><p id="detail"></p></figcaption></figure>
 <div id="gear" class="steps" aria-label="Equipment"></div>
+<label id="comparison" class="turn" hidden>Reveal first pass <input id="split" type="range" min="0" max="100" value="50"></label>
 <div id="turn" class="turn" hidden><button id="left" aria-label="Rotate left">←</button><input id="angle" type="range" min="0" value="0" aria-label="Orbit angle"><button id="right" aria-label="Rotate right">→</button></div>
 <div id="scrub" class="scrub" hidden><button id="play">Pause</button><button id="prev" aria-label="Previous frame">−1</button><button id="next" aria-label="Next frame">+1</button><input id="bar" type="range" min="0" value="0" aria-label="Animation frame">
 <select id="rate" aria-label="Playback speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select><span id="frame"></span></div></div>
@@ -32,34 +36,43 @@ footer{gap:10px 24px;border-top:1px solid var(--edge);padding-top:15px;margin-to
 const data=__REX_REVIEW__, el=id=>document.getElementById(id), pic=el("picture"), video=el("film"), stage=el("stage"), controls=el("choices");
 const label={idle:"Idle",idle_look:"Look around",idle_scent:"Catch a scent",walk:"Walk",run:"Run",swim:"Swim",swim_idle:"Tread water",turn:"Turn",attack:"Bite",call:"Roar",startled:"Startle",flinch:"Flinch",fall:"Fall",land:"Land",torpor_in:"Go down",torpor_idle:"Unconscious",torpor_eat:"Feed while unconscious",torpor_out:"Get up",death:"Death"};
 const groups={"Locomotion":["walk","run","turn","swim","swim_idle","fall","land"],"Behavior":["idle","idle_look","idle_scent","attack","call","startled","flinch"],"Torpor and death":["torpor_in","torpor_idle","torpor_eat","torpor_out","death"]};
-const viewList={orbit:["Rotate and compare","Switch equipment at the same angle. Drag the Rex or use the angle control."],brow:["Brow and cheek","The head plates move with the skull. The lower jaw and eyes stay exposed."],cockpit:["Cockpit","The seat, hand controls and boot supports fit the Rex riding pose."],emitters:["Shoulder emitters","The paired projectors fire from their forward apertures and follow the chest."],flank:["Flank and back","Side plates wrap the ribs and hips and leave the running legs clear."]};
+const viewList={orbit:["Orbit","Switch equipment at the same angle. Drag the Rex or use the angle control."],brow:["Brow and cheek","The head plates move with the skull. The lower jaw and eyes stay exposed."],cockpit:["Cockpit","The seat, hand controls and boot supports fit the Rex riding pose."],emitters:["Shoulder emitters","The paired projectors fire from their forward apertures and follow the chest."],flank:["Flank and back","Side plates wrap the ribs and hips and leave the running legs clear."]};
 const fieldList={field:["Mounted field run","Equipped in the Rex inventory and mounted with E. The rider walks, sprints, bites, roars and fires."],pulse:["Twin pulse emitters","G alternates the shoulder emitters. Each shot uses one Element Shard from the Rex inventory."],mounted:["Rider fit","An adult survivor wearing hide armor sits on the saddle in the production client."],driver:["Driver’s view","The mounted player's normal camera, crosshair and controls."]};
+if(data.target)fieldList.target=["From the ground","A second player looks up at the equipped Rex on approach."];
 let section="",current="",kind="tek",angle=0,clip;
 function button(parent,text,fn){const b=document.createElement("button");b.type="button";b.textContent=text;b.onclick=fn;parent.appendChild(b);return b}
 function mark(parent,text){for(const b of parent.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.textContent===text))}
 function group(text){const h=document.createElement("h3");h.textContent=text;controls.appendChild(h)}
 function activateMedia(file,film=false){video.pause();pic.hidden=film;video.hidden=!film;if(film){video.src="media/"+file+".mp4";video.loop=true;video.play().catch(()=>{})}else{video.removeAttribute("src");video.load();pic.src="media/"+file+".webp";pic.alt=el("title").textContent}}
-function rotate(value){angle=(value+data.orbit)%data.orbit;el("angle").value=angle;pic.src="media/"+kind+"-"+angle+".webp";pic.alt=({bare:"Bare Rex",leather:"Leather saddle",tek:"Tek saddle"})[kind]+" at angle "+Math.round(360*angle/data.orbit)+" degrees"}
+function rotate(value){angle=(value+data.orbit)%data.orbit;el("angle").value=angle;const compare=section==="Compare passes",wear=compare?"tek":kind;pic.src="media/"+wear+"-"+angle+".webp";if(compare)el("before").src="media/previous-tek-"+angle+".webp";pic.alt=({bare:"Bare Rex",leather:"Leather saddle",tek:"Tek saddle"})[wear]+" at angle "+Math.round(360*angle/data.orbit)+" degrees"}
+function split(value){const percent=Math.round(Math.max(0,Math.min(100,value)));stage.style.setProperty("--split",percent+"%");el("split").value=percent}
 function select(key,title,detail){
- current=key;mark(controls,title);el("title").textContent=title;el("detail").textContent=detail;const orbit=section==="Saddle"&&key==="orbit",motion=section==="Motion";
- stage.dataset.rotate=String(orbit);el("turn").hidden=!orbit;el("gear").hidden=!orbit;el("scrub").hidden=!motion;video.controls=!motion;
- if(orbit){activateMedia(kind+"-"+angle);rotate(angle);return}
+ current=key;mark(controls,title);el("title").textContent=title;el("detail").textContent=detail;
+ const compare=section==="Compare passes",orbit=key==="orbit",motion=section==="Motion";
+ stage.dataset.rotate=String(orbit&&!compare);stage.dataset.compare=String(compare);
+ for(const id of ["comparison","before","divider","labels"])el(id).hidden=!compare;
+ el("turn").hidden=!orbit;el("gear").hidden=!orbit||compare;el("scrub").hidden=!motion;video.controls=!motion;
+ if(orbit){activateMedia((compare?"tek":kind)+"-"+angle);rotate(angle);return}
+ if(compare){el("before").src="media/previous-"+key+".webp";activateMedia(key);return}
  if(motion){clip=data.clips.find(c=>c.name===key);el("bar").max=clip.frames-1;el("bar").value=0;el("frame").textContent="1 / "+clip.frames;activateMedia(key,true);video.playbackRate=Number(el("rate").value);return}
  activateMedia(key,section==="In game"&&(key==="field"||key==="pulse"));
 }
 function open(name){section=name;mark(el("tabs"),name);controls.replaceChildren();let first=null;
  const option=(key,title,detail)=>{button(controls,title,()=>select(key,title,detail));if(!first)first=[key,title,detail]};
- if(name==="Saddle")for(const [key,[title,detail]] of Object.entries(viewList))option(key,title,detail);
+ if(name==="Saddle"){if(data.approach)option("approach","On approach","The Rex winds up for a bite. Its cheek guards clear the open jaw.");for(const [key,[title,detail]] of Object.entries(viewList))option(key,title,detail);}
+ if(name==="Compare passes")for(const [key,[title]] of Object.entries(viewList))option(key,title,"Drag across the image to compare the two saddles at the same pose and camera angle.");
  if(name==="Motion"){for(const [title,keys] of Object.entries(groups)){group(title);for(const key of keys){const c=data.clips.find(x=>x.name===key);if(c)option(key,label[key],c.frames+" frames at 30 fps · "+(c.loop?"Looping":"One-shot")+" · Tek saddle on the native Rex rig")}}
  for(const c of data.clips.filter(c=>!label[c.name]))option(c.name,c.name,c.frames+" frames at 30 fps")}
  if(name==="Distance"){group("Saddle geometry");data.shell.forEach((tri,i)=>option("lod-"+i,"Level "+i,tri.toLocaleString()+" saddle triangles · "+(i<data.shellFlat?"Textured":"Flat-shaded")));group("Shipped texture formats");
  for(const [format,title] of [["bc","Desktop BC"],["astc","Mobile ASTC"],["rgba","RGBA fallback"]])option("codec-"+format,title,"Decoded from the production texture files.")}
  if(name==="In game")for(const [key,[title,detail]] of Object.entries(fieldList))option(key,title,detail);
  select(...first)}
-for(const name of ["Saddle","Motion","Distance","In game"])button(el("tabs"),name,()=>open(name));
+for(const name of ["Saddle",...(data.previous?["Compare passes"]:[]),"Motion","Distance","In game"])button(el("tabs"),name,()=>open(name));
 for(const [k,title] of [["tek","Tek armor"],["leather","Leather saddle"],["bare","Bare Rex"]])button(el("gear"),title,()=>{kind=k;mark(el("gear"),title);rotate(angle)});
 mark(el("gear"),"Tek armor");el("angle").max=data.orbit-1;el("angle").oninput=e=>rotate(+e.target.value);el("left").onclick=()=>rotate(angle-1);el("right").onclick=()=>rotate(angle+1);
-let drag;stage.onpointerdown=e=>{if(stage.dataset.rotate!=="true")return;drag=[e.clientX,angle];stage.setPointerCapture(e.pointerId)};stage.onpointermove=e=>{if(drag)rotate(drag[1]+Math.round((e.clientX-drag[0])/20))};stage.onpointerup=stage.onpointercancel=()=>drag=null;
+el("split").oninput=e=>split(+e.target.value);
+let drag;function pointer(e){if(!drag)return;if(stage.dataset.compare==="true"){const box=stage.getBoundingClientRect();split(100*(e.clientX-box.left)/box.width)}else rotate(drag[1]+Math.round((e.clientX-drag[0])/20))}
+stage.onpointerdown=e=>{if(stage.dataset.rotate!=="true"&&stage.dataset.compare!=="true")return;drag=[e.clientX,angle];stage.setPointerCapture(e.pointerId);pointer(e)};stage.onpointermove=pointer;stage.onpointerup=stage.onpointercancel=()=>drag=null;
 function sync(){if(section!=="Motion")return;const f=Math.min(clip.frames-1,Math.floor(video.currentTime*30+.001))||0;el("bar").value=f;el("frame").textContent=(f+1)+" / "+clip.frames;el("play").textContent=video.paused?"Play":"Pause"}
 function frame(i){video.pause();video.currentTime=(Math.max(0,Math.min(clip.frames-1,i))+.03)/30;sync()}
 for(const event of ["timeupdate","seeked","play","pause","loadedmetadata"])video.addEventListener(event,sync);

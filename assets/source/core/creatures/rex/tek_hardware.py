@@ -10,7 +10,7 @@ from mathutils.geometry import barycentric_transform
 
 from parts import to_blender
 
-SILVER, STEEL, BLUE, GRAPHITE, PAD, GRIP, EDGE, BRONZE, GLOW = range(9)
+SILVER, STEEL, BLUE, GRAPHITE, PAD, GRIP, EDGE, TAG, GLOW = range(9)
 BASIS = [Vector((1,0,0)), Vector((0,1,0)), Vector((0,0,1))]
 
 
@@ -105,7 +105,7 @@ class Shell:
         for j in range(end):
             for i in range(outer):
                 quad = [(j,i),(j,i+1),(j+1,i+1),(j+1,i)]
-                self.face([rows[y][x] for y,x in quad], finish, [(steps[x],y/end) for y,x in quad], smooth=True)
+                self.face([rows[y][x] for y,x in quad], finish, [(steps[x],y/end) for y,x in quad])
         edge = [(0,i) for i in range(outer)]+[(j,outer) for j in range(end)]
         edge += [(end,i) for i in range(outer,0,-1)]+[(j,0) for j in range(end,0,-1)]
         for n,(j,i) in enumerate(edge):
@@ -162,22 +162,48 @@ class Shell:
             return
         self.tube([(*p,r,r) for p in points],finish,bone,sides)
 
-    def solid(self, face, normal, thickness, finish, bone, rim=STEEL):
-        # A continuous bevel and a flat face keep the outline of guards and footboards legible.
+    def solid(self, face, normal, thickness, finish, bone, rim=STEEL, face_uv=None):
+        # Flat-pattern UVs keep a straight press line straight across a triangulated plate.
         pts = [Vector(p) for p in face]
         center = sum(pts,Vector())/len(pts)
         n = Vector(normal).normalized()
-        layers = [pts,[p + n*thickness*.56 for p in pts],
-                  [center+(p-center)*.89+n*thickness for p in pts]]
+        axis = Vector((0,0,1)) if abs(n.z)<.85 else Vector((1,0,0))
+        u = (axis - n*axis.dot(n)).normalized()
+        v = n.cross(u)
+        projected = [(p.dot(u),p.dot(v)) for p in pts]
+        lo = [min(q[i] for q in projected) for i in range(2)]
+        span = [max(q[i] for q in projected)-lo[i] for i in range(2)]
+        uv = [tuple((q[i]-lo[i])/max(span[i],.001) for i in range(2)) for q in projected]
+        shoulder = .935 if self.level < 2 else .89
+        layers = [pts, [p+n*thickness*.73 for p in pts],
+                  [center+(p-center)*shoulder+n*thickness for p in pts]]
+        if self.level == 2:
+            layers.pop(1)
         rings = [[self.point(p,bone) for p in layer] for layer in layers]
-        uv = [(.5+.45*math.cos(i*math.tau/len(pts)),.5+.45*math.sin(i*math.tau/len(pts))) for i in range(len(pts))]
         self.face(rings[0][::-1],rim,uv[::-1])
-        self.face(rings[-1],finish,uv)
-        for j in range(2):
+        self.face(rings[-1],finish,face_uv or uv)
+        for j in range(len(rings)-1):
             for i in range(len(pts)):
                 k=(i+1)%len(pts)
-                self.face((rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i]),rim if not j else finish,
-                          [(0,0),(1,0),(1,1),(0,1)])
+                self.face((rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i]),
+                          finish if j and face_uv is None else rim, [(0,0),(1,0),(1,1),(0,1)])
+
+    def box_rail(self, side, sections, bone, finish, bevel=EDGE):
+        # Rings are clipped rectangles with a broad planar roof and broad side cheeks.
+        corners = [(-.70,1),(.70,1),(1,.56),(1,-.66),(.73,-1),(-.73,-1),(-1,-.66),(-1,.56)]
+        rings = []
+        for z,x,y,width,height in sections:
+            rings.append([self.point((side*(x+u*width),y+v*height,z),bone) for u,v in corners])
+        cap = [(.5+u*.5,.5+v*.5) for u,v in corners]
+        self.face(rings[0][::-1],finish,cap[::-1])
+        self.face(rings[-1],finish,cap)
+        for j in range(len(rings)-1):
+            for i in range(8):
+                k=(i+1)%8
+                mat = bevel if i in (1,7) else GRAPHITE if i==4 else finish
+                self.face((rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i]),mat,
+                          [(0,j/(len(rings)-1)),(1,j/(len(rings)-1)),
+                           (1,(j+1)/(len(rings)-1)),(0,(j+1)/(len(rings)-1))])
 
     def object(self):
         mesh = bpy.data.meshes.new("saddle_tek")

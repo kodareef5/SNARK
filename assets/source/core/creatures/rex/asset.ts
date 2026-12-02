@@ -82,7 +82,7 @@ export default {
     item: "core:saddle_rex_tek", object: "saddle_tek",
     materials: {
       rex_tek_shell: { base: "tex/tek_base.png", normal: "tex/tek_normal.png", packed: "tex/tek_mro.png" },
-      rex_tek_lens: { tint: [.022, .65, .88], emissive: 1.65, indicator: true, flat: [53, 218, 246] },
+      rex_tek_lens: { tint: [.044, .610, .799], emissive: 1.38, indicator: true, flat: [59, 205, 231] },
     },
     authoredSurface: true, distanceLods: rexArmorDistance, budgets: { triangles: [20000, 11000, 6200, 1800, 850, 410, 220, 112] }, flat: 3,
   }],

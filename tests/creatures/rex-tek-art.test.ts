@@ -85,3 +85,34 @@ test("the Rex breastplate clears the walking feet and the jaw guard articulates"
   skin(fine, matrices, points);
   expect(floor(points)).toBeGreaterThan(1.65);
 });
+
+test("the visor covers both bony brows and leaves a sightline to each eye", () => {
+  const shell = asset.armor.lods[0]!, skull = asset.body.lods[0]!;
+  for (const side of [-1, 1]) {
+    const brow = [2 * side, 5.54, 4.57], eye = [2 * side, 5.218, 4.59];
+    const clearance = nearestFace(skull, brow, 0) - nearestFace(shell, brow, 0);
+    expect(clearance).toBeGreaterThan(.025);
+    expect(clearance).toBeLessThan(.10);
+    expect(nearestFace(skull, eye, 0)).toBeFinite();
+    expect(nearestFace(shell, eye, 0)).toBe(Infinity);
+  }
+});
+
+test("the distant Rex keeps the split brow and the high points of its armor", () => {
+  const { armor } = asset, fine = armor.lods[0]!, far = armor.lods.at(-1)!;
+  expect(nearestFace(far, [0, 5.8, 3.96], 1)).toBeGreaterThan(.4);
+  for (const x of [-.41, .41]) expect(nearestFace(far, [x, 5.8, 3.96], 1)).toBeLessThan(.18);
+
+  function ridge(lod: SourceLod, x: number, z: number): number {
+    let high = -Infinity;
+    for (let i = 0; i < lod.positions.length; i += 3) {
+      if (Math.abs(lod.positions[i]! - x) < .2 && Math.abs(lod.positions[i+2]! - z) < .2) {
+        high = Math.max(high, lod.positions[i+1]!);
+      }
+    }
+    return high;
+  }
+  for (const [x,z] of [[.79,-1.45], [.70,1.36], [.44,3.52]] as const) {
+    expect(Math.abs(ridge(fine, x, z) - ridge(far, x, z))).toBeLessThan(.12);
+  }
+});

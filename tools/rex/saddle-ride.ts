@@ -1,6 +1,7 @@
 // Record the driver's controls and a second production client's view of the equipped Rex.
 // bun tools/rex/saddle-ride.ts CLIENT_DIST OUTPUT
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DEV_CONFIG, startServer } from "../../server/main.ts";
@@ -32,7 +33,9 @@ if (species.type !== "species") throw Error("Missing Rex");
 species.regions?.forEach((r, i) => { pet.genome!.colors[i] = r?.colors[0]?.[0] ?? 0; });
 host.refreshBody(pet);
 const position = () => [ents.x[rex]!, ents.y[rex]!, ents.z[rex]!] as const;
-const report: Record<string, unknown> = { wire: builtWire(dist), species: species.id };
+const manifest = readFileSync(join(dist, "assets/manifest.json"));
+const report: Record<string, unknown> = { wire: builtWire(dist), species: species.id,
+  manifestSha256: createHash("sha256").update(manifest).digest("hex") };
 const sessions: Awaited<ReturnType<typeof gameBrowser>>[] = [];
 let hold: ReturnType<typeof setInterval> | undefined;
 try {
@@ -122,6 +125,7 @@ try {
     await observer.tab.shot(join(out, name + ".png"));
   };
   await shot("mounted", { ahead: 2.95, side: 3.1, lift: 6.85, focus: 1.0, y: 5.28 });
+  await shot("target", { ahead: 8.6, side: -3.4, lift: 2.4, focus: 1.9, y: 4.23 });
   await aim(Math.PI / 2, -.05);
   await Bun.sleep(400);
   await tab.shot(join(out, "driver.png"));
@@ -176,15 +180,29 @@ try {
     frame();
   })()`);
   await aim(yaw, -.19);
+  const viewpoints = [];
   for (let fired = 1; fired <= loaded; fired++) {
+    if (fired === 3) {
+      camera = { ...camera, side: -camera.side };
+      updateCamera();
+      await Bun.sleep(550);
+    }
     await key("KeyG", true);
     await until(() => bag.total(shard) === loaded - fired, "Cannon consumed one Element Shard");
     await key("KeyG", false);
     await Bun.sleep(850);
+    if (fired % 2 === 0) {
+      const seen = await observer.tab.value<Record<string, number>>("({...window.rexEffects})");
+      viewpoints.push({ cameraSide: Math.sign(camera.side), at: await clock(), effects: seen });
+    }
   }
   const effects = await observer.tab.value<Record<string,number>>("(cancelAnimationFrame(window.rexScan),window.rexEffects)");
   if (!effects["core:plasma_bolt"] || !effects["core:plasma_burst"]) throw Error("Missing visible flight or impact " + JSON.stringify(effects));
-  report.pulse = { start, end: await clock(), loaded, shots: loaded - bag.total(shard), effects };
+  for (const id of ["core:plasma_bolt", "core:plasma_flash"]) {
+    if (!viewpoints[0]?.effects[id] || !(viewpoints[1]!.effects[id]! > viewpoints[0].effects[id]!))
+      throw Error("Both shoulder views must capture " + id);
+  }
+  report.pulse = { start, end: await clock(), loaded, shots: loaded - bag.total(shard), effects, viewpoints };
   await tap("KeyE");
   await until(() => client.drive < 0, "Dismount with E");
   report.dismounted = true;

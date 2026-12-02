@@ -1,16 +1,16 @@
-"""Bake the Rex saddle's brushed, cast and upholstered finishes into one guarded trim sheet."""
+"""Bake the Rex saddle's rolled plate, black casting and enamel into one trim sheet."""
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 OUT = Path(__file__).resolve().parent / "tex"
-# Base sRGB, roughness and metallic bytes for each trim island, numbered from the bottom.
+# Each island has an sRGB body colour, a roughness and a metallic value.
 FINISHES = [
-    ((155, 169, 176), 106, 224), ((80, 98, 110), 137, 212),
-    ((61, 89, 116), 116, 194), ((37, 48, 53), 161, 190),
-    ((48, 55, 55), 186, 13), ((39, 50, 59), 186, 9),
-    ((193, 198, 192), 86, 231), ((134, 103, 68), 113, 192),
+    ((123, 132, 136), 128, 226), ((68, 77, 82), 144, 201),
+    ((157, 103, 50), 147, 26), ((42, 47, 48), 166, 176),
+    ((50, 48, 43), 207, 3), ((36, 38, 37), 195, 2),
+    ((176, 181, 177), 93, 239), ((46, 50, 49), 146, 193),
 ]
 
 
@@ -32,56 +32,137 @@ def grain(rng, w, h, shape):
     return np.asarray(tile.resize(shape[::-1], Image.Resampling.BICUBIC), dtype=float)/127.5-1.
 
 
+def metal(i, u, v, rng, color, rough, metallic):
+    field = grain(rng, 6, 8, u.shape)
+    mill = grain(rng, 4, 112, u.shape)
+    cast = grain(rng, 62, 97, u.shape)
+    edge = np.minimum.reduce([u, 1-u, 2*v, 2-2*v])
+    exposure = np.clip(.7 + 1.1*field + .55*mill, 0, 1)
+    wear = exposure*np.exp(-(edge/.038)**2)
+    score = np.zeros_like(u)
+    for _ in range(13):
+        x, y, length, slope = rng.uniform((0, 0, .035, -.55), (1, 2, .17, .55))
+        distance = cutline(u, 2*v, [(x, y), (x + slope*length, y + length)])
+        score = np.maximum(score, rng.uniform(.2, .72)*np.exp(-(distance/.006)**2))
+
+    # Two pressings have different stepped seams; the structural edge and casting stay uninterrupted.
+    grooves = {
+        0: [(.12, .29), (.12, .77), (.24, .89), (.24, 1.31)],
+        1: [(.68, .26), (.80, .38), (.80, .74)],
+    }
+    recess = np.zeros_like(u)
+    if i in grooves:
+        recess = .9*np.exp(-(cutline(u, 2*v, grooves[i])/.013)**2)
+
+    height = .19*mill + .15*cast - 2.4*recess - 1.4*score
+    roughness = rough + 7*field + 6*mill + 32*recess
+    occlusion = 251 - 42*recess
+    color += (4*field + 1.8*mill + 1.1*cast)[..., None]
+    color = blend(color, (40, 47, 46), .64*recess)
+    if i == 2:
+        # Chips expose conductive steel through the dielectric warning paint.
+        chipped = np.clip(1.25*wear + .72*score - .14, 0, 1)
+        oxide = np.clip(.67*wear + .58*field - .26, 0, .6)
+        color = blend(color, (79, 57, 42), oxide)
+        color = blend(color, (148, 150, 141), chipped)
+        roughness += 27*oxide - 47*chipped
+        metallic = metallic + (220-metallic)*chipped
+        height -= 1.5*chipped
+    else:
+        breakage = np.clip(.77*wear + .62*score, 0, .76)
+        color = blend(color, (183, 184, 172), breakage*(.44 if i == 6 else .74))
+        roughness -= breakage*41
+        metallic = metallic + (242-metallic)*breakage
+        if i in (1, 3):
+            patina = np.clip(.52*field - .18, 0, .31)
+            color = blend(color, (75, 56, 42), patina)
+            roughness += 41*patina
+            metallic -= 42*patina
+            height += .30*cast
+    return color, height, occlusion, roughness, metallic
+
+
+def contact(i, u, v, rng, color, rough):
+    leather = grain(rng, 38, 72, u.shape)
+    if i == 4:
+        running = np.cos(2*np.pi*(u*10 + v*3))
+        cross = np.cos(2*np.pi*(u*8 - v*26))
+        contact = np.clip(.5 + running*cross, 0., 1.)
+        color += (3*leather + 3*contact)[..., None]
+    else:
+        left = np.abs((7*u + 14*v) % 1 - .5)
+        right = np.abs((7*u - 14*v) % 1 - .5)
+        contact = np.clip(5*np.minimum(left, right), 0., 1.)
+        color += (2*leather + 8*contact - 5)[..., None]
+    return color, 1.1*contact + .29*leather, 243+9*contact, rough - 17*contact, FINISHES[i][2]
+
+
+def tag(u, v, rng, color, rough, metallic):
+    # The long edge reads along V. The glyphs use original cut-stencil paths in plate coordinates.
+    x, y = 108*v, 42*u
+    paths = [
+        [(17,31), (17,11), (26,11), (30,15), (30,17)],
+        [(30,20), (27,23), (17,23)], [(23,23), (30,31)],
+        [(36,11), (50,31)], [(49,11), (45,17)], [(41,23), (35,31)],
+        [(54,21), (61,21)],
+        [(69,16), (69,14), (72,11), (79,11), (82,14), (82,26)],
+        [(82,29), (80,31), (72,31), (69,28), (69,19)],
+        [(88,16), (88,14), (91,11), (98,11), (101,14), (101,18), (88,29), (88,31), (101,31)],
+    ]
+    stencil = np.zeros_like(x)
+    for path in paths:
+        for (a, b), (c, d) in zip(path, path[1:]):
+            dx, dy = c-a, d-b
+            length = np.hypot(dx, dy)
+            along = ((x-a)*dx + (y-b)*dy)/length
+            across = np.abs((x-a)*dy - (y-b)*dx)/length
+            wall = np.minimum.reduce([along+.87, length-along+.87, 1.72-across])
+            stencil = np.maximum(stencil, np.clip(.5+wall/.55, 0., 1.))
+    key = np.clip(np.minimum.reduce([x-6, 10-x, y-11, 31-y])/.4, 0., 1.)
+    nick = np.clip((np.abs(y - (15+.8*(x-6)))-1.05)/.48, 0., 1.)
+    key *= nick
+    mill = grain(rng, 4, 73, u.shape)
+    stock = grain(rng, 12, 14, u.shape)
+    color += (2.2*mill + 3.5*stock)[..., None]
+    paint = np.clip(stencil*(.95 + .04*stock + .025*mill), 0, 1)
+    color = blend(color, (203, 202, 181), paint)
+    color = blend(color, (169, 117, 56), key*.94)
+    ink = np.maximum(paint, key)
+    height = .2*mill + .12*stock - .7*stencil
+    return color, height, 250 - 6*stencil, rough + 5*mill + 24*ink, metallic*(1.-.90*ink)
+
+
 def bake():
-    size = 512
-    sheet = np.zeros((3, size, size, 3), dtype=np.uint8)
-    h, w = size//2, size//4
+    size, h, w = 512, 256, 128
     yy, xx = np.mgrid[:h, :w]
     u = np.clip(((xx+.5)/w-.055)/.89, 0, 1)
     v = np.clip((1.-(yy+.5)/h-.055)/.89, 0, 1)
-    edge = np.minimum.reduce([u, 1-u, 2*v, 2-2*v])
-    for i, (tone, rough, metal) in enumerate(FINISHES):
+    sheets = [Image.new("RGB", (n, n)) for n in (size, size//2, size//2)]
+    # Padding repeats the nearest authored texel on every map, including the tangent normal.
+    padded_x = np.clip(np.arange(w), round(w*.055), w-1-round(w*.055))
+    padded_y = np.clip(np.arange(h), round(h*.055), h-1-round(h*.055))
+    for i, (tone, rough, metallic) in enumerate(FINISHES):
         rng = np.random.default_rng(292703+i)
-        broad = grain(rng, 9, 9, u.shape)
-        fine = grain(rng, w, 23, u.shape)
         color = np.broadcast_to(tone, (h, w, 3)).astype(float)
-        recessed = np.zeros_like(u)
-        if i in (4, 5):
-            rib = (np.cos(2*np.pi*(17*u + (3*v if i == 5 else 0))) *
-                   np.cos(2*np.pi*(51*v + (3*u if i == 5 else 0))))
-            d = np.hypot((u*15+(np.floor(30*v)%2)*.5)%1-.5, (v*30)%1-.5)
-            recessed = np.exp(-(d/.22)**2) if i == 4 else (1+rib)*.22
-            color += (3*fine + 3*broad + 3*rib - 17*recessed)[..., None]
-            height = .34*fine + .7*rib - 1.5*recessed
-            roughness = rough + 15*recessed + 11*broad
+        if i == 7:
+            color, height, ao, roughness, metallic = tag(u, v, rng, color, rough, metallic)
+        elif i in (4, 5):
+            color, height, ao, roughness, metallic = contact(i, u, v, rng, color, rough)
         else:
-            scuffs = np.zeros_like(u)
-            for _ in range(29):
-                x, y, length, slope = rng.uniform((0, 0, .018, -.6), (1, 2, .13, .6))
-                d = cutline(u, 2*v, [(x, y), (x+slope*length, y+length)])
-                scuffs = np.maximum(scuffs, rng.uniform(.15, .68)*np.exp(-(d/.004)**2))
-            if i in (0, 1, 2):
-                d = cutline(u, 2*v, [(.17, .23), (.17, .58), (.30, .74), (.30, 1.31)])
-                back = cutline(u, 2*v, [(.78, 1.61), (.78, 1.44), (.65, 1.28)])
-                recessed = .85*np.exp(-(d/.009)**2) + .60*np.exp(-(back/.008)**2)
-            burnish = np.exp(-((edge-.025)/.011)**2)
-            color += (1.8*fine + 3*broad)[..., None]
-            color = blend(color, (38, 52, 62), .62*recessed)
-            color = blend(color, (215, 220, 219), .46*scuffs+.34*burnish)
-            roughness = rough + 6*fine + 6*broad - 38*scuffs - 27*burnish + 38*recessed
-            height = .075*fine+.09*broad + 2*np.clip(edge/.038, 0, 1)-2.7*recessed-.80*scuffs
-        orm = np.stack([252-66*recessed, roughness, metal-23*recessed], axis=2)
+            color, height, ao, roughness, metallic = metal(i, u, v, rng, color, rough, metallic)
+        orm = np.stack(np.broadcast_arrays(ao, roughness, metallic), axis=2)
         dy, dx = np.gradient(height)
-        normal = np.stack([-.32*dx, .32*dy, np.ones_like(u)], axis=2)
+        normal = np.stack([-.47*dx, .47*dy, np.ones_like(u)], axis=2)
         normal /= np.linalg.norm(normal, axis=2, keepdims=True)
-        x, y = (i%4)*w, (1-i//4)*h
-        for atlas, values in zip(sheet, [color, 127.5*(normal+1), orm]):
-            atlas[y:y+h, x:x+w] = np.rint(values).clip(0,255).astype(np.uint8)
+        for atlas, values in zip(sheets, (color, 127.5*(normal+1), orm)):
+            tile = values[np.ix_(padded_y, padded_x)]
+            image = Image.fromarray(np.rint(tile).clip(0,255).astype(np.uint8))
+            cell = (atlas.width//4, atlas.height//2)
+            if image.size != cell:
+                image = image.resize(cell, Image.Resampling.LANCZOS)
+            atlas.paste(image, ((i%4)*cell[0], (1-i//4)*cell[1]))
     OUT.mkdir(exist_ok=True)
-    for data, role in zip(sheet, ["base", "normal", "mro"]):
-        image = Image.fromarray(data)
-        if role != "base":
-            image = image.resize((256,256), Image.Resampling.LANCZOS)
+    for image, role in zip(sheets, ("base", "normal", "mro")):
         image.save(OUT / ("tek_"+role+".png"), optimize=True)
 
 

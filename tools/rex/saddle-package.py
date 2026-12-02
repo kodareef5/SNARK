@@ -42,13 +42,36 @@ def glb(path):
         return json.loads(f.read(count))
 
 
-def package(work, archive, dist, dest):
+def copy_previous(previous, review, studio, media):
+    prior = load(previous / "media/review.json")
+    if prior["orbit"] != review["orbit"] or prior["nativeSha256"] == review["nativeSha256"]:
+        raise ValueError("A comparison needs distinct saddles and matching orbit angles")
+    lines = (previous / "SHA256SUMS.txt").read_text().splitlines()
+    sums = {path: checksum for checksum, path in (line.split("  ", 1) for line in lines)}
+    names = ["brow", "cockpit", "emitters", "flank"]
+    for angle in range(review["orbit"]):
+        bare = f"bare-{angle}"
+        with Image.open(studio / (bare + ".png")) as new, Image.open(previous / "media" / (bare + ".webp")) as old:
+            if new.size != old.size or new.convert("RGB").tobytes() != old.convert("RGB").tobytes():
+                raise ValueError(f"Camera, light or pose differs at angle {angle}")
+        names.append(f"tek-{angle}")
+    for name in names:
+        path = previous / "media" / (name + ".webp")
+        if digest(path) != sums[path.relative_to(previous).as_posix()]:
+            raise ValueError(f"The earlier review image changed: {name}")
+        shutil.copyfile(path, media / ("previous-" + name + ".webp"))
+    review["previous"] = {"nativeSha256": prior["nativeSha256"], "commit": prior["build"]["commit"]}
+
+
+def package(work, archive, dist, dest, previous=None):
     studio, field = work / "studio", work / "field"
     review, live, codecs = load(studio / "review.json"), load(field / "field.json"), load(studio / "codecs.json")
     stage_build = load(dist / "build.json")
     if not stage_build["clean"] or stage_build["wire"] != live["wire"]:
         raise ValueError("Field recording and production build differ")
     manifest = digest(dist / "assets/manifest.json")
+    if (previous or "manifestSha256" in live) and live.get("manifestSha256") != manifest:
+        raise ValueError("The mounted recording must use the reviewed art manifest")
     if {r["format"] for r in codecs} != {"bc", "astc", "rgba"} or any(r["manifestSha256"] != manifest for r in codecs):
         raise ValueError("The texture samples must come from the same built client")
     pin = next(r for r in load(ROOT / "distribution/release.json")["art"]["files"] if r["name"] == "core-creatures-rex")
@@ -82,14 +105,21 @@ def package(work, archive, dist, dest):
         shutil.copyfile(archive, game / archive.name)
         shutil.copyfile(studio / "Rex-Tek-Saddle.glb", stage / "Rex-Tek-Saddle.glb")
         (stage / "CREDIT.txt").write_text(credits)
-        review.update(archive=archive.name, build=stage_build)
+        review.update(archive=archive.name, build=stage_build, approach=(studio / "approach.png").is_file(),
+                      target=(field / "target.png").is_file())
+        if previous:
+            copy_previous(previous, review, studio, media)
         (media / "review.json").write_text(json.dumps(review, indent=2))
         shutil.copyfile(studio / "codecs.json", media / "codecs.json")
         shutil.copyfile(field / "field.json", media / "field.json")
         names = [f"{gear}-{i}" for gear in ("bare", "leather", "tek") for i in range(review["orbit"])]
         names += ["brow", "cockpit", "emitters", "flank", "codec-bc", "codec-astc", "codec-rgba"]
+        if review["approach"]:
+            names += ["approach"]
         names += ["lod-" + str(i) for i, _ in enumerate(review["shell"])]
         pictures = [studio / (n + ".png") for n in names] + [field / "mounted.png", field / "driver.png"]
+        if review["target"]:
+            pictures.append(field / "target.png")
 
         def convert(path):
             with Image.open(path) as img:
@@ -142,5 +172,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("work", "pinned_archive", "built_client", "desktop_folder"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--previous", type=Path, help="An earlier offline review rendered with matching cameras")
     args = parser.parse_args()
-    package(*(p.resolve() for p in vars(args).values()))
+    package(*(p.resolve() if p else None for p in vars(args).values()))

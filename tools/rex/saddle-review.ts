@@ -107,5 +107,7 @@ if (mode === "--codecs") {
       };
       writeFileSync(join(out, "review.json"), JSON.stringify(report));
     }
+    pose("attack", 7);
+    still("approach", { around: 49, above: -2, centre: [0, 4.30, 2.83], radius: 2.05 });
   }
 }
