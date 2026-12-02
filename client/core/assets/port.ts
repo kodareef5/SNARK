@@ -2,7 +2,7 @@
 // fetches, inflates, checks and caches. Tests and the benchmark use a network made of numbers (tests/fixtures/assetnet.ts).
 
 import { storedBytes, storedStep, type ManifestClips, type ManifestLevel, type ManifestTexture } from "../../../shared/pack/manifest.ts";
-import { blockOf, stepBytes, type TextureFormat } from "../../../shared/pack/texture.ts";
+import { blockOf, stepSize, stepBytes, type TextureFormat } from "../../../shared/pack/texture.ts";
 import type { KeepReport } from "./bulk.ts";
 import type { StorageInfo } from "./storage.ts";
 
@@ -20,6 +20,8 @@ export interface AssetPart {
   length: number;
   hash: string;
   inflated?: number;
+  /** A picture part decodes to BC5 normals or BC7 colour. */
+  picture?: { side: number; normal: boolean };
 }
 
 /** Parts `from` up to `to` of a level, where its file has them. */
@@ -48,7 +50,8 @@ export function textureParts(tex: ManifestTexture, format: TextureFormat, last: 
   for (let k = 0, at = v.at; k <= last; k++) {
     const length = storedStep(v, format, tex.role, k);
     const bytes = stepBytes(format, tex.role, k, blockOf(format, v));
-    out.push(length < bytes ? { offset: at, length, hash: v.hash[k]!, inflated: bytes } : { offset: at, length, hash: v.hash[k]! });
+    if ((v.pictures ?? 0) & (1 << k)) out.push({ offset: at, length, hash: v.hash[k]!, picture: { side: stepSize(k), normal: tex.role === "normal" } });
+    else out.push(length < bytes ? { offset: at, length, hash: v.hash[k]!, inflated: bytes } : { offset: at, length, hash: v.hash[k]! });
     at += length;
   }
   return out;

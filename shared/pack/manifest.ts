@@ -80,8 +80,8 @@ export interface ManifestTexture {
   /** The side of the largest picture, in pixels. The rgba variant stops at 1024. */
   top: number;
   /**
-   * Per variant: index into `files`, where in that file the texture starts, and the hash of each step. Where any step
-   * is stored deflated, `stored` gives the bytes each step is stored in, and the steps follow one another as stored.
+   * Per variant: index into `files`, where in that file the texture starts, and the hash of each step. Where a step
+   * is deflated or stored as a picture, `stored` gives the bytes each step is stored in, and the steps follow one another as stored.
    * `block` is the side of an astc texture's blocks in pixels, where it is not 4.
    */
   in: Partial<Record<TextureFormat, ManifestVariant>>;
@@ -91,6 +91,8 @@ export interface ManifestVariant {
   file: number;
   at: number;
   hash: string[];
+  /** Bit k marks step k as a picture, hashed as stored. */
+  pictures?: number;
   stored?: number[];
   block?: number;
 }
@@ -288,6 +290,12 @@ function checkTexture(m: Manifest, t: ManifestTexture): void {
     if (file?.role !== "tex" || file.format !== format) throw new Error(`manifest: texture ${t.id} names a file that does not hold ${format}`);
     if (!Array.isArray(v.hash) || v.hash.length !== stepOf(top) + 1) throw new Error(`manifest: texture ${t.id} does not have a hash for every step`);
     if (v.block !== undefined && (format !== "astc" || !ASTC_BLOCKS.includes(v.block))) throw new Error(`manifest: texture ${t.id} has ${format} blocks of a side there are not`);
+    if (v.pictures !== undefined) {
+      const marks = v.pictures;
+      const invalid = !Number.isSafeInteger(marks) || marks <= 0 || marks >= 2 ** v.hash.length || (marks & 3) !== 0;
+      if (format !== "bc" || t.role === "mask" || t.role === "mask2" || invalid || !v.stored) throw new Error(`manifest: invalid picture steps for ${t.id}`);
+      if (v.hash.some((h, k) => (marks & (1 << k)) !== 0 && (!/^[0-9a-f]{16}$/.test(h) || !Number.isSafeInteger(v.stored![k]) || v.stored![k]! < 5))) throw new Error(`manifest: invalid stored picture for ${t.id}`);
+    }
     if (v.stored && (v.stored.length !== v.hash.length || v.stored.some((s, k) => !(s > 0 && s <= stepBytes(format, t.role, k, blockOf(format, v)))))) throw new Error(`manifest: texture ${t.id} says it is stored in more bytes than it has`);
     const bytes = v.hash.reduce((sum, _, k) => sum + storedStep(v, format, t.role, k), 0);
     if (!(v.at >= TEXTURE_HEADER_BYTES) || !(v.at + bytes <= file.bytes)) throw new Error(`manifest: texture ${t.id} lies outside its file`);

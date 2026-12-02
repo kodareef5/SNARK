@@ -3,6 +3,8 @@
 import { expect, test } from "bun:test";
 import { MANIFEST_VERSION, parseManifest, type Manifest } from "../../shared/pack/manifest.ts";
 import { TEXTURE_HEADER_BYTES, TEXTURE_MAGIC, pictureBytes, stepBytes, stepOf, stepOffset, stepSize, textureBytes, type TextureRole } from "../../shared/pack/texture.ts";
+import { textureParts } from "../../client/core/assets/port.ts";
+import { joinPicture, splitPicture } from "../../shared/pack/picture.ts";
 import { Rng } from "../../shared/rng.ts";
 import { asPicture, baseMips, normalMips, packedMips, type Picture } from "../../tools/pack/image.ts";
 import { partHash } from "../../tools/pack/manifest.ts";
@@ -213,4 +215,31 @@ test("the stress cards: a flat colour names each step of a base colour card, and
       expect([pixel(got), pixel(got, got.length / 4 - 1)]).toEqual([[...STEP_COLOURS[step]!, 255], [...STEP_COLOURS[step]!, 255]]);
     }
   }
+});
+
+test("mixed BC steps name stored picture hashes and retain exact block offsets", () => {
+  const image = Uint8Array.of(17, 31), alpha = Uint8Array.of(49);
+  const part = joinPicture(image, alpha);
+  const range = Uint8Array.of(99, ...part, 88).subarray(1, -1);
+  expect(splitPicture(range)).toEqual({ image, alpha });
+  expect(splitPicture(joinPicture(image))).toEqual({ image });
+  expect(() => splitPicture(part.subarray(0, 5))).toThrow();
+  const stored = [stepBytes("bc", "normal", 0, 4), 128, part.length, 512];
+  const hash = stored.map(() => partHash(part));
+  const bc = { file: 1, at: TEXTURE_HEADER_BYTES, hash, stored, pictures: 1 << 2 };
+  const tex = { id: "t:normal", role: "normal" as const, top: 512, in: { bc } };
+  const manifest: Manifest = { version: MANIFEST_VERSION, boot: 0, clipHash: 0, meshes: [], textures: [tex],
+    files: [{ name: "boot.snpk", role: "boot", bytes: 0 }, { name: "t.sntx", role: "tex", format: "bc", bytes: bc.at + stored.reduce((a, b) => a + b) }] };
+  expect(parseManifest(JSON.stringify(manifest)).textures).toEqual([tex]);
+  const parts = textureParts(tex, "bc", 3);
+  expect(parts[2]).toEqual({ offset: bc.at + stored[0]! + stored[1]!, length: part.length, hash: hash[2]!, picture: { side: 256, normal: true } });
+  expect(parts[3]!.inflated).toBe(stepBytes("bc", "normal", 3, 4));
+  expect(parts[3]!.offset).toBe(parts[2]!.offset + part.length);
+  for (const invalid of [1, 2, 16, 1.5]) {
+    bc.pictures = invalid;
+    expect(() => parseManifest(JSON.stringify(manifest))).toThrow("picture steps");
+  }
+  bc.pictures = 4;
+  hash[2] = "";
+  expect(() => parseManifest(JSON.stringify(manifest))).toThrow("stored picture");
 });
