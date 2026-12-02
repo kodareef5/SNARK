@@ -11,7 +11,7 @@ import { expect, test } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { HeldTops } from "../../client/core/render/blocks.ts";
 import { ThreadedCityMaker, type CityMaker, type CityThread } from "../../client/core/render/citymake.ts";
-import { FAR_SPAN, FarShadow, SOLID_CHUNKS, STALE_DEGREES, SWEEP_QUIET, SWEEP_WAIT, TOP_CELL, turned, chunkSolid, doSweep, farBeyondLookup, farCell, farLookup, makeSolid, nearLead, sweep, sweepBuffers, tipMoves, type Standing, type SweepJob, type SweepMade } from "../../client/core/render/farshadow.ts";
+import { FAR_SPAN, FarShadow as ClockedFarShadow, SOLID_CHUNKS, STALE_DEGREES, SWEEP_QUIET, SWEEP_WAIT, TOP_CELL, turned, chunkSolid, doSweep, farBeyondLookup, farCell, farLookup, makeSolid, nearLead, sweep, sweepBuffers, tipMoves, type Standing, type SweepJob, type SweepMade } from "../../client/core/render/farshadow.ts";
 import { ladder } from "../../client/core/governor.ts";
 import { CAST_AT, FAR_LAYER_AT, FAR_OLD_AT, FRAME, FramePacket, MAX_CASCADES } from "../../client/core/render/packet.ts";
 import { MAX_REACH } from "../../client/core/render/shadow.ts";
@@ -26,6 +26,11 @@ import { StructureStore } from "../../shared/world/structures.ts";
 import { Summary, bakeChunk, pieceShapes } from "../../shared/world/tactical.ts";
 import { asWritten, building } from "../fixtures/cityworld.ts";
 import { farRegistry } from "../fixtures/farworld.ts";
+
+/** These tests count frames, so solid heights are made by chunks alone, not by the clock. The test of the clock sets its own. */
+class FarShadow extends ClockedFarShadow {
+  override makeMs = Infinity;
+}
 
 const UNIT = FAR_SPAN / 65535;
 const DEG = Math.PI / 180;
