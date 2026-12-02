@@ -1,4 +1,4 @@
-// A powered saddle fires on the driver's secondary press from the socket on its swimming mount.
+// A powered saddle fires from the aperture on the mount's current pose.
 import { poseCreatureOn } from "../shared/anim/creature.ts";
 import { AnimState, bodySeed } from "../shared/anim/pose.ts";
 import { SEAT_FLOATS, seatFrame } from "../shared/anim/seat.ts";
@@ -17,7 +17,7 @@ export function wireSaddlePulses(world: ServerWorld, game: GameServer, records: 
     progression: Progression, shots: Projectiles, notice: (pid: number, text: string) => void): void {
   const barrels = new WeakMap<EntityRecord, { ready: number; next: number }>();
   const state = new AnimState(), muzzle = new Float64Array(SEAT_FLOATS), dir = [0, 0, 0];
-  game.players.onMountSecondary.on((e, c) => {
+  game.players.onSaddlePulse.on((e, c) => {
     const { ents, reg, tick } = world, mount = records.byPid.get(ents.pid[e]!);
     const pulse = mount && reg.saddlePulse[mount.saddle];
     if (!pulse || !mount || mount.dead || mount.out || c.closed || c.ent < 0 || atDoor(ents.seatSlot[c.ent]!) ||
@@ -27,7 +27,7 @@ export function wireSaddlePulses(world: ServerWorld, game: GameServer, records: 
     if (!progression.knows(rider, pulse.engram)) return notice(c.pid, "Learn the Tek saddle engram to fire its emitters.");
     const side = old?.next ?? 0, anim = world.anims[mount.kind], socket = anim?.rig.sockets.get(pulse.sockets[side]!);
     if (!anim || !socket) return;
-    if (!items.burnItem(mount, pulse.fuel, 1)) return notice(c.pid, "Load Element shards into the shark’s inventory.");
+    if (!items.burnItem(mount, pulse.fuel, 1)) return notice(c.pid, "Load Element shards into the mount’s inventory.");
     const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, heading = ents.yaw[e]!, yaw = heading * TAU / 65536;
     state.unpack(ents.anim[e]!, ents.cue[e]!);
     state.seed = bodySeed(e);

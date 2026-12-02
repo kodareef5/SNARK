@@ -76,6 +76,15 @@ test("a creature's page has its stats by level, the wiki's taming table, its dro
   expect([time(7199), time(59), time(3600)]).toEqual(["1 h 59 min", "59 s", "1 h"]);
 });
 
+test("the Rex lists both saddles and its powered saddle tells how to fire", () => {
+  expect(byId("core:rex").facts.find(f => f.label === "Rideable")?.value).toEqual([
+    "With a ", { id: "core:saddle_rex" }, " or a ", { id: "core:saddle_rex_tek" },
+  ]);
+  expect(byId("core:saddle_rex_tek").facts.find(f => f.label === "Mounted pulse")?.value).toEqual([
+    "Press G to fire. Each shot uses one ", { id: "core:element_shard" }, " from the mount’s inventory.",
+  ]);
+});
+
 test("a vehicle's facts are its vehicle's, and a renamed command fails the wiki rather than printing a dead line", () => {
   const car = byId("core:compact");
   expect(car.facts.map((f) => f.label)).toEqual(["Top speed", "Seats", "Doors", "Fuel tank", "Health", "Inventory", "Carries", "Mass"]);

@@ -839,7 +839,8 @@ export class Shots {
         b.bx = axis[0];
         b.by = axis[1];
         b.bz = axis[2];
-        b.posed = drawn;
+        // A saddle already sends its posed aperture, even when the rewind reaches the hit.
+        b.posed = drawn || source.kind === SOURCE_SADDLE;
       }
       if (!silenced) this.flare(source, m, axis, drawn, false, 0, nowMs, f.bore);
       // Any other comes onto its path from the muzzle. A thrown thing, and an arrow whose bow is not drawn, start on it.

@@ -15,7 +15,7 @@ import { PI, TAU } from "../../shared/math/scalar.ts";
 import { inFlight } from "../../shared/sim/loose.ts";
 import { KEEP_REACH } from "../../shared/sim/balls.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
-import { JET_CUIRASS, MF_WINDED, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
+import { BTN_MELEE, JET_CUIRASS, MF_WINDED, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
 import { motionProgress, motionTicks } from "../../shared/sim/motion.ts";
 import { IMPALE_SLOT, type Seat } from "../../shared/sim/seats.ts";
@@ -439,11 +439,13 @@ export class Prompts implements FramePart {
     if (s.own.seat > 0 && s.own.seatSlot === IMPALE_SLOT) return "Impaled: held by a Stegosaurus";
     if (s.driving >= 0) {
       const combat = reg.groundActions[s.bodyKind];
-      if (reg.saddlePulse[f.body.gear[GEAR_WORN]!]) return "LMB bite   RMB plasma pulse   E get off";
+      const pulse = reg.saddlePulse[f.body.gear[GEAR_WORN]!];
+      const mount = reg.defs[s.bodyKind], roar = mount?.type === "species" && mount.roar;
+      if (pulse?.trigger === BTN_MELEE) return `LMB bite   ${roar ? "RMB roar   " : ""}G plasma pulse   E get off`;
+      if (pulse) return "LMB bite   RMB plasma pulse   E get off";
       if (combat) return `LMB attack   ${combat.charge ? "hold RMB charge" : combat.secondary ? `RMB ${combat.secondary.name.toLowerCase()}` : ""}   E get off`;
       if (reg.vehicle[s.bodyKind]) return "E  exit vehicle";
-      const mount = reg.defs[s.bodyKind];
-      return mount?.type === "species" && mount.roar ? "RMB  roar    E  get off" : "E  get off";
+      return roar ? "RMB  roar    E  get off" : "E  get off";
     }
     // Seats in cars and saddles have a slot; a carried body has none. Who steers is handled above.
     if (s.own.seatSlot !== 0 && s.own.seat > 0) {

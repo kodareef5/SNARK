@@ -15,6 +15,13 @@ const regions = [
 ];
 const color = regions[0]!.colors[0][0];
 
+// Both seats use the rider sockets fitted to the Rex spine in ref/rider.json.
+export const REX_RIDER_SEATS = [{
+  id: "rider", driver: true, socket: "seat", anchor: [0, 5.025, 1.0], entry: [2.6, 0, 1.0],
+  rider: { hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"], knees: ["knee_l", "knee_r"],
+    soles: { sockets: ["sole_l", "sole_r"], half: [.15, .13] }, grips: { radius: .027, span: [-.12, .13], forearmAlignment: 75 } },
+}] as const;
+
 export const REX: readonly Def[] = [
   {
     type: "species", class: "creature", id: "core:rex", tag: "rex", aliases: ["Rex_Character_BP_C"],
@@ -39,12 +46,8 @@ export const REX: readonly Def[] = [
     stats: { health: [1100, .2, .054], stamina: [420, .1, .1], oxygen: [150, .1, .1], food: [3000, .1, .1], weight: [500, .02, .04], melee: [1, .05, .017], speed: [1, 0, .01], torpidity: [1550, .06, 0] },
   },
   ...eggs("rex", "xl", color, .18, .48, 15, 80),
-  // The seat and the rider's hands, feet and knees are the asset's sockets (assets/source/core/creatures/rex/ref/rider.json);
-  // the anchor is where the seat is at rest.
   { type: "item", class: "saddle", id: "core:saddle_rex", label: "Rex saddle", color: 3, stack: 1, weight: 20,
-    saddle: { fits: "core:rex", armor: 25, seats: [{ id: "rider", driver: true, socket: "seat", anchor: [0, 5.025, 1.0], entry: [2.6, 0, 1.0],
-      rider: { hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"], knees: ["knee_l", "knee_r"],
-        soles: { sockets: ["sole_l", "sole_r"], half: [.15, .13] }, grips: { radius: .027, span: [-.12, .13], forearmAlignment: 75 } } }] } },
+    saddle: { fits: "core:rex", armor: 25, seats: REX_RIDER_SEATS } },
   ...crafting("core:saddle_rex", { needs: [{ item: "core:hide", count: 380 }, { item: "core:fiber", count: 200 }, { item: "core:ingot", count: 50 }], seconds: 12, xp: 86, at: "core:smithy" }),
   { type: "engram", id: "core:engram-saddle_rex", label: "Rex saddle", level: 74, cost: 40, item: "core:saddle_rex" },
 ];
