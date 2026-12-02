@@ -72,7 +72,8 @@ test("a struck dodo falls on its own rig for a watcher and gets up alive", () =>
         });
         if (down) {
           const pose = h.host.falls.poseAt(bird, tick)!;
-          expect(skull[1]!).toBeCloseTo(at[1]! + pose.pos[atBone + 1]!, 4);
+          // Its root is drawn at the place it was sent for the frame, between ticks, with the pose of the whole tick.
+          expect(skull[1]!).toBeCloseTo(remote.y[i]! + pose.pos[atBone + 1]!, 4);
           rendered++;
         } else risingHits++;
         expect(h.host.combat.castBodies(h.ent(w), skull[0]!, skull[1]! + 1, skull[2]!, 0, -1, 0, 1.3, 0, tick)).toBe(bird);
