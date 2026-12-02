@@ -10,8 +10,8 @@ import type { CreatureGroundActions } from "../shared/content/defs.ts";
 import { AnimState, bodySeed, CUE_LAND, CUE_NONE, CUE_OUT, CUE_ROLL, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE } from "../shared/anim/pose.ts";
 import { posedSubmerged } from "../shared/anim/breath.ts";
 import { TICK_DT, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
-import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, aquaticFloor, Body, JET_BOOTS, MF_DOWN, MF_NO_JUMP, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stanceEye, stepBody, stepOut, swimDepth, type MoveParams } from "../shared/sim/character.ts";
-import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, actionOut, stepAction } from "../shared/sim/weapon.ts";
+import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, aquaticFloor, Body, JET_BOOTS, MF_DOWN, MF_NO_JUMP, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stanceEye, stepBody, stepOut, suitCoasting, swimDepth, type MoveParams } from "../shared/sim/character.ts";
+import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, FISTS, SWING_TICKS, actionOut, stepAction, suitButtons } from "../shared/sim/weapon.ts";
 import { Behavior, GOAL_NONE } from "./behavior.ts";
 import type { GameServer } from "./game.ts";
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_HELD, F_PLAYER, F_PROP, wider } from "../shared/sim/entities.ts";
@@ -93,8 +93,8 @@ export class Creatures {
   /** Players within a chunk of each chunk: its movers are up close to someone (server/decide). */
   private readonly closeRefs: Uint16Array;
   readonly mind: Behavior;
-  /** Called when a creature's bite strikes. The handler finds what it hit. */
-  onStrike: ((e: number) => void) | null = null;
+  /** Called when a creature's bite, or a flown body's blow, strikes; `punch` is the charge of a flying punch behind it, or -1. */
+  onStrike: ((e: number, punch?: number) => void) | null = null;
   /** 1 for kinds that stand where they are put. */
   private readonly still: Uint8Array;
   /** By kind, what a wild and a tamed flyer nobody rides move by (`unridden`), or null for a kind that does not fly. */
@@ -457,6 +457,7 @@ export class Creatures {
       world.fields = fields !== null && fields.rows > 0 ? bodyFields(fields, b.x, b.y, b.z, world.reg.bodyHeight[kind]!, world.reg.bodyRadius[kind]!, b.vx, b.vy, b.vz, world.tick, ents.team[e]!, null) : null;
       if (combat) stepCreature(world, b, 0, move, input.yaw, input.pitch, buttons, pressed, p, combat, TICK_DT, false);
       else stepBody(world, b, flown ? flown.moveX : 0, move, input.yaw, input.pitch, buttons, p, TICK_DT);
+      const punch = flown ? stepOut.punch : -1;
       world.blockers = null;
       world.fields = null;
       if (flown) this.flight!.stepped(flown, b);
@@ -473,14 +474,25 @@ export class Creatures {
       if (jaws && usesBite(combat, b.act)) {
         stepAction(b, buttons, pressed, jaws);
         struck = actionOut.strike;
+      } else if (flown && !combat) {
+        // A flown body's keys swing its hands as a player's do (server/players.ts), its flying punch too.
+        const acts = suitButtons(b, buttons, punch);
+        stepAction(b, acts, pressed & acts, world.reg.weapon[b.held] ?? FISTS);
+        struck = actionOut.strike;
+        if (punch >= 0) {
+          flown.punch = punch;
+          flown.punchAt = tick;
+        }
       }
       stepped++;
       // Walking into a sleeping chunk puts the creature to sleep there.
       const crossed = ents.storeBody(e, b);
       if (combat) ents.hold[e] = creatureHold(b);
       ents.pitch[e] = input.pitch;
+      // A suit the server flies shows its coast as a player's does.
+      ents.coast[e] = flown !== null && suitCoasting(b) ? 1 : 0;
       ents.pose(e, tick);
-      if (struck) this.onStrike?.(e);
+      if (struck) this.onStrike?.(e, flown && tick - flown.punchAt < SWING_TICKS ? flown.punch : -1);
       this.breathe(e, p);
       // The landing may kill it, which takes it out of the world.
       // A flown body's suit boots take a landing as a player's do.

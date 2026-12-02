@@ -101,6 +101,8 @@ export class CreatureCraft implements BodyCraft {
   readonly name = "creature";
   /** Measured best in the lab: a change of level acceleration priced, and a look that only checks the plan while it holds. */
   readonly looks = { jerk: 0.005, probe: 3, probeSlack: 0.4 };
+  /** It lets go over its landing (LET_GO) and drops onto it. */
+  readonly touchesDown = false;
   readonly manoeuvres = CREATURE_MANOEUVRES;
   readonly cruise: number;
   readonly accel: number;

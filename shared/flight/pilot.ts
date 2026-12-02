@@ -13,6 +13,7 @@ import { castWorld, HIT_TERRAIN, rayHit } from "../world/ray.ts";
 import { Aim, Course, GATE_CATCH, GATE_FLEE, GATE_LAND, GATE_NEAR, GATE_PASS, GATE_STOP } from "./course.ts";
 import { Ref, type Craft, type CraftState, type Fair, type Manoeuvre, type Moving } from "./craft.ts";
 import { EVEN, scaled, type Traits } from "./traits.ts";
+import { findWay, way } from "./way.ts";
 
 /** The least upward part of a face's normal that makes it a floor (Craft.floorsAhead). */
 const FLOOR = 0.7;
@@ -77,20 +78,51 @@ function bits(v: number): number {
   return n;
 }
 
-/** Ticks still before a place out of sight is gone up and over to. */
-const STALL = 45;
+/**
+ * Ticks still before a place out of sight is gone round or over to, or the craft is set down to go on afoot: soon for
+ * a craft hanging in the air where it can (Craft.stallsUnmoving), later on the ground or for one that takes a while to
+ * get going.
+ */
+const STALL = 24, STALL_LATE = 45;
 /** Metres to the side a detour may go at most, and up. */
 const DETOUR_SIDE = 24;
 const DETOUR_TOP = 80;
 /** Seconds to go a craft that stalls unmoving must gain in a stall's ticks to count as getting on. */
 const PROGRESS = 0.5;
+/** Metres a second under which a craft held at a pass gate counts as held, whatever it moves. */
+const SLOW = 3;
 /** Metres before a pass gate's face a stall goes back to. */
 const FRONT = 4;
+/** Metres of room round a body in a pass gate's opening for a stall to make for it square. */
+const SQUARE_ROOM = 0.5;
+/** Metres afoot from where it was set down that make a new place to fly from. */
+const AFOOT = 4;
+/** Metres from where a search found no way within which it is not looked for again. */
+const LOST = 8;
+/** Ticks between the looks afoot for the place in sight. */
+const AFOOT_LOOK = 6;
 
-/** Whether a body's width of ray from (x0, y0, z0) to (x1, y1, z1) meets nothing built. */
-function clearLine(w: CollisionWorld, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+/** Whether a ray from (x0, y0, z0) to (x1, y1, z1), and two beside it `side` metres off to the left and right, meet nothing built. */
+export function clearLine(w: CollisionWorld, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, side = 0): boolean {
   const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-  return d < 0.1 || castWorld(w, x0, y0, z0, dx / d, dy / d, dz / d, d, true) === 0;
+  if (d < 0.1) return true;
+  const ux = dx / d, uy = dy / d, uz = dz / d;
+  if (castWorld(w, x0, y0, z0, ux, uy, uz, d, true) !== 0) return false;
+  if (side <= 0) return true;
+  // A post thinner than the body passes between rays a body's width apart, never between three a radius apart.
+  const l = Math.sqrt(dx * dx + dz * dz);
+  for (let k = 0; k < (l < 0.1 ? 2 : 1); k++) {
+    const sx = l < 0.1 ? (k === 0 ? side : 0) : (-dz / l) * side, sz = l < 0.1 ? (k === 0 ? 0 : side) : (dx / l) * side;
+    if (castWorld(w, x0 + sx, y0, z0 + sz, ux, uy, uz, d, true) !== 0 || castWorld(w, x0 - sx, y0, z0 - sz, ux, uy, uz, d, true) !== 0) return false;
+  }
+  return true;
+}
+
+/** The height of the first floor or ground under (x, z) from feet at `y`: a roof or a storey's floor where one is under. */
+function floorUnder(w: CollisionWorld, x: number, y: number, z: number, r: number): number {
+  const ground = groundUnder(w.hf, x, z, r);
+  if (y <= ground + 0.2) return ground;
+  return castWorld(w, x, y + 0.2, z, 0, -1, 0, y + 0.2 - ground, true) !== 0 ? y + 0.2 - rayHit.t : ground;
 }
 
 /** Look-ahead steps a tick may spend, shared by every pilot that tick, and what was spent and cut. */
@@ -208,6 +240,8 @@ export class Pilot<S extends CraftState, K> {
 
   /** A manoeuvre flown always, with no look ahead (the lab's baseline), or -1. */
   only = -1;
+  /** A player policy writes keys directly after the game counts any gate just passed. */
+  directKeys: ((w: CollisionWorld, s: S, course: Course, gate: number, tick: number, keys: K) => void) | null = null;
   /** Told each step of a look, for the lab's traces; null in the game. */
   watch: ((m: Manoeuvre, k: number, s: S, hit: number) => void) | null = null;
   /** The gate being made for, the manoeuvre in hand and its tick, and the tick of the next look. */
@@ -299,6 +333,7 @@ export class Pilot<S extends CraftState, K> {
     this.r = r;
     this.h = h;
     this.down = new Course().fit(r, h, course.cruise, course.climb, course.accel, Infinity, course.fast, course.fastAccel, course.fastTurn);
+    this.course.touch = this.down.touch = craft.touchesDown !== false;
   }
 
   /**
@@ -311,6 +346,7 @@ export class Pilot<S extends CraftState, K> {
     this.h = h;
     const c = this.course;
     this.down.fit(r, h, c.cruise, c.climb, c.accel, Infinity, c.fast, c.fastAccel, c.fastTurn);
+    c.touch = this.down.touch = craft.touchesDown !== false;
     this.pending = 0;
     this.urgent = this.restart = true;
   }
@@ -337,7 +373,7 @@ export class Pilot<S extends CraftState, K> {
 
   /** Whether the course is flown to its end. */
   get done(): boolean {
-    return this.course.done(this.gate);
+    return this.course.done(this.seen === this.course.version ? this.gate : 0);
   }
 
   /** Down to fill up again (Craft.short), on a landing course of its own, and the gate of it made for. */
@@ -348,6 +384,58 @@ export class Pilot<S extends CraftState, K> {
   detour = false;
   private readonly down: Course;
   private downGate = 0;
+  /** Set down for want of a way through the air (a kind of rest): where, and ticks on the ground since without getting on. */
+  private afoot = false;
+  private afootX = 0;
+  private afootZ = 0;
+  private afootT = 0;
+  private afootN = 0;
+  /** The gate and course a search for a way found none for, and where from. */
+  private lostGate = -1;
+  private lostCourse = -1;
+  private lostX = 0;
+  private lostZ = 0;
+  /** The point a stall makes for: a stop's or a landing's, or the one square before a pass gate's face. */
+  private goalX = 0;
+  private goalY = 0;
+  private goalZ = 0;
+
+  /** Down to fill up again, or for want of a way, at (x, z): a landing course of its own. */
+  private setDown(w: CollisionWorld, x: number, z: number): void {
+    this.resting = true;
+    this.detour = false;
+    this.counts.rests++;
+    this.down.clear();
+    this.down.loose = true;
+    this.down.add(GATE_LAND, x, floorUnder(w, x, this.now.body.y, z, this.r), z, 0, 1, 2, 2, 4);
+    this.downGate = 0;
+    this.urgent = true;
+  }
+
+  /**
+   * Set down for want of a way, and come down: whether to fly again, once the craft has its fill, from where the place is
+   * in sight, or from a new place a while afoot.
+   */
+  private onward(w: CollisionWorld, b: Moving): boolean {
+    if (!this.down.done(this.downGate) || !(this.craft.rested?.(this.now, 0) ?? true)) return false;
+    this.afootT++;
+    if (++this.afootN % AFOOT_LOOK === 0 && this.goal(this.course, this.gate) && this.bodyLine(w, b.x, b.y + this.h * 0.5, b.z, this.goalX, this.goalY, this.goalZ)) return true;
+    return this.afootT >= 2 * STALL && (b.x - this.afootX) ** 2 + (b.z - this.afootZ) ** 2 > AFOOT * AFOOT;
+  }
+
+  /** Sets the point a stall at gate `i` of `c` makes for; false for a gate that has none (a body chased or fled). */
+  private goal(c: Course, i: number): boolean {
+    const kind = c.kind[i]!;
+    if (i >= c.n || (kind !== GATE_STOP && kind !== GATE_LAND && kind !== GATE_PASS)) return false;
+    this.goalX = c.gx[i]!;
+    this.goalY = kind === GATE_LAND ? c.gy[i]! + this.h * 0.5 : c.gy[i]!;
+    this.goalZ = c.gz[i]!;
+    if (kind === GATE_PASS) {
+      this.goalX -= c.nx[i]! * FRONT;
+      this.goalZ -= c.nz[i]! * FRONT;
+    }
+    return true;
+  }
 
   /**
    * This tick's keys (`this.keys`) for the state loaded into `now`, at tick `tick`: gates passed since the last tick are
@@ -359,7 +447,7 @@ export class Pilot<S extends CraftState, K> {
       this.seen = this.course.version;
       this.gate = 0;
       this.restart = true;
-      this.resting = this.detour = false;
+      this.resting = this.detour = this.afoot = false;
       this.urgent = true;
     }
     if (this.lastX === this.lastX) {
@@ -374,13 +462,23 @@ export class Pilot<S extends CraftState, K> {
         this.urgent = true;
       }
     }
+    this.lastX = b.x;
+    this.lastY = b.y;
+    this.lastZ = b.z;
+    if (this.directKeys) {
+      this.hand = -1;
+      this.pending = 0;
+      this.urgent = true;
+      this.resting = this.detour = false;
+      this.lastVx = b.vx;
+      this.lastVy = b.vy;
+      this.lastVz = b.vz;
+      this.directKeys(w, this.now, this.course, this.gate, tick, this.keys);
+      return this.keys;
+    }
     // Short of what is left to fly, with no more than it takes to come down: down, and up again once the craft has its fill.
     const need = this.course.done(this.gate) ? 0 : this.course.toGo(w, this.gate, b, 0, this.aim2);
     if (!this.resting && !this.course.done(this.gate) && this.craft.short?.(w, this.now, need)) {
-      this.resting = true;
-      this.detour = false;
-      this.counts.rests++;
-      this.down.clear();
       let x = b.x + b.vx * 0.6, z = b.z + b.vz * 0.6;
       // A craft that says where along the way to come down (a kite's glide) comes down there; the lab's baseline, under it.
       const along = this.craft.restAt && this.only < 0 ? this.craft.restAt(w, this.now, this.course.aim(this.gate, b, 0, this.aim)) : NaN;
@@ -388,16 +486,19 @@ export class Pilot<S extends CraftState, K> {
         x = b.x + ((this.aim.tx - b.x) / this.aim.dist) * along;
         z = b.z + ((this.aim.tz - b.z) / this.aim.dist) * along;
       }
-      this.down.add(GATE_LAND, x, groundUnder(w.hf, x, z, this.r), z, 0, 1, 2, 2, 4);
-      this.downGate = 0;
-      this.urgent = true;
-    } else if (this.resting && this.craft.rested?.(this.now, need)) {
-      this.resting = false;
+      this.setDown(w, x, z);
+      if (along === along) this.down.loose = false;
+    } else if (this.resting && (this.afoot ? this.onward(w, b) : this.craft.rested?.(this.now, need))) {
+      this.resting = this.afoot = false;
       this.urgent = true;
     }
     // Held still a while short of a place out of sight behind something built: up over it, as a player would.
-    this.still = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) < 0.5 ? this.still + 1 : 0;
-    const unmoving = this.craft.stallsUnmoving?.(this.now) === true && (this.detour || this.course.kind[this.gate] !== GATE_PASS);
+    const speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
+    this.still = speed < 0.5 ? this.still + 1 : 0;
+    // At a pass gate only while slow (a turn flown at pace may hold its time to go a while), and not for a craft that
+    // keeps clearer than its body (Craft.overClearance), which slows through a gate as it should.
+    const slowAtPass = speed < SLOW && this.craft.overClearance === undefined;
+    const unmoving = this.craft.stallsUnmoving?.(this.now) === true && (this.detour || this.course.kind[this.gate] !== GATE_PASS || slowAtPass);
     if (unmoving) {
       // Its time to go, on the detour where it is on one, not down by a share since its best: held, whatever it moves.
       // On a detour, the metres to its point: nearer by a metre a stall's ticks is getting on.
@@ -412,18 +513,25 @@ export class Pilot<S extends CraftState, K> {
     } else this.stalled = 0;
     // A detour held as well is planned again from where it is: higher, or round another way.
     const again = this.detour && unmoving && this.stalled >= STALL;
-    if (!this.resting && (!this.detour || again) && this.only < 0 && this.still >= STALL && !this.course.done(this.gate) && this.over(w, b)) {
-      this.detour = true;
-      this.counts.detours++;
-      this.urgent = true;
-      this.stalled = 0;
+    if (!this.resting && (!this.detour || again) && this.only < 0 && this.still >= (this.craft.stallsUnmoving && b.grounded !== true ? STALL : STALL_LATE) && !this.course.done(this.gate)) {
+      const way = this.over(w, b, budget);
+      if (way > 0) {
+        this.detour = true;
+        this.counts.detours++;
+      } else if (way < 0 && this.craft.walk && this.walks) {
+        // No way round or over from here: down where it is, on toward the place afoot, and up again from where it can see it.
+        this.setDown(w, b.x, b.z);
+        this.afoot = true;
+        this.afootX = b.x;
+        this.afootZ = b.z;
+        this.afootT = 0;
+      }
+      if (way !== 0) this.urgent = true;
+      this.still = this.stalled = 0;
       this.stallGate = -1;
     }
     const side = this.resting || this.detour;
     const course = side ? this.down : this.course, gate = side ? this.downGate : this.gate;
-    this.lastX = b.x;
-    this.lastY = b.y;
-    this.lastZ = b.z;
     // A manoeuvre come open (a burst ready) is a change worth a look.
     let open = 0;
     const list = this.craft.manoeuvres;
@@ -507,7 +615,8 @@ export class Pilot<S extends CraftState, K> {
     // The crowd given is this tick's; the look's states are from the tick it began.
     this.lag = (tick - this.lookTick) * TICK_DT;
     // Flown from the state the look began at, so a score is worth the same whichever tick it was flown in.
-    const margin = scaled(this.lookStill ? prices.marginStill : prices.margin, this.character.smoothness, 0.4, 2);
+    // Held still in the air short of a place that stands still, the one in hand is no way of getting on to keep to.
+    const margin = this.lookStill && this.still > 0 && this.now.body.grounded !== true ? 0 : scaled(this.lookStill ? prices.marginStill : prices.margin, this.character.smoothness, 0.4, 2);
     const order = this.order;
     let flew = 0;
     for (let j = 0; j < order.length; j++) {
@@ -690,7 +799,7 @@ export class Pilot<S extends CraftState, K> {
     const t0 = inHand ? this.lookHandT : 0;
     const b = s.body;
     let gate = start;
-    let need = course.toGo(w, gate, b, 0, this.aim2);
+    let need = course.toGo(w, gate, this.origin.body, 0, this.aim2);
     if (craft.needs) need = craft.needs(w, this.origin, need);
     let cost = 0;
     let k = 0;
@@ -745,10 +854,13 @@ export class Pilot<S extends CraftState, K> {
         }
       }
     }
-    cost += k * TICK_DT + course.toGo(w, gate, b, k * TICK_DT, this.aim2) + prices.jerk * jerk + prices.jerkUp * jerkUp;
+    // What is left from the end: the craft's own guide where it has one for this gate, else the course's time to go.
+    const end = k * TICK_DT, guided = craft.value && !course.done(gate) ? craft.value(w, s, course, gate, end, this.aim2) : NaN;
+    cost += end + (guided === guided ? guided : course.toGo(w, gate, b, end, this.aim2)) + prices.jerk * jerk + prices.jerkUp * jerkUp;
     // A wall closer along the way it is going than it can stop in is a hit put off, not one missed.
+    // Coming down to a landing (a rest's too), the ground ahead is where it means to go.
     if (!course.done(gate)) cost += this.blocked(w, s, course.kind[gate] === GATE_LAND);
-    return cost + craft.price(this.origin, s, need);
+    return cost + craft.price(this.origin, s, need, guided === guided);
   }
 
   /**
@@ -766,12 +878,12 @@ export class Pilot<S extends CraftState, K> {
     const a = this.craft.accel, stop = (speed * speed) / (2 * a), reach = stop + this.r + 0.3;
     const dx = b.vx / speed, dy = b.vy / speed, dz = b.vz / speed;
     let near = Infinity;
-    // Coming down to land, the ground ahead is where it means to go, and its program brakes for it; a craft that sinks
-    // onto floors (Craft.floorsAhead) takes any face turned up so.
+    // Coming down to land, the ground or a roof ahead is where it means to go, and its program brakes for it; a craft
+    // that sinks onto floors (Craft.floorsAhead) takes any face turned up so.
     const floors = this.craft.floorsAhead === true;
     for (let k = 0; k < 2; k++) {
       const hit = castWorld(w, b.x, b.y + (k === 0 ? 0.15 : this.h - 0.15), b.z, dx, dy, dz, reach, true);
-      if (hit !== 0 && !(landing && hit === HIT_TERRAIN) && !(floors && rayHit.ny > FLOOR) && rayHit.t < near) near = rayHit.t;
+      if (hit !== 0 && !(landing && (hit === HIT_TERRAIN || rayHit.ny > FLOOR)) && !(floors && rayHit.ny > FLOOR) && rayHit.t < near) near = rayHit.t;
     }
     if (near === Infinity) return 0;
     const left = speed * speed - 2 * a * Math.max(0, near - this.r);
@@ -779,29 +891,29 @@ export class Pilot<S extends CraftState, K> {
   }
 
   /**
-   * Where the stop or the landing made for is out of the straight line's reach behind something built, the way up and
-   * over it as the side course: up to the lowest height from which the way across and the way down are clear. False
-   * where the way is clear, or no height under DETOUR_TOP is.
+   * Where the place made for (a stop, a landing, or square before a pass gate's face) is held from, the way to it as the
+   * side course: straight there, for a pass gate in sight; else round the side to a point from which it is in sight, the
+   * shorter way; else up to the lowest height from which the way across and the way down are clear; else the way a search
+   * of the air round them finds (way.ts). 1 for a way found,
+   * 0 for none wanted (a body chased or fled, or a place in sight), -1 for none found.
    */
-  private over(w: CollisionWorld, b: Moving): boolean {
+  private over(w: CollisionWorld, b: Moving, budget: Budget): number {
     const c = this.course, i = this.gate, kind = c.kind[i]!;
-    if (kind !== GATE_STOP && kind !== GATE_LAND && kind !== GATE_PASS) return false;
-    const mid = b.y + this.h * 0.5, gx = c.gx[i]!, gz = c.gz[i]!, gy = kind === GATE_LAND ? c.gy[i]! + this.h * 0.5 : c.gy[i]!;
+    if (!this.goal(c, i)) return 0;
+    const mid = b.y + this.h * 0.5, gx = this.goalX, gy = this.goalY, gz = this.goalZ, d = this.down;
+    d.loose = false;
     if (this.bodyLine(w, b.x, mid, b.z, gx, gy, gz)) {
-      // Held still with a pass gate in sight: back to before its face at its height, to come at it square.
-      if (kind !== GATE_PASS) return false;
-      const fx = gx - c.nx[i]! * FRONT, fz = gz - c.nz[i]! * FRONT;
-      if ((fx - b.x) * (fx - b.x) + (fz - b.z) * (fz - b.z) + (gy - mid) * (gy - mid) < 4 || !this.bodyLine(w, b.x, mid, b.z, fx, gy, fz)) return false;
-      const d = this.down;
+      // In sight and held all the same: what holds it is not on the way there, unless a pass gate's face is still ahead.
+      if (kind !== GATE_PASS || (gx - b.x) * (gx - b.x) + (gz - b.z) * (gz - b.z) + (gy - mid) * (gy - mid) < 4) return 0;
       d.clear();
-      d.add(GATE_NEAR, fx, gy, fz, 0, 1, 2, 2, 1.5);
+      this.square(d, i);
       this.downGate = 0;
-      return true;
+      return 1;
     }
     // Round the side first, at a point off the straight line from which the place is in sight; the shorter way wins.
     const dx = gx - b.x, dz = gz - b.z, l = Math.sqrt(dx * dx + dz * dz) || 1, ux = -dz / l, uz = dx / l;
     let best = Infinity, px = 0, py = 0, pz = 0;
-    for (let off = 4; off <= DETOUR_SIDE; off += 4) {
+    for (let off = 4; off <= DETOUR_SIDE; off += off < DETOUR_SIDE ? 4 : 8) {
       for (let side = -1; side <= 1; side += 2) {
         for (let k = 0; k <= 1; k++) {
           const x = b.x + ux * off * side + (dx / l) * off * k, z = b.z + uz * off * side + (dz / l) * off * k, y = Math.max(mid, gy);
@@ -815,31 +927,67 @@ export class Pilot<S extends CraftState, K> {
       }
     }
     if (best < Infinity) {
-      const d = this.down;
       d.clear();
       d.add(GATE_NEAR, px, py, pz, 0, 1, 2, 2, 1.5);
+      if (kind === GATE_PASS) this.square(d, i);
       this.downGate = 0;
-      return true;
+      return 1;
     }
     for (let h = Math.max(mid, gy) + 2; h <= DETOUR_TOP; h += 2) {
-      if (!clearLine(w, b.x, mid, b.z, b.x, h, b.z) || !clearLine(w, b.x, h, b.z, gx, h, gz) || !clearLine(w, gx, h, gz, gx, gy, gz)) continue;
+      if (!this.bodyLine(w, b.x, mid, b.z, b.x, h, b.z) || !this.bodyLine(w, b.x, h, b.z, gx, h, gz) || !this.bodyLine(w, gx, h, gz, gx, gy, gz)) continue;
       // A craft that keeps clear by more (Craft.overClearance): its feet that much under the way across clear as well.
       const low = h - this.h * 0.5 - (this.craft.overClearance ?? 0);
       if (this.craft.overClearance !== undefined && !clearLine(w, b.x, low, b.z, gx, low, gz)) continue;
-      const d = this.down;
       d.clear();
       d.add(GATE_NEAR, b.x, h, b.z, 0, 1, 2, 2, 1.5);
       d.add(GATE_NEAR, gx, h, gz, 0, 1, 2, 2, 2);
+      if (kind === GATE_PASS) this.square(d, i);
       this.downGate = 0;
-      return true;
+      return 1;
     }
-    return false;
+    // Nothing so plain: a way through the air the search finds, cut to the turns a body's width of line needs; paid for
+    // from the tick's look-ahead, and not looked for again near where it found none.
+    if (this.lostGate === i && this.lostCourse === c.version && (b.x - this.lostX) ** 2 + (b.z - this.lostZ) ** 2 < LOST * LOST) return -1;
+    const found = findWay(w, b.x, mid, b.z, gx, gy, gz, this.r, this.h, 1.5);
+    budget.left -= way.opened;
+    if (!found) {
+      this.lostGate = i;
+      this.lostCourse = c.version;
+      this.lostX = b.x;
+      this.lostZ = b.z;
+      return -1;
+    }
+    d.clear();
+    let x = b.x, y = mid, z = b.z;
+    for (let k = 0; k < way.n; ) {
+      let j = k;
+      while (j + 1 < way.n && this.bodyLine(w, x, y, z, way.x[j + 1]!, way.y[j + 1]!, way.z[j + 1]!)) j++;
+      x = way.x[j]!;
+      y = way.y[j]!;
+      z = way.z[j]!;
+      d.add(GATE_NEAR, x, y, z, 0, 1, 2, 2, 1.5);
+      k = j + 1;
+    }
+    if (kind === GATE_PASS) this.square(d, i);
+    this.downGate = 0;
+    return 1;
+  }
+
+  /**
+   * Adds to `d` the point square before pass gate `i`'s face (the goal): as a gate of its facing, passed with the whole
+   * body inside its opening, where the body is still before it and fits with room; else as a point to come near.
+   */
+  private square(d: Course, i: number): void {
+    const c = this.course, b = this.now.body, nx = c.nx[i]!, nz = c.nz[i]!, hw = c.hw[i]! - this.r, hh = c.hh[i]! - this.h * 0.5;
+    // A craft that keeps clear by more than its body (Craft.overClearance) is not measured by its body's opening.
+    if ((this.goalX - b.x) * nx + (this.goalZ - b.z) * nz > 1 && hw >= SQUARE_ROOM && hh >= SQUARE_ROOM && this.craft.overClearance === undefined) d.add(GATE_PASS, this.goalX, this.goalY, this.goalZ, nx, nz, hw, hh, 0);
+    else d.add(GATE_NEAR, this.goalX, this.goalY, this.goalZ, 0, 1, 2, 2, 1.5);
   }
 
   /** Whether a body with its middle on the line from (x0, y0, z0) to (x1, y1, z1) clears what is built, at its feet and its head. */
   private bodyLine(w: CollisionWorld, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
     const up = this.h * 0.5 - 0.15;
-    return clearLine(w, x0, y0 - up, z0, x1, y1 - up, z1) && clearLine(w, x0, y0 + up, z0, x1, y1 + up, z1);
+    return clearLine(w, x0, y0 - up, z0, x1, y1 - up, z1, this.r) && clearLine(w, x0, y0 + up, z0, x1, y1 + up, z1, this.r);
   }
 
   /** Whether a body at (x, y, z) meets one of the crowd carried `t` seconds on. */

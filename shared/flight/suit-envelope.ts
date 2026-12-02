@@ -71,6 +71,20 @@ export interface SuitEnvelope {
   coastFar: Float64Array;
   coastDrop: Float64Array;
   coastSpeed: Float64Array;
+  /**
+   * A long coast let go level, by tick for GLIDE_TICKS: from above a boost's speed (`fast`) and from just over where a coast
+   * begins (`slow`), both settling into the steady glide; metres along, metres down, and the level speed.
+   */
+  glideFast: Glide;
+  glideSlow: Glide;
+  /**
+   * A climb on a coast: jump held while it coasts keeps its level speed but for the coast's drag and climbs at a lift's
+   * rate, and a boost tops the speed up again (between CYCLE_LOW and CYCLE_HIGH of the boost's). Its mean level speed and
+   * climb, metres a second, and the reserve units it takes a second.
+   */
+  cycle: { level: number; vy: number; cost: number };
+  /** The same held level: the coast let go between the boosts, and jump held only once it has sunk. */
+  pump: { level: number; vy: number; cost: number };
   hoverCoastFar: Float64Array;
   hoverCoastDrop: Float64Array;
   /** The body's gravity, metres a second squared, as its moves give it. */
@@ -78,6 +92,20 @@ export interface SuitEnvelope {
   /** A kite carried with the suit on, opened from a hover at cruise; null where the step opens none. */
   kite: KiteEnvelope | null;
 }
+
+/** A coast by tick from its letting go: metres along, metres down, level metres a second. */
+export interface Glide {
+  far: Float64Array;
+  drop: Float64Array;
+  speed: Float64Array;
+}
+
+/** Ticks the long coast tables run. */
+export const GLIDE_TICKS = 150;
+/** Of a level boost's speed, where a climb on a coast boosts again, and where that boost lets go to climb on. */
+export const CYCLE_LOW = 0.75, CYCLE_HIGH = 0.93;
+/** Ticks a climb on a coast is measured over. */
+const CYCLE_TICKS = 150;
 
 /** What a kite does for a body in the suit, as the step gives it. */
 export interface KiteEnvelope {
@@ -265,6 +293,40 @@ function measure(p: MoveParams): SuitEnvelope {
       break;
     }
   }
+  // A long coast let go level at `v`, its speed the suit's own thrust gave.
+  const glide = (v: number): Glide => {
+    const f = aloft();
+    f.y = UP * 2;
+    f.vz = v;
+    f.jetCoast = JET_COAST_EARNED;
+    const far = new Float64Array(GLIDE_TICKS), drop = new Float64Array(GLIDE_TICKS), speed = new Float64Array(GLIDE_TICKS);
+    const z0 = f.z, y0 = f.y;
+    for (let t = 0; t < GLIDE_TICKS; t++) {
+      step(f, 0);
+      far[t] = f.z - z0;
+      drop[t] = y0 - f.y;
+      speed[t] = level(f);
+    }
+    return { far, drop, speed };
+  };
+  // Boosts and climbs on a coast in turn, from a level boost.
+  const cycled = (lift: boolean): { level: number; vy: number; cost: number } => {
+    const f = boosted(0, BOOST_TICKS);
+    // Measured on a full reserve.
+    f.jetSpent = 0;
+    const z0 = f.z, y0 = f.y;
+    let boosting = false;
+    for (let t = 0; t < CYCLE_TICKS; t++) {
+      const v = level(f);
+      if (boosting && v >= CYCLE_HIGH * boost) boosting = false;
+      else if (!boosting && v < CYCLE_LOW * boost) boosting = true;
+      if (boosting) step(f, BTN_SPRINT, 127);
+      // Held level, it climbs on the jet only once under where it began.
+      else step(f, lift || f.y < y0 ? BTN_JUMP : 0);
+    }
+    const s = CYCLE_TICKS * TICK_DT;
+    return { level: (f.z - z0) / s, vy: (f.y - y0) / s, cost: f.jetSpent / s };
+  };
   // The coast's answer to the stick, from a coast of a third of a second at each speed.
   const coastAt = new Float64Array(COAST_SPEEDS), coastDv = new Float64Array(COAST_SPEEDS * 4), coastTurn = new Float64Array(COAST_SPEEDS * 4), coastVy = new Float64Array(COAST_SPEEDS * 4);
   const top = boost * 1.2, low = Math.min(coastFrom * 1.1, top);
@@ -299,7 +361,7 @@ function measure(p: MoveParams): SuitEnvelope {
   const env: SuitEnvelope = {
     hover, hoverBare, lift, climb, vertical, accel, tap, burstTicks, recovery, hoverCost, boostCost, costUp, costFist, refill, upSpeed, punch, charge,
     boost, boostAccel, boostSpeed, boostVy, boostGrip, coastFrom, coastAt, coastDv, coastTurn, coastVy,
-    coastFar, coastDrop, coastSpeed, hoverCoastFar, hoverCoastDrop, gravity: p.gravity, kite: kiteOf(w, p),
+    coastFar, coastDrop, coastSpeed, glideFast: glide(boost * 1.2), glideSlow: glide(coastAt[0]!), cycle: cycled(true), pump: cycled(false), hoverCoastFar, hoverCoastDrop, gravity: p.gravity, kite: kiteOf(w, p),
   };
   // A suit that measured as no jet at all is a body whose moves the step will not fly.
   if (!(hover > 0 && climb > 0 && tap > 0 && hoverCost > 0 && refill > 0)) throw new Error("the suit's step gave no flight to measure");

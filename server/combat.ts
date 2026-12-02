@@ -609,9 +609,10 @@ export class Combat {
     }, ref, point[0], point[1], point[2]);
   }
 
-  bite(e: number): void {
+  /** A blow nobody's session swings: a creature's bite, or a flown body's (`punch` the charge of its flying punch, or -1). */
+  bite(e: number, punch = -1): void {
     const rec = this.ctx.records.byPid.get(this.ctx.world.ents.pid[e]!);
-    if (rec) this.strikeBy(e, rec, null);
+    if (rec) this.strikeBy(e, rec, null, punch);
   }
 
   private strike(c: Client): void {
@@ -620,7 +621,7 @@ export class Combat {
   }
 
   /** `c` is the session for a survivor's blow, or null for a creature's bite. */
-  private strikeBy(e: number, rec: EntityRecord, c: Client | null): void {
+  private strikeBy(e: number, rec: EntityRecord, c: Client | null, punch = -1): void {
     const { world, items, harvest } = this.ctx;
     const ents = world.ents;
     const reg = world.reg;
@@ -667,7 +668,8 @@ export class Combat {
     src.item = item;
     src.base = butt ? reg.blowDamage[item]! : reg.damage[item !== 0 ? item : kind]!;
     // A flying punch's blow hits harder the longer it was wound (shared/sim/suit-params.ts, SuitPunchDamage).
-    if (c && item === 0 && world.tick - c.punchAt < SWING_TICKS) src.base *= 1 + ((reg.move[kind]!.suit ?? SUIT_STEP_DEFAULT).punchDamage - 1) * c.punch;
+    const share = c ? (world.tick - c.punchAt < SWING_TICKS ? c.punch : -1) : punch;
+    if (item === 0 && share >= 0) src.base *= 1 + ((reg.move[kind]!.suit ?? SUIT_STEP_DEFAULT).punchDamage - 1) * share;
     src.type = item !== 0 && !butt ? reg.damageType[item]! : DMG_MELEE;
     src.quality = inv && item !== 0 ? (QUALITY_MUL[inv.quality[slot]!] ?? 1) : 1;
     src.draw = 1;
