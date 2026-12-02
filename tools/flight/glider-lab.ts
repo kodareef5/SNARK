@@ -19,6 +19,7 @@ import { gliderEnvelope } from "../../shared/flight/glider-measure.ts";
 import type { Mode, Played } from "./played.ts";
 import type { GliderScene } from "./glider-scenes.ts";
 import { touchesOf, watchTouches } from "./touch.ts";
+import { BODY_KEYS, flownFeed, SheetKeeper, S_GLIDE } from "./sheet.ts";
 
 export const GLIDER_ITEM = "core:frond_glider";
 
@@ -139,8 +140,10 @@ export function playGliderBuilt(b: BuiltGlider, mode: Mode, trace?: string[]): P
   const trim = gliderEnvelope(w.reg.move[ents.kind[e]!]!).trimSpeed;
   // Pulses of pace: turns of the level speed from rising to falling or back by PULSE m/s; still: ticks aloft barely moving with somewhere to go.
   let pulses = 0, still = 0, peak = NaN, rising = true, moved = false;
+  const keeper = new SheetKeeper(w, `glider ${s.family}:${s.seed}`, "glider", s.family, s.seed, ["none"], BODY_KEYS, [flownFeed("glider", flyer, undefined, () => (ents.glide[e] ? S_GLIDE : 0))], flyer.course, { kind: { energy: false, coast: false, kite: true, afoot: false, top: trim } });
   for (; t < s.limit; t++) {
     l.tick();
+    keeper.tick(t);
     if ((ents.flags[e]! & F_ALIVE) === 0 || ents.pid[e] !== rec.pid) break;
     const st = ents.stamina[e]!;
     if (st < lastStamina) stamina += (lastStamina - st) / STAMINA_UNITS;
@@ -227,6 +230,7 @@ export function playGliderBuilt(b: BuiltGlider, mode: Mode, trace?: string[]): P
     kept: Math.round((levelSum / Math.max(1, aloft) / trim) * 100) / 100, fast: Math.round((fast / Math.max(1, aloft)) * 100) / 100,
     ...(flyer.pilot.traits !== EVEN ? { traits: LAB_TRAITS.name } : {}),
   };
+  keeper.finish(out);
   return out;
 }
 

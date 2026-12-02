@@ -9,6 +9,8 @@ import { play } from "./lab.ts";
 import type { Mode, Played } from "./played.ts";
 import { FAMILIES, scene, type Family } from "./scenes.ts";
 import { SKATE_LAB } from "./skate-lab.ts";
+import { CITY_ON, cityOn, playCity } from "./city.ts";
+import { playSpot } from "./spot.ts";
 
 export interface LabCraft {
   readonly families: readonly string[];
@@ -17,7 +19,13 @@ export interface LabCraft {
 }
 
 export const LABS: Readonly<Record<string, LabCraft>> = {
-  suit: { families: FAMILIES, play: (f, seed, mode, trace) => play(scene(f as Family, seed), mode, trace) },
+  suit: {
+    families: FAMILIES,
+    play: (f, seed, mode, trace) => {
+      const s = f.startsWith(CITY_ON) ? cityOn(f.slice(CITY_ON.length), seed) : scene(f as Family, seed);
+      return s.city ? playCity(s, mode, trace) : s.spot ? playSpot(s, mode, trace) : play(s, mode, trace);
+    },
+  },
   glider: { families: GLIDER_FAMILIES, play: (f, seed, mode, trace) => playGlider(gliderScene(f as GliderFamily, seed), mode, trace) },
   skate: SKATE_LAB,
   heli: { families: HELI_FAMILIES, play: (f, seed, mode, trace) => playHeli(heliScene(f as HeliFamily, seed), mode, trace) },

@@ -1,7 +1,10 @@
 // What the flight lab counts of one play of a scene, for every craft alike, so the audit reads them all the same way.
 
-/** `pilot` flies with the look-ahead; `base` with the plain seek alone, straight at the next gate. */
-export type Mode = "pilot" | "base";
+import type { Split } from "./contacts.ts";
+import type { Watched } from "./watch.ts";
+
+/** `pilot` flies with the look-ahead (the hand pilot); `base` with the plain seek alone, straight at the next gate; `city-player` with the trained city player (server/flight.ts FlightSuitPolicy). */
+export type Mode = "pilot" | "base" | "city-player";
 
 /** What one play of a scene counts. */
 export interface Played {
@@ -37,11 +40,19 @@ export interface Played {
   fast?: number;
   /** The pilot's character, where it was not the even one. */
   traits?: string;
+  expertActiveTicks?: number;
+  expertFallbackTicks?: number;
+  cruiseCuts?: number;
+  encounterDecisions?: number;
   decisions: number;
   steps: number;
   /** In a chase or a flight: caught, and the share of the time out of the pursuer's sight. */
   caught?: boolean;
   unseen?: number;
+  /** The suit's leg plans made at each pass gate it set out for: seconds planned, then flown to that gate, each. */
+  legs?: [number, number][];
+  /** A gate moved in mid-leg: when (s), and the view's and the pace's jerk (deg/s², m/s³) and the view's fastest turn (deg/s) in the second before and the second after. */
+  moved?: { at: number; view: [number, number]; pace: [number, number]; turn: [number, number] };
   /** A glider's first touchdown, down and level metres a second; metres over the landing as it came within reach of it; metres from it at the end. */
   touchdown?: number;
   touchLevel?: number;
@@ -67,11 +78,22 @@ export interface Played {
   rests?: number;
   /** The pilot's own counts of its looks (PilotCounts): probes, runs given up and twins, and the shadow's tallies. */
   looks?: Record<string, number>;
+  /** Walls, touchdowns by speed and time on foot, counted alike for every pilot (tools/flight/contacts.ts). */
+  split?: Split;
   /** What the flyer touched (tools/flight/touch.ts): by built, craft and body, contacts under 1.5 m/s, to 4, over 4, and the worst. */
   touched?: { built: number[]; craft: number[]; body: number[]; worst: { built: number; craft: number; body: number } };
+  /** A city flight's: by turn of its route passed before the change, the level speed as it passed the turn's gate and the mean in the air on the leg to it (m/s); and the route's gates passed before the change, of those to its middle. */
+  turns?: [number, number][];
+  route?: [number, number];
+  /** A city flight's route gates in all, before the change. */
+  routeOf?: number;
+  /** A city flight's: the ticks played when it passed its route's middle (-1 for never) and when its objective changed. */
+  middle?: [number, number];
   /** What was wrong with the scene itself, which a pilot cannot be blamed for. */
   faults: string[];
   /** Ticks each manoeuvre was in hand, by name. */
   held?: Record<string, number>;
+  /** What a watcher would see (tools/flight/watch.ts), read from the frames the sheet draws. */
+  watch?: Watched;
   hash: number;
 }

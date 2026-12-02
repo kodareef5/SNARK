@@ -1,11 +1,13 @@
 // Plays one scene of the flight lab and prints what it counts.
 //
-//   bun tools/flight/play.ts [--craft suit] --family slalom --seed 3 [--mode pilot|base] [--trace <file>] [--twice]
+//   bun tools/flight/play.ts [--craft suit] --family slalom --seed 3 [--mode pilot|base|model] [--trace <file>] [--twice]
+//   bun tools/flight/play.ts [--craft suit] --scenes slalom:3,duel:4 --sheet <folder>
 //
 // `--trace` writes a line a tick and each look's scores; `--twice` plays it again and says whether the two plays ended
-// the same, which every scene must.
+// the same, which every scene must. `--sheet` writes each scene as `<family>-<seed>.json` and draws it (sheet.py).
 
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { LAB_SHEET } from "./sheet.ts";
 import { LABS } from "./crafts.ts";
 import type { Mode } from "./played.ts";
 import { PRICES } from "../../shared/flight/pilot.ts";
@@ -26,6 +28,22 @@ if (!craft) throw new Error(`no craft ${arg("--craft")}; one of ${Object.keys(LA
 const family = arg("--family") ?? craft.families[0]!;
 if (!craft.families.includes(family)) throw new Error(`no family ${family}; one of ${craft.families.join(", ")}`);
 const seed = Number(arg("--seed") ?? 1), mode = (arg("--mode") ?? "pilot") as Mode;
+if (arg("--sheet")) {
+  const dir = arg("--sheet")!, files: string[] = [], tag = LAB_KITE.mode === "all" ? "-kite" : "";
+  mkdirSync(dir, { recursive: true });
+  LAB_SHEET.on = true;
+  for (const p of (arg("--scenes") ?? `${family}:${seed}`).split(",")) {
+    const [f, n] = p.split(":");
+    if (!craft.families.includes(f!)) throw new Error(`no family ${f}; one of ${craft.families.join(", ")}`);
+    LAB_SHEET.last = null;
+    console.log(JSON.stringify(craft.play(f!, Number(n), mode)));
+    if (!LAB_SHEET.last) continue;
+    files.push(`${dir}/${arg("--craft") ?? "suit"}-${f}-${n}${tag}${mode === "pilot" ? "" : `-${mode}`}.json`);
+    writeFileSync(files[files.length - 1]!, JSON.stringify(LAB_SHEET.last));
+  }
+  const drawn = Bun.spawnSync(["python3", `${import.meta.dir}/sheet.py`, ...files], { stdout: "inherit", stderr: "inherit" });
+  process.exit(drawn.exitCode ?? 1);
+}
 const lines: string[] = [];
 const out = craft.play(family, seed, mode, arg("--trace") ? lines : undefined);
 console.log(JSON.stringify(out));

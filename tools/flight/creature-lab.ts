@@ -12,6 +12,7 @@ import { creatureEnvelope } from "../../shared/flight/creature-measure.ts";
 import { flyTo } from "../../shared/flight/creature-route.ts";
 import { BOLD, EVEN, TIMID, traitsOf, type Traits } from "../../shared/flight/traits.ts";
 import { MODE_FLYER, STAMINA_UNITS, type MoveParams } from "../../shared/sim/character.ts";
+import { BODY_KEYS, flownFeed, SheetKeeper } from "./sheet.ts";
 import { F_ALIVE, F_GROUNDED } from "../../shared/sim/entities.ts";
 import { capsuleFree, groundUnder } from "../../shared/world/collide.ts";
 import { TERRAIN_CELL } from "../../shared/world/heightfield.ts";
@@ -163,8 +164,11 @@ export function playCreatureBuilt(b: BuiltCreature, mode: Mode, trace?: string[]
   let stamina = 0, turn = 0, stopped = 0, arrivedAt = -1, lastStamina = ents.stamina[e]!, lastYaw = ents.yaw[e]!;
   let t = 0, lastDecisions = 0;
   let jerk = 0, paceJerk = 0, lastRate = 0, lastLevel = 0, lastAccel = 0, levelSum = 0, aloft = 0, fast = 0, smoothTicks = 0, fastest = 0;
+  // Its moving mode by number (shared/sim/character.ts MODE_).
+  const keeper = new SheetKeeper(w, `creature ${s.family}:${s.seed}`, "creature", s.family, s.seed, ["none", "walk", "swim", "ghost", "fly", "flyer"], BODY_KEYS, [flownFeed("creature", flyer, () => ents.mode[e]!)], flyer.course, { kind: { energy: false, coast: false, kite: false, afoot: true, top: env.sprint } });
   for (; t < s.limit; t++) {
     l.tick();
+    keeper.tick(t);
     if ((ents.flags[e]! & F_ALIVE) === 0) break;
     const st = ents.stamina[e]!;
     if (st < lastStamina) stamina += (lastStamina - st) / STAMINA_UNITS;
@@ -217,6 +221,7 @@ export function playCreatureBuilt(b: BuiltCreature, mode: Mode, trace?: string[]
     held: Object.fromEntries(flyer.pilot.craft.manoeuvres.map((m) => [m.name, c.held[m.id]!])),
   };
   if (catching) out.caught = arrived;
+  keeper.finish(out);
   return out;
 }
 

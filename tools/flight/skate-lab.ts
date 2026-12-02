@@ -31,6 +31,8 @@ import { BOLD, EVEN, TIMID, traitsOf, type Traits } from "../../shared/flight/tr
 import type { Mode, Played } from "./played.ts";
 import { LAB_PACE, SKATE_FAMILIES, skateScene, type SkateFamily, type SkateScene } from "./skate-scenes.ts";
 import { touchesOf, watchTouches } from "./touch.ts";
+import { SheetKeeper } from "./sheet.ts";
+import { BTN_CROUCH, BTN_JUMP } from "../../shared/sim/character.ts";
 
 const RIDER = "core:civilian";
 const WALKER = "core:civilian";
@@ -297,8 +299,13 @@ export function playSkateBuilt(b: BuiltSkate, mode: Mode, trace?: string[]): Pla
   const env = skater.craft.env;
   let jerk = 0, paceJerk = 0, lastRate = 0, lastAccel = 0, smoothTicks = 0;
   const grades = [0, 0, 0], touching = new Set<number>();
+  const held = skater.keys, view = new Body();
+  const keys = () => [held.moveZ / 127, -held.moveX / 127, -held.moveZ / 127, held.moveX / 127, held.buttons & BTN_JUMP ? 1 : 0, held.buttons & BTN_CROUCH ? 1 : 0];
+  const yaw = () => (ents.loadBody(board, view), headingOf(view));
+  const keeper = new SheetKeeper(w, `skate ${s.family}:${s.seed}`, "skate", s.family, s.seed, ["none"], ["W", "A", "S", "D", "Space", "Crouch"], [{ role: "board", e: board, pilot, keys, yaw }], pilot.course, { kind: { energy: false, coast: false, kite: false, afoot: false, top: 0 } });
   for (; t < s.limit; t++) {
     l.tick();
+    keeper.tick(t);
     for (const lap of b.laps) if (lap.skater.pilot.done) sendLap(l, lap);
     ents.loadBody(board, body);
     const sk = body.skate, speed = Math.hypot(body.vx, body.vz);
@@ -354,7 +361,7 @@ export function playSkateBuilt(b: BuiltSkate, mode: Mode, trace?: string[]): Pla
   const health = max <= 0 ? 0 : !alive ? 100 : (100 * Math.max(0, Math.min(health0, health0 - rec.vitals!.at(V_HEALTH, w.tick)))) / max;
   const played = Math.max(1, t) / TICK_RATE;
   const c = pilot.counts;
-  return {
+  const out: Played = {
     family: s.family, seed: s.seed, mode,
     gates: pilot.gate, of: pilot.course.n, arrived: arrivedAt >= 0, seconds: arrivedAt >= 0 ? arrivedAt / TICK_RATE : NaN, bound: s.bound,
     contacts: Math.max(0, c.hits - skater.bails) + crowdHits, worst: Math.round(c.worst * 100) / 100, health: Math.round(health * 10) / 10,
@@ -367,6 +374,8 @@ export function playSkateBuilt(b: BuiltSkate, mode: Mode, trace?: string[]): Pla
     kept: Math.round((speedSum / Math.max(1, topSum)) * 100) / 100,
     ...(skater.pilot.traits !== EVEN ? { traits: LAB_TRAITS.name } : {}),
   };
+  keeper.finish(out);
+  return out;
 }
 
 export function playSkate(s: SkateScene, mode: Mode, trace?: string[]): Played {
