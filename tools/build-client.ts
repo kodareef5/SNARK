@@ -67,7 +67,10 @@ export function brotli(bytes: Uint8Array, quick: boolean, binary = false): Uint8
   if (!binary) return standard;
   // Font mode also compresses the numeric tables in the first frame's binary files.
   const font = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_FONT } });
-  return font.length < standard.length ? font : standard;
+  const best = font.length < standard.length ? font : standard;
+  // Nearby packed records also compress well with a 128 KiB window and eight direct distance codes.
+  const local = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_LGWIN]: 17, [constants.BROTLI_PARAM_NDIRECT]: 8 } });
+  return local.length < best.length ? local : best;
 }
 
 export { withoutNotes };
