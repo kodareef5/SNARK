@@ -1,3 +1,45 @@
+v0.0.18 — 2026-12-02
+
+Jet
+- Looks like a jet again.
+- Lifts off clean, brakes to a hover and lands on its wheels.
+- Fly into a building and it's wrecked. No more hanging on rooftops.
+- Touch and controller pilots get landing controls.
+
+Cars
+- Crashes dent, smoke and can stall a car instead of killing it outright.
+- Tighter grip, slides and brakes, with tyre sounds and skid marks.
+
+Skateboard
+- Make one from wood, fibre and stone.
+- Push, carve, pop, flip, grab, spin and grind.
+
+Creatures
+- The parasaur is remade: a new head, grazing and browsing, a fitted saddle.
+- Tek parasaurs now run with the herds.
+- Great white sharks hunt offshore. Tame one and ride it underwater.
+- A Tek shark saddle fires plasma pulses.
+- Bodies that fall into a crack no longer end with limbs in the rock.
+- A dead shark rolls onto its side instead of propping on a fin.
+- Bodies on a moving car ride smoothly and land where they should when it brakes.
+
+Flight suit
+- Grunts and Cast fly their suits like a player would, through the streets and onto roofs.
+- Started indoors, a grunt walks out to open sky before it takes off.
+
+Menus
+- Tap outside a panel to close it.
+- Touch: a floating or fixed movement pad, and roomier buttons.
+
+Graphics
+- Night streets draw faster.
+- No more freeze when the game drops quality to keep up.
+- New setting: hold an even 60 frames a second.
+
+Servers
+- `SoulBallChillSeconds` sets the soul ball chill. 0 turns it off.
+- `FlightSuitPolicy` picks who flies a suit for the server: the trained flyer, or `off` for the old pilot.
+
 v0.0.17 — 2026-11-30
 
 Cars
