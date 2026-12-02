@@ -214,6 +214,8 @@ test("the scene's part makes the measure when the statics come, by night and wit
   const gone = new Map<number, Uint8Array>();
   const standing = { goneOf: (c: number): Gone => gone.get(c) ?? null, goneVersion: version, get goneChanges() { return this.goneVersion.reduce((n: number, v: number) => n + v, 0); }, topsOf: (c: number) => (city.in(c) > 0 ? cityTops(city, c, hf, gone.get(c) ?? null) : null) };
   const shadow = new FarShadow(dims, hf, null, null, () => false);
+  // The frames below are counted, so the solid heights are made by chunks alone, not by the clock.
+  shadow.makeMs = Infinity;
   shadow.hand(city, standing);
   const p = new FramePacket();
   // High with the governor's shadows taken off, and the sun down.
@@ -270,6 +272,7 @@ test("a landmark's pieces cast the sun's shadow but hide no sky, so a ship's own
   const thread: CityMaker = { onMade: null, start() {}, make() {}, take: () => 0, sweep: (job) => void (jobs.push(structuredClone(job)), back.push(doSweep(job))), swept: () => back.shift() ?? null };
   const made = (kinds: Uint8Array | null, maker: CityMaker | null = null) => {
     const shadow = new FarShadow(dims, hf, null, maker, () => false, kinds);
+    shadow.makeMs = Infinity;
     shadow.hand(city, standing);
     const p = new FramePacket();
     p.tier = { ...tierOf("high"), shadows: { ...tierOf("high").shadows, size: 128 } };
