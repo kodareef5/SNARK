@@ -206,7 +206,7 @@ export async function buildClient(opts: { stress?: boolean; quick?: boolean; dis
     packBytes += f.bytes.length;
   };
   let t0 = performance.now();
-  const textures = await writeTextures(manifest, sources, "core", join(dist, "assets"));
+  const textures = await writeTextures(manifest, sources, "core", join(dist, "assets"), { pictures: true });
   if (textures.raw > 0) {
     const { pictures, encoded, megapixels } = textures.report;
     console.log(`textures     ${manifest.textures!.length} in ${TEXTURE_FORMATS.length} variants, ${textures.raw} bytes: ${textures.report.taken ? `the last build's files, as every picture is what it was` : `${encoded} of ${pictures} pictures encoded (${megapixels.toFixed(1)} megapixels)`}, ${(performance.now() - t0).toFixed(0)} ms`);
@@ -307,7 +307,7 @@ async function buildLandmarks(dist: string, quick: boolean): Promise<number> {
     if (!placed) throw new Error(`assets/source/landmarks/${name} is the art of a landmark content/landmarks/index.ts does not have`);
     const art = landmarkArt(placed);
     const { files: split, manifest, blobs } = splitLandmark(orderPack(landmarkPack(art)), name);
-    await writeTextures(manifest, await gameTextures(SOURCE, name), name, out);
+    await writeTextures(manifest, await gameTextures(SOURCE, name), name, out, { pictures: true });
     // As the core's: the pages say where everything else is stored, so they are written and stored after it.
     const pageFile = split.findIndex((f) => f.role === "page");
     const first = await storeParts(split, manifest, { only: split.flatMap((f, i) => (f.role === "page" ? [] : [i])) });
