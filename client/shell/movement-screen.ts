@@ -42,8 +42,11 @@ export async function buildPanel(spec: Pair, side: number) {
   const take = spec.takes[side]!;
   const screen = canvas(W, H), remote = new RemoteSample(), cam = new Camera();
   const tier = tierOf("medium");
-  const scene = new Scene(world, reg, pack, { manifest, port: new WorkerPort(manifest, "assets", 0, null) });
+  const port = new WorkerPort(manifest, "assets", 0, null);
+  const scene = new Scene(world, reg, pack, { manifest, port });
   const gl = new GlRenderer(screen, pack, hf, manifest);
+  port.onPictureFailure = () => { scene.assets.format = gl.useRgba(); };
+  scene.assets.format = gl.format;
   scene.canvasWidth = W;
   scene.canvasHeight = H;
   scene.assets.tier = tier;

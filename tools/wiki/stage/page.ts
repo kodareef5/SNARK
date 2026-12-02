@@ -146,9 +146,11 @@ async function start() {
   // A map with an orb is photographed with its screen on.
   if (head.orbs?.length) await import("../../../client/core/render/orb-late.ts");
   const renderer = new GlRenderer(canvas, pack, hf, assets, null);
-  const scene = new Scene(world, reg, pack, { manifest: assets, port: new WorkerPort(assets, "assets", tier.diskBytes, null) });
+  const port = new WorkerPort(assets, "assets", tier.diskBytes, null);
+  const scene = new Scene(world, reg, pack, { manifest: assets, port });
   scene.assets.tier = tier;
   scene.assets.format = renderer.format;
+  port.onPictureFailure = () => { scene.assets.format = renderer.useRgba(); };
   scene.viewDistance = 4400;
   const cam = new Camera();
   [cam.x, cam.z] = named.first;

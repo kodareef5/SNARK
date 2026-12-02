@@ -326,6 +326,7 @@ export class GlRenderer {
    * world texture's role * 32 + layer.
    */
   private world: (WebGLTexture | null)[] = [];
+  private worldFormat?: TextureFormat;
   private worldSide = [0, 0, 0];
   private worldBase = [-1, -1, -1];
   private readonly worldLayer = new Map<number, number>();
@@ -387,7 +388,7 @@ export class GlRenderer {
   private readonly finish: FinishTable;
   /** The material whose pictures the dome draws over the sky, if the pack has it. */
   private readonly sky: PackMaterial | undefined;
-  private readonly forced: string | null;
+  private forced: string | null;
 
   private readonly transparentStage: boolean;
   constructor(canvas: HTMLCanvasElement, pack: Pack, hf: Heightfield, manifest: Manifest, forced: string | null = null, transparentStage = false, readAtlas?: ReadAtlas) {
@@ -415,6 +416,10 @@ export class GlRenderer {
     this.drawn = new Drawn(pack, hf, this.ground, this.materials, this.meshes, this.finish.row);
     this.forced = forced;
     this.init();
+  }
+
+  useRgba(): TextureFormat {
+    return this.forced = this.format = "rgba";
   }
 
   /** Called again after a lost context is restored. */
@@ -1511,12 +1516,13 @@ export class GlRenderer {
       this.current = null;
       this.vao = this.gen.vao;
     }
-    for (let r = 0; r < 3; r++) if (p.worldSide[r] !== this.worldSide[r]) {
+    for (let r = 0; r < 3; r++) if (p.worldSide[r] !== this.worldSide[r] || this.worldFormat !== this.format) {
       gl.deleteTexture(this.world[r] ?? null);
       this.world[r] = null;
       this.worldSide[r] = p.worldSide[r]!;
       this.worldBase[r] = -2;
     }
+    this.worldFormat = this.format;
     this.mark(PASS_CHECK);
     // The out-of-memory check. getError blocks until the GPU has finished its queue, so it runs only when the GPU is
     // idle or the timer in memory-check.ts says so. An out-of-memory fails every upload since the last check.

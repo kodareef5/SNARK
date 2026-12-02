@@ -145,11 +145,13 @@ async function start() {
     structs: new StructureStore(head.dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts),
     landmarks: content?.landmarks,
   };
-  const scene = new Scene(world, reg, pack, { manifest, port: new WorkerPort(manifest, "assets", tier.diskBytes, null) });
+  const port = new WorkerPort(manifest, "assets", tier.diskBytes, null);
+  const scene = new Scene(world, reg, pack, { manifest, port });
   // Show the subjects at a useful mip before a fresh visit spends bandwidth on their finest maps.
   // Once the viewer stays, the native residency queue refines the same textures in place.
   scene.assets.tier = live ? { ...tier, texture: 512, finishes: 256, reflectionHz: 0 } : tier;
   scene.assets.format = renderer.format;
+  port.onPictureFailure = () => { scene.assets.format = renderer.useRgba(); };
   const actors = new RemoteSample(),
     cam = new Camera(),
     flight = new AnimState();
