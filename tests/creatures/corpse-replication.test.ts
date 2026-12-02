@@ -73,7 +73,7 @@ for (const hitEarly of [false, true]) test(`a watcher sees the driver's ${hitEar
       if (ch === CH_RELIABLE && (held.length || h.world.tick >= exit && h.world.tick < exit + 10)) held.push(data.slice());
       else send(ch, data);
     };
-    let frames = 0, queued = 0, hurt = false, checkedLaunch = false;
+    let frames = 0, carried = 0, queued = 0, hurt = false, checkedLaunch = false;
     const sample = new RemoteSample(), past = new Past();
     const drawn = new HumanFalls(k => h.reg.ids[k] === "core:survivor", k => solidOf(h.reg, k));
     h.run(2000, () => {
@@ -113,9 +113,15 @@ for (const hitEarly of [false, true]) test(`a watcher sees the driver's ${hitEar
       expect(motion!.tick).toBeLessThanOrEqual(Math.floor(sample.tick));
       const hit = h.host.falls.poseAt(body, Math.floor(sample.tick))!, seen = drawn.of(body)!;
       expect(seen?.fall).toBeTruthy();
+      // The row it was sent is the server's place between ticks.
       expect(h.world.history.sample(sample.tick, body, past)).toBe(true);
-      const x = seen.drawn?.[0] ?? sample.x[row]!, y = seen.drawn?.[1] ?? sample.y[row]!, z = seen.drawn?.[2] ?? sample.z[row]!;
-      expect(Math.hypot(x - past.x, y - past.y, z - past.z)).toBeLessThan(.004);
+      expect(Math.hypot(sample.x[row]! - past.x, sample.y[row]! - past.y, sample.z[row]! - past.z)).toBeLessThan(.004);
+      // The body is drawn where its physics last stepped, a whole tick: the server's place at that tick. The car
+      // stands, so carrying the body with it moves nothing. A bullet's blow replays within 2 cm.
+      expect(h.world.history.at(Math.floor(sample.tick), body, past)).toBe(true);
+      const x = seen.drawn?.[0] ?? seen.x, y = seen.drawn?.[1] ?? seen.y, z = seen.drawn?.[2] ?? seen.z;
+      expect(Math.hypot(x - past.x, y - past.y, z - past.z)).toBeLessThan(hitEarly ? .02 : .004);
+      carried += +!!seen.drawn;
       const head = B_HEAD * 3;
       expect(Math.hypot(...seen.solved.pos.slice(head, head + 3).map((x, i) => x - hit.pos[head + i]!))).toBeLessThan(.04);
       frames++;
@@ -123,6 +129,8 @@ for (const hitEarly of [false, true]) test(`a watcher sees the driver's ${hitEar
     expect(queued).toBeGreaterThan(0);
     expect(checkedLaunch).toBe(true);
     expect(frames).toBeGreaterThan(4);
+    // A completed ejection slides down the car's flank, drawn carried by it; a shot driver drops clear of it.
+    expect(carried > 4).toBe(!hitEarly);
   } finally { h.host.shutdown(); }
 });
 
