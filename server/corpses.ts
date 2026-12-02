@@ -13,7 +13,7 @@ import type { Loot } from "./loot.ts";
 import type { Mover as RagdollMover } from "../shared/anim/ragdoll.ts";
 import { CUE_DEAD, CUE_DECAY_SHIFT, CUE_OUT, hurtStage } from "../shared/anim/pose.ts";
 import { FALLING, FELL, Fall, corpseSize, layCorpse, sizeSpan, wireX, wireY, yawOf16, type CorpseImpact, type FallenState } from "../shared/anim/corpse.ts";
-import { WET_DAMP, WET_GRAVITY, type RagdollDef } from "../shared/anim/ragdoll.ts";
+import { WET_DAMP, WET_GRAVITY, type Ragdoll, type RagdollDef } from "../shared/anim/ragdoll.ts";
 import { HUMAN, HUMAN_RAGDOLL } from "../shared/anim/human.ts";
 import { layHuman } from "../shared/anim/human-fall.ts";
 import { Solved, rayZones, zoneHit, type Skeleton } from "../shared/anim/skeleton.ts";
@@ -76,6 +76,18 @@ const PAD = 4;
  * step's terminal speed takes 68 s; in five minutes a body sinks about 160 m, at 0.55 m/s.
  */
 export const DROP_TICKS = 5 * 60 * TICK_RATE;
+/**
+ * Metres a falling body's limp pose may lie in the world before it goes limp there. On flat ground a pose laid where
+ * its capsule lands lies up to 9 cm deep (the trike), and those bodies go limp as they land, with nothing sent.
+ */
+const TOUCH = 0.12;
+/**
+ * Metres a capsule must still have to fall, past where its limp pose first touched, for the body to go limp there:
+ * less is the ground it is about to land on, as a slope's uphill side or the bed under a swimmer, whose pose hangs
+ * 0.7 m below its place. LOOK_TICKS is how far ahead its fall is tried.
+ */
+const FALL_ON = 1;
+const LOOK_TICKS = 3 * TICK_RATE;
 /** Metres under a body within which the ground, or something it could stand on, holds it where it is: the step's own probe. */
 const PROBE = 0.02;
 /** Of its speed, what a body sinking keeps each tick, as a ragdoll's bodies under water do. */
@@ -146,6 +158,16 @@ export interface Body {
   dropped: number;
   /** Rigid rotorcraft salvage, carrying its complete crash orientation independently of creature ragdolls. */
   readonly wreck: HelicopterState | BoatState | JetState | null;
+  /**
+   * While it falls: its limp pose carried along where its capsule is, to find where that pose first meets the world,
+   * and whether the pose was clear of it the tick before. One that died already touching goes limp where it lands.
+   */
+  probe: { doll: Ragdoll; x: number; y: number; z: number } | null;
+  clear: boolean;
+  /** Its pose has met the world once: it is not looked at again. */
+  probed: boolean;
+  /** How fast its capsule fell when its limp pose first touched: its ragdoll goes on from there at that speed. */
+  thrown: { vx: number; vy: number; vz: number } | null;
   /** A physical death starts directly in the replicated ragdoll; the capsule never also owns its motion. */
   launch: CorpseImpact | null;
   /** A survivor's fall it died in (server/falls.ts take), which its ragdoll goes on from instead of being laid anew. */
@@ -429,6 +451,7 @@ export class Corpses {
       rec, kind, e: -1, max, left, young, size, move, out, air, life, next: 0, stage: 0,
       x: rec.x, y: rec.y, z: rec.z, yaw: yawOf16(rec.yaw),
       fall: null, pose: !wreck && rig ? new Solved(rig.skel.bones) : null, moving: false, drop: null, dropped: 0, wreck,
+      probe: null, clear: false, probed: false, thrown: null,
       launch: null, handed: null, motionRevision: rec.extra.has(CORPSE_MOTION_COMPONENT) ? 1 : 0, motionStanding: false, motionWorld: 0, motion: null, published: null, reach: PAD, sent: 0, touched: false,
     };
     this.bodies.set(rec.pid, b);
@@ -504,6 +527,7 @@ export class Corpses {
     const human = b.kind === this.survivor;
     // A survivor has no death clip: it goes limp standing, as one knocked down does (shared/anim/human-fall.ts).
     b.motionStanding = human || !!b.handed || !!b.launch || checkpoint?.standing === true;
+    b.probe = null;
     const r = human && b.pose ? layHuman(b.x, b.y, b.z, b.yaw, b.out) : anim && b.pose ? layCorpse(anim, b.out, b.air, b.x, b.y, b.z, b.yaw, b.size, b.pose, b.motionStanding) : null;
     if (r) {
       b.fall = new Fall(r);
@@ -526,6 +550,10 @@ export class Corpses {
         const launch = b.launch;
         r.launch(launch.vx, launch.vy, launch.vz, launch.wx, launch.wy, launch.wz);
         b.launch = null;
+      }
+      if (b.thrown) {
+        r.launch(b.thrown.vx, b.thrown.vy, b.thrown.vz, 0, 0, 0);
+        b.thrown = null;
       }
       if (b.motionRevision) { this.updateMotion(b, false, continuing); r.pose(b.pose!); this.save(b); }
       if (!b.fall.still) this.wake(b);
@@ -584,7 +612,39 @@ export class Corpses {
       else this.save(b);
       return;
     }
-    const p = b.move;
+    const [x, y, z] = [m.x, m.y, m.z];
+    const landed = this.capsuleStep(m, b.move);
+    b.dropped++;
+    if (!landed && b.dropped < DROP_TICKS) {
+      // Where its limp pose first meets the world, with its capsule still to fall well past it, it goes limp a tick
+      // back, where the pose was clear, and falls on as its ragdoll: a capsule can drop into a place its limbs do
+      // not fit. Where the pose only meets what the capsule is about to land on, it goes limp as it lands.
+      if (!b.probed) {
+        if (!this.touches(b, m)) b.clear = true;
+        else {
+          b.probed = true;
+          b.probe = null;
+          if (b.clear && this.fallsOn(m, b.move)) {
+            b.thrown = { vx: m.vx, vy: m.vy, vz: m.vz };
+            m.x = x; m.y = y; m.z = z;
+            b.motionRevision = 1;
+            this.land(b);
+            return;
+          }
+        }
+      }
+      b.x = m.x;
+      b.y = m.y;
+      b.z = m.z;
+      if (b.e >= 0) world.ents.setPosition(b.e, m.x, m.y, m.z);
+      return;
+    }
+    this.land(b);
+  }
+
+  /** One tick of a capsule's fall or sinking, with nothing steering it. Returns whether it came to rest. */
+  private capsuleStep(m: Mover, p: MoveParams): boolean {
+    const world = this.ctx.world;
     let movement = p;
     const wet = m.y + p.height * 0.5 < world.hf.waterAt(m.x, m.z);
     if (wet) {
@@ -605,16 +665,33 @@ export class Corpses {
     m.mflags = MF_ROOTED;
     const [x, y, z] = [m.x, m.y, m.z];
     stepBody(world, m, 0, 0, m.yaw, 0, 0, movement, TICK_DT);
-    b.dropped++;
-    const stuck = m.x === x && m.y === y && m.z === z;
-    if (!stuck && !(m.vy <= 0 && rests(world, m.x, m.y, m.z, p)) && b.dropped < DROP_TICKS) {
-      b.x = m.x;
-      b.y = m.y;
-      b.z = m.z;
-      if (b.e >= 0) world.ents.setPosition(b.e, m.x, m.y, m.z);
-      return;
+    return (m.x === x && m.y === y && m.z === z) || (m.vy <= 0 && rests(world, m.x, m.y, m.z, p));
+  }
+
+  /** Whether a capsule at `m` would fall more than FALL_ON further before it rests, looking LOOK_TICKS ahead. */
+  private fallsOn(m: Mover, p: MoveParams): boolean {
+    const ahead = Object.assign(new Mover(), m);
+    for (let t = 0; t < LOOK_TICKS; t++) if (this.capsuleStep(ahead, p)) break;
+    return m.y - ahead.y > FALL_ON;
+  }
+
+  /** Whether a falling body's limp pose, where its capsule `m` now is, lies more than TOUCH deep in the world. */
+  private touches(b: Body, m: Mover): boolean {
+    if (b.wreck || !b.pose) return false;
+    let probe = b.probe;
+    if (!probe) {
+      const human = b.kind === this.survivor, anim = this.ctx.world.anims[b.kind]?.atSize(b.size);
+      const rig = this.rigOf(b.kind, b.size);
+      if (!rig || rig.ragdoll.bone.length > CORPSE_BODIES_MAX) return false;
+      const scratch = new Solved(rig.skel.bones);
+      const doll = human ? layHuman(m.x, m.y, m.z, b.yaw, b.out) : anim ? layCorpse(anim, b.out, b.air, m.x, m.y, m.z, b.yaw, b.size, scratch, false) : null;
+      if (!doll) return false;
+      probe = b.probe = { doll, x: m.x, y: m.y, z: m.z };
+    } else {
+      probe.doll.shift(m.x - probe.x, m.y - probe.y, m.z - probe.z);
+      probe.x = m.x; probe.y = m.y; probe.z = m.z;
     }
-    this.land(b);
+    return probe.doll.deepest(this.ctx.world) > TOUCH;
   }
 
   /** A body that fell comes to rest: where it lies is what the wire carries, and its ragdoll is laid there. */

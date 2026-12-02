@@ -680,6 +680,17 @@ export class Ragdoll {
   /** Changes only the reference used by pose(); world bodies and momentum do not move. */
   rebase(x: number, y: number, z: number): void { this.ox = x; this.oy = y; this.oz = z; }
 
+  /** Moves the whole body and what its pose is about by (dx, dy, dz), as it is: a probe carried along with what falls. */
+  shift(dx: number, dy: number, dz: number): void {
+    for (let i = 0; i < this.n; i++) {
+      const k = i * 3;
+      this.x[k]! += dx; this.x[k + 1]! += dy; this.x[k + 2]! += dz;
+      this.px[k]! += dx; this.px[k + 1]! += dy; this.px[k + 2]! += dz;
+      this.stillX[k]! += dx; this.stillX[k + 1]! += dy; this.stillX[k + 2]! += dz;
+    }
+    this.ox += dx; this.oy += dy; this.oz += dz;
+  }
+
   /** A limb's velocity relative to the surface carrying it, or to the world in free fall. */
   relativeVelocity(i: number, out: Float64Array): void {
     const o = i * 3;
@@ -1615,7 +1626,7 @@ export class Ragdoll {
       const cz = x[i * 3 + 2]! + oz + sz * t;
       groundAt(hf, cx, cz, g4);
       const deep = r - (cy - g4[0]!) * g4[2]!;
-      if (deep > 0) this.contact(i, ox + sx * t - g4[1]! * r, oy + sy * t - g4[2]! * r, oz + sz * t - g4[3]! * r, g4[1]!, g4[2]!, g4[3]!, deep);
+      if (deep > 0) this.contact(i, ox + sx * t - g4[1]! * r, oy + sy * t - g4[2]! * r, oz + sz * t - g4[3]! * r, g4[1]!, g4[2]!, g4[3]!, deep, true);
     }
   }
 
@@ -1727,7 +1738,7 @@ export class Ragdoll {
   }
 
   /** Body `i`'s point (rx, ry, rz) from its centre is `deep` into the world along the normal (nx, ny, nz). */
-  private contact(i: number, rx: number, ry: number, rz: number, nx: number, ny: number, nz: number, deep: number): void {
+  private contact(i: number, rx: number, ry: number, rz: number, nx: number, ny: number, nz: number, deep: number, ground = false): void {
     if (this.probing) {
       if (deep > this.worst) this.worst = deep;
       return;
@@ -1753,10 +1764,19 @@ export class Ragdoll {
       point[2] = this.x[k + 2]! + rz + nz * deep;
       this.firstSupport = null;
     }
-    if (deep > PUSH_OUT * this.h) deep = PUSH_OUT * this.h;
     // The point in the body's frame, so that where it was at the start of the substep can be found after it is pushed out.
     quatUnrotate(this.q, i * 4, rx, ry, rz, g4, 0);
     const lx = g4[0]!, ly = g4[1]!, lz = g4[2]!;
+    // Into a wall of ground, what the point came in by this substep is taken back whole, or a body falling between
+    // two walls sinks into both and jams there. What it lay inside before, and what it lands on, comes out at PUSH_OUT.
+    let most = PUSH_OUT * this.h;
+    if (ground && ny <= .35) {
+      const k3 = i * 3;
+      quatRotate(this.pq, i * 4, lx, ly, lz, t3, 0);
+      const came = -((this.x[k3]! + rx - this.px[k3]! - t3[0]!) * nx + (this.x[k3 + 1]! + ry - this.px[k3 + 1]! - t3[1]!) * ny + (this.x[k3 + 2]! + rz - this.px[k3 + 2]! - t3[2]!) * nz);
+      if (came > 0) most += came;
+    }
+    if (deep > most) deep = most;
     this.push(i, rx, ry, rz, nx * deep, ny * deep, nz * deep);
     quatRotate(this.q, i * 4, lx, ly, lz, u3, 0);
     const ax = u3[0]!, ay = u3[1]!, az = u3[2]!;
