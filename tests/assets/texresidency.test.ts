@@ -2,7 +2,7 @@
 // that takes, textures climb a step at a time within their share of the card, and low poly asks for none of it.
 import { expect, test } from "bun:test";
 import { FAIL_NET, type AssetArrival } from "../../client/core/assets/port.ts";
-import { FIRST, IN_FLIGHT_HELD, OVERFLOW, SMALL_LANES_HELD } from "../../client/core/assets/residency.ts";
+import { SMALL_PART, FIRST, IN_FLIGHT_HELD, OVERFLOW, SMALL_LANES_HELD } from "../../client/core/assets/residency.ts";
 import { inspectMesh, inspectTexture, type LevelInspection, type TextureInspection } from "../../client/core/assets/inspect.ts";
 import { forTouch, tierOf, type Tier } from "../../client/core/assets/tiers.ts";
 import { ROAD_MATERIAL, SURFACE_NAMES, surfaceMaterial } from "../../content/surfaces.ts";
@@ -659,4 +659,27 @@ test("the inspector says of a model each level's state, its surface, and its mat
   expect([m.id, m.known, m.page, m.pageState]).toEqual(["t:body_0", true, -1, null]);
   expect(m.levels.map((l) => [l.state, l.held, l.surface?.state ?? null, l.surface?.bytes ?? 0])).toEqual([["resident", false, "resident", surface! + skin!], ["absent", false, "absent", SET.manifest.meshes[0]!.levels[1]!.parts.slice(1).reduce((n, p) => n + p.bytes, 0)], ["resident", true, null, 0]]);
   expect(m.levels[0]!.materials).toEqual([{ material: 0, id: "t:hide_0", maps: [BASE, NORMAL, MRO, MASK, MASK2], layer: -1 }, { material: 1, id: "t:horn_0", maps: [HORN, -1, -1, -1, -1], layer: -1 }]);
+});
+
+test("a compressed texture climb takes a small lane at its stored size", () => {
+  const set = { files: SET.files, manifest: structuredClone(SET.manifest) };
+  const bc = set.manifest.textures![BASE]!.in.bc!;
+  bc.stored = bc.hash.map((_, k) => k === 3 ? 4096 : stepBytes("bc", "base", k, 4));
+  expect(stepBytes("bc", "base", 3, 4)).toBeGreaterThanOrEqual(SMALL_PART);
+  const w = world([], { latencyMs: 10 }, {}, set);
+  for (let frame = 1; frame <= 20; frame++) {
+    const now = frame * 16;
+    w.port.advance(now);
+    w.packet.beginFrame();
+    w.assets.begin(now, 720, 1.2217);
+    w.r.shown(BASE, 512, 1, true);
+    w.assets.end(w.packet, now);
+    w.card.take(w.packet);
+    if (w.r.holds(BASE) === 0 && w.r.flying) {
+      expect(w.r.flyingLarge).toBe(0);
+      expect(inspectTexture(w.r, BASE).comingBytes).toBeGreaterThan(SMALL_PART);
+      return;
+    }
+  }
+  throw new Error("the texture did not request its larger step");
 });

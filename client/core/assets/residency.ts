@@ -17,7 +17,7 @@
 // comes off the budget, and what goes onto the card that is not an asset is spent from the same frame's allowance.
 
 import type { ClipSet } from "../../../shared/anim/clip.ts";
-import { meshKnown, readPage, skeletonClips, storedBytes, type Manifest, type ManifestLevel } from "../../../shared/pack/manifest.ts";
+import { meshKnown, readPage, skeletonClips, storedBytes, storedStep, type Manifest, type ManifestLevel } from "../../../shared/pack/manifest.ts";
 import { MATERIAL_CUTOUT, VERTEX_BYTES, type Pack } from "../../../shared/pack/pack.ts";
 import { LAST_STEP, STEP0_SIZE, blockOf, pictureBytes, stepBytes, stepOf, topIn, type TextureFormat } from "../../../shared/pack/texture.ts";
 import { Rng } from "../../../shared/rng.ts";
@@ -207,6 +207,7 @@ export class Residency {
   private namedSteps = new Int8Array(0);
   /** Bytes of a level or a surface. For a texture, bytes of the copy on its way. */
   private readonly size: Uint32Array;
+  private readonly wireSize: Uint32Array;
   /** Set on a level the boot pack or a page that has come holds, and on a surface the boot pack holds, and the first part of such a level. */
   private readonly inBoot: Uint8Array;
   private readonly heldBytes: (Uint8Array | null)[];
@@ -261,6 +262,7 @@ export class Residency {
   private readonly lowered: Uint8Array;
   /** Bytes of a texture with steps 0 to k, at `t * STEPS + k`. */
   private readonly through: Uint32Array;
+  private readonly wireThrough: Uint32Array;
   /** How many bytes of the copy on its way the card has been handed. From the first of them the card holds that copy whole. */
   private readonly gone: Uint32Array;
   /** Bytes of each texture that came over the network, every copy of it. */
@@ -339,6 +341,7 @@ export class Residency {
     this.knownMesh = new Uint8Array(manifest.meshes.length);
     this.run = new Uint16Array(manifest.pages?.length ?? 0);
     this.size = new Uint32Array(slots);
+    this.wireSize = new Uint32Array(slots);
     this.inBoot = new Uint8Array(slots);
     // A level's own bytes, and after them every level's surface's where the boot pack holds that too.
     this.heldBytes = new Array<Uint8Array | null>(this.levels * 2).fill(null);
@@ -352,8 +355,14 @@ export class Residency {
       if (m.page !== undefined && !pages[m.page]) throw new Error(`residency: the blob of the page of ${m.id} is not given`);
       this.learnMesh(i, m.page === undefined ? null : pages[m.page]!);
     });
-    clips.forEach((e, c) => (this.size[this.clipBase + c] = e.part.bytes));
-    faces.forEach((e, f) => (this.size[this.faceBase + f] = e.part.bytes));
+    clips.forEach((e, c) => {
+      this.size[this.clipBase + c] = e.part.bytes;
+      this.wireSize[this.clipBase + c] = storedBytes(e.part);
+    });
+    faces.forEach((e, f) => {
+      this.size[this.faceBase + f] = e.part.bytes;
+      this.wireSize[this.faceBase + f] = storedBytes(e.part);
+    });
     // A whole pack holds its face tables: they are here from the start.
     this.state = new Uint8Array(slots);
     faces.forEach((e, f) => {
@@ -363,7 +372,10 @@ export class Residency {
     });
     this.keepOf = new Uint8Array(this.levels);
     this.keptData = new Array<Uint8Array | null>(this.levels * 2).fill(null);
-    (manifest.pages ?? []).forEach((p, k) => (this.size[this.pageBase + k] = p.part.bytes));
+    (manifest.pages ?? []).forEach((p, k) => {
+      this.size[this.pageBase + k] = p.part.bytes;
+      this.wireSize[this.pageBase + k] = storedBytes(p.part);
+    });
     pages.forEach((blob, p) => blob && (this.state[this.pageBase + p] = RESIDENT));
     this.seen = new Uint32Array(slots);
     this.urgency = new Float32Array(slots);
@@ -398,6 +410,7 @@ export class Residency {
     this.limit = new Int8Array(textures.length);
     this.lowered = new Uint8Array(textures.length);
     this.through = new Uint32Array(textures.length * STEPS);
+    this.wireThrough = new Uint32Array(textures.length * STEPS);
     this.gone = new Uint32Array(textures.length);
     this.texFetched = new Float64Array(textures.length);
     this.px = new Float32Array(textures.length);
@@ -418,8 +431,13 @@ export class Residency {
     const tex = this.manifest.textures![t]!;
     this.limit[t] = this.port && tex.in[this.made] ? stepOf(topIn(this.made, tex.top)) : -1;
     this.lowered[t] = 0;
-    const block = blockOf(this.made, tex.in[this.made] ?? {});
-    for (let k = 0, bytes = 0; k <= this.limit[t]!; k++) this.through[t * STEPS + k] = bytes += stepBytes(this.made, tex.role, k, block);
+    const variant = tex.in[this.made];
+    if (!variant) return;
+    const block = blockOf(this.made, variant);
+    for (let k = 0, bytes = 0, wire = 0; k <= this.limit[t]!; k++) {
+      this.through[t * STEPS + k] = bytes += stepBytes(this.made, tex.role, k, block);
+      this.wireThrough[t * STEPS + k] = wire += storedStep(variant, this.made, tex.role, k);
+    }
   }
 
   private learnMaterial(i: number): void {
@@ -443,6 +461,8 @@ export class Residency {
       const slot = this.first[i]! + l;
       const bytes = level.parts[0]!.bytes;
       this.size[slot] = bytes;
+      this.wireSize[slot] = storedBytes(level.parts[0]!);
+      this.wireSize[this.levels + slot] = level.parts.slice(1).reduce((sum, p) => sum + storedBytes(p), 0);
       this.size[this.levels + slot] = level.parts.reduce((sum, p, k) => (k > 0 ? sum + p.bytes : 0), 0);
       const role = this.manifest.files[level.file]!.role;
       const from = level.at - this.boot.blobAt;
@@ -550,16 +570,16 @@ export class Residency {
   }
 
   /** Bytes of the request a slot is waiting on. A level's may bring its surface. */
-  private asked(slot: number): number {
-    let bytes = this.size[slot]!;
-    if (slot >= this.pageBase) for (let k = 1; k <= this.run[slot - this.pageBase]!; k++) bytes += this.size[slot + k]!;
-    return bytes + (slot < this.levels && this.state[this.levels + slot] === RIDING ? this.size[this.levels + slot]! : 0);
+  private asked(slot: number, sizes = this.size): number {
+    let bytes = sizes[slot]!;
+    if (slot >= this.pageBase) for (let k = 1; k <= this.run[slot - this.pageBase]!; k++) bytes += sizes[slot + k]!;
+    return bytes + (slot < this.levels && this.state[this.levels + slot] === RIDING ? sizes[this.levels + slot]! : 0);
   }
 
   /** A request has ended, however it ended. */
   private land(slot: number): void {
     this.flying--;
-    if (this.asked(slot) > SMALL_PART) this.flyingLarge--;
+    if (this.asked(slot, this.wireSize) > SMALL_PART) this.flyingLarge--;
   }
 
   /** What a slot was waiting on will not come, or what came for it is thrown away. */
@@ -954,9 +974,9 @@ export class Residency {
       this.want(mesh, l + 1, this.urgency[base + want]!);
     }
     // A large part is a long time coming. The finest small level below it is fetched as well, and first.
-    if (this.state[base + want] !== RESIDENT && this.size[base + want]! > SMALL_PART) {
+    if (this.state[base + want] !== RESIDENT && this.wireSize[base + want]! > SMALL_PART) {
       for (let l = want + 1; l < count; l++) {
-        if (this.size[base + l]! > SMALL_PART) continue;
+        if (this.wireSize[base + l]! > SMALL_PART) continue;
         this.want(mesh, l, this.urgency[base + want]! * 2 + 1);
         break;
       }
@@ -1210,7 +1230,7 @@ export class Residency {
     // brings everything.
     for (let k = 0; this.holdBack && this.flyingLarge > IN_FLIGHT_HELD - SMALL_LANES_HELD && k < this.under.length; k++) {
       const slot = this.under[k]!;
-      if (this.state[slot] !== LOADING || slot >= this.pageBase || this.spared[slot] === 1 || this.asked(slot) <= SMALL_PART) continue;
+      if (this.state[slot] !== LOADING || slot >= this.pageBase || this.spared[slot] === 1 || this.asked(slot, this.wireSize) <= SMALL_PART) continue;
       this.spared[slot] = 1;
       this.port.cancel(slot);
       this.land(slot);
@@ -1306,7 +1326,7 @@ export class Residency {
         this.why[slot] = WHY_RETRY;
         continue;
       }
-      let bytes = this.size[slot]!;
+      let wire = this.wireSize[slot]!;
       let rider = -1;
       let goal = 0;
       if (this.isTexture(slot)) {
@@ -1318,7 +1338,8 @@ export class Residency {
           continue;
         }
         goal = have < 0 ? 0 : Math.max(have + 1, stepFor(this.px[t]!, this.limit[t]!));
-        bytes = this.through[(slot - this.texBase) * STEPS + goal]!;
+        const bytes = this.through[t * STEPS + goal]!;
+        wire = this.wireThrough[t * STEPS + goal]!;
         if (this.texMarked + this.texComing + bytes > this.texBudget) {
           this.short = true;
           this.why[slot] = WHY_SHARE;
@@ -1336,10 +1357,10 @@ export class Residency {
         const s = this.levels + slot;
         if (this.seen[s] === this.frame && this.state[s] === ABSENT && this.retryAt[s]! <= nowMs && !this.levelAt(slot).surface) {
           rider = s;
-          bytes += this.size[s]!;
+          wire += this.wireSize[s]!;
         }
       }
-      if (bytes > SMALL_PART && this.flyingLarge >= this.inFlight - this.smallLanes) {
+      if (wire > SMALL_PART && this.flyingLarge >= this.inFlight - this.smallLanes) {
         this.why[slot] = WHY_LARGE;
         continue;
       }
@@ -1361,11 +1382,11 @@ export class Residency {
     const joins = (q: number, p: number): boolean => {
       const s = this.pageBase + q;
       const [a, b] = q < p ? [pages[q]!, pages[p]!] : [pages[p]!, pages[q]!];
-      return this.seen[s] === this.frame && this.state[s] === ABSENT && this.retryAt[s]! <= nowMs && bytes + this.size[s]! <= SMALL_PART && a.file === b.file && a.at + storedBytes(a.part) === b.at;
+      return this.seen[s] === this.frame && this.state[s] === ABSENT && this.retryAt[s]! <= nowMs && bytes + this.wireSize[s]! <= SMALL_PART && a.file === b.file && a.at + storedBytes(a.part) === b.at;
     };
-    let first = slot - this.pageBase, last = first, bytes = this.size[slot]!;
-    while (first > 0 && joins(first - 1, first)) bytes += this.size[this.pageBase + --first]!;
-    while (last + 1 < pages.length && joins(last + 1, last)) bytes += this.size[this.pageBase + ++last]!;
+    let first = slot - this.pageBase, last = first, bytes = this.wireSize[slot]!;
+    while (first > 0 && joins(first - 1, first)) bytes += this.wireSize[this.pageBase + --first]!;
+    while (last + 1 < pages.length && joins(last + 1, last)) bytes += this.wireSize[this.pageBase + ++last]!;
     this.run[first] = last - first;
     for (let q = first + 1; q <= last; q++) this.state[this.pageBase + q] = RIDING;
     this.ask(this.pageBase + first, -1, 0);
@@ -1394,6 +1415,7 @@ export class Residency {
       parts.push(...textureParts(tex, this.made, goal));
       this.goal[t] = goal;
       this.size[slot] = this.through[t * STEPS + goal]!;
+      this.wireSize[slot] = this.wireThrough[t * STEPS + goal]!;
       this.texComing += this.size[slot]!;
     } else {
       const level = this.levelAt(slot);
@@ -1405,7 +1427,7 @@ export class Residency {
     this.port!.request({ slot, generation: this.generation[slot], file, parts, priority: this.urgency[slot]!, fresh: this.rehashed[slot] === 1 });
     this.state[slot] = LOADING;
     this.flying++;
-    if (this.asked(slot) > SMALL_PART) this.flyingLarge++;
+    if (this.asked(slot, this.wireSize) > SMALL_PART) this.flyingLarge++;
     this.under.push(slot);
     this.stats.requests++;
     this.log?.asked(this, slot, rider, goal, this.now);
@@ -1546,7 +1568,7 @@ export class Residency {
     }
     if (best < 0) return;
     const bytes = this.through[best * STEPS + to]!;
-    if (this.texMarked + this.texComing + bytes > this.texBudget * OVERFLOW || (bytes > SMALL_PART && this.flyingLarge >= this.inFlight - this.smallLanes)) return;
+    if (this.texMarked + this.texComing + bytes > this.texBudget * OVERFLOW || (this.wireThrough[best * STEPS + to]! > SMALL_PART && this.flyingLarge >= this.inFlight - this.smallLanes)) return;
     this.down[best] = 1;
     this.shrinking++;
     this.ask(this.texBase + best, -1, to);
