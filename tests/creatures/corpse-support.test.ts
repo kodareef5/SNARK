@@ -2,30 +2,8 @@ import { expect } from "bun:test";
 import { Corpses as Drawn } from "../../client/core/ragdoll.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { Fall } from "../../shared/anim/corpse.ts";
-import { makeHandle } from "../../shared/ids.ts";
-import { F_GROUNDED } from "../../shared/sim/entities.ts";
-import { writeMap } from "../../shared/world/mapfile.ts";
-import { flatMap } from "../fixtures/map.ts";
-import { Harness } from "../fixtures/net.ts";
-import { corePack } from "../fixtures/pack.ts";
+import { kill, notch } from "../fixtures/crack-drop.ts";
 import { test } from "../fixtures/needs-art.ts";
-
-function notch() {
-  const map = flatMap(2), side = Math.sqrt(map.heights.length), pack = corePack();
-  for (let z = 10; z <= 54; z++) map.heights[z * side + 32] = Math.round((-15 - map.minY) / map.stepY);
-  return new Harness({}, 1, 60, { dev: true, map: writeMap(map), clips: pack.clips, rigs: pack.header.rigs });
-}
-
-function kill(h: Harness, species: string, z: number, impact: boolean) {
-  const a = h.world.ents, e = h.host.spawnCreature(`core:${species}`, 8, 8, 1);
-  a.setPosition(e, 64.2, 5, z); a.flags[e] = a.flags[e]! & ~F_GROUNDED;
-  const rec = h.host.records.byPid.get(a.pid[e]!)!;
-  h.host.items.mint(rec, h.reg.index.get("core:fiber")!, 7);
-  h.host.survival.hurt(rec, 1e6, 0, undefined, impact ? {
-    victimPid: rec.pid, victimHandle: makeHandle(e, a.gen[e]!), vx: .2, vy: -2, vz: 0, wx: 0, wy: 1, wz: 0,
-  } : undefined);
-  return [...h.host.corpses.bodies.values()].at(-1)!;
-}
 
 test("opposed steep terrain faces put ordinary and impact corpses to sleep without a continuing save loop", () => {
   const h = notch();
@@ -33,12 +11,11 @@ test("opposed steep terrain faces put ordinary and impact corpses to sleep witho
     const bodies = [kill(h, "raptor", 38, false), kill(h, "raptor", 52, true), kill(h, "parasaur", 68, false), kill(h, "parasaur", 90, true)];
     for (let tick = 0; tick < 900; tick++) h.server.tick();
     const states = bodies.map(b => b.fall!.ragdoll.checkpoint());
-    for (const [i, b] of bodies.entries()) {
+    for (const b of bodies) {
       expect(b.drop).toBeNull(); expect(b.moving).toBe(false); expect(b.fall!.still).toBe(true);
-      // A body knocked down falls limp and lodges where it fits. An ordinary death drops as the living body does and
-      // goes limp where that wedged: there the parasaur's stiff limbs and crest are wider than the crack, and rest in
-      // its walls, less than a limb deep. Measured 0 to 0.41 m over six drops.
-      expect(b.fall!.ragdoll.deepest(h.world)).toBeLessThan(i === 2 ? .5 : .03);
+      // Each went limp where its pose first met the walls, not where its capsule wedged, and fell on as its ragdoll.
+      expect(b.fall!.ragdoll.deepest(h.world)).toBeLessThan(.03);
+      expect(b.motion).not.toBeNull();
       expect(h.host.items.inv(b.rec).total(h.reg.index.get("core:fiber")!)).toBe(7);
     }
     const revisions = bodies.map(b => b.motionRevision), checkpoints = bodies.map(b => b.motion);
@@ -48,14 +25,29 @@ test("opposed steep terrain faces put ordinary and impact corpses to sleep witho
     expect(marks).toBe(0);
     bodies.forEach((b, i) => { expect(b.fall!.ragdoll.checkpoint()).toEqual(states[i]); expect(b.motion).toBe(checkpoints[i]); });
     expect(bodies.map(b => b.motionRevision)).toEqual(revisions);
-    expect(bodies[0]!.motion).toBeNull(); expect(bodies[2]!.motion).toBeNull(); // Ordinary deaths retain their sparse stationary path.
+  } finally { h.host.shutdown(); }
+});
+
+test("an ordinary death that falls onto flat ground goes limp as it lands, and nothing of its motion is sent", () => {
+  const h = notch();
+  try {
+    const bodies = [kill(h, "raptor", 38, false, 40), kill(h, "parasaur", 68, false, 40), kill(h, "rex", 100, false, 40)];
+    for (let tick = 0; tick < 600; tick++) h.server.tick();
+    for (const b of bodies) {
+      expect(b.fall!.still).toBe(true);
+      expect(b.fall!.ragdoll.deepest(h.world)).toBeLessThan(.03);
+      expect([b.motion, b.motionRevision]).toEqual([null, 0]);
+    }
   } finally { h.host.shutdown(); }
 });
 
 test("first-seen ordinary corpses share bounded settling work and converge to the server's supported pose", () => {
   const h = notch();
   try {
-    const bodies = Array.from({ length: 16 }, (_, i) => kill(h, "raptor", 34 + i * 4, false));
+    // Each dies standing wedged down in the crack, already touching its walls, so it goes limp where it is and no
+    // motion is sent: a client lays and settles it by itself.
+    const bodies = Array.from({ length: 16 }, (_, i) => kill(h, "raptor", 34 + i * 4, false, 64.2, -11));
+    expect(bodies.every(b => b.motionRevision === 0)).toBe(true);
     for (let tick = 0; tick < 900; tick++) h.server.tick();
     const a = h.world.ents, remote = new RemoteSample(), drawn = new Drawn(h.world.anims);
     remote.count = bodies.length; remote.tick = h.world.tick;

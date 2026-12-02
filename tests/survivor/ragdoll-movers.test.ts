@@ -128,17 +128,20 @@ test("a rex's legs shove a lying body aside and walk on; a dodo is no solid", ()
   for (const [yaw, off] of [[0, 0], [Math.PI / 2, 0], [0, .4], [Math.PI / 2, .4]] as const) {
     const w = flat(), r = layHuman(40 + off, 0, 40, yaw, true);
     for (let f = 0; f < 30; f++) r.step(w, STEP);
-    const x0 = r.x[0]!, z0 = r.x[2]!;
-    let z = 32;
+    const z0 = r.x[2]!;
+    let z = 32, fastest = 0;
     for (let f = 0; f < 150; f++) {
-      const next = z + 3 * STEP;
+      const next = z + 3 * STEP, px = r.x[0]!, pz = r.x[2]!;
       r.movers = [{ from: at(40, 0, z), to: at(40, 0, next), boxes: rex!.boxes, aside: !rex!.vehicle }];
       r.step(w, STEP);
       z = next;
+      fastest = Math.max(fastest, Math.hypot(r.x[0]! - px, r.x[2]! - pz) / STEP);
     }
-    // Shoved out past the side of its legs, not carried along the 15 m it walked.
-    expect(Math.abs(r.x[0]! - x0), `yaw ${yaw} off ${off}`).toBeGreaterThan(rex!.boxes[3]!);
+    // It ends out past the side of the legs, not carried along the 15 m they walked, and it left at the push's
+    // speed: its hips never moved faster than 4 m/s.
+    expect(Math.abs(r.x[0]! - 40), `yaw ${yaw} off ${off}`).toBeGreaterThan(rex!.boxes[3]!);
     expect(Math.abs(r.x[2]! - z0), `yaw ${yaw} off ${off}`).toBeLessThan(1);
+    expect(fastest, `yaw ${yaw} off ${off}`).toBeLessThan(4);
   }
 });
 
@@ -242,24 +245,36 @@ test("a watcher rides a moving roof between sparse checkpoints", () => {
   const seen = new Corpses([], undefined, k => survivorKind(reg, k), k => solidOf(reg, k));
   const remote = new RemoteSample();
   let worst = 0;
-  for (let tick = 99; tick <= 115; tick++) {
-    const travel = 2 * (tick - 100) * STEP;
-    carSeen(remote, 5, 1, 41, 40 + travel, Math.PI / 2, tick);
+  // The body's own row, as the server sends it: its hips where the car has carried them.
+  const sent = (travel: number): void => {
+    r.rootPosition(root);
     remote.count = 2; remote.id[1] = 3; remote.gen[1] = 1;
     remote.kind[1] = reg.index.get("core:survivor")!; remote.cue[1] = CUE_DOWN;
+    remote.x[1] = 41 + root[2]! - 40; remote.y[1] = root[1]!; remote.z[1] = 40 + travel - (root[0]! - 40);
+  };
+  for (let tick = 99; tick <= 115; tick++) {
+    const travel = 2 * (tick - 100) * STEP;
+    if (tick > 100) fall.tick(w);
+    carSeen(remote, 5, 1, 41, 40 + travel, Math.PI / 2, tick);
+    sent(travel);
     seen.update(remote, w, 0, 0, new Map(), motions);
     if (tick < 100) continue;
-    if (tick > 100) fall.tick(w);
     const drawn = seen.humans.of(3)!.fall!.ragdoll;
     for (let i = 0; i < r.n * 3; i += 3) worst = Math.max(worst, Math.hypot(
       drawn.x[i]! - (41 + r.x[i + 2]! - 40), drawn.x[i + 1]! - r.x[i + 1]!,
       drawn.x[i + 2]! - (40 + travel - (r.x[i]! - 40))));
   }
-  const body = seen.humans.of(3)!, z = body.drawn![2]!;
+  // Half a tick on, its physics has not stepped, and it is drawn at the place it was sent.
+  const body = seen.humans.of(3)!;
   carSeen(remote, 5, 1, 41, 40 + 31 * STEP, Math.PI / 2, 115.5);
-  remote.count = 2;
+  sent(31 * STEP);
   seen.update(remote, w, 0, 0, new Map(), motions);
   expect(body.clock).toBe(115);
+  expect([body.drawn![0], body.drawn![1], body.drawn![2]]).toEqual([remote.x[1]!, remote.y[1]!, remote.z[1]!]);
+  // One with no row of its own, as the viewer's own body, is carried by the roof that half tick: one step of the car.
+  seen.humans.drawCarrier(body, 115);
+  const z = body.drawn![2]!;
+  seen.humans.drawCarrier(body, 115.5);
   expect(body.drawn![2]! - z).toBeCloseTo(STEP, 5);
   expect(worst).toBeLessThan(.002);
 });

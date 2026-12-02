@@ -20,6 +20,12 @@ export interface VehicleContactStep { blocked: string | null; impactSpeed: numbe
 const manifold = new Float64Array(12);
 const q = new Float64Array(4), qa = new Float64Array(4), qb = new Float64Array(4), pointV = new Float64Array(3);
 const localPoint = new Float64Array(3);
+/**
+ * A car's hull on the ground grips at HULL_GRIP once it rests balanced on a face. Leaning on an edge or a corner, slow
+ * and not balanced, it grips at LEANING_GRIP, next to nothing, so it slides off a nose or side stand onto a face. On a
+ * slope that also lets a car on its side slide round and tip back onto its wheels.
+ */
+const HULL_GRIP = .45, LEANING_GRIP = .02;
 
 export function separateVehicleOverlap<S extends VehicleState>(s: S, w: VehicleContactQueries<S>): void {
   for (let correction = 0; correction < 3; correction++) {
@@ -142,7 +148,7 @@ export function resolveVehicleContacts<S extends VehicleState, C extends Vehicle
     if (into < 0 && ny > .4 && p.wheelbase !== undefined && 1 - 2 * (q[0]! * q[0]! + q[2]! * q[2]!) < .5) {
       // Rejecting an unexecuted rotation can leave a COM support impulse to enforce here. It carries the same
       // finite Coulomb friction as an ordinary contact; a projection without friction lets resting hulls skate.
-      const grip = lastBalanced ? .45 : .02;
+      const grip = lastBalanced ? HULL_GRIP : LEANING_GRIP;
       const normal = s.vx * nx + s.vy * ny + s.vz * nz;
       const tx = s.vx - normal * nx, ty = s.vy - normal * ny, tz = s.vz - normal * nz, tangent = len3(tx, ty, tz);
       const keep = tangent > 0 ? Math.max(0, 1 + into * grip / tangent) : 0;
@@ -176,7 +182,7 @@ function respond<S extends VehicleState>(s: S, p: VehicleRigidSpec, hit: Vehicle
   const onFace = hit.ny > .4 && Math.max(Math.abs(localPoint[0]!), Math.abs(localPoint[1]!)) > .997;
   const leaning = !onFace && p.wheelbase !== undefined && !hit.balanced && (!uprightCar || !s.grounded) && len3(s.vx, s.vy, s.vz) < 2;
   const wall = p.wheelbase !== undefined && hit.ny <= .4;
-  const friction = leaning ? .02 : hit.ny > .4 ? uprightCar ? pitchPatch ? .04 : .12 : .45 : wall ? .18 : .12;
+  const friction = leaning ? LEANING_GRIP : hit.ny > .4 ? uprightCar ? pitchPatch ? .04 : .12 : HULL_GRIP : wall ? .18 : .12;
   for (let i = 0; i < count; i++) {
     const x = manifold[i * 3]!, y = manifold[i * 3 + 1]!, z = manifold[i * 3 + 2]!;
     vehiclePointVelocity(s, p, x, y, z, pointV);

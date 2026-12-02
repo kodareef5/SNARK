@@ -113,7 +113,10 @@ interface CarriedBody {
   x: number; y: number; z: number;
   clock: number;
   fall: Fall | null;
-  /** The root in the roof's current render frame, between physics ticks. */
+  /**
+   * Where its root is drawn between physics ticks: the place it was sent for this frame, which is what the server
+   * judges a shot against, or without one its whole-tick place carried with what it lies on.
+   */
   drawn?: Float64Array;
 }
 
@@ -165,8 +168,9 @@ export interface Corpse extends CarriedBody {
   settledTicks: number;
   /** The pose to draw, solved, about (x, y, z). */
   readonly solved: Solved;
-  /** The update that last saw its entity. */
+  /** The update that last saw its entity, and its row in that update's sample. */
   seen: number;
+  row: number;
   motionRevision: number;
   motionTick: number;
 }
@@ -329,8 +333,17 @@ export class HumanFalls {
 
   private readonly frameQuat = new Float64Array(4);
 
-  /** Carries the rendered root through the fraction of a physics tick since its last pose. */
-  drawCarrier(body: CarriedBody, tick: number): void {
+  /**
+   * Where the root is drawn this frame. A body whose own place was sent (`row`, its x, y, z at index `at`) is drawn
+   * there: its fall between ticks shows, on a car or off it. One with none, as the viewer's own body, is carried through
+   * the fraction of a physics tick since its last pose by what it lies on.
+   */
+  drawCarrier(body: CarriedBody, tick: number, row?: RemoteSample, at = 0): void {
+    if (row && body.fall) {
+      const out = body.drawn ??= new Float64Array(3);
+      out[0] = row.x[at]!; out[1] = row.y[at]!; out[2] = row.z[at]!;
+      return;
+    }
     const frame = body.fall?.ragdoll.carrier, seen = frame && this.carSeen.get(frame.handle);
     if (!frame || !seen || tick < body.clock || tick - body.clock >= 1 || tick < seen.ticks[0]!) {
       body.drawn = undefined;
@@ -408,13 +421,13 @@ export class HumanFalls {
       const creature = !human && remote.react[i] === REACT_CREATURE_DOWN ? this.mortal[kind] : null;
       if (!human && !creature && !this.byId.get(remote.id[i]!)?.creature) continue;
       const down = !!creature || (human && (remote.cue[i]! & (CUE_DOWN | CUE_DEAD)) !== 0);
-      this.track(makeHandle(remote.id[i]!, remote.gen[i]!), remote.id[i]!, down, tick, seen, world, motions, creature, (remote.cue[i]! & CUE_DEAD) !== 0, remote.react[i]!);
+      this.track(makeHandle(remote.id[i]!, remote.gen[i]!), remote.id[i]!, down, tick, seen, world, motions, creature, (remote.cue[i]! & CUE_DEAD) !== 0, remote.react[i]!, remote, i);
     }
     if (own !== 0) this.track(own, handleIndex(own), ownDown, tick, seen, world, motions);
     for (const [id, h] of this.byId) if (h.seen !== seen) this.byId.delete(id);
   }
 
-  private track(handle: number, id: number, down: boolean, tick: number, seen: number, world: CollisionWorld, motions: ReadonlyMap<number, CorpseMotion> | undefined, creature?: CreatureAnim | null, dead = false, reaction = 0): void {
+  private track(handle: number, id: number, down: boolean, tick: number, seen: number, world: CollisionWorld, motions: ReadonlyMap<number, CorpseMotion> | undefined, creature?: CreatureAnim | null, dead = false, reaction = 0, row?: RemoteSample, at = 0): void {
     let h = this.byId.get(id);
     if (h && h.handle !== handle) h = undefined;
     if (!h) {
@@ -441,7 +454,7 @@ export class HumanFalls {
       h.motionRevision = 0; h.motionTick = -1;
     }
     this.advance(h, Math.floor(tick), world, motions);
-    this.drawCarrier(h, tick);
+    this.drawCarrier(h, tick, row, at);
   }
 
   private advance(h: HumanFall, to: number, world: CollisionWorld, motions: ReadonlyMap<number, CorpseMotion> | undefined): void {
@@ -559,6 +572,7 @@ export class Corpses {
       c ??= this.meet(remote, i, tick, gaits, world);
       if (motion && motion.tick <= Math.floor(tick) && (motion.revision > c.motionRevision || (motion.revision === c.motionRevision && motion.tick > c.motionTick))) this.applyMotion(c, motion, tick);
       if (c.falling) this.follow(c, remote, i, tick);
+      c.row = i;
       if (c.rigid) {
         c.qx = remote.vehicleQx[i]!; c.qy = remote.vehicleQy[i]!; c.qz = remote.vehicleQz[i]!; c.qw = remote.vehicleQw[i]!;
       }
@@ -573,7 +587,9 @@ export class Corpses {
     for (const c of this.list) {
       if (c.settling) waiting.push(c);
       else this.move(c, world, tick);
-      this.humans.drawCarrier(c, tick);
+      // Its sent place is its hips only once its motion is sent; one a client laid by itself keeps its own.
+      const sent = c.motionRevision > 0 && !c.falling && !c.settling && c.seen === seen && c.row >= 0;
+      this.humans.drawCarrier(c, tick, sent ? remote : undefined, c.row);
     }
     // Start nearest first, then rotate fairly: one difficult corpse cannot consume a neighbour's entire budget.
     const far = (c: Corpse): number => (c.x - cx) * (c.x - cx) + (c.z - cz) * (c.z - cz);
@@ -654,6 +670,7 @@ export class Corpses {
       settledTicks: 0,
       solved: new Solved(rig.bones),
       seen: 0,
+      row: -1,
       motionRevision: 0,
       motionTick: -1,
     };

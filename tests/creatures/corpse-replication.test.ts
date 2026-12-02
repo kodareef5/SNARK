@@ -113,15 +113,12 @@ for (const hitEarly of [false, true]) test(`a watcher sees the driver's ${hitEar
       expect(motion!.tick).toBeLessThanOrEqual(Math.floor(sample.tick));
       const hit = h.host.falls.poseAt(body, Math.floor(sample.tick))!, seen = drawn.of(body)!;
       expect(seen?.fall).toBeTruthy();
-      // The row it was sent is the server's place between ticks.
+      // It is drawn at the place it was sent, which is the server's place between ticks: its own fall shows between
+      // its physics ticks, on the car and off it.
       expect(h.world.history.sample(sample.tick, body, past)).toBe(true);
       expect(Math.hypot(sample.x[row]! - past.x, sample.y[row]! - past.y, sample.z[row]! - past.z)).toBeLessThan(.004);
-      // The body is drawn where its physics last stepped, a whole tick: the server's place at that tick. The car
-      // stands, so carrying the body with it moves nothing. A bullet's blow replays within 2 cm.
-      expect(h.world.history.at(Math.floor(sample.tick), body, past)).toBe(true);
-      const x = seen.drawn?.[0] ?? seen.x, y = seen.drawn?.[1] ?? seen.y, z = seen.drawn?.[2] ?? seen.z;
-      expect(Math.hypot(x - past.x, y - past.y, z - past.z)).toBeLessThan(hitEarly ? .02 : .004);
-      carried += +!!seen.drawn;
+      expect([seen.drawn![0], seen.drawn![1], seen.drawn![2]]).toEqual([sample.x[row]!, sample.y[row]!, sample.z[row]!]);
+      carried += +!!seen.fall!.ragdoll.carrier;
       const head = B_HEAD * 3;
       expect(Math.hypot(...seen.solved.pos.slice(head, head + 3).map((x, i) => x - hit.pos[head + i]!))).toBeLessThan(.04);
       frames++;
@@ -129,7 +126,7 @@ for (const hitEarly of [false, true]) test(`a watcher sees the driver's ${hitEar
     expect(queued).toBeGreaterThan(0);
     expect(checkedLaunch).toBe(true);
     expect(frames).toBeGreaterThan(4);
-    // A completed ejection slides down the car's flank, drawn carried by it; a shot driver drops clear of it.
+    // A completed ejection slides down the car's flank, carried by it for some frames; a shot driver drops clear.
     expect(carried > 4).toBe(!hitEarly);
   } finally { h.host.shutdown(); }
 });
@@ -202,7 +199,7 @@ test("a visible corpse burst respects the existing reliable window and deferred 
   } finally { h.host.shutdown(); }
 });
 
-test("a watcher sees a lost roof sooner within its two corrections per snapshot", () => {
+test("a watcher is sent a lost roof at once, besides its two corrections a snapshot", () => {
   const { h, c, ents } = camp();
   try {
     const other = h.join("roadside");
@@ -229,12 +226,16 @@ test("a watcher sees a lost roof sooner within its two corrections per snapshot"
     expect(sent.splice(0)).toEqual(bodies);
     revision++;
     h.run(100);
+    // The body whose car let go since this watcher's checkpoint goes first and is not counted among the two.
     stream.sync(c, view);
-    expect(sent.splice(0)).toEqual([roof, bodies[0]!]);
+    expect(sent.splice(0)).toEqual([roof, bodies[0]!, bodies[1]!]);
+    // The roadside watcher's checkpoint was already off the car: its two nearest, then the third.
     stream.sync(roadside, view);
     expect(sent.splice(0)).toEqual(bodies.slice(0, 2));
+    stream.sync(roadside, view);
+    expect(sent.splice(0)).toEqual([roof]);
     stream.sync(c, view);
-    expect(sent.splice(0)).toEqual([bodies[1]!]);
-    expect(stream.stats.corrections).toBe(5);
+    expect(sent.splice(0)).toEqual([]);
+    expect(stream.stats.corrections).toBe(6);
   } finally { h.host.shutdown(); }
 });
