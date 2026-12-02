@@ -34,6 +34,13 @@ const details = {
   cockpit: { around: 132, above: 33, centre: [0, 4.97, 1.0], radius: 1.43 },
   emitters: { around: 34, above: 14, centre: [0, 4.65, 2.98], radius: 1.75 },
 } as const;
+const performances: Record<string, Partial<ModelShot>> = {
+  call: { centre: [0, 3.65, -.15], radius: 4.62 },
+  fall: { centre: [0, 2.65, -.15], radius: 4.12 },
+  torpor_eat: { around: -52, above: 38, centre: [.7, 1.10, 4.27], radius: 1.55 },
+  torpor_idle: { around: -64, above: 24, centre: [0, 1.3, 0], radius: 3.86 },
+  turn: { around: 72, above: 20 },
+};
 function pose(name: string, frame: number) {
   const clip = rig.clips.get(name);
   if (!clip) throw Error("Unknown Rex animation " + name);
@@ -77,7 +84,7 @@ if (mode === "--codecs") {
       try {
         for (let f = 0; f < clip.frames; f++) {
           pose(name, f);
-          draw({ around: name === "turn" ? 72 : 76, above: name === "turn" ? 20 : 8, radius: 3.96 });
+          draw({ around: 76, above: 8, radius: 3.96, ...performances[name] });
           process.stdin.write(view.raster.color);
           await process.stdin.flush();
         }
