@@ -44,7 +44,7 @@ try {
   const driver = await gameBrowser(server, "rex_pilot", new URLSearchParams({ trip: "1", tier: "high", scale: "1" }));
   sessions.push(driver);
   for (const [i, s] of sessions.entries()) {
-    await s.tab.send("Emulation.setDeviceMetricsOverride", { width: i ? 1152 : 1440, height: i ? 648 : 810, deviceScaleFactor: 1, mobile: false });
+    await s.tab.send("Emulation.setDeviceMetricsOverride", { width: i ? 1152 : 1280, height: i ? 648 : 720, deviceScaleFactor: 1, mobile: false });
     await until(() => s.tab.value("!!(window.snarkTrip?.app?.scene?.packet?.drawCount && window.snarkTrip.app.session.predicting)"), "Production client rendered");
   }
   const { tab, client } = driver, actor = host.records.byPid.get(client.pid)!;
@@ -183,7 +183,7 @@ try {
   const viewpoints = [];
   for (let fired = 1; fired <= loaded; fired++) {
     if (fired === 3) {
-      camera = { ...camera, side: -camera.side };
+      camera = { ahead: -2.1, side: -7.0, lift: 5.85, focus: 4.6, y: 3.60 };
       updateCamera();
       await Bun.sleep(550);
     }
@@ -206,6 +206,8 @@ try {
   await tap("KeyE");
   await until(() => client.drive < 0, "Dismount with E");
   report.dismounted = true;
+  // The recorder needs a few rendered frames to catch the last impact and dismount.
+  await Bun.sleep(2100);
   const film = await observer.tab.send("Runtime.evaluate", { expression: "window.endRexFilm();window.rexRecording", awaitPromise: true, returnByValue: true });
   if (film.exceptionDetails || !film.result?.value) throw Error("The rendered field recording failed");
   writeFileSync(join(out, "field.webm"), Buffer.from(film.result.value, "base64"));
