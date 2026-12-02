@@ -3,8 +3,10 @@
     bun run media list              what this commit pins, and what is installed here
     bun run media art [NAME ...]    every art archive, or those whose name starts with NAME (core-creatures-dodo, core-sfx)
     bun run media kit CITY          one city's prepared kit; then bun tools/maps/city.ts CITY builds its map
+    bun run media pictures          install the pinned cooked pictures from the shared cache
+    bun run media pictures --archive PATH   supply the archive locally and keep it for other checkouts
 
-Files come from this repository's releases through GitHub CLI and are checked against their SHA-256. Every checkout
+Art and kits come from this repository's releases through GitHub CLI and are checked against their SHA-256. Every checkout
 on the machine shares them, under ~/.cache/snark or SNARK_CACHE: the downloads, and one unpacked copy of each art
 archive, whose files a checkout hard-links. Those files are read-only, so writing into one fails; a tool that writes
 a new file and renames it over one changes this checkout alone. `art NAME --copy` gives this checkout writable
@@ -15,14 +17,17 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 RELEASE = json.loads((ROOT / "distribution/release.json").read_text())
 ART = RELEASE.get("art", {"files": []})
 KITS = RELEASE.get("kits", {"files": []})
+PICTURES = RELEASE.get("pictures", {"files": []})
 SHARED = Path(os.environ.get("SNARK_CACHE") or Path.home() / ".cache/snark")
 CACHE = SHARED / "downloads"
 STORE = SHARED / "art"                             # each art archive unpacked once, its files read-only
@@ -189,9 +194,74 @@ def install_kit(city):
     subprocess.run(["bun", "tools/maps/kit.ts", "unpack", CACHE / item["file"]], cwd=ROOT, check=True)
 
 
+def unpack_pictures(archive, stage, target):
+    """Check the whole archive before replacing any checkout entry."""
+    keys = set()
+    with subprocess.Popen(["zstd", "-qdc", archive], stdout=subprocess.PIPE) as decoder:
+        with tarfile.open(fileobj=decoder.stdout, mode="r|") as tar:
+            for member in tar:
+                match = re.fullmatch(r"\.cache/textures/pictures/([0-9a-f]{2})/([0-9a-f]{64})", member.name)
+                if not match or not member.isfile() or not match[2].startswith(match[1]) or match[2] in keys:
+                    raise SystemExit(f"Invalid picture archive member: {member.name}")
+                shard, key = match.groups()
+                keys.add(key)
+                if (target / shard).is_symlink():
+                    raise SystemExit(f"Picture cache shard is a symlink: {target / shard}")
+                data = tar.extractfile(member).read()
+                if data[:32] != hashlib.sha256(data[32:]).digest():
+                    raise SystemExit(f"Checksum mismatch for picture entry {key}.")
+                dest = target / shard / key
+                if dest.is_dir() and not dest.is_symlink():
+                    raise SystemExit(f"Picture cache entry is a directory: {dest}")
+                if dest.is_symlink() or not dest.is_file() or dest.read_bytes() != data:
+                    (stage / key).write_bytes(data)
+        # The tar end marker can precede more padding in the compressed stream.
+        while decoder.stdout.read(65536):
+            pass
+        if decoder.wait():
+            raise SystemExit(f"Could not decode {archive.name}.")
+    return len(keys)
+
+
+def install_pictures(archive):
+    items = PICTURES["files"]
+    if not items:
+        raise SystemExit("This checkout does not pin a cooked-picture archive.")
+    item, = items
+    CACHE.mkdir(parents=True, exist_ok=True)
+    kept = CACHE / item["file"]
+    target = ROOT / ".cache/textures/pictures"
+    with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
+        stage = Path(tmp)
+        source = kept
+        if archive is not None:
+            if not archive.is_file():
+                raise SystemExit(f"Picture archive not found: {archive}")
+            # The user may overwrite their local file after it enters the shared cache.
+            source = stage / "archive"
+            shutil.copyfile(archive, source)
+        elif not kept.is_file():
+            raise SystemExit(f'Provide {item["file"]} with bun run media pictures --archive PATH.')
+        if source.stat().st_size != item["bytes"] or sha256(source) != item["sha256"]:
+            raise SystemExit(f'Checksum mismatch for {item["file"]}. Supply the pinned file with --archive PATH.')
+        entries = stage / "entries"
+        entries.mkdir()
+        count = unpack_pictures(source, entries, target)
+        if archive is not None:
+            source.chmod(0o444)
+            source.replace(kept)
+        installed = 0
+        for entry in entries.iterdir():
+            dest = target / entry.name[:2] / entry.name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            place(entry, dest)
+            installed += 1
+        print(f"{count} cooked picture entries verified, {installed} installed.")
+
+
 def show():
     state = json.loads(INSTALLED.read_text()) if INSTALLED.exists() else {}
-    if not ART["files"] and not KITS["files"]:
+    if not ART["files"] and not KITS["files"] and not PICTURES["files"]:
         print("No media has been packed for this source yet.")
         return
     done = sum(state.get(f["name"]) == f["sha256"] for f in ART["files"])
@@ -202,21 +272,30 @@ def show():
     print(f'kits: {len(KITS["files"])}, {sum(f["bytes"] for f in KITS["files"]) / 2**20:.0f} MiB')
     for f in KITS["files"]:
         print(f'  {f["city"]:44} {f["bytes"] / 2**20:8.1f} MiB  cut {f["cut"]}')
+    for f in PICTURES["files"]:
+        print(f'pictures: {f["file"]}, {f["bytes"] / 2**20:.1f} MiB (local archive)')
     print(f"shared by every checkout: {SHARED}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("kind", choices=["list", "art", "kit"])
+    parser.add_argument("kind", choices=["list", "art", "kit", "pictures"])
     parser.add_argument("names", nargs="*")
     parser.add_argument("--force", action="store_true", help="install again, replacing files in the checkout that differ from the archive's")
-    parser.add_argument("--offline", action="store_true", help="install only from what this machine already holds (art)")
+    parser.add_argument("--offline", action="store_true", help="install only from what this machine already holds")
+    parser.add_argument("--archive", type=Path, help="local copy of the pinned cooked-picture archive")
     parser.add_argument("--copy", action="store_true", help="writable copies of this checkout's own in place of links (art)")
     args = parser.parse_args()
+    if args.archive is not None and args.kind != "pictures":
+        parser.error("--archive belongs to pictures")
     if args.kind == "list":
         show()
     elif args.kind == "art":
         install_art(args.names, args.force, args.offline, args.copy)
+    elif args.kind == "pictures":
+        if args.names:
+            parser.error("supply a picture archive with --archive PATH")
+        install_pictures(args.archive)
     elif len(args.names) != 1:
         parser.error("supply one city")
     else:
