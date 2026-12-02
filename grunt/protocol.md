@@ -426,8 +426,12 @@ until it is done, at limits it sets and advertises:
   `need` when the bag is short.
 - `pilot` takes the steering controls. The target is the ridden entity tagged `pilot`, or the character's own ID
   with `flight_suit_ready`. A ride tagged both `rideable` and `pilot` accepts `interact` with `mount` and approaches
-  its boarding point. The destination is a `[x, z]` pair in the protocol frame or an entity ID to track.
-  `within` gives the arrival distance in metres. A road vehicle stops and a flyer sets down at a safe spot nearby.
+  its boarding point. The destination is a `[x, z]` pair or `[x, y, z]` position in the protocol frame, or an entity ID
+  to track. `within` gives the arrival distance in metres. A road vehicle stops and a flyer sets down at a safe spot
+  nearby. In the suit a trained flyer flies, coming down to refill on the way: `[x, z]` lands on whatever is uppermost
+  there (a roof where there is one), and `y` picks the surface nearest it. `via` (the suit only, up to 8 points of
+  `[x, z]` or `[x, y, z]`) gives points to fly by on the way. A new `pilot` while the suit is in the air carries the
+  same flight on to the new destination without coming down; the one it replaces ends `interrupted`.
   The outcome reports `result: "arrived"` on arrival, `lost` when the target disappears, or `obstructed` with the
   game's reason. A stop or replacement interrupts the assist.
 - Riding a creature that fights (a tame raptor), `attack` is the mount's: its bite, pace and reach; the mount takes

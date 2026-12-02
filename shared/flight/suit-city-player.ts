@@ -5,7 +5,9 @@ import type { Body } from "../sim/character.ts";
 import type { CollisionWorld } from "../world/collide.ts";
 import { castWorld, rayHit } from "../world/ray.ts";
 import { Tops } from "../world/tops.ts";
-import { GATE_CATCH, GATE_FLEE, GATE_LAND, GATE_PASS, type Course } from "./course.ts";
+import type { BodyKeys, BodyState } from "./body.ts";
+import { GATE_CATCH, GATE_FLEE, GATE_LAND, GATE_PASS, GATE_STOP, type Course } from "./course.ts";
+import type { Pilot } from "./pilot.ts";
 import { NATIVE_INPUTS, NATIVE_LAYOUT, NATIVE_RAY_AHEAD, NATIVE_RAY_REACH, NATIVE_RAY_SIDE, NativePlayer, nativeSurface, observeNative, type NativeGoal } from "./suit-native.ts";
 
 const FORWARD = [-48, -24, -12, 0, 12, 24, 48];
@@ -281,4 +283,41 @@ export function playerGoal(course: Course, i: number, b: Body, out: NativeGoal, 
   }
   if ((how & PLAYER_RAISE) !== 0 && kind !== GATE_LAND) out.y += 2;
   return kind === GATE_LAND;
+}
+
+/** Metres from a body chased where the city player hands its keys to the hand pilot to punch, and takes them back. */
+export const STRIKE_NEAR = 3, STRIKE_LEAVE = 6;
+
+/**
+ * Whether the hand pilot flies gate `i` of `course` for the city player at `b`: a hover, which it never learned, or a
+ * body chased (`chasing`) near enough to punch, nearer to start than to stop. `hold.striking` remembers which.
+ */
+export function cityHandBack(course: Course, i: number, b: Body, chasing: boolean, hold: { striking: boolean }): boolean {
+  if (course.n > 0 && course.kind[Math.min(i, course.n - 1)] === GATE_STOP) return true;
+  if (!chasing || course.done(i) || course.kind[i] !== GATE_CATCH) return (hold.striking = false);
+  const d = Math.hypot(course.gx[i]! - b.x, course.gy[i]! - b.y, course.gz[i]! - b.z);
+  return (hold.striking = d < (hold.striking ? STRIKE_LEAVE : STRIKE_NEAR));
+}
+
+/**
+ * The city player `player` as `pilot`'s keys (Pilot.directKeys): told each gate by `playerTold`, holding where the last
+ * gate was once past it, its view turned no faster than the pilot's fairness allows. `heard` is told each tick flown and
+ * the decisions it took. With no player it lets go of every key.
+ */
+export function cityKeys(player: CityPlayer | null, pilot: Pilot<BodyState, BodyKeys>, heard?: (decisions: number) => void): NonNullable<Pilot<BodyState, BodyKeys>["directKeys"]> {
+  const goal = newTold();
+  return (w, s, course, gate, tick, keys) => {
+    if (!player || course.n === 0) {
+      keys.moveX = keys.moveZ = keys.buttons = 0;
+      keys.yaw = s.body.yaw;
+      keys.pitch = s.pitch;
+      return;
+    }
+    const landing = playerTold(w, course, gate, s.body, goal, 0);
+    s.landing = landing && Math.hypot(goal.x - s.body.x, goal.z - s.body.z) <= (course.done(gate) ? 3 : course.radius[gate]!);
+    const before = player.decisions;
+    Object.assign(keys, player.keys(w, s.body, goal, s.pitch, tick, pilot.fair.turn));
+    s.pitch = keys.pitch;
+    heard?.(player.decisions - before);
+  };
 }

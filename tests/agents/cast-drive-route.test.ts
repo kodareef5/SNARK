@@ -97,3 +97,21 @@ test("a driver's detour keeps every leg clear and refuses a guarded destination"
   for (let tick = 301; tick < 400; tick++) d.turn(w, tick, car, 124, 134, () => false);
   expect(d.route).toBeNull();
 });
+
+test("a driver's policy presses the keys along the driver's own route, and says when it is there", () => {
+  const w = world(), d = new Driver(), car: CarState = { x: 40, z: 128, yaw: Math.PI / 2, speed: 0 };
+  const seen: number[] = [];
+  d.policy = (_w, _tick, c, r, next) => {
+    seen.push(r.x.length);
+    const done = Math.hypot(r.x[r.x.length - 1]! - c.x, r.z[r.z.length - 1]! - c.z) < 2;
+    return { moveX: 12, moveZ: done ? 0 : 99, handbrake: done, next, done, want: 9 };
+  };
+  // The turn its search ends in drives on at once, by the policy's keys.
+  let turn = d.turn(w, 0, car, 200, 128, () => false), tick = 0;
+  while (!d.route && tick < 300) turn = d.turn(w, (tick += 3), car, 200, 128, () => false);
+  const route = d.route!;
+  expect([turn, d.moveX, d.moveZ, d.handbrake]).toEqual(["drive", 12, 99, false]);
+  expect(seen).toEqual([route.x.length]);
+  Object.assign(car, { x: route.x.at(-1)!, z: route.z.at(-1)! });
+  expect(d.turn(w, tick + 3, car, 200, 128, () => false)).toBe("done");
+});

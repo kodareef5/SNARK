@@ -35,6 +35,8 @@ import type { WatchKind } from "./watch.ts";
 import type { ServerWorld } from "../../server/world.ts";
 
 export const SPECIES = "core:civilian";
+/** The kind a suit scene's flyer is (the audit's `--species`): a civilian by default, a survivor as players and grunts are. */
+export const LAB_SPECIES: { id: string } = { id: SPECIES };
 /** Settings each lab world is given, by name, as an admin would set them; the audit's `--steps` sets the cap. */
 export const LAB_RULES: Record<string, string> = {};
 /** Prices the command line sets, laid over each flyer's own after its craft's (the audit's `--probe 0`, ...). */
@@ -150,7 +152,7 @@ export interface SceneHook {
 export function suitUp(l: Lab, x: number, y: number, z: number, aloft: boolean, yaw: number, gear: number, spent: number, kite = false): number {
   const host = l.host, ents = l.world.ents, reg = l.world.reg;
   const ground = l.world.hf.heightAt(x, z);
-  const e = host.creatures.spawn(reg.index.get(SPECIES)!, x, z, 1, "admin", aloft ? ground + y : undefined);
+  const e = host.creatures.spawn(reg.index.get(LAB_SPECIES.id)!, x, z, 1, "admin", aloft ? ground + y : undefined);
   if (e < 0) return -1;
   const rec = host.records.byPid.get(ents.pid[e]!)!;
   PIECES.forEach((piece, k) => {
@@ -183,8 +185,8 @@ export function build(s0: Scene, mode: Mode): BuiltScene {
     const kind = reg.index.get(p.id);
     if (kind === undefined || w.structs.add(kind, p.x, p.y, p.z, Math.round((p.yaw / (2 * Math.PI)) * 65536), 0, 10000) < 0) faults.push(`piece ${p.id} not set down`);
   }
-  tuned(l, reg.index.get(SPECIES)!);
-  const pm = reg.move[reg.index.get(SPECIES)!]!;
+  tuned(l, reg.index.get(LAB_SPECIES.id)!);
+  const pm = reg.move[reg.index.get(LAB_SPECIES.id)!]!;
   // A start or a stop inside something built (the streets' are drawn blind) is moved to the nearest free place.
   const ground = w.hf.heightAt(s.start.x, s.start.z);
   if (!capsuleFree(w, s.start.x, ground + (s.start.aloft ? s.start.y : 0.05), s.start.z, pm.radius + 1, pm.height)) {

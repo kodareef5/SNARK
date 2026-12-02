@@ -52,7 +52,8 @@ import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
 import { CMD_TALK, OWN_TALK, RESULT_INVALID, RESULT_OK, TALK_BYE, TALK_LABEL_BYTES, TALK_LINE_BYTES, TEXT_LOCAL, TEXT_NOTICE, MAX_NAME_BYTES } from "../../shared/net/protocol.ts";
 import { fitBytes, type BitWriter } from "../../shared/net/codec.ts";
 import { holdWord } from "../../shared/sim/loot.ts";
-import { BTN_JUMP, type Body as SimBody } from "../../shared/sim/character.ts";
+import { BTN_JUMP, JET_CUIRASS, type Body as SimBody } from "../../shared/sim/character.ts";
+import { GATE_LAND } from "../../shared/flight/course.ts";
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_HELD, F_PLAYER, F_PROP, GEAR_HELD } from "../../shared/sim/entities.ts";
 import type { HelicopterInput } from "../../shared/sim/helicopter.ts";
 import { isBoatVehicle, isRotorVehicle, type BoatVehicleDefinition } from "../../shared/sim/vehicle.ts";
@@ -1328,7 +1329,30 @@ export class CastHost {
       },
       goTo: (pid, x, z, pace) => {
         const e = legs(pid);
-        if (e >= 0) mind.goTo(e, x, z, pace);
+        if (e < 0) return;
+        // Walking somewhere is its own legs again, out of any suit flight.
+        creatures.flight?.stop(e);
+        mind.goTo(e, x, z, pace);
+      },
+      suitFly: (pid, x, z) => {
+        const e = ent(pid), flight = creatures.flight;
+        if (e < 0 || !flight || ents.seat[e] !== 0 || (ents.jetGear[e]! & JET_CUIRASS) === 0) return null;
+        // Asleep, out of everyone's sight, it goes on foot as the cast's sleepers do; the flight steps only those awake.
+        if ((ents.flags[e]! & F_AWAKE) === 0) {
+          flight.stop(e);
+          return null;
+        }
+        const f = flight.fly(e);
+        if (!f) return null;
+        const c = f.course;
+        if (f.target >= 0 || c.n !== 1 || c.kind[0] !== GATE_LAND || c.gx[0] !== x || c.gz[0] !== z) {
+          f.target = -1;
+          f.loop = false;
+          c.clear().add(GATE_LAND, x, Math.max(world.hf.heightAt(x, z), world.structs.topIn(x, z, x, z)), z, 0, 1, 2, 2, 2.5);
+        }
+        if (!f.pilot.done || (ents.flags[e]! & F_GROUNDED) === 0) return "flying";
+        flight.stop(e);
+        return "landed";
       },
       arrived: (pid, r) => {
         const e = legs(pid);

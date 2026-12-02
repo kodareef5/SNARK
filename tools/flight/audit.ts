@@ -5,7 +5,7 @@
 // would see of it (tools/flight/watch.ts), and against an earlier audit the scenes a watcher would find worse.
 //
 //   bun tools/flight/audit.ts [--craft suit] [--families slalom,window,...] [--scenes 20] [--first 1] [--workers 4] [--out <file>] [--against <file>]
-//     [--rules SuitBoostSpeed=28,SuitBoostGrip=5] [--kite all|none] [--modes pilot|base|city-player]
+//     [--rules SuitBoostSpeed=28,SuitBoostGrip=5] [--kite all|none] [--modes pilot|base|city-player] [--species core:survivor]
 //     [--city-weights <actor.json[.gz]>]
 //
 // `--families city@<window>` flies the city test's routes on a map window of tests/fixtures (city.ts cityOn).
@@ -18,7 +18,7 @@ import { LABS } from "./crafts.ts";
 import type { Mode, Played } from "./played.ts";
 import { PRICES } from "../../shared/flight/pilot.ts";
 import { BURST, VIEW } from "../../shared/flight/suit.ts";
-import { LAB_KITE, LAB_PRICES, LAB_RULES, LAB_TRAITS, LAB_TUNE, LAB_WEIGHTS } from "./lab.ts";
+import { LAB_KITE, LAB_PRICES, LAB_RULES, LAB_SPECIES, LAB_TRAITS, LAB_TUNE, LAB_WEIGHTS } from "./lab.ts";
 import { splitLine } from "./contacts.ts";
 import { fightLine, switchLine, watchLine, watchVersus } from "./watch.ts";
 import { CITY_ON, cityLine } from "./city.ts";
@@ -126,6 +126,7 @@ function tune(): void {
   if (arg("--burst")) BURST.price = Number(arg("--burst"));
   for (const pair of arg("--view")?.split(",") ?? []) VIEW[pair.split("=")[0] as keyof typeof VIEW] = Number(pair.split("=")[1]);
   if (arg("--city-weights")) LAB_WEIGHTS.city = arg("--city-weights")!;
+  if (arg("--species")) LAB_SPECIES.id = arg("--species")!;
 }
 
 /** What starts a worker's line of results, among whatever else the host prints. */

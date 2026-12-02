@@ -180,6 +180,11 @@ export interface CastBodies {
   boat?: CastBoat;
   /** Flying an aircraft. */
   air?: CastAir;
+  /**
+   * A body in a tek suit flown by the server's trained flyer (server/flight.ts) to land on what is uppermost at (x, z):
+   * "flying" on the way, "landed" once down there (and its legs its own again), null with no suit to fly or asleep.
+   */
+  suitFly?(pid: number, x: number, z: number): "flying" | "landed" | null;
   /** Riding a creature. */
   mount?: CastMount;
   /** Giving, taking and carrying items. */
@@ -2919,6 +2924,13 @@ export class CastStage implements Stage {
    */
   private flyTo(b: Body, tick: number, players: readonly StagePlayer[], t: { x: number; z: number }, how: FlyHow, out = false): void {
     const air = this.bodies.air, st = b.car >= 0 && air ? air.state(b.car) : null;
+    // With no helicopter, one in a tek suit flies it there and lands; anyone else walks.
+    const suit = !st ? this.bodies.suitFly?.(b.pid, t.x, t.z) ?? null : null;
+    if (suit === "flying") return;
+    if (suit === "landed") {
+      this.counts.landed++;
+      return this.advance(b, tick);
+    }
     if (!air || !st) {
       if (!b.begun) {
         b.tx = t.x;

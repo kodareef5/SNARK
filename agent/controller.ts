@@ -22,7 +22,7 @@ import type { NodeForms } from "../shared/world/nodes.ts";
 import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayHit } from "../shared/world/ray.ts";
 import { NO_PIN, STRUCT_NAME, STRUCT_PIN, STRUCT_USE } from "../shared/world/upkeep.ts";
 import { resultWords, type Commands } from "./commands.ts";
-import { AgentFlightPilot, type FlightMode } from "./flight-pilot.ts";
+import { AgentFlightPilot, type Via, type FlightMode } from "./flight-pilot.ts";
 import { RoadPilot } from "./road-pilot.ts";
 import type { Answer } from "./mcp.ts";
 import { VIEW_PLAYER, VIEW_PROP, compass, shortName } from "./observe.ts";
@@ -104,7 +104,18 @@ interface Task {
   fly: boolean;
   suit: boolean;
   land: boolean;
+  /** In the suit: points to fly by on the way, and whether to land on what is uppermost at the goal (a roof). */
+  via: Via[];
+  top: boolean;
+  /** In the suit, set off from under a roof: the walk out to open sky first (a go_to of its own), or null; checked once. */
+  exit?: Task | null;
 }
+
+/**
+ * Metres overhead within which a roof keeps a suit from taking off, the farthest it walks to get out from under one, and
+ * the metres round a place to take off from that must be open sky too: a street or a yard, not a light well.
+ */
+const COVER_M = 40, OUT_MOST = 60, OPEN_M = 3;
 
 /** Radians a second it turns, and how nearly it must face its heading before it walks. */
 const TURN = 6;
@@ -330,9 +341,9 @@ export class Controller {
    * Starts going: walking, or riding, flying or driving what is steered. `near` is how close to come: to the place, or to the
    * thing's side. On a flyer `fly` flies there, and `land` sets down at the end. In the suit, `fly` flies where its pilot would run.
    */
-  walkTo(now: number, target: Target, near: number, fly = true, land = true, suit = false): void {
+  walkTo(now: number, target: Target, near: number, fly = true, land = true, suit = false, via: Via[] = [], top = false): void {
     const own = this.session.registry.move[this.session.bodyKind]!.radius;
-    this.begin(now, { kind: "go_to", target, stop: target.id === "" ? near : near + target.half + own, fly, land, suit });
+    this.begin(now, { kind: "go_to", target, stop: target.id === "" ? near : near + target.half + own, fly, land, suit, via, top });
   }
 
   /** Starts gathering from a node, until `count` more of `item` are carried, or with 0 until the node is gone. `tool` is an item to take in hand first, or 0. */
@@ -420,10 +431,15 @@ export class Controller {
   }
 
   /** Stops the running task. Returns its name, or null if there was none. */
-  cancel(): string | null {
+  cancel(reason = "cancelled"): string | null {
     const kind = this.busy;
-    if (kind) this.end({ state: "blocked", reason: "cancelled" });
+    if (kind) this.end({ state: "blocked", reason });
     return kind;
+  }
+
+  /** Whether the running task is a trip in the suit: a new destination may take its place in the air. */
+  get suitTrip(): boolean {
+    return this.task?.kind === "go_to" && this.task.suit;
   }
 
   /** Where the running task has got to. */
@@ -431,7 +447,7 @@ export class Controller {
     const t = this.task;
     if (!t) return {};
     const b = this.session.own;
-    return { task: t.kind, doing: t.phase, left_m: Math.round(Math.max(0, Math.hypot(t.gx - b.x, t.gz - b.z) - t.stop) * 10) / 10, ...(t.ranged ? { shots: t.shots, hits: t.hits } : {}), ...(t.kind === "harvest" || t.kind === "attack" ? { gathered: this.gathered() } : {}) };
+    return { task: t.kind, doing: t.phase, left_m: Math.round(Math.max(0, Math.hypot(t.gx - b.x, t.gz - b.z) - t.stop) * 10) / 10, ...(t.ranged ? { shots: t.shots, hits: t.hits } : {}), ...(t.kind === "harvest" || t.kind === "attack" ? { gathered: this.gathered() } : {}), ...(t.suit ? { pilot: t.exit ? "on foot" : this.flightPilot.cityFlying ? "trained" : "hand" } : {}) };
   }
 
   /** What threatens the survivor now, in words. */
@@ -479,7 +495,7 @@ export class Controller {
       t.gz = t.target.z;
     }
     if (t.phase === "waiting") this.ready(now, t);
-    else if (t.phase === "walking" && t.kind === "go_to" && t.suit) this.flySuit(now, t);
+    else if (t.phase === "walking" && t.kind === "go_to" && t.suit) this.flySuit(now, t, dt);
     else if (t.phase === "walking" && t.kind === "go_to" && s.driving >= 0 && b.vehicle && vehicle?.movement === "rotor") this.pilot(now, t);
     else if (t.phase === "walking" && t.kind === "go_to" && s.driving >= 0 && b.vehicle && vehicle && isWheelVehicle(vehicle)) this.driveRoad(now, t);
     else if (t.phase === "walking" && t.kind === "go_to" && s.driving >= 0 && b.vehicle) this.drive(now, dt, t);
@@ -494,10 +510,11 @@ export class Controller {
 
   private begin(now: number, task: Partial<Task> & Pick<Task, "kind" | "target">): void {
     this.started++;
-    this.task = { phase: "walking", gx: task.target.x, gz: task.target.z, stop: 0, stood: false, item: 0, count: 0, tool: 0, out: false, pin: NO_PIN, action: 0, words: "", step: 0, tries: 0, asides: 0, aimYaw: 0, aimPitch: 0, seq: 0, hold: 0, since: now, began: now, ranged: false, range: 0, shots: 0, hits: 0, seenX: task.target.x, seenY: task.target.y, seenZ: task.target.z, seenTick: -1, until: null, wheel: 0, fly: false, suit: false, land: true, ...task };
+    this.task = { phase: "walking", gx: task.target.x, gz: task.target.z, stop: 0, stood: false, item: 0, count: 0, tool: 0, out: false, pin: NO_PIN, action: 0, words: "", step: 0, tries: 0, asides: 0, aimYaw: 0, aimPitch: 0, seq: 0, hold: 0, since: now, began: now, ranged: false, range: 0, shots: 0, hits: 0, seenX: task.target.x, seenY: task.target.y, seenZ: task.target.z, seenTick: -1, until: null, wheel: 0, fly: false, suit: false, land: true, via: [], top: false, ...task };
     this.hover = false;
     this.roadPilot = null;
-    this.flightPilot.reset();
+    // A new destination for a suit in flight carries the same flight on: no let-go in the air.
+    if (!(task.suit && this.flightPilot.flyingSuit)) this.flightPilot.reset();
     this.liftFrom = this.session.own.grounded ? this.session.own.y : NaN;
     this.ended = null;
     this.planned = false;
@@ -976,8 +993,8 @@ export class Controller {
     this.flyKeys("rotor", low ? b.x : t.gx, y, low ? b.z : t.gz, Math.min(t.stop, 2));
   }
 
-  private flyKeys(mode: FlightMode, x: number, y: number, z: number, radius: number, land = false, fly = false): void {
-    const input = this.flightPilot.step(mode, x, y, z, radius, land, fly);
+  private flyKeys(mode: FlightMode, x: number, y: number, z: number, radius: number, land = false, fly = false, via: readonly Via[] = []): void {
+    const input = this.flightPilot.step(mode, x, y, z, radius, land, fly, via);
     if (!input) return this.end({ state: "blocked", reason: "the flight controls are no longer available" });
     this.moveX = input.moveX;
     this.moveZ = input.moveZ;
@@ -986,14 +1003,53 @@ export class Controller {
     this.buttons = input.buttons;
   }
 
-  private flySuit(now: number, t: Task): void {
+  private flySuit(now: number, t: Task, dt: number): void {
     const s = this.session;
     const b = s.own;
     if (s.driving >= 0 || !(b.jetGear & JET_CUIRASS)) return this.end({ state: "blocked", reason: "the tek chestpiece is no longer available" });
     if (now - t.began > FLIGHT_MS) return this.end({ state: "blocked", reason: "five minutes have passed: go_to again from here" });
-    const y = Math.max(t.target.y, s.world!.hf.heightAt(t.gx, t.gz));
+    // Set off on foot under a roof, it walks out to open sky first, as a player would, and flies from there.
+    if (t.exit === undefined) t.exit = b.grounded && !this.openSky(b.x, b.y, b.z) ? this.walkOut(t) : null;
+    if (t.exit) {
+      const o = t.exit;
+      if (Math.hypot(o.gx - b.x, o.gz - b.z) > 0.6) return this.walk(now, dt, o);
+      t.exit = null;
+      this.planned = false;
+    }
+    const w = s.world!, ground = w.hf.heightAt(t.gx, t.gz);
+    const y = t.top ? Math.max(ground, w.structs.topIn(t.gx, t.gz, t.gx, t.gz)) : Math.max(t.target.y, ground);
     if (b.grounded && Math.abs(b.y - y) < 1.5 && Math.hypot(t.gx - b.x, t.gz - b.z) <= t.stop) return this.end({ state: "done", landed: true });
-    this.flyKeys("suit", t.gx, y, t.gz, t.stop, true, t.fly);
+    if (this.flightPilot.stuck) return this.end({ state: "blocked", reason: `the suit is stuck at ${Math.round(b.x)}, ${Math.round(b.y)}, ${Math.round(b.z)}, ${Math.round(Math.hypot(t.gx - b.x, t.gz - b.z))} m short: walk out into the open, or give via points round what holds it` });
+    this.flyKeys("suit", t.gx, y, t.gz, t.stop, true, t.fly, t.via);
+  }
+
+  /** Whether nothing built is over a body standing at (x, y, z), out to `r` metres round it, as far up as a suit climbs to get away. */
+  private openSky(x: number, y: number, z: number, r = this.move().radius + 0.3): boolean {
+    const w = this.session.world!, up = y + this.move().height + 0.1;
+    for (let k = 0; k <= 8; k++) {
+      const a = (k * Math.PI) / 4, d = k === 8 ? 0 : r;
+      if (castWorld(w, x + Math.sin(a) * d, up, z + Math.cos(a) * d, 0, 1, 0, COVER_M, true) !== HIT_NONE) return false;
+    }
+    return true;
+  }
+
+  /**
+   * A walk to the nearest ground under open sky, rings outward and toward the goal first; a task of its own, which the
+   * suit's trip walks before it flies. Null where there is none within OUT_MOST metres.
+   */
+  private walkOut(t: Task): Task | null {
+    const s = this.session, w = s.world!, b = s.own, p = this.move();
+    const toward = Math.atan2(t.gx - b.x, t.gz - b.z);
+    for (let r = 2; r <= OUT_MOST; r += 2) {
+      for (let k = 0; k < 16; k++) {
+        const a = toward + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8);
+        const x = b.x + Math.sin(a) * r, z = b.z + Math.cos(a) * r, y = groundUnder(w.hf, x, z, p.radius);
+        if (!capsuleFree(w, x, y + 0.05, z, p.radius, p.height) || !this.openSky(x, y, z, OPEN_M)) continue;
+        const target: Target = { ...t.target, id: "", entity: -1, ref: -1, x, y, z, half: 0, down: 0 };
+        return { ...t, kind: "go_to", suit: false, fly: false, target, gx: x, gz: z, stop: 0.3, phase: "walking", stood: false, exit: null };
+      }
+    }
+    return null;
   }
 
   private driveRoad(now: number, t: Task): void {

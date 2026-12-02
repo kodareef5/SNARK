@@ -94,10 +94,10 @@ test("Grunt flies to a moving survivor and lands its helicopter", async () => {
   expect(distance).toBeLessThan(12);
 });
 
-test("Grunt travels in the suit by its pilot's choice: over open ground it runs", async () => {
+test("Grunt in a tek suit flies there by the trained flyer, sending the place with its height", async () => {
   const t = await trip();
   const dest = { x: -t.x, z: -(t.z + 68) };
-  const travel = t.rt.start("travel", { ...dest, by: "suit" });
+  const travel = t.rt.start("travel", { ...dest });
   let top = 0, spent = 0;
   const watched = (): boolean => {
     top = Math.max(top, t.s.own.y - t.g.y);
@@ -106,8 +106,9 @@ test("Grunt travels in the suit by its pilot's choice: over open ground it runs"
   };
   expect(await t.until(watched, 60_000)).toBe(true);
   expect(travel.result).toMatchObject({ status: "done", data: { way: "suit" } });
-  expect(t.acts()).toContainEqual(expect.objectContaining({ control: "assist", kind: "pilot", destination: [dest.x, dest.z] }));
-  expect(top).toBeLessThan(0.1);
-  expect(spent).toBe(0);
+  const sent = t.acts().find((a) => a.control === "assist" && a.kind === "pilot") as { destination?: unknown } | undefined;
+  expect(sent?.destination).toEqual([dest.x, expect.any(Number), dest.z]);
+  expect(top).toBeGreaterThan(1.5);
+  expect(spent).toBeGreaterThan(0);
   expect(Math.hypot(t.s.own.x + dest.x, t.s.own.z + dest.z)).toBeLessThan(4);
 });
