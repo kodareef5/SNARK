@@ -30,7 +30,7 @@ export const CITY_TRAIN_FROM = 1_000_000, CITY_TRAIN_COUNT = 49_000_000;
 // The critic alone also reads the seconds and metres left and the course.
 export const CITY_CRITIC = 2 + WALL_TASKS.length;
 const spec: Spec = { layout: CITY_WIDE_LAYOUT, fast: true, obs: CITY_WIDE_INPUTS, cont: NATIVE_CONT, heads: NATIVE_HEADS, critic: CITY_CRITIC };
-type AnyCourse = NativeCourse | CityCourse | DistrictCourse | DistrictRelay | RulesCourse | RouteCourse | CreatureCourse;
+export type AnyCourse = NativeCourse | CityCourse | DistrictCourse | DistrictRelay | RulesCourse | RouteCourse | CreatureCourse;
 
 /** What the player is told on a course: a route tells its gate as the game does, the others a point or a landing. */
 export function tellCourse(c: AnyCourse, out: CityTold): CityTold {

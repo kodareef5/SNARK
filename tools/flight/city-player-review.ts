@@ -7,7 +7,8 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BodyKeys } from "../../shared/flight/body.ts";
-import { CITY_PLAYER_LAYOUT, CityPlayer } from "../../shared/flight/suit-city-player.ts";
+import { CITY_PLAYER_LAYOUT, CityPlayer, newTold, readCityNet } from "../../shared/flight/suit-city-player.ts";
+import { tellCourse, type AnyCourse } from "../learn/city-env.ts";
 import { NATIVE_LAYOUT, NativePlayer } from "../../shared/flight/suit-native.ts";
 import { readNet, type Layout, type Net } from "../../shared/learn/net.ts";
 import { CityCourse, CITY_FAMILIES, type CityFamily } from "../learn/city-course.ts";
@@ -37,7 +38,9 @@ export function cityReviewSeeds(family: Family, cohort: Cohort): number[] {
 
 export function readActor(path: string, layout: Layout) {
   const source = weightBytes(path);
-  const net = readNet(JSON.parse(source.toString("utf8")), layout);
+  const raw = JSON.parse(source.toString("utf8"));
+  // A city player's weights may be of its narrow layout or its wide one, as the game reads them.
+  const net = layout === CITY_PLAYER_LAYOUT ? readCityNet(raw) : readNet(raw, layout);
   if (typeof net === "string") throw Error(path + ": " + net);
   const parameters = net.weights.reduce((total, w, i) => total + w.length + net.biases[i]!.length, 0);
   return { net, metadata: { sha256: createHash("sha256").update(source).digest("hex"), bytes: source.length, parameters, layers: net.sizes } };
@@ -124,10 +127,12 @@ function flight(series: Series, seed: number, player: NativePlayer | CityPlayer 
     leg: Math.min((c.completedLegs ?? 0) + 1, legCount), goal: point(c.goal), radius: c.radius, goalKind: c.goalKind });
   const frames = film ? [frame(new BodyKeys())] : [];
   let pitch = 0, buttons = 0, buttonChanges = 0, traveled = 0, direct = 0, completed = 0;
+  const told = newTold();
   let px = b.x, py = b.y, pz = b.z;
   while (!c.done) {
     const before = player.decisions, clock = performance.now();
-    const keys = player.keys(c.world, b, c.goal, pitch, c.ticks);
+    // A city player is told each course's kind and next stop, as practice and the guard tell it.
+    const keys = player.keys(c.world, b, player instanceof CityPlayer ? tellCourse(c as unknown as AnyCourse, told) : c.goal, pitch, c.ticks);
     if (player.decisions > before && before) times.push((performance.now() - clock) * 1000);
     if (keys.buttons !== buttons) buttonChanges++;
     buttons = keys.buttons;
