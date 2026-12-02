@@ -4,7 +4,8 @@ import { expect, test } from "bun:test";
 import { FAIL_NET, type AssetArrival } from "../../client/core/assets/port.ts";
 import { FIRST, IN_FLIGHT_HELD, OVERFLOW, SMALL_LANES_HELD } from "../../client/core/assets/residency.ts";
 import { inspectMesh, inspectTexture, type LevelInspection, type TextureInspection } from "../../client/core/assets/inspect.ts";
-import { tierOf, type Tier } from "../../client/core/assets/tiers.ts";
+import { forTouch, tierOf, type Tier } from "../../client/core/assets/tiers.ts";
+import { ROAD_MATERIAL, SURFACE_NAMES, surfaceMaterial } from "../../content/surfaces.ts";
 import { FramePacket } from "../../client/core/render/packet.ts";
 import { MANIFEST_VERSION, parseManifest, type Manifest, type ManifestLevel, type ManifestMesh } from "../../shared/pack/manifest.ts";
 import { SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, parsePack, type PackHeader, type PackMaterial } from "../../shared/pack/pack.ts";
@@ -12,7 +13,7 @@ import { TEXTURE_FORMATS, TEXTURE_HEADER_BYTES, TEXTURE_MAGIC, TEXTURE_VERSION, 
 import { Rng } from "../../shared/rng.ts";
 import { astcBlock } from "../../tools/pack/encode.ts";
 import { partHash } from "../../tools/pack/manifest.ts";
-import { splitPack, type SplitFile } from "../../tools/pack/split.ts";
+import { bootManifest, splitPack, writePages, type SplitFile } from "../../tools/pack/split.ts";
 import { writeTextureFile } from "../../tools/pack/texture.ts";
 import { PackBlob } from "../../tools/pack/write.ts";
 import type { NetOptions } from "../fixtures/assetnet.ts";
@@ -474,6 +475,57 @@ test("the variant is the one the device takes, the tier caps how wide, and a car
   low.frame(-1);
   low.r.download();
   expect(low.port.filled).toEqual(set.manifest.meshes[0]!.levels.slice(0, 2).map((level) => level.parts[0]!.bytes));
+});
+
+test("Download all keeps the drawn finish maps and a body's hurt and decay steps", () => {
+  const set = texturedSet(2, 512, ["bc"], 8);
+  const { manifest } = set;
+  manifest.meshes = [];
+  const material = { ...manifest.materials![0]!, mask: -1, mask2: -1 };
+  const road = { ...material, id: ROAD_MATERIAL, base: MAPS + BASE, normal: MAPS + NORMAL, mro: MAPS + MRO };
+  const body = { ...material, id: "t:wounded", normal: -1, mro: -1, layer: HORN };
+  manifest.textures![HORN]!.role = "layer";
+  manifest.materials = [...SURFACE_NAMES.map((name) => ({ ...material, id: surfaceMaterial(name) })), road, body];
+  const w = world([], {}, {}, set);
+  w.frame(0);
+  const named: string[] = [];
+  w.port.fill = (parts) => { for (const p of parts) named.push(p.part.hash); };
+  const hashes = (t: number, side: number): string[] => manifest.textures![t]!.in.bc!.hash.slice(0, stepOf(side) + 1);
+  const tier = { ...tierOf("high"), texture: 256, finishes: 128 };
+  w.r.download(tier);
+  expect(named).toEqual([...hashes(BASE, 256), ...hashes(NORMAL, 128), ...hashes(MRO, 64), ...hashes(HORN, 256), ...hashes(road.mro, 64)]);
+  named.length = 0;
+  w.r.download(forTouch(tier, true));
+  expect(named).toEqual([...hashes(BASE, 256), ...hashes(HORN, 256)]);
+});
+
+test("a later page adds the finer step of a texture its material shares", () => {
+  const set = texturedSet(2, 512, ["bc"], 8);
+  const { manifest } = set;
+  const shared = manifest.textures![NORMAL]!;
+  shared.top = 256;
+  const hashes = shared.in.bc!.hash;
+  hashes.pop();
+  const later = manifest.materials![2]!;
+  later.base = HORN;
+  later.normal = NORMAL;
+  manifest.meshes[1]!.page = 0;
+  const file = manifest.files.length;
+  const name = "t.page.snpk";
+  manifest.files.push({ name, role: "page", bytes: 0 });
+  manifest.pages = [{ file, at: 0, part: { bytes: 0, hash: "" } }];
+  set.files.push({ name, role: "page", bytes: writePages(manifest, [new Uint8Array(0)]) });
+  set.manifest = parseManifest(JSON.stringify(bootManifest(manifest)));
+  const w = world([], {}, { texture: 128 }, set);
+  w.frame(0);
+  const named: string[] = [];
+  w.port.fill = (parts) => {
+    for (const p of parts) if (hashes.includes(p.part.hash)) named.push(p.part.hash);
+  };
+  w.r.download();
+  expect(named).toEqual(hashes.slice(0, 1));
+  w.run(1, 0);
+  expect([w.r.pagesLeft, named]).toEqual([0, hashes.slice(0, 2)]);
 });
 
 test("the tube as the splitter lays it out: a level in the boot file takes its surface from the mesh file, and a level in the mesh file comes with its own", () => {

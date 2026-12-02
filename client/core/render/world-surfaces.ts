@@ -3,14 +3,14 @@ import { TEK_FIELD } from "./tek-field.ts";
 import { fixtureShader } from "./street-finish.ts";
 // Metre-space materials for terrain and meshes without authored surfaces. CPU and GLSL deliberately use the same
 // projection, integer hash, noises, blends and weather fields. There is no animation clock here.
-import { MASK_MATERIALS, REPAIRS_LAYER, ROAD_LAYER, ROAD_LOOK, SURFACE_CITIES, SURFACE_FINISHES, SURFACE_GROUPS, SURFACE_NAMES, SURFACE_WEATHERING, WALK_LOOK, MASK_LAYER, surfaceIndex, surfaceMaterial } from "../../../content/surfaces.ts";
+import { REPAIRS_LAYER, ROAD_LAYER, ROAD_LOOK, SURFACE_CITIES, SURFACE_FINISHES, SURFACE_GROUPS, SURFACE_NAMES, SURFACE_WEATHERING, WALK_LOOK, MASK_LAYER, surfaceIndex } from "../../../content/surfaces.ts";
 import { TERRAIN_CELL } from "../../../shared/world/heightfield.ts";
 import type { MaterialRecipe } from "../../../content/texgen/materials.ts";
 import { hash32 } from "../texgen/hash.ts";
 import { MADE_FLOATS, MADE_READS, FIELD_LAYER, FORMWORK, FORMWORK_LAYER, GROWTH_TOP, WEATHER_BAY, WEATHER_BAYS, WEATHER_FIELD, WEATHER_FIELD_UP, WEATHER_GROUND, WEATHER_PAD, WEATHER_STOREY, texgenSide } from "../texgen/layers.ts";
 import { ROAD_ACROSS, ROAD_ALONG, ROAD_CELL, ROAD_HALF, ROAD_ONE_WAY, ROAD_PLANES, ROAD_STEP, ROAD_WEAR_SHIFT, ROAD_WRAP, type RoadSectors } from "../../../shared/world/roadframe.ts";
-import type { PackMaterial, PackTexture } from "../../../shared/pack/pack.ts";
-import { STEP0_SIZE, topIn, type TextureFormat } from "../../../shared/pack/texture.ts";
+import { FinishMaps } from "./finish-maps.ts";
+import { STEP0_SIZE, type TextureFormat } from "../../../shared/pack/texture.ts";
 import type { Tier } from "../assets/tiers.ts";
 import { WEIGHT } from "../assets/residency.ts";
 import { REGION_BASE, defaultPalette } from "../../../shared/pack/palette.ts";
@@ -131,14 +131,7 @@ const NEAREST = 0.25;
  * to a finer level eases down to it over frames. When the side changes the card makes its arrays again, so their
  * textures are taken again from their first step.
  */
-export class WorldFinishes {
-  private readonly materials: number[];
-  /** Each role's textures by their index in the manifest, and each one's layer of the array: a finish each, then the masks'. */
-  private readonly textures: number[][];
-  private readonly layers: number[][];
-  /** Each role's top, and its top against the base colour's. */
-  private readonly tops: number[];
-  private readonly share: number[];
+export class WorldFinishes extends FinishMaps {
   private side = 0;
   private roles = 0;
   /** Frames since every map has come, up to WORLD_RISE; and whether a frame has been drawn without them since the finishes were asked for, which the rise is for. */
@@ -149,22 +142,6 @@ export class WorldFinishes {
   private making = 0;
   /** Per layer and role as `worldLeast` lays them out, the finest level the card reads, counted from the array's widest. */
   private readonly read = new Float32Array(WORLD_LAYERS * 3);
-
-  constructor(materials: readonly PackMaterial[], textures: readonly PackTexture[]) {
-    const found = SURFACE_NAMES.map((name) => materials.findIndex((m) => m.id === surfaceMaterial(name)));
-    this.materials = found.every((m) => m >= 0) ? found : [];
-    const masks = MASK_MATERIALS.map((id) => (this.materials.length ? materials.findIndex((m) => m.id === id) : -1));
-    const roles = ["base", "normal", "mro"] as const;
-    const layers = roles.map((_, r) => [...this.materials.map((_, i) => i), ...(r === 2 ? masks.flatMap((m, k) => (m >= 0 ? [MASK_LAYER + k] : [])) : [])]);
-    this.layers = layers;
-    this.textures = roles.map((role, r) => layers[r]!.map((l) => materials[l < MASK_LAYER ? this.materials[l]! : masks[l - MASK_LAYER]!]![role]));
-    this.tops = this.textures.map((ts) => (ts.length ? textures[ts[0]!]!.top : 0));
-    this.share = this.tops.map((top) => top / (this.tops[0] || 1));
-  }
-
-  get present(): boolean {
-    return this.materials.length > 0;
-  }
 
   /**
    * `near` is metres from the eye to the nearest surface of each finish and the nearest wall (finish-near.ts), and
@@ -184,7 +161,7 @@ export class WorldFinishes {
     const taps = finishTaps(tier);
     const shown = (metres: number, at: number): number => (taps * scale * metres) / Math.max(at, NEAREST);
     for (let r = 0; r < 3; r++) {
-      const along = r < roles ? Math.min(side * this.share[r]!, topIn(residency.format, this.tops[r]!)) : 0;
+      const along = this.mapSide(tier, residency.format, r);
       const ts = this.textures[r]!, ls = this.layers[r]!;
       let level = along > 0 ? 0 : -1, finest = Infinity;
       for (let k = 0; k < ts.length; k++) {

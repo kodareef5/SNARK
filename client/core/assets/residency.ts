@@ -21,6 +21,8 @@ import { meshKnown, readPage, skeletonClips, storedBytes, type Manifest, type Ma
 import { MATERIAL_CUTOUT, VERTEX_BYTES, type Pack } from "../../../shared/pack/pack.ts";
 import { LAST_STEP, STEP0_SIZE, blockOf, pictureBytes, stepBytes, stepOf, topIn, type TextureFormat } from "../../../shared/pack/texture.ts";
 import { Rng } from "../../../shared/rng.ts";
+import { FinishMaps } from "../render/finish-maps.ts";
+import { tierOf, type Tier } from "./tiers.ts";
 import type { TextureUpload } from "../render/packet.ts";
 import { FAIL_HASH, FAIL_RANGE, levelParts, textureParts, wholePart, type AssetArrival, type AssetPart, type AssetPort } from "./port.ts";
 import type { StorageInfo } from "./storage.ts";
@@ -137,6 +139,7 @@ export class Residency {
   /** Bytes of the budget that textures may hold, and the last step any is taken to: -1 for no textures and no surfaces. */
   texBudget = 0;
   cap = -1;
+  tier: Tier = tierOf("lowpoly");
   /** The variant of the textures the device takes. Changing it lets every texture go. */
   format: TextureFormat = "rgba";
   /** Above 1 while what one frame draws is more than the card may hold: every threshold is this much looser. */
@@ -199,6 +202,9 @@ export class Residency {
   /** Set by `download`: every page is wanted, and each that comes names its meshes' parts to the port, textures to step `keepCap`. */
   private keepAll = false;
   private keepCap = -1;
+  private keepTier = this.tier;
+  private keepFinishes?: FinishMaps;
+  private namedSteps = new Int8Array(0);
   /** Bytes of a level or a surface. For a texture, bytes of the copy on its way. */
   private readonly size: Uint32Array;
   /** Set on a level the boot pack or a page that has come holds, and on a surface the boot pack holds, and the first part of such a level. */
@@ -467,7 +473,7 @@ export class Residency {
       for (let s = this.first[i]!; s < this.first[i + 1]!; s++) this.can[s] = this.canDraw(s);
       this.learned.push(i);
     }
-    if (this.keepAll) this.keepParts(page.meshes, page.textures, false);
+    if (this.keepAll) this.keepParts(page.meshes, page.materials);
     return true;
   }
 
@@ -1093,19 +1099,16 @@ export class Residency {
     this.stats.uploaded += data.length;
   }
 
-  /**
-   * Names to the port everything a tier whose widest texture is `widest` pixels may fetch (0 for none; the tier drawn
-   * where not given), so the player can keep it and nothing need be fetched while playing: every page, every level that
-   * is not held and, where there are textures, its surface and every texture as far as the tier takes it, and every
-   * skeleton's clips. From now every page is asked for, and each brings its meshes' parts the same way. Returns the
-   * bytes named of what is known.
-   */
-  download(widest?: number): number {
+  /** Names the selected tier's files and keeps naming parts as pages arrive. */
+  download(tier?: Tier | number): number {
     this.keepAll = true;
-    this.keepCap = widest === undefined ? this.cap : stepOf(widest);
+    this.keepTier = typeof tier === "object" ? tier : this.tier;
+    this.keepCap = tier === undefined ? this.cap : stepOf(typeof tier === "number" ? tier : tier.texture);
+    this.namedSteps = new Int8Array(this.has.length).fill(-1);
+    this.keepFinishes = new FinishMaps(this.manifest.materials ?? [], this.manifest.textures ?? []);
     const meshes: number[] = [];
     for (let i = 0; i < this.knownMesh.length; i++) if (this.knownMesh[i] === 1) meshes.push(i);
-    return this.keepParts(meshes, Array.from(this.limit, (_, t) => t), true);
+    return this.keepParts(meshes);
   }
 
   /** Pages neither here nor given up: until none is left, `download` has not named everything. */
@@ -1115,7 +1118,7 @@ export class Residency {
     return left;
   }
 
-  private keepParts(meshes: readonly number[], textures: readonly number[], whole: boolean): number {
+  private keepParts(meshes: readonly number[], pageMaterials?: readonly number[]): number {
     const parts: { file: number; part: AssetPart }[] = [];
     let bytes = 0;
     const add = (file: number, part: AssetPart): void => {
@@ -1131,19 +1134,33 @@ export class Residency {
         for (const p of levelParts(level, 1, level.parts.length)) add((level.surface ?? level).file, p);
       }
     }
-    if (whole) for (const e of [...(this.manifest.clips ?? []), ...(this.manifest.faces ?? []), ...(this.manifest.pages ?? [])]) add(e.file, wholePart(e));
+    if (!pageMaterials) for (const e of [...(this.manifest.clips ?? []), ...(this.manifest.faces ?? []), ...(this.manifest.pages ?? [])]) add(e.file, wholePart(e));
     if (cap >= 0) {
-      // A texture is taken as far as the material that shows it widest would.
       const most = new Int8Array(this.has.length).fill(-1);
-      for (let k = 0; k < this.matTex.length; k++) {
-        const t = this.matTex[k]!;
-        if (t >= 0) most[t] = Math.max(most[t]!, Math.min(this.limit[t]!, Math.max(0, Math.min(cap, this.matTop[Math.floor(k / MAPS)]!) - this.matUnder[k]!)));
+      const take = (t: number, step: number): void => {
+        if (t >= 0) most[t] = Math.max(most[t]!, Math.min(step, this.limit[t]!));
+      };
+      const finishes = this.keepFinishes!;
+      if (!pageMaterials) for (let r = 0; r < finishes.textures.length; r++) {
+        const side = finishes.mapSide(this.keepTier, this.made, r);
+        if (side > 0) for (const t of finishes.textures[r]!) take(t, stepFor(side, cap));
       }
-      for (const t of textures) {
+      const material = (m: number): void => {
+        if (finishes.materials.has(m)) return;
+        const step = Math.min(cap, this.matTop[m]!);
+        for (let k = m * MAPS; k < (m + 1) * MAPS; k++) take(this.matTex[k]!, Math.max(0, step - this.matUnder[k]!));
+        take(this.matLayer[m]!, step);
+      };
+      if (pageMaterials) pageMaterials.forEach(material);
+      else this.matTop.forEach((_, m) => material(m));
+      most.forEach((step, t) => {
+        const named = this.namedSteps[t]!;
+        if (step <= named) return;
+        this.namedSteps[t] = step;
         const tex = this.manifest.textures![t]!;
-        const v = tex.in[this.made];
-        if (v && most[t]! >= 0) for (const p of textureParts(tex, this.made, most[t]!)) add(v.file, p);
-      }
+        const parts = textureParts(tex, this.made, step);
+        for (let k = named + 1; k <= step; k++) add(tex.in[this.made]!.file, parts[k]!);
+      });
     }
     this.port?.fill(parts);
     return bytes;

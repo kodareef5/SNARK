@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { heldWidening } from "../../client/core/render/world-surfaces.ts";
+import { forTouch, tierOf } from "../../client/core/assets/tiers.ts";
+import { FramePacket } from "../../client/core/render/packet.ts";
+import { SURFACE_NAMES, surfaceMaterial } from "../../content/surfaces.ts";
+import type { PackMaterial, PackTexture } from "../../shared/pack/pack.ts";
+import { WorldFinishes, heldWidening } from "../../client/core/render/world-surfaces.ts";
 
 /** The level a card reads a footprint of steps dx and dy (texels a pixel) at, three ways a card may pick it. */
 function levels(dx: number[], dy: number[], most: number): number[] {
@@ -39,4 +43,17 @@ test("a held read is never taken finer than its layer's finest level, however sl
   expect(finerNow).toBe(0);
   expect(changedWithin).toBe(0);
   expect(heldWidening([0.01, 0], [0, 0.5], 0, 16)).toBe(1);
+});
+
+test("the finish arrays keep each role's scale when the variant limits its size", () => {
+  const roles = ["base", "normal", "mro"] as const;
+  const textures: PackTexture[] = roles.map((role, r) => ({ id: role, role, top: 4096 >> r }));
+  const materials: PackMaterial[] = SURFACE_NAMES.map((name) => ({ id: surfaceMaterial(name), base: 0, normal: 1, mro: 2, mask: -1, mask2: -1, tint: [1, 1, 1], grey: 1, emissive: 0, flags: 0, cutoff: 0, span: 1 }));
+  const finishes = new WorldFinishes(materials, textures), packet = new FramePacket();
+  const residency = { format: "rgba" as const, shown() {}, holds: () => -1, canHave: () => true, again() {} };
+  const near = new Float32Array(packet.worldLeast.length);
+  finishes.frame(packet, residency, tierOf("ultra"), near, 1000);
+  expect([...packet.worldSide]).toEqual([1024, 1024, 512]);
+  finishes.frame(packet, residency, forTouch(tierOf("high"), true), near, 1000);
+  expect([...packet.worldSide]).toEqual([1024, 0, 0]);
 });

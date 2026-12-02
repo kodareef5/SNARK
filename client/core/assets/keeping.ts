@@ -97,10 +97,10 @@ export class Keeping {
     }
     const mode = !s.keepAll ? KEEP_OFF : s.keepPaused ? KEEP_PAUSED : KEEP_ON;
     // Everything the tier would keep is named while the tab is shown or the player asked for it; again for a new tier.
-    const plan = `${tier.name} ${r?.format}`;
+    const plan = `${tier.name} ${tier.finish} ${r?.format}`;
     if ((shown || s.keepAll) && r && plan !== this.planned) {
       port.keep?.(mode, true);
-      r.download(tier.texture);
+      r.download(tier);
       this.planned = plan;
       this.soundsNamed = false;
       this.told = mode;

@@ -63,6 +63,7 @@ export class Assets {
     // A squeeze takes the whole card down, so what is reserved comes off what is left of it.
     r.budget = Math.max(0, this.tier.gpuBytes * this.squeeze - r.reserved);
     r.texBudget = r.budget * this.tier.textureShare;
+    r.tier = this.tier;
     r.cap = stepOf(this.tier.texture);
     r.format = this.format;
     r.uploadBytes = this.tier.uploadBytes;
