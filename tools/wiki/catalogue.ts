@@ -279,8 +279,8 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
         fact("Temperament", TEMPER[d.temper ?? "flees"]);
         fact("Tameable", d.taming && d.stats?.torpidity ? "By knockout" : "No");
         if (d.family) fact("Wild variant", pct(d.family.chance) + " of ", { id: d.family.base }, ` spawns, at ${num(d.family.levelScale)}× wild level`);
-        const saddle = items.find((s) => s.saddle?.fits === (d.family?.base ?? d.id));
-        fact("Rideable", ...(saddle ? ["With a ", { id: saddle.id }] : ["No"]));
+        const saddles = items.filter((s) => s.saddle?.fits === (d.family?.base ?? d.id));
+        fact("Rideable", ...(saddles.length ? saddles.flatMap((s, i): Cell[] => [i ? " or a " : "With a ", { id: s.id }]) : ["No"]));
         if (d.breeds) {
           const egg = d.breeds.egg ? byId.get(d.breeds.egg) : undefined;
           fact("Breeds", ...(egg?.type === "prop" && egg.item ? ["Lays a ", { id: egg.item }] : ["Bears live young"]));
@@ -325,6 +325,8 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
     if (d.tool) fact("Tool", `Works ${d.tool.on} at ${num(d.tool.power)}× bare hands, ${d.tool.uses} uses`);
     if (d.wear) fact("Armor", `${num(d.wear.armor)} on the ${d.wear.slot}, ${d.wear.uses} durability`);
     if (d.saddle) fact("Saddle", `${num(d.saddle.armor)} armor, ${d.saddle.seats.length} ${d.saddle.seats.length === 1 ? "seat" : "seats"} on a `, { id: d.saddle.fits });
+    const pulse = d.saddle?.pulse;
+    if (pulse) fact("Mounted pulse", `Press ${pulse.trigger === "special" ? "G" : "RMB"} to fire. Each shot uses one `, { id: pulse.fuel }, " from the mount’s inventory.");
     if (d.deploys) fact("Deploys a", { id: d.deploys });
     const gives = [d.ammo?.buff, d.weapon?.cloud?.buff, ...(d.use?.buffs ?? [])].filter((b): b is string => b !== undefined);
     if (gives.length) fact("Gives", ...gives.flatMap((id, k): Cell[] => [...(k ? [", "] : []), { id }]));

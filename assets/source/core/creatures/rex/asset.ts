@@ -2,6 +2,7 @@
 // planning/workstreams/rex2.md.
 import { defaultPalette, nearestColour } from "../../../../../shared/pack/palette.ts";
 import type { CreatureAsset, ZoneSpec } from "../../../../../tools/art/spec.ts";
+import { rexArmorDistance } from "./tek_distance.ts";
 import rider from "./ref/rider.json";
 import fitted from "./ref/zones.json";
 
@@ -22,7 +23,7 @@ const single = ["idle_look", "idle_scent", "attack", "call", "startled", "flinch
 export default {
   modelCredit: "Animated T-rex by Patch, made with anymove (https://patch.gg/create/toolbox/assets/anymove:trex), CC0 1.0. Adapted for SNARK",
   kind: "creature",
-  source: { scripts: ["import.py", "gaits.py", "clips.py", "saddle.py"] },
+  source: { scripts: ["import.py", "gaits.py", "clips.py", "saddle.py", "tek_saddle.py"] },
   scale: 1,
   skeleton: { id: "rex", root: "pelvis", bones: 25 },
   zones,
@@ -31,6 +32,8 @@ export default {
   // root of the tail.
   sockets: [
     ...Object.entries(rider).map(([name, offset]) => ({ name, bone: "spine", offset: offset as [number, number, number] })),
+    { name: "tek_muzzle_l", bone: "chest", offset: [1.23, .67, 1.82] },
+    { name: "tek_muzzle_r", bone: "chest", offset: [-1.23, .67, 1.82] },
     { name: "overhead", bone: "spine", offset: [0, 2.4, 0.3] },
     { name: "head", bone: "skull", of: ["skull"], at: "top" },
     { name: "mouth", bone: "jaw", of: ["jaw"], at: "front" },
@@ -75,5 +78,12 @@ export default {
     item: "core:saddle_rex", object: "saddle",
     materials: { rex_saddle: { base: "tex/rex_saddle_base.png", normal: "tex/rex_saddle_normal.png", packed: "tex/rex_saddle_packed.png" } },
     budgets: { triangles: [4800, 1600, 550, 360] }, flat: 2,
+  }, {
+    item: "core:saddle_rex_tek", object: "saddle_tek",
+    materials: {
+      rex_tek_shell: { base: "tex/tek_base.png", normal: "tex/tek_normal.png", packed: "tex/tek_mro.png" },
+      rex_tek_lens: { tint: [.044, .610, .799], emissive: 1.38, indicator: true, flat: [59, 205, 231] },
+    },
+    authoredSurface: true, distanceLods: rexArmorDistance, budgets: { triangles: [20000, 11000, 6200, 1800, 850, 410, 220, 112] }, flat: 3,
   }],
 } satisfies CreatureAsset;

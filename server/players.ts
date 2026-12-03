@@ -39,7 +39,7 @@ import { cancelSportThrow } from "../shared/sim/sport-action.ts";
 import { cancelCreatureAction, creatureHold, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
 import { ACT_NONE, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../shared/sim/weapon.ts";
 import { stepAim } from "../shared/sim/aim.ts";
-import { F_ALIVE, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
+import { F_ALIVE, F_PLAYER, F_PROP, GEAR_WORN } from "../shared/sim/entities.ts";
 import { BodyBlocking } from "./blocking.ts";
 import { bodyFields, type FieldStanding, type Fields } from "../shared/sim/fields.ts";
 import { ServerFootContacts } from "./foot-contacts.ts";
@@ -122,6 +122,7 @@ export class Players {
   readonly onMountLand = new Signal<[e: number, speed: number]>();
   /** A rising secondary input on the mounted body, after movement and its ordinary bite step. */
   readonly onMountSecondary = new Signal<[e: number, rider: Client]>();
+  readonly onSaddlePulse = new Signal<[e: number, rider: Client]>();
   /** A ridden creature launches, touches down or rolls in flight. Its step report still holds the contact. */
   readonly onMountAirStep = new Signal<[e: number]>();
   /** Vehicle report is still current; authoritative damage consumes it immediately after the body is stored. */
@@ -262,6 +263,8 @@ export class Players {
         // This body's own punch this tick: stepOut holds whichever body stepped last.
         let punch = -1;
         const combat = world.reg.groundActions[b.kind];
+        const pulse = driving && !vehicle ? world.reg.saddlePulse[ents.gears.get(e)?.[GEAR_WORN] ?? 0] : null;
+        const pulseButton = pulse?.trigger ?? 0;
         const resting = !driving && chainedEmote(ents.emote[e]!);
         const parent = ents.seat[e]! - 1;
         // Who sits in a seat of a car or a saddle and does not steer it is held there; a carried body has no seat slot.
@@ -316,7 +319,7 @@ export class Players {
           // A mount's bite goes through the same action step as any blow.
           const jaws = world.reg.weapon[b.kind];
           if (jaws && usesBite(combat, b.act)) {
-            stepAction(b, c.heldButtons, c.pressed, jaws);
+            stepAction(b, c.heldButtons & ~pulseButton, c.pressed & ~pulseButton, jaws);
             if (actionOut.strike) c.did = DID_BITE;
             biteCost(b, world.reg.biteStamina[b.kind]!);
           }
@@ -330,6 +333,7 @@ export class Players {
         ents.pose(e, T);
         if (driving && !vehicle && (stepOut.jumped || stepOut.landSpeed || stepOut.waterEntrySpeed || stepOut.tookOff || stepOut.setDown || stepOut.rolled)) this.onMountAirStep.emit(e);
         if (driving && !vehicle && (c.pressed & BTN_SECONDARY) !== 0 && b.act === ACT_NONE) this.onMountSecondary.emit(e, c);
+        if ((c.pressed & pulseButton) !== 0 && b.act === ACT_NONE) this.onSaddlePulse.emit(e, c);
         if (!driving && (stepOut.glideOpened || stepOut.glideFolded)) this.onGlide.emit(c, stepOut.glideOpened);
         if (stepOut.landSpeed > 0) {
           if (driving) this.onMountLand.emit(e, stepOut.landSpeed);

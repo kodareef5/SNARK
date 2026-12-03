@@ -1,5 +1,6 @@
 // Items: anything that is carried. What a weapon or a round has besides is in weapons.ts.
 
+import { BTN_MELEE, BTN_SECONDARY } from "../../sim/character.ts";
 import { SPORT_GRIPS, type SportBallProfile } from "../../sim/sport-profile.ts";
 import { TICK_RATE } from "../../coords.ts";
 import { BALL_RELEASE, BALL_TICKS } from "../../sim/balls.ts";
@@ -23,7 +24,8 @@ export const USE_AT_ONCE: readonly string[] = ["health", "stamina", "oxygen", "f
 export const USE_OVER_TIME: readonly string[] = ["health", "torpidity"];
 export const WEAR_SLOTS: readonly string[] = ["head", "torso", "hands", "legs", "feet"];
 
-interface SaddlePulse<Id> {
+interface SaddlePulse<Id, Trigger = "secondary" | "special"> {
+  readonly trigger?: Trigger;
   readonly sockets: readonly [string, string];
   readonly ammo: Id;
   readonly fuel: Id;
@@ -341,8 +343,8 @@ const columns = (n: number) => ({
   saddleArmor: f32(n),
   /** Per item: the seats a saddle puts on the creature that wears it, or null for an item that is no saddle. */
   saddleSeats: list<readonly Seat[]>(n),
-  /** A saddle's mounted secondary action, with its linked recipe and ammunition. */
-  saddlePulse: list<SaddlePulse<number>>(n),
+  /** A powered saddle's input button, ammunition and unlock. */
+  saddlePulse: list<SaddlePulse<number, number>>(n),
   /** Per item: the torpor a dose gives and the seconds it takes (0 if it is no dose). */
   doseTorpor: f32(n),
   doseSeconds: f32(n),
@@ -423,6 +425,7 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
     if (d.saddle) {
       const pulse = d.saddle.pulse;
       if (pulse) {
+        if (pulse.trigger !== undefined && pulse.trigger !== "secondary" && pulse.trigger !== "special") errors.push(d.id + ": unknown saddle pulse trigger");
         positive(d, "saddle.pulse.interval", pulse.interval, 600);
         if (!Number.isInteger(pulse.interval) || pulse.sockets.length !== 2 || !pulse.sockets.every(Boolean) || pulse.sockets[0] === pulse.sockets[1]) errors.push(d.id + ": saddle pulse needs two distinct sockets and a whole tick interval");
       }
@@ -557,7 +560,7 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
       reg.saddleSeats[i] = d.saddle.seats;
       const pulse = d.saddle.pulse;
       if (pulse) {
-        reg.saddlePulse[i] = { ...pulse, ammo: reg.index.get(pulse.ammo)!, fuel: reg.index.get(pulse.fuel)!, engram: reg.index.get(pulse.engram)! };
+        reg.saddlePulse[i] = { ...pulse, trigger: pulse.trigger === "special" ? BTN_MELEE : BTN_SECONDARY, ammo: reg.index.get(pulse.ammo)!, fuel: reg.index.get(pulse.fuel)!, engram: reg.index.get(pulse.engram)! };
         reg.power[i] = 1;
       }
     }

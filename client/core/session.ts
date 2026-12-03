@@ -187,7 +187,7 @@ import { vehicleStep, stepVehicleBody, unpackVehiclePitch, unpackVehicleRoll, un
 import { stepCreature, usesBite } from "../../shared/sim/creature-actions.ts";
 import { ACT_NONE, FISTS, actionOut, biteCost, poseHold, stepAction, suitButtons } from "../../shared/sim/weapon.ts";
 import { aimSeed, aimShot, scopeFitted, shotAim, stepAim, zeroUnits } from "../../shared/sim/aim.ts";
-import { F_PROP, GEAR_COUNT, WORN_LENGTH } from "../../shared/sim/entities.ts";
+import { F_PROP, GEAR_COUNT, GEAR_WORN, WORN_LENGTH } from "../../shared/sim/entities.ts";
 import { FootContacts, FootVehicles } from "../../shared/sim/foot-contact.ts";
 import { Inventory } from "../../shared/sim/items.ts";
 import type { Kept } from "./balls.ts";
@@ -881,6 +881,7 @@ export class ClientSession {
   private vehicleTrees: PredictedTrees | null = null;
   get predictedTrees(): PredictedTrees | null { return this.vehicleTrees; }
   private treeDriver = 0;
+  private saddleTrigger = 0;
   private nodeChunk = -1;
   private nodeRadius = NODE_RADIUS;
   /** The chunk a sight is on whose near nodes are held too (focusNodes), or -1. */
@@ -1724,7 +1725,7 @@ export class ClientSession {
       const jaws = this.registry.weapon[this.own.kind];
       if (jaws && !vehicle && usesBite(combat, this.own.act)) {
         const was = inp.has(t - 1) ? inp.buttons[(t - 1) & inp.mask]! : 0;
-        stepAction(this.own, buttons, buttons & ~was, jaws);
+        stepAction(this.own, buttons & ~this.saddleTrigger, buttons & ~was & ~this.saddleTrigger, jaws);
         biteCost(this.own, this.registry.biteStamina[this.own.kind]!);
       }
       this.bodies[t & (HISTORY - 1)]!.copy(this.own);
@@ -2957,6 +2958,7 @@ export class ClientSession {
       }
     }
     const drivenRow = driving >= 0 ? viewIndex(next, driving) : -1;
+    this.saddleTrigger = this.registry.saddlePulse[next.gear[drivenRow]?.[GEAR_WORN] ?? 0]?.trigger ?? 0;
     this.treeDriver = drivenRow >= 0 ? makeHandle(driving, next.gen[drivenRow]!) : 0;
     this.stats.snapshots++;
     this.prediction.snapshot(tick, margin, gapMs, tick - this.previousSnapshot);

@@ -134,3 +134,41 @@ test("the Tek body and saddle use the same streamed poses as a regular Parasaur"
   expect(b.heavyTurns![1]).toBe(a.heavyTurns![1]);
   expect(b.cornerGaits![1][0]!.clip).toBe(a.cornerGaits![1][0]!.clip);
 });
+
+test("a remote Rex switches saddle meshes on its existing clip stream", () => {
+  const rex = "core:rex", leather = "core:saddle_rex", tek = "core:saddle_rex_tek";
+  const { manifest, files } = splitPack(readFileSync("assets/source/core/creatures/rex/rex.snpk"), "rex");
+  const view = provingView(64, 36, { latencyMs: 100 }, { manifest, files: files.map(f => f.bytes) });
+  const { assets } = view.scene, { remote, cam } = view;
+  const rig = assets.table.skeletons.get(rex)!;
+  expect(manifest.clips!.map(part => part.rig)).toEqual([rex]);
+  expect(assets.clips(rig)).toBeNull();
+  remote.count = 1;
+  remote.id[0] = 32;
+  remote.kind[0] = view.reg.index.get(rex)!;
+  remote.x[0] = cam.x;
+  remote.z[0] = cam.z + 9;
+  remote.y[0] = view.hf.heightAt(cam.x, remote.z[0]!);
+  const gear = [leather + "/worn", tek + "/worn"];
+  let now = 0;
+  const watch = (saddle: string) => {
+    remote.gear[GEAR_WORN] = view.reg.index.get(saddle) ?? 0;
+    const shown = new Set<string>();
+    for (let frame = 0; frame < 4; frame++) {
+      view.scene.now = now += 100;
+      view.port!.advance(now);
+      const packet = view.scene.build(cam, remote);
+      for (let row = 0; row < packet.drawCount; row++) {
+        const id = manifest.meshes[packet.drawMesh[row]!]!.id;
+        if (id === rex || gear.includes(id)) shown.add(id);
+      }
+    }
+    return [...shown].sort();
+  };
+  expect(watch(leather)).toEqual([rex, gear[0]!]);
+  const clips = assets.clips(rig);
+  expect(clips).not.toBeNull();
+  expect(watch(tek)).toEqual([rex, gear[1]!]);
+  expect(watch("")).toEqual([rex]);
+  expect(assets.clips(rig)).toBe(clips);
+});

@@ -2476,6 +2476,7 @@ assets/source/core/creatures/raptor/tex/base.png
 assets/source/core/creatures/raptor/tex/mask.png
 assets/source/core/creatures/raptor/tex/normal.png
 assets/source/core/creatures/raptor/tex/packed.png
+assets/source/core/creatures/rex/CREDIT.txt
 assets/source/core/creatures/rex/rex.snpk
 assets/source/core/creatures/rex/sound/takes/attack/moss-pt-2920-03980.wav
 assets/source/core/creatures/rex/sound/takes/attack/moss-pt-2920-05975.wav
@@ -2529,6 +2530,9 @@ assets/source/core/creatures/rex/tex/rex_saddle_base.png
 assets/source/core/creatures/rex/tex/rex_saddle_normal.png
 assets/source/core/creatures/rex/tex/rex_saddle_packed.png
 assets/source/core/creatures/rex/tex/rex_source.png
+assets/source/core/creatures/rex/tex/tek_base.png
+assets/source/core/creatures/rex/tex/tek_mro.png
+assets/source/core/creatures/rex/tex/tek_normal.png
 assets/source/core/creatures/sabertooth/sound/takes/attack/moss-pt-3240-04485.wav
 assets/source/core/creatures/sabertooth/sound/takes/attack/moss-pt-3240-06495.wav
 assets/source/core/creatures/sabertooth/sound/takes/attack/moss-pt-6380-01935.wav

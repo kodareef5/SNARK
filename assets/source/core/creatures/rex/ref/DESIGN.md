@@ -19,16 +19,18 @@ pictures afresh from the GLB:
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P assets/source/core/creatures/rex/ref/prepare.py
 blender -b --factory-startup --python-exit-code 1 -P assets/source/core/creatures/rex/ref/paint.py
+python3 assets/source/core/creatures/rex/tek_finish.py  # the Tek saddle’s original metal and upholstery
 bun assets/source/core/creatures/rex/ref/zones.ts    # after a build, if the skin or bones change; then build again
 ```
 
-The build runs four scripts in Blender:
+The build runs these scripts in Blender:
 
 - `import.py` opens the GLB, checks its hash, renames the bones to the game's, rounds each clip to whole ticks, makes
   the gaits stay in place, and cuts the bite and flinch to the game's timing.
 - `gaits.py` holds each planted foot still in the walk and run.
 - `clips.py` makes the clips the source lacks.
 - `saddle.py` fits the saddle to the back and checks the rider's sockets in `ref/rider.json`.
+- `tek_saddle.py` fits the armored saddle to the same contacts and builds its three textured levels on the existing joints.
 
 `bun tools/rex/contact.ts` measures the lying clips and ragdoll falls against the ground. `bun tools/fit-zones.ts
 core:rex` measures the hit capsules. `bun tools/rex/look.ts OUT --dist CLIENT` takes the same views of it in the

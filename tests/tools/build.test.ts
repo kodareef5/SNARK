@@ -9,6 +9,9 @@ test("the quick Brotli copy reads back the same as the best one, and is a little
   const bytes = corePackBytes().subarray(0, 32 * 1024);
   const best = brotli(bytes, false);
   const quick = brotli(bytes, true);
+  const binary = brotli(bytes, false, true);
+  expect(Buffer.compare(brotliDecompressSync(binary), bytes)).toBe(0);
+  expect(binary.length).toBeLessThanOrEqual(best.length);
   expect(Buffer.compare(brotliDecompressSync(best), bytes)).toBe(0);
   expect(Buffer.compare(brotliDecompressSync(quick), bytes)).toBe(0);
   // Less work shows as a larger copy, though not by much.

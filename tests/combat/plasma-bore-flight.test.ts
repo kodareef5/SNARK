@@ -32,12 +32,12 @@ function offLine(p: Vec, a: Vec, b: Vec): number {
   return length(sub(ap, [ab[0]! * t, ab[1]! * t, ab[2]! * t]));
 }
 
-interface Range { mine?: boolean; ended?: number; pistol?: boolean; gunDrawn?: boolean; pitch?: number; emitter?: (shots: Shots, ammo: number) => void }
+interface Range { mine?: boolean; ended?: number; pistol?: boolean; ammoId?: string; gunDrawn?: boolean; pitch?: number; emitter?: (shots: Shots, ammo: number) => void }
 
 /** One plasma round fired north from 20 m up over flat ground, `pitch` wire units above level, seen by its shooter (`mine`) or by another. */
-function range({ mine = true, ended = 0, pistol = false, gunDrawn = true, pitch = 0, emitter }: Range = {}) {
+function range({ mine = true, ended = 0, pistol = false, ammoId, gunDrawn = true, pitch = 0, emitter }: Range = {}) {
   const h = { reg, world: flatWorld(8) }, shots = new Shots(h.reg, corePack());
-  const ammo = h.reg.index.get(pistol ? "core:plasma_charge" : "core:plasma_cell")!;
+  const ammo = h.reg.index.get(ammoId ?? (pistol ? "core:plasma_charge" : "core:plasma_cell"))!;
   const gun = h.reg.index.get(pistol ? "core:pistol_plasma" : "core:rifle_plasma")!;
   const shooter = mine ? -1 : 0;
   const speed = h.reg.ammoSpeed[ammo]!, reach = h.reg.ammoReach[ammo]!;
@@ -164,6 +164,18 @@ test("a close observed hit flies straight from the muzzle to the reported contac
   expect(arriving.head[2]!).toBeLessThanOrEqual(z + 4);
   expect(arriving.head[2]!).toBeGreaterThan(z + 3.9);
   expect(draw(17)).toBeUndefined();
+});
+
+test("a nearby saddle pulse travels from its posed socket to the reported hit", () => {
+  const { draw, shots, eye, z } = range({ mine: false, ended: 3, ammoId: "core:bolt_shark_saddle" });
+  expect(shots.flying).toHaveLength(0);
+  expect(shots.bursts).toHaveLength(1);
+  const launch = draw(0);
+  expect(launch?.tail).toEqual(eye);
+  const head = draw(15)!.head;
+  expect(head.slice(0, 2)).toEqual(eye.slice(0, 2));
+  expect(head[2]).toBeGreaterThan(z + 1);
+  expect(head[2]).toBeLessThan(z + 3);
 });
 
 test("a moving gun carries its flash, and the bolt keeps the muzzle it left", () => {

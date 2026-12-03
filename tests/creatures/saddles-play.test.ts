@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { RecordCodec, idMap } from "../../server/persist/codec.ts";
 import { joinClips } from "../../shared/anim/clip.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
-import { BTN_PRIMARY, BTN_SECONDARY } from "../../shared/sim/character.ts";
+import { AnimState, CUE_ROAR } from "../../shared/anim/pose.ts";
+import { BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -117,60 +118,74 @@ test("a raptor its tribe saddles is drawn with the saddle by every client, one t
   h.host.shutdown();
 });
 
-artTest("a learned rider swaps shark saddles and spends a shard per underwater pulse", () => {
-  const pack = parsePack(readFileSync(new URL("../../assets/source/core/creatures/great_white_shark/great_white_shark.snpk", import.meta.url)));
+for (const species of ["great_white_shark", "rex"]) artTest(`a learned ${species} rider upgrades saddles and fires from both apertures`, () => {
+  const shark = species === "great_white_shark", button = shark ? BTN_SECONDARY : BTN_MELEE;
+  const pack = parsePack(readFileSync(new URL(`../../assets/source/core/creatures/${species}/${species}.snpk`, import.meta.url)));
   const humans = parsePack(readFileSync(new URL("../../assets/source/core/humans/human-clips/human-clips.snpk", import.meta.url)));
-  const h = new Harness({}, 1, 60, { dev: true, clips: joinClips([pack.clips, humans.clips]), rigs: pack.header.rigs, map: writeMap(flatMap(3, { seaLevel: 12 })) });
+  const h = new Harness({}, 1, 60, { dev: true, clips: joinClips([pack.clips, humans.clips]), rigs: pack.header.rigs, map: writeMap(flatMap(3, { seaLevel: shark ? 12 : -10 })) });
   try {
     const ada = h.join("ada"), bob = h.join("bob"); h.run(700);
     const { ents } = h.world, c = h.client(ada)!, survivor = h.host.records.byPid.get(c.pid)!;
-    const shark = h.host.spawnCreature("core:great_white_shark", 97, 102, 1);
-    const rec = h.host.records.byPid.get(ents.pid[shark]!)!, pilot = h.pilots[0]!;
-    h.host.taming.give(rec, survivor, 0, "forced"); h.host.creatures.mind.stay(shark, 0xffffffff);
-    ents.setPosition(shark, 97, 5, 102); ents.yaw[shark] = 0;
+    const mount = h.host.spawnCreature("core:" + species, 97, 102, 1);
+    const rec = h.host.records.byPid.get(ents.pid[mount]!)!, pilot = h.pilots[0]!;
+    h.host.taming.give(rec, survivor, 0, "forced"); h.host.creatures.mind.stay(mount, 0xffffffff);
+    ents.setPosition(mount, 97, shark ? 5 : h.world.hf.heightAt(97, 102), 102); ents.yaw[mount] = 0;
     const id = (name: string) => h.reg.index.get("core:" + name)!;
-    const basic = id("saddle_great_white_shark"), tek = id("saddle_great_white_shark_tek"), pulse = h.reg.saddlePulse[tek]!;
+    const basic = id("saddle_" + species), tek = id("saddle_" + species + "_tek"), pulse = h.reg.saddlePulse[tek]!;
     const inv = h.host.items.inv(rec), shots = h.host.projectiles, target = h.ent(bob);
     const victim = h.host.records.byPid.get(ents.pid[target]!)!;
     const click = (button: number) => {
       pilot.buttons = button; h.run(80); pilot.buttons = 0; h.run(80);
     };
     const equip = (item: number) => {
-      ents.setPosition(c.ent, ents.x[shark]! + 1.5, ents.y[shark]!, ents.z[shark]!); h.world.history.discontinuity(c.ent);
-      ada.command(CMD_OPEN, w => w.u32(shark)); h.run(150);
+      ents.setPosition(c.ent, ents.x[mount]! + 1.5, ents.y[mount]!, ents.z[mount]!); h.world.history.discontinuity(c.ent);
+      ada.command(CMD_OPEN, w => w.u32(mount)); h.run(150);
       ada.command(CMD_FEED, w => { w.varint(inv.item.indexOf(item)); w.u16(item); }); h.run(150);
       ada.command(CMD_CLOSE); h.run(150);
-      expect([rec.saddle, ents.gears.get(shark)![GEAR_WORN]]).toEqual([item, item]);
+      expect([rec.saddle, ents.gears.get(mount)![GEAR_WORN]]).toEqual([item, item]);
     };
     h.host.items.mint(rec, basic, 1); h.host.items.mint(rec, tek, 1); h.host.items.mint(rec, pulse.fuel, 3);
-    equip(basic); expect(h.host.riding.mount(c, shark)).toBe(RESULT_OK); h.run(600);
-    click(BTN_SECONDARY); expect([shots.fired, inv.total(pulse.fuel)]).toEqual([0, 3]);
+    equip(basic); expect(h.host.riding.mount(c, mount)).toBe(RESULT_OK); h.run(600);
+    click(button); expect([shots.fired, inv.total(pulse.fuel)]).toEqual([0, 3]);
     h.host.riding.dismount(c); h.run(450);
-    ada.command(CMD_ORDER, w => { w.u32(shark); w.u8(ORDER_UNSADDLE); }); h.run(200);
+    ada.command(CMD_ORDER, w => { w.u32(mount); w.u8(ORDER_UNSADDLE); }); h.run(200);
     expect(inv.total(basic)).toBe(1);
-    equip(tek); expect(h.host.riding.mount(c, shark)).toBe(RESULT_OK); h.run(600);
-    click(BTN_SECONDARY); expect([shots.fired, inv.total(pulse.fuel)]).toEqual([0, 3]);
+    equip(tek); expect(h.host.riding.mount(c, mount)).toBe(RESULT_OK); h.run(600);
+    click(button); expect([shots.fired, inv.total(pulse.fuel)]).toEqual([0, 3]);
+    const item = h.reg.defs[tek]!, learn = h.reg.defs[pulse.engram]!;
+    expect(item).toMatchObject({ type: "item", saddle: { armor: 45, fits: "core:" + species }, craft: { at: "core:workstation" } });
+    expect(item.type === "item" && item.craft?.needs).toContainEqual({ item: h.reg.ids[basic], count: 1 });
+    expect(learn).toMatchObject({ type: "engram", level: 95, requires: ["core:engram-saddle_" + species, "core:engram-piece_workstation", "core:engram-element"] });
     survivor.engrams.push(pulse.engram);
-    ents.setPosition(target, ents.x[shark]!, ents.y[shark]! - .12, ents.z[shark]! + 17); h.world.history.discontinuity(target);
+    if (!shark) {
+      expect([ents.act[mount], ada.own.act]).toEqual([0, 0]);
+      click(BTN_SECONDARY);
+      const st = new AnimState(); st.unpackCue(ents.cue[mount]!);
+      expect(st.cue).toBe(CUE_ROAR);
+      expect(shots.fired).toBe(0);
+      pilot.pitch = -.18;
+    }
+    ents.setPosition(target, ents.x[mount]!, ents.y[mount]! - .12, ents.z[mount]! + (shark ? 17 : 24)); h.world.history.discontinuity(target);
     h.run(200);
     const health = h.host.survival.value(victim, V_HEALTH);
-    click(BTN_SECONDARY); click(BTN_SECONDARY); h.run(430);
+    click(button); click(button); h.run(430);
     expect([shots.fired, inv.total(pulse.fuel)]).toEqual([1, 2]);
+    expect([ents.act[mount], ada.own.act]).toEqual([0, 0]);
     const shot = bob.events.find(e => e.kind === EVENT_SHOT && e.item === pulse.ammo);
-    expect(shot).toMatchObject({ kind: EVENT_SHOT, flies: true, wet: true, shooter: shark });
+    expect(shot).toMatchObject({ kind: EVENT_SHOT, flies: true, wet: true, shooter: mount });
     expect(ada.events.some(e => e.kind === EVENT_SHOT && e.item === pulse.ammo && e.mine)).toBe(true);
     expect(h.host.survival.value(victim, V_HEALTH)).toBeLessThan(health - 20);
-    click(BTN_SECONDARY); h.run(600);
+    click(button); h.run(600);
     const pair = bob.events.filter(e => e.kind === EVENT_SHOT && e.item === pulse.ammo);
     expect(pair).toHaveLength(2);
     if (pair[0]?.kind !== EVENT_SHOT || pair[1]?.kind !== EVENT_SHOT) throw new Error("Missing pulse");
     expect(Math.abs(pair[0].x - pair[1].x)).toBeGreaterThan(.8);
-    click(BTN_PRIMARY); expect(ents.act[shark]).toBeGreaterThan(0); h.run(1250);
+    click(BTN_PRIMARY); expect(ents.act[mount]).toBeGreaterThan(0); h.run(1250);
     expect(inv.total(pulse.fuel)).toBe(1);
     const codec = new RecordCodec(Uint16Array.from(h.reg.ids, (_, i) => i), idMap(h.reg, h.reg.ids.map((n, i) => [n, i]), h.reg.ids.length), false);
     const restored = codec.decode({ pid: rec.pid, kind: rec.kind, x: 97, y: 5, z: 102, yaw: 0, data: codec.encode(rec) })!;
     expect([restored.saddle, restored.inv!.total(pulse.fuel), restored.inv!.total(basic)]).toEqual([tek, 1, 1]);
-    click(BTN_SECONDARY); h.run(650); click(BTN_SECONDARY);
+    click(button); h.run(650); click(button);
     expect([inv.total(pulse.fuel), shots.fired]).toEqual([0, 3]);
   } finally { h.host.shutdown(); }
 });

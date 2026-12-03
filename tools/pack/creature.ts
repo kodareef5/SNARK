@@ -26,7 +26,7 @@ type MeshPlan = Pick<CreatureAsset, "budgets" | "flat" | "distanceLods" | "autho
  * model's own, in that order, by mesh id. Their materials are named as the body's are, all in one list for the asset.
  */
 export function extraMeshes(id: string, spec: CreatureAsset): (MeshPlan & { id: string })[] {
-  const worn = (spec.worn ?? []).map((w) => ({ id: wornId(w.item), materials: w.materials ?? {}, budgets: w.budgets, flat: w.flat, distanceLods: w.distanceLods }));
+  const worn = (spec.worn ?? []).map((w) => ({ id: wornId(w.item), materials: w.materials ?? {}, budgets: w.budgets, flat: w.flat, distanceLods: w.distanceLods, authoredSurface: w.authoredSurface }));
   const s = spec.saddled;
   // The saddled model is the creature again, so it takes the body's materials where it gives none of its own.
   return s ? [...worn, { id: saddledId(id), materials: { ...spec.materials, ...s.materials }, budgets: s.budgets, flat: s.flat ?? spec.flat }] : worn;
@@ -280,7 +280,7 @@ export function convertCreature(g: Gltf, id: string, spec: CreatureAsset, palett
   const materials = spec.regions.map((r) => r.material);
   // Each mesh object makes the bare body, a saddle worn on it, or the creature as it is saddled: parts[0] and on.
   const extra = extraMeshes(id, spec);
-  const parts = [{ id, materials: spec.materials ?? {} }, ...extra].map((m) => ({
+  const parts = [{ id, materials: spec.materials ?? {}, authoredSurface: spec.authoredSurface }, ...extra].map((m) => ({
     ...m,
     // A textured primitive keeps its material section on every level the plan imports.
     pictured: Object.keys(m.materials),
@@ -305,7 +305,7 @@ export function convertCreature(g: Gltf, id: string, spec: CreatureAsset, palett
     const at = Number(/_LOD(\d)$/i.exec(node.name ?? "")?.[1] ?? 0);
     const part = parts[partOf(node.name ?? "")]!;
     const { pictured, weights } = part;
-    if (pictured.length > 0 && at > 0 && !(part === parts[0] && spec.authoredSurface)) {
+    if (pictured.length > 0 && at > 0 && !part.authoredSurface) {
       passed++;
       continue;
     }

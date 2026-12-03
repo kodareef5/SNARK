@@ -11,7 +11,7 @@ export const NEVER_FOUND: Readonly<Record<string, string>> = {
   "core:turret_heavy_gun": "the heavy turret's own gun",
   "core:turret_tek_gun": "the tek turret's own gun",
   "core:bolt_tek_turret": "what the tek turret fires",
-  "core:bolt_shark_saddle": "the Tek shark saddle converts Element shards into pulses",
+  "core:bolt_shark_saddle": "powered saddles convert Element shards into pulses",
 };
 
 /** What should be found and is not yet, and where ARK has it. */
