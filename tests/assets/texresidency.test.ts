@@ -519,14 +519,14 @@ test("Download all keeps the drawn finish maps and a body's hurt and decay steps
   expect(named).toEqual([...hashes(BASE, 256), ...hashes(HORN, 256)]);
 });
 
-test("a close ore rock shares painted grain, while a light tier keeps its broad maps", () => {
+test("close rubble requests shared paint on a full tier and broad maps on touch", () => {
   const set = texturedSet(2, 256, ["bc"], 8);
   const { manifest } = set;
   const materials = manifest.materials!;
-  materials[0] = { ...materials[0]!, id: "core:rocks/metal_rock_1" };
+  materials[0] = { ...materials[0]!, id: "core:rocks/rubble_1" };
   manifest.meshes[1]!.id = "core:rock_grain";
   const paint = materials[2]!.mask;
-  materials[2] = { ...materials[2]!, id: "core:rock_grain/4", base: -1, normal: -1, mro: -1, mask2: -1 };
+  materials[2] = { ...materials[2]!, id: "core:rock_grain/9", base: -1, normal: -1, mro: -1, mask2: -1 };
   const w = world([], {}, {}, set);
   const wanted = (t: number) => w.r.textureState()[t]!.wanted;
   w.frame(0);

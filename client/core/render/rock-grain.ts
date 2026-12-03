@@ -10,13 +10,13 @@ export const ROCK_SIDE = 512;
 export const ROCK_ATLAS_BYTES = (4 * ROCK_SIDE * ROCK_SIDE - 1) / 3 * 4 * ROCK_GENERATED.length;
 export const ROCK_PEAK_BYTES = ROCK_ATLAS_BYTES + 8 * ROCK_SIDE * ROCK_SIDE;
 export const GRAIN_UNIT = UNIT.atlas;
-export const PAINT_UNITS = [UNIT.prints, UNIT.texgen, UNIT.faces] as const;
+export const PAINT_UNITS = [UNIT.prints, UNIT.texgen] as const;
 
-/** The five painted tiles keep their full span. The eight 512-pixel recipes cover half that span. */
+/** The two painted tiles keep their full span. The eight 512-pixel recipes cover half that span. */
 export function rockTileMetres(layer: number): number {
   if (layer === 3) return 0.375;
   if (layer === 12) return 0.125;
-  return layer >= 4 && layer <= 6 || layer === 9 || layer === 10 ? 1.5 : 0.75;
+  return layer === 9 || layer === 10 ? 1.5 : 0.75;
 }
 
 /** Slope per pixel and the measured centre and contrast of each recipe's light, in array order. */
@@ -31,12 +31,13 @@ export const ROCK_FINISH = [
   [2.353459045, 1.027052283, 1.077493072],
 ] as const;
 
+const NO_PAINT: readonly number[] = [];
 const PAINT_NAMES: readonly string[] = PAINTED_GRAIN_LAYERS.map(paintedGrainMaterial);
 
 /** Material pages fill their existing places in the table. An evicted texture can return in the same slot. */
 export class RockPaint {
   private readonly materials: readonly PackMaterial[];
-  private readonly slots = [[], [-1, -1, -1], [-1, -1]];
+  private readonly slots = [-1, -1];
   private scanAfter = 0;
 
   constructor(materials: readonly PackMaterial[]) {
@@ -48,21 +49,20 @@ export class RockPaint {
   }
 
   ready(kind: number, textures: ReadonlyMap<number, unknown>): readonly number[] | undefined {
-    const slots = this.slots[kind]!;
-    if (slots.includes(-1) && !this.scanAfter) {
+    if (kind === 0) return NO_PAINT;
+    if (this.slots.includes(-1) && !this.scanAfter) {
       this.scanAfter = 15;
       for (const material of this.materials) {
         const i = PAINT_NAMES.indexOf(material.id);
-        if (i >= 0 && i < 3) this.slots[1]![i] = material.mask;
-        else if (i >= 3) this.slots[2]![i - 3] = material.mask;
+        if (i >= 0) this.slots[i] = material.mask;
       }
     }
-    for (const slot of slots) if (!textures.has(slot)) return;
-    return slots;
+    for (const slot of this.slots) if (!textures.has(slot)) return;
+    return this.slots;
   }
 }
 
-export const ROCK_LAYERS = [[0, 1, 2, 3], [4, 5, 6], [7, 8, 9, 10, 11, 12]] as const;
+export const ROCK_LAYERS = [[0, 1, 2, 3], [], [7, 8, 9, 10, 11, 12]] as const;
 
 export function rockSurface(text: ProgramText, kind: number): ProgramText {
   const layers = ROCK_LAYERS[kind]!;
@@ -92,7 +92,7 @@ uniform float uRockSpan;
 vec3 rockLayer(int layer,vec2 uv,vec2 dx,vec2 dy) {
 ${reads.join("\n")}
 }
-void rockSurface(inout vec3 albedo,inout vec2 bump,float metal,vec2 uv) {
+void rockSurface(inout vec3 albedo,inout vec2 bump,vec2 uv) {
   vec2 dx=dFdx(uv), dy=dFdy(uv);
   float near=1.0-smoothstep(12.0,20.0,length(vRel));
   if (near<=0.0) return;
@@ -112,12 +112,11 @@ void rockSurface(inout vec3 albedo,inout vec2 bump,float metal,vec2 uv) {
   }
   vec3 grain=rockLayer(first,uv,dx,dy);
   if (next>0.06) grain=mix(grain,rockLayer(second,uv,dx,dy),next/(largest+next));
-  ${kind === 1 ? "float vein=smoothstep(0.08,0.55,metal);" : ""}
-  albedo*=mix(1.0,2.0*grain.r*grain.r,near*${kind === 1 ? "mix(0.75,1.0,vein)" : "1.0"});
-  bump+=near*(grain.gb*2.0-1.0)*${(0.5*127/255).toFixed(9)}${kind === 1 ? "*mix(0.6,1.0,vein)" : ""};
+  albedo*=mix(1.0,2.0*grain.r*grain.r,near);
+  bump+=near*(grain.gb*2.0-1.0)*${(0.5*127/255).toFixed(9)};
 }
 `;
   const fragment = text.fragment.replace("vec3 bumped(vec2 b)", shader + "vec3 bumped(vec2 b)")
-    .replace("vec3 n = bumped(bump);", "rockSurface(albedo,bump,mro.b,uv);\n  vec3 n = bumped(bump);");
+    .replace("vec3 n = bumped(bump);", "rockSurface(albedo,bump,uv);\n  vec3 n = bumped(bump);");
   return { ...text, fragment, samplers };
 }

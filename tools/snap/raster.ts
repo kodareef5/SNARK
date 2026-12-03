@@ -2632,7 +2632,7 @@ export class Rasterizer {
           for (let i = 0; i < 3; i++) eye[i] = -carried[i]! / dist;
           if (s.masked) dyed(albedo, base, s.tint, this.dyes, mask, mask2);
           else for (let c = 0; c < 3; c++) albedo[c] = base[c]! * s.tint[c]!;
-          if (s.rock) rockGrain(s.rock, albedo, bump, mro[2]!, mask, mask2, u, v, spread, dist);
+          if (s.rock) rockGrain(s.rock, albedo, bump, mask, mask2, u, v, spread, dist);
           if (s.print >= 0) printedOver(albedo, base, s.grey, p.printTable, s.print, this.prints[s.print] ?? null, p.printSwatches, u, v, ux, vx, uy, vy);
           if (s.pieceWear > 0) for (let i = 0; i < 3; i++) albedo[i]! *= wearShade(s.pieceWear);
           // As SURFACE's PIECE_SPALL: past worn, lost to its core in patches where the tier reads the finishes in full.

@@ -981,8 +981,7 @@ export class Scene {
     this.budget.end(this.now, p.triangles, p.drawCount);
     this.assets.end(p, loadTime);
     p.gpuBytes = this.assets.residency.ledger + this.assets.residency.reserved;
-    p.rockNear = this.assets.residency.rockNear;
-    if (p.gpuBytes > this.assets.gpuBudget) p.rockNear &= 2;
+    p.rockNear = p.gpuBytes <= this.assets.gpuBudget ? this.assets.residency.rockNear : 0;
     p.gpuSafeBytes = this.assets.gpuBudget * SAFE_SHARE;
     this.lap(4, at);
     return p;

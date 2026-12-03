@@ -92,7 +92,7 @@ export class RockGrain<P extends Linked> {
   frame(near: number, reserved: number, anisotropy: (target: number) => void): boolean {
     const gl = this.gl;
     this.paint.frame();
-    if (!(near & 5)) {
+    if (!near) {
       if (this.atlas || this.passes.length) {
         this.clearPasses();
         gl.deleteTexture(this.atlas);
@@ -161,10 +161,8 @@ export class RockGrain<P extends Linked> {
   choose(material: PackMaterial, textures: ReadonlyMap<number, WebGLTexture>, base: P, variant: number, near: number): P | undefined {
     const kind = rockGrainKind(material.id);
     if (kind < 0 || !(near & (1 << kind)) || !textures.has(material.mask) || kind === 2 && !textures.has(material.mask2)) return;
-    if (kind !== 1) {
-      this.wanted = true;
-      if (this.next !== ROCK_GENERATED.length) return;
-    }
+    this.wanted = true;
+    if (this.next !== ROCK_GENERATED.length) return;
     const slots = this.paint.ready(kind, textures);
     if (!slots) return;
     let variants = this.programs.get(base);

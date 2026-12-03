@@ -10,8 +10,9 @@
 Git holds the recipes: specs, Blender scripts, notes and credits. Pictures, models, sounds and
 packs come from the `art` release, which `bun run media art` installs
 ([distribution](../distribution/README.md)). A few small assets keep their files in Git
-instead. `distribution/bundled-art.json` lists them. The rocks also keep their blend masks
-beside their baking script. The build combines them with the rock meshes and pictures in the
-art release. Without the art the game runs on graybox meshes made from the content definitions.
+instead. `distribution/bundled-art.json` lists them. Limestone and rubble with shared grain
+keep their blend masks beside their baking script. The build combines them with the rock meshes
+and pictures in the art release. Without the art the game runs on graybox meshes made from the
+content definitions.
 
 `bun run build` copies the packs into `client/dist/assets`.

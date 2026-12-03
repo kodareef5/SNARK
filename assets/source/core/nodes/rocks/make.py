@@ -573,7 +573,8 @@ def make(name):
     os.makedirs(out, exist_ok=True)
     # The whole rock has its pictures at full size; what is left of it, seen less and lower, at half.
     for (n, form, highs, low), size in zip(pairs, (spec["texture"], spec["texture"] // 2)):
-        grain_weights(n, low, highs)
+        if spec["material"] != "ore" and n != "rubble_8_depleted":
+            grain_weights(n, low, highs)
         layers = baked(low, highs, size)
         # Where the bake wrote, islands and their margins: no stone's colour is black, and the bake clears to black.
         cover = layers["base"][:, :, :3].sum(axis=2) > 1e-5

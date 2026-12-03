@@ -297,7 +297,6 @@ def ore(name, span=1.5):
     height = t.mixf(height, vh, seam)
     rough = t.mixf(rough, vr, seam)
     metal = t.math("MULTIPLY", metal, seam)
-    i.grain_weights(fresh, seam)
     return i.finish(colour, rough, height, 0.02, metal)
 
 

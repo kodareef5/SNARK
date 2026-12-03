@@ -5,16 +5,15 @@ import { GRAIN_UNIT, PAINT_UNITS, ROCK_ATLAS_BYTES, ROCK_PEAK_BYTES, ROCK_GENERA
 import { sceneSet, sceneWorld } from "../fixtures/sceneworld.ts";
 import type { PackMaterial } from "../../shared/pack/pack.ts";
 
-test("ore reads its three painted surfaces and keeps its authored metal", () => {
+test("limestone reads its generated grain and keeps the hand-over", () => {
   const base = PROGRAMS.surfaceUndyed!(tierOf("high"), "rgba", false, true);
-  const ore = rockSurface(base, 1);
-  expect(ore.vertex).toBe(base.vertex);
-  expect(ore.samplers.uRockGrain).toBeUndefined();
-  expect([ore.samplers.uRockPaint0, ore.samplers.uRockPaint1, ore.samplers.uRockPaint2]).toEqual([...PAINT_UNITS]);
-  expect(ore.samplers.uRockMask).toBe(UNIT.maps + 3);
-  expect(ore.samplers.uRockMask2).toBeUndefined();
-  expect(ore.fragment).toContain("mix(0.6,1.0,vein)");
-  expect(ore.fragment).toContain("if (handDrops() || swapDrops()) discard;");
+  const limestone = rockSurface(base, 0);
+  expect(limestone.vertex).toBe(base.vertex);
+  expect(limestone.samplers.uRockGrain).toBe(GRAIN_UNIT);
+  expect(limestone.samplers.uRockPaint0).toBeUndefined();
+  expect(limestone.samplers.uRockMask).toBe(UNIT.maps + 3);
+  expect(limestone.samplers.uRockMask2).toBeUndefined();
+  expect(limestone.fragment).toContain("if (handDrops() || swapDrops()) discard;");
 });
 
 test("rubble mixes both weight maps and keeps the short rust pitch", () => {
@@ -22,27 +21,28 @@ test("rubble mixes both weight maps and keeps the short rust pitch", () => {
   const rubble = rockSurface(base, 2);
   expect(rubble.samplers.uRockMask2).toBe(UNIT.maps + 4);
   expect(rubble.samplers.uRockGrain).toBe(GRAIN_UNIT);
+  expect([rubble.samplers.uRockPaint0, rubble.samplers.uRockPaint1]).toEqual([...PAINT_UNITS]);
   expect(rubble.samplers.uRockPaint2).toBeUndefined();
   expect(rockTileMetres(12)).toBe(0.125);
   expect(rockTileMetres(10)).toBe(1.5);
   expect(ROCK_GENERATED).toContain(12);
 });
 
-test("ore waits for painted pages, uses their slots, and survives their eviction", () => {
+test("rubble waits for painted pages, uses their slots, and survives their eviction", () => {
   const mats: PackMaterial[] = [];
   const images = new Map<number, boolean>();
   const paint = new RockPaint(mats);
-  expect(paint.ready(1, images)).toBeUndefined();
-  for (const layer of [4, 5, 6]) {
+  expect(paint.ready(2, images)).toBeUndefined();
+  for (const layer of [9, 10]) {
     mats.push({ id: "core:rock_grain/" + layer, mask: layer } as PackMaterial);
     images.set(layer, true);
   }
   for (let frame = 0; frame < 16; frame++) paint.frame();
-  expect(paint.ready(1, images)).toEqual([4, 5, 6]);
-  images.delete(5);
-  expect(paint.ready(1, images)).toBeUndefined();
-  images.set(5, true);
-  expect(paint.ready(1, images)).toEqual([4, 5, 6]);
+  expect(paint.ready(2, images)).toEqual([9, 10]);
+  images.delete(10);
+  expect(paint.ready(2, images)).toBeUndefined();
+  images.set(10, true);
+  expect(paint.ready(2, images)).toEqual([9, 10]);
   expect(paint.ready(0, images)).toEqual([]);
 });
 
@@ -63,6 +63,18 @@ test("a distant rock and a depth-only draw leave the grain idle", () => {
   w.frame();
   r.material(material, 512, 12);
   expect(r.rockNear).toBe(0);
+});
+
+test("an over-budget frame suppresses nearby limestone and rubble grain", () => {
+  const w = sceneWorld(), assets = w.scene.assets, r = assets.residency;
+  const end = assets.end.bind(assets);
+  assets.end = (...args) => {
+    end(...args);
+    r.rockNear = (1 << 0) | (1 << 2);
+  };
+  expect(w.frame().rockNear).toBe(5);
+  r.reserve("scene textures", assets.gpuBudget);
+  expect(w.frame().rockNear).toBe(0);
 });
 
 test("the GPU budget charges scratch until the atlas is ready and releases on loss", () => {

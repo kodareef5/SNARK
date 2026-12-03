@@ -852,12 +852,9 @@ export class Residency {
     if (rock >= 0) {
       if (this.tier.finish === "light" || distance > 24 || pixels <= 0) roles = Math.min(roles, 3);
       else if (roles > 3) this.rockNear |= 1 << rock;
-      if (roles > 3 && rock > 0 && this.grainMesh >= 0 && this.known(this.grainMesh)) {
+      if (roles > 3 && rock === 2 && this.grainMesh >= 0 && this.known(this.grainMesh)) {
         const tilePixels = pixels * 1.5 / this.manifest.materials![m]!.span;
-        for (let i = rock === 1 ? 0 : 3; i < (rock === 1 ? 3 : 5); i++) {
-          const t = this.grainTextures[i]!;
-          if (t >= 0) this.shown(t, tilePixels, 0.5 / distance, false);
-        }
+        for (const t of this.grainTextures) if (t >= 0) this.shown(t, tilePixels, 0.5 / distance, false);
       }
     }
     const most = STEP0_SIZE << (this.matTop[m]! < this.cap ? this.matTop[m]! : this.cap);

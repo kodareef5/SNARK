@@ -26,7 +26,7 @@ const ERRORS = [0.008, 0.023, 0.043, 0.086, 0.6];
 /** A mesh's own pictures, baked from its solid, in its rock's folder: `rock_1` and `rock_1_depleted` side by side. */
 const baked = (name: string): MaterialSpec => {
   const dir = `tex/${name.replace("_depleted", "")}`;
-  const tops = rockTextureTops(name);
+  const tops = rockTextureTops(`core:rocks/${name}`);
   return { base: `${dir}/${name}_base.png`, normal: `${dir}/${name}_normal.png`, packed: `${dir}/${name}_orm.png`, tops };
 };
 

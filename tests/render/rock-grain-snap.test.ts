@@ -24,31 +24,30 @@ test("the CPU rust tile matches WebGL texels across its wrapping edge", () => {
   expect(generatedRockTile(12)).toBe(tile);
 });
 
-test("ore keeps its strongest two layers, eases off with distance and keeps gold", () => {
+test("rubble blends its two strongest layers and eases off with distance", () => {
   const { materials } = rockGrainMesh();
   const textures = new Map(materials!.map((m, i) => [m.mask, decodeTexture("mask", [[64 + 64 * i, 4 + 42 * i, 240 - 31 * i, 255]])]));
-  const material = { ...materials![0]!, id: "core:rocks/metal_rock_1", mask: 5 };
-  textures.set(5, decodeTexture("mask", [[128, 128, 0, 255]]));
-  const look = rockLook(1, material, new RockPaint(materials!), textures)!;
-  const shade = (distance: number, metal: number) => {
+  const material = { ...materials![0]!, id: "core:rocks/rubble_2", mask: 2, mask2: 3 };
+  textures.set(2, decodeTexture("mask", [[128, 128, 128, 255]]));
+  textures.set(3, decodeTexture("mask2", [[0, 0, 0, 255]]));
+  const look = rockLook(2, material, new RockPaint(materials!), textures)!;
+  const shade = (distance: number) => {
     const albedo = Float64Array.of(1, 1, 1), bump = Float64Array.of(0.5, 0.5);
-    rockGrain(look, albedo, bump, metal, Float64Array.of(0.5, 0.5, 0), new Float64Array(3), 0.3, 0.7, -10, distance);
+    rockGrain(look, albedo, bump, Float64Array.of(0.5, 0.5, 0.5), new Float64Array(3), 0.3, 0.7, -10, distance);
     return [albedo[0]!, bump[0]!, bump[1]!];
   };
-  const light = (2 * 192 + 64) / (3 * 255), x = (2 * 88 + 4) / (3 * 255), y = (2 * 178 + 240) / (3 * 255);
-  const full = shade(12, 1);
+  const light = (2 * 128 + 64) / (3 * 255), x = (2 * 46 + 4) / (3 * 255), y = (2 * 209 + 240) / (3 * 255);
+  const full = shade(12);
   expect(full[0]).toBeCloseTo(2 * light * light, 6);
   expect(full[1]).toBeCloseTo(0.5 + (2*x - 1) * (0.5*127/255), 6);
   expect(full[2]).toBeCloseTo(0.5 + (2*y - 1) * (0.5*127/255), 6);
-  expect(shade(20, 1)).toEqual([1, 0.5, 0.5]);
-  expect(shade(16, 1)[0]).toBeCloseTo((1 + full[0]!) / 2, 6);
-  expect(shade(12, 0)[0]).toBeCloseTo(1 + (full[0]! - 1) * 0.75, 6);
-  expect(shade(12, 0)[1]).toBeCloseTo(0.5 + (full[1]! - 0.5) * 0.6, 6);
+  expect(shade(20)).toEqual([1, 0.5, 0.5]);
+  expect(shade(16)[0]).toBeCloseTo((1 + full[0]!) / 2, 6);
 });
 
-test("the software frame keeps undyed ore while a mask is missing or evicted", () => {
-  const ore = "core:rocks/metal_rock_1";
-  const pack = parsePack(buildPack([squareMesh(ore, 1, ["base", "mask"]), rockGrainMesh()], defaultPalette()));
+test("the software frame keeps undyed rubble while paint is missing or evicted", () => {
+  const rubble = "core:rocks/rubble_2";
+  const pack = parsePack(buildPack([squareMesh(rubble, 1, ["base", "mask", "mask2"]), rockGrainMesh()], defaultPalette()));
   const stage = new Stage(pack, 48, 40);
   [stage.cam.x, stage.cam.y, stage.cam.z, stage.cam.yaw] = [0, 0.5, 1.5, Math.PI];
   const slot = (id: string) => pack.header.textures!.findIndex(t => t.id === id);
@@ -56,18 +55,22 @@ test("the software frame keeps undyed ore while a mask is missing or evicted", (
     stage.begin();
     stage.packet.tier = tier;
     setup();
-    stage.add(ore, 0, { x: 0, y: 0, z: 0, regions: [dye, dye, dye, dye, dye, dye] });
+    stage.add(rubble, 0, { x: 0, y: 0, z: 0, regions: [dye, dye, dye, dye, dye, dye] });
     const picture = stage.render(), middle = 4 * (24 + 20 * 48);
     return Array.from(picture.slice(middle, middle + 3));
   };
-  const send = (id: string, role: "base" | "mask", bytes: number[]) => stage.texture(slot(id), role, [Uint8Array.from(bytes)]);
-  const plain = draw(() => send(ore + "/base", "base", [160, 140, 120, 255]));
-  expect(draw(() => send(ore + "/mask", "mask", [255, 0, 0, 255]), 38)).toEqual(plain);
+  const send = (id: string, role: "base" | "mask" | "mask2", bytes: number[]) => stage.texture(slot(id), role, [Uint8Array.from(bytes)]);
+  const plain = draw(() => send(rubble + "/base", "base", [160, 140, 120, 255]));
+  const uploadMasks = () => {
+    send(rubble + "/mask", "mask", [0, 255, 0, 255]);
+    send(rubble + "/mask2", "mask2", [0, 0, 0, 255]);
+  };
+  expect(draw(uploadMasks, 38)).toEqual(plain);
   const painted = draw(() => {
-    for (const layer of [4, 5, 6]) send(paintedGrainMaterial(layer) + "/mask", "mask", [80, 180, 90, 255]);
+    for (const layer of [9, 10]) send(paintedGrainMaterial(layer) + "/mask", "mask", [80, 180, 90, 255]);
   });
   expect(painted).not.toEqual(plain);
   expect(draw(() => {}, 38)).toEqual(painted);
   expect(draw(() => {}, 38, { ...tierOf("medium"), finish: "light" })).toEqual(plain);
-  expect(draw(() => stage.packet.texDrops.push(slot(paintedGrainMaterial(6) + "/mask")))).toEqual(plain);
+  expect(draw(() => stage.packet.texDrops.push(slot(paintedGrainMaterial(9) + "/mask")))).toEqual(plain);
 });
