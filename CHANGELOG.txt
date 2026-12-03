@@ -1,3 +1,18 @@
+v0.0.19 — 2026-12-03
+
+Rex Tek saddle
+- At level 95, upgrade a Rex saddle at the Tek workstation. The new saddle gives 45 armor.
+- Load Element Shards into your Rex and press G to fire its shoulder emitters. Each pulse uses one shard. Left-click still bites and right-click still roars.
+
+Graphics and downloads
+- In Miami, the full desktop download on High fell from 1.35 GB to 485 MB for clients using BC textures.
+- Limestone and rubble share their fine surface detail. All six ores keep their original relief and metallic seams.
+- Desktop clients can reopen cached textures offline. Damage and decay marks download at the size your graphics setting uses.
+
+Hosting
+- Hosts with a local cooked-picture archive can build the smaller desktop textures without Pillow.
+- A fresh art install keeps the plasma pack that ships with the game.
+
 v0.0.18 — 2026-12-02
 
 Jet
