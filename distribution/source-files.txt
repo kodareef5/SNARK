@@ -3801,7 +3801,6 @@ assets/source/core/items/weapons/firearms/tex/steel/steel_base_1024.png
 assets/source/core/items/weapons/firearms/tex/steel/steel_height_1024.png
 assets/source/core/items/weapons/firearms/tex/steel/steel_normal_1024.png
 assets/source/core/items/weapons/firearms/tex/steel/steel_orm_1024.png
-assets/source/core/items/weapons/plasma/plasma.snpk
 assets/source/core/items/weapons/thrown/tex/hide/hide_base_1024.png
 assets/source/core/items/weapons/thrown/tex/hide/hide_height_1024.png
 assets/source/core/items/weapons/thrown/tex/hide/hide_normal_1024.png

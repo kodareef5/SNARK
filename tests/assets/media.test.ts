@@ -10,6 +10,8 @@ afterAll(() => rmSync(top, { recursive: true, force: true }));
 const cache = join(top, "cache");
 const FILE = "assets/source/core/toy/toy.snpk";
 
+const archiveMembers = new Map<string, string[]>();
+
 interface Item {
   name: string;
   file: string;
@@ -30,6 +32,7 @@ function archive(name: string, files: Record<string, string | Uint8Array>, keep 
   expect(Bun.spawnSync(["zstd", "-q", "-o", packed], { stdin: members.stdout }).exitCode).toBe(0);
   const bytes = readFileSync(packed);
   const sha256 = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+  archiveMembers.set(sha256, Object.keys(files));
   const item = { name, file: `${name}.${sha256.slice(0, 12)}.tar.zst`, bytes: bytes.length, sha256 };
   if (keep) {
     mkdirSync(join(cache, "downloads"), { recursive: true });
@@ -49,6 +52,8 @@ function checkout(items: Item[], pictures?: Item): string {
 }
 
 function pin(root: string, items: Item[], pictures?: Item): void {
+  const paths = items.flatMap(item => archiveMembers.get(item.sha256) ?? []);
+  writeFileSync(join(root, "distribution/source-files.txt"), paths.join("\n") + "\n");
   writeFileSync(join(root, "distribution/release.json"), JSON.stringify({ repository: "nobody/nothing", art: { release: "art", id: "an-id", files: items }, kits: { release: "map-kits", files: [] }, ...(pictures && { pictures: { files: [pictures] } }) }));
 }
 
@@ -99,6 +104,22 @@ test.skipIf(!can)("a file that was there before is replaced only with --force", 
   expect(readFileSync(join(root, FILE), "utf8")).toBe("my own");
   expect(media(root, "art", "--offline", "--force").status).toBe(0);
   expect(statSync(join(root, FILE)).ino).toBe(statSync(stored(toy)).ino);
+});
+
+test.skipIf(!can)("an old archive preserves art now shipped with the source", () => {
+  const hide = "assets/source/core/toy/tex/hide.png";
+  const toy = archive("core-bundled", { [FILE]: "old pack", [hide]: "a picture" });
+  const root = checkout([toy]);
+  writeFileSync(join(root, "distribution/source-files.txt"), hide + "\n");
+  mkdirSync(dirname(join(root, FILE)), { recursive: true });
+  writeFileSync(join(root, FILE), "bundled pack");
+  expect(media(root, "art", "--offline").status).toBe(0);
+  expect(readFileSync(join(root, FILE), "utf8")).toBe("bundled pack");
+  expect(readFileSync(join(root, hide), "utf8")).toBe("a picture");
+
+  writeFileSync(join(root, FILE), "edited pack");
+  expect(media(root, "art", "--force").status).toBe(0);
+  expect(readFileSync(join(root, FILE), "utf8")).toBe("edited pack");
 });
 
 test.skipIf(!can)("an offline run takes a newly pinned archive, but not over a file this checkout changed", () => {

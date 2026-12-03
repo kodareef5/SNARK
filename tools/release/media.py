@@ -122,7 +122,7 @@ def unpack(item):
                 raise
 
 
-def install_archive(item, replace, copy, before):
+def install_archive(item, replace, copy, before, source_files):
     """Link the archive's files beside the tracked recipes. A file that differs is replaced only where it is still
     what this installer left: its link to `before`, the folder of the archive installed until now, or a copy of that
     file nobody has edited. An edited file stops the run unless `replace` (--force) is given."""
@@ -130,10 +130,13 @@ def install_archive(item, replace, copy, before):
     for file in sorted(folder.rglob("*")):
         if file.is_dir():
             continue
+        path = file.relative_to(folder)
+        # An old archive can carry a file the checkout now supplies.
+        if path.as_posix() not in source_files:
+            continue
         if file.stat().st_mode & 0o222:
             raise SystemExit(f"{file} was made writable, so it may have been written through a link. "
                              f"Remove {folder} and run this again.")
-        path = file.relative_to(folder)
         target = ROOT / path
         target.parent.mkdir(parents=True, exist_ok=True)
         if os.path.lexists(target):
@@ -162,11 +165,12 @@ def install_art(names, force, offline=False, copy=False):
         fetch(ART["release"], packed)
     elif not all(cached(f) for f in packed):
         raise SystemExit("Art this commit pins is not on this machine yet. Run: bun run media art")
+    source_files = set((ROOT / "distribution/source-files.txt").read_text().splitlines())
     for item in todo:
         unpack(item)
         was = state.get(item["name"])
         # A newer pin replaces only what the last install left untouched, by hand or from the check. An edit needs --force.
-        install_archive(item, force, copy, was and home(item["name"], was))
+        install_archive(item, force, copy, was and home(item["name"], was), source_files)
         state[item["name"]] = item["sha256"]
         part = INSTALLED.with_name(f"{INSTALLED.name}.{os.getpid()}.part")
         part.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
