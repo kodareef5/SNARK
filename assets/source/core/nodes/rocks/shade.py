@@ -130,6 +130,16 @@ class Inputs:
             t.set(sep.inputs[0], a.outputs["Color"])
             self.marks.update(zip(keys, (sep.outputs[0], sep.outputs[1], sep.outputs[2], a.outputs["Alpha"])))
 
+    def grain_weights(self, *weights):
+        """Each RGB picture holds three successive overlays on the underlying rock."""
+        for n in range(0, len(weights), 3):
+            channels = self.t.node("ShaderNodeCombineColor")
+            for k, weight in enumerate(weights[n:n + 3]):
+                self.t.set(channels.inputs[k], weight)
+            emit = self.t.node("ShaderNodeEmission")
+            emit.name = f"emit_w{n // 3}"
+            self.t.set(emit.inputs["Color"], channels.outputs[0])
+
     def finish(self, colour, rough, height, distance, metal=0.0):
         """The surface, and two emissions make.py bakes through: the base colour (a metal's, too) and the metalness."""
         t = self.t
@@ -250,6 +260,7 @@ def limestone(name, span=1.5):
     bark_c = t.mix(t.mix(bark_c, t.rgb(116, 106, 92), 0.35), t.rgb(70, 62, 52), t.math("MULTIPLY", t.math("SUBTRACT", 1.0, bark_h), 0.55))
     colour = t.mix(colour, bark_c, bark)
     height = t.mixf(height, t.math("ADD", t.math("MULTIPLY", bark_h, 0.7), 0.15), bark)
+    i.grain_weights(crust, fresh, bark)
     return i.finish(colour, t.mixf(rough, bark_r, bark), height, 0.04)
 
 
@@ -286,6 +297,7 @@ def ore(name, span=1.5):
     height = t.mixf(height, vh, seam)
     rough = t.mixf(rough, vr, seam)
     metal = t.math("MULTIPLY", metal, seam)
+    i.grain_weights(fresh, seam)
     return i.finish(colour, rough, height, 0.02, metal)
 
 
@@ -315,8 +327,9 @@ def rubble(name, span=1.5):
     # Concrete: cast faces, and broken ones where it snapped (and where a pick has just broken it).
     cut = t.math("MAXIMUM", t.ramp(broken, 0.3, 0.7), fresh)
     s = blend(layer("cast"), layer("broken"), cut)
-    s = blend(s, layer("coral"), t.ramp(kind, 0.2, 0.35))
-    s = blend(s, layer("block"), t.ramp(kind, 0.7, 0.85))
+    coral, block = t.ramp(kind, 0.2, 0.35), t.ramp(kind, 0.7, 0.85)
+    s = blend(s, layer("coral"), coral)
+    s = blend(s, layer("block"), block)
     # Stucco and its paint, on a wall's outer face.
     face = t.ramp(paint, 0.3, 0.7)
     s = blend(s, layer("stucco"), face)
@@ -337,4 +350,5 @@ def rubble(name, span=1.5):
     # Rebar: rusted iron.
     r = layer("rust", 0.25)
     colour = t.mix(colour, r[0], rust)
+    i.grain_weights(cut, coral, block, face, rust)
     return i.finish(colour, t.mixf(s[2], r[2], rust), t.mixf(s[1], r[1], rust), 0.03)

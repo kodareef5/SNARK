@@ -5,6 +5,7 @@
 // eight triangles far.ts fitted to the level drawn where near hands it to far.
 
 import type { MaterialSpec, PiecesAsset } from "../../../../../tools/art/spec.ts";
+import { rockTextureTops } from "../../../../../tools/art/rock-grain.ts";
 
 const ROCKS = [
   ...["rock_1", "rock_2", "rock_3", "rock_4", "rock_5", "rock_6"],
@@ -25,7 +26,8 @@ const ERRORS = [0.008, 0.023, 0.043, 0.086, 0.6];
 /** A mesh's own pictures, baked from its solid, in its rock's folder: `rock_1` and `rock_1_depleted` side by side. */
 const baked = (name: string): MaterialSpec => {
   const dir = `tex/${name.replace("_depleted", "")}`;
-  return { base: `${dir}/${name}_base.png`, normal: `${dir}/${name}_normal.png`, packed: `${dir}/${name}_orm.png` };
+  const tops = rockTextureTops(name);
+  return { base: `${dir}/${name}_base.png`, normal: `${dir}/${name}_normal.png`, packed: `${dir}/${name}_orm.png`, tops };
 };
 
 export default {

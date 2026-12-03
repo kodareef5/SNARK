@@ -519,6 +519,40 @@ test("Download all keeps the drawn finish maps and a body's hurt and decay steps
   expect(named).toEqual([...hashes(BASE, 256), ...hashes(HORN, 256)]);
 });
 
+test("a close ore rock shares painted grain, while a light tier keeps its broad maps", () => {
+  const set = texturedSet(2, 256, ["bc"], 8);
+  const { manifest } = set;
+  const materials = manifest.materials!;
+  materials[0] = { ...materials[0]!, id: "core:rocks/metal_rock_1" };
+  manifest.meshes[1]!.id = "core:rock_grain";
+  const paint = materials[2]!.mask;
+  materials[2] = { ...materials[2]!, id: "core:rock_grain/4", base: -1, normal: -1, mro: -1, mask2: -1 };
+  const w = world([], {}, {}, set);
+  const wanted = (t: number) => w.r.textureState()[t]!.wanted;
+  w.frame(0);
+  w.r.material(0, 400, 30);
+  expect(wanted(paint)).toBe(false);
+  w.r.material(0, 400, 3);
+  expect(wanted(paint)).toBe(true);
+  expect(wanted(MASK)).toBe(true);
+  const light = forTouch(tierOf("medium"), true);
+  w.r.tier = light;
+  w.r.begin(16);
+  w.r.material(0, 400, 3);
+  expect(wanted(BASE)).toBe(true);
+  expect(wanted(paint)).toBe(false);
+  expect(wanted(MASK)).toBe(false);
+  const named = new Set<string>();
+  w.port.fill = (parts) => { for (const { part } of parts) named.add(part.hash); };
+  w.r.download(light);
+  const hashes = (t: number) => manifest.textures![t]!.in.bc!.hash;
+  expect(hashes(BASE).every((h) => named.has(h))).toBe(true);
+  expect(hashes(paint).some((h) => named.has(h))).toBe(false);
+  expect(hashes(MASK).some((h) => named.has(h))).toBe(false);
+  w.r.download(tierOf("medium"));
+  expect(hashes(paint).every((h) => named.has(h))).toBe(true);
+});
+
 test("a later page adds the finer step of a texture its material shares", () => {
   const set = texturedSet(2, 512, ["bc"], 8);
   const { manifest } = set;

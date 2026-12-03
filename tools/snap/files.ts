@@ -17,6 +17,8 @@ import { defaultPalette } from "../../shared/pack/palette.ts";
 import { pictureBytes, topIn, type TextureRole } from "../../shared/pack/texture.ts";
 import { findAssets } from "../art/assets.ts";
 import { materialsOf, mipsOf, pictureFiles, type Material } from "../art/materials.ts";
+import { rockGrainHeader, rockGrainSources } from "../art/rock-grain.ts";
+import type { TextureSource } from "../pack/encode.ts";
 import { SOURCE, readPacks } from "../art/source.ts";
 import { buildCorePack, farMesh, grayboxMeshes, withArt } from "../pack/build.ts";
 import { landmarkArt } from "../pack/far.ts";
@@ -28,6 +30,11 @@ import { weaponMeshes } from "../pack/weapons.ts";
 import { fireMeshes } from "../pack/fire.ts";
 import { splashMeshes } from "../pack/splash.ts";
 import { buildPack, type SourceMesh } from "../pack/write.ts";
+
+interface ReviewMaterial extends Material {
+  /** A texture assembled from several pictures or baked as independent channels. */
+  source?: TextureSource;
+}
 
 export const SNAP_CACHE = resolve(import.meta.dir, "../../.cache/snap");
 
@@ -49,7 +56,7 @@ const MADE_FROM: Readonly<Record<TextureRole, readonly string[]>> = {
 };
 
 /** The code that makes a texture from its pictures. A change to it makes every texture again. */
-const MAKERS = ["../pack/image.ts", "../pack/mask.ts", "../pack/texture.ts", "../art/materials.ts", "files.ts"];
+const MAKERS = ["../art/rock-grain.ts", "../pack/image.ts", "../pack/mask.ts", "../pack/texture.ts", "../art/materials.ts", "files.ts"];
 let makers: string | null = null;
 
 /**
@@ -57,18 +64,21 @@ let makers: string | null = null;
  * pictures it is made from and the code that makes it are the same bytes as when it was kept there, and kept there
  * where the cache can be written.
  */
-export function rgbaOf(m: Material, role: TextureRole, top: number, cache: string | null = SNAP_CACHE): RgbaTexture {
+export function rgbaOf(m: ReviewMaterial, role: TextureRole, top: number, cache: string | null = SNAP_CACHE): RgbaTexture {
   const side = topIn("rgba", top);
   const sizes = Array.from({ length: Math.log2(side) + 1 }, (_, k) => pictureBytes("rgba", role, 1 << k, 1));
   const hash = createHash("sha256").update((makers ??= MAKERS.map((f) => readFileSync(join(import.meta.dir, f), "utf8")).join("\0")));
   hash.update(JSON.stringify([role, top]));
-  const files = pictureFiles(m);
-  for (const what of MADE_FROM[role]) if (files[what] !== undefined && existsSync(files[what])) hash.update(what).update(readFileSync(files[what]));
+  if (m.source) hash.update(m.source.key!());
+  else {
+    const files = pictureFiles(m);
+    for (const what of MADE_FROM[role]) if (files[what] !== undefined && existsSync(files[what])) hash.update(what).update(readFileSync(files[what]));
+  }
   const key = hash.digest("hex");
   const file = cache === null ? null : join(cache, key.slice(0, 2), key);
   let bytes = file !== null && existsSync(file) ? new Uint8Array(readFileSync(file)) : null;
   if (bytes === null || bytes.length !== sizes.reduce((a, b) => a + b, 0)) {
-    const made = rgbaTexture(role, mipsOf(m, role, top)).pictures;
+    const made = rgbaTexture(role, m.source ? m.source.mips() : mipsOf(m, role, top)).pictures.slice(0, sizes.length);
     bytes = new Uint8Array(made.reduce((n, p) => n + p.length, 0));
     made.reduce((at, p) => (bytes!.set(p, at), at + p.length), 0);
     // A cache that cannot be written to, as from a painter's sandbox, is only read.
@@ -84,12 +94,22 @@ export function rgbaOf(m: Material, role: TextureRole, top: number, cache: strin
 }
 
 /** Every texture the packs under `source` name, by id, with the material it is made from and its top as the pack has it. */
-export async function namedTextures(source: string = SOURCE): Promise<Map<string, { material: Material; role: TextureRole; top: number }>> {
-  const out = new Map<string, { material: Material; role: TextureRole; top: number }>();
+export async function namedTextures(source: string = SOURCE): Promise<Map<string, { material: ReviewMaterial; role: TextureRole; top: number }>> {
+  const out = new Map<string, { material: ReviewMaterial; role: TextureRole; top: number }>();
   for (const asset of await findAssets(source)) {
     if (!existsSync(asset.file)) continue;
     const materials = materialsOf(asset);
-    for (const t of parsePack(new Uint8Array(readFileSync(asset.file))).header.textures ?? []) {
+    const header = parsePack(new Uint8Array(readFileSync(asset.file))).header;
+    const rock = asset.id === "core:rocks";
+    if (rock) {
+      rockGrainHeader(header);
+      for (const t of rockGrainSources(asset.dir, header)) {
+        const material = { id: t.id.slice(0, t.id.lastIndexOf("/")), name: t.id, dir: asset.dir, spec: {}, source: t };
+        out.set(t.id, { material, role: t.role, top: t.top });
+      }
+    }
+    for (const t of header.textures ?? []) {
+      if (rock && (t.role === "mask" || t.role === "mask2")) continue;
       const material = materials.find((m) => t.id === `${m.id}/${t.role}`);
       if (!material) throw new Error(`${asset.id}: its pack names the texture ${t.id}, which no material in its asset.ts has. Build it again`);
       out.set(t.id, { material, role: t.role, top: t.top });

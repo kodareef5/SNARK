@@ -22,6 +22,7 @@ import { PictureArray } from "./picture-array.ts";
 import {
   AT_DRAW, AT_FRAME, AT_TILES, Drawn, SEND_1F, SEND_1I, SEND_2F, SEND_3F, SEND_3FV, SEND_FLOATS, SHELL_UNIFORMS, type UniformRow,
 } from "../core/render/uniforms.ts";
+import type { RockGrain } from "./rock-grain.ts";
 import { made, type Made } from "./texgen.ts";
 import type { Orders, Texgen } from "../core/texgen/engine.ts";
 import { memoryCheckDue } from "../core/memory-check.ts";
@@ -317,6 +318,8 @@ export class GlRenderer {
   /** The textures the card makes (texgen.ts) and their engine, once `makeWith` has its programs ready. */
   private gen!: Made;
   private texgen: Texgen | null = null;
+  private rocks?: RockGrain<Program>;
+  private rockLoad?: Promise<void>;
   private readonly anisotropyOf = (target: number): void => void (this.warmed && this.anisotropy(target));
   /** What the rows of a program's uniforms read (uniforms.ts): the frame, and the draw being drawn; and where a row's floats are put. */
   private readonly drawn: Drawn;
@@ -455,6 +458,8 @@ export class GlRenderer {
     this.neutral = [];
     this.world = [null, null, null];
     this.gen = made(gl, UNIT.texgen);
+    this.rocks = undefined;
+    this.rockLoad = undefined;
     this.worldSide = [0, 0, 0];
     this.current = this.warmed = this.mapped = this.vao = this.arrayBuffer = null;
     // Where the browser can, programs compile and link away from the page, which asks after one only to draw with it.
@@ -881,8 +886,9 @@ export class GlRenderer {
   }
 
   /** Program `n` of the frame's tier, begun the first time it is asked for. */
-  private program(n: number, light = this.light > 0, tier = this.warmed!): Program {
+  private program(n: number, light = this.light > 0, tier = this.warmed!, surface?: (text: ProgramText) => ProgramText): Program {
     let text = Object.values(PROGRAMS)[n]!(tier, this.format, this.shadowLookup === "hard", light);
+    if (surface) text = surface(text);
     const name = Object.keys(PROGRAMS)[n]!;
     const probes = GlRenderer.probes, scene = !/^(finish|bloom|depth|mirage)/.test(name) && text.fragment.includes("out vec4 o;");
     const flat = probes.has("plain") || [...probes].some((q) => q.startsWith("plain-") && name.startsWith(q.slice(6)));
@@ -893,8 +899,8 @@ export class GlRenderer {
     if (scene && flat) text = { ...text, fragment: text.fragment.replace("void main() {", "void main() {\n  o = vec4(0.3, 0.35, 0.4, 1.0);\n  return;\n") };
     else if (scene && probes.has("heavy")) text = { ...text, fragment: `${text.fragment.replace("void main() {", "void realMain() {")}\nvoid main() {\n  realMain();\n  float h = 0.0;\n  for (int i = 0; i < 64; i++) h += sin(gl_FragCoord.x * 0.01 * float(i) + gl_FragCoord.y * 0.013 + h);\n  o.rgb += h * 1e-7;\n}\n` };
     const key = n + text.defines + text.vertex + text.fragment;
-    const made = this.linked.get(key) ?? this.linked.set(key, this.link(text, UNIFORMS[n]!, Object.keys(PROGRAMS)[n] + (light ? "" : " unlit"))).get(key)!;
-    return light === this.light > 0 && tier === this.warmed ? (this.made[n] = made) : made;
+    const made = this.linked.get(key) ?? this.linked.set(key, this.link(text, UNIFORMS[n]!, name + (surface ? " rock" : "") + (light ? "" : " unlit"))).get(key)!;
+    return !surface && light === this.light > 0 && tier === this.warmed ? (this.made[n] = made) : made;
   }
 
   /**
@@ -1384,9 +1390,9 @@ export class GlRenderer {
    * pointing its samplers at their units; and sets what its draws share where the step or the frame has changed since
    * it last drew: the frame's uniforms are set here and nowhere else.
    */
-  private use(n: number, p: FramePacket): Program {
+  private use(n: number, p: FramePacket, override?: Program): Program {
     const gl = this.gl;
-    const prog = this.made[n] ?? this.program(n);
+    const prog = override ?? this.made[n] ?? this.program(n);
     this.using = n;
     const at = prog.at;
     if (prog.text && !this.setUp(prog)) {
@@ -1512,6 +1518,7 @@ export class GlRenderer {
     // and it is not timed apart.
     this.set(false, false, false);
     this.mark(PASS_MAKING);
+    if (this.rocks?.frame(p.rockNear, p.rockBytes, this.anisotropyOf)) this.current = this.vao = null;
     if (this.texgen && this.gen.draw(this.texgen.frame(p.texgenSide, p.tier, !this.passes?.on, (p.texgenHolds = this.texgen.holds, p.texgenWant)), this.job, this.anisotropyOf)) {
       this.current = null;
       this.vao = this.gen.vao;
@@ -1756,6 +1763,7 @@ export class GlRenderer {
       this.askFrame = this.serial;
     }
     this.mark(-1);
+    p.rockBytes = this.rocks?.bytes ?? 0;
     this.detailAtlas?.afterDraw(performance.now());
   }
 
@@ -1788,7 +1796,15 @@ export class GlRenderer {
     // In the far depth range a building's pixel is past what lights only near the eye (programs.ts flatFar).
     const chosen = drawProgram(p, d, c.material);
     const far = chosen === PROGRAM.flat && s === STEP_FAR && p.split > 0 && this.farFlat && p.frame[FAR_LOOK_AT + 2] !== FAR_LOOK_NEAR;
-    const prog = this.use(!far ? chosen : this.cityFar && p.drawBuffer[d] === CITY_BUFFER ? PROGRAM.cityFar : PROGRAM.flatFar, p);
+    let grain: Program | undefined;
+    if (this.serial > 1 && p.rockNear && (chosen === PROGRAM.surfaceUndyed || chosen === PROGRAM.surfaceUndyedWhole) && p.tier.finish === "full" && c.material!.mask >= 0 && c.material!.id.startsWith("core:rocks/")) {
+      if (!this.rocks) this.rockLoad ??= import("./rock-grain.ts").then(module => {
+        this.rocks = new module.RockGrain(gl, this.materials, (n, patch) => this.program(n, this.light > 0, this.warmed!, patch));
+      }).catch(() => { setTimeout(() => { this.rockLoad = undefined; }, 5000); });
+      else grain = this.rocks.choose(c.material!, this.textures, this.made[chosen] ?? this.program(chosen), chosen, p.rockNear);
+    }
+    const prog = this.use(!far ? chosen : this.cityFar && p.drawBuffer[d] === CITY_BUFFER ? PROGRAM.cityFar : PROGRAM.flatFar, p, grain);
+    if (grain) this.rocks!.span(prog, c.material!);
     const fire = (flags & DRAW_FIRE) !== 0;
     this.set(blend, (textured || !blend || fire) && (flags & DRAW_TWO_SIDED) === 0, (flags & DRAW_CUTOUT) !== 0, false, fire);
     this.give(prog, prog.draw);

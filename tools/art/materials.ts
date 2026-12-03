@@ -17,6 +17,7 @@ import { baseMips, layerPicture, packMro, packedMips, readPicture, type Picture 
 import { checkMasks, maskMips, readMasks, readRegions } from "../pack/mask.ts";
 import { materialMips, type MaterialMaps } from "../pack/texture.ts";
 import { findAssets, landmarkOf, type Asset } from "./assets.ts";
+import { rockGrainHeader, rockGrainSources } from "./rock-grain.ts";
 import { SOURCE } from "./source.ts";
 import type { MaterialSpec } from "./spec.ts";
 
@@ -236,10 +237,17 @@ export async function gameTextures(source: string = SOURCE, landmark: string | n
       const used = materials.filter(m => named.some(t => t.id === `${m.id}/${t.role}`));
       if (used.some(m => Object.values(pictureFiles(m)).some(file => !existsSync(file)))) {
         for (const mesh of header.meshes) flatMeshes.add(mesh.id);
+        if (asset.id === "core:rocks") flatMeshes.add("core:rock_grain");
         continue;
       }
     }
+    const grain = asset.id === "core:rocks";
+    if (grain) {
+      rockGrainHeader(header);
+      for (const t of rockGrainSources(asset.dir, header)) out.set(t.id, t);
+    }
     for (const t of named) {
+      if (grain && (t.role === "mask" || t.role === "mask2")) continue;
       const m = materials.find((m) => t.id === `${m.id}/${t.role}`);
       if (!m) throw new Error(`${asset.id}: its pack names the texture ${t.id}, which no material in its asset.ts has. Build it again`);
       const had = out.get(t.id);

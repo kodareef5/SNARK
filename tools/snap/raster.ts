@@ -12,6 +12,10 @@ import { exhaustLight, polishedSky, polishMask } from "../../client/core/render/
 import { visor, weatherVehicle, BURNT_SHEET, PAINT, coatWear, glossRoughness, wheelFinish, rubberShare, tireRelief, finishSeed, fixtureFace, receiver, streetMirror, worldReceiver } from "../../client/core/render/street-finish.ts";
 import { bodyOpen, tyreOpen } from "../../client/core/render/vehicle-shade.ts";
 import type { RoadSectors } from "../../shared/world/roadframe.ts";
+import { rockGrainKind } from "../../content/rock-grain.ts";
+import { RockPaint } from "../../client/core/render/rock-grain.ts";
+import { drawProgram, PROGRAM } from "../../client/core/render/programs.ts";
+import { rockLook, rockGrain, type RockLook } from "./rock-grain.ts";
 import { decodeTexture, sample, type Texture } from "../../client/core/render/cpu-texture.ts";
 import { DRY_ASPHALT, MASK_LAYER, MASK_MATERIALS, SURFACE_NAMES, surfaceIndex, surfaceMaterial } from "../../content/surfaces.ts";
 import { FACADE_COLOURS, FACADE_TIERS, KIND, ROOM_OPEN_LEAST, ROOM_OUT, facadeFarColour, facadeKind, facadeMarks, facadeOut, facadeSurface, type FacadeSample, type FacadeTier } from "../../client/core/render/facade.ts";
@@ -111,6 +115,7 @@ function surfaceOf(entries: Uint8Array, skin: Uint8Array | null, range: readonly
  * flags say, and its layer with the level it is drawn at, 0 for none.
  */
 interface Surfaced {
+  rock?: RockLook;
   /** A built piece's damage stage (piece-fit.ts), 0 for any other draw. */
   pieceWear: number;
   label: number;
@@ -801,6 +806,7 @@ export class Rasterizer {
   private readonly tri = new Float64Array(3 * 7);
   private readonly poly = new Float64Array(5 * 7);
   private readonly cutScratch = new Float64Array(5 * (CARRIED + 4));
+  private readonly rockPaint: RockPaint;
   private readonly textures = new Map<number, Texture>();
   /** The prints' layers as the card holds them (render/prints.ts), and the array's side and layers. */
   private prints: (PrintPicture | null)[] = [];
@@ -894,6 +900,7 @@ export class Rasterizer {
     this.pack = pack;
     this.hf = hf;
     this.manifest = manifest;
+    this.rockPaint = new RockPaint((manifest ?? pack.header)?.materials ?? []);
     this.finish = finishTable(pack.palette, manifest ?? pack.header ?? { meshes: [] });
     this.color = new Uint8ClampedArray(width * height * 4);
     this.depth = new Float32Array(width * height);
@@ -987,6 +994,7 @@ export class Rasterizer {
   /** Draws a packet whose uploads the rasterizer already holds. */
   drawFrame(packet: FramePacket): void {
     this.packet = packet;
+    this.rockPaint.frame();
     trueSun(packet.frame, this.sun);
     const materials = (this.manifest ?? this.pack.header)?.materials ?? [];
     const finishes = SURFACE_NAMES.map((name) => materials.find((m) => m.id === surfaceMaterial(name)));
@@ -2004,9 +2012,13 @@ export class Rasterizer {
     if (!surface) throw new Error(`draw ${d} is textured, and the surface of its level is not on the graphics card`);
     if (!material) throw new Error(`draw ${d} uses material ${p.drawMaterial[d]}, which the pack does not have`);
     const flags = p.drawFlags[d]!;
+    const kind = rockGrainKind(material.id);
+    const chosen = kind >= 0 && p.tier.finish === "full" ? drawProgram(p, d, material) : -1;
+    const rock = chosen === PROGRAM.surfaceUndyed || chosen === PROGRAM.surfaceUndyedWhole
+      ? rockLook(kind, material, this.rockPaint, this.textures) : undefined;
     const maps = MAP_ROLES.map((role, k) => {
       const t = this.textures.get(material[role]);
-      if (!t && material[role] >= 0 && role !== "normal" && role !== "mro") throw new Error(`draw ${d} uses ${material.id}, whose ${role} texture is not on the graphics card`);
+      if (!t && material[role] >= 0 && role !== "normal" && role !== "mro" && (kind < 0 || role === "base")) throw new Error(`draw ${d} uses ${material.id}, whose ${role} texture is not on the graphics card`);
       return t ?? NEUTRALS[k]!;
     });
     const level = p.drawLayer[d]!;
@@ -2018,7 +2030,7 @@ export class Rasterizer {
     const mesh = (this.manifest ?? this.pack.header).meshes[p.drawMesh[d]!]!;
     const rig = this.pack.header.rigs?.[mesh.rig ?? -1];
     const wheels = p.drawWheelBones[d]!, finish = p.drawStreetMaterial[d]!;
-    const s: Surfaced = { pieceWear: 0, weather: (finish - Math.floor(finish))*4, spokeCrown: (p.drawOptics[d]! & 1) === 1, glass: opticsGlass(p.drawOptics[d]!), firstBone: 0, positions: lod.positions, rest: rig?.rest, wheelBones: skinMode(flags,surface.skin !== undefined) === 1 ? wheels : 0, body: skinMode(flags,surface.skin !== undefined) === 3, label: Math.floor(finish), seed: 0, maps, layer, level: level / LAYER_LEVELS, wear, box, tint: material.tint, cutoff: (flags & DRAW_CUTOUT) !== 0 ? material.cutoff : 0, sheet: material.sheet ?? 0, masked: material.mask >= 0 || material.mask2 >= 0, emissive: materialEmission(material, lampsOn(p.frame), p.frame[FRAME.exposure]!), twoSided: (flags & DRAW_TWO_SIDED) !== 0, uvs: surface.uvs, tangents: surface.tangents, normals: surface.normals, center, half, bend: null, bent: null, print: -1, grey: material.grey };
+    const s: Surfaced = { rock, pieceWear: 0, weather: (finish - Math.floor(finish))*4, spokeCrown: (p.drawOptics[d]! & 1) === 1, glass: opticsGlass(p.drawOptics[d]!), firstBone: 0, positions: lod.positions, rest: rig?.rest, wheelBones: skinMode(flags,surface.skin !== undefined) === 1 ? wheels : 0, body: skinMode(flags,surface.skin !== undefined) === 3, label: Math.floor(finish), seed: 0, maps, layer, level: level / LAYER_LEVELS, wear, box, tint: material.tint, cutoff: (flags & DRAW_CUTOUT) !== 0 ? material.cutoff : 0, sheet: material.sheet ?? 0, masked: kind < 0 && (material.mask >= 0 || material.mask2 >= 0), emissive: materialEmission(material, lampsOn(p.frame), p.frame[FRAME.exposure]!), twoSided: (flags & DRAW_TWO_SIDED) !== 0, uvs: surface.uvs, tangents: surface.tangents, normals: surface.normals, center, half, bend: null, bent: null, print: -1, grey: material.grey };
     const end = p.drawFirstIndex[d]! + p.drawIndexCount[d]!;
     if (end > lod.indices.length) throw new Error(`draw ${d} runs past the indices of its level`);
     const transient = p.drawBuffer[d] === TRANSIENT_BUFFER;
@@ -2618,7 +2630,9 @@ export class Rasterizer {
           sample(s.maps[4]!, u, v, spread, mask2);
           const dist = Math.hypot(carried[0]!, carried[1]!, carried[2]!);
           for (let i = 0; i < 3; i++) eye[i] = -carried[i]! / dist;
-          dyed(albedo, base, s.tint, this.dyes, mask, mask2);
+          if (s.masked) dyed(albedo, base, s.tint, this.dyes, mask, mask2);
+          else for (let c = 0; c < 3; c++) albedo[c] = base[c]! * s.tint[c]!;
+          if (s.rock) rockGrain(s.rock, albedo, bump, mro[2]!, mask, mask2, u, v, spread, dist);
           if (s.print >= 0) printedOver(albedo, base, s.grey, p.printTable, s.print, this.prints[s.print] ?? null, p.printSwatches, u, v, ux, vx, uy, vy);
           if (s.pieceWear > 0) for (let i = 0; i < 3; i++) albedo[i]! *= wearShade(s.pieceWear);
           // As SURFACE's PIECE_SPALL: past worn, lost to its core in patches where the tier reads the finishes in full.

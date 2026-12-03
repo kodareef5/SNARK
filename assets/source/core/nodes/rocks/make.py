@@ -473,6 +473,24 @@ def baked(low, highs, size):
     return out
 
 
+def grain_weights(name, low, highs):
+    """Bake the material mix at double size to keep thin painted or rusted edges."""
+    out = os.path.join(HERE, "grain")
+    os.makedirs(out, exist_ok=True)
+    for k in range(2 if name.startswith("rubble_") else 1):
+        image = bpy.data.images.new(f"{name}_w{k}", 512, 512, alpha=False, float_buffer=True)
+        image.colorspace_settings.name = "Non-Color"
+        for high in highs:
+            shade.emit(high, f"emit_w{k}")
+        bake(low, highs, "EMIT", image, 4, margin=12)
+        rgb = np.rint(np.clip(pixels(image)[:, :, :3], 0, 1) * 255).astype(np.uint16)
+        down = (rgb.reshape(256, 2, 256, 2, 3).sum(axis=(1, 3)) + 2) // 4
+        png.write(os.path.join(out, f"{name}_w{k}.png"), down)
+        bpy.data.images.remove(image)
+    for high in highs:
+        shade.emit(high)
+
+
 def filled(a, cover):
     """
     The picture with the space between its islands filled from the islands themselves, each level of a pyramid of
@@ -555,6 +573,7 @@ def make(name):
     os.makedirs(out, exist_ok=True)
     # The whole rock has its pictures at full size; what is left of it, seen less and lower, at half.
     for (n, form, highs, low), size in zip(pairs, (spec["texture"], spec["texture"] // 2)):
+        grain_weights(n, low, highs)
         layers = baked(low, highs, size)
         # Where the bake wrote, islands and their margins: no stone's colour is black, and the bake clears to black.
         cover = layers["base"][:, :, :3].sum(axis=2) > 1e-5

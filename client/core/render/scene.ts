@@ -933,6 +933,8 @@ export class Scene {
     this.characters.faces.reset();
     this.quadIndices[0] = this.quadIndices[1] = 0;
     this.assets.residency.reset();
+    this.packet.rockBytes = this.packet.rockNear = 0;
+    this.assets.residency.reserve("rock grain", 0);
     this.terrain.reset();
     this.layers.far?.reset();
     this.layers.nodesFar?.reset();
@@ -979,6 +981,8 @@ export class Scene {
     this.budget.end(this.now, p.triangles, p.drawCount);
     this.assets.end(p, loadTime);
     p.gpuBytes = this.assets.residency.ledger + this.assets.residency.reserved;
+    p.rockNear = this.assets.residency.rockNear;
+    if (p.gpuBytes > this.assets.gpuBudget) p.rockNear &= 2;
     p.gpuSafeBytes = this.assets.gpuBudget * SAFE_SHARE;
     this.lap(4, at);
     return p;
@@ -1003,6 +1007,8 @@ export class Scene {
     cam.farFrom = p.farHalf ? HALF_FROM : FAR_FROM;
     cam.far = farPlane(this.viewDistance);
     cam.update();
+    if (this.assets.tier.finish !== "full") p.rockBytes = 0;
+    this.assets.residency.reserve("rock grain", p.rockBytes);
     this.assets.begin(loadTime, this.viewHeight, cam.fovY);
     if (focus) for (const mesh of focus) if (this.assets.known(mesh)) this.assets.wantTextured(mesh, 0, 1);
     if (this.assets.residency.learned.length > 0) this.learn(this.assets.residency.learned);

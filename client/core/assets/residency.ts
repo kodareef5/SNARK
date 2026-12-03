@@ -20,6 +20,7 @@ import type { ClipSet } from "../../../shared/anim/clip.ts";
 import { meshKnown, readPage, skeletonClips, storedBytes, storedStep, type Manifest, type ManifestLevel } from "../../../shared/pack/manifest.ts";
 import { MATERIAL_CUTOUT, VERTEX_BYTES, type Pack } from "../../../shared/pack/pack.ts";
 import { LAST_STEP, STEP0_SIZE, blockOf, pictureBytes, stepBytes, stepOf, topIn, type TextureFormat } from "../../../shared/pack/texture.ts";
+import { PAINTED_GRAIN_LAYERS, ROCK_GRAIN_MESH, paintedGrainMaterial, rockGrainKind } from "../../../content/rock-grain.ts";
 import { Rng } from "../../../shared/rng.ts";
 import { FinishMaps } from "../render/finish-maps.ts";
 import { tierOf, type Tier } from "./tiers.ts";
@@ -252,6 +253,11 @@ export class Residency {
   private readonly matLayer: Int32Array;
   /** Per material: 1 where it is cut out. */
   private readonly matCut: Uint8Array;
+  /** Rock families whose detail maps are wanted at the eye this frame. */
+  rockNear = 0;
+  private readonly rockKind: Int8Array;
+  private readonly grainMesh: number;
+  private readonly grainTextures = new Int32Array(PAINTED_GRAIN_LAYERS.length).fill(-1);
   /**
    * Per texture: the step the card draws with and the step of the copy on its way, -1 for none, and the last step that
    * can be had, which is set lower where a step failed for good, and then `lowered` records the failure.
@@ -402,6 +408,8 @@ export class Residency {
     this.matUnder = new Uint8Array(materials.length * MAPS);
     this.matTop = new Int8Array(materials.length);
     this.matSeen = new Uint32Array(materials.length);
+    this.rockKind = new Int8Array(materials.length).fill(-1);
+    this.grainMesh = manifest.meshes.findIndex((mesh) => mesh.id === ROCK_GRAIN_MESH);
     this.matLayer = new Int32Array(materials.length);
     this.matCut = new Uint8Array(materials.length);
     materials.forEach((_, i) => this.learnMaterial(i));
@@ -443,6 +451,11 @@ export class Residency {
   private learnMaterial(i: number): void {
     const m = this.manifest.materials![i]!;
     const textures = this.manifest.textures!;
+    this.rockKind[i] = m.mask >= 0 ? rockGrainKind(m.id) : -1;
+    if (m.id.startsWith(ROCK_GRAIN_MESH + "/")) {
+      const slot = PAINTED_GRAIN_LAYERS.findIndex((layer) => paintedGrainMaterial(layer) === m.id);
+      if (slot >= 0) this.grainTextures[slot] = m.mask;
+    }
     const maps = [m.base, m.normal, m.mro, m.mask, m.mask2 ?? -1];
     const steps = maps.map((t) => (t < 0 ? 0 : stepOf(textures[t]!.top)));
     this.matTop[i] = Math.max(...steps);
@@ -503,6 +516,7 @@ export class Residency {
     let can = this.size[this.levels + slot]! > 0 && runs.length > 0;
     for (let k = 0; k < runs.length; k += 3) {
       for (const r of NEEDED) {
+        if (r > 0 && this.rockKind[runs[k]!]! >= 0) continue;
         const t = this.matTex[runs[k]! * MAPS + r]!;
         can &&= t < 0 || this.limit[t]! >= 0;
       }
@@ -608,6 +622,7 @@ export class Residency {
 
   /** Starts a frame: takes in what has arrived since the last. */
   begin(nowMs: number): void {
+    this.rockNear = 0;
     this.frame++;
     this.now = nowMs;
     this.spent = 0;
@@ -833,12 +848,24 @@ export class Residency {
   material(m: number, pixels: number, distance: number, roles = MAPS, needed = false): void {
     if (this.cap < 0) return;
     this.matSeen[m] = this.frame;
+    const rock = this.rockKind[m]!;
+    if (rock >= 0) {
+      if (this.tier.finish === "light" || distance > 24 || pixels <= 0) roles = Math.min(roles, 3);
+      else if (roles > 3) this.rockNear |= 1 << rock;
+      if (roles > 3 && rock > 0 && this.grainMesh >= 0 && this.known(this.grainMesh)) {
+        const tilePixels = pixels * 1.5 / this.manifest.materials![m]!.span;
+        for (let i = rock === 1 ? 0 : 3; i < (rock === 1 ? 3 : 5); i++) {
+          const t = this.grainTextures[i]!;
+          if (t >= 0) this.shown(t, tilePixels, 0.5 / distance, false);
+        }
+      }
+    }
     const most = STEP0_SIZE << (this.matTop[m]! < this.cap ? this.matTop[m]! : this.cap);
     const shown = pixels < most ? pixels : most;
     for (let r = 0; r < roles; r++) {
       const t = this.matTex[m * MAPS + r]!;
       const under = 1 << this.matUnder[m * MAPS + r]!;
-      if (t >= 0) this.texture(t, shown / under, WEIGHT[r]! / distance, needed || r === 0 || r >= 3, pixels / under);
+      if (t >= 0) this.texture(t, shown / under, WEIGHT[r]! / distance, needed || r === 0 || (r >= 3 && rock < 0), pixels / under);
     }
   }
 
@@ -1010,6 +1037,7 @@ export class Residency {
       // What is drawn must be kept, whoever did or did not say it is on screen.
       if (this.matSeen[m] !== this.frame) this.material(m, 0, 1);
       for (let n = 0; n < NEEDED.length; n++) {
+        if (n > 0 && this.rockKind[m]! >= 0) break;
         const t = this.matTex[m * MAPS + NEEDED[n]!]!;
         if (t >= 0 && this.has[t]! < 0) ready = false;
       }
@@ -1044,7 +1072,8 @@ export class Residency {
   mapsSide(m: number): number {
     if (this.cap < 0) return 0;
     let least = Infinity;
-    for (let r = 0; r < MAPS; r++) {
+    const roles = this.tier.finish === "light" && this.rockKind[m]! >= 0 ? 3 : MAPS;
+    for (let r = 0; r < roles; r++) {
       const t = this.matTex[m * MAPS + r]!;
       if (t >= 0) least = Math.min(least, this.has[t]! < 0 ? 0 : STEP0_SIZE << this.has[t]!);
     }
@@ -1170,8 +1199,11 @@ export class Residency {
       }
       const material = (m: number): void => {
         if (finishes.materials.has(m)) return;
+        const light = this.keepTier.finish === "light";
+        if (light && this.manifest.materials![m]!.id.startsWith(ROCK_GRAIN_MESH + "/")) return;
+        const maps = light && this.rockKind[m]! >= 0 ? 3 : MAPS;
         const step = Math.min(cap, this.matTop[m]!);
-        for (let k = m * MAPS; k < (m + 1) * MAPS; k++) take(this.matTex[k]!, Math.max(0, step - this.matUnder[k]!));
+        for (let k = m * MAPS; k < m * MAPS + maps; k++) take(this.matTex[k]!, Math.max(0, step - this.matUnder[k]!));
         take(this.matLayer[m]!, step);
       };
       if (pageMaterials) pageMaterials.forEach(material);

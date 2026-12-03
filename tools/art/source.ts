@@ -2,11 +2,12 @@
 // only one of them has.
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Clip } from "../../shared/anim/clip.ts";
 import { effectOf, type PackDetails } from "../../shared/pack/details.ts";
 import { detailsAtlas, parsePack, type PackRig } from "../../shared/pack/pack.ts";
+import { rockGrainHeader, rockGrainMesh } from "./rock-grain.ts";
 import { artInstalled, BUNDLED_ART } from "./installed.ts";
 import { unpackMeshes, type SourceDetails, type SourceMesh } from "../pack/write.ts";
 
@@ -84,6 +85,12 @@ export function readPacks(dir: string = SOURCE): SourceArt {
     // Retired assets can leave an installed pack in the checkout.
     if (dir === SOURCE && (file.startsWith(LANDMARKS + sep) || !existsSync(join(dirname(file), "asset.ts")))) continue;
     const pack = parsePack(new Uint8Array(readFileSync(file)));
+    if (basename(file) === "rocks.snpk" && pack.header.materials?.some(m => m.id.startsWith("core:rocks/"))) {
+      rockGrainHeader(pack.header);
+      const grain = rockGrainMesh();
+      claim("mesh", grain.id, file);
+      out.meshes.push(grain);
+    }
     for (const m of pack.header.meshes) claim("mesh", m.id, file);
     for (const r of pack.header.rigs) claim("rig", r.id, file);
     for (const c of pack.clips.clips) claim("clip", c.id, file);

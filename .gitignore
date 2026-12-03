@@ -75,6 +75,7 @@ __pycache__/
 /assets/**/*.opus
 /assets/**/*.pdf
 /assets/**/*.png
+!/assets/source/core/nodes/rocks/grain/*_w[01].png
 /assets/**/*.snpk
 /assets/**/*.ttf
 /assets/**/*.u8

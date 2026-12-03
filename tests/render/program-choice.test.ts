@@ -91,3 +91,12 @@ test("a shell's draw and a splash's share fire's bit but never fit each other's 
   const programs = [shell, thrown].map((flags) => ((p.drawFlags[1] = flags), drawProgram(p, 1, undefined)));
   expect(programs).toEqual([PROGRAM.field, PROGRAM.splash]);
 });
+
+test("rock weights leave the surface undyed through a node hand-over", () => {
+  const draw = new FramePacket();
+  draw.drawFlags[0] = DRAW_TEXTURED;
+  const ore = { id: "core:rocks/metal_rock_1_depleted", mask: 7, mask2: -1 } as PackMaterial;
+  expect(drawProgram(draw, 0, ore)).toBe(PROGRAM.surfaceUndyedWhole);
+  draw.drawHand[0] = HAND_NEAR;
+  expect(drawProgram(draw, 0, ore)).toBe(PROGRAM.surfaceUndyed);
+});

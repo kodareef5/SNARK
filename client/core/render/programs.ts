@@ -506,7 +506,7 @@ export function drawProgram(p: FramePacket, d: number, material: PackMaterial | 
   const transfer = (flags & DRAW_SKINNED) !== 0 && p.drawOffset[d * 3 + 1] === 1;
   const is = flags | (transfer ? DRAW_CUTOUT : 0)
     | (p.drawLayer[d]! > 0 ? IS_LAYERED : 0)
-    | (!material || material.mask >= 0 || material.mask2 >= 0 ? IS_DYED : 0)
+    | (!material || (material.mask >= 0 || material.mask2 >= 0) && !material.id?.startsWith("core:rocks/") ? IS_DYED : 0)
     | (p.drawHand[d] !== 0 ? IS_HANDED : 0)
     | (p.drawSwap[d] !== 0 || p.drawDigit[d * 4 + 3]! > 0 ? IS_SWAPPING : 0)
     | (p.drawFade[d] !== 0 ? IS_FADED : 0)

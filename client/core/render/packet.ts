@@ -795,6 +795,9 @@ export class FramePacket {
   readonly worldPhase = new Float32Array(SURFACE_NAMES.length * 3);
   /** The side of the layers of the textures the card makes and keeps (texgen/layers.ts texgenSide), 0 where the tier makes none. */
   texgenSide = 0;
+  /** Close rock families, and bytes the renderer asks the next frame to reserve before making their grain. */
+  rockNear = 0;
+  rockBytes = 0;
   /** The version wanted of each of their layers (texgen/slots.ts MadeSlots `want`; none until it has come), and what the card holds of each, which the shell says from the engine. */
   texgenWant: Int32Array | null = null;
   texgenHolds: Int32Array | null = null;
