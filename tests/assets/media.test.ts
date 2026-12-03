@@ -17,15 +17,17 @@ interface Item {
   sha256: string;
 }
 
-/** An art archive of `files`, packed as the release's are. `keep` puts it among the shared downloads. */
-function archive(name: string, files: Record<string, string>, keep = true): Item {
+/** A release archive of the named files. */
+function archive(name: string, files: Record<string, string | Uint8Array>, keep = true): Item {
   const stage = mkdtempSync(join(top, "stage-"));
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(stage, path)), { recursive: true });
     writeFileSync(join(stage, path), text);
   }
   const packed = join(stage, "packed.tar.zst");
-  expect(Bun.spawnSync(["sh", "-c", 'tar -cf - -C "$0" assets | zstd -q -o "$1"', stage, packed]).exitCode).toBe(0);
+  const members = Bun.spawnSync(["tar", "-cf", "-", "-C", stage, ...Object.keys(files)], { env: { ...process.env, COPYFILE_DISABLE: "1" } });
+  expect(members.exitCode).toBe(0);
+  expect(Bun.spawnSync(["zstd", "-q", "-o", packed], { stdin: members.stdout }).exitCode).toBe(0);
   const bytes = readFileSync(packed);
   const sha256 = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
   const item = { name, file: `${name}.${sha256.slice(0, 12)}.tar.zst`, bytes: bytes.length, sha256 };
@@ -37,17 +39,17 @@ function archive(name: string, files: Record<string, string>, keep = true): Item
 }
 
 /** A checkout that pins `items`: the manifest and the installer, as a clone has them. */
-function checkout(items: Item[]): string {
+function checkout(items: Item[], pictures?: Item): string {
   const root = mkdtempSync(join(top, "checkout-"));
   mkdirSync(join(root, "distribution"));
   mkdirSync(join(root, "tools/release"), { recursive: true });
   cpSync(join(import.meta.dir, "../../tools/release/media.py"), join(root, "tools/release/media.py"));
-  pin(root, items);
+  pin(root, items, pictures);
   return root;
 }
 
-function pin(root: string, items: Item[]): void {
-  writeFileSync(join(root, "distribution/release.json"), JSON.stringify({ repository: "nobody/nothing", art: { release: "art", id: "an-id", files: items }, kits: { release: "map-kits", files: [] } }));
+function pin(root: string, items: Item[], pictures?: Item): void {
+  writeFileSync(join(root, "distribution/release.json"), JSON.stringify({ repository: "nobody/nothing", art: { release: "art", id: "an-id", files: items }, kits: { release: "map-kits", files: [] }, ...(pictures && { pictures: { files: [pictures] } }) }));
 }
 
 function media(root: string, ...args: string[]): { status: number; said: string } {
@@ -148,4 +150,62 @@ test.skipIf(!can)("an offline run downloads nothing: it names the command that w
   expect(r.status).not.toBe(0);
   expect(r.said.trim().split("\n").pop()).toBe("Art this commit pins is not on this machine yet. Run: bun run media art");
   expect(existsSync(join(root, "assets"))).toBe(false);
+});
+
+const pictureKey = (key: string): string => `.cache/textures/pictures/${key.slice(0, 2)}/${key}`;
+const envelope = (data: string): Buffer => Buffer.concat([new Bun.CryptoHasher("sha256").update(data).digest(), Buffer.from(data)]);
+
+test.skipIf(!can)("a local archive seeds and repairs cooked pictures across checkouts", () => {
+  const positive = pictureKey("a".repeat(64)), negative = pictureKey("b".repeat(64));
+  const paint = envelope("paint"), miss = envelope("");
+  const item = archive("cooked-pictures", { [positive]: paint, [negative]: miss });
+  const local = join(top, "my-pictures.tar.zst"), kept = join(cache, "downloads", item.file);
+  renameSync(kept, local);
+  const one = checkout([], item), two = checkout([], item);
+  expect(media(one, "pictures").said).toContain("bun run media pictures --archive PATH");
+  expect(media(one, "pictures", "--archive", local)).toEqual({ status: 0, said: expect.stringContaining("2 installed") });
+  expect(statSync(kept).ino).not.toBe(statSync(local).ino);
+  expect(media(one, "list").said).toContain(item.file);
+  writeFileSync(local, "replaced by the owner");
+  expect(media(two, "pictures", "--offline").status).toBe(0);
+  const stable = statSync(join(one, negative)).ino;
+  writeFileSync(join(one, positive), envelope("other valid pixels"));
+  const spare = join(one, pictureKey("a".repeat(63) + "c"));
+  writeFileSync(spare, "other work");
+  expect(media(one, "pictures").said).toContain("1 installed");
+  expect(media(one, "pictures").said).toContain("0 installed");
+  expect(statSync(join(one, negative)).ino).toBe(stable);
+  expect(readFileSync(spare, "utf8")).toBe("other work");
+  for (const root of [one, two]) {
+    expect(readFileSync(join(root, positive)).equals(paint)).toBe(true);
+    expect(readFileSync(join(root, negative)).equals(miss)).toBe(true);
+  }
+});
+
+test.skipIf(!can)("the installer verifies the pinned archive's full digest and size", () => {
+  const item = archive("cooked-pictures", { [pictureKey("c".repeat(64))]: envelope("grain") });
+  const wrong = item.sha256.endsWith("f") ? "0" : "f";
+  const root = checkout([], { ...item, sha256: item.sha256.slice(0, -1) + wrong });
+  const local = join(cache, "downloads", item.file);
+  expect(media(root, "pictures", "--archive", local).said).toContain("Checksum mismatch");
+  pin(root, [], { ...item, bytes: item.bytes + 1 });
+  expect(media(root, "pictures").said).toContain("Checksum mismatch");
+  expect(existsSync(join(root, ".cache"))).toBe(false);
+});
+
+test.skipIf(!can)("invalid keys or entry digests leave the existing picture cache intact", () => {
+  const good = pictureKey("d".repeat(64));
+  for (const [bad, data] of [
+    [pictureKey("e".repeat(64)), Buffer.alloc(32)],
+    [pictureKey("f".repeat(64)).replace("/ff/", "/01/"), envelope("wrong shard")],
+    ["assets/unrelated", envelope("wrong folder")],
+  ] as const) {
+    const item = archive("cooked-pictures", { [good]: envelope("new"), [bad]: data });
+    const root = checkout([], item);
+    mkdirSync(dirname(join(root, good)), { recursive: true });
+    writeFileSync(join(root, good), "old");
+    expect(media(root, "pictures", "--offline").status).not.toBe(0);
+    expect(readFileSync(join(root, good), "utf8")).toBe("old");
+    expect(existsSync(join(root, bad))).toBe(false);
+  }
 });
