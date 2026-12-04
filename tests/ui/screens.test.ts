@@ -18,7 +18,7 @@ import { K_BUTTON, K_INPUT, K_SLIDER, baseKey } from "../../client/core/ui/nodes
 import { KEY_SETTINGS_PARTS, KEY_SETTINGS_TAB, SETTING_GROUPS, type SettingsTab } from "../../client/core/ui/settings.ts";
 import { INPUT_SETTINGS } from "../../client/core/ui/settings-input.ts";
 import { Chart } from "../../client/core/tactical.ts";
-import { KEY_MAP_IMAGE, KEY_MAP_TOOLS, type MapScreen } from "../../client/core/ui/screens.ts";
+import { KEY_MAP_IMAGE, KEY_MAP_SURFACE, KEY_MAP_TOOLS, type MapScreen } from "../../client/core/ui/screens.ts";
 import { buildProvingHeightfield } from "../../shared/world/proving.ts";
 import { corePack } from "../fixtures/pack.ts";
 import { compileContent } from "../../shared/content/registry.ts";
@@ -312,6 +312,39 @@ test("the map takes a finger's drag through the list, with no click", () => {
   ui.pointer(1, KEY_MAP_IMAGE, cx + 60, cy, 0, session, 1);
   expect(hud.chart.fullU).toBeLessThan(before);
   expect(heard).toEqual([]);
+});
+
+test("the free wheel goes to the first open screen that takes it, and a right press reaches a screen with its button", () => {
+  const ui = new Ui(), { session } = fakeSession();
+  const map = ui.screen<MapScreen>("map");
+  const hud = new HudModel();
+  hud.chart = new Chart(hf, palette);
+  // No screen open, and no debug bar: nothing takes it, so the page may scroll.
+  expect(ui.wheel(-100, 0)).toBe(false);
+  ui.key("KeyM", true, false, session);
+  ui.build(16 / 9, hud, session);
+  // The corner chart as it opens leaves the wheel; the whole map takes it.
+  expect(ui.wheel(-100, 0)).toBe(false);
+  map.mode = "atlas";
+  ui.build(16 / 9, hud, session);
+  expect(ui.wheel(-100, 0)).toBe(true);
+  expect(hud.chart.fullZoom).toBe(1);
+  // Another open screen before it in the list that takes the wheel has it first.
+  const before = ui.screens.find((s) => ui.screens.indexOf(s) < ui.screens.indexOf(map) && s.layer === "over")!;
+  const took: number[] = [];
+  Object.assign(before, { isOpen: () => true, wheel: (dy: number, mode: number) => (took.push(dy, mode), true) });
+  expect(ui.wheel(-3, 1)).toBe(true);
+  expect([took, hud.chart.fullZoom]).toEqual([[-3, 1], 1]);
+  Object.assign(before, { wheel: undefined });
+  // A right press on the map's surface reaches the screen with its button.
+  const pressed: number[] = [];
+  const own = map.pointer.bind(map);
+  map.pointer = (kind, key, x, y, button, c) => (pressed.push(kind, button), own(kind, key, x, y, button, c));
+  ui.build(16 / 9, hud, session);
+  const surface = ui.frame.find(KEY_MAP_SURFACE)!;
+  ui.pointer(0, KEY_MAP_SURFACE, surface.x + 5, surface.y + 5, 2, session);
+  ui.pointer(1, KEY_MAP_SURFACE, surface.x + 5, surface.y + 5, 2, session);
+  expect(pressed).toEqual([0, 2, 1, 2]);
 });
 
 test("the radio's play button works while it is closed, J opens it, and Tab keeps to its own buttons", () => {

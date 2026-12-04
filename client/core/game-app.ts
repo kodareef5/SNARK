@@ -104,6 +104,7 @@ import type { AirRadio } from "./ui/air-support.ts";
 import type { InventoryScreen } from "./ui/inventory.ts";
 import type { FieldDock } from "./ui/field-dock.ts";
 import type { MenuScreen } from "./ui/menu-screen.ts";
+import { wheelNotches } from "./ui/screen.ts";
 import { KEY_ZONE_LOOK, KEY_ZONE_MOVE, TouchPlay, type TouchTarget } from "./touch.ts";
 import type { GameUi } from "./ui/game-ui.ts";
 import { TRAVEL_REFRESH_MS, type TravelScreen } from "./ui/travel.ts";
@@ -636,7 +637,7 @@ export class GameApp {
   /** The mouse wheel's `deltaY` in pixels, lines or pages (`mode` 0, 1 or 2), as a browser gives it. True when it was used. */
   wheel(deltaY: number, mode = 0): boolean {
     if (!this.ui.wantsPointerLock) return false;
-    const notches = mode === 1 ? deltaY / 3 : mode === 2 ? deltaY : deltaY / 100;
+    const notches = wheelNotches(deltaY, mode);
     // With a piece in hand the wheel turns it, and is no sight's zoom.
     if (this.builder?.active && this.session.driving < 0) {
       this.builder.scroll(notches, this.reg);

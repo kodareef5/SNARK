@@ -101,6 +101,11 @@ export class UiView {
     root.addEventListener("pointerup", forward(1));
     root.addEventListener("pointermove", forward(2));
     root.addEventListener("pointercancel", forward(3));
+    // A right press on a held node is the game's, so the browser's menu stays shut there, panel pages too.
+    root.addEventListener("contextmenu", (e) => {
+      const el = (e.target as HTMLElement).closest?.<HTMLElement>("[data-k]");
+      if (el && this.bound.get(Number(el.dataset.k))?.kind === K_HOLD) e.preventDefault();
+    });
     document.addEventListener("lostpointercapture", forward(3));
     root.addEventListener("click", (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>("[data-k]");

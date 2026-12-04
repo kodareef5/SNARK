@@ -462,6 +462,11 @@ export class MapPicture {
   }
 }
 
+/** The middle `u` of a window `du` wide, moved as far as it must for the window to stay on the map. */
+function reachable(u: number, du: number): number {
+  return Math.max(Math.min(du / 2, 0.5), Math.min(Math.max(1 - du / 2, 0.5), u));
+}
+
 /** The map as one client shows it: the minimap's picture and zoom, and the map screen's picture, zoom and the place it looks at. */
 export class Chart {
   readonly tiles: TileSource;
@@ -501,6 +506,28 @@ export class Chart {
 
   zoomFull(turn: number): void {
     this.fullZoom = Math.max(0, Math.min(ZOOMS - 1, this.fullZoom + turn));
+  }
+
+  /** Steps the map screen's zoom by `turn` about the point (sx, sy) of its window, as shares of its sides, which stays over the same place. */
+  zoomAt(turn: number, sx: number, sy: number): void {
+    const was = this.fullZoom, [du, dv] = this.sides();
+    this.zoomFull(turn);
+    if (this.fullZoom === was) return;
+    const u = reachable(this.fullU, du) + (sx - 0.5) * du, v = reachable(this.fullV, dv) + (sy - 0.5) * dv;
+    const shrink = 2 ** (this.fullZoom - was);
+    this.look(reachable(u + (0.5 - sx) * du / shrink, du / shrink), reachable(v + (0.5 - sy) * dv / shrink, dv / shrink));
+  }
+
+  /** Moves the map screen's window with a drag of (sx, sy), as shares of its sides: what was under the pointer stays under it. */
+  pan(sx: number, sy: number): void {
+    const [du, dv] = this.sides();
+    this.look(reachable(reachable(this.fullU, du) - sx * du, du), reachable(reachable(this.fullV, dv) - sy * dv, dv));
+  }
+
+  /** The map screen's window's width and height at its zoom, as shares of the map's. */
+  private sides(): [number, number] {
+    const side = Math.max(this.hf.sizeX, this.hf.sizeZ) / (1 << this.fullZoom);
+    return [side / this.hf.sizeX, side / this.hf.sizeZ];
   }
 
   /**
