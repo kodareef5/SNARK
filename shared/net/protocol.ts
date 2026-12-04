@@ -588,10 +588,11 @@ export const CMD_REMAKE = command();
 /**
  * A pin on the map for the survivor's team (server/pins.ts): op 2 bits (PIN_), then for PIN_ADD the place x f32, z f32, and
  * for both adds a kind 3 bits (shared/world/course.ts WAYPOINT_KINDS), shared with the tribe 1 bit and a label string; for
- * PIN_REMOVE the pin's id varint. PIN_LOOK carries no place: the server finds it along the survivor's own look.
+ * PIN_REMOVE the pin's id varint. PIN_LOOK carries no place: the server finds it along the survivor's own look. PIN_EDIT is
+ * the pin's id varint and then PIN_ADD's fields, which replace its own.
  */
 export const CMD_PIN = command();
-export const PIN_ADD = 0, PIN_LOOK = 1, PIN_REMOVE = 2;
+export const PIN_ADD = 0, PIN_LOOK = 1, PIN_REMOVE = 2, PIN_EDIT = 3;
 /** Bytes of a pin's label as kept and sent: the server cuts a longer one at a whole character. */
 export const PIN_LABEL_BYTES = 24;
 /** An answer in the talk the session has open (server/cast/talk.ts): the panel's serial varint, the answer's index u8 (TALK_BYE ends it). */
@@ -605,6 +606,12 @@ export const CMD_BUILD_PREVIEW = command();
 export const CMD_SPORT_AIM = command();
 /** Personal dog whistle. It carries a DOG_ action byte. */
 export const CMD_COMPANION = command();
+/** Where a sky eye looks (server/remote-eye.ts): x f32, z f32 and the picture's height on the ground in metres u16; 0 for the height closes it. */
+export const CMD_EYE = command();
+/** A creature search from a linked uplink: species u16 (0 for any), least and most level u16, sex 2 bits, whose 2 bits, near x f32, z f32. */
+export const CMD_SEARCH = command();
+/** An ion strike from a linked uplink: the dish's id varint, then the place x f32, z f32. */
+export const CMD_ION = command();
 /** Chunks from its own within which a client says what it kept: the server's structRadius and the one more it lets go at. */
 export const HAVE_REACH = 4;
 export const SPOT_TICKS = 1800;
@@ -839,6 +846,10 @@ export const OWN_PANEL = ownKind();
 export const OWN_MOUNT = ownKind();
 /** Whether this survivor has a bonded pit bull, one bit. */
 export const OWN_COMPANION = ownKind();
+/** The tribe's uplinks and whether the survivor has signal (server/coverage.ts), sent whole when either changes. */
+export const OWN_UPLINK = ownKind();
+/** A creature search's answer (server/search.ts), sent once when it ends. */
+export const OWN_FOUND = ownKind();
 
 export const MARKER_DEATH = 1;
 
