@@ -85,7 +85,9 @@ def make(level):
         z=rows[j][1]
         if z>2.65: return DARK if i in [0,n-1] else STEEL
         if z>2.05 and i in (1,n-2) and level==2: return LENS
-        if ((z < -1.5 or z > 1.0) and j%3==1): return COPPER if i==0 else FRAME
+        if z < -1.5 and i in (1,n-2): return IVORY if j%3==0 else STEEL
+        if 1.0 < z < 2.05 and i in (1,n-2): return STEEL
+        if -.85 < z < -.18 and i in (1,n-2): return FRAME
         if i in (0,n-1): return ENAMEL
         if n*.3 < i < n*.65: return BELLY if z>-.8 else FRAME
         return IVORY

@@ -10,7 +10,8 @@ from mathutils.geometry import barycentric_transform
 
 from parts import to_blender
 
-SILVER, STEEL, BLUE, GRAPHITE, PAD, GRIP, EDGE, TAG, GLOW = range(9)
+SILVER, STEEL, BLUE, GRAPHITE, PAD, GRIP, EDGE, TAG = range(8)
+BROW, HIP, SHOULDER, HOUSING, GLOW, GLASS = range(8, 14)
 BASIS = [Vector((1,0,0)), Vector((0,1,0)), Vector((0,0,1))]
 
 
@@ -48,9 +49,12 @@ class Shell:
 
     def face(self, ids, finish, uv, smooth=False):
         self.faces.append(ids)
-        col, row = min(finish,7)%4, min(finish,7)//4
-        self.surfaces.append((int(finish == GLOW), smooth,
-                              [((col+.055+.89*u)/4, (row+.055+.89*v)/2) for u,v in uv]))
+        if finish in (GLOW, GLASS):
+            self.surfaces.append((1 if finish == GLOW else 2, smooth, uv))
+            return
+        cols = 4 if finish < BROW else 2
+        col, row = (finish % 4, 2 + finish // 4) if finish < BROW else ((finish-BROW) % 2, (finish-BROW) // 2)
+        self.surfaces.append((0, smooth, [((col+.055+.89*u)/cols, (row+.055+.89*v)/4) for u,v in uv]))
 
     @lru_cache(maxsize=None)
     def surface(self, side, angle, z, region):
@@ -170,7 +174,7 @@ class Shell:
         axis = Vector((0,0,1)) if abs(n.z)<.85 else Vector((1,0,0))
         u = (axis - n*axis.dot(n)).normalized()
         v = n.cross(u)
-        projected = [(p.dot(u),p.dot(v)) for p in pts]
+        projected = [(p.z,p.y) for p in pts] if BROW <= finish <= HOUSING else [(p.dot(u),p.dot(v)) for p in pts]
         lo = [min(q[i] for q in projected) for i in range(2)]
         span = [max(q[i] for q in projected)-lo[i] for i in range(2)]
         uv = [tuple((q[i]-lo[i])/max(span[i],.001) for i in range(2)) for q in projected]
@@ -186,7 +190,7 @@ class Shell:
             for i in range(len(pts)):
                 k=(i+1)%len(pts)
                 self.face((rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i]),
-                          finish if j and face_uv is None else rim, [(0,0),(1,0),(1,1),(0,1)])
+                          finish if j and face_uv is None and finish < BROW else rim, [(0,0),(1,0),(1,1),(0,1)])
 
     def box_rail(self, side, sections, bone, finish, bevel=EDGE):
         # Rings are clipped rectangles with a broad planar roof and broad side cheeks.
@@ -209,7 +213,7 @@ class Shell:
         mesh = bpy.data.meshes.new("saddle_tek")
         mesh.from_pydata([to_blender(v) for v in self.points], [], self.faces)
         mesh.update()
-        for name in ("rex_tek_shell","rex_tek_lens"):
+        for name in ("rex_tek_shell","rex_tek_lens","rex_tek_glass"):
             mesh.materials.append(bpy.data.materials.get(name) or bpy.data.materials.new(name))
         layer = mesh.uv_layers.new(name="UVMap")
         for poly,(slot,smooth,uv) in zip(mesh.polygons,self.surfaces):

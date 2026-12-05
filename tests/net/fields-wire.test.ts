@@ -1,11 +1,15 @@
-// The field feed's bytes: nothing while nothing changes, a change in under 40, and a join with 64 fields under 2 KB.
+// The field feed's bytes: nothing while nothing changes, a change in under 40, and a join with 64 fields under 2 KB. Which
+// rows a session follows: those within 2 km of its body and in the square its sky eye looks at, and no others.
 
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { ClientFields } from "../../client/core/fields-late.ts";
-import { FIELD_MOST } from "../../shared/sim/fields.ts";
+import { FIELD_DOWN, FIELD_MOST, FIELD_UP } from "../../shared/sim/fields.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
 import { camp, survivor } from "../kit/kit.ts";
 import { fieldsModule, strangerShell } from "../fixtures/fields.ts";
+import { flatMap } from "../fixtures/map.ts";
+import { HOME, eyeCamp, lookAt, type EyeCamp } from "../fixtures/sky-eye.ts";
 
 /** Counts the feed bytes a session reads from now: each message's payload and its kind and length bytes. */
 function listen(s: ClientSession): { bytes: number; messages: number } {
@@ -54,4 +58,67 @@ test("a survivor joining a map of 64 fields is told them in under 2 KB", () => {
   // What she was told, written again as the server wrote it for her.
   bytes = h.host.fieldEngine.toldBytes(h.client(bea)!);
   expect(bytes).toBeLessThan(2048);
+});
+
+// A 4 km map: the founder's body in its corner, the Blues' shields 2.5 km and more from her.
+let big: EyeCamp | null = null;
+const wide = (): EyeCamp => (big ??= eyeCamp({ place: { map: writeMap(flatMap(64)), at: () => HOME }, bob: { x: 3000, z: 3000 } }));
+
+/** The state of row `id` in `s`'s table, or -1 where it holds no such row. */
+const rowOf = (s: ClientSession, id: number): number => {
+  const t = (s.fields as ClientFields).table!;
+  return t.used[id] === 0 ? -1 : t.state[id]!;
+};
+
+test("an eye that pans past a stranger's shield and away hears nothing of it after", () => {
+  const c = wide();
+  const { h, ada } = c;
+  const m = c.fields.m!;
+  const id = m.fields.raise(strangerShell(3000, 1, 3400, 12, { owner: c.blues })) as number;
+  h.run(1500);
+  expect(rowOf(ada, id)).toBe(-1);
+  lookAt(c, 3000, 3400);
+  expect(rowOf(ada, id)).toBe(FIELD_UP);
+  lookAt(c, 3000, 2400);
+  h.run(1500);
+  expect(rowOf(ada, id)).toBe(-1);
+  const told = h.host.fieldEngine.toldBytes(c.me);
+  m.fields.lower(id, 1);
+  h.run(1500);
+  m.fields.respawn(id, 0);
+  h.run(3000);
+  expect(m.fields.view(id)!.state).toBe("up");
+  expect([h.host.fieldEngine.toldBytes(c.me) - told, rowOf(ada, id)]).toEqual([0, -1]);
+  c.eye(ada, 0, 0, 0);
+  m.fields.remove(id);
+  h.run(500);
+});
+
+test("a body within 2 km hears every change; one walked out and back gets it as it stands", () => {
+  const c = wide();
+  const { h, bob } = c;
+  const m = c.fields.m!;
+  const id = m.fields.raise(strangerShell(3000, 1, 1600, 12, { owner: 7 })) as number;
+  h.say(bob, "tp 3000 3000");
+  h.run(1500);
+  const heard = listen(bob);
+  for (const [act, want] of [[() => m.fields.lower(id, 1), FIELD_DOWN], [() => m.fields.respawn(id, 0), FIELD_UP]] as const) {
+    act();
+    h.run(3000);
+    expect(rowOf(bob, id)).toBe(want);
+  }
+  expect(heard.messages).toBeGreaterThanOrEqual(2);
+  // Out past 2 km and the slack: the row is forgotten, and a change there is not told.
+  h.say(bob, "tp 3000 3990");
+  h.run(1500);
+  expect(rowOf(bob, id)).toBe(-1);
+  const away = heard.bytes;
+  m.fields.lower(id, 1);
+  h.run(1500);
+  expect(heard.bytes).toBe(away);
+  h.say(bob, "tp 3000 3000");
+  h.run(1500);
+  expect(rowOf(bob, id)).toBe(FIELD_DOWN);
+  m.fields.remove(id);
+  h.run(500);
 });

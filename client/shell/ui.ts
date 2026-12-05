@@ -7,7 +7,8 @@ import { bindTextInput, type UiEvents } from "../core/ui/events.ts";
 import { STYLES } from "../core/ui/style.ts";
 import type { TextRun } from "../../shared/net/chat.ts";
 const LENS = ["none", "radial-gradient(closest-side,#0000 99%,#000 100%)", "radial-gradient(circle closest-side at 28.4% 50%,#0000 99%,#000 100%),radial-gradient(circle closest-side at 71.6% 50%,#0000 99%,#000 100%)",
-  "repeating-linear-gradient(#0000 0 2px,#000 2px 3px)", "radial-gradient(farthest-corner,#0000 45%,#000 100%)"];
+  "repeating-linear-gradient(#0000 0 2px,#000 2px 3px)", "radial-gradient(farthest-corner,#0000 45%,#000 100%)",
+  "radial-gradient(closest-side,#0000 calc(100% - 2.5px),#000 calc(100% - 2px),#000 calc(100% - 0.5px),#0000 100%)"];
 
 interface Bound {
   el: HTMLElement;
@@ -101,6 +102,11 @@ export class UiView {
     root.addEventListener("pointerup", forward(1));
     root.addEventListener("pointermove", forward(2));
     root.addEventListener("pointercancel", forward(3));
+    // A right press on a held node is the game's, so the browser's menu stays shut there, panel pages too.
+    root.addEventListener("contextmenu", (e) => {
+      const el = (e.target as HTMLElement).closest?.<HTMLElement>("[data-k]");
+      if (el && this.bound.get(Number(el.dataset.k))?.kind === K_HOLD) e.preventDefault();
+    });
     document.addEventListener("lostpointercapture", forward(3));
     root.addEventListener("click", (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>("[data-k]");

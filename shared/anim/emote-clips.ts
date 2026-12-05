@@ -6,12 +6,13 @@
 import { TAU, detCos, detSin } from "../math/scalar.ts";
 import { clip, type PoseBuilder } from "./pose-builder.ts";
 import type { Clip } from "./clip.ts";
+import { DESK, SEATED_HIPS, deskToBody } from "./desk.ts";
 import { EMOTES, emoteClipId } from "./emotes.ts";
 import {
-  B_CHEST, B_FOOT_L, B_HAND_L, B_HAND_R, B_HEAD, B_HIPS, B_NECK, B_SHOULDER_L, B_SHOULDER_R, B_SPINE,
+  B_CHEST, B_FINGERTIPS_R, B_FOOT_L, B_HAND_L, B_HAND_R, B_HEAD, B_HIPS, B_NECK, B_SHOULDER_L, B_SHOULDER_R, B_SPINE,
   B_THUMB_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST,
 } from "./human.ts";
-import { arm, fist, bakedFoot as foot, hand, leg, rest, type Side } from "./limb-pose.ts";
+import { arm, fist, bakedFoot as foot, foot as plantFoot, hand, leg, rest, type Side } from "./limb-pose.ts";
 
 type V = [number, number, number];
 const HIPS: V = rest(B_HIPS);
@@ -823,6 +824,84 @@ function recoverFromTransfer(lead: Side | 0): (b: PoseBuilder, p: number) => voi
   return (b, p) => transferPose(b, 1 - ease((p - 0.36) / 0.58), lead);
 }
 
+// --- At the desk (server/rest.ts) ---------------------------------------------------------------------------------
+// Seated as the library's sit_idle sits, so a hold meets the chair takes, at the chair shared/anim/desk.ts places: the
+// laptop's keys and the mouse are where the desk has them.
+
+const KEYS = deskToBody(DESK.keys), MOUSE = deskToBody(DESK.mouse);
+/** sit_idle's left ankle. */
+const SEAT_ANKLE: V = [0.177, 0.09, 0.085];
+/** A finger's end past its last joint, in the bone's own frame along its length. */
+const NAIL = 0.022;
+
+/** A press at `at` of the loop, 0 to 1 and back over `width` either side. */
+function press(p: number, at: number, width: number): number {
+  let d = p - at;
+  d -= Math.floor(d + 0.5);
+  return d < 0 ? ease(1 + d / width) : ease(1 - d / width);
+}
+
+function seated(b: PoseBuilder, lean: number, twist: number): void {
+  b.hips(SEATED_HIPS[0], SEATED_HIPS[1], SEATED_HIPS[2]);
+  for (const s of [1, -1] as const) plantFoot(b, s, SEAT_ANKLE, [0.15, 0.1, 1]);
+  torso(b, lean, twist);
+}
+
+/**
+ * A hand laid ahead, palm down, tipped `tip` degrees down and turned `inward` toward the middle, its fingers curled by
+ * `curl`, with the end of its middle finger at `end` (model space): the wrist is moved until it is.
+ */
+function laid(b: PoseBuilder, s: Side, end: V, tip: number, inward: number, curl: number, pole: V): void {
+  const m = arm(s), w = [end[0], end[1] + 0.03, end[2] - 0.14];
+  for (let k = 0; k < 4; k++) {
+    b.reach(m.upper, w[0], w[1], w[2], pole[0] * s, pole[1], pole[2]);
+    b.level(m.hand).turn(m.hand, 0, -s * (90 - inward), 0).turn(m.hand, tip, 0, 0);
+    // A curl adds to the last: the fingers are laid straight first.
+    b.straighten(m.fingers).straighten(m.tips).straighten(m.thumb);
+    fist(b, s, curl, 0.1);
+    const at = b.point(m.tips, s * NAIL, 0, 0);
+    for (let a = 0; a < 3; a++) w[a] += end[a]! - at[a]!;
+  }
+}
+
+/** A hand on the keys, its middle finger's end at `end`, pressing by `down` (0 to 1). */
+function typing(b: PoseBuilder, s: Side, end: V, down: number): void {
+  laid(b, s, [end[0], end[1] + 0.004 - 0.008 * down, end[2]], 14 + 6 * down, 12, 0.32 + 0.25 * down, [0.75, -0.6, -0.25]);
+}
+
+/** Strokes of each hand over a loop: its key's place in the loop, a row ahead (+) or back and a reach to the side. */
+const STROKES: readonly (readonly [number, number, number])[][] = [
+  [[0.02, 0, 0], [0.13, 0.01, 0.01], [0.27, -0.01, 0], [0.36, 0, -0.01], [0.52, 0.02, 0.01], [0.6, 0, 0], [0.76, -0.01, 0.015], [0.88, 0, 0]],
+  [[0.07, 0, 0], [0.19, -0.01, -0.01], [0.31, 0.01, 0], [0.45, 0, 0.012], [0.66, 0.02, 0], [0.71, 0, 0], [0.83, -0.01, -0.01], [0.95, 0, 0]],
+];
+
+function deskType(b: PoseBuilder, p: number): void {
+  seated(b, 26 + 0.8 * wave(p, 1), 0);
+  head(b, 6 + 1.5 * wave(p, 1, 0.3));
+  for (const [k, s] of [[0, 1], [1, -1]] as const) {
+    let down = 0, ahead = 0, aside = 0;
+    for (const [at, row, reach] of STROKES[k]!) {
+      const w = press(p, at, 0.045);
+      down = Math.max(down, w);
+      ahead += row * w;
+      aside += reach * w;
+    }
+    typing(b, s, [KEYS[0] + s * (0.075 + aside), KEYS[1], KEYS[2] + ahead], down);
+  }
+}
+
+function deskMouse(b: PoseBuilder, p: number): void {
+  seated(b, 20 + 0.6 * wave(p, 1), -5);
+  head(b, 5 + wave(p, 1, 0.2), -3);
+  // The left hand rests on the keys, now and then pressing one.
+  typing(b, 1, [KEYS[0] + 0.07, KEYS[1], KEYS[2] - 0.01], press(p, 0.55, 0.05));
+  // The right hand on the mouse, its fingers on the buttons, moving it and clicking: once, then twice.
+  const dx = 0.018 * wave(p, 1), dz = 0.012 * wave(p, 2, 0.25);
+  laid(b, -1, [MOUSE[0] + dx, MOUSE[1] + 0.012, MOUSE[2] + 0.045 + dz], 16, 6, 0.2, [0.8, -0.5, -0.25]);
+  const click = Math.max(press(p, 0.3, 0.04), press(p, 0.7, 0.03), press(p, 0.78, 0.03));
+  b.local(B_FINGERTIPS_R, 0, 0, 22 * click);
+}
+
 /** Each emote's clip: frames (30 a second), and how it poses at a phase from 0 to 1. */
 const CLIPS: Record<string, [number, (b: PoseBuilder, p: number) => void]> = {
   wave: [66, waveSmall], wave_big: [72, waveBig], beckon: [60, beckon], point: [54, pointAhead], point_up: [54, pointUp],
@@ -841,6 +920,7 @@ const CLIPS: Record<string, [number, (b: PoseBuilder, p: number) => void]> = {
   hug: [96, hug], chest_bump: [54, chestBump], scare: [60, scare], startled: [60, startled],
   teleport_out_0: [26, braceForTransfer(0)], teleport_out_1: [26, braceForTransfer(-1)], teleport_out_2: [26, braceForTransfer(1)],
   teleport_in_0: [20, recoverFromTransfer(0)], teleport_in_1: [22, recoverFromTransfer(-1)], teleport_in_2: [24, recoverFromTransfer(1)],
+  desk_type: [60, deskType], desk_mouse: [90, deskMouse],
 };
 
 let made: readonly Clip[] | null = null;

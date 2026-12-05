@@ -14,7 +14,7 @@ export { KEY_MAP_LINE, KEY_MAP_MARK, KEY_MAP_PANEL, KEY_MAP_TOOLS };
 import { IMAGE_ARROW, arrowSheet, placeArrow } from "./arrow.ts";
 import { IMAGE_MAP, KEY_MINIMAP, MARKER_STYLE, MARKER_TINT } from "./hud.ts";
 import { K_BUTTON, K_HOLD, K_IMAGE, K_PANEL, fitText, lineHeight, textWidth, type UiFrame } from "./nodes.ts";
-import type { ScreenCtx } from "./screen.ts";
+import { wheelNotches, type ScreenCtx } from "./screen.ts";
 import { S_BUTTON, S_FRAME, S_HUD_HIT, S_HUD_KEY, S_ICE, S_KEY_SMALL, S_LABEL, S_MARK_DEATH } from "./style.ts";
 
 export const KEY_MAP_IMAGE = 951;
@@ -69,13 +69,32 @@ export class MapScreen extends MapBase {
     if (c.session && c.hud) buildMap(f, c.session, c.hud, this.cornerOpen ? this : undefined, c.inputDevice === 2);
   }
 
+  /** The wheel zooms the whole map, or the corner chart's tools under the pointer, about the place pointed at. */
+  wheel(dy: number, mode: number, c: ScreenCtx): boolean {
+    const chart = c.hud?.chart;
+    const over = this.overX >= 0;
+    if (!this.open || !chart || !(this.mode === "atlas" || ((this.mode === "tools" || this.mode === "mark") && over))) return false;
+    this.turned -= wheelNotches(dy, mode);
+    const steps = Math.trunc(this.turned);
+    this.turned -= steps;
+    if (steps !== 0) chart.zoomAt(steps, over ? this.overX : 0.5, over ? this.overY : 0.5);
+    return true;
+  }
+
   override pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
     const hud = c.hud;
-    if (!hud || (kind === 0 && button !== 0)) return false;
+    if (!hud || (kind <= 1 && button > 0)) return false;
     if (!this.open && key === KEY_MAP_TOOLS && kind === 0) { this.show(); return true; }
     if (!this.open) return false;
     if (kind === 3) { this.cancelContact(); return true; }
-    if (this.mode === "atlas") return mapPointer(hud, kind, key, x, y, c.finger, this.grip);
+    const surface = key === KEY_MAP_SURFACE || key === KEY_MAP_IMAGE;
+    const box = hud.mapBox, sx = (x - box.x) / box.size, sy = (y - box.y) / box.size;
+    const inside = surface && sx >= 0 && sx <= 1 && sy >= 0 && sy <= 1;
+    this.overX = inside ? sx : -1;
+    this.overY = inside ? sy : -1;
+    // A mouse holds the map as a finger does, so it drags; a click without moving does what a click did.
+    const finger = c.finger || -1;
+    if (this.mode === "atlas") return mapPointer(hud, kind, surface ? KEY_MAP_IMAGE : key, x, y, surface ? finger : c.finger, this.grip);
     if (kind === 0) {
       if (key === KEY_MAP_TOOLS) { this.cancel(); this.mode = this.mode === "peek" ? "tools" : "peek"; return true; }
       if (key === KEY_MAP_ATLAS && this.mode === "tools") { this.cancel(); this.mode = "atlas"; return true; }
@@ -84,23 +103,17 @@ export class MapScreen extends MapBase {
       if (this.mode === "mark" && c.session && pressPins(key, c.session, this.pins)) return true;
       this.pins.typing = false;
     }
-    const surface = key === KEY_MAP_SURFACE || key === KEY_MAP_IMAGE;
     if (this.mode === "peek") return surface;
     if (this.mode === "mark" && surface && hud.chart) {
-      if (kind === 0 && this.picking < 0) this.picking = c.finger;
-      if (kind === 1 && this.picking === c.finger) {
-        this.picking = -1;
-        const {x: left,y: top,size} = hud.mapBox;
-        if (x >= left && x <= left + size && y >= top && y <= top + size) {
-          const view = hud.chart.full.view;
-          const u = view.u0 + (x - left) / size * view.du, v = view.v0 + (y - top) / size * view.dv;
-          if (u >= 0 && u <= 1 && v >= 0 && v <= 1) { this.pendingU = u; this.pendingV = v; }
-        }
-      }
-      return true;
+      // A tap chooses where the pin goes; a drag moves the map.
+      const view = hud.chart.full.view;
+      return mapPointer(hud, kind, KEY_MAP_IMAGE, x, y, finger, this.grip, () => {
+        const u = view.u0 + sx * view.du, v = view.v0 + sy * view.dv;
+        if (inside && u >= 0 && u <= 1 && v >= 0 && v <= 1) { this.pendingU = u; this.pendingV = v; }
+      });
     }
     if (this.mode !== "tools") return false;
-    return mapPointer(hud, kind, surface ? KEY_MAP_IMAGE : key, x, y, surface ? c.finger || -1 : c.finger, this.grip);
+    return mapPointer(hud, kind, surface ? KEY_MAP_IMAGE : key, x, y, surface ? finger : c.finger, this.grip);
   }
 }
 
@@ -145,7 +158,6 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
     hud.mapBox.x = x;
     hud.mapBox.y = top;
     hud.mapBox.size = size;
-    picture.interactive = !corner;
     if (!corner) for (let i = 0; i < 2; i++) {
       const b = panelButton(f, KEY_MAP_ZOOM + i, x + size - (90 - i * 46) * u, y + 8 * u, 44 * u, 44 * u, i ? "+" : "−",
         i ? chart.fullZoom < ZOOMS - 1 : chart.fullZoom > 0);
@@ -202,6 +214,13 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
     }
   }
   if (!corner) {
+    // Over the picture and its marks, so a drag that starts on a mark still holds the map.
+    if (chart) {
+      const hold = f.add(KEY_MAP_SURFACE, K_HOLD, x, top, size, size, S_HUD_HIT);
+      hold.panelClass = "panel-map-surface";
+      hold.interactive = true;
+      hold.label = "World map";
+    }
     finishPanel(f, "atlas", "World atlas", start, top + size + listH + 15 * u, touch);
     return;
   }
@@ -259,11 +278,12 @@ const standaloneGrip = mapGrip();
 const PINCH = 1.35;
 
 /**
- * A click on the map looks there, and its two buttons zoom. A finger (`finger` above 0) drags the map under it, looks
- * where it taps, and with a second finger pinches the zoom a step at a time. The place pointed at, or the nearest place
- * on the map to it, is kept for the line under the map. Returns true if the map used the event.
+ * A click on the map looks there, and its two buttons zoom. A held pointer (`finger` not 0: a touch's number, or -1 for a
+ * mouse) drags the map under it, does `tap` where it taps (looks there unless told), and with a second finger pinches the
+ * zoom a step at a time. The place pointed at, or the nearest place on the map to it, is kept for the line under the map.
+ * Returns true if the map used the event.
  */
-export function mapPointer(hud: HudModel, kind: number, key: number, x: number, y: number, finger = 0, held = standaloneGrip): boolean {
+export function mapPointer(hud: HudModel, kind: number, key: number, x: number, y: number, finger = 0, held = standaloneGrip, tap?: () => void): boolean {
   const chart = hud.chart;
   if (!chart || key < KEY_MAP_IMAGE || key > KEY_MAP_ZOOM + 1 || key === KEY_MAP_TITLE) return false;
   if (key !== KEY_MAP_IMAGE) {
@@ -278,7 +298,8 @@ export function mapPointer(hud: HudModel, kind: number, key: number, x: number, 
     return true;
   }
   if (kind === 0) {
-    if (held.first === 0) { held.first = finger; held.x = x; held.y = y; held.moved = false; }
+    // A press by the pointer that already holds it lost its release on the way: it starts again.
+    if (held.first === 0 || finger === held.first) { held.first = finger; held.x = x; held.y = y; held.moved = false; held.second = 0; }
     else if (held.second === 0 && finger !== held.first) { held.second = finger; held.x2 = x; held.y2 = y; held.apart = Math.hypot(x - held.x, y - held.y); held.moved = true; }
   } else if (kind === 2) {
     if (finger === held.second) { held.x2 = x; held.y2 = y; }
@@ -286,8 +307,10 @@ export function mapPointer(hud: HudModel, kind: number, key: number, x: number, 
     else if (held.second === 0) {
       // One finger: the map goes with it.
       if (Math.hypot(x - held.x, y - held.y) > 3) held.moved = true;
-      if (held.moved) chart.look(Math.max(0, Math.min(1, chart.fullU - ((x - held.x) / hud.mapBox.size) * view.du)), Math.max(0, Math.min(1, chart.fullV - ((y - held.y) / hud.mapBox.size) * view.dv)));
-      if (held.moved) { held.x = x; held.y = y; }
+      if (held.moved) {
+        chart.pan((x - held.x) / hud.mapBox.size, (y - held.y) / hud.mapBox.size);
+        held.x = x; held.y = y;
+      }
     } else { held.x = x; held.y = y; }
     if (held.second !== 0 && held.apart > 0) {
       const now = Math.hypot(held.x2 - held.x, held.y2 - held.y);
@@ -296,7 +319,7 @@ export function mapPointer(hud: HudModel, kind: number, key: number, x: number, 
   } else if (finger === held.second) held.second = 0;
   else if (finger === held.first) {
     // A tap looks where it landed; a drag has already taken the map there.
-    if (!held.moved) chart.look(hud.pointedU, hud.pointedV);
+    if (!held.moved) tap ? tap() : chart.look(hud.pointedU, hud.pointedV);
     held.first = held.second = 0;
   }
   return true;

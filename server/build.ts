@@ -44,6 +44,7 @@ import { clearFault } from "./keep-clear.ts";
 import type { DeviceGone } from "./api/device.ts";
 import type { Devices } from "./devices.ts";
 import { DEVICE_CLOSE } from "../shared/net/panel.ts";
+import { ION_WAIT } from "./ion.ts";
 
 /** In a `build.place` event, the target of a piece that rests on nothing built. */
 export const NO_TARGET = 0xffffffff;
@@ -84,6 +85,8 @@ export interface BuildContext {
   hammer(e: number): void;
   /** Names the bed at a ref, or travels from it (STRUCT_NAME, STRUCT_TRAVEL; server/beds.ts). Returns a RESULT code. */
   bed(c: Client, ref: number, action: number, name: string): number;
+  /** Sits `c` at the chair of the desk at a ref, its box `box` open to them (server/rest.ts). Returns a RESULT code. */
+  sit(c: Client, ref: number, box: EntityRecord): number;
   /** Returns a new empty cache at that place. */
   /** `owner` is the survivor a refund is for, so that its refunds share a cache and are counted as its own. */
   spill(x: number, y: number, z: number, name: string, owner?: number): EntityRecord;
@@ -104,6 +107,9 @@ interface Claim {
   action: number;
   cache: EntityRecord | null;
 }
+
+/** Harmed pieces `hurtAt` holds before it drops those past their repair wait. */
+const HURT_KEPT = 8192;
 
 export class Build {
   /** Counters. `fallen` counts pieces that fell when their support went. */
@@ -142,6 +148,8 @@ export class Build {
   private readonly pose: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
   /** Ticks, by ref. Entries are dropped once they no longer matter. */
   private readonly hurtAt = new Map<number, number>();
+  /** The size of `hurtAt` past which its old entries are dropped next: twice what a drop left, so a raid's hits do not each walk it. */
+  private hurtCap = HURT_KEPT;
   private readonly placedAt = new Map<number, number>();
   /** The tick this server began at. A harmed piece with no entry in `hurtAt` counts as harmed then, so a restart ends no cooldown. */
   private readonly bootAt: number;
@@ -462,10 +470,11 @@ export class Build {
   holders: Holders | null = null;
 
   /**
-   * `pin` is NO_PIN for the use button. A door opens or shuts. A box opens, or shuts if this session had it open.
+   * `pin` is NO_PIN for the use button. A door opens or shuts. A box opens, or shuts if this session had it open. A box
+   * with a chair (a desk) is sat at as it opens; to `sit` keeps it open and answers how the sitting went.
    * Returns a RESULT code, or -1 if the thing cannot be used.
    */
-  use(c: Client, ref: number, pin = NO_PIN): number {
+  use(c: Client, ref: number, pin = NO_PIN, sit = false): number {
     const { world, records, fixtures } = this.ctx;
     const reg = world.reg;
     const structs = world.structs;
@@ -513,9 +522,17 @@ export class Build {
     } else {
       const box = fixtures.ensure(ref);
       if (c.open !== box.pid && !this.ctx.game.mayOpen(c, box.pid)) return RESULT_DENIED;
-      c.open = c.open === box.pid ? 0 : box.pid;
+      c.open = c.open === box.pid && !sit ? 0 : box.pid;
       if (byPin && c.open !== 0) this.entered.set(rec.pid, { box: box.pid, pin });
       else this.entered.delete(rec.pid);
+      // Taken or out of reach, the chair is no matter: the box is open all the same.
+      if (c.open === box.pid && reg.seat[kind] != null) {
+        const seated = this.ctx.sit(c, ref, box);
+        if (sit) {
+          this.used++;
+          return seated;
+        }
+      }
     }
     this.used++;
     return RESULT_OK;
@@ -654,7 +671,10 @@ export class Build {
   /** Records harm at tick `at`, which starts the repair cooldown. */
   hurt(ref: number, at = this.ctx.world.tick): void {
     this.hurtAt.set(ref, at);
-    if (this.hurtAt.size > 8192) this.forget(this.hurtAt, this.repairWait());
+    if (this.hurtAt.size > this.hurtCap) {
+      this.forget(this.hurtAt, this.repairWait());
+      this.hurtCap = Math.max(HURT_KEPT, this.hurtAt.size * 2);
+    }
   }
 
   /** In ticks. */
@@ -781,6 +801,11 @@ export class Build {
       if (!mine || !this.devices) return mine ? RESULT_INVALID : RESULT_NOT_YOURS;
       return this.inSight(e, ref, x, y, z) ? this.devices.rename(ref, name) : RESULT_FAR;
     }
+    if (action === STRUCT_SIT && reg.seat[kind] != null) {
+      if (!this.inSight(e, ref, x, y, z)) return RESULT_FAR;
+      const done = this.use(c, ref, code, true);
+      return done < 0 ? RESULT_INVALID : done;
+    }
     if (action === STRUCT_NAME || action === STRUCT_TRAVEL || action === STRUCT_REST || action === STRUCT_SIT || action === STRUCT_DOG_HOME) {
       if (reg.isBed[kind] !== 1) return RESULT_INVALID;
       if (!mine) return RESULT_NOT_YOURS;
@@ -807,6 +832,7 @@ export class Build {
       if ((fixtures.find(ref)?.inv?.used() ?? 0) > 0) return RESULT_NOT_EMPTY;
       // Ascended's fix (36.8): a bed is not picked up while it waits, which would set it down again ready.
       if (reg.isBed[kind] === 1 && (fixtures.find(ref)?.readyAt ?? 0) > tick) return RESULT_WAIT;
+      if (this.ionWaits(ref)) return RESULT_WAIT;
       const window = rules.on("AlwaysAllowStructurePickup") ? 0 : rules.num("StructurePickupTimeAfterPlacement") * TICK_RATE;
       if (window > 0 && !(tick - (this.placedAt.get(ref) ?? -Infinity) <= window)) return RESULT_WAIT;
       if (items.mint(rec, item, 1) === 0) return RESULT_FULL;
@@ -850,12 +876,17 @@ export class Build {
     return this.claims[n] ?? { pid: rec.pid, action, cache: null };
   }
 
+  /** Whether the uplink at `ref` waits after an ion strike: taken up and set down again, it would be ready (server/ion.ts). */
+  private ionWaits(ref: number): boolean {
+    return (this.ctx.fixtures.find(ref)?.part(ION_WAIT)?.ready ?? 0) > this.ctx.world.tick;
+  }
+
   /** Whether a piece could be picked up as it stands: undamaged, empty, and inside its window. One that could not comes back as materials. */
   private whole(ref: number): boolean {
     const { world, rules, fixtures } = this.ctx;
     const t = world.structs.chunks[Math.floor(ref / 65536)]!;
     const slot = ref & 0xffff;
-    if (t.hp[slot]! < world.reg.maxHp[t.kind[slot]!]! || (fixtures.find(ref)?.inv?.used() ?? 0) > 0) return false;
+    if (t.hp[slot]! < world.reg.maxHp[t.kind[slot]!]! || (fixtures.find(ref)?.inv?.used() ?? 0) > 0 || this.ionWaits(ref)) return false;
     const window = rules.on("AlwaysAllowStructurePickup") ? 0 : rules.num("StructurePickupTimeAfterPlacement") * TICK_RATE;
     return !(window > 0 && !(world.tick - (this.placedAt.get(ref) ?? -Infinity) <= window));
   }

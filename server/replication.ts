@@ -78,6 +78,8 @@ export class Replication {
   onReplicate: ((c: Client) => void) | null = null;
   /** A remote operator sees the chunks around its aircraft while its body stays at its physical chunk. */
   cameraChunk: ((c: Client) => number | undefined) | null = null;
+  /** Whether a session whose eye is away keeps its body's square of chunks sent and current (server/remote-eye.ts). */
+  keepsBody: ((c: Client) => boolean) | null = null;
   /** The complete view actually sent, after budget selection and a successful snapshot write. */
   onSnapshot: ((c: Client, view: SentView) => void) | null = null;
   /** Adds a fall's launch to its first snapshot and keeps later snapshots behind it until acknowledged. */
@@ -159,6 +161,8 @@ export class Replication {
   private readonly idle = new Uint32Array(MAX_VIEW);
   private readonly entityOffsets: Int16Array;
   private readonly structOffsets: Int16Array;
+  /** The body's own square, nearest first, kept while its eye is away. */
+  private readonly bodyOffsets = nearestFirst(1);
 
   constructor(ctx: ReplicationContext) {
     const world = (this.world = ctx.world);
@@ -828,9 +832,14 @@ export class Replication {
   private syncChunks(c: Client, T: number): void {
     const world = this.world;
     const dims = world.dims;
-    const focus = this.cameraChunk?.(c) ?? c.chunk;
+    const camera = this.cameraChunk?.(c);
+    const focus = camera ?? c.chunk;
     const ccx = chunkCx(dims, focus);
     const ccz = chunkCz(dims, focus);
+    // An eye away that keeps its body's square: those chunks are never let go and stay current, its own nearest first too.
+    const keep = camera !== undefined && camera !== c.chunk && (this.keepsBody?.(c) ?? false);
+    const bcx = chunkCx(dims, c.chunk), bcz = chunkCz(dims, c.chunk);
+    const kept = this.bodyOffsets;
     const offsets = this.structOffsets;
     let budget = this.opts.chunkSlotsPerTick;
     this.room = this.windowLeft(c, T);
@@ -856,12 +865,8 @@ export class Replication {
       if (c.syncChunk !== chunk) c.claimed.pop();
     }
     for (let o = 0; o < offsets.length && budget > 0 && this.room > 0; o += 2) {
-      const cx = ccx + offsets[o]!;
-      const cz = ccz + offsets[o + 1]!;
-      if (cx < 0 || cz < 0 || cx >= dims.chunksX || cz >= dims.chunksZ) continue;
-      const chunk = cz * dims.chunksX + cx;
-      const t = world.structs.chunks[chunk];
-      if (t && t.version > c.known[chunk]!) budget = this.sendChunk(c, chunk, t, budget);
+      if (keep && o < kept.length) budget = this.sendNear(c, bcx + kept[o]!, bcz + kept[o + 1]!, budget);
+      if (budget > 0 && this.room > 0) budget = this.sendNear(c, ccx + offsets[o]!, ccz + offsets[o + 1]!, budget);
     }
     c.rowsWaiting = budget <= 0 || this.room <= 0;
     // A sight's cone past the square round the body (server/gaze.ts): its chunks as well, nearest what it is on first, with
@@ -892,6 +897,7 @@ export class Replication {
         const dx = chunkCx(dims, chunk) - ccx;
         const dz = chunkCz(dims, chunk) - ccz;
         if (dx <= limit && dx >= -limit && dz <= limit && dz >= -limit) continue;
+        if (keep && Math.abs(chunkCx(dims, chunk) - bcx) <= 1 && Math.abs(chunkCz(dims, chunk) - bcz) <= 1) continue;
         if ((c.coneKept.get(chunk) ?? 0) > T) continue;
         c.coneKept.delete(chunk);
         c.subscribed[i] = c.subscribed[c.subscribed.length - 1]!;
@@ -911,6 +917,15 @@ export class Replication {
         c.conn.send(CH_RELIABLE, w.bytes());
       }
     }
+  }
+
+  /** Sends the chunk at (cx, cz) where the session holds it older. Returns the budget left. */
+  private sendNear(c: Client, cx: number, cz: number, budget: number): number {
+    const dims = this.world.dims;
+    if (cx < 0 || cz < 0 || cx >= dims.chunksX || cz >= dims.chunksZ) return budget;
+    const chunk = cz * dims.chunksX + cx;
+    const t = this.world.structs.chunks[chunk];
+    return t && t.version > c.known[chunk]! ? this.sendChunk(c, chunk, t, budget) : budget;
   }
 
   /**

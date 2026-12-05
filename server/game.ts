@@ -30,6 +30,7 @@ import { CH_RELIABLE, type Connection } from "../shared/net/transport.ts";
 import { PassengerView } from "./passenger-view.ts";
 import { OwnState } from "./ownstate.ts";
 import { Replication } from "./replication.ts";
+import { RemoteEyes } from "./remote-eye.ts";
 import { type CommandHandler, Players } from "./players.ts";
 import { Sessions } from "./sessions.ts";
 import { SentView, ViewRing } from "../shared/net/view.ts";
@@ -335,6 +336,8 @@ export class GameServer {
   readonly players: Players;
   /** What each session is sent each tick: its view, its snapshot, its chunk rows (server/replication.ts). */
   readonly replication: Replication;
+  /** Which feature holds each session's eye away from its body, and the hooks that follow it (server/remote-eye.ts). */
+  readonly eyes: RemoteEyes;
   /** Called once per tick before bodies move, to apply changes queued outside the step. */
   onBeforeStep: (() => void) | null = null;
   /** Called once per tick after bodies move and commands run, before replication. */
@@ -358,6 +361,8 @@ export class GameServer {
     const sessions = { reject: (c: Client, reason: number): void => this.sessions.reject(c, reason), fault: (c: Client): void => this.sessions.fault(c) };
     this.players = new Players({ world, clients: this.clients, stats: this.stats, r: this.r, tell: this, sessions, replication: this.replication });
     this.sessions = new Sessions({ world, opts: this.opts, clients: this.clients, stats: this.stats, w: this.w, r: this.r, game: this, players: this.players, replication: this.replication });
+    this.eyes = new RemoteEyes(this.players, this.replication);
+    this.sessions.onExit.on((c) => this.eyes.forget(c));
   }
 
   /** Lingering bodies are not counted. */

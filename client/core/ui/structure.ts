@@ -47,6 +47,8 @@ export function actionsOf(reg: Registry, kind: number, companion = false): numbe
   // A device lists its use word first, which runs its def's first action.
   const device = reg.device[kind] != null;
   if (device) out.unshift(STRUCT_DEVICE);
+  // A desk's chair is sat in first: its box opens as one sits.
+  if (reg.seat[kind] != null) out.unshift(STRUCT_SIT);
   if (reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0 || device) out.push(STRUCT_LOCK, STRUCT_UNLOCK, STRUCT_PIN);
   if ((reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0) && reg.lights[kind] !== 0) out.push(STRUCT_LIGHT);
   if (reg.isBed[kind] === 1) {
@@ -279,7 +281,7 @@ export class StructMenu extends StructBase {
       [STRUCT_PIN]: ["Give it a PIN", "four digits let others in"],
       [STRUCT_LIGHT]: reg.burning[kind] === 1 ? ["Put it out", "what is half cooked starts again"] : ["Light it", "it burns what fuel lies on it"],
       [STRUCT_NAME]: ["Name it", "as its tribe sees it on the map"],
-      [STRUCT_SIT]: ["Sit on edge", "move to get up"],
+      [STRUCT_SIT]: reg.seat[kind] != null ? ["Sit", "close it or move to get up"] : ["Sit on edge", "move to get up"],
       [STRUCT_REST]: ["Lie down", "move to get up"],
       [STRUCT_DOG_HOME]: ["Set dog’s home", "your companion brings recovered gear here"],
       [STRUCT_TRAVEL]: ["Travel from it", "to another of your tribe's beds"],

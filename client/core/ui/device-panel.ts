@@ -1,6 +1,6 @@
 // A device's panel as the server sends it (OWN_PANEL, shared/net/panel.ts): a title and rows of text, buttons, switches,
 // choices, numbers, a text field and lists. A press sends the row's action (STRUCT_DEVICE) and the server answers with a
-// new panel. It comes in the late file (device-panel-late.ts), and takes the place of PanelWaiting in SCREENS.
+// new panel. It comes in the late file (device-panel-late.ts), and takes the place of its stand-in (LateScreen) in SCREENS.
 
 import { BitReader } from "../../../shared/net/codec.ts";
 import { DEVICE_CLOSE, ROW_BUTTON, ROW_CHOICE, ROW_INPUT, ROW_LIST, ROW_NUMBER, ROW_SWITCH, ROW_TEXT, readPanel, writeDeviceAct, type WirePanel, type WireRow } from "../../../shared/net/panel.ts";

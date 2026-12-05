@@ -4,7 +4,7 @@
 // the list only ever grows at the end. Tags say what a move is for: a player's emote wheel pages by them and a bot's
 // idle picks by them (grunt, through the game's capabilities).
 
-export type ChainFamily = "sit" | "rest" | "edge";
+export type ChainFamily = "sit" | "rest" | "edge" | "desk";
 type ChainPhase = "enter" | "hold" | "exit";
 
 export interface EmoteDef {
@@ -160,11 +160,18 @@ export const EMOTES: readonly EmoteDef[] = [
   // it comes. No wheel page lists them.
   ...["out", "in"].flatMap((way) => [0, 1, 2].map((k) => gesture(`teleport_${way}_${k}`, "", ["teleport"]))),
   ...motionLibrary,
+  // At a desk's chair (server/rest.ts): the library's chair takes to sit down, rest and get up, and typing and the mouse
+  // written as code. From here on motionLibrary is frozen too.
+  { ...chain("desk", "enter", "desk_enter"), clip: "human/emote/sit_enter" },
+  { ...chain("desk", "hold", "desk_idle"), clip: "human/emote/sit_idle" },
+  chain("desk", "hold", "desk_type"),
+  chain("desk", "hold", "desk_mouse"),
+  { ...chain("desk", "exit", "desk_exit"), clip: "human/emote/sit_exit" },
 ];
 
 /** Emotes whose clips come from the motion library in the art packs (assets/source/core/humans/human-clips): where a
  * pack lacks one, it cannot be played there. */
-export const LIBRARY_EMOTES: ReadonlySet<string> = new Set(["groove", "talk", "phone", "fold_arms", "fix", "magic", "zombie_idle", "yes", "no", "eat", "cast", "flinch", "zombie_scratch", "plant", "water_plants", ...motionLibrary.map(e => e.id)]);
+export const LIBRARY_EMOTES: ReadonlySet<string> = new Set(["groove", "talk", "phone", "fold_arms", "fix", "magic", "zombie_idle", "yes", "no", "eat", "cast", "flinch", "zombie_scratch", "plant", "water_plants", ...motionLibrary.map(e => e.id), "desk_enter", "desk_idle", "desk_exit"]);
 
 /** An emote's number by ID. */
 export const EMOTE_NUMBER: ReadonlyMap<string, number> = new Map(EMOTES.map((e, i) => [e.id, i + 1]));
@@ -175,7 +182,7 @@ function phases(family: ChainFamily) {
 }
 
 /** An exit's two role bits name its preceding hold (zero for a cancelled entry). */
-export const CHAINS = { sit: phases("sit"), rest: phases("rest"), edge: phases("edge") };
+export const CHAINS = { sit: phases("sit"), rest: phases("rest"), edge: phases("edge"), desk: phases("desk") };
 
 export function emoteOf(n: number): EmoteDef | null {
   return EMOTES[n - 1] ?? null;

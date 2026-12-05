@@ -223,7 +223,39 @@ export function benchFieldEngine(record: Row, players = 30): void {
   on.m.fields.resize(0, 20, 1);
   on.h.run(200);
   record("the feed for one change, a session", e.toldBytes(clients[0]!) - before, "B", 40);
+  // A change makes every session look at every row again, as the range look does each second.
+  const changes: number[] = [];
+  for (let rep = 0; rep < REPS; rep++) {
+    const t = performance.now();
+    for (let k = 0; k < 200; k++) {
+      on.m.fields.resize(1, 7 + (k & 1), 1000);
+      for (const c of clients) e.sync(c);
+    }
+    changes.push((performance.now() - t) / 200);
+  }
+  record(`a change told to ${players} sessions, 64 fields`, least(changes) * 1000, "us");
   on.h.host.shutdown();
+  // One session walks 3 km off the 64 fields: what it is told as it leaves, and of a change there after.
+  {
+    const mod = fieldsModule();
+    const h = new Harness({}, 1, 30, { dev: true, map: writeMap(flatMap(64)), modules: [mod.def], log: () => {} });
+    for (let k = 0; k < 64; k++) mod.heard.m!.fields.raise(strangerShell(64 + (k % 8) * 120, 1, 64 + Math.floor(k / 8) * 120, 6 + (k % 22) * 1.5));
+    const walker = h.join("walker");
+    h.run(1000);
+    h.say(walker, "enablecheats");
+    h.say(walker, "tp 480 480");
+    h.run(2000);
+    const engine = h.host.fieldEngine, c = h.client(walker)!;
+    const told = engine.toldBytes(c);
+    h.say(walker, "tp 3800 3800");
+    h.run(2000);
+    record("the feed as one leaves 64 fields 3 km behind", engine.toldBytes(c) - told, "B");
+    const away = engine.toldBytes(c);
+    mod.heard.m!.fields.resize(0, 30, 1000);
+    h.run(500);
+    record("the feed for one change 3 km behind it, a session", engine.toldBytes(c) - away, "B");
+    h.host.shutdown();
+  }
   // The fight: every player 20 m from a shell in the middle, firing at it.
   const fight = (shell: boolean): number => {
     const { h, m, s } = make(false);

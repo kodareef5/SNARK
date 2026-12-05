@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { orderPatrol } from "../../client/core/courses.ts";
+import { pinEdit } from "../../client/core/pin-edit.ts";
 import { pinAt, unpin } from "../../client/core/pins.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { ORDERED } from "../../server/courses.ts";
@@ -326,4 +327,87 @@ test("a pin not shared is told to its author alone, and nobody else may remove i
   const secret = pins.of(rec(ada!).team)[0]!;
   expect(answers(h, bob!, () => void unpin(bob!, secret.id))).toEqual([RESULT_INVALID]);
   expect(pins.find(rec(ada!).team, secret.id)).not.toBeNull();
+});
+
+test("an edit puts a pin in place with its id: held to the map, its life kept for its kind and counted anew for a new one", () => {
+  const { h, sessions: [ada], rec, pins } = world(["ada"]);
+  const team = rec(ada!).team, danger = WAYPOINT_KINDS.indexOf("danger"), go = WAYPOINT_KINDS.indexOf("go"), enemy = WAYPOINT_KINDS.indexOf("enemy");
+  expect(answers(h, ada!, () => (pinAt(ada!, 1, 1, go, true, "first"), void pinAt(ada!, 10, 10, danger, true, "wolves")))).toEqual([RESULT_OK, RESULT_OK]);
+  const was = pins.of(team)[1]!, v0 = pins.version(team);
+  h.run(500);
+  expect(answers(h, ada!, () => void pinEdit(ada!, was.id, -5, 1e9, danger, true, " pack\u0007 "))).toEqual([RESULT_OK]);
+  const moved = pins.of(team)[1]!;
+  // A new object in the same place in the list, so whoever held the old one can see it changed.
+  expect(moved).not.toBe(was);
+  expect(moved).toMatchObject({ id: was.id, x: 0, z: h.world.dims.chunksZ * CHUNK_SIZE, kind: danger, label: "pack", author: was.author, at: was.at, expires: was.expires, radius: was.radius });
+  expect(pins.version(team)).not.toBe(v0);
+  expect(ada!.pins.map((p) => [p.id, p.label])).toEqual([[pins.of(team)[0]!.id, "first"], [was.id, "pack"]]);
+  // A kind that lasts for ever lasts for ever; one that lapses lapses from now.
+  expect(answers(h, ada!, () => void pinEdit(ada!, was.id, 20, 20, go, true, "pack"))).toEqual([RESULT_OK]);
+  expect(pins.find(team, was.id)).toMatchObject({ kind: go, expires: 0, radius: PIN_KINDS[go]!.radius, priority: PIN_KINDS[go]!.priority, pull: PIN_KINDS[go]!.pull, at: was.at });
+  const before = h.world.tick;
+  expect(answers(h, ada!, () => void pinEdit(ada!, was.id, 20, 20, enemy, true, "pack"))).toEqual([RESULT_OK]);
+  const lasts = PIN_KINDS[enemy]!.lasts * 30, edited = pins.find(team, was.id)!;
+  expect(edited.expires - before).toBeGreaterThanOrEqual(lasts);
+  expect(edited.expires - h.world.tick).toBeLessThanOrEqual(lasts);
+  expect(answers(h, ada!, () => void pinEdit(ada!, 999, 20, 20, go, true, ""))).toEqual([RESULT_INVALID]);
+});
+
+test("an edited pin lapses by its new kind's time; the old deadline takes nothing", () => {
+  const deadlines = new DeadlineHeap();
+  const w = { tick: 100, dims: { chunksX: 4, chunksZ: 4 } };
+  const ctx = {
+    world: w, deadlines, records: { byPid: new Map() }, tribes: { of: () => null }, reach: () => 0,
+    game: { handle: () => {}, own: { add: () => {} } },
+  } as unknown as ConstructorParameters<typeof Pins>[0];
+  const pins = new Pins(ctx);
+  const enemy = WAYPOINT_KINDS.indexOf("enemy"), danger = WAYPOINT_KINDS.indexOf("danger");
+  const pin = pins.place(7, 1, 5, 5, enemy, true, "");
+  w.tick = 1000;
+  const edited = pins.edit(7, pin.id, 6, 6, danger, true, "")!;
+  expect(edited.expires).toBe(1000 + PIN_KINDS[danger]!.lasts * 30);
+  w.tick = pin.expires;
+  deadlines.run(w.tick);
+  expect(pins.of(7)).toEqual([edited]);
+  w.tick = edited.expires;
+  deadlines.run(w.tick);
+  expect(pins.of(7)).toEqual([]);
+  expect(pins.edit(7, pin.id, 1, 1, danger, true, "")).toBeNull();
+});
+
+test("an edit is a remove's right; a pin not shown is none; only its author changes who sees it", () => {
+  const { h, sessions: [bob, ada], rec, pins } = world(["bob", "ada"]);
+  tribe(h, bob!, ada!);
+  const team = rec(bob!).team;
+  expect(answers(h, bob!, () => void pinAt(bob!, 10, 10, 0, true, "bob's"))).toEqual([RESULT_OK]);
+  expect(answers(h, ada!, () => (pinAt(ada!, 20, 20, 0, true, "ada's"), void pinAt(ada!, 30, 30, 0, false, "secret")))).toEqual([RESULT_OK, RESULT_OK]);
+  const [bobs, adas, secret] = pins.of(team);
+  // A member may not move another's pin; she moves her own.
+  expect(answers(h, ada!, () => void pinEdit(ada!, bobs!.id, 11, 11, 0, true, "bob's"))).toEqual([RESULT_NOT_YOURS]);
+  expect(answers(h, ada!, () => void pinEdit(ada!, adas!.id, 21, 21, 0, true, "ada's"))).toEqual([RESULT_OK]);
+  // The owner moves hers, but may not hide it from the tribe; a pin he is not shown is none to him.
+  expect(answers(h, bob!, () => void pinEdit(bob!, adas!.id, 22, 22, 1, true, "moved"))).toEqual([RESULT_OK]);
+  expect(answers(h, bob!, () => void pinEdit(bob!, adas!.id, 22, 22, 1, false, "moved"))).toEqual([RESULT_NOT_YOURS]);
+  expect(answers(h, bob!, () => void pinEdit(bob!, secret!.id, 1, 1, 0, false, "found"))).toEqual([RESULT_INVALID]);
+  // Its author shares it.
+  expect(answers(h, ada!, () => void pinEdit(ada!, secret!.id, 30, 30, 0, true, "secret"))).toEqual([RESULT_OK]);
+  expect(pins.of(team).map((p) => [p.label, p.x, p.shared, p.author])).toEqual([
+    ["bob's", 10, true, rec(bob!).pid], ["moved", 22, true, rec(ada!).pid], ["secret", 30, true, rec(ada!).pid],
+  ]);
+  expect(bob!.pins.map((p) => p.label)).toEqual(["bob's", "moved", "secret"]);
+});
+
+test("edits and removes are counted with adds against an author's allowance", () => {
+  const { h, sessions: [ada], rec, pins } = world(["ada"]);
+  const team = rec(ada!).team;
+  const got = answers(h, ada!, () => {
+    for (let i = 0; i < PIN_BURST - 2; i++) pinAt(ada!, i, i, 0, true, "");
+  });
+  expect(got).toEqual(Array(PIN_BURST - 2).fill(RESULT_OK));
+  const [first, second] = pins.of(team);
+  expect(answers(h, ada!, () => (pinEdit(ada!, first!.id, 50, 50, 0, true, ""), unpin(ada!, second!.id), pinAt(ada!, 9, 9, 0, true, ""), pinEdit(ada!, first!.id, 60, 60, 0, true, ""), void unpin(ada!, first!.id))))
+    .toEqual([RESULT_OK, RESULT_OK, RESULT_RATE, RESULT_RATE, RESULT_RATE]);
+  expect(pins.find(team, first!.id)!.x).toBe(50);
+  h.run((PIN_EVERY / 30) * 1000);
+  expect(answers(h, ada!, () => void pinEdit(ada!, first!.id, 60, 60, 0, true, ""))).toEqual([RESULT_OK]);
 });

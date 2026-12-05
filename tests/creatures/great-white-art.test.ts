@@ -217,10 +217,13 @@ test("the public art carries the wearable's PBR inputs and metallic finishes", a
     expect(release.has("assets/source/core/creatures/great_white_shark/"+path)).toBe(true);
   }
   const orm = decodePng(readFileSync(new URL(shell.packed,folder)));
-  function metal(tile: number) {
+  function finish(tile: number) {
     const x = Math.floor(((tile%4)+.5)*orm.width/4), y = Math.floor((1.5-Math.floor(tile/4))*orm.height/2);
-    return orm.data[3*(y*orm.width+x)+2]!;
+    return orm.data.subarray(3*(y*orm.width+x),3*(y*orm.width+x)+3);
   }
-  expect(Math.min(metal(3),metal(6))).toBeGreaterThan(220);
-  expect(Math.max(metal(1),metal(2),metal(4))).toBeLessThan(12);
+  const titanium = finish(3), satin = finish(6), glass = finish(7);
+  expect(Math.min(titanium[2]!,satin[2]!)).toBeGreaterThan(220);
+  expect(Math.max(finish(1)[2]!,finish(2)[2]!,finish(4)[2]!,glass[2]!)).toBeLessThan(12);
+  expect(glass[1]!).toBeLessThan(Math.min(titanium[1]!,satin[1]!) - 35);
+  expect(finish(4)[1]!).toBeGreaterThan(glass[1]! + 100);
 });

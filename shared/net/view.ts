@@ -33,7 +33,9 @@
 // need the attachment's kind on the wire, which one bit cannot say beside the laser's.
 //
 // An appearance change sends a create unless only the team or seat changed since the baseline.
-// A create keeps the baseline's name and look when the identity revision matches. Neither revision is sent.
+// A create keeps the baseline's name and look when the identity revision matches. Neither revision is sent. A stranger seen
+// from the sky (UNNAMED) goes as anyone's stranger: no name, level 0, no colours, look, hair clock or wardrobe, and the team
+// SKY_TEAM; his gear goes as it is. Seen named again he is created again.
 // Only a remove is sent whatever it costs. Every other op waits its turn when a snapshot is full.
 //
 // The baseline is a round trip old, and the client has had newer snapshots since. A body whose op had to wait is in the new
@@ -127,6 +129,10 @@ const LOOK_MASK = (1 << ANIM_LOOK_BITS) - 1;
 const CREATE_BITS = 1 + 24 + 2 + 24 + 12 + 64 + 10 + 4 + ANIM_BITS + 1 + 1 + 16 + 4 + 48 + 5;
 /** In bytes. */
 export const MAX_NAME_LENGTH = 72;
+/** Added to an entry's identity revision: its create carries none of who it is (the header), and a later one with its own revision is a new create. */
+export const UNNAMED = 0x10000;
+/** The team every unnamed stranger is sent with: never 0 (wild) nor a team a world makes (server/records.ts newTeam). */
+export const SKY_TEAM = 1 << 20;
 
 /** The appearance of every entity, by entity index. `EntityStore` has these columns. */
 export interface Looks {
@@ -283,9 +289,12 @@ export class SentView {
   vehicleAttitudeA = new Uint32Array(VIEW_START);
   vehicleAttitudeB = new Uint32Array(VIEW_START);
   vehicleWater = new Uint16Array(VIEW_START);
-  /** Server side, the appearance revisions (EntityStore.rev and identityRev). A change makes the next delta send a create. Not sent. */
+  /**
+   * Server side, the appearance revisions (EntityStore.rev and identityRev). A change makes the next delta send a create. Not
+   * sent. An identity revision with UNNAMED added is sent as anyone's stranger.
+   */
   rev = new Uint16Array(VIEW_START);
-  identityRev = new Uint16Array(VIEW_START);
+  identityRev = new Uint32Array(VIEW_START);
   /** Not sent. 1 for an entity whose changes go before the others when a snapshot cannot carry them all: a player, or a mount one drives. */
   urgent = new Uint8Array(VIEW_START);
 
@@ -860,7 +869,7 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
       opKept[n] = 0;
       opCur[n] = row;
       opId[n] = cid;
-      bits = createBits(looks, cid, false) + 1 + (cur.stride[j] ? 8 : 0) + (cur.cue[j] !== 0 ? CUE_BITS : 0) + 1 + (cur.emote[j] !== 0 ? EMOTE_BITS : 0) + 1 + (cur.react[j] !== 0 ? REACT_BITS : 0) + (cur.vehiclePose[j] !== 0 ? VEHICLE_BITS : 0);
+      bits = createBits(looks, cid, cur.identityRev[j]! >= UNNAMED) + 1 + (cur.stride[j] ? 8 : 0) + (cur.cue[j] !== 0 ? CUE_BITS : 0) + 1 + (cur.emote[j] !== 0 ? EMOTE_BITS : 0) + 1 + (cur.react[j] !== 0 ? REACT_BITS : 0) + (cur.vehiclePose[j] !== 0 ? VEHICLE_BITS : 0);
       last = cid + 1;
     } else {
       opBase[n] = i;
@@ -875,7 +884,7 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
         opKind[n] = K_REPLACE;
         const kept = base!.gen[i] === cur.gen[j] && base!.identityRev[i] === cur.identityRev[j];
         opKept[n] = kept ? 1 : 0;
-        bits = createBits(looks, cid, kept) + 1 + (cur.stride[j] ? 8 : 0) + (cur.cue[j] !== 0 ? CUE_BITS : 0) + 1 + (cur.emote[j] !== 0 ? EMOTE_BITS : 0) + 1 + (cur.react[j] !== 0 ? REACT_BITS : 0) + (cur.vehiclePose[j] !== 0 ? VEHICLE_BITS : 0);
+        bits = createBits(looks, cid, kept || cur.identityRev[j]! >= UNNAMED) + 1 + (cur.stride[j] ? 8 : 0) + (cur.cue[j] !== 0 ? CUE_BITS : 0) + 1 + (cur.emote[j] !== 0 ? EMOTE_BITS : 0) + 1 + (cur.react[j] !== 0 ? REACT_BITS : 0) + (cur.vehiclePose[j] !== 0 ? VEHICLE_BITS : 0);
         last = cid + 1;
       } else {
         const dx = cur.qx[j]! - base!.qx[i]!;
@@ -927,7 +936,7 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
             bits += 3;
             if (word) bits += 1 + (((tick - reactStart(word)) & 255) < 4 ? 2 : 8) + 6 + 1 + (seatOffsetX(word) || seatOffsetZ(word) ? 12 : 0);
           }
-          if (links & 1) bits += varintBits(looks.team[cid]!);
+          if (links & 1) bits += varintBits(cur.identityRev[j]! >= UNNAMED && looks.team[cid] !== 0 ? SKY_TEAM : looks.team[cid]!);
           if (links & 2) bits += varintBits(looks.seat[cid]!) + (looks.seat[cid] ? 20 : 0);
         } else if (bodyStill && base!.vehiclePose[i] && vehicleChanged === 1 << 3) {
           const diff = (base!.vehicleDoors[i]! ^ cur.vehicleDoors[j]!) >>> 0;
@@ -1100,7 +1109,9 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
       next.copyFrom(cur, ci);
       continue;
     }
-    if (part & 1) w.varint(looks.team[id]!);
+    const unnamed = cur.identityRev[ci]! >= UNNAMED;
+    const team = unnamed && looks.team[id] !== 0 ? SKY_TEAM : looks.team[id]!;
+    if (part & 1) w.varint(team);
     if (part & 2) {
       w.varint(looks.seat[id]!);
       if (looks.seat[id]) { w.u8(looks.seatSlot?.[id] ?? 0); w.bits(looks.seatGen?.[id] ?? 0, 12); }
@@ -1140,17 +1151,17 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
       if (cur.vehiclePose[ci] !== 0) writeVehicleParts(w, VEHICLE_ALL, cur, ci);
       const kept = kind === K_REPLACE && opKept[k] === 1;
       w.bool(kept);
-      w.varint(looks.level[id]!);
+      w.varint(unnamed ? 0 : looks.level[id]!);
       const c0 = id * 6;
       const colors = looks.colors;
-      const coloured = (colors[c0]! | colors[c0 + 1]! | colors[c0 + 2]! | colors[c0 + 3]! | colors[c0 + 4]! | colors[c0 + 5]!) !== 0;
+      const coloured = !unnamed && (colors[c0]! | colors[c0 + 1]! | colors[c0 + 2]! | colors[c0 + 3]! | colors[c0 + 4]! | colors[c0 + 5]!) !== 0;
       w.bool(coloured);
       if (coloured) for (let q = 0; q < 6; q++) w.u8(colors[c0 + q]!);
       if (!kept) {
-        const name = looks.names.get(id) ?? "";
+        const name = unnamed ? "" : (looks.names.get(id) ?? "");
         w.bool(name !== "");
         if (name !== "") w.string(name);
-        const look = looks.looks.get(id), seedWorn = look !== undefined && asDrawn(looks, id);
+        const look = unnamed ? undefined : looks.looks.get(id), seedWorn = look !== undefined && asDrawn(looks, id);
         w.bool(look !== undefined);
         if (look) {
           const born = looks.born?.get(id);
@@ -1162,10 +1173,10 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
             w.bool(seedWorn);
           } else for (let q = 0; q < LOOK_BYTES; q++) w.u8(look[q]!);
         }
-        const hair = looks.hairs?.get(id);
+        const hair = unnamed ? undefined : looks.hairs?.get(id);
         w.bool(hair !== undefined);
         if (hair !== undefined) w.svarint(Math.floor(tick / HAIR_TICK) - Math.floor(hair / HAIR_TICK));
-        const worn = seedWorn ? undefined : looks.wardrobes?.get(id);
+        const worn = seedWorn || unnamed ? undefined : looks.wardrobes?.get(id);
         w.bool(worn !== undefined);
         if (worn) writeWardrobe(w, worn);
       }
@@ -1176,8 +1187,8 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
         w.bool((looks.on?.[id] ?? 0) !== 0);
       }
       // Team, seat and growth are each sent only when set.
-      w.bool(looks.team[id] !== 0);
-      if (looks.team[id] !== 0) w.varint(looks.team[id]!);
+      w.bool(team !== 0);
+      if (team !== 0) w.varint(team);
       w.bool(looks.seat[id] !== 0);
       if (looks.seat[id] !== 0) { w.varint(looks.seat[id]!); w.u8(looks.seatSlot?.[id] ?? 0); w.bits(looks.seatGen?.[id] ?? 0, 12); }
       const young = looks.span[id] !== 0 || looks.grown[id] !== 0;

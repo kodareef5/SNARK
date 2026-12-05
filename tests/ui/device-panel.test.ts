@@ -3,13 +3,12 @@
 
 import { expect, test } from "bun:test";
 import "../../client/core/device-panel-late.ts";
-import { PanelWaiting } from "../../client/core/device-panel-load.ts";
 import { useWord } from "../../client/core/prompts.ts";
 import { ownKinds } from "../../client/core/readers.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { DevicePanel, KEY_DEVICE_ROWS } from "../../client/core/ui/device-panel.ts";
 import { K_BUTTON, K_INPUT, UiFrame, baseKey, type UiNode } from "../../client/core/ui/nodes.ts";
-import type { ScreenCtx } from "../../client/core/ui/screen.ts";
+import { LateScreen, type ScreenCtx } from "../../client/core/ui/screen.ts";
 import { KEY_PIN_BUTTON, KEY_STRUCT_BUTTON, StructMenu, actionsOf } from "../../client/core/ui/structure.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
@@ -219,7 +218,7 @@ test("the stand-in in SCREENS gives its place to the panel once the code has com
   const ui = new Ui();
   const { session } = fakeSession();
   const waiting = ui.screen("device");
-  expect(waiting).toBeInstanceOf(PanelWaiting);
+  expect(waiting).toBeInstanceOf(LateScreen);
   feed(session, PANEL);
   waiting.absorb!({ session, screens: ui.screens } as unknown as ScreenCtx);
   const panel = ui.screen<DevicePanel>("device");

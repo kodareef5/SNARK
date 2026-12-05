@@ -1,0 +1,5 @@
+Tek Stego
+
+SNARK authored the chassis, armor, mechanisms, optics and procedural surface maps.
+The body uses the SNARK Stego skeleton and its native gameplay animations.
+Paint with python3 assets/source/core/creatures/tek_surfaces.py tek_stego.

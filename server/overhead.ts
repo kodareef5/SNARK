@@ -168,7 +168,9 @@ export class Overhead {
     const reg = world.reg;
     const from = c.drive >= 0 ? c.drive : c.ent;
     const d = this.dir;
-    // A drone flown looks from its camera along its middle, as far as DRONE_LOOK.
+    // An eye away that tells nothing of what it looks at gets nothing; a drone flown looks from its camera along its middle, as far as DRONE_LOOK.
+    const far = game.eyes.holder(c);
+    if (far && !far.details) return -1;
     const eye = game.players.remoteEye?.(c) ?? null;
     let ox: number, oy: number, oz: number;
     if (eye) {

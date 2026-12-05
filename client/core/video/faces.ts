@@ -6,6 +6,10 @@
 // that stalls or is no longer wanted frees its place. Every rule is here; the page's elements are behind FaceHost
 // (client/shell/screen-faces.ts).
 
+import { SEATED_HIPS } from "../../../shared/anim/desk.ts";
+import { emoteOf } from "../../../shared/anim/emotes.ts";
+import { EMOTE_ID_BITS } from "../../../shared/anim/pose.ts";
+import type { SeatFacet } from "../../../shared/content/kinds/structures.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { COLOUR_PARTS, SCREENS, trackColour, type Channel, type Clip } from "../../../shared/video/clip.ts";
 import { faceAspect, type ScreenFace } from "../../../shared/video/face.ts";
@@ -16,6 +20,8 @@ import { FACE_HIGH, FACE_LEVELS, FACE_WIDE, MAX_FACES, MAX_FACE_UPLOADS, type Fr
 import { pictureCrop } from "../render/picture-crop.ts";
 import { PictureLayers, PictureLoads } from "../render/picture-layers.ts";
 import { faceLevel, type FaceList, type FaceShow } from "../render/screens.ts";
+import type { OwnBody } from "../render/scene.ts";
+import type { RemoteSample } from "../session.ts";
 import type { VideoLike } from "./player.ts";
 import { DRIFT_SEEK, WAIT_FOR_ART, base64Bytes, mustSeek, syncRate } from "./sync.ts";
 
@@ -116,6 +122,8 @@ interface Showing {
   before: number;
   changed: number;
   seen: number;
+  /** It shows IN_USE_CLIP for someone at its desk. */
+  busy: boolean;
 }
 
 /** What a screen shows: its item's number in the library or -1 for none, the seconds into it, and the one before. */
@@ -130,6 +138,9 @@ export interface Shown {
  * What every screen of each type shows, by its ref: each type's state worked out once a change, each screen's item
  * once an item. A screen first seen shows its item at once; one whose item changes wipes from the one before.
  */
+/** What a desk's laptop shows while someone sits at it: the Parcel Weather console (assets/source/core/screens). */
+export const IN_USE_CLIP = "b4d8bad22f319a0e";
+
 export class Programme {
   private readonly shows = new Map<number, Showing>();
   private readonly keys = new Float64Array(SCREENS.length);
@@ -155,17 +166,27 @@ export class Programme {
     if (this.frame % 600 === 0) for (const ref of this.shows.keys()) if (this.frame - this.shows.get(ref)!.seen > 600) this.shows.delete(ref);
   }
 
-  /** What screen `ref` of type `type` (its place in SCREENS) shows on `tick`, `now` ms of the page's clock, into `out`. */
-  at(ref: number, type: number, states: readonly ScreenState[], tick: number, now: number, out: Shown): Shown {
+  /**
+   * What screen `ref` of type `type` (its place in SCREENS) shows on `tick`, `now` ms of the page's clock, into `out`. A
+   * desk someone sits at (`busy`) shows IN_USE_CLIP where the library has it, and its programme again once they get up.
+   */
+  at(ref: number, type: number, states: readonly ScreenState[], tick: number, now: number, out: Shown, busy = false): Shown {
     const s = states[type], lib = this.library, key = this.keys[type]!;
     let sh = this.shows.get(ref);
     const first = !sh;
-    sh ??= { key: -1, item: -1, from: 0, until: -Infinity, before: -1, changed: -Infinity, seen: 0 };
+    sh ??= { key: -1, item: -1, from: 0, until: -Infinity, before: -1, changed: -Infinity, seen: 0, busy: false };
     sh.seen = this.frame;
+    const use = busy && lib ? (lib.index.get(IN_USE_CLIP) ?? -1) : -1;
+    if (sh.busy && use < 0) sh.key = -1;
+    sh.busy = use >= 0;
     let item = sh.item, from = sh.from, until = sh.until, time = 0;
     const once = !!s && (s.flags & SCREEN_ONCE) !== 0;
     const channel = s && lib && s.channel !== NO_CHANNEL ? (lib.channels[s.channel] ?? null) : null;
-    if (!s || !lib || (!once && !channel)) {
+    if (use >= 0) {
+      item = use;
+      from = 0;
+      until = Infinity;
+    } else if (!s || !lib || (!once && !channel)) {
       item = -1;
       until = Infinity;
     } else if (once) {
@@ -197,7 +218,7 @@ export class Programme {
     out.item = item;
     out.before = sh.before;
     out.wipe = Math.min(1, Math.max(0, (now - sh.changed) / WIPE_MS));
-    out.seconds = item < 0 ? 0 : once ? (time - from) / TICK_RATE : (time - from) / 1000;
+    out.seconds = item < 0 || use >= 0 ? 0 : once ? (time - from) / TICK_RATE : (time - from) / 1000;
     return out;
   }
 }
@@ -243,6 +264,37 @@ export interface FaceView {
   readonly fps: number;
   /** No map art is coming or waiting this frame (assets/residency.ts). */
   readonly artIdle: boolean;
+  /** Each kind's desk chair, and the bodies seen this frame: a desk's laptop shows that it is in use while someone sits there. */
+  readonly seats?: readonly (SeatFacet | null)[];
+  readonly remote?: RemoteSample | null;
+  readonly own?: OwnBody | null;
+}
+
+/** How near a body's feet are to where a desk's chair seats one, in metres, to count as sitting there. */
+const SEAT_NEAR = 0.3;
+const sitting = (emote: number): boolean => emoteOf(emote)?.chain?.family === "desk";
+
+/** Per face of `list`, 1 where its kind has a chair and one of `feet` (x, z pairs) is where it seats one, else 0. */
+export function seatsTaken(list: FaceList, seats: readonly (SeatFacet | null)[], feet: readonly number[], out: Uint8Array): void {
+  out.fill(0);
+  if (feet.length === 0) return;
+  for (let i = 0; i < list.count; i++) {
+    const seat = seats[list.kind[i]!];
+    if (!seat) continue;
+    // Where the feet of one sitting are, in the desk's frame and then the world's.
+    const lx = seat.at[0] + SEATED_HIPS[0], lz = seat.at[2] + SEATED_HIPS[2], s = Math.sin(list.yaw[i]!), c = Math.cos(list.yaw[i]!);
+    const x = list.x[i]! + lx * c + lz * s, z = list.z[i]! - lx * s + lz * c;
+    for (let k = 0; k < feet.length; k += 2) if (Math.hypot(feet[k]! - x, feet[k + 1]! - z) < SEAT_NEAR) out[i] = 1;
+  }
+}
+
+/** The feet, x and z, of the bodies `v` saw at a desk's chain, into `out`. */
+function sitters(v: FaceView, out: number[]): number[] {
+  out.length = 0;
+  const r = v.remote, own = v.own;
+  if (r) for (let k = 0; k < r.count; k++) if (sitting(r.emote[k]! & ((1 << EMOTE_ID_BITS) - 1))) out.push(r.x[k]!, r.z[k]!);
+  if (own && sitting(own.state.emote)) out.push(own.x, own.z);
+  return out;
 }
 
 /** The video key of slot `k`: its layer holds that element's frames. */
@@ -251,6 +303,9 @@ const videoKey = (k: number): string => `v${k}`;
 export class FaceScreens {
   /** What the screens took this frame, as the governor's SCREENS_ bits: what each of its screen steps could take. */
   mask = 0;
+  /** The feet of the bodies at a desk this frame, and per face of the list 1 while someone sits at its desk. */
+  private readonly feet: number[] = [];
+  private readonly busy = new Uint8Array(MAX_FACES);
   /** Whether a screen is in reach, so that the page's side is wanted. */
   wanted = false;
   readonly layers = new FaceLayers();
@@ -315,6 +370,7 @@ export class FaceScreens {
     this.frame++;
     this.now = v.now;
     this.wanted = list.count > 0;
+    seatsTaken(list, v.seats ?? [], sitters(v, this.feet), this.busy);
     const host = this.host, drawn = Math.min(list.count, v.count);
     const visible = host ? host.visible() : false;
     this.mask = (list.count > 0 ? SCREENS_DRAWN : 0) | (list.seen > SCREENS_NEAREST ? SCREENS_MANY : 0);
@@ -350,7 +406,7 @@ export class FaceScreens {
     const videos = v.option && visible && host ? Math.min(MAX_VIDEOS, v.video) : 0;
     let picked = 0;
     for (let i = 0; i < list.count; i++) {
-      const shown = this.programme.at(list.ref[i]!, list.type[i]!, v.states, v.tick, v.now, this.shown);
+      const shown = this.programme.at(list.ref[i]!, list.type[i]!, v.states, v.tick, v.now, this.shown, this.busy[i] === 1);
       this.item[i] = shown.item;
       this.seconds[i] = shown.seconds;
       this.before[i] = shown.before;

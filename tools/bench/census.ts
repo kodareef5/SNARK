@@ -10,6 +10,7 @@
 //
 //   bun tools/bench/census.ts [file.snmap]         each view on a built map (var/maps/miami.snmap), with the core pack
 //        [--views a,b] [--tiers high,ultra]        only those views, and only those setups
+//        [--eye off]                               the uplink's views (SAT_VIEWS) drawn as a camera without the eye
 //   bun tools/bench/census.ts --slice              the slice's views as the test counts them
 //   bun tools/bench/census.ts --slice --reserve    what the slice's near meshes hold and would keep for pieces to leave them
 //   bun tools/bench/census.ts --small              the same of the small test city (tests/fixtures/nearclient.ts)
@@ -38,6 +39,7 @@ import { corePackBytes } from "../../tests/fixtures/pack.ts";
 import { coreRegistry } from "../../tests/fixtures/world.ts";
 import { asTextured } from "./base.ts";
 import { VIEW } from "./budget.ts";
+import { DOWN, satEye } from "../../client/core/render/sat-eye.ts";
 
 type Section = (title: string) => void;
 type Row = (name: string, value: number, unit: string, budget?: number | null) => void;
@@ -56,6 +58,17 @@ export interface CensusView extends Place {
   /** As the camera holds them, in radians: yaw 0 looks north and a quarter turn west, pitch is up. */
   readonly yaw: number;
   readonly pitch: number;
+  /** The lens and how many times it magnifies the player's (Camera.fovY, Camera.zoom), where not the player's own. */
+  readonly fovY?: number;
+  readonly zoom?: number;
+  /** The uplink's eye straight down (render/sat-eye.ts): the scene draws the whole picture. */
+  readonly eye?: boolean;
+}
+
+/** The uplink's eye over downtown with `ground` metres of ground in the picture's height (render/sat-eye.ts). */
+function satView(name: string, ground: number): CensusView {
+  const e = satEye(ground, 16 / 9);
+  return { name, east: 859, north: -3007, up: e.height, yaw: 0, pitch: DOWN, fovY: e.fovY, zoom: e.zoom, eye: true };
 }
 
 /** Where `p` stands, in the metres of a world that has its map's centre at `centre`. +X is west and +Z north. */
@@ -84,8 +97,12 @@ export const CENSUS_VIEWS: readonly CensusView[] = [
   { name: "sky-300", east: 859, north: -3007, y: 300, yaw: Math.PI / 4, pitch: -0.12 },
   { name: "sky-1000", east: 859, north: -3007, y: 1000, yaw: Math.PI / 4, pitch: -0.2 },
 ];
+/** The uplink's eye straight down over the same street: 200 m, 1 km, 4 km and 16 km of ground in the picture's height. */
+export const SAT_VIEWS: readonly CensusView[] = [satView("sat-200", 200), satView("sat-1k", 1000), satView("sat-4k", 4000), satView("sat-16k", 16000)];
 /** The views whose near window the Miami slice holds whole. */
 export const SLICE_VIEWS = CENSUS_VIEWS.slice(0, 3);
+
+const DESKTOP = [1920, 1080] as const;
 
 export interface Setup {
   readonly name: string;
@@ -94,7 +111,6 @@ export interface Setup {
   readonly size: readonly [number, number];
 }
 
-const DESKTOP = [1920, 1080] as const;
 export const SETUPS: readonly Setup[] = [
   { name: "lowpoly", tier: tierOf("lowpoly"), size: DESKTOP },
   { name: "medium, touch", tier: forTouch(tierOf("medium"), true), size: [VIEW[0], VIEW[1]] },
@@ -116,16 +132,23 @@ export interface Counted {
   /** The whole frame's, the ground's among them. */
   draws: number;
   triangles: number;
+  /** The sun's cascades fitted, the casters drawn into them, the ground's tiles, and where the depth ranges split (0 for one). */
+  cascades: number;
+  casters: number;
+  tiles: number;
+  split: number;
 }
 
 /** Chunks either side of the camera's that a client holds whole (server/game.ts structRadius). */
 const RADIUS = 3;
+/** The player's lens, which a view that names none takes. */
+const LENS = new Camera().fovY;
 /** Frames a view may take to have nothing left to make. */
 const SETTLE = 240;
 
 function counted(scene: Scene, p: FramePacket): Counted {
   const tris = scene.assets.table.tris;
-  const c: Counted = { near: 0, cast: 0, nearTriangles: 0, far: 0, farTriangles: 0, blocks: 0, blockTriangles: 0, draws: p.drawCount, triangles: p.triangles };
+  const c: Counted = { near: 0, cast: 0, nearTriangles: 0, far: 0, farTriangles: 0, blocks: 0, blockTriangles: 0, draws: p.drawCount, triangles: p.triangles, cascades: p.cascadeCount, casters: p.casterCount, tiles: p.tileCount, split: p.split };
   // Below NODE_BUFFERS a buffer is a chunk's of the near store.
   const near = (buffer: number): boolean => buffer !== TRANSIENT_BUFFER && buffer < NODE_BUFFERS;
   for (let d = 0; d < p.drawCount; d++) {
@@ -192,8 +215,10 @@ export function censusWorld(map: MapData, centre: readonly [number, number], reg
     count(view: CensusView, setup: Setup, set?: (scene: Scene) => void): Counted {
       [cam.x, cam.y, cam.z] = placeOf(centre, hf, view);
       [cam.yaw, cam.pitch, cam.aspect] = [view.yaw, view.pitch, setup.size[0] / setup.size[1]];
+      [cam.fovY, cam.zoom] = [view.fovY ?? LENS, view.zoom ?? 1];
       hold(cam.x, cam.z);
       const s = scene(setup);
+      s.eye = view.eye === true;
       const city = s.city!;
       set?.(s);
       for (let f = 0; f < SETTLE; f++) {
@@ -210,7 +235,7 @@ export type CensusWorld = ReturnType<typeof censusWorld>;
 
 /**
  * Each view on each setup, a section a view; what the frame leaves out as hidden (render/hide.ts), counted again without;
- * and on a tier that sees past 4 km, the frame with its view brought to 4 km.
+ * on a tier that sees past 4 km, the frame with its view brought to 4 km; and from the uplink's eye, the frame without it.
  */
 export function census(section: Section, record: Row, w: CensusWorld, views: readonly CensusView[], what: string, setups: readonly Setup[] = SETUPS): void {
   const k = (n: number): string => (n / 1000).toFixed(1);
@@ -220,8 +245,9 @@ export function census(section: Section, record: Row, w: CensusWorld, views: rea
     for (const setup of setups) {
       const c = w.count(view, setup);
       const all = w.count(view, setup, (scene) => void (scene.hide = false));
-      const short = setup.tier.viewDistance > 4000 ? w.count(view, setup, (scene) => void (scene.viewDistance = 4000)) : null;
-      record(setup.name, c.near, `draws, ${c.cast} cast, ${k(c.nearTriangles)} k; far ${c.far}, ${k(c.farTriangles)} k; blocks ${c.blocks}, ${k(c.blockTriangles)} k; frame ${c.draws}, ${k(c.triangles)} k; hidden ${all.draws - c.draws} draws, ${k(all.triangles - c.triangles)} k${short ? `; at 4 km ${short.draws}, ${k(short.triangles)} k, blocks ${short.blocks}, ${k(short.blockTriangles)} k` : ""}`);
+      const short = setup.tier.viewDistance > 4000 && !view.eye ? w.count(view, setup, (scene) => void (scene.viewDistance = 4000)) : null;
+      const plain = view.eye ? w.count(view, setup, (scene) => void (scene.eye = false)) : null;
+      record(setup.name, c.near, `draws, ${c.cast} cast, ${k(c.nearTriangles)} k; far ${c.far}, ${k(c.farTriangles)} k; blocks ${c.blocks}, ${k(c.blockTriangles)} k; frame ${c.draws}, ${k(c.triangles)} k; cascades ${c.cascades}, casters ${c.casters}, tiles ${c.tiles}, split ${c.split.toFixed(0)}; hidden ${all.draws - c.draws} draws, ${k(all.triangles - c.triangles)} k${short ? `; at 4 km ${short.draws}, ${k(short.triangles)} k, blocks ${short.blocks}, ${k(short.blockTriangles)} k` : ""}${plain ? `; without the eye ${plain.draws}, ${k(plain.triangles)} k, near ${plain.near}, far ${plain.far}, blocks ${plain.blocks}` : ""}`);
     }
   }
 }
@@ -266,10 +292,10 @@ export function reserve(section: Section, record: Row, w: CensusWorld, what: str
 }
 
 /** The census on a built map, as the game draws it with the core pack: `views` and `setups` by name, every one if not given. */
-export function benchCensus(section: Section, record: Row, path: string, views?: readonly string[], named?: readonly string[]): void {
+export function benchCensus(section: Section, record: Row, path: string, views?: readonly string[], named?: readonly string[], eye = true): void {
   const map = parseMap(new Uint8Array(readFileSync(path)), false);
   const setups = SETUPS.filter((s) => !named || named.includes(s.name));
-  census(section, record, censusWorld(map, centreOf(map), coreRegistry(), parsePack(corePackBytes())), CENSUS_VIEWS.filter((v) => !views || views.includes(v.name)), map.id, setups);
+  census(section, record, censusWorld(map, centreOf(map), coreRegistry(), parsePack(corePackBytes())), [...CENSUS_VIEWS, ...SAT_VIEWS].filter((v) => !views || views.includes(v.name)).map((v) => (eye ? v : { ...v, eye: false })), map.id, setups);
 }
 
 if (import.meta.main) {
@@ -277,7 +303,7 @@ if (import.meta.main) {
   const section: Section = (title) => console.log(`\n${title}`);
   const record: Row = (name, value, unit) => console.log(`  ${name.padEnd(16)} ${String(value).padStart(6)} ${unit}`);
   const listed = (flag: string): string[] | undefined => (args.includes(flag) ? args[args.indexOf(flag) + 1]!.split(",") : undefined);
-  const path = args.find((a, i) => !a.startsWith("--") && !["--views", "--tiers"].includes(args[i - 1] ?? "")) ?? "var/maps/miami.snmap";
+  const path = args.find((a, i) => !a.startsWith("--") && !["--views", "--tiers", "--eye"].includes(args[i - 1] ?? "")) ?? "var/maps/miami.snmap";
   if (args.includes("--slice")) {
     const slice = miamiSlice();
     const world = censusWorld(slice.map, slice.centre, coreRegistry(), farPack());
@@ -296,5 +322,5 @@ if (import.meta.main) {
     const bytes = cutSlice(map, MIAMI_CUT.cx, MIAMI_CUT.cz, MIAMI_CUT.side, structure);
     writeFileSync(MIAMI_SLICE, bytes);
     console.log(`${MIAMI_SLICE}: ${bytes.length} bytes`);
-  } else benchCensus(section, record, path, listed("--views"), listed("--tiers"));
+  } else benchCensus(section, record, path, listed("--views"), listed("--tiers"), listed("--eye")?.[0] !== "off");
 }

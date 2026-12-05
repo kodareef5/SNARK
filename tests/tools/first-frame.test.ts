@@ -168,3 +168,17 @@ test("a reeling body is posed in the first frame; its curves come in a later fil
   for (const file of ["shared/anim/reaction-late.ts", "shared/anim/reaction-curves.ts", "shared/anim/reaction-bake.ts"]) expect(files.includes(file), file).toBe(false);
   expect(readFileSync(join(CLIENT, "shell/main.ts"), "utf8")).toContain('import("../../shared/anim/reaction-late.ts")');
 });
+
+test("the uplink's first frame is its stand-ins; its readers, view, terminal and strikes come later", () => {
+  const files = [...firstFrameFiles()].map((f) => relative(ROOT, f));
+  for (const file of ["client/core/uplink-load.ts", "client/core/sky-load.ts", "client/core/terminal-load.ts", "client/core/ion-load.ts", "client/core/hud/signal.ts"]) expect(files, file).toContain(file);
+  const late = [
+    "client/core/uplink.ts", "shared/net/uplink.ts", "shared/net/eye.ts", "client/core/render/sat-eye.ts", "client/core/pin-edit.ts",
+    "client/core/sky-view.ts", "client/core/sky-late.ts", "client/core/ui/sky-screen.ts", "client/core/ui/sky-marks.ts",
+    "client/core/terminal-late.ts", "client/core/ui/terminal.ts", "client/core/ui/terminal-fab.ts", "client/core/ui/terminal-sat.ts",
+    "client/core/ui/terminal-strike.ts", "client/core/ui/tracker.ts", "client/core/ui/tek-kit.ts", "client/core/found.ts", "shared/net/found.ts",
+    "client/core/ion.ts", "client/core/ion-part.ts", "client/core/ion-late.ts", "shared/net/ion.ts", "client/core/render/passes/ion.ts", "client/core/sound/ion.ts",
+    "shared/anim/desk.ts",
+  ];
+  expect(late.filter((f) => files.includes(f))).toEqual([]);
+});

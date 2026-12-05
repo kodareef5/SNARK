@@ -1,11 +1,13 @@
 // The screens, in the order they are asked: the first open modal screen is the one built, and a key goes to the open
 // screens in this order. A new screen is a file of its own (screen.ts) and one line here.
 
-import type { ScreenRow } from "./screen.ts";
+import { LateScreen, type ScreenRow } from "./screen.ts";
 import { AirRadio } from "./air-support.ts";
 import { ChoosingBase } from "./choosing-base.ts";
 import { CreatorBase } from "./creator-base.ts";
-import { PanelWaiting } from "../device-panel-load.ts";
+import { PANEL_BANDS, PANEL_CODE } from "../device-panel-load.ts";
+import { SKY_BANDS, SKY_CODE } from "../sky-load.ts";
+import { TERMINAL_BANDS, TERMINAL_CODE, terminalWanted } from "../terminal-load.ts";
 import { EmoteBase } from "./emote-base.ts";
 import { FieldDock } from "./field-dock.ts";
 import { HammerBase } from "./hammer-base.ts";
@@ -27,11 +29,13 @@ export function screenRows(character: ScreenRow, inventory: ScreenRow): readonly
     () => new TalkPanel(),
     () => new MapBase(),
     () => new TravelBase(),
+    () => new LateScreen("terminal", TERMINAL_BANDS, TERMINAL_CODE, terminalWanted),
     inventory,
     () => new StructBase(),
-    () => new PanelWaiting(),
+    () => new LateScreen("device", PANEL_BANDS, PANEL_CODE),
     () => new HammerBase(),
     () => new AirRadio(),
     () => new FieldDock(),
+    () => new LateScreen("sky", SKY_BANDS, SKY_CODE),
   ];
 }
