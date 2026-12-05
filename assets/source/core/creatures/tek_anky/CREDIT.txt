@@ -1,0 +1,1 @@
+SNARK authors built this Tek Ankylosaurus from the modeling, rigging, motion and surface recipes in this folder. The dimensions and rest pose are in rig.py. All geometry, paint and motion are original.

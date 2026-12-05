@@ -39,7 +39,7 @@ test("the wiki is of what a player meets: no scenery, no target, no creature wit
     "core:air_carrier", "core:air_trailer",
     "core:belvedere", "core:berlinetta", "core:boat", "core:boat_police", "core:boat_rescue", "core:brachio", "core:bus", "core:caravan", "core:carbonemys", "core:civilian", "core:compact", "core:concept003", "core:dodo", "core:fastback", "core:great_white_shark", "core:helicopter",
     "core:helicopter_police", "core:helicopter_rescue", "core:jon_boat", "core:lagoon", "core:manta", "core:meridian", "core:monster_truck", "core:muscle_car", "core:needle",
-    "core:panel_van", "core:parasaur", "core:patrol_jeep", "core:patrol_sedan", "core:pitbull", "core:pteranodon", "core:raptor", "core:rex", "core:riptide", "core:semi", "core:solstice", "core:sovereign", "core:spino", "core:stego", "core:survey_drone", "core:survivor", "core:tanker", "core:taxi", "core:tek_parasaur", "core:thunderbolt",
+    "core:panel_van", "core:parasaur", "core:patrol_jeep", "core:patrol_sedan", "core:pitbull", "core:pteranodon", "core:raptor", "core:rex", "core:riptide", "core:semi", "core:solstice", "core:sovereign", "core:spino", "core:stego", "core:survey_drone", "core:survivor", "core:tanker", "core:taxi", "core:tek_anky", "core:tek_parasaur", "core:tek_stego", "core:tek_trike", "core:thunderbolt",
     "core:trike", "core:veloce", "core:zephyr", "core:zzzzzskateboard",
   ]);
   expect(entries.filter((e) => e.kind === "landmarks").map((e) => e.id).sort()).toEqual(LANDMARKS.map((l) => l.name).sort());
@@ -166,7 +166,8 @@ test("a world tells the wiki its public settings and nothing else, and the page 
   expect(said).toEqual({ name: "Isle", map: "core:miami", settings: { TamingSpeedMultiplier: 50, serverPVE: true } });
   expect(JSON.stringify(said)).not.toMatch(/hunter2|letmein/);
   // A row that holds a password or a key is never one a player may know.
-  for (const r of CATALOG) if (/password|key|token|secret/i.test(r.name)) expect([r.name, r.public]).toEqual([r.name, false]);
+  // By its words, so UplinkEyeWakes is no key.
+  for (const r of CATALOG) if (/(^|[a-z])(Password|Key|Token|Secret)|^(password|key|token|secret)/.test(r.name)) expect([r.name, r.public]).toEqual([r.name, false]);
   expect(worldPath("?world=/miami", "", "https://play.example", null)).toBe("/miami");
   expect(worldPath("", "https://play.example/miami/", "https://play.example", null)).toBe("/miami");
   expect(worldPath("", "https://play.example/wiki/items/", "https://play.example", "/miami")).toBe("/miami");

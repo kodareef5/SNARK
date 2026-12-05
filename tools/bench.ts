@@ -16,6 +16,7 @@ import { CORE_CONTENT } from "../content/core.ts";
 import { contentFor, createHost, type Host } from "../server/host.ts";
 import type { Client } from "../server/game.ts";
 import { NODES_TOLD } from "../server/harvest.ts";
+import { skyAt } from "../server/open-sky.ts";
 import { settle } from "../server/place.ts";
 import { loadConfig, loadConfigFolder } from "../server/settings/config.ts";
 import { Rules } from "../server/settings/rules.ts";
@@ -40,6 +41,9 @@ import type { VoicePeer } from "../server/voice.ts";
 import { crowdRows, fullViewRows } from "./bench/limits.ts";
 import { storeRows } from "./bench/store.ts";
 import { claimsRows } from "./bench/claims.ts";
+import { searchRows } from "./bench/search.ts";
+import { ionRows } from "./bench/ion.ts";
+import { ION_DAMAGE, ION_RADIUS } from "../server/ion.ts";
 import { benchTactical } from "./bench/tactical.ts";
 import { benchBreaking } from "./bench/breaking.ts";
 import { benchCensus } from "./bench/census.ts";
@@ -190,6 +194,15 @@ t0 = performance.now();
 const centers = buildBases(world, reg);
 record(`place ${STRUCTURES} structures in ${BASES} bases`, performance.now() - t0, "ms");
 record("structures placed", world.structs.count, "");
+{
+  // A dish in the middle of a base, under its roofs: the broad phase finds them, so all nine rays are cast.
+  const [x, z] = centers[0]!;
+  const y = world.hf.heightAt(x, z) + 1;
+  const sky = skyAt(world, x, y, z);
+  t0 = performance.now();
+  for (let i = 0; i < 1000; i++) skyAt(world, x, y, z, -1, sky);
+  record(`one uplink's sky in a base, nine rays (${sky.clear} clear)`, (performance.now() - t0) / 1000, "ms", 0.25);
+}
 
 const dbPath = join(dir, "world.db");
 // More seats than ARK's 70, because the sizing target is 100 players.
@@ -1108,6 +1121,9 @@ section("Restart under other settings: the save of the sizing target, every time
 // ---------------------------------------------------------------- entity store
 storeRows(section, record);
 claimsRows(section, record);
+searchRows(section, record);
+// The ion cannon's strike at its defaults in a 2,000-piece base; tools/bench/ion.ts runs every radius, damage and place.
+ionRows(section, record, ["base"], [ION_RADIUS], [ION_DAMAGE]);
 
 // ---------------------------------------------------------------- client frame
 section("Client frame build (headless): standing 60 m from a 2,000-piece base of wood, of stone and of thatch, on medium, levels drawn with their materials");

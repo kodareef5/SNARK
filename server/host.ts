@@ -31,7 +31,7 @@ import { Courses, TameOrders } from "./courses.ts";
 import { Motion } from "./motion.ts";
 import { Fixtures } from "./fixtures.ts";
 import { Beds, type Place } from "./beds.ts";
-import { BedRest } from "./rest.ts";
+import { BedRest, deskWork } from "./rest.ts";
 import { CastHost } from "./cast/host.ts";
 import { Decide } from "./decide/decide.ts";
 import { Flight } from "./flight.ts";
@@ -60,12 +60,12 @@ import { VehicleContacts } from "./vehicle-contacts.ts";
 import { Entangle } from "./entangle.ts";
 import { Breeding } from "./breeding.ts";
 import { Emotes } from "./emote.ts";
-import { EMOTE_NUMBER } from "../shared/anim/emotes.ts";
+import { CHAINS, EMOTE_NUMBER } from "../shared/anim/emotes.ts";
 import { Experience } from "./experience.ts";
 import { Carry } from "./carry.ts";
 import { Corpses } from "./corpses.ts";
 import { CorpseReplication } from "./corpse-motion.ts";
-import { CMD_AIR_SUPPORT, CMD_CLOCK, CMD_CORPSE, IMPACT_BLAST, IMPACT_SHOT, OWN_COMPANION, OWN_PEOPLE } from "../shared/net/protocol.ts";
+import { CMD_AIR_SUPPORT, CMD_CLOCK, CMD_CORPSE, CMD_EYE, RESULT_RATE, IMPACT_BLAST, IMPACT_SHOT, OWN_COMPANION, OWN_PEOPLE } from "../shared/net/protocol.ts";
 import { PeopleStore } from "./people/store.ts";
 import { Creative, NO_GROUPS } from "./creative.ts";
 import { Balls } from "./balls.ts";
@@ -83,6 +83,9 @@ import type { PackRig } from "../shared/pack/pack.ts";
 import { Stations, tellStation } from "./stations.ts";
 import { wirePower } from "./power.ts";
 import { TekPower } from "./tekpower.ts";
+import { Coverage } from "./coverage.ts";
+import { OpenSky, skyAt } from "./open-sky.ts";
+import { UPLINK_BLOCKED, UPLINK_IDLE, UPLINK_OFF } from "../shared/net/uplink.ts";
 import { wirePreserve } from "./preserve.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { Chat, plainRuns } from "./chat.ts";
@@ -180,6 +183,10 @@ import { parseMap, type MapFile, type MapVehicle } from "../shared/world/mapfile
 import { Tactical } from "./tactical.ts";
 import { BaseRooms } from "./base-rooms.ts";
 import { SightFeed } from "./sight-feed.ts";
+import { SkySight } from "./may-see.ts";
+import { SkyEyes } from "./sky-eye.ts";
+import { Search } from "./search.ts";
+import { Ion } from "./ion.ts";
 import type { ClipSet } from "../shared/anim/clip.ts";
 import { defaultLook } from "../shared/anim/look.ts";
 import { F_ALIVE, F_GROUNDED, GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../shared/sim/entities.ts";
@@ -334,6 +341,9 @@ export interface Host {
   readonly stations: Stations;
   /** What lit Tek Generators power (server/tekpower.ts). */
   readonly tekPower: TekPower;
+  /** What devices that look up see of the sky (server/open-sky.ts), and the signal uplinks give (server/coverage.ts). */
+  readonly openSky: OpenSky;
+  readonly coverage: Coverage;
   readonly taming: Taming;
   readonly pitbull: PitbullBond;
   readonly riding: Riding;
@@ -352,6 +362,14 @@ export interface Host {
   /** Every base's closed rooms and openings, and what of them each session may be sent (server/sight-feed.ts). */
   readonly baseRooms: BaseRooms;
   readonly sight: SightFeed;
+  /** What a session whose eye is away may be sent of strangers: `maySee`, `skyOpenAt` (server/may-see.ts). */
+  readonly skySight: SkySight;
+  /** The view from the sky of one seated at a desk (server/sky-eye.ts). */
+  readonly skyEye: SkyEyes;
+  /** The uplink's creature search, tame list and spots from afar (server/search.ts). */
+  readonly search: Search;
+  /** The uplink's ion cannon: a strike called from a desk, its warning and its fall (server/ion.ts). */
+  readonly ion: Ion;
   /** The creature packages' modules, each still doing nothing. */
   readonly corpses: Corpses;
   /** Changes to a made survivor's look: cuts, dyes and remakes (server/people/look.ts). */
@@ -359,6 +377,8 @@ export interface Host {
   readonly loot: Loot;
   readonly holders: Holders;
   readonly carry: Carry;
+  /** Who walks to a bed or a desk's chair and lies or sits there (server/rest.ts). */
+  readonly rest: BedRest;
   readonly emotes: Emotes;
   readonly feces: Feces;
   readonly eggs: Eggs;
@@ -1119,7 +1139,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (woke.length > 0) settled.bodies += settle(world, woke, relocated);
     woke.length = 0;
   };
-  const gaze = new Gaze({ world, records, items, game, spot: (team, e, until) => tactical.spot(team, e, until), wake: wakeView });
+  const gaze = new Gaze({ world, records, items, game, spot: (team, e, until) => tactical.spot(team, e, until), unspot: (team, e) => tactical.unspot(team, e), wake: wakeView });
   const hurt = new Hurt({ world, records, survival, deadlines });
   creatures.onAdopt.on((_e, rec) => hurt.follow(rec));
   taming.bred = (rec) => breeding.subject(rec);
@@ -1262,7 +1282,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return RESULT_OK;
   }
   const beds = new Beds({
-    rest: (c, ref, bed, sit) => rest.enter(c, ref, bed, sit),
+    rest: (c, ref, bed, sit) => rest.enter(c, ref, bed, sit ? "edge" : "rest"),
     world, game, records, tribes, fixtures, rules, bus,
     rise: (c, p, why) => {
       const code = rise(c, p, why);
@@ -1274,6 +1294,13 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     drop: (rec, x, y, z) => void death.dropAll(rec, x, y, z),
   });
   const rest = new BedRest(world, emotes, records, (rec, ref, bed) => beds.mayUse(rec, ref, bed));
+  // A desk's chair (server/rest.ts): its sitter's commands move their hands, a hurt stands them up, a save keeps them beside it.
+  game.players.onDone.on((c, op, code) => {
+    const work = code === RESULT_OK ? deskWork(op) : null;
+    if (work) rest.deskActivity(c, work);
+  });
+  combat.onHarm.on((victim) => rest.harmed(victim.pid));
+  if (persistence) persistence.heldAt = (e) => rest.standOf(e);
   if (persistence && !loaded!.fresh) beds.restore(persistence.store.meta("beds"));
   persistence?.sidecar("beds", beds.saved);
   const trail = new PitbullTrail(world, creatures.mind, {
@@ -1298,13 +1325,43 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   creatures.onSpawn.on((e, rec, why) => {
     if (rec.kind === pitbull.kind && why === "wild") breeding.newborn(rec, e);
   });
-  const build = new Build({ world, game, records, items, tribes, rules, fixtures, bus, motion: (ref) => motion.throw(ref), light: (ref) => stations.toggle(ref), hammer: e => emotes.cue(e, EMOTE_NUMBER.get("repair")!), bed: (c, ref, action, name) => action === STRUCT_DOG_HOME ? pitbull.home(c, fixtures.find(ref)) : beds.act(c, ref, action, name), spill: (x, y, z, name, owner) => death.spill(x, y, z, name, owner) });
+  const build = new Build({ world, game, records, items, tribes, rules, fixtures, bus, motion: (ref) => motion.throw(ref), light: (ref) => stations.toggle(ref), hammer: e => emotes.cue(e, EMOTE_NUMBER.get("repair")!), bed: (c, ref, action, name) => action === STRUCT_DOG_HOME ? pitbull.home(c, fixtures.find(ref)) : beds.act(c, ref, action, name), sit: (c, ref, box) => rest.enter(c, ref, box, "desk"), spill: (x, y, z, name, owner) => death.spill(x, y, z, name, owner) });
   build.onPlaced.on((by, ref) => beds.placed(by, ref));
   const devices = new Devices({ world, game, records, fixtures, build, idOf: (pid) => idOfPid(pid), tell: (pid, text) => notice(pid, text), log: say });
   build.devices = devices;
   build.onPlaced.on((by, ref) => devices.placed(by.pid, ref));
   build.onLeaving.on((ref, rec, how, byPid) => devices.leaving(ref, rec, how, byPid));
   build.onLanded.on((rec) => devices.landed(rec));
+  // A device that is also a station (the uplink) is lit and put out by the fuel clock, which swaps its kind itself.
+  stations.onSwap((rec, _t, from, to) => devices.rekinded(rec, from, to));
+  // Uplink: devices whose def looks at the sky are watched for what stands over them. One its module links gives its
+  // tribe signal. Neither is saved: a load finds the devices, looks again, and its module links them again.
+  const openSky = new OpenSky(world, deadlines);
+  const coverage = new Coverage(world, game, bus, (id) => {
+    const d = devices.byId.get(id);
+    if (!d || d.ref < 0) return null;
+    return { team: d.team, x: d.x, z: d.z, state: world.reg.burning[d.k] !== 1 ? UPLINK_OFF : d.sky?.open ? UPLINK_IDLE : UPLINK_BLOCKED };
+  });
+  devices.onAdded.on((id) => {
+    const d = devices.byId.get(id)!;
+    if (!d.bound.def.sky) return;
+    openSky.watch(id, () => d.ref, () => world.reg.burning[d.k] === 1);
+    coverage.add(id);
+  });
+  devices.onGone.on((id) => {
+    openSky.unwatch(id);
+    coverage.remove(id);
+  });
+  openSky.onSky.on((id, sky) => {
+    devices.skyChanged(id, sky);
+    coverage.changed();
+  });
+  stations.onSwap((rec) => {
+    const d = rec.at >= 0 ? devices.at(rec.at) : null;
+    if (!d) return;
+    openSky.recheck(d.id);
+    coverage.changed();
+  });
   // A device within reach of its tribe's lit Tek Generator is powered, and swaps to its `_on` twin. Power is not saved:
   // the devices a load finds are added here too, and powered as the generators stand.
   devices.onAdded.on((id, ref) => {
@@ -1387,6 +1444,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   tribes.onMerged = (from, to) => {
     world.trust.alliances.dropTribe(from);
     devices.merged(from, to);
+    coverage.changed();
     fieldEngine.merged(from, to);
     mounts.merged(from, to);
     plans.moved(from, to);
@@ -1399,6 +1457,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   tribes.onLeft = (rec, from, last) => {
     pins.left(from, rec.team, rec.pid, last);
+    coverage.changed();
     refillAlliedSight(sessionOf(rec.pid), from);
   };
   // Courses walk a body by its goal; a tame keeps its move or patrol on its record and takes it up with each new body.
@@ -2688,8 +2747,55 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   function refillAlliedSight(c: Client | null, team: number): void {
     if (c && world.trust.alliances.alliesOf(team).size > 0) game.replication.refillAll(c);
   }
-  const sight = new SightFeed(world, baseRooms, (c) => records.byPid.get(c.pid)?.team ?? 0);
-  const roadLights = new RoadLights(world, game, urban, sight);
+  const teamOf = (c: Client): number => records.byPid.get(c.pid)?.team ?? 0;
+  const sight = new SightFeed(world, baseRooms, teamOf);
+  // An eye away from its body is held to the far rule (server/may-see.ts) in its view and the feeds that skip sight.
+  sight.away = (c) => game.eyes.away(c);
+  const skySight = new SkySight(world, sight, game.eyes, combat.fields.table, teamOf);
+  gaze.farHides = (c, e, sky) => skySight.farHides(c, e, sky);
+  mounts.targetHidden = (c, e) => game.eyes.away(c) && !skySight.maySee(c, e);
+  const roadLights = new RoadLights(world, game, urban, skySight);
+  // The view from the sky at a desk: an eye looking down, held to the sky rule, its furnishings and events too.
+  sight.fromSky = (c) => game.eyes.holder(c)?.sky === true;
+  sight.covered = (x, y, z) => !skySight.skyOpenAt(x, y, z);
+  const skyEye = new SkyEyes({ world, game, records, coverage, sky: skySight, hold: (k) => gaze.hold(k), letGo: (k) => gaze.letGo(k), log: (team, text) => void tribes.writeLog(team, text) });
+  // Getting up shuts the eye as the chair's exit begins, not once it ends.
+  skyEye.operating = (c) => (emotes.playingOf(c.ent) === CHAINS.desk.exit ? -1 : rest.seatedAt(c));
+  // The desk's hook moves the mouse on RESULT_OK; a jump answered RATE still pans the eye there.
+  game.players.onDone.on((c, op, code) => void (op === CMD_EYE && code === RESULT_RATE && rest.deskActivity(c, "mouse")));
+  combat.onHarm.on((victim, points) => void (points > 0 && skyEye.harmed(victim.pid)));
+  // Tracker: the uplink's creature search walks the store a slice a tick, and finds what a sky eye of its asker may see.
+  const search = new Search({
+    world, game, records, coverage,
+    seatedAt: (c) => rest.seatedAt(c),
+    dishRecord: (id) => devices.byId.get(id)?.rec ?? null,
+    hides: (c, e) => skySight.farHides(c, e, true),
+    tamesOf: (team) => tactical.tamesOf(team),
+    onCourse: (e) => courses.has(e),
+    spot: (team, e, until) => tactical.spot(team, e, until),
+    unspot: (team, e) => tactical.unspot(team, e),
+  });
+  creatures.onAdopt.on((e, rec) => search.adopted(e, rec));
+  // Ion cannon: a desk's strike burns a charge from its dish, warns for its seconds, then comes down as the caller's blast.
+  const ion = new Ion({
+    world, game, records, coverage, items, combat,
+    dish: (id) => {
+      const d = devices.byId.get(id);
+      return d && d.ref >= 0 && d.bound.def.sky ? { rec: d.rec, team: d.team, x: d.x, z: d.z, name: d.name } : null;
+    },
+    dishes: () => [...devices.byId.keys()],
+    boom: (x, y, z, radius, by, item, surface, made, nx, ny, nz) => projectiles.boom(x, y, z, radius, by, undefined, item, surface, made, 0, nx, ny, nz),
+    isDown: (e) => game.players.isDown(e),
+    log: (team, text) => void tribes.writeLog(team, text),
+  });
+  ion.operating = (c) => (emotes.playingOf(c.ent) === CHAINS.desk.exit ? -1 : rest.seatedAt(c));
+  // Each dish's charges and wait ride the uplink's owner state, for the desk's Strike app.
+  const ionCharge = world.reg.index.get("core:ion_charge") ?? 0;
+  coverage.ionAt = (id) => {
+    const d = devices.byId.get(id), inv = d?.rec.inv;
+    return { charges: inv && ionCharge !== 0 ? inv.total(ionCharge) : 0, ready: ion.readyOf(id) };
+  };
+  devices.onAdded.on((id) => ion.loaded(id));
   world.trust.alliances.changed.on(teams => {
     for (const c of game.clients) if (c?.active && !c.closed && teams.has(records.byPid.get(c.pid)?.team ?? 0)) game.replication.refillAll(c);
   });
@@ -2857,7 +2963,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
           if (!rec || rec.kind !== survivor) return null;
           const e = records.entOf.get(pid);
           const at = e === undefined ? rec : { x: world.ents.x[e]!, y: world.ents.y[e]!, z: world.ents.z[e]! };
-          return { pid, id: idText(rec), name: rec.name, team: rec.team, online: sessionOf(pid) !== null, alive: e !== undefined, x: at.x, y: at.y, z: at.z };
+          return { pid, id: idText(rec), name: rec.name, team: rec.team, rank: rec.rank, online: sessionOf(pid) !== null, alive: e !== undefined, x: at.x, y: at.y, z: at.z };
         },
         tribe: (team) => {
           const t = tribes.byId.get(team);
@@ -2875,6 +2981,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
             if (clear && Math.hypot(d.x - x, d.z - z) <= metres) out.push({ x: d.x, y: d.y, z: d.z, radius: clear.radius, height: clear.height, team: d.team });
           }
           return out;
+        },
+        sky: (x, y, z, kind) => {
+          const k = kind === undefined ? undefined : world.reg.index.get(kind);
+          const { open, clear, sides, trees } = skyAt(world, x, y + (k === undefined ? 0 : world.structs.top[k]!), z);
+          return { open, clear, sides, trees };
         },
       },
       perms: {
@@ -2914,6 +3025,21 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       fields: (module) => fieldEngine.api(module),
       field: (module, def) => fieldEngine.define(module, def),
       mounts: mounts.api(),
+      links: (module) => {
+        const own = (id: number): boolean => {
+          const d = devices.byId.get(id);
+          if (d && d.bound.module !== module) throw new Error(`${module}: device ${id} is none of its own`);
+          return d !== undefined;
+        };
+        return {
+          set: (id, radius, allies) => {
+            if (!own(id)) throw new Error(`${module}: device ${id} is none of its own`);
+            coverage.set(id, radius, allies);
+          },
+          clear: (id) => void (own(id) && coverage.clear(id)),
+          at: (team, x, z) => coverage.linkOf(team, x, z),
+        };
+      },
       events: (module) => mapEvents.api(module),
       addCommand: (module, c) => {
         if (con.commands.has(c.name.toLowerCase())) throw new Error(`module ${module}: there is already a command "${c.name}"`);
@@ -2997,6 +3123,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     { step: () => projectiles.flush() },
     // After this tick's shots and missiles, so the kinds hear of what they did in the same tick.
     mapEvents,
+    // An ion strike lands with the tick's other blasts, before building, so what it breaks falls from this tick.
+    { step: () => ion.step() },
     physics(loose, LANE_ROW.loose),
     physics(sportsBalls, LANE_ROW.sports),
     clouds,
@@ -3026,18 +3154,22 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     plans,
     cityCollapse,
     cityRegrow,
+    // What dishes see of the sky, after the tick's pieces changed and before their devices hear of it.
+    { step: () => openSky.step() },
     // After building, so what a module's devices hear of this tick's pieces runs in this tick.
     devices,
     { step: () => teleports.step() },
     fieldEngine,
     // After the tick's building and breaking, so a room opened this tick is seen into before its rows are sent.
     { step: () => baseRooms.step() },
+    skyEye,
     mark(PART.build),
     taming,
     breeding,
     tameLimits,
     feces,
     overhead,
+    { step: () => search.step() },
     physics(corpses, LANE_ROW.corpses),
     physics({ step: () => falls.step() }, LANE_ROW.falls),
     physics({ step: () => reactions.step() }, LANE_ROW.react),
@@ -3071,7 +3203,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   ];
   // After the mating bits are masked, bodies in rooms a session does not see into are left out.
   const masked = game.replication.viewFor;
-  game.replication.viewFor = (c, cur) => sight.view(c, masked ? masked(c, cur) : cur, world.tick);
+  game.replication.viewFor = (c, cur) => skySight.view(c, sight.view(c, masked ? masked(c, cur) : cur, world.tick), world.tick);
   const tick = walk(systems);
   game.onBeforeStep = tick.beforeStep;
   game.onStep = tick.step;
@@ -3108,6 +3240,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     motion,
     stations,
     tekPower,
+    openSky,
+    coverage,
     taming,
     pitbull,
     riding,
@@ -3122,11 +3256,16 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     tactical,
     baseRooms,
     sight,
+    skySight,
+    skyEye,
+    search,
+    ion,
     corpses,
     relook,
     loot,
     holders,
     carry,
+    rest,
     emotes,
     feces,
     eggs,

@@ -26,6 +26,7 @@ export { KEY_VITAL, VITAL_PITCH } from "../hud/vitals.ts";
 export { KEY_TALKER, KEY_VOICE } from "../hud/voice.ts";
 
 const SHOWN: Pick<Settings, "minimap" | "diagnostics" | "vitalLabels" | "compass"> = { minimap: true, diagnostics: false, vitalLabels: false, compass: true };
+const NO_MAP = { ...SHOWN };
 
 /**
  * The HUD, inside the canvas's insets. With `touch` (ui/touch.ts touchPlan) it makes room for a finger's controls: the
@@ -33,6 +34,14 @@ const SHOWN: Pick<Settings, "minimap" | "diagnostics" | "vitalLabels" | "compass
  * the prompt loses its key.
  */
 export function buildHud(f: UiFrame, m: HudModel, options: Pick<Settings, "minimap" | "diagnostics" | "vitalLabels" | "compass"> = SHOWN, controls = true, inspect = false, touch: TouchPlan | null = null): void {
+  // The view from the sky is the map: the corner's gives way to it.
+  if (m.skyOpen && options.minimap) {
+    NO_MAP.diagnostics = options.diagnostics;
+    NO_MAP.vitalLabels = options.vitalLabels;
+    NO_MAP.compass = options.compass;
+    NO_MAP.minimap = false;
+    options = NO_MAP;
+  }
   const at = layoutHud(f, m, options, controls, inspect, touch);
   for (let i = 0; i < HUD_WIDGETS.length; i++) {
     f.owner = WIDGET_OWNER - i;

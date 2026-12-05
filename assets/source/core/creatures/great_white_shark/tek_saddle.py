@@ -10,7 +10,7 @@ from mathutils.bvhtree import BVHTree
 
 from plan import blender
 
-CARBON, CUSHION, WEB, TITANIUM, RUBBER, COBALT, CERAMIC, COPPER = range(8)
+CARBON, CUSHION, WEB, TITANIUM, RUBBER, COBALT, CERAMIC, GLASS = range(8)
 OPTIC = 8
 TAU = math.tau
 
@@ -65,7 +65,8 @@ class Hardware:
 
     def plate(self, side, stations, tile, lift, thickness, bone, rim=TITANIUM):
         # Each cross section fits the surface. A narrow raised perimeter catches the light.
-        across = [0, .055, .27, .5, .73, .945, 1.]
+        arc = max(high-low for _,low,high in stations)
+        across = [0,.5,1] if arc<11 else [0,.12,.52,.88,1]
         rows = []
         for j, (z, low, high) in enumerate(stations):
             row = []
@@ -119,7 +120,7 @@ class Hardware:
 
     def pod(self, side):
         x, y = side*.514, 1.245
-        def housing(sections, tile, n=12, closed=False):
+        def housing(sections, tile, n=8, closed=False):
             self.form([[(x+side*rx*math.cos((i+.5)*TAU/n), y+dy+ry*math.sin((i+.5)*TAU/n), z)
                         for i in range(n)] for z,rx,ry,dy in sections], tile, 'chest', closed)
         # The broad aft shoulder narrows into a recessed, ring-lit face.
@@ -136,7 +137,7 @@ class Hardware:
         housing([(1.754,.075,.075,0),(1.778,.086,.086,0),(1.835,.092,.092,0),
                  (1.880,.085,.085,0),(1.880,.066,.066,0),(1.849,.059,.059,0),(1.765,.054,.054,0)], TITANIUM, 16, True)
         housing([(1.861,.062,.062,0),(1.876,.070,.070,0),(1.876,.055,.055,0),(1.860,.051,.051,0)], OPTIC, 20, True)
-        housing([(1.837,.052,.052,0),(1.862,.050,.050,0),(1.870,.038,.038,0)], RUBBER, 16)
+        housing([(1.837,.052,.052,0),(1.862,.050,.050,0),(1.870,.038,.038,0)], GLASS, 16)
         housing([(1.867,.021,.021,0),(1.873,.016,.016,0)], OPTIC, 12)
 
     def fairing(self, side):
@@ -149,6 +150,7 @@ class Hardware:
             z = .90 + .105*i
             self.plate(side, [(z,72,75),(z+.010,71,78),(z+.065,72,88),
                               (z+.088,77,92),(z+.097,87,92)], TITANIUM,.056,.006,'chest',CARBON)
+        self.plate(side, [(.75,47,51),(.80,46,55),(.98,50,62),(1.075,54,58)], GLASS,.051,.003,'chest',RUBBER)
         self.plate(side, [(.755,50,51.6),(.80,51.5,53.7),(1.01,57,58.7),(1.075,56.3,58)], OPTIC,.058,.002,'chest',CARBON)
         self.plate(side, [(1.27,57,61),(1.32,51,70),(1.51,52,79),(1.64,59,79),
                           (1.78,67,75),(1.82,71,73)], CERAMIC,.047,.023,'chest')
@@ -169,6 +171,7 @@ class Hardware:
                           (2.234,6,41),(2.325,12,32),(2.393,15,20)], CERAMIC,.026,.018,'skull',CARBON)
         self.plate(side, [(1.997,8,14),(2.034,7,17),(2.179,8,20),(2.261,12,19),(2.297,15,17)],
                    COBALT,.063,.008,'skull')
+        self.plate(side, [(2.004,19,24),(2.045,16,31),(2.175,19,34),(2.260,23,29)], GLASS,.047,.005,'skull',CARBON)
         self.plate(side, [(2.013,24,25.5),(2.092,27,29.5),(2.193,28,30.5),(2.259,26,28.5)],
                    OPTIC,.050,.003,'skull',CARBON)
         # Float the rear keeper beside the dorsal root, clear of the pilot's trailing boots.
@@ -206,10 +209,12 @@ class Hardware:
 
     def panel(self, side, aft, fore, angles, tile, sweep, rise, lip, keel=False):
         # A chamfered perimeter catches grazing light. Each outer vertex follows its underlying skin triangle.
-        if keel:
-            us, vs = [0,.15,.5,.85,1], [0,.13,.55,.88,1]
+        if keel and (fore-aft<.16 or tile in (OPTIC,GLASS)):
+            us, vs = [0,.5,1], [0,.27,.72,1]
+        elif keel:
+            us, vs = [0,.30,.75,1], [0,.17,.80,1]
         else:
-            us, vs = [0,.055,.28,.52,.76,.945,1], [0,.065,.32,.66,.935,1]
+            us, vs = [0,.07,.28,.70,.93,1], [0,.09,.58,.91,1]
         top, grid = [], []
         for j,v in enumerate(vs):
             line, coords = [], []
@@ -219,7 +224,9 @@ class Hardware:
                 low,high = angles(z)
                 theta = low + (high-low)*u
                 bevel = min(1,i,len(us)-i-1,j,len(vs)-j-1)
-                crown = rise*(.58+.42*math.sin(math.pi*u))*bevel
+                # A narrow chine gives the long side panels a break in slope between two broad planes.
+                ridge = max(0,1-abs(u-.28)/(.28 if u<=.28 else .72))
+                crown = rise*(.32+.68*ridge)*bevel
                 line.append(self.fitted(side,theta,z,lip+crown))
                 coords.append((theta,z))
             top.append(line)
@@ -257,24 +264,19 @@ class Hardware:
             return window(z,.25,1.27,.22)
         def belly(z):
             return 148 + 20*window(z,-.88,-.34,.14)
-        panels = [
-            (-1.98,-1.67),(-1.64,-1.32),(-1.29,-.94),(-.915,-.51),(-.490,-.035),
-            (-.017,.39),(.412,.815),(.839,1.09),
-        ]
+        panels = [(-1.99,-1.69),(-1.65,-1.34),(-1.30,-.84),(-.80,-.23),
+                  (-.19,.36),(.40,.84),(.87,1.09)]
         for i,(aft,fore) in enumerate(panels):
-            small = min(1,max(.42,(fore+2.30)*.90))
-            # Broad dorsal shields taper past the tail root and open around the dorsal fin.
-            high = (lambda z: (spine(z),flank(z)-1.1))
-            self.panel(side,aft,fore,high,TITANIUM if i in (0,3,5) else CERAMIC,
-                       -.062*small,.015*small,.020*small)
-            # Oblique flank plates form a plated lateral line that clears the pectoral hinge.
-            lateral = (lambda z: (flank(z)+1.0,110-30*joint(z)))
-            self.panel(side,aft-.021,fore-.019,lateral,CERAMIC if i in (0,2,4,6) else TITANIUM,
-                       .082*small,.023*small,.017*small)
-            # The ventral band rolls beneath the animal. The pelvic fin emerges through the split at its rear.
-            lower = (lambda z: (112+32*joint(z),belly(z)-2-28*window(z,-.89,-.35,.12)))
-            self.panel(side,aft+.020,fore+.018,lower,TITANIUM if i%3 else CARBON,
-                       -.052*small,.016*small,.017*small,keel=True)
+            size = min(1,max(.42,(fore+2.30)*.90))
+            high = lambda z: (spine(z),flank(z)-2.2)
+            self.panel(side,aft,fore,high,TITANIUM if i in (1,3,4) else CERAMIC,
+                       -.083*size,.016*size,.021*size)
+            lateral = lambda z: (flank(z)+2.0,110-30*joint(z))
+            self.panel(side,aft-.034,fore-.028,lateral,CARBON if i in (0,5) else COBALT if i==2 else TITANIUM,
+                       .107*size,.024*size,.017*size)
+            lower = lambda z: (112+32*joint(z),belly(z)-2-28*window(z,-.89,-.35,.12))
+            self.panel(side,aft+.023,fore+.015,lower,CARBON if i in (0,2,4,6) else CERAMIC,
+                       -.059*size,.018*size,.018*size,keel=True)
         # Pairs of keel shells nearly meet at the ventral seam; successive joints are offset from the side plates.
         ribs = [(-1.91,-1.54),(-1.51,-1.12),(-1.10,-.72),(-.70,-.29),(-.27,.15),(.17,.67),
                 (.69,1.12),(1.14,1.60)]
@@ -289,11 +291,19 @@ class Hardware:
                    TITANIUM,-.025,.018,.022,keel=True)
         self.panel(side,1.985,2.145,lambda z:(149+max(0,z-2.01)*96,178),
                    CERAMIC,-.012,.012,.018,keel=True)
-        # Interrupted cobalt reveals run alongside the armored flank; three small windows mark the tail sweep.
-        for aft,fore in [(-1.72,-1.46),(-1.27,-.98),(-.83,-.57),(-.40,-.10),(.045,.31)]:
-            self.panel(side,aft,fore,lambda z:(flank(z)+6,flank(z)+12),COBALT,-.023,.003,.047,keel=True)
-        for aft,fore in [(-1.56,-1.46),(-.79,-.65),(.096,.263)]:
-            self.panel(side,aft,fore,lambda z:(flank(z)+7.3,flank(z)+9.8),OPTIC,-.012,.002,.054,keel=True)
+        # Three pressure windows have a milled metal flange, a gasket and a smoked face.
+        for aft,fore in [(-1.53,-1.37),(-.72,-.35),(-.11,.28)]:
+            low = lambda z: flank(z)+9
+            self.panel(side,aft,fore,lambda z:(low(z)-3,low(z)+12),CARBON,-.032,.005,.048,keel=True)
+            self.panel(side,aft+.018,fore-.018,lambda z:(low(z),low(z)+9),GLASS,-.028,.003,.054,keel=True)
+            self.panel(side,aft+.037,(aft+fore)*.5,lambda z:(low(z)+1.8,low(z)+3.3),
+                       OPTIC,-.021,.001,.059,keel=True)
+        # The leading and trailing lands sit on the same patch of moving hide as the plates they clamp.
+        for z in [-1.64,-.82,-.21,.38]:
+            self.panel(side,z-.041,z+.048,lambda t:(flank(t)+18,flank(t)+29),CARBON,
+                       .032,.007,.027,keel=True)
+            self.panel(side,z-.026,z+.019,lambda t:(flank(t)+19,flank(t)+27),CERAMIC,
+                       .032,.003,.039,keel=True)
 
     def finish(self):
         mesh = bpy.data.meshes.new('Great white Tek dive saddle')

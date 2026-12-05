@@ -35,13 +35,15 @@ export function requireDinosaurReviewArt(dist: string, species: readonly string[
     if (def.type !== "species" || !species.includes(def.id)) continue;
     const body = manifest.meshes.find(mesh => mesh.id === def.mesh);
     const rig = body?.rig === undefined ? undefined : boot.header.rigs[body.rig];
-    const saddle = CORE_CONTENT.find(item => item.type === "item" && item.saddle?.fits === def.id);
+    const family = def.family?.base ?? def.id;
+    const host = CORE_CONTENT.find(item => item.type === "species" && item.id === family);
+    const saddle = CORE_CONTENT.find(item => item.type === "item" && item.saddle?.fits === family);
     const worn = saddle && manifest.meshes.find(mesh => mesh.id === `${saddle.id}/worn`);
-    if (!rig?.names?.length || rig.id !== def.mesh || body?.skeleton !== rig.skeleton || !rig.sockets?.some(socket => socket.name === "seat")) {
+    if (!rig?.names?.length || host?.type !== "species" || rig.id !== host.mesh || body?.skeleton !== rig.skeleton || !rig.sockets?.some(socket => socket.name === "seat")) {
       throw new Error(`Dinosaur review requires the ${def.id} body, rig and seat. Rebuild the client from assets/source or use a prepared full-art build.`);
     }
-    // The raptor saddle uses its seat socket. Only the two fitted saddles have worn meshes.
-    if (def.id !== "core:raptor" && (!worn || worn.rig !== body.rig)) {
+    const builtInSeat = def.id === "core:raptor" || def.id === "core:tek_anky";
+    if (!builtInSeat && (!worn || worn.rig !== body.rig)) {
       throw new Error(`Dinosaur review requires the fitted saddle for ${def.id}.`);
     }
   }
@@ -68,7 +70,7 @@ export function seedDinosaurPreview(host: Host, owner: EntityRecord, species: re
     rec.name = `${id === "core:trike" ? "Trike" : id === "core:stego" ? "Stego" : id.slice(id.indexOf(":") + 1)} review`;
     rec.yaw = single?.yaw ?? 0; world.ents.yaw[e] = rec.yaw;
     if (single) host.creatures.mind.look[e] = rec.yaw;
-    const saddle = reg.saddleFits.indexOf(kind);
+    const saddle = reg.saddleFits.indexOf(reg.family[kind]!);
     if (saddle > 0) rec.saddle = saddle; // Same out-of-ledger worn gear path as gmsummon.
     const food = reg.eats[kind]?.[0];
     if (food !== undefined) host.items.mint(rec, food, 100);

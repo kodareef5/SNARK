@@ -1,8 +1,9 @@
 """Original articulated Rex riding armor, fitted against the bare rest skin in metres."""
 import json
+import math
 from pathlib import Path
 
-from tek_hardware import BLUE, EDGE, GLOW, GRAPHITE, GRIP, PAD, SILVER, STEEL, TAG, Shell
+from tek_hardware import BROW, BLUE, EDGE, GLASS, GLOW, GRAPHITE, GRIP, HIP, HOUSING, PAD, SHOULDER, SILVER, STEEL, TAG, Shell
 
 ROOT = Path(__file__).resolve().parent
 SPINE = (0,3.8,.7)
@@ -46,7 +47,7 @@ def cowl(m, s):
                   (4.65,.31,5.57,.16,.083),(4.85,.32,5.48,.065,.032)],"skull",STEEL,SILVER)
     visor = Die(m,s,"skull",(.55,5.58,4.20),-.50,.065)
     visor.stamp([(3.34,5.92),(3.58,6.02),(4.04,5.91),(4.68,5.66),(4.91,5.47),
-                 (4.53,5.48),(4.16,5.58),(3.83,5.54),(3.55,5.43),(3.49,5.67)],SILVER,.135)
+                 (4.53,5.48),(4.16,5.58),(3.83,5.54),(3.55,5.43),(3.49,5.67)],BROW,.135)
     visor.stamp([(3.55,5.87),(3.73,5.95),(4.08,5.84),(4.60,5.63),(4.72,5.55),
                  (4.14,5.72),(3.77,5.77),(3.59,5.71)],STEEL,.042,.145)
     visor.stamp([(3.72,5.64),(3.92,5.70),(4.29,5.63),(4.42,5.58),(4.10,5.62),
@@ -120,7 +121,7 @@ def flank(m,s):
     face([(-.78,.27),(-.63,.53),(.13,.59),(.63,.33),(.71,-.05),(.46,-.36),
           (.21,-.63),(.05,-.56),(-.25,-.67),(-.44,-.47),(-.68,-.39)],GRAPHITE,.116,0)
     face([(-.79,.33),(-.63,.53),(.14,.55),(.56,.33),(.65,.13),(.35,-.05),
-          (-.25,-.14),(-.67,.06)],SILVER,.105,.126)
+          (-.25,-.14),(-.67,.06)],HIP,.105,.126)
     face([(-.73,.31),(-.54,.45),(.07,.47),(.33,.34),(.13,.29),
           (-.45,.28),(-.64,.19)],STEEL,.040,.242)
     face([(-.58,-.01),(-.35,-.14),(.30,-.06),(.52,.05),(.40,-.23),
@@ -138,7 +139,7 @@ def flank(m,s):
                 GRAPHITE,.111)
     chest.stamp([(1.10,4.24),(1.40,4.51),(1.79,4.55),(2.13,4.37),
                  (2.11,4.23),(1.89,4.11),(1.69,4.17),(1.34,3.78),(1.22,3.83)],
-                SILVER,.099,.119)
+                SHOULDER,.099,.119)
     chest.stamp([(1.31,3.93),(1.62,4.31),(1.83,4.37),(2.04,4.32),
                  (1.91,4.20),(1.71,4.23),(1.38,3.84)],STEEL,.036,.226)
     chest.stamp([(1.43,3.68),(1.71,4.02),(2.23,4.35),(2.34,4.25),
@@ -207,6 +208,42 @@ def armor(m,s):
     fork.lug(2.42,4.38,.18,.059)
 
 
+def optic(m, side, x, y):
+    # The retaining ring stands proud of the recessed glass and its luminous core.
+    sides = (28, 16, 6)[m.level]
+    profile = [
+        (.138, .119, 3.594, GRAPHITE), (.138, .119, 3.618, STEEL),
+        (.127, .110, 3.641, EDGE), (.112, .097, 3.641, STEEL),
+        (.106, .092, 3.630, GRIP), (.103, .089, 3.614, GRAPHITE),
+        (.099, .085, 3.616, GLASS), (.085, .074, 3.626, GLASS),
+        (.059, .050, 3.630, GLASS), (.042, .036, 3.624, GLASS),
+        (.036, .031, 3.616, GRAPHITE), (.030, .026, 3.620, GLOW),
+    ]
+    if m.level == 2:
+        profile = [profile[i] for i in (0, 2, 5, 8, 11)]
+    rings, coords = [], []
+    for width, height, z, _ in profile:
+        row, uv = [], []
+        for k in range(sides):
+            angle = math.tau*k/sides
+            dx = width*math.copysign(abs(math.cos(angle))**.84, math.cos(angle))
+            dy = height*math.copysign(abs(math.sin(angle))**.84, math.sin(angle))
+            row.append(m.point((side*x+dx, y+dy, z), "chest"))
+            uv.append((.5+dx/.21, .5+dy/.18))
+        rings.append(row)
+        coords.append(uv)
+    cap_uv = [(.5+.46*math.cos(k*math.tau/sides), .5+.46*math.sin(k*math.tau/sides)) for k in range(sides)]
+    m.face(rings[0][::-1], GRAPHITE, cap_uv[::-1])
+    for row in range(1,len(rings)):
+        finish = profile[row][3]
+        for k in range(sides):
+            n = (k+1) % sides
+            uv = [coords[row-1][k], coords[row-1][n], coords[row][n], coords[row][k]] if finish == GLASS else [
+                (k/sides,0), ((k+1)/sides,0), ((k+1)/sides,1), (k/sides,1)]
+            m.face((rings[row-1][k],rings[row-1][n],rings[row][n],rings[row][k]), finish, uv, finish == GLASS)
+    m.face(rings[-1], GLOW, cap_uv)
+
+
 def projector(m,s):
     x,y=1.23,4.57
     def rail(rows,mat,rim=STEEL):
@@ -225,11 +262,10 @@ def projector(m,s):
     rail([(3.10,0,.011,.147,.137),(3.29,0,.013,.228,.184),(3.48,0,.013,.228,.184),
           (3.57,0,0,.19,.165)],SILVER,STEEL)
     rail([(3.55,0,0,.184,.156),(3.601,0,0,.175,.148)],GRAPHITE)
-    m.axis(s,x,y,[(3.597,.114,.107,0),(3.616,.102,.091,0)],STEEL,"chest",12)
-    m.axis(s,x,y,[(3.615,.079,.067,0),(3.620,.073,.061,0)],GLOW,"chest",12,.59)
+    optic(m,s,x,y)
     cheek=Die(m,s,"chest",(1.47,y,2.0))
     cheek.stamp([(1.30,4.78),(1.48,4.88),(1.92,4.88),(2.19,4.73),(2.65,4.69),
-                 (2.96,4.48),(2.58,4.48),(2.38,4.40),(1.49,4.40),(1.36,4.47)],STEEL,.088)
+                 (2.96,4.48),(2.58,4.48),(2.38,4.40),(1.49,4.40),(1.36,4.47)],HOUSING,.088)
     cheek.stamp([(1.39,4.75),(1.54,4.81),(1.84,4.81),(2.05,4.71),(1.92,4.67),(1.45,4.67)],SILVER,.043,.098)
     cheek.stamp([(1.54,4.57),(1.64,4.62),(2.20,4.62),(2.37,4.52),(1.58,4.52)],
                 GRAPHITE,.033,.100)

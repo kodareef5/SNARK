@@ -663,7 +663,8 @@ export class ClientSession {
   /** Handle of the local entity, or 0 while there is none (spectating, dead). */
   ownHandle = 0;
   ownStride = 0;
-  private ownEmote = 0;
+  /** The emote word of the predicted survivor, as its snapshot carries it; 0 for none. */
+  ownEmote = 0;
   private riderReact = 0;
   private wheelTaken = -1;
   private wheelRider = -1;

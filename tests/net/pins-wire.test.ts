@@ -1,6 +1,7 @@
 // OWN_PINS on the wire: what a session reads is what the server keeps, how many bytes it is, and when it is sent.
 
 import { expect, test } from "bun:test";
+import { pinEdit } from "../../client/core/pin-edit.ts";
 import { pinAt } from "../../client/core/pins.ts";
 import { PINS_MOST } from "../../server/pins.ts";
 import { OWN_PINS, PIN_LABEL_BYTES, S_OWN } from "../../shared/net/protocol.ts";
@@ -64,4 +65,24 @@ test("OWN_PINS with full labels: 1, 8 and 32 pins", () => {
   // The whole message was 52, 369 and 1,440 bytes when written: each pin under fifty, its label's 25 among them.
   expect(sizes[2]! - sizes[1]!).toBeLessThan(50 * (PINS_MOST - 8));
   expect(sizes[2]!).toBeLessThan(1600);
+});
+
+test("an edit crosses the wire with its id and is told once, in the pin's own place in the list", () => {
+  const h = new Harness({}, 1, 60, { dev: true });
+  const ada = h.join("ada");
+  h.run(800);
+  const rec = h.host.records.byPid.get(h.client(ada)!.pid)!;
+  pinAt(ada, 10, 20, 0, true, "camp");
+  pinAt(ada, 30, 40, 3, true, "ore");
+  h.run(300);
+  const sent = pinsSent(h, 0);
+  const id = ada.pins[0]!.id;
+  pinEdit(ada, id, 123.456, 78.9, 4, false, FULL);
+  h.run(300);
+  expect(sent.length).toBe(1);
+  const kept = h.host.pins.of(rec.team);
+  expect(ada.pins.map((p) => [p.id, p.x, p.z, p.kind, p.shared, p.label])).toEqual([
+    [id, Math.fround(123.456), Math.fround(78.9), 4, false, FULL], [kept[1]!.id, 30, 40, 3, true, "ore"],
+  ]);
+  expect(kept[0]).toMatchObject({ id, x: Math.fround(123.456), z: Math.fround(78.9), kind: 4, shared: false, label: FULL });
 });

@@ -16,5 +16,5 @@ export default {
   authoredSurface: true,
   distanceLods,
   flat: 4,
-  budgets: { triangles: [23000, 7800, 4500, 2700, 900, 450, 240], texture: { top: 512, megabytes: 6, layer: 128 } },
+  budgets: { triangles: [23000, 7800, 4500, 2700, 900, 450, 240], texture: { top: 1024, megabytes: 18, layer: 128 } },
 } satisfies CreatureAsset;

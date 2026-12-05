@@ -79,7 +79,7 @@ export function bindInput(canvas: HTMLCanvasElement, app: App): void {
   addEventListener("mousemove", e => { if (locked() && app.ui.wantsPointerLock) app.look(e.movementX, e.movementY); });
   // The orbit camera takes the wheel while the mouse is locked; otherwise the interface has it.
   addEventListener("wheel", e => {
-    if (locked() ? app.wheel(e.deltaY, e.deltaMode) : app.ui.wheel(e.deltaY)) e.preventDefault();
+    if (locked() ? app.wheel(e.deltaY, e.deltaMode) : app.ui.wheel(e.deltaY, e.deltaMode)) e.preventDefault();
   }, { passive: false });
   canvas.addEventListener("mousedown", e => {
     if (locked() && app.ui.wantsPointerLock) { mouse.add(e.button); app.mouseButton(e.button, true); }

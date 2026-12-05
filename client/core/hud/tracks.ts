@@ -120,11 +120,12 @@ const half = [0, 0];
 
 /**
  * Boxes the bodies of `remote` the camera `cam` sees into `m`, nearest first: every survivor and creature but `own` (an
- * entity index, -1 for none) and `driving`, within TRACK_RANGE, wholly or partly on screen and not behind the world. Each
- * box is the body's own, turned with it, as long as `bodies` says its kind reaches. `team` is the viewer's tribe (0 for
- * none), `now` the time in ms. Then finds the track the middle of the view holds.
+ * entity index, -1 for none) and `driving`, within `range` metres of the camera (TRACK_RANGE for a drone), wholly or
+ * partly on screen and not behind the world, `most` at most. Each box is the body's own, turned with it, as long as
+ * `bodies` says its kind reaches. `team` is the viewer's tribe (0 for none), `now` the time in ms. Then finds the track
+ * the middle of the view holds.
  */
-export function trackBodies(m: TracksModel, cam: Camera, world: CollisionWorld, reg: Registry, remote: RemoteSample, own: number, driving: number, team: number, now: number, bodies: Reach | null = null): void {
+export function trackBodies(m: TracksModel, cam: Camera, world: CollisionWorld, reg: Registry, remote: RemoteSample, own: number, driving: number, team: number, now: number, bodies: Reach | null = null, range = TRACK_RANGE, most = TRACK_MOST): void {
   m.trackCount = 0;
   m.trackLock = -1;
   const keys = scratch.keys, at = scratch.at;
@@ -132,12 +133,12 @@ export function trackBodies(m: TracksModel, cam: Camera, world: CollisionWorld, 
   for (let i = 0; i < remote.count; i++) {
     if ((remote.flags[i]! & VIEW_FLAG_PROP) !== 0 || (remote.cue[i]! & CUE_DEAD) !== 0 || remote.id[i] === own || remote.id[i] === driving || reg.vehicle[remote.kind[i]!]) continue;
     const far = Math.hypot(remote.x[i]! - cam.x, remote.y[i]! - cam.y, remote.z[i]! - cam.z);
-    if (far <= TRACK_RANGE) keys[n++] = Math.min(Math.floor(far * 16), 0xffff) * MAX_VIEW + i;
+    if (far <= range) keys[n++] = Math.min(Math.floor(far * 16), 0xffff) * MAX_VIEW + i;
   }
   sortU32(keys, n);
   for (let k = 0; k < SEEN; k++) seen.kept[k] = 0;
   let rays = 0;
-  for (let k = 0; k < n && m.trackCount < TRACK_MOST && rays < TRACK_RAYS; k++) {
+  for (let k = 0; k < n && m.trackCount < Math.min(most, TRACK_MOST) && rays < TRACK_RAYS; k++) {
     const i = keys[k]! % MAX_VIEW, kind = remote.kind[i]!, player = (remote.flags[i]! & VIEW_FLAG_PLAYER) !== 0;
     const size = remote.grown[i] !== 0 ? youngScale(reg.birthScale[kind]!, remote.span[i]!, remote.grown[i]!, remote.tick) : 1;
     halves(reg, bodies, kind, player, size, half);
@@ -182,7 +183,7 @@ export function trackBodies(m: TracksModel, cam: Camera, world: CollisionWorld, 
   // The target: the nearest box the middle of the view meets before the world does.
   const d = scratch.dir;
   cam.ray(0.5, 0.5, d);
-  let best = castWorld(world, cam.x, cam.y, cam.z, d[0]!, d[1]!, d[2]!, TRACK_RANGE) === HIT_NONE ? TRACK_RANGE : rayHit.t + 0.5;
+  let best = castWorld(world, cam.x, cam.y, cam.z, d[0]!, d[1]!, d[2]!, range) === HIT_NONE ? range : rayHit.t + 0.5;
   for (let k = 0; k < m.trackCount; k++) {
     const t = m.tracks[k]!, i = t.index, kind = remote.kind[i]!;
     const size = remote.grown[i] !== 0 ? youngScale(reg.birthScale[kind]!, remote.span[i]!, remote.grown[i]!, remote.tick) : 1;
@@ -208,9 +209,10 @@ function meets(n: number, x0: number, y0: number, x1: number, y1: number): boole
 
 /**
  * The boxes, into `f` `W` by `H`: the target's first, so its words are placed first, then the rest nearest first. Their
- * words keep off `reserved`, boxes x0, y0, x1, y1 one after another: what the feed's HUD holds there.
+ * words keep off `reserved`, boxes x0, y0, x1, y1 one after another: what the feed's HUD holds there. Their keys run from
+ * `base`, 12 a box.
  */
-export function buildTracks(f: UiFrame, m: TracksModel, W: number, H: number, reserved: readonly number[] = []): void {
+export function buildTracks(f: UiFrame, m: TracksModel, W: number, H: number, reserved: readonly number[] = [], base = KEY_TRACKS): void {
   const now = m.trackNow, shake = 0.6 + 2.4 * (1 - m.trackSignal), beat = Math.floor(now / 90);
   let placed = Math.min(RESERVED_MOST, reserved.length >> 2);
   for (let k = 0; k < placed * 4; k++) scratch.labels[k] = reserved[k]!;
@@ -218,7 +220,7 @@ export function buildTracks(f: UiFrame, m: TracksModel, W: number, H: number, re
     const j = o < 0 ? m.trackLock : o;
     if (j < 0 || (o >= 0 && j === m.trackLock)) continue;
     const t = m.tracks[j]!, lock = j === m.trackLock;
-    let k = KEY_TRACKS + j * 12;
+    let k = base + j * 12;
     const grip = Math.min(1, Math.max(0, (now - t.since) / LOCK_MS)), grow = 1 + LOCK_FROM * (1 - grip) * (1 - grip);
     const jx = (feedHash(t.id, beat, 1) - 0.5) * 2 * shake, jy = (feedHash(t.id, beat, 2) - 0.5) * 2 * shake;
     const cx = ((t.u0 + t.u1) / 2) * W + jx, cy = ((t.v0 + t.v1) / 2) * H + jy;

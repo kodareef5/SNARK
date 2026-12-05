@@ -558,13 +558,17 @@ export class Persistence {
     for (const cb of callbacks) cb();
   }
 
+  /** Where a body held in place (at a desk's chair) is kept instead of where it is: it stands there when it comes back. */
+  heldAt: ((ent: number) => { x: number; y: number; z: number } | null) | null = null;
+
   /** The record takes the entity's position, and whether it flies, if the entity lives. */
   capture(rec: EntityRecord, ent: number): void {
     const ents = this.world.ents;
     if ((ents.flags[ent]! & F_ALIVE) === 0) return;
-    rec.x = ents.x[ent]!;
-    rec.y = ents.y[ent]!;
-    rec.z = ents.z[ent]!;
+    const held = this.heldAt?.(ent);
+    rec.x = held?.x ?? ents.x[ent]!;
+    rec.y = held?.y ?? ents.y[ent]!;
+    rec.z = held?.z ?? ents.z[ent]!;
     rec.yaw = ents.yaw[ent]!;
     rec.jetSpent = ents.jetSpent[ent]!;
     rec.flying = ents.mode[ent] === MODE_FLYER;

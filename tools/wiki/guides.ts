@@ -111,4 +111,35 @@ export const GUIDES: readonly Guide[] = [
       ] },
     ],
   },
+  {
+    slug: "tek-uplink",
+    title: "Tek Uplink",
+    summary: "Light a dish for signal, look down from the sky, search for creatures and call an ion strike.",
+    sections: [
+      { id: "light-the-dish", title: "Light the dish", steps: [
+        ["Make a ", ref("piece_uplink"), " at a fabricator and set it down where nothing is over it: a roof or a tree's canopy shuts its sky. Put element in its slots and light it. A piece burns six hours."],
+        ["A lit dish that sees the sky gives its tribe signal within 300 m along the ground. Four bars beside the minimap show it, crossed out when you walk out of reach. A tribe may have three dishes."],
+        ["Its panel says when it cannot see the sky. Only the tribe's owner can share it with allies and choose the lowest rank that may look and fire through it."],
+      ] },
+      { id: "look-from-the-sky", title: "Look from the sky with the helmet", steps: [
+        ["Wear a ", ref("meridian_hat"), ", hold the middle mouse button to raise the visor and press N until it reads SAT. The view opens straight down over you."],
+        ["The wheel sets how much ground the picture holds, from 40 m to the whole map. Past 448 m drag to pan and press H to come back over yourself. V changes the look: plain, night or heat. A right click places, moves or deletes a pin. Esc or N closes it."],
+        ["You keep walking while it is open. Strangers seen from the sky show no names, and anyone under a roof or inside a stranger's shield is hidden."],
+      ] },
+      { id: "sit-at-the-desk", title: "Sit at the desk", steps: [
+        ["Press E on a ", ref("piece_workstation"), " to sit in its chair. The Tek terminal comes up with four apps down the left, keys 1 to 4. STAND UP or Esc gets you up; so does moving or being hurt."],
+        ["Fabricate makes the workstation's recipes and the smithy's, the fabricator's and the mortar's, with a filter, a search and the queue."],
+        ["Satellite moves the tribe's sky eye anywhere on the map while the desk has signal. It sees what is there, not only what is near your body."],
+      ] },
+      { id: "search-for-creatures", title: "Search for creatures", steps: [
+        ["Tracker at the desk, or SCAN in the helmet's view, searches by species, levels, sex and whose: wild, yours, an ally's. The serving dish then waits a minute before the next search."],
+        ["A row pressed moves the view over the creature, and a find can be spotted on the map for your tribe. The tame list shows your tribe's tames, nearest first."],
+      ] },
+      { id: "call-an-ion-strike", title: "Call an ion strike", steps: [
+        ["The ion cannon is off unless the server turns it on and gives you the right to fire. Strike says OFFLINE until then."],
+        ["Put an ", ref("ion_charge"), " in a lit dish. In Strike, click the view where it should land, press ARM and then CONFIRM within five seconds."],
+        ["Everyone within a kilometre sees a red column, a disc and a closing ring for twelve seconds, then the beam lands: 10 m across, 15,000 damage. A roof or a stranger's shield over the place takes it first. The dish then waits an hour."],
+      ] },
+    ],
+  },
 ];

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { MACHINED } from "../../content/street-finishes.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
@@ -14,6 +15,7 @@ import { deflectTire, TireContacts, tireShadow } from "../../client/core/render/
 import { paneOptics } from "../../client/core/render/windscreens.ts";
 import { BONE_FLOATS, FRAME, FramePacket, MAX_TIRE_CONTACTS } from "../../client/core/render/packet.ts";
 import { streetSilhouette } from "../../client/core/render/street-silhouettes.ts";
+import { submergedMirror } from "../../client/core/render/suit-finish.ts";
 import { StreetReflections } from "../../client/core/render/street-reflections.ts";
 import {
   FINE_STREET_WIDTH, STREET_WIDTH, streetTextureBytes, streetWidth, wheelBoneMask, wheelFinish, tireMould, tireRelief, rubberShare, vehicleWeather, weatherVehicle, StreetMaterials,
@@ -78,6 +80,44 @@ test("a nearby worn visor can anchor the shared picture until it is removed or l
   cars.gear[GEAR_WORN] = 0;
   tick(750);
   expect(p.street).toBeNull();
+});
+
+test("a Tek body or fitted saddle can receive the shared reflection", () => {
+  const { cars, p, tick } = street();
+  cars.count = 1;
+  cars.id[0] = 21;
+  cars.x[0] = 40;
+  cars.z[0] = 45;
+  const sees = (species: string, worn: string, now: number): boolean => {
+    cars.kind[0] = reg.index.get("core:" + species)!;
+    cars.gear[GEAR_WORN] = reg.index.get("core:" + worn) ?? 0;
+    tick(now);
+    return p.street !== null;
+  };
+  expect(sees("tek_parasaur", "", 0)).toBe(true);
+  expect(sees("rex", "saddle_rex", 250)).toBe(false);
+  expect(sees("rex", "saddle_rex_tek", 500)).toBe(true);
+  expect(sees("rex", "saddle_great_white_shark_tek", 750)).toBe(false);
+  expect(sees("great_white_shark", "saddle_great_white_shark_tek", 1000)).toBe(true);
+  p.tier = { ...p.tier, reflectionHz: 0 };
+  expect(sees("tek_parasaur", "", 1250)).toBe(false);
+  expect(streetMaterial("core:tek_parasaur/tek_shell")).toBe(MACHINED);
+  expect(streetMaterial("core:great_white_shark/white_shark_skin")).toBe(0);
+});
+
+test("submerged armor loses red first and darkens at grazing angles", () => {
+  const light = (depth: number, up: number) => {
+    const rgb = Float64Array.of(1, 1, 1);
+    submergedMirror(rgb, depth, up);
+    return rgb;
+  };
+  expect([...light(-2, .3)]).toEqual([1, 1, 1]);
+  const mid = light(4, 1), deep = light(10, 1), side = light(4, .2);
+  expect(mid[0]!).toBeLessThan(mid[1]!);
+  expect(mid[1]!).toBeLessThan(mid[2]!);
+  expect(mid[2]!).toBeLessThan(1);
+  expect(deep[2]!).toBeLessThan(mid[2]!);
+  expect(side[2]!).toBeLessThan(mid[2]!);
 });
 
 test("a helmet is reflected for its visor, not its id", () => {

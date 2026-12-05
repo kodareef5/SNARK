@@ -5,10 +5,10 @@ import type { SourceLod } from "../../../../../tools/pack/write.ts";
 type Section = [z: number, x: number, y: number, width: number, up: number, down: number, bone: string];
 
 export function armorDistance(names: readonly string[], palette: Uint8Array): SourceLod[] {
-  const silver = nearestColour(palette, 171, 182, 188);
-  const clad = nearestColour(palette, 136, 153, 163);
+  const silver = nearestColour(palette, 164, 178, 182);
+  const clad = nearestColour(palette, 115, 132, 140);
   const dark = nearestColour(palette, 52, 66, 77);
-  const blue = nearestColour(palette, 70, 110, 136);
+  const blue = nearestColour(palette, 55, 83, 105);
   const optic = nearestColour(palette, 63, 208, 235);
   return [true, false].map(detailed => {
     const positions: number[] = [], indices: number[] = [], colors: number[] = [], bones: number[] = [];
@@ -41,7 +41,12 @@ export function armorDistance(names: readonly string[], palette: Uint8Array): So
       [1.53,0,1.18,.413,.352,.479,"chest"],
     ];
     hull(detailed ? suit : suit.filter((_, i) => i!==1 && i!==3 && i!==6 && i!==9), detailed?10:8,
-      (j,a) => Math.cos(a)<-.65 ? clad : Math.cos(a)>.35 || j%3===1 ? silver : clad);
+      (j,a) => {
+        const up = Math.cos(a);
+        if (up<-.55) return j%2===0 ? dark : clad;
+        if (up>.55) return j%3===1 ? silver : clad;
+        return j===2 ? blue : j%3===0 ? dark : silver;
+      });
     hull([[1.51,0,1.51,.28,.087,.112,"chest"],[1.98,0,1.40,.246,.101,.073,"skull"],
       [2.392,0,1.324,.040,.039,.027,"skull"]], detailed?8:4, (_,a) => Math.cos(a)>.75?blue:silver);
     hull([[.68,0,1.69,.20,.15,.065,"chest"],[.995,0,1.68,.295,.072,.05,"chest"],

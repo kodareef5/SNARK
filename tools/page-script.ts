@@ -69,7 +69,7 @@ export const bakedCurves: Bun.BunPlugin = { name: "curves", setup(b) {
  * Checks of content the page leaves out, each module put in its place by one whose checks find nothing: what a page
  * compiles is the server's content, which they ran on.
  */
-const SERVER_CHECKED = /[\\/]shared[\\/]content[\\/]kinds[\\/]device-faults\.ts$/;
+const SERVER_CHECKED = /[\\/]shared[\\/]content[\\/]kinds[\\/](?:device|station)-faults\.ts$/;
 export const serverChecked: Bun.BunPlugin = { name: "checked", setup(b) {
   b.onLoad({ filter: SERVER_CHECKED }, (a) => ({ contents: new Bun.Transpiler({ loader: "ts" }).scan(readFileSync(a.path, "utf8")).exports.map((n) => `export const ${n} = () => [];`).join("\n"), loader: "js" }));
 } };

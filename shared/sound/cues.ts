@@ -205,6 +205,9 @@ cue("craft/beam", "prop", "build", "world", "fire", "a craft's beam is on: heard
 cue("craft/shield", "prop", "hit", "world", "fire", "a heavy blow broke a craft's shield: the tick it is broken to rose", { falls: ["core:tech/shimmer"] });
 cue("craft/fall", "prop", "vehicle", "world", "fire", "a craft brought down falls, heard from its way, louder as it is nearer", { loop: true, falls: ["core:supply/jet"] });
 cue("craft/impact", "prop", "weapon", "ear", "fire", "a craft comes to rest: heard as late as its distance makes it, at most 12 s", { falls: ["core:weapon/blast/far"] });
+// An ion strike (client/core/sound/ion.ts), heard from S_ION at the render clock. No takes of its own exist yet.
+cue("ion/hum", "prop", "build", "world", "fire", "an ion strike is warned of: its column hums nearest the ear, rising as the warning runs", { loop: true, falls: ["core:tech/obelisk@0.7"] });
+cue("ion/crack", "prop", "weapon", "world", "fire", "an ion strike's beam comes down: heard as late as its distance makes it, at most 12 s", { falls: ["core:weather/lightning", "core:weather/thunder/near"] });
 cue("hit/marker", "ui", "ui", "ear", "fire", "EVENT_HIT for the attacker", { falls: ["core:weapon/hit/marker"] });
 cue("hit/head", "ui", "ui", "ear", "fire", "EVENT_HIT on the head zone", { falls: ["core:weapon/hit/head"] });
 cue("kill", "ui", "ui", "ear", "fire", "EVENT_HIT with the killed bit, or EVENT_KILL", { falls: ["core:weapon/kill"] });

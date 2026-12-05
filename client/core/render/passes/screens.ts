@@ -2,6 +2,7 @@
 // drawn, then one draw of a quad on each. Screens are the lowest priority of a frame: last in the list but the viewer's
 // own body, and the first thing the governor gives up (governor.ts).
 
+import type { SeatFacet } from "../../../../shared/content/kinds/structures.ts";
 import type { ScreenFace } from "../../../../shared/video/face.ts";
 import type { ScreenState } from "../../../../shared/video/screen.ts";
 import { SCREENS_DRAWN, SCREENS_MANY, SCREENS_NEAREST } from "../../governor.ts";
@@ -25,11 +26,13 @@ export class Screens implements Pass {
   option = true;
   private readonly kinds: readonly (ScreenFace | null)[];
   private readonly world: { structs: FaceWorld["structs"]; statics: FaceWorld["statics"] } = { structs: null!, statics: null };
-  private readonly view: { -readonly [K in keyof FaceView]: FaceView[K] } = { states: [], tick: 0, now: 0, option: true, pixel: 0, count: 0, layers: 0, video: 0, fps: 0, artIdle: false };
+  private readonly view: { -readonly [K in keyof FaceView]: FaceView[K] };
 
-  constructor(faces: readonly (ScreenFace | null)[]) {
+  /** `seats` by kind: a desk's laptop shows that it is in use while someone sits in its chair. */
+  constructor(faces: readonly (ScreenFace | null)[], seats: readonly (SeatFacet | null)[] = []) {
     this.kinds = faces;
     this.finder = new FaceFinder(faces);
+    this.view = { states: [], tick: 0, now: 0, option: true, pixel: 0, count: 0, layers: 0, video: 0, fps: 0, artIdle: false, seats, remote: null, own: null };
   }
 
   /** Start the player after a drawn frame found a face in reach. */
@@ -73,6 +76,8 @@ export class Screens implements Pass {
     v.video = tier.video;
     v.fps = tier.fps;
     v.artIdle = f.assets.residency.flying + f.assets.residency.waiting === 0;
+    v.remote = f.remote;
+    v.own = f.own;
     this.faces.step(list, this.kinds, v, p);
     f.assets.residency.reserve("screens", p.faceLayers * LAYER_BYTES);
   }

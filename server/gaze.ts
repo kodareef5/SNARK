@@ -54,6 +54,18 @@ export interface GazeContext {
   wake(chunk: number, delta: number): void;
   /** Marks creature `e` for tribe `team` until tick `until` (Tactical.spot). */
   spot(team: number, e: number, until: number): void;
+  /** Takes `team`'s mark off creature `e` (Tactical.unspot). */
+  unspot?(team: number, e: number): void;
+}
+
+/** A mark made from an eye away from its body, held to the far rule while it lasts. */
+interface FarSpot {
+  readonly c: Client;
+  readonly team: number;
+  readonly e: number;
+  readonly gen: number;
+  readonly sky: boolean;
+  readonly until: number;
 }
 
 /** One session's gaze. */
@@ -81,6 +93,9 @@ class Look {
 export class Gaze {
   readonly ctx: GazeContext;
   private readonly looks = new Map<Client, Look>();
+  /** Whether a far eye of `c` is refused creature `e` (SkySight.farHides); the host sets it. */
+  farHides: ((c: Client, e: number, sky: boolean) => boolean) | null = null;
+  private readonly farSpots: FarSpot[] = [];
   /** Per chunk, the cones it is in. */
   private readonly coned: Uint16Array;
   /**
@@ -229,7 +244,15 @@ export class Gaze {
     if (c.ent < 0 || team === 0 || (!eye && !this.looks.has(c))) return RESULT_DENIED;
     if (e >= ents.gen.length || ents.gen[e] !== gen || (ents.flags[e]! & (F_ALIVE | F_PROP | F_PLAYER)) !== F_ALIVE) return RESULT_INVALID;
     if (eye ? !this.droneSees(eye, e) : !this.inView(c, e)) return RESULT_INVALID;
-    this.ctx.spot(team, e, world.tick + SPOT_TICKS);
+    // An eye away marks only what it may be sent, and the mark ends once that no longer holds.
+    const far = this.ctx.game.eyes.holder(c);
+    const sky = far?.sky === true;
+    if (far && this.farHides?.(c, e, sky)) return RESULT_INVALID;
+    const until = world.tick + SPOT_TICKS;
+    this.ctx.spot(team, e, until);
+    const was = this.farSpots.findIndex((s) => s.team === team && s.e === e);
+    if (was >= 0) this.farSpots.splice(was, 1);
+    if (far) this.farSpots.push({ c, team, e, gen: ents.gen[e]!, sky, until });
     return RESULT_OK;
   }
 
@@ -240,6 +263,13 @@ export class Gaze {
 
   /** Each tick: gazes that ended, or whose survivor no longer has what gave them, go; the rest find their chunks as they turn. */
   step(tick: number): void {
+    for (let k = this.farSpots.length - 1; k >= 0; k--) {
+      const s = this.farSpots[k]!;
+      const live = tick < s.until && this.ctx.world.ents.gen[s.e] === s.gen;
+      if (live && !(this.farHides?.(s.c, s.e, s.sky) ?? false)) continue;
+      if (live) this.ctx.unspot?.(s.team, s.e);
+      this.farSpots.splice(k, 1);
+    }
     for (const [c, look] of this.looks) {
       if (!c.active || c.ent < 0 || tick >= look.until) {
         this.end(c);
@@ -403,6 +433,20 @@ export class Gaze {
       if (hf.heightAt(ex + (tx - ex) * a, ez + (tz - ez) * a) > ey + (ty - ey) * a) return false;
     }
     return true;
+  }
+
+  /** Holds `chunk` awake for an eye that is not a look, as a sky eye's, within the same WAKE_MOST. Whether it is held. */
+  hold(chunk: number): boolean {
+    if (this.watching[chunk] === 0 && this.woken >= WAKE_MOST) return false;
+    if (this.watching[chunk]!++ > 0) return true;
+    this.woken++;
+    this.ctx.wake(chunk, 1);
+    return true;
+  }
+
+  /** Lets go of a chunk `hold` held. */
+  letGo(chunk: number): void {
+    this.release(chunk);
   }
 
   private release(chunk: number): void {
