@@ -51,7 +51,7 @@ export function reliefOf(hf: Heightfield, k: IonKept): IonRelief {
 /** Hands `scene` the strikes to draw, making its pass the first time; null takes the pass away. */
 export function showIon(scene: Scene, shown: IonShown | null): void {
   if (!shown) scene.ionPass = null;
-  else (scene.ionPass ??= new IonPass(scene.assets, scene.palette)).shown = shown;
+  else (scene.ionPass ??= new IonPass(scene.mirage)).shown = shown;
 }
 
 export class IonShow implements FramePart {

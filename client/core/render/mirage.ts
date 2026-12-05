@@ -25,6 +25,8 @@ export const MIRAGE_REACH = 80;
 const HOT = 0, SHOCK = 255;
 
 export class Mirage extends VehicleCards {
+  /** A wave crossing a level surface can turn the axes of its shock card into that plane. */
+  declare readonly cards: Float32Array;
   /** Off, none is drawn: a page's before and after (client/core/passes.ts "mirage"). */
   on = true;
 
@@ -105,7 +107,7 @@ void main() {
   vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
   vCorner = c;
   vSeed = iA.r;
-  vShows = uFrom < -0.5 ? -1.0 : float(iMisc.z) / 255.0;
+  vShows = float(iMisc.z) / 255.0;
   vKind = float(iMisc.w) / 255.0;
   gl_Position = uFrom < -0.5 ? vec4(c, 1.0, 1.0) : uViewProj * vec4(iMiddle + c.x * iAcross + c.y * iAlong, 1.0);
 }`;
@@ -118,13 +120,16 @@ void main() {
  */
 export const MIRAGE_FRAGMENT = `#version 300 es
 precision highp float;
+uniform float uFrom;
 in vec2 vCorner;
 flat in float vSeed, vShows, vKind;
 ${FRAME_BLOCK}layout(location=0) out vec4 none;
 layout(location=1) out vec4 o;
 void main() {
+  // The projections overlap at the split. The near pass owns that strip.
+  if (uFrom * gl_FragCoord.w > 1.0) discard;
   none = vec4(0.0);
-  if (vShows < 0.0) {
+  if (uFrom < -0.5) {
     o = vec4(${MIRAGE_NONE}, ${MIRAGE_NONE}, 0.0, 0.0);
     return;
   }

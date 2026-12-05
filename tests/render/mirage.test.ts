@@ -13,6 +13,7 @@ import { burningKind } from "../../content/docks.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { SURFACE_GROUND } from "../../shared/net/rockets.ts";
 import { provingView } from "../../tools/snap.ts";
+import { MiragePicture } from "../../tools/snap/mirage.ts";
 
 const high = tierOf("high"), medium = tierOf("medium");
 
@@ -109,6 +110,63 @@ test("the texts: a shift into the second attachment about a byte's half, the who
 });
 
 const view = provingView(96, 64);
+
+test("the picture samples through a shock and keeps the viewer's body sharp", () => {
+  const air = new MiragePicture(24, 1);
+  const ramp = new Uint8ClampedArray(24 * 4);
+  for (let x = 0; x < 24; x++) ramp[4 * x] = 10 * x;
+  const before = ramp.slice(), body = new Float32Array(24).fill(Infinity);
+  body[11] = 0.1;
+  air.clear();
+  for (let x = 1; x < 20; x++) air.fragment(x, 0.8, 0, true, 0, 1, 1, 0);
+  air.finish(ramp, body);
+  expect(ramp[4]).toBeCloseTo(65, 0);
+  expect(ramp[4 * 11]).toBe(before[4 * 11]);
+  expect(ramp[4 * 18]).toBe(before[4 * 18]);
+});
+
+test("a snap bends the world seen through the packet's mirage cards", () => {
+  const { scene, cam, raster, hf } = view;
+  scene.assets.tier = high;
+  [cam.x, cam.z, cam.pitch, cam.yaw] = [254, 240, 0, 0];
+  cam.y = hf.heightAt(cam.x, cam.z) + 1.6;
+  const p = view.render();
+  const original = raster.color.slice(), air = new Mirage();
+  air.ring(0, 0, 3, 1.2, 1);
+  air.frame(p, high, 0, 720);
+  raster.drawFrame(p);
+  expect(raster.color.some((v, i) => v !== original[i])).toBe(true);
+  expect(raster.color.subarray(0, 4)).toEqual(original.subarray(0, 4));
+  p.mirageCount = 0;
+  raster.drawFrame(p);
+  expect(raster.color).toEqual(original);
+});
+
+test("a far shock bends the sky behind distant terrain and leaves the terrain sharp", () => {
+  const { scene, cam, raster, hf } = view;
+  scene.assets.tier = high;
+  [cam.x, cam.z, cam.pitch, cam.yaw] = [254, -200, 0.08, 0];
+  cam.y = hf.heightAt(cam.x, cam.z) + 1.6;
+  const p = view.render(), before = raster.color.slice(), depths = raster.depth.slice();
+  const air = new Mirage();
+  air.ring(0, 0, 800, 440, 1);
+  air.frame(p, high, 0, 1080);
+  p.frame[MIRAGE_AT] = air.passes(cam);
+  expect(p.frame[MIRAGE_AT]).toBe(2);
+  raster.drawFrame(p);
+  let sky = 0, terrain = 0, hidden = 0;
+  for (let i = 0; i < depths.length; i++) {
+    const at = i * 4, changed = raster.color[at] !== before[at] || raster.color[at + 1] !== before[at + 1] || raster.color[at + 2] !== before[at + 2];
+    if (depths[i] === Infinity) sky += Number(changed);
+    else {
+      if (depths[i]! > 0) terrain++;
+      hidden += Number(changed);
+    }
+  }
+  expect(sky).toBeGreaterThan(0);
+  expect(terrain).toBeGreaterThan(0);
+  expect(hidden).toBe(0);
+});
 
 test("a fire near the eye wavers the air over it and a blast throws a ring, on high; neither on medium", () => {
   const { scene, cam, remote, hf, structs, reg } = view;

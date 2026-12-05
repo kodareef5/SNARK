@@ -52,6 +52,8 @@ import { SMOKE_FIRE, fireCast, fireSees } from "../../client/core/render/fire-li
 import { MOST_LOD, SHEET_SINK, WATER_THIN, beaconLight, detailKeeps, lampOf, poolOf, rotorOf, scorchOf, shapeOf, smokeBillows, smokeOf, wakeFoam, waterScatter, waterSheet, waterSpray, wireOf } from "../../client/core/render/detailtext.ts";
 import { drawFire, type FireLook, type FireTarget } from "./fire.ts";
 import { drawField } from "./field.ts";
+import { MiragePicture } from "./mirage.ts";
+import { MIRAGE_AT, STEP_NEAR_SEE } from "../../client/core/render/packet.ts";
 import { fieldSees } from "../../client/core/render/field-line.ts";
 import { drawSplash } from "./splash.ts";
 import { FACE_PLAIN, FACE_WEARS, PIECE_MADE_AT, PIECE_MADE_BITS, PIECE_STAGE, PIECE_STATE_AT, PieceFit } from "../../client/core/render/piece-fit.ts";
@@ -768,6 +770,7 @@ export class Rasterizer {
    * the view depth nearer than which its see-through pixels are left to the near range.
    */
   private matrix!: Float32Array;
+  private air: MiragePicture | null = null;
   private nearClip = 0.05;
   private farClip = Infinity;
   private depthScale = 1;
@@ -1059,7 +1062,12 @@ export class Rasterizer {
       heatOfShown(0);
     }
     while (step < STEP_FAR_SEE) this.step(packet, ++step);
+    if (packet.mirageCount && step < STEP_BODY) {
+      while (step < STEP_NEAR_SEE) this.step(packet, ++step);
+      this.mirage(packet);
+    }
     if (packet.lit) this.resolve();
+    if (packet.mirageCount && packet.frame[MIRAGE_AT]) this.air?.finish(this.color, step === STEP_BODY ? this.depth : null);
   }
 
   /**
@@ -1312,6 +1320,19 @@ export class Rasterizer {
     if (this.groundLeft) this.terrain(p, tiles ? s : s - 1);
     this.groundLeft = false;
     if (tiles) return;
+    if (s === STEP_BODY && p.mirageCount) this.mirage(p);
+    this.projection(p, s);
+    // On a lit frame what is opaque is shaded, and the dome goes where it left the sky, before anything is seen through.
+    if (s === STEP_FAR_SEE && (p.lit || p.frame[FRAME.eyes+3]! > 0)) {
+      if (p.lit) this.resolve();
+      this.dome(p);
+    }
+    if (s === STEP_BODY) this.depth.fill(Infinity);
+    this.groundLeft = s <= STEP_FAR;
+  }
+
+  /** The matrices and depth ranges of the scene and its mirage cards. */
+  private projection(p: FramePacket, s: number): void {
     const split = p.split > 0 && s !== STEP_BODY;
     const far = s === STEP_FAR || s === STEP_FAR_SEE;
     this.matrix = s === STEP_BODY ? p.nearViewProj : far ? p.farViewProj : p.viewProj;
@@ -1322,13 +1343,6 @@ export class Rasterizer {
     this.depthScale = split ? 0.5 : 1;
     this.depthShift = split ? (far ? 0.5 : -0.5) : 0;
     this.from = s === STEP_FAR_SEE ? p.split : 0;
-    // On a lit frame what is opaque is shaded, and the dome goes where it left the sky, before anything is seen through.
-    if (s === STEP_FAR_SEE && (p.lit || p.frame[FRAME.eyes+3]! > 0)) {
-      if (p.lit) this.resolve();
-      this.dome(p);
-    }
-    if (s === STEP_BODY) this.depth.fill(Infinity);
-    this.groundLeft = s <= STEP_FAR;
   }
 
   /** What a pixel at depth `z` after the projection keeps (`depth`). */
@@ -1434,7 +1448,7 @@ export class Rasterizer {
       this.digit[4 + k] = p.drawDigitBall[d * 4 + k]!;
     }
     this.digitOn = this.digit[3]! > 0;
-    if ((p.drawFlags[d]! & DRAW_DETAILS) !== 0) return this.details(p, d);
+    if ((p.drawFlags[d]! & DRAW_DETAILS) !== 0) return this.details(p, p.drawFirst[d]!, p.drawInstances[d]!, (p.drawFlags[d]! & DRAW_BLEND) !== 0);
     // Screens on props are left out: their light's twin is render/screen-shade.ts faceLight.
     if ((p.drawFlags[d]! & DRAW_SCREENS) !== 0) return;
     if ((p.drawFlags[d]! & DRAW_FIELD) === DRAW_FIELD) return this.field(p, d);
@@ -1593,13 +1607,28 @@ export class Rasterizer {
     for (let k = 0; k < p.drawInstances[d]!; k++) this.fragments += drawSplash(target, lod.positions, lod.colors, lod.indices, p.drawEffect[d * 4]!, p.transient, (p.drawFirst[d]! + k) * INSTANCE_BYTES, p, this.look, pixelAngle);
   }
 
+  private mirage(p: FramePacket): void {
+    if (!p.frame[MIRAGE_AT]) return;
+    const air = this.air ??= new MiragePicture(this.width, this.height);
+    air.clear();
+    const ranges = p.frame[MIRAGE_AT]!;
+    if (ranges & 2) {
+      this.projection(p, STEP_FAR_SEE);
+      this.nearClip = p.split;
+      this.details(p, p.mirageFirst, p.mirageCount, true, air);
+    }
+    if (ranges & 1) {
+      this.projection(p, STEP_NEAR_SEE);
+      this.details(p, p.mirageFirst, p.mirageCount, true, air);
+    }
+  }
+
   /**
    * A DRAW_DETAILS draw: each particle's card as the details program draws it (client/core/render/detailtext.ts). Its
    * picture is read from the atlas at the level each pixel's footprint asks for. A cut-out pixel is kept by its middle,
    * as any cut-out's is; `cover` is a half where the picture's edge crosses it.
    */
-  private details(p: FramePacket, d: number): void {
-    const blend = (p.drawFlags[d]! & DRAW_BLEND) !== 0;
+  private details(p: FramePacket, first: number, count: number, blend: boolean, air?: MiragePicture): void {
     const [f, words] = [p.details, p.detailWords];
     const side = this.pack.header.details?.atlas.side ?? CELL;
     const atlas = detailsAtlas(this.pack);
@@ -1614,8 +1643,8 @@ export class Rasterizer {
     const lens = new Float64Array(3);
     const [right, below] = [[0, 0], [0, 0]];
     const exposure = p.frame[FRAME.exposure]!;
-    for (let k = 0; k < p.drawInstances[d]!; k++) {
-      const o = (p.drawFirst[d]! + k) * DETAIL_FLOATS;
+    for (let k = 0; k < count; k++) {
+      const o = (first + k) * DETAIL_FLOATS;
       const misc = words[o + DETAIL.misc]!;
       const [cell, flags, shows, grey] = [misc & 255, (misc >>> 8) & 255, ((misc >>> 16) & 255) / 255, (misc >>> 24) / 255];
       const [a, b] = [words[o + DETAIL.colourA]!, words[o + DETAIL.colourB]!];
@@ -1663,6 +1692,12 @@ export class Rasterizer {
             if (blend && flags !== DETAIL_DIGITS && (flags & (DETAIL_ROTOR | DETAIL_LAMP | DETAIL_POOL)) !== 0 && qs < this.from) continue;
             const carry = (j: number): number => (q0 * poly[v0 + j]! + q1 * poly[v1 + j]! + q2 * poly[v2 + j]!) * qs;
             const [rx, ry, rz, cx, cy] = [carry(0), carry(1), carry(2), carry(3), carry(4)];
+            if (air) {
+              const win = p.window;
+              if (win[2]! > 0 && (fx / W < win[0]! || fx / W > win[2]! || 1 - fy / H < win[1]! || 1 - fy / H > win[3]!)) continue;
+              air.fragment(at, cx, cy, grey > 0.5, (a & 255) / 255, shows, p.frame[MIRAGE_AT + 1]!, p.frame[MIRAGE_AT + 2]!);
+              continue;
+            }
             // The level the pixel's footprint in the picture asks for, from the corner a pixel right and a pixel down, as derivatives give it.
             const corner = (gx: number, gy: number, out: number[]): void => {
               const g0 = ((px1 - gx) * (py2 - gy) - (px2 - gx) * (py1 - gy)) / area;

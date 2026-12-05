@@ -10,7 +10,7 @@ marked "may change". An **after** event says what has happened, in values, and
 is delivered once a tick, before the commit. The module contract is in
 `server/api/module.ts`.
 
-There are 107 events: 90 raised today, 3 with a place in the code and not
+There are 107 events: 91 raised today, 2 with a place in the code and not
 raised yet, and 14 that wait for a feature.
 
 The ARK column says what a plugin for ARK's unofficial server API hooks for the
@@ -222,7 +222,7 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 | `mount.destroyed` | after | `mount`, `kind`, `team`, `byPid` |  | the turret's death | `server/mounts.ts` | wired |
 | `uplink.view` | before | `pid`, `device`, `team`, `x`, `z`, `helmet`, `names`, `wakes`, `most`, `notice` | `names`, `wakes`, `most`, `notice` |  | `server/coverage.ts` | stub |
 | `uplink.search` | before | `pid`, `device`, `team`, `x`, `z`, `results`, `cooldown`, `enemies` | `results`, `cooldown`, `enemies` |  | `server/coverage.ts` | stub |
-| `uplink.ion` | before | `pid`, `device`, `team`, `x`, `z`, `cooldown`, `warning` | `cooldown`, `warning` |  | `server/coverage.ts` | stub |
+| `uplink.ion` | before | `pid`, `device`, `team`, `x`, `z`, `cooldown`, `warning`, `radius`, `damage`, `warnReach`, `range`, `charges`, `structureDamage`, `shieldDamage`, `namesCaller`, `admin` | `cooldown`, `warning`, `radius`, `damage`, `warnReach`, `range`, `charges`, `structureDamage`, `shieldDamage`, `namesCaller`, `admin` |  | `server/coverage.ts` | wired |
 
 - **`supply.call`.** A supply drop is about to be called at a place, by a circuit of the drop book, the console, the admin page or a module. `tier` and `class` are the book's keys. `ringed` is 1, 0, or -1 for the book's chance to decide.
 - **`supply.landed`.** A supply drop's capsule has landed, holding `stacks` stacks. `pid` is the capsule's record. Each stack was asked of `item.gain` with the reason "supply".
@@ -238,7 +238,7 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 - **`mount.destroyed`.** A turret was destroyed. `byPid` is who did it, 0 for nobody known.
 - **`uplink.view`.** A survivor is about to look from the sky through uplink `device` (its id), centred on (x, z), from a Tek helmet where `helmet`, else from a desk. A handler may say whether strangers seen show their names, whether the eye wakes the animals under it, how many far eyes the server holds at most, and whether a tribe is told when one sits over its base.
 - **`uplink.search`.** A survivor is about to search for creatures through uplink `device`, near (x, z). A handler may set how many results come back, the seconds the dish then waits, and whether another tribe's tames are found.
-- **`uplink.ion`.** A survivor is about to call an ion strike at (x, z) from uplink `device`. A handler may set the seconds the dish then waits and the seconds of warning before it lands.
+- **`uplink.ion`.** The dish checks whether a survivor may use its cannon. When the survivor fires, (x, z) is the target. The grant sets the wait, warning, range, cost, blast and whether the warning and death note name the caller's tribe.
 
 ## Map events
 

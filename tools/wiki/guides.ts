@@ -137,8 +137,8 @@ export const GUIDES: readonly Guide[] = [
       ] },
       { id: "call-an-ion-strike", title: "Call an ion strike", steps: [
         ["The ion cannon is off unless the server turns it on and gives you the right to fire. Strike says OFFLINE until then."],
-        ["Put an ", ref("ion_charge"), " in a lit dish. In Strike, click the view where it should land, press ARM and then CONFIRM within five seconds."],
-        ["Everyone within a kilometre sees a red column, a disc and a closing ring for twelve seconds, then the beam lands: 10 m across, 15,000 damage. A roof or a stranger's shield over the place takes it first. The dish then waits an hour."],
+        ["Load the lit dish with ", ref("ion_charge"), ". A strike spends one by default. In Strike, click the target, press ARM and then CONFIRM within five seconds."],
+        ["By default, anyone within a kilometre sees the target glow for twelve seconds. The beam deals up to 15,000 damage within 10 m. A roof or a stranger's shield over the target takes it first. The dish then waits an hour."],
       ] },
     ],
   },

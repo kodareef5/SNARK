@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 827 of them: 486 take effect,
+is listed here, 835 of them: 494 take effect,
 152 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -556,6 +556,14 @@ the admin's settings page may change a setting without a restart.
 | `UplinkIonCannonEnabled` | False | An uplink calls ion strikes. | yes |
 | `UplinkIonCannonCooldown` | 3600 | Seconds a dish waits after an ion strike. | yes |
 | `UplinkIonCannonWarning` | 12 | Seconds of warning before an ion strike lands. | yes |
+| `UplinkIonCannonRadius` | 10 | Metres an ion strike reaches from where it lands. | yes |
+| `UplinkIonCannonDamage` | 15000 | Damage an ion strike does where it lands, fading to none at its reach. | yes |
+| `UplinkIonCannonWarnReach` | 1000 | Bodies within this many metres along the ground receive the warning. Sky eyes over the target also receive it. | yes |
+| `UplinkIonCannonRange` | 0 | Maximum target distance in metres along the ground from the dish that fires. Zero reaches the whole map. | yes |
+| `UplinkIonCannonChargesPerStrike` | 1 | Ion charges the dish spends on one strike. | yes |
+| `UplinkIonCannonStructureDamageMultiplier` | 1 | Scales an ion strike's damage to structures, including city pieces. | yes |
+| `UplinkIonCannonShieldDamageMultiplier` | 1 | Scales an ion strike's damage to shield pools. A shield still stops the beam at zero. | yes |
+| `UplinkIonCannonNamesCaller` | False | The warning and the victim's death note name the tribe that fired. | yes |
 
 ## What waits for a feature
 

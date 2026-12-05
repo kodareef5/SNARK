@@ -1006,6 +1006,7 @@ export class Scene {
     const p = this.packet;
     p.beginFrame();
     this.supplyDrops.beacons.begin();
+    this.mirage.begin();
     this.put.begin();
     this.hiding.on = false;
     this.nearStore.begin();
@@ -1173,7 +1174,7 @@ export class Scene {
       ["air support", this.airSupport],
       ["mounts", { draw: (f) => this.mountPass?.draw?.(f) }],
       ["map events", { update: (f) => this.mapEventPass?.update(f), draw: (f) => this.mapEventPass?.draw(f) }],
-      ["ion", { update: (f) => this.ionPass?.update(f), draw: (f) => this.ionPass?.draw(f) }],
+      ["ion", { update: (f) => this.ionPass?.update(f) }],
       ["beams", this.marks],
       ["rubble", this.looseEntities.rubble],
       ["tree falls", { draw: () => { if (this.treeFalls.count > 0) this.treeFalls.frame(this.now, this.fallTree); } }],
@@ -1277,7 +1278,6 @@ export class Scene {
     }
     fires.hour = this.hour;
     const mirage = this.mirage;
-    mirage.begin();
     fires.mirage = p.tier.post?.mirage ? mirage : null;
     fires.build(p, cam, this.world.structs, this.world.dims.chunksX, this.world.dims.chunksZ, this.now, this.assets.tier, this.viewHeight, fireLights);
     const fields = this.shots?.tekImpacts;
@@ -1298,7 +1298,7 @@ export class Scene {
     const beacons = this.supplyDrops.beacons, teleports = this.teleportPass?.cards;
     this.splashes.frame(this.now, this.assets.tier);
     this.splashPasses();
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + tireContacts.marks.count + windscreens.count + rotorBlur.count + patrolLights.count + roadLenses.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + (soulStream?.count ?? 0) + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + tireContacts.marks.count + windscreens.count + rotorBlur.count + patrolLights.count + roadLenses.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + (soulStream?.count ?? 0) + mirage.count + (this.ionPass?.cards.count ?? 0) + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
@@ -1339,6 +1339,7 @@ export class Scene {
     // The hot air, in no draw: a shell with a light target draws it apart (mirage.ts). Before the clouds, which take
     // every card that is left, so its cards are within the room kept for them above.
     mirage.frame(p, p.tier, this.now, this.viewHeight);
+    this.ionPass?.draw(this.frame);
     // The clouds' puffs after them, in the depth ranges they reach, as they may be seen from far off (clouds.ts).
     const seen = p.detailCount;
     const solid = this.clouds.write(p, cam, remote, this.cloudRange);

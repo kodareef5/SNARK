@@ -2784,6 +2784,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       return d && d.ref >= 0 && d.bound.def.sky ? { rec: d.rec, team: d.team, x: d.x, z: d.z, name: d.name } : null;
     },
     dishes: () => [...devices.byId.keys()],
+    tribeName: (team) => tribes.byId.get(team)?.name ?? "",
     boom: (x, y, z, radius, by, item, surface, made, nx, ny, nz) => projectiles.boom(x, y, z, radius, by, undefined, item, surface, made, 0, nx, ny, nz),
     isDown: (e) => game.players.isDown(e),
     log: (team, text) => void tribes.writeLog(team, text),

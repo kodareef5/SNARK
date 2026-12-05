@@ -179,7 +179,12 @@ export interface Source {
   sport?: SportBlow;
   /** The damage type what is built takes it as, where that differs from `type`; who is spared is still by `type`. */
   built?: number;
-  /** From out of sight (an ion strike): a body it kills is not told who, and nothing it hurts turns on its attacker. */
+  /** Factors applied at the structure hit and the shield pool, respectively. */
+  structureDamage?: number;
+  shieldDamage?: number;
+  /** An unseen attacker may name its tribe on the victim's death note. */
+  deathName?: string;
+  /** A blow from out of sight leaves its attacker hidden from its victims. */
   unseen?: boolean;
 }
 
@@ -396,7 +401,7 @@ export class Combat {
 
   /** `src` met the shell of field `id` at (x, y, z) at `share` of its strength: its pool takes what it takes, and a shooter whose blow it took is told. */
   strikeField(id: number, src: Source, share: number, heavy: boolean, x: number, y: number, z: number): SkyTaken {
-    const got = this.fields.strike(id, src, share, heavy, x, y, z);
+    const got = this.fields.strike(id, src, share * (src.shieldDamage ?? 1), heavy, x, y, z);
     if (got.taken > 0 && !src.mount) this.skyHit(src.by, x, y, z, got);
     return got;
   }
@@ -1498,7 +1503,7 @@ export class Combat {
       w.bits(zone, 4);
       w.bool(side);
       if (killed) {
-        w.string(!by || src.unseen ? "someone" : (by.at >= 0 && this.nameOf ? this.nameOf(by) : by.name !== "" ? by.name : speciesLabel(reg.ids[by.kind]!)).slice(0, 24));
+        w.string(!by || src.unseen ? (src.deathName || "someone") : (by.at >= 0 && this.nameOf ? this.nameOf(by) : by.name !== "" ? by.name : speciesLabel(reg.ids[by.kind]!)).slice(0, 24));
         w.u16(item);
         w.u16(Math.min(65535, Math.round(far * 10)));
       }
@@ -1591,7 +1596,7 @@ export class Combat {
     hit.attack = src.attack * (src.by ? buffs.dealtOf(src.by) * (this.damageModifier?.(src.by) ?? 1) : 1);
     hit.takes = placed !== 0 ? 1 : takes[type]!;
     // The weapon's own factor against what is built (D435): the grenade's 175 to a body is the Table of explosives' 788 to wood.
-    hit.structures = world.reg.structureMul[src.item] ?? 1;
+    hit.structures = (world.reg.structureMul[src.item] ?? 1) * (src.structureDamage ?? 1);
     // A structure is spared as its owning tribe would be, and a city piece as a tribe's that stands near it. A heap is
     // anyone's to mine, and a street's wreck anyone's to salvage.
     const mined = placed !== 0 && src.type === DMG_MELEE && !src.ranged && (isHeap(world.reg, t.kind[slot]!) || world.reg.breakFamily[placed] === WRECK);

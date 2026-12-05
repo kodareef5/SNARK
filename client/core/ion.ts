@@ -13,10 +13,7 @@ import type { ClientSession } from "./session.ts";
 export const ION_KEPT = 16;
 export const ION_LINGER = 10 * 30;
 
-/** A strike as the client keeps it: as told, and the render clock's tick when it was called off (-1 while it is not). */
-export interface IonKept extends IonStrike {
-  offAt: number;
-}
+export type IonKept = IonStrike;
 
 /** The strikes a session was told of, newest last, the last answer to its asking, and a serial that moves with either. */
 export interface IonSeen {
@@ -69,7 +66,7 @@ function trim(v: IonSeen, tick: number): void {
   const list = v.strikes;
   for (let i = list.length - 1; i >= 0; i--) {
     const k = list[i]!;
-    const done = k.off || k.struck >= 0 ? Math.max(k.struck, k.from + k.warning) : Infinity;
+    const done = k.off ? k.offAt : k.struck >= 0 ? k.struck : Infinity;
     if (tick - done > ION_LINGER) list.splice(i, 1);
   }
   while (list.length > ION_KEPT) list.shift();
@@ -88,7 +85,8 @@ export function readIonInto(s: ClientSession, r: BitReader): void {
   const at = v.strikes.findIndex((k) => k.id === m.strike.id);
   const was = at >= 0 ? v.strikes[at]! : null;
   if (m.form === ION_OFF) {
-    if (was && !was.off) [was.off, was.offAt] = [true, s.renderClock];
+    if (was && !was.off) [was.off, was.offAt] = [true, m.strike.offAt];
+    trim(v, m.strike.offAt);
     return;
   }
   if (m.form === ION_WARN) {
@@ -101,7 +99,7 @@ export function readIonInto(s: ClientSession, r: BitReader): void {
     [k.x, k.y, k.z, k.struck, k.radius, k.shield] = [m.strike.x, m.strike.y, m.strike.z, m.strike.struck, m.strike.radius, m.strike.shield];
     if (!was) v.strikes.push(k);
   }
-  trim(v, Math.max(m.strike.from, m.strike.struck));
+  trim(v, m.form === ION_WARN ? m.strike.from : m.strike.struck);
 }
 
 /** For a test: `bytes` told as the first frame keeps them, then read. */

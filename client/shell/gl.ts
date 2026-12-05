@@ -6,7 +6,7 @@ import {
   moved, ATLAS_ROWS, ATLAS_WIDTH, BEND_BUFFERS, BEND_BYTES, BONES_PER_ROW, DETAIL_FLOATS, DRAW_BENT, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_FIRE,
   DRAW_SCREENS, FACE_FLOATS, FACE_HIGH, FACE_LEVELS, FACE_WIDE, DRAW_RANGED, DRAW_TEXTURED, DRAW_TWO_SIDED, DRAW_WATER, FRAME, FRAME_FLOATS, FramePacket, MAX_CASCADES, MAX_CASTERS, MAX_DRAWS, SOURCE_MAP,
   SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, STEP_NEAR, STEP_NEAR_SEE, STREET_SIDE, STREET_TILE_BYTES, STREET_TILE_SIDE, TILE_CASTS, TRANSIENT_BUFFER, boneRows,
-  quadIndices, stepOf, type TextureUpload,
+  MIRAGE_AT, quadIndices, stepOf, type TextureUpload,
   FAR_LOOK_AT,
   FAR_LOOK_NEAR,
   FAR_LOOK_ON,
@@ -598,14 +598,20 @@ export class GlRenderer {
     this.give(prog, prog.draw);
     gl.activeTexture(gl.TEXTURE0 + UNIT.details);
     gl.bindTexture(gl.TEXTURE_2D, this.detailAtlas?.texture ?? null);
+    this.drawCards(p.drawFirst[d]!, p.drawInstances[d]!);
+  }
+
+  /** Draws a run of detail cards with the current program. */
+  private drawCards(first: number, count: number): void {
+    const gl = this.gl;
     this.vertexArray(this.detailVao);
     this.array(this.detailBuffer);
-    const stride = DETAIL_FLOATS * 4, at = p.drawFirst[d]! * stride;
+    const stride = DETAIL_FLOATS * 4, at = first * stride;
     for (let a = 0; a < 4; a++) gl.vertexAttribPointer(a, a === 3 ? 1 : 3, gl.FLOAT, false, stride, at + a * 12);
     gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, stride, at + 40);
     gl.vertexAttribPointer(5, 4, gl.UNSIGNED_BYTE, true, stride, at + 44);
     gl.vertexAttribIPointer(6, 4, gl.UNSIGNED_BYTE, stride, at + 48);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, p.drawInstances[d]!);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     this.drawCalls++;
   }
 
@@ -2187,43 +2193,28 @@ export class GlRenderer {
   }
 
   /**
-   * The frame's hot air (render/mirage.ts): its cards' shifts into the scene's second attachment, as the near
-   * see-through step draws, tested against the world's depth and writing none, so what stands before it hides it. Once
+   * The frame's hot air (render/mirage.ts): its cards' shifts into the scene's second attachment in the depth ranges
+   * they reach, tested against the world's depth and writing none, so what stands before it hides it. Once
    * a frame, before the depth is cleared for the viewer's own body or, with none, before the finish.
    */
   private mirage(p: FramePacket): void {
     const gl = this.gl;
     if (this.miraged || !this.lightFrame || p.mirageCount === 0 || !this.post.mirage) return;
     this.miraged = true;
-    this.view = this.serial * 16 + STEP_NEAR_SEE;
-    this.matrix = p.viewProj;
-    this.matrixAt = 0;
-    this.from = 0;
-    gl.depthRange(0, p.split > 0 ? 0.5 : 1);
     gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
     // All of it is cleared, a sight's window or not: the finish reads the whole of it.
     const windowed = p.window[2]! > 0;
     if (windowed) gl.disable(gl.SCISSOR_TEST);
     gl.clearBufferfv(gl.COLOR, 1, MIRAGE_CLEAR);
     if (windowed) gl.enable(gl.SCISSOR_TEST);
-    this.use(PROGRAM.mirage, p);
-    this.set(true, false, false);
-    this.mirageCards(p, p.mirageCount);
+    for (let range = 1; range >= 0; range--) {
+      if (!(p.frame[MIRAGE_AT]! & (1 << range))) continue;
+      this.projection(p, range ? STEP_FAR_SEE : STEP_NEAR_SEE);
+      this.use(PROGRAM.mirage, p);
+      this.set(true, false, false);
+      this.drawCards(p.mirageFirst, p.mirageCount);
+    }
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-  }
-
-  /** Draws `count` of the frame's hot air cards with the program in use, from the details' buffer. */
-  private mirageCards(p: FramePacket, count: number): void {
-    const gl = this.gl;
-    this.vertexArray(this.detailVao);
-    this.array(this.detailBuffer);
-    const stride = DETAIL_FLOATS * 4, at = p.mirageFirst * stride;
-    for (let a = 0; a < 4; a++) gl.vertexAttribPointer(a, a === 3 ? 1 : 3, gl.FLOAT, false, stride, at + a * 12);
-    gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, stride, at + 40);
-    gl.vertexAttribPointer(5, 4, gl.UNSIGNED_BYTE, true, stride, at + 44);
-    gl.vertexAttribIPointer(6, 4, gl.UNSIGNED_BYTE, stride, at + 48);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-    this.drawCalls++;
   }
 
   /**
@@ -2241,7 +2232,7 @@ export class GlRenderer {
     this.set(false, false, false);
     gl.depthMask(false);
     gl.depthFunc(gl.GREATER);
-    this.mirageCards(p, 1);
+    this.drawCards(p.mirageFirst, 1);
     gl.depthFunc(gl.LESS);
     gl.depthMask(true);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
@@ -2301,6 +2292,17 @@ export class GlRenderer {
     this.drawCalls++;
   }
 
+  /** The projection and depth range shared by a scene step and the air drawn against its depth. */
+  private projection(p: FramePacket, s: number): void {
+    const far = s === STEP_FAR || s === STEP_FAR_SEE;
+    const half = p.split > 0 && s !== STEP_BODY;
+    this.view = this.serial * 16 + s;
+    this.matrix = s === STEP_BODY ? p.nearViewProj : far && half ? p.farViewProj : p.viewProj;
+    this.matrixAt = 0;
+    this.from = s === STEP_FAR_SEE ? p.split : 0;
+    this.gl.depthRange(half && far ? 0.5 : 0, half && !far ? 0.5 : 1);
+  }
+
   /**
    * Begins a step of the frame (packet.ts): its view-projection and part of the depth buffer, after the terrain tiles of
    * the step before where it had not drawn them. The viewer's body goes over a depth clear, with its own near plane. With
@@ -2317,14 +2319,8 @@ export class GlRenderer {
     const gl = this.gl;
     // The hot air is tested against the world's depth, which the body's step clears.
     if (s === STEP_BODY) this.mirage(p);
-    const far = s === STEP_FAR || s === STEP_FAR_SEE;
-    const half = p.split > 0 && s !== STEP_BODY;
-    this.view = this.serial * 16 + s;
+    this.projection(p, s);
     this.mark(s === STEP_FAR_SEE && (p.lit || p.frame[FRAME.eyes + 3]! > 0) ? PASS_DOME : PASS_OF_STEP[s]!);
-    this.matrix = s === STEP_BODY ? p.nearViewProj : far && half ? p.farViewProj : p.viewProj;
-    this.matrixAt = 0;
-    this.from = s === STEP_FAR_SEE ? p.split : 0;
-    gl.depthRange(half && far ? 0.5 : 0, half && !far ? 0.5 : 1);
     if (s === STEP_BODY) {
       this.set(false, true, false);
       gl.clear(gl.DEPTH_BUFFER_BIT);

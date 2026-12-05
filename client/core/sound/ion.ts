@@ -7,7 +7,7 @@
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { cueKey } from "../../../shared/sound/cues.ts";
 import type { IonShown } from "../ion-part.ts";
-import { ION_WARNING, SKY_HIGH, ionLook, newIonLook } from "../render/passes/ion.ts";
+import { ION_WARNING, ionLook, newIonLook } from "../render/passes/ion.ts";
 import type { Hear } from "./bodies.ts";
 import type { Ear } from "./mixer.ts";
 import type { OwnedLoop, SoundProducer } from "./sounds.ts";
@@ -21,7 +21,9 @@ export const ION_LOOPS = 70_000_000;
 /** Metres within which a hum or a crack is full, and past which it is not heard. */
 export const ION_NEAR = 200;
 export const ION_REACH = 4000;
-/** Metres a second sound travels, the most seconds a crack is held back, and how late after its fall one told of it still hears it. */
+/** Metres of the column that can be heard from a high eye. */
+const HUM_HEIGHT = 1500;
+/** Metres a second sound travels and the crack's longest and latest delays in seconds. */
 const SOUND_SPEED = 343;
 const CRACK_LATEST = 12;
 const CRACK_FRESH = 1;
@@ -51,7 +53,7 @@ export class IonHearing implements SoundProducer {
       const k = list[i]!;
       kept.add(k.id);
       // The column is heard from its point nearest the ear; the crack from where the beam met.
-      const top = k.y + SKY_HIGH, cy = Math.max(k.y, Math.min(top, ear.y));
+      const top = k.y + HUM_HEIGHT, cy = Math.max(k.y, Math.min(top, ear.y));
       const dx = k.x - ear.x, dz = k.z - ear.z;
       const far = Math.hypot(dx, cy - ear.y, dz);
       if (ionLook(k, tick, look) === ION_WARNING) {
