@@ -114,6 +114,8 @@ export class CityBlocks {
   readonly stats = { made: 0, missing: 0, draws: 0, triangles: 0 };
   /** Tiles made here in a frame where there is no maker on other threads; Infinity makes every one wanted in the frame it is. */
   here = HERE;
+  /** The uplink's eye's height over the ground, 0 for none: its tiles' blocks are sized by the picture's scale, as if each stood its distance over the zoom off. */
+  eye = 0;
   private readonly source: BlocksSource;
   private readonly dims: MapDims;
   private readonly hf: Heightfield;
@@ -209,7 +211,7 @@ export class CityBlocks {
       }
       if (off > view) continue;
       if (tile.goneAt >= 0 && now - tile.goneAt >= GONE_EVERY) tile.dirty = true;
-      if (tile.size !== 0 && this.size(tile, off) !== tile.size) tile.dirty = true;
+      if (tile.size !== 0 && this.size(tile, this.looks(off, cam)) !== tile.size) tile.dirty = true;
       if (!tile.dirty) continue;
       if (tile.asked < 0) order.push(t);
       if (!tile.held && this.seen(t, cam)) this.stats.missing++;
@@ -218,7 +220,7 @@ export class CityBlocks {
     order.sort((a, b) => rank(a) - rank(b));
     const most = maker ? AHEAD - this.asked.size - this.sender.waiting : this.here;
     for (let k = 0, n = 0; k < order.length && n < most; k++) {
-      const job = this.job(order[k]!, this.size(this.tiles[order[k]!]!, this.off(order[k]!, cam.x, cam.z)));
+      const job = this.job(order[k]!, this.size(this.tiles[order[k]!]!, this.looks(this.off(order[k]!, cam.x, cam.z), cam)));
       if (!job) continue;
       n++;
       if (maker) maker.blocks!(job);
@@ -387,6 +389,11 @@ export class CityBlocks {
     let h = 2166136261;
     for (let k = 0; k < heights.length; k++) h = Math.imul(h ^ heights[k]!, 16777619);
     return h >>> 0 || 1;
+  }
+
+  /** How far off a tile `off` metres from under the camera looks: as far, or from the eye, its distance over the zoom. */
+  private looks(off: number, cam: Camera): number {
+    return this.eye > 0 ? Math.hypot(off, this.eye) / cam.zoom : off;
   }
 
   /** The side of the blocks `tile`, `off` metres from the camera, is made of. */
