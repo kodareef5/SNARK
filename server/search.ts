@@ -349,23 +349,24 @@ export class Search {
     const species = f.species, least = f.least, most = f.most, sex = f.sex, nx = f.x, nz = f.z;
     const end = Math.min(ents.cap, this.cursor + this.slice);
     const far = this.far, ent = this.ent, gens = this.gen, sexes = this.sex, sexGen = this.sexGen;
+    let kept = this.kept;
     for (let e = this.cursor; e < end; e++) {
       if ((flags[e]! & LIVING) !== F_ALIVE) continue;
       const k = kind[e]!;
       if (findable[k] === 0 || (species !== 0 && k !== species)) continue;
+      // Once the heap is full, one no nearer than its farthest is passed over before the rest of its filters are read.
+      const dx = x[e]! - nx, dz = z[e]! - nz, d2 = dx * dx + dz * dz;
+      const full = kept === KEPT;
+      if (full && d2 >= far[0]!) continue;
       const lv = level[e]!;
       if (lv < least || lv > most) continue;
       const t = team[e]!;
       const cls = t === 0 ? WHOSE_WILD : t === mine ? WHOSE_OWN : allies.has(t) ? WHOSE_ALLY : WHOSE_ENEMY;
       if ((whose & (1 << cls)) === 0) continue;
-      const dx = x[e]! - nx, dz = z[e]! - nz, d2 = dx * dx + dz * dz;
-      // Sex is read last, and only of one nearer than the farthest kept.
-      const full = this.kept === KEPT;
-      if (full && d2 >= far[0]!) continue;
       if (sex !== SEX_ANY && (sexGen[e] === gen[e] ? sexes[e] : this.sexOf(e)) !== sex) continue;
       let i: number;
       if (!full) {
-        i = this.kept++;
+        i = kept++;
         while (i > 0) {
           const up = (i - 1) >> 1;
           if (far[up]! >= d2) break;
@@ -376,12 +377,11 @@ export class Search {
         }
       } else {
         i = 0;
-        const n = this.kept;
         for (;;) {
           const l = 2 * i + 1;
-          if (l >= n) break;
+          if (l >= kept) break;
           const r = l + 1;
-          const c = r < n && far[r]! > far[l]! ? r : l;
+          const c = r < kept && far[r]! > far[l]! ? r : l;
           if (far[c]! <= d2) break;
           far[i] = far[c]!;
           ent[i] = ent[c]!;
@@ -393,6 +393,7 @@ export class Search {
       ent[i] = e;
       gens[i] = gen[e]!;
     }
+    this.kept = kept;
     this.cursor = end;
     this.stats.slices++;
   }
