@@ -15,12 +15,20 @@ export function writeFieldsHead(w: BitWriter, base: number, rows: number): void 
   w.bits(rows, 8);
 }
 
+/** Row `i` as freed: the session forgets it, whether it was taken down or is out of its reach. */
+export function writeFieldGone(w: BitWriter, i: number): void {
+  w.bits(i, 7);
+  w.bool(false);
+}
+
 /** One row as the table holds it, or as freed. */
 export function writeFieldRow(w: BitWriter, f: Fields, i: number, base: number): void {
+  if (f.used[i] === 0) {
+    writeFieldGone(w, i);
+    return;
+  }
   w.bits(i, 7);
-  const used = f.used[i] !== 0;
-  w.bool(used);
-  if (!used) return;
+  w.bool(true);
   w.bits(f.state[i]!, 2);
   w.bits(f.rule[i]!, 2);
   w.bits(f.flags[i]!, 7);

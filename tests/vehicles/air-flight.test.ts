@@ -94,6 +94,9 @@ test("a remote flight streams the far scene and leaves its driver parked", () =>
     controls.yaw = 0; controls.pitch = .05; controls.moveZ = 1; controls.buttons = BTN_SPRINT | BTN_PRIMARY;
     waitFor(h, () => (pilot.mapFocus?.z ?? 0) > 386, 15);
     expect(pilot.airSupport.drones[0]!.fuel).toBeLessThan(.9);
+    // The drone holds the operator's eye: another source is refused while it flies, and it is let go on landing.
+    const other = { ...h.host.airSupport.flights.source, name: "other" };
+    expect([h.server.eyes.holder(c)?.name, h.server.eyes.claim(c, other)]).toEqual(["drone", "drone"]);
     expect(c.chunk).toBe(homeChunk);
     expect(c.known[farChunk]).toBeGreaterThan(0);
     expect(pilot.world!.structs.chunks[farChunk]!.live).toBeGreaterThan(0);
@@ -115,6 +118,7 @@ test("a remote flight streams the far scene and leaves its driver parked", () =>
     controls.moveZ = controls.buttons = 0;
     pilot.airCommand(AIR_ACTION.leave, pilot.airCamera.id);
     waitFor(h, () => !pilot.airCamera.id);
+    expect(h.server.eyes.away(c)).toBe(false);
     expect(pilot.mapFocus).toBe(pilot.place);
     expect(chunkAt(h.world.dims, pilot.mapFocus!.x, pilot.mapFocus!.z)).toBe(homeChunk);
     expect(pilot.airSupport.pods.find(p => p.id === pod)!.slots & 1).toBe(0);

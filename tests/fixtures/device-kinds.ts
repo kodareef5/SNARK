@@ -1,5 +1,6 @@
 // Kinds of device and a module written against the contract alone (server/api/), for the tests: a switch box that counts
-// presses and opens a panel, and a beacon that turns into its `_on` twin. The registry is the core content and these.
+// presses and opens a panel, a beacon that turns into its `_on` twin, and a lamp: a station that burns element, which the fuel
+// clock lights and puts out. The registry is the core content and these.
 
 import type { ClientSession } from "../../client/core/session.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
@@ -19,6 +20,10 @@ const HALF = [0.5, 0.5, 0.5] as const;
 const shape = (id: string): Def => ({ type: "shape", id, role: "thing", boxes: [{ at: [0, 0, 0], half: HALF }] }) as Def;
 const kind = (id: string, use: string, more: object = {}): Def =>
   ({ type: "structure", class: "container", id, mesh: "shape", shape: "test:shape_device", half: HALF, color: 5, hp: 800, material: "core:mat_wood", slots: 0, decayDays: 4, device: { use }, ...more }) as Def;
+/** Seconds one element burns in the test lamp. */
+export const LAMP_SECONDS = 60;
+const lamp = (id: string, lights: string, lit: boolean): Def =>
+  kind(id, "Tune", { class: "station", slots: 4, lights, ...(lit ? { lit: true } : {}), burns: [{ item: "core:element", seconds: LAMP_SECONDS }], cooks: false });
 const item = (id: string, places: string): Def => ({ type: "item", class: "structure", id, stack: 10, weight: 1, label: id.slice(5).replace(/_/g, " "), color: 5, places: [places] }) as Def;
 
 /** The test kinds: the switch box falls whole and lands again; the beacon does not, and has an `_on` twin. */
@@ -27,8 +32,11 @@ export const DEVICE_DEFS: readonly Def[] = [
   kind("test:switch_box", "Open", { falls: true }),
   kind("test:beacon", "Look"),
   kind("test:beacon_on", "Look", { color: 8 }),
+  lamp("test:lamp", "test:lamp_lit", false),
+  lamp("test:lamp_lit", "test:lamp", true),
   item("test:piece_switch_box", "test:switch_box"),
   item("test:piece_beacon", "test:beacon"),
+  item("test:piece_lamp", "test:lamp"),
 ];
 
 let compiled: Registry | null = null;
@@ -46,6 +54,7 @@ export interface DevicesHeard {
   readonly lines: string[];
   boxes: DeviceIndex | null;
   beacons: DeviceIndex | null;
+  lamps: DeviceIndex | null;
   m: ModuleContext | null;
 }
 
@@ -63,7 +72,7 @@ export function boxPanel(d: DeviceView): Panel {
 
 /** The module: two defs, one a kind and one a pair of twins. */
 export function deviceModule(): { def: ModuleDef; heard: DevicesHeard } {
-  const heard: DevicesHeard = { lines: [], boxes: null, beacons: null, m: null };
+  const heard: DevicesHeard = { lines: [], boxes: null, beacons: null, lamps: null, m: null };
   const say = (line: string): void => void heard.lines.push(line);
   const def: ModuleDef = {
     name: "switches",
@@ -107,6 +116,16 @@ export function deviceModule(): { def: ModuleDef; heard: DevicesHeard } {
           used: (d) => (d.swap(d.kind === "test:beacon" ? "test:beacon_on" : "test:beacon") ? "" : "it would not turn"),
           swapped: (_d, from, to) => say(`swapped ${from} to ${to}`),
           power: (d, on) => say(`power ${on ? "on" : "off"} at ${d.kind}`),
+          resume: (d) => say(`resumed ${d.kind}`),
+        },
+      });
+      heard.lamps = m.device({
+        kinds: ["test:lamp", "test:lamp_lit"],
+        actions: ["open"],
+        on: {
+          placed: (d) => say(`placed ${d.kind}`),
+          removed: (d, cause) => say(`removed ${d.kind} ${cause}`),
+          swapped: (_d, from, to) => say(`swapped ${from} to ${to}`),
           resume: (d) => say(`resumed ${d.kind}`),
         },
       });

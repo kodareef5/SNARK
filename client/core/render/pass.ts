@@ -12,8 +12,12 @@ import type { Casting } from "./casting.ts";
 import type { Draws } from "./draws.ts";
 import type { Hiding } from "./hide.ts";
 import type { FramePacket, InstanceWriter } from "./packet.ts";
+import type { EyeView } from "./sat-eye.ts";
 import type { OwnBody, RenderWorld } from "./scene.ts";
 import type { WaterHitRing } from "../water-hits.ts";
+
+/** The uplink's eye's view (sat-eye.ts eyeView), which that file sets as it comes with the view from the sky. */
+export const EYE_CODE: { view: ((lift: number, fovY: number, aspect: number, zoom: number, shadows: boolean) => EyeView) | null } = { view: null };
 
 export interface Pass {
   /** Before anything of the frame is drawn: what it holds for the frame is brought up to date, and what it needs put on the card. */
@@ -41,6 +45,8 @@ export class Frame {
   viewHeight = 720;
   /** The camera's height over the ground under it. */
   lift = 0;
+  /** The uplink's eye's view (sat-eye.ts), or null for any other camera. */
+  eye: EyeView | null = null;
   /** Whether the dome is drawn as the table alone and nothing is hazed (Scene.plainSky). */
   plainSky = false;
   /** The near trees' hand-over band's scale: a sight's zoom, else 1. */

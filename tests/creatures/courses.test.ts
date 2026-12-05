@@ -3,8 +3,9 @@
 
 import { expect, test } from "bun:test";
 import { orderMove, orderPatrol } from "../../client/core/courses.ts";
+import { pinEdit } from "../../client/core/pin-edit.ts";
 import type { ClientSession } from "../../client/core/session.ts";
-import { GOAL_NONE, GOAL_WALK } from "../../server/behavior.ts";
+import { GOAL_NONE, GOAL_RUN, GOAL_WALK } from "../../server/behavior.ts";
 import { LEG_LEAST, ORDERED, REACH_LOW_TICKS, legSeconds } from "../../server/courses.ts";
 import { PIN_REACH, lookPlace } from "../../server/pins.ts";
 import type { EntityRecord } from "../../server/records.ts";
@@ -148,6 +149,67 @@ test("a removed pin ends a move to it, and a patrol walks on by the pins left", 
   h.host.pins.remove(me.team, ps[2]!.id);
   h.run(1500);
   expect([h.host.courses.has(walker.e), mind.goalPace[walker.e], walker.rec.part(ORDERED)!.what]).toEqual([false, GOAL_NONE, 0]);
+});
+
+test("a moved pin re-routes a patrol at once, keeping the pin it makes for and its way", () => {
+  const { h, ada, me, at, tame } = ground();
+  const mind = h.host.creatures.mind;
+  const ps = [pin(h, me, at.x, at.z + 12), pin(h, me, at.x + 14, at.z + 22), pin(h, me, at.x - 14, at.z + 22)];
+  const t = tame(at.x + 1, at.z);
+  orderPatrol(ada, t.e, ps.map((p) => p.id), true);
+  // Back and forth: 0, 1, 2, then back to 1.
+  for (let i = 0; i < 600; i++) {
+    h.run(100);
+    const c = h.host.courses.of(t.e)!;
+    if (c.at === 1 && c.step === -1) break;
+  }
+  expect([h.host.courses.of(t.e)!.at, h.host.courses.of(t.e)!.step]).toEqual([1, -1]);
+  const [nx, nz] = [at.x + 4, at.z + 30];
+  h.host.pins.edit(me.team, ps[1]!.id, nx, nz, 0, true, "");
+  // Before the next watch of the runner, the course is already the new one.
+  const c = h.host.courses.of(t.e)!;
+  expect([c.at, c.step, c.points[1]!.x, c.points[1]!.z]).toEqual([1, -1, nx, nz]);
+  expect([mind.goalX[t.e], mind.goalZ[t.e], mind.goalPace[t.e]]).toEqual([Math.fround(nx), Math.fround(nz), GOAL_WALK]);
+  let near = Infinity;
+  for (let i = 0; i < 300 && h.host.courses.of(t.e)!.at === 1; i++) {
+    h.run(100);
+    near = Math.min(near, flat(h, t.e, nx, nz));
+  }
+  expect(near).toBeLessThan(1.5);
+  expect(h.host.courses.of(t.e)!.at).toBe(0);
+  expect(t.rec.part(ORDERED)!.pins).toEqual(ps.map((p) => p.id));
+});
+
+test("a tame arrived at its pin walks to it again when the pin moves, before and after a restart", () => {
+  const g = ground({ save: true });
+  const { ada, me, at, tame } = g;
+  let h = g.h;
+  const goal = pin(h, me, at.x + 2, at.z + 20);
+  const t = tame(at.x + 2, at.z);
+  orderMove(ada, t.e, goal.id);
+  h.run(15000);
+  expect([flat(h, t.e, goal.x, goal.z) < 1.5, h.host.courses.has(t.e)]).toEqual([true, false]);
+  // It runs, as a move does, to where the pin is now.
+  const [nx, nz] = [Math.fround(at.x + 14), Math.fround(at.z + 28)];
+  pinEdit(ada, goal.id, nx, nz, 0, true, "here");
+  h.run(100);
+  expect([h.host.courses.of(t.e)?.points.map((p) => [p.x, p.z]), h.host.creatures.mind.goalPace[t.e]]).toEqual([[[Math.fround(nx), Math.fround(nz)]], GOAL_RUN]);
+  h.run(15000);
+  expect([flat(h, t.e, nx, nz) < 1.5, h.host.courses.has(t.e)]).toEqual([true, false]);
+  expect(t.rec.part(ORDERED)).toMatchObject({ what: ORDER_MOVE, pins: [goal.id] });
+  // Moved again and the world restarted, it is sent to the same place.
+  const [fx, fz] = [at.x - 8, at.z + 18];
+  h.host.pins.edit(me.team, goal.id, fx, fz, 0, true, "here");
+  const before = h.host.courses.of(t.e)!.points.map((p) => [p.x, p.z]);
+  h.run(11000);
+  const pid = t.rec.pid;
+  h = restart(h);
+  const e = h.host.records.entOf.get(pid)!;
+  expect(h.host.courses.of(e)!.points.map((p) => [p.x, p.z])).toEqual(before);
+  expect(before).toEqual([[fx, fz]]);
+  h.run(15000);
+  expect(flat(h, e, fx, fz)).toBeLessThan(1.5);
+  h.host.shutdown();
 });
 
 test("a leg into a sealed room is given up after its time, the next is taken, and the orderer is told", () => {

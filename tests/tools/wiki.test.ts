@@ -166,7 +166,8 @@ test("a world tells the wiki its public settings and nothing else, and the page 
   expect(said).toEqual({ name: "Isle", map: "core:miami", settings: { TamingSpeedMultiplier: 50, serverPVE: true } });
   expect(JSON.stringify(said)).not.toMatch(/hunter2|letmein/);
   // A row that holds a password or a key is never one a player may know.
-  for (const r of CATALOG) if (/password|key|token|secret/i.test(r.name)) expect([r.name, r.public]).toEqual([r.name, false]);
+  // By its words, so UplinkEyeWakes is no key.
+  for (const r of CATALOG) if (/(^|[a-z])(Password|Key|Token|Secret)|^(password|key|token|secret)/.test(r.name)) expect([r.name, r.public]).toEqual([r.name, false]);
   expect(worldPath("?world=/miami", "", "https://play.example", null)).toBe("/miami");
   expect(worldPath("", "https://play.example/miami/", "https://play.example", null)).toBe("/miami");
   expect(worldPath("", "https://play.example/wiki/items/", "https://play.example", "/miami")).toBe("/miami");

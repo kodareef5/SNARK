@@ -141,6 +141,8 @@ export class BaseRegions {
   private faceCorners = new Uint8Array(0);
   private readonly buckets = new Map<number, number[]>();
   private flooding = false;
+  private skyRooms = new Uint8Array(0);
+  private skyVersion = -1;
 
   constructor(frame: Frame, kinds: RegionKinds) {
     this.frame = frame;
@@ -372,6 +374,27 @@ export class BaseRegions {
   }
 
   private readonly scratch: number[] = [];
+
+  /**
+   * Per room, 1 where the sky looks in from straight above: through an open slab (a breach, or a hatch with no leaf) from
+   * outside, or from a room the sky looks into. Kept until the next flood.
+   */
+  openToSky(): Uint8Array {
+    if (this.skyVersion === this.version) return this.skyRooms;
+    const open = new Uint8Array(this.rooms), forms = this.kinds.forms;
+    for (let more = true; more; ) {
+      more = false;
+      for (const o of this.openings) {
+        if (!o.open || o.back < 0 || open[o.back] === 1 || forms.def[o.row.kind]?.layer !== "slab") continue;
+        if (o.front !== OUTSIDE && open[o.front] !== 1) continue;
+        open[o.back] = 1;
+        more = true;
+      }
+    }
+    this.skyRooms = open;
+    this.skyVersion = this.version;
+    return open;
+  }
 
   /** Whether piece `ref` is shell: outside air touches it, or it is in no room. */
   shell(ref: number): boolean {

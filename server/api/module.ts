@@ -5,7 +5,7 @@
 // which the server runs, saves and sends (event.ts).
 
 import type { Fields } from "../../shared/mapevent/fields.ts";
-import type { DeviceDef, DeviceIndex, Panel } from "./device.ts";
+import type { DeviceDef, DeviceIndex, DeviceSky, Panel } from "./device.ts";
 import type { EventKindDef, EventsApi } from "./event.ts";
 import type { FieldDef, FieldsApi } from "./fields.ts";
 import type { MountsApi } from "./mounts.ts";
@@ -71,6 +71,11 @@ export interface WorldView {
   enemyNear(team: number, x: number, z: number, metres: number): boolean;
   /** The kept-clear cylinders of devices (a pad's) with their middles within `metres` of (x, z): where, how big, whose. */
   clearings(x: number, z: number, metres: number): readonly { x: number; y: number; z: number; radius: number; height: number; team: number }[];
+  /**
+   * The sky over the point (x, y, z), as a dish with its top there would see it (DeviceSky). Given a structure kind's id,
+   * (x, y, z) is the middle of a piece of that kind, as `build.place` names it, and the sky is looked at from its top.
+   */
+  sky(x: number, y: number, z: number, kind?: string): DeviceSky;
 }
 
 /** A survivor as it is now. Its place is its body's, or where it last stood without one. */
@@ -80,6 +85,8 @@ export interface SurvivorView {
   readonly id: string;
   readonly name: string;
   readonly team: number;
+  /** Its rank in its tribe: 0 a member, 2 its owner (server/tribes.ts). */
+  readonly rank: number;
   readonly online: boolean;
   /** It has a body in the world, awake or asleep. */
   readonly alive: boolean;
@@ -169,6 +176,15 @@ export interface Actions {
   tribeLog(team: number, text: string): void;
 }
 
+/** Which of a module's devices give their tribe signal (server/coverage.ts). */
+export interface LinksApi {
+  /** The device links its tribe within `radius` metres, and its allies too where `allies`. Throws for a device not the module's. */
+  set(device: number, radius: number, allies: boolean): void;
+  clear(device: number): void;
+  /** The id of the nearest device of any module that links `team` at (x, z), its own or an ally's shared one, or 0. */
+  at(team: number, x: number, z: number): number;
+}
+
 export interface ModuleContext {
   /** Hears `event`. Throws if there is no such event (planning/reference/events.md lists them). */
   on(event: string, fn: (e: ModuleEvent) => void, o?: HandlerOptions): void;
@@ -201,6 +217,8 @@ export interface ModuleContext {
   field(def: FieldDef): void;
   /** Every mount on the map (mounts.ts). */
   readonly mounts: MountsApi;
+  /** Signal from devices that link a tribe. */
+  readonly links: LinksApi;
 }
 
 export interface ModuleDef {

@@ -3,8 +3,9 @@
 // what it does while lit, and the columns for them.
 
 import { TICK_RATE } from "../../coords.ts";
-import type { Content } from "../defs.ts";
 import { f, f32, list, u16, u8, type Checking, type Fields, type Kind } from "../kind.ts";
+import type { Registry } from "../registry.ts";
+import { stationFaults } from "./station-faults.ts";
 import type { StructureDef } from "./structures.ts";
 
 /** The longest one piece of fuel may burn or one item take to cook. Thirty days. */
@@ -37,6 +38,8 @@ export interface StationFields {
   readonly powered?: boolean;
   /** It is not lit while its foot is below the map's sea level (M8). */
   readonly dry?: boolean;
+  /** Other stations whose recipes it makes too, as the tek workstation makes the smithy's. Never a fire. */
+  readonly makesAs?: readonly string[];
 }
 
 // The stations wave's (planning/reference/stations-plan.md, S0). `burns` is read (Registry.stationFuel), `powered`
@@ -49,7 +52,23 @@ export const STATION_FIELDS = {
   charges: f("switch", "a powered cryofridge holding its cryopods' charge"),
   powered: f("switch", "bRequiresPower: its crafting runs only while it is on"),
   dry: f("switch", "not lit, or not working, under water"),
+  makesAs: f("list", "the Tek Replicator's crafting of other stations' engrams", { refs: { "[]": "structure" } }),
 } satisfies Fields<StationFields>;
+
+/** Whether item `item` is made at a station of structure kind `station`: its recipe names the station, or one it makes as. */
+export function stationMakes(reg: Registry, station: number, item: number): boolean {
+  const base = reg.stationBase[station] ?? 0, at = reg.craftAt[item] ?? 0;
+  return base !== 0 && at !== 0 && (at === base || (reg.stationAlso[base]?.includes(at) ?? false));
+}
+
+/** The stations item `item` is made at, by base kind: the one its recipe names, then each that makes as it. None for the hands. */
+export function stationsMaking(reg: Registry, item: number): number[] {
+  const at = reg.craftAt[item] ?? 0;
+  if (at === 0) return [];
+  const out = [at];
+  for (let k = 1; k < reg.defs.length; k++) if (reg.stationBase[k] === k && reg.stationAlso[k]?.includes(at)) out.push(k);
+  return out;
+}
 
 /** What is wrong with the fuel a station names. */
 export function fuelFaults(d: StructureDef, { errors, positive }: Checking): void {
@@ -59,40 +78,6 @@ export function fuelFaults(d: StructureDef, { errors, positive }: Checking): voi
   if (Array.isArray(d.burns) && new Set(d.burns.map((b) => b?.item)).size !== d.burns.length) errors.push(`${d.id}: burns names each fuel once`);
 }
 
-/**
- * What is wrong with the stations wave's fields (planning/reference/stations-plan.md, S0): the two kinds of a lit pair burn,
- * cook, need power and stay dry alike; a fired recipe is made at a fire; what a fuel leaves is another item, and only a
- * fuel leaves anything.
- */
-function stationFaults(input: readonly Content[]): string[] {
-  const out: string[] = [];
-  const structures = new Map(input.flatMap((d) => (d.type === "structure" ? [[d.id, d] as const] : [])));
-  const burnt = new Set(input.flatMap((d) => (d.type === "structure" ? (d.burns ?? []).map((b) => b?.item) : d.type === "item" && d.fuel !== undefined ? [d.id] : [])));
-  for (const d of input) {
-    if (d.type === "structure" && d.lights !== undefined && d.id < d.lights) {
-      const other = structures.get(d.lights);
-      const same = (a: StructureDef, b: StructureDef): boolean => canonical(a.burns ?? null) === canonical(b.burns ?? null) && (a.cooks ?? true) === (b.cooks ?? true) && (a.powered ?? false) === (b.powered ?? false) && (a.dry ?? false) === (b.dry ?? false);
-      if (other && !same(d, other)) out.push(`${d.id}: it and ${d.lights}, lit and out, must agree on burns, cooks, powered and dry`);
-    }
-    if (d.type !== "item") continue;
-    if (d.craft?.fired !== undefined) {
-      const at = d.craft.at === undefined ? undefined : structures.get(d.craft.at);
-      if (d.craft.fired && at?.lights === undefined) out.push(`${d.id}: only a fire makes a thing by itself, so craft.fired needs craft.at to name a station that lights`);
-    }
-    if (d.burnsInto !== undefined && (d.burnsInto === d.id || !burnt.has(d.id))) out.push(`${d.id}: burnsInto names another item, and only a fuel has it`);
-  }
-  return out;
-}
-
-/** Key-sorted JSON, so two lists that differ only in the order of their fields are the same text. */
-function canonical(v: unknown): string {
-  if (Array.isArray(v)) return "[" + v.map(canonical).join(",") + "]";
-  if (v !== null && typeof v === "object") {
-    const o = v as Record<string, unknown>;
-    return "{" + Object.keys(o).sort().map((k) => JSON.stringify(k) + ":" + canonical(o[k])).join(",") + "}";
-  }
-  return JSON.stringify(v);
-}
 
 const columns = (n: number) => ({
   /** Per structure: 1 where it holds a charge full (ItemDef.charge). */
@@ -110,6 +95,8 @@ const columns = (n: number) => ({
   stationCooks: u8(n),
   /** Per structure: how many times as long things keep in it, 1 where not given (M6). Registry.keeps holds the same. */
   structKeeps: f32(n, 1),
+  /** Per station that makes as others (`makesAs`): their base kinds. Null where it makes only its own recipes. */
+  stationAlso: list<Uint16Array>(n),
   /** Per item made by a fire by itself (`craft.fired`): the station's base kind, else 0. */
   firedAt: u16(n),
   /** S2 and S1, per structure: 1 if its jobs run only while it burns, and 1 if it is not lit below sea level. */
@@ -144,6 +131,10 @@ export const stations: Kind<StructureDef, ReturnType<typeof columns>> = {
     const n = reg.defs.length;
     // A lit station is its unlit kind to what is made at it, so an item made `at` either is made at both.
     for (let i = 1; i < n; i++) if (reg.defs[i]!.type === "structure") reg.stationBase[i] = reg.burning[i] === 1 && reg.lights[i] !== 0 ? reg.lights[i]! : i;
+    for (let i = 1; i < n; i++) {
+      const d = reg.defs[i]!;
+      if (d.type === "structure" && d.makesAs?.length) reg.stationAlso[i] = Uint16Array.from(d.makesAs, (id) => reg.stationBase[reg.index.get(id)!]!);
+    }
     for (let i = 1; i < n; i++) {
       if (reg.craftAt[i] !== 0) reg.craftAt[i] = reg.stationBase[reg.craftAt[i]!]!;
       const d = reg.defs[i]!;
