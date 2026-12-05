@@ -10,6 +10,7 @@
 import { Camera } from "../../client/core/render/camera.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
+import "../../client/core/render/bases-late.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
 import { NearStore } from "../../client/core/render/passes/near-store.ts";
 import { Occlusion } from "../../client/core/render/passes/occlusion.ts";

@@ -3,6 +3,8 @@ import type { Pack } from "../../shared/pack/pack.ts";
 import { GameApp, type ClientAssets } from "./game-app.ts";
 import type { ClientSession } from "./session.ts";
 import { Ui } from "./ui/ui.ts";
+// Tools and tests draw bases whole from their first frame; a page fetches this after it.
+import "./render/bases-late.ts";
 
 export { MEASURED_VOLUME, type ToolOrders } from "./tool-hooks.ts";
 

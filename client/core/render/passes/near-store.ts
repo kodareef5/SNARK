@@ -12,8 +12,9 @@ import { bendOf } from "../../../../shared/world/mapfile.ts";
 import { SIZE_UNITS } from "../../../../shared/world/nodes.ts";
 import type { ChunkTable, StructureStore } from "../../../../shared/world/structures.ts";
 import type { Assets } from "../../assets/assets.ts";
-import { BaseMeshes } from "../base-mesh.ts";
-import { BasePlates, PLATE_NONE } from "../base-occluders.ts";
+import { BASES_CODE, DOOR_FRONTIER, DOOR_OPEN, PLATE_NONE, askBases, type BasesCode } from "../base-load.ts";
+import type { BaseMeshes } from "../base-mesh.ts";
+import type { BasePlates } from "../base-occluders.ts";
 import { coverScale, crownScale, leavesAt, thinning, type FrameBudget } from "../budget.ts";
 import type { Camera } from "../camera.ts";
 import type { Casting } from "../casting.ts";
@@ -35,7 +36,7 @@ import { FIT_YIELD, FrameTable, PIECE_FIT_AT, PIECE_FRAMED, PIECE_FRAMES, PIECE_
 import { PieceLooks, followStages, stageUploads } from "../piece-state.ts";
 import { TekWallView } from "../tek-wall-view.ts";
 import { Trims, borderBit, type TrimLayout } from "../trims.ts";
-import { DOOR_FRONTIER, DOOR_OPEN, RoomFinder, Rooms } from "../rooms.ts";
+import type { RoomFinder, Rooms } from "../rooms.ts";
 import type { RenderWorld } from "../scene.ts";
 import type { StreetReflections } from "../street-reflections.ts";
 import { shimmerSwell } from "../shimmer-glsl.ts";
@@ -264,7 +265,7 @@ export class NearStore implements Pass {
    * Chunks waiting for their first layout whose trims (1) or trims and rooms (2) are found, each a part of the layout
    * done on an earlier frame so that no frame takes a large chunk whole; and the rooms found for each.
    */
-  private readonly prepared = new Map<number, { stage: number; rooms: Rooms }>();
+  private readonly prepared = new Map<number, { stage: number; rooms: Rooms | null }>();
   /** Last frame: chunks laid out for the first time, those left for a later frame, and the ms laying them out took. */
   readonly layStats = { first: 0, left: 0, ms: 0 };
   /** The chunks whose bends' buffers the card holds (BEND_BUFFERS). */
@@ -279,8 +280,8 @@ export class NearStore implements Pass {
   /** Per mesh and block, as `counts` and `cursor` are per mesh, for a chunk being laid out. */
   private cellCounts = new Uint32Array(0);
   private cellCursor = new Uint32Array(0);
-  /** Finds the pieces of a chunk seen only from inside its rooms (rooms.ts). */
-  readonly finder: RoomFinder;
+  /** Finds the pieces of a chunk seen only from inside its rooms (rooms.ts); null until the bases' code comes (base-load.ts). */
+  finder: RoomFinder | null = null;
   /** Per slot of a chunk being laid out, the block it goes in. */
   private blockAt = new Uint8Array(0);
   /** Per mesh, the mesh its kinds turn into in place (a door's open form, a fire lit), or -1; and turned round, the meshes whose twin a mesh is. */
@@ -298,8 +299,8 @@ export class NearStore implements Pass {
   private instancesReserved = 0;
   /** The chunks whose built pieces in view were every one drawn this frame, and have plates: what they hide may be left out. */
   readonly plated: number[] = [];
-  /** Finds a chunk's plates. `plating` false leaves `plated` empty, for a before and after. */
-  readonly plates: BasePlates;
+  /** Finds a chunk's plates, once the bases' code has come. `plating` false leaves `plated` empty, for a before and after. */
+  plates: BasePlates | null = null;
   plating = true;
   private readonly platable: (kind: number) => boolean;
   /** Chunks of the near store whose mesh has a draw this frame; per chunk that casts, its casters from and to and its shadow's box. */
@@ -366,7 +367,14 @@ export class NearStore implements Pass {
   /** How built pieces are drawn, and what is drawn where they meet. */
   readonly pieces: PieceLooks;
   baseMesh = true;
-  private readonly bases: BaseMeshes;
+  private bases: BaseMeshes | null = null;
+  /** The bases' code once it has come; the chunks laid out before it, to lay out again; and the store's draws before it. */
+  private code: BasesCode | null = null;
+  private readonly relay: number[] = [];
+  private draws = 0;
+  private readonly reg: Registry;
+  private readonly bounds: ConstructorParameters<typeof RoomFinder>[2];
+  private readonly missing: number;
   private baseJumps: Int32Array = NO_JUMPS;
   readonly trims: Trims;
   /**
@@ -414,7 +422,9 @@ export class NearStore implements Pass {
     const table = assets.table;
     this.meshCount = table.count;
     this.cursor = new Uint32Array(table.count);
-    this.finder = new RoomFinder(reg, this.meshOfKind, meshes, table.error);
+    this.reg = reg;
+    this.bounds = meshes;
+    this.missing = looks.missing;
     this.twinOf = new Int32Array(table.count).fill(-1);
     for (let k = 1; k < reg.defs.length; k++) {
       const other = reg.opens[k] || reg.lights[k]!;
@@ -425,8 +435,6 @@ export class NearStore implements Pass {
     this.pieces = new PieceLooks(reg, this.meshOfKind, this.regionsOfKind, table.count, looks.missing);
     this.tekWalls = new TekWallView(world.structs, reg.index, id => table.find(id));
     this.tekWalls.markMeshes(this.pieces.flag, DRAW_PIECE);
-    this.bases = new BaseMeshes(assets, packet, put, casting, reg, this.pieces, this.meshOfKind, this.tekWalls.kinds, looks.missing);
-    this.plates = new BasePlates(reg);
     this.platable = (kind) => this.meshOfKind[kind] !== looks.missing && this.meshOfKind[kind] !== HIDDEN && this.assets.known(this.meshOfKind[kind]!);
     this.trims = new Trims(reg, (id) => table.find(id), this.pieces);
     this.cover = new CrownCover(world.dims);
@@ -437,6 +445,28 @@ export class NearStore implements Pass {
       this.near = new Mesh(reg, farMesh, this.landmarkKinds, flat, packet);
       this.near.paint = formPaint(reg);
     };
+    if (BASES_CODE.late) this.come(BASES_CODE.late);
+  }
+
+  /** Takes the bases' code, and lists the chunks laid out without it whose rooms, plates or base meshes it would change. */
+  private come(code: BasesCode): void {
+    const reg = this.reg, table = this.assets.table;
+    this.code = code;
+    this.finder = new code.RoomFinder(reg, this.meshOfKind, this.bounds, table.error);
+    this.bases = new code.BaseMeshes(this.assets, this.packet, this.put, this.casting, reg, this.pieces, this.meshOfKind, this.tekWalls.kinds, this.missing);
+    this.plates = new code.BasePlates(reg);
+    const chunks = this.world.structs.chunks;
+    for (const id of this.batches.keys()) if (id < NODE_BUFFERS && chunks[id] && this.wants(chunks[id]!)) this.relay.push(id);
+  }
+
+  /** Whether chunk table `t` holds a piece the rooms, the plates or base meshing look at. */
+  private wants(t: ChunkTable): boolean {
+    const finder = this.finder!, plate = this.plates!.plate, eligible = this.bases!.eligible;
+    for (let s = 0; s < t.high; s++) {
+      const kind = t.kind[s]!;
+      if (kind !== 0 && (finder.encloses(kind) || plate[kind] !== PLATE_NONE || (t.owner[s] !== 0 && eligible[kind] === 1))) return true;
+    }
+    return false;
   }
 
   /** Before a frame: a chunk of nodes one of which was hidden or shown is laid out again, and nothing is yet drawn or cast. */
@@ -454,12 +484,12 @@ export class NearStore implements Pass {
   }
 
   refused(slot: number): boolean {
-    return this.bases.refused(slot);
+    return this.bases?.refused(slot) ?? false;
   }
 
   /** After a lost graphics context: every chunk's buffer goes up again. */
   reset(): void {
-    this.bases.reset();
+    this.bases?.reset();
     for (const b of this.batches.values()) {
       b.uploaded = false;
       b.onCard = 0;
@@ -482,10 +512,14 @@ export class NearStore implements Pass {
     this.speck = f.eye ? (2 * f.eye.speck * Math.tan(f.cam.fovY / 2)) / f.viewHeight : 0;
     const world = this.world, probe = this.probe;
     this.layMs = this.aheadMs = this.meshMs = 0;
+    if (!this.code) {
+      if (BASES_CODE.late) this.come(BASES_CODE.late);
+      else if (++this.draws > 1) askBases().catch(quiet);
+    }
     const t0 = probe ? probe.now() : 0;
-    this.bases.begin(f.now, world.city?.maker ?? world.tops?.maker ?? this.city?.bandMaker ?? null, this.baseMesh);
+    this.bases?.begin(f.now, world.city?.maker ?? world.tops?.maker ?? this.city?.bandMaker ?? null, this.baseMesh);
     this.structures(f.cam, world.structs, 0, this.meshOfKind, this.colorOfKind, null);
-    this.bases.end();
+    this.bases?.end();
     const t1 = probe ? probe.now() : 0, lay = this.layMs, ahead = this.aheadMs, meshes = this.meshMs;
     if (world.nodes) this.structures(f.cam, world.nodes, NODE_BUFFERS, this.meshOfForm, this.colorOfForm, this.sizeOfForm);
     if (probe) {
@@ -505,7 +539,7 @@ export class NearStore implements Pass {
       const id = this.later[k]!;
       this.meshRuns(this.batches.get(id)!, id, this.later[k + 1]!, this.later[k + 2]!, this.later[k + 3]!, this.later[k + 4]!);
     }
-    this.bases.finish(this.hiding);
+    this.bases?.finish(this.hiding);
   }
 
   hideNode(ref: number, hide: boolean): void {
@@ -630,6 +664,7 @@ export class NearStore implements Pass {
     const waitFirst = this.leftover;
     waitFirst.clear();
     if (base === 0) laid += this.layFirsts(cam, store, meshOf, colorOf, near);
+    if (base === 0 && this.relay.length > 0) laid += this.layAgain(cam, store, meshOf, colorOf, near);
     for (let h = 0; h < held.length; h++) {
       const chunk = held[h]!;
       const t = chunks[chunk]!;
@@ -706,7 +741,7 @@ export class NearStore implements Pass {
       const phasing = !sizeOf && this.tekWalls.exposing.has(chunk);
       const open = batch.blocks === batch.cells || phasing || batch.exposing > 0 || batch.holed >= 0;
       const all = open || batch.rooms!.near(cam.x, cam.y, cam.z, reach);
-      this.baseJumps = base === 0 && this.baseMesh ? this.bases.chunk(chunk, t, batch, store, cam, x0, z0, open, Math.min(this.view, this.structureDistance), seen || casts !== 0, reach, this.cellCasts) : NO_JUMPS;
+      this.baseJumps = base === 0 && this.baseMesh && this.bases ? this.bases.chunk(chunk, t, batch, store, cam, x0, z0, open, Math.min(this.view, this.structureDistance), seen || casts !== 0, reach, this.cellCasts) : NO_JUMPS;
       if (!seen && casts === 0) continue;
       if (!batch.uploaded) {
         p.uploads.push({ buffer: id, data: batch.data, slots: batch.slots });
@@ -730,7 +765,7 @@ export class NearStore implements Pass {
       const shown = seen && this.put.keep(meshes);
       if (shown) this.ranges(cam, batch, id, dist, ox, oy, oz, passes, all);
       // Its plates hide only while every piece of it in view is drawn: a level not yet on the card leaves a wall out.
-      if (shown && !phasing && !this.bases.moved && this.plating && batch.plates.length > 0 && p.skipped + p.dropped === left) this.plated.push(id);
+      if (shown && !phasing && !this.bases?.moved && this.plating && batch.plates.length > 0 && p.skipped + p.dropped === left) this.plated.push(id);
       if (shown && meshes > 0) {
         this.meshDrawn.add(id);
         this.later.push(id, ox, oy, oz, passes);
@@ -738,7 +773,7 @@ export class NearStore implements Pass {
       if (casts !== 0) this.castChunk(batch, id, ox, oy, oz, casts, all);
       if (casts !== 0 && batch.mesh) this.castMesh(batch, id, ox, oy, oz);
       // What casts into the lamp's map is not left out for where its shadow from the sun would fall.
-      if (p.casterCount === castFrom || (!sizeOf && this.bases.moved) || (casts & LAMP_BIT) !== 0) continue;
+      if (p.casterCount === castFrom || (!sizeOf && this.bases?.moved === true) || (casts & LAMP_BIT) !== 0) continue;
       // What the chunk's casters shade lies in its box swept from the sun as far as its shadow reaches.
       const sx = -this.casting.sunAt[0]! * this.zoneStretch, sy = -this.casting.sunAt[1]! * this.zoneStretch, sz = -this.casting.sunAt[2]! * this.zoneStretch;
       this.chunkCasts.push(castFrom, p.casterCount, Math.min(ax, ax + sx), Math.min(ay, ay + sy), Math.min(az, az + sz), Math.max(bx, bx + sx), Math.max(by, by + sy), Math.max(bz, bz + sz));
@@ -850,11 +885,11 @@ export class NearStore implements Pass {
         steps++;
         if (large && !prep) {
           this.trims.lay(store, chunk, t, x0, z0);
-          this.prepared.set(chunk, (prep = { stage: 1, rooms: new Rooms() }));
+          this.prepared.set(chunk, (prep = this.code ? { stage: 1, rooms: new this.code.Rooms() } : { stage: 2, rooms: null }));
           continue;
         }
         if (large && prep!.stage === 1) {
-          this.finder.find(t, x0, z0, prep!.rooms, store.frames);
+          this.finder!.find(t, x0, z0, prep!.rooms!, store.frames);
           prep!.stage = 2;
           continue;
         }
@@ -874,6 +909,46 @@ export class NearStore implements Pass {
     // A chunk let go before it was laid out leaves what was found of it.
     for (const chunk of this.prepared.keys()) if (!chunks[chunk] || chunks[chunk]!.live === 0) this.prepared.delete(chunk);
     stats.ms = clock() - began;
+    return laid;
+  }
+
+  /**
+   * Lays out again, nearest first, the chunks laid out before the bases' code came, in what is left of the frame's
+   * layout time, and at least one where no first layout took any. A large chunk has its rooms found on a turn of its
+   * own before. Returns the slots laid out.
+   */
+  private layAgain(cam: Camera, store: StructureStore, meshOf: Uint16Array, colorOf: Uint8Array, near: NearCity | null): number {
+    const relay = this.relay, chunks = store.chunks, dims = this.world.dims, began = clock();
+    const time = this.layOutMs - this.layStats.ms, from = this.probe ? this.probe.now() : 0;
+    let laid = 0, steps = this.layStats.first > 0 ? 1 : 0;
+    while (relay.length > 0 && !(steps > 0 && clock() - began >= time)) {
+      let k = 0, least = Infinity;
+      for (let j = 0; j < relay.length; j++) {
+        const c = relay[j]!, d = len2((chunkCx(dims, c) + 0.5) * CHUNK_SIZE - cam.x, (chunkCz(dims, c) + 0.5) * CHUNK_SIZE - cam.z);
+        if (d < least) {
+          least = d;
+          k = j;
+        }
+      }
+      const chunk = relay[k]!, t = chunks[chunk], b = this.batches.get(chunk);
+      // Laid out again since, or let go: there is nothing left to do.
+      if (!t || t.live === 0 || !b || b.rooms !== null) {
+        relay.splice(k, 1);
+        continue;
+      }
+      steps++;
+      if (this.layOutMs !== Infinity && t.high > LAY_WHOLE && !this.prepared.has(chunk)) {
+        const rooms = new this.code!.Rooms(), x0 = chunkCx(dims, chunk) * CHUNK_SIZE, z0 = chunkCz(dims, chunk) * CHUNK_SIZE;
+        this.finder!.find(t, x0, z0, rooms, store.frames);
+        this.prepared.set(chunk, { stage: 2, rooms });
+        continue;
+      }
+      const own = near?.chunk(chunk) ?? null;
+      this.rebuild(store, chunk, chunk, b, meshOf, colorOf, null, own?.mesh ?? null, own?.drawn ?? null);
+      relay.splice(k, 1);
+      laid += t.high;
+    }
+    if (this.probe) this.layMs += this.probe.now() - from;
     return laid;
   }
 
@@ -919,7 +994,7 @@ export class NearStore implements Pass {
   private drop(id: number): void {
     const b = this.batches.get(id);
     if (id < NODE_BUFFERS) {
-      this.bases.drop(id);
+      this.bases?.drop(id);
       this.forgetUnlaid(id);
     }
     if (!b) return;
@@ -1490,7 +1565,7 @@ export class NearStore implements Pass {
       if (i === b.meshAt) break;
       const slot = slots[i]!, kind = t.kind[slot]!, was = kinds[i]!;
       // A trim is its piece's: one whose piece changed is laid out again. So is a piece that is, or was, a plate.
-      if (moves === 16 || kind === 0 || meshOf[kind] === HIDDEN || (b.trimmed !== null && b.trimmed[i] === 1) || this.plates.plate[kind] !== PLATE_NONE || this.plates.plate[was] !== PLATE_NONE) return false;
+      if (moves === 16 || kind === 0 || meshOf[kind] === HIDDEN || (b.trimmed !== null && b.trimmed[i] === 1) || (this.plates !== null && (this.plates.plate[kind] !== PLATE_NONE || this.plates.plate[was] !== PLATE_NONE))) return false;
       let q = 0, to = -1;
       while (ranges[q * 3 + 1]! + ranges[q * 3 + 2]! <= i) q++;
       for (let r = 0; r < ranges.length; r += 3) if (ranges[r] === meshOf[kind]) to = r / 3;
@@ -1553,8 +1628,8 @@ export class NearStore implements Pass {
         data[at * INSTANCE_BYTES + PIECE_FIT_AT] = this.pieces.fit[kind]! | (same ? fit & FIT_YIELD : 0);
       } else if (colorOf === this.colorOfKind) data.set(this.regionsOfKind.subarray(dye * 5, dye * 5 + 5), at * INSTANCE_BYTES + 15);
       kinds[at] = kind;
-      if (t.owner[slot] && this.bases.eligible[kind]) b.basePieces = true;
-      const open = this.finder.door(kind), opened = this.finder.door(was);
+      if (t.owner[slot] && this.bases?.eligible[kind]) b.basePieces = true;
+      const open = this.finder?.door(kind) ?? -1, opened = this.finder?.door(was) ?? -1;
       if (open < 0 || opened < 0) continue;
       const doors = (b.doors ??= new Map());
       // A door the rooms were found without stood as it did before this, and opens nothing inside.
@@ -1644,14 +1719,14 @@ export class NearStore implements Pass {
       this.cellCasts = new Uint8Array(cells);
     }
     if (this.blockAt.length < t.high) this.blockAt = new Uint8Array(Math.max(t.high, this.blockAt.length * 2));
-    const rooms = sizeOf === null ? (old?.rooms ?? this.prepared.get(chunk)?.rooms ?? new Rooms()) : null;
+    const code = this.code, rooms = sizeOf === null && code ? (old?.rooms ?? this.prepared.get(chunk)?.rooms ?? new code.Rooms()) : null;
     this.prepared.delete(chunk);
-    const inside = rooms !== null && this.finder.find(t, x0, z0, rooms, store.frames);
+    const inside = rooms !== null && this.finder!.find(t, x0, z0, rooms, store.frames);
     const blocks = inside ? cells * 2 : cells;
     const shell = rooms?.shell, blockAt = this.blockAt;
     const counts = this.cellCounts, used = this.used, usedMark = this.usedMark;
     const skip = mesh ? drawn! : null;
-    let bent = 0, basePieces = false;
+    let bent = 0, basePieces = false, owned = false;
     // The yaws its built pieces stand at, less their quarter turns, and how many at each: the most used get the table's slots.
     const turns = this.turns, turnCounts = this.turnCounts, flag = this.pieces.flag;
     const tek = !sizeOf && this.tekWalls.cells.has(chunk) ? this.tekWalls : null;
@@ -1666,7 +1741,10 @@ export class NearStore implements Pass {
       if (kind === 0 || choice === HIDDEN || (skip && skip[s] === 1) || (sizeOf && this.hiddenNodes.has(chunk * 65536 + s))) continue;
       if (!sizeOf) {
         bent += this.bentKind[kind]!;
-        if (t.owner[s] && this.bases.eligible[kind]) basePieces = true;
+        if (t.owner[s]) {
+          owned = true;
+          if (this.bases?.eligible[kind]) basePieces = true;
+        }
       }
       const i = Math.min(side - 1, Math.max(0, Math.floor(((t.x[s]! - x0) * side) / CHUNK_SIZE)));
       const j = Math.min(side - 1, Math.max(0, Math.floor(((t.z[s]! - z0) * side) / CHUNK_SIZE)));
@@ -1698,6 +1776,8 @@ export class NearStore implements Pass {
     const trims = trimming ? this.trims.lay(store, chunk, t, x0, z0) : null;
     const trimFirst = trims && trims.count > 0 ? new Uint32Array(t.high + 1) : null;
     let trimCount = 0;
+    // A player's pieces near ask for the bases' code before the store's second frame would.
+    if (owned && !code) askBases().catch(quiet);
     for (let k = 0; trims && k < trims.count; k++) {
       const owner = trims.owner[k]!;
       if (blockAt[owner] === UNDRAWN) continue;
@@ -1880,7 +1960,7 @@ export class NearStore implements Pass {
       b.cellReach[this.cursor[mesh]! * cells + cell] = Math.max(b.cellReach[this.cursor[mesh]! * cells + cell]!, most);
     }
     if (b.trimAt) this.layTrims(b, trims!, t, chunk, colorOf, x0, z0, blocks);
-    if (frames) b.plates = this.plates.of(t, store.frames, b.at, data, inside ? shell! : null, this.platable);
+    if (frames && this.plates) b.plates = this.plates.of(t, store.frames, b.at, data, inside ? shell! : null, this.platable);
     b.ownZone.set(zone);
     b.ownBox[0] = b.minX;
     b.ownBox[1] = b.minY;
@@ -2067,3 +2147,4 @@ function grow(box: Float32Array, at: number, x0: number, y0: number, z0: number,
 }
 
 const NO_JUMPS = new Int32Array(0);
+const quiet = (): void => {};

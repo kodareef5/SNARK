@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { baseBuffers, makeBase, makeBaseWork, type BaseJob, type BaseSource } from "../../client/core/render/base-bake.ts";
+import { makeBase, makeBaseWork, type BaseJob, type BaseSource } from "../../client/core/render/base-bake.ts";
+import { baseBuffers } from "../../client/core/render/base-work.ts";
 import { BaseDraws } from "../../client/core/render/base-draw.ts";
 import { HeldTops } from "../../client/core/render/blocks.ts";
 import { BaseUploads } from "../../client/core/render/base-upload.ts";
@@ -414,7 +415,7 @@ test("a closed base leaves its inside out of the merged draws", () => {
   const w = flatWorld(8);
   layBase(w.structs, boxBase(w.reg, "stone", 142, 0, 138, 4, 2, 97), 1, k => w.reg.maxHp[k]!);
   const closed = baseView(w, true), whole = baseView(w, true);
-  whole.scene.finder.find = () => false;
+  whole.scene.finder!.find = () => false;
   for (const view of [closed, whole]) {
     view.settle();
     expect(hasMesh(view.frame(true))).toBe(true);

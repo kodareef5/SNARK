@@ -13,6 +13,7 @@ import { Camera } from "../../client/core/render/camera.ts";
 import { DRAW_TEXTURED } from "../../client/core/render/packet.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
+import "../../client/core/render/bases-late.ts";
 import { FORMS } from "../../content/building/forms.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { compileContent, type Registry } from "../../shared/content/registry.ts";
