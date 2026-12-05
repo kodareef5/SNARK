@@ -2,7 +2,7 @@
 import type { VehicleSurface, VehicleWorld } from '../../shared/sim/vehicle.ts';
 export function vehiclePlane(surface: VehicleSurface): VehicleWorld {
   return {
-    contact: () => null, penetration: () => null, waterAt: () => -Infinity,
+    contact: () => null, penetration: () => null, waterTop: () => -Infinity,
     wheelRay(_x, y, _z, _dx, dy, _dz, reach) {
       if (dy >= 0) return null;
       const distance = -y / dy;

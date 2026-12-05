@@ -219,7 +219,7 @@ function sweep<S extends { x: number; z: number; yaw: number }>(state: S, step: 
 const ground: VehicleWorld = {
   contact: () => null,
   penetration: () => null,
-  waterAt: () => -Infinity,
+  waterTop: () => -Infinity,
   wheelRay(_x, y, _z, _dx, dy, _dz, reach) {
     if (dy >= 0) return null;
     const distance = -y / dy;
@@ -308,7 +308,7 @@ function circleSpeed(p: VehicleSpec, car: () => CarState, top: number): number {
   return lo;
 }
 
-const sea: BoatWorld = { waterAt: () => 0, groundAt: () => -200, blocked: () => null, penetration: () => null };
+const sea: BoatWorld = { waterTop: () => 0, groundAt: () => -200, blocked: () => null, penetration: () => null };
 
 export function boatHandling(def: BoatVehicleDefinition, driver: number): BoatHandling {
   const p = def.spec;
@@ -356,7 +356,7 @@ export function boatHandling(def: BoatVehicleDefinition, driver: number): BoatHa
 const air: HelicopterWorld = {
   support: (_x, y, _z, _yaw, reach) => (y - reach <= 0 ? { y: 0, pitch: 0, roll: 0 } : null),
   blocked: () => null,
-  waterAt: () => -Infinity,
+  waterTop: () => -Infinity,
 };
 const ALTITUDE = 120;
 

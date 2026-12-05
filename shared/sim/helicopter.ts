@@ -36,7 +36,8 @@ export interface HelicopterContact { reason: string; rotor: boolean; nx?: number
 export interface HelicopterWorld {
   support(x: number, y: number, z: number, yaw: number, reach: number, p: HelicopterSpec): HelicopterSupport | null;
   blocked(from: Readonly<HelicopterState>, to: Readonly<HelicopterState>, def: RotorVehicleDefinition): HelicopterContact | null;
-  waterAt(x: number, z: number): number;
+  /** The top of the water that holds (x, y, z) or lies under it (Heightfield.waterTop). */
+  waterTop(x: number, y: number, z: number): number;
 }
 export interface HelicopterStep {
   blocked: string | null;
@@ -98,7 +99,7 @@ export function stepHelicopter(s: HelicopterState, input: Readonly<HelicopterInp
   // An orientation-independent lower bound skips pose work for aircraft clear of the water.
   const engine = p.engineBox;
   const wetReach = Math.max(p.halfWidth + p.height + p.halfLength, engine ? Math.abs(engine.at[0]) + Math.abs(engine.at[1]) + Math.abs(engine.at[2]) + engine.half[0] + engine.half[1] + engine.half[2] : 0);
-  const water = world.waterAt(s.x, s.z);
+  const water = world.waterTop(s.x, s.y, s.z);
   let immersion = Number.isFinite(water) && water > s.y - wetReach ? helicopterImmersion(s, p, water) : 0;
   let wet = immersion > 0 || (Number.isFinite(water) && water > s.y - wetReach && helicopterEngineImmersion(s, p, water) > 0);
   if (input.pilot && climb > 0 && usable && !s.engineOn && !wet) {
@@ -172,7 +173,7 @@ export function stepHelicopter(s: HelicopterState, input: Readonly<HelicopterInp
       quatAxis(turn, 0, -s.pitchRate / rate, s.yawRate / rate, s.rollRate / rate, rate * dt);
       quatMul(q, 0, q, 0, turn, 0); quatNormalize(q, 0); writeRotation(s);
     }
-    const water = world.waterAt(s.x, s.z);
+    const water = world.waterTop(s.x, s.y, s.z);
     immersion = Number.isFinite(water) && water > s.y - wetReach ? helicopterImmersion(s, p, water) : 0;
     if (immersion > 0 || (Number.isFinite(water) && water > s.y - wetReach && helicopterEngineImmersion(s, p, water) > 0)) {
       wet = true; s.engineOn = false; s.engineRpm = 0; result.water = true; result.surface = "water";
@@ -239,7 +240,7 @@ export function stepHelicopter(s: HelicopterState, input: Readonly<HelicopterInp
     }
   }
   // Entry on the last substep (or a contact rollback) must not publish a running engine inside water.
-  const waterAfter = world.waterAt(s.x, s.z);
+  const waterAfter = world.waterTop(s.x, s.y, s.z);
   if (Number.isFinite(waterAfter) && waterAfter > s.y - wetReach && (helicopterImmersion(s, p, waterAfter) > 0 || helicopterEngineImmersion(s, p, waterAfter) > 0)) {
     result.water = true; result.surface = "water";
   }

@@ -22,7 +22,7 @@ export function applyCarWater(s: WaterState, p: VehicleSpec, w: VehicleWorld, dt
   let index = 0;
   for (const x of [-p.halfWidth * .5, p.halfWidth * .5]) for (const z of [-p.halfLength * .5, p.halfLength * .5]) {
     quatRotate(q, 0, x, p.height * .4, z, point, 0);
-    const px = s.x + point[0]!, py = s.y + point[1]!, pz = s.z + point[2]!, level = w.waterAt(px, pz);
+    const px = s.x + point[0]!, py = s.y + point[1]!, pz = s.z + point[2]!, level = w.waterTop(px, py, pz);
     const fraction = Number.isFinite(level) ? clamp((level - py + half) / (2 * half), 0, 1) : 0;
     water.immersion += fraction / 4;
     vehiclePointVelocity(s, p, px, py, pz, velocity);
@@ -32,8 +32,8 @@ export function applyCarWater(s: WaterState, p: VehicleSpec, w: VehicleWorld, dt
   }
   for (let i = 0; i < forces.length; i += 4) applyVehicleImpulse(s, p, forces[i]!, forces[i + 1]!, forces[i + 2]!, 0, forces[i + 3]!, 0);
   quatRotate(q, 0, 0, p.height * .65, p.wheelbase * .4, point, 0);
-  const intake = w.waterAt(s.x + point[0]!, s.z + point[2]!);
-  water.intakeWet = Number.isFinite(intake) && s.y + point[1]! < intake;
+  const intakeY = s.y + point[1]!, intake = w.waterTop(s.x + point[0]!, intakeY, s.z + point[2]!);
+  water.intakeWet = Number.isFinite(intake) && intakeY < intake;
   if (water.intakeWet) { s.engineCondition = 0; s.engineOn = false; }
   // A healthy empty compact loses useful trapped-air support in about twenty seconds in calm water.
   const ingress = water.immersion * (.024 + (1 - hull) * .1 + (up[1]! < .2 ? .06 : 0));

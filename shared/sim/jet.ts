@@ -67,7 +67,8 @@ export interface JetWorld {
   /** The ground under the three wheels with the jet at (x, y, z) turned `yaw`, within `reach` below y, or null. */
   support(x: number, y: number, z: number, yaw: number, reach: number, p: JetSpec): JetSupport | null;
   blocked(from: Readonly<JetState>, to: Readonly<JetState>, def: JetVehicleDefinition): JetContact | null;
-  waterAt(x: number, z: number): number;
+  /** The top of the water that holds (x, y, z) or lies under it (Heightfield.waterTop). */
+  waterTop(x: number, y: number, z: number): number;
 }
 export interface JetStep {
   blocked: string | null;
@@ -253,7 +254,7 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
   s.spool = clamp(Number.isFinite(s.spool) ? s.spool : 0, 0, ab);
   const pilot = input.pilot, climb = pilot ? unit(input.climb) : 0, rollInput = pilot ? unit(input.roll) : 0;
   const usable = s.fuel > 0 && s.engineCondition > .08;
-  const water = world.waterAt(s.x, s.z);
+  const water = world.waterTop(s.x, s.y + p.clearance, s.z);
   const wet = Number.isFinite(water) && s.y + p.clearance < water;
   if (pilot && usable && !wet && !s.engineOn && (input.throttle > 0 || climb > 0)) s.engineOn = true;
   if (!usable || wet || (!pilot && s.grounded)) s.engineOn = false;
@@ -464,7 +465,7 @@ export function stepJet(s: JetState, input: Readonly<JetInput>, def: JetVehicleD
   }
   // The engine burns by its thrust, and more while it drives the lift fan.
   if (s.engineOn) s.fuel = Math.max(0, s.fuel - p.fuelPerSecond * (.25 + s.spool + used) * TICK_DT);
-  if (!wet && s.y + p.clearance < world.waterAt(s.x, s.z)) {
+  if (!wet && s.y + p.clearance < world.waterTop(s.x, s.y + p.clearance, s.z)) {
     result.impactSpeed = Math.max(result.impactSpeed, speed0);
     result.water = true; result.surface = "water";
   }

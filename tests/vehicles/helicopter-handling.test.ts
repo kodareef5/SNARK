@@ -11,7 +11,7 @@ import { helicopterMeetsCapsule, helicopterMeetsKind, helicopterPlacement, Stati
 import { StructureStore } from "../../shared/world/structures.ts";
 
 const command = (change: Partial<HelicopterInput> = {}): HelicopterInput => ({ right: 0, forward: 0, yaw: 0, climb: 0, brake: false, cruise: false, direct: false, pilot: true, ...change });
-const sky: HelicopterWorld = { support: () => null, blocked: () => null, waterAt: () => -Infinity };
+const sky: HelicopterWorld = { support: () => null, blocked: () => null, waterTop: () => -Infinity };
 const up = (s: HelicopterState) => 1 - 2 * (s.qx * s.qx + s.qz * s.qz);
 function native() {
   const dims = { chunksX: 4, chunksZ: 4 }, hf = new Heightfield(dims, 2, -16, 1 / 256); hf.heights.fill(4096);
@@ -169,7 +169,7 @@ test("a sliding aircraft still meets walls and continues falling after its skids
 });
 
 test("water contact follows the complete cabin orientation through banks, dives and inversion", () => {
-  const world: HelicopterWorld = { ...sky, waterAt: () => 10 }, dry = flight(11);
+  const world: HelicopterWorld = { ...sky, waterTop: () => 10 }, dry = flight(11);
   expect(helicopterImmersion(dry, spec, 10)).toBe(0);
   expect(stepHelicopter(dry, command({ direct: true }), def, world).water).toBe(false);
   for (const [qx, qz, qw] of [[1, 0, 0], [Math.SQRT1_2, 0, Math.SQRT1_2], [0, Math.SQRT1_2, Math.SQRT1_2]]) {
@@ -192,7 +192,7 @@ test("the narrow mast and engine cowling meet overhead beams without enlarging t
 });
 
 test("an inverted engine shuts down on first water ingress while the cabin can still be dry", () => {
-  const s = flight(12.75), world: HelicopterWorld = { ...sky, waterAt: () => 10 };
+  const s = flight(12.75), world: HelicopterWorld = { ...sky, waterTop: () => 10 };
   s.qx = 1; s.qw = 0;
   expect(helicopterImmersion(s, spec, 10)).toBe(0);
   expect(helicopterEngineImmersion(s, spec, 10)).toBeGreaterThan(0);

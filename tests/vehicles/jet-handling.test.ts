@@ -13,7 +13,7 @@ import { StructureStore } from "../../shared/world/structures.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
 const command = (change: Partial<JetInput> = {}): JetInput => ({ throttle: 0, roll: 0, aimYaw: 0, aimPitch: 0, climb: 0, afterburner: false, airbrake: false, vtol: false, pilot: true, ...change });
-const sky: JetWorld = { support: () => null, blocked: () => null, waterAt: () => -Infinity };
+const sky: JetWorld = { support: () => null, blocked: () => null, waterTop: () => -Infinity };
 const speed = (s: JetState): number => Math.hypot(s.vx, s.vy, s.vz);
 function ground() {
   const dims = { chunksX: 8, chunksZ: 64 }, hf = new Heightfield(dims, 2, -16, 1 / 256); hf.heights.fill(4096);

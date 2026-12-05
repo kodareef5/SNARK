@@ -20,7 +20,8 @@ export interface BoatState extends VehicleState {
 export interface BoatInput { throttle: number; steer: number; neutral: boolean; pilot: boolean }
 export interface BoatContact extends VehicleContact { propeller: boolean }
 export interface BoatWorld {
-  waterAt(x: number, z: number): number;
+  /** The top of the water that holds (x, y, z) or lies under it (Heightfield.waterTop). */
+  waterTop(x: number, y: number, z: number): number;
   groundAt(x: number, z: number): number;
   blocked(from: Readonly<BoatState>, to: Readonly<BoatState>, def: BoatVehicleDefinition): BoatContact | null;
   penetration(at: Readonly<BoatState>, def: BoatVehicleDefinition): BoatContact | null;
@@ -55,7 +56,7 @@ function addForce(x: number, y: number, z: number, fx: number, fy: number, fz: n
   torque[0] += y * fz - z * fy; torque[1] += z * fx - x * fz; torque[2] += x * fy - y * fx;
 }
 function immersion(world: BoatWorld, x: number, y: number, z: number, height: number): number {
-  const water = world.waterAt(x, z), bottom = world.groundAt(x, z);
+  const water = world.waterTop(x, y, z), bottom = world.groundAt(x, z);
   return Number.isFinite(water) && water > bottom ? clamp((water - y) / height + .5, 0, 1) : 0;
 }
 function motor(s: BoatState, input: Readonly<BoatInput>, p: BoatSpec, wet: number, capsized: boolean): void {

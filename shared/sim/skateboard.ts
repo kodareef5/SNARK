@@ -401,7 +401,7 @@ export function stepSkateboard(w: CollisionWorld, b: Body, xInput: number, zInpu
     }
     b.x = x; b.y = y; b.z = z;
   }
-  if (b.y + .18 < w.hf.waterAt(b.x, b.z)) { out.water = true; speed *= .65; }
+  if (b.y + .18 < w.hf.waterTop(b.x, b.y + .18, b.z)) { out.water = true; speed *= .65; }
 
   // Edges and manuals pay by distance while the rider keeps balance.
   if (s.move === GRIND || s.move === SLIDE || s.move === MANUAL) {

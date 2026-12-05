@@ -12,7 +12,7 @@ import { HURT_IMPACT, HURT_LANDING } from "../../server/urban.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { lab } from "../../tools/decide/world.ts";
 
-const SKY: HelicopterWorld = { support: () => null, blocked: () => null, waterAt: () => -Infinity };
+const SKY: HelicopterWorld = { support: () => null, blocked: () => null, waterTop: () => -Infinity };
 const out = (): ModelStep => ({ blocked: null, impactSpeed: 0, rotorHit: false, landSpeed: 0 });
 
 test("the model is measured from the physics of the definition it is given", () => {

@@ -112,7 +112,7 @@ export class StaticVehicleWorld implements VehicleWorld {
     return kind === HIT_NONE ? null : { distance: rayHit.t, nx: rayHit.nx, ny: rayHit.ny, nz: rayHit.nz,
       surface: this.surfaceAt(kind, rayHit.ref, x + dx * rayHit.t, z + dz * rayHit.t) };
   }
-  waterAt(x: number, z: number): number { return this.world.hf.waterAt(x, z); }
+  waterTop(x: number, y: number, z: number): number { return this.world.hf.waterTop(x, y, z); }
 
   blocked(from: Readonly<VehicleState>, to: Readonly<VehicleState>, p: VehicleSpec): string | null {
     return this.contact(from, to, p)?.reason ?? null;

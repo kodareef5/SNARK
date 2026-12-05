@@ -20,8 +20,9 @@ export function posedSubmerged(a: CreatureAnim, st: AnimState, tick: number, wor
     const px = x + size * (co * point[0]! + sn * point[2]!);
     const py = y + size * point[1]!;
     const pz = z + size * (co * point[2]! - sn * point[0]!);
-    const water = world.hf.waterAt(px, pz);
-    if (!Number.isFinite(px + py + pz) || Number.isNaN(water)) return null;
+    if (!Number.isFinite(px + py + pz)) return null;
+    const water = world.hf.waterTop(px, py, pz);
+    if (Number.isNaN(water)) return null;
     if (py >= water) submerged = false;
   }
   return submerged;

@@ -238,7 +238,7 @@ export class FootContacts {
     b.vy = Math.fround(vy - ny * into);
     b.vz = Math.fround(vz - nz * into);
     const blockedExit = stepped && stepOut.jumped && before.mode === MODE_SWIM &&
-      b.y <= this.world.hf.waterAt(b.x, b.z) - swimDepth(p);
+      b.y <= this.world.hf.waterTop(b.x, b.y, b.z) - swimDepth(p);
     b.mode = blockedExit ? MODE_SWIM : MODE_WALK;
     if (blockedExit) {
       // The hull intercepted the swimmer before it bought takeoff.

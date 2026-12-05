@@ -6,8 +6,8 @@ import { stepHelicopterWreck } from "../../shared/sim/helicopter-wreck.ts";
 
 const idle: HelicopterInput = { right: 0, forward: 0, yaw: 0, climb: 0, brake: false, cruise: false, direct: false, pilot: true };
 const command: HelicopterInput = { right: 1, forward: -1, yaw: 1, climb: 1, brake: false, cruise: true, direct: true, pilot: true };
-const water: HelicopterWorld = { support: () => null, blocked: () => null, waterAt: () => 10 };
-const dry: HelicopterWorld = { ...water, waterAt: () => -Infinity };
+const water: HelicopterWorld = { support: () => null, blocked: () => null, waterTop: () => 10 };
+const dry: HelicopterWorld = { ...water, waterTop: () => -Infinity };
 function flight(y: number): HelicopterState {
   return { ...createHelicopter(spec, 64, y, 64), grounded: false, engineOn: true, rotorRpm: spec.rotorRpm, collective: spec.mass / spec.liftMass };
 }

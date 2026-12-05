@@ -605,11 +605,23 @@ export function stanceHeight(p: MoveParams, stance: number): number {
   return stance === STANCE_STAND ? p.height : stance === STANCE_CROUCH ? p.crouchHeight : p.proneHeight;
 }
 
-/** Lowest safe origin for an aquatic body, or Infinity where its trunk, head or tail cannot float. */
-export function aquaticFloor(hf: CollisionWorld["hf"], x: number, z: number, yaw: number, p: MoveParams): number {
+/** Whether a dry shell holds the water out of (x, y, z), a point under the map's water there. */
+function heldDry(hf: CollisionWorld["hf"], x: number, y: number, z: number): boolean {
+  const d = hf.dry;
+  return d !== null && d.dry !== 0 && hf.waterTop(x, y, z) < y && y < hf.waterAt(x, z);
+}
+
+/**
+ * Lowest safe origin for an aquatic body, or Infinity where its trunk, head or tail cannot float. Given the body's height
+ * `y`, it reads the water at that height (Heightfield.waterTop), and a trunk in a dry shell cannot float. Without `y`, it
+ * reads the map's water, as a path or a spawn asks.
+ */
+export function aquaticFloor(hf: CollisionWorld["hf"], x: number, z: number, yaw: number, p: MoveParams, y?: number): number {
   const depth = swimDepth(p), clearance = p.height * .075;
   let floor = groundUnder(hf, x, z, p.radius);
-  let water = hf.waterAt(x, z);
+  const dry = y !== undefined && hf.dry !== null && hf.dry.dry !== 0;
+  if (dry && heldDry(hf, x, y, z)) return Infinity;
+  let water = dry ? hf.waterTop(x, y, z) : hf.waterAt(x, z);
   const angle = yaw * YAW_TO_RAD, sn = detSin(angle), cs = detCos(angle);
   const ends = p.endRadius ?? 0;
   if (ends > 0) {
@@ -617,7 +629,7 @@ export function aquaticFloor(hf: CollisionWorld["hf"], x: number, z: number, yaw
       const offset = i ? p.endFront! : p.endBack!, px = x + sn * offset, pz = z + cs * offset;
       if (px < ends || pz < ends || px >= hf.sizeX - ends || pz >= hf.sizeZ - ends) return Infinity;
       floor = Math.max(floor, groundUnder(hf, px, pz, ends));
-      water = Math.min(water, hf.waterAt(px, pz));
+      water = Math.min(water, dry ? hf.waterTop(px, y, pz) : hf.waterAt(px, pz));
     }
   }
   return floor + clearance <= water - depth ? floor + clearance : Infinity;
@@ -625,9 +637,9 @@ export function aquaticFloor(hf: CollisionWorld["hf"], x: number, z: number, yaw
 
 /** A free swimming height near the feet, or Infinity where the body cannot float. */
 export function aquaticFloatY(w: CollisionWorld, x: number, y: number, z: number, yaw: number, p: MoveParams): number {
-  const floor = aquaticFloor(w.hf, x, z, yaw, p);
+  const floor = aquaticFloor(w.hf, x, z, yaw, p, y);
   if (!Number.isFinite(floor)) return Infinity;
-  const target = clamp(y, floor, w.hf.waterAt(x, z) - swimDepth(p));
+  const target = clamp(y, floor, w.hf.waterTop(x, y, z) - swimDepth(p));
   if (!capsuleFree(w, x, target, z, p.radius, p.height) || w.fields?.across(x, y, z, x, target, z, p.radius, p.height)) return Infinity;
   return target;
 }
@@ -1167,7 +1179,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     if (airborneShark && b.rollWait) turn = 0;
     else if (!airborneShark && bodies && bodies.count > 0 && b.mode === MODE_WALK && !turnFree(bodies, b.kind, b.x, b.y, b.z, b.yaw, (b.yaw + turn) & 0xffff, stanceHeight(p, b.stance))) turn = 0;
     else if (!airborneShark && turn !== 0 && b.mode === MODE_WALK && limbsFor(p) && limbsNear(w, b.x, b.y, b.z, 0, true)) turn = turnClear(w, b, p, want, turn, rate);
-    if (p.aquatic && (!breach || b.mode === MODE_SWIM) && turn && aquaticFloor(w.hf, b.x, b.z, (b.yaw + turn) & 0xffff, p) > b.y + GROUND_PROBE) turn = 0;
+    if (p.aquatic && (!breach || b.mode === MODE_SWIM) && turn && aquaticFloor(w.hf, b.x, b.z, (b.yaw + turn) & 0xffff, p, b.y) > b.y + GROUND_PROBE) turn = 0;
     b.yaw = (b.yaw + turn) & 0xffff;
   }
   yaw = b.yaw;
@@ -1188,7 +1200,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     }
   }
   if (p.aquatic && b.mode === MODE_WALK && (!breach || (!b.tilt && b.vy === 0 &&
-      w.hf.waterAt(b.x, b.z) - b.y >= swimDepth(p) && Number.isFinite(aquaticFloatY(w, b.x, b.y, b.z, yaw, p))))) b.mode = MODE_SWIM;
+      w.hf.waterTop(b.x, b.y, b.z) - b.y >= swimDepth(p) && Number.isFinite(aquaticFloatY(w, b.x, b.y, b.z, yaw, p))))) b.mode = MODE_SWIM;
   if (b.mode === MODE_SWIM) {
     if (p.aquatic) moveZ = Math.max(0, moveZ);
     stepSwim(w, b, moveX, moveZ, yaw, pitch, buttons, p, dt);
@@ -1847,7 +1859,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
 
   // Deep enough to float, the body swims from the next tick, and a swimmer has no stance.
   // A swimmer is as tall as a standing body, so one held low by a ceiling stays as it is.
-  if (!stepOut.breachHit && hf.waterAt(x, z) - y > swimDepth(p, SWIM_ENTER) && (!breach || (vy <= 0 && Number.isFinite(aquaticFloatY(w, x, y, z, yaw, p)))) && (standing || capsuleFree(w, x, y, z, r, p.height))) {
+  if (!stepOut.breachHit && hf.waterTop(x, y, z) - y > swimDepth(p, SWIM_ENTER) && (!breach || (vy <= 0 && Number.isFinite(aquaticFloatY(w, x, y, z, yaw, p)))) && (standing || capsuleFree(w, x, y, z, r, p.height))) {
     b.mode = MODE_SWIM;
     stance = STANCE_STAND;
     grounded = false;
@@ -2023,9 +2035,9 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
     // A swimmer rises no higher than its float line in the water it is going into. One that walked in above the line
     // settles down to it.
     const waterX = nx, waterZ = nz;
-    const floatY = hf.waterAt(nx, nz) - sink;
+    const floatY = hf.waterTop(nx, ny, nz) - sink;
     const launch = ny > floatY && surge && vy >= breach.raw.launchSpeed && stamina >= breachLaunchCost(breach, vy) &&
-      (launched || y <= hf.waterAt(x, z) - sink + SKIN) && Number.isFinite(aquaticFloor(hf, nx, nz, yaw, p));
+      (launched || y <= hf.waterTop(x, y, z) - sink + SKIN) && Number.isFinite(aquaticFloor(hf, nx, nz, yaw, p, y));
     if (ny > floatY && !launch) {
       const settle = y - (SWIM_SETTLE * scale) / n;
       ny = y > floatY ? (settle > floatY ? settle : floatY) : floatY;
@@ -2034,13 +2046,13 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
 
     let aquaticBottom = -Infinity;
     if (p.aquatic && !launch) {
-      aquaticBottom = aquaticFloor(hf, nx, nz, yaw, p);
+      aquaticBottom = aquaticFloor(hf, nx, nz, yaw, p, ny);
       if (!Number.isFinite(aquaticBottom) || aquaticBottom - ny > maxRise) {
         vx = vz = 0;
         nx = x; nz = z;
-        aquaticBottom = aquaticFloor(hf, x, z, yaw, p);
+        aquaticBottom = aquaticFloor(hf, x, z, yaw, p, y);
         if (!Number.isFinite(aquaticBottom)) { vy = 0; stranded = !!breach; break; }
-        ny = Math.max(aquaticBottom, Math.min(y + sy, hf.waterAt(x, z) - sink));
+        ny = Math.max(aquaticBottom, Math.min(y + sy, hf.waterTop(x, y, z) - sink));
       } else ny = Math.max(ny, aquaticBottom);
       if (ny > y + sy && vy < 0) vy = 0;
     }
@@ -2107,8 +2119,8 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
     const ddx = nx - x;
     const ddz = nz - z;
     const ddy = ny - y;
-    if (p.aquatic && (nx !== sampledX || nz !== sampledZ)) aquaticBottom = aquaticFloor(hf, nx, nz, yaw, p);
-    const outsideWater = p.aquatic && !launch && (ny < aquaticBottom - SKIN || ny > Math.max(y, nx === waterX && nz === waterZ ? floatY : hf.waterAt(nx, nz) - sink) + SKIN);
+    if (p.aquatic && (nx !== sampledX || nz !== sampledZ)) aquaticBottom = aquaticFloor(hf, nx, nz, yaw, p, ny);
+    const outsideWater = p.aquatic && !launch && (ny < aquaticBottom - SKIN || ny > Math.max(y, nx === waterX && nz === waterZ ? floatY : hf.waterTop(nx, ny, nz) - sink) + SKIN);
     // The final solve already checked each solid at this position.
     const free = clear ? nx >= 0 && nz >= 0 && nx <= hf.sizeX && nz <= hf.sizeZ && ny >= h - SKIN : capsuleFree(w, nx, ny, nz, r, p.height);
     if (outsideWater || ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || !free || (fs && fs.bars(x, y, z, nx, ny, nz, r, p.height))) {
@@ -2143,7 +2155,7 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
   }
   // Too shallow to float, so it stands if there is support and falls if there is none.
   let grounded = false;
-  if (stranded || (!p.aquatic && hf.waterAt(x, z) - y < swimDepth(p, SWIM_EXIT))) {
+  if (stranded || (!p.aquatic && hf.waterTop(x, y, z) - y < swimDepth(p, SWIM_EXIT))) {
     b.mode = MODE_WALK;
     if ((y - groundUnder(hf, x, z, r) <= GROUND_PROBE && groundStands(p.slopeCos)) || !Number.isNaN(restingAt(w, x, y, z, r, p.height, GROUND_PROBE, p.slopeCos))) {
       grounded = true;
@@ -2226,7 +2238,7 @@ function takeWing(w: CollisionWorld, b: Body, buttons: number, p: MoveParams): n
     if (!p.flies || (flags & MF_OUT) !== 0 || (flags & (MF_ROOTED | MF_NO_JUMP)) === MF_ROOTED) b.mode = MODE_WALK;
   } else if ((buttons & BTN_JUMP) !== 0 && (b.mode === MODE_WALK || b.mode === MODE_SWIM) && b.stance === STANCE_STAND && (flags & (MF_NO_JUMP | MF_ROOTED | MF_OUT | MF_WINDED)) === 0) {
     // From the ground it springs up, and from the water clear of the surface first. Falling, it flies on from its fall.
-    const sea = w.hf.waterAt(b.x, b.z);
+    const sea = w.hf.waterTop(b.x, b.y, b.z);
     const rise = TAKEOFF_RISE + (b.mode === MODE_SWIM && b.y < sea ? sea - b.y : 0);
     if (b.grounded || b.mode === MODE_SWIM) b.vy = Math.fround(Math.sqrt(2 * p.accelFly * rise));
     b.mode = MODE_FLYER;
@@ -2321,7 +2333,7 @@ function stepFlyer(w: CollisionWorld, b: Body, moveZ: number, yaw: number, pitch
     stepOut.setDown = true;
     return;
   }
-  const sea = hf.waterAt(b.x, b.z);
+  const sea = hf.waterTop(b.x, b.y, b.z);
   if (b.y <= sea - sink + GROUND_PROBE && sea - under > swimDepth(p, SWIM_ENTER)) {
     b.mode = MODE_SWIM;
     stepOut.setDown = true;
@@ -2389,7 +2401,7 @@ function flyThrough(w: CollisionWorld, b: Body, vx: number, vy: number, vz: numb
         if (vy < 0) vy = 0;
       }
     }
-    const sea = hf.waterAt(nx, nz);
+    const sea = hf.waterTop(nx, ny, nz);
     const floor = sea - sink;
     if (ny < floor && ny < y && sea - h > deep) {
       ny = y < floor ? y : floor;

@@ -27,7 +27,7 @@ export function stepHelicopterWreck(s: HelicopterState, def: RotorVehicleDefinit
   let supported = false;
   for (let i = 0; i < count; i++) {
     const before = { ...s };
-    const immersion = helicopterImmersion(s, def.spec, world.waterAt(s.x, s.z));
+    const immersion = helicopterImmersion(s, def.spec, world.waterTop(s.x, s.y, s.z));
     if (immersion > 0) {
       const air = 1 - immersion, drag = 1 - .08 * air * dt, spin = 1 - .35 * air * dt;
       s.vx *= drag; s.vy *= drag; s.vz *= drag;

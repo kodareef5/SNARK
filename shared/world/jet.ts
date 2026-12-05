@@ -24,7 +24,7 @@ export class StaticJetWorld implements JetWorld {
   private readonly found = new Found();
   readonly world: CollisionWorld;
   constructor(world: CollisionWorld) { this.world = world; this.collision = new StaticVehicleSolids(world); this.supportWorld = { hf: world.hf, structs: world.structs }; }
-  waterAt(x: number, z: number): number { return this.world.hf.waterAt(x, z); }
+  waterTop(x: number, y: number, z: number): number { return this.world.hf.waterTop(x, y, z); }
   open(minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number): boolean {
     const hf = this.world.hf;
     if (minX < 0 || minZ < 0 || maxX >= hf.sizeX || maxZ >= hf.sizeZ || minY < WORLD_MIN_Y || maxY > WORLD_MAX_Y) return false;
@@ -72,7 +72,7 @@ export function jetPlacement(world: CollisionWorld, x: number, y: number, z: num
   if (![x, y, z, yaw].every(Number.isFinite)) return false;
   const adapter = jetWorld(world), p = def.spec;
   const support = adapter.support(x, y + .08, z, yaw, .16, p);
-  if (!support || Math.abs(support.y - y) > .06 || y + p.clearance < adapter.waterAt(x, z)) return false;
+  if (!support || Math.abs(support.y - y) > .06 || y + p.clearance < adapter.waterTop(x, y + p.clearance, z)) return false;
   const state = createJet(p, x, support.y, z, yaw);
   vehicleRotation({ x, y, z, yaw, pitch: support.pitch, roll: support.roll }, q);
   state.qx = q[0]!; state.qy = q[1]!; state.qz = q[2]!; state.qw = q[3]!;

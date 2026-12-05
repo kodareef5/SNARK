@@ -1063,7 +1063,7 @@ export class Ragdoll {
         nlerp(q, i * 4, this.aq0, this.aq1, i * 4, t);
         continue;
       }
-      const wet = x[i * 3 + 1]! < hf.waterAt(x[i * 3]!, x[i * 3 + 2]!);
+      const wet = x[i * 3 + 1]! < hf.waterTop(x[i * 3]!, x[i * 3 + 1]!, x[i * 3 + 2]!);
       // A body held up by its drives is carried by its anchors, so the air does not slow it against the ground.
       const held = this.driveOmega[i]! > 0 && this.lift > 0;
       const damp = 1 - ((held ? 0 : DAMP) + (wet ? WATER_DAMP : 0)) * h;

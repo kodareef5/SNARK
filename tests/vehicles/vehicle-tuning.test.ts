@@ -144,7 +144,7 @@ test("a boat no setting names runs as its hull and engine make it, and the multi
   const top = (gus: string): number => {
     const reg = tuned(gus).reg, d = reg.vehicle[reg.index.get("core:jon_boat")!] as BoatVehicleDefinition;
     const s = createBoat(d.spec, 96, boatRestY(d.spec, 0), 96);
-    const sea: BoatWorld = { waterAt: () => 0, groundAt: () => -20, blocked: () => null, penetration: () => null };
+    const sea: BoatWorld = { waterTop: () => 0, groundAt: () => -20, blocked: () => null, penetration: () => null };
     for (let t = 0; t < 1200; t++) stepBoat(s, { throttle: 1, steer: 0, neutral: false, pilot: true }, d, sea);
     return Math.hypot(s.vx, s.vz);
   };
@@ -165,7 +165,7 @@ test("a boat's TopSpeed holds it there at full throttle, and a higher one gives 
   const top = (gus: string): number => {
     const reg = tuned(gus).reg, k = reg.index.get("core:boat")!, d = reg.vehicle[k] as BoatVehicleDefinition;
     const s = createBoat(d.spec, 96, boatRestY(d.spec, 0), 96);
-    const sea: BoatWorld = { waterAt: () => 0, groundAt: () => -20, blocked: () => null, penetration: () => null };
+    const sea: BoatWorld = { waterTop: () => 0, groundAt: () => -20, blocked: () => null, penetration: () => null };
     for (let t = 0; t < 600; t++) stepBoat(s, { throttle: 1, steer: 0, neutral: false, pilot: true }, d, sea);
     return Math.hypot(s.vx, s.vz);
   };

@@ -17,7 +17,7 @@ import { MapWater } from "../../shared/world/water.ts";
 
 const def: BoatVehicleDefinition = { id: "test:boat", movement: "boat", spec, seats: [], doors: [], wheels: [], actionTicks: 1, beltline: 1.36 };
 const command = (change: Partial<BoatInput> = {}): BoatInput => ({ throttle: 0, steer: 0, neutral: false, pilot: true, ...change });
-const sea: BoatWorld = { waterAt: () => 0, groundAt: () => -20, blocked: () => null, penetration: () => null };
+const sea: BoatWorld = { waterTop: () => 0, groundAt: () => -20, blocked: () => null, penetration: () => null };
 function boat(payload = 0): BoatState { const s = createBoat(spec, 96, boatRestY(spec, 0, payload), 96); s.payloadMass = payload; return s; }
 function run(s: BoatState, ticks: number, input = command(), world = sea) {
   let impact = 0, blocked: string | null = null, prop = false, plane = 0;

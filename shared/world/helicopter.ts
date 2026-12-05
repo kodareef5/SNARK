@@ -21,7 +21,7 @@ export class StaticHelicopterWorld implements HelicopterWorld {
   private readonly supportHit: HelicopterSupport = { y: 0, pitch: 0, roll: 0 };
   readonly world: CollisionWorld;
   constructor(world: CollisionWorld) { this.world = world; this.collision = new StaticVehicleSolids(world); this.supportWorld = { hf: world.hf, structs: world.structs }; }
-  waterAt(x: number, z: number): number { return this.world.hf.waterAt(x, z); }
+  waterTop(x: number, y: number, z: number): number { return this.world.hf.waterTop(x, y, z); }
   support(x: number, y: number, z: number, yaw: number, reach: number, p: HelicopterSpec): HelicopterSupport | null {
     const heights: number[] = [], sn = detSin(yaw), cs = detCos(yaw), hf = this.world.hf;
     for (const localZ of [-p.skidHalfLength, p.skidHalfLength]) for (const localX of [-p.skidHalfWidth, p.skidHalfWidth]) {
@@ -54,7 +54,7 @@ export function helicopterPlacement(world: CollisionWorld, x: number, y: number,
   if (![x, y, z, yaw].every(Number.isFinite)) return false;
   const adapter = helicopterWorld(world), p = def.spec;
   const support = adapter.support(x, y + 0.08, z, yaw, 0.16, p);
-  if (!support || Math.abs(support.y - y) > 0.06 || y + p.clearance < adapter.waterAt(x, z)) return false;
+  if (!support || Math.abs(support.y - y) > 0.06 || y + p.clearance < adapter.waterTop(x, y + p.clearance, z)) return false;
   const state = createHelicopter(p, x, support.y, z, yaw);
   state.pitch = support.pitch; state.roll = support.roll;
   vehicleRotation({ x, y, z, yaw, pitch: support.pitch, roll: support.roll }, q);

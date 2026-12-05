@@ -1,9 +1,14 @@
 // The own body against shells, predicted: no correction while pressing one on a good line or a poor one, nor as a shell
-// rises in front of it, breaks under its press, or bars it when it leaves the tribe that owns it.
+// rises in front of it, breaks under its press, or bars it when it leaves the tribe that owns it. A dry shell under the
+// sea: no correction as the body walks out of it, swims in, or the shell grows past it and goes down.
 
 import { expect, test } from "bun:test";
+import { BTN_JUMP, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
+import { FIELD_DRY } from "../../shared/sim/field-flags.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
 import { BAD_LINK, camp, pilot, pos, record, until, type CampOptions } from "../kit/kit.ts";
 import { fieldsModule, strangerShell } from "../fixtures/fields.ts";
+import { flatMap } from "../fixtures/map.ts";
 
 function pressing(o: CampOptions = {}) {
   const mod = fieldsModule();
@@ -85,5 +90,59 @@ test("leaving the tribe that owns a shell bars the body, predicted", () => {
   expect(record(t.h, t.ada).team).not.toBe(team);
   t.press(5000);
   expect(t.gap()).toBeGreaterThan(10);
+  expect(t.ada.stats.corrections - before).toBe(0);
+});
+
+/** A seabed at 0 under a sea at 8, the survivor at its middle, and a dry shell to raise there that it passes. */
+function seabed() {
+  const mod = fieldsModule();
+  const c = camp({ place: { map: writeMap(flatMap(4, { id: "test:seabed", seaLevel: 8 })), at: () => ({ x: 128, z: 128 }) }, link: BAD_LINK, god: true, host: { modules: [mod.def] } });
+  const m = mod.heard.m!, centre = { x: 128, y: 0, z: 128 };
+  const dry = (radius: number) => m.fields.raise(strangerShell(centre.x, centre.y, centre.z, radius, { flags: FIELD_DRY })) as number;
+  const mode = (): number => c.h.world.ents.mode[c.h.ent(c.ada)]!;
+  const gap = (): number => Math.hypot(pos(c.h, c.ada).x - centre.x, pos(c.h, c.ada).z - centre.z);
+  return { ...c, m, dry, mode, gap };
+}
+
+test("walking out of a dry shell and swimming back in is never corrected", () => {
+  const t = seabed();
+  t.dry(14);
+  t.h.run(2500);
+  expect([t.mode(), pos(t.h, t.ada).y]).toEqual([MODE_WALK, 0]);
+  const before = t.ada.stats.corrections;
+  const p = pilot(t.h, t.ada);
+  p.yaw = 0;
+  p.moveZ = 1;
+  expect(until(t.h, () => t.mode() === MODE_SWIM, 8)).toBe(true);
+  expect(t.gap()).toBeGreaterThan(13);
+  t.h.run(1500);
+  p.yaw = Math.PI;
+  expect(until(t.h, () => t.mode() === MODE_WALK, 8)).toBe(true);
+  expect(t.gap()).toBeLessThan(14);
+  p.moveZ = 0;
+  t.h.run(2000);
+  expect([t.mode(), pos(t.h, t.ada).y]).toEqual([MODE_WALK, 0]);
+  expect(t.ada.stats.corrections - before).toBe(0);
+});
+
+test("a dry shell growing past a swimmer and going down is never corrected", () => {
+  const t = seabed();
+  // Up to the float line, over the shell's first top.
+  pilot(t.h, t.ada).buttons = BTN_JUMP;
+  t.h.run(3000);
+  pilot(t.h, t.ada).buttons = 0;
+  expect(t.mode()).toBe(MODE_SWIM);
+  expect(pos(t.h, t.ada).y).toBeGreaterThan(6);
+  const id = t.dry(4);
+  t.h.run(1500);
+  const before = t.ada.stats.corrections;
+  expect(t.mode()).toBe(MODE_SWIM);
+  t.m.fields.resize(id, 14, 4);
+  expect(until(t.h, () => t.mode() === MODE_WALK, 6)).toBe(true);
+  t.h.run(2500);
+  expect(pos(t.h, t.ada).y).toBe(0);
+  t.m.fields.lower(id, 0);
+  expect(until(t.h, () => t.mode() === MODE_SWIM, 3)).toBe(true);
+  t.h.run(1500);
   expect(t.ada.stats.corrections - before).toBe(0);
 });

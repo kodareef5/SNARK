@@ -23,7 +23,7 @@ export class StaticBoatWorld implements BoatWorld {
   private readonly rotation = new Float64Array(4);
   private readonly center = new Float64Array(3);
   constructor(world: CollisionWorld) { this.world = world; this.collision = new StaticVehicleSolids(world); }
-  waterAt(x: number, z: number): number { return this.world.hf.waterAt(x, z); }
+  waterTop(x: number, y: number, z: number): number { return this.world.hf.waterTop(x, y, z); }
   groundAt(x: number, z: number): number { return this.world.hf.heightAt(x, z); }
   blocked(from: Readonly<BoatState>, to: Readonly<BoatState>, def: BoatVehicleDefinition): BoatContact | null {
     const hit = this.collision.blocked(from, to, boatShapes(def), boatJoints(from, to, def.spec), true);
@@ -56,7 +56,7 @@ export function boatWorld(world: CollisionWorld): StaticBoatWorld {
 /** Authored or deployed keel position must already be afloat, with the complete footprint in one navigable water body. */
 export function boatPlacement(world: CollisionWorld, x: number, y: number, z: number, yaw: number, def: BoatVehicleDefinition): boolean {
   if (![x, y, z, yaw].every(Number.isFinite)) return false;
-  const w = boatWorld(world), p = def.spec, water = w.waterAt(x, z), rest = boatRestY(p, water);
+  const w = boatWorld(world), p = def.spec, water = w.waterTop(x, y, z), rest = boatRestY(p, water);
   if (!Number.isFinite(rest) || Math.abs(y - rest) > .08) return false;
   const sn = detSin(yaw), cs = detCos(yaw), drives = boatDrives(p);
   // Include the extremities and outboard, not merely the centre; narrow ponds and the lake/sea seam cannot spawn boats.
@@ -64,7 +64,7 @@ export function boatPlacement(world: CollisionWorld, x: number, y: number, z: nu
     [b.at[0] + sx * b.half[0], b.at[1] - b.half[1], b.at[2] + sz * b.half[2]],
   ))), ...drives.map(d => d.propeller.at)]) {
     const px = x + cs * at[0]! + sn * at[2]!, pz = z - sn * at[0]! + cs * at[2]!;
-    if (px < 0 || pz < 0 || px >= world.hf.sizeX || pz >= world.hf.sizeZ || Math.abs(w.waterAt(px, pz) - water) > .02 || w.groundAt(px, pz) > y - .35) return false;
+    if (px < 0 || pz < 0 || px >= world.hf.sizeX || pz >= world.hf.sizeZ || Math.abs(w.waterTop(px, y, pz) - water) > .02 || w.groundAt(px, pz) > y - .35) return false;
   }
   const s = createBoat(p, x, y, z, yaw);
   return w.blocked(s, s, def) === null;

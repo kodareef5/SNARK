@@ -476,7 +476,8 @@ export interface VehicleWorld {
   /** Actual current overlap, without the moving-contact skin; use only for bounded position recovery. */
   penetration(at: Readonly<VehicleState>, spec: VehicleSpec): VehicleContact | null;
   wheelRay(x: number, y: number, z: number, dx: number, dy: number, dz: number, reach: number, spec: VehicleSpec): WheelRayContact | null;
-  waterAt(x: number, z: number): number;
+  /** The top of the water that holds (x, y, z) or lies under it (Heightfield.waterTop). */
+  waterTop(x: number, y: number, z: number): number;
 }
 
 export interface WheelRayContact { distance: number; nx: number; ny: number; nz: number; surface: VehicleSurface }

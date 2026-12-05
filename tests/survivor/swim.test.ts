@@ -2,9 +2,12 @@ import { expect, test } from "bun:test";
 import { TICK_DT } from "../../shared/coords.ts";
 import { Rng } from "../../shared/rng.ts";
 import { BTN_JUMP, BTN_SPRINT, Body, MF_NO_JUMP, MF_NO_SPRINT, MF_ROOTED, MF_WINDED, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stepBody, stepOut, type MoveParams } from "../../shared/sim/character.ts";
+import { FIELD_DRY, OWNER_WORLD } from "../../shared/sim/field-flags.ts";
+import { FIELD_LEAD, Fields, RULE_ALL } from "../../shared/sim/fields.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
+import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { PROVING_POOL, PROVING_SEA_LEVEL } from "../../shared/world/proving.ts";
-import { flatWorld, provingWorld, sealedRoom, type TestWorld } from "../fixtures/world.ts";
+import { flatWorld, provingWorld, sealedRoom, wrap, type TestWorld } from "../fixtures/world.ts";
 
 const FWD = 127;
 const NORTH = 0;
@@ -246,4 +249,90 @@ test("fuzz: bodies thrown around the proving pool stay in free space through eve
     }
   }
   expect(changes).toBeGreaterThan(12);
+});
+
+/** Sea at 8 over a seabed at -16, with a dry shell on the seabed at (128, -18, 128) of 12 m and one mid-water at (64, -4, 64) of 5 m, standing from tick 0. */
+function bubbleSea(): { w: TestWorld; f: Fields; p: MoveParams; step(b: Body, moveZ: number, yaw: number, pitch: number, buttons?: number): void } {
+  const dims = { chunksX: 4, chunksZ: 4 };
+  const hf = new Heightfield(dims, TERRAIN_CELL, -32, 1 / 256);
+  for (let j = 0; j < hf.nz; j++) for (let i = 0; i < hf.nx; i++) hf.setSample(i, j, -16);
+  hf.seaLevel = 8;
+  const w = wrap(dims, hf), f = new Fields(4, 4), p = survivor(w);
+  f.add(128, -18, 128, 12, OWNER_WORLD, RULE_ALL, FIELD_DRY, -FIELD_LEAD);
+  f.add(64, -4, 64, 5, OWNER_WORLD, RULE_ALL, FIELD_DRY, -FIELD_LEAD);
+  hf.dry = f;
+  let tick = 0;
+  const step = (b: Body, moveZ: number, yaw: number, pitch: number, buttons = 0): void => {
+    hf.dryTick = tick++;
+    stepBody(w, b, 0, moveZ, yaw, pitch, buttons, p, TICK_DT);
+  };
+  return { w, f, p, step };
+}
+
+/** Whether the shell of row 0 holds the body's feet. */
+const inShell = (f: Fields, b: Body): boolean => Math.hypot(b.x - f.x[0]!, b.y - f.y[0]!, b.z - f.z[0]!) < f.r1[0]!;
+
+test("a survivor on the seabed inside a dry shell stands and walks, and does not swim", () => {
+  const { w, f, step } = bubbleSea();
+  const b = bodyAt(w, 128, 128);
+  for (let i = 0; i < 60; i++) step(b, 0, NORTH, 0);
+  expect([b.mode, b.grounded, b.y]).toEqual([MODE_WALK, true, -16]);
+  for (let i = 0; i < 60; i++) step(b, FWD, NORTH, 0);
+  expect([b.mode, b.grounded, b.y]).toEqual([MODE_WALK, true, -16]);
+  expect(b.z).toBeGreaterThan(130);
+  // With the shell gone the same place is under 24 m of sea.
+  w.hf.dry = null;
+  step(b, 0, NORTH, 0);
+  expect(b.mode).toBe(MODE_SWIM);
+  expect(inShell(f, b)).toBe(true);
+});
+
+test("a survivor walking out through a dry wall swims from that tick", () => {
+  const { w, f, step } = bubbleSea();
+  const b = bodyAt(w, 128, 128);
+  let ticks = 0;
+  while (b.mode === MODE_WALK && ticks++ < 600) {
+    step(b, FWD, WEST, 0);
+    expect(b.mode).toBe(inShell(f, b) ? MODE_WALK : MODE_SWIM);
+  }
+  expect(b.mode).toBe(MODE_SWIM);
+  expect(b.x - 128).toBeGreaterThan(11);
+  expect(b.x - 128).toBeLessThan(12.5);
+});
+
+test("a swimmer coming in through a dry wall from the side lands on the floor", () => {
+  const { w, f, step } = bubbleSea();
+  const b = bodyAt(w, 128 + 16, 128);
+  b.y = -12; b.mode = MODE_SWIM; b.grounded = false;
+  let ticks = 0;
+  while (b.mode === MODE_SWIM && ticks++ < 600) step(b, FWD, EAST, 0);
+  expect(b.mode).toBe(MODE_WALK);
+  expect(inShell(f, b)).toBe(true);
+  expect(b.y).toBeGreaterThan(-12.1);
+  for (let i = 0; i < 90; i++) step(b, 0, EAST, 0);
+  expect([b.mode, b.grounded, b.y]).toEqual([MODE_WALK, true, -16]);
+  expect(inShell(f, b)).toBe(true);
+});
+
+test("a swimmer rising under a mid-water dry shell floats at its foot", () => {
+  const { w, p, step } = bubbleSea();
+  const b = bodyAt(w, 64, 64);
+  b.y = -14; b.mode = MODE_SWIM; b.grounded = false;
+  for (let i = 0; i < 240; i++) step(b, 0, NORTH, 0, BTN_JUMP);
+  // The shell's foot is at -9 over its middle: the swimmer floats under it as under the sea's surface.
+  expect(b.mode).toBe(MODE_SWIM);
+  expect(b.y).toBeCloseTo(-9 - p.height * 0.75, 4);
+  expect(b.vy).toBe(0);
+});
+
+test("a swimmer diving into a dry shell from above leaves the water and falls", () => {
+  const { w, f, step } = bubbleSea();
+  const b = bodyAt(w, 128, 128);
+  b.y = -3; b.mode = MODE_SWIM; b.grounded = false;
+  let ticks = 0;
+  while (b.mode === MODE_SWIM && ticks++ < 600) step(b, FWD, NORTH, DOWN);
+  expect(b.mode).toBe(MODE_WALK);
+  expect(inShell(f, b)).toBe(true);
+  for (let i = 0; i < 120; i++) step(b, 0, NORTH, 0);
+  expect([b.mode, b.grounded, b.y]).toEqual([MODE_WALK, true, -16]);
 });

@@ -1,13 +1,14 @@
 // Rows for the field table (shared/sim/fields.ts) on an 8 km map: what a shot's field test costs with no field, and with
 // 8 and 64 fields none near it; a shot that meets a shell; and what a blast adds by gathering the fields near it once and
 // asking each body whether a shell stands between; and a walker's step with 0, 1 and 8 shells near it, pressing them.
+// A swimmer's step and a step in a dry shell under the sea time the water test as bodies ask it.
 // `bun tools/bench/fields.ts` runs these alone; pin it with taskset.
 
 import { FIELD_BAR_IN, FIELD_DRY, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
 import { Fields, RULE_TEAM, bodyFields, shields } from "../../shared/sim/fields.ts";
 import { Rng } from "../../shared/rng.ts";
 import { TICK_DT } from "../../shared/coords.ts";
-import { Body, stepBody } from "../../shared/sim/character.ts";
+import { Body, MODE_SWIM, MODE_WALK, stepBody } from "../../shared/sim/character.ts";
 import { flatWorld } from "../../tests/fixtures/world.ts";
 import { Harness } from "../../tests/fixtures/net.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
@@ -174,6 +175,44 @@ function walkers(shells: number, press: boolean): { run(): number } {
   };
 }
 
+/**
+ * WALKERS survivors stepping STEPS ticks each, forward from 16 spots on the seabed of a sea 8 m deep. "dry land" is the
+ * same with no sea; "swim" swims 2 m up with no dry field; "under" swims there under a dry shell whose foot is 4 m over
+ * them; "in" walks on the seabed inside a dry shell 12 m across.
+ */
+function seaBodies(where: "dry land" | "swim" | "under" | "in"): { run(): number } {
+  const w = flatWorld(16);
+  const kind = w.kind("core:survivor");
+  const p = w.reg.move[kind]!;
+  const ax = (n: number): number => 96 + (n % 4) * 256;
+  const az = (n: number): number => 96 + Math.floor(n / 4) * 256;
+  if (where !== "dry land") w.hf.seaLevel = 8;
+  const f = new Fields(16, 16);
+  for (let n = 0; n < 16 && (where === "under" || where === "in"); n++) f.add(ax(n), where === "under" ? 18 : 0, az(n), 12, 7, RULE_TEAM, FIELD_DRY, -8);
+  w.hf.dry = f.rows > 0 ? f : null;
+  const swim = where === "swim" || where === "under";
+  const bodies = Array.from({ length: WALKERS }, () => new Body());
+  return {
+    run(): number {
+      bodies.forEach((b, i) => {
+        b.kind = kind;
+        b.x = ax(i % 16);
+        b.z = az(i % 16);
+        b.y = swim ? 2 : 0;
+        b.vx = b.vy = b.vz = 0;
+        b.mode = swim ? MODE_SWIM : MODE_WALK;
+        b.grounded = !swim;
+      });
+      const t = performance.now();
+      for (let tick = 1; tick <= STEPS; tick++) {
+        w.hf.dryTick = tick;
+        for (let i = 0; i < WALKERS; i++) stepBody(w, bodies[i]!, 0, 127, (i * 4099) & 0xffff, 0, 0, p, TICK_DT);
+      }
+      return ((performance.now() - t) * 1000) / (WALKERS * STEPS);
+    },
+  };
+}
+
 /** The quickest pass of each, the passes taken in turn so that a busy moment falls on all alike. */
 function inTurn(runs: { run(): number }[], passes: number): number[] {
   const best = runs.map(() => Infinity);
@@ -199,6 +238,10 @@ export function benchFields(record: Row): void {
   record("a walker's step added by 8 shells near", Math.max(0, near8! - bare!), "us", 0.6);
   record("a walker's step added by 1 shell it presses", Math.max(0, press1! - pressBare!), "us");
   record("a walker's step added by 8 shells it presses", Math.max(0, press8! - pressBare!), "us");
+  const [land, swim, under, inside] = inTurn([seaBodies("dry land"), seaBodies("swim"), seaBodies("under"), seaBodies("in")], 25);
+  record("a swimmer's step, no dry field", swim!, "us");
+  record("a swimmer's step added by a dry shell over it", Math.max(0, under! - swim!), "us");
+  record("a walker's step added by a dry shell under the sea", Math.max(0, inside! - land!), "us");
   record("a shot's field test, no field", perShot(none, fight, 600).us, "us", 0.02);
   const e = perShot(eight, fight, 600);
   record("a shot's field test, 8 fields, none near", e.us, "us", 0.15);

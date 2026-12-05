@@ -304,10 +304,10 @@ export function copyModel(into: HeliBody, from: HeliBody): void {
 
 // ---- Measuring: the real step played in open air (and on a flat floor), each part of the model fitted to what it did.
 
-const SKY: HelicopterWorld = { support: () => null, blocked: () => null, waterAt: () => -Infinity };
+const SKY: HelicopterWorld = { support: () => null, blocked: () => null, waterTop: () => -Infinity };
 const flatHit: HelicopterSupport = { y: 0, pitch: 0, roll: 0 };
 /** Open air over an endless flat floor at height 0. */
-const FLAT: HelicopterWorld = { support: (_x, y, _z, _yaw, reach) => (y >= 0 && y - reach <= 0 ? flatHit : null), blocked: () => null, waterAt: () => -Infinity };
+const FLAT: HelicopterWorld = { support: (_x, y, _z, _yaw, reach) => (y >= 0 && y - reach <= 0 ? flatHit : null), blocked: () => null, waterTop: () => -Infinity };
 const FLAT_GROUND: ModelGround = { under: (_x, y, _z, _yaw, reach) => (y >= 0 && y - reach <= 0 ? 0 : -Infinity), tip: () => 0 };
 
 /** One tick of a played trace: the keys, then the state the real step left. */

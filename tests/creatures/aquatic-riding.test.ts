@@ -21,6 +21,8 @@ import { TICK_DT } from "../../shared/coords.ts";
 import { BOX_OPEN, BOX_SELF, CMD_CLOSE, CMD_FEED, CMD_MOVE, CMD_OPEN } from "../../shared/net/protocol.ts";
 import { BTN_JUMP, BTN_PRIMARY, BTN_ROLL, BTN_SPRINT, BTN_USE, Body, MODE_SWIM, MODE_WALK, aquaticFloor, stepBody, stepOut } from "../../shared/sim/character.ts";
 import { F_GROUNDED, GEAR_COUNT, GEAR_WORN } from "../../shared/sim/entities.ts";
+import { FIELD_DRY, OWNER_WORLD } from "../../shared/sim/field-flags.ts";
+import { FIELD_DOWN, FIELD_LEAD, Fields, RULE_ALL } from "../../shared/sim/fields.ts";
 import { V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR } from "../../shared/sim/vitals.ts";
 import { ACT_SWING } from "../../shared/sim/weapon.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -152,6 +154,22 @@ test("a beached shark hops in shallows and floats again in deep water", () => {
   expect(b.z - z).toBeCloseTo(2.5, 1);
   w.hf.seaLevel = 8;
   tick(0, 0);
+  expect(b.mode).toBe(MODE_SWIM);
+});
+
+test("a shark a dry shell holds is stranded as ashore, and swims when it floods", () => {
+  const { b, w, tick } = launchPool();
+  const f = new Fields(2, 2), id = f.add(64, 4, 64, 10, OWNER_WORLD, RULE_ALL, FIELD_DRY, -FIELD_LEAD);
+  w.hf.dry = f;
+  let t = 0;
+  const step = () => { w.hf.dryTick = t++; tick(0, 0); };
+  step();
+  expect(b.mode).toBe(MODE_WALK);
+  for (let i = 0; i < 60; i++) step();
+  expect([b.mode, b.grounded, b.y]).toEqual([MODE_WALK, true, 0]);
+  f.setState(id, FIELD_DOWN, t);
+  for (let i = 0; i < FIELD_LEAD; i++) { step(); expect(b.mode).toBe(MODE_WALK); }
+  step();
   expect(b.mode).toBe(MODE_SWIM);
 });
 

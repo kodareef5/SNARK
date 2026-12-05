@@ -70,7 +70,7 @@ const GAIN = PRECISE_GAIN;
 /** Metres the approach to a landing keeps over its spot until near it, over the craft's own height. */
 const APPROACH_OVER = 0.6;
 
-const SKY: HelicopterWorld = { support: () => null, blocked: () => null, waterAt: () => -Infinity };
+const SKY: HelicopterWorld = { support: () => null, blocked: () => null, waterTop: () => -Infinity };
 const measured = new WeakMap<RotorVehicleDefinition, Omit<HeliEnvelope, "hurtImpact" | "hurtLanding">>();
 
 /** The envelope of `def`: its spec and shapes read, its accelerations measured by stepping it in open air, once a definition. */

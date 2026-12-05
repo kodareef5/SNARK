@@ -25,7 +25,7 @@ export function stepJetWreck(s: JetState, def: JetVehicleDefinition, world: JetW
   for (let i = 0; i < count; i++) {
     const before = { ...s };
     // In the water it slows hard and sinks; in the air it falls with a little drag.
-    const wet = s.y + p.clearance < world.waterAt(s.x, s.z), keep = 1 - (wet ? 2.5 : .05) * dt, spin = 1 - (wet ? 2 : .35) * dt;
+    const wet = s.y + p.clearance < world.waterTop(s.x, s.y + p.clearance, s.z), keep = 1 - (wet ? 2.5 : .05) * dt, spin = 1 - (wet ? 2 : .35) * dt;
     s.vx *= keep; s.vz *= keep; s.vy = wet ? s.vy * keep - 1.5 * dt : s.vy * keep - p.gravity * dt;
     s.pitchRate *= spin; s.yawRate *= spin; s.rollRate *= spin;
     q[0] = s.qx; q[1] = s.qy; q[2] = s.qz; q[3] = s.qw;

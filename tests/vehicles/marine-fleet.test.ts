@@ -9,7 +9,7 @@ import { boatShapes } from "../../shared/world/vehicle-shapes.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 
-const sea: BoatWorld = { waterAt: () => 0, groundAt: () => -50, blocked: () => null, penetration: () => null };
+const sea: BoatWorld = { waterTop: () => 0, groundAt: () => -50, blocked: () => null, penetration: () => null };
 const helm = { pilot: true, throttle: 1, steer: 0, neutral: false };
 
 const speedOf = (b: BoatState): number => Math.hypot(b.vx, b.vz);
@@ -137,7 +137,7 @@ test("both catamaran hulls have buoyancy and solid keels separated by open water
     }
     expect(boatMeetsCapsule(def, frame, 0, model.draft - .15, 0, .12, .3)).toBeNull();
     const a = createBoat(def.spec, 0, -model.draft, 0), b = { ...a };
-    const starboardDry = { ...sea, waterAt: (x: number, z: number) => x < 0 && z < model.length * -.38 ? -Infinity : 0 };
+    const starboardDry = { ...sea, waterTop: (x: number, _y: number, z: number) => x < 0 && z < model.length * -.38 ? -Infinity : 0 };
     a.engineRpm = b.engineRpm = def.spec.maxRpm;
     stepBoat(a, helm, def, sea); stepBoat(b, helm, def, starboardDry);
     expect(b.vz).toBeCloseTo(a.vz * .5, 3);

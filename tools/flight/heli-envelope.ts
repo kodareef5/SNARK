@@ -26,7 +26,7 @@ export function aloft(w: CollisionWorld, x: number, z: number, y = 60, yaw = 0):
 interface Met { impact: number; land: number; rotor: boolean; blocked: string | null; fuel: number }
 
 /** Open air with nothing in it, for what level flight does far from anything (the map's edge would stop a long run). */
-const SKY: HelicopterWorld = { support: () => null, blocked: () => null, waterAt: () => -Infinity };
+const SKY: HelicopterWorld = { support: () => null, blocked: () => null, waterTop: () => -Infinity };
 
 function run(w: CollisionWorld | null, s: HelicopterState, ticks: number, keys: (t: number, s: HelicopterState) => HelicopterInput, each?: (t: number, s: HelicopterState) => boolean | void): Met {
   const hw = w ? helicopterWorld(w) : SKY, met: Met = { impact: 0, land: 0, rotor: false, blocked: null, fuel: 0 };
