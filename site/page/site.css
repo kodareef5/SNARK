@@ -170,72 +170,196 @@ h1 { font-size: clamp(2.1rem, 4.1vw, 4.25rem); letter-spacing: -.038em; line-hei
 .panel p { color: var(--muted); }
 .panel a:focus-visible, .panel summary:focus-visible { outline-offset: -3px; }
 
-/* The worlds: the totals, what the list says of itself, and a card for each world. */
+/* The worlds: the totals and what the list says of itself. */
 .totals { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: .92rem; }
 .totals b { font-weight: inherit; font-size: 1.19rem; color: var(--ice); margin-right: .15em; }
 .said { font-size: 1.06rem; }
-.said:empty, .own, .worlds:empty { display: none; }
+.said:empty, .own { display: none; }
 [data-state="empty"] .own, [data-state="full"] .own { display: block; }
-.worlds { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-/* While the lists are asked: the places of two worlds to come. */
-[data-state="loading"] .worlds:empty { display: block; height: 180px; opacity: .55; background: repeating-linear-gradient(180deg, var(--card) 0 84px, transparent 84px 96px); }
-
-.world { position: relative; isolation: isolate; min-width: 0; overflow: hidden; background: var(--card); border: 1px solid var(--edge); border-radius: 4px; }
-.world::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--card-shade); }
-.world.featured::before { background: var(--card-featured), var(--card-shade); }
-.world.featured { border-color: #c6e9faad; }
-.world:has(a.world-join:is(:hover, :focus-visible)) { border-color: var(--edge-lit); box-shadow: inset 0 0 0 1px #dcf6ff; }
-.world-join {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 0 14px;
-  min-height: 50px;
-  padding: 9px 12px 8px;
-  color: inherit;
-  text-decoration: none;
-}
-.world-id { display: grid; gap: 3px; min-width: 0; }
-.world h3 { font-size: 1.19rem; line-height: 1.1; overflow-wrap: anywhere; }
-.world-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; font-size: .87rem; color: var(--muted); overflow-wrap: anywhere; }
-.world:has(details[open]) .world-about { display: block; }
-.world-count { font-size: .92rem; color: var(--muted); white-space: nowrap; }
-.world-count b { font-weight: inherit; font-size: 1.19rem; color: var(--ice); }
-.arrow { color: #edfaff; font-size: 1.2rem; }
+.stale { font-size: .87rem; }
 .mark { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--label); }
 .mark.warm { color: var(--warm); }
-.world.full h3, .world.full .world-count b { color: var(--muted); }
+/* While the lists are asked: the places of rows to come. */
+.places { display: none; height: 196px; opacity: .5; background: repeating-linear-gradient(180deg, var(--card) 0 34px, transparent 34px 40px); }
+[data-state="loading"] .places { display: block; }
 
-.world details { border-top: 1px solid var(--edge); }
-.world summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-  min-height: 38px;
-  padding: 5px 12px;
-  list-style: none;
-  cursor: pointer;
-  font-size: .87rem;
-  color: var(--muted);
+/*
+ * The worlds table. This rule names its measures: the least a name takes, each other column's width, a row's height,
+ * a field's height and the panel's padding the table bleeds through. --needs is the width the chosen columns take:
+ * the script sets --on-map and the like to 1 for a column that is shown.
+ */
+#worlds {
+  --w-name: 13.4rem;
+  --w-map: 5.8rem;
+  --w-type: 2.8rem;
+  --w-survivors: 6rem;
+  --w-peak: 2.9rem;
+  --w-release: 4.5rem;
+  --w-listed: 4.1rem;
+  --w-host: 11rem;
+  --w-tags: 12rem;
+  --w-discord: 9rem;
+  --w-about: 18rem;
+  --w-more: 2rem;
+  --row: 2.5rem;
+  --field: 2.25rem;
+  --pad: 20px;
+  --cell: .4rem;
+  --details: 44rem;
+  --row-line: #b7dbea2b;
+  --row-lit: #dcf6ff14;
+  --row-featured: #7fc3e324;
+  --head-fill: #0c2942;
+  --needs: calc(var(--w-name) + var(--w-more) + var(--on-map, 0) * var(--w-map) + var(--on-type, 0) * var(--w-type) + var(--on-survivors, 0) * var(--w-survivors)
+    + var(--on-peak, 0) * var(--w-peak) + var(--on-release, 0) * var(--w-release) + var(--on-listed, 0) * var(--w-listed) + var(--on-host, 0) * var(--w-host)
+    + var(--on-tags, 0) * var(--w-tags) + var(--on-discord, 0) * var(--w-discord) + var(--on-about, 0) * var(--w-about));
 }
-.world summary::-webkit-details-marker, .changelog summary::-webkit-details-marker { display: none; }
-.world-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-width: 0; overflow-wrap: anywhere; }
-.cue { flex: none; color: var(--ice); }
-.cue::after, .changelog summary::after {
+/*
+ * Beside the picture the page's column is no narrower than the table's first columns (their widths above, summed), so
+ * the panels stand at one width. Past that the worlds grow to the right as far as the chosen columns need, and no
+ * further than the screen.
+ */
+@media (min-width: 900px) and (orientation: landscape) {
+  .page { grid-template-columns: minmax(0, max(var(--column), min(41.5rem + 2px, 100vw - 2 * var(--gutter)))); }
+  #worlds { width: max(100%, min(var(--needs) + 2px, 100vw - 2 * var(--gutter))); }
+}
+
+/* The finder: the search, the dropdowns, the ticks and the choice of columns. */
+.finder { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.find { flex: 1 1 13rem; min-width: 0; }
+.find input, .pick select, .chooser, .pager button {
+  height: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background-color: var(--well);
+  color: var(--glass-ink);
+  font: inherit;
+  font-size: .92rem;
+  text-shadow: inherit;
+}
+.find input { width: 100%; padding: 0 .7rem; }
+.find input::placeholder { color: var(--muted); opacity: .75; }
+.pick select, .chooser { padding: 0 1.8rem 0 .7rem; cursor: pointer; }
+.pick select {
+  max-width: 12rem;
+  appearance: none;
+  text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 15px) 55%, calc(100% - 10px) 55%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+.find input:hover, .pick select:hover, .chooser:hover, .pager button:hover { border-color: var(--edge-lit); }
+.finder :focus-visible, .count :focus-visible, .pager :focus-visible, .frame:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.ticks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
+.tick { display: inline-flex; align-items: center; gap: .4rem; min-height: var(--field); font-size: .92rem; cursor: pointer; }
+.tick input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--bar); cursor: pointer; }
+.chooser { position: relative; margin-left: auto; }
+.chooser::after, .toggle::after, .pager button[aria-label]::after {
   content: "";
-  display: inline-block;
+  display: block;
   width: .45em;
   height: .45em;
-  margin: 0 .15em .2em .55em;
   border: solid currentColor;
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
 }
-details[open] > summary .cue::after, .changelog details[open] > summary::after { transform: rotate(-135deg); margin-bottom: -.05em; }
-.world summary:hover .cue { text-decoration: underline; text-underline-offset: .2em; }
+.chooser::after { position: absolute; right: .8rem; top: calc(50% - .35em); }
+.chooser[aria-expanded="true"]::after { transform: rotate(-135deg); top: calc(50% - .1em); }
+.columns { flex-basis: 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 18px; margin: 0; padding: 2px 12px; border: 1px solid var(--edge); background: var(--well); }
 
-.world-details { display: grid; gap: 14px; padding: 6px 12px 14px; }
+/* What the view keeps of the list, the way back to all of it, and the pages. */
+.count { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; min-height: 2rem; font-size: .92rem; }
+.count p { color: var(--glass-ink); }
+.count b { font-weight: inherit; font-size: 1.06rem; color: var(--ice); }
+.linkish { margin-left: .9rem; padding: 0; border: 0; background: none; color: var(--ice); font: inherit; text-shadow: inherit; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+.pager { display: flex; align-items: center; gap: 6px; font-size: .92rem; color: var(--muted); }
+.pager span:not(:empty) { margin-inline: 6px; white-space: nowrap; }
+.pager button { padding: 0 .9rem; cursor: pointer; }
+.pager button[aria-label] { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; }
+.pager button[data-page="previous"][aria-label]::after { transform: translateX(.12em) rotate(135deg); }
+.pager button[data-page="next"][aria-label]::after { transform: translateX(-.12em) rotate(-45deg); }
+.pager button[aria-disabled="true"] { opacity: .4; cursor: default; border-color: var(--edge); }
+.pager.below { justify-content: center; padding-top: 2px; }
+.none { padding: 14px 0 6px; font-size: 1.06rem; }
+
+/* The table: it bleeds to the panel's edges, its head stays at the top of the screen, and columns past the screen scroll in its frame alone. */
+.frame { margin-inline: calc(-1 * var(--pad)); border-block: 1px solid var(--edge); container-type: inline-size; }
+.frame.scrolls { overflow-x: auto; }
+.worlds { width: 100%; min-width: var(--needs); table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: .9rem; }
+.col-map { width: var(--w-map); }
+.col-type { width: var(--w-type); }
+.col-survivors { width: var(--w-survivors); }
+.col-peak { width: var(--w-peak); }
+.col-release { width: var(--w-release); }
+.col-listed { width: var(--w-listed); }
+.col-host { width: var(--w-host); }
+.col-tags { width: var(--w-tags); }
+.col-discord { width: var(--w-discord); }
+.col-about { width: var(--w-about); }
+.col-more { width: var(--w-more); }
+.worlds th, .worlds td { height: var(--row); padding: 0 var(--cell); overflow: hidden; font-weight: inherit; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.worlds tr > :first-child { padding-inline-start: var(--pad); }
+.worlds .c-survivors, .worlds .c-peak { text-align: end; }
+.worlds .c-more { padding: 0; }
+/* Words after a column of numbers stand a little off it. */
+.worlds .c-release { padding-inline-start: calc(var(--cell) + .3rem); }
+
+.worlds thead th { position: sticky; top: 0; z-index: 2; height: 2.125rem; overflow: visible; background: var(--head-fill); box-shadow: inset 0 -1px var(--edge); }
+.worlds thead button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--label);
+  font: inherit;
+  font-size: .76rem;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+.worlds thead button:hover, .worlds thead [aria-sort$="ending"] button { color: var(--glass-ink); }
+.worlds thead button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* The order's arrow: up for A first or the least first, down the other way round. */
+.worlds thead [aria-sort$="ending"] button::after { content: ""; flex: none; border: 4px solid transparent; border-top: 0; border-bottom: 5px solid currentColor; }
+.worlds thead [aria-sort="descending"] button::after { transform: rotate(180deg); }
+/* A column of numbers keeps its head over their last digit, with the arrow before it. */
+.worlds thead :is(.c-survivors, .c-peak) button { flex-direction: row-reverse; }
+
+.world > * { border-top: 1px solid var(--row-line); }
+.world:first-child > * { border-top: 0; }
+.world.featured > * { background: var(--row-featured); }
+.world:hover > *, .world:has(:focus-visible) > *, .world.open > * { background: var(--row-lit); }
+.world:has(a.join) { cursor: pointer; }
+.named { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.join { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--glass-ink); font-size: .97rem; text-decoration: none; }
+.world:has(a.join):hover .join { text-decoration: underline; text-underline-offset: .2em; }
+.world a.join:focus-visible { outline-offset: -2px; }
+.world.full .join, .world.full .c-survivors b { color: var(--muted); }
+.icon { flex: none; display: inline-flex; }
+.icon svg { width: .8rem; height: .8rem; fill: currentColor; fill-rule: evenodd; }
+/* The featured mark stands in the row's margin, so every name starts at one edge. */
+.c-name { position: relative; }
+.icon.star { position: absolute; left: calc((var(--pad) - .8rem) / 2); top: calc(50% - .4rem); color: var(--gold); }
+.icon.lock { color: var(--muted); }
+.c-survivors { color: var(--muted); font-variant-numeric: tabular-nums; }
+.c-survivors b { font-weight: inherit; font-size: 1rem; color: var(--ice); }
+.c-peak, .c-release { font-variant-numeric: tabular-nums; }
+.nil { color: var(--muted); opacity: .55; }
+.toggle { display: grid; place-items: center; width: 100%; height: var(--row); padding: 0; border: 0; background: none; color: var(--ice); cursor: pointer; }
+.toggle:hover { color: var(--edge-lit); }
+.toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
+.toggle::after { margin-top: -.2em; }
+.toggle[aria-expanded="true"]::after { transform: rotate(-135deg); margin-top: .2em; }
+
+/* A world's details, open under its row: no wider than the frame, and still while the columns scroll. */
+.worlds .world-more > td { height: auto; padding: 0; overflow: visible; white-space: normal; background: var(--well); border-top: 1px solid var(--row-line); }
+.world-details { position: sticky; left: 0; display: grid; gap: 14px; width: min(100cqw, var(--details)); padding: 12px var(--pad) 16px; }
+.world-details .about { color: var(--glass-ink); font-size: .92rem; overflow-wrap: anywhere; }
 /* Three facts to a row where they fit at --fact-min each, and fewer where they do not. */
 .facts { --gap: 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(var(--fact-min), (100% - 2 * var(--gap)) / 3), 1fr)); gap: 9px var(--gap); }
 .facts .wide { grid-column: 1 / -1; }
@@ -246,6 +370,23 @@ details[open] > summary .cue::after, .changelog details[open] > summary::after {
 .tags { list-style: none; margin: 3px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .tags li { max-width: 100%; padding: 2px 8px; border: 1px solid var(--edge); background: var(--chip); font-size: .87rem; overflow-wrap: anywhere; }
 .tags span { color: var(--muted); }
+
+/* A phone's width: fewer columns to start with, a name on two lines, and fields a thumb finds. */
+@media (max-width: 760px) {
+  #worlds { --pad: 14px; }
+}
+@media (max-width: 699px) {
+  #worlds { --w-name: 7rem; --w-survivors: 5.25rem; --w-more: 2.75rem; --row: 2.75rem; --field: 2.75rem; }
+  .find { flex-basis: 100%; }
+  .find input, .pick select { font-size: 1rem; }
+  .pick { flex: 1 1 0; min-width: 0; }
+  .pick select { width: 100%; max-width: none; }
+  .join { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }
+  .icon.star { position: static; }
+  .worlds .c-survivors { white-space: normal; }
+  .pager.below { flex-wrap: wrap; }
+  .pager.below span { flex-basis: 100%; margin: 0; text-align: center; order: -1; }
+}
 
 /* The peaks: a bar for each hour heard, bare baseline for an hour unheard, nothing before the world was listed. */
 .history figcaption, .axis { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; font-size: .78rem; color: var(--muted); }
@@ -276,6 +417,9 @@ details[open] > summary .cue::after, .changelog details[open] > summary::after {
 /* The changelog, laid out as the title's: a release, its features, their lines. */
 .changelog { gap: 0; }
 .changelog details + details { margin-top: .7rem; padding-top: .6rem; border-top: 1px solid var(--edge); }
+.changelog summary::-webkit-details-marker { display: none; }
+.changelog summary::after { content: ""; display: inline-block; width: .45em; height: .45em; margin: 0 .15em .2em .55em; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.changelog details[open] > summary::after { transform: rotate(-135deg); margin-bottom: -.05em; }
 .changelog summary { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; list-style: none; cursor: pointer; color: var(--ice); }
 .changelog h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .65rem; color: var(--gold); font-size: 1.19rem; }
 .changelog time { font-size: .82rem; color: #e1e7e7; }
@@ -302,9 +446,6 @@ footer p { font-size: .8rem; }
   h1 { font-size: clamp(2rem, 9vw, 3.5rem); }
   .panel-head { padding: 8px 24px 7px 17px; }
   .panel-body { padding: 12px 14px 20px; }
-  .world-join { gap: 0 10px; padding-inline: 10px; }
-  .world summary { padding-inline: 10px; min-height: 44px; }
-  .world-details { padding-inline: 10px; }
   .facts { --gap: 14px; }
   .quiet a { min-height: 40px; }
   footer { padding-block: 18px 10px; font-size: .8rem; }

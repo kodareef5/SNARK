@@ -1,5 +1,5 @@
-// The lobby site: its list's states, order and what it reads off a listing (client/core/lobby.ts), its sample lobbies
-// (client/core/lobby-samples.ts), and what its build writes (tools/site.ts).
+// The lobby site: its list's states, order, waits and kept answers (client/core/lobby.ts), its table of worlds
+// (client/core/lobby-table.ts), its sample lobbies (client/core/lobby-samples.ts), and what its build writes (tools/site.ts).
 
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -7,9 +7,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { worldUrl } from "../../client/core/address.ts";
 import { PEAKS_MOST, listingsOf, type Listing } from "../../client/core/directories.ts";
-import { eachDrawn, featuredFirst, hourWords, lobby, lobbyTotals, peaksRead, playTarget, releaseBehind, spanWords } from "../../client/core/lobby.ts";
+import { FAILED_WAIT_MOST, KEPT_GOOD_MS, agoWords, eachDrawn, featuredFirst, hasRoom, hourWords, keptOf, keptRead, lobby, lobbyOf, lobbyTotals, peaksRead, playTarget, releaseBehind, spanWords, waitAgain } from "../../client/core/lobby.ts";
 import { SAMPLES, sampleAnswers, sampleNamed, type Sample } from "../../client/core/lobby-samples.ts";
-import { ABOUT_MAX, TAGS_MAX } from "../../shared/listing.ts";
+import { COLUMNS, COLUMNS_NARROW, COLUMNS_WIDE, PAGE_ROWS, VIEW, columnsOf, hashOf, matching, pageOf, sortedBy, tableOf, viewOf, type Column, type View } from "../../client/core/lobby-table.ts";
+import { ABOUT_MAX, READ_AGAIN, TAGS_MAX } from "../../shared/listing.ts";
 import { WIKI_FILE_MOST, buildSite, changelogBlock, fill, siteOf, sourceOf, wikiTakes, type Built } from "../../tools/site.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
@@ -133,7 +134,7 @@ const sampled = (sample: Sample) => lobby(sampleAnswers(sample, "1.2.4", NOW));
 
 test("each sample lobby shows its case, and no sample row is one a list could not send", () => {
   expect(SAMPLES.map((sample) => [sample, sampled(sample).state])).toEqual([
-    ["varied", "open"], ["one", "open"], ["many", "open"], ["full", "full"], ["empty", "empty"], ["down", "unreachable"], ["loading", "loading"],
+    ["varied", "open"], ["one", "open"], ["many", "open"], ["2000", "open"], ["full", "full"], ["empty", "empty"], ["stale", "open"], ["down", "unreachable"], ["loading", "loading"],
   ]);
   for (const sample of SAMPLES) {
     const sent = (sampleAnswers(sample, "1.2.4", NOW) ?? []).flatMap((rows) => rows ?? []) as { online: boolean }[];
@@ -162,6 +163,173 @@ test("the varied sample stretches each thing a listing holds", () => {
   expect(Object.entries(cases).filter(([, is]) => !worlds.some(is)).map(([name]) => name)).toEqual([]);
   // This hour's peak is never under the count the world gives now.
   expect(worlds.filter((w) => w.peaks.length > 0 && w.peaks.at(-1)! < w.players).map((w) => w.name)).toEqual([]);
+});
+
+test("the crowd sample is 2,000 worlds from a seed: the same each time, and as mixed as a real list", () => {
+  const { worlds } = sampled("2000"), share = (is: (w: Listing) => boolean) => worlds.filter(is).length / worlds.length;
+  expect(worlds.length).toBe(2000);
+  expect(sampleAnswers("2000", "1.2.4", NOW)).toEqual(sampleAnswers("2000", "1.2.4", NOW));
+  // Mostly small or empty, a few large, some full.
+  expect(share((w) => w.players <= 4)).toBeGreaterThan(0.6);
+  expect(share((w) => w.players === 0)).toBeGreaterThan(0.2);
+  expect([share((w) => w.players >= 100) > 0, share((w) => w.players >= 100) < 0.05, share((w) => !hasRoom(w)) > 0.01, share((w) => !hasRoom(w)) < 0.2]).toEqual([true, true, true, true]);
+  // The five cities and maps of a host's making, both rules, passwords, releases behind, a few featured.
+  const maps = tableOf(worlds).maps;
+  expect(maps.slice(0, 5).map((m) => m.name).sort()).toEqual(["Las Vegas", "Los Angeles", "Miami", "San Francisco", "Tampa"]);
+  expect(maps.length).toBeGreaterThan(10);
+  expect(worlds.filter((w) => w.featured).length).toBeLessThan(10);
+  for (const some of [(w: Listing) => w.pve, (w: Listing) => !w.pve, (w: Listing) => w.password, (w: Listing) => releaseBehind(w.version, "1.2.4"), (w: Listing) => w.featured, (w: Listing) => w.mapId === "", (w: Listing) => w.discord !== ""]) {
+    expect(share(some)).toBeGreaterThan(0);
+    expect(share(some)).toBeLessThan(0.7);
+  }
+  // Names long and short and in other scripts, tags of many kinds, hosts with several worlds.
+  const lengths = worlds.map((w) => w.name.length), tags = new Set(worlds.flatMap((w) => Object.keys(w.tags))), hosts = new Set(tableOf(worlds).rows.map((r) => r.host));
+  expect([Math.min(...lengths) <= 2, Math.max(...lengths) >= 70, tags.size >= 8, hosts.size < worlds.length]).toEqual([true, true, true, true]);
+  for (const script of [/\p{Script=Han}/u, /\p{Script=Hangul}/u, /\p{Script=Cyrillic}/u, /\p{Script=Arabic}/u]) expect(worlds.some((w) => script.test(w.name))).toBe(true);
+  expect(worlds.filter((w) => w.peaks.length > 0 && w.peaks.at(-1)! < w.players).length).toBe(0);
+});
+
+/** A table of a few worlds a search, the filters and each order tell apart. */
+const few = () => tableOf(lobby([[
+  row("ours", { name: "Official Miami", featured: true, players: 3, max: 40, since: 5_000, peaks: [9, 3] }),
+  row("reef", { name: "Reef", pve: true, players: 9, about: "Tames kept safe at Café Corail.", tags: { rates: "3x", region: "eu" }, version: "0.0.18", since: 9_000, peaks: [4, 9] }),
+  row("packed", { name: "Packed House", map: "Tampa", mapId: "core:tampa", players: 10, discord: "https://discord.gg/packed", since: 1_000, peaks: [10] }),
+  row("locked", { name: "Bay Lock", map: "TAMPA", password: true, players: 9, tags: { rates: "10x" }, version: "" }),
+  row("tokyo", { name: "恐竜サバイバル 東京", pve: true, players: 0, since: 7_000, peaks: [-1, 2, 0] }),
+]]).worlds);
+const found = (view: Partial<View>, table = few()) => matching(table, { ...VIEW, ...view }).map((r) => r.world.name);
+
+test("a search finds a world by its name, map, blurb, tags or host, every word of it, whatever the case or accents", () => {
+  expect(found({ q: "reef" })).toEqual(["Reef"]);
+  expect(found({ q: "  TAMPA " })).toEqual(["Packed House", "Bay Lock"]);
+  expect(found({ q: "cafe corail" })).toEqual(["Reef"]);
+  expect([found({ q: "rates=3x" }), found({ q: "region" }), found({ q: "3x eu" }), found({ q: "3x tampa" })]).toEqual([["Reef"], ["Reef"], ["Reef"], []]);
+  expect([found({ q: "locked.example" }), found({ q: "東京" }), found({ q: "ｒｅｅｆ" })]).toEqual([["Bay Lock"], ["恐竜サバイバル 東京"], ["Reef"]]);
+  expect(found({ q: "" }).length).toBe(5);
+  expect(found({ q: "nothing has this" })).toEqual([]);
+});
+
+test("in the lobby's own order a search puts the worlds it finds by name before those it finds by other words", () => {
+  const table = tableOf(lobby([[row("a", { name: "Harbor", about: "Near the reef.", players: 9 }), row("b", { name: "Reef Two", players: 1 }), row("c", { name: "Old Reef", players: 4 }), row("d", { name: "Ours", featured: true, about: "reef" })]]).worlds);
+  expect(found({}, table)).toEqual(["Ours", "Harbor", "Old Reef", "Reef Two"]);
+  expect(found({ q: "reef" }, table)).toEqual(["Old Reef", "Reef Two", "Ours", "Harbor"]);
+  // A chosen order is the column's alone.
+  expect(found({ q: "reef", sort: "survivors", desc: true }, table)).toEqual(["Harbor", "Old Reef", "Ours", "Reef Two"]);
+});
+
+test("the filters keep a type, a map, the worlds with room and the worlds that ask no password", () => {
+  expect([found({ type: "pve" }), found({ type: "pvp" }).length]).toEqual([["Reef", "恐竜サバイバル 東京"], 3]);
+  expect([found({ map: "Tampa" }), found({ map: "tampa" }), found({ map: "Atlantis" })]).toEqual([["Packed House", "Bay Lock"], ["Packed House", "Bay Lock"], []]);
+  expect(found({ room: true })).not.toContain("Packed House");
+  expect(found({ open: true })).not.toContain("Bay Lock");
+  expect(found({ type: "pvp", map: "Tampa", room: true, open: true })).toEqual([]);
+  const table = few();
+  // The maps present with their counts, a spelling in other case being the same map; and each type's count.
+  expect([table.maps, table.pve, table.pvp]).toEqual([[{ name: "Miami", key: "miami", count: 3 }, { name: "Tampa", key: "tampa", count: 2 }], 2, 3]);
+});
+
+test("a column orders the worlds, a second press turns it round, and a world that says nothing is last either way", () => {
+  // The lobby's own order has the featured world first; no column's order does.
+  expect(found({})).toEqual(["Official Miami", "Packed House", "Bay Lock", "Reef", "恐竜サバイバル 東京"]);
+  expect(found({ sort: "survivors", desc: true })).toEqual(["Packed House", "Bay Lock", "Reef", "Official Miami", "恐竜サバイバル 東京"]);
+  expect(found({ sort: "survivors" })).toEqual(["恐竜サバイバル 東京", "Official Miami", "Bay Lock", "Reef", "Packed House"]);
+  expect(found({ sort: "name" })).toEqual(["Bay Lock", "Official Miami", "Packed House", "Reef", "恐竜サバイバル 東京"]);
+  expect(found({ sort: "name", desc: true })).toEqual(["恐竜サバイバル 東京", "Reef", "Packed House", "Official Miami", "Bay Lock"]);
+  // Worlds equal in the column go by survivors and then name.
+  expect(found({ sort: "type" })).toEqual(["Packed House", "Bay Lock", "Official Miami", "Reef", "恐竜サバイバル 東京"]);
+  expect(found({ sort: "map", desc: true })).toEqual(["Packed House", "Bay Lock", "Reef", "Official Miami", "恐竜サバイバル 東京"]);
+  expect([found({ sort: "peak", desc: true }), found({ sort: "peak" })]).toEqual([["Packed House", "Reef", "Official Miami", "恐竜サバイバル 東京", "Bay Lock"], ["恐竜サバイバル 東京", "Reef", "Official Miami", "Packed House", "Bay Lock"]]);
+  expect([found({ sort: "release", desc: true }).slice(-2), found({ sort: "release" }).slice(0, 1).concat(found({ sort: "release" }).slice(-1))]).toEqual([["Reef", "Bay Lock"], ["Reef", "Bay Lock"]]);
+  // Listed the longest first, and a world the list gives no date for last.
+  expect([found({ sort: "listed", desc: true }), found({ sort: "listed" })]).toEqual([["Packed House", "Official Miami", "恐竜サバイバル 東京", "Reef", "Bay Lock"], ["Reef", "恐竜サバイバル 東京", "Official Miami", "Packed House", "Bay Lock"]]);
+  // Words go as a reader orders them: 3x before 10x.
+  expect([found({ sort: "host" })[0], found({ sort: "tags" }).slice(0, 2), found({ sort: "discord" })[0], found({ sort: "about" })[0]]).toEqual(["Bay Lock", ["Reef", "Bay Lock"], "Packed House", "Reef"]);
+  for (const column of COLUMNS) expect(found({ sort: column }).length).toBe(5);
+
+  const first = (column: Column) => sortedBy(VIEW, column);
+  expect([first("name").desc, first("map").desc, first("survivors").desc, first("peak").desc, first("release").desc, first("listed").desc]).toEqual([false, false, true, true, true, true]);
+  expect(sortedBy({ ...VIEW, sort: "name", page: 4 }, "name")).toEqual({ ...VIEW, sort: "name", desc: true, page: 1 });
+  expect(sortedBy({ ...VIEW, sort: "name", desc: true, q: "reef" }, "peak")).toEqual({ ...VIEW, sort: "peak", desc: true, q: "reef" });
+});
+
+test("the table is read in pages of fifty, and a page past the end is the last", () => {
+  expect(PAGE_ROWS).toBe(50);
+  expect(pageOf(2000, 1)).toEqual({ page: 1, pages: 40, from: 0, to: 50 });
+  expect(pageOf(84, 2)).toEqual({ page: 2, pages: 2, from: 50, to: 84 });
+  expect([pageOf(84, 9).page, pageOf(84, 0).page, pageOf(84, NaN).page, pageOf(0, 3)]).toEqual([2, 1, 1, { page: 1, pages: 1, from: 0, to: 0 }]);
+  const { worlds } = sampled("2000"), all = matching(tableOf(worlds), VIEW), second = pageOf(all.length, 2);
+  expect(all.slice(second.from, second.to).map((r) => r.world.address)).toEqual(worlds.slice(50, 100).map((w) => w.address));
+});
+
+test("a view is a link: the address holds it after #, a plain anchor leaves it, and nonsense is the fresh page's", () => {
+  const view: View = { q: "reef & co=1", type: "pve", map: "San Francisco", room: true, open: true, sort: "survivors", desc: true, page: 3 };
+  expect(hashOf(view)).toBe("#q=reef%20%26%20co%3D1&type=pve&map=San%20Francisco&room=1&open=1&sort=-survivors&page=3");
+  expect(viewOf(hashOf(view))).toEqual(view);
+  for (const column of COLUMNS) for (const desc of [false, true]) expect(viewOf(hashOf({ ...VIEW, sort: column, desc }))).toEqual({ ...VIEW, sort: column, desc });
+  expect([hashOf(VIEW), hashOf({ ...VIEW, q: "  " }), hashOf({ ...VIEW, q: " reef " }), hashOf({ ...VIEW, sort: "name" }), hashOf({ ...VIEW, page: 2 })]).toEqual(["", "", "#q=reef", "#sort=name", "#page=2"]);
+  expect([viewOf(""), viewOf("#")]).toEqual([VIEW, VIEW]);
+  // The page's own anchors name no view.
+  expect([viewOf("#host"), viewOf("#worlds"), viewOf("#changelog")]).toEqual([undefined, undefined, undefined]);
+  expect(viewOf("#q=reef+bay&type=war&sort=-nothing&page=0&room=yes&open=1&x=%E0%A4%A&=1")).toEqual({ ...VIEW, q: "reef bay", open: true });
+  expect(viewOf(`#q=${"a".repeat(200)}&page=2.5`)).toEqual({ ...VIEW, q: "a".repeat(80) });
+});
+
+test("the columns a visitor chose are kept, and a screen with no choice starts with its own", () => {
+  expect([columnsOf(null, false), columnsOf(null, true), columnsOf("nonsense", true), columnsOf('{"a":1}', false)]).toEqual([[...COLUMNS_WIDE], [...COLUMNS_NARROW], [...COLUMNS_NARROW], [...COLUMNS_WIDE]]);
+  // The table's order is kept whatever order they were chosen in, the name is always there, and a column nobody knows is not.
+  expect(columnsOf('["about","map","colour"]', true)).toEqual(["name", "map", "about"]);
+  expect(columnsOf("[]", false)).toEqual(["name"]);
+  expect(COLUMNS_WIDE.concat(COLUMNS_NARROW).filter((c) => !COLUMNS.includes(c))).toEqual([]);
+});
+
+test("2,000 worlds are searched, filtered and ordered by every column in well under a second", () => {
+  const { worlds } = sampled("2000"), began = performance.now(), table = tableOf(worlds);
+  let seen = 0;
+  for (const q of ["", "r", "re", "ree", "reef", "miami 5x", "東京", "example.net pve"]) {
+    seen += matching(table, { ...VIEW, q }).length;
+    for (const column of COLUMNS) for (const desc of [false, true]) seen += matching(table, { ...VIEW, q, sort: column, desc, type: desc ? "pvp" : "", room: desc }).length;
+  }
+  const took = performance.now() - began;
+  expect(seen).toBeGreaterThan(20_000);
+  // 184 views of 2,000 rows take some tens of ms; the bound is loose so a busy machine passes.
+  expect(took).toBeLessThan(5_000);
+  // Each order is a whole order: no world lost, none twice.
+  for (const column of COLUMNS) expect(new Set(matching(table, { ...VIEW, sort: column }).map((r) => r.world.address)).size).toBe(2000);
+  const byCount = matching(table, { ...VIEW, sort: "survivors", desc: true }).map((r) => r.world.players);
+  expect(byCount).toEqual([...byCount].sort((a, b) => b - a));
+  expect(matching(table, { ...VIEW, q: "reef", map: "Miami", type: "pve", room: true, open: true }).every((r) => r.world.pve && r.world.map === "Miami" && hasRoom(r.world) && !r.world.password && /reef/i.test(r.words))).toBe(true);
+});
+
+test("a list is asked again when its answer says, between a minute and fifteen, and a minute after where it says nothing", () => {
+  expect([waitAgain(null), waitAgain(undefined), waitAgain(""), waitAgain("soon"), waitAgain("NaN")]).toEqual([60, 60, 60, 60, 60]);
+  expect([waitAgain("120"), waitAgain(" 300 "), waitAgain("90.2"), waitAgain("5"), waitAgain("0"), waitAgain("-40"), waitAgain("86400"), waitAgain("Infinity")]).toEqual([120, 300, 91, READ_AGAIN.least, READ_AGAIN.least, READ_AGAIN.least, READ_AGAIN.most, 60]);
+});
+
+test("a list that does not answer is asked again after a wait that doubles from a minute to ten", () => {
+  expect([1, 2, 3, 4, 5, 6, 60, 5000].map((failures) => waitAgain(null, failures))).toEqual([60, 120, 240, 480, 600, 600, 600, 600]);
+  expect(FAILED_WAIT_MOST).toBe(600);
+  // What an error's answer says is obeyed where it is longer.
+  expect([waitAgain("900", 1), waitAgain("90", 3), waitAgain("90", 1)]).toEqual([900, 240, 90]);
+});
+
+test("a list's last answer is kept with its time, and is good for a day", () => {
+  const HOUR = 3_600_000, answer = [row("reef"), row("away", { online: false }), { address: "nonsense" }];
+  const kept = keptOf(answer, NOW)!;
+  expect([kept.at, names(kept.rows)]).toEqual([NOW, ["reef"]]);
+  // Only a list of rows is an answer: an error's body is none.
+  expect([keptOf({ error: "resting" }, NOW), keptOf(null, NOW), keptOf(undefined, NOW), keptOf("[]", NOW)]).toEqual([undefined, undefined, undefined, undefined]);
+  expect(keptOf([], NOW)).toEqual({ at: NOW, rows: [] });
+
+  const text = JSON.stringify({ "https://a.example/directory": kept, "https://b.example/directory": keptOf([row("pier")], NOW - 30 * HOUR) });
+  const read = keptRead(text, NOW + 6 * 60_000);
+  expect(Object.keys(read)).toEqual(["https://a.example/directory"]);
+  // Kept answers make the lobby a list's own answers would, with a list that kept none being one that gave none.
+  expect([lobbyOf([read["https://a.example/directory"]!.rows, null]), lobbyOf([null]).state, lobbyOf(undefined).state]).toEqual([lobby([answer]), "unreachable", "loading"]);
+  expect([Object.keys(keptRead(text, NOW + KEPT_GOOD_MS - 1)).length, Object.keys(keptRead(text, NOW + KEPT_GOOD_MS)).length, Object.keys(keptRead(text, NOW - HOUR)).length]).toEqual([1, 0, 0]);
+  // What storage holds may be anything: it is read as a list's rows are, or not at all.
+  for (const bad of [null, "", "nonsense", "[]", "7", '{"a":7}', '{"a":{"at":"now","rows":[]}}', '{"a":{"at":1}}']) expect(keptRead(bad, NOW)).toEqual({});
+  expect(keptRead(JSON.stringify({ a: { at: NOW, rows: [{ ...row("x"), name: 7 }, row("pier", { players: 99 }), row("dune")] } }), NOW).a!.rows.map((w) => w.name)).toEqual(["7", "dune"]);
+  expect([agoWords(20_000), agoWords(6 * 60_000 + 5), agoWords(3 * HOUR)]).toEqual(["a moment ago", "6 minutes ago", "3 hours ago"]);
 });
 
 test("a world's address ends in a slash, without its page's name, query or fragment", () => {
@@ -239,14 +407,17 @@ test("the page says how to host with the clone command as text, and the hosting 
   expect(page).not.toMatch(/href="[^"]*\bhost\/"/);
 });
 
-test("the built pages hold no form and nothing to type in", async () => {
-  const { built } = await theSite();
-  const pages = built.files.filter((f) => f.endsWith(".html"));
-  expect(pages).toEqual(["index.html"]);
-  for (const file of pages) expect(readFileSync(join(out, file), "utf8")).not.toMatch(/<(form|input|select|textarea)\b/i);
-  // The script makes none either.
+test("the built page holds no form, submits nothing, and its script fetches nothing but the lists", async () => {
+  const { built, page } = await theSite();
+  expect(built.files.filter((f) => f.endsWith(".html"))).toEqual(["index.html"]);
+  // The search, the dropdowns and the ticks filter the page's own rows: nothing names them for a server.
+  expect(page).not.toMatch(/<form\b|<textarea\b|\b(action|method|formaction)=|<(input|select|button)\b[^>]*\bname=/i);
+  expect(page.match(/<(input|select)\b/g)!.length).toBe(5);
   const script = readFileSync(join(out, built.files.find((f) => f.endsWith(".js"))!), "utf8");
-  expect(script).not.toMatch(/["'`](form|input|select|textarea)["'`]/);
+  // One fetch, a GET with no body, and no other way out of the page.
+  expect(script.match(/\bfetch\(/g)!.length).toBe(1);
+  expect(script).toMatch(/\bfetch\(\w+\.list,\{cache:"no-store",signal:AbortSignal\.timeout\(\w+\)\}\)/);
+  expect(script).not.toMatch(/XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts|\.submit\(|\bimport\(|["'`](form|textarea|iframe|script|img)["'`]|\bmethod:|\bbody:/);
 });
 
 test("the build writes the changelog into the page, the newest release open and named for the script", async () => {

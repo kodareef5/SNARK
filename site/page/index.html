@@ -12,7 +12,7 @@
 <link rel="preload" as="image" href="{{posterTall}}" media="(orientation: portrait)">
 <link rel="preload" as="font" type="font/woff2" href="{{font}}" crossorigin>
 <link rel="stylesheet" href="{{css}}">
-<noscript><style>#list{display:none}</style></noscript>
+<noscript><style>.places{display:none}</style></noscript>
 <script type="module" src="{{js}}"></script>
 </head>
 <body>
@@ -35,11 +35,30 @@
 <div class="panel-body">
 <div class="samples" id="samples" hidden>
 <p><strong>Sample worlds.</strong> These are made up, to judge the look by. None can be joined.</p>
-<nav aria-label="Samples"><a href="?test">Varied</a><a href="?test=one">One</a><a href="?test=many">Many</a><a href="?test=full">All full</a><a href="?test=empty">None online</a><a href="?test=down">No list</a><a href="?test=loading">Loading</a><a href="./">The real list</a></nav>
+<nav aria-label="Samples"><a href="?test">Varied</a><a href="?test=one">One</a><a href="?test=many">Many</a><a href="?test=2000">2,000</a><a href="?test=full">All full</a><a href="?test=empty">None online</a><a href="?test=stale">Old list</a><a href="?test=down">No list</a><a href="?test=loading">Loading</a><a href="./">The real list</a></nav>
 </div>
 <p class="said" id="said" role="status"></p>
+<p class="stale" id="stale" hidden></p>
 <noscript><p class="said">The world list needs scripts.</p></noscript>
-<ul class="worlds" id="list"></ul>
+<div class="places" aria-hidden="true"></div>
+<div class="finder" id="finder" role="search" aria-label="Find a world" hidden>
+<label class="find"><span class="for-readers">Search the worlds</span><input id="q" type="search" placeholder="Search by name, map, tag or host" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
+<label class="pick"><span class="for-readers">Type</span><select id="type"><option value="">Any type</option><option value="pvp">PvP</option><option value="pve">PvE</option></select></label>
+<label class="pick"><span class="for-readers">Map</span><select id="map"><option value="">Any map</option></select></label>
+<div class="ticks">
+<label class="tick"><input id="room" type="checkbox"><span>Has room</span></label>
+<label class="tick"><input id="open" type="checkbox"><span>No password</span></label>
+<button type="button" class="chooser" id="chooser" aria-expanded="false" aria-controls="columns">Columns</button>
+</div>
+<fieldset class="columns" id="columns" hidden><legend class="for-readers">Columns shown</legend></fieldset>
+</div>
+<div class="count" id="count" hidden>
+<p><span id="matched" role="status"></span><button type="button" class="linkish" id="clear" hidden>Clear all</button></p>
+<nav class="pager" aria-label="Pages"><span id="paged"></span><button type="button" data-page="previous" aria-label="Previous page"></button><button type="button" data-page="next" aria-label="Next page"></button></nav>
+</div>
+<div class="frame" id="frame" hidden><table class="worlds" id="table" aria-labelledby="worlds-title"><colgroup id="cols"></colgroup><thead><tr id="heads"></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="none" id="none" hidden>No world matches.</p>
+<nav class="pager below" id="below" aria-label="Pages, under the table" hidden><button type="button" data-page="first">First</button><button type="button" data-page="previous">Previous</button><span id="paged-below"></span><button type="button" data-page="next">Next</button><button type="button" data-page="last">Last</button></nav>
 <p class="own">You can <a href="#host">host a world of your own</a>.</p>
 </div>
 </section>
