@@ -80,15 +80,15 @@ export function deskAt(h: Harness, x: number, z: number, team: number): number {
 }
 
 /** The founder of the Reds with a lit dish and a desk she sits at, and bob of the Blues standing in the open far off. */
-export function eyeCamp(o: CampOptions = {}): EyeCamp {
+export function eyeCamp(o: CampOptions & { bob?: { x: number; z: number } } = {}): EyeCamp {
   const fields = fieldsModule();
   const c = camp({ place, tribe: "Reds", items: { piece_uplink: 2 }, ...o, host: { ...o.host, modules: [uplink, fields.def, ...(o.host?.modules ?? [])] } });
   const { h, ada } = c;
   const dish = litDish(h, ada);
   const me = h.client(ada)!;
   const team = record(h, ada).team;
-  const desk = deskAt(h, HOME.x + 3, HOME.z, team);
-  const bob = survivor(h, "bob", { tribe: "Blues", at: { x: 900, z: 900 }, gear: ["pistol"] });
+  const e = h.ent(ada), desk = deskAt(h, h.world.ents.x[e]! + 3, h.world.ents.z[e]!, team);
+  const bob = survivor(h, "bob", { tribe: "Blues", at: o.bob ?? { x: 900, z: 900 }, gear: ["pistol"] });
   const blues = record(h, bob).team;
   me.admin = false;
   const seats = new Map<Client, number>();
