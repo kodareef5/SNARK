@@ -104,6 +104,27 @@ test("code a page needs only after its first frame is not in the script the firs
     "shared/anim/corpse.ts",
     "shared/anim/human-fall.ts",
     "shared/sim/loose.ts",
+    "client/core/ui/menu-pages.ts",
+    "client/core/ui/controls-help.ts",
+    "client/core/ui/controls-guide.ts",
+    "client/core/ui/keyboard.ts",
+    "client/core/ui/controller.ts",
+    "client/core/ui/creative.ts",
+    "client/core/ui/sundial.ts",
+    "client/core/ui/hammer.ts",
+    "client/core/templates.ts",
+    "shared/world/blueprint.ts",
+    "client/core/build-view.ts",
+    "client/core/ui/rise-screens.ts",
+    "client/core/ui/creator.ts",
+    "client/core/ui/choosing.ts",
+    "client/core/ui/play-screens.ts",
+    "client/core/ui/screens.ts",
+    "client/core/ui/pins-panel.ts",
+    "client/core/ui/structure.ts",
+    "client/core/ui/emotes.ts",
+    "client/core/ui/travel.ts",
+    "client/core/ui/naming.ts",
     ...SOUND_FILES,
     ...DEBUG_FILES,
   ];
@@ -117,6 +138,7 @@ test("code a page needs only after its first frame is not in the script the firs
   expect(fetchedBy("shell/main.ts")).toContain("./screen-faces.ts");
   expect(fetchedBy("core/game-app.ts")).toEqual(expect.arrayContaining(["./ui/storage.ts", "./debug/debug.ts", "./sound-late.ts"]));
   expect(fetchedBy("core/ui/bag-load.ts")).toContain("./bag-panels.ts");
+  expect(fetchedBy("core/ui/screens-load.ts")).toEqual(["./menu-pages.ts", "./rise-screens.ts", "./play-screens.ts"]);
 });
 
 test("the browser requests city rendering after it draws the first world frame", () => {

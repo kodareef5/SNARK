@@ -17,7 +17,7 @@ import { CHART_KEYS } from "./tactical.ts";
 import { T_FOLLOW, T_FOLLOW_ONE, T_MIC, T_SIC, T_STAY, T_STAY_ONE, T_USE, T_VIEW } from "./touch.ts";
 import { PLACEMENT_KEYS } from "./vehicle-placement.ts";
 import { VISOR_KEYS } from "./visor.ts";
-import type { TravelScreen } from "./ui/travel.ts";
+import type { TravelBase } from "./ui/travel-base.ts";
 
 // F3 toggles field telemetry. Shift+F3 opens the debug drawer and F8 saves its report.
 const DEBUG: KeyRow = {
@@ -78,7 +78,7 @@ const TERMINAL: KeyRow = {
   name: "terminal",
   keys: ["KeyE"],
   when: (c, _code, down, repeat) => down && !repeat && c.terminalAimed >= 0,
-  press: (c) => (c.ui.screen<TravelScreen>("travel").openAt(c.terminalAimed), true),
+  press: (c) => (c.ui.screen<TravelBase>("travel").openAt(c.terminalAimed), true),
 };
 
 // Holding the use key on a structure opens its menu, so there the body gets the press only on release, as a short pulse.

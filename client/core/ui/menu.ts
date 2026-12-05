@@ -24,6 +24,11 @@ export const KEY_MENU_LINK = 5420;
 /** The most links the menu has room for. */
 const MAX_LINKS = 2;
 export const KEY_CONTROLS_DEVICE = 5430;
+/** The controls guide's tabs, +n the nth (controls-help.ts), and its pad glyphs' switch. */
+export const KEY_CONTROL_GROUP = 5440;
+export const KEY_CONTROL_GLYPHS = 5450;
+/** The Creative page's password field (creative.ts). */
+export const KEY_CREATIVE_PASSWORD = 7050;
 
 export function menuButton(f: UiFrame, key: number, x: number, y: number, width: number, text: string, primary = false, height = 44): void {
   if (primary) f.add(70000 + key, K_PANEL, x - 12, y + 2, width + 12, height - 4, S_MENU_FOCUS);

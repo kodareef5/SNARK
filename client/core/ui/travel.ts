@@ -4,57 +4,22 @@
 
 import { CMD_TRAVEL } from "../../../shared/net/protocol.ts";
 import type { ClientSession } from "../session.ts";
-import type { ClusterList, ClusterServer } from "../travel.ts";
 import type { UiFrame } from "./nodes.ts";
-import type { Screen, ScreenCtx } from "./screen.ts";
+import type { ScreenCtx } from "./screen.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
+import { KEY_TRAVEL_PANEL, MORE_SERVERS, TravelBase } from "./travel-base.ts";
 
-export const KEY_TRAVEL_PANEL = 6000;
+export { KEY_TRAVEL_PANEL };
 export const KEY_TRAVEL_TITLE = 6001;
 export const KEY_TRAVEL_NOTE = 6002;
 /** One for each server, then a line under each that says why it cannot be gone to. */
 export const KEY_TRAVEL_BUTTON = 6010;
 export const KEY_TRAVEL_WHY = 6040;
-const MORE_SERVERS = 14400000;
 /** The first twelve servers keep their original control keys. */
 const TRAVEL_ROWS = 12;
-/** Milliseconds between two asks of the server for the list while it is open. */
-export const TRAVEL_REFRESH_MS = 3000;
 
-export class TravelScreen implements Screen {
-  readonly name = "travel";
-  readonly layer = "modal";
-  readonly group = "bag";
-  readonly bands = [{ from: KEY_TRAVEL_PANEL, count: 100 }, {from: MORE_SERVERS, count: 2 * 65536}];
-  open = false;
-  /** Null until the server has answered. */
-  list: ClusterList | null = null;
-  /** A line under the title: what was asked, or what went wrong. */
-  note = "";
-  /** Chosen while the session was closed: the page goes to it. */
-  goTo: ClusterServer | null = null;
-  /** When the list was last asked for. */
-  askedAt = -Infinity;
-  /** The terminal it was opened at, which the server checks the survivor stands at. */
-  at = -1;
-
-  /** Opens the list at terminal `ref`. */
-  openAt(ref: number): void {
-    this.open = true;
-    this.at = ref;
-    this.note = "";
-    this.askedAt = -Infinity;
-  }
-
-  isOpen(): boolean {
-    return this.open;
-  }
-
-  close(): void {
-    this.open = false;
-  }
-
-  build(f: UiFrame, c: ScreenCtx): void {
+export class TravelScreen extends TravelBase {
+  override build(f: UiFrame, c: ScreenCtx): void {
     const session = c.session;
     if (!session) return;
     const servers = this.list?.servers ?? [];
@@ -83,7 +48,7 @@ export class TravelScreen implements Screen {
     finishPanel(f,"travel","Cluster travel",start,body.y+body.h,c.inputDevice===2);
   }
 
-  pointer(kind: number, key: number, _x: number, _y: number, _button: number, c: ScreenCtx): boolean {
+  override pointer(kind: number, key: number, _x: number, _y: number, _button: number, c: ScreenCtx): boolean {
     return kind === 0 && c.session !== null && this.click(key, c.session);
   }
 

@@ -283,8 +283,11 @@ export interface DialBox {
 export class Sundial {
   readonly name = "Sundial";
   readonly first = KEY_SUNDIAL;
+  /** Where the hour the hand holds is kept, which the sky reads without this code (MenuScreen.held). */
+  private readonly hold: { hour: number };
   /** The hour the hand holds, which the sky shows at once: during a turn, and after it until the server's hour agrees. NaN for none. */
-  held = NaN;
+  get held(): number { return this.hold.hour; }
+  set held(hour: number) { this.hold.hour = hour; }
   readonly box: DialBox = { cx: 0, cy: 0, radius: 1 };
   private clock: ClockScales = { cycle: 1, day: 1, night: 1 };
   private dragging = false;
@@ -297,6 +300,10 @@ export class Sundial {
   private settleBy = 0;
   /** The hour last drawn. */
   private shown = 12;
+
+  constructor(hold = { hour: NaN }) {
+    this.hold = hold;
+  }
 
   /** The hour under a point of the canvas, or NaN too near the middle to say. */
   hourAt(x: number, y: number, near = DEAD_MIDDLE): number {

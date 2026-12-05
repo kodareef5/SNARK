@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
 import { HudModel, VehicleTelemetry } from "../../client/core/hud.ts";
 import { Settings, SETTING_ROWS } from "../../client/core/settings.ts";
-import { KEY_CONTROL_DETAIL, KEY_CONTROL_GROUP, KEY_CONTROL_GLYPHS } from "../../client/core/ui/controls-help.ts";
+import { KEY_CONTROL_DETAIL } from "../../client/core/ui/controls-help.ts";
 import { KEY_CONTROL_PAD } from "../../client/core/ui/controller.ts";
 import { KEY_SETTINGS_PAGE, KEY_SETTINGS_ROW, KEY_SETTINGS_TAB, SETTING_GROUPS } from "../../client/core/ui/settings.ts";
 import { siteLinks } from "../../client/core/travel.ts";
 import { KEY_HOTBAR_NUMBER } from "../../client/core/hud/hotbar.ts";
 import { KEY_BUFF, KEY_CLOCK, KEY_HOTBAR, KEY_MINIMAP, KEY_MINIMAP_TOGGLE, KEY_READOUT, KEY_VEHICLE, KEY_VITAL } from "../../client/core/ui/hud.ts";
 import { glassBox, meets } from "../fixtures/boxes.ts";
-import { KEY_CONTROLS_DEVICE, KEY_MENU, KEY_MENU_BACK, KEY_MENU_CONTROLS, KEY_MENU_LINK, KEY_MENU_RESUME, KEY_MENU_SETTINGS, KEY_UNMUTE } from "../../client/core/ui/menu.ts";
+import { KEY_CONTROLS_DEVICE, KEY_CONTROL_GLYPHS, KEY_CONTROL_GROUP, KEY_MENU, KEY_MENU_BACK, KEY_MENU_CONTROLS, KEY_MENU_LINK, KEY_MENU_RESUME, KEY_MENU_SETTINGS, KEY_UNMUTE } from "../../client/core/ui/menu.ts";
 import { K_HOLD, K_IMAGE, K_SLIDER, UiFrame, textWidth, type UiImage } from "../../client/core/ui/nodes.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import * as layout from "../../client/core/ui/touch.ts";
@@ -17,6 +17,7 @@ import { IMAGE_SKIN, ICON_SIZE, SKIN_HEIGHT, SKIN_WIDTH } from "../../client/cor
 import { drawUi } from "../../tools/snap/ui.ts";
 import { bindTextInput } from "../../client/core/ui/events.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
+import { LateScreens, menuPages } from "../../client/core/ui/screens-load.ts";
 
 test("the quiet HUD keeps ten numbered slots fixed when status and contextual vitals change", () => {
   for (const aspect of [9 / 16, 4 / 3, 16 / 9, 32 / 9]) {
@@ -343,6 +344,45 @@ test("control contexts and symbol preference change the guide and persist only t
   expect(ui.frame.find(KEY_CONTROL_PAD+1)!.label).toBe("○: Inventory");
   const copy=new Settings();copy.restoreInterface(ui.settings.interfacePreferences());expect(copy.padGlyphs).toBe(1);
   expect(JSON.parse(copy.interfacePreferences()).helpGroup).toBeUndefined();
+});
+
+test("the controls guide says it is opening until its code comes, and a failed fetch can retry", async () => {
+  const code = menuPages.code!, ui = new Ui(), hud = new HudModel(), menu = ui.screen<MenuScreen>("menu");
+  const title = (): string | undefined => ui.frame.nodes.slice(0, ui.frame.count).find((n) => n.text.startsWith("Opening") || n.text.startsWith("Could not"))?.text;
+  try {
+    menuPages.code = null;
+    ui.escaped();
+    ui.pointer(0, KEY_MENU_CONTROLS, 0, 0, 0, null);
+    ui.build(16 / 9, hud, null);
+    expect([menu.help, title()]).toEqual([true, "Opening the controls…"]);
+    // Escape goes back to the menu, which stays usable while the page comes.
+    ui.key("Escape", true, false, null);
+    ui.build(16 / 9, hud, null);
+    expect([menu.menu, menu.help, title()]).toEqual([true, false, undefined]);
+    await Bun.sleep(0);
+    ui.pointer(0, KEY_MENU_CONTROLS, 0, 0, 0, null);
+    ui.build(16 / 9, hud, null);
+    expect(menuPages.code as unknown).toBe(code);
+    expect(title()).toBeUndefined();
+    expect(ui.frame.find(KEY_CONTROL_DETAIL + 2)).not.toBeNull();
+  } finally {
+    menuPages.code = code;
+  }
+});
+
+test("a late file of screens that failed is asked again, and one coming is asked once", async () => {
+  let asked = 0, fail = true;
+  const late = new LateScreens(() => (asked++, fail ? Promise.reject(new Error("offline")) : Promise.resolve("code")));
+  late.ask();
+  late.ask();
+  await Bun.sleep(0);
+  expect([asked, late.failed, late.code]).toEqual([1, true, null]);
+  fail = false;
+  late.ask();
+  expect(late.failed).toBe(false);
+  await Bun.sleep(0);
+  late.ask();
+  expect([asked, late.failed, late.code]).toEqual([2, false, "code"]);
 });
 
 test("horizontal value adjustment follows direction, and never invokes the asset download action",()=>{
