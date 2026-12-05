@@ -441,6 +441,12 @@ export class Prompts implements FramePart {
       const combat = reg.groundActions[s.bodyKind];
       const pulse = reg.saddlePulse[f.body.gear[GEAR_WORN]!];
       const mount = reg.defs[s.bodyKind], roar = mount?.type === "species" && mount.roar;
+      if (reg.tamedMove[s.bodyKind]?.breach) {
+        if (f.device === 2) return "E get off";
+        const pad = f.device === 1;
+        const motion = s.own.mode === MODE_SWIM ? (pad ? "hold RS surge" : "hold C surge") : s.own.grounded ? (pad ? "A flop" : "Space flop") : "look to turn";
+        return `${motion}   ${pad ? "RT" : "LMB"} bite   ${pulse ? (pad ? "LT" : "RMB") + " plasma pulse   " : ""}${pad ? "Y" : "E"} get off`;
+      }
       if (pulse?.trigger === BTN_MELEE) return `LMB bite   ${roar ? "RMB roar   " : ""}G plasma pulse   E get off`;
       if (pulse) return "LMB bite   RMB plasma pulse   E get off";
       if (combat) return `LMB attack   ${combat.charge ? "hold RMB charge" : combat.secondary ? `RMB ${combat.secondary.name.toLowerCase()}` : ""}   E get off`;

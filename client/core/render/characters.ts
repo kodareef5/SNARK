@@ -43,12 +43,12 @@ import type { Planted, PlantTable } from "./planted.ts";
 import { PLANT_DROP, PLANT_EASE, PLANT_HOLD, PLANTING } from "./planting.ts";
 import { ROUND_HELD, ROUND_SLIDE } from "../../../shared/anim/launcher-pose.ts";
 import { wield } from "../../../shared/anim/wield.ts";
-import { HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
+import { HELD_MUZZLE, HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
 import { handsAt } from "../../../shared/anim/hold.ts";
 import { ACT_COOL, ACT_NONE, ACT_RELOAD, HOLD_CARRY, POSE_BALL } from "../../../shared/sim/weapon.ts";
 import { sportCenter } from "../../../shared/anim/sport-throw.ts";
 import { castAt, castAway } from "../../../shared/anim/ball-cast.ts";
-import { JET_BOOST, MODE_FLYER, MODE_SWIM, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
+import { JET_BOOST, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
 import { Solved, boneToModel, solve, type Skeleton } from "../../../shared/anim/skeleton.ts";
 import { CreatureAnim, advanceCreature, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
@@ -68,7 +68,7 @@ import { HAIR_STAGES, NO_CLOCK, lengthAt, stageMesh, stageOf, underHat } from ".
 import { Corpses, type Corpse, type HumanFall } from "../ragdoll.ts";
 import type { CorpseMotion } from "../../../shared/net/corpse.ts";
 import type { RemoteSample } from "../session.ts";
-import type { ShotSource } from "../emitters.ts";
+import { SOURCE_SADDLE, type ShotSource } from "../emitters.ts";
 import type { Camera } from "./camera.ts";
 import { nearestColour, REGION_BASE } from "../../../shared/pack/palette.ts";
 import { RIDER_TARGET_FLOATS, RIDER_SOLES, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT, fitRiderControls } from "../../../shared/anim/rider-controls.ts";
@@ -443,6 +443,7 @@ class Stride extends Gait {
   shownSize = 1;
   shownSaddled = false;
   shownWorn = -1;
+  shownSaddle = 0;
   shownMissing = 0;
   shownLayer = 0;
   shownTurn?: Float64Array;
@@ -640,6 +641,7 @@ export class Characters {
   private readonly lookView = new Uint8Array(LOOK_BYTES);
   private readonly turnFrame: VehicleFrame = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, qx: undefined, qy: undefined, qz: undefined, qw: undefined };
   private readonly seatPlace = new Float64Array(3);
+  private readonly muzzleFrame = new Float64Array(12);
   private readonly seating: { role: MountMotionRole; tick: number; startTick: number; durationTicks: number; steering: number | undefined; upper: Pose | undefined } = { role: "ride", tick: 0, startTick: 0, durationTicks: 1, steering: undefined, upper: undefined };
   /** What the meshes of the survivor being added share (queuePart). `stand` is its stand-in's first bone, or -1 posed. */
   private readonly part = { lod: 0, far: 0, stand: -1, first: 0, color: 0, id: 0, own: false, casts: 0, rest: null as Float32Array | null, made: 0, sweep: 0 };
@@ -1174,6 +1176,7 @@ export class Characters {
     const solved = this.kept(g, rig.bones);
     const form = kind * 4 + (c === this.puppy ? 1 : 0);
     const aloft = st.mode === MODE_FLYER && !st.grounded;
+    const breaching = c.anim.aquatic && st.mode === MODE_WALK && !st.grounded && !st.dead;
     g.kind = kind;
     const over = this.override !== null && this.override.id === id ? this.override : null;
     if (over) {
@@ -1182,7 +1185,7 @@ export class Characters {
         solve(rig, rig.a, solved);
         conformCreature(rig, st, rig.a, solved, this.groundWorld, worldX, worldY, worldZ, yaw, size);
       }
-    } else if (this.due(g, form, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), always || this.springs.active(id))) {
+    } else if (this.due(g, form, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), always || breaching || this.springs.active(id))) {
       const springs = this.springs;
       poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, springs.active(id) ? (pose) => springs.apply(id, rig, pose, solved) : null);
       const legs = g.planted ? plantLegs(rig, rig.planted) : null;
@@ -1680,6 +1683,7 @@ export class Characters {
         g.shownLayer = layer;
       }
       g.shownX = x + p.camX; g.shownY = y + p.camY; g.shownZ = z + p.camZ; g.shownYaw = yaw; g.shownSize = size;
+      g.shownSaddle = saddle;
       g.shownSaddled = saddled; g.shownWorn = worn;
       for (let q = 0; q < 6; q++) g.shownColors[q] = colors[colorAt + q]!;
     }
@@ -2861,6 +2865,21 @@ export class Characters {
    * viewer's own, the body the round names, else the nearest under where its line starts, a body's eye.
    */
   firedFrom(source: ShotSource, which: number, out: Float64Array | number[], axis?: Float64Array | number[]): boolean {
+    if (source.kind === SOURCE_SADDLE) {
+      const g = this.gaits.get(source.id);
+      if (which !== HELD_MUZZLE || !g?.shown || g.shownFrame < this.frame - 1) return false;
+      const pulse = this.reg.saddlePulse[g.shownSaddle];
+      if (!pulse || pulse.ammo !== source.ammo) return false;
+      const socket = this.creatures[g.kind]?.anim.rig.sockets.get(pulse.sockets[source.barrel ?? 0]!);
+      if (!socket) return false;
+      const at = this.muzzleFrame;
+      seatFrame(g.shown, socket, 0, 0, 0, g.shownYaw, at, 0);
+      out[0] = g.shownX + g.shownSize * at[0]!;
+      out[1] = g.shownY + g.shownSize * at[1]!;
+      out[2] = g.shownZ + g.shownSize * at[2]!;
+      if (axis) { axis[0] = at[5]!; axis[1] = at[8]!; axis[2] = at[11]!; }
+      return true;
+    }
     const n = this.nearestGun(source, which);
     if (n < 0 || !this.noted(n, which, out)) return false;
     if (!axis) return true;

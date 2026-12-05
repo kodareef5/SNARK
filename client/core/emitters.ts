@@ -20,6 +20,8 @@ export interface ShotSource {
   own: boolean;
   /** The round's ammunition, which the gun found must fire. */
   ammo: number;
+  /** Which of the saddle's paired apertures fired. */
+  barrel?: number;
   /** Where the round's true line starts: a body's eye. Any other kind's line starts at its barrel. */
   x: number;
   y: number;

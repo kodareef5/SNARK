@@ -4,7 +4,7 @@
 
 import { expect, test } from "bun:test";
 import { heapStats } from "bun:jsc";
-import { SOURCE_BODY, type Emitter, type ShotSource } from "../../client/core/emitters.ts";
+import { SOURCE_BODY, SOURCE_SADDLE, type Emitter, type ShotSource } from "../../client/core/emitters.ts";
 import { BOLT_TRAIL_MS, BOLT_WIDE, FLASH_MS, LEAVE, Shots } from "../../client/core/shots.ts";
 import type { Camera } from "../../client/core/render/camera.ts";
 import type { Characters } from "../../client/core/render/characters.ts";
@@ -51,7 +51,11 @@ function range({ mine = true, ended = 0, pistol = false, ammoId, gunDrawn = true
   const actors = {
     firedFrom: (source: ShotSource, which: number, at: Vec, barrel?: Vec) => {
       asked.push(source);
-      expect([source.kind, source.id, source.own, source.ammo, source.x, source.y, source.z, which]).toEqual([SOURCE_BODY, shooter, mine, ammo, x, y, z, HELD_MUZZLE]);
+      if (source.kind === SOURCE_SADDLE) {
+        if (!gunDrawn) return false;
+        expect(source.barrel).toBe(1);
+      }
+      expect([source.kind, source.id, source.own, source.ammo, source.x, source.y, source.z, which]).toEqual([ammoId === "core:bolt_shark_saddle" ? SOURCE_SADDLE : SOURCE_BODY, shooter, mine, ammo, x, y, z, HELD_MUZZLE]);
       if (!gunDrawn) return false;
       at.splice(0, 3, ...muzzle);
       barrel?.splice(0, 3, ...axis);
@@ -67,7 +71,7 @@ function range({ mine = true, ended = 0, pistol = false, ammoId, gunDrawn = true
   emitter?.(shots, ammo);
   const cam = { x: 0, y: 0, z: 0, boxVisible: () => true } as unknown as Camera;
   const fired = mine ? [{ x, y, z, yaw: 0, pitch, cone: 0, seed: 1, ammo, weapon: gun, draw: 1 }] : [];
-  const events = mine ? [] : [{ kind: EVENT_SHOT, flies: true, item: ammo, shooter, x, y, z, vx: way[0]! * speed, vy: way[1]! * speed, vz: way[2]! * speed, back: 1, far: ended } as CombatEvent];
+  const events = mine ? [] : [{ kind: EVENT_SHOT, flies: true, item: ammo, shooter, barrel: 1, x, y, z, vx: way[0]! * speed, vy: way[1]! * speed, vz: way[2]! * speed, back: 1, far: ended } as CombatEvent];
   const session = { own: { x, y: y - 1.62, z, kind: h.reg.index.get("core:survivor")! }, events, fired } as unknown as ClientSession;
   const packet = { boneCount: 0 } as FramePacket;
   /** A frame at `ms`: the shots are drawn, then put on the guns as the scene poses them. The bolt as it was first drawn. */
@@ -167,7 +171,7 @@ test("a close observed hit flies straight from the muzzle to the reported contac
 });
 
 test("a nearby saddle pulse travels from its posed socket to the reported hit", () => {
-  const { draw, shots, eye, z } = range({ mine: false, ended: 3, ammoId: "core:bolt_shark_saddle" });
+  const { draw, shots, eye, z } = range({ mine: false, gunDrawn: false, ended: 3, ammoId: "core:bolt_shark_saddle" });
   expect(shots.flying).toHaveLength(0);
   expect(shots.bursts).toHaveLength(1);
   const launch = draw(0);
@@ -176,6 +180,12 @@ test("a nearby saddle pulse travels from its posed socket to the reported hit", 
   expect(head.slice(0, 2)).toEqual(eye.slice(0, 2));
   expect(head[2]).toBeGreaterThan(z + 1);
   expect(head[2]).toBeLessThan(z + 3);
+});
+
+test("a saddle bolt starts at the drawn aperture and ends at the server hit", () => {
+  const { draw, muzzle, x, y, z } = range({ mine: false, ended: 4, ammoId: "core:bolt_shark_saddle" });
+  expect(draw(0)!.tail).toEqual(muzzle);
+  expect(offLine(draw(10)!.head, muzzle, [x, y, z + 4])).toBeLessThan(1e-6);
 });
 
 test("a moving gun carries its flash, and the bolt keeps the muzzle it left", () => {

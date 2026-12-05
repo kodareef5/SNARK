@@ -5,7 +5,7 @@
 // A round that flies and has a blast has a number: it is told by it (EVENT_ROCKET), and its blast says it.
 
 import { TAU } from "../shared/math/scalar.ts";
-import { BOLTS_MOST, BOLT_MINE, BOLT_SILENCED, BOLT_WET, packBolt, writeBolt } from "../shared/net/bolts.ts";
+import { BOLTS_MOST, BOLT_MINE, BOLT_SECOND_BARREL, BOLT_SILENCED, BOLT_WET, packBolt, writeBolt } from "../shared/net/bolts.ts";
 import type { BitWriter } from "../shared/net/codec.ts";
 import { EVENT_BLAST, EVENT_BOLTS, EVENT_ROCKET, EVENT_SHOT, SHOT_HEARD, S_EVENT } from "../shared/net/protocol.ts";
 import { MADE_METAL, MADE_UNKNOWN, ROCKET_AGE_MOST, ROCKET_IDS, SURFACE_AIR, SURFACE_BODY, SURFACE_BUILT, SURFACE_GROUND, SURFACE_VEHICLE, SURFACE_WATER, writeBlast, writeRocket } from "../shared/net/rockets.ts";
@@ -1171,7 +1171,7 @@ export class Projectiles {
    * hand-held shot's. The pilot and the vehicle it sits in are not in the round's way. The round names `vehicle`, the
    * vehicle's entity, as its shooter, and the pilot is told of it too, since its client predicts no round for a vehicle's gun.
    */
-  vehicleRound(c: Client, rec: EntityRecord, vehicle: number, weapon: number, ammo: number, ox: number, oy: number, oz: number, d: readonly number[]): void {
+  vehicleRound(c: Client, rec: EntityRecord, vehicle: number, weapon: number, ammo: number, ox: number, oy: number, oz: number, d: readonly number[], barrel = 0): void {
     if (c.ent < 0 || ammo === 0) return;
     const view = this.ctx.combat.viewTick(c);
     this.fired++;
@@ -1179,7 +1179,7 @@ export class Projectiles {
     this.lastShot.hits = 0;
     this.silencedShot = false;
     this.toShooter = true;
-    this.firing = vehicle;
+    this.firing = vehicle | (barrel === 1 ? BOLT_SECOND_BARREL : 0);
     try {
       if (this.ctx.world.reg.ammoSpeed[ammo]! > 0) this.flight(c, rec, weapon, 0, ammo, 1, ox, oy, oz, d, view);
       else this.ray(c, rec, weapon, 0, ammo, ox, oy, oz, d, view);

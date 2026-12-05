@@ -21,6 +21,7 @@ export const KEY_ZONE_LOOK = 5601;
 export const KEY_TOUCH_BUTTON = 5610;
 export const T_ATTACK = 0, T_JUMP = 1, T_AIM = 2, T_STANCE = 3, T_RELOAD = 4, T_USE = 5, T_MENU = 6, T_BAG = 7, T_CHARACTER = 8, T_MAP = 9;
 /** More turns the cluster to its second page: a blow by hand, the view, the orbit camera and the whistles. */
+export const T_PULSE = 10;
 export const T_MORE = 11, T_MELEE = 12, T_VIEW = 13, T_ORBIT = 14, T_FOLLOW = 15, T_STAY = 16, T_SIC = 17;
 /** Building and placing: turn the piece, the next snap (held: free placement), up and down, and leave off. */
 export const T_ROTATE = 18, T_SNAP = 19, T_RAISE = 20, T_LOWER = 21, T_CANCEL = 22;
@@ -191,6 +192,7 @@ export class TouchPlay {
       this.finger[b] = who; this.since[b] = nowMs; this.long[b] = this.slid[b] = 0;
       this.tapX[b] = x; this.tapY[b] = y;
       if (b === T_ATTACK) { this.primaryPulse = false; t.mouse(0, true); this.aimX = x; this.aimY = y; }
+      else if (b === T_PULSE) t.mouse(2, true);
       else if (HELD[b]) {
         t.key(HELD[b]!, true);
         if (b === T_FOLLOW_ONE) [this.formX, this.formY] = [x, y];
@@ -267,6 +269,7 @@ export class TouchPlay {
       if (gone) this.cancelPrimary(t);
       else t.mouse(0, false);
     }
+    else if (b === T_PULSE) t.mouse(2, false);
     else if (HELD[b]) {
       t.key(HELD[b]!, false);
       // Let go together, so a hover at the rim never boosts for a tick.

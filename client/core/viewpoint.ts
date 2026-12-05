@@ -93,6 +93,9 @@ export interface VehicleCameraMotion {
   followAfter?: number; followEase?: number;
   /** Metres a second pushed down into the view's spring this frame: a landing's dip. */
   kick?: number;
+  carryHeight?: boolean;
+  waterFloor?: number;
+  waterCeiling?: number;
 }
 
 export class Viewpoint {
@@ -104,6 +107,8 @@ export class Viewpoint {
   /** 0 to 1, eased by the app: how far a suit's boost has the view stood back, by its speed; and the metres that is at 1. */
   boosting = 0;
   boostBack = 0;
+  surgeView = 0;
+  breachView = 0;
   private vehicleLook = false;
   private lastYaw = 0;
   private lastPitch = 0;
@@ -146,6 +151,7 @@ export class Viewpoint {
     // The target goes along with its subject for the frame's real time, so the spring holds no lag at any speed.
     const carried = Math.max(0, Math.min(CARRY_MS, dt)) / 1000;
     this.target[0]! += (motion?.vx ?? 0) * carried;
+    if (motion?.carryHeight) this.target[1]! += motion.vy * carried;
     this.target[2]! += (motion?.vz ?? 0) * carried;
     const reset = switched || Math.hypot(ex - this.target[0]!, ey - this.target[1]!, ez - this.target[2]!) > 10;
     if (reset || Math.abs(angle(yaw - this.lastYaw)) > 0.00001 || Math.abs(pitch - this.lastPitch) > 0.00001) this.lookIdle = 0;
@@ -180,6 +186,7 @@ export class Viewpoint {
     let wantedX = this.target[0]! - Math.sin(yaw) * Math.cos(viewPitch) * this.boom;
     let wantedZ = this.target[2]! - Math.cos(yaw) * Math.cos(viewPitch) * this.boom;
     let wantedY = this.target[1]! - Math.sin(viewPitch) * this.boom + .65;
+    if (motion?.carryHeight) wantedY = Math.max(motion.waterFloor ?? -Infinity, Math.min(motion.waterCeiling ?? Infinity, wantedY));
     if (body) wantedY = aboveFloor(wantedY, floor, .4 * body.size);
     if (body && world) {
       const baseY = body.y + .25 * body.size, band = .4 * body.size;
@@ -250,7 +257,7 @@ export class Viewpoint {
     }
     // Preserve the legacy arithmetic for mounts and vehicles which do not opt into the posed-body route.
     const dx = body ? wantedX - ex : this.target[0]! - ex - Math.sin(yaw) * Math.cos(viewPitch) * this.boom;
-    const dy = body ? wantedY - ey : this.target[1]! - ey - Math.sin(viewPitch) * this.boom + .65;
+    const dy = body || motion?.carryHeight ? wantedY - ey : this.target[1]! - ey - Math.sin(viewPitch) * this.boom + .65;
     const dz = body ? wantedZ - ez : this.target[2]! - ez - Math.cos(yaw) * Math.cos(viewPitch) * this.boom;
     const length = Math.hypot(dx, dy, dz);
     let reach = length;

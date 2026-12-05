@@ -68,6 +68,7 @@ const SHOAL = [0.015, 0.24] as const;
 
 /** What each kind of hit makes: its ring's share, its foam (over 1 is whole, under is lace), the foam's size where it is not the hit's, and its drops' slope. */
 const KINDS: Record<WaterHitKind, { ring: number; foam: number; foamSize: number; rain: number }> = {
+  breach: { ring: 1, foam: 1, foamSize: 1, rain: .7 },
   plunge: { ring: 1, foam: 1.6, foamSize: 0, rain: 2.5 },
   slap: { ring: 0.8, foam: 1.3, foamSize: 0, rain: 1.2 },
   skim: { ring: 0.45, foam: 0.7, foamSize: 0, rain: 0 },
@@ -412,6 +413,8 @@ export class WaterRings {
 
   /** Keeps a hit: when all are kept, in place of the one with the least time left. */
   keep(kind: WaterHitKind, x: number, z: number, level: number, at: number, size: number, speed: number, seed: number, contact?: WaterHit): void {
+    // The exit ripple is drawn at the burst along with its airborne spray.
+    if (kind === "breach") return;
     let i = this.count;
     if (i === LIVE) {
       i = 0;

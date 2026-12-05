@@ -1,5 +1,6 @@
 // EVENT_BOLTS batches each tick’s rounds of one ray, each with the entity that fired it. A bullet is a round with no speed.
 
+import { HANDLE_INDEX_BITS, HANDLE_INDEX_MASK } from "../ids.ts";
 import type { BitReader, BitWriter } from "./codec.ts";
 
 /** Rounds one message holds. */
@@ -29,12 +30,14 @@ const ENDED_BITS = 15;
  * of its ammunition's speed it left at, and the entity that fired it (-1 for none told). A round whose ammunition has
  * no speed always ended: `ended` is the metres to what it met.
  */
-export const bolt = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, ammo: 0, back: 0, silenced: false, wet: false, mine: false, shooter: -1, ended: 0, speed: 1 };
+export const bolt = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, ammo: 0, back: 0, silenced: false, wet: false, mine: false, shooter: -1, barrel: 0, ended: 0, speed: 1 };
 /** What a round is besides: its gun is silenced; its gun works under water, so it goes on there, slowed; it is the reader's own. */
 export const BOLT_SILENCED = 1, BOLT_WET = 2, BOLT_MINE = 4;
 /** Steps of the share of its ammunition's speed a round left at, for one that left slower: a bow not fully drawn, a shot under water. */
 const SLOW = 255;
 const BOLT_SHOOTER = 8;
+/** A second aperture shares the shooter's varint, above its entity index. */
+export const BOLT_SECOND_BARREL = 1 << HANDLE_INDEX_BITS;
 
 /** A round's start and way as the message says them, worked out once for all who are told: x, y, z, yaw, pitch. */
 export function packBolt(x: number, y: number, z: number, dx: number, dy: number, dz: number, out: Uint32Array, at: number): void {
@@ -99,5 +102,7 @@ export function readBolt(r: BitReader, last: number): void {
   bolt.mine = (flags & BOLT_MINE) !== 0;
   bolt.speed = r.bool() ? r.bits(8) / SLOW : 1;
   bolt.ended = r.bool() ? r.bits(ENDED_BITS) / ENDED : 0;
-  bolt.shooter = flags & BOLT_SHOOTER ? r.varint() : -1;
+  const source = flags & BOLT_SHOOTER ? r.varint() : -1;
+  bolt.shooter = source < 0 ? -1 : source & HANDLE_INDEX_MASK;
+  bolt.barrel = source >= BOLT_SECOND_BARREL ? 1 : 0;
 }

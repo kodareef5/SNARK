@@ -181,6 +181,14 @@ test("each kind of hit has its own recipe: a step's few drops, a round's small j
   void d;
 });
 
+test("a breach throws a crown and sheds drops later within the burst limit", () => {
+  const first = splash("breach", .56, 12, { seconds: .1 });
+  const flight = splash("breach", .56, 12, { seconds: .35 });
+  expect(first.first.has("crown")).toBe(true);
+  expect(flight.made).toBeGreaterThan(first.made);
+  expect(flight.made).toBeLessThanOrEqual(tierOf("high").bursts.particles);
+});
+
 test("a running step throws more drops and kicks them higher than a walking step", () => {
   const walk = splash("step", 0.12, 0.825, {across: 1.65});
   const run = splash("step", 0.12, 2.425, {across: 4.85});

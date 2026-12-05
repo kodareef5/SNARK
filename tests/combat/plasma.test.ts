@@ -13,7 +13,7 @@ import { CORE_CONTENT } from "../../content/core.ts";
 import type { Def } from "../../shared/content/defs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { CHUNK_SIZE, TICK_DT } from "../../shared/coords.ts";
-import { BOLT_BACK_MOST, BOLT_MINE, BOLT_SILENCED, BOLT_WET, bolt, packBolt, readBolt, writeBolt } from "../../shared/net/bolts.ts";
+import { BOLT_BACK_MOST, BOLT_MINE, BOLT_SECOND_BARREL, BOLT_SILENCED, BOLT_WET, bolt, packBolt, readBolt, writeBolt } from "../../shared/net/bolts.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
@@ -172,13 +172,14 @@ test("a batched bolt preserves its start, direction and speed", () => {
 test("a batch names each round's shooter, and none for a round that has none", () => {
   const w = new BitWriter(128);
   const packed = new Uint32Array(5);
-  const shooters = [0, 2026, -1, 31];
+  const shooters = [0, 2026, -1, 31, BOLT_SECOND_BARREL | 31, 31];
   for (const shooter of shooters) writeBolt(w, packed, 0, 1, 0, 0, 1, 0, 1, shooter);
   const r = new BitReader();
   r.reset(w.bytes());
   for (const shooter of shooters) {
     readBolt(r, 1);
-    expect(bolt.shooter).toBe(shooter);
+    expect(bolt.shooter).toBe(shooter >= 0 ? shooter & ~BOLT_SECOND_BARREL : -1);
+    expect(bolt.barrel).toBe(shooter >= BOLT_SECOND_BARREL ? 1 : 0);
     expect(r.overflow).toBe(false);
   }
 });

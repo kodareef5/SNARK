@@ -13,9 +13,12 @@ import { AnimState, DIR_STEPS, LAYER_FLINCH } from "../../shared/anim/pose.ts";
 import { boneToModel } from "../../shared/anim/skeleton.ts";
 import { effectOf, type PackDetails } from "../../shared/pack/details.ts";
 import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
-import { frozenPack } from "../fixtures/pack.ts";
+import { HELD_MUZZLE } from "../../shared/content/kinds/weapons.ts";
+import { SOURCE_SADDLE } from "../../client/core/emitters.ts";
+import { artTest } from "../fixtures/needs-art.ts";
+import { corePack, frozenPack } from "../fixtures/pack.ts";
 import { flatWorld } from "../fixtures/world.ts";
-import { GEAR_COUNT } from "../../shared/sim/entities.ts";
+import { GEAR_COUNT, GEAR_WORN } from "../../shared/sim/entities.ts";
 import { Viewpoint } from "../../client/core/viewpoint.ts";
 
 function yard(budget: number) {
@@ -118,6 +121,27 @@ test("visible creature pose and gait match submitted native rows during distance
     }
     if (budget === 1024) expect(cached).toBeGreaterThan(0);
     else expect(rigid).toBe(24);
+  }
+});
+
+artTest("a moving shark fires each bolt within 10 cm of its drawn aperture", () => {
+  const world = flatWorld(), scene = new Scene(world, world.reg, corePack());
+  const r = new RemoteSample(), cam = new Camera(), state = new AnimState();
+  const shark = world.kind("core:great_white_shark"), saddle = world.kind("core:saddle_great_white_shark_tek");
+  const rig = scene.characters.creature(shark)!.rig, pulse = world.reg.saddlePulse[saddle]!;
+  scene.assets.tier = tierOf("high"); scene.viewHeight = 480;
+  cam.x = 60; cam.y = 8; cam.z = 45; cam.aspect = 16 / 9;
+  r.count = 1; r.id[0] = 93; r.kind[0] = shark; r.gear[GEAR_WORN] = saddle;
+  r.yaw[0] = .3; r.x[0] = 62; r.y[0] = 7; r.z[0] = 58; r.tick = 70;
+  state.grounded = false; state.pitch = 18; r.anim[0] = state.pack();
+  for (const barrel of [0, 1]) {
+    r.tick += 1; r.x[0]! += .3; r.y[0]! += .2;
+    const p = scene.build(cam, r), draw = submitted(p, 93);
+    const out = [0, 0, 0], socket = rig.sockets.get(pulse.sockets[barrel]!)!, off = socket.bone * 3;
+    expect(draw.rigid).toBe(false);
+    expect(scene.characters.firedFrom({ kind: SOURCE_SADDLE, id: 93, own: false, ammo: pulse.ammo, x: 60, y: 5, z: 55, barrel }, HELD_MUZZLE, out)).toBe(true);
+    const drawn = transform(p, draw.first + socket.bone, rig.rest[off]! + socket.x, rig.rest[off + 1]! + socket.y, rig.rest[off + 2]! + socket.z);
+    expect(Math.hypot(out[0]! - drawn[0]! - p.camX, out[1]! - drawn[1]! - p.camY, out[2]! - drawn[2]! - p.camZ)).toBeLessThan(.1);
   }
 });
 

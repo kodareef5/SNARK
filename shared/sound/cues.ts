@@ -68,7 +68,7 @@ cue("step/{ground}", BODIES, "step", "body", "built", "a foot plants, from the g
 cue("land/{ground}", BODIES, "hit", "body", "fire", "the airborne bit clears; how hard from the fall", { falls: ["{owner}/land", "core:surface/land/{ground}"] });
 cue("drag/{ground}", BODIES, "step", "body", "waits:dragging", "a body carried or held moves along the ground (CUE_HELD)", { falls: ["core:surface/drag/{ground}"] });
 cue("splash/in", BODIES, "hit", "body", "fire", "swimming begins: the swim bit or the own body's mode", { falls: ["{owner}/splash/in", "core:body/splash/in/large"] });
-cue("splash/out", BODIES, "hit", "body", "fire", "swimming ends", { falls: ["core:body/splash/out"] });
+cue("splash/out", BODIES, "hit", "body", "fire", "a swimmer surfaces or a ridden shark breaches", { falls: ["core:body/splash/out"] });
 cue("swim", BODIES, "step", "body", "fire", "a stroke while swimming, by the water covered", { falls: ["{owner}/swim", "core:body/swim/stroke"] });
 // What meets water, from the client's water hits (client/core/water-hits.ts, client/core/sound/splashes.ts).
 cue("splash/in/small", BODIES, "hit", "world", "fire", "a body under 0.55 m across falls into water", { falls: ["{owner}/splash/in", "core:body/splash/in/small"] });
