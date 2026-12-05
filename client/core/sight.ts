@@ -22,7 +22,8 @@ import type { AppFrame, FramePart } from "./frame.ts";
 import { Glass, MARKED_MS } from "./glass.ts";
 import { easeFov, eyeOff, forcesEye, FOV_EASE_MS, lookScale, magnification, opticMost, opticZoom, shapeOf, windowBox, windowShare, zoomed } from "./optics.ts";
 import { daylight } from "./render/laser.ts";
-import { Visor } from "./visor.ts";
+import { VISOR_ROWS, Visor } from "./visor.ts";
+import { skyOf } from "./sky-view.ts";
 import { SHAKE_MOST, SHAKE_TOUCH } from "./view/shake.ts";
 
 /** Metres a second from which a suit's boost begins to widen the view. */
@@ -197,7 +198,9 @@ export class Sight implements FramePart {
   step(f: AppFrame): void {
     this.f = f;
     const session = f.session, hud = f.hud, shown = f.sight, c = f.controls, cam = f.cam, reg = f.reg, view = f.view, world = f.world, nowMs = f.nowMs, dt = f.dt;
-    const alive = f.alive && !session.airCamera.id, a = session.alpha, passenger = f.passenger, move = f.move;
+    // A camera away from the body, a drone's or the view from the sky, raises no sight.
+    const sky = skyOf(session).open;
+    const alive = f.alive && !session.airCamera.id && !sky, a = session.alpha, passenger = f.passenger, move = f.move;
     // The view turns with the kick and, through a scope, with the sway, as a shot does (shared/sim/aim.ts), so the middle of
     // the view is where the next shot is pointed. The look the input sends stays the player's own.
     const gun = alive && session.weaponsAllowed ? (reg.weapon[session.own.held] ?? null) : null;
@@ -316,6 +319,7 @@ export class Sight implements FramePart {
     shown.visor = visorUp;
     shown.visorZoom = zoom;
     shown.visorMode = this.visor.mode;
+    shown.visorLabel = VISOR_ROWS[this.visor.row]!.label;
     shown.visorDigital = visorUp && this.visor.digital;
     shown.visorRange = this.visor.range;
     // A drone's feed fills the optic while one is flown (air-feed.ts).
@@ -348,7 +352,7 @@ export class Sight implements FramePart {
     cam.fovY = this.fov + widen;
     cam.zoom = magnification(base, this.fov);
     // Through a sight the server is told how far it magnifies and what it is on, so its cone widens the view (D1079).
-    this.gaze(f, (sighting || visorUp || glassUp) && zoom > 1 ? zoom : 0, lookYaw, lookPitch);
+    this.gaze(f, (sighting || visorUp || glassUp) && zoom > 1 ? zoom : 0, lookYaw, lookPitch, sky);
     f.lookReach = (sighting || visorUp || glassUp) && zoom > 1 ? Math.max(30, Math.min(GAZE_FARTHEST, GAZE_REACH * zoom)) : 30;
     shown.glass = glassUp;
     shown.zooming = this.zooming;
@@ -381,7 +385,7 @@ export class Sight implements FramePart {
    * Tells the server the sight's zoom (0 for none) as it changes by a tenth or more, and again each GAZE_RESEND_MS while it
    * lasts, with how far off what the middle of the view is on (0 for nothing within the cone's reach); once more as it ends.
    */
-  private gaze(f: AppFrame, zoom: number, yaw: number, pitch: number): void {
+  private gaze(f: AppFrame, zoom: number, yaw: number, pitch: number, sky: boolean): void {
     const nowMs = f.nowMs, world = f.world, session = f.session, scene = f.scene;
     // What the middle of the view is on, found each FOCUS_MS while a sight magnifies: its range, and the point the scene
     // brings its fine ground and far trees to (D1087).
@@ -397,7 +401,8 @@ export class Sight implements FramePart {
       // Its near trees, from NODE_FOCUS times (D1090).
       const dims = session.world?.dims;
       session.focusNodes(dims && t > 0 && zoom >= NODE_FOCUS ? chunkAt(dims, eye.x + d[0]! * t, eye.z + d[2]! * t) : -1);
-    } else if (zoom === 0) {
+    } else if (zoom === 0 && !sky) {
+      // The view from the sky keeps the focus on its own middle (sky-view.ts).
       this.focusAt = -Infinity;
       scene.focusX = scene.focusZ = NaN;
       session.focusNodes(-1);

@@ -18,12 +18,21 @@ import { remoteVehiclePose } from "../vehicle-view.ts";
 import { CHASE_BOOM, CHASE_TILT, ORBIT_BACK, type VehicleCameraMotion } from "../viewpoint.ts";
 import type { Director } from "./director.ts";
 import { CREATOR_PREVIEW_SHARE, inCreator, type CreatorScreen } from "../ui/creator.ts";
+import { placeSky, skyOf } from "../sky-view.ts";
 
 /** Metres the orbit's camera is behind the eye before the body is drawn whole; nearer than the near plane its head is not seen. */
 const HEAD_CLEAR = .1;
 
 export function place(d: Director, f: AppFrame): void {
   const session = f.session;
+  // The view from the sky (sky-view.ts) looks straight down over its middle, with the scene's eye on.
+  const sky = skyOf(session);
+  f.scene.eye = f.alive && sky.open;
+  if (f.scene.eye) {
+    placeSky(f.cam, sky, f.world.hf, f.aspect);
+    d.own.firstPerson = false;
+    return;
+  }
   const air = session.airCamera.sample(session.renderClock);
   if (f.alive && air) {
     const cam = f.cam;

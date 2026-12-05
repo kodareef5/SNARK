@@ -129,6 +129,9 @@ interface Knobs {
   screenCount?: number;
   /** Prints on garments drawn as their swatches. */
   swatches?: boolean;
+  /** The view from the sky: no shadow at its closest rungs, and the least ground its picture may hold. */
+  eyeShadow?: false;
+  eyeLeast?: number;
 }
 
 /**
@@ -138,12 +141,17 @@ interface Knobs {
 export const SCREENS_UPLOADING = 1, SCREENS_DECODING = 2, SCREENS_MANY = 4, SCREENS_DRAWN = 8;
 /** The same for the prints on garments (render/prints.ts): any print drawn. */
 export const PRINTS_DRAWN = 16;
+/** The same for the view from the sky (sky-view.ts): the scene drawn from its eye. */
+export const EYE_DRAWN = 32;
+/** The least ground in the sky view's picture once its closest rung is raised, metres: two blocks, where it casts no shadow. */
+export const EYE_RAISED = 160;
 /** The screens a step keeps. */
 export const SCREENS_NEAREST = 8;
 
 /**
  * The steps. Screens on props go first, whatever they buy: their clips' frames fewer, their clips stilled, the nearest
- * eight, none; then prints on clothes as their swatches; each is passed by where no frame drew what it takes. Then what a player notices least for what it buys on a phone first (tools/bench/governor.ts counts each in the
+ * eight, none; then prints on clothes as their swatches; then the sky view's shadow and its closest rung; each is passed by
+ * where no frame drew what it takes. Then what a player notices least for what it buys on a phone first (tools/bench/governor.ts counts each in the
  * soaks' scenes and the woods, and with a built map in its downtown). Levels give first: the tier's error loosened,
  * where at the phone's view most triangles of bodies, vehicles, pieces and rocks are under a pixel; half again takes 10
  * to 17% of a frame's triangles, twice 19 to 27%. Downtown, where the far city is most of a frame and levels find little
@@ -174,6 +182,9 @@ export const STEPS: readonly { readonly name: string; readonly knobs: Knobs; rea
   { name: "screens: off", knobs: { screenCount: 0 }, screens: SCREENS_DRAWN },
   // Then prints on clothes, which as swatches read no picture and upload none.
   { name: "prints: swatches", knobs: { swatches: true }, screens: PRINTS_DRAWN },
+  // Then the view from the sky's own: its one shadow, and its closest rung, which draws the most of the near store.
+  { name: "the sky view: no shadow", knobs: { eyeShadow: false }, screens: EYE_DRAWN },
+  { name: "the sky view: its closest rung raised", knobs: { eyeLeast: EYE_RAISED }, screens: EYE_DRAWN },
   { name: "no more pixels than the screen's own", knobs: { own: true } },
   { name: "the scene at 90% a side", knobs: { scale: 0.9 } },
   { name: "the scene at 80% a side", knobs: { scale: 0.8 } },
@@ -225,6 +236,8 @@ function governed(base: Tier, knobs: Knobs, dpr: number): Tier {
     orb: knobs.stills ? { ...base.orb, video: false } : base.orb,
     screens: knobs.screenFps || knobs.stills || knobs.screenCount !== undefined ? { ...base.screens, fps: Math.min(base.screens.fps, knobs.screenFps ?? Infinity), video: knobs.stills ? 0 : base.screens.video, count: Math.min(base.screens.count, knobs.screenCount ?? Infinity) } : base.screens,
     prints: knobs.swatches && base.prints.layers > 0 ? { ...base.prints, swatches: true } : base.prints,
+    ...(knobs.eyeShadow === false && base.shadows.cascades > 0 && base.lit ? { eyeShadow: false as const } : {}),
+    ...(knobs.eyeLeast ? { eyeLeast: knobs.eyeLeast } : {}),
   };
 }
 

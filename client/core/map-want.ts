@@ -1,5 +1,5 @@
-// Which parts of its map a page wants, from where it looks: the body and where it heads, the camera, a sight's focus and
-// the map screen while it is open. Each kind is wanted within its reach of a centre: overviews and tops within the view,
+// Which parts of its map a page wants, from where it looks: the body and where it heads, the camera, a sight's focus, the
+// map screen while it is open and the view from the sky. Each kind is wanted within its reach of a centre: overviews and tops within the view,
 // statics and their buildings within the statics reach (the far city's, nearer on a phone), and ground within the larger
 // of that and the fine window's reach, as far as its budget, but always within the fine window's. A part held is kept
 // until it is a sector past its reach from every centre, so a body on a border does not ask for a part and let it go by
@@ -12,7 +12,9 @@ import { TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { OVERVIEW_CHUNKS, squareOf, type MapHead, type MapPart } from "../../shared/world/mapfile.ts";
 import type { App } from "./app.ts";
 import { forTouch, tierOf, type Tier } from "./assets/tiers.ts";
+import { satEye } from "./render/sat-eye.ts";
 import { WINDOW, WINDOW_MOVE } from "./render/terrain.ts";
+import { SKY_STATICS, skyOf } from "./sky-view.ts";
 
 /**
  * Metres round the body whose sectors' road parts are held: as far as the terrain window, which alone draws them, reaches
@@ -64,6 +66,8 @@ export interface WantFrom {
   readonly focus?: { readonly x: number; readonly z: number } | null;
   /** The map screen's middle and half its window's diagonal, in metres. */
   readonly screen?: { readonly x: number; readonly z: number; readonly half: number } | null;
+  /** The view from the sky's middle, half its picture's diagonal in metres, and whether it is close enough for statics (skyWant). */
+  readonly eye?: { readonly x: number; readonly z: number; readonly half: number; readonly statics: boolean } | null;
 }
 
 /** The reaches round the body, or round the camera, for a view of `view` m and statics held to `statics` m. */
@@ -94,6 +98,12 @@ export function centresOf(body: { readonly x: number; readonly z: number }, ahea
   // waits for the overviews it lies in, which are within as far.
   if (from.focus) out.push({ x: from.focus.x, z: from.focus.z, reach: { overview: ROAD_REACH, ground: ROAD_REACH, statics: FOCUS_STATICS, tops: 0 }, passing: true });
   if (from.screen) out.push({ x: from.screen.x, z: from.screen.z, reach: { overview: from.screen.half, ground: 0, statics: 0, tops: 0 }, passing: true });
+  // The view from the sky wants its picture and a chunk round it: overviews and tops at every height, ground and statics
+  // only once it is close enough to draw them.
+  if (from.eye) {
+    const r = from.eye.half + CHUNK_SIZE, near = from.eye.statics ? r : 0;
+    out.push({ x: from.eye.x, z: from.eye.z, reach: { overview: r, ground: near, statics: near, tops: r }, passing: true });
+  }
   return out;
 }
 
@@ -189,7 +199,15 @@ export function screenOf(view: { readonly u0: number; readonly v0: number; reado
   return { x: xOfU(m, view.u0 + view.du / 2), z: zOfV(m, view.v0 + view.dv / 2), half: Math.hypot(view.du * m.sizeX, view.dv * m.sizeZ) / 2 };
 }
 
-/** What the game's page looks from: its tier, its camera once there is a scene, a sight's focus, and the map screen open. */
+/** The view from the sky's centre for the wanted set, or null while it is shut. */
+export function skyWant(app: App): WantFrom["eye"] {
+  const v = skyOf(app.session);
+  if (!v.open) return null;
+  const e = satEye(v.ground, app.cam.aspect), half = (v.ground * Math.hypot(1, app.cam.aspect)) / 2;
+  return { x: v.x, z: v.z, half, statics: e.height / e.zoom < SKY_STATICS };
+}
+
+/** What the game's page looks from: its tier, its camera once there is a scene, a sight's focus, the map screen open, and the view from the sky. */
 export function pageWant(app: App): WantFrom {
   const scene = app.scene, hf = app.session.world?.hf;
   const tier = scene?.assets.tier ?? forTouch(tierOf(app.ui.settings.tier), app.ui.settings.touchFirst);
@@ -200,5 +218,6 @@ export function pageWant(app: App): WantFrom {
     camera: scene ? { x: app.cam.x, z: app.cam.z } : null,
     focus: scene && !Number.isNaN(scene.focusX) ? { x: scene.focusX, z: scene.focusZ } : null,
     screen: open ? screenOf(view, hf) : null,
+    eye: skyWant(app),
   };
 }
