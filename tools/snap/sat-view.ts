@@ -152,7 +152,7 @@ for (const c of CASES) {
   screen.view = v;
   screen.build(f, { session, hud, inputDevice: 0, frame: f } as unknown as ScreenCtx);
   drawUi(pixels, W, H, f);
-  label(pixels, W, `${c.name} ${TIER}`, 8, H - 24);
+  label(pixels, W, `${c.name} ${TIER}`, W / 2 - 60, H - 24);
   const file = join(OUT, `${c.name}.png`);
   writeFileSync(file, encodePng(W, H, pixels));
   console.log(`${c.name}: ${p.drawCount} draws, ${screen.model.count} marks, ${screen.model.ringCount} rings, ${screen.model.tracks.trackCount} boxes, ${f.count} nodes; ${((performance.now() - t0) / 1000).toFixed(1)} s, ${file}`);

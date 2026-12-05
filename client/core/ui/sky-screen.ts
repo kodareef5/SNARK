@@ -403,7 +403,7 @@ export class SkyScreen implements Screen {
     if (this.note !== "") f.text(KEY_SKY + 5, f.left + 16, f.top + 48, 420, S_FEED_SMALL_LEFT, this.note.toUpperCase());
     // The buttons down the right.
     const side = 40, bx = W - f.right - side - 12, by = f.top + 60;
-    const words = ["+", "−", SKY_LOOKS[m.look]!.label, "ME", "×"];
+    const words = ["+", "-", SKY_LOOKS[m.look]!.label, "ME", "X"];
     const labels = ["Zoom in", "Zoom out", "Next look: plain, night, heat (V)", "Back over you (H)", "Close the view (Esc)"];
     for (let b = 0; b <= B_CLOSE; b++) {
       const n = panelButton(f, KEY_SKY_BUTTON + b, bx, by + b * (side + 6), side, side, words[b]!, b !== B_BACK || !m.follow);
