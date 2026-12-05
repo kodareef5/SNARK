@@ -6,7 +6,7 @@
 // steps it to the present in bounded slices, so the bodies lie as the server has them.
 
 import { Pose, sampleClip } from "../../shared/anim/clip.ts";
-import { bodyFalls, corpseSize, deathOf, diedAloft, limpPose, wireX, wireY, wireYaw } from "../../shared/anim/corpse-pose.ts";
+import { bodyFalls, corpseSize, deathOf, diedAloft, limpPose, wireYaw } from "../../shared/anim/corpse-pose.ts";
 import type { Fall } from "../../shared/anim/corpse.ts";
 import type { CreatureAnim } from "../../shared/anim/creature.ts";
 import type { Gait } from "../../shared/anim/gait.ts";
@@ -242,7 +242,7 @@ export class StandInBodies implements Bodies {
     return RAGDOLL_CODE.make?.(this.mortal, this.survivor, this.solid) ?? null;
   }
 
-  of(): HumanFall | undefined {
+  of(_id: number): HumanFall | undefined {
     return undefined;
   }
 
@@ -266,17 +266,17 @@ export class StandInBodies implements Bodies {
       wanted = true;
       let c = this.byId.get(id);
       if (c && (c.handle !== makeHandle(id, remote.gen[i]!) || c.kind !== kind)) { this.forget(c); c = undefined; }
-      // As Corpses has it: one falling where the sample has it, one lying as the wire carries it.
-      const falling = bodyFalls(remote.anim[i]!), x = remote.x[i]!, y = remote.y[i]!, z = remote.z[i]!;
+      // Where the sample has it, which for a ragdoll moving is its hips.
+      const x = remote.x[i]!, y = remote.y[i]!, z = remote.z[i]!;
       if (!c) {
         const body = m.atSize(corpseSize(remote.span[i]!));
-        c = corpseOf(remote, i, tick, x, y, z, falling, null, body.rig.bones);
+        c = corpseOf(remote, i, tick, x, y, z, bodyFalls(remote.anim[i]!), null, body.rig.bones);
         lieStill(body, c);
         this.byId.set(id, c);
         this.list.push(c);
       }
-      c.falling = falling;
-      c.x = falling ? x : wireX(x); c.y = falling ? y : wireY(y); c.z = falling ? z : wireX(z);
+      c.falling = bodyFalls(remote.anim[i]!);
+      c.x = x; c.y = y; c.z = z;
       if (c.rigid) { c.qx = remote.vehicleQx[i]!; c.qy = remote.vehicleQy[i]!; c.qz = remote.vehicleQz[i]!; c.qw = remote.vehicleQw[i]!; }
       c.row = i;
       c.seen = seen;

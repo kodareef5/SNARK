@@ -194,8 +194,8 @@ export class FallenView implements FramePart {
       ty = this.eye[1]! + (ny - this.eye[1]!) * k;
       tz = this.eye[2]! + (nz - this.eye[2]!) * k;
       held = (h.down || dead) && !third;
-    } else if (dead || down) {
-      // Its fall not come yet, or its body not in view: the eye stays where it was.
+    } else if ((dead || down) && this.placed) {
+      // Its fall not come yet, or its body not in view: the eye stays where it was, or first where it stands.
       tx = this.at[0]!; ty = this.at[1]!; tz = this.at[2]!;
     }
     const following = door || h !== undefined || dead || down || lies > 0;
