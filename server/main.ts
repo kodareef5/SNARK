@@ -55,7 +55,7 @@ import { ReportStore } from "./reports.ts";
 import { builtWire, serverWire } from "./wire.ts";
 import type { Ready } from "../shared/ready.ts";
 import type { Client } from "./game.ts";
-import { comingSoonPage, htmlResponse, linkOf, pathOf, placeOf, startPage, worldAddress, type SiteLinks, type SiteWorld } from "./site.ts";
+import { htmlResponse, linkOf, pathOf, placeOf, startPage, worldAddress, type SiteLinks, type SiteWorld } from "./site.ts";
 
 export interface ServerOptions {
   port?: number;
@@ -550,14 +550,13 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
   };
   /**
    * What every server answers alike, under its world's path and on the site around it: where the game's links go, what the
-   * world runs for the wiki's figures (the site's is that of whichever world answers it, which the page names), the worlds
-   * running as the start screen lists them, and the page the source link goes to.
+   * world runs for the wiki's figures (the site's is that of whichever world answers it, which the page names), and the
+   * worlds running as the start screen lists them.
    */
   const alike = (path: string, requestHost: string): Response | null => {
     if (path === "/links.json") return new Response(JSON.stringify(links()), { headers: { "content-type": "application/json", "cache-control": "no-cache" } });
     if (path === "/settings.json") return new Response(JSON.stringify(worldSettings(host)), { headers: { "content-type": "application/json", "cache-control": "no-cache" } });
     if (path === "/worlds.json" || path === "/entry-worlds.json") return new Response(JSON.stringify(worlds(requestHost,path==="/entry-worlds.json")), { headers: { "content-type": "application/json", "cache-control": "no-cache" } });
-    if (path === "/source" || path === "/source/") return htmlResponse(comingSoonPage());
     return null;
   };
 

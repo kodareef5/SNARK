@@ -1,7 +1,7 @@
 // The site around the worlds of a cluster reached at paths of one host (--public-url /miami): the start screen at /, which
-// lists every world running with how many play on it and goes to the one chosen, and the page the source link goes to
-// until there is code to see. Every server reached at a path answers the site alike, so whatever is in front of them may
-// send it to any (server/front.ts). The pages are plain HTML written here; nothing of them enters the game's bundle.
+// lists every world running with how many play on it and goes to the one chosen. Every server reached at a path answers
+// the site alike, so whatever is in front of them may send it to any (server/front.ts). The page is plain HTML written
+// here; nothing of it enters the game's bundle.
 
 import type { Destination } from "./cluster/cluster.ts";
 
@@ -23,7 +23,7 @@ export interface SiteWorld {
 }
 
 /** The first parts of a path the site answers itself, so no world may be reached at one. */
-const SITE_PATHS = new Set(["wiki", "assets", "source", "cluster", "admin"]);
+const SITE_PATHS = new Set(["wiki", "assets", "cluster", "admin"]);
 
 /**
  * The path a server is reached at, from its public address (--public-url): "/miami" for https://play.example/miami and for
@@ -166,11 +166,6 @@ html[data-opening] .quiet{color:#edf5ff;background:transparent;padding:12px 20px
 <noscript>${fallback}</noscript>
 <script>document.querySelector(".entry-title").addEventListener("click",e=>{const a=e.target.closest("[data-action]");if(a)window.snarkTitleAction=a.dataset.action})</script>
 <script type="module" src="entry.js"></script></body></html>`;
-}
-
-/** Where RepositoryUrl goes until the operator names the code's home. */
-export function comingSoonPage(): string {
-  return page("SNARK: source code", `<h1>SNARK</h1><p class="sub">Source code</p><h2>Coming soon</h2><p>The game's source is not open yet. When it is, this is where it will be.</p><p><a href="/">Back to the game</a></p>`);
 }
 
 /** A page's answer: HTML that is written for each request, so it is never kept. */
