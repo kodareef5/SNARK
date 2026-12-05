@@ -401,6 +401,11 @@ export const isAircraft = (d: VehicleDefinition): d is RotorVehicleDefinition | 
 export const isBoatVehicle = (d: VehicleDefinition): d is BoatVehicleDefinition => d.movement === "boat";
 export const isWheelVehicle = (d: VehicleDefinition): d is WheelVehicleDefinition => d.movement === undefined || d.movement === "wheeled";
 
+/** A vehicle's thrusters, if it is a road car that has them. */
+export function thrustersOf(def: VehicleDefinition | null | undefined): VehicleThrusterSpec | undefined {
+  return def && isWheelVehicle(def) ? def.spec.thrusters : undefined;
+}
+
 export const isSkateboard = (d: VehicleDefinition | null | undefined): d is WheelVehicleDefinition & { frame: "skateboard" } => !!d && isWheelVehicle(d) && d.frame === "skateboard";
 
 

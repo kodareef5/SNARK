@@ -4,7 +4,7 @@
 import { TICK_RATE } from "../coords.ts";
 import { quatUnrotate } from "../math/quat.ts";
 import { approach, detAtan2 } from "../math/scalar.ts";
-import { isWheelVehicle, type VehicleDefinition, type VehicleSpec, type VehicleState, type VehicleWorld } from "./vehicle.ts";
+import type { VehicleSpec, VehicleState, VehicleWorld } from "./vehicle.ts";
 
 export interface VehicleThrusterSpec {
   /** Forward push along the body, m/s², for `boostTicks` once fired. */
@@ -158,10 +158,6 @@ export function validateThrusterSpec(t: VehicleThrusterSpec): void {
   if (t.spinRate >= 12) throw new Error("vehicle thrusters spin past the chassis rate limit");
 }
 
-/** A vehicle's thrusters, if it is a road car that has them. */
-export function thrustersOf(def: VehicleDefinition | null | undefined): VehicleThrusterSpec | undefined {
-  return def && isWheelVehicle(def) ? def.spec.thrusters : undefined;
-}
 
 /** A nozzle as the art places it (content/vehicles/sports-art.ts ZEPHYR_NOZZLES): its socket's name, chassis point and the way its gas leaves. */
 export interface ThrusterNozzle {
