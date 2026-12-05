@@ -199,7 +199,32 @@ try {
             }
           }
         }
-        for (let i = 0; i < ps.length; i++) await post("/time/" + s.key + "/" + s.read[i], JSON.stringify({ card: !!tq, ms: times[i] }));
+        const detailMs = ps.map(() => []);
+        if (tq && s.timeDetails) {
+          const plain = r.details.bind(r);
+          let queries;
+          r.details = (p, d) => {
+            const q = gl.createQuery();
+            gl.beginQuery(tq.TIME_ELAPSED_EXT, q);
+            plain(p, d);
+            gl.endQuery(tq.TIME_ELAPSED_EXT);
+            queries.push(q);
+          };
+          for (let n = 0; n < s.repeats; n++) for (let j = 0; j < ps.length; j++) {
+            const i = (j + n) % ps.length;
+            if (!ps[i].detailCount) continue;
+            queries = [];
+            r.draw(ps[i]);
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            if (queries.length !== 1) throw new Error("Expected one batched detail draw");
+            const q = queries[0];
+            while (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) await new Promise((done) => setTimeout(done, 1));
+            if (!gl.getParameter(tq.GPU_DISJOINT_EXT)) detailMs[i].push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+            gl.deleteQuery(q);
+          }
+          r.details = plain;
+        }
+        for (let i = 0; i < ps.length; i++) await post("/time/" + s.key + "/" + s.read[i], JSON.stringify({ card: !!tq, ms: times[i], detailMs: detailMs[i] }));
       }
       const error = gl.getError();
       if (r.errors > 0 || r.failed.length > 0 || error !== 0) errors.push(s.key + ": " + r.errors + " frames the GL refused, " + r.failed.length + " levels it had no room for, error " + error);
@@ -336,7 +361,7 @@ export async function litProbe(chrome: string, checks: readonly LitCheck[] = cho
       if (pack === undefined) packIds.set(s.pack!, (pack = packs.push(s.pack) - 1));
       if (!grounds.includes(s.ground)) grounds.push(s.ground);
       s.pack = null;
-      return { key: s.key, width: s.width, height: s.height, read: s.read, loseAt: s.loseAt, repeats: s.repeats, together: s.together, settleTiming: s.settleTiming, lookup: s.lookup, manifest: s.manifest !== null, pack, ground: grounds.indexOf(s.ground) };
+      return { key: s.key, width: s.width, height: s.height, read: s.read, loseAt: s.loseAt, repeats: s.repeats, together: s.together, settleTiming: s.settleTiming, timeDetails: s.timeDetails, lookup: s.lookup, manifest: s.manifest !== null, pack, ground: grounds.indexOf(s.ground) };
     });
     return { shots: listed, raws: raws.map((s) => ({ key: s.key })) };
   };

@@ -6,7 +6,7 @@ import { Scene } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
 import "../../client/core/render/splash-late.ts";
 import { RemoteSample } from "../../client/core/session.ts";
-import { WaterHitRing } from "../../client/core/water-hits.ts";
+import { WaterHitRing, type WaterHitKind } from "../../client/core/water-hits.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_WORN } from "../../shared/sim/entities.ts";
@@ -47,23 +47,24 @@ function yard() {
       }
       return scene.build(camera, remote);
     },
-    burst() {
+    burst(kind: WaterHitKind) {
       for (let i = 0; i < 8; i++) {
-        const hit = ring.push("breach", remote.x[i]!, remote.z[i]!, 8, scene.now, remote.tick,
+        const hit = ring.push(kind, remote.x[i]!, remote.z[i]!, 8, scene.now, remote.tick,
           world.reg.bodyRadius[shark]!, 13.8, 0, 8, remote.id[i]!, shark);
-        hit.contactYaw = .3; hit.contactAspect = 2;
+        hit.contactYaw = .3; hit.contactAspect = 2; hit.breachEntry = kind !== "breach";
+        hit.contactLead = kind === "plunge" ? .6 : 0;
       }
     },
   };
 }
 
-const names = ["sprint", "air", "water"] as const;
+const names: string[] = [];
 const cpu: number[][] = [[], []], frames: number[] = [], lines: string[] = [];
 const cost: LitCheck = {
-  name: "16 great whites, eight simultaneous water exits, 1080p high",
+  name: "16 great whites, eight simultaneous exits or entries, 1080p high",
   shots() {
     const shot = new Shot("sharks", width, height, world.hf, corePackBytes());
-    shot.shadows = true; shot.repeats = 25; shot.together = 5; shot.settleTiming = true;
+    shot.shadows = true; shot.repeats = 25; shot.together = 5; shot.settleTiming = true; shot.timeDetails = true;
     const sprint = yard(), air = yard(), yards = [sprint, air];
     for (let n = 0; n < 240; n++) {
       for (let j = 0; j < 2; j++) {
@@ -73,33 +74,49 @@ const cost: LitCheck = {
       }
     }
     const record = (name: string, p: ReturnType<typeof air.frame>) => {
+      names.push(name);
       const ids = new Set(p.transientIds.subarray(0, p.transientCount));
       for (let i = 0; i < count; i++) if (!ids.has(100 + i)) throw new Error("Shark missing from " + name);
       lines.push(`${name}: ${p.drawCount} draws, ${p.boneCount} bones, ${p.detailCount} detail quads, ${p.frame[WATER_HIT_COUNT]} water slots`);
       frames.push(shot.frames.length); shot.add(p, true);
     };
     record("sprint", sprint.frame(248, false));
-    air.burst();
-    for (let n = 240; n < 248; n++) air.frame(n, true);
-    const p = air.frame(248, true), counts = [p.drawCount, p.detailCount, p.detailOwn, p.detailFill];
-    if (!p.detailCount || !(p.drawFlags[p.drawCount - 1]! & DRAW_DETAILS) || p.frame[WATER_HIT_COUNT])
-      throw new Error("Expected one batched detail draw for all eight exits");
-    // Removing the sole burst draw leaves the identical clock, water, shadows and body poses.
-    p.drawCount--; p.detailCount = p.detailOwn = p.detailFill = 0;
-    record("air", p);
-    [p.drawCount, p.detailCount, p.detailOwn, p.detailFill] = counts as [number, number, number, number];
-    record("water", p);
+    for (const kind of ["breach", "plunge", "slap"] as const) {
+      const water = kind === "breach" ? air : yard();
+      if (kind !== "breach") for (let n = 235; n < 240; n++) water.frame(n, true);
+      water.burst(kind);
+      for (let n = 240; n <= 256; n++) {
+        const p = water.frame(n, true);
+        if (n !== 248 && (kind !== "breach" || n !== 256)) continue;
+        const counts = [p.drawCount, p.detailCount, p.detailOwn, p.detailFill] as const;
+        if (!p.detailCount || !(p.drawFlags[p.drawCount - 1]! & DRAW_DETAILS) || p.frame[WATER_HIT_COUNT])
+          throw new Error("Expected one local detail draw for " + kind);
+        const name = n === 256 ? "shed" : kind;
+        // Removing the burst leaves the same scene, pose, shadow map and water surface.
+        p.drawCount--; p.detailCount = p.detailOwn = p.detailFill = 0;
+        record(name + " plain", p);
+        [p.drawCount, p.detailCount, p.detailOwn, p.detailFill] = counts;
+        record(name, p);
+      }
+    }
     return [shot];
   },
   judge(back) {
     const rounds = frames.map(f => back.rounds("sharks/" + f));
     if (rounds.some(r => !r?.ms.length)) return { ok: false, lines: [...lines, "Missing timing rounds"] };
     const ms = rounds.map(r => r!.ms), delta = (a: number[], b: number[]) => median(a.map((v, i) => v - b[i]!));
-    const build = delta(cpu[1]!, cpu[0]!), draw = delta(ms[1]!, ms[0]!), water = delta(ms[2]!, ms[1]!);
+    const build = delta(cpu[1]!, cpu[0]!), draw = delta(ms[1]!, ms[0]!);
+    const water = [];
+    for (let i = 2; i < ms.length; i += 2) water.push(delta(ms[i]!, ms[i - 1]!));
     lines.push(`Scene CPU median sprint ${median(cpu[0]!).toFixed(3)} ms, air ${median(cpu[1]!).toFixed(3)} ms, paired difference ${build.toFixed(3)} ms`);
     lines.push(`${rounds[0]!.card ? "GPU timer" : "wall clock"} medians: ${ms.map((r,i) => names[i] + " " + median(r).toFixed(3)).join(", ")} ms`);
-    lines.push(`Paired draw difference: air − sprint ${draw.toFixed(3)} ms, water − air ${water.toFixed(3)} ms`);
-    return { ok: rounds.every(r => r!.card) && build <= .10 && draw <= .10 && water <= .15, lines };
+    lines.push(`Paired draw difference: air − sprint ${draw.toFixed(3)} ms`);
+    const detail = water.map((_, i) => rounds[2 * i + 2]!.detailMs);
+    for (let i = 0; i < water.length; i++) {
+      const samples = detail[i];
+      lines.push(`Eight ${names[2 * i + 2]} effects: paired frames ${water[i]!.toFixed(3)} ms, GPU draw ${samples?.length ? median(samples).toFixed(3) : "unavailable"} ms`);
+    }
+    return { ok: rounds.every(r => r!.card) && build <= .10 && draw <= .10 && water.every(v => v <= .15) && detail.every(s => s && s.length > 0 && median(s) <= .15), lines };
   },
 };
 const chrome = findChrome();

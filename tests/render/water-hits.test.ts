@@ -108,6 +108,7 @@ test("a shark bursts through the surface and plunges or slaps on entry", () => {
       step(n, [b]);
     }
     expect(seen.map(h => h.kind)).toEqual(["breach", noseFirst ? "plunge" : "slap"]);
+    expect([seen[0]!.breachEntry, seen[1]!.breachEntry]).toEqual([false, true]);
     expect(seen[1]!.level).toBe(8);
     expect(seen[1]!.speed).toBeCloseTo(10.2, 2);
     if (!noseFirst) expect(seen[1]!.contactAspect).toBeGreaterThan(3);

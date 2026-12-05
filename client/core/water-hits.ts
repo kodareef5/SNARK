@@ -51,6 +51,7 @@ export class WaterHit {
   contactYaw = 0;
   contactAspect = 1;
   contactLead = 0;
+  breachEntry = false;
   /** The body's entity id and its registry kind; -1 and the ammo's kind for a shot. */
   id = -1;
   body = -1;
@@ -109,6 +110,7 @@ export class WaterHitRing {
     h.contactYaw = 0;
     h.contactAspect = 1;
     h.contactLead = 0;
+    h.breachEntry = false;
     h.id = id;
     h.body = body;
     h.seed = waterHitSeed(id, kind, tick);
@@ -452,6 +454,7 @@ export class WaterHits implements FramePart {
           h.contactYaw = yaw;
           h.contactAspect = Math.max(1, nose * flat / h.size);
           h.contactLead = clean ? flat : 0;
+          h.breachEntry = entry;
         }
       }
     } else if (s.armed && s.y > s.level && y <= level && Math.abs(level - s.level) < LEVEL_JUMP) {

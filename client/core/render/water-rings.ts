@@ -413,8 +413,8 @@ export class WaterRings {
 
   /** Keeps a hit: when all are kept, in place of the one with the least time left. */
   keep(kind: WaterHitKind, x: number, z: number, level: number, at: number, size: number, speed: number, seed: number, contact?: WaterHit): void {
-    // The exit ripple is drawn at the burst along with its airborne spray.
-    if (kind === "breach") return;
+    // A shark's ripple is drawn at its burst, with the local spray.
+    if (kind === "breach" || contact?.breachEntry) return;
     let i = this.count;
     if (i === LIVE) {
       i = 0;

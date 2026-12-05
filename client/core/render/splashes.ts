@@ -138,6 +138,19 @@ export class Splashes {
       this.part("drops", at + lag * 1000, h, x + lag * h.across * h.dx, y + Math.max(0, lag * (v - lag * G / 2)), z + lag * h.across * h.dz,
         0, 1, 0, k, Math.ceil(n * .2), .5 * rise, s, 1);
       this.part("ring", at, h, x, y, z, 0, 1, 0, k, 1, 1, k);
+    } else if (h.breachEntry) {
+      const rise = this.rise("drops", s, v);
+      const n = Math.ceil(Math.min(cap, 16) * Math.min(1, v * this.strength / FULL_SPEED));
+      if (h.kind === "plunge") {
+        if (tier.lit) this.part("crown", at, h, x, y, z, 0, 1, 0, k, Math.ceil(n / 5), rise, s);
+        this.part("drops", at, h, x, y, z, h.dx * .2, 1, h.dz * .2, k, Math.ceil(n / 2), rise, s);
+      } else {
+        const half = h.size * h.contactAspect, dx = half * Math.sin(h.contactYaw), dz = half * Math.cos(h.contactYaw);
+        for (const end of [-1, 1]) {
+          this.part(tier.lit ? "fan" : "drops", at, h, x + end * dx, y, z + end * dz, 0, 1, 0, k, Math.ceil(n / 3), .65 * rise, s, end);
+        }
+      }
+      this.part("ring", at, h, x, y, z, 0, 1, 0, k, 1, 1, k);
     } else if (h.kind === "plunge") {
       const full = Math.min(1, Math.max(0.25, s * Math.min(1, (v * this.strength) / FULL_SPEED)));
       const n = (part: SplashPart): number => Math.max(1, Math.floor(PLUNGE[part]! * cap * full));
