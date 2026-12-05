@@ -3,7 +3,7 @@
 // holds whether or not the vehicle was stepped this tick.
 import { CHUNK_SIZE } from "../shared/coords.ts";
 import { dequantX, dequantY, quantX, quantY } from "../shared/net/view.ts";
-import { Body, MODE_WALK, type MoveParams } from "../shared/sim/character.ts";
+import { Body, MODE_WALK, stepOut, type MoveParams } from "../shared/sim/character.ts";
 import { F_PROP } from "../shared/sim/entities.ts";
 import { FOOT_SKIN, FootContacts, FootVehicles } from "../shared/sim/foot-contact.ts";
 import { packVehiclePose } from "../shared/sim/vehicle-body.ts";
@@ -36,9 +36,10 @@ export class ServerFootContacts {
   meet(e: number, before: Body, b: Body, p: MoveParams): number {
     const { world } = this, ents = world.ents, dims = world.dims, found = this.found;
     // A centimetre wider than the shared rule's own test, which is of the rounded place.
-    const limb = p.breach && (before.mode === MODE_WALK || b.mode === MODE_WALK) ? Math.max(Math.abs(p.endBack ?? 0), p.endFront ?? 0) + (p.endRadius ?? 0) : 0;
+    const shape = p.breachShape, limb = shape && (before.mode === MODE_WALK || b.mode === MODE_WALK) ? shape.reach * p.height / shape.height : 0;
     const own = (p.radius + FOOT_SKIN) * CAPSULE_EXTENT + .06 + limb;
-    const x0 = Math.min(before.x, b.x) - own, x1 = Math.max(before.x, b.x) + own, z0 = Math.min(before.z, b.z) - own, z1 = Math.max(before.z, b.z) + own;
+    const motion = stepOut.breachMotion === b, endX = motion ? stepOut.breachEndX : b.x, endZ = motion ? stepOut.breachEndZ : b.z;
+    const x0 = Math.min(before.x, endX) - own, x1 = Math.max(before.x, endX) + own, z0 = Math.min(before.z, endZ) - own, z1 = Math.max(before.z, endZ) + own;
     const pad = this.contacts.reach;
     const cx0 = Math.max(0, Math.floor((x0 - pad) / CHUNK_SIZE)), cx1 = Math.min(dims.chunksX - 1, Math.floor((x1 + pad) / CHUNK_SIZE));
     const cz0 = Math.max(0, Math.floor((z0 - pad) / CHUNK_SIZE)), cz1 = Math.min(dims.chunksZ - 1, Math.floor((z1 + pad) / CHUNK_SIZE));

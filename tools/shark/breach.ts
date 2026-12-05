@@ -29,7 +29,7 @@ async function review(rows: string, out: string, tableOnly: boolean) {
     for (const kind of ["core:jon_boat", "core:boat", "core:sovereign"]) {
       const trial = clear.launched ? breachCourse({ depth, angle, rows, hull: { kind, z: clear.apexZ } }) : null;
       hulls.push({ kind, placed: trial?.hullPlaced ?? false, cleared: trial?.hullCleared ?? null,
-        died: trial?.died ?? false, contacts: trial?.hullPlaced ? trial.hullContacts : null });
+        died: trial?.died ?? false, impactSpeed: trial?.impactSpeed ?? 0, contacts: trial?.hullPlaced ? trial.hullContacts : null });
     }
     grid.push({ ...clear, hulls });
   }

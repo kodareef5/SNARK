@@ -6,7 +6,7 @@ import { TICK_RATE } from "../../shared/coords.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { BREACH_ROWS } from "../../shared/sim/breach-params.ts";
-import { BTN_ROLL, BTN_SECONDARY, MF_DOWN, MODE_SWIM, MODE_WALK, STAMINA_UNITS, type Body } from "../../shared/sim/character.ts";
+import { BTN_ROLL, BTN_SECONDARY, MF_DOWN, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stepOut, type Body } from "../../shared/sim/character.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
@@ -105,12 +105,14 @@ export function breachCourse(c: Course, cameraCrew: CameraCrew = sessionOnly) {
     const met = h.server.players.feet.met;
     const shots: number[] = [], inventory = h.host.items.inv(rec);
     const fired = h.host.projectiles.fired;
-    let previous = MODE_SWIM, launch = -1, entry = -1, hit = false, beached = false, waiting = false, down = false;
+    let previous = MODE_SWIM, launch = -1, entry = -1, hit = false, landed = false, beached = false, waiting = false, down = false;
     let exitSpeed = 0, exitAngle = 0, exitZ = 0, apex = -Infinity, apexZ = 0, endZ = 0, firstAirInput = -1;
-    let minimumStamina = stamina, entryWait = 0, aimed = 0, last = started, previousShards = SHARDS;
+    let minimumStamina = stamina, entryWait = 0, aimed = 0, last = started, previousShards = SHARDS, impactSpeed = 0;
     const shotReady = reg.saddlePulse[rec.saddle]!.interval;
     const pic = (name: string) => f.capture?.(name, mount);
-    h.server.players.onMountBreachHit.on(e => { if (e === mount) hit = true; });
+    h.server.players.onMountBreachHit.on(e => {
+      if (e === mount) { hit = true; impactSpeed = Math.max(impactSpeed, stepOut.breachHit); }
+    });
     for (let frame = 0; frame < 8 * 60; frame++) {
       const tick = h.world.tick, t = tick - started, own: Body = session.own;
       let buttons = BTN_ROLL, pitch = t < 12 ? 0 : c.angle * DEG, yaw = 0;
@@ -146,10 +148,13 @@ export function breachCourse(c: Course, cameraCrew: CameraCrew = sessionOnly) {
       }
       previousShards = remaining;
       if (hit && !down) { down = !!(ents.mflags[mount]! & MF_DOWN); if (down) pic("bridge-knock"); }
-      if (mode === MODE_WALK && ground && !beached && launch >= 0) { beached = true; pic("beached"); }
-      if (launch >= 0 && entry < 0 && (previous === MODE_WALK && mode === MODE_SWIM || beached)) {
+      if (mode === MODE_WALK && ground && !landed && launch >= 0) {
+        landed = true; beached = c.shoreZ !== undefined;
+        if (beached) pic("beached");
+      }
+      if (launch >= 0 && entry < 0 && (previous === MODE_WALK && mode === MODE_SWIM || landed)) {
         entry = last; endZ = z; entryWait = ents.rollWait[mount]!;
-        if (!beached && !hit) pic(c.flop ? "flop" : "clean-entry");
+        if (!landed && !hit) pic(c.flop ? "flop" : "clean-entry");
       }
       previous = mode;
       if ((entry >= 0 && last - entry > 20) || (down && last > launch + 50)) break;
@@ -158,8 +163,8 @@ export function breachCourse(c: Course, cameraCrew: CameraCrew = sessionOnly) {
     return { depth: c.depth, angle: c.angle, launched: launch >= 0, exitSpeed: round(exitSpeed), exitAngle: round(exitAngle),
       apexAboveWater: launch >= 0 ? round(apex - c.depth) : null, seconds: entry >= 0 ? round((entry - launch) / TICK_RATE) : null,
       distance: entry >= 0 ? round(endZ - exitZ) : null, exitZ, apexZ, endZ, pulseTicks: shots, turn: round(aimed),
-      staminaSpent: (stamina - minimumStamina) / STAMINA_UNITS, staminaBar: stamina / STAMINA_UNITS, hit, down, beached, died: !h.host.records.byPid.has(rec.pid),
-      reentered: entry >= 0 && !beached && previous === MODE_SWIM, entryWait, seated: client.drive === mount,
+      staminaSpent: (stamina - minimumStamina) / STAMINA_UNITS, staminaBar: stamina / STAMINA_UNITS, hit, impactSpeed: round(impactSpeed), down, beached, died: !h.host.records.byPid.has(rec.pid),
+      reentered: entry >= 0 && previous === MODE_SWIM, landed, entryWait, seated: client.drive === mount,
       hullPlaced, hullContacts: h.server.players.feet.met - met,
       hullCleared: c.hull && hullPlaced ? entry >= 0 && exitZ < c.hull.z - beam && endZ > c.hull.z + beam && h.server.players.feet.met === met && !hit : null,
       corrections: session.stats.corrections - startCorrections };

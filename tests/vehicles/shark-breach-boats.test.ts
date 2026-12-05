@@ -81,3 +81,43 @@ test("a hull intercepted before water entry keeps the tangential impact speed", 
     expect(to.regenWait).toBe(from.regenWait);
   } finally { h.host.shutdown(); }
 });
+
+test("a wall and a boat in one flight tick leave only the earlier blow", () => {
+  const { h, e, a, air } = riddenShark();
+  try {
+    const boat = h.host.spawnVehicle("core:jon_boat", 96, 104, 16384, 0), wall = h.reg.index.get("core:wall")!;
+    const y = a.y[boat]!, z = a.z[boat]!, p = h.reg.tamedMove[a.kind[e]!]!, from = new Body(), to = new Body();
+    for (const [gap, wallFirst] of [[.03, true], [.095, false]] as const) {
+      const ref = h.world.structs.add(wall, 96 + p.radius + h.reg.halfZ[wall]! + gap, y + 1.6, z, 16384, 0, 1000);
+      air(y + .5, z, -14, 3); a.vx[e] = 4;
+      a.loadBody(e, from); to.copy(from);
+      stepBody(h.world, to, 0, 0, 0, 0, 0, p, TICK_DT);
+      expect(stepOut.breachRef).toBe(ref);
+      const wallTime = stepOut.breachTime;
+      expect(h.server.players.feet.meet(e, from, to, p)).toBe(wallFirst ? -1 : boat);
+      expect(stepOut.breachRef).toBe(wallFirst ? ref : -1);
+      if (wallFirst) expect(stepOut.breachTime).toBe(wallTime);
+      else expect(stepOut.breachTime).toBeLessThan(wallTime);
+      expect(stepOut.breachHit).toBeCloseTo(wallFirst ? 4 : 14 + p.breach!.raw.gravity * TICK_DT, 3);
+      expect(to.vz).toBeCloseTo(from.vz * p.breach!.raw.hitKeep, 5);
+      h.world.structs.remove(ref);
+    }
+  } finally { h.host.shutdown(); }
+});
+
+test("an unmounted tame strikes a boat with its descending speed", () => {
+  const { h, e, a, c, air } = riddenShark();
+  try {
+    const boat = h.host.spawnVehicle("core:jon_boat", 96, 104, 16384, 0);
+    h.host.riding.dismount(c);
+    h.run(600);
+    expect(c.drive).toBeLessThan(0);
+    air(a.y[boat]! + 2, a.z[boat]!, -14, 0);
+    let speed = 0;
+    h.host.creatures.onBreachHit.on((entity, vehicle) => { if (entity === e && vehicle === boat) speed = stepOut.breachHit; });
+    h.run(350);
+    expect(speed).toBeGreaterThanOrEqual(14);
+    expect(speed).toBeLessThan(18);
+    expect(h.host.falls.isDown(e)).toBe(true);
+  } finally { h.host.shutdown(); }
+});

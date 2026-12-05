@@ -3,13 +3,12 @@
 // the body's step and the page predicting the body after its own, so both meet the same solid to the bit and a vehicle
 // that stands costs no correction. What a vehicle does in its own step is the server's sweep (server/vehicle-contacts.ts),
 // which the page learns of from the next snapshot.
-import { TICK_RATE } from "../coords.ts";
 import { len3 } from "../math/scalar.ts";
 import type { Registry } from "../content/registry.ts";
 import { CAPSULE_EXTENT, VehiclePairQueries } from "../world/vehicle-pair.ts";
 import { vehicleSolidRadius } from "../world/vehicle-shapes.ts";
 import type { CollisionWorld } from "../world/collide.ts";
-import { Body, MODE_GHOST, MODE_NONE, MODE_SWIM, MODE_WALK, breachImpact, breachLimb, stepOut, stanceHeight, type MoveParams } from "./character.ts";
+import { Body, MODE_GHOST, MODE_NONE, MODE_WALK, breachImpact, breachLimb, breachLimbCount, stepOut, stanceHeight, type MoveParams } from "./character.ts";
 import { unpackVehicleSteering } from "./vehicle-body.ts";
 import { dynamicState, DynamicScratch, resolveDynamicContact, type DynamicBody, type DynamicResult, type DynamicState } from "./vehicle-dynamic.ts";
 import { unpackVehicleQuaternion } from "./vehicle-presentation.ts";
@@ -74,6 +73,8 @@ export class FootContacts {
   struck = -1;
   private readonly fromLimb = new Float64Array(4);
   private readonly toLimb = new Float64Array(4);
+  private readonly breachEnd = new Body();
+  private readonly hullHit = { t: 0, speed: 0, vehicle: -1, nx: 0, ny: 0, nz: 0, x: 0, y: 0, z: 0 };
   private readonly q = new Float64Array(4);
 
   private readonly world: CollisionWorld;
@@ -94,7 +95,7 @@ export class FootContacts {
   meet(before: Body, b: Body, p: MoveParams, list: FootVehicles): boolean {
     this.struck = -1;
     if (list.count === 0 || b.mode === MODE_GHOST || b.mode === MODE_NONE) return false;
-    if (p.breach && ((before.mode === MODE_WALK && !before.grounded) || b.mode === MODE_WALK)) {
+    if (p.breach && ((before.mode === MODE_WALK && !before.grounded) || (b.mode === MODE_WALK && !b.grounded))) {
       return this.meetBreach(before, b, p, list);
     }
     const w = this.walker, from = w.prior, to = w.state, r = p.radius, h = stanceHeight(p, b.stance);
@@ -144,21 +145,23 @@ export class FootContacts {
     Object.assign(v.prior, s);
   }
 
-  private meetBreach(before: Body, b: Body, p: MoveParams, list: FootVehicles): boolean {
+  private sweepBreach(before: Body, end: Body, p: MoveParams, list: FootVehicles, vx: number, vy: number, vz: number, terrain: number) {
     const w = this.walker, a = this.fromLimb, c = this.toLimb;
-    let first = Infinity, closing = 0, nx = 0, ny = 0, nz = 0, x = 0, y = 0, z = 0, vehicle = -1;
-    for (let limb = -1; limb < 2; limb++) {
+    const result = this.hullHit;
+    result.vehicle = -1; result.t = terrain; result.speed = 0;
+    const count = breachLimbCount(p);
+    for (let limb = -1; limb < count; limb++) {
       let radius = p.radius, height = p.height;
       if (limb < 0) {
         upright(w.prior, before.x, before.y, before.z);
-        upright(w.state, b.x, b.y, b.z);
+        upright(w.state, end.x, end.y, end.z);
       } else {
-        breachLimb(before, p, limb, a); breachLimb(b, p, limb, c);
+        breachLimb(before, p, limb, a); breachLimb(end, p, limb, c);
         radius = c[3]!; height = 2 * radius;
         upright(w.prior, a[0]!, a[1]! - radius, a[2]!);
         upright(w.state, c[0]!, c[1]! - radius, c[2]!);
       }
-      const dx = (w.state.x - w.prior.x) * TICK_RATE, dy = (w.state.y - w.prior.y) * TICK_RATE, dz = (w.state.z - w.prior.z) * TICK_RATE;
+      const dx = w.state.x - w.prior.x, dy = w.state.y - w.prior.y, dz = w.state.z - w.prior.z;
       for (let i = 0; i < list.count; i++) {
         const def = this.reg.vehicle[list.kind[i]!];
         if (!def) continue;
@@ -170,34 +173,62 @@ export class FootContacts {
         this.placeVehicle(list, i);
         this.pair.configure(this.vehicle, w, def, undefined, radius, height, FOOT_SKIN);
         const hit = this.pair.sweep();
-        if (!hit || hit.t > first + .001) continue;
-        const speed = -(dx * hit.nx + dy * hit.ny + dz * hit.nz);
-        if (speed <= 0 || (hit.t >= first && speed <= closing)) continue;
-        first = hit.t; closing = speed; vehicle = i;
-        nx = hit.nx; ny = hit.ny; nz = hit.nz;
-        x = hit.x; y = hit.y; z = hit.z;
+        if (!hit || hit.t >= terrain || hit.t > result.t) continue;
+        // Turning can meet the hull but only the closing speed of the whole body delivers a blow.
+        if (dx * hit.nx + dy * hit.ny + dz * hit.nz >= 0) continue;
+        const speed = Math.max(0, -(vx * hit.nx + vy * hit.ny + vz * hit.nz));
+        if (hit.t >= result.t && speed <= result.speed) continue;
+        result.t = hit.t; result.speed = speed; result.vehicle = i;
+        result.nx = hit.nx; result.ny = hit.ny; result.nz = hit.nz;
+        result.x = hit.x; result.y = hit.y; result.z = hit.z;
       }
     }
-    if (vehicle < 0) return false;
-    const t = Math.max(0, first - .001);
-    b.x = Math.fround(before.x + (b.x - before.x) * t);
-    b.y = Math.fround(before.y + (b.y - before.y) * t);
-    b.z = Math.fround(before.z + (b.z - before.z) * t);
-    b.tilt = Math.round(before.tilt + (b.tilt - before.tilt) * t);
-    b.yaw = (before.yaw + Math.round((((b.yaw - before.yaw + 32768) & 65535) - 32768) * t)) & 65535;
-    if (b.mode === MODE_SWIM) {
-      b.vx = stepOut.entryVx; b.vy = stepOut.entryVy; b.vz = stepOut.entryVz;
-      b.rollWait = stepOut.entryRollWait; b.regenWait = stepOut.entryRegenWait;
-      stepOut.breachFlop = false;
+    return result.vehicle >= 0;
+  }
+
+  private meetBreach(before: Body, b: Body, p: MoveParams, list: FootVehicles): boolean {
+    const stepped = stepOut.breachMotion === b, end = this.breachEnd;
+    if (stepped) {
+      end.x = stepOut.breachEndX; end.y = stepOut.breachEndY; end.z = stepOut.breachEndZ;
+      end.yaw = stepOut.breachYaw; end.tilt = stepOut.breachTilt;
+    } else {
+      end.x = b.x; end.y = b.y; end.z = b.z; end.yaw = b.yaw; end.tilt = b.tilt;
     }
-    const into = Math.min(0, b.vx * nx + b.vy * ny + b.vz * nz);
-    b.vx = Math.fround(b.vx - nx * into);
-    b.vy = Math.fround(b.vy - ny * into);
-    b.vz = Math.fround(b.vz - nz * into);
+    const vx = stepped ? stepOut.breachVx : b.vx, vy = stepped ? stepOut.breachVy : b.vy, vz = stepped ? stepOut.breachVz : b.vz;
+    const terrain = stepped && (stepOut.breachTime < 1 || stepOut.breachHit > 0) ? stepOut.breachTime : Infinity;
+    if (!this.sweepBreach(before, end, p, list, vx, vy, vz, terrain)) return false;
+    if (this.hullHit.speed < p.breach!.raw.hitSpeed && (before.tilt !== end.tilt || before.yaw !== end.yaw)) {
+      // A fin turning into a hull can hold the turn while the body falls past it.
+      end.tilt = before.tilt; end.yaw = before.yaw;
+      if (!this.sweepBreach(before, end, p, list, vx, vy, vz, terrain)) {
+        b.tilt = end.tilt; b.yaw = end.yaw;
+        return true;
+      }
+    }
+    const { t: first, speed: closing, vehicle, nx, ny, nz, x, y, z } = this.hullHit;
+    const t = Math.max(0, first - .001);
+    b.x = Math.fround(before.x + (end.x - before.x) * t);
+    b.y = Math.fround(before.y + (end.y - before.y) * t);
+    b.z = Math.fround(before.z + (end.z - before.z) * t);
+    b.tilt = Math.round(before.tilt + (end.tilt - before.tilt) * t);
+    b.yaw = (before.yaw + Math.round((((end.yaw - before.yaw + 32768) & 65535) - 32768) * t)) & 65535;
+    if (stepped) {
+      b.rollWait = stepOut.breachRollWait; b.regenWait = stepOut.breachRegenWait;
+      stepOut.breachHit = 0; stepOut.breachRef = -1; stepOut.breachTime = first;
+      stepOut.landSpeed = 0;
+    }
+    if (stepped && stepOut.breachEntry) {
+      stepOut.breachEntry = false;
+      stepOut.breachFlop = false;
+      stepOut.waterEntrySpeed = 0;
+    }
+    const into = Math.min(0, vx * nx + vy * ny + vz * nz);
+    b.vx = Math.fround(vx - nx * into);
+    b.vy = Math.fround(vy - ny * into);
+    b.vz = Math.fround(vz - nz * into);
     b.mode = MODE_WALK;
     b.grounded = ny > .7 && b.vy <= .15;
-    stepOut.waterEntrySpeed = 0;
-    if (closing >= p.breach!.raw.hitSpeed && before.rollWait === 0 && closing > stepOut.breachHit) {
+    if (closing >= p.breach!.raw.hitSpeed && b.rollWait === 0 && closing > stepOut.breachHit) {
       breachImpact(b, p, closing, nx, ny, nz, x, y, z);
       this.struck = vehicle;
     }

@@ -22,11 +22,23 @@ artTest("the same approach rises higher when the server lowers breach gravity", 
   expect(low.corrections).toBe(0);
 });
 
-artTest("cargo lost on a lethal hull strike does not count as paid shots", () => {
+artTest("a shallow launch under the Sovereign cannot strike faster than its body", () => {
   const course = { depth: 3, angle: 45 };
   const open = breachCourse(course);
   const hit = breachCourse({ ...course, hull: { kind: "core:sovereign", z: open.apexZ } });
-  expect(hit.died && hit.hit).toBe(true);
+  expect(hit.hullContacts).toBeGreaterThan(0);
+  expect(hit.impactSpeed).toBeLessThanOrEqual(open.exitSpeed + .1);
+  expect(hit.died).toBe(false);
   expect(hit.hullCleared).toBe(false);
-  expect(hit.pulseTicks).toHaveLength(0);
+  if (hit.launched) expect(hit.seconds).not.toBeNull();
+});
+
+artTest("cargo lost in a lethal high-speed landing does not add paid shots", () => {
+  const course = { depth: 8, angle: 60, rows: "BreachHitDamage=60,BreachHitSafe=0" };
+  const open = breachCourse(course);
+  const hit = breachCourse({ ...course, hull: { kind: "core:boat", z: open.endZ - .7 } });
+  expect(hit.launched && hit.hit && hit.died).toBe(true);
+  expect(hit.impactSpeed).toBeGreaterThan(8);
+  expect(hit.pulseTicks).toEqual(open.pulseTicks);
+  expect(hit.hullCleared).toBe(false);
 });
