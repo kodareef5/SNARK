@@ -41,6 +41,7 @@ import type { VoicePeer } from "../server/voice.ts";
 import { crowdRows, fullViewRows } from "./bench/limits.ts";
 import { storeRows } from "./bench/store.ts";
 import { claimsRows } from "./bench/claims.ts";
+import { searchRows } from "./bench/search.ts";
 import { benchTactical } from "./bench/tactical.ts";
 import { benchBreaking } from "./bench/breaking.ts";
 import { benchCensus } from "./bench/census.ts";
@@ -1118,6 +1119,7 @@ section("Restart under other settings: the save of the sizing target, every time
 // ---------------------------------------------------------------- entity store
 storeRows(section, record);
 claimsRows(section, record);
+searchRows(section, record);
 
 // ---------------------------------------------------------------- client frame
 section("Client frame build (headless): standing 60 m from a 2,000-piece base of wood, of stone and of thatch, on medium, levels drawn with their materials");

@@ -189,7 +189,7 @@ export class Search {
       const find: FindAsk = { species: 0, least: 0, most: 0, sex: 0, whose: 0, x: 0, z: 0 };
       readFind(r, find);
       if (r.overflow || find.sex > SEX_FEMALE || !Number.isFinite(find.x) || !Number.isFinite(find.z)) return RESULT_INVALID;
-      return this.find(c, find);
+      return this.ask(c, find);
     }
     if (op === SEARCH_TAMES) return this.tames(c);
     if (op === SEARCH_SPOT) {
@@ -252,7 +252,8 @@ export class Search {
     return code;
   }
 
-  private find(c: Client, find: FindAsk): number {
+  /** Holds a search for `c`, as CMD_SEARCH asks: a RESULT_ code. The bench calls it as the command does. */
+  ask(c: Client, find: FindAsk): number {
     const g = this.may(c, "find");
     if (g.code !== RESULT_OK) return this.refuse(c, g.code, g.why);
     const tick = this.ctx.world.tick;
@@ -347,7 +348,7 @@ export class Search {
     const f = h.find, mine = h.team, allies = this.allies, whose = h.whose;
     const species = f.species, least = f.least, most = f.most, sex = f.sex, nx = f.x, nz = f.z;
     const end = Math.min(ents.cap, this.cursor + this.slice);
-    const far = this.far, ent = this.ent, gens = this.gen;
+    const far = this.far, ent = this.ent, gens = this.gen, sexes = this.sex, sexGen = this.sexGen;
     for (let e = this.cursor; e < end; e++) {
       if ((flags[e]! & LIVING) !== F_ALIVE) continue;
       const k = kind[e]!;
@@ -357,10 +358,13 @@ export class Search {
       const t = team[e]!;
       const cls = t === 0 ? WHOSE_WILD : t === mine ? WHOSE_OWN : allies.has(t) ? WHOSE_ALLY : WHOSE_ENEMY;
       if ((whose & (1 << cls)) === 0) continue;
-      if (sex !== SEX_ANY && this.sexOf(e) !== sex) continue;
       const dx = x[e]! - nx, dz = z[e]! - nz, d2 = dx * dx + dz * dz;
+      // Sex is read last, and only of one nearer than the farthest kept.
+      const full = this.kept === KEPT;
+      if (full && d2 >= far[0]!) continue;
+      if (sex !== SEX_ANY && (sexGen[e] === gen[e] ? sexes[e] : this.sexOf(e)) !== sex) continue;
       let i: number;
-      if (this.kept < KEPT) {
+      if (!full) {
         i = this.kept++;
         while (i > 0) {
           const up = (i - 1) >> 1;
@@ -371,7 +375,6 @@ export class Search {
           i = up;
         }
       } else {
-        if (d2 >= far[0]!) continue;
         i = 0;
         const n = this.kept;
         for (;;) {

@@ -49,6 +49,11 @@ function searcher(h: Harness, name: string, tribe: string, at: { x: number; z: n
   return s;
 }
 
+/** The tick the dish at `ref` may search again, as its record keeps it. */
+function waits(h: Harness, ref: number): number {
+  return h.host.fixtures.find(ref)!.part(SEARCH_WAIT)!.ready;
+}
+
 function searchCamp(o: { rules?: Record<string, string | number | boolean>; save?: boolean } = {}): Camp & { dish: number } {
   const c = camp({ tribe: "Reds", items: { piece_uplink: 4 }, host: { modules: [uplink, adminModule, fields.def] }, ...o });
   c.h.say(c.ada, "armor meridian");
@@ -173,6 +178,7 @@ test("wild, own and allied tames are found; another tribe's only with the row", 
   const whose = (): number[] => foundOf(ada).creatures.map((r) => r.whose);
   same(h, ada, { ...place, species: raptor });
   expect(whose().slice(0, 3).sort()).toEqual([WHOSE_WILD, WHOSE_OWN, WHOSE_ALLY]);
+  expect(foundOf(ada).creatures.slice(0, 3).map((r) => h.world.ents.resolve(r.handle)).sort()).toEqual([wild!, own!, ally!].sort());
   expect(foundOf(ada).creatures.some((r) => r.whose === WHOSE_ENEMY)).toBe(false);
   // Asking for another tribe's alone finds nothing while the row is off.
   same(h, ada, { ...place, species: raptor, whose: 1 << WHOSE_ENEMY });
@@ -233,12 +239,12 @@ test("a dish waits after a search, over a restart too; an admin's search does no
   const back = survivor(next, "ada");
   next.run(300);
   next.client(back)!.strangerSight = true;
-  expect(next.host.devices.at(dish)!.rec.part(SEARCH_WAIT)!.ready).toBe(ready);
+  expect(waits(next, dish)).toBe(ready);
   expect(ask(next, back, at)).toBe(RESULT_COOLDOWN);
   admins.add(next.client(back)!.pid);
   expect(ask(next, back, at)).toBe(RESULT_OK);
   admins.clear();
-  expect(next.host.devices.at(dish)!.rec.part(SEARCH_WAIT)!.ready).toBe(ready);
+  expect(waits(next, dish)).toBe(ready);
   until(next, () => next.world.tick >= ready, 70);
   expect(ask(next, back, at)).toBe(RESULT_OK);
   next.host.shutdown();
