@@ -59,7 +59,7 @@ export function siteOf(raw: unknown): Site {
   only(given, Object.keys(links), "links: ");
   for (const key of Object.keys(links) as (keyof typeof links)[]) {
     const v = given[key];
-    if (v === "" || (key === "discord" ? web(v) : webOrPath(v))) links[key] = v;
+    if (typeof v === "string" && (v === "" || (key === "discord" ? web(v) : webOrPath(v)))) links[key] = v;
     else if (isRecord(said.links)) wrong.push(`links.${key} is an http or https address${key === "discord" ? "" : ", a path of the site (/wiki/)"} or ""`);
   }
 
