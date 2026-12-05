@@ -561,3 +561,14 @@ test("an edited channel falls back to the standing programme on a tuned TV", () 
   programme.begin(statesNow, renamed);
   expect(programme.at(4, TV, statesNow, 240, 16, out, false, selected).item).toBe(2);
 });
+
+test("deleting a tuned channel returns the picture to the standing TV channel", () => {
+  const extra = { name: "Cards", type: "tv", items: ["a"], epoch: EPOCH, shuffle: false, still: 8 };
+  const programme = new Programme(), statesNow = states();
+  const selected = sourceWord(SOURCE_CHANNEL, channelKey("Cards"));
+  const out: Shown = { item: -1, seconds: 0, before: -1, wipe: 1 };
+  programme.begin(statesNow, readLibrary({ ...MANIFEST, channels: [...MANIFEST.channels, extra] }));
+  expect(programme.at(4, TV, statesNow, 330, 0, out, false, selected).item).toBe(0);
+  programme.begin(statesNow, readLibrary(MANIFEST));
+  expect(programme.at(4, TV, statesNow, 330, 16, out, false, selected).item).toBe(3);
+});
