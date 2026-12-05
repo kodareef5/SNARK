@@ -9,6 +9,7 @@
 import "../../client/core/teleport-late.ts";
 import "../../client/core/mounts-late.ts";
 import "../../client/core/fields-late.ts";
+import "../../client/core/effects-late.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { join, resolve } from "node:path";

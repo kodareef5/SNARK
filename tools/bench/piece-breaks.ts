@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import "../../client/core/render/city-late.ts";
+import "../../client/core/effects-late.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import { Falling } from "../../client/core/rubble.ts";
 import type { Rubble } from "../../client/core/session.ts";
@@ -70,16 +71,16 @@ export function pieceBreakRows(tierName = "high", cause = GONE_BLAST): PieceBrea
   // Floors found by a ray down through what stands, as the app finds them.
   const world = { hf: w.hf, structs: w.structs };
   const falling = new Falling(reg.halfY, (x, z) => w.hf.heightAt(x, z), { reg, structs: w.structs, floorUnder: (x, y, z) => (castWorld(world, x, y, z, 0, -1, 0, 512, true) === HIT_NONE ? w.hf.heightAt(x, z) : y - rayHit.t) });
-  const loose = (scene as unknown as { looseEntities: { rubble: { update(f: unknown): void; draw(f: unknown): void }; fragmentStats: { fine: number; coarse: number; draws: number; triangles: number } } }).looseEntities;
+  const loose = scene.fx!.rubble;
   // The pass timed in place.
   let passMs = 0;
-  const { update, draw } = loose.rubble;
-  loose.rubble.update = (f) => {
+  const update = loose.update.bind(loose), draw = loose.draw.bind(loose);
+  loose.update = (f) => {
     const t = performance.now();
     update(f);
     passMs += performance.now() - t;
   };
-  loose.rubble.draw = (f) => {
+  loose.draw = (f) => {
     const t = performance.now();
     draw(f);
     passMs += performance.now() - t;

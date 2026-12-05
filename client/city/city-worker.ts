@@ -4,7 +4,8 @@
 // (client/core/render/blocks.ts makeBlocks); neither needs anything of the kinds. So are the near city's bands
 // (citymake.ts makeBand), each a step of a chunk's mesh that took up to 12 ms on the page.
 
-import { baseBuffers, makeBaseWork, type BaseSource } from "../core/render/base-bake.ts";
+import { makeBaseWork, type BaseSource } from "../core/render/base-bake.ts";
+import { baseBuffers } from "../core/render/base-work.ts";
 import { blocksBuffers, makeBlocks } from "../core/render/blocks.ts";
 import { bandBuffers, buffersOf, makeBand, makeLevel, type CityKinds, type CityRequest } from "../core/render/citymake.ts";
 import { doSweep, sweepBuffers } from "../core/render/farshadow.ts";

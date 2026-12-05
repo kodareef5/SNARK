@@ -8,7 +8,7 @@ import type { Registry } from "../../shared/content/registry.ts";
 import { TAU } from "../../shared/math/scalar.ts";
 import { EVENT_DEATH, EVENT_HIT, EVENT_HURT, EVENT_KILL } from "../../shared/net/protocol.ts";
 import type { Camera } from "./render/camera.ts";
-import { DAMAGE_BLOCKED, DAMAGE_BODY, DAMAGE_HEAD, DAMAGE_KILL, type DamageNumbers } from "./render/damage-numbers.ts";
+import { DAMAGE_BLOCKED, DAMAGE_BODY, DAMAGE_HEAD, DAMAGE_KILL, type DamageSink } from "./render/damage-kinds.ts";
 import type { ClientSession } from "./session.ts";
 
 export const MARK_MS = 260;
@@ -48,7 +48,7 @@ export class Feedback {
   private recap = false;
 
   /** Empties session.events. Each hit's number goes to `numbers`, the renderer's. */
-  absorb(session: ClientSession, reg: Registry, nowMs: number, numbers: DamageNumbers | null = null): void {
+  absorb(session: ClientSession, reg: Registry, nowMs: number, numbers: DamageSink | null = null): void {
     const events = session.events;
     for (const ev of events) {
       if (ev.kind === EVENT_HIT) {

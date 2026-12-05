@@ -23,6 +23,7 @@ import { STOREY_LEVELS } from "../../../shared/world/lattice/forms.ts";
 import type { Frame, Frames } from "../../../shared/world/lattice/frames.ts";
 import { SIDE, keyAnchor, keyDir, keyLvl, tupleTurn } from "../../../shared/world/lattice/module.ts";
 import type { ChunkTable } from "../../../shared/world/structures.ts";
+import { PLATE_NONE } from "./base-load.ts";
 import { OCCLUDER } from "./hide.ts";
 import { FIT_YIELD, PIECE_FIT_AT, PIECE_FRAMED, PIECE_STATE_AT, PIECE_YIELD } from "./piece-fit.ts";
 
@@ -35,7 +36,6 @@ import { FIT_YIELD, PIECE_FIT_AT, PIECE_FRAMED, PIECE_STATE_AT, PIECE_YIELD } fr
  */
 const OPAQUE: Readonly<Record<string, { readonly wall: boolean; readonly slab: boolean; readonly stacks: boolean }>> = { stone: { wall: true, slab: true, stacks: false }, metal: { wall: true, slab: false, stacks: true } };
 
-export const PLATE_NONE = 0;
 export const PLATE_WALL = 1;
 export const PLATE_SLAB = 2;
 /** A plate is kept where it is this many square metres at least, and is shrunk this many metres a side: as hide.ts keeps the city's. */
@@ -44,8 +44,6 @@ const SHRINK = 0.03;
 /** The most plates a chunk keeps, the largest first, and the most bases of a chunk whose pieces are looked at. */
 const PLATES_MOST = 96;
 const BASES_MOST = 32;
-/** Metres from the camera within which a plate is left out, besides the near plane's reach: a piece's faces stand that far off its middle at most. */
-export const PLATE_CLEAR = 0.3;
 /** A tuple turned to its direction is within this of zero, either side. */
 const M_BIAS = 4096;
 const M_SPAN = 8192;
