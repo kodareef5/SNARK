@@ -26,6 +26,8 @@ export const LENS_TWIN = 2;
 /** Not a lens: the fill only on every third line (LENS_SCAN), or deepening from none in the middle to whole in the corners (LENS_VIGNETTE). */
 export const LENS_SCAN = 3;
 export const LENS_VIGNETTE = 4;
+/** Not a lens: the fill only on a ring two pixels wide just inside the box's edge, as tall as the box: a dish's reach seen from the sky. */
+export const LENS_RING = 5;
 
 /** Advance of one character and height of one line, as multiples of the font size. */
 export const CHAR_ADVANCE = 0.6;

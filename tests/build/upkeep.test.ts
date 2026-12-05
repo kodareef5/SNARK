@@ -7,7 +7,8 @@ import { join as joinPath } from "node:path";
 import { App } from "../../client/core/app.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { KEY_PROMPT } from "../../client/core/ui/hud.ts";
-import { KEY_STRUCT_BUTTON, KEY_STRUCT_DETAIL, KEY_STRUCT_HEALTH, KEY_STRUCT_PANEL, KEY_STRUCT_TITLE, STRUCT_REASONS, structName } from "../../client/core/ui/structure.ts";
+import { KEY_STRUCT_BUTTON, KEY_STRUCT_DETAIL, KEY_STRUCT_HEALTH, KEY_STRUCT_PANEL, KEY_STRUCT_TITLE } from "../../client/core/ui/structure.ts";
+import { STRUCT_REASONS, structName } from "../../client/core/ui/structure-base.ts";
 import { DECAY_EVERY } from "../../server/decay.ts";
 import { loadConfig } from "../../server/settings/config.ts";
 import { Rules } from "../../server/settings/rules.ts";
@@ -379,6 +380,15 @@ test("a harmed piece waits out the repair cooldown again after a restart", () =>
   expect(act(ada, wall, STRUCT_REPAIR)).toBe(RESULT_SHORT);
   h.host.shutdown();
   rmSync(dir, { recursive: true, force: true });
+});
+
+test("a raid's thousands of harmed pieces are kept without each hit walking them all", () => {
+  const h = new Harness({}, 1, 60, { dev: true });
+  // Each hit past 8,192 once walked every piece harmed within the wait: 30,000 more were hundreds of millions of steps.
+  const t = performance.now();
+  for (let ref = 1; ref <= 40000; ref++) h.host.build.hurt(ref);
+  expect(performance.now() - t).toBeLessThan(500);
+  h.host.shutdown();
 });
 
 test("in the whole client: a piece looked at is named with how whole it is; the use key held on it lists what can be done, and a digit does it", () => {

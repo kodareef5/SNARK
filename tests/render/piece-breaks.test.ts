@@ -230,7 +230,7 @@ function brokenHouse(packed: boolean) {
   const cam = new Camera();
   [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [128, 9, 146, Math.PI, -0.35];
   const falling = (scene.falling = new Falling(reg.halfY, () => 0, { reg, structs: w.structs }));
-  const stats = (scene as unknown as { looseEntities: { fragmentStats: { fine: number; coarse: number; bones: number; draws: number } } }).looseEntities.fragmentStats;
+  const stats = scene.fx!.rubble.fragmentStats;
   const gone = (ref: number, cause: number, tick: number): Rubble => {
     const t = w.structs.chunks[Math.floor(ref / 65536)]!, s = ref & 0xffff, kind = t.kind[s]!;
     const r: Rubble = { kind, x: t.x[s]!, y: t.y[s]!, z: t.z[s]!, yaw: t.yaw[s]!, tw: t.twAt(s), cause, ox: 128, oy: 1, oz: 128, tick, radius: cause === GONE_BLAST ? 8 : 0, into: 0, map: 0 };

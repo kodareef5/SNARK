@@ -7,6 +7,10 @@ import { CORE_CONTENT } from "../../content/core.ts";
 import { ORBS } from "../../content/orb.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { clientContent, withoutNotes } from "../../tools/build-client.ts";
+import { serverChecked } from "../../tools/page-script.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { MANIFEST_VERSION, type Manifest } from "../../shared/pack/manifest.ts";
 import { partsOf, readHead, writeMap } from "../../shared/world/mapfile.ts";
 import { wideMap } from "../fixtures/map.ts";
@@ -42,6 +46,27 @@ test("the page rebuilds city scenery, broken pieces, and orb collision", async (
   expect(page.parts.box).toEqual(own.parts.box);
   expect(page.parts.hulls).toEqual(own.parts.hulls);
   expect(page.screenFace).toEqual(own.screenFace);
+});
+
+test("the page's content, its server-run checks left out, has the server's hash", async () => {
+  const root = join(import.meta.dir, "../.."), dir = mkdtempSync(join(tmpdir(), "snark-checked-"));
+  try {
+    const entry = join(dir, "entry.ts");
+    writeFileSync(entry, `import { CORE_CONTENT } from ${JSON.stringify(join(root, "content/core.ts"))};
+import { compileContent } from ${JSON.stringify(join(root, "shared/content/registry.ts"))};
+const r = compileContent(CORE_CONTENT);
+console.log(JSON.stringify({ hash: r.registry?.hash, vehicles: r.registry?.vehicle.filter(Boolean).length }));`);
+    const built = await Bun.build({ entrypoints: [entry], outdir: dir, target: "bun", plugins: [serverChecked] });
+    expect(built.success).toBe(true);
+    const text = await Bun.file(built.outputs[0]!.path).text();
+    // The stand-in took the vehicles' checks' place.
+    expect(text.includes("inconsistent boat specification")).toBe(false);
+    const run = Bun.spawnSync([process.execPath, built.outputs[0]!.path], { cwd: root });
+    const own = compileContent(CORE_CONTENT).registry!;
+    expect(JSON.parse(run.stdout.toString())).toEqual({ hash: own.hash, vehicles: own.vehicle.filter(Boolean).length });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a script is sent without the lines of its shaders' notes, each line still there", () => {

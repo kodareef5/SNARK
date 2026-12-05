@@ -8,6 +8,7 @@
 
 import { heapStats } from "bun:jsc";
 import { Camera } from "../../client/core/render/camera.ts";
+import "../../client/core/effects-late.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { Shots } from "../../client/core/shots.ts";

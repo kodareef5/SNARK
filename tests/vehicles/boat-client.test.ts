@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { HudModel, VehicleTelemetry } from "../../client/core/hud.ts";
+import { HudModel } from "../../client/core/hud.ts";
+import { VehicleTelemetry } from "../../client/core/hud/vehicle.ts";
 import { buildHud, KEY_PROMPT, KEY_VEHICLE } from "../../client/core/ui/hud.ts";
 import { UiFrame, textWidth } from "../../client/core/ui/nodes.ts";
 import { predictedVehiclePose, remoteVehiclePose } from "../../client/core/vehicle-view.ts";

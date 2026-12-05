@@ -5,7 +5,7 @@
 import type { Registry } from "../content/registry.ts";
 import { detCos, detSin } from "../math/scalar.ts";
 import type { Seat } from "../sim/seats.ts";
-import { RIDER_HANDS, RIDER_FEET, RIDER_KNEES, RIDER_SOLES, RIDER_SOLE_L, RIDER_SOLE_HALF, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT } from "./rider-controls.ts";
+import { RIDER_HANDS, RIDER_FEET, RIDER_KNEES, RIDER_SOLES, RIDER_SOLE_L, RIDER_SOLE_HALF, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT } from "./rider-targets.ts";
 import type { Rig } from "./rigs.ts";
 import { poseCreatureOn, type CreatureAnim } from "./creature.ts";
 import type { Socket } from "./human.ts";

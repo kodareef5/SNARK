@@ -17,7 +17,7 @@ import { COURSE_BACK, COURSE_LOOP, COURSE_ONCE, advance, course, current, pickPl
 import { GOAL_NONE, GOAL_RUN, GOAL_STROLL, GOAL_WALK, MIND_WANDER, type Behavior } from "./behavior.ts";
 import type { Flight } from "./flight.ts";
 import type { Client } from "./game.ts";
-import { PIN_REACH, lookPlace, type Pins } from "./pins.ts";
+import { PIN_REACH, lookPlace, type Pin, type Pins } from "./pins.ts";
 import { part, type EntityRecord, type Records } from "./records.ts";
 import { saved } from "./saved.ts";
 import type { ServerWorld } from "./world.ts";
@@ -537,15 +537,25 @@ interface Asked {
   readonly pins: number[];
 }
 
+/** Whether two lists of points stand at the same places, each as near to count as reached. */
+function samePlaces(a: readonly Waypoint[], b: readonly Waypoint[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i]!.x !== b[i]!.x || a[i]!.z !== b[i]!.z || a[i]!.radius !== b[i]!.radius) return false;
+  return true;
+}
+
 export class TameOrders implements CourseOwner {
   /** Moves and patrols given, and legs a tame did not reach. */
   given = 0;
   missed = 0;
   private readonly ctx: TameOrdersContext;
   private readonly asked: Asked = { what: 0, back: false, x: 0, z: 0, pins: [] };
+  /** The tames whose order names pins, by pid; one whose order ended is let go when next met. */
+  private readonly standing = new Set<number>();
 
   constructor(ctx: TameOrdersContext) {
     this.ctx = ctx;
+    ctx.pins.onEdit.on((team, pin) => this.edited(team, pin));
   }
 
   /**
@@ -585,6 +595,7 @@ export class TameOrders implements CourseOwner {
     o.by = by;
     o.pins.length = 0;
     for (const id of a.pins) o.pins.push(id);
+    if (o.pins.length > 0) this.standing.add(rec.pid);
     this.given++;
     return this.apply(e, rec) ? RESULT_OK : RESULT_INVALID;
   }
@@ -600,7 +611,10 @@ export class TameOrders implements CourseOwner {
 
   /** A body was made for `rec`, new, loaded or set back in the world: its standing order is taken up again. */
   adopted(e: number, rec: EntityRecord): void {
-    if ((rec.part(ORDERED)?.what ?? 0) !== 0) this.apply(e, rec);
+    const o = rec.part(ORDERED);
+    if (!o || o.what === 0) return;
+    if (o.pins.length > 0) this.standing.add(rec.pid);
+    this.apply(e, rec);
   }
 
   /** Puts the order on `rec` to body `e` as a course. False, and the order ends, where none of its pins is left. */
@@ -644,7 +658,10 @@ export class TameOrders implements CourseOwner {
     return this.ctx.records.byPid.get(this.ctx.world.ents.pid[e]!);
   }
 
-  /** A pin of its team was removed: a move to it ends, and a patrol goes on by those left, to the next still there. */
+  /**
+   * The team's pins changed. A pin removed ends a move to it, and a patrol goes on by those left, to the next still there; a
+   * pin moved is walked to where it is now, the course keeping the pin it was making for.
+   */
   watch(e: number): void {
     const rec = this.rec(e), o = rec?.part(ORDERED);
     if (!rec || !o || o.what === 0) return;
@@ -655,15 +672,31 @@ export class TameOrders implements CourseOwner {
     const c = this.ctx.courses.of(e);
     const was = o.pins.length, heading = c ? o.pins[c.at] ?? -1 : -1, step = c ? c.step : 1;
     const points = this.points(rec);
-    if (points.length === was) return;
-    this.ctx.records.dirty.add(rec.pid);
+    if (points.length === was && c && samePlaces(c.points, points)) return;
+    if (points.length !== was) this.ctx.records.dirty.add(rec.pid);
     if (points.length === 0) return this.end(e, rec);
     const next = course(points, o.what === ORDER_MOVE ? COURSE_ONCE : o.back ? COURSE_BACK : COURSE_LOOP);
     // The pin it was making for if it is left, else the one that took its place in the list.
     const at = o.pins.indexOf(heading);
     next.at = at >= 0 ? at : Math.min(points.length - 1, Math.max(0, c ? c.at : 0));
     next.step = points.length > 1 ? step : 1;
-    this.ctx.courses.give(e, next, this, GOAL_WALK);
+    this.ctx.courses.give(e, next, this, o.what === ORDER_MOVE ? GOAL_RUN : GOAL_WALK);
+  }
+
+  /** Pin `pin` of `team` was edited: each tame sent to it takes its new place at once, on its way or arrived and waiting. */
+  private edited(team: number, pin: Pin): void {
+    for (const pid of this.standing) {
+      const rec = this.ctx.records.byPid.get(pid), o = rec?.part(ORDERED);
+      if (!rec || !o || o.what === 0 || o.pins.length === 0) {
+        this.standing.delete(pid);
+        continue;
+      }
+      if (rec.team !== team || !o.pins.includes(pin.id)) continue;
+      const e = this.ctx.records.entOf.get(pid);
+      if (e === undefined) continue;
+      if (this.ctx.courses.has(e)) this.watch(e);
+      else this.apply(e, rec);
+    }
   }
 
   /** Its orderer is told. A move given up is over, and is not taken up again after a restart. */

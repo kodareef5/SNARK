@@ -15,10 +15,8 @@ import { K_BAR } from "../ui/nodes.ts";
 import { glass } from "../ui/skin.ts";
 import { S_MENU_FOCUS, S_MENU_MAIN, S_MENU_NOTE, S_OXYGEN, S_WARNING } from "../ui/style.ts";
 import { BOAT_W, DASH_W, HELI_W } from "./layout.ts";
-import { band, type HudWidget } from "./widget.ts";
-
-/** Small driving instruments below the minimap, outside the chat and survivor's vitals. */
-export const KEY_VEHICLE = 3500;
+import type { HudWidget } from "./widget.ts";
+import { KEY_VEHICLE, VEHICLE_SLICE } from "../dash-load.ts";
 
 /** What the dash shows, read from the predicted mechanical state. */
 export class VehicleTelemetry {
@@ -178,9 +176,7 @@ export interface VehicleModel {
 }
 
 export const VEHICLE: HudWidget<VehicleModel> = {
-  name: "vehicle instruments",
-  bands: [band(KEY_VEHICLE, 20)],
-  make: () => ({ vehicle: null }),
+  ...VEHICLE_SLICE,
   fill(m, c) {
     const f = c.frame;
     if (!f) return;

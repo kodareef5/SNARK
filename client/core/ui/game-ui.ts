@@ -6,7 +6,7 @@ import type { HudModel } from "../hud.ts";
 import type { ClientSession } from "../session.ts";
 import { ConsoleState, KEY_CONSOLE_DONE, KEY_CONSOLE_INPUT } from "./console.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
-import { buildFeed } from "../hud/air-feed.ts";
+import { DASH_CODE } from "../dash-load.ts";
 import { ChatState, KEY_CHAT_INPUT, KEY_CHAT_OPEN, KEY_CHAT_SEND, KEY_CHAT_TAG } from "./chat.ts";
 import { buildCombat } from "./combat.ts";
 import { buildHud, chatBand, hotbarCell, hotbarLeft, hotbarTop } from "./hud.ts";
@@ -17,7 +17,7 @@ import { Settings } from "../settings.ts";
 import { buildOverhead } from "./tame.ts";
 import type { Screen, ScreenCtx, ScreenRow } from "./screen.ts";
 import { SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL } from "../../../shared/net/protocol.ts";
-import { inCreator } from "./creator.ts";
+import { inCreator } from "./creator-base.ts";
 
 /** The keys that turn a focused control: left and right a step, Home and End to its ends. */
 const ARROWS = ["ArrowLeft", "ArrowRight", "Home", "End"];
@@ -305,8 +305,12 @@ export class GameUi {
     for (const s of this.screens) if (s.keepsField && s.isOpen()) s.close(this.at(this.ctx.session));
   }
 
-  /** The wheel while the pointer is free; true where something took it. */
-  wheel(dy: number): boolean {
+  /** The wheel while the pointer is free: the first open screen that takes it, else the debug bar. True where something took it. */
+  wheel(dy: number, mode = 0): boolean {
+    if (!this.console.open) {
+      const top = this.takingAll(), c = this.at(this.ctx.session);
+      for (const s of top ? [top] : this.screens) if (s.isOpen() && s.wheel?.(dy, mode, c)) return true;
+    }
     return this.debug?.wheel(dy) ?? false;
   }
 
@@ -541,7 +545,7 @@ export class GameUi {
       }
       if (session?.airSupport.flight && controls && !this.dead) {
         // The drone's feed and its tracking boxes stand in for the HUD (hud/air-feed.ts).
-        buildFeed(f, hud, this.inputDevice);
+        DASH_CODE.code?.buildFeed(f, hud, this.inputDevice);
         if (play) this.touchShown = layer!.touchDrone(this.frame, this.touchPlay!);
         this.buildPlay(f, session, hud);
         return;

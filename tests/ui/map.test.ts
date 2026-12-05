@@ -5,7 +5,10 @@ import { HudModel } from "../../client/core/hud.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { Chart, MapPicture, MapStore, ReliefTiles, ZOOMS, paintRelief } from "../../client/core/tactical.ts";
 import { UiFrame } from "../../client/core/ui/nodes.ts";
-import { KEY_MAP_LINE, buildMap } from "../../client/core/ui/screens.ts";
+import { KEY_MAP_IMAGE, KEY_MAP_LINE, KEY_MAP_MARK_TOOL, KEY_MAP_SURFACE, KEY_MAP_TOOLS, buildMap, type MapScreen } from "../../client/core/ui/screens.ts";
+import { Ui } from "../../client/core/ui/ui.ts";
+import { emptyAirSupport } from "../../shared/sim/air-support.ts";
+import { GEAR_SLOTS, HOTBAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
 import { CHUNK_SIZE, type MapDims } from "../../shared/coords.ts";
 import { MARKER_DEATH } from "../../shared/net/protocol.ts";
 import { latOf, lonOf, mapU, mapV, xOfLon, zOfLat } from "../../shared/world/coords.ts";
@@ -282,4 +285,119 @@ test("a place keeps its coordinate when the map is widened: the same ground with
       expect(Math.abs(mine[k]!.at - theirs[k]!.at)).toBeLessThanOrEqual(3.25);
     }
   }
+});
+
+/** The interface with the map open on the proving ground at `zoom`, looking at (u, v), and the place a point of its picture shows. */
+function openMap(mode: MapScreen["mode"], zoom: number, u: number, v: number) {
+  const ui = new Ui(), hud = new HudModel(), chart = new Chart(hf, palette);
+  const session = {
+    state: "active", airSupport: emptyAirSupport(), inventory: new Inventory(40 + GEAR_SLOTS, 40), held: 0, tamed: [], serverTick: 1000, logVersion: 0, log: [],
+    globalChat: true, tribe: { name: "", team: 0 }, world: { hf }, markers: [], tactical: null, mapLocation: true, own: { x: 100, y: 0, z: 100 }, pins: [],
+    progress: { level: 1, xp: 0, statPoints: 0, engramPoints: 0, jobs: [], engrams: [], version: 1 }, command: () => 1,
+  } as unknown as ClientSession;
+  hud.chart = chart;
+  for (let i = 0; i < HOTBAR_SLOTS; i++) hud.hotbar.push({ label: "", tint: -1, number: "" });
+  const map = ui.screen<MapScreen>("map");
+  map.show();
+  map.mode = mode;
+  // The first build looks at the reader, as a freshly opened map does.
+  const build = (): void => ui.build(16 / 9, hud, session);
+  build();
+  chart.zoomFull(zoom - chart.fullZoom);
+  chart.look(u, v);
+  build();
+  const place = (sx: number, sy: number): [number, number] => {
+    const view = chart.full.view;
+    return [view.u0 + sx * view.du, view.v0 + sy * view.dv];
+  };
+  const point = (sx: number, sy: number): [number, number] => [hud.mapBox.x + sx * hud.mapBox.size, hud.mapBox.y + sy * hud.mapBox.size];
+  return { ui, hud, chart, session, map, build, place, point };
+}
+
+test("the wheel zooms the whole map about the place under the pointer, a step a notch", () => {
+  const { ui, chart, session, build, place, point } = openMap("atlas", 1, 0.45, 0.55);
+  // The picture's pixels are the window's, so a place can move by the rounding of a pixel.
+  const pixel = (): number => chart.full.view.du / chart.full.image.width;
+  const wanted = place(0.3, 0.7);
+  ui.pointer(2, KEY_MAP_SURFACE, ...point(0.3, 0.7), -1, session);
+  expect(ui.wheel(-100)).toBe(true);
+  build();
+  expect(chart.full.view.zoom).toBe(2);
+  const now = place(0.3, 0.7);
+  expect(Math.abs(now[0] - wanted[0])).toBeLessThanOrEqual(pixel());
+  expect(Math.abs(now[1] - wanted[1])).toBeLessThanOrEqual(pixel());
+  // Half a notch waits for the other half; three lines are a notch out, and the place holds through it.
+  expect(ui.wheel(-50)).toBe(true);
+  expect(chart.fullZoom).toBe(2);
+  ui.wheel(-50);
+  expect(chart.fullZoom).toBe(3);
+  ui.wheel(3, 1);
+  build();
+  expect(chart.fullZoom).toBe(2);
+  const back = place(0.3, 0.7);
+  expect(Math.abs(back[0] - wanted[0])).toBeLessThanOrEqual(pixel());
+  expect(Math.abs(back[1] - wanted[1])).toBeLessThanOrEqual(pixel());
+  // Out to the whole map the window can go no further, and the wheel stays the map's.
+  ui.wheel(400);
+  expect(chart.fullZoom).toBe(0);
+  expect(ui.wheel(100)).toBe(true);
+});
+
+test("a mouse drags the whole map, and a click without moving still looks where it landed", () => {
+  const { ui, chart, session, build, point, place } = openMap("atlas", 2, 0.4, 0.6);
+  const size = (): number => chart.full.view.du;
+  const [u, v] = [chart.fullU, chart.fullV];
+  const [x, y] = point(0.5, 0.5);
+  ui.pointer(0, KEY_MAP_SURFACE, x, y, 0, session);
+  ui.pointer(2, KEY_MAP_SURFACE, x + 40, y + 20, -1, session);
+  ui.pointer(1, KEY_MAP_SURFACE, x + 40, y + 20, 0, session);
+  const box = ui.frame.find(KEY_MAP_IMAGE)!.w;
+  expect(chart.fullU).toBeCloseTo(u - (40 / box) * size(), 9);
+  expect(chart.fullV).toBeCloseTo(v - (20 / box) * size(), 9);
+  build();
+  // A click looks where it landed, as it always did.
+  const there = place(0.25, 0.75);
+  ui.pointer(0, KEY_MAP_SURFACE, ...point(0.25, 0.75), 0, session);
+  ui.pointer(1, KEY_MAP_SURFACE, ...point(0.25, 0.75), 0, session);
+  expect(chart.fullU).toBeCloseTo(there[0], 9);
+  expect(chart.fullV).toBeCloseTo(there[1], 9);
+  // Hovering moves nothing, and a right press holds nothing.
+  const held = [chart.fullU, chart.fullV];
+  ui.pointer(2, KEY_MAP_SURFACE, x + 30, y, -1, session);
+  ui.pointer(0, KEY_MAP_SURFACE, x, y, 2, session);
+  ui.pointer(2, KEY_MAP_SURFACE, x + 60, y, -1, session);
+  ui.pointer(1, KEY_MAP_SURFACE, x + 60, y, 2, session);
+  expect([chart.fullU, chart.fullV]).toEqual(held);
+  // A press whose release was lost starts afresh, and does not jump.
+  ui.pointer(0, KEY_MAP_SURFACE, x, y, 0, session);
+  ui.pointer(0, KEY_MAP_SURFACE, x + 100, y, 0, session);
+  ui.pointer(2, KEY_MAP_SURFACE, x + 110, y, -1, session);
+  expect(chart.fullU).toBeCloseTo(held[0]! - (10 / box) * size(), 9);
+});
+
+test("on the corner chart a drag moves the map, a click still chooses where a pin goes, and the wheel zooms only over it", () => {
+  const { ui, chart, session, map, build, point, place } = openMap("peek", 2, 0.5, 0.5);
+  ui.pointer(0, KEY_MAP_TOOLS, 0, 0, 0, session);
+  build();
+  ui.pointer(0, KEY_MAP_MARK_TOOL, 0, 0, 0, session);
+  build();
+  expect(map.mode).toBe("mark");
+  const u = chart.fullU;
+  const [x, y] = point(0.5, 0.5);
+  ui.pointer(0, KEY_MAP_SURFACE, x, y, 0, session);
+  ui.pointer(2, KEY_MAP_SURFACE, x - 30, y, -1, session);
+  ui.pointer(1, KEY_MAP_SURFACE, x - 30, y, 0, session);
+  expect(chart.fullU).toBeGreaterThan(u);
+  expect(map.pendingU).toBe(-1);
+  build();
+  const there = place(0.6, 0.4);
+  ui.pointer(0, KEY_MAP_SURFACE, ...point(0.6, 0.4), 0, session);
+  ui.pointer(1, KEY_MAP_SURFACE, ...point(0.6, 0.4), 0, session);
+  expect(map.pendingU).toBeCloseTo(there[0], 9);
+  expect(map.pendingV).toBeCloseTo(there[1], 9);
+  // Over the chart the wheel is its zoom; off it the wheel is not the map's.
+  expect(ui.wheel(-100)).toBe(true);
+  expect(chart.fullZoom).toBe(3);
+  ui.pointer(2, KEY_MAP_SURFACE, ...point(1.4, 0.5), -1, session);
+  expect(ui.wheel(-100)).toBe(false);
 });

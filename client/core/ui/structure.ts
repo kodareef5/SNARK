@@ -1,20 +1,20 @@
-// The menu for a built piece. The server decides every action, and a refusal is shown under the crosshair.
-// A PIN that worked is remembered for that piece while the client runs, and sent without asking the next time.
+// The menu for a built piece, drawn and pressed: its state and the server's answers are structure-base.ts's. The server
+// decides every action.
 
 import type { Registry } from "../../../shared/content/registry.ts";
 import type { ItemDef, StructureDef } from "../../../shared/content/defs.ts";
-import { CMD_STRUCT, MAX_NAME_BYTES, SESSION_CREATING, SESSION_DEAD, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_SEARCHED, RESULT_SHORT, RESULT_WAIT } from "../../../shared/net/protocol.ts";
-import type { StructureStore } from "../../../shared/world/structures.ts";
+import { MAX_NAME_BYTES } from "../../../shared/net/protocol.ts";
 import { FALL_MOST, Support } from "../../../shared/world/support.ts";
 import { NO_PIN, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_REST, STRUCT_SIT, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf, STRUCT_DOG_HOME } from "../../../shared/world/upkeep.ts";
 import { fitBytes } from "./tame.ts";
+import { KEY_STRUCT_PANEL, StructBase, structName } from "./structure-base.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BAR, K_INPUT, fitText, textWidth, type UiFrame } from "./nodes.ts";
-import type { Screen, ScreenCtx } from "./screen.ts";
+import type { ScreenCtx } from "./screen.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { S_HEALTH, S_INPUT, S_LABEL, S_MENU_WARN, S_STAMINA } from "./style.ts";
 
-export const KEY_STRUCT_PANEL = 2400;
+export { KEY_STRUCT_PANEL };
 export const KEY_STRUCT_TITLE = 2401;
 export const KEY_STRUCT_HEALTH = 2402;
 /** Under the health, for a piece of the tribe's own that holds others up: how many would fall with it. */
@@ -47,6 +47,8 @@ export function actionsOf(reg: Registry, kind: number, companion = false): numbe
   // A device lists its use word first, which runs its def's first action.
   const device = reg.device[kind] != null;
   if (device) out.unshift(STRUCT_DEVICE);
+  // A desk's chair is sat in first: its box opens as one sits.
+  if (reg.seat[kind] != null) out.unshift(STRUCT_SIT);
   if (reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0 || device) out.push(STRUCT_LOCK, STRUCT_UNLOCK, STRUCT_PIN);
   if ((reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0) && reg.lights[kind] !== 0) out.push(STRUCT_LIGHT);
   if (reg.isBed[kind] === 1) {
@@ -59,34 +61,6 @@ export function actionsOf(reg: Registry, kind: number, companion = false): numbe
   }
   else if (device) out.push(STRUCT_NAME);
   return out;
-}
-
-/** The message for each RESULT code the server refuses a piece action with. */
-export const STRUCT_REASONS: Readonly<Record<number, string>> = {
-  [RESULT_NOT_YOURS]: "That is not your tribe's",
-  [RESULT_FAR]: "Too far away",
-  [RESULT_DAMAGED]: "It is damaged: mend it first",
-  [RESULT_WAIT]: "Not yet",
-  [RESULT_FULL]: "No room to carry it",
-  [RESULT_SHORT]: "Not enough for that",
-  [RESULT_LOCKED]: "It is locked",
-  [RESULT_DENIED]: "That cannot be done now",
-  [RESULT_NOT_EMPTY]: "Empty it first",
-  [RESULT_OBSTRUCTED]: "Something is in the way",
-  [RESULT_SEARCHED]: "Already searched",
-};
-
-/** The item's label. For another form of the piece, the form's name replaces the label's last word. */
-export function structName(reg: Registry, kind: number): string {
-  const id = reg.ids[kind] ?? "";
-  if (id === "core:phase_wall_tek" || id === "core:phase_wall_open_tek") return "Tek wall · door mode";
-  const item = reg.pieceItem[kind]!;
-  const label = item !== 0 ? ((reg.defs[item] as ItemDef).label ?? "") : "";
-  if (label === "") return id.slice(id.indexOf(":") + 1).replace(/_/g, " ");
-  if (reg.places[item]![0] === kind) return label;
-  // Another form of the same piece. A doorframe is set down from a wall.
-  const form = id.slice(id.indexOf(":") + 1, id.lastIndexOf("_")).replace(/_open$/, "").replace(/_/g, " ");
-  return `${label.slice(0, label.indexOf(" ") + 1)}${form}`;
 }
 
 /**
@@ -108,83 +82,8 @@ function listed(reg: Registry, lead: string, width: number): string {
   return `${lead} ${parts.length} things`;
 }
 
-export class StructMenu implements Screen {
-  readonly name = "structure";
-  readonly layer = "modal";
-  readonly bands = [{ from: KEY_STRUCT_PANEL, count: CAPTION + 1 - KEY_STRUCT_PANEL }];
-  open = false;
-  /** Structure ref of the piece: chunk * 65536 + slot. */
-  ref = -1;
-  /** The server's last refusal, shown under the crosshair until tick() clears it. */
-  notice = "";
-  /** STRUCT_USE while asking for a PIN to get in, STRUCT_PIN while setting one, STRUCT_NAME while a bed's name is typed, else 0. */
-  pad = 0;
-  digits = "";
-  /** The name typed so far. */
-  typed = "";
-  /** A piece just set down can be taken back, and what does it: the builder's undo (App.undo). The list then offers it. */
-  undoable = false;
-  onUndo: (() => void) | null = null;
-  /** The tribe's pieces that would fall if the menu's piece were taken away, the first `falling` of them, while its list is open. */
-  readonly falls = new Uint32Array(FALL_MOST);
-  falling = 0;
-  /** What `falls` was worked out for: the piece and the store's shapes. And the support of the store it was asked of. */
-  private readonly fallsFor = [-1, -1];
-  private support: Support | null = null;
-  private supportOf: StructureStore | null = null;
-  /** Actions the list showed at the last build, in order. */
-  private actions: number[] = [STRUCT_PICKUP, STRUCT_REPAIR, STRUCT_DEMOLISH];
-  private noticeUntil = 0;
-  private asked = 0;
-  private askedRef = -1;
-  private askedPin = NO_PIN;
-  private askedAction = -1;
-  /** PINs that worked, by structure ref. */
-  private readonly pins = new Map<number, number>();
-
-  begin(ref: number): void {
-    this.open = true;
-    this.pad = 0;
-    this.ref = ref;
-  }
-
-  /** Opens the PIN panel to get into the piece at `ref`. */
-  ask(ref: number): void {
-    this.open = true;
-    this.pad = STRUCT_USE;
-    this.digits = "";
-    this.ref = ref;
-  }
-
-  close(): void {
-    this.open = false;
-    this.pad = 0;
-  }
-
-  dismiss(): void {
-    if (this.pad && this.pad !== STRUCT_USE) this.pad = 0;
-    else this.close();
-  }
-
-  isOpen(): boolean {
-    return this.open;
-  }
-
-  /** A survivor who dies or goes to the creator leaves the piece. */
-  absorb(c: ScreenCtx): void {
-    const state = c.session?.sessionState;
-    if (state === SESSION_DEAD || state === SESSION_CREATING) this.close();
-  }
-
-  keyboard(): boolean {
-    return this.naming;
-  }
-
-  typing(): boolean {
-    return this.naming;
-  }
-
-  pointer(kind: number, key: number, _x: number, _y: number, _button: number, c: ScreenCtx): boolean {
+export class StructMenu extends StructBase {
+  override pointer(kind: number, key: number, _x: number, _y: number, _button: number, c: ScreenCtx): boolean {
     return kind === 0 && c.session !== null && this.click(key, c.session);
   }
 
@@ -195,7 +94,7 @@ export class StructMenu implements Screen {
   }
 
   /** How many pieces would fall with the piece `ref`, into `falls`. Worked out again only when a piece has been set down or has gone. */
-  private wouldFall(session: ClientSession, reg: Registry, ref: number): number {
+  wouldFall(session: ClientSession, reg: Registry, ref: number): number {
     const world = session.world!;
     const structs = world.structs;
     if (this.supportOf !== structs) {
@@ -208,29 +107,6 @@ export class StructMenu implements Screen {
       this.falling = this.support!.wouldFall(ref, this.falls);
     }
     return this.falling;
-  }
-
-  private send(session: ClientSession, ref: number, action: number, pin = NO_PIN): void {
-    this.askedRef = ref;
-    this.askedPin = action === STRUCT_USE ? pin : NO_PIN;
-    this.askedAction = action;
-    this.asked = session.command(CMD_STRUCT, (w) => {
-      w.u32(ref);
-      w.u8(action);
-      // The def's first action, as shared/net/panel.ts writeDeviceAct writes it: that file stays out of the first frame.
-      if (action === STRUCT_DEVICE) {
-        w.u8(0);
-        w.svarint(0);
-        w.string("");
-      }
-      if (action === STRUCT_PIN || action === STRUCT_USE) w.u16(pin);
-      if (action === STRUCT_NAME) w.string(this.typed.trim());
-    });
-  }
-
-  /** The bed's name field has the keyboard. */
-  get naming(): boolean {
-    return this.open && this.pad === STRUCT_NAME;
   }
 
   edit(value: string): void {
@@ -318,47 +194,7 @@ export class StructMenu implements Screen {
     return true;
   }
 
-  /**
-   * For a command this menu sent, a refusal shows its reason, a PIN that worked is remembered and one that failed is
-   * forgotten. `seq` 0 is an unasked result about the piece at `aimed`. RESULT_PIN then sends a remembered PIN or asks for one.
-   * Only a command that gave a PIN is refused for a wrong one: RESULT_DENIED to anything else is no word about a PIN.
-   * RESULT_PIN to a device's use asks for its PIN as a locked box does.
-   */
-  answer(seq: number, code: number, nowMs: number, session: ClientSession | null = null, aimed = -1): void {
-    if (seq === 0) {
-      if (code === RESULT_PIN && aimed >= 0 && session) {
-        const known = this.pins.get(aimed);
-        if (known !== undefined) this.send(session, aimed, STRUCT_USE, known);
-        else this.ask(aimed);
-      } else if (STRUCT_REASONS[code] !== undefined || code === RESULT_WAIT) this.say(code, nowMs);
-      return;
-    }
-    if (seq !== this.asked) return;
-    this.asked = 0;
-    if (code === RESULT_PIN && this.askedAction === STRUCT_DEVICE && session) {
-      const known = this.pins.get(this.askedRef);
-      if (known !== undefined) this.send(session, this.askedRef, STRUCT_USE, known);
-      else this.ask(this.askedRef);
-      return;
-    }
-    const gave = this.askedPin !== NO_PIN;
-    if (gave) {
-      if (code === RESULT_OK) this.pins.set(this.askedRef, this.askedPin);
-      else this.pins.delete(this.askedRef);
-    }
-    if (code !== RESULT_OK) this.say(code, nowMs, gave);
-  }
-
-  private say(code: number, nowMs: number, gavePin = false): void {
-    this.notice = gavePin && code === RESULT_DENIED ? "That is not its PIN" : STRUCT_REASONS[code] ?? "That cannot be done";
-    this.noticeUntil = nowMs + 2500;
-  }
-
-  tick(nowMs: number): void {
-    if (this.notice !== "" && nowMs >= this.noticeUntil) this.notice = "";
-  }
-
-  build(f: UiFrame, c: ScreenCtx): void {
+  override build(f: UiFrame, c: ScreenCtx): void {
     if (c.session && c.registry) this.draw(f, c.session, c.registry, c.inputDevice === 2, c.focus);
   }
 
@@ -445,7 +281,7 @@ export class StructMenu implements Screen {
       [STRUCT_PIN]: ["Give it a PIN", "four digits let others in"],
       [STRUCT_LIGHT]: reg.burning[kind] === 1 ? ["Put it out", "what is half cooked starts again"] : ["Light it", "it burns what fuel lies on it"],
       [STRUCT_NAME]: ["Name it", "as its tribe sees it on the map"],
-      [STRUCT_SIT]: ["Sit on edge", "move to get up"],
+      [STRUCT_SIT]: reg.seat[kind] != null ? ["Sit", "close it or move to get up"] : ["Sit on edge", "move to get up"],
       [STRUCT_REST]: ["Lie down", "move to get up"],
       [STRUCT_DOG_HOME]: ["Set dog’s home", "your companion brings recovered gear here"],
       [STRUCT_TRAVEL]: ["Travel from it", "to another of your tribe's beds"],

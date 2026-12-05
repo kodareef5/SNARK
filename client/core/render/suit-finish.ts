@@ -16,6 +16,15 @@ export function polishedSky(rgb: Float64Array, frame: Float32Array, ray: ArrayLi
   for (let i = 0; i < 3; i++) rgb[i] = rgb[i]! * (0.19 + 0.78 * upper) + frame[FRAME.skyAbove + i]! * fill;
 }
 
+// Linear RGB absorption per metre, applied to light returning from above the water.
+export const WATER_ABSORPTION = [0.28, 0.09, 0.055] as const;
+
+export function submergedMirror(rgb: Float64Array, depth: number, reflectedY: number): void {
+  if (depth <= 0) return;
+  const path = depth / Math.max(0.3, reflectedY);
+  for (let c = 0; c < 3; c++) rgb[c]! *= Math.exp(-WATER_ABSORPTION[c]! * path);
+}
+
 export const POLISHED_SKY = `
 float polishMask(float rough) { return clamp((0.64-rough)*5.5,0.0,1.0); }
 vec3 polishedSky(vec3 rgb, vec3 ray, float rough) {

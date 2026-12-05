@@ -9,7 +9,8 @@ import { SUIT_STEP_DEFAULT, suitStep, suitTuning, type SuitTuning } from "../../
 import { DAMAGE_TYPES } from "../../sim/damage.ts";
 import { COLOR_REGIONS, STAT_NAMES, type ColorSet, type StatCurve, type StatName } from "../../sim/genome.ts";
 import type { TameParams } from "../../sim/taming.ts";
-import { validateVehicleDefinition, type VehicleDefinition } from "../../sim/vehicle.ts";
+import { type VehicleDefinition } from "../../sim/vehicle.ts";
+import { validateVehicleDefinition } from "../../sim/vehicle-checks.ts";
 import { HOLD_HANDS, W_MELEE } from "../../sim/weapon.ts";
 import { creatureCombatFaults, groundActionsOf } from "../creature-combat.ts";
 import { drawnFaults, f, f32, icon, list, mesh, paletteIndex, row, stub, u16, u32, u8, type Fields, type Kind, type Named, type Slot } from "../kind.ts";

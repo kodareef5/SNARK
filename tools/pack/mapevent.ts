@@ -2,7 +2,9 @@
 // where the pack has not a look's own meshes: a turned disc of grey bands with a ring of colour region 0 under its rim
 // and round its portholes, which the client sets to the craft's glow; and a cone for a beam, a wreck's smoke and a
 // site's column. Both stand with +Y up and are drawn to the size the feed gives: the disc a metre round and through,
-// its dome a little over, so it fills a hull; the cone from its tip at the origin to a metre round at y = 1.
+// its dome a little over, so it fills a hull; the cone from its tip at the origin to a metre round at y = 1. A ring for
+// what marks a place on the ground (client/core/render/passes/ion.ts): a band a metre round at y = 0, leaning in to 0.8
+// at y = 1, so it is a wall from the side and a rim from above.
 
 import { REGION_BASE } from "../../shared/pack/palette.ts";
 import type { SourceLod, SourceMesh } from "./write.ts";
@@ -74,5 +76,6 @@ export function mapEventMeshes(): SourceMesh[] {
   return [
     { id: "core:event_disc", lods: [turn([...top, ...under]), turn(coarse, 12)] },
     { id: "core:event_cone", lods: [turn([[0.12, 0, 1, 1, REGION_BASE]], 16)] },
+    { id: "core:event_ring", lods: [turn([[1, 0, 0.8, 1, REGION_BASE]], 48), turn([[1, 0, 0.8, 1, REGION_BASE]], 16)] },
   ];
 }

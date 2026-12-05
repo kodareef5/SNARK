@@ -18,7 +18,7 @@ import { K_BUTTON, K_INPUT, K_SLIDER, baseKey } from "../../client/core/ui/nodes
 import { KEY_SETTINGS_PARTS, KEY_SETTINGS_TAB, SETTING_GROUPS, type SettingsTab } from "../../client/core/ui/settings.ts";
 import { INPUT_SETTINGS } from "../../client/core/ui/settings-input.ts";
 import { Chart } from "../../client/core/tactical.ts";
-import { KEY_MAP_IMAGE, KEY_MAP_TOOLS, type MapScreen } from "../../client/core/ui/screens.ts";
+import { KEY_MAP_IMAGE, KEY_MAP_SURFACE, KEY_MAP_TOOLS, type MapScreen } from "../../client/core/ui/screens.ts";
 import { buildProvingHeightfield } from "../../shared/world/proving.ts";
 import { corePack } from "../fixtures/pack.ts";
 import { compileContent } from "../../shared/content/registry.ts";
@@ -34,8 +34,16 @@ import type { FieldDock } from "../../client/core/ui/field-dock.ts";
 import { Hammer } from "../../client/core/hammer.ts";
 import type { TalkPanel } from "../../client/core/ui/talk.ts";
 import "../../client/core/device-panel-late.ts";
+import "../../client/core/editor.ts";
+import "../../client/core/sky-late.ts";
+import "../../client/core/terminal-late.ts";
+import type { TerminalScreen } from "../../client/core/ui/terminal.ts";
+import { EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
+import { closeSky, openSky } from "../../client/core/sky-view.ts";
+import type { SkyScreen } from "../../client/core/ui/sky-screen.ts";
 import type { DevicePanel } from "../../client/core/ui/device-panel.ts";
 import { ownKinds } from "../../client/core/readers.ts";
+import { playScreens } from "../../client/core/ui/screens-load.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { ROW_BUTTON, ROW_TEXT, writePanel } from "../../shared/net/panel.ts";
 import { OWN_PANEL } from "../../shared/net/protocol.ts";
@@ -191,6 +199,22 @@ const opens: Record<string, (ui: Ui, session: ClientSession) => { s: Screen; shu
     s.absorb(ctx);
     return { s, shut: () => s.shut() };
   },
+  sky: (ui, session) => {
+    const ctx = { session, screens: ui.screens } as unknown as ScreenCtx;
+    openSky(session);
+    // As the device's panel: the stand-in gives its place to the view, which opens at its own absorb.
+    ui.screen("sky").absorb!(ctx);
+    const s = ui.screen<SkyScreen>("sky");
+    s.absorb(ctx);
+    return { s, shut: () => closeSky(session) };
+  },
+  terminal: (ui, session) => {
+    // Sat at a workstation with its box open: the stand-in gives its place to the terminal, which opens as the frame is built.
+    const kind = reg.index.get("core:workstation")!;
+    Object.assign(session, { sessionState: SESSION_ALIVE, ownEmote: EMOTE_NUMBER.get("desk_idle")!, open: { name: "Desk", inventory: new Inventory(60, 60), takeOnly: false, kind }, station: { kind, ref: 9, out: 0, lanes: [], jobs: [] }, pins: [] });
+    ui.screen("terminal").absorb!({ session, registry: reg, screens: ui.screens } as unknown as ScreenCtx);
+    return { s: ui.screen<TerminalScreen>("terminal"), shut: () => (session.open = null) };
+  },
   choosing: (ui, session) => {
     Object.assign(session, { sessionState: SESSION_DEAD, choosing: CHOOSE_DIED, placesList: 0, respawnPoints: [{ kind: 0, name: "Beach", x: 10, z: 10, readyAt: 0 }, { kind: 1, name: "Bed", x: 40, z: 30, readyAt: 0 }] });
     return { s: ui.screen<ChoosingScreen>("choosing"), shut: () => (session.sessionState = SESSION_ALIVE) };
@@ -312,6 +336,61 @@ test("the map takes a finger's drag through the list, with no click", () => {
   ui.pointer(1, KEY_MAP_IMAGE, cx + 60, cy, 0, session, 1);
   expect(hud.chart.fullU).toBeLessThan(before);
   expect(heard).toEqual([]);
+});
+
+test("the map's key opens it while its code comes, Escape shuts it, and it stays shut once the code is in", async () => {
+  const code = playScreens.code!, { session } = fakeSession(), hud = new HudModel();
+  hud.chart = new Chart(hf, palette);
+  try {
+    playScreens.code = null;
+    const ui = new Ui(), map = ui.screen<MapScreen>("map");
+    ui.key("KeyM", true, false, session);
+    ui.build(16 / 9, hud, session);
+    expect([map.isOpen(), ui.frame.find(KEY_MAP_IMAGE)?.text, map instanceof code.MapScreen]).toEqual([true, "Opening the map…", false]);
+    ui.key("KeyM", false, false, session);
+    ui.key("Escape", true, false, session);
+    await Bun.sleep(0);
+    ui.build(16 / 9, hud, session);
+    expect([map.isOpen(), map instanceof code.MapScreen]).toEqual([false, true]);
+    ui.key("KeyM", true, false, session);
+    ui.build(16 / 9, hud, session);
+    expect(ui.frame.find(KEY_MAP_IMAGE)?.text).toBe("");
+  } finally {
+    playScreens.code = code;
+  }
+});
+
+test("the free wheel goes to the first open screen that takes it, and a right press reaches a screen with its button", () => {
+  const ui = new Ui(), { session } = fakeSession();
+  const map = ui.screen<MapScreen>("map");
+  const hud = new HudModel();
+  hud.chart = new Chart(hf, palette);
+  // No screen open, and no debug bar: nothing takes it, so the page may scroll.
+  expect(ui.wheel(-100, 0)).toBe(false);
+  ui.key("KeyM", true, false, session);
+  ui.build(16 / 9, hud, session);
+  // The corner chart as it opens leaves the wheel; the whole map takes it.
+  expect(ui.wheel(-100, 0)).toBe(false);
+  map.mode = "atlas";
+  ui.build(16 / 9, hud, session);
+  expect(ui.wheel(-100, 0)).toBe(true);
+  expect(hud.chart.fullZoom).toBe(1);
+  // Another open screen before it in the list that takes the wheel has it first.
+  const before = ui.screens.find((s) => ui.screens.indexOf(s) < ui.screens.indexOf(map) && s.layer === "over")!;
+  const took: number[] = [];
+  Object.assign(before, { isOpen: () => true, wheel: (dy: number, mode: number) => (took.push(dy, mode), true) });
+  expect(ui.wheel(-3, 1)).toBe(true);
+  expect([took, hud.chart.fullZoom]).toEqual([[-3, 1], 1]);
+  Object.assign(before, { wheel: undefined });
+  // A right press on the map's surface reaches the screen with its button.
+  const pressed: number[] = [];
+  const own = map.pointer.bind(map);
+  map.pointer = (kind, key, x, y, button, c) => (pressed.push(kind, button), own(kind, key, x, y, button, c));
+  ui.build(16 / 9, hud, session);
+  const surface = ui.frame.find(KEY_MAP_SURFACE)!;
+  ui.pointer(0, KEY_MAP_SURFACE, surface.x + 5, surface.y + 5, 2, session);
+  ui.pointer(1, KEY_MAP_SURFACE, surface.x + 5, surface.y + 5, 2, session);
+  expect(pressed).toEqual([0, 2, 1, 2]);
 });
 
 test("the radio's play button works while it is closed, J opens it, and Tab keeps to its own buttons", () => {

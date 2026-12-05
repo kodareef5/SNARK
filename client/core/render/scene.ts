@@ -1,7 +1,7 @@
 import type { TideEyeSite } from "../../../shared/world/tide-eye.ts";
 import type { OrbSite } from "../../../shared/world/orb.ts";
 import { writeEyeSky } from "./tide-eye.ts";
-import { TreeFalls } from "../tree-fall.ts";
+import type { TreeFalls } from "../tree-fall.ts";
 import { EYE_FROM } from "../optics.ts";
 import type { TreePresentationEvent } from "../vehicle-trees.ts";
 import { IMPALE_SLOT, MAX_SEATS } from "../../../shared/sim/seats.ts";
@@ -18,7 +18,7 @@ import { SAFE_SHARE } from "../memory-check.ts";
 import type { AssetPort } from "../assets/port.ts";
 import type { Manifest } from "../../../shared/pack/manifest.ts";
 import type { Pack } from "../../../shared/pack/pack.ts";
-import { atlasBytes } from "../../../shared/pack/details.ts";
+import { atlasBytes, type PackDetails } from "../../../shared/pack/details.ts";
 import { SKY_COLOR, WATER_COLOR } from "../../../shared/pack/palette.ts";
 import { landmarkKinds } from "../../../shared/world/city.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
@@ -38,8 +38,10 @@ import { streetTextureBytes } from "./street-finish.ts";
 import { StreetReflections } from "./street-reflections.ts";
 import { RoadLighting } from "./passes/road-lighting.ts";
 import { StreetLamps } from "./street-lamps.ts";
-import { DamageNumbers } from "./damage-numbers.ts";
-import { DustColumns } from "./dust-columns.ts";
+import type { DamageNumbers } from "./damage-numbers.ts";
+import type { DamageSink } from "./damage-kinds.ts";
+import type { DustColumns } from "./dust-columns.ts";
+import { EFFECTS_CODE, HeldHits, askEffects, type SceneEffects } from "../effects-load.ts";
 import { StreetWires } from "./street-wires.ts";
 import type { Falling } from "../rubble.ts";
 import type { ShotEnd } from "../occasions.ts";
@@ -53,11 +55,12 @@ import { writeDropSky } from "./supply-sky.ts";
 import type { RemoteSample } from "../session.ts";
 import type { CameraBody } from "../camera-body.ts";
 import { FAR_FROM, farPlane, type Camera } from "./camera.ts";
+import type { EyeView } from "./sat-eye.ts";
 import { looksFar } from "../assets/tiers.ts";
 import { Characters, riderFitScratch, seatScratch, type RiderFit, type VehicleRenderPose, type VehicleSeatPose } from "./characters.ts";
 import { exhaustPhase } from "./suit-finish.ts";
-import { Blasts } from "./blasts.ts";
-import { Splashes } from "./splashes.ts";
+import type { Blasts } from "./blasts.ts";
+import type { Splashes } from "./splashes.ts";
 import type { SplashMeshes } from "./splash-meshes.ts";
 import { Fires } from "./fires.ts";
 import { FireLights } from "./fire-lights.ts";
@@ -98,16 +101,15 @@ import { SKY_SIZE, SKY_SLICES, flatLight, skyFrame, theSky } from "./sky.ts";
 import { TerrainLod } from "./terrain.ts";
 import type { MapLandmark } from "../../../shared/world/mapfile.ts";
 import type { MotionSource } from "./motion.ts";
-import { Frame, walk, type Pass, type PassRow } from "./pass.ts";
+import { EYE_CODE, Frame, walk, type Pass, type PassRow } from "./pass.ts";
 import type { Probe } from "../probe.ts";
 import { Casting } from "./casting.ts";
-import { AirSupport } from "./passes/air-support.ts";
-import { SupplyDrops } from "./passes/supply-drops.ts";
-import { TideEyes } from "./passes/tide-eyes.ts";
+import { AirSupportPass } from "../dash-load.ts";
 import type { Orbs } from "./passes/orb.ts";
 import type { MapEventPass } from "./passes/map-events.ts";
 import type { TeleportPass } from "./passes/teleports.ts";
 import type { MapEventsCode, MapEventsShown } from "../mapevent/shown.ts";
+import type { IonPass } from "./passes/ion.ts";
 import type { OrbScreen, writeOrb } from "./orb.ts";
 import type { ScreenPlayer } from "../video/player.ts";
 import { Water } from "./passes/water.ts";
@@ -119,7 +121,8 @@ import { MovingStatics } from "./passes/moving-statics.ts";
 import { Beams } from "./passes/beams.ts";
 import { Ghost } from "./passes/ghost.ts";
 import { Things, type Thing } from "./passes/things.ts";
-import { Screens } from "./passes/screens.ts";
+import type { Screens } from "./passes/screens.ts";
+import type { TideEyes } from "./passes/tide-eyes.ts";
 import { Prints } from "./prints.ts";
 import type { EditionPrint } from "../../../shared/people/doc.ts";
 import { CUTOUTS, Draws, NEAR_BUCKETS, type Cutouts } from "./draws.ts";
@@ -226,7 +229,6 @@ export function indexOfId(remote: RemoteSample, id: number): number {
 
 export class Scene {
   readonly packet = new FramePacket();
-  readonly treeFalls = new TreeFalls();
   readonly terrain: TerrainLod;
   /**
    * Metres to the end of the view: the tier's (Tier.viewDistance), or what is set here, as tests and tools hold it. The
@@ -235,8 +237,17 @@ export class Scene {
    * with the camera's height (alongGround), so flying up does not shrink the ground in view.
    */
   get viewDistance(): number {
-    return this.heldView > 0 ? this.heldView : this.alongGround(this.assets.tier.viewDistance);
+    return this.heldView > 0 ? this.heldView : this.alongGround(this.eyeNow ? this.eyeNow.reach : this.assets.tier.viewDistance);
   }
+
+  /**
+   * Whether the camera is the uplink's eye straight down (sat-eye.ts), which the app sets: the whole picture is drawn
+   * and nothing in it fades, the depth ranges split at half its height, and one shadow cascade, or none, is fitted round
+   * the picture. Off, every frame is drawn as before.
+   */
+  eye = false;
+  /** The eye's view this frame, or null. */
+  private eyeNow: EyeView | null = null;
 
   /**
    * The distance from the camera that reaches `metres` along the ground below it. Everything is culled by its distance
@@ -258,6 +269,7 @@ export class Scene {
    */
   get fadeFrom(): number {
     if (this.heldView > 0) return this.heldView * VIEW_FADE;
+    if (this.eyeNow) return this.alongGround(this.eyeNow.fade);
     return this.alongGround(Math.min(this.assets.tier.viewDistance * FADE_SHARE, FADE_FROM));
   }
 
@@ -292,10 +304,28 @@ export class Scene {
   alternate = false;
   /** The time of this frame, in milliseconds, for what the asset library waits on and how far the clouds have blown. */
   now = 0;
+  /** The effects, once their code has come (effects-load.ts); null before. Made on the first frame after it has. */
+  get fx(): SceneEffects | null { return this.effects(); }
+  private made: SceneEffects | null = null;
+  /** Frames built, the second of which asks for the effects' code. */
+  private builds = 0;
+  /** Hits' numbers struck before the damage numbers came. */
+  private readonly heldHits = new HeldHits();
+  /** Where Feedback strikes a hit's number: the damage numbers, or what keeps it until they come. */
+  get damageTo(): DamageSink { return this.effects()?.damage ?? this.heldHits; }
+  // For tests and tools, which have the effects' code from the start: the client reads them through `fx`.
   /** Damage numbers (damage-numbers.ts): struck by Feedback, drawn as detail cards over everything else. */
-  readonly damage = new DamageNumbers();
+  get damage(): DamageNumbers { return this.effects()!.damage; }
   /** Columns of dust over collapses told from afar, which the app hands on as they come (dust-columns.ts). */
-  readonly dust = new DustColumns();
+  get dust(): DustColumns { return this.effects()!.dust; }
+  /** The scene draws rocket flames, smoke and blasts. */
+  get blasts(): Blasts { return this.effects()!.blasts; }
+  /** The water each hit throws into the air, among the details. */
+  get splashes(): Splashes { return this.effects()!.splashes; }
+  /** The screens on props (passes/screens.ts), which the app tells each frame what each type shows. */
+  get screens(): Screens { return this.effects()!.screens; }
+  /** Trees falling that this client felled or saw fall (tree-fall.ts). */
+  get treeFalls(): TreeFalls { return this.effects()!.treeFalls; }
   /** On a lit tier, the dome is drawn as the table alone and nothing is hazed, as the rasterizer draws: for checks that hold a GPU to it. */
   plainSky = false;
   /**
@@ -385,7 +415,7 @@ export class Scene {
     this.shotsDrawn = shots;
     if (shots) {
       shots.bind(this.assets);
-      shots.fire = this.blasts;
+      shots.fire = this.made?.blasts ?? null;
     }
   }
   private shotsDrawn: Shots | null = null;
@@ -413,15 +443,11 @@ export class Scene {
   set waterHits(ring: WaterHitRing | null) {
     this.hitsRing = ring;
     this.details.hits = ring;
-    this.splashes.hits = ring;
+    if (this.made) this.made.splashes.hits = ring;
     if (this.splashMeshes) this.splashMeshes.hits = ring;
   }
   private hitsRing: WaterHitRing | null = null;
   shotTick = 0;
-  /** The scene draws rocket flames, smoke and blasts. */
-  readonly blasts: Blasts;
-  /** The water each hit throws into the air, among the details. */
-  readonly splashes: Splashes;
   /**
    * The water mesh pass loads after the first frame.
    * Until then a hit is drawn by its particles alone, whole.
@@ -430,23 +456,25 @@ export class Scene {
   /** The water each hit throws up as meshes, on the tiers that draw them, once its code has come. */
   splashMeshes: SplashMeshes | null = null;
   /** Whether hits throw water up, which a page turns off for a before and after (passes.ts "splash"). */
-  get splashing(): boolean { return this.splashes.on; }
+  get splashing(): boolean { return this.splashOn; }
   set splashing(on: boolean) {
-    this.splashes.on = on;
+    this.splashOn = on;
+    if (this.made) this.made.splashes.on = on;
     if (this.splashMeshes) this.splashMeshes.on = on;
   }
-  /** The screens on props (passes/screens.ts), which the app tells each frame what each type shows. */
-  readonly screens: Screens;
+  private splashOn = true;
   /** The prints on garments (prints.ts): their pictures on the card, and the layer each wearer's instance names. */
   readonly prints: Prints;
   /** The print of garment edition `edition` (shared/people/doc.ts), null for none or an edition not known here. */
   editionPrint: ((edition: number) => EditionPrint | null) | null = null;
   /** Whether what burns is drawn, which a page turns off for a before and after (passes.ts "bursts"). */
-  get bursts(): boolean { return this.blasts.on; }
+  get bursts(): boolean { return this.burstsOn; }
   set bursts(on: boolean) {
-    this.blasts.on = on;
+    this.burstsOn = on;
+    if (this.made) this.made.blasts.on = on;
     this.details.muting = !on;
   }
+  private burstsOn = true;
   /** Whether fire that stands is drawn, its flames, smoke and embers (passes.ts "fires"). */
   get burning(): boolean { return this.fires.on; }
   set burning(on: boolean) { this.fires.on = on; }
@@ -597,16 +625,11 @@ export class Scene {
   readonly put: Draws;
   /** Sun shadows: the cascades and the lamp's view fitted this frame, what casts into them, and the casters (casting.ts). */
   readonly casting: Casting;
-  /** The tide eyes (passes/tide-eyes.ts), whose clock and directed poses the app sets here. */
-  private readonly eyes: TideEyes;
-  get eyeSeconds(): number { return this.eyes.seconds; }
-  set eyeSeconds(s: number) { this.eyes.seconds = s; }
-  get eyeIndexOffset(): number { return this.eyes.indexOffset; }
-  set eyeIndexOffset(a: number) { this.eyes.indexOffset = a; }
-  get sextantScale(): number { return this.eyes.sextantScale; }
-  set sextantScale(s: number) { this.eyes.sextantScale = s; }
-  get eyeHold(): number | null { return this.eyes.hold; }
-  set eyeHold(s: number | null) { this.eyes.hold = s; }
+  /** The tide eyes' clock and directed poses, which the app sets here and their pass draws by (passes/tide-eyes.ts). */
+  eyeSeconds = 0;
+  eyeIndexOffset = 0;
+  sextantScale = 1;
+  eyeHold: number | null = null;
   /** The structures and nodes of the chunks held whole (passes/near-store.ts), whose settings tests and tools set through these. */
   private readonly nearStore: NearStore;
   get near(): NearCity | null { return this.nearStore.near; }
@@ -657,13 +680,20 @@ export class Scene {
   set things(list: Thing[]) { this.loose.things = list; }
   /** Entities that are one mesh each, and pieces falling after a removal (passes/loose-entities.ts). */
   private readonly looseEntities: LooseEntities;
-  get falling(): Falling | null { return this.looseEntities.falling; }
-  set falling(f: Falling | null) { this.looseEntities.falling = f; }
-  readonly airSupport: AirSupport;
-  /** The supply drops live on the map (passes/supply-drops.ts). */
-  private readonly supplyDrops: SupplyDrops;
-  get supply(): SupplyView | null { return this.supplyDrops.view; }
-  set supply(view: SupplyView | null) { this.supplyDrops.view = view; }
+  get falling(): Falling | null { return this.fallingNow; }
+  set falling(f: Falling | null) {
+    this.fallingNow = f;
+    if (this.made) this.made.rubble.falling = f;
+  }
+  private fallingNow: Falling | null = null;
+  readonly airSupport: AirSupportPass;
+  /** The supply drops live on the map, which their pass draws (passes/supply-drops.ts). */
+  get supply(): SupplyView | null { return this.supplyView; }
+  set supply(view: SupplyView | null) {
+    this.supplyView = view;
+    if (this.made) this.made.supplyDrops.view = view;
+  }
+  private supplyView: SupplyView | null = null;
   /** The map events' code (mapevent-late.ts), which comes once a session is told of one. Until then a scene draws none. */
   static mapEvents: MapEventsCode | null = null;
   /** The turrets' heads, once their code has come (mounts-late.ts). */
@@ -677,6 +707,8 @@ export class Scene {
   private eventPass: MapEventPass | null = null;
   /** The teleports' show (teleport-late.ts), which its code sets once a session is told of one; null before. */
   teleportPass: TeleportPass | null = null;
+  /** The ion strikes' pass, which their code makes once a session is told of one (ion-part.ts); null before. */
+  ionPass: IonPass | null = null;
   /** The fields' pass (field-sight.ts), which comes with their code. Until then a scene draws no shell. */
   static fields: ((assets: Assets) => FieldPass) | null = null;
   /** What the fields' pass draws where a tool sets it; else the shots' view of the session's (fields-seen.ts). */
@@ -684,7 +716,7 @@ export class Scene {
   private fieldsPass: FieldPass | null = null;
   /** The fields' pass once made, for what measures it. */
   get fieldShells(): FieldPass | null { return this.fieldsPass; }
-  private readonly palette: Uint8Array;
+  readonly palette: Uint8Array;
   get cascades(): Cascades {
     return this.casting.cascades;
   }
@@ -805,7 +837,6 @@ export class Scene {
     if (pack.header.details) this.assets.residency.reserve("details atlas", atlasBytes(pack.header.details.atlas.side));
     this.clouds = new Clouds(reg, pack.header.details, pack.palette);
     this.waters = new Water(world, reg, this.assets, this.packet, this.put, this.terrain);
-    this.eyes = new TideEyes(this.assets);
     this.movingStatics = new MovingStatics(reg, this.assets, this.flatFlags, this.landmarkKinds);
     this.marks = new Beams(this.assets);
     const previews = this.meshOfKind.slice();
@@ -817,27 +848,22 @@ export class Scene {
     }
     this.placing = new Ghost(this.assets, previews, this.colorOfKind);
     this.loose = new Things(this.assets);
-    this.airSupport = new AirSupport(this.assets, this.characters.rotorBlur, this.details);
+    this.airSupport = new AirSupportPass(this.assets, () => this.characters.rideCards()?.rotorBlur ?? null, this.details);
     this.characters.hiddenBones = (_kind, id) => this.airSupport.hidden(id);
     this.characters.wardrobe = (id, out) => this.wardrobeOf(id, out);
     this.characters.armorDye = (id, slot) => (this.own && this.own.id === id ? (this.own.armorDye?.[slot] ?? 0) : 0);
-    this.supplyDrops = new SupplyDrops(reg, this.assets, pack.palette, this.details);
     this.palette = pack.palette;
-    this.blasts = new Blasts(reg, this.assets, this.put, this.details);
-    this.splashes = new Splashes(this.details);
+    this.pictures = pack.header.details;
     this.splashReg = reg;
-    this.blasts.hf = this.world.hf;
     this.fires = new Fires(reg, this.assets, this.put);
-    this.screens = new Screens(reg.screenFace);
     this.prints = new Prints(pack.palette);
     this.characters.printByte = (edition, flat) => {
       const print = this.editionPrint?.(edition) ?? null;
       return print ? this.prints.byteOf(print, flat) : 0;
     };
-    this.characters.thrusterPlumes.pictures(pack.header.details);
-    this.dust.pictures(pack.header.details);
+    this.characters.cardPictures = pack.header.details;
     this.dropped = new Dropped(reg, bind);
-    this.looseEntities = new LooseEntities(reg, this.assets, this.packet, this.put, this.transient, this.hiding, { meshOfKind: this.meshOfKind, colorOfKind: this.colorOfKind, regionsOfKind: this.regionsOfKind, pitched: this.pitched, capsuleKind: this.supplyDrops.kind, characters: this.characters, clouds: this.clouds, dropped: this.dropped });
+    this.looseEntities = new LooseEntities(reg, this.assets, this.packet, this.put, this.transient, this.hiding, { meshOfKind: this.meshOfKind, colorOfKind: this.colorOfKind, regionsOfKind: this.regionsOfKind, pitched: this.pitched, characters: this.characters, clouds: this.clouds, dropped: this.dropped });
     let reach = 0;
     for (let k = 1; k < reg.defs.length; k++) if (this.characters.has(k)) reach = Math.max(reach, this.characters.reach(k));
     this.bodySlack = reach * 2;
@@ -872,6 +898,8 @@ export class Scene {
     this.frame = new Frame(this.packet, world, this.assets, this.budget, this.put, this.casting, this.transient);
     this.passes = this.rows();
     this.time(null, -1);
+    // Where their code is already here, as in tests and tools, the effects are made with the rest.
+    this.effects();
   }
 
   /** Times each build under slot `parent` while the debug bar's probe is on (debug/spans.ts); null builds untimed. */
@@ -943,7 +971,7 @@ export class Scene {
     this.layers.landmarks?.reset();
     this.waters.reset();
     this.layers.blocks?.reset();
-    this.looseEntities.reset();
+    this.made?.rubble.reset();
     this.casting.cascades.clear();
     this.layers.farShadow?.reset();
   }
@@ -991,16 +1019,18 @@ export class Scene {
   private begin(cam: Camera, remote: RemoteSample | null, focus: readonly number[] | undefined, loadTime: number): Frame {
     const p = this.packet;
     p.beginFrame();
-    this.supplyDrops.beacons.begin();
+    if (++this.builds > 1 && !EFFECTS_CODE.code) askEffects().catch(() => {});
+    this.effects()?.supplyDrops.beacons.begin();
     this.put.begin();
     this.hiding.on = false;
     this.nearStore.begin();
     // Low poly's one depth range resolves about 2 m at 3 km, which a sight magnifies into the picture: through one, it
     // splits as the lit tiers do (D1077).
-    cam.split = p.split = this.assets.tier.split > 0 ? this.assets.tier.split : cam.zoom > EYE_FROM ? WINDOW_SPLIT : 0;
     this.lift = Math.max(0, cam.y - this.world.hf.heightAt(cam.x, cam.z));
+    const eye = (this.eyeNow = this.eye && EYE_CODE.view ? EYE_CODE.view(this.lift, cam.fovY, cam.aspect, cam.zoom, this.assets.tier.eyeShadow !== false) : null);
+    cam.split = p.split = eye ? eye.split : this.assets.tier.split > 0 ? this.assets.tier.split : cam.zoom > EYE_FROM ? WINDOW_SPLIT : 0;
     // High over the ground the far range is most of the view and little stands before it: it is drawn at half a side.
-    const halves = this.assets.tier.post !== null && this.assets.tier.farHalf !== false && p.split > 0 && cam.zoom <= 1 && !this.optic.feed && !cam.windowed;
+    const halves = this.assets.tier.post !== null && this.assets.tier.farHalf !== false && p.split > 0 && cam.zoom <= 1 && !this.optic.feed && !cam.windowed && !eye;
     this.farHalfOn = halves && this.lift > (this.farHalfOn ? HALF_OFF : HALF_ON);
     p.farHalf = this.farHalfOn;
     cam.farFrom = p.farHalf ? HALF_FROM : FAR_FROM;
@@ -1075,7 +1105,7 @@ export class Scene {
     this.streetLamps.build(p, cam, this.world.structs, this.world.dims.chunksX, this.world.dims.chunksZ, this.now, p.lit && shadows.cascades > 0 && shadows.lamp === true, this.world.hf, p.lit && shadows.pools === true, this.own ?? cam, Math.round(this.canvasHeight * p.share));
     this.assets.residency.reserve("shadow maps", p.lit ? shadowBytes(p.tier.shadows) : 0);
     if (!this.alternate) this.assets.residency.reserve("light target", p.tier.post ? lightBytes(...sceneSize(this.canvasWidth, this.canvasHeight, p.room), lightSamples(this.supersampled)) : 0);
-    this.casting.fit(cam);
+    this.casting.fit(cam, eye);
     this.casting.fitLamp(cam);
 
     // Under water, the sea's or a lake's where the camera is, the view is short and the fog is the water's colour, dimmed.
@@ -1085,14 +1115,14 @@ export class Scene {
     const under = cam.y < water;
     p.frame[FRAME.eyeHeight] = under ? cam.y - water : Math.max(cam.y - (sea > -Infinity ? sea : 0), 0);
     // The lit ground is wet just over the sea, measured from the eye's height over it (bank.ts shoreWet).
-    p.frame[SHORE_AT] = sea > -Infinity && !under ? 1 : 0;
+    p.frame[SHORE_AT] = under ? -1 : sea > -Infinity ? 1 : 0;
     if (under) {
       for (let k = 0; k < 3; k++) p.sky[k] = this.deepColor[k]! * p.light;
       p.fogStart = 0;
       p.fogEnd = UNDERWATER_VIEW;
     } else {
       for (let k = 0; k < 3; k++) p.sky[k] = this.skyColor[k]! * p.light;
-      p.fogStart = this.viewDistance * 0.45;
+      p.fogStart = eye && this.heldView <= 0 ? this.fadeFrom : this.viewDistance * 0.45;
       p.fogEnd = this.viewDistance;
     }
     skyShown(p);
@@ -1107,6 +1137,7 @@ export class Scene {
     f.cam = cam;
     f.viewHeight = this.viewHeight;
     f.lift = this.lift;
+    f.eye = eye;
     f.focusX = this.focusX;
     f.focusZ = this.focusZ;
     f.handScale = this.handScale;
@@ -1137,8 +1168,8 @@ export class Scene {
     return [
       ["waters", this.waters],
       // Before the statics, so a full frame leaves out pieces of a chunk rather than a yacht's sails.
-      ["tide eyes", this.eyes],
-      ["supply drops", this.supplyDrops],
+      ["tide eyes", { draw: (f) => this.eyePass()?.draw(f) }],
+      ["supply drops", { draw: (f) => this.made?.supplyDrops.draw(f) }],
       ["orbs", { update: (f) => this.orbPass(f)?.update(f), draw: (f) => this.orbPass(f)?.draw(f) }],
       ["moving statics", this.movingStatics],
       ["near store", this.nearStore],
@@ -1157,9 +1188,10 @@ export class Scene {
       ["air support", this.airSupport],
       ["mounts", { draw: (f) => this.mountPass?.draw?.(f) }],
       ["map events", { update: (f) => this.mapEventPass?.update(f), draw: (f) => this.mapEventPass?.draw(f) }],
+      ["ion", { update: (f) => this.ionPass?.update(f), draw: (f) => this.ionPass?.draw(f) }],
       ["beams", this.marks],
-      ["rubble", this.looseEntities.rubble],
-      ["tree falls", { draw: () => { if (this.treeFalls.count > 0) this.treeFalls.frame(this.now, this.fallTree); } }],
+      ["rubble", { update: (f) => this.made?.rubble.update(f), draw: (f) => this.made?.rubble.draw(f) }],
+      ["tree falls", { draw: () => { const trees = this.made?.treeFalls; if (trees && trees.count > 0) trees.frame(this.now, this.fallTree); } }],
       ["ghost", this.placing],
       ["things", this.loose],
       // Before the details, so a plunge's drops and mist are drawn over its sheets.
@@ -1168,11 +1200,11 @@ export class Scene {
       // After the details, so a fire's flames are drawn over its own smoke and what lies round it.
       ["fires", { draw: (f) => this.fires.draw(p, f.cam, f.now) }],
       // After the details, so fire is drawn over the dust and smoke round it.
-      ["blasts", { draw: (f) => { this.blasts.draw(p, f.cam, f.now, this.veiled); this.veiled(0); } }],
+      ["blasts", { draw: (f) => { this.made?.blasts.draw(p, f.cam, f.now, this.veiled); this.veiled(0); } }],
       // After what is see-through inside or behind a shell, which it veils.
       ["fields", { update: (f) => this.fieldPass()?.update(f), draw: (f) => this.fieldPass()?.draw(f) }],
       // Last but the viewer's own body: screens are the least of a frame.
-      ["screens", this.screens],
+      ["screens", { update: (f) => this.made?.screens.update(f), draw: (f) => this.made?.screens.draw(f) }],
       [
         "own body",
         {
@@ -1226,18 +1258,44 @@ export class Scene {
   }
 
   /** Start the readers after particles have answered the hits already in the ring. */
-  private splashPasses(): void {
+  private splashPasses(splashes: Splashes): void {
     const late = Scene.splash;
     if (!late) return;
     if (!this.splashMeshes) {
       this.splashMeshes = new late.SplashMeshes(this.splashReg, this.assets, this.put, (kind) => this.characters.creature(kind));
       this.splashMeshes.hits = this.hitsRing;
-      this.splashMeshes.on = this.splashes.on;
-      this.splashes.meshShare = (hit) => this.splashMeshes!.claimed(hit);
+      this.splashMeshes.on = this.splashOn;
+      splashes.meshShare = (hit) => this.splashMeshes!.claimed(hit);
     }
-
   }
   private splashReg!: Registry;
+  private pictures: PackDetails | undefined;
+
+  /** The effects, made the first time they are asked for once their code has come, with what was set for them before. */
+  private effects(): SceneEffects | null {
+    if (this.made || !EFFECTS_CODE.code) return this.made;
+    const fx = (this.made = EFFECTS_CODE.code.sceneEffects({ reg: this.splashReg, assets: this.assets, put: this.put, details: this.details, palette: this.palette, hf: this.world.hf, pictures: this.pictures, loose: this.looseEntities }));
+    fx.rubble.falling = this.fallingNow;
+    fx.blasts.on = this.burstsOn;
+    fx.splashes.on = this.splashOn;
+    fx.splashes.hits = this.hitsRing;
+    fx.supplyDrops.view = this.supplyView;
+    this.looseEntities.capsuleKind = fx.supplyDrops.kind;
+    if (this.shotsDrawn) this.shotsDrawn.fire = fx.blasts;
+    this.heldHits.give(fx.damage, this.now);
+    return fx;
+  }
+
+  /** The tide eyes' pass, set to the clock and poses the app gave. */
+  private eyePass(): TideEyes | null {
+    const eyes = this.made?.eyes;
+    if (!eyes) return null;
+    eyes.seconds = this.eyeSeconds;
+    eyes.indexOffset = this.eyeIndexOffset;
+    eyes.sextantScale = this.sextantScale;
+    eyes.hold = this.eyeHold;
+    return eyes;
+  }
 
   /** The orbs' pass, made once its code has come (orb-late.ts), where the map has an orb. */
   private orbPass(f: Frame): Orbs | null {
@@ -1250,8 +1308,8 @@ export class Scene {
   /** Small details (client/core/details/): the cut-out ones with the near opaque, the see-through ones after the sea. */
   private showDetails(cam: Camera, remote: RemoteSample | null): void {
     const p = this.packet;
-    const { rotorBlur, patrolLights, thrusterPlumes, windscreens, tireContacts } = this.characters;
-    const { streetLamps, streetWires, fires, fireLights, souled } = this;
+    const windscreens = this.characters.windscreens, cards = this.characters.rideCards();
+    const { streetLamps, streetWires, fires, fireLights, souled } = this, fx = this.made;
     const soulStream = souled?.stream ?? null;
     fireLights.begin(cam.x, cam.y, cam.z);
     if (souled) {
@@ -1267,34 +1325,39 @@ export class Scene {
     fields?.build(this.world.structs, cam, this.now);
     const orbCards = this.world.orbs ? (this.orbs?.cards ?? null) : null;
     streetWires.build(p, cam, this.world.structs, this.world.dims.chunksX, this.world.dims.chunksZ);
-    tireContacts.build(p, this.world, this.now);
-    tireContacts.marks.build(cam, this.now);
-    this.damage.build(cam, this.now);
-    this.dust.build(cam, this.now);
-    this.blasts.viewHeight = this.viewHeight;
-    this.blasts.cards(cam, this.now, this.own?.firstPerson);
-    this.blasts.light(fireLights, cam, this.now);
+    cards?.tireContacts.build(p, this.world, this.now);
+    cards?.tireContacts.marks.build(cam, this.now);
+    const blasts = fx?.blasts;
+    if (fx) {
+      fx.damage.build(cam, this.now);
+      fx.dust.build(cam, this.now);
+      fx.blasts.viewHeight = this.viewHeight;
+      fx.blasts.cards(cam, this.now, this.own?.firstPerson);
+      fx.blasts.light(fireLights, cam, this.now);
+    }
     this.soulShow?.light(fireLights, p.tier, cam);
-    if (p.tier.post?.mirage) this.blasts.waver(mirage, cam, this.now);
+    if (p.tier.post?.mirage) blasts?.waver(mirage, cam, this.now);
     fireLights.write(p.frame, p.tier.lit ? p.tier.fires.lights : 0, this.now, lampsOn(p.frame));
     const roadLenses = this.roadLighting.lenses;
-    const beacons = this.supplyDrops.beacons, teleports = this.teleportPass?.cards;
-    this.splashes.frame(this.now, this.assets.tier);
-    this.splashPasses();
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + tireContacts.marks.count + windscreens.count + rotorBlur.count + patrolLights.count + roadLenses.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + (soulStream?.count ?? 0) + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
+    const beacons = fx?.supplyDrops.beacons, teleports = this.teleportPass?.cards;
+    if (fx) {
+      fx.splashes.frame(this.now, this.assets.tier);
+      this.splashPasses(fx.splashes);
+    }
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, (beacons?.count ?? 0) + (cards ? cards.tireContacts.count + cards.tireContacts.marks.count + cards.rotorBlur.count + cards.patrolLights.count + cards.thrusterPlumes.count : 0) + windscreens.count + roadLenses.count + streetLamps.count + streetWires.count + (fx?.damage.count ?? 0) + fires.count + (soulStream?.count ?? 0) + mirage.count + (fx?.dust.count ?? 0) + (blasts?.count ?? 0) + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
     const shafts = p.detailCount;
-    beacons.write(p);
+    beacons?.write(p);
     const blurs = p.detailCount;
-    rotorBlur.write(p);
+    cards?.rotorBlur.write(p);
     const lamps = p.detailCount;
-    patrolLights.write(p);
+    cards?.patrolLights.write(p);
     const road = p.detailCount;
     roadLenses.write(p);
     const plumes = p.detailCount;
-    thrusterPlumes.write(p);
+    cards?.thrusterPlumes.write(p);
     const wires = p.detailCount;
     streetWires.write(p);
     const street = p.detailCount;
@@ -1304,20 +1367,20 @@ export class Scene {
     const souls = p.detailCount;
     soulStream?.write(p);
     const dust = p.detailCount;
-    this.dust.write(p);
+    fx?.dust.write(p);
     const smoke = p.detailCount;
-    this.blasts.write(p);
+    blasts?.write(p);
     const wheelsAndGlass = p.detailCount;
     p.burstFirst = smoke;
     p.burstCount = wheelsAndGlass - smoke;
-    tireContacts.marks.write(p);
-    tireContacts.write(p);
+    cards?.tireContacts.marks.write(p);
+    cards?.tireContacts.write(p);
     windscreens.write(p);
     fields?.write(p);
     teleports?.write(p);
     // The damage numbers' cards, drawn last of all below, over the clouds too.
     const numbers = p.detailCount;
-    this.damage.write(p);
+    fx?.damage.write(p);
     const glassAndNumbers = p.detailCount;
     // The hot air, in no draw: a shell with a light target draws it apart (mirage.ts). Before the clouds, which take
     // every card that is left, so its cards are within the room kept for them above.
@@ -1330,29 +1393,31 @@ export class Scene {
     // The smoke nearer than a cooling fire of a blast is held back for the blasts' draws, so a fire is seen in its smoke.
     const veil = this.veil;
     veil.end = particles;
-    veil.next = particles - this.details.nearer(this.blasts.veilFrom(cam, this.now));
+    veil.next = blasts ? particles - this.details.nearer(blasts.veilFrom(cam, this.now)) : particles;
     veil.held = veil.next < particles;
     this.put.drawDetails(cut, veil.next - cut, DRAW_BLEND, NEAR);
     if (orbCards) this.put.drawDetails(particles, shafts - particles, DRAW_BLEND, orbCards.passes(cam));
-    if (beacons.count) this.put.drawDetails(shafts, blurs - shafts, DRAW_BLEND, beacons.passes(cam));
-    this.put.drawDetails(blurs, lamps - blurs, DRAW_BLEND, rotorBlur.passes(cam));
-    this.put.drawDetails(lamps, road - lamps, DRAW_BLEND, patrolLights.passes(cam));
+    if (beacons?.count) this.put.drawDetails(shafts, blurs - shafts, DRAW_BLEND, beacons.passes(cam));
+    if (cards) this.put.drawDetails(blurs, lamps - blurs, DRAW_BLEND, cards.rotorBlur.passes(cam));
+    if (cards) this.put.drawDetails(lamps, road - lamps, DRAW_BLEND, cards.patrolLights.passes(cam));
     this.put.drawDetails(road, plumes - road, DRAW_BLEND, roadLenses.passes(cam));
-    this.put.drawDetails(plumes, wires - plumes, DRAW_BLEND, thrusterPlumes.passes(cam));
+    if (cards) this.put.drawDetails(plumes, wires - plumes, DRAW_BLEND, cards.thrusterPlumes.passes(cam));
     this.put.drawDetails(wires, street - wires, DRAW_BLEND, streetWires.passes(cam));
     this.put.drawDetails(street, burning - street, DRAW_BLEND, streetLamps.passes(cam));
     if (fires.count > 0) this.put.drawDetails(burning, souls - burning, DRAW_BLEND, fires.passes(cam));
     if (soulStream && soulStream.count > 0) this.put.drawDetails(souls, dust - souls, DRAW_BLEND, soulStream.passes(cam));
-    this.put.drawDetails(dust, smoke - dust, DRAW_BLEND, this.dust.passes(cam));
-    this.put.drawDetails(smoke, wheelsAndGlass - smoke, DRAW_BLEND, this.blasts.passes(cam));
+    if (fx) {
+      this.put.drawDetails(dust, smoke - dust, DRAW_BLEND, fx.dust.passes(cam));
+      this.put.drawDetails(smoke, wheelsAndGlass - smoke, DRAW_BLEND, fx.blasts.passes(cam));
+    }
     // The room kept for the teleports' light is theirs now, in this draw (TeleportPass.update).
     this.put.release(this.teleportPass?.held ?? 0);
-    this.put.drawDetails(wheelsAndGlass, numbers - wheelsAndGlass, DRAW_BLEND, tireContacts.marks.passes(cam) | tireContacts.passes(cam) | windscreens.passes(cam) | (fields?.count ? fields.passes(cam) : 0) | (teleports?.count ? teleports.passes(cam) : 0));
+    this.put.drawDetails(wheelsAndGlass, numbers - wheelsAndGlass, DRAW_BLEND, (cards ? cards.tireContacts.marks.passes(cam) | cards.tireContacts.passes(cam) : 0) | windscreens.passes(cam) | (fields?.count ? fields.passes(cam) : 0) | (teleports?.count ? teleports.passes(cam) : 0));
     this.put.drawDetails(seen, solid, DRAW_CUTOUT, far);
     this.put.drawDetails(seen + solid, p.detailCount - seen - solid, DRAW_BLEND, far);
     veil.numbers = numbers;
     veil.count = glassAndNumbers - numbers;
-    veil.passes = this.damage.passes(cam);
+    veil.passes = fx ? fx.damage.passes(cam) : 0;
     if (!veil.held) this.put.drawDetails(numbers, veil.count, DRAW_BLEND, veil.passes);
   }
 

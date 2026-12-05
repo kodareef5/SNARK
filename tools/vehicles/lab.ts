@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { ROAD_FLEET } from "../../content/vehicles/road-fleet.ts";
 import { TICK_DT } from "../../shared/coords.ts";
-import { createVehicle, isWheelVehicle, stepVehicle, type VehicleSpec, type VehicleState } from "../../shared/sim/vehicle.ts";
+import { isWheelVehicle, type VehicleSpec, type VehicleState } from "../../shared/sim/vehicle.ts";
+import { createVehicle, stepVehicle } from "../../shared/sim/vehicle-chassis.ts";
 import { ASPHALT } from "../../shared/world/vehicle-surface.ts";
 import { vehiclePlane } from "../../tests/fixtures/vehicle-plane.ts";
 

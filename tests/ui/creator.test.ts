@@ -12,6 +12,8 @@ import {
   KEY_CREATOR_KEEP, KEY_CREATOR_RESET, KEY_CREATOR_SEX, KEY_CREATOR_SKIN, KEY_CREATOR_TAB, KEY_CREATOR_TITLE, KEY_CREATOR_TURN,
 } from "../../client/core/ui/creator.ts";
 import type { ScreenCtx } from "../../client/core/ui/screen.ts";
+import { CREATOR_BAND } from "../../client/core/ui/creator-base.ts";
+import { riseScreens } from "../../client/core/ui/screens-load.ts";
 import { FACE_GROUPS, FACE_LABELS, FACE_PRESETS, setFaces } from "../../shared/people/face-controls.ts";
 import { KEY_CROSS, KEY_VITAL } from "../../client/core/ui/hud.ts";
 import { K_BAR, K_TEXT, textWidth, UiFrame } from "../../client/core/ui/nodes.ts";
@@ -523,6 +525,29 @@ test("the whole-look random throws a face at the creator's spread", () => {
   expect(most).toBeLessThanOrEqual(0.6 + 1 / 127);
   press(KEY_CREATOR_RESET);
   expect([...s.look]).toEqual([...defaultLook()]);
+});
+
+test("a new name sees the creator opening until its code comes, then the creator", async () => {
+  const code = riseScreens.code!, h = new Harness();
+  try {
+    riseScreens.code = null;
+    const app = new App(h.join("ada", { latencyMs: 20 }, { manual: true, look: null }), h.reg, corePack());
+    const run = (ms: number): void => h.run(ms, (now) => app.frame(now, 1280, 720));
+    run(500);
+    const f = app.ui.frame;
+    expect([app.session.sessionState, f.find(KEY_CREATOR_TITLE)?.text, app.ui.wantsPointerLock]).toEqual([SESSION_CREATING, "Opening the creator…", false]);
+    await Bun.sleep(0);
+    run(34);
+    expect(f.find(KEY_CREATOR_TITLE)!.text).toBe("New survivor: ada");
+    expect(app.ui.screen("creator")).toBeInstanceOf(CreatorScreen);
+  } finally {
+    riseScreens.code = code;
+    h.host.shutdown();
+  }
+});
+
+test("the creator's place in the screens holds every key the creator draws with", () => {
+  expect([CREATOR_BAND.from, CREATOR_BAND.count]).toEqual([KEY_CREATOR_PANEL, KEY_CREATOR_FACE_RESET + 3 - KEY_CREATOR_PANEL]);
 });
 
 /** Keeps the KEY_CREATOR_NOTE import in use. */

@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
-import { inCreator } from "../../client/core/ui/creator.ts";
+import { inCreator } from "../../client/core/ui/creator-base.ts";
 import { corpseWardrobe } from "../../server/corpses.ts";
 import { DYE_SECOND, PART_BEARD, PART_HAIR, hairStart } from "../../server/people/look.ts";
 import type { EntityRecord } from "../../server/records.ts";

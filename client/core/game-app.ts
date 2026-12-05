@@ -11,7 +11,7 @@ import type { OpticFacet } from "../../shared/content/defs.ts";
 import { GamepadInput, type PadSample, type PadTarget } from "./gamepad.ts";
 import type { AssetPort } from "./assets/port.ts";
 import { canvasRatio, forTouch, ownRatio, tierOf, type Tier } from "./assets/tiers.ts";
-import { Governor, PHONE_MS, TARGET_MS, ladder, workMs } from "./governor.ts";
+import { EYE_DRAWN, Governor, PHONE_MS, TARGET_MS, ladder, workMs } from "./governor.ts";
 import { Pacer } from "./pacer.ts";
 import type { FrameRing } from "./assets/frames.ts";
 import type { Effect } from "./passes.ts";
@@ -26,11 +26,12 @@ import { CARRY_THROW, CMD_CARRY, MARKER_DEATH, REJECT_FULL, REJECT_PASSWORD, REJ
 import { HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayHit } from "../../shared/world/ray.ts";
 import { BUILD_REACH } from "../../shared/world/snap.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
-import { BreakEffects, HEARD_RUMBLE, hearStructures } from "./break-effects.ts";
+import type { BreakEffects } from "./break-effects.ts";
+import { HEARD_RUMBLE, hearStructures } from "./break-heard.ts";
 import { Controls } from "./controls.ts";
 import { pressKey } from "./key-row.ts";
 import { KEY_ROWS } from "./keys.ts";
-import { HudModel, VehicleTelemetry, fillHud, fillOverhead, fillSpeech } from "./hud.ts";
+import { HudModel, fillHud, fillOverhead, fillSpeech, type VehicleTelemetry } from "./hud.ts";
 import { HudFill } from "./hud/widget.ts";
 import { AppFrame, type FramePart, type PartRow } from "./frame.ts";
 import { JET_CODE } from "./jet-load.ts";
@@ -39,9 +40,10 @@ import { GLIDER_KEY_TICKS, Prompts } from "./prompts.ts";
 import { Shimmer } from "./shimmer.ts";
 import { Shine } from "./shine.ts";
 import { Sight } from "./sight.ts";
-import { AirFeed } from "./air-feed.ts";
+import { SKY_CODE, SkyPart } from "./sky-load.ts";
 import { Director } from "./view/director.ts";
-import { FallenView } from "./view/fallen.ts";
+import { FallenPart } from "./ragdoll-load.ts";
+import { seatedOrDriving, waitForVehicles } from "./vehicle-load.ts";
 import { ToolHooks, autopilot, type ToolOrders } from "./tool-hooks.ts";
 import type { Mark } from "./stress.ts";
 
@@ -54,18 +56,17 @@ import type { ScreenPlayer, VideoHost } from "./video/player.ts";
 import type { FaceScreens } from "./video/faces.ts";
 import type { PrintHost } from "./render/prints.ts";
 import { Feedback } from "./feedback.ts";
-import { Shots } from "./shots.ts";
+import type { Shots } from "./shots.ts";
+import { EFFECTS_CODE, HeldShots, wantEffects } from "./effects-load.ts";
 import type { SoulShow } from "./soul-show.ts";
 import { SupplyView } from "./supply.ts";
-import { Falling } from "./rubble.ts";
-import { isWheelVehicle, isSkateboard } from "../../shared/sim/vehicle.ts";
-import { thrustersOf } from "../../shared/sim/vehicle-thrusters.ts";
+import type { Falling } from "./rubble.ts";
+import { isWheelVehicle, isSkateboard, thrustersOf } from "../../shared/sim/vehicle.ts";
 import { BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD } from "../../shared/sim/character.ts";
 import { CUE_HELD } from "../../shared/anim/pose.ts";
 import { FISTS, SWING_TICKS } from "../../shared/sim/weapon.ts";
 import { handleIndex } from "../../shared/ids.ts";
-import { VehiclePlacement } from "./vehicle-placement.ts";
-import { SeatedAim } from "./seated-aim.ts";
+import { DashPart, FeedPart, PlacementPart, SeatAimPart } from "./dash-load.ts";
 import { SeatNotice, type Ridden } from "./seat-notice.ts";
 import { Lasers } from "./render/laser.ts";
 import { Viewpoint } from "./viewpoint.ts";
@@ -76,15 +77,15 @@ import type { Builder } from "./build.ts";
 import { FALL_FADE, FALL_NEAR, GHOST_BAD, GHOST_OK, GHOST_SLOT, OTHERS_FADE, buildReason } from "./build-words.ts";
 import { askEditor, editorNow, editsWith, plansWaiting, readHeldPlans, type EditorCode } from "./editor-load.ts";
 import { MapEventPart } from "./mapevent/part.ts";
+import { IonPart } from "./ion-load.ts";
 import { TeleportPart } from "./teleport/part.ts";
 import { MountsPart } from "./mounts-load.ts";
 import type { Hammer } from "./hammer.ts";
 import { PredictBuild } from "./predict-build.ts";
-import { STRUCT_REASONS, structName } from "./ui/structure.ts";
+import { STRUCT_REASONS, structName, type StructBase } from "./ui/structure-base.ts";
 import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
 import type { VoicePort } from "./voice/port.ts";
 import { Heard } from "./voice/heard.ts";
-import { Dash } from "./hud/vehicle.ts";
 import { MODE_TALK, MODE_WHISPER, MODE_YELL } from "../../shared/voice/packet.ts";
 import type { SoundSink } from "./sound/packet.ts";
 import type { Sounds } from "./sound/sounds.ts";
@@ -97,18 +98,18 @@ import { SplitPort } from "./sound/split.ts";
 import { IMAGE_MAP, IMAGE_MINIMAP, pressHud } from "./ui/hud.ts";
 import { canvasHeight, textWidth, wrapText } from "./ui/nodes.ts";
 import { glass } from "./ui/skin.ts";
-import type { EmoteMenu } from "./ui/emotes.ts";
-import type { StructMenu } from "./ui/structure.ts";
-import type { HammerPanel } from "./ui/hammer.ts";
+import type { EmoteBase } from "./ui/emote-base.ts";
+import type { HammerBase } from "./ui/hammer-base.ts";
 import type { AirRadio } from "./ui/air-support.ts";
 import type { InventoryScreen } from "./ui/inventory.ts";
 import type { FieldDock } from "./ui/field-dock.ts";
 import type { MenuScreen } from "./ui/menu-screen.ts";
+import { wheelNotches } from "./ui/screen.ts";
 import { KEY_ZONE_LOOK, KEY_ZONE_MOVE, TouchPlay, type TouchTarget } from "./touch.ts";
 import type { GameUi } from "./ui/game-ui.ts";
-import { TRAVEL_REFRESH_MS, type TravelScreen } from "./ui/travel.ts";
+import { TRAVEL_REFRESH_MS, type TravelBase } from "./ui/travel-base.ts";
 import { arrivalAddress, joinAddress, serverAddress, siteLinks, type ClusterList, type Page } from "./travel.ts";
-import { WaterHits } from "./water-hits.ts";
+import type { WaterHits } from "./water-bodies.ts";
 
 /** What hands round a creature cannot do, so a body holding one neither sends nor predicts them (server/carry.ts). */
 const HANDS_FULL = BTN_PRIMARY | BTN_MELEE | BTN_RELOAD | BTN_PRONE;
@@ -123,6 +124,14 @@ export type ClientAssets = { manifest: Manifest; port: AssetPort };
 const MOUTH_GAIN = 4;
 const MOUTH_LEAST = 0.35;
 const MOUTH_RATE = 0.9;
+
+/** What the app makes of the effects' code once it has come (effects-load.ts). */
+interface EffectsMade {
+  readonly shots: Shots;
+  readonly water: WaterHits;
+  readonly breaks: BreakEffects;
+  readonly Falling: typeof Falling;
+}
 
 export class GameApp {
   readonly session: ClientSession;
@@ -146,25 +155,30 @@ export class GameApp {
   /** The hour the sky shows: the server's, swept when it is set, or the one in an admin's hand on the sundial. */
   readonly sky = new SkyClock();
   /** The dash's readings of the vehicle driven, which its part of the frame reads (hud/vehicle.ts). */
-  private readonly dash = new Dash();
+  private readonly dash = new DashPart();
   private missileTrail: FramePart | null = null;
   /** A guided missile's smoke, once the jet's code has come (jet-load.ts). */
   private readonly missileTrails: FramePart = { step: (f) => (this.missileTrail ??= JET_CODE.code?.trail() ?? null)?.step(f) };
   /** Tells the voice port where each speaker is (voice/heard.ts). */
   private readonly heard = new Heard();
-  /** Finds what meets water each frame, into the frame's ring (water-hits.ts). */
-  private readonly waterHits: WaterHits;
-  get vehicleTelemetry(): VehicleTelemetry { return this.dash.telemetry; }
+  /** Finds what meets water each frame, into the frame's ring (water-bodies.ts), once the effects' code has come. */
+  private readonly waterHits: FramePart = { step: (f) => this.effects()?.water.step(f) };
+  /** The server's SplashSensitivity, kept for the finder. */
+  private splashSensitivity = 1;
+  get vehicleTelemetry(): VehicleTelemetry | null { return this.dash.telemetry; }
   readonly feedback = new Feedback();
   /** Laser dots this frame (client/core/render/laser.ts). */
   readonly lasers = new Lasers();
   private readonly shotSample = new RemoteSample();
-  readonly shots: Shots;
+  /** Shots told before the effects' code came (effects-load.ts). */
+  private readonly heldShots = new HeldShots();
+  /** For tests and tools, which have the effects' code from the start. */
+  get shots(): Shots { return this.effects()!.shots; }
   /** The soul balls thrown, opened, streaming and caught (soul-show.ts), made once their code has come (soul-late.ts); null before. */
   souls: SoulShow | null = null;
   readonly supply: SupplyView;
   /** Dust, chips and sounds for what breaks, a cell of pieces at a time (break-effects.ts). */
-  readonly breaks: BreakEffects;
+  get breaks(): BreakEffects { return this.effects()!.breaks; }
   /** Null until the world arrives. */
   falling: Falling | null = null;
   private swapsHeard = false;
@@ -173,9 +187,11 @@ export class GameApp {
   private sportPreview: FramePart | null = null;
   private sportLoading = false;
   /** A launched drone's camera feed while it is flown (air-feed.ts). */
-  readonly feed = new AirFeed();
+  readonly feed = new FeedPart();
   /** The map events told, read once their code has come (mapevent/part.ts). */
   readonly mapEvents = new MapEventPart(() => this.sounds);
+  /** The ion strikes told, drawn and heard once their code has come (ion-load.ts). */
+  readonly ion = new IonPart(() => this.sounds);
   /** The teleports told, shown once their code has come (teleport/part.ts). */
   readonly teleports = new TeleportPart(() => this.sounds);
   /** The turrets told, their heads, shots and sounds once their code has come (mounts-load.ts). */
@@ -201,7 +217,9 @@ export class GameApp {
    */
   readonly director = new Director();
   /** The view of the own survivor knocked down or dying, and the red and black over it. */
-  readonly fallen = new FallenView();
+  readonly fallen = new FallenPart();
+  /** The view from the sky (sky-view.ts): opened from the visor's SAT row, and its jumps keep the governor still. */
+  readonly skyView = new SkyPart(this.sight, () => this.governor.pause(this.nowMs));
   get view(): Viewpoint { return this.director.view; }
   get orbit(): Orbit { return this.director.orbit; }
   get orbitFree(): boolean { return this.director.orbitFree; }
@@ -286,6 +304,8 @@ export class GameApp {
   private last = -1;
   /** Adopt the welcome's authored/saved facing once, before the first input overwrites it. */
   private facing = false;
+  /** World frames drawn. */
+  private worldFrames = 0;
   private readonly dir = [0, 0, 0];
 
   /** The session's registry. It is content as written until the welcome, then as the server tuned it. */
@@ -300,9 +320,8 @@ export class GameApp {
     this.session = session;
     this.shown = reg;
     this.pack = pack;
-    this.f = new AppFrame(session, this.controls, this.ui, this.hud, this.cam, this.remote, pack, this.sky, this.director.view, this.lasers, new SeatedAim(reg, pack));
+    this.f = new AppFrame(session, this.controls, this.ui, this.hud, this.cam, this.remote, pack, this.sky, this.director.view, this.lasers, new SeatAimPart(reg, pack));
     this.f.feed = this.feed.shown;
-    this.waterHits = new WaterHits(this.f.waterHits);
     this.prompts = new Prompts(reg, this.builder, this.vehiclePlacement);
     this.shimmer.aimed = () => this.prompts.target;
     this.shine.aimed = () => this.prompts.searchAimed;
@@ -330,7 +349,7 @@ export class GameApp {
       get jet() { return app.controls.onJet; },
       get airRadio() { return app.ui.screen<AirRadio>("air").available(app.session); },
       get airMarking() { return app.ui.screen<AirRadio>("air").marking; },
-      get patrol() { return app.session.driving >= 0 && app.vehicleTelemetry.lightMode >= 0; },
+      get patrol() { return app.session.driving >= 0 && (app.vehicleTelemetry?.lightMode ?? -1) >= 0; },
       get zooming() { return app.zooming; },
       get building() { return (!!app.builder?.active || !!app.hammer?.active) && app.session.driving < 0; },
       rotate: (by) => (this.hammer?.active ? this.hammer.rotate(by) : this.builder?.rotate(by, this.reg)),
@@ -350,12 +369,12 @@ export class GameApp {
     // The inventory pictures the build drew, fetched as they are first shown.
     if (stream?.manifest.icons) new Icons(stream.manifest, reg.defs).install(this.ui.frame);
     installFieldIcons(this.ui.frame);
-    this.shots = new Shots(reg);
-    this.shots.onWater = this.waterHits.shot;
     this.supply = new SupplyView(reg, pack);
-    this.breaks = new BreakEffects(reg, pack.palette);
     // Whoever else follows structure rows adds itself the same way; each is told in the order it was added.
-    hearStructures(session, (was, kind, x, y, z, hpWas, hp, cause) => this.breaks.row(this.reg, session.serverTick, was, kind, x, y, z, hpWas, hp, cause));
+    hearStructures(session, (was, kind, x, y, z, hpWas, hp, cause) => {
+      if (this.effectsMade) this.effectsMade.breaks.row(this.reg, session.serverTick, was, kind, x, y, z, hpWas, hp, cause);
+      else wantEffects();
+    });
     const nodeSpot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 };
     session.onNode = (chunk, index, used, crushed, priorForm) => {
       const field = session.nodeField;
@@ -365,7 +384,9 @@ export class GameApp {
       field.source.at(chunk, index, nodeSpot);
       if (Math.hypot(nodeSpot.x - session.own.x, nodeSpot.y - session.own.y, nodeSpot.z - session.own.z) > 64) return;
       const form = priorForm || nodeSpot.form;
-      this.scene.treeFalls.add({ action: "break", ref, kind: nodeSpot.kind, form, x: nodeSpot.x, y: nodeSpot.y, z: nodeSpot.z, yaw: nodeSpot.yaw, dx: nodeSpot.x - session.own.x, dz: nodeSpot.z - session.own.z, tick: session.serverTick }, this.scene.now);
+      const trees = this.scene.fx?.treeFalls;
+      if (!trees) wantEffects();
+      trees?.add({ action: "break", ref, kind: nodeSpot.kind, form, x: nodeSpot.x, y: nodeSpot.y, z: nodeSpot.z, yaw: nodeSpot.yaw, dx: nodeSpot.x - session.own.x, dz: nodeSpot.z - session.own.z, tick: session.serverTick }, this.scene.now);
       this.scene.details.nodeBreak(nodeSpot.kind, chunk * 256 + index, nodeSpot.x, nodeSpot.y, nodeSpot.z,
         session.renderClock - session.remoteDelay, field.forms.size[form]! / 64);
     };
@@ -380,8 +401,8 @@ export class GameApp {
       // An unasked result answers the last press of the use key: on a seat it is the seat's, else the built piece's.
       // A search's answer is the prompt's; a refusal's reason is said as a piece's is.
       if (this.prompts.searchResult(seq, code)) {
-        if (code !== RESULT_OK) this.ui.screen<StructMenu>("structure").answer(0, code, this.nowMs);
-      } else if (!this.seatNotice.result(seq, code, this.nowMs)) this.ui.screen<StructMenu>("structure").answer(seq, code, this.nowMs, this.session, this.aimed);
+        if (code !== RESULT_OK) this.ui.screen<StructBase>("structure").answer(0, code, this.nowMs);
+      } else if (!this.seatNotice.result(seq, code, this.nowMs)) this.ui.screen<StructBase>("structure").answer(seq, code, this.nowMs, this.session, this.aimed);
       this.ui.results(seq, code);
       if (code === RESULT_LOCKED) this.ui.hear?.("door/locked");
     };
@@ -394,7 +415,7 @@ export class GameApp {
       this.builder?.answered(p.seq, quiet ? RESULT_OK : p.code, p.code === RESULT_OK || quiet ? "" : buildReason(this.reg, session, p.code, p, (entity) => this.nameOf(entity)), this.nowMs);
     };
     session.onRow = (ref) => this.predict.row(ref);
-    this.ui.screen<StructMenu>("structure").onUndo = () => this.undo();
+    this.ui.screen<StructBase>("structure").onUndo = () => this.undo();
     this.parts = this.listed();
     const editor = editorNow();
     if (editor) this.takeEditor(editor);
@@ -443,7 +464,7 @@ export class GameApp {
     this.builder = builder;
     this.hammer = hammer;
     this.prompts.builder = builder;
-    this.ui.screen<HammerPanel>("hammer").hammer = hammer;
+    this.ui.screen<HammerBase>("hammer").hammer = hammer;
     readHeldPlans(session);
   }
 
@@ -471,7 +492,7 @@ export class GameApp {
     }
     return "";
   }
-  readonly vehiclePlacement = new VehiclePlacement();
+  readonly vehiclePlacement = new PlacementPart();
   /** What the use key would act on, and the words that say so (prompts.ts). */
   readonly prompts: Prompts;
   /** The vehicles worth walking to that shimmer for a moment. */
@@ -636,7 +657,7 @@ export class GameApp {
   /** The mouse wheel's `deltaY` in pixels, lines or pages (`mode` 0, 1 or 2), as a browser gives it. True when it was used. */
   wheel(deltaY: number, mode = 0): boolean {
     if (!this.ui.wantsPointerLock) return false;
-    const notches = mode === 1 ? deltaY / 3 : mode === 2 ? deltaY : deltaY / 100;
+    const notches = wheelNotches(deltaY, mode);
     // With a piece in hand the wheel turns it, and is no sight's zoom.
     if (this.builder?.active && this.session.driving < 0) {
       this.builder.scroll(notches, this.reg);
@@ -785,6 +806,7 @@ export class GameApp {
    * the card and `buildMs` in frame(), on a canvas of `width` by `height` device pixels.
    */
   drawn(packet: FramePacket, ours: number, width = 0, height = 0, uploadMs = 0, buildMs = 0): void {
+    this.worldFrames++;
     this.frames?.record(this.nowMs, this.interval, ours, uploadMs, this.scene?.assets.residency ?? null, this.sounds?.library ?? null);
     // The debug bar's picture is the canvas as just drawn, and its record takes the row above (debug/debug.ts).
     this.ui.debug?.drawn(packet, ours, width, height, uploadMs, buildMs);
@@ -795,7 +817,7 @@ export class GameApp {
     this.pacer.hz = this.ui.settings.frameRate;
     this.governor.target = Math.max(TARGET_MS, this.pacer.hz > 0 ? this.pacer.interval : 0);
     this.governor.shares = true;
-    this.governor.frame(this.nowMs, this.interval, ours, packet.assetUploads.length + packet.texUploads.length > 0, work, crowns * PHONE_MS.triangle, city * PHONE_MS.triangle, (this.scene?.screens.mask ?? 0) | (this.scene?.prints.mask ?? 0));
+    this.governor.frame(this.nowMs, this.interval, ours, packet.assetUploads.length + packet.texUploads.length > 0, work, crowns * PHONE_MS.triangle, city * PHONE_MS.triangle, (this.scene?.fx?.screens.mask ?? 0) | (this.scene?.prints.mask ?? 0) | (this.scene?.eye ? EYE_DRAWN : 0));
     this.session.prediction.page(ours, packet, this.scene?.assets.residency, this.governor, this.dpr, width, height);
   }
 
@@ -815,7 +837,7 @@ export class GameApp {
    */
   private travel(nowMs: number): void {
     const { page, session } = this;
-    const t = this.ui.screen<TravelScreen>("travel");
+    const t = this.ui.screen<TravelBase>("travel");
     if (!page || this.leaving) return;
     if (session.state === "active" && !this.arrived) {
       this.arrived = true;
@@ -926,11 +948,15 @@ export class GameApp {
       // With the view decided: the own body as it is drawn, then the camera placed.
       ["body", this.director.body],
       ["fallen", this.fallen],
+      // The view from the sky: its middle, zoom and look, before the camera is placed over it.
+      ["sky view", this.skyView],
       ["place", this.director.place],
       // A drone flown: its feed's zoom, view and interference, over the camera placed at it.
       ["feed", this.feed],
       // The map events told, read and handed to the scene at the tick the remote bodies are shown at.
       ["map events", this.mapEvents],
+      // The ion strikes told, handed to the scene at the render clock.
+      ["ion", this.ion],
       ["mounts", this.mounts],
       // The vehicles that would start, marked for a moment as they come near or are aimed at.
       ["shimmer", this.shimmer],
@@ -1047,7 +1073,7 @@ export class GameApp {
     // Once a tick has stepped with its jump held, a flyer not in the air came down or would not go up.
     if (flyer && c.wing && session.simTick > this.wingFrom && session.own.mode !== MODE_FLYER) c.land();
     const world = session.world;
-    if (session.state !== "active" || !world) {
+    if (session.state !== "active" || !world || this.waitsForVehicles()) {
       this.dash.none(hud);
       hud.status = "connecting";
       this.ui.build(f.aspect, hud, session);
@@ -1060,14 +1086,12 @@ export class GameApp {
   }
 
   /**
-   * Asks for the app's code the first frame did not wait for, once the shell has drawn it: what shots strike and where a
-   * vehicle's gun is, then the sounds (a page starts muted), then the Storage tab's page (D906). Until each comes a strike
-   * is not drawn, nothing is heard and the tab is empty.
+   * Asks for the app's code the first frame did not wait for, once the shell has drawn it: the sounds (a page starts
+   * muted), then the Storage tab's page. Until each comes nothing is heard and the tab is empty.
    */
   askLate(): void {
     if (this.lateAsked) return;
     this.lateAsked = true;
-    void import("./shot-strikes-late.ts").then((m) => m.strikes(this.f, this.shots), () => {});
     this.askSounds();
     void import("./ui/storage.ts").then((m) => (this.ui.screen<MenuScreen>("menu").storage = new m.StoragePage({ textWidth, wrapText, glass })), () => {});
   }
@@ -1078,6 +1102,40 @@ export class GameApp {
     this.soundAsked = true;
     void import("./sound-late.ts").catch(() => (this.soundAsked = false));
   }
+
+  /** Asks for the vehicles' code once a world frame is drawn; the first frame waits for it while the own body is seated. */
+  private waitsForVehicles(): boolean {
+    const s = this.session;
+    return waitForVehicles(this.worldFrames, seatedOrDriving(s.own.seat, s.driving, !!s.registry.vehicle[s.own.kind]));
+  }
+  /** The shots and what finds the water, made once the effects' code has come; the shots handed to the scene once there is one. */
+  private effects(): EffectsMade | null {
+    let made = this.effectsMade;
+    if (!made) {
+      const code = EFFECTS_CODE.code;
+      if (!code) return null;
+      const shots = new code.Shots(this.shown), water = new code.WaterHits(this.f.waterHits);
+      water.sensitivity = this.splashSensitivity;
+      shots.onWater = water.shot;
+      made = this.effectsMade = { shots, water, breaks: new code.BreakEffects(this.reg, this.pack.palette), Falling: code.Falling };
+    }
+    const world = this.session.world, session = this.session;
+    if (this.scene && world && !this.falling) {
+      this.falling = this.scene.falling = new made.Falling(this.reg.halfY, (x, z) => world.hf.heightAt(x, z), {
+        reg: this.reg,
+        floorUnder: (x, y, z) => (castWorld(world, x, y, z, 0, -1, 0, 512, true) === HIT_NONE ? world.hf.heightAt(x, z) : y - rayHit.t),
+        structs: world.structs,
+        mapKind: (chunk, slot) => session.mapKind(chunk, slot),
+      });
+    }
+    if (this.scene && this.scene.shots !== made.shots) {
+      this.scene.shots = made.shots;
+      // What shots strike, and where a vehicle's gun is, come in a file the first frame does not wait for.
+      void import("./shot-strikes-late.ts").then((m) => m.strikes(this.f, made.shots), () => {});
+    }
+    return made;
+  }
+  private effectsMade: EffectsMade | null = null;
 
   /** The soul balls' shows, made once their code has come and handed to the scene once there is one. */
   private soulShow(): SoulShow | null {
@@ -1094,31 +1152,26 @@ export class GameApp {
     const session = this.session, hud = this.hud;
     if (this.shown !== session.registry) {
       this.shown = session.registry;
-      f.seatedAim = new SeatedAim(this.shown, this.pack);
+      f.seatedAim = new SeatAimPart(this.shown, this.pack);
       this.ui.registry = this.shown;
-      this.shots.reg = this.shown;
+      if (this.effectsMade) this.effectsMade.shots.reg = this.shown;
       if (this.souls) this.souls.reg = this.shown;
     }
     if (!this.scene) {
       // Sounds share the asset port, each side taking only what it asked for.
       this.split = this.sound && this.stream ? new SplitPort(this.stream.port) : null;
       this.scene = new Scene(world, this.reg, this.pack, this.split ? { manifest: this.stream!.manifest, port: this.split.assets } : this.stream, { farPalms: this.tools?.farPalms ?? false });
-      this.scene.shots = this.shots;
+      this.effects();
       this.scene.waterHits = this.f.waterHits;
       this.scene.supply = this.supply;
       this.scene.characters.edition = session.peopleBook.editionColours;
       this.scene.characters.voice = this.mouthOf;
       this.scene.editionPrint = (edition) => session.peopleBook.edition(edition)?.print ?? null;
       this.scene.prints.host = this.printHost;
-      this.ui.screen<EmoteMenu>("emotes").has = (n) => this.scene!.characters.emoteKnown(n);
+      this.ui.screen<EmoteBase>("emotes").has = (n) => this.scene!.characters.emoteKnown(n);
       this.tools?.dress(this.scene, world);
       if (this.timer) this.scene.time(this.timer, this.spans.build);
-      this.falling = this.scene.falling = new Falling(this.reg.halfY, (x, z) => world.hf.heightAt(x, z), {
-        reg: this.reg,
-        floorUnder: (x, y, z) => (castWorld(world, x, y, z, 0, -1, 0, 512, true) === HIT_NONE ? world.hf.heightAt(x, z) : y - rayHit.t),
-        structs: world.structs,
-        mapKind: (chunk, slot) => session.mapKind(chunk, slot),
-      });
+      this.effects();
       // A city piece taking a form in place throws what leaves it.
       if (!this.swapsHeard) hearStructures(session, (was, kind, x, y, z, _hpWas, _hp, cause) => this.falling?.swap(was, kind, x, y, z, cause));
       this.swapsHeard = true;
@@ -1138,7 +1191,7 @@ export class GameApp {
     }
     const strike = session.strike;
     session.strike = null;
-    if (strike && session.sessionState === SESSION_ALIVE && !session.airCamera.id && session.driving < 0) {
+    if (strike && session.sessionState === SESSION_ALIVE && !session.airCamera.id && !SKY_CODE.open(session) && session.driving < 0) {
       if (f.body.firstPerson && session.tickClock - strike.tick < 4) scene.characters.eye.strikeAt = session.tickClock;
       // After this swing's recovery an old hit would kick the next swing.
       if (session.tickClock - strike.tick < SWING_TICKS - FISTS.strikeTick && this.ui.settings.viewKick) this.sight.struck(f.nowMs);
@@ -1150,7 +1203,9 @@ export class GameApp {
     const trees = session.predictedTrees;
     if (trees) for (const event of trees.present()) {
       scene.hideNode(event.ref, event.action === "break");
-      scene.treeFalls.add(event, f.sceneMs);
+      const fell = scene.fx?.treeFalls;
+      if (!fell) wantEffects();
+      fell?.add(event, f.sceneMs);
       if (event.action === "break") {
         const size = session.nodeField!.forms.size[event.form]! / 64;
         scene.details.nodeBreak(event.kind, event.ref, event.x, event.y, event.z, session.renderClock - session.remoteDelay, size);
@@ -1179,12 +1234,17 @@ export class GameApp {
       if (this.ui.settings.viewKick && session.feelsCrash(hit)) this.sight.jolt(Math.min(.85, hit.speed / 45));
     }
     session.crashes.pending.length = waiting;
-    this.breaks.blows(session.events, session.serverTick);
+    const made = this.effects();
+    made?.breaks.blows(session.events, session.serverTick);
     // Sound takes its copy of the shots, hits and tames before the tracers and hit marks use them up.
     this.sounds?.absorb(session.events, session.fired, Math.max(0, session.tamed.length - this.tamedHeard));
     this.tamedHeard = session.tamed.length;
-    this.shots.absorb(session, world, sceneMs, this.remote);
-    this.shots.step(world, this.remote, session.tickClock, sceneMs);
+    const shots = made?.shots;
+    if (shots) {
+      this.heldShots.give(session, sceneMs);
+      shots.absorb(session, world, sceneMs, this.remote);
+      shots.step(world, this.remote, session.tickClock, sceneMs);
+    } else this.heldShots.hold(session, sceneMs);
     scene.shotTick = session.tickClock;
     // Blows that landed on bodies near: each is drawn snapping back where it was struck (render/impact-springs.ts).
     if (session.impacts.length > 0) {
@@ -1206,22 +1266,25 @@ export class GameApp {
     scene.airSupport.tick = session.tickClock;
     this.supply.list = session.supply;
     this.supply.tick = session.tickClock;
-    this.breaks.take(session.rubble);
+    if (!made && session.rubble.length + session.groans.length > 0) wantEffects();
+    made?.breaks.take(session.rubble);
     // A building about to come down is heard where it gave, as a collapse's rumble is.
     for (const gave of session.groans) this.sounds?.build.breaking(HEARD_RUMBLE, 0, gave.x, gave.y, gave.z, 0.5);
     session.groans.length = 0;
-    this.breaks.flush(scene.details, scene.assets.tier, session.renderClock - session.remoteDelay, cam.x, cam.y, cam.z, this.sounds?.build ?? null, this.sight);
+    made?.breaks.flush(scene.details, scene.assets.tier, session.renderClock - session.remoteDelay, cam.x, cam.y, cam.z, this.sounds?.build ?? null, this.sight);
     // Fragments count from their break's tick by the clock this client hears the server's ticks on.
-    this.falling!.absorb(session.rubble, sceneMs, cam.x, cam.y, cam.z, session.renderClock);
+    if (this.falling) this.falling.absorb(session.rubble, sceneMs, cam.x, cam.y, cam.z, session.renderClock);
+    else session.rubble.length = 0;
     // Collapses told from afar: a column of dust over each (render/dust-columns.ts).
-    for (const fell of session.collapses) scene.dust.add(fell, sceneMs);
+    const dust = scene.fx?.dust;
+    if (dust) for (const fell of session.collapses) dust.add(fell, sceneMs);
     session.collapses.length = 0;
-    this.falling!.step(sceneMs, session.renderClock);
+    this.falling?.step(sceneMs, session.renderClock);
     const beams = scene.beams;
     beams.length = 0;
     if (session.corpseLocator) for (const m of session.markers) if (m.kind === MARKER_DEATH) beams.push(m.x, m.y, m.z);
     hud.dpr = this.dpr;
-    scene.hour = this.hud.hour = this.sky.step(session.serverTick, session.dayOffset, session.clock, this.interval, this.ui.screen<MenuScreen>("menu").creativeScreen.sundial.held, session.creative);
+    scene.hour = this.hud.hour = this.sky.step(session.serverTick, session.dayOffset, session.clock, this.interval, this.ui.screen<MenuScreen>("menu").held.hour, session.creative);
     scene.viewHeight = f.height;
     scene.now = sceneMs;
     scene.eyeSeconds = session.renderClock / TICK_RATE;
@@ -1257,20 +1320,23 @@ export class GameApp {
     session.holdNodes(scene.assets.tier.nodes.chunks);
     scene.characters.corpseMotions = session.corpseMotions;
     // Damage numbers are drawn with the world, where the server's rule and the reader's setting let them.
-    scene.damage.enabled = session.damageNumbers && this.ui.settings.damageNumbers;
+    if (scene.fx) scene.fx.damage.enabled = session.damageNumbers && this.ui.settings.damageNumbers;
     // A scene the Screens page holds the ball to comes before the world's own setting.
     scene.orbOnly = heldScene(session.screens[0], session.orbOnly);
     scene.orbGain = session.orbGain;
-    this.waterHits.sensitivity = session.splashSensitivity;
-    scene.splashes.strength = session.splashStrength;
+    this.splashSensitivity = session.splashSensitivity;
+    if (this.effectsMade) this.effectsMade.water.sensitivity = session.splashSensitivity;
+    if (scene.fx) scene.fx.splashes.strength = session.splashStrength;
     if (scene.splashMeshes) scene.splashMeshes.least = session.splashMeshSize;
     const player = this.screenHost && Scene.orb ? (this.screenPlayer ??= new Scene.orb.ScreenPlayer(this.screenHost)) : null;
     scene.orbScreen = player?.step({ state: session.screens[0], tick: session.renderClock, option: this.ui.settings.videoScreens, tierVideo: scene.assets.tier.orb.video, sites: session.world?.orbs, cam: this.cam, height, now: nowMs, artIdle: scene.assets.residency.flying + scene.assets.residency.waiting === 0 }) ?? null;
-    const screens = scene.screens;
-    screens.states = session.screens;
-    screens.tick = session.renderClock;
-    screens.option = this.ui.settings.videoScreens;
-    if (this.loadFaces) screens.request(this.loadFaces, nowMs);
+    const screens = scene.fx?.screens;
+    if (screens) {
+      screens.states = session.screens;
+      screens.tick = session.renderClock;
+      screens.option = this.ui.settings.videoScreens;
+      if (this.loadFaces) screens.request(this.loadFaces, nowMs);
+    }
     scene.wants = this.texgen?.wants ?? null;
     scene.roadLighting.distant = session.roadLights;
     scene.roadLighting.clock = session.renderClock;
@@ -1297,7 +1363,7 @@ export class GameApp {
     f.steady = this.governor.level > 0 ? ` (${this.governor.level} down: ${this.governor.name})` : "";
     fill.session = session; fill.remote = this.remote; fill.fps = this.fps; fill.scale = this.unit; fill.nowMs = nowMs; fill.frame = f;
     fillHud(hud, fill);
-    this.feedback.absorb(session, this.reg, f.sceneMs, f.scene.damage);
+    this.feedback.absorb(session, this.reg, f.sceneMs, f.scene.damageTo);
     this.feedback.fill(hud.combat, cam, c.yaw, alive, f.sceneMs, session.hitMarkers);
     fillOverhead(hud.overhead, session, this.remote, cam, f.scene.characters, alive && !hud.out && !hud.feed ? f.eyeNow : -1, c.yaw, c.pitch, f.lookReach);
     fillSpeech(hud.overhead, session, this.remote, cam, f.scene.characters, !body.firstPerson);
@@ -1369,7 +1435,7 @@ export class GameApp {
     }
     h?.holograms(marks, session, this.pack.palette, this.cam.x, this.cam.y, this.cam.z, nowMs);
     const predict = this.predict;
-    this.ui.screen<StructMenu>("structure").undoable = !!b?.active && predict.undoable;
+    this.ui.screen<StructBase>("structure").undoable = !!b?.active && predict.undoable;
     // Where a piece just set down stands, the preview has nothing to add.
     if (b?.active && b.problem !== RESULT_NO_SNAP && !predict.covers(b.pose.x / STRUCT_UNITS, b.pose.y / STRUCT_UNITS, b.pose.z / STRUCT_UNITS)) {
       ghost.kind = b.kind;
@@ -1387,7 +1453,7 @@ export class GameApp {
       if (row.code !== 0 && row.ok > 0) marks.piece(row.kind, row.x[row.ok]!, row.y[row.ok]!, row.z[row.ok]!, row.yaw[row.ok]!, row.tw[row.ok]!, GHOST_BAD);
     }
     // With a piece's list open, the pieces that would fall with it, each drawn over itself a little toward the eye.
-    const menu = this.ui.screen<StructMenu>("structure");
+    const menu = this.ui.screen<StructBase>("structure");
     for (let i = 0; menu.open && i < menu.falling; i++) {
       const ref = menu.falls[i]!, t = world.structs.chunks[Math.floor(ref / 65536)], k = ref & 0xffff;
       if (!t || k >= t.high || t.kind[k] === 0) continue;

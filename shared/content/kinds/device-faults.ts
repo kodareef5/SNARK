@@ -1,16 +1,17 @@
-// The checks of a device's, a generator's and a turret's facets (structures.ts). The page's build leaves them out
+// The checks of a device's, a generator's, a turret's and a desk's chair's facets (structures.ts). The page's build leaves them out
 // (tools/page-script.ts serverChecked): what a page compiles is the server's content, which they were run on.
 
 import { ID } from "../kind.ts";
 import { MAX_STRUCTURE_HALF } from "./shapes.ts";
 import type { StructureDef } from "./structures.ts";
 
-/** What is wrong with a structure's device, powers and mount facets, if it has any. */
+/** What is wrong with a structure's device, powers, mount and seat facets, if it has any. */
 export function deviceFaults(d: StructureDef): string[] {
   const out: string[] = [];
   if (d.device !== undefined) out.push(...deviceFacet(d));
   if (d.powers !== undefined && !(d.powers.radius > 0 && d.powers.radius <= 1000 && d.lights !== undefined)) out.push(`${d.id}: powers is a station that lights, reaching more than 0 and at most 1000 m`);
   if (d.mount !== undefined) out.push(...mountFacet(d));
+  if (d.seat !== undefined && !(Array.isArray(d.seat.at) && d.seat.at.length === 3 && d.seat.at.every((v, i) => Number.isFinite(v) && Math.abs(v) <= d.half[i]!) && d.seat.side > 0 && d.seat.side <= 1)) out.push(`${d.id}: a seat is a point inside the piece and half a chair's width, more than 0 and at most 1 m`);
   return out;
 }
 

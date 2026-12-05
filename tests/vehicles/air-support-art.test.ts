@@ -62,7 +62,7 @@ test("the carrier shows four grips, wheel gear and two rotor discs", () => {
   expect(count("clamp")).toBe(4);
   expect(count("wheel")).toBe(4);
   expect(count("roof")).toBe(1);
-  expect(scene.characters.rotorBlur.count).toBe(2);
+  expect(scene.characters.rideCards()!.rotorBlur.count).toBe(2);
   expect(count("rotor")).toBe(2);
   scene.assets.tier = tierOf("lowpoly");
   draw();

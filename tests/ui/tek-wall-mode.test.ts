@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { OpenWallPick } from "../../client/core/tek-wall-pick.ts";
-import { actionsOf, structName } from "../../client/core/ui/structure.ts";
+import { actionsOf } from "../../client/core/ui/structure.ts";
+import { structName } from "../../client/core/ui/structure-base.ts";
 import { tekWallKinds } from "../../shared/world/lattice/tek-walls.ts";
 import { STRUCT_TEK_DOOR, STRUCT_TEK_SOLID } from "../../shared/world/upkeep.ts";
 import { flatWorld } from "../fixtures/world.ts";

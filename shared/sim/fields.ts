@@ -625,6 +625,20 @@ export class Fields {
     return out.length;
   }
 
+  /** Whether (x, y, z) is inside a standing shell at `tick` owned by a team `hides` says yes to. */
+  ownedAt(x: number, y: number, z: number, tick: number, hides: (owner: number) => boolean): boolean {
+    if (this.rows === 0) return false;
+    const c = this.cellOf(x, z);
+    for (let k = this.head[c]!, end = this.head[c + 1]!; k < end; k++) {
+      const i = this.runs[k]!;
+      if (!this.solid(i, tick)) continue;
+      const r = this.radiusAt(i, tick);
+      const mx = x - this.x[i]!, my = y - this.y[i]!, mz = z - this.z[i]!;
+      if (mx * mx + my * my + mz * mz < r * r && hides(tick >= this.since[i]! ? this.owner[i]! : this.wasOwner[i]!)) return true;
+    }
+    return false;
+  }
+
   /** Whether (x, y, z) is inside a solid FIELD_SAFE shell at `tick`, where nothing is harmed. */
   safeAt(x: number, y: number, z: number, tick: number): boolean {
     if (this.safe === 0) return false;

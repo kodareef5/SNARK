@@ -9,10 +9,12 @@ import { DETAIL, DETAIL_DIGITS } from "./packet.ts";
 import type { Camera } from "./camera.ts";
 import { HALF_HEIGHT, glyphsOf, halfWidth, packGlyphs } from "./digits.ts";
 import { VehicleCards } from "./vehicle-cards.ts";
+import { LIFE_MS } from "./damage-kinds.ts";
+
+export { DAMAGE_BLOCKED, DAMAGE_BODY, DAMAGE_HEAD, DAMAGE_KILL, LIFE_MS } from "./damage-kinds.ts";
 
 /** Numbers kept at once, a number's life, and how near in time and place a hit must be to add to one. */
 export const LIVE = 48;
-export const LIFE_MS = 1300;
 export const MERGE_MS = 350;
 export const MERGE_METRES = 1;
 /** Metres from the eye a number is drawn at, or nearer for a hit nearer than that. */
@@ -27,12 +29,6 @@ const RISE = 0.06;
 const DRIFT = 0.025;
 /** The share of its life over which a number fades, at its end. */
 const FADE = 0.35;
-
-export const DAMAGE_BODY = 0;
-export const DAMAGE_HEAD = 1;
-export const DAMAGE_KILL = 2;
-/** Soaked by a shield or armour. */
-export const DAMAGE_BLOCKED = 3;
 
 /** ARK's roles, in blue: each kind's fill (sRGB), its size and how far it pops. Data, so other roles slot in. */
 export const DAMAGE_STYLES: readonly { fill: number; size: number; pop: number }[] = [

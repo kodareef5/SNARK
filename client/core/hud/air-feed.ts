@@ -6,16 +6,16 @@
 
 import { latOf, lonOf } from "../../../shared/world/coords.ts";
 import { HIT_NONE, castWorld, rayHit } from "../../../shared/world/ray.ts";
-import { FEED_ZOOM_MAX, FEED_ZOOM_MIN } from "../air-feed.ts";
-import { OPTIC_HEAT, OPTIC_NIGHT } from "../render/packet.ts";
+import { FEED_ROWS, FEED_ZOOM_MAX, FEED_ZOOM_MIN } from "../air-feed.ts";
 import { K_BAR, K_PANEL, type UiFrame } from "../ui/nodes.ts";
 import { S_CROSS, S_DARK, S_FEED, S_FEED_BIG, S_FEED_REC, S_FEED_RIGHT, S_FEED_SMALL, S_FEED_SMALL_LEFT, S_FEED_WARN, S_HEALTH, S_OXYGEN, S_SCANLINES, S_VIGNETTE } from "../ui/style.ts";
+import { rowOf } from "../visor.ts";
 import { headingOf } from "./state.ts";
 import { buildTarget, buildTracks, type TracksModel } from "./tracks.ts";
-import { band, type HudWidget } from "./widget.ts";
+import type { HudWidget } from "./widget.ts";
+import { FEED_SLICE, KEY_FEED } from "../dash-load.ts";
 
-/** The feed's nodes: its frame and words, its heading tape, and its two scales. */
-export const KEY_FEED = 46000;
+/** The feed's heading tape's nodes, and its two scales'. */
 const KEY_TAPE = KEY_FEED + 100;
 const KEY_SCALE = KEY_FEED + 200;
 /** The feed's ink, and its warm accent. */
@@ -63,9 +63,7 @@ function clockOf(hour: number): string {
 }
 
 export const FEED: HudWidget<FeedModel> = {
-  name: "drone feed",
-  bands: [band(KEY_FEED, 300)],
-  make: () => ({ feed: false, feedName: "", feedClock: "", feedFuel: 0, feedSignal: 0, feedSpeed: 0, feedAgl: 0, feedHeading: 0, feedPitch: 0, feedMode: 0, feedZoom: 1, feedFrozen: false, feedNow: 0, feedPost: false, feedLat: 0, feedLon: 0, feedRange: 0 }),
+  ...FEED_SLICE,
   fill(m, c) {
     const a = c.frame, s = c.session, v = s.airFeed;
     m.feed = a !== null && v.active;
@@ -96,12 +94,6 @@ export const FEED: HudWidget<FeedModel> = {
     m.feedRange = castWorld(world, cam.x, cam.y, cam.z, ahead[0]!, ahead[1]!, ahead[2]!, RANGE_MOST) !== HIT_NONE ? rayHit.t : 0;
   },
 };
-
-/** Where the drone's buttons stand by touch (ui/air-support.ts), over the keys' line: x, y and each one's width. */
-export function feedButtons(f: UiFrame): { x: number; y: number; w: number } {
-  const w = Math.min(150, (f.width - f.left - f.right - 60) / 2);
-  return { x: f.width / 2 - w - 4, y: f.height - f.bottom - 78, w };
-}
 
 /** The feed and its tracking boxes, into `f`; `device` is the input's (0 keys, 1 a pad, 2 touch). */
 export function buildFeed(f: UiFrame, m: FeedModel & TracksModel, device: number): void {
@@ -140,7 +132,7 @@ export function buildFeed(f: UiFrame, m: FeedModel & TracksModel, device: number
   ink(x, y + 4, 8, 8, on ? 1 : 0.15, 0xff4a3d);
   f.text(k++, x + 13, y, 34, S_FEED_REC, "REC").alpha = on ? 1 : 0.55;
   f.text(k++, x + 50, y, 190, S_FEED, m.feedName);
-  const view = m.feedMode === OPTIC_NIGHT ? "NV" : m.feedMode === OPTIC_HEAT ? "IR" : "EO";
+  const view = FEED_ROWS[rowOf(FEED_ROWS, m.feedMode)]!.label;
   f.text(k++, x, y + 18, 200, S_FEED, `${m.feedClock}  ${view}`);
   f.text(k++, x, y + 36, 240, S_FEED_SMALL_LEFT, `LAT ${m.feedLat.toFixed(2)}  LON ${m.feedLon.toFixed(2)}`).alpha = 0.85;
   if (m.feedFrozen) f.text(k++, x, y + 52, 200, S_FEED_REC, "FRAME HOLD");

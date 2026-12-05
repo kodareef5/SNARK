@@ -1,7 +1,7 @@
 // What a real city's downtown draws on every tier (tools/bench/census.ts): counts, which load cannot move.
 
 import { expect, test } from "bun:test";
-import { SETUPS, SLICE_VIEWS, censusWorld } from "../../tools/bench/census.ts";
+import { SAT_VIEWS, SETUPS, SLICE_VIEWS, censusWorld } from "../../tools/bench/census.ts";
 import { miamiSlice } from "../fixtures/cityslice.ts";
 import { farPack } from "../fixtures/farworld.ts";
 import { coreRegistry } from "../fixtures/world.ts";
@@ -80,4 +80,16 @@ test("street lamp cards add to the whole frame and leave the city counts alone",
   expect(lit.draws).toBeGreaterThan(dark.draws);
   expect(lit.triangles).toBeGreaterThan(dark.triangles);
   expect([lit.near, lit.nearTriangles, lit.far, lit.farTriangles]).toEqual([dark.near, dark.nearTriangles, dark.far, dark.farTriangles]);
+});
+
+test("the uplink's eye over downtown keeps each tier's draws and triangles at every rung", () => {
+  const slice = miamiSlice();
+  const w = censusWorld(slice.map, slice.centre, coreRegistry(), farPack());
+  for (const setup of SETUPS) {
+    for (const view of SAT_VIEWS) {
+      const c = w.count(view, setup);
+      const { draws, triangles } = setup.tier.budget;
+      expect([view.name, setup.name, c.draws <= draws, c.triangles <= triangles]).toEqual([view.name, setup.name, true, true]);
+    }
+  }
 });

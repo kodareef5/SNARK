@@ -4,7 +4,7 @@
 import { isPermission, type PermissionOp } from "../../shared/permissions/model.ts";
 import { RANK_ADMIN } from "../../shared/ranks.ts";
 import type { Actor } from "../acts.ts";
-import type { Actions, Caller, ModuleCommand, ModuleContext, ModuleDef, PermissionsView, RulesView, WorldView } from "../api/module.ts";
+import type { Actions, Caller, LinksApi, ModuleCommand, ModuleContext, ModuleDef, PermissionsView, RulesView, WorldView } from "../api/module.ts";
 import type { EventKindDef, EventsApi } from "../api/event.ts";
 import type { DeviceDef, DeviceIndex, Panel } from "../api/device.ts";
 import type { TeleportsApi } from "../api/teleport.ts";
@@ -52,6 +52,8 @@ export interface ModuleHost {
   field(module: string, def: FieldDef): void;
   /** Every mount on the map (server/mounts.ts). */
   readonly mounts?: MountsApi;
+  /** Signal from a module's devices (server/coverage.ts). */
+  links?(module: string): LinksApi;
 }
 
 /** A part of the contract that is declared and not built: any call to it throws. */
@@ -176,6 +178,7 @@ export class Modules {
         host.field(module, def);
       },
       mounts: host.mounts ?? notBuilt("mounts"),
+      links: host.links ? host.links(module) : notBuilt("links"),
     };
   }
 }

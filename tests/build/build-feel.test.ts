@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 import "../../client/core/editor.ts";
 import { App } from "../../client/core/app.ts";
 import { FALL_FADE, GHOST_BAD, GHOST_OK, GHOST_SLOT, GHOST_WARN, OTHERS_FADE, OTHERS_MOST } from "../../client/core/build.ts";
-import { PROVISIONAL } from "../../client/core/build-view.ts";
+import { PROVISIONAL } from "../../client/core/predict-build.ts";
 import { REFUSED } from "../../client/core/predict-build.ts";
 import { KEY_FORM_NAME, KEY_FORM_ON } from "../../client/core/hud/forms.ts";
 import { KEY_BUILD_SAYS } from "../../client/core/hud/hotbar.ts";

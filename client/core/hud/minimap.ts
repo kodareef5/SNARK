@@ -14,6 +14,7 @@ import { IMAGE_ARROW, arrowSheet, placeArrow } from "../ui/arrow.ts";
 import { K_BUTTON, K_IMAGE, K_PANEL, fitText } from "../ui/nodes.ts";
 import { chartEdge } from "../ui/field-finish.ts";
 import { S_FRAME, S_HUD_HIT, S_HUD_KEY, S_ICE, S_LABEL, S_MARK_CREATURE, S_MARK_DEATH, S_MARK_PLAYER, S_MARK_SELF, S_MARK_SPAWN } from "../ui/style.ts";
+import { SKY_CODE } from "../sky-load.ts";
 import { SPOT_INK } from "./marks.ts";
 import { band, type HudWidget } from "./widget.ts";
 
@@ -90,6 +91,8 @@ export interface MinimapModel {
   chartPlaces: { name: string; u: number; v: number }[];
   /** Time of day, "06:30". */
   clock: string;
+  /** The view from the sky is open (sky-view.ts): it is the map, so the corner's is not drawn. */
+  skyOpen: boolean;
 }
 
 /** Adds a marker at (x, z), unless the map has all it shows. */
@@ -189,7 +192,7 @@ export const MINIMAP: HudWidget<MinimapModel> = {
     zoomMinimap(m, settings, key === KEY_MINIMAP_OUT ? -1 : 1);
     return true;
   },
-  make: () => ({ markers: [], unmarked: 0, pool: [], chart: null, minimapVisible: true, mapSeen: -2, mapBox: { x: 0, y: 0, size: 1 }, pointedU: -1, pointedV: -1, zoomAsked: -1000, marksSeen: -1, inView: new Uint8Array(MAX_MARKS), clock: "", chartWorld: null, miniPixels: MINIMAP_SIZE, chartName: "", chartPlaces: [] }),
+  make: () => ({ markers: [], unmarked: 0, pool: [], chart: null, minimapVisible: true, mapSeen: -2, mapBox: { x: 0, y: 0, size: 1 }, pointedU: -1, pointedV: -1, zoomAsked: -1000, marksSeen: -1, inView: new Uint8Array(MAX_MARKS), clock: "", chartWorld: null, miniPixels: MINIMAP_SIZE, chartName: "", chartPlaces: [], skyOpen: false }),
   fill(model, c) {
     const session = c.session, world = session.world!, b = session.own, scale = c.scale, a = c.frame;
     if (model.chartWorld !== world.hf) {
@@ -205,6 +208,7 @@ export const MINIMAP: HudWidget<MinimapModel> = {
       if (model.chart && a.settings.minimapZoom >= 0) model.chart.miniZoom = a.settings.minimapZoom;
     }
     fillMarkers(model, session, c.remote);
+    model.skyOpen = SKY_CODE.open(session);
     const chart = model.chart;
     if (chart) {
       chart.tiles.step(RELIEF_ROWS);
@@ -295,9 +299,9 @@ export const MINIMAP_TOGGLE: HudWidget = {
     settings.changed();
     return true;
   },
-  build(f, _m, at) {
+  build(f, m, at) {
     const { options, dash, dashW, right, MAP, mapY, mapTools } = at;
-    if (mapTools) {
+    if (mapTools && !(m as MinimapModel).skyOpen) {
       const beside = dash && !options.minimap ? dashW + 4 : 0;
       const toggle = f.add(KEY_MINIMAP_TOGGLE, K_BUTTON, right - 32 - beside, mapY + (options.minimap ? MAP - 32 : 0), 32, 32, S_HUD_HIT);
       toggle.text = "◇";

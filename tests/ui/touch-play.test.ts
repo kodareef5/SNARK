@@ -8,7 +8,7 @@ import { KEY_TRICKS } from "../../client/core/hud/skate.ts";
 import { BOARD_ON } from "../../shared/sim/skate-state.ts";
 import { BOARD_ID } from "../../content/vehicles/skateboard.ts";
 import { App } from "../../client/core/app.ts";
-import { VehicleTelemetry } from "../../client/core/hud.ts";
+import { VehicleTelemetry } from "../../client/core/hud/vehicle.ts";
 import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_BAG, T_CHARACTER, T_CHAT, T_COUNT, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MAP, T_MELEE, T_MENU, T_MIC, T_MORE, T_ORBIT, T_PACK, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, type TouchTarget } from "../../client/core/touch.ts";
 import { KEY_CHAT_OPEN, KEY_CHAT_INPUT, KEY_CHAT_PANEL, KEY_CHAT_ROW, KEY_CHAT_SEND, KEY_CHAT_TAG } from "../../client/core/ui/chat.ts";
 import { BitReader } from "../../shared/net/codec.ts";
@@ -18,7 +18,7 @@ import { KEY_HOTBAR, KEY_MINIMAP, KEY_PROMPT, KEY_VITAL } from "../../client/cor
 import { KEY_INV_ACTION, KEY_INV_HALF, KEY_INV_INFO, KEY_INV_SLOT, KEY_INV_USE, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { V_FOOD } from "../../shared/sim/vitals.ts";
 import { KEY_MENU, KEY_UNMUTE } from "../../client/core/ui/menu.ts";
-import { KEY_MAP_ATLAS, KEY_MAP_IMAGE, KEY_MAP_TOOLS } from "../../client/core/ui/screens.ts";
+import { KEY_MAP_ATLAS, KEY_MAP_IMAGE, KEY_MAP_SURFACE, KEY_MAP_TOOLS } from "../../client/core/ui/screens.ts";
 import { K_HOLD, MIN_WIDTH, SCALE_FLOOR, textWidth, type UiFrame } from "../../client/core/ui/nodes.ts";
 import type { Ui } from "../../client/core/ui/ui.ts";
 import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SPRINT } from "../../shared/sim/character.ts";
@@ -416,7 +416,7 @@ test("More turns the cluster's page and back, a way of going is held on by its b
   expect(app.controls.buttons & BTN_SPRINT).toBe(BTN_SPRINT);
   app.pointer(1, KEY_ZONE_MOVE, app.touch.stickX, app.touch.stickY - 70, 0, 1);
   // At a helm it does not, and Precision holds Shift from one press to the next; leaving the helm lets it go.
-  Object.assign(app.vehicleTelemetry, { active: true, rotor: false, boat: true });
+  Object.assign(app.vehicleTelemetry!, { active: true, rotor: false, boat: true });
   Object.assign(app.hud, { vehicle: app.vehicleTelemetry });
   app.ui.build(844 / 390, app.hud, app.session);
   expect([has(T_SHIFT), app.touch.rim]).toEqual([true, false]);
@@ -427,7 +427,7 @@ test("More turns the cluster's page and back, a way of going is held on by its b
   app.pointer(0, KEY_TOUCH_BUTTON + T_SHIFT, 0, 0, 0, 2);
   app.pointer(1, KEY_TOUCH_BUTTON + T_SHIFT, 0, 0, 0, 2);
   expect([app.touch.shifted, app.controls.buttons & BTN_SPRINT]).toEqual([true, BTN_SPRINT]);
-  app.vehicleTelemetry.stop();
+  app.vehicleTelemetry!.stop();
   run(100);
   expect([app.touch.shifted, app.controls.buttons & BTN_SPRINT, has(T_SHIFT)]).toEqual([false, 0, false]);
 });
@@ -489,7 +489,7 @@ test("the map by touch: a finger drags it, a tap looks there, and two fingers pi
     run(50);
   }
   const map = f.find(KEY_MAP_IMAGE)!;
-  expect([app.ui.opened("map"), map.interactive]).toEqual([true, true]);
+  expect([app.ui.opened("map"), f.find(KEY_MAP_SURFACE)!.interactive]).toEqual([true, true]);
   const cx = map.x + map.w / 2, cy = map.y + map.h / 2;
   // Zoomed in, so there is somewhere to go. Two fingers part: one step in; they close: one step out, and back in.
   const zoom = chart.fullZoom;
@@ -523,8 +523,9 @@ test("the map by touch: a finger drags it, a tap looks there, and two fingers pi
   app.pointer(0, KEY_MAP_IMAGE, map.x + map.w * 0.25, cy, 0, 1);
   app.pointer(1, KEY_MAP_IMAGE, map.x + map.w * 0.25, cy, 0, 1);
   expect(chart.fullU).toBeCloseTo(tapU, 6);
-  // A mouse still looks where it clicks, at once.
+  // A mouse still looks where it clicks, when it lets go without moving.
   app.pointer(0, KEY_MAP_IMAGE, cx, cy, 0, 0);
+  app.pointer(1, KEY_MAP_IMAGE, cx, cy, 0, 0);
   expect(chart.fullU).toBeCloseTo(app.hud.pointedU, 9);
 });
 

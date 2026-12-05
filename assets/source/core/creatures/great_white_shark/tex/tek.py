@@ -6,14 +6,14 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
 SIZE = 1024
-GUNMETAL, CUSHION, WEB, TITANIUM, RUBBER, COBALT, PVD, COPPER = range(8)
+GUNMETAL, CUSHION, WEB, TITANIUM, RUBBER, COBALT, PVD, GLASS = range(8)
 
 # sRGB conductor color, linear roughness and metallic. Upholstery uses a dielectric response.
 FINISH = [
-    ((69, 82, 94), 103, 232), ((39, 54, 62), 182, 0),
-    ((46, 59, 65), 199, 0), ((169, 183, 191), 86, 246),
-    ((29, 39, 44), 191, 0), ((66, 111, 146), 98, 229),
-    ((201, 208, 208), 112, 242), ((184, 132, 87), 97, 239),
+    ((71, 81, 88), 135, 235), ((39, 54, 62), 182, 0),
+    ((46, 59, 65), 199, 0), ((174, 185, 186), 113, 247),
+    ((29, 39, 44), 191, 0), ((52, 83, 109), 124, 16),
+    ((111, 128, 136), 87, 239), ((20, 41, 51), 35, 4),
 ]
 
 
@@ -50,10 +50,12 @@ def metal_surface(tile, u, v, rng):
         scuff = np.maximum(scuff, np.exp(-(d / .0036) ** 2) * rng.uniform(.22, .72))
 
     # The broad faces carry a shallow milled return with a raised, burnished shoulder.
-    routed = tile in (PVD, COBALT, GUNMETAL)
+    routed = tile in (PVD, COBALT, GUNMETAL, TITANIUM)
     if routed:
         points = [(.14, .12), (.14, .38), (.22, .45), (.22, .62)]
-        if tile == GUNMETAL:
+        if tile == TITANIUM:
+            points = [(.12,.18),(.12,.67),(.23,.77),(.40,.77)]
+        elif tile == GUNMETAL:
             points = [(.77, .24), (.77, .59), (.85, .66), (.85, .82)]
         elif tile == COBALT:
             points = [(.22, .17), (.22, .42), (.31, .50)]
@@ -69,9 +71,20 @@ def metal_surface(tile, u, v, rng):
     color = np.asarray(tone) + (4*grain + 4*wash)[..., None]
     color = color_mix(color, (48, 59, 67), .67 * cut)
     color = color_mix(color, (211, 215, 213), .35*polished + .18*lip + .26*scuff)
+    # Captive countersunk fasteners follow the loaded corners of the long plates.
+    socket = np.zeros_like(u)
+    seat = np.zeros_like(u)
+    if tile in (TITANIUM,PVD,COBALT):
+        for x,y in [(.18,.13),(.82,.83)]:
+            xx,yy = u-x,2*(v-y)
+            radius = np.hypot(xx, yy)
+            hexagon = np.maximum.reduce([abs(xx*np.cos(t)+yy*np.sin(t)) for t in (0,np.pi/3,2*np.pi/3)])
+            socket = np.maximum(socket,np.clip((.023-hexagon)/.008,0,1))
+            seat = np.maximum(seat,np.exp(-((radius-.044)/.009)**2))
+        color = color_mix(color,(31,42,49),.87*socket+.55*seat)
     rough = roughness + 17*grain + 12*wash + 35*cut - 33*polished - 23*lip - 28*scuff
-    orm = np.stack([253-64*cut, rough, metallic-46*cut], axis=2)
-    height = .39*grain + .29*wash + 1.95*bevel - 2.6*cut + .78*lip - .67*scuff
+    orm = np.stack([253-64*cut-81*socket-31*seat, rough+40*socket+12*seat, metallic-46*cut], axis=2)
+    height = .39*grain + .29*wash + 1.95*bevel - 2.6*cut + .78*lip - .67*scuff - 3.4*socket - 1.7*seat
     return color, orm, height
 
 
@@ -90,6 +103,15 @@ def soft_surface(tile, u, v, rng):
     return color, orm, .62*nap
 
 
+def optical_surface(tile, u, v, rng):
+    grain = field(rng, 5, 7, u.shape)
+    edge = np.minimum.reduce([u, 1-u, 2*v, 2*(1-v)])
+    port = np.clip(edge/.14,0,1)
+    color = np.stack([17+5*port, 30+14*port, 37+17*port],axis=2)
+    orm = np.stack([239+10*port, 37-7*port+2*grain, np.full_like(u,4)],axis=2)
+    return color,orm,.03*grain
+
+
 def bake():
     atlas = {name: np.zeros((SIZE, SIZE, 3), dtype=np.uint8) for name in ('base', 'mro', 'normal')}
     width, height = SIZE//4, SIZE//2
@@ -99,7 +121,7 @@ def bake():
     v = np.clip((1-(yy+.5)/height-.04)/.92, 0, 1)
     for index in range(8):
         rng = np.random.default_rng(57619 + index)
-        surface = soft_surface if index in (CUSHION, WEB, RUBBER) else metal_surface
+        surface = optical_surface if index == GLASS else soft_surface if index in (CUSHION, WEB, RUBBER) else metal_surface
         color, orm, tall = surface(index, u, v, rng)
         dy, dx = np.gradient(tall)
         normal = np.stack([-dx, dy, np.ones_like(dx)], axis=2)

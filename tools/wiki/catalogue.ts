@@ -361,6 +361,7 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
       }
       if (first.slots) fact("Holds", `${first.slots} stacks`);
       if (first.keeps) fact("Keeps food", `${num(first.keeps)}× as long`);
+      if (first.makesAs?.length) fact("Also makes", "what is made at ", ...first.makesAs.flatMap((s, k): Cell[] => [...(k ? [k === first.makesAs!.length - 1 ? " and " : ", "] : []), { id: made(s) }]));
       if (first.burns?.length) fact("Burns", ...first.burns.flatMap((b, k): Cell[] => [...(k ? [", "] : []), { id: b.item }, ` for ${time(b.seconds)}`]));
       if (first.bed) fact("Respawn", first.once ? "Once, for whoever set it down" : `Every ${time(first.wait ?? 0)}`);
       if (placed.length > 1) e.related.push({ relation: "Also set as", refs: placed.slice(1).map((s) => ({ id: s.id, note: labelOf(s) })) });

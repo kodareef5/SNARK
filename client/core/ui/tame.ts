@@ -1,22 +1,20 @@
-import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 // Asks for the name of a creature the server says is now this survivor's. Enter sends the name, or nothing if none was typed.
 // Escape leaves the creature as it is. Several creatures are asked about one after another.
 // Also lays out the marks over creatures (OverheadModel in client/core/hud.ts).
 
-import type { Registry } from "../../../shared/content/registry.ts";
 import { MATING_STEPS } from "../../../shared/anim/pose.ts";
 import { CMD_NAME, MAX_NAME_BYTES, SESSION_CREATING } from "../../../shared/net/protocol.ts";
 import { BAR_FOOD, BAR_HEALTH, BAR_TAMING, BAR_TORPOR, MAX_BUBBLES, MAX_HEARTS, OVER_RANGE, OWNER_OTHER, OWNER_TRIBE, OWNER_WILD, type OverheadModel } from "../hud.ts";
-import type { ClientSession } from "../session.ts";
-import { K_BAR, K_IMAGE, K_INPUT, K_PANEL, fitText, lineHeight, textWidth, wrapText, type UiFrame, type UiImage } from "./nodes.ts";
+import { K_BAR, K_IMAGE, K_PANEL, fitText, lineHeight, textWidth, wrapText, type UiFrame, type UiImage } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { S_FOOD, S_HEALTH, S_INPUT, S_LABEL, S_OVER_OTHER, S_OVER_PANEL, S_OVER_TAMING, S_OVER_TEXT, S_OVER_TRIBE, S_OVER_WILD, S_TORPOR } from "./style.ts";
+import { buildWaiting, playScreens, retried } from "./screens-load.ts";
+import { S_FOOD, S_HEALTH, S_LABEL, S_OVER_OTHER, S_OVER_PANEL, S_OVER_TAMING, S_OVER_TEXT, S_OVER_TRIBE, S_OVER_WILD, S_TORPOR } from "./style.ts";
 
 export const KEY_NAME_PANEL = 2460;
 export const KEY_NAME_TITLE = 2461;
 export const KEY_NAME_HINT = 2462;
 export const KEY_NAME_INPUT = 2463;
-const NAME_SAVE=2464, NAME_SKIP=2465;
+export const NAME_SAVE=2464, NAME_SKIP=2465;
 /** The mark over the creature looked at: its name, its line, its tribe, a label and a bar for each of its bars, and a note. */
 export const KEY_OVER_TITLE = 2500;
 export const KEY_OVER_LINE = 2501;
@@ -206,9 +204,6 @@ export function buildSpeech(f: UiFrame, m: OverheadModel, markTop: number): void
   }
 }
 
-/** The `te` the server sends for a creature claimed as young and not tamed. Matches CLAIMED in server/breeding.ts. */
-const CLAIMED = 255;
-
 /** The start of `text` that is no more than `most` bytes of UTF-8, with no character cut in two. */
 export function fitBytes(text: string, most: number): string {
   let bytes = 0;
@@ -249,14 +244,20 @@ export class NamePrompt implements Screen {
     return this.open;
   }
 
+  constructor() {
+    playScreens.grow(this, (code) => code.NamePanel);
+  }
+
   /** A creature the server says is now this survivor's brings it up, except in the creator. */
   absorb(c: ScreenCtx): void {
+    playScreens.grow(this, (code) => code.NamePanel);
     const session = c.session;
     if (!session || !c.registry || session.sessionState === SESSION_CREATING) return;
     if (!this.open && session.tamed.length > 0) {
       this.open = true;
       this.typed = "";
     }
+    if (this.open && !playScreens.failed) playScreens.ask();
   }
 
   edit(value: string): void {
@@ -278,6 +279,10 @@ export class NamePrompt implements Screen {
   }
 
   pointer(kind:number,key:number,_x:number,_y:number,button:number,c:ScreenCtx): boolean {
+    if (playScreens.failed && retried(kind, key, button, KEY_NAME_PANEL)) {
+      playScreens.ask();
+      return true;
+    }
     if (kind !== 0 || button !== 0 || (key !== NAME_SAVE && key !== NAME_SKIP)) return false;
     return this.key(key === NAME_SAVE ? "Enter" : "Escape", true, false, c);
   }
@@ -289,36 +294,6 @@ export class NamePrompt implements Screen {
   }
 
   build(f: UiFrame, c: ScreenCtx): void {
-    if (c.session && c.registry) this.draw(f, c.session, c.registry);
-  }
-
-  draw(f: UiFrame, session: ClientSession, reg: Registry): void {
-    const which = session.tamed[0];
-    if (!this.open || !which) {
-      this.open = false;
-      return;
-    }
-    const id = reg.ids[which.kind] ?? "";
-    const what = id.slice(id.indexOf(":") + 1);
-    const start=f.count;
-    const {x,y,w,u}=panelBox(f,470,false,44);
-    const pad=16*u, inner=w-2*pad;
-    const young=which.te===CLAIMED;
-    panelField(f,KEY_NAME_PANEL,x,y,w,84*u,true);
-    panelWords(f,KEY_NAME_HINT,x+pad,y+8*u,inner,young?"CLAIMED CREATURE":"TAMED CREATURE","muted");
-    const title = young ? `Yours: a young ${what}, level ${which.level}` : `Tamed: a ${what}, level ${which.level}`;
-    panelWords(f,KEY_NAME_TITLE,x+pad,y+35*u,inner,title,"title").panelClass += " creature-name-title";
-    const body=panelField(f,NAME_SKIP+1,x,y+84*u,w,143*u);
-    panelWords(f,KEY_NAME_HINT+10,x+pad,body.y+9*u,inner,young?"Hungry":"Taming effectiveness  "+which.te+"%","muted");
-    const field=f.add(KEY_NAME_INPUT,K_INPUT,x+pad,body.y+38*u,inner,44*u,S_INPUT);
-    field.label="Creature name";
-    field.panelClass="panel-search";
-    const width=(inner-6*u)/2;
-    panelButton(f,NAME_SAVE,x+pad,body.y+88*u,width,44*u,"Save name",Boolean(this.typed.trim()));
-    panelButton(f,NAME_SKIP,x+pad+width+6*u,body.y+88*u,width,44*u,"Keep current name");
-    finishPanel(f,"creature-name","Name creature",start,body.y+body.h,false);
-    field.text = this.typed;
-    field.interactive = true;
-    field.focus = true;
+    if (this.open) buildWaiting(f, c, KEY_NAME_PANEL, "creature-name", "the name prompt", playScreens.failed);
   }
 }

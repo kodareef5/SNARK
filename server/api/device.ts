@@ -24,6 +24,17 @@ export type DeviceGone = "destroyed" | "demolished" | "picked" | "decayed" | "ad
 /** Who may use a device by its fixture's lock and PIN: anyone, its tribe, or its tribe and whoever knows the PIN. */
 export type DeviceLock = "open" | "tribe" | "pin";
 
+/** The sky over a device whose def asks for it: open, how many of nine rays are clear, which of the ring's eight are blocked. */
+export interface DeviceSky {
+  readonly open: boolean;
+  /** 0 to 9. */
+  readonly clear: number;
+  /** Bit k set where the ray leaning toward heading k * 45 degrees (0 north, clockwise) is blocked. */
+  readonly sides: number;
+  /** Trees stand over it. */
+  readonly trees: boolean;
+}
+
 /** One device as it is now. A view is for the call it is given to: read it again rather than keep it. */
 export interface DeviceView {
   /** Its fixture record's pid. */
@@ -45,6 +56,10 @@ export interface DeviceView {
   readonly lock: DeviceLock;
   /** The tick it may be used from, 0 for now. */
   readonly readyAt: number;
+  /** The sky over it, for a def with `sky`; null before its first look and for any other. */
+  readonly sky: DeviceSky | null;
+  /** How many of an item, by content id, lie in its slots. */
+  count(item: string): number;
   /** Says its bag changed: it is saved, and each open panel of it is made again by the `panel` handler. */
   touch(): void;
   /** Turns it into another kind in the same place, keeping its record. False where that kind is no device of this module. */
@@ -70,6 +85,8 @@ export interface DeviceHandlers {
   swapped?(d: DeviceView, from: string, to: string): void;
   /** Its power came or went. */
   power?(d: DeviceView, on: boolean): void;
+  /** For a def with `sky`: what it sees of the sky changed, or was seen for the first time. */
+  sky?(d: DeviceView, open: boolean, clear: number, sides: number): void;
   /** After a restart, for each device saved: put back what lives outside the bag. */
   resume?(d: DeviceView): void;
   /** Its panel as one survivor sees it, made again for each who has it open after `touch()`; null shuts it. */
@@ -82,6 +99,8 @@ export interface DeviceDef {
   readonly kinds: readonly string[];
   /** The actions STRUCT_DEVICE may name, by their place in this list. At most 255. The first is what the use button does. */
   readonly actions?: readonly string[];
+  /** Its devices look at the sky (server/open-sky.ts): set down, when a piece changes near, and every five minutes while lit. */
+  readonly sky?: true;
   readonly on: DeviceHandlers;
 }
 

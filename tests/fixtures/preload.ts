@@ -10,6 +10,18 @@ import { TEST_WATCH, hungAfter } from "./load.ts";
 import "../../client/core/jet-late.ts";
 // So are the planted feet, which a browser fetches after its first frame.
 import "../../client/core/render/planted-late.ts";
+// And the ragdolls, which come after its first frame or when a body lies in view.
+import "../../client/core/ragdoll-late.ts";
+// So are the screens that come when first opened.
+import "../../client/core/ui/menu-pages.ts";
+import "../../client/core/ui/rise-screens.ts";
+import "../../client/core/ui/play-screens.ts";
+// And the vehicles', which come after its first frame or before it for a body seated.
+import "../../client/core/vehicle-late.ts";
+// And the effects, which come after its first frame or with the first shot.
+import "../../client/core/effects-late.ts";
+// And base meshing, the rooms and the plates, which come after its first frame.
+import "../../client/core/render/bases-late.ts";
 
 // A worker of `bun test --parallel` runs file after file in one process. JavaScriptCore collects by what has been made
 // since its last collection, so what the last file left could stand through the next files: a worker held a gigabyte

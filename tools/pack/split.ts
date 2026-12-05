@@ -5,7 +5,7 @@
 import { CELL, mipOffset } from "../../shared/pack/details.ts";
 import { EMOTE_GROUP } from "../../shared/anim/emotes.ts";
 import { MANIFEST_VERSION, type Manifest, type ManifestClips, type ManifestFaces, type ManifestFile, type ManifestLevel, type ManifestMesh, type MeshStub, type PageRows } from "../../shared/pack/manifest.ts";
-import { CLIP_ROOT_BYTES, GRIP_POSE_UNITS, HIT_PLANE_UNITS, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, detailsAtlas, lodVertices, meshFaces, meshReach, parsePack, setTexture, textureOf, type PackClip, type PackHeader, type PackHitSurface, type PackLod } from "../../shared/pack/pack.ts";
+import { CLIP_ROOT_BYTES, GRIP_POSE_FLOATS, GRIP_POSE_UNITS, HIT_PLANE_UNITS, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, detailsAtlas, lodVertices, meshFaces, meshReach, parsePack, setTexture, textureOf, type PackClip, type PackHeader, type PackHitSurface, type PackLod } from "../../shared/pack/pack.ts";
 import { farMeshId } from "../../shared/pack/far.ts";
 import { PARTS_HEADER_BYTES, PARTS_MAGIC, PARTS_VERSION } from "../../shared/pack/stored.ts";
 import { TEXTURE_ROLES } from "../../shared/pack/texture.ts";
@@ -219,9 +219,13 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
     const words = poses.map((n) => Math.round(n * GRIP_POSE_UNITS));
     if (!words.every((n) => Number.isInteger(n) && n >= -0x80000000 && n <= 0x7fffffff)) continue;
     const bytes = new Uint8Array(poses.length * 4);
-    const view = new DataView(bytes.buffer);
-    words.forEach((n, k) => view.setInt32(k * 4, n, true));
+    for (let k = 0; k < words.length; k++) {
+      const delta = (words[k]! - (words[k - GRIP_POSE_FLOATS] ?? 0)) | 0;
+      const zigzag = (delta << 1) ^ (delta >> 31);
+      for (let byte = 0; byte < 4; byte++) bytes[byte * words.length + k] = zigzag >>> (byte * 8);
+    }
     grip.poseOffset = blob.append(bytes);
+    grip.poseEncoding = 1;
     grip.poses = [poses.length];
   }
 

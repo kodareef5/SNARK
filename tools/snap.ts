@@ -10,6 +10,7 @@
 // --flight draws the pteranodon ridden through a flight, a picture at each moment (tools/snap/flight.ts), with --each DIR each on its own too.
 // --hud MODE draws the HUD or one of its screens in the whole client (tools/snap/hud.ts).
 // --blast LOOK (--surface WHAT, --at MS,MS) draws a blast at moments after it went off, --rocket a rocket in flight and --bolt a plasma bolt leaving its gun (tools/snap/blast.ts).
+// --ion draws an ion strike's warning and beam from the ground and from the uplink's eye, by day and night (tools/snap/ion.ts).
 // --fire draws a lit campfire and burning hulls from near, farther, far off and over them (tools/snap/fires.ts).
 // --fields draws fields' shells from outside and within, struck, spent, rising and falling (tools/snap/fields.ts).
 // --carjack draws a pull at the door (--kind ID, --side left|right, --cancel TICK, --eye thief|driver, --near, --rear).
@@ -31,6 +32,7 @@ import { writeBones } from "../client/core/render/characters.ts";
 import { DRAW_CUTOUT, DRAW_PLAIN, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, InstanceWriter, TRANSIENT_BUFFER, type TextureUpload } from "../client/core/render/packet.ts";
 import { Scene, bodySeed } from "../client/core/render/scene.ts";
 import "../client/core/render/city-late.ts";
+import "../client/core/effects-late.ts";
 import "../client/core/render/orb-late.ts";
 import "../client/core/render/planted-late.ts";
 import { skyFrame, theSky } from "../client/core/render/sky.ts";
@@ -1215,6 +1217,11 @@ if (import.meta.main) {
   }
   if (args.includes("--fields")) {
     fieldSnap(arg, provingView);
+    process.exit(0);
+  }
+  if (args.includes("--ion")) {
+    const { ionSnap } = await import("./snap/ion.ts");
+    ionSnap(arg, provingView);
     process.exit(0);
   }
   const [w, h] = (arg("size") ?? "960x540").split("x").map(Number);

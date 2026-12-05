@@ -365,8 +365,9 @@ async function boot(): Promise<void> {
   // Where each frame was, for the debug bar's chart of it (App.shellMarks).
   const marks = app.shellMarks;
   /**
-   * The code and files the first frame did not wait for, asked for once it is drawn, each its own file: shots' strikes and
-   * splashes first, as a fight may be under way, then the sounds, as a page starts muted, then the rest.
+   * The code and files the first frame did not wait for, asked for once it is drawn, each its own file: splashes first, as
+   * a fight may be under way, then the sounds, as a page starts muted, then the rest. The effects' code, with what shots
+   * strike, is asked for on the next frame (effects-load.ts).
    */
   const askLate = (): void => {
     // Water thrown up as meshes and the baked splashes: until they land a hit is its particles alone.

@@ -17,10 +17,13 @@ import type { Placed } from "../../shared/net/placed.ts";
 import { CMD_PLACE, CMD_STRUCT, RESULT_OK, RESULT_WAIT } from "../../shared/net/protocol.ts";
 import type { Inventory } from "../../shared/sim/items.ts";
 import { STRUCT_PICKUP } from "../../shared/world/upkeep.ts";
-import { PROVISIONAL, type Overlaid } from "./build-view.ts";
+import type { Overlaid } from "./build-view.ts";
 import { MAX_PREDICTED } from "./render/packet.ts";
 import type { Ghost } from "./render/passes/ghost.ts";
 import type { ClientSession } from "./session.ts";
+
+/** A frame made for a base the server has not answered for takes a gid from this up. The server's count up from 1. */
+export const PROVISIONAL = 0x40000000;
 
 /** Entries held. A click past them is sent and not drawn. */
 export const PREDICT_MOST = MAX_PREDICTED;
