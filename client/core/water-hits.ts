@@ -15,7 +15,7 @@ import { vehicleRotation, type VehicleFrame } from "../../shared/sim/vehicle-fra
 import type { Heightfield } from "../../shared/world/heightfield.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
 import { washDepth } from "./render/swash.ts";
-import type { Corpse } from "./ragdoll.ts";
+import type { Corpse } from "./ragdoll-load.ts";
 import type { OwnBody } from "./render/scene.ts";
 import type { RemoteSample } from "./session.ts";
 import { strideOf } from "./stride.ts";

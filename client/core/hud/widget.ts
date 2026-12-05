@@ -9,7 +9,7 @@ import type { SeatedAim } from "../seated-aim.ts";
 import type { VoicePort } from "../voice/port.ts";
 import type { SightAt, SightShown } from "./sight.ts";
 import type { FeedShown } from "../air-feed.ts";
-import type { FallenShown } from "../view/fallen.ts";
+import type { FallenShown } from "../ragdoll-load.ts";
 import type { Camera } from "../render/camera.ts";
 import type { Scene } from "../render/scene.ts";
 import type { ClientSession, RemoteSample } from "../session.ts";

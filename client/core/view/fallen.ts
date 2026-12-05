@@ -4,7 +4,7 @@
 // eye as it stands; the look stays the player's. Behind, the camera follows the hips. Dying, the eye stays with the head
 // of the body it leaves as that falls, or where it last was if that body is not in view, while the edges go red and
 // close in and then all goes black (DYING_MS). A part of the app's frame between the own body and the camera's place
-// (place.ts); the HUD draws its red and black (hud/fallen.ts).
+// (place.ts), which comes with the ragdolls' code (ragdoll-load.ts); the HUD draws its red and black (hud/fallen.ts).
 
 import { Pose } from "../../../shared/anim/clip.ts";
 import { B_HEAD, B_HIPS, HUMAN, SOCKET_EYE } from "../../../shared/anim/human.ts";
@@ -20,25 +20,7 @@ import { quatRotate } from "../../../shared/math/quat.ts";
 import { TAU } from "../../../shared/math/scalar.ts";
 import type { AppFrame, FramePart } from "../frame.ts";
 import { WHEEL_DIP, wheelEye } from "../seated-aim.ts";
-import type { HumanFall } from "../ragdoll.ts";
-
-/** What the view hands the camera and the HUD each frame. */
-export interface FallenShown {
-  /** The camera's pivot is (x, y, z): the ragdoll's eye from the eye, its hips from behind. */
-  on: boolean;
-  x: number;
-  y: number;
-  z: number;
-  roll: number;
-  /** The red edge's strength and how far in it reaches, as shares of half the screen, and the black over all; each 0 to 1. */
-  red: number;
-  reach: number;
-  black: number;
-}
-
-export function fallenShown(): FallenShown {
-  return { on: false, x: 0, y: 0, z: 0, roll: 0, red: 0, reach: 0, black: 0 };
-}
+import { DOWN_REACH, DOWN_RED, type FallenShown, type HumanFall } from "../ragdoll-load.ts";
 
 /** Milliseconds from death to black. */
 export const DYING_MS = 1500;
@@ -46,9 +28,6 @@ export const DYING_MS = 1500;
 const FOLLOW_MS = 80;
 /** Radians the look may turn from where the head faces. */
 const LOOK_REACH = Math.PI / 3;
-/** The red edge of a body lying knocked down. */
-const DOWN_RED = 0.45;
-const DOWN_REACH = 0.22;
 /** Metres above the hips the camera looks at from behind. */
 const HIPS_UP = 0.3;
 /** Metres from where the body died its own body may come in the view. */

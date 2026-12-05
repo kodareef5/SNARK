@@ -54,7 +54,7 @@ import { CreatureAnim, advanceCreature, creaturePose, creatureFootfallDomain, FO
 import { Gait } from "../../../shared/anim/gait.ts";
 import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../../../shared/pitbull.ts";
 import { buildRig, buildRigs, type Rig, type PlantLeg } from "../../../shared/anim/rigs.ts";
-import { fallenPose, blendFromFall } from "../../../shared/anim/human-fall.ts";
+import { fallenPose, blendFromFall } from "../../../shared/anim/fall-pose.ts";
 import { BODY_REACH } from "../../../shared/anim/zones.ts";
 import type { Pack, PackRig, PackGrip } from "../../../shared/pack/pack.ts";
 import type { CollisionWorld } from "../../../shared/world/collide.ts";
@@ -65,7 +65,7 @@ import { Faces, type MadeHead } from "./faces.ts";
 import { HAIR_ROWS, HairMotion } from "./hair-motion.ts";
 import { FACE_EYE_L, FACE_EYE_R, FACE_JAW, FACE_LID_L, FACE_LID_R, FACE_ROWS, PIVOT_EYE_L, PIVOT_EYE_R, PIVOT_JAW } from "../../../shared/people/faces.ts";
 import { HAIR_STAGES, NO_CLOCK, lengthAt, stageMesh, stageOf, underHat } from "../../../shared/people/hair.ts";
-import { Corpses, type Corpse, type HumanFall } from "../ragdoll.ts";
+import { bodiesFor, StandInBodies, type Bodies, type Corpse, type HumanFall } from "../ragdoll-load.ts";
 import type { CorpseMotion } from "../../../shared/net/corpse.ts";
 import type { RemoteSample } from "../session.ts";
 import type { ShotSource } from "../emitters.ts";
@@ -771,7 +771,7 @@ export class Characters {
   /** The packet is the same one every frame, and holds the camera by the time seat() is asked. */
   private packet: FramePacket | null = null;
   /** Bodies that died, as their death clips and ragdolls pose them. */
-  private readonly dead: Corpses;
+  private dead: Bodies;
   /** This frame's dead out of view whose shadows may fall in it: how many, each one's place in `dead.list`, and nearest first. */
   private unseenDead = 0;
   private readonly unseenDeadAt = new Uint32Array(UNSEEN_DEAD);
@@ -941,7 +941,7 @@ export class Characters {
     this.anims = this.creatures.map((c) => c?.anim ?? null);
     this.waiting = this.creatures.flatMap((body, kind) => body && body.clips >= 0 ? [{ kind, body }] : []);
     if (this.puppy && this.puppy.clips >= 0) this.waiting.push({ kind: this.dogKind, body: this.puppy });
-    this.dead = new Corpses(this.anims, reg.birthScale, (kind) => survivorKind(reg, kind), (kind) => solidOf(reg, kind));
+    this.dead = bodiesFor(this.anims, (kind) => survivorKind(reg, kind), (kind) => solidOf(reg, kind));
     const st = new AnimState();
     for (const stance of [STANCE_STAND, STANCE_CROUCH]) {
       st.stance = stance;
@@ -2086,6 +2086,7 @@ export class Characters {
    * `unseenCorpses`. `world` is what a ragdoll falls on.
    */
   corpses(p: FramePacket, cam: Camera, remote: RemoteSample, world: CollisionWorld, own = 0, ownDown = false): void {
+    if (this.dead instanceof StandInBodies) this.dead = this.dead.come() ?? this.dead;
     this.dead.update(remote, world, cam.x, cam.z, this.gaits, this.corpseMotions, own, ownDown);
     const lit = this.assets.tier.lit;
     const s = this.shadows;

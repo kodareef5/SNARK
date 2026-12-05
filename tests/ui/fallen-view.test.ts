@@ -1,7 +1,8 @@
 // The own survivor knocked down sees from its ragdoll's head; dying, the view reddens, closes in and goes black.
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
-import { DYING_MS, dying, fallenShown, headEye } from "../../client/core/view/fallen.ts";
+import { DYING_MS, dying, headEye } from "../../client/core/view/fallen.ts";
+import { fallenShown } from "../../client/core/ragdoll-load.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { MF_DOWN } from "../../shared/sim/character.ts";
 import { flatGround } from "../fixtures/arena.ts";

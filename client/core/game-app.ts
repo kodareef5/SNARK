@@ -41,7 +41,7 @@ import { Shine } from "./shine.ts";
 import { Sight } from "./sight.ts";
 import { AirFeed } from "./air-feed.ts";
 import { Director } from "./view/director.ts";
-import { FallenView } from "./view/fallen.ts";
+import { FallenPart } from "./ragdoll-load.ts";
 import { ToolHooks, autopilot, type ToolOrders } from "./tool-hooks.ts";
 import type { Mark } from "./stress.ts";
 
@@ -201,7 +201,7 @@ export class GameApp {
    */
   readonly director = new Director();
   /** The view of the own survivor knocked down or dying, and the red and black over it. */
-  readonly fallen = new FallenView();
+  readonly fallen = new FallenPart();
   get view(): Viewpoint { return this.director.view; }
   get orbit(): Orbit { return this.director.orbit; }
   get orbitFree(): boolean { return this.director.orbitFree; }
