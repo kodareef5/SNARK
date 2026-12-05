@@ -22,6 +22,11 @@ const ROOT = resolve(import.meta.dir, "..");
 export const ENTRY = "client/shell/main.ts";
 /** The file every first-frame module but the entry is in. */
 export const PAGE = "page.js";
+/**
+ * Pages beside the game's that draw with its renderer, each built as a late file is: the title's live scene takes the
+ * first frame's modules from page.js, so a player who saw it has the game's script already.
+ */
+export const GUESTS = ["client/entry/flight.ts"];
 const FROM_PAGE = `./${PAGE}`;
 
 export { withoutNotes };
@@ -78,7 +83,7 @@ export const serverChecked: Bun.BunPlugin = { name: "checked", setup(b) {
  * Builds the page's script into `dist`, with `define` as the page's build defines it. Returns the files written, main.js
  * and page.js first.
  */
-export async function buildPageScript(dist: string, define: Record<string, string>, root = ROOT): Promise<string[]> {
+export async function buildPageScript(dist: string, define: Record<string, string>, root = ROOT, guests = GUESTS): Promise<string[]> {
   const entry = join(root, ENTRY);
   const opts = { target: "browser", minify: true, define } as const;
   // The first frame's modules, as the bundler loads them, and the files it fetches later.
@@ -141,13 +146,22 @@ export async function buildPageScript(dist: string, define: Record<string, strin
   if (later && !later.success) throw new Error(later.logs.map(String).join("\n"));
   const main = await Bun.build({ ...opts, entrypoints: [entry], outdir: dist, naming: "[name].[ext]", sourcemap: "linked", plugins: [dynamic, link, serverChecked] });
   if (!main.success) throw new Error(main.logs.map(String).join("\n"));
+  // A guest imports a late file as the page fetches it, statically or not, so it holds no copy of one.
+  const asLate: Bun.BunPlugin = { name: "as-late", setup(b) {
+    b.onResolve({ filter: /^\./ }, (a) => {
+      const file = resolveFrom(a.path, a.importer);
+      return file !== null && late.has(file) ? { path: `./${lateName(file)}`, external: true } : undefined;
+    });
+  } };
+  const guest = guests.length > 0 ? await Bun.build({ ...opts, entrypoints: guests.map((g) => join(root, g)), outdir: dist, naming: "[name].[ext]", sourcemap: "linked", plugins: [asLate, link, bakedCurves, serverChecked] }) : null;
+  if (guest && !guest.success) throw new Error(guest.logs.map(String).join("\n"));
   // What they take, which page.js exports.
   const takenBy = (outputs: Bun.BuildArtifact[]): Set<string> => {
     const out = new Set<string>();
     for (const o of outputs) if (o.path.endsWith(".js")) for (const m of readFileSync(o.path, "utf8").matchAll(/\bimport\s*\{([^}]*)\}\s*from\s*"\.\/page\.js"/g)) for (const part of m[1]!.split(",")) out.add(part.trim().split(/\s+as\s+/)[0]!);
     return out;
   };
-  const byEntry = takenBy(main.outputs), wanted = new Set([...byEntry, ...takenBy(later?.outputs ?? [])]);
+  const byEntry = takenBy(main.outputs), wanted = new Set([...byEntry, ...takenBy([...(later?.outputs ?? []), ...(guest?.outputs ?? [])])]);
   // page.js runs the modules in the order the entry imports those it uses or runs for what they do, so they run in the
   // order they did; the rest it names after, when they have run.
   const own = [...readFileSync(entry, "utf8").matchAll(/^import\s+(?!type\s)([^;"']*?\sfrom\s+)?["']([^"']+)["']/gms)].map((m) => ({ file: resolveFrom(m[2]!, entry), bare: m[1] === undefined }));
@@ -163,7 +177,7 @@ export async function buildPageScript(dist: string, define: Record<string, strin
     b.onLoad({ filter: /.*/, namespace: "entry" }, () => ({ contents: lines.join("\n"), loader: "js" }));
   } }] });
   if (!page.success) throw new Error(page.logs.map(String).join("\n"));
-  const files = [...main.outputs, ...page.outputs, ...(later?.outputs ?? [])].filter((o) => o.path.endsWith(".js")).map((o) => o.path);
+  const files = [...main.outputs, ...page.outputs, ...(later?.outputs ?? []), ...(guest?.outputs ?? [])].filter((o) => o.path.endsWith(".js")).map((o) => o.path);
   // Sent without the notes written for readers (tools/script-notes.ts).
   for (const f of files) finishScript(f);
   return files.map((f) => relative(dist, f)).sort((a, b) => (a === "main.js" ? -1 : b === "main.js" ? 1 : a === PAGE ? -1 : b === PAGE ? 1 : a.localeCompare(b)));
@@ -174,19 +188,40 @@ export function preloaded(dist: string, script = "main.js"): string[] {
   return [...new Set([...readFileSync(join(dist, script), "utf8").matchAll(/\bimport\s*(?:\{[^}]*\}\s*from\s*)?"\.\/([^"]+\.js)"/g)].map((m) => m[1]!))];
 }
 
+/** Every file the browser fetches before `script` runs: what it imports, and what they import. */
+export function before(dist: string, script: string): string[] {
+  const out = new Set<string>();
+  const walk = (file: string): void => {
+    for (const f of preloaded(dist, file)) if (!out.has(f)) {
+      out.add(f);
+      walk(f);
+    }
+  };
+  walk(script);
+  return [...out];
+}
+
 /**
  * What is wrong with the page's script in `dist`, if anything: the first frame waits for main.js and page.js alone,
- * page.js imports nothing and holds none of the entry's code, and every name a file takes from page.js is one it exports.
+ * page.js imports nothing and holds none of the entry's code, a guest holds none of page.js's, and every name a file
+ * takes from page.js is one it exports.
  */
-export function pageScriptProblems(dist: string): string[] {
+export function pageScriptProblems(dist: string, guests = GUESTS): string[] {
   const out: string[] = [];
   const read = (f: string): string => readFileSync(join(dist, f), "utf8");
   const first = preloaded(dist);
   if (first.join() !== PAGE) out.push(`the first frame waits for main.js and ${first.join(", ")}, not main.js and ${PAGE} alone`);
   const page = read(PAGE);
   if (/\bimport\s*(?:\{[^}]*\}\s*from\s*|\*\s*as\s*[\w$]+\s*from\s*)?"\.\//.test(page.replace(/`(?:[^`\\]|\\.)*`/g, "``"))) out.push(`${PAGE} imports another file before it runs`);
-  const sources = (JSON.parse(read(`${PAGE}.map`)) as { sources: string[] }).sources;
-  if (sources.some((s) => resolve(dist, s).endsWith(join(sep, ENTRY)))) out.push(`${PAGE} holds the shell's entry, which may wait at its top level`);
+  const sourcesOf = (f: string): string[] => (JSON.parse(read(`${f}.map`)) as { sources: string[] }).sources.filter((s) => !s.startsWith("page:")).map((s) => resolve(dist, s));
+  const sources = sourcesOf(PAGE);
+  if (sources.some((s) => s.endsWith(join(sep, ENTRY)))) out.push(`${PAGE} holds the shell's entry, which may wait at its top level`);
+  // A guest keeps only its own modules: a copy of one of page.js's would be a second renderer to download.
+  const held = new Set(sources);
+  for (const f of guests.map(lateName).filter((n) => existsSync(join(dist, `${n}.map`)))) {
+    const copied = sourcesOf(f).filter((s) => held.has(s));
+    if (copied.length > 0) out.push(`${f} holds ${copied.length} of ${PAGE}'s modules, ${relative(dist, copied[0]!)} the first`);
+  }
   const exported = new Set<string>();
   for (const m of page.matchAll(/\bexport\s*\{([^}]*)\}/g)) for (const part of m[1]!.split(",")) exported.add(part.trim().split(/\s+as\s+/).pop()!);
   for (const f of readdirSync(dist).filter((n) => n.endsWith(".js") && n !== PAGE)) {

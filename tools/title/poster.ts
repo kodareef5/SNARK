@@ -6,11 +6,13 @@ import { serveFile } from "../../server/files.ts";
 import { DEFAULT_LOADER_SHOT, DEFAULT_TITLE_SHOT } from "../../shared/player-scenes.ts";
 import type { TitleShot } from "../../shared/title-scene.ts";
 import { findChrome, CHROME_FLAGS } from "../chrome.ts";
+import { before } from "../page-script.ts";
 
 /** Bake the native default title and loader frames. The cache lives outside Git. */
 export async function titlePoster(dist: string) {
   const hash = createHash("sha256");
-  for (const file of ["flight.js", "title/wynwood-shore.json", "assets/manifest.json", "entry-media.json"]) {
+  // The scene's script is its glue and the game's renderer in page.js beside it (tools/page-script.ts).
+  for (const file of ["flight.js", ...before(dist, "flight.js"), "title/wynwood-shore.json", "assets/manifest.json", "entry-media.json"]) {
     hash.update(readFileSync(join(dist, file)));
   }
   const title = join(dist, "title");

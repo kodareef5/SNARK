@@ -16,6 +16,16 @@ export function startupBudget(hint?: ConnectionHint): number {
   return constrainedConnection(hint) ? 0 : (hint?.downlink ?? 0) >= 4 ? 4 * MIB : 3 * MIB;
 }
 
+/**
+ * What a world's warm-up may spend on guesses, or null where it fetches nothing: under data saver, or for a title's guess on
+ * a slow link or a hidden page. A world the player chose fetches what it owes whatever this is.
+ */
+export function warmBudget(hint: ConnectionHint | undefined, chosen: boolean, hidden: boolean): number | null {
+  if (hint?.saveData) return null;
+  const budget = startupBudget(hint);
+  return chosen || (budget > 0 && !hidden) ? budget : null;
+}
+
 export function survivorPreview(hint: ConnectionHint | undefined, hidden: boolean, requested: boolean, creating = false): boolean {
   return !hidden && (requested || (!creating && !constrainedConnection(hint)));
 }
@@ -26,6 +36,8 @@ interface FileJob {
   wireLimit: number;
   decodedLimit: number;
   keep?: boolean;
+  /** A file the chosen world's page will wait for: fetched whatever the budget, and not counted in it. */
+  owed?: boolean;
 }
 
 interface Warmed {
@@ -35,7 +47,7 @@ interface Warmed {
 
 type Listener = (result: Warmed | null) => void;
 
-interface StopSignal {
+export interface StopSignal {
   readonly aborted: boolean;
   addEventListener(event: "abort", listener: () => void, options: { once: true }): void;
   removeEventListener(event: "abort", listener: () => void): void;
@@ -66,13 +78,13 @@ interface StartupResponse {
 }
 
 interface StartupPort<Signal> {
-  fetch(url: string, signal: Signal): Promise<StartupResponse>;
+  fetch(url: string, signal: Signal, owed: boolean): Promise<StartupResponse>;
   stop(): Stop<Signal>;
 }
 
 /** A whole immutable response is reusable across pages. Ranges stay with the asset worker. */
 async function warm<Signal>(port: StartupPort<Signal>, file: FileJob, limit: number, signal: Signal): Promise<Warmed | null> {
-  const reply = await port.fetch(file.url, signal);
+  const reply = await port.fetch(file.url, signal, file.owed === true);
   const length = Number(reply.headers.get("content-length"));
   if (reply.status !== 200 || length > limit || !reply.body) {
     await reply.body?.cancel();
@@ -123,6 +135,8 @@ export class StartupQueue<Signal extends StopSignal> {
     const cached = this.kept.get(file.url);
     if (cached) return Promise.resolve(cached);
     let job = this.work.get(file.url);
+    // A file asked for again once the world is chosen is owed, if it has not started.
+    if (job && file.owed && !job.file.owed && !job.active) job.file = { ...job.file, owed: true };
     if (!job) {
       job = { file, stop: this.port.stop(), listeners: new Set(), active: false };
       this.work.set(file.url, job);
@@ -165,10 +179,16 @@ export class StartupQueue<Signal extends StopSignal> {
       this.queued = false;
       if (this.closed) return;
       const pending = [...this.work.values()].filter((job) => !job.active).sort((a, b) => b.file.rank - a.file.rank);
+      // A file the budget cannot cover yet waits for what running ones give back, and so does every speculative file after it.
+      let waiting = false;
       for (const job of pending) {
         if (this.active >= this.lanes) break;
-        const limit = Math.min(job.file.wireLimit, this.available);
-        if (limit < job.file.wireLimit && this.active > 0) break;
+        if (waiting && !job.file.owed) continue;
+        const limit = job.file.owed ? job.file.wireLimit : Math.min(job.file.wireLimit, this.available);
+        if (limit < job.file.wireLimit && this.active > 0) {
+          waiting = true;
+          continue;
+        }
         if (limit > 0) void this.run(job, limit);
         else this.finish(job, null);
       }
@@ -178,10 +198,11 @@ export class StartupQueue<Signal extends StopSignal> {
   private async run(job: Work<Signal>, limit: number): Promise<void> {
     job.active = true;
     this.active++;
-    this.available -= limit;
+    const spent = job.file.owed ? 0 : limit;
+    this.available -= spent;
     const result = await warm(this.port, job.file, limit, job.stop.signal).catch(() => null);
     this.active--;
-    if (result) this.available += limit - result.bytes;
+    if (result && spent > 0) this.available += limit - result.bytes;
     this.finish(job, result);
     this.schedule();
   }

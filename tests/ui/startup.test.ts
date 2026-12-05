@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { constrainedConnection, startupBudget, StartupQueue, survivorPreview } from "../../client/core/startup-budget.ts";
+import { constrainedConnection, startupBudget, StartupQueue, survivorPreview, warmBudget, type ConnectionHint } from "../../client/core/startup-budget.ts";
 
 const file = (url: string, rank = 0, wireLimit = 24, decodedLimit = 64) => ({ url, rank, wireLimit, decodedLimit, keep: true });
 const signal = () => new AbortController().signal;
@@ -120,4 +120,122 @@ test("partial responses never populate whole-file warmups", async () => {
   expect(await queue.ask(file("/whole"), signal())).toBeNull();
   expect((await queue.ask(file("/whole"), signal()))?.bytes).toBe(6);
   expect(calls).toEqual(["/whole", "/whole"]);
+});
+
+test("an owed file runs on a spent budget, costs it nothing and jumps a waiting guess", async () => {
+  const pending: { url: string; owed: boolean; done: (response: Response) => void }[] = [];
+  const queue = new StartupQueue({ fetch: (url, _stop, owed) => new Promise((done) => pending.push({ url, owed, done })), stop: () => new AbortController() }, 30, 2);
+  const running = queue.ask(file("/boot", 9, 24), signal());
+  await tick();
+  const guess = queue.ask(file("/ground", 8, 24), signal());
+  const owed = queue.ask({ ...file("/page", 1, 24), owed: true }, signal());
+  await tick();
+  expect(pending.map((p) => [p.url, p.owed])).toEqual([["/boot", false], ["/page", true]]);
+  pending[1]!.done(small());
+  expect((await owed)?.bytes).toBe(6);
+  pending[0]!.done(small());
+  await running;
+  await tick();
+  // The guess comes once the boot pack gives back what it did not spend; the owed file took none of it.
+  expect(pending.map((p) => p.url)).toEqual(["/boot", "/page", "/ground"]);
+  pending[2]!.done(small());
+  expect((await guess)?.bytes).toBe(6);
+});
+
+test("a guess asked again as owed before it starts is fetched though nothing is left", async () => {
+  const asked: [string, boolean][] = [];
+  const queue = new StartupQueue({ fetch: async (url, _stop, owed) => (asked.push([url, owed]), small()), stop: () => new AbortController() }, 0, 2);
+  const guess = queue.ask(file("/land"), signal());
+  const chosen = queue.ask({ ...file("/land"), owed: true }, signal());
+  expect((await guess)?.bytes).toBe(6);
+  expect(await chosen).toEqual(await guess);
+  expect(asked).toEqual([["/land", true]]);
+  expect(await queue.ask(file("/ground"), signal())).toBeNull();
+});
+
+const BASE = "http://world.test/miami/";
+
+/**
+ * A world's files as its server answers them, and a warm-up for it with the budget a link gives: what it fetched, and
+ * whether each would outlive the page. Null where the link warms nothing.
+ */
+async function warmupFor(hint: ConnectionHint, chosen: boolean) {
+  const { flatMap } = await import("../fixtures/map.ts");
+  const { partsOf, writeMap } = await import("../../shared/world/mapfile.ts");
+  const { WorldWarmup } = await import("../../client/core/world-warmup.ts");
+  const defs = [{ type: "structure", class: "static", id: "hut:wall", mesh: "box", color: 5, half: [2, 2, 0.2], hp: 50 }] as never;
+  const parts = partsOf(writeMap(flatMap(4, { content: { landmarks: [{ name: "hut", x: 64, y: 40, z: 64, yaw: 0 }], defs } })));
+  const text = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
+  const game = ["main.js", "page.js", "assets/manifest.json", "reaction-late.js", "assets-worker.js", "assets/hud.0123456789abcdef.webp", "assets/hud-font-latin.0123456789abcdef.woff2", "../outside.js", ".hidden"];
+  const files = new Map<string, Uint8Array>([
+    ["map.json", text({ head: `map/${parts[0]!.name}` })],
+    ["entry-media.json", text({ boot: "assets/core.boot.0123456789abcdef.snpk", content: "assets/content.0123456789abcdef.json", sky: "assets/sky.0123456789abcdef.bin", game })],
+    ["assets/landmarks/hut.json", text({ boot: 0, files: [{ name: "hut.boot.0123456789abcdef.snpk" }] })],
+    ...parts.map((p) => [`map/${p.name}`, p.bytes] as [string, Uint8Array]),
+  ]);
+  const fetched: [string, boolean][] = [];
+  const budget = warmBudget(hint, chosen, false);
+  const queue = budget === null ? null : new StartupQueue({
+    fetch: async (url: string, _stop: AbortSignal, owed: boolean) => {
+      const path = url.slice(BASE.length);
+      fetched.push([path, owed]);
+      const bytes = files.get(path) ?? new Uint8Array(100);
+      return new Response(bytes, { headers: { "content-length": String(bytes.length) } });
+    },
+    stop: () => new AbortController(),
+  }, budget);
+  const warmup = queue ? new WorldWarmup(BASE, queue) : null;
+  if (warmup) warmup.chosen = chosen;
+  return { warmup, fetched, parts };
+}
+
+test("a slow link spends nothing on the title's guess and fetches a chosen world's first frame", async () => {
+  expect((await warmupFor({ effectiveType: "3g" }, false)).warmup).toBeNull();
+  const { warmup, fetched, parts } = await warmupFor({ effectiveType: "3g" }, true);
+  await Promise.all([warmup!.launch(signal()), warmup!.spawn(64, 64, signal())]);
+  const got = new Map(fetched);
+  for (const path of ["map.json", "entry-media.json", "main.js", "page.js", "assets/manifest.json", "reaction-late.js", "assets-worker.js",
+    "assets/hud.0123456789abcdef.webp", "assets/hud-font-latin.0123456789abcdef.woff2", "assets/core.boot.0123456789abcdef.snpk",
+    "assets/content.0123456789abcdef.json", "assets/sky.0123456789abcdef.bin", `map/${parts[0]!.name}`,
+    `map/${parts.find((p) => p.part?.kind === "land")!.name}`, "assets/landmarks/hut.json",
+    "assets/landmarks/hut.boot.0123456789abcdef.snpk"]) expect([path, got.get(path)]).toEqual([path, true]);
+  expect(fetched.filter(([p]) => /^map\/(?:ground|overview)/.test(p))).toEqual([]);
+  expect(fetched.filter(([p]) => p.includes(".."))).toEqual([]);
+  expect(got.has(".hidden")).toBe(false);
+});
+
+test("data saver warms nothing, chosen or not", () => {
+  expect(warmBudget({ saveData: true }, true, false)).toBeNull();
+  expect(warmBudget({ saveData: true }, false, false)).toBeNull();
+  expect(warmBudget(undefined, false, true)).toBeNull();
+  expect(warmBudget({ effectiveType: "3g" }, true, true)).toBe(0);
+});
+
+test("the title's guess asks for the game page's script before the boot pack and owes nothing", async () => {
+  const { warmup, fetched } = await warmupFor({ effectiveType: "4g", downlink: 10 }, false);
+  await warmup!.launch(signal());
+  const order = fetched.map(([p]) => p);
+  expect(order.indexOf("page.js")).toBeGreaterThan(-1);
+  expect(order.indexOf("page.js")).toBeLessThan(order.indexOf("assets/core.boot.0123456789abcdef.snpk"));
+  expect(fetched.every(([, owed]) => !owed)).toBe(true);
+});
+
+test("the build lists the game page's script, curves, worker and HUD files for the title to warm", async () => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { gameFiles } = await import("../../tools/build-entry.ts");
+  const dir = mkdtempSync(join(tmpdir(), "snark-game-files-"));
+  try {
+    mkdirSync(join(dir, "assets"));
+    const html = '<link rel="modulepreload" href="main.js">\n<link rel="modulepreload" href="page.js">\n<link rel="preload" href="assets/hud-font-latin.0123456789abcdef.woff2" as="font" type="font/woff2" crossorigin>\n<link rel="preload" href="assets/hud.0123456789abcdef.webp" as="image">';
+    const files: Record<string, string> = { "index.html": html, "main.js": "", "page.js": "", "assets/manifest.json": "{}", "assets-worker.js": "",
+      "reaction-late.js": 'import{$a as a}from"./page.js";import{b}from"./chunk-b.js";', "chunk-b.js": 'import"./chunk-c.js";', "chunk-c.js": "",
+      "assets/hud.0123456789abcdef.webp": "", "assets/hud-font-latin.0123456789abcdef.woff2": "" };
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+    expect(gameFiles(dir)).toEqual(["main.js", "page.js", "assets/manifest.json", "reaction-late.js", "chunk-b.js", "chunk-c.js", "assets-worker.js",
+      "assets/hud-font-latin.0123456789abcdef.woff2", "assets/hud.0123456789abcdef.webp"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
