@@ -188,6 +188,19 @@ export function preloaded(dist: string, script = "main.js"): string[] {
   return [...new Set([...readFileSync(join(dist, script), "utf8").matchAll(/\bimport\s*(?:\{[^}]*\}\s*from\s*)?"\.\/([^"]+\.js)"/g)].map((m) => m[1]!))];
 }
 
+/** Every file the browser fetches before `script` runs: what it imports, and what they import. */
+export function before(dist: string, script: string): string[] {
+  const out = new Set<string>();
+  const walk = (file: string): void => {
+    for (const f of preloaded(dist, file)) if (!out.has(f)) {
+      out.add(f);
+      walk(f);
+    }
+  };
+  walk(script);
+  return [...out];
+}
+
 /**
  * What is wrong with the page's script in `dist`, if anything: the first frame waits for main.js and page.js alone,
  * page.js imports nothing and holds none of the entry's code, a guest holds none of page.js's, and every name a file

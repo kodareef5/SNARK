@@ -11,7 +11,7 @@ import type { Def } from "../shared/content/defs.ts";
 import { partHash } from "./pack/manifest.ts";
 import { fontFaces, hudFaces } from "./ui/assets.ts";
 import { parseManifest } from "../shared/pack/manifest.ts";
-import { preloaded } from "./page-script.ts";
+import { before } from "./page-script.ts";
 
 /** The title and the downloadable archive use the same releases, newest first. */
 export function titleReleases(text: string, version: string) {
@@ -41,19 +41,6 @@ export function studioContent(defs: readonly Def[]): Def[] {
     if (def.shape) omitted.add(def.shape);
   }
   return defs.filter((def) => !omitted.has(def.id));
-}
-
-/** Every file the browser fetches before `script` runs: what it imports, and what they import. */
-export function before(dist: string, script: string): string[] {
-  const out = new Set<string>();
-  const walk = (file: string): void => {
-    for (const f of preloaded(dist, file)) if (!out.has(f)) {
-      out.add(f);
-      walk(f);
-    }
-  };
-  walk(script);
-  return [...out];
 }
 
 /**
