@@ -87,7 +87,7 @@ import { Coverage } from "./coverage.ts";
 import { OpenSky, skyAt } from "./open-sky.ts";
 import { UPLINK_BLOCKED, UPLINK_IDLE, UPLINK_OFF } from "../shared/net/uplink.ts";
 import { wirePreserve } from "./preserve.ts";
-import { TICK_RATE } from "../shared/coords.ts";
+import { TICK_RATE, chunkAt } from "../shared/coords.ts";
 import { Chat, plainRuns } from "./chat.ts";
 import { ChatRelay } from "./cluster/chat-relay.ts";
 import { globalRefused, shownTagNames, speakerLine } from "./permissions/chat-tags.ts";
@@ -742,6 +742,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   creatures.swimGain = rules.num("OxygenSwimSpeedStatMultiplier");
   /** The chunk each session's focus keeps awake. */
   const focus = new Map<number, number>();
+  /** The chunk a session's body standing apart keeps awake while the session plays a tame (server/play.ts). */
+  const apartFocus = new Map<number, number>();
   const recordOf = (name: string) => {
     const pid = persistence ? persistence.survivors.get(name) : names.get(name);
     return pid === undefined ? undefined : records.byPid.get(pid);
@@ -2406,6 +2408,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     voice.revoke(c);
     moved(focus.get(c.id) ?? -1, -1);
     focus.delete(c.id);
+    moved(apartFocus.get(c.id) ?? -1, -1);
+    apartFocus.delete(c.id);
   });
   const seatedHead = new Float64Array(3);
   const parts = game.parts;
@@ -2555,9 +2559,17 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     for (const c of game.clients) {
       if (!c?.active) continue;
       const was = focus.get(c.id)!;
-      if (c.chunk === was) continue;
-      focus.set(c.id, c.chunk);
-      moved(was, c.chunk);
+      if (c.chunk !== was) {
+        focus.set(c.id, c.chunk);
+        moved(was, c.chunk);
+      }
+      // A body standing apart keeps its own surroundings awake, as an idle player's does.
+      const apart = c.apart && c.drive >= 0 && c.ent >= 0 ? chunkAt(world.dims, world.ents.x[c.ent]!, world.ents.z[c.ent]!) : -1;
+      const had = apartFocus.get(c.id) ?? -1;
+      if (apart === had) continue;
+      if (apart >= 0) apartFocus.set(c.id, apart);
+      else apartFocus.delete(c.id);
+      moved(had, apart);
     }
   };
   /** Whether each survivor's head is under water, a seated one's where its seat puts it. */
