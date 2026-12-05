@@ -25,7 +25,7 @@ import { blendPose, sampleClip, type Clip, type Pose } from "./clip.ts";
 import { footStart, gaitClip, gaitShares, playGaits, tickPhase, type Gait, type GaitClip } from "./gait.ts";
 import { HUMAN } from "./human.ts";
 import { Carriage } from "./carriage.ts";
-import { AnimState, BANK_STEPS, CLIMB_DIVE, CLIMB_DOWN, CUE_LAND, CUE_ROLL, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, LAYER_NONE, PITCH_STEPS, SPEED_STEP, TURN_STEPS, backward, turnOf } from "./pose.ts";
+import { AnimState, BANK_STEPS, CLIMB_DIVE, CLIMB_DOWN, CUE_LAND, CUE_ROLL, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, LAYER_NONE, PITCH_STEPS, SPEED_STEP, SWIM_ATTITUDE, TURN_STEPS, backward, turnOf } from "./pose.ts";
 import type { Rig, RigClip } from "./rigs.ts";
 import { boneToModel, rayZones, solve, zoneHit, type Solved } from "./skeleton.ts";
 import { conformCreature, groundSpeedScale } from "./ground-conform.ts";
@@ -837,9 +837,17 @@ function flight(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: G
 /** Turns its whole body about its pivot, pitched up by `pitch` and rolled to its right about its own length by `roll`, in radians. */
 function turnBody(a: CreatureAnim, pose: Pose, pitch: number, roll: number): void {
   if (pitch === 0 && roll === 0) return;
-  quatAxis(q, 0, 1, 0, 0, -pitch);
+  bodyRotation(pitch, roll, q);
+  rotateBody(a, pose);
+}
+
+function bodyRotation(pitch: number, roll: number, out: Float64Array): void {
+  quatAxis(out, 0, 1, 0, 0, -pitch);
   quatAxis(r, 0, 0, 0, 1, roll);
-  quatMul(q, 0, q, 0, r, 0);
+  quatMul(out, 0, out, 0, r, 0);
+}
+
+function rotateBody(a: CreatureAnim, pose: Pose): void {
   quatMul(pose.rot, 0, q, 0, pose.rot, 0);
   const rest = a.rig.rest;
   const c = a.pivot;
@@ -1057,12 +1065,7 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
   if (a.carriage && !st.out && !st.held && !st.dead && st.grounded && st.mode === MODE_WALK) a.carriage.apply(st, out);
   if (a.aquatic && !st.dead && !st.held && !st.out) {
     if (st.mode === MODE_WALK && st.grounded) out.root[1]! -= .86;
-    else {
-      const share = st.mode === MODE_SWIM ? surgeAttitude(a, st) : 1;
-      const pitch = Math.max(-80, Math.min(80, st.pitch * 90 / PITCH_STEPS));
-      const bank = turnOf(st.dir) * 30 / TURN_STEPS;
-      turnBody(a, out, pitch * share * PI / 180, bank * share * PI / 180);
-    }
+    else if (aquaticRotation(a, st, q)) rotateBody(a, out);
   }
   if (st.layer === LAYER_NONE) return;
   // A flinch or a gulp, over whatever the rest of it does.
@@ -1079,7 +1082,19 @@ function inArms(a: CreatureAnim, st: AnimState, tick: number, out: Pose): void {
   if ((st.action & 7) === ACT_SWING) peck(a, since(tick, st.actionStart), out);
 }
 
+/** The moving body's rotation about its pivot, shared with the one-bone crowd pose. */
+export function aquaticRotation(a: CreatureAnim, st: AnimState, out: Float64Array): boolean {
+  if (!a.aquatic || st.dead || st.held || st.out || (st.grounded && st.mode === MODE_WALK)) return false;
+  const share = st.mode === MODE_SWIM ? surgeAttitude(a, st) : 1;
+  const pitch = Math.max(-80, Math.min(80, st.pitch * 90 / PITCH_STEPS));
+  const bank = turnOf(st.dir) * 30 / TURN_STEPS;
+  if (!share || (!pitch && !bank)) return false;
+  bodyRotation(pitch * share * PI / 180, bank * share * PI / 180, out);
+  return true;
+}
+
 function surgeAttitude(a: CreatureAnim, st: AnimState): number {
+  if (st.stance === SWIM_ATTITUDE) return 1;
   if (a.swimGaits.length < 3) return 0;
   return clamp01((st.speed * SPEED_STEP - a.swimGaits[1]!.speed) / (a.swimGaits[2]!.speed - a.swimGaits[1]!.speed));
 }

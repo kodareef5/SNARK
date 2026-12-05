@@ -808,7 +808,7 @@ export class EntityStore {
     posed.setAction(this.act[i]!, this.hold[i]!, tick - this.actTicks[i]!, this.sportGrip[i]!, this.sportPower[i]!);
     const aquatic = this.aquatic[this.kind[i]!];
     const pitch = aquatic && posed.mode !== MODE_SWIM ? this.tilt[i]! : this.pitch[i]!;
-    posed.setMotion(this.vx[i]!, this.vz[i]!, (this.yaw[i]! * TAU) / 65536, pitch * TAU / 65536, this.vy[i]!, aquatic);
+    posed.setMotion(this.vx[i]!, this.vz[i]!, (this.yaw[i]! * TAU) / 65536, pitch * TAU / 65536, this.vy[i]!, aquatic, this.tilt[i]!);
     const rate = this.turning[this.kind[i]!] ?? 0;
     if (rate > 0) posed.setTurn(this.turned(i, tick, rate));
     posed.setJet(this.jetThrust[i]!, this.jetGear[i]!);

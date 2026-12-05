@@ -370,6 +370,7 @@ export class GlRenderer {
   /** Small details: their atlas, bound to its unit for their draws alone, and their particles' buffer and vertex array. */
   private readonly detailAtlas: DetailAtlas | null;
   private detailVao!: WebGLVertexArrayObject;
+  private detailFirst = -1;
   private detailBuffer!: WebGLBuffer;
   private tileBuffer!: WebGLBuffer;
   /** The tile mesh's indices, and those of its ground, which come before its skirts'. */
@@ -568,6 +569,7 @@ export class GlRenderer {
     gl.vertexAttribDivisor(2, 1);
     // A particle is a card of four corners drawn from the vertex's index, its numbers as packet.ts DETAIL lays them out.
     this.vertexArray((this.detailVao = gl.createVertexArray()!));
+    this.detailFirst = -1;
     this.array((this.detailBuffer = gl.createBuffer()!));
     for (let a = 0; a < 7; a++) {
       gl.enableVertexAttribArray(a);
@@ -598,13 +600,7 @@ export class GlRenderer {
     this.give(prog, prog.draw);
     gl.activeTexture(gl.TEXTURE0 + UNIT.details);
     gl.bindTexture(gl.TEXTURE_2D, this.detailAtlas?.texture ?? null);
-    this.vertexArray(this.detailVao);
-    this.array(this.detailBuffer);
-    const stride = DETAIL_FLOATS * 4, at = p.drawFirst[d]! * stride;
-    for (let a = 0; a < 4; a++) gl.vertexAttribPointer(a, a === 3 ? 1 : 3, gl.FLOAT, false, stride, at + a * 12);
-    gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, stride, at + 40);
-    gl.vertexAttribPointer(5, 4, gl.UNSIGNED_BYTE, true, stride, at + 44);
-    gl.vertexAttribIPointer(6, 4, gl.UNSIGNED_BYTE, stride, at + 48);
+    this.detailCards(p.drawFirst[d]!);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, p.drawInstances[d]!);
     this.drawCalls++;
   }
@@ -2215,15 +2211,22 @@ export class GlRenderer {
   /** Draws `count` of the frame's hot air cards with the program in use, from the details' buffer. */
   private mirageCards(p: FramePacket, count: number): void {
     const gl = this.gl;
+    this.detailCards(p.mirageFirst);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    this.drawCalls++;
+  }
+
+  /** The particle VAO retains the source of each attribute between draws. */
+  private detailCards(first: number): void {
     this.vertexArray(this.detailVao);
+    if (first === this.detailFirst) return;
+    this.detailFirst = first;
     this.array(this.detailBuffer);
-    const stride = DETAIL_FLOATS * 4, at = p.mirageFirst * stride;
+    const gl = this.gl, stride = DETAIL_FLOATS * 4, at = first * stride;
     for (let a = 0; a < 4; a++) gl.vertexAttribPointer(a, a === 3 ? 1 : 3, gl.FLOAT, false, stride, at + a * 12);
     gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, stride, at + 40);
     gl.vertexAttribPointer(5, 4, gl.UNSIGNED_BYTE, true, stride, at + 44);
     gl.vertexAttribIPointer(6, 4, gl.UNSIGNED_BYTE, stride, at + 48);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-    this.drawCalls++;
   }
 
   /**

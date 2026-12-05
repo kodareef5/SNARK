@@ -50,7 +50,7 @@ import { sportCenter } from "../../../shared/anim/sport-throw.ts";
 import { castAt, castAway } from "../../../shared/anim/ball-cast.ts";
 import { JET_BOOST, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
 import { Solved, boneToModel, solve, type Skeleton } from "../../../shared/anim/skeleton.ts";
-import { CreatureAnim, advanceCreature, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
+import { CreatureAnim, advanceCreature, aquaticRotation, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
 import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../../../shared/pitbull.ts";
 import { buildRig, buildRigs, type Rig, type PlantLeg } from "../../../shared/anim/rigs.ts";
@@ -424,6 +424,8 @@ class Stride extends Gait {
   form = -1;
   kind = 0;
   riderProfile = 0;
+  tiltedStand: Solved | null = null;
+  tiltedFrame = -1;
   /** Metres a seated pose's hips sink below its seat's anchor, and shift along its side and forward (shared/anim/seat-fit.ts). */
   seatDrop = 0;
   seatSide = 0;
@@ -1145,7 +1147,10 @@ export class Characters {
       return true;
     }
     let solved = rig.solved;
-    if (rigid) solved = this.standIn(kind, 0, st, false).solved;
+    if (rigid) {
+      solved = this.standIn(kind, 0, st, false, tick).solved;
+      if (aquaticRotation(c.anim, st, this.rotation)) solved = this.tiltStand(c, id, solved);
+    }
     else if (id >= 0) solved = this.creatureSolved(kind, c, id, x, y, z, yaw, st, tick, size, false);
     else {
       poseCreatureOn(c.anim, st, tick, this.groundWorld, x + (this.packet?.camX ?? 0), y + (this.packet?.camY ?? 0), z + (this.packet?.camZ ?? 0), yaw, size);
@@ -1238,11 +1243,23 @@ export class Characters {
     return true;
   }
 
-  /**
-   * The pose a body of `kind`, a survivor of body set `set`, stands in while the frame has no bones to pose it, for what
-   * `st` says it is doing and whether it is `seated` astride: as it is posed doing that, standing still, at tick 0. Made
-   * once, the first time it is asked for. A vehicle stands in its rest pose.
-   */
+  /** The rigid instance's model-space joints serve its rider, effects and muzzle. */
+  private tiltStand(c: Creature, id: number, neutral: Solved): Solved {
+    const g = this.gaitOf(id), q = this.rotation, pivot = c.anim.pivot;
+    if (!g.tiltedStand || g.tiltedStand.pos.length !== neutral.pos.length) g.tiltedStand = new Solved(c.anim.rig.bones);
+    const posed = g.tiltedStand;
+    if (g.tiltedFrame === this.frame) return posed;
+    g.tiltedFrame = this.frame;
+    for (let b = 0; b < c.anim.rig.bones; b++) {
+      const at = b * 3;
+      quatRotate(q, 0, neutral.pos[at]! - pivot[0]!, neutral.pos[at + 1]! - pivot[1]!, neutral.pos[at + 2]! - pivot[2]!, posed.pos, at);
+      for (let j = 0; j < 3; j++) posed.pos[at + j]! += pivot[j]!;
+      quatMul(posed.rot, b * 4, q, 0, neutral.rot, b * 4);
+    }
+    return posed;
+  }
+
+  /** The shared pose a body takes when the frame has room for one instance bone. */
   private standIn(kind: number, set: number, st: AnimState, seated: boolean, tick = 0, impaled = false, rider?: RiderFit, foot = -1, hand = -1, missingPanels = 0): StandIn {
     const c = kind === this.dogKind && set === 1 ? this.puppy : this.creatures[kind];
     // A survivor in a whole-body emote (sitting, lying, dancing) stands in at the middle of it.
@@ -1558,6 +1575,14 @@ export class Characters {
       if (c.vehicle && vehicle?.qw !== undefined) {
         this.turn(vehicle, yaw, vehicle.pitch, vehicle.roll, this.rotation);
         writeRigid(p.bones, first * BONE_FLOATS, x, y, z, yaw, size, this.rotation);
+      } else if (aquaticRotation(c.anim, st, this.rotation)) {
+        solved = this.tiltStand(c, id, solved);
+        const v = this.origin, pivot = c.anim.pivot;
+        quatRotate(this.rotation, 0, pivot[0]!, pivot[1]!, pivot[2]!, v, 0);
+        quatAxis(this.steer, 0, 0, 1, 0, yaw);
+        quatRotate(this.steer, 0, pivot[0]! - v[0]!, pivot[1]! - v[1]!, pivot[2]! - v[2]!, v, 0);
+        quatMul(this.rotation, 0, this.steer, 0, this.rotation, 0);
+        writeRigid(p.bones, first * BONE_FLOATS, x + v[0]! * size, y + v[1]! * size, z + v[2]! * size, yaw, size, this.rotation);
       } else writeRigid(p.bones, first * BONE_FLOATS, x, y, z, yaw, size);
       if (drawing) {
         const turn = drawing.shownTurn ??= new Float64Array(4);

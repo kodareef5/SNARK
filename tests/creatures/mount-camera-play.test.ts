@@ -1,7 +1,12 @@
 import { artTest } from "../fixtures/needs-art.ts";
 import { breachCourse } from "../../tools/shark/course.ts";
 import { PICK_ENTITY, Rasterizer } from "../../tools/snap/raster.ts";
-import { BTN_ROLL, BTN_SECONDARY } from "../../shared/sim/character.ts";
+import { AnimState } from "../../shared/anim/pose.ts";
+import type { Solved } from "../../shared/anim/skeleton.ts";
+import { RemoteSample } from "../../client/core/session.ts";
+import { Camera } from "../../client/core/render/camera.ts";
+import { Scene } from "../../client/core/render/scene.ts";
+import { BTN_ROLL, BTN_SECONDARY, MODE_SWIM } from "../../shared/sim/character.ts";
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
 import { CameraBody } from "../../client/core/camera-body.ts";
@@ -79,4 +84,51 @@ artTest("the natural riding view frames the shark at exit and clean re-entry", (
     } };
   });
   expect(caught).toEqual(["exit", "clean-entry"]);
+});
+
+artTest("a shallow hard pull leaves the water smoothly for the rider and watcher", () => {
+  const pack = corePack(), sample = new RemoteSample(), st = new AnimState();
+  const views = [[], []] as { wet: boolean; nose: number; tick: number }[][];
+  breachCourse({ depth: 4, angle: 80, runupTicks: 30 }, h => {
+    const session = h.join("rider", {}, { manual: true }), app = new App(session, h.reg, pack);
+    const watcher = h.join("watcher", { latencyMs: 60, jitterMs: 5, tcp: true }), cam = new Camera();
+    const kind = h.reg.index.get("core:great_white_shark")!;
+    let scene: Scene | undefined, held = 0;
+    const record = (view: number, solved: Solved, names: readonly string[], tick: number, wet: boolean) => {
+      const pos = solved.pos, front = names.indexOf("skull") * 3, back = names.indexOf("caudal_upper") * 3;
+      const nose = Math.atan2(pos[front + 1]! - pos[back + 1]!, Math.hypot(pos[front]! - pos[back]!, pos[front + 2]! - pos[back + 2]!)) * 180 / Math.PI;
+      views[view]!.push({ wet, tick, nose });
+    };
+    return { session, input(yaw, pitch, buttons) {
+      app.controls.yaw = yaw; app.controls.pitch = pitch;
+      if ((buttons ^ held) & BTN_ROLL) app.key("KeyC", !!(buttons & BTN_ROLL));
+      if ((buttons ^ held) & BTN_SECONDARY) app.mouseButton(2, !!(buttons & BTN_SECONDARY));
+      held = buttons;
+    }, run(ms) {
+      h.run(ms, now => {
+        app.frame(now, 320, 180);
+        const own = app.scene?.own, mount = session.driving;
+        if (!own || own.kind !== kind || mount < 0 || !watcher.world) return;
+        const ch = app.scene!.characters, rig = ch.creature(kind)!.rig, solved = ch.drawnPose(mount, kind, own.tick);
+        if (solved) record(0, solved, rig.names, own.tick, own.state.mode === MODE_SWIM);
+        watcher.sampleRemote(sample);
+        const i = sample.id.subarray(0, sample.count).indexOf(mount);
+        if (i < 0) return;
+        scene ??= new Scene(watcher.world, h.reg, pack);
+        cam.x = sample.x[i]!; cam.y = sample.y[i]! + 1; cam.z = sample.z[i]! - 12; cam.aspect = 16 / 9;
+        scene.now = now; scene.viewHeight = 180; scene.build(cam, sample); sample.pose(st, i);
+        const remote = scene.characters.drawnPose(mount, kind, sample.tick);
+        if (remote) record(1, remote, rig.names, sample.tick, st.mode === MODE_SWIM);
+      });
+    } };
+  });
+  for (const frames of views) {
+    const exit = frames.findIndex((frame, i) => i > 0 && frames[i - 1]!.wet && !frame.wet);
+    expect(exit).toBeGreaterThan(2);
+    expect(frames[exit - 1]!.nose).toBeGreaterThan(35);
+    const edge = frames.filter(f => Math.abs(f.tick - frames[exit]!.tick) <= 2);
+    for (let i = 1; i < edge.length; i++) {
+      expect(Math.abs(edge[i]!.nose - edge[i - 1]!.nose)).toBeLessThan(10);
+    }
+  }
 });

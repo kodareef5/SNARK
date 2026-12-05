@@ -26,6 +26,7 @@ let rig: ReturnType<typeof loadRig> | undefined;
 export interface Course {
   depth: number;
   angle: number;
+  runupTicks?: number;
   rows?: string;
   latency?: number;
   flop?: boolean;
@@ -115,7 +116,7 @@ export function breachCourse(c: Course, cameraCrew: CameraCrew = sessionOnly) {
     });
     for (let frame = 0; frame < 8 * 60; frame++) {
       const tick = h.world.tick, t = tick - started, own: Body = session.own;
-      let buttons = BTN_ROLL, pitch = t < 12 ? 0 : c.angle * DEG, yaw = 0;
+      let buttons = BTN_ROLL, pitch = t < (c.runupTicks ?? 12) ? 0 : c.angle * DEG, yaw = 0;
       if (own.mode === MODE_WALK && session.driving === mount && !own.grounded && firstAirInput < 0) firstAirInput = tick;
       if (firstAirInput >= 0) {
         const since = tick - firstAirInput;

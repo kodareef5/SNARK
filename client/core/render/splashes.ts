@@ -129,7 +129,7 @@ export class Splashes {
     const cap = tier.bursts.particles, x = h.x, y = h.level + 0.02, z = h.z, at = h.at;
     const rings = !ringsOnWater(tier);
     if (h.kind === "breach") {
-      const full = Math.min(1, v * this.strength / FULL_SPEED), n = Math.floor(Math.min(36, cap) * full);
+      const full = Math.min(1, v * this.strength / FULL_SPEED), n = Math.floor(Math.min(18, cap) * full);
       const rise = this.rise("drops", s, v);
       if (tier.lit) this.part("crown", at, h, x, y, z, 0, 1, 0, k, Math.ceil(n * .18), rise, s);
       this.part("drops", at, h, x, y, z, 0, 1, 0, k, Math.ceil(n * .32), rise, s);
@@ -140,7 +140,7 @@ export class Splashes {
       this.part("ring", at, h, x, y, z, 0, 1, 0, k, 1, 1, k);
     } else if (h.breachEntry) {
       const rise = this.rise("drops", s, v);
-      const n = Math.ceil(Math.min(cap, 16) * Math.min(1, v * this.strength / FULL_SPEED));
+      const n = Math.ceil(Math.min(cap, 12) * Math.min(1, v * this.strength / FULL_SPEED));
       if (h.kind === "plunge") {
         if (tier.lit) this.part("crown", at, h, x, y, z, 0, 1, 0, k, Math.ceil(n / 5), rise, s);
         this.part("drops", at, h, x, y, z, h.dx * .2, 1, h.dz * .2, k, Math.ceil(n / 2), rise, s);

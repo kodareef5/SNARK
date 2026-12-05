@@ -27,7 +27,6 @@ import { SIZE_UNITS, nodeForms } from "../../../shared/world/nodes.ts";
 import { LOOK_BYTES } from "../../../shared/anim/look.ts";
 import { youngScale } from "../../../shared/sim/breeding.ts";
 import { GEAR_COUNT, GEAR_WORN, WORN_LENGTH } from "../../../shared/sim/entities.ts";
-import { MODE_WALK } from "../../../shared/sim/character.ts";
 import { AnimState, CUE_DEAD, CUE_HELD, PITCH_STEPS, bodySeed } from "../../../shared/anim/pose.ts";
 import { SEAT_FLOATS } from "../../../shared/anim/seat.ts";
 import { MAX_VIEW } from "../../../shared/net/view.ts";
@@ -1652,7 +1651,6 @@ export class Scene {
     const st = this.state;
     const kind = remote.kind[i]!;
     remote.pose(st, i);
-    if (rigid && this.sizes.tamedMove[kind]?.breach && !st.grounded && st.mode === MODE_WALK && !st.dead) return;
     st.seed = bodySeed(remote.id[i]!);
     const look = remote.hasLook[i] !== 0 ? remote.look : null;
     const size = remote.grown[i] !== 0 ? youngScale(this.birthScale[kind]!, remote.span[i]!, remote.grown[i]!, remote.tick) : 1;

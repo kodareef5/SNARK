@@ -66,6 +66,8 @@ export const DIR_STEPS = 16;
 export const TURN_STEPS = 3;
 /** Steps of `AnimState.pitch` from level to straight up. */
 export const PITCH_STEPS = 31;
+/** A submerged mount carries its surge attitude in the otherwise unused crouch stance. */
+export const SWIM_ATTITUDE = STANCE_CROUCH;
 
 /**
  * A creature in its own flight (MODE_FLYER), with the flyers' contracts (planning/reference/flyers-plan.md, FL0), has
@@ -437,13 +439,16 @@ export class AnimState {
   }
 
   /** `yaw` and `pitch` are in radians. Set `mode` first: a flyer's speed counts `vy` too, which no other body's does. */
-  setMotion(vx: number, vz: number, yaw: number, pitch: number, vy = 0, aquatic = false): void {
+  setMotion(vx: number, vz: number, yaw: number, pitch: number, vy = 0, aquatic = false, bodyTilt = 0): void {
     const s = detSin(yaw);
     const c = detCos(yaw);
     const forward = vx * s + vz * c;
     const left = vx * c - vz * s;
     const swimming = aquatic && this.mode === MODE_SWIM;
-    if (swimming) pitch = detAtan2(vy, Math.sqrt(vx * vx + vz * vz));
+    if (swimming && bodyTilt !== 0) {
+      this.stance = SWIM_ATTITUDE;
+      pitch = bodyTilt * TAU / 65536;
+    } else if (swimming) pitch = detAtan2(vy, Math.sqrt(vx * vx + vz * vz));
     this.pitch = clamp(Math.floor((pitch / (PI / 2)) * PITCH_STEPS + 0.5), -PITCH_STEPS, PITCH_STEPS);
     if (this.mode === MODE_FLYER) {
       const through = Math.sqrt(vx * vx + vy * vy + vz * vz);

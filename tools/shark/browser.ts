@@ -56,14 +56,15 @@ try {
     await consoleLine("enablecheats");
     await deadline(() => app("return a.session.admin"), "Console admin sign-in failed");
   }
-  for (const [name, x] of [["launch", 120], ["pier", pierX]] as const) {
-    const mount = host.spawnCreature("core:great_white_shark", x, 96, 1, "admin", .25);
+  for (const [name, x] of [["launch", 120], ["steep", 174], ["pier", pierX]] as const) {
+    const foot = name === "steep" ? depth - 4 : .25;
+    const mount = host.spawnCreature("core:great_white_shark", x, 96, 1, "admin", foot);
     const rec = host.records.byPid.get(ents.pid[mount]!)!;
     rec.team = rider.team; rec.saddle = reg.index.get("core:saddle_great_white_shark_tek")!;
     host.items.mint(rec, shard, 12); host.refreshBody(rec); host.creatures.claimed(mount); host.creatures.mind.stay(mount, 0xffffffff);
     ents.stamina[mount] = ents.staminaMax[mount]! * STAMINA_UNITS;
     ents.yaw[mount] = 0;
-    ents.setPosition(c.ent, x - 1.5, .5, 96); world.history.discontinuity(c.ent);
+    ents.setPosition(c.ent, x - 1.5, foot + .25, 96); world.history.discontinuity(c.ent);
     if (host.riding.mount(c, mount) !== RESULT_OK) throw new Error("Cannot mount for " + name);
     await deadline(() => app('return a.session.driving===' + mount), "The mount never reached the rider");
     await consoleLine("setting BreachViewUp 1.3");
@@ -83,16 +84,24 @@ try {
         const elapsed=s.tickClock-t;
         const wet=b.mode===${MODE_SWIM}, seated=s.driving===${mount};
         if (!wet && seated && !air) { air=true; launch=elapsed; }
-        let aim=elapsed<12 ? 0 : Math.PI/3;
+        let aim=elapsed<${name === "steep" ? 30 : 12} ? 0 : ${name === "steep" ? 80 : 60}*Math.PI/180;
         if (air) {
-          aim=Math.atan2(b.vy,Math.hypot(b.vx,b.vz));
+          if (elapsed-launch>=${name === "steep" ? 5 : 0}) aim=Math.atan2(b.vy,Math.hypot(b.vx,b.vz));
           a.key("KeyC",false);
           if (!held && !wet && seated && elapsed>=nextShot) {a.mouseButton(2,true);held=true;releaseShot=elapsed+3;nextShot=elapsed+19;}
           else if (held && elapsed>=releaseShot) {a.mouseButton(2,false);held=false;}
         }
         const yaw=air && elapsed-launch<10 ? .35 : 0;
         a.holdLook(yaw,aim);a.controls.yaw=yaw;a.controls.pitch=aim;
+        const own=a.scene.own, ch=a.scene.characters, rig=ch.creature(b.kind)?.rig;
+        const pose=own && ch.drawnPose(own.id,own.kind,own.tick);
+        let nose=null;
+        if (pose && rig) {
+          const f=rig.names.indexOf("skull")*3, k=rig.names.indexOf("caudal_upper")*3, xyz=pose.pos;
+          nose=Math.atan2(xyz[f+1]-xyz[k+1],Math.hypot(xyz[f]-xyz[k],xyz[f+2]-xyz[k+2]))*180/Math.PI;
+        }
         frames.push({t:elapsed,mode:b.mode,seated,x:b.x,y:b.y,z:b.z,vy:b.vy,camY:a.cam.y,status:a.hud.ammo,
+          tilt:b.tilt*360/65536,nose,
           corrections:s.stats.corrections,shake:s.breachShake,tab:a.ui.debug.tabs[a.ui.debug.tab].name});
         if (!seated || (air && wet)) ended=true;
         if ((ended && frames.length>25) || elapsed>165) {
@@ -114,16 +123,20 @@ try {
     }, "The course timed out on " + name, 25_000);
     await Bun.sleep(400);
     await page.shot(join(out, name + "-after.png"));
-    const frames = await app<{ y: number; mode: number; seated: boolean; z: number; camY: number; corrections: number }[]>('return window.breachTrial.frames');
+    const frames = await app<{ y: number; mode: number; seated: boolean; z: number; camY: number; corrections: number; nose: number | null; tilt: number }[]>('return window.breachTrial.frames');
     const airborne = frames.filter(f => f.mode !== MODE_SWIM && f.seated), down = !!(ents.mflags[mount]! & MF_DOWN);
     const waterCrossings = frames.filter((f, i) => i > 0 && (f.camY > depth) !== (frames[i - 1]!.camY > depth)).length;
-    const row = { name, waterCrossings, corrections: frames.at(-1)!.corrections - frames[0]!.corrections,
+    const exit = frames.findIndex(f => f.mode !== MODE_SWIM && f.seated);
+    const before = frames[exit - 1]?.nose, after = frames[exit]?.nose;
+    const exitNoseChange = before != null && after != null ? after - before : null;
+    const row = { name, waterCrossings, exitNoseChange, corrections: frames.at(-1)!.corrections - frames[0]!.corrections,
       frames: frames.length, airborne: airborne.length, apex: airborne.length ? Math.max(...airborne.map(f => f.y)) - depth : null,
       x: ents.x[mount], z: ents.z[mount], hit: strikes.has(mount), seated: c.drive === mount, down, shardsSpent: shardStart - host.items.inv(rec).total(shard) };
     writeFileSync(join(out, name + ".json"), JSON.stringify({ ...row, frames }, null, 2));
     console.log(JSON.stringify(row)); results.push(row);
-    if (name === "launch") {
-      if (!apexSeen || (row.apex ?? 0) < 2 || row.waterCrossings !== 2 || !row.seated || row.z! <= 112 || !row.shardsSpent) throw new Error("The browser rider did not clear the launch and fire");
+    if (name !== "pier") {
+      if (name === "steep" && (exitNoseChange === null || Math.abs(exitNoseChange) > 10 || !row.seated || row.hit)) throw new Error("The steep launch snapped or missed");
+      if (name === "launch" && (!apexSeen || (row.apex ?? 0) < 2 || row.waterCrossings !== 2 || !row.seated || row.z! <= 112 || !row.shardsSpent)) throw new Error("The browser rider did not clear the launch and fire");
       host.riding.dismount(c);
       await deadline(() => c.drive < 0 && !host.riding.occupied(mount), "The rider did not dismount");
       await deadline(() => app('return a.session.driving<0'), "The rider still sees the old mount");
