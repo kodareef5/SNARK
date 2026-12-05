@@ -256,7 +256,7 @@ test("a deploy folder holds the site, the Worker in one file and a config with i
     // The config is the example's but for where its files are, its name and its domain.
     expect(config).toMatchObject({ name: "mine", main: "worker.js", assets: { directory: "./dist" }, routes: [{ pattern: "example.org", custom_domain: true }], compatibility_flags: ["global_fetch_strictly_public"] });
     expect(config.durable_objects).toEqual({ bindings: [{ name: "LIST", class_name: "ListObject" }] });
-    expect([readFileSync(join(folder, "dist/index.html"), "utf8"), readFileSync(join(folder, "worker.js"), "utf8").includes("ListObject")]).toEqual(["<!doctype html>the site", true]);
+    expect([readFileSync(join(folder, "dist/index.html"), "utf8"), readFileSync(join(folder, "worker.js"), "utf8").includes("ListObject"), readFileSync(join(folder, ".gitignore"), "utf8").includes(".dev.vars")]).toEqual(["<!doctype html>the site", true, true]);
     // A second writing replaces what the first wrote and keeps the repository; a folder of anything else is refused.
     writeFileSync(join(dist, "index.html"), "<!doctype html>the site, later");
     writeFileSync(join(folder, "dist/gone.html"), "from before");

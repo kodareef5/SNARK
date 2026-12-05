@@ -248,6 +248,8 @@ export async function writeDeploy(folder: string, dist: string, name?: string, d
   cpSync(dist, join(folder, "dist"), { recursive: true });
   writeFileSync(join(folder, "worker.js"), await bundle.outputs[0]!.text());
   writeFileSync(config, `${DEPLOY_MARK}\n${JSON.stringify(wrangler, null, 2)}\n`);
+  // What wrangler leaves where it is run by hand stays out of the repository.
+  writeFileSync(join(folder, ".gitignore"), ".wrangler/\n.dev.vars*\nnode_modules/\n");
   return `${"deploy".padEnd(12)} ${shown(folder)}: dist, worker.js, wrangler.jsonc for the Worker ${wrangler.name}${domains.length ? ` at ${domains.join(", ")}` : ""}`;
 }
 
