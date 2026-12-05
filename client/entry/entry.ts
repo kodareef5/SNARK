@@ -407,7 +407,8 @@ function visibleWorlds() {
   for (const w of listed) dedupe.set(w.address, w);
   // A world of this cluster keeps what a list says of it, its featured mark too, and is online whatever the list heard.
   for (const w of worlds) dedupe.set(w.address, { ...dedupe.get(w.address), ...w, online: w.online });
-  return featuredFirst([...dedupe.values()]).filter(
+  // A list of many worlds sends them a page at a time, so the order by name is made here.
+  return featuredFirst([...dedupe.values()].sort((a, b) => a.name.localeCompare(b.name))).filter(
     (w) =>
       (w.name + " " + w.map + " " + w.address).toLowerCase().includes(query.toLowerCase()) &&
       (!mapFilter || mapFilter === w.map) &&

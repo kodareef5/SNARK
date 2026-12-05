@@ -1,5 +1,5 @@
 import { originAllowed } from "./origin.ts";
-import { announceTo, announcing, listingAddress, openDirectory, requesterOf } from "./directory.ts";
+import { announceTo, announcing, cascading, listingAddress, openDirectory, requesterOf } from "./directory.ts";
 import { ABOUT_MAX, OFFICIAL_DIRECTORY, cut, discordOf, listsOf, plain, tagsOf, versionOf } from "../shared/listing.ts";
 import type { Server, ServerWebSocket } from "bun";
 import { SurvivorAccess, entryReply } from "./survivor-access.ts";
@@ -433,6 +433,8 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
   host.people.poll();
   const screenTimer = setInterval(() => (screens.poll(), host.people.poll()), 1000);
   const listings = opts.directory ? openDirectory(host.cluster ? join(host.cluster.folder.root,"directory.sqlite") : opts.dbPath ? opts.dbPath+".directory.sqlite" : ":memory:") : null;
+  // Its own list reads its worlds again on a timer (directory.ts cascading).
+  const stopCascade = listings ? cascading(listings) : () => {};
   // The release a listing names: package.json's, read once.
   const version = (() => { try { return versionOf(JSON.parse(readFileSync(join(import.meta.dir, "../package.json"), "utf8")).version); } catch { return ""; } })();
   const official: string = OFFICIAL_DIRECTORY;
@@ -807,7 +809,7 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
   const stop = (): void => {
     if (stopped) return;
     stopped = true;
-    stopAnnouncing(); listings?.close(); titleScenes.close();
+    stopAnnouncing(); stopCascade(); listings?.close(); titleScenes.close();
     clearInterval(screenTimer); video.close();
     stopTicks();
     server.stop(true);

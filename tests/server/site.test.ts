@@ -17,7 +17,7 @@ import { loadConfig } from "../../server/settings/config.ts";
 import { linkOf, pathOf, placeOf, startPage, worldAddress } from "../../server/site.ts";
 import { serveDirectory } from "../../server/directory.ts";
 import { readWorld } from "../../shared/directory.ts";
-import { OFFICIAL_DIRECTORY } from "../../shared/listing.ts";
+import { AGAIN_HEADER, OFFICIAL_DIRECTORY } from "../../shared/listing.ts";
 import { splitPack } from "../../tools/pack/split.ts";
 import { xpHour } from "../fixtures/event-kinds.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
@@ -190,7 +190,10 @@ test("a world announces to the lists it names, and is listed with its release", 
   world.port = s.port;
   await heard;
   const { version } = JSON.parse(readFileSync(join(import.meta.dir, "../../package.json"), "utf8"));
-  expect(await (await get(`http://127.0.0.1:${list.port}/directory`)).json()).toMatchObject([{ address: "https://play.example.org/miami/", name: "Reef", map: "proving:1", version, players: 0, online: true, featured: false }]);
+  const listed = await get(`http://127.0.0.1:${list.port}/directory`);
+  expect(await listed.json()).toMatchObject([{ address: "https://play.example.org/miami/", name: "Reef", map: "proving:1", version, players: 0, online: true, featured: false }]);
+  // The list says when to ask again, and that its answer may be kept until then.
+  expect([listed.headers.get(AGAIN_HEADER), listed.headers.get("cache-control"), listed.headers.get("access-control-expose-headers")]).toEqual(["60", "public, max-age=60", AGAIN_HEADER]);
   expect(await (await get(`http://127.0.0.1:${list.port}/worlds.json`)).json()).toEqual([{ name: "Reef", map: "proving:1", mapId: "proving:1", address: "https://play.example.org/miami/", players: 0, max: 70 }]);
   // The world names the list it announces to, by its host name. A list it did not name reads that and does not list it.
   expect(await (await get(`http://127.0.0.1:${s.port}/miami/entry-world.json`)).json()).toMatchObject({ listed: true, lists: ["127.0.0.1"] });
@@ -208,6 +211,9 @@ test("a world's own list counts an IPv6 requester by its /64", async () => {
   const got = new Set<number>();
   for (let i = 0; i < 31; i++) got.add((await announce(`2001:db8:1:2::${i.toString(16)}`)).status);
   expect([...got, (await announce("2001:db8:1:3::1")).status]).toEqual([422, 429, 422]);
+  // A world's own list says when to ask again as any list does.
+  const own = await get(`http://127.0.0.1:${s.port}/directory`);
+  expect([await own.json(), own.headers.get(AGAIN_HEADER)]).toEqual([[], "60"]);
 });
 
 test("canonical links to an external world go to its announced mount", async () => {

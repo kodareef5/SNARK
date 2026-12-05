@@ -106,9 +106,10 @@ ServerTags=rates=3x, region=eu, wipe=never
 [8] [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/),
 [9] [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/).
 
-A world announces itself once a minute, 1,440 requests a day. A free Worker carries at most 69 such
-worlds before any searches, and would carry 347 at one announcement each five minutes. The paid plan's
-requests carry 231 at one a minute, with about 1.35 dollars more for the list's object [9].
+A list reads its worlds again itself, and tells each how long to wait before it announces again: a
+quarter of an hour on a small list, hours on a large one. A free Worker carries 4,096 worlds, 2,000 of
+them read again each five minutes, and about a dollar a month over the paid plan reads them each minute
+and a half [9].
 [The site's notes](../site/README.md) have each host's commands and the keeper's.
 A proxy in front of a list must pass the `Host` header: a world is listed only by the host name it announced to.
 
