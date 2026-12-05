@@ -24,8 +24,8 @@ import { devtools } from "../map/trip.ts";
 const ROOT = resolve(import.meta.dir, "../..");
 /** A frame to a tick of the scene's clock. */
 export const FPS = TICK_RATE;
-/** The most one film may weigh: quality is given up a step at a time until it does. */
-export const FILM_MOST = 3 * 1024 * 1024;
+/** The most one film may weigh, under what the check lets a file in git weigh: quality is given up a step at a time until it does. */
+export const FILM_MOST = 1_900_000;
 
 /**
  * The stretch of the scene's clock a film shows, in seconds: it plays `seconds` from `start + fade`, and over its last
