@@ -1185,6 +1185,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const e = records.entOf.get(mount.pid);
     return e === undefined ? null : (play.playerRecOf(mount) ?? urban.riderOf(e) ?? riding.riderOf(e) ?? carry.carrierOf(e));
   };
+  riding.played = (e) => play.playerOf(e) !== null;
   combat.playerOf = (tame) => {
     const e = records.entOf.get(tame.pid);
     return e === undefined ? null : play.playerOf(e);
