@@ -59,6 +59,15 @@ function dishes(): StructureDef[] {
   ];
 }
 
+/**
+ * What an ion strike burns from its dish's slots (server/ion.ts). Its ammo facet says how the strike is drawn and named:
+ * energy, burst as a Tek bolt's. Its damage and reach are the server's rows (UplinkIonCannonDamage, Radius), not these.
+ */
+const ION_CHARGE: Def = {
+  type: "item", class: "resource", id: "core:ion_charge", stack: 5, weight: 4, label: "ion charge", color: 14,
+  ammo: { damage: 0, type: "energy", blast: 10, burst: "energy" },
+};
+
 export const UPLINK: readonly Def[] = [
   shape(),
   ...dishes(),
@@ -66,5 +75,10 @@ export const UPLINK: readonly Def[] = [
   // A tekgram, as in ARK: no engram points.
   ...making("piece_uplink", "Tek uplink", 95, 0, 1, 10, [["ingot", 800], ["polymer", 250], ["crystal", 150], ["electronics", 120], ["silica_pearls", 60], ["element", 40]], undefined, "fabricator").map((d) =>
     d.type === "engram" ? { ...d, requires: ["core:engram-piece_workstation", "core:engram-element"] } : d,
+  ),
+  ION_CHARGE,
+  // A tekgram too, made at the workstation, after the uplink.
+  ...making("ion_charge", "Ion charge", 100, 0, 1, 30, [["element", 20], ["crystal", 100], ["polymer", 50], ["electronics", 20]], undefined, "workstation").map((d) =>
+    d.type === "engram" ? { ...d, requires: ["core:engram-piece_uplink"] } : d,
   ),
 ];
