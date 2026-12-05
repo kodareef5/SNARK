@@ -294,6 +294,12 @@ async function start() {
         elapsed: seconds,
         hero: focus?.map((m) => [scene.assets.manifest.meshes[m]!.id, scene.assets.heldLevel(m, 0)]),
       }),
+      // A film is taken a frame at a time (tools/title/film.ts): the clock is set, that moment drawn, what still arrives counted.
+      titleStep: (time: number) => {
+        seconds = time;
+        update();
+        return scene.assets.residency.flying + scene.assets.residency.waiting;
+      },
     });
   let lastRender = -Infinity,
     quiet = 0,

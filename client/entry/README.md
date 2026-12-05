@@ -46,7 +46,8 @@ Edited shots are kept beside the cluster's saves. To add a player scene, write a
 
 - The default camera is in `shared/title-scene.ts`. The cast, light and portrait framing are
   in `client/core/title-shore.ts`.
-- `/flight.html?set=wynwood-shore&still=16` shows the cycle at that second.
+- `/flight.html?set=wynwood-shore&still=16` shows the cycle at that second. There `titleStep(seconds)` moves the
+  clock and draws, which is how `bun tools/title/film.ts` films the shot for the lobby site a frame at a time.
 - After a Miami map update, `bun tools/title/shore.ts var/maps/miami.parts` recuts the
   shoreline and building heights.
 - `bun run build` renders the default stills in local Chrome and caches them. Without Chrome or
