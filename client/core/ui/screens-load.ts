@@ -38,12 +38,15 @@ export class LateScreens<T> {
 
   /** Makes the stand-in `s` the screen `view` picks from the code, once it has come. True if it did now. */
   grow(s: object, view: (code: T) => { prototype: object }): boolean {
-    if (!this.code) return false;
-    const proto = view(this.code).prototype;
-    if (Object.getPrototypeOf(s) === proto) return false;
-    Object.setPrototypeOf(s, proto);
-    return true;
+    return this.code !== null && grow(s, view(this.code));
   }
+}
+
+/** Makes the stand-in `s` a screen of class `view`, which extends the stand-in's class with methods alone. True if it did now. */
+export function grow(s: object, view: { prototype: object }): boolean {
+  if (Object.getPrototypeOf(s) === view.prototype) return false;
+  Object.setPrototypeOf(s, view.prototype);
+  return true;
 }
 
 /** The menu's controls guide and Creative page (menu-pages.ts), asked for as the menu opens. */

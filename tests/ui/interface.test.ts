@@ -362,7 +362,8 @@ test("the controls guide says it is opening until its code comes, and a failed f
     await Bun.sleep(0);
     ui.pointer(0, KEY_MENU_CONTROLS, 0, 0, 0, null);
     ui.build(16 / 9, hud, null);
-    expect([menuPages.code, title()]).toEqual([code, undefined]);
+    expect(menuPages.code as unknown).toBe(code);
+    expect(title()).toBeUndefined();
     expect(ui.frame.find(KEY_CONTROL_DETAIL + 2)).not.toBeNull();
   } finally {
     menuPages.code = code;

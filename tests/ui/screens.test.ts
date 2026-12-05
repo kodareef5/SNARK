@@ -34,6 +34,7 @@ import type { FieldDock } from "../../client/core/ui/field-dock.ts";
 import { Hammer } from "../../client/core/hammer.ts";
 import type { TalkPanel } from "../../client/core/ui/talk.ts";
 import "../../client/core/device-panel-late.ts";
+import "../../client/core/editor.ts";
 import type { DevicePanel } from "../../client/core/ui/device-panel.ts";
 import { ownKinds } from "../../client/core/readers.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";

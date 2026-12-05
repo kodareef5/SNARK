@@ -8,7 +8,7 @@ import { CreatorScreen } from "./creator.ts";
 import { PanelWaiting } from "../device-panel-load.ts";
 import { EmoteMenu } from "./emotes.ts";
 import { FieldDock } from "./field-dock.ts";
-import { HammerPanel } from "./hammer.ts";
+import { HammerScreen } from "./hammer-screen.ts";
 import { MapScreen } from "./screens.ts";
 import { MenuScreen } from "./menu-screen.ts";
 import { NamePrompt } from "./tame.ts";
@@ -30,7 +30,7 @@ export function screenRows(character: ScreenRow, inventory: ScreenRow): readonly
     inventory,
     () => new StructMenu(),
     () => new PanelWaiting(),
-    () => new HammerPanel(),
+    () => new HammerScreen(),
     () => new AirRadio(),
     () => new FieldDock(),
   ];

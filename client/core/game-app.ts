@@ -99,7 +99,7 @@ import { canvasHeight, textWidth, wrapText } from "./ui/nodes.ts";
 import { glass } from "./ui/skin.ts";
 import type { EmoteMenu } from "./ui/emotes.ts";
 import type { StructMenu } from "./ui/structure.ts";
-import type { HammerPanel } from "./ui/hammer.ts";
+import type { HammerScreen } from "./ui/hammer-screen.ts";
 import type { AirRadio } from "./ui/air-support.ts";
 import type { InventoryScreen } from "./ui/inventory.ts";
 import type { FieldDock } from "./ui/field-dock.ts";
@@ -443,7 +443,7 @@ export class GameApp {
     this.builder = builder;
     this.hammer = hammer;
     this.prompts.builder = builder;
-    this.ui.screen<HammerPanel>("hammer").hammer = hammer;
+    this.ui.screen<HammerScreen>("hammer").hammer = hammer;
     readHeldPlans(session);
   }
 

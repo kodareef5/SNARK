@@ -104,6 +104,9 @@ test("code a page needs only after its first frame is not in the script the firs
     "client/core/ui/controller.ts",
     "client/core/ui/creative.ts",
     "client/core/ui/sundial.ts",
+    "client/core/ui/hammer.ts",
+    "client/core/templates.ts",
+    "shared/world/blueprint.ts",
     ...SOUND_FILES,
     ...DEBUG_FILES,
   ];
