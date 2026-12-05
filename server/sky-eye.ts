@@ -29,9 +29,13 @@ import type { ServerWorld } from "./world.ts";
 export const EYE_JUMP_TICKS = 60;
 export const EYE_PAN_TICKS = 6;
 export const EYE_STILL_TICKS = 15;
-/** Ticks a foreign eye holds a base's chunk before its tribe is told, and ticks before that base is told again. */
+/**
+ * Ticks a foreign tribe's eyes are sent a base, in all, before its tribe is told; ticks before that base is told again; and
+ * ticks between looks for who is watched.
+ */
 export const EYE_WATCHED_TICKS = 30 * 30;
 export const EYE_NOTICE_TICKS = 10 * 60 * 30;
+const WATCH_EVERY = 15;
 /** Metres the centre moves before the client is told again where it is. */
 const TELL_MOVE = 4;
 /** Metres over a point an event is asked about the sky from: clear of the ground it lies on. */
@@ -83,7 +87,12 @@ interface Eye {
   /** The chunks it holds awake, round `wokeAt` (-1 for none). */
   woke: number[];
   wokeAt: number;
-  watch: { gid: number; since: number; told: boolean } | null;
+}
+
+/** How long one tribe's eyes have been sent one base: ticks in all, and the tick it was last sent. */
+interface Watch {
+  ticks: number;
+  last: number;
 }
 
 /** What a session was last told of its eye, and a serial that changes with it. */
@@ -98,6 +107,8 @@ export class SkyEyes {
   private readonly told = new WeakMap<Client, Told>();
   /** By base gid, the tick its tribe was last told a far eye watched it. */
   private readonly noticed = new Map<number, number>();
+  /** By the watching tribe, then by base gid, how long its eyes have been sent the base. */
+  private readonly watching = new Map<number, Map<number, Watch>>();
   private most = DEFAULT_MOST;
   /** The desk a session's survivor sits at, a structure's ref, or -1 (server/rest.ts seatedAt); the host sets it. */
   operating: (c: Client) => number = () => -1;
@@ -207,7 +218,7 @@ export class SkyEyes {
     const chunk = chunkAt(world.dims, x, z);
     const e: Eye = {
       pid: c.pid, team, desk, deskX: at.x, deskZ: at.z, tx: x, tz: z, x, z, f, close: f <= EYE_BODIES_ON, jumpAt: tick,
-      chunk, cameAt: tick, held: undefined, hx: x, hz: z, health: rec.vitals?.at(V_HEALTH, tick) ?? 0, ask, woke: [], wokeAt: -1, watch: null,
+      chunk, cameAt: tick, held: undefined, hx: x, hz: z, health: rec.vitals?.at(V_HEALTH, tick) ?? 0, ask, woke: [], wokeAt: -1,
     };
     if (game.eyes.claim(c, this.source) !== null) return RESULT_BUSY;
     this.eyes.set(c, e);
@@ -222,7 +233,6 @@ export class SkyEyes {
     e.chunk = chunkAt(this.ctx.world.dims, x, z);
     e.cameAt = tick;
     e.held = undefined;
-    e.watch = null;
     this.stats.jumps++;
   }
 
@@ -293,9 +303,9 @@ export class SkyEyes {
       if (!e.close || home) e.held = undefined;
       else if (tick - e.cameAt >= EYE_STILL_TICKS && e.held !== chunk) [e.held, e.hx, e.hz] = [chunk, e.x, e.z];
       this.wake(e, e.ask.wakes !== false ? e.held : undefined);
-      this.watched(e, tick);
       this.tell(c, e);
     }
+    if (tick % WATCH_EVERY === 0) this.watched(tick);
   }
 
   /** Past the server's count, or a tribe's dishes, the newest eyes go. */
@@ -325,31 +335,43 @@ export class SkyEyes {
     }
   }
 
-  /** A foreign base under the eye's held chunk for EYE_WATCHED_TICKS: its tribe is told, once in EYE_NOTICE_TICKS a base. */
-  private watched(e: Eye, tick: number): void {
-    const { world } = this.ctx;
-    if (e.held === undefined || e.ask.notice === false) {
-      e.watch = null;
-      return;
-    }
-    let base: { gid: number; team: number; ox: number; oz: number } | null = null;
-    for (const f of world.structs.frames.listed(e.held)) {
-      if (f.team !== 0 && !world.trust.maySeeInside(e.team, f.team)) {
-        base = f;
-        break;
+  /**
+   * Each base of another tribe in the square an eye is sent bodies and rows from counts the ticks since the last look
+   * toward its tribe being told. A tribe's eyes count once, a jump away does not start the count again, and a base unsent
+   * for EYE_WATCHED_TICKS starts it again. Told at EYE_WATCHED_TICKS, once in EYE_NOTICE_TICKS a base.
+   */
+  private watched(tick: number): void {
+    const { world, game } = this.ctx, dims = world.dims, r = Math.max(game.opts.entityRadius, game.opts.structRadius);
+    for (const e of this.eyes.values()) {
+      if (e.held === undefined || e.ask.notice === false) continue;
+      let mine = this.watching.get(e.team);
+      if (!mine) this.watching.set(e.team, (mine = new Map()));
+      const cx = chunkCx(dims, e.held), cz = chunkCz(dims, e.held);
+      for (let z = Math.max(0, cz - r); z <= Math.min(dims.chunksZ - 1, cz + r); z++) {
+        for (let x = Math.max(0, cx - r); x <= Math.min(dims.chunksX - 1, cx + r); x++) {
+          for (const f of world.structs.frames.listed(z * dims.chunksX + x)) {
+            if (f.team === 0 || world.trust.maySeeInside(e.team, f.team)) continue;
+            let w = mine.get(f.gid);
+            if (w?.last === tick) continue;
+            if (!w || tick - w.last > EYE_WATCHED_TICKS) mine.set(f.gid, (w = { ticks: 0, last: tick }));
+            w.ticks += WATCH_EVERY;
+            w.last = tick;
+            if (w.ticks < EYE_WATCHED_TICKS) continue;
+            w.ticks = 0;
+            const told = this.noticed.get(f.gid);
+            if (told !== undefined && tick - told < EYE_NOTICE_TICKS) continue;
+            this.noticed.set(f.gid, tick);
+            this.ctx.log(f.team, `A far eye watched your base at ${Math.round(f.ox / STRUCT_UNITS)}, ${Math.round(f.oz / STRUCT_UNITS)} from the sky.`);
+          }
+        }
       }
     }
-    if (!base) {
-      e.watch = null;
-      return;
+    // What no eye was sent lately is forgotten.
+    for (const [team, mine] of this.watching) {
+      for (const [gid, w] of mine) if (tick - w.last > EYE_WATCHED_TICKS) mine.delete(gid);
+      if (mine.size === 0) this.watching.delete(team);
     }
-    if (e.watch?.gid !== base.gid) e.watch = { gid: base.gid, since: tick, told: false };
-    if (e.watch.told || tick - e.watch.since < EYE_WATCHED_TICKS) return;
-    e.watch.told = true;
-    const last = this.noticed.get(base.gid);
-    if (last !== undefined && tick - last < EYE_NOTICE_TICKS) return;
-    this.noticed.set(base.gid, tick);
-    this.ctx.log(base.team, `A far eye watched your base at ${Math.round(base.ox / STRUCT_UNITS)}, ${Math.round(base.oz / STRUCT_UNITS)} from the sky.`);
+    for (const [gid, told] of this.noticed) if (tick - told >= EYE_NOTICE_TICKS) this.noticed.delete(gid);
   }
 
   /** Whether an event at (x, y, z) shows to `c`'s eye: inside the square its bodies are sent from, under open sky. */

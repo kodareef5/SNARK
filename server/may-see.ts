@@ -7,6 +7,7 @@
 import { OWNER_WORLD } from "../shared/sim/field-flags.ts";
 import type { Fields } from "../shared/sim/fields.ts";
 import { SentView, UNNAMED } from "../shared/net/view.ts";
+import { stanceHeight } from "../shared/sim/character.ts";
 import { F_PLAYER } from "../shared/sim/entities.ts";
 import { HIT_NONE, castWorld } from "../shared/world/ray.ts";
 import type { CollisionWorld } from "../shared/world/collide.ts";
@@ -20,14 +21,17 @@ export const SKY_MOVE = 1;
 export const SKY_TICKS = 15;
 /** Metres a cell's top may stand over a head and still count as open: the grid's tops are a little high. */
 const HEAD_ROOM = 0.05;
+/** Metres over a body's feet its head is taken to be at the least: clear of the ground it lies on. */
+const LOWEST_HEAD = 0.3;
 /** Seats deep a rider's carrier is looked for. */
 const CARRIED_MOST = 4;
 
-/** What was last found over one body: where, when, of which life, and whether the sky is open over it. */
+/** What was last found over one body: where, how it stood, when, of which life, and whether the sky is open over it. */
 interface Cover {
   x: number;
   y: number;
   z: number;
+  stance: number;
   tick: number;
   gen: number;
   open: boolean;
@@ -70,13 +74,17 @@ export class SkySight {
   /** Whether the sky is open over entity `e`'s head, kept until it moves SKY_MOVE or SKY_TICKS pass. */
   private open(e: number, tick: number): boolean {
     const ents = this.world.ents;
-    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, gen = ents.gen[e]!;
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, gen = ents.gen[e]!, stance = ents.stance[e]!;
     let c = this.covers.get(e);
-    if (c && c.gen === gen && tick >= c.tick && tick - c.tick < SKY_TICKS && (x - c.x) ** 2 + (y - c.y) ** 2 + (z - c.z) ** 2 < SKY_MOVE * SKY_MOVE) return c.open;
-    const head = y + Math.max(1, this.world.reg.bodyHeight[ents.kind[e]!]!);
+    if (c && c.gen === gen && c.stance === stance && tick >= c.tick && tick - c.tick < SKY_TICKS && (x - c.x) ** 2 + (y - c.y) ** 2 + (z - c.z) ** 2 < SKY_MOVE * SKY_MOVE) return c.open;
+    // The head as the body stands now: one lying down fits under what a standing one would reach through.
+    const kind = ents.kind[e]!, move = this.world.reg.move[kind];
+    const head = y + Math.max(LOWEST_HEAD, move ? stanceHeight(move, stance) : this.world.reg.bodyHeight[kind]!);
     const open = this.skyOpenAt(x, head, z);
-    if (!c) this.covers.set(e, (c = { x, y, z, tick, gen, open }));
-    else [c.x, c.y, c.z, c.tick, c.gen, c.open] = [x, y, z, tick, gen, open];
+    if (!c) this.covers.set(e, (c = { x, y, z, stance, tick, gen, open }));
+    else {
+      c.x = x; c.y = y; c.z = z; c.stance = stance; c.tick = tick; c.gen = gen; c.open = open;
+    }
     return open;
   }
 
