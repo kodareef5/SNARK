@@ -30,7 +30,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{border-color:var(-
 .filters select{flex:1 1 130px;max-width:100%}
 button{color:var(--night);background:var(--ice);border-color:var(--ice);font-weight:700;padding:10px 20px;cursor:pointer}
 
-.worlds{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+.worlds{list-style:none;margin:0;padding:0;display:grid;gap:12px;align-items:start;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
 .world{position:relative;display:grid;gap:8px;align-content:start;min-width:0;padding:16px;border:1px solid var(--edge);border-radius:10px;background:var(--glass)}
 .world:hover,.world:focus-within{border-color:var(--ice)}
 .world.full:hover{border-color:var(--edge)}
