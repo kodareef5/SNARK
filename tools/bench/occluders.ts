@@ -15,6 +15,7 @@ import { OCCLUDER } from "../../client/core/render/hide.ts";
 import type { ChunkBatch } from "../../client/core/render/passes/near-store.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
+import "../../client/core/effects-late.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { compileContent } from "../../shared/content/registry.ts";

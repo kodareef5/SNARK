@@ -55,7 +55,8 @@ import type { ScreenPlayer, VideoHost } from "./video/player.ts";
 import type { FaceScreens } from "./video/faces.ts";
 import type { PrintHost } from "./render/prints.ts";
 import { Feedback } from "./feedback.ts";
-import { Shots } from "./shots.ts";
+import type { Shots } from "./shots.ts";
+import { EFFECTS_CODE, HeldShots } from "./effects-load.ts";
 import type { SoulShow } from "./soul-show.ts";
 import { SupplyView } from "./supply.ts";
 import { Falling } from "./rubble.ts";
@@ -110,7 +111,7 @@ import { KEY_ZONE_LOOK, KEY_ZONE_MOVE, TouchPlay, type TouchTarget } from "./tou
 import type { GameUi } from "./ui/game-ui.ts";
 import { TRAVEL_REFRESH_MS, type TravelBase } from "./ui/travel-base.ts";
 import { arrivalAddress, joinAddress, serverAddress, siteLinks, type ClusterList, type Page } from "./travel.ts";
-import { WaterHits } from "./water-hits.ts";
+import type { WaterHits } from "./water-bodies.ts";
 
 /** What hands round a creature cannot do, so a body holding one neither sends nor predicts them (server/carry.ts). */
 const HANDS_FULL = BTN_PRIMARY | BTN_MELEE | BTN_RELOAD | BTN_PRONE;
@@ -154,14 +155,19 @@ export class GameApp {
   private readonly missileTrails: FramePart = { step: (f) => (this.missileTrail ??= JET_CODE.code?.trail() ?? null)?.step(f) };
   /** Tells the voice port where each speaker is (voice/heard.ts). */
   private readonly heard = new Heard();
-  /** Finds what meets water each frame, into the frame's ring (water-hits.ts). */
-  private readonly waterHits: WaterHits;
+  /** Finds what meets water each frame, into the frame's ring (water-bodies.ts), once the effects' code has come. */
+  private readonly waterHits: FramePart = { step: (f) => this.effects()?.water.step(f) };
+  /** The server's SplashSensitivity, kept for the finder. */
+  private splashSensitivity = 1;
   get vehicleTelemetry(): VehicleTelemetry { return this.dash.telemetry; }
   readonly feedback = new Feedback();
   /** Laser dots this frame (client/core/render/laser.ts). */
   readonly lasers = new Lasers();
   private readonly shotSample = new RemoteSample();
-  readonly shots: Shots;
+  /** Shots told before the effects' code came (effects-load.ts). */
+  private readonly heldShots = new HeldShots();
+  /** For tests and tools, which have the effects' code from the start. */
+  get shots(): Shots { return this.effects()!.shots; }
   /** The soul balls thrown, opened, streaming and caught (soul-show.ts), made once their code has come (soul-late.ts); null before. */
   souls: SoulShow | null = null;
   readonly supply: SupplyView;
@@ -306,7 +312,6 @@ export class GameApp {
     this.pack = pack;
     this.f = new AppFrame(session, this.controls, this.ui, this.hud, this.cam, this.remote, pack, this.sky, this.director.view, this.lasers, new SeatedAim(reg, pack));
     this.f.feed = this.feed.shown;
-    this.waterHits = new WaterHits(this.f.waterHits);
     this.prompts = new Prompts(reg, this.builder, this.vehiclePlacement);
     this.shimmer.aimed = () => this.prompts.target;
     this.shine.aimed = () => this.prompts.searchAimed;
@@ -356,8 +361,6 @@ export class GameApp {
     installFieldIcons(this.ui.frame);
     // The Storage tab's page comes as its own file, which the first frame does not wait for, and draws with these (D906).
     void import("./ui/storage.ts").then((m) => (this.ui.screen<MenuScreen>("menu").storage = new m.StoragePage({ textWidth, wrapText, glass })), () => {});
-    this.shots = new Shots(reg);
-    this.shots.onWater = this.waterHits.shot;
     this.supply = new SupplyView(reg, pack);
     this.breaks = new BreakEffects(reg, pack.palette);
     // Whoever else follows structure rows adds itself the same way; each is told in the order it was added.
@@ -801,7 +804,7 @@ export class GameApp {
     this.pacer.hz = this.ui.settings.frameRate;
     this.governor.target = Math.max(TARGET_MS, this.pacer.hz > 0 ? this.pacer.interval : 0);
     this.governor.shares = true;
-    this.governor.frame(this.nowMs, this.interval, ours, packet.assetUploads.length + packet.texUploads.length > 0, work, crowns * PHONE_MS.triangle, city * PHONE_MS.triangle, (this.scene?.screens.mask ?? 0) | (this.scene?.prints.mask ?? 0) | (this.scene?.eye ? EYE_DRAWN : 0));
+    this.governor.frame(this.nowMs, this.interval, ours, packet.assetUploads.length + packet.texUploads.length > 0, work, crowns * PHONE_MS.triangle, city * PHONE_MS.triangle, (this.scene?.fx?.screens.mask ?? 0) | (this.scene?.prints.mask ?? 0) | (this.scene?.eye ? EYE_DRAWN : 0));
     this.session.prediction.page(ours, packet, this.scene?.assets.residency, this.governor, this.dpr, width, height);
   }
 
@@ -1069,6 +1072,26 @@ export class GameApp {
     return true;
   }
 
+  /** The shots and what finds the water, made once the effects' code has come; the shots handed to the scene once there is one. */
+  private effects(): { readonly shots: Shots; readonly water: WaterHits } | null {
+    const code = EFFECTS_CODE.code;
+    if (!code) return null;
+    if (!this.effectsMade) {
+      const shots = new code.Shots(this.shown), water = new code.WaterHits(this.f.waterHits);
+      water.sensitivity = this.splashSensitivity;
+      shots.onWater = water.shot;
+      this.effectsMade = { shots, water };
+    }
+    const made = this.effectsMade;
+    if (this.scene && this.scene.shots !== made.shots) {
+      this.scene.shots = made.shots;
+      // What shots strike, and where a vehicle's gun is, come in a file the first frame does not wait for.
+      void import("./shot-strikes-late.ts").then((m) => m.strikes(this.f, made.shots), () => {});
+    }
+    return made;
+  }
+  private effectsMade: { readonly shots: Shots; readonly water: WaterHits } | null = null;
+
   /** The soul balls' shows, made once their code has come and handed to the scene once there is one. */
   private soulShow(): SoulShow | null {
     if (!this.souls && Scene.soul) {
@@ -1086,16 +1109,14 @@ export class GameApp {
       this.shown = session.registry;
       f.seatedAim = new SeatedAim(this.shown, this.pack);
       this.ui.registry = this.shown;
-      this.shots.reg = this.shown;
+      if (this.effectsMade) this.effectsMade.shots.reg = this.shown;
       if (this.souls) this.souls.reg = this.shown;
     }
     if (!this.scene) {
       // Sounds share the asset port, each side taking only what it asked for.
       this.split = this.sound && this.stream ? new SplitPort(this.stream.port) : null;
       this.scene = new Scene(world, this.reg, this.pack, this.split ? { manifest: this.stream!.manifest, port: this.split.assets } : this.stream, { farPalms: this.tools?.farPalms ?? false });
-      this.scene.shots = this.shots;
-      // What shots strike, and where a vehicle's gun is, come in a file the first frame does not wait for.
-      void import("./shot-strikes-late.ts").then((m) => m.strikes(f, this.shots), () => {});
+      this.effects();
       this.scene.waterHits = this.f.waterHits;
       this.scene.supply = this.supply;
       this.scene.characters.edition = session.peopleBook.editionColours;
@@ -1178,8 +1199,12 @@ export class GameApp {
     // Sound takes its copy of the shots, hits and tames before the tracers and hit marks use them up.
     this.sounds?.absorb(session.events, session.fired, Math.max(0, session.tamed.length - this.tamedHeard));
     this.tamedHeard = session.tamed.length;
-    this.shots.absorb(session, world, sceneMs, this.remote);
-    this.shots.step(world, this.remote, session.tickClock, sceneMs);
+    const shots = this.effects()?.shots;
+    if (shots) {
+      this.heldShots.give(session, sceneMs);
+      shots.absorb(session, world, sceneMs, this.remote);
+      shots.step(world, this.remote, session.tickClock, sceneMs);
+    } else this.heldShots.hold(session, sceneMs);
     scene.shotTick = session.tickClock;
     // Blows that landed on bodies near: each is drawn snapping back where it was struck (render/impact-springs.ts).
     if (session.impacts.length > 0) {
@@ -1209,7 +1234,8 @@ export class GameApp {
     // Fragments count from their break's tick by the clock this client hears the server's ticks on.
     this.falling!.absorb(session.rubble, sceneMs, cam.x, cam.y, cam.z, session.renderClock);
     // Collapses told from afar: a column of dust over each (render/dust-columns.ts).
-    for (const fell of session.collapses) scene.dust.add(fell, sceneMs);
+    const dust = scene.fx?.dust;
+    if (dust) for (const fell of session.collapses) dust.add(fell, sceneMs);
     session.collapses.length = 0;
     this.falling!.step(sceneMs, session.renderClock);
     const beams = scene.beams;
@@ -1252,20 +1278,23 @@ export class GameApp {
     session.holdNodes(scene.assets.tier.nodes.chunks);
     scene.characters.corpseMotions = session.corpseMotions;
     // Damage numbers are drawn with the world, where the server's rule and the reader's setting let them.
-    scene.damage.enabled = session.damageNumbers && this.ui.settings.damageNumbers;
+    if (scene.fx) scene.fx.damage.enabled = session.damageNumbers && this.ui.settings.damageNumbers;
     // A scene the Screens page holds the ball to comes before the world's own setting.
     scene.orbOnly = heldScene(session.screens[0], session.orbOnly);
     scene.orbGain = session.orbGain;
-    this.waterHits.sensitivity = session.splashSensitivity;
-    scene.splashes.strength = session.splashStrength;
+    this.splashSensitivity = session.splashSensitivity;
+    if (this.effectsMade) this.effectsMade.water.sensitivity = session.splashSensitivity;
+    if (scene.fx) scene.fx.splashes.strength = session.splashStrength;
     if (scene.splashMeshes) scene.splashMeshes.least = session.splashMeshSize;
     const player = this.screenHost && Scene.orb ? (this.screenPlayer ??= new Scene.orb.ScreenPlayer(this.screenHost)) : null;
     scene.orbScreen = player?.step({ state: session.screens[0], tick: session.renderClock, option: this.ui.settings.videoScreens, tierVideo: scene.assets.tier.orb.video, sites: session.world?.orbs, cam: this.cam, height, now: nowMs, artIdle: scene.assets.residency.flying + scene.assets.residency.waiting === 0 }) ?? null;
-    const screens = scene.screens;
-    screens.states = session.screens;
-    screens.tick = session.renderClock;
-    screens.option = this.ui.settings.videoScreens;
-    if (this.loadFaces) screens.request(this.loadFaces, nowMs);
+    const screens = scene.fx?.screens;
+    if (screens) {
+      screens.states = session.screens;
+      screens.tick = session.renderClock;
+      screens.option = this.ui.settings.videoScreens;
+      if (this.loadFaces) screens.request(this.loadFaces, nowMs);
+    }
     scene.wants = this.texgen?.wants ?? null;
     scene.roadLighting.distant = session.roadLights;
     scene.roadLighting.clock = session.renderClock;
@@ -1292,7 +1321,7 @@ export class GameApp {
     f.steady = this.governor.level > 0 ? ` (${this.governor.level} down: ${this.governor.name})` : "";
     fill.session = session; fill.remote = this.remote; fill.fps = this.fps; fill.scale = this.unit; fill.nowMs = nowMs; fill.frame = f;
     fillHud(hud, fill);
-    this.feedback.absorb(session, this.reg, f.sceneMs, f.scene.damage);
+    this.feedback.absorb(session, this.reg, f.sceneMs, f.scene.damageTo);
     this.feedback.fill(hud.combat, cam, c.yaw, alive, f.sceneMs, session.hitMarkers);
     fillOverhead(hud.overhead, session, this.remote, cam, f.scene.characters, alive && !hud.out && !hud.feed ? f.eyeNow : -1, c.yaw, c.pitch, f.lookReach);
     fillSpeech(hud.overhead, session, this.remote, cam, f.scene.characters, !body.firstPerson);

@@ -33,8 +33,6 @@ export interface LooseLooks {
   readonly regionsOfKind: Uint8Array;
   /** 1 for kinds drawn with their pitch, which the bodies' pass draws on a bone. */
   readonly pitched: Uint8Array;
-  /** The kind of the supply capsule's prop where the pack has its model, which the supply drops' pass draws, or -1. */
-  readonly capsuleKind: number;
   readonly characters: Characters;
   readonly clouds: Clouds;
   readonly dropped: Dropped;
@@ -110,7 +108,8 @@ export class LooseEntities implements Pass {
   private readonly packed = new Set<number>();
   private readonly breakForm: Uint8Array;
   private readonly pitched: Uint8Array;
-  private readonly capsuleKind: number;
+  /** The kind of the supply capsule's prop where the pack has its model, which the supply drops' pass draws, or -1. The scene sets it once that pass has come. */
+  capsuleKind = -1;
   private readonly characters: Characters;
   private readonly clouds: Clouds;
   private readonly dropped: Dropped;
@@ -154,7 +153,6 @@ export class LooseEntities implements Pass {
       for (let q = 1; q < 5; q++) this.finishOfKind[k * 6 + 1 + q] = looks.regionsOfKind[k * 5 + q]!;
     });
     this.pitched = looks.pitched;
-    this.capsuleKind = looks.capsuleKind;
     this.characters = looks.characters;
     this.clouds = looks.clouds;
     this.dropped = looks.dropped;

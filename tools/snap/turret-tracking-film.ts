@@ -2,6 +2,7 @@
 import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import "../../client/core/effects-late.ts";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { linesOf, newLine } from "../../client/core/mounts-late.ts";
 import { Camera } from "../../client/core/render/camera.ts";

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import "../../client/core/render/city-late.ts";
+import "../../client/core/effects-late.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import { Falling } from "../../client/core/rubble.ts";
 import type { Rubble } from "../../client/core/session.ts";

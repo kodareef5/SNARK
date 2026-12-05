@@ -25,6 +25,7 @@ import { CITY_BUFFER, CITY_SLOTS } from "../../client/core/render/farcity.ts";
 import { DRAW_DETAILS, DRAW_SCREENS, DRAW_RANGED, DRAW_TEXTURED, TRANSIENT_BUFFER, type FramePacket } from "../../client/core/render/packet.ts";
 import { NODE_BUFFERS, Scene } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
+import "../../client/core/effects-late.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { CHUNK_SIZE, chunkCount, mapSizeX, mapSizeZ } from "../../shared/coords.ts";
 import { parsePack, type Pack } from "../../shared/pack/pack.ts";

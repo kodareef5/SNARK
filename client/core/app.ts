@@ -3,6 +3,8 @@ import type { Pack } from "../../shared/pack/pack.ts";
 import { GameApp, type ClientAssets } from "./game-app.ts";
 import type { ClientSession } from "./session.ts";
 import { Ui } from "./ui/ui.ts";
+// Tools and tests draw the effects from the start; a page fetches them after its first frame.
+import "./effects-late.ts";
 
 export { MEASURED_VOLUME, type ToolOrders } from "./tool-hooks.ts";
 
