@@ -4,6 +4,7 @@
 // `bun tools/bench/rooms.ts` runs these alone; `bun run bench` does not.
 
 import "../../client/core/render/city-late.ts";
+import "../../client/core/effects-late.ts";
 import { RoomFinder, Rooms } from "../../client/core/render/rooms.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import { CORE_CONTENT } from "../../content/core.ts";

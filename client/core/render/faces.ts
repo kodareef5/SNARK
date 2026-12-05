@@ -12,7 +12,7 @@ import { SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES } from "../../../shared/pack/pa
 import { blendSome, clampFace, facePivots, headBound, FaceReader, FACE_JAW, FACE_PIVOTS, type FaceTable, type HeadBound } from "../../../shared/people/faces.ts";
 import type { Tier } from "../assets/tiers.ts";
 import type { AssetUpload } from "../assets/residency.ts";
-import { FRAGMENT_SLOTS, FRAGMENT_SLOT_SPAN } from "./fragment-meshes.ts";
+import { FRAGMENT_SLOTS, FRAGMENT_SLOT_SPAN } from "./far.ts";
 import { guideSkin } from "./hair-motion.ts";
 
 /** Slots of made heads on the card, two a head (its level and its surface): the end of the far span, after the fragments'. */

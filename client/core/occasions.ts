@@ -15,7 +15,7 @@ import { MODE_FLYER, MODE_SWIM } from "../../shared/sim/character.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
 import { ACT_NONE } from "../../shared/sim/weapon.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
-import type { Corpse } from "./ragdoll.ts";
+import type { Corpse } from "./ragdoll-load.ts";
 import type { RemoteSample } from "./session.ts";
 
 /** A body leaving a survivor's arms in the air at this speed or more is thrown, not put down. Metres a second. */

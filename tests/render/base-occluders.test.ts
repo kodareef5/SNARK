@@ -4,7 +4,8 @@
 
 import { expect, test } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
-import { BasePlates, PLATE_NONE, PLATE_SLAB, PLATE_WALL } from "../../client/core/render/base-occluders.ts";
+import { PLATE_NONE } from "../../client/core/render/base-load.ts";
+import { BasePlates, PLATE_SLAB, PLATE_WALL } from "../../client/core/render/base-occluders.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { OCCLUDER } from "../../client/core/render/hide.ts";
 import { TEK_PHASE_MS } from "../../client/core/render/tek-wall-view.ts";

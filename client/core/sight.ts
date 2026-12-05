@@ -283,12 +283,12 @@ export class Sight implements FramePart {
       lookYaw += this.shook[0]!;
       lookPitch += this.shook[1]!;
     }
-    const shake = f.scene.blasts.shake;
+    const shake = f.scene.fx?.blasts.shake;
     if (session.breachShake > 0) {
-      if (settings.viewShake) shake.add(session.breachShake, nowMs);
+      if (shake && settings.viewShake) shake.add(session.breachShake, nowMs);
       session.breachShake = 0;
     }
-    if (settings.viewShake && shake.ringing(nowMs)) {
+    if (shake && settings.viewShake && shake.ringing(nowMs)) {
       // A blast near, or the viewer's own launcher, shakes the view; the look sent does not move.
       shake.turn(nowMs, f.ui.touch ? SHAKE_TOUCH : SHAKE_MOST, this.shook);
       lookYaw += this.shook[0]!;

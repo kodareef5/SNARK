@@ -1,9 +1,12 @@
 // Car rigid-body math shared by wheel forces, static collision and authoritative dynamic contacts.
 import { quatAxis, quatMul, quatNormalize, quatRotate, quatUnrotate, type Numbers } from "../math/quat.ts";
 import { detAtan2, detCos, detSin, len3 } from "../math/scalar.ts";
-import { vehicleMass } from "./vehicle-drivetrain.ts";
 import { vehicleRotation, type VehicleFrame } from "./vehicle-frame.ts";
 import type { VehicleHullSpec } from "./vehicle.ts";
+
+export function vehicleMass(spec: { readonly mass?: number }, state: { readonly payloadMass: number }): number {
+  return (spec.mass ?? 1100) + (Number.isFinite(state.payloadMass) ? Math.max(0, state.payloadMass) : 0);
+}
 
 /** x/y/z is the authored ground-base origin. Linear velocity is at the COM. Body-local omega is (-pitchRate,yawRate,rollRate). */
 export interface VehicleRigidState extends VehicleFrame {

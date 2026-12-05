@@ -44,7 +44,7 @@ const JUMP = 4000;
 const CHROME_MOST = 8e9;
 
 /** The head of the map file at `path`, read alone. */
-function headOf(path: string): MapHead {
+export function headOf(path: string): MapHead {
   const fd = openSync(path, "r");
   try {
     const start = new Uint8Array(16);
@@ -58,7 +58,7 @@ function headOf(path: string): MapHead {
 }
 
 /** The link to `port` in a process of its own (tools/map/link.ts), so its hops never wait on the server's loop. */
-async function linkApart(port: number, mbit: number, latency: number): Promise<{ port: number; stop(): void }> {
+export async function linkApart(port: number, mbit: number, latency: number): Promise<{ port: number; stop(): void }> {
   const child = Bun.spawn([process.execPath, join(import.meta.dir, "link.ts"), String(port), String(mbit), String(latency)], { stdout: "pipe", stderr: "inherit" });
   const reader = child.stdout.getReader();
   let text = "";
@@ -82,6 +82,8 @@ interface Page {
   send(method: string, params?: object): Promise<any>;
   value<T>(expression: string): Promise<T>;
   shot(path: string): Promise<void>;
+  /** Calls `listener` with the params of each event `method` the page sends from now on. */
+  on(method: string, listener: (params: any) => void): void;
 }
 
 export async function devtools(profile: string): Promise<Page & { close(): void }> {
@@ -97,8 +99,10 @@ export async function devtools(profile: string): Promise<Page & { close(): void 
   await new Promise((go) => (ws.onopen = go));
   let id = 0;
   const waiting = new Map<number, { ok: (r: any) => void; fail: (e: Error) => void }>();
+  const listeners = new Map<string, ((params: any) => void)[]>();
   ws.onmessage = (e) => {
     const m = JSON.parse(String(e.data));
+    if (!m.id && m.method) for (const listener of listeners.get(m.method) ?? []) listener(m.params);
     const w = m.id ? waiting.get(m.id) : undefined;
     if (!w) return;
     waiting.delete(m.id);
@@ -122,6 +126,7 @@ export async function devtools(profile: string): Promise<Page & { close(): void 
       const s = await send("Page.captureScreenshot", { format: "png" });
       writeFileSync(path, Buffer.from(s.data, "base64"));
     },
+    on: (method, listener) => void listeners.set(method, [...(listeners.get(method) ?? []), listener]),
     close: () => ws.close(),
   };
 }

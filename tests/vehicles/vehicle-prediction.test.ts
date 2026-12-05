@@ -3,6 +3,7 @@ import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { BTN_JUMP, BTN_USE } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { Harness } from "../fixtures/net.ts";
+import { DRIVE_CODE, VEHICLES, waitForVehicles } from "../../client/core/vehicle-load.ts";
 
 test("damage changes mechanical condition once; health regeneration does not invalidate driving prediction", () => {
   const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [] });
@@ -102,4 +103,49 @@ test("an authoritative snapshot ahead of a stalled client advances the body's ti
     expect(s.stats.stateCorrections).toBe(states);
     expect(s.prediction.differences).toEqual([]);
   } finally { h.host.shutdown(); }
+});
+
+test("the first frame waits for the vehicles' code only while the own body is seated", () => {
+  const here = VEHICLES.here, asked: number[] = [], ask = () => { asked.push(1); return Promise.resolve(); };
+  VEHICLES.here = false;
+  try {
+    // On foot, the first frame is drawn without it and asks for it after.
+    expect([waitForVehicles(0, false, ask), asked.length]).toEqual([false, 0]);
+    expect([waitForVehicles(1, false, ask), asked.length]).toEqual([false, 1]);
+    // Seated, the first frame waits for it; a later frame asks again and draws.
+    expect([waitForVehicles(0, true, ask), asked.length]).toEqual([true, 2]);
+    expect([waitForVehicles(3, true, ask), asked.length]).toEqual([false, 3]);
+    VEHICLES.here = true;
+    expect([waitForVehicles(0, true, ask), asked.length]).toEqual([false, 3]);
+  } finally { VEHICLES.here = here; }
+});
+
+test("a car got into before the vehicles' code comes is drawn as sent, then predicted", () => {
+  const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [] });
+  const code = DRIVE_CODE.code;
+  DRIVE_CODE.code = null;
+  try {
+    const s = h.join("early-driver"), pilot = h.pilots[0]!;
+    h.run(1500);
+    expect(s.vehicleContacts).toBeNull();
+    const spawn = h.world.spawn, car = h.host.spawnVehicle("core:compact", spawn.x + 1.6, spawn.z - .12, 0, Math.PI);
+    h.host.urban.mount(h.client(s)!, car);
+    h.run(800);
+    h.run(1500, () => { pilot.moveZ = 1; });
+    // The seat is taken and the car moves; the page draws it where the server sends it, predicting nothing.
+    const ents = h.world.ents;
+    expect(s.driving).toBe(car);
+    expect(s.predicting).toBe(false);
+    expect(Math.hypot(ents.x[car]! - spawn.x - 1.6, ents.z[car]! - spawn.z + .12)).toBeGreaterThan(1);
+    expect(Math.hypot(s.own.x - ents.x[car]!, s.own.z - ents.z[car]!)).toBeLessThan(2);
+    DRIVE_CODE.code = code;
+    h.run(500, () => { pilot.moveZ = 0; });
+    expect(s.vehicleContacts).not.toBeNull();
+    expect(s.predicting).toBe(true);
+    const corrections = s.stats.corrections, start = s.simTick;
+    s.prediction.enabled = true;
+    h.run(3000, () => { const age = s.simTick - start; pilot.moveZ = age < 90 ? 1 : 0; pilot.moveX = age >= 30 && age < 60 ? 1 : 0; });
+    expect(s.stats.corrections).toBe(corrections);
+    expect(s.prediction.differences).toEqual([]);
+  } finally { DRIVE_CODE.code = code; h.host.shutdown(); }
 });

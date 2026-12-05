@@ -12,7 +12,7 @@ import { Rng } from "../../shared/rng.ts";
 import { BTN_SPRINT, Body, stepBody } from "../../shared/sim/character.ts";
 import { BAIL } from "../../shared/sim/skate-state.ts";
 import { stepVehicleBody, vehicleStep } from "../../shared/sim/vehicle-body.ts";
-import { createVehicle, stepVehicle } from "../../shared/sim/vehicle.ts";
+import { createVehicle, stepVehicle } from "../../shared/sim/vehicle-chassis.ts";
 import { floatingKinds, landmarkKinds } from "../../shared/world/city.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
 import { MAX_CORNERS, hullFault } from "../../shared/world/convex.ts";

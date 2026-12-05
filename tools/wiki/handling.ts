@@ -15,7 +15,8 @@ import { TICK_DT, TICK_RATE } from "../../shared/coords.ts";
 import { clamp, TAU } from "../../shared/math/scalar.ts";
 import { boatRestY, createBoat, stepBoat, type BoatState, type BoatWorld } from "../../shared/sim/boat.ts";
 import { createHelicopter, stepHelicopter, type HelicopterInput, type HelicopterState, type HelicopterWorld } from "../../shared/sim/helicopter.ts";
-import { createVehicle, stepVehicle, boatDrives, type BoatVehicleDefinition, type CarState, type RotorVehicleDefinition, type VehicleDefinition, type VehicleSpec, type VehicleWorld, type WheelVehicleDefinition } from "../../shared/sim/vehicle.ts";
+import { boatDrives, type BoatVehicleDefinition, type CarState, type RotorVehicleDefinition, type VehicleDefinition, type VehicleSpec, type VehicleWorld, type WheelVehicleDefinition } from "../../shared/sim/vehicle.ts";
+import { createVehicle, stepVehicle } from "../../shared/sim/vehicle-chassis.ts";
 import { DEFAULT_DRIVETRAIN, engineTorqueAt, vehicleMass } from "../../shared/sim/vehicle-drivetrain.ts";
 import { OFFROAD } from "../../shared/world/vehicle-surface.ts";
 

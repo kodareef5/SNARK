@@ -233,6 +233,7 @@ export class GlRenderer {
   prints!: PictureArray;
   private printsBegun = false;
   private fieldsBegun = false;
+  private screensBegun = false;
   /** Whether far buildings take their own program (programs.ts flatFar); a bench's `?probe=nofarflat` draws them with flat's. */
   private readonly farFlat = !GlRenderer.probes.has("nofarflat");
   /** Whether the far city's draws there take theirs (programs.ts cityFar); `?probe=nocityfar` draws them with flatFar's. */
@@ -453,7 +454,7 @@ export class GlRenderer {
     this.screen = { texture: null, w: 0, h: 0 };
     this.faces = { texture: null, layers: 0, from: null, to: null, frames: [] };
     this.prints = new PictureArray(gl, UNIT.prints);
-    this.printsBegun = this.fieldsBegun = false;
+    this.printsBegun = this.fieldsBegun = this.screensBegun = false;
     this.programs.clear();
     this.linked.clear();
     this.neutral = [];
@@ -680,6 +681,11 @@ export class GlRenderer {
     // The fields' shell comes with their code, which tells the page nothing: its program is begun the first frame after.
     if (LATE.field !== null && !this.fieldsBegun) {
       this.fieldsBegun = true;
+      this.late();
+    }
+    // So does the screens' program, with the effects.
+    if (LATE.screens !== null && !this.screensBegun) {
+      this.screensBegun = true;
       this.late();
     }
     this.prints.size(p.printSide, p.printLayers);

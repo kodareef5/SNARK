@@ -6,7 +6,7 @@ const ROOT = join(import.meta.dir, "../..");
 /** Each family's own file, the list, and what leads back to it: any may be the first a process loads, a mod's file among them. */
 const FIRST = [
   ...readdirSync(join(ROOT, "shared/sim/families")).filter((f) => f.endsWith(".ts")).map((f) => `shared/sim/families/${f}`),
-  "shared/sim/families.ts", "shared/sim/vehicle.ts", "shared/sim/vehicle-body.ts", "shared/world/vehicle-meet.ts", "shared/world/vehicle-shapes.ts",
+  "shared/sim/families.ts", "shared/sim/family-steps.ts", "shared/sim/vehicle.ts", "shared/sim/vehicle-checks.ts", "shared/sim/vehicle-start.ts", "shared/sim/vehicle-body.ts", "shared/world/vehicle-meet.ts", "shared/world/vehicle-shapes.ts",
 ];
 /** Loads `file` first, then asks every family of the stock vehicles, so the list is made after it. */
 const script = (file: string) =>

@@ -6,29 +6,12 @@
 // The capsule lies along the thing's own +Z, its length, and is centred on its middle. Thrown, it starts along the throw
 // with the throw's speed and a spin end over end about the thrower's right, as a thing flicked from the hand turns.
 
-import { ANIM_ACTION_SHIFT } from "../anim/pose.ts";
 import { Ragdoll, type RagdollDef } from "../anim/ragdoll.ts";
 import { Solved, type Skeleton } from "../anim/skeleton.ts";
 import { detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { quatRotate } from "../math/quat.ts";
 import type { CollisionWorld } from "../world/collide.ts";
 import { TICK_DT } from "../coords.ts";
-
-/**
- * A thing in flight is a bag whose hold is this (shared/anim/pose.ts AnimState.setAction), so that a client draws it
- * along the way its length points, as a stuck arrow is drawn, and not lying flat.
- */
-export const LOOSE_FLIGHT = 1;
-
-/** Whether a body's packed anim word (EntityStore.pose) says a thing in flight. */
-export function inFlight(anim: number): boolean {
-  return ((anim >>> ANIM_ACTION_SHIFT) >>> 3 & 7) === LOOSE_FLIGHT;
-}
-
-/** How far a bag lying is drawn turned from its yaw by its entity `id`, in 65536ths of a turn, so things dropped together do not lie in line. */
-export function droppedTurn(id: number): number {
-  return Math.imul(id, 0x9e3779b1) >>> 16;
-}
 
 /** Half its length along +Z, its radius, and its mass in kg. */
 export interface LooseShape {

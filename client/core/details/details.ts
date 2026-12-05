@@ -26,7 +26,7 @@ import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { MAX_VIEW } from "../../../shared/net/view.ts";
 import type { Tier } from "../assets/tiers.ts";
 import { Occasions, type DrawnGait, type Happening, type ShotEnd, type Viewer } from "../occasions.ts";
-import { corpseDownAt, type Corpse } from "../ragdoll.ts";
+import { corpseDownAt, type Corpse } from "../ragdoll-load.ts";
 import { LOW } from "../render/atmosphere.ts";
 import type { Camera } from "../render/camera.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_LIT, DETAIL_PUFF, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, DETAIL_WAKE, GLOW_STEPS, MAX_DETAILS, SMOKE_STEPS, SPECKS_LEAST, SPECKS_MOST, type FramePacket } from "../render/packet.ts";

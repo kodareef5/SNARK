@@ -34,6 +34,7 @@ import type { FieldDock } from "../../client/core/ui/field-dock.ts";
 import { Hammer } from "../../client/core/hammer.ts";
 import type { TalkPanel } from "../../client/core/ui/talk.ts";
 import "../../client/core/device-panel-late.ts";
+import "../../client/core/editor.ts";
 import "../../client/core/sky-late.ts";
 import "../../client/core/terminal-late.ts";
 import type { TerminalScreen } from "../../client/core/ui/terminal.ts";
@@ -42,6 +43,7 @@ import { closeSky, openSky } from "../../client/core/sky-view.ts";
 import type { SkyScreen } from "../../client/core/ui/sky-screen.ts";
 import type { DevicePanel } from "../../client/core/ui/device-panel.ts";
 import { ownKinds } from "../../client/core/readers.ts";
+import { playScreens } from "../../client/core/ui/screens-load.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { ROW_BUTTON, ROW_TEXT, writePanel } from "../../shared/net/panel.ts";
 import { OWN_PANEL } from "../../shared/net/protocol.ts";
@@ -334,6 +336,28 @@ test("the map takes a finger's drag through the list, with no click", () => {
   ui.pointer(1, KEY_MAP_IMAGE, cx + 60, cy, 0, session, 1);
   expect(hud.chart.fullU).toBeLessThan(before);
   expect(heard).toEqual([]);
+});
+
+test("the map's key opens it while its code comes, Escape shuts it, and it stays shut once the code is in", async () => {
+  const code = playScreens.code!, { session } = fakeSession(), hud = new HudModel();
+  hud.chart = new Chart(hf, palette);
+  try {
+    playScreens.code = null;
+    const ui = new Ui(), map = ui.screen<MapScreen>("map");
+    ui.key("KeyM", true, false, session);
+    ui.build(16 / 9, hud, session);
+    expect([map.isOpen(), ui.frame.find(KEY_MAP_IMAGE)?.text, map instanceof code.MapScreen]).toEqual([true, "Opening the map…", false]);
+    ui.key("KeyM", false, false, session);
+    ui.key("Escape", true, false, session);
+    await Bun.sleep(0);
+    ui.build(16 / 9, hud, session);
+    expect([map.isOpen(), map instanceof code.MapScreen]).toEqual([false, true]);
+    ui.key("KeyM", true, false, session);
+    ui.build(16 / 9, hud, session);
+    expect(ui.frame.find(KEY_MAP_IMAGE)?.text).toBe("");
+  } finally {
+    playScreens.code = code;
+  }
 });
 
 test("the free wheel goes to the first open screen that takes it, and a right press reaches a screen with its button", () => {

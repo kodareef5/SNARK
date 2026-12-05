@@ -30,8 +30,10 @@ const MB = 1024 * KB;
  * before the first frame, so that building does not stop for it. The rest are waste the build can always avoid.
  */
 export const FIRST_FRAME_BUDGET = 1200 * KB;
-/** The reaction curves, which a page fetches after its first frame and waits for before it joins a world. */
+/** The reaction curves, which a page fetches beside its script and waits for before it joins a world. */
 export const REACTION_CURVES_BUDGET = 96 * KB;
+/** The reaction curves' file in a built client (shared/anim/reaction-late.ts). */
+export const CURVES_FILE = "reaction-late.js";
 /** What a page that boots the renderer for one subject, the wiki's studio or the person stage, fetches before it draws. */
 const PREVIEW_BUDGET = 1200 * KB;
 const BUDGETS: Record<string, number> = {
@@ -62,7 +64,7 @@ export function weigh(dist: string): boolean {
   const titleBytes = (files: string[]): number => files.filter(n => existsSync(join(dist, n))).reduce((total, n) => total + size(n), 0);
   const fileOf = (role: string, format?: TextureFormat): number => m.files.filter((f) => f.role === role && (!format || f.format === format)).reduce((s, f) => s + f.bytes, 0);
   const boot = `assets/${m.files[m.boot]!.name}`;
-  const { script, fetched, first } = firstFrame(dist);
+  const { script, curves, fetched, first } = firstFrame(dist);
   const textures = (format: TextureFormat, widest: number, only?: readonly number[]): number => texturesOf(m, format, widest, only);
   // The world's finishes, which the ground and every piece without art of its own wear, are asked for once the world is
   // drawn: base colour and normal at a tier's side, the packed map at half of it (client/core/assets/tiers.ts `finishes`).
@@ -84,8 +86,8 @@ export function weigh(dist: string): boolean {
     ["manifest", size("assets/manifest.json")],
     ["boot pack, Brotli", size(`${boot}.br`)],
     ["everything before the first frame, Brotli", first],
-    // Fetched beside the map's parts as the page boots; the session is opened once they are held (client/shell/main.ts).
-    ["the reaction curves a world waits for, Brotli", existsSync(join(dist, "reaction-late.js.br")) ? size("reaction-late.js.br") : Infinity],
+    // Asked for beside the page's script and counted in the row above; the session is opened once they are held (client/shell/main.ts).
+    ["the reaction curves a world waits for, Brotli", curves.length > 0 ? curves.reduce((s, n) => s + size(n), 0) : Infinity],
     ["the world's finishes on medium (512), astc", finishes("astc", 512)],
     ["the world's finishes on medium (512), bc", finishes("bc", 512)],
     ["the world's finishes on high (1,024), astc", finishes("astc", 1024)],
@@ -125,16 +127,35 @@ export function weigh(dist: string): boolean {
   return ok;
 }
 
-/** The page's script and its Brotli bytes before the first frame, as the page asks for them: its script's modules, and the files the first frame needs, which the server's map is not among. */
-export function firstFrame(dist: string): { script: string[]; fetched: string[]; first: number } {
+/** The reaction curves' file and every file it imports before it runs but page.js, which the first frame has already; none where it was not built. */
+export function curveFiles(dist: string): string[] {
+  const out: string[] = [];
+  for (const next = existsSync(join(dist, CURVES_FILE)) ? [CURVES_FILE] : []; next.length > 0; ) {
+    const file = next.pop()!;
+    if (out.includes(file)) continue;
+    out.push(file);
+    next.push(...preloaded(dist, file).filter((f) => f !== "page.js"));
+  }
+  return out;
+}
+
+/**
+ * The page's script, the reaction curves and their Brotli bytes before the first frame, as the page asks for them: its
+ * script's modules, the curves' (both preloaded as modules), and the files the first frame needs, which the server's map
+ * is not among.
+ */
+export function firstFrame(dist: string): { script: string[]; curves: string[]; fetched: string[]; first: number } {
   const size = (name: string): number => statSync(join(dist, name)).size;
   const page = readFileSync(join(dist, "index.html"), "utf8");
-  const script = [...page.matchAll(/rel="modulepreload" href="([^"]+)"/g)].map((x) => `${x[1]}.br`);
+  const curved = new Set(curveFiles(dist));
+  const modules = [...page.matchAll(/rel="modulepreload" href="([^"]+)"/g)].map((x) => x[1]!);
+  const script = modules.filter((f) => !curved.has(f)).map((f) => `${f}.br`);
+  const curves = modules.filter((f) => curved.has(f)).map((f) => `${f}.br`);
   const fetched = (JSON.parse(/for \(const href of (\[[^\]]*\])\)/.exec(page)![1]!) as string[]).filter((n) => existsSync(join(dist, n))).map((n) => `${n}.br`);
   // The HUD's sheet, and the font files the page asks for early: the Latin part. Another part comes only for a character in it.
   const fonts = [...page.matchAll(/rel="preload" href="([^"]+)" as="font"/g)].map((x) => x[1]!);
   const hud = [...readdirSync(join(dist, "assets")).filter((n) => /^hud\.\w+\.(?:webp|png)$/.test(n)).map((n) => `assets/${n}`), ...fonts];
-  return { script, fetched, first: ["index.html.br", ...script, "assets-worker.js.br", ...fetched, ...hud].reduce((s, n) => s + size(n), 0) };
+  return { script, curves, fetched, first: ["index.html.br", ...script, ...curves, "assets-worker.js.br", ...fetched, ...hud].reduce((s, n) => s + size(n), 0) };
 }
 
 /**
@@ -145,15 +166,17 @@ export function firstFrame(dist: string): { script: string[]; fetched: string[];
 export function weighLandmarks(dist: string, maps: ReadonlyMap<string, readonly string[]> = new Map()): boolean {
   const dir = join(dist, "assets/landmarks"), core = firstFrame(dist).first;
   const budget = BUDGETS["everything before the first frame, Brotli"]!;
-  const owns = new Map<string, number>();
+  const owns = new Map<string, number>(), bootOf = new Map<string, { name: string; bytes: number }>();
   const shown = (n: number): string => (Math.abs(n) >= 10 * MB ? `${(n / MB).toFixed(1)} MB` : Math.abs(n) >= 10 * KB ? `${(n / KB).toFixed(0)} KB` : n.toFixed(0));
   let ok = true;
   for (const file of existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith(".json")).sort() : []) {
     // As a tool sees it, every page read into it.
     const name = file.slice(0, -5), m = parseManifest(readFileSync(join(dir, file), "utf8"));
     readPages(m, (f) => new Uint8Array(readFileSync(join(dir, m.files[f]!.name))), (stored) => new Uint8Array(inflateRawSync(stored)));
-    const own = statSync(join(dir, `${file}.br`)).size + statSync(join(dir, `${m.files[m.boot]!.name}.br`)).size;
+    const boot = { name: m.files[m.boot]!.name, bytes: statSync(join(dir, `${m.files[m.boot]!.name}.br`)).size };
+    const own = statSync(join(dir, `${file}.br`)).size + boot.bytes;
     owns.set(name, own);
+    bootOf.set(name, boot);
     const fileOf = (role: string, format?: TextureFormat): number => m.files.filter((f) => f.role === role && (!format || f.format === format)).reduce((s, f) => s + f.bytes, 0);
     const rows: [string, number, number | undefined][] = [
       [`landmark ${name}: its manifest and boot file, Brotli`, own, undefined],
@@ -172,7 +195,13 @@ export function weighLandmarks(dist: string, maps: ReadonlyMap<string, readonly 
   }
   for (const [map, names] of maps) {
     if (names.length === 0) continue;
-    const value = names.reduce((sum, name) => sum + (owns.get(name) ?? NaN), core);
+    // A boot file several of them name is fetched once.
+    const boots = new Set<string>();
+    const value = names.reduce((sum, name) => {
+      const boot = bootOf.get(name), again = boot !== undefined && boots.has(boot.name);
+      if (boot) boots.add(boot.name);
+      return sum + (owns.get(name) ?? NaN) - (again ? boot.bytes : 0);
+    }, core);
     const pass = value <= budget;
     ok &&= pass;
     console.log(`  ${`map ${map}: everything before the first frame, Brotli`.padEnd(52)} ${shown(value).padStart(10)}  ${pass ? "ok" : "MISS"} (budget ${shown(budget)})`);

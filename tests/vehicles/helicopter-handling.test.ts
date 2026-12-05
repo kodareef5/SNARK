@@ -4,7 +4,7 @@ import { TICK_DT } from "../../shared/coords.ts";
 import { createHelicopter, stepHelicopter, type HelicopterInput, type HelicopterState, type HelicopterWorld } from "../../shared/sim/helicopter.ts";
 import { helicopterEngineImmersion, helicopterImmersion } from "../../shared/sim/helicopter-immersion.ts";
 import { helicopterWreckDefinition } from "../../shared/sim/helicopter-wreck.ts";
-import { validateVehicleDefinition } from "../../shared/sim/vehicle.ts";
+import { validateVehicleDefinition } from "../../shared/sim/vehicle-checks.ts";
 import { vehiclePoint, rayVehicle } from "../../shared/sim/vehicle-frame.ts";
 import { Heightfield } from "../../shared/world/heightfield.ts";
 import { helicopterMeetsCapsule, helicopterMeetsKind, helicopterPlacement, StaticHelicopterWorld } from "../../shared/world/helicopter.ts";

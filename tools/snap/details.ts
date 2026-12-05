@@ -10,7 +10,8 @@ import { ACT_SWING, HOLD_TOOL } from "../../shared/sim/weapon.ts";
 import { GROUNDS } from "../../shared/pack/details.ts";
 import { groundAt } from "../../client/core/details/ground.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
-import { WaterHitRing, WaterHits } from "../../client/core/water-hits.ts";
+import { WaterHitRing } from "../../client/core/water-hits.ts";
+import { WaterHits } from "../../client/core/water-bodies.ts";
 import type { ProvingView } from "../snap.ts";
 
 export const DETAIL_SEQUENCES = ["land", "thrown", "struck", "down", "death", "up", "splash", "flock", "fight"] as const;

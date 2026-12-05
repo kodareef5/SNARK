@@ -23,7 +23,7 @@ test("a later family's row is inert until its code is given, asks for it when wa
     expect([row.ready, asked]).toEqual([false, []]);
     const body = new Body();
     body.vx = 5;
-    row.step({} as CollisionWorld, body, 0, 127, 0, def, true);
+    row.step!({} as CollisionWorld, body, 0, 127, 0, def, true);
     expect([body.vx, row.parts(def), row.movers(def), row.supports({} as CollisionWorld, 0, 0, 0, 0, def), row.hazard]).toEqual([5, [], [], false, null]);
     expect(asked.length).toBeGreaterThan(0);
     expect(new Set(asked)).toEqual(new Set(["jet"]));

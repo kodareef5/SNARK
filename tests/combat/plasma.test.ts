@@ -3,6 +3,7 @@
 
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
+import { EFFECTS_CODE, FRESH_MS, HeldShots } from "../../client/core/effects-load.ts";
 import type { Camera } from "../../client/core/render/camera.ts";
 import type { Characters } from "../../client/core/render/characters.ts";
 import { ClientSession, RemoteSample, type CombatEvent } from "../../client/core/session.ts";
@@ -17,7 +18,7 @@ import { BOLT_BACK_MOST, BOLT_MINE, BOLT_SECOND_BARREL, BOLT_SILENCED, BOLT_WET,
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { BOX_SELF, CMD_MOVE, CMD_SELECT, EVENT_BLAST, EVENT_BOLTS, EVENT_SHOT, S_EVENT } from "../../shared/net/protocol.ts";
+import { BOX_SELF, CMD_MOVE, CMD_SELECT, EVENT_BLAST, EVENT_BOLTS, EVENT_HIT, EVENT_SHOT, S_EVENT } from "../../shared/net/protocol.ts";
 import type { Connection } from "../../shared/net/transport.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { BTN_PRIMARY, BTN_SECONDARY, STANCE_PRONE, STANCE_STAND } from "../../shared/sim/character.ts";
@@ -275,6 +276,52 @@ test("the observer receives the entity that fired a plasma round", () => {
   h.run(300);
   const shot = observer.events.find((ev) => ev.kind === EVENT_SHOT && ev.flies);
   expect(shot?.shooter).toBe(h.ent(s));
+});
+
+test("an observer whose effects come late draws the first bolt once they land", () => {
+  const code = EFFECTS_CODE.code;
+  EFFECTS_CODE.code = null;
+  try {
+    const { h, pilot, at } = armed("rifle_plasma", 0.3);
+    const eve = new App(h.join("eve", { latencyMs: 150 }, { manual: true }), h.reg, corePack());
+    const run = (ms: number, each?: () => void): void => h.run(ms, (now) => (eve.frame(now, 1280, 720), each?.()));
+    run(500);
+    eve.session.text("enablecheats");
+    run(300);
+    eve.session.text(`tp ${at.x + 3} ${at.z + 8}`);
+    run(300);
+    pilot.buttons |= BTN_PRIMARY;
+    run(TICK_MS * 2);
+    pilot.buttons &= ~BTN_PRIMARY;
+    run(300);
+    // Told over the link, drawn by nothing yet, and kept rather than left for the hit marks.
+    expect(eve.scene!.fx).toBeNull();
+    expect(eve.session.events.some((ev) => ev.kind === EVENT_SHOT)).toBe(false);
+    EFFECTS_CODE.code = code;
+    let drawn = false;
+    run(50, () => (drawn ||= eve.shots.flying.length > 0 && eve.shots.flashes.length > 0));
+    expect(drawn).toBe(true);
+    expect(eve.scene!.fx).not.toBeNull();
+  } finally {
+    EFFECTS_CODE.code = code;
+  }
+});
+
+test("shots held for the effects go back in order while fresh, and stale ones are dropped", () => {
+  const ev = (kind: number, item: number): CombatEvent => ({ kind, item, x: 0, y: 0, z: 0 }) as CombatEvent;
+  const session = { events: [ev(EVENT_SHOT, 1), ev(EVENT_HIT, 2)], fired: [] } as unknown as ClientSession;
+  const held = new HeldShots();
+  held.hold(session, 0);
+  // A hit stays for the hit marks.
+  expect(session.events.map((e) => e.item)).toEqual([2]);
+  session.events.length = 0;
+  session.events.push(ev(EVENT_BLAST, 3), ev(EVENT_SHOT, 4));
+  held.hold(session, FRESH_MS / 2);
+  expect(held.count).toBe(3);
+  session.events.push(ev(EVENT_SHOT, 5));
+  held.give(session, FRESH_MS + 1);
+  expect(session.events.map((e) => e.item)).toEqual([3, 4, 5]);
+  expect(held.count).toBe(0);
 });
 
 for (const latencyMs of [40, 150]) {

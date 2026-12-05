@@ -12,7 +12,7 @@ import type { Registry } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { handleIndex, makeHandle } from "../../shared/ids.ts";
 import { PI, TAU } from "../../shared/math/scalar.ts";
-import { inFlight } from "../../shared/sim/loose.ts";
+import { inFlight } from "../../shared/sim/loose-flight.ts";
 import { KEEP_REACH } from "../../shared/sim/balls.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
 import { BTN_MELEE, JET_CUIRASS, MF_WINDED, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
@@ -37,11 +37,11 @@ import { SeatNotice, type Ridden } from "./seat-notice.ts";
 import type { ClientSession, RemoteSample } from "./session.ts";
 import { itemLabel, waitWords } from "./ui/item-words.ts";
 import { STABILITY } from "../../shared/world/support.ts";
-import { structName, type StructMenu } from "./ui/structure.ts";
+import { structName, type StructBase } from "./ui/structure-base.ts";
 import type { FieldDock } from "./ui/field-dock.ts";
-import type { EmoteMenu } from "./ui/emotes.ts";
-import type { VehiclePlacement } from "./vehicle-placement.ts";
-import { lookAt, nearbyBoard, riddenOf, vehiclePrompt } from "./vehicle-prompt.ts";
+import type { EmoteBase } from "./ui/emote-base.ts";
+import { DASH_CODE, type Placement } from "./dash-load.ts";
+import { lookAt, riddenOf } from "./vehicle-look.ts";
 
 /** Metres. Matches the server's REACH. */
 const REACH = 3.5;
@@ -154,11 +154,11 @@ export class Prompts implements FramePart {
   readonly aim = [0, 0, 0];
   /** Build mode, once the editor's code has come (editor-load.ts). */
   builder: Builder | null;
-  private readonly placement: VehiclePlacement;
+  private readonly placement: Placement;
   private readonly openWalls: OpenWallPick;
 
   /** `builder` and `placement` have the prompt while a piece or a vehicle is in hand. */
-  constructor(reg: Registry, builder: Builder | null, placement: VehiclePlacement) {
+  constructor(reg: Registry, builder: Builder | null, placement: Placement) {
     this.openWalls = new OpenWallPick(reg);
     this.bagKind = reg.index.get(BAG) ?? -1;
     this.builder = builder;
@@ -180,7 +180,7 @@ export class Prompts implements FramePart {
   step(f: AppFrame): void {
     const session = f.session, r = f.remote, world = f.world, nowMs = f.nowMs, alive = f.alive, eyeNow = f.eyeNow;
     const b = this.builder, v = this.placement;
-    const menu = f.ui.screen<StructMenu>("structure");
+    const menu = f.ui.screen<StructBase>("structure");
     menu.tick(nowMs);
     this.seatNotice.tick(nowMs);
     const move = seatMoveOf(session.survivorReact);
@@ -197,7 +197,7 @@ export class Prompts implements FramePart {
     const whom = alive ? this.who(f, world, eyeNow) : ((this.aimedBoat = this.aimedCar = this.lookedAt = this.target = -1), "");
     this.eggAimed = -1;
     // A move for two goes to the survivor the crosshair is on.
-    const emotes = f.ui.screen<EmoteMenu>("emotes"), characters = f.scene.characters;
+    const emotes = f.ui.screen<EmoteBase>("emotes"), characters = f.scene.characters;
     emotes.tick(nowMs);
     emotes.target = -1;
     emotes.targetName = "";
@@ -482,7 +482,9 @@ export class Prompts implements FramePart {
       if (reg.vehicle[r.kind[hit]!] && ((r.flags[hit]! & VIEW_FLAG_PROP) !== 0 || (r.cue[hit]! & CUE_DEAD) !== 0)) return "wreck";
       if (reg.vehicle[r.kind[hit]!]) {
         this.ridden = riddenOf(reg, r.kind[hit]!, false);
-        return vehiclePrompt(reg, r, hit, ox, s.own.y, oz, world.hf.waterAt(ox, oz), s.own.mode === MODE_SWIM, s.pve ? 0 : s.tribe.team);
+        const code = DASH_CODE.code;
+        if (code) return code.vehiclePrompt(reg, r, hit, ox, s.own.y, oz, world.hf.waterAt(ox, oz), s.own.mode === MODE_SWIM, s.pve ? 0 : s.tribe.team);
+        return reg.vehicle[r.kind[hit]!]!.seats.length ? "E  get in" : "";
       }
       // A saddled creature of the tribe, grown and awake, is ridden: its steering seat if it is free, else a passenger's.
       const seats = reg.saddleSeats[r.gear[hit * GEAR_COUNT + GEAR_WORN]!];
@@ -521,7 +523,7 @@ export class Prompts implements FramePart {
       return "";
     }
     // Aimed at nothing, E steps onto a free board of the tribe nearby, as after a fall (server/urban.ts nearbyBoard).
-    if (node < 0 && struck !== HIT_STRUCTURE && s.tribe.team !== 0 && nearbyBoard(reg, r, s.tribe.team, ox, s.own.y, oz)) return "E  ride skateboard";
+    if (node < 0 && struck !== HIT_STRUCTURE && s.tribe.team !== 0 && DASH_CODE.code?.nearbyBoard(reg, r, s.tribe.team, ox, s.own.y, oz)) return "E  ride skateboard";
     if (node < 0 || !s.nodeField) return "";
     // A node without a material is a bush, picked with the use key. Trees and rocks are struck. What is left of a used-up one is neither.
     const def = reg.defs[s.nodeField.standing(Math.floor(node / 65536), node & 0xffff)];

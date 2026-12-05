@@ -3,7 +3,7 @@ import { COMPACT, COMPACT_VEHICLE } from '../../content/vehicles/compact.ts';
 import { Body, BTN_JUMP } from '../../shared/sim/character.ts';
 import { stepVehicleBody } from '../../shared/sim/vehicle-body.ts';
 import { vehicleRotation } from '../../shared/sim/vehicle-frame.ts';
-import { createVehicle, stepVehicle } from '../../shared/sim/vehicle.ts';
+import { createVehicle, stepVehicle } from '../../shared/sim/vehicle-chassis.ts';
 import { Heightfield } from '../../shared/world/heightfield.ts';
 import { StructureStore } from '../../shared/world/structures.ts';
 import { StaticVehicleWorld } from '../../shared/world/vehicle.ts';

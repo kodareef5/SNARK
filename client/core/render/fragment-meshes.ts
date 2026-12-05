@@ -7,12 +7,10 @@ import { VERTEX_BYTES } from "../../../shared/pack/pack.ts";
 import { REGION_BASE } from "../../../shared/pack/palette.ts";
 import { hullOf } from "../../../shared/world/convex.ts";
 import type { BreakSet } from "../fragments.ts";
-import { FAR_SLOTS, FAR_SPAN, FAR_TILE_SPAN } from "./far.ts";
+import { FRAGMENT_SLOTS, FRAGMENT_SLOT_SPAN } from "./far.ts";
 import type { FramePacket } from "./packet.ts";
 
-/** Slots of fragment meshes on the card: the end of the far blocks' span, which a tile's slot wraps short of (far.ts FAR_TILE_SPAN). */
-export const FRAGMENT_SLOT_SPAN = (FAR_SPAN - FAR_TILE_SPAN) / 2;
-export const FRAGMENT_SLOTS = FAR_SLOTS + FAR_TILE_SPAN;
+export { FRAGMENT_SLOTS, FRAGMENT_SLOT_SPAN } from "./far.ts";
 export const fragmentSlot = (slot: number): boolean => slot >= FRAGMENT_SLOTS && slot < FRAGMENT_SLOTS + FRAGMENT_SLOT_SPAN;
 /** Meshes kept on the card. The least lately drawn goes for a new one. */
 export const MOST_MESHES = 96;

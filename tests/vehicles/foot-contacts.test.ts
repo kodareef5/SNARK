@@ -13,6 +13,7 @@ import { writeMap } from "../../shared/world/mapfile.ts";
 import { carMeetsCapsule } from "../../shared/world/vehicle.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
+import { DRIVE_CODE } from "../../client/core/vehicle-load.ts";
 
 const LINKS: [string, LinkOptions][] = [["loopback", {}], ["tcp loss=0.01 latency=100", { tcp: true, loss: 0.01, latencyMs: 100 }]];
 
@@ -87,6 +88,25 @@ function watch(h: Harness, s: ClientSession, ms: number, each?: (age: number) =>
   return out;
 }
 const say = (label: string, w: Watched) => console.log(`${label}: ${w.corrections} corrections (${w.line} on guessed inputs), largest ${w.largest.toFixed(3)} m; drawn step ${w.step.toFixed(3)} m, hidden ${w.hidden.toFixed(3)} m, ${w.reversals} back`);
+
+test("before the vehicles' code comes, a parked car stops a walker without a correction", () => {
+  const code = DRIVE_CODE.code;
+  DRIVE_CODE.code = null;
+  const { h, s, a, walker, put, car } = yard({});
+  try {
+    put(walker.ent, 100, 100);
+    car(100, 104);
+    h.run(1500);
+    const met = h.server.players.feet.met;
+    h.pilots[0]!.moveZ = 1;
+    const w = watch(h, s, 3000);
+    expect(s.vehicleContacts).toBeNull();
+    expect(h.server.players.feet.met - met).toBeGreaterThan(50);
+    expect(w.corrections - w.line).toBe(0);
+    expect(a.z[walker.ent]!).toBeGreaterThan(101.5);
+    expect(a.z[walker.ent]!).toBeLessThan(102.5);
+  } finally { DRIVE_CODE.code = code; h.host.shutdown(); }
+});
 
 for (const [name, link] of LINKS) {
   test(`${name}: walking into a parked car for five seconds costs no correction and moves neither`, () => {

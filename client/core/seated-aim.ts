@@ -14,20 +14,10 @@ import { quatRotate } from "../../shared/math/quat.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
 import { seatIndexOf } from "../../shared/sim/seats.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
-import { rayVehicleCover, vehiclePoint, type VehicleFrame } from "../../shared/sim/vehicle-frame.ts";
+import { rayVehicleCover, vehiclePoint } from "../../shared/sim/vehicle-frame.ts";
 import { vehicleDoor } from "../../shared/sim/vehicle-panels.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { RemoteSample } from "./session.ts";
-
-/** The road driver's resting eye leaves the hands and rim in the lower part of the windscreen. */
-export const WHEEL_DIP = .22;
-const shift = new Float64Array(3);
-export function wheelEye(frame: VehicleFrame, eye: Float64Array, share: number): void {
-  vehiclePoint(frame, [0, -.035, -.14], shift);
-  eye[0]! += share * (shift[0]! - frame.x);
-  eye[1]! += share * (shift[1]! - frame.y);
-  eye[2]! += share * (shift[2]! - frame.z);
-}
 
 export class SeatedAim {
   private readonly reg: Registry;

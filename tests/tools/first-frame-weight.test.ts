@@ -27,7 +27,7 @@ test("a built client is weighed part by part, its script by module, and beside t
     const built = await Bun.build({ entrypoints: [join(dir, "src/main.ts")], outdir: dist, naming: "[name].[ext]", minify: true, sourcemap: "linked", target: "browser" });
     expect(built.success).toBe(true);
     mkdirSync(join(dist, "assets"));
-    const files: Record<string, string> = { "index.html": `<link rel="modulepreload" href="main.js">\n<script>for (const href of ["map.json","assets/manifest.json","assets/core.0001.snpk","assets/sky.0002.bin","assets/content.0003.json"]) fetch(href)</script>`, "assets-worker.js": "x".repeat(300), "assets/manifest.json": "{}".repeat(500), "assets/core.0001.snpk": "b".repeat(9000), "assets/sky.0002.bin": "s".repeat(100), "assets/content.0003.json": "c".repeat(2000) };
+    const files: Record<string, string> = { "index.html": `<link rel="modulepreload" href="main.js">\n<link rel="modulepreload" href="reaction-late.js">\n<script>for (const href of ["map.json","assets/manifest.json","assets/core.0001.snpk","assets/sky.0002.bin","assets/content.0003.json"]) fetch(href)</script>`, "assets-worker.js": "x".repeat(300), "assets/manifest.json": "{}".repeat(500), "assets/core.0001.snpk": "b".repeat(9000), "assets/sky.0002.bin": "s".repeat(100), "assets/content.0003.json": "c".repeat(2000), "reaction-late.js": `import{h as a}from"./page.js";a(${JSON.stringify("r".repeat(700))});` };
     for (const [name, text] of Object.entries(files)) writeFileSync(join(dist, name), text);
     const { readFileSync } = await import("node:fs");
     for (const name of [...Object.keys(files), "main.js"]) writeFileSync(join(dist, `${name}.br`), brotliCompressSync(readFileSync(join(dist, name))));
@@ -36,6 +36,8 @@ test("a built client is weighed part by part, its script by module, and beside t
     expect(w.total).toBe(firstFrame(dist).first);
     expect(w.parts.reduce((n, p) => n + p.bytes, 0)).toBe(w.total);
     expect(w.parts.find((p) => p.name === "the HUD's pictures and font")!.bytes).toBe(1234);
+    // The reaction curves, preloaded beside the script and waited for, are a part of their own and not the script's.
+    expect([w.parts.find((p) => p.name === "the reaction curves")!.files, w.parts[0]!.files]).toEqual([["reaction-late.js.br"], ["main.js.br"]]);
     expect(w.room).toBe(w.budget - w.total);
     // The script is told by its two modules, the larger first, adding up to its own Brotli bytes.
     const names = w.modules.map((m) => m.file);
