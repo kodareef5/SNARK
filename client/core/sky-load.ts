@@ -3,6 +3,7 @@
 // stand-in holds its place in SCREENS and one in the frame, and the view is shut.
 
 import type { AppFrame, FramePart } from "./frame.ts";
+import type { Centre } from "./map-want.ts";
 import type { ClientSession } from "./session.ts";
 import type { Screen } from "./ui/screen.ts";
 import { linkOf } from "./uplink-load.ts";
@@ -27,7 +28,7 @@ export const SKY_CODE: {
   /** Places the frame's camera over the open view. */
   place(f: AppFrame): void;
   /** The open view's centre for the map's pages (map-want.ts), or null. */
-  want(s: ClientSession, aspect: number): { x: number; z: number; half: number; statics: boolean } | null;
+  want(s: ClientSession, aspect: number): Centre | null;
 } = { screen: null, part: null, open: () => false, place: () => {}, want: () => null };
 
 let asked: Promise<unknown> | null = null;

@@ -1,7 +1,8 @@
 // OWN_PINS on the wire: what a session reads is what the server keeps, how many bytes it is, and when it is sent.
 
 import { expect, test } from "bun:test";
-import { pinAt, pinEdit } from "../../client/core/pins.ts";
+import { pinEdit } from "../../client/core/pin-edit.ts";
+import { pinAt } from "../../client/core/pins.ts";
 import { PINS_MOST } from "../../server/pins.ts";
 import { OWN_PINS, PIN_LABEL_BYTES, S_OWN } from "../../shared/net/protocol.ts";
 import { Harness } from "../fixtures/net.ts";

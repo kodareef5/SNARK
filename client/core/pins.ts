@@ -1,9 +1,9 @@
-// The team's pins as the server tells them (OWN_PINS), the commands that place, edit and remove one (CMD_PIN), and how the
-// maps and the compass show each kind.
+// The team's pins as the server tells them (OWN_PINS), the commands that place and remove one (CMD_PIN; pin-edit.ts edits
+// one), and how the maps and the compass show each kind.
 
 import type { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { fitBytes } from "../../shared/net/codec.ts";
-import { CMD_PIN, MAX_NAME_BYTES, PIN_ADD, PIN_EDIT, PIN_LABEL_BYTES, PIN_LOOK, PIN_REMOVE } from "../../shared/net/protocol.ts";
+import { CMD_PIN, MAX_NAME_BYTES, PIN_ADD, PIN_LABEL_BYTES, PIN_LOOK, PIN_REMOVE } from "../../shared/net/protocol.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 
 export interface PinView {
@@ -71,17 +71,6 @@ export function pinLook(s: PinSender, kind: number, shared: boolean, label: stri
   });
 }
 
-/** Asks for pin `id` to be put at (x, z) with a kind, sharing and label in place of its own. */
-export function pinEdit(s: PinSender, id: number, x: number, z: number, kind: number, shared: boolean, label: string): number {
-  return s.command(CMD_PIN, (w) => {
-    w.bits(PIN_EDIT, 2);
-    w.varint(id);
-    w.f32(x);
-    w.f32(z);
-    writeChoice(w, kind, shared, label);
-  });
-}
-
 export function unpin(s: PinSender, id: number): number {
   return s.command(CMD_PIN, (w) => {
     w.bits(PIN_REMOVE, 2);
@@ -89,7 +78,8 @@ export function unpin(s: PinSender, id: number): number {
   });
 }
 
-function writeChoice(w: BitWriter, kind: number, shared: boolean, label: string): void {
+/** A pin's kind, sharing and label, as an add and an edit write them. */
+export function writeChoice(w: BitWriter, kind: number, shared: boolean, label: string): void {
   w.bits(kind, 3);
   w.bool(shared);
   w.string(fitBytes(label.trim(), PIN_LABEL_BYTES));

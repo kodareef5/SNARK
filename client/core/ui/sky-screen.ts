@@ -8,7 +8,8 @@
 
 import { PIN_LABEL_BYTES, RESULT_DENIED, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_RATE } from "../../../shared/net/protocol.ts";
 import { fitBytes } from "../../../shared/net/codec.ts";
-import { PIN_TINT, PIN_WORDS, mayUnpin, pinAt, pinEdit, unpin, type PinView } from "../pins.ts";
+import { pinEdit } from "../pin-edit.ts";
+import { PIN_TINT, PIN_WORDS, mayUnpin, pinAt, unpin, type PinView } from "../pins.ts";
 import type { ClientSession } from "../session.ts";
 import { SKY_BANDS, SKY_FIRST, SKY_LOOKS, SKY_PAN, SKY_STEP, closeSky, pickSky, skyOf, type SkyView } from "../sky-view.ts";
 import { K_HOLD, K_INPUT, type UiFrame } from "./nodes.ts";

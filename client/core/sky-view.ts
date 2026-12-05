@@ -7,9 +7,10 @@
 // on a key; at SKY_PAN or less it stays on the wearer, as the server sends bodies only round the body. A desk's far eye
 // (the desk's terminal) opens it with an EyeLink, which says where the server holds the eye.
 
-import { chunkAt } from "../../shared/coords.ts";
+import { CHUNK_SIZE, chunkAt } from "../../shared/coords.ts";
 import type { Heightfield } from "../../shared/world/heightfield.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
+import type { Centre } from "./map-want.ts";
 import type { Camera } from "./render/camera.ts";
 import { daylight } from "./render/laser.ts";
 import { DOWN, satEye } from "./render/sat-eye.ts";
@@ -149,12 +150,14 @@ export function pickSky(cam: Camera, hf: Heightfield, u: number, v: number, out:
 const scratch = [0, 0, 0];
 const picked = [0, 0, 0];
 
-/** The open view's centre and half its picture's diagonal for the map's pages, and whether it is close enough for statics. */
-export function skyWant(s: ClientSession, aspect: number): { x: number; z: number; half: number; statics: boolean } | null {
+/** The open view's centre and reach for the map's pages (map-want.ts), or null while it is shut. */
+export function skyWant(s: ClientSession, aspect: number): Centre | null {
   const v = skyOf(s);
   if (!v.open) return null;
-  const e = satEye(v.ground, aspect), half = (v.ground * Math.hypot(1, aspect)) / 2;
-  return { x: v.x, z: v.z, half, statics: e.height / e.zoom < SKY_STATICS };
+  // Its picture and a chunk round it: overviews and tops at every height, ground and statics only once it is close
+  // enough to draw them.
+  const e = satEye(v.ground, aspect), r = (v.ground * Math.hypot(1, aspect)) / 2 + CHUNK_SIZE, near = e.height / e.zoom < SKY_STATICS ? r : 0;
+  return { x: v.x, z: v.z, reach: { overview: r, ground: near, statics: near, tops: r }, passing: true };
 }
 
 /** The most ground the picture may hold: the whole map, a tenth over. */

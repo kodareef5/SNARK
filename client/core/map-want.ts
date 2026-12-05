@@ -65,8 +65,8 @@ export interface WantFrom {
   readonly focus?: { readonly x: number; readonly z: number } | null;
   /** The map screen's middle and half its window's diagonal, in metres. */
   readonly screen?: { readonly x: number; readonly z: number; readonly half: number } | null;
-  /** The view from the sky's middle, half its picture's diagonal in metres, and whether it is close enough for statics (sky-view.ts skyWant). */
-  readonly eye?: { readonly x: number; readonly z: number; readonly half: number; readonly statics: boolean } | null;
+  /** The view from the sky's centre and its reach (sky-view.ts skyWant). */
+  readonly eye?: Centre | null;
 }
 
 /** The reaches round the body, or round the camera, for a view of `view` m and statics held to `statics` m. */
@@ -97,12 +97,7 @@ export function centresOf(body: { readonly x: number; readonly z: number }, ahea
   // waits for the overviews it lies in, which are within as far.
   if (from.focus) out.push({ x: from.focus.x, z: from.focus.z, reach: { overview: ROAD_REACH, ground: ROAD_REACH, statics: FOCUS_STATICS, tops: 0 }, passing: true });
   if (from.screen) out.push({ x: from.screen.x, z: from.screen.z, reach: { overview: from.screen.half, ground: 0, statics: 0, tops: 0 }, passing: true });
-  // The view from the sky wants its picture and a chunk round it: overviews and tops at every height, ground and statics
-  // only once it is close enough to draw them.
-  if (from.eye) {
-    const r = from.eye.half + CHUNK_SIZE, near = from.eye.statics ? r : 0;
-    out.push({ x: from.eye.x, z: from.eye.z, reach: { overview: r, ground: near, statics: near, tops: r }, passing: true });
-  }
+  if (from.eye) out.push(from.eye);
   return out;
 }
 

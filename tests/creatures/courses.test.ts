@@ -3,7 +3,7 @@
 
 import { expect, test } from "bun:test";
 import { orderMove, orderPatrol } from "../../client/core/courses.ts";
-import { pinEdit } from "../../client/core/pins.ts";
+import { pinEdit } from "../../client/core/pin-edit.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { GOAL_NONE, GOAL_RUN, GOAL_WALK } from "../../server/behavior.ts";
 import { LEG_LEAST, ORDERED, REACH_LOW_TICKS, legSeconds } from "../../server/courses.ts";
