@@ -171,6 +171,13 @@ export class Tactical {
     if (list.length > SPOTS_MOST) list.shift();
   }
 
+  /** Takes `team`'s mark off creature `e`. */
+  unspot(team: number, e: number): void {
+    const list = this.spots.get(team);
+    const at = list ? list.findIndex((s) => s.e === e && s.gen === this.world.ents.gen[e]) : -1;
+    if (at >= 0) list!.splice(at, 1);
+  }
+
   /** What `team` has spotted and holds marked now, for tests. */
   spotted(team: number): number[] {
     return (this.spots.get(team) ?? []).map((s) => s.e);
@@ -540,16 +547,17 @@ export class Tactical {
     if (reach > 0) this.listDue(c, this.farChunks, reach, h.farDue, (chunk) => this.farDue(h, chunk));
   }
 
-  /** Puts in `out` those of `list` that are `due` and within `reach` metres of the session's body, nearest first. */
+  /** Puts in `out` those of `list` that are `due` and within `reach` metres of the session's body, or of its eye where that leads the feeds, nearest first. */
   private listDue(c: Client, list: readonly number[], reach: number, out: number[], due: (chunk: number) => boolean): void {
     const dims = this.world.dims;
+    const at = this.game.eyes.feedAt(c);
     let order = this.farOrder;
     let n = 0;
     for (let i = 0; i < list.length; i++) {
       const chunk = list[i]!;
       if (!due(chunk)) continue;
-      const dx = (chunkCx(dims, chunk) + 0.5) * CHUNK_SIZE - c.body.x;
-      const dz = (chunkCz(dims, chunk) + 0.5) * CHUNK_SIZE - c.body.z;
+      const dx = (chunkCx(dims, chunk) + 0.5) * CHUNK_SIZE - at.x;
+      const dz = (chunkCz(dims, chunk) + 0.5) * CHUNK_SIZE - at.z;
       const d2 = dx * dx + dz * dz;
       if (d2 > reach * reach) continue;
       if (n === order.length) {

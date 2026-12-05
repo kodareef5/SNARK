@@ -16,6 +16,7 @@ import type { Combat } from "./combat.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Projectiles } from "./projectiles.ts";
 import type { Records } from "./records.ts";
+import type { EyeSource } from "./remote-eye.ts";
 import type { Rules } from "./settings/rules.ts";
 import type { Urban } from "./urban.ts";
 import type { ServerWorld } from "./world.ts";
@@ -65,13 +66,19 @@ export class AirFlights {
   private readonly flown = new Set<number>();
 
   private readonly ctx: AirFlightContext;
+  /** The drone's camera as an eye away from its body (server/remote-eye.ts). Its rows stay as they were: the body's square goes. */
+  readonly source: EyeSource = {
+    name: "drone",
+    chunk: (c) => this.flights.get(c)!.chunk,
+    eye: (c) => this.flights.get(c)!,
+    input: (c, tick) => this.input(c, tick),
+    keepBody: false,
+    details: true,
+  };
 
   constructor(ctx: AirFlightContext) {
     this.ctx = ctx;
     const { game } = ctx;
-    game.players.remoteInput = (c, tick) => this.input(c, tick);
-    game.replication.cameraChunk = (c) => this.flights.get(c)?.chunk;
-    game.players.remoteEye = (c) => this.flights.get(c) ?? null;
     game.players.allows.on((c, op) => !this.active(c) || op === CMD_AIR_SUPPORT || op === CMD_CHAT || op === CMD_MARK);
     game.sessions.onPresence.on(c => { if (c.closed) this.abort(c); });
     game.sessions.onExit.on(c => { this.forget(c); });
@@ -100,6 +107,7 @@ export class AirFlights {
     if (this.active(c)) return RESULT_BUSY;
     if (!Number.isInteger(slot) || slot < 0 || slot >= AIR_BAYS) return RESULT_INVALID;
     if (!this.permitted(c, rack)) return RESULT_DENIED;
+    if (this.ctx.game.eyes.holder(c)) return RESULT_BUSY;
     const { rules, world, records } = this.ctx;
     const team = records.byPid.get(c.pid)?.team ?? 0;
     const e = this.ctx.spawn(SURVEY_DRONE_ART.id, { ...origin, qx: 0, qy: Math.sin(origin.yaw / 2), qz: 0, qw: Math.cos(origin.yaw / 2) }, team,
@@ -117,6 +125,7 @@ export class AirFlights {
     };
     f.x = Math.fround(f.x); f.y = Math.fround(f.y); f.z = Math.fround(f.z); f.yaw = Math.fround(f.yaw);
     this.flights.set(c, f);
+    this.ctx.game.eyes.claim(c, this.source);
     this.flown.add(f.pid);
     this.notices.delete(c);
     this.watch(f.chunk, 1);
@@ -238,6 +247,7 @@ export class AirFlights {
     const f = this.flights.get(c);
     if (!f) return;
     this.flights.delete(c);
+    this.ctx.game.eyes.release(c, this.source);
     this.flown.delete(f.pid);
     this.watch(f.chunk, -1);
     const e = this.entity(f.pid);
