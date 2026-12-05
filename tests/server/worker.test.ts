@@ -3,9 +3,9 @@
 
 import { afterAll, expect, setSystemTime, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { askList } from "../../server/directory.ts";
 import { deployConfig, writeDeploy } from "../../tools/site.ts";
 import { ListObject, keeperKey, listWorker, type Env } from "../../site/worker/main.ts";
@@ -504,4 +504,41 @@ test("the keeper's command bans by a list's address and prints no far words raw"
   expect([code, printed, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f‮]/.test(String(printed))]).toEqual([0, 'online  https://a.example.org/[2J  "2J31mowned0;title"  "online"  1/2\naway      ""  ""  NaN/NaN\naway      ""  ""  NaN/NaN\nbanned  31mevil.example\nbanned', false]);
   // The same by askList: rows as they came, bans as plain words, and a list that sends no rows has none.
   expect((await askList(`http://127.0.0.1:${server.port}/hostile`, KEY, "worlds")).bans).toEqual(["31mevil.example", ""]);
+});
+
+test("a deploy folder keeps its keeper's files, through a writing that fails too", async () => {
+  const scratch = mkdtempSync(join(tmpdir(), "snark-deploy-"));
+  const bad = join(scratch, "bad/wiki/z.html");
+  try {
+    const dist = join(scratch, "dist"), folder = join(scratch, "repo"), fresh = join(scratch, "fresh");
+    mkdirSync(dist);
+    writeFileSync(join(dist, "index.html"), "<!doctype html>the site");
+    await writeDeploy(folder, dist, "mine");
+    // What wrangler, a repository and its keeper leave beside the files of a deploy.
+    const theirs: Record<string, string> = { ".dev.vars": "OPERATOR_KEY=the-keepers-key", ".wrangler/state/list.sqlite": "a local list", ".github/workflows/deploy.yml": "on: push", "README.md": "how this deploys", "package.json": "{}" };
+    for (const [file, text] of Object.entries(theirs)) {
+      mkdirSync(dirname(join(folder, file)), { recursive: true });
+      writeFileSync(join(folder, file), text);
+    }
+    writeFileSync(join(folder, ".gitignore"), "my-own-line\n.wrangler/\n");
+    writeFileSync(join(folder, "dist/gone.html"), "from before");
+    await writeDeploy(folder, dist, "mine");
+    expect(Object.keys(theirs).map((file) => readFileSync(join(folder, file), "utf8"))).toEqual(Object.values(theirs));
+    expect([readFileSync(join(folder, ".gitignore"), "utf8"), existsSync(join(folder, "dist/gone.html")), readFileSync(join(folder, "dist/index.html"), "utf8")]).toEqual(["my-own-line\n.wrangler/\n.dev.vars*\nnode_modules/\n", false, "<!doctype html>the site"]);
+    // The folder's own copy of the site is no place to copy the site from.
+    await expect(writeDeploy(folder, join(folder, "dist"))).rejects.toThrow("the folder's own copy");
+    expect(readFileSync(join(folder, "dist/index.html"), "utf8")).toBe("<!doctype html>the site");
+    // A site with a file that cannot be read stops the copy part way. The config was written first, so the next writing is taken.
+    mkdirSync(dirname(bad), { recursive: true });
+    writeFileSync(join(scratch, "bad/a.html"), "a");
+    writeFileSync(bad, "z");
+    chmodSync(bad, 0o000);
+    await expect(writeDeploy(fresh, join(scratch, "bad"))).rejects.toThrow();
+    expect(readFileSync(join(fresh, "wrangler.jsonc"), "utf8")).toStartWith("// Written by bun run site");
+    await writeDeploy(fresh, dist);
+    expect(readFileSync(join(fresh, "dist/index.html"), "utf8")).toBe("<!doctype html>the site");
+  } finally {
+    if (existsSync(bad)) chmodSync(bad, 0o644);
+    rmSync(scratch, { recursive: true, force: true });
+  }
 });
