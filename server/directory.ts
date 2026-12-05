@@ -2,6 +2,7 @@
 //
 //   bun server/directory.ts <file>                                              every world: online, away or hidden
 //   bun server/directory.ts <file> hide|show|remove|feature|unfeature <address>
+//   bun server/directory.ts <file> ban|unban <host>                             a host name and every name under it
 //   bun server/directory.ts <file> serve [--port 8790] [--host 127.0.0.1] [--site <folder>]
 //
 // For a list on a host that takes the keeper's key (site/worker), <file> is the list's https address, and the key is in
@@ -12,23 +13,36 @@ import { existsSync } from "node:fs";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { resolve } from "node:path";
-import { ServerDirectory, againOf, keeperVerbs, readWorld as readOpen, type Catalog, type ReadWorld } from "../shared/directory.ts";
+import { ServerDirectory, againOf, groupsOf, jsonOf, keeperVerbs, readWorld as readOpen, requesterOf, type Catalog, type ReadWorld } from "../shared/directory.ts";
 import { serveFile } from "./files.ts";
 import { clientAddress } from "./front.ts";
 import { stopOnSignals } from "./signals.ts";
-import { plain } from "../shared/listing.ts";
+import { cut, plain } from "../shared/listing.ts";
 export { plain };
-export { ServerDirectory, listingAddress, type Catalog, type Listing, type ReadWorld } from "../shared/directory.ts";
+export { ServerDirectory, listingAddress, requesterOf, type Catalog, type Listing, type ReadWorld } from "../shared/directory.ts";
 
-/** An address no directory reads from: this machine, a private network, link-local, multicast or unspecified. */
+/** An IPv4 address no directory reads from: this machine, a private network, link-local, multicast, or a range kept for tests and documents. */
+const private4 = (a: number, b: number, c: number): boolean =>
+  a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) ||
+  (a === 192 && b === 0 && (c === 0 || c === 2)) || (a === 198 && (b === 18 || b === 19)) || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113);
+
+/** An address no directory reads from: one of those as IPv4 or held in an IPv6 address, or the like of them in IPv6. Nonsense is one too. */
 export function privateAddress(ip: string): boolean {
-  const v4 = isIP(ip) === 4 ? ip : /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)?.[1];
-  if (v4) {
-    const [a, b] = v4.split(".").map(Number) as [number, number];
-    return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168);
+  if (isIP(ip) === 4) {
+    const [a, b, c] = ip.split(".").map(Number) as [number, number, number];
+    return private4(a, b, c);
   }
-  const s = ip.toLowerCase();
-  return s === "::" || s === "::1" || /^f[cd]/.test(s) || /^fe[89ab]/.test(s) || /^ff/.test(s) || isIP(s) !== 6;
+  const g = groupsOf(ip) as [number, number, number, number, number, number, number, number] | null;
+  if (!g) return true;
+  const held = (high: number, low: number) => private4(high >> 8, high & 255, low >> 8);
+  // ::/96 is the unspecified address, this machine, and IPv4 written in a form nobody routes.
+  if (g.slice(0, 6).every((n) => n === 0)) return true;
+  // IPv4 as IPv6 writes it (::ffff:a.b.c.d), through NAT64 (64:ff9b::/96) and through 6to4 (2002::/16).
+  if (g.slice(0, 5).every((n) => n === 0) && g[5] === 0xffff) return held(g[6], g[7]);
+  if (g[0] === 0x64 && g[1] === 0xff9b) return g.slice(2, 6).some((n) => n !== 0) || held(g[6], g[7]);
+  if (g[0] === 0x2002) return held(g[1], g[2]);
+  // Unique local (fc00::/7), link-local and site-local (fe80::/9), multicast (ff00::/8), documentation (2001:db8::/32).
+  return (g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xff80) === 0xfe80 || (g[0] & 0xff00) === 0xff00 || (g[0] === 0x2001 && g[1] === 0xdb8);
 }
 
 /** A read of a world as the shared read does it, where its name leads to no private address. `ips` is DNS. */
@@ -66,6 +80,10 @@ const timer: Later = (run, ms) => {
   return () => clearTimeout(t);
 };
 
+/** A world's announcement of `address` to the list at `to`: the list's reply, read to 4096 bytes, with no redirect followed. */
+export const announceTo = (to: string, address: string): Promise<unknown> =>
+  fetch(to, { method: "POST", redirect: "error", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "announce", address }), signal: AbortSignal.timeout(8000) }).then((r) => jsonOf(r.body, 4096));
+
 /** A world's announcing: each list, by name, asked now and again when its last reply says (againOf). Gives the stop. */
 export function announcing(lists: Readonly<Record<string, () => Promise<unknown>>>, later: Later = timer, say: (line: string) => void = console.log): () => void {
   let stopped = false;
@@ -77,11 +95,17 @@ export function announcing(lists: Readonly<Record<string, () => Promise<unknown>
       .then((reply) => reply as { again?: unknown; error?: unknown } | null, () => null)
       .then((reply) => {
         if (stopped) return;
-        // A list's refusal is said once, and again if it changes.
-        const error = plain(reply?.error).slice(0, 200);
-        if (error && error !== refused.get(name)) say(`directory: ${name} does not list this world: ${error}`);
-        refused.set(name, error);
-        waits.set(name, later(() => ask(name), againOf(reply?.again) * 1000));
+        let wait = 60;
+        try {
+          wait = againOf(reply?.again);
+          // A list's refusal is said once, and again if it changes.
+          const error = cut(plain(reply?.error), 200);
+          if (error && error !== refused.get(name)) say(`directory: ${name} does not list this world: ${error}`);
+          refused.set(name, error);
+        } finally {
+          // Whatever the reply was, the list is asked again.
+          waits.set(name, later(() => ask(name), wait * 1000));
+        }
       });
   for (const name of Object.keys(lists)) ask(name);
   return () => {
@@ -104,7 +128,7 @@ export function serveDirectory(file: string, opts: { port?: number; hostname?: s
     maxRequestBodySize: 65536,
     fetch(req, srv) {
       const { pathname } = new URL(req.url);
-      if (pathname === "/directory" || pathname === "/worlds.json") return directory.answer(req, clientAddress(srv.requestIP(req)?.address ?? "", req.headers.get("x-forwarded-for")));
+      if (pathname === "/directory" || pathname === "/worlds.json") return directory.answer(req, requesterOf(clientAddress(srv.requestIP(req)?.address ?? "", req.headers.get("x-forwarded-for"))));
       if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
       return site ? serveFile(site, req, pathname) : new Response("not found", { status: 404 });
     },
@@ -112,11 +136,19 @@ export function serveDirectory(file: string, opts: { port?: number; hostname?: s
   return { port: server.port ?? 0, stop: () => (void server.stop(true), kept.close()) };
 }
 
-/** A world as a list shows it to its keeper. */
-type Kept = ReturnType<ServerDirectory["worlds"]>[number];
+/** A world of a list as the keeper's command prints it. A list elsewhere may send anything, so its words go through `plain` and JSON. */
+export function keptLine(row: unknown): string {
+  const r = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
+  const count = (n: unknown) => (typeof n === "number" ? n : NaN);
+  return `${r.hidden ? "hidden" : r.online ? "online" : "away  "}  ${plain(r.address)}  ${JSON.stringify(plain(r.name))}  ${JSON.stringify(plain(r.map))}  ${count(r.players)}/${count(r.max)}${r.featured ? "  featured" : ""}`;
+}
+
+/** What the keeper's command says when a verb did nothing. */
+const undone = (verb: string, name: string) =>
+  verb === "ban" ? `${name} is not a host name: name one as example.org` : verb === "unban" ? `no ban of ${name}` : `no world at ${name}${verb === "remove" ? " that is not hidden" : ""}`;
 
 /** Asks the list at `url` for a keeper's verb, with its key: what it answered, or a throw with why it did not. */
-export async function askList(url: string, key: string, action: string, address?: string): Promise<{ worlds?: Kept[]; done?: boolean }> {
+export async function askList(url: string, key: string, action: string, address?: string): Promise<{ worlds?: unknown[]; bans?: string[]; done?: boolean }> {
   // No redirect is followed, so the key goes to the address the keeper typed and no other.
   const res = await fetch(url, {
     method: "POST",
@@ -125,9 +157,9 @@ export async function askList(url: string, key: string, action: string, address?
     body: JSON.stringify({ action, address }),
     signal: AbortSignal.timeout(10_000),
   });
-  const said = (await res.json().catch(() => null)) as { error?: unknown; worlds?: Kept[]; done?: boolean } | null;
-  if (!res.ok || !said) throw Error(plain(said?.error).slice(0, 200) || `the list answered ${res.status}`);
-  return said;
+  const said = (await res.json().catch(() => null)) as { error?: unknown; worlds?: unknown; bans?: unknown; done?: unknown } | null;
+  if (!res.ok || !said || typeof said !== "object") throw Error(cut(plain(said?.error), 200) || `the list answered ${res.status}`);
+  return { ...(Array.isArray(said.worlds) ? { worlds: said.worlds } : {}), ...(Array.isArray(said.bans) ? { bans: said.bans.map(plain) } : {}), ...(said.done === undefined ? {} : { done: said.done === true }) };
 }
 
 if (import.meta.main) {
@@ -146,18 +178,18 @@ if (import.meta.main) {
     const key = process.env.SNARK_LIST_KEY ?? "";
     if (far && !key) stop("Put the list's key in SNARK_LIST_KEY.");
     const address = rest[0];
-    if (verb && (!keeperVerbs.has(verb) || !address)) stop("Use hide, show, remove, feature or unfeature, and a world's address as the list shows it; or serve.");
+    if (verb && (!keeperVerbs.has(verb) || !address)) stop("Use hide, show, remove, feature or unfeature and a world's address as the list shows it, ban or unban and a host name, or serve.");
     const directory = far ? null : openDirectory(file!);
     try {
       if (!verb) {
-        const rows = directory ? directory.worlds() : ((await askList(file!, key, "worlds")).worlds ?? []);
+        const far = directory ? null : await askList(file!, key, "worlds");
+        const rows: unknown[] = directory ? directory.worlds() : (far!.worlds ?? []);
         if (!rows.length) console.log("No worlds.");
-        // A list elsewhere may send anything, so an address is printed as plain words and a count as a number.
-        for (const r of rows)
-          console.log(`${r.hidden ? "hidden" : r.online ? "online" : "away  "}  ${plain(r.address)}  ${JSON.stringify(r.name)}  ${JSON.stringify(r.map)}  ${Number(r.players)}/${Number(r.max)}${r.featured ? "  featured" : ""}`);
+        for (const r of rows) console.log(keptLine(r));
+        for (const host of directory ? directory.bans() : (far!.bans ?? [])) console.log(`banned  ${plain(host)}`);
       } else {
         const done = directory ? keeperVerbs.get(verb)!(directory, address!) : (await askList(file!, key, verb, address)).done;
-        console.log(done ? `${verb}: ${address}` : `no world at ${address}${verb === "remove" ? " that is not hidden" : ""}`);
+        console.log(done ? `${verb}: ${address}` : undone(verb, address!));
       }
     } catch (e) {
       stop(`${file}: ${e instanceof Error ? e.message : e}`);

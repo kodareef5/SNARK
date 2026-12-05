@@ -110,6 +110,7 @@ A world announces itself once a minute, 1,440 requests a day. A free Worker carr
 worlds before any searches, and would carry 347 at one announcement each five minutes. The paid plan's
 requests carry 231 at one a minute, with about 1.35 dollars more for the list's object [9].
 [The site's notes](../site/README.md) have each host's commands and the keeper's.
+A proxy in front of a list must pass the `Host` header: a world is listed only by the host name it announced to.
 
 ## Several cities at one address
 

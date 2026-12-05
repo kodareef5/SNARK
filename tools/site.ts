@@ -273,22 +273,26 @@ export function deployConfig(example: Record<string, unknown>, name?: string, do
 
 /**
  * Writes what a Cloudflare deploy reads into `folder`: the site built at `dist`, the Worker as one file and its config.
- * The folder is emptied but for its .git, so it must be new, empty or one this wrote before.
+ * Only those are replaced, and `.gitignore` gains the lines it lacks, so what the folder's keeper put there stays. The
+ * folder must be new, empty or one this wrote before.
  */
 export async function writeDeploy(folder: string, dist: string, name?: string, domains: readonly string[] = []): Promise<string> {
-  const config = join(folder, "wrangler.jsonc");
+  const config = join(folder, "wrangler.jsonc"), site = join(folder, "dist"), ignore = join(folder, ".gitignore");
   const had = existsSync(folder) ? readdirSync(folder).filter((entry) => entry !== ".git") : [];
   if (had.length && !(existsSync(config) && readFileSync(config, "utf8").startsWith(DEPLOY_MARK))) throw new Error(`${shown(folder)} holds other files: name a new or empty folder`);
+  if (resolve(dist) === resolve(site)) throw new Error(`${shown(dist)} is the folder's own copy of the site: build the site elsewhere`);
   const wrangler = deployConfig(Bun.JSONC.parse(readFileSync(join(ROOT, "site/worker/wrangler.jsonc"), "utf8")) as Record<string, unknown>, name, domains);
   const bundle = await Bun.build({ entrypoints: [join(ROOT, "site/worker/main.ts")], target: "browser", format: "esm" });
   if (!bundle.success) throw new Error(bundle.logs.map(String).join("\n"));
   mkdirSync(folder, { recursive: true });
-  for (const entry of had) rmSync(join(folder, entry), { recursive: true, force: true });
-  cpSync(dist, join(folder, "dist"), { recursive: true });
-  writeFileSync(join(folder, "worker.js"), await bundle.outputs[0]!.text());
+  // The config goes first: a writing that stops part way leaves a folder the next one takes.
   writeFileSync(config, `${DEPLOY_MARK}\n${JSON.stringify(wrangler, null, 2)}\n`);
-  // What wrangler leaves where it is run by hand stays out of the repository.
-  writeFileSync(join(folder, ".gitignore"), ".wrangler/\n.dev.vars*\nnode_modules/\n");
+  rmSync(site, { recursive: true, force: true });
+  cpSync(dist, site, { recursive: true });
+  writeFileSync(join(folder, "worker.js"), await bundle.outputs[0]!.text());
+  // What wrangler leaves where it is run by hand stays out of the repository. The keeper's own lines are kept.
+  const lines = existsSync(ignore) ? readFileSync(ignore, "utf8").split("\n").filter((line) => line !== "") : [];
+  writeFileSync(ignore, [...lines, ...[".wrangler/", ".dev.vars*", "node_modules/"].filter((line) => !lines.includes(line))].join("\n") + "\n");
   return `${"deploy".padEnd(12)} ${shown(folder)}: dist, worker.js, wrangler.jsonc for the Worker ${wrangler.name}${domains.length ? ` at ${domains.join(", ")}` : ""}`;
 }
 

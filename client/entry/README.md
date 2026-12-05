@@ -99,9 +99,11 @@ bun server/main.ts --list --public-url https://play.example.org/miami --db var/w
 
 It announces itself as often as each directory asks, a minute unless the directory says
 otherwise. The directory then reads the world's `entry-world.json` itself, so a listing shows
-only what the world says, with its map and release. A listing goes offline after three missed
-announcements and is dropped after a week; one at a quick tunnel's address is dropped as soon
-as it is offline. A host name has room for 16 listings. The card's PvE or PvP, blurb, Discord
+only what the world says, with its map and release. That file names the directories the world
+announces to (`lists`), and a directory lists only a world that names it. A listing goes
+offline after three missed announcements, leaves the search after a day and is dropped after a
+week; one at a quick tunnel's address is dropped as soon as it is offline. A host name has
+room for 16 listings. The card's PvE or PvP, blurb, Discord
 invite and tags come from ARK's `serverPVE` and from `ServerDescription`, `DiscordUrl` and
 `ServerTags` in `[SnarkSettings]`. The directory adds two facts of its own: when it first
 listed the world, and the most players it saw in each of the last 24 hours.
