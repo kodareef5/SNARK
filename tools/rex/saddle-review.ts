@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sampleClip } from "../../shared/anim/clip.ts";
 import { buildRig } from "../../shared/anim/rigs.ts";
-import { solve } from "../../shared/anim/skeleton.ts";
+import { boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { findAssets } from "../art/assets.ts";
 import { bindBuiltTextures } from "../art/built-textures.ts";
@@ -57,6 +57,10 @@ function still(name: string, shot: Partial<ModelShot>, camera = view) {
   writeFileSync(join(out, name + ".png"), encodePng(width, height, camera.raster.color));
 }
 pose("idle", 2);
+const aperture = rig.sockets.get("tek_muzzle_l");
+const centre: [number, number, number] = [0, 0, 0];
+if (aperture) boneToModel(rig.solved, aperture.bone, aperture.x, aperture.y, aperture.z, centre);
+const optic = { around: 22, above: 9, centre, radius: .36 } as const;
 if (mode === "--codecs") {
   if (!args[0]) throw Error("Give the production client directory after --codecs");
   const reports = [];
@@ -64,6 +68,7 @@ if (mode === "--codecs") {
     const camera = makeView();
     reports.push(bindBuiltTextures(camera, pack, resolve(args[0]), fmt));
     still("codec-" + fmt, details.emitters, camera);
+    still("optic-" + fmt, optic, camera);
   }
   writeFileSync(join(out, "codecs.json"), JSON.stringify(reports));
 } else {
@@ -98,6 +103,8 @@ if (mode === "--codecs") {
       for (let i = 0; i < n; i++) still(name + "-" + i, { also: gear, around: wide.around + 360 * i / n });
     for (const [name, shot] of Object.entries(details)) still(name, shot);
     if (tek !== undefined) {
+      still("optic", optic);
+      still("flank-raking", { ...details.flank, keyLight: [0.05, 0.35, 0.93] });
       const shell = pack.header.meshes[tek]!;
       for (const [level] of shell.lods.entries()) still("lod-" + level, { level });
       const report = { nativeSha256: createHash("sha256").update(bytes).digest("hex"), credit: asset.spec.modelCredit,
