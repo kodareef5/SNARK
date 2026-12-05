@@ -25,7 +25,7 @@ export const RIG_CLIPS = [
   "torpor_in", "torpor_idle", "torpor_eat", "torpor_out", "death", "held", "carried", "jump",
   "take_off", "hover", "fly", "fly_fast", "glide", "dive", "attack_air", "barrel_roll", "grab", "carry", "release",
   "torpor_fall", "death_air",
-  "startled_swim", "land_swim", "torpor_out_swim", "swim_sprint", "swim_turn", "swim_ascend", "swim_descend",
+  "startled_swim", "land_swim", "torpor_out_swim", "swim_sprint", "swim_surge", "swim_turn", "swim_ascend", "swim_descend",
   "turn_heavy", "walk_turn", "run_turn",
   "attack_right", "charge_windup", "charge", "charge_stop",
   "impale_in", "impale_hold", "impale_out", "plate_switch", "plate_hardened", "plate_heavy", "plate_sharpened",
@@ -150,7 +150,7 @@ export function buildRig(r: PackRig, clips: ClipSet): Rig | null {
     d: new Pose(bones),
     e: new Pose(bones),
     f: new Pose(bones),
-    w: new Float64Array(2),
+    w: new Float64Array(3),
     solved: new Solved(bones),
   };
 }

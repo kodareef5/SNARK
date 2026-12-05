@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { Corpses as Drawn, HumanFalls } from "../../client/core/ragdoll.ts";
+import { StandInBodies, type Bodies } from "../../client/core/ragdoll-load.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { CorpseReplication } from "../../server/corpse-motion.ts";
 import { Past } from "../../server/history.ts";
@@ -182,6 +183,39 @@ test("a late client waits for an impact checkpoint's render tick and its first d
     });
     expect(waiting).toBeGreaterThan(0); expect(compared).toBeGreaterThan(30);
     expect(body.y).toBeGreaterThan(30); expect(body.fall!.still).toBe(false);
+  } finally { h.host.shutdown(); }
+});
+
+// The ragdolls' code comes after the first frame (client/core/ragdoll-load.ts): until then a body lies still where the
+// wire has it, and once it comes the body is laid from the server's checkpoint and moves as the server's.
+for (const aloft of [true, false]) test(`a client joining beside a body ${aloft ? "falling" : "at rest"} draws it still, then as authority once the ragdoll comes`, () => {
+  const { h, ents } = camp();
+  try {
+    const body = killed(h, 42, 42, aloft ? 60 : 0);
+    const truth = new Map<number, Float64Array>(), tick = h.server.tick.bind(h.server);
+    h.server.tick = () => { tick(); if (body.fall) truth.set(h.world.tick, body.fall.ragdoll.x.slice()); };
+    h.run(aloft ? 1000 : 4000);
+    const late = h.join("first-sight", { latencyMs: 50, tcp: true }), remote = new RemoteSample();
+    let drawn: Bodies = new StandInBodies(h.world.anims, () => false, () => null), still = 0, compared = 0;
+    h.run(2500, () => {
+      if (!late.world) return;
+      late.sampleRemote(remote);
+      if (drawn instanceof StandInBodies && still === 10) drawn = drawn.come()!;
+      drawn.update(remote, late.world, 42, 42, new Map(), late.corpseMotions);
+      const shown = drawn.list.find(c => c.id === body.e), row = remote.id.subarray(0, remote.count).indexOf(body.e);
+      if (!shown) return;
+      if (drawn instanceof StandInBodies) {
+        expect([shown.limp, shown.fall, shown.x, shown.z]).toEqual([false, null, remote.x[row]!, remote.z[row]!]);
+        still++;
+        return;
+      }
+      const at = shown.fall && !shown.settling ? truth.get(shown.clock) : undefined;
+      if (!at) return;
+      expect(shown.fall!.ragdoll.x).toEqual(at);
+      compared++;
+    });
+    expect(still).toBe(10); expect(compared).toBeGreaterThan(30);
+    expect(ents.y[body.e]! > 30).toBe(aloft);
   } finally { h.host.shutdown(); }
 });
 

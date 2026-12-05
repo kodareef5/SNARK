@@ -7,128 +7,43 @@ import { ZOOMS, wholeMap } from "../tactical.ts";
 import { finishPanel, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { chartEdge } from "./field-finish.ts";
 import { glyph } from "./dock-visual.ts";
-import { KEY_PIN_LABEL, PIN_BAND, PIN_LIST_BAND, PinChoice, buildPins, pressPins } from "./pins-panel.ts";
+import { KEY_PIN_LABEL, buildPins, pressPins } from "./pins-panel.ts";
+import { KEY_MAP_LINE, KEY_MAP_MARK, KEY_MAP_PANEL, KEY_MAP_TOOLS, MapBase, mapGrip } from "./map-base.ts";
+
+export { KEY_MAP_LINE, KEY_MAP_MARK, KEY_MAP_PANEL, KEY_MAP_TOOLS };
 import { IMAGE_ARROW, arrowSheet, placeArrow } from "./arrow.ts";
-import { IMAGE_MAP, KEY_MINIMAP, KEY_MINIMAP_TOGGLE, MARKER_STYLE, MARKER_TINT } from "./hud.ts";
+import { IMAGE_MAP, KEY_MINIMAP, MARKER_STYLE, MARKER_TINT } from "./hud.ts";
 import { K_BUTTON, K_HOLD, K_IMAGE, K_PANEL, fitText, lineHeight, textWidth, type UiFrame } from "./nodes.ts";
-import { wheelNotches, type Screen, type ScreenCtx } from "./screen.ts";
+import { wheelNotches, type ScreenCtx } from "./screen.ts";
 import { S_BUTTON, S_FRAME, S_HUD_HIT, S_HUD_KEY, S_ICE, S_KEY_SMALL, S_LABEL, S_MARK_DEATH } from "./style.ts";
 
-export const KEY_MAP_PANEL = 950;
 export const KEY_MAP_IMAGE = 951;
 export const KEY_MAP_TITLE = 952;
 /** The button that zooms out, then the one that zooms in. */
 export const KEY_MAP_ZOOM = 953;
-export const KEY_MAP_TOOLS = 955;
 export const KEY_MAP_MARK_TOOL = 956;
 export const KEY_MAP_SAVE = 957;
 export const KEY_MAP_ATLAS = 959;
 export const KEY_MAP_PIN = 960;
 export const KEY_MAP_SURFACE = 977;
-/** A line for each death, then one that says the zoom and the place pointed at. */
-export const KEY_MAP_LINE = 980;
-/** One mark for each marker but deaths and the reader, which have pins. */
-export const KEY_MAP_MARK = 4300;
 /** The most pixels a side the map screen's picture is made at. */
 const MAP_PIXELS = 1024;
 
 /** The map screen as a row of SCREENS. M opens it; its picture and zoom live on the HUD's chart. */
-export class MapScreen implements Screen {
-  readonly name = "map";
-  readonly layer = "modal";
-  readonly group = "bag";
-  readonly hotkey = "KeyM";
-  readonly dock = [{ id: "map", label: "Map", art: "map", rank: 40, open: (c: ScreenCtx) => c.pressKey("KeyM") }];
-  readonly quiet = true;
-  mode: "peek" | "tools" | "mark" | "atlas" = "peek";
-  get cornerOpen(): boolean { return this.open && this.mode !== "atlas"; }
-  /** The corner chart leaves the body to be played around it. */
-  get keepsField(): boolean { return this.cornerOpen; }
-  dismiss(): void { this.close(); }
-  pressWorld(): boolean { this.dismiss(); return true; }
-  letGo(): void { this.cancelContact(); }
-  get bareHud(): boolean { return this.open && this.mode === "atlas"; }
-  private readonly grip = mapGrip();
-  /** Where the pointer last was over the picture, as shares of its sides, or -1 when it was not. */
-  private overX = -1;
-  private overY = -1;
-  /** The wheel's part of a notch not yet stepped. */
-  private turned = 0;
-  pendingU = -1;
-  pendingV = -1;
-  /** The next pin's kind, sharing and label, plus the commands on the register. */
-  readonly pins = new PinChoice();
-  readonly bands = [{ from: KEY_MAP_PANEL, count: KEY_MAP_LINE + 19 - KEY_MAP_PANEL }, { from: KEY_MAP_MARK, count: MAX_MARKERS }, PIN_BAND, PIN_LIST_BAND];
-  open = false;
-
-  /** The pin's label field has the keyboard while a pin is placed. */
-  keyboard(): boolean {
-    return this.open && this.mode === "mark" && this.pins.typing;
-  }
-
-  typing(): boolean {
-    return this.keyboard();
-  }
-
+export class MapScreen extends MapBase {
   text(key: number, value: string): boolean {
     if (key !== KEY_PIN_LABEL) return false;
     this.pins.edit(value);
     return true;
   }
 
-  result(seq: number, code: number): void {
-    this.pins.result(seq, code);
-  }
-
-  isOpen(): boolean {
-    return this.open;
-  }
-
-  show(): void {
-    this.mode = "peek";
-    this.open = true;
-  }
-
-  /** Shift and the map's key open the whole map at once, past the corner chart. */
-  playKey(code: string, down: boolean, repeat: boolean, c: ScreenCtx): boolean {
-    if (code !== this.hotkey || !c.shift) return false;
-    if (down && !repeat) { this.show(); this.mode = "atlas"; }
-    return true;
-  }
-
-  close(): void {
-    this.open = false;
-    this.cancel();
-    this.pins.reset();
-  }
-
-  cancelContact(): void {
-    this.grip.first = this.grip.second = 0;
-  }
-
-  private cancel(): void {
-    this.cancelContact();
-    this.pendingU = this.pendingV = -1;
-    this.pins.typing = false;
-  }
-
   /** Asks the server for a pin at the place chosen, as the panel has it. */
-  private save(c: ScreenCtx): void {
+  save(c: ScreenCtx): void {
     const hf = c.session?.world?.hf;
     if (!hf || this.pendingU < 0) return;
     this.pins.sent(pinAt(c.session!, xOfU(hf, this.pendingU), zOfV(hf, this.pendingV), this.pins.kind, this.pins.shared, this.pins.label));
     this.pins.label = "";
     this.cancel();
-  }
-
-  reset(): void { this.close(); }
-
-  play(f: UiFrame): void {
-    const picture = f.find(KEY_MINIMAP);
-    if (!picture || this.open) return;
-    const hit = f.add(KEY_MAP_TOOLS, K_BUTTON, picture.x, picture.y, picture.w, picture.h - (f.find(KEY_MINIMAP_TOGGLE) ? 34 : 0), S_HUD_HIT);
-    hit.label = "Expand corner map";
-    hit.interactive = true;
   }
 
   key(code: string, down: boolean, repeat: boolean, c: ScreenCtx): boolean {
@@ -150,7 +65,7 @@ export class MapScreen implements Screen {
     return false;
   }
 
-  build(f: UiFrame, c: ScreenCtx): void {
+  override build(f: UiFrame, c: ScreenCtx): void {
     if (c.session && c.hud) buildMap(f, c.session, c.hud, this.cornerOpen ? this : undefined, c.inputDevice === 2);
   }
 
@@ -166,7 +81,7 @@ export class MapScreen implements Screen {
     return true;
   }
 
-  pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
+  override pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
     const hud = c.hud;
     if (!hud || (kind <= 1 && button > 0)) return false;
     if (!this.open && key === KEY_MAP_TOOLS && kind === 0) { this.show(); return true; }
@@ -358,8 +273,6 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
 /** The reader's arrow on the map screen, in units. */
 const MAP_ARROW = 30;
 
-/** The fingers on the map: the one that drags it, where it was last and whether it has moved, and a second that pinches with it. */
-const mapGrip = () => ({ first: 0, x: 0, y: 0, moved: false, second: 0, x2: 0, y2: 0, apart: 0 });
 const standaloneGrip = mapGrip();
 /** How far two fingers part, or close, for one step of the map's zoom, as a share of where they began. */
 const PINCH = 1.35;

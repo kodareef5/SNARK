@@ -62,7 +62,7 @@ export class VehicleSelfcheck {
     app.controls.key("Space", age >= 100);
     drive.maxSpeed = Math.max(drive.maxSpeed, Math.hypot(session.own.vx, session.own.vz));
     drive.maxRide = Math.max(drive.maxRide, Math.abs(session.own.vehicleRideOffset), Math.abs(session.own.vehiclePitch - session.own.vehicleGroundPitch), Math.abs(session.own.vehicleRoll - session.own.vehicleGroundRoll));
-    drive.maxGear = Math.max(drive.maxGear, app.vehicleTelemetry.gear);
+    drive.maxGear = Math.max(drive.maxGear, app.vehicleTelemetry?.gear ?? 0);
     drive.hud ||= app.ui.frame.nodes.slice(0, app.ui.frame.count).some(n => n.key === KEY_VEHICLE);
     if (age >= 140) {
       drive.finished = true; drive.correctionsAtFinish = session.stats.corrections; drive.clockJumps = session.stats.clockJumps;

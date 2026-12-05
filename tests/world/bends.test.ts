@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { ASPHALT, COMPACT } from "../../content/vehicles/compact.ts";
 import { CHUNK_SIZE, FRAME_MIDDLE, SECTOR_CHUNKS, TICK_DT } from "../../shared/coords.ts";
 import { Body, stepBody } from "../../shared/sim/character.ts";
-import { createVehicle, stepVehicle } from "../../shared/sim/vehicle.ts";
+import { createVehicle, stepVehicle } from "../../shared/sim/vehicle-chassis.ts";
 import { BEND_SHORTS, HIT_PREFIX, MODEL_HALF, arcLength, bendVertex, curveAt, packBend, placeKerb, underPiece, unpackBend, wrapped, type BentPiece, type KerbLine, type Section } from "../../shared/world/bends.ts";
 import { CityStatics } from "../../shared/world/city.ts";
 import { MapStatics, bendOf, blankStatics, parseMap, readHead, readPart, setStatics, squareOf, writeMap, type MapData, type MapStatic, type StaticsPiece } from "../../shared/world/mapfile.ts";

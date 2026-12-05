@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { COMPACT, COMPACT_VEHICLE } from '../../content/vehicles/compact.ts';
 import { Body } from '../../shared/sim/character.ts';
 import { stepVehicleBody } from '../../shared/sim/vehicle-body.ts';
-import { createVehicle } from '../../shared/sim/vehicle.ts';
+import { createVehicle } from '../../shared/sim/vehicle-chassis.ts';
 import { NodeField, nodeForms } from '../../shared/world/nodes.ts';
 import { Found } from '../../shared/world/structures.ts';
 import { StaticVehicleWorld } from '../../shared/world/vehicle.ts';

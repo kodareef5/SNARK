@@ -252,7 +252,8 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     const swum = this.swim && this.swim.loop ? (rig.strides.get("swim") ?? (swimSpeed * this.swim.frames) / TICK_RATE) : 0;
     this.swimGait = swum > 0 ? gaitClip(this.swim!, swum, 0) : null;
     const sprint = gait(named("swim_sprint"), "swim_sprint");
-    this.swimGaits = this.swimGait ? (sprint ? [this.swimGait, sprint] : [this.swimGait]) : [];
+    const surge = gait(named("swim_surge"), "swim_surge");
+    this.swimGaits = this.swimGait ? [this.swimGait, ...(sprint ? [sprint] : []), ...(surge ? [surge] : [])] : [];
     this.swimTurn = swimControl(this.swim, named("swim_turn"), rig.b);
     this.swimTurnRight = this.swimTurn ? mirrored(this.swimTurn, rig) : null;
     this.swimAscend = swimControl(this.swim, named("swim_ascend"), rig.b);
@@ -633,7 +634,7 @@ export function advanceCreature(a: CreatureAnim, g: Gait, st: AnimState, tick: n
     const seconds = (tick - before) / TICK_RATE;
     const k = metres < 0 || !Number.isFinite(g.swimBank) ? 1 : seconds / (SHARE_EASE + seconds);
     g.swimBank = eased(g.swimBank, turnOf(st.dir) / TURN_STEPS, k);
-    g.swimTrim = eased(g.swimTrim, st.pitch / PITCH_STEPS, k);
+    g.swimTrim = eased(g.swimTrim, swimTrim(a, st), k);
   } else {
     g.swimBank = g.swimTrim = Number.NaN;
   }
@@ -836,9 +837,17 @@ function flight(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: G
 /** Turns its whole body about its pivot, pitched up by `pitch` and rolled to its right about its own length by `roll`, in radians. */
 function turnBody(a: CreatureAnim, pose: Pose, pitch: number, roll: number): void {
   if (pitch === 0 && roll === 0) return;
-  quatAxis(q, 0, 1, 0, 0, -pitch);
+  bodyRotation(pitch, roll, q);
+  rotateBody(a, pose);
+}
+
+function bodyRotation(pitch: number, roll: number, out: Float64Array): void {
+  quatAxis(out, 0, 1, 0, 0, -pitch);
   quatAxis(r, 0, 0, 0, 1, roll);
-  quatMul(q, 0, q, 0, r, 0);
+  quatMul(out, 0, out, 0, r, 0);
+}
+
+function rotateBody(a: CreatureAnim, pose: Pose): void {
   quatMul(pose.rot, 0, q, 0, pose.rot, 0);
   const rest = a.rig.rest;
   const c = a.pivot;
@@ -878,7 +887,14 @@ function steady(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: G
     }
     const phase = gait ? gait.phase : tickPhase(t, speed, stride);
     playGaits(a.swimGaits, a.rig.w, phase, false, out, a.rig.b, a.rig.c);
-  } else if (!st.grounded && a.fall) sampleClip(a.fall, t, out);
+  } else if (!st.grounded && a.fall) {
+    sampleClip(a.fall, t, out);
+    if (a.aquatic) {
+      const turn = turnOf(st.dir) / TURN_STEPS;
+      const stroke = turn < 0 ? a.swimTurnRight : a.swimTurn;
+      if (turn && stroke) layer(out, stroke, t, a.modeBones, Math.abs(turn) * .065);
+    }
+  }
   else if (a.sit && st.rivalry && !lying && st.grounded && st.speed === 0) sampleClip(a.sit, t, out);
   else onFoot(a, st, t, out, gait, distanceScale, yaw);
   if (!lying && !st.grounded && st.mode === MODE_WALK && st.cue === CUE_TAKEOFF && a.jump) {
@@ -889,7 +905,8 @@ function steady(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: G
 /** Bank and pitch act on the completed stroke or bite, keeping the teeth on a climbing or turning path. */
 function steerSwim(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null): void {
   const turn = gait && Number.isFinite(gait.swimBank) ? gait.swimBank : turnOf(st.dir) / TURN_STEPS;
-  const tilt = gait && Number.isFinite(gait.swimTrim) ? gait.swimTrim : st.pitch / PITCH_STEPS;
+  const followPath = st.swimTrim >= 0 || st.cue === CUE_LAND && since(tick, st.cueStart) < (a.landSwim?.frames ?? FADE);
+  const tilt = !followPath && gait && Number.isFinite(gait.swimTrim) ? gait.swimTrim : swimTrim(a, st);
   if (!turn && !tilt) return;
   const speed = st.speed * SPEED_STEP;
   const phase = gait ? gait.phase : tickPhase(tick + st.seed, speed, creatureStride(a, st, speed));
@@ -1047,6 +1064,10 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
   if (a.combat && !st.out && !st.held) plateMode(a, st, tick, out);
   // Turning on its feet, it bends, leads and leans into the turn.
   if (a.carriage && !st.out && !st.held && !st.dead && st.grounded && st.mode === MODE_WALK) a.carriage.apply(st, out);
+  if (a.aquatic && !st.dead && !st.held && !st.out) {
+    if (st.mode === MODE_WALK && st.grounded) out.root[1]! -= .86;
+    else if (aquaticRotation(a, st, q)) rotateBody(a, out);
+  }
   if (st.layer === LAYER_NONE) return;
   // A flinch or a gulp, over whatever the rest of it does.
   const clip = st.layer === LAYER_FLINCH ? a.flinch : st.layer === LAYER_EAT ? a.torporEat : null;
@@ -1060,6 +1081,30 @@ function inArms(a: CreatureAnim, st: AnimState, tick: number, out: Pose): void {
   if (clip) sampleClip(clip, tick + st.seed, out);
   else out.rest();
   if ((st.action & 7) === ACT_SWING) peck(a, since(tick, st.actionStart), out);
+}
+
+/** The moving body's rotation about its pivot, shared with the one-bone crowd pose. */
+export function aquaticRotation(a: CreatureAnim, st: AnimState, out: Float64Array): boolean {
+  if (!a.aquatic || st.dead || st.held || st.out || (st.grounded && st.mode === MODE_WALK)) return false;
+  const share = st.mode === MODE_SWIM ? surgeAttitude(a, st) : 1;
+  const pitch = Math.max(-80, Math.min(80, st.pitch * 90 / PITCH_STEPS));
+  const bank = turnOf(st.dir) * 30 / TURN_STEPS;
+  if (!share || (!pitch && !bank)) return false;
+  bodyRotation(pitch * share * PI / 180, bank * share * PI / 180, out);
+  return true;
+}
+
+/** The ascend and descend strokes give way as the whole body turns onto its path. */
+function swimTrim(a: CreatureAnim, st: AnimState): number {
+  if (st.swimTrim < 0) return st.pitch / PITCH_STEPS * (1 - surgeAttitude(a, st));
+  return Math.sign(st.pitch) * st.swimTrim / 3 * Math.max(0, 1 - Math.abs(st.pitch) * 3 / PITCH_STEPS);
+}
+
+function surgeAttitude(a: CreatureAnim, st: AnimState): number {
+  if (st.swimTrim >= 0) return 1;
+  if (a.swimGaits.length < 3) return 0;
+  const sprint = a.swimGaits[1]!.speed, surge = a.swimGaits[2]!.speed;
+  return surge > sprint ? clamp01((st.speed * SPEED_STEP - sprint) / (surge - sprint)) : 0;
 }
 
 /** Its bite `s` ticks in over the bones above its legs, in over two ticks and out over three, as a survivor's swing. */

@@ -13,13 +13,14 @@
 // moving corpse's is (HumanFalls), and is drawn rising from it once it gets up.
 
 import { Pose, blendPose, sampleClip } from "../../shared/anim/clip.ts";
-import { Fall, SETTLE_TICKS, bodyFalls, corpseSize, deathOf, diedAloft, layCorpse, limpPose, wireX, wireY, wireYaw } from "../../shared/anim/corpse.ts";
-import { brace, layHuman, RISE_BLEND } from "../../shared/anim/human-fall.ts";
-import { packLie, reactAge, reactKind, REACT_CREATURE_DOWN, REACT_FALL, REACT_RISE } from "../../shared/anim/reactions.ts";
+import { Fall, SETTLE_TICKS, bodyFalls, corpseSize, deathOf, layCorpse, limpPose, wireX, wireY, wireYaw } from "../../shared/anim/corpse.ts";
+import { brace, layHuman } from "../../shared/anim/human-fall.ts";
+import { RISE_BLEND } from "../../shared/anim/fall-pose.ts";
+import { reactAge, reactKind, REACT_CREATURE_DOWN, REACT_RISE } from "../../shared/anim/reactions.ts";
 import { HUMAN } from "../../shared/anim/human.ts";
 import { poseCreatureOn, type CreatureAnim } from "../../shared/anim/creature.ts";
 import type { Gait } from "../../shared/anim/gait.ts";
-import { AnimState, CUE_DEAD, CUE_DECAY_SHIFT, CUE_DOWN, CUE_OUT, FLY_SPEED_STEP, SPEED_STEP, bodySeed } from "../../shared/anim/pose.ts";
+import { AnimState, CUE_DEAD, CUE_DECAY_SHIFT, CUE_DOWN, FLY_SPEED_STEP, SPEED_STEP, bodySeed } from "../../shared/anim/pose.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { TICK_DT, TICK_RATE } from "../../shared/coords.ts";
 import { quatRotate, quatUnrotate } from "../../shared/math/quat.ts";
@@ -31,6 +32,7 @@ import type { CollisionWorld } from "../../shared/world/collide.ts";
 import { CARRIER_TRAVEL, type Mover, type MoverPose, type Ragdoll } from "../../shared/anim/ragdoll.ts";
 import { MOVER_MARGIN, WALKING, moverNear, nearestMovers, type Solid } from "../../shared/sim/vehicle-movers.ts";
 import { checkpointAt } from "./fall-checkpoints.ts";
+import { corpseOf, heldTopple, lieStill, type CarriedBody, type Corpse, type HumanFall } from "./ragdoll-load.ts";
 import type { RemoteSample } from "./session.ts";
 
 /** Ticks over which the last pose alive blends into the death clip. */
@@ -106,81 +108,9 @@ function placeAt(seen: CarSeen, tick: number, out: Place): void {
   const l = 1 / Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
   out.qx = qx * l; out.qy = qy * l; out.qz = qz * l; out.qw = qw * l;
 }
-export { RISE_BLEND } from "../../shared/anim/human-fall.ts";
+export { RISE_BLEND } from "../../shared/anim/fall-pose.ts";
+export type { Corpse, HumanFall } from "./ragdoll-load.ts";
 const impactRoot = new Float64Array(3);
-
-interface CarriedBody {
-  x: number; y: number; z: number;
-  clock: number;
-  fall: Fall | null;
-  /**
-   * Where its root is drawn between physics ticks: the place it was sent for this frame, which is what the server
-   * judges a shot against, or without one its whole-tick place carried with what it lies on.
-   */
-  drawn?: Float64Array;
-}
-
-export interface Corpse extends CarriedBody {
-  readonly kind: number;
-  readonly id: number;
-  /** Slot and generation, for sparse physical checkpoints and reuse invalidation. */
-  readonly handle: number;
-  /**
-   * Where it went limp, as the wire has it, or while it falls where it was last sampled; its yaw in radians and its size,
-   * and the six colours of its regions.
-   */
-  x: number;
-  y: number;
-  z: number;
-  readonly yaw: number;
-  /** Vehicle salvage with full attitude is rigid and retains its replicated full attitude, including inversion. */
-  readonly rigid: boolean;
-  qx: number;
-  qy: number;
-  qz: number;
-  qw: number;
-  readonly size: number;
-  readonly colors: Uint8Array;
-  /** The whole tick its death clip starts at. */
-  readonly born: number;
-  /** This client saw it die, and plays its death clip. */
-  readonly watched: boolean;
-  /** It died knocked out, and goes limp as it lay. */
-  readonly lying: boolean;
-  /** It died in its own flight, and plays its death in the air. */
-  readonly air: boolean;
-  /** Ordinary descent or sinking, as replicated. Landed is the first observed support tick, including a launched ragdoll. */
-  falling: boolean;
-  landed: number;
-  /** The supporting face of a watched, launched ragdoll. Its first coordinate is NaN until contact. */
-  impact?: Float64Array;
-  /** Its decay stage as sent, 0 fresh to STAGE_WORST. */
-  decay: number;
-  /** Its last pose alive, for a death this client saw. */
-  readonly alive: Pose | null;
-  /** It has gone limp. Its fall, null for a rig without a ragdoll, and the whole tick the fall has been stepped to. */
-  limp: boolean;
-  fall: Fall | null;
-  clock: number;
-  /** Come upon and still being laid to rest. */
-  settling: boolean;
-  /** Total fast-forward work for an ordinary first-seen body; any remainder advances at the render clock. */
-  settledTicks: number;
-  /** The pose to draw, solved, about (x, y, z). */
-  readonly solved: Solved;
-  /** The update that last saw its entity, and its row in that update's sample. */
-  seen: number;
-  row: number;
-  motionRevision: number;
-  motionTick: number;
-}
-
-/** The render tick for an authored death impact. A launched ragdoll bypasses the collapse clip. */
-export function corpseDownAt(c: Corpse, clipSeconds: number): number {
-  if (c.falling) return Infinity;
-  if (c.motionRevision) return c.landed || Infinity;
-  return Math.max(c.landed, c.born + clipSeconds * TICK_RATE);
-}
 
 /** A creature the server said died, as it was last drawn, waiting for its body. */
 interface Fallen {
@@ -241,39 +171,7 @@ class Seen {
   }
 }
 
-/** A survivor knocked down (CUE_DOWN), lying as its ragdoll, and for RISE_BLEND ticks after it gets up; or a survivor's body (CUE_DEAD). */
-export interface HumanFall extends CarriedBody {
-  readonly creature?: CreatureAnim | null;
-  readonly dead?: boolean;
-  size?: number;
-  handle: number;
-  /** Null until its checkpoint comes, and once it has risen. */
-  fall: Fall | null;
-  /** The whole tick the fall has been stepped to. */
-  clock: number;
-  motionRevision: number;
-  motionTick: number;
-  /** Checkpoints up to this tick are of an earlier fall. */
-  spent: number;
-  /** Where its pose is about, as the wire has it, and its facing in radians. */
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  /** Its pose, solved on HUMAN's rest, about (x, y, z) facing `yaw`. */
-  readonly solved: Solved;
-  /** Lying. Once up, the render tick it got up at, and how far it has risen, 0 to 1. */
-  down: boolean;
-  /** The render tick it was first seen down this fall. */
-  downAt: number;
-  upAt: number;
-  risen: number;
-  seen: number;
-}
-
 const fallRoot = new Float64Array(3);
-/** Ticks into a stand-in topple at which it is held lying until the fall it stands in for comes. */
-const WAIT_LYING = 40;
 
 /** Survivors knocked down among the remote entities and the viewer's own body, each lying as the server's ragdoll. */
 export class HumanFalls {
@@ -303,7 +201,7 @@ export class HumanFalls {
     const tick = remote.tick, update = ++this.carUpdates;
     for (let i = 0; i < remote.count; i++) {
       const solid = this.solid(remote.kind[i]!);
-      if (!solid) continue;
+      if (!solid || remote.react[i] === REACT_CREATURE_DOWN) continue;
       const handle = makeHandle(remote.id[i]!, remote.gen[i]!), half = remote.yaw[i]! / 2;
       const quat = solid.vehicle && (remote.vehicleQx[i] || remote.vehicleQy[i] || remote.vehicleQz[i] || remote.vehicleQw[i]);
       const at: MoverPose = quat
@@ -401,8 +299,7 @@ export class HumanFalls {
   waiting(id: number, tick: number, facing = 0): number {
     const h = this.byId.get(id);
     if (!h || !h.down || h.fall) return 0;
-    const age = Math.min(Math.max(0, tick - h.downAt), WAIT_LYING);
-    return packLie(REACT_FALL, Math.floor(tick - age), false, 0, facing);
+    return heldTopple(h.downAt, tick, facing);
   }
 
   /** The fall to draw entity `id` by, lying or getting up, or undefined to draw it as it moves. */
@@ -644,36 +541,7 @@ export class Corpses {
       alive.root.set(rig.a.root);
       alive.rot.set(rig.a.rot);
     }
-    const c: Corpse = {
-      kind,
-      id: r.id[i]!,
-      handle: makeHandle(r.id[i]!, r.gen[i]!),
-      x,
-      y,
-      z,
-      yaw: wireYaw(r.yaw[i]!),
-      rigid, qx: r.vehicleQx[i]!, qy: r.vehicleQy[i]!, qz: r.vehicleQz[i]!, qw: r.vehicleQw[i]!,
-      size: corpseSize(r.span[i]!),
-      colors: r.colors.slice(i * 6, i * 6 + 6),
-      born: Math.floor(tick),
-      watched: alive !== null,
-      lying: (r.cue[i]! & CUE_OUT) !== 0,
-      air: diedAloft(r.cue[i]!),
-      falling,
-      landed: 0,
-      decay: 0,
-      alive,
-      limp: false,
-      fall: null,
-      clock: 0,
-      settling: false,
-      settledTicks: 0,
-      solved: new Solved(rig.bones),
-      seen: 0,
-      row: -1,
-      motionRevision: 0,
-      motionTick: -1,
-    };
+    const c = corpseOf(r, i, tick, x, y, z, falling, alive, rig.bones);
     this.byId.set(c.id, c);
     this.list.push(c);
     if (c.watched) {
@@ -734,15 +602,7 @@ export class Corpses {
 
   /** A rig without a ragdoll lies as its clip ends, or as it lay. */
   private lie(c: Corpse): void {
-    const m = this.mortal[c.kind]!.atSize(c.size);
-    const rig = m.rig;
-    if (c.rigid) { const pose = this.posed(rig.bones); pose.rest(); solve(rig, pose, c.solved); return; }
-    const clip = deathOf(m, c.air);
-    if (clip && !c.lying) {
-      const pose = this.posed(rig.bones);
-      sampleClip(clip, clip.frames - 1, pose);
-      solve(rig, pose, c.solved);
-    } else limpPose(m, c.lying, c.air, c.solved, this.scratch(rig.bones));
+    lieStill(this.mortal[c.kind]!.atSize(c.size), c);
   }
 
   /** A scratch solved pose for a rig of `bones`. */

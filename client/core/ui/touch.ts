@@ -7,7 +7,7 @@
 export { installMobileArt } from "./mobile-art.ts";
 
 import type { HudModel } from "../hud.ts";
-import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MELEE, T_MIC, T_MORE, T_ORBIT, T_PACK, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, type TouchPlay } from "../touch.ts";
+import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MELEE, T_MIC, T_MORE, T_ORBIT, T_PACK, T_PULSE, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, type TouchPlay } from "../touch.ts";
 import { usePrompt } from "./use-prompt.ts";
 import { K_HOLD, K_IMAGE, fitText, textWidth, type UiFrame, type UiNode } from "./nodes.ts";
 import { S_KEY, S_LABEL, S_PROMPT } from "./style.ts";
@@ -35,7 +35,7 @@ const NEAR = [95, 140, 185] as const, FAR = [100, 125, 150, 175] as const;
 /** From one place to the next along the foot of the cluster, where a canvas too short for the far arc's top puts its two highest. */
 const ALONG = SMALL + GAP;
 /** What the body is doing, which decides the cluster. */
-export type Situation = "foot" | "flyer" | "building" | "placing";
+export type Situation = "foot" | "flyer" | "swimmer" | "building" | "placing";
 /** How far left of the canvas's right margin the cluster reaches, and how far above its foot. */
 const CLUSTER_W = ATTACK / 2 + OUTER + SMALL / 2, CLUSTER_H = ATTACK / 2 + OUTER + SMALL / 2;
 const RADIANS = Math.PI / 180;
@@ -296,7 +296,10 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
       const flyer = situation === "flyer";
       at(T_JUMP, 0, BUTTON, flyer ? I_WINGS : I_JUMP, flyer ? "Take off or land" : "Jump");
       if (flyer) { at(T_ROLL, 1, BUTTON, I_ROTATE, "Roll"); at(T_HOLD, 2, BUTTON, I_BRAKE, "Brake"); }
-      else {
+      else if (situation === "swimmer") {
+        at(T_ROLL, 1, BUTTON, I_UP, "Surge");
+        if (m.sharkPulse) at(T_PULSE, 2, BUTTON, I_AIM, "Plasma pulse");
+      } else {
         at(T_STANCE, 1, BUTTON, I_CROUCH, "Stance");
         // A held glass is raised as a weapon is aimed; with nothing to aim, the toggle holds a helmet's visor up (D1085).
         const armed = m.ammo !== "" || m.cone >= 0 || m.scope || m.holo || m.glassHeld;

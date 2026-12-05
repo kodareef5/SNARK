@@ -483,6 +483,11 @@ export class Ragdoll {
     }
     this.ox = x; this.oy = y; this.oz = z;
     this.supported = false;
+    this.touched = false;
+    this.firstSupport = null;
+    this.movers = [];
+    this.sleptOn.fill(0);
+    this.sleptShape.fill(0);
     this.carrier = undefined;
     this.awake = true;
     this.hold();

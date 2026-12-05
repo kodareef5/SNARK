@@ -41,7 +41,7 @@ const WAKE = [VOICE("male", "wake"), VOICE("female", "wake")];
 const EMOTE_VOICE = new Map(["greet", "yes", "no", "laugh", "cheer"].map((line) => [line, [VOICE("male", `emote/${line}`), VOICE("female", `emote/${line}`)]] as const));
 
 /** Hands an occasion to be heard: `owner` an owner number of the resolver, `key` a cue key, `entity` -1 for none, `flat` at the ear. */
-export type Hear = (owner: number, key: number, entity: number, x: number, y: number, z: number, lift: number, level: number, flat: boolean, delay?: number) => void;
+export type Hear = (owner: number, key: number, entity: number, x: number, y: number, z: number, lift: number, level: number, flat: boolean, delay?: number, rate?: number) => void;
 
 /** What is kept of a body between frames. */
 class Walker {

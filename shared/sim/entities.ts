@@ -6,8 +6,8 @@ import { copySkate, SkateState } from "./skate-state.ts";
 import { chunkAt, chunkCount, type MapDims } from "../coords.ts";
 import { HANDLE_GEN_MASK, HANDLE_INDEX_MASK, NULL_HANDLE, handleGen, handleIndex, makeHandle } from "../ids.ts";
 import { AnimState, CUE_DEAD, CUE_JET, sportCue, turnSteps } from "../anim/pose.ts";
-import { PI, TAU } from "../math/scalar.ts";
-import { MODE_WALK, STAMINA_UNITS, glidePhase, type Body, type MoveParams } from "./character.ts";
+import { TAU } from "../math/scalar.ts";
+import { MODE_SWIM, MODE_WALK, STAMINA_UNITS, glidePhase, type Body, type MoveParams } from "./character.ts";
 import { WARDROBE_SLOTS } from "./items.ts";
 import { HAIR_TICK, NO_CLOCK } from "../people/hair.ts";
 
@@ -158,6 +158,7 @@ export class EntityStore {
   pid: Float64Array;
   /** In input pitch units: 16384 is straight up. */
   pitch: Int16Array;
+  tilt: Int16Array;
   /** The pose, packed as shared/net/view.ts sends it. Whoever moves the body writes it. */
   anim: Uint32Array;
   /**
@@ -336,6 +337,7 @@ export class EntityStore {
     this.fuel = new Float32Array(VEHICLE_START);
     this.clearVehicle(0);
     this.pitch = new Int16Array(cap);
+    this.tilt = new Int16Array(cap);
     this.anim = new Uint32Array(cap);
     this.turnTick = new Uint32Array(cap).fill(NO_TICK);
     this.turnYaw = new Uint16Array(cap);
@@ -448,6 +450,7 @@ export class EntityStore {
     this.seatSlot[i] = 0;
     this.seatGen[i] = 0;
     this.pitch[i] = 0;
+    this.tilt[i] = 0;
     this.anim[i] = 0;
     this.turnTick[i] = NO_TICK;
     this.turnNow[i] = 0;
@@ -522,6 +525,7 @@ export class EntityStore {
     this.seatSlot = wider(this.seatSlot, cap);
     this.seatGen = wider(this.seatGen, cap);
     this.pitch = wider(this.pitch, cap);
+    this.tilt = wider(this.tilt, cap);
     this.anim = wider(this.anim, cap);
     this.turnTick = wider(this.turnTick, cap, NO_TICK);
     this.turnYaw = wider(this.turnYaw, cap);
@@ -802,7 +806,9 @@ export class EntityStore {
     posed.grounded = (this.flags[i]! & F_GROUNDED) !== 0;
     posed.stance = this.stance[i]!;
     posed.setAction(this.act[i]!, this.hold[i]!, tick - this.actTicks[i]!, this.sportGrip[i]!, this.sportPower[i]!);
-    posed.setMotion(this.vx[i]!, this.vz[i]!, (this.yaw[i]! * TAU) / 65536, (this.pitch[i]! * (PI / 2)) / 16384, this.vy[i]!, this.aquatic[this.kind[i]!]);
+    const aquatic = this.aquatic[this.kind[i]!];
+    const pitch = aquatic && posed.mode !== MODE_SWIM ? this.tilt[i]! : this.pitch[i]!;
+    posed.setMotion(this.vx[i]!, this.vz[i]!, (this.yaw[i]! * TAU) / 65536, pitch * TAU / 65536, this.vy[i]!, aquatic, this.tilt[i]!);
     const rate = this.turning[this.kind[i]!] ?? 0;
     if (rate > 0) posed.setTurn(this.turned(i, tick, rate));
     posed.setJet(this.jetThrust[i]!, this.jetGear[i]!);
@@ -903,6 +909,7 @@ export class EntityStore {
     b.jetCharge = this.jetCharge[i]!;
     b.jetCoast = this.jetCoast[i]!;
     b.regenWait = this.regenWait[i]!;
+    b.tilt = this.tilt[i]!;
     b.rollWait = this.rollWait[i]!;
     b.glideGear = this.glideGear[i]!;
     b.glide = this.glide[i]!;
@@ -949,6 +956,7 @@ export class EntityStore {
     this.jetCharge[i] = b.jetCharge;
     this.jetCoast[i] = b.jetCoast;
     this.regenWait[i] = b.regenWait;
+    this.tilt[i] = b.tilt;
     this.rollWait[i] = b.rollWait;
     this.glide[i] = b.glide;
     this.glideKeys[i] = b.glideKeys;

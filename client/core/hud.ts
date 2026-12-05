@@ -30,7 +30,7 @@ import type { PromptModel } from "./hud/prompt.ts";
 import { formatReadout, type ReadoutModel } from "./hud/readout.ts";
 import type { RestartModel } from "./hud/restart.ts";
 import type { SightModel } from "./hud/sight.ts";
-import type { SkateModel } from "./hud/skate.ts";
+import type { SkateModel } from "./dash-load.ts";
 import type { StateModel } from "./hud/state.ts";
 import type { TracksModel } from "./hud/tracks.ts";
 import type { VehicleModel } from "./hud/vehicle.ts";
@@ -47,7 +47,7 @@ export { fillBuffs } from "./hud/buffs.ts";
 export { fillHotbar, type HotbarCell } from "./hud/hotbar.ts";
 export { MAX_MARKERS, MINIMAP_SIZE, type Marker, type MarkerKind } from "./hud/minimap.ts";
 export { headingOf } from "./hud/state.ts";
-export { VehicleTelemetry } from "./hud/vehicle.ts";
+export type { VehicleTelemetry } from "./hud/vehicle.ts";
 export type { Vital } from "./hud/vitals.ts";
 
 /** Metres from the eye that a look reaches, as on the server (server/overhead.ts LOOK_RANGE), and from the camera to a heart shown. Chosen. */

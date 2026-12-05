@@ -3,7 +3,7 @@ import { bounds, makeSolid, sweep } from "../../shared/world/vehicle-solid.ts";
 import { vehiclePlane } from "../fixtures/vehicle-plane.ts";
 import { expect, test } from 'bun:test';
 import { COMPACT, ASPHALT } from '../../content/vehicles/compact.ts';
-import { createVehicle, stepVehicle } from '../../shared/sim/vehicle.ts';
+import { createVehicle, stepVehicle } from '../../shared/sim/vehicle-chassis.ts';
 import type { VehicleInput, VehicleState } from '../../shared/sim/vehicle.ts';
 import { Heightfield } from '../../shared/world/heightfield.ts';
 import { StructureStore } from '../../shared/world/structures.ts';

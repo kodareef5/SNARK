@@ -6,7 +6,7 @@ import { CMD_BUILD_PREVIEW, PLACED_COUNTS, PLACED_NONE } from "../../shared/net/
 import type { Frame } from "../../shared/world/lattice/frames.ts";
 import { CLAIM_CELL, chunkLimit, smallLimit } from "../../shared/world/limits.ts";
 import type { Found, StructureStore } from "../../shared/world/structures.ts";
-import { PROVISIONAL } from "./build-view.ts";
+import { PROVISIONAL } from "./predict-build.ts";
 import type { ClientSession } from "./session.ts";
 
 interface Aim {

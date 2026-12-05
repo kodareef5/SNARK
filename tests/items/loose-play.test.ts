@@ -6,7 +6,7 @@ import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import { BOX_SELF, CMD_MOVE, CMD_SELECT, CMD_TAKE, CMD_THROW, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
 import { GEAR_COUNT, GEAR_HELD } from "../../shared/sim/entities.ts";
-import { inFlight } from "../../shared/sim/loose.ts";
+import { inFlight } from "../../shared/sim/loose-flight.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { Harness } from "../fixtures/net.ts";
 import { coreRegistry } from "../fixtures/world.ts";

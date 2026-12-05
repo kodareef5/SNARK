@@ -2,11 +2,9 @@
 // air-support.md). A part of the app's frame after the camera is placed at the drone: it chooses the feed's view (V: the
 // feed's own, night or heat), its zoom (the wheel), its bursts of interference and the frames it freezes on as the
 // signal weakens, and writes what the picture is to take (render/feed.ts) into the scene's optic. N marks what the
-// reticle holds for the tribe (hud/tracks.ts finds it).
+// reticle holds for the tribe (hud/tracks.ts finds it, dash-load.ts FEED_KEYS sends it).
 
-import { CMD_MARK, DRONE_LOOK } from "../../shared/net/protocol.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
-import type { KeyRow } from "./key-row.ts";
 import { easeFov, FOV_EASE_MS, lookScale, magnification, zoomed } from "./optics.ts";
 import { burstOdds, freezeOdds } from "./render/feed.ts";
 import { daylight } from "./render/laser.ts";
@@ -50,8 +48,6 @@ export interface AirFeedView {
   speed: number;
 }
 
-export const airFeedView = (): AirFeedView => ({ active: false, bay: 0, fuel: 0, signal: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, speed: 0 });
-
 /** What the feed shows this frame, for the HUD (hud/air-feed.ts). */
 export interface FeedShown {
   active: boolean;
@@ -77,13 +73,17 @@ function next(state: Uint32Array): number {
 export class AirFeed implements FramePart {
   mode = OPTIC_FEED;
   zoom = FEED_ZOOM_MIN;
-  readonly shown: FeedShown = { active: false, mode: OPTIC_FEED, zoom: 1, frozen: false, burst: 0, markedAt: -Infinity, fov: 1 };
+  readonly shown: FeedShown;
   private fov = 0;
   private burst = 0;
   private frozenUntil = -Infinity;
   private heldSeed = 0;
   private readonly held = new Float64Array(5);
   private readonly rng = new Uint32Array([0x9e3779b9]);
+
+  constructor(shown: FeedShown = { active: false, mode: OPTIC_FEED, zoom: 1, frozen: false, burst: 0, markedAt: -Infinity, fov: 1 }) {
+    this.shown = shown;
+  }
 
   /** V: the feed's own view, night, heat, and the feed's own again. */
   cycle(): void {
@@ -145,27 +145,3 @@ export class AirFeed implements FramePart {
     shown.fov = this.fov;
   }
 }
-
-/** While a drone is flown: V turns the feed's view, N (a pad's X) marks what the reticle holds for the tribe. */
-export const FEED_KEYS: readonly KeyRow[] = [{
-  name: "feed view",
-  keys: ["KeyV"],
-  when: (c) => c.session.airFeed.active,
-  press(c, _code, down, repeat) {
-    if (down && !repeat) c.feed.cycle();
-    return true;
-  },
-}, {
-  name: "feed mark",
-  keys: ["KeyN", "KeyR"],
-  when: (c, code, _down, _repeat) => c.session.airFeed.active && (code === "KeyN" || c.ui.inputDevice === 1),
-  press(c, _code, down, repeat) {
-    const m = c.hud;
-    const t = m.trackLock >= 0 ? m.tracks[m.trackLock]! : null;
-    if (down && !repeat && t && !t.player && t.far <= DRONE_LOOK) {
-      c.session.command(CMD_MARK, (w) => (w.u32(t.id), w.u16(t.gen)));
-      c.feed.shown.markedAt = c.nowMs;
-    }
-    return true;
-  },
-}];

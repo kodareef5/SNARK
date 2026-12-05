@@ -6,7 +6,7 @@ import { resolveVehicleContacts } from '../../shared/sim/vehicle-contact.ts';
 import { integrateVehiclePose, vehiclePointVelocity } from '../../shared/sim/vehicle-rigid.ts';
 import { createJet } from '../../shared/sim/jet.ts';
 import { stepVehicleBody } from '../../shared/sim/vehicle-body.ts';
-import { createVehicle, stepVehicle } from '../../shared/sim/vehicle.ts';
+import { createVehicle, stepVehicle } from '../../shared/sim/vehicle-chassis.ts';
 import { Heightfield } from '../../shared/world/heightfield.ts';
 import { StaticJetWorld } from '../../shared/world/jet.ts';
 import { StructureStore } from '../../shared/world/structures.ts';

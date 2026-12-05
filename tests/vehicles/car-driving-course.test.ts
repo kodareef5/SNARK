@@ -6,7 +6,7 @@ import { compileContent } from "../../shared/content/registry.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
-import { createVehicle } from "../../shared/sim/vehicle.ts";
+import { createVehicle } from "../../shared/sim/vehicle-chassis.ts";
 import { vehiclePoint } from "../../shared/sim/vehicle-frame.ts";
 import { vehicleStep } from "../../shared/sim/vehicle-body.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";

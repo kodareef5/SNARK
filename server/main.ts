@@ -179,7 +179,7 @@ function readAt(fd: number, at: number, length: number): Uint8Array<ArrayBuffer>
 const gzipOff = promisify(gzip);
 
 /** The map's routes (mapRoutes), and how to let go of the file they hold. */
-export type MapRoute = ((path: string, req: Request) => Response | Promise<Response> | null) & { readonly link: string; readonly version: number; close(): void };
+export type MapRoute = ((path: string, req: Request) => Response | Promise<Response> | null) & { readonly link: string; readonly version: number; readonly landmarks: readonly string[]; close(): void };
 
 /**
  * Answers a client's requests for the map. `/map.json` names the map and its head, and `/map/<name>` is the head or a part
@@ -260,8 +260,27 @@ export function mapRoutes(file: Uint8Array<ArrayBuffer> | string, id: string, ha
       if (!wanted.has(name)) return new Response("not found", { status: 404 });
       return send(name, req);
     },
-    { link, version: head.version, close },
+    { link, version: head.version, landmarks: (head.landmarks ?? []).map((l) => l.name), close },
   );
+}
+
+/**
+ * The Link header's entries that have a page ask for the landmarks' manifests (`names`) and their boot files with the map's
+ * head, as the client in `clientDir` names them; a boot file several name once, and none of a landmark not built.
+ */
+export function landmarkLink(clientDir: string, names: readonly string[]): string {
+  const files: string[] = [];
+  for (const name of names) {
+    const manifest = join(clientDir, "assets/landmarks", `${name}.json`);
+    if (!existsSync(manifest)) continue;
+    files.push(`${name}.json`);
+    try {
+      const m = JSON.parse(readFileSync(manifest, "utf8")) as { boot: number; files: { name: string }[] };
+      const boot = m.files[m.boot]?.name;
+      if (boot && !files.includes(boot)) files.push(boot);
+    } catch {}
+  }
+  return files.map((f) => `<assets/landmarks/${f}>; rel=preload; as=fetch; crossorigin`).join(", ");
 }
 
 export { originAllowed } from "./origin.ts";
@@ -420,6 +439,8 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
   };
   const heartbeat = setInterval(announce,60000); announce();
   const mapRoute = mapRoutes(opts.map ?? host.mapFile!, host.world.mapId, host.world.mapHash);
+  // The page is told to ask for the map's head, its landmarks' definitions and their files as it is read.
+  const pageLink = [mapRoute.link, landmarkLink(clientDir, mapRoute.landmarks)].filter((l) => l !== "").join(", ");
   // The shared families of sounds are the owners the catalogue's fallbacks name.
   const families = [...new Set(CUES.flatMap((c) => c.falls.map((f) => f.slice(0, f.indexOf("/")))).filter((o) => o !== "{owner}"))];
   // A page brings its password with every request, so its sign-in is logged once in half an hour for each name, rank and address.
@@ -666,7 +687,7 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
       if (map) return map;
       const file = await serveFile(clientDir, req, path === "/play.html" ? "/index.html" : path);
       // A device probe measures the link quiet before the game's files come, as index.html leaves its own preloads.
-      if ((path === "/" || path === "/index.html" || path === "/play.html") && file.ok && !url.searchParams.has("device")) file.headers.set("link", mapRoute.link);
+      if ((path === "/" || path === "/index.html" || path === "/play.html") && file.ok && !url.searchParams.has("device")) file.headers.set("link", pageLink);
       return file;
     }),
     websocket: {

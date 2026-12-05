@@ -345,6 +345,8 @@ const columns = (n: number) => ({
   saddleSeats: list<readonly Seat[]>(n),
   /** A powered saddle's input button, ammunition and unlock. */
   saddlePulse: list<SaddlePulse<number, number>>(n),
+  /** Rounds fired by paired saddle apertures. */
+  saddleAmmo: new Set<number>(),
   /** Per item: the torpor a dose gives and the seconds it takes (0 if it is no dose). */
   doseTorpor: f32(n),
   doseSeconds: f32(n),
@@ -560,7 +562,9 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
       reg.saddleSeats[i] = d.saddle.seats;
       const pulse = d.saddle.pulse;
       if (pulse) {
-        reg.saddlePulse[i] = { ...pulse, trigger: pulse.trigger === "special" ? BTN_MELEE : BTN_SECONDARY, ammo: reg.index.get(pulse.ammo)!, fuel: reg.index.get(pulse.fuel)!, engram: reg.index.get(pulse.engram)! };
+        const ammo = reg.index.get(pulse.ammo)!;
+        reg.saddleAmmo.add(ammo);
+        reg.saddlePulse[i] = { ...pulse, trigger: pulse.trigger === "special" ? BTN_MELEE : BTN_SECONDARY, ammo, fuel: reg.index.get(pulse.fuel)!, engram: reg.index.get(pulse.engram)! };
         reg.power[i] = 1;
       }
     }

@@ -27,6 +27,7 @@ import { LANE_FRAME, MOST_SLOTS, SpanFrame, SpanRing } from "./spans.ts";
 import { D_BAR, D_BADGE, D_BAD, D_DRAWER, D_FAINT, D_GOOD, D_NUM, D_NUM_DIM, D_TAB, D_TAB_ON, D_WARN, FILL_RULE } from "./styles.ts";
 import { ACT_DRAWER, ACT_OPEN, ACT_PLAY, ACT_SAVE, ACT_ZIP, ACT_TAB, TAB_ACT, type Tab } from "./tab.ts";
 import { AssetsTab } from "./tab-assets.ts";
+import { BreachTab } from "./tab-breach.ts";
 import { FrameTab } from "./tab-frame.ts";
 import { LogTab } from "./tab-log.ts";
 import { NetworkTab } from "./tab-network.ts";
@@ -143,7 +144,7 @@ export class DebugBar {
   constructor(app: App) {
     this.app = app;
     this.net = this.netLog();
-    this.tabs = [new TimelineTab(), new FrameTab(), new NetworkTab(), new LogTab(), new ShotsTab(), new AssetsTab(), new ServerTab()];
+    this.tabs = [new TimelineTab(), new FrameTab(), new NetworkTab(), new LogTab(), new ShotsTab(), new AssetsTab(), new ServerTab(), new BreachTab()];
     void app.debugPort?.().then((port) => this.attach(port), () => {});
   }
 

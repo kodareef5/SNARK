@@ -8,7 +8,7 @@ import { TEXT_CONSOLE } from "../../../shared/net/protocol.ts";
 import type { HudModel } from "../hud.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BUTTON, K_PANEL, K_SECRET, fitText, wrapText, type UiFrame } from "./nodes.ts";
-import { KEY_MENU_BACK, smallButton } from "./menu.ts";
+import { KEY_CREATIVE_PASSWORD, KEY_MENU_BACK, smallButton } from "./menu.ts";
 import { finishPanel, panelBox, panelField } from "./panel-layout.ts";
 import { S_HUD_HIT, S_ICE, S_INPUT, S_MENU_HEADING, S_MENU_NOTE, S_MENU_WARN } from "./style.ts";
 import { Sundial } from "./sundial.ts";
@@ -17,7 +17,6 @@ export const KEY_CREATIVE_PANEL = 7000;
 const KEY_CREATIVE_TITLE = 7001;
 /** A tab for each tool: +n the nth. */
 export const KEY_CREATIVE_TAB = 7010;
-export const KEY_CREATIVE_PASSWORD = 7050;
 export const KEY_CREATIVE_UNLOCK = 7051;
 const KEY_CREATIVE_LINE = 7060;
 /** The server's answer to the password, and how many wrong ones are left. */
@@ -42,9 +41,9 @@ export interface CreativeTool {
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five"];
 
 export class CreativeScreen {
-  readonly sundial = new Sundial();
+  readonly sundial: Sundial;
   /** In the order of their tabs. A new tool is one more entry. */
-  readonly tools: readonly CreativeTool[] = [this.sundial];
+  readonly tools: readonly CreativeTool[];
   tab = 0;
   password = "";
   /** Wrong passwords this connection has given, from the server's answers: the server ends it at CHEAT_GUESSES. */
@@ -56,6 +55,12 @@ export class CreativeScreen {
   private askedAt = 0;
   private seen = 0;
   private session: ClientSession | null = null;
+
+  /** `hold` keeps the sundial's held hour. */
+  constructor(hold?: { hour: number }) {
+    this.sundial = new Sundial(hold);
+    this.tools = [this.sundial];
+  }
 
   get tool(): CreativeTool {
     return this.tools[this.tab] ?? this.tools[0]!;

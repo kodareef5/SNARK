@@ -3,6 +3,7 @@
 
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
+import { EFFECTS_CODE, FRESH_MS, HeldShots } from "../../client/core/effects-load.ts";
 import type { Camera } from "../../client/core/render/camera.ts";
 import type { Characters } from "../../client/core/render/characters.ts";
 import { ClientSession, RemoteSample, type CombatEvent } from "../../client/core/session.ts";
@@ -13,11 +14,11 @@ import { CORE_CONTENT } from "../../content/core.ts";
 import type { Def } from "../../shared/content/defs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { CHUNK_SIZE, TICK_DT } from "../../shared/coords.ts";
-import { BOLT_BACK_MOST, BOLT_MINE, BOLT_SILENCED, BOLT_WET, bolt, packBolt, readBolt, writeBolt } from "../../shared/net/bolts.ts";
+import { BOLT_BACK_MOST, BOLT_MINE, BOLT_SECOND_BARREL, BOLT_SILENCED, BOLT_WET, bolt, packBolt, readBolt, writeBolt } from "../../shared/net/bolts.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { BOX_SELF, CMD_MOVE, CMD_SELECT, EVENT_BLAST, EVENT_BOLTS, EVENT_SHOT, S_EVENT } from "../../shared/net/protocol.ts";
+import { BOX_SELF, CMD_MOVE, CMD_SELECT, EVENT_BLAST, EVENT_BOLTS, EVENT_HIT, EVENT_SHOT, S_EVENT } from "../../shared/net/protocol.ts";
 import type { Connection } from "../../shared/net/transport.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { BTN_PRIMARY, BTN_SECONDARY, STANCE_PRONE, STANCE_STAND } from "../../shared/sim/character.ts";
@@ -153,16 +154,16 @@ test("a batched bolt preserves its start, direction and speed", () => {
   expect(w.pos - second).toBe(127);
   const r = new BitReader();
   r.reset(w.bytes());
-  readBolt(r, 0);
+  readBolt(r, 0, reg.saddleAmmo);
   expect(Math.hypot(bolt.x - 5123.4567, bolt.z - 9001.2345)).toBeLessThan(0.02);
   expect(Math.abs(bolt.y - 87.654)).toBeLessThan(0.02);
   expect(Math.acos(bolt.dx * way[0] + bolt.dy * way[1] + bolt.dz * way[2]) * (180 / Math.PI)).toBeLessThan(0.05);
   expect([bolt.ammo, bolt.back, bolt.silenced, bolt.wet, bolt.mine]).toEqual([id("plasma_cell"), 4, false, false, false]);
-  readBolt(r, bolt.ammo);
+  readBolt(r, bolt.ammo, reg.saddleAmmo);
   expect([bolt.x, bolt.y, bolt.z, bolt.ammo, bolt.back, bolt.silenced, bolt.wet, bolt.mine]).toEqual([12.5, -3.25, 40000.75, id("plasma_cell"), BOLT_BACK_MOST, true, false, true]);
   expect(bolt.dy).toBeCloseTo(1, 6);
   expect([bolt.ended, bolt.speed]).toEqual([0, 1]);
-  readBolt(r, bolt.ammo);
+  readBolt(r, bolt.ammo, reg.saddleAmmo);
   expect(Math.abs(bolt.ended - 19.6)).toBeLessThan(1 / 32);
   expect(Math.abs(bolt.speed - 0.75)).toBeLessThan(1 / 255);
   expect([bolt.back, bolt.wet, bolt.mine]).toEqual([3, true, false]);
@@ -177,9 +178,29 @@ test("a batch names each round's shooter, and none for a round that has none", (
   const r = new BitReader();
   r.reset(w.bytes());
   for (const shooter of shooters) {
-    readBolt(r, 1);
+    readBolt(r, 1, reg.saddleAmmo);
     expect(bolt.shooter).toBe(shooter);
     expect(r.overflow).toBe(false);
+  }
+});
+
+test("a lone saddle shot names either barrel in the same bits as a rifle shot", () => {
+  const packed = new Uint32Array(5);
+  const saddle = id("bolt_shark_saddle"), rifle = id("plasma_cell");
+  for (const shooter of [31, 128, 20000]) {
+    const round = (ammo: number, flags: number) => {
+      const w = new BitWriter(32);
+      writeBolt(w, packed, 0, ammo, 0, flags, 0, 0, 1, shooter);
+      const r = new BitReader(w.bytes());
+      readBolt(r, 0, reg.saddleAmmo);
+      expect([r.pos, r.overflow, bolt.shooter, bolt.ammo]).toEqual([w.pos, false, shooter, ammo]);
+      return [w.pos, bolt.barrel, bolt.silenced];
+    };
+    const bits = 120 + (shooter < 128 ? 8 : shooter < 16384 ? 16 : 24);
+    expect(round(saddle, BOLT_SECOND_BARREL)).toEqual([bits, 1, false]);
+    expect(round(rifle, BOLT_SILENCED)).toEqual([bits, 0, true]);
+    expect(round(saddle, 0)).toEqual([bits, 0, false]);
+    expect(round(rifle, 0)).toEqual([bits, 0, false]);
   }
 });
 
@@ -197,13 +218,13 @@ test("a bullet in a batch is 135 bits after another, and its end reads to 599 m"
   expect([first, w.pos - first]).toEqual([143, 135]);
   const r = new BitReader();
   r.reset(w.bytes());
-  readBolt(r, 0);
+  readBolt(r, 0, reg.saddleAmmo);
   expect([bolt.ammo, bolt.back, bolt.speed, bolt.shooter, bolt.silenced, bolt.mine]).toEqual([rifle, 0, 1, 90, false, false]);
   expect(Math.abs(bolt.ended - 599.37)).toBeLessThanOrEqual(1 / 64);
   // Its end as a client lays it, start and way and metres: within 20 cm of the true one at the far end of a rifle's range.
   const end = [bolt.x + bolt.dx * bolt.ended, bolt.y + bolt.dy * bolt.ended, bolt.z + bolt.dz * bolt.ended];
   expect(Math.hypot(end[0]! - 700.3 - way[0] * 599.37, end[1]! - 41.2 - way[1] * 599.37, end[2]! - 512.9 - way[2] * 599.37)).toBeLessThan(0.2);
-  readBolt(r, bolt.ammo);
+  readBolt(r, bolt.ammo, reg.saddleAmmo);
   expect([bolt.shooter, bolt.silenced]).toEqual([2026, true]);
   expect(bolt.ended).toBeCloseTo(0.1, 1);
   expect(bolt.ended).toBeGreaterThan(0);
@@ -255,6 +276,52 @@ test("the observer receives the entity that fired a plasma round", () => {
   h.run(300);
   const shot = observer.events.find((ev) => ev.kind === EVENT_SHOT && ev.flies);
   expect(shot?.shooter).toBe(h.ent(s));
+});
+
+test("an observer whose effects come late draws the first bolt once they land", () => {
+  const code = EFFECTS_CODE.code;
+  EFFECTS_CODE.code = null;
+  try {
+    const { h, pilot, at } = armed("rifle_plasma", 0.3);
+    const eve = new App(h.join("eve", { latencyMs: 150 }, { manual: true }), h.reg, corePack());
+    const run = (ms: number, each?: () => void): void => h.run(ms, (now) => (eve.frame(now, 1280, 720), each?.()));
+    run(500);
+    eve.session.text("enablecheats");
+    run(300);
+    eve.session.text(`tp ${at.x + 3} ${at.z + 8}`);
+    run(300);
+    pilot.buttons |= BTN_PRIMARY;
+    run(TICK_MS * 2);
+    pilot.buttons &= ~BTN_PRIMARY;
+    run(300);
+    // Told over the link, drawn by nothing yet, and kept rather than left for the hit marks.
+    expect(eve.scene!.fx).toBeNull();
+    expect(eve.session.events.some((ev) => ev.kind === EVENT_SHOT)).toBe(false);
+    EFFECTS_CODE.code = code;
+    let drawn = false;
+    run(50, () => (drawn ||= eve.shots.flying.length > 0 && eve.shots.flashes.length > 0));
+    expect(drawn).toBe(true);
+    expect(eve.scene!.fx).not.toBeNull();
+  } finally {
+    EFFECTS_CODE.code = code;
+  }
+});
+
+test("shots held for the effects go back in order while fresh, and stale ones are dropped", () => {
+  const ev = (kind: number, item: number): CombatEvent => ({ kind, item, x: 0, y: 0, z: 0 }) as CombatEvent;
+  const session = { events: [ev(EVENT_SHOT, 1), ev(EVENT_HIT, 2)], fired: [] } as unknown as ClientSession;
+  const held = new HeldShots();
+  held.hold(session, 0);
+  // A hit stays for the hit marks.
+  expect(session.events.map((e) => e.item)).toEqual([2]);
+  session.events.length = 0;
+  session.events.push(ev(EVENT_BLAST, 3), ev(EVENT_SHOT, 4));
+  held.hold(session, FRESH_MS / 2);
+  expect(held.count).toBe(3);
+  session.events.push(ev(EVENT_SHOT, 5));
+  held.give(session, FRESH_MS + 1);
+  expect(session.events.map((e) => e.item)).toEqual([3, 4, 5]);
+  expect(held.count).toBe(0);
 });
 
 for (const latencyMs of [40, 150]) {

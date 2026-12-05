@@ -179,6 +179,7 @@ for (const species of ["great_white_shark", "rex"]) artTest(`a learned ${species
     const pair = bob.events.filter(e => e.kind === EVENT_SHOT && e.item === pulse.ammo);
     expect(pair).toHaveLength(2);
     if (pair[0]?.kind !== EVENT_SHOT || pair[1]?.kind !== EVENT_SHOT) throw new Error("Missing pulse");
+    expect(pair.map(shot => [shot.barrel, shot.silenced])).toEqual([[0, false], [1, false]]);
     expect(Math.abs(pair[0].x - pair[1].x)).toBeGreaterThan(.8);
     click(BTN_PRIMARY); expect(ents.act[mount]).toBeGreaterThan(0); h.run(1250);
     expect(inv.total(pulse.fuel)).toBe(1);

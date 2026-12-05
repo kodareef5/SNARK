@@ -12,7 +12,7 @@ import type { ClientSession } from "../session.ts";
 import { K_BUTTON, K_INPUT, fitText, lineHeight, wrapText, type UiFrame, type UiNode } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
-import { STRUCT_REASONS } from "./structure.ts";
+import { STRUCT_REASONS } from "./structure-base.ts";
 import { S_INPUT, S_LABEL, S_MENU_WARN } from "./style.ts";
 import { fitBytes } from "./tame.ts";
 

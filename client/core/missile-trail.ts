@@ -59,9 +59,10 @@ export class MissileTrail implements FramePart {
   }
 
   step(f: AppFrame): void {
-    if (!f.scene) return;
+    const fire = f.scene?.fx?.blasts;
+    if (!fire) return;
     if (this.reg !== f.reg) this.retable(f.reg);
-    this.trace(f.remote, f.scene.blasts, f.nowMs);
+    this.trace(f.remote, fire, f.nowMs);
   }
 
   /** One frame: each missile drawn has its leg of smoke, and each gone has its last end. */

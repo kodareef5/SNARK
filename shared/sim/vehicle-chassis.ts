@@ -13,6 +13,7 @@ import { holdParkedTyres } from "./vehicle-tyre-static.ts";
 import { applyCarWater, dragCarInWater } from "./vehicle-water.ts";
 import { applyThrusters, beginThrusterTick, endThrusterTick, thrustActive } from "./vehicle-thrusters.ts";
 import type { CarState, VehicleInput, VehicleSpec, VehicleState, VehicleStep, VehicleSurface, VehicleWorld } from "./vehicle.ts";
+import { validateVehicleSpec } from "./vehicle-checks.ts";
 
 const q = new Float64Array(4), up = new Float64Array(3), ahead = new Float64Array(3), local = new Float64Array(3), pointV = new Float64Array(3);
 interface Wheel { x: number; y: number; z: number; nx: number; ny: number; nz: number; load: number; offset: number; closing: number; front: boolean; surface: VehicleSurface }
@@ -250,4 +251,14 @@ export function stepVehicle(s: ChassisState, input: VehicleInput, p: VehicleSpec
   const t = beginVehicleTick(s, input, p, w);
   for (let substep = 0; substep < 4; substep++) vehicleSubstep(t, substep);
   return endVehicleTick(t);
+}
+
+export function createVehicle(s: VehicleSpec, x: number, y: number, z: number, yaw = 0, fuel = s.fuelCapacity): CarState {
+  validateVehicleSpec(s);
+  if (![x, y, z, yaw, fuel].every(Number.isFinite) || fuel < 0 || fuel > s.fuelCapacity) throw new Error("invalid vehicle state");
+  return { x, y, z, yaw, pitch: 0, roll: 0, qx: 0, qy: detSin(yaw / 2), qz: 0, qw: detCos(yaw / 2),
+    engineCondition: 1, engineOn: fuel > 0, hullCondition: 1, flooding: 0, vx: 0, vy: 0, vz: 0, grounded: true,
+    yawRate: 0, pitchRate: 0, rollRate: 0, groundPitch: 0, groundRoll: 0,
+    rideOffset: 0, rideVelocity: 0, steering: 0, wheelAngle: 0, fuel,
+    gear: 0, engineRpm: fuel > 0 ? (s.drivetrain ?? DEFAULT_DRIVETRAIN).idleRpm : 0, shiftTime: 0, payloadMass: 0 };
 }

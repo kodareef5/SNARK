@@ -75,6 +75,18 @@ test("every occasion the client fires by a literal name is in the catalogue, and
   for (const c of CUES) expect(c.status).toMatch(/^(built|fire|hook|gap|waits:[A-Za-z0-9]+)$/);
 });
 
+test("a shark breaks the surface with a lower splash and enters with a heavy one", () => {
+  const kind = reg.index.get("core:great_white_shark")!, ring = new WaterHitRing();
+  const heard: [string, number][] = [], sounds = new SplashSounds(reg, () => kind);
+  sounds.hits = ring;
+  ring.push("breach", 0, 0, 0, 0, 0, .5, 12, 0, 4, 6, kind);
+  ring.push("plunge", 0, 0, 0, 1000, 30, .5, 12, 0, 4, 6, kind);
+  sounds.update(0, 0, 0, (_owner, key, _id, _x, _y, _z, _lift, _level, _flat, _delay, rate) => {
+    heard.push([KEYS[key]!.key, rate ?? 1]);
+  });
+  expect(heard).toEqual([["splash/out", .75], ["splash/in/large", 1]]);
+});
+
 test("a water hit is heard by its kind and size: a body's splash, a vehicle's, a hull's slam, a round, a wading foot", () => {
   const ring = new WaterHitRing(), sounds = new SplashSounds(reg, (id) => owners.indexOf(id) >= 0 ? owners.indexOf(id) : owners.push(id) - 1);
   const owners: string[] = [];

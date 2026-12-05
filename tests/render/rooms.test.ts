@@ -3,6 +3,7 @@
 
 import { expect, test } from "bun:test";
 import { forTouch, tierOf, type Tier } from "../../client/core/assets/tiers.ts";
+import { BASES_CODE } from "../../client/core/render/base-load.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
@@ -53,19 +54,27 @@ function house(structs: StructureStore): { door: number; split: number } {
   return { door, split };
 }
 
-/** The house, a scene drawing it as the game does and one drawing every piece, each with a rasterizer that takes its every packet. */
-function world(tier: Tier) {
+/**
+ * The house, a scene drawing it as the game does and one drawing every piece, each with a rasterizer that takes its every
+ * packet. `early` makes the first scene before the bases' code has come, and keeps it away until `come`.
+ */
+function world(tier: Tier, early = false) {
   const reg = coreRegistry();
   const hf = new Heightfield(DIMS, TERRAIN_CELL, -32, 1 / 64);
   hf.heights.fill(32 * 64);
   const structs = new StructureStore(DIMS, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
   const refs = house(structs);
-  const scenes = [0, 1].map(() => {
+  const code = BASES_CODE.late;
+  const make = () => {
     const scene = new Scene({ dims: DIMS, hf, structs }, reg, corePack());
     scene.assets.tier = tier;
     return { scene, raster: new Rasterizer(96, 64, corePack(), hf) };
-  });
-  (scenes[1]!.scene as unknown as { finder: { find: () => boolean } }).finder.find = () => false;
+  };
+  const every = make();
+  (every.scene as unknown as { finder: { find: () => boolean } }).finder.find = () => false;
+  if (early) BASES_CODE.late = null;
+  const scenes = [make(), every];
+  const come = (): void => void (BASES_CODE.late = code);
   const cam = new Camera();
   cam.aspect = 1.5;
   /** Draws a frame from (x, y, z) facing `yaw` in both scenes: its triangles and cast triangles in each, and whether the pictures are one. */
@@ -81,7 +90,7 @@ function world(tier: Tier) {
     return { tris: counts[0]![0]!, all: counts[1]![0]!, cast: counts[0]![1]!, allCast: counts[1]![1]!, same };
   };
   const batch = (): unknown => (scenes[0]!.scene as unknown as { batches: Map<number, unknown> }).batches.get(CHUNK);
-  return { structs, refs, look, batch, reg };
+  return { structs, refs, look, batch, reg, come };
 }
 
 const EYE = 2 * 0.1875 + 1.6;
@@ -96,6 +105,21 @@ test("from outside a house its hidden floor and boxes are neither drawn nor cast
   // Standing in the west hall, the house is drawn and cast whole.
   const inside = w.look(X0 + 1.5, EYE, Z0 + 2, NORTH);
   expect([inside.tris, inside.cast]).toEqual([inside.all, inside.allCast]);
+});
+
+test("a house is drawn whole until the bases' code comes, then its inside is left out", () => {
+  const w = world(tierOf("lowpoly"), true);
+  try {
+    const outside = () => w.look(X0 + 6, 1.7, Z0 - 12, NORTH);
+    for (let f = 0; f < 3; f++) outside();
+    const before = outside();
+    expect([before.same, before.tris]).toEqual([true, before.all]);
+    w.come();
+    const after = outside();
+    expect([after.same, after.tris < after.all]).toEqual([true, true]);
+  } finally {
+    w.come();
+  }
 });
 
 test("a door opened shows what is behind it in that frame without laying the chunk out again, and shut hides it again", () => {

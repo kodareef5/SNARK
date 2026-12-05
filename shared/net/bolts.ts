@@ -29,12 +29,14 @@ const ENDED_BITS = 15;
  * of its ammunition's speed it left at, and the entity that fired it (-1 for none told). A round whose ammunition has
  * no speed always ended: `ended` is the metres to what it met.
  */
-export const bolt = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, ammo: 0, back: 0, silenced: false, wet: false, mine: false, shooter: -1, ended: 0, speed: 1 };
+export const bolt = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, ammo: 0, back: 0, silenced: false, wet: false, mine: false, shooter: -1, barrel: 0, ended: 0, speed: 1 };
 /** What a round is besides: its gun is silenced; its gun works under water, so it goes on there, slowed; it is the reader's own. */
 export const BOLT_SILENCED = 1, BOLT_WET = 2, BOLT_MINE = 4;
 /** Steps of the share of its ammunition's speed a round left at, for one that left slower: a bow not fully drawn, a shot under water. */
 const SLOW = 255;
 const BOLT_SHOOTER = 8;
+/** Paired saddle ammunition names its second aperture in the silencer bit. */
+export const BOLT_SECOND_BARREL = BOLT_SILENCED;
 
 /** A round's start and way as the message says them, worked out once for all who are told: x, y, z, yaw, pitch. */
 export function packBolt(x: number, y: number, z: number, dx: number, dy: number, dz: number, out: Uint32Array, at: number): void {
@@ -89,12 +91,14 @@ export function writeBolt(w: BitWriter, packed: Uint32Array, at: number, ammo: n
 }
 
 /** Reads one round into `bolt`. `last` as for writeBolt. */
-export function readBolt(r: BitReader, last: number): void {
+export function readBolt(r: BitReader, last: number, saddleAmmo: ReadonlySet<number>): void {
   readStart(r, bolt);
   bolt.ammo = r.bool() ? last : r.u16();
   bolt.back = r.bits(4);
   const flags = r.bits(4);
-  bolt.silenced = (flags & BOLT_SILENCED) !== 0;
+  const saddle = saddleAmmo.has(bolt.ammo);
+  bolt.silenced = !saddle && (flags & BOLT_SILENCED) !== 0;
+  bolt.barrel = saddle && (flags & BOLT_SECOND_BARREL) !== 0 ? 1 : 0;
   bolt.wet = (flags & BOLT_WET) !== 0;
   bolt.mine = (flags & BOLT_MINE) !== 0;
   bolt.speed = r.bool() ? r.bits(8) / SLOW : 1;

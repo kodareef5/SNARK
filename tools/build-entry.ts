@@ -11,6 +11,7 @@ import type { Def } from "../shared/content/defs.ts";
 import { partHash } from "./pack/manifest.ts";
 import { fontFaces, hudFaces } from "./ui/assets.ts";
 import { parseManifest } from "../shared/pack/manifest.ts";
+import { before } from "./page-script.ts";
 
 /** The title and the downloadable archive use the same releases, newest first. */
 export function titleReleases(text: string, version: string) {
@@ -40,6 +41,20 @@ export function studioContent(defs: readonly Def[]): Def[] {
     if (def.shape) omitted.add(def.shape);
   }
   return defs.filter((def) => !omitted.has(def.id));
+}
+
+/**
+ * What the game's page waits for before its first world frame besides the map, the boot pack, the content and the sky, in
+ * the order the title warms them: its script, the manifest, the reaction curves, the asset worker, the HUD's atlas and font.
+ */
+export function gameFiles(dist: string): string[] {
+  const page = join(dist, "index.html");
+  if (!existsSync(page)) return [];
+  const preloads = [...readFileSync(page, "utf8").matchAll(/<link rel="(modulepreload|preload)" href="([^"]+)"(?: as="(font|image)")?/g)];
+  const scripts = preloads.filter((m) => m[1] === "modulepreload").map((m) => m[2]!);
+  const curves = existsSync(join(dist, "reaction-late.js")) ? ["reaction-late.js", ...before(dist, "reaction-late.js")] : [];
+  const art = preloads.filter((m) => m[3] === "image" || m[3] === "font").map((m) => m[2]!);
+  return [...new Set([...scripts, "assets/manifest.json", ...curves, "assets-worker.js", ...art])].filter((f) => existsSync(join(dist, f)));
 }
 
 /** The first file in `assets` whose name starts with `prefix`, as a page names it. */
@@ -86,7 +101,7 @@ export async function buildEntry(dist: string): Promise<void> {
     naming: { entry: "[name].[ext]", chunk: "entry-chunks/[name]-[hash].[ext]" },
   });
   const result = await Bun.build({
-    ...bundle, entrypoints: ["flight.ts", "studio.ts", "scene-studio.ts", "wait.ts"].map(name => join(source, name)),
+    ...bundle, entrypoints: ["studio.ts", "scene-studio.ts", "wait.ts"].map(name => join(source, name)),
     naming: "[name].[ext]",
   });
   for (const built of [entry, result]) if (!built.success) throw Error(built.logs.map(String).join("\n"));
@@ -94,7 +109,10 @@ export async function buildEntry(dist: string): Promise<void> {
   for (const output of entry.outputs) {
     if (output.kind === "chunk") writeFileSync(output.path + ".br", brotliCompressSync(readFileSync(output.path)));
   }
-  for (const name of ["flight.html", "studio.html", "scene-studio.css"]) cpSync(join(source, name), join(dist, name));
+  for (const name of ["studio.html", "scene-studio.css"]) cpSync(join(source, name), join(dist, name));
+  // The live scene's script is a guest of the game's (tools/page-script.ts), so it asks for page.js beside it.
+  const scene = before(dist, "flight.js").map((f) => `<link rel="modulepreload" href="${f}">`).join("");
+  writeFileSync(join(dist, "flight.html"), readFileSync(join(source, "flight.html"), "utf8").replace('<script type="module"', () => `${scene}<script type="module"`));
   // The title asks for the game's own face at the game's own addresses, so a survivor going on to the world has it already.
   const faces = hudFaces();
   const css = readFileSync(join(source, "entry.css"), "utf8"), rule = /^@font-face \{[^}]*\}\n/;
@@ -130,12 +148,13 @@ export async function buildEntry(dist: string): Promise<void> {
     sky: named("sky."),
     boot: "assets/" + manifest.files[manifest.boot]!.name,
     font: faces[0]!.url,
+    game: gameFiles(dist),
   };
   writeFileSync(join(dist, "entry-media.json"), JSON.stringify({ ...data,
-    bytes: Object.fromEntries([data.boot, data.content, data.sky].map(path => [path, statSync(join(dist, path)).size])),
+    bytes: Object.fromEntries([data.boot, data.content, data.sky, ...data.game].map(path => [path, statSync(join(dist, path)).size])),
   }));
   writeFileSync(join(dist, "scene-catalog.json"), JSON.stringify(wikiSceneCatalog()));
-  for (const name of ["entry.js", "flight.js", "studio.js", "entry.css", "title/wynwood-shore.json", "scene-studio.js", "scene-studio.css"])
+  for (const name of ["entry.js", "studio.js", "entry.css", "title/wynwood-shore.json", "scene-studio.js", "scene-studio.css"])
     writeFileSync(join(dist, name + ".br"), brotliCompressSync(readFileSync(join(dist, name))));
   await titlePoster(dist);
 }

@@ -231,12 +231,12 @@ export class ToolHooks {
       // Ahead of where the view looks now, which turns: each is in view while it burns.
       this.blastNext = this.runMs + BLAST_EVERY_MS;
       const x = f.cam.x + Math.sin(f.controls.yaw) * this.blastAhead, z = f.cam.z + Math.cos(f.controls.yaw) * this.blastAhead;
-      scene.blasts.burst(BLAST_LOOK, x, f.world.hf.heightAt(x, z) + 0.05, z, 0, 1, 0, BLAST_REACH, SURFACE_GROUND, 0, ++this.blasts, f.sceneMs);
+      scene.fx?.blasts.burst(BLAST_LOOK, x, f.world.hf.heightAt(x, z) + 0.05, z, 0, 1, 0, BLAST_REACH, SURFACE_GROUND, 0, ++this.blasts, f.sceneMs);
     }
     if (this.rocketAhead > 0) {
       const from = this.rocketFrom, way = this.rocketWay;
       if (this.rocketBorn >= 0 && f.sceneMs - this.rocketBorn >= ROCKET_FLIES_MS) {
-        scene.blasts.end(1, f.sceneMs);
+        scene.fx?.blasts.end(1, f.sceneMs);
         this.rocketBorn = -1;
       }
       if (this.rocketBorn < 0 && this.runMs >= this.rocketNext) {
@@ -250,11 +250,11 @@ export class ToolHooks {
         way[1] = 0.1;
         way[2] = 0.93 * sin + 0.34 * cos;
         this.rocketBorn = f.sceneMs;
-        scene.blasts.fly(1, from[0], from[1], from[2], way[0] * ROCKET_SPEED, way[1] * ROCKET_SPEED, way[2] * ROCKET_SPEED, 2, 0.9, f.sceneMs);
+        scene.fx?.blasts.fly(1, from[0], from[1], from[2], way[0] * ROCKET_SPEED, way[1] * ROCKET_SPEED, way[2] * ROCKET_SPEED, 2, 0.9, f.sceneMs);
       }
       if (this.rocketBorn >= 0) {
         const t = (f.sceneMs - this.rocketBorn) / 1000;
-        scene.blasts.at(1, from[0]! + way[0]! * ROCKET_SPEED * t, from[1]! + way[1]! * ROCKET_SPEED * t - t * t, from[2]! + way[2]! * ROCKET_SPEED * t, way[0]!, way[1]!, way[2]!);
+        scene.fx?.blasts.at(1, from[0]! + way[0]! * ROCKET_SPEED * t, from[1]! + way[1]! * ROCKET_SPEED * t - t * t, from[2]! + way[2]! * ROCKET_SPEED * t, way[0]!, way[1]!, way[2]!);
       }
     }
     const alternate = this.other !== null && (++this.drawnFrames & 1) === 0, off = (this.offNow = alternate ? this.other! : this.off);

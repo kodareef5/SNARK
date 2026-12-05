@@ -12,7 +12,7 @@ import { FLAG_BLUEPRINT, HOTBAR_SLOTS, type Inventory } from "../../../shared/si
 import { hotbarCell, hotbarLeft, hotbarTop } from "../hud/layout.ts";
 import { fieldHint, fieldTray } from "./field-tray.ts";
 import { line, tile } from "./dock-visual.ts";
-import type { EmoteMenu } from "./emotes.ts";
+import type { EmoteBase } from "./emote-base.ts";
 import { K_BUTTON, type UiFrame } from "./nodes.ts";
 import type { DockEntry, Screen, ScreenCtx } from "./screen.ts";
 import type { RimHost, TouchRims } from "./touch-dock.ts";
@@ -58,7 +58,7 @@ const EMBLEM = page("emblem", "Field menus", "emblem");
 const ACTIONS = page("actions", "Actions", "gestures");
 const RADIO: Leaf & DockEntry = { id: "radio", label: "Radio", art: "radio", rank: 50, open: (c) => c.pressKey("Enter"), run: (c) => c.pressKey("Enter") };
 const SUPPLIES = ["drink", "eat", "spyglass"] as const;
-const gestureMenu = (c: ScreenCtx) => c.screens.find((s) => s.name === "emotes") as EmoteMenu;
+const gestureMenu = (c: ScreenCtx) => c.screens.find((s) => s.name === "emotes") as EmoteBase;
 
 /** The pages that are the dock's own: the families of action and what each holds. */
 const OWN: Record<Exclude<DockPage, "emblem">, readonly Leaf[]> = {

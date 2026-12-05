@@ -9,14 +9,13 @@ import type { CollisionWorld } from "../../shared/world/collide.ts";
 import { baseOrigin, poseOf, type LatticePose } from "../../shared/world/lattice/frames.ts";
 import { key0, key1 } from "../../shared/world/lattice/module.ts";
 import { PUT_FREE, StructureStore, type ChunkTable } from "../../shared/world/structures.ts";
+import { PROVISIONAL } from "./predict-build.ts";
 
 /** Metres round the builder whose chunks are copied, and past which a copied chunk is let go. */
 const NEAR = 48;
 const FAR = 160;
 /** Rows copied in one frame while a chunk is first read: about a millisecond. */
 const ROWS_A_FRAME = 1000;
-/** A frame made here for a base the server has not answered for takes a gid from this up. The server's count up from 1. */
-export const PROVISIONAL = 0x40000000;
 
 /** A piece that is no row yet. A base's first piece names the frame it founds in `fr`; a thing has only its pose. */
 export interface Overlaid {

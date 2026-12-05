@@ -35,6 +35,9 @@ export const FAR_SLOTS = 1 << 30;
 export const FAR_SPAN = 1 << 29;
 /** The last of that span is the fragments' meshes' (fragment-meshes.ts) and the made heads' (faces.ts): a tile's slot wraps short of them. */
 export const FAR_TILE_SPAN = FAR_SPAN - 8192;
+/** Slots of fragment meshes on the card: the end of the far blocks' span, which a tile's slot wraps short of. */
+export const FRAGMENT_SLOT_SPAN = (FAR_SPAN - FAR_TILE_SPAN) / 2;
+export const FRAGMENT_SLOTS = FAR_SLOTS + FAR_TILE_SPAN;
 /** The instance buffer every tile is drawn with: one instance at the origin. Clear of chunk indices and the node store's. */
 export const FAR_BUFFER = 2 << 20;
 /** The far city's tiles and the city's blocks are drawn with the next one (farcity.ts, cityblocks.ts). */
