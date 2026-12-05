@@ -16,6 +16,7 @@ import type { StreetLamps } from "./street-lamps.ts";
 import { moonCasts } from "./surface.ts";
 import type { CastTest, TerrainLod } from "./terrain.ts";
 import { len3 } from "../../../shared/math/scalar.ts";
+import type { EyeView } from "./sat-eye.ts";
 
 /** The one run of a level cast flat: no material, and all its indices. */
 const FLAT: readonly number[] = [-1, 0, 0];
@@ -44,6 +45,8 @@ export class Casting {
   sunY = 1;
   sunCasts = false;
   fitted = 0;
+  /** Whether the uplink's eye is too high for a cascade this frame, and the far map alone shades what it sees (farshadow.ts). */
+  farOnly = false;
   /** Whether the moon casts through the cascades by night where the tier's shadows say it may, which a bench turns off every other frame (`?ab=moon`). */
   moonShadows = true;
   /** The lowest a receiver in any cascade's sphere can be. A caster's shadow reaches as far as its top stands over this. */
@@ -142,9 +145,10 @@ export class Casting {
   /**
    * Fits the shadow cascades to the view, for the light they are cast from (sky.ts `castLight`: the sun, or by night the
    * moon where the tier's shadows say it casts and `moonShadows` is on) while it casts at all, and finds the floor: the
-   * ground under each cascade's sphere, but no lower than the sphere reaches.
+   * ground under each cascade's sphere, but no lower than the sphere reaches. The uplink's `eye` takes one cascade round
+   * its picture, or none and the far map alone.
    */
-  fit(cam: Camera): void {
+  fit(cam: Camera, eye: EyeView | null = null): void {
     const p = this.packet;
     const c = this.cascades;
     const setup = p.tier.shadows;
@@ -152,6 +156,7 @@ export class Casting {
     this.on = false;
     this.characters.shadows = null;
     this.sunCasts = false;
+    this.farOnly = false;
     if (p.lit && moonCasts(p.frame) && !(setup.moon && this.moonShadows)) p.frame[CAST_AT + 3] = 0;
     if (!p.lit || setup.cascades <= 0 || p.frame[CAST_AT + 3]! <= 0) {
       c.clear();
@@ -160,7 +165,12 @@ export class Casting {
     for (let k = 0; k < 3; k++) this.sunAt[k] = p.frame[CAST_AT + k]!;
     this.sunCasts = !moonCasts(p.frame);
     this.camera = cam;
-    c.fit(cam, this.sunAt[0]!, this.sunAt[1]!, this.sunAt[2]!, setup, this.fitted++);
+    if (eye && eye.cascade <= 0) {
+      c.clear();
+      this.farOnly = true;
+      return;
+    }
+    c.fit(cam, this.sunAt[0]!, this.sunAt[1]!, this.sunAt[2]!, setup, this.fitted++, eye ? [eye.cascade, eye.radius] : undefined);
     p.cascadeCount = c.count;
     p.cascadesDrawn = c.drawn;
     c.write(p.cascades, p.spheres);

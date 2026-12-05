@@ -30,6 +30,7 @@ import { collectionTurretMeshes } from "./turret-collection.ts";
 import { turretMeshes } from "./turrets.ts";
 import { teleporterMeshes } from "./teleporter.ts";
 import { withDeskChair } from "./desk-chair.ts";
+import { uplinkMeshes } from "./uplink.ts";
 import { blockoutMeshes } from "./blockout.ts";
 import { gliderMeshes } from "./glider.ts";
 import { weaponMeshes } from "./weapons.ts";
@@ -244,7 +245,7 @@ export function coreTurretMeshes(source = SOURCE): SourceMesh[] {
 
 /** `landmarks` are the rows of landmark far meshes among `extra` (tools/pack/far.ts). */
 export function buildCorePack(extra: SourceMesh[] = [], landmarks: readonly LandmarkFarRow[] = [], flatMeshes?: ReadonlySet<string>): Uint8Array {
-  const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...sportsMeshes(), ...supplyMeshes(), ...airSupportMeshes(), ...blockoutMeshes(), ...fireMeshes(), ...splashMeshes(), ...slotMeshes(), ...mapEventMeshes(), ...fieldMeshes(), ...coreTurretMeshes(), ...teleporterMeshes()];
+  const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...sportsMeshes(), ...supplyMeshes(), ...airSupportMeshes(), ...blockoutMeshes(), ...fireMeshes(), ...splashMeshes(), ...slotMeshes(), ...mapEventMeshes(), ...fieldMeshes(), ...coreTurretMeshes(), ...teleporterMeshes(), ...uplinkMeshes()];
   const art = coreArt();
   const rigs = new Map(art.rigs.map((rig) => [rig.id, rig]));
   const available = new Set([...made, ...art.meshes, ...extra].map((m) => m.id));

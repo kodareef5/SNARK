@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 808 of them: 467 take effect,
+is listed here, 827 of them: 486 take effect,
 152 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -345,6 +345,7 @@ the admin's settings page may change a setting without a restart.
 | `WreckYieldMultiplier` | 1 | What a street's wreck gives when salvaged. Higher is more. HarvestAmountMultiplier does not apply to a wreck. *Ours.* | yes |
 | `TekGeneratorRange` | 60 | Metres a lit Tek Generator reaches along the ground. It powers devices belonging to its tribe or an ally. *Ours, after ARK's generator. A device is told at once when a change brings it in or out of reach.* | yes |
 | `TekGeneratorElementHours` | 18 | Hours one Element burns in a Tek Generator. FuelConsumptionIntervalMultiplier multiplies it. *Ours, after ARK's 18 hours. The Element burning when it changes keeps the time it had left; the next takes the new time.* | yes |
+| `UplinkElementHours` | 6 | Hours one Element burns in a Tek Uplink. FuelConsumptionIntervalMultiplier multiplies it. *Ours. The Element burning when it changes keeps the time it had left; the next takes the new time.* | yes |
 | `OrbShield` | True | Each orb on the map holds a field the world owns, a few metres outside its ball, with no pool to break. *Ours. Its mode is OrbShieldMode.* | yes |
 | `OrbShieldMode` | `shots` | What an orb's field does. shots stops shots and blasts from outside and lets bodies through; sealed also bars bodies but those holding Fields.Orb.Enter; safe harms nothing inside and stops shots from outside; off is no field. | yes |
 | `OrbShieldGap` | 6 | Metres from an orb's ball out to its field. | yes |
@@ -532,6 +533,29 @@ the admin's settings page may change a setting without a restart.
 | `TekTurretTurnDegreesPerSecond` | 0 | Degrees a second a tek turret's head turns, and so which rockets it can follow down. 0 snaps it to its target at once. It fires the moment it sees its target either way. | yes |
 | `TekTurretBoltSpeed` | 120 | Metres a second a tek turret's bolt flies. The turret leads a moving target by it. The bolt ends 160 m out, and so flies at least 16 m/s to get there in its 10 s. | yes |
 | `TekTurretBlastRadius` | 3 | Metres a tek turret's bolt bursts across where it lands. | yes |
+
+### GameUserSettings.ini `[Uplink]`, module uplink
+
+| Setting | Default | What it does | While running |
+| --- | --- | --- | --- |
+| `UplinkEnabled` | True | Uplinks may be set down and give signal. | yes |
+| `UplinkRange` | 300 | Metres along the ground a lit uplink gives its tribe signal within. | yes |
+| `UplinkNeedsSky` | True | A lit uplink gives signal only while it sees open sky. | yes |
+| `UplinkPlaceNeedsSky` | True | An uplink is set down only where it sees open sky. | yes |
+| `UplinkMaxPerTribe` | 3 | Uplinks a tribe may have. 0 is none. | yes |
+| `UplinkShareWithAllies` | False | A tribe may give its allies its uplinks' signal, each dish by its panel. | yes |
+| `UplinkHelmetLink` | True | A Tek helmet in signal opens the view from the sky; off, only a desk does. | yes |
+| `UplinkEyesMost` | 16 | Far eyes the server holds at once. | yes |
+| `UplinkEyeWakes` | True | A close eye wakes the animals under it. | yes |
+| `UplinkEyeShowsNames` | False | Strangers seen from the sky show their names and levels. | yes |
+| `UplinkWatchedNotice` | True | A tribe is told in its log when a far eye sits over its base. | yes |
+| `UplinkSearchEnabled` | True | An uplink searches for creatures. | yes |
+| `UplinkSearchCooldown` | 60 | Seconds a dish waits after a search. | yes |
+| `UplinkSearchResults` | 16 | Creatures a search returns at most. | yes |
+| `UplinkSearchEnemyTames` | False | A search finds another tribe's tames. | yes |
+| `UplinkIonCannonEnabled` | False | An uplink calls ion strikes. | yes |
+| `UplinkIonCannonCooldown` | 3600 | Seconds a dish waits after an ion strike. | yes |
+| `UplinkIonCannonWarning` | 12 | Seconds of warning before an ion strike lands. | yes |
 
 ## What waits for a feature
 

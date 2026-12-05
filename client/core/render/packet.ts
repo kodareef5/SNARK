@@ -24,10 +24,11 @@ export const TILE_QUADS = 32;
 /** Buffer id for the per-frame instance data carried in the packet itself. */
 export const TRANSIENT_BUFFER = 0xffffffff;
 /**
- * Instances a frame may carry besides entities: water surface tiles, every one of the 17 by 17 kilometre tiles round the
- * camera that ultra's 8 km view reaches, sixteen marker beams, and a piece about to be built.
+ * Instances a frame may carry besides entities: water surface tiles, every one of the 33 by 33 kilometre tiles round the
+ * camera that the uplink's eye sees with the whole map in its picture (ultra's 8 km view reaches 17 by 17), sixteen
+ * marker beams, and a piece about to be built.
  */
-export const MAX_WATER_TILES = 289;
+export const MAX_WATER_TILES = 1089;
 /** Pieces set down and awaited a frame may show as built (passes/ghost.ts). */
 export const MAX_PREDICTED = 32;
 /** Pieces of a template or a plan a frame may show where they would stand (passes/holograms.ts). The nearest are shown. */

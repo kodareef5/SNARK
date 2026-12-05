@@ -12,6 +12,7 @@ import type { Casting } from "./casting.ts";
 import type { Draws } from "./draws.ts";
 import type { Hiding } from "./hide.ts";
 import type { FramePacket, InstanceWriter } from "./packet.ts";
+import type { EyeView } from "./sat-eye.ts";
 import type { OwnBody, RenderWorld } from "./scene.ts";
 import type { WaterHitRing } from "../water-hits.ts";
 
@@ -41,6 +42,8 @@ export class Frame {
   viewHeight = 720;
   /** The camera's height over the ground under it. */
   lift = 0;
+  /** The uplink's eye's view (sat-eye.ts), or null for any other camera. */
+  eye: EyeView | null = null;
   /** Whether the dome is drawn as the table alone and nothing is hazed (Scene.plainSky). */
   plainSky = false;
   /** The near trees' hand-over band's scale: a sight's zoom, else 1. */
