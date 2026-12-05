@@ -8,7 +8,7 @@
 // the open, as its ragdoll meets more of them each substep.
 
 import { fieldOut } from "../shared/sim/field-set.ts";
-import { freeAt, freePlace, placeFree, shellsFor } from "./place.ts";
+import { placeFree, shellBetween, shellsFor } from "./place.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../shared/coords.ts";
 import { makeHandle } from "../shared/ids.ts";
 import { Fall, corpseSize, layCorpse, sizeSpan, wireX, wireY, yawOf16, type FallenState } from "../shared/anim/corpse.ts";
@@ -21,13 +21,14 @@ import { poseCreatureOn } from "../shared/anim/creature.ts";
 import { AnimState, bodySeed, CUE_DOWN } from "../shared/anim/pose.ts";
 import type { Ragdoll } from "../shared/anim/ragdoll.ts";
 import { Solved, type Skeleton } from "../shared/anim/skeleton.ts";
+import { castWorld, HIT_NONE } from "../shared/world/ray.ts";
 import { settleOnto, stepOnto } from "../shared/world/collide.ts";
 import { Found } from "../shared/world/structures.ts";
 import { RagdollMovers } from "./ragdoll-movers.ts";
 import { encodeCorpseCheckpoint, packCorpseCheckpoint, type CorpseMotion } from "../shared/net/corpse.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
 import { F_ALIVE, F_GROUNDED, F_HELD } from "../shared/sim/entities.ts";
-import { aquaticFloatY, MF_DOWN, MF_OUT, MODE_SWIM, MODE_WALK } from "../shared/sim/character.ts";
+import { aquaticFloatY, MF_DOWN, MF_OUT, MODE_SWIM, MODE_WALK, type MoveParams } from "../shared/sim/character.ts";
 import { HISTORY_TICKS } from "./history.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -55,12 +56,14 @@ interface Down {
   readonly gen: number;
   readonly fall: Fall;
   readonly creature: boolean;
+  readonly breach: boolean;
   readonly size: number;
   /** The facing it fell with, as the wire has it: hits are judged in that frame. */
   readonly yaw: number;
   ticks: number;
   wet: number;
   nextRise: number;
+  exit?: { x: number; y: number; z: number };
   revision: number;
   /** The revision it went down at: what a client was sent before it is of an earlier fall. */
   readonly begun: number;
@@ -201,7 +204,8 @@ export class Falls {
     const pose = new Solved(anim?.rig.bones ?? HUMAN.bones);
     const x = wireX(ents.x[e]!), y = wireY(ents.y[e]!), z = wireX(ents.z[e]!);
     // A second impact before a single upright tick strikes the same limbs with their existing momentum.
-    const r = continuing?.fall.ragdoll ?? (anim ? layCorpse(anim, false, false, x, y, z, yaw, size, pose, true, this.obtain(anim.rig)) : layHuman(x, y, z, yaw, false, this.obtain(HUMAN)));
+    const spare = !continuing && breach ? this.obtain(anim?.rig ?? HUMAN) : undefined;
+    const r = continuing?.fall.ragdoll ?? (anim ? layCorpse(anim, false, false, x, y, z, yaw, size, pose, true, spare) : layHuman(x, y, z, yaw, false, spare));
     if (!r) return false;
     if (continuing) continuing.continued = true;
     if (!continuing && anim && breach) {
@@ -215,7 +219,7 @@ export class Falls {
     const fall = new Fall(r);
     if (!creature) fall.reflex = brace;
     const revision = ++this.serial;
-    const d: Down = { e, gen: ents.gen[e]!, fall, yaw, ticks: 0, wet: 0, nextRise: DOWN_LEAST, revision, begun: revision, world: 0, motion: null, launch: !!from, pose, creature, size,
+    const d: Down = { e, gen: ents.gen[e]!, fall, yaw, ticks: 0, wet: 0, nextRise: DOWN_LEAST, revision, begun: revision, world: 0, motion: null, launch: !!from, pose, creature, breach, size,
       poses: [], poseTick: new Int32Array(HISTORY_TICKS).fill(-1), rose: -1, continued: false, units, sent: this.world.tick, touched: r.touched, carrier: r.carrier?.handle, struck: new Set(), by };
     this.down.set(e, d);
     this.units += units;
@@ -229,7 +233,8 @@ export class Falls {
     // Its own client is told by its body's flags, as its snapshot carries no cue of its own.
     ents.mflags[e]! |= MF_DOWN;
     this.world.history.cued(e);
-    const tick = continuing || this.stepped === this.world.tick ? this.world.tick : this.world.tick - 1;
+    // A breach strikes after the mount moved this tick. Its ragdoll starts at that contact.
+    const tick = breach || continuing || this.stepped === this.world.tick ? this.world.tick : this.world.tick - 1;
     this.place(d, tick);
     this.stats.fell++;
     return true;
@@ -375,7 +380,7 @@ export class Falls {
     for (const [e, falls] of this.risen) {
       while (falls.length > 0 && this.world.tick - falls[0]!.rose > HISTORY_TICKS + RISE_BLEND) {
         const old = falls.shift()!;
-        if (!old.continued && this.spare.size < FALLS_MOST) this.spare.add(old.fall.ragdoll);
+        if (old.breach && !old.continued && this.spare.size < FALLS_MOST) this.spare.add(old.fall.ragdoll);
       }
       if (falls.length === 0) this.risen.delete(e);
     }
@@ -384,7 +389,7 @@ export class Falls {
         this.ended(d);
         continue;
       }
-      // An immediate second knock starts from the limbs the previous fall already advanced for this tick.
+      // A contact at this tick already occupies its authoritative pose.
       if (d.ticks === 0 && d.motion?.tick === this.world.tick) continue;
       const was = d.fall.still, r = d.fall.ragdoll;
       r.movers = this.cars.near(r);
@@ -393,7 +398,7 @@ export class Falls {
       d.fall.tick(this.world);
       d.ticks++;
       const move = d.creature && this.world.reg.tamedMove[ents.kind[d.e]!]!;
-      if (move && move.breach) {
+      if (move && move.breach && d.ticks > DOWN_LEAST - TICK_RATE / 2 && d.ticks < DOWN_MOST) {
         r.rootPosition(root);
         const hf = this.world.hf, [x, y, z] = root;
         d.wet = y! <= hf.waterAt(x!, z!) && Number.isFinite(aquaticFloatY(this.world, x!, y!, z!, ents.yaw[d.e]!, move)) ? d.wet + 1 : 0;
@@ -401,7 +406,7 @@ export class Falls {
       this.world.fields = null;
       if (d.ticks >= d.nextRise && (d.fall.still || d.wet >= TICK_RATE / 2 || d.ticks >= DOWN_MOST)) {
         if (this.rise(d)) continue;
-        d.nextRise = d.ticks + TICK_RATE;
+        d.nextRise = d.ticks + (move && move.breach && this.seekRoom(d, move) ? DISTURBED_TICKS : TICK_RATE);
       }
       if (was !== d.fall.still) d.revision = ++this.serial;
       if (!d.creature && !d.fall.still) this.strikeStanding(d);
@@ -445,6 +450,44 @@ export class Falls {
     d.poseTick[k] = this.world.tick;
   }
 
+  /** A shark pinned under a low roof pushes its lying body toward room to stand. */
+  private seekRoom(d: Down, move: MoveParams): boolean {
+    const world = this.world, ents = world.ents, rag = d.fall.ragdoll;
+    rag.rootPosition(root);
+    const x = root[0]!, z = root[2]!, mid = root[1]!;
+    const feet = mid - rag.skel.capR[rag.def.bone[0]!]! * d.size;
+    const r = move.radius, h = move.height, yaw = ents.yaw[d.e]! * TAU / 65536;
+    const team = ents.team[d.e]!, standing = world.standingOf?.(d.e) ?? null;
+    const pushToward = (px: number, y: number, pz: number): boolean => {
+      const dx = px - x, dz = pz - z, distance = Math.hypot(dx, dz), drop = Math.max(0, feet - y);
+      if (!placeFree(world, px, y, pz, r, h) || !placeFree(world, px, y, pz, r, 2 * r + drop)) return false;
+      if (distance > r && castWorld(world, x, mid, z, dx / distance, 0, dz / distance, distance, true) !== HIT_NONE) return false;
+      if (shellBetween(world, x, feet, z, px, feet, pz, r, h, team, standing) ||
+          shellBetween(world, px, feet, pz, px, y, pz, r, h, team, standing)) return false;
+      const sideways = distance > .05;
+      if (!sideways && drop <= .05) return false;
+      const vx = sideways ? dx / distance : 0, vz = sideways ? dz / distance : 0, vy = sideways ? 0 : -1;
+      const speed = Math.max(0, move.breach!.raw.hopSpeed - (vx * rag.v[0]! + vy * rag.v[1]! + vz * rag.v[2]!));
+      if (!speed) return true;
+      rag.launch(vx * speed, vy * speed, vz * speed, 0, 0, 0);
+      d.fall.ticks = 0;
+      d.revision = ++this.serial;
+      return true;
+    };
+    if (d.exit && pushToward(d.exit.x, d.exit.y, d.exit.z)) return true;
+    for (const distance of [0, 1, 2, 4, 8, 16]) {
+      for (let i = 0; i < (distance ? 16 : 1); i++) {
+        const angle = yaw + TAU * i / 16, px = x + detSin(angle) * distance, pz = z + detCos(angle) * distance;
+        for (const drop of distance ? [0, h / 2, h] : [h / 2, h]) {
+          if (!pushToward(px, feet - drop, pz)) continue;
+          d.exit = { x: px, y: feet - drop, z: pz };
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /** Stands the body up where its hips lie. */
   private rise(d: Down): boolean {
     const ents = this.world.ents;
@@ -477,10 +520,7 @@ export class Falls {
         if (Number.isFinite(top) && placeFree(world, x, top, z, rad, tall) && !shells?.across(x, y, z, x, top, z, rad, tall)) {
           y = top;
           grounded = true;
-        } else if (!placeFree(world, x, y, z, rad, tall)) {
-          if (!freePlace(world, x, y, z, rad, tall, ents.team[d.e]!, rad, move.slopeCos)) return false;
-          [x, y, z] = [freeAt.x, freeAt.y, freeAt.z];
-        }
+        } else if (!placeFree(world, x, y, z, rad, tall)) return false;
       }
       if (shellsFor(world, d.e, x, y + tall * .5, z, tall + rad + 1)?.setOut(x, y, z, rad, tall)) return false;
       ents.mode[d.e] = wet ? MODE_SWIM : MODE_WALK;

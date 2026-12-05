@@ -2388,12 +2388,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // standing: the body has no hold on where it goes (shared/sim/character.ts, MF_ROOTED), and its client predicts it so.
   const stunned = reg.index.get("core:stunned") ?? -1;
   // `by` is who knocked it down, carried with its fall as the blame for whatever it strikes as it flies.
-  const knockDown = (body: number, wx = 0, wy = 0, wz = 0, by: EntityRecord | null = null, exit?: FallStart): boolean => {
+  const knockDown = (body: number, wx = 0, wy = 0, wz = 0, by: EntityRecord | null = null, exit?: FallStart, breach = false): boolean => {
     if (stunned < 0 || !rules.on("Knockdowns")) return false;
     const rec = records.byPid.get(world.ents.pid[body]!);
     if (!rec || (rec.kind !== survivor && (exit || !falls.creatureMayFall(body)))) return false;
     const ents = world.ents;
-    const fell = falls.knock(body, ents.vx[body]!, ents.vy[body]!, ents.vz[body]!, wx, wy, wz, by?.pid ?? 0, exit);
+    const fell = falls.knock(body, ents.vx[body]!, ents.vy[body]!, ents.vz[body]!, wx, wy, wz, by?.pid ?? 0, exit, breach);
     if (!fell && rec.kind === survivor) {
       const duration = exit || reactions.standing(body) ? reactions.topple(body, !!exit) : KNOCKDOWN_SECONDS;
       if (exit) ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
@@ -2414,7 +2414,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     else if (ref >= 0) combat.city.ram(by, ref, .5 * mass * speed * speed, x, y, z);
     if (speed <= breach.raw.hitSafe) return;
     if (rules.on("Knockdowns") && riding.throwOff(e, nx, ny, nz, riders => falls.admits(e, riders),
-        (actor, pose) => { knockDown(actor, impact.wx, impact.wy, impact.wz, rider, pose); })) {
+        (actor, pose) => { knockDown(actor, impact.wx, impact.wy, impact.wz, rider, pose, true); })) {
       falls.knock(e, impact.vx, impact.vy, impact.vz, impact.wx, impact.wy, impact.wz, by.pid, undefined, true);
     }
     survival.struck(rec, (speed - breach.raw.hitSafe) * breach.raw.hitDamage, impact);

@@ -48,3 +48,20 @@ test("an airborne bite reaches a survivor standing on a deck", () => {
     expect(a.flags[e]! & F_GROUNDED).toBe(0);
   } finally { h.host.shutdown(); }
 });
+
+test("the hit tick shows the contact pose before either ragdoll advances", () => {
+  const { h, a, c, e, air } = riddenShark([{ kind: "core:ceiling", x: 96, y: 14, z: 98, yaw: 0 }]);
+  try {
+    const bodies = [e, c.ent];
+    const position = (body: number) => [a.x[body]!, a.y[body]!, a.z[body]!];
+    let contact: number[][] = [], tick = -1;
+    h.server.players.onMountBreachHit.on(() => { tick = h.world.tick; contact = bodies.map(position); });
+    air(11.7, 98, 14, 2);
+    for (let i = 0; i < 3 && tick < 0; i++) h.server.tick();
+    expect(tick).toBe(h.world.tick);
+    for (const body of bodies) expect(h.host.falls.motion(body)?.tick).toBe(tick);
+    expect(bodies.map(position)).toEqual(contact);
+    h.server.tick();
+    for (let i = 0; i < bodies.length; i++) expect(position(bodies[i]!)).not.toEqual(contact[i]!);
+  } finally { h.host.shutdown(); }
+});
