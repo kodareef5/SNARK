@@ -6,6 +6,7 @@ import { sameTribe } from "../tribe.ts";
 import { STRUCT_UNITS, YAW_UNITS } from "../coords.ts";
 import { Solid, boxSolid, hullFace, partSolid, rayHull, solidsCross } from "./convex.ts";
 import { classAxis, frame, frameAxes, frameOf } from "./frame.ts";
+import { outlineBox } from "./lattice/forms.ts";
 import { Found, type PartTable, type StructureStore } from "./structures.ts";
 
 export { HALF_SIDE, frameAxes } from "./frame.ts";
@@ -219,7 +220,10 @@ export const LIFT_MAX = 8;
 /** Per kind: its role (-1 if it is not a building piece), its half height in metres, and whether it is a wall with a doorway. */
 export interface PieceTables {
   readonly role: Int8Array;
+  readonly halfX: Float32Array;
   readonly halfY: Float32Array;
+  readonly halfZ: Float32Array;
+  readonly hangs: Uint8Array;
   readonly doorway: Uint8Array;
   readonly parts: PartTable;
 }
@@ -230,7 +234,7 @@ export interface PieceTables {
  */
 export function freePose(heightAt: (x: number, z: number) => number, tables: PieceTables, kind: number, px: number, pz: number, yaw: number, lift: number, out: Pose): boolean {
   const role = tables.role[kind]!;
-  if (role !== ROLE_FOUNDATION && role !== ROLE_PILLAR && role !== ROLE_THING) return false;
+  if (tables.hangs[kind] || (role !== ROLE_FOUNDATION && role !== ROLE_PILLAR && role !== ROLE_THING)) return false;
   out.x = Math.round(px * STRUCT_UNITS);
   out.z = Math.round(pz * STRUCT_UNITS);
   out.yaw = yaw & (YAW_UNITS - 1);
@@ -310,7 +314,7 @@ export function floorTop(structs: StructureStore, tables: PieceTables, ref: numb
  * target is not a foundation or a ceiling, or the point is not over a level top of it: as in ARK, nothing is set on a slope.
  */
 export function restPose(structs: StructureStore, tables: PieceTables, target: number, kind: number, px: number, pz: number, yaw: number, out: Pose): boolean {
-  if (tables.role[kind] !== ROLE_THING) return false;
+  if (tables.role[kind] !== ROLE_THING || tables.hangs[kind]) return false;
   out.x = Math.round(px * STRUCT_UNITS);
   out.z = Math.round(pz * STRUCT_UNITS);
   out.yaw = yaw & (YAW_UNITS - 1);
@@ -318,6 +322,69 @@ export function restPose(structs: StructureStore, tables: PieceTables, target: n
   if (Number.isNaN(top) || !floorFace.level) return false;
   out.y = top + units(tables.halfY[kind]!);
   return true;
+}
+
+/** Metres allowed for lattice rounding when a frame turns or a saved pose is read. */
+const WALL_GIVE = 3 / STRUCT_UNITS;
+
+function centred(value: number, lo: number, hi: number, half: number): number {
+  const mid = (lo + hi) / 2;
+  return Math.abs(mid - value) < 0.15 ? mid : Math.max(lo + half, Math.min(hi - half, value));
+}
+
+/** An aim point on the face places the fixture. A settled fixture is measured at its centre. */
+function wallFit(structs: StructureStore, tables: PieceTables, host: number, kind: number, px: number, py: number, pz: number, out: Pose | null, facing?: number): boolean {
+  const t = structs.chunks[Math.floor(host / 65536)], slot = host & 65535;
+  const f = t && tables.parts.forms?.def[t.kind[slot]!];
+  if (!tables.hangs[kind] || !t?.fr?.[slot] || !t.owner[slot] || !f?.carries || f.layer !== "wall" || f.plane !== "upright") return false;
+  frameOf(t.yaw[slot]!, t.twAt(slot));
+  const { cos, sin, stretch } = frame;
+  const dx = px - t.x[slot]!, dz = pz - t.z[slot]!;
+  const line = ((f.off ?? 0) - f.at[2]) * stretch;
+  const depth = sin * dx + cos * dz - line;
+  const face = f.thick * stretch / 2;
+  const yaw = (t.yaw[slot]! - Math.round(t.twAt(slot) * YAW_UNITS / 12) + (depth < 0 ? YAW_UNITS / 2 : 0)) & (YAW_UNITS - 1);
+  if (facing !== undefined && facing !== yaw) return false;
+  if (Math.abs(Math.abs(depth) - face - (out ? 0 : tables.halfZ[kind]!)) > WALL_GIVE) return false;
+  let u = (cos * dx - sin * dz) / stretch + f.at[0], v = py - t.y[slot]! + f.at[1];
+  const [left, bottom, right, top] = outlineBox(f);
+  const hx = tables.halfX[kind]! / stretch, hy = tables.halfY[kind]!;
+  if (right - left < 2 * hx || top - bottom < 2 * hy) return false;
+  if (out) {
+    if (u < left - WALL_GIVE || u > right + WALL_GIVE || v < bottom - WALL_GIVE || v > top + WALL_GIVE) return false;
+    u = centred(u, left, right, hx);
+    v = centred(v, bottom, top, hy);
+  }
+  // The corner furthest outside each edge must still lie inside the convex outline.
+  for (let i = 0; i < f.outline.length; i++) {
+    const a = f.outline[i]!, b = f.outline[(i + 1) % f.outline.length]!;
+    const ex = b[0] - a[0], ey = b[1] - a[1];
+    const inside = ex * (v - a[1]) - ey * (u - a[0]) - Math.abs(ex) * hy - Math.abs(ey) * hx;
+    if (inside < -(out ? 1e-7 : WALL_GIVE) * (Math.abs(ex) + Math.abs(ey))) return false;
+  }
+  const give = out ? 1e-7 : WALL_GIVE;
+  if (f.openings) for (const hole of f.openings) {
+    if (u + hx > hole.x0 + give && u - hx < hole.x1 - give && v + hy > hole.y0 + give && v - hy < hole.y1 - give) return false;
+  }
+  if (out) {
+    const along = (u - f.at[0]) * stretch;
+    const normal = line + Math.sign(depth) * (face + tables.halfZ[kind]!);
+    out.x = units(t.x[slot]! + along * cos + normal * sin);
+    out.z = units(t.z[slot]! - along * sin + normal * cos);
+    out.y = units(t.y[slot]! + v - f.at[1]);
+    out.yaw = yaw;
+  }
+  return true;
+}
+
+/** The pose on the side of a tribe wall struck at (px, py, pz) metres. */
+export function wallPose(structs: StructureStore, tables: PieceTables, host: number, kind: number, px: number, py: number, pz: number, out: Pose): boolean {
+  return wallFit(structs, tables, host, kind, px, py, pz, out);
+}
+
+/** Whether this wall still holds a fixture centred at (x, y, z) lattice units. */
+export function hungOn(structs: StructureStore, tables: PieceTables, host: number, kind: number, x: number, y: number, z: number, facing?: number): boolean {
+  return wallFit(structs, tables, host, kind, x / STRUCT_UNITS, y / STRUCT_UNITS, z / STRUCT_UNITS, null, facing);
 }
 
 /** The +X and +Z axes of a square of this yaw and turn class, half a side long, to `axes`. */

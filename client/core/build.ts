@@ -6,7 +6,7 @@ import type { Registry } from "../../shared/content/registry.ts";
 import { STRUCT_UNITS, YAW_UNITS } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import { handleIndex } from "../../shared/ids.ts";
-import { PLACE_JOIN, PLACE_NEW, PLACE_PLAN, PLACE_REST, PLACE_RUN_MOST, writeFill, writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
+import { PLACE_HANG, PLACE_JOIN, PLACE_NEW, PLACE_PLAN, PLACE_REST, PLACE_RUN_MOST, writeFill, writeHang, writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
 import { BOX_SELF, CMD_MOVE, CMD_PLACE, CMD_SELECT, PLACED_COUNTS, PLACED_METRES, PLACED_NONE, PLACED_STRUCTURE, RESULT_LIMIT, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, RESULT_WAIT } from "../../shared/net/protocol.ts";
 import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 import { capsuleKind, type CollisionWorld } from "../../shared/world/collide.ts";
@@ -16,7 +16,7 @@ import type { Frame, LatticeKey } from "../../shared/world/lattice/frames.ts";
 import { CLS_EDGE, CLS_SQUARE, CLS_TRIANGLE, SIDE, dirTurn, elementCorners, keyAnchor, keyCls, keyDir, keyLvl } from "../../shared/world/lattice/module.ts";
 import { PLACE_REACH, SWITCH_MARGIN, candidates, choose, makeCandidates, makeVerdict, propose, runKey, validate, validateFree, type Proposal, type Site } from "../../shared/world/lattice/place.ts";
 import { HIT_STRUCTURE, HIT_TERRAIN, castWorld, rayHit } from "../../shared/world/ray.ts";
-import { BUILD_REACH, LIFT_MAX, LIFT_MIN, ROLE_THING, enemyGap, enemyGapFound, freePose, restPose, type Pose } from "../../shared/world/snap.ts";
+import { BUILD_REACH, LIFT_MAX, LIFT_MIN, ROLE_THING, enemyGap, enemyGapFound, freePose, restPose, wallPose, type Pose } from "../../shared/world/snap.ts";
 import { STABILITY, Support } from "../../shared/world/support.ts";
 import { limitWords } from "../../shared/net/limit-words.ts";
 import { Found } from "../../shared/world/structures.ts";
@@ -175,6 +175,7 @@ export class Builder {
   /** The floor a thing would rest on. */
   private floor = 0;
   private freeX = 0;
+  private freeY = 0;
   private freeZ = 0;
   private freeYaw = 0;
   private item = 0;
@@ -430,6 +431,7 @@ export class Builder {
     this.on.length = 0;
     // The free point is where the look ends, facing as the builder does, turned by quarters. Open ground and a thing on a floor use it.
     this.freeX = Math.round((ox + dx * reach) * STRUCT_UNITS);
+    this.freeY = Math.round((oy + dy * reach) * STRUCT_UNITS);
     this.freeZ = Math.round((oz + dz * reach) * STRUCT_UNITS);
     this.freeYaw = (Math.round((yaw / (2 * Math.PI)) * YAW_UNITS) + this.turn * (YAW_UNITS / 4)) & (YAW_UNITS - 1);
     const planned = this.free ? null : (this.planSlot?.(reg.places[this.item]!, team, ox, oy, oz, dx, dy, dz, BUILD_REACH) ?? null);
@@ -447,12 +449,15 @@ export class Builder {
       this.floor = looked;
       this.aimFrame = structs.frameAt(looked);
       const t = structs.chunks[Math.floor(looked / 65536)]!;
-      if (!restPose(structs, reg, looked, kind, this.freeX / STRUCT_UNITS, this.freeZ / STRUCT_UNITS, this.freeYaw, p)) problem = RESULT_NO_SNAP;
+      const x = this.freeX / STRUCT_UNITS, z = this.freeZ / STRUCT_UNITS;
+      const hangs = reg.hangs[kind] === 1;
+      const fits = hangs ? wallPose(structs, reg, looked, kind, x, this.freeY / STRUCT_UNITS, z, p) : restPose(structs, reg, looked, kind, x, z, this.freeYaw, p);
+      if (!fits) problem = RESULT_NO_SNAP;
       else if (t.owner[looked & 0xffff] !== team || team === 0) problem = RESULT_NOT_YOURS;
       // The floor is no row yet, so the command has no ref to name it by.
       else if (unbuilt) problem = RESULT_WAIT;
       else problem = validateFree(site, kind, p, ox, oy, oz, verdict, structs.frames.get(this.aimFrame) ?? null);
-      if (problem !== RESULT_NO_SNAP && problem !== RESULT_WAIT) this.mode = PLACE_REST;
+      if (problem !== RESULT_NO_SNAP && problem !== RESULT_WAIT) this.mode = hangs ? PLACE_HANG : PLACE_REST;
     } else if (!this.free && candidates(site, kind, team, ox, oy, oz, dx, dy, dz, reach, this.offered) > 0) {
       const c = this.offered;
       const at = this.slot;
@@ -938,6 +943,7 @@ export class Builder {
     this.asked = session.command(CMD_PLACE, (w: BitWriter) => {
       if (mode === PLACE_PLAN) writeFill(w, this.planId, this.planIndex);
       else if (mode === PLACE_JOIN) writeJoin(w, variant, fr, k0, k1);
+      else if (mode === PLACE_HANG) writeHang(w, variant, this.floor, this.freeX, this.freeY, this.freeZ);
       else if (mode === PLACE_REST) writeRest(w, variant, this.floor, this.freeX, this.freeZ, this.freeYaw);
       else writeNew(w, variant, this.freeX, this.freeZ, this.freeYaw, this.lift);
     });
