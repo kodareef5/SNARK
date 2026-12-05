@@ -5,13 +5,13 @@ import numpy as np
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-CELL = 128
+CELL = 256
 # PNG rows run from the top. Each swatch gives pigment, roughness, metal and dye slot.
 FINISHES = [
     ((192, 191, 180), .39, .02, 0), ((177, 182, 182), .43, .02, 1),
     ((168, 170, 168), .50, .03, 2), ((185, 166, 145), .33, .79, 3),
-    ((62, 71, 75), .48, .71, -1), ((156, 165, 170), .28, .87, -1),
-    ((172, 113, 78), .37, .87, -1), ((83, 88, 97), .47, .10, -1),
+    ((56, 66, 73), .48, .83, -1), ((125, 143, 151), .34, .93, -1),
+    ((151, 106, 75), .35, .91, -1), ((59, 71, 79), .53, .08, -1),
     ((195, 195, 187), .35, .03, 0), ((191, 199, 199), .22, .93, -1),
     ((38, 42, 44), .78, .01, -1), ((172, 161, 145), .32, .85, -1),
     ((76, 87, 88), .49, .65, -1), ((183, 183, 171), .43, .02, 1),
@@ -107,6 +107,18 @@ def swatch(index):
         metallic = metallic * (1 - rim) + .90 * rim
         share *= 1 - np.maximum(pit, rim)
         ao -= .28 * pit + .17 * rim
+    if index in (0, 1, 2, 3, 5, 13):
+        # Stepped press lines stop inside the panel edge, leaving flat faces between highlights.
+        x0 = .16 if index%2 else .73
+        direction = 1 if x0 < .5 else -1
+        route = [(x0,.17),(x0,.53),(x0+direction*.1,.64),(x0+direction*.1,.78)]
+        cut = np.maximum.reduce([segment(x,y,a,b,.006) for a,b in zip(route,route[1:])])
+        land = np.maximum.reduce([segment(x,y,(a[0]+.013,a[1]),(b[0]+.013,b[1]),.004) for a,b in zip(route,route[1:])])
+        rgb = paint(rgb,np.array([52,63,69]),.69*cut)
+        height += .0011*land-.0029*cut
+        roughness += .13*cut-.075*land
+        ao -= .40*cut
+        share *= 1-.60*cut
     if index in (5, 9, 11, 15):
         rgb += (brushed * 7.0)[..., None]
         roughness += brushed * .09
@@ -133,6 +145,17 @@ def swatch(index):
         marking = band * smooth(.10, .24, (7.4 * x + 5.8 * y) % 1) * .91
         rgb = paint(rgb, np.array([158, 111, 45]), marking)
         share *= 1 - marking
+    if index == 13:
+        # A separate strip in the hatch tile carries the non-emissive, backed optical glass.
+        port = x>.674
+        edge_dark = np.clip((x-.674)*18,0,1)*smooth(.01,.13,y)*smooth(.01,.13,1-y)
+        rhs = np.stack([17+5*edge_dark,31+12*edge_dark,39+15*edge_dark],axis=2)
+        rgb = np.where(port[...,None],rhs,rgb)
+        metallic = np.where(port,.015,metallic)
+        roughness = np.where(port,.13+.016*fine,roughness)
+        ao = np.where(port,.97,ao)
+        height = np.where(port,.015+.00007*broad,height)
+        share = np.where(port,0,share)
     masks = np.zeros((*x.shape, 4))
     if dye >= 0:
         masks[:, :, dye] = share

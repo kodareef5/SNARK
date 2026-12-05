@@ -13,9 +13,9 @@ const { TEK_MATERIALS } = await artModule(folder + "/materials.ts");
 const material = (name: string): Material => ({ name, id: "core:tek_parasaur/" + name, dir, spec: TEK_MATERIALS[name] });
 const shell = material("tek_shell"), lens = material("tek_lens");
 
-function swatch(picture: Uint8Array, cell: number): number[] {
+function swatch(picture: Uint8Array, cell: number, u = .5): number[] {
   const side = Math.sqrt(picture.length / 4);
-  const pixel = (Math.floor((Math.floor(cell / 4) + .5) * side / 4) * side + Math.floor((cell % 4 + .5) * side / 4)) * 4;
+  const pixel = (Math.floor((Math.floor(cell / 4) + .5) * side / 4) * side + Math.floor((cell % 4 + u) * side / 4)) * 4;
   return Array.from(picture.subarray(pixel, pixel + 3));
 }
 
@@ -47,6 +47,19 @@ test("the rubber, enamel and metal have distinct finishes and only the optic glo
   expect(materialEmission(optic.material, 1, 15)).toBeLessThan(optic.material.emissive);
   const alignment = normalAgainstHeight(readPicture(join(dir, shell.spec.normal!)), readPicture(join(dir, shell.spec.height!)));
   expect(Math.min(alignment.x, alignment.y)).toBeGreaterThan(.95);
+});
+
+test("the crest glass stays dark and glossy beside a dyeable service panel", () => {
+  const base = mipsOf(shell, "base", 64).at(-1)!;
+  const finish = mipsOf(shell, "mro", 64).at(-1)!;
+  const mask = mipsOf(shell, "mask", 64).at(-1)!;
+  const [occlusion, roughness, metal] = swatch(finish, 13, .85);
+  expect(Math.max(...swatch(base, 13, .85))).toBeLessThan(70);
+  expect(occlusion!).toBeGreaterThan(220);
+  expect(roughness!).toBeLessThan(swatch(finish, 13, .45)[1]! - 35);
+  expect(metal!).toBeLessThan(12);
+  expect(swatch(mask, 13, .85)).toEqual([0, 0, 0]);
+  expect(swatch(mask, 13, .45)[1]!).toBeGreaterThan(180);
 });
 
 test("the optic emits the selected circuit dye in daylight and adapted darkness", () => {
