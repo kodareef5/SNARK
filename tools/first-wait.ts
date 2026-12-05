@@ -135,7 +135,8 @@ async function run(opts: { name: "cold" | "known" | "title"; map: string; dist: 
     }
     const before = [...asked.values()].filter((a) => a.stage === 1 && zero > 0 && (a.start - zero) * 1000 <= mark!).sort((a, b) => a.start - b.start);
     const rows = before.map((a) => ({ file: fileOf(a.url), kind: kind(fileOf(a.url)), start: (a.start - zero) * 1000, end: a.end === undefined ? null : (a.end - zero) * 1000, wire: a.wire, how: a.failed ?? (a.cached ? "cache" : a.status === 304 ? "304" : String(a.status ?? "?")) }));
-    writeFileSync(join(opts.out, `${opts.name}-${opts.mbit}mbit.json`), JSON.stringify({ mark, titleBytes, rows }, null, 1));
+    const title = [...asked.values()].filter((a) => a.stage === 0).map((a) => ({ file: fileOf(a.url), wire: a.wire, how: a.failed ?? (a.cached ? "cache" : String(a.status ?? "?")) }));
+    writeFileSync(join(opts.out, `${opts.name}-${opts.mbit}mbit.json`), JSON.stringify({ mark, titleBytes, title, rows }, null, 1));
     const kib = (n: number): string => (n / 1024).toFixed(1).padStart(8);
     const sec = (ms: number | null): string => (ms === null ? "   after" : (ms / 1000).toFixed(2).padStart(8));
     say(`${opts.name === "title" ? `the title for ${opts.title} s, then the game` : opts.name === "known" ? "the game page cold, its place known" : "the game page cold"} over ${opts.mbit} Mbit/s, ${opts.latency} ms there and back${opts.cpu > 1 ? `, CPU / ${opts.cpu}` : ""}, on ${head.id}: first world frame at ${(mark / 1000).toFixed(2)} s`);

@@ -26,10 +26,12 @@ const MB = 1024 * KB;
  * Miami's client waits for 1,098. It was 1,104 KB until the soul ball's cast and digitize came
  * (planning/workstreams/soul-show.md), and 1,112 KB until the live tuning, the flight suit's rows and the turret family
  * came on 11-29: Miami's client waits for 1,115, and 1,120 KB until the building limits' words, moving frames and deck
- * rows came the same day, and every shot drawn from its barrel (planning/workstreams/shots.md): Miami's client waits for 1,125. It is 1,200 KB from then while the owner reworks what goes
- * before the first frame, so that building does not stop for it. The rest are waste the build can always avoid.
+ * rows came the same day, and every shot drawn from its barrel (planning/workstreams/shots.md): Miami's client waits for 1,125. It was 1,200 KB from then
+ * until 12-05, when feature code went after the first frame (planning/workstreams/first-download.md): it counts the
+ * reaction curves since, and Miami's client waits for 1,050 (1,274 before by the same count). The rest are waste the
+ * build can always avoid.
  */
-export const FIRST_FRAME_BUDGET = 1200 * KB;
+export const FIRST_FRAME_BUDGET = 1064 * KB;
 /** The reaction curves, which a page fetches beside its script and waits for before it joins a world. */
 export const REACTION_CURVES_BUDGET = 96 * KB;
 /** The reaction curves' file in a built client (shared/anim/reaction-late.ts). */
