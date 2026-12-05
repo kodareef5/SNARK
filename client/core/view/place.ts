@@ -69,7 +69,7 @@ function driverSlot(seats: readonly Seat[]): number {
 function motionOf(d: Director, vx: number, vy: number, vz: number, id: number | undefined, boom: number, anticipate?: boolean, safeY?: number, wantedY?: number): VehicleCameraMotion {
   const m = d.motion;
   m.vx = vx; m.vy = vy; m.vz = vz; m.id = id; m.boom = boom; m.anticipate = anticipate; m.safeY = safeY; m.wantedY = wantedY;
-  m.carryHeight = false; m.waterFloor = m.waterCeiling = undefined;
+  m.carryHeight = false; m.focusY = undefined; m.waterFloor = m.waterCeiling = undefined;
   m.followAfter = m.followEase = m.kick = undefined;
   return m;
 }
@@ -184,12 +184,14 @@ function riding(d: Director, f: AppFrame): void {
   const motion = motionOf(d, o.vx, o.vy, o.vz, identity, orbit ? orbit.back : view.boom, !obstruction && !breaching, d.mountCamera.safeY, d.mountCamera.wantedY);
   if (breaching) {
     motion.carryHeight = true;
+    motion.focusY = f.by + move!.height * .5;
     const surface = world.hf.waterAt(px, pz);
     if (Number.isFinite(surface)) {
-      const clearance = f.by + move!.height * .5 - surface;
-      // The boom crosses the water as the centre clears it by a metre.
-      if (clearance < 1) motion.waterCeiling = surface + clearance - 1;
-      else motion.waterFloor = surface + Math.min(.3, clearance - 1);
+      const crossing = f.by + move!.height * .5 - 1;
+      // The camera's height range narrows continuously to the surface as the centre clears a metre.
+      const span = .85 * Math.abs(crossing - surface);
+      motion.waterFloor = crossing - span;
+      motion.waterCeiling = crossing + span;
     }
   }
   d.view.placeVehicle(f.cam, world, px, pivot, pz, orbit ? orbit.yaw : lookYaw, orbit ? orbit.pitch + CHASE_TILT : lookPitch, lookYaw, Math.hypot(o.vx, o.vy, o.vz), dt, false,

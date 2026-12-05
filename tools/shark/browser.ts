@@ -72,7 +72,7 @@ try {
       const s=a.session,b=s.own,t=s.tickClock,frames=[];
       window.breachTrial={frames,finished:false};
       a.key("KeyC",true);
-      let air=false, nextShot=0, held=false, ended=false;
+      let air=false, nextShot=0, releaseShot=0, held=false, ended=false;
       function keep() {
         const elapsed=s.tickClock-t;
         const wet=b.mode===${MODE_SWIM}, seated=s.driving===${mount};
@@ -81,8 +81,8 @@ try {
         if (air) {
           aim=Math.atan2(b.vy,Math.hypot(b.vx,b.vz));
           a.key("KeyC",false);
-          if (!held && !wet && seated && elapsed>=nextShot) {a.mouseButton(2,true);held=true;nextShot=elapsed+19;}
-          else if (held) {a.mouseButton(2,false);held=false;}
+          if (!held && !wet && seated && elapsed>=nextShot) {a.mouseButton(2,true);held=true;releaseShot=elapsed+3;nextShot=elapsed+19;}
+          else if (held && elapsed>=releaseShot) {a.mouseButton(2,false);held=false;}
         }
         a.holdLook(0,aim);a.controls.yaw=0;a.controls.pitch=aim;
         frames.push({t:elapsed,mode:b.mode,seated,y:b.y,z:b.z,vy:b.vy,camY:a.cam.y,status:a.hud.ammo,

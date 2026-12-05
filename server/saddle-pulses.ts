@@ -2,10 +2,11 @@
 import { poseCreatureOn } from "../shared/anim/creature.ts";
 import { AnimState, bodySeed } from "../shared/anim/pose.ts";
 import { SEAT_FLOATS, seatFrame } from "../shared/anim/seat.ts";
-import { TAU, clamp } from "../shared/math/scalar.ts";
-import { MF_DOWN, MF_OUT, MF_ROOTED } from "../shared/sim/character.ts";
+import { TAU } from "../shared/math/scalar.ts";
+import { MF_DOWN, MF_OUT, MF_ROOTED, MODE_WALK } from "../shared/sim/character.ts";
+import { F_GROUNDED } from "../shared/sim/entities.ts";
 import { atDoor } from "../shared/sim/seats.ts";
-import { lookDirection } from "../shared/world/ray.ts";
+import { saddleDirection } from "../shared/sim/aim.ts";
 import type { GameServer } from "./game.ts";
 import type { Items } from "./items.ts";
 import type { Progression } from "./progression.ts";
@@ -22,6 +23,8 @@ export function wireSaddlePulses(world: ServerWorld, game: GameServer, records: 
     const pulse = mount && reg.saddlePulse[mount.saddle];
     if (!pulse || !mount || mount.dead || mount.out || c.closed || c.ent < 0 || atDoor(ents.seatSlot[c.ent]!) ||
         ((ents.mflags[e]! | ents.mflags[c.ent]!) & (MF_DOWN | MF_OUT | MF_ROOTED)) !== 0) return;
+    const airborne = reg.tamedMove[mount.kind]?.breach && ents.mode[e] === MODE_WALK && !(ents.flags[e]! & F_GROUNDED);
+    if (airborne && ents.rollWait[e]! > 0) return;
     const old = barrels.get(mount), rider = records.byPid.get(c.pid);
     if (!rider || rider.dead || rider.out || tick < (old?.ready ?? 0)) return;
     if (!progression.knows(rider, pulse.engram)) return notice(c.pid, "Learn the Tek saddle engram to fire its emitters.");
@@ -35,9 +38,8 @@ export function wireSaddlePulses(world: ServerWorld, game: GameServer, records: 
     seatFrame(anim.rig.solved, socket, x, y, z, yaw, muzzle, 0);
     // The paired apertures converge on the rider's sight line twenty metres ahead.
     const across = (muzzle[0]! - x) * Math.cos(yaw) - (muzzle[2]! - z) * Math.sin(yaw);
-    const turn = ((c.heldYaw - heading + 32768) & 65535) - 32768;
-    lookDirection(heading + clamp(turn, -2731, 2731) - Math.atan2(across, 20) * 65536 / TAU, clamp(c.heldPitch, -6372, 6372), dir);
+    saddleDirection(heading, airborne ? ents.tilt[e]! : 0, c.heldYaw, c.heldPitch, across, dir);
     barrels.set(mount, { ready: tick + pulse.interval, next: 1 - side });
-    shots.vehicleRound(c, rider, e, mount.saddle, pulse.ammo, muzzle[0]!, muzzle[1]!, muzzle[2]!, dir);
+    shots.vehicleRound(c, rider, e, mount.saddle, pulse.ammo, muzzle[0]!, muzzle[1]!, muzzle[2]!, dir, side);
   });
 }

@@ -14,7 +14,7 @@
 import type { ItemDef } from "../content/defs.ts";
 import type { Registry } from "../content/registry.ts";
 import { YAW_UNITS } from "../coords.ts";
-import { PI, TAU, detCos, detSin, len3 } from "../math/scalar.ts";
+import { PI, TAU, clamp, detCos, detSin, len3 } from "../math/scalar.ts";
 import { lookDirection } from "../world/ray.ts";
 import { BTN_SECONDARY, BTN_SPRINT, MF_WINDED, MODE_WALK, type Body, type MoveParams } from "./character.ts";
 import type { Inventory } from "./items.ts";
@@ -57,6 +57,13 @@ export function hash32(a: number, b: number): number {
   h = Math.imul(h ^ 0x27d4eb2d, 0x7feb352d) >>> 0;
   h ^= h >>> 15;
   return h >>> 0;
+}
+
+/** Both saddle apertures converge twenty metres ahead with a fifteen-degree yaw and thirty-five-degree pitch gimbal. */
+export function saddleDirection(heading: number, bodyPitch: number, yaw: number, pitch: number, across: number, out: Float64Array | number[]): void {
+  const turn = ((yaw - heading + 32768) & 65535) - 32768;
+  lookDirection(heading + clamp(turn, -2731, 2731) - Math.atan2(across, 20) * YAW_UNITS / TAU,
+    clamp(bodyPitch + clamp(pitch - bodyPitch, -6372, 6372), -16384, 16384), out);
 }
 
 /** The seed of a shot: the shooter's entity handle and the tick it leaves on. */
