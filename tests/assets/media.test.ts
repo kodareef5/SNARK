@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -228,5 +228,83 @@ test.skipIf(!can)("invalid keys or entry digests leave the existing picture cach
     expect(media(root, "pictures", "--offline").status).not.toBe(0);
     expect(readFileSync(join(root, good), "utf8")).toBe("old");
     expect(existsSync(join(root, bad))).toBe(false);
+  }
+});
+
+/** The installer with no GitHub CLI on its path, downloading from `releases` in place of github.com. */
+async function mediaOver(releases: string, root: string, ...args: string[]): Promise<{ status: number; said: string }> {
+  const bin = join(top, "bin-without-gh");
+  if (!existsSync(bin)) {
+    mkdirSync(bin);
+    for (const tool of ["python3", "zstd", "tar"]) symlinkSync(Bun.which(tool)!, join(bin, tool));
+  }
+  const r = Bun.spawn(["python3", join(root, "tools/release/media.py"), ...args], { env: { ...process.env, PATH: bin, SNARK_CACHE: cache, SNARK_RELEASES: releases }, stdout: "pipe", stderr: "pipe" });
+  const said = (await new Response(r.stdout).text()) + (await new Response(r.stderr).text());
+  return { status: await r.exited, said };
+}
+
+/** Release files served as github.com serves them, a Range asked for answered with the rest. */
+function releases(files: Map<string, Uint8Array>, asked: string[]) {
+  return Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(req) {
+      const path = new URL(req.url).pathname;
+      asked.push(`${path.split("/").pop()} ${req.headers.get("range") ?? "whole"}`);
+      const body = files.get(path);
+      if (!body) return new Response("not found", { status: 404 });
+      const from = Number(/^bytes=(\d+)-$/.exec(req.headers.get("range") ?? "")?.[1] ?? 0);
+      return new Response(body.slice(from), { status: from ? 206 : 200 });
+    },
+  });
+}
+
+/** Moves an archive out of the shared cache to be served at its release address. */
+function serve(files: Map<string, Uint8Array>, item: Item): Uint8Array {
+  const kept = join(cache, "downloads", item.file);
+  const bytes = readFileSync(kept);
+  rmSync(kept);
+  files.set(`/nobody/nothing/releases/download/art/${item.file}`, bytes);
+  return bytes;
+}
+
+test.skipIf(!can)("without GitHub CLI a public archive comes over HTTPS, resuming a part", async () => {
+  const files = new Map<string, Uint8Array>(), asked: string[] = [];
+  const server = releases(files, asked);
+  try {
+    const toy = archive("core-fetched", { [FILE]: "the pack ".repeat(4000) });
+    const bytes = serve(files, toy);
+    writeFileSync(join(cache, "downloads", `${toy.file}.part`), bytes.slice(0, 100));
+    const root = checkout([toy]);
+    expect(await mediaOver(server.url.origin, root, "art")).toEqual({ status: 0, said: expect.stringContaining("All art is installed.") });
+    expect(asked).toEqual([`${toy.file} bytes=100-`]);
+    expect(readFileSync(join(root, FILE), "utf8")).toBe("the pack ".repeat(4000));
+    expect(existsSync(join(cache, "downloads", `${toy.file}.part`))).toBe(false);
+
+    const bad = archive("core-spoiled", { [FILE]: "another pack" });
+    serve(files, bad).fill(0, 0, 8);
+    const spoiled = await mediaOver(server.url.origin, checkout([bad]), "art");
+    expect(spoiled.status).not.toBe(0);
+    expect(spoiled.said).toContain(`Checksum mismatch for ${bad.file}.`);
+    // A spoiled download is not kept, so the next run starts it again whole.
+    expect(existsSync(join(cache, "downloads", bad.file))).toBe(false);
+    expect(existsSync(join(cache, "downloads", `${bad.file}.part`))).toBe(false);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test.skipIf(!can)("an archive pinned to a private repository asks for GitHub CLI", async () => {
+  const files = new Map<string, Uint8Array>(), asked: string[] = [];
+  const server = releases(files, asked);
+  try {
+    const held = archive("core-held-back", { [FILE]: "unpublished" });
+    serve(files, held);
+    const r = await mediaOver(server.url.origin, checkout([{ ...held, repository: "someone/private" } as Item]), "art");
+    expect(r.status).not.toBe(0);
+    expect(r.said.trim().split("\n").pop()).toBe(`${held.file} is in someone/private, which needs GitHub CLI signed in by someone it is shared with (gh auth login).`);
+    expect(asked).toEqual([]);
+  } finally {
+    server.stop(true);
   }
 });
