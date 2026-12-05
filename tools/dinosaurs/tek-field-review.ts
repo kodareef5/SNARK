@@ -26,7 +26,13 @@ if (!chrome) throw Error("Set CHROME to an installed Chromium executable");
 mkdirSync(out, { recursive: true });
 const work = mkdtempSync(join(out, ".session-"));
 const map = join(work, "shore.snmp"), course = dinosaurCourse();
-writeFileSync(map, writeMap({ ...course, regions: [] }));
+// Trees grow behind the paddock so a streamed silhouette stays visible from shore.
+const grove = new Uint8Array(32 * 32 / 8);
+for (let z = 14; z < 25; z++) for (let x = 13; x < 17; x++) {
+  const cell = z * 32 + x;
+  grove[cell >> 3]! |= 1 << (cell & 7);
+}
+writeFileSync(map, writeMap({ ...course, regions: [], nodes:course.nodes.map(layer => ({...layer,allow:grove})) }));
 const server = startServer({ dev: true, hostname: "127.0.0.1", port: 0, dbPath: join(work, "world.db"),
   clientDir: dist, config: loadConfigFolder(DEV_CONFIG, []).rules, map });
 const { host } = server, { world } = host, { ents, reg } = world;
@@ -39,13 +45,13 @@ type Point = readonly [number, number, number];
 type Entry = { species: string; saddle: string; x: number; z: number; height: number; distance: number; aqua?: boolean; worn?: boolean };
 const released: Entry[] = [
   { species: "tek_parasaur", saddle: "saddle_parasaur", x: 172, z: 152, height: 1.6, distance: 7.5 },
-  { species: "rex", saddle: "saddle_rex_tek", x: 161, z: 165, height: 3, distance: 14, worn: true },
-  { species: "great_white_shark", saddle: "saddle_great_white_shark_tek", x: 199, z: 162, height: .7, distance: 7.4, aqua: true, worn: true },
+  { species: "rex", saddle: "saddle_rex_tek", x: 154, z: 165, height: 3, distance: 13, worn: true },
+  { species: "great_white_shark", saddle: "saddle_great_white_shark_tek", x: 193, z: 162, height: .7, distance: 6.5, aqua: true, worn: true },
 ];
 const animals = roster === "released" ? released : [...released,
-  { species: "tek_stego", saddle: "saddle_stego", x: 169, z: 182, height: 2, distance: 10.8 },
-  { species: "tek_trike", saddle: "saddle_trike", x: 173, z: 167, height: 1.8, distance: 8.5 },
-  { species: "tek_anky", saddle: "saddle_tek_anky", x: 166, z: 192, height: 1, distance: 6.7 },
+  { species: "tek_stego", saddle: "saddle_stego", x: 161, z: 178, height: 2, distance: 10.8 },
+  { species: "tek_trike", saddle: "saddle_trike", x: 176, z: 176, height: 1.8, distance: 8.5 },
+  { species: "tek_anky", saddle: "saddle_tek_anky", x: 155, z: 154, height: 1, distance: 6.7 },
 ];
 function id(name: string) {
   const slot = reg.index.get("core:" + name);
@@ -130,7 +136,7 @@ try {
   hour(14);
   for (const a of animals) {
     const kind = id(a.species), saddle = id(a.saddle);
-    const e = host.creatures.spawn(kind,a.x,a.z,40,"admin",a.aqua ? -1.85 : world.hf.heightAt(a.x,a.z));
+    const e = host.creatures.spawn(kind,a.x,a.z,40,"admin",a.aqua ? -1.64 : world.hf.heightAt(a.x,a.z));
     if (e < 0) throw Error("No clear review pad for " + a.species);
     const rec = host.records.byPid.get(ents.pid[e]!)!;
     if (!host.taming.give(rec,owner,0,"forced")) throw Error("Tame failed for " + a.species);
@@ -167,31 +173,32 @@ try {
     await tab.value("snarkTrip.app.tools.holdLook(" + yaw + "," + pitch + ")");
     const place: Point = [eye[0],eye[1]-1.62,eye[2]];
     go(camera,place);
-    const ready = (row: Snapshot) => expected.every(id => row.seen[id]?.some(([level,flags]) => !close || (level! <= 2 && !!(flags! & DRAW_TEXTURED))));
+    const ready = (row: Snapshot) => expected.every(id => row.seen[id]?.some(([level,flags]) => (!close || level! <= 2) && !!(flags! & DRAW_TEXTURED)));
     const read = (detail = false) => tab.value<Snapshot>(snapshot(expected,detail));
     const rows = await until(async () => {
       const actual = await tab.value<number[]>("(()=>{const b=snarkTrip.app.session.own;return [b.x,b.y,b.z]})()");
       if (actual.some((n,i) => Math.abs(n-place[i]!)>.65)) { go(camera,place); return false; }
       const row = await read();
       return ready(row) && row;
-    }, name + " camera and visible gear", 65000);
+    }, name + " camera and textured gear", 90000);
     if (rows.touch !== mobile || rows.tier !== (mobile ? "medium" : "high")) throw Error("Wrong observer tier for " + name);
     let latest = rows, previousBytes = -1, stable = 0;
     const started = performance.now();
     while (performance.now() - started < 20000 && stable < 3) {
       await Bun.sleep(350);
       latest = await read(true);
-      const loaded = latest.surfaces?.every(t => !t.wanted || t.have >= t.goal);
+      const loaded = latest.surfaces?.length && latest.surfaces.every(t => t.have >= 0 && (!t.wanted || t.have >= t.goal));
       stable = loaded && ready(latest) && latest.assetTransfer === previousBytes ? stable+1 : 0;
       previousBytes = latest.assetTransfer;
     }
-    if (!ready(latest)) throw Error(name + " lost a subject during streaming");
+    if (!ready(latest) || !latest.surfaces?.length || latest.surfaces.some(t => t.have < 0)) throw Error(name + " lost a textured subject during streaming");
     await tab.shot(join(out,name + ".png"));
     logs[name] = { eye, target, settled:stable >= 3, warmupMs:Math.round(performance.now()-started), ...latest };
     console.log(name);
   }
-  const all = pets.map(p => "core:" + p.species);
-  const wideEye: Point = [184, 12.2, 122], wideTarget: Point = [180,1.7,168];
+  const parts = (p: Entry) => ["core:"+p.species, ...(p.worn ? ["core:"+p.saddle+"/worn"] : [])];
+  const all = pets.flatMap(parts);
+  const wideEye: Point = [177,8.8,127], wideTarget: Point = [175,1.8,165];
   await capture("mixed",wideEye,wideTarget,all,false);
   await tab.value(`(() => {
     const r = window.tekFrames = { rows:[], done:false }, a = snarkTrip.app;
@@ -225,8 +232,7 @@ try {
     columns:["frameMs","packetDraws","triangles","webglDrawCalls","shadowDraws","shadowTriangles"], frames };
   for (const p of pets) {
     const x = ents.x[p.e]!, y = ents.y[p.e]!, z = ents.z[p.e]!;
-    const parts = ["core:" + p.species, ...(p.worn ? ["core:"+p.saddle+"/worn"] : [])];
-    await capture(p.species,[x+p.distance*.55,y+p.height+(p.aqua ? -.35 : 1.45),z+p.distance*.835],[x,y+p.height,z],parts,true);
+    await capture(p.species,[x-p.distance*.18,y+p.height+(p.aqua ? -.35 : 1.45),z+p.distance*.984],[x,y+p.height,z],parts(p),true);
   }
   const ride = pets.find(p => p.species === (roster === "all" ? "tek_anky" : "rex"))!;
   go(driver.client.ent,[ents.x[ride.e]!+.15,ents.y[ride.e]!,ents.z[ride.e]!-2.2]);
