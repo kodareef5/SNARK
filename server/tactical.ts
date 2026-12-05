@@ -50,6 +50,7 @@ const HOW_NEAR = 8;
 /** Held.farSent of a chunk whose cells it was sent before it held the map's statics, which it is sent again without the map's pieces. */
 const FAR_WITH_MAP = 0xffffffff;
 const NO_CELLS = new FarCells();
+const NO_TAMES: readonly number[] = [];
 
 /** What one connection holds of the map. */
 class Held {
@@ -176,6 +177,11 @@ export class Tactical {
     const list = this.spots.get(team);
     const at = list ? list.findIndex((s) => s.e === e && s.gen === this.world.ents.gen[e]) : -1;
     if (at >= 0) list!.splice(at, 1);
+  }
+
+  /** Entity indices of `team`'s creatures as last listed, at most ten seconds old: some may have died or changed hands since. */
+  tamesOf(team: number): readonly number[] {
+    return this.tames.get(team) ?? NO_TAMES;
   }
 
   /** What `team` has spotted and holds marked now, for tests. */
