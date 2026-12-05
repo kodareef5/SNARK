@@ -120,6 +120,11 @@ const directWorld = (): World | null => direct
   ? worlds.find((w) => w.address === home) ?? { address: home, name: "World", map: "", mapId: "", players: 0, max: 0 }
   : null;
 const selectedRow = () => known.find((r) => r.name === pick);
+/** A resume of `name`, with where the roster last saw it, so the game asks for the ground there before the welcome. */
+const resume = (name: string): Launch => {
+  const r = known.find((k) => k.name === name);
+  return { intent: "resume", name, password: "", ...(r && !r.dead && typeof r.x === "number" && typeof r.z === "number" ? { x: r.x, z: r.z } : {}) };
+};
 const getInput = (id: string) => document.querySelector<HTMLInputElement>("#" + id)?.value ?? "";
 const freshRng = () => new Rng(crypto.getRandomValues(new Uint32Array(1))[0]!);
 async function json(url: string, opts?: RequestInit) {
@@ -661,7 +666,7 @@ async function action(a: string, b: HTMLElement) {
       const knownWorld = worlds.find((w) => w.address === last.world);
       const rememberedWorld = { address: last.world, name: last.server, map: last.map, mapId: "", players: 0, max: 0 };
       if (await selectWorld(knownWorld ?? rememberedWorld, "roster", last.name)) {
-        if (pick === last.name) enter({ intent: "resume", name: pick, password: "" });
+        if (pick === last.name) enter(resume(pick));
         else {
           notice = `${last.name} is no longer available on this browser.`;
           render();
@@ -677,7 +682,7 @@ async function action(a: string, b: HTMLElement) {
     }
     if (!(await selectWorld(world))) return;
     if (known.length) {
-      enter({ intent: "resume", name: pick, password: "" });
+      enter(resume(pick));
     } else {
       createDraft();
       nav("create");
@@ -725,7 +730,7 @@ async function action(a: string, b: HTMLElement) {
     }
     if (!known.some(r => r.name === name)) throw Error(name + " is no longer available on this browser.");
     pick = name;
-    enter({ intent: "resume", name, password: "" });
+    enter(resume(name));
     return;
   }
   if (a === "new") {
