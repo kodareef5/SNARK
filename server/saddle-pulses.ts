@@ -14,8 +14,9 @@ import type { Projectiles } from "./projectiles.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { ServerWorld } from "./world.ts";
 
+/** Installs saddle firing and returns the mount’s firing delay after a breach impact. */
 export function wireSaddlePulses(world: ServerWorld, game: GameServer, records: Records, items: Items,
-    progression: Progression, shots: Projectiles, notice: (pid: number, text: string) => void): void {
+    progression: Progression, shots: Projectiles, notice: (pid: number, text: string) => void): (mount: EntityRecord, ticks: number) => void {
   const barrels = new WeakMap<EntityRecord, { ready: number; next: number }>();
   const state = new AnimState(), muzzle = new Float64Array(SEAT_FLOATS), dir = [0, 0, 0];
   game.players.onSaddlePulse.on((e, c) => {
@@ -24,7 +25,6 @@ export function wireSaddlePulses(world: ServerWorld, game: GameServer, records: 
     if (!pulse || !mount || mount.dead || mount.out || c.closed || c.ent < 0 || atDoor(ents.seatSlot[c.ent]!) ||
         ((ents.mflags[e]! | ents.mflags[c.ent]!) & (MF_DOWN | MF_OUT | MF_ROOTED)) !== 0) return;
     const airborne = reg.tamedMove[mount.kind]?.breach && ents.mode[e] === MODE_WALK && !(ents.flags[e]! & F_GROUNDED);
-    if (airborne && ents.rollWait[e]! > 0) return;
     const old = barrels.get(mount), rider = records.byPid.get(c.pid);
     if (!rider || rider.dead || rider.out || tick < (old?.ready ?? 0)) return;
     if (!progression.knows(rider, pulse.engram)) return notice(c.pid, "Learn the Tek saddle engram to fire its emitters.");
@@ -42,4 +42,8 @@ export function wireSaddlePulses(world: ServerWorld, game: GameServer, records: 
     barrels.set(mount, { ready: tick + pulse.interval, next: 1 - side });
     shots.vehicleRound(c, rider, e, mount.saddle, pulse.ammo, muzzle[0]!, muzzle[1]!, muzzle[2]!, dir, side);
   });
+  return (mount, ticks) => {
+    const old = barrels.get(mount);
+    barrels.set(mount, { ready: Math.max(old?.ready ?? 0, world.tick + ticks), next: old?.next ?? 0 });
+  };
 }

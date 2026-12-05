@@ -1427,7 +1427,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     persistence.plans = plans;
   }
   const projectiles = new Projectiles({ world, game, records, items, combat, bus }, (opts.seed ?? 1) + 97);
-  wireSaddlePulses(world, game, records, items, progression, projectiles, notice);
+  const delaySaddlePulse = wireSaddlePulses(world, game, records, items, progression, projectiles, notice);
   const loose = new Loose({ world, game, records, items, combat, death });
   const sportsBalls = new SportsBalls({ world, records, items, combat, death });
   wireSportAim(game, world, sportsBalls);
@@ -2406,6 +2406,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const ents = world.ents, rec = records.byPid.get(ents.pid[e]!), breach = reg.tamedMove[ents.kind[e]!]?.breach;
     if (!rec || !breach || rec.dead) return;
     const { breachHit: speed, breachNx: nx, breachNy: ny, breachNz: nz, breachRef: ref, breachX: x, breachY: y, breachZ: z } = stepOut;
+    delaySaddlePulse(rec, breach.tumbleTicks);
     const mass = bodyMass(reg, rec.kind), rider = riding.riderOf(e), by = rider ?? rec;
     const impact = { victimPid: rec.pid, victimHandle: ents.handleOf(e), vx: ents.vx[e]!, vy: ents.vy[e]!, vz: ents.vz[e]!,
       wx: nz * 2, wy: .3, wz: -nx * 2 };

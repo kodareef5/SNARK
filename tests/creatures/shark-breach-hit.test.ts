@@ -2,6 +2,10 @@ import { expect, test as plainTest } from "bun:test";
 import { Harness } from "../fixtures/net.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
+import { capsuleFree } from "../../shared/world/collide.ts";
+import { FIELD_BAR_IN } from "../../shared/sim/field-flags.ts";
+import { shellsFor } from "../../server/place.ts";
+import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { test } from "../fixtures/needs-art.ts";
 import { FALL_UNITS_MOST } from "../../server/falls.ts";
@@ -123,5 +127,43 @@ plainTest("a shark with no authored rig declines the physical knock", () => {
     expect(e).toBeGreaterThanOrEqual(0);
     expect(h.host.falls.creatureMayFall(e, true)).toBe(false);
     expect(h.host.falls.admits(e, [])).toBe(false);
+  } finally { h.host.shutdown(); }
+});
+
+test("a fallen shark gets up on a submerged deck with too little water above it", () => {
+  const { h, e, a, air } = riddenShark();
+  try {
+    const deck = 10.7, kind = h.reg.index.get("core:ceiling")!;
+    for (const dx of [-3, 0, 3]) for (const dz of [-3, 0, 3]) {
+      h.world.structs.add(kind, 96 + dx, deck, 98 + dz, 0, 0, 1);
+    }
+    air(deck + .5, 98, -.3, 0);
+    Object.assign(stepOut, { breachHit: 8, breachNx: 0, breachNy: 1, breachNz: 0, breachRef: -1 });
+    h.server.players.onMountBreachHit.emit(e, -1);
+    expect(h.host.falls.isDown(e)).toBe(true);
+    for (let i = 0; i < 120 && h.host.falls.isDown(e); i++) h.server.tick();
+    expect(h.host.falls.isDown(e)).toBe(false);
+    expect(a.mode[e]).toBe(MODE_WALK);
+    expect(a.flags[e]! & F_GROUNDED).toBe(F_GROUNDED);
+    expect(a.y[e]).toBeCloseTo(deck + h.reg.halfY[kind]!, 2);
+    const p = h.reg.tamedMove[a.kind[e]!]!;
+    expect(capsuleFree(h.world, a.x[e]!, a.y[e]!, a.z[e]!, p.radius, p.height)).toBe(true);
+    h.server.tick();
+    expect(a.mode[e]).toBe(MODE_WALK);
+  } finally { h.host.shutdown(); }
+});
+
+test("a shark rises outside the field that blocks its swimming depth", () => {
+  const { h, e, a, air } = riddenShark();
+  try {
+    h.world.shells!.add(96, 0, 98, 10.7, 7, 0, FIELD_BAR_IN, h.world.tick);
+    air(11.2, 98, -.3, 0);
+    Object.assign(stepOut, { breachHit: 8, breachNx: 0, breachNy: 1, breachNz: 0, breachRef: -1 });
+    h.server.players.onMountBreachHit.emit(e, -1);
+    for (let t = 0; t < 120 && h.host.falls.isDown(e); t++) h.server.tick();
+    const x = a.x[e]!, y = a.y[e]!, z = a.z[e]!, p = h.reg.tamedMove[a.kind[e]!]!;
+    expect(h.host.falls.isDown(e)).toBe(false);
+    expect(a.mode[e]).toBe(MODE_WALK);
+    expect(shellsFor(h.world, e, x, y + 1, z, 5)?.outside(x, y, z, p.radius, p.height)).toBe(true);
   } finally { h.host.shutdown(); }
 });

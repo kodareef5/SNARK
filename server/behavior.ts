@@ -1533,8 +1533,7 @@ export class Behavior {
         const angle = yaw * Math.PI / 32768, px = x + Math.sin(angle) * distance, pz = z + Math.cos(angle) * distance;
         if (!Number.isFinite(aquaticFloor(hf, px, pz, yaw, p))) continue;
         this.look[e] = yaw;
-        this.buttons[e] = BTN_JUMP;
-        this.pressed[e] = BTN_JUMP;
+        if (i === 0) this.buttons[e] = this.pressed[e] = BTN_JUMP;
         return;
       }
     }

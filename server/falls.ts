@@ -8,7 +8,7 @@
 // the open, as its ragdoll meets more of them each substep.
 
 import { fieldOut } from "../shared/sim/field-set.ts";
-import { placeFree, shellsFor } from "./place.ts";
+import { freeAt, freePlace, placeFree, shellsFor } from "./place.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../shared/coords.ts";
 import { makeHandle } from "../shared/ids.ts";
 import { Fall, corpseSize, layCorpse, sizeSpan, wireX, wireY, yawOf16, type FallenState } from "../shared/anim/corpse.ts";
@@ -21,12 +21,13 @@ import { poseCreatureOn } from "../shared/anim/creature.ts";
 import { AnimState, bodySeed, CUE_DOWN } from "../shared/anim/pose.ts";
 import type { Ragdoll } from "../shared/anim/ragdoll.ts";
 import { Solved, type Skeleton } from "../shared/anim/skeleton.ts";
+import { settleOnto, stepOnto } from "../shared/world/collide.ts";
 import { Found } from "../shared/world/structures.ts";
 import { RagdollMovers } from "./ragdoll-movers.ts";
 import { encodeCorpseCheckpoint, packCorpseCheckpoint, type CorpseMotion } from "../shared/net/corpse.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
 import { F_ALIVE, F_GROUNDED, F_HELD } from "../shared/sim/entities.ts";
-import { aquaticFloor, MF_DOWN, MF_OUT, MODE_SWIM, MODE_WALK, swimDepth } from "../shared/sim/character.ts";
+import { aquaticFloatY, MF_DOWN, MF_OUT, MODE_SWIM, MODE_WALK } from "../shared/sim/character.ts";
 import { HISTORY_TICKS } from "./history.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -59,6 +60,7 @@ interface Down {
   readonly yaw: number;
   ticks: number;
   wet: number;
+  nextRise: number;
   revision: number;
   /** The revision it went down at: what a client was sent before it is of an earlier fall. */
   readonly begun: number;
@@ -213,7 +215,7 @@ export class Falls {
     const fall = new Fall(r);
     if (!creature) fall.reflex = brace;
     const revision = ++this.serial;
-    const d: Down = { e, gen: ents.gen[e]!, fall, yaw, ticks: 0, wet: 0, revision, begun: revision, world: 0, motion: null, launch: !!from, pose, creature, size,
+    const d: Down = { e, gen: ents.gen[e]!, fall, yaw, ticks: 0, wet: 0, nextRise: DOWN_LEAST, revision, begun: revision, world: 0, motion: null, launch: !!from, pose, creature, size,
       poses: [], poseTick: new Int32Array(HISTORY_TICKS).fill(-1), rose: -1, continued: false, units, sent: this.world.tick, touched: r.touched, carrier: r.carrier?.handle, struck: new Set(), by };
     this.down.set(e, d);
     this.units += units;
@@ -389,17 +391,17 @@ export class Falls {
       // Its limbs may not carry it across a shell it does not pass.
       this.world.fields = shellsFor(this.world, d.e, ents.x[d.e]!, ents.y[d.e]! + 1, ents.z[d.e]!, 8);
       d.fall.tick(this.world);
-      this.world.fields = null;
       d.ticks++;
       const move = d.creature && this.world.reg.tamedMove[ents.kind[d.e]!]!;
       if (move && move.breach) {
         r.rootPosition(root);
         const hf = this.world.hf, [x, y, z] = root;
-        d.wet = y! <= hf.waterAt(x!, z!) && Number.isFinite(aquaticFloor(hf, x!, z!, ents.yaw[d.e]!, move)) ? d.wet + 1 : 0;
+        d.wet = y! <= hf.waterAt(x!, z!) && Number.isFinite(aquaticFloatY(this.world, x!, y!, z!, ents.yaw[d.e]!, move)) ? d.wet + 1 : 0;
       }
-      if (((d.fall.still || d.wet >= TICK_RATE / 2) && d.ticks >= DOWN_LEAST) || d.ticks >= DOWN_MOST) {
-        this.rise(d);
-        continue;
+      this.world.fields = null;
+      if (d.ticks >= d.nextRise && (d.fall.still || d.wet >= TICK_RATE / 2 || d.ticks >= DOWN_MOST)) {
+        if (this.rise(d)) continue;
+        d.nextRise = d.ticks + TICK_RATE;
       }
       if (was !== d.fall.still) d.revision = ++this.serial;
       if (!d.creature && !d.fall.still) this.strikeStanding(d);
@@ -444,15 +446,9 @@ export class Falls {
   }
 
   /** Stands the body up where its hips lie. */
-  private rise(d: Down): void {
+  private rise(d: Down): boolean {
     const ents = this.world.ents;
     d.fall.ragdoll.rootPosition(root);
-    this.ended(d);
-    d.rose = this.world.tick;
-    if (!d.creature) d.from = { solved: d.pose, x: ents.x[d.e]!, y: ents.y[d.e]!, z: ents.z[d.e]!, yaw: d.yaw };
-    const kept = this.risen.get(d.e);
-    if (kept) kept.push(d);
-    else this.risen.set(d.e, [d]);
     const r = d.fall.ragdoll;
     const feet = d.creature ? Math.max(this.world.hf.heightAt(root[0]!, root[2]!), root[1]! - r.skel.capR[r.def.bone[0]!]! * d.size) : root[1]! - HIPS_UP;
     let [x, y, z] = [root[0]!, feet, root[2]!];
@@ -462,13 +458,41 @@ export class Falls {
     if (shells && shells.setOut(x, y, z, rad, tall) && placeFree(this.world, fieldOut.x, fieldOut.y, fieldOut.z, rad, tall)) [x, y, z] = [fieldOut.x, fieldOut.y, fieldOut.z];
     const move = this.world.reg.tamedMove[kind];
     if (move?.breach) {
-      const hf = this.world.hf, floor = aquaticFloor(hf, x, z, ents.yaw[d.e]!, move);
-      const wet = root[1]! <= hf.waterAt(x, z) && Number.isFinite(floor);
+      const world = this.world;
+      world.fields = shells;
+      const float = root[1]! <= world.hf.waterAt(x, z) ? aquaticFloatY(world, x, y, z, ents.yaw[d.e]!, move) : Infinity;
+      world.fields = null;
+      const wet = Number.isFinite(float) && placeFree(world, x, float, z, rad, tall);
+      let grounded = false;
+      if (wet) y = float;
+      else {
+        const high = y + rad, low = y - rad;
+        let top = NaN;
+        if (placeFree(world, x, high, z, rad, tall)) {
+          top = placeFree(world, x, y, z, rad, tall) ? settleOnto(world, x, z, low, low, y, rad, tall, move.slopeCos)
+            : stepOnto(world, x, z, y, high, rad, tall, move.slopeCos);
+        }
+        const shellTop = shells?.rests(x, high, z, rad, tall, low, move.slopeCos);
+        if (Number.isFinite(shellTop) && (!Number.isFinite(top) || shellTop! > top)) top = shellTop!;
+        if (Number.isFinite(top) && placeFree(world, x, top, z, rad, tall) && !shells?.across(x, y, z, x, top, z, rad, tall)) {
+          y = top;
+          grounded = true;
+        } else if (!placeFree(world, x, y, z, rad, tall)) {
+          if (!freePlace(world, x, y, z, rad, tall, ents.team[d.e]!, rad, move.slopeCos)) return false;
+          [x, y, z] = [freeAt.x, freeAt.y, freeAt.z];
+        }
+      }
+      if (shellsFor(world, d.e, x, y + tall * .5, z, tall + rad + 1)?.setOut(x, y, z, rad, tall)) return false;
       ents.mode[d.e] = wet ? MODE_SWIM : MODE_WALK;
-      if (wet) y = Math.max(floor, Math.min(y, hf.waterAt(x, z) - swimDepth(move)));
-      ents.flags[d.e] = !wet && d.fall.ragdoll.supported ? ents.flags[d.e]! | F_GROUNDED : ents.flags[d.e]! & ~F_GROUNDED;
+      ents.flags[d.e] = grounded ? ents.flags[d.e]! | F_GROUNDED : ents.flags[d.e]! & ~F_GROUNDED;
       ents.tilt[d.e] = 0;
     }
+    this.ended(d);
+    d.rose = this.world.tick;
+    if (!d.creature) d.from = { solved: d.pose, x: ents.x[d.e]!, y: ents.y[d.e]!, z: ents.z[d.e]!, yaw: d.yaw };
+    const kept = this.risen.get(d.e);
+    if (kept) kept.push(d);
+    else this.risen.set(d.e, [d]);
     ents.setPosition(d.e, x, y, z);
     ents.vx[d.e] = ents.vy[d.e] = ents.vz[d.e] = 0;
     if (d.creature) {
@@ -480,10 +504,11 @@ export class Falls {
     this.stats.rose++;
     if (d.creature) {
       if ((ents.mflags[d.e]! & MF_OUT) === 0) this.onUp(d.e, false, 0, 0);
-      return;
+      return true;
     }
     lyingOf(d.pose, d.yaw, ents.yaw[d.e]!);
     this.onUp(d.e, lies.up, lies.way, lies.facing);
+    return true;
   }
 }
 

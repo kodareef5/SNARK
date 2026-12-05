@@ -84,7 +84,7 @@ test("a stranded tame turns toward the water and hops back into swimming depth",
     for (let z = 0; z < hf.nz; z++) for (let x = 0; x < hf.nx; x++) {
       hf.setSample(x, z, Math.min(13, Math.max(0, (z * hf.cell - 83) * .8)));
     }
-    air(13, 104, 0, 0);
+    air(13, 124, 0, 0);
     h.run(30000);
     expect(a.mode[e]).toBe(MODE_SWIM);
     expect(a.z[e]).toBeLessThan(98);
