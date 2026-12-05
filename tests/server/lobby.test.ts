@@ -13,7 +13,7 @@ const ROOT = resolve(import.meta.dir, "../..");
 /** A list's row for a world at `host`, online and open unless `more` says otherwise. */
 const row = (host: string, more: Record<string, unknown> = {}) => ({
   address: `https://${host}.example.org/`, name: host, map: "Miami", mapId: "core:miami", version: "0.0.19", players: 1, max: 10,
-  password: false, pve: false, about: "", discord: "", tags: {}, online: true, featured: false, ...more,
+  password: false, pve: false, about: "", discord: "", tags: {}, online: true, featured: false, since: 0, peaks: [], ...more,
 });
 const names = (worlds: readonly { name: string }[]) => worlds.map((w) => w.name);
 
