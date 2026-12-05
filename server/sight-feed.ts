@@ -224,7 +224,7 @@ export class SightFeed {
   hidesBody(c: Client, id: number, tick: number, team = this.teamOf(c)): boolean {
     const at = this.strangeRoom(c, id, tick, team);
     if (at === 0) return false;
-    if (this.away(c)) return true;
+    if (this.away(c)) return !this.fromSky(c) || !this.skyOpen(at);
     return this.seen(c, this.rooms.of(Math.floor(at / 65536))!, this.watch(c))[(at % 65536) - 1] !== 1;
   }
 
@@ -234,8 +234,12 @@ export class SightFeed {
    */
   inStrangeRoom(c: Client, id: number, tick: number, team = this.teamOf(c), sky = false): boolean {
     const at = this.strangeRoom(c, id, tick, team);
-    if (at === 0) return false;
-    return !sky || this.rooms.of(Math.floor(at / 65536))?.openToSky()[(at % 65536) - 1] !== 1;
+    return at !== 0 && (!sky || !this.skyOpen(at));
+  }
+
+  /** Whether the room `at` names (strangeRoom's answer) is one the sky looks into. */
+  private skyOpen(at: number): boolean {
+    return this.rooms.of(Math.floor(at / 65536))?.openToSky()[(at % 65536) - 1] === 1;
   }
 
   /** The base gid times 65536 plus the room and 1 that body `id` stands in, where `c` does not trust that base; else 0. */
