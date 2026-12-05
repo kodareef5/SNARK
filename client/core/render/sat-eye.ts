@@ -4,6 +4,7 @@
 // `satEye` places the camera; `eyeView` is what the scene draws by while `Scene.eye` is on (planning/workstreams/uplink.md).
 
 import { magnification } from "../optics.ts";
+import { EYE_CODE } from "./pass.ts";
 
 /** The eye's height over the ground for each metre of ground in the picture's height: a lens of about 20 degrees. */
 export const EYE_RATIO = 2.84;
@@ -61,6 +62,8 @@ export interface EyeView {
   /** The one shadow cascade, its middle along the view and its radius, or 0 for none. */
   readonly cascade: number;
   readonly radius: number;
+  /** Pixels of radius under which a map's piece is left out (EYE_SPECK). */
+  readonly speck: number;
 }
 
 /** The eye's view, `lift` metres over the ground under it, through a camera with this lens, aspect and zoom; `shadows` false casts none. */
@@ -74,5 +77,8 @@ export function eyeView(lift: number, fovY: number, aspect: number, zoom: number
     split: lift / 2,
     cascade: shadow ? lift : 0,
     radius: shadow ? corner * FADE_GROW + FADE_PAD : 0,
+    speck: EYE_SPECK,
   };
 }
+
+EYE_CODE.view = eyeView;

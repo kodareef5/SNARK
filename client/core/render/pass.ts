@@ -16,6 +16,9 @@ import type { EyeView } from "./sat-eye.ts";
 import type { OwnBody, RenderWorld } from "./scene.ts";
 import type { WaterHitRing } from "../water-hits.ts";
 
+/** The uplink's eye's view (sat-eye.ts eyeView), which that file sets as it comes with the view from the sky. */
+export const EYE_CODE: { view: ((lift: number, fovY: number, aspect: number, zoom: number, shadows: boolean) => EyeView) | null } = { view: null };
+
 export interface Pass {
   /** Before anything of the frame is drawn: what it holds for the frame is brought up to date, and what it needs put on the card. */
   update?(f: Frame): void;

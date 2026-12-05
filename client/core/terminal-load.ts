@@ -32,23 +32,7 @@ export function atDesk(s: ClientSession, reg: Registry): boolean {
   return chain?.family === "desk" && chain.phase !== "exit";
 }
 
-/** The terminal's place in SCREENS until its code has come, when its own screen takes the place. */
-export class TerminalWaiting implements Screen {
-  readonly name = "terminal";
-  readonly layer = "modal";
-  readonly bands = TERMINAL_BANDS;
-
-  isOpen(): boolean {
-    return false;
-  }
-
-  close(): void {}
-
-  build(): void {}
-
-  absorb(c: ScreenCtx): void {
-    const make = TERMINAL_CODE.screen;
-    if (make) (c.screens as Screen[])[c.screens.indexOf(this)] = make();
-    else if (c.session && c.registry && atDesk(c.session, c.registry)) askTerminal().catch(() => {});
-  }
+/** Asks for the terminal's code once its survivor sits at a desk with its box open: the stand-in's (LateScreen) ask. */
+export function terminalWanted(c: ScreenCtx): void {
+  if (c.session && c.registry && atDesk(c.session, c.registry)) askTerminal().catch(() => {});
 }

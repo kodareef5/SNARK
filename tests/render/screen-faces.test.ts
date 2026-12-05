@@ -8,8 +8,7 @@ import { FACE, FramePacket, MAX_FACE_UPLOADS } from "../../client/core/render/pa
 import { Camera } from "../../client/core/render/camera.ts";
 import { pictureCrop } from "../../client/core/render/picture-crop.ts";
 import { FaceList, writeFace } from "../../client/core/render/screens.ts";
-import { FAILED_WAIT, FaceLayers, FaceScreens, IN_USE_CLIP, LOAD_GIVES_UP, MANIFEST_RETRY_MOST, MAX_LOADS, Programme, WIPE_MS, channelWall, readLibrary, refShare, type FaceHost, type FaceView, type Shown } from "../../client/core/video/faces.ts";
-import { seatsTaken } from "../../client/core/render/passes/screens.ts";
+import { FAILED_WAIT, FaceLayers, FaceScreens, IN_USE_CLIP, LOAD_GIVES_UP, MANIFEST_RETRY_MOST, MAX_LOADS, Programme, WIPE_MS, channelWall, readLibrary, refShare, seatsTaken, type FaceHost, type FaceView, type Shown } from "../../client/core/video/faces.ts";
 import { SEATED_HIPS } from "../../shared/anim/desk.ts";
 import { readFileSync } from "node:fs";
 import { coreRegistry } from "../fixtures/world.ts";

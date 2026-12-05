@@ -53,7 +53,7 @@ import { writeDropSky } from "./supply-sky.ts";
 import type { RemoteSample } from "../session.ts";
 import type { CameraBody } from "../camera-body.ts";
 import { FAR_FROM, farPlane, type Camera } from "./camera.ts";
-import { eyeView, type EyeView } from "./sat-eye.ts";
+import type { EyeView } from "./sat-eye.ts";
 import { looksFar } from "../assets/tiers.ts";
 import { Characters, riderFitScratch, seatScratch, type RiderFit, type VehicleRenderPose, type VehicleSeatPose } from "./characters.ts";
 import { exhaustPhase } from "./suit-finish.ts";
@@ -99,7 +99,7 @@ import { SKY_SIZE, SKY_SLICES, flatLight, skyFrame, theSky } from "./sky.ts";
 import { TerrainLod } from "./terrain.ts";
 import type { MapLandmark } from "../../../shared/world/mapfile.ts";
 import type { MotionSource } from "./motion.ts";
-import { Frame, walk, type Pass, type PassRow } from "./pass.ts";
+import { EYE_CODE, Frame, walk, type Pass, type PassRow } from "./pass.ts";
 import type { Probe } from "../probe.ts";
 import { Casting } from "./casting.ts";
 import { AirSupport } from "./passes/air-support.ts";
@@ -1012,7 +1012,7 @@ export class Scene {
     // Low poly's one depth range resolves about 2 m at 3 km, which a sight magnifies into the picture: through one, it
     // splits as the lit tiers do (D1077).
     this.lift = Math.max(0, cam.y - this.world.hf.heightAt(cam.x, cam.z));
-    const eye = (this.eyeNow = this.eye ? eyeView(this.lift, cam.fovY, cam.aspect, cam.zoom, this.assets.tier.eyeShadow !== false) : null);
+    const eye = (this.eyeNow = this.eye && EYE_CODE.view ? EYE_CODE.view(this.lift, cam.fovY, cam.aspect, cam.zoom, this.assets.tier.eyeShadow !== false) : null);
     cam.split = p.split = eye ? eye.split : this.assets.tier.split > 0 ? this.assets.tier.split : cam.zoom > EYE_FROM ? WINDOW_SPLIT : 0;
     // High over the ground the far range is most of the view and little stands before it: it is drawn at half a side.
     const halves = this.assets.tier.post !== null && this.assets.tier.farHalf !== false && p.split > 0 && cam.zoom <= 1 && !this.optic.feed && !cam.windowed && !eye;

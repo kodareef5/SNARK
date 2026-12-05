@@ -4,7 +4,7 @@
 
 import type { AppFrame, FramePart } from "./frame.ts";
 import type { ClientSession } from "./session.ts";
-import type { Screen, ScreenCtx } from "./ui/screen.ts";
+import type { Screen } from "./ui/screen.ts";
 import { linkOf } from "./uplink-load.ts";
 import type { Visor } from "./visor.ts";
 
@@ -66,25 +66,5 @@ export class SkyPart implements FramePart {
       this.asked = true;
       askSky().catch(() => (this.asked = false));
     }
-  }
-}
-
-/** The view's place in SCREENS until its code has come, when its own screen takes the place. */
-export class SkyWaiting implements Screen {
-  readonly name = "sky";
-  readonly layer = "modal";
-  readonly bands = SKY_BANDS;
-
-  isOpen(): boolean {
-    return false;
-  }
-
-  close(): void {}
-
-  build(): void {}
-
-  absorb(c: ScreenCtx): void {
-    const make = SKY_CODE.screen;
-    if (make) (c.screens as Screen[])[c.screens.indexOf(this)] = make();
   }
 }

@@ -159,6 +159,34 @@ export function wheelNotches(dy: number, mode: number): number {
   return mode === 1 ? dy / 3 : mode === 2 ? dy : dy / 100;
 }
 
+/** A late screen's place in SCREENS until its code's `screen` has come and takes the place; till then `ask` runs each frame. */
+export class LateScreen implements Screen {
+  readonly layer = "modal";
+  readonly name: string;
+  readonly bands: Screen["bands"];
+  private readonly code: { readonly screen: (() => Screen) | null };
+  private readonly ask?: (c: ScreenCtx) => void;
+
+  constructor(name: string, bands: Screen["bands"], code: { readonly screen: (() => Screen) | null }, ask?: (c: ScreenCtx) => void) {
+    [this.name, this.bands, this.code, this.ask] = [name, bands, code, ask];
+  }
+
+  isOpen(): boolean {
+    return false;
+  }
+
+  close(): void {}
+
+  build(): void {}
+
+  absorb(c: ScreenCtx): void {
+    const make = this.code.screen;
+    // The list is the interface's own; the screen reads what is held from the next frame.
+    if (make) (c.screens as Screen[])[c.screens.indexOf(this)] = make();
+    else this.ask?.(c);
+  }
+}
+
 /** A row of SCREENS: makes the screen once for each `Ui`. */
 export type ScreenRow = () => Screen;
 
