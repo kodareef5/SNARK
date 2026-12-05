@@ -606,7 +606,9 @@ test("low poly asks for no surface and no texture, draws nothing with a material
   // It was 3244443286 until the cube that stood in for a flash and a blast gave up its number: with it back, it is that again.
   // It was 1216111274 until the beds were walked on frames and posts of their own and drawn as their box (content/building.ts):
   // the sleeping bag's coarsest level is its walked pad; drawn as its box at every level it is that again.
-  expect(hash).toBe(3456922267);
+  // It was 3456922267 until the uplink's dish, desk and terminal (content/items/uplink.ts) took mesh numbers before the sports
+  // balls; without them it is that again. It was 1573146138 until the wall TV (content/items/tv.ts) took its kinds.
+  expect(hash).toBe(2776243960);
 
   // The same scene with a saddle on the nearest and the farthest tube (FL5). Each is drawn on its tube's bones, rigid with
   // it when the frame has no bones to pose it, at its tube's level or, where the tube is drawn coarser, at the coarsest of
@@ -663,7 +665,8 @@ test("low poly asks for no surface and no texture, draws nothing with a material
   // And 1715220333 until the muzzle flash and the flare, as above.
   // And 4115179552 until the cube gave up its number, as above.
   // And 1220954812 until the beds' walked frames, as above.
-  expect(saddled.hash).toBe(3544498693);
+  // And 3544498693 until the uplink's kinds, and 769416338 until the wall TV's, as above.
+  expect(saddled.hash).toBe(217396011);
 });
 
 test("a sized draw at the size a mesh was made draws as it always did, flat and with materials; at another size it is that much larger", () => {
