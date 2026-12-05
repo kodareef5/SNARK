@@ -78,7 +78,7 @@ export class DinosaurSelfcheck {
     const r = app.remote, host = r.id.subarray(0, r.count).indexOf(s.driving);
     let serverAct = -1, windupTicks = 0;
     if (host >= 0) {
-      this.mountPose.unpack(r.anim[host]!);
+      r.pose(this.mountPose, host);
       serverAct = this.mountPose.action & 7;
       if (serverAct === ACT_DRAW) {
         windupTicks = (Math.floor(r.tick) - this.mountPose.actionStart) & 255;

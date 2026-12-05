@@ -303,7 +303,7 @@ export class HumanFalls {
     const tick = remote.tick, update = ++this.carUpdates;
     for (let i = 0; i < remote.count; i++) {
       const solid = this.solid(remote.kind[i]!);
-      if (!solid) continue;
+      if (!solid || remote.react[i] === REACT_CREATURE_DOWN) continue;
       const handle = makeHandle(remote.id[i]!, remote.gen[i]!), half = remote.yaw[i]! / 2;
       const quat = solid.vehicle && (remote.vehicleQx[i] || remote.vehicleQy[i] || remote.vehicleQz[i] || remote.vehicleQw[i]);
       const at: MoverPose = quat

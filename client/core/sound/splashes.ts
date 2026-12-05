@@ -12,6 +12,7 @@ export const SPLASH_LARGE = 0.55;
 /** Metres past which a hit is not heard at all, whatever its sound's own range. */
 const REACH = 80;
 
+const SPLASH_OUT = cueKey("splash/out");
 const SPLASH_SMALL = cueKey("splash/in/small");
 const SPLASH_BIG = cueKey("splash/in/large");
 const LAND_WATER = cueKey("land/water");
@@ -62,14 +63,15 @@ export class SplashSounds {
     const vehicle = this.reg.vehicle[kind];
     // Heard where it met the water, not following the body on.
     const entity = -1;
-    if (h.kind === "shot") hear(owner, IMPACT_WATER, -1, h.x, h.y, h.z, 0, 0.7, false);
+    if (h.kind === "breach") hear(owner, SPLASH_OUT, entity, h.x, h.y, h.z, 0, clamp(h.speed / 10, .5, 1), false, 0, .75);
+    else if (h.kind === "shot") hear(owner, IMPACT_WATER, -1, h.x, h.y, h.z, 0, 0.7, false);
     else if (h.kind === "step") {
       // A survivor's steps on water are heard as its steps already.
       if ((def as { class?: string }).class !== "survivor" && !vehicle) hear(owner, WADE, entity, h.x, h.y, h.z, 0, clamp(0.3 + 0.2 * h.speed, 0.3, 0.8), false);
     } else if (vehicle) {
       if (h.kind === "plunge") hear(owner, VEHICLE_SPLASH, entity, h.x, h.y, h.z, 0, clamp(0.4 + 0.08 * h.speed, 0.5, 1), false);
       else if (vehicle.movement === "boat") hear(owner, VEHICLE_SLAM, entity, h.x, h.y, h.z, 0, clamp(h.speed / 6, 0.4, 1), false);
-    } else if (h.kind === "plunge") hear(owner, h.size >= SPLASH_LARGE ? SPLASH_BIG : SPLASH_SMALL, entity, h.x, h.y, h.z, 0, clamp(0.4 + 0.12 * h.speed, 0.5, 1), false);
+    } else if (h.kind === "plunge") hear(owner, (this.reg.tamedMove[kind]?.breach ? this.reg.mass[kind]! >= 500 : h.size >= SPLASH_LARGE) ? SPLASH_BIG : SPLASH_SMALL, entity, h.x, h.y, h.z, 0, clamp(0.4 + 0.12 * h.speed, 0.5, 1), false);
     // A body flat on the water, or skimming across it.
     else hear(owner, LAND_WATER, entity, h.x, h.y, h.z, 0, h.kind === "skim" ? 0.5 : clamp(h.speed / 6, 0.4, 1), false);
   }

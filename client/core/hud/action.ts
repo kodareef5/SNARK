@@ -4,6 +4,7 @@ import { JACK_HELD, JACK_WIND, jackFraction, seatMoveOf } from "../../../shared/
 import { TICK_RATE } from "../../../shared/coords.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
+import { MF_WINDED, MODE_SWIM } from "../../../shared/sim/character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_RELOAD } from "../../../shared/sim/weapon.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BAR } from "../ui/nodes.ts";
@@ -28,6 +29,7 @@ export const BUILD_HINT_PAD = "RB turn   Y form   D-pad left next place   B put 
 
 export interface ActionModel {
   sportStyle?: string;
+  sharkPulse?: boolean;
   /** An ACTION_ kind, and how far along it is, 0 to 1. */
   actionKind: number;
   actionFraction: number;
@@ -36,6 +38,7 @@ export interface ActionModel {
 export function fillAction(m: ActionModel & { ammo: string; buildSays?: string }, session: ClientSession | null, reg: Registry): void {
   if (m.buildSays !== undefined) m.buildSays = "";
   m.sportStyle = "";
+  m.sharkPulse = false;
   m.actionKind = ACTION_NONE;
   m.actionFraction = 0;
   m.ammo = "";
@@ -47,8 +50,17 @@ export function fillAction(m: ActionModel & { ammo: string; buildSays?: string }
     m.actionFraction = move === JACK_WIND ? fraction : 1 - fraction;
     return;
   }
-  if (!session.weaponsAllowed) return;
   const b = session.own;
+  const moveParams = session.driving >= 0 ? reg.tamedMove[b.kind] : null;
+  if (moveParams?.breach) {
+    m.sharkPulse = session.saddleTrigger !== 0;
+    if (b.mode !== MODE_SWIM) m.ammo = b.grounded ? "Beached" : "Airborne";
+    else if (b.rollWait > 0) m.ammo = `Recovering · ${Math.ceil(b.rollWait / TICK_RATE)} s`;
+    else if (Math.hypot(b.vx, b.vy, b.vz) > moveParams.swimSpeed * moveParams.swimSprintMul + .05) m.ammo = "Surging";
+    else if ((b.mflags & MF_WINDED) || b.stamina < moveParams.breach.surgeCost) m.ammo = "Too tired to surge";
+    return;
+  }
+  if (!session.weaponsAllowed) return;
   const creature = session.driving >= 0 ? reg.groundActions[b.kind] : null;
   if (creature) {
     const charge = creature.charge, impale = creature.secondary?.impale;

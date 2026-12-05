@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { HudModel } from "../../client/core/hud.ts";
 import { KEY_UNMUTE } from "../../client/core/ui/menu.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
-import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, LONG_MS, LOOK_GAIN, STICK_DEAD, STICK_REACH, T_AIM, T_ATTACK, T_BAG, T_COUNT, T_JUMP, T_LOWER, T_RAISE, T_STANCE, T_USE, TouchPlay, type TouchTarget } from "../../client/core/touch.ts";
+import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, LONG_MS, LOOK_GAIN, STICK_DEAD, STICK_REACH, T_AIM, T_ATTACK, T_BAG, T_COUNT, T_JUMP, T_LOWER, T_PULSE, T_RAISE, T_ROLL, T_STANCE, T_USE, TouchPlay, type TouchTarget } from "../../client/core/touch.ts";
 import { CANVAS_HEIGHT, MIN_HEIGHT, MIN_WIDTH, SCALE_FLOOR, UiFrame, canvasHeight } from "../../client/core/ui/nodes.ts";
 import { usePrompt } from "../../client/core/ui/touch.ts";
 import { BODY, ICON, ICON_COLUMNS, ICON_Y, I_PRONE, PART, PILL_BODY, PILL_CAP, PILL_H, PILL_W, PILL_Y, P_RING, P_ROUND, P_SQUARE_LIT, TOUCH_HEIGHT, TOUCH_WIDTH, touchPixels } from "../../client/core/ui/touch-art.ts";
@@ -77,6 +77,15 @@ test("the floating pad follows the thumb beyond its rim and rests on release", (
   p.pointer(2, KEY_ZONE_MOVE, 250, 370, 7, 0, t, 1);
   p.pointer(1, KEY_ZONE_MOVE, 250, 370, 7, 0, t, 1);
   expect([p.stick, t.x, t.z, p.knobY]).toEqual([false, 0, 0, 0]);
+});
+
+test("a shark rider can surge and release a pulse with separate fingers", () => {
+  const t = target(), p = new TouchPlay();
+  p.pointer(0, KEY_TOUCH_BUTTON + T_ROLL, 20, 30, 1, 0, t, 1);
+  p.pointer(0, KEY_TOUCH_BUTTON + T_PULSE, 50, 30, 2, 10, t, 1);
+  p.pointer(1, KEY_TOUCH_BUTTON + T_PULSE, 50, 30, 2, 90, t, 1);
+  p.frame(120, 0, t);
+  expect(t.log).toEqual(["KeyC+", "m2+", "m2-", "KeyC-"]);
 });
 
 test("the same thumb travel gives the same speed on every screen", () => {

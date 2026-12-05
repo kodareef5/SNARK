@@ -18,6 +18,7 @@ DURATIONS = {
     'idle': 112, 'swim_idle': 86, 'swim': 40, 'swim_sprint': 24, 'swim_turn': 40,
     'swim_ascend': 40, 'swim_descend': 40, 'attack': 36, 'flinch': 20, 'death': 74,
     'torpor_in': 58, 'torpor_idle': 98, 'torpor_eat': 33, 'torpor_out_swim': 68,
+    'swim_surge': 18, 'jump': 17, 'fall': 62, 'land_swim': 32, 'land': 31,
 }
 
 
@@ -82,9 +83,11 @@ def swim(t, name):
     turn = 1 if name == 'swim_turn' else 0
     trim = 1 if name == 'swim_ascend' else -1 if name == 'swim_descend' else 0
     power = 1.38 if name == 'swim_sprint' else 1
-    if name in ('idle', 'swim_idle'):
+    if name == 'swim_surge':
+        power = 1.65
+    if name == 'swim_idle':
         coast = .5+.5*math.cos(phase-.5)
-        power = .09+.19*coast if name == 'idle' else .17+.36*coast
+        power = .17+.36*coast
     sway = power*math.sin(phase)
     roll = power*math.sin(phase-.75)
     pitch = -26*trim + .35*power*math.cos(2*phase)
@@ -97,7 +100,50 @@ def swim(t, name):
     joint('jaw', pitch=1.2+.72*power+.58*math.sin(2*phase-.2)+2*trim,
           yaw=.18*sway+6.8*turn, roll=3*turn)
     caudal(phase, power, turn, sag=1.2*trim)
-    fins(phase, power, trim, turn, tuck=.65 if name == 'swim_sprint' else 0)
+    tuck = 2.2 if name == 'swim_surge' else .65 if name == 'swim_sprint' else 0
+    fins(phase, power, trim, turn, tuck=tuck)
+
+
+def leap(t, launch):
+    # The tail finishes its last stroke while the pectorals open to steady the glide.
+    effort = 1-rise(t, 0, .85) if launch else 0
+    phase = TAU*(t*.83+.18) if launch else TAU*t
+    arch = pulse(t, 0, .36, 1) if launch else 0
+    sway = math.sin(phase)
+    joint('body', yaw=.7*sway, roll=.45*math.cos(phase))
+    joint('chest', pitch=-3.4*arch, yaw=1.05*sway)
+    joint('skull', pitch=1.7*arch, yaw=-1.2*sway)
+    joint('jaw', pitch=4.3+3.4*arch+.45*sway, yaw=-1.2*sway)
+    power = .22+1.12*effort
+    caudal(phase, power, bend=.09*math.sin(phase-.6), sag=2.8*arch)
+    fins(phase, power, trim=.74, tuck=-.60+2.4*effort)
+
+
+def enter_water(t):
+    phase = TAU*(2*t+.2)
+    gather = 1-rise(t, .22, .94)
+    power = .66+.82*pulse(t, 0, .19, .96)
+    joint('body', pitch=2.3*pulse(t, 0, .23, .72), yaw=power*math.sin(phase))
+    joint('chest', pitch=-1.3*gather, yaw=-power*math.sin(phase))
+    joint('skull', pitch=1.1*gather)
+    joint('jaw', pitch=1.8+2.1*gather)
+    caudal(phase, power)
+    fins(phase, power, tuck=2.5*gather)
+
+
+def beach(t, landing):
+    # Fins sweep back and lift level with the belly as the shark settles ashore.
+    recoil = pulse(t, 0, .22, .64) if landing else 0
+    slap = pulse(t, .13, .47, .95) if landing else 0
+    breath = math.sin(TAU*t)
+    joint('body', roll=7*recoil-3*slap+.38*breath)
+    joint('chest', pitch=-2.7*recoil, yaw=2.3*slap)
+    joint('skull', pitch=-1.2+.65*breath)
+    joint('jaw', pitch=7.5+2.4*breath+4*recoil)
+    caudal(TAU*(t+.13), .13+.92*slap, bend=.45*recoil, sag=12+8*recoil)
+    for side, sign in [('l', 1), ('r', -1)]:
+        joint('pectoral_'+side, yaw=sign*(40+5*slap), roll=sign*(46+4*recoil))
+        joint('pelvic_'+side, yaw=sign*26, roll=sign*44)
 
 
 def bite(t):
@@ -178,6 +224,12 @@ def build():
                 death(t)
             elif name.startswith('torpor'):
                 torpor(t, name)
+            elif name in ('jump', 'fall'):
+                leap(t, name == 'jump')
+            elif name == 'land_swim':
+                enter_water(t)
+            elif name in ('land', 'idle'):
+                beach(t, name == 'land')
             else:
                 swim(t, name)
             for bone in RIG.pose.bones:

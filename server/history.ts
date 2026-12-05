@@ -3,7 +3,7 @@
 
 import type { Registry } from "../shared/content/registry.ts";
 import { blendDoors } from "../shared/sim/vehicle-panels.ts";
-import { ANIM_STRIDE_MASK, AnimState, bodySeed, fallFrameChanged } from "../shared/anim/pose.ts";
+import { ANIM_STRIDE_MASK, AnimState, bodySeed, blendPitch, fallFrameChanged } from "../shared/anim/pose.ts";
 import { seatMoveOf } from "../shared/anim/reactions.ts";
 import { skateClock, skateTransfer, CHARGE_TICKS, type SkateState } from "../shared/sim/skate-state.ts";
 import { wrapAngle } from "../shared/math/scalar.ts";
@@ -30,6 +30,8 @@ export class Past {
   yaw = 0;
   /** Packed pose state and cues. See `AnimState.pack` and `packCue`. */
   anim = 0;
+  tilt = NaN;
+  hostTilt = NaN;
   cue = 0;
   /** A survivor's reaction to a blow (shared/anim/reactions.ts); 0 for none. */
   react = 0;
@@ -57,6 +59,7 @@ export class Past {
   }
 
   seatFrom(ents: EntityStore, e: number): void {
+    this.hostTilt = NaN;
     this.hostEpoch = 0; this.skateMove = -1;
     const host = ents.seat[e]! - 1;
     this.seat = host >= 0 && ents.seatSlot[e] !== 0 && ents.seatGen[e] === ents.gen[host] && (ents.flags[host]! & F_ALIVE) !== 0 ? host + 1 : 0;
@@ -75,6 +78,7 @@ export class Past {
   }
 
   blendSeat(other: Past, k: number): void {
+    this.hostTilt = NaN;
     if (!this.sameSeat(other)) {
       if (k >= .5) {
         for (const field of SEAT_FIELDS) this[field] = other[field];
@@ -109,6 +113,7 @@ export class Past {
         }
       }
     }
+    this.hostTilt = blendPitch(this.hostAnim, other.hostAnim, k);
     if (k >= 0.5) { this.hostAnim = other.hostAnim; this.hostCue = other.hostCue; }
   }
 
@@ -127,6 +132,7 @@ export class Past {
     const turn = ((other.yaw - this.yaw + 32768) & 0xffff) - 32768;
     this.yaw = (this.yaw + Math.round(turn * k)) & 0xffff;
     if (k === 1) this.emote = other.emote;
+    this.tilt = blendPitch(this.anim, other.anim, k);
     if (k >= (doorChange ? 1 : .5)) { this.anim = other.anim; this.cue = other.cue; this.react = other.react; this.stride = other.stride; }
   }
 
@@ -455,6 +461,7 @@ export class History {
 
   /** False if the tick is no longer remembered, or if slot `e` held a different entity then or holds none now. */
   at(tick: number, e: number, out: Past): boolean {
+    out.tilt = out.hostTilt = NaN;
     if (!this.has(tick) || (this.appearedAt.size && tick < (this.appearedAt.get(this.ents.handleOf(e)) ?? 0))) return false;
     const ents = this.ents;
     const r = this.rowOf[e]!;

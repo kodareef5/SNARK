@@ -6,6 +6,7 @@ import { CHUNK_SIZE } from "../shared/coords.ts";
 import { makeHandle } from "../shared/ids.ts";
 import type { Mover, MoverPose, Ragdoll } from "../shared/anim/ragdoll.ts";
 import { F_ALIVE, F_PROP } from "../shared/sim/entities.ts";
+import { MF_DOWN } from "../shared/sim/character.ts";
 import { MOVER_MARGIN, WALKING, moverNear, nearestMovers, solidOf } from "../shared/sim/vehicle-movers.ts";
 import { detCos, detSin } from "../shared/math/scalar.ts";
 import { Past } from "./history.ts";
@@ -42,7 +43,7 @@ export class RagdollMovers {
       if (kx < 0 || kz < 0 || kx >= dims.chunksX || kz >= dims.chunksZ) continue;
       for (let e = ents.chunkHead[kz * dims.chunksX + kx]!; e >= 0; e = ents.next[e]!) {
         const solid = solidOf(reg, ents.kind[e]!);
-        if (!solid || (ents.flags[e]! & (F_ALIVE | F_PROP)) !== F_ALIVE) continue;
+        if (!solid || (ents.mflags[e]! & MF_DOWN) || (ents.flags[e]! & (F_ALIVE | F_PROP)) !== F_ALIVE) continue;
         const reach = solid.reach + MOVER_MARGIN, dx = ents.x[e]! - x, dz = ents.z[e]! - z;
         if (dx * dx + dz * dz > reach * reach) continue;
         const m = (this.pool[found.length] ??= { from: { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }, to: { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }, boxes: new Float64Array(0), aside: false, near: 0, handle: 0 });

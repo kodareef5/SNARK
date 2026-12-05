@@ -6,9 +6,12 @@ import { flags } from "../codes.ts";
 import { BLOCK_SOFT_SPEED, blockOut, pushOut, turnFree } from "./blockers.ts";
 import type { FieldSet } from "./field-set.ts";
 import { WORLD_MAX_Y, WORLD_MIN_Y, YAW_UNITS } from "../coords.ts";
-import { PI, TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
+import { approach, clamp, len2, len3, PI, TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { sortU32 } from "../sort.ts";
 import { STANCE_STAND, STANCE_CROUCH, STANCE_PRONE } from "./stance.ts";
+import { breachSlip, slideBreach } from "./breach-contact.ts";
+export { breachLimb, breachLimbCount } from "./breach-contact.ts";
+import { breachLaunchCost, type BreachShape, type BreachStep } from "./breach-params.ts";
 import { SUIT_RESERVE, SUIT_STEP_DEFAULT, type SuitStep } from "./suit-params.ts";
 import { REACT_CONTROL_TICKS, REACT_FRAMES, reactClass } from "./react.ts";
 import { withTurn } from "../anim/reactions.ts";
@@ -176,6 +179,14 @@ export const stepOut = {
   landSpeed: 0,
   jumped: false,
   waterEntrySpeed: 0,
+  breachFlop: false,
+  breachTime: 1,
+  /** A hull can intercept the flight before a solid stops it or water slows it. */
+  breachMotion: null as Body | null, breachEntry: false,
+  breachVx: 0, breachVy: 0, breachVz: 0, breachEndX: 0, breachEndY: 0, breachEndZ: 0,
+  breachYaw: 0, breachTilt: 0, breachRollWait: 0, breachRegenWait: 0,
+  breachHit: 0, breachNx: 0, breachNy: 0, breachNz: 0,
+  breachX: 0, breachY: 0, breachZ: 0, breachRef: -1,
   /** A flyer took off this tick, set down from flight on the ground or water unhurt, or began a barrel roll. */
   tookOff: false,
   setDown: false,
@@ -222,6 +233,8 @@ export interface MoveParams {
   readonly stepDown: number;
   readonly swimSpeed: number;
   readonly aquatic?: boolean;
+  readonly breach?: BreachStep;
+  readonly breachShape?: BreachShape & { readonly height: number; readonly reach: number };
   /** Authored float depth below the water; absent retains the exact height-based thresholds. */
   readonly swimDepth?: number;
   /** Breathing only: measured head elevation of a conscious swimmer, independent of its standing view. */
@@ -400,6 +413,8 @@ export class Body {
    */
   regenWait = 0;
   rollWait = 0;
+  /** Signed whole-body pitch in 1/65536 turns during a breach. */
+  tilt = 0;
   /**
    * The glider (planning/workstreams/glider.md): the grade of the best serviceable one it carries, 0 for none, set by the
    * server from its inventory; whether it is open; and Jump and Crouch as the step last sampled them (GLIDE_KEY_), so a
@@ -491,6 +506,7 @@ export class Body {
     this.jetCharge = o.jetCharge;
     this.jetCoast = o.jetCoast;
     this.regenWait = o.regenWait;
+    this.tilt = o.tilt;
     this.rollWait = o.rollWait;
     this.glideGear = o.glideGear;
     this.glide = o.glide;
@@ -575,7 +591,7 @@ export class Body {
       this.creaturePrimaryCooldown === o.creaturePrimaryCooldown &&
       this.creaturePower === o.creaturePower &&
       this.creatureSide === o.creatureSide &&
-      this.rollWait === o.rollWait
+      this.tilt === o.tilt && this.rollWait === o.rollWait
     );
   }
 }
@@ -605,6 +621,15 @@ export function aquaticFloor(hf: CollisionWorld["hf"], x: number, z: number, yaw
     }
   }
   return floor + clearance <= water - depth ? floor + clearance : Infinity;
+}
+
+/** A free swimming height near the feet, or Infinity where the body cannot float. */
+export function aquaticFloatY(w: CollisionWorld, x: number, y: number, z: number, yaw: number, p: MoveParams): number {
+  const floor = aquaticFloor(w.hf, x, z, yaw, p);
+  if (!Number.isFinite(floor)) return Infinity;
+  const target = clamp(y, floor, w.hf.waterAt(x, z) - swimDepth(p));
+  if (!capsuleFree(w, x, target, z, p.radius, p.height) || w.fields?.across(x, y, z, x, target, z, p.radius, p.height)) return Infinity;
+  return target;
 }
 
 /** Above the feet. A body looks and aims from here. */
@@ -797,10 +822,6 @@ function glideCoast(b: Body, mx: number, mz: number, sp: SuitStep, gravity: numb
 /** The steepest a coast's path climbs, in radians. */
 const GLIDE_PATH_MOST = 1.4;
 
-/**
- * `moveX` (strafe right) and `moveZ` (forward) are -127 to 127. `yaw` and `pitch` are in 1/65536 turns, and pitch 16384 is
- * straight up. These are the quantized values sent on the wire.
- */
 /** How deep in a wall the head of a body of `p` at (x, y, z) facing `yaw` (65536ths of a turn) is (MoveParams.headRadius, collide.ts wallDepth). */
 export function headDepth(w: CollisionWorld, p: MoveParams, x: number, y: number, z: number, yaw: number): number {
   const r = p.headRadius!, a = (yaw * TAU) / 65536, ahead = p.headAhead!;
@@ -836,6 +857,40 @@ export function endUp(p: MoveParams): number {
 export function endDepth(w: CollisionWorld, p: MoveParams, x: number, y: number, z: number, yaw: number, front: boolean): number {
   const r = p.endRadius!, a = (yaw * TAU) / 65536, at = front ? p.endFront! : p.endBack!;
   return wallDepth(w, x + detSin(a) * at, y + endUp(p), z + detCos(a) * at, r, y + p.height);
+}
+
+const BREACH_PITCH = Math.round(80 * 65536 / 360);
+
+function recordBreachHit(p: MoveParams, speed: number, nx: number, ny: number, nz: number,
+    x: number, y: number, z: number, ref: number): void {
+  if (speed < p.breach!.raw.hitSpeed || speed <= stepOut.breachHit) return;
+  stepOut.breachHit = speed;
+  stepOut.breachNx = nx; stepOut.breachNy = ny; stepOut.breachNz = nz;
+  stepOut.breachX = x; stepOut.breachY = y; stepOut.breachZ = z;
+  stepOut.breachRef = ref;
+}
+
+function breachMotion(b: Body, x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
+  stepOut.breachMotion = b;
+  stepOut.breachEndX = x; stepOut.breachEndY = y; stepOut.breachEndZ = z;
+  stepOut.breachVx = vx; stepOut.breachVy = vy; stepOut.breachVz = vz;
+  stepOut.breachYaw = b.yaw; stepOut.breachTilt = b.tilt;
+  stepOut.breachRollWait = b.rollWait; stepOut.breachRegenWait = b.regenWait;
+}
+
+function tumble(b: Body, p: MoveParams): void {
+  const breach = p.breach!;
+  b.vx = Math.fround(b.vx * breach.raw.hitKeep);
+  b.vz = Math.fround(b.vz * breach.raw.hitKeep);
+  b.rollWait = breach.tumbleTicks;
+  stepOut.landSpeed = 0;
+}
+
+export function breachImpact(b: Body, p: MoveParams, speed: number, nx: number, ny: number, nz: number,
+    x: number, y: number, z: number, ref = -1): void {
+  if (!p.breach || speed < p.breach.raw.hitSpeed || speed <= stepOut.breachHit) return;
+  recordBreachHit(p, speed, nx, ny, nz, x, y, z, ref);
+  tumble(b, p);
 }
 
 /** Metres deeper into a wall a head may go in a step: rounding, not a graze. */
@@ -1057,8 +1112,15 @@ function fieldHeld(w: CollisionWorld, fs: FieldSet, b: Body, x: number, y: numbe
   return [b.x, b.y, b.z];
 }
 
+/** Axes run from −127 to 127. Yaw and pitch use 65536 units per turn. */
 export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw: number, pitch: number, buttons: number, p: MoveParams, dt: number): void {
   stepOut.landSpeed = 0;
+  stepOut.breachHit = 0;
+  stepOut.breachTime = 1;
+  stepOut.breachRef = -1;
+  stepOut.breachFlop = false;
+  stepOut.breachMotion = null;
+  stepOut.breachEntry = false;
   stepOut.wallNx = stepOut.wallNz = stepOut.wallInto = stepOut.wallY = 0;
   wallMost = 0;
   stepOut.punch = -1;
@@ -1091,16 +1153,21 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   }
   // The facing follows the look, at once or at turnRate, or in its own flight at flyTurnRate. The body then moves the way it faces.
   const previousYaw = b.yaw;
-  const rate = b.mode === MODE_FLYER ? p.flyTurnRate : p.turnRate;
+  const breach = p.breach;
+  if (breach && b.rollWait > 0) b.rollWait--;
+  const previousTilt = b.tilt;
+  const airborneShark = breach && b.mode === MODE_WALK && !b.grounded;
+  const rate = airborneShark ? breach.turn : b.mode === MODE_FLYER ? p.flyTurnRate : p.turnRate;
   if (rate <= 0 || b.mode === MODE_GHOST || b.mode === MODE_FLY) b.yaw = yaw & 0xffff;
   else {
     const want = ((yaw - b.yaw + 32768) & 0xffff) - 32768;
     let turn = want > rate ? rate : want < -rate ? -rate : want;
     // A long body does not swing itself into a body standing still (shared/sim/blockers.ts), nor its head or ends into a wall.
     const bodies = w.blockers;
-    if (bodies && bodies.count > 0 && b.mode === MODE_WALK && !turnFree(bodies, b.kind, b.x, b.y, b.z, b.yaw, (b.yaw + turn) & 0xffff, stanceHeight(p, b.stance))) turn = 0;
-    else if (turn !== 0 && b.mode === MODE_WALK && limbsFor(p) && limbsNear(w, b.x, b.y, b.z, 0, true)) turn = turnClear(w, b, p, want, turn, rate);
-    if (p.aquatic && turn && aquaticFloor(w.hf, b.x, b.z, (b.yaw + turn) & 0xffff, p) > b.y + GROUND_PROBE) turn = 0;
+    if (airborneShark && b.rollWait) turn = 0;
+    else if (!airborneShark && bodies && bodies.count > 0 && b.mode === MODE_WALK && !turnFree(bodies, b.kind, b.x, b.y, b.z, b.yaw, (b.yaw + turn) & 0xffff, stanceHeight(p, b.stance))) turn = 0;
+    else if (!airborneShark && turn !== 0 && b.mode === MODE_WALK && limbsFor(p) && limbsNear(w, b.x, b.y, b.z, 0, true)) turn = turnClear(w, b, p, want, turn, rate);
+    if (p.aquatic && (!breach || b.mode === MODE_SWIM) && turn && aquaticFloor(w.hf, b.x, b.z, (b.yaw + turn) & 0xffff, p) > b.y + GROUND_PROBE) turn = 0;
     b.yaw = (b.yaw + turn) & 0xffff;
   }
   yaw = b.yaw;
@@ -1120,7 +1187,8 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
       return;
     }
   }
-  if (p.aquatic && b.mode === MODE_WALK) b.mode = MODE_SWIM;
+  if (p.aquatic && b.mode === MODE_WALK && (!breach || (!b.tilt && b.vy === 0 &&
+      w.hf.waterAt(b.x, b.z) - b.y >= swimDepth(p) && Number.isFinite(aquaticFloatY(w, b.x, b.y, b.z, yaw, p))))) b.mode = MODE_SWIM;
   if (b.mode === MODE_SWIM) {
     if (p.aquatic) moveZ = Math.max(0, moveZ);
     stepSwim(w, b, moveX, moveZ, yaw, pitch, buttons, p, dt);
@@ -1130,6 +1198,12 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   const structs = w.structs;
   const r = p.radius;
   const flags = b.mflags;
+  if (breach) {
+    moveX = moveZ = 0;
+    if (b.grounded) b.tilt = 0;
+    else if (!b.rollWait) b.tilt = approach(b.tilt, clamp(pitch, -BREACH_PITCH, BREACH_PITCH), breach.turn);
+    buttons &= b.grounded && b.rollWait === 0 ? BTN_JUMP : 0;
+  }
 
   // Going lower happens at once. Rising needs room for the taller capsule.
   let stance = b.stance;
@@ -1257,6 +1331,11 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
       vy = p.jumpSpeed;
       jumped = true;
       stamina -= p.staminaJump;
+      if (breach) {
+        vx = s * breach.raw.hopSpeed;
+        vz = c * breach.raw.hopSpeed;
+        b.rollWait = breach.hopTicks;
+      }
     } else vy = 0;
   }
   // Let go above the wearer's own sprint, the suit coasts as a glide (glideCoast), so an ordinary jump at any speed is the
@@ -1368,7 +1447,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   let slideZ = 0;
   // Its limbs are held clear only where a structure stands near enough for one to reach this tick: a substep goes at most a
   // radius sideways and maxRise up or down.
-  let limbs = limbsFor(p);
+  let limbs = !airborneShark && limbsFor(p);
   if (limbs) {
     limbsFace(b.yaw);
     limbs = limbsNear(w, b.x, b.y, b.z, n * (r > maxRise ? r : maxRise), false);
@@ -1376,6 +1455,8 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   /** Its velocity as it set out, for how fast it went into the wall it met. */
   const wishX = vx;
   const wishZ = vz;
+  const wishY = vy;
+  if (airborneShark || (breach && jumped)) breachMotion(b, b.x + vx * scale, b.y + vy * scale, b.z + vz * scale, vx, vy, vz);
 
   let x = b.x;
   let y = b.y;
@@ -1395,6 +1476,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     // it. Ground too steep is met below as a part's face is.
     let h = groundUnder(hf, nx, nz, r);
     if (ny < h && groundStands(slope)) {
+      if (airborneShark && sy < 0) stepOut.breachTime = Math.min(stepOut.breachTime, (i + clamp((h - y) / sy, 0, 1)) / n);
       // A fast fall can cross a step's height in one substep. Measure the rise from the higher of
       // its feet before and after that fall, so landing on lower ground never looks like climbing it.
       const stepFrom = Math.max(y, ny);
@@ -1433,6 +1515,11 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     // Shells it may not cross: set back on the shell, losing what of its speed went into it.
     if (fs && fs.push(x, y, z, nx, ny, nz, r, height, walking ? slope : 0)) {
       const o = fs.out;
+      if (airborneShark) {
+        const across = -(sx * o.nx + sy * o.ny + sz * o.nz);
+        const depth = (o.x - nx) * o.nx + (o.y - ny) * o.ny + (o.z - nz) * o.nz;
+        if (across > 0) stepOut.breachTime = Math.min(stepOut.breachTime, (i + clamp(1 - depth / across, 0, 1)) / n);
+      }
       nx = o.x < r ? r : o.x > maxX ? maxX : o.x;
       ny = o.y;
       nz = o.z < r ? r : o.z > maxZ ? maxZ : o.z;
@@ -1475,6 +1562,15 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
           moved = true;
           // Where it touches, both the way out and the surface must be level enough for it to stand.
           const stands = push.y > slope * push.depth && push.up > slope;
+          if (airborneShark && push.depth > 0) {
+            const across = -(sx * push.x + sy * push.y + sz * push.z) / push.depth;
+            if (across > 0) stepOut.breachTime = Math.min(stepOut.breachTime, (i + Math.max(0, 1 - push.depth / across)) / n);
+          }
+          if (airborneShark && !stands && !b.rollWait && push.depth > 0) {
+            const ux = push.x / push.depth, uy = push.y / push.depth, uz = push.z / push.depth;
+            const closing = -(wishX * ux + wishY * uy + wishZ * uz);
+            recordBreachHit(p, closing, ux, uy, uz, nx - ux * r, ny + (uy < 0 ? tall - r : r) - uy * r, nz - uz * r, pass === 0 ? found.refs[k]! : -1);
+          }
           let level = false;
           let joined = false;
           if (push.y > 0 && (walking ? !(push.face && stands) : !stands && ny + push.y > rise && push.depth <= stride)) {
@@ -1714,15 +1810,60 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     if (x === b.x && y === b.y && z === b.z) vx = vy = vz = 0;
   }
 
+  if (airborneShark && !grounded && !b.rollWait && !stepOut.breachHit) {
+    const dx = vx - wishX, dy = vy - wishY, dz = vz - wishZ;
+    const loss = len3(dx, dy, dz);
+    if (loss >= breach.raw.hitSpeed) recordBreachHit(p, loss, dx / loss, dy / loss, dz / loss, x, y + height / 2, z, -1);
+  }
+  // Compare both shapes along the same unconstrained tick before tracing any slide.
+  let limb = airborneShark && slideBreach(w, b, p, previousYaw, previousTilt,
+    stepOut.breachEndX, stepOut.breachEndY, stepOut.breachEndZ, wishX, wishY, wishZ, true);
+  if (limb && limb.time === 1) stepOut.breachTilt = b.tilt = limb.tilt;
+  const limbFirst = limb && limb.time < stepOut.breachTime;
+  if (airborneShark && !limbFirst && (x !== stepOut.breachEndX || y !== stepOut.breachEndY || z !== stepOut.breachEndZ)) {
+    limb = slideBreach(w, b, p, previousYaw, previousTilt, x, y, z, vx, vy, vz, true);
+  }
+  if (limb) b.tilt = limb.tilt;
+  if (limb && limb.time < 1) {
+    x = limb.x; y = limb.y; z = limb.z;
+    b.yaw = limb.yaw;
+    if (limbFirst) {
+      stepOut.breachTime = limb.time;
+      stepOut.breachHit = 0;
+      if (!b.rollWait) recordBreachHit(p, limb.speed, limb.nx, limb.ny, limb.nz, limb.atX, limb.atY, limb.atZ, limb.ref);
+    }
+    vx = limb.vx; vy = limb.vy; vz = limb.vz;
+    grounded = grounded && Number.isFinite(restingAt(w, x, y, z, r, height, GROUND_PROBE, slope));
+    if (!grounded) {
+      stepOut.landSpeed = 0;
+      // An unsupported trunk slips off a nose or tail resting on a ledge.
+      const awayX = x - limb.atX, awayZ = z - limb.atZ, arm = len2(awayX, awayZ);
+      if (limb.speed > 0 && limb.ny >= slope && arm > r && !Number.isFinite(restingAt(w, x, y, z, r, height, GROUND_PROBE, slope))) {
+        const slip = breachSlip(p, arm, dt);
+        vx += awayX * slip; vz += awayZ * slip;
+      }
+    } else vy = 0;
+  }
+
   // Deep enough to float, the body swims from the next tick, and a swimmer has no stance.
   // A swimmer is as tall as a standing body, so one held low by a ceiling stays as it is.
-  if (hf.waterAt(x, z) - y > swimDepth(p, SWIM_ENTER) && (standing || capsuleFree(w, x, y, z, r, p.height))) {
+  if (!stepOut.breachHit && hf.waterAt(x, z) - y > swimDepth(p, SWIM_ENTER) && (!breach || (vy <= 0 && Number.isFinite(aquaticFloatY(w, x, y, z, yaw, p)))) && (standing || capsuleFree(w, x, y, z, r, p.height))) {
     b.mode = MODE_SWIM;
     stance = STANCE_STAND;
     grounded = false;
     b.jetThrust = b.jetCoast = 0;
     glide = 0;
     stepOut.waterEntrySpeed = wasGrounded ? 0 : Math.max(0, -vy, fall);
+    if (breach) {
+      const tilt = b.tilt * YAW_TO_RAD, cp = detCos(tilt);
+      const clean = (vx * s + vz * c) * cp + vy * detSin(tilt) >= len3(vx, vy, vz) * breach.cleanDot;
+      stepOut.breachEntry = true;
+      stepOut.breachFlop = !clean;
+      const keep = clean ? breach.raw.cleanKeep : breach.raw.flopKeep;
+      vx *= keep; vy *= keep; vz *= keep;
+      b.rollWait = Math.max(b.rollWait, clean ? breach.cleanTicks : breach.flopTicks);
+      b.regenWait = breach.regenTicks;
+    }
     stepOut.landSpeed = 0;
   }
   stepOut.jumped = jumped && !grounded && b.mode === MODE_WALK;
@@ -1730,6 +1871,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   else if (glide === 0 && wasGliding) stepOut.glideFolded = true;
   b.glide = glide;
 
+  if (breach && (grounded || b.mode === MODE_SWIM)) b.tilt = 0;
   // Round to float32, the stored and transmitted precision. Both sides do this.
   b.x = Math.fround(x);
   b.y = Math.fround(y);
@@ -1740,6 +1882,14 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   b.grounded = grounded;
   b.stance = stance;
   b.stamina = stamina;
+  if (stepOut.breachHit > 0) {
+    const { breachNx: nx, breachNy: ny, breachNz: nz } = stepOut;
+    const inward = Math.min(0, b.vx * nx + b.vy * ny + b.vz * nz);
+    b.vx = Math.fround(b.vx - inward * nx);
+    b.vy = Math.fround(b.vy - inward * ny);
+    b.vz = Math.fround(b.vz - inward * nz);
+    tumble(b, p);
+  }
 }
 
 function canSprint(b: Body, buttons: number): boolean {
@@ -1795,36 +1945,51 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
   const sp = detSin(e);
   const cp = detCos(e);
   const sprint = m2 > 0 && canSprint(b, buttons);
-  const stamina = spendStamina(b, p, sprint);
+  const breach = p.breach;
+  const surge = breach && (buttons & BTN_ROLL) !== 0 && b.rollWait === 0 &&
+    (b.mflags & (MF_OUT | MF_NO_SPRINT | MF_ROOTED | MF_WINDED)) === 0 && b.stamina >= breach.surgeCost && b.stamina > 0;
+  let stamina = spendStamina(b, p, !surge && sprint, surge ? breach.surgeCost : 0);
   const speed = p.swimSpeed * (b.swimQ / 1000) * (sprint ? p.swimSprintMul : 1) * ((b.jetGear & JET_CUIRASS) !== 0 ? JET_SWIM : 1);
 
   // Water slows a body that arrives faster than 1.5 times its swim speed.
   let vx = b.vx;
   let vy = b.vy;
   let vz = b.vz;
-  if (vx * vx + vy * vy + vz * vz > speed * speed * 2.25) {
-    vx *= WATER_DRAG;
-    vy *= WATER_DRAG;
-    vz *= WATER_DRAG;
+  if (surge) {
+    const ax = s * cp, az = c * cp, impulse = breach.raw.surgeAccel * dt;
+    vx += ax * impulse; vy += sp * impulse; vz += az * impulse;
+    const have = len3(vx, vy, vz), k = Math.min(1, breach.raw.surgeGrip * dt);
+    vx += (ax * have - vx) * k; vy += (sp * have - vy) * k; vz += (az * have - vz) * k;
+    const size = len3(vx, vy, vz);
+    const mul = size > 0 ? Math.min(have, breach.raw.surgeSpeed) / size : 0;
+    vx *= mul; vy *= mul; vz *= mul;
+  } else {
+    if (vx * vx + vy * vy + vz * vz > speed * speed * 2.25) {
+      vx *= WATER_DRAG;
+      vy *= WATER_DRAG;
+      vz *= WATER_DRAG;
+    }
+    // Forward follows the view, so looking down dives. Jump rises.
+    let wy = sp * mz + ((buttons & BTN_JUMP) !== 0 ? 1 : 0);
+    if (wy > 1) wy = 1;
+    let dvx = (s * cp * mz - c * mx) * speed - vx;
+    let dvy = wy * speed - vy;
+    let dvz = (c * cp * mz + s * mx) * speed - vz;
+    const maxDv = p.accelSwim * dt;
+    const dv2 = dvx * dvx + dvy * dvy + dvz * dvz;
+    if (dv2 > maxDv * maxDv) {
+      const k = maxDv / Math.sqrt(dv2);
+      dvx *= k;
+      dvy *= k;
+      dvz *= k;
+    }
+    vx += dvx;
+    vy += dvy;
+    vz += dvz;
   }
-  // Forward follows the view, so looking down dives. Jump rises.
-  let wy = sp * mz + ((buttons & BTN_JUMP) !== 0 ? 1 : 0);
-  if (wy > 1) wy = 1;
-  let dvx = (s * cp * mz - c * mx) * speed - vx;
-  let dvy = wy * speed - vy;
-  let dvz = (c * cp * mz + s * mx) * speed - vz;
-  const maxDv = p.accelSwim * dt;
-  const dv2 = dvx * dvx + dvy * dvy + dvz * dvz;
-  if (dv2 > maxDv * maxDv) {
-    const k = maxDv / Math.sqrt(dv2);
-    dvx *= k;
-    dvy *= k;
-    dvz *= k;
-  }
-  vx += dvx;
-  vy += dvy;
-  vz += dvz;
 
+  let launched = false, stranded = false;
+  let exitX = b.x, exitY = b.y, exitZ = b.z;
   const dist = Math.sqrt(vx * vx + vy * vy + vz * vz) * dt;
   const maxStep = r * 0.5;
   let n = Math.ceil(dist / maxStep);
@@ -1857,29 +2022,33 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
     else if (nz > maxZ) nz = maxZ;
     // A swimmer rises no higher than its float line in the water it is going into. One that walked in above the line
     // settles down to it.
+    const waterX = nx, waterZ = nz;
     const floatY = hf.waterAt(nx, nz) - sink;
-    if (ny > floatY) {
+    const launch = ny > floatY && surge && vy >= breach.raw.launchSpeed && stamina >= breachLaunchCost(breach, vy) &&
+      (launched || y <= hf.waterAt(x, z) - sink + SKIN) && Number.isFinite(aquaticFloor(hf, nx, nz, yaw, p));
+    if (ny > floatY && !launch) {
       const settle = y - (SWIM_SETTLE * scale) / n;
       ny = y > floatY ? (settle > floatY ? settle : floatY) : floatY;
       if (vy > 0) vy = 0;
     }
 
     let aquaticBottom = -Infinity;
-    if (p.aquatic) {
+    if (p.aquatic && !launch) {
       aquaticBottom = aquaticFloor(hf, nx, nz, yaw, p);
       if (!Number.isFinite(aquaticBottom) || aquaticBottom - ny > maxRise) {
         vx = vz = 0;
         nx = x; nz = z;
         aquaticBottom = aquaticFloor(hf, x, z, yaw, p);
-        if (!Number.isFinite(aquaticBottom)) { vy = 0; break; }
+        if (!Number.isFinite(aquaticBottom)) { vy = 0; stranded = !!breach; break; }
         ny = Math.max(aquaticBottom, Math.min(y + sy, hf.waterAt(x, z) - sink));
       } else ny = Math.max(ny, aquaticBottom);
       if (ny > y + sy && vy < 0) vy = 0;
     }
 
     const sampledX = nx, sampledZ = nz;
-    // At the bottom, slide up when the rise is small, else along one axis, else stay.
-    let h = groundUnder(hf, nx, nz, r);
+    // The aquatic floor already tested the ground under the trunk and both ends.
+    const aboveBed = p.aquatic && !launch && ny >= aquaticBottom;
+    let h = aboveBed ? -Infinity : groundUnder(hf, nx, nz, r);
     if (ny < h) {
       if (h - ny > maxRise) {
         const hx = groundUnder(hf, nx, z, r);
@@ -1910,6 +2079,7 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
       fs.slide(vx, vy, vz);
       [vx, vy, vz] = [o.vx, o.vy, o.vz];
     }
+    let clear = false;
     for (let iter = 0; iter < RESOLVE_ITERATIONS; iter++) {
       let moved = false;
       for (let pass = 0; pass < 2; pass++) {
@@ -1929,30 +2099,51 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
           moved = true;
         }
       }
-      if (!moved) break;
+      if (!moved) { clear = true; break; }
     }
-    h = groundUnder(hf, nx, nz, r);
-    if (ny < h && h - ny <= maxRise) ny = h;
+    if (!aboveBed || nx !== sampledX || nz !== sampledZ || ny < aquaticBottom) h = groundUnder(hf, nx, nz, r);
+    if (ny < h && h - ny <= maxRise) { ny = h; clear = false; }
 
     const ddx = nx - x;
     const ddz = nz - z;
     const ddy = ny - y;
     if (p.aquatic && (nx !== sampledX || nz !== sampledZ)) aquaticBottom = aquaticFloor(hf, nx, nz, yaw, p);
-    const outsideWater = p.aquatic && (ny < aquaticBottom - SKIN || ny > Math.max(y, hf.waterAt(nx, nz) - sink) + SKIN);
-    if (outsideWater || ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || !capsuleFree(w, nx, ny, nz, r, p.height) || (fs && fs.bars(x, y, z, nx, ny, nz, r, p.height))) {
+    const outsideWater = p.aquatic && !launch && (ny < aquaticBottom - SKIN || ny > Math.max(y, nx === waterX && nz === waterZ ? floatY : hf.waterAt(nx, nz) - sink) + SKIN);
+    // The final solve already checked each solid at this position.
+    const free = clear ? nx >= 0 && nz >= 0 && nx <= hf.sizeX && nz <= hf.sizeZ && ny >= h - SKIN : capsuleFree(w, nx, ny, nz, r, p.height);
+    if (outsideWater || ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || !free || (fs && fs.bars(x, y, z, nx, ny, nz, r, p.height))) {
       vx = 0;
       vy = 0;
       vz = 0;
       break;
     }
-    x = nx;
-    y = ny;
-    z = nz;
+    if (launch && (vy < breach.raw.launchSpeed || ny <= floatY || !capsuleFree(w, nx, y + sy, nz, r, p.height))) {
+      vy = 0; break;
+    }
+    if (launch && !launched) { exitX = x; exitY = y; exitZ = z; launched = true; }
+    x = nx; y = ny; z = nz;
   }
 
+  if (launched && vy < breach!.raw.launchSpeed) {
+    x = exitX; y = exitY; z = exitZ; launched = false;
+  }
+  if (breach && (surge || b.tilt)) {
+    const horizontal = len2(vx, vz);
+    const target = surge && !stranded ? clamp(Math.round(detAtan2(vy, horizontal) / YAW_TO_RAD), -BREACH_PITCH, BREACH_PITCH) : 0;
+    const speed = len2(horizontal, vy);
+    const turn = Math.round(breach.turn * clamp(2 * speed / breach.raw.surgeSpeed, 1, 2));
+    b.tilt = approach(b.tilt, target, turn);
+  }
+  if (launched) {
+    b.mode = MODE_WALK;
+    stamina -= breachLaunchCost(breach!, vy);
+    b.regenWait = Math.max(1, breach!.regenTicks);
+    breachMotion(b, x, y, z, vx, vy, vz);
+    stepOut.jumped = true;
+  }
   // Too shallow to float, so it stands if there is support and falls if there is none.
   let grounded = false;
-  if (!p.aquatic && hf.waterAt(x, z) - y < swimDepth(p, SWIM_EXIT)) {
+  if (stranded || (!p.aquatic && hf.waterAt(x, z) - y < swimDepth(p, SWIM_EXIT))) {
     b.mode = MODE_WALK;
     if ((y - groundUnder(hf, x, z, r) <= GROUND_PROBE && groundStands(p.slopeCos)) || !Number.isNaN(restingAt(w, x, y, z, r, p.height, GROUND_PROBE, p.slopeCos))) {
       grounded = true;

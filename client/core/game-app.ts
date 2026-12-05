@@ -326,6 +326,7 @@ export class GameApp {
     this.padTarget = {
       get inMenu() { return !app.ui.wantsPointerLock; },
       get inspecting() { return app.ui.inspect; },
+      get swimming() { return app.controls.onSwimmer; },
       get flying() { return app.controls.onFlyer; },
       get drivingCar() {
         const vehicle = app.reg.vehicle[app.session.own.kind];
@@ -734,6 +735,7 @@ export class GameApp {
     const flyer = s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.flies[s.own.kind] === 1;
     if (flyer !== this.flying) c.fly(flyer, flyer && s.own.mode === MODE_FLYER);
     this.flying = flyer;
+    c.swim(s.sessionState === SESSION_ALIVE && s.driving >= 0 && !!this.reg.tamedMove[s.own.kind]?.breach);
     c.heli(s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.vehicle[s.own.kind]?.movement === "rotor");
     // A jet taken at rest or in the hover starts with VTOL on, so it lifts straight out of its hangar.
     c.jet(s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.vehicle[s.own.kind]?.movement === "jet", s.own.grounded || Math.hypot(s.own.vx, s.own.vy, s.own.vz) < 40);
@@ -992,6 +994,7 @@ export class GameApp {
     ui.frame.unit = this.unit;
     ui.frame.left = this.insets[0]! / this.unit; ui.frame.top = this.insets[1]! / this.unit; ui.frame.right = this.insets[2]! / this.unit; ui.frame.bottom = this.insets[3]! / this.unit;
     ui.flyer = this.controls.onFlyer;
+    ui.swimmer = this.controls.onSwimmer;
     ui.building = this.builder?.active ?? false;
     ui.placing = this.vehiclePlacement.active;
     ui.canTalk = this.voice !== null && this.voice.notice === "";

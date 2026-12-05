@@ -1,6 +1,11 @@
 // The crosshair and the held weapon's cone about it. The app's sight says whether it shows (hud/sight.ts SightShown);
 // what a holo-scope's is on, which colours it, is found here.
 
+import { HELD_MUZZLE } from "../../../shared/content/kinds/weapons.ts";
+import { saddleDirection } from "../../../shared/sim/aim.ts";
+import { MODE_WALK } from "../../../shared/sim/character.ts";
+import { GEAR_WORN } from "../../../shared/sim/entities.ts";
+import { SOURCE_SADDLE, type ShotSource } from "../emitters.ts";
 import { handleIndex } from "../../../shared/ids.ts";
 import { PI, TAU } from "../../../shared/math/scalar.ts";
 import { HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayBox, rayHit } from "../../../shared/world/ray.ts";
@@ -31,6 +36,8 @@ export interface CrosshairModel {
    */
   holo: boolean;
   crossTint: number;
+  crossX?: number;
+  crossY?: number;
 }
 
 /** Metres a holo-scope's crosshair finds what it is on, and its colours (Holo-Scope Attachment). */
@@ -38,7 +45,26 @@ const HOLO_REACH = 300;
 const HOLO_FRIEND = 0x48e05a;
 const HOLO_FOE = 0xff3a30;
 const HOLO_OTHER = 0xf2d23a;
-const way = [0, 0, 0];
+const way = [0, 0, 0], muzzle = [0, 0, 0], mark = [0, 0, 0];
+const barrel: ShotSource = { id: -1, kind: SOURCE_SADDLE, own: true, ammo: 0, x: 0, y: 0, z: 0 };
+
+function saddleSight(m: CrosshairModel, c: HudFill, f: HudFrame): void {
+  m.crossX = m.crossY = .5;
+  if (c.session.driving < 0) return;
+  const own = f.scene.own, b = c.session.own;
+  if (!own || !f.reg.tamedMove[own.kind]?.breach) return;
+  const pulse = f.reg.saddlePulse[own.gear[GEAR_WORN]!];
+  if (!pulse) return;
+  barrel.id = own.id; barrel.ammo = pulse.ammo;
+  if (!f.scene.characters.firedFrom(barrel, HELD_MUZZLE, muzzle)) return;
+  const across = (muzzle[0]! - own.x) * Math.cos(own.yaw) - (muzzle[2]! - own.z) * Math.sin(own.yaw);
+  const units = 65536 / TAU;
+  saddleDirection(b.yaw, b.mode === MODE_WALK && !b.grounded ? b.tilt : 0,
+    Math.round(f.sightAt.yaw * units), Math.round(f.sightAt.pitch * units), across, way);
+  if (f.cam.project(muzzle[0]! + 20 * way[0]!, muzzle[1]! + 20 * way[1]!, muzzle[2]! + 20 * way[2]!, mark)) {
+    m.crossX = mark[0]; m.crossY = mark[1];
+  } else m.crossX = -1;
+}
 
 /**
  * What a holo-scope's crosshair is on, as its colour: "a yellow crosshair for wild animals or structures from another
@@ -79,6 +105,7 @@ export const CROSSHAIR: HudWidget<CrosshairModel> = {
   fill(m, c) {
     const f = c.frame;
     if (!f) return;
+    saddleSight(m, c, f);
     const s = f.sight;
     m.orbit = s.orbit; m.behind = s.behind; m.cone = s.cone; m.holo = s.holo;
     m.crossTint = f.alive && s.holo ? holoTint(c, f) : -1;
@@ -88,7 +115,9 @@ export const CROSSHAIR: HudWidget<CrosshairModel> = {
     // Through a scope its reticle (built under the rest) stands in for the crosshair. A holo-scope's crosshair shows whatever
     // the rules say of the crosshair, coloured by what it is on.
     if (!m.orbit && !m.behind && !((m.scope || m.visor) && m.banner === "") && (m.crosshair || (m.holo && m.banner === ""))) {
-      const cross = f.add(KEY_CROSS, K_PANEL, W / 2 - 2, H / 2 - 2, 4, 4, S_CROSS);
+      const x = m.crossX ?? .5, y = m.crossY ?? .5;
+      if (x < 0 || x > 1 || y < 0 || y > 1) return;
+      const cross = f.add(KEY_CROSS, K_PANEL, x * W - 2, y * H - 2, 4, 4, S_CROSS);
       if (m.holo) cross.tint = m.crossTint;
       if (m.cone >= 0) {
         // The strokes stand where the cone's edge is on the screen, and never on the dot.

@@ -3,11 +3,12 @@ import { readFileSync } from "node:fs";
 import { sampleClip } from "../../shared/anim/clip.ts";
 import { advanceCreature, creaturePose, speciesAnim } from "../../shared/anim/creature.ts";
 import { Gait } from "../../shared/anim/gait.ts";
-import { AnimState, CUE_TORPOR, PITCH_STEPS, TURN_STEPS } from "../../shared/anim/pose.ts";
+import { AnimState, blendPitch, CUE_TORPOR, PITCH_STEPS, TURN_STEPS } from "../../shared/anim/pose.ts";
 import { buildRig } from "../../shared/anim/rigs.ts";
 import { boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
-import { MODE_SWIM } from "../../shared/sim/character.ts";
+import { TICK_DT } from "../../shared/coords.ts";
+import { Body, BTN_JUMP, BTN_ROLL, MODE_SWIM, stepBody } from "../../shared/sim/character.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { ACT_SWING } from "../../shared/sim/weapon.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -15,7 +16,7 @@ import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 import { CREATURE_ASSETS } from "../fixtures/assets.ts";
 import { fromArt, test } from "../fixtures/needs-art.ts";
-import { coreRegistry } from "../fixtures/world.ts";
+import { coreRegistry, flatWorld } from "../fixtures/world.ts";
 
 const species = "core:great_white_shark";
 const pack = fromArt(() => parsePack(readFileSync(CREATURE_ASSETS.find(a => a.id === species)!.file)));
@@ -104,6 +105,68 @@ test("both game turns bank the pectorals and preserve the sprint stroke", () => 
   expect(right.bank).toBeCloseTo(-left.bank, 2);
   expect(left.sweep).toBeGreaterThan(1.2);
   expect(right.sweep).toBeCloseTo(left.sweep, 2);
+});
+
+test("the surge tucks the fins before the last stroke opens them for the glide", () => {
+  const surge = shark.swimGaits.find(g => g.clip.id.endsWith("/swim_surge"))!;
+  expect(surge.speed).toBeCloseTo(9);
+  expect(surge.clip.loop).toBe(true);
+  const fin = () => point("pectoral_l", .946, -.948, -.345)[2]!;
+  sample("swim_surge", 4);
+  const tucked = fin();
+  sample("jump", 8);
+  expect(snout()[1]).toBeGreaterThan(1.25);
+  expect(fin()).toBeGreaterThan(tucked + .15);
+  sample("fall", 0);
+  expect(fin()).toBeGreaterThan(tucked + .32);
+  const left = tail()[0]!;
+  sample("fall", 30);
+  expect(left - tail()[0]!).toBeGreaterThan(.15);
+  expect(fin()).toBeGreaterThan(tucked + .32);
+});
+
+test("water entry takes two strokes and the beached shark folds its low fins", () => {
+  const stroke = (frame: number) => { sample("land_swim", frame); return tail()[0]!; };
+  expect(stroke(12) - stroke(4)).toBeGreaterThan(1);
+  expect(stroke(28) - stroke(20)).toBeGreaterThan(.65);
+  for (const [name, frame] of [["land", 8], ["idle", 0]] as const) {
+    sample(name, frame);
+    for (const [side, sign] of [["l", 1], ["r", -1]] as const) {
+      const fin = point("pectoral_" + side, sign * .946, -.948, -.345);
+      expect(fin[1]).toBeGreaterThan(.86);
+      expect(fin[2]).toBeLessThan(0);
+    }
+    expect(point("caudal_lower", 0, -.504, -.379)[1]).toBeGreaterThan(.86);
+  }
+});
+
+test("starting and releasing surge on a vertical swim keeps the nose in place", () => {
+  const w = flatWorld(), p = w.reg.tamedMove[w.kind(species)]!;
+  w.hf.seaLevel = 30;
+  const b = Object.assign(new Body(), { mode: MODE_SWIM, x: 40, y: 8, z: 40, grounded: false, stamina: 280000, staminaMax: 280 });
+  const step = (buttons: number) => stepBody(w, b, 0, 0, 0, 16384, buttons, p, TICK_DT);
+  const packed = () => {
+    const st = swimming();
+    st.setMotion(b.vx, b.vz, 0, Math.PI / 2, b.vy, true, b.tilt);
+    return st.pack();
+  };
+  const tip = (from: number, to: number, k: number, tick: number) => {
+    const st = new AnimState(), word = k < .5 ? from : to;
+    st.unpack(word); st.pitch = blendPitch(from, to, k, word);
+    creaturePose(shark, st, tick, shark.rig.a); solve(shark.rig, shark.rig.a, shark.rig.solved);
+    const front = snout(), back = tail();
+    return { xyz: front, angle: Math.atan2(front[1]! - back[1]!, Math.hypot(front[0]! - back[0]!, front[2]! - back[2]!)) * 180 / Math.PI };
+  };
+  for (let t = 0; t < 30; t++) step(BTN_JUMP);
+  const swim = packed(); step(BTN_ROLL); const surge = packed(); step(0); const coast = packed();
+  for (const [from, to, tick] of [[swim, surge, 30], [surge, coast, 31]] as const) {
+    const start = tip(from, to, 0, tick);
+    for (const t of [.25, .5, .75, 1]) {
+      const end = tip(from, to, t, tick + t);
+      expect(Math.hypot(...end.xyz.map((n, i) => n - start.xyz[i]!))).toBeLessThan(.25);
+      expect(Math.abs(end.angle - start.angle)).toBeLessThan(7);
+    }
+  }
 });
 
 test("depth trim follows the water state and eases through a reversal", () => {

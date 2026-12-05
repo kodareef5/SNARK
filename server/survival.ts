@@ -348,11 +348,16 @@ export class Survival {
 
   /** `points` of health lost as to a fall: a hard landing, or a storey coming down on a body. */
   crushed(rec: EntityRecord, points: number): void {
+    this.struck(rec, points);
+  }
+
+  /** A lethal collision carries the motion of the body into its corpse. */
+  struck(rec: EntityRecord, points: number, impact?: CorpseImpact): void {
     // A fall is a blow with nobody behind it, and a module is asked of it as of any other.
     const asked = { target: "body", victim: rec.pid, kind: this.world.reg.ids[rec.kind]!, team: rec.team, byPid: 0, byTeam: 0, item: "", type: "fall", zone: 0, scale: 1 };
     if (this.bus.n[DAMAGE] !== 0 && this.bus.before(DAMAGE, asked) !== "") return;
     const scale = Number(asked.scale);
-    this.add(rec, V_HEALTH, -points * (scale >= 0 ? scale : 1), CAUSE_FALL);
+    this.add(rec, V_HEALTH, -points * (scale >= 0 ? scale : 1), CAUSE_FALL, impact);
   }
 
   /** Call when a record is deleted. */

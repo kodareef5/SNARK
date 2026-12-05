@@ -60,7 +60,7 @@ import { BitReader, BitWriter } from "./codec.ts";
 import { LOOK_BYTES } from "../anim/look.ts";
 import { REACT_BITS } from "../anim/pose.ts";
 import { counter, flags } from "../codes.ts";
-import { BTN_CROUCH, BTN_JUMP, BTN_PRONE, Body, buttonCount } from "../sim/character.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_PRONE, Body, MODE_SWIM, MODE_WALK, buttonCount } from "../sim/character.ts";
 
 declare const __WIRE__: number;
 /**
@@ -1075,7 +1075,10 @@ export function writeBody(w: BitWriter, b: Body): void {
   w.f32(b.vy);
   w.f32(b.vz);
   w.bool(b.grounded);
-  w.bits(b.mode, 3);
+  // The two spare wire tags carry a pitched walker or swimmer in the same three bits.
+  const tilted = b.tilt !== 0 && (b.mode === MODE_WALK || b.mode === MODE_SWIM);
+  w.bits(tilted ? (b.mode === MODE_WALK ? 6 : 7) : b.mode, 3);
+  if (tilted) w.sbits(b.tilt, 16);
   w.bits(b.stance, 2);
   w.bits(b.stamina, 26);
   w.u16(b.staminaMax);
@@ -1134,7 +1137,9 @@ export function readBody(r: BitReader, b: Body): void {
   b.vy = r.f32();
   b.vz = r.f32();
   b.grounded = r.bool();
-  b.mode = r.bits(3);
+  const tag = r.bits(3);
+  b.tilt = tag >= 6 ? r.sbits(16) : 0;
+  b.mode = tag === 6 ? MODE_WALK : tag === 7 ? MODE_SWIM : tag;
   b.stance = r.bits(2);
   b.stamina = r.bits(26);
   b.staminaMax = r.u16();

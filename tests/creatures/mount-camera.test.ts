@@ -39,6 +39,17 @@ test("a mount camera clears its animated body and near-plane corners through con
   expect(shortened).toBeGreaterThan(50);
 });
 
+test("a breaching mount carries camera height through its launch", () => {
+  const view = new Viewpoint(), cam = new Camera();
+  const motion = { vx: 0, vy: 13, vz: 0, carryHeight: true, id: 3, boom: 6 };
+  view.placeVehicle(cam, null, 16, 3, 16, 0, .12, 0, 13, 16, false, motion);
+  const height = cam.y;
+  for (let frame = 1; frame <= 15; frame++) {
+    view.placeVehicle(cam, null, 16, 3 + 13 * frame / 60, 16, 0, .12, 0, 13, 1000 / 60, false, motion);
+  }
+  expect(cam.y - height).toBeCloseTo(13 * .25, 3);
+});
+
 test("body collision also clips a host-switch ease, recovers an engulfed anchor, and combines with a nearer wall", () => {
   const obstruction = body(), cam = new Camera(), view = new Viewpoint(), world = flatWorld();
   view.place(cam, null, 64, 1, 60, 0, 0);

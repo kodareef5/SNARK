@@ -229,6 +229,7 @@ export class BodyCopies {
     out.y[to] = Math.max(this.hf.heightAt(spot.x, spot.z), this.hf.waterAt(spot.x, spot.z));
     out.yaw[to] = (i * 2.399963) % (2 * Math.PI);
     out.anim[to] = out.anim[from]!;
+    out.tilt[to] = out.tilt[from]!;
     out.colors.copyWithin(to * 6, from * 6, from * 6 + 6);
     out.hasLook[to] = out.hasLook[from]!;
     out.look.copyWithin(to * LOOK_BYTES, from * LOOK_BYTES, (from + 1) * LOOK_BYTES);
@@ -251,6 +252,7 @@ export class BodyCopies {
     const to = out.count++;
     const kind = this.parked[v % this.parked.length]!;
     const spot = this.lot[v]!;
+    out.tilt[to] = NaN;
     [out.id[to], out.kind[to], out.flags[to], out.level[to], out.name[to], out.anim[to], out.cue[to], out.hasLook[to]] = [0x40000000 + MAX_VIEW + v, kind, F_ALIVE, 1, "", 0, 0, 0];
     [out.x[to], out.z[to], out.y[to], out.yaw[to]] = [spot.x, spot.z, Math.max(this.hf.heightAt(spot.x, spot.z), this.hf.waterAt(spot.x, spot.z)), (v * 2.399963) % (2 * Math.PI)];
     out.colors.fill(0, to * 6, to * 6 + 6);

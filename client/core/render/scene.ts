@@ -545,7 +545,7 @@ export class Scene {
   private readonly hideVehicleContact = (id: number) => (this.souled?.hidden.has(id, this.now) ?? false) || this.characters.formingVehicle(id);
   /** What contact reads of the registry: bodies' sizes and vehicles' (contact.ts). */
   private readonly parkedContacts: ParkedContacts;
-  private readonly sizes: Pick<Registry, "bodyRadius" | "bodyHeight" | "vehicle" | "sportItem" | "sportBall">;
+  private readonly sizes: Pick<Registry, "bodyRadius" | "bodyHeight" | "tamedMove" | "vehicle" | "sportItem" | "sportBall">;
   private readonly seatTurn = new Float64Array(MAX_VIEW * 9);
   /**
    * The bodies in view this frame: which remote entity each is, its place (x, y, z, yaw), whether it gets only one bone,
@@ -1418,7 +1418,7 @@ export class Scene {
         const y = remote.y[i]! - cam.y;
         const z = remote.z[i]! - cam.z;
         if (!cam.boxVisible(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1)) continue;
-        st.unpack(remote.anim[i]!);
+        remote.pose(st, i);
         const sport = this.sizes.sportBall[this.sizes.sportItem[kind]!];
         if (sport) {
           const heading = st.pitch * Math.PI / PITCH_STEPS;
@@ -1509,7 +1509,7 @@ export class Scene {
       const j = own.attachment && remote ? indexOfId(remote, own.attachment.host) : -1;
       if (j >= 0 && remote!.gen[j] === own.attachment!.generation) {
         const vehicle = ch.vehicle(remote!.kind[j]!) ? remoteVehiclePose(remote!, j, this.vehiclePose) : undefined, ms = this.mountState;
-        ms.unpack(remote!.anim[j]!, remote!.cue[j]!);
+        remote!.pose(ms, j);
         ms.seed = bodySeed(remote!.id[j]!);
         const v = this.viewed[j]!;
         if (ch.seat(remote!.kind[j]!, remote!.x[j]! - cam.x, remote!.y[j]! - cam.y, remote!.z[j]! - cam.z, remote!.yaw[j]!, ms, remote!.tick, at, own.attachment!.slot, vehicle, remote!.gear[j * GEAR_COUNT + GEAR_WORN]!, remote!.id[j]!, v >= 0 && this.bodyRigid[v] !== 0, remote!.grown[j] ? youngScale(this.birthScale[remote!.kind[j]!]!, remote!.span[j]!, remote!.grown[j]!, remote!.tick) : 1, this.ownRiderFit)) {
@@ -1598,7 +1598,7 @@ export class Scene {
     for (let o = n - 1; o >= 0 && need > budget; o--) {
       const k = order[o]! % MAX_VIEW;
       const i = from[k]!;
-      st.unpack(remote.anim[i]!, remote.cue[i]!, remote.emote[i]!, remote.react[i]!, remote.stride[i]!);
+      remote.pose(st, i);
       // An open panel needs its live hinge: a shared closed pose would put cover back in the doorway.
       if (remote.vehicleDoors[i] && this.sizes.vehicle[remote.kind[i]!]?.breakablePanels) continue;
       const mount = this.bodyMount[k]!, slot = remote.seatSlot[i]!;
@@ -1638,7 +1638,7 @@ export class Scene {
       const j = mount;
       const x = remote.x[j]! - p.camX, y = remote.y[j]! - p.camY, z = remote.z[j]! - p.camZ;
       const ms = this.mountState;
-      ms.unpack(remote.anim[j]!, remote.cue[j]!);
+      remote.pose(ms, j);
       ms.seed = bodySeed(remote.id[j]!);
       const vehicle = ch.vehicle(remote.kind[j]!) ? remoteVehiclePose(remote, j, this.vehiclePose) : undefined;
       saddle = remote.gear[j * GEAR_COUNT + GEAR_WORN]!;
@@ -1668,7 +1668,7 @@ export class Scene {
   private addRemote(remote: RemoteSample, i: number, at: Float64Array, k: number, rigid: boolean, unseen: boolean, rank = MAX_VIEW): void {
     const st = this.state;
     const kind = remote.kind[i]!;
-    st.unpack(remote.anim[i]!, remote.cue[i]!, remote.emote[i]!, remote.react[i]!, remote.stride[i]!);
+    remote.pose(st, i);
     st.seed = bodySeed(remote.id[i]!);
     const look = remote.hasLook[i] !== 0 ? remote.look : null;
     const size = remote.grown[i] !== 0 ? youngScale(this.birthScale[kind]!, remote.span[i]!, remote.grown[i]!, remote.tick) : 1;

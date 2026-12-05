@@ -77,6 +77,7 @@ function driverSlot(seats: readonly Seat[]): number {
 function motionOf(d: Director, vx: number, vy: number, vz: number, id: number | undefined, boom: number, anticipate?: boolean, safeY?: number, wantedY?: number): VehicleCameraMotion {
   const m = d.motion;
   m.vx = vx; m.vy = vy; m.vz = vz; m.id = id; m.boom = boom; m.anticipate = anticipate; m.safeY = safeY; m.wantedY = wantedY;
+  m.carryHeight = false; m.focusY = undefined; m.waterFloor = m.waterCeiling = undefined;
   m.followAfter = m.followEase = m.kick = undefined;
   return m;
 }
@@ -174,15 +175,35 @@ function mountView(d: Director, f: AppFrame, kind: number, saddle: number): Dire
 function riding(d: Director, f: AppFrame): void {
   const session = f.session, world = f.world, dt = f.dt, lookYaw = f.lookYaw, lookPitch = f.lookPitch, body = d.own;
   const o = session.own, def = f.reg.defs[session.bodyKind];
-  const obstruction = def?.type === "species" && def.camera?.avoidBody ? f.scene.prepareCameraBody(body) : null;
+  const move = f.reg.tamedMove[body.kind], rows = move?.breach?.raw;
+  const breaching = rows && (d.view.surgeView > .02 || d.view.breachView > .02);
+  const obstruction = !breaching && def?.type === "species" && def.camera?.avoidBody ? f.scene.prepareCameraBody(body) : null;
   const view = mountView(d, f, body.kind, body.gear[GEAR_WORN]!);
+  if (breaching && move) {
+    view.boom += rows.surgeViewBack * d.view.surgeView + rows.viewBack * d.view.breachView;
+    view.up = move.height * .5 + rows.viewUp * d.view.breachView;
+    view.forward = 0;
+  }
   const identity = makeHandle(body.id, body.generation!);
   const px = f.bx + Math.sin(body.yaw) * view.forward, pz = f.bz + Math.cos(body.yaw) * view.forward;
   // A posed dinosaur solves body clearance and roof height together. Other mounts anticipate the roof from inside their capsule.
-  const pivot = obstruction ? f.by + view.up : d.mountCamera.height(world, identity, px, pz, f.by + (f.reg.move[body.kind]?.height ?? 1) * .5, f.by + view.up, o.vx, o.vz, dt);
+  const pivot = obstruction || breaching ? f.by + view.up : d.mountCamera.height(world, identity, px, pz, f.by + (f.reg.move[body.kind]?.height ?? 1) * .5, f.by + view.up, o.vx, o.vz, dt);
   const orbit = d.orbit.place(d.chaseRig(lookYaw, lookPitch, view.boom), view.boom, dt);
+  const motion = motionOf(d, o.vx, o.vy, o.vz, identity, orbit ? orbit.back : view.boom, !obstruction && !breaching, d.mountCamera.safeY, d.mountCamera.wantedY);
+  if (breaching) {
+    motion.carryHeight = true;
+    motion.focusY = f.by + move!.height * .5;
+    const surface = world.hf.waterAt(px, pz);
+    if (Number.isFinite(surface)) {
+      const crossing = f.by + move!.height * .5 - 1;
+      // The camera's height range narrows continuously to the surface as the centre clears a metre.
+      const span = .85 * Math.abs(crossing - surface);
+      motion.waterFloor = crossing - span;
+      motion.waterCeiling = crossing + span;
+    }
+  }
   d.view.placeVehicle(f.cam, world, px, pivot, pz, orbit ? orbit.yaw : lookYaw, orbit ? orbit.pitch + CHASE_TILT : lookPitch, lookYaw, Math.hypot(o.vx, o.vy, o.vz), dt, false,
-    motionOf(d, o.vx, o.vy, o.vz, identity, orbit ? orbit.back : view.boom, !obstruction, d.mountCamera.safeY, d.mountCamera.wantedY), obstruction);
+    motion, obstruction);
 }
 
 /** A passenger: behind its host, in its host's cabin, or at its own eye where it sits. */
@@ -227,7 +248,7 @@ function seated(d: Director, f: AppFrame): void {
     } else {
       // On a saddle, the eye is over the seat's origin as the server has it, posed as its creature is drawn.
       const ms = d.mountState;
-      ms.unpack(r.anim[i]!, r.cue[i]!);
+      r.pose(ms, i);
       ms.seed = bodySeed(r.id[i]!);
       if (ch.seat(r.kind[i]!, r.x[i]!, r.y[i]!, r.z[i]!, heading, ms, r.tick, spot, session.own.seatSlot, undefined, r.gear[i * GEAR_COUNT + GEAR_WORN]!, -1, false, r.grown[i] ? youngScale(reg.birthScale[r.kind[i]!]!, r.span[i]!, r.grown[i]!, r.tick) : 1)) {
         if (session.own.seatSlot === IMPALE_SLOT) spot[1]! -= ch.impaleDrop(session.ownKind);

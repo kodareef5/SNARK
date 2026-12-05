@@ -6,7 +6,7 @@ import { Blockers, survivorKind } from "../../shared/sim/blockers.ts";
 import "./fields-load.ts";
 import type { SessionFields } from "./fields-load.ts";
 import { chainedEmote, bedCarriesBody, emoteAt } from "../../shared/anim/emote.ts";
-import { CUE_DEAD, CUE_DOWN, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
+import { CUE_DEAD, CUE_DOWN, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, blendPitch, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HAUL, JACK_WIND, JACKED_OUT, reactFrames, reactStart, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { atDoor, IMPALE_SLOT, seatIndexOf } from "../../shared/sim/seats.ts";
 // One client's connection, with no DOM, clock or socket. The shell or a test supplies a Connection and calls update().
@@ -171,7 +171,7 @@ import type { MotionSource } from "./render/motion.ts";
 import { TOKEN_BYTES } from "../../shared/voice/packet.ts";
 import { CH_RELIABLE, CH_UNRELIABLE, type Connection } from "../../shared/net/transport.ts";
 import { EntityView, MAX_VIEW, POS_UNITS, VIEW_RING, ViewRing, dequantX, dequantY, readViewDelta, viewIndex, type MakePerson } from "../../shared/net/view.ts";
-import { BTN_AIR_REMOTE, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, MODE_SWIM, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
 import { REACT_RULES } from "../../shared/sim/react.ts";
 import { B_CHEST, ZONE_NONE } from "../../shared/anim/human.ts";
 import { quatNlerp } from "../../shared/math/quat.ts";
@@ -383,6 +383,12 @@ export class RemoteSample {
   tick = 0;
   /** The pose and the cues, packed as the server sent them. See `AnimState.pack` and `packCue`. */
   readonly anim = new Uint32Array(MAX_VIEW);
+  readonly tilt = new Float32Array(MAX_VIEW).fill(NaN);
+
+  pose(st: AnimState, i: number): void {
+    st.unpack(this.anim[i]!, this.cue[i]!, this.emote[i]!, this.react[i]!, this.stride[i]!);
+    if (Number.isFinite(this.tilt[i])) st.pitch = this.tilt[i]!;
+  }
   readonly cue = new Uint32Array(MAX_VIEW);
   /** A survivor's emote, packed as `AnimState.packEmote` does; 0 for none. */
   readonly emote = new Uint32Array(MAX_VIEW);
@@ -519,6 +525,7 @@ export interface CombatEvent {
   mine?: boolean;
   /** The entity that fired a shot: the body holding the weapon, or the vehicle whose gun it is. */
   shooter?: number;
+  barrel?: number;
   /** A structure whose barrel launched this numbered round. */
   mount?: number;
   /** A soul ball's (EVENT_BALL): the handle of the body that threw it (0 for none), and the tame's. */
@@ -777,6 +784,10 @@ export class ClientSession {
   private firedTick = 0;
   /** The last tick its own body was felt bumping a wall, and the last it touched one at all. */
   private bumpTick = 0;
+  breachLaunchMount = -1;
+  breachLaunchTick = -100;
+  /** The next rendered frame takes the strongest breach impact since it last drew. */
+  breachShake = 0;
   private wallTick = -2;
   /** Oldest first. Shots.absorb takes the shots and blasts, then Feedback.absorb empties it. */
   readonly crashes = new CarCrashes();
@@ -882,7 +893,7 @@ export class ClientSession {
   private vehicleTrees: PredictedTrees | null = null;
   get predictedTrees(): PredictedTrees | null { return this.vehicleTrees; }
   private treeDriver = 0;
-  private saddleTrigger = 0;
+  saddleTrigger = 0;
   private nodeChunk = -1;
   private nodeRadius = NODE_RADIUS;
   /** The chunk a sight is on whose near nodes are held too (focusNodes), or -1. */
@@ -1527,6 +1538,8 @@ export class ClientSession {
       if (vehicle && isWheelVehicle(vehicle) && !isSkateboard(vehicle)) sampleTyres(out, n, vehicle.spec.wheelbase,
         id === this.driving && this.predicting ? this.own : null, sameSeat && !switched && !across ? a : null, i, b, j);
       out.anim[n] = attachment.anim[attachmentRow]!;
+      out.tilt[n] = sameSeat && !switched && !across && this.registry.tamedMove[out.kind[n]!]?.breach && !((a!.cue[i]! | b.cue[j]!) & (CUE_DEAD | CUE_OUT))
+        ? blendPitch(a!.anim[i]!, b.anim[j]!, k, out.anim[n]!) : NaN;
       out.cue[n] = attachment.cue[attachmentRow]!;
       out.emote[n] = sameSeat && !switched && !across ? emoteAt(a!.emote[i]!, b.emote[j]!, at, b.tick) : attachment.emote[attachmentRow]!;
       out.react[n] = attachment.react[attachmentRow]!;
@@ -1716,6 +1729,13 @@ export class ClientSession {
       this.world!.blockers = null;
       this.bumped(t);
       this.meetVehicles(t, p);
+      if (p.breach && stepOut.jumped && this.footBefore.mode === MODE_SWIM) {
+        this.breachLaunchMount = this.driving;
+        this.breachLaunchTick = t;
+      }
+      if (!replay && p.breach && (stepOut.breachFlop || stepOut.breachHit > 0)) {
+        this.breachShake = Math.max(this.breachShake, p.breach.raw.viewShake);
+      }
     } else {
       if (!atDoor(this.own.seatSlot)) this.own.yaw = inp.yaw[i]!;
       stillJet(this.own);
@@ -2574,14 +2594,14 @@ export class ClientSession {
       // metres it had gone if it has ended. One with no speed is a shot that ended `ended` metres along its way.
       let last = 0;
       for (let n = r.u8(); n > 0 && !r.overflow; n--) {
-        readBolt(r, last);
+        readBolt(r, last, this.registry.saddleAmmo);
         last = bolt.ammo;
         const def = this.registry.defs[bolt.ammo];
         // A round of no ammunition this client knows: the message is not what it seems, and no more of it is read.
         if (r.overflow || def?.type !== "item" || !def.ammo) break;
         const speed = this.registry.ammoSpeed[bolt.ammo]! * bolt.speed;
         const shooter = bolt.shooter >= 0 ? bolt.shooter : undefined;
-        if (speed > 0) this.events.push({ ...ev, kind: EVENT_SHOT, x: bolt.x, y: bolt.y, z: bolt.z, item: bolt.ammo, flies: true, vx: bolt.dx * speed, vy: bolt.dy * speed, vz: bolt.dz * speed, back: bolt.back, silenced: bolt.silenced, far: bolt.ended, wet: bolt.wet, mine: bolt.mine, shooter });
+        if (speed > 0) this.events.push({ ...ev, kind: EVENT_SHOT, x: bolt.x, y: bolt.y, z: bolt.z, item: bolt.ammo, flies: true, vx: bolt.dx * speed, vy: bolt.dy * speed, vz: bolt.dz * speed, back: bolt.back, silenced: bolt.silenced, far: bolt.ended, wet: bolt.wet, mine: bolt.mine, shooter, barrel: bolt.barrel });
         else this.events.push({ ...ev, kind: EVENT_SHOT, x: bolt.x, y: bolt.y, z: bolt.z, item: bolt.ammo, vx: bolt.x + bolt.dx * bolt.ended, vy: bolt.y + bolt.dy * bolt.ended, vz: bolt.z + bolt.dz * bolt.ended, silenced: bolt.silenced, mine: bolt.mine, shooter });
       }
       this.trimEvents();

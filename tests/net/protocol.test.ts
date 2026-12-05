@@ -7,7 +7,7 @@ import { EntityView, MAX_VIEW, SentView, readViewDelta, writeViewDelta, type Loo
 import { AnimState, CUE_BITS, CUE_TORPOR, LAYER_EAT } from "../../shared/anim/pose.ts";
 import { ACT_SWING, HOLD_HANDS } from "../../shared/sim/weapon.ts";
 import { Rng } from "../../shared/rng.ts";
-import { BTN_JUMP, BTN_SPRINT, Body, MODE_GHOST, MODE_NONE, STAMINA_UNITS, stepBody } from "../../shared/sim/character.ts";
+import { BTN_JUMP, BTN_SPRINT, Body, MODE_GHOST, MODE_NONE, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stepBody } from "../../shared/sim/character.ts";
 import { CLOCK_HOUR_TICKS, DAY_TICKS, UNIT_CLOCK, cycleTicks, dayTick, formatHour, hourOfDay, isDay, offsetForHour } from "../../shared/sim/clock.ts";
 import { provingWorld } from "../fixtures/world.ts";
 
@@ -25,7 +25,8 @@ test("every field of a body survives the wire exactly", () => {
     a.vy = Math.fround(rng.range(-60, 60));
     a.vz = Math.fround(rng.range(-60, 60));
     a.grounded = rng.int(2) === 0;
-    a.mode = rng.int(4);
+    a.mode = rng.int(6);
+    a.tilt = a.mode === MODE_WALK || a.mode === MODE_SWIM ? rng.int(29129) - 14564 : 0;
     a.staminaMax = rng.int(65536);
     a.stamina = rng.int(a.staminaMax * STAMINA_UNITS + 1);
     a.speedQ = rng.int(4096);
@@ -41,6 +42,18 @@ test("every field of a body survives the wire exactly", () => {
     readBody(r, b);
     expect(r.overflow).toBe(false);
     expect(b.equals(a)).toBe(true);
+  }
+});
+
+test("tilted mounts add sixteen owner bits and level bodies clear the tilt", () => {
+  const b = new Body(), decoded = new Body(), w = new BitWriter(128), r = new BitReader();
+  for (const mode of [MODE_WALK, MODE_SWIM]) {
+    b.mode = mode; w.reset(); writeBody(w, b);
+    const plain = w.pos;
+    for (const tilt of [-14564, 14564, 0]) {
+      b.tilt = tilt; w.reset(); writeBody(w, b); r.reset(w.bytes()); readBody(r, decoded);
+      expect([decoded.mode, decoded.tilt, w.pos - plain]).toEqual([b.mode, tilt, tilt ? 16 : 0]);
+    }
   }
 });
 
