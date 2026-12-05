@@ -211,6 +211,8 @@ export class SkyMover implements FramePart {
       }
       v.x = this.lastX = f.bx;
       v.z = this.lastZ = f.bz;
+      // A desk's eye is asked for afresh each time the view opens.
+      [this.sent, this.sentGround] = [-Infinity, 0];
     }
     if (!v.open) return;
     const hf = f.world.hf, tier = f.scene.assets.tier;

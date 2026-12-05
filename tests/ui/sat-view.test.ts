@@ -6,10 +6,13 @@ import "../../client/core/sky-late.ts";
 import { CMD_PIN, RESULT_NOT_YOURS } from "../../shared/net/protocol.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { DOWN, satEye } from "../../client/core/render/sat-eye.ts";
-import { SKY_LEAST, SkyView, pickSky, placeSky, skyMost, skyOf, surfaceAt } from "../../client/core/sky-view.ts";
+import { SKY_LEAST, SKY_PAN, SkyView, pickSky, placeSky, skyMost, skyOf, surfaceAt } from "../../client/core/sky-view.ts";
 import { uplinkOf } from "../../client/core/uplink.ts";
-import { KEY_SKY_MENU, KEY_SKY_SURFACE, SKY_MARKS_MOST, SkyModel, buildSky } from "../../client/core/ui/sky-marks.ts";
-import { KEY_SKY_LABEL, type SkyScreen } from "../../client/core/ui/sky-screen.ts";
+import { KEY_SKY_BUTTON, KEY_SKY_MENU, KEY_SKY_SURFACE, PICKED_INK, SKY_MARKS_MOST, SkyModel, buildSky } from "../../client/core/ui/sky-marks.ts";
+import { KEY_SKY_LABEL, KEY_SKY_TRACKER, type SkyScreen } from "../../client/core/ui/sky-screen.ts";
+import { TRACKER_AT } from "../../client/core/ui/tracker.ts";
+import { foundOf } from "../../client/core/found.ts";
+import { id } from "../kit/kit.ts";
 import { UiFrame } from "../../client/core/ui/nodes.ts";
 import { mapHeightfield, parseMap, writeMap } from "../../shared/world/mapfile.ts";
 import { TERRAIN_CELL } from "../../shared/world/heightfield.ts";
@@ -210,6 +213,37 @@ test("a member's menu on the founder's pin cannot change it, and a refusal is wo
   (sky as unknown as { asked: number }).asked = 17;
   sky.result(17, RESULT_NOT_YOURS);
   expect(sky.note).toBe("That pin is not yours to change");
+});
+
+test("the helmet's SCAN opens the creature search: it asks, words the answer, and a find pressed widens the view over it", () => {
+  const { h, ada, app, v, sky, body } = opened();
+  const k = (n: number): number => KEY_SKY_TRACKER + n;
+  const click = (key: number): void => {
+    expect(app.ui.frame.find(key), `key ${key}`).not.toBeNull();
+    app.ui.pointer(0, key, 0, 0, 0, ada);
+    h.run(100);
+  };
+  expect(app.ui.frame.find(k(TRACKER_AT.go))).toBeNull();
+  click(KEY_SKY_BUTTON + 5);
+  expect(sky.finding).toBe(true);
+  // A species by its name typed, then the search, which the server answers: this camp has no dish.
+  click(k(TRACKER_AT.species));
+  app.ui.input(k(TRACKER_AT.species), "dodo");
+  h.run(100);
+  click(k(TRACKER_AT.pick));
+  expect(sky.tracker.species).toBe(id("dodo"));
+  click(k(TRACKER_AT.go));
+  h.run(400);
+  expect(foundOf(ada).phase).toBe("refused");
+  expect(app.ui.frame.find(k(TRACKER_AT.state))?.text).not.toBe("NO SCAN YET");
+  // A find far off, pressed: the view leaves the wearer, wide enough to, over it.
+  const at = body();
+  foundOf(ada).creatures = [{ handle: 9, species: id("dodo"), level: 12, female: true, whose: 0, x: at.x + 700, z: at.z - 500 }];
+  h.run(100);
+  click(k(TRACKER_AT.row));
+  h.run(300);
+  expect([v.follow, v.ground > SKY_PAN, Math.hypot(v.x - (at.x + 700), v.z - (at.z - 500)) < 1]).toEqual([false, true, true]);
+  expect(sky.model.marks.slice(0, sky.model.count).some((m) => m.kind === "found" && m.tint === PICKED_INK)).toBe(true);
 });
 
 test("projecting then picking finds the same ground within 0.5 m at F=200 and 2 m at F=4k", () => {

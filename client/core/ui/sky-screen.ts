@@ -426,7 +426,7 @@ export class SkyScreen implements Screen {
     const v = this.view, s = c.session, W = f.width, H = f.height, m = this.model, g = this.grip;
     m.touch = c.inputDevice === 2;
     const desk = !!v?.link, finding = this.finding && !desk && !!s && !!c.registry;
-    if (!desk) [m.insetL, m.insetT, m.insetR, m.picked] = [0, 0, 0, finding ? this.tracker.picked : -1];
+    if (!desk) [m.insetL, m.insetT, m.insetR, m.insetB, m.picked] = [0, 0, 0, 0, finding ? this.tracker.picked : -1];
     if (v?.frame && s && c.hud) fillSky(m, v, v.frame, c.hud, W, H);
     // A finger held still: first a pin under it may be dragged, then the menu opens.
     if (s && g.first > 0 && !g.moved && g.second === 0 && !g.used) {
@@ -458,7 +458,7 @@ export class SkyScreen implements Screen {
       n.label = labels[b]!;
     });
     if (finding) {
-      const tw = Math.min(330, W - f.left - f.right - side - 40), ty = f.top + 58, th = Math.min(540, H - f.bottom - 64 - ty);
+      const tw = Math.min(330, W - f.left - f.right - side - 40), ty = f.top + 68, th = Math.min(540, H - f.bottom - 64 - ty);
       this.tracker.build(f, f.left + 12, ty, tw, th, s!, c.registry!, this.trackerView);
     }
     if (this.menu.open) this.buildMenu(f, s);

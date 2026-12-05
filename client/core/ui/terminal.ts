@@ -29,7 +29,9 @@ const K = TERMINAL_BANDS[0].from;
 /** The frame's keys: the bar, the rail and its apps, the status strip, the corners, the overlay while the eye comes. */
 export const KEY_TERMINAL_APP = K + 10;
 export const KEY_TERMINAL_STAND = K + 4;
-const BAR = K, TITLE = K + 2, SIGNAL = K + 3, RAIL = K + 5, APP_WORDS_KEY = K + 20, STRIP = K + 30, STRIP_WORDS = K + 32, CORNERS = K + 40, WAIT = K + 50;
+/** Under each app's key, a word of its state. */
+export const KEY_TERMINAL_APP_STATE = K + 20;
+const BAR = K, TITLE = K + 2, SIGNAL = K + 3, RAIL = K + 5, APP_WORDS_KEY = KEY_TERMINAL_APP_STATE, STRIP = K + 30, STRIP_WORDS = K + 32, CORNERS = K + 40, WAIT = K + 50;
 export const KEY_TERMINAL_FAB = K + 100, KEY_TERMINAL_TRACKER = K + 400, KEY_TERMINAL_STRIKE = K + 600;
 /** Units: the bar's height, the rail's width, the side panel's width over the view. */
 const BAR_H = 46, RAIL_W = 150, SIDE_W = 360;
@@ -42,6 +44,8 @@ export class TerminalScreen implements Screen {
   readonly name = "terminal";
   readonly layer = "modal";
   readonly bands = TERMINAL_BANDS;
+  /** The HUD under it is bare: hiding it would shut the view, which keeps the field. */
+  readonly bareHud = true;
   app: TerminalApp = "fab";
   private on = false;
   /** The box it was shut for while still seated, which keeps it down until the survivor sits again. */
@@ -71,9 +75,6 @@ export class TerminalScreen implements Screen {
     return this.on;
   }
 
-  hidesHud(): boolean {
-    return this.on;
-  }
 
   keyboard(): boolean {
     return this.on && ((this.app === "fab" && this.fab.typing) || (this.app === "track" && this.tracker.keyboard()));
@@ -221,7 +222,7 @@ export class TerminalScreen implements Screen {
     const sky = this.sky(c), v = skyOf(s);
     if (skyApp(this.app) && sky && v.open) {
       const m = sky.model, own = f.owner;
-      [m.insetL, m.insetT, m.insetR] = [RAIL_W + 8, BAR_H + 4, side > 0 ? side + 12 : 0];
+      [m.insetL, m.insetT, m.insetR, m.insetB] = [RAIL_W + 8, BAR_H + 4, side > 0 ? side + 12 : 0, 44];
       f.owner = c.screens.indexOf(sky);
       sky.build(f, c);
       f.owner = own;
@@ -238,8 +239,9 @@ export class TerminalScreen implements Screen {
     const eye = this.eye?.state() ?? { words: "NO EYE", acquiring: true };
     if (eye.acquiring || !v.open) {
       f.add(WAIT, K_PANEL, cx, cy, vw, ch, TK_SCAN).alpha = 0.55 + 0.45 * Math.min(1, v.noise);
-      words(f, WAIT + 1, cx + vw / 2 - 150, cy + ch / 2 - 24, 300, TK_READ_BIG, v.open ? "ACQUIRING SIGNAL" : "OPENING THE VIEW");
-      words(f, WAIT + 2, cx + vw / 2 - 150, cy + ch / 2 + 4, 300, TK_SMALL, "THE SKY EYE IS COMING OVER THE PLACE").alpha = 0.9;
+      glass(f, WAIT + 3, cx + vw / 2 - 170, cy + ch / 2 - 40, 340, 76);
+      words(f, WAIT + 1, cx + vw / 2 - 160, cy + ch / 2 - 26, 320, TK_READ_BIG, v.open ? "ACQUIRING SIGNAL" : "OPENING THE VIEW");
+      words(f, WAIT + 2, cx + vw / 2 - 160, cy + ch / 2 + 6, 320, TK_SMALL, "THE SKY EYE IS COMING OVER THE PLACE");
     }
     const sy = B - 8 - 34;
     glass(f, STRIP, cx + 12, sy, Math.min(vw - 24, 560), 30, TK_GLASS);

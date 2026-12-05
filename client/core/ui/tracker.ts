@@ -13,12 +13,14 @@ import { cooling, foundOf, search, spotFound, tameList, type FoundRow } from "..
 import type { ClientSession } from "../session.ts";
 import { clockWords } from "./station.ts";
 import { K_PANEL, type UiFrame } from "./nodes.ts";
-import { TK_GO, TK_HEAD, TK_SMALL, TK_TEXT, TK_WARN, TK_WELL, bearing, distanceWords, field, glass, key, words } from "./tek-kit.ts";
+import { TK_GO, TK_ROW, TK_HEAD, TK_SMALL, TK_TEXT, TK_WARN, TK_WELL, bearing, distanceWords, field, glass, key, words } from "./tek-kit.ts";
 
 /** Keys a tracker takes from its base. */
 export const TRACKER_KEYS = 80;
 const PANEL = 0, HEAD = 2, TAB = 4, SPECIES = 10, ANY = 11, PICK = 12, PICKS = 4, LEVEL = 20, LEAST = 21, MOST = 22, SEX = 23, WHOSE = 26,
   GO = 30, STATE = 31, WAIT = 32, ROW = 40, ROWS_MOST = 12, BACK = 56, PAGE = 57, ON = 58, SPOT = 60, REFRESH = 62, NOTE = 63, WORDS = 70, WELL = 72;
+/** Keys from the base a test presses. */
+export const TRACKER_AT = { tab: TAB, species: SPECIES, pick: PICK, least: LEAST, go: GO, state: STATE, row: ROW, spot: SPOT, refresh: REFRESH } as const;
 const SEX_WORDS = ["ANY", "M", "F"];
 const SEXES = [SEX_ANY, SEX_MALE, SEX_FEMALE];
 const WHOSE_WORDS = ["WILD", "OWN", "ALLY", "ENEMY"];
@@ -184,14 +186,14 @@ export class Tracker {
       top += 30;
       // Where the search stands, and the key that starts one.
       const waiting = cooling(found, tick), busy = found.phase === "waiting" || found.phase === "scanning";
-      const go = key(f, b + GO, left, top, inner, 30, busy ? "SCANNING…" : waiting ? `RECHARGING ${clockWords((found.ready - tick) / TICK_RATE)}` : "SCAN FROM VIEW CENTRE", !busy && !waiting, false, TK_GO);
+      const go = key(f, b + GO, left, top, inner, 30, busy ? "SCANNING..." : waiting ? `RECHARGING ${clockWords((found.ready - tick) / TICK_RATE)}` : "SCAN FROM VIEW CENTRE", !busy && !waiting, false, TK_GO);
       go.label = "Search round the middle of the view";
       top += 34;
       const state = found.phase === "waiting" ? `IN LINE: ${found.place} AHEAD` : found.phase === "scanning" ? "SCANNING THE MAP" : found.phase === "refused" ? found.why.toUpperCase() || "REFUSED" : found.tick > 0 ? `${found.creatures.length} FOUND` : "NO SCAN YET";
       words(f, b + STATE, left, top, inner, found.phase === "refused" ? TK_WARN : TK_TEXT, state);
       top += 20;
     } else {
-      key(f, b + REFRESH, left, top - 4, inner, 26, found.tamesTick === 0 ? "LISTING…" : "LIST AGAIN");
+      key(f, b + REFRESH, left, top - 4, inner, 26, found.tamesTick === 0 ? "LISTING..." : "LIST AGAIN");
       top += 28;
     }
     if (this.note !== "") {
@@ -212,7 +214,7 @@ export class Tracker {
     f.add(b + WELL, K_PANEL, left - 4, top - 2, inner + 8, room * ROW_H + 4, TK_WELL);
     page.forEach((r, i) => {
       const east = -(r.x - at.x), north = r.z - at.z, d = Math.hypot(east, north);
-      const n = key(f, b + ROW + i, left, top + i * ROW_H, inner, ROW_H - 2, `${r.text}   ${r.sub}   ${distanceWords(d)} ${bearing(east, north)}`, true, r.handle >= 0 && r.handle === this.picked);
+      const n = key(f, b + ROW + i, left, top + i * ROW_H, inner, ROW_H - 2, `  ${r.text}  ·  ${r.sub}  ·  ${distanceWords(d)} ${bearing(east, north)}`, true, r.handle >= 0 && r.handle === this.picked, TK_ROW);
       n.label = `${r.text}, ${distanceWords(d)} ${bearing(east, north)} of the view's middle: go there`;
     });
     if (page.length === 0) words(f, b + ROW, left + 6, top + 6, inner - 12, TK_SMALL, this.tab === "found" ? "NOTHING FOUND YET" : "NO TAMES LISTED");

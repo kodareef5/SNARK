@@ -33,12 +33,14 @@ const at = addStyles([
   /* readout, mono white */ mono(0, 0xe9f8f6, 13),
   /* readout to the right */ mono(0, 0xe9f8f6, 13, 2),
   /* large readout in the middle */ mono(0, 0xe9fffb, 20, 1),
+  /* a row of a list */ sans(0x0d3340d0, 0xc6f7ef, 12),
+  /* a row chosen */ sans(0x1b7f76f0, 0xffffff, 12),
 ]);
 
 export const TK_GLASS = at, TK_WELL = at + 1, TK_EDGE = at + 2, TK_KEY = at + 3, TK_KEY_ON = at + 4, TK_KEY_OFF = at + 5, TK_GO = at + 6,
   TK_FIRE = at + 7, TK_HEAD = at + 8, TK_TEXT = at + 9, TK_SMALL = at + 10, TK_BIG = at + 11, TK_WARN = at + 12, TK_ALARM = at + 13,
   TK_INPUT = at + 14, TK_TILE = at + 15, TK_TILE_ON = at + 16, TK_SCAN = at + 17, TK_READ = at + 18, TK_READ_RIGHT = at + 19,
-  TK_READ_BIG = at + 20;
+  TK_READ_BIG = at + 20, TK_ROW = at + 21, TK_ROW_ON = at + 22;
 
 /** A panel of glass with a cyan hairline along its top: two nodes from `key`. */
 export function glass(f: UiFrame, key: number, x: number, y: number, w: number, h: number, style = TK_GLASS): UiNode {
@@ -49,10 +51,12 @@ export function glass(f: UiFrame, key: number, x: number, y: number, w: number, 
 
 /** A key: chosen (`on`), greyed where it cannot be pressed, or one that does the screen's thing (`style` TK_GO, TK_FIRE). */
 export function key(f: UiFrame, k: number, x: number, y: number, w: number, h: number, text: string, enabled = true, on = false, style = TK_KEY): UiNode {
-  const n = f.add(k, K_BUTTON, x, y, w, h, !enabled ? TK_KEY_OFF : on ? TK_KEY_ON : style);
+  const n = f.add(k, K_BUTTON, x, y, w, h, !enabled ? TK_KEY_OFF : on ? (style === TK_ROW ? TK_ROW_ON : TK_KEY_ON) : style);
   n.text = fitText(text, w - 8, n.style);
   n.label = text;
   n.interactive = enabled;
+  // Its own look in the browser too, not the instrument skin's (panel-layout.ts instrumentSkin).
+  n.panelClass = "tek";
   return n;
 }
 
@@ -68,6 +72,7 @@ export function field(f: UiFrame, k: number, x: number, y: number, w: number, h:
   n.label = label;
   n.interactive = true;
   n.focus = focus;
+  n.panelClass = "tek";
   return n;
 }
 

@@ -13,11 +13,13 @@ import type { ClientSession } from "../session.ts";
 import { uplinkOf } from "../uplink.ts";
 import type { UiFrame } from "./nodes.ts";
 import { clockWords } from "./station.ts";
-import { TK_ALARM, TK_FIRE, TK_GO, TK_HEAD, TK_READ_BIG, TK_SMALL, TK_TEXT, TK_WARN, bearing, distanceWords, glass, key, words } from "./tek-kit.ts";
+import { TK_ROW, TK_ALARM, TK_FIRE, TK_GO, TK_HEAD, TK_READ_BIG, TK_SMALL, TK_TEXT, TK_WARN, bearing, distanceWords, glass, key, words } from "./tek-kit.ts";
 
 /** Keys the app takes from its base. */
 export const STRIKE_KEYS = 60;
 const PANEL = 0, HEAD = 2, STATE = 3, DISH = 10, DISHES_MOST = 6, TARGET = 20, ARM = 22, FIRE = 23, CANCEL = 24, WORDS = 30, COUNT = 40, NOTE = 41, HINT = 42;
+/** Keys from the base a test presses. */
+export const STRIKE_AT = { dish: DISH, arm: ARM, fire: FIRE, cancel: CANCEL, count: COUNT, note: NOTE } as const;
 /** The strike's radius until the server tells one (server/ion.ts ION_RADIUS, UplinkIonCannonRadius). */
 export const AIM_RADIUS = 10;
 /** Seconds an armed strike waits for its confirm. */
@@ -118,7 +120,7 @@ export class StrikeApp {
       this.asked = ionStrike(s, this.dish, t.x, t.z);
       this.armedAt = -1;
       if (this.asked === 0) this.note = "NOT SENT · NO CONNECTION";
-      else [this.firedAt, this.note] = [{ ...t, serial: ionOf(s).serial }, "CALLING THE STRIKE…"];
+      else [this.firedAt, this.note] = [{ ...t, serial: ionOf(s).serial }, "CALLING THE STRIKE..."];
     }
     return true;
   }
@@ -127,7 +129,7 @@ export class StrikeApp {
   result(seq: number, code: number): void {
     if (seq === 0 || seq !== this.asked) return;
     this.asked = 0;
-    if (code !== RESULT_OK && this.note.endsWith("…")) this.note = ANSWERS[code] ?? "REFUSED";
+    if (code !== RESULT_OK && this.note.endsWith("...")) this.note = ANSWERS[code] ?? "REFUSED";
   }
 
   /** Draws it in the box (x, y, w, h). */
@@ -146,7 +148,7 @@ export class StrikeApp {
     }
     // The answer to the last asking, once it has come.
     const seen = ionOf(s), fired = this.firedAt;
-    if (fired && seen.answer && seen.serial !== fired.serial && this.note.endsWith("…")) {
+    if (fired && seen.answer && seen.serial !== fired.serial && this.note.endsWith("...")) {
       const a = seen.answer;
       this.note = a.code === RESULT_OK ? "STRIKE CALLED" : (a.why !== "" ? a.why.toUpperCase() : ANSWERS[a.code] ?? "REFUSED");
     }
@@ -157,7 +159,7 @@ export class StrikeApp {
     list.slice(0, DISHES_MOST).forEach((d, i) => {
       const wait = d.ready > tick ? `WAIT ${clockWords((d.ready - tick) / TICK_RATE)}` : "READY";
       const off = distanceWords(Math.hypot(d.x - at.x, d.z - at.z)) + " " + bearing(-(d.x - at.x), d.z - at.z);
-      key(f, b + DISH + i, left, top, inner, 28, `DISH ${i + 1} · ${off} · ${d.charges} ${d.charges === 1 ? "CHARGE" : "CHARGES"} · ${wait}`, true, d === chosen);
+      key(f, b + DISH + i, left, top, inner, 28, `  DISH ${i + 1}  ·  ${off}  ·  ${d.charges} ${d.charges === 1 ? "CHARGE" : "CHARGES"}  ·  ${wait}`, true, d === chosen, TK_ROW);
       top += 31;
     });
     if (list.length === 0) {
@@ -178,7 +180,7 @@ export class StrikeApp {
       key(f, b + FIRE, left, top, inner * 0.62, 40, `CONFIRM · FIRE ${Math.ceil(left2)}`, this.canFire(s), false, TK_FIRE);
       key(f, b + CANCEL, left + inner * 0.62 + 6, top, inner * 0.38 - 6, 40, "CANCEL");
     } else {
-      const why = !chosen ? "NO DISH" : chosen.charges === 0 ? "NO ION CHARGE" : chosen.ready > tick ? "THE DISH WAITS" : !t ? "AIM FIRST" : this.asked ? "CALLING…" : "";
+      const why = !chosen ? "NO DISH" : chosen.charges === 0 ? "NO ION CHARGE" : chosen.ready > tick ? "THE DISH WAITS" : !t ? "AIM FIRST" : this.asked ? "CALLING..." : "";
       key(f, b + ARM, left, top, inner, 40, why === "" ? "ARM STRIKE" : `ARM STRIKE · ${why}`, why === "", false, TK_GO);
     }
     top += 48;

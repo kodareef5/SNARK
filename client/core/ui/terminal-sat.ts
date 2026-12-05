@@ -1,6 +1,6 @@
 // The desk's far eye (planning/workstreams/uplink.md, Terminal: Satellite): the EyeLink the terminal gives the view from
 // the sky. It keeps the server's limits (server/sky-eye.ts) so it is seldom refused: a jump past a chunk at most every
-// two seconds, and between jumps a pan of under a chunk at most every six ticks, toward where the view wants the eye. The
+// two seconds, and between jumps a pan of half a chunk at most every six ticks, toward where the view wants the eye. The
 // view follows where the server holds the eye. Each refusal and each close comes back as words.
 
 import { CHUNK_SIZE } from "../../../shared/coords.ts";
@@ -12,8 +12,9 @@ import { eyeAt, eyeOf } from "../uplink.ts";
 
 /** The server's EYE_JUMP_TICKS and EYE_PAN_TICKS (server/sky-eye.ts), which the client may not import. */
 export const JUMP_TICKS = 60, PAN_TICKS = 6;
-/** A pan between jumps goes at most this share of a chunk from where the eye is told to be, as that word is late. */
-const PAN_SHARE = 0.8;
+/** A pan goes at most this share of a chunk from where the eye is told to be, once the eye is within SETTLED of a chunk of
+ * the last place sent; a jump waits JUMP_SLACK ticks past the server's limit, as the clocks and the wire differ. */
+const PAN_SHARE = 0.5, SETTLED = 0.25, JUMP_SLACK = 15;
 
 /** A refusal of CMD_EYE in words, by its code. */
 export const EYE_REFUSALS: Readonly<Record<number, string>> = {
@@ -39,6 +40,8 @@ export class DeskEye implements EyeLink {
   /** Where the view wants the eye, until it is sent there. */
   private want: { x: number; z: number; f: number } | null = null;
   private jumpAt = -Infinity;
+  /** The last place sent. */
+  private last: { x: number; z: number } | null = null;
   private panAt = -Infinity;
   /** Commands whose answers are awaited. */
   private readonly asked = new Set<number>();
@@ -80,23 +83,33 @@ export class DeskEye implements EyeLink {
     this.told = e.state;
     const w = this.want;
     if (!w || tick - this.panAt < PAN_TICKS) return;
-    const far = e.state === EYE_CLOSED || Math.hypot(w.x - e.x, w.z - e.z) > CHUNK_SIZE;
-    if (far && tick - this.jumpAt >= JUMP_TICKS) {
-      this.jumpAt = tick;
+    const jump = tick - this.jumpAt >= JUMP_TICKS + JUMP_SLACK;
+    // A closed eye opens anew, which the server does not limit as a jump.
+    if (e.state === EYE_CLOSED) return this.jump(w, tick);
+    // The eye as told is late: it stands near the last place sent once it has nearly come there, and only then is a
+    // place within PAN_SHARE of a chunk of it sure to be a pan to the server too.
+    const last = this.last, settled = !last || Math.hypot(e.x - last.x, e.z - last.z) < CHUNK_SIZE * SETTLED;
+    const d = Math.hypot(w.x - e.x, w.z - e.z);
+    if (settled && d <= CHUNK_SIZE * PAN_SHARE) {
       this.want = null;
       this.post(w.x, w.z, w.f);
-    } else if (!far) {
-      this.want = null;
-      this.post(w.x, w.z, w.f);
-    } else if (e.state !== EYE_CLOSED) {
-      // Too soon to jump: a pan of under a chunk toward it, and the rest after.
-      const d = Math.hypot(w.x - e.x, w.z - e.z), k = (CHUNK_SIZE * PAN_SHARE) / d;
+    } else if (jump) this.jump(w, tick);
+    else if (settled) {
+      // Too soon to jump: a pan toward it, and the rest after.
+      const k = (CHUNK_SIZE * PAN_SHARE) / d;
       this.post(e.x + (w.x - e.x) * k, e.z + (w.z - e.z) * k, w.f);
     }
   }
 
+  private jump(w: { x: number; z: number; f: number }, tick: number): void {
+    this.jumpAt = tick;
+    this.want = null;
+    this.post(w.x, w.z, w.f);
+  }
+
   private post(x: number, z: number, f: number): void {
     this.panAt = this.s.serverTick;
+    this.last = f > 0 ? { x, z } : null;
     const seq = eyeAt(this.s, x, z, f);
     this.sent++;
     if (seq !== 0) this.asked.add(seq);

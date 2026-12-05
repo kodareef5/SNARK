@@ -23,6 +23,8 @@ export const FAB_KEYS = 300;
 const PANEL = 0, HEAD = 2, POWER = 3, POWER_WORDS = 4, ORIGIN = 10, ORIGINS_MOST = 8, SEARCH = 20, NOW = 21, FOUND = 22, TILE = 30, TILES_MOST = 24,
   BACK = 105, PAGE = 106, ON = 107, WELL = 110, PICTURE = 111, NAME = 112, SUB = 113, WHY = 114, MATERIAL = 120, MATERIALS_MOST = 6, MAT_HEAD = 196,
   BATCH = 140, QUEUE = 144, SUPPLY = 145, JOBS = 150, JOB = 151, JOBS_MOST = 8, OUTS = 170, OUT = 171, OUTS_MOST = 6, NOTE = 190, GRID_WELL = 191;
+/** Keys from the base a test presses. */
+export const FAB_AT = { origin: ORIGIN, search: SEARCH, now: NOW, tile: TILE, batch: BATCH, queue: QUEUE, out: OUT } as const;
 const BATCHES = [1, 5, 10, 0] as const;
 const upper = (s: string): string => s.replaceAll("_", " ").toUpperCase();
 

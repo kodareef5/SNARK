@@ -111,6 +111,7 @@ export class SkyModel {
   insetL = 0;
   insetT = 0;
   insetR = 0;
+  insetB = 0;
   /** The found creature picked in a tracker, by its handle, or -1. */
   picked = -1;
   /** A strike's aim on the ground, with its radius in metres, or null; whether it is armed to fire. */
@@ -281,7 +282,7 @@ export function buildSky(f: UiFrame, m: SkyModel, W: number, H: number): void {
     f.text(KEY_SKY_AIM + 3, m.aimX + r + 4, m.aimY - 7, textWidth(words, S_TRACK_NOTE) + 4, S_TRACK_NOTE, words);
   }
   // North, and a bar of a round number of metres at the foot.
-  const left = f.left + m.insetL + 16, foot = H - f.bottom - 30, top = f.top + m.insetT, right = f.right + m.insetR;
+  const left = f.left + m.insetL + 16, foot = H - f.bottom - m.insetB - 30, top = f.top + m.insetT, right = f.right + m.insetR;
   f.text(KEY_SKY_NORTH, W - right - 92, top + 14, 24, S_FEED, "N");
   f.add(KEY_SKY_NORTH + 1, K_PANEL, W - right - 85.5, top + 32, 2, 12, S_CROSS).tint = 0xe9f3f7;
   const across = (m.ground * W) / H, metres = scaleMetres(across), bar = (metres / across) * W;
@@ -292,6 +293,8 @@ export function buildSky(f: UiFrame, m: SkyModel, W: number, H: number): void {
   const look = SKY_LOOKS[m.look]!.label;
   f.text(KEY_SKY_WORDS + 1, left, top + 12, 360, S_FEED, `SAT  ${look}  ${metresWords(m.ground)}`);
   f.text(KEY_SKY_WORDS + 2, left, top + 30, 360, S_FEED_SMALL_LEFT, `${m.place}  ${m.desk ? "DESK" : m.follow ? "ON YOU" : "FREE"}`);
-  const help = m.touch ? "PINCH ZOOM · DRAG PAN · HOLD FOR PINS" : `WHEEL ZOOM · ${m.free || m.desk ? "DRAG PAN · " : ""}RIGHT CLICK PINS · V LOOK${m.follow ? "" : " · H BACK"}${m.desk ? "" : " · ESC"}`;
+  // A desk's terminal says its own keys.
+  if (m.desk) return;
+  const help = m.touch ? "PINCH ZOOM · DRAG PAN · HOLD FOR PINS" : `WHEEL ZOOM · ${m.free ? "DRAG PAN · " : ""}RIGHT CLICK PINS · V LOOK${m.follow ? "" : " · H BACK"} · ESC`;
   f.text(KEY_SKY_WORDS + 3, W - right - 16 - textWidth(help, S_FEED_RIGHT), foot - 20, textWidth(help, S_FEED_RIGHT) + 2, S_FEED_RIGHT, help).alpha = 0.8;
 }
