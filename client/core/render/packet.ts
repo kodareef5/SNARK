@@ -658,7 +658,7 @@ export const WINDOW_AT = SECTION.window;
  */
 export const FIRES_AT = SECTION.fires;
 /**
- * fMirage: the frame's hot air (mirage.ts): 1 where its cards are drawn, the pixels a unit of their shift is, and the
+ * fMirage: the frame's hot air (mirage.ts): the cards' near and far range bits, the pixels a unit of their shift is, and the
  * phase of their waves, radians.
  */
 export const MIRAGE_AT = SECTION.mirage;

@@ -10,12 +10,16 @@ import "../../client/core/render/city-late.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { creatureFootfallDomain, FOOTFALL_NONE } from "../../shared/anim/creature.ts";
 import { AnimState, DIR_STEPS, LAYER_FLINCH } from "../../shared/anim/pose.ts";
+import { SEAT_DROP } from "../../shared/anim/seat.ts";
 import { boneToModel } from "../../shared/anim/skeleton.ts";
 import { effectOf, type PackDetails } from "../../shared/pack/details.ts";
 import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
-import { frozenPack } from "../fixtures/pack.ts";
+import { HELD_MUZZLE } from "../../shared/content/kinds/weapons.ts";
+import { SOURCE_SADDLE } from "../../client/core/emitters.ts";
+import { artTest } from "../fixtures/needs-art.ts";
+import { corePack, frozenPack } from "../fixtures/pack.ts";
 import { flatWorld } from "../fixtures/world.ts";
-import { GEAR_COUNT } from "../../shared/sim/entities.ts";
+import { GEAR_COUNT, GEAR_WORN } from "../../shared/sim/entities.ts";
 import { Viewpoint } from "../../client/core/viewpoint.ts";
 
 function yard(budget: number) {
@@ -118,6 +122,66 @@ test("visible creature pose and gait match submitted native rows during distance
     }
     if (budget === 1024) expect(cached).toBeGreaterThan(0);
     else expect(rigid).toBe(24);
+  }
+});
+
+artTest("a budgeted shark carries its rider and muzzle through the airborne pitch", () => {
+  const world = flatWorld(), scene = new Scene(world, world.reg, corePack());
+  const r = new RemoteSample(), cam = new Camera(), state = new AnimState();
+  const shark = world.kind("core:great_white_shark"), human = world.kind("core:survivor");
+  const saddle = world.kind("core:saddle_great_white_shark_tek"), rig = scene.characters.creature(shark)!.rig;
+  scene.assets.tier = { ...tierOf("medium"), bones: 70 }; scene.viewHeight = 480;
+  cam.x = 54; cam.y = 7; cam.z = 42; cam.aspect = 16 / 9;
+  state.grounded = false; state.pitch = 20; state.setTurn(2);
+  const hosts = 5, row = hosts - 1, rider = hosts;
+  for (let i = 0; i <= rider; i++) {
+    r.id[i] = 90 + i; r.x[i] = 54; r.y[i] = 7; r.z[i] = 58 + Math.min(i, row) * 4;
+    r.kind[i] = i === rider ? human : shark; r.anim[i] = i === rider ? 0 : state.pack();
+    if (i < rider) r.gear[i * GEAR_COUNT + GEAR_WORN] = saddle;
+  }
+  r.seat[rider] = r.id[row]! + 1; r.seatSlot[rider] = 1;
+  r.count = hosts + 1; r.tick = 70; r.yaw[row] = .3;
+  const p = scene.build(cam, r), host = submitted(p, r.id[row]!);
+  expect(host.rigid).toBe(true);
+  expect(submitted(p, r.id[rider]!).first).toBeGreaterThanOrEqual(0);
+  expect(p.boneCount).toBeLessThanOrEqual(70);
+  const shown = scene.characters.drawnPose(r.id[row]!, shark, r.tick)!;
+  const local = new Float64Array(3), seat = new Float64Array(12), rest = rig.rest;
+  const seated = rig.sockets.get(world.reg.saddleSeats[saddle]![0]!.socket!)!;
+  for (const s of [rig.sockets.get("plasma_l")!, seated]) {
+    const bind = transform(p, host.pose + s.bone, rest[s.bone * 3]! + s.x, rest[s.bone * 3 + 1]! + s.y, rest[s.bone * 3 + 2]! + s.z);
+    const position = transform(p, host.first, bind[0]!, bind[1]!, bind[2]!);
+    boneToModel(shown, s.bone, s.x, s.y, s.z, local);
+    const yaw = r.yaw[row]!, x = r.x[row]! - cam.x, y = r.y[row]! - cam.y, z = r.z[row]! - cam.z;
+    expect(position[0]!).toBeCloseTo(x + Math.cos(yaw) * local[0]! + Math.sin(yaw) * local[2]!, 4);
+    expect(position[1]!).toBeCloseTo(y + local[1]!, 4);
+    expect(position[2]!).toBeCloseTo(z - Math.sin(yaw) * local[0]! + Math.cos(yaw) * local[2]!, 4);
+    if (s === seated) {
+      expect(scene.characters.seat(shark, x, y, z, yaw, state, r.tick, seat, 1, undefined, saddle, r.id[row]!, true)).toBe(true);
+      for (let j = 0; j < 3; j++) expect(seat[j]! + SEAT_DROP * seat[4 + j * 3]!).toBeCloseTo(position[j]!, 4);
+    }
+  }
+  expect(Math.abs(p.bones[host.first * 12 + 6]!)).toBeGreaterThan(.7);
+});
+
+artTest("a moving shark fires each bolt within 10 cm of its drawn aperture", () => {
+  const world = flatWorld(), scene = new Scene(world, world.reg, corePack());
+  const r = new RemoteSample(), cam = new Camera(), state = new AnimState();
+  const shark = world.kind("core:great_white_shark"), saddle = world.kind("core:saddle_great_white_shark_tek");
+  const rig = scene.characters.creature(shark)!.rig, pulse = world.reg.saddlePulse[saddle]!;
+  scene.assets.tier = tierOf("high"); scene.viewHeight = 480;
+  cam.x = 60; cam.y = 8; cam.z = 45; cam.aspect = 16 / 9;
+  r.count = 1; r.id[0] = 93; r.kind[0] = shark; r.gear[GEAR_WORN] = saddle;
+  r.yaw[0] = .3; r.x[0] = 62; r.y[0] = 7; r.z[0] = 58; r.tick = 70;
+  state.grounded = false; state.pitch = 18; r.anim[0] = state.pack();
+  for (const barrel of [0, 1]) {
+    r.tick += 1; r.x[0]! += .3; r.y[0]! += .2;
+    const p = scene.build(cam, r), draw = submitted(p, 93);
+    const out = [0, 0, 0], socket = rig.sockets.get(pulse.sockets[barrel]!)!, off = socket.bone * 3;
+    expect(draw.rigid).toBe(false);
+    expect(scene.characters.firedFrom({ kind: SOURCE_SADDLE, id: 93, own: false, ammo: pulse.ammo, x: 60, y: 5, z: 55, barrel }, HELD_MUZZLE, out)).toBe(true);
+    const drawn = transform(p, draw.first + socket.bone, rig.rest[off]! + socket.x, rig.rest[off + 1]! + socket.y, rig.rest[off + 2]! + socket.z);
+    expect(Math.hypot(out[0]! - drawn[0]! - p.camX, out[1]! - drawn[1]! - p.camY, out[2]! - drawn[2]! - p.camZ)).toBeLessThan(.1);
   }
 });
 

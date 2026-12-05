@@ -561,7 +561,7 @@ export class Scene {
   private readonly hideVehicleContact = (id: number) => (this.souled?.hidden.has(id, this.now) ?? false) || this.characters.formingVehicle(id);
   /** What contact reads of the registry: bodies' sizes and vehicles' (contact.ts). */
   private readonly parkedContacts: ParkedContacts;
-  private readonly sizes: Pick<Registry, "bodyRadius" | "bodyHeight" | "vehicle" | "sportItem" | "sportBall">;
+  private readonly sizes: Pick<Registry, "bodyRadius" | "bodyHeight" | "tamedMove" | "vehicle" | "sportItem" | "sportBall">;
   private readonly seatTurn = new Float64Array(MAX_VIEW * 9);
   /**
    * The bodies in view this frame: which remote entity each is, its place (x, y, z, yaw), whether it gets only one bone,
@@ -1021,6 +1021,7 @@ export class Scene {
     p.beginFrame();
     if (++this.builds > 1 && !EFFECTS_CODE.code) askEffects().catch(() => {});
     this.effects()?.supplyDrops.beacons.begin();
+    this.mirage.begin();
     this.put.begin();
     this.hiding.on = false;
     this.nearStore.begin();
@@ -1188,7 +1189,7 @@ export class Scene {
       ["air support", this.airSupport],
       ["mounts", { draw: (f) => this.mountPass?.draw?.(f) }],
       ["map events", { update: (f) => this.mapEventPass?.update(f), draw: (f) => this.mapEventPass?.draw(f) }],
-      ["ion", { update: (f) => this.ionPass?.update(f), draw: (f) => this.ionPass?.draw(f) }],
+      ["ion", { update: (f) => this.ionPass?.update(f) }],
       ["beams", this.marks],
       ["rubble", { update: (f) => this.made?.rubble.update(f), draw: (f) => this.made?.rubble.draw(f) }],
       ["tree falls", { draw: () => { const trees = this.made?.treeFalls; if (trees && trees.count > 0) trees.frame(this.now, this.fallTree); } }],
@@ -1196,11 +1197,11 @@ export class Scene {
       ["things", this.loose],
       // Before the details, so a plunge's drops and mist are drawn over its sheets.
       ["splash meshes", { draw: (f) => this.splashMeshes?.draw(f) }],
-      ["details", { draw: (f) => this.showDetails(f.cam, f.remote) }],
+      ["details", { draw: this.showDetails }],
       // After the details, so a fire's flames are drawn over its own smoke and what lies round it.
       ["fires", { draw: (f) => this.fires.draw(p, f.cam, f.now) }],
       // After the details, so fire is drawn over the dust and smoke round it.
-      ["blasts", { draw: (f) => { this.made?.blasts.draw(p, f.cam, f.now, this.veiled); this.veiled(0); } }],
+      ["blasts", { draw: (f) => { this.made?.blasts.draw(p, f.cam, f.now, this.veiled); this.veiled(0); this.ionPass?.drawImpact(f); } }],
       // After what is see-through inside or behind a shell, which it veils.
       ["fields", { update: (f) => this.fieldPass()?.update(f), draw: (f) => this.fieldPass()?.draw(f) }],
       // Last but the viewer's own body: screens are the least of a frame.
@@ -1306,8 +1307,8 @@ export class Scene {
   }
 
   /** Small details (client/core/details/): the cut-out ones with the near opaque, the see-through ones after the sea. */
-  private showDetails(cam: Camera, remote: RemoteSample | null): void {
-    const p = this.packet;
+  private readonly showDetails = (f: Frame): void => {
+    const { cam, remote, packet: p } = f;
     const windscreens = this.characters.windscreens, cards = this.characters.rideCards();
     const { streetLamps, streetWires, fires, fireLights, souled } = this, fx = this.made;
     const soulStream = souled?.stream ?? null;
@@ -1318,7 +1319,6 @@ export class Scene {
     }
     fires.hour = this.hour;
     const mirage = this.mirage;
-    mirage.begin();
     fires.mirage = p.tier.post?.mirage ? mirage : null;
     fires.build(p, cam, this.world.structs, this.world.dims.chunksX, this.world.dims.chunksZ, this.now, this.assets.tier, this.viewHeight, fireLights);
     const fields = this.shots?.tekImpacts;
@@ -1344,7 +1344,7 @@ export class Scene {
       fx.splashes.frame(this.now, this.assets.tier);
       this.splashPasses(fx.splashes);
     }
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, (beacons?.count ?? 0) + (cards ? cards.tireContacts.count + cards.tireContacts.marks.count + cards.rotorBlur.count + cards.patrolLights.count + cards.thrusterPlumes.count : 0) + windscreens.count + roadLenses.count + streetLamps.count + streetWires.count + (fx?.damage.count ?? 0) + fires.count + (soulStream?.count ?? 0) + mirage.count + (fx?.dust.count ?? 0) + (blasts?.count ?? 0) + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, (beacons?.count ?? 0) + (cards ? cards.tireContacts.count + cards.tireContacts.marks.count + cards.rotorBlur.count + cards.patrolLights.count + cards.thrusterPlumes.count : 0) + windscreens.count + roadLenses.count + streetLamps.count + streetWires.count + (fx?.damage.count ?? 0) + fires.count + (soulStream?.count ?? 0) + mirage.count + (this.ionPass?.count ?? 0) + (fx?.dust.count ?? 0) + (blasts?.count ?? 0) + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
@@ -1385,6 +1385,7 @@ export class Scene {
     // The hot air, in no draw: a shell with a light target draws it apart (mirage.ts). Before the clouds, which take
     // every card that is left, so its cards are within the room kept for them above.
     mirage.frame(p, p.tier, this.now, this.viewHeight);
+    this.ionPass?.draw(f);
     // The clouds' puffs after them, in the depth ranges they reach, as they may be seen from far off (clouds.ts).
     const seen = p.detailCount;
     const solid = this.clouds.write(p, cam, remote, this.cloudRange);
@@ -1419,7 +1420,7 @@ export class Scene {
     veil.count = glassAndNumbers - numbers;
     veil.passes = fx ? fx.damage.passes(cam) : 0;
     if (!veil.held) this.put.drawDetails(numbers, veil.count, DRAW_BLEND, veil.passes);
-  }
+  };
 
   /**
    * The wardrobe of body `id` into `out`, from the viewer's own body or the remote entities being drawn; false for one
@@ -1465,7 +1466,7 @@ export class Scene {
         const y = remote.y[i]! - cam.y;
         const z = remote.z[i]! - cam.z;
         if (!cam.boxVisible(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1)) continue;
-        st.unpack(remote.anim[i]!);
+        remote.pose(st, i);
         const sport = this.sizes.sportBall[this.sizes.sportItem[kind]!];
         if (sport) {
           const heading = st.pitch * Math.PI / PITCH_STEPS;
@@ -1556,7 +1557,7 @@ export class Scene {
       const j = own.attachment && remote ? indexOfId(remote, own.attachment.host) : -1;
       if (j >= 0 && remote!.gen[j] === own.attachment!.generation) {
         const vehicle = ch.vehicle(remote!.kind[j]!) ? remoteVehiclePose(remote!, j, this.vehiclePose) : undefined, ms = this.mountState;
-        ms.unpack(remote!.anim[j]!, remote!.cue[j]!);
+        remote!.pose(ms, j);
         ms.seed = bodySeed(remote!.id[j]!);
         const v = this.viewed[j]!;
         if (ch.seat(remote!.kind[j]!, remote!.x[j]! - cam.x, remote!.y[j]! - cam.y, remote!.z[j]! - cam.z, remote!.yaw[j]!, ms, remote!.tick, at, own.attachment!.slot, vehicle, remote!.gear[j * GEAR_COUNT + GEAR_WORN]!, remote!.id[j]!, v >= 0 && this.bodyRigid[v] !== 0, remote!.grown[j] ? youngScale(this.birthScale[remote!.kind[j]!]!, remote!.span[j]!, remote!.grown[j]!, remote!.tick) : 1, this.ownRiderFit)) {
@@ -1645,7 +1646,7 @@ export class Scene {
     for (let o = n - 1; o >= 0 && need > budget; o--) {
       const k = order[o]! % MAX_VIEW;
       const i = from[k]!;
-      st.unpack(remote.anim[i]!, remote.cue[i]!, remote.emote[i]!, remote.react[i]!, remote.stride[i]!);
+      remote.pose(st, i);
       // An open panel needs its live hinge: a shared closed pose would put cover back in the doorway.
       if (remote.vehicleDoors[i] && this.sizes.vehicle[remote.kind[i]!]?.breakablePanels) continue;
       const mount = this.bodyMount[k]!, slot = remote.seatSlot[i]!;
@@ -1685,7 +1686,7 @@ export class Scene {
       const j = mount;
       const x = remote.x[j]! - p.camX, y = remote.y[j]! - p.camY, z = remote.z[j]! - p.camZ;
       const ms = this.mountState;
-      ms.unpack(remote.anim[j]!, remote.cue[j]!);
+      remote.pose(ms, j);
       ms.seed = bodySeed(remote.id[j]!);
       const vehicle = ch.vehicle(remote.kind[j]!) ? remoteVehiclePose(remote, j, this.vehiclePose) : undefined;
       saddle = remote.gear[j * GEAR_COUNT + GEAR_WORN]!;
@@ -1715,7 +1716,7 @@ export class Scene {
   private addRemote(remote: RemoteSample, i: number, at: Float64Array, k: number, rigid: boolean, unseen: boolean, rank = MAX_VIEW): void {
     const st = this.state;
     const kind = remote.kind[i]!;
-    st.unpack(remote.anim[i]!, remote.cue[i]!, remote.emote[i]!, remote.react[i]!, remote.stride[i]!);
+    remote.pose(st, i);
     st.seed = bodySeed(remote.id[i]!);
     const look = remote.hasLook[i] !== 0 ? remote.look : null;
     const size = remote.grown[i] !== 0 ? youngScale(this.birthScale[kind]!, remote.span[i]!, remote.grown[i]!, remote.tick) : 1;

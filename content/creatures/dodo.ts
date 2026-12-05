@@ -59,7 +59,7 @@ export const DODO_EGG_FERTILE: ItemDef = { ...kept, id: "core:dodo_egg_fertile",
 
 export const DODO: readonly Def[] = [
   {
-    type: "species", class: "creature",
+    type: "species", class: "creature", knockable: true,
     id: "core:dodo",
     tag: "dodo",
     mesh: "core:dodo",

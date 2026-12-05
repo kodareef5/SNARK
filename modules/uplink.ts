@@ -39,6 +39,12 @@ const SETTINGS: readonly SettingDecl[] = [
   { name: "UplinkIonCannonWarning", kind: "number", default: 12, min: 0, max: 600, doc: "Seconds of warning before an ion strike lands.", public: true, live: true },
   { name: "UplinkIonCannonRadius", kind: "number", default: 10, min: 1, max: 60, doc: "Metres an ion strike reaches from where it lands.", public: true, live: true },
   { name: "UplinkIonCannonDamage", kind: "number", default: 15000, min: 0, max: 100000, doc: "Damage an ion strike does where it lands, fading to none at its reach.", public: true, live: true },
+  { name: "UplinkIonCannonWarnReach", kind: "number", default: 1000, min: 0, max: 100000, doc: "Bodies within this many metres along the ground receive the warning. Sky eyes over the target also receive it.", public: true, live: true },
+  { name: "UplinkIonCannonRange", kind: "number", default: 0, min: 0, max: 100000, doc: "Maximum target distance in metres along the ground from the dish that fires. Zero reaches the whole map.", public: true, live: true },
+  { name: "UplinkIonCannonChargesPerStrike", kind: "whole", default: 1, min: 1, max: 100, doc: "Ion charges the dish spends on one strike.", public: true, live: true },
+  { name: "UplinkIonCannonStructureDamageMultiplier", kind: "number", default: 1, min: 0, max: 100, doc: "Scales an ion strike's damage to structures, including city pieces.", public: true, live: true },
+  { name: "UplinkIonCannonShieldDamageMultiplier", kind: "number", default: 1, min: 0, max: 100, doc: "Scales an ion strike's damage to shield pools. A shield still stops the beam at zero.", public: true, live: true },
+  { name: "UplinkIonCannonNamesCaller", kind: "bool", default: false, doc: "The warning and the victim's death note name the tribe that fired.", public: true, live: true },
 ];
 
 interface Bag {
@@ -220,6 +226,12 @@ function uplink(m: ModuleContext): void {
     e.data.warning = num("UplinkIonCannonWarning");
     e.data.radius = num("UplinkIonCannonRadius");
     e.data.damage = num("UplinkIonCannonDamage");
+    e.data.warnReach = num("UplinkIonCannonWarnReach");
+    e.data.range = num("UplinkIonCannonRange");
+    e.data.charges = num("UplinkIonCannonChargesPerStrike");
+    e.data.structureDamage = num("UplinkIonCannonStructureDamageMultiplier");
+    e.data.shieldDamage = num("UplinkIonCannonShieldDamageMultiplier");
+    e.data.namesCaller = on("UplinkIonCannonNamesCaller");
     e.data.admin = m.perms.has(Number(e.data.pid), "Uplink.admin");
   });
 

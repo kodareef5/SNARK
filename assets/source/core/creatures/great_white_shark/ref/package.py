@@ -15,7 +15,9 @@ ROOT = ASSET.parents[4]
 TITLES = {
     'swim_idle': 'Glide', 'swim': 'Cruise', 'swim_sprint': 'Sprint', 'swim_turn': 'Banked turn',
     'swim_ascend': 'Climb', 'swim_descend': 'Dive', 'attack': 'Bite', 'flinch': 'Hit reaction',
-    'idle': 'Rest', 'torpor_in': 'Lose balance', 'torpor_idle': 'Unconscious',
+    'swim_surge': 'Surge', 'jump': 'Breach', 'fall': 'Airborne',
+    'land_swim': 'Water entry', 'land': 'Beach landing', 'idle': 'Beached',
+    'torpor_in': 'Lose balance', 'torpor_idle': 'Unconscious',
     'torpor_eat': 'Taming meal', 'torpor_out_swim': 'Recover', 'death': 'Death',
 }
 
@@ -117,10 +119,10 @@ Open library.html in a web browser. If you downloaded the review ZIP, extract it
 Armor opens on the new shield in three-quarter view. Compare profiles to wipe between
 the previous saddle and revised plates at the same scale and swim frame. Armored turn
 shows the moving fin and tail guards. Ride has the two mounted game recordings, the
-hands and boots, and the driving camera. Motion has the 14 native shark actions.
+hands and boots, and the driving camera. Motion has the native shark actions.
 Materials compares the distance meshes and three texture formats served by the game.
 
-The two GLBs each embed the body, chosen saddle, materials, skeleton and all 14 actions.
+The two GLBs each embed the body, chosen saddle, materials, skeleton and actions.
 Great-White-Shark-motion.mp4 is the chaptered reel. The review page also lets you
 pause and step each action one frame at a time.
 

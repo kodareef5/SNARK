@@ -12,8 +12,8 @@ import { washDepth } from "./render/swash.ts";
  * plunge: a body falls in. slap: a hull lands flat or fast across the water. step: a foot in shallow water. skim: a low,
  * fast touch, a flyer or a body skipping. shot: a round crossing the surface.
  */
-export type WaterHitKind = "plunge" | "slap" | "step" | "skim" | "shot";
-const KIND_CODE: Record<WaterHitKind, number> = { plunge: 1, slap: 2, step: 3, skim: 4, shot: 5 };
+export type WaterHitKind = "plunge" | "slap" | "step" | "skim" | "shot" | "breach";
+const KIND_CODE: Record<WaterHitKind, number> = { plunge: 1, slap: 2, step: 3, skim: 4, shot: 5, breach: 6 };
 
 /** One thing meeting water. Lengths in metres, speeds in metres a second, all in the world. */
 export class WaterHit {
@@ -39,6 +39,7 @@ export class WaterHit {
   contactYaw = 0;
   contactAspect = 1;
   contactLead = 0;
+  breachEntry = false;
   /** The body's entity id and its registry kind; -1 and the ammo's kind for a shot. */
   id = -1;
   body = -1;
@@ -97,6 +98,7 @@ export class WaterHitRing {
     h.contactYaw = 0;
     h.contactAspect = 1;
     h.contactLead = 0;
+    h.breachEntry = false;
     h.id = id;
     h.body = body;
     h.seed = waterHitSeed(id, kind, tick);

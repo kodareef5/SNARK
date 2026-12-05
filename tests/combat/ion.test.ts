@@ -143,6 +143,124 @@ test("the warning reaches bodies near and a sky eye over the place, not a body f
   for (const s of [ada, bob, cid]) expect(ionOf(s).strikes[0]!.struck).toBeGreaterThan(0);
 });
 
+test("the firing dish measures target range along the ground before spending", () => {
+  const c = ionCamp();
+  const { h, ada, device } = c;
+  const dish = h.host.devices.byId.get(device)!;
+  const x = dish.x + 60, z = dish.z;
+  c.setting("UplinkIonCannonRange", 59.9);
+  expect(fire(h, ada, x, z)).toBe(RESULT_FAR);
+  expect([charges(h, device), h.host.ion.readyOf(device), h.host.ion.warning]).toEqual([1, 0, 0]);
+  c.setting("UplinkIonCannonRange", 60);
+  expect(fire(h, ada, x, z)).toBe(RESULT_OK);
+});
+
+test("warning reach includes its ground edge and stays fixed for each strike", () => {
+  const c = ionCamp({ rules: { UplinkIonCannonCooldown: 0, UplinkIonCannonWarning: 4 } });
+  const { h, ada, bob, device } = c;
+  charge(h, device, 1);
+  lookAt(c, FIELD.x, FIELD.z);
+  bobAt(c, FIELD.x + 31, FIELD.z);
+  c.setting("UplinkIonCannonWarnReach", 30);
+  expect(fire(h, ada, FIELD.x, FIELD.z)).toBe(RESULT_OK);
+  expect(ionOf(ada).strikes.length).toBe(1);
+  c.setting("UplinkIonCannonWarnReach", 50);
+  h.run(1100);
+  expect(ionOf(bob).strikes.length).toBe(0);
+  stand(h, h.ent(bob), FIELD.x + 30, FIELD.z, 10);
+  h.run(1100);
+  expect(ionOf(bob).strikes.length).toBe(1);
+  landed(h);
+  bobAt(c, FIELD.x + 49, FIELD.z);
+  expect(fire(h, ada, FIELD.x, FIELD.z)).toBe(RESULT_OK);
+  h.run(100);
+  expect(ionOf(bob).strikes.at(-1)?.struck).toBe(-1);
+});
+
+test("a restart refunds the exact cost across the dish and its caller", () => {
+  const c = ionCamp({ save: true, rules: { UplinkIonCannonWarning: 60 } });
+  const { h, ada, device } = c;
+  c.setting("UplinkIonCannonChargesPerStrike", 6);
+  charge(h, device, 4);
+  expect(fire(h, ada, FIELD.x, FIELD.z)).toBe(RESULT_SHORT);
+  expect([charges(h, device), h.host.ion.warning, h.host.ion.readyOf(device)]).toEqual([5, 0, 0]);
+  charge(h, device, 1);
+  expect(fire(h, ada, FIELD.x, FIELD.z)).toBe(RESULT_OK);
+  expect(charges(h, device)).toBe(0);
+  c.setting("UplinkIonCannonChargesPerStrike", 2);
+  charge(h, device, 3);
+  h.host.items.mint(h.host.devices.byId.get(device)!.rec, id("element"), 10000);
+  h.run(500);
+  const next = restart(h);
+  const back = survivor(next, "ada");
+  next.run(300);
+  expect(charges(next, device)).toBe(5);
+  expect(next.host.items.inv(record(next, back)).total(id("ion_charge"))).toBe(4);
+  expect(next.host.ion.readyOf(device)).toBe(0);
+  next.host.shutdown();
+});
+
+test("the structure multiplier scales a built hit and leaves body damage alone", () => {
+  const c = ionCamp({ rules: { UplinkIonCannonCooldown: 0, UplinkIonCannonDamage: 40 } });
+  const { h, ada, bob, device } = c;
+  charge(h, device, 1);
+  const kind = h.reg.index.get("core:foundation_stone")!;
+  const ref = h.world.structs.add(kind, FIELD.x + 4, h.reg.halfY[kind]!, FIELD.z, 0, c.blues, 10000);
+  const hit = (): number => {
+    bobAt(c, FIELD.x - 1, FIELD.z);
+    const before = hp(h, ref);
+    expect(fire(h, ada, FIELD.x, FIELD.z)).toBe(RESULT_OK);
+    landed(h);
+    expect(h.host.combat.last.victim).toBe(record(h, bob).pid);
+    return before - hp(h, ref);
+  };
+  const base = hit(), body = h.host.combat.last.damage;
+  expect(base).toBeGreaterThan(0);
+  expect(body).toBeGreaterThan(0);
+  c.setting("UplinkIonCannonStructureDamageMultiplier", 0.5);
+  expect(hit()).toBeCloseTo(base / 2, 2);
+  expect(h.host.combat.last.damage).toBeCloseTo(body, 2);
+});
+
+test("the shield multiplier scales both a direct beam and the blast beside it", () => {
+  const c = ionCamp({ rules: { UplinkIonCannonCooldown: 0, UplinkIonCannonDamage: 100 } });
+  const { h, ada, device } = c;
+  charge(h, device, 2);
+  const shield = c.fields.m!.fields.raise(strangerShell(FIELD.x, 0, FIELD.z, 12, { owner: c.blues }));
+  h.run(100);
+  const hit = (offset: number): number => {
+    c.fields.lines.length = 0;
+    expect(fire(h, ada, FIELD.x + offset, FIELD.z)).toBe(RESULT_OK);
+    landed(h);
+    const hits = c.fields.lines.filter((line) => line.startsWith(`struck ${shield} `));
+    expect(hits.length).toBe(1);
+    return Number(hits[0]!.split(" ")[2]);
+  };
+  const edge = hit(15);
+  expect(edge).toBeGreaterThan(0);
+  expect(edge).toBeLessThan(100);
+  c.setting("UplinkIonCannonShieldDamageMultiplier", 0.25);
+  expect(Math.abs(hit(15) - edge / 4)).toBeLessThan(1);
+  expect(hit(0)).toBe(25);
+});
+
+test("ion settings refuse invalid values and keep their defaults", () => {
+  const { h } = ionCamp();
+  const rules = h.host.rules;
+  for (const [setting, value, bad] of [
+    ["UplinkIonCannonWarnReach", 1000, [-1, 100001]],
+    ["UplinkIonCannonRange", 0, [-1, 100001]],
+    ["UplinkIonCannonChargesPerStrike", 1, [0, 1.5, 101]],
+    ["UplinkIonCannonStructureDamageMultiplier", 1, [-1, 101]],
+    ["UplinkIonCannonShieldDamageMultiplier", 1, [-1, 101]],
+  ] as const) {
+    for (const n of bad) expect(rules.assign(setting, String(n), "console")).toContain("wants");
+    expect(rules.num(setting)).toBe(value);
+  }
+  expect(rules.assign("UplinkIonCannonNamesCaller", "maybe", "console")).toContain("wants True or False");
+  expect(rules.on("UplinkIonCannonNamesCaller")).toBe(false);
+});
+
 test("a roof takes the strike and the stranger under it lives; in the open he does not", () => {
   const c = ionCamp({ rules: { UplinkIonCannonCooldown: 0 } });
   const { h, ada, bob, device } = c;

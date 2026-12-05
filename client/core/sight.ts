@@ -13,7 +13,7 @@ import { CMD_GAZE, GAZE_FARTHEST, GAZE_REACH } from "../../shared/net/protocol.t
 import { smooth } from "../../shared/anim/pose.ts";
 import { ACT_SWING, FISTS, HOLD_HANDS, HOLD_TOOL } from "../../shared/sim/weapon.ts";
 import { KICK_UNIT, breathShare, scopeFitted, shotCone, sway, swayOut } from "../../shared/sim/aim.ts";
-import { BTN_PRIMARY, BTN_SECONDARY, BTN_VISOR, GLIDE_DIVE, JET_BOOST } from "../../shared/sim/character.ts";
+import { BTN_PRIMARY, BTN_SECONDARY, BTN_VISOR, GLIDE_DIVE, JET_BOOST, MODE_SWIM } from "../../shared/sim/character.ts";
 import { SUIT_STEP_DEFAULT } from "../../shared/sim/suit-params.ts";
 import { FLAG_ON, type Inventory } from "../../shared/sim/items.ts";
 import { HIT_NONE, castWorld, lookDirection, rayHit } from "../../shared/world/ray.ts";
@@ -28,6 +28,8 @@ import { SHAKE_MOST, SHAKE_TOUCH } from "./view/shake.ts";
 
 /** Metres a second from which a suit's boost begins to widen the view. */
 const BOOST_VIEW_FROM = 12;
+const easeBurst = (was: number, want: number, dt: number): number =>
+  was + (want - was) * (1 - Math.exp(-Math.max(0, dt) / (want > was ? 250 / 3 : 600 / 3)));
 /** Radians the view opens by at a glider's dive speed. */
 const GLIDE_FOV = (6 * Math.PI) / 180;
 /** A thruster car's boost: how much wider the view opens, and how far it shakes, radians. */
@@ -282,6 +284,10 @@ export class Sight implements FramePart {
       lookPitch += this.shook[1]!;
     }
     const shake = f.scene.fx?.blasts.shake;
+    if (session.breachShake > 0) {
+      if (shake && settings.viewShake) shake.add(session.breachShake, nowMs);
+      session.breachShake = 0;
+    }
     if (shake && settings.viewShake && shake.ringing(nowMs)) {
       // A blast near, or the viewer's own launcher, shakes the view; the look sent does not move.
       shake.turn(nowMs, f.ui.touch ? SHAKE_TOUCH : SHAKE_MOST, this.shook);
@@ -297,9 +303,16 @@ export class Sight implements FramePart {
     const suit = (session.registry.tamedMove[session.own.kind]?.suit ?? SUIT_STEP_DEFAULT).raw;
     const boosted = alive && session.driving < 0 && !passenger && session.own.jetThrust === JET_BOOST;
     const pace = boosted ? Math.max(0, Math.min(1, (Math.hypot(session.own.vx, session.own.vy, session.own.vz) - BOOST_VIEW_FROM) / Math.max(1, suit.boostSpeed - BOOST_VIEW_FROM))) : 0;
-    view.boosting += (pace - view.boosting) * (1 - Math.exp(-Math.max(0, dt) / (pace > view.boosting ? 250 / 3 : 600 / 3)));
+    view.boosting = easeBurst(view.boosting, pace, dt);
     view.boostBack = suit.viewBack;
-    const widen = sighting || glassUp || visorUp ? 0 : ((suit.viewWiden * Math.PI) / 180) * view.boosting;
+    const shark = alive && session.driving >= 0 ? reg.tamedMove[session.own.kind] : null;
+    const rows = shark?.breach?.raw, own = session.own;
+    const swim = rows && own.mode === MODE_SWIM ? shark!.swimSpeed * shark!.swimSprintMul : 0;
+    const surge = swim && rows ? Math.max(0, Math.min(1, (Math.hypot(own.vx, own.vy, own.vz) - swim) / Math.max(.1, rows.surgeSpeed - swim))) : 0;
+    const air = rows && own.mode !== MODE_SWIM && !own.grounded ? 1 : 0;
+    view.surgeView = easeBurst(view.surgeView, Math.max(surge, air), dt);
+    view.breachView = easeBurst(view.breachView, air, dt);
+    const widen = sighting || glassUp || visorUp ? 0 : (suit.viewWiden * view.boosting + (rows?.surgeViewWiden ?? 0) * view.surgeView) * Math.PI / 180;
     // A glass's lenses are drawn as a scope's are (ui/hud.ts buildReticle), two and no posts.
     shown.scope = (sighting && sight === "scope") || glassUp;
     // The scope's window spans less of the screen the more it magnifies; the eye off its axis, as the body moves, a shot

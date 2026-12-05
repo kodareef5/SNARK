@@ -53,9 +53,9 @@ export function lyingPose(): Solved {
 }
 
 /** The ragdoll of a survivor going limp at (x, y, z) facing `yaw` radians, as the wire has them: standing, or `down` lying. */
-export function layHuman(x: number, y: number, z: number, yaw: number, down = false): Ragdoll {
+export function layHuman(x: number, y: number, z: number, yaw: number, down = false, reuse?: Ragdoll): Ragdoll {
   const now = down ? lyingPose() : standingPose();
-  const r = new Ragdoll(HUMAN, HUMAN_RAGDOLL);
+  const r = reuse ?? new Ragdoll(HUMAN, HUMAN_RAGDOLL);
   r.start(now, now, x, y, z, yaw, 1);
   return r;
 }

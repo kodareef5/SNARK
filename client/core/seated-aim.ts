@@ -65,7 +65,7 @@ export class SeatedAim {
     } else {
       const seat = saddleSeat(this.reg, r.gear[host * GEAR_COUNT + GEAR_WORN]!, slot);
       if (!seat) return false;
-      const ms = this.hostState; ms.unpack(r.anim[host]!, r.cue[host]!); ms.seed = bodySeed(r.id[host]!);
+      const ms = this.hostState; r.pose(ms, host); ms.seed = bodySeed(r.id[host]!);
       seatOn(this.creatures[r.kind[host]!] ?? null, seat, ms, r.tick, r.x[host]!, r.y[host]!, r.z[host]!, r.yaw[host]!, this.saddle);
       this.body.saddle(this.human, st, poseTick, this.saddle, seat, yaw, rest);
     }
@@ -86,7 +86,7 @@ export class SeatedAim {
   }
 
   private remote(r: RemoteSample, i: number): boolean {
-    const st = this.st; st.unpack(r.anim[i]!, r.cue[i]!, r.emote[i]!, r.react[i]!, r.stride[i]!); st.seed = bodySeed(r.id[i]!);
+    const st = this.st; r.pose(st, i); st.seed = bodySeed(r.id[i]!);
     wield(st, this.reg, r.gear[i * GEAR_COUNT + GEAR_HELD]!);
     return this.pose(r, r.kind[i]!, r.seat[i]!, r.seatGen[i]!, r.seatSlot[i]!, st, r.yaw[i]!, r.tick);
   }

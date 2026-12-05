@@ -5,11 +5,12 @@
 // m/s along the ground, 1 to 3.5 up, and turning at up to 8 radians a second on each axis, the most a car's impact gives
 // a body (server/vehicle-contacts.ts).
 //
-// `bun tools/bench/physics-rows.ts [--runs n] [--cpu] [falls|crowd|corpses]` runs these alone, n times each, and gives
-// each figure's median over the runs and its spread. With --cpu the lane is timed by the process's CPU time, which a
-// machine busy with other work does not stretch; without, by the wall clock, as the server times it.
+// `bun tools/bench/physics-rows.ts [--runs n] [--cpu|--thread] [--pace] [falls|breach|crowd|corpses]` runs these alone, n times each, and gives
+// each figure's median and spread, and the worst breach tick across all runs. With --cpu the lane uses the process's CPU time, which a
+// machine busy with other work does not stretch. --thread times the Linux game thread alone. The default is the wall clock.
+// For a warmed 30 Hz breach run on Linux: breach --pace --warm --cores=22,23 --runs 5 (game, runtime workers).
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { GOAL_WALK } from "../../server/behavior.ts";
 import { FALLS_MOST } from "../../server/falls.ts";
 import { LANE_RESERVE_MS, LANE_ROW, LANE_ROWS, type LaneRowName } from "../../server/lane.ts";
@@ -19,6 +20,7 @@ import { Rng } from "../../shared/rng.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
+import { sharkBridges } from "../../tests/fixtures/shark-breach.ts";
 import { Harness } from "../../tests/fixtures/net.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { survivorKind } from "../../shared/sim/blockers.ts";
@@ -45,6 +47,8 @@ type Row = (name: string, value: number, unit: string, budget?: number | null) =
 export interface PhysicsRun {
   clock?: () => number;
   seed?: number;
+  /** Space the timed breach ticks as a 30 Hz server does, including off-tick time for runtime workers. */
+  pace?: boolean;
   /** Where the braking car of the crowd run starts to brake, its z in metres: 92.5, the crowd's third rank, unless given. */
   brakeAt?: number;
 }
@@ -55,6 +59,37 @@ export const cpuMs = (): number => {
   return (u.user + u.system) / 1000;
 };
 const wallMs = (): number => performance.now();
+
+/** High-resolution CPU time on the simulation thread, excluding Bun's background collection and compilation. */
+async function gameThreadClock(): Promise<() => number> {
+  const { dlopen, FFIType, ptr } = await import("bun:ffi");
+  const libc = dlopen("libc.so.6", { clock_gettime: { args: [FFIType.i32, FFIType.ptr], returns: FFIType.i32 } });
+  const time = new BigInt64Array(2), address = ptr(time);
+  return () => {
+    libc.symbols.clock_gettime(3, address);
+    return Number(time[0]) * 1000 + Number(time[1]) / 1e6;
+  };
+}
+
+/** Pins the simulation thread and existing runtime workers to distinct logical CPUs on Linux. */
+async function corePair(spec: string): Promise<() => void> {
+  const match = /^(\d+),(\d+)$/.exec(spec);
+  if (!match) throw new Error("--cores takes game,worker CPU numbers");
+  const game = Number(match[1]), worker = Number(match[2]);
+  if (game === worker || Math.max(game, worker) >= 1024) throw new Error("Choose two distinct CPUs below 1024");
+  const { dlopen, FFIType, ptr } = await import("bun:ffi");
+  const libc = dlopen("libc.so.6", { sched_setaffinity: { args: [FFIType.i32, FFIType.u64, FFIType.ptr], returns: FFIType.i32 } });
+  const mask = new Uint8Array(128), address = ptr(mask);
+  return () => {
+    for (const name of readdirSync("/proc/self/task")) {
+      const tid = Number(name), cpu = tid === process.pid ? game : worker;
+      mask.fill(0); mask[cpu >> 3] = 1 << (cpu & 7);
+      if (libc.symbols.sched_setaffinity(tid, BigInt(mask.byteLength), address) !== 0 && existsSync(`/proc/self/task/${tid}`)) {
+        throw new Error(`Could not pin thread ${tid} to CPU ${cpu}`);
+      }
+    }
+  };
+}
 
 const TICK_MS = 1000 / 30;
 
@@ -413,6 +448,51 @@ export function benchFalls(section: Section, record: Row, walled: boolean, run: 
   }
 }
 
+const BREACH_WORST = "full lane including activation, worst tick across runs";
+
+/** Times the lane through a breach that throws every rider and mount on the same tick. */
+export function benchSharkFalls(section: Section, record: Row, count: number, run: PhysicsRun): void {
+  const { h, falls, pairs, strike } = sharkBridges(count, run.seed);
+  try {
+    const physics: number[] = [], pair: number[] = [], activations: number[] = [];
+    let size = 0;
+    // Repeated impacts share a running server, as they do in a fight. The first warms the simulation.
+    for (let wave = 0; wave <= 5; wave++) {
+      strike();
+      const meter = new Meter(h, run.clock ?? wallMs);
+      let next = performance.now() + TICK_MS;
+      const tick = () => {
+        if (run.pace) {
+          Bun.sleepSync(Math.max(0, next - performance.now()));
+          next = performance.now() + TICK_MS;
+        }
+        h.server.tick();
+      };
+      for (let i = 0; i < 3 && !falls.count; i++) tick();
+      if (falls.count !== count * 2) throw new Error("The bridge did not throw every pair together");
+      const activation = meter.physics.length - 1;
+      size = falls.motion(pairs[0]!.e)!.data.length;
+      while (meter.physics.length < 120 && falls.count === count * 2) tick();
+      meter.stop();
+      if (wave > 0) {
+        physics.push(...meter.physics.slice(activation));
+        pair.push(...meter.row("falls").slice(activation));
+        activations.push(meter.physics[activation]!);
+      }
+      for (let t = 0; t < 120 && falls.count; t++) h.server.tick();
+      if (falls.count) throw new Error("A body did not recover");
+    }
+    section(`${count} shark and rider pair${count === 1 ? "" : "s"} striking a bridge together`);
+    record("shark checkpoint per watcher", size, "B");
+    record("ticks per wave from impact to the first recovery", physics.length / activations.length, "");
+    record("falls row per pair, median", at(pair, .5) / count, "ms", .3);
+    record("full lane on the activation tick, median", at(activations, .5), "ms", LANE_RESERVE_MS);
+    record("full lane including activation, median", at(physics, .5), "ms", LANE_RESERVE_MS);
+    record("full lane including activation, 99th percentile", at(physics, .99), "ms", LANE_RESERVE_MS);
+    record(BREACH_WORST, at(physics, 1), "ms", LANE_RESERVE_MS);
+  } finally { h.host.shutdown(); }
+}
+
 /**
  * A car someone drives at 15 m/s along +Z through 60 bodies, 4 abreast 0.8 m apart and 15 deep 1.2 m apart, every third
  * a dodo; until every survivor it knocked down has risen.
@@ -561,7 +641,10 @@ if (import.meta.main) {
   const argv = process.argv.slice(2);
   const runsAt = argv.indexOf("--runs");
   const runs = runsAt >= 0 ? Number(argv[runsAt + 1]) : 3;
-  const clock = argv.includes("--cpu") ? cpuMs : wallMs;
+  const thread = argv.includes("--thread");
+  const pair = argv.find(a => a.startsWith("--cores="))?.slice(8);
+  const pin = pair ? await corePair(pair) : () => {};
+  const clock = thread ? await gameThreadClock() : argv.includes("--cpu") ? cpuMs : wallMs;
   const only = argv.filter((a, i) => !a.startsWith("--") && argv[i - 1] !== "--runs");
   const want = (name: string): boolean => only.length === 0 || only.includes(name);
   // Each figure by its section and name, a value a run.
@@ -575,13 +658,20 @@ if (import.meta.main) {
     kept.set(key, row);
   };
   const load = (): string => readFileSync("/proc/loadavg", "utf8").split(" ")[0]!;
-  console.log(`timed by ${clock === cpuMs ? "the process's CPU time" : "the wall clock"}, ${runs} runs`);
+  console.log(`timed by ${thread ? "the game thread's CPU time" : clock === cpuMs ? "the process's CPU time" : "the wall clock"}, ${runs} runs`);
+  if (argv.includes("--warm") && want("breach")) {
+    benchSharkFalls(() => {}, () => {}, 8, { clock });
+    console.log("warmed eight shark and rider pairs before measuring");
+  }
+  if (pair) console.log(`CPU pair (game, runtime workers) ${pair}`);
   for (let r = 1; r <= runs; r++) {
-    const from = load(), run = { clock, seed: r };
+    pin();
+    const from = load(), run = { clock, seed: r, pace: argv.includes("--pace") };
     if (want("falls")) {
       benchFalls(section, record, true, run);
       benchFalls(section, record, false, run);
     }
+    if (want("breach") || only.includes("falls")) for (const count of [1, 8]) benchSharkFalls(section, record, count, run);
     if (want("crowd")) for (const drive of ["straight", "turning", "braking"] as const) benchCrowd(section, record, run, drive);
     if (want("corpses")) benchRexCorpses(section, record, run);
     console.log(`run ${r}: load ${from} at its start, ${load()} at its end`);
@@ -591,8 +681,8 @@ if (import.meta.main) {
   for (const [key, row] of kept) {
     const [head, name] = key.split("\n") as [string, string];
     if (head !== last) console.log(`\n${(last = head)}`);
-    const mid = at(row.values, 0.5);
-    const verdict = row.budget === null ? "" : mid <= row.budget ? `  ok (budget ${row.budget})` : `  MISS (budget ${row.budget})`;
-    console.log(`  ${name.padEnd(56)} ${fixed(mid).padStart(9)} ${row.unit.padEnd(3)} [${fixed(Math.min(...row.values))} to ${fixed(Math.max(...row.values))}]  ${row.values.map(fixed).join(" ")}${verdict}`);
+    const value = at(row.values, name === BREACH_WORST ? 1 : .5);
+    const verdict = row.budget === null ? "" : value <= row.budget ? `  ok (budget ${row.budget})` : `  MISS (budget ${row.budget})`;
+    console.log(`  ${name.padEnd(56)} ${fixed(value).padStart(9)} ${row.unit.padEnd(3)} [${fixed(Math.min(...row.values))} to ${fixed(Math.max(...row.values))}]  ${row.values.map(fixed).join(" ")}${verdict}`);
   }
 }

@@ -67,6 +67,25 @@ test("one killed by a strike is not told the caller's name", () => {
   const death = bob.events.find((ev) => ev.kind === EVENT_DEATH);
   expect(death).toBeDefined();
   expect(death!.name).toBe("someone");
+  expect(bob.log.find((line) => line.text.includes("is coming down"))?.text).toBe("An ion strike is coming down at 600, 600.");
+});
+
+test("a named strike gives initial and late warnings and credits the same tribe", () => {
+  const c = ionCamp({ UplinkIonCannonWarning: 4, UplinkIonCannonWarnReach: 100 });
+  const { h, ada, bob } = c;
+  const tribe = "海".repeat(24);
+  expect(h.host.tribes.rename(record(h, ada), tribe)).toBe("");
+  c.setting("UplinkIonCannonNamesCaller", true);
+  const e = h.ent(ada);
+  const x = Math.round(h.world.ents.x[e]! + 60), z = Math.round(h.world.ents.z[e]!);
+  expect(fire(h, ada, x, z)).toBe(RESULT_OK);
+  c.setting("UplinkIonCannonNamesCaller", false);
+  stand(h, h.ent(bob), x + 1, z);
+  h.run(2200);
+  const warning = `An ion strike from ${tribe} is coming down at ${x}, ${z}.`;
+  for (const s of [ada, bob]) expect(s.log.filter((line) => line.text === warning).length).toBe(1);
+  landed(h);
+  expect(bob.events.find((ev) => ev.kind === EVENT_DEATH)?.name).toBe(tribe);
 });
 
 test("the strike's blast names nobody to those who hear it", () => {

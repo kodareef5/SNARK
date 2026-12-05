@@ -14,7 +14,7 @@ import { CORE_CONTENT } from "../../content/core.ts";
 import type { Def } from "../../shared/content/defs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { CHUNK_SIZE, TICK_DT } from "../../shared/coords.ts";
-import { BOLT_BACK_MOST, BOLT_MINE, BOLT_SILENCED, BOLT_WET, bolt, packBolt, readBolt, writeBolt } from "../../shared/net/bolts.ts";
+import { BOLT_BACK_MOST, BOLT_MINE, BOLT_SECOND_BARREL, BOLT_SILENCED, BOLT_WET, bolt, packBolt, readBolt, writeBolt } from "../../shared/net/bolts.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
@@ -154,16 +154,16 @@ test("a batched bolt preserves its start, direction and speed", () => {
   expect(w.pos - second).toBe(127);
   const r = new BitReader();
   r.reset(w.bytes());
-  readBolt(r, 0);
+  readBolt(r, 0, reg.saddleAmmo);
   expect(Math.hypot(bolt.x - 5123.4567, bolt.z - 9001.2345)).toBeLessThan(0.02);
   expect(Math.abs(bolt.y - 87.654)).toBeLessThan(0.02);
   expect(Math.acos(bolt.dx * way[0] + bolt.dy * way[1] + bolt.dz * way[2]) * (180 / Math.PI)).toBeLessThan(0.05);
   expect([bolt.ammo, bolt.back, bolt.silenced, bolt.wet, bolt.mine]).toEqual([id("plasma_cell"), 4, false, false, false]);
-  readBolt(r, bolt.ammo);
+  readBolt(r, bolt.ammo, reg.saddleAmmo);
   expect([bolt.x, bolt.y, bolt.z, bolt.ammo, bolt.back, bolt.silenced, bolt.wet, bolt.mine]).toEqual([12.5, -3.25, 40000.75, id("plasma_cell"), BOLT_BACK_MOST, true, false, true]);
   expect(bolt.dy).toBeCloseTo(1, 6);
   expect([bolt.ended, bolt.speed]).toEqual([0, 1]);
-  readBolt(r, bolt.ammo);
+  readBolt(r, bolt.ammo, reg.saddleAmmo);
   expect(Math.abs(bolt.ended - 19.6)).toBeLessThan(1 / 32);
   expect(Math.abs(bolt.speed - 0.75)).toBeLessThan(1 / 255);
   expect([bolt.back, bolt.wet, bolt.mine]).toEqual([3, true, false]);
@@ -178,9 +178,29 @@ test("a batch names each round's shooter, and none for a round that has none", (
   const r = new BitReader();
   r.reset(w.bytes());
   for (const shooter of shooters) {
-    readBolt(r, 1);
+    readBolt(r, 1, reg.saddleAmmo);
     expect(bolt.shooter).toBe(shooter);
     expect(r.overflow).toBe(false);
+  }
+});
+
+test("a lone saddle shot names either barrel in the same bits as a rifle shot", () => {
+  const packed = new Uint32Array(5);
+  const saddle = id("bolt_shark_saddle"), rifle = id("plasma_cell");
+  for (const shooter of [31, 128, 20000]) {
+    const round = (ammo: number, flags: number) => {
+      const w = new BitWriter(32);
+      writeBolt(w, packed, 0, ammo, 0, flags, 0, 0, 1, shooter);
+      const r = new BitReader(w.bytes());
+      readBolt(r, 0, reg.saddleAmmo);
+      expect([r.pos, r.overflow, bolt.shooter, bolt.ammo]).toEqual([w.pos, false, shooter, ammo]);
+      return [w.pos, bolt.barrel, bolt.silenced];
+    };
+    const bits = 120 + (shooter < 128 ? 8 : shooter < 16384 ? 16 : 24);
+    expect(round(saddle, BOLT_SECOND_BARREL)).toEqual([bits, 1, false]);
+    expect(round(rifle, BOLT_SILENCED)).toEqual([bits, 0, true]);
+    expect(round(saddle, 0)).toEqual([bits, 0, false]);
+    expect(round(rifle, 0)).toEqual([bits, 0, false]);
   }
 });
 
@@ -198,13 +218,13 @@ test("a bullet in a batch is 135 bits after another, and its end reads to 599 m"
   expect([first, w.pos - first]).toEqual([143, 135]);
   const r = new BitReader();
   r.reset(w.bytes());
-  readBolt(r, 0);
+  readBolt(r, 0, reg.saddleAmmo);
   expect([bolt.ammo, bolt.back, bolt.speed, bolt.shooter, bolt.silenced, bolt.mine]).toEqual([rifle, 0, 1, 90, false, false]);
   expect(Math.abs(bolt.ended - 599.37)).toBeLessThanOrEqual(1 / 64);
   // Its end as a client lays it, start and way and metres: within 20 cm of the true one at the far end of a rifle's range.
   const end = [bolt.x + bolt.dx * bolt.ended, bolt.y + bolt.dy * bolt.ended, bolt.z + bolt.dz * bolt.ended];
   expect(Math.hypot(end[0]! - 700.3 - way[0] * 599.37, end[1]! - 41.2 - way[1] * 599.37, end[2]! - 512.9 - way[2] * 599.37)).toBeLessThan(0.2);
-  readBolt(r, bolt.ammo);
+  readBolt(r, bolt.ammo, reg.saddleAmmo);
   expect([bolt.shooter, bolt.silenced]).toEqual([2026, true]);
   expect(bolt.ended).toBeCloseTo(0.1, 1);
   expect(bolt.ended).toBeGreaterThan(0);

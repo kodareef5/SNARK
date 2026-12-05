@@ -28,6 +28,7 @@ import type { HelicopterInput } from '../shared/sim/helicopter.ts';
 import { vehiclePoint, vehicleRotation } from '../shared/sim/vehicle-frame.ts';
 import { skateBail } from "../shared/sim/skateboard.ts";
 import { BAIL, BOARD_BRAKE, BOARD_OFF, BOARD_OFF_TICKS, BOARD_ON, BOARD_REACH, CHARGE_TICKS, ROLL, SkateState, boardFrom, boardFromX, readSkateMotion } from "../shared/sim/skate-state.ts";
+import { vehicleMassProperties } from '../shared/sim/vehicle-rigid.ts';
 import { isAircraft, isJetVehicle, isSkateboard, isBoatVehicle, isRotorVehicle, isWheelVehicle, type BoatVehicleDefinition, type RotorVehicleDefinition, type VehicleDefinition, type VehicleSeat, type VehicleState } from '../shared/sim/vehicle.ts';
 import { ACT_NONE } from '../shared/sim/weapon.ts';
 import { V_HEALTH } from '../shared/sim/vitals.ts';
@@ -857,6 +858,18 @@ export class Urban {
       }
       if (damage > 0) this.collisionCharges.push({ party, by, damage, rotor: rotorHit, propeller: propHit });
     }
+  }
+
+  /** A breaching creature transfers a share of its closing speed to the hull's damage model. */
+  strikeHull(e: number, mass: number, closing: number, by: EntityRecord): void {
+    const { world, records } = this.ctx, ents = world.ents, kind = ents.kind[e]!;
+    const boat = world.reg.vehicle[kind], rec = records.byPid.get(ents.pid[e]!);
+    if (!boat || !isBoatVehicle(boat) || !rec || rec.dead) return;
+    const v = ents.vrow[e]!, hull = vehicleMassProperties(boat.spec, {
+      payloadMass: ents.vehiclePayloadMass[v]!, flooding: ents.vehicleFlooding[v]!,
+    }).mass;
+    const speed = Math.max(0, closing * mass / (mass + hull) - 3);
+    if (speed > 0) this.ctx.collisionDamage?.(rec, speed * speed * 7, by);
   }
 
   private collisionRecord(party: VehicleCollisionParty): EntityRecord | null {

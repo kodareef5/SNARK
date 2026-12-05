@@ -15,6 +15,7 @@ import { FLIGHT_TICKS } from "../../shared/sim/projectiles.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { PLASMA } from "../../content/items/plasma.ts";
 import { SKATE_ROWS } from "../../shared/sim/skate-params.ts";
+import { BREACH_ROWS } from "../../shared/sim/breach-params.ts";
 import { SUIT_ROWS } from "../../shared/sim/suit-params.ts";
 
 export const SERVER_ROWS: Row[] = [];
@@ -438,8 +439,10 @@ for (const r of SKATE_ROWS) {
   else skateSheet.f(r.name, r.def, r.doc, options);
 }
 
-// The flight suit's numbers, each from its table (shared/sim/suit-params.ts), where the defaults are changed. A change
-// reaches every wearer in the air and every page's prediction at once (shared/content/tuning.ts, suit).
+const breachSheet = new Sheet(SERVER_ROWS, "snark", "Shark breach");
+for (const r of BREACH_ROWS) breachSheet.f(r.name, r.def, r.doc, live({ live: true, public: true, min: r.min, max: r.max }));
+
+// Server and rider read the same flight settings after a live edit.
 const suitSheet = new Sheet(SERVER_ROWS, "snark", "Flight suit");
 for (const r of SUIT_ROWS) suitSheet.f(r.name, r.def, r.doc, live({ live: true, public: true, min: r.min, max: r.max, note: "Ours. ARK gives no figure for its Tek suit's flight." }));
 

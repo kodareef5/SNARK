@@ -47,7 +47,7 @@ interface Run {
  * One hit of `kind`, `size` across, going in at `speed`, seen on `tier` from `metres` off at eye height, run for
  * `seconds` at `fps` frames a second.
  */
-function splash(kind: WaterHitKind, size: number, speed: number, opts: { tier?: string; particlesOnly?: boolean; metres?: number; seconds?: number; fps?: number; across?: number; seed?: number; strength?: number } = {}): Run {
+function splash(kind: WaterHitKind, size: number, speed: number, opts: { tier?: string; particlesOnly?: boolean; metres?: number; seconds?: number; fps?: number; across?: number; seed?: number; strength?: number; breachEntry?: boolean } = {}): Run {
   const { tier: name = "medium", metres = 8, seconds = 3, fps = 60, across = 0, seed = 7 } = opts;
   const tier = opts.particlesOnly ? tierWithout(tierOf(name), effectsOff("splashmesh")) : tierOf(name);
   const details = new Details(reg, pack.header.details, pack.palette, () => null);
@@ -73,7 +73,8 @@ function splash(kind: WaterHitKind, size: number, speed: number, opts: { tier?: 
   };
   step();
   const hitAt = (now += 1000 / fps);
-  ring.push(kind, X, Z, SEA, hitAt, hitAt * (TICK_RATE / 1000), size, speed, across, 0, seed, -1);
+  const hit = ring.push(kind, X, Z, SEA, hitAt, hitAt * (TICK_RATE / 1000), size, speed, across, 0, seed, -1);
+  hit.breachEntry = opts.breachEntry ?? false;
   for (let f = 0; f < seconds * fps; f++) {
     step();
     const alive = new Map<string, number>();
@@ -179,6 +180,23 @@ test("each kind of hit has its own recipe: a step's few drops, a round's small j
   for (let i = 0; i < fresh.pool.count; i++) if (fresh.pool.effect[i] === fan) along += fresh.pool.vx[i]!;
   expect(along).toBeGreaterThan(0);
   void d;
+});
+
+test("a diving shark throws a crown and a flop throws a fan along the body", () => {
+  const dive = splash("plunge", .56, 12, { breachEntry: true, seconds: .1 });
+  const flop = splash("slap", .56, 12, { breachEntry: true, seconds: .1 });
+  expect(dive.first.has("crown")).toBe(true);
+  expect(flop.first.has("fan")).toBe(true);
+  expect(dive.first.has("ring") && flop.first.has("ring")).toBe(true);
+  expect(Math.max(dive.made, flop.made)).toBeLessThanOrEqual(16);
+});
+
+test("a breach throws a crown and sheds drops later within the burst limit", () => {
+  const first = splash("breach", .56, 12, { seconds: .1 });
+  const flight = splash("breach", .56, 12, { seconds: .35 });
+  expect(first.first.has("crown")).toBe(true);
+  expect(flight.made).toBeGreaterThan(first.made);
+  expect(flight.made).toBeLessThanOrEqual(tierOf("high").bursts.particles);
 });
 
 test("a running step throws more drops and kicks them higher than a walking step", () => {

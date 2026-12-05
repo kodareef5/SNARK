@@ -10,6 +10,7 @@ export interface PadTarget {
   readonly inMenu: boolean;
   readonly inspecting: boolean;
   readonly flying: boolean;
+  readonly swimming?: boolean;
   readonly patrol: boolean;
   readonly drivingCar?: boolean;
   readonly skating?: boolean;
@@ -148,6 +149,7 @@ export class GamepadInput {
       else if(modifier && (i===2 || i===3))this.pulse(i===2?"Digit9":"Digit0",target);
       else if(modifier && i===5)this.pulse("KeyV",target);
       else if(modifier && i===1)this.pulse("KeyK",target);
+      else if (i === 11 && target.swimming) this.hold(i, "KeyC", target);
       else if(i===11 && target.airRadio)this.pulse(target.airMarking ? "KeyQ" : "KeyJ", target);
       else if(i===11 && target.patrol)this.pulse("KeyK",target);
       else if(i===11 && target.flying)this.hold(i,modifier?"KeyX":"KeyC",target);

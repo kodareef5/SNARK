@@ -106,3 +106,15 @@ test("one laid lying starts low and comes to rest close by", () => {
   expect(slept).toBeGreaterThan(0);
   expect(Math.hypot(d.x[0]! - start[0]!, d.x[2]! - start[2]!)).toBeLessThan(0.3);
 });
+
+test("a reused fall starts with the same limbs and momentum as a fresh fall", () => {
+  const w = world(0), old = layHuman(40, .2, 40, 1.2);
+  old.launch(3, -1, 1, .2, 1.5, 2);
+  old.step(w, STEP);
+  const fresh = layHuman(20, 4, 16, .7), reused = layHuman(20, 4, 16, .7, false, old);
+  expect(reused).toBe(old);
+  expect(reused.checkpoint()).toEqual(fresh.checkpoint());
+  reused.step(w, STEP);
+  fresh.step(w, STEP);
+  expect(reused.checkpoint()).toEqual(fresh.checkpoint());
+});

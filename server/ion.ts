@@ -1,10 +1,12 @@
-// The ion cannon of a linked uplink (planning/workstreams/uplink.md, Ion cannon). A survivor seated at a desk in their
-// tribe's signal asks for a strike on a place anywhere on the map (CMD_ION). The dish burns one ion charge from its slots
-// and then waits; both are kept on the dish. A column of light warns everyone near and every sky eye over it for the
-// warning's seconds; then a beam comes down from above the map and meets the first thing over the place: a Tek shield
-// that stops what comes in takes it whole, else it goes off on the roof or the ground it meets, as a blast whose source is
-// the caller. A restart, the dish or the desk broken, or the caller leaving the tribe during the warning calls it off and
-// gives the charge and the wait back. The uplink module rules who may and fills the numbers (`uplink.ion`).
+// The ion cannon of a linked uplink (planning/workstreams/uplink.md). A survivor seated at a desk in their tribe's signal
+// asks for a strike on the map (CMD_ION). UplinkIonCannonRange measures from the firing dish. Zero allows the whole map.
+// The dish burns ion charges from its slots (UplinkIonCannonChargesPerStrike, one by default) and keeps the cost and wait.
+// A column of light warns everyone within UplinkIonCannonWarnReach and every sky eye over the target for the warning's
+// seconds. A beam comes down from above the map and meets the first thing over the place. A Tek shield that stops what
+// comes in takes it whole. Else it goes off on the roof, ground or water it meets, as a blast whose source is the caller.
+// UplinkIonCannonNamesCaller lets the warning and death notes name the caller's tribe. A restart, the dish or the desk
+// breaking, or the caller leaving the tribe during the warning calls it off and gives the charges and the wait back.
+// The uplink module rules who may fire and fills the numbers (`uplink.ion`).
 
 import { TICK_RATE } from "../shared/coords.ts";
 import type { BitReader } from "../shared/net/codec.ts";
@@ -14,7 +16,6 @@ import { CMD_ION, RESULT_BUSY, RESULT_COOLDOWN, RESULT_DENIED, RESULT_FAR, RESUL
 import { MADE_UNKNOWN, SURFACE_BUILT, SURFACE_GROUND, SURFACE_WATER } from "../shared/net/rockets.ts";
 import { DMG_ENERGY, DMG_EXPLOSIVE } from "../shared/sim/damage.ts";
 import { FIELD_STOP_IN } from "../shared/sim/field-flags.ts";
-import { FLAG_BLUEPRINT } from "../shared/sim/items.ts";
 import { HIT_NONE, HIT_STRUCTURE, castWorld, rayHit } from "../shared/world/ray.ts";
 import { Found } from "../shared/world/structures.ts";
 import type { EventData } from "./api/module.ts";
@@ -33,8 +34,6 @@ export const ION_RADIUS = 10;
 export const ION_DAMAGE = 15000;
 /** The item a strike burns from its dish. */
 export const ION_CHARGE = "core:ion_charge";
-/** Metres along the ground within which a body is warned and sees the column; a sky eye over it sees it from anywhere. */
-export const ION_SEEN = 1000;
 /** Ticks between looks for someone come near during a warning, who is then told of it. */
 const RETELL_TICKS = TICK_RATE;
 /** Strikes that land in one tick; the rest due then land in the ticks after, in the order fired. */
@@ -49,7 +48,7 @@ const EYE_UP = 1;
  * A dish's ion wait and its strike in warning, kept on the dish's record: the tick it may fire again; and while a strike
  * is coming, the tick it lands, the place, the caller's pid and the wait before it, so a restart gives both back.
  */
-export const ION_WAIT = part(() => ({ ready: 0, until: 0, x: 0, z: 0, by: 0, was: 0 }));
+export const ION_WAIT = part(() => ({ ready: 0, until: 0, x: 0, z: 0, by: 0, was: 0, charges: 1 }));
 
 saved({
   name: "ion",
@@ -66,6 +65,7 @@ saved({
     w.f32(p.z);
     w.uint53(p.by);
     w.u32(p.was);
+    w.u8(p.charges);
   },
   read(rec, r) {
     const p = rec.own(ION_WAIT);
@@ -76,6 +76,7 @@ saved({
     p.z = r.f32();
     p.by = r.uint53();
     p.was = r.u32();
+    p.charges = r.remainingBits >= 8 ? r.u8() : 1;
   },
   rebase(rec, delta) {
     const p = rec.part(ION_WAIT);
@@ -112,6 +113,7 @@ export interface IonContext {
   isDown(e: number): boolean;
   /** Writes a line to a tribe's log. */
   log(team: number, text: string): void;
+  tribeName(team: number): string;
 }
 
 /** What the module said, or its defaults. */
@@ -120,8 +122,16 @@ interface Grant {
   warning: number;
   radius: number;
   damage: number;
+  warnReach: number;
+  range: number;
+  charges: number;
+  structureDamage: number;
+  shieldDamage: number;
+  namesCaller: boolean;
   admin: boolean;
 }
+
+type IonImpact = Pick<Source, "structureDamage" | "shieldDamage" | "deathName">;
 
 /** A strike in warning. */
 interface Pending {
@@ -140,6 +150,9 @@ interface Pending {
   readonly until: number;
   readonly radius: number;
   readonly damage: number;
+  readonly impact: IonImpact;
+  readonly warnReach: number;
+  readonly charges: number;
   /** The dish's ready tick it set, and the one before, given back if it is called off. */
   readonly ready: number;
   readonly was: number;
@@ -233,27 +246,28 @@ export class Ion {
     const why = coverage.ask("ion", data);
     if (why !== "") return this.answer(c, id, RESULT_DENIED, why);
     const g = this.grant(data);
+    if (g.range > 0 && Math.hypot(x - dish.x, z - dish.z) > g.range) return this.answer(c, id, RESULT_FAR, "That place is beyond the uplink's strike range.");
     if (this.pending.has(id)) return this.answer(c, id, RESULT_BUSY, "That uplink's strike is on its way.");
     const tick = world.tick;
     const wait = dish.rec.own(ION_WAIT);
     if (!g.admin && wait.ready > tick) return this.answer(c, id, RESULT_COOLDOWN, "That uplink fired lately.");
-    if (!this.holdsCharge(dish.rec)) return this.answer(c, id, RESULT_SHORT, "That uplink holds no ion charge.");
-    items.burnItem(dish.rec, this.charge, 1);
+    if (this.charge === 0 || !items.burnItem(dish.rec, this.charge, g.charges)) return this.answer(c, id, RESULT_SHORT, g.charges === 1 ? "That uplink holds no ion charge." : `That uplink needs ${g.charges} ion charges.`);
     const was = wait.ready;
     const ready = g.admin ? was : Math.max(1, tick + Math.round(g.cooldown * TICK_RATE));
     const until = tick + Math.max(1, Math.round(g.warning * TICK_RATE));
-    Object.assign(wait, { ready, until, x, z, by: c.pid, was });
+    Object.assign(wait, { ready, until, x, z, by: c.pid, was, charges: g.charges });
     records.dirty.add(dish.rec.pid);
     const meet = this.find(x, z, rec);
     const p: Pending = {
       id: (this.serial = (this.serial + 1) & 0xffff), dish: id, by: c.pid, team: rec.team, desk, deskKind: this.deskKind(desk), x, z, y: meet.y, from: tick, until,
       radius: g.radius, damage: g.damage, ready, was, admin: g.admin, told: new Set(), toldAt: tick,
+      impact: { structureDamage: g.structureDamage, shieldDamage: g.shieldDamage, deathName: g.namesCaller ? this.ctx.tribeName(rec.team) : "" },
+      warnReach: g.warnReach, charges: g.charges,
     };
     this.pending.set(id, p);
     this.stats.fired++;
     this.answer(c, id, RESULT_OK, "", ready);
-    const near = this.tellWarn(p);
-    for (const k of near) this.ctx.game.sendText(k, TEXT_NOTICE, `An ion strike is coming down at ${Math.round(x)}, ${Math.round(z)}.`);
+    this.tellWarn(p, true);
     this.ctx.log(rec.team, `${rec.name || "A survivor"} called an ion strike from ${dish.name || "a tek uplink"} on ${Math.round(x)}, ${Math.round(z)}.`);
     return RESULT_OK;
   }
@@ -295,10 +309,10 @@ export class Ion {
     this.pending.delete(p.dish);
     const by = records.byPid.get(p.by)!;
     this.clear(p);
-    const struck = this.landAt(by, p.x, p.z, p.radius, p.damage);
+    const struck = this.landAt(by, p.x, p.z, p.radius, p.damage, p.impact);
     const m = this.meet;
     // Those told of its warning, and any near now, are told it fell.
-    const to = this.audience(p.x, m.y, p.z, p.told);
+    const to = this.audience(p.x, m.y, p.z, p.warnReach, p.told);
     const w = game.begin(S_ION);
     writeStrike(w, p.id, p.x, m.y, p.z, world.tick, p.radius, m.shell >= 0);
     for (const k of to) game.endOwn(k);
@@ -306,9 +320,11 @@ export class Ion {
   }
 
   /** A strike of `by`'s comes down on (x, z) now, as a landing does: where it meets is `meet`. Returns the tribes it harmed. */
-  landAt(by: EntityRecord, x: number, z: number, radius: number, damage: number): Set<number> {
+  landAt(by: EntityRecord, x: number, z: number, radius: number, damage: number, impact?: IonImpact): Set<number> {
     const m = this.find(x, z, by);
-    const struck = this.strike(this.source(by, x, z, damage), x, m.y, z, radius, m, by);
+    const src = this.source(by, x, z, damage);
+    if (impact) Object.assign(src, impact);
+    const struck = this.strike(src, x, m.y, z, radius, m, by);
     this.stats.landed++;
     if (m.shell >= 0) this.stats.shielded++;
     return struck;
@@ -404,31 +420,33 @@ export class Ion {
     this.pending.delete(p.dish);
     this.stats.off++;
     const dish = this.ctx.dish(p.dish);
-    const back = this.giveBack(p.dish, p.by, p.ready, p.was);
+    const back = this.giveBack(p.dish, p.by, p.ready, p.was, p.charges);
     const w = game.begin(S_ION);
-    writeOff(w, p.id);
+    writeOff(w, p.id, this.ctx.world.tick);
     for (const k of p.told) if (k.active && !k.closed) game.endOwn(k);
     this.ctx.log(p.team, `The ion strike on ${Math.round(p.x)}, ${Math.round(p.z)} was called off: ${why}. ${back}`);
     if (dish && !this.ctx.world.trust.sameTribe(p.team, dish.team)) this.ctx.log(dish.team, `The ion strike on ${Math.round(p.x)}, ${Math.round(p.z)} was called off: ${why}. ${back}`);
   }
 
   /** The charge and the wait of a strike that does not land go back; returns what became of the charge, in words. */
-  private giveBack(id: number, by: number, ready: number, was: number): string {
+  private giveBack(id: number, by: number, ready: number, was: number, charges: number): string {
     const { records, items } = this.ctx;
     const dish = this.ctx.dish(id);
-    let words = "Its charge was lost.";
+    let atDish = 0, toCaller = 0;
     if (dish) {
       const wait = dish.rec.own(ION_WAIT);
       if (wait.ready === ready) wait.ready = was;
       wait.until = 0;
       records.dirty.add(dish.rec.pid);
-      if (items.mint(dish.rec, this.charge, 1, 0, 0, -1, "ion") === 1) words = "Its charge is back in the uplink.";
+      atDish = items.mint(dish.rec, this.charge, charges, 0, 0, -1, "ion", 0, charges);
     }
-    if (words !== "Its charge is back in the uplink.") {
+    if (atDish < charges) {
       const caller = records.byPid.get(by);
-      if (caller && !caller.dead && items.mint(caller, this.charge, 1, 0, 0, -1, "ion") === 1) words = "Its charge went back to its caller.";
+      const rest = charges - atDish;
+      if (caller && !caller.dead) toCaller = items.mint(caller, this.charge, rest, 0, 0, -1, "ion", 0, rest);
     }
-    return words;
+    if (charges === 1) return atDish ? "Its charge is back in the uplink." : toCaller ? "Its charge went back to its caller." : "Its charge was lost.";
+    return `Of its ${charges} charges, ${atDish} went back to the uplink, ${toCaller} to its caller and ${charges - atDish - toCaller} were lost.`;
   }
 
   /** Strikes a load found in warning are called off: nothing of them is held, so none lands blind. */
@@ -438,7 +456,7 @@ export class Ion {
       const wait = dish?.rec.part(ION_WAIT);
       if (!dish || !wait || wait.until === 0 || this.pending.has(id)) continue;
       const [x, z] = [wait.x, wait.z];
-      const back = this.giveBack(id, wait.by, wait.ready, wait.was);
+      const back = this.giveBack(id, wait.by, wait.ready, wait.was, wait.charges);
       this.stats.off++;
       this.ctx.log(dish.team, `The ion strike on ${Math.round(x)}, ${Math.round(z)} was called off: the server restarted. ${back}`);
     }
@@ -453,29 +471,33 @@ export class Ion {
     this.ctx.records.dirty.add(dish.rec.pid);
   }
 
-  /** Tells strike `p`'s warning to everyone near or over it not yet told. Returns those it told now. */
-  private tellWarn(p: Pending): Client[] {
+  /** Each body or eye hears the warning once, including any tribe named at firing. */
+  private tellWarn(p: Pending, first = false): void {
     const { game } = this.ctx;
-    const fresh = this.audience(p.x, p.y, p.z, null).filter((k) => !p.told.has(k));
-    if (fresh.length === 0) return fresh;
+    const fresh = this.audience(p.x, p.y, p.z, p.warnReach, null).filter((k) => !p.told.has(k));
+    if (fresh.length === 0) return;
     const w = game.begin(S_ION);
     writeWarn(w, p.id, p.x, p.y, p.z, p.from, p.until - p.from, p.radius);
     for (const k of fresh) {
       game.endOwn(k);
       p.told.add(k);
     }
-    return fresh;
+    const tribe = p.impact.deathName;
+    if (first || tribe) {
+      const text = `An ion strike${tribe ? ` from ${tribe}` : ""} is coming down at ${Math.round(p.x)}, ${Math.round(p.z)}.`;
+      for (const k of fresh) game.sendText(k, TEXT_NOTICE, text);
+    }
   }
 
-  /** The sessions whose body is within ION_SEEN of (x, z) or whose sky eye shows the place, and those of `also` still here. */
-  private audience(x: number, y: number, z: number, also: ReadonlySet<Client> | null): Client[] {
+  /** A body within reach, an eye over the strike or a connection that already saw it. */
+  private audience(x: number, y: number, z: number, reach: number, also: ReadonlySet<Client> | null): Client[] {
     const { game, world } = this.ctx;
     const ents = world.ents;
     const out: Client[] = [];
     for (const c of game.clients) {
       if (!c?.active || c.closed) continue;
       const bx = c.ent >= 0 ? ents.x[c.ent]! : c.body.x, bz = c.ent >= 0 ? ents.z[c.ent]! : c.body.z;
-      if (also?.has(c) || (bx - x) * (bx - x) + (bz - z) * (bz - z) <= ION_SEEN * ION_SEEN || game.eyes.shows(c, x, y + EYE_UP, z)) out.push(c);
+      if (also?.has(c) || (bx - x) * (bx - x) + (bz - z) * (bz - z) <= reach * reach || game.eyes.shows(c, x, y + EYE_UP, z)) out.push(c);
     }
     return out;
   }
@@ -498,15 +520,14 @@ export class Ion {
       warning: n(data.warning, ION_WARNING, 0, 600),
       radius: n(data.radius, ION_RADIUS, 1, 60),
       damage: n(data.damage, ION_DAMAGE, 0, 1e6),
+      warnReach: n(data.warnReach, 1000, 0, 100000),
+      range: n(data.range, 0, 0, 100000),
+      charges: Math.floor(n(data.charges, 1, 1, 100)),
+      structureDamage: n(data.structureDamage, 1, 0, 100),
+      shieldDamage: n(data.shieldDamage, 1, 0, 100),
+      namesCaller: data.namesCaller === true,
       admin: data.admin === true,
     };
-  }
-
-  private holdsCharge(rec: EntityRecord): boolean {
-    const inv = rec.inv;
-    if (!inv || this.charge === 0) return false;
-    for (let s = 0; s < inv.cap; s++) if (inv.item[s] === this.charge && inv.count[s]! > 0 && (inv.flags[s]! & FLAG_BLUEPRINT) === 0) return true;
-    return false;
   }
 
   /** Whether `c`'s survivor is in the world, alive and on its feet. */

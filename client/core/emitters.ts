@@ -1,14 +1,7 @@
 // What fired a round, and who says where its muzzle is drawn. Shots (shots.ts) asks the emitter of the source's kind,
 // so a round is seen to leave the gun that is on screen: a body's held gun today, a turret's head when it brings one.
 
-/** A body's held gun. Characters answers for it. */
-export const SOURCE_BODY = 0;
-/** A mounted barrel, whose launch coordinates already describe its muzzle. */
-export const SOURCE_MOUNT = 1;
-/** A vehicle's gun: the round names the vehicle's entity. */
-export const SOURCE_VEHICLE = 2;
-/** A saddle pulse starts at its posed aperture on the server. */
-export const SOURCE_SADDLE = 3;
+export { SOURCE_BODY, SOURCE_MOUNT, SOURCE_SADDLE, SOURCE_VEHICLE } from "./shot-kinds.ts";
 
 /** What fired a round, as far as this client is told. */
 export interface ShotSource {
@@ -20,6 +13,8 @@ export interface ShotSource {
   own: boolean;
   /** The round's ammunition, which the gun found must fire. */
   ammo: number;
+  /** Which of the saddle's paired apertures fired. */
+  barrel?: number;
   /** Where the round's true line starts: a body's eye. Any other kind's line starts at its barrel. */
   x: number;
   y: number;

@@ -179,7 +179,12 @@ export interface Source {
   sport?: SportBlow;
   /** The damage type what is built takes it as, where that differs from `type`; who is spared is still by `type`. */
   built?: number;
-  /** From out of sight (an ion strike): a body it kills is not told who, and nothing it hurts turns on its attacker. */
+  /** Factors applied at the structure hit and the shield pool, respectively. */
+  structureDamage?: number;
+  shieldDamage?: number;
+  /** An unseen attacker may name its tribe on the victim's death note. */
+  deathName?: string;
+  /** A blow from out of sight leaves its attacker hidden from its victims. */
   unseen?: boolean;
 }
 
@@ -223,7 +228,7 @@ export class Combat {
   private readonly soles: SeatedSoles;
   private readonly grips: SeatedGrips;
   private readonly survivor: number;
-  private readonly dodo: number;
+  private readonly knockable: Uint8Array;
   /** A second entity the cast in progress skips: the rider of the creature that is biting. -1 for none. */
   private spare = -1;
   /** Per content kind: a creature, which a mount's round harms the more. */
@@ -343,7 +348,7 @@ export class Combat {
     this.occupant = new OccupantBody(ctx.rigs);
     const reg = ctx.world.reg;
     this.survivor = reg.index.get("core:survivor")!;
-    this.dodo = reg.index.get("core:dodo") ?? -1;
+    this.knockable = Uint8Array.from(reg.defs, d => d?.type === "species" && d.knockable ? 1 : 0);
     this.city = new CityBreaks({ world: ctx.world, rules: ctx.rules, items: ctx.items, progression: ctx.progression, survivor: this.survivor,
       spared: (by, team, type) => this.spared(by, team, type, false), rider: (by) => this.riderOf?.(by) ?? null });
     this.sportTarget = Uint8Array.from(reg.defs, (d, kind) => {
@@ -396,7 +401,7 @@ export class Combat {
 
   /** `src` met the shell of field `id` at (x, y, z) at `share` of its strength: its pool takes what it takes, and a shooter whose blow it took is told. */
   strikeField(id: number, src: Source, share: number, heavy: boolean, x: number, y: number, z: number): SkyTaken {
-    const got = this.fields.strike(id, src, share, heavy, x, y, z);
+    const got = this.fields.strike(id, src, share * (src.shieldDamage ?? 1), heavy, x, y, z);
     if (got.taken > 0 && !src.mount) this.skyHit(src.by, x, y, z, got);
     return got;
   }
@@ -951,9 +956,9 @@ export class Combat {
           const rig = this.sportNormal && this.sportTarget[kind] === 2 ? undefined : adult?.atSize(puppy).rig;
           const car = reg.vehicle[kind];
           const size = this.sportNormal && ents.grown[i] ? youngScale(reg.birthScale[kind]!, ents.span[i]!, ents.grown[i]!, tick) : 1;
-          const bodyReach = size * (car ? this.vehicleReach[kind]! : this.human[kind] ? BODY_REACH + BODY_REACH_Y : rig ? rig.reach + (kind === this.dodo ? Math.abs(rig.mid) : 0) : Math.max(BODY_REACH, h * .5 + reg.bodyRadius[kind]!));
+          const bodyReach = size * (car ? this.vehicleReach[kind]! : this.human[kind] ? BODY_REACH + BODY_REACH_Y : rig ? rig.reach + (this.knockable[kind] ? Math.abs(rig.mid) : 0) : Math.max(BODY_REACH, h * .5 + reg.bodyRadius[kind]!));
           const px = ents.x[i]! - ox;
-          const py = ents.y[i]! + size * (car || this.human[kind] || kind === this.dodo ? 0 : rig ? rig.mid * puppy : h * .5) - oy;
+          const py = ents.y[i]! + size * (car || this.human[kind] || this.knockable[kind] ? 0 : rig ? rig.mid * puppy : h * .5) - oy;
           const pz = ents.z[i]! - oz;
           const t = px * dx + py * dy + pz * dz;
           const off2 = px * px + py * py + pz * pz - t * t;
@@ -1052,6 +1057,7 @@ export class Combat {
       out.y = ents.y[i]!;
       out.z = ents.z[i]!;
       out.yaw = ents.yaw[i]!;
+      out.tilt = NaN;
       out.anim = ents.anim[i]!;
       out.cue = ents.cue[i]!;
       out.react = ents.react[i]!;
@@ -1131,6 +1137,7 @@ export class Combat {
       if (!seat) return false;
       const st = this.mountSt; st.unpack(was.hostAnim, was.hostCue); st.seed = bodySeed(host);
       const anim = this.anims[was.hostKind] ?? null;
+      if (anim?.aquatic && !st.out && !st.dead && Number.isFinite(was.hostTilt)) st.pitch = was.hostTilt;
       seatOn(anim, seat, st, tick, was.hostX, was.hostY, was.hostZ, was.hostYaw * TAU / 65536, this.seatAt, world);
       let soles: Float64Array | null = null, grips: Float64Array | null = null;
       const fitted = anim !== null && riderTargets(anim.rig, anim.rig.solved, seat, this.riderFit);
@@ -1145,6 +1152,23 @@ export class Combat {
     return true;
   }
 
+  private humanPose(e: number, past: Past): void {
+    const world = this.ctx.world;
+    this.st.unpack(past.anim, past.cue, past.emote, past.react, past.stride);
+    this.st.seed = bodySeed(e);
+    wield(this.st, world.reg, world.ents.gears.get(e)?.[GEAR_HELD] ?? 0);
+  }
+
+  /** The eye in a seated target's rewound hit pose, including a seat it has since left. */
+  seatedTargetEye(e: number, at: number, out: Float64Array): boolean {
+    const past = this.eyePast;
+    if (!this.where(e, at, past) || !past.seat) return false;
+    this.humanPose(e, past);
+    if (!this.seated(e, past, at)) return false;
+    this.occupant.eye(out);
+    return true;
+  }
+
   /**
    * Current own pose on the carrier the passenger saw. Only the same uninterrupted current attachment may rewind;
    * foot shots and a just-changed seat use current authority. Target hitboxes use their wholly historical pose instead.
@@ -1156,8 +1180,7 @@ export class Combat {
     let pose = now, tick = world.tick;
     if (at < world.tick && (viewer ? this.sentSeat(viewer, at, now, past) : this.where(e, at, past) && now.sameSeat(past))) { pose = past; tick = at; }
     pose.yaw = ents.yaw[e]!;
-    this.st.unpack(ents.anim[e]!, ents.cue[e]!, ents.emote[e]!, ents.react[e]!, now.stride); this.st.seed = bodySeed(e);
-    wield(this.st, world.reg, ents.gears.get(e)?.[GEAR_HELD] ?? 0);
+    this.humanPose(e, now);
     if (!this.seated(e, pose, tick, world.tick)) return false;
     this.occupant.eye(out);
     if (clip) clipSeatEye(world, this.occupant.anchor, out);
@@ -1208,10 +1231,7 @@ export class Combat {
       const reach = this.t / scale;
       if (this.human[kind] && world.anim) {
         if (past.seat && !this.seatInRay(past, tick, rx, ry, rz, ux, uy, uz, reach)) continue;
-        st.unpack(past.anim, past.cue, past.emote, past.react, past.stride);
-        st.seed = bodySeed(i);
-        // What it holds as it is now, as a watcher draws it: a launcher is on the shoulder.
-        wield(st, reg, world.ents.gears.get(i)?.[GEAR_HELD] ?? 0);
+        this.humanPose(i, past);
         const seated = this.seated(i, past, tick);
         const zone = seated ? this.occupant.ray(rx, ry, rz, ux, uy, uz, reach, this.contactPadding, this.sportNormal)
           // A ragdoll lies as a watcher draws it: about where the body is now, posed as at the last tick it stepped to.
@@ -1228,6 +1248,7 @@ export class Combat {
         }
       } else if (this.anims[kind] && !reg.vehicle[kind] && (!this.sportNormal || this.sportTarget[kind] === 1)) {
         st.unpack(past.anim, past.cue);
+        if (this.anims[kind]?.aquatic && !st.out && !st.dead && Number.isFinite(past.tilt)) st.pitch = past.tilt;
         st.seed = bodySeed(i);
         // A young creature is its kind's shape scaled down about its position. The ray is scaled up about that
         // point instead, and the hit distance is scaled back.
@@ -1498,7 +1519,7 @@ export class Combat {
       w.bits(zone, 4);
       w.bool(side);
       if (killed) {
-        w.string(!by || src.unseen ? "someone" : (by.at >= 0 && this.nameOf ? this.nameOf(by) : by.name !== "" ? by.name : speciesLabel(reg.ids[by.kind]!)).slice(0, 24));
+        w.string(!by || src.unseen ? (src.deathName || "someone") : (by.at >= 0 && this.nameOf ? this.nameOf(by) : by.name !== "" ? by.name : speciesLabel(reg.ids[by.kind]!)).slice(0, 24));
         w.u16(item);
         w.u16(Math.min(65535, Math.round(far * 10)));
       }
@@ -1591,7 +1612,7 @@ export class Combat {
     hit.attack = src.attack * (src.by ? buffs.dealtOf(src.by) * (this.damageModifier?.(src.by) ?? 1) : 1);
     hit.takes = placed !== 0 ? 1 : takes[type]!;
     // The weapon's own factor against what is built (D435): the grenade's 175 to a body is the Table of explosives' 788 to wood.
-    hit.structures = world.reg.structureMul[src.item] ?? 1;
+    hit.structures = (world.reg.structureMul[src.item] ?? 1) * (src.structureDamage ?? 1);
     // A structure is spared as its owning tribe would be, and a city piece as a tribe's that stands near it. A heap is
     // anyone's to mine, and a street's wreck anyone's to salvage.
     const mined = placed !== 0 && src.type === DMG_MELEE && !src.ranged && (isHeap(world.reg, t.kind[slot]!) || world.reg.breakFamily[placed] === WRECK);

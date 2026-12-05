@@ -245,6 +245,7 @@ function sourced(to: ShotSource, s: ShotSource): void {
   to.id = s.id;
   to.own = s.own;
   to.ammo = s.ammo;
+  to.barrel = s.barrel;
   to.x = s.x;
   to.y = s.y;
   to.z = s.z;
@@ -355,7 +356,7 @@ export class Shots {
 
   constructor(reg: Registry, pack?: Pack) {
     this.reg = reg;
-    for (const pulse of reg.saddlePulse) if (pulse) this.sourceOfAmmo[pulse.ammo] = SOURCE_SADDLE;
+    for (const ammo of reg.saddleAmmo) this.sourceOfAmmo[ammo] = SOURCE_SADDLE;
     this.tekImpacts = new TekImpacts(tekWallKinds(reg.index));
     if (pack) this.name(new Assets(reg, pack));
   }
@@ -435,7 +436,7 @@ export class Shots {
         events[kept++] = ev;
         continue;
       }
-      if (ev.flies) this.fly(world, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, ev.item, ev.back, ev.silenced, nowMs, ev.far, ev.wet ?? false, ev.mine ?? false, false, 0, ev.shooter);
+      if (ev.flies) this.fly(world, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, ev.item, ev.back, ev.silenced, nowMs, ev.far, ev.wet ?? false, ev.mine ?? false, false, 0, ev.shooter, -1, ev.barrel);
       else this.fired(world, remote, nowMs, ev.x, ev.y, ev.z, ev.item, ev.shooter ?? -1, ev.mine ?? false, ev.silenced, ev.seed, ev.rays > 1 ? ev.rays : 0, ev.vx, ev.vy, ev.vz);
     }
     events.length = kept;
@@ -813,14 +814,14 @@ export class Shots {
    * none is told yet. Its path starts at its shooter's eye whoever shot it: one seen to leave is drawn from the muzzle of
    * the gun that is drawn there, and comes onto its path.
    */
-  private fly(world: CollisionWorld, x: number, y: number, z: number, vx: number, vy: number, vz: number, ammo: number, back: number, silenced: boolean, nowMs: number, ended = 0, wet = false, mine = false, rocket = false, id = 0, shooter?: number, mount = -1): void {
+  private fly(world: CollisionWorld, x: number, y: number, z: number, vx: number, vy: number, vz: number, ammo: number, back: number, silenced: boolean, nowMs: number, ended = 0, wet = false, mine = false, rocket = false, id = 0, shooter?: number, mount = -1, barrel = 0): void {
     // A round with no mesh of its own flies as a streak: the sniper's.
     let mesh = this.meshOfAmmo[ammo] ?? -1;
     if (mesh < 0) mesh = this.tracerMesh;
     if (mesh < 0) return;
     const reg = this.reg;
     const speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
-    const source: ShotSource = { kind: mount >= 0 ? SOURCE_MOUNT : this.sourceOfAmmo[ammo] ?? SOURCE_BODY, id: mount >= 0 ? mount : shooter ?? -1, own: mine, ammo, x, y, z };
+    const source: ShotSource = { kind: mount >= 0 ? SOURCE_MOUNT : this.sourceOfAmmo[ammo] ?? SOURCE_BODY, id: mount >= 0 ? mount : shooter ?? -1, own: mine, ammo, barrel, x, y, z };
     const f: Flying = {
       x, y, z, vx, vy, vz, bore: null, gravity: reg.ammoGravity[ammo]!, mesh, ammo, left: FLIGHT_TICKS, age: 0, flown: 0, reach: reg.ammoReach[ammo]!, sx: x, sz: z,
       own: mine, wet, under: y < world.hf.waterAt(x, z), clear: 0, lead: 0, met: false, gone: false, splash: false, water: false, fresh: !rocket,
@@ -929,7 +930,7 @@ export class Shots {
   private tall(remote: RemoteSample, i: number, kind: number): number {
     const move = this.reg.move[kind]!;
     const st = this.posed;
-    st.unpack(remote.anim[i]!, remote.cue[i]!);
+    remote.pose(st, i);
     if (st.dead) return 0;
     if (st.out) return move.proneHeight > 0 ? move.proneHeight : this.reg.bodyHeight[kind]!;
     return st.stance !== STANCE_STAND && move.crouchHeight > 0 ? stanceHeight(move, st.stance) : this.reg.bodyHeight[kind]!;
@@ -1313,6 +1314,7 @@ export class Shots {
   /** `tick` may be fractional. A flight is drawn that far along its next piece. `viewHeight` is the view's pixels. */
   draw(ch: Characters, p: FramePacket, cam: Camera, tick: number, viewHeight = 720): void {
     this.emitters[SOURCE_BODY] = ch;
+    this.emitters[SOURCE_SADDLE] = ch;
     this.launchesToPose.length = 0;
     this.flashesToPose.length = 0;
     this.streaksToPose.length = 0;

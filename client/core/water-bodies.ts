@@ -2,13 +2,13 @@
 // and its shots (water-hits.ts holds the ring each hit goes into). It comes with the effects (effects-late.ts): until
 // then nothing meets the water.
 
-import { AnimState, CUE_DEAD } from "../../shared/anim/pose.ts";
+import { AnimState, CUE_DEAD, PITCH_STEPS } from "../../shared/anim/pose.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { handleGen } from "../../shared/ids.ts";
 import { quatRotate } from "../../shared/math/quat.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
-import { MODE_SWIM } from "../../shared/sim/character.ts";
+import { Body, MODE_SWIM, breachLimb } from "../../shared/sim/character.ts";
 import { isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { vehicleRotation, type VehicleFrame } from "../../shared/sim/vehicle-frame.ts";
 import type { Heightfield } from "../../shared/world/heightfield.ts";
@@ -76,6 +76,10 @@ class Track {
   midZ = 0;
   /** It has been clear of the water since its last hit, and may meet it again. */
   armed = false;
+  swimming = false;
+  airborne = false;
+  yaw = 0;
+  pitch = 0;
   /** Ground covered since its last stride. */
   stride = 0;
   /** The frame it was last seen in, and the second the server said it died, or -1. */
@@ -89,8 +93,10 @@ interface Gait {
   grounded: boolean;
   swimming: boolean;
   stance: number;
+  yaw: number;
+  pitch: number;
 }
-const NO_GAIT: Gait = { walker: false, grounded: false, swimming: false, stance: 0 };
+const NO_GAIT: Gait = { walker: false, grounded: false, swimming: false, stance: 0, yaw: 0, pitch: 0 };
 
 /** A level car wets its floor together. Half a width of tilt puts the splash at the lower bumper. */
 function roadLead(forwardY: number, halfLength: number, halfWidth: number): number {
@@ -104,10 +110,13 @@ export class WaterHits implements FramePart {
   private readonly tracks = new Map<number, Track>();
   private readonly spare: Track[] = [];
   private readonly st = new AnimState();
+  private readonly shark = new Body();
+  private readonly nose = new Float64Array(4);
+  private readonly tail = new Float64Array(4);
   private readonly carPose: VehicleFrame = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
   private readonly carRotation = new Float64Array(4);
   private readonly carFront = new Float64Array(3);
-  private readonly gait: Gait = { walker: false, grounded: false, swimming: false, stance: 0 };
+  private readonly gait: Gait = { ...NO_GAIT };
   private frameNo = 0;
   private reg: Registry | null = null;
   private survivor = -1;
@@ -152,6 +161,7 @@ export class WaterHits implements FramePart {
       g.grounded = st.grounded;
       g.swimming = st.mode === MODE_SWIM;
       g.stance = st.stance;
+      g.yaw = own.yaw; g.pitch = st.pitch;
       this.tick = own.tick;
       this.follow(own.id, own.generation ?? 0, OWN, own.tick, own.kind, own.x, own.y, own.z, 1, g);
     }
@@ -175,13 +185,14 @@ export class WaterHits implements FramePart {
         }
         const kind = remote.kind[i]!;
         let g = NO_GAIT;
-        if (kind === this.survivor) {
-          st.unpack(remote.anim[i]!, remote.cue[i]!);
+        if (kind === this.survivor || reg.tamedMove[kind]?.breach) {
+          remote.pose(st, i);
           g = this.gait;
-          g.walker = true;
+          g.walker = kind === this.survivor;
           g.grounded = st.grounded;
           g.swimming = st.mode === MODE_SWIM;
           g.stance = st.stance;
+          g.yaw = remote.yaw[i]!; g.pitch = st.pitch;
         }
         const scale = remote.grown[i] !== 0 ? youngScale(reg.birthScale[kind]!, remote.span[i]!, remote.grown[i]!, tick) : 1;
         this.follow(id, remote.gen[i]!, REMOTE, tick, kind, remote.x[i]!, remote.y[i]!, remote.z[i]!, scale, g, remote, i);
@@ -253,7 +264,7 @@ export class WaterHits implements FramePart {
       s.gen = gen;
       s.clock = clock;
       s.stride = 0;
-      this.rebase(s, t, x, y, z, level);
+      this.rebase(s, t, x, y, z, level, g);
       return;
     }
     s.seen = this.frameNo;
@@ -263,7 +274,7 @@ export class WaterHits implements FramePart {
     if (dt === 0) return;
     const moved = Math.hypot(x - s.x, y - s.y, z - s.z);
     if (dt < 0 || dt > GAP || moved > SNAP_SPEED * dt + SNAP_SLACK) {
-      this.rebase(s, t, x, y, z, level);
+      this.rebase(s, t, x, y, z, level, g);
       return;
     }
     // The velocity from a sample at least SPAN old.
@@ -273,7 +284,34 @@ export class WaterHits implements FramePart {
     }
     const span = t - s.oldT;
     const vx = (x - s.oldX) / span, vy = (y - s.oldY) / span, vz = (z - s.oldZ) / span;
-    if (s.armed && s.y > s.level && y <= level && Math.abs(level - s.level) < LEVEL_JUMP) {
+    const swimmer = g !== NO_GAIT && reg.tamedMove[kind]?.breach;
+    if (swimmer) {
+      const launch = s.swimming && !g.swimming && !g.grounded && vy > 0;
+      const entry = s.airborne && g.swimming && vy < 0;
+      if ((launch || entry) && Math.abs(level - s.level) < LEVEL_JUMP) {
+        const p = reg.tamedMove[kind]!, yaw = launch ? g.yaw : s.yaw;
+        const pitch = (launch ? g.pitch : s.pitch) * Math.PI / (2 * PITCH_STEPS);
+        const up = Math.sin(pitch), flat = Math.cos(pitch);
+        const ax = Math.sin(yaw) * flat, az = Math.cos(yaw) * flat;
+        const speed = Math.hypot(vx, vy, vz);
+        const clean = (vx * ax + vy * up + vz * az) >= speed * swimmer.cleanDot;
+        const nose = (p.endFront ?? p.radius) * scale;
+        const body = this.shark, front = this.nose, rear = this.tail;
+        body.yaw = Math.round(yaw * 65536 / (2 * Math.PI)); body.tilt = Math.round(pitch * 65536 / (2 * Math.PI));
+        breachLimb(body, p, 0, front); breachLimb(body, p, 1, rear);
+        const height = front[1]! - rear[1]!;
+        const along = launch && Math.abs(height) > .01 ? Math.max(0, Math.min(1, ((level - y) / scale - rear[1]!) / height)) : clean ? 1 : .5;
+        const px = x + scale * (rear[0]! + along * (front[0]! - rear[0]!));
+        const pz = z + scale * (rear[2]! + along * (front[2]! - rear[2]!));
+        if (level - hf.heightAt(px, pz) > MIN_DEPTH) {
+          const h = this.ring.push(launch ? "breach" : clean ? "plunge" : "slap", px, pz, level, this.sceneMs, tick, p.radius * scale, Math.abs(vy), vx, vz, id, kind);
+          h.contactYaw = yaw;
+          h.contactAspect = Math.max(1, nose * flat / h.size);
+          h.contactLead = clean ? flat : 0;
+          h.breachEntry = entry;
+        }
+      }
+    } else if (s.armed && s.y > s.level && y <= level && Math.abs(level - s.level) < LEVEL_JUMP) {
       const k = (s.y - s.level) / (s.y - s.level - (y - level));
       let px = s.x + (x - s.x) * k, pz = s.z + (z - s.z) * k;
       const down = -vy, across = Math.hypot(vx, vz);
@@ -309,6 +347,8 @@ export class WaterHits implements FramePart {
     }
     if (y > level + REARM) s.armed = true;
     if (g.walker) this.wade(s, g, kind, x, y, z, level, tick, Math.hypot(vx, vz), vx, vz);
+    s.swimming = g.swimming; s.airborne = !g.swimming && !g.grounded;
+    s.yaw = g.yaw; s.pitch = g.pitch;
     s.t = t;
     s.x = x;
     s.y = y;
@@ -335,7 +375,9 @@ export class WaterHits implements FramePart {
     this.ring.push("step", x, z, level, this.sceneMs, tick, FOOT, across * 0.5, vx, vz, s.id, kind);
   }
 
-  private rebase(s: Track, t: number, x: number, y: number, z: number, level: number): void {
+  private rebase(s: Track, t: number, x: number, y: number, z: number, level: number, g: Gait): void {
+    s.swimming = g.swimming; s.airborne = !g.swimming && !g.grounded;
+    s.yaw = g.yaw; s.pitch = g.pitch;
     s.seen = this.frameNo;
     s.died = -1;
     s.t = s.oldT = s.midT = t;
