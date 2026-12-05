@@ -112,19 +112,30 @@ const cost: LitCheck = {
       return { ok: false, lines: [...lines, "Disjoint or incomplete GPU timing rounds"] };
     const delta = (a: number[], b: number[]) => median(a.map((v, i) => v - b[i]!));
     const build = delta(cpu[1]!, cpu[0]!), draw = delta(ms[1]!, ms[0]!);
+    const changedPixels = (i: number) => {
+      const plain = back.pixels("sharks", frames[i - 1]!), wet = back.pixels("sharks", frames[i]!);
+      if (!plain || !wet) throw new Error("Missing frame for " + names[i]);
+      let changed = 0;
+      for (let j = 0; j < wet.length; j += 4) {
+        if (plain[j] !== wet[j] || plain[j + 1] !== wet[j + 1] || plain[j + 2] !== wet[j + 2]) changed++;
+      }
+      return changed;
+    };
     const water = [];
     for (let i = 3; i < ms.length - 2; i += 2) water.push(delta(ms[i]!, ms[i - 1]!));
     lines.push(`Scene CPU median sprint ${median(cpu[0]!).toFixed(3)} ms, air ${median(cpu[1]!).toFixed(3)} ms, paired difference ${build.toFixed(3)} ms`);
     lines.push(`${rounds[0]!.card ? "GPU timer" : "wall clock"} medians: ${ms.map((r,i) => names[i] + " " + median(r).toFixed(3)).join(", ")} ms`);
     lines.push(`Paired draw difference: air − sprint ${draw.toFixed(3)} ms`);
+    const visible = water.map((_, i) => changedPixels(2 * i + 3));
     const detail = water.map((_, i) => rounds[2 * i + 3]!.detailMs);
     for (let i = 0; i < water.length; i++) {
       const samples = detail[i];
-      lines.push(`Eight ${names[2 * i + 3]} effects: paired frames ${water[i]!.toFixed(3)} ms, GPU draw ${samples?.length ? median(samples).toFixed(3) : "unavailable"} ms`);
+      lines.push(`Eight ${names[2 * i + 3]} effects: paired frames ${water[i]!.toFixed(3)} ms, ${visible[i]} changed pixels, GPU draw ${samples?.length ? median(samples).toFixed(3) : "unavailable"} ms`);
     }
     const control = delta(ms.at(-1)!, ms.at(-2)!);
-    lines.push(`Identical full-scene control over ${ms[0]!.length} pairs: ${control.toFixed(3)} ms`);
-    return { ok: Math.abs(control) <= .15 && rounds.every(r => r!.card) && build <= .10 && draw <= .10 && water.every(v => v <= .15) && detail.every(s => s && s.length > 0 && median(s) <= .15), lines };
+    const controlPixels = changedPixels(ms.length - 1);
+    lines.push(`Identical full-scene control over ${ms[0]!.length} pairs: ${control.toFixed(3)} ms, ${controlPixels} changed pixels`);
+    return { ok: controlPixels === 0 && visible.every(n => n > 0) && Math.abs(control) <= .15 && rounds.every(r => r!.card) && build <= .10 && draw <= .10 && water.every(v => v <= .15) && detail.every(s => s && s.length > 0 && median(s) <= .15), lines };
   },
 };
 const chrome = findChrome();
