@@ -1,14 +1,16 @@
 // A second look at the sky eye (server/sky-eye.ts, server/may-see.ts): what its author's tests missed. A stranger lying
 // under something low, a watched base the eye's centre stands beside, a watch broken up by jumps away, and the names the
-// dead leave.
+// dead leave. Left as todo: what in an unnamed stranger still tells who he is.
 import { expect, test } from "bun:test";
+import { RemoteSample } from "../../client/core/session.ts";
 import { EYE_WATCHED_TICKS } from "../../server/sky-eye.ts";
+import { LOOK_BYTES } from "../../shared/anim/look.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { F_PROP } from "../../shared/sim/entities.ts";
 import { STANCE_CROUCH, STANCE_PRONE } from "../../shared/sim/stance.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { house } from "../fixtures/house.ts";
-import { eyeCamp, held, lookAt, stand, type EyeCamp } from "../fixtures/sky-eye.ts";
+import { HOME, eyeCamp, held, lookAt, stand, type EyeCamp } from "../fixtures/sky-eye.ts";
 import { record, survivor } from "../kit/kit.ts";
 
 let shared: EyeCamp | null = null;
@@ -83,5 +85,27 @@ test("a stranger's body and cache seen from the sky carry no name or level", () 
   for (const [e, name] of ents.names) if ((name === "eve" || name === "eve's cache") && (ents.flags[e]! & F_PROP) !== 0) left.push(e);
   expect(left.length).toBe(2);
   for (const e of left) expect(held(ada, e)).toEqual({ name: "", level: 0 });
+  home(c);
+});
+
+// A design question for the owner: the sky sends a stranger's team and look as they are, so a client that once saw him
+// named matches him from the sky by either.
+test.todo("a stranger from the sky cannot be matched to one seen named by team or look", () => {
+  const c = at();
+  const { h, ada, bob } = c;
+  const e = h.ent(bob);
+  const sample = (): { team: number; look: string } | null => {
+    const seen = new RemoteSample();
+    ada.sampleRemote(seen);
+    const i = [...seen.id.subarray(0, seen.count)].indexOf(e);
+    return i < 0 ? null : { team: seen.team[i]!, look: seen.look.subarray(i * LOOK_BYTES, (i + 1) * LOOK_BYTES).join(",") };
+  };
+  stand(h, e, HOME.x + 6, HOME.z + 6);
+  h.run(800);
+  const named = sample()!;
+  stand(h, e, 300, 500);
+  lookAt(c, 300, 500);
+  const sky = sample()!;
+  expect(sky.team === named.team || sky.look === named.look).toBe(false);
   home(c);
 });
