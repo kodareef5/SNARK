@@ -2,15 +2,17 @@
 // (client/core/lobby-samples.ts), and what its build writes (tools/site.ts).
 
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { worldUrl } from "../../client/core/address.ts";
 import { PEAKS_MOST, listingsOf, type Listing } from "../../client/core/directories.ts";
 import { eachDrawn, featuredFirst, hourWords, lobby, lobbyTotals, peaksRead, playTarget, releaseBehind, spanWords } from "../../client/core/lobby.ts";
 import { SAMPLES, sampleAnswers, sampleNamed, type Sample } from "../../client/core/lobby-samples.ts";
+import { filmFor, filmType } from "../../client/core/poster-film.ts";
 import { ABOUT_MAX, TAGS_MAX } from "../../shared/listing.ts";
 import { WIKI_FILE_MOST, buildSite, changelogBlock, fill, siteOf, sourceOf, wikiTakes, type Built } from "../../tools/site.ts";
+import { FILM_MOST, FPS, filmTimes, loopFilter } from "../../tools/title/film.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 
@@ -208,7 +210,8 @@ afterAll(() => rmSync(out, { recursive: true, force: true }));
 test("the built site is one page with site.json's words as text, the lists it reads, and only the links it has somewhere to go", async () => {
   const { built, page } = await theSite();
   expect(built.files.map((f) => f.replace(/\.[0-9a-f]{12,16}\./, ".")).sort()).toEqual([
-    "assets/hud-font-latin.woff2", "assets/hud-font-license.txt", "assets/hud-font-rest.woff2", "emblem.webp", "index.html", "lobby.js", "poster.webp", "posterTall.webp", "site.css",
+    "assets/hud-font-latin.woff2", "assets/hud-font-license.txt", "assets/hud-font-rest.woff2", "emblem.webp", "film.mp4", "film.webm", "filmTall.mp4", "filmTall.webm",
+    "index.html", "lobby.js", "poster.webp", "posterTall.webp", "scenery.js", "site.css",
   ]);
   expect(page).not.toContain("{{");
   expect(page).toContain("<h1>Reef &#38; &#60;Sons&#62;</h1>");
@@ -244,9 +247,8 @@ test("the built pages hold no form and nothing to type in", async () => {
   const pages = built.files.filter((f) => f.endsWith(".html"));
   expect(pages).toEqual(["index.html"]);
   for (const file of pages) expect(readFileSync(join(out, file), "utf8")).not.toMatch(/<(form|input|select|textarea)\b/i);
-  // The script makes none either.
-  const script = readFileSync(join(out, built.files.find((f) => f.endsWith(".js"))!), "utf8");
-  expect(script).not.toMatch(/["'`](form|input|select|textarea)["'`]/);
+  // The scripts make none either.
+  for (const file of built.files.filter((f) => f.endsWith(".js"))) expect(readFileSync(join(out, file), "utf8")).not.toMatch(/["'`](form|input|select|textarea)["'`]/);
 });
 
 test("the build writes the changelog into the page, the newest release open and named for the script", async () => {
@@ -283,4 +285,48 @@ test("a wiki copy takes the small files its pages name beside it, and says what 
       { address: "/studio.html", why: "the game's 3D view" },
     ],
   });
+});
+
+// The poster's film (site/page/scenery.ts, tools/title/film.ts).
+
+test("the built page names the stills and the films, and only its script may ask for a film", async () => {
+  const { built, page } = await theSite();
+  const scenery = page.match(/<div id="scenery"[^>]*>/)![0];
+  const films = [...scenery.matchAll(/data-(wide|tall)="([^"]+)"/g)].map((m) => ({ side: m[1]!, files: m[2]!.split(" ") }));
+  expect(films.map((f) => [f.side, ...f.files.map((file) => file.replace(/\.[0-9a-f]{12}\./, "."))])).toEqual([["wide", "film.webm", "film.mp4"], ["tall", "filmTall.webm", "filmTall.mp4"]]);
+  // A film is a backdrop: none weighs more than its tool lets one.
+  for (const file of films.flatMap((f) => f.files)) expect(statSync(join(out, file)).size).toBeLessThanOrEqual(FILM_MOST);
+  expect(page).toMatch(/--poster:url\("poster\.[0-9a-f]{12}\.webp"\);--poster-tall:url\("posterTall\.[0-9a-f]{12}\.webp"\)/);
+  // The page holds no film and preloads none, and the script names none: it reads them off the scenery.
+  expect(page).not.toMatch(/<video|<source|rel="preload"[^>]*\.(webm|mp4)/);
+  const script = built.files.find((f) => f.startsWith("scenery."))!;
+  expect(page).toContain(`<script type="module" src="${script}"></script>`);
+  expect(readFileSync(join(out, script), "utf8")).not.toMatch(/film(Tall)?\./);
+});
+
+test("a reader is sent the film of the page's shape, and none where less motion or less data was asked for", () => {
+  const films = { wide: "film.webm film.mp4", tall: "filmTall.webm filmTall.mp4" };
+  expect(filmFor({ tall: false, lessMotion: false }, films)).toEqual(["film.webm", "film.mp4"]);
+  expect(filmFor({ tall: true, lessMotion: false, connection: { effectiveType: "4g", downlink: 10 } }, films)).toEqual(["filmTall.webm", "filmTall.mp4"]);
+  expect(filmFor({ tall: false, lessMotion: true }, films)).toBeNull();
+  expect(filmFor({ tall: true, lessMotion: false, connection: { saveData: true } }, films)).toBeNull();
+  expect(filmFor({ tall: false, lessMotion: false, connection: { effectiveType: "2g" } }, films)).toBeNull();
+  // A browser new to a site guesses its link low in numbers, and is sent the film all the same.
+  expect(filmFor({ tall: false, lessMotion: false, connection: { effectiveType: "4g", downlink: 1.45, rtt: 100 } }, films)).toEqual(["film.webm", "film.mp4"]);
+  // A page built with no film shows the still alone.
+  expect(filmFor({ tall: false, lessMotion: false }, {})).toBeNull();
+  expect([filmType("film.0123456789ab.webm"), filmType("film.0123456789ab.mp4")]).toEqual(["video/webm", "video/mp4"]);
+});
+
+test("a film is photographed a tick at a time, and its end dissolves into the stretch before its first frame", () => {
+  const film = { start: 10, seconds: 4, fade: 2 };
+  const times = filmTimes(film);
+  expect(times.length).toBe(6 * FPS);
+  expect([times[0], times[2 * FPS]]).toEqual([10, 12]);
+  expect(times[1]! - times[0]!).toBeCloseTo(1 / FPS, 9);
+  // The film opens on the frame after the lead, and its last two seconds take the lead in.
+  const filter = loopFilter(film);
+  expect(filter).toContain(`trim=start_frame=${2 * FPS},`);
+  expect(filter).toContain(`trim=end_frame=${2 * FPS},`);
+  expect(filter).toContain("xfade=transition=fade:duration=2:offset=2.000000");
 });

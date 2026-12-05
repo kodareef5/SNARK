@@ -1,13 +1,13 @@
 // `bun run site`: the lobby site as plain files in site/dist, for any static host. site/site.json says whose site it
 // is and which lists it reads; site/page holds the page.
 //
-//   bun run site                      the page with the changelog in it, its stylesheet, script, pictures and font
+//   bun run site                      the page with the changelog in it, its stylesheet, scripts, pictures, films and font
 //   bun run site -- --wiki [folder]   and a built wiki (client/dist/wiki) with the small files it names beside it
 //   bun run site -- --deploy <folder> [--name <worker>] [--domain example.org]...
 //                                     and what a Cloudflare deploy reads, in a folder of its own (site/README.md)
 
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, extname, join, relative, resolve } from "node:path";
 import { linkOf } from "../server/site.ts";
 import { titleReleases } from "./build-entry.ts";
 import { fontFaces, hudFaces } from "./ui/assets.ts";
@@ -18,6 +18,8 @@ const ROOT = resolve(import.meta.dir, "..");
 const PAGES = ["index.html"];
 /** The pictures the page shows, each from where git keeps it: the title's poster by orientation, and the emblem. */
 const PICTURES = { poster: "site/page/media/title.webp", posterTall: "site/page/media/title-portrait.webp", emblem: "client/entry/media/snark-emblem.webp" };
+/** The poster's films, wide and tall, each in the kinds a browser may take, in the order it tries them (tools/title/film.ts). */
+const FILMS = { film: ["site/page/media/title.webm", "site/page/media/title.mp4"], filmTall: ["site/page/media/title-portrait.webm", "site/page/media/title-portrait.mp4"] };
 /** How many of the newest releases the changelog shows open. */
 const RELEASES_OPEN = 2;
 /** The most one file a wiki names beside itself may weigh and still be copied with it. */
@@ -216,6 +218,14 @@ export async function buildSite(site: Site, out: string, wiki?: string): Promise
     const bytes = readFileSync(join(ROOT, from));
     return [name, write(hashed(`${name}.webp`, bytes), bytes)];
   })) as Record<keyof typeof PICTURES, string>;
+  // The films are only named on the scenery: its script asks for one where it will play (site/page/scenery.ts).
+  const films = Object.fromEntries(Object.entries(FILMS).map(([name, kinds]) => [name, kinds.map((from) => {
+    const bytes = readFileSync(join(ROOT, from));
+    return write(hashed(`${name}${extname(from)}`, bytes), bytes);
+  }).join(" ")])) as Record<keyof typeof FILMS, string>;
+  const sceneryBundle = await Bun.build({ entrypoints: [join(ROOT, "site/page/scenery.ts")], target: "browser", format: "esm", minify: true });
+  if (!sceneryBundle.success) throw new Error(sceneryBundle.logs.map(String).join("\n"));
+  const scenery = new TextEncoder().encode(await sceneryBundle.outputs[0]!.text());
   // The game's own face at the game's own addresses, with its licence beside it.
   const faces = hudFaces();
   for (const face of faces) write(face.url, face.bytes);
@@ -234,6 +244,8 @@ export async function buildSite(site: Site, out: string, wiki?: string): Promise
     css: write(hashed("site.css", css), css),
     js: write(hashed("lobby.js", script), script),
     ...pictures,
+    ...films,
+    scenery: write(hashed("scenery.js", scenery), scenery),
     // What the page paints before its stylesheet comes: the face, and the poster by orientation.
     first: `${fontFaces("Barlow", faces, "font-weight: 100 900; font-display: swap;")}\nhtml{background:#0b192c}:root{--poster:url("${pictures.poster}");--poster-tall:url("${pictures.posterTall}")}`,
     font: faces[0]!.url,
