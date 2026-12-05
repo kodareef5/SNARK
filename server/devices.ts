@@ -481,6 +481,18 @@ export class Devices {
     return true;
   }
 
+  /** Something else changed a device's kind in place (a station lit or put out): its index follows, and its def hears `swapped`. */
+  rekinded(rec: EntityRecord, from: number, to: number): void {
+    const d = this.byId.get(rec.pid);
+    if (!d || d.k === to) return;
+    d.bound.take(d);
+    d.k = to;
+    d.bound.put(d);
+    const [was, now] = [this.world.reg.ids[from]!, this.world.reg.ids[to]!];
+    this.later(d.bound, () => d.bound.def.on.swapped?.(d, was, now));
+    if (d.viewers > 0) this.touched(d);
+  }
+
   /** A device's bag changed: it is checked, kept and saved, and its open panels are made again. A bag over its bytes is put back. */
   touched(d: Device): void {
     const state = d.rec.own(DEVICE);

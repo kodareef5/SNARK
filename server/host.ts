@@ -1305,6 +1305,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   build.onPlaced.on((by, ref) => devices.placed(by.pid, ref));
   build.onLeaving.on((ref, rec, how, byPid) => devices.leaving(ref, rec, how, byPid));
   build.onLanded.on((rec) => devices.landed(rec));
+  // A device that is also a station (the uplink) is lit and put out by the fuel clock, which swaps its kind itself.
+  stations.onSwap((rec, _t, from, to) => devices.rekinded(rec, from, to));
   // A device within reach of its tribe's lit Tek Generator is powered, and swaps to its `_on` twin. Power is not saved:
   // the devices a load finds are added here too, and powered as the generators stand.
   devices.onAdded.on((id, ref) => {
