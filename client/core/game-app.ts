@@ -43,6 +43,7 @@ import { SKY_CODE, SkyPart } from "./sky-load.ts";
 import { AirFeed } from "./air-feed.ts";
 import { Director } from "./view/director.ts";
 import { FallenPart } from "./ragdoll-load.ts";
+import { askVehicles, seatedOrDriving, VEHICLES } from "./vehicle-load.ts";
 import { ToolHooks, autopilot, type ToolOrders } from "./tool-hooks.ts";
 import type { Mark } from "./stress.ts";
 
@@ -290,6 +291,8 @@ export class GameApp {
   private last = -1;
   /** Adopt the welcome's authored/saved facing once, before the first input overwrites it. */
   private facing = false;
+  /** World frames drawn. */
+  private worldFrames = 0;
   private readonly dir = [0, 0, 0];
 
   /** The session's registry. It is content as written until the welcome, then as the server tuned it. */
@@ -791,6 +794,7 @@ export class GameApp {
    * the card and `buildMs` in frame(), on a canvas of `width` by `height` device pixels.
    */
   drawn(packet: FramePacket, ours: number, width = 0, height = 0, uploadMs = 0, buildMs = 0): void {
+    this.worldFrames++;
     this.frames?.record(this.nowMs, this.interval, ours, uploadMs, this.scene?.assets.residency ?? null, this.sounds?.library ?? null);
     // The debug bar's picture is the canvas as just drawn, and its record takes the row above (debug/debug.ts).
     this.ui.debug?.drawn(packet, ours, width, height, uploadMs, buildMs);
@@ -1057,7 +1061,7 @@ export class GameApp {
     // Once a tick has stepped with its jump held, a flyer not in the air came down or would not go up.
     if (flyer && c.wing && session.simTick > this.wingFrom && session.own.mode !== MODE_FLYER) c.land();
     const world = session.world;
-    if (session.state !== "active" || !world) {
+    if (session.state !== "active" || !world || this.waitsForVehicles()) {
       this.dash.none(hud);
       hud.status = "connecting";
       this.ui.build(f.aspect, hud, session);
@@ -1067,6 +1071,15 @@ export class GameApp {
     f.world = world;
     this.arrive(f, world);
     return true;
+  }
+
+  /** Asks for the vehicles' code once a world frame is drawn; the first frame waits for it while the own body is seated. */
+  private waitsForVehicles(): boolean {
+    if (VEHICLES.here) return false;
+    const s = this.session, seated = seatedOrDriving(s.own.seat, s.driving, !!s.registry.vehicle[s.own.kind]);
+    if (!seated && this.worldFrames === 0) return false;
+    askVehicles().catch(() => {});
+    return seated && this.worldFrames === 0;
   }
 
   /** The soul balls' shows, made once their code has come and handed to the scene once there is one. */

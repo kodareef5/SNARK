@@ -47,6 +47,20 @@ const DEBUG_FILES = [
  */
 const SOUND_FILES = ["client/core/sound-late.ts", "shared/sound/cues.ts", ...readdirSync(join(CLIENT, "core/sound")).filter((f) => f.endsWith(".ts") && !["ease.ts", "packet.ts", "split.ts"].includes(f)).map((f) => `client/core/sound/${f}`)];
 
+/** The vehicles' code (client/core/vehicle-load.ts): the drive, the riders' poses and the dash. */
+const VEHICLE_FILES = [
+  "client/core/vehicle-late.ts",
+  "client/core/vehicle-drive.ts",
+  "client/core/vehicle-ride.ts",
+  "client/core/vehicle-dash.ts",
+  // The drive.
+
+  // The riders.
+
+  // The dash.
+
+];
+
 test("code a page needs only after its first frame is not in the script the first frame waits for", () => {
   const files = [...firstFrameFiles()].map((f) => relative(ROOT, f));
   // The walk does reach the page's game.
@@ -127,6 +141,7 @@ test("code a page needs only after its first frame is not in the script the firs
     "client/core/ui/naming.ts",
     ...SOUND_FILES,
     ...DEBUG_FILES,
+    ...VEHICLE_FILES,
   ];
   expect(SOUND_FILES).toContain("client/core/sound/sounds.ts");
   expect(DEBUG_FILES).toEqual(expect.arrayContaining(["client/core/debug/log.ts", "client/core/debug/shots.ts"]));
