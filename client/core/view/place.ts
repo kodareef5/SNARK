@@ -1,5 +1,5 @@
 import { JACKED_OUT, JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, seatMoveOf } from "../../../shared/anim/reactions.ts";
-import { seatRecoil } from "../../../shared/anim/seat-move.ts";
+import { seatRecoil } from "../../../shared/anim/seat-phase.ts";
 import { isSkateboard, isWheelVehicle } from "../../../shared/sim/vehicle.ts";
 // Where the camera goes, by what the view's subject is: behind or inside a vehicle the body drives, behind the mount it
 // rides, with the seat it is a passenger in, or with the body on foot, where a body there is none of looks from where it

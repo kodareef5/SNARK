@@ -7,27 +7,10 @@ import { B_FINGERS_L, B_FINGERS_R, B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_LOW
 import { bend, square, toward, within } from "./ik.ts";
 import { GRIP_POSE_FLOATS } from "./rider-grips.ts";
 import { solve, type Solved } from "./skeleton.ts";
+import { RIDER_HANDS, RIDER_FEET, RIDER_KNEES, RIDER_SOLES, RIDER_GRIPS, RIDER_KNEE_L, RIDER_SOLE_L, RIDER_SOLE_HALF, RIDER_FOREARM_ALIGNMENT } from "./rider-targets.ts";
 import { B_TOE_L, B_TOE_R, B_FINGERTIPS_L, B_FINGERTIPS_R } from "./human.ts";
 
-export const RIDER_TARGET_FLOATS = 31;
-export const RIDER_HANDS = 1;
-export const RIDER_FEET = 2;
-export const RIDER_KNEES = 4;
-export const RIDER_SOLES = 8;
-export const RIDER_GRIPS = 16;
-export const RIDER_HAND_L = 1;
-export const RIDER_HAND_R = 4;
-export const RIDER_FOOT_L = 7;
-export const RIDER_FOOT_R = 10;
-export const RIDER_KNEE_L = 13;
-export const RIDER_KNEE_R = 16;
-export const RIDER_SOLE_L = 19;
-export const RIDER_SOLE_R = 22;
-export const RIDER_SOLE_HALF = 25;
-export const RIDER_GRIP_RADIUS = 27;
-export const RIDER_GRIP_LOW = 28;
-export const RIDER_GRIP_HIGH = 29;
-export const RIDER_FOREARM_ALIGNMENT = 30;
+export * from "./rider-targets.ts";
 
 const LIMBS = [
   [B_UPPER_ARM_L, B_LOWER_ARM_L, B_HAND_L, B_PROP_L, 1],

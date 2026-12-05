@@ -49,11 +49,11 @@ test("a boost stands the view back and widens it, and both ease out after", () =
   expect(p.app.view.boostBack).toBe(SUIT_DEFAULT.viewBack);
   expect(p.app.cam.fovY - fov).toBeCloseTo((SUIT_DEFAULT.viewWiden * Math.PI) / 180, 2);
   // Its hot trail is drawn from the back and the boots.
-  expect(p.app.scene!.characters.thrusterPlumes.count).toBeGreaterThan(0);
+  expect(p.app.scene!.characters.rideCards()!.thrusterPlumes.count).toBeGreaterThan(0);
   p.hold("ShiftLeft", false);
   p.run(200);
   expect(p.app.view.boosting).toBeGreaterThan(0.2);
-  expect(p.app.scene!.characters.thrusterPlumes.count).toBe(0);
+  expect(p.app.scene!.characters.rideCards()!.thrusterPlumes.count).toBe(0);
   p.run(1200);
   expect(p.app.view.boosting).toBeLessThan(0.05);
 });

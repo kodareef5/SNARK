@@ -831,7 +831,7 @@ export class Scene {
     }
     this.placing = new Ghost(this.assets, previews, this.colorOfKind);
     this.loose = new Things(this.assets);
-    this.airSupport = new AirSupport(this.assets, this.characters.rotorBlur, this.details);
+    this.airSupport = new AirSupport(this.assets, this.characters.rideCards()!.rotorBlur, this.details);
     this.characters.hiddenBones = (_kind, id) => this.airSupport.hidden(id);
     this.characters.wardrobe = (id, out) => this.wardrobeOf(id, out);
     this.characters.armorDye = (id, slot) => (this.own && this.own.id === id ? (this.own.armorDye?.[slot] ?? 0) : 0);
@@ -848,7 +848,7 @@ export class Scene {
       const print = this.editionPrint?.(edition) ?? null;
       return print ? this.prints.byteOf(print, flat) : 0;
     };
-    this.characters.thrusterPlumes.pictures(pack.header.details);
+    this.characters.cardPictures = pack.header.details;
     this.dust.pictures(pack.header.details);
     this.dropped = new Dropped(reg, bind);
     this.looseEntities = new LooseEntities(reg, this.assets, this.packet, this.put, this.transient, this.hiding, { meshOfKind: this.meshOfKind, colorOfKind: this.colorOfKind, regionsOfKind: this.regionsOfKind, pitched: this.pitched, capsuleKind: this.supplyDrops.kind, characters: this.characters, clouds: this.clouds, dropped: this.dropped });
@@ -1267,7 +1267,7 @@ export class Scene {
   /** Small details (client/core/details/): the cut-out ones with the near opaque, the see-through ones after the sea. */
   private showDetails(cam: Camera, remote: RemoteSample | null): void {
     const p = this.packet;
-    const { rotorBlur, patrolLights, thrusterPlumes, windscreens, tireContacts } = this.characters;
+    const windscreens = this.characters.windscreens, cards = this.characters.rideCards();
     const { streetLamps, streetWires, fires, fireLights, souled } = this;
     const soulStream = souled?.stream ?? null;
     fireLights.begin(cam.x, cam.y, cam.z);
@@ -1284,8 +1284,8 @@ export class Scene {
     fields?.build(this.world.structs, cam, this.now);
     const orbCards = this.world.orbs ? (this.orbs?.cards ?? null) : null;
     streetWires.build(p, cam, this.world.structs, this.world.dims.chunksX, this.world.dims.chunksZ);
-    tireContacts.build(p, this.world, this.now);
-    tireContacts.marks.build(cam, this.now);
+    cards?.tireContacts.build(p, this.world, this.now);
+    cards?.tireContacts.marks.build(cam, this.now);
     this.damage.build(cam, this.now);
     this.dust.build(cam, this.now);
     this.blasts.viewHeight = this.viewHeight;
@@ -1298,20 +1298,20 @@ export class Scene {
     const beacons = this.supplyDrops.beacons, teleports = this.teleportPass?.cards;
     this.splashes.frame(this.now, this.assets.tier);
     this.splashPasses();
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + tireContacts.marks.count + windscreens.count + rotorBlur.count + patrolLights.count + roadLenses.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + (soulStream?.count ?? 0) + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + (cards ? cards.tireContacts.count + cards.tireContacts.marks.count + cards.rotorBlur.count + cards.patrolLights.count + cards.thrusterPlumes.count : 0) + windscreens.count + roadLenses.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + (soulStream?.count ?? 0) + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
     const shafts = p.detailCount;
     beacons.write(p);
     const blurs = p.detailCount;
-    rotorBlur.write(p);
+    cards?.rotorBlur.write(p);
     const lamps = p.detailCount;
-    patrolLights.write(p);
+    cards?.patrolLights.write(p);
     const road = p.detailCount;
     roadLenses.write(p);
     const plumes = p.detailCount;
-    thrusterPlumes.write(p);
+    cards?.thrusterPlumes.write(p);
     const wires = p.detailCount;
     streetWires.write(p);
     const street = p.detailCount;
@@ -1327,8 +1327,8 @@ export class Scene {
     const wheelsAndGlass = p.detailCount;
     p.burstFirst = smoke;
     p.burstCount = wheelsAndGlass - smoke;
-    tireContacts.marks.write(p);
-    tireContacts.write(p);
+    cards?.tireContacts.marks.write(p);
+    cards?.tireContacts.write(p);
     windscreens.write(p);
     fields?.write(p);
     teleports?.write(p);
@@ -1352,10 +1352,10 @@ export class Scene {
     this.put.drawDetails(cut, veil.next - cut, DRAW_BLEND, NEAR);
     if (orbCards) this.put.drawDetails(particles, shafts - particles, DRAW_BLEND, orbCards.passes(cam));
     if (beacons.count) this.put.drawDetails(shafts, blurs - shafts, DRAW_BLEND, beacons.passes(cam));
-    this.put.drawDetails(blurs, lamps - blurs, DRAW_BLEND, rotorBlur.passes(cam));
-    this.put.drawDetails(lamps, road - lamps, DRAW_BLEND, patrolLights.passes(cam));
+    if (cards) this.put.drawDetails(blurs, lamps - blurs, DRAW_BLEND, cards.rotorBlur.passes(cam));
+    if (cards) this.put.drawDetails(lamps, road - lamps, DRAW_BLEND, cards.patrolLights.passes(cam));
     this.put.drawDetails(road, plumes - road, DRAW_BLEND, roadLenses.passes(cam));
-    this.put.drawDetails(plumes, wires - plumes, DRAW_BLEND, thrusterPlumes.passes(cam));
+    if (cards) this.put.drawDetails(plumes, wires - plumes, DRAW_BLEND, cards.thrusterPlumes.passes(cam));
     this.put.drawDetails(wires, street - wires, DRAW_BLEND, streetWires.passes(cam));
     this.put.drawDetails(street, burning - street, DRAW_BLEND, streetLamps.passes(cam));
     if (fires.count > 0) this.put.drawDetails(burning, souls - burning, DRAW_BLEND, fires.passes(cam));
@@ -1364,7 +1364,7 @@ export class Scene {
     this.put.drawDetails(smoke, wheelsAndGlass - smoke, DRAW_BLEND, this.blasts.passes(cam));
     // The room kept for the teleports' light is theirs now, in this draw (TeleportPass.update).
     this.put.release(this.teleportPass?.held ?? 0);
-    this.put.drawDetails(wheelsAndGlass, numbers - wheelsAndGlass, DRAW_BLEND, tireContacts.marks.passes(cam) | tireContacts.passes(cam) | windscreens.passes(cam) | (fields?.count ? fields.passes(cam) : 0) | (teleports?.count ? teleports.passes(cam) : 0));
+    this.put.drawDetails(wheelsAndGlass, numbers - wheelsAndGlass, DRAW_BLEND, (cards ? cards.tireContacts.marks.passes(cam) | cards.tireContacts.passes(cam) : 0) | windscreens.passes(cam) | (fields?.count ? fields.passes(cam) : 0) | (teleports?.count ? teleports.passes(cam) : 0));
     this.put.drawDetails(seen, solid, DRAW_CUTOUT, far);
     this.put.drawDetails(seen + solid, p.detailCount - seen - solid, DRAW_BLEND, far);
     veil.numbers = numbers;
