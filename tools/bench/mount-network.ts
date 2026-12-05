@@ -1,5 +1,5 @@
 // Native Host + two real Apps on a seeded TCP link; no browser/GPU timing. Uses the authored core fixture pack.
-// bun tools/bench/mount-network.ts [all|raptor|parasaur] [RTT-ms=150]
+// bun tools/bench/mount-network.ts [all|raptor|parasaur|great_white_shark] [RTT-ms=150]
 // A source-only checkout can reuse a built pack: SNARK_CORE_PACK=/path/to/core.snpk bun tools/bench/mount-network.ts
 // Each JSON row's frames are [driver, observer]. Metres compare the rendered saddle origin with seatOn at that SAME
 // presented mount pose/tick, not two different network clocks. The graded turning course normally yields 531 frames each.
@@ -105,6 +105,12 @@ export function mountNetworkTrial(species: Species, latency = 150) {
 
 if (import.meta.main) {
   const species = process.argv[2] ?? "all", latency = Number(process.argv[3] ?? 150);
-  if (!["all", "raptor", "parasaur"].includes(species) || process.argv.length > 4) throw new Error("usage: bun tools/bench/mount-network.ts [all|raptor|parasaur] [RTT-ms=150]");
-  for (const kind of species === "all" ? ["raptor", "parasaur"] as const : [species as Species]) console.log(JSON.stringify(mountNetworkTrial(kind, latency)));
+  if (!["all", "raptor", "parasaur", "great_white_shark"].includes(species) || process.argv.length > 4) throw new Error("usage: bun tools/bench/mount-network.ts [all|raptor|parasaur|great_white_shark] [RTT-ms=150]");
+  if (species === "all" || species === "great_white_shark") {
+    const { breachNetworkTrial } = await import("../shark/breach.ts");
+    console.log(JSON.stringify(breachNetworkTrial(latency)));
+  }
+  if (species !== "great_white_shark") {
+    for (const kind of species === "all" ? ["raptor", "parasaur"] as const : [species as Species]) console.log(JSON.stringify(mountNetworkTrial(kind, latency)));
+  }
 }
