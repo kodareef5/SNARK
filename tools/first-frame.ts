@@ -149,11 +149,15 @@ export function weighFirstFrame(dist: string, quick: boolean): FirstFrameWeighin
   const rest = fetched.filter((f) => !known.has(f));
   if (rest.length > 0) parts.push({ name: "the rest", bytes: sum(rest), files: rest });
   const maps = [...(ART ? mapLandmarks(SOURCE) : new Map<string, string[]>())].map(([map, names]) => {
+    // A boot file several landmarks name is fetched once, and counted with the first.
+    const boots = new Set<string>();
     const landmarks = names.map((name) => {
       const manifest = join(dist, "assets/landmarks", `${name}.json`);
       if (!existsSync(manifest)) return { name, bytes: 0 };
       const m = JSON.parse(readFileSync(manifest, "utf8")) as { boot: number; files: { name: string }[] };
-      return { name, bytes: statSync(`${manifest}.br`).size + statSync(join(dist, "assets/landmarks", `${m.files[m.boot]!.name}.br`)).size };
+      const boot = m.files[m.boot]!.name, first = !boots.has(boot);
+      boots.add(boot);
+      return { name, bytes: statSync(`${manifest}.br`).size + (first ? statSync(join(dist, "assets/landmarks", `${boot}.br`)).size : 0) };
     });
     const total = first + landmarks.reduce((n, l) => n + l.bytes, 0);
     return { map, total, room: FIRST_FRAME_BUDGET - total, landmarks };

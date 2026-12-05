@@ -166,15 +166,17 @@ export function firstFrame(dist: string): { script: string[]; curves: string[]; 
 export function weighLandmarks(dist: string, maps: ReadonlyMap<string, readonly string[]> = new Map()): boolean {
   const dir = join(dist, "assets/landmarks"), core = firstFrame(dist).first;
   const budget = BUDGETS["everything before the first frame, Brotli"]!;
-  const owns = new Map<string, number>();
+  const owns = new Map<string, number>(), bootOf = new Map<string, { name: string; bytes: number }>();
   const shown = (n: number): string => (Math.abs(n) >= 10 * MB ? `${(n / MB).toFixed(1)} MB` : Math.abs(n) >= 10 * KB ? `${(n / KB).toFixed(0)} KB` : n.toFixed(0));
   let ok = true;
   for (const file of existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith(".json")).sort() : []) {
     // As a tool sees it, every page read into it.
     const name = file.slice(0, -5), m = parseManifest(readFileSync(join(dir, file), "utf8"));
     readPages(m, (f) => new Uint8Array(readFileSync(join(dir, m.files[f]!.name))), (stored) => new Uint8Array(inflateRawSync(stored)));
-    const own = statSync(join(dir, `${file}.br`)).size + statSync(join(dir, `${m.files[m.boot]!.name}.br`)).size;
+    const boot = { name: m.files[m.boot]!.name, bytes: statSync(join(dir, `${m.files[m.boot]!.name}.br`)).size };
+    const own = statSync(join(dir, `${file}.br`)).size + boot.bytes;
     owns.set(name, own);
+    bootOf.set(name, boot);
     const fileOf = (role: string, format?: TextureFormat): number => m.files.filter((f) => f.role === role && (!format || f.format === format)).reduce((s, f) => s + f.bytes, 0);
     const rows: [string, number, number | undefined][] = [
       [`landmark ${name}: its manifest and boot file, Brotli`, own, undefined],
@@ -193,7 +195,13 @@ export function weighLandmarks(dist: string, maps: ReadonlyMap<string, readonly 
   }
   for (const [map, names] of maps) {
     if (names.length === 0) continue;
-    const value = names.reduce((sum, name) => sum + (owns.get(name) ?? NaN), core);
+    // A boot file several of them name is fetched once.
+    const boots = new Set<string>();
+    const value = names.reduce((sum, name) => {
+      const boot = bootOf.get(name), again = boot !== undefined && boots.has(boot.name);
+      if (boot) boots.add(boot.name);
+      return sum + (owns.get(name) ?? NaN) - (again ? boot.bytes : 0);
+    }, core);
     const pass = value <= budget;
     ok &&= pass;
     console.log(`  ${`map ${map}: everything before the first frame, Brotli`.padEnd(52)} ${shown(value).padStart(10)}  ${pass ? "ok" : "MISS"} (budget ${shown(budget)})`);
