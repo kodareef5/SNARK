@@ -214,6 +214,7 @@ import { GoneStore } from "./gonelists.ts";
 // Read by every session, so the cut holds headless too.
 import "./teleport-load.ts";
 import { ArmsState } from "./arms.ts";
+import { PlayState } from "./play.ts";
 import type { FarSource } from "./render/far.ts";
 import type { CityMaker } from "./render/citymake.ts";
 import type { CitySource } from "./render/farcity.ts";
@@ -854,6 +855,8 @@ export class ClientSession {
   readonly gone = new GoneStore();
   /** The weapons of what it drives, and any seeker on what it rides (client/core/arms.ts). */
   readonly arms = new ArmsState();
+  /** The soul ball's play throw and the tame played through it (client/core/play.ts). */
+  readonly play = new PlayState();
   /**
    * Per chunk, 1 once its last row has come since it was last dropped: the near store holds it whole. CAUGHT_UP_NEXT for
    * one put back from those kept, until the rows changed while it was away have come: they are not news.
@@ -2000,6 +2003,7 @@ export class ClientSession {
           else s.farAsked = -1;
           s.askAt = s.lastNow + ASK_AGAIN_MS;
         }
+        s.play.result(seq, code);
         s.onResult?.(seq, code);
       },
     });
@@ -2781,6 +2785,7 @@ export class ClientSession {
   private welcome(r: BitReader): void {
     // A new connection is told its weapons and warnings afresh, and only when it has some.
     this.arms.now = null; this.arms.warned = 0;
+    this.play.reset();
     this.hasCompanion = false;
     this.crashes.clear();
     this.motions.clear(); this.corpseMotions.clear(); this.corpseRetryAt = -TICK_RATE;
