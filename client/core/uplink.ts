@@ -12,10 +12,10 @@ import type { ClientSession } from "./session.ts";
 const told = new WeakMap<ClientSession, UplinkState>();
 const eyes = new WeakMap<ClientSession, EyeState>();
 
-/** The session's uplinks and signal as last told: none and no signal before the first word. */
+/** The session's uplinks and signal as last told: none and no signal before the first word, and a helmet not yet refused. */
 export function uplinkOf(s: ClientSession): UplinkState {
   let u = told.get(s);
-  if (!u) told.set(s, (u = { signal: false, dishes: [] }));
+  if (!u) told.set(s, (u = { signal: false, helmet: true, dishes: [] }));
   return u;
 }
 

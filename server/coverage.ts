@@ -2,8 +2,8 @@
 // uplink module says which dishes link (`links.set`, `links.clear`); a change to a dish, an alliance or a tribe makes the
 // lists again, and nothing is stepped. A dish shared with allies is on their lists too.
 //
-// A survivor is told its tribe's dishes and whether it has signal (OWN_UPLINK). Its signal is asked once a second,
-// staggered by survivor, and at once when its tribe's dishes or its own tribe change.
+// A survivor is told its tribe's dishes, whether it has signal, and whether a helmet may use it (OWN_UPLINK). Its signal
+// is asked once a second, staggered by survivor, and at once when its tribe's dishes or its own tribe change.
 
 import { TICK_RATE } from "../shared/coords.ts";
 import { OWN_UPLINK } from "../shared/net/protocol.ts";
@@ -34,12 +34,13 @@ interface Watched {
   where: Where;
 }
 
-/** What a session was last found to have: the tribe, its rows' stamp and the lists it was worked out for, and its signal. */
+/** What a session was last found to have: the tribe, its rows' stamp and the lists it was worked out for, its signal, and whether a helmet may use it. */
 interface Seen {
   team: number;
   stamp: number;
   lists: number;
   signal: boolean;
+  helmet: boolean;
 }
 
 /** Each link takes five numbers on its recipients' lists: its tribe, x, z, reach squared and its dish's id. */
@@ -82,15 +83,21 @@ export class Coverage {
       version: (c, rec) => {
         const team = rec.team, stamp = this.stamps.get(team) ?? 0;
         let s = this.seen.get(c);
-        if (!s) this.seen.set(c, (s = { team: -1, stamp: -1, lists: -1, signal: false }));
+        if (!s) this.seen.set(c, (s = { team: -1, stamp: -1, lists: -1, signal: false, helmet: false }));
         if (s.team !== team || s.stamp !== stamp || s.lists !== this.recomputes || (this.world.tick + c.pid) % TICK_RATE === 0) {
           [s.team, s.stamp, s.lists] = [team, stamp, this.recomputes];
-          const e = c.ent;
-          s.signal = e >= 0 && this.byTeam.has(team) && this.linkOf(team, this.world.ents.x[e]!, this.world.ents.z[e]!) !== 0;
+          const e = c.ent, x = e >= 0 ? this.world.ents.x[e]! : 0, z = e >= 0 ? this.world.ents.z[e]! : 0;
+          const dish = e >= 0 && this.byTeam.has(team) ? this.linkOf(team, x, z) : 0;
+          s.signal = dish !== 0;
+          // The dish's module says whether a helmet may look through it here (UplinkHelmetLink, its ranks).
+          s.helmet = dish !== 0 && this.ask("view", { pid: c.pid, device: dish, team, x, z, helmet: true }) === "";
         }
-        return stamp * 2 + (s.signal ? 1 : 0);
+        return stamp * 4 + (s.signal ? 2 : 0) + (s.helmet ? 1 : 0);
       },
-      write: (w, c, rec) => writeUplinks(w, this.seen.get(c)?.signal ?? false, this.rows.get(rec.team) ?? NONE),
+      write: (w, c, rec) => {
+        const s = this.seen.get(c);
+        writeUplinks(w, s?.signal ?? false, s?.helmet ?? false, this.rows.get(rec.team) ?? NONE);
+      },
     });
   }
 

@@ -6,7 +6,7 @@ import { AirRadio } from "./air-support.ts";
 import { ChoosingScreen } from "./choosing.ts";
 import { CreatorScreen } from "./creator.ts";
 import { PanelWaiting } from "../device-panel-load.ts";
-import { SkyWaiting } from "../sky-view.ts";
+import { SkyWaiting } from "../sky-load.ts";
 import { EmoteMenu } from "./emotes.ts";
 import { FieldDock } from "./field-dock.ts";
 import { HammerPanel } from "./hammer.ts";

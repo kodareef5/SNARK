@@ -1,5 +1,6 @@
 // OWN_UPLINK: the tribe's uplinks and whether the survivor has signal (server/coverage.ts). Sent whole when either changes:
-// signal 1 bit, count u8, and per dish its id (a record's pid, uint53), x and z f32, reach in metres u16 and state 2 bits.
+// signal 1 bit, helmet 1 bit (a Tek helmet may use the signal: the module's `uplink.view` lets it), count u8, and per dish
+// its id (a record's pid, uint53), x and z f32, reach in metres u16 and state 2 bits.
 
 import type { BitReader, BitWriter } from "./codec.ts";
 
@@ -18,11 +19,14 @@ export interface UplinkRow {
 
 export interface UplinkState {
   signal: boolean;
+  /** A Tek helmet may use the signal here (UplinkHelmetLink, the dish's ranks). */
+  helmet: boolean;
   dishes: UplinkRow[];
 }
 
-export function writeUplinks(w: BitWriter, signal: boolean, dishes: readonly UplinkRow[]): void {
+export function writeUplinks(w: BitWriter, signal: boolean, helmet: boolean, dishes: readonly UplinkRow[]): void {
   w.bool(signal);
+  w.bool(helmet);
   const n = Math.min(UPLINKS_MOST, dishes.length);
   w.u8(n);
   for (let i = 0; i < n; i++) {
@@ -38,10 +42,12 @@ export function writeUplinks(w: BitWriter, signal: boolean, dishes: readonly Upl
 /** Reads into `out`, or leaves it as it was where the message runs short. */
 export function readUplinks(r: BitReader, out: UplinkState): void {
   const signal = r.bool();
+  const helmet = r.bool();
   const n = r.u8();
   const dishes: UplinkRow[] = [];
   for (let i = 0; i < n; i++) dishes.push({ id: r.uint53(), x: r.f32(), z: r.f32(), reach: r.u16(), state: r.bits(2) });
   if (r.overflow) return;
   out.signal = signal;
+  out.helmet = helmet;
   out.dishes = dishes;
 }

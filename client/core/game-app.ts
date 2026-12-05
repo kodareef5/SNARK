@@ -39,7 +39,7 @@ import { GLIDER_KEY_TICKS, Prompts } from "./prompts.ts";
 import { Shimmer } from "./shimmer.ts";
 import { Shine } from "./shine.ts";
 import { Sight } from "./sight.ts";
-import { SkyPart, skyOf } from "./sky-view.ts";
+import { SKY_CODE, SkyPart } from "./sky-load.ts";
 import { AirFeed } from "./air-feed.ts";
 import { Director } from "./view/director.ts";
 import { FallenView } from "./view/fallen.ts";
@@ -1129,7 +1129,7 @@ export class GameApp {
     }
     const strike = session.strike;
     session.strike = null;
-    if (strike && session.sessionState === SESSION_ALIVE && !session.airCamera.id && !skyOf(session).open && session.driving < 0) {
+    if (strike && session.sessionState === SESSION_ALIVE && !session.airCamera.id && !SKY_CODE.open(session) && session.driving < 0) {
       if (f.body.firstPerson && session.tickClock - strike.tick < 4) scene.characters.eye.strikeAt = session.tickClock;
       // After this swing's recovery an old hit would kick the next swing.
       if (session.tickClock - strike.tick < SWING_TICKS - FISTS.strikeTick && this.ui.settings.viewKick) this.sight.struck(f.nowMs);

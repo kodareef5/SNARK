@@ -167,9 +167,9 @@ test("the visor's cycle passes by a row whose when fails, and takes it when it p
     { id: "b", optic: 0, label: "B", when: (c) => c.signal },
     { id: "c", optic: 0, label: "C" },
   ];
-  expect(nextRow(rows, 0, { signal: false })).toBe(2);
-  expect(nextRow(rows, 0, { signal: true })).toBe(1);
-  expect(nextRow(rows, 2, { signal: true })).toBe(0);
+  expect(nextRow(rows, 0, { signal: false, helmet: true })).toBe(2);
+  expect(nextRow(rows, 0, { signal: true, helmet: true })).toBe(1);
+  expect(nextRow(rows, 2, { signal: true, helmet: true })).toBe(0);
   // Asked with nothing to judge by, a row with a when is passed by.
   expect(nextRow(rows, 0)).toBe(2);
   expect(VISOR_ROWS.map((r) => r.id)).toEqual(["plain", "night", "heat", "sat"]);
@@ -213,4 +213,37 @@ test("in the whole client: SAT is in the visor's cycle in a dish's signal and go
   h.run(2500);
   expect(uplinkOf(ada).signal).toBe(false);
   expect([turn(), turn(), turn()]).toEqual(["night", "heat", "plain"]);
+});
+
+test("in the whole client: SAT is not offered with UplinkHelmetLink off, and comes as it is turned on", () => {
+  const { h, ada } = camp({ screen: true, tribe: "Reds", items: { piece_uplink: 1 }, rules: { UplinkRange: 50, UplinkHelmetLink: false }, host: { modules: [uplink] } });
+  const view = screen(h, ada), app = view.app;
+  app.ui.settings.thirdPerson = false;
+  for (const line of ["enablecheats", "armor meridian"]) {
+    ada.text(line);
+    h.run(300);
+  }
+  const ref = setDown(h, ada, "core:piece_uplink", 0, 4);
+  h.host.items.mint(h.host.fixtures.ensure(ref), h.reg.index.get("core:element")!, 2);
+  expect(send(h, ada, CMD_STRUCT, (w) => (w.u32(ref), w.u8(STRUCT_LIGHT)))).toBe(RESULT_OK);
+  h.run(2500);
+  expect([uplinkOf(ada).signal, uplinkOf(ada).helmet]).toEqual([true, false]);
+  const turn = (): string => {
+    app.key("KeyN", true);
+    h.run(100);
+    app.key("KeyN", false);
+    h.run(300);
+    return app.visor.id;
+  };
+  app.visor.held = true;
+  h.run(500);
+  expect([turn(), turn(), turn()]).toEqual(["night", "heat", "plain"]);
+  // Set on SAT by hand, the visor goes back to plain and nothing opens.
+  app.visor.row = 3;
+  h.run(500);
+  expect([skyOf(ada).open, app.visor.id]).toEqual([false, "plain"]);
+  ada.text("setting UplinkHelmetLink true");
+  h.run(1500);
+  expect(uplinkOf(ada).helmet).toBe(true);
+  expect([turn(), turn(), turn()]).toEqual(["night", "heat", "sat"]);
 });

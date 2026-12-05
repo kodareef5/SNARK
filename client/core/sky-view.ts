@@ -1,7 +1,7 @@
 // The view from the sky (planning/workstreams/uplink.md, View): the engine's own camera straight down over a centre, its
-// picture `ground` metres of ground high (render/sat-eye.ts). This is the part of it the first frame holds: the state
-// each session keeps, the frame's part that moves it and closes it, where the camera goes, and the stand-in in SCREENS.
-// The screen itself, its marks, picking and the pins' menu come late (sky-late.ts), as a device's panel does.
+// picture `ground` metres of ground high (render/sat-eye.ts). This is its state for each session, the frame's part that
+// moves it and closes it, and where the camera goes. It comes late, with its screen (sky-late.ts); the first frame holds
+// only its stand-ins (sky-load.ts), which this file fills on import.
 //
 // On a Tek helmet the view follows its wearer, who may walk. Past SKY_PAN of ground it may be dragged away and comes back
 // on a key; at SKY_PAN or less it stays on the wearer, as the server sends bodies only round the body. A desk's far eye
@@ -14,9 +14,9 @@ import type { Camera } from "./render/camera.ts";
 import { daylight } from "./render/laser.ts";
 import { DOWN, satEye } from "./render/sat-eye.ts";
 import type { ClientSession } from "./session.ts";
-import type { Screen, ScreenCtx } from "./ui/screen.ts";
+import { SKY_CODE, askSky, type SkySight } from "./sky-load.ts";
 import { uplinkOf } from "./uplink.ts";
-import { VISOR_ROWS, lookFrame, type Visor, type ViewRow } from "./visor.ts";
+import { VISOR_ROWS, lookFrame, type ViewRow } from "./visor.ts";
 
 /** Metres of ground in the picture's height: where it opens, the least, and a notch of the wheel's step. */
 export const SKY_FIRST = 200;
@@ -33,8 +33,7 @@ export const SKY_STATICS = 1500;
 export const SKY_JUMP = 0.5;
 /** The looks V turns: plain, night and heat, the visor's own. */
 export const SKY_LOOKS: readonly ViewRow[] = VISOR_ROWS.slice(0, 3);
-/** The view's node keys, which its stand-in declares too. */
-export const SKY_BANDS = [{ from: 52000, count: 1000 }] as const;
+export { SKY_BANDS, type SkySight } from "./sky-load.ts";
 
 /** A desk's far eye (CMD_EYE): the desk's terminal gives one to `openSky`. */
 export interface EyeLink {
@@ -69,6 +68,8 @@ export class SkyView {
   anchorZ = 0;
   /** Why it last closed, for whoever opened it: "" when it was closed by hand. */
   why = "";
+  /** Grain over the picture, 0 to 1, as a desk's eye waits for its signal. */
+  noise = 0;
   /** The frame it was last placed in, which the late screen reads its camera, bodies and world from; null while shut. */
   frame: AppFrame | null = null;
 
@@ -148,15 +149,17 @@ export function pickSky(cam: Camera, hf: Heightfield, u: number, v: number, out:
 const scratch = [0, 0, 0];
 const picked = [0, 0, 0];
 
+/** The open view's centre and half its picture's diagonal for the map's pages, and whether it is close enough for statics. */
+export function skyWant(s: ClientSession, aspect: number): { x: number; z: number; half: number; statics: boolean } | null {
+  const v = skyOf(s);
+  if (!v.open) return null;
+  const e = satEye(v.ground, aspect), half = (v.ground * Math.hypot(1, aspect)) / 2;
+  return { x: v.x, z: v.z, half, statics: e.height / e.zoom < SKY_STATICS };
+}
+
 /** The most ground the picture may hold: the whole map, a tenth over. */
 export function skyMost(hf: Heightfield, aspect: number): number {
   return Math.max(hf.sizeZ, hf.sizeX / Math.max(aspect, 1e-3)) * 1.1;
-}
-
-/** What the view's part reads of the sight: the visor, and the worn helmet's optic while it works. */
-export interface SkySight {
-  readonly visor: Visor;
-  readonly visorOptic: unknown;
 }
 
 /**
@@ -164,8 +167,10 @@ export interface SkySight {
  * chosen, closes it when the helmet, the signal or the body on foot is lost, eases its zoom, keeps it on its wearer, puts
  * its look on the picture and tells the governor of its jumps (`pause`).
  */
-export class SkyPart implements FramePart {
+export class SkyMover implements FramePart {
   private row = "";
+  /** The SAT row was raised before the code came (sky-load.ts SkyPart). */
+  private asked: boolean;
   private was = false;
   private lastX = 0;
   private lastZ = 0;
@@ -177,19 +182,21 @@ export class SkyPart implements FramePart {
   private readonly sight: SkySight;
   private readonly pause: () => void;
 
-  constructor(sight: SkySight, pause: () => void) {
+  constructor(sight: SkySight, pause: () => void, asked = false) {
     this.sight = sight;
     this.pause = pause;
+    this.asked = asked;
   }
 
   step(f: AppFrame): void {
-    const s = f.session, v = skyOf(s), visor = this.sight.visor, signal = uplinkOf(s).signal;
+    const s = f.session, v = skyOf(s), visor = this.sight.visor, u = uplinkOf(s), signal = u.signal && u.helmet;
     // Choosing SAT asks for the view; losing the signal on that row takes the visor back to its first.
-    if (visor.id === "sat" && this.row !== "sat" && visor.up && signal && !v.open) openSky(s);
+    if (visor.id === "sat" && (this.row !== "sat" || this.asked) && (visor.up || this.asked) && signal && !v.open && !v.asked) openSky(s);
+    this.asked = false;
     if (visor.id === "sat" && !signal && !v.open) visor.row = 0;
     this.row = visor.id;
     if (v.open && !v.link) {
-      const why = !f.alive ? "dead" : !signal ? "no signal" : this.sight.visorOptic === null ? "no helmet" : s.driving >= 0 || f.passenger ? "seated" : "";
+      const why = !f.alive ? "dead" : !u.signal ? "no signal" : !u.helmet ? "no link" : this.sight.visorOptic === null ? "no helmet" : s.driving >= 0 || f.passenger ? "seated" : "";
       if (why !== "") closeSky(s, why);
     }
     if (v.open !== this.was) {
@@ -241,6 +248,7 @@ export class SkyPart implements FramePart {
     this.lastZ = v.z;
     if (v.link) this.tell(v, f.nowMs);
     lookFrame(f.scene.optic, SKY_LOOKS[v.look]!.optic, daylight(f.sky.hour));
+    f.scene.optic.grain += v.noise * NOISE_GRAIN;
     // The scene's fine ground and the near trees come round the middle while the picture is close enough to show them.
     const e = satEye(v.ground, f.aspect), close = e.height / e.zoom < SKY_STATICS;
     f.scene.focusX = close ? v.x : NaN;
@@ -258,35 +266,10 @@ export class SkyPart implements FramePart {
   }
 }
 
-/** The screen's code, once it has come (sky-late.ts). */
-export const SKY_CODE: { screen: (() => Screen) | null } = { screen: null };
+/** The most grain a desk's eye waiting for its signal lays over the picture. */
+const NOISE_GRAIN = 0.35;
 
-let asked: Promise<unknown> | null = null;
-
-/** The screen's code, fetched once. A fetch that fails may be asked again. */
-export function askSky(): Promise<unknown> {
-  return (asked ??= import("./sky-late.ts").catch((e: unknown) => {
-    asked = null;
-    throw e;
-  }));
-}
-
-/** The view's place in SCREENS until its code has come, when its own screen takes the place. */
-export class SkyWaiting implements Screen {
-  readonly name = "sky";
-  readonly layer = "modal";
-  readonly bands = SKY_BANDS;
-
-  isOpen(): boolean {
-    return false;
-  }
-
-  close(): void {}
-
-  build(): void {}
-
-  absorb(c: ScreenCtx): void {
-    const make = SKY_CODE.screen;
-    if (make) (c.screens as Screen[])[c.screens.indexOf(this)] = make();
-  }
-}
+SKY_CODE.part = (sight, pause, asked) => new SkyMover(sight, pause, asked);
+SKY_CODE.open = (s) => skyOf(s).open;
+SKY_CODE.place = (f) => placeSky(f.cam, skyOf(f.session), f.world.hf, f.aspect);
+SKY_CODE.want = skyWant;

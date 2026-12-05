@@ -23,7 +23,7 @@ import { Glass, MARKED_MS } from "./glass.ts";
 import { easeFov, eyeOff, forcesEye, FOV_EASE_MS, lookScale, magnification, opticMost, opticZoom, shapeOf, windowBox, windowShare, zoomed } from "./optics.ts";
 import { daylight } from "./render/laser.ts";
 import { VISOR_ROWS, Visor } from "./visor.ts";
-import { skyOf } from "./sky-view.ts";
+import { SKY_CODE } from "./sky-load.ts";
 import { SHAKE_MOST, SHAKE_TOUCH } from "./view/shake.ts";
 
 /** Metres a second from which a suit's boost begins to widen the view. */
@@ -199,7 +199,7 @@ export class Sight implements FramePart {
     this.f = f;
     const session = f.session, hud = f.hud, shown = f.sight, c = f.controls, cam = f.cam, reg = f.reg, view = f.view, world = f.world, nowMs = f.nowMs, dt = f.dt;
     // A camera away from the body, a drone's or the view from the sky, raises no sight.
-    const sky = skyOf(session).open;
+    const sky = SKY_CODE.open(session);
     const alive = f.alive && !session.airCamera.id && !sky, a = session.alpha, passenger = f.passenger, move = f.move;
     // The view turns with the kick and, through a scope, with the sway, as a shot does (shared/sim/aim.ts), so the middle of
     // the view is where the next shot is pointed. The look the input sends stays the player's own.

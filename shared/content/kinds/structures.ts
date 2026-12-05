@@ -416,7 +416,6 @@ export const structures: Kind<StructureDef, ReturnType<typeof columns>> = {
     if (d.colors !== undefined && !(Array.isArray(d.colors) && d.colors.length <= 5 && d.colors.every((c) => Number.isInteger(c) && c > 0 && c < REGION_BASE))) errors.push(`${d.id}: colors are up to five fixed palette colours`);
     if (d.motion !== undefined) errors.push(...motionFaults(d));
     if (d.sitEdge !== undefined && (!d.rest || !(d.sitEdge > 0 && d.sitEdge <= d.half[0]))) errors.push(`${d.id}: the seat must lie on its mattress`);
-    if (d.seat !== undefined && !(Array.isArray(d.seat.at) && d.seat.at.length === 3 && d.seat.at.every((v, i) => Number.isFinite(v) && Math.abs(v) <= d.half[i]!) && d.seat.side > 0 && d.seat.side <= 1)) errors.push(`${d.id}: a seat is a point inside the piece and half a chair's width, more than 0 and at most 1 m`);
     if (d.rest && !d.rest.every((v, i) => Number.isFinite(v) && Math.abs(v) <= d.half[i]!)) errors.push(`${d.id}: the resting surface must lie inside the bed`);
     if (d.grindLine !== undefined && (!Array.isArray(d.grindLine) || d.grindLine.length === 1 || d.grindLine.length > 64 || !d.grindLine.every(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)))) errors.push(`${d.id}: invalid grindLine`);
     if (d.vehicleSurface !== undefined && !validVehicleSurface(d.vehicleSurface)) errors.push(`${d.id}: invalid vehicleSurface grip/resistance`);

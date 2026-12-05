@@ -12,9 +12,8 @@ import { TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { OVERVIEW_CHUNKS, squareOf, type MapHead, type MapPart } from "../../shared/world/mapfile.ts";
 import type { App } from "./app.ts";
 import { forTouch, tierOf, type Tier } from "./assets/tiers.ts";
-import { satEye } from "./render/sat-eye.ts";
 import { WINDOW, WINDOW_MOVE } from "./render/terrain.ts";
-import { SKY_STATICS, skyOf } from "./sky-view.ts";
+import { SKY_CODE } from "./sky-load.ts";
 
 /**
  * Metres round the body whose sectors' road parts are held: as far as the terrain window, which alone draws them, reaches
@@ -66,7 +65,7 @@ export interface WantFrom {
   readonly focus?: { readonly x: number; readonly z: number } | null;
   /** The map screen's middle and half its window's diagonal, in metres. */
   readonly screen?: { readonly x: number; readonly z: number; readonly half: number } | null;
-  /** The view from the sky's middle, half its picture's diagonal in metres, and whether it is close enough for statics (skyWant). */
+  /** The view from the sky's middle, half its picture's diagonal in metres, and whether it is close enough for statics (sky-view.ts skyWant). */
   readonly eye?: { readonly x: number; readonly z: number; readonly half: number; readonly statics: boolean } | null;
 }
 
@@ -199,14 +198,6 @@ export function screenOf(view: { readonly u0: number; readonly v0: number; reado
   return { x: xOfU(m, view.u0 + view.du / 2), z: zOfV(m, view.v0 + view.dv / 2), half: Math.hypot(view.du * m.sizeX, view.dv * m.sizeZ) / 2 };
 }
 
-/** The view from the sky's centre for the wanted set, or null while it is shut. */
-export function skyWant(app: App): WantFrom["eye"] {
-  const v = skyOf(app.session);
-  if (!v.open) return null;
-  const e = satEye(v.ground, app.cam.aspect), half = (v.ground * Math.hypot(1, app.cam.aspect)) / 2;
-  return { x: v.x, z: v.z, half, statics: e.height / e.zoom < SKY_STATICS };
-}
-
 /** What the game's page looks from: its tier, its camera once there is a scene, a sight's focus, the map screen open, and the view from the sky. */
 export function pageWant(app: App): WantFrom {
   const scene = app.scene, hf = app.session.world?.hf;
@@ -218,6 +209,6 @@ export function pageWant(app: App): WantFrom {
     camera: scene ? { x: app.cam.x, z: app.cam.z } : null,
     focus: scene && !Number.isNaN(scene.focusX) ? { x: scene.focusX, z: scene.focusZ } : null,
     screen: open ? screenOf(view, hf) : null,
-    eye: skyWant(app),
+    eye: SKY_CODE.want(app.session, app.cam.aspect),
   };
 }

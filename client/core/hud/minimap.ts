@@ -14,7 +14,7 @@ import { IMAGE_ARROW, arrowSheet, placeArrow } from "../ui/arrow.ts";
 import { K_BUTTON, K_IMAGE, K_PANEL, fitText } from "../ui/nodes.ts";
 import { chartEdge } from "../ui/field-finish.ts";
 import { S_FRAME, S_HUD_HIT, S_HUD_KEY, S_ICE, S_LABEL, S_MARK_CREATURE, S_MARK_DEATH, S_MARK_PLAYER, S_MARK_SELF, S_MARK_SPAWN } from "../ui/style.ts";
-import { skyOf } from "../sky-view.ts";
+import { SKY_CODE } from "../sky-load.ts";
 import { SPOT_INK } from "./marks.ts";
 import { band, type HudWidget } from "./widget.ts";
 
@@ -208,7 +208,7 @@ export const MINIMAP: HudWidget<MinimapModel> = {
       if (model.chart && a.settings.minimapZoom >= 0) model.chart.miniZoom = a.settings.minimapZoom;
     }
     fillMarkers(model, session, c.remote);
-    model.skyOpen = skyOf(session).open;
+    model.skyOpen = SKY_CODE.open(session);
     const chart = model.chart;
     if (chart) {
       chart.tiles.step(RELIEF_ROWS);

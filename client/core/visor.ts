@@ -25,9 +25,10 @@ export const DIGITAL_GRAIN = 0.05;
 /** The heat view's sensor grain. */
 export const HEAT_GRAIN = 0.02;
 
-/** What a row of a cycle asks of the moment: whether the wearer has signal from a dish (uplink.ts). */
+/** What a row of a cycle asks of the moment: whether the wearer has signal from a dish, and the server lets a helmet use it (uplink.ts). */
 export interface RowWhen {
   readonly signal: boolean;
+  readonly helmet: boolean;
 }
 
 /** A row of a view's cycle: its name, the optic it draws by (render/packet.ts OPTIC_), its readout's word, and when it is offered. */
@@ -38,12 +39,12 @@ export interface ViewRow {
   readonly when?: (c: RowWhen) => boolean;
 }
 
-/** The visor's views. SAT opens the view from the sky (sky-view.ts) while a dish gives the wearer signal. */
+/** The visor's views. SAT opens the view from the sky (sky-view.ts) while a dish gives the wearer signal and the server lets a helmet look. */
 export const VISOR_ROWS: readonly ViewRow[] = [
   { id: "plain", optic: OPTIC_NONE, label: "PLAIN" },
   { id: "night", optic: OPTIC_NIGHT, label: "NIGHT" },
   { id: "heat", optic: OPTIC_HEAT, label: "HEAT" },
-  { id: "sat", optic: OPTIC_NONE, label: "SAT", when: (c) => c.signal },
+  { id: "sat", optic: OPTIC_NONE, label: "SAT", when: (c) => c.signal && c.helmet },
 ];
 
 /** The index of the row after `at` in `rows` whose `when` passes `c`, round to the first; with no `c` a row with a `when` is passed. */
