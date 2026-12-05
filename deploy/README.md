@@ -18,8 +18,7 @@ TUNNEL=quick deploy/host.sh miami
 
 Hosting opens a machine to strangers on the internet and the game does not secure it for you, so host if you know your way around a network.
 
-`host.sh` installs the packages, the art, the city's kit and map, and the client, skipping what is
-done, then starts the world. It prints the address: `https://<name>.trycloudflare.com/miami/` is the
+The first run downloads the art and builds the city and the client. Then it prints the address: `https://<name>.trycloudflare.com/miami/` is the
 world, and the address alone is the start screen. Ctrl+C stops it, and the world saves.
 `var/admin-password.txt` holds the password `enablecheats` asks for.
 
@@ -107,8 +106,8 @@ ServerTags=rates=3x, region=eu, wipe=never
 [8] [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/).
 
 A world announces itself once a minute, 1,440 requests a day. A free Worker carries at most 69 such
-worlds before any searches, and 347 at one announcement each five minutes. The paid plan carries 231
-at one a minute before it bills more.
+worlds before any searches, and would carry 347 at one announcement each five minutes. The paid plan
+carries 231 at one a minute before it bills more.
 
 ## Several cities at one address
 
@@ -116,8 +115,8 @@ at one a minute before it bills more.
 TUNNEL=quick deploy/host.sh miami tampa las-vegas
 ```
 
-Each world is at its city's path, `/miami/`, `/tampa/`, behind one front on `127.0.0.1:8787`. Its
-first lines list what else `deploy/mac/cluster.sh` takes; [the server's notes](../server/README.md#a-cluster)
+Each world is at its city's path, `/miami/`, `/tampa/`, behind one front on `127.0.0.1:8787`. The
+first lines of `deploy/mac/cluster.sh` list what else it takes, and [the server's notes](../server/README.md#a-cluster)
 say how a cluster works.
 
 ## Keeping it running
