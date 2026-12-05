@@ -23,8 +23,8 @@ export type Pilot = Harness["pilots"][number];
  * Ada with cheats on level ground, a raptor of hers kept in the soul ball in her hand, the throw armed to play. `mates`
  * join her tribe before she has the raptor; `others` stand by in no tribe of hers. All stand a few metres east of her.
  */
-export function kept(opts: { arm?: boolean; mates?: string[]; others?: string[] } = {}) {
-  const h = new Harness({}, 1, 60, { dev: true });
+export function kept(opts: { arm?: boolean; mates?: string[]; others?: string[]; dbPath?: string } = {}) {
+  const h = new Harness({}, 1, 60, { dev: true, ...(opts.dbPath ? { dbPath: opts.dbPath } : {}) });
   const ada = h.join("ada");
   const by = new Map<string, ClientSession>();
   for (const name of [...(opts.mates ?? []), ...(opts.others ?? [])]) by.set(name, h.join(name));

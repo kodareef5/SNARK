@@ -1,9 +1,17 @@
 // What refuses a play throw, what ends play besides the ways back (server/play.ts), and who a played tame's bite is for.
 
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { F_ALIVE } from "../../shared/sim/entities.ts";
+import { Harness } from "../fixtures/net.ts";
 import { PLAY_IDLE_TICKS, PLAY_PASS_TICKS, PLAY_REFUSED_CHILLED } from "../../server/play.ts";
 import { BTN_RELOAD } from "../../shared/sim/character.ts";
-import { BALL, click, entOf, inHand, kept, notices, press, throwToPlay } from "../fixtures/tame-play.ts";
+import { BALL, FULL, click, entOf, inHand, kept, notices, press, runTo, throwToPlay } from "../fixtures/tame-play.ts";
+
+const dir = mkdtempSync(join(tmpdir(), "snark-play-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 test("a play throw while ball chilled is refused and the tame stays in its ball", () => {
   const { h, ada, rec, me, pilot, c } = kept();
@@ -65,4 +73,47 @@ test("idleness, a change of tribe and a closed connection each end play", () => 
   h.run(300);
   expect(h.world.ents.driven[e]).toBe(0);
   expect(h.host.play.plays(c)).toBe(false);
+});
+
+test("a restart mid-play loads the tame out and the ball empty; after a recall, the reverse", () => {
+  const dbPath = join(dir, "play.db");
+  let { h, ada, rec, me, pilot, c } = kept({ dbPath });
+  throwToPlay(h, pilot, c);
+  pilot.pitch = 0;
+  pilot.moveZ = 1;
+  h.run(1500);
+  pilot.moveZ = 0;
+  h.run(300);
+  h.host.shutdown();
+
+  const reload = () => {
+    h = new Harness({}, 1, 60, { dev: true, dbPath, config: h.host.rules });
+    ada = h.join("ada");
+    pilot = h.pilots[0]!;
+    h.run(1000);
+    c = h.client(ada)!;
+    me = h.host.records.byPid.get(me.pid)!;
+    rec = h.host.records.byPid.get(rec.pid)!;
+  };
+  const bodies = () => {
+    let n = 0;
+    for (let i = 0; i < h.world.ents.cap; i++) if ((h.world.ents.flags[i]! & F_ALIVE) !== 0 && h.world.ents.pid[i] === rec.pid) n++;
+    return n;
+  };
+  reload();
+  expect([c.drive, c.apart, h.host.play.plays(c), rec.stored, bodies(), inHand(h, me), h.host.balls.mended, h.host.items.audit()]).toEqual([-1, false, false, 0, 1, BALL, 0, []]);
+
+  // Played again and recalled by the body; a restart then finds it in the ball and nowhere else.
+  const e = entOf(h, rec);
+  expect(h.host.game.take(c, e, true)).toBe(true);
+  h.host.play.adopt(c, e);
+  const body = h.ent(ada);
+  runTo(h, pilot, e, h.world.ents.x[body]!, h.world.ents.z[body]!, 3);
+  press(h, pilot, BTN_RELOAD);
+  h.run(1800);
+  expect([h.host.play.plays(c), inHand(h, me)]).toEqual([false, FULL]);
+  h.host.shutdown();
+  reload();
+  expect([c.drive, rec.stored > 0, bodies(), inHand(h, me), h.host.balls.mended, h.host.items.audit()]).toEqual([-1, true, 0, FULL, 0, []]);
+  h.host.shutdown();
 });
