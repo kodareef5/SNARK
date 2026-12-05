@@ -6,6 +6,7 @@ import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { Body, BTN_CROUCH, BTN_PRONE, BTN_ROLL, MODE_SWIM, MODE_WALK, breachLimb, stepOut, MF_OUT, STANCE_PRONE, STANCE_STAND, stepBody } from "../../shared/sim/character.ts";
+import { groundUnder } from "../../shared/world/collide.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -84,6 +85,37 @@ test("a falling nose lands on a thin deck even when the trunk misses it", () => 
     }
   }
   throw new Error("the nose missed its landing");
+});
+
+test.each([
+  ["shore", 9, 2.2], ["deck", 9, 2.2], ["deck", 1, 1.25],
+] as const)("a shark falling onto a supporting %s at %i m/s keeps its fall speed", (surface, speed, above) => {
+  const w = flatWorld(), p = w.reg.tamedMove[w.kind("core:great_white_shark")]!;
+  const k = w.kind("core:ceiling"), top = 9 + w.reg.halfY[k]!;
+  if (surface === "deck") {
+    for (const z of [37, 40, 43]) w.structs.add(k, 40, 9, z, 0, 0, 1);
+  } else {
+    for (let z = 0; z < w.hf.nz; z++) for (let x = 0; x < w.hf.nx; x++) {
+      w.hf.setSample(x, z, Math.max(0, top + .3 * (z * w.hf.cell - 40)));
+    }
+  }
+  const b = Object.assign(new Body(), { x: 40, y: top + above, z: 40, vz: 1.25, vy: -speed, tilt: -8500, mode: MODE_WALK });
+  const nose = new Float64Array(4);
+  let landed = false;
+  for (let tick = 1; tick <= 15; tick++) {
+    stepBody(w, b, 0, 0, 0, -8500, 0, p, TICK_DT);
+    breachLimb(b, p, 0, nose);
+    const floor = surface === "deck" ? top : groundUnder(w.hf, nose[0]!, nose[2]!, nose[3]!);
+    expect(nose[1]! - nose[3]!).toBeGreaterThanOrEqual(floor - .003);
+    expect(stepOut.breachHit).toBe(0);
+    if (!landed && b.grounded) {
+      expect(stepOut.landSpeed).toBeCloseTo(speed + tick * p.gravity * TICK_DT, 3);
+      landed = true;
+    }
+    if (landed) expect(b.grounded).toBe(true);
+  }
+  expect(landed).toBe(true);
+  expect(b.tilt).toBe(0);
 });
 
 test("an unsupported snout slips off a ledge after gentle contact", () => {

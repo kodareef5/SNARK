@@ -1817,14 +1817,16 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   }
   // Compare both shapes along the same unconstrained tick before tracing any slide.
   let limb = airborneShark && slideBreach(w, b, p, previousYaw, previousTilt,
-    stepOut.breachEndX, stepOut.breachEndY, stepOut.breachEndZ, wishX, wishY, wishZ);
+    stepOut.breachEndX, stepOut.breachEndY, stepOut.breachEndZ, wishX, wishY, wishZ, true);
+  if (limb && limb.time === 1) stepOut.breachTilt = b.tilt = limb.tilt;
   const limbFirst = limb && limb.time < stepOut.breachTime;
   if (airborneShark && !limbFirst && (x !== stepOut.breachEndX || y !== stepOut.breachEndY || z !== stepOut.breachEndZ)) {
-    limb = slideBreach(w, b, p, previousYaw, previousTilt, x, y, z, vx, vy, vz);
+    limb = slideBreach(w, b, p, previousYaw, previousTilt, x, y, z, vx, vy, vz, true);
   }
-  if (limb) {
+  if (limb) b.tilt = limb.tilt;
+  if (limb && limb.time < 1) {
     x = limb.x; y = limb.y; z = limb.z;
-    b.yaw = limb.yaw; b.tilt = limb.tilt;
+    b.yaw = limb.yaw;
     if (limbFirst) {
       stepOut.breachTime = limb.time;
       stepOut.breachHit = 0;
