@@ -1,5 +1,5 @@
 import { JACK_WIND, seatMoveOf } from "./reactions.ts";
-import { seatMovePhase } from "./seat-move.ts";
+import { seatMovePhase } from "./seat-phase.ts";
 import { compile, GRIP_PALM, sampleMove, type ArmKey } from "./strikes.ts";
 
 const hand = (x: number, y: number, z: number, curl: number, bend: number): ArmKey => ({ eye: [x, y, z], curl, bend });

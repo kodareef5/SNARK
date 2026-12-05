@@ -23,12 +23,8 @@ export interface VehicleFamily<D extends VehicleDefinition = VehicleDefinition> 
   validateSpec(d: D): void;
   /** Its own checks of the rig, after the doors and wheels every vehicle shares. */
   validateRig(d: D): void;
-  /**
-   * One fixed tick of a body driven by `moveX`, `moveZ` and `buttons`, the ordinary signed bytes and buttons; each family
-   * reads them its own way. `yaw` and `pitch` are the look the input holds, in 1/65536 turns, for a family that flies by
-   * it. What happened is left in `vehicleStep` (vehicle-state.ts).
-   */
-  step(w: CollisionWorld, b: Body, moveX: number, moveZ: number, buttons: number, def: D, pilot: boolean, environment?: VehicleWorld, yaw?: number, pitch?: number): void;
+  /** One fixed tick of its body, for a family whose code comes later; the others' steps are in family-steps.ts. */
+  step?(w: CollisionWorld, b: Body, moveX: number, moveZ: number, buttons: number, def: D, pilot: boolean, environment?: VehicleWorld, yaw?: number, pitch?: number): void;
   /** The parts it meets the world and other vehicles with, its hazard parts first. */
   parts(def: D, frame?: VehicleFrame): readonly Shape[];
   /** Where its jointed parts stand at `frame`, by joint (a boat's outboards); null where no part turns on a joint. */
@@ -84,7 +80,7 @@ export function laterFamily(name: string): LaterFamily {
     // The server checks what it sends; a browser that has not the code yet takes it as checked.
     validateSpec: (d) => code?.validateSpec(d),
     validateRig: (d) => code?.validateRig(d),
-    step: (w, b, moveX, moveZ, buttons, def, pilot, environment, yaw, pitch) => want()?.step(w, b, moveX, moveZ, buttons, def, pilot, environment, yaw, pitch),
+    step: (w, b, moveX, moveZ, buttons, def, pilot, environment, yaw, pitch) => want()?.step?.(w, b, moveX, moveZ, buttons, def, pilot, environment, yaw, pitch),
     parts: (def, frame) => want()?.parts(def, frame) ?? [],
     mounts: (def, frame) => want()?.mounts(def, frame) ?? null,
     joints: (def, from, to) => want()?.joints(def, from, to),

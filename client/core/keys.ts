@@ -9,13 +9,12 @@ import { isSkateboard, isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { orderMove } from "./courses.ts";
 import { BUILD_FIRST_KEYS, BUILD_KEYS, HAMMER_KEYS } from "./editor-keys.ts";
 import { GLASS_KEYS } from "./glass.ts";
-import { FEED_KEYS } from "./air-feed.ts";
+import { FEED_KEYS, PLACEMENT_KEYS } from "./dash-load.ts";
 import { ANY_KEY, G_WORLD, type KeyRow } from "./key-row.ts";
 import { SIGHT_KEYS } from "./optics.ts";
 import { ORBIT_KEYS } from "./orbit.ts";
 import { CHART_KEYS } from "./tactical.ts";
 import { T_FOLLOW, T_FOLLOW_ONE, T_MIC, T_SIC, T_STAY, T_STAY_ONE, T_USE, T_VIEW } from "./touch.ts";
-import { PLACEMENT_KEYS } from "./vehicle-placement.ts";
 import { VISOR_KEYS } from "./visor.ts";
 import type { TravelBase } from "./ui/travel-base.ts";
 

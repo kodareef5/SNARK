@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { COMPACT, ASPHALT } from "../../content/vehicles/compact.ts";
-import { createVehicle, stepVehicle } from "../../shared/sim/vehicle.ts";
+import { createVehicle, stepVehicle } from "../../shared/sim/vehicle-chassis.ts";
 import { StaticVehicleWorld } from "../../shared/world/vehicle.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

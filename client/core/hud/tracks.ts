@@ -3,7 +3,7 @@
 // name or species, level and range, in the colour of how it stands to the viewer; a label that would cover a nearer one's
 // moves, or is left out. A box locks on with a short shrink and jitters a pixel or so, more as the signal falls. The one
 // under the reticle is the target: the feed's readout tells what the server says of it (server/overhead.ts looks from
-// the drone's eye), and N marks it (air-feed.ts FEED_KEYS).
+// the drone's eye), and N marks it (dash-load.ts FEED_KEYS).
 
 import type { Registry } from "../../../shared/content/registry.ts";
 import { CUE_DEAD } from "../../../shared/anim/pose.ts";
@@ -20,10 +20,11 @@ import { feedHash } from "../render/feed.ts";
 import type { ClientSession, RemoteSample } from "../session.ts";
 import { K_BAR, K_PANEL, textWidth, type UiFrame, type UiNode } from "../ui/nodes.ts";
 import { STYLES, S_CROSS, S_FEED_RIGHT, S_HEALTH, S_TRACK_NOTE, S_TRACK_OTHER, S_TRACK_TRIBE, S_TRACK_WILD } from "../ui/style.ts";
-import { band, type HudWidget } from "./widget.ts";
+import type { HudWidget } from "./widget.ts";
+import { KEY_TRACKS, TRACKS_SLICE } from "../dash-load.ts";
 
-/** The boxes' nodes, and the target's readout's. */
-export const KEY_TRACKS = 46400;
+export { KEY_TRACKS };
+/** The target's readout's nodes. */
 const KEY_TARGET = KEY_TRACKS + 380;
 /** The most boxes, the farthest a body is boxed (metres), and the rays a frame casts to find what the world hides. */
 export const TRACK_MOST = 24;
@@ -298,9 +299,7 @@ export function buildTarget(f: UiFrame, m: TracksModel, right: number, y: number
 }
 
 export const TRACKS: HudWidget<TracksModel> = {
-  name: "feed tracks",
-  bands: [band(KEY_TRACKS, 420)],
-  make: () => ({ tracks: [], trackCount: 0, trackLock: -1, trackHealth: -1, trackTribe: "", trackNow: 0, trackSignal: 1, trackMarkedAt: -Infinity }),
+  ...TRACKS_SLICE,
   fill(m, c) {
     const a = c.frame, s: ClientSession = c.session, feed = s.airFeed;
     m.trackCount = 0;

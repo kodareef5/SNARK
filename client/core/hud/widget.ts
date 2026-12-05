@@ -5,7 +5,7 @@ import type { Registry } from "../../../shared/content/registry.ts";
 import type { CollisionWorld } from "../../../shared/world/collide.ts";
 import type { HudModel, VehicleTelemetry } from "../hud.ts";
 import type { Lasers } from "../render/laser.ts";
-import type { SeatedAim } from "../seated-aim.ts";
+import type { SeatAim } from "../dash-load.ts";
 import type { VoicePort } from "../voice/port.ts";
 import type { SightAt, SightShown } from "./sight.ts";
 import type { FeedShown } from "../air-feed.ts";
@@ -82,7 +82,7 @@ export interface HudFrame {
   fallen?: FallenShown;
   /** What casts the lasers' beams, and what poses a seated body's aim. */
   lasers: Lasers;
-  seatedAim: SeatedAim;
+  seatedAim: SeatAim;
   /** The voice port, or null; whether the talk key is down, and in which MODE_. */
   voice: VoicePort | null;
   talking: boolean;

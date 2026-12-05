@@ -2,7 +2,8 @@
 import { quatRotate } from "../math/quat.ts";
 import { vehicleMassProperties } from "../sim/vehicle-rigid.ts";
 import { detCos, detSin, len3 } from "../math/scalar.ts";
-import { boatRestY, createBoat, type BoatContact, type BoatState, type BoatWorld } from "../sim/boat.ts";
+import type { BoatContact, BoatState, BoatWorld } from "../sim/boat.ts";
+import { boatRestY, createBoat } from "../sim/vehicle-start.ts";
 import { vehicleRotation } from "../sim/vehicle-frame.ts";
 import { boatDrives, type BoatVehicleDefinition, type VehicleDefinition } from "../sim/vehicle.ts";
 import type { CollisionWorld } from "./collide.ts";

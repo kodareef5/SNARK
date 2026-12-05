@@ -1,6 +1,7 @@
 // Deterministic torque converter/automatic transmission seam. Units are kg, N*m, rpm and seconds.
 // No input, inventory, presentation or world dependencies: authority and prediction carry the same small state.
 import { approach, clamp, TAU } from "../math/scalar.ts";
+export { vehicleMass } from "./vehicle-rigid.ts";
 
 export interface VehicleDrivetrainSpec {
   readonly torqueCurve: readonly (readonly [rpm: number, torqueNm: number])[];
@@ -80,10 +81,6 @@ export function engineTorqueAt(s: VehicleDrivetrainSpec, rpm: number): number {
     if (rpm <= b[0]) return a[1] + (b[1] - a[1]) * (rpm - a[0]) / (b[0] - a[0]);
   }
   return points[points.length - 1]![1];
-}
-
-export function vehicleMass(spec: { readonly mass?: number }, state: { readonly payloadMass: number }): number {
-  return (spec.mass ?? 1100) + (Number.isFinite(state.payloadMass) ? Math.max(0, state.payloadMass) : 0);
 }
 
 export interface DrivetrainInput {

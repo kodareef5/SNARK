@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { COMPACT } from "../../content/vehicles/compact.ts";
-import { createVehicle, type VehicleState, type VehicleContact } from "../../shared/sim/vehicle.ts";
+import { type VehicleState, type VehicleContact } from "../../shared/sim/vehicle.ts";
+import { createVehicle } from "../../shared/sim/vehicle-chassis.ts";
 import { vehicleMassProperties, vehiclePointInverseMass } from "../../shared/sim/vehicle-rigid.ts";
 import { TreeFracture } from "../../shared/sim/vehicle-tree.ts";
 import { nodeForms } from "../../shared/world/nodes.ts";

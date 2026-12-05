@@ -4,7 +4,8 @@ import { TICK_DT, WORLD_MAX_Y } from "../coords.ts";
 import { quatAxis, quatMul, quatNormalize, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { writeAttitude } from "./rigid-attitude.ts";
 import { approach, clamp, detAtan2, detCos, detSin, len3, square, TAU, unitCommand, wrapAngle } from "../math/scalar.ts";
-import { validateHelicopterSpec, type HelicopterSpec, type RotorVehicleDefinition, type VehicleState } from "./vehicle.ts";
+import { type HelicopterSpec, type RotorVehicleDefinition, type VehicleState } from "./vehicle.ts";
+export { createHelicopter } from "./vehicle-start.ts";
 import { helicopterEngineImmersion, helicopterImmersion } from "./helicopter-immersion.ts";
 import { stepHelicopterWater } from "./helicopter-water.ts";
 
@@ -50,15 +51,6 @@ const result: HelicopterStep = { blocked: null, impactSpeed: 0, rotorHit: false,
 const q = new Float64Array(4), turn = new Float64Array(4), wanted = new Float64Array(4), error = new Float64Array(4);
 const upright = new Float64Array(3), ahead = new Float64Array(3), velocity = new Float64Array(3), drag = new Float64Array(3);
 
-export function createHelicopter(p: HelicopterSpec, x: number, y: number, z: number, yaw = 0, fuel = p.fuelCapacity): HelicopterState {
-  validateHelicopterSpec(p);
-  if (![x, y, z, yaw, fuel].every(Number.isFinite) || fuel < 0 || fuel > p.fuelCapacity) throw new Error("invalid helicopter state");
-  return { x, y, z, yaw, pitch: 0, roll: 0, qx: 0, qy: detSin(yaw / 2), qz: 0, qw: detCos(yaw / 2),
-    vx: 0, vy: 0, vz: 0, grounded: true, yawRate: 0, pitchRate: 0, rollRate: 0,
-    groundPitch: 0, groundRoll: 0, rideOffset: 0, rideVelocity: 0, steering: 0, wheelAngle: 0, fuel,
-    gear: 0, engineRpm: 0, shiftTime: 0, payloadMass: 0, rotorRpm: 0, rotorPhase: 0,
-    engineCondition: 1, rotorCondition: 1, engineOn: false, collective: 0 };
-}
 function readRotation(s: Readonly<HelicopterState>): void {
   q[0] = s.qx; q[1] = s.qy; q[2] = s.qz; q[3] = s.qw;
   quatNormalize(q, 0);

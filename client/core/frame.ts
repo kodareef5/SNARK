@@ -20,7 +20,7 @@ import { fallenShown, type FallenShown } from "./ragdoll-load.ts";
 import type { HudFrame } from "./hud/widget.ts";
 import type { FeedShown } from "./air-feed.ts";
 import type { Lasers } from "./render/laser.ts";
-import type { SeatedAim } from "./seated-aim.ts";
+import type { SeatAim } from "./dash-load.ts";
 import type { VoicePort } from "./voice/port.ts";
 import type { Camera } from "./render/camera.ts";
 import type { VehicleRenderPose } from "./render/characters.ts";
@@ -61,7 +61,7 @@ export class AppFrame implements HudFrame {
   /** Casts the lasers' beams. */
   readonly lasers: Lasers;
   /** Poses a seated body's aim. The app makes another when the registry changes. */
-  seatedAim: SeatedAim;
+  seatedAim: SeatAim;
   /** The voice port, or null; whether the talk key is down, and in which MODE_. */
   voice: VoicePort | null = null;
   talking = false;
@@ -152,7 +152,7 @@ export class AppFrame implements HudFrame {
   rivalry = false;
   steady = "";
 
-  constructor(session: ClientSession, controls: Controls, ui: Ui, hud: HudModel, cam: Camera, remote: RemoteSample, pack: Pack, sky: SkyClock, view: Viewpoint, lasers: Lasers, seatedAim: SeatedAim) {
+  constructor(session: ClientSession, controls: Controls, ui: Ui, hud: HudModel, cam: Camera, remote: RemoteSample, pack: Pack, sky: SkyClock, view: Viewpoint, lasers: Lasers, seatedAim: SeatAim) {
     this.session = session;
     this.controls = controls;
     this.ui = ui;

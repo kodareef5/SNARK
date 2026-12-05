@@ -31,7 +31,7 @@ import { HEARD_RUMBLE, hearStructures } from "./break-heard.ts";
 import { Controls } from "./controls.ts";
 import { pressKey } from "./key-row.ts";
 import { KEY_ROWS } from "./keys.ts";
-import { HudModel, VehicleTelemetry, fillHud, fillOverhead, fillSpeech } from "./hud.ts";
+import { HudModel, fillHud, fillOverhead, fillSpeech, type VehicleTelemetry } from "./hud.ts";
 import { HudFill } from "./hud/widget.ts";
 import { AppFrame, type FramePart, type PartRow } from "./frame.ts";
 import { JET_CODE } from "./jet-load.ts";
@@ -41,9 +41,9 @@ import { Shimmer } from "./shimmer.ts";
 import { Shine } from "./shine.ts";
 import { Sight } from "./sight.ts";
 import { SKY_CODE, SkyPart } from "./sky-load.ts";
-import { AirFeed } from "./air-feed.ts";
 import { Director } from "./view/director.ts";
 import { FallenPart } from "./ragdoll-load.ts";
+import { seatedOrDriving, waitForVehicles } from "./vehicle-load.ts";
 import { ToolHooks, autopilot, type ToolOrders } from "./tool-hooks.ts";
 import type { Mark } from "./stress.ts";
 
@@ -61,14 +61,12 @@ import { EFFECTS_CODE, HeldShots, wantEffects } from "./effects-load.ts";
 import type { SoulShow } from "./soul-show.ts";
 import { SupplyView } from "./supply.ts";
 import type { Falling } from "./rubble.ts";
-import { isWheelVehicle, isSkateboard } from "../../shared/sim/vehicle.ts";
-import { thrustersOf } from "../../shared/sim/vehicle-thrusters.ts";
+import { isWheelVehicle, isSkateboard, thrustersOf } from "../../shared/sim/vehicle.ts";
 import { BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD } from "../../shared/sim/character.ts";
 import { CUE_HELD } from "../../shared/anim/pose.ts";
 import { FISTS, SWING_TICKS } from "../../shared/sim/weapon.ts";
 import { handleIndex } from "../../shared/ids.ts";
-import { VehiclePlacement } from "./vehicle-placement.ts";
-import { SeatedAim } from "./seated-aim.ts";
+import { DashPart, FeedPart, PlacementPart, SeatAimPart } from "./dash-load.ts";
 import { SeatNotice, type Ridden } from "./seat-notice.ts";
 import { Lasers } from "./render/laser.ts";
 import { Viewpoint } from "./viewpoint.ts";
@@ -88,7 +86,6 @@ import { STRUCT_REASONS, structName, type StructBase } from "./ui/structure-base
 import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
 import type { VoicePort } from "./voice/port.ts";
 import { Heard } from "./voice/heard.ts";
-import { Dash } from "./hud/vehicle.ts";
 import { MODE_TALK, MODE_WHISPER, MODE_YELL } from "../../shared/voice/packet.ts";
 import type { SoundSink } from "./sound/packet.ts";
 import type { Sounds } from "./sound/sounds.ts";
@@ -158,7 +155,7 @@ export class GameApp {
   /** The hour the sky shows: the server's, swept when it is set, or the one in an admin's hand on the sundial. */
   readonly sky = new SkyClock();
   /** The dash's readings of the vehicle driven, which its part of the frame reads (hud/vehicle.ts). */
-  private readonly dash = new Dash();
+  private readonly dash = new DashPart();
   private missileTrail: FramePart | null = null;
   /** A guided missile's smoke, once the jet's code has come (jet-load.ts). */
   private readonly missileTrails: FramePart = { step: (f) => (this.missileTrail ??= JET_CODE.code?.trail() ?? null)?.step(f) };
@@ -168,7 +165,7 @@ export class GameApp {
   private readonly waterHits: FramePart = { step: (f) => this.effects()?.water.step(f) };
   /** The server's SplashSensitivity, kept for the finder. */
   private splashSensitivity = 1;
-  get vehicleTelemetry(): VehicleTelemetry { return this.dash.telemetry; }
+  get vehicleTelemetry(): VehicleTelemetry | null { return this.dash.telemetry; }
   readonly feedback = new Feedback();
   /** Laser dots this frame (client/core/render/laser.ts). */
   readonly lasers = new Lasers();
@@ -190,7 +187,7 @@ export class GameApp {
   private sportPreview: FramePart | null = null;
   private sportLoading = false;
   /** A launched drone's camera feed while it is flown (air-feed.ts). */
-  readonly feed = new AirFeed();
+  readonly feed = new FeedPart();
   /** The map events told, read once their code has come (mapevent/part.ts). */
   readonly mapEvents = new MapEventPart(() => this.sounds);
   /** The ion strikes told, drawn and heard once their code has come (ion-load.ts). */
@@ -305,6 +302,8 @@ export class GameApp {
   private last = -1;
   /** Adopt the welcome's authored/saved facing once, before the first input overwrites it. */
   private facing = false;
+  /** World frames drawn. */
+  private worldFrames = 0;
   private readonly dir = [0, 0, 0];
 
   /** The session's registry. It is content as written until the welcome, then as the server tuned it. */
@@ -319,7 +318,7 @@ export class GameApp {
     this.session = session;
     this.shown = reg;
     this.pack = pack;
-    this.f = new AppFrame(session, this.controls, this.ui, this.hud, this.cam, this.remote, pack, this.sky, this.director.view, this.lasers, new SeatedAim(reg, pack));
+    this.f = new AppFrame(session, this.controls, this.ui, this.hud, this.cam, this.remote, pack, this.sky, this.director.view, this.lasers, new SeatAimPart(reg, pack));
     this.f.feed = this.feed.shown;
     this.prompts = new Prompts(reg, this.builder, this.vehiclePlacement);
     this.shimmer.aimed = () => this.prompts.target;
@@ -348,7 +347,7 @@ export class GameApp {
       get jet() { return app.controls.onJet; },
       get airRadio() { return app.ui.screen<AirRadio>("air").available(app.session); },
       get airMarking() { return app.ui.screen<AirRadio>("air").marking; },
-      get patrol() { return app.session.driving >= 0 && app.vehicleTelemetry.lightMode >= 0; },
+      get patrol() { return app.session.driving >= 0 && (app.vehicleTelemetry?.lightMode ?? -1) >= 0; },
       get zooming() { return app.zooming; },
       get building() { return (!!app.builder?.active || !!app.hammer?.active) && app.session.driving < 0; },
       rotate: (by) => (this.hammer?.active ? this.hammer.rotate(by) : this.builder?.rotate(by, this.reg)),
@@ -493,7 +492,7 @@ export class GameApp {
     }
     return "";
   }
-  readonly vehiclePlacement = new VehiclePlacement();
+  readonly vehiclePlacement = new PlacementPart();
   /** What the use key would act on, and the words that say so (prompts.ts). */
   readonly prompts: Prompts;
   /** The vehicles worth walking to that shimmer for a moment. */
@@ -807,6 +806,7 @@ export class GameApp {
    * the card and `buildMs` in frame(), on a canvas of `width` by `height` device pixels.
    */
   drawn(packet: FramePacket, ours: number, width = 0, height = 0, uploadMs = 0, buildMs = 0): void {
+    this.worldFrames++;
     this.frames?.record(this.nowMs, this.interval, ours, uploadMs, this.scene?.assets.residency ?? null, this.sounds?.library ?? null);
     // The debug bar's picture is the canvas as just drawn, and its record takes the row above (debug/debug.ts).
     this.ui.debug?.drawn(packet, ours, width, height, uploadMs, buildMs);
@@ -1073,7 +1073,7 @@ export class GameApp {
     // Once a tick has stepped with its jump held, a flyer not in the air came down or would not go up.
     if (flyer && c.wing && session.simTick > this.wingFrom && session.own.mode !== MODE_FLYER) c.land();
     const world = session.world;
-    if (session.state !== "active" || !world) {
+    if (session.state !== "active" || !world || this.waitsForVehicles()) {
       this.dash.none(hud);
       hud.status = "connecting";
       this.ui.build(f.aspect, hud, session);
@@ -1085,6 +1085,11 @@ export class GameApp {
     return true;
   }
 
+  /** Asks for the vehicles' code once a world frame is drawn; the first frame waits for it while the own body is seated. */
+  private waitsForVehicles(): boolean {
+    const s = this.session;
+    return waitForVehicles(this.worldFrames, seatedOrDriving(s.own.seat, s.driving, !!s.registry.vehicle[s.own.kind]));
+  }
   /** The shots and what finds the water, made once the effects' code has come; the shots handed to the scene once there is one. */
   private effects(): EffectsMade | null {
     let made = this.effectsMade;
@@ -1129,7 +1134,7 @@ export class GameApp {
     const session = this.session, hud = this.hud;
     if (this.shown !== session.registry) {
       this.shown = session.registry;
-      f.seatedAim = new SeatedAim(this.shown, this.pack);
+      f.seatedAim = new SeatAimPart(this.shown, this.pack);
       this.ui.registry = this.shown;
       if (this.effectsMade) this.effectsMade.shots.reg = this.shown;
       if (this.souls) this.souls.reg = this.shown;

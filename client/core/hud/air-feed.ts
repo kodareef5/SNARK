@@ -12,10 +12,10 @@ import { S_CROSS, S_DARK, S_FEED, S_FEED_BIG, S_FEED_REC, S_FEED_RIGHT, S_FEED_S
 import { rowOf } from "../visor.ts";
 import { headingOf } from "./state.ts";
 import { buildTarget, buildTracks, type TracksModel } from "./tracks.ts";
-import { band, type HudWidget } from "./widget.ts";
+import type { HudWidget } from "./widget.ts";
+import { FEED_SLICE, KEY_FEED } from "../dash-load.ts";
 
-/** The feed's nodes: its frame and words, its heading tape, and its two scales. */
-export const KEY_FEED = 46000;
+/** The feed's heading tape's nodes, and its two scales'. */
 const KEY_TAPE = KEY_FEED + 100;
 const KEY_SCALE = KEY_FEED + 200;
 /** The feed's ink, and its warm accent. */
@@ -63,9 +63,7 @@ function clockOf(hour: number): string {
 }
 
 export const FEED: HudWidget<FeedModel> = {
-  name: "drone feed",
-  bands: [band(KEY_FEED, 300)],
-  make: () => ({ feed: false, feedName: "", feedClock: "", feedFuel: 0, feedSignal: 0, feedSpeed: 0, feedAgl: 0, feedHeading: 0, feedPitch: 0, feedMode: 0, feedZoom: 1, feedFrozen: false, feedNow: 0, feedPost: false, feedLat: 0, feedLon: 0, feedRange: 0 }),
+  ...FEED_SLICE,
   fill(m, c) {
     const a = c.frame, s = c.session, v = s.airFeed;
     m.feed = a !== null && v.active;
@@ -96,12 +94,6 @@ export const FEED: HudWidget<FeedModel> = {
     m.feedRange = castWorld(world, cam.x, cam.y, cam.z, ahead[0]!, ahead[1]!, ahead[2]!, RANGE_MOST) !== HIT_NONE ? rayHit.t : 0;
   },
 };
-
-/** Where the drone's buttons stand by touch (ui/air-support.ts), over the keys' line: x, y and each one's width. */
-export function feedButtons(f: UiFrame): { x: number; y: number; w: number } {
-  const w = Math.min(150, (f.width - f.left - f.right - 60) / 2);
-  return { x: f.width / 2 - w - 4, y: f.height - f.bottom - 78, w };
-}
 
 /** The feed and its tracking boxes, into `f`; `device` is the input's (0 keys, 1 a pad, 2 touch). */
 export function buildFeed(f: UiFrame, m: FeedModel & TracksModel, device: number): void {

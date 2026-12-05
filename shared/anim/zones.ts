@@ -5,13 +5,12 @@ import { Pose } from "./clip.ts";
 import { blendFromFall, RISE_BLEND, type FallenPose } from "./fall-pose.ts";
 import { reactAge } from "./reactions.ts";
 import { HUMAN, HUMAN_BONES } from "./human.ts";
-import { createMountMotion, mountPose } from "./mount.ts";
 import { humanPose, type AnimState, type HumanAnim } from "./pose.ts";
+import { poseImpaled } from "./seated.ts";
 import { Solved, rayZones, solve, zoneHit } from "./skeleton.ts";
 
 const pose = new Pose(HUMAN_BONES);
 const solved = new Solved(HUMAN_BONES);
-const motion = createMountMotion();
 
 /** The sphere that holds every pose a body can take: its height above the feet, and its radius. */
 export const BODY_REACH_Y = 0.9;
@@ -46,7 +45,7 @@ export function rayBody(anim: HumanAnim, st: AnimState, tick: number, bx: number
     solved.rot.set(lying.rot);
     solved.pos.set(lying.pos);
   } else {
-    if (impaled) mountPose(motion, { role: "impaled", tick: 0, startTick: 0, durationTicks: 1 }, pose);
+    if (impaled) poseImpaled(pose);
     else humanHitPose(anim, st, tick, bx, by, bz, yaw, rising, pose);
     solve(HUMAN, pose, solved);
   }

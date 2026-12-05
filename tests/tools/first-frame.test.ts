@@ -6,6 +6,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { SERVER_CHECKED } from "../../tools/page-script.ts";
 
 const CLIENT = join(import.meta.dir, "../../client");
 const ROOT = join(CLIENT, "..");
@@ -30,7 +31,8 @@ function firstFrameFiles(): Set<string> {
     const file = next.pop()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    next.push(...valueImports(file));
+    // The build puts a module whose checks find nothing in place of one the server runs on content (tools/page-script.ts).
+    if (!SERVER_CHECKED.test(file)) next.push(...valueImports(file));
   }
   return seen;
 }
@@ -46,6 +48,79 @@ const DEBUG_FILES = [
  * (ease.ts, packet.ts, split.ts), and the cues.
  */
 const SOUND_FILES = ["client/core/sound-late.ts", "shared/sound/cues.ts", ...readdirSync(join(CLIENT, "core/sound")).filter((f) => f.endsWith(".ts") && !["ease.ts", "packet.ts", "split.ts"].includes(f)).map((f) => `client/core/sound/${f}`)];
+
+/** The vehicles' code (client/core/vehicle-load.ts): the drive, the riders' poses and the dash. */
+const VEHICLE_FILES = [
+  "client/core/vehicle-late.ts",
+  "client/core/vehicle-drive.ts",
+  "client/core/vehicle-ride.ts",
+  "client/core/vehicle-dash.ts",
+  // The drive.
+  "client/core/vehicle-prediction.ts",
+  "client/core/vehicle-trees.ts",
+  "shared/sim/vehicle-tree.ts",
+  "shared/sim/street-impact.ts",
+  "shared/world/vehicle-forms.ts",
+  "shared/sim/family-steps.ts",
+  "shared/sim/vehicle-body.ts",
+  "shared/sim/vehicle-chassis.ts",
+  "shared/sim/vehicle-state.ts",
+  "shared/sim/vehicle-hitch.ts",
+  "shared/sim/vehicle-drivetrain.ts",
+  "shared/sim/vehicle-thrusters.ts",
+  "shared/sim/vehicle-tyre-static.ts",
+  "shared/sim/vehicle-hull.ts",
+  "shared/sim/vehicle-hull-rest.ts",
+  "shared/sim/vehicle-water.ts",
+  "shared/sim/vehicle-contact.ts",
+  "shared/sim/vehicle-manifold.ts",
+  "shared/sim/skateboard.ts",
+  "shared/sim/skate-tricks.ts",
+  "shared/sim/skate-support.ts",
+  "shared/sim/skate-stroke.ts",
+  "shared/sim/boat.ts",
+  "shared/sim/helicopter.ts",
+  "shared/sim/helicopter-immersion.ts",
+  "shared/sim/helicopter-water.ts",
+  "shared/sim/rigid-attitude.ts",
+  // The riders.
+  "client/core/render/tire-contact.ts",
+  "client/core/render/skid-marks.ts",
+  "client/core/render/rotor-blur.ts",
+  "client/core/render/patrol-lights.ts",
+  "client/core/render/thruster-plumes.ts",
+  "shared/anim/rider-soles.ts",
+  "shared/anim/occupant.ts",
+  "shared/anim/rider-controls.ts",
+  "shared/anim/rider-grips.ts",
+  "shared/anim/seat-fit.ts",
+  "shared/anim/seat-move.ts",
+  "shared/anim/seat-controls.ts",
+  "shared/anim/mount.ts",
+  "shared/anim/mount-controls.ts",
+  "shared/anim/skate.ts",
+  "shared/anim/skate-rig.ts",
+  "shared/anim/skate-air.ts",
+  "shared/anim/skate-board-on.ts",
+  "shared/anim/skate-board-off.ts",
+  "shared/anim/skate-grip.ts",
+  "shared/anim/skate-ground.ts",
+  // The dash.
+  "client/core/hud/vehicle.ts",
+  "client/core/hud/skate.ts",
+  "client/core/hud/tracks.ts",
+  "client/core/hud/air-feed.ts",
+  "client/core/air-feed.ts",
+  "client/core/air-camera.ts",
+  "client/core/render/passes/air-support.ts",
+  "client/core/vehicle-placement.ts",
+  "client/core/seated-aim.ts",
+  "client/core/vehicle-prompt.ts",
+  "shared/sim/air-drone.ts",
+  "shared/sim/boat-boarding.ts",
+  "shared/world/air-support-art.ts",
+  "content/vehicles/air-freight-art.ts",
+];
 
 test("code a page needs only after its first frame is not in the script the first frame waits for", () => {
   const files = [...firstFrameFiles()].map((f) => relative(ROOT, f));
@@ -162,6 +237,7 @@ test("code a page needs only after its first frame is not in the script the firs
     "shared/world/lattice/rooms.ts",
     ...SOUND_FILES,
     ...DEBUG_FILES,
+    ...VEHICLE_FILES,
   ];
   expect(SOUND_FILES).toContain("client/core/sound/sounds.ts");
   expect(DEBUG_FILES).toEqual(expect.arrayContaining(["client/core/debug/log.ts", "client/core/debug/shots.ts"]));

@@ -14,7 +14,7 @@ import { poseSportArms } from "../../../shared/anim/sport-throw.ts";
 import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_AT, S_BEND, S_CURL, S_EYE, S_JOIN, S_LEFT, S_POLE, S_RIGHT, S_ROLL, gripRotation, poseArm, sampleMove, strikeMove, type EyeFrame, type Move } from "../../../shared/anim/strikes.ts";
 import { reactAge } from "../../../shared/anim/reactions.ts";
 import { seatEyeKeys } from "../../../shared/anim/seat-eye.ts";
-import { seatMovePhase } from "../../../shared/anim/seat-move.ts";
+import { seatMovePhase } from "../../../shared/anim/seat-phase.ts";
 import { quatAxis, quatMul, quatNormalize, quatRotate, quatUnrotate } from "../../../shared/math/quat.ts";
 import type { Camera } from "./camera.ts";
 import { JET_FIST, MODE_WALK } from "../../../shared/sim/character.ts";

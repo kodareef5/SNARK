@@ -1,12 +1,10 @@
 // Wheeled vehicles: cars, vans, off-road, the semi and its trailer (shared/sim/vehicle-chassis.ts), and for now the
-// skateboard, a wheeled frame of its own step (shared/sim/skateboard.ts).
+// skateboard, a wheeled frame of its own step (shared/sim/skateboard.ts). Their steps are in family-steps.ts.
 
 import { len3 } from "../../math/scalar.ts";
-import { BTN_BURST, BTN_JUMP, BTN_SPRINT, stepOut } from "../character.ts";
 import type { VehicleFamily } from "../families.ts";
-import { stepSkateboard } from "../skateboard.ts";
-import { isSkateboard, stepVehicle, validateVehicleSpec, type VehicleDefinition, type WheelVehicleDefinition } from "../vehicle.ts";
-import { loadState, state, staticWorld, storeState, vehicleStep } from "../vehicle-state.ts";
+import { isSkateboard, type VehicleDefinition, type WheelVehicleDefinition } from "../vehicle.ts";
+import { validateVehicleSpec } from "../vehicle-checks.ts";
 import { carMeetsCapsule, carMeetsKind, carMeetsVehicle } from "../../world/vehicle.ts";
 import { carShapes } from "../../world/vehicle-shapes.ts";
 import { SKIN, groundUnder } from "../../world/collide.ts";
@@ -28,19 +26,6 @@ export const WHEELED: VehicleFamily<WheelVehicleDefinition> = {
       n && typeof n.name === "string" && n.name.length > 0 && vec(n.at) && vec(n.dir) && Math.abs(len3(n.dir[0]!, n.dir[1]!, n.dir[2]!) - 1) < .01))) throw new Error("invalid thruster nozzles");
   },
   validateRig() {},
-  step(w, b, moveX, moveZ, buttons, def, pilot, environment) {
-    if (isSkateboard(def)) {
-      vehicleStep.surface = "ground";
-      stepSkateboard(w, b, moveX, moveZ, buttons, def.spec, pilot, vehicleStep, def.skate);
-      return;
-    }
-    const world = staticWorld(w);
-    loadState(state, b);
-    Object.assign(vehicleStep, stepVehicle(state, { throttle: moveZ / 127, steer: -moveX / 127, brake: 0, handbrake: (buttons & BTN_JUMP) !== 0, pilot,
-      boost: (buttons & BTN_SPRINT) !== 0, burst: (buttons & BTN_BURST) !== 0 }, def.spec, environment ?? world));
-    stepOut.landSpeed = vehicleStep.landSpeed;
-    storeState(b, state);
-  },
   parts: (def) => carShapes(def.spec),
   mounts: () => null,
   joints: () => undefined,

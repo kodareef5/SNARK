@@ -170,12 +170,12 @@ test("a car's contact and glass arrive after its body forms", () => {
   const forming = w.frame(120, false);
   expect(body(forming).amount).toBeGreaterThan(.5);
   expect(forming.frame[FRAME.contact + 4]).toBe(0);
-  expect(w.scene.characters.tireContacts.count).toBe(0);
+  expect(w.scene.characters.rideCards()!.tireContacts.count).toBe(0);
   expect(w.scene.characters.windscreens.count).toBe(0);
   for (let f = 0; f < 8; f++) w.frame(150, false);
   const whole = w.frame(0, false);
   expect(body(whole).amount).toBe(0);
   expect(whole.frame[FRAME.contact + 4]).toBeGreaterThan(0);
-  expect(w.scene.characters.tireContacts.count).toBeGreaterThan(0);
+  expect(w.scene.characters.rideCards()!.tireContacts.count).toBeGreaterThan(0);
   expect(w.scene.characters.windscreens.count).toBeGreaterThan(0);
 });

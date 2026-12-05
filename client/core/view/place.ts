@@ -1,5 +1,5 @@
 import { JACKED_OUT, JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, seatMoveOf } from "../../../shared/anim/reactions.ts";
-import { seatRecoil } from "../../../shared/anim/seat-move.ts";
+import { seatRecoil } from "../../../shared/anim/seat-phase.ts";
 import { isSkateboard, isWheelVehicle } from "../../../shared/sim/vehicle.ts";
 // Where the camera goes, by what the view's subject is: behind or inside a vehicle the body drives, behind the mount it
 // rides, with the seat it is a passenger in, or with the body on foot, where a body there is none of looks from where it
@@ -10,8 +10,7 @@ import { makeHandle } from "../../../shared/ids.ts";
 import { youngScale } from "../../../shared/sim/breeding.ts";
 import { GEAR_COUNT, GEAR_WORN } from "../../../shared/sim/entities.ts";
 import { DOOR_SLOT, IMPALE_SLOT, type Seat } from "../../../shared/sim/seats.ts";
-import { vehiclePoint } from "../../../shared/sim/vehicle-frame.ts";
-import { WHEEL_DIP, wheelEye } from "../seated-aim.ts";
+import { vehiclePoint, type VehicleFrame } from "../../../shared/sim/vehicle-frame.ts";
 import type { AppFrame } from "../frame.ts";
 import { bodySeed } from "../render/scene.ts";
 import { remoteVehiclePose } from "../vehicle-view.ts";
@@ -19,6 +18,16 @@ import { CHASE_BOOM, CHASE_TILT, ORBIT_BACK, type VehicleCameraMotion } from "..
 import type { Director } from "./director.ts";
 import { CREATOR_PREVIEW_SHARE, inCreator, type CreatorBase } from "../ui/creator-base.ts";
 import { SKY_CODE } from "../sky-load.ts";
+
+/** The road driver's resting eye leaves the hands and rim in the lower part of the windscreen. */
+export const WHEEL_DIP = .22;
+const shift = new Float64Array(3);
+export function wheelEye(frame: VehicleFrame, eye: Float64Array, share: number): void {
+  vehiclePoint(frame, [0, -.035, -.14], shift);
+  eye[0]! += share * (shift[0]! - frame.x);
+  eye[1]! += share * (shift[1]! - frame.y);
+  eye[2]! += share * (shift[2]! - frame.z);
+}
 
 /** Metres the orbit's camera is behind the eye before the body is drawn whole; nearer than the near plane its head is not seen. */
 const HEAD_CLEAR = .1;

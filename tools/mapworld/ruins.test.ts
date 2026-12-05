@@ -14,7 +14,7 @@ import { extendRules, vocabulary, type Rule } from "./ruin-vocabulary.ts";
 import { readSurvey, surveyInventory } from "./survey.ts";
 import { BREAK_AT, RUIN_BLOCKS, RUIN_BREAKS, RUIN_SHAPES } from "../../content/ruins.ts";
 import { ASPHALT, COMPACT } from "../../content/vehicles/compact.ts";
-import { createVehicle, stepVehicle } from "../../shared/sim/vehicle.ts";
+import { createVehicle, stepVehicle } from "../../shared/sim/vehicle-chassis.ts";
 import { StaticVehicleWorld } from "../../shared/world/vehicle.ts";
 import { WRECK_KINDS, wreckLook } from "../../content/vehicles/wrecks.ts";
 import { extentOf, meets, type Box } from "./ruin-obstacles.ts";
