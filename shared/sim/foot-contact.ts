@@ -4,13 +4,14 @@
 // that stands costs no correction. What a vehicle does in its own step is the server's sweep (server/vehicle-contacts.ts),
 // which the page learns of from the next snapshot.
 import { TICK_DT } from "../coords.ts";
+import { breachLaunchCost } from "./breach-params.ts";
 import { breachSlip, freeBreachTravel, slideBreach } from "./breach-contact.ts";
 import { len2, len3 } from "../math/scalar.ts";
 import type { Registry } from "../content/registry.ts";
 import { CAPSULE_EXTENT, VehiclePairQueries } from "../world/vehicle-pair.ts";
 import { vehicleSolidRadius } from "../world/vehicle-shapes.ts";
 import type { CollisionWorld } from "../world/collide.ts";
-import { Body, MODE_GHOST, MODE_NONE, MODE_WALK, breachImpact, breachLimb, breachLimbCount, stepOut, stanceHeight, type MoveParams } from "./character.ts";
+import { Body, MODE_GHOST, MODE_NONE, MODE_SWIM, MODE_WALK, breachImpact, breachLimb, breachLimbCount, stepOut, stanceHeight, swimDepth, type MoveParams } from "./character.ts";
 import { unpackVehicleSteering } from "./vehicle-body.ts";
 import { dynamicState, DynamicScratch, resolveDynamicContact, type DynamicBody, type DynamicResult, type DynamicState } from "./vehicle-dynamic.ts";
 import { unpackVehicleQuaternion } from "./vehicle-presentation.ts";
@@ -177,7 +178,7 @@ export class FootContacts {
         const hit = this.pair.sweep();
         if (!hit || hit.t >= terrain || hit.t > result.t) continue;
         // Turning can meet the hull but only the closing speed of the whole body delivers a blow.
-        if (dx * hit.nx + dy * hit.ny + dz * hit.nz >= 0) continue;
+        if (dx * hit.nx + dy * hit.ny + dz * hit.nz >= -1e-7) continue;
         const speed = Math.max(0, -(vx * hit.nx + vy * hit.ny + vz * hit.nz));
         if (hit.t >= result.t && speed <= result.speed) continue;
         result.t = hit.t; result.speed = speed; result.limb = limb; result.vehicle = i;
@@ -236,24 +237,21 @@ export class FootContacts {
     b.vx = Math.fround(vx - nx * into);
     b.vy = Math.fround(vy - ny * into);
     b.vz = Math.fround(vz - nz * into);
-    b.mode = MODE_WALK;
-    b.grounded = limb < 0 && ny >= p.slopeCos && b.vy <= .15;
-    if (limb >= 0) {
+    const blockedExit = stepped && stepOut.jumped && before.mode === MODE_SWIM &&
+      b.y <= this.world.hf.waterAt(b.x, b.z) - swimDepth(p);
+    b.mode = blockedExit ? MODE_SWIM : MODE_WALK;
+    if (blockedExit) {
+      // The hull intercepted the swimmer before it bought takeoff.
+      b.stamina += breachLaunchCost(p.breach!, vy);
+      b.regenWait = Math.max(0, before.regenWait - 1);
+      b.vy = Math.min(0, b.vy);
+      stepOut.jumped = false;
+    }
+    b.grounded = !blockedExit && limb < 0 && ny >= p.slopeCos && b.vy <= .15;
+    if (limb >= 0 && !blockedExit) {
       const dx = end.x - before.x, dy = end.y - before.y, dz = end.z - before.z;
       const normal = Math.min(0, dx * nx + dy * ny + dz * nz);
-      end.x = b.x + (1 - t) * (dx - normal * nx);
-      end.y = b.y + (1 - t) * (dy - normal * ny);
-      end.z = b.z + (1 - t) * (dz - normal * nz);
-      end.yaw = b.yaw; end.tilt = b.tilt;
-      if (len3(end.x - b.x, end.y - b.y, end.z - b.z) > .00001) {
-        const surface = slideBreach(this.world, b, p, b.yaw, b.tilt, end.x, end.y, end.z, b.vx, b.vy, b.vz);
-        if (surface) { end.x = surface.x; end.y = surface.y; end.z = surface.z; }
-        let clear = freeBreachTravel(this.world, p, b.x, b.y, b.z, end.x - b.x, end.y - b.y, end.z - b.z);
-        if (this.sweepBreach(b, end, p, list, b.vx, b.vy, b.vz, clear)) clear = Math.max(0, this.hullHit.t - .001);
-        b.x = Math.fround(b.x + clear * (end.x - b.x));
-        b.y = Math.fround(b.y + clear * (end.y - b.y));
-        b.z = Math.fround(b.z + clear * (end.z - b.z));
-      }
+      this.slideOnHull(b, p, list, (1 - t) * (dx - normal * nx), (1 - t) * (dy - normal * ny), (1 - t) * (dz - normal * nz));
       if (ny >= p.slopeCos) {
         const awayX = b.x - x, awayZ = b.z - z, slip = breachSlip(p, len2(awayX, awayZ), TICK_DT);
         b.vx = Math.fround(b.vx + awayX * slip);
@@ -265,6 +263,33 @@ export class FootContacts {
       this.struck = vehicle;
     }
     return true;
+  }
+
+  private slideOnHull(b: Body, p: MoveParams, list: FootVehicles, dx: number, dy: number, dz: number): void {
+    const end = this.breachEnd;
+    end.yaw = b.yaw; end.tilt = b.tilt;
+    for (let i = 0; i < 3 && len3(dx, dy, dz) > .00001; i++) {
+      end.x = b.x + dx; end.y = b.y + dy; end.z = b.z + dz;
+      const surface = slideBreach(this.world, b, p, b.yaw, b.tilt, end.x, end.y, end.z, b.vx, b.vy, b.vz);
+      if (surface) {
+        end.x = surface.x; end.y = surface.y; end.z = surface.z;
+        dx = end.x - b.x; dy = end.y - b.y; dz = end.z - b.z;
+      }
+      const free = freeBreachTravel(this.world, p, b.x, b.y, b.z, dx, dy, dz);
+      const met = this.sweepBreach(b, end, p, list, b.vx, b.vy, b.vz, free);
+      const share = met ? Math.max(0, this.hullHit.t - .001) : free;
+      b.x = Math.fround(b.x + share * dx); b.y = Math.fround(b.y + share * dy); b.z = Math.fround(b.z + share * dz);
+      if (!met) break;
+      const { nx, ny, nz } = this.hullHit;
+      const into = Math.min(0, dx * nx + dy * ny + dz * nz);
+      dx = (1 - share) * (dx - into * nx);
+      dy = (1 - share) * (dy - into * ny);
+      dz = (1 - share) * (dz - into * nz);
+      const speed = Math.min(0, b.vx * nx + b.vy * ny + b.vz * nz);
+      b.vx = Math.fround(b.vx - speed * nx);
+      b.vy = Math.fround(b.vy - speed * ny);
+      b.vz = Math.fround(b.vz - speed * nz);
+    }
   }
 
 }

@@ -108,6 +108,7 @@ export function breachCourse(c: Course, cameraCrew: CameraCrew = sessionOnly) {
     const fired = h.host.projectiles.fired;
     let previous = MODE_SWIM, launch = -1, entry = -1, hit = false, landed = false, beached = false, waiting = false, down = false;
     let exitSpeed = 0, exitAngle = 0, exitZ = 0, apex = -Infinity, apexZ = 0, endZ = 0, firstAirInput = -1;
+    let lastStamina = stamina, largestTickCost = 0;
     let minimumStamina = stamina, entryWait = 0, aimed = 0, last = started, previousShards = SHARDS, impactSpeed = 0;
     const shotReady = reg.saddlePulse[rec.saddle]!.interval;
     const pic = (name: string) => f.capture?.(name, mount);
@@ -131,7 +132,9 @@ export function breachCourse(c: Course, cameraCrew: CameraCrew = sessionOnly) {
       if (!h.host.records.byPid.has(rec.pid)) break;
       const y = ents.y[mount]!, z = ents.z[mount]!, vy = ents.vy[mount]!, along = Math.hypot(ents.vx[mount]!, ents.vz[mount]!);
       const mode = ents.mode[mount]!, ground = !!(ents.flags[mount]! & F_GROUNDED);
-      minimumStamina = Math.min(minimumStamina, ents.stamina[mount]!);
+      largestTickCost = Math.max(largestTickCost, lastStamina - ents.stamina[mount]!);
+      lastStamina = ents.stamina[mount]!;
+      minimumStamina = Math.min(minimumStamina, lastStamina);
       if (t === 10) pic("surge");
       if (previous === MODE_SWIM && mode === MODE_WALK && !ground && launch < 0) {
         launch = last; exitSpeed = Math.hypot(along, vy); exitAngle = Math.atan2(vy, along) / DEG; exitZ = z; pic("exit");
@@ -164,6 +167,7 @@ export function breachCourse(c: Course, cameraCrew: CameraCrew = sessionOnly) {
     return { depth: c.depth, angle: c.angle, launched: launch >= 0, exitSpeed: round(exitSpeed), exitAngle: round(exitAngle),
       apexAboveWater: launch >= 0 ? round(apex - c.depth) : null, seconds: entry >= 0 ? round((entry - launch) / TICK_RATE) : null,
       distance: entry >= 0 ? round(endZ - exitZ) : null, exitZ, apexZ, endZ, pulseTicks: shots, turn: round(aimed),
+      largestTickCost: largestTickCost / STAMINA_UNITS,
       staminaSpent: (stamina - minimumStamina) / STAMINA_UNITS, staminaBar: stamina / STAMINA_UNITS, hit, impactSpeed: round(impactSpeed), down, beached, died: !h.host.records.byPid.has(rec.pid),
       reentered: entry >= 0 && previous === MODE_SWIM, landed, entryWait, seated: client.drive === mount,
       hullPlaced, hullContacts: h.server.players.feet.met - met,

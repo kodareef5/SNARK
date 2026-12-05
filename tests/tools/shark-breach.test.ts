@@ -22,7 +22,7 @@ artTest("the same approach rises higher when the server lowers breach gravity", 
   expect(low.corrections).toBe(0);
 });
 
-artTest("a shallow launch under the Sovereign cannot strike faster than its body", () => {
+artTest("a hull blocking takeoff charges only the underwater surge", () => {
   const course = { depth: 3, angle: 45 };
   const open = breachCourse(course);
   const hit = breachCourse({ ...course, hull: { kind: "core:sovereign", z: open.apexZ } });
@@ -30,7 +30,9 @@ artTest("a shallow launch under the Sovereign cannot strike faster than its body
   expect(hit.impactSpeed).toBeLessThanOrEqual(open.exitSpeed + .1);
   expect(hit.died).toBe(false);
   expect(hit.hullCleared).toBe(false);
-  if (hit.launched) expect(hit.seconds).not.toBeNull();
+  expect(hit.launched).toBe(false);
+  expect(hit.seated).toBe(true);
+  expect(hit.largestTickCost).toBe(2);
 });
 
 artTest("cargo lost in a lethal high-speed landing does not add paid shots", () => {
