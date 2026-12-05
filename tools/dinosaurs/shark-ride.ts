@@ -6,7 +6,7 @@ import { DEV_CONFIG, startServer } from "../../server/main.ts";
 import { loadConfigFolder } from "../../server/settings/config.ts";
 import { builtWire, sourceWire } from "../../server/wire.ts";
 import { SLOT_FEET } from "../../shared/anim/human.ts";
-import { CMD_CLOSE, CMD_FEED, CMD_MOVE, CMD_OPEN } from "../../shared/net/protocol.ts";
+import { CMD_FEED, CMD_MOVE, CMD_OPEN } from "../../shared/net/protocol.ts";
 import { MODE_GHOST, MODE_SWIM } from "../../shared/sim/character.ts";
 import { V_OXYGEN } from "../../shared/sim/vitals.ts";
 import { Heightfield } from "../../shared/world/heightfield.ts";
@@ -77,6 +77,7 @@ try {
   if (!host.taming.give(rec, owner, 0, "forced")) throw new Error("Taming failed");
   const initial = position();
   ents.setPosition(client.ent, initial[0] - .15, initial[1] + .75, initial[2] - 1.75);
+  ents.vx[client.ent] = ents.vy[client.ent] = ents.vz[client.ent] = 0;
   world.history.discontinuity(client.ent);
   const camera = observer.client.ent;
   let ahead = 2.05, side = 5.35, lift = 2.45, focus = 0, focusY = 1.39;
@@ -101,8 +102,14 @@ try {
   const controls = (js: string) => tab.value('(()=>{const a=window.snarkTrip.app;' + js + ';return a.session.driving})()');
   const aim = (yaw: number, pitch: number) => controls('a.tools.holdLook(' + yaw + ',' + pitch + ');a.controls.yaw=' + yaw + ';a.controls.pitch=' + pitch);
   const key = (code: string, down: boolean) => controls('a.key(' + JSON.stringify(code) + ',' + down + ')');
-  const use = async () => { await key("KeyE", true); await Bun.sleep(220); await key("KeyE", false); };
+  const useUntil = async (done: () => boolean, reason: string) => {
+    await key("KeyE", true);
+    try { await waitFor(done, reason); } finally { await key("KeyE", false); }
+  };
   const command = (id: number, writer: string) => tab.value('window.snarkTrip.app.session.command(' + id + ',w=>{' + writer + '})');
+  await tab.send("Page.bringToFront");
+  await waitFor(() => tab.value('window.snarkTrip.app.ui.screen("naming").isOpen()'), "The tame naming prompt did not arrive");
+  await controls('a.key("Escape",true);a.key("Escape",false)');
   const saddle = reg.index.get(saddleId)!, boots = reg.index.get("core:hide_boots")!;
   host.items.mint(owner, boots, 1);
   const inv = host.items.inv(owner), bootSlot = inv.armor + SLOT_FEET;
@@ -117,19 +124,16 @@ try {
   await command(CMD_OPEN, 'w.u32(' + shark + ')');
   await waitFor(() => client.open === rec.pid, "Shark inventory did not open");
   await command(CMD_FEED, 'w.varint(' + host.items.inv(rec).item.indexOf(saddle) + ');w.u16(' + saddle + ')');
-  await waitFor(() => rec.saddle === saddle, "The shark did not wear its saddle");
-  await command(CMD_CLOSE, '');
-  await waitFor(() => client.open === 0, "The inventory did not close");
-  await tab.send("Page.bringToFront");
-  await waitFor(() => tab.value('window.snarkTrip.app.ui.screen("naming").isOpen()'), "The tame naming prompt did not arrive");
+  await waitFor(() => rec.saddle === saddle && tab.value('window.snarkTrip.app.ui.screen("inventory").isOpen()'), "The shark did not wear its saddle");
   await controls('a.key("Escape",true);a.key("Escape",false)');
-  await waitFor(() => tab.value("window.snarkTrip.app.ui.wantsPointerLock"), "The rider did not return to the field");
+  await waitFor(() => client.open === 0 && tab.value("window.snarkTrip.app.ui.wantsPointerLock"), "The rider did not return to the field");
   for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x: 260, y: 180, button: "left", clickCount: 1 });
-  const dx = ents.x[shark]! - ents.x[client.ent]!, dz = ents.z[shark]! - ents.z[client.ent]!;
-  await aim(Math.atan2(dx, dz), Math.atan2(ents.y[shark]! + 1.15 - ents.y[client.ent]! - 1.62, Math.hypot(dx, dz)));
-  await Bun.sleep(350);
-  await use();
-  await waitFor(() => client.drive === shark, "The rider did not finish mounting");
+  await waitFor(async () => {
+    const dx = ents.x[shark]! - ents.x[client.ent]!, dz = ents.z[shark]! - ents.z[client.ent]!;
+    await aim(Math.atan2(dx, dz), Math.atan2(ents.y[shark]! + 1.15 - ents.y[client.ent]! - 1.62, Math.hypot(dx, dz)));
+    return host.containers.target(client, 3.5) === shark && await tab.value('window.snarkTrip.app.lookedAt===' + shark);
+  }, "The rider could not target the saddled shark");
+  await useUntil(() => client.drive === shark, "The rider did not finish mounting");
   await waitFor(() => tab.value('window.snarkTrip.app.session.driving===' + shark), "Riding state did not reach the client");
   const report: Record<string, unknown> = { surface: position(), swimOrigin: initial, equipped: [reg.ids[saddle], reg.ids[boots]] };
   const frame = async (name: string) => {
@@ -224,8 +228,7 @@ try {
   await key("KeyW", true);
   await waitFor(() => ents.y[shark]! < -4, "The second dive failed");
   await key("KeyW", false);
-  await use();
-  await waitFor(() => client.drive < 0 && ents.mode[client.ent] === MODE_SWIM, "The survivor did not resume swimming");
+  await useUntil(() => client.drive < 0 && ents.mode[client.ent] === MODE_SWIM, "The survivor did not resume swimming");
   report.dismount = { player: [ents.x[client.ent], ents.y[client.ent], ents.z[client.ent]], shark: position() };
   await Bun.sleep(650);
   const film = await observer.tab.send("Runtime.evaluate", { expression: 'window.endSharkFilm();window.sharkFilm', awaitPromise: true, returnByValue: true });
