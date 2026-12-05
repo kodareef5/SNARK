@@ -409,16 +409,16 @@ export class SkyScreen implements Screen {
       const n = panelButton(f, KEY_SKY_BUTTON + b, bx, by + b * (side + 6), side, side, words[b]!, b !== B_BACK || !m.follow);
       n.label = labels[b]!;
     }
-    if (this.menu.open && s) this.buildMenu(f, s);
+    if (this.menu.open) this.buildMenu(f, s);
   }
 
-  private buildMenu(f: UiFrame, s: ClientSession): void {
-    const m = this.menu, u = 1 / (f.unit || 1), pin = m.pin >= 0 ? s.pins.find((p) => p.id === m.pin) : undefined;
+  private buildMenu(f: UiFrame, s: ClientSession | null): void {
+    const m = this.menu, u = 1 / (f.unit || 1), pin = m.pin >= 0 ? s?.pins.find((p) => p.id === m.pin) : undefined;
     if (m.pin >= 0 && !pin) {
       m.open = false;
       return;
     }
-    const may = !pin || this.mayChange(pin, s), share = !pin || pin.mine;
+    const may = !pin || this.mayChange(pin, s!), share = !pin || pin.mine;
     const w = Math.min(MENU_W * u, f.width - f.left - f.right - 16), pad = 10 * u, row = 44 * u;
     const h = 46 * u + (may ? row * 3 + 18 * u : 0) + 30 * u;
     const x = Math.min(f.width - f.right - w - 8, Math.max(f.left + 8, m.x + 12)), y = Math.min(f.height - f.bottom - h - 8, Math.max(f.top + 8, m.y - 12));

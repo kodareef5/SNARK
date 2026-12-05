@@ -23,7 +23,7 @@ import { LENS_RING, S_CROSS, S_FEED, S_FEED_RIGHT, S_FEED_SMALL_LEFT, S_FRAME, S
 
 /** The most marks drawn, a pin's label counted as one; the most tracking boxes, and the most rings. */
 export const SKY_MARKS_MOST = 256;
-export const SKY_TRACKS_MOST = 12;
+export const SKY_TRACKS_MOST = 8;
 export const SKY_RINGS_MOST = 8;
 
 export const KEY_SKY = SKY_BANDS[0].from;
