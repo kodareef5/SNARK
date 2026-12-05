@@ -37,6 +37,8 @@ export const ION_CHARGE = "core:ion_charge";
 export const ION_SEEN = 1000;
 /** Ticks between looks for someone come near during a warning, who is then told of it. */
 const RETELL_TICKS = TICK_RATE;
+/** Strikes that land in one tick; the rest due then land in the ticks after, in the order fired. */
+export const ION_LANDS_PER_TICK = 2;
 /** Metres over the highest thing at the place the world's ray starts, and over the ground the shells' ray starts. */
 const OVER = 2;
 const SHELL_TOP = 2000;
@@ -261,10 +263,14 @@ export class Ion {
     if (this.found.size > 0) this.giveBackFound();
     if (this.pending.size === 0) return;
     const tick = this.ctx.world.tick;
+    let lands = 0;
     for (const p of [...this.pending.values()]) {
       const why = this.calledOff(p);
       if (why !== "") this.off(p, why);
-      else if (tick >= p.until) this.land(p);
+      else if (tick >= p.until && lands < ION_LANDS_PER_TICK) {
+        lands++;
+        this.land(p);
+      }
       else if (tick - p.toldAt >= RETELL_TICKS) {
         p.toldAt = tick;
         this.tellWarn(p);

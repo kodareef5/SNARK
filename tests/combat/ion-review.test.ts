@@ -10,7 +10,7 @@ import { GONE_TAKEN } from "../../shared/world/structures.ts";
 import { strangerShell } from "../fixtures/fields.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { deskAt, eyeCamp, stand, type EyeCamp } from "../fixtures/sky-eye.ts";
+import { deskAt, eyeCamp, litDish, stand, type EyeCamp } from "../fixtures/sky-eye.ts";
 import { id, record, send, tame, until } from "../kit/kit.ts";
 
 const FIELD = { x: 600, z: 600 };
@@ -122,4 +122,20 @@ test("a charge given back goes to the caller when the dish is full, else is lost
   h.run(100);
   expect([h.host.ion.warning, h.host.ion.readyOf(device)]).toEqual([0, 0]);
   expect(h.host.tribes.logOf(c.team).some((l) => l.text.endsWith("its desk was broken. Its charge was lost."))).toBe(true);
+});
+
+test("strikes due in one tick land at most two a tick", () => {
+  const c = ionCamp({ UplinkIonCannonWarning: 1 });
+  const { h, ada } = c;
+  h.host.items.mint(record(h, ada), id("piece_uplink"), 2);
+  const dishes = [c.dish, litDish(h, ada, -4, 0), litDish(h, ada, 0, -4)].map((ref) => h.host.fixtures.find(ref)!.pid);
+  for (const d of dishes.slice(1)) h.host.items.mint(h.host.devices.byId.get(d)!.rec, id("ion_charge"), 1);
+  expect(dishes.map((d) => h.host.ion.fire(c.me, d, FIELD.x + dishes.indexOf(d) * 30, FIELD.z))).toEqual([RESULT_OK, RESULT_OK, RESULT_OK]);
+  const landed: number[] = [];
+  for (let k = 0; k < 40 && h.host.ion.warning > 0; k++) {
+    const before = h.host.ion.stats.landed;
+    h.server.tick();
+    if (h.host.ion.stats.landed > before) landed.push(h.host.ion.stats.landed - before);
+  }
+  expect(landed).toEqual([2, 1]);
 });
