@@ -155,9 +155,10 @@ function bodyChip(f: UiFrame, m: VitalsModel, x: number, y: number, slot: number
   const alert = m.bodyAlertUntil > m.vitalTick;
   const chip = size * .8, pos = x + (slot - chip) / 2, top = y + (size - chip) / 2;
   const ink = alert || fraction < .2 ? 0xff91a2 : 0xe2f3ff;
-  const icon = f.picture(KEY_BODY_CHIP, pos, top, chip, chip, S_HUD_KEY, "ui:glass-health");
+  const icon = f.picture(KEY_BODY_CHIP + 1, pos, top, chip, chip, S_HUD_KEY, "ui:glass-health");
   if (icon) icon.tint = ink;
-  const hit = f.add(KEY_BODY_CHIP + 1, K_BUTTON, x, y - 4, slot, size + 11, S_HUD_HIT);
+  // Its touch area is keyed before its icon, so it lies under it.
+  const hit = f.add(KEY_BODY_CHIP, K_BUTTON, x, y - 4, slot, size + 11, S_HUD_HIT);
   hit.label = `Your body: health ${percent}%${alert ? ", hurt" : ""}`; hit.value = fraction; hit.interactive = false;
   const barX = x + 4, barW = slot - 8, barY = y + size + (touch ? 5 / f.unit : 3);
   f.add(KEY_BODY_CHIP + 2, K_PANEL, barX, barY, barW, 2, S_ICE).alpha = .25;

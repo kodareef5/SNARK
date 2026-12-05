@@ -54,6 +54,8 @@ export interface PlayContext {
   /** The hotbar slot of what `rec` holds, or -1. */
   heldSlot(rec: EntityRecord): number;
   notice(pid: number, text: string): void;
+  /** Whoever sits in the steering seat of `e`, if anyone, takes its reins. */
+  reins(e: number): void;
 }
 
 /** A tame out of its ball whose thrower takes it as the catch ends. */
@@ -76,6 +78,8 @@ interface Playing {
   /** OWN_PLAY's packed shares, and the tick they were read. */
   shares: number;
   readAt: number;
+  /** The tick play began: a press that tick was meant for the body, not for a recall. */
+  readonly began: number;
 }
 
 export class Play {
@@ -172,7 +176,7 @@ export class Play {
   adopt(c: Client, e: number): void {
     const ents = this.ctx.world.ents, rec = this.ctx.records.byPid.get(ents.pid[e]!);
     if (c.drive !== e || !c.apart || !rec) return;
-    const play: Playing = { pid: rec.pid, e, gen: ents.gen[e]!, name: rec.name !== "" ? rec.name : "It", recall: 0, shares: 0, readAt: 0 };
+    const play: Playing = { pid: rec.pid, e, gen: ents.gen[e]!, name: rec.name !== "" ? rec.name : "It", recall: 0, shares: 0, readAt: 0, began: this.ctx.world.tick };
     this.playing.set(c, play);
     this.ctx.game.eyes.claim(c, this.source);
     this.read(play, this.ctx.world.tick);
@@ -236,7 +240,7 @@ export class Play {
         continue;
       }
       if (tick - p.readAt >= SHARES_EVERY) this.read(p, tick);
-      if (p.recall === 0 && (c.pressed & BTN_RELOAD) !== 0) this.recall(c, p);
+      if (p.recall === 0 && tick > p.began && (c.pressed & BTN_RELOAD) !== 0) this.recall(c, p);
       else if (p.recall !== 0 && tick - p.recall > BALL_TICKS) p.recall = 0;
     }
   }
@@ -249,7 +253,7 @@ export class Play {
     const name = rec.name !== "" ? rec.name : "It";
     const fit = c.active && !c.closed && c.state === SESSION_ALIVE && c.ent >= 0 && c.drive < 0 && !me.out && !me.dead &&
       !game.players.isDown(c.ent) && !this.ctx.held(c.ent) && game.eyes.holder(c) === null &&
-      ents.gen[p.e] === p.gen && ents.pid[p.e] === p.pid && (ents.flags[p.e]! & (F_ALIVE | F_HELD)) === F_ALIVE &&
+      ents.gen[p.e] === p.gen && ents.pid[p.e] === p.pid && (ents.flags[p.e]! & (F_ALIVE | F_HELD)) === F_ALIVE && !this.ctx.held(p.e) &&
       this.ctx.tribes.may(me, rec.team);
     // What a ball would refuse (another's, ridden, carried, knocked out) is what play refuses too.
     const why = fit ? balls.refusal(me, p.e, 0) : "";
@@ -272,6 +276,7 @@ export class Play {
     if (!me || me.dead || c.ent < 0 || c.closed || c.state !== SESSION_ALIVE) return "body";
     if (me.out) return "out";
     if (this.ctx.held(c.ent)) return "held";
+    if (this.ctx.held(p.e)) return "tame-held";
     if (rec.out) return "tame-out";
     if (!this.ctx.tribes.may(me, rec.team)) return "tribe";
     if (!rules.on("SoulBallPlay")) return "rule";
@@ -298,12 +303,14 @@ export class Play {
     this.playing.delete(c);
     const { game, records } = this.ctx;
     if (c.drive === p.e) game.release(c);
+    // A tribe mate in its saddle takes the reins (server/riding.ts).
+    this.ctx.reins(p.e);
     game.eyes.release(c, this.source);
     this.stats.ended.set(why, (this.stats.ended.get(why) ?? 0) + 1);
     const me = records.byPid.get(c.pid);
     if (!me) return;
     const words = why === "died" ? `${p.name} died.` : why === "tame-out" ? `${p.name} was knocked out.` : why === "idle" ? `You stood idle, and ${p.name} went back to its own mind.`
-      : why === "tribe" ? `${p.name} is no longer your tribe's.` : why === "held" ? "Something has hold of you." : "";
+      : why === "tribe" ? `${p.name} is no longer your tribe's.` : why === "held" ? "Something has hold of you." : why === "tame-held" ? `Something has hold of ${p.name}.` : "";
     if (words !== "") this.ctx.notice(me.pid, words);
   }
 

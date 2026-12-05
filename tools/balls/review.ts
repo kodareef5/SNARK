@@ -7,10 +7,12 @@
 // --resident uses the installed meshes and palette in memory to review the motion without preparing streamed textures.
 //
 //   bun tools/balls/review.ts [--out var/balls/review] [--size 960x600] [--tier high] [--species pteranodon | --vehicle compact] [--resident] [--frames]
-// --frames writes a picture each tick from wind-up through recovery under film-<throw>-<view>/.
+// --frames writes a picture each tick from wind-up through recovery under film-<throw>-<view>/. A playable species is then
+// thrown to play, run off and back, and recalled by the body.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { App } from "../../client/core/app.ts";
+import { askVehicles } from "../../client/core/vehicle-load.ts";
 import { ballInfo } from "../../client/core/balls.ts";
 import "../../client/core/soul-late.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
@@ -77,6 +79,8 @@ if (import.meta.main) {
     return rgbaOf(texture.material, t.role, t.top);
   });
   const modelled = pack.header.textures?.some(t => t.id.startsWith("core:soul-ball")) ?? false;
+  // A played tame is driven, and a driven body is drawn once the vehicles' code has come, which a page fetches by itself.
+  await askVehicles();
   const built = compileContent(CORE_CONTENT);
   if (!built.registry) throw new Error(built.errors.join("\n"));
   const reg = built.registry;
@@ -123,7 +127,7 @@ if (import.meta.main) {
     return n;
   };
   const shoot = (name: string, note: string) => {
-    if (!me.packet || !me.raster) throw new Error(`${name}: the App made no frame`);
+    if (!me.packet || !me.raster) throw new Error(`${name}: the App made no frame (status "${app.hud.status}")`);
     me.raster.drawFrame(me.packet);
     drawUi(me.raster.color, width, height, app.ui.frame);
     writeFileSync(resolve(out, `${String(shots.length + 1).padStart(2, "0")}-${name}.png`), encodePng(width, height, me.raster.color.slice()));
@@ -283,6 +287,62 @@ if (import.meta.main) {
     must("both were seen and heard", session.events.filter((e) => e.kind === EVENT_BALL).length === 0 && h.host.balls.kept === 1 && h.host.balls.loosed === 1);
     must(`the prediction agreed throughout (${session.stats.corrections - before.corrections} corrections)`, session.stats.corrections === before.corrections);
     must("nothing was made or lost", h.host.items.audit().length === 0);
+
+    // A playable species: kept again, thrown to play (planning/workstreams/play-as-tame.md), run off and back, recalled.
+    if (!vehicle && subject.playable) {
+      const c = h.client(session)!;
+      const aim = () => {
+        const b = h.host.records.entOf.get(tame.pid)!, dx = ents.x[b]! - ents.x[mine]!, dz = ents.z[b]! - ents.z[mine]!;
+        app.controls.yaw = Math.atan2(dx, dz);
+        app.controls.pitch = Math.atan2(ents.y[b]! + .75 - ents.y[mine]! - 1.62, Math.hypot(dx, dz));
+        run(300);
+      };
+      aim();
+      app.mouseButton(0, true);
+      run(400);
+      app.mouseButton(0, false);
+      run(1800);
+      must("kept again", tame.stored !== 0);
+      // The loose before left her ball chilled, which refuses a play throw; that is waited out here.
+      h.host.buffs.take(rec, reg.index.get("core:ball_chill")!);
+      tap("KeyR");
+      run(300);
+      must(`R arms the play throw ("${app.hud.prompt}")`, app.hud.prompt === `click  play as ${name}` && h.host.play.isArmed(c));
+      app.controls.pitch = -.25;
+      run(300);
+      shoot("armed", `The throw armed to play: the prompt says play as ${name}.`);
+      const settled = session.stats.corrections + session.stats.stateCorrections;
+      film("play");
+      run(600);
+      must("the session plays it", h.host.play.plays(c) && session.driving >= 0 && session.play.on);
+      const at = { x: ents.x[mine]!, z: ents.z[mine]! };
+      shoot("playing", `Playing ${name}: its bars, the body's health chip, and the prompt to go back.`);
+      must(`the prompt offers the way back ("${app.hud.prompt}")`, app.hud.prompt.includes("back to your body"));
+      app.controls.pitch = 0;
+      app.key("KeyW", true);
+      run(1500);
+      app.key("KeyW", false);
+      run(300);
+      shoot("away", `${name} has run off; the survivor stands where it threw.`);
+      const played = h.host.records.entOf.get(tame.pid)!;
+      must("the body stayed", Math.hypot(ents.x[mine]! - at.x, ents.z[mine]! - at.z) < .05);
+      // Back toward the body until the ball can reach.
+      for (let k = 0; k < 40 && Math.hypot(ents.x[played]! - at.x, ents.z[played]! - at.z) > 3.5; k++) {
+        app.controls.yaw = Math.atan2(at.x - ents.x[played]!, at.z - ents.z[played]!);
+        app.key("KeyW", true);
+        run(100);
+      }
+      app.key("KeyW", false);
+      run(500);
+      shoot("in-reach", `${name} back by the body: the prompt offers to return it to its ball.`);
+      must(`the prompt offers the recall ("${app.hud.prompt}")`, app.hud.prompt.includes(`return ${name} to its ball`));
+      tap("KeyR");
+      run(2200);
+      must("recalled into the ball", !h.host.play.plays(c) && session.driving < 0 && tame.stored !== 0 && h.host.items.inv(rec).item[inv.hotbar] === FULL);
+      shoot("recalled", `The body threw; ${name} is in the ball and the survivor is played again.`);
+      must(`the prediction agreed through play (${session.stats.corrections + session.stats.stateCorrections - settled} corrections)`, session.stats.corrections + session.stats.stateCorrections - settled <= 2);
+      must("nothing was made or lost in play", h.host.items.audit().length === 0);
+    }
     writeFileSync(resolve(out, "report.json"), JSON.stringify({ generated: new Date().toISOString(), pipeline: `Harness server, App with its own keys, ${files ? "streamed" : "resident"} pack, Rasterizer`, tier, modelled, size: [width, height], line, shots, sheets }, null, 2));
     console.log(`${out}: ${shots.length} pictures of one keep and one loose, and ${sheets.length} film sheets${modelled ? "" : " (the stand-in ball: build core:soul-ball for the modelled one)"}`);
   } finally {

@@ -216,22 +216,22 @@ test("while playing the bars are the tame's and the body's health is a chip", ()
     // Water and oxygen are the survivor's, and stand down.
     expect(f.find(KEY_VITAL + 7)).toBeNull();
     expect(f.find(KEY_VITAL + 9)).toBeNull();
-    expect(f.find(KEY_BODY_CHIP + 1)!.label).toBe("Your body: health 90%");
-    expect(f.find(KEY_BODY_CHIP + 1)!.x).toBeGreaterThan(f.find(KEY_VITAL + 11)!.x);
+    expect(f.find(KEY_BODY_CHIP)!.label).toBe("Your body: health 90%");
+    expect(f.find(KEY_BODY_CHIP)!.x).toBeGreaterThan(f.find(KEY_VITAL + 11)!.x);
     // A wound to the body raises the alert for a few seconds.
     s.vitals.value[V_HEALTH] = 70;
     f = vitals(s, hud, touch);
-    expect(f.find(KEY_BODY_CHIP + 1)!.label).toBe("Your body: health 70%, hurt");
+    expect(f.find(KEY_BODY_CHIP)!.label).toBe("Your body: health 70%, hurt");
     expect(f.find(KEY_BODY_CHIP + 4)?.text).toBe("!");
     s.renderClock = 300;
     f = vitals(s, hud, touch);
-    expect(f.find(KEY_BODY_CHIP + 1)!.label).toBe("Your body: health 70%");
+    expect(f.find(KEY_BODY_CHIP)!.label).toBe("Your body: health 70%");
     // Back in the body, the bars are its own and the chip goes.
     s.play.on = false;
     f = vitals(s, hud, touch);
     expect(f.find(KEY_VITAL + 1)!.label).toBe("Health 70%");
     expect(f.find(KEY_VITAL + 7)).not.toBeNull();
-    expect(f.find(KEY_BODY_CHIP + 1)).toBeNull();
+    expect(f.find(KEY_BODY_CHIP)).toBeNull();
   }
 });
 

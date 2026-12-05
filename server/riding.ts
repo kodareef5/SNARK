@@ -124,10 +124,16 @@ export class Riding {
     return actor && this.seated(actor, pid, seat.id) >= 0 ? (this.ctx.records.byPid.get(actor) ?? null) : null;
   }
 
-  /** Whether `c`, in the steering seat of `e` and not driving it, may stay: carried while it is played, else given the reins. */
-  private reins(c: Client, e: number): boolean {
-    if (this.played?.(e)) return true;
-    return this.ctx.world.ents.driven[e] === 0 && this.ctx.game.take(c, e);
+  /** Whether `c`, in the steering seat of `e` and not driving it, may stay: only while a session plays `e`. */
+  private reins(_c: Client, e: number): boolean {
+    return this.played?.(e) === true;
+  }
+
+  /** Play of `e` ended (server/play.ts): whoever sits in its steering seat takes the reins, as if just mounted. */
+  handOver(e: number): void {
+    const rider = this.riderOf(e), ents = this.ctx.world.ents;
+    if (!rider || ents.driven[e] !== 0) return;
+    for (const c of this.ctx.game.clients) if (c?.active && c.pid === rider.pid && c.drive < 0) this.ctx.game.take(c, e);
   }
 
   /** Whether the session sits on a creature, steering or not. */

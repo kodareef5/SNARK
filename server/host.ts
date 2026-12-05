@@ -1411,6 +1411,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   } });
   game.players.fieldTable = creatures.fieldTable = world.shells = combat.fields.table;
   game.players.standingOf = (c) => fieldEngine.standingOf(c);
+  game.players.bodyStandingOf = (c) => fieldEngine.bodyStanding(c);
   urban.fieldsFor = (e, b) => {
     const t = combat.fields.table;
     // One compare with no field, one grid read with none near; only then its riders and what they pass.
@@ -1563,7 +1564,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   vehicles.ctx.rearm = (rec) => vehicleWeapons.rearm(rec);
   // Turrets: devices that fire. A mount's magazine goes back to its inventory before the piece's contents are cached.
   const mounts = new Mounts({ world, game, records, items, projectiles, combat, devices, rules, bus,
-    awake: () => creatures.awake, awakeCount: () => creatures.awakeCount, ridden: (e) => riding.occupied(e),
+    awake: () => creatures.awake, awakeCount: () => creatures.awakeCount, ridden: (e) => riding.occupied(e) || play.playerOf(e) !== null,
     tribeName: (team) => tribes.byId.get(team)?.name ?? "", spill: (x, y, z, name) => death.spill(x, y, z, name) });
   castHost.mounts = mounts;
   build.onLeaving.on((ref, rec, how, byPid) => mounts.leaving(ref, rec, how, byPid));
@@ -2813,6 +2814,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     held: (e) => world.ents.seat[e] !== 0 || (world.ents.flags[e]! & F_HELD) !== 0,
     heldSlot: (rec) => combat.heldSlot(rec),
     notice: (pid, text) => notice(pid, text),
+    reins: (e) => riding.handOver(e),
   });
   // Getting up shuts the eye as the chair's exit begins, not once it ends.
   skyEye.operating = (c) => (emotes.playingOf(c.ent) === CHAINS.desk.exit ? -1 : rest.seatedAt(c));

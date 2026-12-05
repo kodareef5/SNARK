@@ -147,6 +147,8 @@ export class Players {
   /** The shells bodies may not cross (server/fields.ts), and what a session's body passes, as its client was told. */
   fieldTable: Fields | null = null;
   standingOf: ((c: Client) => FieldStanding) | null = null;
+  /** What a session's body standing apart passes, which a rider on what it drives does not change. */
+  bodyStandingOf: ((c: Client) => FieldStanding) | null = null;
   /** Whether a survivor's body lies knocked down, which its session's step leaves be. The host sets it. */
   isDown: (e: number) => boolean = () => false;
   /** The bodies besides the sessions' that may block a walker this tick: the awake creatures (server/creatures.ts). */
@@ -380,7 +382,7 @@ export class Players {
     ents.loadBody(e, b);
     const moving = world.reg.tamedMove[b.kind]!;
     const fields = this.fieldTable;
-    world.fields = fields !== null && fields.rows > 0 ? bodyFields(fields, b.x, b.y, b.z, world.reg.bodyHeight[b.kind]!, fieldRadiusOf(world.reg, b.kind), b.vx, b.vy, b.vz, T, 0, this.standingOf!(c)) : null;
+    world.fields = fields !== null && fields.rows > 0 ? bodyFields(fields, b.x, b.y, b.z, world.reg.bodyHeight[b.kind]!, fieldRadiusOf(world.reg, b.kind), b.vx, b.vy, b.vz, T, 0, (this.bodyStandingOf ?? this.standingOf)!(c)) : null;
     world.blockers = this.blocking.around(e, b.x, b.y, b.z, moving.radius, ents.team[e]!);
     this.footBefore.copy(b);
     stepBody(world, b, 0, 0, b.yaw, ents.pitch[e]!, 0, moving, TICK_DT);
