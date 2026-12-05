@@ -1,11 +1,11 @@
 // A device's panel comes in a file of its own (device-panel-late.ts), fetched the first time a session is sent one. Until
 // it has come, the newest panel (OWN_PANEL) each session was sent is kept here as its bytes, and SCREENS holds a stand-in
-// that gives its place to the panel's screen once the code is there.
+// (LateScreen) that gives its place to the panel's screen once the code is there.
 
 import { OWN_PANEL } from "../../shared/net/protocol.ts";
 import { ownKinds } from "./readers.ts";
 import type { ClientSession } from "./session.ts";
-import type { Screen, ScreenCtx } from "./ui/screen.ts";
+import type { Screen } from "./ui/screen.ts";
 
 /** shared/net/panel.ts PANEL_BYTES, which is not read here to keep it out of the first frame. */
 export const PANEL_MOST = 1024;
@@ -33,27 +33,6 @@ export function askPanel(): Promise<unknown> {
     asked = null;
     throw e;
   }));
-}
-
-/** The panel's place in SCREENS until its code has come, when the panel's own screen takes the place. */
-export class PanelWaiting implements Screen {
-  readonly name = "device";
-  readonly layer = "modal";
-  readonly bands = PANEL_BANDS;
-
-  isOpen(): boolean {
-    return false;
-  }
-
-  close(): void {}
-
-  build(): void {}
-
-  absorb(c: ScreenCtx): void {
-    const make = PANEL_CODE.screen;
-    // The list is the interface's own; the panel reads what is held from the next frame.
-    if (make) (c.screens as Screen[])[c.screens.indexOf(this)] = make();
-  }
 }
 
 ownKinds.add({

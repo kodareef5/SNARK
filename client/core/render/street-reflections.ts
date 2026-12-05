@@ -4,6 +4,8 @@ import { streetSilhouette } from "./street-silhouettes.ts";
 import { surfaceIndex } from "../../../content/surfaces.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { CHUNK_SIZE, YAW_UNITS } from "../../../shared/coords.ts";
+import { reflectsCreature } from "../../../content/street-finishes.ts";
+import { youngScale } from "../../../shared/sim/breeding.ts";
 import { isWheelVehicle } from "../../../shared/sim/vehicle.ts";
 import { type NodeForms, SIZE_UNITS } from "../../../shared/world/nodes.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
@@ -77,6 +79,7 @@ export class StreetReflections {
   }
   /** Per item: 1 for a head piece with a visor, which takes the shared picture. */
   private readonly visor: Uint8Array;
+  private readonly metal: Uint8Array;
   private readonly priority: Float32Array;
   private readonly proxies = Array.from({ length: MAX_PROXIES }, emptyProxy);
   private candidate = emptyProxy();
@@ -112,6 +115,7 @@ export class StreetReflections {
   private readonly bounds?: ResidentBounds;
   constructor(reg: Registry, palette: Uint8Array, forms: NodeForms, bounds?: ResidentBounds) {
     this.visor = Uint8Array.from(reg.defs, (d) => (d?.type === "item" && d.wear?.slot === "head" && d.optic?.shape === "visor" ? 1 : 0));
+    this.metal = Uint8Array.from(reg.defs, d => Number(!!d && reflectsCreature(d.type === "species" ? d.mesh : d.id)));
     this.bounds = bounds;
     this.reg = reg;
     this.palette = Float32Array.from(palette, channel => (channel / 255) ** 2.2);
@@ -159,7 +163,12 @@ export class StreetReflections {
           const k = remote.kind[i]!,
             v = this.reg.vehicle[k];
           if (!v || !isWheelVehicle(v)) {
-            if (this.visor[remote.gear[i * GEAR_COUNT + GEAR_WORN]!] === 1 && remote.id[i] !== own?.cockpitActor)
+            const worn = remote.gear[i * GEAR_COUNT + GEAR_WORN]!;
+            if (this.metal[k] || this.metal[worn]) {
+              const scale = remote.grown[i] ? youngScale(this.reg.birthScale[k]!, remote.span[i]!, remote.grown[i]!, remote.tick) : 1;
+              this.creature(cam, remote.id[i]!, k, worn, remote.x[i]!, remote.y[i]!, remote.z[i]!, scale);
+            }
+            if (this.visor[worn] === 1 && remote.id[i] !== own?.cockpitActor)
               this.helmet(cam, remote.id[i]!, k, remote.x[i]!, remote.y[i]!, remote.z[i]!, (remote.anim[i]! >>> 8) & 3);
             continue;
           }
@@ -184,6 +193,8 @@ export class StreetReflections {
           );
         }
       }
+      if (own && (this.metal[own.kind] || this.metal[own.gear[GEAR_WORN]!]))
+        this.creature(cam, own.id, own.kind, own.gear[GEAR_WORN]!, own.x, own.y, own.z, 1);
       if (own && !own.firstPerson && this.visor[own.gear[GEAR_WORN]!] === 1)
         this.helmet(cam, own.id, own.kind, own.x, own.y, own.z, own.state.stance);
       this.gather(world.structs, cam, false, hidden);
@@ -295,6 +306,14 @@ export class StreetReflections {
         }
       }
     }
+  }
+
+  private creature(cam: Camera, id: number, k: number, worn: number, x: number, y: number, z: number, scale: number): void {
+    if (!this.metal[k] && this.reg.saddleFits[worn] !== this.reg.family[k]) return;
+    const height = this.reg.bodyHeight[k]! * scale * 0.5;
+    const radius = this.reg.footRadius[k]! * scale;
+    const length = (this.reg.footFront[k]! - this.reg.footBack[k]!) * scale * 0.5;
+    this.consider(cam, -2-id, x, y+height, z, radius, height, length, 0, 0, false, 0.85, k, 0, 0, 0, true);
   }
 
   private helmet(cam: Camera, id: number, kind: number, x: number, y: number, z: number, stance: number): void {

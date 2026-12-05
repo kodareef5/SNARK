@@ -1,5 +1,5 @@
 // A 5 by 7 bitmap font for interface text in snapshots. Each character from space (32) to tilde (126) is five bytes,
-// one per column, with bit 0 at the top.
+// one per column, with bit 0 at the top; so is each of EXTRA, the few past it the interface writes.
 
 const HEX =
   "0000000000" + "00005f0000" + "0007000700" + "147f147f14" + "242a7f2a12" + "2313086462" + "3649552250" + "0005030000" +
@@ -21,8 +21,17 @@ export const GLYPH_HEIGHT = 7;
 const COLUMNS = new Uint8Array(HEX.length / 2);
 for (let i = 0; i < COLUMNS.length; i++) COLUMNS[i] = parseInt(HEX.slice(i * 2, i * 2 + 2), 16);
 
+/** The middle dot that parts words, the times sign of a count, and the ellipsis of words cut short. */
+const EXTRA = new Map<number, number[]>([
+  [0xb7, [0x00, 0x00, 0x18, 0x18, 0x00]],
+  [0xd7, [0x22, 0x14, 0x08, 0x14, 0x22]],
+  [0x2026, [0x40, 0x00, 0x40, 0x00, 0x40]],
+]);
+
 /** Unknown characters draw as a box. */
 export function glyphPixel(code: number, col: number, row: number): boolean {
+  const extra = EXTRA.get(code);
+  if (extra) return ((extra[col]! >> row) & 1) !== 0;
   if (code < 32 || code > 126) return col === 0 || col === GLYPH_WIDTH - 1 || row === 0 || row === GLYPH_HEIGHT - 1;
   return ((COLUMNS[(code - 32) * GLYPH_WIDTH + col]! >> row) & 1) !== 0;
 }

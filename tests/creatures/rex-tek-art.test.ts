@@ -1,11 +1,13 @@
 import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { writeBones } from "../../client/core/render/characters.ts";
 import { sampleClip } from "../../shared/anim/clip.ts";
 import { buildRig } from "../../shared/anim/rigs.ts";
 import { solve } from "../../shared/anim/skeleton.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { floor, skin } from "../../tools/art/measure.ts";
+import { normalAgainstHeight, readPicture } from "../../tools/pack/image.ts";
 import { unpackMeshes, type SourceLod } from "../../tools/pack/write.ts";
 import { fromArt, test } from "../fixtures/needs-art.ts";
 
@@ -54,7 +56,7 @@ test("both Tek pulse sockets meet lit chest-mounted lenses at riding distance", 
   const { armor, body, rig } = asset;
   expect(armor.rig).toBe(body.rig);
   const optics = armor.materials!.findIndex(m => m.emissive! > 1);
-  const metal = armor.materials!.find(m => m.mro >= 0)!;
+  const metal = armor.materials!.find(m => m.id === "core:rex/rex_tek_shell")!;
   expect(optics).toBeGreaterThanOrEqual(0);
   expect(armor.materials![optics]!.base).toBe(-1);
   expect(metal.normal).toBeGreaterThanOrEqual(0);
@@ -67,6 +69,30 @@ test("both Tek pulse sockets meet lit chest-mounted lenses at riding distance", 
     const far = armor.lods.at(-1)!;
     expect(nearestFace(far, socket(name), 2)).toBeLessThan(.012);
   }
+});
+
+test("the Rex emitter keeps a dark glazed annulus around each lit aperture", () => {
+  const { armor } = asset, near = armor.lods[0]!;
+  const glass = armor.materials!.findIndex(m => m.id === "core:rex/rex_tek_glass");
+  const light = armor.materials!.findIndex(m => m.emissive! > 1);
+  expect(glass).toBeGreaterThanOrEqual(0);
+  expect(armor.materials![glass]!.emissive).toBe(0);
+  expect(armor.materials![glass]!.mro).toBeGreaterThanOrEqual(0);
+  for (const side of ["l", "r"]) {
+    const centre = socket("tek_muzzle_" + side);
+    expect(nearestFace(near, centre, 2, light)).toBeLessThan(.002);
+    expect(nearestFace(near, centre, 2, glass)).toBe(Infinity);
+    const ring = [centre[0]! + .078, centre[1]!, centre[2]!];
+    expect(nearestFace(near, ring, 2, glass)).toBeLessThan(.015);
+    expect(nearestFace(near, ring, 2, light)).toBe(Infinity);
+  }
+});
+
+test("the Rex plate normals follow their pressed details in both directions", () => {
+  const folder = join(import.meta.dir, "../../assets/source/core/creatures/rex/tex");
+  const finish = (file: string) => readPicture(join(folder, "tek_" + file + ".png"));
+  const alignment = normalAgainstHeight(finish("normal"), finish("height"));
+  expect(Math.min(alignment.x, alignment.y)).toBeGreaterThan(.97);
 });
 
 test("the Rex breastplate clears the walking feet and the jaw guard articulates", () => {

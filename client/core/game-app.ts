@@ -11,7 +11,7 @@ import type { OpticFacet } from "../../shared/content/defs.ts";
 import { GamepadInput, type PadSample, type PadTarget } from "./gamepad.ts";
 import type { AssetPort } from "./assets/port.ts";
 import { canvasRatio, forTouch, ownRatio, tierOf, type Tier } from "./assets/tiers.ts";
-import { Governor, PHONE_MS, TARGET_MS, ladder, workMs } from "./governor.ts";
+import { EYE_DRAWN, Governor, PHONE_MS, TARGET_MS, ladder, workMs } from "./governor.ts";
 import { Pacer } from "./pacer.ts";
 import type { FrameRing } from "./assets/frames.ts";
 import type { Effect } from "./passes.ts";
@@ -39,6 +39,7 @@ import { GLIDER_KEY_TICKS, Prompts } from "./prompts.ts";
 import { Shimmer } from "./shimmer.ts";
 import { Shine } from "./shine.ts";
 import { Sight } from "./sight.ts";
+import { SKY_CODE, SkyPart } from "./sky-load.ts";
 import { AirFeed } from "./air-feed.ts";
 import { Director } from "./view/director.ts";
 import { FallenView } from "./view/fallen.ts";
@@ -76,6 +77,7 @@ import type { Builder } from "./build.ts";
 import { FALL_FADE, FALL_NEAR, GHOST_BAD, GHOST_OK, GHOST_SLOT, OTHERS_FADE, buildReason } from "./build-words.ts";
 import { askEditor, editorNow, editsWith, plansWaiting, readHeldPlans, type EditorCode } from "./editor-load.ts";
 import { MapEventPart } from "./mapevent/part.ts";
+import { IonPart } from "./ion-load.ts";
 import { TeleportPart } from "./teleport/part.ts";
 import { MountsPart } from "./mounts-load.ts";
 import type { Hammer } from "./hammer.ts";
@@ -104,6 +106,7 @@ import type { AirRadio } from "./ui/air-support.ts";
 import type { InventoryScreen } from "./ui/inventory.ts";
 import type { FieldDock } from "./ui/field-dock.ts";
 import type { MenuScreen } from "./ui/menu-screen.ts";
+import { wheelNotches } from "./ui/screen.ts";
 import { KEY_ZONE_LOOK, KEY_ZONE_MOVE, TouchPlay, type TouchTarget } from "./touch.ts";
 import type { GameUi } from "./ui/game-ui.ts";
 import { TRAVEL_REFRESH_MS, type TravelScreen } from "./ui/travel.ts";
@@ -176,6 +179,8 @@ export class GameApp {
   readonly feed = new AirFeed();
   /** The map events told, read once their code has come (mapevent/part.ts). */
   readonly mapEvents = new MapEventPart(() => this.sounds);
+  /** The ion strikes told, drawn and heard once their code has come (ion-load.ts). */
+  readonly ion = new IonPart(() => this.sounds);
   /** The teleports told, shown once their code has come (teleport/part.ts). */
   readonly teleports = new TeleportPart(() => this.sounds);
   /** The turrets told, their heads, shots and sounds once their code has come (mounts-load.ts). */
@@ -202,6 +207,8 @@ export class GameApp {
   readonly director = new Director();
   /** The view of the own survivor knocked down or dying, and the red and black over it. */
   readonly fallen = new FallenView();
+  /** The view from the sky (sky-view.ts): opened from the visor's SAT row, and its jumps keep the governor still. */
+  readonly skyView = new SkyPart(this.sight, () => this.governor.pause(this.nowMs));
   get view(): Viewpoint { return this.director.view; }
   get orbit(): Orbit { return this.director.orbit; }
   get orbitFree(): boolean { return this.director.orbitFree; }
@@ -637,7 +644,7 @@ export class GameApp {
   /** The mouse wheel's `deltaY` in pixels, lines or pages (`mode` 0, 1 or 2), as a browser gives it. True when it was used. */
   wheel(deltaY: number, mode = 0): boolean {
     if (!this.ui.wantsPointerLock) return false;
-    const notches = mode === 1 ? deltaY / 3 : mode === 2 ? deltaY : deltaY / 100;
+    const notches = wheelNotches(deltaY, mode);
     // With a piece in hand the wheel turns it, and is no sight's zoom.
     if (this.builder?.active && this.session.driving < 0) {
       this.builder.scroll(notches, this.reg);
@@ -797,7 +804,7 @@ export class GameApp {
     this.pacer.hz = this.ui.settings.frameRate;
     this.governor.target = Math.max(TARGET_MS, this.pacer.hz > 0 ? this.pacer.interval : 0);
     this.governor.shares = true;
-    this.governor.frame(this.nowMs, this.interval, ours, packet.assetUploads.length + packet.texUploads.length > 0, work, crowns * PHONE_MS.triangle, city * PHONE_MS.triangle, (this.scene?.screens.mask ?? 0) | (this.scene?.prints.mask ?? 0));
+    this.governor.frame(this.nowMs, this.interval, ours, packet.assetUploads.length + packet.texUploads.length > 0, work, crowns * PHONE_MS.triangle, city * PHONE_MS.triangle, (this.scene?.screens.mask ?? 0) | (this.scene?.prints.mask ?? 0) | (this.scene?.eye ? EYE_DRAWN : 0));
     this.session.prediction.page(ours, packet, this.scene?.assets.residency, this.governor, this.dpr, width, height);
   }
 
@@ -928,11 +935,15 @@ export class GameApp {
       // With the view decided: the own body as it is drawn, then the camera placed.
       ["body", this.director.body],
       ["fallen", this.fallen],
+      // The view from the sky: its middle, zoom and look, before the camera is placed over it.
+      ["sky view", this.skyView],
       ["place", this.director.place],
       // A drone flown: its feed's zoom, view and interference, over the camera placed at it.
       ["feed", this.feed],
       // The map events told, read and handed to the scene at the tick the remote bodies are shown at.
       ["map events", this.mapEvents],
+      // The ion strikes told, handed to the scene at the render clock.
+      ["ion", this.ion],
       ["mounts", this.mounts],
       // The vehicles that would start, marked for a moment as they come near or are aimed at.
       ["shimmer", this.shimmer],
@@ -1126,7 +1137,7 @@ export class GameApp {
     }
     const strike = session.strike;
     session.strike = null;
-    if (strike && session.sessionState === SESSION_ALIVE && !session.airCamera.id && session.driving < 0) {
+    if (strike && session.sessionState === SESSION_ALIVE && !session.airCamera.id && !SKY_CODE.open(session) && session.driving < 0) {
       if (f.body.firstPerson && session.tickClock - strike.tick < 4) scene.characters.eye.strikeAt = session.tickClock;
       // After this swing's recovery an old hit would kick the next swing.
       if (session.tickClock - strike.tick < SWING_TICKS - FISTS.strikeTick && this.ui.settings.viewKick) this.sight.struck(f.nowMs);

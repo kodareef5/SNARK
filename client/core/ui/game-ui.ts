@@ -306,8 +306,12 @@ export class GameUi {
     for (const s of this.screens) if (s.keepsField && s.isOpen()) s.close(this.at(this.ctx.session));
   }
 
-  /** The wheel while the pointer is free; true where something took it. */
-  wheel(dy: number): boolean {
+  /** The wheel while the pointer is free: the first open screen that takes it, else the debug bar. True where something took it. */
+  wheel(dy: number, mode = 0): boolean {
+    if (!this.console.open) {
+      const top = this.takingAll(), c = this.at(this.ctx.session);
+      for (const s of top ? [top] : this.screens) if (s.isOpen() && s.wheel?.(dy, mode, c)) return true;
+    }
     return this.debug?.wheel(dy) ?? false;
   }
 

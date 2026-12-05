@@ -18,7 +18,7 @@ import { KEY_HOTBAR, KEY_MINIMAP, KEY_PROMPT, KEY_VITAL } from "../../client/cor
 import { KEY_INV_ACTION, KEY_INV_HALF, KEY_INV_INFO, KEY_INV_SLOT, KEY_INV_USE, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { V_FOOD } from "../../shared/sim/vitals.ts";
 import { KEY_MENU, KEY_UNMUTE } from "../../client/core/ui/menu.ts";
-import { KEY_MAP_ATLAS, KEY_MAP_IMAGE, KEY_MAP_TOOLS } from "../../client/core/ui/screens.ts";
+import { KEY_MAP_ATLAS, KEY_MAP_IMAGE, KEY_MAP_SURFACE, KEY_MAP_TOOLS } from "../../client/core/ui/screens.ts";
 import { K_HOLD, MIN_WIDTH, SCALE_FLOOR, textWidth, type UiFrame } from "../../client/core/ui/nodes.ts";
 import type { Ui } from "../../client/core/ui/ui.ts";
 import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SPRINT } from "../../shared/sim/character.ts";
@@ -489,7 +489,7 @@ test("the map by touch: a finger drags it, a tap looks there, and two fingers pi
     run(50);
   }
   const map = f.find(KEY_MAP_IMAGE)!;
-  expect([app.ui.opened("map"), map.interactive]).toEqual([true, true]);
+  expect([app.ui.opened("map"), f.find(KEY_MAP_SURFACE)!.interactive]).toEqual([true, true]);
   const cx = map.x + map.w / 2, cy = map.y + map.h / 2;
   // Zoomed in, so there is somewhere to go. Two fingers part: one step in; they close: one step out, and back in.
   const zoom = chart.fullZoom;
@@ -523,8 +523,9 @@ test("the map by touch: a finger drags it, a tap looks there, and two fingers pi
   app.pointer(0, KEY_MAP_IMAGE, map.x + map.w * 0.25, cy, 0, 1);
   app.pointer(1, KEY_MAP_IMAGE, map.x + map.w * 0.25, cy, 0, 1);
   expect(chart.fullU).toBeCloseTo(tapU, 6);
-  // A mouse still looks where it clicks, at once.
+  // A mouse still looks where it clicks, when it lets go without moving.
   app.pointer(0, KEY_MAP_IMAGE, cx, cy, 0, 0);
+  app.pointer(1, KEY_MAP_IMAGE, cx, cy, 0, 0);
   expect(chart.fullU).toBeCloseTo(app.hud.pointedU, 9);
 });
 

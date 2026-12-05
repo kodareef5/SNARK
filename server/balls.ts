@@ -455,7 +455,7 @@ export class Balls {
       if (!other?.active || other.closed) continue;
       const bx = other.ent >= 0 ? ents.x[other.ent]! : other.body.x;
       const bz = other.ent >= 0 ? ents.z[other.ent]! : other.body.z;
-      if ((bx - x) * (bx - x) + (bz - z) * (bz - z) > BALL_SEEN * BALL_SEEN) continue;
+      if ((bx - x) * (bx - x) + (bz - z) * (bz - z) > BALL_SEEN * BALL_SEEN && !game.eyes.shows(other, x, y, z)) continue;
       const w = game.begin(S_EVENT);
       w.u8(EVENT_BALL);
       w.bool(kept);

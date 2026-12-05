@@ -1,10 +1,10 @@
 // Load-authored native hand contact tables. Only changed mesh/look/hardware recomputes a cached pose.
-import type {PackGrip} from "../pack/pack.ts";
+import { GRIP_POSE_FLOATS, type PackGrip } from "../pack/pack.ts";
 import {B_HAND_L,B_HAND_R,HUMAN_BONES} from "./human.ts";
 import {defaultLook,LOOK_BODY_BYTES,lookScales} from "./look.ts";
 
 const PLAIN=defaultLook();
-export const GRIP_POSE_FLOATS=12;
+export { GRIP_POSE_FLOATS };
 export function validGrip(profile:PackGrip):boolean {
   if(!Number.isFinite(profile.start+profile.step)||profile.start<=0||profile.step<=0||profile.step>.01||
     profile.poses.length<24||profile.poses.length>129*GRIP_POSE_FLOATS||profile.poses.length%GRIP_POSE_FLOATS!==0||

@@ -8,6 +8,7 @@ import { ASPHALT, GRAVEL, MUD, OFFROAD, PAVING, SAND } from "../../shared/world/
 import { Sheet, live, none, plan, type Row } from "./row.ts";
 import { JET_ARMS, JET_SPECIES, JET_VEHICLE } from "../../content/vehicles/jet.ts";
 import { ELEMENT_HOURS } from "../../content/items/tek-power.ts";
+import { UPLINK_HOURS } from "../../content/items/uplink.ts";
 import { LAUNCHER } from "../../content/items/launcher.ts";
 import { MAX_CONE } from "../../shared/sim/aim.ts";
 import { FLIGHT_TICKS } from "../../shared/sim/projectiles.ts";
@@ -518,6 +519,7 @@ new Sheet(SERVER_ROWS, "snark", "City")
 new Sheet(SERVER_ROWS, "snark", "Tek")
   .f("TekGeneratorRange", 60, "Metres a lit Tek Generator reaches along the ground. It powers devices belonging to its tribe or an ally.", live({ live: true, public: true, min: 1, max: 1000, note: "Ours, after ARK's generator. A device is told at once when a change brings it in or out of reach." }))
   .f("TekGeneratorElementHours", ELEMENT_HOURS, "Hours one Element burns in a Tek Generator. FuelConsumptionIntervalMultiplier multiplies it.", live({ live: true, public: true, min: 0.01, max: 720, note: "Ours, after ARK's 18 hours. The Element burning when it changes keeps the time it had left; the next takes the new time." }))
+  .f("UplinkElementHours", UPLINK_HOURS, "Hours one Element burns in a Tek Uplink. FuelConsumptionIntervalMultiplier multiplies it.", live({ live: true, public: true, min: 0.01, max: 720, note: "Ours. The Element burning when it changes keeps the time it had left; the next takes the new time." }))
   .b("OrbShield", true, "Each orb on the map holds a field the world owns, a few metres outside its ball, with no pool to break.", live({ live: true, public: true, note: "Ours. Its mode is OrbShieldMode." }))
   .t("OrbShieldMode", "shots", "What an orb's field does. shots stops shots and blasts from outside and lets bodies through; sealed also bars bodies but those holding Fields.Orb.Enter; safe harms nothing inside and stops shots from outside; off is no field.", live({ live: true, public: true }))
   .f("OrbShieldGap", 6, "Metres from an orb's ball out to its field.", live({ live: true, public: true, min: 0, max: 100 }))

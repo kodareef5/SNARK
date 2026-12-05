@@ -95,7 +95,8 @@ export class Water implements Pass {
   /**
    * Tiles of one flat mesh over the map, drawn last because they are see-through, but for those the lakes draw. With
    * `lit` the sea runs on past the map to the end of the view, and is drawn with its waves and its depth (water.ts);
-   * seen from under water, or in a plain sky, it is as it always was. Whether it drew with its waves.
+   * seen from under water, or in a plain sky, it is as it always was, but from the uplink's eye, whose picture runs past
+   * the map. Whether it drew with its waves.
    */
   private sea(f: Frame, sea: number, lit: boolean): boolean {
     const p = f.packet, cam = f.cam;
@@ -105,8 +106,9 @@ export class Water implements Pass {
     const half = WATER_TILE / 2;
     const r = Math.ceil(f.view / WATER_TILE);
     const cx = Math.floor(cam.x / WATER_TILE), cz = Math.floor(cam.z / WATER_TILE);
-    const ix0 = lit ? cx - r : 0, iz0 = lit ? cz - r : 0;
-    const ix1 = lit ? cx + r : Math.ceil(hf.sizeX / WATER_TILE) - 1, iz1 = lit ? cz + r : Math.ceil(hf.sizeZ / WATER_TILE) - 1;
+    const out = lit || f.eye !== null;
+    const ix0 = out ? cx - r : 0, iz0 = out ? cz - r : 0;
+    const ix1 = out ? cx + r : Math.ceil(hf.sizeX / WATER_TILE) - 1, iz1 = out ? cz + r : Math.ceil(hf.sizeZ / WATER_TILE) - 1;
     // The box round every tile drawn, for its depth ranges.
     let x0 = Infinity;
     let z0 = Infinity;

@@ -12,7 +12,7 @@ import type { OrbSite } from "../shared/world/orb.ts";
 import { FIELD_CHARGING, FIELD_DOWN, FIELD_LEAD, FIELD_MOST, FIELD_OFF, FIELD_TAKES, FIELD_UP, FieldStanding, Fields, RULE_ALL, RULE_NONE, RULE_PERMISSION, RULE_TEAM } from "../shared/sim/fields.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { BitWriter } from "../shared/net/codec.ts";
-import { writeFieldRow, writeFieldsHead, writeStanding } from "../shared/net/fields.ts";
+import { writeFieldGone, writeFieldRow, writeFieldsHead, writeStanding } from "../shared/net/fields.ts";
 import { S_FIELDS } from "../shared/net/protocol.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import type { Source } from "./combat.ts";
@@ -43,7 +43,9 @@ export class ServerFields {
 
 /** Metres from a session's body within which it is told of a field that is not FIELD_FAR. */
 export const FIELD_TOLD_RANGE = 2000;
-/** Ticks between the looks at which rows a session should be told, for one walking into their range. */
+/** Metres past its reach a told row is kept before the session is told to forget it, so a row at the edge does not flicker. */
+export const FIELD_KEEP_SLACK = 256;
+/** Ticks between the looks at which rows a session should be told or forget, for one walking into or out of their range. */
 const RANGE_EVERY = 32;
 const NO_RIDERS: readonly number[] = [];
 /** Ticks between looks at a field out of fuel, for fuel put in its device. */
@@ -169,6 +171,8 @@ export class FieldEngine {
   private readonly defs = new Map<string, { module: string; on: FieldHandlers }>();
   private readonly queue: (() => void)[] = [];
   private readonly struckRows: number[] = [];
+  /** Sync's rows to write. */
+  private readonly list: number[] = [];
   private readonly told = new WeakMap<object, Told>();
   private readonly due: number;
   private readonly w = new BitWriter(16 * 1024);
@@ -709,7 +713,11 @@ export class FieldEngine {
     return this.toldOf(c).bytes;
   }
 
-  /** Tells a session the rows it has not been told as they stand, and its standing if it changed. One compare idle. */
+  /**
+   * Tells a session the rows within its reach it has not been told as they stand, and its standing if it changed; and
+   * tells it to forget a row it was told once that row is FIELD_KEEP_SLACK past its reach. Its reach is FIELD_TOLD_RANGE
+   * round its body and, where an eye away leads the feeds, the square the eye looks at. One compare idle.
+   */
   sync(c: Client): void {
     const t = this.table;
     const told = this.toldOf(c);
@@ -722,28 +730,52 @@ export class FieldEngine {
     const e = c.drive >= 0 ? c.drive : c.ent;
     const has = e >= 0;
     const bx = has ? ents.x[e]! : 0, bz = has ? ents.z[e]! : 0;
-    const list: number[] = [];
+    const source = this.ctx.game.eyes.holder(c);
+    const eye = source?.feeds ? this.ctx.game.eyes.feedAt(c) : null;
+    // Half the side of the eye's square; one that names none takes a body's reach round it.
+    const square = eye ? (source!.reach?.(c) ?? -1) : -1;
+    const list = this.list;
+    list.length = 0;
+    // A change alone looks at the rows that changed; the range look, at every row.
+    const look = now >= told.rangeAt;
     for (let i = 0; i < FIELD_MOST; i++) {
-      if (told.rev[i] === t.rev[i]) continue;
+      const toldIt = told.rev[i] !== 0, changed = told.rev[i] !== t.rev[i];
+      if (!changed && !look) continue;
       if (t.used[i] === 0) {
-        if (told.rev[i] !== 0) list.push(i);
+        if (toldIt) list.push(~i);
         continue;
       }
-      const far = (t.flags[i]! & FIELD_FAR) !== 0;
-      if (told.rev[i] === 0 && !far) {
-        const dx = t.x[i]! - bx, dz = t.z[i]! - bz;
-        const reach = FIELD_TOLD_RANGE + t.r1[i]!;
-        if (!has || dx * dx + dz * dz > reach * reach) continue;
+      if ((t.flags[i]! & FIELD_FAR) === 0) {
+        // With neither a body nor an eye, it is told nothing new and keeps what it was told.
+        let seen = toldIt;
+        if (has || eye) {
+          const r = t.r1[i]! + (toldIt ? FIELD_KEEP_SLACK : 0), reach = FIELD_TOLD_RANGE + r;
+          const x = t.x[i]!, z = t.z[i]!;
+          seen = has && (x - bx) * (x - bx) + (z - bz) * (z - bz) <= reach * reach;
+          if (!seen && eye) {
+            const dx = x - eye.x, dz = z - eye.z;
+            seen = square >= 0 ? Math.abs(dx) <= square + r && Math.abs(dz) <= square + r : dx * dx + dz * dz <= reach * reach;
+          }
+        }
+        if (!seen) {
+          if (toldIt) list.push(~i);
+          continue;
+        }
       }
-      list.push(i);
+      if (changed) list.push(i);
     }
     told.version = t.version;
     told.rangeAt = now + RANGE_EVERY;
     if (list.length === 0 && told.standingSent) return;
     writeFieldsHead(w, now, list.length);
     for (const i of list) {
+      if (i < 0) {
+        writeFieldGone(w, ~i);
+        told.rev[~i] = 0;
+        continue;
+      }
       writeFieldRow(w, t, i, now);
-      told.rev[i] = t.used[i] === 0 ? 0 : t.rev[i]!;
+      told.rev[i] = t.rev[i]!;
     }
     writeStanding(w, told.standingSent ? null : told.standing, now);
     told.standingSent = true;

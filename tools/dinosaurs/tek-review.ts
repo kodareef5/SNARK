@@ -1,4 +1,4 @@
-// bun tools/dinosaurs/tek-review.ts OUTPUT [built client directory] [--levels-only]
+// bun tools/dinosaurs/tek-review.ts OUTPUT [built client directory] [--levels-only | --study]
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sampleClip } from "../../shared/anim/clip.ts";
@@ -53,7 +53,8 @@ function pose(name: string, frame: number) {
 pose("idle", 4);
 if (!process.argv.includes("--levels-only")) {
   for (const [n, preset] of ["day", "night", "paint"].entries()) {
-    for (let i = 0; i < 48; i++) {
+    const frames = process.argv.includes("--study") ? 1 : 48;
+    for (let i = 0; i < frames; i++) {
       shot(preset + "-" + String(i).padStart(2, "0"), { around: 67 + 360 * i / 48,
         colors: n === 2 ? accent : defaults }, n === 1);
     }

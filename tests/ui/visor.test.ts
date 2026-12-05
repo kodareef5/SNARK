@@ -5,7 +5,15 @@ import { App } from "../../client/core/app.ts";
 import { zoomed } from "../../client/core/optics.ts";
 import { DRAW_HEAT_SHIFT, DRAW_SKINNED, HEAT_COLD, HEAT_HOT, HEAT_WARM, HEAT_WORLD, OPTIC_AT, OPTIC_HEAT, OPTIC_NIGHT } from "../../client/core/render/packet.ts";
 import { kindHeat } from "../../client/core/render/characters.ts";
-import { VISOR_FIRST } from "../../client/core/visor.ts";
+import { VISOR_FIRST, VISOR_ROWS, nextRow, type ViewRow } from "../../client/core/visor.ts";
+import "../../client/core/sky-late.ts";
+import { skyOf } from "../../client/core/sky-view.ts";
+import { uplinkOf } from "../../client/core/uplink.ts";
+import uplink from "../../modules/uplink.ts";
+import { setDown } from "../fixtures/device-kinds.ts";
+import { camp, put, screen, send } from "../kit/kit.ts";
+import { CMD_STRUCT, RESULT_OK } from "../../shared/net/protocol.ts";
+import { STRUCT_LIGHT } from "../../shared/world/upkeep.ts";
 import { Harness } from "../fixtures/net.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import { FLAG_ON } from "../../shared/sim/items.ts";
@@ -151,4 +159,91 @@ test("in the whole client: with the helmet worn a tap of N still switches the he
   app.key("KeyN", false);
   run(500);
   expect([items.inv(rec).flags[slot], app.visor.held]).toEqual([FLAG_ON, false]);
+});
+
+test("the visor's cycle passes by a row whose when fails, and takes it when it passes", () => {
+  const rows: ViewRow[] = [
+    { id: "a", optic: 0, label: "A" },
+    { id: "b", optic: 0, label: "B", when: (c) => c.signal },
+    { id: "c", optic: 0, label: "C" },
+  ];
+  expect(nextRow(rows, 0, { signal: false, helmet: true })).toBe(2);
+  expect(nextRow(rows, 0, { signal: true, helmet: true })).toBe(1);
+  expect(nextRow(rows, 2, { signal: true, helmet: true })).toBe(0);
+  // Asked with nothing to judge by, a row with a when is passed by.
+  expect(nextRow(rows, 0)).toBe(2);
+  expect(VISOR_ROWS.map((r) => r.id)).toEqual(["plain", "night", "heat", "sat"]);
+});
+
+test("in the whole client: SAT is in the visor's cycle in a dish's signal and gone out of it", () => {
+  const { h, ada } = camp({ screen: true, tribe: "Reds", items: { piece_uplink: 1 }, rules: { UplinkRange: 50 }, host: { modules: [uplink] } });
+  const view = screen(h, ada), app = view.app;
+  app.ui.settings.thirdPerson = false;
+  for (const line of ["enablecheats", "armor meridian"]) {
+    ada.text(line);
+    h.run(300);
+  }
+  const e = h.ent(ada), home = { x: h.world.ents.x[e]!, z: h.world.ents.z[e]! };
+  const ref = setDown(h, ada, "core:piece_uplink", 0, 4);
+  h.host.items.mint(h.host.fixtures.ensure(ref), h.reg.index.get("core:element")!, 2);
+  expect(send(h, ada, CMD_STRUCT, (w) => (w.u32(ref), w.u8(STRUCT_LIGHT)))).toBe(RESULT_OK);
+  h.run(2500);
+  expect(uplinkOf(ada).signal).toBe(true);
+  const turn = (): string => {
+    app.key("KeyN", true);
+    h.run(100);
+    app.key("KeyN", false);
+    h.run(300);
+    return app.visor.id;
+  };
+  app.visor.held = true;
+  h.run(500);
+  expect([turn(), turn(), turn()]).toEqual(["night", "heat", "sat"]);
+  // SAT opens the view straight down over the wearer, and N on it closes the view and the visor is plain again.
+  h.run(500);
+  expect(skyOf(ada).open).toBe(true);
+  expect(app.cam.pitch).toBeCloseTo(-Math.PI / 2, 3);
+  app.key("KeyN", true);
+  h.run(100);
+  app.key("KeyN", false);
+  h.run(500);
+  expect([skyOf(ada).open, app.visor.id]).toEqual([false, "plain"]);
+  // Out of the dish's reach there is no signal, and the cycle goes from heat back to plain.
+  put(h, ada, { x: home.x + 100, z: home.z });
+  h.run(2500);
+  expect(uplinkOf(ada).signal).toBe(false);
+  expect([turn(), turn(), turn()]).toEqual(["night", "heat", "plain"]);
+});
+
+test("in the whole client: SAT is not offered with UplinkHelmetLink off, and comes as it is turned on", () => {
+  const { h, ada } = camp({ screen: true, tribe: "Reds", items: { piece_uplink: 1 }, rules: { UplinkRange: 50, UplinkHelmetLink: false }, host: { modules: [uplink] } });
+  const view = screen(h, ada), app = view.app;
+  app.ui.settings.thirdPerson = false;
+  for (const line of ["enablecheats", "armor meridian"]) {
+    ada.text(line);
+    h.run(300);
+  }
+  const ref = setDown(h, ada, "core:piece_uplink", 0, 4);
+  h.host.items.mint(h.host.fixtures.ensure(ref), h.reg.index.get("core:element")!, 2);
+  expect(send(h, ada, CMD_STRUCT, (w) => (w.u32(ref), w.u8(STRUCT_LIGHT)))).toBe(RESULT_OK);
+  h.run(2500);
+  expect([uplinkOf(ada).signal, uplinkOf(ada).helmet]).toEqual([true, false]);
+  const turn = (): string => {
+    app.key("KeyN", true);
+    h.run(100);
+    app.key("KeyN", false);
+    h.run(300);
+    return app.visor.id;
+  };
+  app.visor.held = true;
+  h.run(500);
+  expect([turn(), turn(), turn()]).toEqual(["night", "heat", "plain"]);
+  // Set on SAT by hand, the visor goes back to plain and nothing opens.
+  app.visor.row = 3;
+  h.run(500);
+  expect([skyOf(ada).open, app.visor.id]).toEqual([false, "plain"]);
+  ada.text("setting UplinkHelmetLink true");
+  h.run(1500);
+  expect(uplinkOf(ada).helmet).toBe(true);
+  expect([turn(), turn(), turn()]).toEqual(["night", "heat", "sat"]);
 });

@@ -163,6 +163,10 @@
     border-color: #b4dbee;
   }
   #ui .hud-page-content .panel-back { font: 26px Hud, Arial, sans-serif !important; background: transparent !important; }
+  /* The Tek console's keys and fields (core/ui/tek-kit.ts): a cyan hairline, a cut corner, a glow under the pointer. */
+  #ui .tek { border: 1px solid #3ff0d23d; clip-path: polygon(0 0,calc(100% - 7px) 0,100% 7px,100% 100%,0 100%); caret-color: #3ff0d2; }
+  #ui .tek[aria-disabled=false]:is(:hover,:focus-visible), #ui input.tek:focus { border-color: #3ff0d2; box-shadow: inset 0 0 12px #3ff0d240, inset 0 -2px #3ff0d2; outline: none; }
+  #ui .tek[aria-disabled=true] { border-style: dashed; cursor: default; }
 </style>
 </head>
 <body>

@@ -8,6 +8,7 @@
 import type { CraftFacet, EngramDef, ItemDef, LevelsDef } from "../shared/content/defs.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, RESULT_SHORT } from "../shared/net/protocol.ts";
+import { stationMakes } from "../shared/content/kinds/stations.ts";
 import { STAT_COUNT, STAT_NAMES, spendPoint } from "../shared/sim/genome.ts";
 import { FLAG_BLUEPRINT, QUALITY_CRAFT_XP, QUALITY_MUL, blueprintCost, craftedQuality } from "../shared/sim/items.ts";
 import { Rng } from "../shared/rng.ts";
@@ -227,14 +228,13 @@ export class Progression {
 
   /**
    * Made at `station` (a structure's record) for the survivor `by`: queued on the station's record, from what lies in it,
-   * and landing in it. Only an item whose craft names the station's kind is made there; a lit station and the same station
-   * out are one kind to it (Registry.stationBase).
+   * and landing in it. Only an item whose craft names the station's kind, or one it makes as, is made there; a lit station
+   * and the same station out are one kind to it (stationMakes).
    */
   craftAt(by: EntityRecord, station: EntityRecord, item: number, count: number): number {
     const craft = this.craftOf(item);
     if (!craft || !(count >= 1 && count <= 100)) return RESULT_INVALID;
-    const at = this.world.reg.craftAt[item]!;
-    if (station.at < 0 || station === by || at === 0 || at !== this.world.reg.stationBase[station.kind]) return RESULT_INVALID;
+    if (station.at < 0 || station === by || !stationMakes(this.world.reg, station.kind, item)) return RESULT_INVALID;
     return this.queue(station, by, craft, item, count);
   }
 
@@ -253,7 +253,7 @@ export class Progression {
     if (!craft) return RESULT_INVALID;
     // Made where its craft says: in the hands from the survivor's own, or at a station of the right kind from the station's.
     const at = this.world.reg.craftAt[item]!;
-    if (at === 0 ? on !== by : on === by || on.at < 0 || this.world.reg.stationBase[on.kind] !== at) return RESULT_INVALID;
+    if (at === 0 ? on !== by : on === by || on.at < 0 || !stationMakes(this.world.reg, on.kind, item)) return RESULT_INVALID;
     return this.queue(on, by, craft, item, count, inv.quality[slot]!);
   }
 

@@ -115,6 +115,8 @@ export class Players {
   onFault: ((c: Client, op: number, command: Uint8Array, err: unknown) => boolean) | null = null;
   /** Whether the session may run command `op` now: any listener may refuse. A refused command answers RESULT_DENIED and its handler is not called. */
   readonly allows = new Veto<[c: Client, op: number]>(true);
+  /** A command of the session's has run and answered `code`. */
+  readonly onDone = new Signal<[c: Client, op: number, code: number]>();
   /** speed is in metres per second. onMountLand is told of a driven creature `e` landing. */
   readonly onLand = new Signal<[c: Client, speed: number]>();
   /** A survivor's glider opened this tick, or folded (planning/workstreams/glider.md). */
@@ -479,6 +481,7 @@ export class Players {
       // The handler may have ended the session (a kick, too many password attempts).
       if (this.clients[c.id] !== c || c.closed || !c.conn.open) return;
       this.tell.result(c, seq, code);
+      this.onDone.emit(c, op, code);
     }
   }
 }

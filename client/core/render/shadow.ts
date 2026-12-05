@@ -152,8 +152,11 @@ export class Cascades {
   readonly texel = new Float64Array(MAX_CASCADES);
   /** Texels a lookup's filter reaches either way: a tap's along each axis (shadowtext.ts `shadowKernel`). */
   blur = 1;
-  /** Per cascade: the world point at the centre of its square and depth range, which moves only by whole texels and depth steps. */
-  readonly centre = new Float64Array(MAX_CASCADES * 3);
+  /**
+   * Per cascade: the world point at the centre of its square and depth range, which moves only by whole texels and depth
+   * steps; after them a fit `round` a point's own, so the cascades come back to the grid they left.
+   */
+  readonly centre = new Float64Array((MAX_CASCADES + 1) * 3);
   /** Per cascade: the sphere round its slice, camera-relative x, y, z and radius. A pixel takes the finest cascade whose sphere holds it. */
   readonly sphere = new Float64Array(MAX_CASCADES * 4);
   /** Per cascade: column-major, from camera-relative metres to the cascade's clip space, depth -1 nearest the sun. */
@@ -165,10 +168,11 @@ export class Cascades {
 
   /**
    * Fits the cascades to the view for a unit vector toward the sun. `frame` counts frames: when the farthest cascade is
-   * drawn every other frame, on odd frames it keeps its square if that still holds its slice under the same sun.
+   * drawn every other frame, on odd frames it keeps its square if that still holds its slice under the same sun. With
+   * `round`, one cascade is fitted to the sphere `round[1]` metres across round the point `round[0]` along the view.
    */
-  fit(view: ShadowView, sx: number, sy: number, sz: number, setup: ShadowSetup, frame: number): void {
-    const n = Math.min(setup.cascades, MAX_CASCADES);
+  fit(view: ShadowView, sx: number, sy: number, sz: number, setup: ShadowSetup, frame: number, round?: readonly [number, number]): void {
+    const n = round ? 1 : Math.min(setup.cascades, MAX_CASCADES);
     const sl = Math.hypot(sx, sy, sz);
     sx /= sl;
     sy /= sl;
@@ -195,7 +199,8 @@ export class Cascades {
     // The first fit moves each centre out from the world's origin; a jump is the same, by however many texels it takes.
     const at = this.centre;
     for (let i = 0; i < n; i++) {
-      sliceSphere(this.splits[i]!, this.splits[i + 1]!, tanY, view.aspect, this.slice);
+      if (round) [this.slice[0], this.slice[1]] = round;
+      else sliceSphere(this.splits[i]!, this.splits[i + 1]!, tanY, view.aspect, this.slice);
       const c = this.slice[0]!;
       const r = this.slice[1]!;
       const s = i * 4;
@@ -204,9 +209,9 @@ export class Cascades {
       this.sphere[s + 2] = fz * c;
       this.sphere[s + 3] = r;
       // Snapping leaves the centre half a texel off the sphere's at most, so the square is that much wider than the sphere.
-      const last = i === n - 1 && setup.everyOther;
+      const last = i === n - 1 && setup.everyOther && !round;
       const h = (r * (last ? 1 + KEPT_MARGIN : 1) * size) / (size - 1);
-      const o = i * 3;
+      const o = (round ? MAX_CASCADES : i) * 3;
       // From the centre to the sphere's, along the light space's axes.
       const dx = view.x + fx * c - at[o]!;
       const dy = view.y + fy * c - at[o + 1]!;
@@ -232,9 +237,9 @@ export class Cascades {
       const ex = at[o]! - view.x;
       const ey = at[o + 1]! - view.y;
       const ez = at[o + 2]! - view.z;
-      const ru = (this.rel[o] = ex * b[0]! + ey * b[1]! + ez * b[2]!);
-      const rv = (this.rel[o + 1] = ex * b[3]! + ey * b[4]! + ez * b[5]!);
-      const rw = (this.rel[o + 2] = ex * b[6]! + ey * b[7]! + ez * b[8]!);
+      const ru = (this.rel[i * 3] = ex * b[0]! + ey * b[1]! + ez * b[2]!);
+      const rv = (this.rel[i * 3 + 1] = ex * b[3]! + ey * b[4]! + ez * b[5]!);
+      const rw = (this.rel[i * 3 + 2] = ex * b[6]! + ey * b[7]! + ez * b[8]!);
       const m = this.matrix;
       const k = i * 16;
       const inv = 1 / h;

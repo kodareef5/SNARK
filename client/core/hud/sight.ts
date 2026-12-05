@@ -6,6 +6,7 @@ import type { HudModel } from "../hud.ts";
 import { SHAPE_TWIN, SHAPE_VISOR, TWIN_WIDE, VISOR_WIDE } from "../optics.ts";
 import { K_PANEL, type UiFrame } from "../ui/nodes.ts";
 import { S_CROSS, S_DARK, S_LENS, S_LENS_TWIN, S_MAGNIFY, S_SPOT_WORD, S_VISOR, S_VISOR_LEFT } from "../ui/style.ts";
+import { VISOR_ROWS, rowOf } from "../visor.ts";
 import { band, type HudWidget } from "./widget.ts";
 
 /** A holo-scope's tint over the view; a scope's reticle (eight panels). */
@@ -73,6 +74,8 @@ export interface SightModel {
   visor: boolean;
   visorZoom: number;
   visorMode: number;
+  /** Its row's word (visor.ts VISOR_ROWS), or "" for its view's. */
+  visorLabel: string;
   visorDigital: boolean;
   visorRange: number;
   /**
@@ -110,7 +113,7 @@ export interface SightShown extends SightModel {
 
 const start = (): SightModel => ({
   scope: false, tint: 0, sightShare: 1, sightShape: 0, sightOffX: 0, sightOffY: 0, magnify: 0, magnifyMin: 0, magnifyMax: 0, sightMil: false, sightFov: 1, sightZoom: 0, sightZero: 0,
-  visor: false, visorZoom: 0, visorMode: 0, visorDigital: false, visorRange: 0, glass: false, glassZoom: 0, glassRange: 0, glassBearing: 0, glassMarked: false, zooming: false, glassHeld: false, visorReady: false,
+  visor: false, visorZoom: 0, visorMode: 0, visorLabel: "", visorDigital: false, visorRange: 0, glass: false, glassZoom: 0, glassRange: 0, glassBearing: 0, glassMarked: false, zooming: false, glassHeld: false, visorReady: false,
 });
 
 /** What a sight shows before its first frame, made once by whoever keeps it. */
@@ -260,7 +263,7 @@ function buildVisor(f: UiFrame, W: number, H: number, m: HudModel): void {
   ink(W / 2 - 7, H / 2 - 0.5, 14, 1);
   ink(W / 2 - 0.5, H / 2 - 7, 1, 14);
   const range = m.visorRange > 0 ? `${Math.round(m.visorRange).toLocaleString("en-US")} m` : "---";
-  const words = [m.visorDigital ? "DIGITAL" : "OPTICAL", m.visorMode === 1 ? "NIGHT" : m.visorMode === 2 ? "HEAT" : "PLAIN", `${Math.round(m.heading).toString().padStart(3, "0")}`, range];
+  const words = [m.visorDigital ? "DIGITAL" : "OPTICAL", m.visorLabel || VISOR_ROWS[rowOf(VISOR_ROWS, m.visorMode)]!.label, `${Math.round(m.heading).toString().padStart(3, "0")}`, range];
   const across = (x1 - x0) / words.length, y = Math.min(H - 20, y1 + 6);
   for (let i = 0; i < words.length; i++) f.text(k++, x0 + across * i, y, across, S_VISOR, words[i]!);
 }
@@ -287,7 +290,7 @@ export const SIGHT: HudWidget<SightModel> = {
     if (!s) return;
     m.scope = s.scope; m.tint = s.tint; m.sightShare = s.sightShare; m.sightShape = s.sightShape; m.sightOffX = s.sightOffX; m.sightOffY = s.sightOffY;
     m.magnify = s.magnify; m.magnifyMin = s.magnifyMin; m.magnifyMax = s.magnifyMax; m.sightMil = s.sightMil; m.sightFov = s.sightFov; m.sightZoom = s.sightZoom; m.sightZero = s.sightZero;
-    m.visor = s.visor; m.visorZoom = s.visorZoom; m.visorMode = s.visorMode; m.visorDigital = s.visorDigital; m.visorRange = s.visorRange;
+    m.visor = s.visor; m.visorZoom = s.visorZoom; m.visorMode = s.visorMode; m.visorLabel = s.visorLabel; m.visorDigital = s.visorDigital; m.visorRange = s.visorRange;
     m.glass = s.glass; m.glassZoom = s.glassZoom; m.glassRange = s.glassRange; m.glassBearing = s.glassBearing; m.glassMarked = s.glassMarked;
     m.zooming = s.zooming; m.glassHeld = s.glassHeld; m.visorReady = s.visorReady;
   },

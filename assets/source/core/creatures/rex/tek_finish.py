@@ -7,10 +7,10 @@ from PIL import Image
 OUT = Path(__file__).resolve().parent / "tex"
 # Each island has an sRGB body colour, a roughness and a metallic value.
 FINISHES = [
-    ((123, 132, 136), 128, 226), ((68, 77, 82), 144, 201),
-    ((157, 103, 50), 147, 26), ((42, 47, 48), 166, 176),
+    ((148, 157, 155), 105, 233), ((86, 100, 105), 129, 218),
+    ((174, 108, 39), 153, 13), ((47, 56, 59), 179, 171),
     ((50, 48, 43), 207, 3), ((36, 38, 37), 195, 2),
-    ((176, 181, 177), 93, 239), ((46, 50, 49), 146, 193),
+    ((175, 176, 165), 76, 241), ((46, 50, 49), 146, 193),
 ]
 
 
@@ -54,10 +54,11 @@ def metal(i, u, v, rng, color, rough, metallic):
     if i in grooves:
         recess = .9*np.exp(-(cutline(u, 2*v, grooves[i])/.013)**2)
 
-    height = .19*mill + .15*cast - 2.4*recess - 1.4*score
-    roughness = rough + 7*field + 6*mill + 32*recess
+    sweep = np.sin(2*np.pi*(51*v + .62*field)) * (.42+.58*mill)
+    height = .52*mill + .21*cast + .17*sweep - 3.5*recess - 2.2*score
+    roughness = rough + 21*field + 15*mill + 8*sweep + 38*recess
     occlusion = 251 - 42*recess
-    color += (4*field + 1.8*mill + 1.1*cast)[..., None]
+    color += (9*field + 3.8*mill + 2*cast)[..., None]
     color = blend(color, (40, 47, 46), .64*recess)
     if i == 2:
         # Chips expose conductive steel through the dielectric warning paint.
@@ -78,8 +79,64 @@ def metal(i, u, v, rng, color, rough, metallic):
             color = blend(color, (75, 56, 42), patina)
             roughness += 41*patina
             metallic -= 42*patina
-            height += .30*cast
+            height += (.55 if i == 1 else 1.05)*cast
     return color, height, occlusion, roughness, metallic
+
+
+# The four large faces take their own pressings and tool access points.
+PANELS = [
+    ([ (.22,.47), (.52,.67), (.84,.67), (1.26,.38), (1.65,.23) ],
+     [( .34,.52), (1.23,.39)], ( .54,.75), 0),
+    ([ (.16,.36), (.41,.19), (1.12,.19), (1.51,.40), (1.72,.37) ],
+     [( .30,.45), (1.61,.43)], (1.36,.26), 0),
+    ([ (.22,.27), (.54,.41), (.89,.67), (1.36,.68), (1.65,.56) ],
+     [( .49,.33), (1.52,.56)], ( .71,.52), 0),
+    ([ (.16,.33), (.34,.19), (.93,.19), (1.11,.34), (1.56,.34), (1.77,.46) ],
+     [( .27,.32), (1.09,.26)], (1.41,.46), 1),
+]
+
+
+def panel(index, u, v, rng):
+    seam, bolts, mark, stock = PANELS[index]
+    tone, rough, metallic = FINISHES[stock]
+    color = np.broadcast_to(tone, (*u.shape, 3)).astype(float)
+    x, y = 2*u, v
+    roll = grain(rng, 10, 6, u.shape)
+    brush = grain(rng, 6, 190, u.shape)
+    tooth = grain(rng, 141, 84, u.shape)
+    distance = cutline(x,y,seam)
+    channel = np.exp(-(distance/.011)**2)
+    lip = np.exp(-((distance-.018)/.009)**2)
+    oxide = np.clip(.38+roll*.52+brush*.14,0,1)*np.exp(-(distance/.048)**2)
+    height = .84*brush + .36*tooth - 6*channel + 1.9*lip
+    color += (11*roll + 3.5*brush + 1.9*tooth)[...,None]
+    color = blend(color, (37,45,43), .69*channel+.19*oxide)
+    color = blend(color, (183,185,169), .27*lip)
+    ao = 251 - 93*channel - 14*oxide
+    roughness = rough + 20*roll + 19*brush + 44*oxide - 30*lip
+    metalness = metallic - 67*oxide
+    for bx, by in bolts:
+        radius = np.hypot(x-bx,y-by)
+        socket = np.exp(-((radius-.031)/.0065)**2)
+        crown = np.clip((.027-radius)/.007,0,1)
+        slot = crown*np.exp(-((x-bx+.61*(y-by))/.0048)**2)
+        height += 2.7*crown - 5.3*socket - 4.7*slot
+        color = blend(color, (46,51,48), .8*socket+.9*slot)
+        color = blend(color, (168,155,123), .72*crown*(1-slot))
+        roughness += 32*socket - 46*crown*(1-slot)
+        ao -= 91*socket + 87*slot
+    # A chipped inspection mark crosses only the service cover that carries it.
+    mx, my = mark
+    bars = np.zeros_like(u)
+    for j in range(3):
+        px, py = x-mx-j*.041+.30*(y-my), y-my
+        bars = np.maximum(bars,np.clip(np.minimum(.011-np.abs(px),.052-np.abs(py))*300,0,1))
+    ink = bars*np.clip(.86+roll*.50+tooth*.39,0,1)
+    color = blend(color,(180,124,53),ink)
+    height += .65*ink
+    metalness *= 1-.94*ink
+    roughness += 34*ink
+    return color, height, ao, roughness, metalness
 
 
 def contact(i, u, v, rng, color, rough):
@@ -133,37 +190,66 @@ def tag(u, v, rng, color, rough, metallic):
 
 
 def bake():
-    size, h, w = 512, 256, 128
-    yy, xx = np.mgrid[:h, :w]
-    u = np.clip(((xx+.5)/w-.055)/.89, 0, 1)
-    v = np.clip((1.-(yy+.5)/h-.055)/.89, 0, 1)
-    sheets = [Image.new("RGB", (n, n)) for n in (size, size//2, size//2)]
-    # Padding repeats the nearest authored texel on every map, including the tangent normal.
-    padded_x = np.clip(np.arange(w), round(w*.055), w-1-round(w*.055))
-    padded_y = np.clip(np.arange(h), round(h*.055), h-1-round(h*.055))
-    for i, (tone, rough, metallic) in enumerate(FINISHES):
+    size = 1024
+    base = Image.new("RGB",(size,size))
+    packed = Image.new("RGB",(size,size))
+    relief = np.zeros((size,size),dtype=np.float32)
+    for i in range(len(FINISHES)+len(PANELS)):
+        cols, row = (4,1-i//4) if i < 8 else (2,3-(i-8)//2)
+        w, h = size//cols, size//4
+        x0, y0 = (i % cols) * w, row * h
+        yy, xx = np.mgrid[:h, :w]
+        u = np.clip(((xx+.5)/w-.055)/.89, 0, 1)
+        v = np.clip((1.-(yy+.5)/h-.055)/.89, 0, 1)
         rng = np.random.default_rng(292703+i)
+        tone, rough, metallic = FINISHES[min(i,7)]
         color = np.broadcast_to(tone, (h, w, 3)).astype(float)
-        if i == 7:
+        if i >= 8:
+            color, height, ao, roughness, metallic = panel(i-8,u,v,rng)
+        elif i == 7:
             color, height, ao, roughness, metallic = tag(u, v, rng, color, rough, metallic)
         elif i in (4, 5):
             color, height, ao, roughness, metallic = contact(i, u, v, rng, color, rough)
         else:
             color, height, ao, roughness, metallic = metal(i, u, v, rng, color, rough, metallic)
         orm = np.stack(np.broadcast_arrays(ao, roughness, metallic), axis=2)
-        dy, dx = np.gradient(height)
-        normal = np.stack([-.47*dx, .47*dy, np.ones_like(u)], axis=2)
-        normal /= np.linalg.norm(normal, axis=2, keepdims=True)
-        for atlas, values in zip(sheets, (color, 127.5*(normal+1), orm)):
-            tile = values[np.ix_(padded_y, padded_x)]
-            image = Image.fromarray(np.rint(tile).clip(0,255).astype(np.uint8))
-            cell = (atlas.width//4, atlas.height//2)
-            if image.size != cell:
-                image = image.resize(cell, Image.Resampling.LANCZOS)
-            atlas.paste(image, ((i%4)*cell[0], (1-i//4)*cell[1]))
+        # Every border repeats its last paint sample through the UV gutter on the sheet.
+        gutter = np.ix_(np.clip(np.arange(h),round(h*.055),h-1-round(h*.055)),
+                        np.clip(np.arange(w),round(w*.055),w-1-round(w*.055)))
+        for atlas, values in ((base,color),(packed,orm)):
+            atlas.paste(Image.fromarray(np.rint(values[gutter]).clip(0,255).astype(np.uint8)),(x0,y0))
+        relief[y0:y0+h,x0:x0+w] = height[gutter]
     OUT.mkdir(exist_ok=True)
-    for image, role in zip(sheets, ("base", "normal", "mro")):
-        image.save(OUT / ("tek_"+role+".png"), optimize=True)
+    base.save(OUT/"tek_base.png",optimize=True)
+    packed.resize((512,512),Image.Resampling.BOX).save(OUT/"tek_mro.png",optimize=True)
+    relief = np.asarray(Image.fromarray(relief).resize((512,512),Image.Resampling.BOX))
+    dx = (np.roll(relief,-1,axis=1)-np.roll(relief,1,axis=1))*.23
+    dy = (np.roll(relief,-1,axis=0)-np.roll(relief,1,axis=0))*.23
+    normal = np.stack([-dx,dy,np.ones_like(dx)],axis=2)
+    normal /= np.linalg.norm(normal,axis=2,keepdims=True)
+    Image.fromarray(np.rint((normal+1)*127.5).astype(np.uint8)).save(OUT/"tek_normal.png",optimize=True)
+    height = (relief-relief.min())*(65535/np.ptp(relief))
+    Image.fromarray(np.rint(height).astype(np.uint16)).save(OUT/"tek_height.png",optimize=True)
+    glass()
+
+
+def glass():
+    width = 128
+    y, x = np.mgrid[:width,:width]
+    x, y = (x+.5)/width*2-1, 1-(y+.5)/width*2
+    radius = np.hypot(x,y)
+    iris = np.clip(1-radius,0,1)
+    leaves = (.5+.5*np.cos(np.arctan2(y,x)*12 + 2.4*radius))**7
+    edge = np.exp(-((radius-.87)/.029)**2)
+    colour = np.broadcast_to([16,32,36], (*x.shape,3)).astype(float)
+    colour = blend(colour, (37,109,109), .66*iris+.20*leaves*iris)
+    colour = blend(colour, (66,98,96), edge*.46)
+    packed = np.stack([235+16*iris,36+16*iris+13*edge,np.zeros_like(x)],axis=2)
+    for role,values in (("base",colour),("mro",packed)):
+        image = Image.fromarray(np.rint(values).astype(np.uint8))
+        if role == "mro":
+            image = image.resize((64,64),Image.Resampling.BOX)
+        image.save(OUT/f"tek_glass_{role}.png",optimize=True)
 
 
 if __name__ == "__main__":

@@ -200,6 +200,8 @@ export class Projectiles {
    */
   private readonly told = new Float64Array(TOLD_MOST * 4);
   private readonly toldEnded = new Float32Array(TOLD_MOST);
+  /** The height each left at, for an eye away to ask of the sky there. */
+  private readonly toldY = new Float32Array(TOLD_MOST);
   private readonly toldSpeed = new Float32Array(TOLD_MOST);
   /** Whether the flight `fly` last ended met something: the ground, a wall, water or a body. One out of reach did not. */
   private stopped = false;
@@ -677,7 +679,7 @@ export class Projectiles {
       if (other !== c) {
         const bx = other.ent >= 0 ? ents.x[other.ent]! : other.body.x;
         const bz = other.ent >= 0 ? ents.z[other.ent]! : other.body.z;
-        if ((bx - f.ox) * (bx - f.ox) + (bz - f.oz) * (bz - f.oz) > HEARD * HEARD) continue;
+        if ((bx - f.ox) * (bx - f.ox) + (bz - f.oz) * (bz - f.oz) > HEARD * HEARD && !game.eyes.shows(other, f.ox, f.oy, f.oz)) continue;
       }
       told[row + other.id] = 1;
       const w = game.begin(S_EVENT);
@@ -700,7 +702,8 @@ export class Projectiles {
       if (!other?.active || other.closed || told[row + other.id] !== 0) continue;
       const bx = other.ent >= 0 ? ents.x[other.ent]! : other.body.x;
       const bz = other.ent >= 0 ? ents.z[other.ent]! : other.body.z;
-      if ((bx - f.x) * (bx - f.x) + (bz - f.z) * (bz - f.z) > HEARD * HEARD) continue;
+      // An eye away sees one that flies in its square from a start under open sky.
+      if ((bx - f.x) * (bx - f.x) + (bz - f.z) * (bz - f.z) > HEARD * HEARD && !(game.eyes.shows(other, f.x, f.y, f.z) && game.eyes.shows(other, f.ox, f.oy, f.oz))) continue;
       told[row + other.id] = 1;
       const w = game.begin(S_EVENT);
       w.u8(EVENT_ROCKET);
@@ -784,6 +787,7 @@ export class Projectiles {
     t[n * 4 + 1] = oz;
     t[n * 4 + 2] = ox + d[0]! * way;
     t[n * 4 + 3] = oz + d[2]! * way;
+    this.toldY[n] = oy;
     this.toldEnded[n] = ended;
     this.toldSpeed[n] = full > 0 && speed < full ? speed / full : 1;
     packBolt(ox, oy, oz, d[0]!, d[1]!, d[2]!, this.toldPacked, n * 5);
@@ -832,7 +836,7 @@ export class Projectiles {
           const share = along > 0 ? Math.max(0, Math.min(1, ((bx - ox) * wx + (bz - oz) * wz) / along)) : 0;
           const nx = ox + wx * share - bx;
           const nz = oz + wz * share - bz;
-          if (nx * nx + nz * nz > SEEN * SEEN) continue;
+          if (nx * nx + nz * nz > SEEN * SEEN && !game.eyes.shows(other, ox, this.toldY[n]!, oz)) continue;
         }
         if (!w) {
           w = game.begin(S_EVENT);
@@ -1098,7 +1102,7 @@ export class Projectiles {
       const bz = other.ent >= 0 ? ents.z[other.ent]! : other.body.z;
       // One told of the round is told its end however far off, or its copy would wait for a blast that never comes.
       const knows = id !== 0 && other.id < this.toldWide && this.numberTold[id * this.toldWide + other.id] !== 0;
-      if (other !== operator && !knows && (bx - x) * (bx - x) + (bz - z) * (bz - z) > HEARD * HEARD) continue;
+      if (other !== operator && !knows && (bx - x) * (bx - x) + (bz - z) * (bz - z) > HEARD * HEARD && !game.eyes.shows(other, x, y, z)) continue;
       game.endOwn(other);
     }
   }
@@ -1478,7 +1482,7 @@ export class Projectiles {
       if (!other?.active || other.closed || other === shooter) continue;
       const bx = other.ent >= 0 ? ents.x[other.ent]! : other.body.x;
       const bz = other.ent >= 0 ? ents.z[other.ent]! : other.body.z;
-      if ((bx - ox) * (bx - ox) + (bz - oz) * (bz - oz) > HEARD * HEARD) continue;
+      if ((bx - ox) * (bx - ox) + (bz - oz) * (bz - oz) > HEARD * HEARD && !game.eyes.shows(other, ox, oy, oz)) continue;
       game.endOwn(other);
     }
   }

@@ -9,7 +9,7 @@ import { EMOTE_GROUP } from "../../shared/anim/emotes.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
 import { Assets } from "../../client/core/assets/assets.ts";
 import { fireMeshes } from "../../tools/pack/fire.ts";
-import { buildPack } from "../../tools/pack/write.ts";
+import { buildPack, PackBlob } from "../../tools/pack/write.ts";
 import { parseManifest } from "../../shared/pack/manifest.ts";
 import { GRIP_POSE_UNITS, lodIndices, lodVertices, parsePack, rigsWithHits, type PackHeader, type PackRig } from "../../shared/pack/pack.ts";
 import { artTest } from "../fixtures/needs-art.ts";
@@ -43,7 +43,7 @@ test("rocket flames and blast lobes can draw before the first streamed page", ()
 
 test("boot grip tables fit signed fixed point and otherwise keep their full values", () => {
   const min = -0x80000000 / GRIP_POSE_UNITS, max = 0x7fffffff / GRIP_POSE_UNITS;
-  const inside = [min, -0.006123456789, 1.999999999997, max];
+  const inside = [min, -0.006123456789, 1.999999999997, max, 0, 0, 0, 0, 0, 0, 0, 0, max, 0, 0, min];
   const outside = [min - 1e-9, max + 1e-9, 1e20];
   const rig: PackRig = {
     id: "rig", skeleton: "human", rest: [],
@@ -58,12 +58,28 @@ test("boot grip tables fit signed fixed point and otherwise keep their full valu
   const [fixed, full] = header.rigs[0]!.grips!;
   expect(fixed!.poses).toEqual([inside.length]);
   expect(fixed!.poseOffset).toBeGreaterThanOrEqual(0);
+  expect(fixed!.poseEncoding).toBe(1);
+  const planes = file.subarray(12 + headerBytes + fixed!.poseOffset!);
+  expect([planes[0], planes[3], planes[12], planes[15]]).toEqual([255, 254, 1, 2]);
   expect(full).toEqual(rig.grips![1]!);
   expect(parsePack(file).header.rigs[0]!.grips).toEqual([
-    { ...rig.grips![0]!, poses: [min, -0.006123457, 2, max] },
+    { ...rig.grips![0]!, poses: [min, -0.006123457, 2, ...inside.slice(3)] },
     rig.grips![1]!,
   ]);
   expect(() => parsePack(file.subarray(0, file.length - 1))).toThrow("pack: grip grip0 points outside the file");
+});
+
+test("boot grip tables without an encoding read their little-endian words", () => {
+  const blob = new PackBlob();
+  const paletteOffset = blob.append(defaultPalette());
+  const poseOffset = blob.append(Uint8Array.of(0, 0, 0, 128, 120, 86, 52, 18));
+  const grip = { mesh: "hand", start: 0.014, step: 0.001, span: [-0.07, 0.07] as [number, number] };
+  const file = blob.file({ paletteOffset, meshes: [], clips: [], rigs: [{
+    id: "rig", skeleton: "human", rest: [], grips: [{ ...grip, poses: [2], poseOffset }],
+  }] });
+  expect(parsePack(file).header.rigs[0]!.grips).toEqual([{
+    ...grip, poses: [-0x80000000 / GRIP_POSE_UNITS, 0x12345678 / GRIP_POSE_UNITS],
+  }]);
 });
 
 artTest("a split pack holds every level once, byte for byte, with the coarsest of each mesh in the boot file", () => {

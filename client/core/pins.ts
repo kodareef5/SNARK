@@ -1,5 +1,5 @@
-// The team's pins as the server tells them (OWN_PINS), the commands that place and remove one (CMD_PIN), and how the
-// maps and the compass show each kind.
+// The team's pins as the server tells them (OWN_PINS), the commands that place and remove one (CMD_PIN; pin-edit.ts edits
+// one), and how the maps and the compass show each kind.
 
 import type { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { fitBytes } from "../../shared/net/codec.ts";
@@ -78,7 +78,8 @@ export function unpin(s: PinSender, id: number): number {
   });
 }
 
-function writeChoice(w: BitWriter, kind: number, shared: boolean, label: string): void {
+/** A pin's kind, sharing and label, as an add and an edit write them. */
+export function writeChoice(w: BitWriter, kind: number, shared: boolean, label: string): void {
   w.bits(kind, 3);
   w.bool(shared);
   w.string(fitBytes(label.trim(), PIN_LABEL_BYTES));

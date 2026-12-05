@@ -59,6 +59,8 @@ const SURVIVOR = "core:survivor";
 /** The station and the fuel whose burn time TekGeneratorElementHours sets. */
 const TEK_GENERATOR = "core:tek_generator";
 const ELEMENT = "core:element";
+/** The dish whose burn time UplinkElementHours sets. */
+const UPLINK = "core:uplink";
 
 const words = (n: IniNode | undefined): string => (typeof n === "string" ? unquote(n) : "");
 const number = (n: IniNode | undefined): number => (typeof n === "string" ? toNumber(n) : NaN);
@@ -259,6 +261,8 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
   const elementHours = rules.num("TekGeneratorElementHours");
   const element = { [ELEMENT]: elementHours * 3600 };
   const burns: Record<string, Record<string, number>> = elementHours !== rowOf("TekGeneratorElementHours")!.def ? { [TEK_GENERATOR]: element, [`${TEK_GENERATOR}_lit`]: element } : {};
+  const uplinkHours = rules.num("UplinkElementHours");
+  if (uplinkHours !== rowOf("UplinkElementHours")!.def) burns[UPLINK] = burns[`${UPLINK}_lit`] = { [ELEMENT]: uplinkHours * 3600 };
   const tuning: Tuning = {
     stack: rules.num("ItemStackSizeMultiplier"),
     stacks,

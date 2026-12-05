@@ -177,6 +177,10 @@ export interface Source {
   /** A mount's round: no hit marker, no impact told, creatures take the mount's factor. */
   mount?: boolean;
   sport?: SportBlow;
+  /** The damage type what is built takes it as, where that differs from `type`; who is spared is still by `type`. */
+  built?: number;
+  /** From out of sight (an ion strike): a body it kills is not told who, and nothing it hurts turns on its attacker. */
+  unseen?: boolean;
 }
 
 /** One resolved blow, for tests, the console and measurement. */
@@ -1315,6 +1319,11 @@ export class Combat {
     return by !== victim && this.ctx.world.trust.isTarget(by.team, victim.team) && !this.spared(by, victim.team, DMG_MELEE, false);
   }
 
+  /** Whether a blow of damage `type` from `by` would harm what tribe `team` owns, by the rules alone. */
+  harms(by: EntityRecord | null, team: number, type: number): boolean {
+    return !this.spared(by, team, type, false);
+  }
+
   /** Whether a blow from `by` may knock body `victim` off its feet: wherever a blow of theirs would land on it. */
   mayShove(by: EntityRecord | null, victim: EntityRecord): boolean {
     return !this.spared(by, victim.team, DMG_MELEE, by === victim);
@@ -1448,7 +1457,7 @@ export class Combat {
     last.killed = killed;
     // A blow the rules cancel provokes nobody and leaves no torpor or buff.
     if (!killed && hit.rule !== 0 && (ents.flags[target]! & F_ALIVE) !== 0) {
-      creatures.provoke(target, ax, az, by ? (records.entOf.get(by.pid) ?? -1) : -1);
+      creatures.provoke(target, ax, az, by && !src.unseen ? (records.entOf.get(by.pid) ?? -1) : -1);
       // The hit leaves instant torpor, torpor over time as a dose, and the round's buff. Armor reduces the torpor as it reduces the harm.
       const from = by ? by.pid : 0;
       if (harm.torpor > 0) survival.add(victim, V_TORPOR, harm.torpor);
@@ -1492,7 +1501,7 @@ export class Combat {
       w.bits(zone, 4);
       w.bool(side);
       if (killed) {
-        w.string(!by ? "someone" : (by.at >= 0 && this.nameOf ? this.nameOf(by) : by.name !== "" ? by.name : speciesLabel(reg.ids[by.kind]!)).slice(0, 24));
+        w.string(!by || src.unseen ? "someone" : (by.at >= 0 && this.nameOf ? this.nameOf(by) : by.name !== "" ? by.name : speciesLabel(reg.ids[by.kind]!)).slice(0, 24));
         w.u16(item);
         w.u16(Math.min(65535, Math.round(far * 10)));
       }
@@ -1545,7 +1554,7 @@ export class Combat {
       if (!c?.active || c.closed) continue;
       const at = c.ent >= 0 ? c.ent : -1;
       const cx = at >= 0 ? ents.x[at]! : c.body.x, cz = at >= 0 ? ents.z[at]! : c.body.z;
-      if ((cx - x) * (cx - x) + (cz - z) * (cz - z) > IMPACT_HEARD * IMPACT_HEARD) continue;
+      if ((cx - x) * (cx - x) + (cz - z) * (cz - z) > IMPACT_HEARD * IMPACT_HEARD && !game.eyes.shows(c, x, y, z)) continue;
       if (c.impactsAt !== tick) { c.impactsAt = tick; c.impacts = 0; }
       if (c.impacts >= IMPACTS_PER_TICK) continue;
       c.impacts++;
@@ -1576,13 +1585,14 @@ export class Combat {
     const takes = world.reg.structTakes[placed !== 0 ? placed : t.kind[slot]!];
     if (!takes) return 0;
     resetHit();
+    const type = src.built ?? src.type;
     hit.base = src.base * share;
-    hit.type = src.type;
+    hit.type = type;
     hit.quality = src.quality;
     hit.draw = src.draw;
     hit.far = src.far ?? 1;
     hit.attack = src.attack * (src.by ? buffs.dealtOf(src.by) * (this.damageModifier?.(src.by) ?? 1) : 1);
-    hit.takes = placed !== 0 ? 1 : takes[src.type]!;
+    hit.takes = placed !== 0 ? 1 : takes[type]!;
     // The weapon's own factor against what is built (D435): the grenade's 175 to a body is the Table of explosives' 788 to wood.
     hit.structures = world.reg.structureMul[src.item] ?? 1;
     // A structure is spared as its owning tribe would be, and a city piece as a tribe's that stands near it. A heap is
@@ -1592,7 +1602,7 @@ export class Combat {
     else hit.rule = this.spared(src.by, t.owner[slot]!, src.type, false) ? 0 : this.dealt(src.by) * rules.num("StructureResistanceMultiplier");
     const bus = this.ctx.bus;
     const [kind, owner] = [world.reg.ids[t.kind[slot]!]!, t.owner[slot]!];
-    if (bus.n[DAMAGE] !== 0 && hit.rule !== 0) hit.rule *= this.asked("structure", ref, kind, owner, src.by, src.item, src.type, ZONE_NONE);
+    if (bus.n[DAMAGE] !== 0 && hit.rule !== 0) hit.rule *= this.asked("structure", ref, kind, owner, src.by, src.item, type, ZONE_NONE);
     resolveDamage();
     if (!(harm.health > 0)) return 0;
     const before = t.hp[slot]!;
@@ -1602,7 +1612,7 @@ export class Combat {
     let left: number;
     let done: number;
     if (placed !== 0) {
-      done = city.hit(src.by, ref, placed, harm.health, src.type, src.item, x, y, z, src.ranged === true, hit.rule);
+      done = city.hit(src.by, ref, placed, harm.health, type, src.item, x, y, z, src.ranged === true, hit.rule);
       if (!(done > 0)) return 0;
       left = city.left;
     } else if (city.held && !(before - harm.health > 0)) {
@@ -1615,7 +1625,7 @@ export class Combat {
       done = left === 0 ? before : harm.health;
     }
     if (bus.n[DAMAGED] !== 0) {
-      bus.after(DAMAGED, { target: "structure", victim: ref, kind, team: owner, byPid: src.by ? src.by.pid : 0, byTeam: src.by ? src.by.team : 0, item: src.item !== 0 ? world.reg.ids[src.item]! : "", type: TYPE_WORDS[src.type]!, zone: ZONE_NONE, taken: done, blocked: 0, killed: left === 0, left });
+      bus.after(DAMAGED, { target: "structure", victim: ref, kind, team: owner, byPid: src.by ? src.by.pid : 0, byTeam: src.by ? src.by.team : 0, item: src.item !== 0 ? world.reg.ids[src.item]! : "", type: TYPE_WORDS[type]!, zone: ZONE_NONE, taken: done, blocked: 0, killed: left === 0, left });
     }
     if (left > 0 && placed === 0) this.onStructureHurt.emit(ref);
     this.structureHits++;

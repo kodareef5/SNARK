@@ -14,6 +14,7 @@
 import type { MountSettings, MountState, MountTuning, MountView, MountsApi, TargetMode } from "./api/mounts.ts";
 import { TARGET_MODES, TARGET_RIDDEN, TARGET_SURVIVOR, TARGET_TAME, TARGET_WILD } from "./api/mounts.ts";
 import type { StructureDef } from "../shared/content/defs.ts";
+import { handleIndex } from "../shared/ids.ts";
 import type { MountFacet } from "../shared/content/kinds/structures.ts";
 import { HUMAN } from "../shared/anim/human.ts";
 import { MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, aimMount, lead, periodUnits, rateUnits, shotAt, shotTick } from "../shared/sim/mount.ts";
@@ -798,6 +799,8 @@ export class Mounts {
 
   /** Whether the turret at `ref` is to be kept from session `c`; the host sets it. */
   hidden: ((c: Client, ref: number) => boolean) | null = null;
+  /** Whether session `c` is not to be told a turret aims at entity `e`, which it then hears as no target; the host sets it. */
+  targetHidden: ((c: Client, e: number) => boolean) | null = null;
 
   /** Tells one session the rows it is owed. */
   sync(c: Client): void {
@@ -842,14 +845,18 @@ export class Mounts {
       writeMountsHead(w, tick, this.rate256, n);
       for (let k = 0; k < n; k++) {
         const s = out[at + k]!, state = this.toldState[s]!;
-        writeMountRow(w, this.ref[s]!, state, this.toldTarget[s]!, Math.round(tick * SHOT_UNITS - this.toldBegan[s]!));
+        let target = this.toldTarget[s]!;
+        const masked = target !== 0 && !!this.targetHidden?.(c, handleIndex(target));
+        if (masked) target = 0;
+        writeMountRow(w, this.ref[s]!, state, target, Math.round(tick * SHOT_UNITS - this.toldBegan[s]!));
         const had = t.rows.has(s);
         if (state === MOUNT_IDLE) {
           if (had) this.toldRows--;
           t.rows.delete(s);
         } else {
           if (!had) this.toldRows++;
-          t.rows.set(s, this.row[s]!);
+          // A target left out is asked of again at the next late look.
+          t.rows.set(s, masked ? -this.row[s]! : this.row[s]!);
         }
       }
       game.endOwn(c);

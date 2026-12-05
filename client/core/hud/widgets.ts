@@ -18,6 +18,7 @@ import { PROMPT } from "./prompt.ts";
 import { READOUT } from "./readout.ts";
 import { RESTART } from "./restart.ts";
 import { HOLO_TINT, SIGHT } from "./sight.ts";
+import { SIGNAL } from "./signal.ts";
 import { SKATE } from "./skate.ts";
 import { STATE, WORDS } from "./state.ts";
 import { TRACKS } from "./tracks.ts";
@@ -63,6 +64,7 @@ export const HUD_WIDGETS: readonly HudWidget<any>[] = [
   MINIMAP,
   COMPASS,
   MINIMAP_TOGGLE,
+  SIGNAL,
   JET,
   VEHICLE,
   FIGHTER,
