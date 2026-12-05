@@ -8,7 +8,11 @@ import { FACE, FramePacket, MAX_FACE_UPLOADS } from "../../client/core/render/pa
 import { Camera } from "../../client/core/render/camera.ts";
 import { pictureCrop } from "../../client/core/render/picture-crop.ts";
 import { FaceList, writeFace } from "../../client/core/render/screens.ts";
-import { FAILED_WAIT, FaceLayers, FaceScreens, LOAD_GIVES_UP, MANIFEST_RETRY_MOST, MAX_LOADS, Programme, WIPE_MS, channelWall, readLibrary, refShare, type FaceHost, type FaceView, type Shown } from "../../client/core/video/faces.ts";
+import { FAILED_WAIT, FaceLayers, FaceScreens, IN_USE_CLIP, LOAD_GIVES_UP, MANIFEST_RETRY_MOST, MAX_LOADS, Programme, WIPE_MS, channelWall, readLibrary, refShare, type FaceHost, type FaceView, type Shown } from "../../client/core/video/faces.ts";
+import { seatsTaken } from "../../client/core/render/passes/screens.ts";
+import { SEATED_HIPS } from "../../shared/anim/desk.ts";
+import { readFileSync } from "node:fs";
+import { coreRegistry } from "../fixtures/world.ts";
 import { WAIT_FOR_ART } from "../../client/core/video/sync.ts";
 import type { VideoLike } from "../../client/core/video/player.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -478,4 +482,37 @@ test("a type set to fit shows its picture whole, and the crop reaches the face's
   p.faceCount = 0;
   writeFace(p, list, 0, FACES[2]!, new Camera(), screens.shows[0]!, 1);
   expect(Array.from(p.faces.subarray(FACE.crop, FACE.crop + 4))).toEqual(Array.from(Float32Array.from(fit)));
+});
+
+test("a desk's laptop shows the console while someone sits at it, and its channel again once they are up", () => {
+  // The console is the default library's Parcel Weather, offered on laptops.
+  const item = JSON.parse(readFileSync(new URL("../../assets/source/core/screens/parcel-weather/clip.json", import.meta.url), "utf8"));
+  expect([item.id, item.types]).toEqual([IN_USE_CLIP, ["laptop"]]);
+  const lib = readLibrary({ ...MANIFEST, clips: [...MANIFEST.clips, image(IN_USE_CLIP)] })!, programme = new Programme();
+  const out: Shown = { item: -1, seconds: 0, before: -1, wipe: 1 }, s = states(), ref = 7, console = lib.index.get(IN_USE_CLIP)!;
+  programme.begin(s, lib);
+  const own = programme.at(ref, BILLBOARD, s, 300, 0, out).item;
+  expect(own).not.toBe(console);
+  expect([programme.at(ref, BILLBOARD, s, 301, 100, out, true).item, out.before, out.wipe]).toEqual([console, own, 0]);
+  expect(programme.at(ref, BILLBOARD, s, 302, 100 + WIPE_MS, out).item).toBe(own);
+  // A library without it shows the channel all the same.
+  const bare = readLibrary(MANIFEST)!;
+  programme.begin(s, bare);
+  expect(programme.at(ref, BILLBOARD, s, 303, 200 + WIPE_MS, out, true).item).toBe(own);
+});
+
+test("a desk counts as in use where a body at its chain has its feet at the chair, turned as the desk is", () => {
+  const reg = coreRegistry(), kind = reg.index.get("core:workstation")!, seat = reg.seat[kind]!;
+  const list = faces(2, 2);
+  list.kind[0] = list.kind[1] = kind;
+  [[0, 50, 40, Math.PI / 2], [1, 60, 40, 0]].forEach(([i, x, z, yaw]) => (list.x[i!] = x!, list.z[i!] = z!, list.yaw[i!] = yaw!));
+  // Turned a quarter, the desk's +Z is the world's +X: the feet are out along it.
+  const lx = seat.at[0] + SEATED_HIPS[0], lz = seat.at[2] + SEATED_HIPS[2];
+  const out = new Uint8Array(2);
+  seatsTaken(list, reg.seat, [50 + lz, 40 - lx], out);
+  expect([...out]).toEqual([1, 0]);
+  seatsTaken(list, reg.seat, [50 + lz + 0.5, 40 - lx], out);
+  expect([...out]).toEqual([0, 0]);
+  seatsTaken(list, reg.seat, [], out);
+  expect([...out]).toEqual([0, 0]);
 });

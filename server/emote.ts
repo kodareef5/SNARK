@@ -140,6 +140,17 @@ export class Emotes {
     return true;
   }
 
+  /** Changes a chain's hold to another of its holds, faded from the one it leaves. */
+  hold(e: number, id: string): boolean {
+    const p = this.playing.get(e), chain = p && emoteOf(p.n)?.chain, n = EMOTE_NUMBER.get(id) ?? 0;
+    if (!p || !chain || chain.phase !== "hold" || p.leaving || p.n === n) return false;
+    const holds = CHAINS[chain.family].holds;
+    if (!holds.includes(n) || !this.ctx.world.anim.emotes[n]) return false;
+    // Its role names the hold it fades from, as an exit's does.
+    this.begin(e, n, this.ctx.world.tick, holds.indexOf(p.n) + 1, -1, p.yaw);
+    return true;
+  }
+
   /** Who has invited `e` to a pair and to which emote, or null. */
   inviteOf(e: number): { from: number; n: number } | null {
     const i = this.invites.get(e);

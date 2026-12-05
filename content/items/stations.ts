@@ -1,5 +1,15 @@
 import type { Def } from "../../shared/content/defs.ts";
+import { DESK } from "../../shared/anim/desk.ts";
 import { making } from "../craft.ts";
+
+// The workstation's chair as boxes in its frame, whose floor is 0.5428 below its middle: the seat down to the floor, and
+// its back. Its base reaches a little past its seat behind.
+const [hx, , hz] = DESK.hips, floor = -0.5428;
+const CHAIR_REACH = hz + DESK.back + 0.04;
+const CHAIR = [
+  { at: [hx, floor + DESK.cushion / 2, (hz - DESK.front + CHAIR_REACH) / 2], half: [DESK.side, DESK.cushion / 2, (CHAIR_REACH - hz + DESK.front) / 2] },
+  { at: [hx, floor + (DESK.cushion + DESK.backTop) / 2, hz + DESK.back - 0.03], half: [DESK.side - 0.02, (DESK.backTop - DESK.cushion) / 2, 0.03] },
+] as const;
 
 // Crafting stations and what is made at them (task D of planning/reference/items-plan.md). The campfire, which only cooks
 // and burns, stays with the building pieces in content/building.ts.
@@ -148,11 +158,14 @@ export const STATIONS: readonly Def[] = [
   // nothing, so the fabricator's recipes need no gasoline here. Its numbers are ours: 3,500 health, harmed as metal; 60
   // slots; decays in 16 days as the fabricator does. It is made at the fabricator, at level 90 for 40 points, after the
   // fabricator. Its face is its model's (faces.json there).
-  { type: "shape", id: "core:shape_workstation", role: "thing", boxes: [{ at: [0, 0, 0], half: [1, 0.5428, 0.4736] }] },
+  // Its chair (tools/pack/desk-chair.ts) stands before the laptop, toward +Z, where shared/anim/desk.ts puts the hips of
+  // one sitting; its seat and back are boxes of the shape (planning/workstreams/uplink.md, Desk).
+  { type: "shape", id: "core:shape_workstation", role: "thing", boxes: [{ at: [0, 0, 0], half: [1, 0.5428, 0.4736] }, ...CHAIR] },
   {
-    type: "structure", class: "station", id: "core:workstation", mesh: "shape", shape: "core:shape_workstation", half: [1, 0.5428, 0.4736], color: 84,
+    type: "structure", class: "station", id: "core:workstation", mesh: "shape", shape: "core:shape_workstation", half: [1, 0.5428, CHAIR_REACH], color: 84,
     hp: 3500, material: "core:mat_metal", decayDays: 16, slots: 60, makesAs: ["core:smithy", "core:fabricator", "core:mortar"],
     screen: { type: "laptop", face: [-0.4217, -0.1781, 0.3267, 0.5253, -0.0552] },
+    seat: { at: [DESK.hips[0], DESK.hips[1] - 0.5428, DESK.hips[2]], side: DESK.side },
   },
   { type: "item", class: "structure", id: "core:piece_workstation", stack: 1, weight: 10, label: "tek workstation", color: 84, places: ["core:workstation"] },
   ...making("piece_workstation", "Tek workstation", 90, 40, 1, 10, [["ingot", 150], ["polymer", 80], ["electronics", 60], ["crystal", 60], ["silica_pearls", 30], ["paste", 40]], undefined, "fabricator")

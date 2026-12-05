@@ -164,7 +164,8 @@ function filterText(m: number): string {
  * The lookup, which LIT and SURFACE include after the frame block: `sunShadow(rel, normal)` is how much of the light the
  * cascades are cast from (fCast: the sun by day, the moon by night, which the far map is swept toward too) a
  * camera-relative point with that normal gets, 0 to 1, which `lit` takes as `shade`. Without SHADOW_CASCADES defined it
- * is 1 everywhere and reads no texture. `uCascades` is the frame's cascades, 0 while nothing casts, and fFarLayer the
+ * is 1 everywhere and reads no texture. `uCascades` is the frame's cascades, 0 while nothing casts or the uplink's eye
+ * is too high for one, when the far map alone shades where it is looked up; fFarLayer is the
  * far map's layer looked up. The sun turned away from a surface is kept off it by its own back, whatever its normal map
  * says. Places on the map are in texels, the receiver's `at` with its depth, and `slope` is how its plane's depth
  * rises a texel along each axis. `farShadow` is the twin of farshadow.ts `farLookup`; with fFarScale not over 0 there is no far map and the
@@ -272,7 +273,8 @@ void lampSees(vec3 rel, vec3 normal) {
 }
 #endif
 float mapShadow(vec3 rel, vec3 normal) {
-  if (uCascades == 0 || fCast.w <= 0.0) return 1.0;
+  if (fCast.w <= 0.0) return 1.0;
+  if (uCascades == 0) return fFarScale > 0.0 ? mix(1.0, farShadow(rel, normal) * clamp(dot(normal, fCast.xyz) * 20.0, 0.0, 1.0), fCast.w) : 1.0;
   int k = 0;
   float t = shadowShare(rel, 0);
   for (int i = 1; i < SHADOW_CASCADES; i++) {

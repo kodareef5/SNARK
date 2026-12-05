@@ -53,6 +53,7 @@ import { writeDropSky } from "./supply-sky.ts";
 import type { RemoteSample } from "../session.ts";
 import type { CameraBody } from "../camera-body.ts";
 import { FAR_FROM, farPlane, type Camera } from "./camera.ts";
+import { eyeView, type EyeView } from "./sat-eye.ts";
 import { looksFar } from "../assets/tiers.ts";
 import { Characters, riderFitScratch, seatScratch, type RiderFit, type VehicleRenderPose, type VehicleSeatPose } from "./characters.ts";
 import { exhaustPhase } from "./suit-finish.ts";
@@ -235,8 +236,17 @@ export class Scene {
    * with the camera's height (alongGround), so flying up does not shrink the ground in view.
    */
   get viewDistance(): number {
-    return this.heldView > 0 ? this.heldView : this.alongGround(this.assets.tier.viewDistance);
+    return this.heldView > 0 ? this.heldView : this.alongGround(this.eyeNow ? this.eyeNow.reach : this.assets.tier.viewDistance);
   }
+
+  /**
+   * Whether the camera is the uplink's eye straight down (sat-eye.ts), which the app sets: the whole picture is drawn
+   * and nothing in it fades, the depth ranges split at half its height, and one shadow cascade, or none, is fitted round
+   * the picture. Off, every frame is drawn as before.
+   */
+  eye = false;
+  /** The eye's view this frame, or null. */
+  private eyeNow: EyeView | null = null;
 
   /**
    * The distance from the camera that reaches `metres` along the ground below it. Everything is culled by its distance
@@ -258,6 +268,7 @@ export class Scene {
    */
   get fadeFrom(): number {
     if (this.heldView > 0) return this.heldView * VIEW_FADE;
+    if (this.eyeNow) return this.alongGround(this.eyeNow.fade);
     return this.alongGround(Math.min(this.assets.tier.viewDistance * FADE_SHARE, FADE_FROM));
   }
 
@@ -828,7 +839,7 @@ export class Scene {
     this.splashReg = reg;
     this.blasts.hf = this.world.hf;
     this.fires = new Fires(reg, this.assets, this.put);
-    this.screens = new Screens(reg.screenFace);
+    this.screens = new Screens(reg.screenFace, reg.seat);
     this.prints = new Prints(pack.palette);
     this.characters.printByte = (edition, flat) => {
       const print = this.editionPrint?.(edition) ?? null;
@@ -997,10 +1008,11 @@ export class Scene {
     this.nearStore.begin();
     // Low poly's one depth range resolves about 2 m at 3 km, which a sight magnifies into the picture: through one, it
     // splits as the lit tiers do (D1077).
-    cam.split = p.split = this.assets.tier.split > 0 ? this.assets.tier.split : cam.zoom > EYE_FROM ? WINDOW_SPLIT : 0;
     this.lift = Math.max(0, cam.y - this.world.hf.heightAt(cam.x, cam.z));
+    const eye = (this.eyeNow = this.eye ? eyeView(this.lift, cam.fovY, cam.aspect, cam.zoom) : null);
+    cam.split = p.split = eye ? eye.split : this.assets.tier.split > 0 ? this.assets.tier.split : cam.zoom > EYE_FROM ? WINDOW_SPLIT : 0;
     // High over the ground the far range is most of the view and little stands before it: it is drawn at half a side.
-    const halves = this.assets.tier.post !== null && this.assets.tier.farHalf !== false && p.split > 0 && cam.zoom <= 1 && !this.optic.feed && !cam.windowed;
+    const halves = this.assets.tier.post !== null && this.assets.tier.farHalf !== false && p.split > 0 && cam.zoom <= 1 && !this.optic.feed && !cam.windowed && !eye;
     this.farHalfOn = halves && this.lift > (this.farHalfOn ? HALF_OFF : HALF_ON);
     p.farHalf = this.farHalfOn;
     cam.farFrom = p.farHalf ? HALF_FROM : FAR_FROM;
@@ -1075,7 +1087,7 @@ export class Scene {
     this.streetLamps.build(p, cam, this.world.structs, this.world.dims.chunksX, this.world.dims.chunksZ, this.now, p.lit && shadows.cascades > 0 && shadows.lamp === true, this.world.hf, p.lit && shadows.pools === true, this.own ?? cam, Math.round(this.canvasHeight * p.share));
     this.assets.residency.reserve("shadow maps", p.lit ? shadowBytes(p.tier.shadows) : 0);
     if (!this.alternate) this.assets.residency.reserve("light target", p.tier.post ? lightBytes(...sceneSize(this.canvasWidth, this.canvasHeight, p.room), lightSamples(this.supersampled)) : 0);
-    this.casting.fit(cam);
+    this.casting.fit(cam, eye);
     this.casting.fitLamp(cam);
 
     // Under water, the sea's or a lake's where the camera is, the view is short and the fog is the water's colour, dimmed.
@@ -1092,7 +1104,7 @@ export class Scene {
       p.fogEnd = UNDERWATER_VIEW;
     } else {
       for (let k = 0; k < 3; k++) p.sky[k] = this.skyColor[k]! * p.light;
-      p.fogStart = this.viewDistance * 0.45;
+      p.fogStart = eye && this.heldView <= 0 ? this.fadeFrom : this.viewDistance * 0.45;
       p.fogEnd = this.viewDistance;
     }
     skyShown(p);
@@ -1107,6 +1119,7 @@ export class Scene {
     f.cam = cam;
     f.viewHeight = this.viewHeight;
     f.lift = this.lift;
+    f.eye = eye;
     f.focusX = this.focusX;
     f.focusZ = this.focusZ;
     f.handScale = this.handScale;

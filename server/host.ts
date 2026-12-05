@@ -31,7 +31,7 @@ import { Courses, TameOrders } from "./courses.ts";
 import { Motion } from "./motion.ts";
 import { Fixtures } from "./fixtures.ts";
 import { Beds, type Place } from "./beds.ts";
-import { BedRest } from "./rest.ts";
+import { BedRest, deskWork } from "./rest.ts";
 import { CastHost } from "./cast/host.ts";
 import { Decide } from "./decide/decide.ts";
 import { Flight } from "./flight.ts";
@@ -371,6 +371,8 @@ export interface Host {
   readonly loot: Loot;
   readonly holders: Holders;
   readonly carry: Carry;
+  /** Who walks to a bed or a desk's chair and lies or sits there (server/rest.ts). */
+  readonly rest: BedRest;
   readonly emotes: Emotes;
   readonly feces: Feces;
   readonly eggs: Eggs;
@@ -1274,7 +1276,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return RESULT_OK;
   }
   const beds = new Beds({
-    rest: (c, ref, bed, sit) => rest.enter(c, ref, bed, sit),
+    rest: (c, ref, bed, sit) => rest.enter(c, ref, bed, sit ? "edge" : "rest"),
     world, game, records, tribes, fixtures, rules, bus,
     rise: (c, p, why) => {
       const code = rise(c, p, why);
@@ -1286,6 +1288,13 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     drop: (rec, x, y, z) => void death.dropAll(rec, x, y, z),
   });
   const rest = new BedRest(world, emotes, records, (rec, ref, bed) => beds.mayUse(rec, ref, bed));
+  // A desk's chair (server/rest.ts): its sitter's commands move their hands, a hurt stands them up, a save keeps them beside it.
+  game.players.onDone.on((c, op, code) => {
+    const work = code === RESULT_OK ? deskWork(op) : null;
+    if (work) rest.deskActivity(c, work);
+  });
+  combat.onHarm.on((victim) => rest.harmed(victim.pid));
+  if (persistence) persistence.heldAt = (e) => rest.standOf(e);
   if (persistence && !loaded!.fresh) beds.restore(persistence.store.meta("beds"));
   persistence?.sidecar("beds", beds.saved);
   const trail = new PitbullTrail(world, creatures.mind, {
@@ -1310,7 +1319,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   creatures.onSpawn.on((e, rec, why) => {
     if (rec.kind === pitbull.kind && why === "wild") breeding.newborn(rec, e);
   });
-  const build = new Build({ world, game, records, items, tribes, rules, fixtures, bus, motion: (ref) => motion.throw(ref), light: (ref) => stations.toggle(ref), hammer: e => emotes.cue(e, EMOTE_NUMBER.get("repair")!), bed: (c, ref, action, name) => action === STRUCT_DOG_HOME ? pitbull.home(c, fixtures.find(ref)) : beds.act(c, ref, action, name), spill: (x, y, z, name, owner) => death.spill(x, y, z, name, owner) });
+  const build = new Build({ world, game, records, items, tribes, rules, fixtures, bus, motion: (ref) => motion.throw(ref), light: (ref) => stations.toggle(ref), hammer: e => emotes.cue(e, EMOTE_NUMBER.get("repair")!), bed: (c, ref, action, name) => action === STRUCT_DOG_HOME ? pitbull.home(c, fixtures.find(ref)) : beds.act(c, ref, action, name), sit: (c, ref, box) => rest.enter(c, ref, box, "desk"), spill: (x, y, z, name, owner) => death.spill(x, y, z, name, owner) });
   build.onPlaced.on((by, ref) => beds.placed(by, ref));
   const devices = new Devices({ world, game, records, fixtures, build, idOf: (pid) => idOfPid(pid), tell: (pid, text) => notice(pid, text), log: say });
   build.devices = devices;
@@ -3212,6 +3221,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     loot,
     holders,
     carry,
+    rest,
     emotes,
     feces,
     eggs,

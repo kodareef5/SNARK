@@ -29,6 +29,7 @@ import { installedTurretCollection, installedTurrets } from "./turret-finish.ts"
 import { collectionTurretMeshes } from "./turret-collection.ts";
 import { turretMeshes } from "./turrets.ts";
 import { teleporterMeshes } from "./teleporter.ts";
+import { withDeskChair } from "./desk-chair.ts";
 import { uplinkMeshes } from "./uplink.ts";
 import { blockoutMeshes } from "./blockout.ts";
 import { gliderMeshes } from "./glider.ts";
@@ -263,7 +264,7 @@ export function buildCorePack(extra: SourceMesh[] = [], landmarks: readonly Land
     made.push(mesh);
     available.add(d.mesh);
   }
-  const meshes = flatMeshes?.size ? art.meshes.map(m => flatMeshes.has(m.id) ? { ...m, flat: 0 } : m) : art.meshes;
+  const meshes = (flatMeshes?.size ? art.meshes.map(m => flatMeshes.has(m.id) ? { ...m, flat: 0 } : m) : art.meshes).map(withDeskChair);
   return buildPack([...withArt(made, meshes), ...(HAS_SURFACES ? worldSurfaceMeshes() : []), ...(HAS_FACADES ? facadeMeshes() : []), ...extra], defaultPalette(), coreClips(), [...rigs.values()], art.details, landmarks);
 }
 
