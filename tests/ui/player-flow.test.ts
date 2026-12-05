@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { EntrySurvivor } from "../../client/core/entry-state.ts";
-import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld, titleSceneWorld } from "../../client/core/player-flow.ts";
+import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld, titleSceneHome, titleSceneWorld, warmingThere } from "../../client/core/player-flow.ts";
 
 const origin = "https://play.example.com";
 const world = (address: string, changes: Partial<{ password: boolean; online: boolean; players: number }> = {}) =>
@@ -32,11 +32,21 @@ test("spawn defaults follow usable places by name through changes to map order",
 
 
 test("only a known same-origin world can warm before the player chooses", () => {
-  expect(titlePreloadWorld(null, null, origin)).toBeNull();
-  expect(titlePreloadWorld(origin + "/direct/", null, origin)).toBe(origin + "/direct/");
-  expect(titlePreloadWorld(null, origin + "/recent/", origin)).toBe(origin + "/recent/");
-  expect(titlePreloadWorld(origin + "/direct/", "https://another.example.com/recent/", origin)).toBeNull();
-  expect(titlePreloadWorld(null, origin + ".another.example.com/recent/", origin)).toBeNull();
+  expect(titlePreloadWorld([], null, null, origin)).toBeNull();
+  expect(titlePreloadWorld([], origin + "/direct/", null, origin)).toBe(origin + "/direct/");
+  expect(titlePreloadWorld([], null, origin + "/recent/", origin)).toBe(origin + "/recent/");
+  expect(titlePreloadWorld([], origin + "/direct/", "https://another.example.com/recent/", origin)).toBeNull();
+  expect(titlePreloadWorld([], null, origin + ".another.example.com/recent/", origin)).toBeNull();
+});
+
+test("a cluster's root warms the world Play would open, after its own or the last", () => {
+  const locked = world("/locked/", { password: true }), full = world("/full/", { players: 30 }), open = world("/open/");
+  const cluster = [world("https://other.example.com/"), locked, full, open];
+  expect(titlePreloadWorld(cluster, null, null, origin)).toBe(open.address);
+  expect(titlePreloadWorld([locked, full], null, null, origin)).toBeNull();
+  expect(titlePreloadWorld(cluster, origin + "/direct/", null, origin)).toBe(origin + "/direct/");
+  expect(titlePreloadWorld(cluster, null, origin + "/recent/", origin)).toBe(origin + "/recent/");
+  expect(titlePreloadWorld(cluster, null, "https://another.example.com/recent/", origin)).toBeNull();
 });
 
 test("the title's scene loads from the world it warms, else the one Play opens, else none", () => {
@@ -45,4 +55,23 @@ test("the title's scene loads from the world it warms, else the one Play opens, 
   expect(titleSceneWorld([open], null, null, origin)).toBe(open.address);
   expect(titleSceneWorld([open], null, "https://another.example.com/recent/", origin)).toBe(open.address);
   expect(titleSceneWorld([world("https://other.example.com/")], null, null, origin)).toBeNull();
+});
+
+test("the title's scene waits for the world list, briefly, and keeps a running frame", () => {
+  const root = origin + "/", open = origin + "/open/", running = root + "flight.html?set=wynwood-shore";
+  expect(titleSceneHome(null, "", false, false, root)).toBeNull();
+  expect(titleSceneHome(null, open, false, false, root)).toBe(open);
+  expect(titleSceneHome(null, "", true, false, root)).toBe(root);
+  expect(titleSceneHome(null, "", false, true, root)).toBe(root);
+  expect(titleSceneHome(running, open, true, true, root)).toBe(running);
+});
+
+test("a spawn warm-up for the same world and place is not started again", () => {
+  const live = { address: origin + "/open/", x: 3, z: 4, signal: { aborted: false }, done: false };
+  expect(warmingThere(live, live.address, 3, 4)).toBe(true);
+  expect(warmingThere(live, live.address, 3, 5)).toBe(false);
+  expect(warmingThere(live, origin + "/other/", 3, 4)).toBe(false);
+  expect(warmingThere({ ...live, signal: { aborted: true } }, live.address, 3, 4)).toBe(false);
+  expect(warmingThere({ ...live, done: true }, live.address, 3, 4)).toBe(false);
+  expect(warmingThere(null, live.address, 3, 4)).toBe(false);
 });

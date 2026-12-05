@@ -1,9 +1,12 @@
 import { constrainedConnection, survivorPreview } from "../core/startup-budget.ts";
+import { titleSceneHome } from "../core/player-flow.ts";
 import { connectionHint } from "./startup-budget.ts";
 
 const box = document.querySelector<HTMLElement>("#scenery")!,
   motion = document.querySelector<HTMLButtonElement>("#motion")!;
 const TITLE_SET = "?set=wynwood-shore";
+// How long a title scene due to start waits for the world list to say which world's address it loads from.
+const LIST_WAIT = 1500;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 let allow = !reduce.matches,
   paused = !allow,
@@ -17,6 +20,9 @@ let titleIdle = false,
   previewRequested = false;
 let world = "",
   titleHome = "",
+  listed = false,
+  listWaited = false,
+  listTimer = 0,
   frame: HTMLIFrameElement | null = null,
   url = "",
   failed = false,
@@ -71,13 +77,17 @@ function sync() {
   else cancelTitleStart();
   const canShowPortrait = human && world !== "" && new URL(world).origin === location.origin;
   const portrait = canShowPortrait && !failed && survivorPreview(hint, document.hidden, previewRequested, creating);
+  const due = title && (ready || !document.hidden) && !failed && (ready || !paused) && (requested || (automatic && titleIdle));
   // The title's scene runs from the world Play would enter, so the files it fetches are the ones that world's page wants.
-  const opening = frame && url.endsWith(TITLE_SET) ? url : new URL("flight.html" + TITLE_SET, titleHome || document.baseURI).href;
-  const next = portrait
-    ? new URL("flight.html", world).href
-    : title && (ready || !document.hidden) && !failed && (ready || !paused) && (requested || (automatic && titleIdle))
-      ? opening
-      : "";
+  const running = frame && url.endsWith(TITLE_SET) ? url : null;
+  // A scene the player asked for starts now, from the root if no world is known yet.
+  const from = due && !portrait ? titleSceneHome(running, titleHome, listed || requested, listWaited, document.baseURI) : null;
+  const opening = from === null ? null : new URL("flight.html" + TITLE_SET, from).href;
+  if (due && !portrait && from === null && !listTimer) listTimer = setTimeout(() => {
+    listWaited = true;
+    sync();
+  }, LIST_WAIT);
+  const next = portrait ? new URL("flight.html", world).href : opening ?? "";
   if (next !== url) {
     frame?.remove();
     frame = null;
@@ -100,10 +110,17 @@ function sync() {
   else delete document.body.dataset.titleScene;
   send();
 }
-/** The world the title would enter, whose address its scene is loaded from once it starts; none for the title's own. */
-export function titleWorld(address: string | null): void {
+/**
+ * The world the title would enter, whose address its scene is loaded from once it starts; none for the title's own.
+ * `known` says the world list is in, so a scene that waited for it starts.
+ */
+export function titleWorld(address: string | null, known: boolean): void {
   const at = address ? new URL(address, document.baseURI) : null;
-  titleHome = at && at.origin === location.origin && at.pathname.endsWith("/") ? at.href : "";
+  const home = at && at.origin === location.origin && at.pathname.endsWith("/") ? at.href : "";
+  if (home === titleHome && known === listed) return;
+  titleHome = home;
+  listed = known;
+  if (title) sync();
 }
 
 export function sceneFor(
