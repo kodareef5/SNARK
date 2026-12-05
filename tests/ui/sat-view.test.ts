@@ -77,11 +77,27 @@ test("the camera is placed by satEye while open, the scene's eye on, and closing
   h.run(500);
   expect(Math.hypot(body().x - from.x, body().z - from.z)).toBeGreaterThan(3);
   expect(Math.hypot(app.cam.x - body().x, app.cam.z - body().z)).toBeLessThan(1);
+  // The visor let go, the view stands.
+  app.visor.held = false;
+  h.run(500);
+  expect([v.open, app.scene!.eye]).toEqual([true, true]);
+  app.visor.held = true;
   tap(h, view, "Escape");
   h.run(300);
   expect([v.open, app.scene!.eye, app.visor.id]).toEqual([false, false, "plain"]);
   expect(app.cam.fovY).toBeCloseTo(fovBefore, 4);
   expect(app.cam.pitch).toBeCloseTo(pitchBefore, 1);
+});
+
+test("the view closes when the signal goes, and the visor is plain again", () => {
+  const { h, ada, app, v } = opened();
+  uplinkOf(ada).signal = false;
+  h.run(300);
+  expect([v.open, v.why, app.scene!.eye, app.visor.id]).toEqual([false, "no signal", false, "plain"]);
+  // SAT is not in the cycle without signal, so it cannot open again.
+  app.visor.row = 3;
+  h.run(300);
+  expect([v.open, app.visor.id]).toEqual([false, "plain"]);
 });
 
 test("the wheel keeps the place under the pointer once the view is free, and F clamps", () => {
