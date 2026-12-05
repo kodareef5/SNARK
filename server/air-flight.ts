@@ -9,7 +9,7 @@ import { F_ALIVE, F_GROUNDED, F_PROP } from "../shared/sim/entities.ts";
 import { vehicleRotation } from "../shared/sim/vehicle-frame.ts";
 import { HIT_NONE, castWorld, rayHit } from "../shared/world/ray.ts";
 import { SURFACE_AIR, SURFACE_BODY, SURFACE_GROUND, SURFACE_VEHICLE, SURFACE_WATER } from "../shared/net/rockets.ts";
-import { bodyAlong } from "../shared/world/water.ts";
+import { waterAlong } from "../shared/world/water.ts";
 import { SURVEY_DRONE_ART } from "../content/vehicles/air-freight-art.ts";
 import type { Frame } from "./air-cargo-space.ts";
 import type { Combat } from "./combat.ts";
@@ -179,9 +179,9 @@ export class AirFlights {
       const { dx, dy, dz, length } = travel;
       const solid = castWorld(world, f.x, f.y, f.z, dx, dy, dz, length) !== HIT_NONE;
       const solidAt = solid ? rayHit.t : Infinity;
-      const waterAt = bodyAlong(world.hf.water, f.x, f.y, f.z, dx, dy, dz, length);
       // A shell its operator does not pass stops it, and it goes off there.
       const fields = combat.fields.table;
+      const waterAt = waterAlong(world.hf, fields, f.x, f.y, f.z, dx, dy, dz, length, tick);
       const shellAt = fields.rows > 0 ? fields.ray(combat.passOf(this.ctx.records.byPid.get(f.pid) ?? null), f.x, f.y, f.z, dx, dy, dz, length, tick) : Infinity;
       const stop = Math.min(length, solidAt, waterAt, shellAt);
       const body = combat.castBodiesBesides(home, e, f.x, f.y, f.z, dx, dy, dz, stop);

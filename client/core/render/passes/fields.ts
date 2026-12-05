@@ -194,12 +194,13 @@ export class FieldShells implements FieldPass {
    * water's fog colour, as the scene fogs under water.
    */
   private dry(f: Frame, t: Fields, tick: number): void {
-    const frame = f.packet.frame, cam = f.cam, most = Math.min(DRY_MOST, f.tier.fields.dry);
+    const frame = f.packet.frame, cam = f.cam, most = Math.min(DRY_MOST, f.tier.fields.dry), hf = f.world.hf;
     let n = 0, inside = false, nearest = -1, nearestGap = Infinity;
     for (let i = 0; i < FIELD_MOST; i++) {
       if (t.used[i] === 0 || (t.flagsAt(i, tick) & FIELD_DRY) === 0 || t.stateAt(i, tick) !== FIELD_UP) continue;
       const r = t.radiusAt(i, tick);
-      if (!(r > 0)) continue;
+      // A shell whose foot is over the water in its column holds none out, and the frame is drawn as without it.
+      if (!(r > 0) || !(t.y[i]! - r < hf.waterAt(t.x[i]!, t.z[i]!))) continue;
       const gap = Math.hypot(t.x[i]! - cam.x, t.y[i]! - cam.y, t.z[i]! - cam.z) - r;
       if (gap < 0) inside = true;
       if (gap < nearestGap) {
@@ -216,7 +217,7 @@ export class FieldShells implements FieldPass {
       this.dryGap[k] = gap;
     }
     if (nearest < 0) return;
-    const hf = f.world.hf, here = hf.waterAt(cam.x, cam.z);
+    const here = hf.waterAt(cam.x, cam.z);
     const top = here > -Infinity ? here : hf.waterAt(t.x[nearest]!, t.z[nearest]!);
     const level = top > -Infinity ? top - cam.y : NO_WATER;
     frame[DRY_LEVEL] = level;

@@ -9,7 +9,7 @@ import { RANK_ADMIN } from "../shared/ranks.ts";
 import type { FieldDef, FieldHandlers, FieldPatch, FieldSpec, FieldState, FieldsApi, FieldView } from "./api/fields.ts";
 import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_DRY, FIELD_FAR, FIELD_FLAGS_ALL, FIELD_HIDDEN, FIELD_RULES, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD, type FieldRule } from "../shared/sim/field-flags.ts";
 import type { OrbSite } from "../shared/world/orb.ts";
-import { FIELD_CHARGING, FIELD_DOWN, FIELD_LEAD, FIELD_MOST, FIELD_OFF, FIELD_TAKES, FIELD_UP, FieldStanding, Fields, RULE_ALL, RULE_NONE, RULE_PERMISSION, RULE_TEAM } from "../shared/sim/fields.ts";
+import { FIELD_CHARGING, FIELD_DOWN, FIELD_LEAD, FIELD_MOST, FIELD_OFF, FIELD_STEP, FIELD_TAKES, FIELD_UP, FieldStanding, Fields, RULE_ALL, RULE_NONE, RULE_PERMISSION, RULE_TEAM } from "../shared/sim/fields.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { BitWriter } from "../shared/net/codec.ts";
 import { writeFieldGone, writeFieldRow, writeFieldsHead, writeStanding } from "../shared/net/fields.ts";
@@ -47,6 +47,8 @@ export const FIELD_TOLD_RANGE = 2000;
 export const FIELD_KEEP_SLACK = 256;
 /** Ticks between the looks at which rows a session should be told or forget, for one walking into or out of their range. */
 const RANGE_EVERY = 32;
+/** Metres a body may move between range looks before it is looked round at once. */
+const FIELD_JUMP = 256;
 const NO_RIDERS: readonly number[] = [];
 /** Ticks between looks at a field out of fuel, for fuel put in its device. */
 const STARVED_EVERY = 300;
@@ -136,6 +138,9 @@ interface Told {
   ridden: string;
   standingSent: boolean;
   rangeAt: number;
+  /** Where the body stood at the last range look. */
+  lookX: number;
+  lookZ: number;
   /** Feed bytes sent it, kind and length bytes counted. */
   bytes: number;
 }
@@ -243,10 +248,18 @@ export class FieldEngine {
     const why = this.fault(spec);
     if (why) return why;
     const t = this.table;
-    const charge = Math.max(0, spec.charge ?? 0);
     const rule = ROW_OF[spec.rule];
-    const i = t.add(spec.x, spec.y, spec.z, spec.radius, spec.owner, rule, spec.flags & FIELD_FLAGS_ALL, this.now - FIELD_LEAD + lead, charge > 0 ? FIELD_CHARGING : FIELD_UP, at);
+    // A dry dome raised again where its own drains is taken back up, so the water never comes in and it needs no charge.
+    const back = at < 0 && lead === FIELD_LEAD ? this.draining(spec) : -1;
+    const charge = back >= 0 ? 0 : Math.max(0, spec.charge ?? 0);
+    const i = back >= 0 ? back : t.add(spec.x, spec.y, spec.z, spec.radius, spec.owner, rule, spec.flags & FIELD_FLAGS_ALL, this.now - FIELD_LEAD + lead, charge > 0 ? FIELD_CHARGING : FIELD_UP, at);
     if (i < 0) return "There are as many fields as the map holds.";
+    if (back >= 0) {
+      t.setState(i, FIELD_UP, this.now);
+      t.setFlags(i, spec.flags & FIELD_FLAGS_ALL, this.now);
+      if (t.r1[i] !== Math.fround(spec.radius)) t.resize(i, spec.radius, 0, this.now);
+      this.ebb(i);
+    }
     const life: Life = { spec, module, charge, regenDelay: Math.max(0, spec.regenDelay ?? 0), lifeAt: 0, fuel: 0, perPiece: 0, piece: 0, burnAt: this.now, burning: false, starved: false, serial: 0, struck: 0, struckBy: 0 };
     this.life[i] = life;
     t.look[i] = spec.look ?? 0;
@@ -265,6 +278,17 @@ export class FieldEngine {
     this.schedule(i);
     this.saved.dirty = true;
     return i;
+  }
+
+  /** A removed dry row still standing at (x, y, z) for the same owner, draining before it is freed; -1 for none. */
+  private draining(spec: FieldSpec): number {
+    if ((spec.flags & FIELD_DRY) === 0) return -1;
+    const t = this.table;
+    for (let i = 0; i < FIELD_MOST; i++) {
+      if (t.used[i] === 0 || this.life[i] || t.owner[i] !== spec.owner || t.stateAt(i, this.now) !== FIELD_UP) continue;
+      if (Math.abs(t.x[i]! - spec.x) <= FIELD_STEP && Math.abs(t.y[i]! - spec.y) <= FIELD_STEP && Math.abs(t.z[i]! - spec.z) <= FIELD_STEP) return i;
+    }
+    return -1;
   }
 
   private fault(spec: FieldSpec): string {
@@ -747,7 +771,7 @@ export class FieldEngine {
   private toldOf(c: Client): Told {
     let told = this.told.get(c.conn);
     if (!told) {
-      told = { version: -1, rev: new Uint32Array(FIELD_MOST), standing: new FieldStanding(), body: -2, ghost: false, ridden: "", team: -1, own: -1, perms: -1, alliances: -1, standingSent: true, rangeAt: 0, bytes: 0 };
+      told = { version: -1, rev: new Uint32Array(FIELD_MOST), standing: new FieldStanding(), body: -2, ghost: false, ridden: "", team: -1, own: -1, perms: -1, alliances: -1, standingSent: true, rangeAt: 0, lookX: 0, lookZ: 0, bytes: 0 };
       this.told.set(c.conn, told);
     }
     return told;
@@ -768,7 +792,14 @@ export class FieldEngine {
     const told = this.toldOf(c);
     const now = this.now;
     this.restand(c, told, now);
+    // A body that jumped (a teleport, a respawn) is looked round at once, not at the next range look.
+    if (now < told.rangeAt && t.rows > 0) {
+      const ents = this.ctx.world.ents, e = c.drive >= 0 ? c.drive : c.ent;
+      if (e >= 0 && (ents.x[e]! - told.lookX) ** 2 + (ents.z[e]! - told.lookZ) ** 2 > FIELD_JUMP * FIELD_JUMP) told.rangeAt = now;
+    }
     if (told.version === t.version && told.standingSent && (now < told.rangeAt || t.rows === 0)) return;
+    // A session's first look is told even when it holds no row, where a dry field makes it wait for the feed (welcome).
+    const first = told.version === -1 && t.dry > 0;
     const w = this.w;
     w.reset();
     const ents = this.ctx.world.ents;
@@ -811,7 +842,11 @@ export class FieldEngine {
     }
     told.version = t.version;
     told.rangeAt = now + RANGE_EVERY;
-    if (list.length === 0 && told.standingSent) return;
+    if (look) {
+      told.lookX = bx;
+      told.lookZ = bz;
+    }
+    if (list.length === 0 && told.standingSent && !first) return;
     writeFieldsHead(w, now, list.length);
     for (const i of list) {
       if (i < 0) {

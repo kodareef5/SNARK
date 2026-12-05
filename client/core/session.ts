@@ -937,6 +937,8 @@ export class ClientSession {
   fields: SessionFields | null = null;
   /** Field news reached ticks already stepped: the next snapshot replays from itself. */
   private fieldsReplay = false;
+  /** The server has a dry field and its feed has not been read yet: the body is not predicted till it has. */
+  private fieldsOwed = false;
   /** The ground within PREDICTED_REACH of the body is the map's own and its nodes held, so the body is predicted on it. */
   predicting = false;
   /** Settles once the welcome has come or the session has closed. */
@@ -1408,6 +1410,7 @@ export class ClientSession {
   }
 
   private groundHeld(): boolean {
+    if (this.fieldsOwed) return false;
     const b = this.own, r = PREDICTED_REACH, hf = this.world?.hf;
     if (!hf?.exactIn(b.x - r, b.z - r, b.x + r, b.z + r)) return false;
     // A wheel grips by the streets' lines where they are held and the 4 m cells where not; the server holds them all.
@@ -1700,6 +1703,7 @@ export class ClientSession {
 
   /** The fields changed from tick `at`: a prediction already past it is stepped again at the next snapshot. */
   fieldNews(at: number): void {
+    this.fieldsOwed = false;
     if (at <= this.simTick) this.fieldsReplay = true;
   }
 
@@ -2808,6 +2812,7 @@ export class ClientSession {
     const night = r.f64();
     const motdSeconds = r.u16();
     const fills = r.bool();
+    this.fieldsOwed = r.bool();
     const refuse = (reason: number): void => {
       this.state = "closed";
       this.closeReason = reason;

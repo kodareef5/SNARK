@@ -22,6 +22,8 @@ export const FIELD_DRY = fieldFlag();
 /** Bits a row's flags take on the wire, and every flag a row may hold. */
 export const FIELD_FLAG_BITS = fieldFlag.count();
 export const FIELD_FLAGS_ALL = (1 << FIELD_FLAG_BITS) - 1;
+/** Metres past a dry shell's wall, or under a surface, at which a round asks whether there is water. */
+export const WET_SKIN = 1 / 256;
 
 /** The owner of a field that belongs to no tribe, as the orb's does. Never team 0, which is nobody's. */
 export const OWNER_WORLD = -1;

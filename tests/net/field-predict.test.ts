@@ -1,11 +1,12 @@
 // The own body against shells, predicted: no correction while pressing one on a good line or a poor one, nor as a shell
 // rises in front of it, breaks under its press, or bars it when it leaves the tribe that owns it. A dry shell under the
-// sea: no correction as the body walks out of it, swims in, or the shell grows past it and goes down.
+// sea: no correction as the body walks out of it, swims in, or the shell grows past it and goes down; none for one
+// that joins inside it on a poor line, and only the jump's own for one teleported into it from beyond the told range.
 
 import { expect, test } from "bun:test";
 import { BTN_JUMP, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
 import { FIELD_DRY } from "../../shared/sim/field-flags.ts";
-import { writeMap } from "../../shared/world/mapfile.ts";
+import { mapHeightfield, parseMap, writeMap } from "../../shared/world/mapfile.ts";
 import { BAD_LINK, camp, pilot, pos, record, until, type CampOptions } from "../kit/kit.ts";
 import { fieldsModule, strangerShell } from "../fixtures/fields.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -145,4 +146,39 @@ test("a dry shell growing past a swimmer and going down is never corrected", () 
   expect(until(t.h, () => t.mode() === MODE_SWIM, 3)).toBe(true);
   t.h.run(1500);
   expect(t.ada.stats.corrections - before).toBe(0);
+});
+
+test("a survivor teleported into a dry shell from far predicts no swim", () => {
+  const c = camp({ god: true, link: { latencyMs: 60 }, place: { map: writeMap(flatMap(48, { id: "test:seabed", seaLevel: 8 })), at: () => ({ x: 200, z: 200 }) } });
+  expect(c.h.say(c.ada, "field add 2900 0 2900 20 shots dry")[0]).toMatch(/raised/);
+  c.h.run(2000);
+  const before = c.ada.stats.corrections;
+  c.h.say(c.ada, "tp 2900 2900", 0);
+  let swam = 0;
+  for (let k = 0; k < 180; k++) {
+    c.h.run(1000 / 60);
+    if (c.ada.own.mode === MODE_SWIM && Math.hypot(c.ada.own.x - 2900, c.ada.own.z - 2900) < 5) swam++;
+  }
+  expect(swam).toBe(0);
+  // The jump itself is the one correction.
+  expect(c.ada.stats.corrections - before).toBeLessThanOrEqual(1);
+});
+
+test("a survivor joining inside a dry shell on a poor line waits for the feed", () => {
+  const mod = fieldsModule();
+  const c = camp({ place: { map: writeMap(flatMap(4, { id: "test:seabed", seaLevel: 8 })), at: () => ({ x: 128, z: 128 }) }, god: true, host: { modules: [mod.def] } });
+  mod.heard.m!.fields.raise(strangerShell(128, 0, 128, 20, { flags: FIELD_DRY }));
+  c.h.run(2000);
+  // Its own ground, so nothing another session set on a shared one helps it.
+  const ground = mapHeightfield(parseMap(c.h.host.mapFile!));
+  const bob = c.h.join("bob", BAD_LINK, { ground });
+  let swam = 0, dryAtFirst: boolean | null = null;
+  for (let k = 0; k < 600; k++) {
+    c.h.run(1000 / 60);
+    if (bob.state !== "active" || c.h.ent(bob) < 0) continue;
+    if ((bob as unknown as { predicting: boolean }).predicting && dryAtFirst === null) dryAtFirst = (ground.dry?.dry ?? 0) > 0;
+    if (bob.own.mode === MODE_SWIM) swam++;
+  }
+  expect(c.h.world.ents.mode[c.h.ent(bob)]).toBe(MODE_WALK);
+  expect([dryAtFirst, swam, bob.stats.corrections]).toEqual([true, 0, 0]);
 });

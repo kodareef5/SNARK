@@ -11,6 +11,7 @@ import { castWorld, HIT_NONE, rayHit } from "../../shared/world/ray.ts";
 import { RemoteSample, type ClientSession } from "./session.ts";
 import { familyOf } from "../../shared/sim/families.ts";
 import { hullParts, partMeetsBody } from "../../shared/sim/vehicle-hull.ts";
+import { WET_SKIN } from "../../shared/sim/field-flags.ts";
 
 const REACH = 11;
 export const VEHICLE_PLACEMENT_REASONS: Readonly<Record<number, string>> = {
@@ -73,7 +74,12 @@ export class VehiclePlacement {
     if (isBoatVehicle(def) && dy < -.001) for (let d = .25; d <= REACH; d += .25) {
       const water = world.hf.waterAt(ox + dx * d, oz + dz * d), t = (water - oy) / dy;
       if (Number.isFinite(t) && t >= 0 && t <= REACH && t <= (hit === HIT_NONE ? REACH : rayHit.t) && Math.abs(t - d) <= .5 &&
-        Math.abs(world.hf.waterAt(ox + dx * t, oz + dz * t) - water) < .02) { distance = t; waterHit = true; break; }
+        Math.abs(world.hf.waterAt(ox + dx * t, oz + dz * t) - water) < .02) {
+        distance = t;
+        // A dry shell opens the water there, and the server floats no boat in its hole (vehicleBallAim).
+        waterHit = world.hf.waterTop(ox + dx * t, water - WET_SKIN, oz + dz * t) > water - WET_SKIN;
+        break;
+      }
     }
     const p = this.pose;
     p.x = ox + dx * distance; p.y = oy + dy * distance; p.z = oz + dz * distance;

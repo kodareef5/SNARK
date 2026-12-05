@@ -7,7 +7,9 @@
 
 import { TICK_RATE } from "../coords.ts";
 import { sameTribe } from "../tribe.ts";
-import { FIELD_BAR_IN, FIELD_DRY, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD } from "./field-flags.ts";
+import { FIELD_BAR_IN, FIELD_DRY, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD, WET_SKIN } from "./field-flags.ts";
+
+export { WET_SKIN };
 import { FieldSet } from "./field-set.ts";
 
 export { FieldSet } from "./field-set.ts";
@@ -22,8 +24,6 @@ export const FIELD_STEP = 1 / 16;
 export const FIELD_CELL = 64;
 /** A row sits in every cell its largest look plus this many metres touches, so a point's own cell holds every shell within it. */
 export const FIELD_PAD = 16;
-/** Metres past a dry shell's wall, or under a surface, at which a round asks whether there is water. */
-export const WET_SKIN = 1 / 256;
 
 /** `state`: a free row, one powering up, one standing, one falling or broken. Only one standing is solid. */
 export const FIELD_OFF = 0;

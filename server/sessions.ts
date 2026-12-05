@@ -439,6 +439,8 @@ export class Sessions {
     w.f64(world.clock.night);
     w.u16(Math.min(65535, Math.max(0, Math.round(this.opts.motdSeconds))));
     w.bool(c.statics);
+    // A dry field changes where the water is: the session waits for the field feed before it predicts its body.
+    w.bool((world.hf.dry?.dry ?? 0) > 0);
     c.conn.send(CH_RELIABLE, w.bytes());
   }
 

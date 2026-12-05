@@ -1,6 +1,7 @@
 // Water standing above the sea, served in a map file: swum into, out of and between at different heights with no
 // correction, breathed and drowned in, drunk from and a vessel filled in, a body sinking in it, and ARK's rules for a bed
-// and a fire under it. A dry dome on a pond's bed is air: breathed in, a fire and a bed are set in it, and its fall floods it.
+// and a fire under it. A dry dome on a pond's bed is air: breathed in, a fire and a bed are set in it, and its fall floods it,
+// unless it is raised again before the water comes.
 import { expect, test } from "bun:test";
 import { Rng } from "../../shared/rng.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
@@ -8,6 +9,7 @@ import type { BitWriter } from "../../shared/net/codec.ts";
 import { BOX_SELF, CMD_MOVE, CMD_SELECT, CMD_USE, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
 import { PLACE_NEW, makePlaceRequest } from "../../shared/net/place.ts";
 import { BTN_JUMP, BTN_SPRINT, BTN_USE, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
+import { FIELD_DRY, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
 import { V_OXYGEN, V_WATER } from "../../shared/sim/vitals.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -246,6 +248,30 @@ test("a fire and a forge light in a dry dome under the pond's surface, not besid
     expect([burning(fire), burning(forge)]).toEqual([true, true]);
     h.run(1000);
     expect([burning(fire), burning(forge), h.world.structs.chunks[fire >>> 16]!.kind[fire & 0xffff]]).toEqual([false, false, id("campfire")]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a dome taken away and raised again at once stays dry and its fire lit", () => {
+  const { h, s, rec } = admin();
+  try {
+    const k = h.reg.index.get("core:campfire")!, hf = h.world.hf, { high } = LAKES;
+    const row = dome(h, s);
+    const fire = h.world.structs.add(k, high.x, Math.ceil(hf.heightAt(high.x, high.z) * STRUCT_UNITS) / STRUCT_UNITS + h.reg.halfY[k]!, high.z, 0, rec.team, 2500);
+    h.host.items.mint(h.host.fixtures.ensure(fire), h.reg.index.get("core:wood")!, 4);
+    expect(h.host.stations.toggle(fire)).toBe(RESULT_OK);
+    h.host.fieldEngine.remove(row);
+    h.server.tick();
+    h.server.tick();
+    // The same dome again, as a shield switched back on: the draining row is taken back up, with no charge.
+    const again = h.host.fieldEngine.raise("admin", { x: high.x, y: 16, z: high.z, radius: 8, owner: -1, rule: "all", flags: FIELD_DRY | FIELD_STOP_IN, pool: Infinity, takes: [0, 0, 0, 0, 0, 0], regen: 0, tag: "admin", charge: 300 });
+    let wet = 0;
+    for (let k = 0; k < 120; k++) {
+      h.server.tick();
+      if (!h.host.combat.fields.table.dryAt(high.x, hf.heightAt(high.x, high.z) + 0.5, high.z, h.world.tick)) wet++;
+    }
+    expect([again, wet, !!h.host.fixtures.find(fire)?.fire]).toEqual([row, 0, true]);
   } finally {
     h.host.shutdown();
   }
