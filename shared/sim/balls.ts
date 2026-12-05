@@ -4,6 +4,8 @@
 export const KEEP_REACH = 6;
 /** Metres from the eye within which a kept tame is loosed where the survivor looks. Chosen. */
 export const LOOSE_REACH = 12;
+/** Metres from the body's eye within which a tame played from its ball is recalled: a water species's as far as a loose, since the body stands ashore. */
+export const recallReach = (aquatic: boolean): number => aquatic ? LOOSE_REACH : KEEP_REACH;
 
 /**
  * A ball's click, in ticks of its act (planning/workstreams/soul-show.md): the server keeps or looses at BALL_RELEASE,

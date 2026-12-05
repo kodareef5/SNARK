@@ -87,6 +87,7 @@ export const DODO: readonly Def[] = [
     // attack range is 1.1 m, measured from a point the wiki does not give.
     fists: 5,
     bite: { reach: 0.5, ticks: 15, lands: 6 },
+    playable: true,
     temper: "flees",
     // Dodos near one that is hurt run with it. Chosen: ARK gives no distance.
     alarm: 15,

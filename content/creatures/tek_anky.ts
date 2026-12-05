@@ -17,6 +17,7 @@ export const TEK_ANKY: readonly Def[] = [
     footprint: { back: -1.42, front: 1.3, radius: 1.14, head: { ahead: 2.08, up: 1.06, radius: .36 } },
     walkSpeed: 1.02, sprintMul: 2, swimSpeed: 1.55, turn: 74, jumpSpeed: 0,
     camera: { height: 2.8, distance: 6.4, forward: .35, avoidBody: true },
+    playable: true,
     temper: "defends", stamina: { sprint: 12, regen: 9, jump: 0 }, slots: 140,
     fists: 48, bite: { reach: 4.4, ticks: 43, lands: 23, stamina: 12 },
     combat: {

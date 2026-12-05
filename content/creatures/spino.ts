@@ -60,6 +60,7 @@ export const SPINO: readonly Def[] = [
         stamina: 12,
       },
     },
+    playable: true,
     temper: "hunts",
     sight: 29,
     leash: 65,

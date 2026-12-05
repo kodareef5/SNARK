@@ -4,6 +4,7 @@ import type { Def } from "../../shared/content/defs.ts";
 export const GRAZER: readonly Def[] = [
   {
     type: "species", class: "creature",
+    playable: true,
     id: "core:grazer",
     tag: "grazer",
     mesh: "box",

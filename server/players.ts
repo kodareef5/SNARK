@@ -32,7 +32,7 @@ import {
   readInputs,
 } from "../shared/net/protocol.ts";
 import { CH_RELIABLE } from "../shared/net/transport.ts";
-import { BTN_AIR_REMOTE, BTN_SECONDARY, Body, stepBody, stepOut, stillJet, suitCoasting } from "../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, Body, stepBody, stepOut, stillJet, suitCoasting } from "../shared/sim/character.ts";
 import { stepVehicleBody } from "../shared/sim/vehicle-body.ts";
 import type { VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { cancelSportThrow } from "../shared/sim/sport-action.ts";
@@ -147,12 +147,21 @@ export class Players {
   /** The shells bodies may not cross (server/fields.ts), and what a session's body passes, as its client was told. */
   fieldTable: Fields | null = null;
   standingOf: ((c: Client) => FieldStanding) | null = null;
+  /** What a session's body standing apart passes, which a rider on what it drives does not change. */
+  bodyStandingOf: ((c: Client) => FieldStanding) | null = null;
   /** Whether a survivor's body lies knocked down, which its session's step leaves be. The host sets it. */
   isDown: (e: number) => boolean = () => false;
   /** The bodies besides the sessions' that may block a walker this tick: the awake creatures (server/creatures.ts). */
   blockBodies: (() => readonly [ArrayLike<number>, number]) | null = null;
   private sessionBodies = new Int32Array(64);
   private readonly footBefore = new Body();
+  private readonly apartBody = new Body();
+  /** Buttons pressed for one step of a session's body standing apart: what starts its throw (server/play.ts). */
+  readonly apartPress = new Map<Client, number>();
+  /** Whether R would recall the tame `c` plays (server/play.ts): then it is not the tame's own R. */
+  recalls: ((c: Client) => boolean) | null = null;
+  /** A body standing apart loosed what was in its hand this tick, at the strike of its act. */
+  readonly onApartFire = new Signal<[c: Client]>();
   private readonly handlers: (CommandHandler | null)[] = new Array(256).fill(null);
 
   constructor(ctx: PlayersContext) {
@@ -186,12 +195,14 @@ export class Players {
       if (!c?.active) continue;
       const e = c.drive >= 0 ? c.drive : c.ent;
       if (e < 0) continue;
-      if (sessions === this.sessionBodies.length) {
-        const wider = new Int32Array(sessions * 2);
+      if (sessions + 1 >= this.sessionBodies.length) {
+        const wider = new Int32Array(sessions * 2 + 2);
         wider.set(this.sessionBodies);
         this.sessionBodies = wider;
       }
       this.sessionBodies[sessions++] = e;
+      // A body standing apart blocks as any player's does.
+      if (c.apart && c.drive >= 0 && c.ent >= 0) this.sessionBodies[sessions++] = c.ent;
     }
     const others = this.blockBodies?.();
     if (others) this.blocking.begin([this.sessionBodies, others[0]], [sessions, others[1]]);
@@ -292,7 +303,7 @@ export class Players {
           // Its tribe is the survivor's, riding or not, as its client knows it (OWN_TRIBE).
           const team = c.ent >= 0 ? ents.team[c.ent]! : ents.team[e]!;
           world.blockers = seen ? this.blocking.inView(e, seen, b.x, b.y, b.z, moving.radius, team) : this.blocking.around(e, b.x, b.y, b.z, moving.radius, team);
-          if (combat && driving) stepCreature(world, b, c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons, c.pressed, world.reg.tamedMove[b.kind]!, combat, TICK_DT, true, c.closed || T - c.inputAt > INPUT_HOLD_TICKS);
+          if (combat && driving) stepCreature(world, b, c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons, c.pressed & ~((c.pressed & BTN_RELOAD) !== 0 && c.apart && this.recalls?.(c) ? BTN_RELOAD : 0), world.reg.tamedMove[b.kind]!, combat, TICK_DT, true, c.closed || T - c.inputAt > INPUT_HOLD_TICKS);
           else {
             stepBody(world, b, resting ? 0 : c.heldX, resting ? 0 : c.heldZ, resting ? b.yaw : c.heldYaw, c.heldPitch, resting ? 0 : c.heldButtons, moving, TICK_DT);
             punch = stepOut.punch;
@@ -352,7 +363,43 @@ export class Players {
         stepBody(world, b, c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons, world.reg.move[c.kind]!, TICK_DT);
       }
       c.chunk = chunkAt(world.dims, b.x, b.z);
+      if (c.apart && c.drive >= 0 && c.ent >= 0) this.stepApart(c, T);
     }
+  }
+
+  /**
+   * The body a session left standing apart (Client.apart) steps as an idle player's: it falls, swims, is pushed, lands,
+   * and finishes what it was doing, with no input but `apartPress`. It writes nothing of the session's: its did, chunk,
+   * aim and body are the driven one's.
+   */
+  private stepApart(c: Client, T: number): void {
+    const world = this.world;
+    const ents = world.ents;
+    const e = c.ent;
+    const press = this.apartPress.get(c) ?? 0;
+    this.apartPress.delete(c);
+    // Lying as its ragdoll it is moved where the ragdoll goes (server/falls.ts); a seat holds it.
+    if (this.isDown(e) || ents.seat[e] !== 0) return;
+    const b = this.apartBody;
+    ents.loadBody(e, b);
+    const moving = world.reg.tamedMove[b.kind]!;
+    const fields = this.fieldTable;
+    world.fields = fields !== null && fields.rows > 0 ? bodyFields(fields, b.x, b.y, b.z, world.reg.bodyHeight[b.kind]!, fieldRadiusOf(world.reg, b.kind), b.vx, b.vy, b.vz, T, 0, (this.bodyStandingOf ?? this.standingOf)!(c)) : null;
+    world.blockers = this.blocking.around(e, b.x, b.y, b.z, moving.radius, ents.team[e]!);
+    this.footBefore.copy(b);
+    stepBody(world, b, 0, 0, b.yaw, ents.pitch[e]!, 0, moving, TICK_DT);
+    world.blockers = null;
+    world.fields = null;
+    this.feet.meet(e, this.footBefore, b, moving);
+    const landed = stepOut.landSpeed;
+    const weapon = world.reg.weapon[b.held] ?? FISTS;
+    stepAction(b, press, press, weapon);
+    const fired = actionOut.fire;
+    stepAim(b, weapon, T);
+    ents.storeBody(e, b);
+    ents.pose(e, T);
+    if (landed > 0) this.onLand.emit(c, landed);
+    if (fired) this.onApartFire.emit(c);
   }
 
   /** Once a tick, after the step: each session's queued commands, COMMANDS_PER_TICK of them at most. */
@@ -360,16 +407,20 @@ export class Players {
     for (const c of this.clients) if (c?.active && c.queue.length > 0) this.runCommands(c);
   }
 
-  /** Put a session's inputs in charge of entity `e`. Its own body stays, unstepped, until `release`. */
-  take(c: Client, e: number): boolean {
+  /**
+   * Put a session's inputs in charge of entity `e`. Its own body stays, unstepped, until `release`; `apart`, it is stepped
+   * as an idle player's and what it was doing goes on.
+   */
+  take(c: Client, e: number, apart = false): boolean {
     const ents = this.world.ents;
     if (c.ent < 0 || c.drive >= 0 || e === c.ent || (ents.flags[e]! & (F_ALIVE | F_PLAYER | F_PROP)) !== F_ALIVE || ents.driven[e] !== 0) return false;
     if (!this.world.reg.move[ents.kind[e]!]) return false;
     c.drive = e;
     c.driveGen = ents.gen[e]!;
     ents.driven[e] = 1;
+    c.apart = apart;
     // Its own body is not stepped while it drives, so an act under way would hang at this tick for the whole ride.
-    if (ents.act[c.ent] !== ACT_NONE) {
+    if (!apart && ents.act[c.ent] !== ACT_NONE) {
       ents.act[c.ent] = ACT_NONE;
       ents.actTicks[c.ent] = 0;
       ents.pose(c.ent, this.world.tick);
@@ -393,6 +444,8 @@ export class Players {
       }
     }
     c.drive = -1;
+    c.apart = false;
+    this.apartPress.delete(c);
   }
 
   receive(c: Client, channel: number, data: Uint8Array): void {

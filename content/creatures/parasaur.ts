@@ -15,6 +15,7 @@ export const PARASAUR_DYES: readonly number[] = REGIONS.map((r) => r.colors[0]![
 export const PARASAUR: readonly Def[] = [
   {
     type: "species", class: "creature",
+    playable: true,
     id: "core:parasaur",
     tag: "parasaur",
     mesh: "core:parasaur",

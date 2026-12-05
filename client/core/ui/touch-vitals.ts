@@ -79,7 +79,9 @@ export class TouchVitals implements Screen {
     const surface = panelField(f, PANEL, x, y, w, header, true);
     surface.interactive = true; surface.label = "Survivor status";
     panelField(f, PANEL + 4, x, y + header, w, h - header).interactive = true;
-    f.text(PANEL + 1, x + gap, y + 9 * px, w - 2 * gap, S_TITLE, "Survivor vitals");
+    // While a tame is played the bars are its shares, whose maximums the client is not sent.
+    const played = c.session?.play.on === true;
+    f.text(PANEL + 1, x + gap, y + 9 * px, w - 2 * gap, S_TITLE, played ? "Tame vitals" : "Survivor vitals");
     for (let i = 0; i < shown.length; i++) {
       const vital = shown[i]!, key = ROW + i * 6, top = y + header + i * row;
       const value = Math.min(1, Math.max(0, vital.fraction));
@@ -93,7 +95,7 @@ export class TouchVitals implements Screen {
       f.picture(key, x + gap, top + 2 * px, 19 * px, 19 * px, S_LABEL, "ui:glass-" + vital.id);
       const left = x + gap + 27 * px, line = w - (left - x) - gap;
       const session = c.session, index = VITAL_NAMES.findIndex(name => name === vital.id);
-      const cap = vital.id === "stamina" ? session?.own?.staminaMax : session?.hasVitals && index >= 0 ? session.vitals.max[index]! / 1e6 : 0;
+      const cap = vital.id === "stamina" ? session?.own?.staminaMax : !played && session?.hasVitals && index >= 0 ? session.vitals.max[index]! / 1e6 : 0;
       const amount = cap ? Math.round(value * cap) + " / " + Math.round(cap) : Math.round(100 * value) + "%";
       f.text(key + 1, left, top, line - 72 * px, S_LABEL, vital.label);
       if (warning) f.text(key + 2, left + 66 * px, top, line - 140 * px, S_MENU_NOTE, warning);

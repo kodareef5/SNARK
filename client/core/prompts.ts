@@ -26,8 +26,8 @@ import type { CollisionWorld } from "../../shared/world/collide.ts";
 import { TRAVEL_TERMINAL } from "../../shared/world/obelisks.ts";
 import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayHit } from "../../shared/world/ray.ts";
 import { OpenWallPick } from "./tek-wall-pick.ts";
+import { playPrompt, throwPrompt } from "./play.ts";
 import { ACT_REACH, NO_PIN, STRUCT_SEARCH, STRUCT_USE } from "../../shared/world/upkeep.ts";
-import { loosePrompt } from "./balls.ts";
 import type { Builder } from "./build.ts";
 import type { Controls } from "./controls.ts";
 import { STAGES, STAGE_WHOLE, WRECK, formOf, isHeap, stageOf } from "../../shared/world/breaking.ts";
@@ -402,7 +402,7 @@ export class Prompts implements FramePart {
     const slot = inv.hotbar + s.held;
     const item = inv.item[slot]!;
     if (item === 0) return "";
-    if (reg.ballEmpty[item] !== 0) return loosePrompt(reg, s.kept[0].get(slot));
+    if (reg.ballEmpty[item] !== 0) return throwPrompt(reg, s, s.kept[0].get(slot));
     if (reg.ballFull[item] === 0) return "";
     const ox = s.own.x;
     const oy = s.own.y + eye;
@@ -427,6 +427,25 @@ export class Prompts implements FramePart {
     return !vehicle && (r.cue[hit]! & CUE_OUT) !== 0 ? `${name} must be awake to go into a soul ball` : `click  keep ${name}`;
   }
 
+  /** The keys of the creature or vehicle driven. */
+  private drivePrompt(f: AppFrame): string {
+    const s = f.session, reg = f.reg;
+    const combat = reg.groundActions[s.bodyKind];
+    const pulse = reg.saddlePulse[f.body.gear[GEAR_WORN]!];
+    const mount = reg.defs[s.bodyKind], roar = mount?.type === "species" && mount.roar;
+    if (reg.tamedMove[s.bodyKind]?.breach) {
+      if (f.device === 2) return "E get off";
+      const pad = f.device === 1;
+      const motion = s.own.mode === MODE_SWIM ? (pad ? "hold RS surge" : "hold C surge") : s.own.grounded ? (pad ? "A flop" : "Space flop") : "look to turn";
+      return `${motion}   ${pad ? "RT" : "LMB"} bite   ${pulse ? (pad ? "LT" : "RMB") + " plasma pulse   " : ""}${pad ? "Y" : "E"} get off`;
+    }
+    if (pulse?.trigger === BTN_MELEE) return `LMB bite   ${roar ? "RMB roar   " : ""}G plasma pulse   E get off`;
+    if (pulse) return "LMB bite   RMB plasma pulse   E get off";
+    if (combat) return `LMB attack   ${combat.charge ? "hold RMB charge" : combat.secondary ? `RMB ${combat.secondary.name.toLowerCase()}` : ""}   E get off`;
+    if (reg.vehicle[s.bodyKind]) return "E  exit vehicle";
+    return roar ? "RMB  roar    E  get off" : "E  get off";
+  }
+
   /** Labels what the use button would act on, with the same ray the server casts. The server's answer is the one that counts. */
   private prompt(f: AppFrame, world: CollisionWorld, eye: number): string {
     const s = f.session, r = f.remote, reg = f.reg;
@@ -437,22 +456,7 @@ export class Prompts implements FramePart {
     const move = seatMoveOf(s.survivorReact);
     if (move && move !== JACK_FREE) return "";
     if (s.own.seat > 0 && s.own.seatSlot === IMPALE_SLOT) return "Impaled: held by a Stegosaurus";
-    if (s.driving >= 0) {
-      const combat = reg.groundActions[s.bodyKind];
-      const pulse = reg.saddlePulse[f.body.gear[GEAR_WORN]!];
-      const mount = reg.defs[s.bodyKind], roar = mount?.type === "species" && mount.roar;
-      if (reg.tamedMove[s.bodyKind]?.breach) {
-        if (f.device === 2) return "E get off";
-        const pad = f.device === 1;
-        const motion = s.own.mode === MODE_SWIM ? (pad ? "hold RS surge" : "hold C surge") : s.own.grounded ? (pad ? "A flop" : "Space flop") : "look to turn";
-        return `${motion}   ${pad ? "RT" : "LMB"} bite   ${pulse ? (pad ? "LT" : "RMB") + " plasma pulse   " : ""}${pad ? "Y" : "E"} get off`;
-      }
-      if (pulse?.trigger === BTN_MELEE) return `LMB bite   ${roar ? "RMB roar   " : ""}G plasma pulse   E get off`;
-      if (pulse) return "LMB bite   RMB plasma pulse   E get off";
-      if (combat) return `LMB attack   ${combat.charge ? "hold RMB charge" : combat.secondary ? `RMB ${combat.secondary.name.toLowerCase()}` : ""}   E get off`;
-      if (reg.vehicle[s.bodyKind]) return "E  exit vehicle";
-      return roar ? "RMB  roar    E  get off" : "E  get off";
-    }
+    if (s.driving >= 0) return playPrompt(s, r, this.drivePrompt(f), f.device);
     // Seats in cars and saddles have a slot; a carried body has none. Who steers is handled above.
     if (s.own.seatSlot !== 0 && s.own.seat > 0) {
       for (let i = 0; i < r.count; i++) if (r.id[i] === s.own.seat - 1) return reg.vehicle[r.kind[i]!] ? "E  exit passenger seat" : "E  get off";

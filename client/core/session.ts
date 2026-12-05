@@ -172,7 +172,7 @@ import type { MotionSource } from "./render/motion.ts";
 import { TOKEN_BYTES } from "../../shared/voice/packet.ts";
 import { CH_RELIABLE, CH_UNRELIABLE, type Connection } from "../../shared/net/transport.ts";
 import { EntityView, MAX_VIEW, POS_UNITS, VIEW_RING, ViewRing, dequantX, dequantY, readViewDelta, viewIndex, type MakePerson } from "../../shared/net/view.ts";
-import { BTN_AIR_REMOTE, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, MODE_SWIM, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, MODE_SWIM, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
 import { REACT_RULES } from "../../shared/sim/react.ts";
 import { B_CHEST, ZONE_NONE } from "../../shared/anim/human.ts";
 import { quatNlerp } from "../../shared/math/quat.ts";
@@ -214,6 +214,7 @@ import { GoneStore } from "./gonelists.ts";
 // Read by every session, so the cut holds headless too.
 import "./teleport-load.ts";
 import { ArmsState } from "./arms.ts";
+import { PlayState } from "./play.ts";
 import type { FarSource } from "./render/far.ts";
 import type { CityMaker } from "./render/citymake.ts";
 import type { CitySource } from "./render/farcity.ts";
@@ -854,6 +855,8 @@ export class ClientSession {
   readonly gone = new GoneStore();
   /** The weapons of what it drives, and any seeker on what it rides (client/core/arms.ts). */
   readonly arms = new ArmsState();
+  /** The soul ball's play throw and the tame played through it (client/core/play.ts). */
+  readonly play = new PlayState();
   /**
    * Per chunk, 1 once its last row has come since it was last dropped: the near store holds it whole. CAUGHT_UP_NEXT for
    * one put back from those kept, until the rows changed while it was away have come: they are not news.
@@ -1752,7 +1755,9 @@ export class ClientSession {
       const p = this.registry.tamedMove[this.own.kind] ?? this.move!;
       this.footBefore.copy(this.own);
       this.world!.blockers = this.gatherBlockers(t, p);
-      if (combat && this.driving >= 0) stepCreature(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, inp.yaw[i]!, inp.pitch[i]!, buttons, buttons & ~was, p, combat, TICK_DT, true, !pilot);
+      // R that recalls a played tame (play.ts) is not also its stance key, as the server has it (server/play.ts).
+      const recall = this.play.on && this.play.reach ? BTN_RELOAD : 0;
+      if (combat && this.driving >= 0) stepCreature(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, inp.yaw[i]!, inp.pitch[i]!, buttons, buttons & ~was & ~recall, p, combat, TICK_DT, true, !pilot);
       else {
         stepBody(this.world!, this.own, resting ? 0 : inp.moveX[i]!, resting ? 0 : inp.moveZ[i]!, resting ? this.own.yaw : inp.yaw[i]!, inp.pitch[i]!, buttons, p, TICK_DT);
         punch = stepOut.punch;
@@ -2005,6 +2010,7 @@ export class ClientSession {
           else s.farAsked = -1;
           s.askAt = s.lastNow + ASK_AGAIN_MS;
         }
+        s.play.result(seq, code);
         s.onResult?.(seq, code);
       },
     });
@@ -2786,6 +2792,7 @@ export class ClientSession {
   private welcome(r: BitReader): void {
     // A new connection is told its weapons and warnings afresh, and only when it has some.
     this.arms.now = null; this.arms.warned = 0;
+    this.play.reset();
     this.hasCompanion = false;
     this.crashes.clear();
     this.motions.clear(); this.corpseMotions.clear(); this.corpseRetryAt = -TICK_RATE;

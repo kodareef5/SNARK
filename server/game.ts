@@ -142,6 +142,8 @@ export class Client {
   /** The entity its inputs drive in place of its own body (a mount), or -1. driveGen notices one that has gone. */
   drive = -1;
   driveGen = 0;
+  /** While it drives, its own body stands apart and is stepped as an idle player's (server/play.ts), not left still. */
+  apart = false;
   /** With an entity, a copy of its columns after the latest tick. Without one, the only copy. */
   readonly body = new Body();
   /** Centre of this session's interest. */
@@ -378,8 +380,8 @@ export class GameServer {
   }
 
   /** Puts a session's inputs in charge of entity `e`, as the player step has it (Players.take). */
-  take(c: Client, e: number): boolean {
-    return this.players.take(c, e);
+  take(c: Client, e: number, apart = false): boolean {
+    return this.players.take(c, e, apart);
   }
 
   /** Gives a session's inputs back to its own body (Players.release). */

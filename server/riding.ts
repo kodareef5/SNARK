@@ -75,6 +75,8 @@ export class Riding {
   dismounted = 0;
   readonly occupancy: Occupancy;
   private readonly ctx: RidingContext;
+  /** Whether a session plays the creature `e` from its soul ball (server/play.ts): a tribe mate may then sit in its saddle. */
+  played: ((e: number) => boolean) | null = null;
   private readonly occupant: OccupantBody;
   private readonly seating: Seating;
   /** By the mount's record id. */
@@ -120,6 +122,18 @@ export class Riding {
     const seat = host.seats.find((s) => s.driver)!;
     const actor = this.occupancy.occupant(pid, seat.id);
     return actor && this.seated(actor, pid, seat.id) >= 0 ? (this.ctx.records.byPid.get(actor) ?? null) : null;
+  }
+
+  /** Whether `c`, in the steering seat of `e` and not driving it, may stay: only while a session plays `e`. */
+  private reins(_c: Client, e: number): boolean {
+    return this.played?.(e) === true;
+  }
+
+  /** Play of `e` ended (server/play.ts): whoever sits in its steering seat takes the reins, as if just mounted. */
+  handOver(e: number): void {
+    const rider = this.riderOf(e), ents = this.ctx.world.ents;
+    if (!rider || ents.driven[e] !== 0) return;
+    for (const c of this.ctx.game.clients) if (c?.active && c.pid === rider.pid && c.drive < 0) this.ctx.game.take(c, e);
   }
 
   /** Whether the session sits on a creature, steering or not. */
@@ -336,7 +350,7 @@ export class Riding {
           else this.pin(actor, host, seat);
           continue;
         }
-        const gone = !c || !c.active || c.closed || c.ent < 0 || c.state !== SESSION_ALIVE || (seat.driver === true && c.drive !== e);
+        const gone = !c || !c.active || c.closed || c.ent < 0 || c.state !== SESSION_ALIVE || (seat.driver === true && c.drive !== e && !this.reins(c, e));
         if (!me || me.out || rec.out || gone || !this.mayRide(me, rec, seat)) this.putOff(actor, false);
         else if (wet) this.putOff(actor, true);
         else this.pin(actor, host, seat);
@@ -503,7 +517,7 @@ export class Riding {
     // The rider can lose the right to this seat while getting on.
     if (!c && me.keyHash === null ? rec.team !== 0 : !this.mayRide(me, rec, seat)) return { ok: false, reason: "not-yours" };
     if ((ents.mflags[e]! & MF_DOWN) || rec.saddle !== host.saddle || rec.grown !== 0 || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return { ok: false, reason: "not-ready" };
-    if (seat.driver && ents.driven[e] !== 0) return { ok: false, reason: "driven" };
+    if (seat.driver && ents.driven[e] !== 0 && !this.played?.(e)) return { ok: false, reason: "driven" };
     if (this.far(ae, e)) return { ok: false, reason: "too-far" };
     return { ok: true };
   }
@@ -570,7 +584,8 @@ export class Riding {
     const rec = records.byPid.get(effect.type === "commit" ? effect.action.host : effect.host);
     if (action?.kind === "enter") {
       if (body < 0) return;
-      if (seat.driver && c && !game.take(c, host.entity)) console.error(`creature ${action.host}: validated mounting by ${actor} was refused`);
+      // On a tame its player drives, one in the saddle is carried; it takes the reins once play ends (Riding.step).
+      if (seat.driver && c && !this.played?.(host.entity) && !game.take(c, host.entity)) console.error(`creature ${action.host}: validated mounting by ${actor} was refused`);
       ents.setSeat(body, host.entity, slot + 1);
       // One of the world's people is not stepped while it sits, as at a car's wheel (server/urban.ts).
       if ((ents.flags[body]! & F_PLAYER) === 0) ents.driven[body] = 3;

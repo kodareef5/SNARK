@@ -182,6 +182,7 @@ export class FieldEngine {
   private readonly due: number;
   private readonly w = new BitWriter(16 * 1024);
   private readonly want = new Uint32Array(FieldStanding.WORDS);
+  private readonly apartStanding = new FieldStanding();
   private readonly riddenScratch = new FieldStanding();
   /** Rows with rule "permission", whose standing follows the groups. */
   private permRows = 0;
@@ -766,6 +767,17 @@ export class FieldEngine {
   /** The standing the session's body steps with, as last told it; one of no bits for a session not yet told. */
   standingOf(c: Client): FieldStanding {
     return this.toldOf(c).standing;
+  }
+
+  /** What a session's body standing apart (server/play.ts) passes: its own tribe's rows, whoever rides what it drives. */
+  bodyStanding(c: Client): FieldStanding {
+    const s = this.apartStanding, own = c.ent >= 0 ? this.ctx.world.ents.team[c.ent]! : 0;
+    if (this.table.rows > 0) this.passBits(own, c.pid, own, NO_RIDERS, this.want);
+    else this.want.fill(0);
+    s.bits.set(this.want);
+    s.was.set(this.want);
+    s.since = 0;
+    return s;
   }
 
   private toldOf(c: Client): Told {

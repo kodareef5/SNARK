@@ -73,6 +73,7 @@ export const BRACHIO: readonly Def[] = [
         stamina: 12,
       },
     },
+    playable: true,
     temper: "defends",
     sight: 29,
     leash: 65,

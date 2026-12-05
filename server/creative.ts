@@ -129,7 +129,7 @@ export class Creative {
   private uncheat(c: Client): void {
     const ents = this.world.ents;
     const e = c.ent;
-    if (e >= 0 && c.drive >= 0 && ents.seat[e] === 0 && !this.granted(c, "possess")) this.game.release(c);
+    if (e >= 0 && c.drive >= 0 && ents.seat[e] === 0 && !c.apart && !this.granted(c, "possess")) this.game.release(c);
     if (e >= 0 && ((ents.mode[e] === MODE_GHOST && !this.granted(c, "ghost")) || (ents.mode[e] === MODE_FLY && !this.granted(c, "fly")))) {
       ents.mode[e] = MODE_WALK;
       ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;

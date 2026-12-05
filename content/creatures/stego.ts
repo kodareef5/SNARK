@@ -55,6 +55,7 @@ export const STEGO: readonly Def[] = [
       ],
       switchTicks: 30, weight: [{ item: "core:berry", mult: .25 }], protectsRider: true,
     },
+    playable: true,
     temper: "defends", defendsEgg: true, alarm: 15, sight: 24, leash: 50,
     // Mass, sight, leash, inventory and corpse yield are explicit SNARK choices.
     drag: 250, mass: 5000, slots: 300, keeps: 4,

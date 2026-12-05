@@ -22,6 +22,7 @@ export const RAPTOR: readonly Def[] = [
     strafe: false,
     fists: 15,
     temper: "hunts",
+    playable: true,
     sight: 22,
     leash: 60,
     bite: { harvest: "carrion", reach: 2.6 },

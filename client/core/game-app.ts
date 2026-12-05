@@ -31,6 +31,7 @@ import { HEARD_RUMBLE, hearStructures } from "./break-heard.ts";
 import { Controls } from "./controls.ts";
 import { pressKey } from "./key-row.ts";
 import { KEY_ROWS } from "./keys.ts";
+import { PLAY_PART } from "./play.ts";
 import { HudModel, fillHud, fillOverhead, fillSpeech, type VehicleTelemetry } from "./hud.ts";
 import { HudFill } from "./hud/widget.ts";
 import { AppFrame, type FramePart, type PartRow } from "./frame.ts";
@@ -976,6 +977,8 @@ export class GameApp {
       ...(tools ? [["tool finish", tools.finish] as const] : []),
       ["sound", this.guarded("sound", { step: (f) => this.hear(f) })],
       ["ghost", { step: (f) => this.ghost(f) }],
+      // The soul ball's play throw let go of when the hand changes, and whether a recall would reach.
+      ["play", PLAY_PART],
       // What the use key is on, and the voice port told where speakers are. Then the HUD, which reads all of the above.
       ["prompts", this.guarded("prompts", this.prompts)],
       ["voice", this.guarded("voice", this.heard)],

@@ -13,6 +13,7 @@ import { FEED_KEYS, PLACEMENT_KEYS } from "./dash-load.ts";
 import { ANY_KEY, G_WORLD, type KeyRow } from "./key-row.ts";
 import { SIGHT_KEYS } from "./optics.ts";
 import { ORBIT_KEYS } from "./orbit.ts";
+import { PLAY_KEYS } from "./play.ts";
 import { CHART_KEYS } from "./tactical.ts";
 import { T_FOLLOW, T_FOLLOW_ONE, T_MIC, T_SIC, T_STAY, T_STAY_ONE, T_USE, T_VIEW } from "./touch.ts";
 import { VISOR_KEYS } from "./visor.ts";
@@ -325,5 +326,6 @@ export const KEY_ROWS: readonly KeyRow[] = [
   HOTBAR,
   VIEW,
   ARMS_FULL,
+  ...PLAY_KEYS,
   BODY,
 ];

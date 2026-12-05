@@ -32,6 +32,7 @@ export const TRIKE: readonly Def[] = [
     swimDepth: 1.48, swimEyeHeight: 1.68, jumpSpeed: 0, turn: 72, strafe: false,
     stamina: { sprint: 14, regen: 12, jump: 10, walk: .025 },
     fists: 32, bite: { reach: 4.7, ticks: 21, lands: 5 },
+    playable: true,
     temper: "defends", alarm: 22, drag: 300, mass: 6000,
     slots: 300, keeps: 4,
     // Base Trike in ARK Smart Breeding f03495ce values/values.json. The ASA

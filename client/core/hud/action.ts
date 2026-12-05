@@ -6,6 +6,7 @@ import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { MF_WINDED, MODE_SWIM } from "../../../shared/sim/character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_RELOAD } from "../../../shared/sim/weapon.ts";
+import { playButton, throwStyle } from "../play.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BAR } from "../ui/nodes.ts";
 import { S_HEALTH, S_OXYGEN, S_STAMINA } from "../ui/style.ts";
@@ -29,6 +30,9 @@ export const BUILD_HINT_PAD = "RB turn   Y form   D-pad left next place   B put 
 
 export interface ActionModel {
   sportStyle?: string;
+  /** A playable soul ball's throw, "Loose" or "Play", and what R's touch button says for play (client/core/play.ts). */
+  playStyle?: string;
+  playButton?: string;
   sharkPulse?: boolean;
   /** An ACTION_ kind, and how far along it is, 0 to 1. */
   actionKind: number;
@@ -37,7 +41,7 @@ export interface ActionModel {
 
 export function fillAction(m: ActionModel & { ammo: string; buildSays?: string }, session: ClientSession | null, reg: Registry): void {
   if (m.buildSays !== undefined) m.buildSays = "";
-  m.sportStyle = "";
+  m.sportStyle = m.playStyle = "";
   m.sharkPulse = false;
   m.actionKind = ACTION_NONE;
   m.actionFraction = 0;
@@ -91,6 +95,8 @@ export function fillAction(m: ActionModel & { ammo: string; buildSays?: string }
     }
     return;
   }
+  m.playStyle = throwStyle(session);
+  if (m.playStyle) m.ammo = m.playStyle;
   if (!w || w.clip === 0) return;
   if (b.act === ACT_DRAW || b.act === ACT_HOLD) {
     m.actionKind = ACTION_DRAW;
@@ -114,7 +120,9 @@ export const ACTION: HudWidget<ActionModel> = {
     const a = c.frame;
     if (!a) return;
     fillAction(m, a.alive ? c.session : null, a.reg);
-    if (m.sportStyle && a.device !== 2) m.ammo = `${m.sportStyle} · ${a.device === 1 ? "X / □" : "R"} change throw`;
+    const style = m.sportStyle || m.playStyle;
+    if (style && a.device !== 2) m.ammo = `${style} · ${a.device === 1 ? "X / □" : "R"} change throw`;
+    m.playButton = a.alive ? playButton(c.session, c.remote) : "";
     if (a.alive && a.inCar) m.ammo = "";
     // With a piece in hand the line says the builder's keys.
     if (a.building) m.ammo = a.device === 2 ? "" : a.device === 1 ? BUILD_HINT_PAD : BUILD_HINT;
