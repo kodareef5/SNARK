@@ -1,11 +1,13 @@
 // The sample lobbies the site shows for ?test (site/page/lobby.ts): made-up worlds as a list would send them, to
 // judge the look by. Each row goes through the checks a real listing does, so a sample shows only what a list can say.
-// To change what a sample shows, edit VARIED, ONE or FULL below, or the word lists MANY is made from.
+// To change what a sample shows, edit VARIED, ONE or FULL below, or the word lists MANY and the crowd are made from.
+import { Rng } from "../../shared/rng.ts";
 
-export const SAMPLES = ["varied", "one", "many", "full", "empty", "down", "loading"] as const;
+/** `2000` is a crowd of worlds made from a seed, and `stale` the varied lobby as a list that stopped answering left it. */
+export const SAMPLES = ["varied", "one", "many", "2000", "full", "empty", "stale", "down", "loading"] as const;
 export type Sample = (typeof SAMPLES)[number];
 
-/** A sample row before its times are set: `listed` is how long ago the list first listed it, in ms; 0 is a list that does not say. */
+/** A sample row before its times are set: `listed` is how long ago the list first listed it, in ms; 0 is a list that does not say. A row with no `address` is at its `host` under example.org. */
 type Row = Record<string, unknown> & { host: string; listed?: number };
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -83,6 +85,83 @@ const MANY = (behind: string): Row[] =>
     };
   }));
 
+/** How many worlds the crowd holds, and the seed they are made from: the same worlds each time. */
+const CROWD = 2000, CROWD_SEED = 20261205;
+const CROWD_FIRST = ["Neon", "Salt", "Chrome", "Amber", "Storm", "Coral", "Rust", "Tide", "Iron", "Velvet", "Feral", "Sunken", "Golden", "Midnight", "Savage", "Quiet", "Broken", "Electric", "Lost", "Primal", "Crimson", "Glass", "Wild", "Hollow"];
+const CROWD_SECOND = ["Harbor", "Outpost", "Republic", "Syndicate", "Sanctuary", "Reef", "Boulevard", "Raptors", "Tribe", "Strip", "Bayou", "Causeway", "Arcade", "Marina", "Colony", "Motel", "Cartel", "Lagoon", "Pier", "Heights", "Wasteland", "Garage", "Dynasty", "Keys"];
+const CROWD_SHORT = ["Reef", "Dust", "Rex", "Home", "42", "X", "Alpha", "Nest", "Tide", "ZZZ"];
+/** Names in other scripts and with accents: a search and a narrow column must take them. */
+const CROWD_ELSEWHERE = [
+  "恐竜サバイバル 東京", "공룡 서바이벌 서울", "恐龙生存 上海", "Выживание · Москва", "Динозавры и неон", "البقاء في المدينة", "Επιβίωση Αθήνα", "הישרדות תל אביב", "ไดโนเสาร์ กรุงเทพ", "डायनासोर नगर",
+  "Überleben Berlin", "Côte d'Azur Survie", "São Paulo Sobrevivência", "Supervivencia Ñandú", "Przetrwanie Kraków", "Hayatta Kal İstanbul", "🦖 Rex Rodeo",
+];
+const CROWD_SAYS = ["Fresh wipe Friday", "No offline raids", "Active admins", "Boosted weekends", "Beginner friendly", "Hardcore", "Roleplay", "Small tribes", "Solo and duo", "Events every night", "No wipes ever", "Custom drops"];
+/** Maps a host made: most with an id of their own, some with none. */
+const CROWD_MAPS = ["Havana", "Lisbon", "Osaka", "Reykjavik", "Lagos", "Marseille", "Valparaíso", "Proving Ground", "Skull Key", "New Orleans", "Honolulu", "Cape Town", "Rotterdam", "Busan", "Dubai Marina", "Atlantic City", "Venice Beach", "Galveston", "Nassau", "Cartagena"];
+const CROWD_REGIONS = ["us-east", "us-west", "eu", "eu-west", "asia", "sa", "oce", "africa"];
+const CROWD_RATES = ["1x", "2x", "3x", "5x", "10x", "25x"];
+const CROWD_TAGS: readonly (readonly [name: string, values: readonly (string | number)[]])[] = [
+  ["wipe", ["never", "monthly", "seasonal", "weekly"]], ["language", ["english", "deutsch", "español", "português", "français", "русский", "日本語", "한국어"]], ["mods", ["none", "quality of life", "stacks"]],
+  ["taming", ["2x", "5x", "10x"]], ["harvest", ["2x", "2.5x", "4x"]], ["breeding", ["5x", "10x", "50x"]], ["voice", ["proximity", "off"]], ["raids", ["always", "weekends", "evenings"]], ["difficulty", [1, 3, 5]],
+];
+const CROWD_SIZES = [10, 10, 20, 20, 20, 30, 40, 40, 50, 70, 100];
+/** How often each city is a world's map, in the order of MANY_MAPS. */
+const CROWD_CITIES = [30, 20, 9, 16, 11];
+
+/** The crowd: mostly small or empty worlds with a few large ones, on the five cities and some maps of their hosts' making. */
+function crowd(newest: string): Row[] {
+  const rng = new Rng(CROWD_SEED), behind = releaseBefore(newest), older = releaseBefore(behind);
+  const pick = <T>(from: readonly T[]): T => from[rng.int(from.length)]!;
+  const slug = (words: string): string => words.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const taken = new Set<string>();
+  return Array.from({ length: CROWD }, (_, i): Row => {
+    const featured = i < 6, large = !featured && rng.float() < 0.012, roll = rng.float();
+    const max = large ? 100 * (2 + rng.int(4)) : featured ? 70 : pick(CROWD_SIZES);
+    const players = featured ? 8 + rng.int(50) : large ? Math.round(max * rng.range(0.55, 1)) : roll < 0.38 ? 0 : roll < 0.72 ? Math.min(max, 1 + rng.int(4)) : roll < 0.9 ? rng.int(Math.ceil(max * 0.6)) : roll < 0.96 ? Math.round(max * rng.range(0.6, 0.99)) : max;
+
+    let city = rng.int(100), at = 0;
+    while (at < CROWD_CITIES.length && city >= CROWD_CITIES[at]!) city -= CROWD_CITIES[at++]!;
+    const own = at === CROWD_CITIES.length ? pick(CROWD_MAPS) : "";
+    const [map, mapId] = featured ? MANY_MAPS[i % MANY_MAPS.length]! : own ? [own, own === "Proving Ground" ? "proving:1" : rng.float() < 0.25 ? "" : `community:${slug(own)}`] : MANY_MAPS[at]!;
+
+    const pve = rng.float() < 0.35, region = pick(CROWD_REGIONS), rates = pick(CROWD_RATES), pair = `${pick(CROWD_FIRST)} ${pick(CROWD_SECOND)}`, kind = rng.float();
+    const name = featured ? `SNARK Official · ${map}${i === 5 ? " II" : ""}`
+      : kind < 0.5 ? pair
+      : kind < 0.62 ? `[${region.toUpperCase()}] ${pair} ${rates} ${pve ? "PvE" : "PvP"}`
+      : kind < 0.72 ? `${pair} ${map}`
+      : kind < 0.8 ? `${pair} ${rates} ${pve ? "PvE" : "PvP"} | ${pick(CROWD_SAYS)} | ${pick(CROWD_SAYS)} | ${pick(CROWD_SAYS)} | ${region}`.slice(0, 80)
+      : kind < 0.87 ? pick(CROWD_SHORT)
+      : kind < 0.96 ? `${pick(CROWD_ELSEWHERE)}${rng.float() < 0.4 ? ` ${2 + rng.int(8)}` : ""}`
+      : `${pair} #${1 + rng.int(40)}`;
+
+    // A host of several worlds keeps each at a path of one name: up to five to a cluster.
+    const shared = !featured && rng.float() < 0.25 ? `cluster-${1 + rng.int(120)}.example.net/${slug(map)}-${1 + rng.int(5)}` : "";
+    let host = shared || `${rng.float() < 0.2 ? "play." : ""}${slug(name) || `world-${i}`}.example.${pick(["org", "net", "com"])}`;
+    if (taken.has(host)) host = shared ? `${shared}-${i.toString(36)}` : `w${i.toString(36)}-${host}`;
+    taken.add(host);
+
+    const tags: Record<string, string | number> = {};
+    if (rng.float() < 0.7) tags.rates = rates;
+    if (rng.float() < 0.6) tags.region = region;
+    for (const [tag, values] of CROWD_TAGS) if (rng.float() < 0.16) tags[tag] = pick(values);
+
+    // From twenty minutes to five hundred days, the short as likely as the long.
+    const listed = Math.round(20 * MINUTE * 36_000 ** rng.float()), hours = Math.min(DAY_SHAPE.length, Math.floor(listed / HOUR) + 1), turn = rng.int(24), gaps = rng.float() < 0.08;
+    const top = Math.max(players, Math.min(max, Math.round(players * rng.range(1, 2.5)) + rng.int(4)));
+    const peaks = rng.float() < 0.03 ? [] : DAY_SHAPE.map((_, hour) => {
+      const last = hour === DAY_SHAPE.length - 1, n = Math.max(Math.round(DAY_SHAPE[(hour + turn) % 24]! * top), last ? players : 0);
+      return gaps && !last && rng.float() < 0.3 ? -1 : n;
+    }).slice(-hours);
+
+    const about = rng.float() < 0.45 ? "" : `${pick(CROWD_SAYS)}. ${pick(CROWD_SAYS)}.${rng.float() < 0.3 ? ` ${pair} on ${map}, ${rates}, ${pve ? "tames kept safe" : "raids at all hours"}. ${pick(CROWD_SAYS)}. Ask in the Discord before you build by the water.` : ""}`;
+    return {
+      host, address: `https://${host}/`, name, map, mapId, max, players, featured, pve, password: !featured && rng.float() < 0.12, listed, about, tags, peaks,
+      version: featured || rng.float() < 0.8 ? newest : pick([behind, behind, behind, older, ""]),
+      discord: rng.float() < 0.22 ? `https://discord.gg/${(slug(pair) || "snark").slice(0, 24)}` : "",
+    };
+  });
+}
+
 /** The sample a page's address asks for: `?test` alone is the varied one, `?test=many` another, and a name nobody knows the varied one. Undefined without `?test`. */
 export function sampleNamed(search: string): Sample | undefined {
   const asked = /[?&]test(?:=([^&]*))?(?:&|$)/.exec(search);
@@ -98,7 +177,7 @@ export function sampleAnswers(sample: Sample, release: string, now: number): (un
   if (sample === "loading") return undefined;
   if (sample === "down") return [null];
   const behind = releaseBefore(release);
-  const rows = sample === "varied" ? VARIED(behind) : sample === "many" ? MANY(behind) : sample === "one" ? ONE : sample === "full" ? FULL : [];
+  const rows = sample === "varied" || sample === "stale" ? VARIED(behind) : sample === "many" ? MANY(behind) : sample === "2000" ? crowd(release) : sample === "one" ? ONE : sample === "full" ? FULL : [];
   return [rows.map(({ host, listed = 0, ...said }) => ({
     address: `https://${host}.example.org/`, name: host, map: "Miami", mapId: "core:miami", version: release, players: 3, max: 40, password: false, pve: false,
     about: "", discord: "", tags: {}, online: true, featured: false, peaks: [], ...said, since: listed > 0 ? now - listed : 0,
