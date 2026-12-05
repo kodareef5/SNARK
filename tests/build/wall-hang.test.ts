@@ -57,14 +57,32 @@ test("a survivor hangs a fixture only on the face visible from their side", () =
   h.host.shutdown();
 });
 
-test.each([STRUCT_PICKUP, STRUCT_DEMOLISH])("taking down the wall returns its TV (%i)", action => {
+test.each([STRUCT_PICKUP, STRUCT_DEMOLISH])("the wall returns a whole TV and salvages a damaged one (%i)", action => {
   const { h, ada, me, wall, x, y, z, kind } = room();
-  const ref = hangOn(h, ada, TV, wall, x, y, z - 0.1);
-  const inv = h.host.items.inv(me), had = inv.total(kind(TV));
+  const whole = hangOn(h, ada, TV, wall, x - 0.8, y, z - 0.1);
+  const damaged = hangOn(h, ada, TV, wall, x + 0.8, y, z - 0.1);
+  const structs = h.world.structs, inv = h.host.items.inv(me);
+  structs.damage(damaged, 500, h.world.tick);
+  const counts = () => [TV, "core:ingot", "core:polymer", "core:electronics", "core:crystal"].map(id => inv.total(kind(id)));
+  const before = counts();
   expect(send(h, ada, CMD_STRUCT, w => { w.u32(wall); w.u8(action); })).toBe(RESULT_OK);
   h.run(500);
+  for (const ref of [whole, damaged]) expect(structs.chunks[ref >>> 16]!.kind[ref & 65535]).toBe(0);
+  expect(counts().map((n, i) => n - before[i]!)).toEqual([1, 20, 12, 15, 10]);
+  h.host.shutdown();
+});
+
+test("taking down a wall after the pickup window salvages its TV", () => {
+  const { h, ada, me, wall, x, y, z, kind } = room();
+  h.say(ada, "setting AlwaysAllowStructurePickup False");
+  h.say(ada, "setting StructurePickupTimeAfterPlacement 1");
+  const ref = hangOn(h, ada, TV, wall, x, y, z - 0.1);
+  const inv = h.host.items.inv(me), had = inv.total(kind(TV));
+  h.run(1500);
+  expect(send(h, ada, CMD_STRUCT, w => { w.u32(wall); w.u8(STRUCT_DEMOLISH); })).toBe(RESULT_OK);
+  h.run(500);
   expect(h.world.structs.chunks[ref >>> 16]!.kind[ref & 65535]).toBe(0);
-  expect(inv.total(kind(TV))).toBe(had + 1);
+  expect([inv.total(kind(TV)), inv.total(kind("core:electronics"))]).toEqual([had, 15]);
   h.host.shutdown();
 });
 

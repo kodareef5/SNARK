@@ -267,8 +267,8 @@ export class Build {
       // The claimant gets back only its own tribe's pieces. Anything else that comes down falls.
       if (!of || !ctx.tribes.may(ctx.records.byPid.get(of.pid), t.owner[ref & 0xffff]!)) return false;
       const slot = ref & 65535, kind = t.kind[slot]!;
-      if (world.reg.hangs[kind] && world.reg.pieceItem[kind]) this.hand(of, world.reg.pieceItem[kind]!, 1, t.x[slot]!, t.y[slot]!, t.z[slot]!);
-      else this.giveBack(of, kind, t.x[slot]!, t.y[slot]!, t.z[slot]!, this.whole(ref));
+      const asItem = (of.action === STRUCT_PICKUP || world.reg.hangs[kind] !== 0) && this.whole(ref);
+      this.giveBack(of, kind, t.x[slot]!, t.y[slot]!, t.z[slot]!, asItem);
       this.returned++;
       this.claimed.set(ref, of);
       return true;
@@ -893,15 +893,12 @@ export class Build {
     return !(window > 0 && !(world.tick - (this.placedAt.get(ref) ?? -Infinity) <= window));
   }
 
-  /**
-   * Gives the claimant what a piece comes back as: the piece itself after a pickup it could have had by itself, or half its
-   * materials. What the claimant cannot take lies in a cache where the piece stood.
-   */
-  private giveBack(of: Claim, kind: number, x: number, y: number, z: number, whole = true): void {
+  /** A whole piece or half its materials go to the claimant. Overflow goes into a cache where it stood. */
+  private giveBack(of: Claim, kind: number, x: number, y: number, z: number, asItem = false): void {
     const reg = this.ctx.world.reg;
     const item = reg.pieceItem[kind]!;
     if (item === 0) return;
-    if (of.action === STRUCT_PICKUP && whole) this.hand(of, item, 1, x, y, z);
+    if (asItem) this.hand(of, item, 1, x, y, z);
     else if (refundOf(reg, kind)) {
       // `hand` may compute another cost before this one is used up, so the loop works on a copy.
       const n = cost.n;
