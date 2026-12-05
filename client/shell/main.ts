@@ -96,8 +96,8 @@ function nearGuess(spawns: readonly { readonly x: number; readonly z: number }[]
 async function boot(): Promise<void> {
   // Every file the first frame needs is asked for before anything else runs, and index.html asked for most of them already.
   // The server names its map's head, which holds the whole map coarse. Its landmarks' definitions come first, then the ground
-  // round the body and its overviews once the welcome says where that is, and the rest while the world is drawn
-  // (client/core/mapload.ts).
+  // round the body and the overview it lies in, as the head comes where the page can guess the place (nearGuess) and once
+  // the welcome says where it is, and the rest while the world is drawn (client/core/mapload.ts).
   // Until the first frame the page's one line says what it waits for when a part has failed (client/core/mapload.ts).
   const loading = fetchJson(fetch, "map.json").then((named) => MapLoader.start(fetch, (named as { head: string }).head, {
     say: (line) => showStage(loadingBar.value, line),
