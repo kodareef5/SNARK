@@ -314,14 +314,14 @@ export class Ion {
    */
   strike(src: Source, x: number, y: number, z: number, radius: number, m: IonMeet, by: EntityRecord): Set<number> {
     const { world, combat } = this.ctx;
-    const named = by.keyHash !== null ? by.name : null;
     const harmed = new Set<number>();
+    // Nobody near sees who called it: the blast is told with no name.
     if (m.shell >= 0) {
       combat.strikeField(m.shell, src, 1, true, x, y, z);
-      this.ctx.boom(x, y, z, radius, named, this.charge, SURFACE_BUILT, MADE_UNKNOWN, 0, 1, 0);
+      this.ctx.boom(x, y, z, radius, null, this.charge, SURFACE_BUILT, MADE_UNKNOWN, 0, 1, 0);
       return harmed;
     }
-    this.ctx.boom(x, y, z, radius, named, this.charge, m.surface, m.made, m.nx, m.ny, m.nz);
+    this.ctx.boom(x, y, z, radius, null, this.charge, m.surface, m.made, m.nx, m.ny, m.nz);
     // Whose pieces stand within reach, and how they stood, to tell the tribes it harmed.
     const structs = world.structs, trust = world.trust, found = this.inReach;
     const n = structs.query(x - radius, z - radius, x + radius, z + radius, found, y - radius, y + radius);
@@ -354,7 +354,7 @@ export class Ion {
 
   /** What strikes for caller `by` at (x, z): energy to bodies and shells, as an explosive to what is built. */
   source(by: EntityRecord, x: number, z: number, damage: number): Source {
-    return { by, x, z, item: this.charge, base: damage, type: DMG_ENERGY, built: DMG_EXPLOSIVE, quality: 1, draw: 1, attack: 1, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, ranged: true };
+    return { by, x, z, item: this.charge, base: damage, type: DMG_ENERGY, built: DMG_EXPLOSIVE, quality: 1, draw: 1, attack: 1, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, ranged: true, unseen: true };
   }
 
   /**
