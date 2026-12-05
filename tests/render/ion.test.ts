@@ -9,7 +9,7 @@ import { tierOf } from "../../client/core/assets/tiers.ts";
 import type { AppFrame } from "../../client/core/frame.ts";
 import { ION_KEPT, ION_LINGER, ionOf, ionTold } from "../../client/core/ion.ts";
 import { ION_CODE, IonPart, ionHeld } from "../../client/core/ion-load.ts";
-import { showIon, type IonShown } from "../../client/core/ion-part.ts";
+import { reliefOf, showIon, type IonShown } from "../../client/core/ion-part.ts";
 import { BEAM_SECONDS, ION_CONE, ION_RING, OFF_FADE, PIXELS_LEAST, RING_WIDE, STRIKE_DRAWS, WARN_DRAWS } from "../../client/core/render/passes/ion.ts";
 import { MAX_DRAWS, type FramePacket } from "../../client/core/render/packet.ts";
 import type { Scene } from "../../client/core/render/scene.ts";
@@ -65,6 +65,7 @@ function frames(v: ProvingView, shown: IonShown, n = 3): FramePacket {
 }
 
 const at = (s: ClientSession, tick: number): IonShown => ({ strikes: ionOf(s).strikes, tick });
+const world = () => ({ hf: view().hf, structs: view().structs });
 const drawn = (p: FramePacket): string[] => ionDraws(p, view().pack).map((d) => d.what).sort();
 const one = (list: IonDraw[], what: IonDraw["what"]): IonDraw => list.find((d) => d.what === what)!;
 const y0 = (): number => view().hf.heightAt(X, Z);
@@ -169,6 +170,43 @@ test("a frame full to its last draw still draws a warning and a strike, which he
   showIon(v.scene, null);
 });
 
+test("an eye inside the ring sees the column thinner and fainter, never from inside it", () => {
+  const v = ground(), s = session(), y = y0();
+  tellWarn(s, 1, X, y, Z, FROM, WARNING, R);
+  const outside = one(ionDraws(frames(v, at(s, FROM + 0.9 * WARNING)), v.pack), "column");
+  const near = ground("medium", 2);
+  const inside = one(ionDraws(frames(near, at(s, FROM + 0.9 * WARNING)), near.pack), "column");
+  showIon(v.scene, null);
+  expect(Math.abs(inside.sx)).toBeLessThan(2);
+  expect(Math.abs(inside.sx)).toBeLessThan(Math.abs(outside.sx) / 2);
+  expect(inside.fade).toBeGreaterThan(outside.fade);
+});
+
+test("the disc and the ring stand over ground that is not level round the point", () => {
+  const v = ground(), s = session(), y = y0();
+  tellWarn(s, 1, X, y, Z, FROM, WARNING, R);
+  const level = ionDraws(frames(v, at(s, FROM + 0.5 * WARNING)), v.pack);
+  const shown = { ...at(s, FROM + 0.5 * WARNING), relief: new Map([[1, { low: -2, high: 3, disc: 1.5 }]]) };
+  const rough = ionDraws(frames(v, shown), v.pack);
+  showIon(v.scene, null);
+  const [ring0, ring1] = [one(level, "ring"), one(rough, "ring")];
+  expect(ring1.y).toBeCloseTo(ring0.y - 2, 3);
+  expect(ring1.y + ring1.sy).toBeCloseTo(ring0.y + ring0.sy + 3, 3);
+  expect(one(rough, "disc").y).toBeCloseTo(one(level, "disc").y + 1.5, 3);
+});
+
+test("the relief round a strike spans the ground under its widest ring", () => {
+  const hf = view().hf, [x, z] = [232, 296], y = hf.heightAt(x, z);
+  const relief = reliefOf(world(), { id: 1, x, y, z, from: 0, warning: 1, radius: R, struck: -1, shield: false, off: false, offAt: 0 });
+  const wide = R * RING_WIDE;
+  for (const [dx, dz] of [[wide, 0], [-wide, 0], [0, wide], [0, -wide]] as const) {
+    const h = hf.heightAt(x + dx, z + dz) - y;
+    expect(relief.low).toBeLessThanOrEqual(Math.max(-8, h) + 0.05);
+    expect(relief.high).toBeGreaterThanOrEqual(Math.min(8, h) - 0.05);
+  }
+  expect(relief.disc).toBeLessThanOrEqual(relief.high);
+});
+
 test("from the uplink's eye the column stops well under it, and the dot and the ring keep their pixels", () => {
   const v = view(), s = session(), y = y0(), cam = v.cam, eye = satEye(200, 320 / 200);
   v.scene.assets.tier = tierOf("medium");
@@ -215,7 +253,7 @@ test("the stand-in asks for the code once told of a strike, then hands its turn 
 });
 
 test("the code's part hands the scene the strikes at the render clock", () => {
-  const v = ground(), s = session(), part = new IonPart(() => null), f = { session: s, scene: v.scene } as unknown as AppFrame;
+  const v = ground(), s = session(), part = new IonPart(() => null), f = { session: s, scene: v.scene, world: world() } as unknown as AppFrame;
   tellWarn(s, 1, X, 0, Z, FROM, WARNING, R, false);
   s.renderClock = FROM + 12.25;
   part.step(f);

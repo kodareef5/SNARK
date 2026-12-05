@@ -51,6 +51,9 @@ const RING_SINK = 0.6;
 /** The column's radius at the ground as the warning starts and as it ends, in metres. */
 const COLUMN_THIN = 0.3;
 const COLUMN_THICK = 2.5;
+/** Inside the ring the column is at least this share of its strength, and at most this share of the eye's distance from it wide. */
+const INSIDE_LEAST = 0.3;
+const INSIDE_WIDE = 0.5;
 /** Metres the disc's rim stands over the point, and its middle is sunk under it. */
 const DISC_RISE = 0.4;
 /** Pixels of radius under which the column, the beam and the ring's wall are never drawn. */
@@ -99,6 +102,9 @@ export function ionLook(k: IonKept, tick: number, out: IonLook): number {
   out.left = Math.min(1, left);
   return (out.stage = ION_WARNING);
 }
+
+/** The share of the column's strength shown to an eye `h` metres across the ground from it inside a ring of radius `r`. */
+export const insideShare = (h: number, r: number): number => (h >= r ? 1 : INSIDE_LEAST + (1 - INSIDE_LEAST) * (h / r));
 
 /** How strongly the ring pulses at share `u` of a warning `seconds` long, 0 to 1: once a second at its start, five at its end. */
 export function ringPulse(u: number, seconds: number): number {
@@ -183,18 +189,23 @@ export class IonPass implements Pass {
       const high = f.eye ? Math.min(SKY_HIGH, Math.max(20, EYE_SHARE * -y)) : SKY_HIGH;
       const radius = Math.max(1, k.radius), seconds = tick / TICK_RATE;
       const before = this.draws;
+      // Raised over the ground round the point where it is not level (ion-part.ts reliefOf), so none of it is buried.
+      const ground = shown.relief?.get(k.id);
+      const low = ground?.low ?? 0, rise = ground?.high ?? 0;
       if (look.stage === ION_WARNING) {
         const u = look.u, left = look.left;
-        const wide = Math.max(COLUMN_THIN + (COLUMN_THICK - COLUMN_THIN) * u * u, least);
+        const r = radius * (1 + (RING_WIDE - 1) * (1 - u));
+        // An eye inside the ring sees the column thinner and fainter the nearer it stands, and never from inside it.
+        const h = Math.hypot(x, z), inside = insideShare(h, r);
+        const wide = Math.max(Math.min(COLUMN_THIN + (COLUMN_THICK - COLUMN_THIN) * u * u, Math.max(COLUMN_THIN, INSIDE_WIDE * h)), least);
         this.glow(f, seconds, WARN_RGB, (0.45 + 0.55 * u) * left);
-        this.column(f, x, y, z, wide, high, dyes[0]!, 1 - (0.5 + 0.35 * u) * left);
+        this.column(f, x, y, z, wide, high, dyes[0]!, 1 - (0.5 + 0.35 * u) * left * inside);
         const pulse = ringPulse(u, k.warning / TICK_RATE);
         // Lit low, the red stays deep rather than going pale on bright ground.
         this.glow(f, seconds, DISC_RGB, (0.1 + 0.15 * pulse) * left);
-        this.disc(f, x, y, z, radius, dyes[5]!, 1 - (0.5 + 0.25 * u + 0.15 * pulse) * left);
-        const r = radius * (1 + (RING_WIDE - 1) * (1 - u));
+        this.disc(f, x, y + (ground?.disc ?? 0), z, radius, dyes[5]!, 1 - (0.5 + 0.25 * u + 0.15 * pulse) * left);
         this.glow(f, seconds, RING_RGB, (0.25 + 0.6 * pulse) * left);
-        this.band(f, x, y, z, r, Math.max(RING_HIGH, 2 * least), dyes[1]!, 1 - (0.7 + 0.3 * pulse) * left);
+        this.band(f, x, y + low, z, r, Math.max(RING_HIGH + rise - low, 2 * least), dyes[1]!, 1 - (0.7 + 0.3 * pulse) * left);
         if (this.draws > before) this.warnings++;
       } else {
         const s = look.since;
@@ -205,7 +216,7 @@ export class IonPass implements Pass {
         this.column(f, x, y, z, Math.max(CORE * radius, least), high, dyes[3]!, 1 - 0.95 * a);
         const q = s / BEAM_SECONDS, out = 1 - (1 - q) * (1 - q);
         this.glow(f, seconds, SHOCK_RGB, 1 - q);
-        this.band(f, x, y, z, radius * (1 + 2 * out), Math.max(RING_HIGH + 4 * (1 - q), 2 * least), dyes[4]!, 0.15 + 0.85 * q);
+        this.band(f, x, y + low, z, radius * (1 + 2 * out), Math.max(RING_HIGH + rise - low + 4 * (1 - q), 2 * least), dyes[4]!, 0.15 + 0.85 * q);
         if (this.draws > before) this.strikes++;
       }
     }
