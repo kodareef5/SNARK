@@ -26,4 +26,7 @@ import { SPINO } from "./spino.ts";
 import { TRILOBITE } from "./trilobite.ts";
 import { TEK_PARASAUR } from "./tek_parasaur.ts";
 
-export const CREATURES: readonly Def[] = [...DODO, ...GRAZER, ...PARASAUR, ...PTERANODON, ...RAPTOR, ...TRIKE, ...STEGO, ...CARBONEMYS, ...REX, ...SPINO, ...BRACHIO, ...TRILOBITE, ...PITBULL, ...TEK_PARASAUR, ...GREAT_WHITE_SHARK, ...TEK_SADDLES];
+import { TEK_STEGO } from "./tek_stego.ts";
+import { TEK_TRIKE } from "./tek_trike.ts";
+
+export const CREATURES: readonly Def[] = [...DODO, ...GRAZER, ...PARASAUR, ...PTERANODON, ...RAPTOR, ...TRIKE, ...STEGO, ...CARBONEMYS, ...REX, ...SPINO, ...BRACHIO, ...TRILOBITE, ...PITBULL, ...TEK_PARASAUR, ...GREAT_WHITE_SHARK, ...TEK_SADDLES, ...TEK_STEGO, ...TEK_TRIKE];
