@@ -1,7 +1,8 @@
-// `bun tools/first-wait.ts [--map var/maps/miami.snmap] [--mbit 5,20] [--latency 100] [--cpu 1] [--title 15] [--runs cold,title]`:
+// `bun tools/first-wait.ts [--map var/maps/miami.snmap] [--mbit 5,20] [--latency 100] [--cpu 1] [--title 15] [--runs cold,title] [--nowarm]`:
 // every request a player's browser makes before the first world frame, and which of them the page waits for.
 // A server of the map runs here behind the map trip's link (tools/map/link.ts), and a headless Chrome, muted, joins from
-// an empty cache. The run "cold" opens the game page straight; the run "title" opens the world's title, stays --title
+// an empty cache. The run "cold" opens the game page straight; the run "known" does too, on a device that kept where it
+// last saw the survivor (client/shell/main.ts nearGuess); the run "title" opens the world's title, stays --title
 // seconds, and then opens the game page in the same tab, as Enter does. Each run prints its requests until the
 // `snark-first-world-frame` mark (client/shell/main.ts), with the bytes each took on the line, whether it came from the
 // cache or a 304, and its kind:
@@ -10,13 +11,15 @@
 //   landmarks     the map's landmark manifests and boot files, which the join waits for
 //   map waited    map.json, the head and the parts firstFrameParts names at the spawn
 //   not waited    the rest: late files fetched early, posters, sounds' rows, map parts past the rule
-// The asset worker's own requests are not seen (they are its target's, not the page's). Writes <run>-<mbit>mbit.json and
+// --nowarm has the page skip the shader warm-up (client/shell/main.ts), which on a slow card can hold the frame 30 s
+// after the map is in. The asset worker's own requests are not seen (they are its target's, not the page's). Writes <run>-<mbit>mbit.json and
 // first-wait.txt into --out. The client must be built (bun run build), and --dist names another.
 
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { startServer } from "../server/main.ts";
+import { placeKey } from "../client/core/entry-state.ts";
 import { firstFrameParts } from "../client/core/mapload.ts";
 import { CHROME_FLAGS, findChrome } from "./chrome.ts";
 import { devtools, headOf, linkApart, tripPlaces } from "./map/trip.ts";
@@ -66,7 +69,7 @@ function kinds(dist: string, map: string, x: number, z: number): (file: string) 
 }
 
 /** One run over a link of `mbit`: every request until the first world frame. */
-async function run(opts: { name: "cold" | "title"; map: string; dist: string; mbit: number; latency: number; cpu: number; title: number; chrome: string; out: string }): Promise<string[]> {
+async function run(opts: { name: "cold" | "known" | "title"; map: string; dist: string; mbit: number; latency: number; cpu: number; title: number; chrome: string; out: string; nowarm: boolean }): Promise<string[]> {
   const head = headOf(opts.map);
   const { from } = tripPlaces(head);
   const kind = kinds(opts.dist, opts.map, from.x, from.z);
@@ -83,7 +86,7 @@ async function run(opts: { name: "cold" | "title"; map: string; dist: string; mb
     const asked = new Map<string, Asked>();
     let stage = 0;
     let zero = 0;
-    const game = `http://127.0.0.1:${link.port}/?quick=1&name=wait`;
+    const game = `http://127.0.0.1:${link.port}/?quick=1&name=wait${opts.nowarm ? "&nowarm" : ""}`;
     page.on("Network.requestWillBeSent", (p) => {
       if (p.type === "Document" && p.request.url === game) zero = p.timestamp;
       // A redirect keeps its id: the first leg is kept under a name of its own.
@@ -109,13 +112,14 @@ async function run(opts: { name: "cold" | "title"; map: string; dist: string; mb
     await page.send("Network.enable", { maxTotalBufferSize: 0, maxResourceBufferSize: 0 });
     await page.send("Page.enable");
     if (opts.cpu > 1) await page.send("Emulation.setCPUThrottlingRate", { rate: opts.cpu });
+    if (opts.name === "known") await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem(${JSON.stringify(placeKey("/", "wait"))}, ${JSON.stringify(JSON.stringify({ x: from.x, z: from.z }))})` });
     let titleBytes = 0;
     if (opts.name === "title") {
       await page.send("Page.navigate", { url: `http://127.0.0.1:${link.port}/` });
       await Bun.sleep(opts.title * 1000);
       titleBytes = [...asked.values()].reduce((n, a) => n + a.wire, 0);
-      stage = 1;
     }
+    stage = 1;
     await page.send("Page.navigate", { url: game });
     const t0 = performance.now();
     let mark: number | null = null;
@@ -134,7 +138,7 @@ async function run(opts: { name: "cold" | "title"; map: string; dist: string; mb
     writeFileSync(join(opts.out, `${opts.name}-${opts.mbit}mbit.json`), JSON.stringify({ mark, titleBytes, rows }, null, 1));
     const kib = (n: number): string => (n / 1024).toFixed(1).padStart(8);
     const sec = (ms: number | null): string => (ms === null ? "   after" : (ms / 1000).toFixed(2).padStart(8));
-    say(`${opts.name === "title" ? `the title for ${opts.title} s, then the game` : "the game page cold"} over ${opts.mbit} Mbit/s, ${opts.latency} ms there and back${opts.cpu > 1 ? `, CPU / ${opts.cpu}` : ""}, on ${head.id}: first world frame at ${(mark / 1000).toFixed(2)} s`);
+    say(`${opts.name === "title" ? `the title for ${opts.title} s, then the game` : opts.name === "known" ? "the game page cold, its place known" : "the game page cold"} over ${opts.mbit} Mbit/s, ${opts.latency} ms there and back${opts.cpu > 1 ? `, CPU / ${opts.cpu}` : ""}, on ${head.id}: first world frame at ${(mark / 1000).toFixed(2)} s`);
     if (opts.name === "title") say(`  the title took ${kib(titleBytes)} KiB on the line before Enter`);
     say(`     start      end      KiB  how     kind         file`);
     for (const r of rows) say(`  ${sec(r.start)} ${sec(r.end)} ${kib(r.wire)}  ${r.how.padEnd(7)} ${r.kind.padEnd(12)} ${r.file}`);
@@ -165,9 +169,9 @@ if (import.meta.main) {
   if (!existsSync(join(dist, "index.html"))) throw new Error(`${dist} holds no built client: bun run build`);
   mkdirSync(out, { recursive: true });
   const lines: string[] = [];
-  for (const name of value("--runs", "cold,title").split(",") as ("cold" | "title")[]) {
+  for (const name of value("--runs", "cold,title").split(",") as ("cold" | "known" | "title")[]) {
     for (const mbit of value("--mbit", "5,20").split(",").map(Number)) {
-      lines.push(...(await run({ name, map, dist, mbit, latency: Number(value("--latency", "100")), cpu: Number(value("--cpu", "1")), title: Number(value("--title", "15")), chrome, out })), "");
+      lines.push(...(await run({ name, map, dist, mbit, latency: Number(value("--latency", "100")), cpu: Number(value("--cpu", "1")), title: Number(value("--title", "15")), chrome, out, nowarm: process.argv.includes("--nowarm") })), "");
     }
   }
   writeFileSync(join(out, "first-wait.txt"), lines.join("\n"));

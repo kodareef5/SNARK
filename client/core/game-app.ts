@@ -250,6 +250,8 @@ export class GameApp {
   /** The world's sounds' code (sound-late.ts), which comes after the first frame, as the sounds' rows do (D1107). */
   static late: SoundCode | null = null;
   private soundAsked = false;
+  /** Whether the first frame is drawn and the code it did not wait for asked for (askLate). */
+  private lateAsked = false;
   /** What fetches the debug bar's part that needs the browser, which the shell sets (client/debug/debug-port.ts). */
   debugPort: (() => Promise<DebugPort>) | null = null;
   private debugAsked = false;
@@ -367,8 +369,6 @@ export class GameApp {
     // The inventory pictures the build drew, fetched as they are first shown.
     if (stream?.manifest.icons) new Icons(stream.manifest, reg.defs).install(this.ui.frame);
     installFieldIcons(this.ui.frame);
-    // The Storage tab's page comes as its own file, which the first frame does not wait for, and draws with these (D906).
-    void import("./ui/storage.ts").then((m) => (this.ui.screen<MenuScreen>("menu").storage = new m.StoragePage({ textWidth, wrapText, glass })), () => {});
     this.supply = new SupplyView(reg, pack);
     // Whoever else follows structure rows adds itself the same way; each is told in the order it was added.
     hearStructures(session, (was, kind, x, y, z, hpWas, hp, cause) => {
@@ -1085,6 +1085,24 @@ export class GameApp {
     return true;
   }
 
+  /**
+   * Asks for the app's code the first frame did not wait for, once the shell has drawn it: the sounds (a page starts
+   * muted), then the Storage tab's page. Until each comes nothing is heard and the tab is empty.
+   */
+  askLate(): void {
+    if (this.lateAsked) return;
+    this.lateAsked = true;
+    this.askSounds();
+    void import("./ui/storage.ts").then((m) => (this.ui.screen<MenuScreen>("menu").storage = new m.StoragePage({ textWidth, wrapText, glass })), () => {});
+  }
+
+  /** The sounds' code asked for, once the first frame is drawn and there is a device to play on. */
+  private askSounds(): void {
+    if (!this.lateAsked || !this.split || GameApp.late || this.soundAsked) return;
+    this.soundAsked = true;
+    void import("./sound-late.ts").catch(() => (this.soundAsked = false));
+  }
+
   /** Asks for the vehicles' code once a world frame is drawn; the first frame waits for it while the own body is seated. */
   private waitsForVehicles(): boolean {
     const s = this.session;
@@ -1162,11 +1180,8 @@ export class GameApp {
       this.ui.frame.images[IMAGE_MAP] = chart.full.image;
     }
     const scene = (f.scene = this.scene);
-    // The sound library starts once the sounds' rows and its code have come; the code is asked for once there is a device.
-    if (this.split && !GameApp.late && !this.soundAsked) {
-      this.soundAsked = true;
-      void import("./sound-late.ts").catch(() => (this.soundAsked = false));
-    }
+    // The sound library starts once the sounds' rows and its code have come; a code that failed to come is asked for again.
+    this.askSounds();
     const code = GameApp.late;
     if (this.split && code && !this.sounds && this.stream!.manifest.sounds) {
       this.sounds = new code.Sounds(this.stream!.manifest, this.split.sounds, this.reg, (kind) => this.scene!.characters.creature(kind), this.soundDecoder ?? undefined, this.pack.header.details?.sheets ?? []);

@@ -172,6 +172,10 @@ test("code a page needs only after its first frame is not in the script the firs
     "client/core/soul-show.ts",
     "client/core/render/soul-stream.ts",
     "client/core/render/soul-pop.ts",
+    "client/core/render/splash-late.ts",
+    "client/core/render/planted-late.ts",
+    "client/core/texgen/late.ts",
+    "client/core/shot-strikes-late.ts",
     "client/core/ragdoll-late.ts",
     "client/core/ragdoll.ts",
     "client/core/view/fallen.ts",
@@ -257,6 +261,25 @@ test("the browser requests city rendering after it draws the first world frame",
   const firstDraw = shell.indexOf("renderer.draw(packet)");
   expect(firstDraw).toBeGreaterThan(-1);
   expect(shell.indexOf('import("../core/render/city-late.ts")')).toBeGreaterThan(firstDraw);
+});
+
+test("the page asks for the late files its boot does not wait for once the first frame is drawn", () => {
+  const shell = readFileSync(join(CLIENT, "shell/main.ts"), "utf8");
+  const from = shell.indexOf("const askLate = (): void => {"), to = shell.indexOf("\n  };", from);
+  const late = shell.slice(from, to);
+  const asking = (file: string): string => `import(${JSON.stringify(file)})`;
+  const files = ["../core/render/splash-late.ts", "../core/soul-late.ts", "../core/render/planted-late.ts", "../core/texgen/late.ts", "../core/render/orb-late.ts", "./screen-video.ts", "../core/assets/frames.ts"];
+  // Each is asked for in that one place alone, the app's own and the sounds' rows with them.
+  expect(from).toBeGreaterThan(-1);
+  for (const file of files) expect([late.includes(asking(file)), shell.split(asking(file)).length - 1], file).toEqual([true, 1]);
+  expect([late.includes("app.askLate()"), late.includes("fetchSounds("), shell.split("fetchSounds(").length - 1]).toEqual([true, true, 1]);
+  // Which runs once the first frame is drawn, and at no other time.
+  const calls = [...shell.matchAll(/(?<!\.)\baskLate\(\);/g)].map((m) => m.index);
+  expect([calls.length, calls[0]! > shell.indexOf("renderer.draw(packet)")]).toEqual([1, true]);
+  // The app's: the sounds and the Storage tab, asked for only from askLate.
+  const app = readFileSync(join(CLIENT, "core/game-app.ts"), "utf8");
+  const own = app.slice(app.indexOf("  askLate(): void {"), app.indexOf("  private waitsForVehicles("));
+  for (const file of ["./sound-late.ts", "./ui/storage.ts"]) expect([own.includes(asking(file)), app.split(asking(file)).length - 1], file).toEqual([true, 1]);
 });
 
 test("the page's log is the first module the page runs, and takes only the levels", () => {

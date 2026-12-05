@@ -3,7 +3,7 @@
 // rest (startup-budget.ts).
 
 import { readHead, type MapHead, type MapPart } from "../../shared/world/mapfile.ts";
-import { firstFrameParts, partDistance } from "./map-first.ts";
+import { firstFrameParts, partDistance, soonParts } from "./map-first.ts";
 import type { StartupQueue, StopSignal } from "./startup-budget.ts";
 
 const UTF8 = new (globalThis as unknown as { TextDecoder: new () => { decode(bytes: Uint8Array): string } }).TextDecoder();
@@ -109,11 +109,11 @@ export class WorldWarmup<Signal extends StopSignal = StopSignal> {
     }));
   }
 
-  private part(p: MapPart, signal: Signal) {
+  private part(p: MapPart, signal: Signal, soon = false) {
     if (p.length <= 0 || p.length > 32 * MIB) return Promise.resolve(null);
     const land = p.kind === "land";
-    const wireLimit = Math.min(p.length, land ? 2 * MIB : 512 * KIB);
-    const rank = land ? 65 : p.kind === "overview" ? 40 : 30;
+    const wireLimit = Math.min(p.length, land || p.kind === "overview" ? 2 * MIB : 512 * KIB);
+    const rank = land ? 65 : soon ? 20 : p.kind === "overview" ? 40 : 30;
     // The landmarks' definitions are owed with the rest the first frame waits for; the ground round a spawn stays a guess.
     return this.queue.ask({ url: this.base + "map/" + p.name, rank, wireLimit, decodedLimit: p.length, owed: land && this.chosen }, signal);
   }
@@ -136,5 +136,7 @@ export class WorldWarmup<Signal extends StopSignal = StopSignal> {
     const first = parts.slice(0, 24);
     const warmed = await Promise.all(first.map((p) => this.part(p, signal)));
     if (!signal.aborted && first.length > 0 && first.length === parts.length && warmed.every(Boolean)) say?.("Spawn terrain ready");
+    // The overviews the page asks for right after its first frame, if the budget has room.
+    if (!signal.aborted) await Promise.all(soonParts(head, x, z).map((p) => this.part(p, signal, true)));
   }
 }

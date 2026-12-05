@@ -31,8 +31,9 @@ export const PART_BUDGETS: Readonly<Record<PartKind | "head", number>> = { head:
 /**
  * Brotli bytes of the heaviest first frame on a map: its head and the parts the page's first frame waits for where it
  * waits longest (client/core/mapload.ts firstFrameParts): the landmarks' definitions, the ground of the sectors within
- * reach of the body, four where they meet, and the overviews within FIRST_REACH of it, four where they meet. While the
- * first frame waited for every overview, a 16 km map waited for 8.00 MB (San Francisco) to 11.33 (Los Angeles), and this
+ * reach of the body, four where they meet, and the overviews those lie in, four where they meet. Until 2026-12-05 it
+ * waited as well for the overviews within FIRST_REACH, which now come right after it. While the first frame waited for
+ * every overview, a 16 km map waited for 8.00 MB (San Francisco) to 11.33 (Los Angeles), and this
  * was 12 MiB (D812). Since the head holds the whole map coarse (map version 10), an everyday build of Miami waits for
  * 4.5 MB at most and 3.3 on average over its places (1.8 and 1.3 s at 20 Mbit/s, the phone link the asset bench takes).
  */
