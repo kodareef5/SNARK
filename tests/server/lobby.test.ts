@@ -1,8 +1,14 @@
 // The lobby site: its list's states, order and filters (client/core/lobby.ts), and what its build takes (tools/site.ts).
 
 import { expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { worldUrl } from "../../client/core/address.ts";
 import { featuredFirst, lobby, lobbyFilter, lobbyMaps, playTarget, typedAddress } from "../../client/core/lobby.ts";
+import { WIKI_FILE_MOST, buildSite, fill, siteOf, wikiTakes } from "../../tools/site.ts";
+
+const ROOT = resolve(import.meta.dir, "../..");
 
 /** A list's row for a world at `host`, online and open unless `more` says otherwise. */
 const row = (host: string, more: Record<string, unknown> = {}) => ({
@@ -75,6 +81,73 @@ test("a world's address ends in a slash, without its page's name, query or fragm
 
 test("a typed address is taken as HTTPS unless it names its scheme, and nonsense is refused in plain words", () => {
   const home = "https://lobby.example.org/";
-  expect([typedAddress(" play.example.org/miami ", home), typedAddress("http://localhost:8787", home)]).toEqual(["https://play.example.org/miami/", "http://localhost:8787/"]);
-  for (const bad of ["", "   ", "ftp://play.example.org", "not an address"]) expect(() => typedAddress(bad, home)).toThrow("Enter a world's address");
+  expect([typedAddress(" play.example.org/miami ", home), typedAddress("http://localhost:8787", home), typedAddress("http://[::1]:8787/x", home)]).toEqual(["https://play.example.org/miami/", "http://localhost:8787/", "http://[::1]:8787/x/"]);
+  for (const bad of ["", "   ", "ftp://play.example.org", "not an address", "miami", "https://"]) expect(() => typedAddress(bad, home)).toThrow("Enter a world's address");
+});
+
+test("site.json passes as written, and each thing wrong with one is named in plain words", () => {
+  const ours = JSON.parse(readFileSync(join(ROOT, "site/site.json"), "utf8"));
+  expect(siteOf(ours)).toEqual(ours);
+  const said = (raw: unknown): string => {
+    try {
+      siteOf(raw);
+      return "";
+    } catch (e) {
+      return (e as Error).message;
+    }
+  };
+  const wrong = said({
+    ...ours, name: " ", colour: "blue", links: { wiki: "wiki", repository: "javascript:alert(1)", discord: "/discord" }, directories: ["/directory", "two lists"],
+    hosts: [{ name: "Harbor", url: "harbor.example.com", note: "" }],
+  });
+  for (const part of ["site/site.json is not right", '"colour" is not a setting', "name is words", "links.wiki", "links.repository", "links.discord", "directories is", "host 1: url"]) expect(wrong).toContain(part);
+  expect([said([]), said({ ...ours, hosts: "none" })].map((m) => m.split("\n")[1])).toEqual(["  it is { name, tagline, links, directories, hosts }", "  hosts is a list of { name, url, note }, or []"]);
+});
+
+test("the built site holds site.json's words as text, the lists it reads, and only the links it has somewhere to go", async () => {
+  const out = mkdtempSync(join(tmpdir(), "snark-site-"));
+  try {
+    const site = siteOf({
+      name: "Reef & <Sons>", tagline: 'Say "hello"', links: { wiki: "/wiki/", repository: "https://code.example.org/reef", discord: "https://discord.gg/reef" },
+      directories: ["/directory", "https://lists.example.org/directory"], hosts: [{ name: "Harbor <b>", url: "https://harbor.example.com/?a=1&b=2", note: "By the hour." }],
+    });
+    const built = await buildSite(site, out);
+    const page = readFileSync(join(out, "index.html"), "utf8"), host = readFileSync(join(out, "host/index.html"), "utf8");
+    expect(built.files.map((f) => f.replace(/\.[0-9a-f]{12}\./, ".")).sort()).toEqual(["emblem.webp", "hero.webp", "host/index.html", "index.html", "lobby.js", "site.css"]);
+    for (const html of [page, host]) {
+      expect(html).not.toContain("{{");
+      expect(html).toContain("Reef &#38; &#60;Sons&#62;");
+      expect(html).toContain('<a href="https://harbor.example.com/?a=1&#38;b=2" rel="noopener">Harbor &#60;b&#62;</a><span>By the hour.</span>');
+      expect(html).toContain('<a href="https://code.example.org/reef" rel="noopener">Source code</a><a href="https://discord.gg/reef" rel="noopener">Discord</a>');
+      // Nothing was built at /wiki/, so no link goes there.
+      expect(html).not.toContain("/wiki/");
+      for (const [, file] of html.matchAll(/(?:src|href)="((?:\.\.\/)?[\w.]+\.(?:css|js|webp))"/g)) expect(existsSync(join(out, file!.replace("../", "")))).toBe(true);
+    }
+    expect(page).toContain('data-directories="/directory https://lists.example.org/directory"');
+    expect(page).toContain("Say &#34;hello&#34;");
+    expect(host).toContain('href="https://github.com/kodareef5/SNARK/blob/main/deploy/README.md"');
+    expect(built.said.join("\n")).toContain("wiki is not on the pages");
+    expect(() => fill("<p>{{nothing}}</p>", {})).toThrow("{{nothing}}");
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test("a wiki copy takes the small files its pages name beside it, and says what it leaves", () => {
+  const page = `<link rel="preload" href="/assets/hud-font.0123.ttf" as="font"><link rel="stylesheet" href="/wiki/wiki.css"><a href="/">Home</a><a href="/source/">Source</a>
+    <a href="/assets/hud-font-license.txt">licence</a><img src="/wiki/media/rex.png" srcset="/wiki/media/rex-small.png 320w, /title/snark-emblem.webp 480w">
+    <button data-view="/studio.html?id=core%3Arex&amp;model=%2Fwiki%2Fmedia%2Fmodel-rex.json">View in 3D</button>
+    <button data-file="/assets/loose.4567.snsd">Play</button><button data-file="/assets/music/tide.opus">Play</button><a href="/assets/core.89ab.snpk">pack</a><a href="/assets/../secret.txt">up</a>`;
+  const css = `@font-face { font-family: Barlow; src: url("/assets/hud-font.0123.ttf"); } .icon { background: url(/assets/hud.cdef.png) } .card { background: url("/wiki/media/card.png") }`;
+  const sizes: Record<string, number> = { "/assets/hud-font.0123.ttf": 105_560, "/assets/hud-font-license.txt": 4_376, "/title/snark-emblem.webp": 48_674, "/assets/loose.4567.snsd": 27_710_393, "/assets/music/tide.opus": WIKI_FILE_MOST, "/assets/core.89ab.snpk": 9, "/studio.html": 2_272 };
+  expect(wikiTakes([page, css], (address) => sizes[address])).toEqual({
+    take: ["/assets/hud-font-license.txt", "/assets/hud-font.0123.ttf", "/assets/music/tide.opus", "/title/snark-emblem.webp"],
+    left: [
+      { address: "/assets/../secret.txt", why: "not a plain path" },
+      { address: "/assets/core.89ab.snpk", why: "a pack of the game" },
+      { address: "/assets/hud.cdef.png", why: "not in the built client" },
+      { address: "/assets/loose.4567.snsd", why: "26.4 MB" },
+      { address: "/studio.html", why: "the game's 3D view" },
+    ],
+  });
 });

@@ -66,7 +66,10 @@ export const playTarget = (worlds: readonly Listing[]): Listing | undefined => w
 export function typedAddress(typed: string, base: string): string {
   const raw = typed.trim();
   try {
-    if (raw) return worldUrl(raw.includes("://") ? raw : "https://" + raw, base);
+    // A browser takes spaces and a bare word for a host, where a world has a name with a dot.
+    const address = raw && !/\s/.test(raw) ? worldUrl(raw.includes("://") ? raw : "https://" + raw, base) : "";
+    const host = /^https?:\/\/(\[|[^/:]+)/.exec(address)?.[1] ?? "";
+    if (host === "[" || host === "localhost" || host.includes(".")) return address;
   } catch {
     // Said below, as for nothing typed.
   }

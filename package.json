@@ -37,6 +37,7 @@
     "events": "bun tools/events.ts",
     "sounds": "bun tools/sounds.ts",
     "wiki": "bun tools/wiki.ts",
+    "site": "bun tools/site.ts",
     "source": "bun tools/source.ts",
     "media": "python3 tools/release/media.py"
   },
