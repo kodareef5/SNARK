@@ -1,4 +1,4 @@
-// bun tools/dinosaurs/shark-review.ts OUTPUT [CLIP | --armor-bank | --codecs CLIENT_DIST | --compare PRIOR_PACK PRIOR_TEXTURE_FOLDER]
+// bun tools/dinosaurs/shark-review.ts OUTPUT [CLIP | --study | --armor-bank | --codecs CLIENT_DIST | --compare PRIOR_PACK PRIOR_TEXTURE_FOLDER]
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -93,7 +93,7 @@ if (mode === "--codecs") {
     still("armor-before", {...profile, mesh: oldBody, also: [oldTek]}, old);
     still("armor-profile", {...profile, also: [tek]});
     writeFileSync(join(out, "comparison.json"), JSON.stringify({before: sha256(before), current: sha256(bytes), pose: "swim", frame: 5, profile}));
-  } else if (mode) {
+  } else if (mode && mode !== "--study") {
     const action = mode === "--armor-bank" ? "swim_turn" : mode;
     const clip = rig.clips.get(action);
     if (!clip) throw new Error("Unknown clip " + mode);
@@ -112,7 +112,8 @@ if (mode === "--codecs") {
     } finally { await proc.stdin.end(); }
     if (await proc.exited !== 0) throw new Error("Could not encode " + mode);
   } else {
-    for (let i = 0; i < 32; i++) {
+    const frames = mode === "--study" ? 1 : 32;
+    for (let i = 0; i < frames; i++) {
       const suffix = String(i).padStart(2, "0"), around = 70 + i * 360 / 32;
       still("body-" + suffix, { around });
       still("saddle-" + suffix, { also: [saddle], around });

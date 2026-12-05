@@ -5,7 +5,7 @@ import sys
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from geometry import LENS, detail
+from geometry import GLASS, LENS, SERVICE, detail
 
 
 def build(level=0):
@@ -24,7 +24,15 @@ def build(level=0):
         poly.use_smooth=smooth
         for loop,(u,v) in zip(poly.loop_indices,loops,strict=True):
             u,v=.085+.83*u,.085+.83*v
-            uv.data[loop].uv=(u,v) if tile==LENS else ((tile%4+u)/4, (3-tile//4+v)/4)
+            if tile == LENS:
+                uv.data[loop].uv = (u,v)
+            else:
+                cell = SERVICE if tile == GLASS else tile
+                if tile == GLASS:
+                    u = .70+.27*u
+                elif tile == SERVICE:
+                    u *= .63
+                uv.data[loop].uv = ((cell%4+u)/4,(3-cell//4+v)/4)
     rig=bpy.data.objects['parasaur']
     for bone in rig.data.bones:
         group=obj.vertex_groups.new(name=bone.name)
