@@ -77,6 +77,7 @@ import type { Builder } from "./build.ts";
 import { FALL_FADE, FALL_NEAR, GHOST_BAD, GHOST_OK, GHOST_SLOT, OTHERS_FADE, buildReason } from "./build-words.ts";
 import { askEditor, editorNow, editsWith, plansWaiting, readHeldPlans, type EditorCode } from "./editor-load.ts";
 import { MapEventPart } from "./mapevent/part.ts";
+import { IonPart } from "./ion-part.ts";
 import { TeleportPart } from "./teleport/part.ts";
 import { MountsPart } from "./mounts-load.ts";
 import type { Hammer } from "./hammer.ts";
@@ -178,6 +179,8 @@ export class GameApp {
   readonly feed = new AirFeed();
   /** The map events told, read once their code has come (mapevent/part.ts). */
   readonly mapEvents = new MapEventPart(() => this.sounds);
+  /** The ion strikes told, drawn and heard once their code has come (ion-part.ts). */
+  readonly ion = new IonPart(() => this.sounds);
   /** The teleports told, shown once their code has come (teleport/part.ts). */
   readonly teleports = new TeleportPart(() => this.sounds);
   /** The turrets told, their heads, shots and sounds once their code has come (mounts-load.ts). */
@@ -937,6 +940,8 @@ export class GameApp {
       ["feed", this.feed],
       // The map events told, read and handed to the scene at the tick the remote bodies are shown at.
       ["map events", this.mapEvents],
+      // The ion strikes told, handed to the scene at the render clock.
+      ["ion", this.ion],
       ["mounts", this.mounts],
       // The vehicles that would start, marked for a moment as they come near or are aimed at.
       ["shimmer", this.shimmer],

@@ -336,6 +336,8 @@ export const S_MOUNTS = serverKind();
 export const S_CHUNK_SEEN = serverKind();
 /** A complete set of distant road lights at a world tick (shared/net/road-lights.ts). Unreliable. */
 export const S_ROAD_LIGHTS = serverKind();
+/** The ion cannon's warning, strike, calling off, and its answer to the asker (shared/net/ion.ts). Reliable. */
+export const S_ION = serverKind();
 
 export const REJECT_VERSION = 1;
 export const REJECT_CONTENT = 2;
@@ -613,7 +615,7 @@ export const CMD_COMPANION = command();
 export const CMD_EYE = command();
 /** A creature search from a linked uplink, the tribe's tame list, or a spot on what a search found: an op and its fields (shared/net/found.ts). */
 export const CMD_SEARCH = command();
-/** An ion strike from a linked uplink: the dish's id varint, then the place x f32, z f32. */
+/** An ion strike from a linked uplink (shared/net/ion.ts): the dish's id uint53, 0 for the nearest serving the desk, then the place x f32, z f32. */
 export const CMD_ION = command();
 /** Chunks from its own within which a client says what it kept: the server's structRadius and the one more it lets go at. */
 export const HAVE_REACH = 4;

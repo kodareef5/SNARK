@@ -186,6 +186,7 @@ import { SightFeed } from "./sight-feed.ts";
 import { SkySight } from "./may-see.ts";
 import { SkyEyes } from "./sky-eye.ts";
 import { Search } from "./search.ts";
+import { Ion } from "./ion.ts";
 import type { ClipSet } from "../shared/anim/clip.ts";
 import { defaultLook } from "../shared/anim/look.ts";
 import { F_ALIVE, F_GROUNDED, GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../shared/sim/entities.ts";
@@ -367,6 +368,8 @@ export interface Host {
   readonly skyEye: SkyEyes;
   /** The uplink's creature search, tame list and spots from afar (server/search.ts). */
   readonly search: Search;
+  /** The uplink's ion cannon: a strike called from a desk, its warning and its fall (server/ion.ts). */
+  readonly ion: Ion;
   /** The creature packages' modules, each still doing nothing. */
   readonly corpses: Corpses;
   /** Changes to a made survivor's look: cuts, dyes and remakes (server/people/look.ts). */
@@ -2773,6 +2776,20 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     unspot: (team, e) => tactical.unspot(team, e),
   });
   creatures.onAdopt.on((e, rec) => search.adopted(e, rec));
+  // Ion cannon: a desk's strike burns a charge from its dish, warns for its seconds, then comes down as the caller's blast.
+  const ion = new Ion({
+    world, game, records, coverage, items, combat,
+    dish: (id) => {
+      const d = devices.byId.get(id);
+      return d && d.ref >= 0 && d.bound.def.sky ? { rec: d.rec, team: d.team, x: d.x, z: d.z, name: d.name } : null;
+    },
+    dishes: () => [...devices.byId.keys()],
+    boom: (x, y, z, radius, by, item, surface, made, nx, ny, nz) => projectiles.boom(x, y, z, radius, by, undefined, item, surface, made, 0, nx, ny, nz),
+    isDown: (e) => game.players.isDown(e),
+    log: (team, text) => void tribes.writeLog(team, text),
+  });
+  ion.operating = (c) => (emotes.playingOf(c.ent) === CHAINS.desk.exit ? -1 : rest.seatedAt(c));
+  devices.onAdded.on((id) => ion.loaded(id));
   world.trust.alliances.changed.on(teams => {
     for (const c of game.clients) if (c?.active && !c.closed && teams.has(records.byPid.get(c.pid)?.team ?? 0)) game.replication.refillAll(c);
   });
@@ -3100,6 +3117,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     { step: () => projectiles.flush() },
     // After this tick's shots and missiles, so the kinds hear of what they did in the same tick.
     mapEvents,
+    // An ion strike lands with the tick's other blasts, before building, so what it breaks falls from this tick.
+    { step: () => ion.step() },
     physics(loose, LANE_ROW.loose),
     physics(sportsBalls, LANE_ROW.sports),
     clouds,
@@ -3167,7 +3186,6 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     ...(harvest ? [{ replicate: (c: Client) => harvest.sync(c) }] : []),
     { replicate: (c) => tactical.sync(c) },
     { replicate: (c) => sight.sync(c) },
-    skySight,
     roadLights,
     { replicate: (c) => supply.sync(c) },
     { replicate: (c) => airSupport.sync(c) },
@@ -3235,6 +3253,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     skySight,
     skyEye,
     search,
+    ion,
     corpses,
     relook,
     loot,

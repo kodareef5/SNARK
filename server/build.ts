@@ -107,6 +107,9 @@ interface Claim {
   cache: EntityRecord | null;
 }
 
+/** Harmed pieces `hurtAt` holds before it drops those past their repair wait. */
+const HURT_KEPT = 8192;
+
 export class Build {
   /** Counters. `fallen` counts pieces that fell when their support went. */
   placed = 0;
@@ -144,6 +147,8 @@ export class Build {
   private readonly pose: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
   /** Ticks, by ref. Entries are dropped once they no longer matter. */
   private readonly hurtAt = new Map<number, number>();
+  /** The size of `hurtAt` past which its old entries are dropped next: twice what a drop left, so a raid's hits do not each walk it. */
+  private hurtCap = HURT_KEPT;
   private readonly placedAt = new Map<number, number>();
   /** The tick this server began at. A harmed piece with no entry in `hurtAt` counts as harmed then, so a restart ends no cooldown. */
   private readonly bootAt: number;
@@ -665,7 +670,10 @@ export class Build {
   /** Records harm at tick `at`, which starts the repair cooldown. */
   hurt(ref: number, at = this.ctx.world.tick): void {
     this.hurtAt.set(ref, at);
-    if (this.hurtAt.size > 8192) this.forget(this.hurtAt, this.repairWait());
+    if (this.hurtAt.size > this.hurtCap) {
+      this.forget(this.hurtAt, this.repairWait());
+      this.hurtCap = Math.max(HURT_KEPT, this.hurtAt.size * 2);
+    }
   }
 
   /** In ticks. */
