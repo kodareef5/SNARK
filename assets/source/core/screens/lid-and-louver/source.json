@@ -10,6 +10,7 @@
   "poster": 1,
   "audio": false,
   "types": [
-    "billboard"
+    "billboard",
+    "tv"
   ]
 }

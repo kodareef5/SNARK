@@ -22,6 +22,8 @@ export interface LibraryDoc {
   curatedStrip?: true;
   /** The types whose starter channels this library has taken; a doc without it took the ball's alone. */
   seeded?: ScreenType[];
+  /** Starter channels offered once to libraries that already had their type. */
+  added?: string[];
 }
 
 /** An upload checked and in place but not yet published, with what its boxes said. */
@@ -41,6 +43,7 @@ export interface Pending {
 
 /** A default channel as the starter file lists it: its name, its clips' ids in order, and whether it shuffles. */
 export interface StarterChannel {
+  readonly add?: boolean;
   readonly name: string;
   readonly items: readonly string[];
   readonly shuffle?: boolean;
@@ -138,13 +141,15 @@ function freeName(name: string, taken: ReadonlySet<string>): string {
 function seedTypes(doc: LibraryDoc, starters: Starters, now: number): void {
   const seeded = [...(doc.seeded ?? OLD_SEEDED)], hidden = new Set(doc.hidden), byId = new Map(starters.clips.map((c) => [c.id, c]));
   const taken = new Set(doc.channels.map((c) => c.name));
+  const added = new Set(doc.added);
   for (const type of starterTypes(starters)) {
-    if (seeded.includes(type)) continue;
-    seeded.push(type);
-    if (doc.channels.some((c) => channelType(c) === type)) continue;
+    const introduce = !seeded.includes(type) && !doc.channels.some((c) => channelType(c) === type);
+    if (!seeded.includes(type)) seeded.push(type);
     let first = "";
     for (const c of starters.channels) {
-      if ((c.type ?? "orb") !== type || doc.channels.length >= CHANNELS_MAX) continue;
+      if ((c.type ?? "orb") !== type || (!introduce && (!c.add || added.has(c.name)))) continue;
+      if (c.add) added.add(c.name);
+      if (doc.channels.length >= CHANNELS_MAX) continue;
       const items = c.items.filter((id) => !hidden.has(id) && byId.has(id) && offeredOn({ types: doc.types?.[id] ?? byId.get(id)!.types }, type));
       if (items.length === 0) continue;
       const name = freeName(c.name, taken);
@@ -152,11 +157,12 @@ function seedTypes(doc: LibraryDoc, starters: Starters, now: number): void {
       doc.channels.push({ name, items, shuffle: c.shuffle === true, epoch: now, ...(type !== "orb" ? { type } : {}), ...(c.still ? { still: c.still } : {}) });
       first ||= name;
     }
-    if (!first || type === "orb") continue;
+    if (!introduce || !first || type === "orb") continue;
     const at = doc.screens.findIndex((s) => s.screen === type);
     if (at < 0) doc.screens.push(defaultScreen(type, first));
     else if (doc.screens[at]!.show === "scenes") doc.screens[at] = { ...doc.screens[at]!, show: first };
   }
+  if (added.size) doc.added = [...added];
   doc.seeded = SCREENS.filter((t) => seeded.includes(t));
 }
 
@@ -204,6 +210,7 @@ export class VideoLibrary {
       screens: SCREENS.map((id) => (id === "orb" ? (strip ? { ...defaultScreen(id), show: STRIP } : defaultScreen(id)) : defaultScreen(id, this.starters.channels.find((c) => (c.type ?? "orb") === id)?.name))),
       hidden: [],
       seeded: starterTypes(this.starters),
+      added: this.starters.channels.filter((c) => c.add).map((c) => c.name),
     };
     if (strip?.items.some((id) => id !== FORMER_STRIP_CLIP)) fresh.curatedStrip = true;
     if (db.query("INSERT OR IGNORE INTO library (id,revision,doc) VALUES (1,0,?)").run(JSON.stringify(fresh)).changes > 0) this.writes++;
@@ -225,7 +232,7 @@ export class VideoLibrary {
       const ids = new Set(read.clips.map((c) => c.id));
       // A channel keeps the clips the file holds; one left with none is left out.
       const channels = (read.channels ?? [])
-        .map((c) => ({ name: c.name, items: c.items.filter((id) => ids.has(id)), shuffle: c.shuffle === true, ...(c.type ? { type: c.type } : {}), ...(c.still ? { still: c.still } : {}) }))
+        .map((c) => ({ ...(c.add ? { add: true } : {}), name: c.name, items: c.items.filter((id) => ids.has(id)), shuffle: c.shuffle === true, ...(c.type ? { type: c.type } : {}), ...(c.still ? { still: c.still } : {}) }))
         .filter((c) => c.items.length > 0);
       this.starters = { clips: read.clips.map((c) => ({ ...c, starter: true })), channels };
     } catch {
@@ -250,7 +257,7 @@ export class VideoLibrary {
     const strip = this.starters.channels.find((c) => c.name === STRIP);
     if (!doc.curatedStrip && strip?.items.some((id) => id !== FORMER_STRIP_CLIP)) return true;
     const seeded = doc.seeded ?? OLD_SEEDED;
-    return starterTypes(this.starters).some((t) => !seeded.includes(t));
+    return starterTypes(this.starters).some((t) => !seeded.includes(t)) || this.starters.channels.some((c) => c.add && !doc.added?.includes(c.name));
   }
 
   /** Brings an older doc up to the starters once, taking the same write lock as an admin edit. */

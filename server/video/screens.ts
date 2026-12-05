@@ -3,7 +3,7 @@
 import { TICK_RATE } from "../../shared/coords.ts";
 import { OWN_SCREEN } from "../../shared/net/protocol.ts";
 import { isDay } from "../../shared/sim/clock.ts";
-import { SCREENS, defaultScreen, heldSceneOf } from "../../shared/video/clip.ts";
+import { SCREENS, channelType, defaultScreen, heldSceneOf, type ScreenType } from "../../shared/video/clip.ts";
 import { onceShowing, screenAt, type Playing } from "../../shared/video/programme.ts";
 import { NO_CHANNEL, NO_CLIP, SCREEN_FACING, SCREEN_FILL, SCREEN_ONCE, SCREEN_SOUND, SHOW_SCENES, SHOW_VIDEO, writeScreens, type ScreenState } from "../../shared/video/screen.ts";
 import { orbOnly } from "../../shared/world/orb.ts";
@@ -60,6 +60,15 @@ export class ScreenFeed {
     this.world = world;
   }
 
+  offered(type: ScreenType): readonly string[] {
+    return this.view?.doc.channels.filter((c) => channelType(c) === type).map((c) => c.name) ?? [];
+  }
+
+  standing(type: ScreenType): string {
+    const show = this.view?.screens.get(type)?.show;
+    return show && this.view?.channels.has(show) ? show : "";
+  }
+
   /** Registers OWN_SCREEN with the game, which sends it on a welcome and after each change. */
   attach(game: GameServer): void {
     game.own.add<number>({ kind: OWN_SCREEN, version: () => (this.view ? this.version : undefined), write: (w) => writeScreens(w, this.states) });
@@ -83,11 +92,12 @@ export class ScreenFeed {
     const wall = at ?? Date.now();
     const view = this.view!;
     const index = new Map(view.manifest.map((c, i) => [c.id, i]));
+    const origin = this.states[0]?.wall ?? startTick(this.world.tick, wall, 0);
     let changed = this.states.length !== SCREENS.length;
     SCREENS.forEach((id, i) => {
       const screen = view.screens.get(id) ?? defaultScreen(id);
       const now = screenAt(screen, view.channels, view.timed, wall, night), was = this.playing[i] ?? null;
-      const s = this.states[i] ?? (this.states[i] = { manifest: "", show: SHOW_SCENES, flags: 0, clip: NO_CLIP, start: 0, next: NO_CLIP, scene: -1, channel: NO_CHANNEL, epoch: 0 });
+      const s = this.states[i] ?? (this.states[i] = { wall: origin, manifest: "", show: SHOW_SCENES, flags: 0, clip: NO_CLIP, start: 0, next: NO_CLIP, scene: -1, channel: NO_CHANNEL, epoch: 0 });
       const once = onceShowing(screen, view.timed, wall) && !(screen.night && !night);
       const flags = (screen.mode === "facing" ? SCREEN_FACING : 0) | (screen.fill ? SCREEN_FILL : 0) | (screen.sound ? SCREEN_SOUND : 0) | (once ? SCREEN_ONCE : 0);
       const same = !!now && !!was && now.clip === was.clip && now.start === was.start;
@@ -96,8 +106,8 @@ export class ScreenFeed {
       const epoch = channel ? (this.epochs[i] === channel.epoch && s.channel === at ? s.epoch : startTick(this.world.tick, wall, channel.epoch)) : 0;
       this.epochs[i] = channel ? channel.epoch : NaN;
       const next: ScreenState = now
-        ? { manifest: view.manifestId, show: SHOW_VIDEO, flags, clip: index.get(now.clip) ?? NO_CLIP, start: same ? s.start : startTick(this.world.tick, wall, now.start), next: now.next === null ? NO_CLIP : (index.get(now.next) ?? NO_CLIP), scene: heldSceneOf(screen.show), channel: at >= 0 ? at : NO_CHANNEL, epoch }
-        : { manifest: view.manifestId, show: SHOW_SCENES, flags, clip: NO_CLIP, start: 0, next: NO_CLIP, scene: heldSceneOf(screen.show), channel: NO_CHANNEL, epoch: 0 };
+        ? { wall: origin, manifest: view.manifestId, show: SHOW_VIDEO, flags, clip: index.get(now.clip) ?? NO_CLIP, start: same ? s.start : startTick(this.world.tick, wall, now.start), next: now.next === null ? NO_CLIP : (index.get(now.next) ?? NO_CLIP), scene: heldSceneOf(screen.show), channel: at >= 0 ? at : NO_CHANNEL, epoch }
+        : { wall: origin, manifest: view.manifestId, show: SHOW_SCENES, flags, clip: NO_CLIP, start: 0, next: NO_CLIP, scene: heldSceneOf(screen.show), channel: NO_CHANNEL, epoch: 0 };
       if (next.manifest !== s.manifest || next.show !== s.show || next.flags !== s.flags || next.clip !== s.clip || next.start !== s.start || next.next !== s.next || next.scene !== s.scene || next.channel !== s.channel || next.epoch !== s.epoch) {
         Object.assign(s, next);
         changed = true;

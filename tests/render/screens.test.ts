@@ -16,6 +16,8 @@ import { CityStatics } from "../../shared/world/city.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
+import { SOURCE_CHANNEL, SOURCE_OFF, sourceWord } from "../../shared/video/source.ts";
+
 const BILLBOARD: ScreenFace = { type: "billboard", face: [-7.4, 7.4, 9.55, 14.4, 1.55], led: true };
 const TV: ScreenFace = { type: "tv", face: [-0.5, 0.5, 0.6, 1.2, 0.05] };
 /** Kinds: 1 a billboard, 2 a TV, 3 a bare billboard with no face. */
@@ -165,9 +167,9 @@ test("a picture fills its face cropped, or fits it whole with bars, keeping its 
   expect(r()).toEqual([1, 0.583, 0, 0.209]);
   pictureCrop(wide, billboard, false, out);
   expect(r()).toEqual([1.716, 1, -0.358, 0]);
-  // A 3:1 picture filling a 16:9 TV keeps its middle columns; fitted, the face runs past its top and bottom.
+  // A wide ad keeps its edges on a TV even with fill selected.
   pictureCrop(3, wide, true, out);
-  expect(r()).toEqual([0.593, 1, 0.204, 0]);
+  expect(r()).toEqual([1, 1.688, 0, -0.344]);
   pictureCrop(3, wide, false, out);
   expect(r()).toEqual([1, 1.688, 0, -0.344]);
   // The Screens page's preview reads the same crop.
@@ -204,4 +206,17 @@ test("a small billboard is drawn as far as its size carries: a face under half a
   s.add(2, 1300, 0, 1000 + REACH.reach * 0.3, FACING, 0, 1);
   list = finder.find({ structs: s }, cam, REACH);
   expect(Array.from(list.kind.subarray(0, list.count))).toEqual([2, 1]);
+});
+
+test("a face keeps its tuning as nearer sets move ahead and an off set drops out", () => {
+  const s = store(), finder = new FaceFinder(FACES), cam = eye();
+  const far = s.add(2, 1280, 0, 1030, FACING, 0, 1);
+  const near = s.add(2, 1280, 0, 1020, FACING, 0, 1);
+  const tuned = sourceWord(SOURCE_CHANNEL, 0xffffffff);
+  s.setScreenSource(far, tuned);
+  let list = finder.find({ structs: s }, cam, REACH);
+  expect([...list.source.slice(0, list.count)]).toEqual([0, tuned]);
+  s.setScreenSource(near, SOURCE_OFF);
+  list = finder.find({ structs: s }, cam, REACH);
+  expect([list.count, list.seen, list.source[0], list.ref[0]]).toEqual([1, 1, tuned, far]);
 });

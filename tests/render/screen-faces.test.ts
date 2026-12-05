@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { coreRegistry } from "../fixtures/world.ts";
 import { WAIT_FOR_ART } from "../../client/core/video/sync.ts";
 import type { VideoLike } from "../../client/core/video/player.ts";
+import { SOURCE_CHANNEL, channelKey, sourceWord } from "../../shared/video/source.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { SCREENS } from "../../shared/video/clip.ts";
 import type { ScreenFace } from "../../shared/video/face.ts";
@@ -514,4 +515,42 @@ test("a desk counts as in use where a body at its chain has its feet at the chai
   expect([...out]).toEqual([0, 0]);
   seatsTaken(list, reg.seat, [], out);
   expect([...out]).toEqual([0, 0]);
+});
+
+test("tuned sets share a decoder and layer while map TVs keep their programme", async () => {
+  const host = new Host(), screens = new FaceScreens(), p = new FramePacket();
+  screens.attach(host);
+  const list = tvs([11, 2], [12, 3], [13, 4]);
+  const source = sourceWord(SOURCE_CHANNEL, channelKey("spots"));
+  list.source[0] = list.source[1] = source;
+  const v = view();
+  screens.step(list, FACES, v, p);
+  await settle();
+  screens.step(list, FACES, { ...v, now: 16 }, p);
+  expect(host.videos).toHaveLength(2);
+  for (const el of host.videos) {
+    Object.assign(el, { readyState: 2, videoWidth: 640, videoHeight: 360 });
+    el.tick();
+  }
+  p.beginFrame();
+  screens.step(list, FACES, { ...v, now: 64 }, p);
+  const layers = screens.shows.slice(0, 3).map((s) => s.layer);
+  expect(layers[0]).toBeGreaterThanOrEqual(0);
+  expect(layers[0]).toBe(layers[1]);
+  expect(layers[0]).not.toBe(layers[2]);
+  expect([...p.faceVideo.slice(0, p.faceUploads)].filter(Boolean)).toHaveLength(2);
+});
+
+test("an edited channel falls back to the standing programme on a tuned TV", () => {
+  const programme = new Programme(), lib = readLibrary(MANIFEST)!, statesNow = states();
+  const selected = sourceWord(SOURCE_CHANNEL, channelKey("spots"));
+  const out = { item: -1, seconds: 0, before: -1, wipe: 1 };
+  Object.assign(statesNow[TV]!, { flags: SCREEN_ONCE, clip: 2, start: 200, wall: -EPOCH * TICK_RATE / 1000 });
+  programme.begin(statesNow, lib);
+  for (const ref of [4, 7]) {
+    expect(programme.at(ref, TV, statesNow, 240, 0, out, false, selected)).toMatchObject({ item: 3, seconds: 8 });
+  }
+  const renamed = readLibrary({ ...MANIFEST, channels: MANIFEST.channels.map((c) => ({ ...c, name: c.name + " live" })) });
+  programme.begin(statesNow, renamed);
+  expect(programme.at(4, TV, statesNow, 240, 16, out, false, selected).item).toBe(2);
 });

@@ -32,9 +32,11 @@ export interface ScreenState {
   channel: number;
   /** The world tick at which the channel's epoch fell; it may be before the world began. */
   epoch: number;
+  /** The world tick at Unix time zero, shared by all channels. */
+  wall: number;
 }
 
-export const newScreenState = (): ScreenState => ({ manifest: "", show: SHOW_SCENES, flags: SCREEN_FACING, clip: NO_CLIP, start: 0, next: NO_CLIP, scene: -1, channel: NO_CHANNEL, epoch: 0 });
+export const newScreenState = (): ScreenState => ({ manifest: "", show: SHOW_SCENES, flags: SCREEN_FACING, clip: NO_CLIP, start: 0, next: NO_CLIP, scene: -1, channel: NO_CHANNEL, epoch: 0, wall: 0 });
 
 /** The scene a screen holds the orb to, or `fallback` (the world's own setting) where it holds none. */
 export const heldScene = (s: ScreenState | undefined, fallback: number): number => (s && s.show === SHOW_SCENES && s.scene >= 0 ? s.scene : fallback);
@@ -44,6 +46,7 @@ export function writeScreens(w: BitWriter, screens: readonly ScreenState[]): voi
   const manifest = screens[0]?.manifest ?? "";
   w.u32(manifest ? parseInt(manifest.slice(0, 8), 16) >>> 0 : 0);
   w.u32(manifest ? parseInt(manifest.slice(8, 16), 16) >>> 0 : 0);
+  w.f64(screens[0]?.wall ?? 0);
   w.u8(screens.length);
   for (const s of screens) {
     w.u8(s.show);
@@ -60,9 +63,10 @@ export function writeScreens(w: BitWriter, screens: readonly ScreenState[]): voi
 export function readScreens(r: BitReader, out: ScreenState[]): void {
   const hi = r.u32(), lo = r.u32();
   const manifest = hi === 0 && lo === 0 ? "" : hi.toString(16).padStart(8, "0") + lo.toString(16).padStart(8, "0");
-  const count = r.u8();
+  const wall = r.f64(), count = r.u8();
   for (let i = 0; i < count; i++) {
     const s = out[i] ?? (out[i] = newScreenState());
+    s.wall = wall;
     s.manifest = manifest;
     s.show = r.u8();
     s.flags = r.u8();

@@ -82,6 +82,7 @@ export interface Recipe {
 
 /** A default channel: a name, the items' folder names in order, whether it shuffles, its type, and an image's seconds. */
 export interface DefaultChannel {
+  readonly add?: boolean;
   readonly name: string;
   readonly shuffle: boolean;
   readonly items: readonly string[];

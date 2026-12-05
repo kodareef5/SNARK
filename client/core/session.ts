@@ -3550,6 +3550,7 @@ export class ClientSession {
         if (was === 0) continue;
         if (told && (was !== now || hpWas !== Math.fround(hp))) told(was, now, rows!.x[slot]!, rows!.y[slot]!, rows!.z[slot]!, hpWas, hp, -1);
         structs.put(chunk, slot, now, rows!.x[slot]!, rows!.y[slot]!, rows!.z[slot]!, rows!.yaw[slot]!, row.owner, hp, version, PUT_AS_IS);
+        if (kind !== 0 && (row.screenSource || rows!.screenSource)) rows!.setScreenSource(slot, row.screenSource);
         if (kind !== 0 && (row.mountOnline || rows!.mountOnline)) rows!.setMountOnline(slot, row.mountOnline);
         if (kind !== 0 && (row.phaseTick !== undefined || rows!.phaseTick)) rows!.setPhaseTick(slot, row.phaseTick);
         continue;
@@ -3573,6 +3574,7 @@ export class ClientSession {
       if (told && (was !== kind || hpWas !== Math.fround(hp))) told(was, kind, x, y, z, hpWas, hp, -1);
       structs.put(chunk, slot, kind, x, y, z, yaw, row.owner, hp, version, fr, row.k0, row.k1);
       const table = structs.chunks[chunk]!;
+      if (row.screenSource || table.screenSource) table.setScreenSource(slot, row.screenSource);
       if (row.mountOnline || table.mountOnline) table.setMountOnline(slot, row.mountOnline);
       if (row.phaseTick !== undefined || table.phaseTick) table.setPhaseTick(slot, row.phaseTick);
       // A frame is its rows' owner's.

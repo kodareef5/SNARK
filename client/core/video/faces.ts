@@ -12,6 +12,7 @@ import { EMOTE_ID_BITS } from "../../../shared/anim/pose.ts";
 import type { SeatFacet } from "../../../shared/content/kinds/structures.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { COLOUR_PARTS, SCREENS, trackColour, type Channel, type Clip } from "../../../shared/video/clip.ts";
+import { SOURCE_CHANNEL, channelKey, sourceKey, sourceMode } from "../../../shared/video/source.ts";
 import { faceAspect, type ScreenFace } from "../../../shared/video/face.ts";
 import { channelAtOffset, heldFor, roundMs, type Timed } from "../../../shared/video/programme.ts";
 import { NO_CHANNEL, NO_CLIP, SCREEN_FILL, SCREEN_ONCE, manifestPath, type ScreenState } from "../../../shared/video/screen.ts";
@@ -82,6 +83,7 @@ export interface FaceLibrary {
   readonly channels: readonly Channel[];
   readonly timed: ReadonlyMap<string, Timed>;
   readonly index: ReadonlyMap<string, number>;
+  readonly byKey: ReadonlyMap<number, number>;
   readonly rounds: readonly number[];
 }
 
@@ -98,7 +100,12 @@ export function readLibrary(json: unknown): FaceLibrary | null {
     return { id: c.id, file: c.file, poster: c.poster, aspect: Number(c.width) / Number(c.height), seconds: image ? 0 : Number(c.seconds), image, track: base64Bytes(typeof c.colours === "string" ? c.colours : "") };
   });
   const channels = Array.isArray(m.channels) ? (m.channels as Channel[]).filter((c) => c && typeof c.name === "string" && Array.isArray(c.items) && Number.isFinite(c.epoch)) : [];
-  return { items, channels, timed, index, rounds: channels.map((c) => roundMs(c, timed)) };
+  const byKey = new Map<number, number>();
+  channels.forEach((c, i) => {
+    const key = channelKey(c.name);
+    byKey.set(key, byKey.has(key) ? -1 : i);
+  });
+  return { items, channels, timed, index, byKey, rounds: channels.map((c) => roundMs(c, timed)) };
 }
 
 /** A share from 0 to 1 a screen's ref hashes to, the same on every client: how far ahead in its channel it is. */
@@ -114,6 +121,7 @@ export const channelWall = (channelEpoch: number, epochTick: number, tick: numbe
 
 /** What one screen shows, kept while its type's state and its item hold. */
 interface Showing {
+  source: number;
   key: number;
   item: number;
   /** When its item began on it and when it ends: wall ms in a channel, ticks while every screen plays one item. */
@@ -142,6 +150,8 @@ export interface Shown {
 export const IN_USE_CLIP = "b4d8bad22f319a0e";
 
 export class Programme {
+  /** Tuned sets share the channel's stream. Every other screen has its own. */
+  streamRef = 0;
   private readonly shows = new Map<number, Showing>();
   private readonly keys = new Float64Array(SCREENS.length);
   private readonly was: ScreenState[] = [];
@@ -154,9 +164,9 @@ export class Programme {
     const fresh = library !== this.library;
     this.library = library;
     for (let i = 0; i < SCREENS.length; i++) {
-      const s = states[i], w = (this.was[i] ??= { manifest: "", show: 0, flags: 0, clip: NO_CLIP, start: 0, next: NO_CLIP, scene: -1, channel: NO_CHANNEL, epoch: 0 });
+      const s = states[i], w = (this.was[i] ??= { manifest: "", show: 0, flags: 0, clip: NO_CLIP, start: 0, next: NO_CLIP, scene: -1, channel: NO_CHANNEL, epoch: 0, wall: 0 });
       const once = s ? s.flags & SCREEN_ONCE : 0;
-      if (fresh || !s || s.manifest !== w.manifest || once !== (w.flags & SCREEN_ONCE) || s.channel !== w.channel || s.epoch !== w.epoch || (once !== 0 && (s.clip !== w.clip || s.start !== w.start))) {
+      if (fresh || !s || s.manifest !== w.manifest || once !== (w.flags & SCREEN_ONCE) || s.channel !== w.channel || s.epoch !== w.epoch || s.wall !== w.wall || (once !== 0 && (s.clip !== w.clip || s.start !== w.start))) {
         this.keys[i]!++;
         if (s) Object.assign(w, s);
         else w.manifest = "";
@@ -170,18 +180,23 @@ export class Programme {
    * What screen `ref` of type `type` (its place in SCREENS) shows on `tick`, `now` ms of the page's clock, into `out`. A
    * desk someone sits at (`busy`) shows IN_USE_CLIP where the library has it, and its programme again once they get up.
    */
-  at(ref: number, type: number, states: readonly ScreenState[], tick: number, now: number, out: Shown, busy = false): Shown {
+  at(ref: number, type: number, states: readonly ScreenState[], tick: number, now: number, out: Shown, busy = false, source = 0): Shown {
     const s = states[type], lib = this.library, key = this.keys[type]!;
     let sh = this.shows.get(ref);
     const first = !sh;
-    sh ??= { key: -1, item: -1, from: 0, until: -Infinity, before: -1, changed: -Infinity, seen: 0, busy: false };
+    sh ??= { source: 0, key: -1, item: -1, from: 0, until: -Infinity, before: -1, changed: -Infinity, seen: 0, busy: false };
     sh.seen = this.frame;
     const use = busy && lib ? (lib.index.get(IN_USE_CLIP) ?? -1) : -1;
-    if (sh.busy && use < 0) sh.key = -1;
+    if (sh.source !== source || (sh.busy && use < 0)) sh.key = -1;
+    sh.source = source;
     sh.busy = use >= 0;
     let item = sh.item, from = sh.from, until = sh.until, time = 0;
-    const once = !!s && (s.flags & SCREEN_ONCE) !== 0;
-    const channel = s && lib && s.channel !== NO_CHANNEL ? (lib.channels[s.channel] ?? null) : null;
+    const picked = sourceMode(source) === SOURCE_CHANNEL ? (lib?.byKey.get(sourceKey(source)) ?? -1) : -1;
+    const tuned = picked >= 0 && lib!.channels[picked]!.type === SCREENS[type];
+    this.streamRef = tuned ? -2 - picked : ref;
+    const once = !tuned && !!s && (s.flags & SCREEN_ONCE) !== 0;
+    const index = tuned ? picked : s?.channel ?? NO_CHANNEL;
+    const channel = lib?.channels[index];
     if (use >= 0) {
       item = use;
       from = 0;
@@ -197,9 +212,9 @@ export class Programme {
         until = Infinity;
       }
     } else {
-      time = channelWall(channel!.epoch, s.epoch, tick);
+      time = tuned ? channelWall(0, s.wall, tick) : channelWall(channel!.epoch, s.epoch, tick);
       if (sh.key !== key || time < from || time >= until) {
-        const p = channelAtOffset(channel!, lib.timed, time, refShare(ref) * lib.rounds[s.channel]!);
+        const p = channelAtOffset(channel!, lib.timed, time, tuned ? 0 : refShare(ref) * lib.rounds[index]!);
         const at = p ? (lib.index.get(p.clip) ?? -1) : -1, it = at >= 0 ? lib.items[at] : null;
         item = it ? at : -1;
         from = p ? p.start : time;
@@ -334,6 +349,7 @@ export class FaceScreens {
   private wantedAt = -1;
   private readonly shown: Shown = { item: -1, seconds: 0, before: -1, wipe: 1 };
   /** What each face of the list shows this frame (Shown), by its place. */
+  private readonly stream = new Float64Array(MAX_FACES);
   private readonly item = new Int32Array(MAX_FACES);
   private readonly seconds = new Float64Array(MAX_FACES);
   private readonly before = new Int32Array(MAX_FACES);
@@ -406,7 +422,8 @@ export class FaceScreens {
     const videos = v.option && visible && host ? Math.min(MAX_VIDEOS, v.video) : 0;
     let picked = 0;
     for (let i = 0; i < list.count; i++) {
-      const shown = this.programme.at(list.ref[i]!, list.type[i]!, v.states, v.tick, v.now, this.shown, this.busy[i] === 1);
+      const shown = this.programme.at(list.ref[i]!, list.type[i]!, v.states, v.tick, v.now, this.shown, this.busy[i] === 1, list.source[i]!);
+      this.stream[i] = this.programme.streamRef;
       this.item[i] = shown.item;
       this.seconds[i] = shown.seconds;
       this.before[i] = shown.before;
@@ -418,7 +435,12 @@ export class FaceScreens {
       pictureCrop(it.aspect, faceAspect(face), this.fills(v.states, list.type[i]!), this.crop);
       this.lod[i] = faceLevel(face, this.crop, list.distance[i]! * v.pixel);
       if (i >= drawn || videos === 0 || this.lod[i]! > VIDEO_LOD) continue;
-      const near = list.distance[i]! / (this.slotOf(list.ref[i]!, it.file) >= 0 ? HOLD_MARGIN : 1);
+      const near = list.distance[i]! / (this.slotOf(this.stream[i]!, it.file) >= 0 ? HOLD_MARGIN : 1);
+      if (this.stream[i]! < 0) {
+        let shared = false;
+        for (let j = 0; j < picked; j++) if (this.stream[this.pick[j]!] === this.stream[i]) shared = true;
+        if (shared) continue;
+      }
       let at = picked;
       while (at > 0 && this.pickNear[at - 1]! > near) at--;
       if (at >= videos) continue;
@@ -434,7 +456,7 @@ export class FaceScreens {
     if (picked > 0 && this.wantedAt < 0) this.wantedAt = v.now;
     if (picked > 0) this.settled ||= v.artIdle || v.now - this.wantedAt >= WAIT_FOR_ART;
     if (!this.settled) picked = 0;
-    this.give(list, picked, lib!);
+    this.give(picked, lib!);
     // While a new manifest comes, the clips are paused, not let go: an item the edit left alone goes on.
     this.rest(!lib && !!id && v.now - this.manifestSince <= LOAD_GIVES_UP * 1000);
     // Pictures come since the last frame go to the card, as many as a frame takes.
@@ -467,10 +489,10 @@ export class FaceScreens {
   }
 
   /** The chosen screens get their elements: those that have one keep it, then the rest take the free ones, and each plays. */
-  private give(list: FaceList, picked: number, lib: FaceLibrary): void {
+  private give(picked: number, lib: FaceLibrary): void {
     for (const slot of this.slots) slot.wanted = false;
     for (let n = 0; n < picked; n++) {
-      const i = this.pick[n]!, k = this.slotOf(list.ref[i]!, lib.items[this.item[i]!]!.file);
+      const i = this.pick[n]!, k = this.slotOf(this.stream[i]!, lib.items[this.item[i]!]!.file);
       this.pickSlot[n] = k;
       if (k >= 0) this.slots[k]!.wanted = true;
     }
@@ -485,7 +507,7 @@ export class FaceScreens {
           k = this.slots.length - 1;
         }
         if (k < 0) continue;
-        this.load(this.slots[k]!, list.ref[i]!, it);
+        this.load(this.slots[k]!, this.stream[i]!, it);
       }
       this.slots[k]!.wanted = true;
       this.play(this.slots[k]!, it, this.seconds[i]!);
@@ -496,7 +518,7 @@ export class FaceScreens {
   private show(list: FaceList, i: number, face: ScreenFace, v: FaceView, p: FramePacket): void {
     const out = this.shows[i]!, lib = this.library, aspect = faceAspect(face), item = this.item[i]!, before = this.before[i]!;
     const it = item >= 0 && lib ? lib.items[item] : null, fill = this.fills(v.states, list.type[i]!);
-    out.layer = it ? this.layerOf(list.ref[i]!, it, this.lod[i]!, v, p) : -1;
+    out.layer = it ? this.layerOf(this.stream[i]!, it, this.lod[i]!, v, p) : -1;
     out.top = out.layer >= 0 ? this.layers.top[out.layer]! : 0;
     out.mean = it ? this.meanOf(it, this.seconds[i]!) : 0;
     pictureCrop(it ? it.aspect : 1, aspect, fill, out.crop);

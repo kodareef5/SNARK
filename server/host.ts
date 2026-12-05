@@ -136,6 +136,7 @@ import { wireSaddlePulses } from "./saddle-pulses.ts";
 import { Clouds } from "./clouds.ts";
 import type { ModuleDef } from "./api/module.ts";
 import { Bus, event } from "./events/bus.ts";
+import { ScreenSources } from "./screen-sources.ts";
 import { Modules } from "./events/modules.ts";
 import { workerKeeper } from "./persist/keeper.ts";
 import { backupPhase, untilBackup, type BackupKeep } from "./persist/backup.ts";
@@ -325,6 +326,7 @@ export interface Host {
   readonly build: Build;
   /** Structures a module binds behaviour to (server/devices.ts). */
   readonly devices: Devices;
+  readonly screenSources: ScreenSources;
   /** Group moves from pad to pad (server/teleport.ts). */
   readonly teleports: Teleports;
   /** Fields' pools, lives, fuel and feed (server/fields.ts); the table is `combat.fields.table`. */
@@ -2951,6 +2953,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return id ? { id, team: tribes.byId.has(team) ? team : 0, signed: false, world: permissions.world } : null;
   };
   // After the server's own commands, so a module can take no name of theirs.
+  const screenSources = new ScreenSources(devices);
   const modules = new Modules(
     {
       bus,
@@ -3026,6 +3029,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       fields: (module) => fieldEngine.api(module),
       field: (module, def) => fieldEngine.define(module, def),
       mounts: mounts.api(),
+      screens: (module) => screenSources.api(module),
       links: (module) => {
         const own = (id: number): boolean => {
           const d = devices.byId.get(id);
@@ -3230,6 +3234,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     voice,
     build,
     devices,
+    screenSources,
     teleports,
     fieldEngine,
     mounts,

@@ -149,3 +149,19 @@ test("seeding leaves out hidden items, lights a dark screen, and stops at the ch
   expect(view.doc.seeded).toEqual(["orb", "billboard", "tv", "laptop"]);
   lib.close();
 });
+
+test("new TV channels join a running library once and keep its standing channel", async () => {
+  const dir = folder(ALL_TYPES), lib = open(dir);
+  const before = lib.view();
+  const news = { name: "news", type: "tv", add: true, items: [AD] } as const;
+  replaceStarters(dir, { ...ALL_TYPES, channels: [...ALL_TYPES.channels, news] });
+  const after = lib.view();
+  expect(after.revision).toBe(before.revision + 1);
+  expect(after.screens.get("tv")?.show).toBe("spots");
+  expect(after.channels.get("news")).toMatchObject({ type: "tv", items: [AD] });
+  expect((await edit(lib, { op: "channels", channels: after.doc.channels.filter((c) => c.name !== "news") })).status).toBe(200);
+  lib.close();
+  const reboot = open(dir);
+  expect(reboot.view().channels.has("news")).toBe(false);
+  reboot.close();
+});

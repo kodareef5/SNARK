@@ -1,0 +1,43 @@
+import { expect, test } from "bun:test";
+import tv from "../../modules/tv.ts";
+import { ROW_LIST, ROW_TEXT } from "../../shared/net/panel.ts";
+import { RESULT_OK } from "../../shared/net/protocol.ts";
+import { SOURCE_CHANNEL, SOURCE_OFF, channelKey, sourceWord } from "../../shared/video/source.ts";
+import { useDevice } from "../fixtures/device-kinds.ts";
+import { panelOf } from "../fixtures/teleport.ts";
+import { camp, restart } from "../kit/kit.ts";
+
+test("a TV saves its channel, shows its state and throttles changes per set", () => {
+  const { h, ada, me, at } = camp({ tribe: "Broadcasters", save: true, host: { modules: [tv] } });
+  const k = h.reg.index.get("core:tv_wall")!;
+  const ref = h.world.structs.add(k, at.x, at.y + 1, at.z + 2, 0, me.team, h.reg.maxHp[k]!);
+  h.host.devices.placed(me.pid, ref);
+  h.host.screenSources.library = { offered: () => ["TV spots", "News"], standing: () => "TV spots" };
+  h.run(100);
+  const get = () => h.world.structs.chunks[ref >>> 16]?.screenSource?.get(ref & 65535) ?? 0;
+  const command = (action: number, arg = 0) => {
+    expect(useDevice(h, ada, ref, action, arg)).toBe(RESULT_OK);
+    h.run(80);
+  };
+  command(0);
+  const rows = panelOf(ada)!.rows;
+  expect(rows.some((r) => r.type === ROW_TEXT && r.text === "Showing TV spots.")).toBe(true);
+  const list = rows.find((r) => r.type === ROW_LIST)!;
+  expect(list.type === ROW_LIST && list.items.map((it) => it.text)).toEqual(["TV spots", "News"]);
+  command(3, channelKey("News") | 0);
+  const tuned = sourceWord(SOURCE_CHANNEL, channelKey("News"));
+  expect(get()).toBe(tuned);
+  command(2);
+  expect(get()).toBe(tuned);
+  h.run(1100);
+  command(2);
+  expect(get()).toBe(SOURCE_OFF);
+  h.run(1100);
+  command(2);
+  expect(get()).toBe(tuned);
+  const reboot = restart(h);
+  reboot.run(200);
+  expect(reboot.host.devices.at(ref)?.bag).toMatchObject({ on: true, channel: "News" });
+  expect(reboot.world.structs.chunks[ref >>> 16]?.screenSource?.get(ref & 65535)).toBe(tuned);
+  reboot.host.shutdown();
+});

@@ -10,6 +10,7 @@
   "changes": "Photographic panorama sampled per mirror tile with added stage lighting and animated rotation. Encoded the supplied spherical cut at 640\u00d7320. [Source notes](https://polyhaven.com/license)",
   "audio": false,
   "types": [
-    "orb"
+    "orb",
+    "tv"
   ]
 }

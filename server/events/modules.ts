@@ -9,6 +9,7 @@ import type { EventKindDef, EventsApi } from "../api/event.ts";
 import type { DeviceDef, DeviceIndex, Panel } from "../api/device.ts";
 import type { TeleportsApi } from "../api/teleport.ts";
 import type { FieldDef, FieldsApi } from "../api/fields.ts";
+import type { ScreensApi } from "../api/screens.ts";
 import type { MountsApi } from "../api/mounts.ts";
 import type { Fields } from "../../shared/mapevent/fields.ts";
 import type { Bus } from "./bus.ts";
@@ -52,6 +53,7 @@ export interface ModuleHost {
   field(module: string, def: FieldDef): void;
   /** Every mount on the map (server/mounts.ts). */
   readonly mounts?: MountsApi;
+  screens?(module: string): ScreensApi;
   /** Signal from a module's devices (server/coverage.ts). */
   links?(module: string): LinksApi;
 }
@@ -177,6 +179,7 @@ export class Modules {
         late("field handlers");
         host.field(module, def);
       },
+      screens: host.screens?.(module) ?? notBuilt("screens"),
       mounts: host.mounts ?? notBuilt("mounts"),
       links: host.links ? host.links(module) : notBuilt("links"),
     };

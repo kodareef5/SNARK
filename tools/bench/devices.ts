@@ -2,6 +2,8 @@
 // the index's reads cost a module. `bun tools/bench/devices.ts` runs these alone, on the firefight's small world. Pin it
 // to one core with taskset, and run it again on another.
 
+import tv from "../../modules/tv.ts";
+import { extendModules } from "../../server/settings/catalog.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { contentFor, createHost } from "../../server/host.ts";
 import { Rules } from "../../server/settings/rules.ts";
@@ -27,6 +29,8 @@ const median = (a: number[]): number => a.slice().sort((x, y) => x - y)[Math.flo
 const high = (a: number[]): number => a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * 0.99))] ?? 0;
 
 const dims = { chunksX: 16, chunksZ: 16 };
+const tvs = process.argv.includes("--tv");
+if (tvs) extendModules([tv]);
 const rules = new Rules();
 const reg = contentFor(compileContent([...CORE_CONTENT, ...DEVICE_DEFS]).registry!, rules);
 const hf = new Heightfield(dims, TERRAIN_CELL, -32, 1 / 64);
@@ -35,7 +39,7 @@ hf.tint.fill(12);
 const world = createWorld(reg, dims, hf, "bench:fight", hashBytes(new Uint8Array(hf.heights.buffer, 0, 4096)), { x: 512, z: 512, yaw: 0 }, 16384);
 const centre = [480, 512] as const;
 const mod = deviceModule();
-const host = createHost(reg, { world, config: rules, game: { maxClients: 64 }, modules: [mod.def] });
+const host = createHost(reg, { world, config: rules, game: { maxClients: 64 }, modules: tvs ? [tv] : [mod.def] });
 const pack = parsePack(buildCorePack());
 const net = new LoopbackNet(7);
 host.game.sessions.listen(net);
@@ -94,16 +98,30 @@ const quiet = fight("no devices");
 const idle = row(600);
 
 // 500 devices of ten tribes, in the far corner of the map, as many beacons as switch boxes.
-const kinds = [reg.index.get("test:beacon")!, reg.index.get("test:switch_box")!];
+const kinds = tvs ? [reg.index.get("core:tv_wall")!] : [reg.index.get("test:beacon")!, reg.index.get("test:switch_box")!];
 const teams = Array.from({ length: TEAMS }, () => host.records.newTeam());
 const spot = new Rng(99);
 for (let i = 0; i < DEVICES; i++) {
-  const x = 40 + spot.range(0, 260), z = 40 + spot.range(0, 260), k = kinds[Math.floor(i / TEAMS) % 2]!;
+  const x = 40 + spot.range(0, 260), z = 40 + spot.range(0, 260), k = kinds[Math.floor(i / TEAMS) % kinds.length]!;
   const ref = world.structs.add(k, x, hf.heightAt(x, z) + reg.halfY[k]!, z, 0, teams[i % TEAMS]!, reg.maxHp[k]!);
   if (ref < 0) throw new Error("no room for a device");
   host.devices.placed(0, ref);
 }
 run(5, null);
+if (tvs) {
+  if (host.devices.byId.size !== DEVICES) throw new Error("the TVs were not all indexed");
+  const api = host.screenSources.api("tv");
+  let n = 0;
+  for (const d of host.devices.byId.values()) api.show(d.id, { channel: `TV ${n++ % 3}` });
+  const ran = host.devices.ran;
+  const busy = row(600);
+  section(`Devices: ${DEVICES} TVs on three channels`);
+  record("device handlers run in 600 idle ticks", host.devices.ran - ran, "calls", 0);
+  record("TV device row, median", median(busy), "ms", 0.002);
+  record("TV device row, 99th percentile", high(busy), "ms", 0.01);
+  host.shutdown();
+  process.exit(misses ? 1 : 0);
+}
 const beacons = mod.heard.beacons!, boxes = mod.heard.boxes!;
 if (beacons.count(teams[0]!) + boxes.count(teams[0]!) !== DEVICES / TEAMS) throw new Error("the devices were not all indexed");
 const busy = fight(`${DEVICES} idle devices`);

@@ -10,6 +10,7 @@
   "changes": "Isolated the hand-tinted dancer from the stage and repeated the performance at three longitudes. Source excerpt 4\u201336 s. Encoded the supplied spherical cut at 640\u00d7320.",
   "audio": false,
   "types": [
-    "orb"
+    "orb",
+    "tv"
   ]
 }

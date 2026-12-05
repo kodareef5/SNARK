@@ -5,6 +5,7 @@
 // pictures, are decided in video/faces.ts; the quads are written here.
 
 import { CHUNK_SIZE } from "../../../shared/coords.ts";
+import { SOURCE_OFF } from "../../../shared/video/source.ts";
 import { SCREENS } from "../../../shared/video/clip.ts";
 import type { ScreenFace } from "../../../shared/video/face.ts";
 import type { CitySquare, CityStatics } from "../../../shared/world/city.ts";
@@ -43,6 +44,7 @@ export interface FaceReach {
 export class FaceList {
   count = 0;
   seen = 0;
+  readonly source = new Float64Array(MAX_FACES);
   readonly ref = new Float64Array(MAX_FACES);
   readonly kind = new Uint16Array(MAX_FACES);
   readonly type = new Uint8Array(MAX_FACES);
@@ -107,7 +109,7 @@ export class FaceFinder {
           const slots = this.slotsOf(chunk, t);
           for (let i = 0; i < slots.length; i++) {
             const s = slots[i]!;
-            this.consider(cam, reach, chunk * 65536 + s, t.kind[s]!, t.x[s]!, t.y[s]!, t.z[s]!, (t.yaw[s]! / 65536) * TAU);
+            this.consider(cam, reach, chunk * 65536 + s, t.kind[s]!, t.x[s]!, t.y[s]!, t.z[s]!, (t.yaw[s]! / 65536) * TAU, t.screenSource?.get(s) ?? 0);
           }
         } else if (city) {
           const square = city.squareOf(chunk);
@@ -124,7 +126,8 @@ export class FaceFinder {
   }
 
   /** One face: kept in its place by distance where it is in reach, in view and turned to the eye. */
-  private consider(cam: Camera, reach: FaceReach, ref: number, kind: number, x: number, y: number, z: number, yaw: number): void {
+  private consider(cam: Camera, reach: FaceReach, ref: number, kind: number, x: number, y: number, z: number, yaw: number, source = 0): void {
+    if (source === SOURCE_OFF) return;
     const face = this.faces[kind];
     if (!face) return;
     const r = face.face, x0 = r[0], x1 = r[1], y0 = r[2], y1 = r[3], fz = r[4];
@@ -145,6 +148,7 @@ export class FaceFinder {
     if (at >= MAX_FACES) return;
     const end = Math.min(list.count, MAX_FACES - 1);
     for (let k = end; k > at; k--) {
+      list.source[k] = list.source[k - 1]!;
       list.ref[k] = list.ref[k - 1]!;
       list.kind[k] = list.kind[k - 1]!;
       list.type[k] = list.type[k - 1]!;
@@ -155,6 +159,7 @@ export class FaceFinder {
       list.distance[k] = list.distance[k - 1]!;
       list.fade[k] = list.fade[k - 1]!;
     }
+    list.source[at] = source;
     list.ref[at] = ref;
     list.kind[at] = kind;
     list.type[at] = type;

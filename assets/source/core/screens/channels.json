@@ -75,5 +75,73 @@
       "velvet-rope-appeals"
     ],
     "type": "tv"
+  },
+  {
+    "name": "Ball Watch 24",
+    "shuffle": false,
+    "items": [
+      "royal-flush",
+      "the-electric-derby",
+      "midnight-mirrorball",
+      "serpentine-silk",
+      "under-the-pacific",
+      "jovian-jets",
+      "solar-furnace",
+      "ink-acrobat",
+      "neon-rain"
+    ],
+    "type": "tv",
+    "add": true
+  },
+  {
+    "name": "Paid Programming",
+    "shuffle": false,
+    "items": [
+      "apronwing-freight",
+      "backstep-parcel",
+      "cinder-cradle",
+      "curb-canary",
+      "fussbudget-feed",
+      "dozehaven-motor-court",
+      "fen-and-frill",
+      "forkhorn-recovery",
+      "gravelark-saddlery",
+      "plume-ledger",
+      "lid-and-louver",
+      "molt-and-marrow",
+      "morrowmoth-storage",
+      "ohm-orchard",
+      "second-bell",
+      "orbside-rooms",
+      "palisade-picnic",
+      "parallax-pearl",
+      "peck-and-portion",
+      "strata-supper-club",
+      "penthouse-plumb",
+      "plumbfall-parcel",
+      "plumbfin-bait",
+      "proofpocket-color",
+      "tickaway-motor-tours",
+      "rim-fare-coaches",
+      "seamsure-mutual",
+      "second-mile-tires",
+      "slipfax-portraits",
+      "velvet-rope-appeals",
+      "stake-and-satin",
+      "underlot-lift"
+    ],
+    "type": "tv",
+    "add": true,
+    "still": 8
+  },
+  {
+    "name": "Please Stand By",
+    "shuffle": false,
+    "items": [
+      "clouds",
+      "under-the-pacific"
+    ],
+    "type": "tv",
+    "add": true
   }
 ]
