@@ -142,6 +142,11 @@ export class Coverage {
     return best;
   }
 
+  /** How many dishes link `team` anywhere: its own and its allies' shared ones. */
+  reaching(team: number): number {
+    return (this.byTeam.get(team)?.length ?? 0) / STRIDE;
+  }
+
   linkedAt(team: number, x: number, z: number): boolean {
     return this.linkOf(team, x, z) !== 0;
   }

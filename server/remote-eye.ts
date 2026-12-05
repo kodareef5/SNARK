@@ -1,6 +1,8 @@
-// Eyes away from their bodies: a drone flown (server/air-flight.ts), later a view from the sky. Each is a source that
-// claims a session while its eye is away; one source holds a session at a time. The registry alone sets the three hooks
-// the tick reads (Players.remoteInput, Players.remoteEye, Replication.cameraChunk) and answers them from the holder.
+// Eyes away from their bodies: a drone flown (server/air-flight.ts), a view from the sky (server/sky-eye.ts). Each is a
+// source that claims a session while its eye is away; one source holds a session at a time. The registry alone sets the
+// three hooks the tick reads (Players.remoteInput, Players.remoteEye, Replication.cameraChunk) and answers them from the
+// holder. A source may hold a session for its feeds alone: its chunk is then undefined, and the snapshot, the chunk rows
+// and base sight stay with the body.
 
 import type { Client } from "./game.ts";
 import type { Players, RemoteEye } from "./players.ts";
@@ -10,8 +12,8 @@ import type { Replication } from "./replication.ts";
 export interface EyeSource {
   /** Told a session that asks for another source while this one holds it. */
   readonly name: string;
-  /** The chunk the eye is over: the centre of what the session is sent. */
-  chunk(c: Client): number;
+  /** The chunk the eye is over: the centre of what the session is sent. Undefined holds the feeds alone: the rest stays with the body. */
+  chunk(c: Client): number | undefined;
   /** Where the eye is and how it is turned. */
   eye(c: Client): RemoteEye;
   /** Whether the session's input of `tick` works the eye, its body then held still. */
@@ -24,6 +26,10 @@ export interface EyeSource {
   readonly feeds?: boolean;
   /** What is under the eye's middle is told, as a body's look is (server/overhead.ts). */
   readonly details?: boolean;
+  /** Whether strangers seen through it are sent with their names and levels (server/may-see.ts); not where it is left out. */
+  named?(c: Client): boolean;
+  /** Whether an event at (x, y, z) is shown to the eye: a shot, a blast. Bodies near the body are told as they always are. */
+  sees?(c: Client, x: number, y: number, z: number): boolean;
 }
 
 export class RemoteEyes {
@@ -31,7 +37,7 @@ export class RemoteEyes {
 
   constructor(players: Players, replication: Replication) {
     players.remoteInput = (c, tick) => this.held.get(c)?.input(c, tick) ?? false;
-    players.remoteEye = (c) => this.held.get(c)?.eye(c) ?? null;
+    players.remoteEye = (c) => (this.away(c) ? this.held.get(c)!.eye(c) : null);
     replication.cameraChunk = (c) => this.held.get(c)?.chunk(c);
     replication.keepsBody = (c) => this.held.get(c)?.keepBody ?? false;
   }
@@ -54,9 +60,16 @@ export class RemoteEyes {
     return this.held.get(c) ?? null;
   }
 
-  /** Whether `c`'s eye is away from its body. */
+  /** Whether `c`'s eye is away from its body: held by a source with a chunk of its own. */
   away(c: Client): boolean {
-    return this.held.has(c);
+    return this.held.get(c)?.chunk(c) !== undefined;
+  }
+
+  /** Whether an event at (x, y, z) is shown to `c`'s eye away besides what its body is told. */
+  shows(c: Client, x: number, y: number, z: number): boolean {
+    if (this.held.size === 0) return false;
+    const s = this.held.get(c);
+    return s?.sees !== undefined && s.sees(c, x, y, z);
   }
 
   /** The chunk `c`'s eye is over: its source's, else its body's. */

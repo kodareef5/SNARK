@@ -1,11 +1,13 @@
 // What a session whose eye is away from its body may be sent of a stranger (server/remote-eye.ts). Every far eye is
 // refused what stands in a closed room of a stranger's base (server/sight-feed.ts). An eye that looks straight down is
-// also refused what has something built over it, and what stands in a stranger's standing shield. The viewer's tribe
-// and allies are exempt; a rider takes its carrier's answer; trees hide nobody.
+// also refused what has something built over it, and what stands in a stranger's standing shield; it sees into a room
+// through a hole in its roof, and is sent a stranger with no name or level unless its source names them. The viewer's
+// tribe and allies are exempt; a rider takes its carrier's answer; trees hide nobody.
 
 import { OWNER_WORLD } from "../shared/sim/field-flags.ts";
 import type { Fields } from "../shared/sim/fields.ts";
-import { SentView } from "../shared/net/view.ts";
+import { SentView, UNNAMED } from "../shared/net/view.ts";
+import { F_PLAYER } from "../shared/sim/entities.ts";
 import { HIT_NONE, castWorld } from "../shared/world/ray.ts";
 import type { CollisionWorld } from "../shared/world/collide.ts";
 import type { Client } from "./game.ts";
@@ -104,13 +106,19 @@ export class SkySight {
    * the far rule: no closed room of a stranger's base, and, for an eye looking down, open sky and no stranger's shield.
    */
   maySee(c: Client, e: number, tick = this.world.tick): boolean {
-    const s = this.eyes.holder(c);
-    return s ? !this.farHides(c, e, s.sky === true, tick) : !this.sight.hidesBody(c, e, tick);
+    return this.eyes.away(c) ? !this.farHides(c, e, this.eyes.holder(c)!.sky === true, tick) : !this.sight.hidesBody(c, e, tick);
   }
 
   /** The far rule for `c` alone, eye home or not: what a mark made from far is held to while it lasts. */
   farHides(c: Client, e: number, sky: boolean, tick = this.world.tick): boolean {
-    return this.sight.inStrangeRoom(c, e, tick) || (sky && this.skyHides(c, e, tick));
+    return this.sight.inStrangeRoom(c, e, tick, undefined, sky) || (sky && this.skyHides(c, e, tick));
+  }
+
+  /** Whether entity `e` is a stranger `c` is not to be sent the name and level of: another tribe's survivor or tame. */
+  private nameless(c: Client, e: number, team: number): boolean {
+    const ents = this.world.ents, owner = ents.team[e]!;
+    if (e === c.ent || (c.admin && !c.strangerSight) || this.world.trust.maySeeInside(team, owner)) return false;
+    return owner !== 0 || (ents.flags[e]! & F_PLAYER) !== 0;
   }
 
   /** The same question as base sight's, for the feeds that ask it (road lights). */
@@ -118,23 +126,30 @@ export class SkySight {
     return !this.maySee(c, e, tick);
   }
 
-  /** The view as an eye looking down for `c` may be sent it; `cur` itself for every other session, or where nothing is left out. */
+  /**
+   * The view as an eye looking down for `c` may be sent it, its strangers unnamed unless its source names them; `cur`
+   * itself for every other session, or where nothing is changed.
+   */
   view(c: Client, cur: SentView, tick: number): SentView {
-    if (!this.eyes.holder(c)?.sky) return cur;
-    const team = this.teamOf(c);
+    const s = this.eyes.holder(c);
+    if (!s?.sky || !this.eyes.away(c)) return cur;
+    const team = this.teamOf(c), named = s.named?.(c) === true;
     let k = 0;
-    while (k < cur.count && !this.skyHides(c, cur.id[k]!, tick, team)) k++;
+    while (k < cur.count && !this.skyHides(c, cur.id[k]!, tick, team) && (named || !this.nameless(c, cur.id[k]!, team))) k++;
     if (k === cur.count) return cur;
     const out = this.masked;
     out.count = 0;
     out.tick = cur.tick;
     for (let i = 0; i < cur.count; i++) {
-      if (i >= k && this.skyHides(c, cur.id[i]!, tick, team)) {
+      const e = cur.id[i]!;
+      if (i >= k && this.skyHides(c, e, tick, team)) {
         this.stats.hidden++;
         continue;
       }
       out.copyFrom(cur, i);
-      out.urgent[out.count - 1] = cur.urgent[i]!;
+      const n = out.count - 1;
+      out.urgent[n] = cur.urgent[i]!;
+      if (!named && this.nameless(c, e, team)) out.identityRev[n] = cur.identityRev[i]! + UNNAMED;
     }
     return out;
   }

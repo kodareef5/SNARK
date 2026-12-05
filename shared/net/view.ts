@@ -33,7 +33,8 @@
 // need the attachment's kind on the wire, which one bit cannot say beside the laser's.
 //
 // An appearance change sends a create unless only the team or seat changed since the baseline.
-// A create keeps the baseline's name and look when the identity revision matches. Neither revision is sent.
+// A create keeps the baseline's name and look when the identity revision matches. Neither revision is sent. A stranger seen
+// from the sky goes with no name and level 0 (UNNAMED), and seen named again it is created again.
 // Only a remove is sent whatever it costs. Every other op waits its turn when a snapshot is full.
 //
 // The baseline is a round trip old, and the client has had newer snapshots since. A body whose op had to wait is in the new
@@ -127,6 +128,8 @@ const LOOK_MASK = (1 << ANIM_LOOK_BITS) - 1;
 const CREATE_BITS = 1 + 24 + 2 + 24 + 12 + 64 + 10 + 4 + ANIM_BITS + 1 + 1 + 16 + 4 + 48 + 5;
 /** In bytes. */
 export const MAX_NAME_LENGTH = 72;
+/** Added to an entry's identity revision: its create carries no name and level 0, and a later one with its own revision is a new create. */
+export const UNNAMED = 0x10000;
 
 /** The appearance of every entity, by entity index. `EntityStore` has these columns. */
 export interface Looks {
@@ -283,9 +286,12 @@ export class SentView {
   vehicleAttitudeA = new Uint32Array(VIEW_START);
   vehicleAttitudeB = new Uint32Array(VIEW_START);
   vehicleWater = new Uint16Array(VIEW_START);
-  /** Server side, the appearance revisions (EntityStore.rev and identityRev). A change makes the next delta send a create. Not sent. */
+  /**
+   * Server side, the appearance revisions (EntityStore.rev and identityRev). A change makes the next delta send a create. Not
+   * sent. An identity revision with UNNAMED added is sent with no name and level 0.
+   */
   rev = new Uint16Array(VIEW_START);
-  identityRev = new Uint16Array(VIEW_START);
+  identityRev = new Uint32Array(VIEW_START);
   /** Not sent. 1 for an entity whose changes go before the others when a snapshot cannot carry them all: a player, or a mount one drives. */
   urgent = new Uint8Array(VIEW_START);
 
@@ -1139,15 +1145,16 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
       w.bool(cur.vehiclePose[ci] !== 0);
       if (cur.vehiclePose[ci] !== 0) writeVehicleParts(w, VEHICLE_ALL, cur, ci);
       const kept = kind === K_REPLACE && opKept[k] === 1;
+      const unnamed = cur.identityRev[ci]! >= UNNAMED;
       w.bool(kept);
-      w.varint(looks.level[id]!);
+      w.varint(unnamed ? 0 : looks.level[id]!);
       const c0 = id * 6;
       const colors = looks.colors;
       const coloured = (colors[c0]! | colors[c0 + 1]! | colors[c0 + 2]! | colors[c0 + 3]! | colors[c0 + 4]! | colors[c0 + 5]!) !== 0;
       w.bool(coloured);
       if (coloured) for (let q = 0; q < 6; q++) w.u8(colors[c0 + q]!);
       if (!kept) {
-        const name = looks.names.get(id) ?? "";
+        const name = unnamed ? "" : (looks.names.get(id) ?? "");
         w.bool(name !== "");
         if (name !== "") w.string(name);
         const look = looks.looks.get(id), seedWorn = look !== undefined && asDrawn(looks, id);

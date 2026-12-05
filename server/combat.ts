@@ -1542,7 +1542,7 @@ export class Combat {
       if (!c?.active || c.closed) continue;
       const at = c.ent >= 0 ? c.ent : -1;
       const cx = at >= 0 ? ents.x[at]! : c.body.x, cz = at >= 0 ? ents.z[at]! : c.body.z;
-      if ((cx - x) * (cx - x) + (cz - z) * (cz - z) > IMPACT_HEARD * IMPACT_HEARD) continue;
+      if ((cx - x) * (cx - x) + (cz - z) * (cz - z) > IMPACT_HEARD * IMPACT_HEARD && !game.eyes.shows(c, x, y, z)) continue;
       if (c.impactsAt !== tick) { c.impactsAt = tick; c.impacts = 0; }
       if (c.impacts >= IMPACTS_PER_TICK) continue;
       c.impacts++;

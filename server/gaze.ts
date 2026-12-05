@@ -435,6 +435,20 @@ export class Gaze {
     return true;
   }
 
+  /** Holds `chunk` awake for an eye that is not a look, as a sky eye's, within the same WAKE_MOST. Whether it is held. */
+  hold(chunk: number): boolean {
+    if (this.watching[chunk] === 0 && this.woken >= WAKE_MOST) return false;
+    if (this.watching[chunk]!++ > 0) return true;
+    this.woken++;
+    this.ctx.wake(chunk, 1);
+    return true;
+  }
+
+  /** Lets go of a chunk `hold` held. */
+  letGo(chunk: number): void {
+    this.release(chunk);
+  }
+
   private release(chunk: number): void {
     if (--this.watching[chunk]! > 0) return;
     this.woken--;

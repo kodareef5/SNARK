@@ -606,7 +606,10 @@ export const CMD_BUILD_PREVIEW = command();
 export const CMD_SPORT_AIM = command();
 /** Personal dog whistle. It carries a DOG_ action byte. */
 export const CMD_COMPANION = command();
-/** Where a sky eye looks (server/remote-eye.ts): x f32, z f32 and the picture's height on the ground in metres u16; 0 for the height closes it. */
+/**
+ * Where the sky eye of one seated at a desk looks (server/sky-eye.ts): x f32, z f32 and the picture's height on the ground
+ * in metres u16; 0 for the height closes it. OWN_EYE carries the eye as the server holds it.
+ */
 export const CMD_EYE = command();
 /** A creature search from a linked uplink: species u16 (0 for any), least and most level u16, sex 2 bits, whose 2 bits, near x f32, z f32. */
 export const CMD_SEARCH = command();
@@ -850,6 +853,8 @@ export const OWN_COMPANION = ownKind();
 export const OWN_UPLINK = ownKind();
 /** A creature search's answer (server/search.ts), sent once when it ends. */
 export const OWN_FOUND = ownKind();
+/** The survivor's sky eye (server/sky-eye.ts, shared/net/eye.ts), sent whole when it changes. */
+export const OWN_EYE = ownKind();
 
 export const MARKER_DEATH = 1;
 

@@ -184,6 +184,7 @@ import { Tactical } from "./tactical.ts";
 import { BaseRooms } from "./base-rooms.ts";
 import { SightFeed } from "./sight-feed.ts";
 import { SkySight } from "./may-see.ts";
+import { SkyEyes } from "./sky-eye.ts";
 import type { ClipSet } from "../shared/anim/clip.ts";
 import { defaultLook } from "../shared/anim/look.ts";
 import { F_ALIVE, F_GROUNDED, GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../shared/sim/entities.ts";
@@ -361,6 +362,8 @@ export interface Host {
   readonly sight: SightFeed;
   /** What a session whose eye is away may be sent of strangers: `maySee`, `skyOpenAt` (server/may-see.ts). */
   readonly skySight: SkySight;
+  /** The view from the sky of one seated at a desk (server/sky-eye.ts). */
+  readonly skyEye: SkyEyes;
   /** The creature packages' modules, each still doing nothing. */
   readonly corpses: Corpses;
   /** Changes to a made survivor's look: cuts, dyes and remakes (server/people/look.ts). */
@@ -2737,6 +2740,13 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   gaze.farHides = (c, e, sky) => skySight.farHides(c, e, sky);
   mounts.targetHidden = (c, e) => game.eyes.away(c) && !skySight.maySee(c, e);
   const roadLights = new RoadLights(world, game, urban, skySight);
+  // The view from the sky at a desk: an eye looking down, held to the sky rule, its furnishings and events too.
+  sight.fromSky = (c) => game.eyes.holder(c)?.sky === true;
+  sight.covered = (x, y, z) => !skySight.skyOpenAt(x, y, z);
+  const skyEye = new SkyEyes({ world, game, records, coverage, sky: skySight, hold: (k) => gaze.hold(k), letGo: (k) => gaze.letGo(k), log: (team, text) => void tribes.writeLog(team, text) });
+  const seated = rest as unknown as { seatedAt?(c: Client): number };
+  skyEye.operating = (c) => seated.seatedAt?.(c) ?? -1;
+  combat.onHarm.on((victim, points) => void (points > 0 && skyEye.harmed(victim.pid)));
   world.trust.alliances.changed.on(teams => {
     for (const c of game.clients) if (c?.active && !c.closed && teams.has(records.byPid.get(c.pid)?.team ?? 0)) game.replication.refillAll(c);
   });
@@ -3101,6 +3111,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     fieldEngine,
     // After the tick's building and breaking, so a room opened this tick is seen into before its rows are sent.
     { step: () => baseRooms.step() },
+    skyEye,
     mark(PART.build),
     taming,
     breeding,
@@ -3195,6 +3206,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     baseRooms,
     sight,
     skySight,
+    skyEye,
     corpses,
     relook,
     loot,

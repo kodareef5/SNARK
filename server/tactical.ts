@@ -306,7 +306,7 @@ export class Tactical {
       const reach = Math.min(most, this.held[c.id]?.conn === c.conn ? this.held[c.id]!.goneAsk : 0);
       const dx = c.body.x - f.x;
       const dz = c.body.z - f.z;
-      if (dx * dx + dz * dz > reach * reach) continue;
+      if (dx * dx + dz * dz > reach * reach && !this.game.eyes.shows(c, f.x, f.foot + f.tall, f.z)) continue;
       const w = this.game.begin(S_EVENT);
       w.u8(EVENT_COLLAPSE);
       w.f32(f.x);
