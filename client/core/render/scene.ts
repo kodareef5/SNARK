@@ -1085,7 +1085,7 @@ export class Scene {
     const under = cam.y < water;
     p.frame[FRAME.eyeHeight] = under ? cam.y - water : Math.max(cam.y - (sea > -Infinity ? sea : 0), 0);
     // The lit ground is wet just over the sea, measured from the eye's height over it (bank.ts shoreWet).
-    p.frame[SHORE_AT] = sea > -Infinity && !under ? 1 : 0;
+    p.frame[SHORE_AT] = under ? -1 : sea > -Infinity ? 1 : 0;
     if (under) {
       for (let k = 0; k < 3; k++) p.sky[k] = this.deepColor[k]! * p.light;
       p.fogStart = 0;

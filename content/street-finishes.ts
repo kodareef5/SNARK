@@ -11,7 +11,22 @@ export const PAINT = 1, FITTINGS = 2, BURNT_SHEET = 3, LENS = 4, ENAMEL_ARMOR = 
 export const DROP_LIGHT = 9, DROP_GLOW = 10;
 /** A person's skin, lit with skin's own reflectance and a warm light past its shading edge, and the wet coat of an eye (client/core/render/surface.ts). */
 export const SKIN = 11, EYE = 12, HAIR = 13;
+export const MACHINED = 14;
 const materials = new Map<string, number>();
+
+// Each body or wearable supplies the exact finishes that can receive its local reflection.
+const creatureFinishes = new Map<string, readonly string[]>([
+  ["core:tek_stego", ["core:tek_stego/tek_shell"]],
+  ["core:tek_trike", ["core:tek_trike/tek_shell"]],
+  ["core:tek_anky", ["core:tek_anky/carapace"]],
+  ["core:tek_parasaur", ["core:tek_parasaur/tek_shell"]],
+  ["core:saddle_great_white_shark_tek", ["core:great_white_shark/tek_shark_shell"]],
+  ["core:saddle_rex_tek", ["core:rex/rex_tek_shell", "core:rex/rex_tek_glass"]],
+]);
+export const reflectsCreature = (id: string): boolean => creatureFinishes.has(id);
+for (const finishes of creatureFinishes.values()) {
+  for (const id of finishes) materials.set(id, MACHINED);
+}
 for (const part of [
   "berlinetta/coachwork", "bus/livery", "compact/body", "compact_abandoned/body", "concept003/coachwork",
   "fastback/enamel", "monster_truck/livery", "muscle_car/livery", "patrol_jeep/patrol", "patrol_sedan/cruiser",

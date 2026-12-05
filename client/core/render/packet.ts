@@ -598,7 +598,7 @@ export const LAMP_AT = SECTION.lamp;
 /**
  * fGlass: 1 where the frame's opaque pass has samples for a vehicle's glass to cover a share of (vehicle-glass.ts), 0
  * where it is drawn without, as a supersampled light target is.
- * fShore: 1 where the frame has a sea and the camera is out of the water, so the lit ground knows its height over the
+ * fShore: -1 underwater, 1 above a sea and 0 on dry maps and in studio views. The lit ground knows its height over the
  * sea from its own and is wet just over it (bank.ts shoreWet), else 0. Its second lane is CONTACT_REACH_AT, its third
  * FAR_LAYER_AT, its last FAR_OLD_AT.
  */

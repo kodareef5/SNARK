@@ -35,6 +35,23 @@ test("the independent dinosaur course preserves survivor setup and grants real o
   } finally { h.host.shutdown(); }
 });
 
+test("the course fits a family saddle and the Anky's built-in controls", () => {
+  const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(dinosaurCourse()) });
+  try {
+    installDinosaurPreview(h.host, ["core:tek_parasaur", "core:tek_anky"]);
+    const s = h.join("Reviewer");
+    h.run(500);
+    const owner = h.host.records.byPid.get(h.client(s)!.pid)!;
+    const check = (id: string, saddle: string) => {
+      const pet = [...h.host.records.byPid.values()].find(r => r.kind === h.reg.index.get(id));
+      expect(pet?.team).toBe(owner.team);
+      expect(pet?.saddle).toBe(h.reg.index.get(saddle)!);
+    };
+    check("core:tek_parasaur", "core:saddle_parasaur");
+    check("core:tek_anky", "core:saddle_tek_anky");
+  } finally { h.host.shutdown(); }
+});
+
 for (const [connection, outage] of [["normal input", 0], ["a lost windup", 1500], ["a sustained input outage", Infinity]] as const) {
   test(`the Trike ride probe reports the server's charge and recovery with ${connection}`, () => {
     const pack = frozenPack(), h = new Harness({}, 1, 60, { dev: true, clips: pack.clips, rigs: pack.header.rigs, map: writeMap(dinosaurCourse()) });

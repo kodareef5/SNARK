@@ -5,10 +5,10 @@ import { deflectTire, tireShadow } from "../../client/core/render/tire-contact.t
 
 import { paneOptics } from "../../client/core/render/windscreens.ts";
 import { glassAt, glassCovers, glassReflected, opticsGlass } from "../../client/core/render/vehicle-glass.ts";
-import { CHANNEL, DROP_GLOW, DROP_LIGHT, ENAMEL_ARMOR, EXHAUST, EYE, HAIR, INSTRUMENT, LENS, SKIN } from "../../content/street-finishes.ts";
+import { CHANNEL, DROP_GLOW, DROP_LIGHT, ENAMEL_ARMOR, EXHAUST, EYE, HAIR, INSTRUMENT, LENS, MACHINED, SKIN } from "../../content/street-finishes.ts";
 import { dropGlow, dropLight } from "../../client/core/render/supply-light.ts";
 import { dropStreaks } from "../../client/core/render/supply-sky.ts";
-import { exhaustLight, polishedSky, polishMask } from "../../client/core/render/suit-finish.ts";
+import { exhaustLight, polishedSky, polishMask, submergedMirror } from "../../client/core/render/suit-finish.ts";
 import { visor, weatherVehicle, BURNT_SHEET, PAINT, coatWear, glossRoughness, wheelFinish, rubberShare, tireRelief, finishSeed, fixtureFace, receiver, streetMirror, worldReceiver } from "../../client/core/render/street-finish.ts";
 import { bodyOpen, tyreOpen } from "../../client/core/render/vehicle-shade.ts";
 import type { RoadSectors } from "../../shared/world/roadframe.ts";
@@ -2738,7 +2738,8 @@ export class Rasterizer {
             mro[0] = 1 + (mro[0]! - 1) * near;
             mro[1] = 1 + (mro[1]! - 1) * near;
           }
-          const polished = lens || eyed ? 1 : armor || instrument ? polishMask(mro[1]!) : 0;
+          const machined = s.label === MACHINED, glazed = instrument || machined;
+          const polished = lens || eyed ? 1 : armor || glazed ? polishMask(mro[1]!) : 0;
           let opticalNormal = normal, specularLayer = 0;
           const gloss = p.frame[FRAME.streetLook]!;
           if (polished > 0) {
@@ -2759,7 +2760,7 @@ export class Rasterizer {
               }
               mro[1]! += plated*(glossRoughness(Math.max(0.095, mro[1]!*0.58), 1, gloss) - mro[1]!);
             }
-            if (instrument) mro[1]! += polished*metal*(glossRoughness(Math.max(0.095, mro[1]!*0.7), 1, gloss) - mro[1]!);
+            if (glazed) mro[1]! += polished*metal*(glossRoughness(Math.max(0.095, mro[1]!*0.7), 1, gloss) - mro[1]!);
           }
           const twice = 2 * (opticalNormal[0]! * eye[0]! + opticalNormal[1]! * eye[1]! + opticalNormal[2]! * eye[2]!);
           const edge = 1 - Math.max(0, Math.min(1, twice*0.5));
@@ -2786,9 +2787,9 @@ export class Rasterizer {
             } else {
               const grey = 0.2126*mirrored[0]! + 0.7152*mirrored[1]! + 0.0722*mirrored[2]!;
               for (let c = 0; c < 3; c++) mirrored[c]! += (grey-mirrored[c]!)*0.18*specularLayer;
-              coat = specularLayer*(eyed ? EYE_COAT + EYE_RIM*edge2*edge : instrument ? 0.055 + 0.45*edge2*edge : 0.16 + 0.51*edge2);
+              coat = specularLayer*(eyed ? EYE_COAT + EYE_RIM*edge2*edge : glazed ? 0.055 + 0.45*edge2*edge : 0.16 + 0.51*edge2);
             }
-          } else if (!armor && !instrument && s.label !== SKIN && s.label) {
+          } else if (!armor && !glazed && s.label !== SKIN && s.label) {
             const share = receiver(s.label, mask[0]!, mro[1]!, mro[2]!);
             if (share > 0) {
               const paint = s.label === PAINT || s.label === BURNT_SHEET ? mask[0]!*Math.max(0,Math.min(1,(0.72-mro[1]!)*3.5)) : 0;
@@ -2798,6 +2799,9 @@ export class Rasterizer {
               const nv = Math.max(0,Math.min(1,normal[0]!*eye[0]!+normal[1]!*eye[1]!+normal[2]!*eye[2]!));
               coat = (1+0.5*p.frame[FRAME.streetLook]!)*paint*(0.045+0.22*(1-nv)**5)*(1-mro[1]!);
             }
+          }
+          if (machined && p.frame[SHORE_AT] !== 0) {
+            submergedMirror(mirrored, -(carried[1]! + p.frame[FRAME.eyeHeight]!), reflected[1]!);
           }
           if (chrome > 0) {
             const sky = FRAME.skyAbove, grey = 0.2126*p.frame[sky]!+0.7152*p.frame[sky+1]!+0.0722*p.frame[sky+2]!;

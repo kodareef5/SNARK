@@ -11,8 +11,8 @@ export { linearToSrgb, srgbToLinear } from "./color-space.ts";
 import { TRANSFER_VERTEX, TRANSFER_HEIGHT, TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM } from "./transfer-cut.ts";
 import { MATERIAL_INDICATOR, MATERIAL_NIGHT, type PackMaterial } from "../../../shared/pack/pack.ts";
 import { linearToSrgb, srgbToLinear } from "./color-space.ts";
-import { EXHAUST_GLSL, POLISHED_SKY } from "./suit-finish.ts";
-import { CHANNEL, DROP_GLOW, DROP_LIGHT, ENAMEL_ARMOR, EXHAUST, EYE, INSTRUMENT, LENS, SKIN } from "../../../content/street-finishes.ts";
+import { EXHAUST_GLSL, POLISHED_SKY, WATER_ABSORPTION } from "./suit-finish.ts";
+import { CHANNEL, DROP_GLOW, DROP_LIGHT, ENAMEL_ARMOR, EXHAUST, EYE, INSTRUMENT, LENS, MACHINED, SKIN } from "../../../content/street-finishes.ts";
 import { DROP_GLSL } from "./supply-light.ts";
 import { SHIMMER_GLSL } from "./shimmer-glsl.ts";
 import { CHANNEL_DIM, CHANNEL_STRIP, EYE_ENERGY_GLSL, EYE_GLINT_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
@@ -1177,6 +1177,8 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
   bool armor = int(uStreetMaterial) == ${ENAMEL_ARMOR};
   // An instrument's glaze, enamel and glass wear the same clear coat, and its metal the same sky, but keep their own colour.
   bool instrument = int(uStreetMaterial) == ${INSTRUMENT};
+  bool machined = int(uStreetMaterial) == ${MACHINED};
+  bool glazed = instrument || machined;
   // An eye wears a wet coat over the geometry's smooth face; skin is skin where its first region is (scattered).
   bool eye = int(uStreetMaterial) == ${EYE};
   float skin = 0.0;
@@ -1186,10 +1188,10 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
     skin = ${dyed ? "mask.r" : "1.0"} * near;
     mro.rg = mix(vec2(1.0), mro.rg, near);
   }
-  float polished = lens || eye ? 1.0 : armor || instrument ? polishMask(mro.g) : 0.0;
+  float polished = lens || eye ? 1.0 : armor || glazed ? polishMask(mro.g) : 0.0;
   float specularLayer = 0.0;
   float coatA2 = 0.00104976; // 0.18 perceptual roughness, to the fourth power for GGX.
-  if (armor || lens || instrument || eye) {
+  if (armor || lens || glazed || eye) {
     vec3 dx = dFdx(vNormal), dy = dFdy(vNormal);
     coatA2 += min(0.024,0.16*(dot(dx,dx)+dot(dy,dy)));
   }
@@ -1205,7 +1207,7 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
       albedo = mix(albedo*(1.0-0.12*specularLayer),mix(albedo,vec3(0.85,0.89,0.94),0.77),polished*metal);
       mro.g = mix(mro.g,glossRoughness(max(0.095,mro.g*0.58),1.0),polished*metal);
     }
-    if (instrument) mro.g = mix(mro.g,glossRoughness(max(0.095,mro.g*0.7),1.0),polished*metal);
+    if (glazed) mro.g = mix(mro.g,glossRoughness(max(0.095,mro.g*0.7),1.0),polished*metal);
   }
   vec3 ray = reflect(-v,coatNormal), mirror = skyFrom(ray);
   // A body's mirror turns to the sky's light that way as it roughens and below the horizon (BODY_ROUGH).
@@ -1224,9 +1226,9 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
     } else {
       mirror = mix(mirror,vec3(dot(mirror,vec3(0.2126,0.7152,0.0722))),0.18*specularLayer);
       // An instrument's glaze is a thinner coat than the suit's lacquer: its colour holds face on, and it mirrors at a glance.
-      coat = specularLayer*(eye ? ${f(EYE_COAT)}+${f(EYE_RIM)}*edge*edge*edge : instrument ? 0.055+0.45*edge*edge*edge : 0.16+0.51*edge*edge);
+      coat = specularLayer*(eye ? ${f(EYE_COAT)}+${f(EYE_RIM)}*edge*edge*edge : glazed ? 0.055+0.45*edge*edge*edge : 0.16+0.51*edge*edge);
     }
-  } else if (!armor && !instrument && int(uStreetMaterial) != ${SKIN} && uStreetMaterial > 0.5) {
+  } else if (!armor && !glazed && int(uStreetMaterial) != ${SKIN} && uStreetMaterial > 0.5) {
     float paint = ${dyed ? "(uStreetMaterial < 1.5 || burntSheet) ? mask.r * clamp((0.72-mro.g)*3.5,0.0,1.0) : 0.0" : "0.0"};
     float receives = max(paint,max(clamp(mro.b*1.5,0.0,1.0)*clamp((0.85-mro.g)*3.0,0.0,1.0),clamp((0.34-mro.g)*5.0,0.0,1.0)));
     if (receives > 0.0) {
@@ -1236,6 +1238,11 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
       mirror = streetMirror(mirror,ray,vRel,mro.g,receives);
       coat = (1.0+0.5*fStreetLook.x)*paint*(0.045+0.22*pow(1.0-clamp(dot(n,v),0.0,1.0),5.0))*(1.0-mro.g);
     }
+  }
+  // Water filters the reflected environment along the path from the surface to the armor.
+  if (machined && fShore.x != 0.0 && vRel.y < -fHaze.z) {
+    float path = -(vRel.y + fHaze.z) / max(0.3, ray.y);
+    mirror *= exp(-vec3(${WATER_ABSORPTION.map(f).join(",")}) * path);
   }
   // Let a dark reflected object interrupt the horizon highlight as it crosses a polished face.
   if (chrome > 0.0) {
