@@ -66,7 +66,7 @@ test("a turn across chunks and a restart keep the TV on the same wall", () => {
   expect(fixture.at).not.toBe(ref);
   const next = restart(h), loaded = next.world.structs;
   const tv = fixture.at, movedWall = loaded.refAt(key.fr, key.k0, key.k1);
-  expect(loaded.deck.at(tv)?.fr).toBe(frame.gid);
+  expect(loaded.deck.at(tv)).toMatchObject({ fr: frame.gid, k0: key.k0, k1: key.k1 });
   expect(new Support(loaded, next.reg, () => 0).standsRef(tv)).toBe(true);
   loaded.damage(movedWall, 10001);
   next.run(500);

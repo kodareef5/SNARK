@@ -24,7 +24,7 @@ export interface PlaceRequest {
   /** PLACE_JOIN: how many pieces, and the direction (0 to 11) each is a whole side on from the last. */
   count: number;
   step: number;
-  /** PLACE_REST: the floor's ref. */
+  /** The floor or wall that the fixture rests on. */
   floor: number;
   /** PLACE_NEW and PLACE_REST: lattice units, a facing, and for a foundation steps up or down. */
   x: number;

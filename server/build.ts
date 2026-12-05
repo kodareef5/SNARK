@@ -267,7 +267,7 @@ export class Build {
       // The claimant gets back only its own tribe's pieces. Anything else that comes down falls.
       if (!of || !ctx.tribes.may(ctx.records.byPid.get(of.pid), t.owner[ref & 0xffff]!)) return false;
       const slot = ref & 65535, kind = t.kind[slot]!;
-      if (ctx.world.reg.hangs[kind] && ctx.world.reg.pieceItem[kind]) this.hand(of, ctx.world.reg.pieceItem[kind]!, 1, t.x[slot]!, t.y[slot]!, t.z[slot]!);
+      if (world.reg.hangs[kind] && world.reg.pieceItem[kind]) this.hand(of, world.reg.pieceItem[kind]!, 1, t.x[slot]!, t.y[slot]!, t.z[slot]!);
       else this.giveBack(of, kind, t.x[slot]!, t.y[slot]!, t.z[slot]!, this.whole(ref));
       this.returned++;
       this.claimed.set(ref, of);
@@ -1127,7 +1127,7 @@ export class Build {
       // A build hook may have filled the last slot since the site was checked.
       return this.limits.full(kind, px, py, pz, frame, rec.team, answer) ? RESULT_LIMIT : RESULT_NO_SNAP;
     }
-    if (onHost && frame) structs.putOnDeck(ref, frame);
+    if (onHost && frame) structs.putOnDeck(ref, frame, req.mode === PLACE_HANG ? req.floor : -1);
     if (planned) items.burnItem(rec, reg.pieceItem[kind]!, 1);
     else items.burn(rec, slot, 1);
     this.last = ref;
