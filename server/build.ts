@@ -44,6 +44,7 @@ import { clearFault } from "./keep-clear.ts";
 import type { DeviceGone } from "./api/device.ts";
 import type { Devices } from "./devices.ts";
 import { DEVICE_CLOSE } from "../shared/net/panel.ts";
+import { ION_WAIT } from "./ion.ts";
 
 /** In a `build.place` event, the target of a piece that rests on nothing built. */
 export const NO_TARGET = 0xffffffff;
@@ -831,6 +832,7 @@ export class Build {
       if ((fixtures.find(ref)?.inv?.used() ?? 0) > 0) return RESULT_NOT_EMPTY;
       // Ascended's fix (36.8): a bed is not picked up while it waits, which would set it down again ready.
       if (reg.isBed[kind] === 1 && (fixtures.find(ref)?.readyAt ?? 0) > tick) return RESULT_WAIT;
+      if (this.ionWaits(ref)) return RESULT_WAIT;
       const window = rules.on("AlwaysAllowStructurePickup") ? 0 : rules.num("StructurePickupTimeAfterPlacement") * TICK_RATE;
       if (window > 0 && !(tick - (this.placedAt.get(ref) ?? -Infinity) <= window)) return RESULT_WAIT;
       if (items.mint(rec, item, 1) === 0) return RESULT_FULL;
@@ -874,12 +876,17 @@ export class Build {
     return this.claims[n] ?? { pid: rec.pid, action, cache: null };
   }
 
+  /** Whether the uplink at `ref` waits after an ion strike: taken up and set down again, it would be ready (server/ion.ts). */
+  private ionWaits(ref: number): boolean {
+    return (this.ctx.fixtures.find(ref)?.part(ION_WAIT)?.ready ?? 0) > this.ctx.world.tick;
+  }
+
   /** Whether a piece could be picked up as it stands: undamaged, empty, and inside its window. One that could not comes back as materials. */
   private whole(ref: number): boolean {
     const { world, rules, fixtures } = this.ctx;
     const t = world.structs.chunks[Math.floor(ref / 65536)]!;
     const slot = ref & 0xffff;
-    if (t.hp[slot]! < world.reg.maxHp[t.kind[slot]!]! || (fixtures.find(ref)?.inv?.used() ?? 0) > 0) return false;
+    if (t.hp[slot]! < world.reg.maxHp[t.kind[slot]!]! || (fixtures.find(ref)?.inv?.used() ?? 0) > 0 || this.ionWaits(ref)) return false;
     const window = rules.on("AlwaysAllowStructurePickup") ? 0 : rules.num("StructurePickupTimeAfterPlacement") * TICK_RATE;
     return !(window > 0 && !(world.tick - (this.placedAt.get(ref) ?? -Infinity) <= window));
   }
