@@ -30,7 +30,7 @@ export const TAGS_MAX = 12;
 const TAG_NAME = /^[a-z][a-z0-9-]{0,23}$/;
 const TAG_VALUE_MAX = 40;
 const DISCORD = /^https:\/\/(discord\.gg\/[A-Za-z0-9-]{2,32}|discord\.com\/invite\/[A-Za-z0-9-]{2,32})$/;
-const MAP_ID = /^[a-z][a-z0-9_-]{0,31}:[a-z][a-z0-9_-]{0,47}$/;
+const MAP_ID = /^[a-z][a-z0-9_-]{0,31}:[a-z0-9][a-z0-9_-]{0,47}$/;
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
 /** The list `--list` names: the one a host joins without naming any. "" until it has an address. */

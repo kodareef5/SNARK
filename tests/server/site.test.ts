@@ -191,8 +191,7 @@ test("a world announces to the lists it names, and is listed with its release", 
   await heard;
   const { version } = JSON.parse(readFileSync(join(import.meta.dir, "../../package.json"), "utf8"));
   expect(await (await get(`http://127.0.0.1:${list.port}/directory`)).json()).toMatchObject([{ address: "https://play.example.org/miami/", name: "Reef", map: "proving:1", version, players: 0, online: true, featured: false }]);
-  // The proving ground's id is none a list keeps (shared/listing.ts mapIdOf).
-  expect(await (await get(`http://127.0.0.1:${list.port}/worlds.json`)).json()).toEqual([{ name: "Reef", map: "proving:1", mapId: "", address: "https://play.example.org/miami/", players: 0, max: 70 }]);
+  expect(await (await get(`http://127.0.0.1:${list.port}/worlds.json`)).json()).toEqual([{ name: "Reef", map: "proving:1", mapId: "proving:1", address: "https://play.example.org/miami/", players: 0, max: 70 }]);
 });
 
 test("canonical links to an external world go to its announced mount", async () => {

@@ -4,7 +4,6 @@
 #   https://<host>/miami/          a world, at the path named by its map
 #   https://<host>/tampa/          ...and every other world the same way
 #   https://<host>/wiki/           the wiki (bun run wiki)
-#   https://<host>/source/         where the source code link goes until RepositoryUrl names its home
 #
 # Each world listens on this machine only, on a port of its own. server/front.ts listens on FrontPort and sends each path
 # to its world, so a tunnel or proxy needs to reach that one port. Copy this file to var\cluster.psd1 (var is ignored by
