@@ -5,7 +5,7 @@ import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ServerDirectory, announcing, listingAddress, openDirectory, plain, privateAddress, readWorld, serveDirectory, type Catalog, type ReadWorld } from "../../server/directory.ts";
+import { ServerDirectory, announcing, listingAddress, openDirectory, plain, privateAddress, readChecked, readWorld, serveDirectory, type Catalog, type ReadWorld } from "../../server/directory.ts";
 import { readWorld as readOpen } from "../../shared/directory.ts";
 import { discordOf, listing, tagsOf } from "../../shared/listing.ts";
 import { listingsOf, mergeListings } from "../../client/core/directories.ts";
@@ -42,7 +42,10 @@ test("a world that announces is listed with what it says of itself", async () =>
       expect((await directory.answer(post({ action: "announce", address }), "host")).status).toBe(400);
     expect((await directory.answer(post({ action: "update", address: miami, name: "Stolen" }), "host")).status).toBe(400);
     expect((await directory.answer(post({ action: "announce", address: miami, more: "x".repeat(4096) }), "host")).status).toBe(400);
-    expect(existsSync(file)).toBe(false);
+    // Nor does an address where no world asks to be listed. Asked again soon after, it is told the same and not read again.
+    const nowhere = "https://nothing.example.org/";
+    for (let i = 0; i < 2; i++) expect((await directory.answer(post({ action: "announce", address: nowhere }), "host")).status).toBe(422);
+    expect([existsSync(file), reads]).toEqual([false, [nowhere]]);
     // Only the address is taken from the announcement: the name, map and count are the world's.
     const res = await directory.answer(post({ action: "announce", address: "https://play.example.org/miami", name: "Not this", players: 99 }), "host");
     expect([res.status, await res.json()]).toEqual([200, { ok: true, listed: true, again: 60 }]);
@@ -67,10 +70,7 @@ test("a world that announces is listed with what it says of itself", async () =>
     ]);
     // Announced again soon after, by it or anyone, it is not read again.
     expect((await directory.answer(post({ action: "announce", address: miami }), "someone else")).status).toBe(202);
-    expect(reads).toEqual([miami]);
-    // An address where no world asks to be listed is not listed.
-    const nowhere = await directory.answer(post({ action: "announce", address: "https://nothing.example.org/" }), "host");
-    expect(nowhere.status).toBe(422);
+    expect(reads).toEqual([nowhere, miami]);
     expect(directory.worlds()).toHaveLength(1);
     directory.close();
     directory = openDirectory(file, read);
@@ -337,18 +337,19 @@ test("a world is read to 64 KB, past no redirect, and only if it asks to be list
   const at = `http://127.0.0.1:${server.port}`;
   expect(await readOpen(`${at}/ok/`)).toMatchObject({ name: "Reef", mapId: "core:miami", version: "0.0.19", players: 2, max: 10 });
   for (const name of ["quiet", "moved", "long", "endless", "nowhere"]) expect([name, await readOpen(`${at}/${name}/`)]).toEqual([name, null]);
-  // The server's read is that one, kept from a name that leads to a private address.
-  expect(await readWorld(`${at}/ok/`)).toBeNull();
+  // The server's read is that one, for a name that leads to no private address.
+  const reads = [["93.184.216.34"], ["93.184.216.34", "10.0.0.5"], []].map((ips) => readChecked(async () => ips)(`${at}/ok/`));
+  expect(await Promise.all([...reads, readWorld(`${at}/ok/`)])).toEqual([expect.objectContaining({ name: "Reef", version: "0.0.19" }), null, null, null]);
 });
 
 test("the list keeps its worlds in any store shaped like a Durable Object's sql.exec", async () => {
   const db = new Database(":memory:");
   const total = () => (db.query("SELECT total_changes() AS n").get() as { n: number }).n;
-  /** sql.exec as a Durable Object has it: a cursor with its rows and how many it wrote. */
+  /** sql.exec as a Durable Object has it: a cursor with its rows and how many it wrote, index rows counted too. */
   const exec = (query: string, ...bindings: (string | number)[]) => {
     const before = total(),
       rows = db.query(query).all(...bindings);
-    return { toArray: () => rows, rowsWritten: total() - before };
+    return { toArray: () => rows, rowsWritten: 2 * (total() - before) };
   };
   const catalog: Catalog = { run: (sql, ...values) => exec(sql, ...values).rowsWritten, all: <T>(sql: string, ...values: (string | number)[]) => exec(sql, ...values).toArray() as T[] };
   let made = false;
@@ -361,9 +362,11 @@ test("the list keeps its worlds in any store shaped like a Durable Object's sql.
   const story = async (directory: ServerDirectory) => {
     const before = directory.search(now);
     for (const a of [alpha, bravo, tunnel]) await directory.announce(a, a, now);
-    const marks = [directory.feature(bravo), directory.hide(alpha), directory.hide("https://other.example.org/"), directory.remove(alpha), directory.remove(tunnel)];
-    await directory.announce(bravo, bravo, now + 60_000);
-    return { before, marks, search: directory.search(now + 60_000), worlds: directory.worlds(now + 60_000), live: directory.live(now + 60_000) };
+    const marks = [directory.feature(bravo), directory.hide(alpha), directory.hide("https://other.example.org/"), directory.remove(alpha)];
+    await directory.announce(bravo, bravo, now + 150_000);
+    // By then the tunnel has been quiet for three minutes, and the search forgets it.
+    const later = now + 200_000;
+    return { before, marks, search: directory.search(later), worlds: directory.worlds(later), live: directory.live(later) };
   };
   const own = new ServerDirectory((make) => ((made ||= make) ? catalog : null), worlds(said).read);
   // A search before any world is listed asks for no store.
@@ -371,8 +374,8 @@ test("the list keeps its worlds in any store shaped like a Durable Object's sql.
   const told = await story(own);
   expect(told).toMatchObject({
     before: [],
-    marks: [true, true, false, false, true],
-    search: [{ address: bravo, name: "Bravo", password: true, tags: { rates: "3x" }, seen: now + 60_000, featured: true, online: true }],
+    marks: [true, true, false, false],
+    search: [{ address: bravo, name: "Bravo", password: true, tags: { rates: "3x" }, seen: now + 150_000, featured: true, online: true }],
     worlds: [{ address: alpha, hidden: true }, { address: bravo, hidden: false }],
     live: [{ name: "Bravo", map: "Miami", mapId: "core:miami", address: bravo, players: 2, max: 10 }],
   });

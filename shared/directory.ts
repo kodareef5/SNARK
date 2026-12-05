@@ -112,18 +112,23 @@ async function jsonOf(body: Stream | null, limit: number): Promise<unknown> {
 
 /** Reads a world's entry-world.json: no redirect followed, at most 64 KB, five seconds for headers and body together. */
 export const readWorld: ReadWorld = async (address) => {
-  const stop = new web.AbortController(),
-    timer = web.setTimeout(() => stop.abort(), 5000);
-  try {
+  const stop = new web.AbortController();
+  let timer: unknown;
+  // The timer ends the wait itself too, for a runtime where an abort does not end a body's read.
+  const late = new Promise<null>((done) => (timer = web.setTimeout(() => done(null), 5000)));
+  const read = async (): Promise<Listed | null> => {
     const res = await web.fetch(new web.URL("entry-world.json", address).href, { redirect: "manual", signal: stop.signal, headers: { accept: "application/json" } });
     if (res.status !== 200 || Number(res.headers.get("content-length") ?? 0) > WORLD_BYTES) return null;
     const w = (await jsonOf(res.body, WORLD_BYTES)) as Record<string, unknown> | null;
     return w && typeof w === "object" && w.listed === true ? listing(w) : null;
+  };
+  try {
+    return await Promise.race([read(), late]);
   } catch {
     return null;
   } finally {
     web.clearTimeout(timer);
-    // Lets go of a body that was not read to its end.
+    // Ends a read the timer cut short, and lets go of a body that was not read to its end.
     stop.abort();
   }
 };
@@ -135,7 +140,8 @@ export class ServerDirectory {
   readonly again: number;
   private made = false;
   private readonly reading = new Set<string>();
-  private readonly read = new Map<string, number>();
+  /** When each address was last read, and the refusal that read came to. */
+  private readonly read = new Map<string, { at: number; no?: Announced }>();
   private readonly asked = new Map<string, { since: number; count: number }>();
   private readonly store: (make: boolean) => Catalog | null;
   private readonly readFrom: ReadWorld;
@@ -213,22 +219,24 @@ export class ServerDirectory {
       if (this.asked.size >= 4096) this.asked.clear();
       this.asked.set(requester, { since: now, count: 1 });
     } else if (++mine.count > MOST_ASKED) return { status: 429, error: "Too many announcements. Announce once a minute." };
-    // A world read lately is not read again; one being read is not read twice.
-    if ((this.read.get(address) ?? -Infinity) > now - REREAD_MS || this.reading.has(address)) return { status: 202, again: this.again };
+    // A world read lately is not read again, and is told what that read came to; one being read is not read twice.
+    const last = this.read.get(address);
+    if ((last && last.at > now - REREAD_MS) || this.reading.has(address)) return last?.no ?? { status: 202, again: this.again };
     if (this.reading.size >= MOST_READING) return { status: 429, error: "Directory busy. Try again in a minute." };
     const had = this.catalog(false);
     const refused = had && this.full(had, at, now);
     if (refused) return refused;
-    if (this.read.size >= 4096) for (const [a, since] of this.read) if (since <= now - REREAD_MS) this.read.delete(a);
+    if (this.read.size >= 4096) for (const [a, r] of this.read) if (r.at <= now - REREAD_MS) this.read.delete(a);
+    const said: { at: number; no?: Announced } = { at: now };
     this.reading.add(address);
-    this.read.set(address, now);
+    this.read.set(address, said);
     try {
       const w = await this.readFrom(address).catch(() => null);
-      if (!w) return { status: 422, error: "No world that asks to be listed answers at that address." };
+      if (!w) return (said.no = { status: 422, error: "No world that asks to be listed answers at that address." });
       const db = this.catalog(true)!;
       // Asked again, since others of its host may have been listed while it was read.
       const late = this.full(db, at, now);
-      if (late) return late;
+      if (late) return (said.no = late);
       db.run(
         "INSERT INTO listings (address,name,map,mapId,version,password,players,max,seen,pve,about,discord,tags) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(address) DO UPDATE SET name=excluded.name,map=excluded.map,mapId=excluded.mapId,version=excluded.version,password=excluded.password,players=excluded.players,max=excluded.max,seen=excluded.seen,pve=excluded.pve,about=excluded.about,discord=excluded.discord,tags=excluded.tags",
         address, w.name, w.map, w.mapId, w.version, Number(w.password), w.players, w.max, now, Number(w.pve), w.about, w.discord, JSON.stringify(w.tags),

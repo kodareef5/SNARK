@@ -28,11 +28,14 @@ export function privateAddress(ip: string): boolean {
   return s === "::" || s === "::1" || /^f[cd]/.test(s) || /^fe[89ab]/.test(s) || /^ff/.test(s) || isIP(s) !== 6;
 }
 
-/** Reads a world as the shared read does, where its name leads to no private address. */
-export const readWorld: ReadWorld = async (address) => {
-  const ips = await lookup(new URL(address).hostname, { all: true }).catch(() => []);
-  return !ips.length || ips.some((ip) => privateAddress(ip.address)) ? null : readOpen(address);
-};
+/** A read of a world as the shared read does it, where its name leads to no private address. `ips` is DNS. */
+export const readChecked =
+  (ips: (host: string) => Promise<string[]> = async (host) => (await lookup(host, { all: true })).map((ip) => ip.address)): ReadWorld =>
+  async (address) => {
+    const found = await ips(new URL(address).hostname).catch(() => []);
+    return !found.length || found.some(privateAddress) ? null : readOpen(address);
+  };
+export const readWorld = readChecked();
 
 /** A SQLite file as a list's catalog, opened at the first write or where the file is there: a read never makes it. */
 export function fileCatalog(file: string): { store: (make: boolean) => Catalog | null; close(): void } {
