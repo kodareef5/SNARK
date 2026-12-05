@@ -7,8 +7,8 @@ export interface FeedView {
 }
 
 /** The page steps this renderer in idle time and copies a settled frame into the face layer. */
-export interface FeedStage {
-  readonly picture: CanvasImageSource;
+export interface FeedStage<Picture = unknown> {
+  readonly picture: Picture;
   step(view: Readonly<FeedView>): boolean;
   dispose(): void;
 }
