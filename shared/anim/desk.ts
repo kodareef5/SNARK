@@ -25,7 +25,7 @@ export const DESK = {
   side: 0.25,
   cushion: 0.474,
   front: 0.13,
-  back: 0.36,
+  back: 0.3,
   backTop: 1.05,
   base: 0.28,
 } as const;
