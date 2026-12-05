@@ -18,7 +18,7 @@ import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { AnimState, HumanAnim } from "../../shared/anim/pose.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import { BOX_OPEN, BOX_SELF, CMD_CLOSE, CMD_FEED, CMD_MOVE, CMD_OPEN } from "../../shared/net/protocol.ts";
-import { BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, BTN_USE, Body, MODE_SWIM, aquaticFloor, stepBody } from "../../shared/sim/character.ts";
+import { BTN_JUMP, BTN_PRIMARY, BTN_ROLL, BTN_SPRINT, BTN_USE, Body, MODE_SWIM, MODE_WALK, aquaticFloor, stepBody, stepOut } from "../../shared/sim/character.ts";
 import { F_GROUNDED, GEAR_COUNT, GEAR_WORN } from "../../shared/sim/entities.ts";
 import { V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR } from "../../shared/sim/vitals.ts";
 import { ACT_SWING } from "../../shared/sim/weapon.ts";
@@ -47,6 +47,86 @@ test("a shark glides, sprints, dives and stops its whole hull before the shore",
   expect([b.mode, b.grounded, b.vx]).toEqual([MODE_SWIM, false, 0]);
   swim(30, -127, 0); expect(b.x).toBe(stop);
   swim(120, 127, 0, 0, 49152); expect(b.x).toBeLessThan(stop - 1);
+});
+
+
+function launchPool(depth = 8) {
+  const w = flatWorld(), kind = w.kind(shark), p = w.reg.tamedMove[kind]!, b = new Body();
+  w.hf.seaLevel = 12;
+  Object.assign(b, { kind, x: 64, z: 64, y: 12 - depth, mode: MODE_SWIM, stamina: 280000, staminaMax: 280 });
+  const tick = (pitch: number, buttons: number, yaw = 0) => stepBody(w, b, 0, 0, yaw, pitch, buttons, p, TICK_DT);
+  return { b, w, p, tick };
+}
+
+test("a faster ascent buys a higher arc and charges the launch once", () => {
+  const fly = (depth: number) => {
+    const { b, p, tick } = launchPool(depth);
+    let paid = 0, launches = 0, peak = 0;
+    for (let i = 0; i < 110; i++) {
+      const before = b.stamina;
+      tick(10923, launches ? 0 : BTN_ROLL);
+      if (stepOut.jumped) {
+        launches++;
+        paid = b.stamina;
+        expect(before - paid).toBe(p.breach!.launchCost + p.breach!.surgeCost);
+      }
+      if (launches) expect(b.stamina).toBe(paid);
+      peak = Math.max(peak, b.y);
+      if (stepOut.waterEntrySpeed > 0) break;
+    }
+    expect(launches).toBe(1);
+    expect(b.mode).toBe(MODE_SWIM);
+    return peak;
+  };
+  expect(fly(8)).toBeGreaterThan(fly(3) + 2);
+});
+
+test("the nose turns in midair and a clean entry keeps more speed", () => {
+  const enter = (pitch: number, yaw: number) => {
+    const { b, tick } = launchPool();
+    for (let i = 0; i < 60 && b.mode === MODE_SWIM; i++) tick(10923, BTN_ROLL);
+    const vz = b.vz;
+    for (let i = 0; i < 90 && b.mode === MODE_WALK; i++) {
+      tick(pitch, 0, yaw);
+      if (b.mode === MODE_WALK) expect([b.vx, b.vz]).toEqual([0, vz]);
+    }
+    expect(b.mode).toBe(MODE_SWIM);
+    expect(stepOut.waterEntrySpeed).toBeGreaterThan(10);
+    return { speed: b.vz, flop: stepOut.breachFlop, wait: b.rollWait };
+  };
+  const clean = enter(-10923, 0), flop = enter(0, 16384);
+  expect([clean.flop, flop.flop]).toEqual([false, true]);
+  expect(clean.speed).toBeGreaterThan(flop.speed * 2);
+  expect(flop.wait).toBeGreaterThan(clean.wait);
+});
+
+test("a tired mount and a wild shark stay below their float line", () => {
+  const { b, w, p } = launchPool(4);
+  for (const [params, stamina] of [[p, 110000], [w.reg.move[b.kind]!, 280000]] as const) {
+    b.stamina = stamina;
+    for (let i = 0; i < 60; i++) {
+      stepBody(w, b, 0, 127, 0, 15000, BTN_ROLL, params, TICK_DT);
+      expect(b.mode).toBe(MODE_SWIM);
+      expect(b.y).toBeLessThanOrEqual(w.hf.seaLevel - p.swimDepth! + .0001);
+    }
+  }
+});
+
+test("a beached shark hops in shallows and floats again in deep water", () => {
+  const { b, w, p, tick } = launchPool();
+  w.hf.seaLevel = 1;
+  b.y = 0; b.mode = MODE_WALK; b.grounded = true;
+  const z = b.z;
+  tick(0, BTN_JUMP);
+  expect(stepOut.jumped).toBe(true);
+  expect(b.stamina).toBe(280000 - p.breach!.hopCost);
+  for (let i = 0; i < 40; i++) tick(0, 0);
+  expect(b.grounded).toBe(true);
+  expect(b.mode).toBe(MODE_WALK);
+  expect(b.z - z).toBeCloseTo(2.5, 1);
+  w.hf.seaLevel = 8;
+  tick(0, 0);
+  expect(b.mode).toBe(MODE_SWIM);
 });
 
 artTest("a survivor tames, saddles, dives, bites and dismounts a shark at depth", () => {

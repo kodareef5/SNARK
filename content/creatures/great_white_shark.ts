@@ -17,11 +17,11 @@ export const GREAT_WHITE_RIDER_SEATS = [{
 
 export const GREAT_WHITE_SHARK: readonly Def[] = [
   {
-    type: "species", class: "creature", id: "core:great_white_shark", tag: "great_white_shark",
+    type: "species", class: "creature", knockable: true, id: "core:great_white_shark", tag: "great_white_shark",
     mesh: "core:great_white_shark", skeleton: "great_white_shark", color: 4, regions: [...GREAT_WHITE_REGIONS, null, null],
     radius: .56, height: 2.14, eyeHeight: 1.2, mass: 1100, drag: 300,
     footprint: { back: -2.81, front: 2.56, radius: .48, head: { ahead: 2.18, up: 1.15, radius: .32 } },
-    aquatic: true, walkSpeed: 0, jumpSpeed: 0, turn: 62, strafe: false, sprintMul: 1.5, swimSpeed: 3.2, swimDepth: 1.62,
+    aquatic: true, breach: {}, walkSpeed: 0, jumpSpeed: 0, turn: 62, strafe: false, sprintMul: 1.5, swimSpeed: 3.2, swimDepth: 1.62,
     camera: { height: 2.1, distance: 6, forward: .55, avoidBody: true },
     temper: "hunts", alarm: 12, sight: 22, leash: 48,
     fists: 38, bite: { harvest: "carrion", reach: 2.85, ticks: 36, lands: 15, stamina: 8 },

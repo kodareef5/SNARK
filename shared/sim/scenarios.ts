@@ -151,6 +151,9 @@ export function simHash(reg: Registry, ticks = 3000, ground: { hf: Heightfield; 
     b.jetGear = i === 2 ? JET_CUIRASS | JET_GLOVES : JET_FULL_SUIT;
     return b;
   });
+  const greatWhite = reg.index.get("core:great_white_shark");
+  const sharkMove = greatWhite === undefined ? null : reg.tamedMove[greatWhite];
+  const shark = new Body();
   const thrust = new Rng(20261129);
   const suited = suits.map(() => [0, 0, 0, 0, BTN_JUMP, 0]);
   const f = new Float32Array(6);
@@ -201,6 +204,22 @@ export function simHash(reg: Registry, ticks = 3000, ground: { hf: Heightfield; 
       mix(b);
       h1 = Math.imul(h1 ^ (b.yaw | (b.regenWait << 16)), 0x01000193);
       h2 = Math.imul(h2 + b.rollWait, 0x85ebca6b) ^ (h2 >>> 13);
+    }
+    if (sharkMove?.breach) {
+      const phase = t % 240;
+      if (phase === 0 || phase === 160) {
+        const beach = phase === 160;
+        shark.x = beach ? 207 : 172; shark.z = 256;
+        shark.y = hf.heightAt(shark.x, shark.z) + (beach ? 0 : .4);
+        shark.kind = greatWhite!; shark.grounded = beach; shark.mode = beach ? MODE_WALK : MODE_SWIM;
+        shark.staminaMax = 280; shark.stamina = 280 * STAMINA_UNITS;
+        shark.vx = shark.vy = shark.vz = shark.tilt = shark.rollWait = shark.regenWait = 0;
+      }
+      const aim = phase < 42 ? 11500 : Math.floor(t / 240) % 2 ? -11500 : 5000;
+      stepBody(world, shark, 0, 0, phase < 42 ? 0 : 8192, aim, phase < 42 ? BTN_ROLL : phase >= 160 ? BTN_JUMP : 0, sharkMove, TICK_DT);
+      mix(shark);
+      h1 = Math.imul(h1 ^ (shark.tilt | shark.rollWait << 16), 0x01000193);
+      h2 = Math.imul(h2 + shark.regenWait, 0x85ebca6b) ^ (h2 >>> 13);
     }
     for (let i = 0; i < gliders.length; i++) {
       const b = gliders[i]!;

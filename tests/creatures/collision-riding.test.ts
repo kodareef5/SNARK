@@ -5,11 +5,37 @@ import { Viewpoint } from "../../client/core/viewpoint.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
-import { Body, BTN_CROUCH, BTN_PRONE, MF_OUT, STANCE_PRONE, STANCE_STAND, stepBody } from "../../shared/sim/character.ts";
+import { Body, BTN_CROUCH, BTN_PRONE, BTN_ROLL, MODE_SWIM, MODE_WALK, breachLimb, stepOut, MF_OUT, STANCE_PRONE, STANCE_STAND, stepBody } from "../../shared/sim/character.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 import { flatWorld } from "../fixtures/world.ts";
+
+
+test("a low deck stops the ascent before the launch charge", () => {
+  const w = flatWorld(), p = w.reg.tamedMove[w.kind("core:great_white_shark")]!, b = new Body();
+  w.hf.seaLevel = 12;
+  w.structs.add(w.kind("core:ceiling"), 60, 12.55, 60, 0, 0, 1);
+  Object.assign(b, { x: 60, y: 10.15, z: 60, vy: 16, mode: MODE_SWIM, stamina: 280000, staminaMax: 280 });
+  stepBody(w, b, 0, 0, 0, 16384, BTN_ROLL, p, TICK_DT);
+  expect(stepOut.jumped).toBe(false);
+  expect(b.mode).toBe(MODE_SWIM);
+  expect(b.stamina).toBe(280000 - p.breach!.surgeCost);
+});
+
+test("a rising nose hits the underside of a deck while the trunk stays clear", () => {
+  const w = flatWorld(), p = w.reg.tamedMove[w.kind("core:great_white_shark")]!, b = new Body();
+  Object.assign(b, { x: 60, y: 15, z: 60, vy: 15, tilt: 13000, mode: MODE_WALK });
+  const nose = new Float64Array(4);
+  breachLimb(b, p, 0, nose);
+  const deck = w.structs.add(w.kind("core:ceiling"), nose[0]!, nose[1]! + nose[3]! + .31, nose[2]!, 0, 0, 1);
+  stepBody(w, b, 0, 0, 0, b.tilt, 0, p, TICK_DT);
+  expect(stepOut.breachRef).toBe(deck);
+  expect(stepOut.breachNy).toBeLessThan(-.9);
+  expect(stepOut.breachHit).toBeGreaterThan(10);
+  expect(b.y + p.height).toBeLessThan(nose[1]!);
+  expect(b.rollWait).toBe(p.breach!.tumbleTicks);
+});
 
 test("creature ground stance ignores rider crouch/prone in shared simulation; unconsciousness and survivor stance still work", () => {
   const world = flatWorld();
