@@ -1,11 +1,12 @@
 // Tek shields: ARK's Tek Forcefield as a module written against the contract alone (server/api). A generator raises a
 // dome its tribe walks and shoots through and strangers do not. The dome soaks fire, blasts and energy in its pool, and
 // burns element by its size. The engine bars bodies, stops shots and keeps the pool (server/fields.ts); this holds the
-// rules: who may place one, how many, how far apart, its panel, and what its tribe's log says.
+// rules: who may place one, how many, how far apart, its panel, and what its tribe's log says. A vacuum shield's field is
+// also dry: below the sea or a lake its inside is air. It burns more element, and its water comes back with the lead.
 
 import type { DeviceView, Panel } from "../server/api/device.ts";
 import type { FieldPatch, FieldSpec, FieldView } from "../server/api/fields.ts";
-import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_STOP_IN } from "../server/api/fields.ts";
+import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_DRY, FIELD_STOP_IN } from "../server/api/fields.ts";
 import type { ModuleContext, ModuleDef, SettingDecl } from "../server/api/module.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 
@@ -18,6 +19,8 @@ const FOUNDATION = 3;
 const RADIUS_STEP = 1.5;
 /** Seconds the panel's status line shows a time to the second up to. */
 const CLOCK_MOST = 3600;
+/** The panel's types, by the index its choice sends. */
+const TYPES = ["Shield", "Vacuum"];
 
 const SETTINGS: readonly SettingDecl[] = [
   { name: "TekShieldHealth", kind: "number", default: 250000, min: 1, max: 1e9, doc: "Points a shield's pool soaks before it breaks.", public: true, live: true },
@@ -40,12 +43,16 @@ const SETTINGS: readonly SettingDecl[] = [
   { name: "MaxTekShields", kind: "whole", default: 64, min: 0, max: 128, doc: "Shield generators the map may have.", live: true },
   { name: "TekShieldTrapsEnemies", kind: "bool", default: false, doc: "A stranger inside a shield as it rises may not walk out either.", live: true },
   { name: "TekShieldEjectsOnLogin", kind: "bool", default: true, doc: "A stranger who logs in, or stops being a ghost, inside a shield is set outside it.", live: true },
+  { name: "TekShieldVacuum", kind: "bool", default: true, doc: "A shield may be set to Vacuum, which holds the water out: below the sea or a lake its inside is air. Off, every vacuum shield is a plain one.", public: true, live: true },
+  { name: "TekShieldVacuumBurn", kind: "number", default: 2, min: 0.01, max: 100, doc: "How many times as much element a vacuum shield burns as a plain one of its size.", live: true },
 ];
 
 interface Bag {
   on: boolean;
   radius: number;
   open: boolean;
+  /** It holds the water out (FIELD_DRY). */
+  vacuum: boolean;
   field: number;
   /** The tick a broken shield may rise again from, 0 for none: kept through its switch, a restart, and no pickup. */
   downUntil: number;
@@ -61,14 +68,16 @@ function tekShield(m: ModuleContext): void {
     const words = m.rules.list("TekShieldTakes");
     return Array.from({ length: 6 }, (_, k) => Math.max(0, Number(words[k] ?? 0) || 0));
   };
-  const perHour = (radius: number): number => {
+  const vacuumOn = (): boolean => m.rules.on("TekShieldVacuum");
+  const perHour = (bag: Bag): number => {
     const [lo, hi, a, b] = [minR(), maxR(), num("TekShieldElementPerHourMin"), num("TekShieldElementPerHourMax")];
-    return hi > lo ? a + ((b - a) * (Math.min(hi, Math.max(lo, radius)) - lo)) / (hi - lo) : a;
+    const plain = hi > lo ? a + ((b - a) * (Math.min(hi, Math.max(lo, bag.radius)) - lo)) / (hi - lo) : a;
+    return bag.vacuum ? plain * num("TekShieldVacuumBurn") : plain;
   };
   const powered = (d: DeviceView): boolean => d.powered || !m.rules.on("TekShieldRequiresPower");
   const bagOf = (d: DeviceView): Bag => {
     const b = d.bag;
-    return { on: b.on !== false, radius: Number(b.radius ?? minR()), open: b.open === true, field: typeof b.field === "number" ? b.field : -1, downUntil: Number(b.downUntil ?? 0) };
+    return { on: b.on !== false, radius: Number(b.radius ?? minR()), open: b.open === true, vacuum: b.vacuum === true, field: typeof b.field === "number" ? b.field : -1, downUntil: Number(b.downUntil ?? 0) };
   };
   const keep = (d: DeviceView, bag: Bag): void => {
     Object.assign(d.bag, bag);
@@ -81,11 +90,11 @@ function tekShield(m: ModuleContext): void {
   const log = (team: number, text: string): void => m.act.tribeLog(team, text);
   const where = (d: DeviceView): string => `${d.name || "A tek shield"} at ${Math.round(d.x)}, ${Math.round(d.z)}`;
 
-  const flagsOf = (bag: Bag): number => (bag.open ? 0 : FIELD_BAR_IN) | (m.rules.on("TekShieldTrapsEnemies") && !bag.open ? FIELD_BAR_OUT : 0) | FIELD_STOP_IN;
+  const flagsOf = (bag: Bag): number => (bag.open ? 0 : FIELD_BAR_IN) | (m.rules.on("TekShieldTrapsEnemies") && !bag.open ? FIELD_BAR_OUT : 0) | FIELD_STOP_IN | (bag.vacuum ? FIELD_DRY : 0);
   const specOf = (d: DeviceView, bag: Bag): FieldSpec => ({
     x: d.x, y: d.y, z: d.z, radius: bag.radius, owner: d.team, rule: "team", flags: flagsOf(bag),
     pool: pool(), takes: takes(), regen: num("TekShieldRegenPerSecond"), regenDelay: num("ShieldRegenDelayInSeconds"),
-    charge: num("ShieldPowerUpTimeInSeconds"), burn: { item: ELEMENT, perHour: perHour(bag.radius) }, tag: TAG, device: d.id,
+    charge: num("ShieldPowerUpTimeInSeconds"), burn: { item: ELEMENT, perHour: perHour(bag) }, tag: TAG, device: d.id,
     wound: wound(), eject: m.rules.on("TekShieldEjectsOnLogin"),
   });
 
@@ -98,12 +107,16 @@ function tekShield(m: ModuleContext): void {
     });
   };
 
-  /** Brings a standing field to the settings as they are now, and to its device's tribe: for what a setting governs. */
+  /**
+   * Brings a standing field to the settings as they are now, and to its device's tribe: for what a setting governs. With
+   * vacuum shields turned off, a vacuum one becomes a plain shield and stays one; the caller keeps the bag.
+   */
   const settle = (d: DeviceView, f: FieldView, bag: Bag): void => {
+    if (bag.vacuum && !vacuumOn()) bag.vacuum = false;
     const patch: FieldPatch = {
       ...(f.owner !== d.team ? { owner: d.team } : {}),
       flags: flagsOf(bag), takes: takes(), pool: pool(), regen: num("TekShieldRegenPerSecond"),
-      charge: num("ShieldPowerUpTimeInSeconds"), burn: { item: ELEMENT, perHour: perHour(bag.radius) },
+      charge: num("ShieldPowerUpTimeInSeconds"), burn: { item: ELEMENT, perHour: perHour(bag) },
     };
     // What a break does to the generator, and the ejection at a login, are kept on the field and so told every time.
     m.fields.set(f.id, { wound: wound(), eject: m.rules.on("TekShieldEjectsOnLogin") });
@@ -112,9 +125,14 @@ function tekShield(m: ModuleContext): void {
     if (!same) m.fields.set(f.id, patch);
   };
 
-  /** Raises or takes down the device's dome as its switch and power say, and not while a break waits out its delay. */
+  /**
+   * Raises or takes down the device's dome as its switch and power say, and not while a break waits out its delay. A
+   * vacuum dome taken down stands down with the lead before it goes (FieldEngine.remove), so the water comes back on the
+   * tick every session was told; one switched on again meanwhile is a new dome.
+   */
   const sync = (d: DeviceView): void => {
     const bag = bagOf(d);
+    if (bag.vacuum && !vacuumOn()) bag.vacuum = false;
     const f = fieldOf(d, bag);
     const waiting = bag.downUntil > m.world.tick;
     // A broken dome stays down while it waits, and rises from sync once it is out.
@@ -178,16 +196,17 @@ function tekShield(m: ModuleContext): void {
         { type: "switch", action: "toggle", label: "Shield", on: bag.on },
         { type: "number", action: "radius", label: "Radius, dm", value: Math.round(bag.radius * 10), min: Math.round(minR() * 10), max: Math.round(maxR() * 10), step: RADIUS_STEP * 10 },
         { type: "switch", action: "door", label: "Strangers may walk in", on: bag.open },
+        ...(vacuumOn() ? [{ type: "choice", action: "type", label: "Type", options: TYPES, at: bag.vacuum ? 1 : 0 } as const] : []),
       ],
     };
   };
 
   const devices = m.device({
     kinds: KINDS,
-    actions: ["open", "toggle", "radius", "door"],
+    actions: ["open", "toggle", "radius", "door", "type"],
     on: {
       placed: (d) => {
-        keep(d, { on: true, radius: minR(), open: false, field: -1, downUntil: 0 });
+        keep(d, { on: true, radius: minR(), open: false, vacuum: false, field: -1, downUntil: 0 });
         log(d.team, `${where(d)} was placed.`);
         sync(d);
       },
@@ -221,8 +240,15 @@ function tekShield(m: ModuleContext): void {
           bag.radius = r;
           if (f) {
             m.fields.resize(f.id, r, num("TekShieldResizeMetresPerSecond"));
-            m.fields.set(f.id, { burn: { item: ELEMENT, perHour: perHour(r) } });
+            m.fields.set(f.id, { burn: { item: ELEMENT, perHour: perHour(bag) } });
           }
+        } else if (action === "type") {
+          if (arg !== 0 && arg !== 1) return "";
+          if (arg === 1 && !vacuumOn()) return "Vacuum shields are off on this server.";
+          bag.vacuum = arg === 1;
+          // Dry or not from the field's lead on, and burning at its rate from now.
+          const f = fieldOf(d, bag);
+          if (f) m.fields.set(f.id, { flags: flagsOf(bag), burn: { item: ELEMENT, perHour: perHour(bag) } });
         }
         keep(d, bag);
         sync(d);
@@ -263,8 +289,10 @@ function tekShield(m: ModuleContext): void {
   // Settings changed while running reach every standing shield.
   m.on("server.settings", () => {
     for (const d of devices.near(0, 0, Infinity)) {
-      const bag = bagOf(d), f = fieldOf(d, bag);
+      const bag = bagOf(d), f = fieldOf(d, bag), was = bag.vacuum;
       if (f) settle(d, f, bag);
+      else if (bag.vacuum && !vacuumOn()) bag.vacuum = false;
+      if (bag.vacuum !== was) keep(d, bag);
     }
   });
 

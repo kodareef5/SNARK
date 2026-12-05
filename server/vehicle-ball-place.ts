@@ -3,6 +3,7 @@ import { RESULT_OK } from "../shared/net/protocol.ts";
 import { LOOSE_REACH } from "../shared/sim/balls.ts";
 import { boatRestY } from "../shared/sim/boat.ts";
 import { FIELD_BAR_IN, FIELD_BAR_OUT } from "../shared/sim/field-flags.ts";
+import { WET_SKIN } from "../shared/sim/fields.ts";
 import { vehicleRotation, type VehicleFrame } from "../shared/sim/vehicle-frame.ts";
 import { familyOf } from "../shared/sim/families.ts";
 import type { Solid } from "../shared/world/convex.ts";
@@ -70,6 +71,9 @@ export function vehicleBallAim(world: ServerWorld, def: VehicleDefinition, ox: n
     const lake = bodyAlong(hf.water, ox, oy, oz, dx, dy, dz, t);
     t = Math.min(lake, sea >= 0 && sea <= t && seaHere(hf.water, ox + dx * sea, oz + dz * sea) ? sea : Infinity);
     if (!Number.isFinite(t)) return null;
+    // A dry shell opens the water there: no boat floats in its hole.
+    const top = oy + dy * t - WET_SKIN;
+    if (hf.waterTop(ox + dx * t, top, oz + dz * t) <= top) return null;
   } else if (hit !== HIT_NONE && floor === undefined) {
     t = Math.max(0, t - def.spec.halfLength);
   }

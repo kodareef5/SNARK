@@ -2,7 +2,7 @@
 // In shots mode bodies pass and the cap stays walkable, while shots and rockets from outside stop at it.
 
 import { expect, test } from "bun:test";
-import { FIELD_BAR_IN, FIELD_HIDDEN, FIELD_SAFE, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
+import { FIELD_BAR_IN, FIELD_DRY, FIELD_HIDDEN, FIELD_SAFE, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
 import { RULE_NONE, RULE_PERMISSION } from "../../shared/sim/fields.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -85,4 +85,19 @@ test("field here raises a safe zone the console lists", () => {
   const { h, ada } = orbCamp();
   expect(h.say(ada, "field here 40 safe").join("\n")).toContain("raised");
   expect(h.say(ada, "field list").join("\n")).toContain("admin of the world");
+});
+
+test("field here 20 shots dry raises a dry dome with no generator; a new mode keeps it dry", () => {
+  const { h, ada } = orbCamp();
+  const said = h.say(ada, "field here 20 shots dry").join("\n");
+  expect(said).toContain("dry");
+  const id = Number(/field (\d+) raised/.exec(said)![1]);
+  h.run(500);
+  const t = h.host.combat.fields.table, at = pos(h, ada);
+  expect([t.flags[id]! & (FIELD_DRY | FIELD_STOP_IN), t.device[id], t.dryAt(at.x, at.y + 1, at.z, h.world.tick)]).toEqual([FIELD_DRY | FIELD_STOP_IN, -1, true]);
+  expect(h.say(ada, `field set ${id} safe`).join("\n")).toContain("safe");
+  h.run(500);
+  expect(t.flags[id]! & (FIELD_DRY | FIELD_SAFE)).toBe(FIELD_DRY | FIELD_SAFE);
+  expect(h.say(ada, "field here 10 dry").join("\n")).toContain("shots, dry");
+  expect(h.say(ada, "field here 10 nonsense dry").join("\n")).toContain("usage");
 });

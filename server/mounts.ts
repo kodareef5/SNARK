@@ -1239,7 +1239,7 @@ export class Mounts {
     st.unpack(ents.anim[e]!, ents.cue[e]!);
     st.seed = bodySeed(e);
     const size = ents.grown[e] !== 0 ? youngScale(world.reg.birthScale[kind]!, ents.span[e]!, ents.grown[e]!, tick) : 1;
-    aimPoint(world.reg, world.anims[kind] ?? null, kind, st, tick, world, x, ents.y[e]!, z, ents.yaw[e]!, size, world.hf.waterAt(x, z), p);
+    aimPoint(world.reg, world.anims[kind] ?? null, kind, st, tick, world, x, ents.y[e]!, z, ents.yaw[e]!, size, world.hf.waterTop(x, ents.y[e]!, z), p);
     this.aimedE[slot] = e;
     this.aimedTick[slot] = tick;
     this.aimedGen[slot] = ents.gen[e]!;

@@ -646,7 +646,7 @@ export class Corpses {
   private capsuleStep(m: Mover, p: MoveParams): boolean {
     const world = this.ctx.world;
     let movement = p;
-    const wet = m.y + p.height * 0.5 < world.hf.waterAt(m.x, m.z);
+    const wet = m.y + p.height * 0.5 < world.hf.waterTop(m.x, m.y + p.height * 0.5, m.z);
     if (wet) {
       const cached = this.sunk.get(p);
       if (cached) movement = cached;

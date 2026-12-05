@@ -13,13 +13,15 @@
 // and its product made when it is done. The fire's deadline is then the earlier of its fuel running out and the next
 // lane's unit ending. What a piece of fuel leaves when it burns out (wood's charcoal) is put in it, or lost with no room.
 // A fire that does not cook (`cooks: false`) leaves raw meat raw. One that must stay dry is not lit with its foot under water.
+// No station but a `wet` one is lit under water, and one the water reaches is put out: where a dry shell falls or shrinks
+// (flood), and whenever it is tended. Water is the point test, so a fire inside a dry shell below the sea burns.
 
 import { OWN_STATION, RESULT_DENIED, RESULT_INVALID, RESULT_OK, RESULT_SHORT } from "../shared/net/protocol.ts";
 import type { ItemDef } from "../shared/content/defs.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { FLAG_BLUEPRINT } from "../shared/sim/items.ts";
 import { frame, frameOf } from "../shared/world/frame.ts";
-import type { ChunkTable } from "../shared/world/structures.ts";
+import { Found, type ChunkTable } from "../shared/world/structures.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { burn, type Hearth, type Lane } from "../shared/sim/station.ts";
@@ -66,6 +68,7 @@ function refining(reg: Registry): { byBase: Map<number, Refined[]>; byItem: Map<
 }
 
 const NONE: readonly number[] = [];
+const found = new Found(64);
 
 /** A box's middle and its four corners, in halves of its sides along the frame's axes. */
 const CORNERS: readonly (readonly [number, number])[] = [
@@ -289,7 +292,33 @@ export class Stations {
         return;
       }
     }
+    if (this.flooded(rec)) {
+      this.quench(rec, now);
+      return;
+    }
     this.schedule(rec);
+  }
+
+  /** Whether the lit station of `rec` stands where it may not burn: under water, and it is not `wet`. */
+  private flooded(rec: EntityRecord): boolean {
+    const t = rec.at >= 0 ? this.world.structs.chunks[Math.floor(rec.at / 65536)] : null;
+    const slot = rec.at & 0xffff;
+    return !!t && slot < t.high && this.drowned(t, slot, t.kind[slot]!);
+  }
+
+  /** Puts out each lit station within `r` of (x, y, z) that the water now reaches: for a dry shell that fell or shrank there. */
+  flood(x: number, y: number, z: number, r: number): void {
+    const structs = this.world.structs, reg = this.world.reg;
+    const n = structs.query(x - r, z - r, x + r, z + r, found, y - r, y + r);
+    const lit: EntityRecord[] = [];
+    for (let i = 0; i < n; i++) {
+      const ref = found.refs[i]!;
+      const t = structs.chunks[Math.floor(ref / 65536)];
+      if (!t || reg.burning[t.kind[ref & 0xffff]!] !== 1) continue;
+      const rec = this.fixtures.find(ref);
+      if (rec?.fire) lit.push(rec);
+    }
+    for (const rec of lit) this.tend(rec);
   }
 
   /** Puts the fire out as of tick `at`. */
@@ -326,11 +355,12 @@ export class Stations {
     }
     // The forge "cannot be sitting on a foundation submerged in water" (ark.wiki.gg Refining Forge): one whose foot is below
     // the water's surface, the sea's or a lake's, is not lit.
-    if (reg.dry[kind] === 1 && this.footWet(t!, ref & 0xffff, kind)) return RESULT_DENIED;
+    const wet = reg.stationWet[kind] === 1;
+    if (!wet && reg.dry[kind] === 1 && this.footWet(t!, ref & 0xffff, kind)) return RESULT_DENIED;
     if (this.pile(rec) === 0) return RESULT_SHORT;
-    // A fire under water cannot be lit (ARK's Campfire and Swimming), in the sea or a lake.
+    // A fire under water cannot be lit (ARK's Campfire and Swimming), in the sea or a lake, unless it is wet.
     const slot = ref & 0xffff;
-    if (t!.y[slot]! < this.world.hf.waterAt(t!.x[slot]!, t!.z[slot]!)) return RESULT_INVALID;
+    if (!wet && t!.y[slot]! < this.world.hf.waterTop(t!.x[slot]!, t!.y[slot]!, t!.z[slot]!)) return RESULT_INVALID;
     void inv;
     rec.fire = { at: this.world.tick, fuel: 0, cook: 0, due: 0, out: 0 };
     this.world.structs.swap(ref, other);
@@ -341,9 +371,17 @@ export class Stations {
     return RESULT_OK;
   }
 
+  /** Whether the station in `slot` of `t` is under water where it burns: its middle, and the foot of one that stays dry. */
+  private drowned(t: ChunkTable, slot: number, kind: number): boolean {
+    const reg = this.world.reg;
+    if (reg.stationWet[kind] === 1) return false;
+    const y = t.y[slot]!;
+    return y < this.world.hf.waterTop(t.x[slot]!, y, t.z[slot]!) || (reg.dry[kind] === 1 && this.footWet(t, slot, kind));
+  }
+
   /**
    * Whether the foot of the structure in `slot` of `t` is below the surface of the water at its middle or at a corner of
-   * its box: the sea's, or a lake's where the box reaches over the lake's squares (hf.waterAt).
+   * its box: the sea's, or a lake's where the box reaches over the lake's squares, where no dry shell holds it out.
    */
   private footWet(t: ChunkTable, slot: number, kind: number): boolean {
     const reg = this.world.reg;
@@ -354,7 +392,7 @@ export class Stations {
     const hx = reg.halfX[kind]! * frame.stretch;
     const hz = reg.halfZ[kind]! * frame.stretch;
     const [x, z, c, s] = [t.x[slot]!, t.z[slot]!, frame.cos, frame.sin];
-    for (const [a, b] of CORNERS) if (foot < hf.waterAt(x + a * hx * c + b * hz * s, z - a * hx * s + b * hz * c)) return true;
+    for (const [a, b] of CORNERS) if (foot < hf.waterTop(x + a * hx * c + b * hz * s, foot, z - a * hx * s + b * hz * c)) return true;
     return false;
   }
 

@@ -1,6 +1,7 @@
 // Shots against a field's shell (shared/sim/fields.ts, the seams in server/projectiles.ts and server/combat.ts): a shot
 // goes where its shooter may walk. Outside in, one who does not pass stops at the shell and the pool is asked; inside
-// out passes; a blast outside does not reach in; a rocket goes off just outside; a blow or a bite across is refused.
+// out passes; a blast outside does not reach in; a rocket goes off just outside; a blow or a bite across is refused. In a
+// dry dome under the sea a round flies as in air, and meets the water at the dome's wall, on the server as on the client.
 
 import { expect, test } from "bun:test";
 import type { Source } from "../../server/combat.ts";
@@ -13,6 +14,10 @@ import { stanceEye } from "../../shared/sim/character.ts";
 import { DMG_EXPLOSIVE } from "../../shared/sim/damage.ts";
 import { FIELD_BAR_IN, FIELD_STOP_IN, FIELD_STOP_OUT } from "../../shared/sim/field-flags.ts";
 import { FIELD_LEAD, RULE_TEAM } from "../../shared/sim/fields.ts";
+import { WATER_SPEED } from "../../shared/sim/projectiles.ts";
+import { waterAlong } from "../../shared/world/water.ts";
+import "../../client/core/fields-late.ts";
+import type { ClientFields } from "../../client/core/fields-late.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -249,4 +254,89 @@ test("a shot judged at a view tick before the shell rose passes; one after is st
   r.h.run(100);
   expect(r.health(r.dummyPid)).toBeGreaterThanOrEqual(then);
   expect(r.struck.map((s) => s.id)).toEqual([id]);
+});
+
+/** Ada swimming at the surface of a sea 10 m deep over flat ground, in a dry dome of radius 14 on the seabed under her. */
+function dome() {
+  const h = new Harness({}, 1, 60, { dev: true, map: writeMap(flatMap(8, { seaLevel: 10 })), log: () => {} });
+  const s = h.join("ada");
+  h.run(500);
+  h.say(s, "enablecheats");
+  h.say(s, "tp 256 256");
+  const id = Number(/field (\d+) raised/.exec(h.say(s, "field add 256 0 256 14 shots dry").join("\n"))![1]);
+  h.run(1500);
+  const c = h.client(s)!;
+  const rec = h.host.records.byPid.get(c.pid)!;
+  const pilot = h.pilots[0]!;
+  const item = (name: string): number => h.reg.index.get(`core:${name}`)!;
+  const ents = h.world.ents;
+  /** Turns her to (x, y, z) and lets the aim settle. */
+  const aim = (x: number, y: number, z: number): void => {
+    const me = h.ent(s), ey = ents.y[me]! + 1.5;
+    pilot.yaw = Math.atan2(x - ents.x[me]!, z - ents.z[me]!);
+    pilot.pitch = Math.atan2(y - ey, Math.hypot(x - ents.x[me]!, z - ents.z[me]!));
+    h.run(500);
+  };
+  const fire = (weapon: string, ammo: string): void => h.host.projectiles.launch(c, rec, item(weapon), 0, item(ammo), 1);
+  const out = (p: { x: number; y: number; z: number }): number => Math.hypot(p.x - 256, p.y, p.z - 256);
+  return { h, s, id, item, aim, fire, out };
+}
+
+test("a pistol in a dry dome on the seabed hits a dummy inside; one outside, the water stops", () => {
+  const d = dome();
+  const ents = d.h.world.ents;
+  const near = d.h.host.spawnCreature("core:dummy", 256, 262, 1), far = d.h.host.spawnCreature("core:dummy", 276, 256, 1);
+  d.h.run(300);
+  const health = (e: number): number => d.h.host.survival.value(d.h.host.records.byPid.get(ents.pid[e]!)!, V_HEALTH);
+  const was = [health(near), health(far)];
+  d.aim(256, ents.y[near]! + 1, 262);
+  d.fire("pistol", "round_pistol");
+  d.h.run(200);
+  expect(health(near)).toBeLessThan(was[0]!);
+  // The way to the far one leaves the dome under the surface: the round ends at the wall, in the water.
+  d.aim(276, ents.y[far]! + 1, 256);
+  d.fire("pistol", "round_pistol");
+  d.h.run(200);
+  const end = d.h.host.projectiles.lastEnd;
+  expect([health(far), end.on, end.y < 10]).toEqual([was[1], -2, true]);
+  expect(d.out(end)).toBeCloseTo(14, 3);
+});
+
+test("a crossbow bolt flies from a dry dome at full speed, and slows where it leaves", () => {
+  const d = dome();
+  d.aim(256, 4, 256 + 30);
+  const full = d.h.reg.ammoSpeed[d.item("arrow_stone")]!;
+  d.fire("crossbow", "arrow_stone");
+  const p = d.h.host.projectiles;
+  const ground = (f: { vx: number; vz: number }): number => Math.hypot(f.vx, f.vz);
+  const first = p.flyingAt(0);
+  const across = ground(first);
+  expect(d.out(first)).toBeLessThan(14);
+  expect(across).toBeGreaterThan(full * 0.5);
+  // Server and client find the wall at the same metre along its next piece.
+  const server = d.h.host.combat.fields.table, client = (d.s.fields as ClientFields).table!;
+  const n = Math.hypot(first.vx, first.vy, first.vz), tick = d.h.world.tick;
+  const at = (hf: typeof d.h.world.hf, t: typeof server): number => waterAlong(hf, t, first.x, first.y, first.z, first.vx / n, first.vy / n, first.vz / n, 40, tick);
+  const wall = at(d.h.world.hf, server);
+  expect([wall < 40, at(d.s.world!.hf, client)]).toEqual([true, wall]);
+  const speeds: [boolean, number][] = [];
+  for (let k = 0; k < 20 && p.flyingCount > 0; k++) {
+    d.h.server.tick();
+    if (p.flyingCount > 0) speeds.push([d.out(p.flyingAt(0)) < 14, ground(p.flyingAt(0))]);
+  }
+  // From its first place, inside, until it is out of the dome it keeps its speed; out in the water it has lost the rest.
+  const inside = speeds.filter(([i]) => i), outside = speeds.filter(([i]) => !i);
+  expect([outside.length > 0, speeds.findIndex(([i]) => !i)]).toEqual([true, inside.length]);
+  for (const [, v] of inside) expect(v).toBeCloseTo(across, 6);
+  for (const [, v] of outside) expect(v).toBeCloseTo(across * WATER_SPEED, 6);
+});
+
+test("an arrow from a bow in a dry dome stops in the water at its wall", () => {
+  const d = dome();
+  d.aim(256, 4, 256 + 30);
+  d.fire("bow", "arrow_stone");
+  for (let k = 0; k < 60 && d.h.host.projectiles.flyingCount > 0; k++) d.h.server.tick();
+  const end = d.h.host.projectiles.lastEnd;
+  expect([end.on, end.y < 10]).toEqual([-2, true]);
+  expect(d.out(end)).toBeCloseTo(14, 3);
 });

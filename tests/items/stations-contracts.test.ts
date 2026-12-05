@@ -121,8 +121,10 @@ const oven = compilePacks([CORE_PACK, OVEN()]).registry!;
 test("what the registry refuses of the new fields", () => {
   const faults = (pack: ContentPack): string[] => compilePacks([CORE_PACK, pack]).errors;
   expect(faults(OVEN())).toEqual([]);
-  expect(faults(OVEN({}, { burns: [{ item: "core:sparkpowder", seconds: 3 }] }))).toEqual(["test:oven: it and test:oven_lit, lit and out, must agree on burns, cooks, powered and dry"]);
-  expect(faults(OVEN({}, { powered: true }))).toEqual(["test:oven: it and test:oven_lit, lit and out, must agree on burns, cooks, powered and dry"]);
+  expect(faults(OVEN({}, { burns: [{ item: "core:sparkpowder", seconds: 3 }] }))).toEqual(["test:oven: it and test:oven_lit, lit and out, must agree on burns, cooks, powered, dry and wet"]);
+  expect(faults(OVEN({}, { powered: true }))).toEqual(["test:oven: it and test:oven_lit, lit and out, must agree on burns, cooks, powered, dry and wet"]);
+  expect(faults(OVEN({}, { wet: true }))).toEqual(["test:oven: it and test:oven_lit, lit and out, must agree on burns, cooks, powered, dry and wet"]);
+  expect(faults(OVEN({ wet: true, dry: true }))).toEqual(["test:oven: a station is wet or dry, not both"]);
   // Stubs are checked before anything reads them: the lit kind may keep longer than the unlit, as the preserving bin's does.
   expect(faults(OVEN({ cooks: false, powered: true, dry: true }, { keeps: 10 }))).toEqual([]);
   expect(faults(OVEN({ burns: [{ item: "core:mortar", seconds: 2 }] }))).toEqual(['test:oven: "core:mortar" is not an item', 'test:oven_lit: "core:mortar" is not an item']);

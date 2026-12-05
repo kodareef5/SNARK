@@ -7,8 +7,12 @@ import { loadModules } from "../../server/events/load.ts";
 import type { FieldView } from "../../server/api/fields.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
-import { FIELD_BAR_OUT } from "../../shared/sim/field-flags.ts";
+import { ROW_CHOICE } from "../../shared/net/panel.ts";
+import { FIELD_BAR_OUT, FIELD_DRY } from "../../shared/sim/field-flags.ts";
+import { FIELD_DOWN, FIELD_LEAD, FIELD_UP } from "../../shared/sim/fields.ts";
+import type { ClientFields } from "../../client/core/fields-late.ts";
 import { setDown, useDevice } from "../fixtures/device-kinds.ts";
+import { panelOf } from "../fixtures/teleport.ts";
 import { camp, count, put, restart, survivor, type CampOptions } from "../kit/kit.ts";
 import type { Harness } from "../fixtures/net.ts";
 
@@ -202,4 +206,92 @@ test("a tek shield whose field would overlap another's is refused", () => {
   expect(() => setDown(h, ada, "core:piece_tek_shield", 0, 4)).toThrow();
   put(h, ada, { x: at.x + 40, z: at.z });
   setDown(h, ada, "core:piece_tek_shield", 0, 4);
+});
+
+/** The panel's actions by place (modules/tekshield.ts). */
+const [OPEN, TOGGLE, , , TYPE] = [0, 1, 2, 3, 4];
+
+/** A shield standing 4 m north of ada, fed. */
+function standingShield(o: CampOptions = {}) {
+  const c = shieldCamp(o);
+  const ref = setDown(c.h, c.ada, "core:piece_tek_shield", 0, 4);
+  feed(c.h, ref, 20);
+  c.h.run(11000);
+  return { ...c, ref };
+}
+
+test("the panel's Type row makes a shield Vacuum: its field is dry and burns twice", () => {
+  const { h, ada, ref } = standingShield();
+  expect(useDevice(h, ada, ref, OPEN)).toBe(RESULT_OK);
+  h.run(200);
+  const row = panelOf(ada)!.rows.find((r) => r.type === ROW_CHOICE);
+  expect(row?.type === ROW_CHOICE ? [row.label, row.options, row.at] : null).toEqual(["Type", ["Shield", "Vacuum"], 0]);
+  const plain = fieldAt(h, ref)!;
+  expect([plain.flags & FIELD_DRY, plain.burn!.perHour]).toEqual([0, 360]);
+  expect(useDevice(h, ada, ref, TYPE, 1)).toBe(RESULT_OK);
+  h.run(300);
+  const f = fieldAt(h, ref)!;
+  expect([f.id, f.flags & FIELD_DRY, f.burn!.perHour, h.host.devices.at(ref)!.bag.vacuum]).toEqual([plain.id, FIELD_DRY, 720, true]);
+  const t = h.host.combat.fields.table;
+  expect(t.dryAt(f.x, f.y + 1, f.z, h.world.tick)).toBe(true);
+  // Back to Shield, from the lead on.
+  expect(useDevice(h, ada, ref, TYPE, 0)).toBe(RESULT_OK);
+  h.run(300);
+  expect([fieldAt(h, ref)!.flags & FIELD_DRY, t.dryAt(f.x, f.y + 1, f.z, h.world.tick)]).toEqual([0, false]);
+});
+
+test("TekShieldVacuumBurn sets a vacuum shield's element rate", () => {
+  const { h, ada, ref } = standingShield({ rules: { TekShieldVacuumBurn: 3 } });
+  expect(useDevice(h, ada, ref, TYPE, 1)).toBe(RESULT_OK);
+  h.run(300);
+  expect(fieldAt(h, ref)!.burn!.perHour).toBe(1080);
+});
+
+test("TekShieldVacuum turned off makes a vacuum shield plain and refuses the type", () => {
+  const { h, ada, ref } = standingShield();
+  expect(useDevice(h, ada, ref, TYPE, 1)).toBe(RESULT_OK);
+  h.run(300);
+  expect(h.host.setSetting("TekShieldVacuum", "False")).toBe("");
+  h.run(300);
+  const f = fieldAt(h, ref)!;
+  expect([f.flags & FIELD_DRY, f.burn!.perHour, h.host.devices.at(ref)!.bag.vacuum]).toEqual([0, 360, false]);
+  useDevice(h, ada, ref, TYPE, 1);
+  h.run(300);
+  expect([fieldAt(h, ref)!.flags & FIELD_DRY, h.host.devices.at(ref)!.bag.vacuum]).toEqual([0, false]);
+  expect(useDevice(h, ada, ref, OPEN)).toBe(RESULT_OK);
+  h.run(200);
+  expect(panelOf(ada)!.rows.some((r) => r.type === ROW_CHOICE)).toBe(false);
+});
+
+test("a vacuum shield switched off floods at the lead's end, told before it", () => {
+  const { h, ada, ref } = standingShield();
+  expect(useDevice(h, ada, ref, TYPE, 1)).toBe(RESULT_OK);
+  h.run(500);
+  const f = fieldAt(h, ref)!, id = f.id;
+  const server = h.host.combat.fields.table, client = (ada.fields as ClientFields).table!;
+  expect(useDevice(h, ada, ref, TOGGLE)).toBe(RESULT_OK);
+  // Not freed: standing down from its lead on, and the session holds that change before it takes effect.
+  const since = server.since[id]!;
+  expect([fieldAt(h, ref), server.used[id], server.state[id], since > h.world.tick]).toEqual([null, 1, FIELD_DOWN, true]);
+  h.run(50);
+  expect([client.since[id], client.state[id], client.stateAt(id, since - 1)]).toEqual([since, FIELD_DOWN, FIELD_UP]);
+  for (const t of [server, client]) expect([t.dryAt(f.x, f.y + 1, f.z, since - 1), t.dryAt(f.x, f.y + 1, f.z, since)]).toEqual([true, false]);
+  h.run(((FIELD_LEAD * 2 + 4) * 1000) / TICK_RATE);
+  expect([server.used[id], client.used[id]]).toEqual([0, 0]);
+  // Switched on again it rises as a new dome, dry again.
+  expect(useDevice(h, ada, ref, TOGGLE)).toBe(RESULT_OK);
+  h.run(500);
+  const again = fieldAt(h, ref)!;
+  expect([again.state, again.flags & FIELD_DRY]).toEqual(["up", FIELD_DRY]);
+});
+
+test("a vacuum shield switched on again during its flood rises again", () => {
+  const { h, ada, ref } = standingShield();
+  expect(useDevice(h, ada, ref, TYPE, 1)).toBe(RESULT_OK);
+  h.run(500);
+  expect(useDevice(h, ada, ref, TOGGLE)).toBe(RESULT_OK);
+  expect(useDevice(h, ada, ref, TOGGLE)).toBe(RESULT_OK);
+  h.run(1000);
+  const f = fieldAt(h, ref)!;
+  expect([f.state, f.flags & FIELD_DRY, h.host.fieldEngine.rows().length]).toEqual(["up", FIELD_DRY, 1]);
 });

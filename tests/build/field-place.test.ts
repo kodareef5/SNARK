@@ -1,13 +1,16 @@
 // Building in a field: a piece is refused in or across a shell that bars its builder, on the server and in the ghost by
-// the same test (shared/world/lattice/place.ts Site.shell); a tribe builds in its own.
+// the same test (shared/world/lattice/place.ts Site.shell); a tribe builds in its own, and through its own dry shell into
+// the water outside.
 
 import { expect, test } from "bun:test";
 import { STRUCT_UNITS as U } from "../../shared/coords.ts";
 import { CMD_DROP, CMD_PLACE, CMD_TAKE, RESULT_ENEMY_NEAR, RESULT_OK } from "../../shared/net/protocol.ts";
 import { writeNew } from "../../shared/net/place.ts";
+import { FIELD_BAR_IN, FIELD_DRY, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import { camp, id, pos, put, record, send, survivor, walk } from "../kit/kit.ts";
 import { fieldsModule, strangerShell } from "../fixtures/fields.ts";
+import { pond } from "../kit/places.ts";
 
 function site(own: boolean) {
   const mod = fieldsModule();
@@ -59,4 +62,20 @@ test("a player is refused building in a safe zone; an admin builds there", () =>
   takeInHand(c.h, c.ada, id("piece_foundation_wood"));
   const me = pos(c.h, c.ada);
   expect(send(c.h, c.ada, CMD_PLACE, (w) => writeNew(w, 0, Math.round(me.x * U), Math.round((me.z - 4) * U), 0))).toBe(RESULT_OK);
+});
+
+test("a tribe builds across its own dry shell, from the air inside into the water", () => {
+  const mod = fieldsModule();
+  const place = pond();
+  const c = camp({ place, items: { piece_foundation_wood: 3 }, host: { modules: [mod.def] } });
+  const hf = c.h.world.hf, centre = { x: place.water.x, y: hf.heightAt(place.water.x, place.water.z), z: place.water.z };
+  mod.heard.m!.fields.raise(strangerShell(centre.x, centre.y, centre.z, 8, { owner: record(c.h, c.ada).team, flags: FIELD_BAR_IN | FIELD_STOP_IN | FIELD_DRY }));
+  c.h.run(1000);
+  put(c.h, c.ada, { x: centre.x, z: centre.z - 6 });
+  takeInHand(c.h, c.ada, id("piece_foundation_wood"));
+  // Its north edge in the dome's air, its middle and south edge in the sea under the surface.
+  const at = { x: centre.x, z: centre.z - 8.5 };
+  const t = c.h.host.combat.fields.table, now = c.h.world.tick;
+  expect([t.dryAt(at.x, centre.y + 0.5, at.z + 1.4, now), centre.y + 0.5 < hf.waterTop(at.x, centre.y + 0.5, at.z - 1.4)]).toEqual([true, true]);
+  expect(send(c.h, c.ada, CMD_PLACE, (w) => writeNew(w, 0, Math.round(at.x * U), Math.round(at.z * U), 0))).toBe(RESULT_OK);
 });

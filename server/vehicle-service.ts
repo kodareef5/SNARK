@@ -132,7 +132,7 @@ export class VehicleService {
     if (!def || (ents.flags[e]! & (F_ALIVE | F_PROP)) !== F_ALIVE || ents.vrow[e]! < 0) return false;
     const v = ents.vrow[e]!;
     const grounded = (ents.flags[e]! & F_GROUNDED) !== 0;
-    const water = world.hf.waterAt(ents.x[e]!, ents.z[e]!);
+    const water = world.hf.waterTop(ents.x[e]!, ents.y[e]!, ents.z[e]!);
     const floating = isBoatVehicle(def) && Number.isFinite(water) && water > world.hf.heightAt(ents.x[e]!, ents.z[e]!) + .1 &&
       Math.abs(ents.y[e]! - boatRestY(def.spec, water, ents.vehiclePayloadMass[v]!)) < .45 &&
       Math.abs(ents.vehiclePitch[v]!) < .35 && Math.abs(ents.vehicleRoll[v]!) < .45;
@@ -245,7 +245,7 @@ export class VehicleService {
     const target = this.target(c, handle, true);
     if (typeof target === "number") return target;
     const { e, v, rec, actor, def } = target, { world, items, survival, urban, game } = this.ctx, ents = world.ents;
-    if (isWheelVehicle(def) && ents.y[e]! + def.spec.clearance < world.hf.waterAt(ents.x[e]!, ents.z[e]!)) return RESULT_BUSY;
+    if (isWheelVehicle(def) && ents.y[e]! + def.spec.clearance < world.hf.waterTop(ents.x[e]!, ents.y[e]! + def.spec.clearance, ents.z[e]!)) return RESULT_BUSY;
     urban.changed(e); // Account for pending damage before maintenance restores health.
     const hull = Math.min(REPAIR_STEP, Math.max(1 - this.health(rec), isAircraft(def) ? 0 : 1 - ents.vehicleHullCondition[v]!));
     const engine = Math.min(REPAIR_STEP, 1 - ents.vehicleEngineCondition[v]!);

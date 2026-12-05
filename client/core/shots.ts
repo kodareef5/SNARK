@@ -17,7 +17,7 @@ import { TICK_DT, TICK_RATE } from "../../shared/coords.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { Heightfield } from "../../shared/world/heightfield.ts";
 import { HIT_NONE, HIT_NODE, HIT_STRUCTURE, castWorld, rayBox, rayHit } from "../../shared/world/ray.ts";
-import { bodyAlong, seaHere } from "../../shared/world/water.ts";
+import { waterAlong } from "../../shared/world/water.ts";
 import { shotDir } from "../../shared/sim/aim.ts";
 import { shotRays } from "../../shared/content/registry.ts";
 import { TekImpacts, TEK_IMPACT_REACH } from "./render/tek-impacts.ts";
@@ -503,7 +503,7 @@ export class Shots {
       // The rest of a shot's rays are not drawn.
       if (k >= PELLET_STREAKS) continue;
       // Water stops a round fired from above it, as the server stops it: a told end that nothing explains may be a little short of it.
-      const wet = surfaceAlong(world.hf, x, y, z, dx, dy, dz, length + (rays === 0 && m.surface === SURFACE_AIR ? 0.4 : 0));
+      const wet = this.waterAlong(world.hf, x, y, z, dx, dy, dz, length + (rays === 0 && m.surface === SURFACE_AIR ? 0.4 : 0));
       if (wet < Infinity) {
         length = wet;
         m.surface = SURFACE_WATER;
@@ -613,6 +613,18 @@ export class Shots {
     f.row = -1;
   }
 
+  /** Whether (x, y, z) is in water as the fields are drawn: a dry shell holds it out (shared/world/water.ts). */
+  private wetAt(hf: Heightfield, x: number, y: number, z: number): boolean {
+    const fields = this.fieldsSeen, table = fields?.table ?? null, top = hf.waterAt(x, z);
+    return y < (table ? table.waterTop(x, y, z, top, fields!.tick) : top);
+  }
+
+  /** Metres along the unit way to where a round goes from air into water, as the server finds it (waterAlong). */
+  private waterAlong(hf: Heightfield, x: number, y: number, z: number, dx: number, dy: number, dz: number, length: number): number {
+    const fields = this.fieldsSeen;
+    return waterAlong(hf, fields?.table ?? null, x, y, z, dx, dy, dz, length, fields?.tick ?? 0);
+  }
+
   private nearImpact(x: number, y: number, z: number): boolean {
     const me = this.me;
     return (x - me.x) ** 2 + (y - me.y) ** 2 + (z - me.z) ** 2 <= (TEK_IMPACT_REACH + 3) ** 2;
@@ -643,9 +655,7 @@ export class Shots {
     const { kind, ref, t, nx, nz } = rayHit;
     const ex = x + dx * t, ey = y + dy * t, ez = z + dz * t;
     if (kind !== HIT_STRUCTURE || !this.tekImpacts.accepts(world.structs.chunks[ref >>> 16]?.kind[ref & 65535]) || !this.nearImpact(ex, ey, ez)) return t;
-    const sea = world.hf.seaLevel;
-    if (y > sea && ey < sea && seaHere(world.hf.water, x + dx * (sea - y) / dy, z + dz * (sea - y) / dy)) return t;
-    if (bodyAlong(world.hf.water, x, y, z, dx, dy, dz, t) < t || this.bodyReach(own, !own, x, z, x, y, z, dx, dy, dz, t, remote) < t) return t;
+    if (this.waterAlong(world.hf, x, y, z, dx, dy, dz, t) < t || this.bodyReach(own, !own, x, z, x, y, z, dx, dy, dz, t, remote) < t) return t;
     this.tekImpacts.hit(world.structs, ref, ex, ey, ez, nx, nz, dx, dy, dz, now);
     return t;
   }
@@ -824,7 +834,7 @@ export class Shots {
     const source: ShotSource = { kind: mount >= 0 ? SOURCE_MOUNT : this.sourceOfAmmo[ammo] ?? SOURCE_BODY, id: mount >= 0 ? mount : shooter ?? -1, own: mine, ammo, barrel, x, y, z };
     const f: Flying = {
       x, y, z, vx, vy, vz, bore: null, gravity: reg.ammoGravity[ammo]!, mesh, ammo, left: FLIGHT_TICKS, age: 0, flown: 0, reach: reg.ammoReach[ammo]!, sx: x, sz: z,
-      own: mine, wet, under: y < world.hf.waterAt(x, z), clear: 0, lead: 0, met: false, gone: false, splash: false, water: false, fresh: !rocket,
+      own: mine, wet, under: this.wetAt(world.hf, x, y, z), clear: 0, lead: 0, met: false, gone: false, splash: false, water: false, fresh: !rocket,
       mount, fieldRef: -1, fieldNx: 0, fieldNz: 0, shell: false, rocket, id, key: id, lit: false, ox: 0, oy: 0, oz: 0, waits: 0,
     };
     const flame = reg.ammoFlame[ammo]!;
@@ -954,14 +964,9 @@ export class Shots {
     if (f.gone) length = length > 0 ? Math.max(0, f.reach - f.flown) : 0;
     let wet = false;
     if (!f.under && length > 0 && (whole || f.wet)) {
-      const sea = world.hf.seaLevel;
-      if (y > sea && y + dy * length <= sea && seaHere(world.hf.water, x + (dx * (sea - y)) / dy, z + (dz * (sea - y)) / dy)) {
-        length = (sea - y) / dy;
-        wet = true;
-      }
-      const lake = bodyAlong(world.hf.water, x, y, z, dx, dy, dz, length);
-      if (lake <= length) {
-        length = lake;
+      const water = this.waterAlong(world.hf, x, y, z, dx, dy, dz, length);
+      if (water <= length) {
+        length = water;
         wet = true;
       }
     }
@@ -1106,7 +1111,7 @@ export class Shots {
       f.vx *= WATER_SPEED;
       f.vy *= WATER_SPEED;
       f.vz *= WATER_SPEED;
-    } else if (f.under && f.y > world.hf.waterAt(f.x, f.z)) f.under = false;
+    } else if (f.under && !this.wetAt(world.hf, f.x, f.y, f.z)) f.under = false;
     // A rocket's way is looked along whoever flew it: the server tells of it before it has flown it.
     this.look(f, world, live || f.rocket);
     if (live) this.bodies(f, remote);
@@ -1409,12 +1414,4 @@ export class Shots {
     }
     this.mountLines?.draw(ch, p, cam, this.tracerMesh, this.flashMesh, this.now);
   }
-}
-
-/** Metres along (dx, dy, dz) from (x, y, z), within `length`, to the first water surface it goes down through, or Infinity. */
-function surfaceAlong(hf: Heightfield, x: number, y: number, z: number, dx: number, dy: number, dz: number, length: number): number {
-  const sea = hf.seaLevel;
-  const t = y > sea && y + dy * length <= sea && seaHere(hf.water, x + (dx * (sea - y)) / dy, z + (dz * (sea - y)) / dy) ? (sea - y) / dy : Infinity;
-  const lake = bodyAlong(hf.water, x, y, z, dx, dy, dz, length);
-  return lake <= length && lake < t ? lake : t;
 }

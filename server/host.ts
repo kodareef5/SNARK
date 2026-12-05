@@ -1394,6 +1394,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   } });
   game.players.fieldTable = creatures.fieldTable = world.shells = combat.fields.table;
   world.hf.dry = combat.fields.table;
+  fieldEngine.onEbb = (x, y, z, r) => stations.flood(x, y, z, r);
   game.players.standingOf = (c) => fieldEngine.standingOf(c);
   urban.fieldsFor = (e, b) => {
     const t = combat.fields.table;
@@ -2568,9 +2569,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       const rec = records.byPid.get(c.pid);
       if (rec) {
         const seated = riding.eye(c.ent, seatedHead) || urban.eye(c.ent, seatedHead);
-        survival.setSubmerged(rec, seated
-          ? seatedHead[1]! < world.hf.waterAt(seatedHead[0]!, seatedHead[2]!)
-          : world.ents.y[c.ent]! + stanceEye(survivorMove, world.ents.stance[c.ent]!) < world.hf.waterAt(world.ents.x[c.ent]!, world.ents.z[c.ent]!));
+        const x = seated ? seatedHead[0]! : world.ents.x[c.ent]!, z = seated ? seatedHead[2]! : world.ents.z[c.ent]!;
+        const eye = seated ? seatedHead[1]! : world.ents.y[c.ent]! + stanceEye(survivorMove, world.ents.stance[c.ent]!);
+        survival.setSubmerged(rec, eye < world.hf.waterTop(x, eye, z));
       }
     }
   };

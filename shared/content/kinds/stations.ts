@@ -38,6 +38,8 @@ export interface StationFields {
   readonly powered?: boolean;
   /** It is not lit while its foot is below the map's sea level (M8). */
   readonly dry?: boolean;
+  /** It lights and burns under water, as the Tek generator does. Any other is not lit there, and goes out when flooded. */
+  readonly wet?: boolean;
   /** Other stations whose recipes it makes too, as the tek workstation makes the smithy's. Never a fire. */
   readonly makesAs?: readonly string[];
 }
@@ -52,6 +54,7 @@ export const STATION_FIELDS = {
   charges: f("switch", "a powered cryofridge holding its cryopods' charge"),
   powered: f("switch", "bRequiresPower: its crafting runs only while it is on"),
   dry: f("switch", "not lit, or not working, under water"),
+  wet: f("switch", "lit and burning under water, as a Tek generator on the seabed"),
   makesAs: f("list", "the Tek Replicator's crafting of other stations' engrams", { refs: { "[]": "structure" } }),
 } satisfies Fields<StationFields>;
 
@@ -102,6 +105,8 @@ const columns = (n: number) => ({
   /** S2 and S1, per structure: 1 if its jobs run only while it burns, and 1 if it is not lit below sea level. */
   powered: u8(n),
   dry: u8(n),
+  /** Per structure: 1 where it lights and burns under water (`wet`). */
+  stationWet: u8(n),
 });
 
 export const stations: Kind<StructureDef, ReturnType<typeof columns>> = {
@@ -120,6 +125,7 @@ export const stations: Kind<StructureDef, ReturnType<typeof columns>> = {
     if (d.charges) reg.charges[i] = 1;
     if (d.powered) reg.powered[i] = 1;
     if (d.dry) reg.dry[i] = 1;
+    if (d.wet) reg.stationWet[i] = 1;
   },
   link(d, i, reg) {
     if (!d.burns) return;

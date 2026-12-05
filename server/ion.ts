@@ -16,6 +16,7 @@ import { CMD_ION, RESULT_BUSY, RESULT_COOLDOWN, RESULT_DENIED, RESULT_FAR, RESUL
 import { MADE_UNKNOWN, SURFACE_BUILT, SURFACE_GROUND, SURFACE_WATER } from "../shared/net/rockets.ts";
 import { DMG_ENERGY, DMG_EXPLOSIVE } from "../shared/sim/damage.ts";
 import { FIELD_STOP_IN } from "../shared/sim/field-flags.ts";
+import { WET_SKIN } from "../shared/sim/fields.ts";
 import { HIT_NONE, HIT_STRUCTURE, castWorld, rayHit } from "../shared/world/ray.ts";
 import { Found } from "../shared/world/structures.ts";
 import type { EventData } from "./api/module.ts";
@@ -394,7 +395,8 @@ export class Ion {
     [m.nx, m.ny, m.nz] = kind === HIT_NONE ? [0, 1, 0] : [rayHit.nx, rayHit.ny, rayHit.nz];
     m.surface = kind === HIT_STRUCTURE ? SURFACE_BUILT : SURFACE_GROUND;
     m.made = kind === HIT_STRUCTURE ? (this.madeOf[world.structs.chunks[Math.floor(rayHit.ref / 65536)]?.kind[rayHit.ref & 0xffff] ?? 0] ?? MADE_UNKNOWN) : MADE_UNKNOWN;
-    const water = hf.waterAt(x, z);
+    // From the sky the water first met is the surface, unless a dry shell opens it: then that shell's foot.
+    const water = hf.waterTop(x, hf.waterAt(x, z) - WET_SKIN, z);
     if (water > y) {
       y = water;
       [m.nx, m.ny, m.nz, m.surface, m.made] = [0, 1, 0, SURFACE_WATER, MADE_UNKNOWN];

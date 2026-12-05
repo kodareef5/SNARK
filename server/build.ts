@@ -1095,7 +1095,7 @@ export class Build {
     const py = at.y / STRUCT_UNITS;
     const pz = at.z / STRUCT_UNITS;
     // ARK's beds cannot be placed under water (Swimming): the sea's or a lake's.
-    if (code !== RESULT_FAR && code !== RESULT_INVALID && code !== RESULT_NO_SNAP && code !== RESULT_NOT_YOURS && reg.isBed[kind] === 1 && py < world.hf.waterAt(px, pz)) {
+    if (code !== RESULT_FAR && code !== RESULT_INVALID && code !== RESULT_NO_SNAP && code !== RESULT_NOT_YOURS && reg.isBed[kind] === 1 && py < world.hf.waterTop(px, py, pz)) {
       this.ctx.game.sendText(c, TEXT_NOTICE, "A bed cannot be placed under water.");
       return RESULT_DENIED;
     }

@@ -60,7 +60,7 @@ export function clearFault(world: ServerWorld, kind: number, x: number, y: numbe
   const own = reg.device[kind]?.clear;
   const low = y + structs.low[kind]!, top = y + structs.top[kind]!, floor = own ? y + floorOf(world, kind) : top;
   const a = (yaw * TAU) / 65536, hx = reg.halfX[kind]!, hz = reg.halfZ[kind]!;
-  if (own && top < world.hf.waterAt(x, z)) return "A teleporter cannot be set under water.";
+  if (own && top < world.hf.waterTop(x, top, z)) return "A teleporter cannot be set under water.";
   const reach = Math.max(m.r, own ? own.radius : 0) + Math.hypot(hx, hz);
   const n = structs.query(x - reach, z - reach, x + reach, z + reach, found, low - m.h, own ? Math.max(top, floor + own.height) : top);
   for (let i = 0; i < n; i++) {

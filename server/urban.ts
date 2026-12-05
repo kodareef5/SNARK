@@ -638,7 +638,7 @@ export class Urban {
   private waterExit(e: number): void {
     const { world } = this.ctx, ents = world.ents, p = world.reg.move[ents.kind[e]!]!;
     ents.flags[e] = ents.flags[e]! & ~F_GROUNDED;
-    ents.mode[e] = world.hf.waterAt(ents.x[e]!, ents.z[e]!) - ents.y[e]! > p.height * .7 ? MODE_SWIM : MODE_WALK;
+    ents.mode[e] = world.hf.waterTop(ents.x[e]!, ents.y[e]!, ents.z[e]!) - ents.y[e]! > p.height * .7 ? MODE_SWIM : MODE_WALK;
   }
 
   standDownAll(): void {
@@ -1042,7 +1042,7 @@ export class Urban {
     const state = this.state(e);
     if (isBoatVehicle(host.definition)) {
       const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
-      const reach = boatBoarding(host.definition, state, x, y, z, world.hf.waterAt(x, z), ents.mode[c.ent] === MODE_SWIM, this.footing(c.ent), this.board);
+      const reach = boatBoarding(host.definition, state, x, y, z, world.hf.waterTop(x, y, z), ents.mode[c.ent] === MODE_SWIM, this.footing(c.ent), this.board);
       if (reach !== BOARD_OK) return reach === BOARD_HIGH ? RESULT_TOO_HIGH : RESULT_FAR;
       const access = this.access(c.pid, pid, 0);
       if (access !== RESULT_OK) return access;
@@ -1975,7 +1975,7 @@ export class Urban {
       return clear(start, over) && clear(over, deck) ? { ok: true } : { ok: false, reason: "corridor-blocked" };
     }
     const rolledCar = isWheelVehicle(host.definition) && 1 - 2 * ((state.qx ?? 0) ** 2 + (state.qz ?? 0) ** 2) < .7;
-    if (action.kind === 'exit' && (rolledCar || state.y + host.definition.spec.clearance < world.hf.waterAt(state.x, state.z))) return this.vehicleEscape(action, host, ae);
+    if (action.kind === 'exit' && (rolledCar || state.y + host.definition.spec.clearance < world.hf.waterTop(state.x, state.y + host.definition.spec.clearance, state.z))) return this.vehicleEscape(action, host, ae);
     // Ordinary door actions are grounded. Forced loss of a seat uses standDown/evict and inherits aircraft velocity.
     if (isAircraft(host.definition) && !state.grounded) return { ok: false, reason: 'airborne' };
     const move = world.reg.move[ents.kind[ae]!]!;
@@ -2050,7 +2050,7 @@ export class Urban {
   private boatPoint(e: number, host: HostSeat, local: readonly number[]): Point {
     const { world } = this.ctx, ents = world.ents, move = world.reg.move[ents.kind[e]!]!, out = [0, 0, 0];
     vehiclePoint(this.state(host.entity), local, out);
-    const ground = groundUnder(world.hf, out[0]!, out[2]!, move.radius), water = world.hf.waterAt(out[0]!, out[2]!);
+    const ground = groundUnder(world.hf, out[0]!, out[2]!, move.radius), water = world.hf.waterTop(out[0]!, out[1]!, out[2]!);
     return { x: out[0]!, y: Math.max(ground, Number.isFinite(water) ? water - move.height * .75 : out[1]!), z: out[2]! };
   }
 
@@ -2087,7 +2087,7 @@ export class Urban {
       this.seating.corridor(points[i - 1]!, p, who, ignored, action.host, undefined, length));
     if (action.kind !== 'exit') {
       const start = { x: ents.x[ae]!, y: ents.y[ae]!, z: ents.z[ae]! }, board = this.board;
-      const reach = boatBoarding(def, state, start.x, start.y, start.z, world.hf.waterAt(start.x, start.z), ents.mode[ae] === MODE_SWIM, this.footing(ae), board);
+      const reach = boatBoarding(def, state, start.x, start.y, start.z, world.hf.waterTop(start.x, start.y, start.z), ents.mode[ae] === MODE_SWIM, this.footing(ae), board);
       if (reach !== BOARD_OK) return { ok: false, reason: reach === BOARD_HIGH ? 'too-high' : 'too-far' };
       const over = Math.max(start.y, board.y);
       return clear(action.actor, start, { x: board.x, y: start.y, z: board.z }, { x: board.x, y: over, z: board.z }, seatFoot)
@@ -2121,7 +2121,7 @@ export class Urban {
     const dry: (Point & { edge: [number, number] })[] = [], wet: (Point & { edge: [number, number] })[] = [];
     for (const { at: [x, z], edge } of places) {
       vehiclePoint(state, [x, 0, z], out);
-      const water = world.hf.waterAt(out[0]!, out[2]!), ground = groundUnder(world.hf, out[0]!, out[2]!, move.radius);
+      const water = world.hf.waterTop(out[0]!, state.y, out[2]!), ground = groundUnder(world.hf, out[0]!, out[2]!, move.radius);
       // A dock or a floor there, between the water and the top of the hull.
       const floor = stepOnto(world, out[0]!, out[2]!, Number.isFinite(water) ? water - .05 : ground, state.y + spec.height, move.radius, move.height, move.slopeCos);
       const top = Math.max(ground, Number.isNaN(floor) ? -Infinity : floor);
@@ -2167,7 +2167,7 @@ export class Urban {
         const angle = (i - locals.length) * Math.PI / 4;
         out[0] = state.x + Math.cos(angle) * l; out[1] = start.y; out[2] = state.z + Math.sin(angle) * l;
       }
-      const ground = groundUnder(world.hf, out[0]!, out[2]!, move.radius), water = world.hf.waterAt(out[0]!, out[2]!);
+      const ground = groundUnder(world.hf, out[0]!, out[2]!, move.radius), water = world.hf.waterTop(out[0]!, state.y + spec.clearance, out[2]!);
       // Never lift a deeply submerged crew to the surface. The corridor also bounds distance and checks overhead solids.
       const wet = Number.isFinite(water) && state.y + spec.clearance < water;
       const landing = { x: out[0]!, y: Math.max(ground + .05, wet ? Math.min(start.y, water - move.height * .75) : start.y), z: out[2]! };
@@ -2191,7 +2191,7 @@ export class Urban {
       .map(local => this.boatPoint(ae, host, local))
       .sort((a, b) => Math.hypot(a.x - start.x, a.y - start.y, a.z - start.z) - Math.hypot(b.x - start.x, b.y - start.y, b.z - start.z));
     for (const landing of spots) {
-      const water = world.hf.waterAt(landing.x, landing.z);
+      const water = world.hf.waterTop(landing.x, landing.y, landing.z);
       if (!Number.isFinite(water) || water - groundUnder(world.hf, landing.x, landing.z, move.radius) < move.height * .25) continue;
       // Seating's ordinary chassis envelope is upright. Check this tilted boat's actual hull and steered motor instead.
       if (!this.spare(landing, move.radius, move.height) || !this.seating.free(landing, action.actor, ignored, action.host) ||
@@ -2272,7 +2272,7 @@ export class Urban {
         ents.setPosition(e, effect.landing.x, effect.landing.y, effect.landing.z);
         world.history.seatExit(e);
         ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
-        if (isBoatVehicle(host.definition) || effect.landing.y + world.reg.move[ents.kind[e]!]!.height * .75 < world.hf.waterAt(effect.landing.x, effect.landing.z) + .01) {
+        if (isBoatVehicle(host.definition) || effect.landing.y + world.reg.move[ents.kind[e]!]!.height * .75 < world.hf.waterTop(effect.landing.x, effect.landing.y + world.reg.move[ents.kind[e]!]!.height * .75, effect.landing.z) + .01) {
           const inherit = (v: number): number => Number.isFinite(v) ? v : 0;
           ents.vx[e] = inherit(ents.vx[host.entity]!); ents.vy[e] = inherit(ents.vy[host.entity]!); ents.vz[e] = inherit(ents.vz[host.entity]!);
           this.waterExit(e);
