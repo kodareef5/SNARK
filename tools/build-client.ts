@@ -23,6 +23,7 @@ import { WORLD_GENERATED_CONTENT } from "../content/client-generated.ts";
 import { CORE_CONTENT } from "../content/core.ts";
 import { MASK_MATERIALS, SURFACE_NAMES, surfaceMaterial } from "../content/surfaces.ts";
 import { HUMAN } from "../shared/anim/human.ts";
+import { HAIR_STYLES, LOOK_HAIR, defaultLook } from "../shared/anim/look.ts";
 import { compileContent, type Registry } from "../shared/content/registry.ts";
 import { fillSlot, slotsOf } from "../shared/content/slots.ts";
 import { describePack } from "../shared/pack/manifest.ts";
@@ -76,14 +77,15 @@ export function brotli(bytes: Uint8Array, quick: boolean, binary = false): Uint8
 export { withoutNotes };
 
 /**
- * What the boot file holds and how the rest is paged: the bodies, hair and beards of the species on the human skeleton
+ * What the boot file holds and how the rest is paged: the bodies and default hair of the species on the human skeleton
  * (the survivor's among them) and the meshes the client finds by name in the boot file, and the others grouped by the kind of definition that first draws them and placed in
  * the order of the content, so a page holds what is seen together: a node's living forms apart from what is left of
  * one used up. A mesh no slot names goes with the nearest name that one does.
  */
 export function paging(reg: Registry, pack: Pack): { bootSurfaces: ReadonlySet<string>; boot: (id: string) => boolean; place: (id: string) => readonly [number, number] } {
   const has = (asset: string, id: string): boolean => asset === "mesh" && pack.meshIndex.has(id);
-  const boot = new Set([MISSING_MESH, WATER_MESH, BEAM_MESH, FAR_MESH, "core:fire_cone", "core:fire_lobe", ...SPLASH_MESHES, SLOT_EDGE_MESH, SLOT_SQUARE_MESH, SLOT_VERTEX_MESH, SLOT_TRIANGLE_MESH]);
+  const boot = new Set([MISSING_MESH, WATER_MESH, BEAM_MESH, FAR_MESH, "core:fire_cone", "core:fire_lobe"]);
+  const bareHair = `/${HAIR_STYLES[defaultLook()[LOOK_HAIR]!]!.id}`;
   const bootSurfaces = new Set<string>();
   const places = new Map<string, readonly [number, number]>();
   const kinds = new Map<string, number>();
@@ -97,12 +99,16 @@ export function paging(reg: Registry, pack: Pack): { bootSurfaces: ReadonlySet<s
     if (u.asset !== "mesh") continue;
     const owner = reg.index.get(u.owner)!;
     const id = fillSlot(u, has).id;
-    // A body on the human skeleton is drawn at one level for all its parts, worked out as the scene starts.
+    // A body on the human skeleton is drawn at one level for all its parts, worked out as the scene starts. Of its hair
+    // the default style is held, and a head waits bare for the page of another.
     const d = reg.defs[owner]!;
-    if (d.type === "species" && d.skeleton === HUMAN.id && ["body", "hair", "beard"].includes(u.slot) && id !== "") boot.add(id);
+    if (d.type === "species" && d.skeleton === HUMAN.id && (u.slot === "body" || (u.slot === "hair" && u.key.endsWith(bareHair))) && id !== "") boot.add(id);
     if (d.type === "item" && d.ammo?.bolt && ["shot", "flash", "burst"].includes(u.slot) && id !== "") bootSurfaces.add(id);
     note(id, kindOf(owner));
   }
+  // Splashes and the builder's slot guides are drawn once their page has come, each set from a page of its own.
+  for (const id of SPLASH_MESHES) note(id, "splash");
+  for (const id of [SLOT_EDGE_MESH, SLOT_SQUARE_MESH, SLOT_VERTEX_MESH, SLOT_TRIANGLE_MESH]) note(id, "slot");
   const forms = nodeForms(reg);
   for (let f = 1; f < forms.count; f++) if (pack.meshIndex.has(forms.mesh[f]!)) note(forms.mesh[f]!, `${kindOf(forms.kind[f]!)}${forms.depleted[f] === 1 ? "/used" : ""}`);
   // The stress scene places its meshes by their rows as it starts (client/core/stress.ts).

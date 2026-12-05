@@ -10,6 +10,7 @@
   "changes": "Horse and rider isolated from the photographic plates. Reconstructed the jacket silhouette, tinted the racers and animated them around an illustrated track. Encoded the supplied spherical cut at 640\u00d7320.",
   "audio": false,
   "types": [
-    "orb"
+    "orb",
+    "tv"
   ]
 }

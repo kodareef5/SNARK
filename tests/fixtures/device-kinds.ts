@@ -10,7 +10,7 @@ import type { Def } from "../../shared/content/defs.ts";
 import { compileContent, type Registry } from "../../shared/content/registry.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
 import { writeDeviceAct } from "../../shared/net/panel.ts";
-import { writeNew, writeRest } from "../../shared/net/place.ts";
+import { writeHang, writeNew, writeRest } from "../../shared/net/place.ts";
 import { CMD_PLACE, CMD_STRUCT, RESULT_OK } from "../../shared/net/protocol.ts";
 import { camp, send, type Camp, type CampOptions } from "../kit/kit.ts";
 import { takeInHand } from "./gather.ts";
@@ -30,6 +30,8 @@ const item = (id: string, places: string): Def => ({ type: "item", class: "struc
 export const DEVICE_DEFS: readonly Def[] = [
   shape("test:shape_device"),
   kind("test:switch_box", "Open", { falls: true }),
+  kind("test:wall_plate", "Look", { hangs: "wall" }),
+  item("test:piece_wall_plate", "test:wall_plate"),
   kind("test:beacon", "Look"),
   kind("test:beacon_on", "Look", { color: 8 }),
   lamp("test:lamp", "test:lamp_lit", false),
@@ -149,6 +151,14 @@ export function setDown(h: Harness, s: ClientSession, item: string, dx: number, 
   const code = send(h, s, CMD_PLACE, (w) => (on < 0 ? writeNew(w, 0, x, z, 0, lift) : writeRest(w, 0, on, x, z, 0)));
   if (code !== RESULT_OK) throw new Error(`${item} was not set down: code ${code}`);
   h.run(100);
+  return h.host.build.last;
+}
+
+/** Hangs the held item on the face at a world point in metres. */
+export function hangOn(h: Harness, s: ClientSession, item: string, wall: number, x: number, y: number, z: number): number {
+  takeInHand(h, s, h.reg.index.get(item)!);
+  const code = send(h, s, CMD_PLACE, (w) => writeHang(w, 0, wall, Math.round(x * STRUCT_UNITS), Math.round(y * STRUCT_UNITS), Math.round(z * STRUCT_UNITS)));
+  if (code !== RESULT_OK) throw new Error(`${item} could not hang on the wall: code ${code}`);
   return h.host.build.last;
 }
 

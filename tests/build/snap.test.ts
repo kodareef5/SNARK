@@ -9,7 +9,8 @@ import { Rng } from "../../shared/rng.ts";
 import { poseOf, type LatticeKey, type LatticePose } from "../../shared/world/lattice/frames.ts";
 import { cellOf, keyLvl } from "../../shared/world/lattice/module.ts";
 import { candidates, makeCandidates, makeVerdict, validateFree, type Site } from "../../shared/world/lattice/place.ts";
-import { HALF_SIDE, MAX_ABOVE_GROUND, floorFace, floorTop, frameAxes, freePose, obstructed, restPose, tooHigh, units, type Pose } from "../../shared/world/snap.ts";
+import { HALF_SIDE, MAX_ABOVE_GROUND, floorFace, floorTop, frameAxes, freePose, obstructed, restPose, tooHigh, units, wallPose, type Pose } from "../../shared/world/snap.ts";
+import { Support } from "../../shared/world/support.ts";
 import { ROOF_RISE, ROOF_THICK, TRIANGLE_HALF, hullWorld } from "../fixtures/hulls.ts";
 import { EAST, NORTH, SOUTH, WEST, count, join as joinTo, judge, poseIn, slot, start } from "../fixtures/slots.ts";
 import { flatWorld, type TestWorld } from "../fixtures/world.ts";
@@ -386,4 +387,49 @@ test("a thing is set on a floor's top under its middle: a box's within a side sq
   // Nor on what is no floor.
   const r = w.structs.add(w.kind("test:ramp"), 200, 1.5, 200, 0, 7, 1);
   expect(floorTop(w.structs, w.reg, r, units(200), units(200))).toBeNaN();
+});
+
+test("a wall face centres and clamps the whole TV on either side", () => {
+  const w = flatWorld(4), tv = w.kind("core:tv_wall");
+  const wall = start(w, w.kind("core:wall_wood"), 90, 4, 90, 0, 7);
+  const p: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
+  const face = (x: number, y: number, z: number) => wallPose(w.structs, w.reg, wall, tv, x, y, z, p);
+  expect(face(90.14, 3.90, 90.1)).toBe(true);
+  expect(p).toEqual({ x: units(90), y: units(4), z: units(90.1443), yaw: 0 });
+  expect(face(88.5, 5.5, 89.9)).toBe(true);
+  expect(p).toEqual({ x: units(88.5 + 0.6215), y: units(5.5 - 0.3605), z: units(89.8557), yaw: 32768 });
+  expect(face(90, 4, 95)).toBe(false);
+  expect(face(88, 4, 90.1)).toBe(false);
+  expect(freePose(() => 0, w.reg, tv, 90, 90, 0, 0, p)).toBe(false);
+  const floor = start(w, w.kind("core:foundation_wood"), 60, 2, 60, 0, 7);
+  expect(restPose(w.structs, w.reg, floor, tv, 60, 60, 0, p)).toBe(false);
+});
+
+test("doorways and windows leave only their solid wall for a TV", () => {
+  const w = flatWorld(4), tv = w.kind("core:tv_wall");
+  const p: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
+  const doorway = start(w, w.kind("core:doorframe_wood"), 90, 4, 90, 0, 7);
+  expect(wallPose(w.structs, w.reg, doorway, tv, 90.8, 4, 90.1, p)).toBe(false);
+  expect(wallPose(w.structs, w.reg, doorway, tv, 90, 5.5, 90.1, p)).toBe(false);
+  const window = start(w, w.kind("core:windowframe_wood"), 95, 4, 90, 0, 7);
+  expect(wallPose(w.structs, w.reg, window, tv, 95, 4, 89.9, p)).toBe(false);
+  expect(wallPose(w.structs, w.reg, window, tv, 95, 5.2, 89.9, p)).toBe(true);
+  const rail = start(w, w.kind("core:railing_wood"), 95, 4, 98, 0, 7);
+  expect(wallPose(w.structs, w.reg, rail, tv, 95, 4, 98.05, p)).toBe(false);
+});
+
+test("a Tek wall can hold a TV only in solid mode", () => {
+  const w = flatWorld(4), tv = w.kind("core:tv_wall");
+  const wall = start(w, w.kind("core:wall_tek"), 95, 4, 90, 0, 7);
+  const p: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
+  const place = () => wallPose(w.structs, w.reg, wall, tv, 95, 4, 90.1, p);
+  expect(place()).toBe(true);
+  const fixture = w.structs.add(tv, p.x / U, p.y / U, p.z / U, p.yaw, 7, 600);
+  w.structs.putOnDeck(fixture, w.structs.frames.get(w.structs.frameAt(wall))!, wall);
+  const support = new Support(w.structs, w.reg, () => 0);
+  for (const phase of ["core:phase_wall_tek", "core:phase_wall_open_tek"]) {
+    expect(w.structs.swap(wall, w.kind(phase))).toBe(true);
+    expect(place()).toBe(false);
+    expect(support.standsRef(fixture)).toBe(false);
+  }
 });

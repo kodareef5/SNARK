@@ -10,6 +10,7 @@ import { manifestPath } from "../../shared/video/screen.ts";
 import type { Acts } from "../acts.ts";
 import { actorOf, onlyRead, stillHolds, type Recheck } from "../admin/gate.ts";
 import { entryReply, readEntryJson } from "../survivor-access.ts";
+import { channelKey } from "../../shared/video/source.ts";
 import { CHANNELS_MAX, NAME_MAX, type LibraryDoc, type LibraryView, type Refusal, type VideoLibrary } from "./library.ts";
 import { publishClip, takeImage, takeUpload, typesOf } from "./upload.ts";
 
@@ -99,10 +100,14 @@ function settle(doc: LibraryDoc, all: ReadonlyMap<string, Clip>): void {
 function setChannels(doc: LibraryDoc, view: LibraryView, sent: unknown, now: number): Refusal | null {
   if (!Array.isArray(sent) || sent.length > CHANNELS_MAX) return bad(`Send up to ${CHANNELS_MAX} channels.`);
   const out: Channel[] = [];
+  const keys = new Set<number>();
   for (const c of sent as Record<string, unknown>[]) {
     if (!c || !isName(c.name)) return bad(`A channel's name is 1 to ${NAME_MAX} letters, and not "scenes" or "${SCENE_SHOW}…".`);
     // One list holds every type's channels, so a name is unique across them all.
     if (out.some((o) => o.name === c.name)) return bad(`Two channels are named ${c.name}.`);
+    const key = channelKey(c.name);
+    if (keys.has(key)) return bad(`Channel ${c.name} shares a tuning key with another channel. Choose another name.`);
+    keys.add(key);
     if (c.type !== undefined && !isScreenType(c.type)) return bad(`Channel ${c.name} is for ${SCREENS.join(", ")} screens.`);
     const type: ScreenType = c.type ?? "orb";
     if (c.still !== undefined && !(typeof c.still === "number" && c.still >= STILL_MIN && c.still <= STILL_MAX)) return bad(`Channel ${c.name} holds an image ${STILL_MIN} to ${STILL_MAX} seconds.`);

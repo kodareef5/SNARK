@@ -19,7 +19,7 @@ import { listBackups } from "./backup.ts";
 import { refuseNetworkDisk } from "./disk.ts";
 import { holdSave, type SaveLock } from "./lock.ts";
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 /**
  * A chunk's structures as what differs from the map. Integers are little-endian, and a varint is 7 bits a byte, low first.
  *   format u8, the chunk's map slots u16
@@ -107,7 +107,7 @@ function rowsIn(data: Uint8Array): number {
   return r.overflow ? 0 : n;
 }
 
-const CREATE_DECK_PIECES = "CREATE TABLE deck_pieces (ref INTEGER PRIMARY KEY, fr INTEGER NOT NULL, x REAL NOT NULL, y INTEGER NOT NULL, z REAL NOT NULL, yaw INTEGER NOT NULL)";
+const CREATE_DECK_PIECES = "CREATE TABLE deck_pieces (ref INTEGER PRIMARY KEY, fr INTEGER NOT NULL, x REAL NOT NULL, y INTEGER NOT NULL, z REAL NOT NULL, yaw INTEGER NOT NULL, k0 INTEGER NOT NULL DEFAULT 0, k1 INTEGER NOT NULL DEFAULT 0)";
 
 // chunk_blobs holds per-chunk state other than structures, keyed by tag. transfers holds what left this world for another
 // of its cluster, and what came (server/cluster/cluster.ts). frames holds each base some saved chunk has a row of: its
@@ -271,11 +271,16 @@ export class WorldStore {
           db.exec(SCHEMA);
           db.query("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)").run(SCHEMA_VERSION);
         })();
-      } else if (current === 8) {
+      } else if (current === 8 || current === 9) {
         db.transaction(() => {
-          db.exec("ALTER TABLE frames ADD COLUMN carrier INTEGER NOT NULL DEFAULT 0");
-          db.exec(CREATE_DECK_PIECES);
-          db.exec("UPDATE meta SET value = 9 WHERE key = 'schema_version'");
+          if (current === 8) {
+            db.exec("ALTER TABLE frames ADD COLUMN carrier INTEGER NOT NULL DEFAULT 0");
+            db.exec(CREATE_DECK_PIECES);
+          } else {
+            db.exec("ALTER TABLE deck_pieces ADD COLUMN k0 INTEGER NOT NULL DEFAULT 0");
+            db.exec("ALTER TABLE deck_pieces ADD COLUMN k1 INTEGER NOT NULL DEFAULT 0");
+          }
+          db.query("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(SCHEMA_VERSION);
         }).immediate();
       } else if (current !== SCHEMA_VERSION) {
         throw new Error(`save has schema ${current}, and this build reads ${SCHEMA_VERSION}: ${current < SCHEMA_VERSION ? "old saves are not read, so start a new save" : "a newer build wrote it"}`);
@@ -317,7 +322,7 @@ export class WorldStore {
       this.putMeta = db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)");
       this.putChunk = db.prepare("INSERT OR REPLACE INTO chunk_structs (chunk, version, data) VALUES (?, ?, ?)");
       this.dropChunk = db.prepare("DELETE FROM chunk_structs WHERE chunk = ?");
-      this.putDeck = db.prepare("INSERT INTO deck_pieces (ref, fr, x, y, z, yaw) VALUES (?, ?, ?, ?, ?, ?)");
+      this.putDeck = db.prepare("INSERT INTO deck_pieces (ref, fr, x, y, z, yaw, k0, k1) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
       this.dropDeck = db.prepare("DELETE FROM deck_pieces WHERE ref BETWEEN ? AND ?");
       for (const { chunk } of db.query("SELECT DISTINCT ref >> 16 AS chunk FROM deck_pieces").all() as { chunk: number }[]) this.deckChunks.add(chunk);
       this.putFrame = db.prepare("INSERT OR REPLACE INTO frames (gid, x, y, z, yaw, team, carrier) VALUES (?, ?, ?, ?, ?, ?, ?)");
@@ -447,7 +452,7 @@ export class WorldStore {
         rows.write(w, t, s, false, false, structs.frames);
         const ref = chunk * 65536 + s, deck = structs.deck.at(ref);
         if (deck) {
-          this.putDeck.run(ref, deck.fr, deck.x, deck.y, deck.z, deck.yaw);
+          this.putDeck.run(ref, deck.fr, deck.x, deck.y, deck.z, deck.yaw, deck.k0, deck.k1);
           hasDeck = true;
         }
       }
@@ -539,7 +544,7 @@ export class WorldStore {
     }
     // A frame all of whose rows were left out stands in no chunk. The save lets go of it when its chunk is next written.
     for (const gid of this.framesSaved.keys()) structs.frames.drop(gid);
-    for (const { ref, ...pose } of this.db.query("SELECT ref, fr, x, y, z, yaw FROM deck_pieces").all() as (DeckPose & { ref: number })[]) {
+    for (const { ref, ...pose } of this.db.query("SELECT ref, fr, x, y, z, yaw, k0, k1 FROM deck_pieces").all() as (DeckPose & { ref: number })[]) {
       if (structs.frames.get(pose.fr) && structs.chunks[Math.floor(ref / 65536)]?.kind[ref & 65535]) structs.deck.bind(ref, pose);
     }
     return structs.count;

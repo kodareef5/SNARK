@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { createHost } from "../../server/host.ts";
-import { WorldStore } from "../../server/persist/store.ts";
+import { SCHEMA_VERSION, WorldStore } from "../../server/persist/store.ts";
 import type { Def } from "../../shared/content/defs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { CHUNK_SIZE } from "../../shared/coords.ts";
@@ -86,7 +86,7 @@ function save8(path: string): void {
   }
 }
 
-test("a schema 8 save keeps its frame and both keyed pieces in schema 9", () => {
+test("a schema 8 save keeps its frame and both keyed pieces", () => {
   const path = join(dir, "schema8.db");
   save8(path);
   const { reg, structs, kind } = flatWorld(2);
@@ -102,9 +102,29 @@ test("a schema 8 save keeps its frame and both keyed pieces in schema 9", () => 
       frames: [[117, 16384, 2048, 18432, 16384, 7, 2, 2, 0]], cells: 2, astray: 0,
     });
     expect([structs.frames.get(117)?.carrier, structs.frames.carried.size, structs.frames.next]).toEqual([0, 0, 151]);
-    expect([store.meta("schema_version"), store.meta("tick")]).toEqual([9, 112]);
+    expect([store.meta("schema_version"), store.meta("tick")]).toEqual([SCHEMA_VERSION, 112]);
     expect(store.db.query("SELECT * FROM deck_pieces").all()).toEqual([]);
     expect(store.db.query("SELECT version, hex(data) AS bytes FROM chunk_structs").get()).toEqual({ version: 2, bytes: OLD_CHUNK });
+  } finally {
+    store.close();
+  }
+});
+
+test("a schema 9 save keeps loose cargo relative to the deck origin", () => {
+  const path = join(dir, "deck9.db");
+  save8(path);
+  const old = new Database(path);
+  old.exec(`
+    ALTER TABLE frames ADD COLUMN carrier INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE deck_pieces (ref INTEGER PRIMARY KEY, fr INTEGER, x REAL, y INTEGER, z REAL, yaw INTEGER);
+    INSERT INTO deck_pieces VALUES (1, 117, 0.75, 128, 1.25, 777);
+    UPDATE meta SET value = 9 WHERE key = 'schema_version';
+  `);
+  old.close();
+  const { reg } = flatWorld(2);
+  const store = new WorldStore(path, reg);
+  try {
+    expect(store.db.query("SELECT * FROM deck_pieces").get()).toEqual({ ref: 1, fr: 117, x: 0.75, y: 128, z: 1.25, yaw: 777, k0: 0, k1: 0 });
   } finally {
     store.close();
   }
@@ -134,7 +154,7 @@ test("a failed schema change leaves the old save ready to try again", () => {
   }
   const store = new WorldStore(path, reg);
   try {
-    expect([store.meta("schema_version"), store.loadChunks(structs), structs.frames.get(117)?.carrier]).toEqual([9, 2, 0]);
+    expect([store.meta("schema_version"), store.loadChunks(structs), structs.frames.get(117)?.carrier]).toEqual([SCHEMA_VERSION, 2, 0]);
   } finally {
     store.close();
   }

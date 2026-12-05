@@ -263,6 +263,12 @@ test("the browser requests city rendering after it draws the first world frame",
   expect(shell.indexOf('import("../core/render/city-late.ts")')).toBeGreaterThan(firstDraw);
 });
 
+test("the map's far overviews and roads wait until the first frame has asked for the late code", () => {
+  const shell = readFileSync(join(CLIENT, "shell/main.ts"), "utf8");
+  const told = shell.indexOf("toldLate();");
+  expect([told > shell.indexOf("askLate();"), told > shell.indexOf('import("../core/render/city-late.ts")'), /loader\.follow\([^\n]*lateAsked: late/.test(shell)]).toEqual([true, true, true]);
+});
+
 test("the page asks for the late files its boot does not wait for once the first frame is drawn", () => {
   const shell = readFileSync(join(CLIENT, "shell/main.ts"), "utf8");
   const from = shell.indexOf("const askLate = (): void => {"), to = shell.indexOf("\n  };", from);

@@ -387,6 +387,9 @@ async function boot(): Promise<void> {
     void import("../core/assets/frames.ts").then((m) => (app.frames = new m.FrameRing()), () => {});
   };
   let lateAsked = false;
+  // Told once the first frame has asked for the late code and the city's: the map's far overviews and roads wait for it.
+  let toldLate = (): void => {};
+  const late = new Promise<void>((go) => (toldLate = go));
   // When the first frame began and ended, which a bench reads beside the warm draws (tools/bench/people-arrive.ts).
   let firstFrame: number[] | null = null;
   if (bench) Object.assign(globalThis, { snarkWarm: () => ({ firstFrame, warmedAt: renderer.warmedAt, warmDraws: renderer.warmDraws, errors: renderer.errors, firsts }) });
@@ -459,6 +462,7 @@ async function boot(): Promise<void> {
       nextCityLoad = Infinity;
       void import("../core/render/city-late.ts").catch(() => { nextCityLoad = performance.now() + 5000; });
     }
+    toldLate();
     if (light?.on && copy) {
       copy.drawImage(canvas, 0, 0, sampleW, sampleH);
       const sent = light.frame(now, packet, app, copy.getImageData(0, 0, sampleW, sampleH).data, { userAgent: navigator.userAgent, dpr: devicePixelRatio, renderer: renderer.rendererName, format: renderer.format });
@@ -508,7 +512,7 @@ async function boot(): Promise<void> {
   await session.welcomed;
   if(launch && session.state==="closed"){showEntryProblem();return;}
   showStage(3);
-  await loader.follow(() => session.mapFocus, { say: (line) => app.ui.console.print(line), arriving: () => session.staticsSteps(), want: () => pageWant(app), held: () => session.behind });
+  await loader.follow(() => session.mapFocus, { say: (line) => app.ui.console.print(line), arriving: () => session.staticsSteps(), want: () => pageWant(app), held: () => session.behind, lateAsked: late });
   showStage(4);
   // The first frame waits for the warm draws, so the driver's first draws with each program come before play.
   await Promise.race([warm, new Promise((go) => setTimeout(go, WARM_MOST_MS))]);

@@ -36,7 +36,7 @@ import type { RiderSoles } from "../../../shared/anim/rider-soles.ts";
 import type { RiderGrips } from "../../../shared/anim/rider-grips.ts";
 import { BEARD_STYLES, HAIR_STYLES, LOOK_BEARD, LOOK_BEARD_LENGTH, LOOK_BODY_BYTES, LOOK_BYTES, LOOK_HAIR, LOOK_HAIR_LENGTH, LOOK_SEX, REGION_MAIN, REGION_SECOND, REGION_TRIM, SEX_IDS, defaultLook, lookColors, lookJoints, plantLookFeet, lookScales } from "../../../shared/anim/look.ts";
 import { EMOTES, EMOTE_GROUP, emoteClipId, emoteOf } from "../../../shared/anim/emotes.ts";
-import { AnimState, CUE_TORPOR, DIR_STEPS, HumanAnim, PITCH_STEPS, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, advanceHuman, humanPose, launcherReloadShare, standsToTurn, trailShift } from "../../../shared/anim/pose.ts";
+import { ACT_GROUP, AnimState, CUE_TORPOR, DIR_STEPS, HumanAnim, PITCH_STEPS, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, advanceHuman, humanPose, launcherReloadShare, standsToTurn, trailShift } from "../../../shared/anim/pose.ts";
 import type { Planted, PlantTable } from "./planted.ts";
 import { PLANT_DROP, PLANT_EASE, PLANT_HOLD, PLANTING } from "./planting.ts";
 import { ROUND_HELD, ROUND_SLIDE } from "../../../shared/anim/launcher-pose.ts";
@@ -55,6 +55,7 @@ import { buildRig, buildRigs, type Rig, type PlantLeg } from "../../../shared/an
 import { fallenPose, blendFromFall } from "../../../shared/anim/fall-pose.ts";
 import { BODY_REACH } from "../../../shared/anim/zones.ts";
 import type { Pack, PackRig, PackGrip } from "../../../shared/pack/pack.ts";
+import { withGrips } from "../../../shared/pack/grips.ts";
 import type { CollisionWorld } from "../../../shared/world/collide.ts";
 import { groundSpeedScale } from "../../../shared/anim/ground-conform.ts";
 import { poseCreatureOn } from "../../../shared/anim/creature.ts";
@@ -717,6 +718,9 @@ export class Characters {
   /** The manifest's slot of the emotes' clips while they are still to come, else -1; and whether they are wanted. */
   private emoteSlot = -1;
   private skateSlot = -1;
+  /** The group of the acts' clips, -1 once taken in; and whether the riders' grips are still to come. */
+  private actSlot = -1;
+  private gripsToCome = false;
   private emotesWanted = false;
   private readonly riderStandIns = new Map<number, Map<number, Map<number, StandIn>>>();
   private readonly riderCounted = new Map<number, Map<number, Set<number>>>();
@@ -824,6 +828,8 @@ export class Characters {
     this.anim = new HumanAnim(pack.clips);
     this.emoteSlot = assets.table.skeletons.get(EMOTE_GROUP) ?? -1;
     this.skateSlot = assets.table.skeletons.get("human/skate") ?? -1;
+    this.actSlot = assets.table.skeletons.get(ACT_GROUP) ?? -1;
+    this.gripsToCome = assets.manifest.grips !== undefined;
     this.levels = table.error.reduce((most, e) => Math.max(most, e.length), 1);
     this.plain = table.count * this.levels;
     this.counts = new Uint32Array(this.plain + EXTRA_KEYS);
@@ -2314,7 +2320,8 @@ export class Characters {
   /**
    * Sets hairMesh and beardMesh to what a body of `set` in `view`, wearing `gear` at `gearAt`, draws: each at the stage
    * it has grown to, the hair's form under a hat under open headgear, and neither under sealed headgear. A stage or a
-   * hat's form whose page has not come is asked for; the style as modelled stands in for a stage, and no hair for a hat's.
+   * hat's form whose page has not come is asked for; the style as modelled stands in for a stage, and no hair for a hat's
+   * or for a style whose page has not come.
    */
   private hairOf(set: BodySet, view: Uint8Array, gear: Uint16Array | null, gearAt: number): void {
     const worn = gear ? this.worn[gear[gearAt + GEAR_WORN + SLOT_HEAD]!] : null;
@@ -2326,8 +2333,8 @@ export class Characters {
     }
     const style = view[LOOK_HAIR]! * stages, beard = view[LOOK_BEARD]! * stages;
     const grown = stageOf(view[LOOK_HAIR_LENGTH]!), bearded = stageOf(view[LOOK_BEARD_LENGTH]!);
-    this.hairMesh = capped ? this.paged(set.hat[view[LOOK_HAIR]!] ?? -1) : grown > 0 && this.paged(set.hair[style + grown] ?? -1) >= 0 ? set.hair[style + grown]! : (set.hair[style] ?? -1);
-    this.beardMesh = bearded > 0 && this.paged(set.beard[beard + bearded] ?? -1) >= 0 ? set.beard[beard + bearded]! : (set.beard[beard] ?? -1);
+    this.hairMesh = capped ? this.paged(set.hat[view[LOOK_HAIR]!] ?? -1) : grown > 0 && this.paged(set.hair[style + grown] ?? -1) >= 0 ? set.hair[style + grown]! : this.paged(set.hair[style] ?? -1);
+    this.beardMesh = bearded > 0 && this.paged(set.beard[beard + bearded] ?? -1) >= 0 ? set.beard[beard + bearded]! : this.paged(set.beard[beard] ?? -1);
   }
 
   /** `m` where its page has come, else -1, asking for it. */
@@ -2414,6 +2421,46 @@ export class Characters {
     this.groomed = 0;
     if (this.waiting.length > 0) this.takeClips();
     if (this.emoteSlot >= 0 && this.emotesWanted) this.takeEmotes();
+    if (this.frame > 1) this.takeLate();
+  }
+
+  /**
+   * From the second frame, what the first world frame does without: the acts' clips and the riders' grips, each a part
+   * of the clip file. Until they come a blow or a carried tool is not posed, and a rider's hands hold the bar by its
+   * markers alone.
+   */
+  private takeLate(): void {
+    if (this.actSlot >= 0) {
+      this.assets.wantClips(this.actSlot);
+      const set = this.assets.clips(this.actSlot);
+      if (set) {
+        this.anim.addActs(set);
+        this.actSlot = -1;
+        this.standIns.length = 0;
+        this.riderStandIns.clear();
+      }
+    }
+    if (!this.gripsToCome) return;
+    const r = this.assets.residency;
+    r.wantGrips();
+    const grips = r.grips();
+    if (!grips) return;
+    this.gripsToCome = false;
+    this.takeGrips(withGrips(this.rigs, grips));
+  }
+
+  /** Takes in the riders' grips: each body's hands hold by them from then, and the riders' stand-ins are made again. */
+  takeGrips(rigs: readonly PackRig[]): void {
+    const table = this.assets.table;
+    rigs.forEach((rig, r) => (this.rigs[r]!.grips = rig.grips));
+    for (const k of this.kinds) for (const set of k?.sets ?? []) {
+      const first = set.slots.find((m) => m >= 0);
+      for (const grip of (first === undefined ? undefined : this.rigs[table.rig[first]!])?.grips ?? []) {
+        const mesh = table.find(grip.mesh);
+        if (mesh >= 0) set.grips.set(mesh, grip);
+      }
+    }
+    this.riderStandIns.clear();
   }
 
   /** Whether the game has emote `n` here: its clip is in the boot pack, or in the group that streams. */

@@ -10,6 +10,7 @@
   "changes": "Reprojected two views around the equator with a reflected reverse side and blended caps. Source excerpt 0.2\u201314.2 s. Encoded the supplied spherical cut at 640\u00d7320. [NASA visualization](https://svs.gsfc.nasa.gov/14126/)",
   "audio": false,
   "types": [
-    "orb"
+    "orb",
+    "tv"
   ]
 }

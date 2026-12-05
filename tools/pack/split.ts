@@ -4,8 +4,10 @@
 
 import { CELL, mipOffset } from "../../shared/pack/details.ts";
 import { EMOTE_GROUP } from "../../shared/anim/emotes.ts";
-import { MANIFEST_VERSION, type Manifest, type ManifestClips, type ManifestFaces, type ManifestFile, type ManifestLevel, type ManifestMesh, type MeshStub, type PageRows } from "../../shared/pack/manifest.ts";
-import { CLIP_ROOT_BYTES, GRIP_POSE_FLOATS, GRIP_POSE_UNITS, HIT_PLANE_UNITS, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, detailsAtlas, lodVertices, meshFaces, meshReach, parsePack, setTexture, textureOf, type PackClip, type PackHeader, type PackHitSurface, type PackLod } from "../../shared/pack/pack.ts";
+import { ACT_CLIPS, ACT_GROUP } from "../../shared/anim/pose.ts";
+import type { StoredGrip } from "../../shared/pack/grips.ts";
+import { MANIFEST_VERSION, type Manifest, type ManifestClips, type ManifestFaces, type ManifestGrips, type ManifestFile, type ManifestLevel, type ManifestMesh, type MeshStub, type PageRows } from "../../shared/pack/manifest.ts";
+import { CLIP_ROOT_BYTES, GRIP_POSE_FLOATS, GRIP_POSE_UNITS, HIT_PLANE_UNITS, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, detailsAtlas, lodVertices, meshFaces, meshReach, parsePack, setTexture, textureOf, type PackClip, type PackRig, type PackHeader, type PackHitSurface, type PackLod } from "../../shared/pack/pack.ts";
 import { farMeshId } from "../../shared/pack/far.ts";
 import { PARTS_HEADER_BYTES, PARTS_MAGIC, PARTS_VERSION } from "../../shared/pack/stored.ts";
 import { TEXTURE_ROLES } from "../../shared/pack/texture.ts";
@@ -49,14 +51,14 @@ interface Placed {
 }
 
 /**
- * The boot file holds the palette, the rigs, the survivor's clips, the details atlas and the smallest levels of the
- * meshes `boot` names: the coarsest and every one of HELD_LEVEL_BYTES or less, so a client that has it can draw those,
+ * The boot file holds the palette, the rigs, the survivor's clips but its acts', the details atlas and the smallest
+ * levels of the meshes `boot` names: the coarsest and every one of HELD_LEVEL_BYTES or less, so a client that has it can draw those,
  * coarsely, and pose its own body. A landmark's far mesh has none held. Each other mesh's smallest levels are in its page,
  * with its row. Surfaces and skins go in the mesh file unless bootSurfaces keeps them with their levels. The boot and mesh
  * files are packs. The manifest locates a mesh file surface whose geometry lives elsewhere. Each creature
  * skeleton's clips are one part of the clip file, and so is each mesh's face table, which no pack holds. Neither the clip
- * file's parts nor the pages are yet deflated. The bytes of a part are what they were in the whole pack. `blobs` are the
- * pages' blobs.
+ * file's parts nor the pages are yet deflated. The bytes of a part are what they were in the whole pack. So are the
+ * rigs' grips (shared/pack/grips.ts), which the boot file leaves out. `blobs` are the pages' blobs.
  */
 export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = {}): { files: SplitFile[]; manifest: Manifest; blobs: Uint8Array[]; rigHits?: Uint8Array } {
   const pack = parsePack(whole);
@@ -67,7 +69,9 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
   const blobs = [new PackBlob(), new PackBlob()];
   const headers: PackHeader[] = blobs.map((b) => ({ paletteOffset: b.append(pack.palette), meshes: [], rigs: [], clips: [] }));
   const hits: Record<string, PackHitSurface[]> = Object.create(null);
-  headers[0]!.rigs = pack.header.rigs.map((rig) => {
+  // Only a rider reaches for a bar, so the grips are a part of the clip file.
+  const grips = writeGrips(pack.header.rigs);
+  headers[0]!.rigs = pack.header.rigs.map(({ grips: _, ...rig }) => {
     if (!opts.separateHits || !rig.hitSurfaces) return rig;
     const { hitSurfaces, ...drawing } = rig;
     hits[rig.id] = hitSurfaces;
@@ -160,11 +164,12 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
   });
   const rot = (c: PackClip): Uint8Array => pack.blob.subarray(c.rotOffset, c.rotOffset + c.frames * clipRotBytes(c.bones));
   const root = (c: PackClip): Uint8Array => pack.blob.subarray(c.rootOffset, c.rootOffset + c.frames * CLIP_ROOT_BYTES);
-  const rigOf = (c: PackClip): string => c.id.slice(0, c.id.lastIndexOf("/"));
+  const rigOf = (c: PackClip): string => (ACT_CLIPS.has(c.id) ? ACT_GROUP : c.id.slice(0, c.id.lastIndexOf("/")));
   const skeletons = new Map<string, PackClip[]>();
   for (const r of pack.header.rigs) if (r.names) skeletons.set(r.id, []);
-  // The survivors' emotes (shared/anim/emotes.ts) come after the first frame too: a body plays one once they have come.
+  // The survivors' emotes (shared/anim/emotes.ts) and acts come after the first frame too: a body plays one once they have come.
   skeletons.set(EMOTE_GROUP, []);
+  skeletons.set(ACT_GROUP, []);
   skeletons.set("human/skate", []);
   for (const c of pack.header.clips) skeletons.get(rigOf(c))?.push(c);
   const parts: Uint8Array[] = [];
@@ -193,6 +198,12 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
     parts.push(bytes);
     end += bytes.length;
   });
+  let gripPart: ManifestGrips | undefined;
+  if (grips) {
+    gripPart = { file: 2, at: end, part: { bytes: grips.length, hash: "" } };
+    parts.push(grips);
+    end += grips.length;
+  }
   const away = new Set(streamed.map((e) => e.rig));
   for (const c of pack.header.clips) if (!away.has(rigOf(c))) headers[0]!.clips.push({ ...c, rotOffset: blobs[0]!.append(rot(c)), rootOffset: blobs[0]!.append(root(c)) });
 
@@ -212,32 +223,15 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
     piece.planes = [values.length];
   }
 
-  // Fixed point holds corrections to a billionth of a metre or radian and keeps the source tables at full precision.
-  for (const rig of boot.rigs) for (const grip of rig.grips ?? []) {
-    const { poses } = grip;
-    if (poses.length === 0 || !poses.every(Number.isFinite)) continue;
-    const words = poses.map((n) => Math.round(n * GRIP_POSE_UNITS));
-    if (!words.every((n) => Number.isInteger(n) && n >= -0x80000000 && n <= 0x7fffffff)) continue;
-    const bytes = new Uint8Array(poses.length * 4);
-    for (let k = 0; k < words.length; k++) {
-      const delta = (words[k]! - (words[k - GRIP_POSE_FLOATS] ?? 0)) | 0;
-      const zigzag = (delta << 1) ^ (delta >> 31);
-      for (let byte = 0; byte < 4; byte++) bytes[byte * words.length + k] = zigzag >>> (byte * 8);
-    }
-    grip.poseOffset = blob.append(bytes);
-    grip.poseEncoding = 1;
-    grip.poses = [poses.length];
-  }
-
   const files: SplitFile[] = [
     { name: `${name}.boot.snpk`, role: "boot", bytes: blobs[0]!.file(headers[0]!) },
     { name: `${name}.mesh.snpk`, role: "mesh", bytes: blobs[1]!.file(headers[1]!) },
   ];
-  if (streamed.length + faces.length > 0) {
+  if (parts.length > 0) {
     const bytes = new Uint8Array(end);
     new DataView(bytes.buffer).setUint32(0, PARTS_MAGIC, true);
     new DataView(bytes.buffer).setUint16(4, PARTS_VERSION, true);
-    const owners = [...streamed, ...faces];
+    const owners = [...streamed, ...faces, ...(gripPart ? [gripPart] : [])];
     parts.forEach((p, k) => bytes.set(p, owners[k]!.at));
     for (const e of owners) e.part.hash = partsAt(bytes, e.at, [e.part.bytes])[0]!.hash;
     files.push({ name: `${name}.clip.snpt`, role: "clip", bytes });
@@ -276,6 +270,7 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
   const manifest: Manifest = { version: MANIFEST_VERSION, files: files.map((f) => ({ name: f.name, bytes: f.bytes.length, role: f.role })), boot: 0, clipHash: pack.clips.hash, meshes };
   if (streamed.length > 0) manifest.clips = streamed;
   if (faces.length > 0) manifest.faces = faces;
+  if (gripPart) manifest.grips = gripPart;
   if (pack.header.materials) manifest.materials = pack.header.materials;
   if (pack.header.textures) manifest.textures = pack.header.textures.map((t) => ({ ...t, in: {} }));
   if (pack.header.landmarks) manifest.landmarks = pack.header.landmarks;
@@ -286,6 +281,42 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
   const rigHits = Object.keys(hits).length ? new TextEncoder().encode(JSON.stringify(hits)) : undefined;
   if (rigHits) manifest.rigHits = `rig-hits.${partHash(rigHits)}.json`;
   return { files, manifest, blobs: pageBlobs, rigHits };
+}
+
+/** The grip part of `rigs` (shared/pack/grips.ts), or null where none has a grip. */
+export function writeGrips(rigs: readonly PackRig[]): Uint8Array | null {
+  const rows: Record<string, StoredGrip[]> = {};
+  const runs: Uint8Array[] = [];
+  let end = 0;
+  for (const rig of rigs) {
+    if (!rig.grips?.length) continue;
+    rows[rig.id] = rig.grips.map((grip): StoredGrip => {
+      const { poses } = grip;
+      const words = poses.map((n) => Math.round(n * GRIP_POSE_UNITS));
+      if (poses.length === 0 || !words.every((n) => Number.isInteger(n) && n >= -0x80000000 && n <= 0x7fffffff)) return grip;
+      const bytes = new Uint8Array(poses.length * 4);
+      for (let k = 0; k < words.length; k++) {
+        const delta = (words[k]! - (words[k - GRIP_POSE_FLOATS] ?? 0)) | 0;
+        const zigzag = (delta << 1) ^ (delta >> 31);
+        for (let byte = 0; byte < 4; byte++) bytes[byte * words.length + k] = zigzag >>> (byte * 8);
+      }
+      runs.push(bytes);
+      end += bytes.length;
+      return { ...grip, poses: [poses.length], at: end - bytes.length };
+    });
+  }
+  if (Object.keys(rows).length === 0) return null;
+  const json = new TextEncoder().encode(JSON.stringify(rows));
+  const head = (json.length + 3) & ~3;
+  const out = new Uint8Array(4 + head + end).fill(0x20, 4 + json.length, 4 + head);
+  new DataView(out.buffer).setUint32(0, head, true);
+  out.set(json, 4);
+  let at = 4 + head;
+  for (const run of runs) {
+    out.set(run, at);
+    at += run.length;
+  }
+  return out;
 }
 
 /**

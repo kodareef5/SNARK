@@ -4,7 +4,8 @@
 // which the welcome's registry holds. Then the ground of the sectors within reach of the body and the overviews they lie
 // in, which the first frame waits for and which come alone (firstFrameParts says which, for the loader and for the map's
 // build); where the page can guess the body's place before the welcome, they are asked for as the head comes. Then the
-// other overviews within FIRST_REACH at once, nearest first, and while the game is played, the parts the page wants (map-want.ts) from where the body is and is heading,
+// other overviews within FIRST_REACH next after what is urgent, nearest first, once the page has asked for its late
+// code (as are the roads), and while the game is played, the parts the page wants (map-want.ts) from where the body is and is heading,
 // the camera, a sight's focus and the map screen (those two for WANT_HOLD ms after they go), looked at again each
 // LOOK_EVERY ms and as parts come, nearest first:
 // the overviews, ground and statics within RING and the statics a chunk the server sent waits for, then the overviews
@@ -476,6 +477,8 @@ export class MapLoader {
   private guess: Place | null = null;
   /** The parts under way that something waits for (must), each once. */
   private readonly musts = new Map<MapPart, Promise<void>>();
+  /** The overviews within FIRST_REACH of the body after the first frame, not yet come: they go next after what is urgent. */
+  private readonly soon = new Set<MapPart>();
 
   private constructor(asker: Asker, opts: LoaderOptions, at: (p: MapPart) => string, staged: StagedMap) {
     this.asker = asker;
@@ -530,9 +533,11 @@ export class MapLoader {
    * the body now have come, alone. From then on `then.say` is told what the player is; each time the statics held change
    * and every overview, ground and statics part within the statics reach of the body has come, `then.arrived` is handed a
    * copy of the statics held as one table, and `then.arriving`'s steps are taken with a pause between each. While
-   * `then.held` says the game's socket is held back, one part at a time is under way.
+   * `then.held` says the game's socket is held back, one part at a time is under way. The overviews within FIRST_REACH
+   * and the roads wait for `then.lateAsked`, which the page resolves once it has asked for its late code; without it they
+   * go at once.
    */
-  async follow(where: () => Place | null, then: { readonly say?: (line: string) => void; readonly arrived?: (statics: MapStatics) => void; readonly arriving?: () => Generator<void, void>; readonly want?: () => WantFrom; readonly held?: () => boolean } = {}): Promise<void> {
+  async follow(where: () => Place | null, then: { readonly say?: (line: string) => void; readonly arrived?: (statics: MapStatics) => void; readonly arriving?: () => Generator<void, void>; readonly want?: () => WantFrom; readonly held?: () => boolean; readonly lateAsked?: Promise<unknown> } = {}): Promise<void> {
     this.where = where;
     this.heldBack = then.held ?? (() => false);
     if (then.want) this.from = then.want;
@@ -547,10 +552,16 @@ export class MapLoader {
     this.arriving = then.arriving;
     this.followed = true;
     this.look();
-    // The overviews within FIRST_REACH the page still wants come at once after it, nearest first, beside what the look asked for.
-    const now = this.place();
-    if (!this.heldBack()) for (const p of soonParts(head, now.x, now.z)) if (this.want.parts.has(p) && !this.came.has(p) && !this.going.has(p)) void this.must(p).catch(() => {});
-    void this.followRoads();
+    // The overviews within FIRST_REACH go next after what is urgent, in the lanes the rest take; they and the roads wait
+    // for the late code, which would queue behind them.
+    const soon = (): void => {
+      const now = this.place();
+      for (const p of soonParts(head, now.x, now.z)) if (!this.came.has(p)) this.soon.add(p);
+      this.pump();
+      void this.followRoads();
+    };
+    if (then.lateAsked) void then.lateAsked.then(soon, soon);
+    else soon();
     if (this.every) void this.followWant(this.every);
   }
 
@@ -703,12 +714,12 @@ export class MapLoader {
 
   /**
    * Hands the statics held over when they changed and all within the statics reach of the body have come; then asks for
-   * the nearest parts wanted until as many are under way as the nearest allows (URGENT_AT_ONCE or AFTER_AT_ONCE, or one
-   * while the game's socket is held back).
+   * the nearest parts wanted until as many are under way as the nearest allows (URGENT_AT_ONCE while it is urgent or one
+   * of the soon overviews, AFTER_AT_ONCE otherwise, or one while the game's socket is held back).
    */
   private pump(): void {
     this.handOut();
-    for (let p = this.next(); p && this.going.size < (this.heldBack() ? 1 : this.urgent(p) ? URGENT_AT_ONCE : AFTER_AT_ONCE); p = this.next()) {
+    for (let p = this.next(); p && this.going.size < (this.heldBack() ? 1 : this.urgent(p) || this.soon.has(p) ? URGENT_AT_ONCE : AFTER_AT_ONCE); p = this.next()) {
       const part = p;
       this.going.add(part);
       void this.ask(part).then(
@@ -799,8 +810,8 @@ export class MapLoader {
   }
 
   /**
-   * Which part wanted goes next, nearest first within each of these in turn: what is urgent; the overviews within the
-   * statics reach and then its sectors; the overviews past it and every square's tops, those once the statics round the
+   * Which part wanted goes next, nearest first within each of these in turn: what is urgent; the soon overviews; the
+   * overviews within the statics reach and then its sectors; the overviews past it and every square's tops, those once the statics round the
    * body have been handed over; the rest. A sector's ground goes before its statics, its statics before its buildings,
    * and a square's overview before its tops; null for none. A part wanted from elsewhere than the body is as near as that.
    */
@@ -813,7 +824,7 @@ export class MapLoader {
       // Nothing the statics round the body wait for shares the link with the tops.
       if (p.kind === "tops" && !this.handedOnce) continue;
       const off = Math.min(far, this.off(p));
-      const turn = p.kind === "tops" ? 3 : this.urgent(p) ? 0 : (off <= reach ? 1 : 3) + (p.kind === "overview" ? 0 : 1);
+      const turn = p.kind === "tops" ? 3 : this.urgent(p) ? 0 : this.soon.has(p) ? 0.25 : (off <= reach ? 1 : 3) + (p.kind === "overview" ? 0 : 1);
       const rank = turn * 1e6 + off + (p.kind === "statics" ? 0.5 : p.kind === "buildings" ? 0.75 : p.kind === "tops" ? 0.25 : 0);
       if (rank < least) [best, least] = [p, rank];
     }
@@ -867,6 +878,7 @@ export class MapLoader {
       await stepped(this.staged.steps(got.value), this.pause);
     }
     this.came.add(p);
+    this.soon.delete(p);
     return 0;
   }
 

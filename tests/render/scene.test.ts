@@ -8,7 +8,7 @@ import { drawProgram } from "../../client/core/render/programs.ts";
 import type { Cutouts, OwnBody } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
 import { Falling } from "../../client/core/rubble.ts";
-import { AnimState } from "../../shared/anim/pose.ts";
+import { ACT_GROUP, AnimState } from "../../shared/anim/pose.ts";
 import { hashBytes } from "../../shared/hash.ts";
 import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
 import { PICK_ENTITY, PICK_STRUCTURE } from "../../tools/snap/raster.ts";
@@ -366,6 +366,21 @@ test("a body the frame has no bones to pose is drawn on one bone in the pose it 
   expect([same > 600, other]).toEqual([true, 0]);
 });
 
+test("a survivor's acts are asked for from the second frame, and a carried hatchet takes its clip once they come", () => {
+  const w = sceneWorld({ latencyMs: 40, bytesPerSecond: 1e6 });
+  w.place("core:survivor", 32, 24, { held: "core:hatchet" });
+  const { assets, characters } = w.scene;
+  const act = assets.table.skeletons.get(ACT_GROUP)!;
+  const asked: number[] = [];
+  const want = assets.wantClips.bind(assets);
+  let frame = 0;
+  assets.wantClips = (c) => (c === act && asked.push(frame), want(c));
+  for (; frame < 2; frame++) w.frame(100, false);
+  expect([asked, characters.anim.toolCarry]).toEqual([[1], null]);
+  for (; frame < 30 && !characters.anim.toolCarry; frame++) w.frame(100, false);
+  expect(characters.anim.toolCarry?.id).toBe("human/tool_carry");
+});
+
 test("a thing's textures are wanted as wide as its size and its distance show them", () => {
   // Pictures 256 pixels across, on a view 720 pixels high. A grown body 8 m off shows its material 112 pixels wide,
   // and wants the 128. Newly born it is a quarter the size, and the 64 will do. The post beside it is the tube at its
@@ -456,8 +471,8 @@ function lowPoly(saddled: boolean) {
 
 test("low poly asks for no surface and no texture, draws nothing with a material, and its packets are what they were", () => {
   const { hash, draws, rigid, uploads, log, texLedger, worn } = lowPoly(false);
-  // It asked the network for nothing: the post is drawn at the tier's finest level, which the boot file holds.
-  expect(log).toEqual([]);
+  // It asked the network for the survivors' acts alone: the post is drawn at the tier's finest level, which the boot file holds.
+  expect(log.filter((line) => !line.includes(` ask ${log[0]!.split(" ")[2]} `))).toEqual([]);
   // The far wood is about a draw a frame, every mesh of a tile in one, and the pulled draws' three levels are uploads in
   // place of the palm's last level.
   expect([draws, rigid, uploads, texLedger, worn]).toEqual([7554, 108, 22, 0, []]);
@@ -591,7 +606,9 @@ test("low poly asks for no surface and no texture, draws nothing with a material
   // It was 3244443286 until the cube that stood in for a flash and a blast gave up its number: with it back, it is that again.
   // It was 1216111274 until the beds were walked on frames and posts of their own and drawn as their box (content/building.ts):
   // the sleeping bag's coarsest level is its walked pad; drawn as its box at every level it is that again.
-  expect(hash).toBe(3456922267);
+  // It was 3456922267 until the uplink's dish, desk and terminal (content/items/uplink.ts) took mesh numbers before the sports
+  // balls; without them it is that again. It was 1573146138 until the wall TV (content/items/tv.ts) took its kinds.
+  expect(hash).toBe(2776243960);
 
   // The same scene with a saddle on the nearest and the farthest tube (FL5). Each is drawn on its tube's bones, rigid with
   // it when the frame has no bones to pose it, at its tube's level or, where the tube is drawn coarser, at the coarsest of
@@ -648,7 +665,8 @@ test("low poly asks for no surface and no texture, draws nothing with a material
   // And 1715220333 until the muzzle flash and the flare, as above.
   // And 4115179552 until the cube gave up its number, as above.
   // And 1220954812 until the beds' walked frames, as above.
-  expect(saddled.hash).toBe(3544498693);
+  // And 3544498693 until the uplink's kinds, and 769416338 until the wall TV's, as above.
+  expect(saddled.hash).toBe(217396011);
 });
 
 test("a sized draw at the size a mesh was made draws as it always did, flat and with materials; at another size it is that much larger", () => {

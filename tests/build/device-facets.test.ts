@@ -40,3 +40,13 @@ test("a device, a generator or a turret that says too much or too little is refu
   expect(errors.some((e) => e.includes("head turns"))).toBe(true);
   expect(errors.some((e) => e.includes("test:wall") && e.includes("device"))).toBe(true);
 });
+
+test("a wall fixture requires a thing shape and cannot fall or need a floor", () => {
+  const good: StructureDef = { ...box, mesh: "shape", class: "station", half: [0.6215, 0.3605, 0.0443], id: "test:plate", hangs: "wall", shape: "core:shape_tv_wall" };
+  const { errors, reg } = kinds([good]);
+  expect(errors).toEqual([]);
+  expect(reg!.hangs[reg!.index.get(good.id)!]).toBe(1);
+  for (const change of [{ falls: true }, { floor: true }, { shape: "core:shape_wall" }, { shape: undefined }]) {
+    expect(kinds([{ ...good, ...change } as StructureDef]).errors.length).toBeGreaterThan(0);
+  }
+});

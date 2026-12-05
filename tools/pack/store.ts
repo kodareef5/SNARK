@@ -65,8 +65,8 @@ function partsOf(files: readonly SplitFile[], manifest: Manifest): Part[][] {
       });
     }
   }
-  // A skeleton's clips are in planes already.
-  for (const e of [...(manifest.clips ?? []), ...(manifest.pages ?? [])]) parts[e.file]!.push({ at: e.at, bytes: e.part.bytes, filters: [[FILTER_NONE, []]], put: (at, stored) => void ((e.at = at), stored < e.part.bytes && (e.part.stored = stored)) });
+  // A skeleton's clips and the grips are in planes already.
+  for (const e of [...(manifest.clips ?? []), ...(manifest.grips ? [manifest.grips] : []), ...(manifest.pages ?? [])]) parts[e.file]!.push({ at: e.at, bytes: e.part.bytes, filters: [[FILTER_NONE, []]], put: (at, stored) => void ((e.at = at), stored < e.part.bytes && (e.part.stored = stored)) });
   // A face table is opaque; one of 16-bit numbers deflates smaller in planes.
   for (const e of manifest.faces ?? []) {
     const filters: Filter[] = e.part.bytes % 2 === 0 ? [[FILTER_PLANES, [2]], [FILTER_NONE, []]] : [[FILTER_NONE, []]];

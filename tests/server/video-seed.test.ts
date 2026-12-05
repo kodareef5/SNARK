@@ -149,3 +149,31 @@ test("seeding leaves out hidden items, lights a dark screen, and stops at the ch
   expect(view.doc.seeded).toEqual(["orb", "billboard", "tv", "laptop"]);
   lib.close();
 });
+
+test("new TV channels join a running library once and keep its standing channel", async () => {
+  const dir = folder(ALL_TYPES), lib = open(dir);
+  const before = lib.view();
+  const news = { name: "news", type: "tv", add: true, items: [AD] } as const;
+  replaceStarters(dir, { ...ALL_TYPES, channels: [...ALL_TYPES.channels, news] });
+  const after = lib.view();
+  expect(after.revision).toBe(before.revision + 1);
+  expect(after.screens.get("tv")?.show).toBe("spots");
+  expect(after.channels.get("news")).toMatchObject({ type: "tv", items: [AD] });
+  expect((await edit(lib, { op: "channels", channels: after.doc.channels.filter((c) => c.name !== "news") })).status).toBe(200);
+  lib.close();
+  const reboot = open(dir);
+  expect(reboot.view().channels.has("news")).toBe(false);
+  reboot.close();
+});
+
+test("new starter channels keep an existing channel's tuning key unique", async () => {
+  const dir = folder(ALL_TYPES), lib = open(dir);
+  const old = { name: "TV 139aem7", type: "tv", items: [AD] } as const;
+  expect((await edit(lib, { op: "channels", channels: [...lib.view().doc.channels, old] })).status).toBe(200);
+  const starter = { ...old, name: "TV 14dozhi", add: true };
+  replaceStarters(dir, { ...ALL_TYPES, channels: [...ALL_TYPES.channels, starter] });
+  const channels = lib.view().channels;
+  expect(channels.has(old.name)).toBe(true);
+  expect(channels.has(starter.name + " 2")).toBe(true);
+  lib.close();
+});

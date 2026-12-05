@@ -111,6 +111,8 @@ test("channels take a type and a still, unique names, and only items offered on 
   expect(view.channels.get("roadside")).toMatchObject({ type: "billboard", still: 10, items: [CLIP, AD] });
   expect(view.channels.get("news")!.epoch).toBeGreaterThanOrEqual(before);
   expect(await error(await set([{ name: "roadside", items: [] }, { name: "roadside", type: "tv", items: [] }]))).toEqual([400, "Two channels are named roadside."]);
+  const collision = [{ name: "TV 139aem7", type: "tv", items: [] }, { name: "TV 14dozhi", type: "tv", items: [] }];
+  expect((await set(collision)).status).toBe(400);
   expect(await error(await set([{ name: "x", type: "cinema", items: [] }]))).toEqual([400, "Channel x is for orb, billboard, tv, laptop screens."]);
   expect(await error(await set([{ name: "x", type: "tv", still: 1, items: [] }]))).toEqual([400, "Channel x holds an image 2 to 120 seconds."]);
   expect(await error(await set([{ name: "x", type: "laptop", items: [AD] }]))).toEqual([400, `Channel x lists ${AD}, which is not offered on laptop screens.`]);

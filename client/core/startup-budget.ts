@@ -68,6 +68,8 @@ interface Work<Signal> {
 interface StartupResponse {
   readonly status: number;
   readonly headers: { get(name: string): string | null };
+  /** The whole body, drained by the browser rather than by the page's thread. */
+  blob?(): Promise<{ readonly size: number }>;
   readonly body: {
     cancel(): Promise<void>;
     getReader(): {
@@ -82,14 +84,25 @@ interface StartupPort<Signal> {
   stop(): Stop<Signal>;
 }
 
+/**
+ * What a guess with a body of `length` bytes may take, in ms: 8 s for the head, then the body at half the slowest link a
+ * guess runs on (1.5 Mbit/s, constrainedConnection).
+ */
+export function guessTime(length: number): number {
+  return 8000 + (Number.isFinite(length) && length > 0 ? length / 96 : 0);
+}
+
 /** A whole immutable response is reusable across pages. Ranges stay with the asset worker. */
-async function warm<Signal>(port: StartupPort<Signal>, file: FileJob, limit: number, signal: Signal): Promise<Warmed | null> {
+async function warm<Signal>(port: StartupPort<Signal>, file: FileJob, limit: number, signal: Signal, sized: (length: number) => void): Promise<Warmed | null> {
   const reply = await port.fetch(file.url, signal, file.owed === true);
   const length = Number(reply.headers.get("content-length"));
   if (reply.status !== 200 || length > limit || !reply.body) {
     await reply.body?.cancel();
     return null;
   }
+  if (length > 0) sized(length);
+  // A busy page reads a stream slowly, and the browser holds the transfer until it does: a title's scene held land's for 12 s.
+  if (!file.keep && length > 0 && reply.blob) return (await reply.blob()).size > file.decodedLimit ? null : { bytes: length, data: null };
   const reader = reply.body.getReader();
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   const decoded = length > 0 ? file.decodedLimit : Math.min(file.decodedLimit, limit);
@@ -198,11 +211,18 @@ export class StartupQueue<Signal extends StopSignal> {
   private async run(job: Work<Signal>, limit: number): Promise<void> {
     job.active = true;
     this.active++;
-    const spent = job.file.owed ? 0 : limit;
+    let spent = job.file.owed ? 0 : limit;
     this.available -= spent;
-    const result = await warm(this.port, job.file, limit, job.stop.signal).catch(() => null);
+    // The length in the head is all the file costs, so what it reserved beyond that goes to the files waiting behind it.
+    const sized = (length: number): void => {
+      if (spent <= length) return;
+      this.available += spent - length;
+      spent = length;
+      this.schedule();
+    };
+    const result = await warm(this.port, job.file, limit, job.stop.signal, sized).catch(() => null);
     this.active--;
-    if (result && spent > 0) this.available += limit - result.bytes;
+    if (result && spent > 0) this.available += spent - result.bytes;
     this.finish(job, result);
     this.schedule();
   }

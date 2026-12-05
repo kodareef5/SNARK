@@ -171,16 +171,20 @@ export class Residency {
   private readonly first: Uint32Array;
   /**
    * How many levels there are. The surface of the level in slot s is slot `levels + s`, texture t is slot `texBase + t`,
-   * the clips of the manifest's skeleton c are slot `clipBase + c`, the manifest's face table f is slot `faceBase + f`,
-   * and page p is slot `pageBase + p`.
+   * the clips of the manifest's skeleton c are slot `clipBase + c`, the riders' grips are slot `gripSlot`, the
+   * manifest's face table f is slot `faceBase + f`, and page p is slot `pageBase + p`.
    */
   private readonly levels: number;
   private readonly texBase: number;
   private readonly clipBase: number;
+  private readonly gripSlot: number;
   private readonly faceBase: number;
   private readonly pageBase: number;
   /** Each skeleton's clips once they have come. */
   private readonly clipSets: (ClipSet | null)[];
+  /** The riders' grip part once it has come, and whether it is wanted. */
+  private gripData: Uint8Array | null = null;
+  private gripsWanted = false;
   /** By mesh, its face table in the manifest's list, -1 for none; by table, its bytes once come, and whether it is wanted. */
   private readonly faceOf: Int32Array;
   private readonly faceData: (Uint8Array | null)[];
@@ -334,7 +338,8 @@ export class Residency {
     const clips = manifest.clips ?? [];
     this.clipSets = clips.map(() => null);
     const faces = manifest.faces ?? [];
-    this.faceBase = this.clipBase + clips.length;
+    this.gripSlot = this.clipBase + clips.length;
+    this.faceBase = this.gripSlot + 1;
     this.faceOf = new Int32Array(manifest.meshes.length).fill(-1);
     faces.forEach((e, f) => (this.faceOf[e.mesh] = f));
     this.faceData = faces.map(() => null);
@@ -365,6 +370,10 @@ export class Residency {
       this.size[this.clipBase + c] = e.part.bytes;
       this.wireSize[this.clipBase + c] = storedBytes(e.part);
     });
+    if (manifest.grips) {
+      this.size[this.gripSlot] = manifest.grips.part.bytes;
+      this.wireSize[this.gripSlot] = storedBytes(manifest.grips.part);
+    }
     faces.forEach((e, f) => {
       this.size[this.faceBase + f] = e.part.bytes;
       this.wireSize[this.faceBase + f] = storedBytes(e.part);
@@ -678,6 +687,11 @@ export class Residency {
           this.state[slot] = RESIDENT;
           continue;
         }
+        if (slot === this.gripSlot) {
+          this.gripData = a.data;
+          this.state[slot] = RESIDENT;
+          continue;
+        }
         if (slot >= this.clipBase) {
           this.clipSets[slot - this.clipBase] = skeletonClips(this.manifest.clips![slot - this.clipBase]!, a.data);
           this.state[slot] = RESIDENT;
@@ -774,6 +788,25 @@ export class Residency {
   /** The clips of the manifest's skeleton `c`, or null until they have come. */
   clips(c: number): ClipSet | null {
     return this.clipSets[c]!;
+  }
+
+  /** Says the riders' grips are wanted: they are asked for at once, and again after a failure, until they come, and then kept. */
+  wantGrips(): void {
+    if (!this.manifest.grips) return;
+    this.gripsWanted = true;
+    this.askGrips();
+  }
+
+  /** The riders' grip part (shared/pack/grips.ts) as it came, or null until it has or where the boot pack holds the grips. */
+  grips(): Uint8Array | null {
+    return this.gripData;
+  }
+
+  private askGrips(): void {
+    const slot = this.gripSlot;
+    this.seen[slot] = this.frame;
+    this.urgency[slot] = 0;
+    if (this.state[slot] === ABSENT && this.port && this.retryAt[slot]! <= this.now) this.ask(slot, -1, 0);
   }
 
   /** Whether the manifest has a face table for `mesh`. */
@@ -1181,7 +1214,7 @@ export class Residency {
         for (const p of levelParts(level, 1, level.parts.length)) add((level.surface ?? level).file, p);
       }
     }
-    if (!pageMaterials) for (const e of [...(this.manifest.clips ?? []), ...(this.manifest.faces ?? []), ...(this.manifest.pages ?? [])]) add(e.file, wholePart(e));
+    if (!pageMaterials) for (const e of [...(this.manifest.clips ?? []), ...(this.manifest.grips ? [this.manifest.grips] : []), ...(this.manifest.faces ?? []), ...(this.manifest.pages ?? [])]) add(e.file, wholePart(e));
     if (cap >= 0) {
       const most = new Int8Array(this.has.length).fill(-1);
       const take = (t: number, step: number): void => {
@@ -1274,7 +1307,7 @@ export class Residency {
     // face table, which is wanted once. What the card has begun is finished.
     let kept = 0;
     for (const slot of this.under) {
-      const idle = slot < this.faceBase && this.frame - this.seen[slot]! > IDLE_FRAMES;
+      const idle = slot < this.gripSlot && this.frame - this.seen[slot]! > IDLE_FRAMES;
       if (this.state[slot] === LOADING && idle) {
         this.port.cancel(slot);
         this.land(slot);
@@ -1344,6 +1377,7 @@ export class Residency {
     this.under.length = kept;
 
     for (let f = 0; f < this.faceWanted.length; f++) if (this.faceWanted[f] === 1) this.askFaces(f);
+    if (this.gripsWanted) this.askGrips();
     const wants = this.wants.sort(byUrgency);
     for (let i = 0; i < wants.length; i++) {
       const slot = wants[i]!;
@@ -1424,7 +1458,7 @@ export class Residency {
     this.ask(this.pageBase + first, -1, 0);
   }
 
-  /** Asks the port for a level, with its surface if `rider` is that, for a surface, for steps 0 to `goal` of a texture, or for clips, a face table or pages. */
+  /** Asks the port for a level, with its surface if `rider` is that, for a surface, for steps 0 to `goal` of a texture, or for clips, the grips, a face table or pages. */
   private ask(slot: number, rider: number, goal: number): void {
     const parts: AssetPart[] = [];
     let file: number;
@@ -1436,6 +1470,9 @@ export class Residency {
       const e = this.manifest.faces![slot - this.faceBase]!;
       file = e.file;
       parts.push(wholePart(e));
+    } else if (slot === this.gripSlot) {
+      file = this.manifest.grips!.file;
+      parts.push(wholePart(this.manifest.grips!));
     } else if (slot >= this.clipBase) {
       const e = this.manifest.clips![slot - this.clipBase]!;
       file = e.file;

@@ -136,7 +136,7 @@ export class WorldWarmup<Signal extends StopSignal = StopSignal> {
     const first = parts.slice(0, 24);
     const warmed = await Promise.all(first.map((p) => this.part(p, signal)));
     if (!signal.aborted && first.length > 0 && first.length === parts.length && warmed.every(Boolean)) say?.("Spawn terrain ready");
-    // The overviews the page asks for right after its first frame, if the budget has room.
+    // The overviews the page asks for after its first frame and its late code, if the budget has room.
     if (!signal.aborted) await Promise.all(soonParts(head, x, z).map((p) => this.part(p, signal, true)));
   }
 }

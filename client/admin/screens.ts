@@ -680,7 +680,8 @@ async function saveChannels(): Promise<void> {
 async function goLive(target: Target): Promise<void> {
   if (!mod) return;
   const tile = tiles.get(mod.targetKey(target));
-  await edit(mod.takeBody(target, S.type), `${tile?.title ?? "It"} is live on ${typeWords(S.type)}. Players see it within a few seconds.`);
+  const audience = S.type === "tv" ? "TVs tuned to the server" : typeWords(S.type);
+  await edit(mod.takeBody(target, S.type), `${tile?.title ?? "It"} is live on ${audience}. Players see it within a few seconds.`);
 }
 
 // ---- Upload

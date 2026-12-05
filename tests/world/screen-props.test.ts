@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { stationRecipes } from "../../client/core/ui/station.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { BILLBOARD_FACE, BOARDS, streetKind } from "../../content/street.ts";
-import type { Def, EngramDef, ItemDef, StructureDef } from "../../shared/content/defs.ts";
+import type { Def, EngramDef, ItemDef, ShapeDef, StructureDef } from "../../shared/content/defs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { faceFault } from "../../shared/video/face.ts";
@@ -23,7 +23,7 @@ const MODELS = join(import.meta.dir, "../../assets/source/core/props/screens");
 const BUILT: Record<string, { half: number[]; face?: number[] }> = JSON.parse(readFileSync(join(MODELS, "faces.json"), "utf8"));
 const PROPS = ["tv_flat", "tv_flat_stand", "tv_crt", "laptop"];
 /** The six billboards (content/street.ts BOARDS), the props and the workstation. */
-const WITH_FACES = [...["", "_low", "_mid", "_small", "_tall", "_grand"].map((b) => `core:zzstreet_billboard${b}`), ...PROPS.map((p) => `core:${p}`), "core:workstation"];
+const WITH_FACES = [...["", "_low", "_mid", "_small", "_tall", "_grand"].map((b) => `core:zzstreet_billboard${b}`), ...PROPS.map((p) => `core:${p}`), "core:workstation", "core:tv_wall"];
 
 test("every screen face is sound and on a static or a station, and only the expected kinds carry one", () => {
   const carried = CORE_CONTENT.filter((d): d is StructureDef => d.type === "structure" && d.screen !== undefined);
@@ -83,9 +83,12 @@ test("a structure whose face is unsound is refused", () => {
 });
 
 test("each prop's box and face are the ones its model was built to", () => {
+  const tv = def("core:tv_wall") as StructureDef;
+  expect([tv.mesh, [...tv.half], [...tv.screen!.face]]).toEqual(["core:tv_flat", BUILT.tv_flat!.half, BUILT.tv_flat!.face!]);
   for (const name of [...PROPS.flatMap((p) => [p, `${p}_broken`]), "workstation"]) {
     const d = def(`core:${name}`) as StructureDef;
-    expect([name, [...d.half]]).toEqual([name, BUILT[name]!.half]);
+    const half = name === "workstation" ? (def(d.shape!) as ShapeDef).boxes[0]!.half : d.half;
+    expect([name, [...half]]).toEqual([name, BUILT[name]!.half]);
     expect([name, d.screen ? [...d.screen.face] : undefined]).toEqual([name, BUILT[name]!.face]);
   }
 });

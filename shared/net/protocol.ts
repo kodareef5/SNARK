@@ -416,13 +416,14 @@ export const CMD_DROP = command();
 /** Channel 3 bits (TEXT_GLOBAL, TEXT_LOCAL or TEXT_TRIBE), then the text string. */
 export const CMD_CHAT = command();
 /**
- * Places the building piece in hand (shared/net/place.ts): form index u8, then a mode, 2 bits. 0 joins a base: its frame's
+ * Places the building piece in hand (shared/net/place.ts): form index u8, then a mode, 3 bits. 0 joins a base: its frame's
  * gid varint and the key's two words u32 each, the turn in the second; then 1 bit for a row, and if set the direction each
  * piece is a whole side on from the last, 4 bits, and the count less one, 5 bits. 1 is open ground, for a base's first
  * piece or a thing: x and z (s32 lattice units), yaw u16 and lift (s8 steps). 2 is a thing on a floor: the floor's ref u32,
  * x and z (s32 lattice units) and yaw u16. 3 fills a plan (server/plans.ts): the plan's id varint, then 1 bit: set for
  * one piece, by its place in the plan varint, clear for the next pieces the builder carries, from a place in the plan's
- * order varint, as many as a count less one, 5 bits. The server works the position and every check out again itself.
+ * order varint, as many as a count less one, 5 bits. 4 mounts a fixture on a wall, with its ref u32 and the aim point
+ * x, z, y (s32 lattice units). The server works the position and every check out again itself.
  */
 export const CMD_PLACE = command();
 /**

@@ -25,4 +25,7 @@ test("a module reads the server's settings and reaches every part of the contrac
   expect(m.fields.view(1)).toBeNull();
   // Mounts are built: a device that is none is no mount.
   expect(m.mounts.get(1)).toBeNull();
+  expect(m.screens.channels("tv")).toEqual([]);
+  expect(m.screens.standing("tv")).toBe("");
+  expect(() => m.screens.show(1, null)).toThrow("is not its screen");
 });

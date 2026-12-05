@@ -10,6 +10,7 @@
   "changes": "Court and pip artwork tinted, arranged on a circular card wheel, flipped and rotated. Encoded the supplied spherical cut at 640\u00d7320. [Jack](https://commons.wikimedia.org/wiki/File:Jack_of_hearts2.svg) [Queen](https://commons.wikimedia.org/wiki/File:Queen_of_hearts2.svg) [King](https://commons.wikimedia.org/wiki/File:King_of_hearts2.svg) [Ace](https://commons.wikimedia.org/wiki/File:Ace_of_hearts.svg)",
   "audio": false,
   "types": [
-    "orb"
+    "orb",
+    "tv"
   ]
 }

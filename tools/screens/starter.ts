@@ -37,7 +37,7 @@ export function copyStarterMedia(from: string, dist: string): number {
   const channels = readChannels(from)
     .map((ch): StarterChannel => ({
       name: ch.name, shuffle: ch.shuffle, items: ch.items.flatMap((n) => (ids.has(n) ? [ids.get(n)!] : [])),
-      ...(ch.type && ch.type !== "orb" ? { type: ch.type } : {}), ...(ch.still !== undefined ? { still: ch.still } : {}),
+      ...(ch.add ? { add: true } : {}), ...(ch.type && ch.type !== "orb" ? { type: ch.type } : {}), ...(ch.still !== undefined ? { still: ch.still } : {}),
     }))
     .filter((ch) => ch.items.length > 0);
   writeFileSync(join(media, "starter.json"), JSON.stringify({ clips, channels } satisfies StarterList));

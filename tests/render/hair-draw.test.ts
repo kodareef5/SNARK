@@ -15,6 +15,12 @@ import { GEAR_COUNT, GEAR_WORN } from "../../shared/sim/entities.ts";
 import { asTextured } from "../../tools/bench/base.ts";
 import { provingView, type ProvingView } from "../../tools/snap.ts";
 import { test } from "../fixtures/needs-art.ts";
+import { corePackBytes } from "../fixtures/pack.ts";
+import { coreRegistry } from "../fixtures/world.ts";
+import { paging } from "../../tools/build-client.ts";
+import { bootManifest, splitPack } from "../../tools/pack/split.ts";
+import { parseManifest } from "../../shared/pack/manifest.ts";
+import { parsePack } from "../../shared/pack/pack.ts";
 
 const ID = 700;
 const style = (id: string): number => HAIR_STYLES.findIndex((s) => s.id === id);
@@ -74,6 +80,32 @@ test("hair is drawn at the stage it has grown to", () => {
   // Between stages, the last one reached.
   const { view, p } = crowd("medium", 2, styled("parted", HAIR_STAGES[1]! + 10));
   expect(hairDrawn(drawn(view, p))).toEqual(["core:human_m/hair/parted/stage-1"]);
+});
+
+test("a style whose page has not come is no hair until it has; the default style is drawn from the first frame", () => {
+  const whole = corePackBytes(), reg = coreRegistry();
+  const { files, manifest } = splitPack(whole, "core", paging(reg, parsePack(whole)));
+  const view = provingView(320, 180, { latencyMs: 40, bytesPerSecond: 2e6 }, { files: files.map((f) => f.bytes), manifest: parseManifest(JSON.stringify(bootManifest(manifest))) });
+  const { scene, cam, remote, hf, port } = view;
+  scene.assets.tier = tierOf("lowpoly");
+  [cam.yaw, cam.pitch] = [Math.PI, -0.04];
+  cam.y = hf.heightAt(cam.x, cam.z) + 1.62;
+  remote.count = 2;
+  [styled("parted")(), styled("buzzed")()].forEach((look, n) => {
+    [remote.id[n], remote.kind[n], remote.flags[n], remote.hasLook[n], remote.yaw[n]] = [ID + n, reg.index.get("core:survivor")!, 1, 1, 0];
+    [remote.x[n], remote.z[n]] = [cam.x + n - 0.5, cam.z - 2.5];
+    remote.y[n] = hf.heightAt(remote.x[n]!, remote.z[n]!);
+    remote.look.set(look, n * LOOK_BYTES);
+  });
+  scene.own = null;
+  let p = scene.build(cam, remote);
+  expect(hairDrawn(drawn(view, p))).toEqual(["core:human_m/hair/buzzed"]);
+  for (let f = 0; f < 60 && hairDrawn(drawn(view, p)).length < 2; f++) {
+    scene.now += 50;
+    port!.advance(scene.now);
+    p = scene.build(cam, remote);
+  }
+  expect(hairDrawn(drawn(view, p))).toEqual(["core:human_m/hair/buzzed", "core:human_m/hair/parted"]);
 });
 
 test("hair is drawn as long as its clock has grown it by the tick drawn", () => {

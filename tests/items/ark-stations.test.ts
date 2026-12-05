@@ -184,7 +184,7 @@ test("the fabricator makes the shock dart, the flashlight and laser, the poison 
   // The rocket launcher and its rocket are ARK's, with numbers held by tests/combat/rockets.test.ts.
   // Element and the Tek Generator are ours (tests/items/tek-power.test.ts). The turrets' are content/items/turrets.ts's.
   const expected = [...Object.keys(FABRICATOR), "electronics", "polymer", "helicopter_assembly", "boat_assembly", "soul_ball", "piece_soul_vault", "freight_order", ...tekBuildings,
-    "plasma_cell", "plasma_charge", "rocket_launcher", "rocket", "piece_workstation", "element", "element_shard", "piece_tek_generator", "piece_teleporter_large", "piece_tek_shield",
+    "plasma_cell", "plasma_charge", "rocket_launcher", "rocket", "piece_workstation", "piece_tv_wall", "piece_uplink", "element", "element_shard", "piece_tek_generator", "piece_teleporter_large", "piece_tek_shield",
     "piece_turret_auto", "piece_turret_heavy", "piece_turret_tek",
     // The turret collection's two other styles, an Auto, a Heavy and a Tek each (content/items/turrets.ts).
     ...["transit", "architect"].flatMap(style => ["auto", "heavy", "tek"].map(tier => `piece_turret_${style}_${tier}`)),
@@ -237,4 +237,9 @@ test("a lit preserving bin makes both jerkies at once in 36 minutes with nobody 
   } finally {
     h.host.shutdown();
   }
+});
+
+test("the fabricator makes a wall TV from metal, polymer, electronics and crystal", () => {
+  expect(made("piece_tv_wall")).toEqual(["fabricator", "40 ingot, 25 polymer, 30 electronics, 20 crystal", 5, 18, 1, 55, 15]);
+  expect(item("piece_tv_wall").places).toEqual(["core:tv_wall"]);
 });

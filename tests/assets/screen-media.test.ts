@@ -87,6 +87,14 @@ test("the check holds images, types and typed channels to the rules", () => {
   expect(found).toContain("channels.json: x is for orb, billboard, tv, laptop screens.");
 });
 
+test("two starter channels must tune to different keys", () => {
+  const dir = join(top, "keys");
+  mkdirSync(dir);
+  const channels = ["TV 139aem7", "TV 14dozhi"].map(name => ({ name, items: [], type: "tv", shuffle: false }));
+  writeFileSync(join(dir, "channels.json"), JSON.stringify(channels));
+  expect(problems(dir, [])).toContain("channels.json: TV 14dozhi shares a tuning key with TV 139aem7.");
+});
+
 test("a sheet's rows become recipes, and a row without its rights is refused", () => {
   const rows = parseCsv('File,Title,Rights,Licence,By,Channels,Poster,Audio\r\nfoo.mp4,"Dusk, over ""the"" Strip",Mine,"CC0, given",A. Person,strip; night,brightest,yes\n\nbar.mp4,Bar,,,,,,\n');
   expect(rows.length).toBe(2);
@@ -146,7 +154,9 @@ artTest("a build copies the clips under hashed names and lists them with the cha
   expect(copyStarterMedia(SCREENS_DIR, dist)).toBe(names.length);
   const starter = JSON.parse(readFileSync(join(dist, "media/starter.json"), "utf8")) as StarterList;
   const idOf = new Map(names.map((n) => [n, readItem(n)!.id]));
-  expect(starter.channels).toEqual(readChannels().map((ch) => ({ name: ch.name, shuffle: ch.shuffle, items: ch.items.map((n) => idOf.get(n)!), ...(ch.type ? { type: ch.type } : {}), ...(ch.still ? { still: ch.still } : {}) })));
+  expect(starter.channels).toEqual(readChannels().map(({ items, ...channel }) => ({
+    ...channel, items: items.map((n) => idOf.get(n)!),
+  })));
   for (const [i, c] of starter.clips.entries()) {
     expect(c.file).toBe(`/media/${names[i]}.${c.id}.${c.kind === "image" ? c.file.split(".").pop() : "mp4"}`);
     expect(c.poster).toMatch(/^\/media\/[a-z0-9-]+\.[0-9a-f]{16}\.jpg$/);

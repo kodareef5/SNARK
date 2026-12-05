@@ -184,10 +184,6 @@ export interface PackGrip {
   step: number;
   poses: number[];
   span: [number, number];
-  /** When stored in the blob, poses holds the count of fixed-point words at this offset. */
-  poseOffset?: number;
-  /** Absent for little-endian i32s. Version 1 stores ZigZag row deltas in four byte planes, low first. */
-  poseEncoding?: 1;
 }
 
 export const GRIP_POSE_UNITS = 1_000_000_000;
@@ -365,32 +361,6 @@ export function parsePack(file: Uint8Array): Pack {
       piece.planes = values;
     }
     delete header.hitPlaneOffset;
-  }
-  for (const rig of header.rigs) for (const grip of rig.grips ?? []) {
-    const at = grip.poseOffset;
-    if (grip.poseEncoding !== undefined && (grip.poseEncoding !== 1 || at === undefined)) {
-      throw new Error(`pack: invalid grip encoding for ${grip.mesh}`);
-    }
-    if (at === undefined) continue;
-    const count = Array.isArray(grip.poses) && grip.poses.length === 1 ? grip.poses[0]! : 0;
-    if (!Number.isSafeInteger(at) || at < 0 || !Number.isSafeInteger(count) || count <= 0 || at + count * 4 > blob.length) {
-      throw new Error(`pack: grip ${grip.mesh} points outside the file`);
-    }
-    if (grip.poseEncoding === 1) {
-      const previous = new Int32Array(GRIP_POSE_FLOATS);
-      grip.poses = Array.from({ length: count }, (_, k) => {
-        let zigzag = 0;
-        for (let byte = 0; byte < 4; byte++) zigzag |= blob[at + byte * count + k]! << (byte * 8);
-        const delta = (zigzag >>> 1) ^ -(zigzag & 1);
-        const column = k % GRIP_POSE_FLOATS;
-        previous[column] = previous[column]! + delta;
-        return previous[column]! / GRIP_POSE_UNITS;
-      });
-      delete grip.poseEncoding;
-    } else {
-      grip.poses = Array.from({ length: count }, (_, k) => view.getInt32(12 + jsonLength + at + 4 * k, true) / GRIP_POSE_UNITS);
-    }
-    delete grip.poseOffset;
   }
   const d = header.details;
   if (d && !(d.atlas.side >= CELL && d.atlas.side <= ATLAS_MOST && (d.atlas.side & (d.atlas.side - 1)) === 0)) throw new Error(`pack: the details atlas is ${d.atlas.side} pixels across`);

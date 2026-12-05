@@ -71,9 +71,12 @@ test("a picture fills a face cropped or fits it whole with bars", () => {
   expect([fit.sy, fit.oy]).toEqual([1, 0]);
   expect(fit.sx).toBeCloseTo(billboard / wide, 9);
   expect(fit.ox).toBeLessThan(0);
-  // A billboard ad on a TV, the other way round.
+  // The TV shows the full panoramic ad with bars above and below.
   const onTv = fitPicture(billboard, wide, true);
-  expect([onTv.sy, onTv.sx]).toEqual([1, wide / billboard]);
+  expect([onTv.sx, onTv.ox]).toEqual([1, 0]);
+  expect(onTv.sy).toBeCloseTo(billboard / wide, 9);
+  expect(onTv.oy + onTv.sy / 2).toBeCloseTo(0.5, 9);
+  expect(fitPicture(wide * 1.5, wide, true).sy).toBe(1);
   expect(fitPicture(wide, wide, true)).toEqual({ sx: 1, sy: 1, ox: 0, oy: 0 });
 });
 
