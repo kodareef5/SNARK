@@ -99,7 +99,7 @@ export function breachAimTrial(out: string) {
         const volumes: Capsule[] = [];
         appendCapsules(volumes, p, mf, rig, rig.rest, m); appendCapsules(volumes, p, rf, HUMAN, bind, riderId);
         const drawnEye = point(p, rf, bind, SOCKET_EYE.bone, SOCKET_EYE.x, SOCKET_EYE.y, SOCKET_EYE.z);
-        if (!h.host.combat.eye(riderId, eye, tick, false)) throw new Error("Missing rewound rider eye");
+        if (!h.host.combat.seatedTargetEye(riderId, tick, eye)) throw new Error("Missing rewound rider eye");
         const head = Math.hypot(eye[0]! - drawnEye[0], eye[1]! - drawnEye[1], eye[2]! - drawnEye[2]);
         st.unpack(hist.anim, hist.cue); st.seed = bodySeed(m);
         if (Number.isFinite(hist.tilt)) st.pitch = hist.tilt;
@@ -130,4 +130,7 @@ if (import.meta.main) {
   const out = process.argv[2] ?? "var/shark/breach", m = breachAimTrial(out);
   writeFileSync(join(out, "aim.json"), JSON.stringify(m, null, 2) + "\n");
   console.log(JSON.stringify({ ...m, rows: m.rows.length }));
+  if (m.rays < 98912 || !m.heads || !m.misses || m.trunk > .038 || m.head >= .15 || m.sameZone < .99 * m.rays) {
+    throw new Error("The rendered and rewound shark or rider fell outside the aim tolerances");
+  }
 }

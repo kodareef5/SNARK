@@ -1147,6 +1147,23 @@ export class Combat {
     return true;
   }
 
+  private humanPose(e: number, past: Past): void {
+    const world = this.ctx.world;
+    this.st.unpack(past.anim, past.cue, past.emote, past.react, past.stride);
+    this.st.seed = bodySeed(e);
+    wield(this.st, world.reg, world.ents.gears.get(e)?.[GEAR_HELD] ?? 0);
+  }
+
+  /** The eye in a seated target's rewound hit pose, including a seat it has since left. */
+  seatedTargetEye(e: number, at: number, out: Float64Array): boolean {
+    const past = this.eyePast;
+    if (!this.where(e, at, past) || !past.seat) return false;
+    this.humanPose(e, past);
+    if (!this.seated(e, past, at)) return false;
+    this.occupant.eye(out);
+    return true;
+  }
+
   /**
    * Current own pose on the carrier the passenger saw. Only the same uninterrupted current attachment may rewind;
    * foot shots and a just-changed seat use current authority. Target hitboxes use their wholly historical pose instead.
@@ -1158,8 +1175,7 @@ export class Combat {
     let pose = now, tick = world.tick;
     if (at < world.tick && (viewer ? this.sentSeat(viewer, at, now, past) : this.where(e, at, past) && now.sameSeat(past))) { pose = past; tick = at; }
     pose.yaw = ents.yaw[e]!;
-    this.st.unpack(ents.anim[e]!, ents.cue[e]!, ents.emote[e]!, ents.react[e]!, now.stride); this.st.seed = bodySeed(e);
-    wield(this.st, world.reg, ents.gears.get(e)?.[GEAR_HELD] ?? 0);
+    this.humanPose(e, now);
     if (!this.seated(e, pose, tick, world.tick)) return false;
     this.occupant.eye(out);
     if (clip) clipSeatEye(world, this.occupant.anchor, out);
@@ -1210,10 +1226,7 @@ export class Combat {
       const reach = this.t / scale;
       if (this.human[kind] && world.anim) {
         if (past.seat && !this.seatInRay(past, tick, rx, ry, rz, ux, uy, uz, reach)) continue;
-        st.unpack(past.anim, past.cue, past.emote, past.react, past.stride);
-        st.seed = bodySeed(i);
-        // What it holds as it is now, as a watcher draws it: a launcher is on the shoulder.
-        wield(st, reg, world.ents.gears.get(i)?.[GEAR_HELD] ?? 0);
+        this.humanPose(i, past);
         const seated = this.seated(i, past, tick);
         const zone = seated ? this.occupant.ray(rx, ry, rz, ux, uy, uz, reach, this.contactPadding, this.sportNormal)
           // A ragdoll lies as a watcher draws it: about where the body is now, posed as at the last tick it stepped to.

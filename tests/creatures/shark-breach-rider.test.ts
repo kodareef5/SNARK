@@ -1,4 +1,5 @@
 import { expect } from "bun:test";
+import { ZONE_HEAD } from "../../shared/anim/human.ts";
 import { test } from "../fixtures/needs-art.ts";
 import { BTN_PRIMARY, MODE_WALK } from "../../shared/sim/character.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
@@ -63,5 +64,21 @@ test("the hit tick shows the contact pose before either ragdoll advances", () =>
     expect(bodies.map(position)).toEqual(contact);
     h.server.tick();
     for (let i = 0; i < bodies.length; i++) expect(position(bodies[i]!)).not.toEqual(contact[i]!);
+  } finally { h.host.shutdown(); }
+});
+
+test("a shot can still locate the rider's historical head after ejection", () => {
+  const { h, c, air } = riddenShark([{ kind: "core:ceiling", x: 96, y: 14, z: 98, yaw: 0 }]);
+  try {
+    const tick = h.world.tick - .5, before = new Float64Array(3), after = new Float64Array(3);
+    expect(h.host.combat.seatedTargetEye(c.ent, tick, before)).toBe(true);
+    air(11.7, 98, 14, 2);
+    for (let i = 0; i < 3 && c.drive >= 0; i++) h.server.tick();
+    expect(c.drive).toBe(-1);
+    expect(h.host.combat.seatedTargetEye(c.ent, h.world.tick, after)).toBe(false);
+    expect(h.host.combat.seatedTargetEye(c.ent, tick, after)).toBe(true);
+    expect(after).toEqual(before);
+    expect(h.host.combat.castBodies(-1, after[0]! + 4, after[1]!, after[2]!, -1, 0, 0, 6, 0, tick)).toBe(c.ent);
+    expect(h.host.combat.zone).toBe(ZONE_HEAD);
   } finally { h.host.shutdown(); }
 });
