@@ -192,3 +192,17 @@ test("a thing stands on a floor of convex parts where its foot is on the part's 
   expect([set(roof, 150.4, 149), set(roof, 149, 151.2)]).toEqual([true, true]);
   expect(set(roof, 150.4, 149, roofY + units(w.reg.halfY[w.kind("test:roof_standing")]!))).toBe(false);
 });
+
+test("only the wall holds its fixture even when the foot touches terrain", () => {
+  const { w, support, foundation, join } = setup();
+  const wall = join(foundation(100, 100), "wall", 0);
+  const kind = w.kind("core:tv_wall"), t = w.structs.chunks[wall >>> 16]!, s = wall & 65535;
+  const x = t.x[s]!, y = t.y[s]!, z = t.z[s]!;
+  const tv = w.structs.add(kind, x, y, z + 0.1443, 0, 7, 600);
+  expect(support.standsRef(tv)).toBe(true);
+  const doomed = new Uint32Array(4);
+  expect([...doomed.subarray(0, support.wouldFall(wall, doomed))]).toContain(tv);
+  w.structs.remove(wall);
+  expect(support.standsRef(tv)).toBe(false);
+  expect(support.stands(kind, units(100), 0, units(100))).toBe(false);
+});

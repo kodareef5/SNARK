@@ -13,12 +13,12 @@ import { stanceEye, stanceHeight } from "../shared/sim/character.ts";
 import { HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayHit } from "../shared/world/ray.ts";
 import { F_ALIVE, F_PROP } from "../shared/sim/entities.ts";
 import { SKIN, capsuleFree, capsuleKind, groundUnder, push } from "../shared/world/collide.ts";
-import { PLACE_JOIN, PLACE_NEW, PLACE_PLAN, PLACE_REST, makePlaceRequest, readPlace, type PlaceRequest } from "../shared/net/place.ts";
+import { PLACE_HANG, PLACE_JOIN, PLACE_NEW, PLACE_PLAN, PLACE_REST, makePlaceRequest, readPlace, type PlaceRequest } from "../shared/net/place.ts";
 import { PLACED_MOST, makePlaced, writePlaced } from "../shared/net/placed.ts";
 import { makeVerdict, runKey, startBase, validate, validateFree, validatePlan, type Site, type Verdict } from "../shared/world/lattice/place.ts";
 import { PLAN_FILL_REACH } from "../shared/world/plan.ts";
 import type { Plans } from "./plans.ts";
-import { ROLE_FOUNDATION, ROLE_PILLAR, enemyGap, enemyGapFound, floorTop, freePose, restPose, units, type Pose } from "../shared/world/snap.ts";
+import { ROLE_FOUNDATION, ROLE_PILLAR, enemyGap, enemyGapFound, floorTop, freePose, restPose, wallPose, units, type Pose } from "../shared/world/snap.ts";
 import { Collapse } from "../shared/world/collapse.ts";
 import { Found, GONE_FELL, GONE_TAKEN, moveRowTimers, toldHealth, type PartTable } from "../shared/world/structures.ts";
 import { Support } from "../shared/world/support.ts";
@@ -266,7 +266,9 @@ export class Build {
       const t = structs.chunks[Math.floor(ref / 65536)]!;
       // The claimant gets back only its own tribe's pieces. Anything else that comes down falls.
       if (!of || !ctx.tribes.may(ctx.records.byPid.get(of.pid), t.owner[ref & 0xffff]!)) return false;
-      this.giveBack(of, t.kind[ref & 0xffff]!, t.x[ref & 0xffff]!, t.y[ref & 0xffff]!, t.z[ref & 0xffff]!, this.whole(ref));
+      const slot = ref & 65535, kind = t.kind[slot]!;
+      if (ctx.world.reg.hangs[kind] && ctx.world.reg.pieceItem[kind]) this.hand(of, ctx.world.reg.pieceItem[kind]!, 1, t.x[slot]!, t.y[slot]!, t.z[slot]!);
+      else this.giveBack(of, kind, t.x[slot]!, t.y[slot]!, t.z[slot]!, this.whole(ref));
       this.returned++;
       this.claimed.set(ref, of);
       return true;
@@ -1051,6 +1053,7 @@ export class Build {
     this.bare = !forms && !planned;
     if (!planned && (req.mode === PLACE_PLAN || !forms || req.variant >= forms.length)) return RESULT_INVALID;
     const kind = planned ? planned.kind : forms![req.variant]!;
+    if ((req.mode === PLACE_HANG) !== (reg.hangs[kind] === 1)) return RESULT_NO_SNAP;
     if (planned && inv.total(reg.pieceItem[kind]!) < 1) return RESULT_SHORT;
     const structs = world.structs;
     const pose = this.pose;
@@ -1061,8 +1064,9 @@ export class Build {
     const ez = ents.z[e]!;
     this.team = rec.team;
     this.builder = c;
+    const onHost = req.mode === PLACE_REST || req.mode === PLACE_HANG;
     const frame = planned?.frame ?? (req.mode === PLACE_JOIN ? structs.frames.get(req.fr)
-      : req.mode === PLACE_REST ? structs.frames.get(structs.frameAt(req.floor)) : null) ?? null;
+      : onHost ? structs.frames.get(structs.frameAt(req.floor)) : null) ?? null;
     let code: number;
     // A row is reached by its first piece.
     if (planned) code = validatePlan(this.site, kind, rec.team, planned.frame, planned.k0, planned.k1, ex, ey, ez, verdict, PLAN_FILL_REACH);
@@ -1082,7 +1086,10 @@ export class Build {
         if (!t || ts >= t.high || t.kind[ts] === 0) return RESULT_NO_SNAP;
         // A thing rests on only what the builder's tribe built.
         if (!tribes.may(rec, t.owner[ts]!)) return RESULT_NOT_YOURS;
-        if (!restPose(structs, reg, req.floor, kind, req.x / STRUCT_UNITS, req.z / STRUCT_UNITS, req.yaw, pose)) return RESULT_NO_SNAP;
+        const x = req.x / STRUCT_UNITS, z = req.z / STRUCT_UNITS;
+        if (req.mode === PLACE_HANG) {
+          if (!wallPose(structs, reg, req.floor, kind, x, req.y / STRUCT_UNITS, z, pose)) return RESULT_NO_SNAP;
+        } else if (!restPose(structs, reg, req.floor, kind, x, z, req.yaw, pose)) return RESULT_NO_SNAP;
       }
       code = validateFree(this.site, kind, pose, ex, ey, ez, verdict, frame);
     }
@@ -1104,7 +1111,7 @@ export class Build {
       this.ctx.game.sendText(c, TEXT_NOTICE, kept);
       return RESULT_DENIED;
     }
-    const target = req.mode === PLACE_REST ? req.floor : NO_TARGET;
+    const target = onHost ? req.floor : NO_TARGET;
     const refused = this.ctx.bus.before(BUILD_PLACE, { byPid: rec.pid, team: rec.team, kind: reg.ids[kind]!, x: px, y: py, z: pz, yaw: at.yaw, target });
     if (refused !== "") {
       this.ctx.game.sendText(c, TEXT_NOTICE, refused);
@@ -1120,7 +1127,7 @@ export class Build {
       // A build hook may have filled the last slot since the site was checked.
       return this.limits.full(kind, px, py, pz, frame, rec.team, answer) ? RESULT_LIMIT : RESULT_NO_SNAP;
     }
-    if (req.mode === PLACE_REST && frame) structs.putOnDeck(ref, frame);
+    if (onHost && frame) structs.putOnDeck(ref, frame);
     if (planned) items.burnItem(rec, reg.pieceItem[kind]!, 1);
     else items.burn(rec, slot, 1);
     this.last = ref;
