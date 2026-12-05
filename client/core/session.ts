@@ -1539,7 +1539,7 @@ export class ClientSession {
         id === this.driving && this.predicting ? this.own : null, sameSeat && !switched && !across ? a : null, i, b, j);
       out.anim[n] = attachment.anim[attachmentRow]!;
       out.tilt[n] = sameSeat && !switched && !across && this.registry.tamedMove[out.kind[n]!]?.breach && !((a!.cue[i]! | b.cue[j]!) & (CUE_DEAD | CUE_OUT))
-        ? blendPitch(a!.anim[i]!, b.anim[j]!, k) : NaN;
+        ? blendPitch(a!.anim[i]!, b.anim[j]!, k, out.anim[n]!) : NaN;
       out.cue[n] = attachment.cue[attachmentRow]!;
       out.emote[n] = sameSeat && !switched && !across ? emoteAt(a!.emote[i]!, b.emote[j]!, at, b.tick) : attachment.emote[attachmentRow]!;
       out.react[n] = attachment.react[attachmentRow]!;

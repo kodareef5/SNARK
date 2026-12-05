@@ -48,9 +48,15 @@ export function animPitch(word: number): number {
 }
 
 /** Fractional look steps between the same two pose words on a watcher and in rewind. */
-export function blendPitch(first: number, second: number, share: number): number {
-  const from = animPitch(first);
-  return from + (animPitch(second) - from) * share;
+export function blendPitch(first: number, second: number, share: number, selected = share < .5 ? first : second): number {
+  let from = animPitch(first), to = animPitch(second);
+  const a = (first >>> 8) & 7, b = (second >>> 8) & 7;
+  // Ordinary swim looks carry depth trim. A surging swimmer's look carries the whole body's pitch.
+  if ((a === 4 && (b === 5 || b === 6)) || (b === 4 && (a === 5 || a === 6))) {
+    if (((selected >>> 8) & 7) === 4) return a === 4 ? from : to;
+    if (a === 4) from = 0; else to = 0;
+  }
+  return from + (to - from) * share;
 }
 
 /** Metres per second per unit of `AnimState.speed`. */
@@ -66,8 +72,6 @@ export const DIR_STEPS = 16;
 export const TURN_STEPS = 3;
 /** Steps of `AnimState.pitch` from level to straight up. */
 export const PITCH_STEPS = 31;
-/** A submerged mount carries its surge attitude in the otherwise unused crouch stance. */
-export const SWIM_ATTITUDE = STANCE_CROUCH;
 
 /**
  * A creature in its own flight (MODE_FLYER), with the flyers' contracts (planning/reference/flyers-plan.md, FL0), has
@@ -230,6 +234,8 @@ export class AnimState {
   dir = 0;
   /** -PITCH_STEPS (down) to PITCH_STEPS (up). */
   pitch = 0;
+  /** A surging swimmer's depth-trim strength in thirds, or -1 for ordinary swimming. */
+  swimTrim = -1;
   stance = STANCE_STAND;
   /** In flight only (MODE_FLYER), else 0: -BANK_STEPS to BANK_STEPS, and a CLIMB_. `speed` then counts FLY_SPEED_STEP, and `dir` is 0. */
   bank = 0;
@@ -328,6 +334,8 @@ export class AnimState {
         ? this.speed | (this.dir << 4) | ((this.jetMode-1) << 8) | (this.bootJets ? 1 << 11 : 0)
         : this.mode === MODE_FLYER
         ? this.speed | ((this.bank & 15) << 4) | (ANIM_FLYING << 8) | ((this.climb & 3) << 10)
+        : this.mode === MODE_SWIM && this.swimTrim >= 0
+        ? this.speed | (this.dir << 4) | ((1 + (this.swimTrim & 1)) << 8) | (1 << 10) | (this.swimTrim < 2 ? 1 << 11 : 0)
         : this.speed | (this.dir << 4) | (this.stance << 8) | (this.mode === MODE_SWIM ? 1 << 10 : 0) | (this.grounded ? 0 : 1 << 11);
     const action = this.sportGrip ? ((this.sportGrip - 1) << 3) | (this.action & 7) : this.pick || this.wind ? (this.action & ~7) | ACT_PICK : this.action;
     return (motion | ((this.pitch & 63) << ANIM_LOOK_SHIFT) | (action << ANIM_ACTION_SHIFT) | ((this.actionStart & 255) << (ANIM_ACTION_SHIFT + 6))) >>> 0;
@@ -390,6 +398,7 @@ export class AnimState {
     this.unpackEmote(emote);
     this.react = react;
     this.speed = word & 15;
+    this.swimTrim = -1;
     this.jetMode = JET_LIFT;
     this.bootJets = false;
     this.glidePhase = GLIDE_TRIM;
@@ -423,6 +432,12 @@ export class AnimState {
       this.stance = (word >>> 8) & 3;
       this.mode = (word & (1 << 10)) !== 0 ? MODE_SWIM : MODE_WALK;
       this.grounded = (word & (1 << 11)) === 0;
+      // A swimming body stands and floats, leaving its other stance combinations for depth trim.
+      if (this.mode === MODE_SWIM && this.stance !== STANCE_STAND) {
+        this.swimTrim = this.stance - 1 + (this.grounded ? 2 : 0);
+        this.stance = STANCE_STAND;
+        this.grounded = false;
+      }
       this.bank = 0;
       this.climb = CLIMB_LEVEL;
     }
@@ -445,10 +460,14 @@ export class AnimState {
     const forward = vx * s + vz * c;
     const left = vx * c - vz * s;
     const swimming = aquatic && this.mode === MODE_SWIM;
-    if (swimming && bodyTilt !== 0) {
-      this.stance = SWIM_ATTITUDE;
-      pitch = bodyTilt * TAU / 65536;
-    } else if (swimming) pitch = detAtan2(vy, Math.sqrt(vx * vx + vz * vz));
+    this.swimTrim = -1;
+    if (swimming) {
+      pitch = detAtan2(vy, Math.sqrt(vx * vx + vz * vz));
+      if (bodyTilt !== 0) {
+        this.swimTrim = Math.round(Math.abs(pitch) * 6 / PI);
+        pitch = bodyTilt * TAU / 65536;
+      }
+    }
     this.pitch = clamp(Math.floor((pitch / (PI / 2)) * PITCH_STEPS + 0.5), -PITCH_STEPS, PITCH_STEPS);
     if (this.mode === MODE_FLYER) {
       const through = Math.sqrt(vx * vx + vy * vy + vz * vz);

@@ -2125,8 +2125,13 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
   if (launched && vy < breach!.raw.launchSpeed) {
     x = exitX; y = exitY; z = exitZ; launched = false;
   }
-  if (breach) b.tilt = surge && !stranded
-    ? clamp(Math.round(detAtan2(vy, len2(vx, vz)) / YAW_TO_RAD), -BREACH_PITCH, BREACH_PITCH) : 0;
+  if (breach && (surge || b.tilt)) {
+    const horizontal = len2(vx, vz);
+    const target = surge && !stranded ? clamp(Math.round(detAtan2(vy, horizontal) / YAW_TO_RAD), -BREACH_PITCH, BREACH_PITCH) : 0;
+    const speed = len2(horizontal, vy);
+    const turn = Math.round(breach.turn * clamp(2 * speed / breach.raw.surgeSpeed, 1, 2));
+    b.tilt = approach(b.tilt, target, turn);
+  }
   if (launched) {
     b.mode = MODE_WALK;
     stamina -= breachLaunchCost(breach!, vy);

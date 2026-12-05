@@ -3,7 +3,7 @@ import { parsePack } from "../../shared/pack/pack.ts";
 import { boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { expect } from "bun:test";
 import { Pose, type Clip } from "../../shared/anim/clip.ts";
-import { CreatureAnim, creaturePose } from "../../shared/anim/creature.ts";
+import { aquaticRotation, CreatureAnim, creaturePose } from "../../shared/anim/creature.ts";
 import { AnimState, blendPitch, CUE_LAND, CUE_STARTLE, CUE_TORPOR } from "../../shared/anim/pose.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
 import { MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
@@ -42,6 +42,24 @@ test("the pitch steps between snapshots turn the nose and its muzzle together", 
   }
   expect(heights[2]!).toBeCloseTo((heights[0]! + heights[4]!) * .5, 2);
   for (let i = 1; i < heights.length; i++) expect(heights[i]! - heights[i - 1]!).toBeGreaterThan(.02);
+});
+
+test("equal swim gait speeds keep a level body and a finite surge pitch", () => {
+  const rig = fixture(false).rig, clips = new Map(rig.clips), strides = new Map(rig.strides);
+  const swim = clips.get("swim")!;
+  for (const name of ["swim_sprint", "swim_surge"]) {
+    clips.set(name, swim); strides.set(name, swim.frames / 5);
+  }
+  const shared = new CreatureAnim({ ...rig, clips, strides }, 4, 3.2, undefined, true, true);
+  const st = new AnimState(), q = new Float64Array(4);
+  st.mode = MODE_SWIM; st.grounded = false;
+  st.setMotion(0, 5.6, 0, 0, 2, true);
+  expect(aquaticRotation(shared, st, q)).toBe(false);
+  st.setMotion(0, 5.6, 0, 0, 2, true, 8192);
+  expect(aquaticRotation(shared, st, q)).toBe(true);
+  expect(Array.from(q).every(Number.isFinite)).toBe(true);
+  st.setMotion(0, 5.6, 0, 0, 2, true);
+  expect(aquaticRotation(shared, st, q)).toBe(false);
 });
 
 test("awake swimming never falls back to ground startle, landing or get-up poses", () => {
