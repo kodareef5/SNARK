@@ -201,6 +201,21 @@ test("allies have signal only while the dish is shared and the server lets them"
   expect(ask(h, "view", record(h, dan).pid, ref)[0]).toBe("That uplink is not your tribe's.");
 });
 
+test("a tribe's own dish serves it before an ally's nearer shared one", () => {
+  const { h, ada, at, me } = dishCamp({ rules: { UplinkShareWithAllies: true } });
+  const dan = survivor(h, "dan", { tribe: "Greens", at: { x: at.x + 40, z: at.z }, items: { piece_uplink: 1 } });
+  const greens = record(h, dan).team;
+  h.world.trust.alliances.add(1, me.team);
+  h.world.trust.alliances.add(1, greens);
+  const reds = litDish(h, ada);
+  expect(useDevice(h, ada, reds, SHARE)).toBe(RESULT_OK);
+  const own = litDish(h, dan);
+  h.run(100);
+  // Beside the Reds' shared dish, 40 m from the Greens' own.
+  expect(h.host.coverage.linkOf(greens, at.x, at.z + 4)).toBe(id(h, own));
+  expect(h.host.coverage.linkOf(me.team, at.x, at.z + 4)).toBe(id(h, reds));
+});
+
 test("a survivor that comes back is told its dishes whole", () => {
   const { h, ada } = dishCamp();
   const ref = litDish(h, ada);

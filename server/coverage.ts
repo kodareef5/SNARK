@@ -152,14 +152,17 @@ export class Coverage {
     return this.links.has(id);
   }
 
-  /** The id of the nearest dish that links team at (x, z), its own or an ally's shared one, or 0. */
+  /** The id of the nearest dish that links team at (x, z), its own tribe's before an ally's shared one, or 0. */
   linkOf(team: number, x: number, z: number): number {
     const list = this.byTeam.get(team);
     if (list === undefined) return 0;
-    let best = 0, near = Infinity;
+    const trust = this.world.trust;
+    let best = 0, near = Infinity, own = false;
     for (let i = 0; i < list.length; i += STRIDE) {
       const dx = list[i + 1]! - x, dz = list[i + 2]! - z, d2 = dx * dx + dz * dz;
-      if (d2 <= list[i + 3]! && d2 < near && this.world.trust.mayUse(team, list[i]!)) [best, near] = [list[i + 4]!, d2];
+      if (d2 > list[i + 3]! || !trust.mayUse(team, list[i]!)) continue;
+      const ours = trust.sameTribe(team, list[i]!);
+      if ((ours && !own) || (ours === own && d2 < near)) [best, near, own] = [list[i + 4]!, d2, ours];
     }
     return best;
   }

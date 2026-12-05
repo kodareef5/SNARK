@@ -3,18 +3,20 @@
 // leave, and what in an unnamed stranger could still tell who he is: his team, his look, a tame's colours.
 import { expect, test } from "bun:test";
 import { RemoteSample } from "../../client/core/session.ts";
+import { eyeOf } from "../../client/core/uplink.ts";
 import { EYE_WATCHED_TICKS } from "../../server/sky-eye.ts";
 import { randomLook } from "../../shared/anim/look.ts";
+import { RESULT_OK, RESULT_RATE } from "../../shared/net/protocol.ts";
 import { SKY_TEAM } from "../../shared/net/view.ts";
 import { Rng } from "../../shared/rng.ts";
-import { TICK_RATE } from "../../shared/coords.ts";
+import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
 import { F_PROP, WORN_LENGTH } from "../../shared/sim/entities.ts";
 import { STANCE_CROUCH, STANCE_PRONE } from "../../shared/sim/stance.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { house } from "../fixtures/house.ts";
 import { HOME, eyeCamp, held, lookAt, stand, whoIs, type EyeCamp } from "../fixtures/sky-eye.ts";
 import { takeInHand } from "../fixtures/gather.ts";
-import { id, record, ride, survivor, tame } from "../kit/kit.ts";
+import { id, record, ride, survivor, tame, until } from "../kit/kit.ts";
 
 let shared: EyeCamp | null = null;
 const at = (): EyeCamp => (shared ??= eyeCamp());
@@ -73,6 +75,20 @@ test("jumping away now and then does not keep a watch from being told", () => {
     h.run(1000);
   }
   expect(notices(c, c.blues).length).toBe(before + 1);
+  home(c);
+});
+
+test("closing the eye and opening it far off waits for the jump as an open eye does", () => {
+  const c = at();
+  const { h, ada } = c;
+  h.run(2500);
+  expect(c.eye(ada, 600, 600, 200)).toBe(RESULT_OK);
+  h.run(100);
+  expect(c.eye(ada, 0, 0, 0)).toBe(RESULT_OK);
+  expect(c.eye(ada, 900, 300, 200)).toBe(RESULT_RATE);
+  h.run(100);
+  expect(Math.hypot(eyeOf(ada).x - 600, eyeOf(ada).z - 600)).toBeLessThan(CHUNK_SIZE);
+  expect(until(h, () => eyeOf(ada).x === 900 && eyeOf(ada).z === 300, 10)).toBe(true);
   home(c);
 });
 

@@ -149,8 +149,8 @@ export class Search {
   private readonly ent = new Int32Array(KEPT);
   private readonly gen = new Uint16Array(KEPT);
   private kept = 0;
-  private readonly finds = new Map<Client, Finds>();
-  private readonly listed = new Map<Client, number>();
+  private readonly finds = new WeakMap<Client, Finds>();
+  private readonly listed = new WeakMap<Client, number>();
   private readonly spots: Spotted[] = [];
   private spotsAt = 0;
 

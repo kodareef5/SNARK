@@ -105,6 +105,8 @@ export class SkyEyes {
   private readonly ctx: SkyEyeContext;
   private readonly eyes = new Map<Client, Eye>();
   private readonly told = new WeakMap<Client, Told>();
+  /** Where each session's last eye was and when it last jumped, so closing and opening again is no quicker jump. */
+  private readonly left = new WeakMap<Client, { at: number; x: number; z: number }>();
   /** By base gid, the tick its tribe was last told a far eye watched it. */
   private readonly noticed = new Map<number, number>();
   /** By the watching tribe, then by base gid, how long its eyes have been sent the base. */
@@ -218,16 +220,22 @@ export class SkyEyes {
     this.most = typeof ask.most === "number" ? ask.most : DEFAULT_MOST;
     if (this.eyes.size >= this.most || this.teamEyes(team) >= coverage.reaching(team)) return RESULT_FULL;
     const tick = world.tick;
-    const chunk = chunkAt(world.dims, x, z);
+    // Too soon after the last eye's jump: this one opens where that one was and pans there.
+    const was = this.left.get(c);
+    const soon = was !== undefined && tick - was.at < EYE_JUMP_TICKS && Math.hypot(x - was.x, z - was.z) > CHUNK_SIZE;
+    const ox = soon ? was.x : x, oz = soon ? was.z : z;
+    const chunk = chunkAt(world.dims, ox, oz);
     const e: Eye = {
-      pid: c.pid, team, desk, deskX: at.x, deskZ: at.z, tx: x, tz: z, x, z, f, close: f <= EYE_BODIES_ON, jumpAt: tick,
-      chunk, cameAt: tick, held: undefined, hx: x, hz: z, health: rec.vitals?.at(V_HEALTH, tick) ?? 0, ask, woke: [], wokeAt: -1,
+      pid: c.pid, team, desk, deskX: at.x, deskZ: at.z, tx: x, tz: z, x: ox, z: oz, f, close: f <= EYE_BODIES_ON, jumpAt: soon ? was.at : tick,
+      chunk, cameAt: tick, held: undefined, hx: ox, hz: oz, health: rec.vitals?.at(V_HEALTH, tick) ?? 0, ask, woke: [], wokeAt: -1,
     };
     if (game.eyes.claim(c, this.source) !== null) return RESULT_BUSY;
     this.eyes.set(c, e);
     this.stats.jumps++;
     this.tell(c, e);
-    return RESULT_OK;
+    if (!soon) return RESULT_OK;
+    this.stats.rated++;
+    return RESULT_RATE;
   }
 
   private jump(e: Eye, x: number, z: number, tick: number): void {
@@ -430,6 +438,7 @@ export class SkyEyes {
     const e = this.eyes.get(c);
     if (!e) return;
     this.eyes.delete(c);
+    this.left.set(c, { at: e.jumpAt, x: e.x, z: e.z });
     this.wake(e, undefined);
     this.ctx.game.eyes.release(c, this.source);
     if (why !== EYE_ASKED) this.stats.dropped++;

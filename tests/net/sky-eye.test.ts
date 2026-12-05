@@ -6,7 +6,8 @@ import { expect, test } from "bun:test";
 import { eyeAt, eyeOf } from "../../client/core/uplink.ts";
 import { EYE_ACQUIRING, EYE_ASKED, EYE_CLOSED, EYE_HARMED, EYE_LIVE, EYE_REFUSED, EYE_SEAT, EYE_SIGNAL, EYE_WIDE } from "../../shared/net/eye.ts";
 import { CMD_EYE, EVENT_BLAST, EVENT_BOLTS, EVENT_ROCKET, EVENT_SHOT, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_OK, RESULT_RATE } from "../../shared/net/protocol.ts";
-import { CHUNK_SIZE, chunkAt } from "../../shared/coords.ts";
+import { EYE_JUMP_TICKS } from "../../server/sky-eye.ts";
+import { CHUNK_SIZE, TICK_RATE, chunkAt } from "../../shared/coords.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { GONE_BLAST, GONE_TAKEN } from "../../shared/world/structures.ts";
@@ -26,7 +27,8 @@ const at = (): EyeCamp => (shared ??= eyeCamp());
 function home(c: EyeCamp): void {
   c.eye(c.ada, 0, 0, 0);
   stand(c.h, c.h.ent(c.bob), 980, 980);
-  c.h.run(300);
+  // Past the jump's wait, which outlasts a closed eye, so the next test opens one anywhere.
+  c.h.run((EYE_JUMP_TICKS * 1000) / TICK_RATE + 100);
   c.events.length = 0;
 }
 

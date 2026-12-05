@@ -4,7 +4,8 @@
 import { expect, test } from "bun:test";
 import { OPERATOR } from "../../server/acts.ts";
 import { STANCE_NEUTRAL } from "../../server/behavior.ts";
-import { CMD_ION, CMD_STRUCT, EVENT_DEATH, RESULT_OK, RESULT_WAIT } from "../../shared/net/protocol.ts";
+import { CMD_ION, CMD_STRUCT, EVENT_DEATH, RESULT_INVALID, RESULT_OK, RESULT_WAIT } from "../../shared/net/protocol.ts";
+import { ionOf } from "../../client/core/ion.ts";
 import { STRUCT_PICKUP } from "../../shared/world/upkeep.ts";
 import { GONE_TAKEN } from "../../shared/world/structures.ts";
 import { strangerShell } from "../fixtures/fields.ts";
@@ -149,3 +150,15 @@ test.todo("a tribe's dishes share one wait, so a new dish does not fire at once"
 test.todo("a tick of a fall in the 20,000-piece fortress stays under 4 ms");
 // Turning UplinkIonCannonEnabled off does not call off strikes in warning.
 test.todo("a strike in warning is called off when the cannon is turned off");
+
+test("a refused strike tells nothing of the wait on another tribe's dish", () => {
+  const c = ionCamp();
+  const { h, ada, bob, device } = c;
+  expect(fire(h, ada, FIELD.x, FIELD.z)).toBe(RESULT_OK);
+  landed(h);
+  expect(h.host.ion.readyOf(device)).toBeGreaterThan(h.world.tick);
+  // Bob is no Red and sits at no desk: he names the Reds' dish and a place off the map.
+  expect(send(h, bob, CMD_ION, (w) => (w.uint53(device), w.f32(Number.NaN), w.f32(0)))).toBe(RESULT_INVALID);
+  h.run(100);
+  expect(ionOf(bob).answer).toMatchObject({ dish: device, code: RESULT_INVALID, ready: 0 });
+});

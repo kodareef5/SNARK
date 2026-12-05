@@ -217,17 +217,17 @@ export class Ion {
   fire(c: Client, id: number, x: number, z: number): number {
     const { world, records, coverage, items } = this.ctx;
     const hf = world.hf;
-    if (!Number.isFinite(x) || !Number.isFinite(z) || x < 0 || z < 0 || x >= hf.sizeX || z >= hf.sizeZ) return this.answer(c, id, RESULT_INVALID, "That place is not on the map.");
+    if (!Number.isFinite(x) || !Number.isFinite(z) || x < 0 || z < 0 || x >= hf.sizeX || z >= hf.sizeZ) return this.answer(c, id, RESULT_INVALID, "That place is not on the map.", 0);
     const rec = records.byPid.get(c.pid);
-    if (!rec || !this.alive(c, rec)) return this.answer(c, id, RESULT_DENIED, "Only a living survivor calls a strike.");
+    if (!rec || !this.alive(c, rec)) return this.answer(c, id, RESULT_DENIED, "Only a living survivor calls a strike.", 0);
     const desk = this.operating(c);
     const at = desk >= 0 ? this.deskAt(desk) : null;
-    if (!at) return this.answer(c, id, RESULT_DENIED, "Sit at a desk to call a strike.");
+    if (!at) return this.answer(c, id, RESULT_DENIED, "Sit at a desk to call a strike.", 0);
     const serving = rec.team === 0 ? 0 : coverage.linkOf(rec.team, at.x, at.z);
-    if (serving === 0) return this.answer(c, id, RESULT_FAR, "The desk has no signal.");
+    if (serving === 0) return this.answer(c, id, RESULT_FAR, "The desk has no signal.", 0);
     if (id === 0) id = serving;
     const dish = this.ctx.dish(id);
-    if (!dish || !world.trust.sameTribe(rec.team, dish.team)) return this.answer(c, id, RESULT_DENIED, "That uplink is not your tribe's.");
+    if (!dish || !world.trust.sameTribe(rec.team, dish.team)) return this.answer(c, id, RESULT_DENIED, "That uplink is not your tribe's.", 0);
     if (!coverage.linked(id)) return this.answer(c, id, RESULT_FAR, "That uplink gives no signal.");
     const data: EventData = { pid: c.pid, device: id, team: rec.team, x, z };
     const why = coverage.ask("ion", data);
