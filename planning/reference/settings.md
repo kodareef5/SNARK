@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 835 of them: 494 take effect,
+is listed here, 866 of them: 525 take effect,
 152 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -64,6 +64,7 @@ the admin's settings page may change a setting without a restart.
 | `ArmadoggoDeathCooldown` | 3600 | Seconds a bonded pit bull rests after defeat. | yes |
 | `EnableCryoSicknessPVE` | False | On PvE, a tame loosed from a soul ball while its survivor is ball chilled is knocked out and takes ten times the harm, as it always is on PvP. | yes |
 | `SoulBallChillSeconds` | 300 | Seconds a survivor is ball chilled after loosing a body from a soul ball: a tame loosed meanwhile comes out sick, and a vehicle waits for it to pass. 0 turns the chill off. *Ours: ARK's is five minutes and fixed.* | yes |
+| `SoulBallPlay` | True | A survivor may throw a full soul ball to play as the tame in it, where its species allows, while the survivor stands where it threw. | yes |
 | `DisableStructureDecayPvE` | False | Nothing built decays. | yes |
 | `PvEStructureDecayPeriodMultiplier` | 1 | Time before something built that its tribe has not come near decays. Higher is longer. *Applies in PvP too when decay is on there, despite the name.* | yes |
 | `PvPStructureDecay` | False | Things built decay on a PvP server too. | yes |
@@ -266,6 +267,35 @@ the admin's settings page may change a setting without a restart.
 | `SkateGravity` | 16 | Metres per second squared downward while the board is airborne. *Ours.* | yes |
 | `SkateSpinRate` | 20 | Degrees per tick at full spin in the air. *Ours.* | yes |
 | `SkateTurnRate` | 2.5 | Radians per second at full steering lock before speed widens the turn. *Ours.* | yes |
+| `BreachSurgeSpeed` | 16 | Top speed of the surge in metres per second. | yes |
+| `BreachSurgeAccel` | 16 | Surge acceleration in metres per second squared. | yes |
+| `BreachSurgeGrip` | 4 | Share of the gap from travel to aim closed each second. | yes |
+| `BreachSurgeStamina` | 60 | Stamina spent per second of surge. | yes |
+| `BreachLaunchSpeed` | 5 | Minimum upward speed at the surface for a breach. | yes |
+| `BreachLaunchStamina` | 140 | Maximum takeoff cost. Slower ascents spend less. | yes |
+| `BreachRegenWait` | 3 | Seconds after re-entry before stamina returns. | yes |
+| `BreachGravity` | 16 | Acceleration down in the air in metres per second squared. | yes |
+| `BreachAirTurn` | 150 | Degrees the shark turns in a second in the air. | yes |
+| `BreachCleanAngle` | 30 | Largest angle in degrees from nose to velocity for a clean entry. | yes |
+| `BreachCleanKeep` | 0.8 | Share of velocity kept on a clean entry. | yes |
+| `BreachFlopKeep` | 0.3 | Share of velocity kept on a broadside entry. | yes |
+| `BreachCleanWait` | 0.5 | Seconds after a clean entry before another surge. | yes |
+| `BreachFlopWait` | 2 | Seconds after a flop before another surge. | yes |
+| `BreachHitSpeed` | 3 | Minimum closing speed for a tumble. | yes |
+| `BreachHitKeep` | 0.2 | Share of sideways speed left after a hit. | yes |
+| `BreachTumbleSeconds` | 2 | Seconds a struck shark loses control. | yes |
+| `BreachHitSafe` | 6 | Closing speed in metres per second a shark can strike unharmed. | yes |
+| `BreachHitDamage` | 12 | Health lost per metre per second over the safe speed. | yes |
+| `BreachHopSpeed` | 4.6 | Forward speed of a beached hop in metres per second. | yes |
+| `BreachHopUp` | 3 | Upward speed of a beached hop in metres per second. | yes |
+| `BreachHopStamina` | 8 | Stamina spent on a beached hop. | yes |
+| `BreachHopSeconds` | 0.8 | Seconds between beached hops. | yes |
+| `BreachBeachStop` | 12 | Braking acceleration on a beach in metres per second squared. | yes |
+| `BreachSurgeViewWiden` | 6 | Degrees the rider's view widens at surge speed. | yes |
+| `BreachSurgeViewBack` | 1 | Metres the rider's view moves back at surge speed. | yes |
+| `BreachViewBack` | 2.5 | Metres the rider's view moves back in the air. | yes |
+| `BreachViewUp` | 0.8 | Metres the rider's view rises in the air. | yes |
+| `BreachViewShake` | 0.6 | Strength of the camera shake on a flop. | yes |
 | `SuitHoverSeconds` | 10 | Seconds of climbing or hovering on a full reserve. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitBoostSeconds` | 5 | Seconds of boost (Shift in the air) on a full reserve. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitRechargeSeconds` | 5 | Seconds on the ground to refill an empty reserve in the whole suit; twice that with a piece missing. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
@@ -533,6 +563,12 @@ the admin's settings page may change a setting without a restart.
 | `TekTurretTurnDegreesPerSecond` | 0 | Degrees a second a tek turret's head turns, and so which rockets it can follow down. 0 snaps it to its target at once. It fires the moment it sees its target either way. | yes |
 | `TekTurretBoltSpeed` | 120 | Metres a second a tek turret's bolt flies. The turret leads a moving target by it. The bolt ends 160 m out, and so flies at least 16 m/s to get there in its 10 s. | yes |
 | `TekTurretBlastRadius` | 3 | Metres a tek turret's bolt bursts across where it lands. | yes |
+
+### GameUserSettings.ini `[Tv]`, module tv
+
+| Setting | Default | What it does | While running |
+| --- | --- | --- | --- |
+| `TvEnabled` | True | Wall TVs can be placed and show their programmes. | yes |
 
 ### GameUserSettings.ini `[Uplink]`, module uplink
 

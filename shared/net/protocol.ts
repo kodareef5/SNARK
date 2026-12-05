@@ -618,6 +618,10 @@ export const CMD_EYE = command();
 export const CMD_SEARCH = command();
 /** An ion strike from a linked uplink (shared/net/ion.ts): the dish's id uint53, 0 for the nearest serving the desk, then the place x f32, z f32. */
 export const CMD_ION = command();
+/** The throw of the full soul ball in hand (server/play.ts): u8, PLAY_LOOSE or PLAY_PLAY. OWN_PLAY says when play is on. */
+export const CMD_PLAY = command();
+export const PLAY_LOOSE = 0;
+export const PLAY_PLAY = 1;
 /** Chunks from its own within which a client says what it kept: the server's structRadius and the one more it lets go at. */
 export const HAVE_REACH = 4;
 export const SPOT_TICKS = 1800;
@@ -858,6 +862,11 @@ export const OWN_UPLINK = ownKind();
 export const OWN_FOUND = ownKind();
 /** The survivor's sky eye (server/sky-eye.ts, shared/net/eye.ts), sent whole when it changes. */
 export const OWN_EYE = ownKind();
+/**
+ * The tame the session plays through its soul ball (server/play.ts): on 1 bit, then its health, food and torpor as shares
+ * of their maximum (thousandths, 10 bits each). Sent as play starts and ends, and as a share changes, five a second at most.
+ */
+export const OWN_PLAY = ownKind();
 
 export const MARKER_DEATH = 1;
 
