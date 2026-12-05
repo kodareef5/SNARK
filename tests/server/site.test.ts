@@ -15,6 +15,8 @@ import { RANK_MAP } from "../../shared/ranks.ts";
 import { startServer, type RunningServer } from "../../server/main.ts";
 import { loadConfig } from "../../server/settings/config.ts";
 import { linkOf, pathOf, placeOf, startPage, worldAddress } from "../../server/site.ts";
+import { serveDirectory } from "../../server/directory.ts";
+import { readWorld } from "../../shared/directory.ts";
 import { OFFICIAL_DIRECTORY } from "../../shared/listing.ts";
 import { splitPack } from "../../tools/pack/split.ts";
 import { xpHour } from "../fixtures/event-kinds.ts";
@@ -173,6 +175,24 @@ test("a world at its host's root is all world, links to the code and names its r
   const { version } = JSON.parse(readFileSync(join(import.meta.dir, "../../package.json"), "utf8"));
   expect(await (await get(`${at}/entry-world.json`)).json()).toMatchObject({ version, listed: official !== "" });
   expect(s.log.since(0).some((line) => line.text === "directory: --list joins the official list, and there is none yet")).toBe(official === "");
+});
+
+test("a world announces to the lists it names, and is listed with its release", async () => {
+  const world = { port: 0 };
+  let read = (): void => {};
+  const heard = new Promise<void>((done) => (read = done));
+  // The list reads the world at its public address, which here leads to this machine.
+  const list = serveDirectory(":memory:", { port: 0, readFrom: (address) => readWorld(address.replace("https://play.example.org", `http://127.0.0.1:${world.port}`)).finally(read) });
+  running.push(list);
+  const config = loadConfig({}, ["?SessionName=Reef"]).rules;
+  const s = startServer({ hostname: "127.0.0.1", port: 0, clientDir: dir, probeScene: true, publicUrl: "https://play.example.org/miami", directories: [`http://127.0.0.1:${list.port}/directory`], config });
+  running.push(s);
+  world.port = s.port;
+  await heard;
+  const { version } = JSON.parse(readFileSync(join(import.meta.dir, "../../package.json"), "utf8"));
+  expect(await (await get(`http://127.0.0.1:${list.port}/directory`)).json()).toMatchObject([{ address: "https://play.example.org/miami/", name: "Reef", map: "proving:1", version, players: 0, online: true, featured: false }]);
+  // The proving ground's id is none a list keeps (shared/listing.ts mapIdOf).
+  expect(await (await get(`http://127.0.0.1:${list.port}/worlds.json`)).json()).toEqual([{ name: "Reef", map: "proving:1", mapId: "", address: "https://play.example.org/miami/", players: 0, max: 70 }]);
 });
 
 test("canonical links to an external world go to its announced mount", async () => {

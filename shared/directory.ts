@@ -148,12 +148,12 @@ export class ServerDirectory {
   private catalog(make: boolean): Catalog | null {
     const c = this.store(make);
     if (c && !this.made) {
-      this.made = true;
       // A catalog from before listings had a map id, a release and a mark starts again.
       c.run("DROP TABLE IF EXISTS worlds");
       c.run(
         "CREATE TABLE IF NOT EXISTS listings (address TEXT PRIMARY KEY, name TEXT, map TEXT, mapId TEXT, version TEXT, password INTEGER, players INTEGER, max INTEGER, seen INTEGER, hidden INTEGER NOT NULL DEFAULT 0, featured INTEGER NOT NULL DEFAULT 0, pve INTEGER, about TEXT, discord TEXT, tags TEXT)",
       );
+      this.made = true;
     }
     return c;
   }
