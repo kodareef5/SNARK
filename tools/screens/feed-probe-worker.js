@@ -9,10 +9,10 @@ GlRenderer.prototype.draw = function (packet) {
     ext = gl.getExtension("EXT_disjoint_timer_query_webgl2");
   if (!ext) throw Error("No GPU timer available");
   while (pending.length && gl.getQueryParameter(pending[0].query, gl.QUERY_RESULT_AVAILABLE)) {
-    const { query, bytes, draws, triangles } = pending.shift();
+    const { query, bytes, draws, triangles, start } = pending.shift();
     if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) {
       const ms = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
-      void fetch("/worker-metrics", { method: "POST", body: JSON.stringify([ms, bytes, draws, triangles]) });
+      void fetch("/worker-metrics", { method: "POST", body: JSON.stringify([ms, bytes, draws, triangles, start]) });
     }
     gl.deleteQuery(query);
   }
@@ -22,7 +22,13 @@ GlRenderer.prototype.draw = function (packet) {
     return draw.call(this, packet);
   } finally {
     gl.endQuery(ext.TIME_ELAPSED_EXT);
-    pending.push({ query, bytes: packet.gpuBytes, draws: packet.drawCount, triangles: packet.triangles });
+    pending.push({
+      query,
+      start: performance.timeOrigin + performance.now(),
+      bytes: packet.gpuBytes,
+      draws: packet.drawCount,
+      triangles: packet.triangles,
+    });
   }
 };
 const post = globalThis.postMessage.bind(globalThis);

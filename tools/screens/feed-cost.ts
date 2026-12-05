@@ -14,8 +14,11 @@ const { values } = parseArgs({
     tier: { type: "string", default: "medium" },
     frames: { type: "string", default: "360" },
     page: { type: "boolean", default: false },
+    gate: { type: "boolean", default: false },
   },
 });
+if (!["medium", "high"].includes(values.tier) || !/^[1-9]\d*$/.test(values.frames))
+  throw Error("Choose --tier medium or high and a positive --frames count");
 const chrome = findChrome();
 if (!chrome) throw Error("Chrome was not found");
 const out = resolve(values.out),
@@ -23,12 +26,13 @@ const out = resolve(values.out),
 mkdirSync(out, { recursive: true });
 const profile = mkdtempSync(join(out, "feed-profile-"));
 const map = mapRoutes(resolve(values.map), "feed-cost");
+const media = (await Bun.file(join(dist, "entry-media.json")).json()) as { sky: string; content: string };
 const build = await Bun.build({
   target: "browser",
   format: "esm",
   minify: true,
   entrypoints: [join(import.meta.dir, "feed-probe.js"), join(import.meta.dir, "feed-probe-worker.js")],
-  define: { __DEV__: "false" },
+  define: { __DEV__: "false", __SKY_FILE__: JSON.stringify(media.sky), __CONTENT_FILE__: JSON.stringify(media.content) },
 });
 if (!build.success) throw new Error(build.logs.join("\n"));
 const script = build.outputs.find((o) => o.path.endsWith("/feed-probe.js"))!;
@@ -90,7 +94,9 @@ const server = Bun.serve({
     if (path === "/progress" || path === "/result" || path === "/error") {
       const text = await req.text();
       if (path === "/result") {
-        console.log(JSON.stringify(JSON.parse(text), null, 2));
+        const report = JSON.parse(text);
+        console.log(JSON.stringify(report, null, 2));
+        if (values.gate && Object.values(report.gates).some((value) => value !== "go")) process.exitCode = 1;
         writeFileSync(join(out, tag + ".json"), text + "\n");
       } else console.log(text);
       if (path !== "/progress") done(path === "/result");

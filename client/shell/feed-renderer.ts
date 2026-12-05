@@ -57,7 +57,7 @@ export async function createFeedRenderer<C extends HTMLCanvasElement | Offscreen
     },
   };
   picture.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
-  const renderer = new GlRenderer(picture, pack, source.hf, manifest);
+  const renderer = new GlRenderer(picture, pack, source.hf, manifest, null, false, undefined, FEED_TIER);
   const port = new WorkerPort(manifest, "assets", FEED_TIER.diskBytes, null);
   const dispose = () => {
     if (lifetime.signal.aborted) return;
@@ -95,7 +95,7 @@ export async function createFeedRenderer<C extends HTMLCanvasElement | Offscreen
         lookFrame(scene.optic, (SKY_LOOKS[view.look] ?? SKY_LOOKS[0]!).optic, daylight(scene.hour));
         const frame = scene.build(cam, null);
         renderer.draw(frame);
-        return scene.assets.residency.flying === 0 && scene.assets.residency.waiting === 0 && !scene.city?.stats.behind && !scene.blocks?.stats.made;
+        return scene.assets.residency.flying === 0 && scene.assets.residency.waiting === 0 && !scene.city?.stats.unseen && !scene.blocks?.stats.missing;
       },
     };
   } catch (error) {

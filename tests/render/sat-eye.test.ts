@@ -2,6 +2,7 @@
 // the whole picture from it while every other view draws as before.
 
 import { expect, test } from "bun:test";
+import { skyCentre } from "../../client/core/sky-view.ts";
 import { FeedMapChanges } from "../../client/core/video/feed-map.ts";
 import { GoneStore } from "../../client/core/gonelists.ts";
 import { FarCells, readFar } from "../../shared/world/tactical.ts";
@@ -155,4 +156,13 @@ test("the feed sends changed far cells and cleared rows once per view", () => {
   expect(far.filled).toBe(0);
   expect(far.built).toBe(false);
   expect(changes.take(world, { ...view, x: 992, z: 992 }).map(r => r.chunk)).toEqual([255]);
+});
+
+test("the feed requests ground and buildings through the CCTV picture's corners", () => {
+  const { reach } = skyCentre(2000, 3000, 560, ASPECT);
+  expect(reach.ground).toBeCloseTo(560 * Math.hypot(1, ASPECT) / 2 + CHUNK_SIZE);
+  expect(reach.statics).toBe(reach.ground);
+  const high = skyCentre(2000, 3000, 16000, ASPECT).reach;
+  expect(high.statics).toBe(0);
+  expect(high.tops).toBeGreaterThan(16000 / 2);
 });

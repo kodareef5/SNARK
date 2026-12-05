@@ -6,12 +6,13 @@ import { nodeLayers } from "../../shared/world/mapfile.ts";
 import { FarStore } from "../core/farcells.ts";
 import { fetchBytes, fetchContent, fetchJson, fetchText, nextTask, withLandmarks } from "../core/fetched.ts";
 import { GoneStore } from "../core/gonelists.ts";
-import type { Centre } from "../core/map-want.ts";
+import { ROAD_REACH, type Centre } from "../core/map-want.ts";
 import { MapLoader } from "../core/mapload.ts";
 import { NodeChanges } from "../core/render/farnodes.ts";
 import { FACE_HIGH, FACE_WIDE } from "../core/render/packet.ts";
 import type { RenderWorld } from "../core/render/scene.ts";
 import { giveSky } from "../core/render/sky.ts";
+import { skyCentre } from "../core/sky-view.ts";
 import type { FeedMapRow } from "../core/video/feed-map.ts";
 import type { FeedView } from "../core/video/feed-stage.ts";
 import { createFeedRenderer } from "./feed-renderer.ts";
@@ -60,6 +61,7 @@ async function open(mapId: string) {
     centre: Centre | null = null,
     following: Promise<void> | undefined;
   const stage = await createFeedRenderer(surface, world, reg, pack, manifest, () => hour);
+  const body = { x: 0, z: 0, vx: 0, vz: 0 };
   const reader = new BitReader();
   return async (request: FrameRequest): Promise<ImageBitmap | undefined> => {
     const v = request.view;
@@ -78,15 +80,14 @@ async function open(mapId: string) {
         changes.touch(row.chunk);
       }
     }
-    const reach = (Math.hypot(1, FACE_WIDE / FACE_HIGH) * v.ground) / 2 + 64;
-    if (!centre || Math.hypot(v.x - centre.x, v.z - centre.z) > 32 || Math.abs(reach - centre.reach.overview) > 32) {
-      const near = v.ground < 560 ? reach : 0;
+    const want = skyCentre(v.x, v.z, v.ground, FACE_WIDE / FACE_HIGH);
+    if (!centre || Math.hypot(v.x - centre.x, v.z - centre.z) > 32 || Math.abs(want.reach.overview - centre.reach.overview) > 32) {
       waiting = true;
-      centre = { x: v.x, z: v.z, reach: { overview: reach, ground: near, statics: near, tops: reach }, passing: true };
-      if (!following) {
-        const body = { x: v.x, z: v.z, vx: 0, vz: 0 };
-        following = map.follow(() => body, { want: () => ({ view: 0, statics: 0, eye: centre }) });
-      }
+      centre = want;
+      body.x = v.x;
+      body.z = v.z;
+      // The body centre always asks for ROAD_REACH of ground, whose overview must arrive first.
+      following ??= map.follow(() => body, { want: () => ({ view: ROAD_REACH, statics: 0, eye: centre }) });
       await following;
       map.look();
     }
