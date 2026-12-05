@@ -396,9 +396,11 @@ export class GlRenderer {
   private forced: string | null;
 
   private readonly transparentStage: boolean;
-  constructor(canvas: HTMLCanvasElement, pack: Pack, hf: Heightfield, manifest: Manifest, forced: string | null = null, transparentStage = false, readAtlas?: ReadAtlas) {
+  private readonly fixedTier?: Tier;
+  constructor(canvas: HTMLCanvasElement | OffscreenCanvas, pack: Pack, hf: Heightfield, manifest: Manifest, forced: string | null = null, transparentStage = false, readAtlas?: ReadAtlas, fixedTier?: Tier) {
     this.transparentStage = transparentStage;
-    const gl = canvas.getContext("webgl2", { alpha: transparentStage, antialias: !GlRenderer.probes.has("canvasaa0"), depth: !GlRenderer.probes.has("canvasdepth0"), powerPreference: "high-performance" });
+    this.fixedTier = fixedTier;
+    const gl = canvas.getContext("webgl2", { alpha: transparentStage, antialias: !GlRenderer.probes.has("canvasaa0"), depth: !GlRenderer.probes.has("canvasdepth0"), powerPreference: "high-performance" }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error("WebGL2 is not available in this browser");
     this.gl = gl;
     const atlas = pack.header.details?.atlas;
@@ -439,13 +441,13 @@ export class GlRenderer {
       "rgba",
     ];
     this.format = this.formats.find((f) => f === this.forced) ?? this.formats[0]!;
-    this.shadowLookup = comparedLookup(gl);
+    this.shadowLookup = this.fixedTier?.shadows.size === 0 ? "unused" : comparedLookup(gl);
     this.mostAnisotropy = gl.getExtension("EXT_texture_filter_anisotropic") ? (gl.getParameter(0x84ff) as number) : 0;
     const most = (f: number): number => {
       if (!gl.getExtension("EXT_color_buffer_float")) return 0;
       return (gl.getInternalformatParameter(gl.RENDERBUFFER, f, gl.SAMPLES) as Int32Array | null)?.[0] ?? 0;
     };
-    this.light = (GlRenderer.probes.has("fmt11") ? LIGHT_FORMATS.slice(1) : LIGHT_FORMATS).find((f) => most(f) > 0) ?? 0;
+    this.light = this.fixedTier?.post === null ? 0 : (GlRenderer.probes.has("fmt11") ? LIGHT_FORMATS.slice(1) : LIGHT_FORMATS).find((f) => most(f) > 0) ?? 0;
     this.samples = GlRenderer.probes.has("samples1") ? 0 : this.light && Math.min(LIGHT_SAMPLES, most(this.light));
     this.post = { size: "", w: 0, h: 0, drawn: [0, 0], extent: this.post.extent, fbs: [], tex: [], bufs: [], mirage: null, mirageFb: null };
     this.farPart = { size: "", w: 0, h: 0, fb: null, texFb: null, tex: null, bufs: [] };
@@ -652,8 +654,10 @@ export class GlRenderer {
       try {
         f.from ??= gl.createFramebuffer();
         f.to ??= gl.createFramebuffer();
-        if (p.faceVideo[k] === 0) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, FACE_WIDE, FACE_HIGH, 1, gl.RGBA, gl.UNSIGNED_BYTE, source);
-        else this.faceClip(clips++, layer, source, w, h);
+        // Canvas pixels stay on the card through the 2D upload and blit.
+        const canvas = typeof HTMLCanvasElement !== "undefined" && source instanceof HTMLCanvasElement;
+        if (p.faceVideo[k] || canvas) this.faceClip(clips++, layer, source, w, h);
+        else gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, FACE_WIDE, FACE_HIGH, 1, gl.RGBA, gl.UNSIGNED_BYTE, source);
         for (let level = 1; level < Math.min(FACE_LEVELS, p.faceMade[k]!); level++) {
           gl.bindFramebuffer(gl.READ_FRAMEBUFFER, f.from);
           gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, f.texture, level - 1, layer);
