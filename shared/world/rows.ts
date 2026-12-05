@@ -56,7 +56,7 @@ const DEF_BITS = 1 + 1 + 64 + HEIGHT_BITS + 17 + 1 + 40;
 export const ROW_BITS_MOST = HEAD_BITS + 2 + 1 + 20 + 1 + 1 + 40 + DEF_BITS + 2 + 4 * FAR_BITS + 1 + LEVEL_BITS + 1 + 3 + OWNER_BITS + HEALTH_BITS;
 
 /** A named network row can carry its transition clock, mount switch and screen source. */
-export const NET_ROW_BITS_MOST = ROW_BITS_MOST + 34 + 35;
+export const NET_ROW_BITS_MOST = ROW_BITS_MOST + 34 + 34;
 
 export interface RowOptions {
   readonly phaseKinds?: TekWallKinds;

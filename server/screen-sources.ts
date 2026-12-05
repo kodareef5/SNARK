@@ -1,4 +1,4 @@
-import { SOURCE_CHANNEL, SOURCE_FEED, SOURCE_OFF, channelKey, sourceWord } from "../shared/video/source.ts";
+import { SOURCE_CHANNEL, SOURCE_OFF, channelKey, sourceWord } from "../shared/video/source.ts";
 import type { ScreensApi } from "./api/screens.ts";
 import type { Devices } from "./devices.ts";
 import type { ScreenFeed } from "./video/screens.ts";
@@ -21,8 +21,7 @@ export class ScreenSources {
         if (d.ref < 0) return;
         let word = 0;
         if (source && "off" in source) word = SOURCE_OFF;
-        else if (source && "channel" in source) word = sourceWord(SOURCE_CHANNEL, channelKey(source.channel));
-        else if (source) word = sourceWord(SOURCE_FEED, source.desk);
+        else if (source) word = sourceWord(SOURCE_CHANNEL, channelKey(source.channel));
         this.devices.world.structs.setScreenSource(d.ref, word);
       },
     };

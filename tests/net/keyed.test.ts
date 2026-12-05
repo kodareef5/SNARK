@@ -6,7 +6,7 @@ import { CHUNK_SIZE, STRUCT_UNITS, chunkCx, chunkCz } from "../../shared/coords.
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import type { LinkOptions } from "../../shared/net/loopback.ts";
 import { S_CHUNK } from "../../shared/net/protocol.ts";
-import { SOURCE_CHANNEL, sourceWord } from "../../shared/video/source.ts";
+import { SOURCE_CHANNEL, SOURCE_OFF, sourceWord } from "../../shared/video/source.ts";
 import { Rng } from "../../shared/rng.ts";
 import type { LatticeKey } from "../../shared/world/lattice/frames.ts";
 import { CLS_SQUARE, key0, key1 } from "../../shared/world/lattice/module.ts";
@@ -445,7 +445,7 @@ test("the worst row is within the bound the message's guard leaves for one", () 
   expect([back.form, back.x, back.y, back.z, back.yaw, back.owner, back.health(100), w.pos <= 201]).toEqual([ROW_FREE, 1000.5, 4000, 1000.25, 65535, 0xfffffff1, 0.5, true]);
 });
 
-test("a TV source adds one or 35 bits and survives health-only updates", () => {
+test("a TV sends its channel key only when tuned and keeps it through damage", () => {
   const { h, s, chunk, structs, x0, z0 } = watcher();
   const tv = h.reg.index.get("core:tv_wall")!;
   const ref = structs.add(tv, x0 + 30, 2, z0 + 30, 0, 7, h.reg.maxHp[tv]!);
@@ -461,9 +461,13 @@ test("a TV source adds one or 35 bits and survives health-only updates", () => {
   const base = rowBits(false);
   expect(rowBits(true) - base).toBe(1);
   const held = (): number => s.world!.structs.chunks[chunk]?.screenSource?.get(slot) ?? 0;
+  structs.setScreenSource(ref, SOURCE_OFF);
+  expect(rowBits(true) - base).toBe(2);
+  h.run(300);
+  expect(held()).toBe(SOURCE_OFF);
   const source = sourceWord(SOURCE_CHANNEL, 0xffffffff);
   structs.setScreenSource(ref, source);
-  expect(rowBits(true) - base).toBe(35);
+  expect(rowBits(true) - base).toBe(34);
   h.run(300);
   expect(held()).toBe(source);
   structs.damage(ref, 120);
