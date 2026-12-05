@@ -83,6 +83,9 @@ import type { PackRig } from "../shared/pack/pack.ts";
 import { Stations, tellStation } from "./stations.ts";
 import { wirePower } from "./power.ts";
 import { TekPower } from "./tekpower.ts";
+import { Coverage } from "./coverage.ts";
+import { OpenSky, skyAt } from "./open-sky.ts";
+import { UPLINK_BLOCKED, UPLINK_IDLE, UPLINK_OFF } from "../shared/net/uplink.ts";
 import { wirePreserve } from "./preserve.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { Chat, plainRuns } from "./chat.ts";
@@ -335,6 +338,9 @@ export interface Host {
   readonly stations: Stations;
   /** What lit Tek Generators power (server/tekpower.ts). */
   readonly tekPower: TekPower;
+  /** What devices that look up see of the sky (server/open-sky.ts), and the signal uplinks give (server/coverage.ts). */
+  readonly openSky: OpenSky;
+  readonly coverage: Coverage;
   readonly taming: Taming;
   readonly pitbull: PitbullBond;
   readonly riding: Riding;
@@ -1308,6 +1314,36 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   build.onPlaced.on((by, ref) => devices.placed(by.pid, ref));
   build.onLeaving.on((ref, rec, how, byPid) => devices.leaving(ref, rec, how, byPid));
   build.onLanded.on((rec) => devices.landed(rec));
+  // A device that is also a station (the uplink) is lit and put out by the fuel clock, which swaps its kind itself.
+  stations.onSwap((rec, _t, from, to) => devices.rekinded(rec, from, to));
+  // Uplink: devices whose def looks at the sky are watched for what stands over them. One its module links gives its
+  // tribe signal. Neither is saved: a load finds the devices, looks again, and its module links them again.
+  const openSky = new OpenSky(world, deadlines);
+  const coverage = new Coverage(world, game, bus, (id) => {
+    const d = devices.byId.get(id);
+    if (!d || d.ref < 0) return null;
+    return { team: d.team, x: d.x, z: d.z, state: world.reg.burning[d.k] !== 1 ? UPLINK_OFF : d.sky?.open ? UPLINK_IDLE : UPLINK_BLOCKED };
+  });
+  devices.onAdded.on((id) => {
+    const d = devices.byId.get(id)!;
+    if (!d.bound.def.sky) return;
+    openSky.watch(id, () => d.ref, () => world.reg.burning[d.k] === 1);
+    coverage.add(id);
+  });
+  devices.onGone.on((id) => {
+    openSky.unwatch(id);
+    coverage.remove(id);
+  });
+  openSky.onSky.on((id, sky) => {
+    devices.skyChanged(id, sky);
+    coverage.changed();
+  });
+  stations.onSwap((rec) => {
+    const d = rec.at >= 0 ? devices.at(rec.at) : null;
+    if (!d) return;
+    openSky.recheck(d.id);
+    coverage.changed();
+  });
   // A device within reach of its tribe's lit Tek Generator is powered, and swaps to its `_on` twin. Power is not saved:
   // the devices a load finds are added here too, and powered as the generators stand.
   devices.onAdded.on((id, ref) => {
@@ -1390,6 +1426,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   tribes.onMerged = (from, to) => {
     world.trust.alliances.dropTribe(from);
     devices.merged(from, to);
+    coverage.changed();
     fieldEngine.merged(from, to);
     mounts.merged(from, to);
     plans.moved(from, to);
@@ -1402,6 +1439,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   tribes.onLeft = (rec, from, last) => {
     pins.left(from, rec.team, rec.pid, last);
+    coverage.changed();
     refillAlliedSight(sessionOf(rec.pid), from);
   };
   // Courses walk a body by its goal; a tame keeps its move or patrol on its record and takes it up with each new body.
@@ -2866,7 +2904,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
           if (!rec || rec.kind !== survivor) return null;
           const e = records.entOf.get(pid);
           const at = e === undefined ? rec : { x: world.ents.x[e]!, y: world.ents.y[e]!, z: world.ents.z[e]! };
-          return { pid, id: idText(rec), name: rec.name, team: rec.team, online: sessionOf(pid) !== null, alive: e !== undefined, x: at.x, y: at.y, z: at.z };
+          return { pid, id: idText(rec), name: rec.name, team: rec.team, rank: rec.rank, online: sessionOf(pid) !== null, alive: e !== undefined, x: at.x, y: at.y, z: at.z };
         },
         tribe: (team) => {
           const t = tribes.byId.get(team);
@@ -2884,6 +2922,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
             if (clear && Math.hypot(d.x - x, d.z - z) <= metres) out.push({ x: d.x, y: d.y, z: d.z, radius: clear.radius, height: clear.height, team: d.team });
           }
           return out;
+        },
+        sky: (x, y, z, kind) => {
+          const k = kind === undefined ? undefined : world.reg.index.get(kind);
+          const { open, clear, sides, trees } = skyAt(world, x, y + (k === undefined ? 0 : world.structs.top[k]!), z);
+          return { open, clear, sides, trees };
         },
       },
       perms: {
@@ -2923,6 +2966,21 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       fields: (module) => fieldEngine.api(module),
       field: (module, def) => fieldEngine.define(module, def),
       mounts: mounts.api(),
+      links: (module) => {
+        const own = (id: number): boolean => {
+          const d = devices.byId.get(id);
+          if (d && d.bound.module !== module) throw new Error(`${module}: device ${id} is none of its own`);
+          return d !== undefined;
+        };
+        return {
+          set: (id, radius, allies) => {
+            if (!own(id)) throw new Error(`${module}: device ${id} is none of its own`);
+            coverage.set(id, radius, allies);
+          },
+          clear: (id) => void (own(id) && coverage.clear(id)),
+          at: (team, x, z) => coverage.linkOf(team, x, z),
+        };
+      },
       events: (module) => mapEvents.api(module),
       addCommand: (module, c) => {
         if (con.commands.has(c.name.toLowerCase())) throw new Error(`module ${module}: there is already a command "${c.name}"`);
@@ -3035,6 +3093,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     plans,
     cityCollapse,
     cityRegrow,
+    // What dishes see of the sky, after the tick's pieces changed and before their devices hear of it.
+    { step: () => openSky.step() },
     // After building, so what a module's devices hear of this tick's pieces runs in this tick.
     devices,
     { step: () => teleports.step() },
@@ -3118,6 +3178,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     motion,
     stations,
     tekPower,
+    openSky,
+    coverage,
     taming,
     pitbull,
     riding,
