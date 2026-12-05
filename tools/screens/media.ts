@@ -18,6 +18,7 @@ import {
   CLIP_MAX_BYTES, CLIP_MAX_HIGH, CLIP_MAX_KBPS, CLIP_MAX_SECONDS, CLIP_MAX_WIDE, COLOUR_PARTS, COLOUR_RATE, IMAGE_MAX_LONG, SCREENS, STILL_MAX, STILL_MIN,
   clipId, isClipId, isScreenType, offeredOn, type Clip, type ScreenType,
 } from "../../shared/video/clip.ts";
+import { channelKey } from "../../shared/video/source.ts";
 import { probeImage } from "../../shared/video/image.ts";
 
 export const ROOT = resolve(import.meta.dir, "../..");
@@ -158,10 +159,12 @@ export function problems(dir = SCREENS_DIR, inventory: readonly string[] = exist
     }
     for (const f of [file, poster]) if (inventory.length && !listed.has(`${PREFIX}${name}/${f}`)) say(`distribution/source-files.txt does not list ${f}.`);
   }
-  const seen = new Set<string>();
+  const seen = new Map<number, string>();
   for (const ch of readChannels(dir)) {
-    if (!ch.name || ch.name === "scenes" || ch.name.startsWith("scene:") || ch.name.length > 40 || seen.has(ch.name)) out.push(`channels.json: "${ch.name}" is not a name a channel may have, or is there twice.`);
-    seen.add(ch.name);
+    const key = channelKey(ch.name ?? ""), same = seen.get(key);
+    if (!ch.name || ch.name === "scenes" || ch.name.startsWith("scene:") || ch.name.length > 40 || same === ch.name) out.push(`channels.json: "${ch.name}" is not a name a channel may have, or is there twice.`);
+    else if (same !== undefined) out.push(`channels.json: ${ch.name} shares a tuning key with ${same}.`);
+    seen.set(key, ch.name);
     if (ch.add !== undefined && typeof ch.add !== "boolean") out.push(`channels.json: ${ch.name} takes true or false for add.`);
     if (ch.type !== undefined && !isScreenType(ch.type)) out.push(`channels.json: ${ch.name} is for ${SCREENS.join(", ")} screens.`);
     if (ch.still !== undefined && !(typeof ch.still === "number" && ch.still >= STILL_MIN && ch.still <= STILL_MAX)) out.push(`channels.json: ${ch.name} holds an image ${STILL_MIN} to ${STILL_MAX} seconds.`);
