@@ -66,7 +66,8 @@ import { HAIR_STAGES, NO_CLOCK, lengthAt, stageMesh, stageOf, underHat } from ".
 import { bodiesFor, StandInBodies, type Bodies, type Corpse, type HumanFall } from "../ragdoll-load.ts";
 import type { CorpseMotion } from "../../../shared/net/corpse.ts";
 import type { RemoteSample } from "../session.ts";
-import { SOURCE_SADDLE, type ShotSource } from "../emitters.ts";
+import type { ShotSource } from "../emitters.ts";
+import { SOURCE_SADDLE } from "../shot-kinds.ts";
 import type { Camera } from "./camera.ts";
 import { nearestColour, REGION_BASE } from "../../../shared/pack/palette.ts";
 import { RIDER_TARGET_FLOATS, RIDER_SOLES, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT } from "../../../shared/anim/rider-targets.ts";
