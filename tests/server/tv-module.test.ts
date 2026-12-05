@@ -13,8 +13,8 @@ test("a TV saves its channel, shows its state and throttles changes per set", ()
   const floor = start(h.world, h.reg.index.get("core:foundation_wood")!, at.x + 2, at.y + 0.1875, at.z, 0, me.team);
   const wall = join(h.world, floor, h.reg.index.get("core:wall_wood")!, NORTH, 0, 10000);
   const t = h.world.structs.chunks[wall >>> 16]!, slot = wall & 65535;
-  const ref = hangOn(h, ada, "core:piece_tv_wall", wall, t.x[slot]!, t.y[slot]!, t.z[slot]! + 0.1);
   h.world.ents.setPosition(h.ent(ada), t.x[slot]!, h.world.hf.heightAt(t.x[slot]!, t.z[slot]! + 1.5), t.z[slot]! + 1.5);
+  const ref = hangOn(h, ada, "core:piece_tv_wall", wall, t.x[slot]!, t.y[slot]!, t.z[slot]! + 0.1);
   h.host.screenSources.library = { offered: () => ["TV spots", "News"], standing: () => "TV spots" };
   h.run(100);
   const get = () => h.world.structs.chunks[ref >>> 16]?.screenSource?.get(ref & 65535) ?? 0;
