@@ -86,6 +86,33 @@ test("a falling nose lands on a thin deck even when the trunk misses it", () => 
   throw new Error("the nose missed its landing");
 });
 
+test("an unsupported snout slips off a ledge after gentle contact", () => {
+  const w = flatWorld(), p = w.reg.tamedMove[w.kind("core:great_white_shark")]!, b = new Body();
+  w.hf.seaLevel = 6;
+  w.structs.add(w.kind("core:ceiling"), 40, 9, 40, 0, 0, 1);
+  Object.assign(b, { x: 40, z: 37.2, y: 9, mode: MODE_WALK, vy: -1 });
+  let touched = false;
+  for (let i = 0; i < 100 && b.mode !== MODE_SWIM; i++) {
+    stepBody(w, b, 0, 0, 0, 0, 0, p, TICK_DT);
+    if (stepOut.breachTime < 1) touched = true;
+    expect(b.grounded).toBe(false);
+    expect(stepOut.landSpeed).toBe(0);
+  }
+  expect(touched).toBe(true);
+  expect(b.mode).toBe(MODE_SWIM);
+});
+
+test("the nose reports the first strike when the trunk meets another post", () => {
+  const w = flatWorld(), p = w.reg.tamedMove[w.kind("core:great_white_shark")]!, b = new Body();
+  const kind = w.kind("core:pillar");
+  w.structs.add(kind, 40.95, 10.7, 40, 0, 0, 1);
+  const nose = w.structs.add(kind, 40.49, 10.7, 42.24, 0, 0, 1);
+  Object.assign(b, { x: 40, z: 40, y: 10, mode: MODE_WALK, vx: 18 });
+  stepBody(w, b, 0, 0, 0, 0, 0, p, TICK_DT);
+  expect(stepOut.breachRef).toBe(nose);
+  expect(stepOut.breachTime).toBeCloseTo(.1, 2);
+});
+
 test("a sideways shark catches a post between its trunk and snout", () => {
   const w = flatWorld(), p = w.reg.tamedMove[w.kind("core:great_white_shark")]!, b = new Body();
   const kind = w.kind("core:pillar"), post = w.structs.add(kind, 41, 12, 41.52, 0, 0, 1);

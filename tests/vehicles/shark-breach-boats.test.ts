@@ -1,7 +1,7 @@
 import { expect } from "bun:test";
 import { test } from "../fixtures/needs-art.ts";
 import { TICK_DT } from "../../shared/coords.ts";
-import { Body, MODE_SWIM, MODE_WALK, stepBody, stepOut } from "../../shared/sim/character.ts";
+import { Body, BTN_JUMP, MODE_SWIM, MODE_WALK, stepBody, stepOut } from "../../shared/sim/character.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { riddenShark } from "../fixtures/shark-breach.ts";
@@ -32,6 +32,61 @@ test("a breaching nose strikes a boat while its trunk is still clear", () => {
     expect(after.rollWait).toBeGreaterThan(0);
     expect(stepOut.breachNz).toBeLessThan(-.3);
     expect(a.z[boat]).toBe(z);
+  } finally { h.host.shutdown(); }
+});
+
+test("a nose resting across a boat rail slips back into the water", () => {
+  const { h, a, e, air } = riddenShark();
+  try {
+    const boat = h.host.spawnVehicle("core:boat", 96, 110, 1, Math.PI / 2);
+    const { hullBoxes } = h.reg.vehicle[a.kind[boat]!]!.spec;
+    const rail = a.z[boat]! + Math.min(...hullBoxes.map(box => box.at[0] - box.half[0]));
+    air(12.45, rail - 1.2, -1, 0);
+    const before = new Body(), b = new Body(), p = h.reg.tamedMove[a.kind[e]!]!;
+    a.loadBody(e, b);
+    let touched = false;
+    for (let tick = 0; tick < 90; tick++) {
+      before.copy(b);
+      stepBody(h.world, b, 0, 0, 0, 0, 0, p, TICK_DT);
+      h.server.players.feet.meet(e, before, b, p);
+      if (stepOut.breachHit) {
+        expect(stepOut.breachHit).toBeLessThan(p.breach!.raw.hitSafe);
+        expect(b.grounded).toBe(false);
+        touched = true;
+      }
+      if (b.mode === MODE_SWIM) break;
+    }
+    expect(touched).toBe(true);
+    expect(b.mode).toBe(MODE_SWIM);
+    expect(b.z).toBeLessThan(rail - 1.2);
+  } finally { h.host.shutdown(); }
+});
+
+test("a supported shark rests on a deck and can hop on either tick", () => {
+  const { h, a, e, air } = riddenShark();
+  try {
+    const boat = h.host.spawnVehicle("core:boat", 96, 110, 1, Math.PI / 2);
+    const p = h.reg.tamedMove[a.kind[e]!]!, before = new Body(), b = new Body();
+    air(a.y[boat]! + 4, a.z[boat]!, -1, 0);
+    a.loadBody(e, b);
+    const advance = (buttons: number) => {
+      before.copy(b);
+      stepBody(h.world, b, 0, 0, 0, 0, buttons, p, TICK_DT);
+      h.server.players.feet.meet(e, before, b, p);
+    };
+    for (let tick = 0; tick < 90; tick++) {
+      advance(0);
+      if (tick >= 80) expect(b.grounded).toBe(true);
+    }
+    const settled = new Body();
+    settled.copy(b);
+    for (const wait of [false, true]) {
+      b.copy(settled);
+      if (wait) advance(0);
+      advance(BTN_JUMP);
+      expect(b.grounded).toBe(false);
+      expect(b.vy).toBeGreaterThan(2);
+    }
   } finally { h.host.shutdown(); }
 });
 

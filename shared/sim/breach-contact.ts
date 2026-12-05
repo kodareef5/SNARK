@@ -109,6 +109,24 @@ function nearSurface(w: CollisionWorld, p: MoveParams, x: number, y: number, z: 
   return false;
 }
 
+/** An off-centre support lets the free end drop and the body slide away. */
+export function breachSlip(p: MoveParams, arm: number, dt: number): number {
+  return arm > p.radius ? p.gravity * dt * Math.min(1, (arm - p.radius) / p.radius) / arm : 0;
+}
+
+/** How much of a deflected path the trunk can take without crossing a solid. */
+export function freeBreachTravel(w: CollisionWorld, p: MoveParams, x: number, y: number, z: number,
+    dx: number, dy: number, dz: number): number {
+  const parts = Math.max(1, Math.ceil(len3(dx, dy, dz) / (.5 * p.radius)));
+  let ox = x, oy = y, oz = z;
+  for (let j = 1; j <= parts; j++) {
+    const u = j / parts, px = x + dx * u, py = y + dy * u, pz = z + dz * u;
+    if (!capsuleFree(w, px, py, pz, p.radius, p.height) || w.fields?.bars(ox, oy, oz, px, py, pz, p.radius, p.height)) return (j - 1) / parts;
+    ox = px; oy = py; oz = pz;
+  }
+  return 1;
+}
+
 /** Advance to contact, then spend the rest of the tick moving along the surface. */
 export function slideBreach(w: CollisionWorld, b: Body, p: MoveParams, yaw: number, tilt: number,
     toX: number, toY: number, toZ: number, vx: number, vy: number, vz: number): typeof slide | null {
@@ -122,15 +140,12 @@ export function slideBreach(w: CollisionWorld, b: Body, p: MoveParams, yaw: numb
     const t = contact.t, nx = x + dx * t, ny = y + dy * t, nz = z + dz * t;
     // The walker checked the original path. A deflected path must also clear its trunk.
     if (i > 0) {
-      const parts = Math.max(1, Math.ceil(len3(dx, dy, dz) * t / (.5 * p.radius)));
-      let clear = true;
-      const ox = x, oy = y, oz = z;
-      for (let j = 1; j <= parts; j++) {
-        const u = j / parts, px = ox + u * (nx - ox), py = oy + u * (ny - oy), pz = oz + u * (nz - oz);
-        if (!capsuleFree(w, px, py, pz, p.radius, p.height) || w.fields?.bars(x, y, z, px, py, pz, p.radius, p.height)) { clear = false; break; }
-        x = px; y = py; z = pz;
+      const clear = freeBreachTravel(w, p, x, y, z, dx * t, dy * t, dz * t);
+      if (clear < 1) {
+        x += dx * t * clear; y += dy * t * clear; z += dz * t * clear;
+        vx = vy = vz = 0;
+        break;
       }
-      if (!clear) { vx = vy = vz = 0; break; }
     }
     x = nx; y = ny; z = nz;
     yaw = (yaw + Math.round(turn * t)) & 65535;

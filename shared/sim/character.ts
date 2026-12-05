@@ -9,7 +9,7 @@ import { WORLD_MAX_Y, WORLD_MIN_Y, YAW_UNITS } from "../coords.ts";
 import { approach, clamp, len2, len3, PI, TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { sortU32 } from "../sort.ts";
 import { STANCE_STAND, STANCE_CROUCH, STANCE_PRONE } from "./stance.ts";
-import { slideBreach } from "./breach-contact.ts";
+import { breachSlip, slideBreach } from "./breach-contact.ts";
 export { breachLimb, breachLimbCount } from "./breach-contact.ts";
 import { breachLaunchCost, type BreachShape, type BreachStep } from "./breach-params.ts";
 import { SUIT_RESERVE, SUIT_STEP_DEFAULT, type SuitStep } from "./suit-params.ts";
@@ -1815,19 +1815,32 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     const loss = len3(dx, dy, dz);
     if (loss >= breach.raw.hitSpeed) recordBreachHit(p, loss, dx / loss, dy / loss, dz / loss, x, y + height / 2, z, -1);
   }
-  const limb = airborneShark && slideBreach(w, b, p, previousYaw, previousTilt, x, y, z, wishX, wishY, wishZ);
+  // Compare both shapes along the same unconstrained tick before tracing any slide.
+  let limb = airborneShark && slideBreach(w, b, p, previousYaw, previousTilt,
+    stepOut.breachEndX, stepOut.breachEndY, stepOut.breachEndZ, wishX, wishY, wishZ);
+  const limbFirst = limb && limb.time < stepOut.breachTime;
+  if (airborneShark && !limbFirst && (x !== stepOut.breachEndX || y !== stepOut.breachEndY || z !== stepOut.breachEndZ)) {
+    limb = slideBreach(w, b, p, previousYaw, previousTilt, x, y, z, vx, vy, vz);
+  }
   if (limb) {
     x = limb.x; y = limb.y; z = limb.z;
     b.yaw = limb.yaw; b.tilt = limb.tilt;
-    if (limb.time < stepOut.breachTime) {
+    if (limbFirst) {
       stepOut.breachTime = limb.time;
       stepOut.breachHit = 0;
       if (!b.rollWait) recordBreachHit(p, limb.speed, limb.nx, limb.ny, limb.nz, limb.atX, limb.atY, limb.atZ, limb.ref);
-      vx = limb.vx; vy = limb.vy; vz = limb.vz;
     }
+    vx = limb.vx; vy = limb.vy; vz = limb.vz;
     grounded = grounded && Number.isFinite(restingAt(w, x, y, z, r, height, GROUND_PROBE, slope));
-    if (!grounded) stepOut.landSpeed = 0;
-    else vy = 0;
+    if (!grounded) {
+      stepOut.landSpeed = 0;
+      // An unsupported trunk slips off a nose or tail resting on a ledge.
+      const awayX = x - limb.atX, awayZ = z - limb.atZ, arm = len2(awayX, awayZ);
+      if (limb.speed > 0 && limb.ny >= slope && arm > r && !Number.isFinite(restingAt(w, x, y, z, r, height, GROUND_PROBE, slope))) {
+        const slip = breachSlip(p, arm, dt);
+        vx += awayX * slip; vz += awayZ * slip;
+      }
+    } else vy = 0;
   }
 
   // Deep enough to float, the body swims from the next tick, and a swimmer has no stance.
