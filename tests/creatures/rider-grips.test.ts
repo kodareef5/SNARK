@@ -10,13 +10,18 @@ import {gripPose,RiderGrips,validGrip} from "../../shared/anim/rider-grips.ts";
 import {solve,Solved,zoneHit} from "../../shared/anim/skeleton.ts";
 import {AnimState,HumanAnim} from "../../shared/anim/pose.ts";
 import {raySeated} from "../fixtures/seated-ray.ts";
+import {withGrips} from "../../shared/pack/grips.ts";
 import {parsePack} from "../../shared/pack/pack.ts";
 import {GEAR_COUNT,GEAR_WORN} from "../../shared/sim/entities.ts";
 import {EntityRecord} from "../../server/records.ts";
 import {SeatedGrips} from "../../server/rider-grips.ts";
 import {HandSurface} from "../../tools/pack/grips.ts";
 import {orderPack} from "../../tools/pack/order.ts";
-import {splitPack} from "../../tools/pack/split.ts";
+import {bootManifest,splitPack} from "../../tools/pack/split.ts";
+import {storeParts} from "../../tools/pack/store.ts";
+import {Residency} from "../../client/core/assets/residency.ts";
+import {parseManifest} from "../../shared/pack/manifest.ts";
+import {FakeNet} from "../fixtures/assetnet.ts";
 import {buildPack,unpackMeshes} from "../../tools/pack/write.ts";
 import {fromArt,test} from "../fixtures/needs-art.ts";
 import {coreRegistry} from "../fixtures/world.ts";
@@ -52,18 +57,32 @@ function radial(poly:V[]):number{
  }return inside?0:best;
 }
 
-test("native hand calibration survives repacking, ordering and a boot header without hand geometry",()=>{
+test("native hand calibration survives repacking, ordering and a split that leaves it out of the boot file",()=>{
  const profiles=source.header.rigs.flatMap(r=>r.grips??[]);expect(profiles.map(p=>p.mesh).sort()).toEqual(meshes.filter(m=>m.id.endsWith("/hands")).map(m=>m.id).sort());expect(profiles.every(validGrip)).toBe(true);
  const bytes=buildPack(meshes,source.palette,[],source.header.rigs),again=parsePack(bytes);
  expect(again.header.rigs).toEqual(source.header.rigs);
  const split=splitPack(orderPack(bytes),"hands",{boot:()=>false}),boot=parsePack(split.files.find(f=>f.role==="boot")!.bytes);
  expect(boot.header.meshes.length).toBe(0);
- const carried=boot.header.rigs.flatMap(r=>r.grips??[]);
+ expect(boot.header.rigs.flatMap(r=>r.grips??[])).toEqual([]);
+ const g=split.manifest.grips!,part=split.files[g.file]!.bytes.subarray(g.at,g.at+g.part.bytes);
+ const carried=withGrips(boot.header.rigs,part).flatMap(r=>r.grips??[]);
  expect(carried.every(validGrip)).toBe(true);
  expect(carried.map(p=>({...p,poses:p.poses.length}))).toEqual(profiles.map(p=>({...p,poses:p.poses.length})));
  let deviation=0;
  for(const [i,p] of carried.entries())for(const [k,point] of p.poses.entries())deviation=Math.max(deviation,Math.abs(point-profiles[i]!.poses[k]!));
  expect(deviation).toBeLessThanOrEqual(5.001e-10);
+});
+
+test("a client asks for the grips once and keeps them, stored as the build stores them",async()=>{
+ const whole=buildPack([],source.palette,[],source.header.rigs),split=splitPack(whole,"hands");
+ const stored=await storeParts(split.files,split.manifest,{workers:1,cache:null}),manifest=parseManifest(JSON.stringify(bootManifest(split.manifest)));
+ const boot=parsePack(stored.files[0]!.bytes),net=new FakeNet(stored.files.map(f=>f.bytes),{latencyMs:40,bytesPerSecond:2e5}),r=new Residency(manifest,boot,net);
+ let now=0;const frames=(n:number)=>{for(let k=0;k<n&&!r.grips();k++){now+=16;net.advance(now);r.begin(now);r.end([],[],[],[],now);}};
+ frames(10);expect([r.grips(),r.stats.fetched]).toEqual([null,0]);
+ r.wantGrips();frames(100);
+ const back=withGrips(boot.header.rigs,r.grips()!);
+ expect(back.map(rig=>rig.grips?.map(g=>g.mesh))).toEqual(source.header.rigs.map(rig=>rig.grips?.map(g=>g.mesh)));
+ r.reset();frames(10);expect(r.grips()).not.toBeNull();
 });
 
 test("dense native radius interpolation retains surface clearance and contact around all native hand meshes",()=>{

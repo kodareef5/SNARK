@@ -476,6 +476,15 @@ export function bodySeed(id: number): number {
   return (id * 37) % 1024;
 }
 
+/** The survivor's clips a client streams after its first frame, as one group (tools/pack/split.ts): blows, tools, a
+ * throw, a soul ball and a glider. */
+export const ACT_GROUP = "human/act";
+export const ACT_CLIPS: ReadonlySet<string> = new Set([
+  "human/punch", "human/punch_cross", "human/jab", "human/cross", "human/chop_a", "human/chop_b", "human/pick_a", "human/pick_b",
+  "human/tool_carry", "human/tool_swing", "human/spear_thrust", "human/throw", "human/ball_carry", "human/ball_cast",
+  "human/glide", "human/glide_dive", "human/glide_flare", "human/glide_folded",
+]);
+
 /** A missing gait clip leaves the body at rest. A missing hold or swing clip is skipped. */
 export class HumanAnim {
   readonly set: ClipSet;
@@ -490,22 +499,22 @@ export class HumanAnim {
   readonly crouchWalk: Clip | null;
   readonly proneIdle: Clip | null;
   readonly proneCrawl: Clip | null;
-  readonly punch: Clip | null;
-  readonly punchCross: Clip | null;
+  punch: Clip | null = null;
+  punchCross: Clip | null = null;
   /** The blows of shared/anim/strikes.ts, and a tool as it is carried. */
-  readonly jab: Clip | null;
-  readonly cross: Clip | null;
-  readonly chopA: Clip | null;
-  readonly chopB: Clip | null;
-  readonly pickA: Clip | null;
-  readonly pickB: Clip | null;
-  readonly toolCarry: Clip | null;
-  readonly toolSwing: Clip | null;
-  readonly spearThrust: Clip | null;
-  readonly throwing: Clip | null;
+  jab: Clip | null = null;
+  cross: Clip | null = null;
+  chopA: Clip | null = null;
+  chopB: Clip | null = null;
+  pickA: Clip | null = null;
+  pickB: Clip | null = null;
+  toolCarry: Clip | null = null;
+  toolSwing: Clip | null = null;
+  spearThrust: Clip | null = null;
+  throwing: Clip | null = null;
   /** A soul ball (POSE_BALL) as it is carried, and its cast, which its swing plays over the act's length. */
-  readonly ballCarry: Clip | null;
-  readonly ballCast: Clip | null;
+  ballCarry: Clip | null = null;
+  ballCast: Clip | null = null;
   readonly bowReady: Clip | null;
   readonly bowDrawn: Clip | null;
   readonly gunAimed: Clip | null;
@@ -521,13 +530,13 @@ export class HumanAnim {
   /** The reload's poses in the order LAUNCHER_KEYS names them, or null where a clip is missing. */
   readonly launcherReload: readonly Clip[] | null;
   /** Under a glider: at its trim, in a dive, flared, and as it is thrown open (shared/anim/glide-clips.ts). */
-  readonly glide: Clip | null;
+  glide: Clip | null = null;
   skateCoast: Clip | null = null;
   skateCarveLeft: Clip | null = null;
   skateCarveRight: Clip | null = null;
-  readonly glideDive: Clip | null;
-  readonly glideFlare: Clip | null;
-  readonly glideFolded: Clip | null;
+  glideDive: Clip | null = null;
+  glideFlare: Clip | null = null;
+  glideFolded: Clip | null = null;
   /** Each emote's clip by its number (shared/anim/emotes.ts), null for none or one not loaded. */
   readonly emotes: (Clip | null)[];
   /** The gaits of each way of moving, slowest first: on foot, crouched, prone and swimming. */
@@ -557,20 +566,6 @@ export class HumanAnim {
     this.crouchWalk = find("human/crouch_walk");
     this.proneIdle = find("human/prone_idle");
     this.proneCrawl = find("human/prone_crawl");
-    this.punch = find("human/punch");
-    this.punchCross = find("human/punch_cross");
-    this.jab = find("human/jab");
-    this.cross = find("human/cross");
-    this.chopA = find("human/chop_a");
-    this.chopB = find("human/chop_b");
-    this.pickA = find("human/pick_a");
-    this.pickB = find("human/pick_b");
-    this.toolCarry = find("human/tool_carry");
-    this.toolSwing = find("human/tool_swing");
-    this.spearThrust = find("human/spear_thrust");
-    this.throwing = find("human/throw");
-    this.ballCarry = find("human/ball_carry");
-    this.ballCast = find("human/ball_cast");
     this.bowReady = find("human/bow_ready");
     this.bowDrawn = find("human/bow_drawn");
     this.gunAimed = find("human/gun_aimed");
@@ -585,10 +580,7 @@ export class HumanAnim {
     const reload = [this.launcherAimed, this.launcherLowered, this.launcherFetch, this.launcherLoad, this.launcherPush];
     this.launcherReload = reload.every((c) => c !== null) ? (reload as Clip[]) : null;
     this.addSkate(set);
-    this.glide = find("human/glide");
-    this.glideDive = find("human/glide_dive");
-    this.glideFlare = find("human/glide_flare");
-    this.glideFolded = find("human/glide_folded");
+    this.addActs(set);
     this.emotes = [null, ...EMOTES.map((e) => find(emoteClipId(e.id)))];
     const scratch = new Pose(HUMAN_BONES);
     const solved = new Solved(HUMAN_BONES);
@@ -610,6 +602,33 @@ export class HumanAnim {
   /** Turns per tick for this grounded speed and stance. */
   strideRate(st: AnimState): number {
     return st.grounded && st.mode === MODE_WALK ? this.strideRates[st.stance * (SPEED_MAX + 1) + st.speed] ?? 0 : 0;
+  }
+
+  /** Takes in the act clips (ACT_CLIPS) that `set` holds: a whole pack's at once, and in a client the group's once it has come. */
+  addActs(set: ClipSet): void {
+    const find = (id: string): Clip | null => {
+      const i = set.index.get(id);
+      const clip = i === undefined ? null : set.clips[i]!;
+      return clip && clip.bones === HUMAN_BONES ? clip : null;
+    };
+    this.punch = find("human/punch") ?? this.punch;
+    this.punchCross = find("human/punch_cross") ?? this.punchCross;
+    this.jab = find("human/jab") ?? this.jab;
+    this.cross = find("human/cross") ?? this.cross;
+    this.chopA = find("human/chop_a") ?? this.chopA;
+    this.chopB = find("human/chop_b") ?? this.chopB;
+    this.pickA = find("human/pick_a") ?? this.pickA;
+    this.pickB = find("human/pick_b") ?? this.pickB;
+    this.toolCarry = find("human/tool_carry") ?? this.toolCarry;
+    this.toolSwing = find("human/tool_swing") ?? this.toolSwing;
+    this.spearThrust = find("human/spear_thrust") ?? this.spearThrust;
+    this.throwing = find("human/throw") ?? this.throwing;
+    this.ballCarry = find("human/ball_carry") ?? this.ballCarry;
+    this.ballCast = find("human/ball_cast") ?? this.ballCast;
+    this.glide = find("human/glide") ?? this.glide;
+    this.glideDive = find("human/glide_dive") ?? this.glideDive;
+    this.glideFlare = find("human/glide_flare") ?? this.glideFlare;
+    this.glideFolded = find("human/glide_folded") ?? this.glideFolded;
   }
 
   /** A visible skateboard asks for the captured poses after the boot pack has arrived. */

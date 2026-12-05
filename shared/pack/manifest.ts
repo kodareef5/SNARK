@@ -174,6 +174,13 @@ export interface ManifestFaces {
   part: ManifestPart;
 }
 
+/** The riders' grip poses (shared/pack/grips.ts): a part of the clip file, asked for after the first frame and kept. */
+export interface ManifestGrips {
+  file: number;
+  at: number;
+  part: ManifestPart;
+}
+
 export interface Manifest {
   version: number;
   files: ManifestFile[];
@@ -186,6 +193,7 @@ export interface Manifest {
   pages?: ManifestPage[];
   clips?: ManifestClips[];
   faces?: ManifestFaces[];
+  grips?: ManifestGrips;
   /** Every material and texture, those a page holds as stand-ins until it comes. */
   materials?: PackMaterial[];
   textures?: ManifestTexture[];
@@ -360,6 +368,8 @@ export function parseManifest(text: string): Manifest {
     const bytes = Array.isArray(e.clips) ? e.clips.reduce((sum, c) => sum + (c.frames > 0 && c.bones > 0 ? c.frames * (clipRotBytes(c.bones) + CLIP_ROOT_BYTES) : NaN), 0) : NaN;
     if (typeof e.rig !== "string" || file?.role !== "clip" || e.part?.bytes !== bytes || !partFits(e.at, e.part, file.bytes)) throw new Error(`manifest: the clips of ${String(e.rig)} are not described`);
   }
+  const g = m.grips;
+  if (g && (m.files[g.file]?.role !== "clip" || !partFits(g.at, g.part, m.files[g.file]!.bytes))) throw new Error("manifest: the riders' grips are not described");
   const faced = new Set<number>();
   for (const e of m.faces ?? []) {
     const file = m.files[e.file];

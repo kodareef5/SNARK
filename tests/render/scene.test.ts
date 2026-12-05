@@ -8,7 +8,7 @@ import { drawProgram } from "../../client/core/render/programs.ts";
 import type { Cutouts, OwnBody } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
 import { Falling } from "../../client/core/rubble.ts";
-import { AnimState } from "../../shared/anim/pose.ts";
+import { ACT_GROUP, AnimState } from "../../shared/anim/pose.ts";
 import { hashBytes } from "../../shared/hash.ts";
 import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
 import { PICK_ENTITY, PICK_STRUCTURE } from "../../tools/snap/raster.ts";
@@ -366,6 +366,21 @@ test("a body the frame has no bones to pose is drawn on one bone in the pose it 
   expect([same > 600, other]).toEqual([true, 0]);
 });
 
+test("a survivor's acts are asked for from the second frame, and a carried hatchet takes its clip once they come", () => {
+  const w = sceneWorld({ latencyMs: 40, bytesPerSecond: 1e6 });
+  w.place("core:survivor", 32, 24, { held: "core:hatchet" });
+  const { assets, characters } = w.scene;
+  const act = assets.table.skeletons.get(ACT_GROUP)!;
+  const asked: number[] = [];
+  const want = assets.wantClips.bind(assets);
+  let frame = 0;
+  assets.wantClips = (c) => (c === act && asked.push(frame), want(c));
+  for (; frame < 2; frame++) w.frame(100, false);
+  expect([asked, characters.anim.toolCarry]).toEqual([[1], null]);
+  for (; frame < 30 && !characters.anim.toolCarry; frame++) w.frame(100, false);
+  expect(characters.anim.toolCarry?.id).toBe("human/tool_carry");
+});
+
 test("a thing's textures are wanted as wide as its size and its distance show them", () => {
   // Pictures 256 pixels across, on a view 720 pixels high. A grown body 8 m off shows its material 112 pixels wide,
   // and wants the 128. Newly born it is a quarter the size, and the 64 will do. The post beside it is the tube at its
@@ -456,8 +471,8 @@ function lowPoly(saddled: boolean) {
 
 test("low poly asks for no surface and no texture, draws nothing with a material, and its packets are what they were", () => {
   const { hash, draws, rigid, uploads, log, texLedger, worn } = lowPoly(false);
-  // It asked the network for nothing: the post is drawn at the tier's finest level, which the boot file holds.
-  expect(log).toEqual([]);
+  // It asked the network for the survivors' acts alone: the post is drawn at the tier's finest level, which the boot file holds.
+  expect(log.filter((line) => !line.includes(` ask ${log[0]!.split(" ")[2]} `))).toEqual([]);
   // The far wood is about a draw a frame, every mesh of a tile in one, and the pulled draws' three levels are uploads in
   // place of the palm's last level.
   expect([draws, rigid, uploads, texLedger, worn]).toEqual([7554, 108, 22, 0, []]);

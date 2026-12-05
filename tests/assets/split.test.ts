@@ -6,19 +6,25 @@ import { Pose } from "../../shared/anim/clip.ts";
 import { HUMAN_BONES } from "../../shared/anim/human.ts";
 import { HumanAnim } from "../../shared/anim/pose.ts";
 import { EMOTE_GROUP } from "../../shared/anim/emotes.ts";
+import { ACT_CLIPS, ACT_GROUP } from "../../shared/anim/pose.ts";
+import { SPLASH_MESHES } from "../../client/core/render/splash-meshes.ts";
+import { SLOT_EDGE_MESH, SLOT_SQUARE_MESH, SLOT_TRIANGLE_MESH, SLOT_VERTEX_MESH } from "../../client/core/render/passes/ghost.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
 import { Assets } from "../../client/core/assets/assets.ts";
 import { fireMeshes } from "../../tools/pack/fire.ts";
-import { buildPack, PackBlob } from "../../tools/pack/write.ts";
+import { buildPack } from "../../tools/pack/write.ts";
 import { parseManifest } from "../../shared/pack/manifest.ts";
-import { GRIP_POSE_UNITS, lodIndices, lodVertices, parsePack, rigsWithHits, type PackHeader, type PackRig } from "../../shared/pack/pack.ts";
+import { GRIP_POSE_UNITS, lodIndices, lodVertices, parsePack, rigsWithHits, type PackRig } from "../../shared/pack/pack.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { CREATURE_ASSETS } from "../fixtures/assets.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
 import { surfaceError } from "../../tools/pack/error.ts";
 import { partHash } from "../../tools/pack/manifest.ts";
 import { HELD_LEVEL_BYTES, PAGE_BYTES, bootManifest, splitPack } from "../../tools/pack/split.ts";
-import { meshKnown, readPage } from "../../shared/pack/manifest.ts";
+import { meshKnown, partIn, readPage } from "../../shared/pack/manifest.ts";
+import { readGrips, withGrips } from "../../shared/pack/grips.ts";
+import { storeParts } from "../../tools/pack/store.ts";
+import { inflateRawSync } from "node:zlib";
 import { LEVEL_COLOURS, stressMeshes, stressSet } from "../../tools/pack/stress.ts";
 import { NAMED_MATERIALS, paging } from "../../tools/build-client.ts";
 import { BEAM_MESH, MISSING_MESH, WATER_MESH } from "../../tools/pack/build.ts";
@@ -26,6 +32,14 @@ import { FAR_MESH } from "../../client/core/render/far.ts";
 import { fillSlot, slotsOf } from "../../shared/content/slots.ts";
 import type { Def } from "../../shared/content/defs.ts";
 import { coreRegistry } from "../fixtures/world.ts";
+
+/** The core pack split as the build splits it, made once for the tests that read it. */
+let paged: (ReturnType<typeof splitPack> & { pack: ReturnType<typeof parsePack> }) | undefined;
+function pagedCore(): NonNullable<typeof paged> {
+  if (paged) return paged;
+  const whole = corePackBytes(), pack = parsePack(whole);
+  return (paged = { ...splitPack(whole, "core", paging(coreRegistry(), pack)), pack });
+}
 
 test("rocket flames and blast lobes can draw before the first streamed page", () => {
   const whole = buildPack(fireMeshes(), defaultPalette());
@@ -41,7 +55,7 @@ test("rocket flames and blast lobes can draw before the first streamed page", ()
   }
 });
 
-test("boot grip tables fit signed fixed point and otherwise keep their full values", () => {
+test("grips are a part of the clip file, in fixed point where it holds them and whole otherwise", async () => {
   const min = -0x80000000 / GRIP_POSE_UNITS, max = 0x7fffffff / GRIP_POSE_UNITS;
   const inside = [min, -0.006123456789, 1.999999999997, max, 0, 0, 0, 0, 0, 0, 0, 0, max, 0, 0, min];
   const outside = [min - 1e-9, max + 1e-9, 1e20];
@@ -51,35 +65,23 @@ test("boot grip tables fit signed fixed point and otherwise keep their full valu
   };
   const whole = buildPack([], defaultPalette(), [], [rig]);
   expect(parsePack(whole).header.rigs).toEqual([rig]);
-  const { files } = splitPack(whole, "grips");
-  const file = files[0]!.bytes;
-  const headerBytes = new DataView(file.buffer, file.byteOffset, file.byteLength).getUint32(8, true);
-  const header: PackHeader = JSON.parse(new TextDecoder().decode(file.subarray(12, 12 + headerBytes)));
-  const [fixed, full] = header.rigs[0]!.grips!;
-  expect(fixed!.poses).toEqual([inside.length]);
-  expect(fixed!.poseOffset).toBeGreaterThanOrEqual(0);
-  expect(fixed!.poseEncoding).toBe(1);
-  const planes = file.subarray(12 + headerBytes + fixed!.poseOffset!);
+  const { files, manifest } = splitPack(whole, "grips");
+  const boot = parsePack(files[0]!.bytes);
+  expect(boot.header.rigs).toEqual([{ id: "rig", skeleton: "human", rest: [] }]);
+  const g = manifest.grips!, part = files[g.file]!.bytes.subarray(g.at, g.at + g.part.bytes);
+  expect([manifest.files[g.file]!.role, partHash(part)]).toEqual(["clip", g.part.hash]);
+  const planes = part.subarray(part.length - inside.length * 4);
   expect([planes[0], planes[3], planes[12], planes[15]]).toEqual([255, 254, 1, 2]);
-  expect(full).toEqual(rig.grips![1]!);
-  expect(parsePack(file).header.rigs[0]!.grips).toEqual([
+  expect(withGrips(boot.header.rigs, part)[0]!.grips).toEqual([
     { ...rig.grips![0]!, poses: [min, -0.006123457, 2, ...inside.slice(3)] },
     rig.grips![1]!,
   ]);
-  expect(() => parsePack(file.subarray(0, file.length - 1))).toThrow("pack: grip grip0 points outside the file");
-});
-
-test("boot grip tables without an encoding read their little-endian words", () => {
-  const blob = new PackBlob();
-  const paletteOffset = blob.append(defaultPalette());
-  const poseOffset = blob.append(Uint8Array.of(0, 0, 0, 128, 120, 86, 52, 18));
-  const grip = { mesh: "hand", start: 0.014, step: 0.001, span: [-0.07, 0.07] as [number, number] };
-  const file = blob.file({ paletteOffset, meshes: [], clips: [], rigs: [{
-    id: "rig", skeleton: "human", rest: [], grips: [{ ...grip, poses: [2], poseOffset }],
-  }] });
-  expect(parsePack(file).header.rigs[0]!.grips).toEqual([{
-    ...grip, poses: [-0x80000000 / GRIP_POSE_UNITS, 0x12345678 / GRIP_POSE_UNITS],
-  }]);
+  expect(() => readGrips(part.subarray(0, part.length - 1))).toThrow("grips: grip grip0 points outside the part");
+  expect(() => withGrips([], part)).toThrow("unknown rig");
+  // Stored as the build stores the clip file, it comes back through the manifest as the server reads it.
+  const stored = await storeParts(files, manifest, { workers: 1, cache: null });
+  const read = parseManifest(JSON.stringify(bootManifest(manifest)));
+  expect(partIn(stored.files[read.grips!.file]!.bytes, read.grips!.at, read.grips!.part, (b) => new Uint8Array(inflateRawSync(b)))).toEqual(part);
 });
 
 artTest("a split pack holds every level once, byte for byte, with the coarsest of each mesh in the boot file", () => {
@@ -158,9 +160,8 @@ artTest("paged, the boot file holds only the meshes it is told to, and every oth
 });
 
 artTest("what a page waits for before its first frame holds nothing of a vehicle's or a creature's own art: no level, row, material, texture or clip of it", () => {
-  const whole = corePackBytes();
-  const pack = parsePack(whole), reg = coreRegistry();
-  const { files, manifest } = splitPack(whole, "core", paging(reg, pack));
+  const reg = coreRegistry();
+  const { pack, files, manifest } = pagedCore();
   const boot = parsePack(files[manifest.boot]!.bytes);
   const first = parseManifest(JSON.stringify(bootManifest(manifest, (id) => NAMED_MATERIALS.has(id))));
   // The stand-ins any definition may fall back to, which the client finds by name.
@@ -215,6 +216,33 @@ artTest("the boot pack holds survivor locomotion and each creature streams its c
   for (const c of pack.clips.clips) expect(all.clips[all.index.get(c.id)!]).toEqual(c);
 });
 
+artTest("the boot file leaves acts, grips, splashes, slot guides and all but the default hair to come later", () => {
+  const { pack, files, manifest } = pagedCore();
+  const boot = parsePack(files[manifest.boot]!.bytes);
+  // The acts are one group of the clip file, and the survivor's other clips stay.
+  const acts = manifest.clips!.find((e) => e.rig === ACT_GROUP)!;
+  expect(acts.clips.map((c) => c.id).sort()).toEqual(pack.header.clips.map((c) => c.id).filter((id) => ACT_CLIPS.has(id)).sort());
+  expect(boot.header.clips.filter((c) => ACT_CLIPS.has(c.id))).toEqual([]);
+  expect(boot.clips.index.has("human/walk") && boot.clips.index.has("human/gun_aimed")).toBe(true);
+  // The grips come back from their part as the whole pack has them, to a billionth.
+  expect(boot.header.rigs.some((r) => r.grips)).toBe(false);
+  const g = manifest.grips!;
+  const back = withGrips(boot.header.rigs, files[g.file]!.bytes.subarray(g.at, g.at + g.part.bytes));
+  const poses = (rigs: readonly PackRig[]): number[] => rigs.flatMap((r) => (r.grips ?? []).flatMap((grip) => grip.poses));
+  expect(poses(back).length).toBe(poses(pack.header.rigs).length);
+  expect(Math.max(...poses(back).map((v, k) => Math.abs(v - poses(pack.header.rigs)[k]!)))).toBeLessThanOrEqual(5.001e-10);
+  // Splashes and slot guides each fill pages of their own; of hair the boot file holds the default style alone.
+  const held = new Set(boot.header.meshes.map((m) => m.id));
+  const pageOf = (id: string): number | undefined => manifest.meshes[pack.meshIndex.get(id)!]!.page;
+  for (const set of [[...SPLASH_MESHES], [SLOT_EDGE_MESH, SLOT_SQUARE_MESH, SLOT_VERTEX_MESH, SLOT_TRIANGLE_MESH]]) {
+    const pages = new Set(set.map(pageOf));
+    expect([set.some((id) => held.has(id)), pages.has(undefined)]).toEqual([false, false]);
+    expect(manifest.meshes.filter((m) => pages.has(m.page)).every((m) => set.includes(m.id))).toBe(true);
+  }
+  expect([...held].filter((id) => /\/(hair|beard)\//.test(id)).sort()).toEqual(["core:human_f/hair/buzzed", "core:human_m/hair/buzzed"]);
+  expect(pageOf("core:human_f/hair/long")).toBeDefined();
+});
+
 test("boot hit planes keep exact authored values and reject truncated coefficients", () => {
   const pieces = [[.1234, -.2345, .3456, -3.2768], [0, 1, 0, 3.2767], [0, 1, 0, 4], [1 / 7, 0, 1, 0]]
     .map(planes => ({ box: [-1, 1, -1, 1, -1, 1], planes }));
@@ -258,6 +286,24 @@ test("the survivors' emotes come after the first frame: none in the boot file, o
   // The server's clips, and their hash, are as before.
   const all = allClips(manifest, boot, (f) => files[f]!.bytes, () => new Uint8Array(0));
   expect([all.clips.length, all.hash]).toEqual([pack.clips.clips.length, pack.clips.hash]);
+});
+
+test("a survivor's acts stream as one group, and a body swings and carries once it lands", () => {
+  const whole = buildPack([], defaultPalette(), authoredClips());
+  const pack = parsePack(whole);
+  const { files, manifest } = splitPack(whole, "acts");
+  const boot = parsePack(files[0]!.bytes);
+  const acts = manifest.clips!.find((e) => e.rig === ACT_GROUP)!;
+  expect(acts.clips.length).toBeGreaterThan(10);
+  expect(boot.header.clips.filter((c) => ACT_CLIPS.has(c.id))).toEqual([]);
+  // Until the group lands a chop and a carried tool are left out, and a gun is held as ever.
+  const anim = new HumanAnim(boot.clips);
+  expect([anim.chopA, anim.toolCarry, anim.glide, anim.gunAimed?.id]).toEqual([null, null, null, "human/gun_aimed"]);
+  const all = allClips(manifest, boot, (f) => files[f]!.bytes, () => new Uint8Array(0));
+  expect([all.clips.length, all.hash]).toEqual([pack.clips.clips.length, pack.clips.hash]);
+  anim.addActs(all);
+  expect([anim.chopA?.id, anim.toolCarry?.id, anim.glide?.id]).toEqual(["human/chop_a", "human/tool_carry", "human/glide"]);
+  expect(anim.chopA).toEqual(new HumanAnim(pack.clips).chopA);
 });
 
 test("a skateboard streams its small pose bank on demand", () => {
