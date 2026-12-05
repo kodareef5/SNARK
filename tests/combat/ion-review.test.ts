@@ -139,3 +139,13 @@ test("strikes due in one tick land at most two a tick", () => {
   }
   expect(landed).toEqual([2, 1]);
 });
+
+// Questions for the owner, not bugs: each is a rule to choose.
+// The wait is the dish's: a dish demolished after a strike (half its materials back) and built again fires at once, and a
+// survivor's own dishes that join a tribe pass UplinkMaxPerTribe. A wait kept by the tribe would end both.
+test.todo("a tribe's dishes share one wait, so a new dish does not fire at once");
+// 16,000 units of collapse work, meant as about 1 ms, take 5 to 25 ms in the fortress. Counting what `dependents` finds at
+// its cost keeps what falls the same and spreads the fall over more ticks.
+test.todo("a tick of a fall in the 20,000-piece fortress stays under 4 ms");
+// Turning UplinkIonCannonEnabled off does not call off strikes in warning.
+test.todo("a strike in warning is called off when the cannon is turned off");
