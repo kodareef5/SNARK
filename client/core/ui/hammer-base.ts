@@ -10,7 +10,7 @@ import type { UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
 
 /** hammer.ts's keys: from KEY_HAMMER_PANEL to KEY_HAMMER_META and a row for each of TEMPLATES_MOST, not read here. */
-export const HAMMER_BAND = { from: 8200, count: 302 } as const;
+export const HAMMER_BAND: { readonly from: number; readonly count: number } = { from: 8200, count: 302 };
 
 export class HammerBase implements Screen {
   readonly name = "hammer";

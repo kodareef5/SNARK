@@ -13,7 +13,7 @@ import { buildWaiting, retried, riseScreens } from "./screens-load.ts";
 /** Part of a portrait window reserved for the body or face above the card. */
 export const CREATOR_PREVIEW_SHARE = .43;
 /** creator.ts's keys, from KEY_CREATOR_PANEL to one past KEY_CREATOR_END. */
-export const CREATOR_BAND = { from: 3000, count: 454 } as const;
+export const CREATOR_BAND: { readonly from: number; readonly count: number } = { from: 3000, count: 454 };
 
 /** In the creator: making a new survivor, or remaking its own while alive. */
 export function inCreator(s: ClientSession | null): boolean {
