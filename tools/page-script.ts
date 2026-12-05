@@ -8,11 +8,13 @@
 // frame's Brotli more than the same code in one file. page.js holds no top-level await (the shell's are in main.js), so
 // a late file the shell waits for at its start can import it.
 //
-//   bun tools/page-script.ts --check [folder]   builds the script into the folder, a passing one if none, and checks it
+//   bun tools/page-script.ts --check [folder]   builds the script into the folder, a passing one if none, checks it and
+//                                               weighs what the first frame waits for at Brotli
 
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { brotliCompressSync } from "node:zlib";
 import { finishScript, withoutNotes } from "./script-notes.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -207,6 +209,9 @@ if (import.meta.main && process.argv.includes("--check")) {
     const problems = pageScriptProblems(dist);
     for (const p of problems) console.error(`the page's script: ${p}`);
     console.log(`the page's script: ${files.length} files, the first frame waiting for main.js and ${preloaded(dist).join(", ")}`);
+    // What a change to the first frame's code weighs: this before and after it.
+    const first = ["main.js", ...preloaded(dist)].reduce((sum, f) => sum + brotliCompressSync(readFileSync(join(dist, f))).length, 0);
+    console.log(`the page's script before the first frame: ${first} bytes Brotli (${(first / 1024).toFixed(1)} KiB)`);
     if (problems.length > 0) process.exitCode = 1;
   } finally {
     if (!named && existsSync(dist)) rmSync(dist, { recursive: true, force: true });
