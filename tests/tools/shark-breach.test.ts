@@ -21,3 +21,12 @@ artTest("the same approach rises higher when the server lowers breach gravity", 
   expect(low.exitSpeed).toBe(normal.exitSpeed);
   expect(low.corrections).toBe(0);
 });
+
+artTest("cargo lost on a lethal hull strike does not count as paid shots", () => {
+  const course = { depth: 3, angle: 45 };
+  const open = breachCourse(course);
+  const hit = breachCourse({ ...course, hull: { kind: "core:sovereign", z: open.apexZ } });
+  expect(hit.died && hit.hit).toBe(true);
+  expect(hit.hullCleared).toBe(false);
+  expect(hit.pulseTicks).toHaveLength(0);
+});
