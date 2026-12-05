@@ -7,7 +7,7 @@ import { limitWords } from "../../shared/net/limit-words.ts";
 import type { LimitDetail } from "../../shared/net/placed.ts";
 import { PLACED_ENTITY, PLACED_METRES, PLACED_STRUCTURE, RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_FAR, RESULT_FULL, RESULT_LIMIT, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_RATE, RESULT_SHORT, RESULT_TERRAIN, RESULT_TOO_HIGH, RESULT_WAIT } from "../../shared/net/protocol.ts";
 import type { ClientSession } from "./session.ts";
-import { structName } from "./ui/structure.ts";
+import { structName } from "./ui/structure-base.ts";
 
 /** Metres. These match the server's BODY_SLACK, ENEMY_FOUNDATION and ENEMY_PILLAR (server/build.ts). */
 export const BODY_SLACK = 0.1;

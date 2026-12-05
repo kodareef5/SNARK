@@ -80,7 +80,7 @@ import { TeleportPart } from "./teleport/part.ts";
 import { MountsPart } from "./mounts-load.ts";
 import type { Hammer } from "./hammer.ts";
 import { PredictBuild } from "./predict-build.ts";
-import { STRUCT_REASONS, structName } from "./ui/structure.ts";
+import { STRUCT_REASONS, structName, type StructBase } from "./ui/structure-base.ts";
 import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
 import type { VoicePort } from "./voice/port.ts";
 import { Heard } from "./voice/heard.ts";
@@ -97,8 +97,7 @@ import { SplitPort } from "./sound/split.ts";
 import { IMAGE_MAP, IMAGE_MINIMAP, pressHud } from "./ui/hud.ts";
 import { canvasHeight, textWidth, wrapText } from "./ui/nodes.ts";
 import { glass } from "./ui/skin.ts";
-import type { EmoteMenu } from "./ui/emotes.ts";
-import type { StructMenu } from "./ui/structure.ts";
+import type { EmoteBase } from "./ui/emote-base.ts";
 import type { HammerBase } from "./ui/hammer-base.ts";
 import type { AirRadio } from "./ui/air-support.ts";
 import type { InventoryScreen } from "./ui/inventory.ts";
@@ -106,7 +105,7 @@ import type { FieldDock } from "./ui/field-dock.ts";
 import type { MenuScreen } from "./ui/menu-screen.ts";
 import { KEY_ZONE_LOOK, KEY_ZONE_MOVE, TouchPlay, type TouchTarget } from "./touch.ts";
 import type { GameUi } from "./ui/game-ui.ts";
-import { TRAVEL_REFRESH_MS, type TravelScreen } from "./ui/travel.ts";
+import { TRAVEL_REFRESH_MS, type TravelBase } from "./ui/travel-base.ts";
 import { arrivalAddress, joinAddress, serverAddress, siteLinks, type ClusterList, type Page } from "./travel.ts";
 import { WaterHits } from "./water-hits.ts";
 
@@ -380,8 +379,8 @@ export class GameApp {
       // An unasked result answers the last press of the use key: on a seat it is the seat's, else the built piece's.
       // A search's answer is the prompt's; a refusal's reason is said as a piece's is.
       if (this.prompts.searchResult(seq, code)) {
-        if (code !== RESULT_OK) this.ui.screen<StructMenu>("structure").answer(0, code, this.nowMs);
-      } else if (!this.seatNotice.result(seq, code, this.nowMs)) this.ui.screen<StructMenu>("structure").answer(seq, code, this.nowMs, this.session, this.aimed);
+        if (code !== RESULT_OK) this.ui.screen<StructBase>("structure").answer(0, code, this.nowMs);
+      } else if (!this.seatNotice.result(seq, code, this.nowMs)) this.ui.screen<StructBase>("structure").answer(seq, code, this.nowMs, this.session, this.aimed);
       this.ui.results(seq, code);
       if (code === RESULT_LOCKED) this.ui.hear?.("door/locked");
     };
@@ -394,7 +393,7 @@ export class GameApp {
       this.builder?.answered(p.seq, quiet ? RESULT_OK : p.code, p.code === RESULT_OK || quiet ? "" : buildReason(this.reg, session, p.code, p, (entity) => this.nameOf(entity)), this.nowMs);
     };
     session.onRow = (ref) => this.predict.row(ref);
-    this.ui.screen<StructMenu>("structure").onUndo = () => this.undo();
+    this.ui.screen<StructBase>("structure").onUndo = () => this.undo();
     this.parts = this.listed();
     const editor = editorNow();
     if (editor) this.takeEditor(editor);
@@ -815,7 +814,7 @@ export class GameApp {
    */
   private travel(nowMs: number): void {
     const { page, session } = this;
-    const t = this.ui.screen<TravelScreen>("travel");
+    const t = this.ui.screen<TravelBase>("travel");
     if (!page || this.leaving) return;
     if (session.state === "active" && !this.arrived) {
       this.arrived = true;
@@ -1092,7 +1091,7 @@ export class GameApp {
       this.scene.characters.voice = this.mouthOf;
       this.scene.editionPrint = (edition) => session.peopleBook.edition(edition)?.print ?? null;
       this.scene.prints.host = this.printHost;
-      this.ui.screen<EmoteMenu>("emotes").has = (n) => this.scene!.characters.emoteKnown(n);
+      this.ui.screen<EmoteBase>("emotes").has = (n) => this.scene!.characters.emoteKnown(n);
       this.tools?.dress(this.scene, world);
       if (this.timer) this.scene.time(this.timer, this.spans.build);
       this.falling = this.scene.falling = new Falling(this.reg.halfY, (x, z) => world.hf.heightAt(x, z), {
@@ -1354,7 +1353,7 @@ export class GameApp {
     }
     h?.holograms(marks, session, this.pack.palette, this.cam.x, this.cam.y, this.cam.z, nowMs);
     const predict = this.predict;
-    this.ui.screen<StructMenu>("structure").undoable = !!b?.active && predict.undoable;
+    this.ui.screen<StructBase>("structure").undoable = !!b?.active && predict.undoable;
     // Where a piece just set down stands, the preview has nothing to add.
     if (b?.active && b.problem !== RESULT_NO_SNAP && !predict.covers(b.pose.x / STRUCT_UNITS, b.pose.y / STRUCT_UNITS, b.pose.z / STRUCT_UNITS)) {
       ghost.kind = b.kind;
@@ -1372,7 +1371,7 @@ export class GameApp {
       if (row.code !== 0 && row.ok > 0) marks.piece(row.kind, row.x[row.ok]!, row.y[row.ok]!, row.z[row.ok]!, row.yaw[row.ok]!, row.tw[row.ok]!, GHOST_BAD);
     }
     // With a piece's list open, the pieces that would fall with it, each drawn over itself a little toward the eye.
-    const menu = this.ui.screen<StructMenu>("structure");
+    const menu = this.ui.screen<StructBase>("structure");
     for (let i = 0; menu.open && i < menu.falling; i++) {
       const ref = menu.falls[i]!, t = world.structs.chunks[Math.floor(ref / 65536)], k = ref & 0xffff;
       if (!t || k >= t.high || t.kind[k] === 0) continue;

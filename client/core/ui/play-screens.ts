@@ -1,0 +1,13 @@
+// The screens opened in play that a player who has just joined does not see, fetched as one of them first opens
+// (screens-load.ts).
+
+import { EmoteMenu } from "./emotes.ts";
+import { NamePanel } from "./naming.ts";
+import { MapScreen } from "./screens.ts";
+import { playScreens } from "./screens-load.ts";
+import { StructMenu } from "./structure.ts";
+import { TravelScreen } from "./travel.ts";
+
+export const PLAY_SCREENS = { EmoteMenu, MapScreen, NamePanel, StructMenu, TravelScreen };
+
+playScreens.code = PLAY_SCREENS;

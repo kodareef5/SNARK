@@ -55,6 +55,9 @@ export const menuPages = new LateScreens(() => import("./menu-pages.ts").then((m
 /** The creator and the places to rise at (rise-screens.ts), asked for as the session goes to the creator or dies. */
 export const riseScreens = new LateScreens(() => import("./rise-screens.ts").then((m) => m.RISE_SCREENS));
 
+/** The screens opened in play: the map, the emotes, a piece's menu, the travel list and the name prompt (play-screens.ts), asked for as one first opens. */
+export const playScreens = new LateScreens(() => import("./play-screens.ts").then((m) => m.PLAY_SCREENS));
+
 /**
  * A card in the middle of the screen, from `key` for three keys, that says `label` is opening, or that it could not open
  * with a Retry button (`key` + 2).

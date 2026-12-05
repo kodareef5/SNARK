@@ -11,7 +11,7 @@ import type { ClientSession } from "../session.ts";
 import { HammerBase } from "./hammer-base.ts";
 import type { ScreenCtx } from "./screen.ts";
 import { K_BUTTON, K_INPUT, K_PANEL, lineHeight, wrapText, type UiFrame } from "./nodes.ts";
-import { structName } from "./structure.ts";
+import { structName } from "./structure-base.ts";
 import { S_BUTTON, S_INPUT, S_LABEL, S_PANEL, S_TITLE } from "./style.ts";
 
 export const KEY_HAMMER_PANEL = 8200;

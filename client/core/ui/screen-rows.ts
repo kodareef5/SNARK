@@ -6,15 +6,15 @@ import { AirRadio } from "./air-support.ts";
 import { ChoosingBase } from "./choosing-base.ts";
 import { CreatorBase } from "./creator-base.ts";
 import { PanelWaiting } from "../device-panel-load.ts";
-import { EmoteMenu } from "./emotes.ts";
+import { EmoteBase } from "./emote-base.ts";
 import { FieldDock } from "./field-dock.ts";
 import { HammerBase } from "./hammer-base.ts";
-import { MapScreen } from "./screens.ts";
+import { MapBase } from "./map-base.ts";
 import { MenuScreen } from "./menu-screen.ts";
 import { NamePrompt } from "./tame.ts";
-import { StructMenu } from "./structure.ts";
+import { StructBase } from "./structure-base.ts";
 import { TalkPanel } from "./talk.ts";
-import { TravelScreen } from "./travel.ts";
+import { TravelBase } from "./travel-base.ts";
 
 export function screenRows(character: ScreenRow, inventory: ScreenRow): readonly ScreenRow[] {
   return [
@@ -23,12 +23,12 @@ export function screenRows(character: ScreenRow, inventory: ScreenRow): readonly
     () => new CreatorBase(),
     () => new ChoosingBase(),
     character,
-    () => new EmoteMenu(),
+    () => new EmoteBase(),
     () => new TalkPanel(),
-    () => new MapScreen(),
-    () => new TravelScreen(),
+    () => new MapBase(),
+    () => new TravelBase(),
     inventory,
-    () => new StructMenu(),
+    () => new StructBase(),
     () => new PanelWaiting(),
     () => new HammerBase(),
     () => new AirRadio(),

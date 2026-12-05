@@ -13,6 +13,7 @@ import "../../client/core/render/planted-late.ts";
 // So are the screens that come when first opened.
 import "../../client/core/ui/menu-pages.ts";
 import "../../client/core/ui/rise-screens.ts";
+import "../../client/core/ui/play-screens.ts";
 
 // A worker of `bun test --parallel` runs file after file in one process. JavaScriptCore collects by what has been made
 // since its last collection, so what the last file left could stand through the next files: a worker held a gigabyte
