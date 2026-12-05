@@ -12,6 +12,7 @@ import { PRIORITY_MOST, WAYPOINT_KINDS, type Waypoint } from "../shared/world/co
 import { HIT_NONE, castWorld, lookDirection, rayHit } from "../shared/world/ray.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { EntityRecord, Records } from "./records.ts";
+import { Signal } from "./signal.ts";
 import { RANK_MEMBER, type Tribes } from "./tribes.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -93,6 +94,8 @@ export function lookPlace(world: ServerWorld, e: number, reach: number, out: { x
 export class Pins {
   /** For the save: set when anything saved changed. */
   dirty = false;
+  /** A pin of a team was edited: its new object, with the same id. */
+  readonly onEdit = new Signal<[team: number, pin: Pin]>();
   private readonly ctx: PinsContext;
   private readonly byTeam = new Map<number, TeamPins>();
   /** Every change of any team takes the next number, so no two teams' pins as they stand share a version. */
@@ -166,6 +169,7 @@ export class Pins {
     t.list[at] = pin;
     if (!same) this.lapse(team, pin);
     this.changed(t);
+    this.onEdit.emit(team, pin);
     return pin;
   }
 
