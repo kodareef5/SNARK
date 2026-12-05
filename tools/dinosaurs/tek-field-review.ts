@@ -51,7 +51,7 @@ const released: Entry[] = [
 const animals = roster === "released" ? released : [...released,
   { species: "tek_stego", saddle: "saddle_stego", x: 161, z: 178, height: 2, distance: 10.8 },
   { species: "tek_trike", saddle: "saddle_trike", x: 176, z: 176, height: 1.8, distance: 8.5 },
-  { species: "tek_anky", saddle: "saddle_tek_anky", x: 155, z: 154, height: 1, distance: 6.7 },
+  { species: "tek_anky", saddle: "saddle_tek_anky", x: 162, z: 157, height: 1, distance: 6.7 },
 ];
 function id(name: string) {
   const slot = reg.index.get("core:" + name);
@@ -198,7 +198,7 @@ try {
   }
   const parts = (p: Entry) => ["core:"+p.species, ...(p.worn ? ["core:"+p.saddle+"/worn"] : [])];
   const all = pets.flatMap(parts);
-  const wideEye: Point = [177,8.8,127], wideTarget: Point = [175,1.8,165];
+  const wideEye: Point = [175,7.8,140], wideTarget: Point = [174,1.8,165];
   await capture("mixed",wideEye,wideTarget,all,false);
   await tab.value(`(() => {
     const r = window.tekFrames = { rows:[], done:false }, a = snarkTrip.app;
