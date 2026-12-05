@@ -34,19 +34,32 @@ test("the place command admits wall fixtures on their tribe's free wall face", (
   expect(aim(floor, x, z)).toBe(RESULT_NO_SNAP);
   const t = h.world.structs.chunks[wall >>> 16]!, slot = wall & 65535;
   t.owner[slot] = me.team + 1;
-  expect(aim(wall, x, z + 0.1)).toBe(RESULT_NOT_YOURS);
+  expect(aim(wall, x, z - 0.1)).toBe(RESULT_NOT_YOURS);
   t.owner[slot] = me.team;
-  expect(aim(wall, x, z + 0.1)).toBe(RESULT_OK);
+  expect(aim(wall, x, z - 0.1)).toBe(RESULT_OK);
   takeInHand(h, ada, kind(TV));
-  expect(aim(wall, x, z + 0.1)).toBe(RESULT_OBSTRUCTED);
-  const plate = hangOn(h, ada, "test:piece_wall_plate", wall, x, y, z - 0.1);
+  expect(aim(wall, x, z - 0.1)).toBe(RESULT_OBSTRUCTED);
+  h.world.ents.setPosition(h.ent(ada), x, h.world.hf.heightAt(x, z + 2), z + 2);
+  const plate = hangOn(h, ada, "test:piece_wall_plate", wall, x, y, z + 0.1);
   expect(h.world.structs.chunks[plate >>> 16]!.kind[plate & 65535]).toBe(kind("test:wall_plate"));
+  h.host.shutdown();
+});
+
+test("a survivor hangs a fixture only on the face visible from their side", () => {
+  const { h, ada, kind, wall, x, y, z } = room();
+  const face = (side: number) => send(h, ada, CMD_PLACE, w => writeHang(w, 0, wall, Math.round(x * U), Math.round(y * U), Math.round((z + side * 0.1) * U)));
+  takeInHand(h, ada, kind(TV));
+  expect(face(1)).toBe(RESULT_NO_SNAP);
+  const blocker = h.world.structs.add(kind("core:wall_wood"), x - 1, y, z - 0.75, 0, 0, 10000);
+  expect(face(-1)).toBe(RESULT_NO_SNAP);
+  h.world.structs.remove(blocker);
+  expect(face(-1)).toBe(RESULT_OK);
   h.host.shutdown();
 });
 
 test.each([STRUCT_PICKUP, STRUCT_DEMOLISH])("taking down the wall returns its TV (%i)", action => {
   const { h, ada, me, wall, x, y, z, kind } = room();
-  const ref = hangOn(h, ada, TV, wall, x, y, z + 0.1);
+  const ref = hangOn(h, ada, TV, wall, x, y, z - 0.1);
   const inv = h.host.items.inv(me), had = inv.total(kind(TV));
   expect(send(h, ada, CMD_STRUCT, w => { w.u32(wall); w.u8(action); })).toBe(RESULT_OK);
   h.run(500);
@@ -93,7 +106,7 @@ test("the builder hangs the TV at the face and yaw shown in its preview", () => 
 
 test("a wooden wall's decay destroys its still sound metal TV", () => {
   const { h, ada, me, wall, x, y, z, kind } = room(false, true);
-  const tv = hangOn(h, ada, TV, wall, x, y, z + 0.1), decay = h.host.build.decay;
+  const tv = hangOn(h, ada, TV, wall, x, y, z - 0.1), decay = h.host.build.decay;
   const had = h.host.items.inv(me).total(kind(TV));
   const tick = Math.ceil((h.world.tick + decay.period(kind("core:wall_wood"), false)) / DECAY_EVERY) * DECAY_EVERY;
   expect([decay.expired(wall, tick), decay.expired(tv, tick)]).toEqual([true, false]);

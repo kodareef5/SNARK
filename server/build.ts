@@ -1106,6 +1106,11 @@ export class Build {
       [answer.detail, answer.a, answer.b, answer.radius] = [verdict.detail, verdict.a, verdict.b, verdict.radius];
       return code;
     }
+    if (req.mode === PLACE_HANG) {
+      const x = req.x / STRUCT_UNITS, y = req.y / STRUCT_UNITS, z = req.z / STRUCT_UNITS;
+      lookDirection(at.yaw, 0, this.look);
+      if ((ex - x) * this.look[0]! + (ez - z) * this.look[2]! <= 0 || !this.inSight(e, req.floor, x, y, z, true)) return RESULT_NO_SNAP;
+    }
     const kept = clearFault(world, kind, px, py, pz, at.yaw) || this.keepClear.ask(px, pz);
     if (kept !== "") {
       this.ctx.game.sendText(c, TEXT_NOTICE, kept);
