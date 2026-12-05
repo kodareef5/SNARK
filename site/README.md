@@ -81,6 +81,7 @@ bun server/directory.ts <list>                      # every world: online, away 
 bun server/directory.ts <list> hide <address>       # out of the list however it announces, until show
 bun server/directory.ts <list> remove <address>     # forgotten until it next announces
 bun server/directory.ts <list> feature <address>    # first, with the mark, until unfeature
+bun server/directory.ts <list> ban <host>           # the host name and every name under it: its worlds forgotten, none listed, until unban
 ```
 
 `<list>` is the list's file on the machine that hosts it. For a Worker it is the list's address, with the key in
