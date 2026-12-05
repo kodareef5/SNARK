@@ -173,25 +173,27 @@ try {
     await tab.value("snarkTrip.app.tools.holdLook(" + yaw + "," + pitch + ")");
     const place: Point = [eye[0],eye[1]-1.62,eye[2]];
     go(camera,place);
-    const ready = (row: Snapshot) => expected.every(id => row.seen[id]?.some(([level,flags]) => (!close || level! <= 2) && !!(flags! & DRAW_TEXTURED)));
+    const ready = (row: Snapshot) => expected.every(id => row.seen[id]?.some(([level,flags]) => !close || (level! <= 2 && !!(flags! & DRAW_TEXTURED))));
     const read = (detail = false) => tab.value<Snapshot>(snapshot(expected,detail));
     const rows = await until(async () => {
       const actual = await tab.value<number[]>("(()=>{const b=snarkTrip.app.session.own;return [b.x,b.y,b.z]})()");
       if (actual.some((n,i) => Math.abs(n-place[i]!)>.65)) { go(camera,place); return false; }
       const row = await read();
       return ready(row) && row;
-    }, name + " camera and textured gear", 90000);
+    }, name + " camera and visible gear", 90000);
     if (rows.touch !== mobile || rows.tier !== (mobile ? "medium" : "high")) throw Error("Wrong observer tier for " + name);
-    let latest = rows, previousBytes = -1, stable = 0;
+    let latest = rows, previousState = "", stable = 0;
     const started = performance.now();
     while (performance.now() - started < 20000 && stable < 3) {
       await Bun.sleep(350);
       latest = await read(true);
-      const loaded = latest.surfaces?.length && latest.surfaces.every(t => t.have >= 0 && (!t.wanted || t.have >= t.goal));
-      stable = loaded && ready(latest) && latest.assetTransfer === previousBytes ? stable+1 : 0;
-      previousBytes = latest.assetTransfer;
+      const loaded = (!close || !!latest.surfaces?.length) && latest.surfaces?.every(t => t.have >= 0 && (!t.wanted || t.have >= t.goal));
+      const state = JSON.stringify([latest.assetTransfer,expected.map(id => latest.seen[id])]);
+      stable = loaded && ready(latest) && state === previousState ? stable+1 : 0;
+      previousState = state;
     }
-    if (!ready(latest) || !latest.surfaces?.length || latest.surfaces.some(t => t.have < 0)) throw Error(name + " lost a textured subject during streaming");
+    if (!ready(latest) || (close && !latest.surfaces?.length) || latest.surfaces?.some(t => t.have < 0)) throw Error(name + " lost a subject during streaming");
+    if (!close && stable < 3) throw Error(name + " did not hold its mesh levels for the sample");
     await tab.shot(join(out,name + ".png"));
     logs[name] = { eye, target, settled:stable >= 3, warmupMs:Math.round(performance.now()-started), ...latest };
     console.log(name);
@@ -199,6 +201,11 @@ try {
   const parts = (p: Entry) => ["core:"+p.species, ...(p.worn ? ["core:"+p.saddle+"/worn"] : [])];
   const all = pets.flatMap(parts);
   const wideEye: Point = [175,7.8,140], wideTarget: Point = [174,1.8,165];
+  // Warm each subject through normal proximity before measuring the levels the tier selects at range.
+  for (const p of pets) {
+    const x = ents.x[p.e]!, y = ents.y[p.e]!, z = ents.z[p.e]!;
+    await capture(p.species,[x-p.distance*.18,y+p.height+(p.aqua ? -.35 : 1.45),z+p.distance*.984],[x,y+p.height,z],parts(p),true);
+  }
   await capture("mixed",wideEye,wideTarget,all,false);
   await tab.value(`(() => {
     const r = window.tekFrames = { rows:[], done:false }, a = snarkTrip.app;
@@ -230,10 +237,6 @@ try {
   if (!frames.some(row => row[3]! > 0)) throw Error("No WebGL draw calls reached the observer");
   report.mixedFrame = { samples:frames.length, medianMs:times[Math.floor(times.length*.5)], p95Ms:times[Math.floor(times.length*.95)],
     columns:["frameMs","packetDraws","triangles","webglDrawCalls","shadowDraws","shadowTriangles"], frames };
-  for (const p of pets) {
-    const x = ents.x[p.e]!, y = ents.y[p.e]!, z = ents.z[p.e]!;
-    await capture(p.species,[x-p.distance*.18,y+p.height+(p.aqua ? -.35 : 1.45),z+p.distance*.984],[x,y+p.height,z],parts(p),true);
-  }
   const ride = pets.find(p => p.species === (roster === "all" ? "tek_anky" : "rex"))!;
   go(driver.client.ent,[ents.x[ride.e]!+.15,ents.y[ride.e]!,ents.z[ride.e]!-2.2]);
   const yaw = Math.atan2(-.15,2.2), pitch = Math.atan2(reg.bodyHeight[ents.kind[ride.e]!]!*.56-1.62,2.2);
