@@ -5,7 +5,7 @@
 // merges. A module's handlers are queued and run from this system's row, never inside a build request or a shot. The one
 // thing looked at each tick is the panels open, which close when their survivor walks out of reach, dies or loses access.
 
-import { wireRow, type DeviceDef, type DeviceGone, type DeviceIndex, type DeviceLock, type DeviceUser, type DeviceView, type Panel, type PanelRow } from "./api/device.ts";
+import { wireRow, type DeviceDef, type DeviceGone, type DeviceSky, type DeviceIndex, type DeviceLock, type DeviceUser, type DeviceView, type Panel, type PanelRow } from "./api/device.ts";
 import type { Plain } from "./api/event.ts";
 import { BitWriter, utf8Length, fitBytes } from "../shared/net/codec.ts";
 import { PANEL_BYTES, writePanel, type WireRow } from "../shared/net/panel.ts";
@@ -149,6 +149,8 @@ class Device implements DeviceView {
   /** Whether its piece is gone or in the air, when its place is the one kept below. */
   away = false;
   viewers = 0;
+  /** What it last saw of the sky, for a def that looks. */
+  sky: DeviceSky | null = null;
   private sx = 0;
   private sy = 0;
   private sz = 0;
@@ -221,6 +223,11 @@ class Device implements DeviceView {
 
   get readyAt(): number {
     return this.rec.readyAt;
+  }
+
+  count(item: string): number {
+    const k = this.host.kindOf(item);
+    return k > 0 ? (this.rec.inv?.total(k) ?? 0) : 0;
   }
 
   touch(): void {
@@ -479,6 +486,17 @@ export class Devices {
     this.later(d.bound, () => d.bound.def.on.swapped?.(d, was, now));
     if (d.viewers > 0) this.touched(d);
     return true;
+  }
+
+  /** What a device that looks at the sky sees changed (server/open-sky.ts). */
+  skyChanged(id: number, sky: DeviceSky): void {
+    const d = this.byId.get(id);
+    if (!d) return;
+    d.sky = { open: sky.open, clear: sky.clear, sides: sky.sides, trees: sky.trees };
+    this.later(d.bound, () => {
+      if (!d.away) d.bound.def.on.sky?.(d, sky.open, sky.clear, sky.sides);
+    });
+    if (d.viewers > 0) this.touched(d);
   }
 
   /** Something else changed a device's kind in place (a station lit or put out): its index follows, and its def hears `swapped`. */

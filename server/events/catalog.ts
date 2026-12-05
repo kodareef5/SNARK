@@ -143,6 +143,9 @@ ev("teleport.cancel", "after", "id from to byPid why text", "", "server/teleport
 ev("mount.kill", "after", "mount kind team victim victimKind victimTeam", "the turret's kill", "server/mounts.ts", "wired", "A turret killed a body. `mount` is its device's id.");
 ev("mount.empty", "after", "mount kind team", "", "server/mounts.ts", "wired", "A turret ran out of ammunition with a target in its sight.");
 ev("mount.destroyed", "after", "mount kind team byPid", "the turret's death", "server/mounts.ts", "wired", "A turret was destroyed. `byPid` is who did it, 0 for nobody known.");
+ev("uplink.view", "before", "pid device team x z names! wakes! most!", "", "server/coverage.ts", "stub", "A survivor is about to look from the sky through uplink `device` (its id), centred on (x, z). A handler may say whether strangers seen show their names, whether the eye wakes the animals under it, and how many far eyes the server holds at most.");
+ev("uplink.search", "before", "pid device team x z results! cooldown! enemies!", "", "server/coverage.ts", "stub", "A survivor is about to search for creatures through uplink `device`, near (x, z). A handler may set how many results come back, the seconds the dish then waits, and whether another tribe's tames are found.");
+ev("uplink.ion", "before", "pid device team x z cooldown! warning!", "", "server/coverage.ts", "stub", "A survivor is about to call an ion strike at (x, z) from uplink `device`. A handler may set the seconds the dish then waits and the seconds of warning before it lands.");
 ev("tribe.rank", "after", "team pid rank", "promote and demote", "server/tribes.ts", "tribes", "A member's rank changed.");
 ev("tribe.war", "after", "team other", "the tribe-war call", "server/tribes.ts", "tribes", "Two tribes are at war, or no longer.");
 ev("tribe.alliance", "after", "team other", "the alliance question", "server/tribes.ts", "tribes", "Two tribes are allied, or no longer.");
