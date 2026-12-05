@@ -62,6 +62,12 @@ const VEHICLE_FILES = [
   "shared/sim/street-impact.ts",
   "shared/world/vehicle-forms.ts",
   // The riders.
+  "client/core/render/tire-contact.ts",
+  "client/core/render/skid-marks.ts",
+  "client/core/render/rotor-blur.ts",
+  "client/core/render/patrol-lights.ts",
+  "client/core/render/thruster-plumes.ts",
+  "shared/anim/rider-soles.ts",
 
   // The dash.
   "client/core/hud/vehicle.ts",

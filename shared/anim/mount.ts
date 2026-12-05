@@ -4,7 +4,7 @@
 import { copySkateMotion, type SkateMotionState } from "../sim/skate-state.ts";
 import type { OccupantSeat } from "./occupant.ts";
 import { skateRig } from "./skate-rig.ts";
-import { quatMul, quatNormalize, quatRotate, type Numbers } from "../math/quat.ts";
+import { quatMul, quatNormalize } from "../math/quat.ts";
 import { clamp } from "../math/scalar.ts";
 import { skateClips } from "./skate.ts";
 import { PoseBuilder } from "./pose-builder.ts";
@@ -15,6 +15,9 @@ import {
   B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES,
 } from "./human.ts";
 import { Solved } from "./skeleton.ts";
+import { impaled, mountOrigin, seated } from "./seated.ts";
+
+export { mountOrigin };
 
 /** `ride` sits astride a saddle (shared/anim/seat.ts): its rider's hands on the grips, a passenger's upper body its own. */
 export const MOUNT_MOTION_ROLES = ["drive", "passenger", "enter", "exit", "carjack", "displaced", "ride", "pilot", "cabin", "pwc", "impaled", "skate", "tuck"] as const;
@@ -139,20 +142,6 @@ export function mountPose(profile: MountMotionProfile, input: MountPoseInput, ou
   out.root[2] = sampled.root[2]! * (switched ? -1 : 1);
 }
 
-/**
- * Actor origin that pins the solved pelvis to a seat's world position. Solve with the actual body's rest/scale first.
- * actorRotation is the unit quaternion from actor/model space to world (including vehicle pitch/roll and seat facing).
- * Use while attached; approach/exit movement and choosing when attachment changes remain the simulation's job.
- * Both renderer and hit capsules must use this same origin and rotation. out may alias seatPosition.
- */
-export function mountOrigin(solved: Solved, seatPosition: Numbers, actorRotation: Numbers, out: Numbers, pelvis: Numbers = solved.pos): void {
-  const x = seatPosition[0]!, y = seatPosition[1]!, z = seatPosition[2]!;
-  quatRotate(actorRotation, 0, pelvis[B_HIPS * 3]!, pelvis[B_HIPS * 3 + 1]!, pelvis[B_HIPS * 3 + 2]!, out, 0);
-  out[0] = x - out[0]!;
-  out[1] = y - out[1]!;
-  out[2] = z - out[2]!;
-}
-
 /** Small keyframe sets, authored once with the existing builder rather than rebuilt for every pedestrian each tick. */
 function keyframes(id: string, poses: readonly Pose[]): Clip {
   const rot = new Float32Array(poses.length * HUMAN_BONES * 4);
@@ -162,31 +151,6 @@ function keyframes(id: string, poses: readonly Pose[]): Clip {
     root.set(poses[f]!.root, f * 3);
   }
   return { id: "human/mount/" + id, bones: HUMAN_BONES, frames: poses.length, loop: false, rot, root };
-}
-
-function seated(driver: boolean, steering = 0): Pose {
-  const b = new PoseBuilder().hips(0, 0.62, 0);
-  for (const side of [1, -1] as const) {
-    const left = side === 1;
-    b.aim(left ? B_UPPER_LEG_L : B_UPPER_LEG_R, side * 0.08, -0.15, 1);
-    // Shins reach into the footwell. Near-vertical shins put the foot capsules through a low compact's floor.
-    b.aim(left ? B_LOWER_LEG_L : B_LOWER_LEG_R, 0, -0.6, 0.8);
-    b.level(left ? B_FOOT_L : B_FOOT_R).turn(left ? B_FOOT_L : B_FOOT_R, -10);
-    b.aim(left ? B_UPPER_ARM_L : B_UPPER_ARM_R, side * 0.1, driver ? -0.58 - steering * side * 0.18 : -0.95, driver ? 0.85 : 0.2);
-    b.aim(left ? B_LOWER_ARM_L : B_LOWER_ARM_R, -side * (driver ? 0.35 : 0.1), driver ? -steering * side * 0.6 : -0.3, 1);
-    b.level(left ? B_HAND_L : B_HAND_R);
-  }
-  return b.pose;
-}
-
-/** Abdominal contact at capsule centre: knees and elbows fold away from the tail. */
-function impaled(): Pose {
-  return new PoseBuilder().hips(0, .9, 0)
-    .turn(B_HIPS, -12).turn(B_SPINE, 24).turn(B_CHEST, 12).turn(B_NECK, -16).turn(B_HEAD, -8)
-    .aim(B_UPPER_LEG_L, .25, -.9, .35).aim(B_LOWER_LEG_L, .05, -.65, -.75).level(B_FOOT_L)
-    .aim(B_UPPER_LEG_R, -.2, -.75, .5).aim(B_LOWER_LEG_R, -.1, -.8, -.6).level(B_FOOT_R)
-    .aim(B_UPPER_ARM_L, .55, -.4, .7).aim(B_LOWER_ARM_L, -.6, -.3, -.4).level(B_HAND_L)
-    .aim(B_UPPER_ARM_R, -.55, -.3, .7).aim(B_LOWER_ARM_R, .6, -.4, -.4).level(B_HAND_R).pose;
 }
 
 /** Compact enclosed-cabin pose. Elbows stay beside the torso, hands on the lap or helicopter controls. */
