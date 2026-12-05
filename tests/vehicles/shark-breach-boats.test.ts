@@ -39,8 +39,9 @@ test("a nose resting across a boat rail slips back into the water", () => {
   const { h, a, e, air } = riddenShark();
   try {
     const boat = h.host.spawnVehicle("core:boat", 96, 110, 1, Math.PI / 2);
-    const { hullBoxes } = h.reg.vehicle[a.kind[boat]!]!.spec;
-    const rail = a.z[boat]! + Math.min(...hullBoxes.map(box => box.at[0] - box.half[0]));
+    const def = h.reg.vehicle[a.kind[boat]!];
+    if (def?.movement !== "boat") throw new Error("expected the utility launch");
+    const rail = a.z[boat]! + Math.min(...def.spec.hullBoxes.map(box => box.at[0] - box.half[0]));
     air(12.45, rail - 1.2, -1, 0);
     const before = new Body(), b = new Body(), p = h.reg.tamedMove[a.kind[e]!]!;
     a.loadBody(e, b);
