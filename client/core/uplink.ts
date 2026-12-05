@@ -15,7 +15,7 @@ const eyes = new WeakMap<ClientSession, EyeState>();
 /** The session's uplinks and signal as last told: none and no signal before the first word, and a helmet not yet refused. */
 export function uplinkOf(s: ClientSession): UplinkState {
   let u = told.get(s);
-  if (!u) told.set(s, (u = { signal: false, helmet: true, dishes: [] }));
+  if (!u) told.set(s, (u = { signal: false, helmet: true, ion: false, dishes: [] }));
   return u;
 }
 

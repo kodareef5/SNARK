@@ -2789,6 +2789,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     log: (team, text) => void tribes.writeLog(team, text),
   });
   ion.operating = (c) => (emotes.playingOf(c.ent) === CHAINS.desk.exit ? -1 : rest.seatedAt(c));
+  // Each dish's charges and wait ride the uplink's owner state, for the desk's Strike app.
+  const ionCharge = world.reg.index.get("core:ion_charge") ?? 0;
+  coverage.ionAt = (id) => {
+    const d = devices.byId.get(id), inv = d?.rec.inv;
+    return { charges: inv && ionCharge !== 0 ? inv.total(ionCharge) : 0, ready: ion.readyOf(id) };
+  };
   devices.onAdded.on((id) => ion.loaded(id));
   world.trust.alliances.changed.on(teams => {
     for (const c of game.clients) if (c?.active && !c.closed && teams.has(records.byPid.get(c.pid)?.team ?? 0)) game.replication.refillAll(c);

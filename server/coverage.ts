@@ -2,8 +2,9 @@
 // uplink module says which dishes link (`links.set`, `links.clear`); a change to a dish, an alliance or a tribe makes the
 // lists again, and nothing is stepped. A dish shared with allies is on their lists too.
 //
-// A survivor is told its tribe's dishes, whether it has signal, and whether a helmet may use it (OWN_UPLINK). Its signal
-// is asked once a second, staggered by survivor, and at once when its tribe's dishes or its own tribe change.
+// A survivor is told its tribe's dishes with their ion charges and wait, whether it has signal, whether a helmet may use it
+// and whether the ion cannon answers it (OWN_UPLINK). These are asked once a second, staggered by survivor, and at once
+// when its tribe's dishes or its own tribe change.
 
 import { TICK_RATE } from "../shared/coords.ts";
 import { OWN_UPLINK } from "../shared/net/protocol.ts";
@@ -41,6 +42,10 @@ interface Seen {
   lists: number;
   signal: boolean;
   helmet: boolean;
+  ion: boolean;
+  /** The tribe's dishes' charges and waits as last told, and a serial that moves when they change. */
+  charged: string;
+  serial: number;
 }
 
 /** Each link takes five numbers on its recipients' lists: its tribe, x, z, reach squared and its dish's id. */
@@ -68,6 +73,8 @@ export class Coverage {
   private serial = 0;
   private readonly watched = new Map<number, Watched>();
   private readonly seen = new WeakMap<Client, Seen>();
+  /** A dish's ion charges and the tick it may fire again; the host sets it once the cannon is made. */
+  ionAt: (id: number) => { charges: number; ready: number } = () => ({ charges: 0, ready: 0 });
 
   constructor(world: ServerWorld, game: GameServer, bus: Bus, dishAt: DishAt) {
     this.world = world;
@@ -83,7 +90,7 @@ export class Coverage {
       version: (c, rec) => {
         const team = rec.team, stamp = this.stamps.get(team) ?? 0;
         let s = this.seen.get(c);
-        if (!s) this.seen.set(c, (s = { team: -1, stamp: -1, lists: -1, signal: false, helmet: false }));
+        if (!s) this.seen.set(c, (s = { team: -1, stamp: -1, lists: -1, signal: false, helmet: false, ion: false, charged: "", serial: 0 }));
         if (s.team !== team || s.stamp !== stamp || s.lists !== this.recomputes || (this.world.tick + c.pid) % TICK_RATE === 0) {
           [s.team, s.stamp, s.lists] = [team, stamp, this.recomputes];
           const e = c.ent, x = e >= 0 ? this.world.ents.x[e]! : 0, z = e >= 0 ? this.world.ents.z[e]! : 0;
@@ -91,12 +98,20 @@ export class Coverage {
           s.signal = dish !== 0;
           // The dish's module says whether a helmet may look through it here (UplinkHelmetLink, its ranks).
           s.helmet = dish !== 0 && this.ask("view", { pid: c.pid, device: dish, team, x, z, helmet: true }) === "";
+          s.ion = dish !== 0 && this.ask("ion", { pid: c.pid, device: dish, team, x, z }) === "";
+          let charged = "";
+          for (const d of this.rows.get(team) ?? NONE) {
+            const k = this.ionAt(d.id);
+            charged += `${k.charges}:${k.ready},`;
+          }
+          if (charged !== s.charged) [s.charged, s.serial] = [charged, s.serial + 1];
         }
-        return stamp * 4 + (s.signal ? 2 : 0) + (s.helmet ? 1 : 0);
+        return (stamp * 1024 + (s.serial & 127)) * 8 + (s.signal ? 4 : 0) + (s.helmet ? 2 : 0) + (s.ion ? 1 : 0);
       },
       write: (w, c, rec) => {
         const s = this.seen.get(c);
-        writeUplinks(w, s?.signal ?? false, s?.helmet ?? false, this.rows.get(rec.team) ?? NONE);
+        const rows = (this.rows.get(rec.team) ?? NONE).map((d) => ({ ...d, ...this.ionAt(d.id) }));
+        writeUplinks(w, s?.signal ?? false, s?.helmet ?? false, s?.ion ?? false, rows);
       },
     });
   }
@@ -196,7 +211,7 @@ export class Coverage {
       const link = this.links.get(id);
       let list = rows.get(at.team);
       if (!list) rows.set(at.team, (list = []));
-      list.push({ id, x: at.x, z: at.z, reach: link?.radius ?? 0, state: link ? UPLINK_LINKED : at.state });
+      list.push({ id, x: at.x, z: at.z, reach: link?.radius ?? 0, state: link ? UPLINK_LINKED : at.state, charges: 0, ready: 0 });
       if (!link) continue;
       const recipients = link.allies ? this.world.trust.alliances.alliesOf(at.team) : new Set<number>();
       recipients.add(at.team);
