@@ -1,6 +1,6 @@
 import { logTo } from "./early-log.ts";
 import type { ReportBuild } from "../../shared/report.ts";
-import { launchKey, readLaunch } from "../core/entry-state.ts";
+import { launchKey, placeKey, readLaunch, readPlace } from "../core/entry-state.ts";
 import { SETTLED_MS, backAddress, readComeback, readReady, waitKey, waitOut, type Comeback } from "../core/waiting.ts";
 import type { Ready } from "../../shared/ready.ts";
 import { SESSION_CREATING, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_OK, TEXT_NOTICE } from "../../shared/net/protocol.ts";
@@ -83,6 +83,16 @@ if(launch?.intent==="create"){
   entryBack.href = "./?screen=create";
   entryBack.textContent = "Return to character creation";
 }
+/**
+ * Where the body is likely to be before the welcome says: a new survivor's chosen spawn, where the roster had a survivor
+ * resumed, or where this device last saw it. A wrong guess costs only the bytes of its ground.
+ */
+function nearGuess(spawns: readonly { readonly x: number; readonly z: number }[]): { x: number; z: number } | null {
+  if (launch?.intent === "create") return spawns[launch.spawn ?? -1] ?? null;
+  if (launch?.x !== undefined && launch.z !== undefined) return { x: launch.x, z: launch.z };
+  const name = arrival ? null : launch?.name ?? params.get("name");
+  try { return name ? readPlace(localStorage.getItem(placeKey(location.pathname, name))) : null; } catch { return null; }
+}
 async function boot(): Promise<void> {
   // Every file the first frame needs is asked for before anything else runs, and index.html asked for most of them already.
   // The server names its map's head, which holds the whole map coarse. Its landmarks' definitions come first, then the ground
@@ -94,10 +104,11 @@ async function boot(): Promise<void> {
     wait: (ms) => new Promise((go) => setTimeout(go, ms)),
     every: (ms) => new Promise((go) => setTimeout(go, ms)),
     pause: nextTask(new MessageChannel()),
+    near: (head) => nearGuess(head.spawns),
   }));
   const manifestText = fetchText(fetch, "assets/manifest.json"), skyBytes = fetchBytes(fetch, SKY_FILE), content = fetchContent(fetch, __CONTENT_FILE__);
-  // The reaction curves come as their own file after the first frame. A world is joined once they are held, so a
-  // stagger is drawn as the server judges it.
+  // The reaction curves come as their own file, which index.html asks for beside the script. A world is joined once they
+  // are held, so a stagger is drawn as the server judges it.
   const reactionCurves = import("../../shared/anim/reaction-late.ts");
   // The socket opens once the landmarks' definitions are in, so its handshake runs while they are read. The server waits 5 s
   // for a hello, and a socket it gave up on is opened again.
@@ -110,7 +121,6 @@ async function boot(): Promise<void> {
   const loader = await loading, { head, hf, nodes, content: land } = loader.staged;
   showStage(1);
   const { reg, manifest, pack } = await withLandmarks(fetch, land, await content, core, parsePack(new Uint8Array(await bootBytes)));
-  const silent = fetchSounds(fetch, manifest);
   const port = new WorkerPort(manifest, "assets", tierOf(DEFAULT_TIER).diskBytes, params.get("assetnet"));
   giveSky(new Uint8Array(await skyBytes));
   const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
@@ -195,15 +205,12 @@ async function boot(): Promise<void> {
   const surfaces = checks ? new checks.SelfcheckSurfaces(manifest, port) : null;
   const app = new GameApp(session, reg, pack, playUi(), { manifest, port: surfaces ?? port });
   app.mapLoader = loader;
-  // The data utility's record of each frame comes as its own file, which the first frame does not wait for (D899).
-  void import("../core/assets/frames.ts").then((m) => (app.frames = new m.FrameRing()));
   // The debug bar's part that needs the browser, fetched once the bar is first on; it takes the page's log from then.
   const pageBuild = typeof __PAGE_BUILD__ === "object" ? __PAGE_BUILD__ : undefined;
   app.debugPort = () => import("../debug/debug-port.ts").then((m) => m.debugPort(canvas, renderer, PassClock, logTo, pageBuild));
   const previous=session.onResult;
   session.onResult=(seq,result)=>{previous?.(seq,result);if(createSeq && seq===createSeq && result!==RESULT_OK)createFailed=true;};
   if (params.has("trip")) void import("../core/trip.ts").then(({ TripProbe }) => TripProbe.watch(app, head.counts, globalThis as unknown as Record<string, unknown>, (go) => void requestAnimationFrame(go)));
-  void silent.then((why) => why && app.ui.console.print(`no sounds: ${why}`));
   session.prediction.enabled = selfcheck;
   // A development world keeps the page's record of play from its first frame and is sent it off the game's socket (server/playlog.ts).
   if (!device) void fetch("__play").then((r) => r.status === 204 && session.prediction.start((report) => void fetch("__play", { method: "POST", body: report, keepalive: true }).catch(() => {})), () => {});
@@ -215,6 +222,8 @@ async function boot(): Promise<void> {
   // A measurement run neither reads nor writes the player's saved interface preferences.
   const measured = selfcheck || bench !== null || device !== null || orders !== null;
   const save = (): void => { if (!measured) try { localStorage.setItem("snark.interface", app.ui.settings.interfacePreferences()); if (app.hammer) localStorage.setItem("snark.templates", app.hammer.templates.serialize()); } catch {} };
+  /** Where the body is, kept for this page's next join (nearGuess). */
+  const keepPlace = (): void => { const at = session.place; if (!measured && at && session.name) try { localStorage.setItem(placeKey(location.pathname, session.name), JSON.stringify({ x: Math.round(at.x), z: Math.round(at.z) })); } catch {} };
   if (!measured) try { app.ui.settings.restoreInterface(localStorage.getItem("snark.interface")); } catch {}
   // The templates the template hammer has copied are kept on this device, beside the interface's preferences. The hammer
   // is given them when the editor's code comes (editor-load.ts).
@@ -222,6 +231,7 @@ async function boot(): Promise<void> {
   app.copyText = (text) => void navigator.clipboard?.writeText(text).catch(() => {});
   addEventListener("pagehide", () => {
     save();
+    keepPlace();
     session.close();
   });
   addEventListener("pageshow", event => {
@@ -234,16 +244,6 @@ async function boot(): Promise<void> {
   app.ui.settings.touchFirst = matchMedia("(pointer: coarse)").matches;
   if (app.ui.settings.touchFirst) session.parkMost = PARK_CHUNKS_TOUCH;
   if (app.ui.settings.touchFirst) app.ui.inputDevice = 2;
-  // The textures the card makes come as a file of their own, which the first frame does not wait for; a touch-first device makes none.
-  if (!app.ui.settings.touchFirst) void import("../core/texgen/late.ts").then((m) => renderer.makeWith((app.texgen = m.texgen(renderer.gl))), () => {});
-  // A map with an orb fetches its screens as a file of their own: their program is begun when it lands.
-  if (head.orbs?.length) void import("../core/render/orb-late.ts").then(() => renderer.late(), () => {});
-  // Water thrown up as meshes and the baked splashes come as a file of their own: until it lands a hit is its particles alone.
-  void import("../core/render/splash-late.ts").then(() => renderer.late(), () => {});
-  // A soul ball's show comes as a file of its own: until it lands a throw is the hands alone.
-  void import("../core/soul-late.ts").catch(() => {});
-  // Feet that stay planted as a body turns come as a file of their own: until it lands a body turns as one piece.
-  void import("../core/render/planted-late.ts").catch(() => {});
   // What the screen's own edges take (a notch, a home bar), which the page's padding measures: the interface keeps clear of them.
   const edges = (): void => { const s = getComputedStyle(document.body); [s.paddingLeft, s.paddingTop, s.paddingRight, s.paddingBottom].forEach((side, i) => (app.insets[i] = parseFloat(side) || 0)); };
   edges();
@@ -294,8 +294,6 @@ async function boot(): Promise<void> {
   // The world's sounds and the voices share one audio context.
   const sound = SoundIo.supported ? new SoundIo(app.ui.settings.touchFirst) : null;
   app.sound = sound;
-  // A map with an orb plays its screen's video through a file of its own.
-  if (head.orbs?.length) void import("./screen-video.ts").then((m) => (app.screenHost = m.videoHost(sound)), () => {});
   // A visible prop screen fetches its player and browser adapter together.
   app.loadFaces = () => import("./screen-faces.ts").then((m) => m.createFaceScreens());
   // Prints on garments are fetched and decoded by the page.
@@ -366,6 +364,28 @@ async function boot(): Promise<void> {
   let savedTemplates = -1;
   // Where each frame was, for the debug bar's chart of it (App.shellMarks).
   const marks = app.shellMarks;
+  /**
+   * The code and files the first frame did not wait for, asked for once it is drawn, each its own file: shots' strikes and
+   * splashes first, as a fight may be under way, then the sounds, as a page starts muted, then the rest.
+   */
+  const askLate = (): void => {
+    // Water thrown up as meshes and the baked splashes: until they land a hit is its particles alone.
+    void import("../core/render/splash-late.ts").then(() => renderer.late(), () => {});
+    app.askLate();
+    void fetchSounds(fetch, manifest).then((why) => why && app.ui.console.print(`no sounds: ${why}`));
+    // A soul ball's show: until it lands a throw is the hands alone.
+    void import("../core/soul-late.ts").catch(() => {});
+    // Feet that stay planted as a body turns: until they land a body turns as one piece.
+    void import("../core/render/planted-late.ts").catch(() => {});
+    // The textures the card makes; a touch-first device makes none.
+    if (!app.ui.settings.touchFirst) void import("../core/texgen/late.ts").then((m) => renderer.makeWith((app.texgen = m.texgen(renderer.gl))), () => {});
+    // A map with an orb: its screens, whose program is begun when they land, and the video they play.
+    if (head.orbs?.length) void import("../core/render/orb-late.ts").then(() => renderer.late(), () => {});
+    if (head.orbs?.length) void import("./screen-video.ts").then((m) => (app.screenHost = m.videoHost(sound)), () => {});
+    // The data utility's record of each frame (D899).
+    void import("../core/assets/frames.ts").then((m) => (app.frames = new m.FrameRing()), () => {});
+  };
+  let lateAsked = false;
   // When the first frame began and ended, which a bench reads beside the warm draws (tools/bench/people-arrive.ts).
   let firstFrame: number[] | null = null;
   if (bench) Object.assign(globalThis, { snarkWarm: () => ({ firstFrame, warmedAt: renderer.warmedAt, warmDraws: renderer.warmDraws, errors: renderer.errors, firsts }) });
@@ -430,6 +450,10 @@ async function boot(): Promise<void> {
     if (packet.lit) surfaces?.start();
     renderer.draw(packet);
     firstFrame ??= [t0, performance.now()];
+    if (!lateAsked) {
+      lateAsked = true;
+      askLate();
+    }
     if (now >= nextCityLoad) {
       nextCityLoad = Infinity;
       void import("../core/render/city-late.ts").catch(() => { nextCityLoad = performance.now() + 5000; });

@@ -1,11 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliDecompressSync } from "node:zlib";
 import { CORE_CONTENT, CORE_PACK } from "../../content/core.ts";
 import { createHost, type Host } from "../../server/host.ts";
-import { mapRoutes } from "../../server/main.ts";
+import { landmarkLink, mapRoutes } from "../../server/main.ts";
 import { createMapWorld, provingFile } from "../../server/world.ts";
 import { compilePacks } from "../../shared/content/packs.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
@@ -36,7 +36,16 @@ test("joining asks for the map and its landmarks before the game script runs", (
   expect(route.link).toContain(`<map/${head.name}>`);
   expect(route.link).toContain(`<map/${landmark.name}>`);
   expect(route.link).not.toContain("ground.");
+  expect(route.landmarks).toEqual(["dock"]);
   route.close();
+  // The page is told the landmarks' manifests and boot files as the built client names them: a boot file two name once,
+  // and nothing of a landmark not built.
+  const client = join(dir, "landmark-client");
+  mkdirSync(join(client, "assets/landmarks"), { recursive: true });
+  for (const name of ["dock", "pier"]) writeFileSync(join(client, "assets/landmarks", `${name}.json`), JSON.stringify({ boot: 0, files: [{ name: "landmark.boot.0123456789abcdef.snpk" }] }));
+  const at = (f: string): string => `<assets/landmarks/${f}>; rel=preload; as=fetch; crossorigin`;
+  expect(landmarkLink(client, ["dock", "pier", "gone"])).toBe([at("dock.json"), at("landmark.boot.0123456789abcdef.snpk"), at("pier.json")].join(", "));
+  expect(landmarkLink(client, [])).toBe("");
 });
 
 test("a new map is a file: a flat one made here runs a server, is served as a browser fetches it, and is walked on", async () => {
