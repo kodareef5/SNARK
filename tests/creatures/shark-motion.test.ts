@@ -106,6 +106,39 @@ test("both game turns bank the pectorals and preserve the sprint stroke", () => 
   expect(right.sweep).toBeCloseTo(left.sweep, 2);
 });
 
+test("the surge tucks the fins before the last stroke opens them for the glide", () => {
+  const surge = shark.swimGaits.find(g => g.clip.id.endsWith("/swim_surge"))!;
+  expect(surge.speed).toBeCloseTo(9);
+  expect(surge.clip.loop).toBe(true);
+  const fin = () => point("pectoral_l", .946, -.948, -.345)[2]!;
+  sample("swim_surge", 4);
+  const tucked = fin();
+  sample("jump", 8);
+  expect(snout()[1]).toBeGreaterThan(1.25);
+  expect(fin()).toBeGreaterThan(tucked + .15);
+  sample("fall", 0);
+  expect(fin()).toBeGreaterThan(tucked + .32);
+  const left = tail()[0]!;
+  sample("fall", 30);
+  expect(left - tail()[0]!).toBeGreaterThan(.15);
+  expect(fin()).toBeGreaterThan(tucked + .32);
+});
+
+test("water entry takes two strokes and the beached shark folds its low fins", () => {
+  const stroke = (frame: number) => { sample("land_swim", frame); return tail()[0]!; };
+  expect(stroke(12) - stroke(4)).toBeGreaterThan(1);
+  expect(stroke(28) - stroke(20)).toBeGreaterThan(.65);
+  for (const [name, frame] of [["land", 8], ["idle", 0]] as const) {
+    sample(name, frame);
+    for (const [side, sign] of [["l", 1], ["r", -1]] as const) {
+      const fin = point("pectoral_" + side, sign * .946, -.948, -.345);
+      expect(fin[1]).toBeGreaterThan(.86);
+      expect(fin[2]).toBeLessThan(0);
+    }
+    expect(point("caudal_lower", 0, -.504, -.379)[1]).toBeGreaterThan(.86);
+  }
+});
+
 test("depth trim follows the water state and eases through a reversal", () => {
   const state = swimming(), gait = new Gait();
   state.speed = 5;
