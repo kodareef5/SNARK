@@ -1,7 +1,7 @@
 // `bun run site`: the lobby site as plain files in site/dist, for any static host. site/site.json says whose site it
-// is and which lists it reads; site/page holds the pages.
+// is and which lists it reads; site/page holds the page.
 //
-//   bun run site                      the pages, their stylesheet, their script and their pictures
+//   bun run site                      the page with the changelog in it, its stylesheet, script, pictures and font
 //   bun run site -- --wiki [folder]   and a built wiki (client/dist/wiki) with the small files it names beside it
 //   bun run site -- --deploy <folder> [--name <worker>] [--domain example.org]...
 //                                     and what a Cloudflare deploy reads, in a folder of its own (site/README.md)
@@ -9,13 +9,17 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { linkOf } from "../server/site.ts";
+import { titleReleases } from "./build-entry.ts";
+import { fontFaces, hudFaces } from "./ui/assets.ts";
 import { addressesOf } from "./wiki/links.ts";
-import { BASE } from "./wiki/html.ts";
+import { BASE, SOURCE } from "./wiki/html.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
-const PAGES = ["index.html", "host/index.html"];
-/** The pictures the pages show, each from where git keeps it. */
-const PICTURES = { hero: "docs/media/sunset.webp", emblem: "client/entry/media/snark-emblem.webp" };
+const PAGES = ["index.html"];
+/** The pictures the page shows, each from where git keeps it: the title's poster by orientation, and the emblem. */
+const PICTURES = { poster: "site/page/media/title.webp", posterTall: "site/page/media/title-portrait.webp", emblem: "client/entry/media/snark-emblem.webp" };
+/** How many of the newest releases the changelog shows open. */
+const RELEASES_OPEN = 2;
 /** The most one file a wiki names beside itself may weigh and still be copied with it. */
 export const WIKI_FILE_MOST = 4 * 1024 * 1024;
 /** What a wiki names that is never copied with it, and why. */
@@ -94,11 +98,30 @@ export function linksLine(links: readonly (readonly [label: string, href: string
   return links.filter(([, href]) => href !== "").map(([label, href]) => `<a href="${esc(href)}"${href.startsWith("/") ? "" : ' rel="noopener"'}>${esc(label)}</a>`).join("");
 }
 
-/** The preferred hosts as both pages show them, or nothing when the site names none. */
+/** The preferred hosts as the page shows them under its hosting words, or nothing when the site names none. */
 export function hostsBlock(hosts: readonly SiteHost[]): string {
   if (hosts.length === 0) return "";
   const rows = hosts.map((h) => `<li><a href="${esc(h.url)}" rel="noopener">${esc(h.name)}</a>${h.note ? `<span>${esc(h.note)}</span>` : ""}</li>`);
-  return `<div class="hosts"><h2>Places to rent or run a world</h2><ul>${rows.join("")}</ul></div>`;
+  return `<div class="hosts"><h3>Places to rent or run a world</h3><ul>${rows.join("")}</ul></div>`;
+}
+
+/**
+ * Where the page's hosting words send a reader: the repository to clone, its licence and its hosting guide. A site
+ * whose repository link is a GitHub repository names its own; any other names the game's.
+ */
+export function sourceOf(repository: string): { repository: string; clone: string; licence: string; guide: string } {
+  const at = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+?(?:\.git)?\/?$/.test(repository) ? repository.replace(/(\.git)?\/?$/, "") : SOURCE;
+  return { repository: at, clone: `git clone ${at}.git`, licence: `${at}/blob/main/LICENSE`, guide: `${at}/blob/main/deploy/README.md` };
+}
+
+/** The changelog as the page shows it, laid out as the title's: each release with its features, the newest `open` of them open. */
+export function changelogBlock(releases: ReturnType<typeof titleReleases>, open = RELEASES_OPEN): string {
+  // A setting's name between backticks is shown as code.
+  const line = (text: string): string => esc(text).replace(/`([^`]+)`/g, "<code>$1</code>");
+  return releases.map((r, i) => {
+    const groups = r.groups.map((g) => `<h4>${esc(g.feature)}</h4><ul>${g.bullets.map((b) => `<li>${line(b)}</li>`).join("")}</ul>`);
+    return `<details${i < open ? " open" : ""}><summary><h3>${esc(r.version)} <time datetime="${esc(r.date)}">${esc(r.date)}</time></h3></summary>${groups.join("")}</details>`;
+  }).join("\n");
 }
 
 export interface WikiTakes {
@@ -192,7 +215,15 @@ export async function buildSite(site: Site, out: string, wiki?: string): Promise
   const pictures = Object.fromEntries(Object.entries(PICTURES).map(([name, from]) => {
     const bytes = readFileSync(join(ROOT, from));
     return [name, write(hashed(`${name}.webp`, bytes), bytes)];
-  }));
+  })) as Record<keyof typeof PICTURES, string>;
+  // The game's own face at the game's own addresses, with its licence beside it.
+  const faces = hudFaces();
+  for (const face of faces) write(face.url, face.bytes);
+  const fontLicence = write("assets/hud-font-license.txt", readFileSync(join(ROOT, "assets/raw/fonts/barlow/OFL.txt")));
+  // The package's version is read, not imported, as the title's build reads it.
+  const version = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string }).version;
+  const releases = titleReleases(readFileSync(join(ROOT, "CHANGELOG.txt"), "utf8"), version);
+  const source = sourceOf(site.links.repository);
   // A link to a path of this site is shown only where the site has something there.
   const there = (href: string): boolean => !href.startsWith("/") || existsSync(join(out, href, href.endsWith("/") ? "index.html" : ""));
   const gone = (["wiki", "repository"] as const).filter((key) => !there(site.links[key]));
@@ -203,6 +234,14 @@ export async function buildSite(site: Site, out: string, wiki?: string): Promise
     css: write(hashed("site.css", css), css),
     js: write(hashed("lobby.js", script), script),
     ...pictures,
+    // What the page paints before its stylesheet comes: the face, and the poster by orientation.
+    first: `${fontFaces("Barlow", faces, "font-weight: 100 900; font-display: swap;")}\nhtml{background:#0b192c}:root{--poster:url("${pictures.poster}");--poster-tall:url("${pictures.posterTall}")}`,
+    font: faces[0]!.url,
+    fontLicence,
+    release: esc(releases[0]!.version.slice(1)),
+    changelog: changelogBlock(releases),
+    clone: esc(source.clone),
+    source: linksLine([["Source code", source.repository], ["MIT licence", source.licence], ["Hosting guide", source.guide]]),
     hosts: hostsBlock(site.hosts),
     links: linksLine([["Wiki", there(site.links.wiki) ? site.links.wiki : ""], ["Source code", there(site.links.repository) ? site.links.repository : ""], ["Discord", site.links.discord]]),
   };
