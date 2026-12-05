@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { makeBase, makeBaseWork, type BaseJob, type BaseSource } from "../../client/core/render/base-bake.ts";
+import { BASES_CODE } from "../../client/core/render/base-load.ts";
 import { baseBuffers } from "../../client/core/render/base-work.ts";
 import { BaseDraws } from "../../client/core/render/base-draw.ts";
 import { HeldTops } from "../../client/core/render/blocks.ts";
@@ -212,6 +213,49 @@ test("a turned base and its trims keep their colours and outline within a pixel"
   expect(hasMesh(original.frame(true))).toBe(false);
   expect(original.raster.pickKind.filter(k => k === PICK_STRUCTURE).length).toBeGreaterThan(300);
   expect([missingPixels(made.raster, original.raster), missingPixels(original.raster, made.raster)]).toEqual([0, 0]);
+});
+
+test("a base draws by its instances until its code comes, then by its mesh", () => {
+  const { w } = baseYard();
+  const code = BASES_CODE.late;
+  BASES_CODE.late = null;
+  try {
+    const early = baseView(w, true), original = baseView(w, false);
+    early.settle();
+    original.settle();
+    expect(hasMesh(early.frame(true))).toBe(false);
+    original.frame(true);
+    expect([missingPixels(early.raster, original.raster), missingPixels(original.raster, early.raster)]).toEqual([0, 0]);
+    BASES_CODE.late = code;
+    early.settle();
+    expect(hasMesh(early.frame(true))).toBe(true);
+  } finally {
+    BASES_CODE.late = code;
+  }
+});
+
+test("chunks laid before the bases' code are laid again one a frame, with plates", () => {
+  const w = flatWorld(8);
+  for (const x of [146, 210, 274]) {
+    const f = baseAt(w.structs, x, 6, 145, 0);
+    putAt(w.structs, w.reg, f, "core:foundation_stone", CLS_SQUARE, [0, 0, 0, 0], 0, 0);
+    putAt(w.structs, w.reg, f, "core:wall_stone", CLS_EDGE, [0, 0, 0, 0], 0, 0);
+  }
+  const code = BASES_CODE.late;
+  BASES_CODE.late = null;
+  try {
+    const view = baseView(w, true);
+    view.scene.layOutMs = 0;
+    const batches = () => [...view.scene.batches.values()];
+    const roomless = (): number => batches().filter((b) => !b.sized && b.rooms === null).length;
+    for (let f = 0; f < 4; f++) view.frame();
+    expect([batches().length, roomless(), batches().filter((b) => b.plates.length > 0).length]).toEqual([3, 3, 0]);
+    BASES_CODE.late = code;
+    expect([0, 1, 2].map(() => (view.frame(), roomless()))).toEqual([2, 1, 0]);
+    expect(batches().filter((b) => b.plates.length > 0).length).toBe(3);
+  } finally {
+    BASES_CODE.late = code;
+  }
 });
 
 test("a merged wall darkens when hit and vanishes in the frame it goes", () => {

@@ -130,7 +130,7 @@ export interface ChunkBatch {
   blocks: number;
   /** Per range, the first instance of each block and the end of the last. */
   cellFirst: Uint32Array;
-  /** A chunk of pieces' rooms, kept to be brought up to date at its next rebuild. Null for nodes. */
+  /** A chunk of pieces' rooms, kept to be brought up to date at its next rebuild. Null for nodes, and for pieces laid out before the bases' code came. */
   rooms: Rooms | null;
   /** Per door slot, its DOOR_ flags when the rooms were found; frontier doors shut then and open now; doors not as then, and the frame they last changed at (Scene.now). */
   doors: Map<number, number> | null;
