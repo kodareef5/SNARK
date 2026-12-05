@@ -9,6 +9,10 @@ export type Tags = Record<string, string | number>;
 export interface Listed {
   name: string;
   map: string;
+  /** The map's id (core:miami), by which a list finds its picture and the wiki its page, or "". */
+  mapId: string;
+  /** The release the world runs (0.0.18), or "". */
+  version: string;
   players: number;
   max: number;
   password: boolean;
@@ -26,6 +30,15 @@ export const TAGS_MAX = 12;
 const TAG_NAME = /^[a-z][a-z0-9-]{0,23}$/;
 const TAG_VALUE_MAX = 40;
 const DISCORD = /^https:\/\/(discord\.gg\/[A-Za-z0-9-]{2,32}|discord\.com\/invite\/[A-Za-z0-9-]{2,32})$/;
+const MAP_ID = /^[a-z][a-z0-9_-]{0,31}:[a-z][a-z0-9_-]{0,47}$/;
+const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+
+/** The list `--list` names: the one a host joins without naming any. "" until it has an address. */
+export const OFFICIAL_DIRECTORY = "";
+
+/** A map's id or a release as given, or "" for anything else. */
+export const mapIdOf = (raw: unknown) => (typeof raw === "string" && MAP_ID.test(raw) ? raw : "");
+export const versionOf = (raw: unknown) => (typeof raw === "string" && VERSION.test(raw) ? raw : "");
 
 /** Words as a list shows them: no control or formatting characters (bidirectional overrides among them), one space between words. */
 export const plain = (raw: unknown) =>
@@ -68,5 +81,5 @@ export function listing(w: Record<string, unknown>): Listed | null {
     players = Number(w.players),
     max = Number(w.max);
   if (!name || !map || !Number.isInteger(players) || !Number.isInteger(max) || players < 0 || max < 1 || max > 10000 || players > max) return null;
-  return { name, map, players, max, password: w.password === true, pve: w.pve === true, about: plain(w.about).slice(0, ABOUT_MAX), discord: discordOf(w.discord), tags: tagsOf(w.tags) };
+  return { name, map, mapId: mapIdOf(w.mapId), version: versionOf(w.version), players, max, password: w.password === true, pve: w.pve === true, about: plain(w.about).slice(0, ABOUT_MAX), discord: discordOf(w.discord), tags: tagsOf(w.tags) };
 }
