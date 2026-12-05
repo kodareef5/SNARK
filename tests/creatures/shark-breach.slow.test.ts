@@ -130,6 +130,7 @@ test("a fallen shark swims out from under a low shelf once its field opens", () 
       h.world.structs.add(kind, 96 + x, 12, 98 + z, 0, 7, 1);
       if (Math.abs(x) <= 3 && Math.abs(z) <= 3) h.world.structs.add(kind, 96 + x, 10.2, 98 + z, 0, 7, 1);
     }
+    h.host.setSetting("BreachHopSpeed", "0");
     const field = h.world.shells!.add(96, 11, 98, 3, 7, 0, FIELD_BAR_OUT, h.world.tick);
     air(10.6, 98, -.3, 0);
     Object.assign(stepOut, { breachHit: 8, breachNx: 0, breachNy: 1, breachNz: 0, breachRef: -1 });

@@ -63,6 +63,7 @@ interface Down {
   ticks: number;
   wet: number;
   nextRise: number;
+  farther?: number;
   exit?: { x: number; y: number; z: number };
   revision: number;
   /** The revision it went down at: what a client was sent before it is of an earlier fall. */
@@ -458,16 +459,20 @@ export class Falls {
     const feet = mid - rag.skel.capR[rag.def.bone[0]!]! * d.size;
     const r = move.radius, h = move.height, yaw = ents.yaw[d.e]! * TAU / 65536;
     const team = ents.team[d.e]!, standing = world.standingOf?.(d.e) ?? null;
+    const swimming = mid < world.hf.waterAt(x, z);
+    const rightingSpeed = swimming ? move.swimSpeed * move.swimSprintMul : move.breach!.raw.hopSpeed;
     const pushToward = (px: number, y: number, pz: number): boolean => {
+      if (px < r || pz < r || px > world.hf.sizeX - r || pz > world.hf.sizeZ - r) return false;
       const dx = px - x, dz = pz - z, distance = Math.hypot(dx, dz), drop = Math.max(0, feet - y);
       if (!placeFree(world, px, y, pz, r, h) || !placeFree(world, px, y, pz, r, 2 * r + drop)) return false;
-      if (distance > r && castWorld(world, x, mid, z, dx / distance, 0, dz / distance, distance, true) !== HIT_NONE) return false;
-      if (shellBetween(world, x, feet, z, px, feet, pz, r, h, team, standing) ||
+      const ahead = Math.min(distance, 16), part = distance ? ahead / distance : 0;
+      if (distance > r && castWorld(world, x, mid, z, dx / distance, 0, dz / distance, ahead, true) !== HIT_NONE) return false;
+      if (shellBetween(world, x, feet, z, x + part * dx, feet, z + part * dz, r, h, team, standing) ||
           shellBetween(world, px, feet, pz, px, y, pz, r, h, team, standing)) return false;
       const sideways = distance > .05;
       if (!sideways && drop <= .05) return false;
       const vx = sideways ? dx / distance : 0, vz = sideways ? dz / distance : 0, vy = sideways ? 0 : -1;
-      const speed = Math.max(0, move.breach!.raw.hopSpeed - (vx * rag.v[0]! + vy * rag.v[1]! + vz * rag.v[2]!));
+      const speed = Math.max(0, rightingSpeed - (vx * rag.v[0]! + vy * rag.v[1]! + vz * rag.v[2]!));
       if (!speed) return true;
       rag.launch(vx * speed, vy * speed, vz * speed, 0, 0, 0);
       d.fall.ticks = 0;
@@ -475,7 +480,8 @@ export class Falls {
       return true;
     };
     if (d.exit && pushToward(d.exit.x, d.exit.y, d.exit.z)) return true;
-    for (const distance of [0, 1, 2, 4, 8, 16]) {
+    const farther = d.farther ?? 32;
+    for (const distance of [0, 1, 2, 4, 8, 16, farther]) {
       for (let i = 0; i < (distance ? 16 : 1); i++) {
         const angle = yaw + TAU * i / 16, px = x + detSin(angle) * distance, pz = z + detCos(angle) * distance;
         for (const drop of distance ? [0, h / 2, h] : [h / 2, h]) {
@@ -485,6 +491,8 @@ export class Falls {
         }
       }
     }
+    // A wide shelf may take several tries to see past. Probe one farther ring on each retry.
+    d.farther = farther > Math.max(world.hf.sizeX, world.hf.sizeZ) ? 32 : farther * 2;
     return false;
   }
 

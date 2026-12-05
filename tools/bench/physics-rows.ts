@@ -6,7 +6,7 @@
 // a body (server/vehicle-contacts.ts).
 //
 // `bun tools/bench/physics-rows.ts [--runs n] [--cpu|--thread] [--pace] [falls|breach|crowd|corpses]` runs these alone, n times each, and gives
-// each figure's median over the runs and its spread. With --cpu the lane is timed by the process's CPU time, which a
+// each figure's median and spread, and the worst breach tick across all runs. With --cpu the lane uses the process's CPU time, which a
 // machine busy with other work does not stretch. --thread times the Linux game thread alone. The default is the wall clock.
 // For a warmed 30 Hz breach run on Linux: breach --pace --warm --cores=22,23 --runs 5 (game, runtime workers).
 
@@ -448,9 +448,9 @@ export function benchFalls(section: Section, record: Row, walled: boolean, run: 
   }
 }
 
-/** Times the lane through a breach that throws every rider and mount on the same tick. */
 const BREACH_WORST = "full lane including activation, worst tick across runs";
 
+/** Times the lane through a breach that throws every rider and mount on the same tick. */
 export function benchSharkFalls(section: Section, record: Row, count: number, run: PhysicsRun): void {
   const { h, falls, pairs, strike } = sharkBridges(count, run.seed);
   try {
