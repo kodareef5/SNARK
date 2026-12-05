@@ -9,11 +9,15 @@ export interface Catalog {
   all<T>(sql: string, ...values: (string | number)[]): T[];
 }
 
-/** A listed world: what it says of itself, its public address, when it last announced, and the keeper's mark. */
+/** A listed world: what it says of itself, its public address, when it last announced, the keeper's mark and its history. */
 export interface Listing extends Listed {
   address: string;
   seen: number;
   featured: boolean;
+  /** When the list first listed it, in milliseconds since 1970. */
+  since: number;
+  /** The most players seen in each of its last hours, oldest first and ending with the hour asked for; -1 is an hour unheard. */
+  peaks: number[];
 }
 /** Reads what a world at an address says of itself, or null if nothing there is a world that asks to be listed. */
 export type ReadWorld = (address: string) => Promise<Listed | null>;
@@ -65,9 +69,40 @@ const MOST_ASKED = 30;
 const WORLD_BYTES = 65536;
 /** A quick tunnel's address, which never comes back once its tunnel stops. */
 const QUICK = /^https:\/\/[^/]+\.trycloudflare\.com\//;
+/** The hours of peaks a list keeps of a world, as a title takes them (client/core/directories.ts). */
+export const PEAKS_MOST = 24;
+const hourOf = (ms: number) => Math.floor(ms / 3_600_000);
 
-type Row = Omit<Listing, "password" | "pve" | "tags" | "featured"> & { password: number; pve: number; tags: string; hidden: number; featured: number };
-const fromRow = ({ hidden: _, ...r }: Row): Listing => ({ ...r, password: !!r.password, pve: !!r.pve, featured: !!r.featured, tags: tagsOf(JSON.parse(r.tags || "{}")) });
+/** A world's hourly peaks, oldest first, and the hour of the clock its last one is of. */
+export interface Peaks {
+  peaks: number[];
+  hour: number;
+}
+
+/**
+ * A world's peaks at the hour `hour`: each hour since its last is unheard (-1), the last is no less than `players`,
+ * and no more than PEAKS_MOST are kept. A clock that went back counts into the last hour it reached.
+ */
+export function peaksAt(had: Peaks | null, hour: number, players = -1): Peaks {
+  const peaks = had ? [...had.peaks] : [];
+  // However long a world was unheard, no more hours are filled than are kept.
+  for (let h = had ? Math.max(had.hour, hour - PEAKS_MOST) : hour; h < hour; h++) peaks.push(-1);
+  const kept = peaks.length ? peaks.slice(-PEAKS_MOST) : [-1];
+  kept[kept.length - 1] = Math.max(kept[kept.length - 1]!, players);
+  return { peaks: kept, hour: had ? Math.max(had.hour, hour) : hour };
+}
+
+type Row = Omit<Listing, "password" | "pve" | "tags" | "featured" | "peaks"> & { password: number; pve: number; tags: string; hidden: number; featured: number; peaks: string; hour: number };
+const peaksOf = (peaks: string, hour: number): Peaks => ({ peaks: JSON.parse(peaks || "[]"), hour });
+/** A row as the list gives it at the hour `hour`, its peaks rolled to then. */
+const fromRow = ({ hidden: _, hour: last, ...r }: Row, hour: number): Listing => ({
+  ...r,
+  password: !!r.password,
+  pve: !!r.pve,
+  featured: !!r.featured,
+  tags: tagsOf(JSON.parse(r.tags || "{}")),
+  peaks: peaksAt(peaksOf(r.peaks, last), hour).peaks,
+});
 
 const respond = (data: unknown, status = 200) =>
   web.Response.json(data, {
@@ -154,10 +189,10 @@ export class ServerDirectory {
   private catalog(make: boolean): Catalog | null {
     const c = this.store(make);
     if (c && !this.made) {
-      // A catalog from before listings had a map id, a release and a mark starts again.
-      c.run("DROP TABLE IF EXISTS worlds");
+      // A catalog from before a listing had its peaks starts again: a table of another shape has another name.
+      for (const old of ["worlds", "listings"]) c.run(`DROP TABLE IF EXISTS ${old}`);
       c.run(
-        "CREATE TABLE IF NOT EXISTS listings (address TEXT PRIMARY KEY, name TEXT, map TEXT, mapId TEXT, version TEXT, password INTEGER, players INTEGER, max INTEGER, seen INTEGER, hidden INTEGER NOT NULL DEFAULT 0, featured INTEGER NOT NULL DEFAULT 0, pve INTEGER, about TEXT, discord TEXT, tags TEXT)",
+        "CREATE TABLE IF NOT EXISTS listed (address TEXT PRIMARY KEY, name TEXT, map TEXT, mapId TEXT, version TEXT, password INTEGER, players INTEGER, max INTEGER, seen INTEGER, hidden INTEGER NOT NULL DEFAULT 0, featured INTEGER NOT NULL DEFAULT 0, pve INTEGER, about TEXT, discord TEXT, tags TEXT, since INTEGER, peaks TEXT, hour INTEGER)",
       );
       this.made = true;
     }
@@ -168,27 +203,27 @@ export class ServerDirectory {
   }
   /** Every world, hidden ones too, for the keeper. */
   worlds(now = Date.now()) {
-    return (this.catalog(false)?.all<Row>("SELECT * FROM listings ORDER BY address") ?? []).map((r) => ({ ...fromRow(r), hidden: !!r.hidden, online: this.online(r.seen, now) }));
+    return (this.catalog(false)?.all<Row>("SELECT * FROM listed ORDER BY address") ?? []).map((r) => ({ ...fromRow(r, hourOf(now)), hidden: !!r.hidden, online: this.online(r.seen, now) }));
   }
   /** Keep a world out of search, however often it announces, or let it back; false if the list has never heard of it. */
   hide(address: string, yes = true) {
-    return (this.catalog(false)?.run("UPDATE listings SET hidden=? WHERE address=?", Number(yes), address) ?? 0) > 0;
+    return (this.catalog(false)?.run("UPDATE listed SET hidden=? WHERE address=?", Number(yes), address) ?? 0) > 0;
   }
   /** Put a world first in search, or no longer; false if the list has never heard of it. */
   feature(address: string, yes = true) {
-    return (this.catalog(false)?.run("UPDATE listings SET featured=? WHERE address=?", Number(yes), address) ?? 0) > 0;
+    return (this.catalog(false)?.run("UPDATE listed SET featured=? WHERE address=?", Number(yes), address) ?? 0) > 0;
   }
   /** Forget a world until it next announces. */
   remove(address: string) {
-    return (this.catalog(false)?.run("DELETE FROM listings WHERE address=? AND hidden=0", address) ?? 0) > 0;
+    return (this.catalog(false)?.run("DELETE FROM listed WHERE address=? AND hidden=0", address) ?? 0) > 0;
   }
   /** Search: every world heard from in the last week and not hidden, featured ones first, with whether it is online. */
   search(now = Date.now()) {
     const db = this.catalog(false);
-    return (db?.all<Row>("SELECT * FROM listings WHERE hidden=0 AND seen>? ORDER BY featured DESC,name,address", now - KEPT_MS) ?? []).flatMap((r) => {
+    return (db?.all<Row>("SELECT * FROM listed WHERE hidden=0 AND seen>? ORDER BY featured DESC,name,address", now - KEPT_MS) ?? []).flatMap((r) => {
       const online = this.online(r.seen, now);
-      if (online || !QUICK.test(r.address)) return [{ ...fromRow(r), online }];
-      db!.run("DELETE FROM listings WHERE address=?", r.address);
+      if (online || !QUICK.test(r.address)) return [{ ...fromRow(r, hourOf(now)), online }];
+      db!.run("DELETE FROM listed WHERE address=?", r.address);
       return [];
     });
   }
@@ -198,8 +233,8 @@ export class ServerDirectory {
   }
   /** Why a list with catalog `db` has no room for a world at `at`, or null if it has or lists it already. */
   private full(db: Catalog, at: Address, now: number): Announced | null {
-    if (db.all("SELECT 1 FROM listings WHERE address=?", at.href).length) return null;
-    const count = (where = "", ...values: (string | number)[]) => db.all<{ n: number }>(`SELECT count(*) AS n FROM listings${where}`, ...values)[0]!.n;
+    if (db.all("SELECT 1 FROM listed WHERE address=?", at.href).length) return null;
+    const count = (where = "", ...values: (string | number)[]) => db.all<{ n: number }>(`SELECT count(*) AS n FROM listed${where}`, ...values)[0]!.n;
     const host = `https://${at.hostname}/`;
     const why = (): Announced | null =>
       count() >= MOST_LISTINGS
@@ -207,7 +242,7 @@ export class ServerDirectory {
         : count(" WHERE substr(address,1,?)=?", host.length, host) >= MOST_A_HOST
           ? { status: 409, error: `A list takes ${MOST_A_HOST} worlds a host name, and ${at.hostname} has them.` }
           : null;
-    if (why()) db.run("DELETE FROM listings WHERE seen<? AND hidden=0", now - KEPT_MS);
+    if (why()) db.run("DELETE FROM listed WHERE seen<? AND hidden=0", now - KEPT_MS);
     return why();
   }
   /** A world at `raw` asks to be listed: read it, and list what it says. */
@@ -237,9 +272,12 @@ export class ServerDirectory {
       // Asked again, since others of its host may have been listed while it was read.
       const late = this.full(db, at, now);
       if (late) return (said.no = late);
+      // Its peaks are read here and written with the rest, in the one statement. `since` is written only with a new row.
+      const [had] = db.all<Pick<Row, "peaks" | "hour">>("SELECT peaks,hour FROM listed WHERE address=?", address);
+      const { peaks, hour } = peaksAt(had ? peaksOf(had.peaks, had.hour) : null, hourOf(now), w.players);
       db.run(
-        "INSERT INTO listings (address,name,map,mapId,version,password,players,max,seen,pve,about,discord,tags) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(address) DO UPDATE SET name=excluded.name,map=excluded.map,mapId=excluded.mapId,version=excluded.version,password=excluded.password,players=excluded.players,max=excluded.max,seen=excluded.seen,pve=excluded.pve,about=excluded.about,discord=excluded.discord,tags=excluded.tags",
-        address, w.name, w.map, w.mapId, w.version, Number(w.password), w.players, w.max, now, Number(w.pve), w.about, w.discord, JSON.stringify(w.tags),
+        "INSERT INTO listed (address,name,map,mapId,version,password,players,max,seen,pve,about,discord,tags,since,peaks,hour) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(address) DO UPDATE SET name=excluded.name,map=excluded.map,mapId=excluded.mapId,version=excluded.version,password=excluded.password,players=excluded.players,max=excluded.max,seen=excluded.seen,pve=excluded.pve,about=excluded.about,discord=excluded.discord,tags=excluded.tags,peaks=excluded.peaks,hour=excluded.hour",
+        address, w.name, w.map, w.mapId, w.version, Number(w.password), w.players, w.max, now, Number(w.pve), w.about, w.discord, JSON.stringify(w.tags), now, JSON.stringify(peaks), hour,
       );
       return { status: 200, listed: true, again: this.again };
     } finally {

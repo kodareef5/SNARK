@@ -103,7 +103,8 @@ only what the world says, with its map and release. A listing goes offline after
 announcements and is dropped after a week; one at a quick tunnel's address is dropped as soon
 as it is offline. A host name has room for 16 listings. The card's PvE or PvP, blurb, Discord
 invite and tags come from ARK's `serverPVE` and from `ServerDescription`, `DiscordUrl` and
-`ServerTags` in `[SnarkSettings]`.
+`ServerTags` in `[SnarkSettings]`. The directory adds two facts of its own: when it first
+listed the world, and the most players it saw in each of the last 24 hours.
 
 A directory is a world's own (`--directory`, at `/directory`) or a host by itself:
 

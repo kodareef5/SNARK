@@ -1,7 +1,7 @@
 // The server list on a Cloudflare Worker (site/worker): the Worker's own fetch, over a store shaped like a Durable
 // Object's, with the keeper's verbs behind a key and the keeper's command sent to a list by its address.
 
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, setSystemTime, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,11 +30,14 @@ function cloud(vars: { AGAIN?: string; OPERATOR_KEY?: string } = {}) {
   /** sql.exec as a Durable Object has it: a cursor with its rows and how many it wrote, index rows counted too. */
   const exec = (query: string, ...bindings: (string | number)[]) => {
     const before = total(),
-      rows = db.query(query).all(...bindings) as Record<string, unknown>[];
-    return { toArray: () => rows, rowsWritten: 2 * (total() - before) };
+      rows = db.query(query).all(...bindings) as Record<string, unknown>[],
+      rowsWritten = 2 * (total() - before);
+    written += rowsWritten;
+    return { toArray: () => rows, rowsWritten };
   };
   let object: ListObject | undefined,
-    time = Date.now();
+    time = Date.now(),
+    written = 0;
   /** Each request the object was woken for, and each name an object was asked for by. */
   const woken: string[] = [],
     names = new Set<unknown>();
@@ -59,6 +62,9 @@ function cloud(vars: { AGAIN?: string; OPERATOR_KEY?: string } = {}) {
     woken,
     names,
     ask,
+    db,
+    /** The rows the list's store has written so far. */
+    written: () => written,
     pass: (ms: number) => void (time += ms),
     announce: (address: string, headers?: Record<string, string>) => ask("POST", "/directory", { action: "announce", address }, headers),
     /** A keeper's verb sent with `key`, or with no key at all. */
@@ -183,6 +189,45 @@ test("a GET is answered for 15 s from what the list last said, and a POST always
     expect(again.map((res) => [res.status, res.headers.get("cache-control")])).toEqual([[202, "no-store"], [202, "no-store"]]);
     expect(woken.slice(4)).toEqual(["POST /directory", "POST /directory"]);
   });
+});
+
+test("an announce writes one row however many hours it rolls, and a GET writes none", async () => {
+  const { announce, ask, db, keeper, pass, written } = cloud({ OPERATOR_KEY: KEY });
+  // The store as an object from before a listing had its peaks left it: that table, with no world in it.
+  db.exec(
+    "CREATE TABLE listings (address TEXT PRIMARY KEY, name TEXT, map TEXT, mapId TEXT, version TEXT, password INTEGER, players INTEGER, max INTEGER, seen INTEGER, hidden INTEGER NOT NULL DEFAULT 0, featured INTEGER NOT NULL DEFAULT 0, pve INTEGER, about TEXT, discord TEXT, tags TEXT)",
+  );
+  const HOUR = 3_600_000,
+    start = Math.floor(Date.now() / HOUR) * HOUR + 60_000,
+    world = { ...reef };
+  /** What the list says of its one world once the Worker asks it again, and the rows that asking wrote. */
+  const shown = async () => {
+    pass(15_000);
+    const before = written(),
+      [w] = (await (await ask("GET", "/directory")).json()) as { since: number; peaks: number[] }[];
+    return [w!.since, w!.peaks, written() - before];
+  };
+  /** The world announces with `players`: the list's answer, and the rows it wrote. */
+  const heard = async (players: number) => {
+    world.players = players;
+    const before = written();
+    return [(await announce(miami)).status, written() - before];
+  };
+  try {
+    await withWorlds({ [miami]: world }, async () => {
+      setSystemTime(new Date(start));
+      // One row: the fake store counts it twice, for the row and its place in the index.
+      expect([await heard(2), await shown()]).toEqual([[200, 2], [start, [2], 0]]);
+      // Three hours on, a GET rolls the peaks for its answer alone, and the announce writes them with its one row.
+      setSystemTime(new Date(start + 3 * HOUR));
+      expect([await shown(), await heard(6), await shown()]).toEqual([[start, [2, -1, -1, -1], 0], [200, 2], [start, [2, -1, -1, 6], 0]]);
+      // The keeper's listing has both facts.
+      expect(((await (await keeper(KEY, "worlds")).json()) as { worlds: object[] }).worlds).toMatchObject([{ address: miami, since: start, peaks: [2, -1, -1, 6] }]);
+    });
+  } finally {
+    setSystemTime();
+  }
+  expect(db.query("SELECT name FROM sqlite_master WHERE type='table'").all()).toEqual([{ name: "listed" }]);
 });
 
 test("the requester is the address Cloudflare says connected", async () => {

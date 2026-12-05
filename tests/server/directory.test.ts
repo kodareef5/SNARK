@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ServerDirectory, announcing, listingAddress, openDirectory, plain, privateAddress, readChecked, readWorld, serveDirectory, type Catalog, type ReadWorld } from "../../server/directory.ts";
-import { readWorld as readOpen } from "../../shared/directory.ts";
+import { peaksAt, readWorld as readOpen } from "../../shared/directory.ts";
 import { discordOf, listing, tagsOf } from "../../shared/listing.ts";
 import { listingsOf, mergeListings } from "../../client/core/directories.ts";
 
@@ -65,6 +65,8 @@ test("a world that announces is listed with what it says of itself", async () =>
         tags: { rates: "3x", region: "eu", slots: 40 },
         seen: expect.any(Number),
         featured: false,
+        since: expect.any(Number),
+        peaks: expect.any(Array),
         online: true,
       },
     ]);
@@ -357,7 +359,8 @@ test("the list keeps its worlds in any store shaped like a Durable Object's sql.
     bravo = "https://b.example.org/",
     tunnel = "https://red-fox-sky.trycloudflare.com/";
   const said = { [alpha]: { ...reef, name: "Alpha" }, [bravo]: { ...reef, name: "Bravo", password: true, tags: { rates: "3x" } }, [tunnel]: reef };
-  const now = Date.now();
+  // The start of an hour, so the story stays within one.
+  const now = Math.floor(Date.now() / 3_600_000) * 3_600_000;
   /** What a list shows as worlds come, are marked, hidden and forgotten. */
   const story = async (directory: ServerDirectory) => {
     const before = directory.search(now);
@@ -375,7 +378,7 @@ test("the list keeps its worlds in any store shaped like a Durable Object's sql.
   expect(told).toMatchObject({
     before: [],
     marks: [true, true, false, false],
-    search: [{ address: bravo, name: "Bravo", password: true, tags: { rates: "3x" }, seen: now + 150_000, featured: true, online: true }],
+    search: [{ address: bravo, name: "Bravo", password: true, tags: { rates: "3x" }, seen: now + 150_000, featured: true, since: now, peaks: [2], online: true }],
     worlds: [{ address: alpha, hidden: true }, { address: bravo, hidden: false }],
     live: [{ name: "Bravo", map: "Miami", mapId: "core:miami", address: bravo, players: 2, max: 10 }],
   });
@@ -386,12 +389,17 @@ test("the list keeps its worlds in any store shaped like a Durable Object's sql.
   db.close();
 });
 
-test("a directory file from before listings had a map id starts again", async () => {
+test("a directory file from before a listing had its peaks starts again", async () => {
   const file = join(scratch, "old.sqlite"),
     miami = "https://play.example.org/miami/";
   const old = new Database(file, { create: true });
   old.exec("CREATE TABLE worlds (address TEXT PRIMARY KEY, name TEXT, map TEXT, password INTEGER, players INTEGER, max INTEGER, seen INTEGER, hidden INTEGER NOT NULL DEFAULT 0)");
   old.query("INSERT INTO worlds (address,name,map,password,players,max,seen) VALUES (?,?,?,?,?,?,?)").run("https://old.example.org/", "Old", "Miami", 0, 0, 10, Date.now());
+  // The table a list had before this one, with a world in it.
+  old.exec(
+    "CREATE TABLE listings (address TEXT PRIMARY KEY, name TEXT, map TEXT, mapId TEXT, version TEXT, password INTEGER, players INTEGER, max INTEGER, seen INTEGER, hidden INTEGER NOT NULL DEFAULT 0, featured INTEGER NOT NULL DEFAULT 0, pve INTEGER, about TEXT, discord TEXT, tags TEXT)",
+  );
+  old.query("INSERT INTO listings (address,name,map,players,max,seen) VALUES (?,?,?,?,?,?)").run("https://older.example.org/", "Older", "Miami", 0, 10, Date.now());
   old.close();
   const directory = openDirectory(file, worlds({ [miami]: reef }).read);
   expect(directory.worlds()).toEqual([]);
@@ -399,6 +407,74 @@ test("a directory file from before listings had a map id starts again", async ()
   expect(directory.search().map((w) => w.address)).toEqual([miami]);
   directory.close();
   const after = new Database(file);
-  expect(after.query("SELECT name FROM sqlite_master WHERE type='table'").all()).toEqual([{ name: "listings" }]);
+  expect(after.query("SELECT name FROM sqlite_master WHERE type='table'").all()).toEqual([{ name: "listed" }]);
   after.close();
+});
+
+test("peaks roll to the hour asked for, with -1 for an hour unheard, and keep a day", () => {
+  const at = (peaks: number[], hour: number) => ({ peaks, hour });
+  // A first hearing starts them. Within an hour the most players stays as they leave.
+  expect(peaksAt(null, 100, 3)).toEqual(at([3], 100));
+  expect(peaksAt(at([3], 100), 100, 5)).toEqual(at([5], 100));
+  expect(peaksAt(at([5], 100), 100, 2)).toEqual(at([5], 100));
+  // The next hour has its own, and the hours between two hearings are unheard.
+  expect(peaksAt(at([5], 100), 101, 1)).toEqual(at([5, 1], 101));
+  const had = at([5, 1], 101);
+  expect(peaksAt(had, 104, 2)).toEqual(at([5, 1, -1, -1, 2], 104));
+  // Asked with no players, as a read asks, the hours since are unheard and what was given is left as it was.
+  expect([peaksAt(had, 101).peaks, peaksAt(had, 103).peaks, peaksAt(null, 100).peaks, had]).toEqual([[5, 1], [5, 1, -1, -1], [-1], at([5, 1], 101)]);
+  // A day is kept. A world unheard for a day or more, however long, has only the hour it is heard in.
+  const day = Array.from({ length: 24 }, (_, i) => i),
+    unheard = (hours: number) => Array.from({ length: hours }, () => -1);
+  expect(peaksAt(at(day, 200), 201, 7).peaks).toEqual([...day.slice(1), 7]);
+  expect(peaksAt(at(day, 200), 223, 7).peaks).toEqual([23, ...unheard(22), 7]);
+  for (const later of [224, 225, 1e9]) expect([later, peaksAt(at(day, 200), later, 7)]).toEqual([later, at([...unheard(23), 7], later)]);
+  // A clock that went back counts into the last hour it reached, and the peaks roll on from there.
+  const back = peaksAt(had, 99, 4);
+  expect([back, peaksAt(had, 99).peaks, peaksAt(at(day, 200), -1e9, 30).peaks]).toEqual([at([5, 4], 101), [5, 1], [...day.slice(0, 23), 30]]);
+  expect(peaksAt(back, 102, 0)).toEqual(at([5, 4, 0], 102));
+});
+
+test("a listing says when it was first listed and the most players of each hour since", async () => {
+  const miami = "https://play.example.org/miami/",
+    tunnel = "https://red-fox-sky.trycloudflare.com/";
+  const said: Record<string, Record<string, unknown>> = { [miami]: { ...reef }, [tunnel]: reef };
+  const directory = openDirectory(":memory:", worlds(said).read);
+  const HOUR = 3_600_000,
+    MINUTE = 60_000,
+    unheard = (hours: number) => Array.from({ length: hours }, () => -1);
+  // Five minutes into an hour of the clock.
+  const start = Math.floor(Date.now() / HOUR) * HOUR + 5 * MINUTE;
+  const row = (address: string, at: number, rows = directory.search(at)) => rows.flatMap((w) => (w.address === address ? [[w.players, w.since, w.peaks]] : []));
+  /** Miami announces with `players` at `at`: what the list then says of it. */
+  const heard = async (players: number, at: number) => {
+    said[miami]!.players = players;
+    expect((await directory.announce(miami, "host", at)).status).toBe(200);
+    return row(miami, at);
+  };
+  await directory.announce(tunnel, "tunnel", start);
+  expect([await heard(2, start), row(tunnel, start)]).toEqual([[[2, start, [2]]], [[2, start, [2]]]]);
+  // Within the hour the most players stays as they leave, and the next hour has its own.
+  expect(await heard(5, start + 10 * MINUTE)).toEqual([[5, start, [5]]]);
+  expect(await heard(1, start + 20 * MINUTE)).toEqual([[1, start, [5]]]);
+  expect(await heard(3, start + HOUR)).toEqual([[3, start, [5, 3]]]);
+  // Unheard for three hours, it ends in three of -1 for a search and for the keeper, and neither kept them.
+  const quiet = start + 4 * HOUR;
+  expect([row(miami, quiet), row(miami, quiet, directory.worlds(quiet)), row(miami, start + HOUR)]).toEqual([[[3, start, [5, 3, -1, -1, -1]]], [[3, start, [5, 3, -1, -1, -1]]], [[3, start, [5, 3]]]]);
+  expect(await heard(4, quiet)).toEqual([[4, start, [5, 3, -1, -1, 4]]]);
+  // That search forgot the quiet tunnel, so it starts again.
+  await directory.announce(tunnel, "tunnel", quiet);
+  expect(row(tunnel, quiet)).toEqual([[2, quiet, [2]]]);
+  // Past a day the oldest hours go, and a title takes the row as the list sends it.
+  const next = start + 30 * HOUR;
+  expect(await heard(6, next)).toEqual([[6, start, [...unheard(23), 6]]]);
+  expect(listingsOf(JSON.parse(JSON.stringify(directory.search(next))))).toMatchObject([{ address: miami, since: start, peaks: [...unheard(23), 6] }]);
+  // Hidden, it is heard as before, and shown again it has the hour it was hidden in. Removed, it starts again.
+  directory.hide(miami);
+  await directory.announce(miami, "host", next + HOUR);
+  directory.hide(miami, false);
+  expect(row(miami, next + HOUR)).toEqual([[6, start, [...unheard(22), 6, 6]]]);
+  directory.remove(miami);
+  expect(await heard(2, next + 2 * HOUR)).toEqual([[2, next + 2 * HOUR, [2]]]);
+  directory.close();
 });
