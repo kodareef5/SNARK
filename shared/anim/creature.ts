@@ -905,7 +905,8 @@ function steady(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: G
 /** Bank and pitch act on the completed stroke or bite, keeping the teeth on a climbing or turning path. */
 function steerSwim(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null): void {
   const turn = gait && Number.isFinite(gait.swimBank) ? gait.swimBank : turnOf(st.dir) / TURN_STEPS;
-  const tilt = gait && Number.isFinite(gait.swimTrim) ? gait.swimTrim : swimTrim(a, st);
+  const followPath = st.swimTrim >= 0 || st.cue === CUE_LAND && since(tick, st.cueStart) < (a.landSwim?.frames ?? FADE);
+  const tilt = !followPath && gait && Number.isFinite(gait.swimTrim) ? gait.swimTrim : swimTrim(a, st);
   if (!turn && !tilt) return;
   const speed = st.speed * SPEED_STEP;
   const phase = gait ? gait.phase : tickPhase(tick + st.seed, speed, creatureStride(a, st, speed));
