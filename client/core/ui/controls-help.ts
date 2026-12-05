@@ -1,15 +1,13 @@
 // Diagrams explain the real defaults. Context changes highlighted actions, never the binding itself.
 import { K_PANEL, fitText, wrapText, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelField } from "./panel-layout.ts";
-import { KEY_CONTROLS_DEVICE, KEY_MENU_BACK, smallButton } from "./menu.ts";
+import { KEY_CONTROLS_DEVICE, KEY_CONTROL_GLYPHS, KEY_CONTROL_GROUP, KEY_MENU_BACK, smallButton } from "./menu.ts";
 import { CONTROL_GROUPS } from "./controls-guide.ts";
 import { keyboard } from "./keyboard.ts";
 import { controller } from "./controller.ts";
 import { S_CONTROL_TITLE, S_ICE, S_MENU_HEADING, S_MENU_NOTE } from "./style.ts";
 
 export const KEY_CONTROL_DETAIL=5800;
-export const KEY_CONTROL_GROUP=5440;
-export const KEY_CONTROL_GLYPHS=5450;
 const lines:string[]=[];
 
 /** The touch page: what each zone and button does, in words. */

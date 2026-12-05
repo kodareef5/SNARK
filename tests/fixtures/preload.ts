@@ -10,6 +10,8 @@ import { TEST_WATCH, hungAfter } from "./load.ts";
 import "../../client/core/jet-late.ts";
 // So are the planted feet, which a browser fetches after its first frame.
 import "../../client/core/render/planted-late.ts";
+// So are the screens that come when first opened.
+import "../../client/core/ui/menu-pages.ts";
 
 // A worker of `bun test --parallel` runs file after file in one process. JavaScriptCore collects by what has been made
 // since its last collection, so what the last file left could stand through the next files: a worker held a gigabyte

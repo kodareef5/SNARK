@@ -1206,7 +1206,7 @@ export class GameApp {
     beams.length = 0;
     if (session.corpseLocator) for (const m of session.markers) if (m.kind === MARKER_DEATH) beams.push(m.x, m.y, m.z);
     hud.dpr = this.dpr;
-    scene.hour = this.hud.hour = this.sky.step(session.serverTick, session.dayOffset, session.clock, this.interval, this.ui.screen<MenuScreen>("menu").creativeScreen.sundial.held, session.creative);
+    scene.hour = this.hud.hour = this.sky.step(session.serverTick, session.dayOffset, session.clock, this.interval, this.ui.screen<MenuScreen>("menu").held.hour, session.creative);
     scene.viewHeight = f.height;
     scene.now = sceneMs;
     scene.eyeSeconds = session.renderClock / TICK_RATE;

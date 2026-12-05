@@ -7,8 +7,8 @@ import { join, relative, resolve } from "node:path";
 import { HudModel } from "../../client/core/hud.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { SkyClock } from "../../client/core/sky.ts";
-import { KEY_CREATIVE_ANSWER, KEY_CREATIVE_PANEL, KEY_CREATIVE_PASSWORD, KEY_CREATIVE_UNLOCK, KEY_CREATIVE_WARNING } from "../../client/core/ui/creative.ts";
-import { KEY_MENU_CREATIVE } from "../../client/core/ui/menu.ts";
+import { KEY_CREATIVE_ANSWER, KEY_CREATIVE_PANEL, KEY_CREATIVE_UNLOCK, KEY_CREATIVE_WARNING } from "../../client/core/ui/creative.ts";
+import { KEY_CREATIVE_PASSWORD, KEY_MENU_CREATIVE } from "../../client/core/ui/menu.ts";
 import { K_SECRET } from "../../client/core/ui/nodes.ts";
 import { S_MENU_WARN } from "../../client/core/ui/style.ts";
 import { KEY_SUNDIAL, angleOfHour } from "../../client/core/ui/sundial.ts";
@@ -161,7 +161,7 @@ test("the server judges every turn: one without the role is refused whatever its
   ui.escaped();
   ui.pointer(0, KEY_MENU_CREATIVE, 0, 0, 0, bo);
   build();
-  const box = ui.screen<MenuScreen>("menu").creativeScreen.sundial.box, a = angleOfHour(20, bo.clock) * Math.PI * 2;
+  const box = ui.screen<MenuScreen>("menu").creativeScreen!.sundial.box, a = angleOfHour(20, bo.clock) * Math.PI * 2;
   ui.pointer(0, KEY_SUNDIAL, box.cx + box.radius * 0.8 * Math.sin(a), box.cy - box.radius * 0.8 * Math.cos(a), 0, bo);
   build();
   ui.pointer(1, KEY_SUNDIAL, box.cx + box.radius * 0.8 * Math.sin(a), box.cy - box.radius * 0.8 * Math.cos(a), 0, bo);
@@ -171,7 +171,7 @@ test("the server judges every turn: one without the role is refused whatever its
   // Its own sky goes back to the server's hour once the turn is not taken.
   hud.hour = hourOfDay(bo.serverTick, bo.dayOffset, bo.clock);
   h.run(2500, () => build());
-  expect(Number.isNaN(ui.screen<MenuScreen>("menu").creativeScreen.sundial.held)).toBe(true);
+  expect(Number.isNaN(ui.screen<MenuScreen>("menu").creativeScreen!.sundial.held)).toBe(true);
   // An admin's turn is taken; an hour past the day's last step is not; and with creative mode off nobody's is.
   h.say(ada, "enablecheats");
   const taken = turn(ada, 20);
@@ -215,8 +215,8 @@ test("a drag of the dial is one entry in the journal, reaches everyone while it 
     ui.key("Enter", true, false, ada);
     ui.key("Space", true, false, ada);
     build();
-    expect([ui.menuFocus, sent.length, Number.isNaN(ui.screen<MenuScreen>("menu").creativeScreen.sundial.held)]).toEqual([KEY_SUNDIAL, 0, true]);
-    const box = ui.screen<MenuScreen>("menu").creativeScreen.sundial.box;
+    expect([ui.menuFocus, sent.length, Number.isNaN(ui.screen<MenuScreen>("menu").creativeScreen!.sundial.held)]).toEqual([KEY_SUNDIAL, 0, true]);
+    const box = ui.screen<MenuScreen>("menu").creativeScreen!.sundial.box;
     const at = (hour: number): [number, number] => {
       const a = angleOfHour(hour, UNIT_CLOCK) * Math.PI * 2;
       return [box.cx + box.radius * 0.8 * Math.sin(a), box.cy - box.radius * 0.8 * Math.cos(a)];
@@ -230,7 +230,7 @@ test("a drag of the dial is one entry in the journal, reaches everyone while it 
     ui.pointer(0, KEY_SUNDIAL, ...at(9), 0, ada);
     h.run(2000, () => {
       ui.pointer(2, KEY_SUNDIAL, ...at(9 + 8.5 * Math.min(1, frame++ / 110)), 0, ada);
-      hud.hour = ui.screen<MenuScreen>("menu").creativeScreen.sundial.held;
+      hud.hour = ui.screen<MenuScreen>("menu").creativeScreen!.sundial.held;
       build();
       seen.add(bo.dayOffset);
       hours.push(hourOfDay(h.world.tick, h.world.dayOffset, h.world.clock));
