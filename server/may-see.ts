@@ -7,7 +7,8 @@
 import { OWNER_WORLD } from "../shared/sim/field-flags.ts";
 import type { Fields } from "../shared/sim/fields.ts";
 import { SentView, UNNAMED } from "../shared/net/view.ts";
-import { F_PLAYER } from "../shared/sim/entities.ts";
+import { stanceHeight } from "../shared/sim/character.ts";
+import { F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
 import { HIT_NONE, castWorld } from "../shared/world/ray.ts";
 import type { CollisionWorld } from "../shared/world/collide.ts";
 import type { Client } from "./game.ts";
@@ -20,18 +21,10 @@ export const SKY_MOVE = 1;
 export const SKY_TICKS = 15;
 /** Metres a cell's top may stand over a head and still count as open: the grid's tops are a little high. */
 const HEAD_ROOM = 0.05;
+/** Metres over a body's feet its head is taken to be at the least: clear of the ground it lies on. */
+const LOWEST_HEAD = 0.3;
 /** Seats deep a rider's carrier is looked for. */
 const CARRIED_MOST = 4;
-
-/** What was last found over one body: where, when, of which life, and whether the sky is open over it. */
-interface Cover {
-  x: number;
-  y: number;
-  z: number;
-  tick: number;
-  gen: number;
-  open: boolean;
-}
 
 export class SkySight {
   private readonly world: ServerWorld;
@@ -41,7 +34,19 @@ export class SkySight {
   private readonly teamOf: (c: Client) => number;
   /** The ground and what is built: no trees. */
   private readonly built: CollisionWorld;
-  private readonly covers = new Map<number, Cover>();
+  /** By entity, what was last found over it: where, how it stood, the tick, its life, and 1 where the sky is open (2 for none found). */
+  private coverX = new Float32Array(0);
+  private coverY = new Float32Array(0);
+  private coverZ = new Float32Array(0);
+  private coverTick = new Int32Array(0);
+  private coverGen = new Uint16Array(0);
+  private coverStance = new Uint8Array(0);
+  private coverOpen = new Uint8Array(0);
+  /** By entity, a view's answer this tick for one viewing tribe, so eyes of a tribe over one place ask once: tick, tribe, life, 1 hidden. */
+  private hideTick = new Int32Array(0);
+  private hideTeam = new Float64Array(0);
+  private hideGen = new Uint16Array(0);
+  private hideAns = new Uint8Array(0);
   private readonly masked = new SentView();
   private viewer = 0;
   private readonly strange = (owner: number): boolean => owner !== OWNER_WORLD && owner !== 0 && !this.world.trust.maySeeInside(this.viewer, owner);
@@ -67,16 +72,51 @@ export class SkySight {
     return castWorld(this.built, x, y, z, 0, 1, 0, up, true) === HIT_NONE;
   }
 
+  /** The per-entity rows as long as the entity store's, the new ones holding no answer. */
+  private grow(): void {
+    const n = this.world.ents.gen.length, had = this.coverOpen.length;
+    if (had >= n) return;
+    const wider = <T extends Float32Array | Float64Array | Int32Array | Uint16Array | Uint8Array>(a: T, make: new (n: number) => T): T => {
+      const b = new make(n);
+      b.set(a);
+      return b;
+    };
+    this.coverX = wider(this.coverX, Float32Array);
+    this.coverY = wider(this.coverY, Float32Array);
+    this.coverZ = wider(this.coverZ, Float32Array);
+    this.coverTick = wider(this.coverTick, Int32Array);
+    this.coverGen = wider(this.coverGen, Uint16Array);
+    this.coverStance = wider(this.coverStance, Uint8Array);
+    this.coverOpen = wider(this.coverOpen, Uint8Array);
+    this.coverOpen.fill(2, had);
+    this.hideTick = wider(this.hideTick, Int32Array);
+    this.hideTick.fill(-1, had);
+    this.hideTeam = wider(this.hideTeam, Float64Array);
+    this.hideGen = wider(this.hideGen, Uint16Array);
+    this.hideAns = wider(this.hideAns, Uint8Array);
+  }
+
   /** Whether the sky is open over entity `e`'s head, kept until it moves SKY_MOVE or SKY_TICKS pass. */
   private open(e: number, tick: number): boolean {
+    if (e >= this.coverOpen.length) this.grow();
     const ents = this.world.ents;
-    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, gen = ents.gen[e]!;
-    let c = this.covers.get(e);
-    if (c && c.gen === gen && tick >= c.tick && tick - c.tick < SKY_TICKS && (x - c.x) ** 2 + (y - c.y) ** 2 + (z - c.z) ** 2 < SKY_MOVE * SKY_MOVE) return c.open;
-    const head = y + Math.max(1, this.world.reg.bodyHeight[ents.kind[e]!]!);
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, gen = ents.gen[e]!, stance = ents.stance[e]!;
+    const was = this.coverOpen[e]!, at = this.coverTick[e]!;
+    if (was !== 2 && this.coverGen[e] === gen && this.coverStance[e] === stance && tick >= at && tick - at < SKY_TICKS) {
+      const dx = x - this.coverX[e]!, dy = y - this.coverY[e]!, dz = z - this.coverZ[e]!;
+      if (dx * dx + dy * dy + dz * dz < SKY_MOVE * SKY_MOVE) return was === 1;
+    }
+    // The head as the body stands now: one lying down fits under what a standing one would reach through.
+    const kind = ents.kind[e]!, move = this.world.reg.move[kind];
+    const head = y + Math.max(LOWEST_HEAD, move ? stanceHeight(move, stance) : this.world.reg.bodyHeight[kind]!);
     const open = this.skyOpenAt(x, head, z);
-    if (!c) this.covers.set(e, (c = { x, y, z, tick, gen, open }));
-    else [c.x, c.y, c.z, c.tick, c.gen, c.open] = [x, y, z, tick, gen, open];
+    this.coverX[e] = x;
+    this.coverY[e] = y;
+    this.coverZ[e] = z;
+    this.coverTick[e] = tick;
+    this.coverGen[e] = gen;
+    this.coverStance[e] = stance;
+    this.coverOpen[e] = open ? 1 : 0;
     return open;
   }
 
@@ -101,6 +141,20 @@ export class SkySight {
     return this.fields.ownedAt(ents.x[at]!, ents.y[at]! + 0.3, ents.z[at]!, tick, this.strange);
   }
 
+  /** skyHides as a view asks it: one answer an entity a tick for each tribe, so a tribe's eyes over one place ask once. */
+  private viewHides(c: Client, e: number, tick: number, team: number): boolean {
+    if (e === c.ent || e === c.drive || (c.admin && !c.strangerSight)) return false;
+    if (e >= this.hideTick.length) this.grow();
+    const gen = this.world.ents.gen[e]!;
+    if (this.hideTick[e] === tick && this.hideTeam[e] === team && this.hideGen[e] === gen) return this.hideAns[e] === 1;
+    const hid = this.skyHides(c, e, tick, team);
+    this.hideTick[e] = tick;
+    this.hideTeam[e] = team;
+    this.hideGen[e] = gen;
+    this.hideAns[e] = hid ? 1 : 0;
+    return hid;
+  }
+
   /**
    * Whether `c` may be sent entity `e` as its eye stands now. With its eye home, base sight answers. With its eye away,
    * the far rule: no closed room of a stranger's base, and, for an eye looking down, open sky and no stranger's shield.
@@ -114,11 +168,14 @@ export class SkySight {
     return this.sight.inStrangeRoom(c, e, tick, undefined, sky) || (sky && this.skyHides(c, e, tick));
   }
 
-  /** Whether entity `e` is a stranger `c` is not to be sent the name and level of: another tribe's survivor or tame. */
+  /**
+   * Whether entity `e` is a stranger `c` is not to be sent the name and level of: another tribe's survivor or tame, or a
+   * thing lying there (a body, a cache), which is of no tribe and named for the one who left it.
+   */
   private nameless(c: Client, e: number, team: number): boolean {
     const ents = this.world.ents, owner = ents.team[e]!;
     if (e === c.ent || (c.admin && !c.strangerSight) || this.world.trust.maySeeInside(team, owner)) return false;
-    return owner !== 0 || (ents.flags[e]! & F_PLAYER) !== 0;
+    return owner !== 0 || (ents.flags[e]! & (F_PLAYER | F_PROP)) !== 0;
   }
 
   /** The same question as base sight's, for the feeds that ask it (road lights). */
@@ -135,14 +192,14 @@ export class SkySight {
     if (!s?.sky || !this.eyes.away(c)) return cur;
     const team = this.teamOf(c), named = s.named?.(c) === true;
     let k = 0;
-    while (k < cur.count && !this.skyHides(c, cur.id[k]!, tick, team) && (named || !this.nameless(c, cur.id[k]!, team))) k++;
+    while (k < cur.count && !this.viewHides(c, cur.id[k]!, tick, team) && (named || !this.nameless(c, cur.id[k]!, team))) k++;
     if (k === cur.count) return cur;
     const out = this.masked;
     out.count = 0;
     out.tick = cur.tick;
     for (let i = 0; i < cur.count; i++) {
       const e = cur.id[i]!;
-      if (i >= k && this.skyHides(c, e, tick, team)) {
+      if (i >= k && this.viewHides(c, e, tick, team)) {
         this.stats.hidden++;
         continue;
       }
@@ -154,9 +211,4 @@ export class SkySight {
     return out;
   }
 
-  /** Once in a while: what is kept of bodies not asked of lately goes. */
-  step(tick: number): void {
-    if ((tick & 255) !== 0 || this.covers.size === 0) return;
-    for (const [e, c] of this.covers) if (tick - c.tick > SKY_TICKS) this.covers.delete(e);
-  }
 }
