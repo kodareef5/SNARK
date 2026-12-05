@@ -81,7 +81,11 @@ export class MapBase implements Screen {
   letGo(): void { this.cancelContact(); }
   get bareHud(): boolean { return this.open && this.mode === "atlas"; }
   readonly grip = mapGrip();
-  picking = -1;
+  /** Where the pointer last was over the picture, as shares of its sides, or -1 when it was not. */
+  overX = -1;
+  overY = -1;
+  /** The wheel's part of a notch not yet stepped. */
+  turned = 0;
   pendingU = -1;
   pendingV = -1;
   /** The next pin's kind, sharing and label, plus the commands on the register. */
@@ -135,7 +139,6 @@ export class MapBase implements Screen {
 
   cancelContact(): void {
     this.grip.first = this.grip.second = 0;
-    this.picking = -1;
   }
 
   cancel(): void {

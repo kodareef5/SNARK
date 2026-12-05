@@ -5,10 +5,10 @@
 
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
-import { CMD_STRUCT, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_SEARCHED, RESULT_SHORT, RESULT_WAIT, SESSION_CREATING, SESSION_DEAD } from "../../../shared/net/protocol.ts";
+import { CMD_STRUCT, RESULT_BUSY, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_SEARCHED, RESULT_SHORT, RESULT_WAIT, SESSION_CREATING, SESSION_DEAD } from "../../../shared/net/protocol.ts";
 import type { StructureStore } from "../../../shared/world/structures.ts";
 import { FALL_MOST, type Support } from "../../../shared/world/support.ts";
-import { NO_PIN, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_USE } from "../../../shared/world/upkeep.ts";
+import { NO_PIN, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_SIT, STRUCT_USE } from "../../../shared/world/upkeep.ts";
 import type { ClientSession } from "../session.ts";
 import type { UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
@@ -30,6 +30,7 @@ export const STRUCT_REASONS: Readonly<Record<number, string>> = {
   [RESULT_DENIED]: "That cannot be done now",
   [RESULT_NOT_EMPTY]: "Empty it first",
   [RESULT_OBSTRUCTED]: "Something is in the way",
+  [RESULT_BUSY]: "Someone is using it",
   [RESULT_SEARCHED]: "Already searched",
 };
 
@@ -169,7 +170,7 @@ export class StructBase implements Screen {
     }
     if (seq !== this.asked) return;
     this.asked = 0;
-    if (code === RESULT_PIN && this.askedAction === STRUCT_DEVICE && session) {
+    if (code === RESULT_PIN && (this.askedAction === STRUCT_DEVICE || this.askedAction === STRUCT_SIT) && session) {
       const known = this.pins.get(this.askedRef);
       if (known !== undefined) this.send(session, this.askedRef, STRUCT_USE, known);
       else this.ask(this.askedRef);

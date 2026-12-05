@@ -1101,7 +1101,8 @@ test("structure actions and dialogs fit touch screens with safe areas", () => {
     menu.begin(refs[1]!);
     fits(KEY_STRUCT_PANEL);
     expect(f.find(KEY_STRUCT_HEALTH)!.text).toContain("60 slots");
-    ui.key("Digit6", true, false, session);
+    // The workstation's chair is sat in first, so its PIN is the seventh.
+    ui.key("Digit7", true, false, session);
     fits(KEY_PIN_PANEL);
     menu.begin(refs[3]!);
     fits(KEY_STRUCT_PANEL);
