@@ -48,6 +48,17 @@ function offline(): { s: ClientSession; sent: [op: number, mode: number, seq: nu
 }
 
 /** Puts `item` in hotbar slot 0, in hand, holding `kind` named `name` as OWN_KEPT would say. */
+/** Runs `body` with the pteranodon's species not playable: every species a ball can hold is. */
+function unplayable(body: () => void): void {
+  const def = reg.defs[PTERANODON] as { playable?: boolean };
+  def.playable = false;
+  try {
+    body();
+  } finally {
+    def.playable = true;
+  }
+}
+
 function inHand(s: ClientSession, item: number, kind = RAPTOR, name = "Ember"): void {
   const slot = s.inventory!.hotbar;
   s.inventory!.set(slot, item, 1, 0, 0, 0, 0);
@@ -104,8 +115,10 @@ test("R with a playable full ball sends Play then Loose, and a refusal flips bac
 test("R is the body's with a ball of a species nobody may play, or an empty one", () => {
   const { s, sent } = offline();
   const c = { ui: { playingField: true }, session: s } as unknown as KeyContext;
-  inHand(s, FULL, PTERANODON);
-  expect(pressKey(PLAY_KEYS, c, "KeyR", true, false, 0)).toBe(false);
+  unplayable(() => {
+    inHand(s, FULL, PTERANODON);
+    expect(pressKey(PLAY_KEYS, c, "KeyR", true, false, 0)).toBe(false);
+  });
   inHand(s, EMPTY);
   expect(pressKey(PLAY_KEYS, c, "KeyR", true, false, 0)).toBe(false);
   s.kept[0].clear();
@@ -129,9 +142,11 @@ test("the armed prompt names the tame, and the hint says the throw", () => {
   expect(throwPrompt(reg, s, kept)).toBe("click  play as Ember");
   expect(throwStyle(s)).toBe("Play");
   expect(playButton(s, new RemoteSample())).toBe("Change throw · Play");
-  inHand(s, FULL, PTERANODON, "");
-  expect(throwPrompt(reg, s, s.kept[0].get(s.inventory!.hotbar))).toBe("click  loose the pteranodon");
-  expect(throwStyle(s)).toBe("");
+  unplayable(() => {
+    inHand(s, FULL, PTERANODON, "");
+    expect(throwPrompt(reg, s, s.kept[0].get(s.inventory!.hotbar))).toBe("click  loose the pteranodon");
+    expect(throwStyle(s)).toBe("");
+  });
 });
 
 /** Ada plays her raptor at (x, z + `ahead`) on flat ground; her body stands at (x, z) with an empty ball in hand. */
