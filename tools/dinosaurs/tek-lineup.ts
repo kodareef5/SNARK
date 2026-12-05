@@ -13,13 +13,13 @@ import { ModelView, type ModelShot } from "../snap.ts";
 import { rgbaOf } from "../snap/files.ts";
 import { encodePng } from "../snap/png.ts";
 
-const studies: Record<string, { body: string; natural?: string; worn?: string; clip: string; centre: [number,number,number]; radius: number }> = {
-  stego: { body: "tek_stego", natural: "stego", clip: "attack", centre: [0,2,-1.35], radius: 3.4 },
-  trike: { body: "tek_trike", natural: "trike", clip: "charge", centre: [0,1.5,0], radius: 2.75 },
-  parasaur: { body: "tek_parasaur", natural: "parasaur", clip: "run", centre: [0,1.7,-.73], radius: 2.65 },
-  rex: { body: "rex", worn: "saddle_rex_tek", clip: "call", centre: [0,2.94,-.15], radius: 4.25 },
-  shark: { body: "great_white_shark", worn: "saddle_great_white_shark_tek", clip: "swim", centre: [0,1.09,-.55], radius: 2.25 },
-  anky: { body: "tek_anky", clip: "club", centre: [0,1.06,-.88], radius: 2.42 },
+const studies: Record<string, { body: string; natural?: string; worn?: string; clip: string; centre: [number,number,number]; radius: number; detail: [number, number, number]; detailRadius: number }> = {
+  stego: { body: "tek_stego", natural: "stego", clip: "attack", centre: [0,2,-1.35], radius: 3.4, detail: [0,2.45,1.18], detailRadius: 1.20 },
+  trike: { body: "tek_trike", natural: "trike", clip: "charge", centre: [0,1.5,0], radius: 2.75, detail: [0,1.75,1.9], detailRadius: 1.23 },
+  parasaur: { body: "tek_parasaur", natural: "parasaur", clip: "run", centre: [0,1.7,-.73], radius: 2.65, detail: [.38,1.60,-.5], detailRadius: 1.18 },
+  rex: { body: "rex", worn: "saddle_rex_tek", clip: "call", centre: [0,2.94,-.15], radius: 4.25, detail: [.85,3.8,2.1], detailRadius: 1.35 },
+  shark: { body: "great_white_shark", worn: "saddle_great_white_shark_tek", clip: "swim", centre: [0,1.09,-.55], radius: 2.25, detail: [.48,1.22,1.14], detailRadius: 1.06 },
+  anky: { body: "tek_anky", clip: "club", centre: [0,1.06,-.88], radius: 2.42, detail: [.48,1.43,.88], detailRadius: 1.13 },
 };
 const [folder, name] = process.argv.slice(2), spec = studies[name!];
 if (!folder || !spec) throw Error("Give an output folder and a species: " + Object.keys(studies).join(", "));
@@ -74,6 +74,7 @@ pose("idle", .06);
 still("front-quarter"); still("profile",{ around: 88, above: 5 });
 still("rear-quarter",{ around: 132, above: 14 });
 still("clay",{ textured: false },clay);
+still("detail", { centre: spec.detail, radius: spec.detailRadius, around: 70, above: 14 });
 still("night",{ studio: undefined, hour: 23 });
 if (host !== body || spec.worn) {
   const plain = { mesh: natural, also: [], colors: host.spec.regions.map(r=>r.sample) };
