@@ -23,6 +23,32 @@ test("a low deck stops the ascent before the launch charge", () => {
   expect(b.stamina).toBe(280000 - p.breach!.surgeCost);
 });
 
+test("a submerged deck can leave too little water for a shark to float", () => {
+  const w = flatWorld(), p = w.reg.tamedMove[w.kind("core:great_white_shark")]!, b = new Body();
+  const deck = w.kind("core:ceiling");
+  w.hf.seaLevel = 12;
+  const top = w.hf.seaLevel - p.swimDepth! + .05;
+  w.structs.add(deck, 64, top - w.reg.halfY[deck]!, 64, 0, 0, 1);
+  Object.assign(b, { x: 64, y: top, z: 64, mode: MODE_WALK, grounded: true });
+  for (let i = 0; i < 12; i++) stepBody(w, b, 0, 0, 0, 0, 0, p, TICK_DT);
+  expect(b.y).toBeCloseTo(top, 3);
+  expect(b.mode).toBe(MODE_WALK);
+  expect(b.grounded).toBe(true);
+});
+
+test("a pier at the waterline stops a descending nose before the water entry", () => {
+  const w = flatWorld(), p = w.reg.tamedMove[w.kind("core:great_white_shark")]!, b = new Body();
+  w.hf.seaLevel = 12;
+  const pier = w.structs.add(w.kind("core:ceiling"), 64, 11.6, 68.16, 0, 0, 1);
+  Object.assign(b, { x: 64, y: 10.588, z: 64.2, mode: MODE_WALK, vy: -9, vz: 14 });
+  stepBody(w, b, 0, 0, 0, 0, 0, p, TICK_DT);
+  expect(stepOut.breachRef).toBe(pier);
+  expect(stepOut.breachHit).toBeCloseTo(14);
+  expect(stepOut.waterEntrySpeed).toBe(0);
+  expect(b.mode).toBe(MODE_WALK);
+  expect(b.rollWait).toBe(p.breach!.tumbleTicks);
+});
+
 test("a rising nose hits the underside of a deck while the trunk stays clear", () => {
   const w = flatWorld(), p = w.reg.tamedMove[w.kind("core:great_white_shark")]!, b = new Body();
   Object.assign(b, { x: 60, y: 15, z: 60, vy: 15, tilt: 13000, mode: MODE_WALK });

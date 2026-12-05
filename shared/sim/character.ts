@@ -617,6 +617,15 @@ export function aquaticFloor(hf: CollisionWorld["hf"], x: number, z: number, yaw
   return floor + clearance <= water - depth ? floor + clearance : Infinity;
 }
 
+/** A free swimming height near the feet, or Infinity where the body cannot float. */
+export function aquaticFloatY(w: CollisionWorld, x: number, y: number, z: number, yaw: number, p: MoveParams): number {
+  const floor = aquaticFloor(w.hf, x, z, yaw, p);
+  if (!Number.isFinite(floor)) return Infinity;
+  const target = clamp(y, floor, w.hf.waterAt(x, z) - swimDepth(p));
+  if (!capsuleFree(w, x, target, z, p.radius, p.height) || w.fields?.across(x, y, z, x, target, z, p.radius, p.height)) return Infinity;
+  return target;
+}
+
 /** Above the feet. A body looks and aims from here. */
 export function stanceEye(p: MoveParams, stance: number): number {
   return stance === STANCE_STAND ? p.eyeHeight : stance === STANCE_CROUCH ? p.crouchEye : p.proneEye;
@@ -1229,7 +1238,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     }
   }
   if (p.aquatic && b.mode === MODE_WALK && (!breach || (!b.tilt && b.vy === 0 &&
-      w.hf.waterAt(b.x, b.z) - b.y >= swimDepth(p) && Number.isFinite(aquaticFloor(w.hf, b.x, b.z, yaw, p))))) b.mode = MODE_SWIM;
+      w.hf.waterAt(b.x, b.z) - b.y >= swimDepth(p) && Number.isFinite(aquaticFloatY(w, b.x, b.y, b.z, yaw, p))))) b.mode = MODE_SWIM;
   if (b.mode === MODE_SWIM) {
     if (p.aquatic) moveZ = Math.max(0, moveZ);
     stepSwim(w, b, moveX, moveZ, yaw, pitch, buttons, p, dt);
@@ -1840,9 +1849,23 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     if (x === b.x && y === b.y && z === b.z) vx = vy = vz = 0;
   }
 
+  if (airborneShark && !grounded && !b.rollWait && !stepOut.breachHit) {
+    const dx = vx - wishX, dy = vy - wishY, dz = vz - wishZ;
+    const loss = len3(dx, dy, dz);
+    if (loss >= breach.raw.hitSpeed) recordBreachHit(p, loss, dx / loss, dy / loss, dz / loss, x, y + height / 2, z, -1);
+  }
+  const blockedLimb = airborneShark && breachSweep(w, b, p, previousYaw, previousTilt, x, y, z, dt);
+  if (blockedLimb) {
+    x = b.x; y = b.y; z = b.z;
+    b.yaw = previousYaw; b.tilt = previousTilt;
+    const into = Math.min(0, vx * limbNormal[0]! + vy * limbNormal[1]! + vz * limbNormal[2]!);
+    vx -= into * limbNormal[0]!; vy -= into * limbNormal[1]!; vz -= into * limbNormal[2]!;
+    grounded = false;
+  }
+
   // Deep enough to float, the body swims from the next tick, and a swimmer has no stance.
   // A swimmer is as tall as a standing body, so one held low by a ceiling stays as it is.
-  if (hf.waterAt(x, z) - y > swimDepth(p, SWIM_ENTER) && (!breach || (vy <= 0 && Number.isFinite(aquaticFloor(hf, x, z, yaw, p)))) && (standing || capsuleFree(w, x, y, z, r, p.height))) {
+  if (!blockedLimb && !stepOut.breachHit && hf.waterAt(x, z) - y > swimDepth(p, SWIM_ENTER) && (!breach || (vy <= 0 && Number.isFinite(aquaticFloatY(w, x, y, z, yaw, p)))) && (standing || capsuleFree(w, x, y, z, r, p.height))) {
     b.mode = MODE_SWIM;
     stance = STANCE_STAND;
     grounded = false;
@@ -1867,18 +1890,6 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   else if (glide === 0 && wasGliding) stepOut.glideFolded = true;
   b.glide = glide;
 
-  if (airborneShark && !grounded && !b.rollWait && b.mode === MODE_WALK && !stepOut.breachHit) {
-    const dx = vx - wishX, dy = vy - wishY, dz = vz - wishZ;
-    const loss = len3(dx, dy, dz);
-    if (loss >= breach.raw.hitSpeed) recordBreachHit(p, loss, dx / loss, dy / loss, dz / loss, x, y + height / 2, z, -1);
-  }
-  if (airborneShark && breachSweep(w, b, p, previousYaw, previousTilt, x, y, z, dt)) {
-    x = b.x; y = b.y; z = b.z;
-    b.yaw = previousYaw; b.tilt = previousTilt;
-    const into = Math.min(0, vx * limbNormal[0]! + vy * limbNormal[1]! + vz * limbNormal[2]!);
-    vx -= into * limbNormal[0]!; vy -= into * limbNormal[1]!; vz -= into * limbNormal[2]!;
-    grounded = false; b.mode = MODE_WALK;
-  }
   if (breach && (grounded || b.mode === MODE_SWIM)) b.tilt = 0;
   // Round to float32, the stored and transmitted precision. Both sides do this.
   b.x = Math.fround(x);
