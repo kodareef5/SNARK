@@ -13,7 +13,9 @@ bun run site -- --wiki <folder>   # a wiki built elsewhere
 ```
 
 The build writes the changelog into the page from `CHANGELOG.txt`, and copies the title's poster
-(`site/page/media`), the emblem and the game's face with its licence. The page holds no form: a world is a link.
+(`site/page/media`), the emblem and the game's face with its licence. The page holds no form and sends nothing
+but its GETs of the lists: a world is a link, and the search, the dropdowns and the columns work on the rows the
+page already has.
 
 `site/site.json` is the one file to edit:
 
@@ -24,9 +26,28 @@ The build writes the changelog into the page from `CHANGELOG.txt`, and copies th
 | `directories` | The lists the lobby shows. `/directory` is the site's own; another is a whole `https://…/directory` |
 | `hosts` | Places to rent or run a world, shown under the hosting words: `name`, `url`, `note` |
 
-The look is `site/page/site.css`, whose first block names every colour and measure. `?test` in the page's address
-shows sample worlds in place of the lists, and `?test=one`, `many`, `full`, `empty`, `down` and `loading` show
-those cases; the samples are `client/core/lobby-samples.ts`.
+The look is `site/page/site.css`, whose first block names every colour and measure; the `#worlds` rule names the
+table's, a width for each column. `?test` in the page's address shows sample worlds in place of the lists, and
+`?test=one`, `many`, `2000`, `full`, `empty`, `stale`, `down` and `loading` show those cases; the samples are
+`client/core/lobby-samples.ts`.
+
+## The worlds table
+
+The worlds are a table in pages of fifty (`client/core/lobby-table.ts`). A head orders by its column, and a second
+press turns it round. The search reads a world's name, map, blurb, tags and address. What is searched, filtered,
+ordered and the page are in the address after `#`, so a view is a link and Back steps through views:
+
+```
+/#q=reef&type=pve&map=Miami&room=1&open=1&sort=-survivors&page=2
+```
+
+The browser keeps two things, and nothing leaves it: the columns chosen, one choice for a wide screen and one for
+a phone, and each list's last answer. A list that stops answering leaves its last answer on the page for a day,
+with a line that says how old it is, and is asked again after a wait that grows from one minute to ten.
+
+A list says how long a page waits before it asks again in the header `x-list-again`, 60 to 900 seconds; one that
+says nothing is asked each minute. A list on another origin than the page exposes the header to it
+(`Access-Control-Expose-Headers`), or the page reads none.
 
 ## Where a list runs
 
@@ -78,7 +99,7 @@ command empty and the deploy command `npx wrangler deploy`. The key is `OPERATOR
 Variables and Secrets.
 
 `AGAIN` in `wrangler.jsonc` is the seconds a world waits between announcements, 60 to 900. An open lobby asks the
-list once a minute. Past a free day's requests the list answers an error until midnight UTC, and the pages still
+list as often as the list says ([the worlds table](#the-worlds-table)). Past a free day's requests the list answers an error until midnight UTC, and the pages still
 serve [1][2].
 
 ## The keeper
