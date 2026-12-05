@@ -32,7 +32,7 @@ const SETTINGS: readonly SettingDecl[] = [
   { name: "UplinkWatchedNotice", kind: "bool", default: true, doc: "A tribe is told in its log when a far eye sits over its base.", public: true, live: true },
   { name: "UplinkSearchEnabled", kind: "bool", default: true, doc: "An uplink searches for creatures.", public: true, live: true },
   { name: "UplinkSearchCooldown", kind: "number", default: 60, min: 0, max: 86400, doc: "Seconds a dish waits after a search.", public: true, live: true },
-  { name: "UplinkSearchResults", kind: "whole", default: 16, min: 1, max: 128, doc: "Creatures a search returns at most.", public: true, live: true },
+  { name: "UplinkSearchResults", kind: "whole", default: 16, min: 1, max: 32, doc: "Creatures a search returns at most.", public: true, live: true },
   { name: "UplinkSearchEnemyTames", kind: "bool", default: false, doc: "A search finds another tribe's tames.", public: true, live: true },
   { name: "UplinkIonCannonEnabled", kind: "bool", default: false, doc: "An uplink calls ion strikes.", public: true, live: true },
   { name: "UplinkIonCannonCooldown", kind: "number", default: 3600, min: 0, max: 604800, doc: "Seconds a dish waits after an ion strike.", public: true, live: true },
@@ -198,12 +198,17 @@ function uplink(m: ModuleContext): void {
     e.data.notice = on("UplinkWatchedNotice");
   });
 
+  // A tame list (`what` "tames") is ARK's own, so it does not wait on UplinkSearchEnabled; a helmet waits on HelmetLink.
   m.on("uplink.search", (e) => {
-    const why = refusal(e, (b) => b.view, "Uplink.search") || (on("UplinkSearchEnabled") ? "" : "Searches are off on this server.");
+    const why = refusal(e, (b) => b.view, "Uplink.search") ||
+      (on("UplinkSearchEnabled") || e.data.what === "tames" ? "" : "Searches are off on this server.") ||
+      (e.data.helmet === true && !on("UplinkHelmetLink") ? "A helmet does not reach the uplink on this server: use a desk." : "");
     if (why !== "") return e.refuse(why);
     e.data.results = num("UplinkSearchResults");
     e.data.cooldown = num("UplinkSearchCooldown");
     e.data.enemies = on("UplinkSearchEnemyTames");
+    e.data.allies = on("UplinkShareWithAllies");
+    e.data.admin = m.perms.has(Number(e.data.pid), "Uplink.admin");
   });
 
   m.on("uplink.ion", (e) => {

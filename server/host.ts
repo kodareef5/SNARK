@@ -185,6 +185,7 @@ import { BaseRooms } from "./base-rooms.ts";
 import { SightFeed } from "./sight-feed.ts";
 import { SkySight } from "./may-see.ts";
 import { SkyEyes } from "./sky-eye.ts";
+import { Search } from "./search.ts";
 import type { ClipSet } from "../shared/anim/clip.ts";
 import { defaultLook } from "../shared/anim/look.ts";
 import { F_ALIVE, F_GROUNDED, GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../shared/sim/entities.ts";
@@ -364,6 +365,8 @@ export interface Host {
   readonly skySight: SkySight;
   /** The view from the sky of one seated at a desk (server/sky-eye.ts). */
   readonly skyEye: SkyEyes;
+  /** The uplink's creature search, tame list and spots from afar (server/search.ts). */
+  readonly search: Search;
   /** The creature packages' modules, each still doing nothing. */
   readonly corpses: Corpses;
   /** Changes to a made survivor's look: cuts, dyes and remakes (server/people/look.ts). */
@@ -2758,6 +2761,18 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // The desk's hook moves the mouse on RESULT_OK; a jump answered RATE still pans the eye there.
   game.players.onDone.on((c, op, code) => void (op === CMD_EYE && code === RESULT_RATE && rest.deskActivity(c, "mouse")));
   combat.onHarm.on((victim, points) => void (points > 0 && skyEye.harmed(victim.pid)));
+  // Tracker: the uplink's creature search walks the store a slice a tick, and finds what a sky eye of its asker may see.
+  const search = new Search({
+    world, game, records, coverage,
+    seatedAt: (c) => rest.seatedAt(c),
+    dishRecord: (id) => devices.byId.get(id)?.rec ?? null,
+    hides: (c, e) => skySight.farHides(c, e, true),
+    tamesOf: (team) => tactical.tamesOf(team),
+    onCourse: (e) => courses.has(e),
+    spot: (team, e, until) => tactical.spot(team, e, until),
+    unspot: (team, e) => tactical.unspot(team, e),
+  });
+  creatures.onAdopt.on((e, rec) => search.adopted(e, rec));
   world.trust.alliances.changed.on(teams => {
     for (const c of game.clients) if (c?.active && !c.closed && teams.has(records.byPid.get(c.pid)?.team ?? 0)) game.replication.refillAll(c);
   });
@@ -3129,6 +3144,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     tameLimits,
     feces,
     overhead,
+    { step: () => search.step() },
     physics(corpses, LANE_ROW.corpses),
     physics({ step: () => falls.step() }, LANE_ROW.falls),
     physics({ step: () => reactions.step() }, LANE_ROW.react),
@@ -3218,6 +3234,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     sight,
     skySight,
     skyEye,
+    search,
     corpses,
     relook,
     loot,
