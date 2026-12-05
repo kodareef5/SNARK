@@ -3,7 +3,7 @@
 
 import type { Registry } from "../../../shared/content/registry.ts";
 import type { ItemDef, StructureDef } from "../../../shared/content/defs.ts";
-import { CMD_STRUCT, MAX_NAME_BYTES, SESSION_CREATING, SESSION_DEAD, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_SEARCHED, RESULT_SHORT, RESULT_WAIT } from "../../../shared/net/protocol.ts";
+import { CMD_STRUCT, MAX_NAME_BYTES, SESSION_CREATING, SESSION_DEAD, RESULT_BUSY, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_SEARCHED, RESULT_SHORT, RESULT_WAIT } from "../../../shared/net/protocol.ts";
 import type { StructureStore } from "../../../shared/world/structures.ts";
 import { FALL_MOST, Support } from "../../../shared/world/support.ts";
 import { NO_PIN, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_REST, STRUCT_SIT, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf, STRUCT_DOG_HOME } from "../../../shared/world/upkeep.ts";
@@ -47,6 +47,8 @@ export function actionsOf(reg: Registry, kind: number, companion = false): numbe
   // A device lists its use word first, which runs its def's first action.
   const device = reg.device[kind] != null;
   if (device) out.unshift(STRUCT_DEVICE);
+  // A desk's chair is sat in first: its box opens as one sits.
+  if (reg.seat[kind] != null) out.unshift(STRUCT_SIT);
   if (reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0 || device) out.push(STRUCT_LOCK, STRUCT_UNLOCK, STRUCT_PIN);
   if ((reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0) && reg.lights[kind] !== 0) out.push(STRUCT_LIGHT);
   if (reg.isBed[kind] === 1) {
@@ -73,6 +75,7 @@ export const STRUCT_REASONS: Readonly<Record<number, string>> = {
   [RESULT_DENIED]: "That cannot be done now",
   [RESULT_NOT_EMPTY]: "Empty it first",
   [RESULT_OBSTRUCTED]: "Something is in the way",
+  [RESULT_BUSY]: "Someone is using it",
   [RESULT_SEARCHED]: "Already searched",
 };
 
@@ -335,7 +338,7 @@ export class StructMenu implements Screen {
     }
     if (seq !== this.asked) return;
     this.asked = 0;
-    if (code === RESULT_PIN && this.askedAction === STRUCT_DEVICE && session) {
+    if (code === RESULT_PIN && (this.askedAction === STRUCT_DEVICE || this.askedAction === STRUCT_SIT) && session) {
       const known = this.pins.get(this.askedRef);
       if (known !== undefined) this.send(session, this.askedRef, STRUCT_USE, known);
       else this.ask(this.askedRef);
@@ -445,7 +448,7 @@ export class StructMenu implements Screen {
       [STRUCT_PIN]: ["Give it a PIN", "four digits let others in"],
       [STRUCT_LIGHT]: reg.burning[kind] === 1 ? ["Put it out", "what is half cooked starts again"] : ["Light it", "it burns what fuel lies on it"],
       [STRUCT_NAME]: ["Name it", "as its tribe sees it on the map"],
-      [STRUCT_SIT]: ["Sit on edge", "move to get up"],
+      [STRUCT_SIT]: reg.seat[kind] != null ? ["Sit", "close it or move to get up"] : ["Sit on edge", "move to get up"],
       [STRUCT_REST]: ["Lie down", "move to get up"],
       [STRUCT_DOG_HOME]: ["Set dog’s home", "your companion brings recovered gear here"],
       [STRUCT_TRAVEL]: ["Travel from it", "to another of your tribe's beds"],

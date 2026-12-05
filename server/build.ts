@@ -84,6 +84,8 @@ export interface BuildContext {
   hammer(e: number): void;
   /** Names the bed at a ref, or travels from it (STRUCT_NAME, STRUCT_TRAVEL; server/beds.ts). Returns a RESULT code. */
   bed(c: Client, ref: number, action: number, name: string): number;
+  /** Sits `c` at the chair of the desk at a ref, its box `box` open to them (server/rest.ts). Returns a RESULT code. */
+  sit(c: Client, ref: number, box: EntityRecord): number;
   /** Returns a new empty cache at that place. */
   /** `owner` is the survivor a refund is for, so that its refunds share a cache and are counted as its own. */
   spill(x: number, y: number, z: number, name: string, owner?: number): EntityRecord;
@@ -462,10 +464,11 @@ export class Build {
   holders: Holders | null = null;
 
   /**
-   * `pin` is NO_PIN for the use button. A door opens or shuts. A box opens, or shuts if this session had it open.
+   * `pin` is NO_PIN for the use button. A door opens or shuts. A box opens, or shuts if this session had it open. A box
+   * with a chair (a desk) is sat at as it opens; to `sit` keeps it open and answers how the sitting went.
    * Returns a RESULT code, or -1 if the thing cannot be used.
    */
-  use(c: Client, ref: number, pin = NO_PIN): number {
+  use(c: Client, ref: number, pin = NO_PIN, sit = false): number {
     const { world, records, fixtures } = this.ctx;
     const reg = world.reg;
     const structs = world.structs;
@@ -513,9 +516,17 @@ export class Build {
     } else {
       const box = fixtures.ensure(ref);
       if (c.open !== box.pid && !this.ctx.game.mayOpen(c, box.pid)) return RESULT_DENIED;
-      c.open = c.open === box.pid ? 0 : box.pid;
+      c.open = c.open === box.pid && !sit ? 0 : box.pid;
       if (byPin && c.open !== 0) this.entered.set(rec.pid, { box: box.pid, pin });
       else this.entered.delete(rec.pid);
+      // Taken or out of reach, the chair is no matter: the box is open all the same.
+      if (c.open === box.pid && reg.seat[kind] != null) {
+        const seated = this.ctx.sit(c, ref, box);
+        if (sit) {
+          this.used++;
+          return seated;
+        }
+      }
     }
     this.used++;
     return RESULT_OK;
@@ -780,6 +791,11 @@ export class Build {
     if (action === STRUCT_NAME && reg.device[kind] != null && reg.isBed[kind] !== 1) {
       if (!mine || !this.devices) return mine ? RESULT_INVALID : RESULT_NOT_YOURS;
       return this.inSight(e, ref, x, y, z) ? this.devices.rename(ref, name) : RESULT_FAR;
+    }
+    if (action === STRUCT_SIT && reg.seat[kind] != null) {
+      if (!this.inSight(e, ref, x, y, z)) return RESULT_FAR;
+      const done = this.use(c, ref, code, true);
+      return done < 0 ? RESULT_INVALID : done;
     }
     if (action === STRUCT_NAME || action === STRUCT_TRAVEL || action === STRUCT_REST || action === STRUCT_SIT || action === STRUCT_DOG_HOME) {
       if (reg.isBed[kind] !== 1) return RESULT_INVALID;
