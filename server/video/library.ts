@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SCREENS, channelType, defaultScreen, isImage, offeredOn, type Channel, type Clip, type Screen, type ScreenType } from "../../shared/video/clip.ts";
+import { channelKey } from "../../shared/video/source.ts";
 import type { Timed } from "../../shared/video/programme.ts";
 
 /**
@@ -125,11 +126,11 @@ const OLD_SEEDED: readonly ScreenType[] = ["orb"];
 /** The types the starters have channels for, in SCREENS order. */
 const starterTypes = (starters: Starters): ScreenType[] => SCREENS.filter((t) => starters.channels.some((c) => (c.type ?? "orb") === t));
 
-/** `name`, or the first of "name 2", "name 3"… that no channel in `taken` has, within NAME_MAX letters. */
-function freeName(name: string, taken: ReadonlySet<string>): string {
+/** Give a starter the first name whose tuning key is free. */
+function freeName(name: string, taken: ReadonlySet<number>): string {
   for (let n = 1; ; n++) {
     const tail = n === 1 ? "" : ` ${n}`, next = name.slice(0, NAME_MAX - tail.length).trimEnd() + tail;
-    if (!taken.has(next)) return next;
+    if (!taken.has(channelKey(next))) return next;
   }
 }
 
@@ -140,7 +141,7 @@ function freeName(name: string, taken: ReadonlySet<string>): string {
  */
 function seedTypes(doc: LibraryDoc, starters: Starters, now: number): void {
   const seeded = [...(doc.seeded ?? OLD_SEEDED)], hidden = new Set(doc.hidden), byId = new Map(starters.clips.map((c) => [c.id, c]));
-  const taken = new Set(doc.channels.map((c) => c.name));
+  const taken = new Set(doc.channels.map((c) => channelKey(c.name)));
   const added = new Set(doc.added);
   for (const type of starterTypes(starters)) {
     const introduce = !seeded.includes(type) && !doc.channels.some((c) => channelType(c) === type);
@@ -153,7 +154,7 @@ function seedTypes(doc: LibraryDoc, starters: Starters, now: number): void {
       const items = c.items.filter((id) => !hidden.has(id) && byId.has(id) && offeredOn({ types: doc.types?.[id] ?? byId.get(id)!.types }, type));
       if (items.length === 0) continue;
       const name = freeName(c.name, taken);
-      taken.add(name);
+      taken.add(channelKey(name));
       doc.channels.push({ name, items, shuffle: c.shuffle === true, epoch: now, ...(type !== "orb" ? { type } : {}), ...(c.still ? { still: c.still } : {}) });
       first ||= name;
     }

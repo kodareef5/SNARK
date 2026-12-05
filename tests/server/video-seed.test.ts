@@ -165,3 +165,15 @@ test("new TV channels join a running library once and keep its standing channel"
   expect(reboot.view().channels.has("news")).toBe(false);
   reboot.close();
 });
+
+test("new starter channels keep an existing channel's tuning key unique", async () => {
+  const dir = folder(ALL_TYPES), lib = open(dir);
+  const old = { name: "TV 139aem7", type: "tv", items: [AD] } as const;
+  expect((await edit(lib, { op: "channels", channels: [...lib.view().doc.channels, old] })).status).toBe(200);
+  const starter = { ...old, name: "TV 14dozhi", add: true };
+  replaceStarters(dir, { ...ALL_TYPES, channels: [...ALL_TYPES.channels, starter] });
+  const channels = lib.view().channels;
+  expect(channels.has(old.name)).toBe(true);
+  expect(channels.has(starter.name + " 2")).toBe(true);
+  lib.close();
+});
