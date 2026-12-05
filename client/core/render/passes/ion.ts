@@ -1,13 +1,14 @@
 // Ion strikes (S_ION, client/core/ion.ts) as the client draws them, at the render clock (ion-part.ts). While one is warned
-// of: a thin column of light from where the beam will meet the world up into the sky, thickening as the warning runs, and
-// a ring round that point that tightens from wide to the strike's radius, pulsing faster toward the end. At the strike:
+// of: a thin column of light from where the beam will meet the world up into the sky, thickening as the warning runs, a
+// faint disc over the ground it will strike, and a ring that tightens from wide onto that disc's edge, pulsing faster
+// toward the end. At the strike:
 // a beam from the sky, a sheath and a hot core, for about half a second, and a shock ring thrown out from the radius;
 // the blast the server sends with it (EVENT_BLAST) does the rest. A strike a shield took ends at the shell, where the
 // server says it met. Called off, a warning fades in a moment.
 //
 // All of it is light with no surface (DRAW_EMISSIVE, DRAW_BLEND), lit as a supply drop's shaft is, so it glows by night,
-// and drawn by the map events' stand-ins (tools/pack/mapevent.ts): the cone, its tip in the sky, and the ring. A warning
-// is two draws and a strike three. A full frame still draws them, as a warning left out is a death unwarned: the pass
+// and drawn by the map events' stand-ins (tools/pack/mapevent.ts): the cone, its tip in the sky or pressed flat for the
+// disc, and the ring. A warning is three draws and a strike three. A full frame still draws them, as a warning left out is a death unwarned: the pass
 // holds room for its draws in its update (Draws.hold) and gives it back as it draws. This file comes after the first
 // frame (ion-late.ts).
 
@@ -25,7 +26,7 @@ export const ION_RING = "core:event_ring";
 /** Strikes a frame draws at the most, nearest the eye first. */
 export const ION_DRAWN = 6;
 /** Draws a warning and a strike take, each of which may be drawn in both depth ranges. */
-export const WARN_DRAWS = 2;
+export const WARN_DRAWS = 3;
 export const STRIKE_DRAWS = 3;
 /** What a strike shows at a tick. */
 export const ION_NONE = 0;
@@ -33,7 +34,7 @@ export const ION_WARNING = 1;
 export const ION_STRIKING = 2;
 /** Metres the column and the beam reach up from where they meet the world; from the uplink's eye, at most this share of its height over that point. */
 export const SKY_HIGH = 1500;
-const EYE_SHARE = 0.5;
+const EYE_SHARE = 0.15;
 /** Seconds the beam stands and the shock ring runs, how long it takes to rise, and when it starts to fade. */
 export const BEAM_SECONDS = 0.6;
 const BEAM_RISE = 0.05;
@@ -45,11 +46,13 @@ export const OFF_FADE = 0.4;
 /** The ring starts this many times the strike's radius and tightens to it. */
 export const RING_WIDE = 2.5;
 /** Metres the ring stands, and is sunk below the point so it meets ground that is not level. */
-const RING_HIGH = 1.6;
+const RING_HIGH = 2.5;
 const RING_SINK = 0.6;
 /** The column's radius at the ground as the warning starts and as it ends, in metres. */
 const COLUMN_THIN = 0.3;
-const COLUMN_THICK = 1.6;
+const COLUMN_THICK = 2.5;
+/** Metres the disc's rim stands over the point, and its middle is sunk under it. */
+const DISC_RISE = 0.4;
 /** Pixels of radius under which the column, the beam and the ring's wall are never drawn. */
 export const PIXELS_LEAST = 1.5;
 /** The beam's sheath and core as shares of the strike's radius at the ground. */
@@ -58,6 +61,7 @@ const CORE = 0.18;
 /** The warning's red and the beam's cold blue (the plasma's, render/blasts.ts COLD), its core near white. */
 const WARN_RGB = 0xff3828;
 const RING_RGB = 0xff5a3c;
+const DISC_RGB = 0xff2a1a;
 const SHEATH_RGB = 0x5fd0ff;
 const CORE_RGB = 0xe6f6ff;
 const SHOCK_RGB = 0x8fdcff;
@@ -124,7 +128,7 @@ export class IonPass implements Pass {
     this.cone = assets.table.find(ION_CONE);
     this.ring = assets.table.find(ION_RING);
     const dye = (rgb: number): number => nearestColour(palette, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
-    this.dyes = Uint8Array.from([WARN_RGB, RING_RGB, SHEATH_RGB, CORE_RGB, SHOCK_RGB], dye);
+    this.dyes = Uint8Array.from([WARN_RGB, RING_RGB, SHEATH_RGB, CORE_RGB, SHOCK_RGB, DISC_RGB], dye);
   }
 
   update(f: Frame): void {
@@ -185,9 +189,12 @@ export class IonPass implements Pass {
         this.glow(f, seconds, WARN_RGB, (0.45 + 0.55 * u) * left);
         this.column(f, x, y, z, wide, high, dyes[0]!, 1 - (0.5 + 0.35 * u) * left);
         const pulse = ringPulse(u, k.warning / TICK_RATE);
+        // Lit low, the red stays deep rather than going pale on bright ground.
+        this.glow(f, seconds, DISC_RGB, (0.1 + 0.15 * pulse) * left);
+        this.disc(f, x, y, z, radius, dyes[5]!, 1 - (0.5 + 0.25 * u + 0.15 * pulse) * left);
         const r = radius * (1 + (RING_WIDE - 1) * (1 - u));
-        this.glow(f, seconds, RING_RGB, (0.5 + 0.5 * pulse) * left);
-        this.band(f, x, y, z, r, Math.max(RING_HIGH, 2 * least), dyes[1]!, 1 - (0.45 + 0.45 * pulse) * left);
+        this.glow(f, seconds, RING_RGB, (0.25 + 0.6 * pulse) * left);
+        this.band(f, x, y, z, r, Math.max(RING_HIGH, 2 * least), dyes[1]!, 1 - (0.7 + 0.3 * pulse) * left);
         if (this.draws > before) this.warnings++;
       } else {
         const s = look.since;
@@ -221,6 +228,11 @@ export class IonPass implements Pass {
   /** The cone with its tip `high` metres over camera-relative (x, y, z), down to a radius of `wide` there. */
   private column(f: Frame, x: number, y: number, z: number, wide: number, high: number, dye: number, fade: number): void {
     this.put(f, this.cone, x, y + high, z, -wide, -high, wide, x - wide, y, z - wide, x + wide, y + high, z + wide, dye, fade);
+  }
+
+  /** The cone pressed flat into a shallow bowl of radius `r` round camera-relative (x, y, z), its rim just over the point. */
+  private disc(f: Frame, x: number, y: number, z: number, r: number, dye: number, fade: number): void {
+    this.put(f, this.cone, x, y - DISC_RISE, z, r, 2 * DISC_RISE, r, x - r, y - DISC_RISE, z - r, x + r, y + DISC_RISE, z + r, dye, fade);
   }
 
   /** The ring of radius `r` round camera-relative (x, y, z), standing `high` metres. */

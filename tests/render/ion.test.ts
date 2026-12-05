@@ -1,6 +1,6 @@
 // Ion strikes as a client reads, draws and hears them (client/core/ion.ts, ion-part.ts, render/passes/ion.ts,
-// sound/ion.ts): a warning is a column and a ring that tightens, a strike a beam and a shock ring, all drawn under a full
-// frame and from the uplink's eye, by code a first frame never loads.
+// sound/ion.ts): a warning is a column, a disc and a ring that tightens onto it, a strike a beam and a shock ring, all
+// drawn under a full frame and from the uplink's eye, by code a first frame never loads.
 
 import { expect, test } from "bun:test";
 import { dirname, join, resolve } from "node:path";
@@ -20,7 +20,7 @@ import { KEY_BYTES } from "../../shared/net/protocol.ts";
 import { cueKey } from "../../shared/sound/cues.ts";
 import { provingView, type ProvingView } from "../../tools/snap.ts";
 import { fillFirst } from "../fixtures/full-packet.ts";
-import { ionDraws, tellAnswer, tellOff, tellStrike, tellWarn } from "../fixtures/ion.ts";
+import { ionDraws, tellAnswer, tellOff, tellStrike, tellWarn, type IonDraw } from "../fixtures/ion.ts";
 
 const [X, Z, R] = [256, 300, 10];
 const FROM = 3000, WARNING = 12 * TICK_RATE;
@@ -61,7 +61,8 @@ function frames(v: ProvingView, shown: IonShown, n = 3): FramePacket {
 }
 
 const at = (s: ClientSession, tick: number): IonShown => ({ strikes: ionOf(s).strikes, tick });
-const meshes = (p: FramePacket): string[] => ionDraws(p, view().pack).map((d) => d.mesh);
+const drawn = (p: FramePacket): string[] => ionDraws(p, view().pack).map((d) => d.what).sort();
+const one = (list: IonDraw[], what: IonDraw["what"]): IonDraw => list.find((d) => d.what === what)!;
 const y0 = (): number => view().hf.heightAt(X, Z);
 
 test("a warning, its strike, a strike told only as it fell, and one called off are kept as told", () => {
@@ -101,28 +102,31 @@ test("strikes past their time are let go, and sixteen at the most are kept", () 
   expect(ionOf(s).strikes.at(-1)!.id).toBe(29);
 });
 
-test("a warning is a column and a ring that tightens, a strike a beam and a shock ring, then nothing", () => {
+test("a warning is a column, a disc and a ring closing on it; a strike a beam and a shock ring", () => {
   const v = ground(), s = session(), y = y0();
   tellWarn(s, 1, X, y, Z, FROM, WARNING, R);
   const early = ionDraws(frames(v, at(s, FROM + 0.1 * WARNING)), v.pack);
-  expect(early.map((d) => d.mesh)).toEqual(["cone", "ring"]);
+  expect(early.map((d) => d.what).sort()).toEqual(["column", "disc", "ring"]);
   expect([v.scene.ionPass!.warnings, v.scene.ionPass!.draws]).toEqual([1, WARN_DRAWS]);
   const late = ionDraws(frames(v, at(s, FROM + 0.95 * WARNING)), v.pack);
-  // The column thickens and the ring closes from two and a half times the radius onto it.
-  expect(Math.abs(late[0]!.sx)).toBeGreaterThan(2 * Math.abs(early[0]!.sx));
-  expect(early[1]!.sx).toBeCloseTo(R * (1 + (RING_WIDE - 1) * 0.9), 3);
-  expect(late[1]!.sx).toBeCloseTo(R * (1 + (RING_WIDE - 1) * 0.05), 3);
+  // The column thickens and the ring closes from two and a half times the radius onto the disc's edge.
+  expect(Math.abs(one(late, "column").sx)).toBeGreaterThan(2 * Math.abs(one(early, "column").sx));
+  expect(one(early, "ring").sx).toBeCloseTo(R * (1 + (RING_WIDE - 1) * 0.9), 3);
+  expect(one(late, "ring").sx).toBeCloseTo(R * (1 + (RING_WIDE - 1) * 0.05), 3);
+  expect(one(late, "disc").sx).toBe(R);
   // The column's tip is in the sky and it comes down to the point.
-  expect(late[0]!.sy).toBeLessThan(-1000);
-  expect(late[0]!.y + late[0]!.sy).toBeCloseTo(y - v.cam.y, 3);
+  const column = one(late, "column");
+  expect(column.sy).toBeLessThan(-1000);
+  expect(column.y + column.sy).toBeCloseTo(y - v.cam.y, 3);
   tellStrike(s, 1, X, y, Z, FROM + WARNING, R);
   const struck = ionDraws(frames(v, at(s, FROM + WARNING + 0.1 * TICK_RATE)), v.pack);
-  expect(struck.map((d) => d.mesh)).toEqual(["cone", "cone", "ring"]);
+  expect(struck.map((d) => d.what).sort()).toEqual(["column", "column", "ring"]);
   expect([v.scene.ionPass!.strikes, v.scene.ionPass!.draws]).toEqual([1, STRIKE_DRAWS]);
   // A wide sheath and a core within it, each reaching the ground.
-  expect(Math.abs(struck[0]!.sx)).toBeGreaterThan(Math.abs(struck[1]!.sx));
-  expect(Math.abs(struck[1]!.sx)).toBeGreaterThan(1);
-  expect(meshes(frames(v, at(s, FROM + WARNING + (BEAM_SECONDS + 0.05) * TICK_RATE)))).toEqual([]);
+  const [sheath, core] = struck.filter((d) => d.what === "column").map((d) => Math.abs(d.sx)).sort((a, b) => b - a) as [number, number];
+  expect(sheath).toBeGreaterThan(2 * core);
+  expect(core).toBeGreaterThan(1);
+  expect(drawn(frames(v, at(s, FROM + WARNING + (BEAM_SECONDS + 0.05) * TICK_RATE)))).toEqual([]);
   expect(v.scene.ionPass!.draws).toBe(0);
   v.scene.ionShown = null;
 });
@@ -131,7 +135,8 @@ test("a strike a shield took ends at the shell, and one called off fades in a mo
   const v = ground(), s = session(), shell = y0() + 18;
   tellWarn(s, 2, X, shell, Z, FROM, WARNING, R);
   tellStrike(s, 2, X, shell, Z, FROM + WARNING, R, true);
-  const beam = ionDraws(frames(v, at(s, FROM + WARNING + 3)), v.pack).filter((d) => d.mesh === "cone");
+  const beam = ionDraws(frames(v, at(s, FROM + WARNING + 3)), v.pack).filter((d) => d.what === "column");
+  expect(beam.length).toBe(2);
   for (const d of beam) expect(d.y + d.sy).toBeCloseTo(shell - v.cam.y, 3);
   const t = session();
   tellWarn(t, 3, X, y0(), Z, FROM, WARNING, R);
@@ -139,9 +144,9 @@ test("a strike a shield took ends at the shell, and one called off fades in a mo
   tellOff(t, 3);
   const fading = ionDraws(frames(v, at(t, FROM + 100 + 0.5 * OFF_FADE * TICK_RATE)), v.pack);
   const whole = ionDraws(frames(v, { strikes: [{ ...ionOf(t).strikes[0]!, off: false }], tick: FROM + 100 }), v.pack);
-  expect(fading.length).toBe(2);
-  expect(fading[0]!.fade).toBeGreaterThan(whole[0]!.fade);
-  expect(meshes(frames(v, at(t, FROM + 100 + (OFF_FADE + 0.05) * TICK_RATE)))).toEqual([]);
+  expect(fading.length).toBe(WARN_DRAWS);
+  for (const what of ["column", "disc", "ring"] as const) expect(one(fading, what).fade).toBeGreaterThan(one(whole, what).fade);
+  expect(drawn(frames(v, at(t, FROM + 100 + (OFF_FADE + 0.05) * TICK_RATE)))).toEqual([]);
   v.scene.ionShown = null;
 });
 
@@ -156,7 +161,7 @@ test("a frame full to its last draw still draws a warning and a strike, which he
   stop();
   expect(p.dropped).toBeGreaterThan(0);
   expect(p.drawCount).toBeGreaterThanOrEqual(MAX_DRAWS - 2 * (WARN_DRAWS + STRIKE_DRAWS));
-  expect(meshes(p).sort()).toEqual(["cone", "cone", "cone", "ring", "ring"]);
+  expect(drawn(p)).toEqual(["column", "column", "column", "disc", "ring", "ring"]);
   v.scene.ionShown = null;
 });
 
@@ -167,25 +172,25 @@ test("from the uplink's eye the column stops well under it, and the dot and the 
   [cam.x, cam.z, cam.yaw, cam.pitch, cam.fovY, cam.zoom] = [X + 30, Z - 20, 0, DOWN, eye.fovY, eye.zoom];
   cam.y = y + eye.height;
   tellWarn(s, 1, X, y, Z, FROM, WARNING, R);
-  const drawn = ionDraws(frames(v, at(s, FROM + 0.05 * WARNING)), v.pack);
+  const list = ionDraws(frames(v, at(s, FROM + 0.05 * WARNING)), v.pack);
   v.scene.eye = false;
   v.scene.ionShown = null;
-  expect(drawn.map((d) => d.mesh)).toEqual(["cone", "ring"]);
-  const [column, ring] = drawn as [(typeof drawn)[0], (typeof drawn)[0]];
-  // Its tip is halfway up to the eye; from there it is seen end on, a dot round the point.
-  expect(column.y).toBeCloseTo(-eye.height / 2, 0);
+  expect(list.map((d) => d.what).sort()).toEqual(["column", "disc", "ring"]);
+  const column = one(list, "column"), ring = one(list, "ring");
+  // Its tip is well under the eye; from there it is seen end on, a dot round the point.
+  expect(column.y).toBeLessThan(-0.8 * eye.height);
   const pixel = (2 * Math.tan(eye.fovY / 2) * eye.height) / 200;
   expect(Math.abs(column.sx) / pixel).toBeGreaterThanOrEqual(PIXELS_LEAST - 1e-6);
-  // The ring's rim, a tenth of its radius across from above, is pixels wide.
-  expect((0.1 * ring.sx) / pixel).toBeGreaterThan(2);
+  // The ring's rim, a fifth of its radius across from above, is pixels wide.
+  expect((0.2 * ring.sx) / pixel).toBeGreaterThan(4);
 });
 
 test("on the low poly tier a warning and a strike are the same draws", () => {
   const v = ground("lowpoly"), s = session(), y = y0();
   tellWarn(s, 1, X, y, Z, FROM, WARNING, R);
-  expect(meshes(frames(v, at(s, FROM + 100)))).toEqual(["cone", "ring"]);
+  expect(drawn(frames(v, at(s, FROM + 100)))).toEqual(["column", "disc", "ring"]);
   tellStrike(s, 1, X, y, Z, FROM + WARNING, R);
-  expect(meshes(frames(v, at(s, FROM + WARNING + 2)))).toEqual(["cone", "cone", "ring"]);
+  expect(drawn(frames(v, at(s, FROM + WARNING + 2)))).toEqual(["column", "column", "ring"]);
   v.scene.ionShown = null;
 });
 

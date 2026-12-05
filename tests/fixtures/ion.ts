@@ -23,9 +23,13 @@ export const tellStrike = (s: ClientSession, id: number, x: number, y: number, z
 export const tellOff = (s: ClientSession, id: number): void => told(s, (w) => writeOff(w, id));
 export const tellAnswer = (s: ClientSession, dish: number, code: number, ready: number, why: string): void => told(s, (w) => writeAnswer(w, dish, code, ready, why));
 
-/** A draw of the strikes' meshes: which, its scale across, along +Y (its sign turns it over) and across again, where its origin is from the eye, and its fade. */
+/**
+ * A draw of the strikes' meshes: what it is (the cone turned over from the sky is a column or a beam, upright and flat
+ * it is the disc), its scale across, along +Y (its sign turns it over) and across again, where its origin is from the
+ * eye, and its fade.
+ */
 export interface IonDraw {
-  mesh: "cone" | "ring";
+  what: "column" | "disc" | "ring";
   sx: number;
   sy: number;
   sz: number;
@@ -35,15 +39,16 @@ export interface IonDraw {
   fade: number;
 }
 
-/** The draws of the cone and the ring in packet `p`, in its order. */
+/** The draws of the cone and the ring in packet `p`, in its order, each once though it is drawn in both depth ranges. */
 export function ionDraws(p: FramePacket, pack: Pack): IonDraw[] {
   const cone = pack.meshIndex.get(ION_CONE), ring = pack.meshIndex.get(ION_RING), out: IonDraw[] = [];
-  const u16 = new Uint16Array(p.transient.buffer, p.transient.byteOffset, p.transient.byteLength >> 1);
+  const u16 = new Uint16Array(p.transient.buffer, p.transient.byteOffset, p.transient.byteLength >> 1), firsts = new Set<number>();
   for (let d = 0; d < p.drawCount; d++) {
     const mesh = p.drawMesh[d];
-    if (mesh !== cone && mesh !== ring) continue;
+    if ((mesh !== cone && mesh !== ring) || firsts.has(p.drawFirst[d]!)) continue;
+    firsts.add(p.drawFirst[d]!);
     const b = u16[(p.drawFirst[d]! * INSTANCE_BYTES) / 2 + 6]! * BONE_FLOATS, bones = p.bones;
-    out.push({ mesh: mesh === cone ? "cone" : "ring", sx: bones[b]!, sy: bones[b + 5]!, sz: bones[b + 10]!, x: bones[b + 3]!, y: bones[b + 7]!, z: bones[b + 11]!, fade: p.drawTint[d * 2 + 1]! });
+    out.push({ what: mesh === ring ? "ring" : bones[b + 5]! < 0 ? "column" : "disc", sx: bones[b]!, sy: bones[b + 5]!, sz: bones[b + 10]!, x: bones[b + 3]!, y: bones[b + 7]!, z: bones[b + 11]!, fade: p.drawTint[d * 2 + 1]! });
   }
   return out;
 }
