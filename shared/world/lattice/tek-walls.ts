@@ -3,12 +3,14 @@ import { STOREY_LEVELS } from "./forms.ts";
 import { ownDir } from "./frames.ts";
 import { CLS_EDGE, LVL_MOST, M_MOST, SIDE, key0, key1, keyAnchor, keyDir, keyLayer, keyLvl, tupleStep, tupleWithin } from "./module.ts";
 
+export const CLOSED_PHASE_WALL = "core:phase_wall_tek";
+
 export interface TekWallKinds { solid: number; door: number; open: number }
 
 export function tekWallKinds(index: ReadonlyMap<string, number>): TekWallKinds {
   return {
     solid: index.get("core:wall_tek") ?? 0,
-    door: index.get("core:phase_wall_tek") ?? 0,
+    door: index.get(CLOSED_PHASE_WALL) ?? 0,
     open: index.get("core:phase_wall_open_tek") ?? 0,
   };
 }

@@ -8,6 +8,7 @@ import type { Fields } from "../../shared/mapevent/fields.ts";
 import type { DeviceDef, DeviceIndex, DeviceSky, Panel } from "./device.ts";
 import type { EventKindDef, EventsApi } from "./event.ts";
 import type { FieldDef, FieldsApi } from "./fields.ts";
+import type { ScreensApi } from "./screens.ts";
 import type { MountsApi } from "./mounts.ts";
 import type { TeleportsApi } from "./teleport.ts";
 
@@ -186,6 +187,7 @@ export interface LinksApi {
 }
 
 export interface ModuleContext {
+  readonly screens: ScreensApi;
   /** Hears `event`. Throws if there is no such event (planning/reference/events.md lists them). */
   on(event: string, fn: (e: ModuleEvent) => void, o?: HandlerOptions): void;
   /** Adds a console command. Throws if the name is taken. */

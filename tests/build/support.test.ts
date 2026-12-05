@@ -4,10 +4,12 @@ import { expect, test } from "bun:test";
 import { FOUNDATION_THICK, WALL_HEIGHT } from "../../content/building.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
 import { slopeKind } from "../../content/slopes.ts";
+import { frame, frameOf } from "../../shared/world/frame.ts";
 import { Collapse } from "../../shared/world/collapse.ts";
-import { floorTop, units } from "../../shared/world/snap.ts";
+import { floorTop, units, wallPose } from "../../shared/world/snap.ts";
 import { GONE_FELL } from "../../shared/world/structures.ts";
 import { STABILITY, Support } from "../../shared/world/support.ts";
+import { O, Plot, keyOf, step } from "../fixtures/pieces.ts";
 import { TRIANGLE_HALF, hullWorld } from "../fixtures/hulls.ts";
 import { count, join as joinTo, slot, start } from "../fixtures/slots.ts";
 import { flatWorld } from "../fixtures/world.ts";
@@ -191,4 +193,37 @@ test("a thing stands on a floor of convex parts where its foot is on the part's 
   expect(support.standsRef(roof)).toBe(true);
   expect([set(roof, 150.4, 149), set(roof, 149, 151.2)]).toEqual([true, true]);
   expect(set(roof, 150.4, 149, roofY + units(w.reg.halfY[w.kind("test:roof_standing")]!))).toBe(false);
+});
+
+test("only the wall holds its fixture even when the foot touches terrain", () => {
+  const { w, support, foundation, join } = setup();
+  const wall = join(foundation(100, 100), "wall", 0);
+  const kind = w.kind("core:tv_wall"), t = w.structs.chunks[wall >>> 16]!, s = wall & 65535;
+  const x = t.x[s]!, y = t.y[s]!, z = t.z[s]!;
+  const tv = w.structs.add(kind, x, y, z + 0.1443, 0, 7, 600);
+  expect(support.standsRef(tv)).toBe(true);
+  const doomed = new Uint32Array(4);
+  expect([...doomed.subarray(0, support.wouldFall(wall, doomed))]).toContain(tv);
+  w.structs.remove(wall);
+  expect(support.standsRef(tv)).toBe(false);
+  expect(support.stands(kind, units(100), 0, units(100))).toBe(false);
+});
+
+test("a distant wall on a triangular base keeps its TV flush when the base turns", () => {
+  const w = flatWorld(4), store = w.structs, plot = new Plot(w);
+  plot.start(110, 110, 100);
+  const kind = w.kind("core:wall_wood"), tv = w.kind("core:tv_wall");
+  const key = keyOf(w, plot.fr, "core:wall_wood", step(O, 1, 25), 0, 1);
+  const host = store.place(kind, plot.fr, key.k0, key.k1, 7, 100);
+  const row = store.chunks[host >>> 16]!, i = host & 65535;
+  frameOf(row.yaw[i]!, row.twAt(i));
+  const at = { x: 0, y: 0, z: 0, yaw: 0 };
+  expect(wallPose(store, w.reg, host, tv, row.x[i]! + frame.sin * 0.1, row.y[i]!, row.z[i]! + frame.cos * 0.1, at)).toBe(true);
+  const screen = store.add(tv, at.x / U, at.y / U, at.z / U, at.yaw, 7, 600);
+  store.putOnDeck(screen, plot.f, host);
+  expect(store.moveFrame(plot.fr, 110 * U, 0, 110 * U, 0)).toBe(true);
+  const moved = [...store.deck.of(plot.fr).keys()][0]!;
+  expect(plot.site.support.standsRef(moved)).toBe(true);
+  store.remove(store.refAt(plot.fr, key.k0, key.k1));
+  expect(plot.site.support.standsRef(moved)).toBe(false);
 });

@@ -6,12 +6,13 @@ import { CHUNK_SIZE, STRUCT_UNITS, chunkCx, chunkCz } from "../../shared/coords.
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import type { LinkOptions } from "../../shared/net/loopback.ts";
 import { S_CHUNK } from "../../shared/net/protocol.ts";
+import { SOURCE_CHANNEL, SOURCE_OFF, sourceWord } from "../../shared/video/source.ts";
 import { Rng } from "../../shared/rng.ts";
 import type { LatticeKey } from "../../shared/world/lattice/frames.ts";
 import { CLS_SQUARE, key0, key1 } from "../../shared/world/lattice/module.ts";
 import { Cells, formCells } from "../../shared/world/lattice/occupancy.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
-import { FRAMES_TOLD, ROW_BITS_MOST, ROW_FREE, ROW_KEYED, RowCoder } from "../../shared/world/rows.ts";
+import { FRAMES_TOLD, ROW_BITS_MOST, ROW_FREE, ROW_KEYED, RowCoder, networkRowOptions } from "../../shared/world/rows.ts";
 import { tekWallKinds } from "../../shared/world/lattice/tek-walls.ts";
 import { Found, StructureStore, toldHealth } from "../../shared/world/structures.ts";
 import { boxBase, layBase, layPieces } from "../../tools/bench/base.ts";
@@ -442,4 +443,37 @@ test("the worst row is within the bound the message's guard leaves for one", () 
   back.begin(960, 960);
   back.read(r);
   expect([back.form, back.x, back.y, back.z, back.yaw, back.owner, back.health(100), w.pos <= 201]).toEqual([ROW_FREE, 1000.5, 4000, 1000.25, 65535, 0xfffffff1, 0.5, true]);
+});
+
+test("a TV sends its channel key only when tuned and keeps it through damage", () => {
+  const { h, s, chunk, structs, x0, z0 } = watcher();
+  const tv = h.reg.index.get("core:tv_wall")!;
+  const ref = structs.add(tv, x0 + 30, 2, z0 + 30, 0, 7, h.reg.maxHp[tv]!);
+  const slot = ref & 65535, t = structs.chunks[chunk]!;
+  const bytes = new BitWriter(128);
+  const rowBits = (network: boolean): number => {
+    const row = new RowCoder(h.reg.forms, h.reg.maxHp, network ? networkRowOptions(h.reg) : {});
+    row.begin(x0, z0);
+    bytes.reset();
+    row.write(bytes, t, slot, false, false, structs.frames);
+    return bytes.pos;
+  };
+  const base = rowBits(false);
+  expect(rowBits(true) - base).toBe(1);
+  const held = (): number => s.world!.structs.chunks[chunk]?.screenSource?.get(slot) ?? 0;
+  structs.setScreenSource(ref, SOURCE_OFF);
+  expect(rowBits(true) - base).toBe(2);
+  h.run(300);
+  expect(held()).toBe(SOURCE_OFF);
+  const source = sourceWord(SOURCE_CHANNEL, 0xffffffff);
+  structs.setScreenSource(ref, source);
+  expect(rowBits(true) - base).toBe(34);
+  h.run(300);
+  expect(held()).toBe(source);
+  structs.damage(ref, 120);
+  h.run(300);
+  expect(held()).toBe(source);
+  structs.setScreenSource(ref, 0);
+  h.run(300);
+  expect(held()).toBe(0);
 });

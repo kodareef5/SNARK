@@ -67,10 +67,25 @@ export class TekPhaseWalls {
     const { solid, open } = this.kinds, from = this.kind(ref);
     if (!open) return RESULT_INVALID;
     if (door === (from !== solid)) return RESULT_OK;
+    if (door && this.hasFixture(ref)) return RESULT_OBSTRUCTED;
     if (from === open && this.blocked(ref, solid)) return RESULT_OBSTRUCTED;
     this.swap(ref, door ? this.kinds.door : solid);
     this.reconcile();
     return RESULT_OK;
+  }
+
+  private hasFixture(ref: number): boolean {
+    const { structs, reg } = this.ctx.world, row = structs.chunks[ref >>> 16]!, i = ref & 65535;
+    const fr = row.fr?.[i];
+    if (!fr || !structs.deck.of(fr).size) return false;
+    const x = row.x[i]!, y = row.y[i]!, z = row.z[i]!;
+    const width = structs.spread[this.kinds.solid]!, height = reg.halfY[this.kinds.solid]!;
+    const n = structs.query(x - width, z - width, x + width, z + width, this.found, y - height, y + height);
+    for (let j = 0; j < n; j++) {
+      const at = structs.deck.at(this.found.refs[j]!);
+      if (at?.fr === fr && at.k0 === row.k0![i] && at.k1 === row.k1![i]) return true;
+    }
+    return false;
   }
 
   removed(ref: number): void {

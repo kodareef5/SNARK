@@ -10,6 +10,7 @@
   "changes": "Fourteen cylindrical Cassini frames retimed forward and backward and rotated. The source covers 60\u00b0S to 60\u00b0N. The display caps extend and soften the outer recorded rows. Encoded the supplied spherical cut at 640\u00d7320. [Source notes](https://science.nasa.gov/resource/cassinis-first-color-movie-of-jupiter/)",
   "audio": false,
   "types": [
-    "orb"
+    "orb",
+    "tv"
   ]
 }

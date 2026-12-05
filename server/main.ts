@@ -425,6 +425,7 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
     starters: join(clientDir, "media", "starter.json"),
   });
   const screens = new ScreenFeed(video, host.world);
+  host.screenSources.library = screens;
   screens.attach(host.game);
   screens.poll();
   host.people.poll();

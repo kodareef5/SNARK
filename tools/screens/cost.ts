@@ -4,6 +4,7 @@
 // 0.15 ms of GPU and 0.05 ms of code a frame with 30 billboards in view on the RTX 4070.
 //
 //   SNARK_GPU=nvidia bun tools/screens/cost.ts [--picture out.png]   the view drawn, to look at
+//   bun tools/screens/cost.ts --tv   the CPU time for 30 visible TVs on three channels
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +18,7 @@ import { orbLevel } from "../../client/core/render/screen-level.ts";
 import { FaceFinder, writeFace } from "../../client/core/render/screens.ts";
 import { skyFrame, theSky } from "../../client/core/render/sky.ts";
 import { FaceScreens, type FaceHost } from "../../client/core/video/faces.ts";
-import type { VideoLike } from "../../client/core/video/player.ts";
+import { SOURCE_CHANNEL, channelKey, sourceWord } from "../../shared/video/source.ts";
 import { SCREENS } from "../../shared/video/clip.ts";
 import type { ScreenFace } from "../../shared/video/face.ts";
 import { SCREEN_FACING, SCREEN_FILL, SHOW_VIDEO, newScreenState } from "../../shared/video/screen.ts";
@@ -27,14 +28,18 @@ import { encodePng } from "../snap/png.ts";
 
 const W = 1920, H = 1080, COUNT = 30;
 const FACES: (ScreenFace | null)[] = [null, { type: "billboard", face: [-7.4, 7.4, 9.55, 14.4, 1.55], led: true }];
+const TV_FACE: (ScreenFace | null)[] = [null, { type: "tv", face: [-0.61, 0.61, -0.34, 0.34, 0.05] }];
 const high = tierOf("high");
 
 /** Thirty billboards along both sides of a road ahead, 20 to 450 m off, each turned a little to the road. */
-function street(): { structs: StructureStore; cam: Camera } {
+function street(tvs = false): { structs: StructureStore; cam: Camera } {
   const half = Float32Array.of(0, 7.5), structs = new StructureStore({ chunksX: 40, chunksZ: 40 }, half, half, half);
   for (let k = 0; k < COUNT; k++) {
     const side = k % 2 === 0 ? 1 : -1;
-    structs.add(1, 1000 + side * 22, 0, 1020 + k * 15, Math.round(((Math.PI + side * 0.35) / (2 * Math.PI)) * 65536) & 0xffff, 0, 1);
+    if (tvs) {
+      const ref = structs.add(1, 1000 + side * (0.45 + (k % 5) * 0.25), 2, 1002.5 + (k >> 1) * 0.25, 32768, 1, 1);
+      structs.setScreenSource(ref, sourceWord(SOURCE_CHANNEL, channelKey(`TV ${k % 3}`)));
+    } else structs.add(1, 1000 + side * 22, 0, 1020 + k * 15, Math.round(((Math.PI + side * 0.35) / (2 * Math.PI)) * 65536) & 0xffff, 0, 1);
   }
   const cam = new Camera();
   [cam.x, cam.y, cam.z, cam.pitch, cam.aspect] = [1000, 2, 1000, 0.12, W / H];
@@ -50,28 +55,36 @@ const MANIFEST = {
 const host: FaceHost = {
   json: () => Promise.resolve(MANIFEST),
   image: (path) => Promise.resolve(path),
-  video: () => ({}) as VideoLike,
+  video: () => ({
+    src: "", preload: "none", currentTime: 0, playbackRate: 1, muted: true, paused: false, seeking: false, readyState: 2, videoWidth: 640, videoHeight: 360, error: null,
+    play: () => Promise.resolve(), pause() {}, load() {}, removeAttribute() {},
+  }),
   visible: () => true,
 };
 
 /** Ms of code a frame: finding the faces, deciding what each shows and writing their quads, over `frames` frames. */
-async function codeMs(frames: number): Promise<number> {
-  const { structs, cam } = street(), finder = new FaceFinder(FACES), screens = new FaceScreens(), p = new FramePacket();
-  screens.attach(host);
+async function codeMs(frames: number, tvs = false): Promise<number> {
+  const faces = tvs ? TV_FACE : FACES, { structs, cam } = street(tvs), finder = new FaceFinder(faces), screens = new FaceScreens(), p = new FramePacket();
+  const channels = Array.from({ length: 3 }, (_, k) => ({ ...MANIFEST.channels[0]!, name: `TV ${k}`, type: "tv", items: [`a${k}`, `a${k + 3}`] }));
+  const clips = MANIFEST.clips.map((c, i) => i % 3 === 0 ? c : { ...c, kind: "clip", seconds: 10, file: `${c.id}.mp4`, width: 640, height: 360 });
+  screens.attach(tvs ? { ...host, json: async () => ({ clips, channels }) } : host);
   const states = SCREENS.map((_, i) => ({ ...newScreenState(), manifest: "0123456789abcdef", show: SHOW_VIDEO, flags: SCREEN_FACING | SCREEN_FILL, channel: i === 1 ? 0 : 0xffff, epoch: 0 }));
   const view = { states, tick: 0, now: 0, option: true, pixel: cam.fovY / H, count: high.screens.count, layers: high.screens.layers, video: high.screens.video, fps: high.screens.fps, artIdle: true };
+  const world = { structs };
   const frame = (n: number): void => {
     p.beginFrame();
     view.now = n * 16.7;
     view.tick = n / 2;
-    const list = finder.find({ structs }, cam, high.screens);
-    screens.step(list, FACES, view, p);
-    for (let i = 0; i < list.count; i++) writeFace(p, list, i, FACES[1]!, cam, screens.shows[i]!, 1);
+    const list = finder.find(world, cam, high.screens);
+    screens.step(list, faces, view, p);
+    for (let i = 0; i < list.count; i++) writeFace(p, list, i, faces[1]!, cam, screens.shows[i]!, 1);
   };
   for (let n = 0; n < 200; n++) {
     frame(n);
     await new Promise((r) => setTimeout(r, 0));
   }
+  if (tvs && screens.decoding !== 2) throw new Error(`expected two playing channels, found ${screens.decoding}`);
+  if (tvs && finder.list.count !== COUNT) throw new Error(`expected ${COUNT} faces, found ${finder.list.count}`);
   const t0 = performance.now();
   for (let n = 200; n < 200 + frames; n++) frame(n);
   return (performance.now() - t0) / frames;
@@ -222,6 +235,12 @@ try {
   await post("/done", JSON.stringify({ error: String((e && e.stack) || e) }));
 }
 </script>`;
+
+if (process.argv.includes("--tv")) {
+  const ms = await codeMs(10000, true);
+  console.log(`30 wall TVs on three channels, find, decide and write: ${ms.toFixed(4)} ms (gate 0.05)`);
+  process.exit(ms < 0.05 ? 0 : 1);
+}
 
 const chrome = findChrome();
 if (!chrome) throw new Error("no Chrome to measure in");

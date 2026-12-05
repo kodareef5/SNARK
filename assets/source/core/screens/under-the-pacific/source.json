@@ -10,6 +10,7 @@
   "changes": "Kept the source\u2019s spherical projection and resampled to the display raster. Source excerpt 395\u2013430 s. Encoded the supplied spherical cut at 640\u00d7320. [NASA film](https://science.nasa.gov/resource/earth-360-video-the-call-of-science/) [JPL image use](https://www.jpl.nasa.gov/jpl-image-use-policy/)",
   "audio": false,
   "types": [
-    "orb"
+    "orb",
+    "tv"
   ]
 }
