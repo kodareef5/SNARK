@@ -154,15 +154,10 @@ const picked = [0, 0, 0];
 export function skyWant(s: ClientSession, aspect: number): Centre | null {
   const v = skyOf(s);
   if (!v.open) return null;
-  return skyCentre(v.x, v.z, v.ground, aspect);
-}
-
-/** The map pages a sky picture needs, including its corners and the next chunk. */
-export function skyCentre(x: number, z: number, ground: number, aspect: number): Centre {
   // Its picture and a chunk round it: overviews and tops at every height, ground and statics only once it is close
   // enough to draw them.
-  const e = satEye(ground, aspect), r = (ground * Math.hypot(1, aspect)) / 2 + CHUNK_SIZE, near = e.height / e.zoom < SKY_STATICS ? r : 0;
-  return { x, z, reach: { overview: r, ground: near, statics: near, tops: r }, passing: true };
+  const e = satEye(v.ground, aspect), r = (v.ground * Math.hypot(1, aspect)) / 2 + CHUNK_SIZE, near = e.height / e.zoom < SKY_STATICS ? r : 0;
+  return { x: v.x, z: v.z, reach: { overview: r, ground: near, statics: near, tops: r }, passing: true };
 }
 
 /** The most ground the picture may hold: the whole map, a tenth over. */

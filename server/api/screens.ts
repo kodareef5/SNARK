@@ -1,6 +1,6 @@
 import type { ScreenType } from "../../shared/video/clip.ts";
 
-export type ScreenSource = { off: true } | { channel: string } | { desk: number };
+export type ScreenSource = { off: true } | { channel: string };
 
 export interface ScreensApi {
   channels(type: ScreenType): readonly string[];

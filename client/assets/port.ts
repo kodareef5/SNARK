@@ -34,7 +34,7 @@ export class WorkerPort implements AssetPort {
         if (protocol) this.protocol = protocol;
       } else this.arrived.push(m);
     };
-    this.worker.postMessage({ open: { keep, touch: globalThis.matchMedia?.("(pointer: coarse)").matches ?? false }, ...(net ? { net: net.split(",").map(Number) } : {}) });
+    this.worker.postMessage({ open: { keep, touch: matchMedia("(pointer: coarse)").matches }, ...(net ? { net: net.split(",").map(Number) } : {}) });
   }
 
   private url(file: number): string {
@@ -53,11 +53,6 @@ export class WorkerPort implements AssetPort {
 
   keep(mode: number, reset = false): void {
     this.worker.postMessage({ keep: { mode, reset } });
-  }
-
-  dispose(): void {
-    this.worker.terminate();
-    this.arrived.length = 0;
   }
 
   clear(): void {
