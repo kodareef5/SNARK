@@ -828,7 +828,7 @@ export class Scene {
     this.splashReg = reg;
     this.blasts.hf = this.world.hf;
     this.fires = new Fires(reg, this.assets, this.put);
-    this.screens = new Screens(reg.screenFace);
+    this.screens = new Screens(reg.screenFace, reg.seat);
     this.prints = new Prints(pack.palette);
     this.characters.printByte = (edition, flat) => {
       const print = this.editionPrint?.(edition) ?? null;

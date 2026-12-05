@@ -116,6 +116,8 @@ interface Showing {
   before: number;
   changed: number;
   seen: number;
+  /** It shows IN_USE_CLIP for someone at its desk. */
+  busy: boolean;
 }
 
 /** What a screen shows: its item's number in the library or -1 for none, the seconds into it, and the one before. */
@@ -130,6 +132,9 @@ export interface Shown {
  * What every screen of each type shows, by its ref: each type's state worked out once a change, each screen's item
  * once an item. A screen first seen shows its item at once; one whose item changes wipes from the one before.
  */
+/** What a desk's laptop shows while someone sits at it: the Parcel Weather console (assets/source/core/screens). */
+export const IN_USE_CLIP = "b4d8bad22f319a0e";
+
 export class Programme {
   private readonly shows = new Map<number, Showing>();
   private readonly keys = new Float64Array(SCREENS.length);
@@ -155,17 +160,27 @@ export class Programme {
     if (this.frame % 600 === 0) for (const ref of this.shows.keys()) if (this.frame - this.shows.get(ref)!.seen > 600) this.shows.delete(ref);
   }
 
-  /** What screen `ref` of type `type` (its place in SCREENS) shows on `tick`, `now` ms of the page's clock, into `out`. */
-  at(ref: number, type: number, states: readonly ScreenState[], tick: number, now: number, out: Shown): Shown {
+  /**
+   * What screen `ref` of type `type` (its place in SCREENS) shows on `tick`, `now` ms of the page's clock, into `out`. A
+   * desk someone sits at (`busy`) shows IN_USE_CLIP where the library has it, and its programme again once they get up.
+   */
+  at(ref: number, type: number, states: readonly ScreenState[], tick: number, now: number, out: Shown, busy = false): Shown {
     const s = states[type], lib = this.library, key = this.keys[type]!;
     let sh = this.shows.get(ref);
     const first = !sh;
-    sh ??= { key: -1, item: -1, from: 0, until: -Infinity, before: -1, changed: -Infinity, seen: 0 };
+    sh ??= { key: -1, item: -1, from: 0, until: -Infinity, before: -1, changed: -Infinity, seen: 0, busy: false };
     sh.seen = this.frame;
+    const use = busy && lib ? (lib.index.get(IN_USE_CLIP) ?? -1) : -1;
+    if (sh.busy && use < 0) sh.key = -1;
+    sh.busy = use >= 0;
     let item = sh.item, from = sh.from, until = sh.until, time = 0;
     const once = !!s && (s.flags & SCREEN_ONCE) !== 0;
     const channel = s && lib && s.channel !== NO_CHANNEL ? (lib.channels[s.channel] ?? null) : null;
-    if (!s || !lib || (!once && !channel)) {
+    if (use >= 0) {
+      item = use;
+      from = 0;
+      until = Infinity;
+    } else if (!s || !lib || (!once && !channel)) {
       item = -1;
       until = Infinity;
     } else if (once) {
@@ -197,7 +212,7 @@ export class Programme {
     out.item = item;
     out.before = sh.before;
     out.wipe = Math.min(1, Math.max(0, (now - sh.changed) / WIPE_MS));
-    out.seconds = item < 0 ? 0 : once ? (time - from) / TICK_RATE : (time - from) / 1000;
+    out.seconds = item < 0 || use >= 0 ? 0 : once ? (time - from) / TICK_RATE : (time - from) / 1000;
     return out;
   }
 }
@@ -243,6 +258,8 @@ export interface FaceView {
   readonly fps: number;
   /** No map art is coming or waiting this frame (assets/residency.ts). */
   readonly artIdle: boolean;
+  /** Per face of the list, 1 while someone sits at its desk. */
+  readonly busy?: Uint8Array;
 }
 
 /** The video key of slot `k`: its layer holds that element's frames. */
@@ -350,7 +367,7 @@ export class FaceScreens {
     const videos = v.option && visible && host ? Math.min(MAX_VIDEOS, v.video) : 0;
     let picked = 0;
     for (let i = 0; i < list.count; i++) {
-      const shown = this.programme.at(list.ref[i]!, list.type[i]!, v.states, v.tick, v.now, this.shown);
+      const shown = this.programme.at(list.ref[i]!, list.type[i]!, v.states, v.tick, v.now, this.shown, v.busy?.[i] === 1);
       this.item[i] = shown.item;
       this.seconds[i] = shown.seconds;
       this.before[i] = shown.before;
