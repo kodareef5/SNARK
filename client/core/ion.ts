@@ -13,9 +13,14 @@ import type { ClientSession } from "./session.ts";
 export const ION_KEPT = 16;
 export const ION_LINGER = 10 * 30;
 
+/** A strike as the client keeps it: as told, and the render clock's tick when it was called off (-1 while it is not). */
+export interface IonKept extends IonStrike {
+  offAt: number;
+}
+
 /** The strikes a session was told of, newest last, the last answer to its asking, and a serial that moves with either. */
 export interface IonSeen {
-  readonly strikes: IonStrike[];
+  readonly strikes: IonKept[];
   answer: IonAnswer | null;
   serial: number;
 }
@@ -73,16 +78,16 @@ export function readIonInto(s: ClientSession, r: BitReader): void {
   const at = v.strikes.findIndex((k) => k.id === m.strike.id);
   const was = at >= 0 ? v.strikes[at]! : null;
   if (m.form === ION_OFF) {
-    if (was) was.off = true;
+    if (was && !was.off) [was.off, was.offAt] = [true, s.renderClock];
     return;
   }
   if (m.form === ION_WARN) {
-    const k = { ...m.strike, struck: -1, shield: false, off: false };
+    const k = { ...m.strike, struck: -1, shield: false, off: false, offAt: -1 };
     if (was) v.strikes[at] = k;
     else v.strikes.push(k);
   } else if (m.form === ION_STRIKE) {
     // One told only of its fall, having come near late, is drawn from its fall.
-    const k = was ?? { ...m.strike, from: m.strike.struck, warning: 0, off: false };
+    const k = was ?? { ...m.strike, from: m.strike.struck, warning: 0, off: false, offAt: -1 };
     [k.x, k.y, k.z, k.struck, k.radius, k.shield] = [m.strike.x, m.strike.y, m.strike.z, m.strike.struck, m.strike.radius, m.strike.shield];
     if (!was) v.strikes.push(k);
   }
