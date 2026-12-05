@@ -8,7 +8,7 @@ import { OWNER_WORLD } from "../shared/sim/field-flags.ts";
 import type { Fields } from "../shared/sim/fields.ts";
 import { SentView, UNNAMED } from "../shared/net/view.ts";
 import { stanceHeight } from "../shared/sim/character.ts";
-import { F_PLAYER } from "../shared/sim/entities.ts";
+import { F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
 import { HIT_NONE, castWorld } from "../shared/world/ray.ts";
 import type { CollisionWorld } from "../shared/world/collide.ts";
 import type { Client } from "./game.ts";
@@ -122,11 +122,14 @@ export class SkySight {
     return this.sight.inStrangeRoom(c, e, tick, undefined, sky) || (sky && this.skyHides(c, e, tick));
   }
 
-  /** Whether entity `e` is a stranger `c` is not to be sent the name and level of: another tribe's survivor or tame. */
+  /**
+   * Whether entity `e` is a stranger `c` is not to be sent the name and level of: another tribe's survivor or tame, or a
+   * thing lying there (a body, a cache), which is of no tribe and named for the one who left it.
+   */
   private nameless(c: Client, e: number, team: number): boolean {
     const ents = this.world.ents, owner = ents.team[e]!;
     if (e === c.ent || (c.admin && !c.strangerSight) || this.world.trust.maySeeInside(team, owner)) return false;
-    return owner !== 0 || (ents.flags[e]! & F_PLAYER) !== 0;
+    return owner !== 0 || (ents.flags[e]! & (F_PLAYER | F_PROP)) !== 0;
   }
 
   /** The same question as base sight's, for the feeds that ask it (road lights). */

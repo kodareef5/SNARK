@@ -1,11 +1,15 @@
 // A second look at the sky eye (server/sky-eye.ts, server/may-see.ts): what its author's tests missed. A stranger lying
-// under something low, a watched base the eye's centre stands beside, and a watch broken up by jumps away.
+// under something low, a watched base the eye's centre stands beside, a watch broken up by jumps away, and the names the
+// dead leave.
 import { expect, test } from "bun:test";
 import { EYE_WATCHED_TICKS } from "../../server/sky-eye.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { F_PROP } from "../../shared/sim/entities.ts";
 import { STANCE_CROUCH, STANCE_PRONE } from "../../shared/sim/stance.ts";
+import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { house } from "../fixtures/house.ts";
 import { eyeCamp, held, lookAt, stand, type EyeCamp } from "../fixtures/sky-eye.ts";
+import { record, survivor } from "../kit/kit.ts";
 
 let shared: EyeCamp | null = null;
 const at = (): EyeCamp => (shared ??= eyeCamp());
@@ -64,5 +68,20 @@ test("jumping away now and then does not keep a watch from being told", () => {
     h.run(1000);
   }
   expect(notices(c, c.blues).length).toBe(before + 1);
+  home(c);
+});
+
+test("a stranger's body and cache seen from the sky carry no name or level", () => {
+  const c = at();
+  const { h, ada } = c;
+  const eve = survivor(h, "eve", { tribe: "Greens", at: { x: 700, z: 900 }, gear: ["pistol"] });
+  h.client(eve)!.admin = false;
+  lookAt(c, 700, 900);
+  h.host.survival.add(record(h, eve), V_HEALTH, -1e5);
+  h.run(1500);
+  const ents = h.world.ents, left: number[] = [];
+  for (const [e, name] of ents.names) if ((name === "eve" || name === "eve's cache") && (ents.flags[e]! & F_PROP) !== 0) left.push(e);
+  expect(left.length).toBe(2);
+  for (const e of left) expect(held(ada, e)).toEqual({ name: "", level: 0 });
   home(c);
 });
