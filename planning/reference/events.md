@@ -220,7 +220,7 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 | `mount.kill` | after | `mount`, `kind`, `team`, `victim`, `victimKind`, `victimTeam` |  | the turret's kill | `server/mounts.ts` | wired |
 | `mount.empty` | after | `mount`, `kind`, `team` |  |  | `server/mounts.ts` | wired |
 | `mount.destroyed` | after | `mount`, `kind`, `team`, `byPid` |  | the turret's death | `server/mounts.ts` | wired |
-| `uplink.view` | before | `pid`, `device`, `team`, `x`, `z`, `names`, `wakes`, `most` | `names`, `wakes`, `most` |  | `server/coverage.ts` | stub |
+| `uplink.view` | before | `pid`, `device`, `team`, `x`, `z`, `helmet`, `names`, `wakes`, `most`, `notice` | `names`, `wakes`, `most`, `notice` |  | `server/coverage.ts` | stub |
 | `uplink.search` | before | `pid`, `device`, `team`, `x`, `z`, `results`, `cooldown`, `enemies` | `results`, `cooldown`, `enemies` |  | `server/coverage.ts` | stub |
 | `uplink.ion` | before | `pid`, `device`, `team`, `x`, `z`, `cooldown`, `warning` | `cooldown`, `warning` |  | `server/coverage.ts` | stub |
 
@@ -236,7 +236,7 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 - **`mount.kill`.** A turret killed a body. `mount` is its device's id.
 - **`mount.empty`.** A turret ran out of ammunition with a target in its sight.
 - **`mount.destroyed`.** A turret was destroyed. `byPid` is who did it, 0 for nobody known.
-- **`uplink.view`.** A survivor is about to look from the sky through uplink `device` (its id), centred on (x, z). A handler may say whether strangers seen show their names, whether the eye wakes the animals under it, and how many far eyes the server holds at most.
+- **`uplink.view`.** A survivor is about to look from the sky through uplink `device` (its id), centred on (x, z), from a Tek helmet where `helmet`, else from a desk. A handler may say whether strangers seen show their names, whether the eye wakes the animals under it, how many far eyes the server holds at most, and whether a tribe is told when one sits over its base.
 - **`uplink.search`.** A survivor is about to search for creatures through uplink `device`, near (x, z). A handler may set how many results come back, the seconds the dish then waits, and whether another tribe's tames are found.
 - **`uplink.ion`.** A survivor is about to call an ion strike at (x, z) from uplink `device`. A handler may set the seconds the dish then waits and the seconds of warning before it lands.
 

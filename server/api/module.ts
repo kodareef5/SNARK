@@ -71,8 +71,11 @@ export interface WorldView {
   enemyNear(team: number, x: number, z: number, metres: number): boolean;
   /** The kept-clear cylinders of devices (a pad's) with their middles within `metres` of (x, z): where, how big, whose. */
   clearings(x: number, z: number, metres: number): readonly { x: number; y: number; z: number; radius: number; height: number; team: number }[];
-  /** The sky over the point (x, y, z), as a dish standing with its top there would see it (DeviceSky). */
-  sky(x: number, y: number, z: number): DeviceSky;
+  /**
+   * The sky over the point (x, y, z), as a dish with its top there would see it (DeviceSky). Given a structure kind's id,
+   * (x, y, z) is the middle of a piece of that kind, as `build.place` names it, and the sky is looked at from its top.
+   */
+  sky(x: number, y: number, z: number, kind?: string): DeviceSky;
 }
 
 /** A survivor as it is now. Its place is its body's, or where it last stood without one. */

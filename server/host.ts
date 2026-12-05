@@ -2914,8 +2914,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
           }
           return out;
         },
-        sky: (x, y, z) => {
-          const { open, clear, sides, trees } = skyAt(world, x, y, z);
+        sky: (x, y, z, kind) => {
+          const k = kind === undefined ? undefined : world.reg.index.get(kind);
+          const { open, clear, sides, trees } = skyAt(world, x, y + (k === undefined ? 0 : world.structs.top[k]!), z);
           return { open, clear, sides, trees };
         },
       },

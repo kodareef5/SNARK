@@ -1,5 +1,5 @@
 // OWN_UPLINK: the tribe's uplinks and whether the survivor has signal (server/coverage.ts). Sent whole when either changes:
-// signal 1 bit, count u8, and per dish its id varint, x and z f32, reach in metres u16 and state 2 bits.
+// signal 1 bit, count u8, and per dish its id (a record's pid, uint53), x and z f32, reach in metres u16 and state 2 bits.
 
 import type { BitReader, BitWriter } from "./codec.ts";
 
@@ -27,7 +27,7 @@ export function writeUplinks(w: BitWriter, signal: boolean, dishes: readonly Upl
   w.u8(n);
   for (let i = 0; i < n; i++) {
     const d = dishes[i]!;
-    w.varint(d.id);
+    w.uint53(d.id);
     w.f32(d.x);
     w.f32(d.z);
     w.u16(Math.min(65535, Math.max(0, Math.round(d.reach))));
@@ -40,7 +40,7 @@ export function readUplinks(r: BitReader, out: UplinkState): void {
   const signal = r.bool();
   const n = r.u8();
   const dishes: UplinkRow[] = [];
-  for (let i = 0; i < n; i++) dishes.push({ id: r.varint(), x: r.f32(), z: r.f32(), reach: r.u16(), state: r.bits(2) });
+  for (let i = 0; i < n; i++) dishes.push({ id: r.uint53(), x: r.f32(), z: r.f32(), reach: r.u16(), state: r.bits(2) });
   if (r.overflow) return;
   out.signal = signal;
   out.dishes = dishes;
