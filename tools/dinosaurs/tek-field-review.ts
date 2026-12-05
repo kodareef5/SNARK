@@ -195,20 +195,25 @@ try {
   await capture("mixed",wideEye,wideTarget,all,false);
   await tab.value(`(() => {
     const r = window.tekFrames = { rows:[], done:false }, a = snarkTrip.app;
-    const gl = document.getElementById("view").getContext("webgl2"), originals = new Map();
+    const gl = document.getElementById("view").getContext("webgl2"), originals = [];
     let last = 0, calls = 0;
-    for (const name of ["drawArrays","drawArraysInstanced","drawElements","drawElementsInstanced","drawRangeElements"]) {
-      const draw = gl[name];
-      originals.set(name,draw);
-      gl[name] = function(...args) { calls++; return draw.apply(this,args); };
+    function count(object,names) {
+      for (const name of names) {
+        const draw = object[name];
+        originals.push([object,name,draw]);
+        object[name] = function(...args) { calls++; return draw.apply(this,args); };
+      }
     }
+    count(gl,["drawArrays","drawArraysInstanced","drawElements","drawElementsInstanced","drawRangeElements"]);
+    const multi = gl.getExtension("WEBGL_multi_draw");
+    if (multi) count(multi,["multiDrawArraysWEBGL","multiDrawArraysInstancedWEBGL","multiDrawElementsWEBGL","multiDrawElementsInstancedWEBGL"]);
     function frame(now) {
       const p = a.scene.packet;
       if (last) r.rows.push([now-last,p.drawCount,p.triangles,calls,p.castDraws,p.castTriangles]);
       last = now;
       calls = 0;
       if (r.rows.length < 60) requestAnimationFrame(frame);
-      else { for (const [name,draw] of originals) gl[name] = draw; r.done = true; }
+      else { for (const [object,name,draw] of originals) object[name] = draw; r.done = true; }
     }
     requestAnimationFrame(frame);
   })()`);
