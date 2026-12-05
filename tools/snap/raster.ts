@@ -58,7 +58,7 @@ import { fieldSees } from "../../client/core/render/field-line.ts";
 import { drawSplash } from "./splash.ts";
 import { FACE_PLAIN, FACE_WEARS, PIECE_MADE_AT, PIECE_MADE_BITS, PIECE_STAGE, PIECE_STATE_AT, PieceFit } from "../../client/core/render/piece-fit.ts";
 import { WEAR_OVER_MADE, WEAR_STAGE, pieceMade, pieceShown, pieceWear, wearShade } from "../../client/core/render/pieces.ts";
-import { FAR_LOOK_AT, MADE_AT, DROPS_AT, DROP_STREAKS, ATLAS_REGION, ATLAS_WIDTH, BEND_BUFFERS, BONE_FLOATS, DRAW_BENT, DRAW_HEAT_SHIFT, GLASS_AT, DETAIL, DETAIL_FLOATS, DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, GLOW_STEPS, SMOKE_STEPS, DRAW_FIELD, DRAW_FIRE, DRAW_SPLASH, DETAIL_GLASS, DETAIL_TIRE, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_WAKE, DETAIL_WIRE, DRAW_ORB, DRAW_SCREENS, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_EMISSIVE, DRAW_SKYLINE, SKYLINE_MAX_FOG, DRAW_ONE_BONE, DRAW_PIECE, DRAW_PLAIN, DRAW_PRINTED, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, SIZE_REGION, SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER, WORLD_LAYERS, quadIndices, stepOf, type TextureUpload, SHORE_AT, DETAIL_SHADED_POOL, MAX_CONTACTS } from "../../client/core/render/packet.ts";
+import { FAR_LOOK_AT, MADE_AT, DROPS_AT, DROP_STREAKS, ATLAS_REGION, ATLAS_WIDTH, BEND_BUFFERS, BONE_FLOATS, DRAW_BENT, DRAW_HEAT_SHIFT, GLASS_AT, DETAIL, DETAIL_FLOATS, DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, GLOW_STEPS, SMOKE_STEPS, DRAW_FIELD, DRAW_FIRE, DRAW_SPLASH, DETAIL_GLASS, DETAIL_TIRE, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_WAKE, DETAIL_WIRE, DRAW_ORB, DRAW_SCREENS, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_EMISSIVE, DRAW_SKYLINE, SKYLINE_MAX_FOG, DRAW_ONE_BONE, DRAW_PIECE, DRAW_PLAIN, DRAW_PRINTED, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, SIZE_REGION, SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER, DRY_AT, DRY_LANES, DRAW_WATER, WORLD_LAYERS, quadIndices, stepOf, type TextureUpload, SHORE_AT, DETAIL_SHADED_POOL, MAX_CONTACTS } from "../../client/core/render/packet.ts";
 import { HALF_HEIGHT, OUTLINE_RGB, digitsOf, halfWidth } from "../../client/core/render/digits.ts";
 import { WET_DARK, WET_ROUGH, shoreWet } from "../../client/core/render/bank.ts";
 import { AMBIENT, CHECK_COARSE, CHECK_COARSE_FADE, CHECK_COARSE_SIZE, CHECK_FINE, CHECK_FINE_FADE, CHECK_INSET, DIFFUSE, WATER_ALPHA } from "../../client/core/render/shading.ts";
@@ -77,6 +77,7 @@ import { MAP_ROLES, TEXTURE_ROLES, pictureBytes, type TextureRole } from "../../
 import type { Heightfield } from "../../shared/world/heightfield.ts";
 import { SIZE_UNITS } from "../../shared/world/nodes.ts";
 import { decodeSkin, decodeSurface } from "../pack/surface.ts";
+import { DRY_SHOWN, dryHeld, dryHolds, drySkyFog } from "../../client/core/render/dry-path.ts";
 import { bendVertex, unpackBend, type Bend } from "../../shared/world/bends.ts";
 import { STRIP_METRES, bentWear } from "../../client/core/render/bend.ts";
 import { digitAt, digitShown } from "../../client/core/render/digitize.ts";
@@ -662,7 +663,7 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
     opened.set([open, 1, 0]);
     lit(light, albedo, opened, normal, eye, p.frame, NOTHING, cast, DIELECTRIC, headlights);
   }
-  shown(rgb, light, dist, p);
+  shown(rgb, light, dist, p, rx, ry, rz);
 }
 
 const tekPalette = new Float64Array(3);
@@ -837,7 +838,7 @@ export class Rasterizer {
   private domeColor = new Uint8ClampedArray(0);
   private domeDone = new Uint8Array(0);
   private domeTable: Uint8Array | null = null;
-  private readonly domeKey = new Float64Array(16 + FRAME.ends + 5 + EYE_FLOATS * EYE_SLOTS);
+  private readonly domeKey = new Float64Array(16 + FRAME.ends + 5 + EYE_FLOATS * EYE_SLOTS + DRY_LANES * 4);
   private readonly domeInverse = new Float64Array(9);
   /**
    * Per pixel, a lit palette draw's colour and flags, projection footprint, position and geometric normal, and on the
@@ -1251,6 +1252,7 @@ export class Rasterizer {
     for (let i = 0; i < FRAME.ends; i++) take(16 + i, p.frame[i]!);
     [p.sky[0]!, p.sky[1]!, p.sky[2]!, p.fogStart, p.fogEnd].forEach((v, i) => take(16 + FRAME.ends + i, v));
     for (let i = 0; i < EYE_FLOATS * EYE_SLOTS; i++) take(16 + FRAME.ends + 5 + i, p.frame[FRAME.eyes + i]!);
+    for (let i = 0; i < DRY_LANES * 4; i++) take(16 + FRAME.ends + 5 + EYE_FLOATS * EYE_SLOTS + i, p.frame[DRY_AT + i]!);
     if (!same) {
       if (this.domeColor.length !== this.color.length) this.domeColor = new Uint8ClampedArray(this.color.length);
       this.domeDone = new Uint8Array(this.width * this.height);
@@ -1263,7 +1265,7 @@ export class Rasterizer {
       for (let i = 0; i < 9; i++) inv[i]! /= det;
     }
     const inv = this.domeInverse;
-    const under = p.frame[FRAME.eyeHeight]! < 0;
+    const under = p.frame[FRAME.eyeHeight]! < 0, dry = dryHeld(p.frame);
     // The storm over an instrument is lit as the dome lights its clouds, and read as finely as a pixel spans.
     const lights = p.lit ? cloudLights(p.frame, this.skyTable, this.sun) : null;
     const storm: StormLit | undefined = lights ? { way: lights.way, relief: lights.relief, lit: (o, thick, relief, d, behind) => cloudLit(o, thick, STORM_DEPTH, relief, 0, d, behind, lights) } : undefined;
@@ -1275,12 +1277,14 @@ export class Rasterizer {
       const o = at * 4;
       if (this.domeDone[at] === 0) {
         this.domeDone[at] = 1;
-        if (under) for (let i = 0; i < 3; i++) this.domeColor[o + i] = p.sky[i]! * 255;
+        const nx = (((at % this.width) + 0.5) / this.width) * 2 - 1, ny = 1 - ((Math.floor(at / this.width) + 0.5) / this.height) * 2;
+        for (let i = 0; i < 3; i++) reflected[i] = inv[i * 3]! * nx + inv[i * 3 + 1]! * ny + inv[i * 3 + 2]!;
+        const l = Math.hypot(reflected[0]!, reflected[1]!, reflected[2]!);
+        for (let i = 0; i < 3; i++) reflected[i]! /= l;
+        // Where a dry shell is held, the water the way crosses to no end (dry-path.ts), as the dome's program has it.
+        const water = dry ? drySkyFog(p.frame, reflected[0]!, reflected[1]!, reflected[2]!) : -1;
+        if (water >= 1 || (water < 0 && under)) for (let i = 0; i < 3; i++) this.domeColor[o + i] = (water < 0 ? p.sky[i]! : p.frame[DRY_SHOWN + i]!) * 255;
         else {
-          const nx = (((at % this.width) + 0.5) / this.width) * 2 - 1, ny = 1 - ((Math.floor(at / this.width) + 0.5) / this.height) * 2;
-          for (let i = 0; i < 3; i++) reflected[i] = inv[i * 3]! * nx + inv[i * 3 + 1]! * ny + inv[i * 3 + 2]!;
-          const l = Math.hypot(reflected[0]!, reflected[1]!, reflected[2]!);
-          for (let i = 0; i < 3; i++) reflected[i]! /= l;
           skyFrom(mirrored, p.frame, reflected, this.look);
           if (p.lit) {
             const exposure = p.frame[FRAME.exposure]!;
@@ -1305,6 +1309,7 @@ export class Rasterizer {
             }
             for (let i = 0; i < 3; i++) rgb[i] = 1 - (1 - p.sky[i]! * transmission) * Math.exp(-albedo2[i]!);
           }
+          if (water > 0) for (let i = 0; i < 3; i++) rgb[i] = rgb[i]! + (p.frame[DRY_SHOWN + i]! - rgb[i]!) * water;
           for (let i = 0; i < 3; i++) this.domeColor[o + i] = rgb[i]! * 255;
         }
       }
@@ -1724,7 +1729,7 @@ export class Rasterizer {
                 else rgb[c] = (line * (1 - shape[1]!) + fill * shape[2]! * shape[1]!) * 255;
               }
               if (p.lit) {
-                shown(rgb, light, Math.hypot(rx, ry, rz), p);
+                shown(rgb, light, Math.hypot(rx, ry, rz), p, rx, ry, rz);
                 for (let c = 0; c < 3; c++) rgb[c]! *= 255;
               }
               for (let c = 0; c < 3; c++) this.color[at * 4 + c]! += (rgb[c]! - this.color[at * 4 + c]!) * alpha;
@@ -1798,7 +1803,7 @@ export class Rasterizer {
               for (let c = 0; c < 3; c++) light[c] = ash + 0.4 * (light[c]! - ash);
               fireSees(fr, p.tier.fires.lights > 0, rx, ry, rz, ux / ul, uy / ul, uz / ul);
               for (let c = 0; c < 3; c++) light[c] = (((a >>> (c * 8)) & 255) / 255) ** 2 * shape[2]! * (fr[FRAME.sunColor + c]! * (0.14 + 0.86 * sun * sun) + fr[FRAME.moonColor + c]! * (0.14 + 0.86 * moon * moon) + 1.35 * light[c]!) + SMOKE_FIRE * shape[2]! * fireCast[c]!;
-              shown(rgb, light, dist, p);
+              shown(rgb, light, dist, p, rx, ry, rz);
               for (let c = 0; c < 3; c++) this.color[at * 4 + c] = this.color[at * 4 + c]! + (rgb[c]! * 255 - this.color[at * 4 + c]!) * alpha;
               continue;
             }
@@ -1819,7 +1824,7 @@ export class Rasterizer {
                 const tint = ((a >>> (c * 8)) & 255) / 255;
                 light[c] = tint * tint * (WATER_THIN[c]! + (1 - WATER_THIN[c]!) * white) * (fr[FRAME.sunColor + c]! * sun + fr[FRAME.moonColor + c]! * moon + light[c]!);
               }
-              shown(rgb, light, dist, p);
+              shown(rgb, light, dist, p, rx, ry, rz);
               for (let c = 0; c < 3; c++) this.color[at * 4 + c] = this.color[at * 4 + c]! + (rgb[c]! * 255 - this.color[at * 4 + c]!) * alpha;
               continue;
             }
@@ -1839,7 +1844,7 @@ export class Rasterizer {
               normal.set([0,1,0]);
               skyLight(light,p.frame,normal);
               for (let c = 0; c < 3; c++) light[c] = light[c]! * [0.033,0.066,0.071][c]! * (1-optics[1]!) + mirrored[c]! * optics[1]!;
-              shown(rgb,light,dist,p);
+              shown(rgb, light, dist, p, rx, ry, rz);
               const alpha = optics[0]! * shows;
               for (let c = 0; c < 3; c++) this.color[at*4+c]! += (rgb[c]!*255 - this.color[at*4+c]!) * alpha;
               continue;
@@ -1893,7 +1898,7 @@ export class Rasterizer {
                 fireSees(p.frame, p.tier.fires.lights > 0, rx, ry, rz, normal[0]!, normal[1]!, normal[2]!);
                 lit(light, albedo, ROUGH, normal, eye, p.frame, NOTHING, ballShade(p, rx, ry, rz), DIELECTRIC, roadLight(p.frame, rx, ry, rz, normal[0]!, normal[1]!, normal[2]!));
               } else for (let c = 0; c < 3; c++) light[c] = albedo[c]! / exposure;
-              shown(rgb, light, dist, p);
+              shown(rgb, light, dist, p, rx, ry, rz);
               for (let c = 0; c < 3; c++) rgb[c]! *= 255;
             } else {
               const sun = (flags & DETAIL_LIT) !== 0 ? (AMBIENT + DIFFUSE * Math.max(0, normal[0]! * p.sun[0]! + normal[1]! * p.sun[1]! + normal[2]! * p.sun[2]!)) * p.light : 1;
@@ -2300,6 +2305,8 @@ export class Rasterizer {
           const ry = (q0 * poly[v0 + 1]! + q1 * poly[v1 + 1]! + q2 * poly[v2 + 1]!) * qs;
           const rz = (q0 * poly[v0 + 2]! + q1 * poly[v1 + 2]! + q2 * poly[v2 + 2]!) * qs;
           if (ry < this.transfer) continue;
+          // A dry shell's hole in the sea and the lakes, as the WATER program cuts it (dry-path.ts).
+          if (blend && this.drawing >= 0 && (p.drawFlags[this.drawing]! & DRAW_WATER) !== 0 && dryHeld(p.frame) && dryHolds(p.frame, rx, ry, rz)) continue;
           const rim = this.tekAmount ? tekPhaseRim(rx + p.camX, ry + p.camY, rz + p.camZ, this.tekAmount) : 0;
           if (rim < 0) continue;
           if (this.digitOn && this.digitHere(poly, 5, v0, v1, v2, e0, e1, e2, e0x, e1x, e0y, e1y, rx, ry, rz) < 0) continue;
@@ -2573,7 +2580,7 @@ export class Rasterizer {
             const n = Math.hypot(carriedNormal[0]!, carriedNormal[1]!, carriedNormal[2]!);
             const facing = -(carried[0]!*carriedNormal[0]! + carried[1]!*carriedNormal[1]! + carried[2]!*carriedNormal[2]!) / Math.max(1e-10, dist*n);
             const alpha = exhaustLight(light, v, u, facing, p.frame[FRAME.exhaustPhase]!, p.frame[FRAME.exposure]!);
-            shown(rgb, light, dist, p);
+            shown(rgb, light, dist, p, carried[0]!, carried[1]!, carried[2]!);
             for (let c = 0; c < 3; c++) {
               const channel = at*4 + c;
               this.color[channel] = this.color[channel]! * (1-alpha) + 255*rgb[c]!*alpha;
@@ -2871,7 +2878,7 @@ export class Rasterizer {
           bounce.fill(1);
           const glow = glowAt(s.emissive, dist);
           if (glow) for (let c = 0; c < 3; c++) light[c]! += albedo[c]! * glow;
-          shown(rgb, light, dist, p);
+          shown(rgb, light, dist, p, carried[0]!, carried[1]!, carried[2]!);
           for (let c = 0; c < 3; c++) {
             const channel = at * 4 + c, lit = transferColor(rgb[c]!, c, carried[1]! - this.transfer), value = (this.digitOn ? digitShown(this.digitLook, lit, c) : lit) * 255;
             this.color[channel] = alpha === 1 ? value : this.color[channel]! * (1-alpha) + value*alpha;

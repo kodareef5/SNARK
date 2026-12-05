@@ -6,13 +6,15 @@ import { expect, test } from "bun:test";
 import { heapStats } from "bun:jsc";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
-import { LOOK_RIM, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, readShell, shellPoint, type ShellInstance } from "../../client/core/render/field-shell.ts";
+import { LOOK_RIM, RADIUS_STEPS, SHELL_DRY, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, putShell, readShell, shellLight, shellPoint, type ShellInstance } from "../../client/core/render/field-shell.ts";
+import { DRY_COUNT, DRY_INSIDE, DRY_LEVEL, DRY_SHELLS, DRY_SHOWN } from "../../client/core/render/dry-path.ts";
+import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
 import { fieldCast, fieldSees } from "../../client/core/render/field-line.ts";
 import { BLAST_STRENGTH, FieldSight, TOLD_NEAR } from "../../client/core/render/field-sight.ts";
 import { MOST_DRAWN, blinkOf, phaseOf } from "../../client/core/render/passes/fields.ts";
-import { DRAW_FIELD, DRAW_FIRE, FIELDS_AT, MAX_DRAWS, type FramePacket } from "../../client/core/render/packet.ts";
+import { DRAW_FIELD, DRAW_FIRE, FIELDS_AT, FRAME, FRAME_FLOATS, MAX_DRAWS, SHORE_AT, type FramePacket } from "../../client/core/render/packet.ts";
 import { CHOICE, PROGRAM, drawProgram } from "../../client/core/render/programs.ts";
-import { FIELD_BAR_IN, FIELD_HIDDEN, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
+import { FIELD_BAR_IN, FIELD_DRY, FIELD_HIDDEN, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
 import { FIELD_CHARGING, FIELD_DOWN, FIELD_LEAD, FIELD_UP, FieldStanding, Fields, RULE_TEAM } from "../../shared/sim/fields.ts";
 import { PROVING_DIMS } from "../../shared/world/proving.ts";
 import { provingView, type ProvingView } from "../../tools/snap.ts";
@@ -178,6 +180,68 @@ test("a hidden shell is drawn nowhere, and the orb's rim takes the light the orb
   expect(p.frame[FIELDS_AT + 7]).toBe(0);
   void hidden;
   view.scene.fieldsSeen = null;
+});
+
+test("a shell's radius is told to a 4096th of a metre, up to 4096 m", () => {
+  const bytes = new Uint8Array(INSTANCE_BYTES * 2);
+  const out: ShellInstance = { x: 0, y: 0, z: 0, radius: 0, flags: 0, strikes: 0, look: 0, blink: 0, phase: 0 };
+  for (const r of [0.6, 7.3, 200, 3000.5, 4095.99]) {
+    putShell(bytes, 1, 0, 0, 0, r, 0, 0, 0, 1, 0);
+    expect(Math.abs(readShell(bytes, 1, out).radius - r)).toBeLessThanOrEqual(0.5 / RADIUS_STEPS);
+  }
+});
+
+test("dry shells fill fDry nearest the eye's shell first, as many as the tier holds", () => {
+  const t = table();
+  // Four bubbles ahead and a fifth round the eye, which is held first.
+  const ground = (proving ??= provingView(320, 200)).hf.heightAt(X, Z - 34);
+  const dry = (x: number, z: number, r: number): number => t.add(x, ground, z, r, 7, RULE_TEAM, FIELD_DRY, -1000, FIELD_UP);
+  for (let k = 0; k < 4; k++) dry(X + 20 * (k - 2), Z, 4);
+  const round = dry(X, Z - 34, 40);
+  const { view } = scene(t);
+  view.cam.y = ground + 1.7;
+  const p = frames(view, 2);
+  const radii = (): number[] => Array.from({ length: p.frame[DRY_COUNT]! }, (_, k) => p.frame[DRY_SHELLS + 4 * k + 3]!);
+  expect(radii()).toEqual([40, 4, 4, 4]);
+  expect(p.frame[DRY_INSIDE]).toBe(1);
+  expect(p.frame[DRY_LEVEL]).toBeCloseTo(-0.5 - view.cam.y, 4);
+  expect(shells(p).every((s) => (s.flags & SHELL_DRY) !== 0)).toBe(true);
+  view.scene.assets.tier = tierOf("medium");
+  frames(view, 1);
+  expect(radii()).toEqual([40, 4]);
+  view.scene.assets.tier = tierOf("lowpoly");
+  frames(view, 1);
+  expect([p.frame[DRY_COUNT], p.frame[DRY_INSIDE]]).toEqual([0, 1]);
+  t.free(round);
+  view.scene.fieldsSeen = null;
+});
+
+test("an eye below the sea inside a dry shell is out of the water", () => {
+  const t = table();
+  const { view } = scene(t);
+  const cam = view.cam;
+  cam.y = -6;
+  let p = frames(view, 1);
+  expect([p.frame[FRAME.eyeHeight], p.frame[SHORE_AT]]).toEqual([-5.5, -1]);
+  t.add(cam.x, -6, cam.z, 3, 7, RULE_TEAM, FIELD_DRY, -1000, FIELD_UP);
+  p = frames(view, 1);
+  expect([p.frame[FRAME.eyeHeight], p.frame[SHORE_AT]]).toEqual([0, 1]);
+  view.scene.fieldsSeen = null;
+});
+
+test("under the water a dry shell's face is the water's wall; low poly's is opaque", () => {
+  const frame = new Float32Array(FRAME_FLOATS);
+  frame[DRY_LEVEL] = 2;
+  frame.set([0.1, 0.3, 0.4], DRY_SHOWN);
+  const s: ShellInstance = { x: 0, y: 0, z: 20, radius: 5, flags: SHELL_DRY | SHELL_WHOLE, strikes: 0, look: 0, blink: 1, phase: 0 };
+  const at = (out: number[], ny: number, flat: boolean): number[] => (shellLight(out, frame, 0, ny, -Math.sqrt(1 - ny * ny), 0, 0, 1, 0.01, 5, s, [1, 1, 1], flat), out);
+  const [low, high, line] = [at([0, 0, 0, 0], -0.2, false), at([0, 0, 0, 0], 0.8, false), at([0, 0, 0, 0], 0.4, false)];
+  expect(low[3]).toBeGreaterThanOrEqual(0.3);
+  expect(line[0]! + line[1]! + line[2]!).toBeGreaterThan(high[0]! + high[1]! + high[2]! + 1);
+  const opaque = at([0, 0, 0, 0], -0.2, true);
+  expect(opaque.slice(0, 3).map((c) => +(1 - Math.exp(-c)).toFixed(3))).toEqual([0.1, 0.3, 0.4]);
+  expect(opaque[3]).toBe(1);
+  expect(at([0, 0, 0, 0], 0.8, true)[3]).toBeLessThan(0.5);
 });
 
 test("the meeting line glows on the shell's own ground ring, in the colour of its standing", () => {

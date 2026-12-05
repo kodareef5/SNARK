@@ -211,7 +211,8 @@ export class WaterHits implements FramePart {
     const hf = this.hf;
     if (!hf || -vy <= 0 || (x - this.eyeX) ** 2 + (y - this.eyeY) ** 2 + (z - this.eyeZ) ** 2 > REACH * REACH) return;
     const level = hf.waterAt(x, z);
-    if (!Number.isFinite(level) || level - hf.heightAt(x, z) <= MIN_DEPTH) return;
+    // A shell that holds the water out there leaves no surface to cross.
+    if (!Number.isFinite(level) || level - hf.heightAt(x, z) <= MIN_DEPTH || hf.waterTop(x, level - MIN_DEPTH, z) < level) return;
     this.ring.push("shot", x, z, level, this.sceneMs, this.tick, ROUND, -vy, vx, vz, -1, ammo);
   };
 
@@ -251,7 +252,7 @@ export class WaterHits implements FramePart {
       probeX += this.carFront[0]! * arm; probeZ += this.carFront[2]! * arm;
       y -= Math.abs(fy) * road.halfLength;
     }
-    const level = hf.waterAt(probeX, probeZ);
+    const level = hf.waterTop(probeX, y, probeZ);
     // No water here at all: nothing to meet.
     if (!Number.isFinite(level)) return;
     const t = tick / TICK_RATE;

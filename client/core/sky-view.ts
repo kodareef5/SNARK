@@ -106,9 +106,9 @@ export function closeSky(s: ClientSession, why = ""): void {
   v.anchorU = -1;
 }
 
-/** The surface seen from above at (x, z): the ground, or water over it. */
+/** The surface seen from above at (x, z): the ground, or water over it where no dry shell holds its top out. */
 export function surfaceAt(hf: Heightfield, x: number, z: number): number {
-  return Math.max(hf.heightAt(x, z), hf.waterAt(x, z));
+  return Math.max(hf.heightAt(x, z), hf.waterTop(x, hf.waterAt(x, z), z));
 }
 
 /** Places `cam` straight down over the view's middle, north up, for a picture `aspect` wide. */

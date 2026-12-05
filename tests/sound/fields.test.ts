@@ -4,9 +4,12 @@
 import { expect, test } from "bun:test";
 import { FieldSight } from "../../client/core/render/field-sight.ts";
 import { FIELD_LOOP, FieldSounds, HUM_RANGE } from "../../client/core/sound/fields.ts";
+import { GROUND_WATER, groundAt } from "../../client/core/sound/ground.ts";
+import { WorldSounds } from "../../client/core/sound/world.ts";
 import { cueKey } from "../../shared/sound/cues.ts";
-import { FIELD_BAR_IN, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
+import { FIELD_BAR_IN, FIELD_DRY, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
 import { FIELD_DOWN, FIELD_LEAD, FIELD_UP, FieldStanding, Fields, RULE_TEAM } from "../../shared/sim/fields.ts";
+import { flatWorld } from "../fixtures/world.ts";
 
 const [X, Z, R] = [128, 128, 10];
 
@@ -48,4 +51,18 @@ test("a strike rings once where it landed, and a shell that falls is a far blast
   sight.tick = 100 + FIELD_LEAD;
   frame(X, Z - 15);
   expect(hears.map((h) => h[0])).toEqual([cueKey("blast/far")]);
+});
+
+test("inside a dry shell under the sea the ear is not under water, nor the feet wet", () => {
+  const { hf } = flatWorld(4);
+  hf.seaLevel = 3;
+  const t = new Fields(4, 4);
+  t.add(X, 0, Z, R, 7, RULE_TEAM, FIELD_DRY, -100, FIELD_UP);
+  [hf.dry, hf.dryTick] = [t, 100];
+  const world = new WorldSounds(), under = (x: number): boolean => {
+    world.update(0, hf, x, 1.6, Z, 12, () => 0, () => {}, () => {});
+    return world.under;
+  };
+  expect([under(X), under(X + 3 * R)]).toEqual([false, true]);
+  expect([groundAt(hf, X, 0, Z) === GROUND_WATER, groundAt(hf, X + 3 * R, 0, Z)]).toEqual([false, GROUND_WATER]);
 });

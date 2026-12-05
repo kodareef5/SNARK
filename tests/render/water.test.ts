@@ -11,6 +11,10 @@ import { COARSE, groundSize } from "../../client/core/render/terrain.ts";
 import { BREEZE, FOAM, FOAM_WHITE, RMS_SLOPE, SLOPE_MOST, SQUARE_MOST, WATER_MATERIAL, seaDepth, seaFoam, seaFrame, seaPixel, waveStrength } from "../../client/core/render/water.ts";
 import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { readPicture, seam } from "../../tools/pack/image.ts";
+import { FieldSight } from "../../client/core/render/field-sight.ts";
+import { DRY_BREAKS, DRY_COUNT, DRY_INSIDE, DRY_LEVEL } from "../../client/core/render/dry-path.ts";
+import { FIELD_DRY } from "../../shared/sim/field-flags.ts";
+import { FIELD_UP, FieldStanding, Fields, RULE_TEAM } from "../../shared/sim/fields.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { sceneSet, sceneWorld } from "../fixtures/sceneworld.ts";
 
@@ -203,6 +207,46 @@ test("on a lit tier the sea seen from above is a WATER draw with the waves' mate
   w.cam.y = 1.2;
   w.scene.assets.tier = tierOf("lowpoly");
   old();
+});
+
+test("near a dry shell the sea is cut where it stands, seen from above and below", () => {
+  const set = sceneSet();
+  const tube = set.manifest.materials!.findIndex((m) => m.id === "test:tube/hide");
+  const w = sceneWorld({}, {}, { ...set, manifest: { ...set.manifest, materials: set.manifest.materials!.map((m, i) => (i === tube ? { ...m, id: WATER_MATERIAL } : m)) } });
+  w.hf.seaLevel = 4;
+  const t = new Fields(w.hf.dims.chunksX, w.hf.dims.chunksZ), sight = new FieldSight();
+  [sight.table, sight.standing, sight.tick] = [t, new FieldStanding(), 100];
+  w.scene.fieldsSeen = sight;
+  /** The sea's draw's flags in the next frame, 0 for none, and the frame block. */
+  const sea = (): [number, Float32Array] => {
+    const p = w.frame(100, false);
+    let d = 0;
+    while (d < p.drawCount && p.drawMesh[d] !== w.mesh("core:water")) d++;
+    return [d < p.drawCount ? p.drawFlags[d]! & (DRAW_WATER | DRAW_BLEND) : 0, p.frame];
+  };
+  // A bubble on the bed whose top breaks the surface; the eye in the water beside it, 3 m down.
+  const bubble = t.add(40, 0, 20, 6, 7, RULE_TEAM, FIELD_DRY, -1000, FIELD_UP);
+  w.cam.y = 1;
+  let [flags, frame] = sea();
+  expect([flags, frame[DRY_COUNT], frame[DRY_INSIDE], frame[DRY_BREAKS], frame[DRY_LEVEL]]).toEqual([DRAW_WATER | DRAW_BLEND, 1, 0, 1, 3]);
+  // Inside it, below the surface, the eye is not under water and sees the sea's underside drawn by WATER.
+  w.cam.x = 39;
+  [flags, frame] = sea();
+  expect([flags, frame[FRAME.eyeHeight], frame[DRY_INSIDE]]).toEqual([DRAW_WATER | DRAW_BLEND, 0, 1]);
+  // A shell on the bed that does not reach the surface leaves the sea seen from under water as it was.
+  t.free(bubble);
+  t.add(40, -4, 20, 3, 7, RULE_TEAM, FIELD_DRY, -1000, FIELD_UP);
+  w.cam.x = 32;
+  [flags, frame] = sea();
+  expect([flags, frame[DRY_BREAKS], frame[FRAME.eyeHeight]]).toEqual([DRAW_BLEND, 0, -3]);
+  // Low poly cuts no hole, so it draws no sea while the eye is inside a dry shell.
+  w.scene.assets.tier = tierOf("lowpoly");
+  expect(sea()[0]).toBe(DRAW_BLEND);
+  w.cam.x = 40;
+  w.cam.y = -4;
+  [flags, frame] = sea();
+  expect([flags, frame[DRY_COUNT], frame[DRY_INSIDE]]).toEqual([0, 0, 1]);
+  w.scene.fieldsSeen = null;
 });
 
 artTest("the waves' pictures tile, hold RMS_SLOPE of slope about level, and their blue is the mean square of it", () => {

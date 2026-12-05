@@ -1,13 +1,16 @@
 // What a field's shell costs a GPU (client/core/render/field-shell.ts), measured as fire's is (tools/bench/fire-cost.ts):
 // each text drawn full screen at 1,024 square in Chrome on this machine's GPU, blended, by timer query, seven rounds,
 // the median, in ms a megapixel. The shell from outside, whole and struck; from within; as a far rim; and the meeting
-// line (field-line.ts): LIT with a shell near less LIT with none. Gates: 0.10 outside, 0.06 within, 0.01 the line.
+// line (field-line.ts): LIT with a shell near less LIT with none. Gates: 0.10 outside, 0.06 within, 0.01 the line. Then
+// the water round dry shells (dry-path.ts): LIT with one, two (medium) and four held less LIT with none, the eye in one
+// under the sea, and a dry shell's wall from within; gate 0.048 for four, which is 0.1 ms at 1080p.
 //
 //   bun tools/bench/field-fill.ts
 
 import { tierOf, type Tier } from "../../client/core/assets/tiers.ts";
 import { airFrame } from "../../client/core/render/atmosphere.ts";
-import { FIELD_FRAGMENT, FIELD_VERTEX, SHELL_INSIDE, SHELL_WHOLE, STRIKE_STEP } from "../../client/core/render/field-shell.ts";
+import { DRY_LEVEL, DRY_SHELLS } from "../../client/core/render/dry-path.ts";
+import { FIELD_FRAGMENT, FIELD_VERTEX, SHELL_DRY, SHELL_INSIDE, SHELL_WHOLE, STRIKE_STEP } from "../../client/core/render/field-shell.ts";
 import { FIELDS_AT, FRAME, FRAME_FLOATS } from "../../client/core/render/packet.ts";
 import { LATE, PROGRAMS, withDefines } from "../../client/core/render/programs.ts";
 import { skyFrame, theSky } from "../../client/core/render/sky.ts";
@@ -15,7 +18,10 @@ import { findChrome } from "../chrome.ts";
 import { look, timeRuns } from "../probe-lit/sky.ts";
 
 /** The gates, in ms a megapixel. */
-export const GATES = { outside: 0.1, within: 0.06, line: 0.01 } as const;
+export const GATES = { outside: 0.1, within: 0.06, line: 0.01, dry: 0.048 } as const;
+
+/** Dry shells the eye's rays to the wall meet: the eye inside the first, 8 m under the surface. */
+const DRY: readonly (readonly number[])[] = [[0, 0, 0, 7], [2, -1, 6, 3], [-2, 1, 6.5, 3], [0, 3, 9, 4]];
 
 /**
  * A triangle over the whole screen for the shell's fragment text: the near face of a shell 14 m across seen from 30 m,
@@ -35,9 +41,13 @@ void main() {
   gl_Position = vec4(at, 0.0, 1.0);
 }`;
 
-/** The frame block at noon, with a shell's four strikes and, where `near`, a shell 14 m across 10 m ahead. */
-function frame(near: boolean): number[] {
+/** The frame block at noon, with a shell's four strikes and, where `near`, a shell 14 m across 10 m ahead; `dry` dry shells held. */
+function frame(near: boolean, dry = 0): number[] {
   const f = new Float32Array(FRAME_FLOATS);
+  if (dry > 0) {
+    f.set([8, dry, 1, 0, 0.004, 0.02, 0.03, 0, 0.06, 0.15, 0.2], DRY_LEVEL);
+    for (let k = 0; k < dry; k++) f.set(DRY[k]!, DRY_SHELLS + 4 * k);
+  }
   skyFrame(16, theSky(), f);
   airFrame(f, theSky(), 16, 0, 0, 0, 4000, 0, true);
   f[FRAME.eyeHeight] = 10;
@@ -72,7 +82,7 @@ export async function fieldFill(): Promise<FieldFill> {
   const lit = PROGRAMS.flat!(tierOf("high"), "rgba", false, true), litText = withDefines(lit.fragment, lit.defines);
   const ins = [...litText.matchAll(/^\s*(flat\s+)?in\s+(?:highp\s+)?(\w+)\s+(\w+);/gm)].filter((m) => m[3] !== "vRel" && m[3] !== "vColor");
   const wall = `#version 300 es\nout vec3 vRel;\nflat out vec3 vColor;\n${ins.map((m) => `${m[1] ?? ""}out ${m[2]} ${m[3]};`).join("\n")}\nvoid main() {\n  vec2 at = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;\n  vRel = vec3(at.x * 3.0, at.y * 2.0 - 0.5, 5.0);\n  gl_Position = vec4(at, 0.5, 1.0);\n  vColor = vec3(0.6, 0.4, 0.3);\n${ins.map((m) => `  ${m[3]} = ${m[2]}(0);`).join("\n")}\n}`;
-  const wallRun = (name: string, near: boolean): Record<string, unknown> => ({ name, vertex: wall, fragment: litText, samplers: lit.samplers, frame: frame(near), matrix });
+  const wallRun = (name: string, near: boolean, dry = 0): Record<string, unknown> => ({ name, vertex: wall, fragment: litText, samplers: lit.samplers, frame: frame(near, dry), matrix });
   const medium = tierOf("medium"), high = tierOf("high");
   const runs = [
     shell("outside, struck, medium", medium, false, SHELL_WHOLE, 1),
@@ -85,6 +95,10 @@ export async function fieldFill(): Promise<FieldFill> {
     shell("flat rim, low poly", tierOf("lowpoly"), false, 0, 0),
     wallRun("LIT, no shell near", false),
     wallRun("LIT, a shell near", true),
+    wallRun("LIT, one dry shell", false, 1),
+    wallRun("LIT, two dry shells", false, 2),
+    wallRun("LIT, four dry shells", false, 4),
+    { ...shell("dry wall within, high", high, true, SHELL_WHOLE | SHELL_INSIDE | SHELL_DRY, 0), frame: frame(true, 1) },
   ];
   const t = await timeRuns(chrome, runs);
   return { renderer: String(t.renderer), timer: Boolean(t.timer), ms: Object.fromEntries(runs.map((r) => [r.name, t[r.name as string] as number])) };
@@ -103,4 +117,6 @@ if (import.meta.main) {
   console.log(row("outside", outside, GATES.outside));
   console.log(row("within", within, GATES.within));
   console.log(row("the meeting line", line, GATES.line));
+  console.log(row("one dry shell", ms["LIT, one dry shell"]! - ms["LIT, no shell near"]!, GATES.dry));
+  console.log(row("four dry shells", ms["LIT, four dry shells"]! - ms["LIT, no shell near"]!, GATES.dry));
 }

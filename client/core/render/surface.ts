@@ -38,6 +38,7 @@ import { BENT_GRAIN, BENT_WEAR_GLSL, BEND_GLSL, STRIP_METRES } from "./bend.ts";
 import { PIECE_FIT_GLSL, PIECE_FIT_PLACE, PIECE_STAGE } from "./piece-fit.ts";
 import { BASE_KEYED, PIECE_END, PIECE_GLSL, PIECE_PLACE, PIECE_WEAR_SHIFT, WEAR_SHADE } from "./pieces.ts";
 import { PRINT_GLSL, PRINT_VERTEX, PRINT_VERTEX_MAIN } from "./print-term.ts";
+import { DRY_GLSL, DRY_LIGHT, DRY_SHOWN, dryFog, dryHeld } from "./dry-path.ts";
 
 /** What a surface that is not metal reflects head on. */
 export const DIELECTRIC = 0.04;
@@ -450,7 +451,8 @@ export function ungraded(out: Out, frame: Numbers): void {
  * and shown as display values; a frame with no grade (a gamma of 0) is not graded. Under water it is then in the fog
  * `dist` metres off, the frame's `skyShown`. Above water the GLSL puts the air in first (atmosphere.ts `hazed`), which the rasterizer leaves
  * out (D264). A tier with a light target (post.ts) mixes the fog in as light before the tone curve, as its finishing
- * pass does; its bloom, sharpen and dither are the GPU's alone.
+ * pass does; its bloom, sharpen and dither are the GPU's alone. Where the frame holds a dry shell and the point's place
+ * from the eye is given, `rx`, `ry`, `rz`, the fog is the water's along the ray, in the water's colour (dry-path.ts).
  */
 let shownHeat = 0;
 /** How hot (packet.ts HEAT_) what `shown` shows next is, in a visor's heat view: the rasterizer says so for each draw. */
@@ -458,7 +460,7 @@ export function heatOfShown(code: number): void {
   shownHeat = code;
 }
 
-export function shown(out: Out, light: Numbers, dist: number, p: FramePacket): void {
+export function shown(out: Out, light: Numbers, dist: number, p: FramePacket, rx = NaN, ry = 0, rz = 0): void {
   const f = p.frame, exposure = f[FRAME.exposure]!, post = p.tier.post !== null, grading = f[FRAME.gamma]! > 0;
   // A visor's heat view (D1081), the twin of the GLSL heatShown: through no air, a body by its kind, the world by its light.
   if (f[OPTIC_AT]! > 1.5) {
@@ -470,25 +472,29 @@ export function shown(out: Out, light: Numbers, dist: number, p: FramePacket): v
     for (let c = 0; c < 3; c++) out[c] = linearToSrgb(Math.min(Math.max(out[c]!, 0), 1));
     return;
   }
-  let fog = f[FRAME.eyeHeight]! >= 0 ? 0 : (dist - p.fogStart) / (p.fogEnd - p.fogStart);
-  fog = fog < 0 ? 0 : fog > 1 ? 1 : fog * fog;
+  const dry = dryHeld(f) && !Number.isNaN(rx);
+  let fog = dry ? dryFog(f, rx, ry, rz) : f[FRAME.eyeHeight]! >= 0 ? 0 : (dist - p.fogStart) / (p.fogEnd - p.fogStart);
+  fog = dry ? fog : fog < 0 ? 0 : fog > 1 ? 1 : fog * fog;
   const air = [0, 0, 0];
-  for (let c = 0; c < 3; c++) air[c] = srgbToLinear(p.sky[c]!) * (grading ? f[FRAME.grade + c]! : 1);
+  for (let c = 0; c < 3; c++) air[c] = (dry ? f[DRY_LIGHT + c]! : srgbToLinear(p.sky[c]!)) * (grading ? f[FRAME.grade + c]! : 1);
   for (let c = 0; c < 3; c++) out[c] = light[c]! * exposure * (grading ? f[FRAME.grade + c]! : 1) * (post ? 1 - fog : 1) + (post ? air[c]! * fog : 0);
   tone(out, out);
   if (grading) graded(out, f);
-  for (let c = 0; c < 3; c++) out[c] = linearToSrgb(Math.min(Math.max(out[c]!, 0), 1)) * (post ? 1 : 1 - fog) + (post ? 0 : p.skyShown[c]! * fog);
+  for (let c = 0; c < 3; c++) out[c] = linearToSrgb(Math.min(Math.max(out[c]!, 0), 1)) * (post ? 1 : 1 - fog) + (post ? 0 : (dry ? f[DRY_SHOWN + c]! : p.skyShown[c]!) * fog);
 }
 
 /**
  * The fog's colour of a frame drawn with no light target, `skyShown`: the sky's colour taken as light, graded and shown
  * as everything else is where the frame is graded, and the sky's colour itself where it is not. Once a frame, so a
- * shader is told it (uSky) and does not grade it again each fragment.
+ * shader is told it (uSky) and does not grade it again each fragment. `from` and `out` give another colour the same way.
  */
-export function skyShown(p: FramePacket): void {
-  const f = p.frame, out = p.skyShown;
-  if (!(f[FRAME.gamma]! > 0)) return void out.set(p.sky);
-  for (let c = 0; c < 3; c++) out[c] = srgbToLinear(p.sky[c]!) * f[FRAME.grade + c]!;
+export function skyShown(p: FramePacket, from: Numbers = p.sky, out: Out = p.skyShown): void {
+  const f = p.frame;
+  if (!(f[FRAME.gamma]! > 0)) {
+    for (let c = 0; c < 3; c++) out[c] = from[c]!;
+    return;
+  }
+  for (let c = 0; c < 3; c++) out[c] = srgbToLinear(from[c]!) * f[FRAME.grade + c]!;
   tone(out, out);
   graded(out, f);
   for (let c = 0; c < 3; c++) out[c] = linearToSrgb(Math.min(Math.max(out[c]!, 0), 1));
@@ -857,7 +863,7 @@ vec3 fogShown() {
 const float SHOWN_STEP = ${f(1 / 255)};
 #endif
 vec3 hazed(vec3 light, vec3 rel);
-uniform float uHeat;
+${DRY_GLSL}uniform float uHeat;
 // What a visor's heat view shows (D1081), through no air: a body's own heat by its kind (uHeat, packet.ts DRAW_HEAT_SHIFT);
 // else the world's, cold, warmer the more the sun or a lamp lights it. As light, so the grade and the finish take it as
 // they take light, and the palette is the grade's (graded).
@@ -871,6 +877,7 @@ vec3 shown(vec3 light, vec3 rel) {
   return light * fSunColor.w;
 #endif
   if (fOptic.x > 1.5) return heatShown(light);
+  if (fDry[0].y > 0.5) return mix(fHaze.z >= 0.0 ? display(hazed(light, rel) * fSunColor.w) : display(light * fSunColor.w), dryShown(), dryFog(rel));
   if (fHaze.z >= 0.0) return display(hazed(light, rel) * fSunColor.w);
   float fog = clamp((length(rel) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);
   return mix(display(light * fSunColor.w), fogShown(), fog * fog);

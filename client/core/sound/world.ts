@@ -67,7 +67,7 @@ export class WorldSounds {
       this.sea = wet / RING_POINTS;
       this.biome = this.sea > 0 ? 0 : trees(x, z, RING) >= JUNGLE_TREES ? 1 : 2;
     }
-    const under = y < hf.waterAt(x, z);
+    const under = y < hf.waterTop(x, y, z);
     this.under = under;
     this.night = hour < SUNRISE || hour >= SUNSET;
     const night = hour < SUNRISE || hour >= SUNSET ? 1 : 0;

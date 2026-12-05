@@ -185,9 +185,10 @@ export interface Tier {
   readonly orb: { readonly octaves: number; readonly pucks: boolean; readonly light: boolean; readonly ground: boolean; readonly video: boolean };
   /**
    * Fields' shells (render/passes/fields.ts): where the lit programs draw a shell's meeting line (field-line.ts), 0 nowhere,
-   * 1 on the ground, 2 on all that is lit; and how many of the nearest shells are drawn whole, the rest as a rim.
+   * 1 on the ground, 2 on all that is lit; how many of the nearest shells are drawn whole, the rest as a rim; and how
+   * many of the dry shells nearest the eye every lit pixel fogs by the water between (render/dry-path.ts), 0 to 4.
    */
-  readonly fields: { readonly line: number; readonly whole: number };
+  readonly fields: { readonly line: number; readonly whole: number; readonly dry: number };
   /**
    * Screens on props (render/screens.ts): how far billboards and how far TVs and laptops are drawn, in metres; the most
    * drawn at once, the nearest; the layers of pictures kept on the card, 640 by 360 each; the most clips decoded at once,
@@ -257,7 +258,7 @@ export const TIERS: readonly Tier[] = [
     details: { pool: 384, share: 0.5, reach: 0.6, fill: 0.5 }, bursts: { particles: 20, lobes: 1, noise: 0 }, fires: { most: 4, tongues: 1, lights: 0, plume: 320 }, breaks: { pieces: 256, bones: 256, draws: 16, rest: 2 }, budget: { triangles: 2e6, draws: 2048 }, bodyError: 1, finestBodies: [0, 0, 0, 0, 0],
     post: null,
     orb: { octaves: 2, pucks: false, light: false, ground: false, video: false },
-    fields: { line: 0, whole: 0 },
+    fields: { line: 0, whole: 0, dry: 0 },
     screens: { reach: 800, near: 60, count: 8, layers: 8, video: 0, fps: 0 },
     prints: { side: 0, layers: 0 },
     contact: false,
@@ -269,7 +270,7 @@ export const TIERS: readonly Tier[] = [
     details: { pool: 1536, share: 1, reach: 1, fill: 1 }, bursts: { particles: 60, lobes: 3, noise: 1 }, fires: { most: 8, tongues: 2, lights: 2, plume: 320 }, breaks: { pieces: 512, bones: 768, draws: 24, rest: 5 }, budget: { triangles: 4e6, draws: 1024, spend: 1, spendTo: 2.5e6 }, bodyError: 1, finestBodies: [8, 8, 8, 8, 8],
     post: null,
     orb: { octaves: 3, pucks: true, light: false, ground: true, video: true },
-    fields: { line: 1, whole: 6 },
+    fields: { line: 1, whole: 6, dry: 2 },
     screens: { reach: 800, near: 60, count: 16, layers: 12, video: 2, fps: 30 },
     prints: { side: 256, layers: 32 },
     contact: false,
@@ -281,7 +282,7 @@ export const TIERS: readonly Tier[] = [
     details: { pool: 3072, share: 1, reach: 1, fill: 1.5 }, bursts: { particles: 100, lobes: 3, noise: 2 }, fires: { most: 12, tongues: 4, lights: 4, plume: 600 }, breaks: { pieces: 1024, bones: 2048, draws: 48, rest: 8 }, budget: { triangles: 6e6, draws: 2048, spend: 2, spendTo: 3.5e6 }, bodyError: 1, finestBodies: [8, 8, 8, 8, 8],
     post: { bloom: 1, pixels: HIGH_PIXELS, mirage: true },
     orb: { octaves: 4, pucks: true, light: true, ground: true, video: true },
-    fields: { line: 2, whole: 6 },
+    fields: { line: 2, whole: 6, dry: 4 },
     screens: { reach: 800, near: 60, count: 32, layers: 16, video: 2, fps: 30 },
     prints: { side: 512, layers: 32 },
     contact: true,
@@ -293,7 +294,7 @@ export const TIERS: readonly Tier[] = [
     details: { pool: 6144, share: 1, reach: 1.25, fill: 2 }, bursts: { particles: 160, lobes: 3, noise: 2 }, fires: { most: 16, tongues: 4, lights: 4, plume: 600 }, breaks: { pieces: 1024, bones: 4096, draws: 64, rest: 12 }, budget: { triangles: 8e6, draws: 4096, spend: 2, spendTo: 5e6 }, bodyError: 1, finestBodies: [16, 16, 16, 16, 16],
     post: { bloom: 1, pixels: 0, mirage: true },
     orb: { octaves: 4, pucks: true, light: true, ground: true, video: true },
-    fields: { line: 2, whole: 6 },
+    fields: { line: 2, whole: 6, dry: 4 },
     screens: { reach: 800, near: 60, count: 32, layers: 16, video: 2, fps: 30 },
     prints: { side: 512, layers: 64 },
     contact: true,
@@ -360,13 +361,14 @@ const touched = new Map<Tier, Tier>();
  * by the tier. It draws no light target (render/post.ts): the finish is for a desktop's spare frame, not a phone's. Nor
  * does it take the sky's light down under roofs (render/roof.ts), whose texture read a phone's pixels would pay. A blast's
  * fireball is one lobe in closed-form bands, and a fire that stands is four at most, each flame a bed and one tongue.
+ * Its pixels fog by the water round two dry shells at the most.
  */
 export function forTouch(tier: Tier, touchFirst: boolean): Tier {
   if (!touchFirst || !tier.touch) return tier;
   const had = touched.get(tier);
   if (had) return had;
   const { offered: _, ...values } = tier.touch;
-  return touched.set(tier, { ...tier, ...values, roadLightCars: 1, waterMarks: Math.min(4, tier.waterMarks), waterHits: Math.min(2, tier.waterHits), splashMeshes: 0, reflectionHz: Math.min(1, tier.reflectionHz), post: null, contact: false, roofs: false, bursts: { ...tier.bursts, lobes: 1, noise: 0 }, fires: { most: Math.min(4, tier.fires.most), tongues: 1, lights: 0, plume: 320 } }).get(tier)!;
+  return touched.set(tier, { ...tier, ...values, roadLightCars: 1, waterMarks: Math.min(4, tier.waterMarks), waterHits: Math.min(2, tier.waterHits), splashMeshes: 0, reflectionHz: Math.min(1, tier.reflectionHz), post: null, contact: false, roofs: false, fields: { ...tier.fields, dry: Math.min(2, tier.fields.dry) }, bursts: { ...tier.bursts, lobes: 1, noise: 0 }, fires: { most: Math.min(4, tier.fires.most), tongues: 1, lights: 0, plume: 320 } }).get(tier)!;
 }
 
 /** The tiers the settings offer: on a touch-first device, those whose touch rule does not leave them out. */

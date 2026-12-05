@@ -1,23 +1,31 @@
 // A field's shell as the field program draws it (packet.ts DRAW_FIELD, passes/fields.ts): instances of `core:field_shell`,
 // a ball of radius 1 (tools/pack/field.ts), each instance a field. Its twenty bytes say where the field is, how large,
-// whether the eye is within, whether its body passes it, and how it shows. The vertex text sizes the ball and, for an eye
+// whether the eye is within, whether its body passes it, whether it holds the water out, and how it shows. The vertex text sizes the ball and, for an eye
 // within, turns it through its centre, so that the faces toward the eye are always the ones culled for: one layer.
 //
 // The fragment text gives light already weighed by how much of it shows, and how much of what is behind it it hides: a
 // fresnel rim, a net of Tek light and a sweep that runs up the shell, ripples where it was struck (fFields), a blink when
-// its pool is nearly spent, and the Tek phase wall's dissolve (tek-phase.ts) as it rises and falls. Written twice: GLSL
+// its pool is nearly spent, and the Tek phase wall's dissolve (tek-phase.ts) as it rises and falls. A dry shell's face
+// under the water's level is the water's wall, tinted to its colour, with a bright line where it meets the surface; low
+// poly draws that wall opaque. Under water, or where a dry shell is held, it fades by the water the ray crosses
+// (dry-path.ts). Written twice: GLSL
 // for the card, the same arithmetic in TypeScript for the software renderer (tools/snap/field.ts).
 
 import { INSTANCE_BYTES } from "../../../shared/pack/pack.ts";
+import { DRY_GLSL, DRY_LEVEL, DRY_LIGHT, DRY_SHOWN } from "./dry-path.ts";
 import { FIELDS_AT, FRAME_BLOCK } from "./packet.ts";
 import { tekPhaseFront } from "./tek-phase.ts";
 
-/** A radius is told in these to a metre, up to 128 m. */
-export const RADIUS_STEPS = 512;
-/** The flags of an instance's first region byte: the eye is within, the eye's body passes it, it is drawn whole (else its rim). */
+/** A radius is told in 24 bits, these to a metre, up to 4,096 m: the high 16 where a yaw is read, the low 8 in the last byte. */
+export const RADIUS_STEPS = 4096;
+/**
+ * The flags of an instance's first region byte: the eye is within, the eye's body passes it, it is drawn whole (else its
+ * rim), it holds the water out (FIELD_DRY).
+ */
 export const SHELL_INSIDE = 1;
 export const SHELL_FRIENDLY = 2;
 export const SHELL_WHOLE = 4;
+export const SHELL_DRY = 8;
 /** How a shell shows (Fields.look): Tek's, the orb's faint rim, the orb's whole shell. */
 export const LOOK_TEK = 0;
 export const LOOK_RIM = 1;
@@ -34,6 +42,17 @@ export const FOE_CREST = [0.95, 0.5, 0.82] as const;
 export const INSIDE_TINT = 0.22;
 export const INSIDE_LINES = 1.1;
 export const INSIDE_VEIL = 0.05;
+/**
+ * A dry shell's face under the water's level: how far its light goes to the water's (brightened by WALL_LIGHT), and how
+ * much it hides at the least. Where it meets the surface, a line WATERLINE metres wide of WATERLINE_LIGHT, after
+ * exposure, which hides WATERLINE_VEIL.
+ */
+export const WALL = 0.45;
+const WALL_LIGHT = 2.5;
+const WALL_VEIL = 0.3;
+const WATERLINE = 0.12;
+const WATERLINE_LIGHT = [0.9, 1.1, 1.2] as const;
+const WATERLINE_VEIL = 0.55;
 /** The net's planes are this far apart, and its lines this wide, in metres. */
 const NET = 3.2;
 const NET_LINE = 0.08;
@@ -53,13 +72,14 @@ export function putShell(bytes: Uint8Array, i: number, x: number, y: number, z: 
   view.setFloat32(0, x, true);
   view.setFloat32(4, y, true);
   view.setFloat32(8, z, true);
-  view.setUint16(12, Math.min(65535, Math.round(radius * RADIUS_STEPS)), true);
+  const steps = Math.min(0xffffff, Math.max(0, Math.round(radius * RADIUS_STEPS)));
+  view.setUint16(12, steps >>> 8, true);
   bytes[at + 14] = flags;
   bytes[at + 15] = strikes;
   bytes[at + 16] = look;
   bytes[at + 17] = Math.round(Math.min(1, Math.max(0, blink)) * 255);
   bytes[at + 18] = Math.round(Math.min(1, Math.max(0, phase)) * 255);
-  bytes[at + 19] = 0;
+  bytes[at + 19] = steps & 255;
 }
 
 /** What an instance says, as the vertex text reads it. */
@@ -81,7 +101,7 @@ export function readShell(bytes: Uint8Array, i: number, out: ShellInstance): She
   out.x = view.getFloat32(0, true);
   out.y = view.getFloat32(4, true);
   out.z = view.getFloat32(8, true);
-  out.radius = view.getUint16(12, true) / RADIUS_STEPS;
+  out.radius = (view.getUint16(12, true) * 256 + bytes[at + 19]!) / RADIUS_STEPS;
   out.flags = bytes[at + 14]!;
   out.strikes = bytes[at + 15]!;
   out.look = bytes[at + 16]!;
@@ -149,7 +169,7 @@ const strike = [0, 0];
  * A pixel of a shell, into `out`: light after exposure, then what it hides of what is behind, 0 to 1; out[3] < 0 where
  * the dissolve has taken it. `n` is the unit way from the centre to the pixel, `v` the unit way to the eye, `dist` metres
  * to it, `pixel` the metres a pixel spans there, `r` the radius, `tint` the light an orb's look takes. `flat` is low
- * poly's look: its rim alone.
+ * poly's look: its rim alone, and a dry shell's wall under the water opaque, in the water's colour as shown.
  */
 export function shellLight(out: number[], frame: ArrayLike<number>, nx: number, ny: number, nz: number, vx: number, vy: number, vz: number, pixel: number, r: number, s: ShellInstance, tint: ArrayLike<number>, flat: boolean): void {
   const inside = (s.flags & SHELL_INSIDE) !== 0, friendly = (s.flags & SHELL_FRIENDLY) !== 0, whole = (s.flags & SHELL_WHOLE) !== 0;
@@ -209,6 +229,21 @@ export function shellLight(out: number[], frame: ArrayLike<number>, nx: number, 
   }
   for (let c = 0; c < 3; c++) out[c] = (body[c]! * a + crestLight[c]! * (b + k + 1.4 * lip)) * s.blink;
   out[3] = Math.min(0.9, alpha) * s.blink;
+  if ((s.flags & SHELL_DRY) === 0) return;
+  const level = frame[DRY_LEVEL]!, y = s.y + ny * r;
+  if (flat) {
+    if (y >= level) return;
+    for (let c = 0; c < 3; c++) out[c] = -Math.log(Math.max(1 - frame[DRY_SHOWN + c]!, 0.001));
+    out[3] = 1;
+    return;
+  }
+  const line = band(Math.abs(y - level), WATERLINE, pixel);
+  if (y < level) {
+    for (let c = 0; c < 3; c++) out[c] = out[c]! + (frame[DRY_LIGHT + c]! * WALL_LIGHT - out[c]!) * WALL;
+    out[3] = Math.max(out[3]!, WALL_VEIL);
+  }
+  for (let c = 0; c < 3; c++) out[c] = out[c]! + WATERLINE_LIGHT[c]! * line;
+  out[3] = Math.min(1, out[3]! + WATERLINE_VEIL * line);
 }
 
 const f = (v: number): string => (Number.isInteger(v) ? v.toFixed(1) : String(v));
@@ -227,7 +262,7 @@ flat out vec4 vA;
 flat out vec2 vB;
 void main() {
   vec3 d = normalize(uCenter + aPos * uHalf);
-  float r = iYaw * ${f(65535 / RADIUS_STEPS)};
+  float r = iYaw * ${f((65535 * 256) / RADIUS_STEPS)} + float(iRegB.y) * ${f(1 / RADIUS_STEPS)};
   vec3 s = (iRegA.x & ${SHELL_INSIDE}u) != 0u ? -d : d;
   vRel = iPos + r * s;
   vDir = s;
@@ -244,7 +279,7 @@ flat in vec2 vB;
 uniform vec4 uGlow;
 uniform vec2 uFog;
 out vec4 o;
-${FRAME_BLOCK}float tekFront(vec3 p) {
+${FRAME_BLOCK}${DRY_GLSL}float tekFront(vec3 p) {
   float u = 0.0981747704 * dot(p.xz, vec2(5, 3)), v = 0.0981747704 * dot(p.xz, vec2(-1, 2));
   return 0.51 + 0.26 * sin(u + 1.38 * p.y + 0.67 * sin(v + 0.73 * p.y)) + 0.12 * sin(2.0 * u - 1.86 * p.y) + 0.043 * sin(11.0 * v + 7.0 * p.y);
 }
@@ -263,15 +298,16 @@ vec2 shellStrikes(vec3 n, float r, float px, int base) {
     vec4 h = fFields[base + j];
     if (!(h.w <= 0.0)) {
       float k = floor(h.w / ${f(STRIKE_STEP)}), age = h.w - ${f(STRIKE_STEP)} * k, life = 0.6 + 0.3 * k;
-      if (age >= life) continue;
-      float d = r * sqrt(max(0.0, 2.0 - 2.0 * dot(n, h.xyz)));
-      float ring = 0.3 + (5.0 + 3.0 * k) * age;
-      float fade = 1.0 - age / life;
-      fade *= fade;
-      float crest = shellBand(abs(d - ring), 0.1 + 0.04 * ring, px);
-      float wash = d < ring ? smoothstep(ring, 0.4 * ring, d) : 0.0;
-      float flash = max(0.0, 1.0 - d / (0.6 + 0.5 * k)) * max(0.0, 1.0 - age / 0.15);
-      sum += vec2((1.1 * crest + 0.3 * wash + 2.0 * flash) * min(k, 1.5), 0.35 * crest + 0.08 * wash + 0.4 * flash) * fade;
+      if (age < life) {
+        float d = r * sqrt(max(0.0, 2.0 - 2.0 * dot(n, h.xyz)));
+        float ring = 0.3 + (5.0 + 3.0 * k) * age;
+        float fade = 1.0 - age / life;
+        fade *= fade;
+        float crest = shellBand(abs(d - ring), 0.1 + 0.04 * ring, px);
+        float wash = d < ring ? smoothstep(ring, 0.4 * ring, d) : 0.0;
+        float flash = max(0.0, 1.0 - d / (0.6 + 0.5 * k)) * max(0.0, 1.0 - age / 0.15);
+        sum += vec2((1.1 * crest + 0.3 * wash + 2.0 * flash) * min(k, 1.5), 0.35 * crest + 0.08 * wash + 0.4 * flash) * fade;
+      }
     }
   }
   return sum;
@@ -330,8 +366,24 @@ void main() {
 #endif
   vec3 light = (body * a + crestLight * (b + k + 1.4 * lip)) * vB.x;
   alpha = min(0.9, alpha) * vB.x;
+  if ((flags & ${SHELL_DRY}) != 0) {
+#ifdef FIELD_FLAT
+    if (vRel.y < fDry[0].x) {
+      light = -log(max(1.0 - fDry[2].rgb, 0.001));
+      alpha = 1.0;
+    }
+#else
+    float line = shellBand(abs(vRel.y - fDry[0].x), ${f(WATERLINE)}, px);
+    if (vRel.y < fDry[0].x) {
+      light = mix(light, fDry[1].rgb * ${f(WALL_LIGHT)}, ${f(WALL)});
+      alpha = max(alpha, ${f(WALL_VEIL)});
+    }
+    light += ${rgb(WATERLINE_LIGHT)} * line;
+    alpha = min(1.0, alpha + ${f(WATERLINE_VEIL)} * line);
+#endif
+  }
   float fog = uFog.y > uFog.x ? clamp((dist - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0) : 0.0;
-  float clear = 1.0 - fog * fog;
+  float clear = fDry[0].y > 0.5 ? 1.0 - dryFog(vRel) : 1.0 - fog * fog;
 #ifdef LIGHT_TARGET
   o = vec4(light, alpha) * clear;
 #else

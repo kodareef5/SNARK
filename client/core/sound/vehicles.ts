@@ -201,7 +201,7 @@ export class VehicleSounds {
           if (d < NEAR) { want(owner, K_CRASH, d); want(owner, K_HEAVY, d); want(owner, K_GLASS, d); }
         }
       }
-      const ground = hf.heightAt(x, z), water = hf.waterAt(x, z), wet = water > ground;
+      const ground = hf.heightAt(x, z), water = hf.waterTop(x, y, z), wet = water > ground;
       if (this.how[kind] === JET) place(base + 4, owner, K_CABIN, 0, 0, 0, Math.max(0.2, Math.min(1, share)), heard && id === inside, true);
       else if (rotor) {
         place(base + 4, owner, K_CABIN, 0, 0, 0, Math.max(0.2, Math.min(1, share)), heard && id === inside, true);

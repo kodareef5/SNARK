@@ -150,7 +150,7 @@ export function washed(hf: Heightfield, x: number, z: number, level: number, fee
  * body's scale, `across` its speed and `yaw` its way; `dist` is metres from the eye, which the wash fades with.
  */
 export function footInWater(ring: WaterHitRing, hf: Heightfield, reg: Registry, id: number, kind: number, x: number, z: number, feet: number, size: number, across: number, yaw: number, tick: number, sceneMs: number, dist = 0): void {
-  const level = hf.waterAt(x, z), under = level - feet;
+  const level = hf.waterTop(x, feet, z), under = level - feet;
   if (!Number.isFinite(level) || under < WADE_LEAST || under > reg.bodyHeight[kind]! * size * 0.5 || level - hf.heightAt(x, z) <= MIN_DEPTH) return;
   if (!washed(hf, x, z, level, feet, sceneMs, dist)) return;
   ring.push("step", x, z, level, sceneMs, tick, Math.max(FOOT, reg.bodyRadius[kind]! * size * CREATURE_FOOT), across * 0.5, across * Math.sin(yaw), across * Math.cos(yaw), id, kind);
