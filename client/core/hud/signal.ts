@@ -1,8 +1,7 @@
 // The uplink's signal mark beside the minimap, shown while the tribe has a linked dish or an ally's reaches the survivor:
 // four bars in range, dimmed and crossed out of it.
 
-import { UPLINK_LINKED } from "../../../shared/net/uplink.ts";
-import { uplinkOf } from "../uplink.ts";
+import { linkOf } from "../uplink-load.ts";
 import { K_PANEL } from "../ui/nodes.ts";
 import { S_HUD_KEY, S_OXYGEN } from "../ui/style.ts";
 import { band, type HudWidget } from "./widget.ts";
@@ -23,10 +22,8 @@ export const SIGNAL: HudWidget<SignalModel> = {
   bands: [band(KEY_SIGNAL, BARS + 1)],
   make: () => ({ linkShown: false, linkSignal: false }),
   fill(m, c) {
-    const u = uplinkOf(c.session);
-    let linked = u.signal;
-    for (let i = 0; i < u.dishes.length && !linked; i++) linked = u.dishes[i]!.state === UPLINK_LINKED;
-    m.linkShown = linked && c.frame?.alive !== false;
+    const u = linkOf(c.session);
+    m.linkShown = (u.signal || u.shown) && c.frame?.alive !== false;
     m.linkSignal = u.signal;
   },
   build(f, m, at) {

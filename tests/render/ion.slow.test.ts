@@ -4,7 +4,7 @@
 import { expect, test } from "bun:test";
 import { TIERS } from "../../client/core/assets/tiers.ts";
 import { ionOf } from "../../client/core/ion.ts";
-import type { IonShown } from "../../client/core/ion-part.ts";
+import { showIon, type IonShown } from "../../client/core/ion-part.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
 import { DOWN, satEye } from "../../client/core/render/sat-eye.ts";
 import { ClientSession } from "../../client/core/session.ts";
@@ -25,7 +25,7 @@ test("on every tier a warning is three draws and a strike three, from the ground
   tellWarn(s, 2, X + 30, y, Z + 20, FROM - WARNING, WARNING, R);
   tellStrike(s, 2, X + 30, y, Z + 20, FROM, R);
   const shown: IonShown = { strikes: ionOf(s).strikes, tick: FROM + 3 };
-  v.scene.ionShown = shown;
+  showIon(v.scene, shown);
   const drawn = (n = 3): string[] => {
     for (let k = 0; k < n; k++) {
       v.scene.now += 16;
@@ -51,5 +51,5 @@ test("on every tier a warning is three draws and a strike three, from the ground
     expect(drawn(), `${tier.name} from the eye`).toEqual(both);
   }
   v.scene.eye = false;
-  v.scene.ionShown = null;
+  showIon(v.scene, null);
 });

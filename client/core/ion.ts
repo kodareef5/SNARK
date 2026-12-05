@@ -1,12 +1,12 @@
 // What a session is told of ion strikes (S_ION, server/ion.ts): each strike's warning and its fall, a strike called off,
 // and the answer to its own asking. The command that asks for one (CMD_ION) is sent with `ionStrike`; the desk's
-// terminal calls it. What draws and hears the strikes comes late (ion-late.ts), the first time a session is told of one.
+// terminal calls it. This file comes late (ion-late.ts): it reads the messages the first frame kept (ion-load.ts).
 
 import { BitReader } from "../../shared/net/codec.ts";
 import { ION_ANSWER, ION_OFF, ION_STRIKE, ION_WARN, newIonMessage, readIon, type IonAnswer, type IonStrike } from "../../shared/net/ion.ts";
-import { CMD_ION, S_ION } from "../../shared/net/protocol.ts";
+import { CMD_ION } from "../../shared/net/protocol.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
-import { messages } from "./readers.ts";
+import { ionHeld } from "./ion-load.ts";
 import type { ClientSession } from "./session.ts";
 
 /** Strikes a session keeps at once, and ticks one is kept after it fell or was called off. */
@@ -27,17 +27,27 @@ export interface IonSeen {
 
 const seen = new WeakMap<ClientSession, IonSeen>();
 const message = newIonMessage();
+const reader = new BitReader();
 
-/** The strikes `s` was told of: none before the first word. */
-export function ionOf(s: ClientSession): IonSeen {
+function seenOf(s: ClientSession): IonSeen {
   let v = seen.get(s);
   if (!v) seen.set(s, (v = { strikes: [], answer: null, serial: 0 }));
   return v;
 }
 
-/** Whether `s` has been told of a strike, so the code that draws one is wanted. */
+/** The strikes `s` was told of, the messages the first frame kept read first: none before the first word. */
+export function ionOf(s: ClientSession): IonSeen {
+  const held = ionHeld(s);
+  if (held.length > 0) for (const bytes of held.splice(0)) {
+    reader.reset(bytes);
+    readIonInto(s, reader);
+  }
+  return seenOf(s);
+}
+
+/** Whether `s` has been told of a strike. */
 export function ionTold(s: ClientSession): boolean {
-  return (seen.get(s)?.strikes.length ?? 0) > 0;
+  return ionOf(s).strikes.length > 0;
 }
 
 /** What sends a command: the session. */
@@ -69,7 +79,7 @@ function trim(v: IonSeen, tick: number): void {
 export function readIonInto(s: ClientSession, r: BitReader): void {
   const m = message;
   if (!readIon(r, m)) return;
-  const v = ionOf(s);
+  const v = seenOf(s);
   v.serial++;
   if (m.form === ION_ANSWER) {
     v.answer = { ...m.answer };
@@ -94,9 +104,8 @@ export function readIonInto(s: ClientSession, r: BitReader): void {
   trim(v, Math.max(m.strike.from, m.strike.struck));
 }
 
-messages.add({ kind: S_ION, read: (s, r) => readIonInto(s, r) });
-
-/** For a test that reads a message it holds. */
+/** For a test: `bytes` told as the first frame keeps them, then read. */
 export function readIonBytes(s: ClientSession, bytes: Uint8Array): void {
-  readIonInto(s, new BitReader(bytes));
+  ionHeld(s).push(bytes);
+  ionOf(s);
 }

@@ -1,4 +1,4 @@
-// Ion strikes as a client reads, draws and hears them (client/core/ion.ts, ion-part.ts, render/passes/ion.ts,
+// Ion strikes as a client reads, draws and hears them (client/core/ion-load.ts, ion.ts, ion-part.ts, render/passes/ion.ts,
 // sound/ion.ts): a warning is a column, a disc and a ring that tightens onto it, a strike a beam and a shock ring, all
 // drawn under a full frame and from the uplink's eye, by code a first frame never loads.
 
@@ -8,10 +8,11 @@ import { readFileSync } from "node:fs";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import type { AppFrame } from "../../client/core/frame.ts";
 import { ION_KEPT, ION_LINGER, ionOf, ionTold } from "../../client/core/ion.ts";
-import { IonPart, askIon, type IonShown } from "../../client/core/ion-part.ts";
+import { ION_CODE, IonPart, ionHeld } from "../../client/core/ion-load.ts";
+import { showIon, type IonShown } from "../../client/core/ion-part.ts";
 import { BEAM_SECONDS, ION_CONE, ION_RING, OFF_FADE, PIXELS_LEAST, RING_WIDE, STRIKE_DRAWS, WARN_DRAWS } from "../../client/core/render/passes/ion.ts";
 import { MAX_DRAWS, type FramePacket } from "../../client/core/render/packet.ts";
-import { Scene } from "../../client/core/render/scene.ts";
+import type { Scene } from "../../client/core/render/scene.ts";
 import { DOWN, satEye } from "../../client/core/render/sat-eye.ts";
 import { ClientSession } from "../../client/core/session.ts";
 import { ION_OWNER, IonHearing } from "../../client/core/sound/ion.ts";
@@ -55,7 +56,7 @@ function ground(tier = "medium", back = 60): ProvingView {
 
 /** Frames of `v` with `strikes` shown at `tick`; the last one's packet. */
 function frames(v: ProvingView, shown: IonShown, n = 3): FramePacket {
-  v.scene.ionShown = shown;
+  showIon(v.scene, shown);
   for (let k = 0; k < n; k++) {
     v.scene.now += 16;
     v.raster.take(v.scene.build(v.cam, v.remote));
@@ -131,7 +132,7 @@ test("a warning is a column, a disc and a ring closing on it; a strike a beam an
   expect(core).toBeGreaterThan(1);
   expect(drawn(frames(v, at(s, FROM + WARNING + (BEAM_SECONDS + 0.05) * TICK_RATE)))).toEqual([]);
   expect(v.scene.ionPass!.draws).toBe(0);
-  v.scene.ionShown = null;
+  showIon(v.scene, null);
 });
 
 test("a strike a shield took ends at the shell, and one called off fades in a moment", () => {
@@ -150,7 +151,7 @@ test("a strike a shield took ends at the shell, and one called off fades in a mo
   expect(fading.length).toBe(WARN_DRAWS);
   for (const what of ["column", "disc", "ring"] as const) expect(one(fading, what).fade).toBeGreaterThan(one(whole, what).fade);
   expect(drawn(frames(v, at(t, FROM + 100 + (OFF_FADE + 0.05) * TICK_RATE)))).toEqual([]);
-  v.scene.ionShown = null;
+  showIon(v.scene, null);
 });
 
 test("a frame full to its last draw still draws a warning and a strike, which held room for them", () => {
@@ -165,7 +166,7 @@ test("a frame full to its last draw still draws a warning and a strike, which he
   expect(p.dropped).toBeGreaterThan(0);
   expect(p.drawCount).toBeGreaterThanOrEqual(MAX_DRAWS - 2 * (WARN_DRAWS + STRIKE_DRAWS));
   expect(drawn(p)).toEqual(["column", "column", "column", "disc", "ring", "ring"]);
-  v.scene.ionShown = null;
+  showIon(v.scene, null);
 });
 
 test("from the uplink's eye the column stops well under it, and the dot and the ring keep their pixels", () => {
@@ -177,7 +178,7 @@ test("from the uplink's eye the column stops well under it, and the dot and the 
   tellWarn(s, 1, X, y, Z, FROM, WARNING, R);
   const list = ionDraws(frames(v, at(s, FROM + 0.05 * WARNING)), v.pack);
   v.scene.eye = false;
-  v.scene.ionShown = null;
+  showIon(v.scene, null);
   expect(list.map((d) => d.what).sort()).toEqual(["column", "disc", "ring"]);
   const column = one(list, "column"), ring = one(list, "ring");
   // Its tip is well under the eye; from there it is seen end on, a dot round the point.
@@ -194,22 +195,34 @@ test("on the low poly tier a warning and a strike are the same draws", () => {
   expect(drawn(frames(v, at(s, FROM + 100)))).toEqual(["column", "disc", "ring"]);
   tellStrike(s, 1, X, y, Z, FROM + WARNING, R);
   expect(drawn(frames(v, at(s, FROM + WARNING + 2)))).toEqual(["column", "column", "ring"]);
-  v.scene.ionShown = null;
+  showIon(v.scene, null);
 });
 
-test("the part asks for the code once told of a strike, and hands the scene the strikes at the render clock", async () => {
-  const s = session(), scene = { ionShown: null } as unknown as Scene;
-  const part = new IonPart(() => null), f = { session: s, scene } as unknown as AppFrame;
+test("the stand-in asks for the code once told of a strike, then hands its turn to the code's part", () => {
+  const s = session(), scene = { ionPass: null } as unknown as Scene, f = { session: s, scene } as unknown as AppFrame;
+  const make = ION_CODE.make;
+  ION_CODE.make = null;
+  const part = new IonPart(() => null);
   part.step(f);
-  expect([part.asked, scene.ionShown]).toEqual([false, null]);
-  tellWarn(s, 1, X, 0, Z, FROM, WARNING, R);
-  await askIon();
-  s.renderClock = FROM + 12.25;
+  expect([part.asked, scene.ionPass]).toEqual([false, null]);
+  // The message is kept as its bytes until the code reads it.
+  tellWarn(s, 1, X, 0, Z, FROM, WARNING, R, false);
+  expect(ionHeld(s).length).toBe(1);
   part.step(f);
   expect(part.asked).toBe(true);
-  expect(scene.ionShown!.tick).toBe(FROM + 12.25);
-  expect(scene.ionShown!.strikes).toBe(ionOf(s).strikes);
-  expect(Scene.ion).not.toBeNull();
+  ION_CODE.make = make;
+  expect(make).not.toBeNull();
+});
+
+test("the code's part hands the scene the strikes at the render clock", () => {
+  const v = ground(), s = session(), part = new IonPart(() => null), f = { session: s, scene: v.scene } as unknown as AppFrame;
+  tellWarn(s, 1, X, 0, Z, FROM, WARNING, R, false);
+  s.renderClock = FROM + 12.25;
+  part.step(f);
+  expect([part.asked, ionHeld(s).length]).toEqual([false, 0]);
+  expect(v.scene.ionPass!.shown!.tick).toBe(FROM + 12.25);
+  expect(v.scene.ionPass!.shown!.strikes).toBe(ionOf(s).strikes);
+  showIon(v.scene, null);
 });
 
 test("a strike fired on a real server is warned of and drawn in the caller's own client, then struck", () => {
@@ -223,12 +236,12 @@ test("a strike fired on a real server is warned of and drawn in the caller's own
   look(h, ada, { x, y: h.world.hf.heightAt(x, z), z });
   h.run(500);
   const app = screen(h, ada).app;
-  expect([app.ion.asked, app.scene!.ionPass!.warnings, app.scene!.ionPass!.draws]).toEqual([true, 1, WARN_DRAWS]);
+  expect([app.ion.late !== null, app.scene!.ionPass!.warnings, app.scene!.ionPass!.draws]).toEqual([true, 1, WARN_DRAWS]);
   expect(until(h, () => (app.scene!.ionPass?.strikes ?? 0) > 0, 4)).toBe(true);
   expect(ionOf(ada).strikes[0]!.struck).toBeGreaterThan(0);
 });
 
-test("the first frame's code reaches the part and the reader but never what draws or hears a strike", () => {
+test("the first frame's code reaches the stand-in but never what reads, draws or hears a strike", () => {
   const root = resolve(import.meta.dir, "../.."), scan = new Bun.Transpiler({ loader: "ts" });
   const seen = new Set<string>(), todo = [join(root, "client/core/game-app.ts")];
   while (todo.length > 0) {
@@ -238,8 +251,9 @@ test("the first frame's code reaches the part and the reader but never what draw
     for (const i of scan.scanImports(readFileSync(file, "utf8"))) if (i.kind === "import-statement" && i.path.startsWith(".") && i.path.endsWith(".ts")) todo.push(resolve(dirname(file), i.path));
   }
   const rel = (f: string): string => join(root, "client/core", f);
-  expect([rel("ion.ts"), rel("ion-part.ts")].map((f) => seen.has(f))).toEqual([true, true]);
-  expect([rel("ion-late.ts"), rel("render/passes/ion.ts"), rel("sound/ion.ts")].map((f) => seen.has(f))).toEqual([false, false, false]);
+  expect(seen.has(rel("ion-load.ts"))).toBe(true);
+  expect(["ion.ts", "ion-part.ts", "ion-late.ts", "render/passes/ion.ts", "sound/ion.ts"].filter((f) => seen.has(rel(f)))).toEqual([]);
+  expect(seen.has(join(root, "shared/net/ion.ts"))).toBe(false);
 });
 
 test("the hum rises over a warning and stops when called off; the crack comes as late as sound takes", () => {

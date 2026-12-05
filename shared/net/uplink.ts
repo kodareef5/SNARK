@@ -1,7 +1,9 @@
 // OWN_UPLINK: the tribe's uplinks and whether the survivor has signal (server/coverage.ts). Sent whole when either changes:
-// signal 1 bit, helmet 1 bit (a Tek helmet may use the signal: the module's `uplink.view` lets it), ion 1 bit (the module's
-// `uplink.ion` lets the survivor fire through the dish serving them), count u8, and per dish its id (a record's pid,
-// uint53), x and z f32, reach in metres u16, state 2 bits, ion charges in its slots u8 and the tick it may fire again u32.
+// signal 1 bit, helmet 1 bit (a Tek helmet may use the signal: the module's `uplink.view` lets it), shown 1 bit (signal or
+// a dish listed links: the HUD's mark shows), ion 1 bit (the module's `uplink.ion` lets the survivor fire through the
+// dish serving them), count u8, and per dish its id (a record's pid, uint53), x and z f32, reach in metres u16, state 2
+// bits, ion charges in its slots u8 and the tick it may fire again u32. The first frame reads the first three bits alone
+// (client/core/uplink-load.ts).
 
 import type { BitReader, BitWriter } from "./codec.ts";
 
@@ -33,8 +35,9 @@ export interface UplinkState {
 export function writeUplinks(w: BitWriter, signal: boolean, helmet: boolean, ion: boolean, dishes: readonly UplinkRow[]): void {
   w.bool(signal);
   w.bool(helmet);
-  w.bool(ion);
   const n = Math.min(UPLINKS_MOST, dishes.length);
+  w.bool(signal || dishes.slice(0, n).some((d) => d.state === UPLINK_LINKED));
+  w.bool(ion);
   w.u8(n);
   for (let i = 0; i < n; i++) {
     const d = dishes[i]!;
@@ -52,6 +55,7 @@ export function writeUplinks(w: BitWriter, signal: boolean, helmet: boolean, ion
 export function readUplinks(r: BitReader, out: UplinkState): void {
   const signal = r.bool();
   const helmet = r.bool();
+  r.bool();
   const ion = r.bool();
   const n = r.u8();
   const dishes: UplinkRow[] = [];

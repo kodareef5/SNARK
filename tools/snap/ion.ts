@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { ionOf } from "../../client/core/ion.ts";
-import type { IonShown } from "../../client/core/ion-part.ts";
+import { showIon, type IonShown } from "../../client/core/ion-part.ts";
 import { DOWN, satEye } from "../../client/core/render/sat-eye.ts";
 import { ClientSession } from "../../client/core/session.ts";
 import { BURST_LOOKS } from "../../shared/content/kinds/weapons.ts";
@@ -47,7 +47,7 @@ export function ionSheet(view: ProvingView, w: number, h: number, radius: number
   const [W, H] = [w * MOMENTS.length, h * ROWS.length];
   const pixels = new Uint8ClampedArray(W * H * 4), lines: string[] = [];
   const shown: IonShown = { strikes: ionOf(s).strikes, tick: 0 };
-  scene.ionShown = shown;
+  showIon(scene, shown);
   const frame = (): void => {
     scene.now += 1000 / 60;
     remote.tick = shown.tick = (scene.now * TICK_RATE) / 1000;
@@ -99,7 +99,7 @@ export function ionSheet(view: ProvingView, w: number, h: number, radius: number
     until(scene.now + 4000);
   });
   scene.eye = false;
-  scene.ionShown = null;
+  showIon(scene, null);
   return { width: W, height: H, pixels, lines };
 }
 

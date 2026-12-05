@@ -3,6 +3,9 @@
 
 import "../../client/core/ion-late.ts";
 import { readIonBytes } from "../../client/core/ion.ts";
+import { messages } from "../../client/core/readers.ts";
+import { BitReader } from "../../shared/net/codec.ts";
+import { S_ION } from "../../shared/net/protocol.ts";
 import { ION_CONE, ION_RING } from "../../client/core/render/passes/ion.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
 import type { ClientSession } from "../../client/core/session.ts";
@@ -12,13 +15,15 @@ import { INSTANCE_BYTES, type Pack } from "../../shared/pack/pack.ts";
 import { BONE_FLOATS } from "../../client/core/render/packet.ts";
 
 const w = new BitWriter(256);
-const told = (s: ClientSession, write: (w: BitWriter) => void): void => {
+/** Tells `s` a message as the server writes it: read at once, or with `read` false only kept as the first frame keeps it. */
+const told = (s: ClientSession, write: (w: BitWriter) => void, read = true): void => {
   w.reset();
   write(w);
-  readIonBytes(s, w.bytes().slice());
+  if (read) readIonBytes(s, w.bytes().slice());
+  else messages.read(S_ION, s, new BitReader(w.bytes().slice()));
 };
 
-export const tellWarn = (s: ClientSession, id: number, x: number, y: number, z: number, from: number, warning: number, radius: number): void => told(s, (w) => writeWarn(w, id, x, y, z, from, warning, radius));
+export const tellWarn = (s: ClientSession, id: number, x: number, y: number, z: number, from: number, warning: number, radius: number, read = true): void => told(s, (w) => writeWarn(w, id, x, y, z, from, warning, radius), read);
 export const tellStrike = (s: ClientSession, id: number, x: number, y: number, z: number, tick: number, radius: number, shield = false): void => told(s, (w) => writeStrike(w, id, x, y, z, tick, radius, shield));
 export const tellOff = (s: ClientSession, id: number): void => told(s, (w) => writeOff(w, id));
 export const tellAnswer = (s: ClientSession, dish: number, code: number, ready: number, why: string): void => told(s, (w) => writeAnswer(w, dish, code, ready, why));

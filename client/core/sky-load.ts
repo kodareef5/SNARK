@@ -5,7 +5,7 @@
 import type { AppFrame, FramePart } from "./frame.ts";
 import type { ClientSession } from "./session.ts";
 import type { Screen, ScreenCtx } from "./ui/screen.ts";
-import { uplinkOf } from "./uplink.ts";
+import { linkOf } from "./uplink-load.ts";
 import type { Visor } from "./visor.ts";
 
 /** The view's node keys, which its stand-in declares too. */
@@ -59,7 +59,7 @@ export class SkyPart implements FramePart {
     if (this.late) return this.late.step(f);
     const make = SKY_CODE.part;
     if (make) return (this.late = make(this.sight, this.pause, this.asked)).step(f);
-    const visor = this.sight.visor, u = uplinkOf(f.session);
+    const visor = this.sight.visor, u = linkOf(f.session);
     if (visor.id !== "sat") return;
     if (!u.signal || !u.helmet) visor.row = 0;
     else if (visor.up && !this.asked) {

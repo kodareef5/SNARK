@@ -1,28 +1,38 @@
-// What a session was told of its tribe's uplinks and its own signal (OWN_UPLINK, server/coverage.ts), for the signal
-// mark on the HUD and the view from the sky; the sky eye it holds at a desk (OWN_EYE, server/sky-eye.ts), and the
-// command that moves it (CMD_EYE).
+// What a session was told of its tribe's uplinks and its own signal (OWN_UPLINK, server/coverage.ts), for the view from
+// the sky and the desk; the sky eye it holds at a desk (OWN_EYE, server/sky-eye.ts), and the command that moves it
+// (CMD_EYE). This file comes late: it reads whole the bytes the first frame kept (uplink-load.ts).
 
-import { CMD_EYE, OWN_EYE, OWN_UPLINK } from "../../shared/net/protocol.ts";
-import type { BitWriter } from "../../shared/net/codec.ts";
+import { CMD_EYE } from "../../shared/net/protocol.ts";
+import { BitReader, type BitWriter } from "../../shared/net/codec.ts";
 import { EYE_ASKED, EYE_CLOSED, readEye, type EyeState } from "../../shared/net/eye.ts";
 import { readUplinks, type UplinkState } from "../../shared/net/uplink.ts";
-import { ownKinds } from "./readers.ts";
 import type { ClientSession } from "./session.ts";
+import { linkOf } from "./uplink-load.ts";
 
-const told = new WeakMap<ClientSession, UplinkState>();
 const eyes = new WeakMap<ClientSession, EyeState>();
+const r = new BitReader();
 
 /** The session's uplinks and signal as last told: none and no signal before the first word, and a helmet not yet refused. */
 export function uplinkOf(s: ClientSession): UplinkState {
-  let u = told.get(s);
-  if (!u) told.set(s, (u = { signal: false, helmet: true, ion: false, dishes: [] }));
-  return u;
+  const t = linkOf(s);
+  if (t.bytes) {
+    r.reset(t.bytes);
+    t.bytes = null;
+    readUplinks(r, t);
+  }
+  return t;
 }
 
 /** The session's sky eye as last told: closed before the first word. */
 export function eyeOf(s: ClientSession): EyeState {
   let e = eyes.get(s);
   if (!e) eyes.set(s, (e = { state: EYE_CLOSED, x: 0, z: 0, f: 0, why: EYE_ASKED }));
+  const t = linkOf(s);
+  if (t.eye) {
+    r.reset(t.eye);
+    t.eye = null;
+    readEye(r, e);
+  }
   return e;
 }
 
@@ -39,6 +49,3 @@ export function eyeAt(s: EyeSender, x: number, z: number, f: number): number {
     w.u16(Math.min(65535, Math.max(0, Math.round(f))));
   });
 }
-
-ownKinds.add({ kind: OWN_UPLINK, read: (s, r) => readUplinks(r, uplinkOf(s)) });
-ownKinds.add({ kind: OWN_EYE, read: (s, r) => readEye(r, eyeOf(s)) });

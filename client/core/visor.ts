@@ -10,7 +10,7 @@ import type { OpticFacet } from "../../shared/content/defs.ts";
 import { opticMost } from "./optics.ts";
 import { OPTIC_HEAT, OPTIC_NIGHT, OPTIC_NONE } from "./render/packet.ts";
 import type { Optic } from "./render/post.ts";
-import { uplinkOf } from "./uplink.ts";
+import { linkOf } from "./uplink-load.ts";
 
 /** The zoom a visor first comes up at, and how much a step of the wheel takes it. */
 export const VISOR_FIRST = 4;
@@ -25,7 +25,7 @@ export const DIGITAL_GRAIN = 0.05;
 /** The heat view's sensor grain. */
 export const HEAT_GRAIN = 0.02;
 
-/** What a row of a cycle asks of the moment: whether the wearer has signal from a dish, and the server lets a helmet use it (uplink.ts). */
+/** What a row of a cycle asks of the moment: whether the wearer has signal from a dish, and the server lets a helmet use it (uplink-load.ts). */
 export interface RowWhen {
   readonly signal: boolean;
   readonly helmet: boolean;
@@ -140,7 +140,7 @@ export const VISOR_KEYS: readonly KeyRow[] = [{
       c.nLong = false;
     } else if (!down && c.nDownAt >= 0) {
       if (!c.nLong) {
-        if (c.visor.up) c.visor.cycle(uplinkOf(c.session));
+        if (c.visor.up) c.visor.cycle(linkOf(c.session));
         else c.nPulse = 2;
       }
       c.nDownAt = -1;

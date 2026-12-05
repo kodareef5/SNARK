@@ -106,7 +106,7 @@ export function ringPulse(u: number, seconds: number): number {
 }
 
 export class IonPass implements Pass {
-  /** The strikes told and the tick to draw them at. The scene sets it (Scene.ionShown). */
+  /** The strikes told and the tick to draw them at. The strikes' part sets it (ion-part.ts showIon). */
   shown: IonShown | null = null;
   /** What the last frame drew: warnings, strikes, and draws of the packet in all. */
   warnings = 0;
