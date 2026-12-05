@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { constrainedConnection, startupBudget, StartupQueue, survivorPreview, warmBudget, type ConnectionHint } from "../../client/core/startup-budget.ts";
+import { constrainedConnection, guessTime, startupBudget, StartupQueue, survivorPreview, warmBudget, type ConnectionHint } from "../../client/core/startup-budget.ts";
 
 const file = (url: string, rank = 0, wireLimit = 24, decodedLimit = 64) => ({ url, rank, wireLimit, decodedLimit, keep: true });
 const signal = () => new AbortController().signal;
@@ -151,6 +151,40 @@ test("a guess asked again as owed before it starts is fetched though nothing is 
   expect(await chosen).toEqual(await guess);
   expect(asked).toEqual([["/land", true]]);
   expect(await queue.ask(file("/ground"), signal())).toBeNull();
+});
+
+test("a file not kept is drained whole while the page would read its stream slowly", async () => {
+  // A busy title reads a stream slowly and the browser holds the transfer meanwhile; its clock then cancelled land.
+  const stalled = { cancel: async () => {}, getReader: () => ({ read: () => new Promise<never>(() => {}), cancel: async () => {} }) };
+  const reply = { status: 200, headers: new Headers({ "content-length": "40" }), body: stalled, blob: async () => ({ size: 900 }) };
+  const queue = new StartupQueue({ fetch: async () => reply, stop: () => new AbortController() }, 100, 1);
+  const land = queue.ask({ url: "/land", rank: 1, wireLimit: 64, decodedLimit: 900 }, signal());
+  expect(await Promise.race([land, new Promise((done) => setTimeout(() => done("stalled"), 50))])).toEqual({ bytes: 40, data: null });
+  expect(await queue.ask({ url: "/big", rank: 1, wireLimit: 64, decodedLimit: 899 }, signal())).toBeNull();
+});
+
+test("a running file's length frees what it reserved past it for the files behind", async () => {
+  const pending: string[] = [];
+  let send: ((bytes: Uint8Array) => void) | null = null;
+  const queue = makeQueue(async (url) => {
+    pending.push(url);
+    if (url !== "/land") return small();
+    return new Response(new ReadableStream({ start: (c) => void (send = (bytes) => (c.enqueue(bytes), c.close())) }), { headers: { "content-length": "40" } });
+  });
+  const land = queue.ask(file("/land", 2, 90), signal());
+  const content = queue.ask(file("/content", 1, 30), signal());
+  await tick();
+  // Land's body is still coming; the content fits in what land's head gave back.
+  expect(pending).toEqual(["/land", "/content"]);
+  expect((await content)?.bytes).toBe(6);
+  send!(new Uint8Array(40));
+  expect((await land)?.bytes).toBe(40);
+});
+
+test("a guess has time for its body at the slowest link it runs on", () => {
+  expect(guessTime(0)).toBe(8000);
+  const land = 1_542_856;
+  expect(guessTime(land)).toBeGreaterThan(8000 + land / 187.5);
 });
 
 const BASE = "http://world.test/miami/";
