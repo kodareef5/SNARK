@@ -37,6 +37,8 @@ export const ION_CHARGE = "core:ion_charge";
 export const ION_SEEN = 1000;
 /** Ticks between looks for someone come near during a warning, who is then told of it. */
 const RETELL_TICKS = TICK_RATE;
+/** Strikes that land in one tick; the rest due then land in the ticks after, in the order fired. */
+export const ION_LANDS_PER_TICK = 2;
 /** Metres over the highest thing at the place the world's ray starts, and over the ground the shells' ray starts. */
 const OVER = 2;
 const SHELL_TOP = 2000;
@@ -261,10 +263,14 @@ export class Ion {
     if (this.found.size > 0) this.giveBackFound();
     if (this.pending.size === 0) return;
     const tick = this.ctx.world.tick;
+    let lands = 0;
     for (const p of [...this.pending.values()]) {
       const why = this.calledOff(p);
       if (why !== "") this.off(p, why);
-      else if (tick >= p.until) this.land(p);
+      else if (tick >= p.until && lands < ION_LANDS_PER_TICK) {
+        lands++;
+        this.land(p);
+      }
       else if (tick - p.toldAt >= RETELL_TICKS) {
         p.toldAt = tick;
         this.tellWarn(p);
@@ -314,14 +320,15 @@ export class Ion {
    */
   strike(src: Source, x: number, y: number, z: number, radius: number, m: IonMeet, by: EntityRecord): Set<number> {
     const { world, combat } = this.ctx;
-    const named = by.keyHash !== null ? by.name : null;
     const harmed = new Set<number>();
+    // Nobody near sees who called it: the blast is told with no name.
     if (m.shell >= 0) {
-      combat.strikeField(m.shell, src, 1, true, x, y, z);
-      this.ctx.boom(x, y, z, radius, named, this.charge, SURFACE_BUILT, MADE_UNKNOWN, 0, 1, 0);
+      // A shell the rules spare from the caller (another tribe's, on PvE) stops the beam and takes nothing.
+      if (combat.harms(src.by, combat.fields.table.owner[m.shell]!, src.type)) combat.strikeField(m.shell, src, 1, true, x, y, z);
+      this.ctx.boom(x, y, z, radius, null, this.charge, SURFACE_BUILT, MADE_UNKNOWN, 0, 1, 0);
       return harmed;
     }
-    this.ctx.boom(x, y, z, radius, named, this.charge, m.surface, m.made, m.nx, m.ny, m.nz);
+    this.ctx.boom(x, y, z, radius, null, this.charge, m.surface, m.made, m.nx, m.ny, m.nz);
     // Whose pieces stand within reach, and how they stood, to tell the tribes it harmed.
     const structs = world.structs, trust = world.trust, found = this.inReach;
     const n = structs.query(x - radius, z - radius, x + radius, z + radius, found, y - radius, y + radius);
@@ -354,7 +361,7 @@ export class Ion {
 
   /** What strikes for caller `by` at (x, z): energy to bodies and shells, as an explosive to what is built. */
   source(by: EntityRecord, x: number, z: number, damage: number): Source {
-    return { by, x, z, item: this.charge, base: damage, type: DMG_ENERGY, built: DMG_EXPLOSIVE, quality: 1, draw: 1, attack: 1, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, ranged: true };
+    return { by, x, z, item: this.charge, base: damage, type: DMG_ENERGY, built: DMG_EXPLOSIVE, quality: 1, draw: 1, attack: 1, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, ranged: true, unseen: true };
   }
 
   /**

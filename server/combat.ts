@@ -179,6 +179,8 @@ export interface Source {
   sport?: SportBlow;
   /** The damage type what is built takes it as, where that differs from `type`; who is spared is still by `type`. */
   built?: number;
+  /** From out of sight (an ion strike): a body it kills is not told who, and nothing it hurts turns on its attacker. */
+  unseen?: boolean;
 }
 
 /** One resolved blow, for tests, the console and measurement. */
@@ -1314,6 +1316,11 @@ export class Combat {
     return by !== victim && this.ctx.world.trust.isTarget(by.team, victim.team) && !this.spared(by, victim.team, DMG_MELEE, false);
   }
 
+  /** Whether a blow of damage `type` from `by` would harm what tribe `team` owns, by the rules alone. */
+  harms(by: EntityRecord | null, team: number, type: number): boolean {
+    return !this.spared(by, team, type, false);
+  }
+
   /** Whether a blow from `by` may knock body `victim` off its feet: wherever a blow of theirs would land on it. */
   mayShove(by: EntityRecord | null, victim: EntityRecord): boolean {
     return !this.spared(by, victim.team, DMG_MELEE, by === victim);
@@ -1447,7 +1454,7 @@ export class Combat {
     last.killed = killed;
     // A blow the rules cancel provokes nobody and leaves no torpor or buff.
     if (!killed && hit.rule !== 0 && (ents.flags[target]! & F_ALIVE) !== 0) {
-      creatures.provoke(target, ax, az, by ? (records.entOf.get(by.pid) ?? -1) : -1);
+      creatures.provoke(target, ax, az, by && !src.unseen ? (records.entOf.get(by.pid) ?? -1) : -1);
       // The hit leaves instant torpor, torpor over time as a dose, and the round's buff. Armor reduces the torpor as it reduces the harm.
       const from = by ? by.pid : 0;
       if (harm.torpor > 0) survival.add(victim, V_TORPOR, harm.torpor);
@@ -1491,7 +1498,7 @@ export class Combat {
       w.bits(zone, 4);
       w.bool(side);
       if (killed) {
-        w.string(!by ? "someone" : (by.at >= 0 && this.nameOf ? this.nameOf(by) : by.name !== "" ? by.name : speciesLabel(reg.ids[by.kind]!)).slice(0, 24));
+        w.string(!by || src.unseen ? "someone" : (by.at >= 0 && this.nameOf ? this.nameOf(by) : by.name !== "" ? by.name : speciesLabel(reg.ids[by.kind]!)).slice(0, 24));
         w.u16(item);
         w.u16(Math.min(65535, Math.round(far * 10)));
       }
