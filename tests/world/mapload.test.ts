@@ -9,7 +9,7 @@ import { expect, test } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { FarStore } from "../../client/core/farcells.ts";
 import { nextTask, type Get } from "../../client/core/fetched.ts";
-import { AFTER_AT_ONCE, BAND_CHUNKS, DAMAGED_MOST, FIRST_REACH, LOOK_EVERY, MapLoader, RETRY_FIRST, RETRY_MOST, RING, ROADS_AT_ONCE, ROAD_EVERY, ROAD_REACH, StagedMap, URGENT_AT_ONCE, firstFrameParts, handOverParts, type Place } from "../../client/core/mapload.ts";
+import { AFTER_AT_ONCE, BAND_CHUNKS, DAMAGED_MOST, LOOK_EVERY, MapLoader, RETRY_FIRST, RETRY_MOST, RING, ROADS_AT_ONCE, ROAD_EVERY, ROAD_REACH, StagedMap, URGENT_AT_ONCE, firstFrameParts, handOverParts, soonParts, type Place } from "../../client/core/mapload.ts";
 import { HeldStatics } from "../../client/core/map-statics.ts";
 import { pageBytes } from "../../client/core/ground/pages.ts";
 import { KEEP_PAST, type WantFrom } from "../../client/core/map-want.ts";
@@ -359,9 +359,9 @@ test("the page asks for the head, then the land, then nothing until it knows whe
   const mine = head.parts.filter((p) => (p.kind === "ground" && off(p, body.x, body.z) <= PREDICTED_REACH) || (p.kind === "overview" && off(p, body.x, body.z) === 0));
   expect([s.asked.slice(1 + first.length), mine.map((p) => p.kind)]).toEqual([mine.map(nameOf), ["overview", "ground"]]);
   await until(s, () => near);
-  // The other overview, within FIRST_REACH, is asked for as soon as the first frame's have come.
+  // The other overview is within RING here, so it goes among what is urgent, nearest first.
   const other = head.parts.filter((p) => p.kind === "overview" && !mine.includes(p));
-  expect([other.length, other.every((p) => off(p, body.x, body.z) < FIRST_REACH && s.asked.includes(nameOf(p)))]).toEqual([1, true]);
+  expect([other.length, other.every((p) => off(p, body.x, body.z) <= RING)]).toEqual([1, true]);
   expect([near, staged.hf.exactIn(body.x - PREDICTED_REACH, body.z - PREDICTED_REACH, body.x + PREDICTED_REACH, body.z + PREDICTED_REACH)]).toEqual([true, true]);
   // Then each ask the nearest of those left to where the body is then; it jumps across the map halfway.
   let left = head.parts.filter((p) => (p.kind === "overview" || p.kind === "ground" || p.kind === "statics") && !s.asked.includes(nameOf(p)));
@@ -470,6 +470,74 @@ test("a road part that fails waits out its backoff before it is asked again; one
   await s.drain();
   expect([asks(late), held.has(key(late)), asks(bad), held.has(key(bad))]).toEqual([2, true, DAMAGED_MOST, false]);
   expect(said.at(-1)).toContain(`at each of ${DAMAGED_MOST} asks: the map is broken`);
+});
+
+/**
+ * landed() with a roads' frame, joined at (1800, 448), within FIRST_REACH of the west overview and past RING and the
+ * statics reach of it, with sectors within that reach past RING; the follow's first frame has come, and `late` is given as the page's
+ * late code asked for. Every wait, a look's at the roads among them, never ends.
+ */
+async function joinedFar(late?: Promise<void>) {
+  const STATICS = 1000, m = landed();
+  const n = roadSamples(m.dims.chunksX * 32 + 1) * roadSamples(m.dims.chunksZ * 32 + 1);
+  const plane = (v: number): Uint8Array => new Uint8Array(n).fill(v);
+  const framed = writeMap({ ...m, road: { across: plane(128), along: plane(4), half: plane(40), lanes: plane(2) } }), h = readHead(framed);
+  const body = { x: 1800, z: 448, vx: 0, vz: 0 };
+  const soon = soonParts(h, body.x, body.z);
+  expect(soon.map((p) => [p.kind, off(p, body.x, body.z) > STATICS])).toEqual([["overview", true]]);
+  expect(h.parts.some((p) => p.kind === "statics" && off(p, body.x, body.z) > RING && off(p, body.x, body.z) <= STATICS)).toBe(true);
+  const s = heldServer(framed);
+  let loader: MapLoader | null = null;
+  void MapLoader.start(s.get, `map/${h.name}`, { wait: () => new Promise(() => {}) }).then((l) => (loader = l));
+  await s.drain();
+  let drawn = false;
+  void loader!.follow(() => body, { want: () => ({ view: 1e5, statics: STATICS }), ...(late ? { lateAsked: late } : {}) }).then(() => (drawn = true));
+  await settle();
+  while (!drawn) await s.answer();
+  await settle();
+  const partOf = (url: string): MapPart => h.parts.find((p) => nameOf(p) === url)!;
+  /** The map's parts under way, but the roads. */
+  const going = (): MapPart[] => s.waiting.map((w) => partOf(w.url)).filter((p) => p.kind !== "road");
+  const roads = (): number => s.waiting.filter((w) => partOf(w.url).kind === "road").length;
+  /**
+   * Answers the oldest request until the soon overview has been asked for: the parts asked for before it from now on, and
+   * the most of the map's parts but the roads under way at once.
+   */
+  const toSoon = async (): Promise<{ before: MapPart[]; most: number }> => {
+    const from = s.asked.length;
+    let most = going().length;
+    while (!s.asked.includes(nameOf(soon[0]!))) {
+      await s.answer();
+      most = Math.max(most, going().length);
+    }
+    const before = s.asked.slice(from, s.asked.indexOf(nameOf(soon[0]!))).map(partOf).filter((p) => p.kind !== "road");
+    return { before, most };
+  };
+  return { s, body, soon, going, roads, toSoon };
+}
+
+test("the far overviews and roads wait for the late code; what is round the body does not", async () => {
+  let asked = (): void => {};
+  const { body, soon, going, roads, toSoon, s } = await joinedFar(new Promise<void>((go) => (asked = go)));
+  // As many as before are under way, all of them round the body, statics among them.
+  const now = going();
+  expect([now.length, now.every((p) => ringed(p, body.x, body.z)), now.some((p) => p.kind === "statics"), roads(), s.asked.includes(nameOf(soon[0]!))]).toEqual([URGENT_AT_ONCE, true, true, 0, false]);
+  asked();
+  await settle();
+  expect(roads()).toBe(ROADS_AT_ONCE);
+  // Once asked for, the soon overview goes next after what is round the body, in the same lanes.
+  const { before, most } = await toSoon();
+  expect([before.every((p) => ringed(p, body.x, body.z)), most]).toEqual([true, URGENT_AT_ONCE]);
+  await s.drain();
+});
+
+test("without the late code to wait for, the far overviews and roads go at once, the overviews in the lanes", async () => {
+  const { body, going, roads, toSoon, s } = await joinedFar();
+  expect([going().length, roads()]).toEqual([URGENT_AT_ONCE, ROADS_AT_ONCE]);
+  const { before, most } = await toSoon();
+  // Past RING and the statics reach, it goes before the sectors within that reach that are not round the body.
+  expect([before.every((p) => ringed(p, body.x, body.z)), most]).toEqual([true, URGENT_AT_ONCE]);
+  await s.drain();
 });
 
 test("a part that fails gives up its lane while it waits: every part left is asked for though each one asked fails and waits", async () => {
