@@ -4,6 +4,7 @@
 // fades and is gone, and none is drawn where the rule or the setting is off.
 
 import { expect, test } from "bun:test";
+import { HeldHits } from "../../client/core/effects-load.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { DAMAGE_BODY, DAMAGE_HEAD, DAMAGE_KILL, DAMAGE_STYLES, DamageNumbers, LIFE_MS, LIVE, PULL, SHORTEST, TALLEST, popOf, screenHeight } from "../../client/core/render/damage-numbers.ts";
 import { GLYPH_K, HALF_HEIGHT, STROKE, digitsOf, glyphDistance, glyphsOf, packGlyphs, unpackGlyphs } from "../../client/core/render/digits.ts";
@@ -61,6 +62,17 @@ test("hits close in place and time add up in one number; another place is anothe
   expect(d.alive(1600)).toBe(3);
   for (let i = 0; i < LIVE + 5; i++) d.hit(i * 3, 1, 5, 1, DAMAGE_BODY, 2000 + i);
   expect(d.alive(2000 + LIVE + 5)).toBe(LIVE);
+});
+
+test("hits struck before the numbers' code came show once it lands, at their own times", () => {
+  const held = new HeldHits(), d = new DamageNumbers();
+  held.hit(0, 1, 5, 40, DAMAGE_HEAD, 1000);
+  held.hit(4, 1, 5, 7, DAMAGE_BODY, 1000 + LIFE_MS);
+  held.give(d, 1000 + LIFE_MS + 100);
+  // The first has lived out its life meanwhile; the second is 100 ms into its own.
+  expect(d.alive(1000 + LIFE_MS + 100)).toBe(1);
+  expect(d.born.indexOf(1000 + LIFE_MS)).toBeGreaterThanOrEqual(0);
+  expect(d.damage[d.born.indexOf(1000 + LIFE_MS)]).toBe(7);
 });
 
 test("a number keeps a least height far off, and a kill stands taller", () => {

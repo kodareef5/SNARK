@@ -1074,15 +1074,15 @@ export class GameApp {
 
   /** The shots and what finds the water, made once the effects' code has come; the shots handed to the scene once there is one. */
   private effects(): { readonly shots: Shots; readonly water: WaterHits } | null {
-    const code = EFFECTS_CODE.code;
-    if (!code) return null;
-    if (!this.effectsMade) {
+    let made = this.effectsMade;
+    if (!made) {
+      const code = EFFECTS_CODE.code;
+      if (!code) return null;
       const shots = new code.Shots(this.shown), water = new code.WaterHits(this.f.waterHits);
       water.sensitivity = this.splashSensitivity;
       shots.onWater = water.shot;
-      this.effectsMade = { shots, water };
+      made = this.effectsMade = { shots, water };
     }
-    const made = this.effectsMade;
     if (this.scene && this.scene.shots !== made.shots) {
       this.scene.shots = made.shots;
       // What shots strike, and where a vehicle's gun is, come in a file the first frame does not wait for.
