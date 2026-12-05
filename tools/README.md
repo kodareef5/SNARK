@@ -29,6 +29,7 @@ here. Each tool says in its first lines how to run it and what its flags do.
 | `bun run sounds` | How much of the sound catalogue has sounds |
 | `bun run supply` | Judges the starter drop book against the game |
 | `bun run wiki` | Builds the wiki into `client/dist/wiki`, after the client and maps |
+| `bun run site` | Builds the lobby site into `site/dist` from `site/site.json`. `--wiki [folder]` copies a built wiki into it |
 | `bun run source` | The code as it may be shown outside, as one commit |
 | `bun run cluster-trip`, `bed-trip`, `agent-trip` | An agent plays a cluster trip, beds, or its whole loop on a throwaway server. Too slow for the check |
 | `bun run map-trip` | How a built map arrives for a player on a limited link |

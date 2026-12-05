@@ -43,8 +43,8 @@ export function trail(links: readonly (readonly [path: string, label: string])[]
   return `<nav class="trail" aria-label="Breadcrumb"><ol><li><a href="${BASE}">Wiki</a></li>${links.map(([path, label]) => `<li><a href="${path}">${esc(label)}</a></li>`).join("")}</ol></nav>`;
 }
 
-/** The game's code, which the site around the worlds answers (server/main.ts). */
-export const SOURCE = "/source/";
+/** The game's code. */
+export const SOURCE = "https://github.com/kodareef5/SNARK";
 
 export function page(a: Assets, title: string, here: string, path: string, body: string, footer?: { picture: Image; alt: string; caption?: string }): string {
   const nav = NAV.map(([label, links]) => {

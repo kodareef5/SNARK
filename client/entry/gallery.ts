@@ -15,6 +15,7 @@ export interface WorldCard {
   about?: string;
   discord?: string;
   tags?: Record<string, string | number>;
+  featured?: boolean;
 }
 export interface MapArt {
   label: string;

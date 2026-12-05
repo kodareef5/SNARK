@@ -294,8 +294,8 @@ test("every page is whole HTML, names only what it has, and writes what the cont
     expect(fleet).toContain('<th scope="row"><a href="/wiki/vehicles/helicopter/">Helicopter</a>, <a href="/wiki/vehicles/helicopter_police/">Helicopter police</a>, <a href="/wiki/vehicles/helicopter_rescue/">Helicopter rescue</a></th>');
     expect(pages.get("vehicles/needle/")).toContain("<h2>How it handles</h2>");
     expect(() => checkLinks(new Map([["a/", '<a href="/wiki/b/">b</a>']]), dist)).toThrow("names /wiki/b/");
-    // The site's own pages are answered by the server; any other page outside the wiki is not there.
-    expect(pages.get("")).toContain('<a href="/source/">');
+    // The source link leaves the site; any page of the site outside the wiki is not there.
+    expect(pages.get("")).toContain('<a href="https://github.com/kodareef5/SNARK">');
     expect(() => checkLinks(new Map([["a/", '<a href="/sauce/">b</a>']]), dist)).toThrow("names /sauce/");
   } finally {
     rmSync(dist, { recursive: true, force: true });

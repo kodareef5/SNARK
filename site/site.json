@@ -1,0 +1,11 @@
+{
+  "name": "SNARK",
+  "tagline": "Dinosaur survival in real cities, in your browser.",
+  "links": {
+    "wiki": "/wiki/",
+    "repository": "https://github.com/kodareef5/SNARK",
+    "discord": ""
+  },
+  "directories": ["/directory"],
+  "hosts": []
+}

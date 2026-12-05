@@ -50,6 +50,7 @@ const UNTESTED: readonly (readonly [dir: string, logic: string])[] = [
   ["client/admin", "client/core/admin"],
   ["client/drops", "client/core/drops"],
   ["client/debug", "client/core/debug"],
+  ["site/page", "client/core"],
 ];
 const ALLOWED_DEV_PACKAGES = new Set(["typescript", "@types/bun"]);
 
@@ -75,6 +76,8 @@ const ZONES: Zone[] = [
   { dir: "client/admin", may: ["shared", "client/core", "client/admin"], builtins: false },
   { dir: "client/drops", may: ["shared", "client/core", "client/admin", "client/drops"], builtins: false },
   { dir: "client/debug", may: ["shared", "client/core", "client/debug"], builtins: false },
+  // The lobby site's pages (tools/site.ts), which sit on any static host.
+  { dir: "site/page", may: ["shared", "client/core", "site/page"], builtins: false },
   { dir: "server", may: ["shared", "content", "server", "server/api"], builtins: true },
   // What a module is written against. It names nothing of the server's own.
   { dir: "server/api", may: ["shared", "server/api"], builtins: false },
@@ -296,7 +299,7 @@ function checkPolicy(): void {
     if (FRAME_DIRS.some((d) => rel === d || rel.startsWith(d + "/"))) for (const hit of madeArrays(src)) fail(`${rel}:${hit.line}: ${MADE_ARRAY[hit.what]}`);
   }
 
-  for (const [dir, count] of lines) console.log(`  ${`${dir.slice("client/".length)} size`.padEnd(12)} ${count} lines`);
+  for (const [dir, count] of lines) console.log(`  ${`${dir.replace(/^client\//, "")} size`.padEnd(12)} ${count} lines`);
 }
 
 /** What this check has started and not yet seen end, stopped with it if it is stopped. */

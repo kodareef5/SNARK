@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1218">
+<title>{{name}}</title>
+<meta name="description" content="{{tagline}}">
+<link rel="icon" href="{{emblem}}">
+<link rel="stylesheet" href="{{css}}">
+<script type="module" src="{{js}}"></script>
+</head>
+<body>
+<header class="welcome">
+<img class="hero" src="{{hero}}" width="1600" height="900" alt="">
+<div class="welcome-text">
+<img class="emblem" src="{{emblem}}" width="480" height="480" alt="">
+<h1>{{name}}</h1>
+<p class="sub">{{tagline}}</p>
+<p class="play-row"><a class="play" id="play" href="#worlds">Play</a><span id="play-on"></span></p>
+</div>
+</header>
+<main>
+<section id="worlds" data-state="off" data-directories="{{directories}}" aria-labelledby="worlds-title">
+<h2 id="worlds-title">Worlds</h2>
+<form class="filters" id="filters" role="search">
+<input type="search" id="find" placeholder="Search worlds" aria-label="Search worlds" autocomplete="off">
+<select id="map" aria-label="Map"><option value="">Any map</option></select>
+<select id="access" aria-label="Access"><option value="">Any access</option><option value="open">Open</option><option value="password">Password</option></select>
+<select id="mode" aria-label="PvE or PvP"><option value="">PvE or PvP</option><option value="pve">PvE</option><option value="pvp">PvP</option></select>
+</form>
+<p class="said" id="said" role="status"></p>
+<noscript><p class="said">The world list needs scripts.</p></noscript>
+<ul class="worlds" id="list"></ul>
+<div class="help">
+<form class="join needs-script" id="join">
+<label for="address">Join by address</label>
+<div class="join-row"><input id="address" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" placeholder="play.example.org"><button type="submit">Go</button></div>
+<p class="said" id="join-said" role="alert"></p>
+</form>
+<p>You can also <a href="host/">host a world of your own</a>.</p>
+{{hosts}}
+</div>
+</section>
+</main>
+<footer><nav>{{links}}<a href="host/">Host a world</a></nav></footer>
+</body>
+</html>
