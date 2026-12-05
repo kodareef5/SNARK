@@ -64,7 +64,7 @@ const cost: LitCheck = {
   name: "16 great whites, eight simultaneous exits or entries, 1080p high",
   shots() {
     const shot = new Shot("sharks", width, height, world.hf, corePackBytes());
-    shot.shadows = true; shot.repeats = 25; shot.together = 5; shot.settleTiming = true; shot.timeDetails = true;
+    shot.shadows = true; shot.repeats = 99; shot.together = 2; shot.pairTiming = true; shot.settleTiming = true; shot.timeDetails = true;
     const sprint = yard(), air = yard(), yards = [sprint, air];
     for (let n = 0; n < 240; n++) {
       for (let j = 0; j < 2; j++) {
@@ -94,29 +94,37 @@ const cost: LitCheck = {
         const name = n === 256 ? "shed" : kind;
         // Removing the burst leaves the same scene, pose, shadow map and water surface.
         p.drawCount--; p.detailCount = p.detailOwn = p.detailFill = 0;
+        if (name === "breach") record("air", p);
         record(name + " plain", p);
         [p.drawCount, p.detailCount, p.detailOwn, p.detailFill] = counts;
         record(name, p);
       }
     }
+    const control = sprint.frame(248, false);
+    record("control A", control); record("control B", control);
     return [shot];
   },
   judge(back) {
     const rounds = frames.map(f => back.rounds("sharks/" + f));
     if (rounds.some(r => !r?.ms.length)) return { ok: false, lines: [...lines, "Missing timing rounds"] };
-    const ms = rounds.map(r => r!.ms), delta = (a: number[], b: number[]) => median(a.map((v, i) => v - b[i]!));
+    const ms = rounds.map(r => r!.ms);
+    if (ms.some(row => row.length !== ms[0]!.length || !row.every(Number.isFinite)))
+      return { ok: false, lines: [...lines, "Disjoint or incomplete GPU timing rounds"] };
+    const delta = (a: number[], b: number[]) => median(a.map((v, i) => v - b[i]!));
     const build = delta(cpu[1]!, cpu[0]!), draw = delta(ms[1]!, ms[0]!);
     const water = [];
-    for (let i = 2; i < ms.length; i += 2) water.push(delta(ms[i]!, ms[i - 1]!));
+    for (let i = 3; i < ms.length - 2; i += 2) water.push(delta(ms[i]!, ms[i - 1]!));
     lines.push(`Scene CPU median sprint ${median(cpu[0]!).toFixed(3)} ms, air ${median(cpu[1]!).toFixed(3)} ms, paired difference ${build.toFixed(3)} ms`);
     lines.push(`${rounds[0]!.card ? "GPU timer" : "wall clock"} medians: ${ms.map((r,i) => names[i] + " " + median(r).toFixed(3)).join(", ")} ms`);
     lines.push(`Paired draw difference: air − sprint ${draw.toFixed(3)} ms`);
-    const detail = water.map((_, i) => rounds[2 * i + 2]!.detailMs);
+    const detail = water.map((_, i) => rounds[2 * i + 3]!.detailMs);
     for (let i = 0; i < water.length; i++) {
       const samples = detail[i];
-      lines.push(`Eight ${names[2 * i + 2]} effects: paired frames ${water[i]!.toFixed(3)} ms, GPU draw ${samples?.length ? median(samples).toFixed(3) : "unavailable"} ms`);
+      lines.push(`Eight ${names[2 * i + 3]} effects: paired frames ${water[i]!.toFixed(3)} ms, GPU draw ${samples?.length ? median(samples).toFixed(3) : "unavailable"} ms`);
     }
-    return { ok: rounds.every(r => r!.card) && build <= .10 && draw <= .10 && water.every(v => v <= .15) && detail.every(s => s && s.length > 0 && median(s) <= .15), lines };
+    const control = delta(ms.at(-1)!, ms.at(-2)!);
+    lines.push(`Identical full-scene control over ${ms[0]!.length} pairs: ${control.toFixed(3)} ms`);
+    return { ok: Math.abs(control) <= .15 && rounds.every(r => r!.card) && build <= .10 && draw <= .10 && water.every(v => v <= .15) && detail.every(s => s && s.length > 0 && median(s) <= .15), lines };
   },
 };
 const chrome = findChrome();

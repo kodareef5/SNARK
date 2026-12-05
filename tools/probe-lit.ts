@@ -180,7 +180,30 @@ try {
             gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
           }
         }
-        for (let n = 0; n < s.repeats; n++) {
+        if (s.pairTiming && tq) {
+          // Each pair gets both orders before the GPU stops so scheduling and clock drift affect both frames.
+          const pairs = ps.length / 2;
+          if (!Number.isInteger(pairs)) throw new Error("Paired timing needs an even number of frames");
+          for (let n = 0; n < s.repeats; n++) {
+            for (let j = 0; j < pairs; j++) {
+              const first = 2 * ((j + n) % pairs), sums = [0, 0], queries = [];
+              for (const side of (n & 1 ? [1, 0, 0, 1] : [0, 1, 1, 0])) {
+                const query = gl.createQuery();
+                gl.beginQuery(tq.TIME_ELAPSED_EXT, query);
+                for (let m = 0; m < s.together; m++) r.draw(ps[first + side]);
+                gl.endQuery(tq.TIME_ELAPSED_EXT);
+                queries.push([side, query]);
+              }
+              gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+              for (const [side, query] of queries) {
+                while (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) await new Promise(done => setTimeout(done, 1));
+                sums[side] += gl.getParameter(tq.GPU_DISJOINT_EXT) ? NaN : gl.getQueryParameter(query, gl.QUERY_RESULT);
+                gl.deleteQuery(query);
+              }
+              for (let side = 0; side < 2; side++) times[first + side].push(sums[side] / (2e6 * s.together));
+            }
+          }
+        } else for (let n = 0; n < s.repeats; n++) {
           for (let j = 0; j < ps.length; j++) {
             const i = (j + n) % ps.length;
             if (s.settleTiming && r.warmed !== ps[i].tier) r.draw(ps[i]);
@@ -361,7 +384,7 @@ export async function litProbe(chrome: string, checks: readonly LitCheck[] = cho
       if (pack === undefined) packIds.set(s.pack!, (pack = packs.push(s.pack) - 1));
       if (!grounds.includes(s.ground)) grounds.push(s.ground);
       s.pack = null;
-      return { key: s.key, width: s.width, height: s.height, read: s.read, loseAt: s.loseAt, repeats: s.repeats, together: s.together, settleTiming: s.settleTiming, timeDetails: s.timeDetails, lookup: s.lookup, manifest: s.manifest !== null, pack, ground: grounds.indexOf(s.ground) };
+      return { key: s.key, width: s.width, height: s.height, read: s.read, loseAt: s.loseAt, repeats: s.repeats, together: s.together, pairTiming: s.pairTiming, settleTiming: s.settleTiming, timeDetails: s.timeDetails, lookup: s.lookup, manifest: s.manifest !== null, pack, ground: grounds.indexOf(s.ground) };
     });
     return { shots: listed, raws: raws.map((s) => ({ key: s.key })) };
   };

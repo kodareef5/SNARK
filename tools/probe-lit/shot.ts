@@ -119,6 +119,8 @@ export class Shot {
   repeats = 0;
   /** With `repeats`, its marked frames are timed together instead: each of `repeats` rounds draws each this many times, by turns. */
   together = 0;
+  /** Time pairs of marked frames in both orders before waiting for the GPU. */
+  pairTiming = false;
   /** Settle each timed frame on its own tier before measuring steady play. */
   settleTiming = false;
   /** Time the one batched detail draw separately on frames that have it. */
