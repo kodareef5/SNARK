@@ -193,13 +193,31 @@ try {
   const all = pets.map(p => "core:" + p.species);
   const wideEye: Point = [184, 12.2, 122], wideTarget: Point = [180,1.7,168];
   await capture("mixed",wideEye,wideTarget,all,false);
-  await tab.value(`(()=>{const r=window.tekFrames={rows:[],done:false},a=snarkTrip.app;let last=0;
-    function frame(now){const p=a.scene.packet;if(last)r.rows.push([now-last,p.drawCount,p.triangles]);
-    last=now;if(r.rows.length>=60)r.done=true;else requestAnimationFrame(frame)}requestAnimationFrame(frame)})()`);
+  await tab.value(`(() => {
+    const r = window.tekFrames = { rows:[], done:false }, a = snarkTrip.app;
+    const gl = document.getElementById("view").getContext("webgl2"), originals = new Map();
+    let last = 0, calls = 0;
+    for (const name of ["drawArrays","drawArraysInstanced","drawElements","drawElementsInstanced","drawRangeElements"]) {
+      const draw = gl[name];
+      originals.set(name,draw);
+      gl[name] = function(...args) { calls++; return draw.apply(this,args); };
+    }
+    function frame(now) {
+      const p = a.scene.packet;
+      if (last) r.rows.push([now-last,p.drawCount,p.triangles,calls,p.castDraws,p.castTriangles]);
+      last = now;
+      calls = 0;
+      if (r.rows.length < 60) requestAnimationFrame(frame);
+      else { for (const [name,draw] of originals) gl[name] = draw; r.done = true; }
+    }
+    requestAnimationFrame(frame);
+  })()`);
   await until(() => tab.value("window.tekFrames.done"),"Sixty observer frames",90000);
   const frames = await tab.value<number[][]>("window.tekFrames.rows");
   const times = frames.map(r => r[0]!).sort((a,b) => a-b);
-  report.mixedFrame = { samples:frames.length, medianMs:times[Math.floor(times.length*.5)], p95Ms:times[Math.floor(times.length*.95)], frames };
+  if (!frames.some(row => row[3]! > 0)) throw Error("No WebGL draw calls reached the observer");
+  report.mixedFrame = { samples:frames.length, medianMs:times[Math.floor(times.length*.5)], p95Ms:times[Math.floor(times.length*.95)],
+    columns:["frameMs","packetDraws","triangles","webglDrawCalls","shadowDraws","shadowTriangles"], frames };
   for (const p of pets) {
     const x = ents.x[p.e]!, y = ents.y[p.e]!, z = ents.z[p.e]!;
     const parts = ["core:" + p.species, ...(p.worn ? ["core:"+p.saddle+"/worn"] : [])];
