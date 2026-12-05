@@ -39,7 +39,7 @@ test("a thrown ball plays its tame, the body stands, and R by the body keeps it"
 });
 
 test("E lets go from anywhere and leaves the tame out on its orders", () => {
-  const { h, ada, rec, pilot, c, me } = kept();
+  const { h, rec, pilot, c, me } = kept();
   const e = throwToPlay(h, pilot, c);
   pilot.pitch = 0;
   pilot.moveZ = 1;
