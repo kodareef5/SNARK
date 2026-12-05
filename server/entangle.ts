@@ -113,7 +113,8 @@ export class Entangle {
     }
     if (this.held.size === 0) return;
     for (const c of game.clients) {
-      if (!c?.active || c.ent < 0 || (c.pressed & BTN_JUMP) === 0) continue;
+      // A session playing a tame (server/play.ts) jumps with the tame, not the body it left.
+      if (!c?.active || c.ent < 0 || c.apart || (c.pressed & BTN_JUMP) === 0) continue;
       const h = this.held.get(c.pid);
       if (!h || tick - h.pressed < STRUGGLE_EVERY) continue;
       const rec = records.byPid.get(c.pid);

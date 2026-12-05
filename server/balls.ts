@@ -23,6 +23,7 @@ import type { Items } from "./items.ts";
 import { freeAt, freePlace, reachBarredTo } from "./place.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { Riding } from "./riding.ts";
+import { Signal } from "./signal.ts";
 import { moved, saved } from "./saved.ts";
 import type { Rules } from "./settings/rules.ts";
 import type { Survival } from "./survival.ts";
@@ -136,6 +137,12 @@ export class Balls {
   /** Things a load found that did not agree, and put right: a full ball that named no kept tame, or a kept tame no ball named. */
   mended = 0;
   private readonly ctx: BallsContext;
+  /** Who plays as the driven body `e` (server/play.ts), in words, or null. */
+  playedBy: ((e: number) => string | null) | null = null;
+  /** Why `c` may not loose the tame of record `rec` as its throw stands (server/play.ts), or "". */
+  looseCheck: ((c: Client, me: EntityRecord, rec: EntityRecord) => string) | null = null;
+  /** A tame came out of the ball in `slot` of `me`'s hands, as body `e`. */
+  readonly onLoosed = new Signal<[me: EntityRecord, rec: EntityRecord, e: number]>();
   /** The buffs of content: a survivor's wait after loosing, and a tame's sickness at being loosed within it. 0 where content has none. */
   private readonly chill: number;
   private readonly sick: number;
@@ -167,8 +174,8 @@ export class Balls {
     else if (reg.ballEmpty[item] !== 0) this.loose(c, me, slot);
   }
 
-  /** An empty refusal admits the body to the ball. */
-  refusal(me: EntityRecord, e: number, slot: number): string {
+  /** An empty refusal admits the body to the ball. `driver` may keep the tame it plays itself (server/play.ts). */
+  refusal(me: EntityRecord, e: number, slot: number, driver?: Client): string {
     const { world, records, tribes, riding, carry, buffs } = this.ctx;
     const ents = world.ents;
     const reg = world.reg;
@@ -198,9 +205,15 @@ export class Balls {
     // The sickness knocks it out, and is the reason to give of the two.
     if (this.sick !== 0 && buffs.has(rec, this.sick)) return SICK;
     if (rec.out || rec.tame || (ents.mflags[e]! & MF_DOWN) !== 0) return NOT_AWAKE;
-    if (riding.occupied(e) || ents.driven[e] !== 0) return RIDDEN;
+    if (riding.occupied(e)) return RIDDEN;
+    if (ents.driven[e] !== 0 && driver?.drive !== e) return this.playedBy?.(e) ?? RIDDEN;
     if (carry.held(e)) return IN_ARMS;
     return "";
+  }
+
+  /** Whether the next tame `me` looses would come out ball sick. */
+  chilled(me: EntityRecord): boolean {
+    return this.sickens() && this.ctx.buffs.has(me, this.chill);
   }
 
   /** Whether loosing a body chills the survivor, and loosing another while chilled sickens it, on this server. */
@@ -225,16 +238,17 @@ export class Balls {
    * its record stays with its time stood still, and the ball is a full one that stands for it. Returns why not, having
    * changed nothing, or "".
    */
-  keepIn(me: EntityRecord, slot: number, e: number): string {
+  keepIn(me: EntityRecord, slot: number, e: number, driver?: Client, letGo?: () => void): string {
     const { world, records, items } = this.ctx;
     const reg = world.reg;
     const full = reg.ballFull[items.inv(me).item[slot]!] ?? 0;
     if (full === 0) return NOT_A_BALL;
-    const why = this.refusal(me, e, slot);
+    const why = this.refusal(me, e, slot, driver);
     if (why !== "") return why;
     const rec = records.byPid.get(world.ents.pid[e]!)!;
     // The ball is made full first: if it cannot be, nothing has changed.
     if (!items.turn(me, slot, full, rec.pid)) return NOT_A_BALL;
+    letGo?.();
     if (this.stow(rec, e, this.handle(me))) this.ctx.notice(me.pid, CARGO);
     this.kept++;
     return "";
@@ -287,6 +301,11 @@ export class Balls {
     lookDirection(c.heldYaw, c.heldPitch, this.dir);
     const [dx, dy, dz] = this.dir as [number, number, number];
     const vehicle = rec && reg.vehicle[rec.kind];
+    const barred = rec && !vehicle ? (this.looseCheck?.(c, me, rec) ?? "") : "";
+    if (barred !== "") {
+      this.ctx.notice(me.pid, barred);
+      return;
+    }
     if (vehicle) {
       const yaw = c.heldYaw & 0xffff;
       const at = vehicleBallAim(world, vehicle, ox, oy, oz, dx, dy, dz, yaw * TAU / 65536);
@@ -408,6 +427,7 @@ export class Balls {
     }
     this.show(false, sick, this.handle(me), ents.handleOf(e), rec.kind, rec.x, rec.y, rec.z);
     if (!vehicle && !sick && world.anims[rec.kind]?.land) this.landing.push({ pid: rec.pid, e, at: tick + BALL_LANDS });
+    if (!vehicle) this.onLoosed.emit(me, rec, e);
     return "";
   }
 

@@ -186,11 +186,12 @@ import { BaseRooms } from "./base-rooms.ts";
 import { SightFeed } from "./sight-feed.ts";
 import { SkySight } from "./may-see.ts";
 import { SkyEyes } from "./sky-eye.ts";
+import { Play } from "./play.ts";
 import { Search } from "./search.ts";
 import { Ion } from "./ion.ts";
 import type { ClipSet } from "../shared/anim/clip.ts";
 import { defaultLook } from "../shared/anim/look.ts";
-import { F_ALIVE, F_GROUNDED, GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../shared/sim/entities.ts";
+import { F_ALIVE, F_GROUNDED, F_HELD, GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../shared/sim/entities.ts";
 import { ARMOR_SLOTS, FLAG_ON, WARDROBE_SLOTS } from "../shared/sim/items.ts";
 import { hairRate } from "../shared/people/hair.ts";
 import { Relook } from "./people/look.ts";
@@ -399,6 +400,7 @@ export interface Host {
   /** What the ragdoll checkpoints sent to clients have cost (server/corpse-motion.ts). */
   readonly corpseMotion: { readonly stats: { readonly bytes: number; readonly checkpoints: number; readonly corrections: number; readonly deferred: number } };
   readonly balls: Balls;
+  readonly play: Play;
   readonly overhead: Overhead;
   readonly gaze: Gaze;
   readonly hurt: Hurt;
@@ -1038,8 +1040,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   });
   // The use button gets off a mount, and sets down what is in the arms.
   const usingVehicleSeat = (c: Client) => urban.riding(c) || urban.jacking(c.pid);
-  containers.riding = (c) => impale.held(c.pid) || usingVehicleSeat(c) || riding.riding(c) || carry.holding(c) >= 0;
-  containers.offMount = (c) => (impale.held(c.pid) ? undefined : usingVehicleSeat(c) ? urban.dismount(c, true) : riding.riding(c) ? riding.dismount(c) : void carry.drop(c));
+  // A creature driven with no seat (possessed, or played from its ball) is let go of where it stands.
+  const seatless = (c: Client) => c.drive >= 0 && c.ent >= 0 && world.ents.seat[c.ent] === 0 && !usingVehicleSeat(c);
+  containers.riding = (c) => impale.held(c.pid) || usingVehicleSeat(c) || riding.riding(c) || carry.holding(c) >= 0 || seatless(c);
+  containers.offMount = (c) => (impale.held(c.pid) ? undefined : usingVehicleSeat(c) ? urban.dismount(c, true) : riding.riding(c) ? riding.dismount(c)
+    : seatless(c) ? void (play.letGo(c) || game.release(c)) : void carry.drop(c));
   const breeding = new Breeding({ world, game, records, rules, lists, deadlines, creatures, persistence,
     full: (team, rec) => taming.full(team, rec), admitted: (rec) => tameLimits.admitted(rec), notice, tell: tellTeam,
     place: (rec) => death.place(rec), refresh: (rec) => refreshBody(rec), meal: (rec) => taming.meal(rec) }, (opts.seed ?? 1) + 89);
@@ -1177,6 +1182,15 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   // A held creature's peck spares its carrier and is credited to it, as a mount's bite is to its rider.
   combat.riderOf = (mount) => {
+    const e = records.entOf.get(mount.pid);
+    return e === undefined ? null : (play.playerRecOf(mount) ?? urban.riderOf(e) ?? riding.riderOf(e) ?? carry.carrierOf(e));
+  };
+  combat.playerOf = (tame) => {
+    const e = records.entOf.get(tame.pid);
+    return e === undefined ? null : play.playerOf(e);
+  };
+  // Who sits on a mount is spared its blows, whoever steers it.
+  combat.seatedOn = (mount) => {
     const e = records.entOf.get(mount.pid);
     return e === undefined ? null : (urban.riderOf(e) ?? riding.riderOf(e) ?? carry.carrierOf(e));
   };
@@ -2792,6 +2806,13 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   sight.fromSky = (c) => game.eyes.holder(c)?.sky === true;
   sight.covered = (x, y, z) => !skySight.skyOpenAt(x, y, z);
   const skyEye = new SkyEyes({ world, game, records, coverage, sky: skySight, hold: (k) => gaze.hold(k), letGo: (k) => gaze.letGo(k), log: (team, text) => void tribes.writeLog(team, text) });
+  // Playing as a tame through its soul ball (server/play.ts).
+  const play = new Play({
+    world, game, records, items, balls, survival, tribes, rules,
+    held: (e) => world.ents.seat[e] !== 0 || (world.ents.flags[e]! & F_HELD) !== 0,
+    heldSlot: (rec) => combat.heldSlot(rec),
+    notice: (pid, text) => notice(pid, text),
+  });
   // Getting up shuts the eye as the chair's exit begins, not once it ends.
   skyEye.operating = (c) => (emotes.playingOf(c.ent) === CHAINS.desk.exit ? -1 : rest.seatedAt(c));
   // The desk's hook moves the mouse on RESULT_OK; a jump answered RATE still pans the eye there.
@@ -3172,6 +3193,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     pitbull,
     creatures,
     balls,
+    play,
     mark(PART.creatures),
     decide,
     ...(decideCopy ? [decideCopy] : []),
@@ -3313,6 +3335,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     knock: (e, wx = 0, wy = 0, wz = 0) => knockDown(e, wx, wy, wz),
     corpseMotion: corpseReplication,
     balls,
+    play,
     overhead,
     gaze,
     hurt,

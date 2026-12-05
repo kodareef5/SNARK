@@ -297,6 +297,10 @@ export class Combat {
   structureHits = 0;
   /** The rider of a mount, or null. A rider also gets half the XP its mount earns by a kill. */
   riderOf: ((mount: EntityRecord) => EntityRecord | null) | null = null;
+  /** Who sits on a mount, which its blows spare; where unset, its rider. */
+  seatedOn: ((mount: EntityRecord) => EntityRecord | null) | null = null;
+  /** The session playing a tame from its soul ball (server/play.ts), told its wounds; and whether a session plays one now. */
+  playerOf: ((tame: EntityRecord) => Client | null) | null = null;
   /** `points` is the health taken. Not called for a blow that kills. */
   readonly onPanelHit = new Signal<[target: number, panel: number, damage: number]>();
   readonly onHarm = new Signal<[victim: EntityRecord, points: number]>();
@@ -472,7 +476,7 @@ export class Combat {
       r.x = x1;
       r.y = y1;
       r.z = z1;
-      const rider = this.riderOf?.(rec) ?? null;
+      const rider = this.seatedOn ? this.seatedOn(rec) : (this.riderOf?.(rec) ?? null);
       const spare = rider ? (records.entOf.get(rider.pid) ?? -1) : -1;
       const pad = ROLL_REACH + BODY_REACH;
       const cx0 = Math.max(0, Math.floor((Math.min(x0, x1) - pad) / CHUNK_METRES));
@@ -533,7 +537,7 @@ export class Combat {
   }
 
   /** The inventory slot of the held item, or -1. */
-  private heldSlot(rec: EntityRecord): number {
+  heldSlot(rec: EntityRecord): number {
     const inv = this.ctx.items.inv(rec);
     return inv.hotbar >= 0 && rec.held >= 0 && inv.item[inv.hotbar + rec.held] !== 0 ? inv.hotbar + rec.held : -1;
   }
@@ -661,7 +665,8 @@ export class Combat {
     const worldT = what === HIT_NONE && field >= 0 ? shell : rayHit.t;
     // A mount does not bite its rider, who sits where its jaws begin.
     const rider = c === null ? (this.riderOf?.(rec) ?? null) : null;
-    this.spare = rider ? (this.ctx.records.entOf.get(rider.pid) ?? -1) : -1;
+    const seated = c === null && this.seatedOn ? this.seatedOn(rec) : rider;
+    this.spare = seated ? (this.ctx.records.entOf.get(seated.pid) ?? -1) : -1;
     this.biting = c === null;
     const target = this.castBodies(e, ox, oy, oz, d[0]!, d[1]!, d[2]!, what === HIT_NONE && field < 0 ? reach : worldT, SWING_WIDTH * size);
     this.biting = false;
@@ -1447,7 +1452,11 @@ export class Combat {
       else for (let k = 0; k < ARMOR_SLOTS; k++) if (vinv!.item[vinv!.armor + k] !== 0 && vinv!.dur[vinv!.armor + k]! > 0) items.wear(victim, vinv!.armor + k, Math.ceil(harm.wear / worn));
     }
 
-    const vc = src.mount && victim.kind !== this.survivor ? null : this.clientOf(victim.pid);
+    // A tame played from its ball tells its player its wounds; its player's body, while away, tells only its death.
+    const player = victim.kind !== this.survivor ? (this.playerOf?.(victim) ?? null) : null;
+    const owner = src.mount && victim.kind !== this.survivor ? null : this.clientOf(victim.pid);
+    const away = owner !== null && owner.apart && owner.drive >= 0;
+    const vc = player ?? owner;
     const ax = src.x;
     const az = src.z;
     const vx = ents.x[target]!;
@@ -1508,7 +1517,7 @@ export class Combat {
       else w.bool(!!src.sport);
       game.endOwn(ac);
     }
-    if (vc && taken > 0) {
+    if (vc && taken > 0 && !(player && killed) && !(away && !killed)) {
       const w = game.begin(S_EVENT);
       w.u8(killed ? EVENT_DEATH : EVENT_HURT);
       w.u16(shown);
@@ -1881,7 +1890,7 @@ export class Combat {
     const e = records.entOf.get(mount.pid), rider = this.riderOf?.(mount);
     if (e === undefined || world.ents.pid[e] !== mount.pid || mount.dead || mount.out || !rider || rider.dead || rider.out) return null;
     const c = this.clientOf(rider.pid), ents = world.ents;
-    return c && c.state === SESSION_ALIVE && c.drive === e && c.driveGen === ents.gen[e] && c.ent >= 0 && (ents.flags[c.ent]! & F_ALIVE) !== 0 && ents.pid[c.ent] === rider.pid && ents.seat[c.ent] === e + 1 && ents.seatGen[c.ent] === ents.gen[e] ? c : null;
+    return c && c.state === SESSION_ALIVE && c.drive === e && c.driveGen === ents.gen[e] && c.ent >= 0 && (ents.flags[c.ent]! & F_ALIVE) !== 0 && ents.pid[c.ent] === rider.pid && (c.apart || (ents.seat[c.ent] === e + 1 && ents.seatGen[c.ent] === ents.gen[e])) ? c : null;
   }
 
   private clientOf(pid: number): Client | null {
