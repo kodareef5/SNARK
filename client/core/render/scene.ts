@@ -109,6 +109,7 @@ import type { Orbs } from "./passes/orb.ts";
 import type { MapEventPass } from "./passes/map-events.ts";
 import type { TeleportPass } from "./passes/teleports.ts";
 import type { MapEventsCode, MapEventsShown } from "../mapevent/shown.ts";
+import type { IonCode, IonDrawn, IonShown } from "../ion-part.ts";
 import type { OrbScreen, writeOrb } from "./orb.ts";
 import type { ScreenPlayer } from "../video/player.ts";
 import { Water } from "./passes/water.ts";
@@ -688,6 +689,11 @@ export class Scene {
   private eventPass: MapEventPass | null = null;
   /** The teleports' show (teleport-late.ts), which its code sets once a session is told of one; null before. */
   teleportPass: TeleportPass | null = null;
+  /** The ion strikes' code (ion-late.ts), which comes once a session is told of one. Until then a scene draws none. */
+  static ion: IonCode | null = null;
+  /** The ion strikes told and the tick to draw them at, which the app sets (ion-part.ts); null before any. */
+  ionShown: IonShown | null = null;
+  private ionMade: IonDrawn | null = null;
   /** The fields' pass (field-sight.ts), which comes with their code. Until then a scene draws no shell. */
   static fields: ((assets: Assets) => FieldPass) | null = null;
   /** What the fields' pass draws where a tool sets it; else the shots' view of the session's (fields-seen.ts). */
@@ -1170,6 +1176,7 @@ export class Scene {
       ["air support", this.airSupport],
       ["mounts", { draw: (f) => this.mountPass?.draw?.(f) }],
       ["map events", { update: (f) => this.mapEventPass?.update(f), draw: (f) => this.mapEventPass?.draw(f) }],
+      ["ion", { update: (f) => this.ionPass?.update?.(f), draw: (f) => this.ionPass?.draw?.(f) }],
       ["beams", this.marks],
       ["rubble", this.looseEntities.rubble],
       ["tree falls", { draw: () => { if (this.treeFalls.count > 0) this.treeFalls.frame(this.now, this.fallTree); } }],
@@ -1224,6 +1231,15 @@ export class Scene {
     const shown = this.mapEventsShown;
     if (!shown || !Scene.mapEvents) return null;
     const pass = (this.eventPass ??= new Scene.mapEvents.Pass(this.assets, this.palette));
+    pass.shown = shown;
+    return pass;
+  }
+
+  /** The ion strikes' pass, made once their code has come and the app has handed it strikes (ion-part.ts). */
+  get ionPass(): IonDrawn | null {
+    const shown = this.ionShown;
+    if (!shown || !Scene.ion) return null;
+    const pass = (this.ionMade ??= new Scene.ion.Pass(this.assets, this.palette));
     pass.shown = shown;
     return pass;
   }

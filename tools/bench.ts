@@ -42,6 +42,8 @@ import { crowdRows, fullViewRows } from "./bench/limits.ts";
 import { storeRows } from "./bench/store.ts";
 import { claimsRows } from "./bench/claims.ts";
 import { searchRows } from "./bench/search.ts";
+import { ionRows } from "./bench/ion.ts";
+import { ION_DAMAGE, ION_RADIUS } from "../server/ion.ts";
 import { benchTactical } from "./bench/tactical.ts";
 import { benchBreaking } from "./bench/breaking.ts";
 import { benchCensus } from "./bench/census.ts";
@@ -1120,6 +1122,8 @@ section("Restart under other settings: the save of the sizing target, every time
 storeRows(section, record);
 claimsRows(section, record);
 searchRows(section, record);
+// The ion cannon's strike at its defaults in a 2,000-piece base; tools/bench/ion.ts runs every radius, damage and place.
+ionRows(section, record, ["base"], [ION_RADIUS], [ION_DAMAGE]);
 
 // ---------------------------------------------------------------- client frame
 section("Client frame build (headless): standing 60 m from a 2,000-piece base of wood, of stone and of thatch, on medium, levels drawn with their materials");
