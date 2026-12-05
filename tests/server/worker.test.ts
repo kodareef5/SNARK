@@ -1,14 +1,16 @@
 // The server list on a Cloudflare Worker (site/worker): the Worker's own fetch, over a store shaped like a Durable
 // Object's, with the keeper's verbs behind a key and the keeper's command sent to a list by its address.
 
-import { afterAll, expect, setSystemTime, test } from "bun:test";
-import { Database } from "bun:sqlite";
+import { afterAll, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { askList } from "../../server/directory.ts";
+import { BATCH, FREE, paceOf } from "../../shared/cascade.ts";
+import { AGAIN_HEADER } from "../../shared/listing.ts";
 import { deployConfig, writeDeploy } from "../../tools/site.ts";
-import { ListObject, keeperKey, listWorker, type Env } from "../../site/worker/main.ts";
+import { keeperKey } from "../../site/worker/main.ts";
+import { cloud as fresh, listDay, read, withWorlds } from "../fixtures/list-cloud.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const KEY = "a-key-only-the-keeper-has-0123456789";
@@ -17,95 +19,20 @@ const reef = { name: "Reef", map: "Miami", mapId: "core:miami", version: "0.0.19
 const miami = "https://play.example.org/miami/",
   tampa = "https://play.example.org/tampa/";
 const VERBS = ["hide", "show", "remove", "feature", "unfeature"];
+const HOUR = 3_600_000;
+/** Noon of a day by UTC: a list on a small allowance is on pace there whatever the hour the tests run at. */
+const NOON = Date.UTC(2026, 11, 6, 12);
 
 const stops: (() => void)[] = [];
 afterAll(() => {
   for (const stop of stops) stop();
 });
 
-/** A Worker as Cloudflare runs it: its bindings, the one object of its list over SQLite in memory, and its clock. */
-function cloud(vars: { AGAIN?: string; OPERATOR_KEY?: string } = {}) {
-  const db = new Database(":memory:");
-  stops.push(() => db.close());
-  const total = () => (db.query("SELECT total_changes() AS n").get() as { n: number }).n;
-  /** sql.exec as a Durable Object has it: a cursor with its rows and how many it wrote, index rows counted too. */
-  const exec = (query: string, ...bindings: (string | number)[]) => {
-    if (spent) throw Error(SPENT);
-    const before = total(),
-      rows = db.query(query).all(...bindings) as Record<string, unknown>[],
-      rowsWritten = 2 * (total() - before);
-    written += rowsWritten;
-    return { toArray: () => rows, rowsWritten };
-  };
-  let object: ListObject | undefined,
-    time = Date.now(),
-    written = 0,
-    spent = false,
-    down = false;
-  /** Each request the object was woken for, and each name an object was asked for by. */
-  const woken: string[] = [],
-    names = new Set<unknown>();
-  const env: Env = {
-    ...vars,
-    LIST: {
-      idFromName: (name) => (names.add(name), name),
-      get: () => ({
-        fetch: async (request) => {
-          woken.push(`${request.method} ${new URL(request.url).pathname}`);
-          if (down) throw Error(DOWN);
-          return (object ??= new ListObject({ storage: { sql: { exec } } }, env)).fetch(request);
-        },
-      }),
-    },
-  };
-  const worker = listWorker(() => time);
-  const ask = (method: string, path: string, body?: object, headers: Record<string, string> = {}) =>
-    worker.fetch(new Request(`https://list.example${path}`, { method, headers: { ...(body ? { "content-type": "application/json" } : {}), ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) }), env);
-  return {
-    env,
-    worker,
-    woken,
-    names,
-    ask,
-    db,
-    /** The rows the list's store has written so far. */
-    written: () => written,
-    pass: (ms: number) => void (time += ms),
-    /** The object sleeps: its memory is gone, and its store is not. */
-    sleep: () => void (object = undefined),
-    /** The store's day is spent, and it refuses every statement from here on. */
-    spend: () => void (spent = true),
-    /** The object cannot be reached from here on. */
-    fall: () => void (down = true),
-    /** A request as it comes, with whatever method, headers and body. */
-    raw: (method: string, path: string, init: RequestInit = {}) => worker.fetch(new Request(`https://list.example${path}`, { method, ...init }), env),
-    announce: (address: string, headers?: Record<string, string>) => ask("POST", "/directory", { action: "announce", address }, headers),
-    /** A keeper's verb sent with `key`, or with no key at all. */
-    keeper: (key: string | null, action: string, address?: string) => ask("POST", "/directory", { action, address }, key === null ? {} : { authorization: `Bearer ${key}` }),
-  };
-}
-
-/** What a store and an object say of themselves when they fail: words no requester should be shown. */
-const SPENT = "Exceeded allowed rows read in Durable Objects free tier: the store's own words",
-  DOWN = "Durable Object is overloaded: the object's own words";
-/** Each address a list read a world at, in order. */
-const read: string[] = [];
-
-/** While `run` goes, each world of `said` answers at its address as a list reads it, and no other https address answers. */
-async function withWorlds<T>(said: Record<string, object>, run: () => Promise<T>): Promise<T> {
-  const real = globalThis.fetch;
-  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (!url.startsWith("https://")) return real(input, init);
-    read.push(url);
-    const world = url.endsWith("/entry-world.json") ? said[url.slice(0, -"entry-world.json".length)] : undefined;
-    return Promise.resolve(world ? Response.json(world) : new Response("not found", { status: 404 }));
-  }) as typeof fetch;
-  try {
-    return await run();
-  } finally {
-    globalThis.fetch = real;
-  }
+/** Cloudflare as the tests have it (tests/fixtures/list-cloud.ts), closed when they end. */
+function cloud(...args: Parameters<typeof fresh>) {
+  const made = fresh(...args);
+  stops.push(made.close);
+  return made;
 }
 
 const said = async (res: Response | Promise<Response>) => [(await res).status, await (await res).json()];
@@ -116,8 +43,8 @@ test("a world that announces to the Worker is read at its address and listed", a
   await withWorlds({ [miami]: reef }, async () => {
     expect(await said(ask("GET", "/directory"))).toEqual([200, []]);
     expect([(await announce("https://nothing.example.org/")).status, (await announce("https://10.0.0.5/")).status]).toEqual([422, 400]);
-    expect(await said(announce("https://play.example.org/miami"))).toEqual([200, { ok: true, listed: true, again: 60 }]);
-    pass(15_000);
+    expect(await said(announce("https://play.example.org/miami"))).toEqual([200, { ok: true, listed: true, again: 900 }]);
+    await pass(60_000);
     expect(await said(ask("GET", "/directory"))).toMatchObject([200, [{ address: miami, name: "Reef", version: "0.0.19", online: true, featured: false }]]);
     expect(await said(ask("GET", "/worlds.json"))).toEqual([200, [{ name: "Reef", map: "Miami", mapId: "core:miami", address: miami, players: 2, max: 10 }]]);
   });
@@ -125,10 +52,17 @@ test("a world that announces to the Worker is read at its address and listed", a
   expect([(await ask("GET", "/")).status, (await ask("POST", "/directory/more", {})).status, [...names]]).toEqual([404, 404, ["list"]]);
 });
 
-test("the Worker's AGAIN says how often a world announces, within what a list may ask", async () => {
+test("the Worker's BUDGET sets the list's pace: a plan's name, figures, or the free plan's", async () => {
   await withWorlds({ [miami]: reef }, async () => {
-    const again = async (AGAIN?: string) => ((await (await cloud(AGAIN === undefined ? {} : { AGAIN }).announce(miami)).json()) as { again: number }).again;
-    expect([await again("300"), await again("5"), await again("86400"), await again("soon"), await again()]).toEqual([300, 60, 900, 60, 60]);
+    /** What a list of one world on `BUDGET` tells that world and a reader to wait, in seconds. */
+    const paced = async (BUDGET?: string) => {
+      const { announce, ask } = cloud(BUDGET === undefined ? {} : { BUDGET }, NOON);
+      const { again } = (await (await announce(miami)).json()) as { again: number };
+      return [again, Number((await ask("GET", "/directory")).headers.get(AGAIN_HEADER))];
+    };
+    expect([await paced(), await paced("free"), await paced("paid"), await paced("soon")]).toEqual([[900, 60], [900, 60], [900, 60], [900, 60]]);
+    // 500 wake-ups a day are 200 batches, and 50 announcements.
+    expect(await paced("wakes=500")).toEqual([1728, 432]);
   });
 });
 
@@ -137,21 +71,22 @@ test("the keeper's verbs are done for the Worker's key", async () => {
   const shown = async () => ((await (await keeper(KEY, "worlds")).json()) as { worlds: Row[] }).worlds.map((w) => [w.address, w.hidden, w.featured]);
   await withWorlds({ [miami]: reef, [tampa]: { ...reef, name: "Bay" } }, async () => {
     for (const address of [miami, tampa]) expect((await announce(address)).status).toBe(200);
+    expect(await said(keeper(KEY, "hide", miami))).toEqual([200, { done: true }]);
+    expect(await shown()).toEqual([[miami, true, false], [tampa, false, false]]);
+    expect(((await (await ask("GET", "/directory")).json()) as Row[]).map((w) => w.address)).toEqual([tampa]);
+    expect(await said(keeper(KEY, "show", miami))).toEqual([200, { done: true }]);
+    expect(await said(keeper(KEY, "feature", tampa))).toEqual([200, { done: true }]);
+    expect(await shown()).toEqual([[miami, false, false], [tampa, false, true]]);
+    // A minute on the Worker asks the list again, and the batch due by then has kept the keeper's marks.
+    await pass(60_000);
+    expect(((await (await ask("GET", "/directory")).json()) as Row[]).map((w) => [w.address, w.featured])).toEqual([[tampa, true], [miami, false]]);
+    expect(await said(keeper(KEY, "unfeature", tampa))).toEqual([200, { done: true }]);
+    expect(await said(keeper(KEY, "remove", tampa))).toEqual([200, { done: true }]);
+    expect(await shown()).toEqual([[miami, false, false]]);
+    // A world the list never heard of is not done, and a verb needs its address.
+    expect(await said(keeper(KEY, "hide", tampa))).toEqual([200, { done: false }]);
+    expect((await keeper(KEY, "hide")).status).toBe(400);
   });
-  expect(await said(keeper(KEY, "hide", miami))).toEqual([200, { done: true }]);
-  expect(await shown()).toEqual([[miami, true, false], [tampa, false, false]]);
-  expect(((await (await ask("GET", "/directory")).json()) as Row[]).map((w) => w.address)).toEqual([tampa]);
-  expect(await said(keeper(KEY, "show", miami))).toEqual([200, { done: true }]);
-  expect(await said(keeper(KEY, "feature", tampa))).toEqual([200, { done: true }]);
-  expect(await shown()).toEqual([[miami, false, false], [tampa, false, true]]);
-  pass(15_000);
-  expect(((await (await ask("GET", "/directory")).json()) as Row[]).map((w) => [w.address, w.featured])).toEqual([[tampa, true], [miami, false]]);
-  expect(await said(keeper(KEY, "unfeature", tampa))).toEqual([200, { done: true }]);
-  expect(await said(keeper(KEY, "remove", tampa))).toEqual([200, { done: true }]);
-  expect(await shown()).toEqual([[miami, false, false]]);
-  // A world the list never heard of is not done, and a verb needs its address.
-  expect(await said(keeper(KEY, "hide", tampa))).toEqual([200, { done: false }]);
-  expect((await keeper(KEY, "hide")).status).toBe(400);
 });
 
 test("every keeper's verb is refused alike with no key set, a wrong key, one of another length and none sent", async () => {
@@ -188,66 +123,75 @@ test("the keeper's key is matched whole, and no key set matches nothing", async 
   expect(await Promise.all(none)).toEqual(none.map(() => false));
 });
 
-test("a GET is answered for 15 s from what the list last said, and a POST always goes to the list", async () => {
+test("a GET is answered from what the list last said for as long as it said, and a POST always goes to the list", async () => {
   const { announce, ask, pass, woken } = cloud();
   await withWorlds({ [miami]: reef }, async () => {
     const first = await ask("GET", "/directory");
-    expect([await first.json(), first.headers.get("cache-control"), first.headers.get("access-control-allow-origin")]).toEqual([[], "public, max-age=15", "*"]);
+    const told = (res: Response) => ["cache-control", AGAIN_HEADER, "access-control-allow-origin", "access-control-expose-headers"].map((name) => res.headers.get(name));
+    // A small list says a minute, and says a page of any site may read that it did.
+    expect([await first.json(), told(first)]).toEqual([[], ["public, max-age=60", "60", "*", AGAIN_HEADER]]);
     expect((await announce(miami)).status).toBe(200);
-    // Within the 15 s the list is not asked, whatever follows the path, so a visitor sees what it said before.
-    pass(14_999);
+    // Within the minute the list is not asked, whatever follows the path, so a visitor sees what it said before, and may keep it for what is left.
+    await pass(59_999);
     const kept = await ask("GET", "/directory?now=1");
-    expect([await kept.json(), kept.headers.get("cache-control"), kept.headers.get("access-control-allow-origin")]).toEqual([[], "public, max-age=15", "*"]);
+    expect([await kept.json(), told(kept)]).toEqual([[], ["public, max-age=1", "60", "*", AGAIN_HEADER]]);
     expect(woken).toEqual(["GET /directory", "POST /directory"]);
-    pass(1);
+    await pass(1);
     expect(await said(ask("GET", "/directory"))).toMatchObject([200, [{ address: miami }]]);
     // /worlds.json is kept by itself.
     for (let i = 0; i < 2; i++) expect(await said(ask("GET", "/worlds.json"))).toMatchObject([200, [{ address: miami }]]);
-    expect(woken.slice(2)).toEqual(["GET /directory", "GET /worlds.json"]);
+    expect(woken.slice(2)).toEqual(["alarm", "GET /directory", "GET /worlds.json"]);
     // Two POSTs alike are two requests to the list, and neither answer may be kept by a browser.
     const again = [await announce(miami), await announce(miami)];
     expect(again.map((res) => [res.status, res.headers.get("cache-control")])).toEqual([[202, "no-store"], [202, "no-store"]]);
-    expect(woken.slice(4)).toEqual(["POST /directory", "POST /directory"]);
+    expect(woken.slice(5)).toEqual(["POST /directory", "POST /directory"]);
+  });
+  // A list short of its day says longer, and the Worker keeps its answer that long: here 432 s.
+  const slow = cloud({ BUDGET: "wakes=500" }, NOON);
+  await withWorlds({ [miami]: reef }, async () => {
+    expect([(await slow.announce(miami)).status, (await slow.ask("GET", "/directory")).headers.get("cache-control")]).toEqual([200, "public, max-age=432"]);
+    const gets = () => slow.woken.filter((why) => why === "GET /directory").length;
+    await slow.pass(431_999);
+    expect([(await slow.ask("GET", "/directory")).headers.get("cache-control"), gets()]).toEqual(["public, max-age=1", 1]);
+    await slow.pass(1);
+    expect([(await slow.ask("GET", "/directory")).headers.get("cache-control"), gets()]).toEqual(["public, max-age=432", 2]);
   });
 });
 
-test("an announce writes one row however many hours it rolls, and a GET writes none", async () => {
-  const { announce, ask, db, keeper, pass, written } = cloud({ OPERATOR_KEY: KEY });
-  // The store as an object from before a listing had its peaks left it: that table, with no world in it.
-  db.exec(
-    "CREATE TABLE listings (address TEXT PRIMARY KEY, name TEXT, map TEXT, mapId TEXT, version TEXT, password INTEGER, players INTEGER, max INTEGER, seen INTEGER, hidden INTEGER NOT NULL DEFAULT 0, featured INTEGER NOT NULL DEFAULT 0, pve INTEGER, about TEXT, discord TEXT, tags TEXT)",
-  );
-  const HOUR = 3_600_000,
-    start = Math.floor(Date.now() / HOUR) * HOUR + 60_000,
-    world = { ...reef };
+test("a new world writes its place and its page, a batch its page and its alarm, and a GET no row", async () => {
+  // The start of an hour and a minute, so the hours of the story are the clock's.
+  const start = Math.floor(NOON / HOUR) * HOUR + 60_000;
+  const { announce, ask, db, keeper, pass, written, woken, alarm } = cloud({ OPERATOR_KEY: KEY }, start);
+  // The store as an object from before the list kept its worlds in pages left it: those tables, with no world in them.
+  db.exec("CREATE TABLE listings (address TEXT PRIMARY KEY, name TEXT)");
+  db.exec("CREATE TABLE listed (address TEXT PRIMARY KEY, name TEXT)");
+  const world = { ...reef };
   /** What the list says of its one world once the Worker asks it again, and the rows that asking wrote. */
   const shown = async () => {
-    pass(15_000);
     const before = written(),
       [w] = (await (await ask("GET", "/directory")).json()) as { since: number; peaks: number[] }[];
     return [w!.since, w!.peaks, written() - before];
   };
-  /** The world announces with `players`: the list's answer, and the rows it wrote. */
-  const heard = async (players: number) => {
+  /** The world says it has `players`, and `ms` go by: the batches that ran, and the rows they wrote. */
+  const batches = async (players: number, ms: number) => {
     world.players = players;
-    const before = written();
-    return [(await announce(miami)).status, written() - before];
+    const before = [woken.length, written()];
+    await pass(ms);
+    return [woken.length - before[0]!, written() - before[1]!];
   };
-  try {
-    await withWorlds({ [miami]: world }, async () => {
-      setSystemTime(new Date(start));
-      // One row: the fake store counts it twice, for the row and its place in the index.
-      expect([await heard(2), await shown()]).toEqual([[200, 2], [start, [2], 0]]);
-      // Three hours on, a GET rolls the peaks for its answer alone, and the announce writes them with its one row.
-      setSystemTime(new Date(start + 3 * HOUR));
-      expect([await shown(), await heard(6), await shown()]).toEqual([[start, [2, -1, -1, -1], 0], [200, 2], [start, [2, -1, -1, 6], 0]]);
-      // The keeper's listing has both facts.
-      expect(((await (await keeper(KEY, "worlds")).json()) as { worlds: object[] }).worlds).toMatchObject([{ address: miami, since: start, peaks: [2, -1, -1, 6] }]);
-    });
-  } finally {
-    setSystemTime();
-  }
-  expect(db.query("SELECT name FROM sqlite_master WHERE type='table'").all()).toEqual([{ name: "listed" }]);
+  await withWorlds({ [miami]: world }, async () => {
+    const before = written();
+    // Two rows, and the alarm for its first batch. The fake store counts a row twice, for its place in an index.
+    expect([(await announce(miami)).status, written() - before, alarm()]).toEqual([200, 5, start + 60_000]);
+    // Announced again, it is no row. A batch is its page's row and the next alarm, each minute.
+    expect([(await announce(miami)).status, written() - before, await batches(5, 60_000), alarm()]).toEqual([202, 5, [1, 3], start + 120_000]);
+    expect(await shown()).toEqual([start, [5], 0]);
+    // The rest of the hour and two more: every batch reads the world, and its page has the most of each hour.
+    expect([await batches(5, HOUR - 120_000), await batches(1, HOUR), await batches(7, HOUR), await shown()]).toEqual([[58, 174], [60, 180], [60, 180], [start, [5, 5, 7, 7], 0]]);
+    // The keeper's listing has both facts, and the list's own count of its day.
+    expect(await said(keeper(KEY, "worlds"))).toMatchObject([200, { worlds: [{ address: miami, since: start, peaks: [5, 5, 7, 7] }], bans: [], day: { worlds: 1, pages: 1, batches: 179, reads: 180 } }]);
+  });
+  expect(db.query("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all()).toEqual([{ name: "pages" }, { name: "places" }]);
 });
 
 test("the requester is the address Cloudflare says connected", async () => {
@@ -266,8 +210,8 @@ test("the requester is the address Cloudflare says connected", async () => {
 });
 
 test("the keeper's command reaches a list by its address, with the key from the environment", async () => {
-  const { env, worker } = cloud({ OPERATOR_KEY: KEY });
-  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => worker.fetch(request, env) });
+  const made = cloud({ OPERATOR_KEY: KEY });
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => made.fetch(request) });
   stops.push(() => void server.stop(true));
   const list = `http://127.0.0.1:${server.port}/directory`;
   await withWorlds({ [miami]: reef }, async () => {
@@ -286,6 +230,8 @@ test("the keeper's command reaches a list by its address, with the key from the 
   };
   expect(await command(KEY, "hide", miami)).toEqual([0, `hide: ${miami}`]);
   expect(await command(KEY)).toEqual([0, `hidden  ${miami}  "Reef"  "Miami"  2/10  featured`]);
+  // What the list's day has spent, and its pace.
+  expect(String((await command(KEY, "day"))[1]).split("\n").map((line) => line.slice(0, 36))).toEqual(["today   1 worlds in 1 pages: 0 batch", "pace    every world in 60 s, batches"]);
   expect(await command("not the key", "show", miami)).toEqual([1, `${list}: Not the keeper's key.`]);
   expect(await command("")).toEqual([1, "Put the list's key in SNARK_LIST_KEY."]);
 });
@@ -300,9 +246,9 @@ test("the Worker bundles to one module that names the list's object and the Work
 });
 
 test("a deploy folder holds the site, the Worker in one file and a config with its own name and domains", async () => {
-  const example = { name: "snark-list", main: "main.ts", assets: { directory: "../dist" }, vars: { AGAIN: "60" } };
+  const example = { name: "snark-list", main: "main.ts", assets: { directory: "../dist" }, vars: { BUDGET: "free" } };
   expect(deployConfig(example, "mine", ["example.org", "www.example.org"])).toEqual({
-    name: "mine", main: "worker.js", assets: { directory: "./dist" }, vars: { AGAIN: "60" },
+    name: "mine", main: "worker.js", assets: { directory: "./dist" }, vars: { BUDGET: "free" },
     routes: [{ pattern: "example.org", custom_domain: true }, { pattern: "www.example.org", custom_domain: true }],
   });
   expect(deployConfig(example)).toEqual({ ...example, main: "worker.js", assets: { directory: "./dist" } });
@@ -360,7 +306,7 @@ test("an object that slept reads a listed world no sooner, and writes no row for
     // Five more inside its 30 s, the object asleep before each.
     for (let i = 0; i < 5; i++) {
       sleep();
-      expect(await said(announce(miami))).toEqual([202, { ok: true, again: 60 }]);
+      expect(await said(announce(miami))).toEqual([202, { ok: true, again: 900 }]);
     }
     expect([read.length, written()]).toEqual(before);
   });
@@ -371,9 +317,9 @@ test("while one GET asks the list, the rest are answered with what was kept", as
   await withWorlds({ [miami]: reef }, async () => {
     expect(await said(ask("GET", "/directory"))).toEqual([200, []]);
     expect((await announce(miami)).status).toBe(200);
-    pass(15_000);
+    await pass(60_000);
     woken.length = 0;
-    // Fifty at once as the 15 s end: one asks the list and has its new answer, and the others have the last.
+    // Fifty at once as the minute ends: one asks the list and has its new answer, and the others have the last.
     const crowd = await Promise.all(Array.from({ length: 50 }, (_, i) => ask("GET", `/directory?${i}`)));
     const shown = await Promise.all(crowd.map(async (res) => `${res.status} ${((await res.json()) as unknown[]).length}`));
     expect([woken, shown.filter((s) => s === "200 1").length, shown.filter((s) => s === "200 0").length]).toEqual([["GET /directory"], 1, 49]);
@@ -389,7 +335,7 @@ test("when the store refuses or the object falls, a GET has the last answer or a
       expect((await announce(miami)).status).toBe(200);
       expect(await said(ask("GET", "/directory"))).toMatchObject([200, [{ address: miami }]]);
       made[fail]();
-      pass(15_000);
+      await pass(60_000);
       woken.length = 0;
       // The last answer goes on, and the list is asked once in the 15 s, not at each GET.
       for (let i = 0; i < 3; i++) expect(await said(ask("GET", "/directory"))).toMatchObject([200, [{ address: miami }]]);
@@ -433,7 +379,7 @@ test("the Worker answers what needs no list, and the object is not woken", async
   // A POST the list must see reaches it as it was sent: the announcement is read back and listed, and the verb is done.
   await withWorlds({ [miami]: reef }, async () => {
     expect([await said(raw("POST", "/directory", { headers: json, body: JSON.stringify({ action: "announce", address: miami }).padEnd(4096) })), await said(keeper(KEY, "feature", miami))]).toEqual([
-      [200, { ok: true, listed: true, again: 60 }],
+      [200, { ok: true, listed: true, again: 900 }],
       [200, { done: true }],
     ]);
   });
@@ -487,10 +433,10 @@ test("the keeper bans a host through the Worker, and the ban outlasts its sleep"
 });
 
 test("the keeper's command bans by a list's address and prints no far words raw", async () => {
-  const { env, worker } = cloud({ OPERATOR_KEY: KEY });
+  const made = cloud({ OPERATOR_KEY: KEY });
   // A list that answers its keeper with what a terminal obeys: CSI and OSC in one character each, and a turned line.
   const hostile = { worlds: [{ address: "https://a.example.org/\u001b[2J", name: "\u009b2J\u009b31mowned\u009d0;title\u009c", map: "‮online", players: 1, max: 2, online: true }, 7, null], bans: ["\u009b31mevil.example", { toString: 1 }] };
-  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => (new URL(request.url).pathname === "/hostile" ? Response.json(hostile) : worker.fetch(request, env)) });
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => (new URL(request.url).pathname === "/hostile" ? Response.json(hostile) : made.fetch(request)) });
   stops.push(() => void server.stop(true));
   const command = async (list: string, ...words: string[]) => {
     const run = Bun.spawn([process.execPath, "server/directory.ts", `http://127.0.0.1:${server.port}/${list}`, ...words], { cwd: ROOT, env: { ...process.env, SNARK_LIST_KEY: KEY }, stdout: "pipe", stderr: "pipe" });
@@ -541,4 +487,149 @@ test("a deploy folder keeps its keeper's files, through a writing that fails too
     if (existsSync(bad)) chmodSync(bad, 0o644);
     rmSync(scratch, { recursive: true, force: true });
   }
+});
+
+/** A hundred worlds, sixteen to a host name, and the requester each announces from. */
+const hundred = (i: number) => `https://h${i >> 4}.example.org/w${i % 16}/`;
+const from = (i: number) => ({ "cf-connecting-ip": `198.51.100.${i}` });
+
+test("the list's alarm reads the page longest unread and sets the next, asleep between or not", async () => {
+  const c = cloud({}, NOON);
+  const worlds = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [hundred(i), { ...reef, name: `World ${i}` }]));
+  await withWorlds(worlds, async () => {
+    // A list with no world sets no alarm. Its first world sets one, a minute on.
+    expect([(await c.ask("GET", "/directory")).status, c.alarm()]).toEqual([200, null]);
+    for (let i = 0; i < 100; i++) expect((await c.announce(hundred(i), from(i))).status).toBe(200);
+    expect([c.alarm(), c.alarms()]).toEqual([NOON + 60_000, 1]);
+    /** The alarm goes off: the first and last world it read and how many, and the seconds from noon it set the next for. */
+    const batch = async (asleep = false) => {
+      if (asleep) c.sleep();
+      read.length = 0;
+      await c.pass(c.alarm()! - c.now());
+      const got = read.map((url) => Object.keys(worlds).indexOf(url.slice(0, -"entry-world.json".length))).sort((a, b) => a - b);
+      return [got[0], got.at(-1), got.length, (c.alarm()! - NOON) / 1000];
+    };
+    // A hundred worlds are three pages, each read once a minute: a batch each twenty seconds, the page longest unread first.
+    expect([await batch(), await batch(), await batch(), await batch()]).toEqual([[0, 44, 45, 80], [45, 89, 45, 100], [90, 99, 10, 120], [0, 44, 45, 140]]);
+    // An object that slept wakes for its alarm, and goes on where the store says it was.
+    expect([await batch(true), await batch(true)]).toEqual([[45, 89, 45, 160], [90, 99, 10, 180]]);
+    expect([c.woken.filter((why) => why === "alarm").length, c.lost()]).toEqual([6, 0]);
+    const rows = (await (await c.ask("GET", "/directory")).json()) as { online: boolean; seen: number }[];
+    expect([rows.length, rows.every((w) => w.online), Math.min(...rows.map((w) => w.seen)) - NOON]).toEqual([100, true, 120_000]);
+  });
+});
+
+test("a store that takes no row leaves GETs answered, and the cascade goes on once it does", async () => {
+  const c = cloud({}, NOON);
+  await withWorlds({ [miami]: reef, [tampa]: { ...reef, name: "Bay" }, "https://new.example.org/": reef }, async () => {
+    for (const address of [miami, tampa]) expect((await c.announce(address)).status).toBe(200);
+    expect(await said(c.ask("GET", "/directory"))).toMatchObject([200, [{ address: tampa }, { address: miami }]]);
+    // Its day's rows are written. The batch reads its worlds and can write neither them nor the alarm for after its rest.
+    c.fill();
+    await c.pass(60_000);
+    expect([read.slice(-2).length, c.lost(), c.alarm()]).toEqual([2, 1, null]);
+    // The list answers a GET with what it has, and a listed world as ever. A new world cannot be taken.
+    const res = await c.ask("GET", "/directory");
+    expect([res.status, ((await res.json()) as object[]).length, res.headers.get(AGAIN_HEADER)]).toEqual([200, 2, "60"]);
+    expect([await said(c.announce(miami)), await said(c.announce("https://new.example.org/"))]).toEqual([[202, { ok: true, again: 900 }], RESTING]);
+    // The store takes rows again. The next request finds no alarm and sets one, for five minutes after the batch that failed.
+    c.fill(false);
+    expect([(await c.announce(miami)).status, c.alarm()]).toEqual([202, NOON + 360_000]);
+    await c.pass(300_000);
+    expect([c.alarm(), await said(c.ask("GET", "/directory"))]).toMatchObject([NOON + 420_000, [200, [{ address: tampa, online: true, seen: NOON + 360_000 }, { address: miami, online: true, seen: NOON + 360_000 }]]]);
+  });
+});
+
+test("the Worker tells the list of requests it answered itself, and a day short of them slows all", async () => {
+  // A thousand requests a day, at noon.
+  const c = cloud({ BUDGET: "requests=1000", OPERATOR_KEY: KEY }, NOON);
+  const day = async () => ((await (await c.keeper(KEY, "worlds")).json()) as { day: { asked: number; slow: number } }).day;
+  await withWorlds({ [miami]: reef }, async () => {
+    expect([(await c.announce(miami)).status, (await c.ask("GET", "/directory")).headers.get(AGAIN_HEADER)]).toEqual([200, "60"]);
+    // 747 more inside the minute are answered by the Worker. The next to reach the list tells it of them: 750 by noon is twice the pace.
+    for (let i = 0; i < 747; i++) await c.ask("GET", "/directory");
+    const worlds = await c.ask("GET", "/worlds.json");
+    expect([[...c.woken], worlds.headers.get(AGAIN_HEADER), worlds.headers.get("cache-control"), (await day()).asked]).toEqual([["POST /directory", "GET /directory", "GET /worlds.json"], "120", "public, max-age=120", 751]);
+    // A listed world is told to wait twice as long too: its share of a thousand requests is 864 s between two.
+    await c.pass(31_000);
+    expect(await said(c.announce(miami))).toEqual([202, { ok: true, again: 1741 }]);
+    // The rest of the day's requests are spent. Readers are told a quarter of an hour, which the Worker keeps the answer for, and worlds six hours.
+    for (let i = 0; i < 300; i++) await c.ask("GET", "/worlds.json");
+    await c.pass(29_000);
+    const spent = await c.ask("GET", "/directory");
+    expect([spent.status, ((await spent.json()) as object[]).length, spent.headers.get(AGAIN_HEADER), spent.headers.get("cache-control"), (await day()).slow]).toEqual([200, 1, "900", "public, max-age=900", null]);
+    expect(await said(c.announce(miami))).toEqual([202, { ok: true, again: 21_600 }]);
+    // No batch runs until the next day, which starts a new count.
+    await c.pass(120_000);
+    expect(c.alarm()).toBe(NOON + 12 * HOUR);
+    const alarms = c.woken.filter((why) => why === "alarm").length;
+    // At midnight, and a minute after it.
+    await c.pass(12 * HOUR - 180_000 + 90_000);
+    expect([c.woken.filter((why) => why === "alarm").length - alarms, (await c.ask("GET", "/directory")).headers.get(AGAIN_HEADER), (await day()).asked]).toEqual([2, "60", 2]);
+  });
+});
+
+test("2,000 worlds: a batch is three rows written and a GET a row a page read, with no world parsed", async () => {
+  const pages = Math.ceil(2000 / BATCH),
+    pace = paceOf(2000, FREE);
+  const got = await listDay({
+    worlds: 2000,
+    ms: HOUR / 2,
+    look: async (c) => {
+      // One batch: the wake-up, its rows, and the reads of worlds the Worker's fifty a request leave room for.
+      let before = [c.woken.length, c.written(), c.read(), read.length];
+      await c.pass(c.alarm()! - c.now());
+      const batch = [c.woken.length, c.written(), c.read(), read.length].map((n, i) => n - before[i]!);
+      expect([batch[0], batch[1], batch[2]! <= pages + 3, batch[3]! > 0 && batch[3]! <= BATCH]).toEqual([1, 3, true, true]);
+      // A GET the list itself answers, once the Worker's kept one has run out.
+      await c.pass(900_000);
+      const parse = JSON.parse,
+        stringify = JSON.stringify;
+      let parsed = 0,
+        written = 0;
+      before = [c.woken.length, c.written(), c.read()];
+      JSON.parse = ((...args: Parameters<typeof JSON.parse>) => (parsed++, parse(...args))) as typeof JSON.parse;
+      JSON.stringify = ((...args: Parameters<typeof stringify>) => (written++, stringify(...args))) as typeof JSON.stringify;
+      let res: Response;
+      try {
+        res = await c.ask("GET", "/directory");
+      } finally {
+        JSON.parse = parse;
+        JSON.stringify = stringify;
+      }
+      const text = await res.text();
+      expect([c.woken.length - before[0]!, c.written() - before[1]!, c.read() - before[2]!, parsed, written]).toEqual([1, 0, pages, 0, 0]);
+      expect([(JSON.parse(text) as object[]).length, text.length > 800_000, Number(res.headers.get(AGAIN_HEADER)) >= 292]).toEqual([2000, true, true]);
+    },
+  });
+  // Half an hour from midnight: every world listed and online, and none unread for much over a cycle of five minutes.
+  expect([got.listed, got.online, Math.round(pace.cycle / 1000), got.longest < 1.3 * pace.cycle]).toEqual([2000, 2000, 292, true]);
+  // The worlds came at once, which is rows ahead of the day, so the list went a little slower than its 6.48 s a batch.
+  expect([got.alarms > 220 && got.alarms <= 278, got.written <= 4 * 2000 + 3 * got.alarms + 3, got.reads <= 2000 + BATCH * got.alarms, got.day.slow! >= 1 && got.day.slow! < 1.2]).toEqual([true, true, true, true]);
+});
+
+test("a list that sleeps between its batches keeps the count of its day in its store", async () => {
+  const c = cloud({ OPERATOR_KEY: KEY }, NOON);
+  const day = async () => ((await (await c.keeper(KEY, "worlds")).json()) as { day: Record<string, number> }).day;
+  await withWorlds({ [miami]: reef }, async () => {
+    expect([(await c.announce(miami)).status, (await c.ask("GET", "/directory")).status]).toEqual([200, 200]);
+    // A hundred GETs the Worker answers, then one that tells the list of them. Its batch is a minute off, so it writes the count down: one row.
+    for (let i = 0; i < 100; i++) await c.ask("GET", "/directory");
+    const before = c.written();
+    expect([(await c.ask("GET", "/worlds.json")).status, c.written() - before]).toEqual([200, 2]);
+    c.sleep();
+    expect((await day()).asked).toBe(104);
+    // A request or two are not worth a row, and go with its memory: the keeper's own look just now is not in the count.
+    c.sleep();
+    const was = await day();
+    expect(was.asked).toBe(104);
+    // Three batches, the list asleep before each: every one counts its wake-up, its page's row and its alarm.
+    for (let i = 0; i < 3; i++) {
+      c.sleep();
+      await c.pass(60_000);
+    }
+    c.sleep();
+    const after = await day();
+    expect(["batches", "reads", "wakes", "written", "asked"].map((name) => after[name]! - was[name]!)).toEqual([3, 3, 3, 6, 0]);
+  });
 });

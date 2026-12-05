@@ -11,6 +11,6 @@
   "durable_objects": { "bindings": [{ "name": "LIST", "class_name": "ListObject" }] },
   // The free plan takes SQLite-backed objects only.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ListObject"] }],
-  // The seconds between a world's announcements that the list asks for, 60 to 900.
-  "vars": { "AGAIN": "60" }
+  // The day's allowance the list paces itself by: "free", "paid", or figures such as "paid wakes=255555" (site/README.md).
+  "vars": { "BUDGET": "free" }
 }
