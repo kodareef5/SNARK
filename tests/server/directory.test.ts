@@ -216,18 +216,20 @@ test("a world announces to each list as often as that list last said", async () 
 
 test("a host name has room for sixteen listings, and the next is told there is none", async () => {
   const at = (n: number) => `https://play.example.org/w${n}/`,
-    other = "https://other.example.org/";
-  const { read, reads } = worlds(Object.fromEntries([...Array.from({ length: 17 }, (_, n) => at(n)), other].map((a) => [a, reef])));
+    other = "https://other.example.org/",
+    none = { status: 409, error: "A list takes 16 worlds a host name, and play.example.org has them." };
+  const { read, reads } = worlds(Object.fromEntries([...Array.from({ length: 18 }, (_, n) => at(n)), other].map((a) => [a, reef])));
   const directory = openDirectory(":memory:", read);
   const now = Date.now();
-  for (let n = 0; n < 16; n++) expect((await directory.announce(at(n), `host ${n}`, now)).status).toBe(200);
-  expect(await directory.announce(at(16), "host 16", now)).toEqual({ status: 409, error: "A list takes 16 worlds a host name, and play.example.org has them." });
-  // It was not read. Another host's world is listed, and one of the sixteen announces as before.
-  expect(reads).not.toContain(at(16));
+  for (let n = 0; n < 15; n++) expect((await directory.announce(at(n), `host ${n}`, now)).status).toBe(200);
+  // Two come at once for the last place, and one gets it.
+  expect(await Promise.all([15, 16].map((n) => directory.announce(at(n), `host ${n}`, now)))).toEqual([{ status: 200, listed: true, again: 60 }, none]);
+  // The next is not read. Another host's world is listed, and one of the sixteen announces as before.
+  expect([await directory.announce(at(17), "host 17", now), reads.includes(at(17))]).toEqual([none, false]);
   expect([(await directory.announce(other, "elsewhere", now)).status, (await directory.announce(at(0), "host 0", now + 60_000)).status]).toEqual([200, 200]);
   // One forgotten makes room.
   directory.remove(at(1));
-  expect((await directory.announce(at(16), "host 16", now + 60_000)).status).toBe(200);
+  expect((await directory.announce(at(17), "host 17", now + 60_000)).status).toBe(200);
   expect(directory.worlds()).toHaveLength(17);
   directory.close();
 });
