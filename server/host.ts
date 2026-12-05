@@ -3151,7 +3151,6 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     ...(harvest ? [{ replicate: (c: Client) => harvest.sync(c) }] : []),
     { replicate: (c) => tactical.sync(c) },
     { replicate: (c) => sight.sync(c) },
-    skySight,
     roadLights,
     { replicate: (c) => supply.sync(c) },
     { replicate: (c) => airSupport.sync(c) },

@@ -83,7 +83,7 @@ interface Eye {
   hz: number;
   health: number;
   /** What the module said at the last ask. */
-  readonly ask: EventData;
+  ask: EventData;
   /** The chunks it holds awake, round `wokeAt` (-1 for none). */
   woke: number[];
   wokeAt: number;
@@ -110,6 +110,8 @@ export class SkyEyes {
   /** By the watching tribe, then by base gid, how long its eyes have been sent the base. */
   private readonly watching = new Map<number, Map<number, Watch>>();
   private most = DEFAULT_MOST;
+  /** Eyes by tribe, made again each tick. */
+  private readonly counts = new Map<number, number>();
   /** The desk a session's survivor sits at, a structure's ref, or -1 (server/rest.ts seatedAt); the host sets it. */
   operating: (c: Client) => number = () => -1;
   /** For the bench and the tests: asks of the module, jumps, pans clamped, eyes dropped. */
@@ -206,8 +208,8 @@ export class SkyEyes {
     const team = rec.team;
     const dish = coverage.linkOf(team, at.x, at.z);
     if (dish === 0) return RESULT_FAR;
-    const ask: EventData = {};
-    const why = this.ask(c, team, dish, at.x, at.z, ask);
+    const ask = this.ask(c, team, dish, at.x, at.z);
+    const why = this.ctx.coverage.ask("view", ask);
     if (why !== "") {
       game.sendText(c, TEXT_NOTICE, why);
       return RESULT_DENIED;
@@ -248,12 +250,10 @@ export class SkyEyes {
     return t && slot < t.high && t.kind[slot] !== 0 ? { x: t.x[slot]!, z: t.z[slot]! } : null;
   }
 
-  /** Asks the dish's module whether `c` may look through it, into `data`: "" or why not. */
-  private ask(c: Client, team: number, dish: number, x: number, z: number, data: EventData): string {
+  /** What the dish's module is asked of whether `c` may look through it; it writes its answers into it. */
+  private ask(c: Client, team: number, dish: number, x: number, z: number): EventData {
     this.stats.asks++;
-    for (const k of Object.keys(data)) delete data[k];
-    Object.assign(data, { pid: c.pid, device: dish, team, x, z, helmet: false });
-    return this.ctx.coverage.ask("view", data);
+    return { pid: c.pid, device: dish, team, x, z, helmet: false };
   }
 
   private teamEyes(team: number): number {
@@ -275,7 +275,8 @@ export class SkyEyes {
     [e.deskX, e.deskZ] = [at.x, at.z];
     const dish = this.ctx.coverage.linkOf(e.team, at.x, at.z);
     if (dish === 0) return EYE_SIGNAL;
-    if (this.ask(c, e.team, dish, at.x, at.z, e.ask) !== "") return EYE_REFUSED;
+    e.ask = this.ask(c, e.team, dish, at.x, at.z);
+    if (this.ctx.coverage.ask("view", e.ask) !== "") return EYE_REFUSED;
     if (typeof e.ask.most === "number") this.most = e.ask.most;
     return -1;
   }
@@ -310,11 +311,22 @@ export class SkyEyes {
 
   /** Past the server's count, or a tribe's dishes, the newest eyes go. */
   private limit(): void {
-    const list = [...this.eyes.keys()];
-    for (let i = list.length - 1; i >= 0 && this.eyes.size > this.most; i--) this.close(list[i]!, EYE_LIMIT);
-    for (const c of [...this.eyes.keys()].reverse()) {
-      const e = this.eyes.get(c);
-      if (e && this.teamEyes(e.team) > this.ctx.coverage.reaching(e.team)) this.close(c, EYE_LIMIT);
+    if (this.eyes.size > this.most) {
+      const list = [...this.eyes.keys()];
+      for (let i = list.length - 1; i >= 0 && this.eyes.size > this.most; i--) this.close(list[i]!, EYE_LIMIT);
+    }
+    const counts = this.counts;
+    counts.clear();
+    for (const e of this.eyes.values()) counts.set(e.team, (counts.get(e.team) ?? 0) + 1);
+    for (const [team, n] of counts) {
+      let over = n - this.ctx.coverage.reaching(team);
+      if (over <= 0) continue;
+      for (const c of [...this.eyes.keys()].reverse()) {
+        if (over === 0) break;
+        if (this.eyes.get(c)!.team !== team) continue;
+        this.close(c, EYE_LIMIT);
+        over--;
+      }
     }
   }
 
