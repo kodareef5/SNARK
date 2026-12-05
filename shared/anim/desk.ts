@@ -5,21 +5,29 @@
 type V = readonly [number, number, number];
 
 export const DESK = {
-  /** The hips of one sitting: sit_idle's height over the floor, before the laptop and clear of the left pedestal. */
-  hips: [-0.25, 0.529, 0.66] as V,
+  /** The hips of one sitting: sit_idle's height over the floor, before the laptop, their hands clear of the pedestals. */
+  hips: [-0.15, 0.529, 0.62] as V,
   /** The middle of the laptop's home row, on its keys' tops. */
   keys: [-0.3, 0.828, 0.04] as V,
   /** The middle of the mouse's back, right of the laptop. */
-  mouse: [0.02, 0.8225, 0.15] as V,
+  mouse: [0.08, 0.8225, 0.15] as V,
   /** The desktop's height, its front edge, and the laptop's base: x from, x to, z from, z to, its top. */
   top: 0.7875,
   edge: 0.443,
   laptop: [-0.479, -0.121, -0.08, 0.19, 0.83] as readonly [number, number, number, number, number],
-  /** Half the chair's width, its cushion's height, and how far its cushion's front and back are from the hips. */
+  /** The room under the desktop for the knees: half its width, and how high it goes. */
+  knees: 0.512,
+  under: 0.753,
+  /**
+   * Half the chair's width, its cushion's height, how far its cushion's front and back are from the hips, the top of
+   * its back over the floor, and the reach of its five-star base from the column.
+   */
   side: 0.25,
   cushion: 0.474,
   front: 0.13,
-  back: 0.33,
+  back: 0.36,
+  backTop: 1.05,
+  base: 0.28,
 } as const;
 
 /** sit_idle's hips from the feet of one seated, +Z ahead: the motion library's chair take, as fitted. */

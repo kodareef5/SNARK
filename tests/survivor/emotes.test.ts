@@ -3,7 +3,9 @@
 // meet where the move says when they stand as the server stands them.
 
 import { expect, test } from "bun:test";
-import { Pose, sampleClip, type Clip } from "../../shared/anim/clip.ts";
+import { Pose, joinClips, sampleClip, type Clip } from "../../shared/anim/clip.ts";
+import { defaultPalette } from "../../shared/pack/palette.ts";
+import { buildPack } from "../../tools/pack/write.ts";
 import { AUTHORED_EMOTES, emoteClips } from "../../shared/anim/emote-clips.ts";
 import { emoteAt, emotePose, mirrorPose } from "../../shared/anim/emote.ts";
 import { CHAINS, EMOTES, EMOTE_NUMBER, LIBRARY_EMOTES, emoteClipId, emoteOf } from "../../shared/anim/emotes.ts";
@@ -141,7 +143,9 @@ test("a remembered seated take keeps the body solid while it stands up", () => {
 
 artTest("sitting and sleeping stay low as a take joins its entry and exit", () => {
   const url = new URL("../../assets/source/core/humans/human-clips/human-clips.snpk", import.meta.url);
-  const clips = new HumanAnim(parsePack(readFileSync(url)).clips).emotes;
+  // The art's takes, and the holds written in code (the desk's typing and mouse) beside them.
+  const art = parsePack(readFileSync(url)).clips;
+  const clips = new HumanAnim(joinClips([art, parsePack(buildPack([], defaultPalette(), authoredClips().filter((c) => !art.index.has(c.id)))).clips])).emotes;
   const st = new AnimState(), drawn = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
   function at(n: number, start: number, tick: number, role = 0) {
     st.emote = n;

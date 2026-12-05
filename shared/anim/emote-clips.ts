@@ -852,10 +852,12 @@ function seated(b: PoseBuilder, lean: number, twist: number): void {
  * `curl`, with the end of its middle finger at `end` (model space): the wrist is moved until it is.
  */
 function laid(b: PoseBuilder, s: Side, end: V, tip: number, inward: number, curl: number, pole: V): void {
-  const m = arm(s), w: V = [end[0], end[1] + 0.03, end[2] - 0.14];
+  const m = arm(s), w = [end[0], end[1] + 0.03, end[2] - 0.14];
   for (let k = 0; k < 4; k++) {
-    hand(b, s, [w[0] * s, w[1], w[2]], pole);
+    b.reach(m.upper, w[0], w[1], w[2], pole[0] * s, pole[1], pole[2]);
     b.level(m.hand).turn(m.hand, 0, -s * (90 - inward), 0).turn(m.hand, tip, 0, 0);
+    // A curl adds to the last: the fingers are laid straight first.
+    b.straighten(m.fingers).straighten(m.tips).straighten(m.thumb);
     fist(b, s, curl, 0.1);
     const at = b.point(m.tips, s * NAIL, 0, 0);
     for (let a = 0; a < 3; a++) w[a] += end[a]! - at[a]!;
@@ -864,7 +866,7 @@ function laid(b: PoseBuilder, s: Side, end: V, tip: number, inward: number, curl
 
 /** A hand on the keys, its middle finger's end at `end`, pressing by `down` (0 to 1). */
 function typing(b: PoseBuilder, s: Side, end: V, down: number): void {
-  laid(b, s, [end[0], end[1] + 0.014 - 0.008 * down, end[2]], 14 + 6 * down, 12, 0.32 + 0.25 * down, [0.75, -0.6, -0.25]);
+  laid(b, s, [end[0], end[1] + 0.004 - 0.008 * down, end[2]], 14 + 6 * down, 12, 0.32 + 0.25 * down, [0.75, -0.6, -0.25]);
 }
 
 /** Strokes of each hand over a loop: its key's place in the loop, a row ahead (+) or back and a reach to the side. */
@@ -874,7 +876,7 @@ const STROKES: readonly (readonly [number, number, number])[][] = [
 ];
 
 function deskType(b: PoseBuilder, p: number): void {
-  seated(b, 22 + 0.8 * wave(p, 1), 0);
+  seated(b, 26 + 0.8 * wave(p, 1), 0);
   head(b, 6 + 1.5 * wave(p, 1, 0.3));
   for (const [k, s] of [[0, 1], [1, -1]] as const) {
     let down = 0, ahead = 0, aside = 0;
