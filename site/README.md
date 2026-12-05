@@ -1,25 +1,32 @@
 # The site
 
-The game's public site: a welcome page with a lobby of the worlds a list shows, a page on hosting, and the wiki
-beside them. The pages are plain files for any static host. The list is the server list a world can host too
-([the server's notes](../server/README.md)), and it runs in three places.
+The game's public site: one page in the look of the game's title, with the lobby of the worlds a list shows, how
+to host a world and the changelog, and the wiki beside it. The page is plain files for any static host. The list
+is the server list a world can host too ([the server's notes](../server/README.md)), and it runs in three places.
 
 ## Build
 
 ```sh
-bun run site                      # site/dist: the pages
+bun run site                      # site/dist: the page
 bun run site -- --wiki            # and the wiki, from client/dist/wiki (bun run build, then bun run wiki)
 bun run site -- --wiki <folder>   # a wiki built elsewhere
 ```
+
+The build writes the changelog into the page from `CHANGELOG.txt`, and copies the title's poster
+(`site/page/media`), the emblem and the game's face with its licence. The page holds no form: a world is a link.
 
 `site/site.json` is the one file to edit:
 
 | Key | What it is |
 | --- | --- |
-| `name`, `tagline` | The welcome page's words |
-| `links` | `wiki`, `repository`, `discord`: an address or a path of the site. `""` leaves one out |
+| `name`, `tagline` | The page's heading and the line under it |
+| `links` | `wiki`, `repository`, `discord`: an address or a path of the site. `""` leaves one out. A `repository` on GitHub is also the one the hosting words clone, with its licence and guide; any other leaves those the game's |
 | `directories` | The lists the lobby shows. `/directory` is the site's own; another is a whole `https://…/directory` |
-| `hosts` | Places to rent or run a world, shown when no world has room: `name`, `url`, `note` |
+| `hosts` | Places to rent or run a world, shown under the hosting words: `name`, `url`, `note` |
+
+The look is `site/page/site.css`, whose first block names every colour and measure. `?test` in the page's address
+shows sample worlds in place of the lists, and `?test=one`, `many`, `full`, `empty`, `down` and `loading` show
+those cases; the samples are `client/core/lobby-samples.ts`.
 
 ## Where a list runs
 

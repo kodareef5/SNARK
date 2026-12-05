@@ -2,47 +2,71 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b1218">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b192c">
 <title>{{name}}</title>
 <meta name="description" content="{{tagline}}">
 <link rel="icon" href="{{emblem}}">
+<style>{{first}}</style>
+<link rel="preload" as="image" href="{{poster}}" media="(orientation: landscape)">
+<link rel="preload" as="image" href="{{posterTall}}" media="(orientation: portrait)">
+<link rel="preload" as="font" type="font/woff2" href="{{font}}" crossorigin>
 <link rel="stylesheet" href="{{css}}">
+<noscript><style>#list{display:none}</style></noscript>
 <script type="module" src="{{js}}"></script>
 </head>
 <body>
-<header class="welcome">
-<img class="hero" src="{{hero}}" width="1600" height="900" alt="">
-<div class="welcome-text">
+<div id="scenery" aria-hidden="true"></div><div class="shade" aria-hidden="true"></div>
+<div class="page">
+
+<header class="identity">
 <img class="emblem" src="{{emblem}}" width="480" height="480" alt="">
+<div class="dock">
 <h1>{{name}}</h1>
-<p class="sub">{{tagline}}</p>
-<p class="play-row"><a class="play" id="play" href="#worlds">Play</a><span id="play-on"></span></p>
+<p class="tagline">{{tagline}}</p>
+<a class="play" id="play" href="#worlds"><span>Play</span><span class="play-on" id="play-on"></span></a>
+<nav class="quiet" aria-label="On this site"><a href="#host">Host a world</a><a href="#changelog">Changelog</a>{{links}}</nav>
 </div>
 </header>
+
 <main>
-<section id="worlds" data-state="off" data-directories="{{directories}}" aria-labelledby="worlds-title">
-<h2 id="worlds-title">Worlds</h2>
-<form class="filters" id="filters" role="search">
-<input type="search" id="find" placeholder="Search worlds" aria-label="Search worlds" autocomplete="off">
-<select id="map" aria-label="Map"><option value="">Any map</option></select>
-<select id="access" aria-label="Access"><option value="">Any access</option><option value="open">Open</option><option value="password">Password</option></select>
-<select id="mode" aria-label="PvE or PvP"><option value="">PvE or PvP</option><option value="pve">PvE</option><option value="pvp">PvP</option></select>
-</form>
+<section class="panel" id="worlds" data-state="loading" data-directories="{{directories}}" data-release="{{release}}" aria-labelledby="worlds-title">
+<div class="panel-head"><h2 id="worlds-title">Worlds</h2><p class="totals" id="totals"></p></div>
+<div class="panel-body">
+<div class="samples" id="samples" hidden>
+<p><strong>Sample worlds.</strong> These are made up, to judge the look by. None can be joined.</p>
+<nav aria-label="Samples"><a href="?test">Varied</a><a href="?test=one">One</a><a href="?test=many">Many</a><a href="?test=full">All full</a><a href="?test=empty">None online</a><a href="?test=down">No list</a><a href="?test=loading">Loading</a><a href="./">The real list</a></nav>
+</div>
 <p class="said" id="said" role="status"></p>
 <noscript><p class="said">The world list needs scripts.</p></noscript>
 <ul class="worlds" id="list"></ul>
-<div class="help">
-<form class="join needs-script" id="join">
-<label for="address">Join by address</label>
-<div class="join-row"><input id="address" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" placeholder="play.example.org"><button type="submit">Go</button></div>
-<p class="said" id="join-said" role="alert"></p>
-</form>
-<p>You can also <a href="host/">host a world of your own</a>.</p>
+<p class="own">You can <a href="#host">host a world of your own</a>.</p>
+</div>
+</section>
+
+<section class="panel lesser" id="host" aria-labelledby="host-title">
+<div class="panel-head"><h2 id="host-title">Host a world</h2></div>
+<div class="panel-body">
+<p>The game is open source under the MIT licence. Clone it, then have your coding agent read it and set up a world the way you want.</p>
+<pre class="code"><code>{{clone}}</code></pre>
+<p class="row-links">{{source}}</p>
 {{hosts}}
 </div>
 </section>
+
+<section class="panel lesser" id="changelog" aria-labelledby="changelog-title">
+<div class="panel-head"><h2 id="changelog-title">Changelog</h2></div>
+<div class="panel-body changelog">
+{{changelog}}
+</div>
+</section>
 </main>
-<footer><nav>{{links}}<a href="host/">Host a world</a></nav></footer>
+
+<footer>
+<nav aria-label="Elsewhere">{{links}}</nav>
+<p>Set in Barlow Semi Condensed, under the <a href="{{fontLicence}}">SIL Open Font License</a>.</p>
+</footer>
+
+</div>
 </body>
 </html>

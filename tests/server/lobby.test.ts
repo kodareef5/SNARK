@@ -1,12 +1,16 @@
-// The lobby site: its list's states, order and filters (client/core/lobby.ts), and what its build takes (tools/site.ts).
+// The lobby site: its list's states, order and what it reads off a listing (client/core/lobby.ts), its sample lobbies
+// (client/core/lobby-samples.ts), and what its build writes (tools/site.ts).
 
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { worldUrl } from "../../client/core/address.ts";
-import { featuredFirst, lobby, lobbyFilter, lobbyMaps, playTarget, typedAddress } from "../../client/core/lobby.ts";
-import { WIKI_FILE_MOST, buildSite, fill, siteOf, wikiTakes } from "../../tools/site.ts";
+import { PEAKS_MOST, type Listing } from "../../client/core/directories.ts";
+import { eachDrawn, featuredFirst, hourWords, lobby, lobbyTotals, peaksRead, playTarget, releaseBehind, spanWords } from "../../client/core/lobby.ts";
+import { SAMPLES, sampleAnswers, sampleNamed, type Sample } from "../../client/core/lobby-samples.ts";
+import { ABOUT_MAX, TAGS_MAX } from "../../shared/listing.ts";
+import { WIKI_FILE_MOST, buildSite, changelogBlock, fill, siteOf, sourceOf, wikiTakes, type Built } from "../../tools/site.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 
@@ -44,31 +48,102 @@ test("featured worlds come first, then the worlds with the most players", () => 
   expect(names(featuredFirst([{ name: "a" }, { name: "b", featured: true }, { name: "c" }]))).toEqual(["b", "a", "c"]);
 });
 
-test("the search finds each word in a world's name, map, blurb or tags", () => {
-  const worlds = [
-    row("reef", { about: "Tames kept safe." }),
-    row("pier", { map: "Las Vegas", tags: { rates: "3x", region: "eu" } }),
-    row("dune", { tags: { rates: 5 } }),
-  ];
-  const found = (text: string) => names(lobbyFilter(worlds, { text }));
-  expect([found("REEF"), found("vegas"), found("tames safe"), found("rates=3x"), found("rates eu"), found("rates"), found("moon"), found(" ")]).toEqual([
-    ["reef"], ["pier"], ["reef"], ["pier"], ["pier"], ["pier", "dune"], [], ["reef", "pier", "dune"],
+test("Play goes to the first featured world with room that asks no password", () => {
+  const { worlds } = lobby([[row("locked", { featured: true, password: true, players: 5 }), row("packed", { featured: true, players: 10 }), row("ours", { featured: true, players: 2 }), row("dune")]]);
+  expect([names(worlds), playTarget(worlds)?.name]).toEqual([["packed", "locked", "ours", "dune"], "ours"]);
+  expect(playTarget(lobby([[row("locked", { featured: true, password: true }), row("packed", { featured: true, players: 10 })]]).worlds)).toBeUndefined();
+});
+
+test("a world nobody featured never takes Play, whatever count and name it gives itself", () => {
+  const loud = row("official", { name: "SNARK Official", players: 9999, max: 10000 });
+  expect(playTarget(lobby([[loud, row("dune")]]).worlds)).toBeUndefined();
+  const { worlds } = lobby([[loud, row("ours", { featured: true })]]);
+  expect([names(worlds), playTarget(worlds)?.name]).toEqual([["ours", "SNARK Official"], "ours"]);
+});
+
+test("a row that cannot be drawn is left out, and the rest are drawn", () => {
+  // The list's check takes this address and a browser's URL refuses it.
+  const bad = { ...row("bad"), address: "https://xn--a.example.org/" };
+  expect(() => worldUrl(bad.address, "https://lobby.example.org/")).toThrow();
+  const got = lobby([[row("reef"), bad, row("dune")]]);
+  expect([got.state, names(got.worlds)]).toEqual(["open", ["dune", "reef"]]);
+  expect(lobby([[bad]]).state).toBe("empty");
+  const drawn = eachDrawn(["reef", "bad", "dune"], (name) => {
+    if (name === "bad") throw new Error("no card");
+    return name.toUpperCase();
+  });
+  expect(drawn).toEqual(["REEF", "DUNE"]);
+});
+
+test("the totals are the worlds online and the survivors on them", () => {
+  const { worlds } = lobby([[row("reef", { players: 4 }), row("dune", { players: 0 }), row("away", { online: false, players: 9 })]]);
+  expect(lobbyTotals(worlds)).toEqual({ worlds: 2, survivors: 4 });
+  expect(lobbyTotals([])).toEqual({ worlds: 0, survivors: 0 });
+});
+
+test("a release is behind when it is older than the newest, and a world that names none is not", () => {
+  expect([releaseBehind("1.2.3", "1.2.4"), releaseBehind("1.2.9", "1.2.10"), releaseBehind("1.9.9", "2.0.0")]).toEqual([true, true, true]);
+  expect([releaseBehind("1.2.4", "1.2.4"), releaseBehind("1.3.0", "1.2.4"), releaseBehind("", "1.2.4"), releaseBehind("1.2.3", "")]).toEqual([false, false, false, false]);
+});
+
+test("a listing's peaks read as a day of hours, with the day's peak, when it was and how many hours were heard", () => {
+  expect([peaksRead([]), peaksRead([-1, -1])]).toEqual([undefined, undefined]);
+  const read = peaksRead([3, -1, 7, 7, 2])!;
+  expect(read.hours.length).toBe(PEAKS_MOST);
+  // An hour before the list knew the world is null, an hour unheard -1, and the latest of two equal peaks is the peak.
+  expect([read.hours.slice(-6), read.most, read.mostAgo, read.heard]).toEqual([[null, 3, -1, 7, 7, 2], 7, 1, 4]);
+  expect(peaksRead([0])).toMatchObject({ most: 0, mostAgo: 0, heard: 1 });
+  expect(peaksRead(Array.from({ length: PEAKS_MOST }, (_, hour) => hour))).toMatchObject({ most: PEAKS_MOST - 1, mostAgo: 0, heard: PEAKS_MOST });
+});
+
+test("a span of time and an hour of the peaks are said in a person's words", () => {
+  const MINUTE = 60_000, HOUR = 60 * MINUTE;
+  expect([spanWords(20_000), spanWords(MINUTE), spanWords(20 * MINUTE), spanWords(3 * HOUR + 5), spanWords(47 * HOUR), spanWords(12 * 24 * HOUR), spanWords(-5)]).toEqual([
+    "under a minute", "1 minute", "20 minutes", "3 hours", "47 hours", "12 days", "under a minute",
+  ]);
+  expect([hourWords(0), hourWords(1), hourWords(5)]).toEqual(["this hour", "1 hour ago", "5 hours ago"]);
+});
+
+test("?test in a page's address names a sample, and a name nobody knows is the varied one", () => {
+  expect([sampleNamed(""), sampleNamed("?test"), sampleNamed("?test=many"), sampleNamed("?a=1&test=full"), sampleNamed("?test=nonsense"), sampleNamed("?test=&a=1"), sampleNamed("?testing=1")]).toEqual([
+    undefined, "varied", "many", "full", "varied", "varied", undefined,
   ]);
 });
 
-test("the filters keep one map, open or password worlds, and PvE or PvP worlds", () => {
-  const worlds = [row("reef", { pve: true }), row("pier", { map: "Las Vegas", password: true }), row("dune", { map: "Las Vegas" })];
-  expect(lobbyMaps(worlds)).toEqual(["Las Vegas", "Miami"]);
-  expect(names(lobbyFilter(worlds, { map: "Las Vegas" }))).toEqual(["pier", "dune"]);
-  expect([names(lobbyFilter(worlds, { access: "open" })), names(lobbyFilter(worlds, { access: "password" }))]).toEqual([["reef", "dune"], ["pier"]]);
-  expect([names(lobbyFilter(worlds, { mode: "pve" })), names(lobbyFilter(worlds, { mode: "pvp" }))]).toEqual([["reef"], ["pier", "dune"]]);
-  expect(names(lobbyFilter(worlds, { text: "d", map: "Las Vegas", access: "open", mode: "pvp" }))).toEqual(["dune"]);
+const NOW = Date.UTC(2026, 0, 1);
+const sampled = (sample: Sample) => lobby(sampleAnswers(sample, "1.2.4", NOW));
+
+test("each sample lobby shows its case, and no sample row is one a list could not send", () => {
+  expect(SAMPLES.map((sample) => [sample, sampled(sample).state])).toEqual([
+    ["varied", "open"], ["one", "open"], ["many", "open"], ["full", "full"], ["empty", "empty"], ["down", "unreachable"], ["loading", "loading"],
+  ]);
+  for (const sample of SAMPLES) {
+    const sent = (sampleAnswers(sample, "1.2.4", NOW) ?? []).flatMap((rows) => rows ?? []) as { online: boolean }[];
+    expect([sample, sampled(sample).worlds.length]).toEqual([sample, sent.filter((w) => w.online).length]);
+  }
+  expect(sampled("one").worlds.length).toBe(1);
+  // Enough worlds to scroll through; the samples are free to grow.
+  expect(sampled("many").worlds.length).toBeGreaterThanOrEqual(30);
 });
 
-test("Play goes to the first world with room that asks no password", () => {
-  const { worlds } = lobby([[row("locked", { featured: true, password: true }), row("packed", { players: 10 }), row("reef", { players: 2 }), row("dune")]]);
-  expect([names(worlds), playTarget(worlds)?.name]).toEqual([["locked", "packed", "reef", "dune"], "reef"]);
-  expect(playTarget(lobby([[row("locked", { password: true })]]).worlds)).toBeUndefined();
+test("the varied sample stretches each thing a listing holds", () => {
+  const { worlds } = sampled("varied");
+  const cases: Record<string, (w: Listing) => boolean> = {
+    "a name of 80 characters with no space": (w) => w.name.length === 80 && !w.name.includes(" "),
+    "a blurb at its limit": (w) => w.about.length === ABOUT_MAX,
+    "as many tags as a listing takes": (w) => Object.keys(w.tags).length === TAGS_MAX,
+    "no blurb, tags, release, history or listing date": (w) => !w.about && !Object.keys(w.tags).length && !w.version && !w.peaks.length && w.since === 0,
+    "a password": (w) => w.password,
+    "a full world": (w) => w.players === w.max,
+    "a featured world": (w) => w.featured,
+    "a Discord invite": (w) => w.discord !== "",
+    "a release behind the newest": (w) => releaseBehind(w.version, "1.2.4"),
+    "one hour of history": (w) => w.peaks.length === 1 && NOW - w.since < 3_600_000,
+    "a history with hours unheard": (w) => w.peaks.includes(-1) && w.peaks.some((n) => n >= 0),
+  };
+  expect(Object.entries(cases).filter(([, is]) => !worlds.some(is)).map(([name]) => name)).toEqual([]);
+  // This hour's peak is never under the count the world gives now.
+  expect(worlds.filter((w) => w.peaks.length > 0 && w.peaks.at(-1)! < w.players).map((w) => w.name)).toEqual([]);
 });
 
 test("a world's address ends in a slash, without its page's name, query or fragment", () => {
@@ -77,12 +152,6 @@ test("a world's address ends in a slash, without its page's name, query or fragm
     "https://play.example.org/lobby/", "https://play.example.org/miami/", "https://other.example/world/",
   ]);
   for (const bad of ["ftp://play.example.org/", "javascript:alert(1)", "https://someone:secret@play.example.org/"]) expect(() => worldUrl(bad, home)).toThrow("HTTP or HTTPS");
-});
-
-test("a typed address is taken as HTTPS unless it names its scheme, and nonsense is refused in plain words", () => {
-  const home = "https://lobby.example.org/";
-  expect([typedAddress(" play.example.org/miami ", home), typedAddress("http://localhost:8787", home), typedAddress("http://[::1]:8787/x", home)]).toEqual(["https://play.example.org/miami/", "http://localhost:8787/", "http://[::1]:8787/x/"]);
-  for (const bad of ["", "   ", "ftp://play.example.org", "not an address", "miami", "https://"]) expect(() => typedAddress(bad, home)).toThrow("Enter a world's address");
 });
 
 test("site.json passes as written, and each thing wrong with one is named in plain words", () => {
@@ -104,33 +173,79 @@ test("site.json passes as written, and each thing wrong with one is named in pla
   expect([said([]), said({ ...ours, hosts: "none" })].map((m) => m.split("\n")[1])).toEqual(["  it is { name, tagline, links, directories, hosts }", "  hosts is a list of { name, url, note }, or []"]);
 });
 
-test("the built site holds site.json's words as text, the lists it reads, and only the links it has somewhere to go", async () => {
-  const out = mkdtempSync(join(tmpdir(), "snark-site-"));
-  try {
+/** One site built for the tests below, from words that would break a page that wrote them as HTML. */
+const out = mkdtempSync(join(tmpdir(), "snark-site-"));
+let once: Promise<{ built: Built; page: string }> | undefined;
+const theSite = () =>
+  (once ??= (async () => {
     const site = siteOf({
       name: "Reef & <Sons>", tagline: 'Say "hello"', links: { wiki: "/wiki/", repository: "https://code.example.org/reef", discord: "https://discord.gg/reef" },
       directories: ["/directory", "https://lists.example.org/directory"], hosts: [{ name: "Harbor <b>", url: "https://harbor.example.com/?a=1&b=2", note: "By the hour." }],
     });
     const built = await buildSite(site, out);
-    const page = readFileSync(join(out, "index.html"), "utf8"), host = readFileSync(join(out, "host/index.html"), "utf8");
-    expect(built.files.map((f) => f.replace(/\.[0-9a-f]{12}\./, ".")).sort()).toEqual(["emblem.webp", "hero.webp", "host/index.html", "index.html", "lobby.js", "site.css"]);
-    for (const html of [page, host]) {
-      expect(html).not.toContain("{{");
-      expect(html).toContain("Reef &#38; &#60;Sons&#62;");
-      expect(html).toContain('<a href="https://harbor.example.com/?a=1&#38;b=2" rel="noopener">Harbor &#60;b&#62;</a><span>By the hour.</span>');
-      expect(html).toContain('<a href="https://code.example.org/reef" rel="noopener">Source code</a><a href="https://discord.gg/reef" rel="noopener">Discord</a>');
-      // Nothing was built at /wiki/, so no link goes there.
-      expect(html).not.toContain("/wiki/");
-      for (const [, file] of html.matchAll(/(?:src|href)="((?:\.\.\/)?[\w.]+\.(?:css|js|webp))"/g)) expect(existsSync(join(out, file!.replace("../", "")))).toBe(true);
-    }
-    expect(page).toContain('data-directories="/directory https://lists.example.org/directory"');
-    expect(page).toContain("Say &#34;hello&#34;");
-    expect(host).toContain('href="https://github.com/kodareef5/SNARK/blob/main/deploy/README.md"');
-    expect(built.said.join("\n")).toContain("wiki is not on the pages");
-    expect(() => fill("<p>{{nothing}}</p>", {})).toThrow("{{nothing}}");
-  } finally {
-    rmSync(out, { recursive: true, force: true });
-  }
+    return { built, page: readFileSync(join(out, "index.html"), "utf8") };
+  })());
+afterAll(() => rmSync(out, { recursive: true, force: true }));
+
+test("the built site is one page with site.json's words as text, the lists it reads, and only the links it has somewhere to go", async () => {
+  const { built, page } = await theSite();
+  expect(built.files.map((f) => f.replace(/\.[0-9a-f]{12,16}\./, ".")).sort()).toEqual([
+    "assets/hud-font-latin.woff2", "assets/hud-font-license.txt", "assets/hud-font-rest.woff2", "emblem.webp", "index.html", "lobby.js", "poster.webp", "posterTall.webp", "site.css",
+  ]);
+  expect(page).not.toContain("{{");
+  expect(page).toContain("<h1>Reef &#38; &#60;Sons&#62;</h1>");
+  expect(page).toContain("Say &#34;hello&#34;");
+  expect(page).toContain('<a href="https://harbor.example.com/?a=1&#38;b=2" rel="noopener">Harbor &#60;b&#62;</a><span>By the hour.</span>');
+  expect(page).toContain('<a href="https://code.example.org/reef" rel="noopener">Source code</a><a href="https://discord.gg/reef" rel="noopener">Discord</a>');
+  // Nothing was built at /wiki/, so no link goes there.
+  expect(page).not.toContain("/wiki/");
+  expect(built.said.join("\n")).toContain("wiki is not on the pages");
+  // Every file the page names is one the build wrote: nothing comes from another host.
+  const named = [...page.matchAll(/(?:src|href)="([^"#?:]+\.\w+)"/g), ...page.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]!);
+  expect(named.length).toBeGreaterThanOrEqual(8);
+  expect(named.filter((file) => !existsSync(join(out, file)))).toEqual([]);
+  expect(page).toContain('data-state="loading" data-directories="/directory https://lists.example.org/directory"');
+  expect(() => fill("<p>{{nothing}}</p>", {})).toThrow("{{nothing}}");
+});
+
+test("the page says how to host with the clone command as text, and the hosting page is gone", async () => {
+  const { built, page } = await theSite();
+  // The site's own repository is not on GitHub, so the code, the licence and the guide are the game's.
+  expect(page).toContain("<pre class=\"code\"><code>git clone https://github.com/kodareef5/SNARK.git</code></pre>");
+  for (const href of ["https://github.com/kodareef5/SNARK", "https://github.com/kodareef5/SNARK/blob/main/LICENSE", "https://github.com/kodareef5/SNARK/blob/main/deploy/README.md"]) expect(page).toContain(`<a href="${href}" rel="noopener">`);
+  expect(sourceOf("https://github.com/someone/fork/")).toEqual({
+    repository: "https://github.com/someone/fork", clone: "git clone https://github.com/someone/fork.git", licence: "https://github.com/someone/fork/blob/main/LICENSE", guide: "https://github.com/someone/fork/blob/main/deploy/README.md",
+  });
+  expect([sourceOf("").repository, sourceOf("/source/").repository]).toEqual(["https://github.com/kodareef5/SNARK", "https://github.com/kodareef5/SNARK"]);
+  expect(built.files.filter((f) => f.startsWith("host"))).toEqual([]);
+  expect(page).not.toMatch(/href="[^"]*\bhost\/"/);
+});
+
+test("the built pages hold no form and nothing to type in", async () => {
+  const { built } = await theSite();
+  const pages = built.files.filter((f) => f.endsWith(".html"));
+  expect(pages).toEqual(["index.html"]);
+  for (const file of pages) expect(readFileSync(join(out, file), "utf8")).not.toMatch(/<(form|input|select|textarea)\b/i);
+  // The script makes none either.
+  const script = readFileSync(join(out, built.files.find((f) => f.endsWith(".js"))!), "utf8");
+  expect(script).not.toMatch(/["'`](form|input|select|textarea)["'`]/);
+});
+
+test("the build writes the changelog into the page, the newest release open and named for the script", async () => {
+  const { page } = await theSite();
+  const changelog = readFileSync(join(ROOT, "CHANGELOG.txt"), "utf8");
+  const [version, date] = changelog.split("\n")[0]!.split(" — ") as [string, string];
+  expect(page).toContain(`<details open><summary><h3>${version} <time datetime="${date}">${date}</time></h3></summary>`);
+  expect(page).toContain(`data-release="${version.slice(1)}"`);
+  expect(page.match(/<summary><h3>v\d/g)!.length).toBe(changelog.match(/^v\d+\.\d+\.\d+ — /gm)!.length);
+  const block = changelogBlock([
+    { version: "v1.2.4", date: "2026-01-02", groups: [{ feature: "Servers & <more>", bullets: ["`RateKey` sets a <rate>.", "Plain words."] }] },
+    { version: "v1.2.3", date: "2026-01-01", groups: [{ feature: "Cars", bullets: ["They drive."] }] },
+  ], 1);
+  expect(block).toBe(
+    '<details open><summary><h3>v1.2.4 <time datetime="2026-01-02">2026-01-02</time></h3></summary><h4>Servers &#38; &#60;more&#62;</h4><ul><li><code>RateKey</code> sets a &#60;rate&#62;.</li><li>Plain words.</li></ul></details>\n' +
+    '<details><summary><h3>v1.2.3 <time datetime="2026-01-01">2026-01-01</time></h3></summary><h4>Cars</h4><ul><li>They drive.</li></ul></details>',
+  );
 });
 
 test("a wiki copy takes the small files its pages name beside it, and says what it leaves", () => {
