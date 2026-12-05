@@ -6,104 +6,18 @@ import { expect } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
-import type { ClientSession } from "../../client/core/session.ts";
-import type { HostOptions } from "../../server/host.ts";
-import { authoredClips } from "../../shared/anim/authored.ts";
-import { Pose, joinClips, sampleClip } from "../../shared/anim/clip.ts";
-import { CHAINS, EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
-import { B_HIPS, HUMAN } from "../../shared/anim/human.ts";
-import { Solved, solve } from "../../shared/anim/skeleton.ts";
+import { BOX_OPEN, BOX_SELF, CMD_CRAFT_AT, CMD_MOVE, RESULT_BUSY, RESULT_OBSTRUCTED, RESULT_OK } from "../../shared/net/protocol.ts";
 import type { StructureDef } from "../../shared/content/defs.ts";
-import { TAU } from "../../shared/math/scalar.ts";
-import { parsePack } from "../../shared/pack/pack.ts";
-import { defaultPalette } from "../../shared/pack/palette.ts";
-import { buildPack } from "../../tools/pack/write.ts";
-import type { BitWriter } from "../../shared/net/codec.ts";
-import { BOX_OPEN, BOX_SELF, CMD_CRAFT_AT, CMD_MOVE, CMD_STRUCT, RESULT_BUSY, RESULT_OBSTRUCTED, RESULT_OK } from "../../shared/net/protocol.ts";
-import { NO_PIN, STRUCT_PICKUP, STRUCT_SIT, STRUCT_USE } from "../../shared/world/upkeep.ts";
-import { bedArt, builder, setDown } from "../fixtures/beds.ts";
+import { STRUCT_PICKUP, STRUCT_SIT, STRUCT_USE } from "../../shared/world/upkeep.ts";
+import { builder, setDown } from "../fixtures/beds.ts";
+import { DESK_KIND, EXIT, IDLE, MOUSE, TYPE, beside, deskArt, deskAt, offSeat, press, seated, send, until, use } from "../fixtures/desk-seat.ts";
 import { Harness } from "../fixtures/net.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
 const reg = coreRegistry();
 const id = (name: string): number => reg.index.get(`core:${name}`)!;
-const DESK = id("workstation"), def = reg.defs[DESK] as StructureDef, seat = def.seat!;
-const IDLE = EMOTE_NUMBER.get("desk_idle")!, TYPE = EMOTE_NUMBER.get("desk_type")!, MOUSE = EMOTE_NUMBER.get("desk_mouse")!;
-const EXIT = CHAINS.desk.exit;
-
-// The chair takes are the art's, and typing and the mouse are written in code: a test's host has both.
-const deskArt: HostOptions = { ...bedArt, clips: joinClips([bedArt.clips!, parsePack(buildPack([], defaultPalette(), authoredClips().filter((c) => !bedArt.clips!.index.has(c.id)))).clips]) };
-const seated = (names: string[]) => builder(names, 40, 40, deskArt);
-
-type Made = ReturnType<typeof builder>;
-
-/** A workstation set down on the ground at (x, z), its chair toward +Z. Returns its ref. */
-function deskAt(made: Made, s: ClientSession, x: number, z: number): number {
-  const placed = setDown(made, s, "piece_workstation", x, z);
-  expect(placed.code).toBe(RESULT_OK);
-  return placed.ref;
-}
-
-/** Sends a command and waits for its answer. Returns the code. */
-function send(h: Harness, s: ClientSession, cmd: number, write: (w: BitWriter) => void, ms = 100): number {
-  let code = -1;
-  s.onResult = (seq, c) => void (seq !== 0 && (code = c));
-  s.command(cmd, write);
-  h.run(ms);
-  return code;
-}
-
-/** Acts on the desk from where `s` stands, as the client's E (STRUCT_USE, no PIN) or menu does. Returns the code. */
-function press(h: Harness, s: ClientSession, ref: number, action: number): number {
-  let code = -1;
-  s.onResult = (seq, c) => void (seq !== 0 && (code = c));
-  s.command(CMD_STRUCT, (w: BitWriter) => (w.u32(ref), w.u8(action), action === STRUCT_USE && w.u16(NO_PIN)));
-  h.run(150);
-  return code;
-}
-
-/** Walks up to the desk at `ref`, by cheat, beside its +X end, and acts on it. Returns the code. */
-function use(h: Harness, s: ClientSession, ref: number, action = STRUCT_USE): number {
-  const t = h.world.structs.chunks[ref >>> 16]!;
-  h.say(s, `tp ${(t.x[ref & 0xffff]! + 2).toFixed(3)} ${t.z[ref & 0xffff]!.toFixed(3)}`, 200);
-  return press(h, s, ref, action);
-}
-
-/** The world point of the desk's seat, and where the hips of the body `e` are now, as its emote poses them. */
-function hips(h: Harness, ref: number, e: number): { seat: number[]; at: number[] } {
-  const t = h.world.structs.chunks[ref >>> 16]!, i = ref & 65535, turn = t.yaw[i]! * TAU / 65536;
-  const co = Math.cos(turn), si = Math.sin(turn), [x, y, z] = seat.at;
-  const ents = h.world.ents, n = h.host.emotes.playingOf(e), clip = h.world.anim.emotes[n]!;
-  const pose = new Pose(HUMAN.bones), solved = new Solved(HUMAN.bones);
-  sampleClip(clip, h.world.tick, pose);
-  solve(HUMAN, pose, solved);
-  const mx = solved.pos[B_HIPS * 3]!, my = solved.pos[B_HIPS * 3 + 1]!, mz = solved.pos[B_HIPS * 3 + 2]!;
-  const yaw = ents.yaw[e]! * TAU / 65536;
-  return {
-    seat: [t.x[i]! + co * x + si * z, t.y[i]! + y, t.z[i]! - si * x + co * z],
-    at: [ents.x[e]! + Math.cos(yaw) * mx + Math.sin(yaw) * mz, ents.y[e]! + my, ents.z[e]! - Math.sin(yaw) * mx + Math.cos(yaw) * mz],
-  };
-}
-
-/** Runs until the body `e` plays `n`, at most `ms`. Returns whether it came to. */
-function until(h: Harness, e: number, n: number, ms = 8000): boolean {
-  for (let t = 0; t < ms; t += 100) {
-    if (h.host.emotes.playingOf(e) === n) return true;
-    h.run(100);
-  }
-  return h.host.emotes.playingOf(e) === n;
-}
-
-/** Whether the body `e` stands on the floor beside the desk, outside its pieces. */
-function beside(h: Harness, ref: number, e: number): boolean {
-  const t = h.world.structs.chunks[ref >>> 16]!, i = ref & 65535, ents = h.world.ents;
-  const lx = ents.x[e]! - t.x[i]!, lz = ents.z[e]! - t.z[i]!;
-  const radius = h.world.reg.move[ents.kind[e]!]!.radius;
-  const inChair = Math.abs(lx - seat.at[0]) < seat.side + radius && lz > def.half[2] - 0.6 - radius;
-  const inDesk = Math.abs(lx) < 1 + radius && lz < 0.4736 + radius;
-  return !inChair && !inDesk && Math.abs(ents.y[e]! - (t.y[i]! - def.half[1])) < 0.05;
-}
+const def = reg.defs[DESK_KIND] as StructureDef, seat = def.seat!;
 
 artTest("she opens the desk, walks to its chair and sits; her hips on the seat and still till she moves, then beside it", () => {
   const made = seated(["ada"]);
@@ -115,8 +29,7 @@ artTest("she opens the desk, walks to its chair and sits; her hips on the seat a
   expect(h.host.rest.deskOf(h.client(ada!)!)).toBe(ref);
   expect(until(h, e, IDLE)).toBe(true);
   h.run(500);
-  const { seat: s, at: a } = hips(h, ref, e);
-  expect(Math.hypot(a[0]! - s[0]!, a[1]! - s[1]!, a[2]! - s[2]!)).toBeLessThan(0.01);
+  expect(offSeat(h, ref, e)).toBeLessThan(0.01);
   const still = [ents.x[e]!, ents.y[e]!, ents.z[e]!];
   h.run(3000);
   expect([ents.x[e]!, ents.y[e]!, ents.z[e]!]).toEqual(still);
