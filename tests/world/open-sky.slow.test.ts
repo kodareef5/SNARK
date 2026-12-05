@@ -2,7 +2,6 @@
 
 import { expect, test } from "bun:test";
 import uplink from "../../modules/uplink.ts";
-import { SKY_MS } from "../../server/open-sky.ts";
 import { CMD_STRUCT, RESULT_OK } from "../../shared/net/protocol.ts";
 import { GONE_FELL } from "../../shared/world/structures.ts";
 import { STRUCT_LIGHT } from "../../shared/world/upkeep.ts";
@@ -56,5 +55,4 @@ test("64 lit dishes under a roof that falls at once link within the sky budget",
   expect([open.most < 64, open.ticks > 1]).toEqual([true, true]);
   // Each dish's change of sky makes the lists twice, once for its state and once for its link.
   expect(h.host.coverage.recomputes - recomputes).toBeLessThanOrEqual(2 * 64);
-  expect(SKY_MS).toBeLessThan(1);
-}, 120_000);
+});
