@@ -89,7 +89,7 @@ export interface ServerOptions {
    * entry-world.json says it asks to be listed; each directory reads the rest from there.
    */
   directories?: readonly string[];
-  /** Also list this world in the official list (OFFICIAL_DIRECTORY), once there is one. */
+  /** Also list this world in the official list (OFFICIAL_DIRECTORY). */
   list?: boolean;
   /** Directory holding the built client. */
   clientDir?: string;

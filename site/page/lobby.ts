@@ -4,7 +4,8 @@ import { worldUrl } from "../../client/core/address.ts";
 import type { Listing } from "../../client/core/directories.ts";
 import { hasRoom, lobby, lobbyFilter, lobbyMaps, playTarget, typedAddress, type LobbyFilter, type LobbyState } from "../../client/core/lobby.ts";
 
-const EVERY_MS = 30_000;
+// As often as a world announces: a list has nothing newer between.
+const EVERY_MS = 60_000;
 const SAID: Record<LobbyState, string> = {
   loading: "Finding worlds…",
   open: "",

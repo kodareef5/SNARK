@@ -33,8 +33,8 @@ const DISCORD = /^https:\/\/(discord\.gg\/[A-Za-z0-9-]{2,32}|discord\.com\/invit
 const MAP_ID = /^[a-z][a-z0-9_-]{0,31}:[a-z0-9][a-z0-9_-]{0,47}$/;
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
-/** The list `--list` names: the one a host joins without naming any. "" until it has an address. */
-export const OFFICIAL_DIRECTORY = "";
+/** The list `--list` names: the one a host joins without naming any. "" is none. */
+export const OFFICIAL_DIRECTORY = "https://getsnark.com/directory";
 
 /** A map's id or a release as given, or "" for anything else. */
 export const mapIdOf = (raw: unknown) => (typeof raw === "string" && MAP_ID.test(raw) ? raw : "");

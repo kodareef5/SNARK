@@ -94,7 +94,7 @@ address on port 443 and the directories:
 ```sh
 SNARK_DIRECTORY_URL="https://one.example/directory https://two.example/directory" \
   bun server/main.ts --public-url https://play.example.org/miami --db var/world.db
-bun server/main.ts --list --public-url https://play.example.org/miami --db var/world.db   # the official list, once there is one
+bun server/main.ts --list --public-url https://play.example.org/miami --db var/world.db   # the official list
 ```
 
 It announces itself as often as each directory asks, a minute unless the directory says

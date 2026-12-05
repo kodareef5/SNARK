@@ -72,9 +72,9 @@ TUNNEL=https://play.example.org deploy/host.sh miami
 
 ## Listing a world
 
-`LIST=1` puts each world on the official server list. `SNARK_DIRECTORY_URL` names lists of your
-own, separated by spaces. A list reads a world at its whole HTTPS address on port 443, so either
-needs `TUNNEL`. A world started on its own takes `--list` and `--public-url https://…`.
+`LIST=1` puts each world on the official server list, [getsnark.com](https://getsnark.com).
+`SNARK_DIRECTORY_URL` names lists of your own, separated by spaces. A list reads a world at its
+whole HTTPS address on port 443, so either needs `TUNNEL`. A world started on its own takes `--list` and `--public-url https://…`.
 
 ```sh
 LIST=1 TUNNEL=quick deploy/host.sh miami
