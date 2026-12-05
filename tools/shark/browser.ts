@@ -19,7 +19,7 @@ mkdirSync(out, { recursive: true });
 const scratch = mkdtempSync(join(out, "session-"));
 const map = join(scratch, "pool.snmap"), depth = 8, pierX = 148;
 writeFileSync(map, writeMap(flatMap(4, { id: "preview:breach", seaLevel: depth, spawns: [{ name: "Pool", x: 118, z: 96, yaw: 0 }],
-  statics: [-3, 0, 3].map(dx => ({ kind: "core:ceiling", x: pierX + dx, y: depth + 2.8, z: 102.2, yaw: 0 })) })));
+  statics: [-3, 0, 3].flatMap(dx => [102, 105, 108].map(z => ({ kind: "core:ceiling", x: pierX + dx, y: depth + 2.8, z, yaw: 0 }))) })));
 const server = startServer({ dev: true, hostname: "127.0.0.1", port: 0, dbPath: join(scratch, "course.db"),
   map, clientDir: dist, config: loadConfigFolder(DEV_CONFIG, []).rules });
 const { host } = server, { world } = host, { ents, reg } = world;
@@ -37,7 +37,7 @@ let tab: Awaited<ReturnType<typeof devtools>> | undefined;
 try {
   const page = tab = await devtools(profile);
   const app = <T>(js: string) => page.value<T>("(()=>{const a=window.snarkTrip.app;" + js + "})()");
-  await page.send("Page.navigate", { url: "http://127.0.0.1:" + server.port + "/?quick&trip&scale=1&tier=lowpoly&name=breach_rider" });
+  await page.send("Page.navigate", { url: "http://127.0.0.1:" + server.port + "/?quick&trip&scale=1&tier=high&name=breach_rider" });
   await deadline(() => page.value("window.snarkTrip?.app?.session?.predicting"), "The browser did not join", 90_000);
   const c = host.game.clients.find(c => c?.active && !c.closed && c.name === "breach_rider")!;
   const rider = host.records.byPid.get(c.pid)!, shard = reg.index.get("core:element_shard")!;
@@ -45,7 +45,8 @@ try {
   rider.engrams.push(reg.index.get("core:engram-saddle_great_white_shark_tek")!);
   const boat = host.spawnVehicle("core:boat", 120, 109, 0, Math.PI / 2);
   if (boat < 0) throw new Error("The utility launch could not be placed");
-  const results = [];
+  const results = [], strikes = new Set<number>();
+  host.game.players.onMountBreachHit.on(e => strikes.add(e));
   const consoleLine = (line: string) => app('a.key("Backquote",true);a.key("Backquote",false);a.ui.console.edit(' +
     JSON.stringify(line) + ');a.key("Enter",true);a.key("Enter",false);if(a.ui.console.open){a.key("Backquote",true);a.key("Backquote",false)}');
   await consoleLine("enablecheats");
@@ -72,11 +73,11 @@ try {
       const s=a.session,b=s.own,t=s.tickClock,frames=[];
       window.breachTrial={frames,finished:false};
       a.key("KeyC",true);
-      let air=false, nextShot=0, releaseShot=0, held=false, ended=false;
+      let air=false, launch=0, nextShot=0, releaseShot=0, held=false, ended=false;
       function keep() {
         const elapsed=s.tickClock-t;
         const wet=b.mode===${MODE_SWIM}, seated=s.driving===${mount};
-        if (!wet && seated) air=true;
+        if (!wet && seated && !air) { air=true; launch=elapsed; }
         let aim=elapsed<12 ? 0 : Math.PI/3;
         if (air) {
           aim=Math.atan2(b.vy,Math.hypot(b.vx,b.vz));
@@ -84,10 +85,11 @@ try {
           if (!held && !wet && seated && elapsed>=nextShot) {a.mouseButton(2,true);held=true;releaseShot=elapsed+3;nextShot=elapsed+19;}
           else if (held && elapsed>=releaseShot) {a.mouseButton(2,false);held=false;}
         }
-        a.holdLook(0,aim);a.controls.yaw=0;a.controls.pitch=aim;
-        frames.push({t:elapsed,mode:b.mode,seated,y:b.y,z:b.z,vy:b.vy,camY:a.cam.y,status:a.hud.ammo,
+        const yaw=air && elapsed-launch<10 ? .35 : 0;
+        a.holdLook(yaw,aim);a.controls.yaw=yaw;a.controls.pitch=aim;
+        frames.push({t:elapsed,mode:b.mode,seated,x:b.x,y:b.y,z:b.z,vy:b.vy,camY:a.cam.y,status:a.hud.ammo,
           corrections:s.stats.corrections,shake:s.breachShake,tab:a.ui.debug.tabs[a.ui.debug.tab].name});
-        if (air && (!seated || wet)) ended=true;
+        if (!seated || (air && wet)) ended=true;
         if ((ended && frames.length>25) || elapsed>165) {
           a.mouseButton(2,false);a.key("KeyC",false);window.breachTrial.finished=true;return;
         }
@@ -95,26 +97,32 @@ try {
       }
       keep();
     `);
-    let pic = false;
+    let pic = false, apexSeen = false;
     await deadline(async () => {
-      const air = await app<boolean>('const s=a.session;return s.driving===' + mount + ' && s.own.mode!==' + MODE_SWIM);
-      if (air && !pic) { pic = true; await page.shot(join(out, name + "-air.png")); }
+      const state = await app<{ air: boolean; y: number; vy: number }>('const s=a.session;return {air:s.driving===' + mount +
+        ' && s.own.mode!==' + MODE_SWIM + ',y:s.own.y,vy:s.own.vy}');
+      if (state.air && !pic) { pic = true; await page.shot(join(out, name + "-air.png")); }
+      if (name === "launch" && state.air && !apexSeen && state.y > depth + 2.5 && Math.abs(state.vy) < 5) {
+        apexSeen = true; await page.shot(join(out, "launch-apex.png"));
+      }
       return app('return window.breachTrial.finished');
     }, "The course timed out on " + name, 25_000);
     await Bun.sleep(400);
     await page.shot(join(out, name + "-after.png"));
-    const frames = await app<{ y: number; mode: number; seated: boolean; z: number }[]>('return window.breachTrial.frames');
+    const frames = await app<{ y: number; mode: number; seated: boolean; z: number; camY: number; corrections: number }[]>('return window.breachTrial.frames');
     const airborne = frames.filter(f => f.mode !== MODE_SWIM && f.seated), down = !!(ents.mflags[mount]! & MF_DOWN);
-    const row = { name, frames: frames.length, airborne: airborne.length, apex: Math.max(...airborne.map(f => f.y)) - depth,
-      z: ents.z[mount], seated: c.drive === mount, down, shardsSpent: shardStart - host.items.inv(rec).total(shard) };
+    const waterCrossings = frames.filter((f, i) => i > 0 && (f.camY > depth) !== (frames[i - 1]!.camY > depth)).length;
+    const row = { name, waterCrossings, corrections: frames.at(-1)!.corrections - frames[0]!.corrections,
+      frames: frames.length, airborne: airborne.length, apex: airborne.length ? Math.max(...airborne.map(f => f.y)) - depth : null,
+      x: ents.x[mount], z: ents.z[mount], hit: strikes.has(mount), seated: c.drive === mount, down, shardsSpent: shardStart - host.items.inv(rec).total(shard) };
     writeFileSync(join(out, name + ".json"), JSON.stringify({ ...row, frames }, null, 2));
     console.log(JSON.stringify(row)); results.push(row);
     if (name === "launch") {
-      if (row.apex < 2 || !row.seated || row.z! <= 112 || !row.shardsSpent) throw new Error("The browser rider did not clear the launch and fire");
+      if (!apexSeen || (row.apex ?? 0) < 2 || row.waterCrossings !== 2 || !row.seated || row.z! <= 112 || !row.shardsSpent) throw new Error("The browser rider did not clear the launch and fire");
       host.riding.dismount(c);
       await deadline(() => c.drive < 0 && !host.riding.occupied(mount), "The rider did not dismount");
       await deadline(() => app('return a.session.driving<0'), "The rider still sees the old mount");
-    } else if (row.seated || !row.down) throw new Error("The pier failed to knock and unseat the rider");
+    } else if (row.seated || !row.hit || !row.down) throw new Error("The pier failed to knock and unseat the rider");
   }
   writeFileSync(join(out, "course.json"), JSON.stringify(results, null, 2));
 } finally {
