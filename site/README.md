@@ -1,0 +1,91 @@
+# The site
+
+The game's public site: a welcome page with a lobby of the worlds a list shows, a page on hosting, and the wiki
+beside them. The pages are plain files for any static host. The list is the server list a world can host too
+([the server's notes](../server/README.md)), and it runs in three places.
+
+## Build
+
+```sh
+bun run site                      # site/dist: the pages
+bun run site -- --wiki            # and the wiki, from client/dist/wiki (bun run build, then bun run wiki)
+bun run site -- --wiki <folder>   # a wiki built elsewhere
+```
+
+`site/site.json` is the one file to edit:
+
+| Key | What it is |
+| --- | --- |
+| `name`, `tagline` | The welcome page's words |
+| `links` | `wiki`, `repository`, `discord`: an address or a path of the site. `""` leaves one out |
+| `directories` | The lists the lobby shows. `/directory` is the site's own; another is a whole `https://…/directory` |
+| `hosts` | Places to rent or run a world, shown when no world has room: `name`, `url`, `note` |
+
+## Where a list runs
+
+| Host | Free | Paid |
+| --- | --- | --- |
+| A game world: `--directory` | With the world | |
+| A machine with Bun | The machine and its address are yours to keep up | A rented server |
+| A Cloudflare Worker: `site/worker` | 100,000 requests a day, the pages unmetered [1][2]: 69 worlds announcing each minute, or 347 each five | 5 dollars a month with 10 million requests [3]: 231 worlds each minute, and about 1.35 dollars more for the list's object [4] |
+
+[1] [Workers limits](https://developers.cloudflare.com/workers/platform/limits/),
+[2] [static assets billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/),
+[3] [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/),
+[4] [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/),
+[5] [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/).
+
+### A machine with Bun
+
+```sh
+bun run site -- --wiki
+bun server/directory.ts var/list.sqlite serve --site site/dist   # 127.0.0.1:8790; --port and --host change it
+```
+
+A tunnel or a proxy goes in front of it, as for a world ([hosting a world](../deploy/README.md)).
+
+### A Cloudflare Worker
+
+By hand:
+
+```sh
+bun run site -- --wiki
+cd site/worker
+bunx wrangler login
+bunx wrangler deploy                        # at <name>.<account>.workers.dev
+bunx wrangler deploy --domain example.org   # at a domain of the account, with no record at that name
+openssl rand -hex 24                        # a key for the keeper: keep it
+bunx wrangler secret put OPERATOR_KEY       # and paste it
+```
+
+By a push, with a repository of its own connected to Cloudflare [5]:
+
+```sh
+bun run site -- --wiki --deploy ../my-site --name my-list --domain example.org
+git -C ../my-site add -A && git -C ../my-site commit -m "The site" && git -C ../my-site push
+```
+
+The folder holds the built site, the Worker as one file and its config, so Cloudflare builds nothing. In its
+dashboard: import the repository under Workers & Pages, give the Worker the name `--name` gave, leave the build
+command empty and the deploy command `npx wrangler deploy`. The key is `OPERATOR_KEY` under the Worker's Settings,
+Variables and Secrets.
+
+`AGAIN` in `wrangler.jsonc` is the seconds a world waits between announcements, 60 to 900. An open lobby asks the
+list once a minute. Past a free day's requests the list answers an error until midnight UTC, and the pages still
+serve [1][2].
+
+## The keeper
+
+```sh
+bun server/directory.ts <list>                      # every world: online, away or hidden, and featured
+bun server/directory.ts <list> hide <address>       # out of the list however it announces, until show
+bun server/directory.ts <list> remove <address>     # forgotten until it next announces
+bun server/directory.ts <list> feature <address>    # first, with the mark, until unfeature
+```
+
+`<list>` is the list's file on the machine that hosts it. For a Worker it is the list's address, with the key in
+`SNARK_LIST_KEY`. A key under 16 characters is no key, and with none set a Worker does no verb.
+
+```sh
+SNARK_LIST_KEY=<key> bun server/directory.ts https://example.org/directory feature https://play.example.org/miami/
+```

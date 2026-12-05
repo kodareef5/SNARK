@@ -40,7 +40,7 @@ loadouts, settings, events, supply drops and more. The routes are listed at the 
 
 `SNARK_DIRECTORY_URL` names the server lists a world announces itself to, and `--list` adds
 the official one. `--directory` makes a world host a list at `/directory`. A list also runs
-by itself, with a site around it if it is given one:
+by itself, with a site around it if it is given one ([the site's notes](../site/README.md)):
 
 ```sh
 bun server/directory.ts var/directory.sqlite serve --port 8790 --site <folder>
