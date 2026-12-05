@@ -1182,11 +1182,11 @@ export class Scene {
       ["things", this.loose],
       // Before the details, so a plunge's drops and mist are drawn over its sheets.
       ["splash meshes", { draw: (f) => this.splashMeshes?.draw(f) }],
-      ["details", { draw: (f) => this.showDetails(f.cam, f.remote) }],
+      ["details", { draw: this.showDetails }],
       // After the details, so a fire's flames are drawn over its own smoke and what lies round it.
       ["fires", { draw: (f) => this.fires.draw(p, f.cam, f.now) }],
       // After the details, so fire is drawn over the dust and smoke round it.
-      ["blasts", { draw: (f) => { this.blasts.draw(p, f.cam, f.now, this.veiled); this.veiled(0); } }],
+      ["blasts", { draw: (f) => { this.blasts.draw(p, f.cam, f.now, this.veiled); this.veiled(0); this.ionPass?.drawImpact(f); } }],
       // After what is see-through inside or behind a shell, which it veils.
       ["fields", { update: (f) => this.fieldPass()?.update(f), draw: (f) => this.fieldPass()?.draw(f) }],
       // Last but the viewer's own body: screens are the least of a frame.
@@ -1266,8 +1266,8 @@ export class Scene {
   }
 
   /** Small details (client/core/details/): the cut-out ones with the near opaque, the see-through ones after the sea. */
-  private showDetails(cam: Camera, remote: RemoteSample | null): void {
-    const p = this.packet;
+  private readonly showDetails = (f: Frame): void => {
+    const { cam, remote, packet: p } = f;
     const { rotorBlur, patrolLights, thrusterPlumes, windscreens, tireContacts } = this.characters;
     const { streetLamps, streetWires, fires, fireLights, souled } = this;
     const soulStream = souled?.stream ?? null;
@@ -1298,7 +1298,7 @@ export class Scene {
     const beacons = this.supplyDrops.beacons, teleports = this.teleportPass?.cards;
     this.splashes.frame(this.now, this.assets.tier);
     this.splashPasses();
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + tireContacts.marks.count + windscreens.count + rotorBlur.count + patrolLights.count + roadLenses.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + (soulStream?.count ?? 0) + mirage.count + (this.ionPass?.cards.count ?? 0) + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + tireContacts.marks.count + windscreens.count + rotorBlur.count + patrolLights.count + roadLenses.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + (soulStream?.count ?? 0) + mirage.count + (this.ionPass?.count ?? 0) + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
@@ -1339,7 +1339,7 @@ export class Scene {
     // The hot air, in no draw: a shell with a light target draws it apart (mirage.ts). Before the clouds, which take
     // every card that is left, so its cards are within the room kept for them above.
     mirage.frame(p, p.tier, this.now, this.viewHeight);
-    this.ionPass?.draw(this.frame);
+    this.ionPass?.draw(f);
     // The clouds' puffs after them, in the depth ranges they reach, as they may be seen from far off (clouds.ts).
     const seen = p.detailCount;
     const solid = this.clouds.write(p, cam, remote, this.cloudRange);
@@ -1372,7 +1372,7 @@ export class Scene {
     veil.count = glassAndNumbers - numbers;
     veil.passes = this.damage.passes(cam);
     if (!veil.held) this.put.drawDetails(numbers, veil.count, DRAW_BLEND, veil.passes);
-  }
+  };
 
   /**
    * The wardrobe of body `id` into `out`, from the viewer's own body or the remote entities being drawn; false for one

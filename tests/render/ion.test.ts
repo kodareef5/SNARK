@@ -8,15 +8,17 @@ import type { AppFrame } from "../../client/core/frame.ts";
 import { ION_KEPT, ION_LINGER, ionOf, ionTold } from "../../client/core/ion.ts";
 import { ION_CODE, IonPart, ionHeld } from "../../client/core/ion-load.ts";
 import { reliefOf, showIon, type IonShown } from "../../client/core/ion-part.ts";
-import { BEAM_SECONDS, RING_WIDE, RIPPLE_HIGH, RIPPLE_SECONDS, bulgeShare, coreShare, insideShare, ringPulse, skyRadius, skyStrength, skyWidth, strandAngle } from "../../client/core/render/ion-light.ts";
+import { BEAM_SECONDS, RING_WIDE, RIPPLE_HIGH, RIPPLE_SECONDS, bulgeShare, coreShare, insideShare, ionDay, ringPulse, skyRadius, skyStrength, skyWidth, strandAngle } from "../../client/core/render/ion-light.ts";
 import { ION_NONE, ION_WARNING, LATE_HOLD, OFF_FADE, ionLook, newIonLook } from "../../client/core/render/passes/ion.ts";
-import { DETAIL, DETAIL_BEACON, DETAIL_FLOATS, DETAIL_POOL, DRAW_DETAILS, MAX_DETAILS, MAX_DRAWS, MIRAGE_AT, type FramePacket } from "../../client/core/render/packet.ts";
+import { DETAIL, DETAIL_BEACON, DETAIL_FLOATS, DETAIL_POOL, DRAW_BLEND, DRAW_DETAILS, MAX_DETAILS, MAX_DRAWS, MIRAGE_AT, PASS_NEAR, type FramePacket } from "../../client/core/render/packet.ts";
 import type { Scene } from "../../client/core/render/scene.ts";
-import { beaconLight } from "../../client/core/render/detailtext.ts";
+import { beaconLight, poolOf } from "../../client/core/render/detailtext.ts";
 import { DOWN, satEye } from "../../client/core/render/sat-eye.ts";
 import { ClientSession } from "../../client/core/session.ts";
 import { ION_OWNER, IonHearing } from "../../client/core/sound/ion.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { BURST_LOOKS } from "../../shared/content/kinds/weapons.ts";
+import { SURFACE_GROUND, blastSeed } from "../../shared/net/rockets.ts";
 import { cueKey } from "../../shared/sound/cues.ts";
 import { OPERATOR } from "../../server/acts.ts";
 import { CMD_ION, KEY_BYTES, RESULT_OK } from "../../shared/net/protocol.ts";
@@ -47,6 +49,7 @@ function session(): ClientSession {
 function ground(tier = "medium", back = 60): ProvingView {
   const v = view();
   v.scene.assets.tier = tierOf(tier);
+  v.scene.hour = 23;
   v.scene.eye = false;
   const cam = v.cam;
   [cam.x, cam.z, cam.yaw, cam.pitch, cam.fovY, cam.zoom] = [X, Z - back, 0, 0.12, 1.2217, 1];
@@ -68,6 +71,11 @@ const at = (s: ClientSession, tick: number): IonShown => ({ strikes: ionOf(s).st
 const world = () => ({ hf: view().hf, structs: view().structs });
 const value = (p: FramePacket, card: number, field: number): number => p.detailWords[card * DETAIL_FLOATS + field]!;
 const kind = (p: FramePacket, card: number): number => value(p, card, DETAIL.misc) >>> 8 & 255;
+const opacity = (p: FramePacket, card: number): number => ((value(p, card, DETAIL.misc) >>> 16) & 255) / 255;
+const halfWidth = (p: FramePacket, card: number, field = DETAIL.across): number => {
+  const i = card * DETAIL_FLOATS + field;
+  return Math.hypot(p.details[i]!, p.details[i + 1]!, p.details[i + 2]!);
+};
 const y0 = (): number => view().hf.heightAt(X, Z);
 
 test("a session keeps warnings, late strikes, cancellations and dish answers", () => {
@@ -191,6 +199,156 @@ test("the beam twists down as light moves along its flickering core", () => {
   showIon(v.scene, null);
 });
 
+test("the daylight warning softens the closing band and fades across the target", () => {
+  const v = ground("high", 30), s = session();
+  const x = 278, z = 268, y = v.hf.heightAt(x, z);
+  [v.cam.x, v.cam.y, v.cam.z] = [x, y + 1.7, z - 30];
+  tellWarn(s, 5, x, y, z, FROM, WARNING, R);
+  showIon(v.scene, at(s, FROM + WARNING / 2));
+  const band = (hour: number) => {
+    v.scene.hour = hour;
+    const p = v.scene.build(v.cam, v.remote), pass = v.scene.ionPass!, first = pass.first;
+    const pad = first + 3, rim = first + 5;
+    expect([kind(p, pad), kind(p, rim)]).toEqual([DETAIL_POOL, DETAIL_POOL]);
+    const shape = [0, 0, 0];
+    const falloff = (u: number, card: number): number => {
+      poolOf(u, 0, shape);
+      return opacity(p, card) * shape[0]!;
+    };
+    const inner = first + pass.cards.count - 1;
+    const hasInner = kind(p, inner) === DETAIL_POOL;
+    const i = rim * DETAIL_FLOATS, dx = p.details[i]!, dz = p.details[i + 2]! - (z - v.cam.z), r = Math.hypot(dx, dz);
+    const radial = Math.abs((dx * p.details[i + DETAIL.across]! + dz * p.details[i + DETAIL.across + 2]!) / r);
+    return {
+      width: halfWidth(p, rim), peak: opacity(p, rim), radial,
+      innerWidth: hasInner ? halfWidth(p, inner) : 0,
+      band: [-1, -0.5, 0, 0.5, 1].map(u => falloff(u, rim)),
+      pad: [0, 0.5, 0.8, 1].map(u => {
+        const outer = falloff(u * R / halfWidth(p, pad), pad);
+        return outer + (1 - outer) * (hasInner ? falloff(u * R / halfWidth(p, inner), inner) : 0);
+      }),
+    };
+  };
+  const night = band(23), noon = band(12);
+  expect(noon.width).toBeGreaterThan(1.3 * night.width);
+  expect(noon.peak).toBeLessThan(0.75 * night.peak);
+  expect(noon.radial).toBeGreaterThan(0.33 * R * (1 + RING_WIDE) / 2);
+  expect(noon.band).toEqual([0, noon.peak / 4, noon.peak, noon.peak / 4, 0]);
+  expect(night.innerWidth).toBe(0);
+  expect(noon.innerWidth).toBeCloseTo(0.62 * R);
+  expect(noon.pad[1]).toBeLessThan(noon.pad[0]! * 0.22);
+  expect(noon.pad[1]).toBeGreaterThan(noon.pad[2]!);
+  expect(noon.pad[2]).toBeGreaterThanOrEqual(noon.pad[3]!);
+  expect(noon.pad[3]).toBeLessThan(noon.pad[0]! / 20);
+
+  v.cam.z = z - 300;
+  v.cam.pitch = 0;
+  // Segment five crosses the back of the circle, where the flat ground appears edge-on.
+  const p = v.scene.build(v.cam, v.remote), rim = (v.scene.ionPass!.first + 10) * DETAIL_FLOATS;
+  const projected = (across: number, along: number) => {
+    const axis = (k: number) => p.details[rim + k]! + across * p.details[rim + DETAIL.across + k]! + along * p.details[rim + DETAIL.along + k]!;
+    const uv = [0, 0, 0];
+    expect(v.cam.project(v.cam.x + axis(0), v.cam.y + axis(1), v.cam.z + axis(2), uv)).toBe(true);
+    return [uv[0]! * 320, uv[1]! * 200] as const;
+  };
+  const [cx, cy] = projected(0, 0), [tx, ty] = projected(0, 1);
+  for (const edge of [-1, 1]) {
+    const [ex, ey] = projected(edge, 0);
+    const pixels = Math.abs((tx - cx) * (ey - cy) - (ty - cy) * (ex - cx)) / Math.hypot(tx - cx, ty - cy);
+    expect(pixels).toBeGreaterThan(1);
+  }
+  showIon(v.scene, null);
+});
+
+test("the beam eases through dawn and dusk at the same light", () => {
+  const v = ground("high", 300), s = session();
+  tellStrike(s, 7, X, y0(), Z, FROM, R);
+  showIon(v.scene, at(s, FROM + 0.23 * TICK_RATE));
+  const beam = (hour: number) => {
+    v.scene.hour = hour;
+    const p = v.scene.build(v.cam, v.remote), pass = v.scene.ionPass!;
+    return { day: ionDay(p.light), width: halfWidth(p, pass.first), cap: pass.impact.count ? opacity(p, pass.first + pass.cards.count) : 0 };
+  };
+  const night = beam(23), noon = beam(12), dawn = beam(6.5), dusk = beam(17.5);
+  expect([night.day, night.cap, noon.day]).toEqual([0, 0, 1]);
+  expect(dawn.day).toBeGreaterThan(0);
+  expect(dawn.day).toBeLessThan(1);
+  expect(dawn.width).toBeGreaterThan(night.width);
+  expect(dawn.width).toBeLessThan(noon.width);
+  expect(dawn.cap).toBeCloseTo(noon.cap * dawn.day, 2);
+  expect(dusk.width).toBeCloseTo(dawn.width);
+  expect(dusk.cap).toBe(dawn.cap);
+  expect(Math.abs(beam(6.501).width - dawn.width)).toBeLessThan(0.01 * (noon.width - night.width));
+  expect(ionDay(0.451)).toBeLessThan(0.001);
+  expect(ionDay(0.949)).toBeGreaterThan(0.999);
+  showIon(v.scene, null);
+});
+
+test("daylight widens the beam at 300 metres and separates the close strands", () => {
+  const v = ground("high", 300), s = session();
+  tellStrike(s, 7, X, y0(), Z, FROM, R);
+  showIon(v.scene, at(s, FROM + 6));
+  const beam = (hour: number) => {
+    v.scene.hour = hour;
+    const p = v.scene.build(v.cam, v.remote), n = v.scene.ionPass!.first;
+    return {
+      sheath: halfWidth(p, n), core: halfWidth(p, n + 3), coreLight: opacity(p, n + 3),
+      strand: halfWidth(p, n + 9), strandLight: opacity(p, n + 9),
+      spread: Math.hypot(p.details[(n + 9) * DETAIL_FLOATS]!, p.details[(n + 9) * DETAIL_FLOATS + 2]! - (Z - v.cam.z)),
+    };
+  };
+  const nightFar = beam(23), dayFar = beam(12);
+  expect(dayFar.sheath).toBeGreaterThan(1.4 * nightFar.sheath);
+  expect(dayFar.core).toBeGreaterThan(1.2 * nightFar.core);
+  expect(dayFar.coreLight).toBeGreaterThan(nightFar.coreLight);
+  ground("high", 30);
+  const nightNear = beam(23), dayNear = beam(12);
+  expect(dayNear.strand).toBeGreaterThan(1.3 * nightNear.strand);
+  expect(dayNear.strandLight).toBeGreaterThanOrEqual(nightNear.strandLight);
+  expect(dayNear.spread).toBeGreaterThanOrEqual(nightNear.spread);
+  showIon(v.scene, null);
+});
+
+test("the daylight impact light draws over the energy blast's dust at 0.23 s", () => {
+  const v = provingView(320, 200), s = session(), y = v.hf.heightAt(X, Z);
+  v.scene.assets.tier = tierOf("high");
+  v.scene.hour = 12;
+  v.scene.viewHeight = 200;
+  [v.cam.x, v.cam.y, v.cam.z, v.cam.yaw, v.cam.pitch] = [X, y + 1.7, Z - 30, 0, 0.12];
+  tellStrike(s, 7, X, y, Z, FROM, R);
+  const shown = at(s, FROM);
+  showIon(v.scene, shown);
+  v.scene.now = 1000;
+  v.scene.build(v.cam, v.remote);
+  v.scene.blasts.burst(BURST_LOOKS.indexOf("energy"), X, y, Z, 0, 1, 0, R, SURFACE_GROUND, 0, blastSeed(7, X, y, Z), v.scene.now);
+  v.scene.now += 230;
+  shown.tick += 0.23 * TICK_RATE;
+  const p = v.scene.build(v.cam, v.remote), pass = v.scene.ionPass!;
+  const dust = v.scene.details.effectOf("core:details/blast_dust"), pool = v.scene.details.pool;
+  const dustCells = new Set<number>();
+  for (let k = 0; k < pool.count; k++) if (pool.effect[k] === dust) dustCells.add(pool.cell[k]!);
+  expect(dustCells.size).toBeGreaterThan(0);
+  const cap = pass.first + pass.cards.count;
+  let capDraw = -1, dustDraw = -1;
+  for (let d = 0; d < p.drawCount; d++) {
+    const flags = DRAW_DETAILS | DRAW_BLEND;
+    if ((p.drawFlags[d]! & flags) !== flags || p.drawPass[d] !== PASS_NEAR) continue;
+    const first = p.drawFirst[d]!, end = first + p.drawInstances[d]!;
+    if (first === cap) capDraw = d;
+    for (let k = first; k < Math.min(end, p.burstFirst); k++) {
+      if (dustCells.has(value(p, k, DETAIL.misc) & 255)) dustDraw = d;
+    }
+  }
+  expect(pass.impact.count).toBe(1);
+  expect(opacity(p, cap)).toBeGreaterThan(0.1);
+  expect(dustDraw).toBeGreaterThanOrEqual(0);
+  expect(capDraw).toBeGreaterThan(dustDraw);
+  shown.tick = FROM + BEAM_SECONDS * TICK_RATE;
+  v.scene.now = 1600;
+  v.scene.build(v.cam, v.remote);
+  expect(pass.impact.count).toBe(0);
+});
+
 test("the impact swells twice on a shield while a wave crosses the high sky", () => {
   const v = ground("high", 300), s = session(), y = y0() + 18;
   v.cam.pitch = Math.PI / 9;
@@ -259,23 +417,25 @@ test("the ripple crosses the upper view 300 metres from the strike", () => {
   showIon(v.scene, null);
 });
 
-test("two sessions give identical cards at the same tick by day and night", () => {
+test("two sessions give identical cards at the same light and tick", () => {
   const v = ground("high"), early = session(), late = session(), y = y0();
   tellWarn(early, 7, X, y, Z, FROM - WARNING, WARNING, R);
   const same = (s: ClientSession, tick: number): number[] => {
-    const p = frames(v, at(s, tick)), pass = v.scene.ionPass!;
-    return [...p.detailWords.slice(pass.first * DETAIL_FLOATS, (pass.first + pass.cards.count) * DETAIL_FLOATS),
+    showIon(v.scene, at(s, tick));
+    const p = v.scene.build(v.cam, v.remote), pass = v.scene.ionPass!;
+    return [...p.detailWords.slice(pass.first * DETAIL_FLOATS, (pass.first + pass.cards.count + pass.impact.count) * DETAIL_FLOATS),
       ...p.detailWords.slice(p.mirageFirst * DETAIL_FLOATS, (p.mirageFirst + p.mirageCount) * DETAIL_FLOATS)];
   };
   tellWarn(late, 7, X, y, Z, FROM - WARNING, WARNING, R);
-  const warning = same(early, FROM - 30);
-  v.scene.hour = 23;
-  expect(same(late, FROM - 30)).toEqual(warning);
+  expect(same(late, FROM - 30)).toEqual(same(early, FROM - 30));
+  v.scene.hour = 12;
+  expect(same(late, FROM - 30)).toEqual(same(early, FROM - 30));
   tellStrike(early, 7, X, y + 8, Z, FROM, R, true);
-  const strike = same(early, FROM + 4.5);
   const arrived = session();
   tellStrike(arrived, 7, X, y + 8, Z, FROM, R, true);
-  v.scene.hour = 14;
+  expect(same(arrived, FROM + 4.5)).toEqual(same(early, FROM + 4.5));
+  v.scene.hour = 23;
+  const strike = same(early, FROM + 4.5);
   expect(same(arrived, FROM + 4.5)).toEqual(strike);
   expect(same(arrived, FROM + 5)).not.toEqual(strike);
   const other = session();
@@ -373,6 +533,15 @@ test("the warning follows slopes and stays on the roof where a strike will land"
   const card = (pass.first + 5) * DETAIL_FLOATS;
   const h = v.hf.heightAt(p.details[card]! + v.cam.x, p.details[card + 2]! + v.cam.z);
   expect(p.details[card + 1]! + v.cam.y).toBeCloseTo(h + 0.35, 3);
+  v.scene.hour = 12;
+  frames(v, at(s, FROM + WARNING), 1);
+  const rim = (pass.first + 5) * DETAIL_FLOATS, tx = p.details[rim + DETAIL.along]!, tz = p.details[rim + DETAIL.along + 2]!;
+  const sample = (side: number) => Math.max(y - 8, Math.min(y + 8, v.hf.heightAt(
+    v.cam.x + p.details[rim]! + side * tx, v.cam.z + p.details[rim + 2]! + side * tz)));
+  const slope = (sample(1) - sample(-1)) / 2;
+  expect(Math.abs(slope)).toBeGreaterThan(0.1);
+  expect(p.details[rim + DETAIL.along + 1]).toBeCloseTo(slope, 3);
+  v.scene.hour = 23;
   tellWarn(s, 1, x, y + 20, z, FROM, WARNING, R);
   frames(v, at(s, FROM + WARNING));
   expect(p.details[(pass.first + 5) * DETAIL_FLOATS + 1]! + v.cam.y).toBeCloseTo(y + 20.35, 3);

@@ -34,10 +34,31 @@ const levels = {
 
 export const ionDetail = (tier: Tier): Detail => levels[tier.name];
 
+/** The frame's daylight reaches every tier. The fixed moon leaves these adjustments at zero. */
+export function ionDay(light: number): number {
+  const t = clamp((light - 0.45) / 0.50, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/** These colours are display bytes, red in the low byte. */
+function dayTint(night: number, noon: number, day: number): number {
+  if (day === 0) return night;
+  if (day === 1) return noon;
+  const channel = (shift: number): number => {
+    const a = (night >>> shift) & 255, b = (noon >>> shift) & 255;
+    return Math.round(a + (b - a) * day);
+  };
+  return 0xff000000 | channel(0) | (channel(8) << 8) | (channel(16) << 16);
+}
+
 /** The return and the second, smaller beat both lie inside the lifetime of the beam. */
 export function bulgeShare(seconds: number): number {
   const t = clamp(seconds / BEAM_SECONDS, 0, 1);
   return 0.24 + (1.02 - 0.30 * t) * Math.sin(TAU * t) ** 2;
+}
+
+export function ionBulge(radius: number, pixel: number, seconds: number, day: number): number {
+  return Math.max(radius * bulgeShare(seconds), pixel * 2) * (1 + 0.24 * day);
 }
 
 /** The front slows as it spreads. The next two crests follow a quarter second and a half second later. */
@@ -114,7 +135,7 @@ export function skyLenses(f: Frame, air: Mirage, x: number, y: number, z: number
 
 /** All cards of one frame fit even with six ultra strikes and all three sky waves at once. */
 export class IonCards extends VehicleCards {
-  constructor() { super(ION_DRAWN * (11 + levels.ultra.lanes * levels.ultra.steps + SKY_WAVES * levels.ultra.sides)); }
+  constructor(capacity = ION_DRAWN * (11 + levels.ultra.lanes * levels.ultra.steps + SKY_WAVES * levels.ultra.sides)) { super(capacity); }
 
   /** These glows add, and the shaft belongs behind them. */
   override write(p: FramePacket): void {
@@ -160,14 +181,39 @@ export class IonCards extends VehicleCards {
   }
 
   /** The closing rim follows the ground and stays above the roof of an elevated target. */
-  private rim(f: Frame, x: number, y: number, z: number, radius: number, wide: number, sides: number, alpha: number): void {
+  private rim(f: Frame, x: number, y: number, z: number, radius: number, wide: number, sides: number, alpha: number, day: number): void {
     const step = TAU / sides, length = 2.95 * radius * Math.sin(step / 2);
-    const floor = y + f.cam.y - f.world.hf.heightAt(x + f.cam.x, z + f.cam.z) > 0.75 ? 0 : -8;
+    const tint = dayTint(CORAL, 0xff7f96ff, day);
+    const ground = f.world.hf, wy = y + f.cam.y;
+    const floor = wy - ground.heightAt(x + f.cam.x, z + f.cam.z) > 0.75 ? 0 : -8;
+    const radial = Math.max(0.34 * radius, 2.2 * wide);
+    const pixel = 2 * Math.tan(f.cam.fovY / 2) / Math.max(1, f.viewHeight);
     for (let i = 0; i < sides; i++) {
       const a = (i + 0.5) * step, dx = Math.cos(a), dz = Math.sin(a);
       const mx = x + radius * dx, mz = z + radius * dz;
-      const rise = clamp(f.world.hf.heightAt(mx + f.cam.x, mz + f.cam.z) - (y + f.cam.y), floor, 8);
-      this.stroke(mx, y + rise + 0.35, mz, -dz * length, 0, dx * length, wide, CORAL, alpha, DETAIL_POOL);
+      const wx = mx + f.cam.x, wz = mz + f.cam.z;
+      const rise = clamp(ground.heightAt(wx, wz) - wy, floor, 8);
+      const my = y + rise + 0.35, tx = -dz * length, tz = dx * length;
+      if (day === 0) {
+        this.stroke(mx, my, mz, tx, 0, tz, wide, CORAL, alpha, DETAIL_POOL);
+        continue;
+      }
+      const rx = dx * radial, rz = dz * radial;
+      const front = clamp(ground.heightAt(wx + rx, wz + rz) - wy, floor, 8);
+      const back = clamp(ground.heightAt(wx - rx, wz - rz) - wy, floor, 8);
+      const right = clamp(ground.heightAt(wx + tx, wz + tz) - wy, floor, 8);
+      const left = clamp(ground.heightAt(wx - tx, wz - tz) - wy, floor, 8);
+      const ry = (front - back) / 2, ty = (right - left) / 2;
+      const lift = Math.max(0, (front + back) / 2 - rise, (right + left) / 2 - rise);
+      const bx = day * ty * mz - tz * my, by = tz * mx - tx * mz, bz = tx * my - day * ty * mx;
+      const n = Math.hypot(bx, by, bz) || 1, project = (rx * bx + ry * by + rz * bz) / n;
+      const sign = project < 0 ? -1 : 1;
+      // At a grazing angle a ground band thins to a line. Lift its feather clear of the sand.
+      const missing = Math.max(0, 1.25 * pixel * Math.hypot(mx, my, mz) - Math.abs(project));
+      const face = ((1 - day) * wide + day * missing) / n;
+      this.card(mx, my + day * (lift + Math.abs(by / n) * missing), mz, tx, ty * day, tz,
+        bx * face + sign * rx * day, by * face + sign * ry * day, bz * face + sign * rz * day,
+        tint, alpha * (1 - 0.56 * day), DETAIL_POOL, 255);
     }
   }
 
@@ -175,27 +221,31 @@ export class IonCards extends VehicleCards {
   sky(f: Frame, x: number, y: number, z: number, r: number, seconds: number, wave: number, phase: number): boolean {
     const sides = Math.max(16, ionDetail(f.tier).sides);
     const step = TAU / sides, length = 2.45 * r * Math.sin(step / 2);
-    const wide = skyWidth(r), power = skyStrength(seconds, wave), before = this.count;
+    const day = ionDay(f.packet.light), gain = f.tier.post?.mirage ? 0.18 : 0.48;
+    const width = skyWidth(r), wide = width * (1 + gain * day);
+    const power = skyStrength(seconds, wave) * (1 + gain * day), before = this.count;
+    const tint = wave === 1 ? dayTint(0xffdcab91, 0xffffab93, day) : ICE;
     for (let i = 0; i < sides; i++) {
       const a = (i + 0.5) * step, dx = Math.cos(a), dz = Math.sin(a);
-      const crest = crestRadius(r, wide, a, seconds, phase);
+      const crest = crestRadius(r, width, a, seconds, phase);
       const mx = x + crest * dx, mz = z + crest * dz;
       if (!seesPatch(f, mx, y, mz, dx, dz, wide, length)) continue;
       const light = power * (0.82 + 0.18 * Math.cos(2 * a - phase + wave));
       this.card(mx, y, mz, dx * wide, 0, dz * wide, -dz * length, 0, dx * length,
-        wave === 1 ? 0xffdcab91 : ICE, light, wave === 1 ? DETAIL_POOL : DETAIL_GLOW, wave === 1 ? 255 : 3 * GLOW_STEPS);
+        tint, light, wave === 1 ? DETAIL_POOL : DETAIL_GLOW, wave === 1 ? 255 : 3 * GLOW_STEPS);
     }
     return this.count > before;
   }
 
   warning(f: Frame, x: number, y: number, z: number, r: number, high: number, pixel: number, disc: number, u: number, left: number, seconds: number, duration: number, phase: number): void {
-    const detail = ionDetail(f.tier), distance = Math.hypot(x, z), circle = warnRadius(r, u);
+    const day = ionDay(f.packet.light), detail = ionDetail(f.tier), distance = Math.hypot(x, z), circle = warnRadius(r, u);
     const inside = f.eye ? 1 : insideShare(distance, circle), pulse = ringPulse(u, duration);
     const wide = Math.max(pixel * 3, Math.min(1.1 + 2.0 * u + 0.015 * distance, 0.20 * distance));
     this.column(x, y, z, wide, high, CORAL, (0.49 + 0.20 * u) * inside * left);
-    this.card(x, y + disc + 0.25, z, 0, 0, r, r, 0, 0, CORAL, (0.36 + 0.16 * u) * left, DETAIL_POOL, 255);
+    this.card(x, y + disc + 0.25, z, 0, 0, r, r, 0, 0, dayTint(CORAL, 0xff839fff, day),
+      (0.36 + 0.16 * u) * left * (1 - 0.27 * day), DETAIL_POOL, 255);
     this.dot(x, y + 0.45, z, Math.max(Math.min(0.30 * r, 0.35 * Math.hypot(x, y, z)), pixel * 2), APRICOT, 0.60 * left);
-    this.rim(f, x, y, z, circle, Math.max(0.1 * r, pixel, 0.6), detail.sides, (0.48 + 0.10 * u + 0.15 * pulse) * left);
+    this.rim(f, x, y, z, circle, Math.max(0.1 * r, pixel, 0.6), detail.sides, (0.48 + 0.10 * u + 0.15 * pulse) * left, day);
     for (let i = 0; i < detail.wisps; i++) {
       const t = fract(i / detail.wisps + seconds * (0.27 + 0.10 * u) + phase / TAU);
       const a = i * 2.4 + phase + 1.7 * t;
@@ -204,32 +254,39 @@ export class IonCards extends VehicleCards {
         -0.09 * spread * Math.cos(a), 3 + 5 * t, -0.09 * spread * Math.sin(a), Math.max(0.45, 0.72 * pixel), APRICOT,
         (0.45 + 0.25 * u) * Math.sin(Math.PI * t) * left * inside);
     }
+    if (day > 0) this.card(x, y + disc + 0.26, z, 0, 0, 0.62 * r, 0.62 * r, 0, 0,
+      0xff839fff, (0.15 + 0.04 * u) * left * day, DETAIL_POOL, 255);
   }
 
-  strike(f: Frame, x: number, y: number, z: number, radius: number, high: number, pixel: number, seconds: number, phase: number): void {
-    const detail = ionDetail(f.tier), t = seconds / BEAM_SECONDS;
+  strike(f: Frame, x: number, y: number, z: number, radius: number, high: number, pixel: number, seconds: number, phase: number, overlay?: IonCards): void {
+    const day = ionDay(f.packet.light), detail = ionDetail(f.tier), t = seconds / BEAM_SECONDS;
     const power = (0.55 + 0.45 * Math.min(1, seconds / 0.035)) * Math.min(1, (1 - t) / 0.30);
     const wide = Math.max(0.42 * Math.min(radius, 22), pixel * 2), hot = coreShare(seconds, phase);
-    this.column(x, y, z, wide, high, BLUE, power * 0.63);
-    this.column(x, y, z, 0.40 * wide, high, WHITE, power * hot);
+    const lift = day * Math.min(1, Math.hypot(x, z) / 18);
+    const sheath = Math.max(wide * (1 + lift), pixel * (2 + 3 * lift));
+    const core = 0.40 * wide * (1 + 0.70 * lift);
+    this.column(x, y, z, sheath, high, dayTint(BLUE, 0xffff961a, day), power * 0.63 * (1 + 0.55 * day));
+    this.column(x, y, z, core, high, WHITE, power * hot * (1 + 0.26 * day));
     const coil = Math.min(high, COIL_HIGH);
     for (let i = 0; i < 3; i++) {
       const h = 1 - fract(seconds * 2.4 + i / 3 + phase / TAU);
-      this.stroke(x, y + coil * h, z, 0, 0.10 * coil, 0, 0.52 * wide, ICE, power * Math.sin(Math.PI * h));
+      this.stroke(x, y + coil * h, z, 0, 0.10 * coil, 0, 0.52 * wide * (1 + 0.50 * lift), ICE, power * Math.sin(Math.PI * h) * (1 + 0.28 * day));
     }
     for (let j = 0; j < detail.lanes; j++) {
       let px = x, py = y, pz = z;
       for (let i = 1; i <= detail.steps; i++) {
         const h = i / detail.steps, angle = strandAngle(h, seconds, phase + TAU * j / detail.lanes);
-        const spread = (0.13 + 0.55 * Math.sin(Math.PI * h) ** 0.65) * Math.min(radius, 22);
+        const spread = (0.13 + 0.55 * Math.sin(Math.PI * h) ** 0.65) * Math.min(radius, 22) * (1 + 0.18 * lift);
         const qx = x + spread * Math.cos(angle), qy = y + coil * h * (0.52 + 0.48 * h), qz = z + spread * Math.sin(angle);
         this.stroke((qx + px) / 2, (qy + py) / 2, (qz + pz) / 2, (qx - px) * 0.93, (qy - py) * 0.93, (qz - pz) * 0.93,
-          Math.max(0.13 * wide, 0.70 * pixel), j === 1 ? VIOLET : ICE, power * (0.70 + 0.23 * Math.sin(angle - seconds * 10)));
+          Math.max(0.13 * wide, 0.70 * pixel) * (1 + 1.55 * lift), j === 1 ? VIOLET : ICE,
+          power * (0.70 + 0.23 * Math.sin(angle - seconds * 10)) * (1 + 0.45 * day));
         px = qx; py = qy; pz = qz;
       }
     }
-    const bulge = Math.max(radius * bulgeShare(seconds), pixel * 2);
-    this.dot(x, y + bulge * 0.65, z, bulge * 1.28, BLUE, power * 0.77, DETAIL_POOL);
-    this.dot(x, y + bulge * 0.65, z, bulge * 0.70, ICE, power * hot);
+    const bulge = ionBulge(radius, pixel, seconds, day);
+    this.dot(x, y + bulge * 0.65, z, bulge * 1.28, dayTint(BLUE, 0xfff4a23d, day), power * 0.77 * (1 + 0.26 * day), DETAIL_POOL);
+    this.dot(x, y + bulge * 0.65, z, bulge * 0.70, ICE, power * hot * (1 + 0.32 * day));
+    if (day > 0) overlay?.dot(x, y + bulge * 0.72, z, bulge, 0xffffde91, 0.75 * power * day, DETAIL_POOL);
   }
 }

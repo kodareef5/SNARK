@@ -2,7 +2,7 @@
 import { TICK_RATE } from "../../../../shared/coords.ts";
 import type { IonKept } from "../../ion.ts";
 import type { IonShown } from "../../ion-part.ts";
-import { BEAM_SECONDS, ION_DRAWN, IonCards, PIXELS_LEAST, RIPPLE_HIGH, RIPPLE_SECONDS, SKY_HIGH, SKY_WAVES, bulgeShare, skyLenses, skyRadius, skyWidth } from "../ion-light.ts";
+import { BEAM_SECONDS, ION_DRAWN, IonCards, PIXELS_LEAST, RIPPLE_HIGH, RIPPLE_SECONDS, SKY_HIGH, SKY_WAVES, ionBulge, ionDay, skyLenses, skyRadius, skyWidth } from "../ion-light.ts";
 import type { Mirage } from "../mirage.ts";
 import { DETAIL, DETAIL_FLOATS, DRAW_BLEND, MIRAGE_AT, PASS_FAR } from "../packet.ts";
 import type { Frame } from "../pass.ts";
@@ -48,6 +48,7 @@ export function ionLook(k: IonKept, tick: number, out: IonLook): number {
 export class IonPass {
   shown: IonShown | null = null;
   readonly cards = new IonCards();
+  readonly impact = new IonCards(ION_DRAWN);
   warnings = 0;
   strikes = 0;
   ripples = 0;
@@ -55,6 +56,7 @@ export class IonPass {
   mirages = 0;
   first = 0;
   private held = 0;
+  private impactPasses = 0;
   private readonly chosen = new Int32Array(ION_DRAWN);
   private readonly gap = new Float64Array(ION_DRAWN);
   private readonly lingering = new Uint8Array(ION_DRAWN);
@@ -64,12 +66,18 @@ export class IonPass {
 
   constructor(air: Mirage) { this.air = air; }
 
+  get count(): number { return this.cards.count + this.impact.count; }
+
   update(f: Frame): void {
     this.cards.begin();
+    this.impact.begin();
+    this.impactPasses = 0;
     this.warnings = this.strikes = this.ripples = this.draws = this.mirages = this.held = 0;
     const shown = this.shown;
     if (!shown) return;
     const cam = f.cam, tick = shown.tick, list = shown.strikes;
+    const day = ionDay(f.packet.light);
+    const pixel = PIXELS_LEAST * 2 * Math.tan(cam.fovY / 2) / Math.max(1, f.viewHeight);
     let count = 0;
     for (let i = 0; i < list.length; i++) {
       const k = list[i]!;
@@ -77,7 +85,7 @@ export class IonPass {
       if (stage === ION_NONE) continue;
       const x = k.x - cam.x, y = k.y - cam.y, z = k.z - cam.z;
       const d = Math.hypot(x, y, z);
-      const r = Math.max(20, 2 * k.radius);
+      const r = Math.max(20, 2 * k.radius + (stage === ION_WARNING ? day * (0.8 * k.radius + 4 * pixel * d) : 0));
       const column = stage !== ION_RIPPLING && cam.boxVisible(x - r, y - r, z - r, x + r, y + SKY_HIGH + r, z + r);
       if (!column) {
         if (stage === ION_WARNING) continue;
@@ -103,7 +111,6 @@ export class IonPass {
       this.gap[at] = d;
       count = Math.min(ION_DRAWN, count + 1);
     }
-    const pixel = PIXELS_LEAST * 2 * Math.tan(cam.fovY / 2) / Math.max(1, f.viewHeight);
     for (let i = 0; i < count; i++) {
       const k = list[this.chosen[i]!]!, x = k.x - cam.x, y = k.y - cam.y, z = k.z - cam.z;
       const high = f.eye ? Math.min(SKY_HIGH, Math.max(4, -0.15 * y)) : SKY_HIGH;
@@ -117,9 +124,9 @@ export class IonPass {
         const s = this.look.since;
         const visible = f.eye ? radius : Math.min(radius, Math.max(0.6, 0.55 * Math.hypot(x, z)));
         if (this.look.stage === ION_STRIKING) {
-          this.cards.strike(f, x, y, z, visible, high, least, s, phase);
+          this.cards.strike(f, x, y, z, visible, high, least, s, phase, this.impact);
           if (f.tier.post?.mirage) {
-            const bulge = Math.max(visible * bulgeShare(s), 2 * least);
+            const bulge = ionBulge(visible, least, s, day);
             this.bulgeAir(f, x, y + 0.65 * bulge, z, bulge, 0.77 * Math.min(1, (BEAM_SECONDS - s) / 0.12));
           }
           this.strikes++;
@@ -134,8 +141,11 @@ export class IonPass {
       }
     }
     this.held = this.cards.count ? 2 : 0;
-    f.put.hold(this.held);
+    if (this.impact.count) this.impactPasses = this.impact.passes(cam);
+    f.put.hold(this.held + this.impactDraws);
   }
+
+  private get impactDraws(): number { return this.impactPasses === 3 ? 2 : Number(this.impactPasses !== 0); }
 
   private bulgeAir(f: Frame, x: number, y: number, z: number, radius: number, strength: number): void {
     const cam = f.cam;
@@ -165,8 +175,18 @@ export class IonPass {
       if (ranges & (1 << PASS_FAR)) f.packet.farHalf = false;
     }
     this.cards.write(f.packet);
+    this.impact.write(f.packet);
     const passes = this.cards.passes(f.cam);
     f.put.drawDetails(this.first, this.cards.count, DRAW_BLEND, passes);
     this.draws = passes === 3 ? 2 : 1;
+  }
+
+  /** The sunlit cap shines through the blast's dust and still tests against solid ground and structures. */
+  drawImpact(f: Frame): void {
+    if (!this.impactPasses) return;
+    const draws = this.impactDraws;
+    f.put.release(draws);
+    f.put.drawDetails(this.first + this.cards.count, this.impact.count, DRAW_BLEND, this.impactPasses);
+    this.draws += draws;
   }
 }
