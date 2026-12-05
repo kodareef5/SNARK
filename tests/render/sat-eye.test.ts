@@ -5,16 +5,16 @@ import { expect, test } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { magnification } from "../../client/core/optics.ts";
 import { FAR_BUFFER } from "../../client/core/render/far.ts";
-import { FRAME, type FramePacket } from "../../client/core/render/packet.ts";
+import { FRAME, TRANSIENT_BUFFER, type FramePacket } from "../../client/core/render/packet.ts";
 import { BASE_FOV, DOWN, EYE_HIGHEST, EYE_LOWEST, EYE_RATIO, EYE_SHADOW, eyeView, satEye } from "../../client/core/render/sat-eye.ts";
 import { CHUNK_SIZE } from "../../shared/coords.ts";
 import { castle, farWorld, type FarWorld } from "../fixtures/farworld.ts";
 
 const ASPECT = 16 / 9;
-const CHUNKS = 32;
+const CHUNKS = 16;
 const MIDDLE = (CHUNKS * CHUNK_SIZE) / 2;
 
-/** A lit map 2 km a side, a castle sent far in its middle, the eye over it with `ground` metres in the picture's height. */
+/** A lit map 1 km a side, a castle sent far in its middle, the eye over it with `ground` metres in the picture's height. */
 function overhead(ground: number, eye = true, tier = "medium"): FarWorld {
   const w = farWorld({ chunks: CHUNKS, width: 160, height: 90, tier: tierOf(tier) });
   castle(w, MIDDLE + 20, MIDDLE + 20);
@@ -74,6 +74,20 @@ test("the eye draws far bases from 30 km, which a camera without it leaves out",
   w.scene.eye = false;
   for (let k = 0; k < 4; k++) w.frame();
   expect(bases(w.frame())).toBe(0);
+});
+
+test("from 30 km the sea runs past the map's edges on low poly too", () => {
+  const sea = (eye: boolean): number => {
+    const w = overhead(16000, eye, "lowpoly");
+    w.hf.seaLevel = -50;
+    const p = w.frame();
+    let tiles = 0;
+    for (let d = 0; d < p.drawCount; d++) if (p.drawBuffer[d] === TRANSIENT_BUFFER) tiles = Math.max(tiles, p.drawInstances[d]!);
+    return tiles;
+  };
+  // The map is 1 km a side: one of the sea's kilometre tiles.
+  expect(sea(false)).toBe(1);
+  expect(sea(true)).toBeGreaterThan(100);
 });
 
 test("one shadow cascade round the picture's middle under 150 m of height over zoom, none over it", () => {
