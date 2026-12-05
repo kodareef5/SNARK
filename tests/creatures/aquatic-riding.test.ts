@@ -76,6 +76,11 @@ test("a faster ascent buys a higher arc and charges the launch once", () => {
     }
     expect(launches).toBe(1);
     expect(b.mode).toBe(MODE_SWIM);
+    expect(b.regenWait).toBe(p.breach!.regenTicks);
+    for (let i = 0; i < p.breach!.regenTicks; i++) tick(0, 0);
+    expect(b.stamina).toBe(paid);
+    tick(0, 0);
+    expect(b.stamina).toBe(paid + p.staminaRegen);
     return peak;
   };
   expect(fly(8)).toBeGreaterThan(fly(3) + 2);
