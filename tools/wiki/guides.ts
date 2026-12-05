@@ -68,6 +68,10 @@ export const GUIDES: readonly Guide[] = [
         ["Snap ", ref("piece_wall_thatch"), " pieces to the foundation. While previewing a wall, press R to cycle its variants and choose a doorway. Fit a ", ref("piece_door_thatch"), " in the doorway and place ", ref("piece_ceiling_thatch"), " above the walls."],
         ["Hold E on one of your structures to see its actions. Pieces need support. Taking out the base of a wall can bring the pieces it supports down with it."],
       ] },
+      { id: "hang-a-tv", title: "Hang and tune a TV", steps: [
+        ["Craft a ", ref("piece_tv_wall"), " at a fabricator. Aim at either face of your tribe's wall where the whole set fits, then place it. Picking up the wall returns the TV. Breaking the wall destroys it."],
+        ["Use Tune on the set to choose a channel or switch it off. Choose Show the server's channel to follow the programme set on the Screens page."],
+      ] },
       { id: "store-and-respawn", title: "Store supplies and choose where to respawn", steps: [
         ["Place a ", ref("piece_storage_box"), " for supplies. A ", ref("piece_sleeping_bag"), " gives the survivor who placed it a single respawn. Place a ", ref("piece_bed"), " on a floor for a reusable respawn point with a cooldown."],
       ] },
