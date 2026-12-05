@@ -94,14 +94,23 @@ address on port 443 and the directories:
 ```sh
 SNARK_DIRECTORY_URL="https://one.example/directory https://two.example/directory" \
   bun server/main.ts --public-url https://play.example.org/miami --db var/world.db
+bun server/main.ts --list --public-url https://play.example.org/miami --db var/world.db   # the official list, once there is one
 ```
 
-It announces itself every minute. The directory then reads the world's `entry-world.json`
-itself, so a listing shows only what the world says. A listing goes offline three minutes after
-its last announcement and is dropped after a week. The card's PvE or PvP, blurb, Discord invite
-and tags come from ARK's `serverPVE` and from `ServerDescription`, `DiscordUrl` and
+It announces itself as often as each directory asks, a minute unless the directory says
+otherwise. The directory then reads the world's `entry-world.json` itself, so a listing shows
+only what the world says, with its map and release. A listing goes offline after three missed
+announcements and is dropped after a week; one at a quick tunnel's address is dropped as soon
+as it is offline. A host name has room for 16 listings. The card's PvE or PvP, blurb, Discord
+invite and tags come from ARK's `serverPVE` and from `ServerDescription`, `DiscordUrl` and
 `ServerTags` in `[SnarkSettings]`.
 
-`--directory` makes a world host a directory of its own at `/directory`. Its file is
-`<save>.directory.sqlite`, or `directory.sqlite` in a cluster's folder.
-`bun server/directory.ts <file>` lists what it holds, and `hide <address>` keeps a world out.
+A directory is a world's own (`--directory`, at `/directory`) or a host by itself:
+
+```sh
+bun server/directory.ts var/directory.sqlite serve --port 8790 --site <folder>
+bun server/directory.ts var/directory.sqlite                      # every world, with its marks
+bun server/directory.ts var/directory.sqlite feature <address>    # or unfeature, hide, show, remove
+```
+
+A world's own file is `<save>.directory.sqlite`, or `directory.sqlite` in a cluster's folder.

@@ -35,7 +35,9 @@ and V8. `tools/check.ts` rejects `Math.sin`, `**`, `Date.now` and the like there
 
 The files at the top level are small shared pieces: ids, coordinates, seeded randomness,
 hashing, and the shapes of admin and console messages. The helicopter autopilot in `autopilot.ts`
-turns Cast helicopter goals into rotor controls.
+turns Cast helicopter goals into rotor controls. `directory.ts` is the server list: it alone uses
+the web's `fetch`, `URL` and `Response`, and is given its SQL store, so it runs on Bun and in a
+Worker (`server/directory.ts`).
 
 The protocol version is a hash of the `.ts` files here, in `server/` and in `client/core/`.
 After a change, rebuild the client and restart the server.
