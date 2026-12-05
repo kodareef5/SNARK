@@ -1,7 +1,7 @@
 // The server list on a Cloudflare Worker, one worked example of a host (site/README.md). A Durable Object keeps the
 // list in its SQLite store, and Cloudflare serves the site's files before the Worker is asked.
 
-import { ServerDirectory, jsonOf, keeperVerbs, readWorld, type Catalog } from "../../shared/directory.ts";
+import { RESTING, Refused, ServerDirectory, askedOf, keeperVerbs, listingAddress, readWorld, requesterOf, unasked, type Catalog } from "../../shared/directory.ts";
 import type { DurableObjectNamespace, DurableObjectState } from "./cloudflare.d.ts";
 
 /** The Worker's bindings, as wrangler.jsonc names them. */
@@ -33,6 +33,9 @@ export async function keeperKey(set: string | undefined, authorization: string |
 }
 
 const told = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store" } });
+/** What a requester is told when the list or its store fails: never the store's own words. */
+const resting = (open = false) => Response.json({ error: RESTING }, { status: 503, headers: { "cache-control": "no-store", ...(open ? { "access-control-allow-origin": "*" } : {}) } });
+const NOT_KEEPER = { error: "Not the keeper's key." };
 
 /** The list: one object for every request, with its worlds in the object's SQLite store. */
 export class ListObject {
@@ -52,40 +55,71 @@ export class ListObject {
     this.directory = new ServerDirectory(() => catalog, readWorld, Number(env.AGAIN));
     this.key = env.OPERATOR_KEY;
   }
+  /** A throw here, as when the store refuses, reaches the Worker, which words it. */
   async fetch(request: Request): Promise<Response> {
-    const requester = request.headers.get("cf-connecting-ip") ?? "";
+    const requester = requesterOf(request.headers.get("cf-connecting-ip") ?? "");
     if (request.method !== "POST" || new URL(request.url).pathname !== "/directory") return this.directory.answer(request, requester);
     // What the POST asks is read from a copy, so the list reads its own and words its own refusals.
-    const said = (await jsonOf(request.clone().body, 4096).catch(() => null)) as { action?: unknown; address?: unknown } | null;
-    const verb = typeof said?.action === "string" ? keeperVerbs.get(said.action) : undefined;
+    const said = await askedOf(request.clone()).catch(() => null);
+    const verb = said ? keeperVerbs.get(said.action) : undefined;
     if (!verb && said?.action !== "worlds") return this.directory.answer(request, requester);
-    if (!(await keeperKey(this.key, request.headers.get("authorization")))) return told({ error: "Not the keeper's key." }, 403);
-    if (!verb) return told({ worlds: this.directory.worlds() });
-    if (typeof said!.address !== "string") return told({ error: "Name a world's address as the list shows it." }, 400);
+    if (!(await keeperKey(this.key, request.headers.get("authorization")))) return told(NOT_KEEPER, 403);
+    if (!verb) return told({ worlds: this.directory.worlds(), bans: this.directory.bans() });
+    if (typeof said!.address !== "string") return told({ error: "Name a world's address as the list shows it, or a host name to ban." }, 400);
     return told({ done: verb(this.directory, said!.address) });
+  }
+}
+
+/** Why a POST need not reach the list, in the words the list would use; null for one the list must see. */
+async function unfit(request: Request, key: string | undefined): Promise<Response | null> {
+  try {
+    const said = await askedOf(request.clone());
+    if (said.action === "announce") {
+      listingAddress(said.address);
+      return null;
+    }
+    if (said.action !== "worlds" && !keeperVerbs.has(said.action)) throw new Refused("Unknown directory action.");
+    return (await keeperKey(key, request.headers.get("authorization"))) ? null : told(NOT_KEEPER, 403);
+  } catch (e) {
+    return told({ error: e instanceof Refused ? e.message : "Invalid directory request." }, 400);
   }
 }
 
 /** The Worker: /directory and /worlds.json from the one list, by the clock `now`. */
 export function listWorker(now: () => number = Date.now) {
-  /** What the list last answered a GET of each path, and until when that is the answer. */
-  const kept = new Map<string, { until: number; body: string; headers: Headers }>();
+  /** What the list last answered a GET of each path, and until when it is not asked again. One with no body is a list that did not answer. */
+  const kept = new Map<string, { until: number; body?: string; headers?: Headers }>();
   return {
     async fetch(request: Request, env: Env): Promise<Response> {
       const { pathname } = new URL(request.url);
       // Cloudflare has looked for a file of the site by now, and found none.
       if (pathname !== "/directory" && pathname !== "/worlds.json") return new Response("not found", { status: 404 });
+      // What needs no list is answered here, and costs the list's object none of its day.
+      const early = unasked(request.method, pathname) ?? (request.method === "POST" ? await unfit(request, env.OPERATOR_KEY) : null);
+      if (early) return early;
       const list = env.LIST.get(env.LIST.idFromName("list"));
-      if (request.method !== "GET") return list.fetch(request);
-      let had = kept.get(pathname);
-      if (!had || had.until <= now()) {
+      const had = kept.get(pathname);
+      const last = () => (had?.body === undefined ? resting(true) : new Response(had.body, { headers: had.headers! }));
+      try {
+        if (request.method !== "GET") return await list.fetch(request);
+        if (had && had.until > now()) return last();
+        // Set before the list is asked, so whoever comes meanwhile is answered with what was kept and a crowd is one request.
+        if (had) had.until = now() + KEEP_MS;
         const res = await list.fetch(request);
-        if (res.status !== 200) return res;
-        const headers = new Headers(res.headers);
-        headers.set("cache-control", `public, max-age=${KEEP_MS / 1000}`);
-        kept.set(pathname, (had = { until: now() + KEEP_MS, body: await res.text(), headers }));
+        if (res.status === 200) {
+          const headers = new Headers(res.headers);
+          headers.set("cache-control", `public, max-age=${KEEP_MS / 1000}`);
+          const fresh = { until: now() + KEEP_MS, body: await res.text(), headers };
+          kept.set(pathname, fresh);
+          return new Response(fresh.body, { headers });
+        }
+      } catch {
+        // The object could not be reached, which is told as the list's own failure is.
+        if (request.method !== "GET") return resting();
       }
-      return new Response(had.body, { headers: had.headers });
+      // The list did not answer: its last answer goes on, and with none the next GETs do not ask it either.
+      if (!had) kept.set(pathname, { until: now() + KEEP_MS });
+      return last();
     },
   };
 }
