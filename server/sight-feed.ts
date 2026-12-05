@@ -1,7 +1,8 @@
 // What each session may be sent of other tribes' bases: a piece in a closed room goes to a stranger only once they can
 // see into that room (server/sight.ts); until then its rows are owed, and the room's slots are sent when it comes into
 // sight. What a session was sent stays with it: a room it saw and that shut again keeps what it held then, and what
-// changes inside while it cannot see is owed. Members, allies and admins are sent the whole base.
+// changes inside while it cannot see is owed. Members, allies and admins are sent the whole base. A session whose eye is
+// away from its body (server/remote-eye.ts) is sent no closed room of a stranger's base, and nothing its body saw is used.
 
 import type { Trust } from "./trust.ts";
 import type { Registry } from "../shared/content/registry.ts";
@@ -49,6 +50,14 @@ interface Watch {
   readonly owed: Map<number, Set<number>>;
   /** Chunks with owed rows it may now be sent. */
   readonly reveal: Set<number>;
+  /** Its eye was away when last synced: what it was owed then is looked at again once its eye is home. */
+  away: boolean;
+}
+
+/** Whether base `b` holds a chunk of `owed`. */
+function holdsAny(b: BaseRegions, owed: Map<number, Set<number>>): boolean {
+  for (const chunk of owed.keys()) if (b.holds(chunk)) return true;
+  return false;
 }
 
 export class SightFeed {
@@ -71,6 +80,8 @@ export class SightFeed {
   private readonly tick: () => number;
   private linesTick = -1;
   private linesFrom = 0;
+  /** Whether a session's eye is away from its body; the host sets it from the eye registry. */
+  away: (c: Client) => boolean = () => false;
 
   constructor(world: CollisionWorld & { readonly structs: StructureStore; readonly reg: Registry; readonly ents: EntityStore; readonly dims: MapDims; readonly trust: Trust }, rooms: BaseRooms, teamOf: (c: Client) => number) {
     this.structs = world.structs;
@@ -91,7 +102,7 @@ export class SightFeed {
 
   private watch(c: Client): Watch {
     let w = this.watches.get(c);
-    if (!w) this.watches.set(c, (w = { bases: new Map(), owed: new Map(), reveal: new Set() }));
+    if (!w) this.watches.set(c, (w = { bases: new Map(), owed: new Map(), reveal: new Set(), away: false }));
     return w;
   }
 
@@ -123,7 +134,8 @@ export class SightFeed {
   private seen(c: Client, b: BaseRegions, w: Watch, ask = false): Uint8Array {
     const body = c.body;
     let s = w.bases.get(b.frame.gid);
-    if (s !== undefined && s.pose === b.frame.poseVersion && (!ask || this.fresh(c, b, s))) return s.rooms.length >= b.rooms ? s.rooms : grownTo(s.rooms, b.rooms);
+    // An answer of another flood numbers other rooms: it is asked again.
+    if (s !== undefined && s.pose === b.frame.poseVersion && s.version === b.version && (!ask || this.fresh(c, b, s))) return s.rooms.length >= b.rooms ? s.rooms : grownTo(s.rooms, b.rooms);
     const [eye, camera] = this.eyes as [Eye, Eye];
     [eye.x, eye.y, eye.z] = [body.x, body.y + EYE_UP, body.z];
     [camera.x, camera.y, camera.z] = [body.x, body.y + CAMERA_UP, body.z];
@@ -144,6 +156,7 @@ export class SightFeed {
     if (!t || t.kind[slot] === 0 || this.trusts(c, t.owner[slot]!)) return false;
     const at = this.rooms.pieceIn(chunk * 65536 + slot, this.where);
     if (!at.base || at.rooms.length === 0 || this.trusts(c, at.base.frame.team)) return false;
+    if (this.away(c)) return true;
     const rooms = this.seen(c, at.base, this.watch(c));
     for (const r of at.rooms) if (rooms[r] === 1) return false;
     return true;
@@ -175,8 +188,21 @@ export class SightFeed {
 
   /** A body inside a hidden room gets neither a snapshot row nor distant lights. */
   hidesBody(c: Client, id: number, tick: number, team = this.teamOf(c)): boolean {
+    const at = this.strangeRoom(c, id, tick, team);
+    if (at === 0) return false;
+    if (this.away(c)) return true;
+    return this.seen(c, this.rooms.of(Math.floor(at / 65536))!, this.watch(c))[(at % 65536) - 1] !== 1;
+  }
+
+  /** Whether body `id` stands in a room of a base `c` does not trust, whatever `c` sees: the rule for an eye away. */
+  inStrangeRoom(c: Client, id: number, tick: number, team = this.teamOf(c)): boolean {
+    return this.strangeRoom(c, id, tick, team) !== 0;
+  }
+
+  /** The base gid times 65536 plus the room and 1 that body `id` stands in, where `c` does not trust that base; else 0. */
+  private strangeRoom(c: Client, id: number, tick: number, team: number): number {
     const ents = this.ents;
-    if (id === c.ent || (c.admin && !c.strangerSight) || this.trust.maySeeInside(team, ents.team[id]!)) return false;
+    if (id === c.ent || (c.admin && !c.strangerSight) || this.trust.maySeeInside(team, ents.team[id]!)) return 0;
     if (tick !== this.bodyTick) {
       this.bodyIn.clear();
       this.bodyTick = tick;
@@ -188,10 +214,9 @@ export class SightFeed {
       at = where.base && where.rooms.length > 0 ? where.base.frame.gid * 65536 + where.rooms[0]! + 1 : 0;
       this.bodyIn.set(id, at);
     }
-    if (at === 0) return false;
+    if (at === 0) return 0;
     const b = this.rooms.of(Math.floor(at / 65536));
-    if (!b || this.trusts(c, b.frame.team)) return false;
-    return this.seen(c, b, this.watch(c))[(at % 65536) - 1] !== 1;
+    return !b || this.trusts(c, b.frame.team) ? 0 : at;
   }
 
   /** Notes that `c` was not sent the row of `slot` in `chunk`. */
@@ -218,19 +243,37 @@ export class SightFeed {
     w?.reveal.delete(chunk);
   }
 
-  /** Before `c`'s chunks are sent: asks again what it sees of the bases it has asked of or is owed rows of, a few a tick. */
+  /**
+   * Before `c`'s chunks are sent: asks again what it sees of the bases it has asked of or is owed rows of, a few a tick,
+   * and forgets the bases its body went out of reach of. Nothing is asked while its eye is away.
+   */
   sync(c: Client): void {
     const w = this.watches.get(c);
-    if (!w || (w.owed.size === 0 && w.bases.size === 0)) return;
+    if (!w) return;
+    if (this.away(c)) {
+      w.away = true;
+      return;
+    }
+    if (w.away) {
+      w.away = false;
+      for (const chunk of w.owed.keys()) w.reveal.add(chunk);
+    }
+    if (w.owed.size === 0 && w.bases.size === 0) return;
     const body = c.body;
+    const reach = SIGHT_REACH * 2;
+    for (const gid of w.bases.keys()) {
+      const b = this.rooms.of(gid);
+      if (!b || Math.hypot(b.frame.ox / STRUCT_UNITS - body.x, b.frame.oz / STRUCT_UNITS - body.z) > reach) w.bases.delete(gid);
+    }
     let asked = 0;
+    const owed = w.owed.size > 0;
     for (const b of this.rooms.all()) {
       if (asked >= SIGHT_BASES || !this.linesLeft()) break;
       const s = w.bases.get(b.frame.gid);
-      if (s === undefined && ![...w.owed.keys()].some((chunk) => b.holds(chunk))) continue;
+      if (s === undefined && !(owed && holdsAny(b, w.owed))) continue;
       if (s !== undefined && this.fresh(c, b, s)) continue;
       const f = b.frame;
-      if (Math.hypot(f.ox / STRUCT_UNITS - body.x, f.oz / STRUCT_UNITS - body.z) > SIGHT_REACH * 2) continue;
+      if (Math.hypot(f.ox / STRUCT_UNITS - body.x, f.oz / STRUCT_UNITS - body.z) > reach) continue;
       this.seen(c, b, w, true);
       asked++;
     }

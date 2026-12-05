@@ -721,7 +721,9 @@ export class FieldEngine {
     const ents = this.ctx.world.ents;
     const e = c.drive >= 0 ? c.drive : c.ent;
     const has = e >= 0;
-    const bx = has ? ents.x[e]! : 0, bz = has ? ents.z[e]! : 0;
+    // Where an eye away leads the feeds, rows are told round it.
+    const eye = this.ctx.game.eyes.holder(c)?.feeds ? this.ctx.game.eyes.feedAt(c) : null;
+    const bx = eye ? eye.x : has ? ents.x[e]! : 0, bz = eye ? eye.z : has ? ents.z[e]! : 0;
     const list: number[] = [];
     for (let i = 0; i < FIELD_MOST; i++) {
       if (told.rev[i] === t.rev[i]) continue;

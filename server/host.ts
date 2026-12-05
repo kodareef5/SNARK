@@ -180,6 +180,7 @@ import { parseMap, type MapFile, type MapVehicle } from "../shared/world/mapfile
 import { Tactical } from "./tactical.ts";
 import { BaseRooms } from "./base-rooms.ts";
 import { SightFeed } from "./sight-feed.ts";
+import { SkySight } from "./may-see.ts";
 import type { ClipSet } from "../shared/anim/clip.ts";
 import { defaultLook } from "../shared/anim/look.ts";
 import { F_ALIVE, F_GROUNDED, GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../shared/sim/entities.ts";
@@ -352,6 +353,8 @@ export interface Host {
   /** Every base's closed rooms and openings, and what of them each session may be sent (server/sight-feed.ts). */
   readonly baseRooms: BaseRooms;
   readonly sight: SightFeed;
+  /** What a session whose eye is away may be sent of strangers: `maySee`, `skyOpenAt` (server/may-see.ts). */
+  readonly skySight: SkySight;
   /** The creature packages' modules, each still doing nothing. */
   readonly corpses: Corpses;
   /** Changes to a made survivor's look: cuts, dyes and remakes (server/people/look.ts). */
@@ -1119,7 +1122,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (woke.length > 0) settled.bodies += settle(world, woke, relocated);
     woke.length = 0;
   };
-  const gaze = new Gaze({ world, records, items, game, spot: (team, e, until) => tactical.spot(team, e, until), wake: wakeView });
+  const gaze = new Gaze({ world, records, items, game, spot: (team, e, until) => tactical.spot(team, e, until), unspot: (team, e) => tactical.unspot(team, e), wake: wakeView });
   const hurt = new Hurt({ world, records, survival, deadlines });
   creatures.onAdopt.on((_e, rec) => hurt.follow(rec));
   taming.bred = (rec) => breeding.subject(rec);
@@ -2688,8 +2691,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   function refillAlliedSight(c: Client | null, team: number): void {
     if (c && world.trust.alliances.alliesOf(team).size > 0) game.replication.refillAll(c);
   }
-  const sight = new SightFeed(world, baseRooms, (c) => records.byPid.get(c.pid)?.team ?? 0);
-  const roadLights = new RoadLights(world, game, urban, sight);
+  const teamOf = (c: Client): number => records.byPid.get(c.pid)?.team ?? 0;
+  const sight = new SightFeed(world, baseRooms, teamOf);
+  // An eye away from its body is held to the far rule (server/may-see.ts) in its view and the feeds that skip sight.
+  sight.away = (c) => game.eyes.away(c);
+  const skySight = new SkySight(world, sight, game.eyes, combat.fields.table, teamOf);
+  gaze.farHides = (c, e, sky) => skySight.farHides(c, e, sky);
+  mounts.targetHidden = (c, e) => game.eyes.away(c) && !skySight.maySee(c, e);
+  const roadLights = new RoadLights(world, game, urban, skySight);
   world.trust.alliances.changed.on(teams => {
     for (const c of game.clients) if (c?.active && !c.closed && teams.has(records.byPid.get(c.pid)?.team ?? 0)) game.replication.refillAll(c);
   });
@@ -3060,6 +3069,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     ...(harvest ? [{ replicate: (c: Client) => harvest.sync(c) }] : []),
     { replicate: (c) => tactical.sync(c) },
     { replicate: (c) => sight.sync(c) },
+    skySight,
     roadLights,
     { replicate: (c) => supply.sync(c) },
     { replicate: (c) => airSupport.sync(c) },
@@ -3071,7 +3081,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   ];
   // After the mating bits are masked, bodies in rooms a session does not see into are left out.
   const masked = game.replication.viewFor;
-  game.replication.viewFor = (c, cur) => sight.view(c, masked ? masked(c, cur) : cur, world.tick);
+  game.replication.viewFor = (c, cur) => skySight.view(c, sight.view(c, masked ? masked(c, cur) : cur, world.tick), world.tick);
   const tick = walk(systems);
   game.onBeforeStep = tick.beforeStep;
   game.onStep = tick.step;
@@ -3122,6 +3132,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     tactical,
     baseRooms,
     sight,
+    skySight,
     corpses,
     relook,
     loot,

@@ -7,18 +7,22 @@ import { ROAD_LIGHTS_EVERY, ROAD_LIGHTS_MOST, ROAD_LIGHTS_REACH, writeRoadLight 
 import { CH_UNRELIABLE } from "../shared/net/transport.ts";
 import { F_ALIVE, F_PROP } from "../shared/sim/entities.ts";
 import type { Client, GameServer } from "./game.ts";
-import type { SightFeed } from "./sight-feed.ts";
 import type { Urban } from "./urban.ts";
 import { worldHour, type ServerWorld } from "./world.ts";
 
 /** The feed begins inside the ordinary body's interest ring to cover a car crossing a chunk boundary. */
 const OVERLAP = 160;
 
+/** What of a stranger a session may not be told (server/may-see.ts). */
+export interface BodySight {
+  hidesBody(c: Client, id: number, tick: number): boolean;
+}
+
 export class RoadLights {
   private readonly world: ServerWorld;
   private readonly game: GameServer;
   private readonly urban: Urban;
-  private readonly sight: SightFeed;
+  private readonly sight: BodySight;
   private readonly eligible: Uint8Array;
   private readonly active: number[] = [];
   private gathered = -1;
@@ -29,7 +33,7 @@ export class RoadLights {
   private readonly sent = new WeakSet<Client>();
   private readonly due = new WeakMap<Client, number>();
 
-  constructor(world: ServerWorld, game: GameServer, urban: Urban, sight: SightFeed) {
+  constructor(world: ServerWorld, game: GameServer, urban: Urban, sight: BodySight) {
     this.world = world;
     this.game = game;
     this.urban = urban;
