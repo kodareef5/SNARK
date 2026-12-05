@@ -16,11 +16,14 @@ import { DOWN, satEye } from "../../client/core/render/sat-eye.ts";
 import { ClientSession } from "../../client/core/session.ts";
 import { ION_OWNER, IonHearing } from "../../client/core/sound/ion.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { KEY_BYTES } from "../../shared/net/protocol.ts";
 import { cueKey } from "../../shared/sound/cues.ts";
+import { OPERATOR } from "../../server/acts.ts";
+import { CMD_ION, KEY_BYTES, RESULT_OK } from "../../shared/net/protocol.ts";
 import { provingView, type ProvingView } from "../../tools/snap.ts";
 import { fillFirst } from "../fixtures/full-packet.ts";
 import { ionDraws, tellAnswer, tellOff, tellStrike, tellWarn, type IonDraw } from "../fixtures/ion.ts";
+import { eyeCamp } from "../fixtures/sky-eye.ts";
+import { id, look, screen, send, until } from "../kit/kit.ts";
 
 const [X, Z, R] = [256, 300, 10];
 const FROM = 3000, WARNING = 12 * TICK_RATE;
@@ -207,6 +210,22 @@ test("the part asks for the code once told of a strike, and hands the scene the 
   expect(scene.ionShown!.tick).toBe(FROM + 12.25);
   expect(scene.ionShown!.strikes).toBe(ionOf(s).strikes);
   expect(Scene.ion).not.toBeNull();
+});
+
+test("a strike fired on a real server is warned of and drawn in the caller's own client, then struck", () => {
+  const c = eyeCamp({ screen: true, rules: { UplinkIonCannonEnabled: true, UplinkIonCannonWarning: 2 } });
+  const { h, ada } = c;
+  expect(h.host.changePermissions(OPERATOR, { op: "grant", group: "Default", permission: "Uplink.ion" })).toBe("");
+  h.host.ion.operating = h.host.skyEye.operating;
+  h.host.items.mint(h.host.devices.byId.get(h.host.fixtures.find(c.dish)!.pid)!.rec, id("ion_charge"), 1);
+  const e = h.ent(ada), x = h.world.ents.x[e]! + 10, z = h.world.ents.z[e]! + 60;
+  expect(send(h, ada, CMD_ION, (w) => (w.uint53(0), w.f32(x), w.f32(z)))).toBe(RESULT_OK);
+  look(h, ada, { x, y: h.world.hf.heightAt(x, z), z });
+  h.run(500);
+  const app = screen(h, ada).app;
+  expect([app.ion.asked, app.scene!.ionPass!.warnings, app.scene!.ionPass!.draws]).toEqual([true, 1, WARN_DRAWS]);
+  expect(until(h, () => (app.scene!.ionPass?.strikes ?? 0) > 0, 4)).toBe(true);
+  expect(ionOf(ada).strikes[0]!.struck).toBeGreaterThan(0);
 });
 
 test("the first frame's code reaches the part and the reader but never what draws or hears a strike", () => {
