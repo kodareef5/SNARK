@@ -12,7 +12,8 @@ import { ListObject, keeperKey, listWorker, type Env } from "../../site/worker/m
 
 const ROOT = resolve(import.meta.dir, "../..");
 const KEY = "a-key-only-the-keeper-has-0123456789";
-const reef = { name: "Reef", map: "Miami", mapId: "core:miami", version: "0.0.19", players: 2, max: 10, listed: true };
+// A world names the lists it asks to be in: the Worker's as the tests reach it, by name and on this machine.
+const reef = { name: "Reef", map: "Miami", mapId: "core:miami", version: "0.0.19", players: 2, max: 10, listed: true, lists: ["list.example", "127.0.0.1"] };
 const miami = "https://play.example.org/miami/",
   tampa = "https://play.example.org/tampa/";
 const VERBS = ["hide", "show", "remove", "feature", "unfeature"];

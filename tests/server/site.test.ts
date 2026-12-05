@@ -192,6 +192,22 @@ test("a world announces to the lists it names, and is listed with its release", 
   const { version } = JSON.parse(readFileSync(join(import.meta.dir, "../../package.json"), "utf8"));
   expect(await (await get(`http://127.0.0.1:${list.port}/directory`)).json()).toMatchObject([{ address: "https://play.example.org/miami/", name: "Reef", map: "proving:1", version, players: 0, online: true, featured: false }]);
   expect(await (await get(`http://127.0.0.1:${list.port}/worlds.json`)).json()).toEqual([{ name: "Reef", map: "proving:1", mapId: "proving:1", address: "https://play.example.org/miami/", players: 0, max: 70 }]);
+  // The world names the list it announces to, by its host name. A list it did not name reads that and does not list it.
+  expect(await (await get(`http://127.0.0.1:${s.port}/miami/entry-world.json`)).json()).toMatchObject({ listed: true, lists: ["127.0.0.1"] });
+  const other = serveDirectory(":memory:", { port: 0, readFrom: (address) => readWorld(address.replace("https://play.example.org", `http://127.0.0.1:${world.port}`)) });
+  running.push(other);
+  const told = await get(`http://127.0.0.1:${other.port}/directory`, { method: "POST", headers: { "content-type": "application/json", host: "lists.example.net" }, body: JSON.stringify({ action: "announce", address: "https://play.example.org/miami/" }) });
+  expect([told.status, await told.json()]).toEqual([422, { error: "This list is lists.example.net, and the world at https://play.example.org/miami/ does not ask to be listed there." }]);
+});
+
+test("a world's own list counts an IPv6 requester by its /64", async () => {
+  const s = startServer({ hostname: "127.0.0.1", port: 0, clientDir: dir, probeScene: true, directory: true });
+  running.push(s);
+  // An address that leads to this machine is read nowhere, so each announcement is only counted.
+  const announce = (from: string) => get(`http://127.0.0.1:${s.port}/directory`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": from }, body: JSON.stringify({ action: "announce", address: "https://nothing.localhost/" }) });
+  const got = new Set<number>();
+  for (let i = 0; i < 31; i++) got.add((await announce(`2001:db8:1:2::${i.toString(16)}`)).status);
+  expect([...got, (await announce("2001:db8:1:3::1")).status]).toEqual([422, 429, 422]);
 });
 
 test("canonical links to an external world go to its announced mount", async () => {

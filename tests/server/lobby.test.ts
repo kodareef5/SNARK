@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { worldUrl } from "../../client/core/address.ts";
+import { listingsOf } from "../../client/core/directories.ts";
 import { featuredFirst, lobby, lobbyFilter, lobbyMaps, playTarget, typedAddress } from "../../client/core/lobby.ts";
 import { WIKI_FILE_MOST, buildSite, fill, siteOf, wikiTakes } from "../../tools/site.ts";
 
@@ -16,6 +17,24 @@ const row = (host: string, more: Record<string, unknown> = {}) => ({
   password: false, pve: false, about: "", discord: "", tags: {}, online: true, featured: false, since: 0, peaks: [], ...more,
 });
 const names = (worlds: readonly { name: string }[]) => worlds.map((w) => w.name);
+
+test("a list's row that cannot be read is left out, and the rows beside it are kept", () => {
+  const poison: unknown = JSON.parse('{"toString":1}');
+  const thrown = Object.defineProperty(row("thrown"), "name", { enumerable: true, get: () => { throw Error("no name"); } });
+  const got = listingsOf([
+    row("reef"),
+    // Words and counts that are neither text nor number, an address no browser's URL reads, and a row that throws when read.
+    row("odd", { name: poison }),
+    row("count", { players: poison }),
+    row("most", { max: poison }),
+    row("puny", { address: "https://xn--a.example.org/" }),
+    thrown,
+    row("mixed", { address: "https://MIXED.example.org/a/../b" }),
+    row("pier"),
+  ]);
+  // An address is kept as a browser reads it.
+  expect(got.map((w) => [w.name, w.address])).toEqual([["reef", "https://reef.example.org/"], ["mixed", "https://mixed.example.org/b/"], ["pier", "https://pier.example.org/"]]);
+});
 
 test("the lobby is loading until the lists were asked, and unreachable when none answered", () => {
   expect(lobby(undefined)).toEqual({ state: "loading", worlds: [] });

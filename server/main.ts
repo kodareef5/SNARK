@@ -1,6 +1,6 @@
 import { originAllowed } from "./origin.ts";
-import { announcing, listingAddress, openDirectory } from "./directory.ts";
-import { ABOUT_MAX, OFFICIAL_DIRECTORY, discordOf, plain, tagsOf, versionOf } from "../shared/listing.ts";
+import { announceTo, announcing, listingAddress, openDirectory, requesterOf } from "./directory.ts";
+import { ABOUT_MAX, OFFICIAL_DIRECTORY, cut, discordOf, listsOf, plain, tagsOf, versionOf } from "../shared/listing.ts";
 import type { Server, ServerWebSocket } from "bun";
 import { SurvivorAccess, entryReply } from "./survivor-access.ts";
 // bun server/main.ts [--dev] [--reports folder] [--client-dir folder] [--config dir] [--port 8787] [--host address] [--public-url https://name.example | /path] [--map file.snmap] [--db var/world.db] [--directory] [--list] [--allow-missing-content] [--restore backup-folder] [--no-backups] [--module file.ts] [--no-module name] [--cert cert.pem --key key.pem] [?Key=Value?Key2=Value2] [-Flag[=value]]
@@ -435,11 +435,15 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
   const directories = [...new Set([...(opts.directories ?? []), ...(opts.list && official ? [official] : [])])];
   const directory = [...directories, ...(listings ? ["directory"] : [])].join(" ");
   const listed = directories.length > 0 || !!listings;
+  // The host names of the lists it asks to be in: each list looks for its own in entry-world.json before it lists the world.
+  const listHosts = [...new Set(directories.flatMap((to) => { try { return [new URL(to).hostname]; } catch { return []; } }))];
+  const asksLists = listsOf(listHosts);
+  if (asksLists.length < listHosts.length) console.log(`directory: a world names ${asksLists.length} lists at most, so the rest do not list this one`);
   const self = (() => { try { return listed && opts.publicUrl ? listingAddress(opts.publicUrl).href : ""; } catch { return ""; } })();
   if (listed && !self) console.log("directory: this world is listed nowhere until --public-url gives its public HTTPS address on port 443");
   // Each list is told when it asks to be: its reply says how long to wait (directory.ts announcing).
   const stopAnnouncing = self ? announcing({
-    ...Object.fromEntries(directories.map((to) => [to, () => fetch(to,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"announce",address:self}),signal:AbortSignal.timeout(8000)}).then((r) => r.json())])),
+    ...Object.fromEntries(directories.map((to) => [to, () => announceTo(to, self)])),
     ...(listings ? { "its own list": () => listings.announce(self, "this world") } : {}),
   }) : () => {};
   const mapRoute = mapRoutes(opts.map ?? host.mapFile!, host.world.mapId, host.world.mapHash);
@@ -604,7 +608,7 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
       if (siteAdmin) return siteAdmin;
       const { at, path } = placeOf(base, url.pathname);
       if (at === "slash") return new Response(null, { status: 308, headers: { location: `${base}/${url.search}` } });
-      if (path === "/directory") return listings ? listings.answer(req, who) : new Response("this world hosts no server directory", { status: 404 });
+      if (path === "/directory") return listings ? listings.answer(req, requesterOf(who)) : new Response("this world hosts no server directory", { status: 404 });
       const same = alike(path, req.headers.get("host") ?? "");
       if (same) return same;
       // Uploaded clips, prints and manifests from the cluster's media folder, starters from the built client.
@@ -634,7 +638,7 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
       // The scripts a page of an older build fetches afresh before it loads again (files.ts fixedFiles).
       if (path === "/fixed.json") return new Response(JSON.stringify(fixedFiles(clientDir)), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
       if (path === "/ready.json") return new Response(JSON.stringify({ started: meter.startedAt, wire, page: builtWire(clientDir), map: host.world.mapId } satisfies Ready), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
-      if (path === "/entry-world.json") return entryReply({ name:host.rules.text("SessionName") || mapLabel(registry,host.world.mapId), map:mapLabel(registry,host.world.mapId), mapId:host.world.mapId, version, password:!!host.game.opts.password, ...(host.signin.entry() ? { signin: host.signin.entry() } : {}), players:host.game.playerCount, max:host.game.opts.maxClients, listed, pve:host.rules.on("serverPVE"), about:plain(host.rules.text("ServerDescription")).slice(0,ABOUT_MAX), discord:discordOf(host.rules.text("DiscordUrl")), tags:tagsOf(host.rules.text("ServerTags")), spawns:host.world.spawns.map(p=>({name:p.name,x:p.x,z:p.z})), width:host.world.hf.sizeX,height:host.world.hf.sizeZ });
+      if (path === "/entry-world.json") return entryReply({ name:host.rules.text("SessionName") || mapLabel(registry,host.world.mapId), map:mapLabel(registry,host.world.mapId), mapId:host.world.mapId, version, password:!!host.game.opts.password, ...(host.signin.entry() ? { signin: host.signin.entry() } : {}), players:host.game.playerCount, max:host.game.opts.maxClients, listed, lists:asksLists, pve:host.rules.on("serverPVE"), about:cut(plain(host.rules.text("ServerDescription")),ABOUT_MAX), discord:discordOf(host.rules.text("DiscordUrl")), tags:tagsOf(host.rules.text("ServerTags")), spawns:host.world.spawns.map(p=>({name:p.name,x:p.x,z:p.z})), width:host.world.hf.sizeX,height:host.world.hf.sizeZ });
       if (entryBuilt && (path === "/" || path === "/index.html") && [...url.searchParams.keys()].every(k => ["screen","invite","survivor","signin"].includes(k))) return htmlResponse(startPage(worlds(req.headers.get("host") ?? ""),links(),{world:true,directory}));
       if (path === "/ws" || path === "/voice") {
         if (!local) {

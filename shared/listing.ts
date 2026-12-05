@@ -40,13 +40,22 @@ export const OFFICIAL_DIRECTORY = "https://getsnark.com/directory";
 export const mapIdOf = (raw: unknown) => (typeof raw === "string" && MAP_ID.test(raw) ? raw : "");
 export const versionOf = (raw: unknown) => (typeof raw === "string" && VERSION.test(raw) ? raw : "");
 
-/** Words as a list shows them: no control or formatting characters (bidirectional overrides among them), one space between words. */
+/** Words as a list shows them: no control or formatting characters (bidirectional overrides among them), one space between words. Anything but a string or a number is "". */
 export const plain = (raw: unknown) =>
-  String(raw ?? "")
+  (typeof raw === "string" || typeof raw === "number" ? String(raw) : "")
     .replace(/\s/g, " ")
     .replace(/[\p{Cc}\p{Cf}]/gu, "")
     .replace(/ +/g, " ")
     .trim();
+
+/** The first `most` characters of `text`, with none cut in half. */
+export const cut = (text: string, most: number) => (text.length <= most ? text : Array.from(text).slice(0, most).join(""));
+
+/** The lists a world may name. */
+export const LISTS_MAX = 16;
+const LIST_HOST = /^[a-z0-9.:[\]-]{1,253}$/;
+/** The host names of the lists a world asks to be in, as its entry-world.json gives them: lowercase, each once, at most LISTS_MAX. */
+export const listsOf = (raw: unknown): string[] => (Array.isArray(raw) ? [...new Set(raw.filter((h): h is string => typeof h === "string" && LIST_HOST.test(h)))].slice(0, LISTS_MAX) : []);
 
 /** A Discord invite as given, or "" for anything else. */
 export const discordOf = (raw: unknown) => (typeof raw === "string" && DISCORD.test(raw.trim()) ? raw.trim() : "");
@@ -74,12 +83,15 @@ export function tagsOf(raw: unknown): Tags {
   return tags;
 }
 
+/** A count as a world gives it: a number, or a string of one. Anything else is no number. */
+const count = (raw: unknown) => (typeof raw === "number" || typeof raw === "string" ? Number(raw) : NaN);
+
 /** What may be listed of what a world says, or null if it is not a world that can be listed. */
 export function listing(w: Record<string, unknown>): Listed | null {
-  const name = plain(w.name).slice(0, 80),
-    map = plain(w.map).slice(0, 80),
-    players = Number(w.players),
-    max = Number(w.max);
+  const name = cut(plain(w.name), 80),
+    map = cut(plain(w.map), 80),
+    players = count(w.players),
+    max = count(w.max);
   if (!name || !map || !Number.isInteger(players) || !Number.isInteger(max) || players < 0 || max < 1 || max > 10000 || players > max) return null;
-  return { name, map, mapId: mapIdOf(w.mapId), version: versionOf(w.version), players, max, password: w.password === true, pve: w.pve === true, about: plain(w.about).slice(0, ABOUT_MAX), discord: discordOf(w.discord), tags: tagsOf(w.tags) };
+  return { name, map, mapId: mapIdOf(w.mapId), version: versionOf(w.version), players, max, password: w.password === true, pve: w.pve === true, about: cut(plain(w.about), ABOUT_MAX), discord: discordOf(w.discord), tags: tagsOf(w.tags) };
 }
