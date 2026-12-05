@@ -79,6 +79,7 @@ import { FallingDoors } from "./falling-doors.ts";
 import { Windscreens } from "./windscreens.ts";
 import { CameraBody } from "../camera-body.ts";
 import { RIDE_CODE, type RideCards, type RideCode } from "../ride-load.ts";
+import { askVehicles } from "../vehicle-load.ts";
 import type { PackDetails } from "../../../shared/pack/details.ts";
 import { solidOf } from "../../../shared/sim/vehicle-movers.ts";
 import { sortU32 } from "../../../shared/sort.ts";
@@ -2969,7 +2970,7 @@ export class Characters {
       poseImpaled(this.pose);
     } else if (vehicleSeat || seat) {
       if (ride) ride.occupantPose(this.anim, st, tick, this.pose, vehicleSeat, seat, seatAt, yaw, steers, rider?.posture, ride.mount, this.seatedHeadTurn);
-      else poseSitting(this.pose);
+      else this.sitPlainly();
     }
     else {
       if (st.emote !== 0 && !this.anim.emotes[st.emote]) this.wantEmotes();
@@ -3069,13 +3070,19 @@ export class Characters {
     input.upper = upper;
     const ride = RIDE_CODE.code;
     if (ride) ride.mountPose(ride.mount, input, this.pose);
+    else this.sitPlainly();
+  }
+
+  /** Sits `this.pose` plainly, or stands it, and asks for the riders' code for a page that has not (vehicle-load.ts). */
+  private sitPlainly(standing = false): void {
+    if (standing) humanPose(this.anim, STANDING, 0, this.pose);
     else poseSitting(this.pose);
+    askVehicles().catch(() => {});
   }
 
   /** Poses a body plainly in `seat` until the riders' code comes: standing on a board, else sitting. */
   private plainSeated(seat: OccupantSeat, rest: Float32Array, scales: Float32Array | null, solved: Solved): void {
-    if (seat.role === "skate") humanPose(this.anim, STANDING, 0, this.pose);
-    else poseSitting(this.pose);
+    this.sitPlainly(seat.role === "skate");
     solve(HUMAN, this.pose, solved, rest, scales);
   }
 

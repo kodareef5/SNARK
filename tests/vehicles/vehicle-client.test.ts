@@ -16,7 +16,7 @@ import { Viewpoint } from "../../client/core/viewpoint.ts";
 import { HudModel, VehicleTelemetry } from "../../client/core/hud.ts";
 import { buildHud, KEY_VEHICLE } from "../../client/core/ui/hud.ts";
 import { UiFrame } from "../../client/core/ui/nodes.ts";
-import { B_HEAD, B_HIPS, B_PROP_R, B_SPINE, HUMAN, HUMAN_BONES, SLOT_NAMES, SLOT_TORSO } from "../../shared/anim/human.ts";
+import { B_HAND_L, B_HEAD, B_HIPS, B_PROP_R, B_SPINE, HUMAN, HUMAN_BONES, SLOT_NAMES, SLOT_TORSO } from "../../shared/anim/human.ts";
 import { defaultLook, LOOK_SKIN, LOOK_REGIONS } from "../../shared/anim/look.ts";
 import { AnimState, PITCH_STEPS } from "../../shared/anim/pose.ts";
 import { quatRotate, quatUnrotate } from "../../shared/math/quat.ts";
@@ -28,6 +28,7 @@ import { Body, BTN_JUMP } from "../../shared/sim/character.ts";
 import { boxMesh, buildPack, type SourceMesh } from "../../tools/pack/write.ts";
 import { coreRegistry, flatWorld } from "../fixtures/world.ts";
 import { corePack } from "../fixtures/pack.ts";
+import { RIDE_CODE } from "../../client/core/ride-load.ts";
 
 // A small exact fixture exercises real body bindings, proportions and equipment without building any art library.
 const rest = Float32Array.from(HUMAN.rest, (n, i) => i % 3 === 1 ? n * 1.13 : n);
@@ -113,6 +114,38 @@ test("passenger aim changes the upper body while the actual pelvis stays on the 
     close(transform(f.packet, B_HIPS, rest.subarray(0, 3)), [seat.x, seat.y, seat.z]);
   }
   expect([...a.packet.bones.subarray(B_HEAD * BONE_FLOATS, (B_HEAD + 1) * BONE_FLOATS)]).not.toEqual([...b.packet.bones.subarray(B_HEAD * BONE_FLOATS, (B_HEAD + 1) * BONE_FLOATS)]);
+});
+
+test("riders drawn before the riders' code sit plainly, then are posed by it", () => {
+  const code = RIDE_CODE.code, driver = { ...seat, driver: true }, saddle = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  const hand = (f: { packet: FramePacket }) => [...f.packet.bones.subarray(B_HAND_L * BONE_FLOATS, (B_HAND_L + 1) * BONE_FLOATS)];
+  const drawn = (f: { characters: Characters; packet: FramePacket }) => {
+    f.packet.beginFrame();
+    f.characters.begin();
+    expect(f.characters.add(f.packet, survivor, 0, 0, 0, 0, new AnimState(), 3, defaultLook(), 0, colors, 0, null, 0, 7, false, false, 1, false, false, null, 0, undefined, driver)).toBe(true);
+    expect([...f.packet.bones.subarray(0, f.packet.boneCount * BONE_FLOATS)].every(Number.isFinite)).toBe(true);
+    close(transform(f.packet, B_HIPS, rest.subarray(0, 3)), [seat.x, seat.y, seat.z]);
+    const car = hand(f);
+    f.packet.beginFrame();
+    expect(f.characters.add(f.packet, survivor, 1, 2, 3, 0, new AnimState(), 3, defaultLook(), 0, colors, 0, null, 0, 8, false, false, 1, false, false, saddle, 0)).toBe(true);
+    expect([...f.packet.bones.subarray(0, f.packet.boneCount * BONE_FLOATS)].every(Number.isFinite)).toBe(true);
+    return [car, hand(f)];
+  };
+  RIDE_CODE.code = null;
+  try {
+    const f = fixture(), eye = new Float64Array(3);
+    expect(f.characters.rideCards()).toBeNull();
+    expect(f.characters.seatedOrigin(survivor, driver, eye)).toBe(true);
+    expect([...eye].every(Number.isFinite)).toBe(true);
+    const plain = drawn(f);
+    RIDE_CODE.code = code;
+    const posed = drawn(f);
+    expect(f.characters.rideCards()).not.toBeNull();
+    expect(posed[0]).not.toEqual(plain[0]);
+    expect(posed[1]).not.toEqual(plain[1]);
+  } finally {
+    RIDE_CODE.code = code;
+  }
 });
 
 test("native car chassis and both seat sockets share full attitude; steering affects only front wheels", () => {
