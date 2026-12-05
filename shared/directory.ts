@@ -93,7 +93,7 @@ export function listingAddress(raw: unknown): Address {
 }
 
 /** A body's JSON, counted as it comes, so one that never stops sending is cut off at `limit` bytes. */
-async function jsonOf(body: Stream | null, limit: number): Promise<unknown> {
+export async function jsonOf(body: Stream | null, limit: number): Promise<unknown> {
   const reader = body?.getReader();
   if (!reader) throw Error("Empty request");
   const bytes = new Uint8Array(limit);
@@ -263,3 +263,13 @@ export class ServerDirectory {
     }
   }
 }
+
+type Keep = (list: ServerDirectory, address: string) => boolean;
+/** The keeper's verbs, each done to a world of a list by its address: false if the list has no such world. */
+export const keeperVerbs: ReadonlyMap<string, Keep> = new Map<string, Keep>([
+  ["hide", (list, address) => list.hide(address)],
+  ["show", (list, address) => list.hide(address, false)],
+  ["remove", (list, address) => list.remove(address)],
+  ["feature", (list, address) => list.feature(address)],
+  ["unfeature", (list, address) => list.feature(address, false)],
+]);

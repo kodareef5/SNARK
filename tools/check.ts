@@ -78,6 +78,8 @@ const ZONES: Zone[] = [
   { dir: "client/debug", may: ["shared", "client/core", "client/debug"], builtins: false },
   // The lobby site's pages (tools/site.ts), which sit on any static host.
   { dir: "site/page", may: ["shared", "client/core", "site/page"], builtins: false },
+  // The list on a Cloudflare Worker, which has neither Bun's built-ins nor Node's.
+  { dir: "site/worker", may: ["shared", "site/worker"], builtins: false },
   { dir: "server", may: ["shared", "content", "server", "server/api"], builtins: true },
   // What a module is written against. It names nothing of the server's own.
   { dir: "server/api", may: ["shared", "server/api"], builtins: false },
@@ -90,7 +92,7 @@ const ZONES: Zone[] = [
   { dir: "tools", may: "*", builtins: true },
   { dir: "tools/wiki/stage", may: ["shared", "content", "client/core", "client/assets", "client/city", "client/shell", "tools", "tools/wiki/stage"], builtins: false },
   // Tests never touch the DOM zones. Logic that needs a test belongs in client/core.
-  { dir: "tests", may: ["shared", "content", "client/core", "server", "server/api", "modules", "agent", "grunt", "tools", "tests"], builtins: true },
+  { dir: "tests", may: ["shared", "content", "client/core", "site/worker", "server", "server/api", "modules", "agent", "grunt", "tools", "tests"], builtins: true },
 ];
 
 /** Directories where results must be bit-identical on JavaScriptCore and V8. */

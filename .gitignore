@@ -18,6 +18,10 @@ build/
 *.pem
 *.key
 
+# What wrangler leaves beside a Worker (site/worker): its local secrets and its local state
+.dev.vars*
+.wrangler/
+
 # Local world state and SQLite sidecars
 /var/
 *.db

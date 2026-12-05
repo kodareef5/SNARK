@@ -3,8 +3,10 @@
 //
 //   bun run site                      the pages, their stylesheet, their script and their pictures
 //   bun run site -- --wiki [folder]   and a built wiki (client/dist/wiki) with the small files it names beside it
+//   bun run site -- --deploy <folder> [--name <worker>] [--domain example.org]...
+//                                     and what a Cloudflare deploy reads, in a folder of its own (site/README.md)
 
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { linkOf } from "../server/site.ts";
 import { addressesOf } from "./wiki/links.ts";
@@ -214,16 +216,61 @@ export async function buildSite(site: Site, out: string, wiki?: string): Promise
   return { files, bytes, said };
 }
 
+/** The first line of a deploy folder's config, by which the tool knows a folder it wrote. */
+const DEPLOY_MARK = "// Written by bun run site -- --deploy. Change site/worker/wrangler.jsonc, not this file.";
+
+/** The example Worker's config as a deploy folder takes it: the Worker in one file, the site beside it, its own name and domains. */
+export function deployConfig(example: Record<string, unknown>, name?: string, domains: readonly string[] = []): Record<string, unknown> {
+  if (name !== undefined && !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name)) throw new Error(`${name}: a Worker's name is lowercase letters, digits and dashes`);
+  for (const domain of domains) if (!/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(domain)) throw new Error(`${domain}: a domain is a host name alone, as example.org`);
+  return {
+    ...example,
+    ...(name ? { name } : {}),
+    main: "worker.js",
+    assets: { ...(isRecord(example.assets) ? example.assets : {}), directory: "./dist" },
+    ...(domains.length ? { routes: domains.map((pattern) => ({ pattern, custom_domain: true })) } : {}),
+  };
+}
+
+/**
+ * Writes what a Cloudflare deploy reads into `folder`: the site built at `dist`, the Worker as one file and its config.
+ * The folder is emptied but for its .git, so it must be new, empty or one this wrote before.
+ */
+export async function writeDeploy(folder: string, dist: string, name?: string, domains: readonly string[] = []): Promise<string> {
+  const config = join(folder, "wrangler.jsonc");
+  const had = existsSync(folder) ? readdirSync(folder).filter((entry) => entry !== ".git") : [];
+  if (had.length && !(existsSync(config) && readFileSync(config, "utf8").startsWith(DEPLOY_MARK))) throw new Error(`${shown(folder)} holds other files: name a new or empty folder`);
+  const wrangler = deployConfig(Bun.JSONC.parse(readFileSync(join(ROOT, "site/worker/wrangler.jsonc"), "utf8")) as Record<string, unknown>, name, domains);
+  const bundle = await Bun.build({ entrypoints: [join(ROOT, "site/worker/main.ts")], target: "browser", format: "esm" });
+  if (!bundle.success) throw new Error(bundle.logs.map(String).join("\n"));
+  mkdirSync(folder, { recursive: true });
+  for (const entry of had) rmSync(join(folder, entry), { recursive: true, force: true });
+  cpSync(dist, join(folder, "dist"), { recursive: true });
+  writeFileSync(join(folder, "worker.js"), await bundle.outputs[0]!.text());
+  writeFileSync(config, `${DEPLOY_MARK}\n${JSON.stringify(wrangler, null, 2)}\n`);
+  return `${"deploy".padEnd(12)} ${shown(folder)}: dist, worker.js, wrangler.jsonc for the Worker ${wrangler.name}${domains.length ? ` at ${domains.join(", ")}` : ""}`;
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  const at = args.indexOf("--wiki");
-  const folder = at >= 0 && args[at + 1] !== undefined && !args[at + 1]!.startsWith("--") ? args[at + 1] : undefined;
-  const rest = args.filter((a, i) => i !== at && !(folder !== undefined && i === at + 1));
+  const USAGE = "usage: bun run site [-- --wiki [folder]] [--deploy <folder> [--name <worker>] [--domain example.org]...]";
   try {
-    if (rest.length > 0) throw new Error(`${rest.join(" ")}: not an option\nusage: bun run site [-- --wiki [folder]]`);
+    let wiki: string | undefined, deploy: string | undefined, name: string | undefined;
+    const domains: string[] = [];
+    for (let i = 0; i < args.length; i++) {
+      const next = args[i + 1] !== undefined && !args[i + 1]!.startsWith("--") ? args[i + 1] : undefined;
+      if (args[i] === "--wiki") wiki = resolve(next ?? join(ROOT, "client/dist/wiki"));
+      else if (args[i] === "--deploy" && next) deploy = resolve(next);
+      else if (args[i] === "--name" && next) name = next;
+      else if (args[i] === "--domain" && next) domains.push(next);
+      else throw new Error(`${args[i]}: not an option, or it needs a value\n${USAGE}`);
+      if (next !== undefined) i++;
+    }
+    if (!deploy && (name || domains.length)) throw new Error(`--name and --domain go with --deploy\n${USAGE}`);
     const site = siteOf(readJson(join(ROOT, "site/site.json")));
-    const built = await buildSite(site, join(ROOT, "site/dist"), at >= 0 ? resolve(folder ?? join(ROOT, "client/dist/wiki")) : undefined);
+    const built = await buildSite(site, join(ROOT, "site/dist"), wiki);
     console.log(built.said.join("\n"));
+    if (deploy) console.log(await writeDeploy(deploy, join(ROOT, "site/dist"), name, domains));
   } catch (e) {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);
