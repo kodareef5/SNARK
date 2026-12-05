@@ -576,8 +576,10 @@ vec3 eyeCloudLit(float thick, float relief, vec3 d, vec3 behind) {
 ${EYE_SKY_GLSL}${DROP_SKY_GLSL}
 void main() {
   vec3 d = normalize(vRay);
-  if (fHaze.z < 0.0) {
-    o = vec4(fogShown(), 1.0);
+  // Where a dry shell is held, the water the ray crosses to no end (dry-path.ts); else under water the fog is whole.
+  float water = fDry[0].y > 0.5 ? drySkyFog(d) : -1.0;
+  if (water >= 1.0 || water < 0.0 && fHaze.z < 0.0) {
+    o = vec4(water < 0.0 ? fogShown() : dryShown(), 1.0);
     return;
   }
   vec3 behind = skyFrom(d) * fSunColor.w;
@@ -604,4 +606,5 @@ void main() {
   // In a visor's heat view the sky is the coldest there is (D1081).
   if (fOptic.x > 1.5) c = vec3(0.0);
   o = vec4(display(c) + (hash(uvec3(gl_FragCoord.xy, 3u)) - 0.5) * SHOWN_STEP * min(fHaze.w, 1.0), 1.0);
+  if (water > 0.0) o.rgb = mix(o.rgb, dryShown(), water);
 }`;

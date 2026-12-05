@@ -963,7 +963,7 @@ export class SplashMeshes implements Pass {
       for (let s = 0; s < 2 && n < most && first + n < ids.length; s++) {
         if (Number.isNaN(sockets[s * 3]!)) continue;
         vehiclePoint(m, sockets.subarray(s * 3, s * 3 + 3), this.point);
-        const x = this.point[0]!, z = this.point[2]!, surface = hf.waterAt(x, z);
+        const x = this.point[0]!, z = this.point[2]!, surface = hf.waterTop(x, this.point[1]!, z);
         if (!Number.isFinite(surface) || surface <= hf.heightAt(x, z) + 0.1 || Math.abs(this.point[1]! - surface) > 0.9) continue;
         const side = Math.sign((x - m.x) * Math.cos(m.yaw) - (z - m.z) * Math.sin(m.yaw)) || 1;
         const cx = x - cam.x, cy = surface - cam.y, cz = z - cam.z, reach = 0.6 * speed;

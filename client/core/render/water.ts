@@ -11,7 +11,8 @@
 //
 // The maths is here twice, as GLSL and as functions on numbers, written from the same constants. The rasterizer does
 // not draw it (D264): the twins are what the lit probe holds a GPU's pictures to. Under water, and in a plain sky, the
-// sea is drawn as it always was.
+// sea is drawn as it always was. Where the frame holds a dry shell (dry-path.ts), the surface inside one is cut away, and
+// the surface seen from under it is lit as the see-through draw lights it from under water, and fogged by the water.
 
 import { type Bank, BANK_FAR, MURK, MURK_CLEAR, bankFade, bankGlsl, bankMurk, bankShade, shoreBank } from "./bank.ts";
 import { SWASH_GLSL, swashFrame } from "./swash.ts";
@@ -21,6 +22,7 @@ import { foamNoise } from "./foam-noise.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { AIR, hazed } from "./atmosphere.ts";
 import { SEE_THROUGH_SPLIT } from "./glsl.ts";
+import { WATER_ALPHA } from "./shading.ts";
 import { FIRES_AT, FRAME, SOURCE_MAP, SOURCE_WINDOW, WINDOW_AT } from "./packet.ts";
 import { FIRE_NEAREST } from "./fire-lights.ts";
 import { SHADOW_GLSL } from "./shadowtext.ts";
@@ -507,12 +509,23 @@ ${WATER_HITS_GLSL}
 #endif
 void main() {
   dropNearer();
+  bool holed = false;
+  if (fDry[0].y > 0.5) {
+    // Seen from under it: a ceiling of the water's colour, lit as the see-through draw lights it, but where a shell holds it out.
+    if (vRel.y > 0.0) {
+      if (dryHolds(vRel)) discard;
+      vec3 albedo = mix(vColor / 12.92, pow((vColor + 0.055) / 1.055, vec3(2.4)), step(0.04045, vColor));
+      o = vec4(shown(albedo * skyOn(-1.0), vRel), ${g(WATER_ALPHA)});
+      return;
+    }
+    holed = dryHolds(vRel);
+  }
   float fine;
   float depth = seaDepth(vRel, fine);
   // A pixel's footprint on the surface and in depth, read while every pixel of its quad still runs.
   float deep = fwidth(depth), wide = length(fwidth(vRel.xz));
   vec2 dx=dFdx(vRel.xz), dz=dFdy(vRel.xz), dd=vec2(dFdx(depth),dFdy(depth));
-  if (depth <= 0.0) discard;
+  if (depth <= 0.0 || holed) discard;
   float dist = length(vRel), film=0., lace=1., grade=0.;
   vec2 localSlope=vec2(0.);
   // What the water meets here (bank.ts): the beach keeps its wash and foam, another bank laps in a thin line.

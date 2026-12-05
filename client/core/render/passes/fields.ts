@@ -2,15 +2,20 @@
 // shell (../field-shell.ts), the nearest whole as the tier says and the rest as a rim, MOST_DRAWN at the most, listed
 // far to near so each veils what is behind it. A shell rises and falls by the Tek phase wall's dissolve about the tick
 // its change takes effect, and blinks while its pool is nearly spent. The two nearest are written into the frame block
-// (fFields): the lit programs draw where they meet the ground (../field-line.ts) and their strikes ripple.
+// (fFields): the lit programs draw where they meet the ground (../field-line.ts) and their strikes ripple. The dry
+// shells nearest the eye, as many as the tier fogs by, the water's level and its colour are written into fDry
+// (../dry-path.ts), whether their shells are drawn or not.
 
 import { TICK_RATE } from "../../../../shared/coords.ts";
-import { FIELD_HIDDEN } from "../../../../shared/sim/field-flags.ts";
+import { FIELD_DRY, FIELD_HIDDEN } from "../../../../shared/sim/field-flags.ts";
 import { FIELD_LEAD, FIELD_MOST, FIELD_UP, type Fields } from "../../../../shared/sim/fields.ts";
 import type { Assets } from "../../assets/assets.ts";
 import { STRIKE_FLOATS, type FieldsSeen } from "../../fields-seen.ts";
-import { LOOK_RIM, LOOK_SHELL, PHASE_SECONDS, STRIKE_STEP, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, putShell, strikeLife } from "../field-shell.ts";
-import { DRAW_BLEND, DRAW_FIELD, DRAW_PLAIN, FIELD_LANES, FIELDS_AT, TRANSIENT_BUFFER } from "../packet.ts";
+import { srgbToLinear } from "../color-space.ts";
+import { DRY_BREAKS, DRY_COUNT, DRY_INSIDE, DRY_LEVEL, DRY_LIGHT, DRY_SHELLS, DRY_SHOWN } from "../dry-path.ts";
+import { LOOK_RIM, LOOK_SHELL, PHASE_SECONDS, STRIKE_STEP, SHELL_DRY, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, putShell, strikeLife } from "../field-shell.ts";
+import { DRAW_BLEND, DRAW_FIELD, DRAW_PLAIN, DRY_AT, DRY_LANES, DRY_MOST, FIELD_LANES, FIELDS_AT, TRANSIENT_BUFFER, type FramePacket } from "../packet.ts";
+import { skyShown } from "../surface.ts";
 import type { Frame } from "../pass.ts";
 import type { FieldPass } from "../scene.ts";
 
@@ -21,6 +26,8 @@ export const FIELD_REACH = 2048;
 const CLOCK_TURN = (200 * Math.PI) / 1.7;
 /** How strongly a shell of each look meets the ground: Tek's, the orb's rim, the orb's shell. */
 const LINE_OF_LOOK = [1, 0, 0.6];
+/** The level written where there is no water, which no ray crosses. */
+const NO_WATER = -1e9;
 /** The light an orb's look takes by day, when the orb casts none, after exposure. */
 const DAY_TINT = [0.42, 0.5, 0.58];
 
@@ -44,6 +51,7 @@ export function blinkOf(stage: number, now: number): number {
 export class FieldShells implements FieldPass {
   seen: FieldsSeen | null = null;
   orbLight: Float64Array | null = null;
+  deep: ArrayLike<number> | null = null;
   /** What the last frame drew: shells whole, shells as a rim, and draws. */
   whole = 0;
   rims = 0;
@@ -58,6 +66,10 @@ export class FieldShells implements FieldPass {
   /** Of those, the places of the ones drawn, nearest first. */
   private readonly chosen = new Int32Array(MOST_DRAWN);
   private readonly tint = new Float64Array(3);
+  /** The dry shells held this frame, nearest the eye's shell first: row and its signed metres from the shell. */
+  private readonly dryRows = new Int32Array(DRY_MOST);
+  private readonly dryGap = new Float64Array(DRY_MOST);
+  private readonly water = new Float64Array(3);
   /** Draws kept for this frame's shells (Draws.hold). */
   private held = 0;
 
@@ -68,11 +80,13 @@ export class FieldShells implements FieldPass {
   update(f: Frame): void {
     const frame = f.packet.frame;
     frame.fill(0, FIELDS_AT, FIELDS_AT + FIELD_LANES * 4);
+    frame.fill(0, DRY_AT, DRY_AT + DRY_LANES * 4);
     this.n = 0;
     this.held = 0;
     const seen = this.seen, t = seen?.table;
     if (!seen || !t || t.rows === 0) return;
     const tick = seen.tick, cam = f.cam;
+    if (t.dry > 0) this.dry(f, t, tick);
     for (let i = 0; i < FIELD_MOST; i++) {
       if (t.used[i] === 0 || (t.flagsAt(i, tick) & FIELD_HIDDEN) !== 0) continue;
       const amount = phaseOf(t, i, tick), r = t.radiusAt(i, tick);
@@ -123,7 +137,8 @@ export class FieldShells implements FieldPass {
       const x = t.x[i]! - cam.x, y = t.y[i]! - cam.y, z = t.z[i]! - cam.z;
       const inside = Math.hypot(x, y, z) < r;
       const isWhole = c < whole;
-      const flags = (inside ? SHELL_INSIDE : 0) | (seen.standing?.passes(i, tick) ? SHELL_FRIENDLY : 0) | (isWhole ? SHELL_WHOLE : 0);
+      const dry = (t.flagsAt(i, tick) & FIELD_DRY) !== 0 && t.stateAt(i, tick) === FIELD_UP;
+      const flags = (inside ? SHELL_INSIDE : 0) | (seen.standing?.passes(i, tick) ? SHELL_FRIENDLY : 0) | (isWhole ? SHELL_WHOLE : 0) | (dry ? SHELL_DRY : 0);
       const first = p.transientCount++;
       putShell(p.transient, first, x, y, z, r, flags, isWhole && k < 2 ? k + 1 : 0, look, blinkOf(t.stage[i]!, f.now), this.phase[k]!);
       p.transientIds[first] = 0;
@@ -170,6 +185,63 @@ export class FieldShells implements FieldPass {
       frame[lane + 3] = STRIKE_STEP * strength + age;
       lane += 4;
     }
+  }
+
+  /**
+   * fDry: the standing dry shells, those the eye is inside first and then by how far the eye is from the shell, as many
+   * as the tier holds, within FIELD_REACH; the level of the water at the eye, or over the nearest dry shell where the
+   * eye has none; whether the eye is inside any of them, hidden or not; whether one held crosses the level; and the
+   * water's fog colour, as the scene fogs under water.
+   */
+  private dry(f: Frame, t: Fields, tick: number): void {
+    const frame = f.packet.frame, cam = f.cam, most = Math.min(DRY_MOST, f.tier.fields.dry);
+    let n = 0, inside = false, nearest = -1, nearestGap = Infinity;
+    for (let i = 0; i < FIELD_MOST; i++) {
+      if (t.used[i] === 0 || (t.flagsAt(i, tick) & FIELD_DRY) === 0 || t.stateAt(i, tick) !== FIELD_UP) continue;
+      const r = t.radiusAt(i, tick);
+      if (!(r > 0)) continue;
+      const gap = Math.hypot(t.x[i]! - cam.x, t.y[i]! - cam.y, t.z[i]! - cam.z) - r;
+      if (gap < 0) inside = true;
+      if (gap < nearestGap) {
+        nearest = i;
+        nearestGap = gap;
+      }
+      if (gap > FIELD_REACH || (n === most && !(gap < this.dryGap[n - 1]!))) continue;
+      let k = n < most ? n++ : n - 1;
+      for (; k > 0 && this.dryGap[k - 1]! > gap; k--) {
+        this.dryRows[k] = this.dryRows[k - 1]!;
+        this.dryGap[k] = this.dryGap[k - 1]!;
+      }
+      this.dryRows[k] = i;
+      this.dryGap[k] = gap;
+    }
+    if (nearest < 0) return;
+    const hf = f.world.hf, here = hf.waterAt(cam.x, cam.z);
+    const top = here > -Infinity ? here : hf.waterAt(t.x[nearest]!, t.z[nearest]!);
+    const level = top > -Infinity ? top - cam.y : NO_WATER;
+    frame[DRY_LEVEL] = level;
+    frame[DRY_COUNT] = n;
+    frame[DRY_INSIDE] = inside ? 1 : 0;
+    for (let k = 0; k < n; k++) {
+      const i = this.dryRows[k]!, r = t.radiusAt(i, tick), o = DRY_SHELLS + 4 * k;
+      frame[o] = t.x[i]! - cam.x;
+      frame[o + 1] = t.y[i]! - cam.y;
+      frame[o + 2] = t.z[i]! - cam.z;
+      frame[o + 3] = r;
+      if (Math.abs(frame[o + 1]! - level) < r) frame[DRY_BREAKS] = 1;
+    }
+    this.waterColour(f.packet);
+  }
+
+  /** The water's fog colour as light after exposure, and as shown: the scene's under water (scene.ts `deepColor`). */
+  private waterColour(p: FramePacket): void {
+    const deep = this.deep, water = this.water;
+    if (!deep) return;
+    for (let c = 0; c < 3; c++) {
+      water[c] = deep[c]! * p.light;
+      p.frame[DRY_LIGHT + c] = srgbToLinear(water[c]!);
+    }
+    skyShown(p, water, p.frame.subarray(DRY_SHOWN, DRY_SHOWN + 3));
   }
 
   /** The light an orb's look takes: the hue of what the nearest orb casts by night, else the day's. */

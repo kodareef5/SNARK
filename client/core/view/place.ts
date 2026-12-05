@@ -202,7 +202,7 @@ function riding(d: Director, f: AppFrame): void {
   if (breaching) {
     motion.carryHeight = true;
     motion.focusY = f.by + move!.height * .5;
-    const surface = world.hf.waterAt(px, pz);
+    const surface = world.hf.waterTop(px, f.by + move!.height * .5, pz);
     if (Number.isFinite(surface)) {
       const crossing = f.by + move!.height * .5 - 1;
       // The camera's height range narrows continuously to the surface as the centre clears a metre.

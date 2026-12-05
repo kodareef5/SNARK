@@ -1,5 +1,7 @@
 // Water: the sea as tiles of one flat mesh, and the lakes, each a tile of its own (../lakes.ts). On a lit tier, seen from
 // above, both are drawn with their waves and their depth (../water.ts), from the frame block's sea part, which is set here.
+// Where a dry shell the frame holds crosses the level (../dry-path.ts), they are drawn so from under water too, so that
+// the shell's hole in them shows; on low poly, which cuts no hole, they are not drawn while the eye is inside one.
 
 import type { Registry } from "../../../../shared/content/registry.ts";
 import { WATER_COLOR } from "../../../../shared/pack/palette.ts";
@@ -7,7 +9,8 @@ import type { Assets } from "../../assets/assets.ts";
 import type { Draws } from "../draws.ts";
 import { FAR_MESH } from "../far.ts";
 import { LAKE_BUFFER, Lakes } from "../lakes.ts";
-import { DRAW_BLEND, DRAW_WATER, MAX_WATER_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, type FramePacket } from "../packet.ts";
+import { DRY_BREAKS, DRY_INSIDE } from "../dry-path.ts";
+import { DRAW_BLEND, DRAW_WATER, FRAME, MAX_WATER_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, type FramePacket } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 import type { Probe } from "../../probe.ts";
 import type { RenderWorld } from "../scene.ts";
@@ -74,7 +77,8 @@ export class Water implements Pass {
    */
   draw(f: Frame): void {
     const p = f.packet, cam = f.cam, hf = f.world.hf, sea = hf.seaLevel;
-    const lit = p.lit && !f.plainSky && !f.under;
+    if (!p.lit && p.frame[DRY_INSIDE]! > 0) return;
+    const lit = p.lit && !f.plainSky && (!f.under || p.frame[DRY_BREAKS]! > 0);
     const probe = this.probe, t0 = probe ? probe.now() : 0;
     let waves = sea > -Infinity && this.mesh >= 0 && this.sea(f, sea, lit);
     const t1 = probe ? probe.now() : 0;
@@ -87,6 +91,8 @@ export class Water implements Pass {
     }
     if (!waves) return;
     seaFrame(p.frame, hf, this.terrain.size, p.groundWindow, cam.x, cam.z, f.now / 1000, cam.y);
+    // Under water the level the eye height is measured from is the surface's, so the program finds the surface's height.
+    if (f.under) p.frame[FRAME.sea] = (cam.y - p.frame[FRAME.eyeHeight]! - hf.minY) / hf.stepY;
     this.trails.write(p.frame, cam, f.own, f.remote, f.now / 1000, f.tier.waterMarks);
     this.rings.write(p.frame, cam, f.now, f.tier.waterHits);
     if (this.material >= 0) f.assets.residency.material(this.material, WATER_ASKED.pixels, WATER_ASKED.distance);

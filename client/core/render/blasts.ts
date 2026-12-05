@@ -499,7 +499,7 @@ export class Blasts {
         const born = nowMs + 150 + 350 * this.next(), life = 4 + 4 * this.next(), high = (0.35 + 0.5 * this.next()) * Math.sqrt(Math.max(0.4, scale)), own = this.next();
         // It stands on the ground under it, and there is none over water or past a drop or a bank.
         const hf = this.hf, ly = hf ? hf.heightAt(lx, lz) : y;
-        if (hf && (hf.waterAt(lx, lz) >= ly || Math.abs(ly - y) > LEFT_STEP)) continue;
+        if (hf && (hf.waterTop(lx, ly, lz) >= ly || Math.abs(ly - y) > LEFT_STEP)) continue;
         this.lAt[slot * 3] = lx;
         this.lAt[slot * 3 + 1] = ly;
         this.lAt[slot * 3 + 2] = lz;

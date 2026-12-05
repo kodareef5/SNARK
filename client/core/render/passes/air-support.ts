@@ -230,7 +230,7 @@ export class AirSupport implements Pass {
       z = cam.z + this.z;
     const ground = hf.heightAt(x, z),
       above = y - AIR_CARRIER_LOAD - ground;
-    if (above > 11 || above < 0 || hf.waterAt(x, z) > ground + 0.02) return;
+    if (above > 11 || above < 0 || hf.waterTop(x, ground + 0.02, z) > ground + 0.02) return;
     this.wash.set(row.id, this.tick);
     for (const s of SIDES) {
       const wx = x + this.s * s * A.rotorZ,

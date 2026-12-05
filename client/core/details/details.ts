@@ -637,7 +637,7 @@ export class Details {
           frame.x = r.x[i]!; frame.y = r.y[i]!; frame.z = r.z[i]!; frame.yaw = r.yaw[i]!;
           frame.qx = r.vehicleQx[i]!; frame.qy = r.vehicleQy[i]!; frame.qz = r.vehicleQz[i]!; frame.qw = r.vehicleQw[i]!;
           vehiclePoint(frame, hood, hood);
-          if (hood[1]! > hf.waterAt(hood[0]!, hood[2]!)) this.burst(this.engineSmoke, hood[0]!, hood[1]!, hood[2]!, 0, 1, 0, handle ^ beat, .25, 1, 0x474a4d);
+          if (hood[1]! > hf.waterTop(hood[0]!, hood[1]!, hood[2]!)) this.burst(this.engineSmoke, hood[0]!, hood[1]!, hood[2]!, 0, 1, 0, handle ^ beat, .25, 1, 0x474a4d);
         }
       }
       if ((!this.rotorKinds[kind] && !this.boatKinds[kind]) || !book || (r.cue[i]! & CUE_DEAD) !== 0 || Math.hypot(r.x[i]! - cam.x, r.y[i]! - cam.y, r.z[i]! - cam.z) > 90) continue;
@@ -676,7 +676,7 @@ export class Details {
     if (this.boatKinds[kind]) {
       const beat = Math.floor(r.tick / (TICK_RATE / 8));
       vehicleRotation(frame, this.rotation); quatRotate(this.rotation, 0, 0, 1, 0, this.up, 0);
-      const water = hf.waterAt(frame.x, frame.z), draft = water - frame.y;
+      const water = hf.waterTop(frame.x, frame.y, frame.z), draft = water - frame.y;
       const afloat = this.up[1]! > .5 && draft > -.08 && draft < (book.vehicle?.movement === "boat" ? book.vehicle.spec.draft + .6 : .95) && water > hf.heightAt(frame.x, frame.z) + .15;
       // The rooster tail is thrown more often than the wake is laid, so it reads as one plume.
       const tail = Math.floor(r.tick / (TICK_RATE / TAIL_BEATS));
@@ -689,7 +689,7 @@ export class Details {
       if (bow !== seen.bow && afloat && seen.speed < 60) {
         seen.bow = bow;
         for (const socket of WAKES[1].sockets) if (this.socketAt(r, i, book, socket)) {
-          const x = this.emitter[0]!, z = this.emitter[2]!, surface = hf.waterAt(x, z);
+          const x = this.emitter[0]!, z = this.emitter[2]!, surface = hf.waterTop(x, this.emitter[1]!, z);
           if (!Number.isFinite(surface) || Math.abs(surface - water) >= .05 || surface <= hf.heightAt(x, z) + .1 || Math.abs(this.emitter[1]! - surface) >= .9) continue;
           const side = Math.sign((x - frame.x) * Math.cos(frame.yaw) - (z - frame.z) * Math.sin(frame.yaw));
           this.bow(r, i, book, x, surface, z, side, Math.max(-1, Math.min(1, -side * seen.speed * seen.turn / 5)), seen.speed, bow);
@@ -700,7 +700,7 @@ export class Details {
         for (const wake of WAKES) {
           if (seen.speed < wake.speed) continue;
           for (const socket of wake.sockets) if (this.socketAt(r, i, book, socket)) {
-            const x = this.emitter[0]!, z = this.emitter[2]!, surface = hf.waterAt(x, z);
+            const x = this.emitter[0]!, z = this.emitter[2]!, surface = hf.waterTop(x, this.emitter[1]!, z);
             if (Number.isFinite(surface) && Math.abs(surface - water) < .05 && surface > hf.heightAt(x, z) + .1 && Math.abs(this.emitter[1]! - surface) < .9) {
               const side = Math.sign((x - frame.x) * Math.cos(frame.yaw) - (z - frame.z) * Math.sin(frame.yaw));
               const outside = Math.max(-1, Math.min(1, -side * seen.speed * seen.turn / 5));
@@ -713,7 +713,7 @@ export class Details {
       if (r.vehicleEngineOn[i] && r.vehicleEngineCondition[i]! < .65 && smoke !== seen.smoke) {
         seen.smoke = smoke;
         for (const answer of book.answers.engine_smoke ?? NO_ANSWERS) if (this.socketAt(r, i, book, answer.entry.from)) {
-          if (this.emitter[1]! > hf.waterAt(this.emitter[0]!, this.emitter[2]!)) this.emit(r, i, book, "engine_smoke", this.emitter[0]!, this.emitter[1]!, this.emitter[2]!, NaN, answer.entry.from);
+          if (this.emitter[1]! > hf.waterTop(this.emitter[0]!, this.emitter[1]!, this.emitter[2]!)) this.emit(r, i, book, "engine_smoke", this.emitter[0]!, this.emitter[1]!, this.emitter[2]!, NaN, answer.entry.from);
         }
       }
       return;
@@ -731,7 +731,7 @@ export class Details {
           let distance = world ? Infinity : (y - hf.heightAt(x, z)) / this.up[1]!;
           if (world && castWorld(world, x, y, z, -this.up[0]!, -this.up[1]!, -this.up[2]!, 7.2) !== HIT_NONE) distance = rayHit.t;
           // Water is a surface for spray, even though the solid-world ray deliberately passes through it.
-          distance = Math.min(distance, (y - hf.waterAt(x, z)) / this.up[1]!);
+          distance = Math.min(distance, (y - hf.waterTop(x, y, z)) / this.up[1]!);
           if (distance >= 0 && distance <= 7.2) {
             const gx = x - this.up[0]! * distance, gy = y - this.up[1]! * distance, gz = z - this.up[2]! * distance;
             this.emit(r, i, book, "rotor_wash", gx, gy + .04, gz, gy);
@@ -796,7 +796,7 @@ export class Details {
       const at = drive.propeller.at;
       this.emitter[0] = at[0]; this.emitter[1] = at[1]; this.emitter[2] = at[2];
       vehiclePoint(this.machine, this.emitter, this.emitter);
-      const x = this.emitter[0]!, z = this.emitter[2]!, surface = hf.waterAt(x, z);
+      const x = this.emitter[0]!, z = this.emitter[2]!, surface = hf.waterTop(x, this.emitter[1]!, z);
       if (!Number.isFinite(surface) || surface <= hf.heightAt(x, z) + 0.1 || Math.abs(this.emitter[1]! - surface) > 0.8) return;
       const seed = (Math.imul(r.id[i]!, 2654435761) ^ Math.imul(beat, 0x85ebca6b) ^ (k + 1)) >>> 0;
       const most = HULL_SHARE * BURST_SHARE * this.tier!.details.fill;
@@ -964,14 +964,14 @@ export class Details {
     }
     }
     // A floating hull's origin is its submerged keel. Surface splashes belong on the visible water, not below it.
-    const surface = hf.waterAt(at[0]!, at[2]!);
+    const surface = hf.waterTop(at[0]!, y, at[2]!);
     const marineWater = this.boatKinds[h.kind] && from === "ground" && Number.isFinite(surface) && surface > hf.heightAt(at[0]!, at[2]!) + .1 && Math.abs(y - surface) < 1.2;
     if (marineWater) at[1] = surface + .025;
     const px = at[0]!, py = at[1]!, pz = at[2]!;
     const d = Math.hypot(px - cam.x, py - cam.y, pz - cam.z);
     if (d > e.reach * tier.details.reach) return 0;
     // What the ground is, for the dust's colour and whether there is any.
-    const wet = marineWater || w.origin && Number.isFinite(w.origin.floor) && w.origin.floor <= hf.waterAt(px, pz) + .08 && hf.waterAt(px, pz) > hf.heightAt(px, pz) + .1;
+    const wet = marineWater || w.origin && Number.isFinite(w.origin.floor) && w.origin.floor <= hf.waterTop(px, w.origin.floor, pz) + .08 && hf.waterTop(px, w.origin.floor, pz) > hf.heightAt(px, pz) + .1;
     const kind = wet ? GROUND_WATER : groundAt(hf, px, w.origin?.floor ?? y, pz);
     if (answer.entry.on && !answer.entry.on.includes(kind)) return 0;
     const colour = this.colour;

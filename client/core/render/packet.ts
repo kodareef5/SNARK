@@ -389,6 +389,9 @@ export const FIRE_LIGHTS = 4;
 export const ROAD_LIGHT_CARS = 3, ROAD_LIGHT_LANES = 6;
 /** Lanes of fFields (FIELDS_AT): two fields, a lane of both, and four strikes of each. */
 export const FIELD_LANES = 11;
+/** Dry shells a frame holds at the most (dry-path.ts), and the vec4 lanes of their section: three, then one a shell. */
+export const DRY_MOST = 4;
+export const DRY_LANES = 3 + DRY_MOST;
 
 /** A section of the frame block: its name, the first of FRAME_BLOCK's members it holds, and its floats, whole vec4s. */
 export interface FrameSection {
@@ -427,6 +430,7 @@ export const FRAME_SECTIONS = [
   { name: "fires", first: "fFires", floats: FIRE_LIGHTS * 8 },
   { name: "mirage", first: "fMirage", floats: 4 },
   { name: "fields", first: "fFields", floats: FIELD_LANES * 4 },
+  { name: "dry", first: "fDry", floats: DRY_LANES * 4 },
   { name: "waterHits", first: "fHits", floats: 4 + MAX_WATER_HITS * WATER_HIT_LANES * 4 },
   { name: "roadLights", first: "fRoadCount", floats: 4 + ROAD_LIGHT_CARS * ROAD_LIGHT_LANES * 4 },
   { name: "farLook", first: "fFarLook", floats: 4 },
@@ -669,6 +673,13 @@ export const MIRAGE_AT = SECTION.mirage;
  */
 export const FIELDS_AT = SECTION.fields;
 /**
+ * fDry: the dry shells (FIELD_DRY) nearest the eye (passes/fields.ts, dry-path.ts). The water's level from the eye, how
+ * many shells follow, 1 where the eye is inside a dry shell and 1 where a shell held crosses the level; the water's fog
+ * colour as light after exposure, then as shown; then each shell's centre from the eye and its radius. All zero where
+ * the field table has no dry row.
+ */
+export const DRY_AT = SECTION.dry;
+/**
  * fHits and fWaterHits: how many things meeting water the frame holds (water-rings.ts) and how many of the first of them
  * rain drops, then four lanes each: its
  * place from the eye, x and z, its level from the eye and its age in seconds; its size, its ring's slope now, its foam
@@ -716,6 +727,7 @@ export const FRAME_BLOCK = `layout(std140) uniform Frame {
   highp vec4 fFires[${FIRE_LIGHTS * 2}];
   highp vec4 fMirage;
   highp vec4 fFields[${FIELD_LANES}];
+  highp vec4 fDry[${DRY_LANES}];
   highp vec4 fHits, fWaterHits[${MAX_WATER_HITS * WATER_HIT_LANES}];
   highp vec4 fRoadCount, fRoadLights[${ROAD_LIGHT_CARS * ROAD_LIGHT_LANES}];
   highp vec4 fFarLook;

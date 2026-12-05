@@ -2,6 +2,7 @@
 // vertex placed by the vertex text's twin and each pixel lit by the fragment text's, blended as the card blends it.
 // raster.ts draws a frame's shells with `drawField`.
 
+import { dryFog, dryHeld } from "../../client/core/render/dry-path.ts";
 import { readShell, shellLight, shellPoint, type ShellInstance } from "../../client/core/render/field-shell.ts";
 import type { FireTarget } from "./fire.ts";
 
@@ -15,7 +16,8 @@ const shell: ShellInstance = { x: 0, y: 0, z: 0, radius: 0, flags: 0, strikes: 0
  * Draws instance `at` (in instances) of `bytes` on a level's `positions` and `indices`, front faces alone, each pixel's
  * light added over what is there less what it hides. `tint` is the draw's (uGlow), `frame` the frame block, `flat` low
  * poly's look and `target` whether light is kept as it is (a light target) or shown as a display shows it. `fog` is the
- * fog's start and end, as the program's uFog. Returns the pixels it lit.
+ * fog's start and end, as the program's uFog, or the water along the ray where a dry shell is held. Returns the pixels
+ * it lit.
  */
 export function drawField(t: FireTarget, positions: Float32Array, indices: ArrayLike<number>, bytes: Uint8Array, at: number, frame: ArrayLike<number>, tint: ArrayLike<number>, flat: boolean, target: boolean, fogStart: number, fogEnd: number): number {
   const count = positions.length / 3;
@@ -69,7 +71,7 @@ export function drawField(t: FireTarget, positions: Float32Array, indices: Array
         shellLight(lit, frame, nx, ny, nz, -rx / dist, -ry / dist, -rz / dist, pixelAt * dist, s.radius, s, tint, flat);
         if (lit[3]! < 0 || (lit[3]! <= 0 && lit[0]! + lit[1]! + lit[2]! <= 0)) continue;
         let fog = fogEnd > fogStart ? Math.min(1, Math.max(0, (dist - fogStart) / (fogEnd - fogStart))) : 0;
-        fog = 1 - fog * fog;
+        fog = dryHeld(frame) ? 1 - dryFog(frame, rx, ry, rz) : 1 - fog * fog;
         pixels++;
         for (let ch = 0; ch < 3; ch++) {
           const light = target ? lit[ch]! : 1 - Math.exp(-lit[ch]!);

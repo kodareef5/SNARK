@@ -10,10 +10,14 @@ import { RemoteSample } from "../../client/core/session.ts";
 import { WATER_HITS, WaterHitRing, type WaterHit } from "../../client/core/water-hits.ts";
 import { WaterHits } from "../../client/core/water-bodies.ts";
 import { BANK_OF, BANK_SAND } from "../../client/core/render/bank.ts";
+import { FRAME_FLOATS, WATER_MARK_COUNT } from "../../client/core/render/packet.ts";
+import { WaterTrails } from "../../client/core/render/water-trails.ts";
 import { washDepth } from "../../client/core/render/swash.ts";
 import { AnimState, CUE_DEAD } from "../../shared/anim/pose.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
+import { FIELD_DRY, OWNER_WORLD } from "../../shared/sim/field-flags.ts";
+import { FIELD_UP, Fields, RULE_ALL } from "../../shared/sim/fields.ts";
 import { vehicleRotation } from "../../shared/sim/vehicle-frame.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
@@ -334,6 +338,43 @@ test("on a beach a survivor's step splashes only while the wash covers its feet"
   expect(seen.length).toBeGreaterThan(3);
   expect(seen.length).toBeLessThan(26);
   for (const h of seen) expect(washDepth(hf, h.x, h.z, h.level, h.at / 1000, Math.hypot(h.x - 40, h.y - 8, h.z - 30))).toBeGreaterThanOrEqual(0.02 - 1e-3);
+});
+
+test("inside a dry shell under the sea a body makes no splash, step or wake", () => {
+  // A shell 10 m across on the bed at (40, 34), standing over the sea; the same body 30 m east is outside it.
+  const shell = (hf: ReturnType<typeof flatWorld>["hf"]): void => {
+    const t = new Fields(4, 4);
+    t.add(40, 0, 34, 10, OWNER_WORLD, RULE_ALL, FIELD_DRY, -100, FIELD_UP);
+    [hf.dry, hf.dryTick] = [t, 100];
+  };
+  const hits = (x: number): string[] => {
+    const plunge = bay(), wade = bay(0.3);
+    shell(plunge.hf); shell(wade.hf);
+    drop({ id: 7, kind: "core:dodo", x, y: 12, z: 36 }, plunge.step);
+    plunge.part.shot(x + 1, 3, 34, 300, -40, 0, 7);
+    plunge.step(400, []);
+    const st = new AnimState();
+    st.grounded = true;
+    st.setMotion(0, 1.4, 0, 0);
+    const walker = { id: 50, kind: "core:survivor", x, y: 0, z: 30, st };
+    for (let n = 0; n <= 310; n++, walker.z += 1.4 * FRAME) wade.step(n, [walker]);
+    return [...plunge.seen, ...wade.seen].map((h) => h.kind);
+  };
+  expect(hits(40)).toEqual([]);
+  expect(hits(70)).toEqual(["plunge", "shot", ...Array(5).fill("step")]);
+  const wake = (x: number): number => {
+    const { reg, hf } = flatWorld(4);
+    hf.seaLevel = 3;
+    shell(hf);
+    const r = new RemoteSample(), st = new AnimState(), trail = new WaterTrails(reg), f = new Float32Array(FRAME_FLOATS);
+    [st.mode, st.grounded] = [MODE_SWIM, false];
+    [r.count, r.id[0], r.gen[0], r.kind[0], r.anim[0]] = [1, 14, 2, reg.index.get("core:survivor")!, st.pack()];
+    [r.x[0], r.y[0], r.z[0]] = [x, 2.8, 30];
+    for (let i = 0; i <= 8; i++, r.z[0]! += 0.25) trail.frame(f, hf, { x, y: 7, z: 28 }, null, r, i / 8, 12);
+    return f[WATER_MARK_COUNT]!;
+  };
+  expect(wake(40)).toBe(0);
+  expect(wake(70)).toBeGreaterThan(0);
 });
 
 test("a round crossing the surface is a shot hit; over dry land or far off, none", () => {

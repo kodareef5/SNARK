@@ -22,7 +22,7 @@ import type { FramePacket } from "../../client/core/render/packet.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { TP_BEGIN } from "../../shared/net/teleport.ts";
-import { FIELD_BAR_IN, FIELD_FAR, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
+import { FIELD_BAR_IN, FIELD_DRY, FIELD_FAR, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
 import { FIELD_CHARGING, FIELD_DOWN, FIELD_LEAD, FIELD_UP, FieldStanding, Fields, RULE_TEAM } from "../../shared/sim/fields.ts";
 import { parseMap } from "../../shared/world/mapfile.ts";
 import { PROVING_DIMS, buildProvingHeightfield } from "../../shared/world/proving.ts";
@@ -38,6 +38,7 @@ import { findChrome } from "../chrome.ts";
 import { litProbe } from "../probe-lit.ts";
 import { Shot, type LitCheck, type Readback } from "../probe-lit/shot.ts";
 import { label, provingView, type ProvingView } from "../snap.ts";
+import { BASIN, PILLARS, digBasin } from "./fields.ts";
 import { gameFiles } from "./files.ts";
 import { PadStage, flattenForPad, padCells } from "./pad.ts";
 import { encodePng } from "./png.ts";
@@ -310,6 +311,8 @@ interface Cell {
   yaw?: number;
   /** Puts walls where the shell meets them. */
   walls?: boolean;
+  /** Where the eye is instead, in the world. */
+  eye?: readonly [number, number, number];
   set(t: Fields, sight: FieldSight, y: number, ms: number): void;
 }
 
@@ -352,12 +355,26 @@ const CELLS: Cell[] = [
     for (let k = 0; k < 9; k++) stranger(t, y, FIELD_UP, FX + (28 + 6 * k) * Math.sin(0.25 * (k - 4)), FZ - 30 + (28 + 6 * k) * Math.cos(0.25 * (k - 4)), 5);
     s.standing!.bits[0] = 1 << 4;
   } },
+  ...dryCells(),
 ];
+
+/** Dry shells in the basin dug under the sea (tools/snap/fields.ts): from inside, from the water, over and inside one across the surface, a pillar through a wall. */
+function dryCells(): Cell[] {
+  const dry = (x: number, y: number, z: number, r: number) => (t: Fields): void => void t.add(x, y, z, r, 7, RULE_TEAM, FIELD_DRY | FIELD_BAR_IN | FIELD_STOP_IN, -1000, FIELD_UP);
+  const bed = dry(BASIN.x, BASIN.bed + 1, BASIN.z, 12), across = dry(BASIN.x, -9, BASIN.z, 15);
+  return [
+    { name: "dry, inside on the bed", eye: [BASIN.x - 1, BASIN.bed + 1.7, BASIN.z - 7], yaw: 3, back: 0, up: 0, pitch: 8, set: bed },
+    { name: "dry, from the water", eye: [BASIN.x - 6, BASIN.bed + 5, BASIN.z - 30], yaw: 7, back: 0, up: 0, pitch: 2, set: bed },
+    { name: "dry, over one across the surface", eye: [BASIN.x, 9, BASIN.z - 34], back: 0, up: 0, pitch: -24, set: across },
+    { name: "dry, inside one across the surface", eye: [BASIN.x - 2, -5, BASIN.z - 8], yaw: 6, back: 0, up: 0, pitch: 28, set: across },
+    { name: "dry, a pillar through the wall", eye: [BASIN.x - 17, BASIN.bed + 3, BASIN.z - 6], yaw: 34, back: 0, up: 0, pitch: 4, set: bed },
+  ];
+}
 
 async function fieldShots(): Promise<Shot[]> {
   // The proving ground as a client draws it, its assets and textures fetched as a client fetches them.
   const files = await gameFiles();
-  const view: ProvingView = provingView(W, H, {}, files);
+  const view: ProvingView = provingView(W, H, {}, files, undefined, undefined, 0, false, digBasin);
   const manifest = files.manifest, boot = files.files[0]!;
   const { scene, cam, remote, hf, structs, reg } = view;
   scene.viewHeight = H;
@@ -367,7 +384,8 @@ async function fieldShots(): Promise<Shot[]> {
   scene.fieldsSeen = sight;
   const ground = hf.heightAt(FX, FZ);
   // A row of walls the shell's south side cuts through, east of the eye's line.
-  const wall = reg.index.get("core:wall")!;
+  const wall = reg.index.get("core:wall")!, pillar = reg.index.get("core:pillar")!;
+  for (const [x, z] of PILLARS) structs.add(pillar, x, hf.heightAt(x, z) + 3, z, 0, 0, 6250);
   const walls: number[] = [];
   const shots: Shot[] = [];
   for (const tier of TIERS) {
@@ -375,7 +393,7 @@ async function fieldShots(): Promise<Shot[]> {
     shot.manifest = manifest;
     shot.shadows = true;
     scene.assets.tier = tierOf(tier);
-    const cells = tier === "lowpoly" ? CELLS.filter((c) => /another|within$|struck by|meets walls$|orb/.test(c.name)) : CELLS;
+    const cells = tier === "lowpoly" ? CELLS.filter((c) => /another|within$|struck by|meets walls$|orb|dry, inside on/.test(c.name)) : CELLS;
     let base = 100_000;
     for (const c of cells) {
       base += 20_000;
@@ -390,6 +408,7 @@ async function fieldShots(): Promise<Shot[]> {
       const yaw = ((c.yaw ?? 0) * Math.PI) / 180;
       [cam.x, cam.z] = [FX - c.back * Math.sin(yaw), FZ - c.back * Math.cos(yaw)];
       cam.y = hf.heightAt(cam.x, cam.z) + c.up;
+      if (c.eye) [cam.x, cam.y, cam.z] = c.eye;
       cam.yaw = yaw;
       cam.pitch = (c.pitch * Math.PI) / 180;
       // The card filled for this view, then the strikes set at the moment drawn.

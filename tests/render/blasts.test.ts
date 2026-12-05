@@ -259,7 +259,7 @@ test("a blast on the ground leaves a few small fires burning for some seconds, b
 test("a fire a blast leaves stands on the ground under it: on a slope at the slope's height, and none over water or past a drop", () => {
   const left = (ground: (x: number, z: number) => number, water: number): number[][] => {
     const a = alone(tierOf("high"));
-    a.blasts.hf = { heightAt: ground, waterAt: () => water } as unknown as Heightfield;
+    a.blasts.hf = { heightAt: ground, waterAt: () => water, waterTop: () => water } as unknown as Heightfield;
     const out: number[][] = [];
     for (let seed = 1; seed <= 12; seed++) a.blasts.burst(ROCKET, X, ground(X, Z), Z, 0, 1, 0, 7.5, SURFACE_GROUND, 0, seed, 0);
     const kept = a.blasts as unknown as { lAt: Float64Array; lBorn: Float64Array };

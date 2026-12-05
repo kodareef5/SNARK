@@ -125,7 +125,7 @@ export class WaterTrails {
         const ds = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2;
         if (ds > REACH * REACH) return;
         // A spectator on a roof or a crowd on the beach must not evict a moving hull in the bay.
-        const level = hf.waterAt(x, z);
+        const level = hf.waterTop(x, y, z);
         if (!Number.isFinite(level) || y > level + 5 || y < level - 4 || hf.heightAt(x, z) > level - 0.07) return;
         // A resting swimmer or a body high over water can still register its next entry when a slot is free.
         const close = y <= level + 1.65;
@@ -275,7 +275,7 @@ export class WaterTrails {
     t: number,
     scale = 1,
   ): void {
-    const surface = hf.waterAt(x, z),
+    const surface = hf.waterTop(x, y, z),
       bed = hf.heightAt(x, z),
       depth = surface - bed,
       height = y - surface;

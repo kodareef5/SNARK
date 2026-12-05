@@ -25,7 +25,7 @@ const FLOOR_DUST = [168, 159, 143] as const;
 
 /** The kind of ground at (x, z) for a body whose feet are at height `y`. */
 export function groundAt(hf: Heightfield, x: number, y: number, z: number): number {
-  if (y < hf.waterAt(x, z) - 0.1) return GROUND_WATER;
+  if (y < hf.waterTop(x, y, z) - 0.1) return GROUND_WATER;
   const h = hf.heightAt(x, z);
   if (y > h + 0.3) return GROUND_BUILT;
   if (PAVED.has(tintAt(hf, x, z))) return GROUND_STONE;

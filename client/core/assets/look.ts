@@ -158,7 +158,7 @@ export function pickLook(app: App, out: LookPick): LookPick {
   if (kind === HIT_NONE && body < 0) return out;
   out.distance = best;
   const hf = world.hf, hx = ox + d[0]! * best, hy = oy + d[1]! * best, hz = oz + d[2]! * best;
-  out.water = oy > hf.waterAt(ox, oz) && hf.waterAt(hx, hz) > hy + 0.05;
+  out.water = oy > hf.waterTop(ox, oy, oz) && hf.waterTop(hx, hy, hz) > hy + 0.05;
   const reg = s.registry, assets = scene.assets, residency = assets.residency;
   if (body >= 0) {
     const k = r.kind[body]!, chars = scene.characters;

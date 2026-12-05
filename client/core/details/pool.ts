@@ -99,7 +99,7 @@ export class Pool {
   /** The floor under (x, z) for particle `i`: its plane, or the ground, never under the water. */
   floor(i: number, x: number, z: number, hf: Heightfield): number {
     const p = this.plane[i]!;
-    return p === p ? p : Math.max(hf.heightAt(x, z), hf.waterAt(x, z));
+    return p === p ? p : Math.max(hf.heightAt(x, z), hf.waterTop(x, this.y[i]!, z));
   }
 
   /**
@@ -167,7 +167,7 @@ export class Pool {
   private lie(i: number, x: number, z: number, hf: Heightfield): void {
     const p = this.plane[i]!;
     let nx = 0, ny = 1, nz = 0;
-    if (p !== p && hf.heightAt(x, z) > hf.waterAt(x, z)) {
+    if (p !== p && hf.heightAt(x, z) > hf.waterTop(x, this.y[i]!, z)) {
       const d = 0.25;
       nx = hf.heightAt(x - d, z) - hf.heightAt(x + d, z);
       nz = hf.heightAt(x, z - d) - hf.heightAt(x, z + d);

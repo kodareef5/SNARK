@@ -76,7 +76,7 @@ import { CrownCover } from "./cover.ts";
 import { FarNodes, familyOf, type FarNodeSource } from "./farnodes.ts";
 import { Hiding } from "./hide.ts";
 import type { NearCity } from "./nearcity.ts";
-import { FAR_LOOK_AT, FAR_LOOK_NEAR, FAR_LOOK_NONE, FAR_LOOK_ON, MADE_AT, OPTIC_AT, OPTIC_HEAT } from "./packet.ts";
+import { DRY_AT, DRY_LANES, FAR_LOOK_AT, FAR_LOOK_NEAR, FAR_LOOK_NONE, FAR_LOOK_ON, MADE_AT, OPTIC_AT, OPTIC_HEAT } from "./packet.ts";
 import { SLOT_HEAD } from "../../../shared/anim/human.ts";
 import { FACE_ROWS } from "../../../shared/people/faces.ts";
 import { HAIR_ROWS } from "./hair-motion.ts";
@@ -152,10 +152,14 @@ export interface RenderWorld {
   readonly landmarks?: readonly MapLandmark[];
 }
 
-/** The fields' pass as a scene holds it (passes/fields.ts): what it draws, and the light the nearest orb casts (orb.ts OrbCast). */
+/**
+ * The fields' pass as a scene holds it (passes/fields.ts): what it draws, the light the nearest orb casts (orb.ts
+ * OrbCast), and the water's colour seen from under it (`deepColor`).
+ */
 export interface FieldPass extends Required<Pass> {
   seen: FieldsSeen | null;
   orbLight: Float64Array | null;
+  deep: ArrayLike<number> | null;
 }
 
 /** The viewer's own body, which is not among the remote entities. */
@@ -1110,9 +1114,11 @@ export class Scene {
     this.casting.fitLamp(cam);
 
     // Under water, the sea's or a lake's where the camera is, the view is short and the fog is the water's colour, dimmed.
-    // Out of it the air is measured from the sea, or from 0 over a map with none.
-    const sea = this.world.hf.seaLevel;
-    const water = this.world.hf.waterAt(cam.x, cam.z);
+    // Out of it the air is measured from the sea, or from 0 over a map with none. A dry shell holds the water out at the
+    // tick the fields are drawn at.
+    const sea = this.world.hf.seaLevel, seen = this.fieldsSeen ?? this.shotsDrawn?.fieldsSeen, dry = seen?.table;
+    const top = this.world.hf.waterAt(cam.x, cam.z);
+    const water = dry && dry.dry > 0 ? dry.waterTop(cam.x, cam.y, cam.z, top, seen!.tick) : top;
     const under = cam.y < water;
     p.frame[FRAME.eyeHeight] = under ? cam.y - water : Math.max(cam.y - (sea > -Infinity ? sea : 0), 0);
     // The lit ground is wet just over the sea, measured from the eye's height over it (bank.ts shoreWet).
@@ -1203,7 +1209,14 @@ export class Scene {
       // After the details, so fire is drawn over the dust and smoke round it.
       ["blasts", { draw: (f) => { this.made?.blasts.draw(p, f.cam, f.now, this.veiled); this.veiled(0); this.ionPass?.drawImpact(f); } }],
       // After what is see-through inside or behind a shell, which it veils.
-      ["fields", { update: (f) => this.fieldPass()?.update(f), draw: (f) => this.fieldPass()?.draw(f) }],
+      ["fields", {
+        update: (f) => {
+          const pass = this.fieldPass();
+          if (pass) pass.update(f);
+          else p.frame.fill(0, DRY_AT, DRY_AT + DRY_LANES * 4);
+        },
+        draw: (f) => this.fieldPass()?.draw(f),
+      }],
       // Last but the viewer's own body: screens are the least of a frame.
       ["screens", { update: (f) => this.made?.screens.update(f), draw: (f) => this.made?.screens.draw(f) }],
       [
@@ -1255,6 +1268,7 @@ export class Scene {
     const pass = (this.fieldsPass ??= Scene.fields(this.assets));
     pass.seen = seen;
     pass.orbLight = this.orbs?.cast.shown ?? pass.orbLight;
+    pass.deep = this.deepColor;
     return pass;
   }
 

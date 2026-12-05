@@ -16,7 +16,7 @@ export class Windscreens extends VehicleCards {
     const sheets = SHEETS[model];
     if (!sheets || !p.lit) return;
     const root = first * BONE_FLOATS;
-    const level = hf && p.frame[FRAME.eyeHeight]! >= 0 ? hf.waterAt(p.camX + p.bones[root + 3]!, p.camZ + p.bones[root + 11]!) : -Infinity;
+    const level = hf && p.frame[FRAME.eyeHeight]! >= 0 ? hf.waterTop(p.camX + p.bones[root + 3]!, p.camY + p.bones[root + 7]!, p.camZ + p.bones[root + 11]!) : -Infinity;
     const water = p.camY >= level ? level - p.camY : -Infinity;
     for (const sheet of sheets) {
       const panel = sheet.panel;
