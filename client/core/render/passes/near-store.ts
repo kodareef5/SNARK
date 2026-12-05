@@ -24,6 +24,7 @@ import type { FarCity } from "../farcity.ts";
 import type { FarLandmarks } from "../farlandmarks.ts";
 import { formPaint } from "../form-paint.ts";
 import { HAND_NEAR } from "../hand.ts";
+import { EYE_SPECK } from "../sat-eye.ts";
 import type { Hiding } from "../hide.ts";
 import { LAMP_BIT } from "../lamp.ts";
 import type { NearCity, NearMesh } from "../nearcity.ts";
@@ -322,6 +323,8 @@ export class NearStore implements Pass {
   private now = 0;
   private view = 0;
   private handScale = 1;
+  /** From the uplink's eye, metres of a mesh's radius a metre off under which it is a speck and left out (sat-eye.ts EYE_SPECK); 0 else. */
+  private speck = 0;
   /** The debug bar's timer and its rows under "near store"; ms this frame laying chunks out, looking at chunks ahead, and making meshes. */
   private probe: Probe | null = null;
   private readonly timed = [-1, -1, -1, -1];
@@ -477,6 +480,7 @@ export class NearStore implements Pass {
     this.tekWalls.update(f.now, f.tick);
     this.view = f.view;
     this.handScale = f.handScale;
+    this.speck = f.eye ? (2 * EYE_SPECK * Math.tan(f.cam.fovY / 2)) / f.viewHeight : 0;
     const world = this.world, probe = this.probe;
     this.layMs = this.aheadMs = this.meshMs = 0;
     const t0 = probe ? probe.now() : 0;
@@ -1002,6 +1006,8 @@ export class NearStore implements Pass {
       const mesh = b.ranges[r]!;
       if (b.ranges[r + 2] === 0 || this.mergedRange(b, r)) continue;
       const flags = sized ? DRAW_SIZED : this.pieces.flag[mesh]!;
+      // From the eye a map's piece a few pixels across is a speck: a base's pieces are kept.
+      if (this.speck > 0 && !sized && (flags & DRAW_PIECE) === 0 && this.assets.table.radius[mesh]! < dist * this.speck) continue;
       const at0 = q * (b.blocks + 1);
       const errors = this.assets.table.error[mesh]!;
       const reach = b.reach[q]!;

@@ -120,14 +120,14 @@ export class FarLayers {
             if (this.city && this.world.city !== this.citySource) this.startCity(this.city);
             if (this.city ?? this.startCity()) this.farCity(f);
           },
-          draw: (f) => void this.city?.draw(f.cam, f.alongGround(f.tier.reach.city), this.drawCity, f.hider),
+          draw: (f) => void this.city?.draw(f.cam, this.cityReach(f), this.drawCity, f.hider),
         },
       ],
       [
         "far shadow",
         {
           update: (f) => {
-            const cam = f.cam, p = this.packet, sun = p.cascadeCount > 0 ? this.casting.sunAt : null;
+            const cam = f.cam, p = this.packet, sun = p.cascadeCount > 0 || this.casting.farOnly ? this.casting.sunAt : null;
             this.farShadow ??= this.makeShadow();
             this.farShadow?.update(p, this.assets.residency, cam.x, cam.y, cam.z, sun, f.now, this.casting.sunCasts ? sun : null);
           },
@@ -138,9 +138,10 @@ export class FarLayers {
         {
           update: (f) => {
             this.packet.frame[FRAME.fade] = f.tier.fade;
-            this.far?.update(this.packet, this.assets.residency, f.cam.x, f.cam.z, f.tier.reach.bases);
+            this.far?.update(this.packet, this.assets.residency, f.cam.x, f.cam.z, f.eye ? f.eye.reach : f.tier.reach.bases);
           },
-          draw: (f) => void this.far?.draw(f.cam, f.tier.reach.bases, f.tier.fade, this.drawFar, f.hider),
+          // The eye draws them as far as it sees, none fading in its picture.
+          draw: (f) => void this.far?.draw(f.cam, f.eye ? f.view : f.tier.reach.bases, f.eye ? 0 : f.tier.fade, this.drawFar, f.hider),
         },
       ],
       [
@@ -148,6 +149,7 @@ export class FarLayers {
         {
           update: (f) => {
             this.makeBlocks();
+            if (this.blocks) this.blocks.eye = f.eye ? f.lift : 0;
             this.fix?.update(f.cam.x, f.cam.z, this.blocksView(f), this.world.city?.statics ?? null, this.world.far?.lists ?? null, this.world.far?.cells ?? null, f.now);
             this.blocks?.update(this.packet, this.assets.residency, f.cam, this.blocksView(f), this.city ? this.citySource!.statics : null, this.city, f.now);
           },
@@ -222,11 +224,19 @@ export class FarLayers {
     const p = this.packet;
     const tier = this.assets.tier;
     p.frame[FRAME.fade] = tier.fade;
-    // Through a sight its tiles in the window reach as far as the view ends (D1088).
-    this.city!.view = f.view;
-    this.city!.update(p, this.assets.residency, cam, tier.city.levels, f.alongGround(tier.reach.city), tier.fade, this.world.structs, this.world.far?.cells ?? null, this.world.far?.lists ?? null, f.now);
+    // Through a sight its tiles in the window reach as far as the view ends (D1088); the eye's reach is its own.
+    this.city!.view = f.eye ? this.cityReach(f) : f.view;
+    this.city!.update(p, this.assets.residency, cam, tier.city.levels, this.cityReach(f), tier.fade, this.world.structs, this.world.far?.cells ?? null, this.world.far?.lists ?? null, f.now);
     // A landmark is drawn to the end of the view, as the city's blocks leave its cells to it.
     this.landmarks?.draw(p, cam, this.assets, f.view, tier.fade, this.drawLandmark);
+  }
+
+  /**
+   * How far the far city reaches: the tier's reach along the ground, or from the eye as far as its picture's scale is the
+   * scale at the tier's reach, its zoom times that, which from high enough leaves the whole picture to the blocks.
+   */
+  private cityReach(f: Frame): number {
+    return f.eye ? Math.min(f.view, f.tier.reach.city * f.cam.zoom) : f.alongGround(f.tier.reach.city);
   }
 
   /** Who draws a chunk's buildings other than the city's blocks this frame (cityblocks.ts Shown). */
