@@ -4,7 +4,7 @@
 
 import { CHUNK_SIZE, TICK_RATE } from "../shared/coords.ts";
 import { fitBytes, type BitReader, type BitWriter } from "../shared/net/codec.ts";
-import { CMD_PIN, MAX_NAME_BYTES, OWN_PINS, PIN_ADD, PIN_LABEL_BYTES, PIN_LOOK, PIN_REMOVE, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_RATE } from "../shared/net/protocol.ts";
+import { CMD_PIN, MAX_NAME_BYTES, OWN_PINS, PIN_EDIT, PIN_LABEL_BYTES, PIN_LOOK, PIN_REMOVE, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_RATE } from "../shared/net/protocol.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
 import { stanceEye } from "../shared/sim/character.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
@@ -19,7 +19,7 @@ import type { ServerWorld } from "./world.ts";
 export const PINS_MOST = 32;
 /** Metres from the eye a look may meet something to pin; a sight raised reaches as far as its gaze. */
 export const PIN_REACH = 300;
-/** An author may place PIN_BURST pins at once, and then one each PIN_EVERY ticks. */
+/** An author may place, edit or remove PIN_BURST pins at once, and then one each PIN_EVERY ticks. */
 export const PIN_BURST = 5;
 export const PIN_EVERY = 2 * TICK_RATE;
 /** The pins are saved at most this often. */
@@ -145,6 +145,26 @@ export class Pins {
     t.list.push(pin);
     if (t.list.length > PINS_MOST) t.list.shift();
     this.lapse(team, pin);
+    this.changed(t);
+    return pin;
+  }
+
+  /**
+   * Pin `id` of `team` is put at (x, z) with a kind, sharing and label, as a new object with the same id. Of the same kind it
+   * keeps its life and its kind's numbers; of a new kind it takes that kind's, its life counted from now. Null if there was none.
+   */
+  edit(team: number, id: number, x: number, z: number, kind: number, shared: boolean, label: string): Pin | null {
+    const t = this.byTeam.get(team);
+    const at = t ? t.list.findIndex((p) => p.id === id) : -1;
+    if (!t || at < 0) return null;
+    const was = t.list[at]!, tick = this.ctx.world.tick, k = PIN_KINDS[kind]!, same = kind === was.kind;
+    const pin: Pin = {
+      ...was, x, z, kind, shared, label: cleanLabel(label),
+      radius: same ? was.radius : k.radius, priority: same ? was.priority : k.priority, pull: same ? was.pull : k.pull,
+      expires: same ? was.expires : k.lasts > 0 ? tick + k.lasts * TICK_RATE : 0,
+    };
+    t.list[at] = pin;
+    if (!same) this.lapse(team, pin);
     this.changed(t);
     return pin;
   }
@@ -281,36 +301,66 @@ export class Pins {
       const id = r.varint();
       return r.overflow ? RESULT_INVALID : this.removeFor(c, id);
     }
-    if (op !== PIN_ADD && op !== PIN_LOOK) return RESULT_INVALID;
-    const x = op === PIN_ADD ? r.f32() : 0, z = op === PIN_ADD ? r.f32() : 0;
+    const id = op === PIN_EDIT ? r.varint() : 0;
+    const x = op !== PIN_LOOK ? r.f32() : 0, z = op !== PIN_LOOK ? r.f32() : 0;
     const kind = r.bits(3), shared = r.bool(), label = r.string(PIN_LABEL_BYTES * 4);
     if (r.overflow || kind >= WAYPOINT_KINDS.length || !Number.isFinite(x) || !Number.isFinite(z)) return RESULT_INVALID;
+    if (op === PIN_EDIT) return this.editFor(c, id, this.clampX(x), this.clampZ(z), kind, shared, label);
     const rec = this.living(c);
     if (!rec) return RESULT_DENIED;
-    const now = this.ctx.world.tick, free = Math.max(this.spent.get(rec.pid) ?? 0, now);
-    if (free - now > (PIN_BURST - 1) * PIN_EVERY) return RESULT_RATE;
+    if (!this.spend(rec.pid)) return RESULT_RATE;
     let px = x, pz = z;
     if (op === PIN_LOOK) {
       if (!this.looked(c)) return RESULT_FAR;
       px = this.hitX;
       pz = this.hitZ;
     }
-    const dims = this.ctx.world.dims;
-    px = Math.max(0, Math.min(dims.chunksX * CHUNK_SIZE, px));
-    pz = Math.max(0, Math.min(dims.chunksZ * CHUNK_SIZE, pz));
-    this.spent.set(rec.pid, free + PIN_EVERY);
-    this.place(rec.team, rec.pid, px, pz, kind, shared, label);
+    this.place(rec.team, rec.pid, this.clampX(px), this.clampZ(pz), kind, shared, label);
     return RESULT_OK;
   }
 
-  private removeFor(c: Client, id: number): number {
+  private clampX(x: number): number {
+    return Math.max(0, Math.min(this.ctx.world.dims.chunksX * CHUNK_SIZE, x));
+  }
+
+  private clampZ(z: number): number {
+    return Math.max(0, Math.min(this.ctx.world.dims.chunksZ * CHUNK_SIZE, z));
+  }
+
+  /** Takes one of author `pid`'s allowance of changes; false if it has none left now. */
+  private spend(pid: number): boolean {
+    const now = this.ctx.world.tick, free = Math.max(this.spent.get(pid) ?? 0, now);
+    if (free - now > (PIN_BURST - 1) * PIN_EVERY) return false;
+    this.spent.set(pid, free + PIN_EVERY);
+    return true;
+  }
+
+  /** `c`'s survivor and the pin `id` of its team it may change, or the answer that refuses it. */
+  private mine(c: Client, id: number): { rec: EntityRecord; pin: Pin } | number {
     const rec = this.ctx.records.byPid.get(c.pid);
     if (!rec || rec.team === 0) return RESULT_DENIED;
     const pin = this.find(rec.team, id);
     // A pin its reader is not shown is as good as none.
     if (!pin || (!pin.shared && pin.author !== rec.pid)) return RESULT_INVALID;
     if (!this.mayRemove(rec, pin)) return RESULT_NOT_YOURS;
-    this.remove(rec.team, id);
+    return { rec, pin };
+  }
+
+  private removeFor(c: Client, id: number): number {
+    const got = this.mine(c, id);
+    if (typeof got === "number") return got;
+    if (!this.spend(got.rec.pid)) return RESULT_RATE;
+    this.remove(got.rec.team, id);
+    return RESULT_OK;
+  }
+
+  private editFor(c: Client, id: number, x: number, z: number, kind: number, shared: boolean, label: string): number {
+    const got = this.mine(c, id);
+    if (typeof got === "number") return got;
+    // Who sees a pin is its author's to say.
+    if (shared !== got.pin.shared && got.pin.author !== got.rec.pid) return RESULT_NOT_YOURS;
+    if (!this.spend(got.rec.pid)) return RESULT_RATE;
+    this.edit(got.rec.team, id, x, z, kind, shared, label);
     return RESULT_OK;
   }
 
