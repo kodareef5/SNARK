@@ -142,14 +142,16 @@ export const STATIONS: readonly Def[] = [
   { type: "engram", id: "core:engram-piece_fabricator", label: "Fabricator", level: 48, cost: 24, item: "core:piece_fabricator", requires: ["core:engram-piece_smithy"] },
 
   // The tek workstation: a steel desk with a laptop and a console on it (assets/source/core/props/screens), whose screen
-  // shows the laptops' channel. The plasma guns are made at it (content/items/plasma.ts), as ARK makes them at its Tek
-  // Replicator. Its numbers are ours, as the replicator's want element, which the game has not: 3,500 health, harmed as
-  // metal; 60 slots; it burns nothing, as the smithy does not, and decays in 16 days as the fabricator does. It is made
-  // at the fabricator, at level 90 for 40 points, after the fabricator. Its face is its model's (faces.json there).
+  // shows the laptops' channel. It is our Tek Replicator: the plasma guns and tek saddles are made at it
+  // (content/items/plasma.ts, tek-saddles.ts), and it makes what the smithy, the fabricator and the mortar make, as the
+  // replicator does in ARK; it makes nothing of the forge's, a fire's. The replicator burns element; this one burns
+  // nothing, so the fabricator's recipes need no gasoline here. Its numbers are ours: 3,500 health, harmed as metal; 60
+  // slots; decays in 16 days as the fabricator does. It is made at the fabricator, at level 90 for 40 points, after the
+  // fabricator. Its face is its model's (faces.json there).
   { type: "shape", id: "core:shape_workstation", role: "thing", boxes: [{ at: [0, 0, 0], half: [1, 0.5428, 0.4736] }] },
   {
     type: "structure", class: "station", id: "core:workstation", mesh: "shape", shape: "core:shape_workstation", half: [1, 0.5428, 0.4736], color: 84,
-    hp: 3500, material: "core:mat_metal", decayDays: 16, slots: 60,
+    hp: 3500, material: "core:mat_metal", decayDays: 16, slots: 60, makesAs: ["core:smithy", "core:fabricator", "core:mortar"],
     screen: { type: "laptop", face: [-0.4217, -0.1781, 0.3267, 0.5253, -0.0552] },
   },
   { type: "item", class: "structure", id: "core:piece_workstation", stack: 1, weight: 10, label: "tek workstation", color: 84, places: ["core:workstation"] },

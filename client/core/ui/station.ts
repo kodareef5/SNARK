@@ -9,6 +9,7 @@
 
 import type { EngramDef, ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
+import { stationMakes } from "../../../shared/content/kinds/stations.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { BOX_OPEN, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_STRUCT } from "../../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, QUALITY_NAMES, blueprintCost, type Inventory } from "../../../shared/sim/items.ts";
@@ -65,11 +66,11 @@ const PAGER_W = 28;
 /** A greyed line, picture or button. */
 const GREY = 0.45;
 
-/** The items made at a station of structure kind `kind`, in content order. A lit station makes what it makes out. */
+/** The items made at a station of structure kind `kind`, in content order: its own, then those of each it makes as. A lit station makes what it makes out. */
 export function stationRecipes(reg: Registry, kind: number): number[] {
   const base = reg.stationBase[kind] ?? 0;
   const out: number[] = [];
-  for (let k = 1; base !== 0 && k < reg.defs.length; k++) if (reg.craftAt[k] === base) out.push(k);
+  for (const at of base !== 0 ? [base, ...(reg.stationAlso[base] ?? [])] : []) for (let k = 1; k < reg.defs.length; k++) if (reg.craftAt[k] === at) out.push(k);
   return out;
 }
 
@@ -176,7 +177,6 @@ export class StationPanel {
     const station = session.station!;
     const inv = session.open!.inventory;
     const kind = station.kind;
-    const base = reg.stationBase[kind] ?? 0;
     const lit = reg.burning[kind] === 1;
     const full = station.jobs.length >= MAX_JOBS;
     const off = reg.powered[kind] === 1 && !lit;
@@ -197,7 +197,7 @@ export class StationPanel {
       else if (short !== "") why = `lacks ${short}`;
       out.push({ item, slot, can, why, fired, learned: slot >= 0 || known.has(def.id) });
     };
-    for (let s = 0; s < inv.cap; s++) if ((inv.flags[s]! & FLAG_BLUEPRINT) !== 0 && inv.item[s] !== 0 && base !== 0 && reg.craftAt[inv.item[s]!] === base) add(inv.item[s]!, s, inv.quality[s]!);
+    for (let s = 0; s < inv.cap; s++) if ((inv.flags[s]! & FLAG_BLUEPRINT) !== 0 && inv.item[s] !== 0 && stationMakes(reg, kind, inv.item[s]!)) add(inv.item[s]!, s, inv.quality[s]!);
     for (const item of stationRecipes(reg, kind)) add(item, -1, -1);
     return out;
   }

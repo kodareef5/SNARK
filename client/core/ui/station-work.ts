@@ -1,6 +1,7 @@
 import { TICK_RATE } from "../../../shared/coords.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
+import { stationMakes } from "../../../shared/content/kinds/stations.ts";
 import { BOX_OPEN, BOX_SELF, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_MOVE, CMD_STRUCT, RESULT_OK } from "../../../shared/net/protocol.ts";
 import { blueprintCost, FLAG_BLUEPRINT, QUALITY_NAMES } from "../../../shared/sim/items.ts";
 import { STRUCT_LIGHT } from "../../../shared/world/upkeep.ts";
@@ -317,7 +318,7 @@ export class StationWork {
     let any = false;
     for (let i = 0; i < inv.cap; i++) {
       const item = inv.item[i]!;
-      if (!item || reg.craftAt[item] !== base || inv.flags[i]! & FLAG_BLUEPRINT) continue;
+      if (!item || !stationMakes(reg, kind, item) || inv.flags[i]! & FLAG_BLUEPRINT) continue;
       any = true;
       f.picture(word++, left, cy + 5 * u, 34 * u, 34 * u, S_LABEL, "ui:inspect/" + reg.ids[item]);
       text(left + 42 * u, cy + 11 * u, inner - 130 * u, upper(itemLabel(reg, item)) + " ×" + inv.count[i]);

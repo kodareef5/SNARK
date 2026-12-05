@@ -5,6 +5,7 @@
 import { TICK_RATE } from "../../coords.ts";
 import type { Content } from "../defs.ts";
 import { f, f32, list, u16, u8, type Checking, type Fields, type Kind } from "../kind.ts";
+import type { Registry } from "../registry.ts";
 import type { StructureDef } from "./structures.ts";
 
 /** The longest one piece of fuel may burn or one item take to cook. Thirty days. */
@@ -37,6 +38,8 @@ export interface StationFields {
   readonly powered?: boolean;
   /** It is not lit while its foot is below the map's sea level (M8). */
   readonly dry?: boolean;
+  /** Other stations whose recipes it makes too, as the tek workstation makes the smithy's. Never a fire. */
+  readonly makesAs?: readonly string[];
 }
 
 // The stations wave's (planning/reference/stations-plan.md, S0). `burns` is read (Registry.stationFuel), `powered`
@@ -49,7 +52,26 @@ export const STATION_FIELDS = {
   charges: f("switch", "a powered cryofridge holding its cryopods' charge"),
   powered: f("switch", "bRequiresPower: its crafting runs only while it is on"),
   dry: f("switch", "not lit, or not working, under water"),
+  makesAs: f("list", "the Tek Replicator's crafting of other stations' engrams", { refs: { "[]": "structure" } }),
 } satisfies Fields<StationFields>;
+
+/** Whether item `item` is made at a station of structure kind `station`: its recipe names the station, or one it makes as. */
+export function stationMakes(reg: Registry, station: number, item: number): boolean {
+  const base = reg.stationBase[station] ?? 0, at = reg.craftAt[item] ?? 0;
+  return base !== 0 && at !== 0 && (at === base || (reg.stationAlso[base]?.includes(at) ?? false));
+}
+
+/** The stations item `item` is made at, by base kind: the one its recipe names, then each that makes as it. None for the hands. */
+export function stationsMaking(reg: Registry, item: number): number[] {
+  const at = reg.craftAt[item] ?? 0;
+  if (at === 0) return [];
+  const out = [at];
+  for (let k = 1; k < reg.defs.length; k++) if (reg.stationBase[k] === k && reg.stationAlso[k]?.includes(at)) out.push(k);
+  return out;
+}
+
+/** A fire: a station that lights and cooks, or burns every item's own fuel as a campfire does. */
+const fire = (d: StructureDef): boolean => d.lights !== undefined && (d.cooks !== false || d.burns === undefined);
 
 /** What is wrong with the fuel a station names. */
 export function fuelFaults(d: StructureDef, { errors, positive }: Checking): void {
@@ -73,6 +95,19 @@ function stationFaults(input: readonly Content[]): string[] {
       const other = structures.get(d.lights);
       const same = (a: StructureDef, b: StructureDef): boolean => canonical(a.burns ?? null) === canonical(b.burns ?? null) && (a.cooks ?? true) === (b.cooks ?? true) && (a.powered ?? false) === (b.powered ?? false) && (a.dry ?? false) === (b.dry ?? false);
       if (other && !same(d, other)) out.push(`${d.id}: it and ${d.lights}, lit and out, must agree on burns, cooks, powered and dry`);
+      if (other && canonical(d.makesAs ?? null) !== canonical(other.makesAs ?? null)) out.push(`${d.id}: it and ${d.lights}, lit and out, must make as the same stations`);
+    }
+    if (d.type === "structure" && d.makesAs !== undefined) {
+      // A fire's recipes are cooked and fired by its flames, which a station that makes as it has not.
+      const base = (id: string): string => structures.get(id)?.lit && structures.get(id)?.lights ? structures.get(id)!.lights! : id;
+      const as = Array.isArray(d.makesAs) ? d.makesAs.map(base) : [];
+      if (d.class !== "station" || as.length === 0) out.push(`${d.id}: only a station makes as others, and names at least one`);
+      for (const id of as) {
+        const other = structures.get(id);
+        if (other?.class !== "station" || id === base(d.id)) out.push(`${d.id}: makesAs names another station, not ${id}`);
+        else if (fire(other)) out.push(`${d.id}: makesAs may not name ${id}, a fire`);
+      }
+      if (new Set(as).size !== as.length) out.push(`${d.id}: makesAs names each station once`);
     }
     if (d.type !== "item") continue;
     if (d.craft?.fired !== undefined) {
@@ -110,6 +145,8 @@ const columns = (n: number) => ({
   stationCooks: u8(n),
   /** Per structure: how many times as long things keep in it, 1 where not given (M6). Registry.keeps holds the same. */
   structKeeps: f32(n, 1),
+  /** Per station that makes as others (`makesAs`): their base kinds. Null where it makes only its own recipes. */
+  stationAlso: list<Uint16Array>(n),
   /** Per item made by a fire by itself (`craft.fired`): the station's base kind, else 0. */
   firedAt: u16(n),
   /** S2 and S1, per structure: 1 if its jobs run only while it burns, and 1 if it is not lit below sea level. */
@@ -144,6 +181,10 @@ export const stations: Kind<StructureDef, ReturnType<typeof columns>> = {
     const n = reg.defs.length;
     // A lit station is its unlit kind to what is made at it, so an item made `at` either is made at both.
     for (let i = 1; i < n; i++) if (reg.defs[i]!.type === "structure") reg.stationBase[i] = reg.burning[i] === 1 && reg.lights[i] !== 0 ? reg.lights[i]! : i;
+    for (let i = 1; i < n; i++) {
+      const d = reg.defs[i]!;
+      if (d.type === "structure" && d.makesAs?.length) reg.stationAlso[i] = Uint16Array.from(d.makesAs, (id) => reg.stationBase[reg.index.get(id)!]!);
+    }
     for (let i = 1; i < n; i++) {
       if (reg.craftAt[i] !== 0) reg.craftAt[i] = reg.stationBase[reg.craftAt[i]!]!;
       const d = reg.defs[i]!;

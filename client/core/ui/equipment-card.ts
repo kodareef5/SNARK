@@ -2,6 +2,7 @@
 import { BOX_SELF, CMD_CRAFT_BLUEPRINT, CMD_DETACH, CMD_MOVE, CMD_REPAIR, CMD_SELECT, CMD_UNLOAD, RESULT_OK } from "../../../shared/net/protocol.ts";
 import { blueprintCost, FLAG_BLUEPRINT, HOTBAR_SLOTS, QUALITY_MUL, QUALITY_NAMES, type Inventory } from "../../../shared/sim/items.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
+import { stationsMaking } from "../../../shared/content/kinds/stations.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BUTTON, K_HOLD, K_PANEL, fitText, type UiFrame } from "./nodes.ts";
 import { itemMount } from "./item-mount.ts";
@@ -162,7 +163,7 @@ export class EquipmentCard {
       };
       if(bp){
         const station=reg.craftAt[this.item]!;
-        line("Crafting location",station ? label(reg,station) : "Survivor pack");
+        line("Crafting location",station ? stationsMaking(reg,this.item).map((k) => label(reg,k)).join(" or ") : "Survivor pack");
         const needs=reg.recipeOf[this.item] || [];
         let possible=!!needs.length && !station;
         for(let i=0;i+1<needs.length;i+=2){
