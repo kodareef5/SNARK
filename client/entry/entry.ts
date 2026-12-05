@@ -8,7 +8,7 @@ import { loadIdentity } from "../core/identity.ts";
 import { readLaunch, launchKey, savedName, validName, type EntrySurvivor, type Launch, type Remembered } from "../core/entry-state.ts";
 import { appearanceFields, bodyFields, faceFields, identityFields } from "./forms.ts";
 import { button, esc, field, entryCard, spawnButton, spawnCard } from "../core/entry-card.ts";
-import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld, titleSceneWorld } from "../core/player-flow.ts";
+import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld, titleSceneWorld, warmingThere } from "../core/player-flow.ts";
 import { sceneFor, titleWorld } from "./scenery.ts";
 import { listingsOf, mergeListings, type Listing } from "../core/directories.ts";
 
@@ -96,7 +96,8 @@ let draft = "",
   password = "",
   connecting = false,
   fromWorld = false;
-let prep: AbortController | null = null,
+interface SpawnWarm { job: AbortController; signal: AbortSignal; address: string; x: number; z: number; done: boolean }
+let prep: SpawnWarm | null = null,
   selectionPrep: AbortController | null = null,
   titlePrep: { address: string; job: AbortController } | null = null,
   version = 0,
@@ -209,8 +210,9 @@ function launchWarm(address: string, chosen: boolean): AbortController {
 function warmTitleAfterPaint(): void {
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (screen !== "title" || document.hidden) return;
-    const address = titlePreloadWorld(direct ? home : null, lastPlayed()?.world ?? null, location.origin);
-    titleWorld(titleSceneWorld(worlds, direct ? home : null, lastPlayed()?.world ?? null, location.origin));
+    const here = direct ? home : null, recent = lastPlayed()?.world ?? null;
+    const address = titlePreloadWorld(worlds, here, recent, location.origin);
+    titleWorld(titleSceneWorld(worlds, here, recent, location.origin), direct || worldsHeard);
     if (titlePrep?.address === address) return;
     titlePrep?.job.abort();
     titlePrep = address ? { address, job: launchWarm(address, false) } : null;
@@ -218,18 +220,21 @@ function warmTitleAfterPaint(): void {
 }
 
 function warm() {
-  prep?.abort();
-  const job = new AbortController();
-  prep = job;
   const survivor = screen === "roster" ? selectedRow() : undefined;
   const p = survivor && !survivor.dead && typeof survivor.x === "number" && typeof survivor.z === "number"
     ? { x: survivor.x, z: survivor.z }
     : data?.spawns[spawn];
-  if (!p) return;
   const address = base();
+  if (p && warmingThere(prep, address, p.x, p.z)) return;
+  prep?.job.abort();
+  prep = null;
+  if (!p) return;
+  const job = new AbortController();
+  const running: SpawnWarm = { job, signal: job.signal, address, x: p.x, z: p.z, done: false };
+  prep = running;
   void loadWarmers().then(({ preloadWorld }) => {
     if (!job.signal.aborted) return preloadWorld(address, p.x, p.z, job.signal);
-  }).catch(() => {});
+  }).catch(() => {}).finally(() => { running.done = true; });
 }
 
 function createDraft(): void {
@@ -257,7 +262,7 @@ async function selectWorld(w: World, to: Screen = "roster", wanted = ""): Promis
     location.assign(dest.href);
     return false;
   }
-  prep?.abort();
+  prep?.job.abort();
   prep = null;
   selectionPrep?.abort();
   // The title's guess goes on under the choice, so nothing it is fetching starts again.
@@ -359,7 +364,7 @@ function nav(next: Screen) {
     loadError = false;
     titlePrep?.job.abort();
     titlePrep = null;
-    prep?.abort();
+    prep?.job.abort();
     prep = null;
     selectionPrep?.abort();
     selectionPrep = null;
@@ -992,6 +997,8 @@ async function discoverSurvivors() {
   if (screen === "roster" && !fromWorld) render();
 }
 let firstWorlds: Promise<void> = Promise.resolve();
+/** The first world list is in, or failed: the title's scene stops waiting for it. */
+let worldsHeard = false;
 
 async function start() {
   if (location.hash.startsWith("#travel=")) {
@@ -1003,7 +1010,7 @@ async function start() {
   const titleAction = cue.snarkTitleAction;
   delete cue.snarkTitleAction;
   mountChangelog();
-  firstWorlds = worldsRefresh();
+  firstWorlds = worldsRefresh().finally(() => { worldsHeard = true; });
   void loadGallery().then(() => {
     if (["servers", "roster", "spawn"].includes(screen)) render();
   }).catch(() => {});
