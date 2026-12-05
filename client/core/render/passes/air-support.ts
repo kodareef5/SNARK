@@ -1,5 +1,5 @@
 import { TICK_RATE } from "../../../../shared/coords.ts";
-import { handleIndex, makeHandle } from "../../../../shared/ids.ts";
+import { makeHandle } from "../../../../shared/ids.ts";
 import { AIR_BAYS, type AirCarrier, type AirDrone, type AirPod, type AirPose, type AirSupportView } from "../../../../shared/sim/air-support.ts";
 import type { VehicleRotor } from "../../../../shared/sim/vehicle.ts";
 import { AIR_FRAME as A, AIR_IMPELLERS, AIR_PIECES, airBayZ, airMesh, type AirPiece } from "../../../../shared/world/air-support-art.ts";
@@ -131,11 +131,11 @@ export class AirSupport implements Pass {
   private readonly q = new Float64Array(4);
   private tilted = false;
 
-  private readonly blur: RotorBlur;
+  private readonly blur: () => RotorBlur | null;
   private readonly details: Details;
   private readonly wash = new Map<number, number>();
 
-  constructor(assets: Assets, blur: RotorBlur, details: Details) {
+  constructor(assets: Assets, blur: () => RotorBlur | null, details: Details) {
     this.details = details;
     this.blur = blur;
     this.meshes = Object.fromEntries(AIR_PIECES.map((k) => [k, assets.table.find(airMesh(k))])) as Record<AirPiece, number>;
@@ -282,12 +282,6 @@ export class AirSupport implements Pass {
     this.tilted = true;
   }
 
-  /** The `hides` bones of trailer entity `id` to hide: the bays whose drones have launched. */
-  hidden(id: number): number {
-    for (const row of this.view?.pods ?? []) if (handleIndex(row.ent) === id) return ~row.slots & 63;
-    return 0;
-  }
-
   /** Back to turning by yaw alone. */
   private flat(): void { this.tilted = false; }
 
@@ -345,7 +339,7 @@ export class AirSupport implements Pass {
     p.bones[b + 3] = cx;
     p.bones[b + 7] = cy;
     p.bones[b + 11] = cz;
-    if (rotor >= 0 && f.tier.lit && this.blur.add(p, bone, -1 - this.id * 2 - rotor, ROTOR, CARRIER_RPM, IDENTITY, cx, cy, cz, this.scale)) return;
+    if (rotor >= 0 && f.tier.lit && this.blur()?.add(p, bone, -1 - this.id * 2 - rotor, ROTOR, CARRIER_RPM, IDENTITY, cx, cy, cz, this.scale)) return;
     const first = p.transientCount++;
     f.transient.setSkinned(first, bone, dye);
     p.transientIds[first] = 0;

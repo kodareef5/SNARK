@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { HudModel, VehicleTelemetry } from "../../client/core/hud.ts";
+import { HudModel } from "../../client/core/hud.ts";
+import { VehicleTelemetry } from "../../client/core/hud/vehicle.ts";
 import { Settings, SETTING_ROWS } from "../../client/core/settings.ts";
 import { KEY_CONTROL_DETAIL } from "../../client/core/ui/controls-help.ts";
 import { KEY_CONTROL_PAD } from "../../client/core/ui/controller.ts";
