@@ -3,15 +3,18 @@ import tv from "../../modules/tv.ts";
 import { ROW_LIST, ROW_TEXT } from "../../shared/net/panel.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { SOURCE_CHANNEL, SOURCE_OFF, channelKey, sourceWord } from "../../shared/video/source.ts";
-import { useDevice } from "../fixtures/device-kinds.ts";
+import { NORTH, join, start } from "../fixtures/slots.ts";
+import { hangOn, useDevice } from "../fixtures/device-kinds.ts";
 import { panelOf } from "../fixtures/teleport.ts";
 import { camp, restart } from "../kit/kit.ts";
 
 test("a TV saves its channel, shows its state and throttles changes per set", () => {
-  const { h, ada, me, at } = camp({ tribe: "Broadcasters", save: true, host: { modules: [tv] } });
-  const k = h.reg.index.get("core:tv_wall")!;
-  const ref = h.world.structs.add(k, at.x, at.y + 1, at.z + 2, 0, me.team, h.reg.maxHp[k]!);
-  h.host.devices.placed(me.pid, ref);
+  const { h, ada, me, at } = camp({ tribe: "Broadcasters", save: true, items: { piece_tv_wall: 1 }, host: { modules: [tv] } });
+  const floor = start(h.world, h.reg.index.get("core:foundation_wood")!, at.x + 2, at.y + 0.1875, at.z, 0, me.team);
+  const wall = join(h.world, floor, h.reg.index.get("core:wall_wood")!, NORTH, 0, 10000);
+  const t = h.world.structs.chunks[wall >>> 16]!, slot = wall & 65535;
+  const ref = hangOn(h, ada, "core:piece_tv_wall", wall, t.x[slot]!, t.y[slot]!, t.z[slot]! + 0.1);
+  h.world.ents.setPosition(h.ent(ada), t.x[slot]!, h.world.hf.heightAt(t.x[slot]!, t.z[slot]! + 1.5), t.z[slot]! + 1.5);
   h.host.screenSources.library = { offered: () => ["TV spots", "News"], standing: () => "TV spots" };
   h.run(100);
   const get = () => h.world.structs.chunks[ref >>> 16]?.screenSource?.get(ref & 65535) ?? 0;

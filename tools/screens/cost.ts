@@ -4,6 +4,7 @@
 // 0.15 ms of GPU and 0.05 ms of code a frame with 30 billboards in view on the RTX 4070.
 //
 //   SNARK_GPU=nvidia bun tools/screens/cost.ts [--picture out.png]   the view drawn, to look at
+//   bun tools/screens/cost.ts --tv   the CPU time for 30 visible TVs on three channels
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

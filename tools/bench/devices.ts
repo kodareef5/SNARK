@@ -1,6 +1,6 @@
 // Rows for devices (server/devices.ts): what 500 idle devices add to a firefight's tick, the devices' own row, and what
 // the index's reads cost a module. `bun tools/bench/devices.ts` runs these alone, on the firefight's small world. Pin it
-// to one core with taskset, and run it again on another.
+// to one core with taskset, and run it again on another. Pass --tv for 500 tuned wall TVs.
 
 import tv from "../../modules/tv.ts";
 import { extendModules } from "../../server/settings/catalog.ts";
