@@ -24,8 +24,11 @@ export const FADE_GROW = 1.1;
 export const FADE_PAD = 32;
 export const REACH_GROW = 1.25;
 export const REACH_PAD = 64;
-/** Pixels of radius under which a map's piece held near is a speck from the eye and left out: a hydrant from 1 km of picture. */
-export const EYE_SPECK = 2;
+/**
+ * Pixels of radius under which a map's piece the near store holds is a speck from the eye and left out: with 1 km of
+ * ground in the picture a kerb, a roof's fan or a parked car, which the far city round it does not draw either.
+ */
+export const EYE_SPECK = 4;
 
 /** Where the camera goes for a picture of ground `ground` metres high. */
 export interface SatEye {

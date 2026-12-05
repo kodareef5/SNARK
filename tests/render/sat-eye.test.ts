@@ -11,10 +11,10 @@ import { CHUNK_SIZE } from "../../shared/coords.ts";
 import { castle, farWorld, type FarWorld } from "../fixtures/farworld.ts";
 
 const ASPECT = 16 / 9;
-const CHUNKS = 64;
+const CHUNKS = 32;
 const MIDDLE = (CHUNKS * CHUNK_SIZE) / 2;
 
-/** A lit map 4 km a side, a castle sent far in its middle, the eye over it with `ground` metres in the picture's height. */
+/** A lit map 2 km a side, a castle sent far in its middle, the eye over it with `ground` metres in the picture's height. */
 function overhead(ground: number, eye = true, tier = "medium"): FarWorld {
   const w = farWorld({ chunks: CHUNKS, width: 160, height: 90, tier: tierOf(tier) });
   castle(w, MIDDLE + 20, MIDDLE + 20);

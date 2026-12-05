@@ -235,7 +235,7 @@ export type CensusWorld = ReturnType<typeof censusWorld>;
 
 /**
  * Each view on each setup, a section a view; what the frame leaves out as hidden (render/hide.ts), counted again without;
- * and on a tier that sees past 4 km, the frame with its view brought to 4 km.
+ * on a tier that sees past 4 km, the frame with its view brought to 4 km; and from the uplink's eye, the frame without it.
  */
 export function census(section: Section, record: Row, w: CensusWorld, views: readonly CensusView[], what: string, setups: readonly Setup[] = SETUPS): void {
   const k = (n: number): string => (n / 1000).toFixed(1);
@@ -246,7 +246,8 @@ export function census(section: Section, record: Row, w: CensusWorld, views: rea
       const c = w.count(view, setup);
       const all = w.count(view, setup, (scene) => void (scene.hide = false));
       const short = setup.tier.viewDistance > 4000 && !view.eye ? w.count(view, setup, (scene) => void (scene.viewDistance = 4000)) : null;
-      record(setup.name, c.near, `draws, ${c.cast} cast, ${k(c.nearTriangles)} k; far ${c.far}, ${k(c.farTriangles)} k; blocks ${c.blocks}, ${k(c.blockTriangles)} k; frame ${c.draws}, ${k(c.triangles)} k; cascades ${c.cascades}, casters ${c.casters}, tiles ${c.tiles}, split ${c.split.toFixed(0)}; hidden ${all.draws - c.draws} draws, ${k(all.triangles - c.triangles)} k${short ? `; at 4 km ${short.draws}, ${k(short.triangles)} k, blocks ${short.blocks}, ${k(short.blockTriangles)} k` : ""}`);
+      const plain = view.eye ? w.count(view, setup, (scene) => void (scene.eye = false)) : null;
+      record(setup.name, c.near, `draws, ${c.cast} cast, ${k(c.nearTriangles)} k; far ${c.far}, ${k(c.farTriangles)} k; blocks ${c.blocks}, ${k(c.blockTriangles)} k; frame ${c.draws}, ${k(c.triangles)} k; cascades ${c.cascades}, casters ${c.casters}, tiles ${c.tiles}, split ${c.split.toFixed(0)}; hidden ${all.draws - c.draws} draws, ${k(all.triangles - c.triangles)} k${short ? `; at 4 km ${short.draws}, ${k(short.triangles)} k, blocks ${short.blocks}, ${k(short.blockTriangles)} k` : ""}${plain ? `; without the eye ${plain.draws}, ${k(plain.triangles)} k, near ${plain.near}, far ${plain.far}, blocks ${plain.blocks}` : ""}`);
     }
   }
 }

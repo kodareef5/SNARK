@@ -224,19 +224,22 @@ export class FarLayers {
     const p = this.packet;
     const tier = this.assets.tier;
     p.frame[FRAME.fade] = tier.fade;
-    // Through a sight its tiles in the window reach as far as the view ends (D1088); the eye's reach is its own.
+    // Through a sight its tiles in the window reach as far as the view ends (D1088). The eye's reach is its own, and its
+    // levels change with no fade: one would take in the whole picture.
     this.city!.view = f.eye ? this.cityReach(f) : f.view;
-    this.city!.update(p, this.assets.residency, cam, tier.city.levels, this.cityReach(f), tier.fade, this.world.structs, this.world.far?.cells ?? null, this.world.far?.lists ?? null, f.now);
+    this.city!.update(p, this.assets.residency, cam, tier.city.levels, this.cityReach(f), f.eye ? 0 : tier.fade, this.world.structs, this.world.far?.cells ?? null, this.world.far?.lists ?? null, f.now);
     // A landmark is drawn to the end of the view, as the city's blocks leave its cells to it.
-    this.landmarks?.draw(p, cam, this.assets, f.view, tier.fade, this.drawLandmark);
+    this.landmarks?.draw(p, cam, this.assets, f.view, f.eye ? 0 : tier.fade, this.drawLandmark);
   }
 
   /**
    * How far the far city reaches: the tier's reach along the ground, or from the eye as far as its picture's scale is the
-   * scale at the tier's reach, its zoom times that, which from high enough leaves the whole picture to the blocks.
+   * scale at the tier's reach, its zoom times that, which from high enough leaves the whole picture to the blocks. The
+   * eye's picture lies within a few hundredths of one distance, so its reach is not held to the view: a fade short of
+   * the view's end would take in the whole picture.
    */
   private cityReach(f: Frame): number {
-    return f.eye ? Math.min(f.view, f.tier.reach.city * f.cam.zoom) : f.alongGround(f.tier.reach.city);
+    return f.eye ? f.tier.reach.city * f.cam.zoom : f.alongGround(f.tier.reach.city);
   }
 
   /** Who draws a chunk's buildings other than the city's blocks this frame (cityblocks.ts Shown). */
