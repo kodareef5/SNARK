@@ -5,6 +5,8 @@ import type { ClientSession } from "./session.ts";
 import { Ui } from "./ui/ui.ts";
 // Tools and tests draw the effects from the start; a page fetches them after its first frame.
 import "./effects-late.ts";
+// Tools and tests draw bases whole from their first frame; a page fetches this after it.
+import "./render/bases-late.ts";
 
 export { MEASURED_VOLUME, type ToolOrders } from "./tool-hooks.ts";
 
