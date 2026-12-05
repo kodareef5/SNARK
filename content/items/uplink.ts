@@ -16,11 +16,11 @@ export const DISH = {
   /** The squat base: half its side, and its top. Too tall to step onto. */
   base: { half: 0.36, top: 0.44 },
   /** The mast's half side, up to the motor head's foot. */
-  mast: { half: 0.07, top: 0.62 },
+  mast: { half: 0.07, top: 0.6 },
   /** The motor head: half its side, and its top, where the panel turns about. */
-  head: { half: 0.13, top: 0.76 },
+  head: { half: 0.12, top: 0.77 },
   /** The panel: half its width and half its length up its face, its thickness, and its lean back from upright, in degrees. */
-  panel: { halfWidth: 0.46, halfLength: 0.3, thick: 0.05, lean: 40 },
+  panel: { halfWidth: 0.46, halfLength: 0.34, thick: 0.05, lean: 40 },
 } as const;
 
 /** Heights over the ground, to the structure's frame, whose origin is DISH.half up. */
