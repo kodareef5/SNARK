@@ -8,6 +8,8 @@ import { DustColumns } from "./render/dust-columns.ts";
 import { Screens } from "./render/passes/screens.ts";
 import { SupplyDrops } from "./render/passes/supply-drops.ts";
 import { TideEyes } from "./render/passes/tide-eyes.ts";
+import { LATE } from "./render/programs.ts";
+import { FACE_FRAGMENT, FACE_VERTEX } from "./render/screen-shade.ts";
 import { Splashes } from "./render/splashes.ts";
 import { Shots } from "./shots.ts";
 import { WaterHits } from "./water-bodies.ts";
@@ -28,4 +30,5 @@ function sceneEffects(s: SceneParts): SceneEffects {
   };
 }
 
+LATE.screens = { vertex: FACE_VERTEX, fragment: FACE_FRAGMENT };
 EFFECTS_CODE.code = { Shots, WaterHits, sceneEffects };
