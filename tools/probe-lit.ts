@@ -461,7 +461,10 @@ export async function litProbe(chrome: string, checks: readonly LitCheck[] = cho
       } else if (kind === "time" && shot) {
         const told = JSON.parse(new TextDecoder().decode(body!)) as number | { card: boolean; ms: number[] };
         if (typeof told === "number") times.set(frame === undefined ? shot.key : `${shot.key}/${frame}`, told);
-        else rounds.set(`${shot.key}/${frame}`, told);
+        else {
+          rounds.set(`${shot.key}/${frame}`, told);
+          if (keep) writeFileSync(join(keep, `${shot.key}-${frame}-timings.json`), JSON.stringify(told));
+        }
         came(shot.key);
       } else if (kind === "device") device = JSON.parse(new TextDecoder().decode(body!)) as Device;
       else if (kind === "report") finish(JSON.parse(new TextDecoder().decode(body!)) as { errors: string[] });
