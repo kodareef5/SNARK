@@ -3,6 +3,7 @@
 #
 #   deploy/host.sh miami [tampa ...]              Bun checked, the packages, the art, each map, the client, then the worlds
 #   TUNNEL=quick LIST=1 deploy/host.sh miami      what deploy/mac/cluster.sh takes, it passes on
+#   deploy/host.sh --build miami tampa            the steps alone, to start the worlds some other way
 #
 # Each step prints what it does, and a step already done is skipped. deploy/linux/test.sh builds with the same steps.
 set -eu
@@ -22,9 +23,9 @@ else: print(" ".join("%.0f MiB" % (f["bytes"] / 2**20) for f in r["kits"]["files
 step_bun() {
   local want have
   want=$(sed -n 's/.*"bun": *"\([0-9.]*\)".*/\1/p' package.json | head -1)
-  command -v bun >/dev/null || { echo "Bun is not installed: curl -fsSL https://bun.sh/install | bash -s bun-v$want"; exit 1; }
+  command -v bun >/dev/null || { echo "Bun is not installed: curl -fsSL https://bun.com/install | bash -s bun-v$want"; exit 1; }
   have=$(bun --version)
-  [ "$have" = "$want" ] || { echo "Bun $have is installed and this checkout needs $want: curl -fsSL https://bun.sh/install | bash -s bun-v$want"; exit 1; }
+  [ "$have" = "$want" ] || { echo "Bun $have is installed and this checkout needs $want: curl -fsSL https://bun.com/install | bash -s bun-v$want"; exit 1; }
   echo "Bun $have, as pinned"
 }
 
@@ -82,7 +83,9 @@ step_password() {
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  [ $# -ge 1 ] || { sed -n '2,7p' "$0"; exit 2; }
+  build=
+  [ "${1:-}" = --build ] && build=1 && shift
+  [ $# -ge 1 ] || { sed -n '2,8p' "$0"; exit 2; }
   step_bun
   step_tools
   for map in "$@"; do
@@ -93,5 +96,6 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   for map in "$@"; do step_map "$map"; done
   step_client
   [ -n "${DEV:-}" ] || step_password
+  [ -z "$build" ] || exit 0
   exec deploy/mac/cluster.sh "$@"
 fi

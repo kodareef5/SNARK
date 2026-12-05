@@ -13,6 +13,8 @@ ARK-style dinosaur survival and GTA-style vehicles in a persistent multiplayer b
 
 **Run locally** `bun install --frozen-lockfile && bun run dev` → `localhost:8787`
 
+**Host a world** `TUNNEL=quick deploy/host.sh miami` → a world your friends can open ([hosting a world](deploy/README.md))
+
 [Map pipeline](tools/maps/README.md) · [Art & downloads](distribution/README.md) · [Agent setup](agent/README.md#run-it) · [Benchmarks](planning/quality/performance.md) · [Code license](LICENSE)
 
 [![Six mobile gameplay screens frame the SNARK emblem and a Meridian-armored rider on a roaring Rex at sunset](docs/media/mobile.webp)](docs/media/mobile.webp)
