@@ -7,7 +7,7 @@ export const BREACH_ROWS = [
   { key: "surgeGrip", name: "BreachSurgeGrip", def: 4, min: 0.5, max: 12, doc: "Share of the gap from travel to aim closed each second." },
   { key: "surgeStamina", name: "BreachSurgeStamina", def: 60, min: 0, max: 200, doc: "Stamina spent per second of surge." },
   { key: "launchSpeed", name: "BreachLaunchSpeed", def: 5, min: 2, max: 15, doc: "Minimum upward speed at the surface for a breach." },
-  { key: "launchStamina", name: "BreachLaunchStamina", def: 140, min: 0, max: 250, doc: "Stamina spent when the shark leaves the water." },
+  { key: "launchStamina", name: "BreachLaunchStamina", def: 140, min: 0, max: 250, doc: "Maximum takeoff cost. Slower ascents spend less." },
   { key: "regenWait", name: "BreachRegenWait", def: 3, min: 0, max: 30, doc: "Seconds after re-entry before stamina returns." },
   { key: "gravity", name: "BreachGravity", def: 16, min: 8, max: 30, doc: "Acceleration down in the air in metres per second squared." },
   { key: "airTurn", name: "BreachAirTurn", def: 150, min: 30, max: 360, doc: "Degrees the shark turns in a second in the air." },
@@ -58,3 +58,15 @@ export function breachStep(given: Partial<BreachTuning>) {
 }
 
 export type BreachStep = ReturnType<typeof breachStep>;
+
+export interface BreachShape {
+  readonly pivot: readonly [up: number, ahead: number];
+  /** Nose and tail come first, followed by the spheres between them. */
+  readonly spheres: readonly (readonly [up: number, ahead: number, radius: number])[];
+}
+
+/** Takeoff spends stamina in proportion to the height the upward speed can buy. */
+export function breachLaunchCost(breach: BreachStep, rise: number): number {
+  const share = rise / (.8 * breach.raw.surgeSpeed);
+  return Math.round(breach.launchCost * Math.max(.25, Math.min(1, share * share)));
+}

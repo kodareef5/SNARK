@@ -5,7 +5,7 @@ import type { FramePacket } from "../../client/core/render/packet.ts";
 import { AnimState, PITCH_STEPS } from "../../shared/anim/pose.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { type PlasmaBore, plasmaPoint } from "../../client/core/plasma-flight.ts";
-import { BTN_ROLL, BTN_SECONDARY, Body, breachLimb, type MoveParams } from "../../shared/sim/character.ts";
+import { BTN_ROLL, BTN_SECONDARY, Body, breachLimb, breachLimbCount, type MoveParams } from "../../shared/sim/character.ts";
 import { FakeNet } from "../../tests/fixtures/assetnet.ts";
 import { gameFiles } from "../snap/files.ts";
 import { encodePng } from "../snap/png.ts";
@@ -58,7 +58,7 @@ function outlines(app: App, mount: number, p: MoveParams, rgba: Uint8Array, bolt
   for (let j = 0; j < 4; j++) curve(t => [b.x + p.radius * Math.cos(j * Math.PI / 2), lower + (upper - lower) * t / TAU,
     b.z + p.radius * Math.sin(j * Math.PI / 2)], trunk);
   const tip = new Float64Array(4);
-  for (let i = 0; i < 2; i++) { breachLimb(b, p, i, tip); sphere(tip[0]!, tip[1]!, tip[2]!, tip[3]!, limb); }
+  for (let i = 0; i < breachLimbCount(p); i++) { breachLimb(b, p, i, tip); sphere(tip[0]!, tip[1]!, tip[2]!, tip[3]!, limb); }
   if (bolt) {
     const xyz = [0, 0, 0];
     curve(t => { plasmaPoint(bolt, Math.min(3, bolt.at) * t / TAU, xyz); return xyz; }, [246, 121, 233, 255]);

@@ -5,7 +5,7 @@ import { ZONE_COUNT, ZONE_TAIL } from "../../anim/human.ts";
 import { TICK_RATE } from "../../coords.ts";
 import { BIRTH_SCALE } from "../../sim/breeding.ts";
 import { FLIGHT_TICKS_MAX, STAMINA_UNITS, type MoveParams } from "../../sim/character.ts";
-import { breachStep, type BreachTuning } from "../../sim/breach-params.ts";
+import { breachStep, type BreachShape, type BreachTuning } from "../../sim/breach-params.ts";
 import { SUIT_STEP_DEFAULT, suitStep, suitTuning, type SuitTuning } from "../../sim/suit-params.ts";
 import { DAMAGE_TYPES } from "../../sim/damage.ts";
 import { COLOR_REGIONS, STAT_NAMES, type ColorSet, type StatCurve, type StatName } from "../../sim/genome.ts";
@@ -67,7 +67,7 @@ export interface SpeciesDef extends Named {
   readonly swimSpeed?: number;
   /** Lives and moves wholly in water. */
   readonly aquatic?: boolean;
-  readonly breach?: Partial<BreachTuning>;
+  readonly breach?: Partial<BreachTuning> & { readonly shape: BreachShape };
   /** Metres the origin rests below the surface while swimming. Omitted, 75% of the full collision height. */
   readonly swimDepth?: number;
   /** Measured breathing height in the conscious swimming pose. Omitted, ordinary stance eye height is retained. */
@@ -125,8 +125,8 @@ export interface SpeciesDef extends Named {
   readonly combat?: CreatureCombatFacet;
   /** Riding view measured against the body and saddle, independently of a long tail or horn. */
   readonly camera?: { readonly height: number; readonly distance: number; readonly forward?: number; readonly avoidBody?: boolean };
-  /** It can be tamed by knocking it out and feeding it. These are the reference's five numbers for its species (shared/sim/taming.ts). */
   readonly knockable?: boolean;
+  /** The species' five parameters for knockout taming (shared/sim/taming.ts). */
   readonly taming?: { readonly a0: number; readonly a1: number; readonly foodBase: number; readonly proneMult: number; readonly k: number };
   /** What it eats, best liked first. Each entry is an item, the food one piece is worth to it, and its affinity. */
   readonly eats?: readonly { readonly item: string; readonly food: number; readonly affinity: number }[];
@@ -504,6 +504,9 @@ function moveParams(d: SpeciesDef): MoveParams {
   const low = (h: number): number => (h < 2 * d.radius ? 2 * d.radius : h);
   const crouchHeight = low(d.crouch?.height ?? (d.height * 2) / 3);
   const proneHeight = low(d.prone?.height ?? 0);
+  const shape = d.breach?.shape;
+  const reach = shape && Math.abs(shape.pivot[1]) + Math.max(...shape.spheres.map(([up, ahead, r]) =>
+    Math.hypot(up - shape.pivot[0], ahead - shape.pivot[1]) + r));
   return {
     radius: d.radius,
     height: d.height,
@@ -526,6 +529,7 @@ function moveParams(d: SpeciesDef): MoveParams {
     stepDown: 0.4,
     swimSpeed: d.swimSpeed ?? d.walkSpeed * 0.6,
     aquatic: d.aquatic,
+    breachShape: shape && { ...shape, height: d.height, reach: reach! },
     swimDepth: d.swimDepth,
     swimEyeHeight: d.swimEyeHeight,
     swimSprintMul: 1.5,
@@ -707,6 +711,14 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     if (!Number.isFinite(d.jumpSpeed) || d.jumpSpeed < 0 || d.jumpSpeed > 30) errors.push(`${d.id}: jumpSpeed must be between 0 and 30`);
     if (d.swimSpeed !== undefined) positive(d, "swimSpeed", d.swimSpeed, 40);
     if (d.breach !== undefined && (!d.aquatic || !d.breach || typeof d.breach !== "object" || Array.isArray(d.breach))) errors.push(`${d.id}: breach needs an aquatic species and a settings block`);
+    if (d.breach) {
+      const shape = d.breach.shape;
+      if (!Array.isArray(shape?.pivot) || shape.pivot.length !== 2 || !shape.pivot.every(Number.isFinite) ||
+          !Array.isArray(shape.spheres) || shape.spheres.length < 2 || !shape.spheres.every(row =>
+            Array.isArray(row) && row.length === 3 && row.every(Number.isFinite) && row[2] > 0)) {
+        errors.push(`${d.id}: breach needs a pitch pivot and nose and tail spheres with positive radii`);
+      }
+    }
     if (d.aquatic && (!(d.swimSpeed! > 0) || !(d.swimDepth! > 0) || d.fly)) errors.push(`${d.id}: an aquatic creature needs swimSpeed and swimDepth and cannot fly`);
     if (d.swimDepth !== undefined && !(Number.isFinite(d.swimDepth) && d.swimDepth > 0 && d.swimDepth <= d.height)) errors.push(`${d.id}: swimDepth must be positive and within the body height`);
     if (d.swimEyeHeight !== undefined && !(Number.isFinite(d.swimEyeHeight) && d.swimEyeHeight > 0 && d.swimEyeHeight <= d.height)) errors.push(`${d.id}: swimEyeHeight must be positive and within the body height`);

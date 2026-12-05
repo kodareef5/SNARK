@@ -1,3 +1,4 @@
+import { breachLaunchCost } from "../../shared/sim/breach-params.ts";
 import { expect, test } from "bun:test";
 import { RemoteSample } from "../../client/core/session.ts";
 import { readFileSync } from "node:fs";
@@ -68,7 +69,10 @@ test("a faster ascent buys a higher arc and charges the launch once", () => {
       if (stepOut.jumped) {
         launches++;
         paid = b.stamina;
-        expect(before - paid).toBe(p.breach!.launchCost + p.breach!.surgeCost);
+        const takeoff = before - paid - p.breach!.surgeCost;
+        expect(takeoff).toBeCloseTo(breachLaunchCost(p.breach!, b.vy), -1);
+        if (depth === 8) expect(takeoff).toBe(p.breach!.launchCost);
+        else expect(takeoff).toBeLessThan(p.breach!.launchCost / 2);
       }
       if (launches) expect(b.stamina).toBe(paid);
       peak = Math.max(peak, b.y);
@@ -84,6 +88,23 @@ test("a faster ascent buys a higher arc and charges the launch once", () => {
     return peak;
   };
   expect(fly(8)).toBeGreaterThan(fly(3) + 2);
+});
+
+test("a hard pull-up carries the last swimming pitch through takeoff", () => {
+  const { b, tick } = launchPool(4), up = Math.round(80 * 65536 / 360);
+  for (let i = 0; i < 30; i++) tick(0, BTN_ROLL);
+  for (let i = 0; i < 40; i++) {
+    const previous = b.tilt;
+    tick(up, BTN_ROLL);
+    if (stepOut.jumped) {
+      expect(previous * 360 / 65536).toBeGreaterThan(50);
+      expect(b.tilt * 360 / 65536).toBeLessThan(65);
+      expect(b.tilt - previous).toBeGreaterThanOrEqual(0);
+      expect((b.tilt - previous) * 360 / 65536).toBeLessThan(5);
+      return;
+    }
+  }
+  throw new Error("the shark never launched");
 });
 
 test("the nose turns in midair and a clean entry keeps more speed", () => {
@@ -107,7 +128,7 @@ test("the nose turns in midair and a clean entry keeps more speed", () => {
 
 test("a tired mount and a wild shark stay below their float line", () => {
   const { b, w, p } = launchPool(4);
-  for (const [params, stamina] of [[p, 110000], [w.reg.move[b.kind]!, 280000]] as const) {
+  for (const [params, stamina] of [[p, 29000], [w.reg.move[b.kind]!, 280000]] as const) {
     b.stamina = stamina;
     for (let i = 0; i < 60; i++) {
       stepBody(w, b, 0, 127, 0, 15000, BTN_ROLL, params, TICK_DT);

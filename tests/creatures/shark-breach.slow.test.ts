@@ -8,13 +8,14 @@ import { parsePack } from "../../shared/pack/pack.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import { breachStep } from "../../shared/sim/breach-params.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
-import { BTN_ROLL, Body, MODE_SWIM, MODE_WALK, breachLimb, stepBody, stepOut } from "../../shared/sim/character.ts";
+import { BTN_ROLL, Body, MODE_SWIM, MODE_WALK, breachLimb, breachLimbCount, stepBody, stepOut } from "../../shared/sim/character.ts";
 import { test } from "../fixtures/needs-art.ts";
 import { coreRegistry, flatWorld } from "../fixtures/world.ts";
 import { riddenShark, sharkBridges } from "../fixtures/shark-breach.ts";
+import { FIELD_BAR_OUT } from "../../shared/sim/field-flags.ts";
 import { V_HEALTH, V_OXYGEN } from "../../shared/sim/vitals.ts";
 
-test("the nose and tail fit their hit capsules through every air frame", () => {
+test("the collision spheres fit the posed shark through every air frame", () => {
   const pack = parsePack(readFileSync(new URL("../../assets/source/core/creatures/great_white_shark/great_white_shark.snpk", import.meta.url)));
   const rig = buildRig(pack.header.rigs[0]!, pack.clips)!, reg = coreRegistry();
   const p = reg.tamedMove[reg.index.get("core:great_white_shark")!]!;
@@ -28,7 +29,7 @@ test("the nose and tail fit their hit capsules through every air frame", () => {
     st.pitch = Math.round(tilt * PITCH_STEPS / 90); st.dir = 0; st.setTurn(turn);
     for (let tick = 0; tick < rig.clips.get("jump")!.frames + rig.clips.get("fall")!.frames; tick++) {
       creaturePose(anim, st, tick, rig.a); solve(rig, rig.a, rig.solved);
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < breachLimbCount(p); i++) {
         breachLimb(b, p, i, limb);
         let nearest = Infinity;
         for (let bone = 0; bone < rig.bones; bone++) {
@@ -118,5 +119,35 @@ test("eight simultaneous impacts throw every shark and rider on the same tick", 
       expect([falls.isDown(e), falls.isDown(c.ent), c.drive]).toEqual([true, true, -1]);
       expect(falls.motion(e)).toBeTruthy();
     }
+  } finally { h.host.shutdown(); }
+});
+
+test("a fallen shark swims out from under a low shelf once its field opens", () => {
+  const { h, e, a, air } = riddenShark();
+  try {
+    const kind = h.reg.index.get("core:ceiling")!, p = h.reg.tamedMove[a.kind[e]!]!;
+    for (let x = -6; x <= 6; x += 3) for (let z = -6; z <= 6; z += 3) {
+      h.world.structs.add(kind, 96 + x, 12, 98 + z, 0, 7, 1);
+      if (Math.abs(x) <= 3 && Math.abs(z) <= 3) h.world.structs.add(kind, 96 + x, 10.2, 98 + z, 0, 7, 1);
+    }
+    const field = h.world.shells!.add(96, 11, 98, 3, 7, 0, FIELD_BAR_OUT, h.world.tick);
+    air(10.6, 98, -.3, 0);
+    Object.assign(stepOut, { breachHit: 8, breachNx: 0, breachNy: 1, breachNz: 0, breachRef: -1 });
+    h.server.players.onMountBreachHit.emit(e, -1);
+    for (let t = 0; t < 180; t++) {
+      h.server.tick();
+      expect(h.host.falls.isDown(e)).toBe(true);
+      expect(Math.hypot(a.x[e]! - 96, a.z[e]! - 98)).toBeLessThan(3);
+    }
+    h.world.shells!.free(field);
+    for (let t = 0; t < 360 && h.host.falls.isDown(e); t++) {
+      const x = a.x[e]!, z = a.z[e]!;
+      h.server.tick();
+      expect(Math.hypot(a.x[e]! - x, a.z[e]! - z)).toBeLessThan(.5);
+    }
+    expect(h.host.falls.isDown(e)).toBe(false);
+    expect(a.mode[e]).toBe(MODE_SWIM);
+    expect(capsuleFree(h.world, a.x[e]!, a.y[e]!, a.z[e]!, p.radius, p.height)).toBe(true);
+    expect(Math.max(Math.abs(a.x[e]! - 96), Math.abs(a.z[e]! - 98))).toBeGreaterThan(4.5);
   } finally { h.host.shutdown(); }
 });

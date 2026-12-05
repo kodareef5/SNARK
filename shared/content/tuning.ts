@@ -61,8 +61,8 @@ export interface Tuning {
   readonly surfaceRolling?: Readonly<Record<string, number>>;
   readonly surfaceDrag?: Readonly<Record<string, number>>;
   readonly skate?: Readonly<Partial<SkateParams>>;
-  /** The flight suit's numbers that differ from the defaults (shared/sim/suit-params.ts), for every survivor. */
   readonly breach?: Readonly<Partial<BreachTuning>>;
+  /** Values that override the flight suit defaults for every survivor. */
   readonly suit?: Readonly<Partial<Record<keyof SuitTuning, number>>>;
   /** A vehicle's health, flight, handling and fitted weapons, by its content id, where the server's settings change them. */
   readonly vehicles?: Readonly<Record<string, VehicleTuning>>;

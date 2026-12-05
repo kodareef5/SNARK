@@ -20,8 +20,8 @@ export const KEY_ZONE_MOVE = 5600;
 export const KEY_ZONE_LOOK = 5601;
 export const KEY_TOUCH_BUTTON = 5610;
 export const T_ATTACK = 0, T_JUMP = 1, T_AIM = 2, T_STANCE = 3, T_RELOAD = 4, T_USE = 5, T_MENU = 6, T_BAG = 7, T_CHARACTER = 8, T_MAP = 9;
-/** More turns the cluster to its second page: a blow by hand, the view, the orbit camera and the whistles. */
 export const T_PULSE = 10;
+/** More opens the second page of the touch controls. */
 export const T_MORE = 11, T_MELEE = 12, T_VIEW = 13, T_ORBIT = 14, T_FOLLOW = 15, T_STAY = 16, T_SIC = 17;
 /** Building and placing: turn the piece, the next snap (held: free placement), up and down, and leave off. */
 export const T_ROTATE = 18, T_SNAP = 19, T_RAISE = 20, T_LOWER = 21, T_CANCEL = 22;

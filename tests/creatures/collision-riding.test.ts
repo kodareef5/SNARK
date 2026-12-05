@@ -63,6 +63,62 @@ test("a rising nose hits the underside of a deck while the trunk stays clear", (
   expect(b.rollWait).toBe(p.breach!.tumbleTicks);
 });
 
+test("a falling nose lands on a thin deck even when the trunk misses it", () => {
+  const w = flatWorld(), p = w.reg.tamedMove[w.kind("core:great_white_shark")]!, b = new Body();
+  w.hf.seaLevel = 6;
+  const kind = w.kind("core:ceiling"), deck = w.structs.add(kind, 40, 9, 40, 0, 0, 1);
+  const edge = 40 - w.reg.halfZ[kind]!, top = 9 + w.reg.halfY[kind]!;
+  Object.assign(b, { x: 40, z: edge - 1.3, y: 10.2, mode: MODE_WALK, tilt: -3641, vy: -4, vz: 2 });
+  const nose = new Float64Array(4);
+  for (let i = 0; i < 15; i++) {
+    stepBody(w, b, 0, 0, 0, -3641, 0, p, TICK_DT);
+    breachLimb(b, p, 0, nose);
+    expect(nose[1]! - nose[3]!).toBeGreaterThanOrEqual(top - .003);
+    expect(stepOut.landSpeed).toBe(0);
+    if (stepOut.breachHit) {
+      expect(b.z + p.radius).toBeLessThan(edge);
+      expect(stepOut.breachRef).toBe(deck);
+      expect(stepOut.breachNy).toBeGreaterThan(.99);
+      expect(stepOut.breachHit).toBeCloseTo(7.73, 1);
+      return;
+    }
+  }
+  throw new Error("the nose missed its landing");
+});
+
+test("a sideways shark catches a post between its trunk and snout", () => {
+  const w = flatWorld(), p = w.reg.tamedMove[w.kind("core:great_white_shark")]!, b = new Body();
+  const kind = w.kind("core:pillar"), post = w.structs.add(kind, 41, 12, 41.52, 0, 0, 1);
+  Object.assign(b, { x: 39.6, z: 40, y: 12, mode: MODE_WALK, vx: 12 });
+  for (let i = 0; i < 6; i++) {
+    stepBody(w, b, 0, 0, 0, 0, 0, p, TICK_DT);
+    if (stepOut.breachHit) {
+      expect(stepOut.breachRef).toBe(post);
+      expect(stepOut.breachNx).toBeLessThan(-.9);
+      expect(b.vx).toBeLessThan(.1);
+      return;
+    }
+  }
+  throw new Error("the post passed through the chest");
+});
+
+test("a shark slides off a steep bank without storing fall speed", () => {
+  const w = flatWorld(), p = w.reg.tamedMove[w.kind("core:great_white_shark")]!, b = new Body();
+  w.hf.seaLevel = 8;
+  for (let z = 0; z < w.hf.nz; z++) for (let x = 0; x < w.hf.nx; x++) {
+    w.hf.setSample(x, z, Math.min(64, Math.max(0, (z * w.hf.cell - 52) * 3)));
+  }
+  Object.assign(b, { x: 40, z: 48, y: 12, vz: 15, tilt: -7282, mode: MODE_WALK });
+  for (let i = 0; i < 100; i++) {
+    const previous = b.y;
+    stepBody(w, b, 0, 0, 0, 0, 0, p, TICK_DT);
+    expect(b.vy).toBeGreaterThan(-18);
+    if (b.mode === MODE_SWIM) return;
+    if (i > 20) expect(b.y).toBeLessThan(previous);
+  }
+  throw new Error("the bank held the shark out of the water");
+});
+
 test("creature ground stance ignores rider crouch/prone in shared simulation; unconsciousness and survivor stance still work", () => {
   const world = flatWorld();
   for (const species of ["raptor", "parasaur", "pteranodon"]) {
