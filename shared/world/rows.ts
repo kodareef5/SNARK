@@ -55,7 +55,7 @@ const DEF_BITS = 1 + 1 + 64 + HEIGHT_BITS + 17 + 1 + 40;
 /** The most bits one row takes: a keyed row far from the last, in a frame defined with it. A free row takes 201. */
 export const ROW_BITS_MOST = HEAD_BITS + 2 + 1 + 20 + 1 + 1 + 40 + DEF_BITS + 2 + 4 * FAR_BITS + 1 + LEVEL_BITS + 1 + 3 + OWNER_BITS + HEALTH_BITS;
 
-/** Network rows can carry a phase transition clock and a mount switch. */
+/** A named network row can carry its transition clock, mount switch and screen source. */
 export const NET_ROW_BITS_MOST = ROW_BITS_MOST + 34 + 35;
 
 export interface RowOptions {

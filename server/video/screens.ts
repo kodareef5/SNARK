@@ -114,6 +114,10 @@ export class ScreenFeed {
       }
       this.playing[i] = now;
     });
-    if (changed) this.version++;
+    if (changed) {
+      const origin = startTick(this.world.tick, wall, 0);
+      for (const s of this.states) s.wall = origin;
+      this.version++;
+    }
   }
 }

@@ -41,7 +41,7 @@ export const newScreenState = (): ScreenState => ({ manifest: "", show: SHOW_SCE
 /** The scene a screen holds the orb to, or `fallback` (the world's own setting) where it holds none. */
 export const heldScene = (s: ScreenState | undefined, fallback: number): number => (s && s.show === SHOW_SCENES && s.scene >= 0 ? s.scene : fallback);
 
-/** Every type's state, in SCREENS order (clip.ts). The manifest is 8 bytes; each type is 25. */
+/** The manifest and common clock each take eight bytes, followed by the states in SCREENS order. */
 export function writeScreens(w: BitWriter, screens: readonly ScreenState[]): void {
   const manifest = screens[0]?.manifest ?? "";
   w.u32(manifest ? parseInt(manifest.slice(0, 8), 16) >>> 0 : 0);

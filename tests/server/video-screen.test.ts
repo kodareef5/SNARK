@@ -89,7 +89,7 @@ test("the world sends the screens on a welcome and again only when the item chan
   feed.poll(wall, false);
   h.run(200);
   expect(sent.length).toBe(2);
-  expect(sent[1]![0]).toEqual({ wall: dark.wall, manifest, show: SHOW_VIDEO, flags: SCREEN_FACING | SCREEN_FILL | SCREEN_SOUND, clip: 0, start: birth, next: 1, scene: -1, channel: 0, epoch: birth });
+  expect(sent[1]![0]).toEqual({ wall: feed.states[0]!.wall, manifest, show: SHOW_VIDEO, flags: SCREEN_FACING | SCREEN_FILL | SCREEN_SOUND, clip: 0, start: birth, next: 1, scene: -1, channel: 0, epoch: birth });
 
   // The same item a few seconds on is no news, whatever the ticks did meanwhile.
   for (let s = 0; s < 4; s++) {

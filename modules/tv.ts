@@ -67,7 +67,10 @@ function tv(m: ModuleContext): void {
   m.on("build.place", (e) => {
     if (e.data.kind === KIND && !enabled()) e.refuse("TVs are off on this server.");
   });
+  let lastEnabled = enabled();
   m.on("server.settings", () => {
+    if (lastEnabled === enabled()) return;
+    lastEnabled = enabled();
     for (const d of devices.near(0, 0, Infinity)) {
       sync(d);
       d.touch();

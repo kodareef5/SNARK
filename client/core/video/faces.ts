@@ -196,7 +196,7 @@ export class Programme {
     this.streamRef = tuned ? -2 - picked : ref;
     const once = !tuned && !!s && (s.flags & SCREEN_ONCE) !== 0;
     const index = tuned ? picked : s?.channel ?? NO_CHANNEL;
-    const channel = lib?.channels[index];
+    const channel = lib?.channels[index] ?? null;
     if (use >= 0) {
       item = use;
       from = 0;
