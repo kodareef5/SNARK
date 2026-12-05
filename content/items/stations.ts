@@ -1,4 +1,5 @@
 import type { Def } from "../../shared/content/defs.ts";
+import { DESK } from "../../shared/anim/desk.ts";
 import { making } from "../craft.ts";
 
 // Crafting stations and what is made at them (task D of planning/reference/items-plan.md). The campfire, which only cooks
@@ -148,11 +149,20 @@ export const STATIONS: readonly Def[] = [
   // nothing, so the fabricator's recipes need no gasoline here. Its numbers are ours: 3,500 health, harmed as metal; 60
   // slots; decays in 16 days as the fabricator does. It is made at the fabricator, at level 90 for 40 points, after the
   // fabricator. Its face is its model's (faces.json there).
-  { type: "shape", id: "core:shape_workstation", role: "thing", boxes: [{ at: [0, 0, 0], half: [1, 0.5428, 0.4736] }] },
+  // Its chair (tools/pack/desk-chair.ts) stands before the laptop, toward +Z, where shared/anim/desk.ts puts the hips of
+  // one sitting; its seat and back are boxes of the shape (planning/workstreams/uplink.md, Desk).
   {
-    type: "structure", class: "station", id: "core:workstation", mesh: "shape", shape: "core:shape_workstation", half: [1, 0.5428, 0.4736], color: 84,
+    type: "shape", id: "core:shape_workstation", role: "thing", boxes: [
+      { at: [0, 0, 0], half: [1, 0.5428, 0.4736] },
+      { at: [-0.25, -0.3058, 0.78], half: [0.25, 0.237, 0.25] },
+      { at: [-0.25, 0.219, 1], half: [0.23, 0.288, 0.03] },
+    ],
+  },
+  {
+    type: "structure", class: "station", id: "core:workstation", mesh: "shape", shape: "core:shape_workstation", half: [1, 0.5428, 1.03], color: 84,
     hp: 3500, material: "core:mat_metal", decayDays: 16, slots: 60, makesAs: ["core:smithy", "core:fabricator", "core:mortar"],
     screen: { type: "laptop", face: [-0.4217, -0.1781, 0.3267, 0.5253, -0.0552] },
+    seat: { at: [DESK.hips[0], DESK.hips[1] - 0.5428, DESK.hips[2]], side: DESK.side },
   },
   { type: "item", class: "structure", id: "core:piece_workstation", stack: 1, weight: 10, label: "tek workstation", color: 84, places: ["core:workstation"] },
   ...making("piece_workstation", "Tek workstation", 90, 40, 1, 10, [["ingot", 150], ["polymer", 80], ["electronics", 60], ["crystal", 60], ["silica_pearls", 30], ["paste", 40]], undefined, "fabricator")

@@ -94,6 +94,14 @@ export interface PowersFacet {
   readonly radius: number;
 }
 
+/** A chair at a desk (server/rest.ts), in the piece's own frame: one sits facing -Z, toward the piece's middle. */
+export interface SeatFacet {
+  /** Where the hips of one sitting go. */
+  readonly at: readonly [number, number, number];
+  /** Half the chair's width: one stands up beside it. */
+  readonly side: number;
+}
+
 /** A structure that acquires and fires (server/api/mounts.ts). Places are in its own frame, in metres. */
 export interface MountFacet {
   /** The weapon item whose rounds it fires. */
@@ -229,6 +237,8 @@ export interface StructureDef extends Named, StationFields {
   readonly salvage?: SalvageFacet;
   /** A screen on it: the rectangle in its own frame a picture is drawn on, and how (shared/video/face.ts). */
   readonly screen?: ScreenFace;
+  /** A chair at it, where a survivor sits to use it. */
+  readonly seat?: SeatFacet;
   /** A device: a module's behaviour is bound to it. */
   readonly device?: DeviceFacet;
   /** A generator's reach. */
@@ -277,6 +287,7 @@ const FIELDS = {
   breaks: f("facet"),
   salvage: f("facet", "", { refs: { "rungs[].gives[].item": "item" } }),
   screen: f("facet", "a screen: the rectangle a picture is drawn on, a billboard's, a TV's or a laptop's"),
+  seat: f("facet", "a chair at it: where the hips of one sitting go, and half the chair's width"),
   device: f("facet", "a device: the word its use prompt shows, and the cylinder kept clear over a pad"),
   powers: f("facet", "a Tek Generator's range"),
   mount: f("facet", "a turret's weapon, ammunition, rate, head and reach", { refs: { weapon: "item/weapon", ammo: "item" } }),
@@ -337,6 +348,8 @@ const columns = (n: number) => ({
   screenFace: list<ScreenFace>(n),
   /** Per structure that is a device (StructureDef.device), its facet, or null. */
   device: list<DeviceFacet>(n),
+  /** Per structure with a chair (StructureDef.seat), its facet, or null. */
+  seat: list<SeatFacet>(n),
   /**
    * Per structure that breaks (StructureDef.breaks): its break set's number, 0 for one that never breaks; its family
    * (BREAK_FAMILIES), halves, form (BREAK_FORMS) and variant; whether it bears in that form; and its panes' health.
@@ -386,7 +399,7 @@ export const structures: Kind<StructureDef, ReturnType<typeof columns>> = {
     row("structure", "structure", FIELDS, { abstract: true, ark: "APrimalStructure", shelf: "structures", doc: "Anything built or standing in the world that is not alive." }),
     row("structure/piece", "structure", FIELDS, { parent: "structure", ark: "a structure with snap points", shelf: "structures/pieces", must: [...BUILT, "shape", "material"], may: ["opens", "locked", "decayDays", "falls", "grindLine", "vehicleSurface", "made", "trimTier", "kit"], slots: STRUCTURE_SLOTS, doc: "A foundation, wall, ceiling, pillar, door or stair: it joins others and holds them up. A tier with no pictures names the material made from a recipe that its faces in its own colour wear." }),
     row("structure/container", "structure", FIELDS, { parent: "structure", ark: "an item container", shelf: "structures/containers", must: [...BUILT, "slots"], may: ["shape", "material", "decayDays", "locked", "falls", "keeps", "device"], slots: STRUCTURE_SLOTS, doc: "Holds stacks: a box, a vault." }),
-    row("structure/station", "structure", FIELDS, { parent: "structure/container", ark: "a crafting inventory with its engrams and speed", status: "partial", waits: "stations", shelf: "structures/stations", must: BUILT, may: ["shape", "material", "decayDays", "locked", "falls", "slots", "lights", "lit", "burns", "cooks", "keeps", "charges", "powered", "dry", "screen", "flames", "device", "powers", "made", "makesAs"], slots: STRUCTURE_SLOTS, doc: "Things are made or changed at it. An item whose craft names it in `at` is made from what lies in it, for whoever queued it, and lands in it; a lit station and the same station out are one station to that. One that `lights` burns fuel while lit: every item's own `fuel`, or only what it names in `burns`, at its own times. A `powered` one (the fabricator) makes things only while it burns: it takes no job while out, and a unit under way when its fuel runs out waits with its ticks left until it is lit again. A fire makes its `fired` recipes by itself while it burns, and cooks what has `cooks` unless `cooks` is false. One that names others in `makesAs` makes their recipes too, as the Tek Replicator does; a fire is never named there. How fast it makes things waits: every station makes at the recipe's seconds." }),
+    row("structure/station", "structure", FIELDS, { parent: "structure/container", ark: "a crafting inventory with its engrams and speed", status: "partial", waits: "stations", shelf: "structures/stations", must: BUILT, may: ["shape", "material", "decayDays", "locked", "falls", "slots", "lights", "lit", "burns", "cooks", "keeps", "charges", "powered", "dry", "screen", "seat", "flames", "device", "powers", "made", "makesAs"], slots: STRUCTURE_SLOTS, doc: "Things are made or changed at it. An item whose craft names it in `at` is made from what lies in it, for whoever queued it, and lands in it; a lit station and the same station out are one station to that. One that `lights` burns fuel while lit: every item's own `fuel`, or only what it names in `burns`, at its own times. A `powered` one (the fabricator) makes things only while it burns: it takes no job while out, and a unit under way when its fuel runs out waits with its ticks left until it is lit again. A fire makes its `fired` recipes by itself while it burns, and cooks what has `cooks` unless `cooks` is false. One that names others in `makesAs` makes their recipes too, as the Tek Replicator does; a fire is never named there. How fast it makes things waits: every station makes at the recipe's seconds." }),
     row("structure/bed", "structure", FIELDS, { parent: "structure", ark: "a bed", shelf: "structures/beds", must: [...BUILT, "bed"], may: ["shape", "material", "decayDays", "falls", "wait", "once", "floor", "rise", "rest", "sitEdge", "restLadder"], slots: STRUCTURE_SLOTS, doc: "Its tribe may come back to life at it, after its wait, and travel to it from another; a sleeping bag once, and only for whoever set it down." }),
     row("structure/static", "structure", FIELDS, { parent: "structure", ark: "level geometry, ours", shelf: "structures/static", must: BUILT, may: ["material", "shape", "grindLine", "vehicleSurface", "opens", "motion", "under", "made", "near", "paint", "ablaze", "flames", "holds", "coarse", "colors", "bent", "breaks", "salvage", "screen"], slots: { mesh: mesh("must", "{mesh}", "{id}", "box", "shape") }, doc: "Part of a map: set there with the world and joined to nothing. A city piece that breaks names its break set, which its broken forms, each a kind of its own, name too. A wreck says what salvaging it takes and gives, a rung at a time. A ruin's piece may say the darker colour its faces looking down are drawn in, and a material made from a recipe its faces wear in place of its colour's painted finish, and a street piece or a building's small kit that it is drawn near only, and road paint that it is drawn on the ground, and scenery of many alike that its mesh's levels are chosen coarser and the colours of its mesh's other regions. With a shape it may be sloped, or drawn as a mesh of the pack, a wreck's, at the shape's origin, or as nothing where a landmark's cells draw it, or bent along the street by its instance's bend and walked as nothing (a bent kerb). A pair that opens each other is a public door. One with a motion moves its parts between two placements when used, as sails are set and struck." }),
     row("structure/defence", "structure", FIELDS, { parent: "structure", ark: "turrets and spikes", shelf: "structures/defences", must: BUILT, may: ["shape", "material", "decayDays", "falls", "slots", "device", "mount"], slots: STRUCTURE_SLOTS, doc: "Harms what comes near it. One with a mount turns its head on what comes in reach and fires from its magazine." }),
@@ -403,6 +416,7 @@ export const structures: Kind<StructureDef, ReturnType<typeof columns>> = {
     if (d.colors !== undefined && !(Array.isArray(d.colors) && d.colors.length <= 5 && d.colors.every((c) => Number.isInteger(c) && c > 0 && c < REGION_BASE))) errors.push(`${d.id}: colors are up to five fixed palette colours`);
     if (d.motion !== undefined) errors.push(...motionFaults(d));
     if (d.sitEdge !== undefined && (!d.rest || !(d.sitEdge > 0 && d.sitEdge <= d.half[0]))) errors.push(`${d.id}: the seat must lie on its mattress`);
+    if (d.seat !== undefined && !(Array.isArray(d.seat.at) && d.seat.at.length === 3 && d.seat.at.every((v, i) => Number.isFinite(v) && Math.abs(v) <= d.half[i]!) && d.seat.side > 0 && d.seat.side <= 1)) errors.push(`${d.id}: a seat is a point inside the piece and half a chair's width, more than 0 and at most 1 m`);
     if (d.rest && !d.rest.every((v, i) => Number.isFinite(v) && Math.abs(v) <= d.half[i]!)) errors.push(`${d.id}: the resting surface must lie inside the bed`);
     if (d.grindLine !== undefined && (!Array.isArray(d.grindLine) || d.grindLine.length === 1 || d.grindLine.length > 64 || !d.grindLine.every(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)))) errors.push(`${d.id}: invalid grindLine`);
     if (d.vehicleSurface !== undefined && !validVehicleSurface(d.vehicleSurface)) errors.push(`${d.id}: invalid vehicleSurface grip/resistance`);
@@ -502,6 +516,7 @@ export const structures: Kind<StructureDef, ReturnType<typeof columns>> = {
     if (d.bed) reg.isBed[i] = 1;
     reg.screenFace[i] = d.screen ?? null;
     reg.device[i] = d.device ?? null;
+    reg.seat[i] = d.seat ?? null;
     if (d.motion) reg.motion[i] = d.motion;
     const m = d.material !== undefined ? once(materialsById).get(d.material)! : null;
     if (m) reg.structTakes[i] = Float32Array.from(DAMAGE_TYPES, (t) => m.takes[t] ?? 0);

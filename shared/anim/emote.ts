@@ -43,10 +43,10 @@ export function chainedEmote(word: number): boolean {
   return !!(def?.chain || def?.bedTravel);
 }
 
-/** The bed supports a survivor walking onto it, climbing, or sitting over its rim. */
+/** The bed supports a survivor walking onto it, climbing, or sitting over its rim; a desk's chair one sitting at it. */
 export function bedCarriesBody(word: number): boolean {
   const def = emoteOf(word & ((1 << EMOTE_ID_BITS) - 1));
-  return !!(def?.bedTravel || def?.chain?.family === "edge");
+  return !!(def?.bedTravel || def?.chain?.family === "edge" || def?.chain?.family === "desk");
 }
 
 /** A new clip starts at its stamped tick even between two received snapshots. */
@@ -84,7 +84,8 @@ export function emotePose(clips: readonly (Clip | null)[], st: AnimState, tick: 
   sampleClip(clip, frame, sampled);
   if (def.chain && phase !== "enter" && e < EMOTE_FADE) {
     const phases = CHAINS[def.chain.family];
-    const from = phase === "exit" && st.emoteRole ? phases.holds[st.emoteRole - 1]! : phases.enter;
+    // An exit's role names the hold it leaves, and so does a hold's that follows another (Emotes.hold).
+    const from = st.emoteRole ? phases.holds[st.emoteRole - 1]! : phases.enter;
     const source = clips[from];
     if (source) {
       sampleClip(source, from === phases.enter ? source.frames - 1 : tick, previous);
