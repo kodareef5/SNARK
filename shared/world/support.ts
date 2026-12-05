@@ -14,8 +14,8 @@
 // piece's form relates to, by its class, layer, span and cells: a new form needs no rule here.
 //
 // A row with no key joins nothing and holds nothing. A thing (a box, a bed) rests on the ground or on the floor under its
-// middle. A built piece with no key stands only where a base's first piece would. Nobody's row is scenery, as a map's
-// statics are: it stands wherever it is.
+// middle. A wall fixture hangs from its host. A built piece with no key stands only where a base's first piece would. Map
+// statics stand wherever the map puts them.
 
 import { STRUCT_UNITS } from "../coords.ts";
 import { FORM_LAYERS, HALF_SIDE_M, STOREY_LEVELS, type FormTable } from "./lattice/forms.ts";
@@ -1274,6 +1274,7 @@ export class Support {
     const under: number[] = [];
     const height = (wall ? y : foot) / STRUCT_UNITS;
     const n = structs.query(mx - NEAR, mz - NEAR, mx + NEAR, mz + NEAR, this.near, height - BAND, height + BAND);
+    // A row skipped for its height costs a quarter of one returned.
     this.work += COST_NODE + n + (structs.passed >> 2);
     for (let i = 0; i < n; i++) {
       const ref = this.near.refs[i]!;
@@ -1289,9 +1290,11 @@ export class Support {
     if (self >= 0) {
       const row = this.structs.chunks[Math.floor(self / 65536)]!;
       facing = row.yaw[self & 65535];
-      const frame = this.structs.deck.at(self)?.fr;
-      if (frame && frame !== this.structs.frameAt(host)) return false;
-      if (row.owner[self & 65535] !== this.structs.chunks[Math.floor(host / 65536)]?.owner[host & 65535]) return false;
+      const binding = this.structs.deck.at(self);
+      const wall = this.structs.chunks[host >>> 16], slot = host & 65535;
+      if (binding && binding.fr !== wall?.fr?.[slot]) return false;
+      if (binding?.k0 && (binding.k0 !== wall?.k0?.[slot] || binding.k1 !== wall.k1?.[slot])) return false;
+      if (row.owner[self & 65535] !== wall?.owner[slot]) return false;
     }
     return hungOn(this.structs, this.tables, host, kind, x, y, z, facing);
   }

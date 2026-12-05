@@ -84,7 +84,7 @@ test("a structure whose face is unsound is refused", () => {
 
 test("each prop's box and face are the ones its model was built to", () => {
   const tv = def("core:tv_wall") as StructureDef;
-  expect([tv.mesh, tv.half, tv.screen!.face]).toEqual(["core:tv_flat", BUILT.tv_flat!.half, BUILT.tv_flat!.face!]);
+  expect([tv.mesh, [...tv.half], [...tv.screen!.face]]).toEqual(["core:tv_flat", BUILT.tv_flat!.half, BUILT.tv_flat!.face!]);
   for (const name of [...PROPS.flatMap((p) => [p, `${p}_broken`]), "workstation"]) {
     const d = def(`core:${name}`) as StructureDef;
     const half = name === "workstation" ? (def(d.shape!) as ShapeDef).boxes[0]!.half : d.half;

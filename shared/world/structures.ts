@@ -559,12 +559,14 @@ export class StructureStore {
     return ref;
   }
 
-  /** Keep a loose piece where it was set on a floor, even if the frame moves later. */
-  putOnDeck(ref: number, f: Frame): void {
+  /** A loose piece travels with its frame. A wall fixture follows its host edge through a turn. */
+  putOnDeck(ref: number, f: Frame, wall = -1): void {
     const chunk = Math.floor(ref / 65536), slot = ref & 65535, t = this.chunks[chunk];
     if (!t || slot < t.mapped || !t.kind[slot] || t.fr?.[slot] || this.frames.get(f.gid) !== f) return;
     const u = STRUCT_UNITS;
-    this.deck.bind(ref, deckLocal(f, t.x[slot]! * u, t.y[slot]! * u, t.z[slot]! * u, t.yaw[slot]!));
+    const host = wall >= 0 ? this.chunks[wall >>> 16] : null, hs = wall & 65535;
+    if (wall >= 0 && host?.fr?.[hs] !== f.gid) return;
+    this.deck.bind(ref, deckLocal(f, t.x[slot]! * u, t.y[slot]! * u, t.z[slot]! * u, t.yaw[slot]!, host?.k0?.[hs], host?.k1?.[hs]));
     this.onChunkChanged?.(chunk, false);
   }
 
