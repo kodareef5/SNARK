@@ -43,7 +43,7 @@ import { SKY_CODE, SkyPart } from "./sky-load.ts";
 import { AirFeed } from "./air-feed.ts";
 import { Director } from "./view/director.ts";
 import { FallenPart } from "./ragdoll-load.ts";
-import { askVehicles, seatedOrDriving, VEHICLES } from "./vehicle-load.ts";
+import { seatedOrDriving, waitForVehicles } from "./vehicle-load.ts";
 import { ToolHooks, autopilot, type ToolOrders } from "./tool-hooks.ts";
 import type { Mark } from "./stress.ts";
 
@@ -1075,11 +1075,8 @@ export class GameApp {
 
   /** Asks for the vehicles' code once a world frame is drawn; the first frame waits for it while the own body is seated. */
   private waitsForVehicles(): boolean {
-    if (VEHICLES.here) return false;
-    const s = this.session, seated = seatedOrDriving(s.own.seat, s.driving, !!s.registry.vehicle[s.own.kind]);
-    if (!seated && this.worldFrames === 0) return false;
-    askVehicles().catch(() => {});
-    return seated && this.worldFrames === 0;
+    const s = this.session;
+    return waitForVehicles(this.worldFrames, seatedOrDriving(s.own.seat, s.driving, !!s.registry.vehicle[s.own.kind]));
   }
 
   /** The soul balls' shows, made once their code has come and handed to the scene once there is one. */

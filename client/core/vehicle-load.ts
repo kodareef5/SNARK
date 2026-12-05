@@ -27,6 +27,16 @@ export function askVehicles(): Promise<unknown> {
   }));
 }
 
+/**
+ * Whether a frame waits for the vehicles' code. It is asked for once a world frame is drawn, and before the first while
+ * the own body is seated, which that frame waits for.
+ */
+export function waitForVehicles(worldFrames: number, seated: boolean, ask: () => Promise<unknown> = askVehicles): boolean {
+  if (VEHICLES.here || (!seated && worldFrames === 0)) return false;
+  ask().catch(() => {});
+  return seated && worldFrames === 0;
+}
+
 /** What the session drives its own vehicle with (vehicle-drive.ts). */
 export interface DriveCode {
   readonly step: typeof stepVehicleBody;
