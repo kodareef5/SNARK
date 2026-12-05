@@ -412,7 +412,7 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
       const b = f.session.own, kind = f.session.bodyKind;
       this.st.mode = b.mode;
       this.st.stance = b.stance;
-      aimPoint(reg, null, kind, this.st, f.session.shown, f.world, f.bx, f.by, f.bz, 0, 1, f.world.hf.waterAt(f.bx, f.bz), t);
+      aimPoint(reg, null, kind, this.st, f.session.shown, f.world, f.bx, f.by, f.bz, 0, 1, f.world.hf.waterTop(f.bx, f.by, f.bz), t);
       this.target = -2;
       return true;
     }
@@ -423,7 +423,7 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
     st.unpack(r.anim[j]!, r.cue[j]!);
     st.seed = bodySeed(e);
     const size = r.grown[j] !== 0 ? youngScale(reg.birthScale[kind]!, r.span[j]!, r.grown[j]!, tick) : 1;
-    aimPoint(reg, f.scene.characters.anims[kind] ?? null, kind, st, tick, f.world, x, r.y[j]!, z, (r.yaw[j]! * 65536) / (Math.PI * 2), size, f.world.hf.waterAt(x, z), t);
+    aimPoint(reg, f.scene.characters.anims[kind] ?? null, kind, st, tick, f.world, x, r.y[j]!, z, (r.yaw[j]! * 65536) / (Math.PI * 2), size, f.world.hf.waterTop(x, r.y[j]!, z), t);
     this.target = j;
     return true;
   }

@@ -22,6 +22,8 @@ export const FIELD_STEP = 1 / 16;
 export const FIELD_CELL = 64;
 /** A row sits in every cell its largest look plus this many metres touches, so a point's own cell holds every shell within it. */
 export const FIELD_PAD = 16;
+/** Metres past a dry shell's wall, or under a surface, at which a round asks whether there is water. */
+export const WET_SKIN = 1 / 256;
 
 /** `state`: a free row, one powering up, one standing, one falling or broken. Only one standing is solid. */
 export const FIELD_OFF = 0;
@@ -695,6 +697,31 @@ export class Fields {
       if (foot < out) out = foot;
     }
     return out;
+  }
+
+  /**
+   * The first metre along the unit ray from (ox, oy, oz), within `maxT`, at which it leaves a standing FIELD_DRY shell
+   * into water at `tick`, or Infinity: where a round from a bubble below the surface meets the sea. Nobody passes a
+   * shell's water, so no rule is asked. `map` is the map's water, as Heightfield.waterAt.
+   */
+  wetFrom(map: { waterAt(x: number, z: number): number }, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, tick: number): number {
+    if (this.dry === 0 || !(maxT > 0)) return Infinity;
+    let best = Infinity;
+    for (let i = 0; i < FIELD_MOST; i++) {
+      if (this.used[i] === 0 || (this.flagsAt(i, tick) & FIELD_DRY) === 0 || this.stateAt(i, tick) !== FIELD_UP) continue;
+      const r = this.radiusAt(i, tick);
+      const mx = ox - this.x[i]!, my = oy - this.y[i]!, mz = oz - this.z[i]!;
+      const b = mx * dx + my * dy + mz * dz;
+      const disc = b * b - (mx * mx + my * my + mz * mz - r * r);
+      if (!(disc > 0)) continue;
+      const t = -b + Math.sqrt(disc);
+      if (!(t > 0) || t > maxT || t >= best) continue;
+      // A hair past the way out: water there, or air above the surface or in another bubble.
+      const s = t + WET_SKIN;
+      const x = ox + dx * s, y = oy + dy * s, z = oz + dz * s;
+      if (y < this.waterTop(x, y, z, map.waterAt(x, z), tick)) best = t;
+    }
+    return best;
   }
 }
 

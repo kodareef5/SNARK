@@ -7,7 +7,7 @@
 
 import { RANK_ADMIN } from "../shared/ranks.ts";
 import type { FieldDef, FieldHandlers, FieldPatch, FieldSpec, FieldState, FieldsApi, FieldView } from "./api/fields.ts";
-import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_FAR, FIELD_FLAGS_ALL, FIELD_HIDDEN, FIELD_RULES, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD, type FieldRule } from "../shared/sim/field-flags.ts";
+import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_DRY, FIELD_FAR, FIELD_FLAGS_ALL, FIELD_HIDDEN, FIELD_RULES, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD, type FieldRule } from "../shared/sim/field-flags.ts";
 import type { OrbSite } from "../shared/world/orb.ts";
 import { FIELD_CHARGING, FIELD_DOWN, FIELD_LEAD, FIELD_MOST, FIELD_OFF, FIELD_TAKES, FIELD_UP, FieldStanding, Fields, RULE_ALL, RULE_NONE, RULE_PERMISSION, RULE_TEAM } from "../shared/sim/fields.ts";
 import { TICK_RATE } from "../shared/coords.ts";
@@ -182,11 +182,29 @@ export class FieldEngine {
   private permRows = 0;
   /** The orb settings the orb rows were last laid by. */
   private orbKey = "";
+  /**
+   * Told, once a change to a dry row has taken effect, where it stood: its middle and its largest radius, for what the
+   * water came back to (Stations.flood). Every change to a dry row tells it, so a growth too.
+   */
+  onEbb: ((x: number, y: number, z: number, r: number) => void) | null = null;
+  private readonly ebbing = new Map<number, readonly [number, number, number, number]>();
+  private ebbKey = 0;
+  private readonly ebbDue: number;
+  /** Removed dry rows, standing down with the lead before they are freed: a row and the rev it was taken down at. */
+  private readonly drainDue: number;
 
   constructor(ctx: FieldsContext) {
     this.ctx = ctx;
     this.table = ctx.fields.table;
     this.due = ctx.deadlines.kind("field", (i, serial, tick) => this.fire(i, serial, tick));
+    this.ebbDue = ctx.deadlines.kind("field-ebb", (key) => {
+      const at = this.ebbing.get(key);
+      this.ebbing.delete(key);
+      if (at) this.onEbb?.(at[0], at[1], at[2], at[3]);
+    });
+    this.drainDue = ctx.deadlines.kind("field-drain", (i, rev) => {
+      if (!this.life[i] && this.table.used[i] === 1 && this.table.rev[i] === rev) this.table.free(i);
+    });
     ctx.fields.strike = (id, src, share, heavy, x, y, z) => this.strike(id, src, share, heavy, x, y, z);
   }
 
@@ -269,6 +287,7 @@ export class FieldEngine {
     this.burn(id, this.now, false);
     life.lifeAt = 0;
     this.table.setState(id, FIELD_DOWN, this.now);
+    this.ebb(id);
     this.schedule(id);
     this.later(id, (f, on) => on.lowered?.(f));
     this.saved.dirty = true;
@@ -283,6 +302,7 @@ export class FieldEngine {
     life.lifeAt = this.now + STARVED_EVERY;
     if (this.table.state[i] !== FIELD_DOWN) {
       this.table.setState(i, FIELD_DOWN, this.now);
+      this.ebb(i);
       if (!was) this.later(i, (f, on) => on.lowered?.(f));
     }
     this.schedule(i);
@@ -292,6 +312,7 @@ export class FieldEngine {
   resize(id: number, radius: number, metresPerSecond: number): void {
     if (!this.row(id) || !(radius > 0) || !Number.isFinite(radius)) return;
     this.table.resize(id, radius, metresPerSecond, this.now);
+    this.ebb(id);
     this.saved.dirty = true;
   }
 
@@ -307,6 +328,7 @@ export class FieldEngine {
     this.burn(id, this.now, false);
     life.lifeAt = 0;
     this.table.setState(id, FIELD_DOWN, this.now);
+    this.ebb(id);
     const keep = life.spec.wound;
     if (keep !== undefined && this.table.device[id]! >= 0) {
       // Its device loses the fuel it holds, and most of its health.
@@ -339,7 +361,10 @@ export class FieldEngine {
       if (rule === "permission") this.permRows++;
       t.setRule(id, ROW_OF[rule], patch.owner ?? life.spec.owner, this.now);
     }
-    if (patch.flags !== undefined) t.setFlags(id, patch.flags & FIELD_FLAGS_ALL, this.now);
+    if (patch.flags !== undefined) {
+      t.setFlags(id, patch.flags & FIELD_FLAGS_ALL, this.now);
+      this.ebb(id);
+    }
     // What its break does to its device, and whether it sets strangers out, are read when they happen.
     if (patch.wound !== undefined || patch.eject !== undefined) life.spec = { ...life.spec, ...(patch.wound !== undefined ? { wound: patch.wound } : {}), ...(patch.eject !== undefined ? { eject: patch.eject } : {}) };
     if (patch.perm !== undefined) {
@@ -380,14 +405,34 @@ export class FieldEngine {
     for (let i = 0; i < FIELD_MOST; i++) if (this.life[i] && this.table.owner[i] === from) this.set(i, { owner: to });
   }
 
+  /**
+   * Takes a row away. A dry one standing now or soon stands down with the lead first and is freed FIELD_LEAD after that, so
+   * every session sees the water come back on the same tick; meanwhile it is nobody's and no question but the water's sees it.
+   */
   remove(id: number): void {
     const life = this.row(id);
     if (!life) return;
     if (life.spec.rule === "permission") this.permRows--;
     life.serial++;
     this.life[id] = null;
-    this.table.free(id);
     this.saved.dirty = true;
+    const t = this.table;
+    if (((t.flags[id]! | t.wasFlags[id]!) & FIELD_DRY) !== 0 && (t.state[id] === FIELD_UP || t.stateAt(id, this.now) === FIELD_UP)) {
+      t.setState(id, FIELD_DOWN, this.now);
+      this.ebb(id);
+      this.ctx.deadlines.push(t.since[id]! + FIELD_LEAD, this.drainDue, id, t.rev[id]!);
+      return;
+    }
+    t.free(id);
+  }
+
+  /** Tells onEbb where dry row `i` stood once its change has taken effect, and its radius has eased to the end. */
+  private ebb(i: number): void {
+    const t = this.table;
+    if (this.onEbb === null || ((t.flags[i]! | t.wasFlags[i]!) & FIELD_DRY) === 0) return;
+    const key = ++this.ebbKey;
+    this.ebbing.set(key, [t.x[i]!, t.y[i]!, t.z[i]!, Math.max(t.r0[i]!, t.r1[i]!, t.wasR0[i]!, t.wasR1[i]!)]);
+    this.ctx.deadlines.push(Math.max(t.since[i]!, t.t1[i]!, this.now + 1), this.ebbDue, key, 0);
   }
 
   view(id: number): FieldView | null {
@@ -423,7 +468,7 @@ export class FieldEngine {
     const out: FieldView[] = [];
     const t = this.table;
     for (let i = 0; i < FIELD_MOST; i++) {
-      if (t.used[i] === 0) continue;
+      if (t.used[i] === 0 || !this.life[i]) continue;
       const dx = t.x[i]! - x, dz = t.z[i]! - z;
       if (dx * dx + dz * dz <= r * r) out.push(this.view(i)!);
     }

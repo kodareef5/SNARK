@@ -483,7 +483,7 @@ export class Prompts implements FramePart {
       if (reg.vehicle[r.kind[hit]!]) {
         this.ridden = riddenOf(reg, r.kind[hit]!, false);
         const code = DASH_CODE.code;
-        if (code) return code.vehiclePrompt(reg, r, hit, ox, s.own.y, oz, world.hf.waterAt(ox, oz), s.own.mode === MODE_SWIM, s.pve ? 0 : s.tribe.team);
+        if (code) return code.vehiclePrompt(reg, r, hit, ox, s.own.y, oz, world.hf.waterTop(ox, s.own.y, oz), s.own.mode === MODE_SWIM, s.pve ? 0 : s.tribe.team);
         return reg.vehicle[r.kind[hit]!]!.seats.length ? "E  get in" : "";
       }
       // A saddled creature of the tribe, grown and awake, is ridden: its steering seat if it is free, else a passenger's.

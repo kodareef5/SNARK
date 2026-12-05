@@ -200,7 +200,7 @@ export function fall(c: Craft, start: number, tick: number, world: ServerWorld):
     const outside = tx < 0 || tz < 0 || tx > hf.sizeX || tz > hf.sizeZ;
     const cx = tx < 0 ? 0 : tx > hf.sizeX ? hf.sizeX : tx;
     const cz = tz < 0 ? 0 : tz > hf.sizeZ ? hf.sizeZ : tz;
-    const water = hf.waterAt(cx, cz);
+    const water = hf.waterTop(cx, ty, cz);
     if (ty <= water) {
       // Into the water: it comes to rest floating where its underside met the surface.
       const f = fy - ty > 0 ? (fy - water) / (fy - ty) : 1;

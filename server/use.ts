@@ -96,7 +96,7 @@ export class Use {
     const { world, records } = this.ctx;
     const e = records.entOf.get(rec.pid);
     if (e === undefined) return false;
-    return world.ents.y[e]! < world.hf.waterAt(world.ents.x[e]!, world.ents.z[e]!) && world.ents.mode[e] !== MODE_SWIM;
+    return world.ents.y[e]! < world.hf.waterTop(world.ents.x[e]!, world.ents.y[e]!, world.ents.z[e]!) && world.ents.mode[e] !== MODE_SWIM;
   }
 
   /**
@@ -107,7 +107,7 @@ export class Use {
     const { world, records, survival } = this.ctx;
     const rec = records.byPid.get(c.pid);
     const e = rec ? records.entOf.get(rec.pid) : undefined;
-    if (!rec || e === undefined || !(world.ents.y[e]! < world.hf.waterAt(world.ents.x[e]!, world.ents.z[e]!))) return false;
+    if (!rec || e === undefined || !(world.ents.y[e]! < world.hf.waterTop(world.ents.x[e]!, world.ents.y[e]!, world.ents.z[e]!))) return false;
     survival.add(rec, V_WATER, DRINK);
     return true;
   }

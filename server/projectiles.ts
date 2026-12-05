@@ -21,7 +21,7 @@ import { QUALITY_MUL } from "../shared/sim/items.ts";
 import { FLIGHT_TICKS, HITSCAN_RANGE, WATER_SPEED, flyEnd, flyStep, launchSpeed, piece, type Flight } from "../shared/sim/projectiles.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { HIT_NONE, HIT_STRUCTURE, HIT_TERRAIN, castWorld, lookDirection, rayHit } from "../shared/world/ray.ts";
-import { bodyAlong, seaHere } from "../shared/world/water.ts";
+import { waterAlong } from "../shared/world/water.ts";
 import type { Combat, Source } from "./combat.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Items } from "./items.ts";
@@ -465,18 +465,13 @@ export class Projectiles {
    */
   private cast(self: number, ox: number, oy: number, oz: number, d: readonly number[], view: number, pass: number, most = HITSCAN_RANGE, spareTeam = 0, skipStructure = -1, clearWorld = false): typeof this.at {
     const { world, combat } = this.ctx;
-    const hf = world.hf;
-    const sea = hf.seaLevel;
     let reach = most;
     let on = -1;
-    // Water stops a round fired from above it: the sea, or a lake's surface.
-    if (oy > sea && d[1]! < 0 && (sea - oy) / d[1]! < reach && seaHere(hf.water, ox + (d[0]! * (sea - oy)) / d[1]!, oz + (d[2]! * (sea - oy)) / d[1]!)) {
-      reach = (sea - oy) / d[1]!;
-      on = -2;
-    }
-    const lake = bodyAlong(hf.water, ox, oy, oz, d[0]!, d[1]!, d[2]!, reach);
-    if (lake < reach) {
-      reach = lake;
+    const table = combat.fields.table;
+    // Water stops a round fired from air: the sea's or a lake's surface, or a dry shell's wall below it.
+    const water = waterAlong(world.hf, table, ox, oy, oz, d[0]!, d[1]!, d[2]!, reach, view);
+    if (water < reach) {
+      reach = water;
       on = -2;
     }
     let built = -1;
@@ -484,7 +479,6 @@ export class Projectiles {
     a.reach = most;
     // A shell the shooter does not pass stops it, as the field stood at the view tick.
     let field = -1;
-    const table = combat.fields.table;
     if (table.rows > 0) {
       const shell = table.ray(pass, ox, oy, oz, d[0]!, d[1]!, d[2]!, reach, view);
       if (shell < reach) {
@@ -582,15 +576,15 @@ export class Projectiles {
     const world = this.ctx.world;
     const reg = world.reg;
     const now = world.tick;
-    const sea = world.hf.waterAt(ox, oz);
+    const under = oy < this.ctx.combat.fields.table.waterTop(ox, oy, oz, world.hf.waterAt(ox, oz), view);
     const wet = reg.saddlePulse[weapon] != null || (reg.weapon[weapon]?.wet ?? false);
     const full = reg.ammoSpeed[ammo]!;
-    const speed = launchSpeed(full, draw) * (wet && oy < sea ? WATER_SPEED : 1);
+    const speed = launchSpeed(full, draw) * (wet && under ? WATER_SPEED : 1);
     const back = now - view;
     const f: Flying = {
       x: ox, y: oy, z: oz, vx: d[0]! * speed, vy: d[1]! * speed, vz: d[2]! * speed,
       gravity: reg.ammoGravity[ammo]!, ammo, weapon, quality, draw, by: rec.pid, self: c.ent, ox, oy, oz,
-      until: now + FLIGHT_TICKS, flown: now, gone: 0, reach: reg.ammoReach[ammo]!, wet, under: oy < sea, silenced,
+      until: now + FLIGHT_TICKS, flown: now, gone: 0, reach: reg.ammoReach[ammo]!, wet, under, silenced,
       // One at full speed that will go off has a number, while there is one to give: its message says no other speed.
       id: speed === full && reg.ammoBlast[ammo]! > 0 ? this.number() : 0, born: view,
       team: this.mounting ? this.mountTeam : rec.team, pass: this.mounting ? this.mountTeam : this.ctx.combat.passOf(rec), mount: this.mounting,
@@ -881,17 +875,13 @@ export class Projectiles {
     }
     const { x, y, z, dx, dy, dz } = piece;
     const hf = world.hf;
-    const sea = hf.seaLevel;
     const blast = world.reg.ammoBlast[f.ammo]! > 0;
-    // At the surface a shot from a dry weapon stops. One from a wet weapon goes on, slowed.
+    const table = combat.fields.table;
+    // At the water a shot from a dry weapon stops. One from a wet weapon goes on, slowed.
     let splash = false;
-    if (!f.under && y > sea && y + dy * length <= sea && seaHere(hf.water, x + (dx * (sea - y)) / dy, z + (dz * (sea - y)) / dy)) {
-      length = (sea - y) / dy;
-      splash = true;
-    }
-    const lake = f.under ? Infinity : bodyAlong(hf.water, x, y, z, dx, dy, dz, length);
-    if (lake <= length) {
-      length = lake;
+    const water = f.under ? Infinity : waterAlong(hf, table, x, y, z, dx, dy, dz, length, t);
+    if (water <= length) {
+      length = water;
       splash = true;
     }
     let on = splash ? -2 : -1;
@@ -899,7 +889,6 @@ export class Projectiles {
     let built = -1;
     // A shell its shooter does not pass stops it, as the field stood at the tick it flies through.
     let field = -1;
-    const table = combat.fields.table;
     if (table.rows > 0) {
       const shell = table.ray(f.pass, x, y, z, dx, dy, dz, length, t);
       if (shell < length) {
@@ -995,7 +984,7 @@ export class Projectiles {
       f.vx *= WATER_SPEED;
       f.vy *= WATER_SPEED;
       f.vz *= WATER_SPEED;
-    } else if (f.under && f.y > hf.waterAt(f.x, f.z)) f.under = false;
+    } else if (f.under && !(f.y < table.waterTop(f.x, f.y, f.z, hf.waterAt(f.x, f.z), t))) f.under = false;
     if (f.x >= 0 && f.z >= 0 && f.x <= world.hf.sizeX && f.z <= world.hf.sizeZ && f.y > -1000) return true;
     this.spent(f);
     return false;
@@ -1146,7 +1135,7 @@ export class Projectiles {
     flyEnd(f, gravity);
     if (f.vy < -FLARE_FALL) f.vy = -FLARE_FALL;
     const hf = world.hf;
-    if (f.y <= hf.waterAt(f.x, f.z) || f.x < 0 || f.z < 0 || f.x > hf.sizeX || f.z > hf.sizeZ) return false;
+    if (f.y <= hf.waterTop(f.x, f.y, f.z) || f.x < 0 || f.z < 0 || f.x > hf.sizeX || f.z > hf.sizeZ) return false;
     if ((world.ents.flags[f.ent]! & F_ALIVE) === 0 || world.ents.gen[f.ent] !== f.gen) return false;
     world.ents.setPosition(f.ent, f.x, f.y, f.z);
     return true;

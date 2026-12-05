@@ -1,6 +1,6 @@
 // Water standing above the sea, served in a map file: swum into, out of and between at different heights with no
 // correction, breathed and drowned in, drunk from and a vessel filled in, a body sinking in it, and ARK's rules for a bed
-// and a fire under it.
+// and a fire under it. A dry dome on a pond's bed is air: breathed in, a fire and a bed are set in it, and its fall floods it.
 import { expect, test } from "bun:test";
 import { Rng } from "../../shared/rng.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
@@ -8,7 +8,7 @@ import type { BitWriter } from "../../shared/net/codec.ts";
 import { BOX_SELF, CMD_MOVE, CMD_SELECT, CMD_USE, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
 import { PLACE_NEW, makePlaceRequest } from "../../shared/net/place.ts";
 import { BTN_JUMP, BTN_SPRINT, BTN_USE, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
-import { V_WATER } from "../../shared/sim/vitals.ts";
+import { V_OXYGEN, V_WATER } from "../../shared/sim/vitals.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { DRINK } from "../../server/use.ts";
@@ -16,6 +16,13 @@ import { LAKES, lakesMap } from "../fixtures/lakes.ts";
 import { Harness } from "../fixtures/net.ts";
 
 const MAP = writeMap(lakesMap());
+
+/** A dry dome of radius 8 on the high pond's bed at its middle, through its surface, raised by the console: its row. */
+function dome(h: Harness, s: ReturnType<Harness["join"]>): number {
+  const said = h.say(s, `field add ${LAKES.high.x} 16 ${LAKES.high.z} 8 shots dry`).join("\n");
+  h.run(300);
+  return Number(/field (\d+) raised/.exec(said)![1]);
+}
 
 function admin(link = {}) {
   const h = new Harness({}, 1, 60, { dev: true, map: MAP });
@@ -200,4 +207,67 @@ test("a forge or a fabricator whose foot is under water is not lit, in a lake as
   } finally {
     h.host.shutdown();
   }
+});
+
+test("in a dry dome on the pond's bed a survivor keeps her oxygen; beside it her head is under", () => {
+  const { h, s, rec } = admin();
+  dome(h, s);
+  const sv = h.host.survival;
+  const full = sv.value(rec, V_OXYGEN);
+  h.say(s, `tp ${LAKES.high.x} ${LAKES.high.z}`);
+  h.run(3000);
+  expect([sv.isSubmerged(rec), sv.value(rec, V_OXYGEN)]).toEqual([false, full]);
+  h.say(s, `tp ${LAKES.high.x + 14} ${LAKES.high.z}`);
+  h.run(500);
+  expect(sv.isSubmerged(rec)).toBe(true);
+});
+
+test("a fire and a forge light in a dry dome under the pond's surface, not beside it, and go out as it falls", () => {
+  const { h, s, rec } = admin();
+  try {
+    const id = (name: string): number => h.reg.index.get(`core:${name}`)!;
+    const hf = h.world.hf, { high } = LAKES;
+    const row = dome(h, s);
+    /** A station of `kind` on the pond's bed at (x, z), holding its fuel: its ref and what lighting it answers. */
+    const light = (kind: string, fuel: string, x: number, z: number): [number, number] => {
+      const k = id(kind);
+      const ref = h.world.structs.add(k, x, Math.ceil(hf.heightAt(x, z) * STRUCT_UNITS) / STRUCT_UNITS + h.reg.halfY[k]!, z, 0, rec.team, 2500);
+      h.host.items.mint(h.host.fixtures.ensure(ref), id(fuel), 4);
+      return [ref, h.host.stations.toggle(ref)];
+    };
+    const [fire, lit] = light("campfire", "wood", high.x, high.z);
+    const [forge, forged] = light("forge", "wood", high.x + 3, high.z);
+    expect([hf.heightAt(high.x, high.z) < high.surface - 3, lit, forged]).toEqual([true, RESULT_OK, RESULT_OK]);
+    expect([light("campfire", "wood", high.x + 14, high.z)[1], light("forge", "wood", high.x, high.z + 14)[1]]).toEqual([RESULT_INVALID, RESULT_DENIED]);
+    const burning = (ref: number): boolean => !!h.host.fixtures.find(ref)?.fire;
+    // Taken away, the dome stands down with its lead: the fires burn until the water comes, then go out.
+    h.host.fieldEngine.remove(row);
+    h.server.tick();
+    expect([burning(fire), burning(forge)]).toEqual([true, true]);
+    h.run(1000);
+    expect([burning(fire), burning(forge), h.world.structs.chunks[fire >>> 16]!.kind[fire & 0xffff]]).toEqual([false, false, id("campfire")]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a bed is set down in a dry dome on the pond's bed, and not in the water beside it", () => {
+  const { h, s } = admin();
+  const id = (name: string): number => h.reg.index.get(`core:${name}`)!;
+  const U = STRUCT_UNITS, { high } = LAKES;
+  dome(h, s);
+  h.say(s, `give piece_sleeping_bag 2`);
+  const inv = s.inventory!;
+  s.command(CMD_MOVE, (w: BitWriter) => (w.bits(BOX_SELF, 1), w.varint(inv.item.indexOf(id("piece_sleeping_bag"))), w.bits(BOX_SELF, 1), w.varint(inv.hotbar), w.u16(0), w.u16(id("piece_sleeping_bag"))));
+  h.run(150);
+  s.command(CMD_SELECT, (w: BitWriter) => w.u8(0));
+  h.run(150);
+  h.say(s, `tp ${high.x} ${high.z + 4}`);
+  h.run(800);
+  const c = h.client(s)!;
+  const set = (x: number, z: number): number => h.host.build.set(c, { ...makePlaceRequest(), mode: PLACE_NEW, x: Math.round(x * U), z: Math.round(z * U) });
+  expect(set(high.x, high.z + 9)).toBe(RESULT_DENIED);
+  h.run(200);
+  expect(s.log.some((l) => l.text.includes("A bed cannot be placed under water."))).toBe(true);
+  expect(set(high.x, high.z + 2)).toBe(RESULT_OK);
 });

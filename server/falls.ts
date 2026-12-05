@@ -402,7 +402,7 @@ export class Falls {
       if (move && move.breach && d.ticks > DOWN_LEAST - TICK_RATE / 2 && d.ticks < DOWN_MOST) {
         r.rootPosition(root);
         const hf = this.world.hf, [x, y, z] = root;
-        d.wet = y! <= hf.waterAt(x!, z!) && Number.isFinite(aquaticFloatY(this.world, x!, y!, z!, ents.yaw[d.e]!, move)) ? d.wet + 1 : 0;
+        d.wet = y! <= hf.waterTop(x!, y!, z!) && Number.isFinite(aquaticFloatY(this.world, x!, y!, z!, ents.yaw[d.e]!, move)) ? d.wet + 1 : 0;
       }
       this.world.fields = null;
       if (d.ticks >= d.nextRise && (d.fall.still || d.wet >= TICK_RATE / 2 || d.ticks >= DOWN_MOST)) {
@@ -459,7 +459,7 @@ export class Falls {
     const feet = mid - rag.skel.capR[rag.def.bone[0]!]! * d.size;
     const r = move.radius, h = move.height, yaw = ents.yaw[d.e]! * TAU / 65536;
     const team = ents.team[d.e]!, standing = world.standingOf?.(d.e) ?? null;
-    const swimming = mid < world.hf.waterAt(x, z);
+    const swimming = mid < world.hf.waterTop(x, mid, z);
     const rightingSpeed = swimming ? move.swimSpeed * move.swimSprintMul : move.breach!.raw.hopSpeed;
     const pushToward = (px: number, y: number, pz: number): boolean => {
       if (px < r || pz < r || px > world.hf.sizeX - r || pz > world.hf.sizeZ - r) return false;
@@ -511,7 +511,7 @@ export class Falls {
     if (move?.breach) {
       const world = this.world;
       world.fields = shells;
-      const float = root[1]! <= world.hf.waterAt(x, z) ? aquaticFloatY(world, x, y, z, ents.yaw[d.e]!, move) : Infinity;
+      const float = root[1]! <= world.hf.waterTop(x, root[1]!, z) ? aquaticFloatY(world, x, y, z, ents.yaw[d.e]!, move) : Infinity;
       world.fields = null;
       const wet = Number.isFinite(float) && placeFree(world, x, float, z, rad, tall);
       let grounded = false;

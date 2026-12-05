@@ -6,7 +6,7 @@ import type { ClientSession } from "../../client/core/session.ts";
 import { starterBook } from "../../content/supply/starter.ts";
 import { TICK_RATE, STRUCT_UNITS as U } from "../../shared/coords.ts";
 import type { ItemDef, StructureDef } from "../../shared/content/defs.ts";
-import { CMD_PLACE, CMD_STRUCT, RESULT_OK } from "../../shared/net/protocol.ts";
+import { CMD_PLACE, CMD_STRUCT, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
 import { writeNew } from "../../shared/net/place.ts";
 import { tableKey } from "../../shared/supply/book.ts";
 import { STRUCT_DEMOLISH, STRUCT_LIGHT } from "../../shared/world/upkeep.ts";
@@ -14,7 +14,10 @@ import { takeInHand } from "../fixtures/gather.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { start } from "../fixtures/slots.ts";
 import { coreRegistry } from "../fixtures/world.ts";
+import tekshield from "../../modules/tekshield.ts";
+import { setDown } from "../fixtures/device-kinds.ts";
 import { camp, id, restart, send, survivor, type CampOptions } from "../kit/kit.ts";
+import { pond } from "../kit/places.ts";
 
 /** Hours an element burns in these tests: 36 s. */
 const HOURS = 0.01;
@@ -187,4 +190,25 @@ test("element and shards are made at the fabricator, the generator is Tek tier, 
 test("element and shards stay on their server, as in ARK", () => {
   const reg = coreRegistry();
   for (const name of ["core:element", "core:element_shard"]) expect((reg.defs[reg.index.get(name)!] as ItemDef).travels).toBe(false);
+});
+
+test("a Tek generator lights on the seabed, where a campfire does not, and powers a shield", () => {
+  const place = pond();
+  const { h, ada, me } = camp({ place, rules: { TekGeneratorElementHours: HOURS, ShieldPowerUpTimeInSeconds: 0 }, items: { piece_tek_shield: 1 }, host: { modules: [tekshield] } });
+  const hf = h.world.hf, { x, z } = place.water;
+  const on = (kind: string, dx: number, fuel: string): number => {
+    const k = id(kind);
+    const ref = h.world.structs.add(k, x + dx, Math.ceil(hf.heightAt(x + dx, z) * U) / U + h.reg.halfY[k]!, z, 0, me.team, 5000);
+    h.host.items.mint(h.host.fixtures.ensure(ref), id(fuel), 5);
+    return h.host.stations.toggle(ref);
+  };
+  expect(hf.waterAt(x, z) - hf.heightAt(x, z)).toBeGreaterThan(3);
+  expect([on("tek_generator", 0, "element"), on("campfire", 4, "wood")]).toEqual([RESULT_OK, RESULT_INVALID]);
+  const shield = setDown(h, ada, "core:piece_tek_shield", 0, 4);
+  h.host.items.mint(h.host.fixtures.ensure(shield), id("element"), 5);
+  // A shield set down with no element looks for it again within ten seconds.
+  h.run(11000);
+  const dev = h.host.devices.at(shield)!;
+  const row = h.host.fieldEngine.rows().find((i) => h.host.fieldEngine.view(i)!.device === dev.id);
+  expect([dev.powered, row !== undefined && h.host.fieldEngine.view(row)!.state]).toEqual([true, "up"]);
 });

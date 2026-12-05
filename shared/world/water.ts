@@ -171,3 +171,46 @@ export function bodyAlong(water: MapWater | null, ox: number, oy: number, oz: nu
   }
   return best;
 }
+
+/** The dry shells a round asks about (shared/sim/fields.ts Fields): air where the map has water. */
+export interface DryShells {
+  readonly dry: number;
+  dryAt(x: number, y: number, z: number, tick: number): boolean;
+  waterTop(x: number, y: number, z: number, top: number, tick: number): number;
+  wetFrom(map: { waterAt(x: number, z: number): number }, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, tick: number): number;
+}
+
+/** The map's water as waterAlong reads it: a Heightfield. */
+export interface WaterMap {
+  readonly seaLevel: number;
+  readonly water: MapWater | null;
+  waterAt(x: number, z: number): number;
+}
+
+/** Metres under a surface at which waterAlong asks whether a dry shell opens it. */
+const UNDER = 1 / 256;
+
+/**
+ * How far along the unit ray from (ox, oy, oz) a round first goes from air into water at `tick`, at most `reach`, or
+ * Infinity: down through the sea's or a lake's surface where no dry shell opens it, or out through a dry shell's wall
+ * below the surface. One that starts in water meets no wall. Server and client shots both ask this.
+ */
+export function waterAlong(map: WaterMap, shells: DryShells | null, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, reach: number, tick: number): number {
+  const dry = shells !== null && shells.dry > 0 ? shells : null;
+  let best = Infinity;
+  const sea = map.seaLevel;
+  if (oy > sea && dy < 0 && (sea - oy) / dy <= reach) {
+    const t = (sea - oy) / dy, x = ox + dx * t, z = oz + dz * t;
+    if (seaHere(map.water, x, z) && !(dry && dry.dryAt(x, sea - UNDER, z, tick))) best = t;
+  }
+  const lake = bodyAlong(map.water, ox, oy, oz, dx, dy, dz, best < reach ? best : reach);
+  if (lake < best) {
+    const x = ox + dx * lake, z = oz + dz * lake;
+    if (!(dry && dry.dryAt(x, oy + dy * lake - UNDER, z, tick))) best = lake;
+  }
+  if (dry && !(oy < dry.waterTop(ox, oy, oz, map.waterAt(ox, oz), tick))) {
+    const wall = dry.wetFrom(map, ox, oy, oz, dx, dy, dz, best < reach ? best : reach, tick);
+    if (wall < best) best = wall;
+  }
+  return best;
+}

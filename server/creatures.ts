@@ -290,7 +290,7 @@ export class Creatures {
   /** Puts a creature that has a record, new or loaded, into the simulation. Returns -1, changing nothing, if the entity store has no place for it. */
   adopt(rec: EntityRecord): number {
     const ents = this.world.ents;
-    const submerged = this.world.reg.move[rec.kind]?.aquatic && rec.y < this.world.hf.waterAt(rec.x, rec.z);
+    const submerged = this.world.reg.move[rec.kind]?.aquatic && rec.y < this.world.hf.waterTop(rec.x, rec.y, rec.z);
     const e = ents.create(rec.kind, rec.x, rec.y, rec.z, submerged ? 0 : F_GROUNDED);
     if (e < 0) return -1;
     if (submerged) ents.mode[e] = MODE_SWIM;
@@ -425,7 +425,7 @@ export class Creatures {
       // KO/recovery and the final return to legacy breathing can change submersion without moving. The helper
       // poses only during those cues; an opted-in resting awake body otherwise pays only the ordinary eye test.
       if (p.aquatic || swims || cold || world.anims[kind]?.rig.breath) this.breathe(e, p);
-      const growingFloat = swims && ents.grown[e] !== 0 && ents.y[e]! > world.hf.waterAt(ents.x[e]!, ents.z[e]!) - swimDepth(p) + 1e-5;
+      const growingFloat = swims && ents.grown[e] !== 0 && ents.y[e]! > world.hf.waterTop(ents.x[e]!, ents.y[e]!, ents.z[e]!) - swimDepth(p) + 1e-5;
       // Hovering still, with flight costing it nothing, its step would change only its flight counters.
       if (!flown && ents.mode[e] === MODE_FLYER && input.buttons === BTN_JUMP && move === 0 && pressed === 0 && ents.act[e] === ACT_NONE && ents.vx[e] === 0 && ents.vy[e] === 0 && ents.vz[e] === 0 && ents.yaw[e] === input.yaw && p.staminaFly === 0 && (ents.mflags[e]! & (MF_OUT | MF_ROOTED | MF_NO_JUMP | MF_WINDED)) === 0 && ents.stamina[e]! > 0 && ents.stamina[e]! <= ents.staminaMax[e]! * STAMINA_UNITS && this.wet[e] === 0) {
         if (ents.rollWait[e]! > 0) ents.rollWait[e] = ents.rollWait[e]! - 1;
@@ -655,7 +655,8 @@ export class Creatures {
       if (posed !== null) return posed;
     }
     const raised = ents.mode[e] === MODE_SWIM && (ents.mflags[e]! & MF_OUT) === 0 ? p.swimEyeHeight : undefined;
-    return ents.y[e]! + (raised ?? stanceEye(p, ents.stance[e]!)) < this.world.hf.waterAt(ents.x[e]!, ents.z[e]!);
+    const eye = ents.y[e]! + (raised ?? stanceEye(p, ents.stance[e]!));
+    return eye < this.world.hf.waterTop(ents.x[e]!, eye, ents.z[e]!);
   }
 
   /** Tells Survival when the head of `e` goes under water or comes up, so it loses its oxygen and then drowns as a survivor does. */

@@ -21,6 +21,7 @@ import { MADE_METAL, SURFACE_GROUND, SURFACE_WATER } from "../../shared/net/rock
 import { Rng } from "../../shared/rng.ts";
 import { lowAt, newCraftPose, type PathPoint } from "../../shared/sim/craft.ts";
 import { DMG_EXPLOSIVE } from "../../shared/sim/damage.ts";
+import { WET_SKIN } from "../../shared/sim/fields.ts";
 import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import type { DeadlineHeap } from "../../shared/sim/schedule.ts";
 import { tableKey } from "../../shared/supply/book.ts";
@@ -880,7 +881,7 @@ export class MapEvents implements RunHost {
     if (crash && crash.radius > 0) {
       const by = c.lastBy ? (records.byPid.get(c.lastBy) ?? null) : null;
       const src: Source = { by, x: c.rx, z: c.rz, item: 0, base: crash.damage, type: DMG_EXPLOSIVE, quality: 1, draw: 1, attack: 1, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0 };
-      const wet = c.ry <= world.hf.waterAt(c.rx, c.rz) + 0.05;
+      const wet = c.ry <= world.hf.waterTop(c.rx, c.ry, c.rz) + 0.05;
       projectiles.boom(c.rx, c.ry + c.half, c.rz, crash.radius, by?.name ?? null, undefined, 0, wet ? SURFACE_WATER : SURFACE_GROUND, MADE_METAL);
       combat.blast(src, c.rx, c.ry + c.half, c.rz, crash.radius);
     }
@@ -951,7 +952,9 @@ export class MapEvents implements RunHost {
     const ground = world.hf.heightAt(x, z);
     const top = ground + 600;
     const hit = castWorld({ hf: world.hf, structs: world.structs }, x, top, z, 0, -1, 0, 650, true);
-    return Math.round(Math.max(hit !== HIT_NONE ? top - rayHit.t : ground, world.hf.waterAt(x, z)) * 32) / 32;
+    // The water first met from above: the surface, or a dry shell's foot where one opens it.
+    const water = world.hf.waterTop(x, world.hf.waterAt(x, z) - WET_SKIN, z);
+    return Math.round(Math.max(hit !== HIT_NONE ? top - rayHit.t : ground, water) * 32) / 32;
   }
 
   /** Once a tick: its kinds are told what happened, and its crates are looked at. */

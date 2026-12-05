@@ -5,7 +5,7 @@
 
 import type { FieldRule } from "../../shared/sim/field-flags.ts";
 
-export { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_FAR, FIELD_HIDDEN, FIELD_RULES, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD, type FieldRule } from "../../shared/sim/field-flags.ts";
+export { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_DRY, FIELD_FAR, FIELD_HIDDEN, FIELD_RULES, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD, type FieldRule } from "../../shared/sim/field-flags.ts";
 
 /** A field to raise. */
 export interface FieldSpec {

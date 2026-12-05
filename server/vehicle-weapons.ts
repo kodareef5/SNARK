@@ -459,8 +459,7 @@ export class VehicleWeapons {
     const shooter = (ents.flags[m.self]! & F_ALIVE) !== 0 ? m.self : -1;
     const body = combat.castBodiesBesides(m.carrier, shooter, m.x, m.y, m.z, dx, dy, dz, reach);
     if (body >= 0) { reach = combat.t; end.body = body; end.what = HIT_NONE; end.sky = false; }
-    const sea = world.hf.waterAt(m.x + dx * reach, m.z + dz * reach);
-    const wet = m.y + dy * reach <= sea;
+    const wet = m.y + dy * reach <= world.hf.waterTop(m.x + dx * reach, m.y + dy * reach, m.z + dz * reach);
     const walled = shell <= reach && end.what === HIT_NONE && end.body < 0;
     if (end.what !== HIT_NONE || end.body >= 0 || fuseAt <= length || wet || walled) {
       if (wet && end.what === HIT_NONE && end.body < 0 && fuseAt > length) end.water = true;

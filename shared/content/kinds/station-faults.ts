@@ -10,8 +10,8 @@ const fire = (d: StructureDef): boolean => d.lights !== undefined && (d.cooks !=
 
 /**
  * What is wrong with the stations wave's fields (planning/reference/stations-plan.md, S0): the two kinds of a lit pair burn,
- * cook, need power and stay dry alike; a fired recipe is made at a fire; what a fuel leaves is another item, and only a
- * fuel leaves anything.
+ * cook, need power, stay dry and work wet alike, and none is both wet and dry; a fired recipe is made at a fire; what a
+ * fuel leaves is another item, and only a fuel leaves anything.
  */
 export function stationFaults(input: readonly Content[]): string[] {
   const out: string[] = [];
@@ -20,8 +20,9 @@ export function stationFaults(input: readonly Content[]): string[] {
   for (const d of input) {
     if (d.type === "structure" && d.lights !== undefined && d.id < d.lights) {
       const other = structures.get(d.lights);
-      const same = (a: StructureDef, b: StructureDef): boolean => canonical(a.burns ?? null) === canonical(b.burns ?? null) && (a.cooks ?? true) === (b.cooks ?? true) && (a.powered ?? false) === (b.powered ?? false) && (a.dry ?? false) === (b.dry ?? false);
-      if (other && !same(d, other)) out.push(`${d.id}: it and ${d.lights}, lit and out, must agree on burns, cooks, powered and dry`);
+      const same = (a: StructureDef, b: StructureDef): boolean => canonical(a.burns ?? null) === canonical(b.burns ?? null) && (a.cooks ?? true) === (b.cooks ?? true) && (a.powered ?? false) === (b.powered ?? false) && (a.dry ?? false) === (b.dry ?? false) && (a.wet ?? false) === (b.wet ?? false);
+      if (other && !same(d, other)) out.push(`${d.id}: it and ${d.lights}, lit and out, must agree on burns, cooks, powered, dry and wet`);
+    if (d.type === "structure" && d.wet && d.dry) out.push(`${d.id}: a station is wet or dry, not both`);
       if (other && canonical(d.makesAs ?? null) !== canonical(other.makesAs ?? null)) out.push(`${d.id}: it and ${d.lights}, lit and out, must make as the same stations`);
     }
     if (d.type === "structure" && d.makesAs !== undefined) {
