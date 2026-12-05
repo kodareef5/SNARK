@@ -1,6 +1,7 @@
 // What a renderer is handed besides draws: the programs it compiles, the units their samplers read, and the frame
 // block every lit program shares.
 import { expect, test } from "bun:test";
+import { FEED_TIER } from "../../client/core/video/feed-tier.ts";
 import { MATERIAL_RECIPES } from "../../content/texgen/materials.ts";
 import { TIERS, forTouch, tierOf } from "../../client/core/assets/tiers.ts";
 import { flatRoadBeams } from "../../client/core/render/road-beams.ts";
@@ -260,4 +261,13 @@ test("no program names a value with a word GLSL keeps for itself or uses", () =>
     }
   }
   expect([...found]).toEqual([]);
+});
+
+test("the sky feed warms ground and water shaders and skips body shaders", () => {
+  const feed = tierPrograms(FEED_TIER);
+  expect(feed).toContain(PROGRAM.terrain);
+  expect(feed).toContain(PROGRAM.water);
+  expect(feed).not.toContain(PROGRAM.surface);
+  expect(feed).not.toContain(PROGRAM.screens);
+  expect(feed).not.toContain(PROGRAM.depth);
 });

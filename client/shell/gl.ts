@@ -394,9 +394,9 @@ export class GlRenderer {
   private forced: string | null;
 
   private readonly transparentStage: boolean;
-  constructor(canvas: HTMLCanvasElement, pack: Pack, hf: Heightfield, manifest: Manifest, forced: string | null = null, transparentStage = false, readAtlas?: ReadAtlas) {
+  constructor(canvas: HTMLCanvasElement | OffscreenCanvas, pack: Pack, hf: Heightfield, manifest: Manifest, forced: string | null = null, transparentStage = false, readAtlas?: ReadAtlas) {
     this.transparentStage = transparentStage;
-    const gl = canvas.getContext("webgl2", { alpha: transparentStage, antialias: !GlRenderer.probes.has("canvasaa0"), depth: !GlRenderer.probes.has("canvasdepth0"), powerPreference: "high-performance" });
+    const gl = canvas.getContext("webgl2", { alpha: transparentStage, antialias: !GlRenderer.probes.has("canvasaa0"), depth: !GlRenderer.probes.has("canvasdepth0"), powerPreference: "high-performance" }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error("WebGL2 is not available in this browser");
     this.gl = gl;
     const atlas = pack.header.details?.atlas;
@@ -661,7 +661,7 @@ export class GlRenderer {
       try {
         f.from ??= gl.createFramebuffer();
         f.to ??= gl.createFramebuffer();
-        if (p.faceVideo[k] === 0) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, FACE_WIDE, FACE_HIGH, 1, gl.RGBA, gl.UNSIGNED_BYTE, source);
+        if (p.faceVideo[k] === 0 && !(typeof HTMLCanvasElement !== "undefined" && source instanceof HTMLCanvasElement)) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, FACE_WIDE, FACE_HIGH, 1, gl.RGBA, gl.UNSIGNED_BYTE, source);
         else this.faceClip(clips++, layer, source, w, h);
         for (let level = 1; level < Math.min(FACE_LEVELS, p.faceMade[k]!); level++) {
           gl.bindFramebuffer(gl.READ_FRAMEBUFFER, f.from);

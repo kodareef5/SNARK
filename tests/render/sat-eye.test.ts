@@ -2,6 +2,10 @@
 // the whole picture from it while every other view draws as before.
 
 import { expect, test } from "bun:test";
+import { FeedMapChanges } from "../../client/core/video/feed-map.ts";
+import { GoneStore } from "../../client/core/gonelists.ts";
+import { FarCells, readFar } from "../../shared/world/tactical.ts";
+import { BitReader } from "../../shared/net/codec.ts";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { magnification } from "../../client/core/optics.ts";
 import { FAR_BUFFER } from "../../client/core/render/far.ts";
@@ -122,4 +126,33 @@ test("a scene that drew from the eye draws a ground view after it as one that ne
     seen.push([p.drawCount, p.triangles, p.tileCount, p.split, p.cascadeCount, p.casterCount, p.fogStart, p.fogEnd, ...p.frame]);
   }
   expect(seen[0]).toEqual(seen[1]!);
+});
+
+test("the feed sends changed far cells and cleared rows once per view", () => {
+  const w = farWorld({ chunks: 16 });
+  const lists = new GoneStore();
+  lists.changed = new Uint32Array(256);
+  const world = { dims: w.dims, far: { ...w.far, lists } };
+  const changes = new FeedMapChanges(world), reader = new BitReader(), far = new FarCells();
+  const view = { x: 64, z: 64, look: 0, ground: 64 };
+  expect(changes.take(world, view)).toEqual([]);
+  far.top[0] = 21;
+  far.tint[0] = 9;
+  w.sendCells(0, far);
+  w.sendCells(255, far);
+  lists.lists.set(0, Uint16Array.of(3));
+  lists.changed[0] = ++lists.version;
+  const rows = changes.take(world, view);
+  expect(rows.map(r => r.chunk)).toEqual([0]);
+  expect(rows[0]!.gone).toEqual(Uint16Array.of(3));
+  reader.reset(rows[0]!.far!);
+  expect(readFar(reader, far)).toBe(0);
+  expect(far.top[0]).toBe(21);
+  expect(changes.take(world, view)).toEqual([]);
+  w.sendCells(0, new FarCells());
+  reader.reset(changes.take(world, view)[0]!.far!);
+  readFar(reader, far);
+  expect(far.filled).toBe(0);
+  expect(far.built).toBe(false);
+  expect(changes.take(world, { ...view, x: 992, z: 992 }).map(r => r.chunk)).toEqual([255]);
 });

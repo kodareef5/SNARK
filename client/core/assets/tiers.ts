@@ -6,6 +6,8 @@
 import type { CityLevel } from "../render/farcity.ts";
 
 export interface Tier {
+  /** A separate view may warm only the programs it draws. */
+  readonly programs?: readonly number[];
   readonly name: "lowpoly" | "medium" | "high" | "ultra";
   /** The widest texture loaded, in pixels. 0 for none: flat palette colours, as the game was first drawn. */
   readonly texture: number;
