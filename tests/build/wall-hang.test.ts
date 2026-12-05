@@ -7,11 +7,11 @@ import { STRUCT_UNITS } from "../../shared/coords.ts";
 import { PLACE_HANG, writeHang, writeNew, writeRest } from "../../shared/net/place.ts";
 import { CMD_PLACE, CMD_STRUCT, RESULT_NO_SNAP, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK } from "../../shared/net/protocol.ts";
 import { Support } from "../../shared/world/support.ts";
-import { STRUCT_DEMOLISH, STRUCT_PICKUP } from "../../shared/world/upkeep.ts";
+import { STRUCT_DEMOLISH, STRUCT_PICKUP, STRUCT_TEK_DOOR } from "../../shared/world/upkeep.ts";
 import { deviceCamp, hangOn } from "../fixtures/device-kinds.ts";
 import { takeInHand } from "../fixtures/gather.ts";
-import { NORTH, join, start } from "../fixtures/slots.ts";
-import { restart, send } from "../kit/kit.ts";
+import { EAST, NORTH, join, start } from "../fixtures/slots.ts";
+import { restart, send, survivor } from "../kit/kit.ts";
 
 const TV = "core:piece_tv_wall", U = STRUCT_UNITS;
 
@@ -133,4 +133,24 @@ test("a wooden wall's decay destroys its still sound metal TV", () => {
   expect(h.world.structs.chunks[tv >>> 16]!.kind[tv & 65535]).toBe(0);
   expect(h.host.items.inv(me).total(kind(TV))).toBe(had);
   h.host.shutdown();
+});
+
+test("a Tek wall keeps its fixture through a restart and bars door mode", () => {
+  const { h, ada, at, floor, wall, x, y, z, kind } = room(true);
+  const solid = kind("core:wall_tek");
+  expect(h.world.structs.swap(wall, solid)).toBe(true);
+  const nextFloor = join(h.world, floor, kind("core:foundation_wood"), EAST);
+  const neighbour = join(h.world, nextFloor, solid, NORTH);
+  const tv = hangOn(h, ada, TV, wall, x + 0.8, y, z - 0.1);
+
+  const next = restart(h), owner = survivor(next, "ada", { at });
+  const { structs, hf } = next.world;
+  expect(new Support(structs, next.reg, (x, z) => hf.heightAt(x, z)).standsRef(tv)).toBe(true);
+  const setDoor = (ref: number) => send(next, owner, CMD_STRUCT, w => { w.u32(ref); w.u8(STRUCT_TEK_DOOR); });
+  expect(setDoor(wall)).toBe(RESULT_OBSTRUCTED);
+  expect(structs.chunks[wall >>> 16]!.kind[wall & 65535]).toBe(solid);
+  expect(setDoor(neighbour)).toBe(RESULT_OK);
+  expect(send(next, owner, CMD_STRUCT, w => { w.u32(tv); w.u8(STRUCT_PICKUP); })).toBe(RESULT_OK);
+  expect(setDoor(wall)).toBe(RESULT_OK);
+  next.host.shutdown();
 });

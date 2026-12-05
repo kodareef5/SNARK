@@ -7,6 +7,7 @@ import { STRUCT_UNITS, YAW_UNITS } from "../coords.ts";
 import { Solid, boxSolid, hullFace, partSolid, rayHull, solidsCross } from "./convex.ts";
 import { classAxis, frame, frameAxes, frameOf } from "./frame.ts";
 import { outlineBox } from "./lattice/forms.ts";
+import { CLOSED_PHASE_WALL } from "./lattice/tek-walls.ts";
 import { Found, type PartTable, type StructureStore } from "./structures.ts";
 
 export { HALF_SIDE, frameAxes } from "./frame.ts";
@@ -219,6 +220,7 @@ export const LIFT_MAX = 8;
 
 /** Per kind: its role (-1 if it is not a building piece), its half height in metres, and whether it is a wall with a doorway. */
 export interface PieceTables {
+  readonly ids: readonly string[];
   readonly role: Int8Array;
   readonly halfX: Float32Array;
   readonly halfY: Float32Array;
@@ -335,8 +337,10 @@ function centred(value: number, lo: number, hi: number, half: number): number {
 /** An aim point on the face places the fixture. A settled fixture is measured at its centre. */
 function wallFit(structs: StructureStore, tables: PieceTables, host: number, kind: number, px: number, py: number, pz: number, out: Pose | null, facing?: number): boolean {
   const t = structs.chunks[Math.floor(host / 65536)], slot = host & 65535;
-  const f = t && tables.parts.forms?.def[t.kind[slot]!];
+  const on = t?.kind[slot] ?? 0, f = tables.parts.forms?.def[on];
   if (!tables.hangs[kind] || !t?.fr?.[slot] || !t.owner[slot] || !f?.carries || f.layer !== "wall" || f.plane !== "upright") return false;
+  // A closed phase field has a collider only until someone approaches.
+  if (!structs.spread[on] || tables.ids[on] === CLOSED_PHASE_WALL) return false;
   frameOf(t.yaw[slot]!, t.twAt(slot));
   const { cos, sin, stretch } = frame;
   const dx = px - t.x[slot]!, dz = pz - t.z[slot]!;

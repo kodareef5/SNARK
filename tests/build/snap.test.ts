@@ -10,6 +10,7 @@ import { poseOf, type LatticeKey, type LatticePose } from "../../shared/world/la
 import { cellOf, keyLvl } from "../../shared/world/lattice/module.ts";
 import { candidates, makeCandidates, makeVerdict, validateFree, type Site } from "../../shared/world/lattice/place.ts";
 import { HALF_SIDE, MAX_ABOVE_GROUND, floorFace, floorTop, frameAxes, freePose, obstructed, restPose, tooHigh, units, wallPose, type Pose } from "../../shared/world/snap.ts";
+import { Support } from "../../shared/world/support.ts";
 import { ROOF_RISE, ROOF_THICK, TRIANGLE_HALF, hullWorld } from "../fixtures/hulls.ts";
 import { EAST, NORTH, SOUTH, WEST, count, join as joinTo, judge, poseIn, slot, start } from "../fixtures/slots.ts";
 import { flatWorld, type TestWorld } from "../fixtures/world.ts";
@@ -415,4 +416,20 @@ test("doorways and windows leave only their solid wall for a TV", () => {
   expect(wallPose(w.structs, w.reg, window, tv, 95, 5.2, 89.9, p)).toBe(true);
   const rail = start(w, w.kind("core:railing_wood"), 95, 4, 98, 0, 7);
   expect(wallPose(w.structs, w.reg, rail, tv, 95, 4, 98.05, p)).toBe(false);
+});
+
+test("a Tek wall can hold a TV only in solid mode", () => {
+  const w = flatWorld(4), tv = w.kind("core:tv_wall");
+  const wall = start(w, w.kind("core:wall_tek"), 95, 4, 90, 0, 7);
+  const p: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
+  const place = () => wallPose(w.structs, w.reg, wall, tv, 95, 4, 90.1, p);
+  expect(place()).toBe(true);
+  const fixture = w.structs.add(tv, p.x / U, p.y / U, p.z / U, p.yaw, 7, 600);
+  w.structs.putOnDeck(fixture, w.structs.frames.get(w.structs.frameAt(wall))!, wall);
+  const support = new Support(w.structs, w.reg, () => 0);
+  for (const phase of ["core:phase_wall_tek", "core:phase_wall_open_tek"]) {
+    expect(w.structs.swap(wall, w.kind(phase))).toBe(true);
+    expect(place()).toBe(false);
+    expect(support.standsRef(fixture)).toBe(false);
+  }
 });
