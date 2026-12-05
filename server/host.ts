@@ -114,7 +114,7 @@ import { Death, OP_DEATH } from "./death.ts";
 import { Harvest } from "./harvest.ts";
 import { VehicleTrees } from "./vehicle-trees.ts";
 import { Progression } from "./progression.ts";
-import { JET_BOOTS, JET_CUIRASS, JET_HELMET, JET_KEYS_HELD, MODE_WALK, stanceEye } from "../shared/sim/character.ts";
+import { JET_BOOTS, JET_CUIRASS, JET_HELMET, JET_KEYS_HELD, MODE_WALK, stanceEye, stepOut } from "../shared/sim/character.ts";
 import { V_HEALTH } from "../shared/sim/vitals.ts";
 import { ACT_COOL, ACT_EQUIP, ACT_NONE, FISTS, HOLD_CARRY, poseHold } from "../shared/sim/weapon.ts";
 import { GameServer, type Client, type GameOptions } from "./game.ts";
@@ -2402,6 +2402,24 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     refreshBody(rec);
     return fell || rec.kind === survivor;
   };
+  const breachHit = (e: number, vehicle: number): void => {
+    const ents = world.ents, rec = records.byPid.get(ents.pid[e]!), breach = reg.tamedMove[ents.kind[e]!]?.breach;
+    if (!rec || !breach || rec.dead) return;
+    const { breachHit: speed, breachNx: nx, breachNy: ny, breachNz: nz, breachRef: ref, breachX: x, breachY: y, breachZ: z } = stepOut;
+    const mass = bodyMass(reg, rec.kind), rider = riding.riderOf(e), by = rider ?? rec;
+    const impact = { victimPid: rec.pid, victimHandle: ents.handleOf(e), vx: ents.vx[e]!, vy: ents.vy[e]!, vz: ents.vz[e]!,
+      wx: nz * 2, wy: .3, wz: -nx * 2 };
+    if (vehicle >= 0) urban.strikeHull(vehicle, mass, speed, by);
+    else if (ref >= 0) combat.city.ram(by, ref, .5 * mass * speed * speed, x, y, z);
+    if (speed <= breach.raw.hitSafe) return;
+    if (rules.on("Knockdowns") && riding.throwOff(e, nx, ny, nz, riders => falls.admits(e, riders),
+        (actor, pose) => { knockDown(actor, impact.wx, impact.wy, impact.wz, rider, pose); })) {
+      falls.knock(e, impact.vx, impact.vy, impact.vz, impact.wx, impact.wy, impact.wz, by.pid, undefined, true);
+    }
+    survival.struck(rec, (speed - breach.raw.hitSafe) * breach.raw.hitDamage, impact);
+  };
+  game.players.onMountBreachHit.on(breachHit);
+  creatures.onBreachHit.on(breachHit);
   urban.onSeatMove = body => reactions.end(body);
   urban.onJackShake = (body, dx, dz, recoil) => {
     reactions.stumble(body, dx, dz, recoil);

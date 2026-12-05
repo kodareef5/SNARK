@@ -17,14 +17,16 @@ import { B_HEAD, B_HIPS, HUMAN } from "../shared/anim/human.ts";
 import { facingOf, REACT_CREATURE_DOWN, LIE_FACINGS, LIE_WAYS } from "../shared/anim/reactions.ts";
 import { quatRotate } from "../shared/math/quat.ts";
 import { detAtan2, detCos, detSin, TAU } from "../shared/math/scalar.ts";
-import { CUE_DOWN } from "../shared/anim/pose.ts";
-import { Solved } from "../shared/anim/skeleton.ts";
+import { poseCreatureOn } from "../shared/anim/creature.ts";
+import { AnimState, bodySeed, CUE_DOWN } from "../shared/anim/pose.ts";
+import type { Ragdoll } from "../shared/anim/ragdoll.ts";
+import { Solved, type Skeleton } from "../shared/anim/skeleton.ts";
 import { Found } from "../shared/world/structures.ts";
 import { RagdollMovers } from "./ragdoll-movers.ts";
 import { encodeCorpseCheckpoint, packCorpseCheckpoint, type CorpseMotion } from "../shared/net/corpse.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
-import { F_ALIVE, F_HELD } from "../shared/sim/entities.ts";
-import { MF_DOWN, MF_OUT, MODE_WALK } from "../shared/sim/character.ts";
+import { F_ALIVE, F_GROUNDED, F_HELD } from "../shared/sim/entities.ts";
+import { aquaticFloor, MF_DOWN, MF_OUT, MODE_SWIM, MODE_WALK, swimDepth } from "../shared/sim/character.ts";
 import { HISTORY_TICKS } from "./history.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -44,6 +46,7 @@ const DOWN_MOST = 4 * TICK_RATE;
 /** Metres from the hips' joint down to where the body stands up: the hips' radius, about. */
 const HIPS_UP = 0.12;
 
+export interface FallSeat { body: number; frame: Float64Array }
 export interface FallStart { solved: Solved; rotation: Float64Array }
 
 interface Down {
@@ -55,6 +58,7 @@ interface Down {
   /** The facing it fell with, as the wire has it: hits are judged in that frame. */
   readonly yaw: number;
   ticks: number;
+  wet: number;
   revision: number;
   /** The revision it went down at: what a client was sent before it is of an earlier fall. */
   readonly begun: number;
@@ -68,6 +72,7 @@ interface Down {
   readonly poseTick: Int32Array;
   /** Once risen, the tick it rose; its past poses are kept until no shot can reach back to them. */
   rose: number;
+  continued: boolean;
   from?: FallenPose;
   /** What its fall costs, in units. */
   readonly units: number;
@@ -84,6 +89,8 @@ const root = new Float64Array(3);
 
 export class Falls {
   private readonly world: ServerWorld;
+  private readonly hitState = new AnimState();
+  private readonly spare = new Set<Ragdoll>();
   private readonly down = new Map<number, Down>();
   /** The launch a viewer needs as a driver first leaves the door. */
   readonly ejections = new Map<number, CorpseMotion>();
@@ -124,13 +131,43 @@ export class Falls {
     return n;
   }
 
-  /** Dodos can fall while conscious and moving on their own. */
-  creatureMayFall(e: number): boolean {
+  /** An ordinary blow only knocks a creature walking under its own control. */
+  creatureMayFall(e: number, breach = false): boolean {
     const { ents, reg, anims } = this.world;
     const kind = ents.kind[e]!;
-    return reg.ids[kind] === "core:dodo" && !!anims[kind]?.rig.ragdoll &&
-      (ents.flags[e]! & (F_ALIVE | F_HELD)) === F_ALIVE && (ents.mflags[e]! & (MF_DOWN | MF_OUT)) === 0 &&
-      ents.driven[e] === 0 && ents.seat[e] === 0 && ents.mode[e] === MODE_WALK;
+    const def = reg.defs[kind];
+    if (def?.type !== "species" || !def.knockable || !anims[kind]?.rig.ragdoll) return false;
+    return (ents.flags[e]! & (F_ALIVE | F_HELD)) === F_ALIVE && (ents.mflags[e]! & (MF_DOWN | MF_OUT)) === 0 &&
+      ents.seat[e] === 0 && (def.aquatic ? breach && (ents.mode[e] === MODE_WALK || ents.mode[e] === MODE_SWIM)
+        : ents.driven[e] === 0 && ents.mode[e] === MODE_WALK);
+  }
+
+  /** The mount and everyone leaving its seats must fit in the same tick's fall budget. */
+  admits(e: number, riders: readonly FallSeat[]): boolean {
+    if (!this.creatureMayFall(e, true) || this.count + 1 + riders.length > FALLS_MOST) return false;
+    const { ents, reg } = this.world;
+    let units = this.units + this.entityCost(e);
+    for (const { body: rider, frame } of riders) {
+      if (reg.ids[ents.kind[rider]!] !== "core:survivor" || !(ents.flags[rider]! & F_ALIVE) ||
+          (ents.mflags[rider]! & (MF_DOWN | MF_OUT)) !== 0) return false;
+      units += this.cost(frame[0]!, frame[1]!, frame[2]!);
+    }
+    return units <= FALL_UNITS_MOST;
+  }
+
+  private entityCost(e: number): number {
+    const { ents, reg, anims } = this.world, kind = ents.kind[e]!;
+    const reach = reg.tamedMove[kind]?.breach ? anims[kind]!.rig.reach : COST_REACH;
+    return this.cost(ents.x[e]!, ents.y[e]!, ents.z[e]!, reach, reg.tamedMove[kind]?.breach ? 2 : 1);
+  }
+
+  /** An expired fall no longer has any physical or historical readers. */
+  private obtain(skel: Skeleton): Ragdoll | undefined {
+    for (const r of this.spare) if (r.skel === skel) {
+      this.spare.delete(r);
+      return r;
+    }
+    return undefined;
   }
 
   /** Whether entity `e` lies knocked down. */
@@ -143,13 +180,13 @@ export class Falls {
    * cannot fall here (seated, swimming, already down), FALLS_MOST already lie, or its fall would cost more units than are
    * left: the caller topples it instead.
    */
-  knock(e: number, vx: number, vy: number, vz: number, wx: number, wy: number, wz: number, by = 0, from?: FallStart): boolean {
+  knock(e: number, vx: number, vy: number, vz: number, wx: number, wy: number, wz: number, by = 0, from?: FallStart, breach = false): boolean {
     const ents = this.world.ents;
     if (this.down.has(e)) return true;
-    if ((ents.flags[e]! & F_ALIVE) === 0 || ents.seat[e] !== 0 || ents.mode[e] !== MODE_WALK) return false;
+    if ((ents.flags[e]! & F_ALIVE) === 0 || ents.seat[e] !== 0 || (ents.mode[e] !== MODE_WALK && !breach)) return false;
     const kind = ents.kind[e]!, creature = this.world.reg.ids[kind] !== "core:survivor";
-    if (creature && !this.creatureMayFall(e)) return false;
-    const units = this.cost(ents.x[e]!, ents.y[e]!, ents.z[e]!);
+    if (creature && !this.creatureMayFall(e, breach)) return false;
+    const units = this.entityCost(e);
     if (this.down.size >= FALLS_MOST || this.units + units > FALL_UNITS_MOST) {
       this.stats.refused++;
       return false;
@@ -162,15 +199,22 @@ export class Falls {
     const pose = new Solved(anim?.rig.bones ?? HUMAN.bones);
     const x = wireX(ents.x[e]!), y = wireY(ents.y[e]!), z = wireX(ents.z[e]!);
     // A second impact before a single upright tick strikes the same limbs with their existing momentum.
-    const r = continuing?.fall.ragdoll ?? (anim ? layCorpse(anim, false, false, x, y, z, yaw, size, pose, true) : layHuman(x, y, z, yaw));
+    const r = continuing?.fall.ragdoll ?? (anim ? layCorpse(anim, false, false, x, y, z, yaw, size, pose, true, this.obtain(anim.rig)) : layHuman(x, y, z, yaw, false, this.obtain(HUMAN)));
     if (!r) return false;
-    if (from && !continuing && !creature) r.assume(from.solved, from.rotation);
+    if (continuing) continuing.continued = true;
+    if (!continuing && anim && breach) {
+      const state = this.hitState;
+      state.unpack(ents.anim[e]!, ents.cue[e]!);
+      state.seed = bodySeed(e);
+      poseCreatureOn(anim, state, this.world.tick, this.world, x, y, z, yaw, size, null, pose);
+      r.assume(pose);
+    } else if (from && !continuing && !creature) r.assume(from.solved, from.rotation);
     r.launch(vx, vy, vz, wx, wy, wz, !!from);
     const fall = new Fall(r);
     if (!creature) fall.reflex = brace;
     const revision = ++this.serial;
-    const d: Down = { e, gen: ents.gen[e]!, fall, yaw, ticks: 0, revision, begun: revision, world: 0, motion: null, launch: !!from, pose, creature, size,
-      poses: Array.from({ length: HISTORY_TICKS }, () => new Solved(anim?.rig.bones ?? HUMAN.bones)), poseTick: new Int32Array(HISTORY_TICKS).fill(-1), rose: -1, units, sent: this.world.tick, touched: r.touched, carrier: r.carrier?.handle, struck: new Set(), by };
+    const d: Down = { e, gen: ents.gen[e]!, fall, yaw, ticks: 0, wet: 0, revision, begun: revision, world: 0, motion: null, launch: !!from, pose, creature, size,
+      poses: [], poseTick: new Int32Array(HISTORY_TICKS).fill(-1), rose: -1, continued: false, units, sent: this.world.tick, touched: r.touched, carrier: r.carrier?.handle, struck: new Set(), by };
     this.down.set(e, d);
     this.units += units;
     ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
@@ -193,13 +237,13 @@ export class Falls {
    * What a fall at (x, y, z) costs, in units: one in the open, and one more for every four structures or nodes it may meet,
    * up to six. Measured where it stands as it falls, never again.
    */
-  cost(x: number, y: number, z: number): number {
+  cost(x: number, y: number, z: number, reach = COST_REACH, base = 1): number {
     let count = 0;
     for (const store of [this.world.structs, this.world.nodes]) {
       if (!store) continue;
-      count += store.query(x - COST_REACH, z - COST_REACH, x + COST_REACH, z + COST_REACH, this.near, y - 0.5, y + COST_HEIGHT);
+      count += store.query(x - reach, z - reach, x + reach, z + reach, this.near, y - 0.5, y + COST_HEIGHT);
     }
-    return Math.min(6, 1 + Math.floor(count / 4));
+    return Math.min(6, base + Math.floor(count / 4));
   }
 
   /**
@@ -327,7 +371,10 @@ export class Falls {
   step(): void {
     const ents = this.world.ents;
     for (const [e, falls] of this.risen) {
-      while (falls.length > 0 && this.world.tick - falls[0]!.rose > HISTORY_TICKS + RISE_BLEND) falls.shift();
+      while (falls.length > 0 && this.world.tick - falls[0]!.rose > HISTORY_TICKS + RISE_BLEND) {
+        const old = falls.shift()!;
+        if (!old.continued && this.spare.size < FALLS_MOST) this.spare.add(old.fall.ragdoll);
+      }
       if (falls.length === 0) this.risen.delete(e);
     }
     for (const d of this.down.values()) {
@@ -344,7 +391,13 @@ export class Falls {
       d.fall.tick(this.world);
       this.world.fields = null;
       d.ticks++;
-      if ((d.fall.still && d.ticks >= DOWN_LEAST) || d.ticks >= DOWN_MOST) {
+      const move = d.creature && this.world.reg.tamedMove[ents.kind[d.e]!]!;
+      if (move && move.breach) {
+        r.rootPosition(root);
+        const hf = this.world.hf, [x, y, z] = root;
+        d.wet = y! <= hf.waterAt(x!, z!) && Number.isFinite(aquaticFloor(hf, x!, z!, ents.yaw[d.e]!, move)) ? d.wet + 1 : 0;
+      }
+      if (((d.fall.still || d.wet >= TICK_RATE / 2) && d.ticks >= DOWN_LEAST) || d.ticks >= DOWN_MOST) {
         this.rise(d);
         continue;
       }
@@ -384,8 +437,9 @@ export class Falls {
     }
     r.pose(d.pose);
     const k = this.world.tick & (HISTORY_TICKS - 1);
-    d.poses[k]!.rot.set(d.pose.rot);
-    d.poses[k]!.pos.set(d.pose.pos);
+    const past = d.poses[k] ??= new Solved(d.pose.pos.length / 3);
+    past.rot.set(d.pose.rot);
+    past.pos.set(d.pose.pos);
     d.poseTick[k] = this.world.tick;
   }
 
@@ -406,6 +460,15 @@ export class Falls {
     const kind = ents.kind[d.e]!, rad = this.world.reg.bodyRadius[kind]!, tall = this.world.reg.bodyHeight[kind]!;
     const shells = shellsFor(this.world, d.e, x, y + tall * 0.5, z, tall + rad + 1);
     if (shells && shells.setOut(x, y, z, rad, tall) && placeFree(this.world, fieldOut.x, fieldOut.y, fieldOut.z, rad, tall)) [x, y, z] = [fieldOut.x, fieldOut.y, fieldOut.z];
+    const move = this.world.reg.tamedMove[kind];
+    if (move?.breach) {
+      const hf = this.world.hf, floor = aquaticFloor(hf, x, z, ents.yaw[d.e]!, move);
+      const wet = root[1]! <= hf.waterAt(x, z) && Number.isFinite(floor);
+      ents.mode[d.e] = wet ? MODE_SWIM : MODE_WALK;
+      if (wet) y = Math.max(floor, Math.min(y, hf.waterAt(x, z) - swimDepth(move)));
+      ents.flags[d.e] = !wet && d.fall.ragdoll.supported ? ents.flags[d.e]! | F_GROUNDED : ents.flags[d.e]! & ~F_GROUNDED;
+      ents.tilt[d.e] = 0;
+    }
     ents.setPosition(d.e, x, y, z);
     ents.vx[d.e] = ents.vy[d.e] = ents.vz[d.e] = 0;
     if (d.creature) {

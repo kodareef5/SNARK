@@ -124,6 +124,7 @@ export class Players {
   readonly onMountSecondary = new Signal<[e: number, rider: Client]>();
   readonly onSaddlePulse = new Signal<[e: number, rider: Client]>();
   /** A ridden creature launches, touches down or rolls in flight. Its step report still holds the contact. */
+  readonly onMountBreachHit = new Signal<[e: number, vehicle: number]>();
   readonly onMountAirStep = new Signal<[e: number]>();
   /** Vehicle report is still current; authoritative damage consumes it immediately after the body is stored. */
   readonly onVehicleStep = new Signal<[e: number]>();
@@ -261,7 +262,7 @@ export class Players {
         if (b.sportGrip && (remote || c.closed || T - c.inputAt > this.holdTicks(c))) cancelSportThrow(b);
         const vehicle = world.reg.vehicle[b.kind];
         // This body's own punch this tick: stepOut holds whichever body stepped last.
-        let punch = -1;
+        let punch = -1, hitVehicle = -1, breached = false;
         const combat = world.reg.groundActions[b.kind];
         const pulse = driving && !vehicle ? world.reg.saddlePulse[ents.gears.get(e)?.[GEAR_WORN] ?? 0] : null;
         const pulseButton = pulse?.trigger ?? 0;
@@ -295,7 +296,8 @@ export class Players {
             punch = stepOut.punch;
           }
           world.blockers = null;
-          this.feet.meet(e, this.footBefore, b, world.reg.tamedMove[b.kind]!);
+          hitVehicle = this.feet.meet(e, this.footBefore, b, moving);
+          breached = driving && !!moving.breach && stepOut.breachHit > 0;
         } else {
           if (!atDoor(b.seatSlot)) b.yaw = c.heldYaw;
           stillJet(b);
@@ -332,8 +334,12 @@ export class Players {
         ents.coast[e] = !driving && !passenger && suitCoasting(b, world.reg.tamedMove[b.kind]!) ? 1 : 0;
         ents.pose(e, T);
         if (driving && !vehicle && (stepOut.jumped || stepOut.landSpeed || stepOut.waterEntrySpeed || stepOut.tookOff || stepOut.setDown || stepOut.rolled)) this.onMountAirStep.emit(e);
-        if (driving && !vehicle && (c.pressed & BTN_SECONDARY) !== 0 && b.act === ACT_NONE) this.onMountSecondary.emit(e, c);
-        if ((c.pressed & pulseButton) !== 0 && b.act === ACT_NONE) this.onSaddlePulse.emit(e, c);
+        if (breached) {
+          c.did = 0;
+          this.onMountBreachHit.emit(e, hitVehicle);
+        }
+        if (!breached && driving && !vehicle && (c.pressed & BTN_SECONDARY) !== 0 && b.act === ACT_NONE) this.onMountSecondary.emit(e, c);
+        if (!breached && (c.pressed & pulseButton) !== 0 && b.act === ACT_NONE) this.onSaddlePulse.emit(e, c);
         if (!driving && (stepOut.glideOpened || stepOut.glideFolded)) this.onGlide.emit(c, stepOut.glideOpened);
         if (stepOut.landSpeed > 0) {
           if (driving) this.onMountLand.emit(e, stepOut.landSpeed);

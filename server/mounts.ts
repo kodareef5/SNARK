@@ -20,8 +20,8 @@ import { MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, aimMo
 import { MOUNT_ROWS, writeMountRow, writeMountsHead, writeOwnMount } from "../shared/net/mounts.ts";
 import { OWN_MOUNT, S_MOUNTS } from "../shared/net/protocol.ts";
 import { YAW_UNITS } from "../shared/coords.ts";
-import { F_ALIVE } from "../shared/sim/entities.ts";
-import { stanceEye } from "../shared/sim/character.ts";
+import { F_ALIVE, F_GROUNDED } from "../shared/sim/entities.ts";
+import { MF_DOWN, MODE_WALK, stanceEye } from "../shared/sim/character.ts";
 import { AIM_SHARE, aimPoint } from "../shared/anim/aim-point.ts";
 import { AnimState, bodySeed } from "../shared/anim/pose.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
@@ -1259,7 +1259,11 @@ export class Mounts {
       this.v3[0] = ents.vx[e]!;
       this.v3[1] = ents.vy[e]!;
       this.v3[2] = ents.vz[e]!;
-      lead(o, p, this.v3, this.speed[s]!, this.aim);
+      const time = lead(o, p, this.v3, this.speed[s]!, this.aim);
+      const breach = this.ctx.world.reg.tamedMove[ents.kind[e]!]?.breach;
+      if (breach && ents.mode[e] === MODE_WALK && !(ents.flags[e]! & F_GROUNDED) && !(ents.mflags[e]! & MF_DOWN)) {
+        this.aim[1]! -= .5 * breach.raw.gravity * time * time;
+      }
       p[0] = this.aim[0]!;
       p[1] = this.aim[1]!;
       p[2] = this.aim[2]!;

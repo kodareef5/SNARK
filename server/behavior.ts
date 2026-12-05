@@ -1378,6 +1378,12 @@ export class Behavior {
     const heading = turn || (tick + e) % STEER_TICKS === 0 || this.way[e] === WAY_ON;
     const ents = this.world.ents;
     const flyer = this.flyer(e);
+    const move = this.reg.tamedMove[ents.kind[e]!];
+    if (move?.breach && ents.mode[e] === MODE_WALK && ents.team[e] !== 0) {
+      this.move[e] = this.buttons[e] = this.pitch[e] = 0;
+      if ((ents.flags[e]! & F_GROUNDED) && ents.rollWait[e] === 0 && heading) this.flopToWater(e, move);
+      return;
+    }
     // Let go of in the air, caught by a bola or gone off a ledge, a flyer falls until it is down (ASE 203.1): it does not
     // catch itself.
     if (flyer && ents.mode[e] === MODE_WALK && (ents.flags[e]! & F_GROUNDED) === 0) {
@@ -1516,6 +1522,22 @@ export class Behavior {
     const { ents, hf } = this.world;
     const x = ents.x[e]!, z = ents.z[e]!, water = hf.waterAt(x, z);
     return ents.y[e]! < water && hf.heightAt(x, z) < water - .5;
+  }
+
+  /** A stranded tame hops toward the nearest deep water it can find around it. */
+  private flopToWater(e: number, p: MoveParams): void {
+    const { ents, hf } = this.world, x = ents.x[e]!, z = ents.z[e]!, face = ents.yaw[e]!;
+    for (const distance of [2, 4, 8, 16, 32]) {
+      for (let i = 0; i < 16; i++) {
+        const yaw = (face + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 4096) & 65535;
+        const angle = yaw * Math.PI / 32768, px = x + Math.sin(angle) * distance, pz = z + Math.cos(angle) * distance;
+        if (!Number.isFinite(aquaticFloor(hf, px, pz, yaw, p))) continue;
+        this.look[e] = yaw;
+        this.buttons[e] = BTN_JUMP;
+        this.pressed[e] = BTN_JUMP;
+        return;
+      }
+    }
   }
 
   /** A slow circuit revisits its home while the animal ranges up and down the water column. */

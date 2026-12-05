@@ -1,3 +1,4 @@
+import type { ServerFootContacts } from "./foot-contacts.ts";
 import type { BodyBlocking } from "./blocking.ts";
 import { bodyFields, type Fields } from "../shared/sim/fields.ts";
 import { LANE_ROW, type Lane } from "./lane.ts";
@@ -74,6 +75,9 @@ export class Creatures {
   private readonly world: ServerWorld;
   /** Bodies a creature cannot walk through (server/blocking.ts). */
   private readonly blocking: BodyBlocking;
+  private readonly feet: ServerFootContacts;
+  private readonly footBefore = new Body();
+  readonly onBreachHit = new Signal<[e: number, vehicle: number]>();
   /** The shells bodies may not cross (server/fields.ts). */
   fieldTable: Fields | null = null;
   /** The tick's physics time (server/lane.ts): the creatures' steps are physics, their thinking and searching are not. */
@@ -130,6 +134,7 @@ export class Creatures {
     this.mind = new Behavior(world, game, seed + 7);
     this.mind.close = this.closeRefs;
     this.blocking = game.players.blocking;
+    this.feet = game.players.feet;
     this.lane = game.lane;
     this.mind.herd = this;
     // One that takes fright is startled before it runs.
@@ -455,8 +460,11 @@ export class Creatures {
       // A shell it does not pass it may not cross; a wild one passes none.
       const fields = this.fieldTable;
       world.fields = fields !== null && fields.rows > 0 ? bodyFields(fields, b.x, b.y, b.z, world.reg.bodyHeight[kind]!, world.reg.bodyRadius[kind]!, b.vx, b.vy, b.vz, world.tick, ents.team[e]!, null) : null;
+      const breaching = !!p.breach && b.mode === MODE_WALK;
+      if (breaching) this.footBefore.copy(b);
       if (combat) stepCreature(world, b, 0, move, input.yaw, input.pitch, buttons, pressed, p, combat, TICK_DT, false);
       else stepBody(world, b, flown ? flown.moveX : 0, move, input.yaw, input.pitch, buttons, p, TICK_DT);
+      const hitVehicle = breaching ? this.feet.meet(e, this.footBefore, b, p) : -1;
       const punch = flown ? stepOut.punch : -1;
       world.blockers = null;
       world.fields = null;
@@ -492,6 +500,10 @@ export class Creatures {
       // A suit the server flies shows its coast as a player's does.
       ents.coast[e] = flown !== null && suitCoasting(b) ? 1 : 0;
       ents.pose(e, tick);
+      if (breaching && stepOut.breachHit > 0) {
+        this.onBreachHit.emit(e, hitVehicle);
+        if (!(ents.flags[e]! & F_ALIVE) || (ents.mflags[e]! & MF_DOWN)) continue;
+      }
       if (struck) this.onStrike?.(e, flown && tick - flown.punchAt < SWING_TICKS ? flown.punch : -1);
       this.breathe(e, p);
       // The landing may kill it, which takes it out of the world.

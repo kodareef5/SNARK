@@ -3,7 +3,7 @@
 // holds whether or not the vehicle was stepped this tick.
 import { CHUNK_SIZE } from "../shared/coords.ts";
 import { dequantX, dequantY, quantX, quantY } from "../shared/net/view.ts";
-import { Body, type MoveParams } from "../shared/sim/character.ts";
+import { Body, MODE_WALK, type MoveParams } from "../shared/sim/character.ts";
 import { F_PROP } from "../shared/sim/entities.ts";
 import { FOOT_SKIN, FootContacts, FootVehicles } from "../shared/sim/foot-contact.ts";
 import { packVehiclePose } from "../shared/sim/vehicle-body.ts";
@@ -33,10 +33,11 @@ export class ServerFootContacts {
   }
 
   /** Meets `e`'s body `b`, stepped this tick from `before` with `p`, with the vehicles round it. */
-  meet(e: number, before: Body, b: Body, p: MoveParams): void {
+  meet(e: number, before: Body, b: Body, p: MoveParams): number {
     const { world } = this, ents = world.ents, dims = world.dims, found = this.found;
     // A centimetre wider than the shared rule's own test, which is of the rounded place.
-    const own = (p.radius + FOOT_SKIN) * CAPSULE_EXTENT + .06;
+    const limb = p.breach && (before.mode === MODE_WALK || b.mode === MODE_WALK) ? Math.max(Math.abs(p.endBack ?? 0), p.endFront ?? 0) + (p.endRadius ?? 0) : 0;
+    const own = (p.radius + FOOT_SKIN) * CAPSULE_EXTENT + .06 + limb;
     const x0 = Math.min(before.x, b.x) - own, x1 = Math.max(before.x, b.x) + own, z0 = Math.min(before.z, b.z) - own, z1 = Math.max(before.z, b.z) + own;
     const pad = this.contacts.reach;
     const cx0 = Math.max(0, Math.floor((x0 - pad) / CHUNK_SIZE)), cx1 = Math.min(dims.chunksX - 1, Math.floor((x1 + pad) / CHUNK_SIZE));
@@ -51,7 +52,7 @@ export class ServerFootContacts {
         found.push(i);
       }
     }
-    if (found.length === 0) return;
+    if (found.length === 0) return -1;
     found.sort((a, c) => a - c);
     const list = this.list;
     list.count = 0;
@@ -61,5 +62,6 @@ export class ServerFootContacts {
         packVehicleQuaternionPair(ents.vehicleQx[v]!, ents.vehicleQy[v]!), packVehicleQuaternionPair(ents.vehicleQz[v]!, ents.vehicleQw[v]!), ents.vehicleGear[v]!);
     }
     if (this.contacts.meet(before, b, p, list)) this.met++;
+    return found[this.contacts.struck] ?? -1;
   }
 }

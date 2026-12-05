@@ -178,6 +178,8 @@ export const stepOut = {
   jumped: false,
   waterEntrySpeed: 0,
   breachFlop: false,
+  /** A solid hull can intercept this tick before the water slows the shark. */
+  entryVx: 0, entryVy: 0, entryVz: 0, entryRollWait: 0, entryRegenWait: 0,
   breachHit: 0, breachNx: 0, breachNy: 0, breachNz: 0,
   breachX: 0, breachY: 0, breachZ: 0, breachRef: -1,
   /** A flyer took off this tick, set down from flight on the ground or water unhurt, or began a barrel roll. */
@@ -1850,6 +1852,8 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     if (breach) {
       const tilt = b.tilt * YAW_TO_RAD, cp = detCos(tilt);
       const clean = (vx * s + vz * c) * cp + vy * detSin(tilt) >= len3(vx, vy, vz) * breach.cleanDot;
+      stepOut.entryVx = vx; stepOut.entryVy = vy; stepOut.entryVz = vz;
+      stepOut.entryRollWait = b.rollWait; stepOut.entryRegenWait = b.regenWait;
       stepOut.breachFlop = !clean;
       const keep = clean ? breach.raw.cleanKeep : breach.raw.flopKeep;
       vx *= keep; vy *= keep; vz *= keep;

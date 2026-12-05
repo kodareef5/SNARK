@@ -6,7 +6,7 @@ import { TAU } from "../shared/math/scalar.ts";
 import { CUE_LAND } from "../shared/anim/pose.ts";
 import { EVENT_BALL, OWN_KEPT, S_EVENT } from "../shared/net/protocol.ts";
 import { BALL_RELEASE, BALL_SHUT, KEEP_REACH, LOOSE_REACH } from "../shared/sim/balls.ts";
-import { MF_OUT, STAMINA_UNITS, stanceEye } from "../shared/sim/character.ts";
+import { MF_DOWN, MF_OUT, STAMINA_UNITS, stanceEye } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED, F_PROP } from "../shared/sim/entities.ts";
 import type { Inventory } from "../shared/sim/items.ts";
 import { V_TORPOR } from "../shared/sim/vitals.ts";
@@ -197,7 +197,7 @@ export class Balls {
     if (!tribes.may(me, rec.team)) return NOT_YOURS;
     // The sickness knocks it out, and is the reason to give of the two.
     if (this.sick !== 0 && buffs.has(rec, this.sick)) return SICK;
-    if (rec.out || rec.tame) return NOT_AWAKE;
+    if (rec.out || rec.tame || (ents.mflags[e]! & MF_DOWN) !== 0) return NOT_AWAKE;
     if (riding.occupied(e) || ents.driven[e] !== 0) return RIDDEN;
     if (carry.held(e)) return IN_ARMS;
     return "";

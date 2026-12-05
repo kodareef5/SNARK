@@ -3,12 +3,13 @@
 // the body's step and the page predicting the body after its own, so both meet the same solid to the bit and a vehicle
 // that stands costs no correction. What a vehicle does in its own step is the server's sweep (server/vehicle-contacts.ts),
 // which the page learns of from the next snapshot.
+import { TICK_RATE } from "../coords.ts";
 import { len3 } from "../math/scalar.ts";
 import type { Registry } from "../content/registry.ts";
 import { CAPSULE_EXTENT, VehiclePairQueries } from "../world/vehicle-pair.ts";
 import { vehicleSolidRadius } from "../world/vehicle-shapes.ts";
 import type { CollisionWorld } from "../world/collide.ts";
-import { Body, MODE_GHOST, MODE_NONE, stanceHeight, type MoveParams } from "./character.ts";
+import { Body, MODE_GHOST, MODE_NONE, MODE_SWIM, MODE_WALK, breachImpact, breachLimb, stepOut, stanceHeight, type MoveParams } from "./character.ts";
 import { unpackVehicleSteering } from "./vehicle-body.ts";
 import { dynamicState, DynamicScratch, resolveDynamicContact, type DynamicBody, type DynamicResult, type DynamicState } from "./vehicle-dynamic.ts";
 import { unpackVehicleQuaternion } from "./vehicle-presentation.ts";
@@ -69,6 +70,10 @@ export class FootContacts {
   private readonly walker = body("protected");
   private readonly scratch = new DynamicScratch();
   private readonly result: DynamicResult = { signedClosingSpeed: 0, pointSpeedA: 0, pointSpeedB: 0, impulse: 0, deltaSpeedA: 0, deltaSpeedB: 0, unresolved: false };
+  /** Index of the hull that took this step's breach impact. */
+  struck = -1;
+  private readonly fromLimb = new Float64Array(4);
+  private readonly toLimb = new Float64Array(4);
   private readonly q = new Float64Array(4);
 
   private readonly world: CollisionWorld;
@@ -87,7 +92,11 @@ export class FootContacts {
    * it, as a protected body is stopped (shared/sim/vehicle-dynamic.ts), and is not moved by it. Whether it met any.
    */
   meet(before: Body, b: Body, p: MoveParams, list: FootVehicles): boolean {
+    this.struck = -1;
     if (list.count === 0 || b.mode === MODE_GHOST || b.mode === MODE_NONE) return false;
+    if (p.breach && ((before.mode === MODE_WALK && !before.grounded) || b.mode === MODE_WALK)) {
+      return this.meetBreach(before, b, p, list);
+    }
     const w = this.walker, from = w.prior, to = w.state, r = p.radius, h = stanceHeight(p, b.stance);
     upright(from, before.x, before.y, before.z);
     from.vx = before.vx; from.vy = before.vy; from.vz = before.vz;
@@ -95,7 +104,7 @@ export class FootContacts {
     to.vx = b.vx; to.vy = b.vy; to.vz = b.vz;
     // A body moved farther than a step can is placed, not walking: what it was placed among is the server's to settle.
     if (len3(to.x - from.x, to.y - from.y, to.z - from.z) > r * 8 + .05) return false;
-    const v = this.vehicle, q = this.q;
+    const v = this.vehicle;
     let met = false;
     for (let i = 0; i < list.count; i++) {
       const def = this.reg.vehicle[list.kind[i]!];
@@ -104,14 +113,8 @@ export class FootContacts {
       const reach = vehicleSolidRadius(def) + (r + FOOT_SKIN) * CAPSULE_EXTENT + .05;
       if (x + reach < Math.min(from.x, to.x) || x - reach > Math.max(from.x, to.x) || z + reach < Math.min(from.z, to.z) || z - reach > Math.max(from.z, to.z) ||
           y + reach < Math.min(from.y, to.y) || y - reach > Math.max(from.y, to.y) + h) continue;
+      this.placeVehicle(list, i);
       const s = v.state;
-      upright(s, x, y, z);
-      unpackVehicleQuaternion(list.attitudeA[i]!, list.attitudeB[i]!, q);
-      s.qx = q[0]!; s.qy = q[1]!; s.qz = q[2]!; s.qw = q[3]!;
-      s.steering = unpackVehicleSteering(list.pose[i]!); s.gear = list.gearDown[i]!;
-      s.vx = s.vy = s.vz = 0;
-      Object.assign(v.prior, s);
-      v.spec = def.spec;
       this.pair.configure(v, w, def, undefined, r, h, FOOT_SKIN);
       const hit = this.pair.sweep();
       if (!hit) continue;
@@ -130,4 +133,75 @@ export class FootContacts {
     if (b.vy > .01) b.grounded = false;
     return true;
   }
+
+  private placeVehicle(list: FootVehicles, i: number): void {
+    const v = this.vehicle, s = v.state, q = this.q;
+    upright(s, list.x[i]!, list.y[i]!, list.z[i]!);
+    unpackVehicleQuaternion(list.attitudeA[i]!, list.attitudeB[i]!, q);
+    s.qx = q[0]!; s.qy = q[1]!; s.qz = q[2]!; s.qw = q[3]!;
+    s.steering = unpackVehicleSteering(list.pose[i]!); s.gear = list.gearDown[i]!;
+    s.vx = s.vy = s.vz = 0;
+    Object.assign(v.prior, s);
+  }
+
+  private meetBreach(before: Body, b: Body, p: MoveParams, list: FootVehicles): boolean {
+    const w = this.walker, a = this.fromLimb, c = this.toLimb;
+    let first = Infinity, closing = 0, nx = 0, ny = 0, nz = 0, x = 0, y = 0, z = 0, vehicle = -1;
+    for (let limb = -1; limb < 2; limb++) {
+      let radius = p.radius, height = p.height;
+      if (limb < 0) {
+        upright(w.prior, before.x, before.y, before.z);
+        upright(w.state, b.x, b.y, b.z);
+      } else {
+        breachLimb(before, p, limb, a); breachLimb(b, p, limb, c);
+        radius = c[3]!; height = 2 * radius;
+        upright(w.prior, a[0]!, a[1]! - radius, a[2]!);
+        upright(w.state, c[0]!, c[1]! - radius, c[2]!);
+      }
+      const dx = (w.state.x - w.prior.x) * TICK_RATE, dy = (w.state.y - w.prior.y) * TICK_RATE, dz = (w.state.z - w.prior.z) * TICK_RATE;
+      for (let i = 0; i < list.count; i++) {
+        const def = this.reg.vehicle[list.kind[i]!];
+        if (!def) continue;
+        const extent = vehicleSolidRadius(def) + (radius + FOOT_SKIN) * CAPSULE_EXTENT + .05;
+        const fx = list.x[i]!, fy = list.y[i]!, fz = list.z[i]!;
+        if (fx + extent < Math.min(w.prior.x, w.state.x) || fx - extent > Math.max(w.prior.x, w.state.x) ||
+            fz + extent < Math.min(w.prior.z, w.state.z) || fz - extent > Math.max(w.prior.z, w.state.z) ||
+            fy + extent < Math.min(w.prior.y, w.state.y) || fy - extent > Math.max(w.prior.y, w.state.y) + height) continue;
+        this.placeVehicle(list, i);
+        this.pair.configure(this.vehicle, w, def, undefined, radius, height, FOOT_SKIN);
+        const hit = this.pair.sweep();
+        if (!hit || hit.t > first + .001) continue;
+        const speed = -(dx * hit.nx + dy * hit.ny + dz * hit.nz);
+        if (speed <= 0 || (hit.t >= first && speed <= closing)) continue;
+        first = hit.t; closing = speed; vehicle = i;
+        nx = hit.nx; ny = hit.ny; nz = hit.nz;
+        x = hit.x; y = hit.y; z = hit.z;
+      }
+    }
+    if (vehicle < 0) return false;
+    const t = Math.max(0, first - .001);
+    b.x = Math.fround(before.x + (b.x - before.x) * t);
+    b.y = Math.fround(before.y + (b.y - before.y) * t);
+    b.z = Math.fround(before.z + (b.z - before.z) * t);
+    b.tilt = Math.round(before.tilt + (b.tilt - before.tilt) * t);
+    b.yaw = (before.yaw + Math.round((((b.yaw - before.yaw + 32768) & 65535) - 32768) * t)) & 65535;
+    if (b.mode === MODE_SWIM) {
+      b.vx = stepOut.entryVx; b.vy = stepOut.entryVy; b.vz = stepOut.entryVz;
+      b.rollWait = stepOut.entryRollWait; b.regenWait = stepOut.entryRegenWait;
+      stepOut.breachFlop = false;
+    }
+    const into = Math.min(0, b.vx * nx + b.vy * ny + b.vz * nz);
+    b.vx = Math.fround(b.vx - nx * into);
+    b.vy = Math.fround(b.vy - ny * into);
+    b.vz = Math.fround(b.vz - nz * into);
+    b.mode = MODE_WALK;
+    b.grounded = ny > .7 && b.vy <= .15;
+    stepOut.waterEntrySpeed = 0;
+    if (closing >= p.breach!.raw.hitSpeed && before.rollWait === 0 && closing > stepOut.breachHit) {
+      breachImpact(b, p, closing, nx, ny, nz, x, y, z);
+      this.struck = vehicle;
+    }
+    return true;
+  }
+
 }

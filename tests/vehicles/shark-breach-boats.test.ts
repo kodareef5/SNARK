@@ -1,0 +1,83 @@
+import { expect } from "bun:test";
+import { test } from "../fixtures/needs-art.ts";
+import { TICK_DT } from "../../shared/coords.ts";
+import { Body, MODE_SWIM, MODE_WALK, stepBody, stepOut } from "../../shared/sim/character.ts";
+import { RESULT_OK } from "../../shared/net/protocol.ts";
+import { V_HEALTH } from "../../shared/sim/vitals.ts";
+import { riddenShark } from "../fixtures/shark-breach.ts";
+
+test("a breaching nose strikes a boat while its trunk is still clear", () => {
+  const { h, e, a, air } = riddenShark();
+  try {
+    const boat = h.host.spawnVehicle("core:jon_boat", 96, 104, 16384, 0);
+    expect(boat).toBeGreaterThanOrEqual(0);
+    const y = a.y[boat]!, z = a.z[boat]!;
+    const before = new Body(), after = new Body(), p = h.reg.tamedMove[a.kind[e]!]!;
+    air(y + 4, z - 4, 0, 18);
+    a.loadBody(e, before); after.copy(before); after.z += .6;
+    expect(h.server.players.feet.meet(e, before, after, p)).toBe(-1);
+    expect(after.z).toBe(before.z + .6);
+
+    let struck = -1;
+    air(y - 1, z - 4, 0, 18);
+    a.loadBody(e, before);
+    for (let i = 0; i < 7 && struck < 0; i++) {
+      after.copy(before); after.z += .6;
+      stepOut.breachHit = 0;
+      struck = h.server.players.feet.meet(e, before, after, p);
+      before.copy(after);
+    }
+    expect(struck).toBe(boat);
+    expect(after.z).toBeLessThan(z - 1.5);
+    expect(after.rollWait).toBeGreaterThan(0);
+    expect(stepOut.breachNz).toBeLessThan(-.3);
+    expect(a.z[boat]).toBe(z);
+  } finally { h.host.shutdown(); }
+});
+
+test("a hard landing damages the boat for the rider and knocks the shark down", () => {
+  const { h, e, c, a, air } = riddenShark();
+  try {
+    const boat = h.host.spawnVehicle("core:jon_boat", 96, 108, 16384, 0);
+    const driver = h.join("boat-driver");
+    h.run(600);
+    const boatClient = h.client(driver)!;
+    a.setPosition(boatClient.ent, a.x[boat]! + 1, a.y[boat]!, a.z[boat]!);
+    expect(h.host.urban.mount(boatClient, boat)).toBe(RESULT_OK);
+    h.run(1000);
+    expect(boatClient.drive).toBe(boat);
+    const corrections = driver.stats.corrections;
+    const rec = h.host.records.byPid.get(a.pid[boat]!)!;
+    const hp = h.host.survival.value(rec, V_HEALTH), z = a.z[boat]!, x = a.x[boat]!;
+    const hurt = h.host.combat.vehicleHurt.bind(h.host.combat);
+    let by = 0;
+    h.host.combat.vehicleHurt = (victim, points, blamed, charge) => {
+      if (victim === rec) by = blamed.pid;
+      return hurt(victim, points, blamed, charge);
+    };
+    air(a.y[boat]! + 3, z, -14, 0);
+    h.run(350);
+    expect([by, h.host.falls.isDown(e)]).toEqual([c.pid, true]);
+    expect(driver.stats.corrections).toBe(corrections);
+    expect(h.host.survival.value(rec, V_HEALTH)).toBeLessThan(hp);
+    expect(Math.hypot(a.x[boat]! - x, a.z[boat]! - z)).toBeLessThan(.01);
+  } finally { h.host.shutdown(); }
+});
+
+test("a hull intercepted before water entry keeps the tangential impact speed", () => {
+  const { h, e, a, air } = riddenShark();
+  try {
+    const boat = h.host.spawnVehicle("core:jon_boat", 96, 104, 16384, 0);
+    air(a.y[boat]! - 1.1, a.z[boat]! - 4, -7, 18);
+    a.vx[e] = 4;
+    const from = new Body(), to = new Body(), p = h.reg.tamedMove[a.kind[e]!]!;
+    a.loadBody(e, from); to.copy(from);
+    stepBody(h.world, to, 0, 0, 0, 0, 0, p, TICK_DT);
+    expect(to.mode).toBe(MODE_SWIM);
+    expect(h.server.players.feet.meet(e, from, to, p)).toBe(boat);
+    expect(to.mode).toBe(MODE_WALK);
+    expect(to.vx).toBeCloseTo(from.vx * p.breach!.raw.hitKeep, 5);
+    expect(stepOut.waterEntrySpeed).toBe(0);
+    expect(to.regenWait).toBe(from.regenWait);
+  } finally { h.host.shutdown(); }
+});

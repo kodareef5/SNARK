@@ -132,7 +132,7 @@ export function limpPose(anim: CreatureAnim, out: boolean, air: boolean, now: So
  * The ragdoll of a body that went limp at (x, y, z) facing `yaw` radians, `size` times as large as it was made, or null for
  * a rig without one. `now` is filled with its first pose. Every argument must be as the wire has it.
  */
-export function layCorpse(anim: CreatureAnim, out: boolean, air: boolean, x: number, y: number, z: number, yaw: number, size: number, now: Solved, standing = false): Ragdoll | null {
+export function layCorpse(anim: CreatureAnim, out: boolean, air: boolean, x: number, y: number, z: number, yaw: number, size: number, now: Solved, standing = false, reuse?: Ragdoll): Ragdoll | null {
   const rig = anim.rig;
   if (!rig.ragdoll) return null;
   let was = before.get(rig.bones);
@@ -141,7 +141,7 @@ export function layCorpse(anim: CreatureAnim, out: boolean, air: boolean, x: num
     // An impact starts upright, before the death clip has already laid the body on the floor.
     rig.a.rest(); solve(rig, rig.a, now); was.pos.set(now.pos); was.rot.set(now.rot);
   } else limpPose(anim, out, air, now, was);
-  const r = new Ragdoll(rig, rig.ragdoll);
+  const r = reuse ?? new Ragdoll(rig, rig.ragdoll);
   r.start(now, was, x, y, z, yaw, size);
   return r;
 }

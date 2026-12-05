@@ -10,10 +10,12 @@ import { seatOn, SEAT_FLOATS } from "../shared/anim/seat.ts";
 import { OccupantBody } from "../shared/anim/occupant.ts";
 import type { PackRig } from "../shared/pack/pack.ts";
 import { makeHandle } from "../shared/ids.ts";
+import { quatAxis, quatMul } from "../shared/math/quat.ts";
+import type { FallSeat, FallStart } from "./falls.ts";
 import { TAU } from "../shared/math/scalar.ts";
 import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, SESSION_ALIVE, TEXT_NOTICE } from "../shared/net/protocol.ts";
 import type { Connection } from "../shared/net/transport.ts";
-import { Body, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH } from "../shared/sim/character.ts";
+import { Body, MF_DOWN, STANCE_STAND, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED, F_PLAYER } from "../shared/sim/entities.ts";
 import type { Seat } from "../shared/sim/seats.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
@@ -164,7 +166,7 @@ export class Riding {
     const drives = tribes.may(me, rec.team);
     if (!drives && !world.reg.saddleSeats[rec.saddle]?.some(s => !s.driver)) return RESULT_NOT_YOURS;
     if (rec.saddle === 0) return RESULT_SHORT;
-    if (rec.out || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return RESULT_DENIED;
+    if (rec.out || (ents.mflags[e]! & MF_DOWN) || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return RESULT_DENIED;
     if (this.occupancy.pending(c.pid)) return RESULT_BUSY;
     if (this.far(c.ent, e)) return RESULT_FAR;
     if (!this.register(e)) return RESULT_INVALID;
@@ -200,7 +202,7 @@ export class Riding {
     if (!rec || rec.keyHash !== null || world.reg.defs[rec.kind]?.type !== "species" || world.reg.vehicle[rec.kind]) return RESULT_INVALID;
     if (rec.team !== 0) return RESULT_NOT_YOURS;
     if (rec.saddle === 0) return RESULT_SHORT;
-    if (rec.out || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return RESULT_DENIED;
+    if (rec.out || (ents.mflags[e]! & MF_DOWN) || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return RESULT_DENIED;
     if (this.far(actor, e)) return RESULT_FAR;
     if (!this.register(e)) return RESULT_INVALID;
     const host = this.hosts.get(rec.pid)!;
@@ -354,6 +356,46 @@ export class Riding {
     }
   }
 
+  /** Releases the occupied seats together when their falls fit, from each rider's posed saddle. */
+  throwOff(e: number, nx: number, ny: number, nz: number, admit: (bodies: readonly FallSeat[]) => boolean,
+      knock: (body: number, from: FallStart) => void): boolean {
+    const { world } = this.ctx, ents = world.ents, pid = ents.pid[e]!, host = this.hosts.get(pid);
+    const riders: (FallSeat & { actor: number; seat: Seat; rotation: Float64Array })[] = [];
+    const yaw = ents.yaw[e]! * TAU / 65536, anim = world.anims[ents.kind[e]!];
+    if (host && this.live(pid, host) === e) {
+      for (const seat of host.seats) {
+        const actor = this.occupancy.occupant(pid, seat.id), body = this.seated(actor, pid, seat.id);
+        if (!actor || body < 0) continue;
+        this.frameOn(host, seat);
+        const rotation = new Float64Array(4), socket = seat.socket && anim?.rig.sockets.get(seat.socket);
+        quatAxis(rotation, 0, 0, 1, 0, yaw);
+        if (socket) quatMul(rotation, 0, rotation, 0, anim!.rig.solved.rot, socket.bone * 4);
+        riders.push({ body, actor, seat, frame: this.frame.slice(), rotation });
+      }
+    }
+    if (!admit(riders)) return false;
+    for (const { body, actor, seat, frame, rotation } of riders) {
+      const x = frame[0]!, y = frame[1]!, z = frame[2]!;
+      if (seat.driver) ents.yaw[body] = ents.yaw[e]!;
+      this.st.unpack(ents.anim[body]!, ents.cue[body]!);
+      this.st.seed = bodySeed(body);
+      const def = world.reg.defs[ents.kind[body]!];
+      this.occupant.saddle(world.anim, this.st, world.tick, frame, seat, ents.yaw[body]! * TAU / 65536,
+        this.occupant.rest(def?.type === "species" ? def.mesh : "human"));
+      for (const effect of this.occupancy.remove(actor, world.tick)) this.apply(effect, false, true);
+      ents.setPosition(body, x, y, z);
+      ents.stance[body] = STANCE_STAND;
+      ents.mode[body] = MODE_WALK;
+      ents.flags[body]! &= ~F_GROUNDED;
+      ents.vx[body] = ents.vx[e]! + 1.5 * nx;
+      ents.vy[body] = ents.vy[e]! + 1.5 * ny;
+      ents.vz[body] = ents.vz[e]! + 1.5 * nz;
+      world.history.seatExit(body);
+      knock(body, { solved: this.occupant.solved, rotation });
+    }
+    return true;
+  }
+
   /** Before vital deadlines: read the posed eye from the current host, even if the rider has not been pinned yet. */
   eye(e: number, out: Float64Array): boolean {
     const world = this.ctx.world, ents = world.ents, carrier = ents.seat[e]! - 1;
@@ -460,7 +502,7 @@ export class Riding {
     if (c && (c.drive >= 0 || c.state !== SESSION_ALIVE || c.closed || ents.seat[ae] !== 0)) return { ok: false, reason: "actor-busy" };
     // The rider can lose the right to this seat while getting on.
     if (!c && me.keyHash === null ? rec.team !== 0 : !this.mayRide(me, rec, seat)) return { ok: false, reason: "not-yours" };
-    if (rec.saddle !== host.saddle || rec.grown !== 0 || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return { ok: false, reason: "not-ready" };
+    if ((ents.mflags[e]! & MF_DOWN) || rec.saddle !== host.saddle || rec.grown !== 0 || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return { ok: false, reason: "not-ready" };
     if (seat.driver && ents.driven[e] !== 0) return { ok: false, reason: "driven" };
     if (this.far(ae, e)) return { ok: false, reason: "too-far" };
     return { ok: true };
@@ -505,7 +547,7 @@ export class Riding {
     this.hosts.delete(pid);
   }
 
-  private apply(effect: OccupancyEffect, wet = false): void {
+  private apply(effect: OccupancyEffect, wet = false, thrown = false): void {
     const { world, game, records } = this.ctx, ents = world.ents;
     if (effect.type === "cancel") {
       const c = this.client(effect.action.actor);
@@ -555,13 +597,13 @@ export class Riding {
       if (action && effect.type === "commit" && effect.landing) {
         ents.setPosition(body, effect.landing.x, effect.landing.y, effect.landing.z);
         ents.stance[body] = this.landed.action === action.id ? this.landed.stance : STANCE_CROUCH;
-      } else if (e >= 0) {
+      } else if (e >= 0 && !thrown) {
         const found = this.landing(e, seat, body);
         if (found) {
           ents.setPosition(body, found.x, found.y, found.z);
           ents.stance[body] = found.stance;
         } else ents.stance[body] = STANCE_CROUCH;
-      } else {
+      } else if (e < 0) {
         // The mount is gone: set down where it last stood, or as near as there is room.
         const l = host.last;
         this.seating.standAt(body, l, [l], 0);
