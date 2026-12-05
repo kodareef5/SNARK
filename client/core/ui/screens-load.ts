@@ -52,6 +52,9 @@ export function grow(s: object, view: { prototype: object }): boolean {
 /** The menu's controls guide and Creative page (menu-pages.ts), asked for as the menu opens. */
 export const menuPages = new LateScreens(() => import("./menu-pages.ts").then((m) => m.MENU_PAGES));
 
+/** The creator and the places to rise at (rise-screens.ts), asked for as the session goes to the creator or dies. */
+export const riseScreens = new LateScreens(() => import("./rise-screens.ts").then((m) => m.RISE_SCREENS));
+
 /**
  * A card in the middle of the screen, from `key` for three keys, that says `label` is opening, or that it could not open
  * with a Retry button (`key` + 2).

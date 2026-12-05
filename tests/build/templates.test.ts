@@ -10,7 +10,7 @@ import { HAMMER_KEYS } from "../../client/core/editor-keys.ts";
 import { plansOf } from "../../client/core/plans.ts";
 import { DRAW_BLEND, MAX_HOLOGRAMS, type FramePacket } from "../../client/core/render/packet.ts";
 import { TEMPLATES_MOST, Templates, copyBox } from "../../client/core/templates.ts";
-import { HAMMER_BAND } from "../../client/core/ui/hammer-screen.ts";
+import { HAMMER_BAND } from "../../client/core/ui/hammer-base.ts";
 import { HAMMER_ACT, HAMMER_FILL, HAMMER_LIST, HAMMER_MIRROR, HAMMER_TURN, KEY_HAMMER_BUTTON, KEY_HAMMER_COST, KEY_HAMMER_DELETE, KEY_HAMMER_EXPORT, KEY_HAMMER_IMPORT, KEY_HAMMER_IMPORT_INPUT, KEY_HAMMER_LINE, KEY_HAMMER_META, KEY_HAMMER_NAME_INPUT, KEY_HAMMER_NOTICE, KEY_HAMMER_PANEL, KEY_HAMMER_PLACE, KEY_HAMMER_ROW, KEY_HAMMER_TEXT, KEY_HAMMER_TITLE } from "../../client/core/ui/hammer.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
@@ -438,7 +438,7 @@ test("each of the hammer's actions has a key, a pad button and a button a finger
 });
 
 test("the hammer's place in the screens holds every key its panel draws with", () => {
-  expect(HAMMER_BAND).toEqual({ from: KEY_HAMMER_PANEL, count: KEY_HAMMER_META - KEY_HAMMER_PANEL + TEMPLATES_MOST });
+  expect([HAMMER_BAND.from, HAMMER_BAND.count]).toEqual([KEY_HAMMER_PANEL, KEY_HAMMER_META - KEY_HAMMER_PANEL + TEMPLATES_MOST]);
 });
 
 test("a box copies what of a base lies between two of its pieces, from the lower one up", () => {

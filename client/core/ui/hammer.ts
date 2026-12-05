@@ -8,7 +8,7 @@ import { TEMPLATES_MOST } from "../templates.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import type { Hammer } from "../hammer.ts";
 import type { ClientSession } from "../session.ts";
-import { HammerScreen } from "./hammer-screen.ts";
+import { HammerBase } from "./hammer-base.ts";
 import type { ScreenCtx } from "./screen.ts";
 import { K_BUTTON, K_INPUT, K_PANEL, lineHeight, wrapText, type UiFrame } from "./nodes.ts";
 import { structName } from "./structure.ts";
@@ -42,7 +42,7 @@ export const HAMMER_ACT = 0, HAMMER_LIST = 1, HAMMER_TURN = 2, HAMMER_MIRROR = 3
 const KEYS: readonly (readonly [string, string])[] = [["Click", "RT"], ["T", "Y"], ["R", "RB"], ["Q", "Left"], ["Up", "Up"], ["Down", "Down"], ["X", "B"], ["F", "Right"], ["Del", ""], ["G", ""]];
 
 /** Its list of templates is a screen; its strip is drawn with the HUD while the hammer is held. */
-export class HammerPanel extends HammerScreen {
+export class HammerPanel extends HammerBase {
   pointer(kind: number, key: number): boolean {
     return kind === 0 && this.click(key);
   }

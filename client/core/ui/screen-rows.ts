@@ -3,12 +3,12 @@
 
 import type { ScreenRow } from "./screen.ts";
 import { AirRadio } from "./air-support.ts";
-import { ChoosingScreen } from "./choosing.ts";
-import { CreatorScreen } from "./creator.ts";
+import { ChoosingBase } from "./choosing-base.ts";
+import { CreatorBase } from "./creator-base.ts";
 import { PanelWaiting } from "../device-panel-load.ts";
 import { EmoteMenu } from "./emotes.ts";
 import { FieldDock } from "./field-dock.ts";
-import { HammerScreen } from "./hammer-screen.ts";
+import { HammerBase } from "./hammer-base.ts";
 import { MapScreen } from "./screens.ts";
 import { MenuScreen } from "./menu-screen.ts";
 import { NamePrompt } from "./tame.ts";
@@ -20,8 +20,8 @@ export function screenRows(character: ScreenRow, inventory: ScreenRow): readonly
   return [
     () => new NamePrompt(),
     () => new MenuScreen(),
-    () => new CreatorScreen(),
-    () => new ChoosingScreen(),
+    () => new CreatorBase(),
+    () => new ChoosingBase(),
     character,
     () => new EmoteMenu(),
     () => new TalkPanel(),
@@ -30,7 +30,7 @@ export function screenRows(character: ScreenRow, inventory: ScreenRow): readonly
     inventory,
     () => new StructMenu(),
     () => new PanelWaiting(),
-    () => new HammerScreen(),
+    () => new HammerBase(),
     () => new AirRadio(),
     () => new FieldDock(),
   ];

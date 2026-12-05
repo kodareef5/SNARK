@@ -17,7 +17,7 @@ import { Settings } from "../settings.ts";
 import { buildOverhead } from "./tame.ts";
 import type { Screen, ScreenCtx, ScreenRow } from "./screen.ts";
 import { SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL } from "../../../shared/net/protocol.ts";
-import { inCreator } from "./creator.ts";
+import { inCreator } from "./creator-base.ts";
 
 /** The keys that turn a focused control: left and right a step, Home and End to its ends. */
 const ARROWS = ["ArrowLeft", "ArrowRight", "Home", "End"];

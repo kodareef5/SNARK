@@ -12,7 +12,7 @@ import type { Screen, ScreenCtx } from "./screen.ts";
 /** hammer.ts's keys: from KEY_HAMMER_PANEL to KEY_HAMMER_META and a row for each of TEMPLATES_MOST, not read here. */
 export const HAMMER_BAND = { from: 8200, count: 302 } as const;
 
-export class HammerScreen implements Screen {
+export class HammerBase implements Screen {
   readonly name = "hammer";
   readonly layer = "modal";
   readonly bands = [HAMMER_BAND];

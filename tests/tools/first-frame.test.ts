@@ -107,6 +107,9 @@ test("code a page needs only after its first frame is not in the script the firs
     "client/core/ui/hammer.ts",
     "client/core/templates.ts",
     "shared/world/blueprint.ts",
+    "client/core/ui/rise-screens.ts",
+    "client/core/ui/creator.ts",
+    "client/core/ui/choosing.ts",
     ...SOUND_FILES,
     ...DEBUG_FILES,
   ];
