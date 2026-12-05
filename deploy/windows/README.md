@@ -132,6 +132,9 @@ is none. `-Config` names another, and `install` keeps the name it is given.
   service (`cloudflared service install <token>`). A tunnel or proxy that
   routes by path can reach each world's port itself, and then needs no front.
   A quick tunnel gets a new address every time it starts.
+- **A server list.** `List = $true` puts every world on the official list, and
+  `SNARK_DIRECTORY_URL` names lists of your own. A list reads a world at its whole
+  HTTPS address, so set `Address` as well ([hosting a world](../README.md)).
 - **The firewall.** Behind a tunnel, nothing needs to be opened. With
   `FrontHost = '0.0.0.0'`, players on the network reach the front directly, and
   the firewall must allow `FrontPort`.

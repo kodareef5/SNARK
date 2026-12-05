@@ -5,7 +5,7 @@ Cloudflare quick tunnel. pm2 keeps the processes; `test.sh` drives them. The wor
 and the tunnel stays up, so its address does not change between uses.
 
 ```sh
-deploy/linux/test.sh build     # the client, and var/maps/miami.snmap from its kit
+deploy/linux/test.sh build     # var/maps/miami.snmap from its kit, and the client
 deploy/linux/test.sh up        # prints https://….trycloudflare.com: the start screen; the world is at /miami/
 deploy/linux/test.sh down      # the world saves and stops; the tunnel and its address stay
 ```
@@ -29,17 +29,17 @@ asks the password in `var/admin-password.txt`, which `up` makes the first time.
 The world runs the checkout it is in, as built. After pulling or changing branch, run `test.sh build`, then
 `down` and `up`. Players' pages wait out the restart and come back by themselves.
 
-`build` always rebuilds the client but keeps a map that is already built. To pick up map changes, delete
+`build` takes the same steps as `deploy/host.sh`: it fetches a city's kit and builds its map where the map is
+missing, and rebuilds the client where it is older than its source. To pick up map changes, delete
 `var/maps/<city>.snmap` first.
 
 ## Before the first build
 
-The painted game and the map's kit come from the public releases:
+The painted game comes from the public releases:
 
 ```sh
 bun install --frozen-lockfile
-bun run media art              # every art archive, about 3.7 GiB
-bun run media kit miami        # the city's prepared kit; test.sh build then makes its map with Bun alone
+bun run media art              # every art archive, about 4.3 GiB
 ```
 
 ## Worth knowing

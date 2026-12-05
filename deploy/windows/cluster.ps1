@@ -68,14 +68,18 @@ function Write-Log([string]$text) {
 }
 
 # What runs: a server for each world, the front, and the tunnel when there is one. Each world listens on this machine
-# only, at its path (/<Map> unless it names one), with its save and its map named by its map.
+# only, at its path (/<Map> unless it names one), with its save and its map named by its map. A world asked to be listed
+# is told its whole address, Address and its path, since a list reads it there.
+$listed = [bool]($c.List -or $env:SNARK_DIRECTORY_URL)
 function Get-Items([string]$bun) {
   $items = New-Object System.Collections.ArrayList
   foreach ($w in @($c.Worlds)) {
     $path = Get-Value $w.Path "/$($w.Map)"
+    $public = if ($listed -and $c.Address) { "$($c.Address)".TrimEnd('/') + $path } else { $path }
     $map  = Join-Path $mapDir "$($w.Map).snmap"
-    $line = @('server/main.ts', "--map `"$map`"", "--db `"$(Join-Path $saveDir "$($w.Map).db")`"", '--host 127.0.0.1', "--port $($w.Port)", "--public-url $path", "-clusterid=$ClusterId", "`"?SessionName=$(Get-Value $w.Name $w.Map)`"")
+    $line = @('server/main.ts', "--map `"$map`"", "--db `"$(Join-Path $saveDir "$($w.Map).db")`"", '--host 127.0.0.1', "--port $($w.Port)", "--public-url $public", "-clusterid=$ClusterId", "`"?SessionName=$(Get-Value $w.Name $w.Map)`"")
     if ($c.ServerConfig) { $line += "--config `"$($c.ServerConfig)`"" }
+    if ($c.List) { $line += '--list' }
     [void]$items.Add([pscustomobject]@{ Name = $w.Map; Title = (Get-Value $w.Name $w.Map); Kind = 'world'; Path = $path; Port = [int]$w.Port; Map = $map; Exe = $bun; Line = (($line + $settings) -join ' '); Process = $null; Started = $null; Due = [datetime]::MinValue; Delay = 0; Restarts = 0 })
   }
   [void]$items.Add([pscustomobject]@{ Name = 'front'; Title = 'front'; Kind = 'front'; Path = ''; Port = $frontPort; Map = $null; Exe = $bun; Line = "server/front.ts --cluster `"$folder`" --host $frontHost --port $frontPort"; Process = $null; Started = $null; Due = [datetime]::MinValue; Delay = 0; Restarts = 0 })
@@ -251,6 +255,7 @@ function Invoke-Run {
       $false
     })
     if (-not (Test-Path (Join-Path $Root 'client\dist\wiki\index.html'))) { Write-Log '/wiki/ is not found until bun run wiki builds it' }
+    if ($listed -and -not $c.Address) { Write-Log "no list can read a world without its whole HTTPS address: give Address in $Config" }
     Write-Log "cluster $ClusterId starting from ${Config}: $(@($items | Where-Object Kind -eq 'world').Count) worlds, the start screen at http://${frontHost}:$frontPort/"
     $started = $true
     while (-not (Test-Path $stopFile)) {
