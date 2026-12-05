@@ -36,6 +36,14 @@ const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 /** The list `--list` names: the one a host joins without naming any. "" is none. */
 export const OFFICIAL_DIRECTORY = "https://getsnark.com/directory";
 
+/**
+ * The header of a list's answer to a GET that says how many seconds a reader waits before it asks again. A list
+ * that is short of its day's requests says more, and a reader with no such header waits a minute.
+ */
+export const AGAIN_HEADER = "x-list-again";
+/** The least and the most a reader waits between askings, whatever a list says, in seconds. */
+export const READ_AGAIN = { least: 60, most: 900 } as const;
+
 /** A map's id or a release as given, or "" for anything else. */
 export const mapIdOf = (raw: unknown) => (typeof raw === "string" && MAP_ID.test(raw) ? raw : "");
 export const versionOf = (raw: unknown) => (typeof raw === "string" && VERSION.test(raw) ? raw : "");
