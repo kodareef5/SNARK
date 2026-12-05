@@ -47,10 +47,15 @@ try {
   if (boat < 0) throw new Error("The utility launch could not be placed");
   const results = [], strikes = new Set<number>();
   host.game.players.onMountBreachHit.on(e => strikes.add(e));
-  const consoleLine = (line: string) => app('a.key("Backquote",true);a.key("Backquote",false);a.ui.console.edit(' +
-    JSON.stringify(line) + ');a.key("Enter",true);a.key("Enter",false);if(a.ui.console.open){a.key("Backquote",true);a.key("Backquote",false)}');
-  await consoleLine("enablecheats");
-  await deadline(() => app("return a.session.admin"), "Console admin sign-in failed");
+  const consoleLine = async (line: string) => {
+    await deadline(() => world.tick >= c.textReadyAt, "The console is busy");
+    await app('if(!a.ui.console.open){a.key("Backquote",true);a.key("Backquote",false)}a.ui.console.edit(' +
+      JSON.stringify(line) + ');a.key("Enter",true);a.key("Enter",false);if(a.ui.console.open){a.key("Backquote",true);a.key("Backquote",false)}');
+  };
+  if (!await app("return a.session.admin")) {
+    await consoleLine("enablecheats");
+    await deadline(() => app("return a.session.admin"), "Console admin sign-in failed");
+  }
   for (const [name, x] of [["launch", 120], ["pier", pierX]] as const) {
     const mount = host.spawnCreature("core:great_white_shark", x, 96, 1, "admin", .25);
     const rec = host.records.byPid.get(ents.pid[mount]!)!;
@@ -62,7 +67,7 @@ try {
     if (host.riding.mount(c, mount) !== RESULT_OK) throw new Error("Cannot mount for " + name);
     await deadline(() => app('return a.session.driving===' + mount), "The mount never reached the rider");
     await consoleLine("setting BreachViewUp 1.3");
-    await deadline(() => app('return a.session.registry.tamedMove[a.session.own.kind].breach.raw.viewUp===1.3'), "The live row did not reach the rider");
+    await deadline(() => app('return a.session.registry.tamedMove[a.session.own.kind]?.breach?.raw.viewUp===1.3'), "The live row did not reach the rider");
     await app('a.ui.settings.debug=true');
     await deadline(() => app('return a.ui.debug?.tabs.some(t=>t.name==="Breach" && t.shown(a.ui.debug))'), "Breach drawer missing");
     await app('const d=a.ui.debug;d.show(d.tabs.findIndex(t=>t.name==="Breach"));d.focused=false;a.holdLook(0,0);a.controls.yaw=a.controls.pitch=0');
