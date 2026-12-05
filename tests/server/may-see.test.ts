@@ -83,7 +83,7 @@ test("an eye looking down is sent a stranger in the open and not one under a roo
 
 test("the viewer's own tribe and its allies are sent under a roof", () => {
   const c = strangers("bea");
-  const { h, ada, bob, me } = c;
+  const { h, ada, bob } = c;
   const roof = shelter(h, 20, 80);
   const e = h.ent(bob);
   stand(h, e, roof.x, roof.z, roof.floor);
@@ -137,7 +137,7 @@ test("a room a body saw into is shut to its eye away, and open again once the ey
 
 test("a stranger's standing shield hides what is in it from the sky, a shield of the viewer's tribe does not", () => {
   const c = strangers("dot");
-  const { h, ada, bob, me } = c;
+  const { h, ada, bob } = c;
   const e = h.ent(bob);
   stand(h, e, 220, 40);
   holding(c, skyEye(h, { x: 220, y: 80, z: 40 }), () => {
