@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
+import { IMPALE_SLOT } from "../../shared/sim/seats.ts";
 import { Harness } from "../fixtures/net.ts";
 import { PLAY_IDLE_TICKS, PLAY_PASS_TICKS, PLAY_REFUSED_CHILLED } from "../../server/play.ts";
 import { BTN_RELOAD } from "../../shared/sim/character.ts";
@@ -116,4 +117,17 @@ test("a restart mid-play loads the tame out and the ball empty; after a recall, 
   reload();
   expect([c.drive, rec.stored > 0, bodies(), inHand(h, me), h.host.balls.mended, h.host.items.audit()]).toEqual([-1, true, 0, FULL, 0, []]);
   h.host.shutdown();
+});
+
+test("a tame held on a horn ends play", () => {
+  const { h, ada, rec, pilot, c } = kept();
+  throwToPlay(h, pilot, c);
+  const e = entOf(h, rec), ents = h.world.ents;
+  const stego = h.host.spawnCreature("core:stego", ents.x[e]! + 3, ents.z[e]!, 10);
+  const from = ada.logVersion;
+  ents.setSeat(e, stego, IMPALE_SLOT);
+  h.run(200);
+  expect(h.host.play.plays(c)).toBe(false);
+  expect(c.drive).toBe(-1);
+  expect(notices(ada, from)).toContain("Something has hold of Bitey.");
 });
