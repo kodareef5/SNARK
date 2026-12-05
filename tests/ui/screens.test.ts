@@ -34,6 +34,9 @@ import type { FieldDock } from "../../client/core/ui/field-dock.ts";
 import { Hammer } from "../../client/core/hammer.ts";
 import type { TalkPanel } from "../../client/core/ui/talk.ts";
 import "../../client/core/device-panel-late.ts";
+import "../../client/core/sky-late.ts";
+import { closeSky, openSky } from "../../client/core/sky-view.ts";
+import type { SkyScreen } from "../../client/core/ui/sky-screen.ts";
 import type { DevicePanel } from "../../client/core/ui/device-panel.ts";
 import { ownKinds } from "../../client/core/readers.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
@@ -190,6 +193,15 @@ const opens: Record<string, (ui: Ui, session: ClientSession) => { s: Screen; shu
     const s = ui.screen<DevicePanel>("device");
     s.absorb(ctx);
     return { s, shut: () => s.shut() };
+  },
+  sky: (ui, session) => {
+    const ctx = { session, screens: ui.screens } as unknown as ScreenCtx;
+    openSky(session);
+    // As the device's panel: the stand-in gives its place to the view, which opens at its own absorb.
+    ui.screen("sky").absorb!(ctx);
+    const s = ui.screen<SkyScreen>("sky");
+    s.absorb(ctx);
+    return { s, shut: () => closeSky(session) };
   },
   choosing: (ui, session) => {
     Object.assign(session, { sessionState: SESSION_DEAD, choosing: CHOOSE_DIED, placesList: 0, respawnPoints: [{ kind: 0, name: "Beach", x: 10, z: 10, readyAt: 0 }, { kind: 1, name: "Bed", x: 40, z: 30, readyAt: 0 }] });
