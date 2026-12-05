@@ -139,6 +139,14 @@ async function run() {
     feedDraws = Math.max(feedDraws, packet.drawCount);
     feedTriangles = Math.max(feedTriangles, packet.triangles);
   };
+  const ask = map.asker.ask.bind(map.asker);
+  map.asker.ask = (name, url, read) =>
+    ask(name, url, (bytes) => {
+      const start = performance.now();
+      const part = read(bytes);
+      if (phase.startsWith("cut")) cuts.push(performance.now() - start);
+      return part;
+    });
   for (const [proto, method] of [
     [StagedMap.prototype, "steps"],
     [HeldStatics.prototype, "set"],
