@@ -1,0 +1,16 @@
+// The server list and its site on a Cloudflare Worker (site/README.md). The keeper's key is a secret
+// (wrangler secret put OPERATOR_KEY), never a line of this file.
+{
+  "name": "snark-list",
+  "main": "main.ts",
+  "compatibility_date": "2026-11-01",
+  // A world on the Worker's own domain is read as a stranger would read it, through Cloudflare's front door.
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  // The built site (bun run site). Cloudflare serves a file of it before it asks the Worker.
+  "assets": { "directory": "../dist" },
+  "durable_objects": { "bindings": [{ "name": "LIST", "class_name": "ListObject" }] },
+  // The free plan takes SQLite-backed objects only.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ListObject"] }],
+  // The seconds between a world's announcements that the list asks for, 60 to 900.
+  "vars": { "AGAIN": "60" }
+}

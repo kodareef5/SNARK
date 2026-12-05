@@ -113,4 +113,5 @@ bun server/directory.ts var/directory.sqlite                      # every world,
 bun server/directory.ts var/directory.sqlite feature <address>    # or unfeature, hide, show, remove
 ```
 
-A world's own file is `<save>.directory.sqlite`, or `directory.sqlite` in a cluster's folder.
+A world's own file is `<save>.directory.sqlite`, or `directory.sqlite` in a cluster's folder. A list on a
+Cloudflare Worker, and the site around a list, are in [the site's notes](../../site/README.md).

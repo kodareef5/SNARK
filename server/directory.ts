@@ -3,13 +3,16 @@
 //   bun server/directory.ts <file>                                              every world: online, away or hidden
 //   bun server/directory.ts <file> hide|show|remove|feature|unfeature <address>
 //   bun server/directory.ts <file> serve [--port 8790] [--host 127.0.0.1] [--site <folder>]
+//
+// For a list on a host that takes the keeper's key (site/worker), <file> is the list's https address, and the key is in
+// SNARK_LIST_KEY.
 
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { resolve } from "node:path";
-import { ServerDirectory, againOf, readWorld as readOpen, type Catalog, type ReadWorld } from "../shared/directory.ts";
+import { ServerDirectory, againOf, keeperVerbs, readWorld as readOpen, type Catalog, type ReadWorld } from "../shared/directory.ts";
 import { serveFile } from "./files.ts";
 import { clientAddress } from "./front.ts";
 import { stopOnSignals } from "./signals.ts";
@@ -109,6 +112,24 @@ export function serveDirectory(file: string, opts: { port?: number; hostname?: s
   return { port: server.port ?? 0, stop: () => (void server.stop(true), kept.close()) };
 }
 
+/** A world as a list shows it to its keeper. */
+type Kept = ReturnType<ServerDirectory["worlds"]>[number];
+
+/** Asks the list at `url` for a keeper's verb, with its key: what it answered, or a throw with why it did not. */
+export async function askList(url: string, key: string, action: string, address?: string): Promise<{ worlds?: Kept[]; done?: boolean }> {
+  // No redirect is followed, so the key goes to the address the keeper typed and no other.
+  const res = await fetch(url, {
+    method: "POST",
+    redirect: "manual",
+    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+    body: JSON.stringify({ action, address }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const said = (await res.json().catch(() => null)) as { error?: unknown; worlds?: Kept[]; done?: boolean } | null;
+  if (!res.ok || !said) throw Error(plain(said?.error).slice(0, 200) || `the list answered ${res.status}`);
+  return said;
+}
+
 if (import.meta.main) {
   const [file, verb, ...rest] = process.argv.slice(2);
   const stop = (why: string) => (console.error(why), process.exit(1));
@@ -120,25 +141,27 @@ if (import.meta.main) {
     console.log(`SNARK server list on http://${value("--host") ?? "127.0.0.1"}:${running.port}/directory, kept in ${resolve(file!)}`);
     stopOnSignals(() => running.stop());
   } else {
-    if (!file || !existsSync(file)) stop("Name a directory file: <save>.directory.sqlite, or directory.sqlite in a cluster's folder.");
-    const directory = openDirectory(file!);
-    if (!verb) {
-      const rows = directory.worlds();
-      if (!rows.length) console.log("No worlds.");
-      for (const r of rows)
-        console.log(`${r.hidden ? "hidden" : r.online ? "online" : "away  "}  ${r.address}  ${JSON.stringify(r.name)}  ${JSON.stringify(r.map)}  ${r.players}/${r.max}${r.featured ? "  featured" : ""}`);
-    } else {
-      const act = new Map([
-        ["hide", (a: string) => directory.hide(a)],
-        ["show", (a: string) => directory.hide(a, false)],
-        ["remove", (a: string) => directory.remove(a)],
-        ["feature", (a: string) => directory.feature(a)],
-        ["unfeature", (a: string) => directory.feature(a, false)],
-      ]).get(verb);
-      const address = rest[0];
-      if (!act || !address) stop("Use hide, show, remove, feature or unfeature, and a world's address as the list shows it; or serve.");
-      console.log(act!(address!) ? `${verb}: ${address}` : `no world at ${address}${verb === "remove" ? " that is not hidden" : ""}`);
+    const far = /^https:\/\/|^http:\/\/127\.0\.0\.1[:/]/.test(file ?? "");
+    if (!far && (!file || !existsSync(file))) stop("Name a directory file: <save>.directory.sqlite, or directory.sqlite in a cluster's folder; or a list's https address.");
+    const key = process.env.SNARK_LIST_KEY ?? "";
+    if (far && !key) stop("Put the list's key in SNARK_LIST_KEY.");
+    const address = rest[0];
+    if (verb && (!keeperVerbs.has(verb) || !address)) stop("Use hide, show, remove, feature or unfeature, and a world's address as the list shows it; or serve.");
+    const directory = far ? null : openDirectory(file!);
+    try {
+      if (!verb) {
+        const rows = directory ? directory.worlds() : ((await askList(file!, key, "worlds")).worlds ?? []);
+        if (!rows.length) console.log("No worlds.");
+        // A list elsewhere may send anything, so an address is printed as plain words and a count as a number.
+        for (const r of rows)
+          console.log(`${r.hidden ? "hidden" : r.online ? "online" : "away  "}  ${plain(r.address)}  ${JSON.stringify(r.name)}  ${JSON.stringify(r.map)}  ${Number(r.players)}/${Number(r.max)}${r.featured ? "  featured" : ""}`);
+      } else {
+        const done = directory ? keeperVerbs.get(verb)!(directory, address!) : (await askList(file!, key, verb, address)).done;
+        console.log(done ? `${verb}: ${address}` : `no world at ${address}${verb === "remove" ? " that is not hidden" : ""}`);
+      }
+    } catch (e) {
+      stop(`${file}: ${e instanceof Error ? e.message : e}`);
     }
-    directory.close();
+    directory?.close();
   }
 }

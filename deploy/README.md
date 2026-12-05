@@ -97,17 +97,19 @@ ServerTags=rates=3x, region=eu, wipe=never
 
 | Host | Command | Free | Paid |
 | --- | --- | --- | --- |
-| A game world | `--directory` on its command line; the list is at `<its address>/directory` | | |
-| Any machine with Bun | `bun run site`, then `bun server/directory.ts var/list.sqlite serve --site site/dist` | | |
-| A Cloudflare Worker | [site/README.md](https://github.com/kodareef5/SNARK/blob/main/site/README.md) | 100,000 requests a day [6]; static files free and unmetered [7] | 5 dollars a month with 10 million requests [8] |
+| A game world | `--directory` on its command line; the list is at `<its address>/directory` | With the world | |
+| Any machine with Bun | `bun run site`, then `bun server/directory.ts var/list.sqlite serve --site site/dist` | The machine and its address are yours to keep up | A rented server |
+| A Cloudflare Worker | [site/README.md](../site/README.md) | 100,000 requests a day [6]; static files free and unmetered [7] | 5 dollars a month with 10 million requests [8] |
 
 [6] [Workers limits](https://developers.cloudflare.com/workers/platform/limits/),
 [7] [static assets billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/),
-[8] [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/).
+[8] [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/),
+[9] [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/).
 
 A world announces itself once a minute, 1,440 requests a day. A free Worker carries at most 69 such
-worlds before any searches, and would carry 347 at one announcement each five minutes. The paid plan
-carries 231 at one a minute before it bills more.
+worlds before any searches, and would carry 347 at one announcement each five minutes. The paid plan's
+requests carry 231 at one a minute, with about 1.35 dollars more for the list's object [9].
+[The site's notes](../site/README.md) have each host's commands and the keeper's.
 
 ## Several cities at one address
 
