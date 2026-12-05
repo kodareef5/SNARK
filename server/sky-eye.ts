@@ -131,6 +131,7 @@ export class SkyEyes {
     feeds: true,
     details: false,
     named: (c) => this.eyes.get(c)?.ask.names === true,
+    reach: (c) => this.reach(c),
     sees: (c, x, y, z) => this.sees(c, x, y, z),
   };
 
@@ -394,6 +395,12 @@ export class SkyEyes {
     const at = chunkAt(dims, x, z);
     if (Math.abs(chunkCx(dims, at) - chunkCx(dims, e.held)) > r || Math.abs(chunkCz(dims, at) - chunkCz(dims, e.held)) > r) return false;
     return this.ctx.sky.skyOpenAt(x, y + EVENT_UP, z);
+  }
+
+  /** Metres each way from the eye it looks at: its bodies' square, or the picture's height where that is more (a wide aspect). */
+  private reach(c: Client): number {
+    const e = this.eyes.get(c);
+    return e ? Math.max(e.f, (this.ctx.game.opts.entityRadius + 0.5) * CHUNK_SIZE) : 0;
   }
 
   /** The eye's state for its client, told again where it changed. */

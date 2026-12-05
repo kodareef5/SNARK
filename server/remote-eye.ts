@@ -24,6 +24,8 @@ export interface EyeSource {
   readonly sky?: boolean;
   /** The far feed and the field rows centre on the eye, not the body. */
   readonly feeds?: boolean;
+  /** With `feeds`, metres each way from the eye of the square it looks at, where field rows follow it; else a body's reach. */
+  reach?(c: Client): number;
   /** What is under the eye's middle is told, as a body's look is (server/overhead.ts). */
   readonly details?: boolean;
   /** Whether strangers seen through it are sent with their names and levels (server/may-see.ts); not where it is left out. */

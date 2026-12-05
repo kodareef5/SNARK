@@ -6,9 +6,11 @@ import uplink from "../../modules/uplink.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { eyeOf } from "../../client/core/uplink.ts";
 import type { Client } from "../../server/game.ts";
+import { LOOK_BYTES } from "../../shared/anim/look.ts";
 import { EYE_LIVE } from "../../shared/net/eye.ts";
 import { CMD_EYE, CMD_STRUCT, RESULT_OK, RESULT_RATE, S_EVENT } from "../../shared/net/protocol.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
+import { GEAR_COUNT } from "../../shared/sim/entities.ts";
 import { STRUCT_LIGHT } from "../../shared/world/upkeep.ts";
 import { camp, record, send, survivor, until, type CampOptions } from "../kit/kit.ts";
 import type { Place } from "../kit/places.ts";
@@ -33,6 +35,16 @@ export function held(s: ClientSession, e: number): { name: string; level: number
   s.sampleRemote(seen);
   const i = [...seen.id.subarray(0, seen.count)].indexOf(e);
   return i < 0 ? null : { name: seen.name[i] ?? "", level: seen.level[i]! };
+}
+
+/** What `s`'s client holds of who entity `e` is, or null where it does not hold it. A look is its bytes, or null for none. */
+export function whoIs(s: ClientSession, e: number): { name: string; level: number; team: number; look: string | null; worn: boolean; hair: number; colors: number[]; gear: number[] } | null {
+  const seen = new RemoteSample();
+  s.sampleRemote(seen);
+  const i = [...seen.id.subarray(0, seen.count)].indexOf(e);
+  if (i < 0) return null;
+  const look = seen.hasLook[i] ? seen.look.subarray(i * LOOK_BYTES, (i + 1) * LOOK_BYTES).join(",") : null;
+  return { name: seen.name[i] ?? "", level: seen.level[i]!, team: seen.team[i]!, look, worn: seen.hasWardrobe[i] === 1, hair: seen.hairFrom[i]!, colors: [...seen.colors.subarray(i * 6, i * 6 + 6)], gear: [...seen.gear.subarray(i * GEAR_COUNT, (i + 1) * GEAR_COUNT)] };
 }
 
 /** Whether `s`'s client holds the structure at `ref` as the server has it. */

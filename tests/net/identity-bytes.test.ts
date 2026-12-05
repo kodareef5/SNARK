@@ -1,23 +1,24 @@
 // A create splits a body's appearance in two: its identity (name, look, hair clock and wardrobe) and the rest. A re-create
-// whose identity is the baseline's sends one bit for it, and the client keeps the identity it has.
+// whose identity is the baseline's sends one bit for it, and the client keeps the identity it has. An unnamed stranger (as a
+// sky eye sees him) is sent as anyone's: no identity, level, colours or team of his own.
 
 import { expect, test } from "bun:test";
 import { defaultLook, LOOK_BYTES } from "../../shared/anim/look.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { EntityView, SentView, ViewRing, VIEW_RING, quantX, quantY, readViewDelta, writeViewDelta } from "../../shared/net/view.ts";
+import { EntityView, SKY_TEAM, SentView, UNNAMED, ViewRing, VIEW_RING, quantX, quantY, readViewDelta, writeViewDelta } from "../../shared/net/view.ts";
 import { Rng } from "../../shared/rng.ts";
 import { HAIR_TICK } from "../../shared/people/hair.ts";
 import { EntityStore, F_ALIVE, WORN_LENGTH } from "../../shared/sim/entities.ts";
 
 const DIMS = { chunksX: 4, chunksZ: 4 };
 
-/** The live bodies of `store` that `shown` lets through, as a server's view holds them. */
-function viewOf(store: EntityStore, out: SentView, tick: number, shown: (e: number) => boolean = () => true): SentView {
+/** The live bodies of `store` that `shown` lets through, as a server's view holds them, those `unnamed` says unnamed. */
+function viewOf(store: EntityStore, out: SentView, tick: number, shown: (e: number) => boolean = () => true, unnamed: (e: number) => boolean = () => false): SentView {
   out.tick = tick;
   out.count = 0;
   for (let e = 0; e < store.cap; e++) {
     if ((store.flags[e]! & F_ALIVE) === 0 || !shown(e)) continue;
-    out.push(e, store.gen[e]!, store.kind[e]!, quantX(store.x[e]!), quantY(store.y[e]!), quantX(store.z[e]!), store.yaw[e]! >>> 6, 0, store.anim[e]!, store.rev[e]!, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, store.identityRev[e]!);
+    out.push(e, store.gen[e]!, store.kind[e]!, quantX(store.x[e]!), quantY(store.y[e]!), quantX(store.z[e]!), store.yaw[e]! >>> 6, 0, store.anim[e]!, store.rev[e]!, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, store.identityRev[e]! + (unnamed(e) ? UNNAMED : 0));
   }
   return out;
 }
@@ -176,6 +177,48 @@ test("the reader refuses a kept identity for a body its baseline lacks", () => {
   expect(read(kept, other)).toBeNull();
 });
 
+test("an unnamed stranger goes as anyone's, through his team and level changing, and named again", () => {
+  const store = new EntityStore(DIMS, 8);
+  const e = survivor(store, "Alexandria Montgomery");
+  store.setLook(e, 37, [9, 8, 7, 6, 5, 4], "Alexandria Montgomery");
+  store.setWardrobe(e, Uint32Array.from({ length: WORN_LENGTH }, (_, k) => (k === 0 ? 7 : k === 2 ? 0xff00ff : 0)));
+  store.setHairClock(e, HAIR_TICK * 3);
+  let unnamed = false;
+  const step = (tick: number, base: { next: SentView; seen: EntityView } | null): { next: SentView; seen: EntityView; bytes: number } => {
+    const cur = viewOf(store, new SentView(), tick, undefined, () => unnamed);
+    storeOf.set(cur, store);
+    const sent = write(base?.next ?? null, cur);
+    return { next: sent.next, seen: read(sent.bytes, base?.seen ?? null)!, bytes: sent.bytes.length };
+  };
+  const who = (v: EntityView) => ({ name: v.name[0], level: v.level[0], colors: [...v.colors.subarray(0, 6)], look: v.look[0] !== null, hair: v.hairFrom[0], worn: v.wardrobe[0] !== null, team: v.team[0], gear: [...v.gear[0]!] });
+  const named = step(1, null);
+  expect(who(named.seen)).toEqual({ name: "Alexandria Montgomery", level: 37, colors: [9, 8, 7, 6, 5, 4], look: true, hair: HAIR_TICK * 3, worn: true, team: 123456, gear: [12, 300, 301, 302, 303, 0] });
+  const anyone = { name: "", level: 0, colors: [0, 0, 0, 0, 0, 0], look: false, hair: -1, worn: false, team: SKY_TEAM, gear: [12, 300, 301, 302, 303, 0] };
+  unnamed = true;
+  let sky = step(2, named);
+  expect(who(sky.seen)).toEqual(anyone);
+  expect(sky.bytes).toBeLessThan(named.bytes - LOOK_BYTES);
+  // His team changes alone (an update of its link part), then his level and colours (a create keeping his identity).
+  store.setTeam(e, 654321);
+  sky = step(3, sky);
+  expect(who(sky.seen)).toEqual(anyone);
+  store.setLook(e, 38, [1, 1, 1, 1, 1, 1], "Alexandria Montgomery");
+  store.setGear(e, [13, 300, 301, 302, 303, 0]);
+  sky = step(4, sky);
+  expect(who(sky.seen)).toEqual({ ...anyone, gear: [13, 300, 301, 302, 303, 0] });
+  unnamed = false;
+  const back = step(5, sky);
+  expect(who(back.seen)).toEqual({ name: "Alexandria Montgomery", level: 38, colors: [1, 1, 1, 1, 1, 1], look: true, hair: HAIR_TICK * 3, worn: true, team: 654321, gear: [13, 300, 301, 302, 303, 0] });
+  // A tame of no name and no look keeps no colours or team of its own either.
+  const rex = store.create(7, 3010, 40, 2500, 0);
+  store.setLook(rex, 120, [3, 4, 5, 6, 7, 8], "");
+  store.setTeam(rex, 654321);
+  unnamed = true;
+  const tamed = step(6, back);
+  const i = tamed.seen.id.subarray(0, tamed.seen.count).indexOf(rex);
+  expect([tamed.seen.level[i], [...tamed.seen.colors.subarray(i * 6, i * 6 + 6)], tamed.seen.team[i]]).toEqual([0, [0, 0, 0, 0, 0, 0], SKY_TEAM]);
+});
+
 /** A snapshot on its way to a client, or an acknowledgement on its way back. */
 interface Flying {
   at: number;
@@ -216,7 +259,8 @@ interface Rest {
   grown: number;
 }
 
-function churn(seed: number): { kept: number; identity: number; checked: number; wardrobes: number } {
+/** With `unnamed`, bodies are unnamed and named again at random, as a sky eye's strangers are. */
+function churn(seed: number, unnamed = false): { kept: number; identity: number; checked: number; wardrobes: number; strangers: number } {
   const rng = new Rng(seed);
   const N = 48;
   const store = new EntityStore(DIMS, N);
@@ -252,9 +296,10 @@ function churn(seed: number): { kept: number; identity: number; checked: number;
   /** Each tick's server views for each observer, kept past the ring so late snapshots can be checked. */
   const sentViews = observers.map(() => new Map<number, SentView>());
   const hidden = new Set<number>();
+  const strange = new Set<number>();
   const w = new BitWriter(1 << 15);
   const r = new BitReader();
-  let kept = 0, identity = 0, checked = 0, wardrobes = 0;
+  let kept = 0, identity = 0, checked = 0, wardrobes = 0, strangers = 0;
   const TICKS = 700;
   for (let tick = 1; tick <= TICKS; tick++) {
     const quiet = tick > TICKS - 60;
@@ -285,6 +330,10 @@ function churn(seed: number): { kept: number; identity: number; checked: number;
           if (hidden.has(e)) hidden.delete(e);
           else hidden.add(e);
         } else store.x[e] = Math.min(4000, Math.max(0, store.x[e]! + rng.range(-3, 3)));
+        if (unnamed && rng.int(3) === 0) {
+          if (strange.has(e)) strange.delete(e);
+          else strange.add(e);
+        }
         // What it wears and its hair clock, now and then, and often set to what they already are.
         const extra = rng.int(100);
         if ((store.flags[e]! & F_ALIVE) === 0 || extra >= 24) continue;
@@ -294,7 +343,10 @@ function churn(seed: number): { kept: number; identity: number; checked: number;
           store.setWardrobe(e, rng.int(4) === 0 ? null : worn);
         } else store.setHairClock(e, rng.int(4) === 0 ? -1 : rng.int(3) * HAIR_TICK * 7);
       }
-    } else hidden.clear();
+    } else {
+      hidden.clear();
+      strange.clear();
+    }
     remember();
 
     for (let o = 0; o < observers.length; o++) {
@@ -306,7 +358,7 @@ function churn(seed: number): { kept: number; identity: number; checked: number;
         return false;
       });
       if (!quiet && rng.int(80) === 0) ob.stall = tick + 10 + rng.int(30);
-      const cur = viewOf(store, new SentView(), tick, (e) => !hidden.has(e) || (o === 0 && e % 2 === 0));
+      const cur = viewOf(store, new SentView(), tick, (e) => !hidden.has(e) || (o === 0 && e % 2 === 0), (e) => strange.has(e));
       const base = ob.acked > 0 && tick - ob.acked < VIEW_RING ? ob.ring.find(ob.acked) : null;
       const next = ob.ring.alloc(tick);
       w.reset();
@@ -341,11 +393,14 @@ function churn(seed: number): { kept: number; identity: number; checked: number;
         for (let k = 0; k < next.count; k++) {
           const id = want.id[k]!, g = want.gen[k]!;
           expect([next.id[k], next.gen[k], next.qx[k]]).toEqual([id, g, want.qx[k]!]);
-          const who = identities.get(`${id}:${g}:${want.identityRev[k]}`)!;
+          const stranger = want.identityRev[k]! >= UNNAMED;
+          const who = stranger ? { name: "", look: null, hair: -1, wardrobe: null } : identities.get(`${id}:${g}:${want.identityRev[k]}`)!;
           const rest = rests.get(`${id}:${g}:${want.rev[k]}`)!;
           expect([next.name[k], same(next.look[k], who.look), next.hairFrom[k], same(next.wardrobe[k], who.wardrobe)]).toEqual([who.name, true, who.hair, true]);
-          expect([same(next.gear[k], rest.gear), next.on[k], next.level[k], [...next.colors.subarray(k * 6, k * 6 + 6)], next.team[k], next.seat[k], next.span[k], next.grown[k]]).toEqual([true, rest.gear ? rest.on : 0, rest.level, rest.colors, rest.team, rest.seat, rest.span, rest.grown]);
+          const level = stranger ? 0 : rest.level, colors = stranger ? [0, 0, 0, 0, 0, 0] : rest.colors, team = stranger && rest.team !== 0 ? SKY_TEAM : rest.team;
+          expect([same(next.gear[k], rest.gear), next.on[k], next.level[k], [...next.colors.subarray(k * 6, k * 6 + 6)], next.team[k], next.seat[k], next.span[k], next.grown[k]]).toEqual([true, rest.gear ? rest.on : 0, level, colors, team, rest.seat, rest.span, rest.grown]);
           checked++;
+          if (stranger) strangers++;
           if (base) {
             const j = base.id.subarray(0, base.count).indexOf(id);
             if (j >= 0 && base.gen[j] === g && next.look[k] !== null) {
@@ -380,7 +435,7 @@ function churn(seed: number): { kept: number; identity: number; checked: number;
       expect([e, last.gen[k], last.name[k], same(last.look[k], store.looks.get(e) ?? null), same(last.gear[k], store.gears.get(e) ?? null), last.team[k], last.seat[k], last.hairFrom[k], same(last.wardrobe[k], store.wardrobes.get(e) ?? null)]).toEqual([live.id[k]!, live.gen[k]!, store.names.get(e) ?? "", true, true, store.team[e]!, store.seat[e]!, store.hairs.get(e) ?? -1, true]);
     }
   }
-  return { kept, identity, checked, wardrobes };
+  return { kept, identity, checked, wardrobes, strangers };
 }
 
 test("random identity, wardrobe, hair and gear changes leave observers right", () => {
@@ -397,4 +452,10 @@ test("random identity, wardrobe, hair and gear changes leave observers right", (
   expect(kept).toBeGreaterThan(500);
   expect(identity).toBeGreaterThan(100);
   expect(checked).toBeGreaterThan(100_000);
+});
+
+test("strangers unnamed and named again at random never show who they are, and end right", () => {
+  const run = churn(7, true);
+  expect(run.strangers).toBeGreaterThan(5000);
+  expect(run.identity).toBeGreaterThan(10);
 });
