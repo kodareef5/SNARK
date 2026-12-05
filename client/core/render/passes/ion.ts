@@ -52,8 +52,8 @@ const RING_SINK = 0.6;
 const COLUMN_THIN = 0.3;
 const COLUMN_THICK = 2.5;
 /** Inside the ring the column is at least this share of its strength, and at most this share of the eye's distance from it wide. */
-const INSIDE_LEAST = 0.3;
-const INSIDE_WIDE = 0.5;
+const INSIDE_LEAST = 0.2;
+const INSIDE_WIDE = 0.25;
 /** Metres the disc's rim stands over the point, and its middle is sunk under it. */
 const DISC_RISE = 0.4;
 /** Pixels of radius under which the column, the beam and the ring's wall are never drawn. */

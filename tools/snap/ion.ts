@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { ionOf } from "../../client/core/ion.ts";
-import { showIon, type IonShown } from "../../client/core/ion-part.ts";
+import { reliefOf, showIon, type IonShown } from "../../client/core/ion-part.ts";
 import { DOWN, satEye } from "../../client/core/render/sat-eye.ts";
 import { ClientSession } from "../../client/core/session.ts";
 import { BURST_LOOKS } from "../../shared/content/kinds/weapons.ts";
@@ -46,7 +46,7 @@ export function ionSheet(view: ProvingView, w: number, h: number, radius: number
   const y = hf.heightAt(AT.x, AT.z), eye = satEye(200, w / h);
   const [W, H] = [w * MOMENTS.length, h * ROWS.length];
   const pixels = new Uint8ClampedArray(W * H * 4), lines: string[] = [];
-  const shown: IonShown = { strikes: ionOf(s).strikes, tick: 0 };
+  const shown: IonShown = { strikes: ionOf(s).strikes, tick: 0, relief: new Map() };
   showIon(scene, shown);
   const frame = (): void => {
     scene.now += 1000 / 60;
@@ -74,6 +74,7 @@ export function ionSheet(view: ProvingView, w: number, h: number, radius: number
     for (let k = 0; k < 8; k++) frame();
     const start = scene.now, from = (start * TICK_RATE) / 1000, id = 10 + r;
     tellWarn(s, id, AT.x, y, AT.z, Math.round(from), WARNING * TICK_RATE, radius);
+    shown.relief!.set(id, reliefOf(hf, ionOf(s).strikes.at(-1)!));
     const struck = Math.round(from) + WARNING * TICK_RATE, strikeMs = (struck * 1000) / TICK_RATE;
     let burst = false;
     MOMENTS.forEach((m, col) => {

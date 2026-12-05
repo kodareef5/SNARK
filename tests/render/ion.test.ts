@@ -197,12 +197,12 @@ test("the disc and the ring stand over ground that is not level round the point"
 
 test("the relief round a strike spans the ground under its widest ring", () => {
   const hf = view().hf, [x, z] = [232, 296], y = hf.heightAt(x, z);
-  const relief = reliefOf(world(), { id: 1, x, y, z, from: 0, warning: 1, radius: R, struck: -1, shield: false, off: false, offAt: 0 });
+  const relief = reliefOf(hf, { id: 1, x, y, z, from: 0, warning: 1, radius: R, struck: -1, shield: false, off: false, offAt: 0 });
   const wide = R * RING_WIDE;
   for (const [dx, dz] of [[wide, 0], [-wide, 0], [0, wide], [0, -wide]] as const) {
     const h = hf.heightAt(x + dx, z + dz) - y;
-    expect(relief.low).toBeLessThanOrEqual(Math.max(-8, h) + 0.05);
-    expect(relief.high).toBeGreaterThanOrEqual(Math.min(8, h) - 0.05);
+    expect(relief.low).toBeLessThanOrEqual(Math.max(-8, h) + 1e-6);
+    expect(relief.high).toBeGreaterThanOrEqual(Math.min(8, h) - 1e-6);
   }
   expect(relief.disc).toBeLessThanOrEqual(relief.high);
 });
