@@ -42,7 +42,7 @@ import { Sight } from "./sight.ts";
 import { SKY_CODE, SkyPart } from "./sky-load.ts";
 import { AirFeed } from "./air-feed.ts";
 import { Director } from "./view/director.ts";
-import { FallenView } from "./view/fallen.ts";
+import { FallenPart } from "./ragdoll-load.ts";
 import { ToolHooks, autopilot, type ToolOrders } from "./tool-hooks.ts";
 import type { Mark } from "./stress.ts";
 
@@ -206,7 +206,7 @@ export class GameApp {
    */
   readonly director = new Director();
   /** The view of the own survivor knocked down or dying, and the red and black over it. */
-  readonly fallen = new FallenView();
+  readonly fallen = new FallenPart();
   /** The view from the sky (sky-view.ts): opened from the visor's SAT row, and its jumps keep the governor still. */
   readonly skyView = new SkyPart(this.sight, () => this.governor.pause(this.nowMs));
   get view(): Viewpoint { return this.director.view; }

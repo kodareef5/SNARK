@@ -97,6 +97,13 @@ test("code a page needs only after its first frame is not in the script the firs
     "client/core/soul-show.ts",
     "client/core/render/soul-stream.ts",
     "client/core/render/soul-pop.ts",
+    "client/core/ragdoll-late.ts",
+    "client/core/ragdoll.ts",
+    "client/core/view/fallen.ts",
+    "shared/anim/ragdoll.ts",
+    "shared/anim/corpse.ts",
+    "shared/anim/human-fall.ts",
+    "shared/sim/loose.ts",
     ...SOUND_FILES,
     ...DEBUG_FILES,
   ];

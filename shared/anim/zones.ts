@@ -2,7 +2,7 @@
 
 import { TAU, detCos, detSin } from "../math/scalar.ts";
 import { Pose } from "./clip.ts";
-import { blendFromFall, RISE_BLEND, type FallenPose } from "./human-fall.ts";
+import { blendFromFall, RISE_BLEND, type FallenPose } from "./fall-pose.ts";
 import { reactAge } from "./reactions.ts";
 import { HUMAN, HUMAN_BONES } from "./human.ts";
 import { createMountMotion, mountPose } from "./mount.ts";

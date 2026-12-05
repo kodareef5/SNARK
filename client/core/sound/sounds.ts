@@ -5,7 +5,7 @@
 // enough are held (library.ts), each heard one gets a voice or is dropped (mixer.ts), and what the device must do goes
 // out as a packet (packet.ts). Only an app with a sound sink makes one of these, so a client without audio does none of it.
 
-import type { Corpse } from "../ragdoll.ts";
+import type { Corpse } from "../ragdoll-load.ts";
 import type { CreatureAnim } from "../../../shared/anim/creature.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import type { Manifest } from "../../../shared/pack/manifest.ts";

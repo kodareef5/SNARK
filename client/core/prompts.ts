@@ -12,7 +12,7 @@ import type { Registry } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { handleIndex, makeHandle } from "../../shared/ids.ts";
 import { PI, TAU } from "../../shared/math/scalar.ts";
-import { inFlight } from "../../shared/sim/loose.ts";
+import { inFlight } from "../../shared/sim/loose-flight.ts";
 import { KEEP_REACH } from "../../shared/sim/balls.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
 import { BTN_MELEE, JET_CUIRASS, MF_WINDED, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";

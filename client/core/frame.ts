@@ -16,7 +16,7 @@ import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { Controls } from "./controls.ts";
 import type { HudModel, VehicleTelemetry } from "./hud.ts";
 import { sightShown, type SightAt, type SightShown } from "./hud/sight.ts";
-import { fallenShown, type FallenShown } from "./view/fallen.ts";
+import { fallenShown, type FallenShown } from "./ragdoll-load.ts";
 import type { HudFrame } from "./hud/widget.ts";
 import type { FeedShown } from "./air-feed.ts";
 import type { Lasers } from "./render/laser.ts";
