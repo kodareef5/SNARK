@@ -8,8 +8,9 @@
 // `bun tools/bench/physics-rows.ts [--runs n] [--cpu|--thread] [--pace] [falls|breach|crowd|corpses]` runs these alone, n times each, and gives
 // each figure's median over the runs and its spread. With --cpu the lane is timed by the process's CPU time, which a
 // machine busy with other work does not stretch. --thread times the Linux game thread alone. The default is the wall clock.
+// For a warmed 30 Hz breach run on Linux: breach --pace --warm --cores=22,23 --runs 5 (game, runtime workers).
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { GOAL_WALK } from "../../server/behavior.ts";
 import { FALLS_MOST } from "../../server/falls.ts";
 import { LANE_RESERVE_MS, LANE_ROW, LANE_ROWS, type LaneRowName } from "../../server/lane.ts";
@@ -67,6 +68,26 @@ async function gameThreadClock(): Promise<() => number> {
   return () => {
     libc.symbols.clock_gettime(3, address);
     return Number(time[0]) * 1000 + Number(time[1]) / 1e6;
+  };
+}
+
+/** Pins the simulation thread and existing runtime workers to distinct logical CPUs on Linux. */
+async function corePair(spec: string): Promise<() => void> {
+  const match = /^(\d+),(\d+)$/.exec(spec);
+  if (!match) throw new Error("--cores takes game,worker CPU numbers");
+  const game = Number(match[1]), worker = Number(match[2]);
+  if (game === worker || Math.max(game, worker) >= 1024) throw new Error("Choose two distinct CPUs below 1024");
+  const { dlopen, FFIType, ptr } = await import("bun:ffi");
+  const libc = dlopen("libc.so.6", { sched_setaffinity: { args: [FFIType.i32, FFIType.u64, FFIType.ptr], returns: FFIType.i32 } });
+  const mask = new Uint8Array(128), address = ptr(mask);
+  return () => {
+    for (const name of readdirSync("/proc/self/task")) {
+      const tid = Number(name), cpu = tid === process.pid ? game : worker;
+      mask.fill(0); mask[cpu >> 3] = 1 << (cpu & 7);
+      if (libc.symbols.sched_setaffinity(tid, BigInt(mask.byteLength), address) !== 0 && existsSync(`/proc/self/task/${tid}`)) {
+        throw new Error(`Could not pin thread ${tid} to CPU ${cpu}`);
+      }
+    }
   };
 }
 
@@ -428,6 +449,8 @@ export function benchFalls(section: Section, record: Row, walled: boolean, run: 
 }
 
 /** Times the lane through a breach that throws every rider and mount on the same tick. */
+const BREACH_WORST = "full lane including activation, worst tick across runs";
+
 export function benchSharkFalls(section: Section, record: Row, count: number, run: PhysicsRun): void {
   const { h, falls, pairs, strike } = sharkBridges(count, run.seed);
   try {
@@ -466,7 +489,7 @@ export function benchSharkFalls(section: Section, record: Row, count: number, ru
     record("full lane on the activation tick, median", at(activations, .5), "ms", LANE_RESERVE_MS);
     record("full lane including activation, median", at(physics, .5), "ms", LANE_RESERVE_MS);
     record("full lane including activation, 99th percentile", at(physics, .99), "ms", LANE_RESERVE_MS);
-    record("full lane including activation, worst tick", at(physics, 1), "ms", LANE_RESERVE_MS);
+    record(BREACH_WORST, at(physics, 1), "ms", LANE_RESERVE_MS);
   } finally { h.host.shutdown(); }
 }
 
@@ -619,6 +642,8 @@ if (import.meta.main) {
   const runsAt = argv.indexOf("--runs");
   const runs = runsAt >= 0 ? Number(argv[runsAt + 1]) : 3;
   const thread = argv.includes("--thread");
+  const pair = argv.find(a => a.startsWith("--cores="))?.slice(8);
+  const pin = pair ? await corePair(pair) : () => {};
   const clock = thread ? await gameThreadClock() : argv.includes("--cpu") ? cpuMs : wallMs;
   const only = argv.filter((a, i) => !a.startsWith("--") && argv[i - 1] !== "--runs");
   const want = (name: string): boolean => only.length === 0 || only.includes(name);
@@ -634,7 +659,13 @@ if (import.meta.main) {
   };
   const load = (): string => readFileSync("/proc/loadavg", "utf8").split(" ")[0]!;
   console.log(`timed by ${thread ? "the game thread's CPU time" : clock === cpuMs ? "the process's CPU time" : "the wall clock"}, ${runs} runs`);
+  if (argv.includes("--warm") && want("breach")) {
+    benchSharkFalls(() => {}, () => {}, 8, { clock });
+    console.log("warmed eight shark and rider pairs before measuring");
+  }
+  if (pair) console.log(`CPU pair (game, runtime workers) ${pair}`);
   for (let r = 1; r <= runs; r++) {
+    pin();
     const from = load(), run = { clock, seed: r, pace: argv.includes("--pace") };
     if (want("falls")) {
       benchFalls(section, record, true, run);
@@ -650,8 +681,8 @@ if (import.meta.main) {
   for (const [key, row] of kept) {
     const [head, name] = key.split("\n") as [string, string];
     if (head !== last) console.log(`\n${(last = head)}`);
-    const mid = at(row.values, 0.5);
-    const verdict = row.budget === null ? "" : mid <= row.budget ? `  ok (budget ${row.budget})` : `  MISS (budget ${row.budget})`;
-    console.log(`  ${name.padEnd(56)} ${fixed(mid).padStart(9)} ${row.unit.padEnd(3)} [${fixed(Math.min(...row.values))} to ${fixed(Math.max(...row.values))}]  ${row.values.map(fixed).join(" ")}${verdict}`);
+    const value = at(row.values, name === BREACH_WORST ? 1 : .5);
+    const verdict = row.budget === null ? "" : value <= row.budget ? `  ok (budget ${row.budget})` : `  MISS (budget ${row.budget})`;
+    console.log(`  ${name.padEnd(56)} ${fixed(value).padStart(9)} ${row.unit.padEnd(3)} [${fixed(Math.min(...row.values))} to ${fixed(Math.max(...row.values))}]  ${row.values.map(fixed).join(" ")}${verdict}`);
   }
 }
