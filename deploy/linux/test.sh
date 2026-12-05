@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A test world on this machine, behind a free Cloudflare quick tunnel, under pm2 (deploy/linux/README.md).
 #
-#   deploy/linux/test.sh build      the client and each test map (SNARK_TEST_MAPS, miami by default)
+#   deploy/linux/test.sh build      each test map (SNARK_TEST_MAPS, miami by default) and the client, as deploy/host.sh does
 #   deploy/linux/test.sh up         the tunnel if it is not running, then the world; prints the address
 #   deploy/linux/test.sh down       the world stops and saves; the tunnel keeps running, so the address stays
 #   deploy/linux/test.sh url        the tunnel's address
@@ -11,6 +11,7 @@
 set -eu
 cd "$(cd "$(dirname "$0")" && pwd)/../.."
 export PATH="$HOME/.bun/bin:$HOME/.local/bin:$PATH"
+source deploy/host.sh
 config=deploy/linux/test.config.cjs
 maps=${SNARK_TEST_MAPS:-miami}
 
@@ -20,21 +21,12 @@ url() { pm2 logs snark-test-tunnel --nostream --lines 400 2>/dev/null | grep -o 
 
 case "${1:-status}" in
   build)
-    mkdir -p var && touch var/.test-build-start
-    if ! bun run build; then
-      # The build reports its size budgets after it writes the client; a miss there still leaves a client to test.
-      [ client/dist/index.html -nt var/.test-build-start ] || exit 1
-      echo "bun run build reported problems (above), but wrote the client: the test uses it"
-    fi
-    for map in ${maps//,/ }; do
-      if [ -f "var/maps/$map.snmap" ]; then echo "var/maps/$map.snmap is built; rm it to build it again"
-      else bun tools/maps/city.ts "$map"; fi
-    done
+    for map in ${maps//,/ }; do step_map "$map"; done
+    step_client
     ;;
   up)
     [ -f client/dist/index.html ] || { echo "the client is not built: deploy/linux/test.sh build"; exit 1; }
-    [ -f var/admin-password.txt ] || { head -c 18 /dev/urandom | base64 | tr -d '/+=' > var/admin-password.txt; chmod 600 var/admin-password.txt
-      echo "made var/admin-password.txt: the password enablecheats asks for"; }
+    step_password
     online snark-test-tunnel || pm2 start "$config" --only snark-test-tunnel >/dev/null
     online snark-test || pm2 start "$config" --only snark-test >/dev/null
     for _ in $(seq 30); do a=$(url); [ -n "$a" ] && break; sleep 1; done
