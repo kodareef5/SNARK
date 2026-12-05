@@ -338,6 +338,8 @@ export const S_CHUNK_SEEN = serverKind();
 export const S_ROAD_LIGHTS = serverKind();
 /** The ion cannon's warning, strike, calling off, and its answer to the asker (shared/net/ion.ts). Reliable. */
 export const S_ION = serverKind();
+export const S_SKY_FEED = serverKind();
+export const S_SKY_BLIPS = serverKind();
 
 export const REJECT_VERSION = 1;
 export const REJECT_CONTENT = 2;
@@ -617,6 +619,7 @@ export const CMD_EYE = command();
 export const CMD_SEARCH = command();
 /** An ion strike from a linked uplink (shared/net/ion.ts): the dish's id uint53, 0 for the nearest serving the desk, then the place x f32, z f32. */
 export const CMD_ION = command();
+export const CMD_SKY_FEED = command();
 /** Chunks from its own within which a client says what it kept: the server's structRadius and the one more it lets go at. */
 export const HAVE_REACH = 4;
 export const SPOT_TICKS = 1800;
