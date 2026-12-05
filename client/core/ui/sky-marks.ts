@@ -278,8 +278,10 @@ export function buildSky(f: UiFrame, m: SkyModel, W: number, H: number): void {
     ring.tint = ink;
     f.add(KEY_SKY_AIM + 1, K_PANEL, m.aimX - 8, m.aimY - 1, 16, 2, S_CROSS).tint = ink;
     f.add(KEY_SKY_AIM + 2, K_PANEL, m.aimX - 1, m.aimY - 8, 2, 16, S_CROSS).tint = ink;
-    const words = `${m.aim.armed ? "ARMED" : "AIM"} ${Math.round(m.aim.r)} M`;
-    f.text(KEY_SKY_AIM + 3, m.aimX + r + 4, m.aimY - 7, textWidth(words, S_TRACK_NOTE) + 4, S_TRACK_NOTE, words);
+    // Its words right of the ring, or left where they would pass the view's edge.
+    const words = `${m.aim.armed ? "ARMED" : "AIM"} ${Math.round(m.aim.r)} M`, w = textWidth(words, S_TRACK_NOTE) + 4;
+    const wx = m.aimX + r + 4 + w > W - f.right - m.insetR - 8 ? m.aimX - r - 4 - w : m.aimX + r + 4;
+    f.text(KEY_SKY_AIM + 3, wx, m.aimY - 7, w, S_TRACK_NOTE, words);
   }
   // North, and a bar of a round number of metres at the foot.
   const left = f.left + m.insetL + 16, foot = H - f.bottom - m.insetB - 30, top = f.top + m.insetT, right = f.right + m.insetR;

@@ -17,12 +17,16 @@ import { panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { KEY_SKY, KEY_SKY_BUTTON, KEY_SKY_MENU, KEY_SKY_SURFACE, PIN_SIDE, SkyModel, buildSky, fillSky } from "./sky-marks.ts";
 import { wheelNotches, type Screen, type ScreenCtx } from "./screen.ts";
 import { S_FEED_SMALL_LEFT, S_HUD_HIT, S_INPUT } from "./style.ts";
+import { key as tekKey } from "./tek-kit.ts";
 import { Tracker, type TrackerView } from "./tracker.ts";
 
 /** The second held surface, by touch: the picture but the lower left, where the move stick stays. */
 const KEY_SKY_SURFACE_2 = KEY_SKY + 9;
 /** The buttons down the right, in order. */
 const B_IN = 0, B_OUT = 1, B_LOOK = 2, B_BACK = 3, B_CLOSE = 4, B_FIND = 5;
+/** At a desk the buttons are a row of the terminal's keys at the foot of the view, this wide in all, each this wide. */
+export const DESK_KEYS_W = 206;
+const DESK_KEY_W = [34, 34, 76, 50];
 /** The helmet's creature search. */
 export const KEY_SKY_TRACKER = KEY_SKY + 900;
 /** The menu's nodes. */
@@ -449,12 +453,18 @@ export class SkyScreen implements Screen {
     } else hold(KEY_SKY_SURFACE, 0, 0, W, H);
     buildSky(f, m, W, H);
     if (this.note !== "") f.text(KEY_SKY + 5, f.left + m.insetL + 16, f.top + m.insetT + 48, 420, S_FEED_SMALL_LEFT, this.note.toUpperCase());
-    // The buttons down the right: at a desk the terminal shuts the view, and has a search of its own.
+    // The buttons down the right. At a desk the terminal shuts the view and has a search of its own, and the rest are a
+    // row of its keys in the corner of the strip at the view's foot, clear of the marks.
     const side = 40, bx = W - f.right - m.insetR - side - 12, by = f.top + m.insetT + 60;
     const words = ["+", "-", SKY_LOOKS[m.look]!.label, desk ? "MID" : "ME", "X", "SCAN"];
     const labels = ["Zoom in", "Zoom out", "Next look: plain, night, heat (V)", desk ? "Back over the eye (H)" : "Back over you (H)", "Close the view (Esc)", "Creature search"];
-    const shown = desk ? [B_IN, B_OUT, B_LOOK, B_BACK] : [B_IN, B_OUT, B_LOOK, B_BACK, B_FIND, B_CLOSE];
-    shown.forEach((b, i) => {
+    if (desk) {
+      let x = W - f.right - m.insetR - 12 - DESK_KEYS_W;
+      [B_IN, B_OUT, B_LOOK, B_BACK].forEach((b, i) => {
+        tekKey(f, KEY_SKY_BUTTON + b, x, H - f.bottom - 42, DESK_KEY_W[i]!, 30, words[b]!, b !== B_BACK || !m.follow).label = labels[b]!;
+        x += DESK_KEY_W[i]! + 4;
+      });
+    } else [B_IN, B_OUT, B_LOOK, B_BACK, B_FIND, B_CLOSE].forEach((b, i) => {
       const n = panelButton(f, KEY_SKY_BUTTON + b, bx, by + i * (side + 6), side, side, words[b]!, b !== B_BACK || !m.follow, b === B_FIND && finding);
       n.label = labels[b]!;
     });

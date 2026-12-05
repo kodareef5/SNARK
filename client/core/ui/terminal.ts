@@ -13,7 +13,7 @@ import { TERMINAL_BANDS, atDesk } from "../terminal-load.ts";
 import { uplinkOf } from "../uplink.ts";
 import { K_PANEL, type UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { SkyScreen } from "./sky-screen.ts";
+import { DESK_KEYS_W, SkyScreen } from "./sky-screen.ts";
 import { FabApp } from "./terminal-fab.ts";
 import { DeskEye } from "./terminal-sat.ts";
 import { StrikeApp, strikeDishes } from "./terminal-strike.ts";
@@ -243,11 +243,12 @@ export class TerminalScreen implements Screen {
       words(f, WAIT + 1, cx + vw / 2 - 160, cy + ch / 2 - 26, 320, TK_READ_BIG, v.open ? "ACQUIRING SIGNAL" : "OPENING THE VIEW");
       words(f, WAIT + 2, cx + vw / 2 - 160, cy + ch / 2 + 6, 320, TK_SMALL, "THE SKY EYE IS COMING OVER THE PLACE");
     }
-    const sy = B - 8 - 34;
-    glass(f, STRIP, cx + 12, sy, Math.min(vw - 24, 560), 30, TK_GLASS);
+    // The strip leaves the view's own keys their corner (sky-screen.ts DESK_KEYS_W).
+    const sy = B - 8 - 34, sw = Math.min(vw - 32 - DESK_KEYS_W, 560);
+    glass(f, STRIP, cx + 12, sy, sw, 30, TK_GLASS);
     const refusal = this.eye?.refusal ?? "";
     words(f, STRIP_WORDS, cx + 22, sy + 8, 180, eye.acquiring ? TK_WARN : TK_TEXT, `EYE · ${eye.words}`);
-    words(f, STRIP_WORDS + 1, cx + 210, sy + 8, Math.min(vw - 24, 560) - 210, refusal !== "" ? TK_WARN : TK_SMALL, refusal !== "" ? refusal : this.app === "strike" ? "CLICK TO AIM · DRAG PAN · WHEEL ZOOM" : "DRAG PAN · WHEEL ZOOM · V LOOK");
+    words(f, STRIP_WORDS + 1, cx + 210, sy + 8, sw - 210, refusal !== "" ? TK_WARN : TK_SMALL, refusal !== "" ? refusal : this.app === "strike" ? "CLICK TO AIM · DRAG PAN · WHEEL ZOOM" : "DRAG PAN · WHEEL ZOOM · V LOOK");
     if (this.app === "track") this.tracker.build(f, R - 8 - side, cy, side, ch, s, reg, this.view);
     else if (this.app === "strike") this.strike.build(f, R - 8 - side, cy, side, ch, s, this.view.centre());
   }
