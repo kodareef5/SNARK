@@ -5,7 +5,7 @@
 // pictures, are decided in video/faces.ts; the quads are written here.
 
 import { CHUNK_SIZE } from "../../../shared/coords.ts";
-import { SOURCE_OFF } from "../../../shared/video/source.ts";
+import { SOURCE_OFF, sourceMode } from "../../../shared/video/source.ts";
 import { SCREENS } from "../../../shared/video/clip.ts";
 import type { ScreenFace } from "../../../shared/video/face.ts";
 import type { CitySquare, CityStatics } from "../../../shared/world/city.ts";
@@ -127,7 +127,7 @@ export class FaceFinder {
 
   /** One face: kept in its place by distance where it is in reach, in view and turned to the eye. */
   private consider(cam: Camera, reach: FaceReach, ref: number, kind: number, x: number, y: number, z: number, yaw: number, source = 0): void {
-    if (source === SOURCE_OFF) return;
+    if (sourceMode(source) === SOURCE_OFF) return;
     const face = this.faces[kind];
     if (!face) return;
     const r = face.face, x0 = r[0], x1 = r[1], y0 = r[2], y1 = r[3], fz = r[4];

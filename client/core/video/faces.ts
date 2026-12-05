@@ -121,6 +121,8 @@ export const channelWall = (channelEpoch: number, epochTick: number, tick: numbe
 
 /** What one screen shows, kept while its type's state and its item hold. */
 interface Showing {
+  type: number;
+  tuned: number;
   source: number;
   key: number;
   item: number;
@@ -184,15 +186,19 @@ export class Programme {
     const s = states[type], lib = this.library, key = this.keys[type]!;
     let sh = this.shows.get(ref);
     const first = !sh;
-    sh ??= { source: 0, key: -1, item: -1, from: 0, until: -Infinity, before: -1, changed: -Infinity, seen: 0, busy: false };
+    sh ??= { type, tuned: -1, source: 0, key: -1, item: -1, from: 0, until: -Infinity, before: -1, changed: -Infinity, seen: 0, busy: false };
     sh.seen = this.frame;
     const use = busy && lib ? (lib.index.get(IN_USE_CLIP) ?? -1) : -1;
-    if (sh.source !== source || (sh.busy && use < 0)) sh.key = -1;
-    sh.source = source;
+    if (sh.type !== type || sh.source !== source || (sh.busy && use < 0)) sh.key = -1;
+    if (sh.key !== key) {
+      const index = sourceMode(source) === SOURCE_CHANNEL ? (lib?.byKey.get(sourceKey(source)) ?? -1) : -1;
+      sh.tuned = index >= 0 && lib!.channels[index]!.type === SCREENS[type] ? index : -1;
+      sh.type = type;
+      sh.source = source;
+    }
     sh.busy = use >= 0;
     let item = sh.item, from = sh.from, until = sh.until, time = 0;
-    const picked = sourceMode(source) === SOURCE_CHANNEL ? (lib?.byKey.get(sourceKey(source)) ?? -1) : -1;
-    const tuned = picked >= 0 && lib!.channels[picked]!.type === SCREENS[type];
+    const picked = sh.tuned, tuned = picked >= 0;
     this.streamRef = tuned ? -2 - picked : ref;
     const once = !tuned && !!s && (s.flags & SCREEN_ONCE) !== 0;
     const index = tuned ? picked : s?.channel ?? NO_CHANNEL;
@@ -254,6 +260,8 @@ interface Slot {
   /** The file whose frame its layer holds, "" for none. */
   shown: string;
   fresh: boolean;
+  layerFrame: number;
+  layer: number;
   uploadedAt: number;
   uploadedTime: number;
   starting: boolean;
@@ -503,7 +511,7 @@ export class FaceScreens {
         k = this.slots.findIndex((s) => !s.wanted && !s.file);
         if (k < 0) k = this.slots.findIndex((s) => !s.wanted);
         if (k < 0 && this.slots.length < MAX_VIDEOS && this.host) {
-          this.slots.push({ el: this.host.video(), ref: -1, file: "", shown: "", fresh: false, uploadedAt: -Infinity, uploadedTime: -1, starting: false, loads: 0, wanted: false });
+          this.slots.push({ el: this.host.video(), ref: -1, file: "", shown: "", fresh: false, layerFrame: -1, layer: -1, uploadedAt: -Infinity, uploadedTime: -1, starting: false, loads: 0, wanted: false });
           k = this.slots.length - 1;
         }
         if (k < 0) continue;
@@ -536,11 +544,16 @@ export class FaceScreens {
     if (!it.image) {
       const k = this.slotOf(ref, it.file), slot = k >= 0 ? this.slots[k]! : null;
       if (slot && slot.wanted) {
+        if (slot.layerFrame === this.frame && slot.layer >= 0) return slot.layer;
         const key = videoKey(k);
         let layer = this.layers.find(key, this.frame);
         if (layer < 0) layer = this.layers.take(key, this.frame, v.now);
         if (layer >= 0) this.videoFrame(slot, layer, lod, v, p);
-        if (layer >= 0 && slot.shown === it.file && this.layers.holds(layer)) return layer;
+        if (layer >= 0 && slot.shown === it.file && this.layers.holds(layer)) {
+          slot.layerFrame = this.frame;
+          slot.layer = layer;
+          return layer;
+        }
       }
     }
     return this.picture(it.image ? it.file : it.poster, v.now);
@@ -552,7 +565,7 @@ export class FaceScreens {
     if (el.readyState < HAVE_FRAME || el.videoWidth <= 0 || v.fps <= 0 || p.faceUploads >= MAX_FACE_UPLOADS) return;
     const moved = slot.fresh || (!el.requestVideoFrameCallback && el.currentTime !== slot.uploadedTime);
     if (!moved || v.now - slot.uploadedAt < 1000 / v.fps - 2) return;
-    this.upload(p, layer, el, true, el.videoWidth, el.videoHeight, Math.min(VIDEO_LEVELS, Math.max(1, 1 + Math.ceil(lod))));
+    this.upload(p, layer, el, true, el.videoWidth, el.videoHeight, slot.ref < 0 ? VIDEO_LEVELS : Math.min(VIDEO_LEVELS, Math.max(1, 1 + Math.ceil(lod))));
     slot.shown = slot.file;
     slot.fresh = false;
     slot.uploadedAt = v.now;

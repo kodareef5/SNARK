@@ -537,6 +537,7 @@ test("tuned sets share a decoder and layer while map TVs keep their programme", 
   const layers = screens.shows.slice(0, 3).map((s) => s.layer);
   expect(layers[0]).toBeGreaterThanOrEqual(0);
   expect(layers[0]).toBe(layers[1]);
+  expect(screens.shows[0]!.top).toBe(2);
   expect(layers[0]).not.toBe(layers[2]);
   expect([...p.faceVideo.slice(0, p.faceUploads)].filter(Boolean)).toHaveLength(2);
 });

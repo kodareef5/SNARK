@@ -17,7 +17,6 @@ import { orbLevel } from "../../client/core/render/screen-level.ts";
 import { FaceFinder, writeFace } from "../../client/core/render/screens.ts";
 import { skyFrame, theSky } from "../../client/core/render/sky.ts";
 import { FaceScreens, type FaceHost } from "../../client/core/video/faces.ts";
-import type { VideoLike } from "../../client/core/video/player.ts";
 import { SOURCE_CHANNEL, channelKey, sourceWord } from "../../shared/video/source.ts";
 import { SCREENS } from "../../shared/video/clip.ts";
 import type { ScreenFace } from "../../shared/video/face.ts";
@@ -37,7 +36,7 @@ function street(tvs = false): { structs: StructureStore; cam: Camera } {
   for (let k = 0; k < COUNT; k++) {
     const side = k % 2 === 0 ? 1 : -1;
     if (tvs) {
-      const ref = structs.add(1, 1000 + side * (0.7 + k % 5), 2, 1007 + (k >> 1) * 0.4, 32768, 1, 1);
+      const ref = structs.add(1, 1000 + side * (0.45 + (k % 5) * 0.25), 2, 1002.5 + (k >> 1) * 0.25, 32768, 1, 1);
       structs.setScreenSource(ref, sourceWord(SOURCE_CHANNEL, channelKey(`TV ${k % 3}`)));
     } else structs.add(1, 1000 + side * 22, 0, 1020 + k * 15, Math.round(((Math.PI + side * 0.35) / (2 * Math.PI)) * 65536) & 0xffff, 0, 1);
   }
@@ -55,7 +54,10 @@ const MANIFEST = {
 const host: FaceHost = {
   json: () => Promise.resolve(MANIFEST),
   image: (path) => Promise.resolve(path),
-  video: () => ({}) as VideoLike,
+  video: () => ({
+    src: "", preload: "none", currentTime: 0, playbackRate: 1, muted: true, paused: false, seeking: false, readyState: 2, videoWidth: 640, videoHeight: 360, error: null,
+    play: () => Promise.resolve(), pause() {}, load() {}, removeAttribute() {},
+  }),
   visible: () => true,
 };
 
@@ -63,14 +65,16 @@ const host: FaceHost = {
 async function codeMs(frames: number, tvs = false): Promise<number> {
   const faces = tvs ? TV_FACE : FACES, { structs, cam } = street(tvs), finder = new FaceFinder(faces), screens = new FaceScreens(), p = new FramePacket();
   const channels = Array.from({ length: 3 }, (_, k) => ({ ...MANIFEST.channels[0]!, name: `TV ${k}`, type: "tv", items: [`a${k}`, `a${k + 3}`] }));
-  screens.attach(tvs ? { ...host, json: async () => ({ ...MANIFEST, channels }) } : host);
+  const clips = MANIFEST.clips.map((c, i) => i % 3 === 0 ? c : { ...c, kind: "clip", seconds: 10, file: `${c.id}.mp4`, width: 640, height: 360 });
+  screens.attach(tvs ? { ...host, json: async () => ({ clips, channels }) } : host);
   const states = SCREENS.map((_, i) => ({ ...newScreenState(), manifest: "0123456789abcdef", show: SHOW_VIDEO, flags: SCREEN_FACING | SCREEN_FILL, channel: i === 1 ? 0 : 0xffff, epoch: 0 }));
   const view = { states, tick: 0, now: 0, option: true, pixel: cam.fovY / H, count: high.screens.count, layers: high.screens.layers, video: high.screens.video, fps: high.screens.fps, artIdle: true };
+  const world = { structs };
   const frame = (n: number): void => {
     p.beginFrame();
     view.now = n * 16.7;
     view.tick = n / 2;
-    const list = finder.find({ structs }, cam, high.screens);
+    const list = finder.find(world, cam, high.screens);
     screens.step(list, faces, view, p);
     for (let i = 0; i < list.count; i++) writeFace(p, list, i, faces[1]!, cam, screens.shows[i]!, 1);
   };
@@ -78,7 +82,8 @@ async function codeMs(frames: number, tvs = false): Promise<number> {
     frame(n);
     await new Promise((r) => setTimeout(r, 0));
   }
-  if (finder.list.count !== COUNT) throw new Error(`expected ${COUNT} faces, found ${finder.list.count}`);
+  if (tvs && screens.decoding !== 2) throw new Error(`expected two playing channels, found ${screens.decoding}`);
+  if (tvs && finder.list.count !== COUNT) throw new Error(`expected ${COUNT} faces, found ${finder.list.count}`);
   const t0 = performance.now();
   for (let n = 200; n < 200 + frames; n++) frame(n);
   return (performance.now() - t0) / frames;
