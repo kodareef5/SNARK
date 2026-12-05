@@ -16,6 +16,7 @@ import { CORE_CONTENT } from "../content/core.ts";
 import { contentFor, createHost, type Host } from "../server/host.ts";
 import type { Client } from "../server/game.ts";
 import { NODES_TOLD } from "../server/harvest.ts";
+import { skyAt } from "../server/open-sky.ts";
 import { settle } from "../server/place.ts";
 import { loadConfig, loadConfigFolder } from "../server/settings/config.ts";
 import { Rules } from "../server/settings/rules.ts";
@@ -190,6 +191,15 @@ t0 = performance.now();
 const centers = buildBases(world, reg);
 record(`place ${STRUCTURES} structures in ${BASES} bases`, performance.now() - t0, "ms");
 record("structures placed", world.structs.count, "");
+{
+  // A dish in the middle of a base, under its roofs: the broad phase finds them, so all nine rays are cast.
+  const [x, z] = centers[0]!;
+  const y = world.hf.heightAt(x, z) + 1;
+  const sky = skyAt(world, x, y, z);
+  t0 = performance.now();
+  for (let i = 0; i < 1000; i++) skyAt(world, x, y, z, -1, sky);
+  record(`one uplink's sky in a base, nine rays (${sky.clear} clear)`, (performance.now() - t0) / 1000, "ms", 0.25);
+}
 
 const dbPath = join(dir, "world.db");
 // More seats than ARK's 70, because the sizing target is 100 players.
