@@ -32,7 +32,7 @@ import {
   readInputs,
 } from "../shared/net/protocol.ts";
 import { CH_RELIABLE } from "../shared/net/transport.ts";
-import { BTN_AIR_REMOTE, BTN_SECONDARY, Body, stepBody, stepOut, stillJet, suitCoasting } from "../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, Body, stepBody, stepOut, stillJet, suitCoasting } from "../shared/sim/character.ts";
 import { stepVehicleBody } from "../shared/sim/vehicle-body.ts";
 import type { VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { cancelSportThrow } from "../shared/sim/sport-action.ts";
@@ -158,6 +158,8 @@ export class Players {
   private readonly apartBody = new Body();
   /** Buttons pressed for one step of a session's body standing apart: what starts its throw (server/play.ts). */
   readonly apartPress = new Map<Client, number>();
+  /** Whether R would recall the tame `c` plays (server/play.ts): then it is not the tame's own R. */
+  recalls: ((c: Client) => boolean) | null = null;
   /** A body standing apart loosed what was in its hand this tick, at the strike of its act. */
   readonly onApartFire = new Signal<[c: Client]>();
   private readonly handlers: (CommandHandler | null)[] = new Array(256).fill(null);
@@ -301,7 +303,7 @@ export class Players {
           // Its tribe is the survivor's, riding or not, as its client knows it (OWN_TRIBE).
           const team = c.ent >= 0 ? ents.team[c.ent]! : ents.team[e]!;
           world.blockers = seen ? this.blocking.inView(e, seen, b.x, b.y, b.z, moving.radius, team) : this.blocking.around(e, b.x, b.y, b.z, moving.radius, team);
-          if (combat && driving) stepCreature(world, b, c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons, c.pressed, world.reg.tamedMove[b.kind]!, combat, TICK_DT, true, c.closed || T - c.inputAt > INPUT_HOLD_TICKS);
+          if (combat && driving) stepCreature(world, b, c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons, c.pressed & ~((c.pressed & BTN_RELOAD) !== 0 && c.apart && this.recalls?.(c) ? BTN_RELOAD : 0), world.reg.tamedMove[b.kind]!, combat, TICK_DT, true, c.closed || T - c.inputAt > INPUT_HOLD_TICKS);
           else {
             stepBody(world, b, resting ? 0 : c.heldX, resting ? 0 : c.heldZ, resting ? b.yaw : c.heldYaw, c.heldPitch, resting ? 0 : c.heldButtons, moving, TICK_DT);
             punch = stepOut.punch;

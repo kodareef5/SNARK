@@ -33,6 +33,7 @@ export const TRILOBITE: readonly Def[] = [
     swimSpeed: 2,
     jumpSpeed: 2,
     turn: 180,
+    playable: true,
     temper: "flees",
     alarm: 12,
     carriable: true,

@@ -172,7 +172,7 @@ import type { MotionSource } from "./render/motion.ts";
 import { TOKEN_BYTES } from "../../shared/voice/packet.ts";
 import { CH_RELIABLE, CH_UNRELIABLE, type Connection } from "../../shared/net/transport.ts";
 import { EntityView, MAX_VIEW, POS_UNITS, VIEW_RING, ViewRing, dequantX, dequantY, readViewDelta, viewIndex, type MakePerson } from "../../shared/net/view.ts";
-import { BTN_AIR_REMOTE, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, MODE_SWIM, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, MODE_SWIM, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
 import { REACT_RULES } from "../../shared/sim/react.ts";
 import { B_CHEST, ZONE_NONE } from "../../shared/anim/human.ts";
 import { quatNlerp } from "../../shared/math/quat.ts";
@@ -1750,7 +1750,9 @@ export class ClientSession {
       const p = this.registry.tamedMove[this.own.kind] ?? this.move!;
       this.footBefore.copy(this.own);
       this.world!.blockers = this.gatherBlockers(t, p);
-      if (combat && this.driving >= 0) stepCreature(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, inp.yaw[i]!, inp.pitch[i]!, buttons, buttons & ~was, p, combat, TICK_DT, true, !pilot);
+      // R that recalls a played tame (play.ts) is not also its stance key, as the server has it (server/play.ts).
+      const recall = this.play.on && this.play.reach ? BTN_RELOAD : 0;
+      if (combat && this.driving >= 0) stepCreature(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, inp.yaw[i]!, inp.pitch[i]!, buttons, buttons & ~was & ~recall, p, combat, TICK_DT, true, !pilot);
       else {
         stepBody(this.world!, this.own, resting ? 0 : inp.moveX[i]!, resting ? 0 : inp.moveZ[i]!, resting ? this.own.yaw : inp.yaw[i]!, inp.pitch[i]!, buttons, p, TICK_DT);
         punch = stepOut.punch;

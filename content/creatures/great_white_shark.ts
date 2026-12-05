@@ -27,6 +27,7 @@ export const GREAT_WHITE_SHARK: readonly Def[] = [
         [1.15, 1.54, .31], [1.16, 1.04, .37], [1.16, .52, .34], [1.2, -.73, .25], [1.21, -1.03, .16]],
     } }, walkSpeed: 0, jumpSpeed: 0, turn: 62, strafe: false, sprintMul: 1.5, swimSpeed: 3.2, swimDepth: 1.62,
     camera: { height: 2.1, distance: 6, forward: .55, avoidBody: true },
+    playable: true,
     temper: "hunts", alarm: 12, sight: 22, leash: 48,
     fists: 38, bite: { harvest: "carrion", reach: 2.85, ticks: 36, lands: 15, stamina: 8 },
     combat: { primary: { name: "Bite", clip: "attack", socket: "bite",

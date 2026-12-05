@@ -13,7 +13,7 @@ import {
   CMD_CHAT, CMD_CLOCK, CMD_CLOSE, CMD_CORPSE, CMD_FAR, CMD_PLAY, OWN_PLAY, PLAY_LOOSE, PLAY_PLAY, RESULT_DENIED, RESULT_INVALID,
   RESULT_OK, SESSION_ALIVE,
 } from "../shared/net/protocol.ts";
-import { BALL_RELEASE, BALL_TICKS, KEEP_REACH } from "../shared/sim/balls.ts";
+import { BALL_RELEASE, BALL_TICKS, recallReach } from "../shared/sim/balls.ts";
 import { BTN_PRIMARY, BTN_RELOAD, MODE_WALK, stanceEye } from "../shared/sim/character.ts";
 import { F_ALIVE, F_HELD } from "../shared/sim/entities.ts";
 import { V_FOOD, V_HEALTH, V_TORPOR } from "../shared/sim/vitals.ts";
@@ -124,6 +124,7 @@ export class Play {
     });
     game.sessions.onBodyGone.on((c) => this.end(c, "body"));
     game.players.onApartFire.on((c) => this.strike(c));
+    game.players.recalls = (c) => this.mayRecall(c);
     // Away, a session talks, keeps time and shuts what it had open; what acts on a body or an inventory waits.
     game.players.allows.on((c, op) => !this.playing.has(c) || op === CMD_CHAT || op === CMD_CLOCK || op === CMD_CLOSE || op === CMD_FAR || op === CMD_PLAY || op === CMD_CORPSE);
     balls.playedBy = (e) => {
@@ -315,13 +316,19 @@ export class Play {
   }
 
   /** R while playing within the ball's reach: the body turns and throws its empty ball back at the tame. */
+  /** Whether R now would recall the tame `c` plays: its body holds an empty ball with the tame in reach and sight. */
+  mayRecall(c: Client): boolean {
+    const p = this.playing.get(c);
+    if (!p || p.recall !== 0 || this.ctx.world.tick <= p.began || c.ent < 0) return false;
+    const me = this.ctx.records.byPid.get(c.pid);
+    const slot = me ? this.ctx.heldSlot(me) : -1;
+    return slot >= 0 && this.ctx.world.reg.ballFull[this.ctx.items.inv(me!).item[slot]!] !== 0 && this.reaches(c.ent, p.e);
+  }
+
   private recall(c: Client, p: Playing): void {
-    const { world, records, items, game } = this.ctx;
-    const ents = world.ents, me = records.byPid.get(c.pid);
-    if (!me || c.ent < 0) return;
-    const slot = this.ctx.heldSlot(me);
-    if (slot < 0 || world.reg.ballFull[items.inv(me).item[slot]!] === 0) return;
-    if (!this.reaches(c.ent, p.e)) return;
+    const { world, game } = this.ctx;
+    const ents = world.ents;
+    if (!this.mayRecall(c)) return;
     const b = c.ent, dx = ents.x[p.e]! - ents.x[b]!, dz = ents.z[p.e]! - ents.z[b]!;
     const eye = ents.y[b]! + stanceEye(world.reg.move[ents.kind[b]!]!, ents.stance[b]!);
     const mid = ents.y[p.e]! + world.reg.bodyHeight[ents.kind[p.e]!]! / 2;
@@ -339,7 +346,8 @@ export class Play {
     const tx = ents.x[e]!, ty = ents.y[e]! + reg.bodyHeight[ents.kind[e]!]! / 2, tz = ents.z[e]!;
     const dx = tx - ex, dy = ty - ey, dz = tz - ez, d = Math.hypot(dx, dy, dz);
     const r = reg.bodyRadius[ents.kind[e]!]!;
-    if (d - r > KEEP_REACH) return false;
+    const def = reg.defs[ents.kind[e]!];
+    if (d - r > recallReach(def?.type === "species" && def.aquatic === true)) return false;
     if (d < 1e-3) return true;
     const hit = castWorld(world, ex, ey, ez, dx / d, dy / d, dz / d, Math.max(0, d - r));
     return hit === HIT_NONE || rayHit.t >= d - r;

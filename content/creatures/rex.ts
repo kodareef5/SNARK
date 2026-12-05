@@ -32,6 +32,7 @@ export const REX: readonly Def[] = [
     walkSpeed: 2.8, sprintMul: 3, swimSpeed: 3, turn: 49, strafe: false, jumpSpeed: 0,
     fists: 62, bite: { harvest: "carrion", reach: 6.2, ticks: 23, lands: 10, stamina: 12 },
     roar: { range: 12, maxDrag: 200, cooldown: 8, immunity: 12, interrupt: 1 },
+    playable: true,
     temper: "hunts", sight: 32, leash: 75, takes: { bullet: .7 },
     slots: 200, keeps: 4, torporDrain: .725, killXp: 120,
     taming: { a0: 3450, a1: 150, foodBase: .002314, proneMult: 180.0634, k: 1.25 },

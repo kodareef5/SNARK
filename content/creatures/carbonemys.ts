@@ -20,6 +20,7 @@ export const CARBONEMYS: readonly Def[] = [
     footprint: { back: -1.2, front: 1.3, radius: 1.1, head: { ahead: 2.1, up: 1.1, radius: 0.4 } },
     walkSpeed: 1.05, sprintMul: 2, swimSpeed: 3.2, turn: 62, strafe: false, jumpSpeed: 0,
     fists: 13, bite: { harvest: "berries", reach: 2.7, ticks: 24, lands: 12, stamina: 6 },
+    playable: true,
     temper: "defends", alarm: 12, leash: 30, defendsEgg: true,
     // A turtle: cold-blooded, barely there in a visor's heat view (D1081).
     blood: "cold",

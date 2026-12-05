@@ -131,3 +131,28 @@ test("a tame held on a horn ends play", () => {
   expect(c.drive).toBe(-1);
   expect(notices(ada, from)).toContain("Something has hold of Bitey.");
 });
+
+test("a stego's R changes its stance away from the body and recalls it beside it", () => {
+  const { h, ada, rec, pilot, c, me } = kept({ species: "stego" });
+  const e = throwToPlay(h, pilot, c), ents = h.world.ents, body = h.ent(ada);
+  pilot.pitch = 0;
+  pilot.yaw = 0;
+  pilot.moveZ = 1;
+  h.run(3000);
+  pilot.moveZ = 0;
+  h.run(500);
+  const mode = ents.creatureMode[e]!;
+  press(h, pilot, BTN_RELOAD);
+  h.run(1500);
+  expect(ents.creatureMode[e]).not.toBe(mode);
+  expect(h.host.play.plays(c)).toBe(true);
+
+  runTo(h, pilot, e, ents.x[body]!, ents.z[body]!, h.world.reg.bodyRadius[ents.kind[e]!]! + 2.5);
+  const before = ents.creatureMode[e]!, corrections = ada.stats.corrections + ada.stats.stateCorrections;
+  press(h, pilot, BTN_RELOAD);
+  h.run(300);
+  expect(ents.creatureMode[e]).toBe(before);
+  h.run(1500);
+  expect([h.host.play.plays(c), inHand(h, me), entOf(h, rec)]).toEqual([false, FULL, -1]);
+  expect(ada.stats.corrections + ada.stats.stateCorrections - corrections).toBeLessThanOrEqual(1);
+});

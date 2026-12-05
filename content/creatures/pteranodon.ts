@@ -91,6 +91,7 @@ export const PTERANODON: readonly Def[] = [
     fists: 18,
     bite: { reach: 1.8, ticks: 20, lands: 8, stamina: 5 },
     // Skittish: it flies from harm, and its kind turn on whoever takes their egg.
+    playable: true,
     temper: "flees",
     defendsEgg: true,
     // Others on the ground near one that is hurt take fright with it, stand through their startle and fly off: the

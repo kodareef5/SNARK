@@ -20,10 +20,11 @@ export const FULL = id("soul_ball_full");
 export type Pilot = Harness["pilots"][number];
 
 /**
- * Ada with cheats on level ground, a raptor of hers kept in the soul ball in her hand, the throw armed to play. `mates`
- * join her tribe before she has the raptor; `others` stand by in no tribe of hers. All stand a few metres east of her.
+ * Ada with cheats on level ground, a raptor of hers (or a `species`) kept in the soul ball in her hand, the throw armed
+ * to play. `mates` join her tribe before she has the tame; `others` stand by in no tribe of hers. All stand a few metres
+ * east of her.
  */
-export function kept(opts: { arm?: boolean; mates?: string[]; others?: string[]; dbPath?: string } = {}) {
+export function kept(opts: { arm?: boolean; mates?: string[]; others?: string[]; dbPath?: string; species?: string } = {}) {
   const h = new Harness({}, 1, 60, { dev: true, ...(opts.dbPath ? { dbPath: opts.dbPath } : {}) });
   const ada = h.join("ada");
   const by = new Map<string, ClientSession>();
@@ -49,14 +50,24 @@ export function kept(opts: { arm?: boolean; mates?: string[]; others?: string[];
   h.run(700);
   const me = h.host.records.byPid.get(h.client(ada)!.pid)!;
   const pilot = h.pilots[0]!;
-  const e = h.host.spawnCreature("core:raptor", at.x, at.z + 4, 12);
+  const kind = id(opts.species ?? "raptor"), ahead = 3 + reg.bodyRadius[kind]!;
+  let e = -1;
+  for (let k = 0; k < 6 && e < 0; k++) e = h.host.spawnCreature(`core:${opts.species ?? "raptor"}`, at.x + (k % 3 - 1), at.z + ahead + Math.floor(k / 3), 12);
+  expect(e).toBeGreaterThanOrEqual(0);
   const rec = h.host.records.byPid.get(h.world.ents.pid[e]!)!;
   h.host.taming.give(rec, me, 0.75);
   rec.name = "Bitey";
   rec.stance = 0;
   h.run(100);
-  lookAt(h, ada, pilot, e);
-  click(h, pilot);
+  // Each tame holds still to be aimed at.
+  h.host.creatures.mind.stay(e, 0xffffffff);
+  // A pit bull comes as a pup and bonded at heel; this one is grown and told to stay, so it holds still to be aimed at.
+  rec.grown = h.world.ents.grown[e] = 0;
+  rec.follow = 0;
+  for (let tries = 0; tries < 3 && rec.stored === 0; tries++) {
+    lookAt(h, ada, pilot, h.host.records.entOf.get(rec.pid)!);
+    click(h, pilot);
+  }
   expect(rec.stored).toBeGreaterThan(0);
   if (opts.arm !== false) expect(send(h, ada, CMD_PLAY, (w) => w.u8(PLAY_PLAY))).toBe(RESULT_OK);
   pilot.yaw = 0;
@@ -64,11 +75,12 @@ export function kept(opts: { arm?: boolean; mates?: string[]; others?: string[];
   return { h, ada, at, me, rec, pilot, c: h.client(ada)!, by };
 }
 
-export function lookAt(h: Harness, s: ClientSession, pilot: Pilot, e: number): void {
+/** Looks at the body `e` from where she stands, at `up` of its height. */
+export function lookAt(h: Harness, s: ClientSession, pilot: Pilot, e: number, up = 0.5): void {
   const ents = h.world.ents, me = h.ent(s);
   const dx = ents.x[e]! - ents.x[me]!, dz = ents.z[e]! - ents.z[me]!;
   pilot.yaw = Math.atan2(dx, dz);
-  pilot.pitch = Math.atan2(ents.y[e]! + reg.bodyHeight[ents.kind[e]!]! / 2 - (ents.y[me]! + 1.62), Math.hypot(dx, dz));
+  pilot.pitch = Math.atan2(ents.y[e]! + reg.bodyHeight[ents.kind[e]!]! * up - (ents.y[me]! + 1.62), Math.hypot(dx, dz));
   h.run(200);
 }
 

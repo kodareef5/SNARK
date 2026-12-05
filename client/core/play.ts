@@ -5,7 +5,7 @@
 import type { Registry } from "../../shared/content/registry.ts";
 import { handleGen, handleIndex } from "../../shared/ids.ts";
 import { CMD_PLAY, OWN_PLAY, PLAY_LOOSE, PLAY_PLAY, RESULT_OK } from "../../shared/net/protocol.ts";
-import { KEEP_REACH } from "../../shared/sim/balls.ts";
+import { recallReach } from "../../shared/sim/balls.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import { HIT_NONE, castWorld, rayHit } from "../../shared/world/ray.ts";
 import { keptName, loosePrompt, type Kept } from "./balls.ts";
@@ -115,7 +115,8 @@ export function recallReaches(s: ClientSession, r: RemoteSample, world: Collisio
   const t = s.own, kind = s.bodyKind;
   const dx = t.x - ex, dy = t.y + reg.bodyHeight[kind]! / 2 - ey, dz = t.z - ez, d = Math.hypot(dx, dy, dz);
   const radius = reg.bodyRadius[kind]!;
-  if (d - radius > KEEP_REACH) return false;
+  const def = reg.defs[kind];
+  if (d - radius > recallReach(def?.type === "species" && def.aquatic === true)) return false;
   if (d < 1e-3) return true;
   const hit = castWorld(world, ex, ey, ez, dx / d, dy / d, dz / d, Math.max(0, d - radius));
   return hit === HIT_NONE || rayHit.t >= d - radius;
