@@ -71,6 +71,7 @@ export interface FaceItem {
   readonly id: string;
   readonly file: string;
   readonly poster: string;
+  readonly pictureKey: string;
   readonly aspect: number;
   readonly seconds: number;
   readonly image: boolean;
@@ -97,7 +98,7 @@ export function readLibrary(json: unknown): FaceLibrary | null {
     if (!c || typeof c.id !== "string" || typeof c.poster !== "string" || typeof c.file !== "string" || !(Number(c.width) > 0) || !(Number(c.height) > 0) || (!image && !(Number(c.seconds) > 0))) return null;
     timed.set(c.id, { id: c.id, seconds: image ? 0 : Number(c.seconds), image });
     index.set(c.id, i);
-    return { id: c.id, file: c.file, poster: c.poster, aspect: Number(c.width) / Number(c.height), seconds: image ? 0 : Number(c.seconds), image, track: base64Bytes(typeof c.colours === "string" ? c.colours : "") };
+    return { id: c.id, file: c.file, poster: c.poster, pictureKey: "i" + (image ? c.file : c.poster), aspect: Number(c.width) / Number(c.height), seconds: image ? 0 : Number(c.seconds), image, track: base64Bytes(typeof c.colours === "string" ? c.colours : "") };
   });
   const channels = Array.isArray(m.channels) ? (m.channels as Channel[]).filter((c) => c && typeof c.name === "string" && Array.isArray(c.items) && Number.isFinite(c.epoch)) : [];
   const byKey = new Map<number, number>();
@@ -533,7 +534,7 @@ export class FaceScreens {
     out.wipe = this.wipe[i]!;
     // The picture before is shown where the card still holds it, and its mean colour where it does not; dark where there was none.
     const was = out.wipe < 1 && before >= 0 && lib ? lib.items[before] : null;
-    out.before = was ? this.resident(was.image ? was.file : was.poster) : -1;
+    out.before = was ? this.resident(was.pictureKey) : -1;
     out.topBefore = out.before >= 0 ? this.layers.top[out.before]! : 0;
     out.meanBefore = was ? this.meanOf(was, was.seconds) : 0;
     pictureCrop(was ? was.aspect : 1, aspect, fill, out.cropBefore);
@@ -544,19 +545,17 @@ export class FaceScreens {
     if (!it.image) {
       const k = this.slotOf(ref, it.file), slot = k >= 0 ? this.slots[k]! : null;
       if (slot && slot.wanted) {
-        if (slot.layerFrame === this.frame && slot.layer >= 0) return slot.layer;
+        if (slot.layerFrame === this.frame) return slot.layer;
         const key = videoKey(k);
         let layer = this.layers.find(key, this.frame);
         if (layer < 0) layer = this.layers.take(key, this.frame, v.now);
         if (layer >= 0) this.videoFrame(slot, layer, lod, v, p);
-        if (layer >= 0 && slot.shown === it.file && this.layers.holds(layer)) {
-          slot.layerFrame = this.frame;
-          slot.layer = layer;
-          return layer;
-        }
+        slot.layerFrame = this.frame;
+        slot.layer = slot.shown === it.file && this.layers.holds(layer) ? layer : this.picture(it, v.now);
+        return slot.layer;
       }
     }
-    return this.picture(it.image ? it.file : it.poster, v.now);
+    return this.picture(it, v.now);
   }
 
   /** Puts slot `slot`'s frame in `layer` where it is new and the frames a second allow. */
@@ -572,15 +571,15 @@ export class FaceScreens {
     slot.uploadedTime = el.currentTime;
   }
 
-  /** The layer holding the picture at `path`, or -1. */
-  private resident(path: string): number {
-    const k = this.layers.find(`i${path}`, this.frame);
+  /** The layer holding this picture key, or -1. */
+  private resident(key: string): number {
+    const k = this.layers.find(key, this.frame);
     return this.layers.holds(k) ? k : -1;
   }
 
-  /** The layer holding the picture at `path`, asked for where none does; -1 until it has come. */
-  private picture(path: string, now: number): number {
-    return this.loads.want(`i${path}`, path, FACE_WIDE, FACE_HIGH, this.frame, now);
+  /** The layer holding the item’s still or poster. A missing picture is requested once. */
+  private picture(it: FaceItem, now: number): number {
+    return this.loads.want(it.pictureKey, it.image ? it.file : it.poster, FACE_WIDE, FACE_HIGH, this.frame, now);
   }
 
   private upload(p: FramePacket, layer: number, source: unknown, video: boolean, width: number, height: number, made: number): void {

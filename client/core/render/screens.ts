@@ -136,12 +136,13 @@ export class FaceFinder {
     // The face's middle, camera-relative, and the way it faces: local +z is (sin yaw, cos yaw).
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
     const px = x + mx * c + fz * s - cam.x, py = y + my - cam.y, pz = z - mx * s + fz * c - cam.z;
-    const d = Math.hypot(px, py, pz);
-    if (d >= range || s * px + c * pz >= 0) return;
+    const squared = px * px + py * py + pz * pz;
+    if (range <= 0 || squared >= range * range || s * px + c * pz >= 0) return;
     const hw = (x1 - x0) / 2, hh = (y1 - y0) / 2, ex = Math.abs(hw * c), ez = Math.abs(hw * s);
     if (!cam.boxVisible(px - ex, py - hh, pz - ez, px + ex, py + hh, pz + ez)) return;
     const list = this.list;
     list.seen++;
+    const d = Math.sqrt(squared);
     // Kept in order, nearest first: where it goes, the rest moved one along.
     let at = list.count;
     while (at > 0 && list.distance[at - 1]! > d) at--;

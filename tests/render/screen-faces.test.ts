@@ -528,6 +528,12 @@ test("tuned sets share a decoder and layer while map TVs keep their programme", 
   await settle();
   screens.step(list, FACES, { ...v, now: 16 }, p);
   expect(host.videos).toHaveLength(2);
+  await settle();
+  p.beginFrame();
+  screens.step(list, FACES, { ...v, now: 32 }, p);
+  expect(screens.shows[0]!.layer).toBeGreaterThanOrEqual(0);
+  expect(screens.shows[1]!.layer).toBe(screens.shows[0]!.layer);
+  expect(p.faceVideo[0]).toBe(0);
   for (const el of host.videos) {
     Object.assign(el, { readyState: 2, videoWidth: 640, videoHeight: 360 });
     el.tick();
