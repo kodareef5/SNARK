@@ -9,8 +9,10 @@ import { SEARCH_WAIT } from "../../server/search.ts";
 import { foundOf, search, spotFound, tameList, type FindAsk } from "../../client/core/found.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { SpeciesDef } from "../../shared/content/defs.ts";
-import { CMD_SEARCH, CMD_STRUCT, RESULT_BUSY, RESULT_COOLDOWN, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_OK, RESULT_WAIT } from "../../shared/net/protocol.ts";
-import { SEARCH_SPOT, SEX_FEMALE, TAME_STAYING, WHOSE_ALLY, WHOSE_ENEMY, WHOSE_OWN, WHOSE_WILD, writeFind } from "../../shared/net/found.ts";
+import { CMD_SEARCH, CMD_STRUCT, OWN_FOUND, RESULT_BUSY, RESULT_COOLDOWN, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_OK, RESULT_WAIT } from "../../shared/net/protocol.ts";
+import { SEARCH_SPOT, SEX_FEMALE, TAME_STAYING, WHOSE_ALLY, WHOSE_ENEMY, WHOSE_OWN, WHOSE_WILD, writeFind, writeRow, writeTameTail, writeTamesHead } from "../../shared/net/found.ts";
+import { BitReader, BitWriter } from "../../shared/net/codec.ts";
+import { ownKinds } from "../../client/core/readers.ts";
 import { F_ALIVE, F_PLAYER, F_PROP } from "../../shared/sim/entities.ts";
 import { STRUCT_LIGHT } from "../../shared/world/upkeep.ts";
 import { setDown } from "../fixtures/device-kinds.ts";
@@ -385,4 +387,22 @@ artTest("a survivor at a desk in signal searches with no helmet, and not once sh
   expect(h.host.rest.seatedAt(h.client(ada!)!)).toBe(-1);
   expect(send(h, ada!, CMD_SEARCH, (w) => writeFind(w, { ...ANY, ...at }))).toBe(RESULT_DENIED);
   h.host.shutdown();
+});
+
+test("a tame list of many pages is taken whole once its last page comes", () => {
+  const s = {} as ClientSession;
+  const page = (n: number, last: boolean, from: number): void => {
+    const w = new BitWriter(4096);
+    writeTamesHead(w, 77, n, last, 2);
+    for (const k of [from, from + 1]) {
+      writeRow(w, k, 3, 10, false, WHOSE_OWN, k, 0);
+      writeTameTail(w, TAME_STAYING, `t${k}`);
+    }
+    expect(ownKinds.read(OWN_FOUND, s, new BitReader(w.bytes()))).toBe(true);
+  };
+  page(0, false, 1);
+  expect(foundOf(s).tames).toEqual([]);
+  page(1, true, 3);
+  expect(foundOf(s).tames.map((t) => [t.handle, t.name])).toEqual([[1, "t1"], [2, "t2"], [3, "t3"], [4, "t4"]]);
+  expect(foundOf(s).tamesTick).toBe(77);
 });
