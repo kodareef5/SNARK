@@ -2593,7 +2593,7 @@ export class ClientSession {
       // metres it had gone if it has ended. One with no speed is a shot that ended `ended` metres along its way.
       let last = 0;
       for (let n = r.u8(); n > 0 && !r.overflow; n--) {
-        readBolt(r, last);
+        readBolt(r, last, this.registry.saddleAmmo);
         last = bolt.ammo;
         const def = this.registry.defs[bolt.ammo];
         // A round of no ammunition this client knows: the message is not what it seems, and no more of it is read.

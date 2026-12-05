@@ -356,7 +356,7 @@ export class Shots {
 
   constructor(reg: Registry, pack?: Pack) {
     this.reg = reg;
-    for (const pulse of reg.saddlePulse) if (pulse) this.sourceOfAmmo[pulse.ammo] = SOURCE_SADDLE;
+    for (const ammo of reg.saddleAmmo) this.sourceOfAmmo[ammo] = SOURCE_SADDLE;
     this.tekImpacts = new TekImpacts(tekWallKinds(reg.index));
     if (pack) this.name(new Assets(reg, pack));
   }

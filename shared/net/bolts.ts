@@ -1,6 +1,5 @@
 // EVENT_BOLTS batches each tick’s rounds of one ray, each with the entity that fired it. A bullet is a round with no speed.
 
-import { HANDLE_INDEX_BITS, HANDLE_INDEX_MASK } from "../ids.ts";
 import type { BitReader, BitWriter } from "./codec.ts";
 
 /** Rounds one message holds. */
@@ -36,8 +35,8 @@ export const BOLT_SILENCED = 1, BOLT_WET = 2, BOLT_MINE = 4;
 /** Steps of the share of its ammunition's speed a round left at, for one that left slower: a bow not fully drawn, a shot under water. */
 const SLOW = 255;
 const BOLT_SHOOTER = 8;
-/** A second aperture shares the shooter's varint, above its entity index. */
-export const BOLT_SECOND_BARREL = 1 << HANDLE_INDEX_BITS;
+/** Paired saddle ammunition names its second aperture in the silencer bit. */
+export const BOLT_SECOND_BARREL = BOLT_SILENCED;
 
 /** A round's start and way as the message says them, worked out once for all who are told: x, y, z, yaw, pitch. */
 export function packBolt(x: number, y: number, z: number, dx: number, dy: number, dz: number, out: Uint32Array, at: number): void {
@@ -92,17 +91,17 @@ export function writeBolt(w: BitWriter, packed: Uint32Array, at: number, ammo: n
 }
 
 /** Reads one round into `bolt`. `last` as for writeBolt. */
-export function readBolt(r: BitReader, last: number): void {
+export function readBolt(r: BitReader, last: number, saddleAmmo: ReadonlySet<number>): void {
   readStart(r, bolt);
   bolt.ammo = r.bool() ? last : r.u16();
   bolt.back = r.bits(4);
   const flags = r.bits(4);
-  bolt.silenced = (flags & BOLT_SILENCED) !== 0;
+  const saddle = saddleAmmo.has(bolt.ammo);
+  bolt.silenced = !saddle && (flags & BOLT_SILENCED) !== 0;
+  bolt.barrel = saddle && (flags & BOLT_SECOND_BARREL) !== 0 ? 1 : 0;
   bolt.wet = (flags & BOLT_WET) !== 0;
   bolt.mine = (flags & BOLT_MINE) !== 0;
   bolt.speed = r.bool() ? r.bits(8) / SLOW : 1;
   bolt.ended = r.bool() ? r.bits(ENDED_BITS) / ENDED : 0;
-  const source = flags & BOLT_SHOOTER ? r.varint() : -1;
-  bolt.shooter = source < 0 ? -1 : source & HANDLE_INDEX_MASK;
-  bolt.barrel = source >= BOLT_SECOND_BARREL ? 1 : 0;
+  bolt.shooter = flags & BOLT_SHOOTER ? r.varint() : -1;
 }

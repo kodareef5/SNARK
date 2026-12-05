@@ -191,6 +191,7 @@ export class Projectiles {
   private toShooter = false;
   /** While a vehicle's gun fires: the vehicle's entity, which the round names as its shooter. -1 otherwise. */
   private firing = -1;
+  private secondBarrel = false;
   /**
    * The rounds of one ray fired since they were last told, told together (EVENT_BOLTS): where each left on the ground and
    * where its way ends there; its start and way as the message says them; then its ammunition, the whole ticks since it
@@ -788,7 +789,7 @@ export class Projectiles {
     packBolt(ox, oy, oz, d[0]!, d[1]!, d[2]!, this.toldPacked, n * 5);
     this.toldAmmo[n] = ammo;
     this.toldBack[n] = Math.min(255, Math.round(back));
-    this.toldFlags[n] = flags;
+    this.toldFlags[n] = flags | (this.secondBarrel ? BOLT_SECOND_BARREL : 0);
     this.toldBy[n] = c.id;
     this.toldShooter[n] = this.firing >= 0 ? this.firing : c.ent;
     this.toldEcho[n] = this.toShooter ? 1 : 0;
@@ -1179,13 +1180,15 @@ export class Projectiles {
     this.lastShot.hits = 0;
     this.silencedShot = false;
     this.toShooter = true;
-    this.firing = vehicle | (barrel === 1 ? BOLT_SECOND_BARREL : 0);
+    this.firing = vehicle;
+    this.secondBarrel = barrel === 1;
     try {
       if (this.ctx.world.reg.ammoSpeed[ammo]! > 0) this.flight(c, rec, weapon, 0, ammo, 1, ox, oy, oz, d, view);
       else this.ray(c, rec, weapon, 0, ammo, ox, oy, oz, d, view);
     } finally {
       this.toShooter = false;
       this.firing = -1;
+      this.secondBarrel = false;
     }
   }
 
