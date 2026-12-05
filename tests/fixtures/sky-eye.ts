@@ -1,5 +1,5 @@
 // A desk's sky eye for the tests (server/sky-eye.ts): a flat map 1,024 m on a side, a tribe with a lit uplink and a desk
-// beside its founder, the seat the desk lane will give stood in by `sit`, and a stranger of another tribe. What the
+// beside its founder, the desk's seat stood in by `sit` (or the real one, by `realSeats`), and a stranger of another tribe. What the
 // founder's client is sent is what the tests read: its view, its rows and the events written to its connection.
 
 import uplink from "../../modules/uplink.ts";
@@ -69,6 +69,8 @@ export interface EyeCamp {
   eye(s: ClientSession, x: number, z: number, f: number): number;
   /** Puts a server setting as an admin would, ada a stranger's viewer again after. */
   setting(name: string, value: string | number | boolean): void;
+  /** Gives the eye the desk lane's seat (server/rest.ts) in place of `sit`'s. */
+  realSeats(): void;
 }
 
 /** A desk of `team` at (x, z). */
@@ -90,6 +92,7 @@ export function eyeCamp(o: CampOptions = {}): EyeCamp {
   const blues = record(h, bob).team;
   me.admin = false;
   const seats = new Map<Client, number>();
+  const real = h.host.skyEye.operating;
   h.host.skyEye.operating = (who) => seats.get(who) ?? -1;
   seats.set(me, desk);
   const events: number[] = [];
@@ -109,6 +112,7 @@ export function eyeCamp(o: CampOptions = {}): EyeCamp {
       me.admin = false;
       if (said.some((l) => /unknown|cannot|refused|not /i.test(l))) throw new Error(said.join(" / "));
     },
+    realSeats: () => void (h.host.skyEye.operating = real),
   };
 }
 

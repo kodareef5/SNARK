@@ -13,9 +13,9 @@ import { house } from "../fixtures/house.ts";
 import { HOME, deskAt, eyeCamp, held, holdsRow, lookAt, stand, type EyeCamp } from "../fixtures/sky-eye.ts";
 import { record, restart, survivor, until } from "../kit/kit.ts";
 
-/** Whether `c`'s founder has no eye: none held, none told, none counted. */
+/** Whether `c`'s founder has no eye: none held, none counted, and her client told so while it is connected. */
 function shut(c: EyeCamp): boolean {
-  return c.h.server.eyes.holder(c.me) === null && eyeOf(c.ada).state === EYE_CLOSED && c.h.host.skyEye.count === 0;
+  return c.h.server.eyes.holder(c.me) === null && c.h.host.skyEye.count === 0 && (c.me.closed || eyeOf(c.ada).state === EYE_CLOSED);
 }
 
 test("each cause drops the eye the tick it holds, and nothing brings it back", () => {
@@ -32,9 +32,9 @@ test("each cause drops the eye the tick it holds, and nothing brings it back", (
       lookAt(c, 700, 700);
       cause(c);
       c.h.run(100);
-      expect([what, c.h.server.eyes.holder(c.me), c.h.host.skyEye.count]).toEqual([what, null, 0]);
+      expect([what, shut(c)]).toEqual([what, true]);
       c.h.run(3000);
-      expect([what, c.h.server.eyes.holder(c.me), c.h.host.skyEye.count]).toEqual([what, null, 0]);
+      expect([what, shut(c)]).toEqual([what, true]);
     } finally {
       c.h.host.shutdown();
     }

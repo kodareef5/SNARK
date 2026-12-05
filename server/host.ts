@@ -60,12 +60,12 @@ import { VehicleContacts } from "./vehicle-contacts.ts";
 import { Entangle } from "./entangle.ts";
 import { Breeding } from "./breeding.ts";
 import { Emotes } from "./emote.ts";
-import { EMOTE_NUMBER } from "../shared/anim/emotes.ts";
+import { CHAINS, EMOTE_NUMBER } from "../shared/anim/emotes.ts";
 import { Experience } from "./experience.ts";
 import { Carry } from "./carry.ts";
 import { Corpses } from "./corpses.ts";
 import { CorpseReplication } from "./corpse-motion.ts";
-import { CMD_AIR_SUPPORT, CMD_CLOCK, CMD_CORPSE, IMPACT_BLAST, IMPACT_SHOT, OWN_COMPANION, OWN_PEOPLE } from "../shared/net/protocol.ts";
+import { CMD_AIR_SUPPORT, CMD_CLOCK, CMD_CORPSE, CMD_EYE, RESULT_RATE, IMPACT_BLAST, IMPACT_SHOT, OWN_COMPANION, OWN_PEOPLE } from "../shared/net/protocol.ts";
 import { PeopleStore } from "./people/store.ts";
 import { Creative, NO_GROUPS } from "./creative.ts";
 import { Balls } from "./balls.ts";
@@ -2753,8 +2753,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   sight.fromSky = (c) => game.eyes.holder(c)?.sky === true;
   sight.covered = (x, y, z) => !skySight.skyOpenAt(x, y, z);
   const skyEye = new SkyEyes({ world, game, records, coverage, sky: skySight, hold: (k) => gaze.hold(k), letGo: (k) => gaze.letGo(k), log: (team, text) => void tribes.writeLog(team, text) });
-  const seated = rest as unknown as { seatedAt?(c: Client): number };
-  skyEye.operating = (c) => seated.seatedAt?.(c) ?? -1;
+  // Getting up shuts the eye as the chair's exit begins, not once it ends.
+  skyEye.operating = (c) => (emotes.playingOf(c.ent) === CHAINS.desk.exit ? -1 : rest.seatedAt(c));
+  // The desk's hook moves the mouse on RESULT_OK; a jump answered RATE still pans the eye there.
+  game.players.onDone.on((c, op, code) => void (op === CMD_EYE && code === RESULT_RATE && rest.deskActivity(c, "mouse")));
   combat.onHarm.on((victim, points) => void (points > 0 && skyEye.harmed(victim.pid)));
   world.trust.alliances.changed.on(teams => {
     for (const c of game.clients) if (c?.active && !c.closed && teams.has(records.byPid.get(c.pid)?.team ?? 0)) game.replication.refillAll(c);

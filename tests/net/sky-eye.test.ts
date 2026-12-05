@@ -13,7 +13,9 @@ import { GONE_BLAST, GONE_TAKEN } from "../../shared/world/structures.ts";
 import { skyEye } from "../fixtures/eye.ts";
 import { strangerShell } from "../fixtures/fields.ts";
 import { takeInHand } from "../fixtures/gather.ts";
+import { IDLE, MOUSE, deskArt, until as playing, use } from "../fixtures/desk-seat.ts";
 import { house } from "../fixtures/house.ts";
+import { artTest } from "../fixtures/needs-art.ts";
 import { HOME, deskAt, eyeCamp, held, holdsRow, lookAt, stand, type EyeCamp } from "../fixtures/sky-eye.ts";
 import { id, look, press, record, send, survivor, until } from "../kit/kit.ts";
 
@@ -252,7 +254,7 @@ test("a furnishing under a roof in no room is withheld from the sky and sent onc
 
 test("a shot fired indoors is not shown to the eye, and one fired in the open is", () => {
   const c = at();
-  const { h, ada, bob } = c;
+  const { h, bob } = c;
   takeInHand(h, bob, id("pistol"));
   expect(until(h, () => bob.own.rounds > 0, 10)).toBe(true);
   const shots = (): number => c.events.filter((k) => k === EVENT_SHOT || k === EVENT_BOLTS || k === EVENT_ROCKET).length;
@@ -319,4 +321,26 @@ test("her base is whole on the eye's return, and none of its chunks is sent agai
   h.run(3000);
   expect([current(), h.server.stats.chunkBytes - sent]).toEqual([true, 0]);
   home(c);
+});
+
+artTest("seated at the desk for real, her eye moves her mouse hand, and standing up shuts it", () => {
+  const c = eyeCamp({ host: deskArt });
+  const { h, ada, me } = c;
+  try {
+    c.realSeats();
+    expect(c.eye(ada, 600, 600, 200)).toBe(RESULT_DENIED);
+    expect(use(h, ada, c.desk)).toBe(RESULT_OK);
+    expect(playing(h, h.ent(ada), IDLE)).toBe(true);
+    expect(c.eye(ada, 600, 600, 200)).toBe(RESULT_OK);
+    expect(playing(h, h.ent(ada), MOUSE)).toBe(true);
+    h.run(1500);
+    expect([eyeOf(ada).state, h.server.eyes.away(me)]).toEqual([EYE_LIVE, true]);
+    h.pilots[0]!.moveZ = 127;
+    h.run(200);
+    h.pilots[0]!.moveZ = 0;
+    h.run(100);
+    expect([eyeOf(ada).state, eyeOf(ada).why, h.server.eyes.holder(me)]).toEqual([EYE_CLOSED, EYE_SEAT, null]);
+  } finally {
+    h.host.shutdown();
+  }
 });
