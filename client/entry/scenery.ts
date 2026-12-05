@@ -3,6 +3,7 @@ import { connectionHint } from "./startup-budget.ts";
 
 const box = document.querySelector<HTMLElement>("#scenery")!,
   motion = document.querySelector<HTMLButtonElement>("#motion")!;
+const TITLE_SET = "?set=wynwood-shore";
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 let allow = !reduce.matches,
   paused = !allow,
@@ -15,6 +16,7 @@ let titleIdle = false,
   requested = false,
   previewRequested = false;
 let world = "",
+  titleHome = "",
   frame: HTMLIFrameElement | null = null,
   url = "",
   failed = false,
@@ -69,10 +71,12 @@ function sync() {
   else cancelTitleStart();
   const canShowPortrait = human && world !== "" && new URL(world).origin === location.origin;
   const portrait = canShowPortrait && !failed && survivorPreview(hint, document.hidden, previewRequested, creating);
+  // The title's scene runs from the world Play would enter, so the files it fetches are the ones that world's page wants.
+  const opening = frame && url.endsWith(TITLE_SET) ? url : new URL("flight.html" + TITLE_SET, titleHome || document.baseURI).href;
   const next = portrait
     ? new URL("flight.html", world).href
     : title && (ready || !document.hidden) && !failed && (ready || !paused) && (requested || (automatic && titleIdle))
-      ? new URL("flight.html?set=wynwood-shore", document.baseURI).href
+      ? opening
       : "";
   if (next !== url) {
     frame?.remove();
@@ -96,6 +100,12 @@ function sync() {
   else delete document.body.dataset.titleScene;
   send();
 }
+/** The world the title would enter, whose address its scene is loaded from once it starts; none for the title's own. */
+export function titleWorld(address: string | null): void {
+  const at = address ? new URL(address, document.baseURI) : null;
+  titleHome = at && at.origin === location.origin && at.pathname.endsWith("/") ? at.href : "";
+}
+
 export function sceneFor(
   screen: string,
   address: string,

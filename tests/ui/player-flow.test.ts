@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { EntrySurvivor } from "../../client/core/entry-state.ts";
-import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld } from "../../client/core/player-flow.ts";
+import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld, titleSceneWorld } from "../../client/core/player-flow.ts";
 
 const origin = "https://play.example.com";
 const world = (address: string, changes: Partial<{ password: boolean; online: boolean; players: number }> = {}) =>
@@ -37,4 +37,12 @@ test("only a known same-origin world can warm before the player chooses", () => 
   expect(titlePreloadWorld(null, origin + "/recent/", origin)).toBe(origin + "/recent/");
   expect(titlePreloadWorld(origin + "/direct/", "https://another.example.com/recent/", origin)).toBeNull();
   expect(titlePreloadWorld(null, origin + ".another.example.com/recent/", origin)).toBeNull();
+});
+
+test("the title's scene loads from the world it warms, else the one Play opens, else none", () => {
+  const open = world("/open/"), recent = origin + "/recent/";
+  expect(titleSceneWorld([open], null, recent, origin)).toBe(recent);
+  expect(titleSceneWorld([open], null, null, origin)).toBe(open.address);
+  expect(titleSceneWorld([open], null, "https://another.example.com/recent/", origin)).toBe(open.address);
+  expect(titleSceneWorld([world("https://other.example.com/")], null, null, origin)).toBeNull();
 });

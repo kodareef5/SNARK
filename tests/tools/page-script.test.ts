@@ -43,3 +43,17 @@ test("a split first frame, a page.js that imports or holds the entry, and a name
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a guest that copies one of page.js's modules fails, one that takes them passes", () => {
+  const guest = 'import{$a as q}from"./page.js";import"./late.js";q();';
+  const dir = folder({ "main.js": MAIN, "page.js": PAGE, "late.js": 'import{$a as q}from"./page.js";q();', "flight.js": guest, "other.js": guest });
+  const map = (sources: string[]): string => JSON.stringify({ version: 3, sources, mappings: "" });
+  try {
+    writeFileSync(join(dir, "flight.js.map"), map(["page:/x/core/app.ts?a", "../core/title-shore.ts"]));
+    writeFileSync(join(dir, "other.js.map"), map(["../core/app.ts", "../core/title-shore.ts"]));
+    expect(pageScriptProblems(dir, ["client/entry/flight.ts"])).toEqual([]);
+    expect(pageScriptProblems(dir, ["client/entry/flight.ts", "client/entry/other.ts"])).toEqual(["other.js holds 1 of page.js's modules, ../core/app.ts the first"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

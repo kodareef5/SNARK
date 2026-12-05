@@ -24,6 +24,11 @@ export function playWorld<W extends PlayableWorld>(worlds: readonly W[], here: s
     ?? null;
 }
 
+/** The world the title's live scene loads from: the one it warms, or the one Play would open. Its files are the ones that world's page wants. */
+export function titleSceneWorld<W extends PlayableWorld>(worlds: readonly W[], here: string | null, recent: string | null, origin: string): string | null {
+  return titlePreloadWorld(here, recent, origin) ?? playWorld(worlds, here, origin)?.address ?? null;
+}
+
 export function playSurvivor(rows: readonly EntrySurvivor[], named: string): EntrySurvivor | undefined {
   if (named) return rows.find((r) => r.name === named);
   return rows.reduce<EntrySurvivor | undefined>((chosen, row) =>
