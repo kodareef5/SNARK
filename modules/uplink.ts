@@ -38,7 +38,7 @@ const SETTINGS: readonly SettingDecl[] = [
   { name: "UplinkIonCannonCooldown", kind: "number", default: 3600, min: 0, max: 604800, doc: "Seconds a dish waits after an ion strike.", public: true, live: true },
   { name: "UplinkIonCannonWarning", kind: "number", default: 12, min: 0, max: 600, doc: "Seconds of warning before an ion strike lands.", public: true, live: true },
   { name: "UplinkIonCannonRadius", kind: "number", default: 10, min: 1, max: 60, doc: "Metres an ion strike reaches from where it lands.", public: true, live: true },
-  { name: "UplinkIonCannonDamage", kind: "number", default: 2000, min: 0, max: 100000, doc: "Damage an ion strike does where it lands, fading to none at its reach.", public: true, live: true },
+  { name: "UplinkIonCannonDamage", kind: "number", default: 15000, min: 0, max: 100000, doc: "Damage an ion strike does where it lands, fading to none at its reach.", public: true, live: true },
 ];
 
 interface Bag {

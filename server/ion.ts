@@ -30,7 +30,7 @@ import type { ServerWorld } from "./world.ts";
 export const ION_COOLDOWN = 3600;
 export const ION_WARNING = 12;
 export const ION_RADIUS = 10;
-export const ION_DAMAGE = 2000;
+export const ION_DAMAGE = 15000;
 /** The item a strike burns from its dish. */
 export const ION_CHARGE = "core:ion_charge";
 /** Metres along the ground within which a body is warned and sees the column; a sky eye over it sees it from anywhere. */
@@ -323,29 +323,31 @@ export class Ion {
     }
     this.ctx.boom(x, y, z, radius, named, this.charge, m.surface, m.made, m.nx, m.ny, m.nz);
     // Whose pieces stand within reach, and how they stood, to tell the tribes it harmed.
-    const structs = world.structs, trust = world.trust;
-    const before = this.before;
-    before.clear();
-    const n = structs.query(x - radius, z - radius, x + radius, z + radius, this.inReach, y - radius, y + radius);
+    const structs = world.structs, trust = world.trust, found = this.inReach;
+    const n = structs.query(x - radius, z - radius, x + radius, z + radius, found, y - radius, y + radius);
+    if (this.hpBefore.length < n) [this.hpBefore, this.teamBefore] = [new Float32Array(n * 2), new Float64Array(n * 2)];
     for (let k = 0; k < n; k++) {
-      const ref = this.inReach.refs[k]!, t = structs.chunks[Math.floor(ref / 65536)]!, slot = ref & 0xffff;
-      const team = t.owner[slot]!;
-      if (team !== 0 && !trust.sameTribe(team, by.team)) before.set(ref, [team, t.hp[slot]!]);
+      const ref = found.refs[k]!, t = structs.chunks[Math.floor(ref / 65536)]!, slot = ref & 0xffff, team = t.owner[slot]!;
+      this.hpBefore[k] = team !== 0 && !trust.sameTribe(team, by.team) ? t.hp[slot]! : -1;
+      this.teamBefore[k] = team;
     }
     this.harmed = harmed;
     this.striker = by.team;
     combat.blast(src, x, y + 0.05, z, radius);
     this.harmed = null;
-    for (const [ref, [team, hp]] of before) {
-      const t = structs.chunks[Math.floor(ref / 65536)], slot = ref & 0xffff;
-      if (!t || t.kind[slot] === 0 || t.hp[slot]! < hp) harmed.add(team);
+    for (let k = 0; k < n; k++) {
+      const was = this.hpBefore[k]!, ref = found.refs[k]!;
+      if (was < 0) continue;
+      const t = structs.chunks[Math.floor(ref / 65536)]!, slot = ref & 0xffff;
+      if (t.kind[slot] === 0 || t.hp[slot]! < was) harmed.add(this.teamBefore[k]!);
     }
     return harmed;
   }
 
-  /** The pieces in a strike's reach, and each one's tribe and health before it. */
+  /** The pieces in a strike's reach, and each one's tribe and health before it, -1 for the caller's tribe's and nobody's. */
   private readonly inReach = new Found(256);
-  private readonly before = new Map<number, [team: number, hp: number]>();
+  private hpBefore = new Float32Array(256);
+  private teamBefore = new Float64Array(256);
   /** While a strike lands: the tribes it harmed, and the caller's. */
   private harmed: Set<number> | null = null;
   private striker = 0;
