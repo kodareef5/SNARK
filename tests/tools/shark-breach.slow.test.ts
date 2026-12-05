@@ -16,7 +16,7 @@ artTest("rewound shots meet the shark and rider a delayed observer sees", () => 
   expect(air.length).toBeGreaterThan(8);
   const hits = air.reduce((sum, r) => sum + r.hits, 0);
   expect(air.reduce((sum, r) => sum + r.disagree + r.zones, 0) / hits).toBeLessThan(.01);
-}, 120000);
+});
 
 artTest("a rider predicts both water entries and impacts over a jittery link", () => {
   const course = breachNetworkTrial(120);
