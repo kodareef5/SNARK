@@ -1,8 +1,10 @@
 // The effects' code (effects-late.ts) comes after the first frame: the shots' pictures and their tracers, blasts, the
-// water a hit throws up and what finds it, damage numbers, dust over collapses, the supply drops, the tide eyes and the
-// screens on props. It is asked for on the scene's second frame, or at once when a shot, a blast or a hit is told. The
-// first world frame never waits for it. Until it comes none of them is drawn; the shots, blasts and damage numbers
-// told meanwhile are kept here and played once it lands if they are still fresh.
+// water a hit throws up and what finds it, damage numbers, dust over collapses, the supply drops, the tide eyes, the
+// screens on props, and what breaking throws up: dust and chips, pieces falling and trees felled. It is asked for on
+// the scene's second frame, or at once when a shot, a blast, a hit, a break or a felled tree is told. The first world
+// frame never waits for it. Until it comes none of them is drawn: a piece taken away is gone and one changed takes its
+// new form at once. The shots, blasts and damage numbers told meanwhile are kept here and played once it lands if they
+// are still fresh.
 
 import { EVENT_BLAST, EVENT_ROCKET, EVENT_SHOT } from "../../shared/net/protocol.ts";
 import type { Registry } from "../../shared/content/registry.ts";
@@ -19,8 +21,13 @@ import type { Screens } from "./render/passes/screens.ts";
 import type { SupplyDrops } from "./render/passes/supply-drops.ts";
 import type { TideEyes } from "./render/passes/tide-eyes.ts";
 import type { Splashes } from "./render/splashes.ts";
+import type { BreakEffects } from "./break-effects.ts";
+import type { Rubble } from "./render/passes/rubble.ts";
+import type { LooseEntities } from "./render/passes/loose-entities.ts";
+import type { Falling } from "./rubble.ts";
 import type { ClientSession, CombatEvent, LocalShot } from "./session.ts";
 import type { Shots } from "./shots.ts";
+import type { TreeFalls } from "./tree-fall.ts";
 import type { WaterHits } from "./water-bodies.ts";
 
 /** What a scene draws of the effects once their code has come. */
@@ -32,6 +39,8 @@ export interface SceneEffects {
   readonly supplyDrops: SupplyDrops;
   readonly eyes: TideEyes;
   readonly screens: Screens;
+  readonly rubble: Rubble;
+  readonly treeFalls: TreeFalls;
 }
 
 /** What a scene hands the effects it makes. */
@@ -43,11 +52,14 @@ export interface SceneParts {
   readonly palette: Uint8Array;
   readonly hf: Heightfield;
   readonly pictures: PackDetails | undefined;
+  readonly loose: LooseEntities;
 }
 
 export interface EffectsCode {
   readonly Shots: typeof Shots;
   readonly WaterHits: typeof WaterHits;
+  readonly BreakEffects: typeof BreakEffects;
+  readonly Falling: typeof Falling;
   sceneEffects(parts: SceneParts): SceneEffects;
 }
 
@@ -65,6 +77,11 @@ export function askEffects(): Promise<unknown> {
 }
 
 const quiet = (): void => {};
+
+/** Asks for the effects' code where something told wants it. */
+export function wantEffects(): void {
+  askEffects().catch(quiet);
+}
 
 /** Shots, blasts and numbers told this long before the code came are played when it does; older ones are dropped. */
 export const FRESH_MS = 1000;
@@ -96,7 +113,7 @@ export class HeldShots {
       this.fired.push({ shot, at: nowMs });
     }
     session.fired.length = 0;
-    if (this.count > 0) askEffects().catch(quiet);
+    if (this.count > 0) wantEffects();
   }
 
   /** Puts the fresh ones back in the session ahead of this frame's, for the shots to take as if they came now. */
@@ -116,7 +133,7 @@ export class HeldHits implements DamageSink {
   hit(x: number, y: number, z: number, damage: number, kind: number, now: number): void {
     if (this.hits.length >= KEPT) this.hits.shift();
     this.hits.push([x, y, z, damage, kind, now]);
-    askEffects().catch(quiet);
+    wantEffects();
   }
 
   /** Those still alive at `now`, struck into `to` at the times they came. */

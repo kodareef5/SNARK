@@ -11,7 +11,11 @@ import { TideEyes } from "./render/passes/tide-eyes.ts";
 import { LATE } from "./render/programs.ts";
 import { FACE_FRAGMENT, FACE_VERTEX } from "./render/screen-shade.ts";
 import { Splashes } from "./render/splashes.ts";
+import { BreakEffects } from "./break-effects.ts";
+import { Rubble } from "./render/passes/rubble.ts";
+import { Falling } from "./rubble.ts";
 import { Shots } from "./shots.ts";
+import { TreeFalls } from "./tree-fall.ts";
 import { WaterHits } from "./water-bodies.ts";
 
 function sceneEffects(s: SceneParts): SceneEffects {
@@ -27,8 +31,10 @@ function sceneEffects(s: SceneParts): SceneEffects {
     supplyDrops: new SupplyDrops(s.reg, s.assets, s.palette, s.details),
     eyes: new TideEyes(s.assets),
     screens: new Screens(s.reg.screenFace, s.reg.seat),
+    rubble: new Rubble(s.reg, s.loose),
+    treeFalls: new TreeFalls(),
   };
 }
 
 LATE.screens = { vertex: FACE_VERTEX, fragment: FACE_FRAGMENT };
-EFFECTS_CODE.code = { Shots, WaterHits, sceneEffects };
+EFFECTS_CODE.code = { Shots, WaterHits, BreakEffects, Falling, sceneEffects };

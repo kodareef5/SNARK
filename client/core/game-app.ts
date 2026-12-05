@@ -26,7 +26,8 @@ import { CARRY_THROW, CMD_CARRY, MARKER_DEATH, REJECT_FULL, REJECT_PASSWORD, REJ
 import { HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayHit } from "../../shared/world/ray.ts";
 import { BUILD_REACH } from "../../shared/world/snap.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
-import { BreakEffects, HEARD_RUMBLE, hearStructures } from "./break-effects.ts";
+import type { BreakEffects } from "./break-effects.ts";
+import { HEARD_RUMBLE, hearStructures } from "./break-heard.ts";
 import { Controls } from "./controls.ts";
 import { pressKey } from "./key-row.ts";
 import { KEY_ROWS } from "./keys.ts";
@@ -56,10 +57,10 @@ import type { FaceScreens } from "./video/faces.ts";
 import type { PrintHost } from "./render/prints.ts";
 import { Feedback } from "./feedback.ts";
 import type { Shots } from "./shots.ts";
-import { EFFECTS_CODE, HeldShots } from "./effects-load.ts";
+import { EFFECTS_CODE, HeldShots, wantEffects } from "./effects-load.ts";
 import type { SoulShow } from "./soul-show.ts";
 import { SupplyView } from "./supply.ts";
-import { Falling } from "./rubble.ts";
+import type { Falling } from "./rubble.ts";
 import { isWheelVehicle, isSkateboard } from "../../shared/sim/vehicle.ts";
 import { thrustersOf } from "../../shared/sim/vehicle-thrusters.ts";
 import { BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD } from "../../shared/sim/character.ts";
@@ -127,6 +128,14 @@ const MOUTH_GAIN = 4;
 const MOUTH_LEAST = 0.35;
 const MOUTH_RATE = 0.9;
 
+/** What the app makes of the effects' code once it has come (effects-load.ts). */
+interface EffectsMade {
+  readonly shots: Shots;
+  readonly water: WaterHits;
+  readonly breaks: BreakEffects;
+  readonly Falling: typeof Falling;
+}
+
 export class GameApp {
   readonly session: ClientSession;
   readonly ui: GameUi;
@@ -172,7 +181,7 @@ export class GameApp {
   souls: SoulShow | null = null;
   readonly supply: SupplyView;
   /** Dust, chips and sounds for what breaks, a cell of pieces at a time (break-effects.ts). */
-  readonly breaks: BreakEffects;
+  get breaks(): BreakEffects { return this.effects()!.breaks; }
   /** Null until the world arrives. */
   falling: Falling | null = null;
   private swapsHeard = false;
@@ -362,9 +371,11 @@ export class GameApp {
     // The Storage tab's page comes as its own file, which the first frame does not wait for, and draws with these (D906).
     void import("./ui/storage.ts").then((m) => (this.ui.screen<MenuScreen>("menu").storage = new m.StoragePage({ textWidth, wrapText, glass })), () => {});
     this.supply = new SupplyView(reg, pack);
-    this.breaks = new BreakEffects(reg, pack.palette);
     // Whoever else follows structure rows adds itself the same way; each is told in the order it was added.
-    hearStructures(session, (was, kind, x, y, z, hpWas, hp, cause) => this.breaks.row(this.reg, session.serverTick, was, kind, x, y, z, hpWas, hp, cause));
+    hearStructures(session, (was, kind, x, y, z, hpWas, hp, cause) => {
+      if (this.effectsMade) this.effectsMade.breaks.row(this.reg, session.serverTick, was, kind, x, y, z, hpWas, hp, cause);
+      else wantEffects();
+    });
     const nodeSpot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 };
     session.onNode = (chunk, index, used, crushed, priorForm) => {
       const field = session.nodeField;
@@ -374,7 +385,9 @@ export class GameApp {
       field.source.at(chunk, index, nodeSpot);
       if (Math.hypot(nodeSpot.x - session.own.x, nodeSpot.y - session.own.y, nodeSpot.z - session.own.z) > 64) return;
       const form = priorForm || nodeSpot.form;
-      this.scene.treeFalls.add({ action: "break", ref, kind: nodeSpot.kind, form, x: nodeSpot.x, y: nodeSpot.y, z: nodeSpot.z, yaw: nodeSpot.yaw, dx: nodeSpot.x - session.own.x, dz: nodeSpot.z - session.own.z, tick: session.serverTick }, this.scene.now);
+      const trees = this.scene.fx?.treeFalls;
+      if (!trees) wantEffects();
+      trees?.add({ action: "break", ref, kind: nodeSpot.kind, form, x: nodeSpot.x, y: nodeSpot.y, z: nodeSpot.z, yaw: nodeSpot.yaw, dx: nodeSpot.x - session.own.x, dz: nodeSpot.z - session.own.z, tick: session.serverTick }, this.scene.now);
       this.scene.details.nodeBreak(nodeSpot.kind, chunk * 256 + index, nodeSpot.x, nodeSpot.y, nodeSpot.z,
         session.renderClock - session.remoteDelay, field.forms.size[form]! / 64);
     };
@@ -1073,7 +1086,7 @@ export class GameApp {
   }
 
   /** The shots and what finds the water, made once the effects' code has come; the shots handed to the scene once there is one. */
-  private effects(): { readonly shots: Shots; readonly water: WaterHits } | null {
+  private effects(): EffectsMade | null {
     let made = this.effectsMade;
     if (!made) {
       const code = EFFECTS_CODE.code;
@@ -1081,7 +1094,16 @@ export class GameApp {
       const shots = new code.Shots(this.shown), water = new code.WaterHits(this.f.waterHits);
       water.sensitivity = this.splashSensitivity;
       shots.onWater = water.shot;
-      made = this.effectsMade = { shots, water };
+      made = this.effectsMade = { shots, water, breaks: new code.BreakEffects(this.reg, this.pack.palette), Falling: code.Falling };
+    }
+    const world = this.session.world, session = this.session;
+    if (this.scene && world && !this.falling) {
+      this.falling = this.scene.falling = new made.Falling(this.reg.halfY, (x, z) => world.hf.heightAt(x, z), {
+        reg: this.reg,
+        floorUnder: (x, y, z) => (castWorld(world, x, y, z, 0, -1, 0, 512, true) === HIT_NONE ? world.hf.heightAt(x, z) : y - rayHit.t),
+        structs: world.structs,
+        mapKind: (chunk, slot) => session.mapKind(chunk, slot),
+      });
     }
     if (this.scene && this.scene.shots !== made.shots) {
       this.scene.shots = made.shots;
@@ -1090,7 +1112,7 @@ export class GameApp {
     }
     return made;
   }
-  private effectsMade: { readonly shots: Shots; readonly water: WaterHits } | null = null;
+  private effectsMade: EffectsMade | null = null;
 
   /** The soul balls' shows, made once their code has come and handed to the scene once there is one. */
   private soulShow(): SoulShow | null {
@@ -1126,12 +1148,7 @@ export class GameApp {
       this.ui.screen<EmoteBase>("emotes").has = (n) => this.scene!.characters.emoteKnown(n);
       this.tools?.dress(this.scene, world);
       if (this.timer) this.scene.time(this.timer, this.spans.build);
-      this.falling = this.scene.falling = new Falling(this.reg.halfY, (x, z) => world.hf.heightAt(x, z), {
-        reg: this.reg,
-        floorUnder: (x, y, z) => (castWorld(world, x, y, z, 0, -1, 0, 512, true) === HIT_NONE ? world.hf.heightAt(x, z) : y - rayHit.t),
-        structs: world.structs,
-        mapKind: (chunk, slot) => session.mapKind(chunk, slot),
-      });
+      this.effects();
       // A city piece taking a form in place throws what leaves it.
       if (!this.swapsHeard) hearStructures(session, (was, kind, x, y, z, _hpWas, _hp, cause) => this.falling?.swap(was, kind, x, y, z, cause));
       this.swapsHeard = true;
@@ -1166,7 +1183,9 @@ export class GameApp {
     const trees = session.predictedTrees;
     if (trees) for (const event of trees.present()) {
       scene.hideNode(event.ref, event.action === "break");
-      scene.treeFalls.add(event, f.sceneMs);
+      const fell = scene.fx?.treeFalls;
+      if (!fell) wantEffects();
+      fell?.add(event, f.sceneMs);
       if (event.action === "break") {
         const size = session.nodeField!.forms.size[event.form]! / 64;
         scene.details.nodeBreak(event.kind, event.ref, event.x, event.y, event.z, session.renderClock - session.remoteDelay, size);
@@ -1195,11 +1214,12 @@ export class GameApp {
       if (this.ui.settings.viewKick && session.feelsCrash(hit)) this.sight.jolt(Math.min(.85, hit.speed / 45));
     }
     session.crashes.pending.length = waiting;
-    this.breaks.blows(session.events, session.serverTick);
+    const made = this.effects();
+    made?.breaks.blows(session.events, session.serverTick);
     // Sound takes its copy of the shots, hits and tames before the tracers and hit marks use them up.
     this.sounds?.absorb(session.events, session.fired, Math.max(0, session.tamed.length - this.tamedHeard));
     this.tamedHeard = session.tamed.length;
-    const shots = this.effects()?.shots;
+    const shots = made?.shots;
     if (shots) {
       this.heldShots.give(session, sceneMs);
       shots.absorb(session, world, sceneMs, this.remote);
@@ -1226,18 +1246,20 @@ export class GameApp {
     scene.airSupport.tick = session.tickClock;
     this.supply.list = session.supply;
     this.supply.tick = session.tickClock;
-    this.breaks.take(session.rubble);
+    if (!made && session.rubble.length + session.groans.length > 0) wantEffects();
+    made?.breaks.take(session.rubble);
     // A building about to come down is heard where it gave, as a collapse's rumble is.
     for (const gave of session.groans) this.sounds?.build.breaking(HEARD_RUMBLE, 0, gave.x, gave.y, gave.z, 0.5);
     session.groans.length = 0;
-    this.breaks.flush(scene.details, scene.assets.tier, session.renderClock - session.remoteDelay, cam.x, cam.y, cam.z, this.sounds?.build ?? null, this.sight);
+    made?.breaks.flush(scene.details, scene.assets.tier, session.renderClock - session.remoteDelay, cam.x, cam.y, cam.z, this.sounds?.build ?? null, this.sight);
     // Fragments count from their break's tick by the clock this client hears the server's ticks on.
-    this.falling!.absorb(session.rubble, sceneMs, cam.x, cam.y, cam.z, session.renderClock);
+    if (this.falling) this.falling.absorb(session.rubble, sceneMs, cam.x, cam.y, cam.z, session.renderClock);
+    else session.rubble.length = 0;
     // Collapses told from afar: a column of dust over each (render/dust-columns.ts).
     const dust = scene.fx?.dust;
     if (dust) for (const fell of session.collapses) dust.add(fell, sceneMs);
     session.collapses.length = 0;
-    this.falling!.step(sceneMs, session.renderClock);
+    this.falling?.step(sceneMs, session.renderClock);
     const beams = scene.beams;
     beams.length = 0;
     if (session.corpseLocator) for (const m of session.markers) if (m.kind === MARKER_DEATH) beams.push(m.x, m.y, m.z);

@@ -1,7 +1,7 @@
 import type { TideEyeSite } from "../../../shared/world/tide-eye.ts";
 import type { OrbSite } from "../../../shared/world/orb.ts";
 import { writeEyeSky } from "./tide-eye.ts";
-import { TreeFalls } from "../tree-fall.ts";
+import type { TreeFalls } from "../tree-fall.ts";
 import { EYE_FROM } from "../optics.ts";
 import type { TreePresentationEvent } from "../vehicle-trees.ts";
 import { IMPALE_SLOT, MAX_SEATS } from "../../../shared/sim/seats.ts";
@@ -229,7 +229,6 @@ export function indexOfId(remote: RemoteSample, id: number): number {
 
 export class Scene {
   readonly packet = new FramePacket();
-  readonly treeFalls = new TreeFalls();
   readonly terrain: TerrainLod;
   /**
    * Metres to the end of the view: the tier's (Tier.viewDistance), or what is set here, as tests and tools hold it. The
@@ -325,6 +324,8 @@ export class Scene {
   get splashes(): Splashes { return this.effects()!.splashes; }
   /** The screens on props (passes/screens.ts), which the app tells each frame what each type shows. */
   get screens(): Screens { return this.effects()!.screens; }
+  /** Trees falling that this client felled or saw fall (tree-fall.ts). */
+  get treeFalls(): TreeFalls { return this.effects()!.treeFalls; }
   /** On a lit tier, the dome is drawn as the table alone and nothing is hazed, as the rasterizer draws: for checks that hold a GPU to it. */
   plainSky = false;
   /**
@@ -679,8 +680,12 @@ export class Scene {
   set things(list: Thing[]) { this.loose.things = list; }
   /** Entities that are one mesh each, and pieces falling after a removal (passes/loose-entities.ts). */
   private readonly looseEntities: LooseEntities;
-  get falling(): Falling | null { return this.looseEntities.falling; }
-  set falling(f: Falling | null) { this.looseEntities.falling = f; }
+  get falling(): Falling | null { return this.fallingNow; }
+  set falling(f: Falling | null) {
+    this.fallingNow = f;
+    if (this.made) this.made.rubble.falling = f;
+  }
+  private fallingNow: Falling | null = null;
   readonly airSupport: AirSupport;
   /** The supply drops live on the map, which their pass draws (passes/supply-drops.ts). */
   get supply(): SupplyView | null { return this.supplyView; }
@@ -966,7 +971,7 @@ export class Scene {
     this.layers.landmarks?.reset();
     this.waters.reset();
     this.layers.blocks?.reset();
-    this.looseEntities.reset();
+    this.made?.rubble.reset();
     this.casting.cascades.clear();
     this.layers.farShadow?.reset();
   }
@@ -1185,8 +1190,8 @@ export class Scene {
       ["map events", { update: (f) => this.mapEventPass?.update(f), draw: (f) => this.mapEventPass?.draw(f) }],
       ["ion", { update: (f) => this.ionPass?.update(f), draw: (f) => this.ionPass?.draw(f) }],
       ["beams", this.marks],
-      ["rubble", this.looseEntities.rubble],
-      ["tree falls", { draw: () => { if (this.treeFalls.count > 0) this.treeFalls.frame(this.now, this.fallTree); } }],
+      ["rubble", { update: (f) => this.made?.rubble.update(f), draw: (f) => this.made?.rubble.draw(f) }],
+      ["tree falls", { draw: () => { const trees = this.made?.treeFalls; if (trees && trees.count > 0) trees.frame(this.now, this.fallTree); } }],
       ["ghost", this.placing],
       ["things", this.loose],
       // Before the details, so a plunge's drops and mist are drawn over its sheets.
@@ -1269,7 +1274,8 @@ export class Scene {
   /** The effects, made the first time they are asked for once their code has come, with what was set for them before. */
   private effects(): SceneEffects | null {
     if (this.made || !EFFECTS_CODE.code) return this.made;
-    const fx = (this.made = EFFECTS_CODE.code.sceneEffects({ reg: this.splashReg, assets: this.assets, put: this.put, details: this.details, palette: this.palette, hf: this.world.hf, pictures: this.pictures }));
+    const fx = (this.made = EFFECTS_CODE.code.sceneEffects({ reg: this.splashReg, assets: this.assets, put: this.put, details: this.details, palette: this.palette, hf: this.world.hf, pictures: this.pictures, loose: this.looseEntities }));
+    fx.rubble.falling = this.fallingNow;
     fx.blasts.on = this.burstsOn;
     fx.splashes.on = this.splashOn;
     fx.splashes.hits = this.hitsRing;

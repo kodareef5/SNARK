@@ -144,6 +144,12 @@ test("code a page needs only after its first frame is not in the script the firs
     "client/core/render/screens.ts",
     "client/core/render/screen-shade.ts",
     "client/core/render/screen-level.ts",
+    "client/core/break-effects.ts",
+    "client/core/rubble.ts",
+    "client/core/fragments.ts",
+    "client/core/tree-fall.ts",
+    "client/core/render/fragment-meshes.ts",
+    "client/core/render/passes/rubble.ts",
     ...SOUND_FILES,
     ...DEBUG_FILES,
   ];

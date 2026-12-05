@@ -55,7 +55,7 @@ function fallingCity(n = 4) {
   /** The piece in `slot` as a removal's rubble tells of it. */
   const rubble = (slot: number, cause: number, tick: number, more: Partial<Rubble> = {}): Rubble => ({ kind: t.kind[slot]!, x: t.x[slot]!, y: t.y[slot]!, z: t.z[slot]!, yaw: t.yaw[slot]!, tw: -1, cause, ox: t.x[slot]! - 1, oy: 1, oz: t.z[slot]! - 3, tick, radius: cause === GONE_BLAST ? 7.5 : 0, into: 0, map: w.placed(slot), ...more });
   const mine = (p: FramePacket): number[] => [...Array(p.drawCount).keys()].filter((d) => fragmentSlot(p.drawSlot[d]!));
-  return { ...w, falling, t, rubble, mine, stats: (w.scene as unknown as { looseEntities: { fragmentStats: { fine: number; coarse: number; bones: number; draws: number } } }).looseEntities.fragmentStats };
+  return { ...w, falling, t, rubble, mine, stats: w.scene.fx!.rubble.fragmentStats };
 }
 
 test("a breach throws the content's break set for its form and variant", () => {
@@ -299,7 +299,7 @@ test("a wave of pieces keeps to its tier's pieces, bones and draws", () => {
     expect([most.shown, most.bones > caps.bones - MOST_GROUPS, w.stats.fine > 0]).toEqual([Math.min(caps.pieces, caps.bones - MOST_GROUPS), true, caps.bones > caps.pieces]);
   }
   // No more meshes are kept than the cache holds, each in a slot of the fragments' own.
-  const held = (w.scene as unknown as { looseEntities: { fragments: { count: number } } }).looseEntities.fragments.count;
+  const held = w.scene.fx!.rubble.fragments.count;
   expect([held > 0, held <= MOST_MESHES, FRAGMENT_SLOTS >= 2 ** 30]).toEqual([true, true, true]);
 });
 
