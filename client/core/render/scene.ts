@@ -102,7 +102,7 @@ import type { MotionSource } from "./motion.ts";
 import { EYE_CODE, Frame, walk, type Pass, type PassRow } from "./pass.ts";
 import type { Probe } from "../probe.ts";
 import { Casting } from "./casting.ts";
-import { AirSupport } from "./passes/air-support.ts";
+import { AirSupportPass } from "../dash-load.ts";
 import { SupplyDrops } from "./passes/supply-drops.ts";
 import { TideEyes } from "./passes/tide-eyes.ts";
 import type { Orbs } from "./passes/orb.ts";
@@ -671,7 +671,7 @@ export class Scene {
   private readonly looseEntities: LooseEntities;
   get falling(): Falling | null { return this.looseEntities.falling; }
   set falling(f: Falling | null) { this.looseEntities.falling = f; }
-  readonly airSupport: AirSupport;
+  readonly airSupport: AirSupportPass;
   /** The supply drops live on the map (passes/supply-drops.ts). */
   private readonly supplyDrops: SupplyDrops;
   get supply(): SupplyView | null { return this.supplyDrops.view; }
@@ -831,7 +831,7 @@ export class Scene {
     }
     this.placing = new Ghost(this.assets, previews, this.colorOfKind);
     this.loose = new Things(this.assets);
-    this.airSupport = new AirSupport(this.assets, this.characters.rotorBlur, this.details);
+    this.airSupport = new AirSupportPass(this.assets, () => this.characters.rotorBlur, this.details);
     this.characters.hiddenBones = (_kind, id) => this.airSupport.hidden(id);
     this.characters.wardrobe = (id, out) => this.wardrobeOf(id, out);
     this.characters.armorDye = (id, slot) => (this.own && this.own.id === id ? (this.own.armorDye?.[slot] ?? 0) : 0);

@@ -7,6 +7,7 @@ import { camp, screen, until, vehicle } from "../kit/kit.ts";
 import { App } from "../../client/core/app.ts";
 import { HudModel } from "../../client/core/hud.ts";
 import { HUD_WIDGETS } from "../../client/core/hud/widgets.ts";
+import { DASH_CODE, KEY_VEHICLE } from "../../client/core/dash-load.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -94,4 +95,26 @@ test("a rider sees the ollie and its landing, and can flip with the list open", 
     expect(app.ui.settings.skateLearned).toBe((1 << FAM_OLLIE) | (1 << FAM_FLIP));
     expect(Math.hypot(ada.own.vx, ada.own.vz)).toBeGreaterThan(1);
   } finally { h.host.shutdown(); }
+});
+
+test("a driver's dash waits for the vehicles' code, then fills", () => {
+  const code = DASH_CODE.code;
+  DASH_CODE.code = null;
+  let h: Harness | undefined;
+  try {
+    const c = camp({ screen: true }), ada = c.ada, { app } = screen(c.h, ada);
+    h = c.h;
+    const shown = (): boolean => app.ui.frame.find(KEY_VEHICLE) !== null;
+    vehicle(h, ada, "compact", { drive: true });
+    h.run(300);
+    expect(ada.driving).toBeGreaterThanOrEqual(0);
+    expect([app.hud.vehicle, app.vehicleTelemetry, shown()]).toEqual([null, null, false]);
+    DASH_CODE.code = code;
+    h.run(100);
+    expect(app.hud.vehicle?.active).toBe(true);
+    expect(shown()).toBe(true);
+  } finally {
+    DASH_CODE.code = code;
+    h?.host.shutdown();
+  }
 });

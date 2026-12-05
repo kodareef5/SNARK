@@ -16,7 +16,7 @@ import { stanceEye } from "../../../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_WORN } from "../../../shared/sim/entities.ts";
 import type { CollisionWorld } from "../../../shared/world/collide.ts";
 import { HIT_NONE, castWorld, lookDirection, rayBox, rayHit } from "../../../shared/world/ray.ts";
-import type { SeatedAim } from "../seated-aim.ts";
+import type { SeatAim } from "../dash-load.ts";
 import type { RemoteSample } from "../session.ts";
 
 /** Metres the beam reaches. Ours: the page gives none. */
@@ -70,7 +70,7 @@ export class Lasers {
    * The dot of a laser at (ox, oy, oz) pointing along unit (dx, dy, dz): where the beam first meets the world or a body of
    * `remote` other than `skip` (its own), within LASER_REACH. Nothing is added if it meets nothing.
    */
-  cast(reg: Registry, world: CollisionWorld, remote: RemoteSample | null, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, day: number, id: number, skip: number, seats?: SeatedAim, carrier = -1, carrierGen = 0): void {
+  cast(reg: Registry, world: CollisionWorld, remote: RemoteSample | null, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, day: number, id: number, skip: number, seats?: SeatAim, carrier = -1, carrierGen = 0): void {
     if (this.count >= MAX_DOTS) return;
     let t = castWorld(world, ox, oy, oz, dx, dy, dz, LASER_REACH) === HIT_NONE ? Infinity : rayHit.t;
     for (let i = 0; carrier < 0 && remote && i < remote.count; i++) if (remote.id[i] === skip) { carrier = remote.seat[i]! - 1; carrierGen = remote.seatGen[i]!; break; }
@@ -94,7 +94,7 @@ export class Lasers {
   }
 
   /** The dots of every body in `remote` whose laser is on (RemoteSample.on), from its eye along the look its pose carries. */
-  remotes(reg: Registry, world: CollisionWorld, remote: RemoteSample, day: number, seats?: SeatedAim): void {
+  remotes(reg: Registry, world: CollisionWorld, remote: RemoteSample, day: number, seats?: SeatAim): void {
     const st = this.st;
     const d = this.dir;
     for (let i = 0; i < remote.count && this.count < MAX_DOTS; i++) {

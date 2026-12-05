@@ -19,7 +19,7 @@ import { DOOR_SLOT, seatIndexOf } from "../../../shared/sim/seats.ts";
 import { quatRotate } from "../../../shared/math/quat.ts";
 import { TAU } from "../../../shared/math/scalar.ts";
 import type { AppFrame, FramePart } from "../frame.ts";
-import { WHEEL_DIP, wheelEye } from "../seated-aim.ts";
+import { WHEEL_DIP, wheelEye } from "./place.ts";
 import { DOWN_REACH, DOWN_RED, type FallenShown, type HumanFall } from "../ragdoll-load.ts";
 
 /** Milliseconds from death to black. */

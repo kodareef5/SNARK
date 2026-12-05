@@ -21,7 +21,7 @@ export { KEY_PROMPT } from "../hud/prompt.ts";
 export { KEY_READOUT } from "../hud/readout.ts";
 export { KEY_GLASS, KEY_MAGNIFY, KEY_MIL, KEY_MIL_ZERO, KEY_SIGHT, KEY_SIGHT_SHADE, KEY_TINT, KEY_VISOR } from "../hud/sight.ts";
 export { KEY_BANNER, KEY_OUT, KEY_STATUS } from "../hud/state.ts";
-export { KEY_VEHICLE } from "../hud/vehicle.ts";
+export { KEY_VEHICLE } from "../dash-load.ts";
 export { KEY_VITAL, VITAL_PITCH } from "../hud/vitals.ts";
 export { KEY_TALKER, KEY_VOICE } from "../hud/voice.ts";
 

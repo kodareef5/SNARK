@@ -26,8 +26,8 @@ import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { makePlaced, readPlaced, type Placed } from "../../shared/net/placed.ts";
 import { readChat, type TextRun } from "../../shared/net/chat.ts";
 import { ContactBaseline, ContactSnapshot, readContacts } from "../../shared/net/contact.ts";
-import { AirCamera } from "./air-camera.ts";
-import { airFeedView, type AirFeedView } from "./air-feed.ts";
+import type { AirFeedView } from "./air-feed.ts";
+import { DASH_CODE, StandInCamera, type DroneCamera } from "./dash-load.ts";
 import { FarRoadLights } from "./far-road-lights.ts";
 import { VehiclePrediction } from "./vehicle-prediction.ts";
 import { CORRECTION_FADE_MS, VehicleCorrection } from "./vehicle-correction.ts";
@@ -617,8 +617,18 @@ export class ClientSession {
   supply: SupplyList = { tiers: [], classes: [], rows: [] };
   supplyVersion = 0;
   airSupport = emptyAirSupport();
-  readonly airCamera = Object.assign(new AirCamera(), { alphaOf: () => this.alpha });
-  private readonly feedView = airFeedView();
+  private camera: DroneCamera = new StandInCamera();
+  private readonly feedView: AirFeedView = { active: false, bay: 0, fuel: 0, signal: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, speed: 0 };
+
+  /** The drone this page flies (air-camera.ts), predicted once the vehicles' code has come and set from the last view then. */
+  get airCamera(): DroneCamera {
+    const make = DASH_CODE.code?.camera;
+    if (make && this.camera instanceof StandInCamera) {
+      this.camera = Object.assign(make(), { alphaOf: () => this.alpha });
+      this.camera.receive(this.airSupport, this.inputs, this.simTick);
+    }
+    return this.camera;
+  }
 
   /**
    * The drone this page flies, as its feed shows it (air-feed.ts): its bay, fuel and signal, its camera and its speed.

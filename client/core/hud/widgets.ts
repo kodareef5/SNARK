@@ -2,7 +2,6 @@
 // read what an earlier one filled. A new widget is a file beside this one and a line here.
 
 import { ACTION } from "./action.ts";
-import { FEED } from "./air-feed.ts";
 import { BUFFS } from "./buffs.ts";
 import { COMPASS } from "./compass.ts";
 import { CROSSHAIR } from "./crosshair.ts";
@@ -19,16 +18,14 @@ import { READOUT } from "./readout.ts";
 import { RESTART } from "./restart.ts";
 import { HOLO_TINT, SIGHT } from "./sight.ts";
 import { SIGNAL } from "./signal.ts";
-import { SKATE } from "./skate.ts";
 import { STATE, WORDS } from "./state.ts";
-import { TRACKS } from "./tracks.ts";
-import { VEHICLE } from "./vehicle.ts";
 import { VITALS } from "./vitals.ts";
 import { VOICE } from "./voice.ts";
 import { band, type HudWidget } from "./widget.ts";
 import { TELEPORT_WIDGET } from "../teleport/part.ts";
 import type { FighterModel } from "./fighter.ts";
 import { askJet, JET_CODE, KEY_FIGHTER, KEY_LOCK_WARNING } from "../jet-load.ts";
+import { FEED_SLICE, lateWidget, SKATE_SLICE, TRACKS_SLICE, VEHICLE_SLICE } from "../dash-load.ts";
 
 /**
  * The jet's glass (fighter.ts), which comes with the jet's code: until then its fields stand and nothing is drawn. Armed
@@ -47,6 +44,12 @@ const FIGHTER: HudWidget<FighterModel> = {
     JET_CODE.code?.fighter.build(f, m, at);
   },
 };
+
+// The vehicles' widgets, which come with their code (vehicle-dash.ts): until then their fields stand empty and nothing is drawn.
+const VEHICLE = lateWidget(VEHICLE_SLICE, (c) => c.widgets.vehicle, (m) => { m.vehicle = null; });
+const SKATE = lateWidget(SKATE_SLICE, (c) => c.widgets.skate, (m) => { m.skateFeed.active = false; });
+const TRACKS = lateWidget(TRACKS_SLICE, (c) => c.widgets.tracks, (m) => { m.trackCount = 0; m.trackLock = -1; });
+const FEED = lateWidget(FEED_SLICE, (c) => c.widgets.feed, (m) => { m.feed = false; });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const HUD_WIDGETS: readonly HudWidget<any>[] = [

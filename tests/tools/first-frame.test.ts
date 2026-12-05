@@ -58,7 +58,20 @@ const VEHICLE_FILES = [
   // The riders.
 
   // The dash.
-
+  "client/core/hud/vehicle.ts",
+  "client/core/hud/skate.ts",
+  "client/core/hud/tracks.ts",
+  "client/core/hud/air-feed.ts",
+  "client/core/air-feed.ts",
+  "client/core/air-camera.ts",
+  "client/core/render/passes/air-support.ts",
+  "client/core/vehicle-placement.ts",
+  "client/core/seated-aim.ts",
+  "client/core/vehicle-prompt.ts",
+  "shared/sim/air-drone.ts",
+  "shared/sim/boat-boarding.ts",
+  "shared/world/air-support-art.ts",
+  "content/vehicles/air-freight-art.ts",
 ];
 
 test("code a page needs only after its first frame is not in the script the first frame waits for", () => {
