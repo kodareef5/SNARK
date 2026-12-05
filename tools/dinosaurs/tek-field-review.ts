@@ -2,10 +2,11 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { DRAW_TEXTURED } from "../../client/core/render/packet.ts";
 import { DEV_CONFIG, startServer } from "../../server/main.ts";
 import { loadConfigFolder } from "../../server/settings/config.ts";
 import { builtWire, sourceWire } from "../../server/wire.ts";
-import { CMD_OPEN, CMD_FEED, RESULT_OK } from "../../shared/net/protocol.ts";
+import { CMD_OPEN, CMD_FEED } from "../../shared/net/protocol.ts";
 import { offsetForHour } from "../../shared/sim/clock.ts";
 import { MODE_GHOST } from "../../shared/sim/character.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -63,13 +64,22 @@ async function player(name: string, observer: boolean) {
   { stdout: "ignore", stderr: "ignore" }));
   const tab = await devtools(profile);
   tabs.push(tab);
+  await tab.send("Page.enable");
   await tab.send("Emulation.setDeviceMetricsOverride", { width, height, mobile: touch, deviceScaleFactor: 1 });
   await tab.send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: 5 });
   await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: "performance.setResourceTimingBufferSize(20000)" });
   const tier = observer ? mobile ? "medium" : "high" : "lowpoly";
   const url = "http://127.0.0.1:" + server.port + "/?" + new URLSearchParams({ quick: "1", trip: "1", scale: "1", tier, name });
-  await tab.send("Page.navigate", { url });
-  await until(() => tab.value("!!window.snarkTrip?.app?.session?.predicting"), name + " joined", 120000);
+  console.log("Joining", name, tier);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await tab.send("Page.navigate", { url });
+    await until(() => tab.value("window.snarkTrip?.app?.session?.predicting || window.snarkTrip?.app?.session?.state==='closed'"), name + " joined", 120000);
+    if (await tab.value("snarkTrip.app.session.predicting")) break;
+    const reason = await tab.value<number>("snarkTrip.app.session.closeReason");
+    if (attempt === 2 || reason !== 4) throw Error(name + " disconnected with reason " + reason);
+    await tab.send("Page.navigate", { url: "about:blank" });
+  }
+  await until(() => tab.value("snarkTrip.app.ui.playingField"),name + " entered the field");
   const client = host.game.clients.find(c => c?.active && c.name === name && c.ent >= 0);
   if (!client) throw Error(name + " has no server session");
   host.survival.gods.add(client.pid);
@@ -80,24 +90,41 @@ function go(e: number, location: Point) {
   ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
   world.history.discontinuity(e);
 }
-const snapshot = `(() => {
+const snapshot = (meshes: string[], textureDetail = false) => `(() => {
   const app = window.snarkTrip.app, scene = app.scene, p = scene.packet, a = scene.assets, r = a.residency;
-  const seen = {};
+  const expected = ${JSON.stringify(meshes)}, seen = {}, materials = new Set();
   for (let d = 0; d < p.drawCount; d++) {
     const mesh = a.manifest.meshes[p.drawMesh[d]]?.id;
-    if (mesh) (seen[mesh] ??= []).push([p.drawLod[d], p.drawFlags[d]]);
+    if (!expected.includes(mesh)) continue;
+    (seen[mesh] ??= []).push([p.drawLod[d], p.drawFlags[d]]);
+    if (p.drawFlags[d] & ${DRAW_TEXTURED}) materials.add(p.drawMaterial[d]);
   }
-  return {seen, draws:p.drawCount, triangles:p.triangles, resident:r.ledger, textures:r.texLedger, assetTransfer:r.stats.fetched,
+  let surfaces;
+  if (${textureDetail}) {
+    const slots = new Set();
+    for (const index of materials) {
+      const m = a.table.materials[index];
+      for (const role of ["base","normal","mro","mask","mask2"]) if (m[role] >= 0) slots.add(m[role]);
+    }
+    surfaces = r.textureState().filter((_,t) => slots.has(t));
+  }
+  return {seen, surfaces, draws:p.drawCount, triangles:p.triangles, resident:r.ledger, textures:r.texLedger, assetTransfer:r.stats.fetched,
     resourceTransfer:performance.getEntriesByType("resource").reduce((n,e)=>n+e.transferSize,0), format:r.format,
     touch:app.ui.settings.touchFirst,tier:a.tier.name, canvas:[document.querySelector("#view").width, document.querySelector("#view").height]};
 })()`;
 type Snapshot = { seen: Record<string, number[][]>; draws: number; triangles: number; resident: number; textures: number;
-  assetTransfer: number; resourceTransfer: number; format: string; touch: boolean; tier: string; canvas: number[] };
+  assetTransfer: number; resourceTransfer: number; format: string; touch: boolean; tier: string; canvas: number[];
+  surfaces?: { id: string; have: number; goal: number; wanted: boolean }[] };
 try {
   const driver = await player("tek_pilot", false), observer = await player("tek_observer", true);
   const owner = host.records.byPid.get(driver.client.pid)!, camera = observer.client.ent, { tab } = observer;
   ents.mode[camera] = MODE_GHOST;
   const command = (op: number, fields: string) => driver.tab.value("snarkTrip.app.session.command(" + op + ",w=>{" + fields + "})");
+  const tap = async (key: string) => {
+    await driver.tab.value("snarkTrip.app.key(" + JSON.stringify(key) + ",true)");
+    await Bun.sleep(200);
+    await driver.tab.value("snarkTrip.app.key(" + JSON.stringify(key) + ",false)");
+  };
   const pets = [];
   function hour(h: number) { world.dayOffset = offsetForHour(world.tick,h,world.clock); host.game.replication.markAllOwn(); }
   hour(14);
@@ -107,6 +134,8 @@ try {
     if (e < 0) throw Error("No clear review pad for " + a.species);
     const rec = host.records.byPid.get(ents.pid[e]!)!;
     if (!host.taming.give(rec,owner,0,"forced")) throw Error("Tame failed for " + a.species);
+    await until(() => driver.tab.value('snarkTrip.app.ui.screen("naming").isOpen()'),"Name prompt for " + a.species);
+    await tap("Escape");
     const def = reg.defs[kind]!;
     if (def.type !== "species") throw Error("Expected a species for " + a.species);
     def.regions?.forEach((r,i) => { rec.genome!.colors[i] = r?.colors[0]?.[0] ?? 0; });
@@ -120,8 +149,10 @@ try {
     const slot = host.items.inv(rec).item.indexOf(saddle);
     await command(CMD_FEED,"w.varint(" + slot + ");w.u16(" + saddle + ")");
     await until(() => rec.saddle === saddle,"Equip " + a.saddle);
-    await command(CMD_OPEN,"w.u32(" + e + ")");
-    await until(() => !driver.client.open,"Close " + a.species);
+    await until(() => driver.tab.value('snarkTrip.app.ui.screen("inventory").isOpen()'),"Inventory displayed");
+    await tap("Escape");
+    await until(() => !driver.client.open && driver.tab.value("snarkTrip.app.ui.wantsPointerLock"),"Close " + a.species);
+    console.log("Equipped", a.saddle, a.species);
     pets.push({ ...a, e });
   }
   go(driver.client.ent,[130,2,104]);
@@ -136,17 +167,27 @@ try {
     await tab.value("snarkTrip.app.tools.holdLook(" + yaw + "," + pitch + ")");
     const place: Point = [eye[0],eye[1]-1.62,eye[2]];
     go(camera,place);
+    const ready = (row: Snapshot) => expected.every(id => row.seen[id]?.some(([level,flags]) => !close || (level! <= 2 && !!(flags! & DRAW_TEXTURED))));
+    const read = (detail = false) => tab.value<Snapshot>(snapshot(expected,detail));
     const rows = await until(async () => {
       const actual = await tab.value<number[]>("(()=>{const b=snarkTrip.app.session.own;return [b.x,b.y,b.z]})()");
       if (actual.some((n,i) => Math.abs(n-place[i]!)>.65)) { go(camera,place); return false; }
-      const row = await tab.value<Snapshot>(snapshot);
-      return expected.every(id => row.seen[id]?.some(([level,flags]) => !close || (level! <= 2 && !!(flags! & 32)))) && row;
+      const row = await read();
+      return ready(row) && row;
     }, name + " camera and visible gear", 65000);
-    if (rows.touch !== mobile) throw Error("Wrong touch policy for " + name);
-    await Bun.sleep(430);
+    if (rows.touch !== mobile || rows.tier !== (mobile ? "medium" : "high")) throw Error("Wrong observer tier for " + name);
+    let latest = rows, previousBytes = -1, stable = 0;
+    const started = performance.now();
+    while (performance.now() - started < 20000 && stable < 3) {
+      await Bun.sleep(350);
+      latest = await read(true);
+      const loaded = latest.surfaces?.every(t => !t.wanted || t.have >= t.goal);
+      stable = loaded && ready(latest) && latest.assetTransfer === previousBytes ? stable+1 : 0;
+      previousBytes = latest.assetTransfer;
+    }
+    if (!ready(latest)) throw Error(name + " lost a subject during streaming");
     await tab.shot(join(out,name + ".png"));
-    const latest = await tab.value<Snapshot>(snapshot);
-    logs[name] = { eye, target, ...latest, seen:Object.fromEntries(expected.map(id => [id,latest.seen[id]])) };
+    logs[name] = { eye, target, settled:stable >= 3, warmupMs:Math.round(performance.now()-started), ...latest };
     console.log(name);
   }
   const all = pets.map(p => "core:" + p.species);
@@ -165,9 +206,12 @@ try {
     await capture(p.species,[x+p.distance*.55,y+p.height+(p.aqua ? -.35 : 1.45),z+p.distance*.835],[x,y+p.height,z],parts,true);
   }
   const ride = pets.find(p => p.species === (roster === "all" ? "tek_anky" : "rex"))!;
-  go(driver.client.ent,[ents.x[ride.e]!+1.1,ents.y[ride.e]!+.15,ents.z[ride.e]!-1.1]);
-  const outcome = host.riding.mount(driver.client,ride.e);
-  if (outcome !== RESULT_OK) throw Error("Mount refused with " + outcome);
+  go(driver.client.ent,[ents.x[ride.e]!+.15,ents.y[ride.e]!,ents.z[ride.e]!-2.2]);
+  const yaw = Math.atan2(-.15,2.2), pitch = Math.atan2(reg.bodyHeight[ents.kind[ride.e]!]!*.56-1.62,2.2);
+  await driver.tab.value("snarkTrip.app.tools.holdLook(" + yaw + "," + pitch + ");snarkTrip.app.controls.yaw=" + yaw + ";snarkTrip.app.controls.pitch=" + pitch);
+  for (const type of ["mousePressed","mouseReleased"]) await driver.tab.send("Input.dispatchMouseEvent", { type, x:260, y:180, button:"left", clickCount:1 });
+  await until(() => host.containers.target(driver.client,3) === ride.e,"Pilot aiming at " + ride.species);
+  await tap("KeyE");
   await until(() => driver.client.drive === ride.e && driver.tab.value("snarkTrip.app.session.driving===" + ride.e),"Driver took the saddle");
   const look = ents.yaw[ride.e]! * Math.PI / 32768;
   await driver.tab.value("snarkTrip.app.tools.holdLook(" + look + ",-.05)");
@@ -184,12 +228,27 @@ try {
     } finally { await driver.tab.value("snarkTrip.app.mouseButton(" + button + ",false)"); }
     await until(() => ents.act[ride.e] === 0,"Attack recovered");
   }
-  host.riding.dismount(driver.client);
+  await tap("KeyE");
   await until(() => driver.client.drive < 0,"Rider dismounted");
   report.mount = { species:ride.species, actions:acts };
   hour(22);
   await capture("dusk",wideEye,wideTarget,all,false);
+  const stego = pets.find(p => p.species === "tek_stego");
+  if (stego) {
+    hour(14);
+    const x = ents.x[stego.e]!-9, z = ents.z[stego.e]!-3, y = world.hf.heightAt(x,z);
+    const natural = host.creatures.spawn(id("stego"),x,z,40,"admin",y);
+    if (natural < 0) throw Error("Natural Stego comparator did not spawn");
+    const rec = host.records.byPid.get(ents.pid[natural]!)!;
+    host.creatures.mind.stay(natural,0xffffffff);
+    rec.yaw = ents.yaw[natural] = host.creatures.mind.look[natural] = ents.yaw[stego.e]!;
+    const cx = (ents.x[stego.e]!+x)/2, cz = (ents.z[stego.e]!+z)/2;
+    await capture("stego-pair",[cx+1,y+5.2,cz+19],[cx,y+2.1,cz],["core:stego","core:tek_stego"],false);
+  }
   report.complete = true;
+} catch (error) {
+  report.failure = String(error);
+  throw error;
 } finally {
   writeFileSync(join(out,"field.json"),JSON.stringify(report,null,2)+"\n");
   for (const tab of tabs) tab.close();
