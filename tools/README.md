@@ -34,6 +34,7 @@ here. Each tool says in its first lines how to run it and what its flags do.
 | `bun run cluster-trip`, `bed-trip`, `agent-trip` | An agent plays a cluster trip, beds, or its whole loop on a throwaway server. Too slow for the check |
 | `bun run map-trip` | How a built map arrives for a player on a limited link |
 | `bun run title:retake` | Takes the title screen's scenes again from a running world |
+| `bun tools/title/film.ts` | Films the title's opening shot from the built client as the loop behind the lobby site, with its still ([the site's notes](../site/README.md)) |
 
 A headless browser's frame times say little about a player's. For a real number, run
 `bun run dev` and open `http://localhost:8787/?bench=1` on the device.

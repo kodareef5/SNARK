@@ -12,10 +12,18 @@ bun run site -- --wiki            # and the wiki, from client/dist/wiki (bun run
 bun run site -- --wiki <folder>   # a wiki built elsewhere
 ```
 
-The build writes the changelog into the page from `CHANGELOG.txt`, and copies the title's poster
+The build writes the changelog into the page from `CHANGELOG.txt`, and copies the title's poster and its films
 (`site/page/media`), the emblem and the game's face with its licence. The page holds no form and sends nothing
 but its GETs of the lists: a world is a link, and the search, the dropdowns and the columns work on the rows the
 page already has.
+
+The poster is the title's opening shot, and its film is that shot as a loop, which the page plays over the poster
+(`site/page/scenery.ts`). Both are kept in git. After the title's scene or its art changes, bake them again from a
+built client, with Chrome and FFmpeg:
+
+```sh
+bun run build && bun tools/title/film.ts   # site/page/media: each film as .webm and .mp4, and its still
+```
 
 `site/site.json` is the one file to edit:
 

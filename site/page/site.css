@@ -86,6 +86,10 @@ code, pre { font: .88em/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, mono
     linear-gradient(0deg, #07141ce5 0%, #0b182258 29%, transparent 58%, #0a162238 96%);
 }
 
+/* The poster's film (scenery.ts), on the poster's box by the poster's fit, so it comes in where the poster is. */
+#scenery video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.4s ease; }
+#scenery video.playing { opacity: 1; }
+
 /* The page: one column on the left with the title's identity, the worlds, the hosting words and the changelog. The poster keeps the right. */
 .page {
   min-height: 100svh;
