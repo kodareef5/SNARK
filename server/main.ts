@@ -1,9 +1,9 @@
 import { originAllowed } from "./origin.ts";
-import { ServerDirectory, listingAddress } from "./directory.ts";
-import { ABOUT_MAX, discordOf, plain, tagsOf } from "../shared/listing.ts";
+import { announcing, listingAddress, openDirectory } from "./directory.ts";
+import { ABOUT_MAX, OFFICIAL_DIRECTORY, discordOf, plain, tagsOf, versionOf } from "../shared/listing.ts";
 import type { Server, ServerWebSocket } from "bun";
 import { SurvivorAccess, entryReply } from "./survivor-access.ts";
-// bun server/main.ts [--dev] [--reports folder] [--client-dir folder] [--config dir] [--port 8787] [--host address] [--public-url https://name.example | /path] [--map file.snmap] [--db var/world.db] [--allow-missing-content] [--restore backup-folder] [--no-backups] [--module file.ts] [--no-module name] [--cert cert.pem --key key.pem] [?Key=Value?Key2=Value2] [-Flag[=value]]
+// bun server/main.ts [--dev] [--reports folder] [--client-dir folder] [--config dir] [--port 8787] [--host address] [--public-url https://name.example | /path] [--map file.snmap] [--db var/world.db] [--directory] [--list] [--allow-missing-content] [--restore backup-folder] [--no-backups] [--module file.ts] [--no-module name] [--cert cert.pem --key key.pem] [?Key=Value?Key2=Value2] [-Flag[=value]]
 // SNARK_ADMIN_PASSWORD sets the `enablecheats` password, and SNARK_CLUSTER_PASSWORD the cluster's, which gives the higher
 // rank on every world started with it. In a terminal, typed lines run as console commands with full rights.
 
@@ -55,7 +55,7 @@ import { ReportStore } from "./reports.ts";
 import { builtWire, serverWire } from "./wire.ts";
 import type { Ready } from "../shared/ready.ts";
 import type { Client } from "./game.ts";
-import { comingSoonPage, htmlResponse, linkOf, pathOf, placeOf, startPage, worldAddress, type SiteLinks, type SiteWorld } from "./site.ts";
+import { htmlResponse, linkOf, pathOf, placeOf, startPage, worldAddress, type SiteLinks, type SiteWorld } from "./site.ts";
 
 export interface ServerOptions {
   port?: number;
@@ -85,10 +85,12 @@ export interface ServerOptions {
   directory?: boolean;
   /**
    * The server directories this world is listed in and its title searches (SNARK_DIRECTORY_URL, any number). It
-   * announces its --public-url, which must be HTTPS on port 443, to each every minute, and its entry-world.json says it
-   * asks to be listed; each directory reads the rest from there.
+   * announces its --public-url, which must be HTTPS on port 443, to each as often as that one asks, and its
+   * entry-world.json says it asks to be listed; each directory reads the rest from there.
    */
   directories?: readonly string[];
+  /** Also list this world in the official list (OFFICIAL_DIRECTORY), once there is one. */
+  list?: boolean;
   /** Directory holding the built client. */
   clientDir?: string;
   /** A fixed scene for the boot probe: no wandering herd, nothing woken, and one creature standing at the spot the self-check looks at. */
@@ -425,18 +427,21 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
   screens.poll();
   host.people.poll();
   const screenTimer = setInterval(() => (screens.poll(), host.people.poll()), 1000);
-  const listings = opts.directory ? new ServerDirectory(host.cluster ? join(host.cluster.folder.root,"directory.sqlite") : opts.dbPath ? opts.dbPath+".directory.sqlite" : ":memory:") : null;
-  const directories = opts.directories ?? [];
+  const listings = opts.directory ? openDirectory(host.cluster ? join(host.cluster.folder.root,"directory.sqlite") : opts.dbPath ? opts.dbPath+".directory.sqlite" : ":memory:") : null;
+  // The release a listing names: package.json's, read once.
+  const version = (() => { try { return versionOf(JSON.parse(readFileSync(join(import.meta.dir, "../package.json"), "utf8")).version); } catch { return ""; } })();
+  const official: string = OFFICIAL_DIRECTORY;
+  if (opts.list && !official) console.log("directory: --list joins the official list, and there is none yet");
+  const directories = [...new Set([...(opts.directories ?? []), ...(opts.list && official ? [official] : [])])];
   const directory = [...directories, ...(listings ? ["directory"] : [])].join(" ");
   const listed = directories.length > 0 || !!listings;
   const self = (() => { try { return listed && opts.publicUrl ? listingAddress(opts.publicUrl).href : ""; } catch { return ""; } })();
   if (listed && !self) console.log("directory: this world is listed nowhere until --public-url gives its public HTTPS address on port 443");
-  const announce = () => {
-    if (!self) return;
-    for (const to of directories) void fetch(to,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"announce",address:self}),signal:AbortSignal.timeout(8000)}).catch(()=>{});
-    if (listings) void listings.announce(self, "this world").catch(() => {});
-  };
-  const heartbeat = setInterval(announce,60000); announce();
+  // Each list is told when it asks to be: its reply says how long to wait (directory.ts announcing).
+  const stopAnnouncing = self ? announcing({
+    ...Object.fromEntries(directories.map((to) => [to, () => fetch(to,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"announce",address:self}),signal:AbortSignal.timeout(8000)}).then((r) => r.json())])),
+    ...(listings ? { "its own list": () => listings.announce(self, "this world") } : {}),
+  }) : () => {};
   const mapRoute = mapRoutes(opts.map ?? host.mapFile!, host.world.mapId, host.world.mapHash);
   // The page is told to ask for the map's head, its landmarks' definitions and their files as it is read.
   const pageLink = [mapRoute.link, landmarkLink(clientDir, mapRoute.landmarks)].filter((l) => l !== "").join(", ");
@@ -545,14 +550,13 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
   };
   /**
    * What every server answers alike, under its world's path and on the site around it: where the game's links go, what the
-   * world runs for the wiki's figures (the site's is that of whichever world answers it, which the page names), the worlds
-   * running as the start screen lists them, and the page the source link goes to.
+   * world runs for the wiki's figures (the site's is that of whichever world answers it, which the page names), and the
+   * worlds running as the start screen lists them.
    */
   const alike = (path: string, requestHost: string): Response | null => {
     if (path === "/links.json") return new Response(JSON.stringify(links()), { headers: { "content-type": "application/json", "cache-control": "no-cache" } });
     if (path === "/settings.json") return new Response(JSON.stringify(worldSettings(host)), { headers: { "content-type": "application/json", "cache-control": "no-cache" } });
     if (path === "/worlds.json" || path === "/entry-worlds.json") return new Response(JSON.stringify(worlds(requestHost,path==="/entry-worlds.json")), { headers: { "content-type": "application/json", "cache-control": "no-cache" } });
-    if (path === "/source" || path === "/source/") return htmlResponse(comingSoonPage());
     return null;
   };
 
@@ -630,7 +634,7 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
       // The scripts a page of an older build fetches afresh before it loads again (files.ts fixedFiles).
       if (path === "/fixed.json") return new Response(JSON.stringify(fixedFiles(clientDir)), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
       if (path === "/ready.json") return new Response(JSON.stringify({ started: meter.startedAt, wire, page: builtWire(clientDir), map: host.world.mapId } satisfies Ready), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
-      if (path === "/entry-world.json") return entryReply({ name:host.rules.text("SessionName") || mapLabel(registry,host.world.mapId), map:mapLabel(registry,host.world.mapId), mapId:host.world.mapId, password:!!host.game.opts.password, ...(host.signin.entry() ? { signin: host.signin.entry() } : {}), players:host.game.playerCount, max:host.game.opts.maxClients, listed, pve:host.rules.on("serverPVE"), about:plain(host.rules.text("ServerDescription")).slice(0,ABOUT_MAX), discord:discordOf(host.rules.text("DiscordUrl")), tags:tagsOf(host.rules.text("ServerTags")), spawns:host.world.spawns.map(p=>({name:p.name,x:p.x,z:p.z})), width:host.world.hf.sizeX,height:host.world.hf.sizeZ });
+      if (path === "/entry-world.json") return entryReply({ name:host.rules.text("SessionName") || mapLabel(registry,host.world.mapId), map:mapLabel(registry,host.world.mapId), mapId:host.world.mapId, version, password:!!host.game.opts.password, ...(host.signin.entry() ? { signin: host.signin.entry() } : {}), players:host.game.playerCount, max:host.game.opts.maxClients, listed, pve:host.rules.on("serverPVE"), about:plain(host.rules.text("ServerDescription")).slice(0,ABOUT_MAX), discord:discordOf(host.rules.text("DiscordUrl")), tags:tagsOf(host.rules.text("ServerTags")), spawns:host.world.spawns.map(p=>({name:p.name,x:p.x,z:p.z})), width:host.world.hf.sizeX,height:host.world.hf.sizeZ });
       if (entryBuilt && (path === "/" || path === "/index.html") && [...url.searchParams.keys()].every(k => ["screen","invite","survivor","signin"].includes(k))) return htmlResponse(startPage(worlds(req.headers.get("host") ?? ""),links(),{world:true,directory}));
       if (path === "/ws" || path === "/voice") {
         if (!local) {
@@ -794,7 +798,7 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
   const stop = (): void => {
     if (stopped) return;
     stopped = true;
-    clearInterval(heartbeat); listings?.close(); titleScenes.close();
+    stopAnnouncing(); listings?.close(); titleScenes.close();
     clearInterval(screenTimer); video.close();
     stopTicks();
     server.stop(true);
@@ -879,6 +883,7 @@ if (import.meta.main) {
     dbPath: value("--db"),
     noBackups: args.includes("--no-backups"),
     directory: args.includes("--directory"),
+    list: args.includes("--list"),
     directories: (process.env.SNARK_DIRECTORY_URL ?? "").split(/[\s,]+/).filter(Boolean),
     modules,
     cert: value("--cert"),

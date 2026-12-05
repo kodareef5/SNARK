@@ -3,7 +3,7 @@
 
 import type { SupplyBook } from "../../shared/supply/book.ts";
 import { afterAll, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Act } from "../../shared/acts.ts";
@@ -15,6 +15,9 @@ import { RANK_MAP } from "../../shared/ranks.ts";
 import { startServer, type RunningServer } from "../../server/main.ts";
 import { loadConfig } from "../../server/settings/config.ts";
 import { linkOf, pathOf, placeOf, startPage, worldAddress } from "../../server/site.ts";
+import { serveDirectory } from "../../server/directory.ts";
+import { readWorld } from "../../shared/directory.ts";
+import { OFFICIAL_DIRECTORY } from "../../shared/listing.ts";
 import { splitPack } from "../../tools/pack/split.ts";
 import { xpHour } from "../fixtures/event-kinds.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
@@ -57,7 +60,7 @@ function opens(url: string, origin: string | null): Promise<boolean> {
 
 test("a server's path is its public address's, plain words that are not the site's own; a request falls in its world, on the site, or at the path itself", () => {
   expect([pathOf(""), pathOf("https://play.example"), pathOf("https://play.example/"), pathOf("https://play.example/miami/"), pathOf("/miami"), pathOf("/eu/miami")]).toEqual(["", "", "", "/miami", "/miami", "/eu/miami"]);
-  for (const bad of ["/mi ami", "/miami?x", "//miami", "/..", "/wiki", "https://play.example/assets", "/source/x", "/cluster", "/cluster/admin", "/admin/miami", "javascript:alert(1)", "ftp://play.example/miami"]) expect(() => pathOf(bad)).toThrow("--public-url");
+  for (const bad of ["/mi ami", "/miami?x", "//miami", "/..", "/wiki", "https://play.example/assets", "/cluster", "/cluster/admin", "/admin/miami", "javascript:alert(1)", "ftp://play.example/miami"]) expect(() => pathOf(bad)).toThrow("--public-url");
   expect([placeOf("", "/ws"), placeOf("/miami", "/miami"), placeOf("/miami", "/miami/ws"), placeOf("/miami", "/"), placeOf("/miami", "/miamiz/ws")]).toEqual([
     { at: "world", path: "/ws" },
     { at: "slash", path: "/miami" },
@@ -118,13 +121,12 @@ test("a server reached at /miami answers its world under it, sends /miami on wit
   expect([await (await get(`${at}/miami/worlds.json`)).json(), await (await get(`${at}/worlds.json`)).json()]).toEqual([alone, alone]);
   // Its sockets are under its path, and not at the root, which is the site's.
   expect([await opens(`ws://127.0.0.1:${s.port}/miami/ws`, null), await opens(`ws://127.0.0.1:${s.port}/ws`, null)]).toEqual([true, false]);
-  // The site: the start screen with this world alone, at its port since the page came straight to it, the wiki at /wiki/, and
-  // the page the source link goes to by default.
+  // The site: the start screen with this world alone, at its port since the page came straight to it, and the wiki at /wiki/.
   const start = await (await get(`${at}/`)).text();
   expect([start.includes('href="/miami/"'), start.includes("0 of 70 online"), start.includes('href="https://wiki.example/snark"'), start.includes("Source code")]).toEqual([true, true, true, false]);
   const wiki = await get(`${at}/wiki?x=1`);
   expect([wiki.status, wiki.headers.get("location"), await (await get(`${at}/wiki/`)).text()]).toEqual([308, "wiki/?x=1", "<!doctype html><title>the wiki</title>"]);
-  expect([(await get(`${at}/source/`)).status, (await (await get(`${at}/source/`)).text()).includes("Coming soon")]).toEqual([200, true]);
+  expect((await get(`${at}/source/`)).status).toBe(404);
   expect([await (await get(`${at}/sounds.html`)).text(), (await get(`${at}/admin/sounds.json`)).status]).toEqual(["not found", 404]);
   for (const path of ["/Sounds.html", "//sounds.html", "/Admin/index.html", "/admin/stats.json"]) expect([path, await (await get(`${at}${path}`)).text()]).toEqual([path, "not found"]);
   for (const path of ["/miami/sounds.html", "/miami/Sounds.html", "/miami/admin/", "/miami/ADMIN/stats.json", "/miami/admin/survivors.json", "/admin/worlds/local/map/"]) expect(await (await get(`${at}${path}`)).text()).toStartWith("the admin pages open on a development server");
@@ -162,12 +164,35 @@ test("standalone admin serves public navigation and gates each world tool", asyn
   expect(await (await get(`${at}/admin/map-context.json`, good)).json()).toEqual({ districts: [] });
 });
 
-test("a server at the root of its host is all world as before, and has the page the source link goes to and its links", async () => {
-  const s = startServer({ hostname: "127.0.0.1", port: 0, clientDir: dir, probeScene: true });
+test("a world at its host's root is all world, links to the code and names its release", async () => {
+  const s = startServer({ hostname: "127.0.0.1", port: 0, clientDir: dir, probeScene: true, list: true });
   running.push(s);
   const at = `http://127.0.0.1:${s.port}`;
-  expect([await (await get(`${at}/`)).text(), (await get(`${at}/source/`)).status]).toEqual(["<!doctype html><title>the game</title>", 200]);
-  expect(await (await get(`${at}/links.json`)).json()).toEqual({ wiki: "/wiki/", repository: "/source/" });
+  expect([await (await get(`${at}/`)).text(), (await get(`${at}/source/`)).status]).toEqual(["<!doctype html><title>the game</title>", 404]);
+  expect(await (await get(`${at}/links.json`)).json()).toEqual({ wiki: "/wiki/", repository: "https://github.com/kodareef5/SNARK" });
+  // Asked to join the official list, it is listed there, or says there is none yet.
+  const official: string = OFFICIAL_DIRECTORY;
+  const { version } = JSON.parse(readFileSync(join(import.meta.dir, "../../package.json"), "utf8"));
+  expect(await (await get(`${at}/entry-world.json`)).json()).toMatchObject({ version, listed: official !== "" });
+  expect(s.log.since(0).some((line) => line.text === "directory: --list joins the official list, and there is none yet")).toBe(official === "");
+});
+
+test("a world announces to the lists it names, and is listed with its release", async () => {
+  const world = { port: 0 };
+  let read = (): void => {};
+  const heard = new Promise<void>((done) => (read = done));
+  // The list reads the world at its public address, which here leads to this machine.
+  const list = serveDirectory(":memory:", { port: 0, readFrom: (address) => readWorld(address.replace("https://play.example.org", `http://127.0.0.1:${world.port}`)).finally(read) });
+  running.push(list);
+  const config = loadConfig({}, ["?SessionName=Reef"]).rules;
+  const s = startServer({ hostname: "127.0.0.1", port: 0, clientDir: dir, probeScene: true, publicUrl: "https://play.example.org/miami", directories: [`http://127.0.0.1:${list.port}/directory`], config });
+  running.push(s);
+  world.port = s.port;
+  await heard;
+  const { version } = JSON.parse(readFileSync(join(import.meta.dir, "../../package.json"), "utf8"));
+  expect(await (await get(`http://127.0.0.1:${list.port}/directory`)).json()).toMatchObject([{ address: "https://play.example.org/miami/", name: "Reef", map: "proving:1", version, players: 0, online: true, featured: false }]);
+  // The proving ground's id is none a list keeps (shared/listing.ts mapIdOf).
+  expect(await (await get(`http://127.0.0.1:${list.port}/worlds.json`)).json()).toEqual([{ name: "Reef", map: "proving:1", mapId: "", address: "https://play.example.org/miami/", players: 0, max: 70 }]);
 });
 
 test("canonical links to an external world go to its announced mount", async () => {

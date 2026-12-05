@@ -1,55 +1,21 @@
+// The server list on Bun (shared/directory.ts): its file, the DNS check, the keeper's command and a host of its own.
+//
+//   bun server/directory.ts <file>                                              every world: online, away or hidden
+//   bun server/directory.ts <file> hide|show|remove|feature|unfeature <address>
+//   bun server/directory.ts <file> serve [--port 8790] [--host 127.0.0.1] [--site <folder>]
+
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { readEntryJson } from "./survivor-access.ts";
-import { listing, tagsOf, type Listed } from "../shared/listing.ts";
-export { plain } from "../shared/listing.ts";
-
-// A server directory, as ARK's server list is one: worlds announce themselves, players search (D872). A world hosts one
-// only when its operator starts it with --directory. What a listing says the directory reads from the world itself, at
-// its public address, so an announcement carries nothing but that address: no one can list a name, a map or a count the
-// world does not give, nor list a world that does not ask to be (its entry-world.json says `listed`).
-
-/** What search gives for a world: what it says of itself (shared/listing.ts), its public HTTPS address on port 443, and when it last announced. */
-export interface Listing extends Listed {
-  address: string;
-  seen: number;
-}
-/** Reads what a world at an address says of itself, or null if nothing there is a world that asks to be listed. */
-export type ReadWorld = (address: string) => Promise<Listed | null>;
-type Row = Omit<Listing, "password" | "pve" | "tags"> & { password: number; pve: number; tags: string; hidden: number };
-const fromRow = ({ hidden: _, ...r }: Row): Listing => ({ ...r, password: !!r.password, pve: !!r.pve, tags: tagsOf(JSON.parse(r.tags || "{}")) });
-
-/** A world announces every minute; a world unheard for this long is offline, and after a week it is gone. */
-export const ONLINE_MS = 180_000;
-const KEPT_MS = 7 * 86_400_000;
-/** One read of a world per this, however often it or anyone else announces it. */
-const REREAD_MS = 30_000;
-const MOST_LISTINGS = 4096;
-const MOST_READING = 16;
-/** Announcements from one requester in a minute. */
-const MOST_ASKED = 30;
-
-const respond = (data: unknown, status = 200) =>
-  Response.json(data, {
-    status,
-    headers: {
-      "access-control-allow-origin": "*",
-      "access-control-allow-methods": "GET, POST, OPTIONS",
-      "access-control-allow-headers": "content-type",
-      "cache-control": "no-store",
-    },
-  });
-
-/** A world's address as a directory takes it: HTTPS on the standard port, a domain name, a path ending in a slash, nothing else. */
-export function listingAddress(raw: unknown): URL {
-  const u = new URL(String(raw));
-  if (u.protocol !== "https:" || u.port || u.username || u.password || u.search || u.hash || !/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(u.hostname) || u.href.length > 512)
-    throw Error("A listed world needs its public HTTPS address on the standard port (443), by domain name.");
-  u.pathname = u.pathname.replace(/\/?$/, "/");
-  return u;
-}
+import { resolve } from "node:path";
+import { ServerDirectory, againOf, readWorld as readOpen, type Catalog, type ReadWorld } from "../shared/directory.ts";
+import { serveFile } from "./files.ts";
+import { clientAddress } from "./front.ts";
+import { stopOnSignals } from "./signals.ts";
+import { plain } from "../shared/listing.ts";
+export { plain };
+export { ServerDirectory, listingAddress, type Catalog, type Listing, type ReadWorld } from "../shared/directory.ts";
 
 /** An address no directory reads from: this machine, a private network, link-local, multicast or unspecified. */
 export function privateAddress(ip: string): boolean {
@@ -62,140 +28,117 @@ export function privateAddress(ip: string): boolean {
   return s === "::" || s === "::1" || /^f[cd]/.test(s) || /^fe[89ab]/.test(s) || /^ff/.test(s) || isIP(s) !== 6;
 }
 
-/** Reads a world's entry-world.json over HTTPS: no redirect followed, nothing on a private address, at most 64 KB, five seconds. */
-export const readWorld: ReadWorld = async (address) => {
-  const u = new URL("entry-world.json", address);
-  const ips = await lookup(u.hostname, { all: true }).catch(() => []);
-  if (!ips.length || ips.some((ip) => privateAddress(ip.address))) return null;
-  const res = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(5000), headers: { accept: "application/json" } }).catch(() => null);
-  if (!res || res.status !== 200 || !res.body || Number(res.headers.get("content-length") ?? 0) > 65536) return null;
-  // Counted as it comes, so a world that never stops sending is cut off.
-  const reader = res.body.getReader(),
-    parts: Uint8Array[] = [];
-  let size = 0;
-  let w: Record<string, unknown>;
-  try {
-    for (let r = await reader.read(); !r.done; r = await reader.read()) {
-      if ((size += r.value.length) > 65536) return (void reader.cancel().catch(() => {}), null);
-      parts.push(r.value);
-    }
-    w = JSON.parse(Buffer.concat(parts).toString("utf8"));
-  } catch {
-    return null;
-  }
-  return w && typeof w === "object" && w.listed === true ? listing(w) : null;
-};
+/** A read of a world as the shared read does it, where its name leads to no private address. `ips` is DNS. */
+export const readChecked =
+  (ips: (host: string) => Promise<string[]> = async (host) => (await lookup(host, { all: true })).map((ip) => ip.address)): ReadWorld =>
+  async (address) => {
+    const found = await ips(new URL(address).hostname).catch(() => []);
+    return !found.length || found.some(privateAddress) ? null : readOpen(address);
+  };
+export const readWorld = readChecked();
 
-export class ServerDirectory {
-  private catalog: Database | null = null;
-  private readonly reading = new Set<string>();
-  private readonly read = new Map<string, number>();
-  private readonly asked = new Map<string, { since: number; count: number }>();
-  private readonly file: string;
-  private readonly readFrom: ReadWorld;
-  constructor(file: string, readFrom: ReadWorld = readWorld) {
-    this.file = file;
-    this.readFrom = readFrom;
-  }
-  close() {
-    this.catalog?.close();
-  }
-  private store() {
-    if (!this.catalog) {
-      this.catalog = new Database(this.file, { create: true });
-      this.catalog.exec(
-        "CREATE TABLE IF NOT EXISTS worlds (address TEXT PRIMARY KEY, name TEXT, map TEXT, password INTEGER, players INTEGER, max INTEGER, seen INTEGER, hidden INTEGER NOT NULL DEFAULT 0, pve INTEGER NOT NULL DEFAULT 0, about TEXT NOT NULL DEFAULT '', discord TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '{}')",
-      );
-    }
-    return this.catalog;
-  }
-  /** The store if it is there: a read never makes one. */
-  private existing() {
-    return this.catalog || this.file === ":memory:" || existsSync(this.file) ? this.store() : null;
-  }
-  /** Every world, hidden ones too, for `bun server/directory.ts`. */
-  worlds() {
-    return ((this.existing()?.query("SELECT * FROM worlds ORDER BY address").all() ?? []) as Row[]).map((r) => ({ ...fromRow(r), hidden: !!r.hidden }));
-  }
-  /** Keep a world out of search, however often it announces, or let it back; false if the directory has never heard of it. */
-  hide(address: string, yes = true) {
-    return (this.existing()?.query("UPDATE worlds SET hidden=? WHERE address=?").run(Number(yes), address).changes ?? 0) > 0;
-  }
-  /** Forget a world until it next announces. */
-  remove(address: string) {
-    return (this.existing()?.query("DELETE FROM worlds WHERE address=? AND hidden=0").run(address).changes ?? 0) > 0;
-  }
-  /** Search: every world heard from in the last week and not hidden, with whether it is online. */
-  search(now = Date.now()) {
-    const rows = (this.existing()?.query("SELECT * FROM worlds WHERE hidden=0 AND seen>? ORDER BY name,address").all(now - KEPT_MS) ?? []) as Row[];
-    return rows.map((r) => ({ ...fromRow(r), mapId: "", online: r.seen > now - ONLINE_MS }));
-  }
-  /** A world at `raw` asks to be listed: read it, and list what it says. */
-  async announce(raw: unknown, requester: string, now = Date.now()): Promise<{ status: number; error?: string; listed?: boolean }> {
-    const address = listingAddress(raw).href;
-    const mine = this.asked.get(requester);
-    if (!mine || mine.since < now - 60_000) {
-      if (this.asked.size >= 4096) this.asked.clear();
-      this.asked.set(requester, { since: now, count: 1 });
-    } else if (++mine.count > MOST_ASKED) return { status: 429, error: "Too many announcements. Announce once a minute." };
-    // A world read lately is not read again; one being read is not read twice.
-    if ((this.read.get(address) ?? -Infinity) > now - REREAD_MS || this.reading.has(address)) return { status: 202 };
-    if (this.reading.size >= MOST_READING) return { status: 429, error: "Directory busy. Try again in a minute." };
-    const db = this.existing();
-    const known = db?.query("SELECT 1 FROM worlds WHERE address=?").get(address);
-    if (db && !known && (db.query("SELECT count(*) AS n FROM worlds").get() as { n: number }).n >= MOST_LISTINGS) {
-      db.query("DELETE FROM worlds WHERE seen<? AND hidden=0").run(now - KEPT_MS);
-      if ((db.query("SELECT count(*) AS n FROM worlds").get() as { n: number }).n >= MOST_LISTINGS) return { status: 507, error: "Directory full." };
-    }
-    if (this.read.size >= 4096) for (const [a, at] of this.read) if (at <= now - REREAD_MS) this.read.delete(a);
-    this.reading.add(address);
-    this.read.set(address, now);
-    try {
-      const w = await this.readFrom(address).catch(() => null);
-      if (!w) return { status: 422, error: "No world that asks to be listed answers at that address." };
-      this.store().query(
-        "INSERT INTO worlds (address,name,map,password,players,max,seen,pve,about,discord,tags) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(address) DO UPDATE SET name=excluded.name,map=excluded.map,password=excluded.password,players=excluded.players,max=excluded.max,seen=excluded.seen,pve=excluded.pve,about=excluded.about,discord=excluded.discord,tags=excluded.tags",
-      ).run(address, w.name, w.map, Number(w.password), w.players, w.max, now, Number(w.pve), w.about, w.discord, JSON.stringify(w.tags));
-      return { status: 200, listed: true };
-    } finally {
-      this.reading.delete(address);
-    }
-  }
-  async answer(req: Request, requester: string): Promise<Response> {
-    try {
-      if (req.method === "OPTIONS") return respond({});
-      if (req.method === "GET") return respond(this.search());
-      if (req.method !== "POST") return respond({ error: "Use GET or POST." }, 405);
-      const d = await readEntryJson(req);
-      if (d.action !== "announce") return respond({ error: "Unknown directory action." }, 400);
-      const { status, ...rest } = await this.announce(d.address, requester);
-      return respond(status < 300 ? { ok: true, ...rest } : rest, status);
-    } catch (e) {
-      return respond({ error: e instanceof Error ? e.message : "Invalid directory request." }, 400);
-    }
-  }
+/** A SQLite file as a list's catalog, opened at the first write or where the file is there: a read never makes it. */
+export function fileCatalog(file: string): { store: (make: boolean) => Catalog | null; close(): void } {
+  let db: Database | null = null;
+  const catalog: Catalog = {
+    run: (sql, ...values) => db!.query(sql).run(...values).changes,
+    all: <T>(sql: string, ...values: (string | number)[]) => db!.query(sql).all(...values) as T[],
+  };
+  return {
+    store: (make) => (db || make || file === ":memory:" || existsSync(file) ? ((db ??= new Database(file, { create: true })), catalog) : null),
+    close: () => db?.close(),
+  };
 }
 
-// The operator's say: bun server/directory.ts <directory file> [hide|show|remove <address>]
+/** The list kept in the SQLite file at `file`. */
+export function openDirectory(file: string, readFrom: ReadWorld = readWorld, again?: number): ServerDirectory & { close(): void } {
+  const kept = fileCatalog(file);
+  return Object.assign(new ServerDirectory(kept.store, readFrom, again), { close: kept.close });
+}
+
+/** Runs `run` after `ms`, unless the function it gives is called first. */
+type Later = (run: () => void, ms: number) => () => void;
+const timer: Later = (run, ms) => {
+  const t = setTimeout(run, ms);
+  return () => clearTimeout(t);
+};
+
+/** A world's announcing: each list, by name, asked now and again when its last reply says (againOf). Gives the stop. */
+export function announcing(lists: Readonly<Record<string, () => Promise<unknown>>>, later: Later = timer, say: (line: string) => void = console.log): () => void {
+  let stopped = false;
+  const waits = new Map<string, () => void>(),
+    refused = new Map<string, string>();
+  const ask = (name: string): void =>
+    void Promise.resolve()
+      .then(lists[name])
+      .then((reply) => reply as { again?: unknown; error?: unknown } | null, () => null)
+      .then((reply) => {
+        if (stopped) return;
+        // A list's refusal is said once, and again if it changes.
+        const error = plain(reply?.error).slice(0, 200);
+        if (error && error !== refused.get(name)) say(`directory: ${name} does not list this world: ${error}`);
+        refused.set(name, error);
+        waits.set(name, later(() => ask(name), againOf(reply?.again) * 1000));
+      });
+  for (const name of Object.keys(lists)) ask(name);
+  return () => {
+    stopped = true;
+    for (const cancel of waits.values()) cancel();
+  };
+}
+
+/** A list's own host: /directory and /worlds.json from the list in `file`, made if there is none, the rest from `site`. */
+export function serveDirectory(file: string, opts: { port?: number; hostname?: string; site?: string; readFrom?: ReadWorld } = {}): { port: number; stop(): void } {
+  const kept = fileCatalog(file);
+  kept.store(true);
+  const directory = new ServerDirectory(kept.store, opts.readFrom ?? readWorld);
+  // Read now, so a file that cannot hold the list stops the host as it starts.
+  directory.worlds();
+  const site = opts.site ? resolve(opts.site) : "";
+  const server = Bun.serve({
+    port: opts.port ?? 8790,
+    hostname: opts.hostname ?? "127.0.0.1",
+    maxRequestBodySize: 65536,
+    fetch(req, srv) {
+      const { pathname } = new URL(req.url);
+      if (pathname === "/directory" || pathname === "/worlds.json") return directory.answer(req, clientAddress(srv.requestIP(req)?.address ?? "", req.headers.get("x-forwarded-for")));
+      if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
+      return site ? serveFile(site, req, pathname) : new Response("not found", { status: 404 });
+    },
+  });
+  return { port: server.port ?? 0, stop: () => (void server.stop(true), kept.close()) };
+}
+
 if (import.meta.main) {
-  const [file, verb, address] = process.argv.slice(2);
+  const [file, verb, ...rest] = process.argv.slice(2);
   const stop = (why: string) => (console.error(why), process.exit(1));
-  if (!file || !existsSync(file)) stop("Name a directory file: <save>.directory.sqlite, or directory.sqlite in a cluster's folder.");
-  const directory = new ServerDirectory(file!);
-  if (!verb) {
-    const rows = directory.worlds();
-    if (!rows.length) console.log("No worlds.");
-    const now = Date.now();
-    for (const r of rows)
-      console.log(`${r.hidden ? "hidden" : r.seen > now - ONLINE_MS ? "online" : "away  "}  ${r.address}  ${JSON.stringify(r.name)}  ${JSON.stringify(r.map)}  ${r.players}/${r.max}`);
+  if (verb === "serve") {
+    const value = (name: string): string | undefined => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
+    const site = value("--site");
+    if (site && !existsSync(site)) stop(`--site ${site}: no such folder`);
+    const running = serveDirectory(file!, { port: Number(value("--port") ?? 8790), ...(value("--host") ? { hostname: value("--host")! } : {}), ...(site ? { site } : {}) });
+    console.log(`SNARK server list on http://${value("--host") ?? "127.0.0.1"}:${running.port}/directory, kept in ${resolve(file!)}`);
+    stopOnSignals(() => running.stop());
   } else {
-    const act = new Map([
-      ["hide", (a: string) => directory.hide(a)],
-      ["show", (a: string) => directory.hide(a, false)],
-      ["remove", (a: string) => directory.remove(a)],
-    ]).get(verb);
-    if (!act || !address) stop("Use hide, show or remove, and a world's address as the list shows it.");
-    console.log(act!(address!) ? `${verb}: ${address}` : `no world at ${address}${verb === "remove" ? " that is not hidden" : ""}`);
+    if (!file || !existsSync(file)) stop("Name a directory file: <save>.directory.sqlite, or directory.sqlite in a cluster's folder.");
+    const directory = openDirectory(file!);
+    if (!verb) {
+      const rows = directory.worlds();
+      if (!rows.length) console.log("No worlds.");
+      for (const r of rows)
+        console.log(`${r.hidden ? "hidden" : r.online ? "online" : "away  "}  ${r.address}  ${JSON.stringify(r.name)}  ${JSON.stringify(r.map)}  ${r.players}/${r.max}${r.featured ? "  featured" : ""}`);
+    } else {
+      const act = new Map([
+        ["hide", (a: string) => directory.hide(a)],
+        ["show", (a: string) => directory.hide(a, false)],
+        ["remove", (a: string) => directory.remove(a)],
+        ["feature", (a: string) => directory.feature(a)],
+        ["unfeature", (a: string) => directory.feature(a, false)],
+      ]).get(verb);
+      const address = rest[0];
+      if (!act || !address) stop("Use hide, show, remove, feature or unfeature, and a world's address as the list shows it; or serve.");
+      console.log(act!(address!) ? `${verb}: ${address}` : `no world at ${address}${verb === "remove" ? " that is not hidden" : ""}`);
+    }
+    directory.close();
   }
-  directory.close();
 }

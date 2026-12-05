@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 835 of them: 494 take effect,
+is listed here, 864 of them: 523 take effect,
 152 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -143,7 +143,7 @@ the admin's settings page may change a setting without a restart.
 | `PendingPerAddress` | 8 | The most connections from one network address that may be waiting to join at once. One more closes the one that has waited longest, or is itself turned away if none has waited half a second. 0 is no limit: set it behind a proxy on another machine, where every survivor comes from the proxy's address. *Ours. ARK has no key.* | yes |
 | `AllowedOrigins` | none | The web sites whose pages may connect besides the server's own, as origins such as https://play.example.com, separated by commas or spaces. * is any site. A server whose page is served from elsewhere, or behind a proxy that does not pass the Host on, names that site here. A program that is not a browser is not asked. *Ours. ARK has no key.* | yes |
 | `WikiUrl` | `/wiki/` | Where the wiki link of the game's menu and of the start screen goes: an http or https address, or a path of the site the page came from. /wiki/ is the wiki `bun run wiki` builds, which the server serves. Empty hides the link. *Ours. ARK has no key.* | yes |
-| `RepositoryUrl` | `/source/` | Where the source code link of the game's menu and of the start screen goes: an http or https address, or a path of the site the page came from. /source/ is a page the server writes, saying the code is coming. Empty hides the link. *Ours. ARK has no key.* | yes |
+| `RepositoryUrl` | `https://github.com/kodareef5/SNARK` | Where the source code link of the game's menu and of the start screen goes: an http or https address, or a path of the site the page came from. Empty hides the link. *Ours. ARK has no key.* | yes |
 | `ServerDescription` | none | A line or two about the server, shown with it in the server lists of the directories it is listed in (SNARK_DIRECTORY_URL). Up to 300 characters. *Ours. ARK has no key.* | yes |
 | `DiscordUrl` | none | The server's Discord invite, shown with it in server lists: https://discord.gg/... or https://discord.com/invite/.... Anything else is not shown. *Ours. ARK has no key.* | yes |
 | `SignIn` | `key` | How survivors sign in. key is the browser's own key and asks nothing. discord lets in only those signed in with Discord, and each survivor is its Discord account's, on any browser. *Ours. ARK has no key. A word that names no way to sign in lets nobody in.* | yes |
@@ -266,6 +266,35 @@ the admin's settings page may change a setting without a restart.
 | `SkateGravity` | 16 | Metres per second squared downward while the board is airborne. *Ours.* | yes |
 | `SkateSpinRate` | 20 | Degrees per tick at full spin in the air. *Ours.* | yes |
 | `SkateTurnRate` | 2.5 | Radians per second at full steering lock before speed widens the turn. *Ours.* | yes |
+| `BreachSurgeSpeed` | 16 | Top speed of the surge in metres per second. | yes |
+| `BreachSurgeAccel` | 16 | Surge acceleration in metres per second squared. | yes |
+| `BreachSurgeGrip` | 4 | Share of the gap from travel to aim closed each second. | yes |
+| `BreachSurgeStamina` | 60 | Stamina spent per second of surge. | yes |
+| `BreachLaunchSpeed` | 5 | Minimum upward speed at the surface for a breach. | yes |
+| `BreachLaunchStamina` | 140 | Maximum takeoff cost. Slower ascents spend less. | yes |
+| `BreachRegenWait` | 3 | Seconds after re-entry before stamina returns. | yes |
+| `BreachGravity` | 16 | Acceleration down in the air in metres per second squared. | yes |
+| `BreachAirTurn` | 150 | Degrees the shark turns in a second in the air. | yes |
+| `BreachCleanAngle` | 30 | Largest angle in degrees from nose to velocity for a clean entry. | yes |
+| `BreachCleanKeep` | 0.8 | Share of velocity kept on a clean entry. | yes |
+| `BreachFlopKeep` | 0.3 | Share of velocity kept on a broadside entry. | yes |
+| `BreachCleanWait` | 0.5 | Seconds after a clean entry before another surge. | yes |
+| `BreachFlopWait` | 2 | Seconds after a flop before another surge. | yes |
+| `BreachHitSpeed` | 3 | Minimum closing speed for a tumble. | yes |
+| `BreachHitKeep` | 0.2 | Share of sideways speed left after a hit. | yes |
+| `BreachTumbleSeconds` | 2 | Seconds a struck shark loses control. | yes |
+| `BreachHitSafe` | 6 | Closing speed in metres per second a shark can strike unharmed. | yes |
+| `BreachHitDamage` | 12 | Health lost per metre per second over the safe speed. | yes |
+| `BreachHopSpeed` | 4.6 | Forward speed of a beached hop in metres per second. | yes |
+| `BreachHopUp` | 3 | Upward speed of a beached hop in metres per second. | yes |
+| `BreachHopStamina` | 8 | Stamina spent on a beached hop. | yes |
+| `BreachHopSeconds` | 0.8 | Seconds between beached hops. | yes |
+| `BreachBeachStop` | 12 | Braking acceleration on a beach in metres per second squared. | yes |
+| `BreachSurgeViewWiden` | 6 | Degrees the rider's view widens at surge speed. | yes |
+| `BreachSurgeViewBack` | 1 | Metres the rider's view moves back at surge speed. | yes |
+| `BreachViewBack` | 2.5 | Metres the rider's view moves back in the air. | yes |
+| `BreachViewUp` | 0.8 | Metres the rider's view rises in the air. | yes |
+| `BreachViewShake` | 0.6 | Strength of the camera shake on a flop. | yes |
 | `SuitHoverSeconds` | 10 | Seconds of climbing or hovering on a full reserve. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitBoostSeconds` | 5 | Seconds of boost (Shift in the air) on a full reserve. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitRechargeSeconds` | 5 | Seconds on the ground to refill an empty reserve in the whole suit; twice that with a piece missing. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
