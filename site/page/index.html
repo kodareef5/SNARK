@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b192c">
+<title>{{name}}</title>
+<meta name="description" content="{{tagline}}">
+<link rel="icon" href="{{emblem}}">
+<style>{{first}}</style>
+<link rel="preload" as="image" href="{{poster}}" media="(orientation: landscape)">
+<link rel="preload" as="image" href="{{posterTall}}" media="(orientation: portrait)">
+<link rel="preload" as="font" type="font/woff2" href="{{font}}" crossorigin>
+<link rel="stylesheet" href="{{css}}">
+<noscript><style>.places{display:none}</style></noscript>
+<script type="module" src="{{js}}"></script>
+</head>
+<body>
+<div id="scenery" aria-hidden="true" data-wide="{{film}}" data-tall="{{filmTall}}"></div><div class="shade" aria-hidden="true"></div>
+<script type="module" src="{{scenery}}"></script>
+<div class="page">
+
+<header class="identity">
+<img class="emblem" src="{{emblem}}" width="480" height="480" alt="">
+<div class="dock">
+<h1>{{name}}</h1>
+<p class="tagline">{{tagline}}</p>
+<a class="play" id="play" href="#worlds"><span>Play</span><span class="play-on" id="play-on"></span></a>
+<nav class="quiet" aria-label="On this site"><a href="#host">Host a world</a><a href="#changelog">Changelog</a>{{links}}</nav>
+</div>
+</header>
+
+<main>
+<section class="panel" id="worlds" data-state="loading" data-directories="{{directories}}" data-release="{{release}}" aria-labelledby="worlds-title">
+<div class="panel-head"><h2 id="worlds-title">Worlds</h2><p class="totals" id="totals"></p></div>
+<div class="panel-body">
+<div class="samples" id="samples" hidden>
+<p><strong>Sample worlds.</strong> These are made up, to judge the look by. None can be joined.</p>
+<nav aria-label="Samples"><a href="?test">Varied</a><a href="?test=one">One</a><a href="?test=many">Many</a><a href="?test=2000">2,000</a><a href="?test=full">All full</a><a href="?test=empty">None online</a><a href="?test=stale">Old list</a><a href="?test=down">No list</a><a href="?test=loading">Loading</a><a href="./">The real list</a></nav>
+</div>
+<p class="said" id="said" role="status"></p>
+<p class="stale" id="stale" hidden></p>
+<noscript><p class="said">The world list needs scripts.</p></noscript>
+<div class="places" aria-hidden="true"></div>
+<div class="finder" id="finder" role="search" aria-label="Find a world" hidden>
+<label class="find"><span class="for-readers">Search the worlds</span><input id="q" type="search" placeholder="Search by name, map, tag or host" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
+<label class="pick"><span class="for-readers">Type</span><select id="type"><option value="">Any type</option><option value="pvp">PvP</option><option value="pve">PvE</option></select></label>
+<label class="pick"><span class="for-readers">Map</span><select id="map"><option value="">Any map</option></select></label>
+<div class="ticks">
+<label class="tick"><input id="room" type="checkbox"><span>Has room</span></label>
+<label class="tick"><input id="open" type="checkbox"><span>No password</span></label>
+<button type="button" class="chooser" id="chooser" aria-expanded="false" aria-controls="columns">Columns</button>
+</div>
+<fieldset class="columns" id="columns" hidden><legend class="for-readers">Columns shown</legend></fieldset>
+</div>
+<div class="count" id="count" hidden>
+<p><span id="matched" role="status"></span><button type="button" class="linkish" id="clear" hidden>Clear all</button></p>
+<nav class="pager" aria-label="Pages"><span id="paged"></span><button type="button" data-page="previous" aria-label="Previous page"></button><button type="button" data-page="next" aria-label="Next page"></button></nav>
+</div>
+<div class="frame" id="frame" hidden><table class="worlds" id="table" aria-labelledby="worlds-title"><colgroup id="cols"></colgroup><thead><tr id="heads"></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="none" id="none" hidden>No world matches.</p>
+<nav class="pager below" id="below" aria-label="Pages, under the table" hidden><button type="button" data-page="first">First</button><button type="button" data-page="previous">Previous</button><span id="paged-below"></span><button type="button" data-page="next">Next</button><button type="button" data-page="last">Last</button></nav>
+<p class="own">You can <a href="#host">host a world of your own</a>.</p>
+</div>
+</section>
+
+<section class="panel lesser" id="host" aria-labelledby="host-title">
+<div class="panel-head"><h2 id="host-title">Host a world</h2></div>
+<div class="panel-body">
+<p>The game is open source under the MIT licence. Clone it, then have your coding agent read it and set up a world the way you want.</p>
+<pre class="code"><code>{{clone}}</code></pre>
+<p class="row-links">{{source}}</p>
+{{hosts}}
+</div>
+</section>
+
+<section class="panel lesser" id="changelog" aria-labelledby="changelog-title">
+<div class="panel-head"><h2 id="changelog-title">Changelog</h2></div>
+<div class="panel-body changelog">
+{{changelog}}
+</div>
+</section>
+</main>
+
+<footer>
+<nav aria-label="Elsewhere">{{links}}</nav>
+<p>Set in Barlow Semi Condensed, under the <a href="{{fontLicence}}">SIL Open Font License</a>.</p>
+</footer>
+
+</div>
+</body>
+</html>

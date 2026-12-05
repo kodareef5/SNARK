@@ -15,6 +15,8 @@ export const guidePath = (slug: string): string => `${BASE}guides/${slug}/`;
 const ref = (name: string): Ref => ({ id: `core:${name}` });
 const link = (text: string, path: string): GuidePart => ({ text, href: `${BASE}${path}` });
 const guide = (text: string, slug: string): GuidePart => ({ text, href: guidePath(slug) });
+/** The hosting guide in the repository, which covers more than a wiki page should. */
+export const HOSTING_GUIDE = "https://github.com/kodareef5/SNARK/blob/main/deploy/README.md";
 
 export const GUIDES: readonly Guide[] = [
   {
@@ -143,6 +145,21 @@ export const GUIDES: readonly Guide[] = [
         ["The ion cannon is off unless the server turns it on and gives you the right to fire. Strike says OFFLINE until then."],
         ["Load the lit dish with ", ref("ion_charge"), ". A strike spends one by default. In Strike, click the target, press ARM and then CONFIRM within five seconds."],
         ["By default, anyone within a kilometre sees the target glow for twelve seconds. The beam deals up to 15,000 damage within 10 m. A roof or a stranger's shield over the target takes it first. The dish then waits an hour."],
+      ] },
+    ],
+  },
+  {
+    slug: "hosting-a-world",
+    title: "Hosting a world",
+    summary: "Run a world on your own machine and give friends its address.",
+    sections: [
+      { id: "what-it-takes", title: "What it takes", steps: [
+        ["A Mac or Linux machine with Bun, Python 3 and zstd, and about 15 GB of disk for the art, the built game and one city. Windows runs worlds too, with maps built elsewhere."],
+        ["Others reach it through a tunnel or a proxy. A quick tunnel needs no account and suits a first try. A lasting address needs a tunnel, certificate or proxy of your own."],
+      ] },
+      { id: "start-it", title: "Start it", steps: [
+        ["In a copy of the repository, run TUNNEL=quick deploy/host.sh miami. It downloads and builds what is missing, then starts the world and prints its address."],
+        ["Add LIST=1 to put the world on the server list. The ", { text: "hosting guide", href: HOSTING_GUIDE }, " covers addresses, lists, several cities and keeping it running."],
       ] },
     ],
   },

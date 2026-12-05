@@ -11,7 +11,11 @@ ARK-style dinosaur survival and GTA-style vehicles in a persistent multiplayer b
 - **Engine** · Native WebGL 2, TypeScript on Bun, zero runtime dependencies. An iPhone benchmark hit a 17 ms median frame at minute ten with 800 bodies.
 - **Modding** · Content packs define creatures and engrams. ARK-style INIs tune servers. MCP agents harvest, craft and ride as players.
 
+**Play** [getsnark.com](https://getsnark.com) → the worlds online, and the [wiki](https://getsnark.com/wiki/)
+
 **Run locally** `bun install --frozen-lockfile && bun run dev` → `localhost:8787`
+
+**Host a world** `TUNNEL=quick deploy/host.sh miami` → a world your friends can open ([hosting a world](deploy/README.md))
 
 [Map pipeline](tools/maps/README.md) · [Art & downloads](distribution/README.md) · [Agent setup](agent/README.md#run-it) · [Benchmarks](planning/quality/performance.md) · [Code license](LICENSE)
 

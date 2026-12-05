@@ -38,14 +38,19 @@ loadouts, settings, events, supply drops and more. The routes are listed at the 
 `admin/routes.ts`. Off `--dev`, they open to a browser that gives an admin password
 (`ServerAdminPassword`, or the cluster's) at sign-in. `admin/gate.ts` decides.
 
-`--directory` hosts a list of servers at `/directory`. `SNARK_DIRECTORY_URL` names the
-directories a world announces itself to.
+`SNARK_DIRECTORY_URL` names the server lists a world announces itself to, and `--list` adds
+the official one. `--directory` makes a world host a list at `/directory`. A list also runs
+by itself, with a site around it if it is given one ([the site's notes](../site/README.md)):
+
+```sh
+bun server/directory.ts var/directory.sqlite serve --port 8790 --site <folder>
+```
 
 ## Where things are
 
 | File | What it does |
 | --- | --- |
-| `main.ts` | The process: files, sockets, the wall-clock loop. With `front.ts`, the only code that opens a socket |
+| `main.ts` | The process: files, sockets, the wall-clock loop. With `front.ts` and `directory.ts`, the only code that opens a socket |
 | `host.ts` | `createHost`: builds the world, every system and the save. The `systems` list there is each system's place in the tick |
 | `game.ts` | The tick, and what a session remembers |
 | `sessions.ts`, `players.ts`, `replication.ts` | Who is connected; their input, bodies and commands; what each is sent |
@@ -57,9 +62,10 @@ directories a world announces itself to.
 | `signin/` | Discord sign-in |
 | `cluster/` | Travel between the servers of a cluster |
 | `site.ts`, `front.ts` | Several worlds at paths of one address |
+| `directory.ts` | The server list on Bun: its file, the keeper's commands, a host of its own. The list itself is `shared/directory.ts` |
 
 Each other file is one system or part of one. Most say what they are in their first lines.
-Because only `main.ts` and `front.ts` open sockets, tests run whole servers in memory
+Because only `main.ts`, `front.ts` and `directory.ts` open sockets, tests run whole servers in memory
 (`tests/fixtures/net.ts`).
 
 ## A cluster

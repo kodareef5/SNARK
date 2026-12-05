@@ -15,7 +15,6 @@ Each world is named by its map, and the map's name is its path:
 | `https://<host>/` | The start screen: every world running, how many play on each, and a link to each |
 | `https://<host>/miami/` | The world on Miami, and every other world at its own map's name |
 | `https://<host>/wiki/` | The wiki |
-| `https://<host>/source/` | Where the source code link goes until `RepositoryUrl` names its home |
 
 The map's name also names the world's save (`var/cluster/miami.db`), its map
 file (`var/maps/miami.snmap`) and its logs (`var/logs/<cluster>/miami.*.log`).
@@ -26,7 +25,7 @@ proxy has one place to reach:
 ```text
 browser -> tunnel or proxy -> front, 127.0.0.1:8787 -> /miami/...              -> Miami, 127.0.0.1:8798
                                                     -> /tampa/...              -> Tampa, 127.0.0.1:8799
-                                                    -> /, /wiki/, /source/     -> any world
+                                                    -> /, /wiki/               -> any world
 ```
 
 
@@ -132,6 +131,9 @@ is none. `-Config` names another, and `install` keeps the name it is given.
   service (`cloudflared service install <token>`). A tunnel or proxy that
   routes by path can reach each world's port itself, and then needs no front.
   A quick tunnel gets a new address every time it starts.
+- **A server list.** `List = $true` puts every world on the official list, and
+  `SNARK_DIRECTORY_URL` names lists of your own. A list reads a world at its whole
+  HTTPS address, so set `Address` as well ([hosting a world](../README.md)).
 - **The firewall.** Behind a tunnel, nothing needs to be opened. With
   `FrontHost = '0.0.0.0'`, players on the network reach the front directly, and
   the firewall must allow `FrontPort`.

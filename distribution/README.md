@@ -42,10 +42,15 @@ build them.
   kit was packed run again; those need the Python environment in
   [the map pipeline's notes](../tools/maps/README.md).
 
+Files come over HTTPS from the release, or through GitHub CLI where it is signed in. An archive
+pinned to a private repository needs GitHub CLI. `SNARK_RELEASES` names another place that serves
+the same paths as `https://github.com`.
+
 Downloads are kept under `~/.cache/snark` (or `SNARK_CACHE`) and checked before unpacking, so an
-interrupted run can be repeated. A later run fetches only what is missing or changed. Each art
-archive is unpacked once on the machine, and every checkout hard-links its files from there, so
-a second checkout downloads nothing and uses no more disk.
+interrupted run can be repeated; over HTTPS it carries on from where it stopped. A later run
+fetches only what is missing or changed. Each art archive is unpacked once on the machine, and
+every checkout hard-links its files from there, so a second checkout downloads nothing and uses
+no more disk.
 
 Those linked files are read-only, since writing into one would change it in every checkout.
 `bun run media art NAME --copy` gives this checkout writable copies of an asset you will
@@ -58,8 +63,9 @@ is installed at all, `bun run check -- --no-art` lets those tests skip and count
 
 ## Hosting
 
-Run `bun run build`, build a map for each city, and start a server for each, as
-[the server's notes](../server/README.md) describe.
+`deploy/host.sh miami` takes a clone to a running world: the art, the city's kit and map, the
+client, then the server. [Hosting a world](../deploy/README.md) says the rest, and
+[the server's notes](../server/README.md) say what each server takes.
 
 For the wiki, install Chrome or Chromium with WebGL 2 and put `cwebp` on your path. After the
 client and maps are built, run `bun run wiki`. It writes `client/dist/wiki`, which the game

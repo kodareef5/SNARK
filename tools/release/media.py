@@ -6,7 +6,8 @@
     bun run media pictures          install the pinned cooked pictures from the shared cache
     bun run media pictures --archive PATH   supply the archive locally and keep it for other checkouts
 
-Art and kits come from this repository's releases through GitHub CLI and are checked against their SHA-256. Every checkout
+Art and kits come from this repository's releases over HTTPS, or through GitHub CLI where it is signed in, and are
+checked against their SHA-256. An archive pinned to a private repository needs GitHub CLI. Every checkout
 on the machine shares them, under ~/.cache/snark or SNARK_CACHE: the downloads, and one unpacked copy of each art
 archive, whose files a checkout hard-links. Those files are read-only, so writing into one fails; a tool that writes
 a new file and renames it over one changes this checkout alone. `art NAME --copy` gives this checkout writable
@@ -22,6 +23,8 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import urllib.error
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 RELEASE = json.loads((ROOT / "distribution/release.json").read_text())
@@ -29,6 +32,7 @@ ART = RELEASE.get("art", {"files": []})
 KITS = RELEASE.get("kits", {"files": []})
 PICTURES = RELEASE.get("pictures", {"files": []})
 SHARED = Path(os.environ.get("SNARK_CACHE") or Path.home() / ".cache/snark")
+RELEASES = os.environ.get("SNARK_RELEASES") or "https://github.com"   # where <owner>/<repo>/releases/download/... is
 CACHE = SHARED / "downloads"
 STORE = SHARED / "art"                             # each art archive unpacked once, its files read-only
 INSTALLED = ROOT / "assets/.art-archives.json"     # which archive of each asset is in the checkout
@@ -64,12 +68,51 @@ def cached(item):
     return path.is_file() and path.stat().st_size == item["bytes"] and sha256(path) == item["sha256"]
 
 
+def signed_in():
+    """GitHub CLI on the path with an account to ask as; without one it can fetch nothing."""
+    return bool(shutil.which("gh")) and subprocess.run(["gh", "auth", "token"], capture_output=True).returncode == 0
+
+
+def download(release, item):
+    """One public file over HTTPS into the cache, carrying on from a part an earlier run left."""
+    url = f'{RELEASES}/{RELEASE["repository"]}/releases/download/{release}/{item["file"]}'
+    part = CACHE / f'{item["file"]}.part'
+    have = part.stat().st_size if part.is_file() else 0
+    if have > item["bytes"]:
+        part.unlink()
+        have = 0
+    if have < item["bytes"]:
+        request = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response, part.open("ab" if response.status == 206 else "wb") as out:
+                shutil.copyfileobj(response, out, 1024 * 1024)
+        except (urllib.error.URLError, OSError) as error:
+            raise SystemExit(f"Could not download {url}: {getattr(error, 'reason', error)}. Run it again to carry on.")
+    if part.stat().st_size != item["bytes"] or sha256(part) != item["sha256"]:
+        part.unlink()
+        raise SystemExit(f'Checksum mismatch for {item["file"]}.')
+    part.replace(CACHE / item["file"])
+
+
 def fetch(release, items):
-    """Download what the cache lacks, a batch to each call, and hold every file to its digest. An archive is in the
-    manifest's repository unless its own entry names another (art kept private until it is published)."""
+    """Download what the cache lacks and hold every file to its digest. An archive is in the manifest's repository unless
+    its own entry names another (art kept private until it is published), which only GitHub CLI can reach. Public files
+    come through GitHub CLI where it is signed in, a batch to each call, and over HTTPS where not."""
     CACHE.mkdir(parents=True, exist_ok=True)
     missing = [item for item in items if not cached(item)]
+    if not missing:
+        return
     where = lambda item: item.get("repository", RELEASE["repository"])
+    gh = signed_in()
+    private = [item for item in missing if "repository" in item]
+    if private and not gh:
+        raise SystemExit(f'{private[0]["file"]} is in {where(private[0])}, which needs GitHub CLI signed in by someone it is shared with (gh auth login).')
+    if not gh:
+        for done, item in enumerate(missing, 1):
+            download(release, item)
+            if done % 20 == 0 or done == len(missing):
+                print(f"  fetched {done} of {len(missing)}", flush=True)
+        return
     batches = [(repo, group[start:start + 40])
                for repo in sorted({where(item) for item in missing})
                for group in [[item for item in missing if where(item) == repo]]

@@ -1,6 +1,13 @@
 // The poster stays visible until the subject has drawn in the studio.
 
 export function wireModels(): void {
+  // A wiki on a host without the game has no studio to open, so its buttons go.
+  const views = document.querySelectorAll<HTMLElement>("[data-view]");
+  if (views.length > 0) {
+    void fetch("/studio.html").then((r) => r.ok, () => false).then((there) => {
+      if (!there) for (const view of views) view.hidden = true;
+    });
+  }
   let open: { figure: HTMLElement; stage: HTMLElement; button: HTMLButtonElement; frame: HTMLIFrameElement; timer: number } | null = null;
   const status = (figure: HTMLElement, text: string): void => {
     const line = figure.querySelector<HTMLElement>("[data-model-status]")!;

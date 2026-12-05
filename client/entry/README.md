@@ -46,7 +46,8 @@ Edited shots are kept beside the cluster's saves. To add a player scene, write a
 
 - The default camera is in `shared/title-scene.ts`. The cast, light and portrait framing are
   in `client/core/title-shore.ts`.
-- `/flight.html?set=wynwood-shore&still=16` shows the cycle at that second.
+- `/flight.html?set=wynwood-shore&still=16` shows the cycle at that second. There `titleStep(seconds)` moves the
+  clock and draws, which is how `bun tools/title/film.ts` films the shot for the lobby site a frame at a time.
 - After a Miami map update, `bun tools/title/shore.ts var/maps/miami.parts` recuts the
   shoreline and building heights.
 - `bun run build` renders the default stills in local Chrome and caches them. Without Chrome or
@@ -94,14 +95,27 @@ address on port 443 and the directories:
 ```sh
 SNARK_DIRECTORY_URL="https://one.example/directory https://two.example/directory" \
   bun server/main.ts --public-url https://play.example.org/miami --db var/world.db
+bun server/main.ts --list --public-url https://play.example.org/miami --db var/world.db   # the official list
 ```
 
-It announces itself every minute. The directory then reads the world's `entry-world.json`
-itself, so a listing shows only what the world says. A listing goes offline three minutes after
-its last announcement and is dropped after a week. The card's PvE or PvP, blurb, Discord invite
-and tags come from ARK's `serverPVE` and from `ServerDescription`, `DiscordUrl` and
-`ServerTags` in `[SnarkSettings]`.
+It announces itself as often as each directory asks, a minute unless the directory says
+otherwise. The directory then reads the world's `entry-world.json` itself, so a listing shows
+only what the world says, with its map and release. That file names the directories the world
+announces to (`lists`), and a directory lists only a world that names it. A listing goes
+offline after three missed announcements, leaves the search after a day and is dropped after a
+week; one at a quick tunnel's address is dropped as soon as it is offline. A host name has
+room for 16 listings. The card's PvE or PvP, blurb, Discord
+invite and tags come from ARK's `serverPVE` and from `ServerDescription`, `DiscordUrl` and
+`ServerTags` in `[SnarkSettings]`. The directory adds two facts of its own: when it first
+listed the world, and the most players it saw in each of the last 24 hours.
 
-`--directory` makes a world host a directory of its own at `/directory`. Its file is
-`<save>.directory.sqlite`, or `directory.sqlite` in a cluster's folder.
-`bun server/directory.ts <file>` lists what it holds, and `hide <address>` keeps a world out.
+A directory is a world's own (`--directory`, at `/directory`) or a host by itself:
+
+```sh
+bun server/directory.ts var/directory.sqlite serve --port 8790 --site <folder>
+bun server/directory.ts var/directory.sqlite                      # every world, with its marks
+bun server/directory.ts var/directory.sqlite feature <address>    # or unfeature, hide, show, remove
+```
+
+A world's own file is `<save>.directory.sqlite`, or `directory.sqlite` in a cluster's folder. A list on a
+Cloudflare Worker, and the site around a list, are in [the site's notes](../../site/README.md).

@@ -1,0 +1,459 @@
+/*
+ * The lobby site's look, which is the title page's (client/entry/entry.css): the poster under a shade, the emblem,
+ * and glass panels with a chrome edge. Colours and measures are the tokens below; the rules after them only name
+ * tokens. The page sets --poster, --poster-tall and the Barlow face itself (tools/site.ts).
+ */
+:root {
+  color-scheme: dark;
+
+  /* Words over the poster. */
+  --ink: #f8f3e9;
+  --muted: #d7dce3;
+  --ice: #b7e6ee;
+  --night: #0b192c;
+  --over-poster: 0 1px 6px #061320;
+
+  /* Play, as the title's. */
+  --cream: #f6e8ce;
+  --cream-lit: #fff2da;
+  --cream-edge: #fff2da75;
+  --cream-ink: #172229;
+
+  /* Glass: a panel's words, edges and fills. */
+  --glass-ink: #eff8ff;
+  --glass-muted: #cce0ed;
+  --glass-ice: #c4efff;
+  --glass-shadow: 0 1px 3px #041725;
+  --edge: #b7dbea61;
+  --edge-body: #abcddb99;
+  --edge-lit: #eefbff;
+  --lens: linear-gradient(100deg, #16395655, #10325168 55%, #09223e70), linear-gradient(128deg, #76bed76d, #113d66a8 28%, #255577a1 54%, #153e5f9e 74%, #6babc37b);
+  --sheen: linear-gradient(128deg, #c4edff31, #b3e2ff08 26%, #a8deff1d 42%, #bee8ff03 42.5%, transparent 65%, #a2d4ed11);
+  --body-fill: linear-gradient(100deg, #14345277, #092743a1);
+  --chrome: linear-gradient(116deg, #253d52, #92afc0 12%, #f4fdff 22%, #7495aa 32%, #2c4964 40%, #b9d0df 50%, #e7f7fc 57%, #517184 68%, #1f354c 77%, #c7e3ed 90%, #668797);
+  --card: #142c3c;
+  --card-shade: linear-gradient(0deg, #091923f5, #0a1c29c0 42%, #10212b35);
+  --card-featured: linear-gradient(100deg, #6aa5c236, #22597b40 46%, transparent 78%);
+  --well: #06243da1;
+  --chip: #163a555c;
+
+  /* Marks. */
+  --warm: #ffc5a6;
+  --gold: #ffe3b9;
+  --label: #c3e9e5;
+  --focus: #a8ecf2;
+
+  /* The peaks chart. */
+  --bar: #7fc3e3;
+  --bar-top: #f4fdff;
+  --bar-lit: #c4efff;
+  --chart-height: 76px;
+
+  /* Measures. The column keeps to the left half, clear of the obelisk at the poster's middle and the rider right of it. */
+  --gutter: clamp(20px, 4.6vw, 76px);
+  --column: min(45rem, 50vw - var(--gutter) - 2rem);
+  --emblem: clamp(190px, min(21vw, 38svh), 340px);
+  --fact-min: 9rem;
+
+  font: 16px/1.4 Barlow, Arial, sans-serif;
+  color: var(--ink);
+  background: var(--night);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; scroll-padding-top: 12px; }
+body {
+  margin: 0;
+  min-height: 100svh;
+  isolation: isolate;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+h1, h2, h3, h4, p, dl, dd, figure { margin: 0; font-weight: inherit; }
+a { color: var(--ice); }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+code, pre { font: .88em/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.warm { color: var(--warm); }
+.for-readers { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The poster, full-bleed by orientation, and the shade that keeps words readable over it. */
+#scenery, .shade { position: fixed; inset: 0; z-index: -3; }
+#scenery { background: var(--night) var(--poster) center / cover no-repeat; }
+.shade {
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(90deg, #07141cb8, #0a182066 34%, transparent 62%, #08111b4a),
+    linear-gradient(0deg, #07141ce5 0%, #0b182258 29%, transparent 58%, #0a162238 96%);
+}
+
+/* The poster's film (scenery.ts), on the poster's box by the poster's fit, so it comes in where the poster is. */
+#scenery video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.4s ease; }
+#scenery video.playing { opacity: 1; }
+
+/* The page: one column on the left with the title's identity, the worlds, the hosting words and the changelog. The poster keeps the right. */
+.page {
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(0, var(--column));
+  grid-template-rows: auto 1fr auto;
+  padding: clamp(10px, 3vh, 30px) var(--gutter) 0;
+}
+main { display: grid; align-content: start; gap: 22px; }
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 26px);
+  margin-bottom: clamp(10px, 2.4vh, 22px);
+}
+.emblem { flex: none; width: var(--emblem); height: auto; margin-left: -10px; filter: drop-shadow(0 5px 20px #08111d86); }
+.dock { flex: 1; min-width: 0; display: grid; gap: 8px; text-shadow: var(--over-poster); }
+h1 { font-size: clamp(2.1rem, 4.1vw, 4.25rem); letter-spacing: -.038em; line-height: .98; overflow-wrap: anywhere; }
+.tagline { color: var(--ink); font-size: clamp(1rem, 1.5vw, 1.19rem); line-height: 1.25; overflow-wrap: anywhere; text-wrap: balance; }
+.play {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 50px;
+  margin-top: 6px;
+  padding: 9px 16px;
+  border: 1px solid var(--cream-edge);
+  border-radius: 3px;
+  background: var(--cream);
+  box-shadow: 0 8px 28px #07101c38;
+  color: var(--cream-ink);
+  font-size: clamp(1rem, 2.1vw, 1.25rem);
+  text-decoration: none;
+  text-shadow: none;
+}
+.play::after { content: "→"; font-size: 1.1em; }
+.play:hover { background: var(--cream-lit); }
+/* Where Play goes, in the button: the featured world's name and count. */
+.play-on { flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-size: .87rem; opacity: .82; }
+.quiet, footer nav { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.quiet a { display: inline-flex; align-items: center; min-height: 36px; color: var(--ink); text-decoration: none; }
+.quiet a:hover { text-decoration: underline; text-underline-offset: .2em; }
+
+/* A glass panel: a heading with the chrome edge, and its content under it. */
+.panel { min-width: 0; color: var(--glass-ink); text-shadow: var(--glass-shadow); --muted: var(--glass-muted); --ice: var(--glass-ice); }
+.panel-head {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 13px 28px 11px 20px;
+  background: var(--sheen), var(--lens);
+  clip-path: polygon(11px 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%, 0 11px);
+  backdrop-filter: blur(1.5px) saturate(1.12);
+}
+.panel-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--chrome);
+  clip-path: polygon(evenodd, 11px 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%, 0 11px, 11px 0, 12px 2px, 2px 12px, 2px calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 25px, calc(100% - 25px) 2px, 12px 2px);
+}
+.panel h2 { font-size: clamp(1.65rem, 2.5vw, 2.3rem); line-height: 1.08; letter-spacing: -.025em; }
+.panel.lesser h2 { font-size: clamp(1.35rem, 1.9vw, 1.7rem); }
+.panel-body {
+  display: grid;
+  gap: 12px;
+  padding: 15px 20px 22px;
+  background: var(--body-fill), var(--lens);
+  border: 1px solid var(--edge-body);
+  border-top: 0;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 16px 100%, 0 calc(100% - 16px));
+}
+.panel-body > * { min-width: 0; }
+.panel p { color: var(--muted); }
+.panel a:focus-visible, .panel summary:focus-visible { outline-offset: -3px; }
+
+/* The worlds: the totals and what the list says of itself. */
+.totals { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: .92rem; }
+.totals b { font-weight: inherit; font-size: 1.19rem; color: var(--ice); margin-right: .15em; }
+.said { font-size: 1.06rem; }
+.said:empty, .own { display: none; }
+[data-state="empty"] .own, [data-state="full"] .own { display: block; }
+.stale { font-size: .87rem; }
+.mark { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--label); }
+.mark.warm { color: var(--warm); }
+/* While the lists are asked: the places of rows to come. */
+.places { display: none; height: 196px; opacity: .5; background: repeating-linear-gradient(180deg, var(--card) 0 34px, transparent 34px 40px); }
+[data-state="loading"] .places { display: block; }
+
+/*
+ * The worlds table. This rule names its measures: the least a name takes, each other column's width, a row's height,
+ * a field's height and the panel's padding the table bleeds through. --needs is the width the chosen columns take:
+ * the script sets --on-map and the like to 1 for a column that is shown.
+ */
+#worlds {
+  --w-name: 13.4rem;
+  --w-map: 5.8rem;
+  --w-type: 2.8rem;
+  --w-survivors: 6rem;
+  --w-peak: 2.9rem;
+  --w-release: 4.5rem;
+  --w-listed: 4.1rem;
+  --w-host: 11rem;
+  --w-tags: 12rem;
+  --w-discord: 9rem;
+  --w-about: 18rem;
+  --w-more: 2rem;
+  --row: 2.5rem;
+  --field: 2.25rem;
+  --pad: 20px;
+  --cell: .4rem;
+  --details: 44rem;
+  --row-line: #b7dbea2b;
+  --row-lit: #dcf6ff14;
+  --row-featured: #7fc3e324;
+  --head-fill: #0c2942;
+  --needs: calc(var(--w-name) + var(--w-more) + var(--on-map, 0) * var(--w-map) + var(--on-type, 0) * var(--w-type) + var(--on-survivors, 0) * var(--w-survivors)
+    + var(--on-peak, 0) * var(--w-peak) + var(--on-release, 0) * var(--w-release) + var(--on-listed, 0) * var(--w-listed) + var(--on-host, 0) * var(--w-host)
+    + var(--on-tags, 0) * var(--w-tags) + var(--on-discord, 0) * var(--w-discord) + var(--on-about, 0) * var(--w-about));
+}
+/*
+ * Beside the picture the page's column is no narrower than the table's first columns (their widths above, summed), so
+ * the panels stand at one width. Past that the worlds grow to the right as far as the chosen columns need, and no
+ * further than the screen.
+ */
+@media (min-width: 900px) and (orientation: landscape) {
+  .page { grid-template-columns: minmax(0, max(var(--column), min(41.5rem + 2px, 100vw - 2 * var(--gutter)))); }
+  #worlds { width: max(100%, min(var(--needs) + 2px, 100vw - 2 * var(--gutter))); }
+}
+
+/* The finder: the search, the dropdowns, the ticks and the choice of columns. */
+.finder { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.find { flex: 1 1 13rem; min-width: 0; }
+.find input, .pick select, .chooser, .pager button {
+  height: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background-color: var(--well);
+  color: var(--glass-ink);
+  font: inherit;
+  font-size: .92rem;
+  text-shadow: inherit;
+}
+.find input { width: 100%; padding: 0 .7rem; }
+.find input::placeholder { color: var(--muted); opacity: .75; }
+.pick select, .chooser { padding: 0 1.8rem 0 .7rem; cursor: pointer; }
+.pick select {
+  max-width: 12rem;
+  appearance: none;
+  text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 15px) 55%, calc(100% - 10px) 55%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+.find input:hover, .pick select:hover, .chooser:hover, .pager button:hover { border-color: var(--edge-lit); }
+.finder :focus-visible, .count :focus-visible, .pager :focus-visible, .frame:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.ticks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
+.tick { display: inline-flex; align-items: center; gap: .4rem; min-height: var(--field); font-size: .92rem; cursor: pointer; }
+.tick input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--bar); cursor: pointer; }
+.chooser { position: relative; margin-left: auto; }
+.chooser::after, .toggle::after, .pager button[aria-label]::after {
+  content: "";
+  display: block;
+  width: .45em;
+  height: .45em;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.chooser::after { position: absolute; right: .8rem; top: calc(50% - .35em); }
+.chooser[aria-expanded="true"]::after { transform: rotate(-135deg); top: calc(50% - .1em); }
+.columns { flex-basis: 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 18px; margin: 0; padding: 2px 12px; border: 1px solid var(--edge); background: var(--well); }
+
+/* What the view keeps of the list, the way back to all of it, and the pages. */
+.count { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; min-height: 2rem; font-size: .92rem; }
+.count p { color: var(--glass-ink); }
+.count b { font-weight: inherit; font-size: 1.06rem; color: var(--ice); }
+.linkish { margin-left: .9rem; padding: 0; border: 0; background: none; color: var(--ice); font: inherit; text-shadow: inherit; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+.pager { display: flex; align-items: center; gap: 6px; font-size: .92rem; color: var(--muted); }
+.pager span:not(:empty) { margin-inline: 6px; white-space: nowrap; }
+.pager button { padding: 0 .9rem; cursor: pointer; }
+.pager button[aria-label] { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; }
+.pager button[data-page="previous"][aria-label]::after { transform: translateX(.12em) rotate(135deg); }
+.pager button[data-page="next"][aria-label]::after { transform: translateX(-.12em) rotate(-45deg); }
+.pager button[aria-disabled="true"] { opacity: .4; cursor: default; border-color: var(--edge); }
+.pager.below { justify-content: center; padding-top: 2px; }
+.none { padding: 14px 0 6px; font-size: 1.06rem; }
+
+/* The table: it bleeds to the panel's edges, its head stays at the top of the screen, and columns past the screen scroll in its frame alone. */
+.frame { margin-inline: calc(-1 * var(--pad)); border-block: 1px solid var(--edge); container-type: inline-size; }
+.frame.scrolls { overflow-x: auto; }
+.worlds { width: 100%; min-width: var(--needs); table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: .9rem; }
+.col-map { width: var(--w-map); }
+.col-type { width: var(--w-type); }
+.col-survivors { width: var(--w-survivors); }
+.col-peak { width: var(--w-peak); }
+.col-release { width: var(--w-release); }
+.col-listed { width: var(--w-listed); }
+.col-host { width: var(--w-host); }
+.col-tags { width: var(--w-tags); }
+.col-discord { width: var(--w-discord); }
+.col-about { width: var(--w-about); }
+.col-more { width: var(--w-more); }
+.worlds th, .worlds td { height: var(--row); padding: 0 var(--cell); overflow: hidden; font-weight: inherit; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.worlds tr > :first-child { padding-inline-start: var(--pad); }
+.worlds .c-survivors, .worlds .c-peak { text-align: end; }
+.worlds .c-more { padding: 0; }
+/* Words after a column of numbers stand a little off it. */
+.worlds .c-release { padding-inline-start: calc(var(--cell) + .3rem); }
+
+.worlds thead th { position: sticky; top: 0; z-index: 2; height: 2.125rem; overflow: visible; background: var(--head-fill); box-shadow: inset 0 -1px var(--edge); }
+.worlds thead button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--label);
+  font: inherit;
+  font-size: .76rem;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+.worlds thead button:hover, .worlds thead [aria-sort$="ending"] button { color: var(--glass-ink); }
+.worlds thead button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* The order's arrow: up for A first or the least first, down the other way round. */
+.worlds thead [aria-sort$="ending"] button::after { content: ""; flex: none; border: 4px solid transparent; border-top: 0; border-bottom: 5px solid currentColor; }
+.worlds thead [aria-sort="descending"] button::after { transform: rotate(180deg); }
+/* A column of numbers keeps its head over their last digit, with the arrow before it. */
+.worlds thead :is(.c-survivors, .c-peak) button { flex-direction: row-reverse; }
+
+.world > * { border-top: 1px solid var(--row-line); }
+.world:first-child > * { border-top: 0; }
+.world.featured > * { background: var(--row-featured); }
+.world:hover > *, .world:has(:focus-visible) > *, .world.open > * { background: var(--row-lit); }
+.world:has(a.join) { cursor: pointer; }
+.named { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.join { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--glass-ink); font-size: .97rem; text-decoration: none; }
+.world:has(a.join):hover .join { text-decoration: underline; text-underline-offset: .2em; }
+.world a.join:focus-visible { outline-offset: -2px; }
+.world.full .join, .world.full .c-survivors b { color: var(--muted); }
+.icon { flex: none; display: inline-flex; }
+.icon svg { width: .8rem; height: .8rem; fill: currentColor; fill-rule: evenodd; }
+/* The featured mark stands in the row's margin, so every name starts at one edge. */
+.c-name { position: relative; }
+.icon.star { position: absolute; left: calc((var(--pad) - .8rem) / 2); top: calc(50% - .4rem); color: var(--gold); }
+.icon.lock { color: var(--muted); }
+.c-survivors { color: var(--muted); font-variant-numeric: tabular-nums; }
+.c-survivors b { font-weight: inherit; font-size: 1rem; color: var(--ice); }
+.c-peak, .c-release { font-variant-numeric: tabular-nums; }
+.nil { color: var(--muted); opacity: .55; }
+.toggle { display: grid; place-items: center; width: 100%; height: var(--row); padding: 0; border: 0; background: none; color: var(--ice); cursor: pointer; }
+.toggle:hover { color: var(--edge-lit); }
+.toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
+.toggle::after { margin-top: -.2em; }
+.toggle[aria-expanded="true"]::after { transform: rotate(-135deg); margin-top: .2em; }
+
+/* A world's details, open under its row: no wider than the frame, and still while the columns scroll. */
+.worlds .world-more > td { height: auto; padding: 0; overflow: visible; white-space: normal; background: var(--well); border-top: 1px solid var(--row-line); }
+.world-details { position: sticky; left: 0; display: grid; gap: 14px; width: min(100cqw, var(--details)); padding: 12px var(--pad) 16px; }
+.world-details .about { color: var(--glass-ink); font-size: .92rem; overflow-wrap: anywhere; }
+/* Three facts to a row where they fit at --fact-min each, and fewer where they do not. */
+.facts { --gap: 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(var(--fact-min), (100% - 2 * var(--gap)) / 3), 1fr)); gap: 9px var(--gap); }
+.facts .wide { grid-column: 1 / -1; }
+.facts dt { font-size: .78rem; color: var(--muted); }
+.facts dd { font-size: .92rem; overflow-wrap: anywhere; }
+.facts small { font-size: .78rem; color: var(--muted); }
+.facts code { user-select: all; }
+.tags { list-style: none; margin: 3px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tags li { max-width: 100%; padding: 2px 8px; border: 1px solid var(--edge); background: var(--chip); font-size: .87rem; overflow-wrap: anywhere; }
+.tags span { color: var(--muted); }
+
+/* A phone's width: fewer columns to start with, a name on two lines, and fields a thumb finds. */
+@media (max-width: 760px) {
+  #worlds { --pad: 14px; }
+}
+@media (max-width: 699px) {
+  #worlds { --w-name: 7rem; --w-survivors: 5.25rem; --w-more: 2.75rem; --row: 2.75rem; --field: 2.75rem; }
+  .find { flex-basis: 100%; }
+  .find input, .pick select { font-size: 1rem; }
+  .pick { flex: 1 1 0; min-width: 0; }
+  .pick select { width: 100%; max-width: none; }
+  .join { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }
+  .icon.star { position: static; }
+  .worlds .c-survivors { white-space: normal; }
+  .pager.below { flex-wrap: wrap; }
+  .pager.below span { flex-basis: 100%; margin: 0; text-align: center; order: -1; }
+}
+
+/* The peaks: a bar for each hour heard, bare baseline for an hour unheard, nothing before the world was listed. */
+.history figcaption, .axis { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; font-size: .78rem; color: var(--muted); }
+.history .readout { color: var(--glass-ink); font-size: .87rem; }
+.peaks { list-style: none; margin: 4px 0 2px; padding: 0; height: var(--chart-height); display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); }
+.peaks li { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; padding-inline: 1px; }
+.peaks li:not(.before) { border-bottom: 1px solid var(--edge); }
+.peaks i { width: min(100%, 22px); height: max(2px, (100% - 18px) * var(--share)); border-radius: min(4px, 35%) min(4px, 35%) 0 0; background: var(--bar); }
+.peaks i.top { background: var(--bar-top); }
+.peaks li:hover i { background: var(--bar-lit); }
+.peaks li.unheard:hover { background: linear-gradient(0deg, #b7dbea2e, transparent 60%); }
+.peaks b { font-weight: inherit; font-size: .78rem; line-height: 16px; white-space: nowrap; }
+
+/* Sample worlds (?test): the note that says so, and the links between the samples. */
+.samples { display: grid; gap: 4px; padding: 8px 12px; border-left: 2px solid var(--cream); background: var(--well); font-size: .87rem; }
+.samples strong { font-weight: inherit; color: var(--cream); }
+.samples nav, .row-links { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.samples a { display: inline-flex; align-items: center; min-height: 30px; }
+.samples a[aria-current] { color: var(--glass-ink); text-decoration: none; box-shadow: inset 0 -2px var(--bar); }
+
+/* Hosting. */
+.code { margin: 0; padding: 10px 12px; font-size: .8rem; border: 1px solid var(--edge); background: var(--well); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; text-shadow: none; }
+.hosts h3 { margin-bottom: 6px; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--label); }
+.hosts ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hosts li { display: grid; gap: 1px; padding-top: 6px; border-top: 1px solid var(--edge); overflow-wrap: anywhere; }
+.hosts span { font-size: .87rem; color: var(--muted); }
+
+/* The changelog, laid out as the title's: a release, its features, their lines. */
+.changelog { gap: 0; }
+.changelog details + details { margin-top: .7rem; padding-top: .6rem; border-top: 1px solid var(--edge); }
+.changelog summary::-webkit-details-marker { display: none; }
+.changelog summary::after { content: ""; display: inline-block; width: .45em; height: .45em; margin: 0 .15em .2em .55em; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.changelog details[open] > summary::after { transform: rotate(-135deg); margin-bottom: -.05em; }
+.changelog summary { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; list-style: none; cursor: pointer; color: var(--ice); }
+.changelog h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .65rem; color: var(--gold); font-size: 1.19rem; }
+.changelog time { font-size: .82rem; color: #e1e7e7; }
+.changelog h4 { margin: .5rem 0 .1rem; font-size: .96rem; }
+.changelog ul { margin: 0; padding-inline-start: 1.1rem; font-size: .93rem; line-height: 1.32; color: var(--glass-ink); }
+.changelog li + li { margin-top: .12rem; }
+
+footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; padding-block: 26px 14px; font-size: .88rem; color: var(--muted); text-shadow: var(--over-poster); }
+footer a { color: var(--muted); }
+footer p { font-size: .8rem; }
+
+@media (orientation: portrait) {
+  #scenery { background-image: var(--poster-tall); }
+}
+/* A screen too narrow or too tall to share with the picture gives the column its whole width. */
+@media (max-width: 899px), (orientation: portrait) {
+  :root { --column: 47rem; }
+}
+@media (max-width: 760px) {
+  :root { --gutter: 17px; --emblem: clamp(150px, 52vw, 300px); --chart-height: 68px; --fact-min: 8.5rem; }
+  .shade { background: linear-gradient(0deg, #07141def 0%, #07141c8a 34%, #07141c2e 70%, #07141c52); }
+  .identity { display: grid; gap: 4px; }
+  .emblem { margin-left: -8px; }
+  h1 { font-size: clamp(2rem, 9vw, 3.5rem); }
+  .panel-head { padding: 8px 24px 7px 17px; }
+  .panel-body { padding: 12px 14px 20px; }
+  .facts { --gap: 14px; }
+  .quiet a { min-height: 40px; }
+  footer { padding-block: 18px 10px; font-size: .8rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

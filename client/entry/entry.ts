@@ -1,6 +1,6 @@
 import { mountChangelog } from "./changelog.ts";
 import { imageTile, loadGallery, mapArt, mapChoices, regionTiles, serverCard, survivorStats, type WorldCard as World } from "./gallery.ts";
-import { worldUrl } from "./address.ts";
+import { worldUrl } from "../core/address.ts";
 import { defaultLook, randomLook, setFace, setRegion } from "../../shared/anim/look.ts";
 import { faceAction, randomFace } from "../../shared/people/face-controls.ts";
 import { Rng } from "../../shared/rng.ts";
@@ -11,6 +11,7 @@ import { button, esc, field, entryCard, spawnButton, spawnCard } from "../core/e
 import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld, titleSceneWorld, warmingThere } from "../core/player-flow.ts";
 import { sceneFor, titleWorld } from "./scenery.ts";
 import { listingsOf, mergeListings, type Listing } from "../core/directories.ts";
+import { featuredFirst } from "../core/lobby.ts";
 
 type Screen =
   "title" | "servers" | "roster" | "create" | "spawn" | "link" | "approve" | "backup" | "recover" | "direct" | "password" | "signin";
@@ -403,8 +404,11 @@ function panel(title: string, inside: string, primary = "", style = "") {
 
 function visibleWorlds() {
   const dedupe = new Map<string, World>();
-  for (const w of [...listed, ...worlds]) dedupe.set(w.address, w);
-  return [...dedupe.values()].filter(
+  for (const w of listed) dedupe.set(w.address, w);
+  // A world of this cluster keeps what a list says of it, its featured mark too, and is online whatever the list heard.
+  for (const w of worlds) dedupe.set(w.address, { ...dedupe.get(w.address), ...w, online: w.online });
+  // A list of many worlds sends them a page at a time, so the order by name is made here.
+  return featuredFirst([...dedupe.values()].sort((a, b) => a.name.localeCompare(b.name))).filter(
     (w) =>
       (w.name + " " + w.map + " " + w.address).toLowerCase().includes(query.toLowerCase()) &&
       (!mapFilter || mapFilter === w.map) &&

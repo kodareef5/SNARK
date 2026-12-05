@@ -4,7 +4,6 @@
 #   https://<host>/miami/          a world, at the path named by its map
 #   https://<host>/tampa/          ...and every other world the same way
 #   https://<host>/wiki/           the wiki (bun run wiki)
-#   https://<host>/source/         where the source code link goes until RepositoryUrl names its home
 #
 # Each world listens on this machine only, on a port of its own. server/front.ts listens on FrontPort and sends each path
 # to its world, so a tunnel or proxy needs to reach that one port. Copy this file to var\cluster.psd1 (var is ignored by
@@ -36,6 +35,13 @@
   # The file whose one line is the cluster's password: every world takes it, and it stands above the admin password.
   # None: only the admin password is asked.
   ClusterPasswordFile = 'var/cluster-password.txt'
+
+  # The whole HTTPS address the tunnel or proxy gives the front. A world asked to be listed is told it with its path,
+  # since a list reads it there; otherwise a world knows its path alone. A quick tunnel's changes each start.
+  #   Address = 'https://play.example.org'
+
+  # $true: every world is also on the official server list (--list). SNARK_DIRECTORY_URL names lists of your own.
+  List = $false
 
   # The front, which the tunnel or proxy points at. 127.0.0.1 keeps it to this machine; 0.0.0.0 opens it to the network.
   FrontHost = '127.0.0.1'
