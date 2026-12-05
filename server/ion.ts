@@ -317,7 +317,8 @@ export class Ion {
     const harmed = new Set<number>();
     // Nobody near sees who called it: the blast is told with no name.
     if (m.shell >= 0) {
-      combat.strikeField(m.shell, src, 1, true, x, y, z);
+      // A shell the rules spare from the caller (another tribe's, on PvE) stops the beam and takes nothing.
+      if (combat.harms(src.by, combat.fields.table.owner[m.shell]!, src.type)) combat.strikeField(m.shell, src, 1, true, x, y, z);
       this.ctx.boom(x, y, z, radius, null, this.charge, SURFACE_BUILT, MADE_UNKNOWN, 0, 1, 0);
       return harmed;
     }

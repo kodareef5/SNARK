@@ -1316,6 +1316,11 @@ export class Combat {
     return by !== victim && this.ctx.world.trust.isTarget(by.team, victim.team) && !this.spared(by, victim.team, DMG_MELEE, false);
   }
 
+  /** Whether a blow of damage `type` from `by` would harm what tribe `team` owns, by the rules alone. */
+  harms(by: EntityRecord | null, team: number, type: number): boolean {
+    return !this.spared(by, team, type, false);
+  }
+
   /** Whether a blow from `by` may knock body `victim` off its feet: wherever a blow of theirs would land on it. */
   mayShove(by: EntityRecord | null, victim: EntityRecord): boolean {
     return !this.spared(by, victim.team, DMG_MELEE, by === victim);
