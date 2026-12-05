@@ -4,6 +4,7 @@
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { ClientFields } from "../../client/core/fields-late.ts";
+import { FIELD_DRY } from "../../shared/sim/field-flags.ts";
 import { FIELD_DOWN, FIELD_MOST, FIELD_UP } from "../../shared/sim/fields.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { camp, survivor } from "../kit/kit.ts";
@@ -39,6 +40,19 @@ test("the field feed is silent idle and a change is under 40 bytes", () => {
   expect(heard.bytes).toBeLessThan(40);
   const table = (ada.fields as ClientFields).table!;
   expect(table.r1[id]).toBe(20);
+});
+
+test("a dry shell's flag reaches the session, whose water ends where the server's does", () => {
+  const mod = fieldsModule();
+  const { h, ada, at } = camp({ host: { modules: [mod.def] } });
+  const m = mod.heard.m!;
+  const id = m.fields.raise(strangerShell(at.x + 30, at.y, at.z, 12, { flags: FIELD_DRY })) as number;
+  h.run(500);
+  const table = (ada.fields as ClientFields).table!;
+  expect(table.flags[id]! & FIELD_DRY).toBe(FIELD_DRY);
+  const tick = h.world.tick, server = h.host.fieldEngine.table;
+  for (const y of [at.y - 20, at.y - 5, at.y, at.y + 5, at.y + 20]) expect(table.waterTop(at.x + 32, y, at.z, 1000, tick)).toBe(server.waterTop(at.x + 32, y, at.z, 1000, tick));
+  expect(ada.world!.hf.dry).toBe(table);
 });
 
 test("a survivor joining a map of 64 fields is told them in under 2 KB", () => {

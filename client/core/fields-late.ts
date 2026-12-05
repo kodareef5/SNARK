@@ -61,6 +61,7 @@ export class ClientFields implements SessionFields {
     const dims = this.s.world?.dims;
     if (!dims) return this.table;
     if (!this.table || this.table.cellsX !== dims.chunksX || this.table.cellsZ !== dims.chunksZ) this.table = new Fields(dims.chunksX, dims.chunksZ);
+    this.s.world!.hf.dry = this.table;
     return this.table;
   }
 }

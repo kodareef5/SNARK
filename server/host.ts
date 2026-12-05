@@ -1393,6 +1393,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (cut > 0 && world.structs.damage(ref, cut, world.tick) > 0) combat.onStructureHurt.emit(ref);
   } });
   game.players.fieldTable = creatures.fieldTable = world.shells = combat.fields.table;
+  world.hf.dry = combat.fields.table;
   game.players.standingOf = (c) => fieldEngine.standingOf(c);
   urban.fieldsFor = (e, b) => {
     const t = combat.fields.table;

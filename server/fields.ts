@@ -7,7 +7,7 @@
 
 import { RANK_ADMIN } from "../shared/ranks.ts";
 import type { FieldDef, FieldHandlers, FieldPatch, FieldSpec, FieldState, FieldsApi, FieldView } from "./api/fields.ts";
-import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_FAR, FIELD_HIDDEN, FIELD_RULES, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD, type FieldRule } from "../shared/sim/field-flags.ts";
+import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_FAR, FIELD_FLAGS_ALL, FIELD_HIDDEN, FIELD_RULES, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD, type FieldRule } from "../shared/sim/field-flags.ts";
 import type { OrbSite } from "../shared/world/orb.ts";
 import { FIELD_CHARGING, FIELD_DOWN, FIELD_LEAD, FIELD_MOST, FIELD_OFF, FIELD_TAKES, FIELD_UP, FieldStanding, Fields, RULE_ALL, RULE_NONE, RULE_PERMISSION, RULE_TEAM } from "../shared/sim/fields.ts";
 import { TICK_RATE } from "../shared/coords.ts";
@@ -227,7 +227,7 @@ export class FieldEngine {
     const t = this.table;
     const charge = Math.max(0, spec.charge ?? 0);
     const rule = ROW_OF[spec.rule];
-    const i = t.add(spec.x, spec.y, spec.z, spec.radius, spec.owner, rule, spec.flags & 127, this.now - FIELD_LEAD + lead, charge > 0 ? FIELD_CHARGING : FIELD_UP, at);
+    const i = t.add(spec.x, spec.y, spec.z, spec.radius, spec.owner, rule, spec.flags & FIELD_FLAGS_ALL, this.now - FIELD_LEAD + lead, charge > 0 ? FIELD_CHARGING : FIELD_UP, at);
     if (i < 0) return "There are as many fields as the map holds.";
     const life: Life = { spec, module, charge, regenDelay: Math.max(0, spec.regenDelay ?? 0), lifeAt: 0, fuel: 0, perPiece: 0, piece: 0, burnAt: this.now, burning: false, starved: false, serial: 0, struck: 0, struckBy: 0 };
     this.life[i] = life;
@@ -339,7 +339,7 @@ export class FieldEngine {
       if (rule === "permission") this.permRows++;
       t.setRule(id, ROW_OF[rule], patch.owner ?? life.spec.owner, this.now);
     }
-    if (patch.flags !== undefined) t.setFlags(id, patch.flags & 127, this.now);
+    if (patch.flags !== undefined) t.setFlags(id, patch.flags & FIELD_FLAGS_ALL, this.now);
     // What its break does to its device, and whether it sets strangers out, are read when they happen.
     if (patch.wound !== undefined || patch.eject !== undefined) life.spec = { ...life.spec, ...(patch.wound !== undefined ? { wound: patch.wound } : {}), ...(patch.eject !== undefined ? { eject: patch.eject } : {}) };
     if (patch.perm !== undefined) {

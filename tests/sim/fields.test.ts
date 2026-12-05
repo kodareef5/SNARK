@@ -2,7 +2,7 @@
 // change takes effect FIELD_LEAD ticks on with the look before it kept.
 
 import { expect, test } from "bun:test";
-import { FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD } from "../../shared/sim/field-flags.ts";
+import { FIELD_DRY, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD } from "../../shared/sim/field-flags.ts";
 import { FIELD_CHARGING, FIELD_DOWN, FIELD_LEAD, FIELD_MOST, FIELD_UP, FieldSet, Fields, PASS_EXEMPT, RULE_ALL, RULE_NONE, RULE_PERMISSION, RULE_TEAM, shields } from "../../shared/sim/fields.ts";
 import { Rng } from "../../shared/rng.ts";
 
@@ -199,6 +199,67 @@ test("a safe field holds harm off what is inside it, standing only", () => {
   expect([f.safeAt(100, 0, 100, 7), f.safeAt(100, 0, 100, 8), f.safeAt(100, 0, 111, 8)]).toEqual([false, true, false]);
   f.free(id);
   expect([f.safe, f.rows, f.safeAt(100, 0, 100, 8)]).toEqual([0, 0, false]);
+});
+
+/** The water's top at a point by a walk over every row, as waterTop answers it. */
+function bruteTop(f: Fields, x: number, y: number, z: number, top: number, tick: number): number {
+  let out = top;
+  for (let i = 0; i < FIELD_MOST; i++) {
+    if (f.used[i] === 0 || (f.flagsAt(i, tick) & FIELD_DRY) === 0 || f.stateAt(i, tick) !== FIELD_UP) continue;
+    const r = f.radiusAt(i, tick), h2 = r * r - (x - f.x[i]!) ** 2 - (z - f.z[i]!) ** 2;
+    if (!(h2 > 0) || y >= f.y[i]! + Math.sqrt(h2)) continue;
+    out = Math.min(out, f.y[i]! - Math.sqrt(h2));
+  }
+  return out;
+}
+
+test("a dry shell ends the water at its foot below its top, and nowhere else", () => {
+  const f = new Fields(4, 4);
+  expect(f.waterTop(100, 5, 100, 10, 0)).toBe(10);
+  // One that breaks the sea's surface at 10, and one wholly under it.
+  f.add(100, 0, 100, 20, OWNER_WORLD, RULE_ALL, FIELD_DRY, 0);
+  f.add(200, -20, 200, 5, OWNER_WORLD, RULE_ALL, FIELD_DRY, 0);
+  expect(f.dry).toBe(2);
+  // Before the lead is out the sea is whole.
+  expect(f.waterTop(100, 5, 100, 10, FIELD_LEAD - 1)).toBe(10);
+  const t = FIELD_LEAD;
+  expect([f.waterTop(100, 5, 100, 10, t), f.waterTop(100, -30, 100, 10, t), f.waterTop(125, 5, 100, 10, t)]).toEqual([-20, -20, 10]);
+  expect([f.waterTop(200, -10, 200, 10, t), f.waterTop(200, -20, 200, 10, t), f.waterTop(200, -30, 200, 10, t)]).toEqual([10, -25, -25]);
+  expect([f.dryAt(100, 5, 100, t), f.dryAt(200, -10, 200, t), f.dryAt(200, -21, 200, t)]).toEqual([true, false, true]);
+});
+
+test("between two dry shells in one column the water ends at the upper one's foot", () => {
+  const f = new Fields(4, 4);
+  f.add(100, -30, 100, 5, OWNER_WORLD, RULE_ALL, FIELD_DRY, 0);
+  f.add(100, -10, 100, 5, OWNER_WORLD, RULE_ALL, FIELD_DRY, 0);
+  const t = FIELD_LEAD;
+  expect([f.waterTop(100, -20, 100, 10, t), f.waterTop(100, -30, 100, 10, t), f.waterTop(100, -10, 100, 10, t), f.waterTop(100, 0, 100, 10, t)]).toEqual([-15, -35, -15, 10]);
+});
+
+test("a dry shell floods as it is set down or its flag taken off, at the lead's end", () => {
+  const f = new Fields(4, 4);
+  const id = f.add(100, 0, 100, 20, OWNER_WORLD, RULE_ALL, FIELD_DRY, 0);
+  f.setState(id, FIELD_DOWN, 100);
+  expect([f.waterTop(100, 5, 100, 10, 100 + FIELD_LEAD - 1), f.waterTop(100, 5, 100, 10, 100 + FIELD_LEAD)]).toEqual([-20, 10]);
+  const other = f.add(300, 0, 300, 20, OWNER_WORLD, RULE_ALL, FIELD_DRY, 0);
+  f.setFlags(other, FIELD_STOP_IN, 200);
+  expect([f.waterTop(300, 5, 300, 10, 200 + FIELD_LEAD - 1), f.waterTop(300, 5, 300, 10, 200 + FIELD_LEAD)]).toEqual([-20, 10]);
+  f.free(id);
+  f.free(other);
+  expect(f.dry).toBe(0);
+});
+
+test("the water's top through the grid is a walk over every row's, seeded and easing", () => {
+  const f = new Fields(CELLS, CELLS);
+  const rng = new Rng(11);
+  for (let k = 0; k < 40; k++) {
+    const id = f.add(rng.float() * SIZE, rng.float() * 60 - 40, rng.float() * SIZE, 4 + rng.float() * 60, OWNER_WORLD, RULE_ALL, k % 3 === 0 ? FIELD_SAFE : FIELD_DRY, 0);
+    if (k % 4 === 1) f.resize(id, 4 + rng.float() * 60, 2, 20);
+  }
+  for (let n = 0; n < 4000; n++) {
+    const x = rng.float() * SIZE, y = rng.float() * 120 - 80, z = rng.float() * SIZE, tick = Math.floor(rng.float() * 900);
+    expect(f.waterTop(x, y, z, 10, tick)).toBe(bruteTop(f, x, y, z, 10, tick));
+  }
 });
 
 test("the table holds FIELD_MOST rows on a 1/16 m grid, and a freed row is used again", () => {

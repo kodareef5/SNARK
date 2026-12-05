@@ -7,7 +7,7 @@
 
 import { TICK_RATE } from "../coords.ts";
 import { sameTribe } from "../tribe.ts";
-import { FIELD_BAR_IN, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD } from "./field-flags.ts";
+import { FIELD_BAR_IN, FIELD_DRY, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD } from "./field-flags.ts";
 import { FieldSet } from "./field-set.ts";
 
 export { FieldSet } from "./field-set.ts";
@@ -49,6 +49,8 @@ export class Fields {
   rows = 0;
   /** Rows whose look, now or before its last change, has FIELD_SAFE. */
   safe = 0;
+  /** Rows whose look, now or before its last change, has FIELD_DRY. With none, the map's water stands as it is. */
+  dry = 0;
   /** Counts every change to any row. */
   version = 0;
 
@@ -286,12 +288,14 @@ export class Fields {
     const head = this.head;
     head.fill(0);
     let safe = 0;
+    let dry = 0;
     let total = 0;
     let minCX = this.cellsX, maxCX = -1, minCZ = this.cellsZ, maxCZ = -1;
     // First the count a cell, in head[c + 1].
     for (let i = 0; i < FIELD_MOST; i++) {
       if (this.used[i] === 0) continue;
       if (((this.flags[i]! | this.wasFlags[i]!) & FIELD_SAFE) !== 0) safe++;
+      if (((this.flags[i]! | this.wasFlags[i]!) & FIELD_DRY) !== 0) dry++;
       const reach = this.largest(i) + FIELD_PAD;
       const cx0 = clampCell(Math.floor((this.x[i]! - reach) / FIELD_CELL), this.cellsX);
       const cx1 = clampCell(Math.floor((this.x[i]! + reach) / FIELD_CELL), this.cellsX);
@@ -305,6 +309,7 @@ export class Fields {
       total += (cx1 - cx0 + 1) * (cz1 - cz0 + 1);
     }
     this.safe = safe;
+    this.dry = dry;
     for (let c = 0; c < cells; c++) head[c + 1] = head[c + 1]! + head[c]!;
     if (this.runs.length < total) this.runs = new Uint8Array(total);
     const fill = this.stampFill(cells);
@@ -651,6 +656,45 @@ export class Fields {
       if (mx * mx + my * my + mz * mz < r * r) return true;
     }
     return false;
+  }
+
+  /** Whether (x, y, z) is inside a standing FIELD_DRY shell at `tick`, where there is air whatever the water outside. */
+  dryAt(x: number, y: number, z: number, tick: number): boolean {
+    if (this.dry === 0) return false;
+    const c = this.cellOf(x, z);
+    for (let k = this.head[c]!, end = this.head[c + 1]!; k < end; k++) {
+      const i = this.runs[k]!;
+      if ((this.flagsAt(i, tick) & FIELD_DRY) === 0 || this.stateAt(i, tick) !== FIELD_UP) continue;
+      const r = this.radiusAt(i, tick);
+      const mx = x - this.x[i]!, my = y - this.y[i]!, mz = z - this.z[i]!;
+      if (mx * mx + my * my + mz * mz < r * r) return true;
+    }
+    return false;
+  }
+
+  /**
+   * The top of the water that holds (x, y, z) or lies under it at `tick`, where the map's water in that column stands to
+   * `top`. A standing FIELD_DRY shell whose column holds the point, and whose top is over it, ends that water at its foot:
+   * inside one, the answer is its foot below the point; under one, its foot above. Over every one, `top`.
+   */
+  waterTop(x: number, y: number, z: number, top: number, tick: number): number {
+    if (this.dry === 0) return top;
+    let out = top;
+    const c = this.cellOf(x, z);
+    for (let k = this.head[c]!, end = this.head[c + 1]!; k < end; k++) {
+      const i = this.runs[k]!;
+      if ((this.flagsAt(i, tick) & FIELD_DRY) === 0 || this.stateAt(i, tick) !== FIELD_UP) continue;
+      const r = this.radiusAt(i, tick);
+      const mx = x - this.x[i]!, mz = z - this.z[i]!;
+      const h2 = r * r - mx * mx - mz * mz;
+      if (!(h2 > 0)) continue;
+      // Over its top by squares, with no root: the water there is the water over it.
+      const up = y - this.y[i]!;
+      if (up >= 0 && up * up >= h2) continue;
+      const foot = this.y[i]! - Math.sqrt(h2);
+      if (foot < out) out = foot;
+    }
+    return out;
   }
 }
 

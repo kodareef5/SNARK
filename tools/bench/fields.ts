@@ -3,7 +3,7 @@
 // asking each body whether a shell stands between; and a walker's step with 0, 1 and 8 shells near it, pressing them.
 // `bun tools/bench/fields.ts` runs these alone; pin it with taskset.
 
-import { FIELD_BAR_IN, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
+import { FIELD_BAR_IN, FIELD_DRY, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
 import { Fields, RULE_TEAM, bodyFields, shields } from "../../shared/sim/fields.ts";
 import { Rng } from "../../shared/rng.ts";
 import { TICK_DT } from "../../shared/coords.ts";
@@ -36,6 +36,38 @@ function table(n: number, seed: number): Fields {
     f.add(x, 40, z, rng.range(6, 37.5), 9, RULE_TEAM, FIELD_BAR_IN | FIELD_STOP_IN, 0);
   }
   return f;
+}
+
+/** `table`'s fields again, each holding the water out as well. */
+function dried(f: Fields): Fields {
+  const out = new Fields(CELLS, CELLS);
+  for (let i = 0; i < f.rows; i++) out.add(f.x[i]!, f.y[i]!, f.z[i]!, f.r1[i]!, 9, RULE_TEAM, FIELD_BAR_IN | FIELD_STOP_IN | FIELD_DRY, 0);
+  return out;
+}
+
+/** Nanoseconds a water test takes at `points` (x, y, z packed), the quickest of REPS passes. */
+function perTop(f: Fields, points: Float64Array): number {
+  const n = points.length / 3, times: number[] = [];
+  let sum = 0;
+  for (let rep = 0; rep < REPS; rep++) {
+    const t = performance.now();
+    for (let k = 0; k < n; k++) sum += f.waterTop(points[k * 3]!, points[k * 3 + 1]!, points[k * 3 + 2]!, 50, 100);
+    times.push(((performance.now() - t) * 1e6) / n);
+  }
+  if (sum === 0.5) console.log(sum);
+  return least(times);
+}
+
+/** Points as bodies stand: round the fight, or inside the fields of `f` near their middles. */
+function points(seed: number, inside: Fields | null): Float64Array {
+  const rng = new Rng(seed), out = new Float64Array(SHOTS * 3);
+  for (let k = 0; k < SHOTS; k++) {
+    if (inside) {
+      const i = rng.int(inside.rows), r = inside.r1[i]! * 0.5;
+      out.set([inside.x[i]! + rng.range(-r, r), inside.y[i]! + rng.range(-r, r), inside.z[i]! + rng.range(-r, r)], k * 3);
+    } else out.set([FIGHT[0] + rng.range(-40, 40), 40 + rng.range(-2, 2), FIGHT[1] + rng.range(-40, 40)], k * 3);
+  }
+  return out;
 }
 
 /** Shots as the fight's: an origin within 40 m of it and a unit way, packed six to a shot. */
@@ -187,6 +219,12 @@ export function benchFields(record: Row): void {
   }
   perBlast(many, close, 10);
   record("a blast's added cost, a shell 2 m off, 10 bodies", perBlast(many, close, 10), "us", 0.5);
+  // The water test every body asks a tick or more: no dry field, 64 none near, and inside one of 64.
+  const dry = dried(many), round = points(8, null), within = points(9, dry);
+  for (let k = 0; k < 3; k++) [perTop(none, round), perTop(dry, round), perTop(dry, within)];
+  record("a water test, no dry field (the table's one compare)", perTop(none, round), "ns", 5);
+  record("a water test, 64 dry fields, none near", perTop(dry, round), "ns", 20);
+  record("a water test inside one of 64 dry fields", perTop(dry, within), "ns", 60);
 }
 
 /**

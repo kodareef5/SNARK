@@ -389,6 +389,7 @@ export class GameServer {
 
   tick(): void {
     const T = ++this.world.tick;
+    this.world.hf.dryTick = T;
     const parts = this.parts;
     parts.begin();
     this.lane.begin();

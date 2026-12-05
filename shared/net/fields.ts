@@ -3,6 +3,7 @@
 // session's table is the server's to the bit for every tick it is asked about.
 
 import type { BitReader, BitWriter } from "./codec.ts";
+import { FIELD_FLAG_BITS } from "../sim/field-flags.ts";
 import { FIELD_LEAD, FIELD_MOST, FIELD_STEP, FieldStanding, type Fields } from "../sim/fields.ts";
 
 /** Ticks before the message's tick that a settled row's `since` is told as: older ticks are never asked. */
@@ -31,7 +32,7 @@ export function writeFieldRow(w: BitWriter, f: Fields, i: number, base: number):
   w.bool(true);
   w.bits(f.state[i]!, 2);
   w.bits(f.rule[i]!, 2);
-  w.bits(f.flags[i]!, 7);
+  w.bits(f.flags[i]!, FIELD_FLAG_BITS);
   w.u8(f.look[i]!);
   w.bits(f.stage[i]!, 4);
   w.svarint(f.owner[i]!);
@@ -47,7 +48,7 @@ export function writeFieldRow(w: BitWriter, f: Fields, i: number, base: number):
   if (!waits) return;
   w.bits(f.wasState[i]!, 2);
   w.bits(f.wasRule[i]!, 2);
-  w.bits(f.wasFlags[i]!, 7);
+  w.bits(f.wasFlags[i]!, FIELD_FLAG_BITS);
   w.svarint(f.wasOwner[i]!);
   writeRadius(w, f.wasR0[i]!, f.wasR1[i]!, f.wasT0[i]!, f.wasT1[i]!, since, false);
 }
@@ -107,7 +108,7 @@ export function readFields(r: BitReader, f: Fields, s: FieldStanding, out: { cha
     }
     f.state[i] = r.bits(2);
     f.rule[i] = r.bits(2);
-    f.flags[i] = r.bits(7);
+    f.flags[i] = r.bits(FIELD_FLAG_BITS);
     f.look[i] = r.u8();
     f.stage[i] = r.bits(4);
     f.owner[i] = r.svarint();
@@ -125,7 +126,7 @@ export function readFields(r: BitReader, f: Fields, s: FieldStanding, out: { cha
     if (r.bool()) {
       f.wasState[i] = r.bits(2);
       f.wasRule[i] = r.bits(2);
-      f.wasFlags[i] = r.bits(7);
+      f.wasFlags[i] = r.bits(FIELD_FLAG_BITS);
       f.wasOwner[i] = r.svarint();
       readRadius(r, since, (r0, r1, t0, t1) => {
         f.wasR0[i] = r0;

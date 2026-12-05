@@ -10,6 +10,12 @@ import { streetClass, type StreetSectors } from "./streets.ts";
 import { CHUNK_SIZE, chunkCount, framed, type FramedDims, type MapDims } from "../coords.ts";
 import type { MapWater } from "./water.ts";
 
+/** Spheres that hold the water out (shared/sim/fields.ts Fields): how many rows may, and the water's top at a point. */
+export interface DryWater {
+  readonly dry: number;
+  waterTop(x: number, y: number, z: number, top: number, tick: number): number;
+}
+
 export const TERRAIN_CELL = 2;
 
 /** A height inside a cell of corners h00 (i, j), h10 (i+1, j), h01 (i, j+1), h11 (i+1, j+1), on the triangle (u, v) is in. */
@@ -67,6 +73,9 @@ export class Heightfield {
   seaLevel = -Infinity;
   /** Water standing on its own surfaces, apart from the sea (water.ts), or null for a map with none. */
   water: MapWater | null = null;
+  /** The field table, whose dry shells hold the water out (waterTop), as of `dryTick`: the tick a step is taken at. */
+  dry: DryWater | null = null;
+  dryTick = 0;
   /**
    * Per chunk, row by row, 1 where its samples are the map's own and 0 where they stand in for them until its sector is
    * set (`hold`). A heightfield is made with all its own.
@@ -314,6 +323,15 @@ export class Heightfield {
     if (w === null) return this.seaLevel;
     const b = w.bodyAt(x, z);
     return b === 0 ? this.seaLevel : w.surface[b]!;
+  }
+
+  /**
+   * The top of the water that holds (x, y, z) or lies under it: waterAt, unless a dry shell's column holds the point,
+   * where the water ends at the shell's foot. Every test of whether a point at a height is in water asks this.
+   */
+  waterTop(x: number, y: number, z: number): number {
+    const top = this.waterAt(x, z), d = this.dry;
+    return d === null || d.dry === 0 ? top : d.waterTop(x, y, z, top, this.dryTick);
   }
 
   /** The samples from (i0, j0) to (i1, j1), both included, row by row. */

@@ -1727,6 +1727,7 @@ export class ClientSession {
     // This body's own punch this tick, for the action step.
     let punch = -1;
     this.world!.fields = this.fields ? this.fields.near(t) : null;
+    this.world!.hf.dryTick = t;
     // Before the vehicles' code comes a vehicle is not predicted: it stands where the server last put it.
     const drive = DRIVE_CODE.code;
     if (vehicle) {

@@ -17,6 +17,11 @@ export const FIELD_SAFE = fieldFlag();
 export const FIELD_HIDDEN = fieldFlag();
 /** Every session is told of it, however far off. */
 export const FIELD_FAR = fieldFlag();
+/** Water stays out while it stands: below the sea or a lake its inside is air. */
+export const FIELD_DRY = fieldFlag();
+/** Bits a row's flags take on the wire, and every flag a row may hold. */
+export const FIELD_FLAG_BITS = fieldFlag.count();
+export const FIELD_FLAGS_ALL = (1 << FIELD_FLAG_BITS) - 1;
 
 /** The owner of a field that belongs to no tribe, as the orb's does. Never team 0, which is nobody's. */
 export const OWNER_WORLD = -1;
