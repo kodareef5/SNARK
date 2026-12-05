@@ -7,6 +7,7 @@ import { ChoosingScreen } from "./choosing.ts";
 import { CreatorScreen } from "./creator.ts";
 import { PanelWaiting } from "../device-panel-load.ts";
 import { SkyWaiting } from "../sky-load.ts";
+import { TerminalWaiting } from "../terminal-load.ts";
 import { EmoteMenu } from "./emotes.ts";
 import { FieldDock } from "./field-dock.ts";
 import { HammerPanel } from "./hammer.ts";
@@ -28,6 +29,7 @@ export function screenRows(character: ScreenRow, inventory: ScreenRow): readonly
     () => new TalkPanel(),
     () => new MapScreen(),
     () => new TravelScreen(),
+    () => new TerminalWaiting(),
     inventory,
     () => new StructMenu(),
     () => new PanelWaiting(),

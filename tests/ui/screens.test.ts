@@ -35,6 +35,9 @@ import { Hammer } from "../../client/core/hammer.ts";
 import type { TalkPanel } from "../../client/core/ui/talk.ts";
 import "../../client/core/device-panel-late.ts";
 import "../../client/core/sky-late.ts";
+import "../../client/core/terminal-late.ts";
+import type { TerminalScreen } from "../../client/core/ui/terminal.ts";
+import { EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
 import { closeSky, openSky } from "../../client/core/sky-view.ts";
 import type { SkyScreen } from "../../client/core/ui/sky-screen.ts";
 import type { DevicePanel } from "../../client/core/ui/device-panel.ts";
@@ -202,6 +205,13 @@ const opens: Record<string, (ui: Ui, session: ClientSession) => { s: Screen; shu
     const s = ui.screen<SkyScreen>("sky");
     s.absorb(ctx);
     return { s, shut: () => closeSky(session) };
+  },
+  terminal: (ui, session) => {
+    // Sat at a workstation with its box open: the stand-in gives its place to the terminal, which opens as the frame is built.
+    const kind = reg.index.get("core:workstation")!;
+    Object.assign(session, { sessionState: SESSION_ALIVE, ownEmote: EMOTE_NUMBER.get("desk_idle")!, open: { name: "Desk", inventory: new Inventory(60, 60), takeOnly: false, kind }, station: { kind, ref: 9, out: 0, lanes: [], jobs: [] }, pins: [] });
+    ui.screen("terminal").absorb!({ session, registry: reg, screens: ui.screens } as unknown as ScreenCtx);
+    return { s: ui.screen<TerminalScreen>("terminal"), shut: () => (session.open = null) };
   },
   choosing: (ui, session) => {
     Object.assign(session, { sessionState: SESSION_DEAD, choosing: CHOOSE_DIED, placesList: 0, respawnPoints: [{ kind: 0, name: "Beach", x: 10, z: 10, readyAt: 0 }, { kind: 1, name: "Bed", x: 40, z: 30, readyAt: 0 }] });

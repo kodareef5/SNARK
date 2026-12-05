@@ -3,22 +3,27 @@
 // zooms, about the pointer once the middle is free; a drag pans it where it may leave the wearer. Pins are the tribe's
 // markers: a right click or a long press opens a small menu to place one, or to change or take away the one under it;
 // a pin of the reader's to change is dragged to a new place and sent once, as it is let go. Nobody is given orders here.
+// On a helmet a SCAN button opens the creature search beside the picture (tracker.ts). At a desk the terminal draws the
+// view inside its frame (terminal.ts): the view then shuts no other screen, and a click may aim a strike (`pick`).
 
 import { PIN_LABEL_BYTES, RESULT_DENIED, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_RATE } from "../../../shared/net/protocol.ts";
 import { fitBytes } from "../../../shared/net/codec.ts";
 import { PIN_TINT, PIN_WORDS, mayUnpin, pinAt, pinEdit, unpin, type PinView } from "../pins.ts";
 import type { ClientSession } from "../session.ts";
-import { SKY_BANDS, SKY_FIRST, SKY_LOOKS, SKY_STEP, closeSky, pickSky, skyOf, type SkyView } from "../sky-view.ts";
+import { SKY_BANDS, SKY_FIRST, SKY_LOOKS, SKY_PAN, SKY_STEP, closeSky, pickSky, skyOf, type SkyView } from "../sky-view.ts";
 import { K_HOLD, K_INPUT, type UiFrame } from "./nodes.ts";
 import { panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { KEY_SKY, KEY_SKY_BUTTON, KEY_SKY_MENU, KEY_SKY_SURFACE, PIN_SIDE, SkyModel, buildSky, fillSky } from "./sky-marks.ts";
 import { wheelNotches, type Screen, type ScreenCtx } from "./screen.ts";
 import { S_FEED_SMALL_LEFT, S_HUD_HIT, S_INPUT } from "./style.ts";
+import { Tracker, type TrackerView } from "./tracker.ts";
 
 /** The second held surface, by touch: the picture but the lower left, where the move stick stays. */
 const KEY_SKY_SURFACE_2 = KEY_SKY + 9;
 /** The buttons down the right, in order. */
-const B_IN = 0, B_OUT = 1, B_LOOK = 2, B_BACK = 3, B_CLOSE = 4;
+const B_IN = 0, B_OUT = 1, B_LOOK = 2, B_BACK = 3, B_CLOSE = 4, B_FIND = 5;
+/** The helmet's creature search. */
+export const KEY_SKY_TRACKER = KEY_SKY + 900;
 /** The menu's nodes. */
 const M_PANEL = 0, M_TITLE = 1, M_KIND = 2, M_SHARE = 7, M_LABEL = 8, M_DO = 9, M_DELETE = 10, M_CANCEL = 11, M_NOTE = 12;
 export const KEY_SKY_LABEL = KEY_SKY_MENU + M_LABEL;
@@ -95,6 +100,22 @@ export class SkyScreen implements Screen {
   private asked = 0;
   /** The frame's time as last seen, ms. */
   private now = 0;
+  /** A click on the picture that neither drags nor takes a pin is handed here as a place on the ground, as a strike aims. */
+  pick: ((x: number, z: number) => void) | null = null;
+  /** The helmet's creature search, and whether it is shown. */
+  readonly tracker = new Tracker(KEY_SKY_TRACKER);
+  finding = false;
+  /** What the search reads of the view: its middle, and where a find pressed takes it. */
+  readonly trackerView: TrackerView = {
+    centre: () => ({ x: this.view?.x ?? 0, z: this.view?.z ?? 0 }),
+    goTo: (x, z) => {
+      const v = this.view;
+      if (!v) return;
+      // A helmet's view leaves the wearer only wider than SKY_PAN.
+      if (!v.link) v.want = v.ground = Math.max(v.ground, SKY_PAN * 1.1);
+      [v.x, v.z, v.follow, v.anchorU] = [x, z, false, -1];
+    },
+  };
 
   isOpen(): boolean {
     return this.view?.open ?? false;
@@ -117,8 +138,10 @@ export class SkyScreen implements Screen {
       this.seen = v.opened;
       this.letGo();
       this.menu.open = this.menu.typing = false;
+      this.tracker.typing = 0;
       this.note = "";
-      return true;
+      // A desk's view is drawn in its terminal, which stays up.
+      return v.link === null;
     }
     return false;
   }
@@ -126,6 +149,7 @@ export class SkyScreen implements Screen {
   close(c: ScreenCtx): void {
     if (c.session) closeSky(c.session);
     this.menu.open = this.menu.typing = false;
+    this.tracker.typing = 0;
     this.letGo();
   }
 
@@ -139,7 +163,7 @@ export class SkyScreen implements Screen {
   }
 
   keyboard(): boolean {
-    return this.isOpen() && this.menu.open && this.menu.typing;
+    return this.isOpen() && ((this.menu.open && this.menu.typing) || (this.finding && this.tracker.keyboard()));
   }
 
   typing(): boolean {
@@ -147,12 +171,14 @@ export class SkyScreen implements Screen {
   }
 
   text(key: number, value: string): boolean {
+    if (this.tracker.owns(key)) return this.tracker.text(key, value);
     if (key !== KEY_SKY_LABEL) return false;
     this.menu.label = fitBytes(value, PIN_LABEL_BYTES);
     return true;
   }
 
   result(seq: number, code: number): void {
+    this.tracker.result(seq, code);
     if (seq !== this.asked || seq === 0) return;
     this.asked = 0;
     if (code !== RESULT_OK) this.say(code === RESULT_RATE ? "Too many pins at once: wait a moment" : code === RESULT_NOT_YOURS ? "That pin is not yours to change" : code === RESULT_DENIED ? "Only a living tribe member places pins" : code === RESULT_INVALID ? "That pin is gone" : "The pin was refused");
@@ -172,6 +198,13 @@ export class SkyScreen implements Screen {
   key(code: string, down: boolean, repeat: boolean, c: ScreenCtx): boolean {
     const v = this.view;
     if (!v || !v.open) return false;
+    if (this.keyboard() && this.tracker.keyboard()) {
+      if (code === "Enter" || code === "NumpadEnter" || code === "Escape" || code === "Tab") {
+        if (down && !repeat) this.tracker.typing = 0;
+        return true;
+      }
+      return false;
+    }
     if (this.keyboard()) {
       if (code === "Enter" || code === "NumpadEnter") {
         if (down && !repeat) this.commit(c.session!);
@@ -276,7 +309,11 @@ export class SkyScreen implements Screen {
       if (kind === 0 && button === 0) this.pressMenu(key - KEY_SKY_MENU, s);
       return true;
     }
-    if (key >= KEY_SKY_BUTTON && key < KEY_SKY_BUTTON + 5) {
+    if (this.tracker.owns(key)) {
+      if (kind === 0 && button === 0) this.tracker.press(key, s, this.trackerView);
+      return true;
+    }
+    if (key >= KEY_SKY_BUTTON && key <= KEY_SKY_BUTTON + B_FIND) {
       if (kind === 0 && button === 0) this.pressButton(key - KEY_SKY_BUTTON, c);
       return true;
     }
@@ -296,8 +333,9 @@ export class SkyScreen implements Screen {
         Object.assign(g, grip());
         [g.first, g.x, g.y, g.sx, g.sy, g.at] = [finger, x, y, x, y, now];
         this.menu.typing = false;
-        // A mouse takes a pin it may change at once; a finger once it has held still a moment (build).
-        const pin = this.pinAt(x, y, s);
+        this.tracker.typing = 0;
+        // A mouse takes a pin it may change at once; a finger once it has held still a moment (build). Aiming takes none.
+        const pin = this.pick ? null : this.pinAt(x, y, s);
         g.pin = pin && this.mayChange(pin, s) ? pin : null;
         if (finger < 0) {
           g.held = g.pin !== null;
@@ -351,6 +389,9 @@ export class SkyScreen implements Screen {
       pickSky(v.frame.cam, v.frame.world.hf, x / f.width, y / f.height, picked);
       const p = g.pin;
       this.sent(pinEdit(s, p.id, picked[0]!, picked[2]!, p.kind, p.shared, p.label));
+    } else if (!g.moved && !g.used && this.pick && v.frame) {
+      pickSky(v.frame.cam, v.frame.world.hf, x / f.width, y / f.height, picked);
+      this.pick(picked[0]!, picked[2]!);
     }
     this.letGo();
     return true;
@@ -362,6 +403,10 @@ export class SkyScreen implements Screen {
     else if (b === B_LOOK) v.look = (v.look + 1) % SKY_LOOKS.length;
     else if (b === B_BACK) v.follow = true;
     else if (b === B_CLOSE) this.close(c);
+    else if (b === B_FIND) {
+      this.finding = !this.finding;
+      this.tracker.typing = 0;
+    }
   }
 
   private pressMenu(k: number, s: ClientSession): void {
@@ -380,6 +425,8 @@ export class SkyScreen implements Screen {
   build(f: UiFrame, c: ScreenCtx): void {
     const v = this.view, s = c.session, W = f.width, H = f.height, m = this.model, g = this.grip;
     m.touch = c.inputDevice === 2;
+    const desk = !!v?.link, finding = this.finding && !desk && !!s && !!c.registry;
+    if (!desk) [m.insetL, m.insetT, m.insetR, m.picked] = [0, 0, 0, finding ? this.tracker.picked : -1];
     if (v?.frame && s && c.hud) fillSky(m, v, v.frame, c.hud, W, H);
     // A finger held still: first a pin under it may be dragged, then the menu opens.
     if (s && g.first > 0 && !g.moved && g.second === 0 && !g.used) {
@@ -400,14 +447,19 @@ export class SkyScreen implements Screen {
       hold(KEY_SKY_SURFACE_2, W * 0.4, H * 0.55, W * 0.6, H * 0.45);
     } else hold(KEY_SKY_SURFACE, 0, 0, W, H);
     buildSky(f, m, W, H);
-    if (this.note !== "") f.text(KEY_SKY + 5, f.left + 16, f.top + 48, 420, S_FEED_SMALL_LEFT, this.note.toUpperCase());
-    // The buttons down the right.
-    const side = 40, bx = W - f.right - side - 12, by = f.top + 60;
-    const words = ["+", "-", SKY_LOOKS[m.look]!.label, "ME", "X"];
-    const labels = ["Zoom in", "Zoom out", "Next look: plain, night, heat (V)", "Back over you (H)", "Close the view (Esc)"];
-    for (let b = 0; b <= B_CLOSE; b++) {
-      const n = panelButton(f, KEY_SKY_BUTTON + b, bx, by + b * (side + 6), side, side, words[b]!, b !== B_BACK || !m.follow);
+    if (this.note !== "") f.text(KEY_SKY + 5, f.left + m.insetL + 16, f.top + m.insetT + 48, 420, S_FEED_SMALL_LEFT, this.note.toUpperCase());
+    // The buttons down the right: at a desk the terminal shuts the view, and has a search of its own.
+    const side = 40, bx = W - f.right - m.insetR - side - 12, by = f.top + m.insetT + 60;
+    const words = ["+", "-", SKY_LOOKS[m.look]!.label, desk ? "MID" : "ME", "X", "SCAN"];
+    const labels = ["Zoom in", "Zoom out", "Next look: plain, night, heat (V)", desk ? "Back over the eye (H)" : "Back over you (H)", "Close the view (Esc)", "Creature search"];
+    const shown = desk ? [B_IN, B_OUT, B_LOOK, B_BACK] : [B_IN, B_OUT, B_LOOK, B_BACK, B_FIND, B_CLOSE];
+    shown.forEach((b, i) => {
+      const n = panelButton(f, KEY_SKY_BUTTON + b, bx, by + i * (side + 6), side, side, words[b]!, b !== B_BACK || !m.follow, b === B_FIND && finding);
       n.label = labels[b]!;
+    });
+    if (finding) {
+      const tw = Math.min(330, W - f.left - f.right - side - 40), ty = f.top + 58, th = Math.min(540, H - f.bottom - 64 - ty);
+      this.tracker.build(f, f.left + 12, ty, tw, th, s!, c.registry!, this.trackerView);
     }
     if (this.menu.open) this.buildMenu(f, s);
   }

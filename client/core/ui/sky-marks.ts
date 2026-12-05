@@ -1,6 +1,6 @@
 // What the view from the sky draws over its picture (planning/workstreams/uplink.md, View): the minimap's own marks put
-// through the camera (hud/minimap.ts fillMarkers), the tribe's pins, the dishes' reach as rings, a hot dot on each body
-// too small to see in heat, the drone feed's tracking boxes at the close rungs (hud/tracks.ts), a scale and north. The
+// through the camera (hud/minimap.ts fillMarkers), the tribe's pins, the creatures the last search found, the dishes'
+// reach as rings, a hot dot on each body too small to see in heat, the drone feed's tracking boxes at the close rungs (hud/tracks.ts), a scale and north. The
 // fill reads the frame; the build reads only the model, so a test can fill it by hand. Loaded late, with the screen.
 
 import { latLonText, latOf, lonOf, xOfU, zOfV } from "../../../shared/world/coords.ts";
@@ -8,6 +8,7 @@ import { CUE_DEAD } from "../../../shared/anim/pose.ts";
 import { handleIndex } from "../../../shared/ids.ts";
 import { UPLINK_LINKED } from "../../../shared/net/uplink.ts";
 import type { AppFrame } from "../frame.ts";
+import { foundOf } from "../found.ts";
 import type { HudModel } from "../hud.ts";
 import { MARKER_STYLE, MARKER_TINT, type MarkerKind } from "../hud/minimap.ts";
 import { buildTracks, trackBodies, type TracksModel } from "../hud/tracks.ts";
@@ -41,11 +42,17 @@ const KEY_SKY_RING = KEY_SKY + 30;
 export const KEY_SKY_MENU = KEY_SKY + 50;
 /** A pin dragged, where it would go. */
 export const KEY_SKY_GHOST = KEY_SKY + 90;
+/** A strike's aim: its ring, its middle and its words. */
+const KEY_SKY_AIM = KEY_SKY + 92;
 const KEY_SKY_MARK = KEY_SKY + 100;
 const KEY_SKY_TRACK = KEY_SKY + 400;
 
 /** A dish's reach, in each of its states: linked in the signal's ink, the rest grey. */
 const RING_LINKED = 0x7fe6d4, RING_IDLE = 0x9aa6ad;
+/** A strike's aim while it is chosen, and once armed. */
+const AIM_INK = 0xffb04a, ARMED_INK = 0xff4a3a;
+/** A found creature's mark, and the one picked in the tracker. */
+export const FOUND_INK = 0xff6ad5, PICKED_INK = 0xffffff;
 /** A body's heat dot, by render/packet.ts HEAT_: cold-blooded, warm, hot. */
 const DOT_INK = [0, 0xff8a3d, 0xfff1c4, 0xffffff];
 /** A body under this many pixels across gets a heat dot. */
@@ -58,8 +65,8 @@ export const PIN_SIDE = 11;
 export const S_SKY_RING = addStyles([{ fill: 0xffffffff, ink: 0, font: 13, align: 0, shadow: false, lens: LENS_RING }]);
 
 export interface SkyMark {
-  /** A minimap marker's kind, a pin of the tribe's, the reader's arrow, or a body's heat dot. */
-  kind: MarkerKind | "dot";
+  /** A minimap marker's kind, a pin of the tribe's, the reader's arrow, a body's heat dot, or a creature a search found. */
+  kind: MarkerKind | "dot" | "found";
   /** Its middle, in the interface's units. */
   x: number;
   y: number;
@@ -100,6 +107,18 @@ export class SkyModel {
   ghostTint = 0xffffff;
   /** Played by a finger. */
   touch = false;
+  /** Units the words and buttons keep clear of the left, the top and the right, where a desk's terminal frames the view. */
+  insetL = 0;
+  insetT = 0;
+  insetR = 0;
+  /** The found creature picked in a tracker, by its handle, or -1. */
+  picked = -1;
+  /** A strike's aim on the ground, with its radius in metres, or null; whether it is armed to fire. */
+  aim: { x: number; z: number; r: number; armed: boolean } | null = null;
+  /** The aim on the picture as filled, in units: its middle and radius; -1 for none. */
+  aimX = -1;
+  aimY = 0;
+  aimR = 0;
 
   /** The next mark, or null when the view has all it draws. */
   add(kind: SkyMark["kind"], x: number, y: number, tint: number, pin = -1, label = ""): SkyMark | null {
@@ -159,6 +178,7 @@ export function fillSky(m: SkyModel, v: SkyView, f: AppFrame, hud: HudModel, W: 
   };
   if (s.mapLocation && put(f.bx, f.bz)) m.add("self", at[0]!, at[1]!, -1);
   for (const p of s.pins) if (put(p.x, p.z)) m.add("pin", at[0]!, at[1]!, PIN_TINT[p.kind] ?? 0xffffff, p.id, p.label);
+  for (const r of foundOf(s).creatures) if (put(r.x, r.z)) m.add("found", at[0]!, at[1]!, r.handle === m.picked ? PICKED_INK : FOUND_INK, -1, `${r.level}`);
   const heat = SKY_LOOKS[v.look]!.optic === OPTIC_HEAT;
   for (const k of hud.markers) {
     if (k.kind === "self" || k.kind === "pin" || k.kind === "dropPip" || (heat && k.kind === "creature")) continue;
@@ -175,6 +195,12 @@ export function fillSky(m: SkyModel, v: SkyView, f: AppFrame, hud: HudModel, W: 
       if ((reg.bodyRadius[kind]! * 2) / perUnit >= DOT_UNDER) continue;
       if (put(remote.x[i]!, remote.z[i]!)) m.add("dot", at[0]!, at[1]!, DOT_INK[(remote.flags[i]! & VIEW_FLAG_PLAYER) !== 0 ? HEAT_HOT : hot]!);
     }
+  }
+  m.aimX = -1;
+  const aim = m.aim;
+  if (aim && cam.project(aim.x, surfaceAt(hf, aim.x, aim.z), aim.z, at)) {
+    const x = at[0]! * W, y = at[1]! * H;
+    if (cam.project(aim.x - aim.r, surfaceAt(hf, aim.x, aim.z), aim.z, at)) [m.aimX, m.aimY, m.aimR] = [x, y, Math.max(6, Math.abs(at[0]! * W - x))];
   }
   for (const d of uplinkOf(s).dishes) {
     if (!cam.project(d.x, surfaceAt(hf, d.x, d.z), d.z, at)) continue;
@@ -228,10 +254,10 @@ export function buildSky(f: UiFrame, m: SkyModel, W: number, H: number): void {
       placeArrow(f.add(k++, K_IMAGE, mk.x - ARROW / 2, mk.y - ARROW / 2, ARROW, ARROW, S_FRAME), m.heading);
       continue;
     }
-    const side = mk.kind === "pin" ? PIN_SIDE : mk.kind === "dot" ? 4 : mk.kind === "creature" ? 5 : 7;
-    const n = f.add(k++, K_PANEL, mk.x - side / 2, mk.y - side / 2, side, side, mk.kind === "pin" || mk.kind === "dot" ? S_MARK_SELF : MARKER_STYLE[mk.kind]);
+    const side = mk.kind === "pin" ? PIN_SIDE : mk.kind === "dot" ? 4 : mk.kind === "creature" ? 5 : mk.kind === "found" ? 9 : 7;
+    const n = f.add(k++, K_PANEL, mk.x - side / 2, mk.y - side / 2, side, side, mk.kind === "pin" || mk.kind === "dot" || mk.kind === "found" ? S_MARK_SELF : MARKER_STYLE[mk.kind]);
     n.tint = mk.tint;
-    n.round = mk.kind !== "pin";
+    n.round = mk.kind !== "pin" && mk.kind !== "found";
     if (mk.label !== "") {
       labels++;
       const w = textWidth(mk.label, S_TRACK_NOTE) + 4;
@@ -245,18 +271,27 @@ export function buildSky(f: UiFrame, m: SkyModel, W: number, H: number): void {
     const ring = f.add(KEY_SKY_GHOST + 1, K_PANEL, m.ghostX - 10, m.ghostY - 10, 20, 20, S_SKY_RING);
     ring.tint = 0xffffff;
   }
+  if (m.aimX >= 0 && m.aim) {
+    const ink = m.aim.armed ? ARMED_INK : AIM_INK, r = m.aimR;
+    const ring = f.add(KEY_SKY_AIM, K_PANEL, m.aimX - r, m.aimY - r, r * 2, r * 2, S_SKY_RING);
+    ring.tint = ink;
+    f.add(KEY_SKY_AIM + 1, K_PANEL, m.aimX - 8, m.aimY - 1, 16, 2, S_CROSS).tint = ink;
+    f.add(KEY_SKY_AIM + 2, K_PANEL, m.aimX - 1, m.aimY - 8, 2, 16, S_CROSS).tint = ink;
+    const words = `${m.aim.armed ? "ARMED" : "AIM"} ${Math.round(m.aim.r)} M`;
+    f.text(KEY_SKY_AIM + 3, m.aimX + r + 4, m.aimY - 7, textWidth(words, S_TRACK_NOTE) + 4, S_TRACK_NOTE, words);
+  }
   // North, and a bar of a round number of metres at the foot.
-  const left = f.left + 16, foot = H - f.bottom - 30;
-  f.text(KEY_SKY_NORTH, W - f.right - 92, f.top + 14, 24, S_FEED, "N");
-  f.add(KEY_SKY_NORTH + 1, K_PANEL, W - f.right - 85.5, f.top + 32, 2, 12, S_CROSS).tint = 0xe9f3f7;
+  const left = f.left + m.insetL + 16, foot = H - f.bottom - 30, top = f.top + m.insetT, right = f.right + m.insetR;
+  f.text(KEY_SKY_NORTH, W - right - 92, top + 14, 24, S_FEED, "N");
+  f.add(KEY_SKY_NORTH + 1, K_PANEL, W - right - 85.5, top + 32, 2, 12, S_CROSS).tint = 0xe9f3f7;
   const across = (m.ground * W) / H, metres = scaleMetres(across), bar = (metres / across) * W;
   f.add(KEY_SKY_SCALE, K_PANEL, left, foot, bar, 2, S_CROSS).tint = 0xe9f3f7;
   f.add(KEY_SKY_SCALE + 1, K_PANEL, left, foot - 5, 2, 7, S_CROSS).tint = 0xe9f3f7;
   f.add(KEY_SKY_SCALE + 2, K_PANEL, left + bar - 2, foot - 5, 2, 7, S_CROSS).tint = 0xe9f3f7;
   f.text(KEY_SKY_WORDS, left, foot - 20, bar + 80, S_FEED_SMALL_LEFT, metresWords(metres));
   const look = SKY_LOOKS[m.look]!.label;
-  f.text(KEY_SKY_WORDS + 1, left, f.top + 12, 360, S_FEED, `SAT  ${look}  ${metresWords(m.ground)}`);
-  f.text(KEY_SKY_WORDS + 2, left, f.top + 30, 360, S_FEED_SMALL_LEFT, `${m.place}  ${m.desk ? "DESK" : m.follow ? "ON YOU" : "FREE"}`);
-  const help = m.touch ? "PINCH ZOOM · DRAG PAN · HOLD FOR PINS" : `WHEEL ZOOM · ${m.free || m.desk ? "DRAG PAN · " : ""}RIGHT CLICK PINS · V LOOK${m.follow ? "" : " · H BACK"} · ESC`;
-  f.text(KEY_SKY_WORDS + 3, W - f.right - 16 - textWidth(help, S_FEED_RIGHT), foot - 20, textWidth(help, S_FEED_RIGHT) + 2, S_FEED_RIGHT, help).alpha = 0.8;
+  f.text(KEY_SKY_WORDS + 1, left, top + 12, 360, S_FEED, `SAT  ${look}  ${metresWords(m.ground)}`);
+  f.text(KEY_SKY_WORDS + 2, left, top + 30, 360, S_FEED_SMALL_LEFT, `${m.place}  ${m.desk ? "DESK" : m.follow ? "ON YOU" : "FREE"}`);
+  const help = m.touch ? "PINCH ZOOM · DRAG PAN · HOLD FOR PINS" : `WHEEL ZOOM · ${m.free || m.desk ? "DRAG PAN · " : ""}RIGHT CLICK PINS · V LOOK${m.follow ? "" : " · H BACK"}${m.desk ? "" : " · ESC"}`;
+  f.text(KEY_SKY_WORDS + 3, W - right - 16 - textWidth(help, S_FEED_RIGHT), foot - 20, textWidth(help, S_FEED_RIGHT) + 2, S_FEED_RIGHT, help).alpha = 0.8;
 }

@@ -30,6 +30,63 @@ const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const sizes = [1, 5, 10, 0] as const;
 type Box = NonNullable<ClientSession["open"]>;
 
+/** Asks the open station to make `n` of `row`: from the engram, or from the blueprint in its slot. Returns the command's sequence number. */
+export function craftRow(session: ClientSession, row: StationRow, n: number): number {
+  return row.slot < 0
+    ? session.command(CMD_CRAFT_AT, (w) => {
+        w.u16(row.item);
+        w.u8(n);
+      })
+    : session.command(CMD_CRAFT_BLUEPRINT, (w) => {
+        w.bits(BOX_OPEN, 1);
+        w.varint(row.slot);
+        w.u8(n);
+      });
+}
+
+/** Lights or puts out the station at `ref`, or turns it on or off. */
+export function lightStation(session: ClientSession, ref: number): number {
+  return session.command(CMD_STRUCT, (w) => {
+    w.u32(ref);
+    w.u8(STRUCT_LIGHT);
+  });
+}
+
+/** Materials of the survivor's own that the station lacks for `count` of `row`: the first short one, from which slot to which, or null. */
+export interface SupplyOffer {
+  from: number;
+  to: number;
+  count: number;
+  item: number;
+}
+
+export function supplyOffer(session: ClientSession, reg: Registry, row: StationRow, count: number): SupplyOffer | null {
+  const inv = session.open!.inventory, own = session.inventory!, costs = reg.recipeOf[row.item] ?? [];
+  const q = row.slot < 0 ? -1 : inv.quality[row.slot]!;
+  for (let k = 0; k + 1 < costs.length; k += 2) {
+    const id = costs[k]!, needed = (count || 1) * (q < 0 ? costs[k + 1]! : blueprintCost(costs[k + 1]!, q)), available = inv.total(id);
+    if (available >= needed) continue;
+    const from = own.item.subarray(0, own.bag).findIndex((it, s) => it === id && !(own.flags[s]! & FLAG_BLUEPRINT));
+    const to = inv.free();
+    if (from >= 0 && to >= 0) return { from, to, item: id, count: Math.min(needed - available, own.count[from]!) };
+  }
+  return null;
+}
+
+/** Moves an offer's materials from the survivor's own slots into the station, if they still lie where they were. Returns the sequence number, 0 for none. */
+export function sendSupply(session: ClientSession, v: SupplyOffer): number {
+  const own = session.inventory, box = session.open;
+  if (!box || own?.item[v.from] !== v.item || box.inventory.item[v.to]) return 0;
+  return session.command(CMD_MOVE, (w) => {
+    w.bits(BOX_SELF, 1);
+    w.varint(v.from);
+    w.bits(BOX_OPEN, 1);
+    w.varint(v.to);
+    w.u16(v.count);
+    w.u16(v.item);
+  });
+}
+
 function recipeName(row: StationRow, reg: Registry, box: Box): string {
   const name = upper(itemLabel(reg, row.item));
   return row.slot < 0 ? name : (QUALITY_NAMES[box.inventory.quality[row.slot]!] || "Primitive") + " " + name + " blueprint";
@@ -44,7 +101,7 @@ export class StationWork {
   private sourceRows?: StationRow[];
   private ranked: StationRow[] = [];
   private size = 0;
-  private offer: { from: number; to: number; count: number; item: number } | null = null;
+  private offer: SupplyOffer | null = null;
   private pending = 0;
   private feedback = "";
 
@@ -262,16 +319,10 @@ export class StationWork {
         text(recipeX + 28 * u, ry, recipeW * 0.54 - 28 * u, upper(itemLabel(reg, id)));
         text(needX, ry, recipeW * 0.18, String(needed));
         const value = text(haveX, ry, recipeW * 0.22, String(available));
-        if (available < needed) {
-          value.panelClass = "station-short panel-label";
-          if (!this.offer) {
-            const from = own.item.subarray(0, own.bag).findIndex((it, s) => it === id && !(own.flags[s]! & FLAG_BLUEPRINT));
-            const to = inv.free();
-            if (from >= 0 && to >= 0) this.offer = { from, to, item: id, count: Math.min(needed - available, own.count[from]!) };
-          }
-        }
+        if (available < needed) value.panelClass = "station-short panel-label";
         ry += 26 * u;
       }
+      this.offer = supplyOffer(session, reg, row, count);
       if (this.offer) {
         const offer = this.offer;
         panelButton(f, MATERIALS, recipeX, ry, recipeW, 44 * u, "Supply " + offer.count + " " + itemLabel(reg, offer.item), !this.pending);
@@ -373,26 +424,11 @@ export class StationWork {
       return true;
     }
     if (key === LIGHT) {
-      if (reg.lights[station.kind] && (reg.burning[station.kind] || this.fuelled(session, reg)))
-        session.command(CMD_STRUCT, (w) => {
-          w.u32(station.ref);
-          w.u8(STRUCT_LIGHT);
-        });
+      if (reg.lights[station.kind] && (reg.burning[station.kind] || this.fuelled(session, reg))) lightStation(session, station.ref);
       return true;
     }
     if (key === MATERIALS) {
-      const v = this.offer,
-        own = session.inventory;
-      if (v && !this.pending && own?.item[v.from] === v.item && !box.inventory.item[v.to]) {
-        this.pending = session.command(CMD_MOVE, (w) => {
-          w.bits(BOX_SELF, 1);
-          w.varint(v.from);
-          w.bits(BOX_OPEN, 1);
-          w.varint(v.to);
-          w.u16(v.count);
-          w.u16(v.item);
-        });
-      }
+      if (this.offer && !this.pending) this.pending = sendSupply(session, this.offer);
       return true;
     }
     if (key !== WORK_CRAFT) return false;
@@ -400,17 +436,7 @@ export class StationWork {
     if (!row || row.fired || row.why || this.pending) return true;
     const n = sizes[this.size] || row.can;
     if (n < 1 || n > row.can || n > MAX_MAKE) return true;
-    this.pending =
-      row.slot < 0
-        ? session.command(CMD_CRAFT_AT, (w) => {
-            w.u16(row.item);
-            w.u8(n);
-          })
-        : session.command(CMD_CRAFT_BLUEPRINT, (w) => {
-            w.bits(BOX_OPEN, 1);
-            w.varint(row.slot);
-            w.u8(n);
-          });
+    this.pending = craftRow(session, row, n);
     return true;
   }
 }
