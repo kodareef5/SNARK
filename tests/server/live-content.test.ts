@@ -7,7 +7,7 @@ import type { EntityRecord } from "../../server/records.ts";
 import { loadConfig } from "../../server/settings/config.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { cooldownTicks } from "../../shared/sim/vehicle-thrusters.ts";
+import { cooldownTicks } from "../../shared/sim/vehicle.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { Harness } from "../fixtures/net.ts";
 import { coreRegistry } from "../fixtures/world.ts";

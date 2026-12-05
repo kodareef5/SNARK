@@ -93,6 +93,10 @@ export interface VehicleCameraMotion {
   followAfter?: number; followEase?: number;
   /** Metres a second pushed down into the view's spring this frame: a landing's dip. */
   kick?: number;
+  carryHeight?: boolean;
+  focusY?: number;
+  waterFloor?: number;
+  waterCeiling?: number;
 }
 
 export class Viewpoint {
@@ -104,6 +108,8 @@ export class Viewpoint {
   /** 0 to 1, eased by the app: how far a suit's boost has the view stood back, by its speed; and the metres that is at 1. */
   boosting = 0;
   boostBack = 0;
+  surgeView = 0;
+  breachView = 0;
   private vehicleLook = false;
   private lastYaw = 0;
   private lastPitch = 0;
@@ -146,6 +152,7 @@ export class Viewpoint {
     // The target goes along with its subject for the frame's real time, so the spring holds no lag at any speed.
     const carried = Math.max(0, Math.min(CARRY_MS, dt)) / 1000;
     this.target[0]! += (motion?.vx ?? 0) * carried;
+    if (motion?.carryHeight) this.target[1]! += motion.vy * carried;
     this.target[2]! += (motion?.vz ?? 0) * carried;
     const reset = switched || Math.hypot(ex - this.target[0]!, ey - this.target[1]!, ez - this.target[2]!) > 10;
     if (reset || Math.abs(angle(yaw - this.lastYaw)) > 0.00001 || Math.abs(pitch - this.lastPitch) > 0.00001) this.lookIdle = 0;
@@ -174,12 +181,14 @@ export class Viewpoint {
     const rest = motion?.boom ?? CHASE_BOOM, back = rest + Math.min(rest / 3, Math.abs(speed) * .06);
     this.boom = reset ? back : this.boom + (back - this.boom) * (1 - Math.exp(-seconds * 4));
     const viewPitch = chasePitch(pitch);
+    const boomPitch = motion?.carryHeight ? Math.max(-.55, Math.min(.55, viewPitch)) : viewPitch;
     cam.yaw = yaw;
     cam.pitch = viewPitch;
     cam.roll = 0;
-    let wantedX = this.target[0]! - Math.sin(yaw) * Math.cos(viewPitch) * this.boom;
-    let wantedZ = this.target[2]! - Math.cos(yaw) * Math.cos(viewPitch) * this.boom;
-    let wantedY = this.target[1]! - Math.sin(viewPitch) * this.boom + .65;
+    let wantedX = this.target[0]! - Math.sin(yaw) * Math.cos(boomPitch) * this.boom;
+    let wantedZ = this.target[2]! - Math.cos(yaw) * Math.cos(boomPitch) * this.boom;
+    let wantedY = this.target[1]! - Math.sin(boomPitch) * this.boom + .65;
+    if (motion?.carryHeight) wantedY = Math.max(motion.waterFloor ?? -Infinity, Math.min(motion.waterCeiling ?? Infinity, wantedY));
     if (body) wantedY = aboveFloor(wantedY, floor, .4 * body.size);
     if (body && world) {
       const baseY = body.y + .25 * body.size, band = .4 * body.size;
@@ -249,9 +258,9 @@ export class Viewpoint {
       }
     }
     // Preserve the legacy arithmetic for mounts and vehicles which do not opt into the posed-body route.
-    const dx = body ? wantedX - ex : this.target[0]! - ex - Math.sin(yaw) * Math.cos(viewPitch) * this.boom;
-    const dy = body ? wantedY - ey : this.target[1]! - ey - Math.sin(viewPitch) * this.boom + .65;
-    const dz = body ? wantedZ - ez : this.target[2]! - ez - Math.cos(yaw) * Math.cos(viewPitch) * this.boom;
+    const dx = body || motion?.carryHeight ? wantedX - ex : this.target[0]! - ex - Math.sin(yaw) * Math.cos(viewPitch) * this.boom;
+    const dy = body || motion?.carryHeight ? wantedY - ey : this.target[1]! - ey - Math.sin(viewPitch) * this.boom + .65;
+    const dz = body || motion?.carryHeight ? wantedZ - ez : this.target[2]! - ez - Math.cos(yaw) * Math.cos(viewPitch) * this.boom;
     const length = Math.hypot(dx, dy, dz);
     let reach = length;
     if (world && castWorld(world, ex, ey, ez, dx / length, dy / length, dz / length, length + CLEAR) !== HIT_NONE) reach = Math.max(0, rayHit.t - CLEAR);
@@ -303,6 +312,11 @@ export class Viewpoint {
       } else this.returningFromCrest = false;
       this.last[0] = cam.x; this.last[1] = cam.y; this.last[2] = cam.z;
     } else this.returningFromCrest = false;
+    if (motion?.carryHeight) {
+      const centre = Math.atan2((motion.focusY ?? ey) - cam.y, Math.hypot(ex - cam.x, ez - cam.z));
+      const room = .09 * cam.fovY;
+      cam.pitch = Math.max(centre - room, Math.min(centre + room, cam.pitch));
+    }
     return yaw;
   }
 

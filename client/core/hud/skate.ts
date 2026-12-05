@@ -9,48 +9,17 @@ import {
 import { K_BAR, K_BUTTON, type UiFrame } from "../ui/nodes.ts";
 import { glass } from "../ui/skin.ts";
 import { S_MENU_FOCUS, S_MENU_HEADING, S_MENU_NOTE, S_SKATE_BAD, S_SKATE_GOOD, S_SKATE_LINE, S_SKATE_METER, S_SKATE_SCORE, S_SKATE_TRICK, S_WARNING } from "../ui/style.ts";
-import { band, type HudWidget } from "./widget.ts";
+import type { HudWidget } from "./widget.ts";
+import { KEY_SKATE, KEY_TRICKS, SKATE_SLICE, type SkateFeed, type SkateModel } from "../dash-load.ts";
 
-export const KEY_SKATE = 3540;
-export const KEY_TRICKS = 3800;
+export { KEY_SKATE, KEY_TRICKS };
 const FLASH_MS = 1400;
 /** Entries of a line the feed shows, newest last. */
 const SHOWN = 4;
 
-export class SkateFeed {
-  active = false;
-  line = "";
-  score = "";
-  /** -1 to 1 on an edge or in a manual, else NaN. */
-  balance = NaN;
-  /** The special meter, 0 to 1. */
-  special = 0;
-  flash = "";
-  flashStyle = S_SKATE_GOOD;
-  flashAlpha = 0;
-  gamepad = false;
-  list = false;
-  page = 0;
-  learned = 0;
-  hintFrom = 0;
-  hintTurn = 0;
-  flashAt = -Infinity;
-  /** What was seen last frame, to tell what changed. */
-  banks = -1;
-  move = -1;
-  landed = 255;
-  shape = -1;
-  points = -1;
-  chain = -1;
-
-  show(text: string, style: number, now: number | undefined): void {
-    if (now === undefined) return;
-    this.flash = text; this.flashStyle = style; this.flashAt = now; this.flashAlpha = 1;
-  }
-}
-
-export interface SkateModel {
-  skateFeed: SkateFeed;
+function show(feed: SkateFeed, text: string, style: number, now: number | undefined): void {
+  if (now === undefined) return;
+  feed.flash = text; feed.flashStyle = style; feed.flashAt = now; feed.flashAlpha = 1;
 }
 
 /** A number for what the feed's line shows, so it is written again only when that changes. */
@@ -61,9 +30,7 @@ function lineShape(s: { count: number; pending: number; move: number; trick: num
 }
 
 export const SKATE: HudWidget<SkateModel> = {
-  name: "skate feed",
-  bands: [band(KEY_SKATE, 9), band(KEY_TRICKS, 100)],
-  make: () => ({ skateFeed: new SkateFeed() }),
+  ...SKATE_SLICE,
   fill(m, c) {
     const feed = m.skateFeed, dash = c.frame?.dash, s = dash?.board ? c.session.own.skate : null, now = c.nowMs;
     feed.flashAlpha = now === undefined ? 0 : Math.max(0, 1 - (now - feed.flashAt) / FLASH_MS);
@@ -72,9 +39,9 @@ export const SKATE: HudWidget<SkateModel> = {
     feed.active = true;
     feed.gamepad = dash!.gamepad;
     const landed = s.landed < feed.landed && s.grade !== 0;
-    if (s.move === BAIL && feed.move !== BAIL && feed.move >= 0) feed.show("Bail", S_SKATE_BAD, now);
-    else if (feed.banks >= 0 && s.banks !== feed.banks && s.bank > 0) feed.show(`+${s.bank}`, S_SKATE_GOOD, now);
-    else if (landed) feed.show(GRADE_NAMES[s.grade]!, s.grade === GRADE_SLOPPY ? S_WARNING : S_SKATE_GOOD, now);
+    if (s.move === BAIL && feed.move !== BAIL && feed.move >= 0) show(feed, "Bail", S_SKATE_BAD, now);
+    else if (feed.banks >= 0 && s.banks !== feed.banks && s.bank > 0) show(feed, `+${s.bank}`, S_SKATE_GOOD, now);
+    else if (landed) show(feed, GRADE_NAMES[s.grade]!, s.grade === GRADE_SLOPPY ? S_WARNING : S_SKATE_GOOD, now);
     const settings = c.frame!.settings;
     let learned = settings.skateLearned;
     if (landed) learned |= 1 << FAM_OLLIE;

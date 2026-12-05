@@ -14,8 +14,16 @@ live shot follows. Reduced motion and data saver keep the still.
   directly.
 - **Linking another browser**: the owning browser approves a code that lasts five minutes.
   Recovery needs a one-use code saved beforehand.
-- **Choosing a world** starts low-priority downloads of what its game page will need, up to 3
-  or 4 MiB. Slow connections and data saver skip them.
+- **The live scene** (`flight.html`) runs on the game's own `page.js`: `flight.ts` is built with
+  the page's script as a guest (`tools/page-script.ts`) and keeps only its own modules. It loads
+  from the world Play would enter, so its files are the ones that world's page wants. A change to
+  `flight.ts` needs `bun run build`; `bun tools/build-entry.ts` does not build it.
+- **Choosing a world** downloads what its game page waits for, at the world's own addresses: the
+  script, manifest, reaction curves, asset worker, HUD atlas and font (`entry-media.json`'s
+  `game`), the boot pack, content and sky, the map's head, its landmarks' files, then the ground
+  round the spawn up to 3 or 4 MiB. The title's guess at a world asks for the same at low
+  priority and skips slow connections and hidden tabs. A world the player chose fetches what its
+  page waits for on any link, and Enter leaves those transfers running. Data saver skips all of it.
 
 ## Updating the changelog
 

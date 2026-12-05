@@ -8,8 +8,8 @@ import { loadIdentity } from "../core/identity.ts";
 import { readLaunch, launchKey, savedName, validName, type EntrySurvivor, type Launch, type Remembered } from "../core/entry-state.ts";
 import { appearanceFields, bodyFields, faceFields, identityFields } from "./forms.ts";
 import { button, esc, field, entryCard, spawnButton, spawnCard } from "../core/entry-card.ts";
-import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld } from "../core/player-flow.ts";
-import { sceneFor } from "./scenery.ts";
+import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld, titleSceneWorld } from "../core/player-flow.ts";
+import { sceneFor, titleWorld } from "./scenery.ts";
 import { listingsOf, mergeListings, type Listing } from "../core/directories.ts";
 
 type Screen =
@@ -120,6 +120,11 @@ const directWorld = (): World | null => direct
   ? worlds.find((w) => w.address === home) ?? { address: home, name: "World", map: "", mapId: "", players: 0, max: 0 }
   : null;
 const selectedRow = () => known.find((r) => r.name === pick);
+/** A resume of `name`, with where the roster last saw it, so the game asks for the ground there before the welcome. */
+const resume = (name: string): Launch => {
+  const r = known.find((k) => k.name === name);
+  return { intent: "resume", name, password: "", ...(r && !r.dead && typeof r.x === "number" && typeof r.z === "number" ? { x: r.x, z: r.z } : {}) };
+};
 const getInput = (id: string) => document.querySelector<HTMLInputElement>("#" + id)?.value ?? "";
 const freshRng = () => new Rng(crypto.getRandomValues(new Uint32Array(1))[0]!);
 async function json(url: string, opts?: RequestInit) {
@@ -193,10 +198,10 @@ function remember(world: World, rows: EntrySurvivor[]) {
   }
   write(rosterStore, JSON.stringify(next));
 }
-function launchWarm(address: string): AbortController {
+function launchWarm(address: string, chosen: boolean): AbortController {
   const job = new AbortController();
   void loadWarmers().then(({ preloadLaunch }) => {
-    if (!job.signal.aborted) return preloadLaunch(address, job.signal);
+    if (!job.signal.aborted) return preloadLaunch(address, job.signal, chosen);
   }).catch(() => {});
   return job;
 }
@@ -205,9 +210,10 @@ function warmTitleAfterPaint(): void {
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (screen !== "title" || document.hidden) return;
     const address = titlePreloadWorld(direct ? home : null, lastPlayed()?.world ?? null, location.origin);
+    titleWorld(titleSceneWorld(worlds, direct ? home : null, lastPlayed()?.world ?? null, location.origin));
     if (titlePrep?.address === address) return;
     titlePrep?.job.abort();
-    titlePrep = address ? { address, job: launchWarm(address) } : null;
+    titlePrep = address ? { address, job: launchWarm(address, false) } : null;
   }));
 }
 
@@ -254,7 +260,9 @@ async function selectWorld(w: World, to: Screen = "roster", wanted = ""): Promis
   prep?.abort();
   prep = null;
   selectionPrep?.abort();
-  selectionPrep = alreadyWarming ?? launchWarm(address);
+  // The title's guess goes on under the choice, so nothing it is fetching starts again.
+  selectionPrep = launchWarm(address, true);
+  if (alreadyWarming) selectionPrep.signal.addEventListener("abort", () => alreadyWarming.abort(), { once: true });
   lastWorldRequest = { screen: to, wanted };
   status.textContent = "";
   const v = ++version;
@@ -602,6 +610,7 @@ function enter(launch: Launch) {
     throw Error("Allow session storage in this tab to enter the world.");
   }
   dest.searchParams.set("name", launch.name);
+  void warmers?.then(({ enteringWorld }) => enteringWorld(base())).catch(() => {});
   location.assign(dest.href);
   entering = true;
 }
@@ -657,7 +666,7 @@ async function action(a: string, b: HTMLElement) {
       const knownWorld = worlds.find((w) => w.address === last.world);
       const rememberedWorld = { address: last.world, name: last.server, map: last.map, mapId: "", players: 0, max: 0 };
       if (await selectWorld(knownWorld ?? rememberedWorld, "roster", last.name)) {
-        if (pick === last.name) enter({ intent: "resume", name: pick, password: "" });
+        if (pick === last.name) enter(resume(pick));
         else {
           notice = `${last.name} is no longer available on this browser.`;
           render();
@@ -673,7 +682,7 @@ async function action(a: string, b: HTMLElement) {
     }
     if (!(await selectWorld(world))) return;
     if (known.length) {
-      enter({ intent: "resume", name: pick, password: "" });
+      enter(resume(pick));
     } else {
       createDraft();
       nav("create");
@@ -721,7 +730,7 @@ async function action(a: string, b: HTMLElement) {
     }
     if (!known.some(r => r.name === name)) throw Error(name + " is no longer available on this browser.");
     pick = name;
-    enter({ intent: "resume", name, password: "" });
+    enter(resume(name));
     return;
   }
   if (a === "new") {

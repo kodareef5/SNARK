@@ -350,16 +350,18 @@ test("the page asks for the head, then the land, then nothing until it knows whe
   expect(staged.content).toEqual(whole.content);
   await settle();
   expect(s.asked.length).toBe(1 + first.length);
-  // The body stands in the middle of a sector: only that one, the overview it lies in and the other overview, within
-  // FIRST_REACH, come before the first frame.
+  // The body stands in the middle of a sector: only that one and the overview it lies in come before the first frame.
   const body = { x: 1056, z: 448, vx: 0, vz: 0 };
   let near = false;
   let handed: MapStatics | null = null;
   void loader!.follow(() => body, { arrived: (t) => (handed = t), want: ALL }).then(() => (near = true));
   await settle();
-  const mine = head.parts.filter((p) => (p.kind === "ground" && off(p, body.x, body.z) <= PREDICTED_REACH) || (p.kind === "overview" && off(p, body.x, body.z) < FIRST_REACH));
-  expect([s.asked.slice(1 + first.length), mine.map((p) => p.kind)]).toEqual([mine.map(nameOf), ["overview", "overview", "ground"]]);
+  const mine = head.parts.filter((p) => (p.kind === "ground" && off(p, body.x, body.z) <= PREDICTED_REACH) || (p.kind === "overview" && off(p, body.x, body.z) === 0));
+  expect([s.asked.slice(1 + first.length), mine.map((p) => p.kind)]).toEqual([mine.map(nameOf), ["overview", "ground"]]);
   await until(s, () => near);
+  // The other overview, within FIRST_REACH, is asked for as soon as the first frame's have come.
+  const other = head.parts.filter((p) => p.kind === "overview" && !mine.includes(p));
+  expect([other.length, other.every((p) => off(p, body.x, body.z) < FIRST_REACH && s.asked.includes(nameOf(p)))]).toEqual([1, true]);
   expect([near, staged.hf.exactIn(body.x - PREDICTED_REACH, body.z - PREDICTED_REACH, body.x + PREDICTED_REACH, body.z + PREDICTED_REACH)]).toEqual([true, true]);
   // Then each ask the nearest of those left to where the body is then; it jumps across the map halfway.
   let left = head.parts.filter((p) => (p.kind === "overview" || p.kind === "ground" || p.kind === "statics") && !s.asked.includes(nameOf(p)));
@@ -488,7 +490,7 @@ test("a part that fails gives up its lane while it waits: every part left is ask
   expect(progress.left).toBe(progress.parts - near.length);
 });
 
-test("the first frame on this map waits for its head, its land, the overviews within reach and at most four sectors' ground, as firstFrameParts says: counted, not timed", async () => {
+test("the first frame waits for the head, the land, at most four sectors' ground and the overviews under them: counted", async () => {
   const count = async (body: Place): Promise<number[]> => {
     const s = heldServer(file);
     let loader: MapLoader | null = null;
@@ -503,12 +505,11 @@ test("the first frame on this map waits for its head, its land, the overviews wi
     return [s.answered, s.bytes];
   };
   const size = (kinds: string[]): number => head.bytes + head.parts.filter((p) => kinds.includes(p.kind)).reduce((n, p) => n + p.length, 0);
-  // In a sector's middle, one sector's ground; at the corner of four, four; both overviews, within FIRST_REACH of either
-  // place. The page fetched 5.07 MB before its first frame here, a ground part holding its classes for a wheel as well
-  // (MapData.ground). The same parts as when the first frame waited for every overview, and the head 7,638 bytes more
-  // since it holds the whole map coarse (COAR): 1,129,968 and 2,522,716 bytes then.
-  expect(await count({ x: 1056, z: 448, vx: 0, vz: 0 })).toEqual([5, 1137606]);
-  expect(await count({ x: 1536, z: 896, vx: 0, vz: 0 })).toEqual([8, 2530354]);
+  // In a sector's middle, one sector's ground; at the corner of four, four; the east overview under them, and not the west
+  // one 800 m off, which comes right after. A ground part holds its classes for a wheel as well (MapData.ground). While
+  // the first frame waited for every overview within FIRST_REACH: 5 and 8 parts, 1,137,606 and 2,530,354 bytes.
+  expect(await count({ x: 1056, z: 448, vx: 0, vz: 0 })).toEqual([4, 1095289]);
+  expect(await count({ x: 1536, z: 896, vx: 0, vz: 0 })).toEqual([7, 2488037]);
   // Past FIRST_REACH of the west overview, in a sector's middle: the head, the land, one overview and one ground.
   expect((await count({ x: 3000, z: 448, vx: 0, vz: 0 }))[0]).toBe(4);
   expect([size(["land", "overview"]), size(["land", "overview", "ground"])]).toEqual([388770, 5074890]);
@@ -516,6 +517,57 @@ test("the first frame on this map waits for its head, its land, the overviews wi
   for (const [x, z] of [[1024, 448], [100, 100], [0, 0], [2048, 1024], [3200, 1280]] as const) await count({ x, z, vx: 0, vz: 0 });
 });
 
+
+test("a place guessed before the welcome has its ground asked for as the head comes, and each part once", async () => {
+  const s = heldServer(file);
+  const body = { x: 1056, z: 448, vx: 0, vz: 0 };
+  let loader: MapLoader | null = null;
+  void MapLoader.start(s.get, `map/${head.name}`, { ...NOW, near: () => body }).then((l) => (loader = l));
+  await settle();
+  await s.answer();
+  const near = firstFrameParts(head, body.x, body.z);
+  // The land and the guessed place's ground and overview, all at once.
+  expect(s.asked.slice(1).sort()).toEqual(near.map(nameOf).sort());
+  await s.drain();
+  let drawn = false;
+  void loader!.follow(() => body, { want: ALL }).then(() => (drawn = true));
+  await settle();
+  expect(drawn).toBe(true);
+  await s.drain();
+  expect(near.map((p) => s.asked.filter((u) => u === nameOf(p)).length)).toEqual(near.map(() => 1));
+});
+
+test("a wrong guess costs its bytes: the first frame waits for where the body is, and a guess stands in until it has a place", async () => {
+  const s = heldServer(file);
+  const guess = { x: 3000, z: 448 }, body = { x: 1056, z: 448, vx: 0, vz: 0 };
+  let loader: MapLoader | null = null;
+  void MapLoader.start(s.get, `map/${head.name}`, { ...NOW, near: () => guess }).then((l) => (loader = l));
+  await settle();
+  await s.answer();
+  const land = head.parts.find((p) => p.kind === "land")!;
+  await s.answer(s.waiting.findIndex((w) => w.url === nameOf(land)));
+  expect(loader).not.toBeNull();
+  let drawn = false;
+  void loader!.follow(() => body, { want: ALL }).then(() => (drawn = true));
+  await settle();
+  const mine = firstFrameParts(head, body.x, body.z).filter((p) => p !== land);
+  // The overview both places lie in is under way already; only the body's ground is asked for besides.
+  expect(mine.map((p) => s.asked.filter((u) => u === nameOf(p)).length)).toEqual(mine.map(() => 1));
+  await until(s, () => drawn);
+  await s.drain();
+  for (const p of head.parts) expect(s.asked.filter((u) => u === nameOf(p)).length, p.name).toBeLessThanOrEqual(1);
+
+  // With no place yet, as for a survivor still being made, the first frame waits for the guess's parts, not the map's first spawn's.
+  const t = heldServer(file);
+  let other: MapLoader | null = null;
+  void MapLoader.start(t.get, `map/${head.name}`, { ...NOW, near: () => ({ x: 1056, z: 448 }) }).then((l) => (other = l));
+  await t.drain();
+  let ready = false;
+  void other!.follow(() => null, { want: () => ({ view: 0, statics: 0 }) }).then(() => (ready = true));
+  await settle();
+  const spawned = firstFrameParts(head, head.spawns[0]!.x, head.spawns[0]!.z).filter((p) => p.kind === "ground");
+  expect([ready, spawned.length > 0, spawned.some((p) => t.asked.includes(nameOf(p)))]).toEqual([true, true, false]);
+});
 
 test("after a failure a sector goes back among those left by its distance: asked for again once its wait is out, when it is the nearest of them", async () => {
   const body = { x: 1056, z: 448, vx: 0, vz: 0 };

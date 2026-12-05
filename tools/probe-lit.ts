@@ -180,7 +180,30 @@ try {
             gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
           }
         }
-        for (let n = 0; n < s.repeats; n++) {
+        if (s.pairTiming && tq) {
+          // Each pair gets both orders before the GPU stops so scheduling and clock drift affect both frames.
+          const pairs = ps.length / 2;
+          if (!Number.isInteger(pairs)) throw new Error("Paired timing needs an even number of frames");
+          for (let n = 0; n < s.repeats; n++) {
+            for (let j = 0; j < pairs; j++) {
+              const first = 2 * ((j + n) % pairs), sums = [0, 0], queries = [];
+              for (const side of (n & 1 ? [1, 0, 0, 1] : [0, 1, 1, 0])) {
+                const query = gl.createQuery();
+                gl.beginQuery(tq.TIME_ELAPSED_EXT, query);
+                for (let m = 0; m < s.together; m++) r.draw(ps[first + side]);
+                gl.endQuery(tq.TIME_ELAPSED_EXT);
+                queries.push([side, query]);
+              }
+              gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+              for (const [side, query] of queries) {
+                while (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) await new Promise(done => setTimeout(done, 1));
+                sums[side] += gl.getParameter(tq.GPU_DISJOINT_EXT) ? NaN : gl.getQueryParameter(query, gl.QUERY_RESULT);
+                gl.deleteQuery(query);
+              }
+              for (let side = 0; side < 2; side++) times[first + side].push(sums[side] / (2e6 * s.together));
+            }
+          }
+        } else for (let n = 0; n < s.repeats; n++) {
           for (let j = 0; j < ps.length; j++) {
             const i = (j + n) % ps.length;
             if (s.settleTiming && r.warmed !== ps[i].tier) r.draw(ps[i]);
@@ -199,7 +222,32 @@ try {
             }
           }
         }
-        for (let i = 0; i < ps.length; i++) await post("/time/" + s.key + "/" + s.read[i], JSON.stringify({ card: !!tq, ms: times[i] }));
+        const detailMs = ps.map(() => []);
+        if (tq && s.timeDetails) {
+          const plain = r.details.bind(r);
+          let queries;
+          r.details = (p, d) => {
+            const q = gl.createQuery();
+            gl.beginQuery(tq.TIME_ELAPSED_EXT, q);
+            plain(p, d);
+            gl.endQuery(tq.TIME_ELAPSED_EXT);
+            queries.push(q);
+          };
+          for (let n = 0; n < s.repeats; n++) for (let j = 0; j < ps.length; j++) {
+            const i = (j + n) % ps.length;
+            if (!ps[i].detailCount) continue;
+            queries = [];
+            r.draw(ps[i]);
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            if (queries.length !== 1) throw new Error("Expected one batched detail draw");
+            const q = queries[0];
+            while (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) await new Promise((done) => setTimeout(done, 1));
+            if (!gl.getParameter(tq.GPU_DISJOINT_EXT)) detailMs[i].push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+            gl.deleteQuery(q);
+          }
+          r.details = plain;
+        }
+        for (let i = 0; i < ps.length; i++) await post("/time/" + s.key + "/" + s.read[i], JSON.stringify({ card: !!tq, ms: times[i], detailMs: detailMs[i] }));
       }
       const error = gl.getError();
       if (r.errors > 0 || r.failed.length > 0 || error !== 0) errors.push(s.key + ": " + r.errors + " frames the GL refused, " + r.failed.length + " levels it had no room for, error " + error);
@@ -336,7 +384,7 @@ export async function litProbe(chrome: string, checks: readonly LitCheck[] = cho
       if (pack === undefined) packIds.set(s.pack!, (pack = packs.push(s.pack) - 1));
       if (!grounds.includes(s.ground)) grounds.push(s.ground);
       s.pack = null;
-      return { key: s.key, width: s.width, height: s.height, read: s.read, loseAt: s.loseAt, repeats: s.repeats, together: s.together, settleTiming: s.settleTiming, lookup: s.lookup, manifest: s.manifest !== null, pack, ground: grounds.indexOf(s.ground) };
+      return { key: s.key, width: s.width, height: s.height, read: s.read, loseAt: s.loseAt, repeats: s.repeats, together: s.together, pairTiming: s.pairTiming, settleTiming: s.settleTiming, timeDetails: s.timeDetails, lookup: s.lookup, manifest: s.manifest !== null, pack, ground: grounds.indexOf(s.ground) };
     });
     return { shots: listed, raws: raws.map((s) => ({ key: s.key })) };
   };
@@ -413,7 +461,10 @@ export async function litProbe(chrome: string, checks: readonly LitCheck[] = cho
       } else if (kind === "time" && shot) {
         const told = JSON.parse(new TextDecoder().decode(body!)) as number | { card: boolean; ms: number[] };
         if (typeof told === "number") times.set(frame === undefined ? shot.key : `${shot.key}/${frame}`, told);
-        else rounds.set(`${shot.key}/${frame}`, told);
+        else {
+          rounds.set(`${shot.key}/${frame}`, told);
+          if (keep) writeFileSync(join(keep, `${shot.key}-${frame}-timings.json`), JSON.stringify(told));
+        }
         came(shot.key);
       } else if (kind === "device") device = JSON.parse(new TextDecoder().decode(body!)) as Device;
       else if (kind === "report") finish(JSON.parse(new TextDecoder().decode(body!)) as { errors: string[] });

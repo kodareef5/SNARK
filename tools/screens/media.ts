@@ -82,6 +82,7 @@ export interface Recipe {
 
 /** A default channel: a name, the items' folder names in order, whether it shuffles, its type, and an image's seconds. */
 export interface DefaultChannel {
+  readonly add?: boolean;
   readonly name: string;
   readonly shuffle: boolean;
   readonly items: readonly string[];
@@ -161,6 +162,7 @@ export function problems(dir = SCREENS_DIR, inventory: readonly string[] = exist
   for (const ch of readChannels(dir)) {
     if (!ch.name || ch.name === "scenes" || ch.name.startsWith("scene:") || ch.name.length > 40 || seen.has(ch.name)) out.push(`channels.json: "${ch.name}" is not a name a channel may have, or is there twice.`);
     seen.add(ch.name);
+    if (ch.add !== undefined && typeof ch.add !== "boolean") out.push(`channels.json: ${ch.name} takes true or false for add.`);
     if (ch.type !== undefined && !isScreenType(ch.type)) out.push(`channels.json: ${ch.name} is for ${SCREENS.join(", ")} screens.`);
     if (ch.still !== undefined && !(typeof ch.still === "number" && ch.still >= STILL_MIN && ch.still <= STILL_MAX)) out.push(`channels.json: ${ch.name} holds an image ${STILL_MIN} to ${STILL_MAX} seconds.`);
     const type = ch.type ?? "orb";

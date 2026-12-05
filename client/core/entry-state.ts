@@ -24,6 +24,9 @@ export interface Launch {
   spawn?: number;
   password: string;
   request?: string;
+  /** Where a survivor resumed was when the roster was read, in metres: the game page asks for its ground first. */
+  x?: number;
+  z?: number;
 }
 export const launchKey = (path: string) => "snark.launch." + path.replace(/(?:index|play)\.html$/, "");
 export const savedName = (s: unknown): s is string => typeof s==="string" && /^[A-Za-z0-9 _-]{1,24}$/.test(s);
@@ -32,7 +35,7 @@ export function readLaunch(input: string | null): Launch | null {
   try {
     const a = JSON.parse(input ?? "null");
     if (!a || !savedName(a.name) || typeof a.password !== "string") return null;
-    if (a.intent === "resume") return { intent: a.intent, name: a.name, password: a.password };
+    if (a.intent === "resume") return { intent: a.intent, name: a.name, password: a.password, ...(Number.isFinite(a.x) && Number.isFinite(a.z) ? { x: a.x, z: a.z } : {}) };
     if (
       a.intent !== "create" || !validName(a.name) ||
       !Array.isArray(a.look) ||
@@ -51,6 +54,17 @@ export function readLaunch(input: string | null): Launch | null {
       spawn: a.spawn,
       ...(/^[a-f0-9]{32}$/.test(a.request) ? { request: a.request } : {}),
     };
+  } catch {
+    return null;
+  }
+}
+
+/** Where the game page at `path` last saw survivor `name`, kept on this device so its next join asks for the ground there first. */
+export const placeKey = (path: string, name: string) => "snark.place." + path.replace(/(?:index|play)\.html$/, "") + "\n" + name;
+export function readPlace(input: string | null): { x: number; z: number } | null {
+  try {
+    const a = JSON.parse(input ?? "null");
+    return a && Number.isFinite(a.x) && Number.isFinite(a.z) ? { x: a.x, z: a.z } : null;
   } catch {
     return null;
   }

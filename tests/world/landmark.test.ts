@@ -88,6 +88,39 @@ test("a client on a map with a landmark fetches its manifest and boot file, and 
   expect([bare.reg, bare.manifest, asked.length]).toEqual([reg, core.manifest, 2]);
 });
 
+test("a client asks for its landmarks' manifests at once, then their boot files at once, a boot file two name once", async () => {
+  const box = (id: string) => ({ id, lods: [boxMesh([1, 1, 1], 3)] });
+  const core = splitPack(buildPack([box("core:a")], defaultPalette()), "core");
+  const served: Record<string, Uint8Array | string> = {};
+  const boots: Uint8Array[] = [];
+  for (const name of ["koru", "cruise"]) {
+    const more = splitLandmark(buildPack([box(`${name}:cell_00`)], defaultPalette()), name);
+    // As the build names them: a boot file by its bytes alone, which both landmarks' are.
+    more.manifest.files[more.manifest.boot]!.name = "landmark.boot.0123456789abcdef.snpk";
+    boots.push(more.files[more.manifest.boot]!.bytes);
+    served[`assets/landmarks/${name}.json`] = JSON.stringify(more.manifest);
+    for (const [i, f] of more.files.entries()) served[`assets/landmarks/${more.manifest.files[i]!.name}`] = f.bytes;
+  }
+  expect(boots[0]).toEqual(boots[1]!);
+  // Each request waits until the test answers all those asked so far.
+  const asked: string[][] = [[]];
+  let answer = (): void => {};
+  const held = new Promise<void>((go) => (answer = go));
+  const get = async (url: string) => {
+    asked.at(-1)!.push(url);
+    await held;
+    const body = served[url]!;
+    return { ok: true, status: 200, body: null, text: async () => body as string, arrayBuffer: async () => (body as Uint8Array).slice().buffer };
+  };
+  const got = withLandmarks(get, { landmarks: ["koru", "cruise"].map((name) => ({ name, x: 0, y: 0, z: 0, yaw: 0 })), defs: [] }, compileContent([]).registry!, core.manifest, parsePack(core.files[core.manifest.boot]!.bytes));
+  await Bun.sleep(0);
+  asked.push([]);
+  answer();
+  const joined = await got;
+  expect(asked).toEqual([["assets/landmarks/koru.json", "assets/landmarks/cruise.json"], ["assets/landmarks/landmark.boot.0123456789abcdef.snpk"]]);
+  expect(joined.manifest.meshes.map((m) => m.id)).toEqual(["core:a", "koru:cell_00", "cruise:cell_00"]);
+});
+
 test("a cold core page learns beside a landmark without moving its boot geometry or warming another client", () => {
   const box = (id: string, half: number) => ({ id, lods: [boxMesh([half, half, half], 3)] });
   const core = splitPack(buildPack([box("core:page-test", 1)], defaultPalette()), "core", { boot: () => false });

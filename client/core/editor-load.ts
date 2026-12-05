@@ -9,6 +9,7 @@ import { S_PLAN, S_PLAN_GONE, S_PLAN_REPORT } from "../../shared/net/protocol.ts
 import type { PieceBook } from "../../shared/world/plan.ts";
 import type { Builder } from "./build.ts";
 import type { Hammer } from "./hammer.ts";
+import type { HammerPanel } from "./ui/hammer.ts";
 import { messages } from "./readers.ts";
 import type { ClientSession } from "./session.ts";
 
@@ -19,6 +20,7 @@ export const HAMMER_ITEM = "core:template_hammer";
 export interface EditorCode {
   Builder: typeof Builder;
   Hammer: typeof Hammer;
+  HammerPanel: typeof HammerPanel;
   pieceBook(reg: Registry): PieceBook;
 }
 

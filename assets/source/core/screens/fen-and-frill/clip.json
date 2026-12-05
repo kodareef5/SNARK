@@ -13,6 +13,7 @@
   "colours": "rpmPi4uTo66x0siyu4Rc",
   "kind": "image",
   "types": [
-    "billboard"
+    "billboard",
+    "tv"
   ]
 }

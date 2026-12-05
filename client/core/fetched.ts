@@ -145,13 +145,18 @@ export async function fetchJson(get: Get, url: string): Promise<unknown> {
 
 /**
  * The core's files with those of the map's landmarks after them, each fetched as the core's are (shared/pack/join.ts), and
- * the content with their definitions.
+ * the content with their definitions. Their manifests are asked for at once, then their boot files at once, a boot file
+ * that several name once.
  */
 export async function withLandmarks(get: Get, land: MapContent | undefined, core: Registry, manifest: Manifest, boot: Pack): Promise<{ reg: Registry; manifest: Manifest; pack: Pack }> {
-  let joined = { manifest, boot };
-  for (const { name } of land?.landmarks ?? []) {
-    const m = parseManifest(await fetchText(get, `assets/landmarks/${name}.json`));
-    joined = joinLandmark(joined, { manifest: m, boot: parsePack(new Uint8Array(await fetchBytes(get, `assets/landmarks/${m.files[m.boot]!.name}`))) }, "landmarks");
+  const manifests = await Promise.all((land?.landmarks ?? []).map(async ({ name }) => parseManifest(await fetchText(get, `assets/landmarks/${name}.json`))));
+  const boots = new Map<string, Promise<ArrayBuffer>>();
+  for (const m of manifests) {
+    const name = m.files[m.boot]!.name;
+    if (!boots.has(name)) boots.set(name, fetchBytes(get, `assets/landmarks/${name}`));
   }
+  const bytes = await Promise.all(manifests.map((m) => boots.get(m.files[m.boot]!.name)!));
+  let joined = { manifest, boot };
+  manifests.forEach((m, k) => (joined = joinLandmark(joined, { manifest: m, boot: parsePack(new Uint8Array(bytes[k]!)) }, "landmarks")));
   return { reg: withContent(core, land?.defs ?? []), manifest: joined.manifest, pack: joined.boot };
 }

@@ -14,7 +14,6 @@ import { FIRE_FRAGMENT, FIRE_VERTEX } from "./fire-light.ts";
 import { FAR_MESH_VERTEX, FLAT_BODY_FRAGMENT, FLAT_FAR_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_SPLIT_FRAGMENT, FLAT_TERRAIN_VERTEX, LIT_FAR_FRAGMENT, LIT_MESH_FRAGMENT, LIT_SPLIT_FRAGMENT, LIT_TERRAIN_FRAGMENT, LIT_TERRAIN_VERTEX, PULLED_VERTEX, finishVertex } from "./glsl.ts";
 import { EYE_DOME_FRAGMENT, EYE_DOME_VERTEX, EYE_ENERGY_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
 import { DROP_GLSL } from "./supply-light.ts";
-import { FACE_FRAGMENT, FACE_VERTEX } from "./screen-shade.ts";
 import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIELD, DRAW_FIRE, DRAW_ORB, DRAW_SPLASH, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKINNED, DRAW_SKYLINE, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
 import { flatRoadBeams } from "./road-beams.ts";
 import { BLOOM_DOWN, BLOOM_UP, FAR_UP, FAR_UP_VERTEX, FINISH, POST_VERTEX, drawsLight } from "./post.ts";
@@ -162,11 +161,11 @@ function water(tier: Tier, hard: boolean, light: boolean, wakes: boolean): Progr
 /**
  * Texts that come after the first frame, each set by the late file that holds it: the orb's (orb-late.ts), those of
  * water thrown up as meshes and of a baked splash's card (splash-late.ts), 80 KB of source no first frame draws with,
- * and a field's shell's two (field-sight.ts). Until one has come its program is not among a tier's, and nothing is
- * drawn with it. The programs that draw prints are a tier's once the first print's array is made (prints.ts), so a
+ * a field's shell's two (field-sight.ts), and the screens on props' (effects-late.ts). Until one has come its program is
+ * not among a tier's, and nothing is drawn with it. The programs that draw prints are a tier's once the first print's array is made (prints.ts), so a
  * world with none links none of them.
  */
-export const LATE: { orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null } = { orb: null, prints: false, splash: null, field: null };
+export const LATE: { orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null; screens: { vertex: string; fragment: string } | null } = { orb: null, prints: false, splash: null, field: null, screens: null };
 
 const MAKE = {
   flat: (tier, format, hard = false, light = false) => digitMesh(phaseMesh(tier, flatText(tier, format, hard, light, fadeOf(tier)))),
@@ -245,7 +244,7 @@ ${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (drawsLight(tier, light) 
   // An orb's screen (packet.ts DRAW_ORB, orb.ts): the tier's octaves of noise, its pucks or none, and its picture. Signal's text stands in until the late one has come.
   orb: (tier, format, hard, light = false): ProgramText => LATE.orb === null ? MAKE.signal(tier, format, hard, light) : { vertex: FLAT_MESH_VERTEX, fragment: LATE.orb, defines: `#define ORB_OCTAVES ${tier.orb.octaves}\n` + (tier.orb.pucks ? "#define ORB_PUCKS\n" : "") + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: { ...MESH, uScreen: UNIT.screen } },
   // The screens on props (packet.ts DRAW_SCREENS, screen-shade.ts): a quad on each face, its picture a layer of theirs.
-  screens: (tier, _, __, light = false): ProgramText => ({ vertex: FACE_VERTEX, fragment: FACE_FRAGMENT, defines: drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : "", samplers: { uFaces: UNIT.faces } }),
+  screens: (tier, format, hard, light = false): ProgramText => LATE.screens === null ? MAKE.signal(tier, format, hard, light) : { ...LATE.screens, defines: drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : "", samplers: { uFaces: UNIT.faces } },
   // The finish (post.ts): bloom's chain down and up, and the pass into the canvas.
   bloomDown: () => post(BLOOM_DOWN, { uSource: UNIT.details }),
   bloomUp: () => post(BLOOM_UP, { uSource: UNIT.details }),
@@ -444,7 +443,7 @@ const PRINTED = ["surfacePrinted", "surfacePrintedCut", "surfacePrintedLayer"];
 /** The programs a frame of `tier` may ask for, by number, which a shell may begin making before one does. */
 export function tierPrograms(tier: Tier): number[] {
   if (tier.programs) return [...tier.programs];
-  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("terrain") || !name.endsWith("Far") || looksFar(tier)) && (name !== "farUp" || (tier.post !== null && tier.split > 0 && tier.farHalf !== false)) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
+  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("terrain") || !name.endsWith("Far") || looksFar(tier)) && (name !== "farUp" || (tier.post !== null && tier.split > 0 && tier.farHalf !== false)) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (name !== "screens" || LATE.screens !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
 }
 
 /**

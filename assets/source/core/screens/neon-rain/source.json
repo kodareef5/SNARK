@@ -10,6 +10,7 @@
   "changes": "Kept the source\u2019s spherical projection and resampled to the display raster. Source excerpt 0\u201317.5 s. Encoded the supplied spherical cut at 640\u00d7320. [NASA visualization](https://svs.gsfc.nasa.gov/5478/)",
   "audio": false,
   "types": [
-    "orb"
+    "orb",
+    "tv"
   ]
 }

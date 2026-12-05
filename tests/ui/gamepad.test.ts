@@ -7,7 +7,7 @@ function rig() {
   const controls = new Controls(), driver = new GamepadInput(), actions: string[] = [];
   const pad = { connected: true, mapping: "standard", axes: [0,0,0,0], buttons: Array.from({length:17},()=>({ pressed:false, value:0 })) };
   const target: PadTarget = {
-    inMenu:false, inspecting:false, patrol:false, get flying() { return controls.onFlyer; },
+    inMenu:false, inspecting:false, patrol:false, get flying() { return controls.onFlyer; }, get swimming() { return controls.onSwimmer; },
     key(code,down) { actions.push(`${code}:${down}`); controls.key(code,down,1); if (code === "KeyH") Object.assign(target, { inMenu:down, inspecting:down }); },
     mouse(button,down) { controls.mouseButton(button,down,1); },
     move(x,z) { controls.padMove(x,z); }, look(x,y) { controls.look(x,y); },
@@ -71,6 +71,20 @@ test("controller jump keeps the incoming flyer takeoff/landing toggle semantics 
   r.pad.buttons[0]!.pressed=true; r.step(); expect(r.controls.wing).toBe(false);
   r.controls.fly(false,false); r.pad.buttons[0]!.pressed=false; r.step();
   r.pad.buttons[0]!.pressed=true; r.step(); expect(r.controls.buttons & BTN_JUMP).toBe(BTN_JUMP);
+});
+
+test("a shark rider can hold surge while rising on keyboard or pad", () => {
+  const r = rig(), c = r.controls;
+  c.swim(true);
+  c.key("Space", true); c.key("KeyC", true);
+  expect(c.buttons).toBe(BTN_JUMP | BTN_ROLL);
+  c.key("KeyC", false); c.key("Space", false);
+  r.pad.buttons[11]!.pressed = true; r.step();
+  expect(c.buttons).toBe(BTN_ROLL);
+  r.pad.buttons[11]!.pressed = false; r.step();
+  expect(c.buttons).toBe(0);
+  c.swim(false); c.key("KeyC", true); c.key("KeyC", false);
+  expect(c.buttons).toBe(BTN_CROUCH);
 });
 
 test("ARK face buttons, contextual holds and all ten hotbar slots have distinct edges",()=>{

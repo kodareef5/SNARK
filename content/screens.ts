@@ -20,9 +20,12 @@ function prop(name: string, color: number, hp: number, half: readonly [number, n
   return [{ ...of(`core:${name}`, half, hp), screen }, of(`core:${name}_broken`, broken, Math.round(hp / 2))];
 }
 
+export const TV_HALF = [0.6215, 0.3605, 0.0443] as const;
+export const TV_FACE: ScreenFace = { type: "tv", face: [-0.6048, 0.6048, -0.3365, 0.3439, 0.0472] };
+
 export const SCREEN_PROPS: readonly Def[] = [
   // A 55-inch panel on a wall bracket, its back against the wall, and on a pedestal.
-  ...prop("tv_flat", BLACK, 150, [0.6215, 0.3605, 0.0443], [0.6604, 0.4332, 0.0443], { type: "tv", face: [-0.6048, 0.6048, -0.3365, 0.3439, 0.0472] }),
+  ...prop("tv_flat", BLACK, 150, TV_HALF, [0.6604, 0.4332, 0.0443], TV_FACE),
   ...prop("tv_flat_stand", BLACK, 160, [0.6215, 0.403, 0.13], [0.6215, 0.3964, 0.1527], { type: "tv", face: [-0.6048, 0.6048, -0.294, 0.3864, 0.0435] }),
   // A 14-inch tube set: its picture stops short of the glass's rounded edge.
   ...prop("tv_crt", GREY, 250, [0.1999, 0.2057, 0.1715], [0.1999, 0.2057, 0.1715], { type: "tv", face: [-0.1503, 0.1503, -0.0575, 0.1637, 0.1658], crt: true }),

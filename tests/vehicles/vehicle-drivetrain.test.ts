@@ -1,7 +1,9 @@
 import { vehiclePlane } from "../fixtures/vehicle-plane.ts";
 import { expect, test } from "bun:test";
 import { ASPHALT, COMPACT } from "../../content/vehicles/compact.ts";
-import { createVehicle, stepVehicle, validateVehicleSpec, type VehicleInput, type VehicleSpec, type VehicleState } from "../../shared/sim/vehicle.ts";
+import { type VehicleInput, type VehicleSpec, type VehicleState } from "../../shared/sim/vehicle.ts";
+import { validateVehicleSpec } from "../../shared/sim/vehicle-checks.ts";
+import { createVehicle, stepVehicle } from "../../shared/sim/vehicle-chassis.ts";
 import { drivetrainShifting, engineTorqueAt, stepDrivetrain, validateDrivetrainSpec, vehicleMass, type DrivetrainInput, type VehicleDrivetrainSpec, type VehicleDrivetrainState } from "../../shared/sim/vehicle-drivetrain.ts";
 
 const spec = COMPACT.drivetrain!, dt = 1 / 120;

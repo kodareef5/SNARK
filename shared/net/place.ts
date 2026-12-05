@@ -9,6 +9,7 @@ export const PLACE_NEW = 1;
 export const PLACE_REST = 2;
 /** A piece of a plan, on its key (server/plans.ts): the one named, or the next ones in the plan's order that the builder carries. */
 export const PLACE_PLAN = 3;
+export const PLACE_HANG = 4;
 /** Pieces one command may set down in a row: its key stepped whole sides along a direction. */
 export const PLACE_RUN_MOST = 32;
 
@@ -23,10 +24,12 @@ export interface PlaceRequest {
   /** PLACE_JOIN: how many pieces, and the direction (0 to 11) each is a whole side on from the last. */
   count: number;
   step: number;
-  /** PLACE_REST: the floor's ref. */
+  /** The floor or wall that the fixture rests on. */
   floor: number;
   /** PLACE_NEW and PLACE_REST: lattice units, a facing, and for a foundation steps up or down. */
   x: number;
+  /** Height of the aim point for a wall fixture. */
+  y: number;
   z: number;
   yaw: number;
   lift: number;
@@ -37,13 +40,13 @@ export interface PlaceRequest {
 }
 
 export function makePlaceRequest(): PlaceRequest {
-  return { variant: 0, mode: PLACE_JOIN, fr: 0, k0: 0, k1: 0, count: 1, step: 0, floor: 0, x: 0, z: 0, yaw: 0, lift: 0, plan: 0, index: -1, from: 0 };
+  return { variant: 0, mode: PLACE_JOIN, fr: 0, k0: 0, k1: 0, count: 1, step: 0, floor: 0, x: 0, y: 0, z: 0, yaw: 0, lift: 0, plan: 0, index: -1, from: 0 };
 }
 
 /** After the command's kind. */
 export function writePlace(w: BitWriter, p: PlaceRequest): void {
   w.u8(p.variant);
-  w.bits(p.mode, 2);
+  w.bits(p.mode, 3);
   if (p.mode === PLACE_JOIN) {
     w.varint(p.fr);
     w.u32(p.k0);
@@ -65,17 +68,18 @@ export function writePlace(w: BitWriter, p: PlaceRequest): void {
     }
     return;
   }
-  if (p.mode === PLACE_REST) w.u32(p.floor);
+  if (p.mode === PLACE_REST || p.mode === PLACE_HANG) w.u32(p.floor);
   w.sbits(p.x, 32);
   w.sbits(p.z, 32);
-  w.u16(p.yaw);
+  if (p.mode === PLACE_HANG) w.sbits(p.y, 32);
+  else w.u16(p.yaw);
   if (p.mode === PLACE_NEW) w.sbits(p.lift, 8);
 }
 
 /** After the command's kind, into `out`. False for one that runs past its end or names no mode. */
 export function readPlace(r: BitReader, out: PlaceRequest): boolean {
   out.variant = r.u8();
-  out.mode = r.bits(2);
+  out.mode = r.bits(3);
   out.count = 1;
   out.step = out.lift = out.floor = 0;
   if (out.mode === PLACE_JOIN) {
@@ -99,11 +103,12 @@ export function readPlace(r: BitReader, out: PlaceRequest): boolean {
     }
     return !r.overflow;
   }
-  if (out.mode !== PLACE_NEW && out.mode !== PLACE_REST) return false;
-  if (out.mode === PLACE_REST) out.floor = r.u32();
+  if (out.mode !== PLACE_NEW && out.mode !== PLACE_REST && out.mode !== PLACE_HANG) return false;
+  if (out.mode === PLACE_REST || out.mode === PLACE_HANG) out.floor = r.u32();
   out.x = r.sbits(32);
   out.z = r.sbits(32);
-  out.yaw = r.u16();
+  if (out.mode === PLACE_HANG) out.y = r.sbits(32);
+  else out.yaw = r.u16();
   if (out.mode === PLACE_NEW) out.lift = r.sbits(8);
   return !r.overflow;
 }
@@ -125,6 +130,12 @@ export function writeNew(w: BitWriter, variant: number, x: number, z: number, ya
 /** A thing on the floor `floor`, its middle over (x, z) lattice units. */
 export function writeRest(w: BitWriter, variant: number, floor: number, x: number, z: number, yaw: number): void {
   [one.variant, one.mode, one.floor, one.x, one.z, one.yaw] = [variant, PLACE_REST, floor, x, z, yaw];
+  writePlace(w, one);
+}
+
+/** A fixture on the wall's face at the aim point, in lattice units. */
+export function writeHang(w: BitWriter, variant: number, wall: number, x: number, y: number, z: number): void {
+  [one.variant, one.mode, one.floor, one.x, one.y, one.z] = [variant, PLACE_HANG, wall, x, y, z];
   writePlace(w, one);
 }
 

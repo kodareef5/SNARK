@@ -2,16 +2,17 @@
 // label, and the team's pins, newest first, each with its kind, label, author and age, a send for the creatures in range,
 // and a remove where the reader may. Its patrol sends those creatures round the tribe's Go pins.
 
-import { fitBytes } from "../../../shared/net/codec.ts";
-import { ORDER_ALL, PIN_LABEL_BYTES, RESULT_FAR, RESULT_NOT_YOURS, RESULT_OK, RESULT_RATE } from "../../../shared/net/protocol.ts";
+import { ORDER_ALL } from "../../../shared/net/protocol.ts";
 import { goPins, orderMove, orderPatrol } from "../courses.ts";
 import { PIN_TINT, PIN_WORDS, mayUnpin, pinAge, unpin, type PinView } from "../pins.ts";
 import type { ClientSession } from "../session.ts";
+import { KEY_PIN_PANEL, PIN_BAND, PIN_LIST_BAND, PinChoice } from "./map-base.ts";
+
+export { PinChoice };
 import { panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { K_INPUT, K_PANEL, fitText, type UiFrame } from "./nodes.ts";
 import { S_INPUT, S_LABEL, S_MARK_SELF } from "./style.ts";
 
-export const KEY_PIN_PANEL = 4600;
 export const KEY_PIN_TITLE = 4601;
 /** A button for each kind, by WAYPOINT_KINDS. */
 export const KEY_PIN_KIND = 4602;
@@ -27,51 +28,9 @@ export const KEY_PIN_SWATCH = 4630;
 export const KEY_PIN_REMOVE = 4640;
 /** Per row: sends the tribe's creatures in range to its pin. */
 export const KEY_PIN_SEND = 4650;
-export const PIN_BAND = { from: KEY_PIN_PANEL, count: 60 };
-export const PIN_LIST_BAND = { from: 14800000, count: 4 * 256 };
 const FIRST_ROWS = 8;
 const FIRST_KEYS = [KEY_PIN_ROW, KEY_PIN_SWATCH, KEY_PIN_REMOVE, KEY_PIN_SEND];
 const rowKey = (i: number, part: number) => i < FIRST_ROWS ? FIRST_KEYS[part]! + i : PIN_LIST_BAND.from + i * 4 + part;
-
-/** What the next pin will be, and the panel's own state. */
-export class PinChoice {
-  kind = 0;
-  shared = true;
-  label = "";
-  /** The label field has the keyboard. */
-  typing = false;
-  /** Why the last pin asked for was refused, or "". */
-  note = "";
-  /** The sequence number of the last pin command sent, whose answer is awaited. */
-  asked = 0;
-  /** The pin each row of the list shows, -1 for none. */
-  readonly rows: number[] = [];
-  /** The Go pins a patrol would walk, as the panel was last built. */
-  readonly go: number[] = [];
-
-  /** The label as typed, cut to what the server keeps. */
-  edit(value: string): void {
-    this.label = fitBytes(value, PIN_LABEL_BYTES);
-  }
-
-  /** A pin was asked for or removed by command `seq`; its answer is told in `note`. */
-  sent(seq: number): void {
-    if (seq !== 0) this.asked = seq;
-    this.note = seq === 0 ? "not sent" : "";
-  }
-
-  /** The server's answer to a command. */
-  result(seq: number, code: number): void {
-    if (seq !== this.asked || this.asked === 0) return;
-    this.asked = 0;
-    this.note = code === RESULT_OK ? "" : code === RESULT_RATE ? "too many pins at once: wait a moment" : code === RESULT_FAR ? "nothing there to pin" : code === RESULT_NOT_YOURS ? "not yours to remove" : "refused";
-  }
-
-  reset(): void {
-    this.typing = false;
-    this.note = "";
-  }
-}
 
 /** Pins newest first, as the list shows them. */
 function nth(pins: readonly PinView[], i: number): PinView | undefined {

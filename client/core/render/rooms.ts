@@ -12,6 +12,7 @@ import type { Frame, Frames } from "../../../shared/world/lattice/frames.ts";
 import { SIDE, facesOverlap, keyLvl } from "../../../shared/world/lattice/module.ts";
 import { Enclosure } from "../../../shared/world/lattice/rooms.ts";
 import type { ChunkTable } from "../../../shared/world/structures.ts";
+import { DOOR_FRONTIER, DOOR_OPEN } from "./base-load.ts";
 
 /** What a kind is to the rooms it stands among. A thing closes nothing a mesh's reach is asked of, and is judged by where its mesh stands. */
 const THING = 0;
@@ -19,10 +20,6 @@ const SLAB = 1;
 const SIDE_PIECE = 2;
 const SHUT = 3;
 const OPEN = 4;
-
-/** Per door slot: open when the rooms were found, and between outside air and an inside room then. */
-export const DOOR_OPEN = 1;
-export const DOOR_FRONTIER = 2;
 
 /** Lattice units of a chunk's side, and yaw units of a quarter turn. */
 const SPAN = CHUNK_SIZE * STRUCT_UNITS;
@@ -456,6 +453,11 @@ export class RoomFinder {
       if (form === SLAB) this.reach[k] = f.cls === "triangle" || along > HALF_SIDE_M + IN_SIDE || across > HALF_SIDE_M + IN_SIDE ? REACH_ELSE : 0;
       else this.reach[k] = (along > HALF_SIDE_M + IN_SIDE ? REACH_ENDS : 0) | (top > f.span * LEVEL_M ? REACH_UP : 0) | (foot < 0 ? REACH_DOWN : 0) | (across > 2 * HALF_SIDE_M + IN_SIDE ? REACH_ELSE : 0);
     }
+  }
+
+  /** Whether a kind closes or opens rooms: a slab, a wall or a door. */
+  encloses(kind: number): boolean {
+    return this.form[kind] !== THING;
   }
 
   /** 0 for a kind that is a shut door, 1 for an open one, -1 for any other. */

@@ -7,7 +7,7 @@ import { SurvivorAccess, ownsSurvivor } from "../../server/survivor-access.ts";
 import type { Host } from "../../server/host.ts";
 import { Rules } from "../../server/settings/rules.ts";
 import { SignIn } from "../../server/signin/method.ts";
-import { readLaunch } from "../../client/core/entry-state.ts";
+import { placeKey, readLaunch, readPlace } from "../../client/core/entry-state.ts";
 import { MIAMI_FLIGHT, flightPosition } from "../../client/core/title-route.ts";
 import { defaultLook } from "../../shared/anim/look.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -70,6 +70,11 @@ test("new and returning entry intents remain distinct and the mounted flight rep
   expect(readLaunch(JSON.stringify({ ...draft, spawn: -1 }))).toBeNull();
   expect(readLaunch(JSON.stringify({ ...draft, name: " " }))).toBeNull();
   expect(readLaunch(JSON.stringify({ intent: "resume", name: "Reef", password: "" }))?.intent).toBe("resume");
+  // A resume may say where the survivor was, which the game page asks for the ground of first.
+  expect(readLaunch(JSON.stringify({ intent: "resume", name: "Reef", password: "", x: 120.5, z: -40 }))).toEqual({ intent: "resume", name: "Reef", password: "", x: 120.5, z: -40 });
+  expect(readLaunch(JSON.stringify({ intent: "resume", name: "Reef", password: "", x: "1", z: 2 }))).toEqual({ intent: "resume", name: "Reef", password: "" });
+  expect([readPlace('{"x":3,"z":4}'), readPlace('{"x":3}'), readPlace("nope"), readPlace(null)]).toEqual([{ x: 3, z: 4 }, null, null, null]);
+  expect(placeKey("/miami/play.html", "Reef")).toBe(placeKey("/miami/", "Reef"));
   expect(flightPosition(0)).toEqual(flightPosition(MIAMI_FLIGHT.seconds));
   expect(flightPosition(18)).toEqual(flightPosition(18 + MIAMI_FLIGHT.seconds));
 });

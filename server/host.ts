@@ -117,7 +117,7 @@ import { Death, OP_DEATH } from "./death.ts";
 import { Harvest } from "./harvest.ts";
 import { VehicleTrees } from "./vehicle-trees.ts";
 import { Progression } from "./progression.ts";
-import { JET_BOOTS, JET_CUIRASS, JET_HELMET, JET_KEYS_HELD, MODE_WALK, stanceEye } from "../shared/sim/character.ts";
+import { JET_BOOTS, JET_CUIRASS, JET_HELMET, JET_KEYS_HELD, MODE_WALK, stanceEye, stepOut } from "../shared/sim/character.ts";
 import { V_HEALTH } from "../shared/sim/vitals.ts";
 import { ACT_COOL, ACT_EQUIP, ACT_NONE, FISTS, HOLD_CARRY, poseHold } from "../shared/sim/weapon.ts";
 import { GameServer, type Client, type GameOptions } from "./game.ts";
@@ -136,6 +136,7 @@ import { wireSaddlePulses } from "./saddle-pulses.ts";
 import { Clouds } from "./clouds.ts";
 import type { ModuleDef } from "./api/module.ts";
 import { Bus, event } from "./events/bus.ts";
+import { ScreenSources } from "./screen-sources.ts";
 import { Modules } from "./events/modules.ts";
 import { workerKeeper } from "./persist/keeper.ts";
 import { backupPhase, untilBackup, type BackupKeep } from "./persist/backup.ts";
@@ -325,6 +326,7 @@ export interface Host {
   readonly build: Build;
   /** Structures a module binds behaviour to (server/devices.ts). */
   readonly devices: Devices;
+  readonly screenSources: ScreenSources;
   /** Group moves from pad to pad (server/teleport.ts). */
   readonly teleports: Teleports;
   /** Fields' pools, lives, fuel and feed (server/fields.ts); the table is `combat.fields.table`. */
@@ -1486,7 +1488,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     persistence.plans = plans;
   }
   const projectiles = new Projectiles({ world, game, records, items, combat, bus }, (opts.seed ?? 1) + 97);
-  wireSaddlePulses(world, game, records, items, progression, projectiles, notice);
+  const delaySaddlePulse = wireSaddlePulses(world, game, records, items, progression, projectiles, notice);
   const loose = new Loose({ world, game, records, items, combat, death });
   const sportsBalls = new SportsBalls({ world, records, items, combat, death });
   wireSportAim(game, world, sportsBalls);
@@ -2447,12 +2449,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // standing: the body has no hold on where it goes (shared/sim/character.ts, MF_ROOTED), and its client predicts it so.
   const stunned = reg.index.get("core:stunned") ?? -1;
   // `by` is who knocked it down, carried with its fall as the blame for whatever it strikes as it flies.
-  const knockDown = (body: number, wx = 0, wy = 0, wz = 0, by: EntityRecord | null = null, exit?: FallStart): boolean => {
+  const knockDown = (body: number, wx = 0, wy = 0, wz = 0, by: EntityRecord | null = null, exit?: FallStart, breach = false): boolean => {
     if (stunned < 0 || !rules.on("Knockdowns")) return false;
     const rec = records.byPid.get(world.ents.pid[body]!);
     if (!rec || (rec.kind !== survivor && (exit || !falls.creatureMayFall(body)))) return false;
     const ents = world.ents;
-    const fell = falls.knock(body, ents.vx[body]!, ents.vy[body]!, ents.vz[body]!, wx, wy, wz, by?.pid ?? 0, exit);
+    const fell = falls.knock(body, ents.vx[body]!, ents.vy[body]!, ents.vz[body]!, wx, wy, wz, by?.pid ?? 0, exit, breach);
     if (!fell && rec.kind === survivor) {
       const duration = exit || reactions.standing(body) ? reactions.topple(body, !!exit) : KNOCKDOWN_SECONDS;
       if (exit) ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
@@ -2461,6 +2463,25 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     refreshBody(rec);
     return fell || rec.kind === survivor;
   };
+  const breachHit = (e: number, vehicle: number): void => {
+    const ents = world.ents, rec = records.byPid.get(ents.pid[e]!), breach = reg.tamedMove[ents.kind[e]!]?.breach;
+    if (!rec || !breach || rec.dead) return;
+    const { breachHit: speed, breachNx: nx, breachNy: ny, breachNz: nz, breachRef: ref, breachX: x, breachY: y, breachZ: z } = stepOut;
+    delaySaddlePulse(rec, breach.tumbleTicks);
+    const mass = bodyMass(reg, rec.kind), rider = riding.riderOf(e), by = rider ?? rec;
+    const impact = { victimPid: rec.pid, victimHandle: ents.handleOf(e), vx: ents.vx[e]!, vy: ents.vy[e]!, vz: ents.vz[e]!,
+      wx: nz * 2, wy: .3, wz: -nx * 2 };
+    if (vehicle >= 0) urban.strikeHull(vehicle, mass, speed, by);
+    else if (ref >= 0) combat.city.ram(by, ref, .5 * mass * speed * speed, x, y, z);
+    if (speed <= breach.raw.hitSafe) return;
+    if (rules.on("Knockdowns") && riding.throwOff(e, nx, ny, nz, riders => falls.admits(e, riders),
+        (actor, pose) => { knockDown(actor, impact.wx, impact.wy, impact.wz, rider, pose, true); })) {
+      falls.knock(e, impact.vx, impact.vy, impact.vz, impact.wx, impact.wy, impact.wz, by.pid, undefined, true);
+    }
+    survival.struck(rec, (speed - breach.raw.hitSafe) * breach.raw.hitDamage, impact);
+  };
+  game.players.onMountBreachHit.on(breachHit);
+  creatures.onBreachHit.on(breachHit);
   urban.onSeatMove = body => reactions.end(body);
   urban.onJackShake = (body, dx, dz, recoil) => {
     reactions.stumble(body, dx, dz, recoil);
@@ -2951,6 +2972,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return id ? { id, team: tribes.byId.has(team) ? team : 0, signed: false, world: permissions.world } : null;
   };
   // After the server's own commands, so a module can take no name of theirs.
+  const screenSources = new ScreenSources(devices);
   const modules = new Modules(
     {
       bus,
@@ -3026,6 +3048,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       fields: (module) => fieldEngine.api(module),
       field: (module, def) => fieldEngine.define(module, def),
       mounts: mounts.api(),
+      screens: (module) => screenSources.api(module),
       links: (module) => {
         const own = (id: number): boolean => {
           const d = devices.byId.get(id);
@@ -3230,6 +3253,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     voice,
     build,
     devices,
+    screenSources,
     teleports,
     fieldEngine,
     mounts,

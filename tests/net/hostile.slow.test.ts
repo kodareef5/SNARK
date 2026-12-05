@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
 import { BitWriter } from "../../shared/net/codec.ts";
 import * as P from "../../shared/net/protocol.ts";
-import { writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
+import { writeHang, writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
 import { BOX_OPEN, BOX_SELF } from "../../shared/net/protocol.ts";
 import { defaultLook } from "../../shared/anim/look.ts";
 import { Rng } from "../../shared/rng.ts";
@@ -292,6 +292,7 @@ function fuzz(seed: number): { codes: Map<number, Map<number, number>>; faults: 
       const [x, z] = [Math.round((b.x + rng.range(-6, 6)) * STRUCT_UNITS), Math.round((b.z + rng.range(-6, 6)) * STRUCT_UNITS)];
       if (near.mine.length > 0 && chance(0.75)) {
         const on = pick(near.mine);
+        if (chance(0.1)) return writeHang(w, variant, on, x, rng.int(32 * STRUCT_UNITS), z);
         if (chance(0.15)) return writeRest(w, variant, on, x, z, rng.int(65536));
         // A place of the piece as its slot, or a key of numbers.
         const found = forms !== null && forms !== undefined && placeOf(h.world, on, forms[variant] ?? forms[0]!, rng.int(8), rng.int(4), slot);
@@ -299,7 +300,7 @@ function fuzz(seed: number): { codes: Map<number, Map<number, number>>; faults: 
         return writeJoin(w, variant, chance(0.5) ? h.world.structs.frameAt(on) : rng.int(2 ** 31), rng.int(2 ** 32), rng.int(2 ** 32));
       }
       if (chance(0.9)) return writeNew(w, variant, x, z, rng.int(65536), rng.int(5) - 2);
-      w.u8(variant), w.bits(3, 2), w.u32(rng.int(2 ** 32));
+      w.u8(variant), w.bits(7, 3), w.u32(rng.int(2 ** 32));
     },
     [P.CMD_STRUCT]: (w) => {
       // With nothing open it mostly opens something to work at; the forge is lit and put out.

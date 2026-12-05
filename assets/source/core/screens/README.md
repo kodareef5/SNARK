@@ -21,7 +21,7 @@ An image is fitted to 1280 pixels on its long side, never upscaled, and must com
 shuffles, its `type` (the ball where it says none) and `still`, the seconds each image holds (8 where it says none, 2
 to 120). Names are unique across every type. A channel holds only items offered on its type. An item whose
 `source.json` says `"flashes": true` may not be in one. A fresh cluster's billboards, TVs and laptops start on their
-type's first channel; the ball starts on `strip` when the starters have one, else on its scenes.
+type's first channel. A channel with `add` also joins existing libraries once, respecting hidden items and admin edits. The ball starts on `strip` when the starters have one, else on its scenes.
 
 ## Adding items
 

@@ -16,7 +16,10 @@ import { GONE_BLAST, GONE_FELL, GONE_TAKEN } from "../../shared/world/structures
 import type { Tier } from "./assets/tiers.ts";
 import { BREAK_CHIPS, BREAK_DUST, BREAK_GLASS, BREAK_SHARE, BREAK_SPARKS } from "./details/breaks.ts";
 import type { Details } from "./details/details.ts";
-import type { ClientSession, CombatEvent, Rubble } from "./session.ts";
+import { HEARD_BLOW, HEARD_CRACK, HEARD_GLASS, HEARD_IMPACT, HEARD_RUMBLE } from "./break-heard.ts";
+import type { CombatEvent, Rubble } from "./session.ts";
+
+export { HEARD_BLOW, HEARD_CRACK, HEARD_GLASS, HEARD_IMPACT, HEARD_RUMBLE, hearStructures, type StructureListener } from "./break-heard.ts";
 
 /** Metres a side of the cells breaks are merged in. */
 export const CELL = 8;
@@ -37,23 +40,10 @@ const PALE = [200, 194, 184] as const, MASONRY = [150, 146, 138] as const;
 const ROAD = [124, 108, 92] as const;
 /** What a material does besides dust and chips. */
 const SPARKS = 1, GLASS = 2;
-/** What `BreakSounds.breaking` is asked to sound: pieces gone or broken open, a stage crossed, panes gone, a collapse's rumble, a blow that took a wreck's rung. */
-export const HEARD_IMPACT = 0, HEARD_CRACK = 1, HEARD_GLASS = 2, HEARD_RUMBLE = 3, HEARD_BLOW = 4;
 /** One rumble is asked for a collapse: none again for these ticks within these metres of the last. */
 const RUMBLE_TICKS = 6 * TICK_RATE, RUMBLE_REACH = 60;
 /** A blast, or this many pieces going in a cell, shakes a view within these metres. */
 const SHAKE_PIECES = 3, SHAKE_REACH = 30;
-
-export type StructureListener = NonNullable<ClientSession["onStructure"]>;
-
-/** Adds `listener` to those a session tells of its structure rows, after any it tells already. */
-export function hearStructures(session: { onStructure: StructureListener | null }, listener: StructureListener): void {
-  const before = session.onStructure;
-  session.onStructure = !before ? listener : (was, kind, x, y, z, hpWas, hp, cause) => {
-    before(was, kind, x, y, z, hpWas, hp, cause);
-    listener(was, kind, x, y, z, hpWas, hp, cause);
-  };
-}
 
 /** Where a cell's bursts go (Details), its sounds (sound/build.ts BuildSounds) and its shake (Sight). */
 export type BreakDetails = Pick<Details, "breakBurst">;

@@ -2,19 +2,20 @@
 // brings it up, and while it is up it takes every key and press before anything else. O opens settings alone.
 
 import { SETTING_ROWS } from "../settings.ts";
-import { CONTROL_GROUPS } from "./controls-guide.ts";
-import { buildControls, KEY_CONTROL_GLYPHS, KEY_CONTROL_GROUP } from "./controls-help.ts";
-import { CreativeScreen, KEY_CREATIVE_PASSWORD } from "./creative.ts";
-import { buildMenu, KEY_CONTROLS_DEVICE, KEY_MENU, KEY_MENU_BACK, KEY_MENU_CONTROLS, KEY_MENU_CREATIVE, KEY_MENU_DISCONNECT, KEY_MENU_LEAVE, KEY_MENU_RESUME, KEY_MENU_SETTINGS, menuLink } from "./menu.ts";
+import type { CreativeScreen } from "./creative.ts";
+import { buildMenu, KEY_CONTROLS_DEVICE, KEY_CONTROL_GLYPHS, KEY_CONTROL_GROUP, KEY_CREATIVE_PASSWORD, KEY_MENU, KEY_MENU_BACK, KEY_MENU_CONTROLS, KEY_MENU_CREATIVE, KEY_MENU_DISCONNECT, KEY_MENU_LEAVE, KEY_MENU_RESUME, KEY_MENU_SETTINGS, menuLink } from "./menu.ts";
 import { K_INPUT, K_SECRET, K_SLIDER, type UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
 import { buildSettings, KEY_SETTINGS_PANEL, KEY_SETTINGS_PARTS, KEY_SETTINGS_ROW, KEY_SETTINGS_TAB, MOST_SETTING_TABS, settingsAdjust, settingsClick, settingsPart, settingsValue } from "./settings.ts";
 import { PART_KEYS } from "./screen.ts";
+import { buildWaiting, menuPages, retried } from "./screens-load.ts";
 import type { StoragePage } from "./storage.ts";
 import type { SiteLink } from "../travel.ts";
 
 /** Keys the creative password's field types with, which the menu does not take from it. */
 const FIELD_KEEPS = ["Escape", "Tab", "Enter", "NumpadEnter", "ArrowUp", "ArrowDown", "ShiftLeft", "ShiftRight"];
+/** The card shown while a page's code comes, within the Creative page's keys. */
+const KEY_PAGE_WAITING = 7190;
 
 export const KEY_TOUCH_HELP = 5407;
 
@@ -54,8 +55,15 @@ export class MenuScreen implements Screen {
   helpGroup = 0;
   /** The Creative page, within the menu. */
   creative = false;
-  /** The admin's tools, opened from the menu while the server shows creative mode. */
-  readonly creativeScreen = new CreativeScreen();
+  private creativeMade: CreativeScreen | null = null;
+  /** The admin's tools, opened from the menu while the server shows creative mode: null until their code has come. */
+  get creativeScreen(): CreativeScreen | null {
+    const code = menuPages.code;
+    if (code && !this.creativeMade) this.creativeMade = new code.CreativeScreen(this.held);
+    return this.creativeMade;
+  }
+  /** The hour the sundial holds, which the sky shows: NaN for none. */
+  readonly held = { hour: NaN };
   /** The Storage tab's page (ui/storage.ts), which the app fetches after the first frame. */
   storage: StoragePage | null = null;
   /** The links the menu shows, as the page's server names them (links.json), and what opens one beside the game. */
@@ -85,6 +93,7 @@ export class MenuScreen implements Screen {
 
   /** Escape with nothing else to close, and the HUD's menu button, bring it up at its first page. */
   escape(c: ScreenCtx): void {
+    menuPages.ask();
     this.menu = true;
     this.shift = false;
     this.help = this.options = this.creative = this.leaving = false;
@@ -93,6 +102,7 @@ export class MenuScreen implements Screen {
 
   /** O: the settings, with the menu under them. */
   show(c: ScreenCtx): void {
+    menuPages.ask();
     this.options = true;
     this.menu = true;
     c.focusTo(KEY_MENU_BACK);
@@ -108,7 +118,7 @@ export class MenuScreen implements Screen {
       this.creative = false;
       c.focusTo(KEY_MENU_RESUME);
     }
-    if (c.session) this.creativeScreen.pump(c.session, this.menu && this.creative && !c.covered);
+    if (c.session) this.creativeScreen?.pump(c.session, this.menu && this.creative && !c.covered);
   }
 
   key(code: string, down: boolean, repeat: boolean, c: ScreenCtx): boolean {
@@ -132,7 +142,7 @@ export class MenuScreen implements Screen {
       } else this.menu = false;
     }
     if (typing && down && !repeat && (code === "Enter" || code === "NumpadEnter")) {
-      if (session) this.creativeScreen.submit(session);
+      if (session) this.creativeScreen?.submit(session);
       return true;
     }
     if (down && (code === "Tab" || code === "ArrowDown" || code === "ArrowUp")) c.moveFocus(code === "ArrowUp" || (code === "Tab" && this.shift) ? -1 : 1);
@@ -144,7 +154,7 @@ export class MenuScreen implements Screen {
 
   /** Left and right on the focused control. Undefined leaves it to a slider. */
   adjust(key: number, by: number, end: boolean, c: ScreenCtx): boolean | undefined {
-    if (this.menu && this.creative) return !end && this.creativeScreen.adjust(key, by, this.shift);
+    if (this.menu && this.creative) return !end && !!this.creativeScreen?.adjust(key, by, this.shift);
     const part = this.options ? settingsPart(key, c.settings) : null;
     if (part === "stale") return false;
     // Undefined from the part leaves the step to a slider, as the page's own rows do.
@@ -160,6 +170,7 @@ export class MenuScreen implements Screen {
   pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
     const session = c.session, interactive = c.frame.find(key)?.interactive === true;
     if (key === KEY_TOUCH_HELP && c.touchHelp && interactive && kind === 0 && button === 0) {
+      menuPages.ask();
       this.helpFromPlay = this.help = this.menu = true;
       this.helpDevice = 2;
       c.focusTo(KEY_MENU_BACK);
@@ -176,7 +187,11 @@ export class MenuScreen implements Screen {
     }
     if (!this.menu) return kind === 0 && this.options && settingsClick(key, c.settings);
     if (kind === 2 && interactive) c.hover(key);
-    if (this.creative && session && (kind !== 0 || button === 0) && this.creativeScreen.pointer(kind, key, x, y, session)) {
+    if ((this.creative || this.help) && menuPages.failed && retried(kind, key, button, KEY_PAGE_WAITING)) {
+      menuPages.ask();
+      return true;
+    }
+    if (this.creative && session && (kind !== 0 || button === 0) && this.creativeScreen?.pointer(kind, key, x, y, session)) {
       if (kind === 0 && interactive) c.focusTo(key);
       return true;
     }
@@ -186,12 +201,14 @@ export class MenuScreen implements Screen {
       if (session?.state === "closed") this.reconnectRequested = true;
       else this.menu = false;
     } else if (key === KEY_MENU_CREATIVE && session?.creative) {
+      menuPages.ask();
       this.creative = true;
-      c.focusTo(this.creativeScreen.first(session));
+      c.focusTo(this.creativeScreen?.first(session) ?? KEY_MENU_BACK);
     } else if (key === KEY_MENU_SETTINGS) {
       this.options = true;
       c.focusTo(KEY_MENU_BACK);
     } else if (key === KEY_MENU_CONTROLS) {
+      menuPages.ask();
       this.help = true;
       this.helpDevice = c.inputDevice;
       c.focusTo(KEY_MENU_BACK);
@@ -211,7 +228,7 @@ export class MenuScreen implements Screen {
       const url = menuLink(key, this.links);
       if (url !== null) this.openLink?.(url);
     } else if (this.help && key >= KEY_CONTROLS_DEVICE && key <= KEY_CONTROLS_DEVICE + 2) this.helpDevice = key - KEY_CONTROLS_DEVICE;
-    else if (this.help && key >= KEY_CONTROL_GROUP && key < KEY_CONTROL_GROUP + CONTROL_GROUPS.length) this.helpGroup = key - KEY_CONTROL_GROUP;
+    else if (this.help && key >= KEY_CONTROL_GROUP && key < KEY_CONTROL_GLYPHS) this.helpGroup = key - KEY_CONTROL_GROUP;
     else if (this.help && key === KEY_CONTROL_GLYPHS) {
       c.settings.padGlyphs = 1 - c.settings.padGlyphs;
       c.settings.changed();
@@ -224,7 +241,7 @@ export class MenuScreen implements Screen {
     if (part === "stale") return true;
     if (part) return part.part.text?.(part.local, value, c) ?? false;
     if (key !== KEY_CREATIVE_PASSWORD) return false;
-    this.creativeScreen.edit(value);
+    this.creativeScreen?.edit(value);
     return true;
   }
 
@@ -241,11 +258,15 @@ export class MenuScreen implements Screen {
     if (!hud) return;
     if (!this.menu) return buildSettings(f, c.settings, hud.micLevel, 0, null, c);
     if (this.options) buildSettings(f, c.settings, hud.micLevel, c.focus, this.storage, c);
-    else if (this.help) buildControls(f, this.helpDevice, c.focus, this.helpGroup, c.settings.padGlyphs, c.inputDevice === 2);
-    else if (this.creative && session) {
-      this.creativeScreen.build(f, session, hud, c.focus);
-      // The password's field gives way to the tools once the server has given the role.
-      if (!f.find(c.focus)?.interactive && !c.focusPending) c.focusTo(this.creativeScreen.first(session));
+    else if (this.help || (this.creative && session)) {
+      const code = menuPages.code, creative = this.creativeScreen;
+      if (!code) buildWaiting(f, c, KEY_PAGE_WAITING, this.help ? "controls" : "creative", this.help ? "the controls" : "Creative", menuPages.failed);
+      else if (this.help) code.buildControls(f, this.helpDevice, c.focus, this.helpGroup, c.settings.padGlyphs, c.inputDevice === 2);
+      else if (creative && session) {
+        creative.build(f, session, hud, c.focus);
+        // The password's field gives way to the tools once the server has given the role.
+        if (!f.find(c.focus)?.interactive && !c.focusPending) c.focusTo(creative.first(session));
+      }
     } else buildMenu(f, hud, session?.state === "active", c.focus, this.links, session?.creative ?? false, c.inputDevice === 2 && c.settings.muted, c.inputDevice === 2, this.leaving);
   }
 }

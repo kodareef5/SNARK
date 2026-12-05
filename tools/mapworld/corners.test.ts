@@ -10,7 +10,7 @@ import { CORE_CONTENT } from "../../content/core.ts";
 import { ASPHALT, COMPACT } from "../../content/vehicles/compact.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import { Body, stepBody } from "../../shared/sim/character.ts";
-import { createVehicle, stepVehicle } from "../../shared/sim/vehicle.ts";
+import { createVehicle, stepVehicle } from "../../shared/sim/vehicle-chassis.ts";
 import { StaticVehicleWorld } from "../../shared/world/vehicle.ts";
 import { flatWorld } from "../../tests/fixtures/world.ts";
 import { gridAt } from "./base.ts";

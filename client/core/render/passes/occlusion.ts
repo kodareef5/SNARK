@@ -4,7 +4,7 @@
 
 import { CHUNK_SIZE, YAW_UNITS, chunkCx, chunkCz } from "../../../../shared/coords.ts";
 import type { Assets } from "../../assets/assets.ts";
-import { PLATE_CLEAR } from "../base-occluders.ts";
+import { PLATE_CLEAR } from "../base-load.ts";
 import type { Camera } from "../camera.ts";
 import type { Casting } from "../casting.ts";
 import type { Draws } from "../draws.ts";

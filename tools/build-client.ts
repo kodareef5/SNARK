@@ -44,7 +44,7 @@ import { SOUND_RATES, buildSounds, findSheets, waitingSheets, type SoundReport }
 import { bootManifest, splitLandmark, splitPack, writePages, type SplitFile } from "./pack/split.ts";
 import { storeParts, type StoreReport } from "./pack/store.ts";
 import { STRESS_CARDS, cardPicture, spoilStress, stressMeshes } from "./pack/stress.ts";
-import { mapLandmarks, weigh, weighLandmarks } from "./sizes.ts";
+import { curveFiles, mapLandmarks, weigh, weighLandmarks } from "./sizes.ts";
 import { buildUiAssets, fontFaces } from "./ui/assets.ts";
 import { buildPageScript, preloaded } from "./page-script.ts";
 import { finishScript, pageWithoutNotes, withoutNotes } from "./script-notes.ts";
@@ -271,7 +271,7 @@ export async function buildClient(opts: { stress?: boolean; quick?: boolean; dis
     writeFileSync(join(dist, "assets", name), sounds.loose.bytes);
     writeFileSync(join(dist, "assets/loose.json"), JSON.stringify({ file: name, sounds: sounds.loose.sounds }));
   }
-  // The sounds' rows are read when the sound library starts, not before the first frame.
+  // The sounds' rows are asked for with the sounds' code once the first frame is drawn (client/shell/main.ts).
   const rows = manifest.sounds ? new TextEncoder().encode(JSON.stringify(manifest.sounds)) : null;
   if (rows) {
     manifest.soundRows = `sounds.${partHash(rows)}.json`;
@@ -280,8 +280,9 @@ export async function buildClient(opts: { stress?: boolean; quick?: boolean; dis
   writeFileSync(join(dist, "assets/manifest.json"), JSON.stringify(bootManifest(manifest, (id) => NAMED_MATERIALS.has(id))));
   const landmarks = await buildLandmarks(dist, opts.quick ?? false);
   // The page asks for its script and the files the first frame needs as it is read. The server names its map's file, so main.js asks for that.
+  // The reaction curves are asked for beside the script, as the page joins a world only once it holds them.
   const boot = `assets/${manifest.files[manifest.boot]!.name}`;
-  const modules = ["main.js", ...pieces].map((f) => `<link rel="modulepreload" href="${f}">`).join("\n");
+  const modules = ["main.js", ...pieces, ...curveFiles(dist)].map((f) => `<link rel="modulepreload" href="${f}">`).join("\n");
   const html = readFileSync(join(root, "client/index.html"), "utf8")
     // Only the Latin part is asked for early; the rest comes if a name on screen needs it.
     .replace("<!-- HUD_FONT_PRELOAD -->", `<link rel="preload" href="${ui.faces[0]!.url}" as="font" type="font/woff2" crossorigin>`)
@@ -328,7 +329,8 @@ async function buildLandmarks(dist: string, quick: boolean): Promise<number> {
     if (pageFile >= 0) first.files[pageFile] = { ...first.files[pageFile]!, bytes: writePages(manifest, blobs) };
     const { files } = pageFile < 0 ? first : await storeParts(first.files, manifest, { only: [pageFile] });
     files.forEach((f, i) => {
-      manifest.files[i]!.name = f.name.replace(/\.(\w+)$/, `.${partHash(f.bytes)}.$1`);
+      // Boot files of the same bytes share one name, which a page on a map with several fetches once.
+      manifest.files[i]!.name = (i === manifest.boot ? f.name.replace(/^[^.]+\./, "landmark.") : f.name).replace(/\.(\w+)$/, `.${partHash(f.bytes)}.$1`);
       writeFileSync(join(out, manifest.files[i]!.name), f.bytes);
     });
     bytes += manifest.files.reduce((sum, f) => sum + f.bytes, 0);

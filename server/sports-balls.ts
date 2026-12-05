@@ -6,7 +6,7 @@ import { youngScale } from "../shared/sim/breeding.ts";
 import { MODE_GHOST, MODE_NONE, stanceEye } from "../shared/sim/character.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
 import { FLAG_BLUEPRINT } from "../shared/sim/items.ts";
-import { LOOSE_FLIGHT } from "../shared/sim/loose.ts";
+import { LOOSE_FLIGHT } from "../shared/sim/loose-flight.ts";
 import type { Flight } from "../shared/sim/projectiles.ts";
 import { advanceSportFlight, clampSportRelease, sportLaunch, sportWorldHit } from "../shared/sim/sport-flight.ts";
 import { SPORT_UNDERHAND, type SportBallProfile } from "../shared/sim/sport-profile.ts";

@@ -69,24 +69,25 @@ test("what plays changes when its clip ends", () => {
   expect(changesAt(null, clips)).toBe(Infinity);
 });
 
-test("the screen message reads back what was written, in 8 bytes and 25 a type", () => {
+test("the screen message shares one wall clock across its types", () => {
   const s = newScreenState();
   s.manifest = "0123456789abcdef";
   s.show = SHOW_VIDEO;
   s.flags = SCREEN_FACING | SCREEN_FILL;
   s.clip = 3;
+  s.wall = -50_000_000_000.5;
   s.start = -1234.5;
   s.next = NO_CLIP;
   s.scene = 4;
   s.channel = 2;
   s.epoch = -98765.25;
-  const w = new BitWriter(64);
-  writeScreens(w, [s]);
+  const w = new BitWriter(128);
+  writeScreens(w, [s, s]);
   const bytes = w.bytes();
-  expect(bytes.length).toBe(8 + 1 + 25);
+  expect(bytes.length).toBe(16 + 1 + 2 * 25);
   const out = [newScreenState()];
   readScreens(new BitReader(bytes), out);
-  expect(out).toEqual([s]);
+  expect(out).toEqual([s, s]);
 });
 
 test("a clip's colour track eases between its samples", () => {

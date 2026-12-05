@@ -2,6 +2,7 @@
 
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
+import { EFFECTS_CODE } from "../../client/core/effects-load.ts";
 import { SET_LEAVES, SET_STOOD } from "../../client/core/fragments.ts";
 import { fragmentSlot } from "../../client/core/render/fragment-meshes.ts";
 import { FORM_BREACH_A, FORM_HEAP, FORM_OPEN, formKind } from "../../shared/content/breaks.ts";
@@ -47,4 +48,34 @@ test("a rocket's breach and a blast's heap reach the app as fragments", () => {
   // They are forgotten after the tier's rest time.
   run((app.scene!.assets.tier.breaks.rest + 2) * 1000);
   expect(falling.count).toBe(0);
+});
+
+test("a breach before the effects' code came takes its form at once and throws nothing", () => {
+  const code = EFFECTS_CODE.code;
+  EFFECTS_CODE.code = null;
+  try {
+    const c = city([{ shape: "wall8", finish: "limestone", x: 120, z: 120 }, { shape: "wall8", finish: "limestone", x: 150, z: 120 }]);
+    const { h } = c, [near, far] = c.refs as [number, number];
+    const app = new App(h.join("ada", {}, { manual: true }), h.reg, parsePack(corePackBytes()));
+    let packet: ReturnType<App["frame"]> = null;
+    const run = (ms: number): void => h.run(ms, (now) => (packet = app.frame(now, 1280, 720)));
+    run(1500);
+    h.host.combat.blast(rocket(h.reg), 118, 1.4, 119.5, ROCKET_REACH);
+    run(400);
+    // The wall stands breached, nothing falls from it, and what the session told is not kept for later.
+    expect(c.form(near)).toBe(FORM_BREACH_A);
+    expect([app.falling, app.scene!.fx, app.session.rubble.length]).toEqual([null, null, 0]);
+    const p = packet!;
+    expect([...Array(p.drawCount).keys()].filter((d) => fragmentSlot(p.drawSlot[d]!)).length).toBe(0);
+    // Once it lands the old breach is not played, and the next is thrown.
+    EFFECTS_CODE.code = code;
+    run(100);
+    const falling = app.falling!;
+    expect(falling.count).toBe(0);
+    for (let k = 0; k < 2; k++) h.host.combat.hitStructure({ ...rocket(h.reg), base: 1e7 }, far, 150, 1, 120);
+    run(300);
+    expect([c.form(far), falling.count]).toEqual([FORM_OPEN, 1]);
+  } finally {
+    EFFECTS_CODE.code = code;
+  }
 });

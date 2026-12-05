@@ -1,4 +1,5 @@
 // The feed-cost page runs the ordinary fight and the detached satellite renderer in the same tab.
+import "../../client/core/effects-late.ts";
 import { NodeChanges } from "../../client/core/render/farnodes.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { Scene } from "../../client/core/render/scene.ts";

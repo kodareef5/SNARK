@@ -6,7 +6,7 @@
 import type { Registry } from "../../../shared/content/registry.ts";
 import { GEAR_HELD } from "../../../shared/sim/entities.ts";
 import type { Binding } from "../assets/bind.ts";
-import { droppedTurn, inFlight } from "../../../shared/sim/loose.ts";
+import { droppedTurn, inFlight } from "../../../shared/sim/loose-flight.ts";
 
 /** The container a single drop makes, as server/death.ts names it. */
 export const BAG = "core:bag";

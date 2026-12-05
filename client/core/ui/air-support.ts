@@ -7,7 +7,6 @@ import type { Camera } from "../render/camera.ts";
 import type { ClientSession, RemoteSample } from "../session.ts";
 import { fitText, K_BUTTON, K_PANEL, type UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { feedButtons } from "../hud/air-feed.ts";
 import { S_HUD_HIT, S_BUTTON, S_HUD_COUNT, S_LABEL, S_MENU_FOCUS, S_TITLE, S_WARNING } from "./style.ts";
 
 const BASE = 43100;
@@ -32,6 +31,12 @@ function button(f: UiFrame, key: number, x: number, y: number, w: number, label:
   node.text = label;
   node.interactive = active;
   node.alpha = active ? 1 : 0.5;
+}
+
+/** Where the drone's buttons stand by touch, over the keys' line: x, y and each one's width. */
+function feedButtons(f: UiFrame): { x: number; y: number; w: number } {
+  const w = Math.min(150, (f.width - f.left - f.right - 60) / 2);
+  return { x: f.width / 2 - w - 4, y: f.height - f.bottom - 78, w };
 }
 
 export class AirRadio implements Screen {

@@ -5,11 +5,13 @@ import { ZONE_COUNT, ZONE_TAIL } from "../../anim/human.ts";
 import { TICK_RATE } from "../../coords.ts";
 import { BIRTH_SCALE } from "../../sim/breeding.ts";
 import { FLIGHT_TICKS_MAX, STAMINA_UNITS, type MoveParams } from "../../sim/character.ts";
+import { breachStep, type BreachShape, type BreachTuning } from "../../sim/breach-params.ts";
 import { SUIT_STEP_DEFAULT, suitStep, suitTuning, type SuitTuning } from "../../sim/suit-params.ts";
 import { DAMAGE_TYPES } from "../../sim/damage.ts";
 import { COLOR_REGIONS, STAT_NAMES, type ColorSet, type StatCurve, type StatName } from "../../sim/genome.ts";
 import type { TameParams } from "../../sim/taming.ts";
-import { validateVehicleDefinition, type VehicleDefinition } from "../../sim/vehicle.ts";
+import { type VehicleDefinition } from "../../sim/vehicle.ts";
+import { validateVehicleDefinition } from "../../sim/vehicle-checks.ts";
 import { HOLD_HANDS, W_MELEE } from "../../sim/weapon.ts";
 import { creatureCombatFaults, groundActionsOf } from "../creature-combat.ts";
 import { drawnFaults, f, f32, icon, list, mesh, paletteIndex, row, stub, u16, u32, u8, type Fields, type Kind, type Named, type Slot } from "../kind.ts";
@@ -66,6 +68,7 @@ export interface SpeciesDef extends Named {
   readonly swimSpeed?: number;
   /** Lives and moves wholly in water. */
   readonly aquatic?: boolean;
+  readonly breach?: Partial<BreachTuning> & { readonly shape: BreachShape };
   /** Metres the origin rests below the surface while swimming. Omitted, 75% of the full collision height. */
   readonly swimDepth?: number;
   /** Measured breathing height in the conscious swimming pose. Omitted, ordinary stance eye height is retained. */
@@ -123,7 +126,8 @@ export interface SpeciesDef extends Named {
   readonly combat?: CreatureCombatFacet;
   /** Riding view measured against the body and saddle, independently of a long tail or horn. */
   readonly camera?: { readonly height: number; readonly distance: number; readonly forward?: number; readonly avoidBody?: boolean };
-  /** It can be tamed by knocking it out and feeding it. These are the reference's five numbers for its species (shared/sim/taming.ts). */
+  readonly knockable?: boolean;
+  /** The species' five parameters for knockout taming (shared/sim/taming.ts). */
   readonly taming?: { readonly a0: number; readonly a1: number; readonly foodBase: number; readonly proneMult: number; readonly k: number };
   /** What it eats, best liked first. Each entry is an item, the food one piece is worth to it, and its affinity. */
   readonly eats?: readonly { readonly item: string; readonly food: number; readonly affinity: number }[];
@@ -363,6 +367,7 @@ const FIELDS = {
   turn: f("number"),
   strafe: f("switch"),
   swimSpeed: f("number"),
+  breach: f("facet", "a ridden swimmer's surge and leap"),
   aquatic: f("switch", "moves only in a water column deep enough for its body and breathes through gills"),
   swimDepth: f("number", "the origin's depth below water while floating, independent of tall plates or horns"),
   swimEyeHeight: f("number", "the breathing point's height in the conscious swimming pose"),
@@ -412,6 +417,7 @@ const FIELDS = {
   // `defendsEgg` by the egg rule.
   fly: f("facet", "the flying speed, sprint and stamina, and the barrel roll"),
   grab: stub("flyers", "facet", "the most drag weight a flyer carries"),
+  knockable: f("switch", "a conscious creature can fall as its ragdoll"),
   defendsEgg: f("switch", "a skittish flyer that turns on an egg thief"),
   riderWeight: f("number", "PassengerWeightMultiplier"),
   missiles: stub("flyers", "number", "the flyers' damage from projectiles that are not bullets"),
@@ -489,11 +495,19 @@ const WILD_SET = compileColors(new Array(COLOR_REGIONS).fill(WILD_COLORS.map((c)
 /** The ZONE_* ids (shared/anim/human.ts) each body part named in content covers. */
 const ZONE_GROUPS: Readonly<Record<string, readonly number[]>> = { head: [1], torso: [2], arms: [3, 4], hands: [5, 6], legs: [7, 8], feet: [9, 10], tail: [ZONE_TAIL] };
 
+function breachMovement(given: Partial<BreachTuning>) {
+  const breach = breachStep(given);
+  return { breach, gravity: breach.raw.gravity, accelGround: breach.raw.beachStop, jumpSpeed: breach.raw.hopUp, staminaJump: breach.hopCost };
+}
+
 function moveParams(d: SpeciesDef): MoveParams {
   // A capsule is never shorter than it is wide.
   const low = (h: number): number => (h < 2 * d.radius ? 2 * d.radius : h);
   const crouchHeight = low(d.crouch?.height ?? (d.height * 2) / 3);
   const proneHeight = low(d.prone?.height ?? 0);
+  const shape = d.breach?.shape;
+  const reach = shape && Math.abs(shape.pivot[1]) + Math.max(...shape.spheres.map(([up, ahead, r]) =>
+    Math.hypot(up - shape.pivot[0], ahead - shape.pivot[1]) + r));
   return {
     radius: d.radius,
     height: d.height,
@@ -516,6 +530,7 @@ function moveParams(d: SpeciesDef): MoveParams {
     stepDown: 0.4,
     swimSpeed: d.swimSpeed ?? d.walkSpeed * 0.6,
     aquatic: d.aquatic,
+    breachShape: shape && { ...shape, height: d.height, reach: reach! },
     swimDepth: d.swimDepth,
     swimEyeHeight: d.swimEyeHeight,
     swimSprintMul: 1.5,
@@ -653,7 +668,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       ark: "a creature's character, its status component and its entry",
       shelf: "creatures",
       must: [...BODY, "stats"],
-      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "killXp", "temper", "blood", "sight", "leash", "taming", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss"],
+      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "killXp", "temper", "blood", "sight", "leash", "taming", "knockable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss"],
       slots: {
         body: mesh("must", "{mesh}", "box"),
         rig: { asset: "rig", need: "must", when: "skeleton", from: "{mesh}", fallback: ["rigid"] },
@@ -696,6 +711,15 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     positive(d, "sprintMul", d.sprintMul, 8);
     if (!Number.isFinite(d.jumpSpeed) || d.jumpSpeed < 0 || d.jumpSpeed > 30) errors.push(`${d.id}: jumpSpeed must be between 0 and 30`);
     if (d.swimSpeed !== undefined) positive(d, "swimSpeed", d.swimSpeed, 40);
+    if (d.breach !== undefined && (!d.aquatic || !d.breach || typeof d.breach !== "object" || Array.isArray(d.breach))) errors.push(`${d.id}: breach needs an aquatic species and a settings block`);
+    if (d.breach) {
+      const shape = d.breach.shape;
+      if (!Array.isArray(shape?.pivot) || shape.pivot.length !== 2 || !shape.pivot.every(Number.isFinite) ||
+          !Array.isArray(shape.spheres) || shape.spheres.length < 2 || !shape.spheres.every(row =>
+            Array.isArray(row) && row.length === 3 && row.every(Number.isFinite) && row[2] > 0)) {
+        errors.push(`${d.id}: breach needs a pitch pivot and nose and tail spheres with positive radii`);
+      }
+    }
     if (d.aquatic && (!(d.swimSpeed! > 0) || !(d.swimDepth! > 0) || d.fly)) errors.push(`${d.id}: an aquatic creature needs swimSpeed and swimDepth and cannot fly`);
     if (d.swimDepth !== undefined && !(Number.isFinite(d.swimDepth) && d.swimDepth > 0 && d.swimDepth <= d.height)) errors.push(`${d.id}: swimDepth must be positive and within the body height`);
     if (d.swimEyeHeight !== undefined && !(Number.isFinite(d.swimEyeHeight) && d.swimEyeHeight > 0 && d.swimEyeHeight <= d.height)) errors.push(`${d.id}: swimEyeHeight must be positive and within the body height`);
@@ -773,7 +797,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     // A survivor's tamed numbers are its own. A creature once tamed stands on steeper ground, and may run at another
     // speed, on the ground and in the air.
     const m = reg.move[i]!;
-    reg.tamedMove[i] = d.class === "creature" ? { ...m, walkSpeed: d.tamedWalkSpeed ?? m.walkSpeed, swimSpeed: d.tamedSwimSpeed ?? m.swimSpeed, sprintMul: d.tamedSprintMul ?? m.sprintMul, flySprintMul: d.fly?.tamedSprintMul ?? m.flySprintMul, slopeCos: TAMED_SLOPE_COS } : m;
+    reg.tamedMove[i] = d.class === "creature" ? { ...m, ...(d.breach ? breachMovement(d.breach) : {}), walkSpeed: d.tamedWalkSpeed ?? m.walkSpeed, swimSpeed: d.tamedSwimSpeed ?? m.swimSpeed, sprintMul: d.tamedSprintMul ?? m.sprintMul, flySprintMul: d.fly?.tamedSprintMul ?? m.flySprintMul, slopeCos: TAMED_SLOPE_COS } : m;
     if (d.fly) reg.flies[i] = 1;
     reg.grabDrag[i] = d.grab?.drag ?? 0;
     reg.grabReach[i] = d.grab?.reach ?? 0;

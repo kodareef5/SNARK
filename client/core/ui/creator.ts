@@ -10,17 +10,14 @@ import {
 import { hashString } from "../../../shared/hash.ts";
 import { EYE_BASE, EYE_COLORS, HAIR_BASE, HAIR_COLORS, SKIN_BASE, SKIN_TONES } from "../../../shared/pack/palette.ts";
 import { Rng } from "../../../shared/rng.ts";
-import { RESULT_OK, SESSION_ALIVE, SESSION_CREATING } from "../../../shared/net/protocol.ts";
+import { RESULT_OK } from "../../../shared/net/protocol.ts";
 import { FACE_GROUPS, FACE_LABELS, FACE_PRESETS, randomFace, resetFace, setFaces } from "../../../shared/people/face-controls.ts";
-import { bakeHair } from "../../../shared/people/hair.ts";
-import type { ClientSession } from "../session.ts";
 import { K_BUTTON, K_PANEL, lineHeight, type UiFrame } from "./nodes.ts";
-import type { Screen, ScreenCtx } from "./screen.ts";
+import type { ScreenCtx } from "./screen.ts";
+import { CREATOR_PREVIEW_SHARE, CreatorBase } from "./creator-base.ts";
 import { S_BUTTON, S_LABEL, S_MARK_SELF, S_SWATCH, S_TITLE } from "./style.ts";
 import { slider } from "./slider.ts";
 
-/** Part of a portrait window reserved for the body or face above the card. */
-export const CREATOR_PREVIEW_SHARE = .43;
 export const KEY_CREATOR_PANEL = 3000;
 export const KEY_CREATOR_TITLE = 3001;
 /** Three keys, one per tab: look, body, face. */
@@ -68,55 +65,8 @@ const TAB_LOOK = 0;
 const TAB_BODY = 1;
 const TAB_FACE = 2;
 
-/** In the creator: making a new survivor, or remaking its own while alive. */
-export function inCreator(s: ClientSession | null): boolean {
-  return s !== null && (s.sessionState === SESSION_CREATING || (s.remaking === true && s.sessionState === SESSION_ALIVE));
-}
-
-export class CreatorScreen implements Screen {
-  readonly name = "creator";
-  readonly layer = "modal";
-  /** A press on it makes no click: it is the whole interface, turned and dragged. */
-  readonly quiet = true;
-  readonly bands = [{ from: KEY_CREATOR_PANEL, count: KEY_CREATOR_END + 2 - KEY_CREATOR_PANEL }];
-  readonly look = defaultLook();
-  tab = TAB_LOOK;
-  /** Whether the face tab is open, which frames the head. */
-  get faceTab(): boolean {
-    return this.tab === TAB_FACE;
-  }
-  /** The face group the face tab shows. */
-  faceGroup = 0;
-  /** Radians. The body starts facing the viewer, a little to one side. */
-  turn = 0.35;
-  /** The server refused the last "Create". `sent` is that command's sequence number. */
-  refused = false;
-  private sent = 0;
-  private rng: Rng | null = null;
-  /** The session it last read: the screen is up while that session is in the creator. */
-  private session: ClientSession | null = null;
-  /** Open on a remake, whose look it was filled with. */
-  private remaking = false;
-
-  isOpen(): boolean {
-    return inCreator(this.session);
-  }
-
-  absorb(c: ScreenCtx): void {
-    this.session = c.session;
-    const remaking = inCreator(c.session) && c.session!.remaking;
-    if (remaking && !this.remaking && c.session!.ownLook) {
-      this.look.set(c.session!.ownLook);
-      bakeHair(this.look, c.session!.ownHairFrom, c.session!.serverTick, c.session!.hairRate);
-      this.refused = false;
-    }
-    this.remaking = remaking;
-  }
-
-  /** Only the session closes it, once the survivor is made. */
-  close(): void {}
-
-  build(f: UiFrame, c: ScreenCtx): void {
+export class CreatorScreen extends CreatorBase {
+  override build(f: UiFrame, c: ScreenCtx): void {
     if (c.session) this.draw(f, c.palette, c.session.name);
   }
 
@@ -269,7 +219,7 @@ export class CreatorScreen implements Screen {
   }
 
   /** `kind` is 0 for down, 1 for up, 2 for move. Returns true if `key` is one of this screen's nodes. */
-  pointer(kind: number, key: number, _x: number, _y: number, _button: number, c: ScreenCtx): boolean {
+  override pointer(kind: number, key: number, _x: number, _y: number, _button: number, c: ScreenCtx): boolean {
     const session = c.session;
     if (!session || key < KEY_CREATOR_PANEL || key >= KEY_CREATOR_END) return false;
     const look = this.look;

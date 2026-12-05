@@ -132,6 +132,14 @@ export interface Leaves {
 }
 
 export class ChunkTable {
+  /** A tuned or switched-off screen, by slot. */
+  screenSource?: Map<number, number>;
+
+  setScreenSource(slot: number, source: number): void {
+    if (source) (this.screenSource ??= new Map()).set(slot, source);
+    else this.screenSource?.delete(slot);
+  }
+
   /** Slots whose turret has power and its owner switch on. */
   mountOnline?: Set<number>;
 
@@ -310,6 +318,7 @@ interface MovingRow {
   deck: DeckPose | undefined;
   phase: number | undefined;
   online: boolean;
+  source: number;
 }
 
 /** Moves timers with their pieces, including two pieces that trade slots. */
@@ -550,12 +559,14 @@ export class StructureStore {
     return ref;
   }
 
-  /** Keep a loose piece where it was set on a floor, even if the frame moves later. */
-  putOnDeck(ref: number, f: Frame): void {
+  /** A loose piece travels with its frame. A wall fixture follows its host edge through a turn. */
+  putOnDeck(ref: number, f: Frame, wall = -1): void {
     const chunk = Math.floor(ref / 65536), slot = ref & 65535, t = this.chunks[chunk];
     if (!t || slot < t.mapped || !t.kind[slot] || t.fr?.[slot] || this.frames.get(f.gid) !== f) return;
     const u = STRUCT_UNITS;
-    this.deck.bind(ref, deckLocal(f, t.x[slot]! * u, t.y[slot]! * u, t.z[slot]! * u, t.yaw[slot]!));
+    const host = wall >= 0 ? this.chunks[wall >>> 16] : null, hs = wall & 65535;
+    if (wall >= 0 && host?.fr?.[hs] !== f.gid) return;
+    this.deck.bind(ref, deckLocal(f, t.x[slot]! * u, t.y[slot]! * u, t.z[slot]! * u, t.yaw[slot]!, host?.k0?.[hs], host?.k1?.[hs]));
     this.onChunkChanged?.(chunk, false);
   }
 
@@ -623,7 +634,7 @@ export class StructureStore {
       const dest = chunkAt(this.dims, x, z);
       growth.set(chunk, (growth.get(chunk) ?? 0) - 1);
       growth.set(dest, (growth.get(dest) ?? 0) + 1);
-      rows.push({ ref, chunk: dest, x, y, z, yaw: pose.yaw, kind, owner: t.owner[s]!, hp: t.hp[s]!, k0, k1, deck, phase: t.phaseTick?.get(s), online: t.mountOnline?.has(s) ?? false });
+      rows.push({ ref, chunk: dest, x, y, z, yaw: pose.yaw, kind, owner: t.owner[s]!, hp: t.hp[s]!, k0, k1, deck, phase: t.phaseTick?.get(s), online: t.mountOnline?.has(s) ?? false, source: t.screenSource?.get(s) ?? 0 });
     }
     for (const [chunk, by] of growth) {
       const t = this.chunks[chunk];
@@ -650,6 +661,7 @@ export class StructureStore {
         this.write(row.chunk, t, slot, row.kind, row.x, row.y, row.z, row.yaw, row.owner, row.hp, ++t.version);
         if (row.deck) this.deck.bind(ref, row.deck);
         else this.key(row.chunk, t, slot, f, row.k0, row.k1);
+        if (row.source) t.setScreenSource(slot, row.source);
         if (row.online) t.setMountOnline(slot, true);
         if (row.phase !== undefined) t.setPhaseTick(slot, row.phase);
         t.touch(slot, TOUCH_MOVED);
@@ -936,7 +948,7 @@ export class StructureStore {
   private differsAt(t: ChunkTable, slot: number): boolean {
     if (slot >= t.mapped) return t.kind[slot] !== 0;
     const kind = this.placedKinds![t.map![slot]!]!;
-    return t.kind[slot] !== kind || t.owner[slot] !== 0 || t.hp[slot] !== this.placedHp![kind] || t.mountOnline?.has(slot) === true;
+    return t.kind[slot] !== kind || t.owner[slot] !== 0 || t.hp[slot] !== this.placedHp![kind] || t.mountOnline?.has(slot) === true || t.screenSource?.has(slot) === true;
   }
 
   /** Counts `slot` again after a change to it. `was` is what differsAt said of it before. */
@@ -1147,6 +1159,17 @@ export class StructureStore {
       }
     }
     return n;
+  }
+
+  setScreenSource(ref: number, source: number): void {
+    const chunk = ref >>> 16, slot = ref & 65535, t = this.chunks[chunk];
+    if (!t?.kind[slot] || (t.screenSource?.get(slot) ?? 0) === source) return;
+    const was = this.differsAt(t, slot);
+    t.setScreenSource(slot, source);
+    this.tally(t, slot, was);
+    t.mod[slot] = ++t.version;
+    t.touch(slot, TOUCH_KIND);
+    this.onChunkChanged?.(chunk, true);
   }
 
   /** Sends a changed turret switch or supply with the next structure rows. */
@@ -1579,6 +1602,7 @@ export class StructureStore {
     if (t.owner[slot] !== 0) this.onOwned.emit(t.kind[slot]!, t.x[slot]!, t.z[slot]!, t.owner[slot]!, -1);
     // Empty slots hold zeros, so equal tables are equal byte for byte. A map's slot keeps its place and turn, which are the map's.
     const was = this.differsAt(t, slot);
+    if (!stays) t.screenSource?.delete(slot);
     t.mountOnline?.delete(slot);
     t.kind[slot] = 0;
     if (slot >= t.mapped) {

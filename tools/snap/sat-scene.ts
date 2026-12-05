@@ -10,6 +10,7 @@ import type { FramePacket } from "../../client/core/render/packet.ts";
 import type { RemoteSample } from "../../client/core/session.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
+import "../../client/core/effects-late.ts";
 import "../../client/core/render/orb-late.ts";
 import "../../client/core/render/planted-late.ts";
 import { CORE_CONTENT } from "../../content/core.ts";

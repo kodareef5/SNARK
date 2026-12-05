@@ -51,7 +51,7 @@ export function stepCreature(w: CollisionWorld, b: Body, mx: number, mz: number,
   if (b.creatureCooldown > 0) b.creatureCooldown--;
   if (b.creaturePrimaryCooldown > 0) b.creaturePrimaryCooldown--;
   if (b.creatureMode >= (c.modes?.length ?? 1)) b.creatureMode = 0;
-  const supported = p.aquatic ? b.mode === MODE_SWIM : b.mode === MODE_WALK && b.grounded;
+  const supported = p.aquatic ? (b.mode === MODE_SWIM || (!!p.breach && b.mode === MODE_WALK && !b.grounded && !b.rollWait)) : b.mode === MODE_WALK && b.grounded;
   const blocked = quiet || !supported || (b.mflags & (MF_OUT | MF_ROOTED)) !== 0;
   const trySecondary = !blocked && b.creatureCooldown === 0 && (pressed & BTN_SECONDARY) !== 0;
   if (usesBite(c, b.act) && (b.act === ACT_SWING || !trySecondary)) {
@@ -60,7 +60,7 @@ export function stepCreature(w: CollisionWorld, b: Body, mx: number, mz: number,
   }
   if (blocked) {
     cancelCreatureAction(b, c);
-    stepBody(w, b, quiet ? 0 : mx, quiet ? 0 : mz, yaw, pitch, quiet ? 0 : buttons & ~(BTN_CROUCH | BTN_PRONE), p, dt);
+    stepBody(w, b, quiet ? 0 : mx, quiet ? 0 : mz, yaw, pitch, quiet ? 0 : buttons & ~((p.breach ? 0 : BTN_CROUCH) | BTN_PRONE), p, dt);
     return;
   }
   const charge = c.charge;
@@ -111,7 +111,7 @@ export function stepCreature(w: CollisionWorld, b: Body, mx: number, mz: number,
   const rooted = braced || b.act === ACT_DRAW || b.act === ACT_EQUIP || b.act === ACT_COOL || (b.act === ACT_HOLD && !charge);
   const beforeX = b.x, beforeZ = b.z, beforeSpeed = b.speedQ;
   if (charging) b.speedQ = Math.round(beforeSpeed * (.6 + .4 * b.creaturePower / 255));
-  let moveButtons = buttons & ~(BTN_CROUCH | BTN_PRONE | (active ? BTN_JUMP | BTN_SPRINT : 0));
+  let moveButtons = buttons & ~((p.breach ? 0 : BTN_CROUCH) | BTN_PRONE | (active ? BTN_JUMP | BTN_SPRINT : 0));
   if (braced) moveButtons |= stanceButton[b.stance] ?? 0;
   stepBody(w, b, charging || rooted ? 0 : mx, charging ? 127 : rooted ? 0 : mz, braced ? b.yaw : yaw, pitch,
     moveButtons, charging ? rushing : rooted ? stopped : active ? action : p, dt);

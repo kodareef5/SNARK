@@ -7,12 +7,13 @@ import { EVENT_SHOT } from "../../shared/net/protocol.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { OwnBody } from "../../client/core/render/scene.ts";
 import { RemoteSample } from "../../client/core/session.ts";
-import { WATER_HITS, WaterHitRing, WaterHits, type WaterHit } from "../../client/core/water-hits.ts";
+import { WATER_HITS, WaterHitRing, type WaterHit } from "../../client/core/water-hits.ts";
+import { WaterHits } from "../../client/core/water-bodies.ts";
 import { BANK_OF, BANK_SAND } from "../../client/core/render/bank.ts";
 import { washDepth } from "../../client/core/render/swash.ts";
 import { AnimState, CUE_DEAD } from "../../shared/anim/pose.ts";
 import { makeHandle } from "../../shared/ids.ts";
-import { MODE_SWIM } from "../../shared/sim/character.ts";
+import { MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
 import { vehicleRotation } from "../../shared/sim/vehicle-frame.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
@@ -91,6 +92,28 @@ test("a stego dropped into wading depth plunges once", () => {
   drop({ id: 9, kind: "core:stego", x: 40, y: 5, z: 40 }, step);
   expect(seen.map((h) => h.kind)).toEqual(["plunge"]);
   expect(seen[0]!.speed).toBeGreaterThan(8);
+});
+
+test("a shark bursts through the surface and plunges or slaps on entry", () => {
+  for (const noseFirst of [true, false]) {
+    const { seen, step } = bay(8), st = new AnimState();
+    st.grounded = false; st.mode = MODE_SWIM;
+    const b = { id: 2, kind: "core:great_white_shark", x: 40, y: 6.3, z: 40, st };
+    step(0, [b]);
+    st.mode = MODE_WALK; st.pitch = 27;
+    for (let n = 1; n <= 18; n++) { b.y += .17; step(n, [b]); }
+    st.pitch = noseFirst ? -29 : 0;
+    for (let n = 19; n <= 36; n++) {
+      b.y -= .17;
+      if (n === 36) { st.mode = MODE_SWIM; st.pitch = 0; }
+      step(n, [b]);
+    }
+    expect(seen.map(h => h.kind)).toEqual(["breach", noseFirst ? "plunge" : "slap"]);
+    expect([seen[0]!.breachEntry, seen[1]!.breachEntry]).toEqual([false, true]);
+    expect(seen[1]!.level).toBe(8);
+    expect(seen[1]!.speed).toBeCloseTo(10.2, 2);
+    if (!noseFirst) expect(seen[1]!.contactAspect).toBeGreaterThan(3);
+  }
 });
 
 test("a boat bobbing where it floats makes no hit", () => {

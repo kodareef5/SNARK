@@ -2,11 +2,14 @@
 // while it lies, with nothing to correct, and a client watching lays and steps the same ragdoll tick for tick.
 import { expect, test } from "bun:test";
 import { Corpses } from "../../client/core/ragdoll.ts";
+import { StandInBodies, type Bodies } from "../../client/core/ragdoll-load.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { CUE_DOWN } from "../../shared/anim/pose.ts";
 import { REACT_RISE, reactKind } from "../../shared/anim/reactions.ts";
 import { survivorKind } from "../../shared/sim/blockers.ts";
+import { MF_DOWN } from "../../shared/sim/character.ts";
+import { makeHandle } from "../../shared/ids.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { Harness } from "../fixtures/net.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -192,6 +195,46 @@ test("a late watcher starts a living fall at its current airborne pose", () => {
       seen++;
     });
     expect(joined - launch).toBeGreaterThan(20);
+    expect(seen).toBeGreaterThan(10);
+  } finally { h.host.shutdown(); }
+});
+
+// The ragdolls' code comes after the first frame (client/core/ragdoll-load.ts). Before it a body down is drawn toppled and
+// held lying; once it comes, the fall is laid from the server's checkpoint and stepped as the server's.
+for (const own of [false, true]) test(`${own ? "knocked down at once" : "a watcher joining mid-fall"}, lying before the ragdoll comes, then the server's fall`, () => {
+  const h = new Harness({}, 9, 60, { clips: NO_CLIPS, rigs: [], wild: false, map: writeMap(flatMap(4)) });
+  try {
+    const faller = h.join("faller");
+    h.run(700);
+    const a = h.world.ents, e = h.ent(faller);
+    a.setPosition(e, 100, 30, 100);
+    h.world.history.discontinuity(e);
+    expect(h.host.falls.knock(e, 1, 1, 3, 2, 0, 0)).toBe(true);
+    if (!own) h.run(300);
+    const viewer = own ? faller : h.join("late-watcher");
+    const remote = new RemoteSample(), heights = new Map<number, number>();
+    let drawn: Bodies = new StandInBodies(h.world.anims, (k) => survivorKind(h.reg, k), () => null);
+    let lying = 0, seen = 0;
+    h.run(2000, () => {
+      if (h.host.falls.poseOf(e)) heights.set(h.world.tick, a.y[e]!);
+      if (!viewer.world) return;
+      viewer.sampleRemote(remote);
+      if (drawn instanceof StandInBodies && lying === 10) drawn = drawn.come()!;
+      const down = (viewer.own.mflags & MF_DOWN) !== 0;
+      drawn.update(remote, viewer.world, 0, 0, new Map(), viewer.corpseMotions, own ? makeHandle(e, a.gen[e]!) : 0, own && down);
+      if (drawn instanceof StandInBodies) {
+        if (own ? !down : !remote.id.subarray(0, remote.count).includes(e)) return;
+        expect(drawn.humans.of(e)).toBeUndefined();
+        expect(drawn.humans.waiting(e, remote.tick)).not.toBe(0);
+        lying++;
+        return;
+      }
+      const f = drawn.humans.of(e);
+      if (!f?.down || !heights.has(f.clock)) return;
+      expect(f.y).toBe(heights.get(f.clock)!);
+      seen++;
+    });
+    expect(lying).toBe(10);
     expect(seen).toBeGreaterThan(10);
   } finally { h.host.shutdown(); }
 });

@@ -12,6 +12,7 @@ import { FAR_BUFFER } from "../../client/core/render/far.ts";
 import { DRAW_DETAILS, DRAW_SCREENS, DRAW_PULLED, DRAW_RANGED, DRAW_SKINNED, DRAW_TEXTURED, TRANSIENT_BUFFER, type FramePacket } from "../../client/core/render/packet.ts";
 import { NODE_BUFFERS, Scene } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
+import "../../client/core/effects-late.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { fillFight } from "./fight.ts";
 import { chunkAt } from "../../shared/coords.ts";

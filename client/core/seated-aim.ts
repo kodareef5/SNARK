@@ -14,20 +14,10 @@ import { quatRotate } from "../../shared/math/quat.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
 import { seatIndexOf } from "../../shared/sim/seats.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
-import { rayVehicleCover, vehiclePoint, type VehicleFrame } from "../../shared/sim/vehicle-frame.ts";
+import { rayVehicleCover, vehiclePoint } from "../../shared/sim/vehicle-frame.ts";
 import { vehicleDoor } from "../../shared/sim/vehicle-panels.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { RemoteSample } from "./session.ts";
-
-/** The road driver's resting eye leaves the hands and rim in the lower part of the windscreen. */
-export const WHEEL_DIP = .22;
-const shift = new Float64Array(3);
-export function wheelEye(frame: VehicleFrame, eye: Float64Array, share: number): void {
-  vehiclePoint(frame, [0, -.035, -.14], shift);
-  eye[0]! += share * (shift[0]! - frame.x);
-  eye[1]! += share * (shift[1]! - frame.y);
-  eye[2]! += share * (shift[2]! - frame.z);
-}
 
 export class SeatedAim {
   private readonly reg: Registry;
@@ -75,7 +65,7 @@ export class SeatedAim {
     } else {
       const seat = saddleSeat(this.reg, r.gear[host * GEAR_COUNT + GEAR_WORN]!, slot);
       if (!seat) return false;
-      const ms = this.hostState; ms.unpack(r.anim[host]!, r.cue[host]!); ms.seed = bodySeed(r.id[host]!);
+      const ms = this.hostState; r.pose(ms, host); ms.seed = bodySeed(r.id[host]!);
       seatOn(this.creatures[r.kind[host]!] ?? null, seat, ms, r.tick, r.x[host]!, r.y[host]!, r.z[host]!, r.yaw[host]!, this.saddle);
       this.body.saddle(this.human, st, poseTick, this.saddle, seat, yaw, rest);
     }
@@ -96,7 +86,7 @@ export class SeatedAim {
   }
 
   private remote(r: RemoteSample, i: number): boolean {
-    const st = this.st; st.unpack(r.anim[i]!, r.cue[i]!, r.emote[i]!, r.react[i]!, r.stride[i]!); st.seed = bodySeed(r.id[i]!);
+    const st = this.st; r.pose(st, i); st.seed = bodySeed(r.id[i]!);
     wield(st, this.reg, r.gear[i * GEAR_COUNT + GEAR_HELD]!);
     return this.pose(r, r.kind[i]!, r.seat[i]!, r.seatGen[i]!, r.seatSlot[i]!, st, r.yaw[i]!, r.tick);
   }

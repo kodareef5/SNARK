@@ -11,11 +11,11 @@ import { wholeMap } from "../tactical.ts";
 import { IMAGE_MAP } from "./hud.ts";
 import { K_BUTTON, K_IMAGE, K_INPUT, K_PANEL, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
-import type { Screen, ScreenCtx } from "./screen.ts";
+import type { ScreenCtx } from "./screen.ts";
+import { EXTRA_ROWS, FIRST_ROWS, KEY_CHOOSE_PANEL, KEY_CHOOSE_PIN, KEY_CHOOSE_ROW, ChoosingBase } from "./choosing-base.ts";
 import { S_FRAME, S_HUD_HIT, S_INPUT, S_MARK_DEATH, S_MARK_SELF, S_MARK_SPAWN } from "./style.ts";
 import { fitBytes } from "./tame.ts";
 
-export const KEY_CHOOSE_PANEL = 900;
 export const KEY_CHOOSE_TITLE = 901;
 const MAP_COORDS = 902;
 export const KEY_CHOOSE_RISE = 903;
@@ -24,10 +24,6 @@ export const KEY_CHOOSE_FILTER = 905;
 const MAP_IMAGE = 906;
 const FEEDBACK = 907;
 const EMPTY = 908;
-export const KEY_CHOOSE_ROW = 910;
-export const KEY_CHOOSE_PIN = 47000;
-const FIRST_ROWS = 8;
-const EXTRA_ROWS = 47256;
 
 export const placeRow = (index: number): number => index < FIRST_ROWS ? KEY_CHOOSE_ROW + index : EXTRA_ROWS + index - FIRST_ROWS;
 
@@ -44,43 +40,8 @@ export function waitText(readyAt: number, tick: number): string {
   return s <= 0 ? "" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-export class ChoosingScreen implements Screen {
-  readonly name = "choosing";
-  readonly layer = "modal";
-  readonly focusNav = true;
-  readonly bands = [{ from: KEY_CHOOSE_PANEL, count: KEY_CHOOSE_ROW + FIRST_ROWS - KEY_CHOOSE_PANEL }, { from: KEY_CHOOSE_PIN, count: 256 }, { from: EXTRA_ROWS, count: 256 }];
-  private session: ClientSession | null = null;
-  filter = "";
-  private filtering = false;
-  private list = -1;
-  private shown: number[] = [];
-  private pin = -1;
-  private requested = -1;
-  private sequence = 0;
-  private failure = "";
-  private readonly map = { x: 0, y: 0, size: 0, u0: 0, v0: 0, du: 1, dv: 1 };
-
-  isOpen(): boolean {
-    return this.session?.sessionState === SESSION_DEAD;
-  }
-
-  absorb(c: ScreenCtx): void {
-    if (this.session !== c.session || c.session?.sessionState !== SESSION_DEAD || c.session.state !== "active") {
-      this.list = -1;
-      this.sequence = 0;
-      this.filtering = false;
-      this.filter = "";
-    }
-    this.session = c.session;
-  }
-
-  /** The server returns a body after accepting a destination. */
-  close(): void {}
-
-  keyboard(): boolean { return this.filtering; }
-  typing(): boolean { return this.filtering; }
-
-  build(f: UiFrame, c: ScreenCtx): void {
+export class ChoosingScreen extends ChoosingBase {
+  override build(f: UiFrame, c: ScreenCtx): void {
     const s = c.session;
     if (!s || !this.isOpen()) return;
     if (this.list !== s.placesList) {
@@ -214,7 +175,7 @@ export class ChoosingScreen implements Screen {
     if (row >= 0) c.focusTo(placeRow(row));
   }
 
-  pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
+  override pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
     const s = c.session;
     if (kind !== 0 || button !== 0 || !s || s.sessionState !== SESSION_DEAD || this.list !== s.placesList) return false;
     this.filtering = key === KEY_CHOOSE_FILTER;

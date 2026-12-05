@@ -6,7 +6,7 @@
 // the catalogue says, so a second creature needs only its sounds and is heard through shared ones until it has them.
 // A body is followed from when it comes within hearing; what it was doing when first heard makes no sound.
 
-import { corpseDownAt, type Corpse } from "../ragdoll.ts";
+import { corpseDownAt, type Corpse } from "../ragdoll-load.ts";
 import { CreatureAnim, advanceCreature, idleOf } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
 import { AnimState, CUE_DEAD, CUE_LAND, CUE_NONE, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, SPEED_STEP, bodySeed } from "../../../shared/anim/pose.ts";
@@ -278,7 +278,7 @@ export class CreatureSounds {
         if (cue !== b.cue && st.cue !== CUE_NONE) {
           if (st.cue === CUE_ROAR) play(O_ROAR);
           else if (st.cue === CUE_STARTLE) play(O_STARTLED);
-          else if (st.cue === CUE_LAND) play(O_LAND);
+          else if (st.cue === CUE_LAND && st.mode !== MODE_SWIM) play(O_LAND);
           else if (st.cue === CUE_TAKEOFF && st.mode === MODE_FLYER) play(O_FLAP);
           else if (st.cue === CUE_TORPOR && st.out) {
             play(O_TORPOR_IN);

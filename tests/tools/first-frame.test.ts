@@ -6,6 +6,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { SERVER_CHECKED } from "../../tools/page-script.ts";
 
 const CLIENT = join(import.meta.dir, "../../client");
 const ROOT = join(CLIENT, "..");
@@ -30,7 +31,8 @@ function firstFrameFiles(): Set<string> {
     const file = next.pop()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    next.push(...valueImports(file));
+    // The build puts a module whose checks find nothing in place of one the server runs on content (tools/page-script.ts).
+    if (!SERVER_CHECKED.test(file)) next.push(...valueImports(file));
   }
   return seen;
 }
@@ -46,6 +48,79 @@ const DEBUG_FILES = [
  * (ease.ts, packet.ts, split.ts), and the cues.
  */
 const SOUND_FILES = ["client/core/sound-late.ts", "shared/sound/cues.ts", ...readdirSync(join(CLIENT, "core/sound")).filter((f) => f.endsWith(".ts") && !["ease.ts", "packet.ts", "split.ts"].includes(f)).map((f) => `client/core/sound/${f}`)];
+
+/** The vehicles' code (client/core/vehicle-load.ts): the drive, the riders' poses and the dash. */
+const VEHICLE_FILES = [
+  "client/core/vehicle-late.ts",
+  "client/core/vehicle-drive.ts",
+  "client/core/vehicle-ride.ts",
+  "client/core/vehicle-dash.ts",
+  // The drive.
+  "client/core/vehicle-prediction.ts",
+  "client/core/vehicle-trees.ts",
+  "shared/sim/vehicle-tree.ts",
+  "shared/sim/street-impact.ts",
+  "shared/world/vehicle-forms.ts",
+  "shared/sim/family-steps.ts",
+  "shared/sim/vehicle-body.ts",
+  "shared/sim/vehicle-chassis.ts",
+  "shared/sim/vehicle-state.ts",
+  "shared/sim/vehicle-hitch.ts",
+  "shared/sim/vehicle-drivetrain.ts",
+  "shared/sim/vehicle-thrusters.ts",
+  "shared/sim/vehicle-tyre-static.ts",
+  "shared/sim/vehicle-hull.ts",
+  "shared/sim/vehicle-hull-rest.ts",
+  "shared/sim/vehicle-water.ts",
+  "shared/sim/vehicle-contact.ts",
+  "shared/sim/vehicle-manifold.ts",
+  "shared/sim/skateboard.ts",
+  "shared/sim/skate-tricks.ts",
+  "shared/sim/skate-support.ts",
+  "shared/sim/skate-stroke.ts",
+  "shared/sim/boat.ts",
+  "shared/sim/helicopter.ts",
+  "shared/sim/helicopter-immersion.ts",
+  "shared/sim/helicopter-water.ts",
+  "shared/sim/rigid-attitude.ts",
+  // The riders.
+  "client/core/render/tire-contact.ts",
+  "client/core/render/skid-marks.ts",
+  "client/core/render/rotor-blur.ts",
+  "client/core/render/patrol-lights.ts",
+  "client/core/render/thruster-plumes.ts",
+  "shared/anim/rider-soles.ts",
+  "shared/anim/occupant.ts",
+  "shared/anim/rider-controls.ts",
+  "shared/anim/rider-grips.ts",
+  "shared/anim/seat-fit.ts",
+  "shared/anim/seat-move.ts",
+  "shared/anim/seat-controls.ts",
+  "shared/anim/mount.ts",
+  "shared/anim/mount-controls.ts",
+  "shared/anim/skate.ts",
+  "shared/anim/skate-rig.ts",
+  "shared/anim/skate-air.ts",
+  "shared/anim/skate-board-on.ts",
+  "shared/anim/skate-board-off.ts",
+  "shared/anim/skate-grip.ts",
+  "shared/anim/skate-ground.ts",
+  // The dash.
+  "client/core/hud/vehicle.ts",
+  "client/core/hud/skate.ts",
+  "client/core/hud/tracks.ts",
+  "client/core/hud/air-feed.ts",
+  "client/core/air-feed.ts",
+  "client/core/air-camera.ts",
+  "client/core/render/passes/air-support.ts",
+  "client/core/vehicle-placement.ts",
+  "client/core/seated-aim.ts",
+  "client/core/vehicle-prompt.ts",
+  "shared/sim/air-drone.ts",
+  "shared/sim/boat-boarding.ts",
+  "shared/world/air-support-art.ts",
+  "content/vehicles/air-freight-art.ts",
+];
 
 test("code a page needs only after its first frame is not in the script the first frame waits for", () => {
   const files = [...firstFrameFiles()].map((f) => relative(ROOT, f));
@@ -97,8 +172,76 @@ test("code a page needs only after its first frame is not in the script the firs
     "client/core/soul-show.ts",
     "client/core/render/soul-stream.ts",
     "client/core/render/soul-pop.ts",
+    "client/core/render/splash-late.ts",
+    "client/core/render/planted-late.ts",
+    "client/core/texgen/late.ts",
+    "client/core/shot-strikes-late.ts",
+    "client/core/ragdoll-late.ts",
+    "client/core/ragdoll.ts",
+    "client/core/view/fallen.ts",
+    "shared/anim/ragdoll.ts",
+    "shared/anim/corpse.ts",
+    "shared/anim/human-fall.ts",
+    "shared/sim/loose.ts",
+    "client/core/ui/menu-pages.ts",
+    "client/core/ui/controls-help.ts",
+    "client/core/ui/controls-guide.ts",
+    "client/core/ui/keyboard.ts",
+    "client/core/ui/controller.ts",
+    "client/core/ui/creative.ts",
+    "client/core/ui/sundial.ts",
+    "client/core/ui/hammer.ts",
+    "client/core/templates.ts",
+    "shared/world/blueprint.ts",
+    "client/core/build-view.ts",
+    "client/core/ui/rise-screens.ts",
+    "client/core/ui/creator.ts",
+    "client/core/ui/choosing.ts",
+    "client/core/ui/play-screens.ts",
+    "client/core/ui/screens.ts",
+    "client/core/ui/pins-panel.ts",
+    "client/core/ui/structure.ts",
+    "client/core/ui/emotes.ts",
+    "client/core/ui/travel.ts",
+    "client/core/ui/naming.ts",
+    "client/core/effects-late.ts",
+    "client/core/shots.ts",
+    "client/core/tracer.ts",
+    "client/core/plasma-flight.ts",
+    "client/core/emitters.ts",
+    "client/core/water-bodies.ts",
+    "client/core/render/tek-impacts.ts",
+    "client/core/render/blasts.ts",
+    "client/core/render/splashes.ts",
+    "client/core/render/damage-numbers.ts",
+    "client/core/render/dust-columns.ts",
+    "client/core/render/passes/supply-drops.ts",
+    "client/core/render/supply.ts",
+    "client/core/render/supply-beacon.ts",
+    "client/core/render/passes/tide-eyes.ts",
+    "client/core/render/passes/screens.ts",
+    "client/core/render/screens.ts",
+    "client/core/render/screen-shade.ts",
+    "client/core/render/screen-level.ts",
+    "client/core/break-effects.ts",
+    "client/core/rubble.ts",
+    "client/core/fragments.ts",
+    "client/core/tree-fall.ts",
+    "client/core/render/fragment-meshes.ts",
+    "client/core/render/passes/rubble.ts",
+    "client/core/render/bases-late.ts",
+    "client/core/render/base-mesh.ts",
+    "client/core/render/base-bake.ts",
+    "client/core/render/base-occluders.ts",
+    "client/core/render/base-draw.ts",
+    "client/core/render/base-layout.ts",
+    "client/core/render/base-states.ts",
+    "client/core/render/base-upload.ts",
+    "client/core/render/rooms.ts",
+    "shared/world/lattice/rooms.ts",
     ...SOUND_FILES,
     ...DEBUG_FILES,
+    ...VEHICLE_FILES,
   ];
   expect(SOUND_FILES).toContain("client/core/sound/sounds.ts");
   expect(DEBUG_FILES).toEqual(expect.arrayContaining(["client/core/debug/log.ts", "client/core/debug/shots.ts"]));
@@ -110,6 +253,7 @@ test("code a page needs only after its first frame is not in the script the firs
   expect(fetchedBy("shell/main.ts")).toContain("./screen-faces.ts");
   expect(fetchedBy("core/game-app.ts")).toEqual(expect.arrayContaining(["./ui/storage.ts", "./debug/debug.ts", "./sound-late.ts"]));
   expect(fetchedBy("core/ui/bag-load.ts")).toContain("./bag-panels.ts");
+  expect(fetchedBy("core/ui/screens-load.ts")).toEqual(["./menu-pages.ts", "./rise-screens.ts", "./play-screens.ts"]);
 });
 
 test("the browser requests city rendering after it draws the first world frame", () => {
@@ -117,6 +261,25 @@ test("the browser requests city rendering after it draws the first world frame",
   const firstDraw = shell.indexOf("renderer.draw(packet)");
   expect(firstDraw).toBeGreaterThan(-1);
   expect(shell.indexOf('import("../core/render/city-late.ts")')).toBeGreaterThan(firstDraw);
+});
+
+test("the page asks for the late files its boot does not wait for once the first frame is drawn", () => {
+  const shell = readFileSync(join(CLIENT, "shell/main.ts"), "utf8");
+  const from = shell.indexOf("const askLate = (): void => {"), to = shell.indexOf("\n  };", from);
+  const late = shell.slice(from, to);
+  const asking = (file: string): string => `import(${JSON.stringify(file)})`;
+  const files = ["../core/render/splash-late.ts", "../core/soul-late.ts", "../core/render/planted-late.ts", "../core/texgen/late.ts", "../core/render/orb-late.ts", "./screen-video.ts", "../core/assets/frames.ts"];
+  // Each is asked for in that one place alone, the app's own and the sounds' rows with them.
+  expect(from).toBeGreaterThan(-1);
+  for (const file of files) expect([late.includes(asking(file)), shell.split(asking(file)).length - 1], file).toEqual([true, 1]);
+  expect([late.includes("app.askLate()"), late.includes("fetchSounds("), shell.split("fetchSounds(").length - 1]).toEqual([true, true, 1]);
+  // Which runs once the first frame is drawn, and at no other time.
+  const calls = [...shell.matchAll(/(?<!\.)\baskLate\(\);/g)].map((m) => m.index);
+  expect([calls.length, calls[0]! > shell.indexOf("renderer.draw(packet)")]).toEqual([1, true]);
+  // The app's: the sounds and the Storage tab, asked for only from askLate.
+  const app = readFileSync(join(CLIENT, "core/game-app.ts"), "utf8");
+  const own = app.slice(app.indexOf("  askLate(): void {"), app.indexOf("  private waitsForVehicles("));
+  for (const file of ["./sound-late.ts", "./ui/storage.ts"]) expect([own.includes(asking(file)), app.split(asking(file)).length - 1], file).toEqual([true, 1]);
 });
 
 test("the page's log is the first module the page runs, and takes only the levels", () => {

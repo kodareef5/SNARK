@@ -826,7 +826,7 @@ export class SplashMeshes implements Pass {
     if (!reader) return;
     const pending = this.pending, cam = f.cam;
     for (let h = reader.next(); h; h = reader.next()) {
-      if (this.on && meshesDraw(f.tier) && h.size > this.least && (h.kind === "plunge" || h.kind === "slap")) pending.push(h);
+      if (this.on && !h.breachEntry && meshesDraw(f.tier) && h.size > this.least && (h.kind === "plunge" || h.kind === "slap")) pending.push(h);
     }
     if (pending.length === 0) return;
     const distance = (h: WaterHit): number => (h.x - cam.x) ** 2 + (h.level - cam.y) ** 2 + (h.z - cam.z) ** 2;

@@ -5,7 +5,7 @@
 // enough are held (library.ts), each heard one gets a voice or is dropped (mixer.ts), and what the device must do goes
 // out as a packet (packet.ts). Only an app with a sound sink makes one of these, so a client without audio does none of it.
 
-import type { Corpse } from "../ragdoll.ts";
+import type { Corpse } from "../ragdoll-load.ts";
 import type { CreatureAnim } from "../../../shared/anim/creature.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import type { Manifest } from "../../../shared/pack/manifest.ts";
@@ -232,7 +232,7 @@ export class Sounds {
     return true;
   };
   /** Hears occasion `key` of `owner` (bodies.ts Hear). */
-  readonly hear = (owner: number, key: number, entity: number, x: number, y: number, z: number, lift: number, level: number, flat: boolean, delay = 0): void => {
+  readonly hear = (owner: number, key: number, entity: number, x: number, y: number, z: number, lift: number, level: number, flat: boolean, delay = 0, rate = 1): void => {
     const s = this.resolver.find(owner, key);
     if (s < 0) {
       this.note(key, owner, -1, HEARD_MISSING);
@@ -241,7 +241,7 @@ export class Sounds {
     const cue = KEYS[key]!.cue;
     if (!flat) this.want(s, Math.hypot(x - this.ear.x, y - this.ear.y, z - this.ear.z));
     else this.library.want(s, 10);
-    this.push({ sound: s, key, owner, kind: KIND_NAMES.indexOf(cue.kind), weight: KIND_WEIGHT[cue.kind], entity, x, y, z, lift, level, rate: this.resolver.rate(owner, key), delay, flags: flat || cue.space === "ear" ? FLAT : 0 });
+    this.push({ sound: s, key, owner, kind: KIND_NAMES.indexOf(cue.kind), weight: KIND_WEIGHT[cue.kind], entity, x, y, z, lift, level, rate: rate * this.resolver.rate(owner, key), delay, flags: flat || cue.space === "ear" ? FLAT : 0 });
   };
 
   /**

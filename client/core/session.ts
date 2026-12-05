@@ -6,13 +6,14 @@ import { Blockers, survivorKind } from "../../shared/sim/blockers.ts";
 import "./fields-load.ts";
 import type { SessionFields } from "./fields-load.ts";
 import { chainedEmote, bedCarriesBody, emoteAt } from "../../shared/anim/emote.ts";
-import { CUE_DEAD, CUE_DOWN, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
+import { CUE_DEAD, CUE_DOWN, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, blendPitch, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HAUL, JACK_WIND, JACKED_OUT, reactFrames, reactStart, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { atDoor, IMPALE_SLOT, seatIndexOf } from "../../shared/sim/seats.ts";
 // One client's connection, with no DOM, clock or socket. The shell or a test supplies a Connection and calls update().
 // It runs ahead of the server so input T arrives before tick T, and steers its tick clock to keep the reported margin small and positive.
 
-import { PredictedTrees } from "./vehicle-trees.ts";
+import type { PredictedTrees } from "./vehicle-trees.ts";
+import { DRIVE_CODE } from "./vehicle-load.ts";
 import { messages, ownKinds, type Readers } from "./readers.ts";
 import { SNAP_BODIES, SNAP_CONTACTS, SNAP_HEAD, SNAP_OWN, SNAP_REST, type NetTap } from "./net-tap.ts";
 import type { Registry } from "../../shared/content/registry.ts";
@@ -26,10 +27,10 @@ import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { makePlaced, readPlaced, type Placed } from "../../shared/net/placed.ts";
 import { readChat, type TextRun } from "../../shared/net/chat.ts";
 import { ContactBaseline, ContactSnapshot, readContacts } from "../../shared/net/contact.ts";
-import { AirCamera } from "./air-camera.ts";
-import { airFeedView, type AirFeedView } from "./air-feed.ts";
+import type { AirFeedView } from "./air-feed.ts";
+import { DASH_CODE, StandInCamera, type DroneCamera } from "./dash-load.ts";
 import { FarRoadLights } from "./far-road-lights.ts";
-import { VehiclePrediction } from "./vehicle-prediction.ts";
+import type { VehiclePrediction } from "./vehicle-prediction.ts";
 import { CORRECTION_FADE_MS, VehicleCorrection } from "./vehicle-correction.ts";
 import { FallCheckpoints, type FallOrigin } from "./fall-checkpoints.ts";
 import { hear, type Speech } from "./speech.ts";
@@ -171,7 +172,7 @@ import type { MotionSource } from "./render/motion.ts";
 import { TOKEN_BYTES } from "../../shared/voice/packet.ts";
 import { CH_RELIABLE, CH_UNRELIABLE, type Connection } from "../../shared/net/transport.ts";
 import { EntityView, MAX_VIEW, POS_UNITS, VIEW_RING, ViewRing, dequantX, dequantY, readViewDelta, viewIndex, type MakePerson } from "../../shared/net/view.ts";
-import { BTN_AIR_REMOTE, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, MODE_SWIM, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
 import { REACT_RULES } from "../../shared/sim/react.ts";
 import { B_CHEST, ZONE_NONE } from "../../shared/anim/human.ts";
 import { quatNlerp } from "../../shared/math/quat.ts";
@@ -183,7 +184,7 @@ import { PredictionTrace } from "./diagnostics.ts";
 import { sampleTyres } from "./car-tyres.ts";
 import { CarCrashes } from "./car-crashes.ts";
 import { readCrash, type RoadImpact } from "../../shared/net/car-crash.ts";
-import { vehicleStep, stepVehicleBody, unpackVehiclePitch, unpackVehicleRoll, unpackVehicleSteering, unpackVehicleWheel, unpackVehicleGroundPitch, unpackVehicleGroundRoll, unpackVehicleRideOffset, vehicleRideGrounded, unpackVehicleGear, unpackVehicleRpm, vehicleShifting, unpackVehicleLightMode, unpackVehicleMissingPanels } from "../../shared/sim/vehicle-body.ts";
+import { unpackVehiclePitch, unpackVehicleRoll, unpackVehicleSteering, unpackVehicleWheel, unpackVehicleGroundPitch, unpackVehicleGroundRoll, unpackVehicleRideOffset, vehicleRideGrounded, unpackVehicleGear, unpackVehicleRpm, vehicleShifting, unpackVehicleLightMode, unpackVehicleMissingPanels } from "../../shared/sim/vehicle-words.ts";
 import { stepCreature, usesBite } from "../../shared/sim/creature-actions.ts";
 import { ACT_NONE, FISTS, actionOut, biteCost, poseHold, stepAction, suitButtons } from "../../shared/sim/weapon.ts";
 import { aimSeed, aimShot, scopeFitted, shotAim, stepAim, zeroUnits } from "../../shared/sim/aim.ts";
@@ -383,6 +384,12 @@ export class RemoteSample {
   tick = 0;
   /** The pose and the cues, packed as the server sent them. See `AnimState.pack` and `packCue`. */
   readonly anim = new Uint32Array(MAX_VIEW);
+  readonly tilt = new Float32Array(MAX_VIEW).fill(NaN);
+
+  pose(st: AnimState, i: number): void {
+    st.unpack(this.anim[i]!, this.cue[i]!, this.emote[i]!, this.react[i]!, this.stride[i]!);
+    if (Number.isFinite(this.tilt[i])) st.pitch = this.tilt[i]!;
+  }
   readonly cue = new Uint32Array(MAX_VIEW);
   /** A survivor's emote, packed as `AnimState.packEmote` does; 0 for none. */
   readonly emote = new Uint32Array(MAX_VIEW);
@@ -519,6 +526,7 @@ export interface CombatEvent {
   mine?: boolean;
   /** The entity that fired a shot: the body holding the weapon, or the vehicle whose gun it is. */
   shooter?: number;
+  barrel?: number;
   /** A structure whose barrel launched this numbered round. */
   mount?: number;
   /** A soul ball's (EVENT_BALL): the handle of the body that threw it (0 for none), and the tame's. */
@@ -617,8 +625,18 @@ export class ClientSession {
   supply: SupplyList = { tiers: [], classes: [], rows: [] };
   supplyVersion = 0;
   airSupport = emptyAirSupport();
-  readonly airCamera = Object.assign(new AirCamera(), { alphaOf: () => this.alpha });
-  private readonly feedView = airFeedView();
+  private camera: DroneCamera = new StandInCamera();
+  private readonly feedView: AirFeedView = { active: false, bay: 0, fuel: 0, signal: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, speed: 0 };
+
+  /** The drone this page flies (air-camera.ts), predicted once the vehicles' code has come and set from the last view then. */
+  get airCamera(): DroneCamera {
+    const make = DASH_CODE.code?.camera;
+    if (make && this.camera instanceof StandInCamera) {
+      this.camera = Object.assign(make(), { alphaOf: () => this.alpha });
+      this.camera.receive(this.airSupport, this.inputs, this.simTick);
+    }
+    return this.camera;
+  }
 
   /**
    * The drone this page flies, as its feed shows it (air-feed.ts): its bay, fuel and signal, its camera and its speed.
@@ -777,6 +795,10 @@ export class ClientSession {
   private firedTick = 0;
   /** The last tick its own body was felt bumping a wall, and the last it touched one at all. */
   private bumpTick = 0;
+  breachLaunchMount = -1;
+  breachLaunchTick = -100;
+  /** The next rendered frame takes the strongest breach impact since it last drew. */
+  breachShake = 0;
   private wallTick = -2;
   /** Oldest first. Shots.absorb takes the shots and blasts, then Feedback.absorb empties it. */
   readonly crashes = new CarCrashes();
@@ -882,7 +904,7 @@ export class ClientSession {
   private vehicleTrees: PredictedTrees | null = null;
   get predictedTrees(): PredictedTrees | null { return this.vehicleTrees; }
   private treeDriver = 0;
-  private saddleTrigger = 0;
+  saddleTrigger = 0;
   private nodeChunk = -1;
   private nodeRadius = NODE_RADIUS;
   /** The chunk a sight is on whose near nodes are held too (focusNodes), or -1. */
@@ -1338,14 +1360,25 @@ export class ClientSession {
    */
   private holdGround(): void {
     this.recenterNodes();
-    // Knocked down, the body lies where the server's ragdoll has it, and is predicted again once it gets up.
-    const held = !this.airCamera.id && this.groundHeld() && (this.own.mflags & MF_DOWN) === 0;
+    this.makeDrive();
+    // Knocked down, the body lies where the server's ragdoll has it, and is predicted again once it gets up. A vehicle is
+    // predicted once the vehicles' code has come.
+    const held = !this.airCamera.id && this.groundHeld() && (this.own.mflags & MF_DOWN) === 0 && (this.vehicleContacts !== null || !this.registry.vehicle[this.own.kind]);
     if (held && !this.predicting && this.latestSnapshot > 0 && this.latestSnapshot < this.simTick) {
       this.predicting = true;
       this.told.copy(this.own);
       this.reconcile(this.latestSnapshot, this.told);
     }
     this.predicting = held;
+  }
+
+  /** The own vehicle's trees and prediction, made once the vehicles' code has come. */
+  private makeDrive(): void {
+    const drive = DRIVE_CODE.code, world = this.world;
+    if (!drive || !world || this.vehicleContacts) return;
+    const reg = this.registry, field = this.nodeField;
+    this.vehicleTrees = drive.trees(world, reg, field);
+    this.vehicleContacts = drive.prediction(world, reg, () => drive.trees(world, reg, field), this.vehicleTrees);
   }
 
   /**
@@ -1527,6 +1560,8 @@ export class ClientSession {
       if (vehicle && isWheelVehicle(vehicle) && !isSkateboard(vehicle)) sampleTyres(out, n, vehicle.spec.wheelbase,
         id === this.driving && this.predicting ? this.own : null, sameSeat && !switched && !across ? a : null, i, b, j);
       out.anim[n] = attachment.anim[attachmentRow]!;
+      out.tilt[n] = sameSeat && !switched && !across && this.registry.tamedMove[out.kind[n]!]?.breach && !((a!.cue[i]! | b.cue[j]!) & (CUE_DEAD | CUE_OUT))
+        ? blendPitch(a!.anim[i]!, b.anim[j]!, k, out.anim[n]!) : NaN;
       out.cue[n] = attachment.cue[attachmentRow]!;
       out.emote[n] = sameSeat && !switched && !across ? emoteAt(a!.emote[i]!, b.emote[j]!, at, b.tick) : attachment.emote[attachmentRow]!;
       out.react[n] = attachment.react[attachmentRow]!;
@@ -1692,15 +1727,19 @@ export class ClientSession {
     // This body's own punch this tick, for the action step.
     let punch = -1;
     this.world!.fields = this.fields ? this.fields.near(t) : null;
+    // Before the vehicles' code comes a vehicle is not predicted: it stands where the server last put it.
+    const drive = DRIVE_CODE.code;
     if (vehicle) {
-      this.contactBefore.copy(this.own);
-      this.vehicleTrees?.begin(t, this.treeDriver);
-      if (!this.vehicleContacts?.stepTowing(t, this.own, inp.moveX[i]!, inp.moveZ[i]!, buttons, vehicle, pilot, this.vehicleTrees ?? undefined)) {
-        stepVehicleBody(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, buttons, vehicle, TICK_DT, inp.yaw[i]!, pilot, this.vehicleTrees ?? undefined, inp.pitch[i]!);
+      if (drive) {
+        this.contactBefore.copy(this.own);
+        this.vehicleTrees?.begin(t, this.treeDriver);
+        if (!this.vehicleContacts?.stepTowing(t, this.own, inp.moveX[i]!, inp.moveZ[i]!, buttons, vehicle, pilot, this.vehicleTrees ?? undefined)) {
+          drive.step(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, buttons, vehicle, TICK_DT, inp.yaw[i]!, pilot, this.vehicleTrees ?? undefined, inp.pitch[i]!);
+        }
+        const fresh = !replay && this.treeDriver !== 0 && isWheelVehicle(vehicle) && !isSkateboard(vehicle);
+        if (fresh && drive.report.crash) this.crashes.add({ ...drive.report.crash, tick: t, car: this.treeDriver, other: 0, kind: this.own.kind });
+        this.vehicleContacts?.step(t, this.contactBefore, this.own, vehicle, fresh ? this.crashes : undefined);
       }
-      const fresh = !replay && this.treeDriver !== 0 && isWheelVehicle(vehicle) && !isSkateboard(vehicle);
-      if (fresh && vehicleStep.crash) this.crashes.add({ ...vehicleStep.crash, tick: t, car: this.treeDriver, other: 0, kind: this.own.kind });
-      this.vehicleContacts?.step(t, this.contactBefore, this.own, vehicle, fresh ? this.crashes : undefined);
     }
     // Any vehicle seat slot other than 0 holds the body still, as the server does (server/game.ts).
     else if (resting && bedCarriesBody(this.ownEmote)) stillJet(this.own);
@@ -1716,6 +1755,13 @@ export class ClientSession {
       this.world!.blockers = null;
       this.bumped(t);
       this.meetVehicles(t, p);
+      if (p.breach && stepOut.jumped && this.footBefore.mode === MODE_SWIM) {
+        this.breachLaunchMount = this.driving;
+        this.breachLaunchTick = t;
+      }
+      if (!replay && p.breach && (stepOut.breachFlop || stepOut.breachHit > 0)) {
+        this.breachShake = Math.max(this.breachShake, p.breach.raw.viewShake);
+      }
     } else {
       if (!atDoor(this.own.seatSlot)) this.own.yaw = inp.yaw[i]!;
       stillJet(this.own);
@@ -2574,14 +2620,14 @@ export class ClientSession {
       // metres it had gone if it has ended. One with no speed is a shot that ended `ended` metres along its way.
       let last = 0;
       for (let n = r.u8(); n > 0 && !r.overflow; n--) {
-        readBolt(r, last);
+        readBolt(r, last, this.registry.saddleAmmo);
         last = bolt.ammo;
         const def = this.registry.defs[bolt.ammo];
         // A round of no ammunition this client knows: the message is not what it seems, and no more of it is read.
         if (r.overflow || def?.type !== "item" || !def.ammo) break;
         const speed = this.registry.ammoSpeed[bolt.ammo]! * bolt.speed;
         const shooter = bolt.shooter >= 0 ? bolt.shooter : undefined;
-        if (speed > 0) this.events.push({ ...ev, kind: EVENT_SHOT, x: bolt.x, y: bolt.y, z: bolt.z, item: bolt.ammo, flies: true, vx: bolt.dx * speed, vy: bolt.dy * speed, vz: bolt.dz * speed, back: bolt.back, silenced: bolt.silenced, far: bolt.ended, wet: bolt.wet, mine: bolt.mine, shooter });
+        if (speed > 0) this.events.push({ ...ev, kind: EVENT_SHOT, x: bolt.x, y: bolt.y, z: bolt.z, item: bolt.ammo, flies: true, vx: bolt.dx * speed, vy: bolt.dy * speed, vz: bolt.dz * speed, back: bolt.back, silenced: bolt.silenced, far: bolt.ended, wet: bolt.wet, mine: bolt.mine, shooter, barrel: bolt.barrel });
         else this.events.push({ ...ev, kind: EVENT_SHOT, x: bolt.x, y: bolt.y, z: bolt.z, item: bolt.ammo, vx: bolt.x + bolt.dx * bolt.ended, vy: bolt.y + bolt.dy * bolt.ended, vz: bolt.z + bolt.dz * bolt.ended, silenced: bolt.silenced, mine: bolt.mine, shooter });
       }
       this.trimEvents();
@@ -2805,9 +2851,9 @@ export class ClientSession {
     const nodes = field ? { nodes: field.store, farNodes: { nodes: field.source, held: (c: number) => field.isLoaded(c), gone: (c: number) => this.nodeGone.get(c), changes: this.nodeChanges!, city: () => this.world?.city?.statics ?? this.nodeCity(), ground: hf } } : {};
     // The file's dims, which say where the map sits on the lattice as the welcome's do not.
     this.world = { mapId, tideEyes: this.opts.tideEyes, ...(this.opts.orbs?.length ? { orbs: this.opts.orbs } : {}), dims: hf.dims, hf, structs: new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts), far, ...nodes, ...(reg.motion.some((t) => t !== null) ? { motion: this.motionSource } : {}), ...(this.opts.landmarks?.length ? { landmarks: this.opts.landmarks } : {}), ...(this.opts.tops ? { tops: { tops: this.opts.tops, ...(this.opts.cityMaker ? { maker: this.opts.cityMaker } : {}), ...(this.opts.held ? { rows: this.opts.held, kinds: this.opts.held.kinds } : {}) } } : {}) };
-    this.vehicleTrees = new PredictedTrees(this.world, reg, field);
+    this.vehicleTrees = this.vehicleContacts = null;
+    this.makeDrive();
     this.startCity(this.arrived);
-    this.vehicleContacts = new VehiclePrediction(this.world, reg, () => new PredictedTrees(this.world!, reg, field), this.vehicleTrees);
     this.recenterNodes();
     this.move = move;
     this.ownPrev.copy(this.own);
@@ -3550,6 +3596,7 @@ export class ClientSession {
         if (was === 0) continue;
         if (told && (was !== now || hpWas !== Math.fround(hp))) told(was, now, rows!.x[slot]!, rows!.y[slot]!, rows!.z[slot]!, hpWas, hp, -1);
         structs.put(chunk, slot, now, rows!.x[slot]!, rows!.y[slot]!, rows!.z[slot]!, rows!.yaw[slot]!, row.owner, hp, version, PUT_AS_IS);
+        if (kind !== 0 && (row.screenSource || rows!.screenSource)) rows!.setScreenSource(slot, row.screenSource);
         if (kind !== 0 && (row.mountOnline || rows!.mountOnline)) rows!.setMountOnline(slot, row.mountOnline);
         if (kind !== 0 && (row.phaseTick !== undefined || rows!.phaseTick)) rows!.setPhaseTick(slot, row.phaseTick);
         continue;
@@ -3573,6 +3620,7 @@ export class ClientSession {
       if (told && (was !== kind || hpWas !== Math.fround(hp))) told(was, kind, x, y, z, hpWas, hp, -1);
       structs.put(chunk, slot, kind, x, y, z, yaw, row.owner, hp, version, fr, row.k0, row.k1);
       const table = structs.chunks[chunk]!;
+      if (row.screenSource || table.screenSource) table.setScreenSource(slot, row.screenSource);
       if (row.mountOnline || table.mountOnline) table.setMountOnline(slot, row.mountOnline);
       if (row.phaseTick !== undefined || table.phaseTick) table.setPhaseTick(slot, row.phaseTick);
       // A frame is its rows' owner's.

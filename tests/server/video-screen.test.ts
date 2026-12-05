@@ -81,15 +81,15 @@ test("the world sends the screens on a welcome and again only when the item chan
   expect(sent.length).toBe(1);
   const manifest = lib.view().manifestId;
   // Every type is sent: the ball on the Strip from the library's birth; with no channel of their own the others are dark.
-  const dark = { manifest, show: SHOW_SCENES, flags: SCREEN_FACING | SCREEN_FILL, clip: NO_CLIP, start: 0, next: NO_CLIP, scene: -1, channel: NO_CHANNEL, epoch: 0 };
-  expect(sent[0]).toEqual([{ manifest, show: SHOW_VIDEO, flags: SCREEN_FACING | SCREEN_FILL, clip: 0, start: birth, next: 1, scene: -1, channel: 0, epoch: birth }, ...SCREENS.slice(1).map(() => dark)]);
+  const dark = { wall: startTick(birth, wall, 0), manifest, show: SHOW_SCENES, flags: SCREEN_FACING | SCREEN_FILL, clip: NO_CLIP, start: 0, next: NO_CLIP, scene: -1, channel: NO_CHANNEL, epoch: 0 };
+  expect(sent[0]).toEqual([{ wall: startTick(birth, wall, 0), manifest, show: SHOW_VIDEO, flags: SCREEN_FACING | SCREEN_FILL, clip: 0, start: birth, next: 1, scene: -1, channel: 0, epoch: birth }, ...SCREENS.slice(1).map(() => dark)]);
 
   lib.edit(null, (doc) => ((doc.screens[0] = { ...doc.screens[0]!, sound: true }), null));
   wall += LIBRARY_CHECK_MS;
   feed.poll(wall, false);
   h.run(200);
   expect(sent.length).toBe(2);
-  expect(sent[1]![0]).toEqual({ manifest, show: SHOW_VIDEO, flags: SCREEN_FACING | SCREEN_FILL | SCREEN_SOUND, clip: 0, start: birth, next: 1, scene: -1, channel: 0, epoch: birth });
+  expect(sent[1]![0]).toEqual({ wall: feed.states[0]!.wall, manifest, show: SHOW_VIDEO, flags: SCREEN_FACING | SCREEN_FILL | SCREEN_SOUND, clip: 0, start: birth, next: 1, scene: -1, channel: 0, epoch: birth });
 
   // The same item a few seconds on is no news, whatever the ticks did meanwhile.
   for (let s = 0; s < 4; s++) {

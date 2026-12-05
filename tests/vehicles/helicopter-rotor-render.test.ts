@@ -5,7 +5,7 @@ import { rotorOf } from "../../client/core/render/detailtext.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { MAX_ROTOR_CARDS, RotorBlur, rotorPassages } from "../../client/core/render/rotor-blur.ts";
 import { quatRotate } from "../../shared/math/quat.ts";
-import { validateVehicleDefinition } from "../../shared/sim/vehicle.ts";
+import { validateVehicleDefinition } from "../../shared/sim/vehicle-checks.ts";
 
 const main = HELICOPTER_VEHICLE.rotors[0]!, tail = HELICOPTER_VEHICLE.rotors[1]!;
 const identity = new Float64Array([0, 0, 0, 1]);

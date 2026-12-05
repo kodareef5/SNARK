@@ -3,7 +3,8 @@
 // for each sector's (shared/world/heightfield.ts). Before anything is drawn: the head and its landmarks' definitions,
 // which the welcome's registry holds. Then the ground of the sectors within reach of the body and the overviews they lie
 // in, which the first frame waits for and which come alone (firstFrameParts says which, for the loader and for the map's
-// build). Then, while the game is played, the parts the page wants (map-want.ts) from where the body is and is heading,
+// build); where the page can guess the body's place before the welcome, they are asked for as the head comes. Then the
+// other overviews within FIRST_REACH at once, nearest first, and while the game is played, the parts the page wants (map-want.ts) from where the body is and is heading,
 // the camera, a sight's focus and the map screen (those two for WANT_HOLD ms after they go), looked at again each
 // LOOK_EVERY ms and as parts come, nearest first:
 // the overviews, ground and statics within RING and the statics a chunk the server sent waits for, then the overviews
@@ -32,8 +33,8 @@ import { MapWater } from "../../shared/world/water.ts";
 import { DEFAULT_TIER, tierOf } from "./assets/tiers.ts";
 import { fetchBytes, within, type Get } from "./fetched.ts";
 import { HeldTops } from "./render/blocks.ts";
-import { everywhere, firstFrameParts, overviewOf, partDistance, squareKey } from "./map-first.ts";
-export { FIRST_REACH, firstFrameParts } from "./map-first.ts";
+import { everywhere, firstFrameParts, overviewOf, partDistance, soonParts, squareKey } from "./map-first.ts";
+export { FIRST_REACH, firstFrameParts, soonParts } from "./map-first.ts";
 import { HeldStatics } from "./map-statics.ts";
 import { KEEP_PAST, Lingering, PartBoxes, ROAD_REACH, Wanted, centresOf, tierWant, type Centre, type Reach, type WantFrom } from "./map-want.ts";
 export { ROAD_REACH } from "./map-want.ts";
@@ -354,6 +355,11 @@ export interface LoaderOptions {
    * they are looked at as parts come and when MapLoader.look is called, and nothing a focus wanted outlasts it (WANT_HOLD).
    */
   readonly every?: (ms: number) => Promise<void>;
+  /**
+   * Where the body is likely to be, from what the page knew before it joined: the ground and overviews its first frame
+   * would wait for there are asked for as soon as the head is in, and it stands for the body until the session has one.
+   */
+  readonly near?: (head: MapHead) => { readonly x: number; readonly z: number } | null;
 }
 
 /** An error's message. */
@@ -466,6 +472,10 @@ export class MapLoader {
   private heldBack: () => boolean = () => false;
   private where: () => Place | null = () => null;
   private last: { x: number; z: number; vx: number; vz: number } | null = null;
+  /** Where the page guessed the body would be before it had one (LoaderOptions.near). */
+  private guess: Place | null = null;
+  /** The parts under way that something waits for (must), each once. */
+  private readonly musts = new Map<MapPart, Promise<void>>();
 
   private constructor(asker: Asker, opts: LoaderOptions, at: (p: MapPart) => string, staged: StagedMap) {
     this.asker = asker;
@@ -497,6 +507,12 @@ export class MapLoader {
     const head = got.value;
     const loader = new MapLoader(asker, opts, (p) => base + p.name, new StagedMap(head));
     const first = head.parts.filter((p) => everywhere(head, p));
+    const near = opts.near?.(head);
+    if (near && Number.isFinite(near.x) && Number.isFinite(near.z)) {
+      loader.guess = { x: near.x, z: near.z, vx: 0, vz: 0 };
+      // Nothing waits for these yet: a part that fails is asked for again by whoever waits for it.
+      for (const p of firstFrameParts(head, near.x, near.z)) if (!first.includes(p)) void loader.must(p).catch(() => {});
+    }
     let next = 0;
     const lane = async (): Promise<void> => {
       for (let k = next++; k < first.length; k = next++) await loader.must(first[k]!);
@@ -531,6 +547,9 @@ export class MapLoader {
     this.arriving = then.arriving;
     this.followed = true;
     this.look();
+    // The overviews within FIRST_REACH the page still wants come at once after it, nearest first, beside what the look asked for.
+    const now = this.place();
+    if (!this.heldBack()) for (const p of soonParts(head, now.x, now.z)) if (this.want.parts.has(p) && !this.came.has(p) && !this.going.has(p)) void this.must(p).catch(() => {});
     void this.followRoads();
     if (this.every) void this.followWant(this.every);
   }
@@ -758,6 +777,7 @@ export class MapLoader {
       return at;
     }
     if (this.last) return this.last;
+    if (this.guess) return this.guess;
     const head = this.staged.head;
     const spawn = head.spawns[0] ?? { x: (head.dims.chunksX * CHUNK_SIZE) / 2, z: (head.dims.chunksZ * CHUNK_SIZE) / 2 };
     return { x: spawn.x, z: spawn.z, vx: 0, vz: 0 };
@@ -789,7 +809,7 @@ export class MapLoader {
     let best: MapPart | null = null;
     let least = Infinity;
     for (const [p, far] of this.want.parts) {
-      if (this.came.has(p) || this.going.has(p) || this.waiting.has(p) || this.broken.has(p)) continue;
+      if (this.came.has(p) || this.going.has(p) || this.waiting.has(p) || this.broken.has(p) || this.musts.has(p)) continue;
       // Nothing the statics round the body wait for shares the link with the tops.
       if (p.kind === "tops" && !this.handedOnce) continue;
       const off = Math.min(far, this.off(p));
@@ -799,16 +819,23 @@ export class MapLoader {
     }
     // A sector asked for once goes after what is urgent and before the rest.
     for (const p of this.held.asked.keys()) {
-      if (this.came.has(p) || this.going.has(p) || this.waiting.has(p) || this.broken.has(p) || this.want.parts.has(p)) continue;
+      if (this.came.has(p) || this.going.has(p) || this.waiting.has(p) || this.broken.has(p) || this.musts.has(p) || this.want.parts.has(p)) continue;
       const rank = 0.5e6 + this.off(p);
       if (rank < least) [best, least] = [p, rank];
     }
     return best;
   }
 
-  /** Part `p` asked for until it comes, and taken in. */
-  private async must(p: MapPart): Promise<void> {
-    for (let got = await this.ask(p); got !== 0; got = await this.ask(p)) await this.wait(got);
+  /** Part `p` asked for until it comes, and taken in; once, however many wait for it. */
+  private must(p: MapPart): Promise<void> {
+    let under = this.musts.get(p);
+    if (!under) {
+      under = (async () => {
+        for (let got = await this.ask(p); got !== 0; got = await this.ask(p)) await this.wait(got);
+      })().finally(() => this.musts.delete(p));
+      this.musts.set(p, under);
+    }
+    return under;
   }
 
   /**

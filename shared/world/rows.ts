@@ -22,6 +22,7 @@
 // from the last keyed row's anchor and level, unturned, a step running along its own direction. A height is told from the
 // last height, a frame's level 0 or a free row's. A key's class and layer are its kind's form's.
 
+import { readSource, writeSource } from "../video/source.ts";
 import type { Registry } from "../content/registry.ts";
 import { STRUCT_UNITS } from "../coords.ts";
 import { type BitReader, type BitWriter, Named } from "../net/codec.ts";
@@ -54,11 +55,12 @@ const DEF_BITS = 1 + 1 + 64 + HEIGHT_BITS + 17 + 1 + 40;
 /** The most bits one row takes: a keyed row far from the last, in a frame defined with it. A free row takes 201. */
 export const ROW_BITS_MOST = HEAD_BITS + 2 + 1 + 20 + 1 + 1 + 40 + DEF_BITS + 2 + 4 * FAR_BITS + 1 + LEVEL_BITS + 1 + 3 + OWNER_BITS + HEALTH_BITS;
 
-/** Network rows can carry a phase transition clock and a mount switch. */
-export const NET_ROW_BITS_MOST = ROW_BITS_MOST + 34;
+/** A named network row can carry its transition clock, mount switch and screen source. */
+export const NET_ROW_BITS_MOST = ROW_BITS_MOST + 34 + 35;
 
 export interface RowOptions {
   readonly phaseKinds?: TekWallKinds;
+  readonly screenKinds?: ReadonlySet<number>;
   readonly mountKinds?: ReadonlySet<number>;
   /** A kind as the bytes hold it, by runtime kind, and the reverse with 0 for a kind that is gone. A message holds runtime kinds. */
   readonly kindOut?: Uint16Array;
@@ -69,11 +71,13 @@ export interface RowOptions {
 
 /** Network rows can name live device state by kind. Saved rows use the fixture record. */
 export function networkRowOptions(reg: Registry): RowOptions {
+  const screenKinds = new Set<number>();
   const mountKinds = new Set<number>();
   reg.defs.forEach((def, kind) => {
+    if (def?.type === "structure" && def.device && def.screen) screenKinds.add(kind);
     if (def?.type === "structure" && def.mount) mountKinds.add(kind);
   });
-  return { phaseKinds: tekWallKinds(reg.index), mountKinds };
+  return { phaseKinds: tekWallKinds(reg.index), mountKinds, screenKinds };
 }
 
 /** The direction a whole side along which is this difference, or -1. */
@@ -107,6 +111,8 @@ export class RowCoder {
   /** The frame this row defined, or null. */
   def: FrameDef | null = null;
   phaseTick?: number;
+  screenSource = 0;
+  private readonly screenKinds?: ReadonlySet<number>;
   mountOnline = false;
   private readonly mountKinds?: ReadonlySet<number>;
   private readonly phaseKinds?: TekWallKinds;
@@ -152,6 +158,7 @@ export class RowCoder {
     this.forms = forms;
     this.phaseKinds = opts.phaseKinds;
     this.mountKinds = opts.mountKinds;
+    this.screenKinds = opts.screenKinds;
     this.maxHp = maxHp;
     this.kindOut = opts.kindOut ?? null;
     this.kindIn = opts.kindIn ?? null;
@@ -284,6 +291,7 @@ export class RowCoder {
       if (tick !== undefined) w.u32(tick);
     }
     if ((!stays || swapped) && this.mountKinds?.has(kind)) w.bool(t.mountOnline?.has(s) === true);
+    if ((!stays || swapped) && this.screenKinds?.has(kind)) writeSource(w, t.screenSource?.get(s) ?? 0);
   }
 
   private writeHeight(w: BitWriter, y: number): void {
@@ -426,6 +434,7 @@ export class RowCoder {
     this.kind = this.saved = this.owner = 0;
     this.phaseTick = undefined;
     this.mountOnline = false;
+    this.screenSource = 0;
     this.def = null;
     if (form === ROW_EMPTY) return;
     if (form === ROW_IN_PLACE) {
@@ -444,6 +453,7 @@ export class RowCoder {
     if (!this.full) this.hp = this.exact || this.owner === 0 ? r.f32() : r.bits(8);
     if (this.phaseKinds && isTekWall(this.phaseKinds, kind) && r.bool()) this.phaseTick = r.u32();
     if (this.mountKinds?.has(kind)) this.mountOnline = r.bool();
+    if (this.screenKinds?.has(kind)) this.screenSource = readSource(r);
     if (form !== ROW_KEYED) return;
     // readKey set it.
     const def = this.def as FrameDef | null;

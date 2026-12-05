@@ -5,6 +5,7 @@ import { fetchBytes, fetchContent, nextTask, withLandmarks } from "../../../clie
 import { MapLoader } from "../../../client/core/mapload.ts";
 import { Camera } from "../../../client/core/render/camera.ts";
 import "../../../client/core/render/city-late.ts";
+import "../../../client/core/effects-late.ts";
 import { Scene, type RenderWorld } from "../../../client/core/render/scene.ts";
 import { giveSky } from "../../../client/core/render/sky.ts";
 import { RemoteSample } from "../../../client/core/session.ts";

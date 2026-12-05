@@ -6,7 +6,7 @@ import type { HudModel } from "../hud.ts";
 import type { ClientSession } from "../session.ts";
 import { ConsoleState, KEY_CONSOLE_DONE, KEY_CONSOLE_INPUT } from "./console.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
-import { buildFeed } from "../hud/air-feed.ts";
+import { DASH_CODE } from "../dash-load.ts";
 import { ChatState, KEY_CHAT_INPUT, KEY_CHAT_OPEN, KEY_CHAT_SEND, KEY_CHAT_TAG } from "./chat.ts";
 import { buildCombat } from "./combat.ts";
 import { buildHud, chatBand, hotbarCell, hotbarLeft, hotbarTop } from "./hud.ts";
@@ -17,7 +17,7 @@ import { Settings } from "../settings.ts";
 import { buildOverhead } from "./tame.ts";
 import type { Screen, ScreenCtx, ScreenRow } from "./screen.ts";
 import { SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL } from "../../../shared/net/protocol.ts";
-import { inCreator } from "./creator.ts";
+import { inCreator } from "./creator-base.ts";
 
 /** The keys that turn a focused control: left and right a step, Home and End to its ends. */
 const ARROWS = ["ArrowLeft", "ArrowRight", "Home", "End"];
@@ -64,6 +64,7 @@ export class GameUi {
   /** The debug bar (debug/debug.ts), which the app fetches once Settings.debug is first on; null until then. */
   debug: import("../debug/debug.ts").DebugBar | null = null;
   flyer = false;
+  swimmer = false;
   /** A piece is being built, or a vehicle set down: the touch cluster is then the builder's. The app sets both. */
   building = false;
   placing = false;
@@ -536,7 +537,7 @@ export class GameUi {
       // A finger's zones lie under the whole HUD while the body is being played.
       const play = plan !== null && this.touchPlay !== null && session !== null && controls && this.playingField;
       this.ctx.touchHelp = play && !this.openedField() && !this.settings.playControls && !hud.prompt &&
-        !this.placing && !this.building && !this.flyer && !hud.vehicle?.active && !session?.airSupport.flight &&
+        !this.placing && !this.building && !this.flyer && !this.swimmer && !hud.vehicle?.active && !session?.airSupport.flight &&
         !this.touchPlay!.stick && !this.touchPlay!.action;
       if (play) {
         this.touchPlay!.floatingPad = this.settings.floatingPad;
@@ -545,7 +546,7 @@ export class GameUi {
       }
       if (session?.airSupport.flight && controls && !this.dead) {
         // The drone's feed and its tracking boxes stand in for the HUD (hud/air-feed.ts).
-        buildFeed(f, hud, this.inputDevice);
+        DASH_CODE.code?.buildFeed(f, hud, this.inputDevice);
         if (play) this.touchShown = layer!.touchDrone(this.frame, this.touchPlay!);
         this.buildPlay(f, session, hud);
         return;
@@ -573,7 +574,7 @@ export class GameUi {
         this.touchPlay.tools = this.settings.playControls;
         this.touchShown = layer!.touchBar(f, this.touchPlay, plan.mic);
         const slots = hud.hotbar.length;
-        if (play) this.touchShown |= layer!.touchControls(f, this.touchPlay, hud, this.placing ? "placing" : this.building ? "building" : this.flyer ? "flyer" : "foot", slots ? hotbarLeft(f, slots) + slots * (hotbarCell(f, slots) + 3) - 3 : 0, slots ? hotbarTop(f, slots) : f.height, this.settings.minimap ? f.top + 12 + plan.map : 0, this.creatureAhead, !this.thumbsCovered());
+        if (play) this.touchShown |= layer!.touchControls(f, this.touchPlay, hud, this.placing ? "placing" : this.building ? "building" : this.flyer ? "flyer" : this.swimmer ? "swimmer" : "foot", slots ? hotbarLeft(f, slots) + slots * (hotbarCell(f, slots) + 3) - 3 : 0, slots ? hotbarTop(f, slots) : f.height, this.settings.minimap ? f.top + 12 + plan.map : 0, this.creatureAhead, !this.thumbsCovered());
       }
       if (controls && session) this.buildPlay(f, session, hud);
     } else if (this.creating) this.chat.close();

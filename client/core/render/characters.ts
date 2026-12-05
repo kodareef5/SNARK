@@ -1,7 +1,6 @@
 import { makeHandle } from "../../../shared/ids.ts";
 import { copySkateMotion, type SkateMotionState } from "../../../shared/sim/skate-state.ts";
-import { SkateBlend } from "../../../shared/anim/skate-rig.ts";
-import { skateDeckRotation } from "../../../shared/anim/skate.ts";
+import type { SkateBlend } from "../../../shared/anim/skate-rig.ts";
 import { caughtStrikeTick } from "./strike-contact.ts";
 import { ownArms, ownSeatArms, PunchGuard } from "./own-arms.ts";
 import { ImpactSprings } from "./impact-springs.ts";
@@ -19,14 +18,13 @@ import type { SpeciesDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { Pose, sampleClip, type Clip } from "../../../shared/anim/clip.ts";
 import { conformCreature } from "../../../shared/anim/ground-conform.ts";
-import { createMountMotion, mountPose, type MountMotionRole } from "../../../shared/anim/mount.ts";
-import { occupantPose, poseSeated, seatBody, seatOrigin, type OccupantSeat } from "../../../shared/anim/occupant.ts";
+import type { MountMotionRole } from "../../../shared/anim/mount.ts";
+import type { OccupantSeat } from "../../../shared/anim/occupant.ts";
+import { mountOrigin, poseImpaled, poseSitting } from "../../../shared/anim/seated.ts";
 import { toward } from "../../../shared/anim/ik.ts";
-import { seatFit } from "../../../shared/anim/seat-fit.ts";
 import { JACK_HAUL, JACK_WIND, JACKED_OUT, reactAge, reactFrames, seatMoveOf, facingOf, LIE_STEPS, LIE_STEP_COUNT, RISE_STEP_BASE, lyingStep, lyingStepTurn, REACT_CREATURE_DOWN, REACT_DIRS, REACT_FALL, reactKind, stepShare } from "../../../shared/anim/reactions.ts";
-import { fitSeatControls } from "../../../shared/anim/seat-controls.ts";
 import { vehicleRotation, type VehicleFrame } from "../../../shared/sim/vehicle-frame.ts";
-import { vehicleDoor } from "../../../shared/sim/vehicle-body.ts";
+import { vehicleDoor } from "../../../shared/sim/vehicle-panels.ts";
 import type { Seat } from "../../../shared/sim/seats.ts";
 import { isAircraft, isSkateboard, isBoatVehicle, isWheelVehicle, type VehicleDefinition } from "../../../shared/sim/vehicle.ts";
 import { quatAxis, quatMul, quatNlerp, quatRotate } from "../../../shared/math/quat.ts";
@@ -34,8 +32,8 @@ import { TAU } from "../../../shared/math/scalar.ts";
 import { B_FINGERS_R, B_HEAD, B_HIPS, B_NECK, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_CHEST, SOCKET_EYE, HUMAN, HUMAN_BONES, HUMAN_PLANT, SLOT_COUNT, SLOT_HEAD, SLOT_FEET, SLOT_HANDS, SLOT_LEGS, SLOT_NAMES, SLOT_TORSO } from "../../../shared/anim/human.ts";
 import { WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
 import { cutMesh } from "../../../shared/people/cuts.ts";
-import { RiderSoles, soleOffsets } from "../../../shared/anim/rider-soles.ts";
-import { RiderGrips } from "../../../shared/anim/rider-grips.ts";
+import type { RiderSoles } from "../../../shared/anim/rider-soles.ts";
+import type { RiderGrips } from "../../../shared/anim/rider-grips.ts";
 import { BEARD_STYLES, HAIR_STYLES, LOOK_BEARD, LOOK_BEARD_LENGTH, LOOK_BODY_BYTES, LOOK_BYTES, LOOK_HAIR, LOOK_HAIR_LENGTH, LOOK_SEX, REGION_MAIN, REGION_SECOND, REGION_TRIM, SEX_IDS, defaultLook, lookColors, lookJoints, plantLookFeet, lookScales } from "../../../shared/anim/look.ts";
 import { EMOTES, EMOTE_GROUP, emoteClipId, emoteOf } from "../../../shared/anim/emotes.ts";
 import { AnimState, CUE_TORPOR, DIR_STEPS, HumanAnim, PITCH_STEPS, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, advanceHuman, humanPose, launcherReloadShare, standsToTurn, trailShift } from "../../../shared/anim/pose.ts";
@@ -43,18 +41,18 @@ import type { Planted, PlantTable } from "./planted.ts";
 import { PLANT_DROP, PLANT_EASE, PLANT_HOLD, PLANTING } from "./planting.ts";
 import { ROUND_HELD, ROUND_SLIDE } from "../../../shared/anim/launcher-pose.ts";
 import { wield } from "../../../shared/anim/wield.ts";
-import { HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
+import { HELD_MUZZLE, HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
 import { handsAt } from "../../../shared/anim/hold.ts";
 import { ACT_COOL, ACT_NONE, ACT_RELOAD, HOLD_CARRY, POSE_BALL } from "../../../shared/sim/weapon.ts";
 import { sportCenter } from "../../../shared/anim/sport-throw.ts";
 import { castAt, castAway } from "../../../shared/anim/ball-cast.ts";
-import { JET_BOOST, MODE_FLYER, MODE_SWIM, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
+import { JET_BOOST, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
 import { Solved, boneToModel, solve, type Skeleton } from "../../../shared/anim/skeleton.ts";
-import { CreatureAnim, advanceCreature, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
+import { CreatureAnim, advanceCreature, aquaticRotation, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
 import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../../../shared/pitbull.ts";
 import { buildRig, buildRigs, type Rig, type PlantLeg } from "../../../shared/anim/rigs.ts";
-import { fallenPose, blendFromFall } from "../../../shared/anim/human-fall.ts";
+import { fallenPose, blendFromFall } from "../../../shared/anim/fall-pose.ts";
 import { BODY_REACH } from "../../../shared/anim/zones.ts";
 import type { Pack, PackRig, PackGrip } from "../../../shared/pack/pack.ts";
 import type { CollisionWorld } from "../../../shared/world/collide.ts";
@@ -65,25 +63,25 @@ import { Faces, type MadeHead } from "./faces.ts";
 import { HAIR_ROWS, HairMotion } from "./hair-motion.ts";
 import { FACE_EYE_L, FACE_EYE_R, FACE_JAW, FACE_LID_L, FACE_LID_R, FACE_ROWS, PIVOT_EYE_L, PIVOT_EYE_R, PIVOT_JAW } from "../../../shared/people/faces.ts";
 import { HAIR_STAGES, NO_CLOCK, lengthAt, stageMesh, stageOf, underHat } from "../../../shared/people/hair.ts";
-import { Corpses, type Corpse, type HumanFall } from "../ragdoll.ts";
+import { bodiesFor, StandInBodies, type Bodies, type Corpse, type HumanFall } from "../ragdoll-load.ts";
 import type { CorpseMotion } from "../../../shared/net/corpse.ts";
 import type { RemoteSample } from "../session.ts";
 import type { ShotSource } from "../emitters.ts";
+import { SOURCE_SADDLE } from "../shot-kinds.ts";
 import type { Camera } from "./camera.ts";
 import { nearestColour, REGION_BASE } from "../../../shared/pack/palette.ts";
-import { RIDER_TARGET_FLOATS, RIDER_SOLES, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT, fitRiderControls } from "../../../shared/anim/rider-controls.ts";
+import { RIDER_TARGET_FLOATS, RIDER_SOLES, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT } from "../../../shared/anim/rider-targets.ts";
 import { anchorFrame, riderTargets, saddleSeat, seatFrame } from "../../../shared/anim/seat.ts";
 import { GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../../../shared/sim/entities.ts";
 import { BONE_FLOATS, DRAW_HEAT_SHIFT, DRAW_NEAR, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_PRINTED, DRAW_SKINNED, HEAT_COLD, HEAT_WARM, HEAT_WORLD, MAX_BONES, MAX_SKINNED, type FramePacket, type InstanceWriter } from "./packet.ts";
 import { Layers, corpseWanted, layerWanted } from "./layers.ts";
 import { MARINE_STORIES, ROAD_STORIES, WEAR_KEY, wearOf } from "./wear.ts";
-import { TireContacts } from "./tire-contact.ts";
 import { FallingDoors } from "./falling-doors.ts";
 import { Windscreens } from "./windscreens.ts";
-import { RotorBlur } from "./rotor-blur.ts";
 import { CameraBody } from "../camera-body.ts";
-import { ThrusterPlumes } from "./thruster-plumes.ts";
-import { PatrolLights } from "./patrol-lights.ts";
+import { RIDE_CODE, type RideCards, type RideCode } from "../ride-load.ts";
+import { askVehicles } from "../vehicle-load.ts";
+import type { PackDetails } from "../../../shared/pack/details.ts";
 import { solidOf } from "../../../shared/sim/vehicle-movers.ts";
 import { sortU32 } from "../../../shared/sort.ts";
 import { shimmerSwell } from "./shimmer-glsl.ts";
@@ -262,8 +260,9 @@ export function seatScratch(): VehicleSeatPose {
 }
 
 interface BodySet {
-  soles: Map<number, readonly number[]>;
-  neutralSoles: Map<number, Float64Array>;
+  /** Each sole calibration of the rig, by pack mesh, and those that fit worked out once the riders' code comes (solesOf). */
+  solePoints: readonly (readonly [number, readonly number[]])[];
+  fitSoles?: { soles: Map<number, readonly number[]>; neutral: Map<number, Float64Array> };
   grips: Map<number, PackGrip>;
   /** Pack mesh per body slot, -1 where there is none. */
   slots: Int32Array;
@@ -424,12 +423,14 @@ class Stride extends Gait {
   form = -1;
   kind = 0;
   riderProfile = 0;
+  tiltedStand: Solved | null = null;
+  tiltedFrame = -1;
   /** Metres a seated pose's hips sink below its seat's anchor, and shift along its side and forward (shared/anim/seat-fit.ts). */
   seatDrop = 0;
   seatSide = 0;
   seatAhead = 0;
   exit?: { seat: VehicleSeatPose; word: number; end: number; generation: number };
-  readonly soles = new RiderSoles();
+  soles: RiderSoles | null = null;
   readonly posedGait = { phase: 0, speed: 0, domain: FOOTFALL_NONE };
   shown: Solved | null = null;
   shownFrame = -1;
@@ -443,11 +444,12 @@ class Stride extends Gait {
   shownSize = 1;
   shownSaddled = false;
   shownWorn = -1;
+  shownSaddle = 0;
   shownMissing = 0;
   shownLayer = 0;
   shownTurn?: Float64Array;
   readonly shownColors = new Uint8Array(6);
-  readonly grips = new RiderGrips();
+  grips: RiderGrips | null = null;
   punchGuard?: PunchGuard;
   armRest?: Solved;
   /** Its feet planted as it turns where it stands (planted.ts), once it first has. */
@@ -457,6 +459,19 @@ class Stride extends Gait {
 }
 
 const REST_POSE = new Pose(HUMAN_BONES);
+/** A body standing still, which a skater stands in until the riders' code comes. */
+const STANDING = new AnimState();
+
+/** A body set's sole calibrations that fit its rest, and the offsets each gives it unscaled, worked out once. */
+function solesOf(set: BodySet, ride: RideCode): NonNullable<BodySet["fitSoles"]> {
+  if (set.fitSoles) return set.fitSoles;
+  const soles = new Map<number, readonly number[]>(), neutral = new Map<number, Float64Array>();
+  for (const sole of set.solePoints) {
+    const mesh = sole[0], points = sole[1], offsets = new Float64Array(6);
+    if (ride.soleOffsets(points, set.rest, null, offsets)) { soles.set(mesh, points); neutral.set(mesh, offsets); }
+  }
+  return (set.fitSoles = { soles, neutral });
+}
 const STILL_GAIT = { phase: 0, speed: 0, domain: FOOTFALL_NONE } as const;
 
 /** A pose a body stands in while the frame has no bones to pose it: its rows about its origin, and its bones this frame. */
@@ -519,12 +534,13 @@ export class Characters {
   private standard: Float32Array = HUMAN.rest;
   /** The joint offsets a body on foot is posed with (look.ts lookJoints). */
   private readonly joints = new Float32Array(HUMAN_BONES * 3);
-  readonly tireContacts = new TireContacts();
   private readonly fallingDoors = new FallingDoors();
   readonly windscreens = new Windscreens();
-  readonly rotorBlur = new RotorBlur();
-  readonly patrolLights = new PatrolLights();
-  readonly thrusterPlumes = new ThrusterPlumes();
+  /** The cards drawn on vehicles, made once the riders' code has come (rideCards), and the pack's pictures for them. */
+  private cards: RideCards | null = null;
+  private pictures: PackDetails | undefined;
+  /** Whether the riders' code had come by the last frame's begin. */
+  private rideHere = false;
   readonly anim: HumanAnim;
   /** Bodies drawn on bones of their own this frame, and those of them whose pose was worked out anew. */
   posed = 0;
@@ -626,7 +642,6 @@ export class Characters {
   private readonly pose = new Pose(HUMAN_BONES);
   private readonly solved = new Solved(HUMAN_BONES);
   private readonly mounted = new Solved(HUMAN_BONES);
-  private readonly mount = createMountMotion();
   private readonly rotation = new Float64Array(4);
   private readonly groundRotation = new Float64Array(4);
   private readonly wheel = new Float64Array(4);
@@ -640,6 +655,7 @@ export class Characters {
   private readonly lookView = new Uint8Array(LOOK_BYTES);
   private readonly turnFrame: VehicleFrame = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, qx: undefined, qy: undefined, qz: undefined, qw: undefined };
   private readonly seatPlace = new Float64Array(3);
+  private readonly muzzleFrame = new Float64Array(12);
   private readonly seating: { role: MountMotionRole; tick: number; startTick: number; durationTicks: number; steering: number | undefined; upper: Pose | undefined } = { role: "ride", tick: 0, startTick: 0, durationTicks: 1, steering: undefined, upper: undefined };
   /** What the meshes of the survivor being added share (queuePart). `stand` is its stand-in's first bone, or -1 posed. */
   private readonly part = { lod: 0, far: 0, stand: -1, first: 0, color: 0, id: 0, own: false, casts: 0, rest: null as Float32Array | null, made: 0, sweep: 0 };
@@ -704,7 +720,7 @@ export class Characters {
   private emotesWanted = false;
   private readonly riderStandIns = new Map<number, Map<number, Map<number, StandIn>>>();
   private readonly riderCounted = new Map<number, Map<number, Set<number>>>();
-  private readonly neutralGrip = new RiderGrips();
+  private neutralGrip: RiderGrips | null = null;
   private readonly layers = new Layers();
   /** The most levels of detail any mesh of the pack has, so that a body can be drawn at every level its mesh has. */
   private readonly levels: number;
@@ -771,7 +787,7 @@ export class Characters {
   /** The packet is the same one every frame, and holds the camera by the time seat() is asked. */
   private packet: FramePacket | null = null;
   /** Bodies that died, as their death clips and ragdolls pose them. */
-  private readonly dead: Corpses;
+  private dead: Bodies;
   /** This frame's dead out of view whose shadows may fall in it: how many, each one's place in `dead.list`, and nearest first. */
   private unseenDead = 0;
   private readonly unseenDeadAt = new Uint32Array(UNSEEN_DEAD);
@@ -855,15 +871,15 @@ export class Characters {
       // Armor is cut for a body, and keyed by the body's name without its pack.
       const body = `${d.mesh}_${sex}`.replace(/^[^:]*:/, "");
       const rest = rig < 0 ? HUMAN.rest : Float32Array.from(pack.header.rigs[rig]!.rest);
-      const soles = new Map<number, readonly number[]>(), neutralSoles = new Map<number, Float64Array>();
+      const solePoints: [number, readonly number[]][] = [];
       for (const support of pack.header.rigs[rig]?.soles ?? []) {
-        const mesh = table.find(support.mesh), offsets = new Float64Array(6);
-        if (mesh >= 0 && soleOffsets(support.points, rest, null, offsets)) { soles.set(mesh, support.points); neutralSoles.set(mesh, offsets); }
+        const mesh = table.find(support.mesh);
+        if (mesh >= 0) solePoints.push([mesh, support.points]);
       }
       const grips = new Map<number, PackGrip>();
       for (const grip of pack.header.rigs[rig]?.grips ?? []) { const mesh = table.find(grip.mesh); if (mesh >= 0) grips.set(mesh, grip); }
       return {
-        soles, neutralSoles, grips,
+        solePoints, grips,
         slots,
         error,
         hair: Int32Array.from(HAIR_STYLES.flatMap((s) => HAIR_STAGES.map((_, g) => human(g === 0 ? bind.own(d.id, "hair", `${sex}/${s.id}`) : table.find(stageMesh(`${d.mesh}_${sex}/hair/${s.id}`, g)))))),
@@ -941,7 +957,7 @@ export class Characters {
     this.anims = this.creatures.map((c) => c?.anim ?? null);
     this.waiting = this.creatures.flatMap((body, kind) => body && body.clips >= 0 ? [{ kind, body }] : []);
     if (this.puppy && this.puppy.clips >= 0) this.waiting.push({ kind: this.dogKind, body: this.puppy });
-    this.dead = new Corpses(this.anims, reg.birthScale, (kind) => survivorKind(reg, kind), (kind) => solidOf(reg, kind));
+    this.dead = bodiesFor(this.anims, (kind) => survivorKind(reg, kind), (kind) => solidOf(reg, kind));
     const st = new AnimState();
     for (const stance of [STANCE_STAND, STANCE_CROUCH]) {
       st.stance = stance;
@@ -1055,7 +1071,13 @@ export class Characters {
   seatedOrigin(kind: number, seat: VehicleSeatPose, out: Float64Array | number[], st = this.seatState, tick = 0): boolean {
     const k = this.kinds[kind];
     if (!k) return false;
-    seatBody(this.anim, st, tick, seat, k.sets[0]!.rest, null, this.pose, this.solved, this.rotation, out);
+    const ride = RIDE_CODE.code;
+    if (ride) ride.seatBody(this.anim, st, tick, seat, k.sets[0]!.rest, null, this.pose, this.solved, this.rotation, out);
+    else {
+      this.plainSeated(seat, k.sets[0]!.rest, null, this.solved);
+      vehicleRotation(seat, this.rotation);
+      this.plainOrigin(this.solved, seat, k.sets[0]!.rest, out);
+    }
     return true;
   }
 
@@ -1143,7 +1165,10 @@ export class Characters {
       return true;
     }
     let solved = rig.solved;
-    if (rigid) solved = this.standIn(kind, 0, st, false).solved;
+    if (rigid) {
+      solved = this.standIn(kind, 0, st, false, tick).solved;
+      if (aquaticRotation(c.anim, st, this.rotation)) solved = this.tiltStand(c, id, solved);
+    }
     else if (id >= 0) solved = this.creatureSolved(kind, c, id, x, y, z, yaw, st, tick, size, false);
     else {
       poseCreatureOn(c.anim, st, tick, this.groundWorld, x + (this.packet?.camX ?? 0), y + (this.packet?.camY ?? 0), z + (this.packet?.camZ ?? 0), yaw, size);
@@ -1174,6 +1199,7 @@ export class Characters {
     const solved = this.kept(g, rig.bones);
     const form = kind * 4 + (c === this.puppy ? 1 : 0);
     const aloft = st.mode === MODE_FLYER && !st.grounded;
+    const breaching = c.anim.aquatic && st.mode === MODE_WALK && !st.grounded && !st.dead;
     g.kind = kind;
     const over = this.override !== null && this.override.id === id ? this.override : null;
     if (over) {
@@ -1182,7 +1208,7 @@ export class Characters {
         solve(rig, rig.a, solved);
         conformCreature(rig, st, rig.a, solved, this.groundWorld, worldX, worldY, worldZ, yaw, size);
       }
-    } else if (this.due(g, form, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), always || this.springs.active(id))) {
+    } else if (this.due(g, form, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), always || breaching || this.springs.active(id))) {
       const springs = this.springs;
       poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, springs.active(id) ? (pose) => springs.apply(id, rig, pose, solved) : null);
       const legs = g.planted ? plantLegs(rig, rig.planted) : null;
@@ -1235,11 +1261,23 @@ export class Characters {
     return true;
   }
 
-  /**
-   * The pose a body of `kind`, a survivor of body set `set`, stands in while the frame has no bones to pose it, for what
-   * `st` says it is doing and whether it is `seated` astride: as it is posed doing that, standing still, at tick 0. Made
-   * once, the first time it is asked for. A vehicle stands in its rest pose.
-   */
+  /** The rigid instance's model-space joints serve its rider, effects and muzzle. */
+  private tiltStand(c: Creature, id: number, neutral: Solved): Solved {
+    const g = this.gaitOf(id), q = this.rotation, pivot = c.anim.pivot;
+    if (!g.tiltedStand || g.tiltedStand.pos.length !== neutral.pos.length) g.tiltedStand = new Solved(c.anim.rig.bones);
+    const posed = g.tiltedStand;
+    if (g.tiltedFrame === this.frame) return posed;
+    g.tiltedFrame = this.frame;
+    for (let b = 0; b < c.anim.rig.bones; b++) {
+      const at = b * 3;
+      quatRotate(q, 0, neutral.pos[at]! - pivot[0]!, neutral.pos[at + 1]! - pivot[1]!, neutral.pos[at + 2]! - pivot[2]!, posed.pos, at);
+      for (let j = 0; j < 3; j++) posed.pos[at + j]! += pivot[j]!;
+      quatMul(posed.rot, b * 4, q, 0, neutral.rot, b * 4);
+    }
+    return posed;
+  }
+
+  /** The shared pose a body takes when the frame has room for one instance bone. */
   private standIn(kind: number, set: number, st: AnimState, seated: boolean, tick = 0, impaled = false, rider?: RiderFit, foot = -1, hand = -1, missingPanels = 0): StandIn {
     const c = kind === this.dogKind && set === 1 ? this.puppy : this.creatures[kind];
     // A survivor in a whole-body emote (sitting, lying, dancing) stands in at the middle of it.
@@ -1292,13 +1330,14 @@ export class Characters {
       rest = rig.rest;
     } else {
       const body = this.kinds[kind]!.sets[set]!;
-      if (impaled) this.seatedPose("impaled", 0, undefined, undefined);
+      if (impaled) poseImpaled(this.pose);
       else if (seated) this.seatedPose(rider?.posture ?? "ride", 0, undefined, undefined);
       else humanPose(this.anim, like, 0, this.pose, null);
       solve(HUMAN, this.pose, (solved = new Solved(HUMAN_BONES)), body.rest, null);
-      if (rider?.profile) {
-        const t = rider.targets, grip = hand < 0 ? null : this.neutralGrip.update(body.grips.get(hand) ?? null, null, t[RIDER_GRIP_RADIUS]!, t[RIDER_GRIP_LOW]!, t[RIDER_GRIP_HIGH]!, 0, t[RIDER_FOREARM_ALIGNMENT] ?? 0);
-        fitRiderControls(this.pose, solved, body.rest, null, t, true, undefined, body.neutralSoles.get(foot) ?? null, grip);
+      const ride = RIDE_CODE.code;
+      if (rider?.profile && ride) {
+        const t = rider.targets, grip = hand < 0 ? null : (this.neutralGrip ??= ride.grips()).update(body.grips.get(hand) ?? null, null, t[RIDER_GRIP_RADIUS]!, t[RIDER_GRIP_LOW]!, t[RIDER_GRIP_HIGH]!, 0, t[RIDER_FOREARM_ALIGNMENT] ?? 0);
+        ride.fitRiderControls(this.pose, solved, body.rest, null, t, true, undefined, solesOf(body, ride).neutral.get(foot) ?? null, grip);
       }
       rest = body.rest;
     }
@@ -1555,6 +1594,14 @@ export class Characters {
       if (c.vehicle && vehicle?.qw !== undefined) {
         this.turn(vehicle, yaw, vehicle.pitch, vehicle.roll, this.rotation);
         writeRigid(p.bones, first * BONE_FLOATS, x, y, z, yaw, size, this.rotation);
+      } else if (aquaticRotation(c.anim, st, this.rotation)) {
+        solved = this.tiltStand(c, id, solved);
+        const v = this.origin, pivot = c.anim.pivot;
+        quatRotate(this.rotation, 0, pivot[0]!, pivot[1]!, pivot[2]!, v, 0);
+        quatAxis(this.steer, 0, 0, 1, 0, yaw);
+        quatRotate(this.steer, 0, pivot[0]! - v[0]!, pivot[1]! - v[1]!, pivot[2]! - v[2]!, v, 0);
+        quatMul(this.rotation, 0, this.steer, 0, this.rotation, 0);
+        writeRigid(p.bones, first * BONE_FLOATS, x + v[0]! * size, y + v[1]! * size, z + v[2]! * size, yaw, size, this.rotation);
       } else writeRigid(p.bones, first * BONE_FLOATS, x, y, z, yaw, size);
       if (drawing) {
         const turn = drawing.shownTurn ??= new Float64Array(4);
@@ -1567,7 +1614,7 @@ export class Characters {
       if (v) {
         rig.a.rest();
         if (isSkateboard(v.def)) {
-          skateDeckRotation(vehicle?.skateMove ?? 0, vehicle?.skateTrick ?? 0, vehicle?.wheelAngle ?? 0, rig.a.rot, vehicle, rig.a.root);
+          RIDE_CODE.code?.skateDeckRotation(vehicle?.skateMove ?? 0, vehicle?.skateTrick ?? 0, vehicle?.wheelAngle ?? 0, rig.a.rot, vehicle, rig.a.root);
         }
         const steering = vehicle?.steering ?? 0, s = v.def.steeringWheel;
         if (s && v.steer >= 0) quatAxis(rig.a.rot, v.steer * 4, s.axis[0], s.axis[1], s.axis[2], steering * s.ratio);
@@ -1649,12 +1696,12 @@ export class Characters {
           for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) p.bones[(first + b) * BONE_FLOATS + row * 4 + col]! *= 1e-4;
         }
         if (fittings && p.tier.contact && isWheelVehicle(v.def) && Math.hypot(x,y,z) < 16 + v.def.spec.halfLength * size) {
-          this.tireContacts.consider(p, first, v.wheels, rig.rest, v.def.spec.wheelRadius * size, makeHandle(id, generation));
+          this.cards?.tireContacts.consider(p, first, v.wheels, rig.rest, v.def.spec.wheelRadius * size, makeHandle(id, generation));
         }
         if (fittings && v.def.movement === "rotor") {
           for (let r = 0; r < v.def.rotors.length; r++) {
             const b = v.rotors[r]!;
-            if (b >= 0) this.rotorBlur.add(p, first + b, id * 4 + r, v.def.rotors[r]!, vehicle?.rotorRpm ?? 0, this.rotation, x, y, z, size);
+            if (b >= 0) this.cards?.rotorBlur.add(p, first + b, id * 4 + r, v.def.rotors[r]!, vehicle?.rotorRpm ?? 0, this.rotation, x, y, z, size);
           }
         }
       } else writeBones(p.bones, first * BONE_FLOATS, solved, rig.rest, null, x, y, z, yaw, size);
@@ -1664,10 +1711,10 @@ export class Characters {
     const def = c.vehicle?.def;
     if (def && fittings && !st.dead) this.windscreens.add(p, first, def.id, id, st.hurt, vehicle?.missingPanels, rigid ? undefined : c.vehicle?.panels, this.groundWorld?.hf);
     if (fittings && vehicle?.lightMode && def && isWheelVehicle(def) && def.emergencyLights) {
-      this.patrolLights.add(p, first, def.emergencyLights, vehicle.lightMode, tick, id, size);
+      this.cards?.patrolLights.add(p, first, def.emergencyLights, vehicle.lightMode, tick, id, size);
     }
     if (fittings && vehicle?.thrust && def && isWheelVehicle(def) && def.nozzles) {
-      this.thrusterPlumes.add(p, first, def.nozzles, vehicle.thrust, tick, id, size);
+      this.cards?.thrusterPlumes.add(p, first, def.nozzles, vehicle.thrust, tick, id, size);
     }
     const layer = unseen || !this.assets.tier.lit ? 0 : this.layers.level(id, layerWanted(st), tick, this.last.has(id));
     if (!c.vehicle || drawing) {
@@ -1680,6 +1727,7 @@ export class Characters {
         g.shownLayer = layer;
       }
       g.shownX = x + p.camX; g.shownY = y + p.camY; g.shownZ = z + p.camZ; g.shownYaw = yaw; g.shownSize = size;
+      g.shownSaddle = saddle;
       g.shownSaddled = saddled; g.shownWorn = worn;
       for (let q = 0; q < 6; q++) g.shownColors[q] = colors[colorAt + q]!;
     }
@@ -2086,6 +2134,7 @@ export class Characters {
    * `unseenCorpses`. `world` is what a ragdoll falls on.
    */
   corpses(p: FramePacket, cam: Camera, remote: RemoteSample, world: CollisionWorld, own = 0, ownDown = false): void {
+    if (this.dead instanceof StandInBodies) this.dead = this.dead.come() ?? this.dead;
     this.dead.update(remote, world, cam.x, cam.z, this.gaits, this.corpseMotions, own, ownDown);
     const lit = this.assets.tier.lit;
     const s = this.shadows;
@@ -2333,12 +2382,14 @@ export class Characters {
     this.packet = p ?? this.packet;
     this.count = 0;
     this.printedCount = 0;
-    this.tireContacts.begin();
+    if (!this.rideHere && RIDE_CODE.code) this.rideCame();
+    const cards = this.rideCards();
+    cards?.tireContacts.begin();
     this.windscreens.begin();
     this.fallingDoors.begin(this.frame + 1);
-    this.rotorBlur.begin();
-    this.patrolLights.begin();
-    this.thrusterPlumes.begin();
+    cards?.rotorBlur.begin();
+    cards?.patrolLights.begin();
+    cards?.thrusterPlumes.begin();
     this.posed = 0;
     this.fresh = 0;
     for (const at of this.palms.values()) this.palmPool.push(at);
@@ -2549,13 +2600,13 @@ export class Characters {
       if (!onFoot) g.planted?.reset();
       const solved = this.kept(g, HUMAN_BONES);
       const scales = view ? scalesOf(g, view, set.rest) : null;
-      const revision = g.soles.revision;
+      const ride = RIDE_CODE.code, revision = g.soles?.revision ?? 0;
       if (!skating) g.skate?.reset();
-      const soles = skating || rider?.profile ? g.soles.update(set.soles.get(foot) ?? null, set.rest, view) : null;
-      if (revision !== g.soles.revision) { g.form = -1; g.skate?.reset(); }
-      const gripRevision = g.grips.revision, targets = rider?.targets;
-      const grips = hand >= 0 && targets ? g.grips.update(set.grips.get(hand) ?? null, view, targets[RIDER_GRIP_RADIUS]!, targets[RIDER_GRIP_LOW]!, targets[RIDER_GRIP_HIGH]!, 0, targets[RIDER_FOREARM_ALIGNMENT] ?? 0) : null;
-      if (gripRevision !== g.grips.revision) g.form = -1;
+      const soles = ride && (skating || rider?.profile) ? (g.soles ??= ride.soles()).update(solesOf(set, ride).soles.get(foot) ?? null, set.rest, view) : null;
+      if (revision !== (g.soles?.revision ?? 0)) { g.form = -1; g.skate?.reset(); }
+      const gripRevision = g.grips?.revision ?? 0, targets = rider?.targets;
+      const grips = ride && hand >= 0 && targets ? (g.grips ??= ride.grips()).update(set.grips.get(hand) ?? null, view, targets[RIDER_GRIP_RADIUS]!, targets[RIDER_GRIP_LOW]!, targets[RIDER_GRIP_HIGH]!, 0, targets[RIDER_FOREARM_ALIGNMENT] ?? 0) : null;
+      if (gripRevision !== (g.grips?.revision ?? 0)) g.form = -1;
       g.kind = kind;
       if (g.riderProfile !== (rider?.profile ?? 0)) { g.form = -1; g.riderProfile = rider?.profile ?? 0; }
       const form = kind * 8 + at * 4 + (seat ? 1 : 0) + (impaled ? 2 : 0);
@@ -2584,7 +2635,9 @@ export class Characters {
         inFrame(p.bones, first * BONE_FLOATS, HUMAN_BONES, seat, seatAt, x, y, z);
       } else if (vehicleSeat) {
         vehicleRotation(vehicleSeat, this.rotation);
-        seatOrigin(solved, vehicleSeat, g.seatDrop, this.rotation, this.origin, set.rest, g.seatSide, g.seatAhead);
+        const ride = RIDE_CODE.code;
+        if (ride) ride.seatOrigin(solved, vehicleSeat, g.seatDrop, this.rotation, this.origin, set.rest, g.seatSide, g.seatAhead);
+        else this.plainOrigin(solved, vehicleSeat, set.rest, this.origin);
         if (own && headless && this.ownCamera && vehicleSeat.definition && seatMoveOf(st.react)) {
           if (scales) solve(HUMAN, REST_POSE, this.seatArmRest, set.rest, scales);
           const side = vehicleSeat.definition.entry[0] >= 0 ? 1 : -1;
@@ -2733,7 +2786,7 @@ export class Characters {
         part.made = 0;
       }
     }
-    if (trail) this.thrusterPlumes.addSuit(p, first, set.rest, st.bootJets, tick, id, 1);
+    if (trail) this.cards?.thrusterPlumes.addSuit(p, first, set.rest, st.bootJets, tick, id, 1);
     this.queueGarments(tint, tintAt);
     // Hair and a beard go with the head, made with a made head at its finest level; wings and what is held with the hands.
     part.lod = this.slotLod[SLOT_HEAD]!;
@@ -2861,6 +2914,21 @@ export class Characters {
    * viewer's own, the body the round names, else the nearest under where its line starts, a body's eye.
    */
   firedFrom(source: ShotSource, which: number, out: Float64Array | number[], axis?: Float64Array | number[]): boolean {
+    if (source.kind === SOURCE_SADDLE) {
+      const g = this.gaits.get(source.id);
+      if (which !== HELD_MUZZLE || !g?.shown || g.shownFrame < this.frame - 1) return false;
+      const pulse = this.reg.saddlePulse[g.shownSaddle];
+      if (!pulse || pulse.ammo !== source.ammo) return false;
+      const socket = this.creatures[g.kind]?.anim.rig.sockets.get(pulse.sockets[source.barrel ?? 0]!);
+      if (!socket) return false;
+      const at = this.muzzleFrame;
+      seatFrame(g.shown, socket, 0, 0, 0, g.shownYaw, at, 0);
+      out[0] = g.shownX + g.shownSize * at[0]!;
+      out[1] = g.shownY + g.shownSize * at[1]!;
+      out[2] = g.shownZ + g.shownSize * at[2]!;
+      if (axis) { axis[0] = at[5]!; axis[1] = at[8]!; axis[2] = at[11]!; }
+      return true;
+    }
     const n = this.nearestGun(source, which);
     if (n < 0 || !this.noted(n, which, out)) return false;
     if (!axis) return true;
@@ -2924,24 +2992,30 @@ export class Characters {
    */
   private posing(st: AnimState, tick: number, g: Stride, seat: Float64Array | null, seatAt: number, yaw: number, vehicleSeat: VehicleSeatPose | undefined, steers: boolean, scales: Float32Array | null, set: BodySet, solved: Solved, impaled = false, rider?: RiderFit, soles: Float64Array | null = null, grips: Float64Array | null = null, over: { clip: Clip; frame: number } | null = null, upright = false): void {
     g.seatDrop = g.seatSide = g.seatAhead = 0;
-    if (vehicleSeat && !over && !impaled) {
+    const ride = RIDE_CODE.code;
+    if (vehicleSeat && !over && !impaled && !ride) {
+      this.plainSeated(vehicleSeat, set.rest, scales, solved);
+      return;
+    }
+    if (vehicleSeat && !over && !impaled && ride) {
       const spring = this.posingId >= 0 && this.springs.active(this.posingId) ? this.spring : undefined;
-      const skate = vehicleSeat.role === "skate" ? g.skate ??= new SkateBlend() : undefined;
+      const skate = vehicleSeat.role === "skate" ? g.skate ??= ride.skate() : undefined;
       if (skate) {
         skate.speed = vehicleSeat.skateSpeed ?? g.speed;
         skate.worldX = vehicleSeat.x + (this.packet?.camX ?? 0);
         skate.worldZ = vehicleSeat.z + (this.packet?.camZ ?? 0);
       }
-      g.seatDrop = poseSeated(this.anim, st, tick, vehicleSeat, set.rest, scales, this.pose, solved, this.mount, spring, this.standard, false, skate, soles);
-      g.seatSide = seatFit.side; g.seatAhead = seatFit.ahead;
+      g.seatDrop = ride.poseSeated(this.anim, st, tick, vehicleSeat, set.rest, scales, this.pose, solved, ride.mount, spring, this.standard, false, skate, soles);
+      g.seatSide = ride.seatFit.side; g.seatAhead = ride.seatFit.ahead;
       return;
     }
     if (over) sampleClip(over.clip, over.frame, this.pose);
     else if (impaled) {
       humanPose(this.anim, st, tick, this.pose, g);
-      this.seatedPose("impaled", 0, undefined, undefined);
+      poseImpaled(this.pose);
     } else if (vehicleSeat || seat) {
-      occupantPose(this.anim, st, tick, this.pose, vehicleSeat, seat, seatAt, yaw, steers, rider?.posture, this.mount, this.seatedHeadTurn);
+      if (ride) ride.occupantPose(this.anim, st, tick, this.pose, vehicleSeat, seat, seatAt, yaw, steers, rider?.posture, ride.mount, this.seatedHeadTurn);
+      else this.sitPlainly();
     }
     else {
       if (st.emote !== 0 && !this.anim.emotes[st.emote]) this.wantEmotes();
@@ -2969,8 +3043,8 @@ export class Characters {
       sportCenter(st, tick, this.sportCenter, eye);
       solved.pos.set(this.sportCenter, B_PROP_R * 3);
     }
-    if (rider?.profile && seat) fitRiderControls(this.pose, solved, set.rest, scales, rider.targets, steers, undefined, soles, grips);
-    if (vehicleSeat?.definition) fitSeatControls(this.pose, solved, set.rest, scales, vehicleSeat.definition, vehicleSeat.steering);
+    if (rider?.profile && seat) ride?.fitRiderControls(this.pose, solved, set.rest, scales, rider.targets, steers, undefined, soles, grips);
+    if (vehicleSeat?.definition) ride?.fitSeatControls(this.pose, solved, set.rest, scales, vehicleSeat.definition, vehicleSeat.steering);
   }
 
   /**
@@ -3039,7 +3113,53 @@ export class Characters {
     input.tick = tick;
     input.steering = steering;
     input.upper = upper;
-    mountPose(this.mount, input, this.pose);
+    const ride = RIDE_CODE.code;
+    if (ride) ride.mountPose(ride.mount, input, this.pose);
+    else this.sitPlainly();
+  }
+
+  /** Sits `this.pose` plainly, or stands it, and asks for the riders' code for a page that has not (vehicle-load.ts). */
+  private sitPlainly(standing = false): void {
+    if (standing) humanPose(this.anim, STANDING, 0, this.pose);
+    else poseSitting(this.pose);
+    askVehicles().catch(() => {});
+  }
+
+  /** Poses a body plainly in `seat` until the riders' code comes: standing on a board, else sitting. */
+  private plainSeated(seat: OccupantSeat, rest: Float32Array, scales: Float32Array | null, solved: Solved): void {
+    this.sitPlainly(seat.role === "skate");
+    solve(HUMAN, this.pose, solved, rest, scales);
+  }
+
+  /** The origin that puts a plainly seated body's hips at its seat, or a plain skater's rest hips over its board. */
+  private plainOrigin(solved: Solved, seat: OccupantSeat, rest: Float32Array, out: Float64Array | number[]): void {
+    const at = this.plainAt;
+    at[0] = seat.x; at[1] = seat.y; at[2] = seat.z;
+    mountOrigin(solved, at, this.rotation, out, seat.role === "skate" ? rest : undefined);
+  }
+  private readonly plainAt = new Float64Array(3);
+
+  /** The cards drawn on vehicles, null until the riders' code has come (ride-load.ts). */
+  rideCards(): RideCards | null {
+    if (!this.cards && RIDE_CODE.code) {
+      this.cards = RIDE_CODE.code.cards();
+      this.cards.thrusterPlumes.pictures(this.pictures);
+    }
+    return this.cards;
+  }
+
+  /** The pack's pictures the thruster plumes draw with. */
+  set cardPictures(details: PackDetails | undefined) {
+    this.pictures = details;
+    this.cards?.thrusterPlumes.pictures(details);
+  }
+
+  /** Riders posed plainly before the riders' code came are posed anew, and their stand-ins made again. */
+  private rideCame(): void {
+    this.rideHere = true;
+    for (let kind = 0; kind < this.kinds.length; kind++) if (this.kinds[kind]) this.standIns[kind * 2] = this.standIns[kind * 2 + 1] = [];
+    this.riderStandIns.clear();
+    for (const g of this.gaits.values()) g.form = -1;
   }
 
   /** `vehicleRotation` of a vehicle turned `yaw`, `pitch` and `roll`, or as its pose's quaternion says where it has one. */
