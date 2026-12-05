@@ -8,12 +8,12 @@ import { quatRotate } from "../../shared/math/quat.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { readBody, writeBody } from "../../shared/net/protocol.ts";
 import { Body, BTN_BURST, BTN_SPRINT } from "../../shared/sim/character.ts";
-import { createVehicle, isWheelVehicle, stepVehicle, type VehicleSpec, type WheelVehicleDefinition } from "../../shared/sim/vehicle.ts";
+import { isWheelVehicle, type VehicleSpec, type WheelVehicleDefinition } from "../../shared/sim/vehicle.ts";
+import { createVehicle, stepVehicle } from "../../shared/sim/vehicle-chassis.ts";
 import { stepVehicleBody } from "../../shared/sim/vehicle-body.ts";
 import { vehicleRotation } from "../../shared/sim/vehicle-frame.ts";
-import {
-  FIRED_CATCH, FIRED_CUSHION, FIRED_LIFT, boostCooling, cooldownTicks, flipCooling, nozzleStrength, thrustAxis, ZEPHYR_THRUSTERS,
-} from "../../shared/sim/vehicle-thrusters.ts";
+import { FIRED_CATCH, FIRED_CUSHION, FIRED_LIFT, boostCooling, flipCooling, nozzleStrength, thrustAxis, ZEPHYR_THRUSTERS } from "../../shared/sim/vehicle-thrusters.ts";
+import { cooldownTicks } from "../../shared/sim/vehicle.ts";
 import { Heightfield } from "../../shared/world/heightfield.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
 import { carMeetsVehicle, StaticVehicleWorld } from "../../shared/world/vehicle.ts";

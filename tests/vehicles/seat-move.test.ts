@@ -8,7 +8,7 @@ import { doorHandle, doorStand, jackStyle, seatRecoil, seatMovePlace } from "../
 import { boneToModel, Solved, solve } from "../../shared/anim/skeleton.ts";
 import { atDoor, DOOR_SLOT, seatIndexOf, type Seat } from "../../shared/sim/seats.ts";
 import { HEAD_MARGIN, headClearance, seatFit } from "../../shared/anim/seat-fit.ts";
-import { validateVehicleDefinition } from "../../shared/sim/vehicle.ts";
+import { validateVehicleDefinition } from "../../shared/sim/vehicle-checks.ts";
 import { vehiclePoint } from "../../shared/sim/vehicle-frame.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 

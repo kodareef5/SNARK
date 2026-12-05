@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { ASPHALT, COMPACT } from "../../content/vehicles/compact.ts";
 import { compileContent } from "../../shared/content/registry.ts";
-import { createVehicle, stepVehicle } from "../../shared/sim/vehicle.ts";
+import { createVehicle, stepVehicle } from "../../shared/sim/vehicle-chassis.ts";
 import { mapHeightfield, parseMap, placeStatics } from "../../shared/world/mapfile.ts";
 import { castWorld, HIT_NONE, rayHit } from "../../shared/world/ray.ts";
 import { StructureStore } from "../../shared/world/structures.ts";

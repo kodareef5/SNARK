@@ -1,6 +1,7 @@
 // Aircraft parts use the common native full-quaternion convex sweep.
 import { detAtan2, detCos, detSin } from "../math/scalar.ts";
-import { createHelicopter, type HelicopterContact, type HelicopterState, type HelicopterSupport, type HelicopterWorld } from "../sim/helicopter.ts";
+import type { HelicopterContact, HelicopterState, HelicopterSupport, HelicopterWorld } from "../sim/helicopter.ts";
+import { createHelicopter } from "../sim/vehicle-start.ts";
 import { vehicleRotation } from "../sim/vehicle-frame.ts";
 import type { HelicopterSpec, RotorVehicleDefinition, VehicleDefinition } from "../sim/vehicle.ts";
 import type { CollisionWorld } from "./collide.ts";

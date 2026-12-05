@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { ASPHALT, COMPACT } from '../../content/vehicles/compact.ts';
-import { createVehicle, stepVehicle } from '../../shared/sim/vehicle.ts';
+import { createVehicle, stepVehicle } from '../../shared/sim/vehicle-chassis.ts';
 import { Heightfield } from '../../shared/world/heightfield.ts';
 import { StructureStore } from '../../shared/world/structures.ts';
 import { StaticVehicleWorld } from '../../shared/world/vehicle.ts';

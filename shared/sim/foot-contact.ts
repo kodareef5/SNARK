@@ -9,7 +9,7 @@ import { CAPSULE_EXTENT, VehiclePairQueries } from "../world/vehicle-pair.ts";
 import { vehicleSolidRadius } from "../world/vehicle-shapes.ts";
 import type { CollisionWorld } from "../world/collide.ts";
 import { Body, MODE_GHOST, MODE_NONE, stanceHeight, type MoveParams } from "./character.ts";
-import { unpackVehicleSteering } from "./vehicle-body.ts";
+import { unpackVehicleSteering } from "./vehicle-words.ts";
 import { dynamicState, DynamicScratch, resolveDynamicContact, type DynamicBody, type DynamicResult, type DynamicState } from "./vehicle-dynamic.ts";
 import { unpackVehicleQuaternion } from "./vehicle-presentation.ts";
 

@@ -4,6 +4,13 @@
 // own body sits in a seat or saddle or is driven. Until it comes, other players' vehicles are drawn as their snapshots
 // have them, a rider sits plain, no dash is drawn, and the own vehicle is drawn as the server tells it, not predicted.
 
+import type { Registry } from "../../shared/content/registry.ts";
+import type { stepVehicleBody, vehicleStep } from "../../shared/sim/vehicle-body.ts";
+import type { CollisionWorld } from "../../shared/world/collide.ts";
+import type { NodeField } from "../../shared/world/nodes.ts";
+import type { VehiclePrediction } from "./vehicle-prediction.ts";
+import type { PredictedTrees } from "./vehicle-trees.ts";
+
 /** Whether the vehicles' code has come. */
 export const VEHICLES: { here: boolean } = { here: false };
 
@@ -19,3 +26,15 @@ export function askVehicles(): Promise<unknown> {
     throw e;
   }));
 }
+
+/** What the session drives its own vehicle with (vehicle-drive.ts). */
+export interface DriveCode {
+  readonly step: typeof stepVehicleBody;
+  /** What the last step met. */
+  readonly report: typeof vehicleStep;
+  trees(world: CollisionWorld, reg: Registry, field: NodeField | null): PredictedTrees;
+  prediction(world: CollisionWorld, reg: Registry, trees: () => PredictedTrees, own: PredictedTrees): VehiclePrediction;
+}
+
+/** The own vehicle's step and prediction, once the vehicles' code has come. */
+export const DRIVE_CODE: { code: DriveCode | null } = { code: null };

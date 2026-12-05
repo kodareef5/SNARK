@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { COMPACT, COMPACT_VEHICLE } from '../../content/vehicles/compact.ts';
-import { createVehicle } from '../../shared/sim/vehicle.ts';
+import { createVehicle } from '../../shared/sim/vehicle-chassis.ts';
 import { applyVehicleImpulse, integrateVehiclePose, vehicleMassProperties, vehiclePointInverseMass, vehiclePointVelocity } from '../../shared/sim/vehicle-rigid.ts';
 import { vehiclePoint, vehicleRotation } from '../../shared/sim/vehicle-frame.ts';
 import { carMeetsCapsule, carMeetsVehicle } from '../../shared/world/vehicle.ts';

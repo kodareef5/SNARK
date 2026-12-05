@@ -3,7 +3,7 @@
 // spec has `thrusters` reads or writes them; every other car steps as it always has.
 import { TICK_RATE } from "../coords.ts";
 import { quatUnrotate } from "../math/quat.ts";
-import { approach, clamp, detAtan2 } from "../math/scalar.ts";
+import { approach, detAtan2 } from "../math/scalar.ts";
 import { isWheelVehicle, type VehicleDefinition, type VehicleSpec, type VehicleState, type VehicleWorld } from "./vehicle.ts";
 
 export interface VehicleThrusterSpec {
@@ -145,9 +145,6 @@ export function endThrusterTick(s: VehicleState, t: VehicleThrusterSpec): void {
   s.thrust = thrust >>> 0; s.thrustCool = ((s.thrustCool ?? 0) & 0xffff0000 | Math.min(0xffff, boostCool)) >>> 0;
 }
 
-
-/** Seconds of a server setting as a cooldown in ticks, 0 for none, within what the state carries. */
-export const cooldownTicks = (seconds: number): number => Number.isFinite(seconds) && seconds > 0 ? clamp(Math.round(seconds * TICK_RATE), 0, 0xffff) : 0;
 
 export function validateThrusterSpec(t: VehicleThrusterSpec): void {
   if (!t || typeof t !== "object") throw new Error("invalid vehicle thrusters");

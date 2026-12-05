@@ -6,6 +6,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { SERVER_CHECKED } from "../../tools/page-script.ts";
 
 const CLIENT = join(import.meta.dir, "../../client");
 const ROOT = join(CLIENT, "..");
@@ -30,7 +31,8 @@ function firstFrameFiles(): Set<string> {
     const file = next.pop()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    next.push(...valueImports(file));
+    // The build puts a module whose checks find nothing in place of one the server runs on content (tools/page-script.ts).
+    if (!SERVER_CHECKED.test(file)) next.push(...valueImports(file));
   }
   return seen;
 }
@@ -54,7 +56,11 @@ const VEHICLE_FILES = [
   "client/core/vehicle-ride.ts",
   "client/core/vehicle-dash.ts",
   // The drive.
-
+  "client/core/vehicle-prediction.ts",
+  "client/core/vehicle-trees.ts",
+  "shared/sim/vehicle-tree.ts",
+  "shared/sim/street-impact.ts",
+  "shared/world/vehicle-forms.ts",
   // The riders.
 
   // The dash.
