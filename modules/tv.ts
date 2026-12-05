@@ -1,4 +1,4 @@
-import type { DeviceView, Panel, PanelRow } from "../server/api/device.ts";
+import type { DeviceUser, DeviceView, Panel, PanelRow } from "../server/api/device.ts";
 import type { ModuleContext, ModuleDef } from "../server/api/module.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { fitBytes } from "../shared/net/codec.ts";
@@ -14,21 +14,28 @@ function tv(m: ModuleContext): void {
     m.screens.show(d.id, !enabled() || d.bag.on === false ? { off: true } : typeof name === "string" && name ? { channel: name } : null);
   };
 
-  const panel = (d: DeviceView, page = 0): Panel => {
+  const panel = (d: DeviceView, by: DeviceUser, page = 0): Panel => {
+    const title = d.name || "Wall TV";
+    if (!enabled()) return { title, rows: [{ type: "text", text: "TVs are off on this server." }] };
     const names = m.screens.channels("tv"), on = d.bag.on !== false;
     const selected = typeof d.bag.channel === "string" && names.includes(d.bag.channel) ? d.bag.channel : m.screens.standing("tv");
-    const status = !enabled() ? "TVs are off on this server." : !on ? "Switched off." : selected ? `Showing ${selected}.` : "No programme.";
+    const status = !on ? "Switched off." : selected ? `Showing ${selected}.` : "No programme.";
     const start = Math.max(0, Math.min(page, Math.ceil(names.length / PAGE) - 1)) * PAGE;
-    const rows: PanelRow[] = [
-      { type: "input", action: "name", label: "Name", value: d.name, most: 24 },
-      { type: "switch", action: "power", label: "Power", on },
+    const rows: PanelRow[] = [];
+    if (m.world.sameTribe(by.team, d.team)) {
+      rows.push(
+        { type: "input", action: "name", label: "Name", value: d.name, most: 24 },
+        { type: "switch", action: "power", label: "Power", on },
+      );
+    }
+    rows.push(
       { type: "text", text: status },
       { type: "button", action: "standing", label: "Show the server's channel" },
       { type: "list", action: "tune", label: "Channels", items: names.slice(start, start + PAGE).map((name) => ({ arg: channelKey(name) | 0, text: fitBytes(name, 48) })) },
-    ];
+    );
     if (start > 0) rows.push({ type: "button", action: "open", label: "Previous channels", arg: start / PAGE - 1 });
     if (start + PAGE < names.length) rows.push({ type: "button", action: "open", label: "More channels", arg: start / PAGE + 1 });
-    return { title: d.name || "Wall TV", rows };
+    return { title, rows };
   };
 
   const devices = m.device({
@@ -42,13 +49,14 @@ function tv(m: ModuleContext): void {
         sync(d);
       },
       resume: sync,
-      panel: (d) => panel(d),
+      panel,
       used: (d, by, action, arg, text) => {
         if (action === "open") {
-          m.panel(by.pid, d.id, panel(d, arg));
+          m.panel(by.pid, d.id, panel(d, by, arg));
           return "";
         }
         if (!enabled()) return "TVs are off on this server.";
+        if ((action === "name" || action === "power") && !m.world.sameTribe(by.team, d.team)) return "Only its tribe may name or switch this TV.";
         if (d.readyAt > m.world.tick) return "Wait a moment before changing this TV again.";
         if (action === "tune") {
           const name = m.screens.channels("tv").find((n) => channelKey(n) === (arg >>> 0));
