@@ -252,7 +252,8 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     const swum = this.swim && this.swim.loop ? (rig.strides.get("swim") ?? (swimSpeed * this.swim.frames) / TICK_RATE) : 0;
     this.swimGait = swum > 0 ? gaitClip(this.swim!, swum, 0) : null;
     const sprint = gait(named("swim_sprint"), "swim_sprint");
-    this.swimGaits = this.swimGait ? (sprint ? [this.swimGait, sprint] : [this.swimGait]) : [];
+    const surge = gait(named("swim_surge"), "swim_surge");
+    this.swimGaits = this.swimGait ? [this.swimGait, ...(sprint ? [sprint] : []), ...(surge ? [surge] : [])] : [];
     this.swimTurn = swimControl(this.swim, named("swim_turn"), rig.b);
     this.swimTurnRight = this.swimTurn ? mirrored(this.swimTurn, rig) : null;
     this.swimAscend = swimControl(this.swim, named("swim_ascend"), rig.b);
@@ -878,7 +879,14 @@ function steady(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: G
     }
     const phase = gait ? gait.phase : tickPhase(t, speed, stride);
     playGaits(a.swimGaits, a.rig.w, phase, false, out, a.rig.b, a.rig.c);
-  } else if (!st.grounded && a.fall) sampleClip(a.fall, t, out);
+  } else if (!st.grounded && a.fall) {
+    sampleClip(a.fall, t, out);
+    if (a.aquatic) {
+      const turn = turnOf(st.dir) / TURN_STEPS;
+      const stroke = turn < 0 ? a.swimTurnRight : a.swimTurn;
+      if (turn && stroke) layer(out, stroke, t, a.modeBones, Math.abs(turn) * .065);
+    }
+  }
   else if (a.sit && st.rivalry && !lying && st.grounded && st.speed === 0) sampleClip(a.sit, t, out);
   else onFoot(a, st, t, out, gait, distanceScale, yaw);
   if (!lying && !st.grounded && st.mode === MODE_WALK && st.cue === CUE_TAKEOFF && a.jump) {
@@ -898,7 +906,7 @@ function steerSwim(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait
   // Mirroring a stroke exchanges its working and returning sides.
   if (a.turns && turn && steer) layer(out, steer, (phase + (turn < 0 ? .5 : 0)) * steer.frames, a.modeBones, Math.abs(turn) * awake);
   const trim = tilt > 0 ? a.swimAscend : a.swimDescend;
-  if (tilt && trim) layer(out, trim, phase * trim.frames, a.modeBones, Math.abs(tilt) * awake);
+  if (tilt && trim) layer(out, trim, phase * trim.frames, a.modeBones, Math.abs(tilt) * awake * (1 - surgeAttitude(a, st)));
 }
 
 /** Its bite, from the tick it began, for the length of its clip. False when none is under way. */
@@ -1047,6 +1055,15 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
   if (a.combat && !st.out && !st.held) plateMode(a, st, tick, out);
   // Turning on its feet, it bends, leads and leans into the turn.
   if (a.carriage && !st.out && !st.held && !st.dead && st.grounded && st.mode === MODE_WALK) a.carriage.apply(st, out);
+  if (a.aquatic && !st.dead && !st.held && !st.out) {
+    if (st.mode === MODE_WALK && st.grounded) out.root[1]! -= .86;
+    else {
+      const share = st.mode === MODE_SWIM ? surgeAttitude(a, st) : 1;
+      const pitch = Math.max(-80, Math.min(80, st.pitch * 90 / PITCH_STEPS));
+      const bank = turnOf(st.dir) * 30 / TURN_STEPS;
+      turnBody(a, out, pitch * share * PI / 180, bank * share * PI / 180);
+    }
+  }
   if (st.layer === LAYER_NONE) return;
   // A flinch or a gulp, over whatever the rest of it does.
   const clip = st.layer === LAYER_FLINCH ? a.flinch : st.layer === LAYER_EAT ? a.torporEat : null;
@@ -1060,6 +1077,11 @@ function inArms(a: CreatureAnim, st: AnimState, tick: number, out: Pose): void {
   if (clip) sampleClip(clip, tick + st.seed, out);
   else out.rest();
   if ((st.action & 7) === ACT_SWING) peck(a, since(tick, st.actionStart), out);
+}
+
+function surgeAttitude(a: CreatureAnim, st: AnimState): number {
+  if (a.swimGaits.length < 3) return 0;
+  return clamp01((st.speed * SPEED_STEP - a.swimGaits[1]!.speed) / (a.swimGaits[2]!.speed - a.swimGaits[1]!.speed));
 }
 
 /** Its bite `s` ticks in over the bones above its legs, in over two ticks and out over three, as a survivor's swing. */

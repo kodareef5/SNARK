@@ -47,6 +47,12 @@ export function animPitch(word: number): number {
   return look >= 32 ? look - 64 : look;
 }
 
+/** Fractional look steps between the same two pose words on a watcher and in rewind. */
+export function blendPitch(first: number, second: number, share: number): number {
+  const from = animPitch(first);
+  return from + (animPitch(second) - from) * share;
+}
+
 /** Metres per second per unit of `AnimState.speed`. */
 export const SPEED_STEP = 0.6;
 export const SPEED_MAX = 15;

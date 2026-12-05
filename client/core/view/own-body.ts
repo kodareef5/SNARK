@@ -7,10 +7,10 @@ import { atDoor, DOOR_SLOT, seatIndexOf } from "../../../shared/sim/seats.ts";
 import { creatureHold } from "../../../shared/sim/creature-actions.ts";
 import { handleGen, handleIndex } from "../../../shared/ids.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
-import { PI, TAU } from "../../../shared/math/scalar.ts";
-import { MF_DOWN, glidePhase, suitCoasting } from "../../../shared/sim/character.ts";
+import { TAU } from "../../../shared/math/scalar.ts";
+import { MODE_SWIM, MODE_WALK, MF_DOWN, glidePhase, suitCoasting } from "../../../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, carriageRate } from "../../../shared/sim/entities.ts";
-import { TURN_STEPS, predictedStride, turnSteps } from "../../../shared/anim/pose.ts";
+import { CUE_TAKEOFF, TURN_STEPS, predictedStride, turnSteps } from "../../../shared/anim/pose.ts";
 import { ARMOR_SLOTS, WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
 import { LOOK_BEARD_LENGTH, LOOK_BYTES, LOOK_HAIR_LENGTH } from "../../../shared/anim/look.ts";
 import { lengthAt } from "../../../shared/people/hair.ts";
@@ -124,7 +124,8 @@ export function ownBody(d: Director, f: AppFrame): void {
     body.dressed = false;
     body.state.stance = 0;
     // Posed from what the server poses it from: the look as the input carries it, and a flyer's climb.
-    body.state.setMotion(session.own.vx, session.own.vz, body.yaw, (Math.round((c.pitch / (PI / 2)) * 16384) * (PI / 2)) / 16384, session.own.vy, moves?.aquatic);
+    const pitch = moves?.breach && session.own.mode !== MODE_SWIM ? session.own.tilt : Math.round(c.pitch * 65536 / TAU);
+    body.state.setMotion(session.own.vx, session.own.vz, body.yaw, pitch * TAU / 65536, session.own.vy, moves?.aquatic);
     // A mount that does not strafe shows its turn as the server packs it: a step a tick toward how fast it turned.
     const rate = carriageRate(reg.move[session.bodyKind]);
     if (rate > 0) {
@@ -152,6 +153,10 @@ export function ownBody(d: Director, f: AppFrame): void {
       for (let k = 0; k < 6; k++) body.colors[k] = r.colors[i * 6 + k]!;
       for (let k = 0; k < GEAR_COUNT; k++) body.gear[k] = r.gear[i * GEAR_COUNT + k]!;
       body.state.unpackCue(r.cue[i]!);
+    }
+    if (moves?.breach && body.state.mode === MODE_WALK && !body.state.grounded && session.breachLaunchMount === body.id && session.simTick - session.breachLaunchTick < 32) {
+      body.state.cue = CUE_TAKEOFF;
+      body.state.cueStart = session.breachLaunchTick & 255;
     }
   }
   if (!riding) d.turnTick = -1;
