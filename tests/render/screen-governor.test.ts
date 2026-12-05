@@ -2,7 +2,7 @@
 // and passes their steps by where no screen draws what a step takes.
 import { expect, test } from "bun:test";
 import { TIERS, tierOf } from "../../client/core/assets/tiers.ts";
-import { PRINTS_DRAWN, SCREENS_DECODING, SCREENS_DRAWN, SCREENS_MANY, SCREENS_UPLOADING, STEPS, ladder } from "../../client/core/governor.ts";
+import { EYE_DRAWN, EYE_RAISED, PRINTS_DRAWN, SCREENS_DECODING, SCREENS_DRAWN, SCREENS_MANY, SCREENS_UPLOADING, STEPS, ladder } from "../../client/core/governor.ts";
 import { run } from "../fixtures/frames.ts";
 
 const SCREEN_STEPS = ["screens: clips at 10 frames a second", "screens: stills only", "screens: the nearest 8", "screens: off"];
@@ -15,7 +15,11 @@ test("the screens' steps come before every other step, in their order", () => {
   expect(STEPS.slice(0, 4).map((s) => s.screens)).toEqual([SCREENS_UPLOADING, SCREENS_DECODING, SCREENS_MANY, SCREENS_DRAWN]);
   // Prints on clothes as swatches come next, taken whatever they buy where a print is drawn.
   expect([STEPS[4]!.name, STEPS[4]!.screens]).toEqual(["prints: swatches", PRINTS_DRAWN]);
-  expect(STEPS.slice(5).every((s) => !s.screens)).toBe(true);
+  // Then the sky view's, taken where its eye drew the frame.
+  expect(STEPS.slice(5, 7).map((s) => [s.name, s.screens])).toEqual([["the sky view: no shadow", EYE_DRAWN], ["the sky view: its closest rung raised", EYE_DRAWN]]);
+  expect(STEPS.slice(7).every((s) => !s.screens)).toBe(true);
+  const high = ladder(tierOf("high"), 2), at = (name: string) => high.find((l) => l.name === name)!.tier;
+  expect([at("the sky view: no shadow").eyeShadow, at("the sky view: its closest rung raised").eyeShadow, at("the sky view: its closest rung raised").eyeLeast]).toEqual([false, false, EYE_RAISED]);
   expect(ladder(tierOf("medium"), 2).find((l) => l.name === "prints: swatches")!.tier.prints).toEqual({ side: 256, layers: 32, swatches: true });
   expect(ladder(tierOf("lowpoly"), 1).some((l) => l.name === "prints: swatches")).toBe(false);
   for (const t of TIERS) {
@@ -31,7 +35,7 @@ test("each screens' step takes its share, and stills stops the ball's clip too",
   // The steps past them keep the screens off.
   expect(ladder(tierOf("high"), 2).slice(5).every((l) => l.tier.screens.count === 0 && l.tier.screens.video === 0)).toBe(true);
   // Low poly plays no clip and draws eight at most: it has only the last.
-  expect(ladder(tierOf("lowpoly"), 1).filter((l) => l.screens).map((l) => l.name)).toEqual(["screens: off"]);
+  expect(ladder(tierOf("lowpoly"), 1).filter((l) => l.screens).map((l) => l.name)).toEqual(["screens: off", "the sky view: its closest rung raised"]);
 });
 
 test("with screens drawn, slow frames give them up first though they buy nothing, and the steps after go on as before", () => {

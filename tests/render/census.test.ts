@@ -23,6 +23,10 @@ import { artTest } from "../fixtures/needs-art.ts";
 import { corePack } from "../fixtures/pack.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
+import "../../client/core/sky-late.ts";
+import { SkyView } from "../../client/core/sky-view.ts";
+import type { SkyScreen } from "../../client/core/ui/sky-screen.ts";
+import { KEY_SKY_MENU, SKY_MARKS_MOST, SKY_TRACKS_MOST } from "../../client/core/ui/sky-marks.ts";
 
 const MEDIUM = forTouch(tierOf("medium"), true);
 const HEADINGS = 4;
@@ -207,4 +211,29 @@ test("the HUD holds at most 500 nodes in every mode, the vehicles' dashes and th
     counts[mode] = ui.frame.count;
   }
   expect(Math.max(...Object.values(counts)), JSON.stringify(counts)).toBeLessThanOrEqual(500);
+});
+
+test("the HUD under an open sky view, its marks full, holds at most 500 nodes", () => {
+  const ui = new Ui(), hud = new HudModel();
+  hud.hotbar.push(...Array.from({ length: 10 }, (_, i) => ({ tint: 0x88aabb, label: `Item ${i}`, number: "100" })));
+  hud.skyOpen = true;
+  ui.build(16 / 9, hud, null);
+  const sky = ui.screen<SkyScreen>("sky");
+  sky.view = new SkyView();
+  sky.view.open = true;
+  const m = sky.model;
+  for (let i = 0; i < 400; i++) m.add(i % 2 ? "pin" : "creature", (i * 7) % 1200, (i * 13) % 700, 0xffffff, i, i % 2 ? "rally" : "");
+  for (let i = 0; i < 8; i++) m.ring(200 + i * 100, 300, 80, i % 2 === 0);
+  for (let i = 0; i < SKY_TRACKS_MOST; i++) m.tracks.tracks.push({ id: i, gen: 0, index: i, u0: i / 13, v0: 0.4, u1: i / 13 + 0.03, v1: 0.5, owner: 0, player: false, far: 100, since: 0, title: "Rex", species: "Rex", line: "LV 30" });
+  m.tracks.trackCount = SKY_TRACKS_MOST;
+  // The pins' menu open for a new pin, too.
+  sky.menu.open = true;
+  ui.build(16 / 9, hud, null);
+  expect(sky.isOpen()).toBe(true);
+  const marks = ui.frame.count;
+  expect(ui.frame.find(KEY_SKY_MENU + 9)?.text).toBe("Place");
+  for (let i = 0; i < 3; i++) ui.build(16 / 9, hud, null);
+  expect(ui.frame.count).toBe(marks);
+  expect(marks).toBeGreaterThan(SKY_MARKS_MOST + SKY_TRACKS_MOST * 4);
+  expect(marks).toBeLessThanOrEqual(500);
 });

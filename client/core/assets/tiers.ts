@@ -52,6 +52,9 @@ export interface Tier {
   readonly farLook?: false;
   /** false: the far range is never drawn at half a side, as a bench's `off=farhalf` asks (render/scene.ts farHalf). */
   readonly farHalf?: false;
+  /** The view from the sky (render/sat-eye.ts): false casts no shadow at its closest rungs; its least metres of ground in the picture's height. */
+  readonly eyeShadow?: false;
+  readonly eyeLeast?: number;
   /**
    * Metres to the end of the view: the ground, the sea, lakes and the city past the far city (as blocks of its tops,
    * render/cityblocks.ts) are drawn to it, the haze gives way to the dome over its last fifth, and the camera's far plane

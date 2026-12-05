@@ -63,10 +63,10 @@ export interface EyeView {
   readonly radius: number;
 }
 
-/** The eye's view, `lift` metres over the ground under it, through a camera with this lens, aspect and zoom. */
-export function eyeView(lift: number, fovY: number, aspect: number, zoom: number): EyeView {
+/** The eye's view, `lift` metres over the ground under it, through a camera with this lens, aspect and zoom; `shadows` false casts none. */
+export function eyeView(lift: number, fovY: number, aspect: number, zoom: number, shadows = true): EyeView {
   const corner = lift * Math.tan(fovY / 2) * Math.hypot(1, aspect);
-  const shadow = lift / Math.max(zoom, 1e-6) < EYE_SHADOW;
+  const shadow = shadows && lift / Math.max(zoom, 1e-6) < EYE_SHADOW;
   return {
     corner,
     fade: corner * FADE_GROW + FADE_PAD,

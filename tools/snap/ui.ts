@@ -1,7 +1,7 @@
 // Draws an interface frame over a picture with the browser binder's rectangles and colours, and a bitmap font in place of a real one.
 
 import { K_BAR, K_IMAGE, K_INPUT, K_SECRET, K_SLIDER, glyphAdvance, textWidth, type UiFrame } from "../../client/core/ui/nodes.ts";
-import { LENS_ROUND, LENS_SCAN, LENS_TWIN, LENS_VIGNETTE, STYLES } from "../../client/core/ui/style.ts";
+import { LENS_RING, LENS_ROUND, LENS_SCAN, LENS_TWIN, LENS_VIGNETTE, STYLES } from "../../client/core/ui/style.ts";
 import { GLYPH_HEIGHT, GLYPH_WIDTH, glyphPixel } from "./font.ts";
 
 /** `color` is RGBA, `width` by `height`. */
@@ -22,6 +22,7 @@ export function drawUi(color: Uint8ClampedArray, width: number, height: number, 
       if (lens === LENS_SCAN && Math.floor(py / scale) % 3 !== 2) continue;
       for (let px = x0; px < x1; px++) {
         if (holes.some((hx) => Math.hypot(px + 0.5 - hx, py + 0.5 - cy) < rad)) continue;
+        if (lens === LENS_RING && Math.abs(Math.hypot(px + 0.5 - cx, py + 0.5 - cy) - (rad - 1)) > 1) continue;
         const k = lens === LENS_VIGNETTE ? a * Math.min(1, Math.max(0, (Math.hypot(px + 0.5 - cx, py + 0.5 - cy) / corner - 0.45) / 0.55)) : a;
         const o = (py * width + px) * 4;
         color[o] = color[o]! + (r - color[o]!) * k;

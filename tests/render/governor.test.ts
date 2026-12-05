@@ -7,10 +7,11 @@ import { phoneSoaks, run } from "../fixtures/frames.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 
 /**
- * The screens' steps and the prints', which come first on every tier that has them and are passed by where no screen or
- * print is drawn, as in these frames.
+ * The screens' steps, the prints' and the sky view's, which come first on every tier that has them and are passed by where
+ * no screen, print or sky view is drawn, as in these frames.
  */
-const SCREEN_STEPS = ["screens: clips at 10 frames a second", "screens: stills only", "screens: the nearest 8", "screens: off", "prints: swatches"];
+const EYE_STEPS = ["the sky view: no shadow", "the sky view: its closest rung raised"];
+const SCREEN_STEPS = ["screens: clips at 10 frames a second", "screens: stills only", "screens: the nearest 8", "screens: off", "prints: swatches", ...EYE_STEPS];
 const S = SCREEN_STEPS.length;
 /** Each step past the screens' leaves this share of the GPU's time: a made-up card on which every step buys a little. */
 const leave = (level: number): number => 0.88 ** Math.max(0, level - S);
@@ -26,7 +27,7 @@ test("a tier's levels are its steps that change something, on a desktop's high t
   // A screen of one device pixel a CSS pixel has no pixels to spare; low poly casts nothing.
   expect(names("medium", 1)).not.toContain("85% of the pixels a side");
   // Low poly decodes no clip and draws its eight screens at most, so it can only turn them off.
-  expect(names("lowpoly", 1)).toEqual(["the tier", "screens: off", levels[0], city, "leaves: the frame's triangles to 75%", levels[1], "far trees, rocks and bushes to 70% as far", "leaves: the frame's triangles to 50%", levels[2], "bodies a level coarser", details]);
+  expect(names("lowpoly", 1)).toEqual(["the tier", "screens: off", EYE_STEPS[1], levels[0], city, "leaves: the frame's triangles to 75%", levels[1], "far trees, rocks and bushes to 70% as far", "leaves: the frame's triangles to 50%", levels[2], "bodies a level coarser", details]);
   // The view comes in to 4 km on high and ultra, which see farther, and the touch rule's high sees no farther than that;
   // like the far city's levels nearer, it is passed by where the far city draws little.
   expect(TIERS.map((t) => ladder(t, 1).find((l) => l.name === view)?.tier.viewDistance ?? 0)).toEqual([0, 0, 4000, 4000]);

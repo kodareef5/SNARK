@@ -12,7 +12,7 @@ import { burstOdds, freezeOdds } from "./render/feed.ts";
 import { daylight } from "./render/laser.ts";
 import { OPTIC_FEED, OPTIC_HEAT, OPTIC_NIGHT } from "./render/packet.ts";
 import type { Optic } from "./render/post.ts";
-import { HEAT_GRAIN, NIGHT_GAIN, NIGHT_GRAIN } from "./visor.ts";
+import { HEAT_GRAIN, NIGHT_GAIN, NIGHT_GRAIN, nextRow, rowOf, type ViewRow } from "./visor.ts";
 
 /** Metres from the rack at which the link is lost; a full signal within FEED_CLEAR of it. */
 export const AIR_FEED_RANGE = 1200;
@@ -21,6 +21,12 @@ export const FEED_CLEAR = 0.25;
 export const FEED_ZOOM_MIN = 1;
 export const FEED_ZOOM_MAX = 8;
 export const FEED_ZOOM_STEP = 1.25;
+/** The feed's views, as V turns them: its own, night and heat, by the words its readout gives each. */
+export const FEED_ROWS: readonly ViewRow[] = [
+  { id: "feed", optic: OPTIC_FEED, label: "EO" },
+  { id: "night", optic: OPTIC_NIGHT, label: "NV" },
+  { id: "heat", optic: OPTIC_HEAT, label: "IR" },
+];
 /** Milliseconds "MARKED" shows after N marks. */
 export const FEED_MARKED_MS = 1500;
 
@@ -81,7 +87,7 @@ export class AirFeed implements FramePart {
 
   /** V: the feed's own view, night, heat, and the feed's own again. */
   cycle(): void {
-    this.mode = this.mode === OPTIC_FEED ? OPTIC_NIGHT : this.mode === OPTIC_NIGHT ? OPTIC_HEAT : OPTIC_FEED;
+    this.mode = FEED_ROWS[nextRow(FEED_ROWS, rowOf(FEED_ROWS, this.mode))]!.optic;
   }
 
   /** `notches` of the wheel, down (positive) to widen and up to narrow. */
