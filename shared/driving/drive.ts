@@ -61,13 +61,19 @@ export interface Avoid {
   half?: number;
 }
 
+/** Extra wheel and street geometry available to the trained driver's ordinary routes. */
+export interface RoadRouteGrid {
+  stepInCell(x: number, z: number, side: number): boolean;
+  streetCost(x: number, z: number, walks: number, lawns: number): number;
+}
+
 /**
  * A route from (x0, z0) to (x1, z1), waypoints about every 8 m, round the places of `avoid`; null if none is found within
  * the search. A cell costs the seconds this car takes over it at the pace it makes good on its surface, as a share of
  * that on the surface it starts on, more off the road and on walks as its style says.
  */
-export function route(w: DrivingWorld, x0: number, z0: number, x1: number, z1: number, avoid: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise, cruise = style.wish, pass?: PassLeg): Route | null {
-  const s = routeSearch(w, x0, z0, x1, z1, avoid, size, style, cruise, pass);
+export function route(w: DrivingWorld, x0: number, z0: number, x1: number, z1: number, avoid: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise, cruise = style.wish, pass?: PassLeg, grid?: RoadRouteGrid): Route | null {
+  const s = routeSearch(w, x0, z0, x1, z1, avoid, size, style, cruise, pass, grid);
   if (!s) return null;
   s.run(Infinity);
   return s.route();
@@ -78,7 +84,7 @@ export function route(w: DrivingWorld, x0: number, z0: number, x1: number, z1: n
  * way looks at up to 40,000 cells. It stops only between two cells, so it does the same work in the same order as one
  * run whole and finds the same route. Null if the area between the two points is too big to search.
  */
-export function routeSearch(w: DrivingWorld, x0: number, z0: number, x1: number, z1: number, avoided0: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise, cruise = style.wish, pass?: PassLeg): RouteSearch | null {
+export function routeSearch(w: DrivingWorld, x0: number, z0: number, x1: number, z1: number, avoided0: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise, cruise = style.wish, pass?: PassLeg, grid?: RoadRouteGrid): RouteSearch | null {
   if (pass && !pass(x1, z1, x1, z1)) return null;
   // The places to keep out of as they were when it began: its driver may clear its list while the search runs.
   const avoid = avoided0.slice();
@@ -93,7 +99,10 @@ export function routeSearch(w: DrivingWorld, x0: number, z0: number, x1: number,
   const wall = (c: number, r: number): boolean => {
     if (c < 0 || r < 0 || c >= cols || r >= rows) return false;
     const i = r * cols + c;
-    if (walls[i] === -1) walls[i] = w.blocked(cx(c), cz(r), carR) ? 1 : 0;
+    if (walls[i] === -1) {
+      const x = cx(c), z = cz(r);
+      walls[i] = w.blocked(x, z, carR) || grid?.stepInCell(x, z, CELL) ? 1 : 0;
+    }
     return walls[i] === 1;
   };
   let looked = 0;
@@ -106,7 +115,9 @@ export function routeSearch(w: DrivingWorld, x0: number, z0: number, x1: number,
     if (g >= 0 && !(w.water(x, z) > 0.3) && !wall(c, r)) {
       const s = surfaceAt(w, x, z), pace = paceOf(s);
       // Ground it cannot pull away on is crossed only where there is no other way, on what it carries onto it.
-      k = pace > 0 ? (ref / pace) * (s.id === "asphalt" ? 1 : s.id === "paving" ? walks : s.id === "ground" ? lawns : style.rough) : STUCK_COST;
+      let terrain = s.id === "asphalt" ? 1 : s.id === "paving" ? walks : s.id === "ground" ? lawns : style.rough;
+      if (grid && s.id !== "asphalt") terrain = Math.max(terrain, grid.streetCost(x, z, walks, lawns));
+      k = pace > 0 ? (ref / pace) * terrain : STUCK_COST;
       // A road's edge costs more than its middle, so a route keeps off the kerb.
       const A = GROUND_CLASS.ASPHALT;
       if (s.id === "asphalt" && pace > 0 && (w.ground(x + CELL, z) !== A || w.ground(x - CELL, z) !== A || w.ground(x, z + CELL) !== A || w.ground(x, z - CELL) !== A)) k *= 1.6;
@@ -259,6 +270,10 @@ export interface CarState {
   z: number;
   yaw: number;
   speed: number;
+  vx?: number;
+  vz?: number;
+  /** The last reported static impact in world coordinates and server ticks. */
+  lastStaticCrash?: Readonly<{ tick: number; x: number; z: number; nx: number; nz: number }>;
   self?: number;
   /** Its speed along its heading, less than 0 rolling backward; its speed where not given. */
   along?: number;
@@ -448,6 +463,7 @@ export type Turn = "none" | "back" | "drive" | "done";
  * stuck), and until when it backs off. A car barely moved for two seconds backs off a moment and finds its way again.
  */
 export class Driver {
+  protected routeGrid?: RoadRouteGrid;
   /** Its hands, where they are not `keys()`'s: null for the hand driver. */
   policy: DrivePolicy | null = null;
   route: Route | null = null;
@@ -562,7 +578,7 @@ export class Driver {
       if (budget.left < price) return this.press(0, 0, this.pass !== undefined || car.speed < 0.5, "drive");
       if (!this.seek) {
         this.seekFree = this.avoid.length === 0;
-        this.seek = routeSearch(w, car.x, car.z, tx, tz, this.avoid, car.size, this.style, cruise ?? this.style.wish, this.pass);
+        this.seek = routeSearch(w, car.x, car.z, tx, tz, this.avoid, car.size, this.style, cruise ?? this.style.wish, this.pass, this.routeGrid);
         [this.seekX, this.seekZ] = [tx, tz];
         this.routes++;
       }

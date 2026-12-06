@@ -385,8 +385,12 @@ export class CastStage implements Stage {
   private drivingPlayers: readonly StagePlayer[] = [];
   private readonly aheadOf = (car: CarState): boolean => this.ahead(this.driving!, car, this.drivingPlayers);
 
-  constructor(cast: Cast, bodies: CastBodies, seed: number) {
+  /** Who drives a new body's car: the trained road driver when the host gives one, else the hand driver. */
+  roadDriver?: () => Driver;
+
+  constructor(cast: Cast, bodies: CastBodies, seed: number, roadDriver?: () => Driver) {
     this.cast = cast;
+    this.roadDriver = roadDriver;
     this.bodies = bodies;
     this.world = cast.world;
     this.cat = cast.cat;
@@ -772,7 +776,7 @@ export class CastStage implements Stage {
         continue;
       }
       this.bodies.board(pid, car);
-      const b = body(pid, c, car, p.x, p.z, tick, this.world.rate);
+      const b = body(pid, c, car, p.x, p.z, tick, this.world.rate, this.driverFor(car));
       b.errand = o;
       this.byPid.set(pid, b);
       this.byChar.set(c.id, b);
@@ -1192,7 +1196,7 @@ export class CastStage implements Stage {
       // Stood in place, it is there already: on to what it does there.
       for (let st = this.steps(s, part.role)[part.step]; placed && st?.do === "goto" && (st.to === "place" || st.to === "slot"); st = this.steps(s, part.role)[part.step]) part.step = this.next(sc, s, part, part.step);
       if (car >= 0) this.bodies.board(pid, car);
-      const b = body(pid, c, car, x, z, tick, this.world.rate);
+      const b = body(pid, c, car, x, z, tick, this.world.rate, this.driverFor(car));
       if (craft) b.craft = craft;
       if (role?.creature) b.beast = { tame: role.creature.tame !== false, owner: role.creature.owner ?? null };
       fresh(b, s, part);
@@ -2698,6 +2702,10 @@ export class CastStage implements Stage {
     return false;
   }
 
+  private driverFor(car: number): Driver {
+    return car >= 0 && this.roadDriver ? this.roadDriver() : new Driver();
+  }
+
   /** Its driver's style for what it is doing now, made again only when that changes. */
   private intend(b: Body, intent: Intent): void {
     if (b.intent === intent) return;
@@ -3741,12 +3749,12 @@ export class CastStage implements Stage {
 
 
 /** A new body for a person in the world, in no story yet: what it keeps for as long as it is in the world. */
-function body(pid: number, c: Character, car: number, x: number, z: number, tick: number, rate: number): Body {
+function body(pid: number, c: Character, car: number, x: number, z: number, tick: number, rate: number, drive: Driver): Body {
   // Its day is drawn from its seed, so the stage's own rolls go as they did.
   const seed = c.seed >>> 0, share = ((seed >>> 8) % 1000) / 1000;
   return {
     pid, c, story: null, storyId: null, part: null, begun: false, until: 0, tx: 0, tz: 0, outX: 0, outZ: 0, out: false, aside: 0, lastReact: -Infinity, reacted: new Map(),
-    stareSince: new Map(), served: false, car, drive: new Driver(), seek: null, noRoute: null, boarding: car >= 0, passenger: false, noticed: new Set(),
+    stareSince: new Map(), served: false, car, drive, seek: null, noRoute: null, boarding: car >= 0, passenger: false, noticed: new Set(),
     lastIncident: -Infinity, fleeing: false, screamed: false, fleeAfter: null, watching: null, killer: null, first: new Set(), hurtBy: new Set(), down: null, called: false,
     mattered: c.tier === "featured" || c.person !== undefined, shaken: false, home: false, played: 0, most: DAY_STORIES[0] + (seed % (DAY_STORIES[1] - DAY_STORIES[0] + 1)),
     dayEnd: tick + Math.round((DAY_S[0] + share * (DAY_S[1] - DAY_S[0])) * rate), px: x, pz: z,

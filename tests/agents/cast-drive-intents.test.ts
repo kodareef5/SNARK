@@ -43,9 +43,9 @@ test("a police call hurries all the way and each car pulls up at its own place",
     });
     // It never slows to park neatly: it stops as it came, and cruises off when the officers are done.
     expect([seen[0], seen.includes("park")]).toEqual(["hurry", false]);
-    // Open ground has no kerb: one stops at the place itself, the other in line short of it, a car and more apart.
+    // Open ground has no kerb: one stops at the place, the other short of it, a car and more apart.
     const [near, far] = [...spots.values()].sort((p, q) => Math.hypot(p.x - s.x, p.z - s.z) - Math.hypot(q.x - s.x, q.z - s.z));
-    expect(Math.hypot(near!.x - s.x, near!.z - s.z)).toBeLessThan(0.01);
+    expect(Math.hypot(near!.x - s.x, near!.z - s.z)).toBeLessThan(2);
     expect(Math.hypot(far!.x - near!.x, far!.z - near!.z)).toBeGreaterThan(5);
     expect(cast.stage.counts.arrived).toBe(2);
   } finally {

@@ -1,4 +1,7 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import * as carCrashes from "../../server/car-crashes.ts";
+import { CRASH_REARM } from "../../shared/sim/car-crash.ts";
+import { vehicleStep } from "../../shared/sim/vehicle-body.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { BTN_JUMP } from "../../shared/sim/character.ts";
@@ -7,6 +10,50 @@ import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { Harness } from "../fixtures/net.ts";
 import { flatMap } from "../fixtures/map.ts";
+
+test("Cast gets each car's world velocity and last reported static crash", () => {
+  const h = new Harness({}, 9, 30, { clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(2)) });
+  const sent = spyOn(carCrashes, "tellCarCrash");
+  const { crash, impactSpeed } = vehicleStep;
+  try {
+    const a = h.host.spawnVehicle("core:compact", 60, 60, 0);
+    const b = h.host.spawnVehicle("core:compact", 80, 80, 0);
+    const ents = h.world.ents, car = h.host.cast.stage["bodies"].car;
+    h.run(300);
+    ents.vx[a] = -3;
+    ents.vz[a] = 4;
+    ents.vx[b] = 2;
+    ents.vz[b] = -1;
+    const hit = { x: 60, y: 1, z: 62, nx: 0, ny: 0, nz: -1, speed: 9 };
+    const report = (x: number) => {
+      vehicleStep.crash = { ...hit, x };
+      vehicleStep.impactSpeed = hit.speed;
+      h.host.urban.impact(a);
+    };
+    const firstTick = h.world.tick;
+    report(60);
+    const message = sent.mock.calls[0]![1];
+    expect(message).toMatchObject({ ...hit, tick: firstTick, car: ents.handleOf(a), other: 0 });
+    expect(car(ents.pid[a]!)).toMatchObject({ vx: -3, vz: 4, speed: 5 });
+    expect(car(ents.pid[a]!)!.lastStaticCrash).toBe(message);
+    expect(car(ents.pid[b]!)).toMatchObject({ vx: 2, vz: -1 });
+    expect(car(ents.pid[b]!)!.lastStaticCrash).toBeUndefined();
+    h.world.tick = firstTick + CRASH_REARM - 1;
+    report(61);
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(car(ents.pid[a]!)!.lastStaticCrash).toBe(message);
+    h.world.tick++;
+    report(62);
+    expect(sent).toHaveBeenCalledTimes(2);
+    expect(car(ents.pid[a]!)!.lastStaticCrash).toBe(sent.mock.calls[1]![1]);
+    expect(car(ents.pid[a]!)!.lastStaticCrash).toMatchObject({ x: 62, tick: h.world.tick });
+  } finally {
+    vehicleStep.crash = crash;
+    vehicleStep.impactSpeed = impactSpeed;
+    sent.mockRestore();
+    h.host.shutdown();
+  }
+});
 
 function crash(speed: number, angle: number, remaining = 800, multiplier = .5) {
   const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(4)) });

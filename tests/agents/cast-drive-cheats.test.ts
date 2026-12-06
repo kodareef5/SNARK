@@ -1,7 +1,9 @@
 // The cheats that put a driver of Cast's near an admin with an intent: chase, get away, park, drive somewhere, stop.
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { COMP_CAST } from "../../server/cast/host.ts";
+import { TrainedRoadDriver } from "../../shared/driving/trained-driver.ts";
 import { styleOf } from "../../server/cast/style.ts";
+import * as roadSight from "../../shared/driving/road-sight.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -100,6 +102,51 @@ test("castdrive sends a driver to a point ahead or a place with its intent", () 
     h.run(2000);
     expect([hw!.drive.style.intent, cr!.drive.style.intent]).toEqual(["highway", "creep"]);
   } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Cast cars take the trained driver until CastDriver says hand", () => {
+  const { h, ana, stage } = world();
+  try {
+    expect(h.say(ana, "castdrive cruise 90")[0]).toContain("drives to 90 m");
+    const [order] = stage.errands();
+    expect(order!.drive).toBeInstanceOf(TrainedRoadDriver);
+    const { x, z } = order!.errand.to!;
+    const start = carFrom(h, order!.car, x, z);
+    h.run(10_000);
+    expect(carFrom(h, order!.car, x, z)).toBeLessThan(start - 15);
+    expect(h.host.rules.assign("CastDriver", "hand", "admin page")).toBe("");
+    h.host.cast.retune();
+    expect(h.say(ana, "castdrive hurry 60")[0]).toContain("drives to 60 m");
+    expect(stage.errands()[1]!.drive).not.toBeInstanceOf(TrainedRoadDriver);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a trained Cast driver checks raster-hidden cars at vehicle height", () => {
+  const { h, ana, stage } = world();
+  const ray = spyOn(roadSight, "carHeightVisible");
+  try {
+    h.say(ana, "castdrive hurry 70");
+    h.host.rules.assign("CastDriver", "hand", "admin page");
+    h.host.cast.retune();
+    h.say(ana, "castdrive cruise 70");
+    const [trained, stock] = stage.errands();
+    const x = 100, z = 100, peer = {x, z:z+18, vx:0, vz:0, car:true, r:1, halfLength:2, yaw:Math.PI};
+    h.world.structs.add(h.reg.index.get("core:wall")!, x, h.world.hf.heightAt(x, z+8)+1.5, z+8, 0, 0, 1000);
+    const driving = {...h.host.cast.cast.world, movers:() => [peer]};
+    const car = {x,z,yaw:0,speed:5,along:5};
+    for (const order of [stock!,trained!]) {
+      order.drive.route = {x:[x,x],z:[z,z+70]};
+      order.drive.next = 1;
+      order.drive.turn(driving,3,car,x,z+70,()=>false);
+      if (order === stock) expect(ray).not.toHaveBeenCalled();
+    }
+    expect(ray).toHaveBeenCalledWith(h.world,x,z,peer);
+  } finally {
+    ray.mockRestore();
     h.host.shutdown();
   }
 });

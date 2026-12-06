@@ -6,6 +6,7 @@ import { DecisionLog } from "./decide.ts";
 import { GOVERN_S, parseHeads } from "./density.ts";
 import { PART } from "../admin/parts.ts";
 import { Cast } from "./engine.ts";
+import { roadDriverFactory } from "./road-driver.ts";
 import type { PlayerView } from "./intent.ts";
 import { knownOf, readLibrary, SITUATIONS_DIR } from "./library.ts";
 import { RecordSurvivors } from "./survivors.ts";
@@ -64,6 +65,7 @@ import { W_GUN } from "../../shared/sim/weapon.ts";
 import { isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
 import { HIT_NONE, castWorld, rayHit } from "../../shared/world/ray.ts";
+import type { Driver } from "../../shared/driving/drive.ts";
 import { roadTerrain } from "../../shared/driving/terrain.ts";
 
 export { COMP_CAST };
@@ -166,7 +168,8 @@ export class CastHost {
     this.kind = kind;
     const can = CAST_CAN.filter((k) => (k !== "harvest" || !!ctx.harvest) && (k !== "hunt" || !!ctx.corpses) && (k !== "carry" || !!ctx.death) && (k !== "mount" || !!ctx.riding));
     this.cast = new Cast(this.worldView(), CAST_CATALOGUE, ctx.seed, can, this.settingsNow());
-    this.stage = new CastStage(this.cast, this.bodyView(), ctx.seed ^ 0x2545f491);
+    this.network = roadDriverFactory(ctx.world);
+    this.stage = new CastStage(this.cast, this.bodyView(), ctx.seed ^ 0x2545f491, this.driverNow());
     this.cast.stage = this.stage;
     this.cast.may = () => ctx.game.lane.may();
     this.cast.spots.clock = () => performance.now();
@@ -417,6 +420,13 @@ export class CastHost {
   /** Kept in the world's save beside its records, a minute at a time (server/persist: a sidecar). */
   readonly saved = { dirty: false, serialize: (): string => this.cast.save() };
 
+  private readonly network: () => Driver;
+
+  /** The CastDriver row: the trained road driver unless it says hand. */
+  private driverNow(): (() => Driver) | undefined {
+    return this.ctx.rules?.text("CastDriver") === "hand" ? undefined : this.network;
+  }
+
   /** The settings now: the server's Cast rows, then what the host was given over them. */
   settingsNow(): CastSettings {
     const r = this.ctx.rules;
@@ -450,6 +460,7 @@ export class CastHost {
   retune(): void {
     const s = this.settingsNow(), was = this.cast.settings.enabled;
     this.cast.settings = s;
+    this.stage.roadDriver = this.driverNow();
     this.planner.model = s.model;
     this.gate.budget = { callsPerHour: s.callsPerHour, tokensPerHour: s.callsPerHour * 6000 };
     this.modelFor(s);
@@ -1436,9 +1447,12 @@ export class CastHost {
         out.x = ents.x[e]!;
         out.z = ents.z[e]!;
         out.yaw = yaw;
-        out.speed = Math.hypot(ents.vx[e]!, ents.vz[e]!);
+        out.vx = ents.vx[e]!;
+        out.vz = ents.vz[e]!;
+        out.speed = Math.hypot(out.vx, out.vz);
         out.self = car;
-        out.along = ents.vx[e]! * Math.sin(yaw) + ents.vz[e]! * Math.cos(yaw);
+        out.along = out.vx * Math.sin(yaw) + out.vz * Math.cos(yaw);
+        out.lastStaticCrash = this.ctx.urban.lastStaticCrash(car);
         const def = reg.vehicle[ents.kind[e]!];
         out.size = def && isWheelVehicle(def) ? def.spec : undefined;
         return out;

@@ -57,6 +57,7 @@ import type { ServerWorld } from './world.ts';
 
 import { CRASH_REARM, CRASH_SPEED } from "../shared/sim/car-crash.ts";
 import { tellCarCrash } from "./car-crashes.ts";
+import type { RoadImpact } from "../shared/net/car-crash.ts";
 
 interface UrbanContext {
   world: ServerWorld;
@@ -89,7 +90,7 @@ function boatRouteLength(def: BoatVehicleDefinition): number | undefined {
 interface HostSeat {
   pid: number; entity: number; handle: number; definition: VehicleDefinition; last: Point & { vx: number; vy: number; vz: number }; beat?: RestingBeat;
   doorBody?: number;
-  crashAt?: number;
+  lastStaticCrash?: RoadImpact;
   haulDoor?: { door: number; until: number; action: Readonly<OccupancyAction>; committed: VehicleState; pinned: VehicleState };
   /** Active vehicles step in registration order. */
   order: number;
@@ -719,6 +720,10 @@ export class Urban {
     return report;
   }
 
+  lastStaticCrash(pid: number): Readonly<RoadImpact> | undefined {
+    return this.hosts.get(pid)?.lastStaticCrash;
+  }
+
   /** Capture the shared solver's one-tick report before another vehicle overwrites it.
    * Damage is applied in step(), after all driving inputs, so a fatal impact cannot recycle a body under game.take. */
   impact(e: number): void {
@@ -727,9 +732,9 @@ export class Urban {
     if (!(vehicleStep.skateHurt || vehicleStep.impactSpeed > 0 || vehicleStep.landSpeed > 0 || vehicleStep.rotorHit || vehicleStep.propHit || vehicleStep.water)) return;
     const pid = ents.pid[e]!, report = this.impactReport(pid), host = this.hosts.get(pid);
     const hit = vehicleStep.crash;
-    if (hit && host && isWheelVehicle(def) && !isSkateboard(def) && world.tick - (host.crashAt ?? -Infinity) >= CRASH_REARM) {
-      host.crashAt = world.tick;
-      tellCarCrash(this.ctx.game, { ...hit, car: host.handle, other: 0, kind: ents.kind[e]!, tick: world.tick });
+    if (hit && host && isWheelVehicle(def) && !isSkateboard(def) && world.tick - (host.lastStaticCrash?.tick ?? -Infinity) >= CRASH_REARM) {
+      host.lastStaticCrash = { ...hit, car: host.handle, other: 0, kind: ents.kind[e]!, tick: world.tick };
+      tellCarCrash(this.ctx.game, host.lastStaticCrash);
     }
     if (host?.asleep) this.touch(host);
     if (host?.haulDoor && vehicleStep.impactSpeed > .25) this.struckDuringHaul(host);
