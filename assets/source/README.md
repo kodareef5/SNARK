@@ -118,6 +118,9 @@ is described in `tools/art/spec.ts`.
 Its small details (feathers knocked loose, dust when it falls) are a sheet in its folder, `cues.json`, and a few
 pictures: [DETAILS.md](DETAILS.md) says how.
 
+Set `jointMotion` to keep animated joint translations and uniform scale in streamed clips.
+Set `authoredTurn` when the turn clip already poses its planted feet. The world supplies the turn angle.
+
 ### Skin-fitted hit zones
 
 For a broad shield or a tapering horn, `hitSurfaces` can fit convex weapon
@@ -156,7 +159,8 @@ The game reads these from the pack, so build the asset again (or
   size. Measure it: `--check` prints the stride the feet hold best at, and
   faults one they slide more than 5% of it at. Each gait plays alone at its
   stride over its length, and between the walk's speed and the run's the two
-  blend in step, so author each at the speed the creature moves at in it.
+  blend in step. A gait can set its own `speed` in metres per second for this blend.
+  A `backup` clip with a stride plays when the creature walks backward.
   Where the feet slide however the clip is played, or there is no ground
   (a swim), state the stride and say why in `stated`. A loop with no stride
   is played by time and switches to the run at the species' run speed.

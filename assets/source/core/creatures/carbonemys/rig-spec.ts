@@ -7,7 +7,8 @@ const limbs = [
 const feet = limbs.map(([limb, side]) => `${limb}_toes_${side}`);
 
 const zones: ZoneSpec[] = [
-  { zone: "torso", on: "shell", covers: ["shell"], from: "tail_1", to: "neck_1" },
+  // The armoured belly meets the floor 0.535 m below the shell pivot.
+  { zone: "torso", on: "shell", covers: ["shell"], a: [0, .29, -1.04], b: [0, .29, .49], radius: .825 },
   ...["neck_1", "neck_2", "skull", "jaw"].map(on => ({ zone: "head" as const, on, covers: [on] })),
   ...["tail_1", "tail_2", "tail_3"].map(on => ({ zone: "tail" as const, on, covers: [on] })),
 ];
@@ -35,7 +36,7 @@ export const rigSpec = {
     swim: { stride: 3.84, stated: "The four feet paddle freely in water." },
   },
   ragdoll: { limp: 80, bodies: [
-    { bone: "shell", mass: .86 },
+    { bone: "shell", mass: .86, massCentre: [0, -.04, -.275] },
     { bone: "skull", mass: .1, swing: 105, twist: 69 },
     { bone: "tail_1", mass: .04, swing: 65, twist: 40 },
   ] },

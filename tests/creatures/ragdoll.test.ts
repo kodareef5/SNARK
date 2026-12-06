@@ -239,18 +239,20 @@ artTest("the parasaur's hide keeps ground contact as it rolls up and rears", () 
   }
 });
 
-artTest("the parasaur's visible skin rests on the ground after its death roll", () => {
-  const id = "core:parasaur";
-  const pack = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
-  const rig = buildRig(pack.header.rigs.find(r => r.id === id)!, pack.clips)!;
-  const skin = unpackMeshes(pack).find(m => m.id === id)!.lods[0]!;
-  const doll = drop(rig, 64, 0, 64, 0);
-  expect(rest(doll, world(0), settles(rig))).toBeGreaterThan(0);
-  doll.pose(rig.solved);
-  const lowest = lowestSkin(rig, skin);
-  expect(lowest).toBeGreaterThan(-.045);
-  expect(lowest).toBeLessThan(.05);
-});
+for (const [species, behaviour] of [["parasaur", "death roll"], ["carbonemys", "shell retraction"]]) {
+  artTest(`the ${species}'s visible skin rests on the ground after its ${behaviour}`, () => {
+    const asset = CREATURE_ASSETS.find(a => a.id === `core:${species}`)!;
+    const pack = parsePack(readFileSync(asset.file));
+    const rig = buildRig(pack.header.rigs.find(r => r.id === asset.id)!, pack.clips)!;
+    const skin = unpackMeshes(pack).find(m => m.id === asset.id)!.lods[0]!;
+    const doll = drop(rig, 64, 0, 64, 0);
+    expect(rest(doll, world(0), settles(rig))).toBeGreaterThan(0);
+    doll.pose(rig.solved);
+    const lowest = lowestSkin(rig, skin);
+    expect(lowest).toBeGreaterThan(-.045);
+    expect(lowest).toBeLessThan(.05);
+  });
+}
 
 artTest("the ragdolls tested are small, middling and large, and on two legs, on four and with wings", () => {
   const seen = dolls().filter(([id]) => id !== "strider");

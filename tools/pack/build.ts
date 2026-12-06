@@ -1,10 +1,10 @@
-// Builds the core asset pack: grayboxes made from the content, every pack found under assets/source, and every .glb
-// under assets/source as "<folder>:<file name>". `bun run build` splits it into the files a client fetches.
+// Builds the core asset pack: grayboxes made from the content, every pack found under assets/source, and each loose .glb
+// outside those packs as "<folder>:<file name>". `bun run build` splits it into the files a client fetches.
 
 import { HAS_SURFACES, worldSurfaceMeshes } from "../surfaces/build.ts";
 import { HAS_FACADES, facadeMeshes } from "../facade/build.ts";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { breakPaint, type Paint } from "../../content/breaks/leaves.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { RUIN_FINISHES } from "../../content/ruins.ts";
@@ -269,9 +269,16 @@ export function buildCorePack(extra: SourceMesh[] = [], landmarks: readonly Land
 }
 
 /** Loose models under assets/source, outside authored asset packs. What the import had to say of each is printed. */
-export function importedMeshes(): SourceMesh[] {
+export function importedMeshes(source: string = SOURCE): SourceMesh[] {
   const palette = defaultPalette();
-  return filesUnder(SOURCE, ".glb").filter(file => !existsSync(join(dirname(file), "asset.ts"))).map((file) => {
+  const root = resolve(source);
+  const loose = filesUnder(root, ".glb").filter(file => {
+    for (let dir = dirname(file); dir !== root; dir = dirname(dir)) {
+      if (existsSync(join(dir, "asset.ts"))) return false;
+    }
+    return true;
+  });
+  return loose.map((file) => {
     const id = `${basename(dirname(file))}:${basename(file, ".glb")}`;
     const report = importGlb(readFileSync(file), id, palette);
     for (const w of report.warnings) console.warn(`${id}: ${w}`);

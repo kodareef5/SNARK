@@ -16,7 +16,7 @@ export default {
   authoredSurface: true,
   flat: 4,
   budgets: {
-    triangles: [43000, 16000, 4900, 1500, 800, 400, 180],
+    triangles: [43000, 16000, 4900, 1500, 800, 400],
     texture: { top: 2048, megabytes: 45, layer: 256 },
   },
   worn: [{
