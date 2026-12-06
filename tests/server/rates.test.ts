@@ -240,10 +240,11 @@ test("a tribe holds no more members than the server allows", () => {
     h.say(ada, `tp ${(g.x + 4).toFixed(3)} ${(g.z + 4).toFixed(3)}`);
     h.say(bob, `tp ${(g.x + 5.5).toFixed(3)} ${(g.z + 4).toFixed(3)}`);
     h.say(ada, "tribe create Few");
-    h.say(ada, "tribe invite bob");
+    // A tribe that is full is told so when its owner invites, and nobody is invited.
+    const asked = h.say(ada, "tribe invite bob")[0]!;
     const said = h.say(bob, "tribe accept")[0]!;
     expect([most, said.startsWith("You joined Few"), bob.tribe.name === "Few"]).toEqual([most, joined, joined]);
-    if (!joined) expect(said).toBe("Few has as many members as a tribe may here (1)");
+    if (!joined) expect([asked, said]).toEqual(["Few has as many members as a tribe may have (1)", "nobody has invited you"]);
   }
 });
 

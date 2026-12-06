@@ -445,7 +445,7 @@ the admin's settings page may change a setting without a restart.
 | `StructureDamageRepairCooldown` | 180 | Seconds after it is damaged before something built may be mended. 0 is at once. | yes |
 | `bDisableFriendlyFire` | False | On a server that is not PvE: nothing of a tribe's own can be harmed by its own, not even by their blasts. *Without it a tribe's own blows, arrows and shots already do its own no harm; only its blasts do. ARK's hosts describe this as the switch for PvP servers and the next as the one for PvE servers.* | yes |
 | `bPvEDisableFriendlyFire` | False | The same on a PvE server. | yes |
-| `MaxNumberOfPlayersInTribe` | 0 | The most members a tribe may have. 0 is no limit. Members see everything inside the tribe's bases. Set a cap if secrecy matters. | yes |
+| `MaxNumberOfPlayersInTribe` | 0 | The most members a tribe may have, counted on every world of a cluster. 0 is no limit. Members see everything inside the tribe's bases. Set a cap if secrecy matters. | yes |
 | `MaxFallSpeedMultiplier` | 1 | The speed of a fall at which it begins to hurt. Higher survives longer falls. | yes |
 | `FastDecayInterval` | 43200 | Seconds before a foundation or pillar joined to nothing decays. Needs FastDecayUnsnappedCoreStructures. | yes |
 | `bUseCorpseLocator` | True | A beam marks where a survivor died. | yes; clients are told |
