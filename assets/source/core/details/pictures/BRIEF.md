@@ -29,3 +29,5 @@ The colour is near-white light grey, carrying only light and dark: the engine mu
 - Keep any scripts you write in this folder.
 
 Choose your own method. The engine needs only the files and their layout as described; everything else is your judgement, aimed at the best you can make.
+
+The CC0 harvest cards come from `python3 harvest.py`. The splinter shows a torn strip of grain and the leaf folds along its centre vein. Each takes the node's colour. The preview shows both at 128 and 32 px.

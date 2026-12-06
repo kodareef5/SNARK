@@ -86,6 +86,9 @@ for every body: a sheet's `splash` answers of the shared `splash_drops` and `spl
 - Alpha is coverage. Soft for a puff, falling to nothing well inside the edge; crisp for a cut-out.
 - Keep the brief, the pictures at full size, the scripts that made them and a preview in the folder.
 
+Two undyed pictures can share a 128 px cell. Set `shareCell` on the second to the first picture's name in the same sheet.
+Each picture keeps its shade and coverage through the mip chain.
+
 ## Build it and look at it
 
 ```
