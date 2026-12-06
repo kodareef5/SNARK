@@ -563,13 +563,14 @@ export class GameUi {
       hud.skateFeed.list = board && this.playingField && (this.skateList || !!(plan && this.touchPlay?.more));
       buildHud(f, hud, this.settings, controls, this.inspect, plan);
       buildCombat(f, hud.combat);
-      // Chat is built over the HUD and under every screen.
+      let radioTop = Infinity;
       if (session) {
         // A finger's keyboard covers the foot of the screen, so the box it types in stands at the top.
         const band = plan ? layer!.chatTop(f, plan) : chatBand(f, hud);
         const voice = this.chat.open ? hud.voice || (this.settings.muted ? "Voice playback muted" : this.canTalk ? "Nearby voice available" : "Microphone unavailable") : "";
-        this.chat.build(f, band.top, band.bottom, session.serverTick, plan, controls, voice, session);
+        radioTop = this.chat.build(f, band.top, band.bottom, session.serverTick, plan, controls, voice, session);
       }
+      if (!this.chat.open) hud.combat.harvest?.draw(f, radioTop);
       if (plan && this.touchPlay && controls) {
         this.touchPlay.tools = this.settings.playControls;
         this.touchShown = layer!.touchBar(f, this.touchPlay, plan.mic);

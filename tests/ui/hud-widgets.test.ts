@@ -3,9 +3,10 @@ import { KEY_NODE_HEALTH } from "../../client/core/hud/crosshair.ts";
 import { fillHotbar, KEY_HOTBAR_RAIL } from "../../client/core/hud/hotbar.ts";
 import { GEAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
 import { HarvestHud } from "../../client/core/hud/harvest.ts";
+import { KEY_CHAT_OPEN } from "../../client/core/ui/chat.ts";
 import { StrikeRing } from "../../client/core/strike-ring.ts";
 import { UiFrame } from "../../client/core/ui/nodes.ts";
-import { EVENT_GAINED, EVENT_GATHER_NOTICE, GATHER_FULL, GATHER_BROKE, GATHER_EMPTY } from "../../shared/net/protocol.ts";
+import { EVENT_GAINED, EVENT_GATHER_NOTICE, GATHER_FULL, GATHER_BROKE, GATHER_EMPTY, TEXT_GLOBAL } from "../../shared/net/protocol.ts";
 import { BOARD_ON } from "../../shared/sim/skate-state.ts";
 import { BOARD_ID } from "../../content/vehicles/skateboard.ts";
 import { KEY_SKATE, KEY_TRICKS } from "../../client/core/hud/skate.ts";
@@ -191,5 +192,16 @@ test("desktop and touch hotbars flash a tool below ten percent durability", () =
     inv.set(inv.hotbar, pick, 1, 0, 6, 0);
     fillHotbar(d.hud, inv, 0, reg, pack.palette);
     expect(d.build().find(key)).toBeNull();
+  }
+});
+
+test("the item feed clears the radio as chat rows appear", () => {
+  const d = direct(800, 513), reg = d.session.registry;
+  const hud = d.hud.combat.harvest = new HarvestHud();
+  hud.event({ kind: EVENT_GAINED, item: reg.index.get("core:wood")!, amount: 3 }, reg, 0);
+  for (const line of ["One", "Two", "Three"]) {
+    d.ui.chat.print(TEXT_GLOBAL, line, 0);
+    const f = d.build(), gain = f.nodes.slice(0, f.count).find(n => n.text === "+3 Wood")!;
+    expect(gain.y + gain.h + 4).toBeLessThanOrEqual(f.find(KEY_CHAT_OPEN)!.y);
   }
 });

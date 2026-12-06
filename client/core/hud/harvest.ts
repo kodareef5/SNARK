@@ -76,8 +76,8 @@ export class HarvestHud {
     f.add(KEY_NODE_HEALTH, K_IMAGE, x - 17, y - 17, 34, 34, S_CROSS).image = IMAGE_HEALTH;
   }
 
-  draw(f: UiFrame): void {
-    const x = f.left + 16, bottom = f.height - f.bottom - 112;
+  draw(f: UiFrame, radioTop = Infinity): void {
+    const x = f.left + 16, bottom = Math.min(f.height - f.bottom - 112, radioTop - 30);
     for (let i = 0; i < this.rows.length; i++) {
       const row = this.rows[i]!, age = this.now - row.at;
       if (age >= FEED_MS) break;

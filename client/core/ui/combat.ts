@@ -46,8 +46,6 @@ export function buildCombat(f: UiFrame, m: CombatModel): void {
     f.add(KEY_HURT + i, K_PANEL, x - HURT_SIZE / 2, y - HURT_SIZE / 2, HURT_SIZE, HURT_SIZE, S_BLOOD).alpha = h.alpha;
   }
 
-  m.harvest?.draw(f);
-
   if (m.mark > 0) {
     const big = m.markKill || m.markHead;
     const reach = MARK_REACH + (big ? 3 : 0);

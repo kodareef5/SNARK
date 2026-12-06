@@ -210,9 +210,9 @@ export class ChatState {
   }
 
   /**
-   * Closed radio shows recent lines between top and bottom. Its open page keeps the full history below the composer.
+   * The closed desktop radio returns its top edge so gain rows can sit above it.
    */
-  build(f: UiFrame, top: number, bottom: number, now: number, touch: TouchPlan | null = null, controls = true, voice = "", session: ClientSession | null = null): void {
+  build(f: UiFrame, top: number, bottom: number, now: number, touch: TouchPlan | null = null, controls = true, voice = "", session: ClientSession | null = null): number {
     const x0 = touch ? touch.toolsX + 4 / f.unit : f.left + MARGIN;
     const box = this.open ? panelBox(f, 485, true, touch ? 26 : 86) : null;
     const w = box ? box.w - 24 * box.u : Math.min(touch ? WIDTH : Math.max(180, Math.min(285, f.width * .22)), f.width - f.left - f.right - MARGIN * 2);
@@ -240,7 +240,10 @@ export class ChatState {
         if (line.channel === TEXT_MOTD) for (let i = first; i < this.rows.length; i++) this.welcomeRows.push(i);
       }
     }
-    if (box) return this.buildOpen(f, box, !!touch, voice, session);
+    if (box) {
+      this.buildOpen(f, box, !!touch, voice, session);
+      return Infinity;
+    }
     const room = Math.min(MAX_ROWS, Math.max(1, Math.floor((bottom - top - 4) / lh)));
     const rowsBottom = bottom;
     const live = this.live;
@@ -293,6 +296,7 @@ export class ChatState {
       n.alpha = !touch && CHANNELS.includes(row.channel) ? .65 + .35 * fade : fade;
       y += lh;
     }
+    return !touch && (shown || controls) ? headerY - 4 : Infinity;
   }
 
   private buildOpen(f: UiFrame, box: ReturnType<typeof panelBox>, touch: boolean, voice: string, session: ClientSession | null): void {
