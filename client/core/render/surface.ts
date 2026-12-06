@@ -143,17 +143,20 @@ export const MACHINED_SATIN = 0.34;
 const GLOW_DARK = 1000;
 const FLARE_CAP = 1e9;
 
-/** The most light a texel's glow adds before exposure: the lit program's `uGlowCap`, which scales the glow down to it with its hue kept. */
+/**
+ * The most light a material's glow adds before exposure where its colour is white: the lit program's `uGlowCap`. The
+ * whole glow is scaled down by one factor, so its painted pattern and hue are kept.
+ */
 export function glowCap(material: PackMaterial, exposure: number): number {
   if (material.flags & MATERIAL_FLARE) return FLARE_CAP;
   const e = Math.max(1, exposure), dark = Math.min(1, Math.log(e) / Math.log(GLOW_DARK));
   return (GLOW_DAY + (GLOW_NIGHT - GLOW_DAY) * dark) / e;
 }
 
-/** A texel's glow `light` held to `cap` (glowCap) in its brightest channel, its hue kept: the twin of the lit program's. */
-export function capGlow(light: Out, cap: number): void {
-  const most = Math.max(light[0]!, light[1]!, light[2]!);
-  if (most > cap) for (let c = 0; c < 3; c++) light[c] = light[c]! * cap / most;
+/** A texel's glow `light`, from a material that glows with strength `glow`, held to `cap` (glowCap): the twin of the lit program's. */
+export function capGlow(light: Out, glow: number, cap: number): void {
+  const k = Math.min(1, cap / Math.max(glow, 1e-9));
+  for (let c = 0; c < 3; c++) light[c] = light[c]! * k;
 }
 
 /**
@@ -1321,7 +1324,7 @@ ${hair ? `  radiance += fSunColor.rgb * (keyShade(shade).x * hairBand(n, v)) * (
   // A working lamp's lens gives up its glow far off (glowAt), where its glow card shows it.
   float glow = uEmissive >= 0.0 ? uEmissive : -uEmissive * (1.0 - smoothstep(${f(LENS_FROM)}, ${f(LENS_TO)}, length(vRel)));
   vec3 glowLight = albedo * glow * (glowWhere + glassWhere * ${f(GLASS_GLOW)} * mix(1.0, ${f(GLASS_EDGE)}, edge));
-  glowLight *= min(1.0, uGlowCap / max(max(glowLight.r, glowLight.g), max(glowLight.b, 1e-9)));
+  glowLight *= min(1.0, uGlowCap / max(glow, 1e-9));
   o = vec4(shown(shimmer(radiance + through(albedo, mro, n, uSheet, shade) + glowLight, n, v, vRel, max(fSunColor.w, 1e-6)), vRel), cover);
 ${drops ? TRANSFER_RIM : ""}}`;
 }

@@ -462,21 +462,24 @@ test("self-dimming indicators hold their blue emission through the evening expos
 test("a glow stays under bloom by day, wears a soft halo at night, and a flare is held to neither", () => {
   const lens = { flags: MATERIAL_INDICATOR, emissive: 2.4 } as PackMaterial, flare = { flags: MATERIAL_INDICATOR | MATERIAL_FLARE, emissive: 6 } as PackMaterial;
   const looks = (m: PackMaterial, exposure: number): number => {
-    const light = [0.08, 0.72, 1].map((c) => c * materialEmission(m, 0, exposure));
-    capGlow(light, glowCap(m, exposure));
+    const glow = materialEmission(m, 0, exposure), light = [0.08, 0.72, 1].map((c) => c * glow);
+    capGlow(light, glow, glowCap(m, exposure));
     return Math.max(...light) * exposure;
   };
   expect(looks(lens, 1)).toBeCloseTo(GLOW_DAY, 6);
   expect(GLOW_DAY).toBeLessThan(BLOOM_FROM);
   expect(looks(lens, 45000)).toBeCloseTo(GLOW_NIGHT, 6);
   expect(looks(flare, 1)).toBeCloseTo(6, 6);
-  // A dim glow is not raised to the cap, and the cap keeps its hue.
-  const dim = [0.02, 0.18, 0.25];
-  capGlow(dim, glowCap(lens, 1));
-  expect(dim).toEqual([0.02, 0.18, 0.25]);
-  const bright = [0.2, 1.8, 2.5];
-  capGlow(bright, glowCap(lens, 1));
-  expect(bright[1]! / bright[2]!).toBeCloseTo(1.8 / 2.5, 12);
+  // A weak glow is not raised to the cap. A strong one keeps its painted pattern and its hue.
+  const weak = [0.02, 0.18, 0.25];
+  capGlow(weak, 0.25, glowCap(lens, 1));
+  expect(weak).toEqual([0.02, 0.18, 0.25]);
+  const line = [0.2, 1.8, 2.4], cell = [0.1, 0.9, 1.2];
+  capGlow(line, 2.4, glowCap(lens, 1));
+  capGlow(cell, 2.4, glowCap(lens, 1));
+  expect(line[1]! / line[2]!).toBeCloseTo(0.75, 12);
+  expect(cell[2]! / line[2]!).toBeCloseTo(0.5, 12);
+  expect(line[2]!).toBeCloseTo(GLOW_DAY, 12);
 });
 
 test("a glow held to a region shows where that region's mask is and nowhere else", () => {
