@@ -1,3 +1,34 @@
+v0.1.0 — 2026-12-06
+
+Alpha
+- The first alpha build. Not a whole game yet, but its parts are in and working together.
+
+Tek creatures
+- Tek Stegos and Trikes turn up among their wild herds. The Tek Anky is new.
+- The Tek Parasaur, the Rex's Tek saddle and the shark's are remade in new armour.
+
+Tek Uplink
+- A Tek dish gives your tribe signal. See the map from above in a Tek helmet or at the desk.
+- The desk's terminal crafts, moves a far eye, tracks creatures and calls an ion strike.
+- An ion strike warns everyone within 1 km for 12 s, then hits from the sky. Off by default.
+
+Riding
+- Throw a full soul ball set to Play (R) to drive the tame yourself. E brings you back.
+- The great white surges on C and leaps clear of the water, over boats.
+
+Driving
+- City cars drive with a trained driver: far fewer crashes into each other and into what stands by the road.
+
+Building
+- Set a Tek shield to Vacuum to hold the water out and build on the seabed.
+- Wall TVs from the Fabricator. Tune each to its own channel.
+
+Joining
+- About a fifth less to download before the first frame. The title loads your world while you wait.
+
+Hosting
+- getsnark.com lists worlds. Start yours with LIST=1 to be listed.
+
 v0.0.19 — 2026-12-03
 
 Rex Tek saddle
