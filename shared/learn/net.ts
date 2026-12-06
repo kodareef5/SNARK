@@ -38,6 +38,8 @@ export interface Net {
   /** For `forwardFast`: each layer's weights input by input, and its sums; made on its first call. */
   cols?: Float32Array[];
   sums?: Float64Array[];
+  /** Per layer, each input's nonzero weights: where its run starts, the outputs they feed, the weights. */
+  sparse?: ({ start: Int32Array; to: Uint16Array; w: Float32Array } | undefined)[];
 }
 
 const widthOf = (groups: readonly (readonly [string, number])[]): number => groups.reduce((n, g) => n + g[1], 0);
@@ -104,12 +106,22 @@ export function forwardFast(net: Net, x: ArrayLike<number>): Float32Array {
       return t;
     });
     net.sums = s.map((w) => new Float64Array(w));
+    net.sparse = net.cols.map((t, k) => sparseLayer(t, s[k]!, s[k + 1]!));
   }
   for (let i = 0; i < s[0]!; i++) a0[i] = Math.fround((x[i]! - net.mean[i]!) / net.scale[i]!);
   for (let k = 0; k + 1 < s.length; k++) {
     const a = net.acts[k]!, o = net.acts[k + 1]!, w = net.cols[k]!, b = net.biases[k]!, n = s[k]!, m = s[k + 1]!, last = k + 2 === s.length, sum = net.sums![k + 1]!;
     for (let j = 0; j < m; j++) sum[j] = b[j]!;
-    for (let i = 0; i < n; i++) {
+    const sp = net.sparse![k];
+    if (sp) {
+      // The same sums in the same order, the zero weights left out.
+      const { start, to, w: sw } = sp;
+      for (let i = 0; i < n; i++) {
+        const v = a[i]!;
+        if (v === 0) continue;
+        for (let e = start[i]!, end = start[i + 1]!; e < end; e++) sum[to[e]!] += sw[e]! * v;
+      }
+    } else for (let i = 0; i < n; i++) {
       const v = a[i]!;
       if (v === 0) continue;
       const at = i * m;
@@ -121,4 +133,19 @@ export function forwardFast(net: Net, x: ArrayLike<number>): Float32Array {
     }
   }
   return net.acts[s.length - 1]!;
+}
+
+/** A layer stored input by input, only its nonzero weights, when at least a third are zero; else none. */
+function sparseLayer(t: Float32Array, n: number, m: number): { start: Int32Array; to: Uint16Array; w: Float32Array } | undefined {
+  let nonzero = 0;
+  for (const v of t) if (v !== 0) nonzero++;
+  if (nonzero > (2 / 3) * t.length || m > 0xffff) return undefined;
+  const start = new Int32Array(n + 1), to = new Uint16Array(nonzero), w = new Float32Array(nonzero);
+  let e = 0;
+  for (let i = 0; i < n; i++) {
+    start[i] = e;
+    for (let j = 0; j < m; j++) if (t[i * m + j] !== 0) { to[e] = j; w[e++] = t[i * m + j]!; }
+  }
+  start[n] = e;
+  return { start, to, w };
 }

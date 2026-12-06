@@ -24,3 +24,20 @@ test("a network file is refused for another layout, other inputs, or layers of t
   const short = { ...fixture.file, weights: [fixture.file.weights[0].slice(1), ...fixture.file.weights.slice(1)] };
   expect(readNet(short, toy)).toBe("layer 1 of the wrong length");
 });
+
+test("a mostly zero layer runs sparse and gives the dense sums exactly", () => {
+  const layout: Layout = { name: "sparse-check", inputs: [["x", 12]], outputs: [["y", 3]] };
+  let seed = 7;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1;
+  const sizes = [12, 40, 3];
+  const weights = [Array.from({ length: 12 * 40 }, () => (rand() < -0.4 ? rand() : 0)), Array.from({ length: 40 * 3 }, rand)];
+  const file = { layout: layout.name, hash: layoutHash(layout), sizes, mean: Array(12).fill(0), scale: Array(12).fill(1),
+    weights, biases: [Array.from({ length: 40 }, rand), [0, 0, 0]] };
+  const net = readNet(file, layout);
+  if (typeof net === "string") throw Error(net);
+  const xs = Array.from({ length: 32 }, () => Array.from({ length: 12 }, () => (rand() < -0.5 ? 0 : rand())));
+  const sparse = xs.map((x) => Array.from(forwardFast(net, x)));
+  expect(net.sparse!.map((l) => l !== undefined)).toEqual([true, false]);
+  net.sparse = [undefined, undefined];
+  expect(xs.map((x) => Array.from(forwardFast(net, x)))).toEqual(sparse);
+});
