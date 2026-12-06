@@ -338,7 +338,8 @@ function buildOrder(manifest: Manifest, sources: readonly TextureSource[]): { al
   const exact = new Set<string>();
   for (const m of manifest.materials ?? []) {
     if (MASK_MATERIALS.some(id => id === m.id) && m.mro >= 0) exact.add(named[m.mro]!.id);
-    if (m.base >= 0 && ((m.flags & MATERIAL_CUTOUT) !== 0 || m.emissive > 0)) alpha.add(named[m.base]!.id);
+    // A glow held to a region reads no alpha.
+    if (m.base >= 0 && ((m.flags & MATERIAL_CUTOUT) !== 0 || (m.emissive > 0 && m.glowRegion === undefined))) alpha.add(named[m.base]!.id);
     if (m.id.startsWith(SURFACE_PREFIX)) for (const t of [m.base, m.mro]) if (t >= 0) alpha.add(named[t]!.id);
   }
   return { all, alpha, exact };

@@ -26,7 +26,7 @@ export function jetAsset(scripts?: readonly string[]): CreatureAsset {
       // The pilot sees through the smoked canopy in cockpit view.
       glass: { base: "tex/glass_base.png", packed: "tex/glass_packed.png", flat: [40, 46, 54] },
       // Cyan-white lines of light, and the burner's core; as bright as a lamp by day, held to their colour by night.
-      glow: { base: "tex/glow_base.png", packed: "tex/glow_packed.png", emissive: 2.4, flat: [190, 245, 255] },
+      glow: { base: "tex/glow_base.png", packed: "tex/glow_packed.png", emissive: 2.4, flat: [190, 245, 255], flare: true },
     },
     preserveBones: ["stabilator_left", "stabilator_right"], holdParts: true,
     flat: 2,

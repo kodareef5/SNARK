@@ -13,7 +13,7 @@ import { DRAW_BLEND, DRAW_CUTOUT, DRAW_HEAT_SHIFT, DRAW_PIECE, DRAW_PLAIN, DRAW_
 import { PIECE_ROWS } from "./pieces.ts";
 import { PRINT_FLOATS } from "./print-term.ts";
 import { WATER_ALPHA } from "./shading.ts";
-import { LAYER_LEVELS, materialEmission, skinMode } from "./surface.ts";
+import { LAYER_LEVELS, glowCap, materialEmission, skinMode } from "./surface.ts";
 import type { GroundSize } from "./terrain.ts";
 
 /** How a row is sent: one number as a float, an int or an unsigned int; two to four floats; an array of vec3s or vec4s as it is. */
@@ -238,6 +238,9 @@ export const MATERIAL_ROWS: readonly UniformRow[] = [
   cutoff,
   one("uSheet", AT_DRAW, (c) => c.material!.sheet ?? 0),
   one("uEmissive", AT_DRAW, (c) => materialEmission(c.material!, c.night, c.exposure)),
+  one("uGlowRegion", AT_DRAW, (c) => c.material!.glowRegion ?? -1),
+  one("uGlassRegion", AT_DRAW, (c) => c.material!.glassRegion ?? -1),
+  one("uGlowCap", AT_DRAW, (c) => glowCap(c.material!, c.exposure)),
   uv,
   // The tier's threshold, by which skin's own light fades toward its flat level (surface.ts skinNear).
   one("uThreshold", AT_FRAME, (c) => c.p.tier.threshold),

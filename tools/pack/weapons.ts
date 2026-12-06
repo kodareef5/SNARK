@@ -2,6 +2,7 @@
 // runs along +Z and +Y is its top. A bow in the left hand has its limbs along Y and shoots along +X. Projectiles point along +Z.
 
 import { B_PROP_L, B_PROP_R, HUMAN } from "../../shared/anim/human.ts";
+import { MATERIAL_FLARE } from "../../shared/pack/pack.ts";
 import { ball } from "./fire.ts";
 import { muzzleMeshes } from "./muzzle.ts";
 import { boxMesh, type SourceLod, type SourceMesh } from "./write.ts";
@@ -50,7 +51,7 @@ function plasmaEffect(id: string, radius: number, halfLength: number, center: nu
     const length = Math.hypot(x / radius, y / radius, z / halfLength);
     lod.normals.set([x / radius / length, y / radius / length, z / halfLength / length], v);
   }
-  return { id, lods: [lod], flat: 1, materials: [{ id: "core:plasma/plasma", base: -1, normal: -1, mro: -1, mask: -1, mask2: -1, tint: [0.3, 0.85, 1], grey: 1, emissive: 6, flags: 0, cutoff: 0, span: 0 }] };
+  return { id, lods: [lod], flat: 1, materials: [{ id: "core:plasma/plasma", base: -1, normal: -1, mro: -1, mask: -1, mask2: -1, tint: [0.3, 0.85, 1], grey: 1, emissive: 6, flags: MATERIAL_FLARE, cutoff: 0, span: 0 }] };
 }
 
 /** The limbs are short straight pieces along Y, with their ends drawn back toward the archer at -X. */

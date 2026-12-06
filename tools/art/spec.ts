@@ -144,6 +144,12 @@ export interface MaterialSpec {
   readonly sheet?: number;
   /** How much the base colour glows, as light. Nothing glows where not given. */
   readonly emissive?: number;
+  /** A flash, a bolt or a flame, whose glow may outshine the day and bloom. Every other glow is held under bloom by day. */
+  readonly flare?: boolean;
+  /** The one colour region its glow is held to, so painted lines glow and the rest of the surface does not. Needs `regions`. */
+  readonly glowRegion?: 0 | 1 | 2 | 3 | 4 | 5;
+  /** The one colour region that is a crystal pane: clear, mirroring the sky at a glance, lit from inside by its glow. Needs `regions`. */
+  readonly glassRegion?: 0 | 1 | 2 | 3 | 4 | 5;
   /** Whether it glows only from dusk to dawn, as a lamp's lens that still works (shared/pack/pack.ts `MATERIAL_NIGHT`). */
   readonly night?: boolean;
   /** Whether its glow is held down in the dark as a status light's is (`MATERIAL_INDICATOR`), so by night it keeps its colour. */

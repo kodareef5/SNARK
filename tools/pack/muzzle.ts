@@ -2,7 +2,7 @@
 // material that has no picture, only a colour and a glow, so it glows at any distance: a flat level has no glow. The
 // low-poly tier draws them in their palette colour.
 
-import { MATERIAL_INDICATOR, type PackMaterial } from "../../shared/pack/pack.ts";
+import { MATERIAL_FLARE, MATERIAL_INDICATOR, type PackMaterial } from "../../shared/pack/pack.ts";
 import { defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
 import type { SourceMesh } from "./write.ts";
 
@@ -93,7 +93,7 @@ function flare(): Faces {
 
 /** A material of a colour that glows and holds its colour at night, as a status light's does. */
 const glow = (name: string, tint: [number, number, number], emissive: number): PackMaterial => ({
-  id: `core:muzzle/${name}`, base: -1, normal: -1, mro: -1, mask: -1, mask2: -1, tint, grey: 1, emissive, flags: MATERIAL_INDICATOR, cutoff: 0, span: 0,
+  id: `core:muzzle/${name}`, base: -1, normal: -1, mro: -1, mask: -1, mask2: -1, tint, grey: 1, emissive, flags: MATERIAL_INDICATOR | MATERIAL_FLARE, cutoff: 0, span: 0,
 });
 
 function mesh(id: string, f: Faces, material: PackMaterial, flat: readonly [number, number, number]): SourceMesh {

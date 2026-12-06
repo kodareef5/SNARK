@@ -66,7 +66,7 @@ import { domeLight, theSky, trueSun } from "../../client/core/render/sky.ts";
 import { wearLate } from "../../client/core/render/wear.ts";
 import { printPicture, printedOver, type PrintPicture } from "../../client/core/render/print-term.ts";
 import { PRINT_REGION } from "../../client/core/render/prints.ts";
-import { heatOfShown, LAYER_LEVELS, NEUTRAL, bodyMirror, bounce, bumped, direct, dyed, glowAt, hairBand, hairShine, lampsOn, materialEmission, lit, moonCasts, normalUnder, regionDyes, scattered, skinNear, DIELECTRIC, EYE_COAT, EYE_RIM, EYE_UNDER, SKIN_F0, shown, skinMode, skyFrom, skyLight, skyOn, srgbToLinear, through, wounded } from "../../client/core/render/surface.ts";
+import { heatOfShown, LAYER_LEVELS, NEUTRAL, bodyMirror, bounce, bumped, direct, dyed, glowAt, glowShare, glowCap, capGlow, GLASS_CLEAR, GLASS_EDGE, GLASS_GLOW, GLASS_ROUGH, MACHINED_SATIN, hairBand, hairShine, lampsOn, materialEmission, lit, moonCasts, normalUnder, regionDyes, scattered, skinNear, DIELECTRIC, EYE_COAT, EYE_RIM, EYE_UNDER, SKIN_F0, shown, skinMode, skyFrom, skyLight, skyOn, srgbToLinear, through, wounded } from "../../client/core/render/surface.ts";
 import type { AssetUpload } from "../../client/core/assets/residency.ts";
 import type { Manifest } from "../../shared/pack/manifest.ts";
 import { finishTable, type FinishTable } from "../../shared/pack/finish.ts";
@@ -147,6 +147,12 @@ interface Surfaced {
   /** Whether the material has masks, and is drawn dyed: skin without them is skin all over, as SURFACE's undyed text has it. */
   masked: boolean;
   emissive: number;
+  /** The region its glow is held to, -1 for all of it (PackMaterial `glowRegion`); -1 where it is not drawn dyed. */
+  glowRegion: number;
+  /** The region that is a crystal pane (PackMaterial `glassRegion`), -1 for none or where it is not drawn dyed. */
+  glassRegion: number;
+  /** The most light its glow adds, before exposure (surface.ts glowCap). */
+  glowCap: number;
   twoSided: boolean;
   uvs: Float32Array;
   tangents: Float32Array;
@@ -228,6 +234,8 @@ const carriedNormal = carried.subarray(5, 8);
 const carriedTangent = carried.subarray(8, 12);
 const texel = TEXTURE_ROLES.map(() => new Float64Array(4));
 const albedo = new Float64Array(3);
+const glowLight = new Float64Array(3);
+const plainSky = new Float64Array(3);
 const worldOrm = new Float64Array(3);
 const normal = new Float64Array(3);
 const relief = new Float64Array(3);
@@ -2079,7 +2087,7 @@ export class Rasterizer {
     const mesh = (this.manifest ?? this.pack.header).meshes[p.drawMesh[d]!]!;
     const rig = this.pack.header.rigs?.[mesh.rig ?? -1];
     const wheels = p.drawWheelBones[d]!, finish = p.drawStreetMaterial[d]!;
-    const s: Surfaced = { rock, pieceWear: 0, weather: (finish - Math.floor(finish))*4, spokeCrown: (p.drawOptics[d]! & 1) === 1, glass: opticsGlass(p.drawOptics[d]!), firstBone: 0, positions: lod.positions, rest: rig?.rest, wheelBones: skinMode(flags,surface.skin !== undefined) === 1 ? wheels : 0, body: skinMode(flags,surface.skin !== undefined) === 3, label: Math.floor(finish), seed: 0, maps, layer, level: level / LAYER_LEVELS, wear, box, tint: material.tint, cutoff: (flags & DRAW_CUTOUT) !== 0 ? material.cutoff : 0, sheet: material.sheet ?? 0, masked: kind < 0 && (material.mask >= 0 || material.mask2 >= 0), emissive: materialEmission(material, lampsOn(p.frame), p.frame[FRAME.exposure]!), twoSided: (flags & DRAW_TWO_SIDED) !== 0, uvs: surface.uvs, tangents: surface.tangents, normals: surface.normals, center, half, bend: null, bent: null, print: -1, grey: material.grey };
+    const s: Surfaced = { rock, pieceWear: 0, weather: (finish - Math.floor(finish))*4, spokeCrown: (p.drawOptics[d]! & 1) === 1, glass: opticsGlass(p.drawOptics[d]!), firstBone: 0, positions: lod.positions, rest: rig?.rest, wheelBones: skinMode(flags,surface.skin !== undefined) === 1 ? wheels : 0, body: skinMode(flags,surface.skin !== undefined) === 3, label: Math.floor(finish), seed: 0, maps, layer, level: level / LAYER_LEVELS, wear, box, tint: material.tint, cutoff: (flags & DRAW_CUTOUT) !== 0 ? material.cutoff : 0, sheet: material.sheet ?? 0, masked: kind < 0 && (material.mask >= 0 || material.mask2 >= 0), emissive: materialEmission(material, lampsOn(p.frame), p.frame[FRAME.exposure]!), glowRegion: kind < 0 && (material.mask >= 0 || material.mask2 >= 0) ? (material.glowRegion ?? -1) : -1, glassRegion: kind < 0 && (material.mask >= 0 || material.mask2 >= 0) ? (material.glassRegion ?? -1) : -1, glowCap: glowCap(material, p.frame[FRAME.exposure]!), twoSided: (flags & DRAW_TWO_SIDED) !== 0, uvs: surface.uvs, tangents: surface.tangents, normals: surface.normals, center, half, bend: null, bent: null, print: -1, grey: material.grey };
     const end = p.drawFirstIndex[d]! + p.drawIndexCount[d]!;
     if (end > lod.indices.length) throw new Error(`draw ${d} runs past the indices of its level`);
     const transient = p.drawBuffer[d] === TRANSIENT_BUFFER;
@@ -2792,7 +2800,10 @@ export class Rasterizer {
             mro[1] = 1 + (mro[1]! - 1) * near;
           }
           const machined = s.label === MACHINED, glazed = instrument || machined;
-          const polished = lens || eyed ? 1 : armor || glazed ? polishMask(mro[1]!) : 0;
+          const glassWhere = s.glassRegion < 0 ? 0 : glowShare(s.glassRegion, mask, mask2);
+          mro[1]! += (GLASS_ROUGH - mro[1]!) * glassWhere;
+          mro[2]! *= 1 - glassWhere;
+          const polished = Math.max(glassWhere, lens || eyed ? 1 : armor || glazed ? polishMask(mro[1]!) : 0);
           let opticalNormal = normal, specularLayer = 0;
           const gloss = p.frame[FRAME.streetLook]!;
           if (polished > 0) {
@@ -2813,7 +2824,8 @@ export class Rasterizer {
               }
               mro[1]! += plated*(glossRoughness(Math.max(0.095, mro[1]!*0.58), 1, gloss) - mro[1]!);
             }
-            if (glazed) mro[1]! += polished*metal*(glossRoughness(Math.max(0.095, mro[1]!*0.7), 1, gloss) - mro[1]!);
+            if (instrument) mro[1]! += polished*metal*(glossRoughness(Math.max(0.095, mro[1]!*0.7), 1, gloss) - mro[1]!);
+            if (machined) mro[1] = Math.max(mro[1]!, MACHINED_SATIN*metal);
           }
           const twice = 2 * (opticalNormal[0]! * eye[0]! + opticalNormal[1]! * eye[1]! + opticalNormal[2]! * eye[2]!);
           const edge = 1 - Math.max(0, Math.min(1, twice*0.5));
@@ -2830,7 +2842,12 @@ export class Rasterizer {
           let alpha = 1;
           if (polished > 0) {
             const rough = glossRoughness(lens ? 0.12 : mro[1]! + (0.20-mro[1]!)*specularLayer, 1, gloss);
+            plainSky.set(mirrored);
             polishedSky(mirrored, p.frame, reflected, rough);
+            if (machined) {
+              const t = Math.max(0, Math.min(1, (mro[2]! - 0.45) / (0.86 - 0.45))), metal = t*t*(3-2*t);
+              for (let c = 0; c < 3; c++) mirrored[c]! += (plainSky[c]! - mirrored[c]!) * metal;
+            }
             streetMirror(mirrored, p, reflected, carried[0]!, carried[1]!, carried[2]!, rough, polished);
             const edge2 = edge*edge;
             if (lens) {
@@ -2871,6 +2888,7 @@ export class Rasterizer {
           const cast = ballShade(p, carried[0]!, carried[1]!, carried[2]!);
           const road = roadLight(p.frame, carried[0]!, carried[1]!, carried[2]!, carriedNormal[0]! * nl, carriedNormal[1]! * nl, carriedNormal[2]! * nl);
           lit(light, albedo, opened, normal, eye, p.frame, mirrored, cast, DIELECTRIC + (SKIN_F0 - DIELECTRIC) * skin, road);
+          for (let c = 0; c < 3; c++) light[c]! *= 1 - GLASS_CLEAR * glassWhere;
           scattered(light, albedo, mro[2]!, normal, p.frame, skin, cast);
           if (s.label === HAIR) hairShine(light, albedo, hairBand(normal, carriedNormal, carriedTangent, eye, p.frame), p.frame, cast);
           for (let c=0; c<3; c++) light[c] = light[c]!*(1-coat)+mirrored[c]!*open*own*coat;
@@ -2887,8 +2905,12 @@ export class Rasterizer {
           if (glass) for (let c = 0; c < 3; c++) light[c] = light[c]! + (mirrored[c]!*open - light[c]!)*Math.min(1, 2*glassBack);
           through(light, albedo, mro, normal, p.frame, s.sheet, cast);
           bounce.fill(1);
-          const glow = glowAt(s.emissive, dist);
-          if (glow) for (let c = 0; c < 3; c++) light[c]! += albedo[c]! * glow;
+          const glow = glowAt(s.emissive, dist) * (glowShare(s.glowRegion, mask, mask2) + glassWhere * GLASS_GLOW * (1 + (GLASS_EDGE - 1) * edge));
+          if (glow) {
+            for (let c = 0; c < 3; c++) glowLight[c] = albedo[c]! * glow;
+            capGlow(glowLight, s.glowCap);
+            for (let c = 0; c < 3; c++) light[c]! += glowLight[c]!;
+          }
           shown(rgb, light, dist, p, carried[0]!, carried[1]!, carried[2]!);
           for (let c = 0; c < 3; c++) {
             const channel = at * 4 + c, lit = transferColor(rgb[c]!, c, carried[1]! - this.transfer), value = (this.digitOn ? digitShown(this.digitLook, lit, c) : lit) * 255;

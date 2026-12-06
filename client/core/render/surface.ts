@@ -10,7 +10,7 @@ import { NODE_SWAY } from "./node-sway.ts";
 
 export { linearToSrgb, srgbToLinear } from "./color-space.ts";
 import { TRANSFER_VERTEX, TRANSFER_HEIGHT, TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM } from "./transfer-cut.ts";
-import { MATERIAL_INDICATOR, MATERIAL_NIGHT, type PackMaterial } from "../../../shared/pack/pack.ts";
+import { MATERIAL_FLARE, MATERIAL_INDICATOR, MATERIAL_NIGHT, type PackMaterial } from "../../../shared/pack/pack.ts";
 import { linearToSrgb, srgbToLinear } from "./color-space.ts";
 import { EXHAUST_GLSL, POLISHED_SKY, WATER_ABSORPTION } from "./suit-finish.ts";
 import { CHANNEL, DROP_GLOW, DROP_LIGHT, ENAMEL_ARMOR, EXHAUST, EYE, INSTRUMENT, LENS, MACHINED, SKIN } from "../../../content/street-finishes.ts";
@@ -118,6 +118,42 @@ export function lampsOn(frame: Numbers): number {
 export function lampPower(sunY: number): number {
   const t = Math.min(1, Math.max(0, (LAMPS_OFF - sunY) / LAMPS_OFF));
   return t * t * (3 - 2 * t);
+}
+
+/** How much of a texel glows: all of it, or where its material's glow is held to a region (PackMaterial `glowRegion`), that region's share. */
+export function glowShare(region: number, mask: Numbers, mask2: Numbers): number {
+  return region < 0 ? 1 : region < 3 ? mask[region]! : mask2[region - 3]!;
+}
+
+/**
+ * The brightest a glowing surface looks, as its brightest channel after exposure. By day it stays under bloom's
+ * threshold (post.ts BLOOM_FROM), so a lens shows its colour and no haze. In the dark it goes a little past it, for a
+ * soft halo. A flare (`MATERIAL_FLARE`) is held to neither.
+ */
+export const GLOW_DAY = 1.3, GLOW_NIGHT = 2.6;
+/**
+ * A crystal pane (PackMaterial `glassRegion`): smooth and not metal, it keeps GLASS_CLEAR less of its lit colour, wears a
+ * clear coat that mirrors the sky at a glance, and is lit from inside by GLASS_GLOW of its material's glow, GLASS_EDGE of
+ * that at a glance.
+ */
+export const GLASS_ROUGH = 0.08, GLASS_CLEAR = 0.7, GLASS_GLOW = 0.8, GLASS_EDGE = 0.25;
+/** The least roughness of machined metal (content/street-finishes.ts MACHINED): satin, so it shows its form and not a mirror of the sky. */
+export const MACHINED_SATIN = 0.34;
+/** The exposure from which a glow takes GLOW_NIGHT: a deep dusk's. Between noon's 1 and it, the cap rises with its log. */
+const GLOW_DARK = 1000;
+const FLARE_CAP = 1e9;
+
+/** The most light a texel's glow adds before exposure: the lit program's `uGlowCap`, which scales the glow down to it with its hue kept. */
+export function glowCap(material: PackMaterial, exposure: number): number {
+  if (material.flags & MATERIAL_FLARE) return FLARE_CAP;
+  const e = Math.max(1, exposure), dark = Math.min(1, Math.log(e) / Math.log(GLOW_DARK));
+  return (GLOW_DAY + (GLOW_NIGHT - GLOW_DAY) * dark) / e;
+}
+
+/** A texel's glow `light` held to `cap` (glowCap) in its brightest channel, its hue kept: the twin of the lit program's. */
+export function capGlow(light: Out, cap: number): void {
+  const most = Math.max(light[0]!, light[1]!, light[2]!);
+  if (most > cap) for (let c = 0; c < 3; c++) light[c] = light[c]! * cap / most;
 }
 
 /**
@@ -1043,8 +1079,8 @@ in vec4 vTangent;
 in vec2 vUv;
 ${dyed ? "flat in mat3 vDye, vDye2;\n" : ""}uniform sampler2D uBase, uNormal, uMro${dyed ? ", uMask, uMask2" : ""};
 uniform vec3 uTint;
-uniform float uCutoff, uSheet, uSkin, uEmissive, uThreshold;
-
+uniform float uCutoff, uSheet, uSkin, uEmissive, uGlowCap, uThreshold;
+${dyed ? "uniform float uGlowRegion, uGlassRegion;\n" : ""}
 flat in float vFinishSeed;
 in vec3 vWheelPoint;
 in vec4 vWheel;
@@ -1106,7 +1142,7 @@ ${drops ? TRANSFER_CLIP : ""}${drops ? "  if (handDrops() || swapDrops()) discar
     return;
   }
   ${BENT_GRAIN}  vec4 base = texture(uBase, uv);
-${dyed ? "  vec3 mask = texture(uMask, uv).rgb;\n  vec3 mask2 = texture(uMask2, uv).rgb;\n" : ""}  vec3 mro = texture(uMro, uv).rgb;
+${dyed ? "  vec3 mask = texture(uMask, uv).rgb;\n  vec3 mask2 = texture(uMask2, uv).rgb;\n  float glowWhere = uGlowRegion < 0.0 ? 1.0 : uGlowRegion < 2.5 ? mask[int(uGlowRegion)] : mask2[int(uGlowRegion) - 3];\n  float glassWhere = uGlassRegion < 0.0 ? 0.0 : uGlassRegion < 2.5 ? mask[int(uGlassRegion)] : mask2[int(uGlassRegion) - 3];\n" : "  float glowWhere = 1.0, glassWhere = 0.0;\n"}  vec3 mro = texture(uMro, uv).rgb;
   vec2 bump = texture(uNormal, uv).${format === "astc" ? "ra" : "rg"};
   vec3 v = -normalize(vRel);
 ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth(base.a), 0.0001) + 0.5, 0.0, 1.0) : 1.0;\n" + GLASS_COVER + "  if (cover == 0.0) discard;\n" : "  float cover = 1.0, reflected = -1.0;\n"}
@@ -1196,7 +1232,9 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
     skin = ${dyed ? "mask.r" : "1.0"} * near;
     mro.rg = mix(vec2(1.0), mro.rg, near);
   }
-  float polished = lens || eye ? 1.0 : armor || glazed ? polishMask(mro.g) : 0.0;
+  // A crystal pane is smooth and not metal whatever its packed map says.
+  mro = mix(mro, vec3(mro.r, ${f(GLASS_ROUGH)}, 0.0), glassWhere);
+  float polished = max(glassWhere, lens || eye ? 1.0 : armor || glazed ? polishMask(mro.g) : 0.0);
   float specularLayer = 0.0;
   float coatA2 = 0.00104976; // 0.18 perceptual roughness, to the fourth power for GGX.
   if (armor || lens || glazed || eye) {
@@ -1215,7 +1253,8 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
       albedo = mix(albedo*(1.0-0.12*specularLayer),mix(albedo,vec3(0.85,0.89,0.94),0.77),polished*metal);
       mro.g = mix(mro.g,glossRoughness(max(0.095,mro.g*0.58),1.0),polished*metal);
     }
-    if (glazed) mro.g = mix(mro.g,glossRoughness(max(0.095,mro.g*0.7),1.0),polished*metal);
+    if (instrument) mro.g = mix(mro.g,glossRoughness(max(0.095,mro.g*0.7),1.0),polished*metal);
+    if (machined) mro.g = max(mro.g,${f(MACHINED_SATIN)}*metal);
   }
   vec3 ray = reflect(-v,coatNormal), mirror = skyFrom(ray);
   // A body's mirror turns to the sky's light that way as it roughens and below the horizon (BODY_ROUGH).
@@ -1225,7 +1264,10 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
   if (instrument) mirror += eyeGlint(vRel,ray);
   if (polished > 0.0) {
     float coatRough = glossRoughness(lens ? 0.12 : mix(mro.g,0.20,specularLayer),1.0);
-    mirror = streetMirror(polishedSky(mirror,ray,coatRough),ray,vRel,coatRough,polished);
+    vec3 banded = polishedSky(mirror,ray,coatRough);
+    // Machined metal mirrors the sky as it is, without the lacquer's bright horizon.
+    if (machined) banded = mix(banded,mirror,smoothstep(0.45,0.86,mro.b));
+    mirror = streetMirror(banded,ray,vRel,coatRough,polished);
     if (lens) {
       cover = mix(${f(visor.cover)},${f(visor.edgeCover)},edge*edge);
       coat = mix(${f(visor.coat)},${f(visor.edgeCoat)},edge*edge);
@@ -1266,6 +1308,7 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
   }
   gF0 = mix(${f(DIELECTRIC)}, ${f(SKIN_F0)}, skin);
   vec3 radiance = lit(albedo, mro * vec3(open, 1.0, 1.0), n, v, mirror, shade);
+  radiance *= 1.0 - ${f(GLASS_CLEAR)} * glassWhere;
   if (skin > 0.0) radiance += scattered(albedo, mro.b, n, skin, shade);
 ${hair ? `  radiance += fSunColor.rgb * (keyShade(shade).x * hairBand(n, v)) * (${f(1 - HAIR_SHINE.tint)} + ${f(HAIR_SHINE.tint)} * albedo);
 ` : ""}
@@ -1277,7 +1320,9 @@ ${hair ? `  radiance += fSunColor.rgb * (keyShade(shade).x * hairBand(n, v)) * (
   if (reflected >= 0.0) radiance = mix(radiance,mirror*open,min(1.0,2.0*reflected));
   // A working lamp's lens gives up its glow far off (glowAt), where its glow card shows it.
   float glow = uEmissive >= 0.0 ? uEmissive : -uEmissive * (1.0 - smoothstep(${f(LENS_FROM)}, ${f(LENS_TO)}, length(vRel)));
-  o = vec4(shown(shimmer(radiance + through(albedo, mro, n, uSheet, shade) + albedo * glow, n, v, vRel, max(fSunColor.w, 1e-6)), vRel), cover);
+  vec3 glowLight = albedo * glow * (glowWhere + glassWhere * ${f(GLASS_GLOW)} * mix(1.0, ${f(GLASS_EDGE)}, edge));
+  glowLight *= min(1.0, uGlowCap / max(max(glowLight.r, glowLight.g), max(glowLight.b, 1e-9)));
+  o = vec4(shown(shimmer(radiance + through(albedo, mro, n, uSheet, shade) + glowLight, n, v, vRel, max(fSunColor.w, 1e-6)), vRel), cover);
 ${drops ? TRANSFER_RIM : ""}}`;
 }
 

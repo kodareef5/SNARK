@@ -2,16 +2,17 @@
 import { expect, test } from "bun:test";
 import { DRAW_BLEND, DRAW_CUTOUT, DRAW_GROUND, DRAW_ONE_BONE, DRAW_SIZED, DRAW_TWO_SIDED, FRAME, FRAME_FLOATS } from "../../client/core/render/packet.ts";
 import { StreetDraws } from "../../client/core/render/street-draws.ts";
-import { ENAMEL_ARMOR, EXHAUST, INSTRUMENT, LENS, streetMaterial } from "../../content/street-finishes.ts";
+import { ENAMEL_ARMOR, EXHAUST, INSTRUMENT, LENS, streetMaterial, MACHINED } from "../../content/street-finishes.ts";
 import { eyeGlint, writeEyeSky } from "../../client/core/render/tide-eye.ts";
 import { AMBIENT } from "../../client/core/render/shading.ts";
+import { BLOOM_FROM } from "../../client/core/render/post.ts";
 import { AIR, SKY_FRAGMENT, SKY_VERTEX } from "../../client/core/render/atmosphere.ts";
 import { SKY_GLSL } from "../../client/core/render/sky.ts";
-import { DIELECTRIC, KNEE, NEUTRAL, SMOOTHEST, SURFACE_VERTEX, dyed, lit, materialEmission, linearToSrgb, skyShare, srgbToLinear, surfaceFragment } from "../../client/core/render/surface.ts";
+import { DIELECTRIC, GLOW_DAY, GLOW_NIGHT, KNEE, MACHINED_SATIN, NEUTRAL, SMOOTHEST, SURFACE_VERTEX, capGlow, dyed, glowCap, lit, materialEmission, linearToSrgb, skyShare, srgbToLinear, surfaceFragment } from "../../client/core/render/surface.ts";
 import { buildRig } from "../../shared/anim/rigs.ts";
 import { quatAxis } from "../../shared/math/quat.ts";
 import { describePack } from "../../shared/pack/manifest.ts";
-import { MATERIAL_CUTOUT, MATERIAL_EXHAUST, MATERIAL_INDICATOR, MATERIAL_LENS, MATERIAL_TWO_SIDED, SKIN_BYTES, VERTEX_BYTES, lodSkin, lodVertices, parsePack, type Pack } from "../../shared/pack/pack.ts";
+import { MATERIAL_CUTOUT, MATERIAL_EXHAUST, MATERIAL_FLARE, MATERIAL_INDICATOR, MATERIAL_LENS, MATERIAL_TWO_SIDED, SKIN_BYTES, VERTEX_BYTES, lodSkin, lodVertices, parsePack, type Pack, type PackMaterial } from "../../shared/pack/pack.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
 import { Rng } from "../../shared/rng.ts";
 import { Heightfield } from "../../shared/world/heightfield.ts";
@@ -456,6 +457,101 @@ test("self-dimming indicators hold their blue emission through the evening expos
     expect(materialEmission(lamp, 1, exposure)*exposure).toBeCloseTo(2.94, 5);
     expect(materialEmission({ ...lamp, flags: 0 }, 1, exposure)).toBe(1.05);
   }
+});
+
+test("a glow stays under bloom by day, wears a soft halo at night, and a flare is held to neither", () => {
+  const lens = { flags: MATERIAL_INDICATOR, emissive: 2.4 } as PackMaterial, flare = { flags: MATERIAL_INDICATOR | MATERIAL_FLARE, emissive: 6 } as PackMaterial;
+  const looks = (m: PackMaterial, exposure: number): number => {
+    const light = [0.08, 0.72, 1].map((c) => c * materialEmission(m, 0, exposure));
+    capGlow(light, glowCap(m, exposure));
+    return Math.max(...light) * exposure;
+  };
+  expect(looks(lens, 1)).toBeCloseTo(GLOW_DAY, 6);
+  expect(GLOW_DAY).toBeLessThan(BLOOM_FROM);
+  expect(looks(lens, 45000)).toBeCloseTo(GLOW_NIGHT, 6);
+  expect(looks(flare, 1)).toBeCloseTo(6, 6);
+  // A dim glow is not raised to the cap, and the cap keeps its hue.
+  const dim = [0.02, 0.18, 0.25];
+  capGlow(dim, glowCap(lens, 1));
+  expect(dim).toEqual([0.02, 0.18, 0.25]);
+  const bright = [0.2, 1.8, 2.5];
+  capGlow(bright, glowCap(lens, 1));
+  expect(bright[1]! / bright[2]!).toBeCloseTo(1.8 / 2.5, 12);
+});
+
+test("a glow held to a region shows where that region's mask is and nowhere else", () => {
+  const draw = (emissive: number): { image: Uint8ClampedArray; at: Float64Array } => {
+    const pack = packOf(squareMesh("test:glow", 4, ["base", "mask", "mask2"], { emissive, glowRegion: 4, flags: MATERIAL_INDICATOR }));
+    const stage = facing(pack, 4, 3);
+    stage.sun = [0, 0, 1];
+    stage.begin();
+    stage.textures("test:glow/", { base: plain(150, 150, 150, 255), mask: plain(0, 0, 0, 255), mask2: picture(64, (x) => (x < 32 ? [0, 255, 0, 255] : [0, 0, 0, 255])) });
+    stage.add("test:glow", 0, { x: 0, y: 0, z: 0, regions: [0, 0, 0, 0, 9, 0] });
+    return { image: stage.render().slice(), at: seen(stage, 4) };
+  };
+  const dark = draw(0), lit = draw(1);
+  let inside = 0, outside = 0;
+  for (let i = 0; i < W * H; i++) {
+    const x = lit.at[i * 2]! * 64;
+    if (Number.isNaN(x) || Math.abs(x - 32) < 1 || x < 1 || x > 63) continue;
+    const pixel = (p: Uint8ClampedArray): number[] => [...p.subarray(i * 4, i * 4 + 3)];
+    if (x < 32) {
+      inside++;
+      expect(apart(pixel(lit.image), pixel(dark.image))).toBeGreaterThan(10);
+    } else {
+      outside++;
+      expect(pixel(lit.image)).toEqual(pixel(dark.image));
+    }
+  }
+  expect(inside > 500 && outside > 500).toBe(true);
+});
+
+test("machined metal is satin: a glossier map than MACHINED_SATIN is drawn as that", () => {
+  const id = "core:tek_stego/tek_shell";
+  const pack = packOf(squareMesh(id, 1, ["base", "mro"]));
+  const stage = facing(pack, 1, 1.2), finishes = new StreetDraws(pack.header, pack.header.rigs);
+  const draw = (rough: number) => {
+    // The sun behind the eye puts its highlight in the middle of the square, where roughness shapes it.
+    stage.sun = [0, 0.2, 1];
+    stage.begin();
+    stage.textures(id + "/", { base: plain(170, 170, 170, 255), mro: plain(255, rough, 255, 255) });
+    stage.add(id, 0, { x: 0, y: 0, z: 0 });
+    finishes.write(stage.packet);
+    expect(stage.packet.drawStreetMaterial[0]).toBe(MACHINED);
+    return stage.render().slice();
+  };
+  const satin = Math.ceil(MACHINED_SATIN * 255);
+  expect(apart(draw(30), draw(satin))).toBeLessThan(3);
+  expect(apart(draw(satin), draw(satin + 60))).toBeGreaterThan(3);
+});
+
+test("a crystal pane keeps little lit colour of its own and glows from inside, most face on", () => {
+  const pack = (emissive: number) => packOf(squareMesh("test:pane", 4, ["base", "mask", "mask2"], { emissive, glassRegion: 3, flags: MATERIAL_INDICATOR }));
+  const draw = (emissive: number, yaw: number): { image: Uint8ClampedArray; at: Float64Array } => {
+    const stage = facing(pack(emissive), 4, 3);
+    stage.sun = [0, 0, 1];
+    stage.begin();
+    stage.textures("test:pane/", { base: plain(150, 150, 150, 255), mask: plain(0, 0, 0, 255), mask2: picture(64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 0, 255])) });
+    stage.add("test:pane", 0, { x: 0, y: 0, z: 0, yaw, regions: [0, 0, 0, 9, 0, 0] });
+    return { image: stage.render().slice(), at: seen(stage, 4, yaw) };
+  };
+  // The mean brightness of the pane's half and the plain half, away from where they meet.
+  const halves = ({ image, at }: { image: Uint8ClampedArray; at: Float64Array }): [number, number] => {
+    const sum = [0, 0], n = [0, 0];
+    for (let i = 0; i < W * H; i++) {
+      const x = at[i * 2]! * 64;
+      if (Number.isNaN(x) || Math.abs(x - 32) < 2 || x < 2 || x > 62) continue;
+      const k = x < 32 ? 0 : 1;
+      sum[k]! += image[i * 4]! + image[i * 4 + 1]! + image[i * 4 + 2]!;
+      n[k]!++;
+    }
+    return [sum[0]! / n[0]!, sum[1]! / n[1]!];
+  };
+  const [paneDark, plainDark] = halves(draw(0, 0));
+  expect(paneDark).toBeLessThan(plainDark * 0.8);
+  const [paneFacing] = halves(draw(1, 0)), [paneTurned] = halves(draw(1, 1.1));
+  expect(paneFacing).toBeGreaterThan(paneDark + 20);
+  expect(paneFacing).toBeGreaterThan(paneTurned);
 });
 
 test("Meridian reflects a bright horizon in the lacquer and preserves the rough padding on the same atlas", () => {

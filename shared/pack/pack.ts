@@ -102,6 +102,8 @@ export const MATERIAL_EXHAUST = 32;
 export const MATERIAL_BLEND = 64;
 /** Never drawn into a shadow map: a hair's cut-out cards, whose solid core casts for them. */
 export const MATERIAL_SHADOWLESS = 128;
+/** A flash, a bolt or a flame: its glow may outshine the day and bloom (client/core/render/surface.ts `glowCap` holds every other). */
+export const MATERIAL_FLARE = 256;
 
 export interface PackMaterial {
   id: string;
@@ -129,6 +131,10 @@ export interface PackMaterial {
   span: number;
   /** A thin sheet's: how much of the light on one face its other face shows (shared/pack/finish.ts). Absent for none. */
   sheet?: number;
+  /** The one colour region, 0 to 5, its glow is held to: painted lines glow and the rest does not. Absent, all of it glows. */
+  glowRegion?: number;
+  /** The one colour region, 0 to 5, that is a crystal pane, lit from inside by its glow (client/core/render/surface.ts GLASS_GLOW). */
+  glassRegion?: number;
 }
 
 /** The texture a material names in a role, -1 for none. */
