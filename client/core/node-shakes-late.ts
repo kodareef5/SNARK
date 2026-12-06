@@ -9,16 +9,25 @@ import { NODE_BUFFERS, type ChunkBatch } from "./render/passes/near-store.ts";
 import { SWAY_REGION } from "./render/node-sway.ts";
 
 const MS = 150;
+type Batch = Pick<ChunkBatch, "data" | "places" | "at" | "slots" | "uploaded">;
+type Shake = { ref: number; form: number; start: number; dx: number; dz: number; plant: boolean; upload: BufferUpload };
 
 export class NodeShakes {
-  private readonly entries = Array.from({ length: 16 }, () => ({
+  private readonly entries: Shake[] = Array.from({ length: 16 }, () => ({
     ref: -1, form: 0, start: 0, dx: 0, dz: 0, plant: false,
-    upload: { buffer: 0, data: new Uint8Array(0), slots: new Uint16Array(0), from: 0, bytes: INSTANCE_BYTES } satisfies BufferUpload,
+    upload: { buffer: 0, data: new Uint8Array(0), slots: new Uint16Array(0), from: 0, bytes: INSTANCE_BYTES },
   }));
   private readonly forms;
   private active = 0;
 
-  constructor(private readonly reg: Registry, private readonly world: CollisionWorld, private readonly batches: ReadonlyMap<number, ChunkBatch>) {
+  private readonly reg: Registry;
+  private readonly world: CollisionWorld;
+  private readonly batches: ReadonlyMap<number, Batch>;
+
+  constructor(reg: Registry, world: CollisionWorld, batches: ReadonlyMap<number, Batch>) {
+    this.reg = reg;
+    this.world = world;
+    this.batches = batches;
     this.forms = nodeForms(reg);
   }
 
@@ -63,8 +72,8 @@ export class NodeShakes {
       const offset = instance * INSTANCE_BYTES;
       if (row.plant) {
         const at = instance * 5;
-        const x = table.x[slot]! - chunkCx(this.world.dims, chunk) * CHUNK_SIZE;
-        const z = table.z[slot]! - chunkCz(this.world.dims, chunk) * CHUNK_SIZE;
+        const x = table.x[slot]! - chunkCx(this.world.hf.dims, chunk) * CHUNK_SIZE;
+        const z = table.z[slot]! - chunkCz(this.world.hf.dims, chunk) * CHUNK_SIZE;
         batch.places[at] = x + .09 * pulse * row.dx;
         batch.places[at + 2] = z + .09 * pulse * row.dz;
       } else {
