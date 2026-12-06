@@ -458,6 +458,8 @@ export const ORDER_MOVE = 12;
  * pin's id varint: it walks the team's pins in that order until another order.
  */
 export const ORDER_PATROL = 13;
+export const ORDER_RETRACT = 14;
+export const ORDER_EMERGE = 15;
 export const ORDER_LEVEL = 16;
 /** Every tribe creature within WHISTLE_RANGE. It cannot take ORDER_UNSADDLE, ORDER_MATE, ORDER_UNMATE, ORDER_WANDER or ORDER_LEVEL. */
 export const ORDER_ALL = 0xffffffff;

@@ -49,6 +49,7 @@ import { sportCenter } from "../../../shared/anim/sport-throw.ts";
 import { castAt, castAway } from "../../../shared/anim/ball-cast.ts";
 import { JET_BOOST, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
 import { Solved, boneToModel, solve, type Skeleton } from "../../../shared/anim/skeleton.ts";
+import { LAYER_SHELL, SHELL_ACTION, SHELL_TICKS, shellFrame } from "../../../shared/anim/shell.ts";
 import { CreatureAnim, advanceCreature, aquaticRotation, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
 import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../../../shared/pitbull.ts";
@@ -1313,7 +1314,9 @@ export class Characters {
     const duration = c?.anim.torporOut?.frames ?? 30;
     const rising = age < duration ? 1 + Math.floor(age * 8 / duration) : 0;
     const sitting = kind === this.dogKind && st.rivalry && st.speed === 0;
-    const doing = c?.vehicle ? missingPanels : this.standState(st, seated, impaled, !c) | (rising << 10) | (sitting ? 1 << 14 : 0);
+    const guarding = c?.anim.retract && !st.out && !st.dead && !st.held && (!!(st.action & SHELL_ACTION) || st.layer === LAYER_SHELL);
+    const shellStep = guarding ? Math.round(shellFrame(!!(st.action & SHELL_ACTION), st.layer === LAYER_SHELL, st.layerStart, tick) * 8 / SHELL_TICKS) : 0;
+    const doing = c?.vehicle ? missingPanels : this.standState(st, seated, impaled, !c) | ((guarding ? shellStep : rising) << 10) | (sitting || guarding ? 1 << 14 : 0);
     const of = (this.standIns[kind * 2 + set] ??= []);
     // Content indices are 16-bit and seats at most 16: this numeric key stays exactly representable and bounded by content.
     const fitKey = this.standKey(kind, set, rider?.profile ?? 0, doing);
@@ -1334,6 +1337,7 @@ export class Characters {
     if (c) {
       const rig = c.anim.rig;
       if (c.vehicle) rig.a.rest();
+      else if (guarding) sampleClip(c.anim.retract!, shellStep * (c.anim.retract!.frames - 1) / 8, rig.a);
       else creaturePose(c.anim, like, rising ? (rising - 1) * duration / 8 : 0, rig.a, null);
       solve(rig, rig.a, (solved = new Solved(rig.bones)));
       rest = rig.rest;

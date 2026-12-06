@@ -18,7 +18,7 @@ import { makeHandle } from "../../../shared/ids.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_NO_SUPPORT, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_DETACH, CMD_DROP, CMD_LOAD, CMD_MOVE, CMD_REPAIR, CMD_UNLOAD, CMD_FEED, CMD_ORDER, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, CMD_USE, CMD_CRAFT_BLUEPRINT, CMD_VEHICLE, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL } from "../../../shared/net/protocol.ts";
+import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_NO_SUPPORT, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_DETACH, CMD_DROP, CMD_LOAD, CMD_MOVE, CMD_REPAIR, CMD_UNLOAD, CMD_FEED, CMD_ORDER, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, CMD_USE, CMD_CRAFT_BLUEPRINT, CMD_VEHICLE, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL } from "../../../shared/net/protocol.ts";
 import { VEHICLE_FUEL_PER_GASOLINE, VEHICLE_REPAIR_BILL, VEHICLE_REPAIR_STEP } from "../../../shared/sim/vehicle-maintenance.ts";
 import { ARMOR_SLOTS, FLAG_BLUEPRINT, FLAG_ON, HOTBAR_SLOTS, QUALITY_MUL, QUALITY_NAMES, WARDROBE_NAMES, WARDROBE_SLOTS, blueprintCost, fitsSlot, type Inventory } from "../../../shared/sim/items.ts";
 import { RemoteSample, type ClientSession } from "../session.ts";
@@ -49,6 +49,8 @@ export const KEY_OPEN_UNSADDLE = 279;
 export const KEY_OPEN_MATE = 295;
 /** Wander, or stop wandering, which is staying. */
 export const KEY_OPEN_WANDER = 288;
+export const KEY_OPEN_SHELL = 289;
+export const shellOrderLabel = (shell: number): string => shell === 2 ? "Leave shell" : "Retract into shell";
 const LEVEL_STATS: readonly [stat: number, mark: string][] = [[0, "health"], [1, "stam"], [2, "oxy"], [3, "food"], [5, "weight"], [6, "melee"], [7, "speed"]];
 /** By stance, the last "attack your target", which takes ORDER_YOURS. */
 const STANCE_WORDS: readonly string[] = ["passive", "neutral", "aggressive", "attack your target"];
@@ -385,6 +387,10 @@ export class InventoryScreen implements Screen {
       session.command(CMD_ORDER, (w) => (w.u32(subject.id), w.u8(subject.wandering ? ORDER_STAY : ORDER_WANDER)));
       return;
     }
+    if (kind === 0 && subject?.owned && subject.id >= 0 && subject.shell && key === KEY_OPEN_SHELL) {
+      session.command(CMD_ORDER, w => { w.u32(subject.id); w.u8(subject.shell === 2 ? ORDER_EMERGE : ORDER_RETRACT); });
+      return;
+    }
     if (kind === 0 && subject?.owned && subject.id >= 0 && key === KEY_OPEN_MATE) {
       session.command(CMD_ORDER, (w) => (w.u32(subject.id), w.u8(subject.mating ? ORDER_UNMATE : ORDER_MATE)));
       return;
@@ -644,7 +650,7 @@ export class InventoryScreen implements Screen {
       return;
     }
     // An owned one has a row of buttons under that, and a second row when it has levels to spend.
-    const orderH = !boardHealth && !this.service && subject?.owned ? 28 + (subject.points > 0 ? 28 : 0) : 0;
+    const orderH = !boardHealth && !this.service && subject?.owned ? 28 + (subject.points > 0 ? 28 : 0) + (subject.shell ? 28 : 0) : 0;
     const loot = container?.takeOnly && !subject;
     const subjectH = this.service ? this.service.lines.length * infoH + (this.service.boat || this.service.car ? 58 : 30) : subject || loot ? infoH + 2 + orderH : 0;
     if (this.service && other) {
@@ -811,10 +817,15 @@ export class InventoryScreen implements Screen {
             b.text = (subject.mating ? "Mating on" : "Mating off").slice(0, Math.max(4, Math.floor((half - 6) / 8.4)));
             b.interactive = true;
           }
+          if (subject.shell) {
+            const b = f.add(KEY_OPEN_SHELL, K_BUTTON, x0 + PAD, top + 28, w - PAD * 2, 24, S_BUTTON);
+            b.text = shellOrderLabel(subject.shell);
+            b.interactive = true;
+          }
           if (subject.points > 0) {
             const each = (w - PAD * 2 - GAP * (LEVEL_STATS.length - 1)) / LEVEL_STATS.length;
             LEVEL_STATS.forEach(([, mark], n) => {
-              const b = f.add(KEY_OPEN_LEVEL + n, K_BUTTON, x0 + PAD + n * (each + GAP), top + 28, each, 24, S_BUTTON);
+              const b = f.add(KEY_OPEN_LEVEL + n, K_BUTTON, x0 + PAD + n * (each + GAP), top + (subject.shell ? 56 : 28), each, 24, S_BUTTON);
               b.text = `+${mark}`.slice(0, Math.max(2, Math.floor((each - 6) / 8.4)));
               b.interactive = true;
             });

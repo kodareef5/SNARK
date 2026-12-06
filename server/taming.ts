@@ -1,18 +1,19 @@
 // Taming state. The arithmetic is ARK's (shared/sim/taming.ts). Nothing steps. Each bite is a deadline computed
 // from the creature's hunger, so a tame finishes on the same tick watched or not (D77).
 
+import { SHELL_MODE, SHELL_SPECIES } from "../shared/anim/shell.ts";
 import { reachBarred } from "./place.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { CUE_DEAD } from "../shared/anim/pose.ts";
-import { EVENT_TAMED, MAX_NAME_BYTES, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_MOVE, ORDER_PATROL, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_STALE, S_EVENT, WHISTLE_RANGE } from "../shared/net/protocol.ts";
+import { EVENT_TAMED, MAX_NAME_BYTES, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_MOVE, ORDER_PATROL, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_STALE, S_EVENT, WHISTLE_RANGE } from "../shared/net/protocol.ts";
 import { GOAL_NONE, STANCE_YOURS } from "./behavior.ts";
 import type { TameOrders } from "./courses.ts";
 import type { Creatures } from "./creatures.ts";
 import type { Progression } from "./progression.ts";
 import { Rng } from "../shared/rng.ts";
-import { stanceEye } from "../shared/sim/character.ts";
-import { F_ALIVE, F_PROP } from "../shared/sim/entities.ts";
+import { MF_DOWN, MODE_WALK, stanceEye } from "../shared/sim/character.ts";
+import { F_ALIVE, F_GROUNDED, F_HELD, F_PROP } from "../shared/sim/entities.ts";
 import { POINT_CAP, WILD_STATS } from "../shared/sim/genome.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { bonusLevels, effectiveness, harmCost, pieceCost, pieceWorth, tameNeeded } from "../shared/sim/taming.ts";
@@ -79,6 +80,8 @@ export interface Subject {
   following: boolean;
   /** Ordered to wander (ORDER_WANDER), until told to stay or follow. */
   wandering: boolean;
+  /** 0 without an available shell order, 1 when open, 2 when tucked. */
+  shell: number;
   /**
    * `breeds` is whether its kind breeds. `stage` is a stage of shared/sim/breeding.ts and `maturity` how far grown, 0 to 1.
    * `mate` is how far its pair has got, 0 to 1. `wait` is the seconds until a female may mate again.
@@ -526,14 +529,15 @@ export class Taming {
       if (read !== RESULT_OK) return read;
     }
     const stance = what === ORDER_YOURS ? STANCE_YOURS : what - ORDER_STANCE;
+    const shell = what === ORDER_RETRACT || what === ORDER_EMERGE;
     const mate = what === ORDER_MATE || what === ORDER_UNMATE;
-    if (what !== ORDER_STAY && what !== ORDER_FOLLOW && what !== ORDER_UNSADDLE && what !== ORDER_WANDER && what !== ORDER_ATTACK && what !== ORDER_LAND && !course && !mate && !(what >= ORDER_STANCE && stance >= 0 && stance <= STANCE_YOURS) && what < ORDER_LEVEL) return RESULT_INVALID;
+    if (what !== ORDER_STAY && what !== ORDER_FOLLOW && what !== ORDER_UNSADDLE && what !== ORDER_WANDER && what !== ORDER_ATTACK && what !== ORDER_LAND && !course && !mate && !shell && !(what >= ORDER_STANCE && stance >= 0 && stance <= STANCE_YOURS) && what < ORDER_LEVEL) return RESULT_INVALID;
     if (what === ORDER_ATTACK) {
       const seen = this.mayAttack(c, me, target);
       if (seen !== RESULT_OK) return seen;
     }
     const obey = (e: number, rec: EntityRecord): number => {
-      const order = what === ORDER_MOVE ? "move" : what === ORDER_PATROL ? "patrol" : what === ORDER_STAY ? "stay" : what === ORDER_FOLLOW ? "follow" : what === ORDER_WANDER ? "wander" : what === ORDER_ATTACK ? "attack" : what === ORDER_LAND ? "land" : what === ORDER_UNSADDLE ? "unsaddle" : what === ORDER_MATE ? "mate" : what === ORDER_UNMATE ? "unmate" : what >= ORDER_LEVEL ? "level" : "stance";
+      const order = shell ? (what === ORDER_RETRACT ? "retract" : "emerge") : what === ORDER_MOVE ? "move" : what === ORDER_PATROL ? "patrol" : what === ORDER_STAY ? "stay" : what === ORDER_FOLLOW ? "follow" : what === ORDER_WANDER ? "wander" : what === ORDER_ATTACK ? "attack" : what === ORDER_LAND ? "land" : what === ORDER_UNSADDLE ? "unsaddle" : what === ORDER_MATE ? "mate" : what === ORDER_UNMATE ? "unmate" : what >= ORDER_LEVEL ? "level" : "stance";
       const refused = this.ctx.game.bus.before(CREATURE_ORDER, { pid: rec.pid, byPid: me.pid, order });
       if (refused !== "") {
         this.ctx.onNotice?.(me.pid, refused);
@@ -541,7 +545,15 @@ export class Taming {
       }
       const companion = this.companionOrder?.(e, rec, me, what, target);
       if (companion !== undefined) return companion;
-      if (what === ORDER_UNSADDLE) {
+      if (shell) {
+        if (this.ctx.openOf(c) !== rec || me.out) return RESULT_DENIED;
+        const close = what === ORDER_RETRACT;
+        const ready = this.shellReady(rec, e, close);
+        if (ready !== RESULT_OK) return ready;
+        if (rec.creatureMode === (close ? SHELL_MODE : 0)) return RESULT_OK;
+        creatures.setShell(e, close);
+        rec.creatureMode = ents.creatureMode[e]!;
+      } else if (what === ORDER_UNSADDLE) {
         // The saddle comes off into its inventory.
         if (rec.saddle === 0) return RESULT_INVALID;
         if (ents.driven[e] !== 0 || this.ridden?.(e)) return RESULT_BUSY;
@@ -596,7 +608,7 @@ export class Taming {
     if (which === ORDER_ALL) {
       // A whistle cannot give levels, take saddles off, order mating or wandering (the reference has no whistle for it). Each
       // that hears obeys as it can.
-      if (what >= ORDER_LEVEL || what === ORDER_UNSADDLE || what === ORDER_WANDER || mate) return RESULT_INVALID;
+      if (what >= ORDER_LEVEL || what === ORDER_UNSADDLE || what === ORDER_WANDER || mate || shell) return RESULT_INVALID;
       for (const e of creatures.mind.owned) {
         const rec = records.byPid.get(ents.pid[e]!);
         if (!rec || !tribes.may(me, rec.team)) continue;
@@ -660,6 +672,15 @@ export class Taming {
     return RESULT_OK;
   }
 
+  private shellReady(rec: EntityRecord, e: number, retract: boolean): number {
+    const { reg, ents } = this.ctx.world;
+    if (reg.ids[rec.kind] !== SHELL_SPECIES || rec.team === 0) return RESULT_INVALID;
+    if (rec.out || rec.dead || (ents.mflags[e]! & MF_DOWN) || (ents.flags[e]! & F_HELD)) return RESULT_DENIED;
+    if (ents.driven[e] || this.ridden?.(e)) return RESULT_BUSY;
+    if (retract && (ents.mode[e] !== MODE_WALK || !(ents.flags[e]! & F_GROUNDED))) return RESULT_DENIED;
+    return RESULT_OK;
+  }
+
   /** Null if `rec` is not a creature. */
   subject(rec: EntityRecord): Subject | null {
     const { world, survival } = this.ctx;
@@ -680,6 +701,8 @@ export class Taming {
       stance: rec.stance,
       following: rec.follow !== 0,
       wandering: rec.wander,
+      shell: e !== undefined && this.shellReady(rec, e, rec.creatureMode !== SHELL_MODE) === RESULT_OK
+        ? (rec.creatureMode === SHELL_MODE ? 2 : 1) : 0,
       taming: rec.tame !== null,
       owned: rec.team !== 0,
       level,

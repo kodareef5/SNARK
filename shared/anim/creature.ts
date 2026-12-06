@@ -13,6 +13,7 @@
 // its hit zones follow its wings. A take-off and a landing hand it between the ground and the air, a barrel roll turns it
 // over, it bites with its neck and head, and its feet take hold of what it carries.
 
+import { LAYER_SHELL, SHELL_ACTION, SHELL_SPECIES, SHELL_TICKS, shellFrame } from "./shell.ts";
 import type { CreatureGroundActions, SpeciesDef } from "../content/defs.ts";
 import type { Registry } from "../content/registry.ts";
 import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../pitbull.ts";
@@ -107,6 +108,7 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
   readonly startled: Clip | null;
   readonly call: Clip | null;
   readonly flinch: Clip | null;
+  readonly retract: Clip | null;
   readonly torporIn: Clip | null;
   readonly torporIdle: Clip | null;
   readonly torporEat: Clip | null;
@@ -219,6 +221,7 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     this.heavyTurns = heavy ? [heavy, mirrored(heavy, rig)] : null;
     this.startled = named("startled");
     this.flinch = named("flinch");
+    this.retract = rig.id === SHELL_SPECIES ? rig.clips.get("retract") ?? null : null;
     this.torporIn = named("torpor_in");
     this.torporIdle = named("torpor_idle");
     this.torporEat = canine ? rig.clips.get("fetch") ?? null : named("torpor_eat");
@@ -564,6 +567,7 @@ function movesFeet(a: CreatureAnim, clip: Clip | null | undefined, bones: Uint8A
 /** Contact domain of this exact pose, captured only when its skeleton is sampled. */
 export function creatureFootfallDomain(a: CreatureAnim, st: AnimState, tick: number): number {
   if (!st.grounded || st.mode === MODE_SWIM || st.mode === MODE_FLYER || st.out || st.dead || st.held) return FOOTFALL_NONE;
+  if (a.retract && ((st.action & SHELL_ACTION) || st.layer === LAYER_SHELL)) return FOOTFALL_NONE;
   if (a.sit && st.rivalry && st.speed === 0) return FOOTFALL_NONE;
   if (a.heavyTurns && st.speed === 0 && turnOf(st.dir) !== 0) return FOOTFALL_NONE;
   const act = st.action & 7, s = since(tick, st.actionStart), c = a.combat;
@@ -1000,6 +1004,11 @@ function plateMode(a: CreatureAnim, st: AnimState, tick: number, out: Pose): voi
  */
 export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null = null, distanceScale = 1, yaw = gait?.yaw ?? 0): void {
   const rig = a.rig;
+  if (a.retract && !st.out && !st.dead && !st.held && ((st.action & SHELL_ACTION) || st.layer === LAYER_SHELL)) {
+    const frame = shellFrame(!!(st.action & SHELL_ACTION), st.layer === LAYER_SHELL, st.layerStart, tick);
+    sampleClip(a.retract, frame * (a.retract.frames - 1) / SHELL_TICKS, out);
+    return;
+  }
   // Held, nothing that plays on its feet plays, unless it is knocked out.
   if (st.held && !st.out) inArms(a, st, tick, out);
   else steady(a, st, tick, out, gait, st.out, distanceScale, yaw);

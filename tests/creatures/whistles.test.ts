@@ -3,9 +3,11 @@
 
 import { expect, test } from "bun:test";
 import type { App } from "../../client/core/app.ts";
-import { KEY_OPEN_ORDER, KEY_OPEN_WANDER } from "../../client/core/ui/inventory.ts";
+import { KEY_OPEN_ORDER, KEY_OPEN_SHELL, KEY_OPEN_WANDER } from "../../client/core/ui/inventory.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { STANCE_AGGRESSIVE, STANCE_NEUTRAL, STANCE_PASSIVE, STANCE_YOURS } from "../../server/behavior.ts";
+import { shellClosure } from "../../shared/anim/shell.ts";
+import { CMD_ORDER, ORDER_RETRACT, ORDER_EMERGE, ORDER_ALL, RESULT_BUSY } from "../../shared/net/protocol.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { camp, clearing, screen } from "../kit/kit.ts";
@@ -86,4 +88,52 @@ test("in her creature's menu the stance button comes round through attack your t
   app.pointer(0, KEY_OPEN_WANDER, 0, 0, 0);
   run(400);
   expect([blue.rec.wander, blue.rec.follow, s.subject?.wandering, app.ui.frame.find(KEY_OPEN_WANDER)?.text]).toEqual([false, 0, false, "Wander"]);
+});
+
+test("a turtle's owner can reverse its shell order and ride once it emerges", () => {
+  const { h, ada, at, me } = camp({ place: clearing(), god: true, screen: true });
+  try {
+    const { app } = screen(h, ada), run = (ms: number) => h.run(ms);
+    const e = h.host.spawnCreature("core:carbonemys", at.x, at.z + 3, 1);
+    const ents = h.world.ents, rec = h.host.records.byPid.get(ents.pid[e]!)!;
+    expect(h.host.taming.give(rec, me, 1, "forced")).toBe(true);
+    expect(rec.saddle).toBe(0);
+    const closure = () => shellClosure(ents.anim[e]!, ents.cue[e]!, h.world.tick);
+    run(400);
+    if (app.ui.screen("naming").isOpen()) tap(app, "Escape", run);
+    aim(h, app, e); run(300);
+    tap(app, "KeyF", run);
+    expect(app.session.subject?.shell).toBe(1);
+    expect(app.ui.frame.find(KEY_OPEN_SHELL)?.text).toBe("Retract into shell");
+    app.pointer(0, KEY_OPEN_SHELL, 0, 0, 0);
+    run(1100);
+    expect(rec.out).toBe(false);
+    expect(closure()).toBeGreaterThan(.25);
+    expect(closure()).toBeLessThan(.6);
+    expect(app.ui.frame.find(KEY_OPEN_SHELL)?.text).toBe("Leave shell");
+    rec.saddle = h.reg.index.get("core:saddle_carbonemys")!;
+    h.host.refreshBody(rec);
+    expect(h.host.riding.mount(h.client(ada)!, e)).toBe(RESULT_BUSY);
+    const part = closure();
+    app.pointer(0, KEY_OPEN_SHELL, 0, 0, 0); run(260);
+    expect(closure()).toBeLessThan(part);
+    expect(closure()).toBeGreaterThan(0);
+    app.pointer(0, KEY_OPEN_SHELL, 0, 0, 0); run(9100);
+    expect([closure(), rec.creatureMode, rec.out]).toEqual([1, 1, false]);
+    const pos = [ents.x[e], ents.z[e], ents.yaw[e]];
+    h.host.creatures.provoke(e, at.x, at.z, h.client(ada)!.ent);
+    app.session.command(CMD_ORDER, w => { w.u32(ORDER_ALL); w.u8(ORDER_EMERGE); });
+    run(800);
+    expect([closure(), ents.x[e], ents.z[e], ents.yaw[e]]).toEqual([1, ...pos]);
+    const stranger = h.join("other");
+    stranger.command(CMD_ORDER, w => { w.u32(e); w.u8(ORDER_EMERGE); });
+    run(300); expect(closure()).toBe(1);
+    app.pointer(0, KEY_OPEN_SHELL, 0, 0, 0); run(3100);
+    expect([closure(), app.session.subject?.shell]).toEqual([0, 1]);
+    tap(app, "Escape", run); aim(h, app, e); run(200); tap(app, "KeyE", run);
+    expect(app.session.driving).toBe(e);
+    app.session.command(CMD_ORDER, w => { w.u32(e); w.u8(ORDER_RETRACT); });
+    run(250);
+    expect([app.session.driving, rec.creatureMode]).toEqual([e, 0]);
+  } finally { h.host.shutdown(); }
 });

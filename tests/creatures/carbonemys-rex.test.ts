@@ -1,6 +1,9 @@
 import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { CARBONEMYS } from "../../content/creatures/carbonemys.ts";
+import { AnimState } from "../../shared/anim/pose.ts";
+import { CreatureAnim, creaturePose } from "../../shared/anim/creature.ts";
+import { LAYER_SHELL, SHELL_ACTION, SHELL_TICKS } from "../../shared/anim/shell.ts";
 import { sampleClip } from "../../shared/anim/clip.ts";
 import { readAccessor, readGltf, restMatrices, type Gltf } from "../../tools/pack/gltf.ts";
 import { join } from "node:path";
@@ -206,4 +209,24 @@ test("the plated collar stays rigid and the shell grounds before the toes lift",
   solve(rig, rig.a, rig.solved);
   const toe = rig.names.indexOf("fore_toes_l") * 3 + 1;
   expect(rig.solved.pos[toe]! - rig.rest[toe]!).toBeGreaterThan(.15);
+});
+
+test("shell orders follow the packed joints in both directions across a tick wrap", () => {
+  const asset = CREATURE_ASSETS.find(a => a.id === "core:carbonemys")!;
+  const pack = parsePack(readFileSync(asset.file)), rig = buildRig(pack.header.rigs[0]!, pack.clips)!;
+  const anim = new CreatureAnim(rig, 2.1, 3.2), clip = anim.retract!;
+  const state = new AnimState();
+  state.layer = LAYER_SHELL;
+  state.layerStart = 245;
+  for (const closed of [true, false]) {
+    state.action = closed ? SHELL_ACTION : 0;
+    for (const elapsed of [0, 21.5, 63, SHELL_TICKS]) {
+      const frame = closed ? elapsed : SHELL_TICKS - elapsed;
+      sampleClip(clip, frame, rig.b);
+      creaturePose(anim, state, 245 + elapsed, rig.a);
+      expect(rig.a.root).toEqual(rig.b.root);
+      expect(rig.a.joint).toEqual(rig.b.joint);
+      expect(rig.a.rot).toEqual(rig.b.rot);
+    }
+  }
 });

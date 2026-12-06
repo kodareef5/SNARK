@@ -5,6 +5,7 @@
 // unstepped and pinned each tick in its seat's whole frame on the posed mount, where every client draws it and it is hit.
 // There is no carjacking a creature: ARK has none.
 
+import { shellBusy } from "../shared/anim/shell.ts";
 import { bodySeed, AnimState } from "../shared/anim/pose.ts";
 import { seatOn, SEAT_FLOATS } from "../shared/anim/seat.ts";
 import { OccupantBody } from "../shared/anim/occupant.ts";
@@ -180,6 +181,7 @@ export class Riding {
     const drives = tribes.may(me, rec.team);
     if (!drives && !world.reg.saddleSeats[rec.saddle]?.some(s => !s.driver)) return RESULT_NOT_YOURS;
     if (rec.saddle === 0) return RESULT_SHORT;
+    if (shellBusy(world.reg.ids[rec.kind], rec.creatureMode, ents.cue[e]!)) return RESULT_BUSY;
     if (rec.out || (ents.mflags[e]! & MF_DOWN) || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return RESULT_DENIED;
     if (this.occupancy.pending(c.pid)) return RESULT_BUSY;
     if (this.far(c.ent, e)) return RESULT_FAR;

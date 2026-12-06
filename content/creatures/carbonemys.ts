@@ -24,7 +24,7 @@ export const CARBONEMYS: readonly Def[] = [
     temper: "defends", alarm: 12, leash: 30, defendsEgg: true,
     // A turtle: cold-blooded, barely there in a visor's heat view (D1081).
     blood: "cold",
-    zones: { torso: .2, tail: .5 }, takes: { bullet: .7 },
+    zones: { torso: .2, tail: .5 }, shotZones: { torso: .05, arms: .05, legs: .05 }, takes: { bullet: .7 },
     slots: 100, keeps: 4, torporDrain: .3, killXp: 12,
     taming: { a0: 3000, a1: 150, foodBase: .003156, proneMult: 352.0631, k: .2 },
     eats: [{ item: "core:berry", food: 20, affinity: 20 }], food: { max: 3000, perHour: .003156 * 140 },

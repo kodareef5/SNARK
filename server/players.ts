@@ -2,6 +2,7 @@
 // tick the input for that tick steps the session's body, or the creature or vehicle it drives, then its action and its aim;
 // and its commands run, a few a tick, through the table the systems fill with `handle`.
 
+import { shellBusy } from "../shared/anim/shell.ts";
 import { chainedEmote, bedCarriesBody } from "../shared/anim/emote.ts";
 import { fieldRadiusOf } from "../shared/sim/field-set.ts";
 import { TICK_DT, TICK_RATE, chunkAt } from "../shared/coords.ts";
@@ -415,6 +416,7 @@ export class Players {
     const ents = this.world.ents;
     if (c.ent < 0 || c.drive >= 0 || e === c.ent || (ents.flags[e]! & (F_ALIVE | F_PLAYER | F_PROP)) !== F_ALIVE || ents.driven[e] !== 0) return false;
     if (!this.world.reg.move[ents.kind[e]!]) return false;
+    if (shellBusy(this.world.reg.ids[ents.kind[e]!], ents.creatureMode[e]!, ents.cue[e]!)) return false;
     c.drive = e;
     c.driveGen = ents.gen[e]!;
     ents.driven[e] = 1;

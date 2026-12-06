@@ -120,5 +120,5 @@ if (import.meta.main) {
   installDinosaurPreview(server.host, species);
   stopOnSignals(() => server.stop());
   console.log(`Dinosaur preview: http://localhost:${server.port}\nIsolated save: ${dbPath}`);
-  console.log("E mount/dismount · W/A/S/D travel · Shift run · LMB bite · Rex RMB roar · aim down to dive with Carbonemys · F inventory");
+  console.log("E mount/dismount · W/A/S/D travel · Shift run · LMB bite · Rex RMB roar · aim down to dive with Carbonemys · F inventory and turtle shell orders");
 }

@@ -1,6 +1,8 @@
 // Controlled movement meets only a visible, independently standing adult. Followers/AI keep ordinary movement.
 import { expect, test } from "bun:test";
 import { frozenPack } from "../fixtures/pack.ts";
+import { CMD_OPEN, CMD_ORDER, ORDER_RETRACT, RESULT_OK } from "../../shared/net/protocol.ts";
+import { BTN_PRONE } from "../../shared/sim/character.ts";
 import { Rng } from "../../shared/rng.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -120,6 +122,71 @@ test("a survivor walking into a standing rex, raptor or trike stops at its body,
       expect(s.stats.corrections - before).toBe(0);
     } finally { h.host.shutdown(); }
   }
+});
+
+test("a tame Carbonemys blocks its owner's walk at the raised neck", () => {
+  const { h, s, c, a, owner, creature, place } = yard(100);
+  try {
+    const e = creature("carbonemys", 100, 100, owner.team);
+    h.host.creatures.mind.face(e, 100, 105);
+    place(c.ent, 96, 101.82);
+    h.run(600);
+    const before = s.stats.corrections, p = h.pilots[0]!;
+    p.moveX = -127;
+    h.run(1800);
+    expect(a.x[c.ent]!).toBeCloseTo(100 - h.reg.footRadius[a.kind[c.ent]!]! - .29, 1);
+    expect(a.z[c.ent]!).toBeCloseTo(101.82, 1);
+    expect(s.stats.corrections).toBe(before);
+
+    p.buttons = BTN_PRONE;
+    h.run(2100);
+    expect(a.x[c.ent]!).toBeGreaterThan(100.7);
+    expect(s.stats.corrections).toBe(before);
+  } finally { h.host.shutdown(); }
+});
+
+test("a survivor crawling under the beak stops at the front of the shell", () => {
+  const { h, s, c, a, owner, creature, place } = yard(100);
+  try {
+    const e = creature("carbonemys", 100, 100, owner.team);
+    h.host.creatures.mind.face(e, 100, 105);
+    place(c.ent, 100, 103);
+    h.run(600);
+    const before = s.stats.corrections, p = h.pilots[0]!;
+    p.buttons = BTN_PRONE;
+    p.moveZ = -127;
+    h.run(4000);
+    expect(a.z[c.ent]!).toBeCloseTo(101.36 + h.reg.footRadius[a.kind[c.ent]!]!, 1);
+    expect(s.stats.corrections).toBe(before);
+  } finally { h.host.shutdown(); }
+});
+
+test("a closing Carbonemys clears the neck but keeps its shell solid", () => {
+  const { h, s, c, a, owner, creature, place } = yard(100);
+  try {
+    const e = creature("carbonemys", 100, 100, owner.team);
+    h.host.creatures.mind.face(e, 100, 105);
+    place(c.ent, 100, 104.3);
+    h.run(600);
+    const before = s.stats.corrections, p = h.pilots[0]!;
+    p.moveZ = -127;
+    h.run(1500);
+    const beak = a.z[c.ent]!;
+    expect(beak).toBeCloseTo(102.25 + h.reg.footRadius[a.kind[c.ent]!]!, 1);
+    let result = -1;
+    s.onResult = (_seq, code) => { result = code; };
+    s.command(CMD_OPEN, w => w.u32(e));
+    h.run(200);
+    expect(result).toBe(RESULT_OK);
+    result = -1;
+    s.command(CMD_ORDER, w => { w.u32(e); w.u8(ORDER_RETRACT); });
+    h.run(500);
+    expect(result).toBe(RESULT_OK);
+    expect(a.z[c.ent]!).toBeGreaterThan(beak - .15);
+    h.run(2400);
+    expect(a.z[c.ent]!).toBeCloseTo(101.36 + h.reg.footRadius[a.kind[c.ent]!]!, 1);
+    expect(s.stats.corrections).toBe(before);
+  } finally { h.host.shutdown(); }
 });
 
 test("survivors block survivors, but tribemates pass through each other, and a dodo blocks nobody", () => {

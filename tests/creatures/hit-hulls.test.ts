@@ -3,8 +3,8 @@ import { expect, test } from "bun:test";
 import { loadHitSurfaces, rayHulls } from "../../shared/anim/hit-hulls.ts";
 import { fitHitSurface } from "../../tools/pack/hit-hulls.ts";
 import { artTest } from "../fixtures/needs-art.ts";
-import { Pose } from "../../shared/anim/clip.ts";
-import { ZONE_HEAD, ZONE_TORSO } from "../../shared/anim/human.ts";
+import { Pose, sampleClip } from "../../shared/anim/clip.ts";
+import { ZONE_ARM_L, ZONE_FOOT_L, ZONE_HAND_L, ZONE_HEAD, ZONE_LEG_L, ZONE_TAIL, ZONE_TORSO } from "../../shared/anim/human.ts";
 import { buildRig } from "../../shared/anim/rigs.ts";
 import { rayZones, solve } from "../../shared/anim/skeleton.ts";
 import { parsePack, type PackHitSurface, type PackRig } from "../../shared/pack/pack.ts";
@@ -61,6 +61,31 @@ artTest("the parasaur brow and bill take head hits and the crest clears the neck
   expect(side(3.21, 1.50)).toBe(ZONE_HEAD);
   expect(side(2.90, 1.80)).toBe(0);
   expect(side(2.04, 1.46)).toBe(ZONE_TORSO);
+});
+
+artTest("shots follow the Carbonemys armor as its feet and head withdraw", () => {
+  const file = new URL("../../assets/source/core/creatures/carbonemys/carbonemys.snpk", import.meta.url);
+  const pack = parsePack(readFileSync(file)), rig = buildRig(pack.header.rigs[0]!, pack.clips)!;
+  solve(rig, new Pose(rig.bones), rig.solved);
+  const side = (y: number, z: number) => rayZones(rig, rig.solved, 5, y, z, -1, 0, 0, 10);
+  expect(side(1.55, .99)).toBe(ZONE_TORSO); // Collar at the neck opening.
+  expect(side(1.42, 1.37)).toBe(ZONE_TORSO);
+  expect(side(1.75, 1.91)).toBe(ZONE_HEAD);
+  expect(side(1.57, 2.03)).toBe(ZONE_HEAD);
+  expect(side(.45, .90)).toBe(ZONE_ARM_L);
+  expect(side(.45, -1.12)).toBe(ZONE_LEG_L);
+  expect(side(.10, 1.15)).toBe(ZONE_HAND_L);
+  expect(side(.09, -1.05)).toBe(ZONE_FOOT_L);
+  expect(side(.91, -1.94)).toBe(ZONE_TAIL);
+
+  const retract = rig.clips.get("retract")!;
+  sampleClip(retract, retract.frames - 1, rig.a);
+  solve(rig, rig.a, rig.solved);
+  expect(side(1.75, 1.91)).toBe(0);
+  expect(side(.10, 1.15)).toBe(0);
+  expect(side(.45, .90)).toBe(ZONE_TORSO);
+  expect(rayZones(rig, rig.solved, 0, .65, 5, 0, 0, -1, 10)).toBe(ZONE_TORSO);
+  expect(rayZones(rig, rig.solved, 0, .65, -5, 0, 0, 1, 10)).toBe(ZONE_TORSO);
 });
 
 test("a bone carries one hit zone, and a repack takes the capsules an asset states outright", () => {
