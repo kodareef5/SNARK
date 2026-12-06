@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 import { join } from "node:path";
 import { PLASMA } from "../../content/items/plasma.ts";
 import { B_PROP_R, HUMAN } from "../../shared/anim/human.ts";
-import { MATERIAL_INDICATOR, parsePack } from "../../shared/pack/pack.ts";
+import { MATERIAL_FLARE, MATERIAL_INDICATOR, parsePack } from "../../shared/pack/pack.ts";
 import { materialEmission } from "../../client/core/render/surface.ts";
 import { exposureFor, theSky } from "../../client/core/render/sky.ts";
 import { fromArt, test } from "../fixtures/needs-art.ts";
@@ -83,13 +83,13 @@ test("the gun lenses keep their noon glow and stay cyan at night", () => {
   }
 });
 
-test("the bolt, flash and burst are one level that glows and keeps its colour by night", () => {
+test("the bolt, flash and burst are one level that flares and keeps its colour by night", () => {
   for (const id of ["core:plasma_bolt", "core:plasma_flash", "core:plasma_burst"]) {
     const mesh = meshes.find((m) => m.id === id)!;
     expect(mesh.lods.length).toBe(1);
     expect(mesh.flat).toBe(1);
     expect(mesh.lods[0]!.indices.length / 3).toBeLessThan(100);
-    expect(mesh.materials!.map((m) => [m.id, m.emissive > 2, m.flags])).toEqual([["core:plasma/plasma", true, MATERIAL_INDICATOR]]);
+    expect(mesh.materials!.map((m) => [m.id, m.emissive > 2, m.flags])).toEqual([["core:plasma/plasma", true, MATERIAL_INDICATOR | MATERIAL_FLARE]]);
   }
 });
 

@@ -2905,10 +2905,10 @@ export class Rasterizer {
           if (glass) for (let c = 0; c < 3; c++) light[c] = light[c]! + (mirrored[c]!*open - light[c]!)*Math.min(1, 2*glassBack);
           through(light, albedo, mro, normal, p.frame, s.sheet, cast);
           bounce.fill(1);
-          const glow = glowAt(s.emissive, dist) * (glowShare(s.glowRegion, mask, mask2) + glassWhere * GLASS_GLOW * (1 + (GLASS_EDGE - 1) * edge));
+          const strength = glowAt(s.emissive, dist), glow = strength * (glowShare(s.glowRegion, mask, mask2) + glassWhere * GLASS_GLOW * (1 + (GLASS_EDGE - 1) * edge));
           if (glow) {
             for (let c = 0; c < 3; c++) glowLight[c] = albedo[c]! * glow;
-            capGlow(glowLight, s.glowCap);
+            capGlow(glowLight, strength, s.glowCap);
             for (let c = 0; c < 3; c++) light[c]! += glowLight[c]!;
           }
           shown(rgb, light, dist, p, carried[0]!, carried[1]!, carried[2]!);

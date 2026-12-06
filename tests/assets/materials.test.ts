@@ -6,12 +6,12 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseManifest } from "../../shared/pack/manifest.ts";
-import { MATERIAL_CUTOUT, MATERIAL_TWO_SIDED, parsePack, type PackMaterial } from "../../shared/pack/pack.ts";
+import { MATERIAL_CUTOUT, MATERIAL_FLARE, MATERIAL_INDICATOR, MATERIAL_TWO_SIDED, parsePack, type PackMaterial } from "../../shared/pack/pack.ts";
 import { RAMP_BASE, REGION_BASE, SKIN_BASE, defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
 import { findAssets, type Asset } from "../../tools/art/assets.ts";
 import { convertModel, convertPieces, packOf, repack, type Built } from "../../tools/art/build.ts";
 import { bothWays, checkAsset } from "../../tools/art/check.ts";
-import { describe, gameTextures, materialsOf } from "../../tools/art/materials.ts";
+import { describe, gameTextures, glowAsSaid, materialsOf } from "../../tools/art/materials.ts";
 import { shared, type CreatureAsset, type MaterialSpec, type PiecesAsset } from "../../tools/art/spec.ts";
 import * as image from "../../tools/pack/image.ts";
 import * as surfaces from "../../tools/surfaces/build.ts";
@@ -326,4 +326,13 @@ test("the check faults pictures that would draw wrong, and a vertex whose triang
   const wall = parsePack(buildPack([{ id: "t:wall", lods: [lod], flat: 1, materials: [material], textures: [] }], palette));
   const report = checkAsset({ id: "t:walls", name: "walls", dir: "", file: "", spec: { kind: "pieces", source: { scripts: [] }, pieces: [{ id: "t:wall", object: "wall" }], budgets: { triangles: [2] } } }, wall);
   expect(report.faults.filter((f) => !f.includes("hole"))).toEqual(["t:wall level 0: 2 vertices are shared by triangles that lay the picture both ways round, so one side of each is lit wrongly (the first at 0.000, 0.000, 0.000). A model whose export writes tangents has such vertices twice"]);
+});
+
+test("a repack takes the flare and the glow and glass regions from the asset as it is now", () => {
+  const packed: PackMaterial = { id: "test:lamp/glow", base: 0, normal: -1, mro: -1, mask: 1, mask2: 2, tint: [1, 1, 1], grey: 1, emissive: 2, flags: MATERIAL_INDICATOR, cutoff: 0, span: 0, glowRegion: 1 };
+  const lit = glowAsSaid(packed, { emissive: 2, flare: true, glowRegion: 4, glassRegion: 3 });
+  expect([lit.flags, lit.glowRegion, lit.glassRegion]).toEqual([MATERIAL_INDICATOR | MATERIAL_FLARE, 4, 3]);
+  const plain = glowAsSaid(lit, { emissive: 2 });
+  expect([plain.flags, plain.glowRegion, plain.glassRegion]).toEqual([MATERIAL_INDICATOR, undefined, undefined]);
+  expect(glowAsSaid(packed, undefined)).toBe(packed);
 });
