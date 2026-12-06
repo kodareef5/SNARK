@@ -1241,6 +1241,7 @@ export class GameApp {
     }
     session.crashes.pending.length = waiting;
     const made = this.effects();
+    this.harvest?.contacts.frame(f, this.harvest.impacts, this.governor.level > 0);
     made?.breaks.blows(session.events, session.serverTick);
     // Sound takes its copy of the shots, hits and tames before the tracers and hit marks use them up.
     this.sounds?.absorb(session.events, session.fired, Math.max(0, session.tamed.length - this.tamedHeard));

@@ -38,7 +38,7 @@ function open(w: CollisionWorld, x: number, y: number, z: number, ex: number, ez
 const found = new Found();
 /** The edge found: the point on it, its direction along travel, its rise along travel, how square the approach was
  * (1 along it, 0 across it) and the side the rider turns to lie along it (1 left, -1 right). */
-const target = { x: 0, y: 0, z: 0, dx: 0, dz: 0, rise: 0, along: 0, side: 0 };
+const target = { kind: 0, x: 0, y: 0, z: 0, dx: 0, dz: 0, rise: 0, along: 0, side: 0 };
 
 /** Snap the proposed next position to a nearby edge the rider is moving along or across, in either direction. An edge
  * caught `fresh` needs a drop on one side; one already ridden is followed down a lowered crossing. */
@@ -70,6 +70,7 @@ export function grindAt(w: CollisionWorld, x: number, y: number, z: number, fx: 
         const sign = along < 0 ? -1 : 1, ex = sign*dx/length, ez = sign*dz/length;
         if (fresh && !open(w, px, py, pz, ex, ez)) continue;
         best = distance; bestRef = ref;
+        target.kind = row.kind[slot]!;
         target.x = px; target.z = pz; target.y = py;
         target.rise = sign*(b[1]-a[1])/length;
         target.dx = ex; target.dz = ez;

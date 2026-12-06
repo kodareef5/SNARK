@@ -1,8 +1,7 @@
-// What a body falls on, and the colour of the dust it throws up. A map has no layer of ground kinds yet, so the kind is
-// read from what the map has, as the sound work reads it: paved colours are stone, the strip just above the sea is sand,
-// a steep slope is bare rock, feet well above the ground stand on something built, and the rest is grass over soil.
+// Ground cues use each map's authored surface and fall back to its shore, slope and palette.
 
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
+import { GROUND_CLASS } from "../../../shared/world/vehicle-surface.ts";
 import { seaHere } from "../../../shared/world/water.ts";
 
 /** The kinds, in the order of shared/pack/details.ts GROUNDS. */
@@ -28,6 +27,10 @@ export function groundAt(hf: Heightfield, x: number, y: number, z: number): numb
   if (y < hf.waterTop(x, y, z) - 0.1) return GROUND_WATER;
   const h = hf.heightAt(x, z);
   if (y > h + 0.3) return GROUND_BUILT;
+  const surface = hf.groundClassAt(x, z);
+  if (surface === GROUND_CLASS.SAND) return GROUND_SAND;
+  if (surface === GROUND_CLASS.MUD) return GROUND_GRASS;
+  if (surface === GROUND_CLASS.ASPHALT || surface === GROUND_CLASS.PAVING || surface === GROUND_CLASS.GRAVEL) return GROUND_STONE;
   if (PAVED.has(tintAt(hf, x, z))) return GROUND_STONE;
   if (h < hf.seaLevel + BEACH && nearSea(hf, x, z)) return GROUND_SAND;
   return hf.slopeCosAt(x, z) < ROCK_SLOPE ? GROUND_STONE : GROUND_GRASS;
@@ -55,11 +58,10 @@ function tintAt(hf: Heightfield, x: number, z: number): number {
 export function dustColour(hf: Heightfield, palette: Uint8Array, kind: number, x: number, z: number, out: number[]): boolean {
   if (kind === GROUND_WATER) return false;
   const t = tintAt(hf, x, z) * 4;
-  const c = [palette[t]!, palette[t + 1]!, palette[t + 2]!];
   for (let k = 0; k < 3; k++) {
     if (kind === GROUND_BUILT) out[k] = FLOOR_DUST[k]!;
-    else if (kind === GROUND_GRASS) out[k] = SOIL[k]! * 0.8 + c[k]! * 0.2 + (255 - SOIL[k]!) * 0.2;
-    else out[k] = c[k]! + (255 - c[k]!) * 0.12;
+    else if (kind === GROUND_GRASS) out[k] = SOIL[k]! * 0.8 + palette[t + k]! * 0.2 + (255 - SOIL[k]!) * 0.2;
+    else out[k] = palette[t + k]! + (255 - palette[t + k]!) * 0.12;
   }
   return true;
 }

@@ -57,6 +57,7 @@ export class Feedback {
     const events = session.events;
     for (const ev of events) {
       if (ev.kind === EVENT_HIT) {
+        if (ev.struck && !ev.damage) continue;
         this.markAt = nowMs;
         this.markKill = ev.kill;
         this.markHead = ev.zone === ZONE_HEAD;

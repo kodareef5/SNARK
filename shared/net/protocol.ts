@@ -873,7 +873,7 @@ export const MARKER_DEATH = 1;
 /**
  * Kinds of S_EVENT, each after a u8 naming it.
  * HIT, to the attacker: position (3 x f32), zone 4 bits, damage u16, killed 1 bit, armor stopped some 1 bit.
- *   Zone NONE adds the struck structure kind u16 (its map kind for a city piece, 0 for a body).
+ *   Zone NONE adds the struck structure kind u16 (its map kind for a city piece, 0 for a body). A structure adds one melee bit.
  * HURT, to the victim: damage u16, the side it came from (u8, 256ths of a turn, as a facing), zone 4 bits, and
  *   whether the side is shown 1 bit (0 for a silenced shot, whose side is then sent as 0: planning/reference/weapons-plan.md, M10).
  * DEATH, to the victim: the HURT fields, then killer name string, weapon content index u16 (0 for bare hands), distance u16 (tenths of a metre).
@@ -913,7 +913,8 @@ export const EVENT_BALL = eventKind();
  * IMPACT, to clients within IMPACT_HEARD of a body a blow landed on, at most IMPACTS_PER_TICK a tick each:
  * the body's handle u32, the bone the blow's ray hit u8 (255 for none: a blast, a bite or a car), the way the blow went as a
  * facing u8 (256ths of a turn) and a pitch s8 (127ths of a quarter turn, up positive), how hard u8 (255 for IMPACT_FULL
- * damage or more), and its kind 2 bits (IMPACT_). Every watcher's draw of that body snaps back from it
+ * damage or more), its kind 2 bits (IMPACT_) and a flesh-contact bit. Flesh adds 3 x s8 from the feet in eighths of a metre.
+ * Every watcher's draw of that body snaps back from it
  * (client/core/render/impact-springs.ts); it changes nothing the server judges.
  */
 export const EVENT_IMPACT = eventKind();

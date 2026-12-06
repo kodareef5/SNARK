@@ -7,6 +7,7 @@ import { GEAR_COUNT, GEAR_HELD } from "../../shared/sim/entities.ts";
 import { ACT_SWING, FISTS, SWING_TICKS, W_BOW, W_GUN, W_THROWN, type WeaponParams } from "../../shared/sim/weapon.ts";
 import { castWorld, HIT_NODE, HIT_NONE, lookDirection, rayBox, rayHit } from "../../shared/world/ray.ts";
 import { Found } from "../../shared/world/structures.ts";
+import { ContactDetails } from "./contact-details-late.ts";
 import type { AppFrame } from "./frame.ts";
 import type { GameApp } from "./game-app.ts";
 import { strikes } from "./shot-strikes-late.ts";
@@ -18,6 +19,7 @@ const contactTick = (w: WeaponParams): number =>
 
 export class HarvestContact {
   readonly impacts;
+  readonly contacts: ContactDetails;
   private lastSwing = -Infinity;
   private readonly remotePose = new AnimState();
   private readonly found = new Found();
@@ -32,6 +34,7 @@ export class HarvestContact {
 
   constructor(private readonly app: GameApp, f: AppFrame, shots: Shots) {
     this.impacts = strikes(f, shots);
+    this.contacts = new ContactDetails(f);
   }
 
   step(f: AppFrame): void {
