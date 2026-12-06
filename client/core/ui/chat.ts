@@ -42,6 +42,7 @@ const HELP: readonly string[] = [
   "Hold N (or the middle button) to raise the helmet's visor: the wheel zooms it, a tap of N changes its view (plain, night, heat).",
   "\\ opens Tribe. Tab and arrows reach every action. Enter chooses or saves a field. Escape backs out.",
   "E talks to a person in the street: 1 to 4 answer, and E or Escape says goodbye.",
+  "Carrying too much, you stand still. In Meridian greaves, hold Shift while moving to walk on suit power; stand to recharge it.",
 ];
 const HELP_TICKS = 20 * 30;
 const ANSWER_TICKS = 4 * 30;

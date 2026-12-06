@@ -100,6 +100,7 @@ const EVERY: readonly [name: string, key: keyof SuitTuning, value: number][] = [
   ["SuitHoverSeconds", "hoverSeconds", 45.03],
   ["SuitBoostSeconds", "boostSeconds", 44.715],
   ["SuitRechargeSeconds", "rechargeSeconds", 44.715],
+  ["SuitHaulSeconds", "haulSeconds", 90.5],
   ["SuitBurstCost", "burstCost", 3.7],
   ["SuitPunchCost", "punchCost", 3.7],
   ["SuitBurstRecovery", "burstRecovery", 0.803],

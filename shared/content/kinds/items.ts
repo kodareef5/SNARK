@@ -217,6 +217,8 @@ export interface WearFacet {
   readonly colors: readonly [number, number, number];
   /** A piece of a flight suit: worn and not worn out, it lends its slot's part of flight (shared/sim/character.ts). */
   readonly jet?: boolean;
+  /** Times the wearer's carrying capacity while it is worn and not worn out. */
+  readonly carry?: number;
   /**
    * The skin zones (SKIN_ of shared/anim/skin-zones.ts) it covers in every pose, of the body parts it leaves drawn: the
    * other slots', and the head's under an open head piece. A body wearing it does not draw them.
@@ -319,6 +321,8 @@ const columns = (n: number) => ({
   /** Per item: 1 for a worn piece that flies (WearFacet.jet), and the skin zones it covers, one bit each (WearFacet.covers). */
   wearJet: u8(n),
   wearZones: u32(n),
+  /** Per item: what it multiplies the wearer's carrying capacity by (WearFacet.carry), or 0 for none. */
+  wearCarry: f32(n),
   /** The wardrobe slot a garment is worn in (WARDROBE_NAMES), or -1. */
   garmentSlot: i8(n, -1),
   /** Per garment: the skin zones it covers, one bit each (shared/anim/skin-zones.ts), and 1 if it takes dye. */
@@ -534,6 +538,7 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
     if (d.charge) reg.charge[i] = 1;
     if (d.wear) reg.wearSlot[i] = WEAR_SLOTS.indexOf(d.wear.slot);
     if (d.wear?.jet) reg.wearJet[i] = 1;
+    if (d.wear?.carry) reg.wearCarry[i] = d.wear.carry;
     if (d.wear?.covers) reg.wearZones[i] = d.wear.covers.reduce((m, z) => (m | (1 << z)) >>> 0, 0);
     if (d.garment) {
       reg.garmentSlot[i] = WARDROBE_NAMES.indexOf(d.garment.slot);

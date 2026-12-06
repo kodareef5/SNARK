@@ -11,6 +11,7 @@ export interface SuitTuning {
   readonly hoverSeconds: number;
   readonly boostSeconds: number;
   readonly rechargeSeconds: number;
+  readonly haulSeconds: number;
   readonly burstCost: number;
   readonly punchCost: number;
   readonly burstRecovery: number;
@@ -57,6 +58,7 @@ export const SUIT_ROWS: readonly SuitRow[] = [
   { key: "hoverSeconds", name: "SuitHoverSeconds", def: 10, min: 1, max: 120, doc: "Seconds of climbing or hovering on a full reserve." },
   { key: "boostSeconds", name: "SuitBoostSeconds", def: 5, min: 0.5, max: 120, doc: "Seconds of boost (Shift in the air) on a full reserve." },
   { key: "rechargeSeconds", name: "SuitRechargeSeconds", def: 5, min: 0.5, max: 120, doc: "Seconds on the ground to refill an empty reserve in the whole suit; twice that with a piece missing." },
+  { key: "haulSeconds", name: "SuitHaulSeconds", def: 30, min: 1, max: 600, doc: "Seconds the greaves walk a survivor carrying more than it can, Sprint held, on a full reserve." },
   { key: "burstCost", name: "SuitBurstCost", def: 0.8, min: 0, max: 10, doc: "Reserve an up-burst (Space twice) takes, in seconds of hovering." },
   { key: "punchCost", name: "SuitPunchCost", def: 0.7, min: 0, max: 10, doc: "Reserve a flying punch takes, in seconds of hovering." },
   { key: "burstRecovery", name: "SuitBurstRecovery", def: 1.1, min: 0.34, max: 2, doc: "Seconds from one up-burst or punch before the next may fire." },
@@ -100,6 +102,7 @@ export interface SuitStep {
   readonly boostCost: number;
   readonly rechargeFull: number;
   readonly rechargePart: number;
+  readonly haulCost: number;
   readonly burstCost: number;
   readonly punchCost: number;
   readonly recoveryTicks: number;
@@ -150,6 +153,7 @@ export function suitStep(t: SuitTuning): SuitStep {
     boostCost: perTick(t.boostSeconds),
     rechargeFull,
     rechargePart: Math.max(1, Math.round(rechargeFull / 2)),
+    haulCost: perTick(t.haulSeconds),
     burstCost: Math.round(t.burstCost * TICK_RATE * hoverCost),
     punchCost: Math.round(t.punchCost * TICK_RATE * hoverCost),
     recoveryTicks: Math.max(1, Math.round(t.burstRecovery * TICK_RATE)),

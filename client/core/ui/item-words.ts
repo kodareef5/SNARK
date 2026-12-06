@@ -6,6 +6,11 @@ export function itemLabel(reg: Registry, item: number): string {
   return def?.label ?? reg.ids[item]!.slice(reg.ids[item]!.indexOf(":") + 1);
 }
 
+/** Kilograms as the interface gives them: to a tenth below ten, whole from ten. */
+export function kilograms(kg: number): string {
+  return kg < 10 ? kg.toFixed(1) : String(Math.round(kg));
+}
+
 /** Formats seconds as "45s", "12m" or "5h 12m". */
 export function waitWords(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;

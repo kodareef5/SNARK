@@ -1,7 +1,8 @@
 // The upper-left status sheet uses the same live reserves as its compact strip.
 import { VITAL_NAMES } from "../../../shared/sim/vitals.ts";
 import { xpText } from "../hud/level.ts";
-import { KEY_VITAL } from "../hud/vitals.ts";
+import { HEAVY_SHARE, KEY_VITAL } from "../hud/vitals.ts";
+import { kilograms } from "./item-words.ts";
 import type { TouchPlan } from "./touch.ts";
 import { K_BUTTON, K_PANEL, type UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
@@ -17,7 +18,7 @@ export class TouchVitals implements Screen {
   readonly name = "vitals";
   readonly layer = "modal";
   readonly keepsField = true;
-  readonly bands = [{ from: KEY_STATUS_STRIP, count: 48 }, { from: EFFECT, count: 512 }];
+  readonly bands = [{ from: KEY_STATUS_STRIP, count: ROW - KEY_STATUS_STRIP + 7 * 6 }, { from: EFFECT, count: 512 }];
   private open = false;
   private lastDevice = -1;
 
@@ -70,7 +71,8 @@ export class TouchVitals implements Screen {
     const px = 1 / f.unit, x = strip.x, y = strip.y + strip.h + 3 * px;
     const w = Math.min(305 * px, f.width - f.right - x - 8 * px), header = 44 * px;
     const gap = 12 * px, row = (f.width > f.height ? 27 : 32) * px;
-    const shown = hud.vitals;
+    // The weight is the survivor's own, not shown while a tame is played.
+    const shown = hud.vitals.filter((v) => v.id !== "weight" || hud.most > 0);
     const level = hud.levelBar;
     const start = f.count, effects = hud.buffs;
     const levelY = y + header + shown.length * row + 3 * px;
@@ -85,18 +87,20 @@ export class TouchVitals implements Screen {
     for (let i = 0; i < shown.length; i++) {
       const vital = shown[i]!, key = ROW + i * 6, top = y + header + i * row;
       const value = Math.min(1, Math.max(0, vital.fraction));
-      const risk = vital.id === "torpor" ? value : 1 - value;
+      const weight = vital.id === "weight";
+      const risk = vital.id === "torpor" || weight ? value : 1 - value;
+      const high = weight ? risk >= HEAVY_SHARE : risk > .8;
       const rising = (vital.recoveringUntil ?? 0) > hud.vitalTick;
       let warning = "";
-      if (risk >= 1) warning = vital.id === "torpor" ? "Unconscious" : "Depleted";
+      if (risk >= 1) warning = vital.id === "torpor" ? "Unconscious" : weight ? "Overweight" : "Depleted";
       else if (rising) warning = "Recovering";
-      else if (risk > .8) warning = vital.id === "torpor" ? "High" : "Low";
-      const ink = risk >= 1 ? 0xff91a2 : rising ? 0x91edcc : risk > .8 ? 0xffd28c : 0xa2dbed;
+      else if (high) warning = vital.id === "torpor" ? "High" : weight ? "Heavy" : "Low";
+      const ink = risk >= 1 ? 0xff91a2 : rising ? 0x91edcc : high ? 0xffd28c : 0xa2dbed;
       f.picture(key, x + gap, top + 2 * px, 19 * px, 19 * px, S_LABEL, "ui:glass-" + vital.id);
       const left = x + gap + 27 * px, line = w - (left - x) - gap;
       const session = c.session, index = VITAL_NAMES.findIndex(name => name === vital.id);
       const cap = vital.id === "stamina" ? session?.own?.staminaMax : !played && session?.hasVitals && index >= 0 ? session.vitals.max[index]! / 1e6 : 0;
-      const amount = cap ? Math.round(value * cap) + " / " + Math.round(cap) : Math.round(100 * value) + "%";
+      const amount = weight ? kilograms(hud.kg) + " / " + kilograms(hud.most) + " kg" : cap ? Math.round(value * cap) + " / " + Math.round(cap) : Math.round(100 * value) + "%";
       f.text(key + 1, left, top, line - 72 * px, S_LABEL, vital.label);
       if (warning) f.text(key + 2, left + 66 * px, top, line - 140 * px, S_MENU_NOTE, warning);
       f.text(key + 3, x + w - gap - 68 * px, top, 68 * px, S_HUD_COUNT, amount);

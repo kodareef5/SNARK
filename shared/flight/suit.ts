@@ -18,7 +18,7 @@
 import { TICK_DT, TICK_RATE } from "../coords.ts";
 import {
   BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_SPRINT, type Body, GLIDE_KEY_CROUCH, GLIDE_KEY_JUMP, JET_AIM_MOST, JET_BOOST, JET_CAPACITY, JET_CUIRASS, JET_GLOVES,
-  JET_GREAVES, JET_STRIDE, JET_UP, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, STAMINA_UNITS, STANCE_STAND, stepBody, stepOut, type MoveParams,
+  JET_GREAVES, JET_STRIDE, JET_UP, MF_LADEN, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, STAMINA_UNITS, STANCE_STAND, stepBody, stepOut, type MoveParams,
 } from "../sim/character.ts";
 import { capsuleFree, groundUnder, type CollisionWorld } from "../world/collide.ts";
 import { castWorld } from "../world/ray.ts";
@@ -776,7 +776,7 @@ const KITE_FLARE_SPARE = 0.5;
 export function kiteOpen(b: Body, env: SuitEnvelope): boolean {
   if (!env.kite || b.glideGear === 0 || b.grounded || b.seat !== 0) return false;
   if (b.glide !== 0) return b.stamina > KITE_LOW * STAMINA_UNITS;
-  return b.stance === STANCE_STAND && (b.mflags & (MF_OUT | MF_ROOTED | MF_WINDED)) === 0 && b.stamina > KITE_SPARE * STAMINA_UNITS;
+  return b.stance === STANCE_STAND && (b.mflags & (MF_OUT | MF_ROOTED | MF_LADEN | MF_WINDED)) === 0 && b.stamina > KITE_SPARE * STAMINA_UNITS;
 }
 
 /** Whether its stamina carries a kite down from `h` metres, with some to spare. */

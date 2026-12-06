@@ -157,7 +157,7 @@ import { difficultyOf, tuningOf, wildLevel } from "./settings/tune.ts";
 import { deriveRegistry, tuningText, type Tuning } from "../shared/content/tuning.ts";
 import { withSurfaces } from "../shared/world/structures.ts";
 import { formatHour, hourOfDay, offsetForHour } from "../shared/sim/clock.ts";
-import { CAUSE_WORDS, Survival, refreshMods } from "./survival.ts";
+import { CAUSE_WORDS, Survival, refreshMods, wornCarry, type WornCarry } from "./survival.ts";
 import { createMapWorld, provingFile, type ServerWorld } from "./world.ts";
 import { reachBarred, settle, settleNear } from "./place.ts";
 import { Spawner, wildStep } from "./spawner.ts";
@@ -2932,6 +2932,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     }
   }
 
+  const wornScratch: WornCarry = { times: 1, greaves: false };
   function refreshBody(rec: EntityRecord): void {
     if (rec.stored !== 0 || recoveringPitbull(rec)) return;
     survival.init(rec);
@@ -2960,7 +2961,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (mount && mount !== rec) refreshBody(mount);
     // A young creature carries a share of a grown one's capacity, so its load is scaled up.
     const strength = youngShare(growthStep(rec.span, rec.grown, world.tick));
-    const capacity = refreshMods(reg, world.ents, e, rec.genome, load / strength, buffs.speedOf(rec) * creatureTraits.speedOf(rec), buffs.rooted(rec) || emotes.rooted(e), rec.out, creatures.swimGain) * strength;
+    const worn = rec.kind === survivor && rec.inv ? wornCarry(reg, items.inv(rec), wornScratch) : undefined;
+    const capacity = refreshMods(reg, world.ents, e, rec.genome, load / strength, buffs.speedOf(rec) * creatureTraits.speedOf(rec), buffs.rooted(rec) || emotes.rooted(e), rec.out, creatures.swimGain, worn) * strength;
     if (rec.kind === survivor && (load !== rec.carryWeight?.[0] || capacity !== rec.carryWeight[1])) rec.carryWeight = [load, capacity];
     const level = rec.kind === survivor ? progression.levelOf(rec.xp) : rec.genome ? rec.genome.level : 1;
     world.ents.setLook(e, level, rec.genome ? rec.genome.colors : null, rec.name);

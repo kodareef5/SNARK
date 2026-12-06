@@ -88,10 +88,10 @@ const GEAR: Def[] = [
     const label = ["Meridian helmet", "Meridian flight cuirass", "Meridian gloves", "Meridian greaves", "Meridian boots"][i]!;
     // The tier above flak, at the figures of ARK's Tek pieces: armor 180 and durability 300 each, and weights of 4, 6, 3,
     // 6 and 3 for helmet, chestpiece, gauntlets, leggings and boots (ark.wiki.gg, Tek Armor, infobox, 2026-11-18). It
-    // was first a refit of flak at flak's own 100 and 120.
+    // was first a refit of flak at flak's own 100 and 120. The greaves carry half as much again; ARK's leggings do not.
     return [
       { type: "item", class: "armor", id: item, label, stack: 1, color: 93, weight: [4, 6, 3, 6, 3][i]!,
-        wear: { slot: piece.slot, set: "meridian", armor: 180, uses: 300, colors: [93, 82, 41], jet: true, covers: armorCovers("meridian", piece.slot), ...(piece.slot === "head" ? { sealed: true } : {}), ...(piece.slot === "torso" ? { vents: "vents" } : piece.slot === "feet" ? { vents: "boot_jets" } : {}) },
+        wear: { slot: piece.slot, set: "meridian", armor: 180, uses: 300, colors: [93, 82, 41], jet: true, covers: armorCovers("meridian", piece.slot), ...(piece.slot === "legs" ? { carry: 1.5 } : {}), ...(piece.slot === "head" ? { sealed: true } : {}), ...(piece.slot === "torso" ? { vents: "vents" } : piece.slot === "feet" ? { vents: "boot_jets" } : {}) },
         // The helmet's visor (D1080): its glass to 25 times, and past it a picture made larger as far as 1,000, its window
         // a slit at the most. ARK's Tek helmet zooms and has night vision; the heat view is ours (DEV211).
         ...(piece.slot === "head" ? { optic: { min: 2, max: 1000, window: [0.86, 0.22], shape: "visor" } as const } : {}),

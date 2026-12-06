@@ -161,6 +161,10 @@ export const MF_WINDED = 8;
 export const MF_OUT = 16;
 /** Knocked down, lying as its ragdoll: its client follows the server and does not predict it. */
 export const MF_DOWN = 32;
+/** Carrying too much to move, in greaves that walk it on the suit's reserve while Sprint is held (Body.jetSpent). */
+export const MF_LADEN = 64;
+/** The share of its walking speed a laden body keeps, the pace of one heavy but not over (server/survival.ts HEAVY_SPEED). */
+export const LADEN_PACE = 0.6;
 
 /** A walker starts swimming when this fraction of its height is under water. */
 const SWIM_ENTER = 0.7;
@@ -1230,14 +1234,14 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     const keys = ((buttons & BTN_JUMP) !== 0 ? GLIDE_KEY_JUMP : 0) | ((buttons & BTN_CROUCH) !== 0 ? GLIDE_KEY_CROUCH : 0);
     const pressed = keys & ~b.glideKeys;
     b.glideKeys = keys;
-    if (!b.grounded && (flags & (MF_OUT | MF_ROOTED)) === 0) {
+    if (!b.grounded && (flags & (MF_OUT | MF_ROOTED | MF_LADEN)) === 0) {
       buttons &= ~(BTN_CROUCH | BTN_PRONE);
       if (wasGliding) glide = pressed !== 0 ? 0 : 1;
       else if (((pressed & GLIDE_KEY_CROUCH) !== 0 || ((pressed & GLIDE_KEY_JUMP) !== 0 && (b.jetGear & JET_CUIRASS) === 0)) && b.stance === STANCE_STAND && (flags & MF_WINDED) === 0 && b.stamina > 0) glide = 1;
     }
   } else b.glideKeys = 0;
   // In the air a working cuirass keeps the body standing, so a stray crouch never cuts its thrust.
-  if ((b.jetGear & JET_CUIRASS) !== 0 && !b.seat && !b.grounded && (flags & (MF_OUT | MF_ROOTED)) === 0) buttons &= ~(BTN_CROUCH | BTN_PRONE);
+  if ((b.jetGear & JET_CUIRASS) !== 0 && !b.seat && !b.grounded && (flags & (MF_OUT | MF_ROOTED | MF_LADEN)) === 0) buttons &= ~(BTN_CROUCH | BTN_PRONE);
   // The same buttons are a flyer's roll/brake in the air; only suppress their ground stance meaning.
   if (!p.lowStance) buttons &= ~(BTN_CROUCH | BTN_PRONE);
   const want = out || (buttons & BTN_PRONE) !== 0 ? STANCE_PRONE : (buttons & BTN_CROUCH) !== 0 ? STANCE_CROUCH : STANCE_STAND;
@@ -1251,7 +1255,13 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   // Horizontal velocity moves toward the wished velocity at a bounded rate.
   let mx = moveX / 127;
   let mz = moveZ / 127;
-  if ((flags & (MF_ROOTED | MF_OUT)) !== 0) mx = mz = 0;
+  const sp = p.suit ?? SUIT_STEP_DEFAULT;
+  // Laden, the greaves walk it while Sprint is held and their reserve lasts; otherwise it stands as one rooted. Pushing
+  // on with the reserve spent refills nothing: it must stand to recharge.
+  const pushing = (flags & MF_LADEN) !== 0 && (mx !== 0 || mz !== 0) && (buttons & BTN_SPRINT) !== 0;
+  const hauling = pushing && standing && b.grounded && !b.seat && (b.jetGear & JET_GREAVES) !== 0 && b.jetSpent + sp.haulCost <= JET_CAPACITY;
+  const stuck = (flags & (MF_ROOTED | MF_OUT)) !== 0 || ((flags & MF_LADEN) !== 0 && !hauling);
+  if (stuck) mx = mz = 0;
   const m2 = mx * mx + mz * mz;
   if (m2 > 1) {
     const inv = 1 / Math.sqrt(m2);
@@ -1261,10 +1271,10 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   const a = yaw * YAW_TO_RAD;
   const s = detSin(a);
   const c = detCos(a);
-  const sp = p.suit ?? SUIT_STEP_DEFAULT;
   const jetEquipped = (b.jetGear & JET_CUIRASS) !== 0 && !b.seat;
   const jetReady = jetEquipped && standing && (flags & (MF_OUT | MF_ROOTED | MF_NO_JUMP)) === 0;
-  if (jetEquipped && b.grounded) b.jetSpent = Math.max(0, b.jetSpent - (b.jetGear === JET_FULL_SUIT ? sp.rechargeFull : sp.rechargePart));
+  if (hauling) b.jetSpent += sp.haulCost;
+  else if ((jetEquipped || ((b.jetGear & JET_GREAVES) !== 0 && !b.seat)) && b.grounded && !pushing) b.jetSpent = Math.max(0, b.jetSpent - (b.jetGear === JET_FULL_SUIT ? sp.rechargeFull : sp.rechargePart));
   // An open glider keeps the jet quiet. Jump folds it, and the jet answers that same press.
   b.jetThrust = jetMode(b, priorThrust, buttons, jetPressed, jetReady && glide === 0, sp);
   const diving = glide !== 0 && (buttons & BTN_SPRINT) !== 0;
@@ -1279,7 +1289,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   if (glide !== 0 && stamina <= 0) glide = 0;
   const fastCruise = b.jetThrust === JET_HOVER && (b.jetGear & JET_GREAVES) !== 0 && !(flags & MF_NO_SPRINT);
   const speed = b.jetThrust ? (fastCruise ? sp.hoverFastSpeed : sp.hoverSpeed) :
-    p.walkSpeed * (b.speedQ / 1000) * (sprint ? p.sprintMul * ((b.jetGear & JET_GREAVES) !== 0 ? JET_STRIDE : 1) : standing ? 1 : stance === STANCE_CROUCH ? p.crouchMul : p.proneMul);
+    p.walkSpeed * (b.speedQ / 1000) * (hauling ? LADEN_PACE : sprint ? p.sprintMul * ((b.jetGear & JET_GREAVES) !== 0 ? JET_STRIDE : 1) : standing ? 1 : stance === STANCE_CROUCH ? p.crouchMul : p.proneMul);
   let dvx = (s * mz - c * mx) * speed - b.vx;
   let dvz = (c * mz + s * mx) * speed - b.vz;
   let maxDv = (b.jetThrust ? sp.hoverAccel : b.grounded ? p.accelGround : p.accelAir) * dt;
@@ -1295,7 +1305,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   if (b.react !== 0) b.react = withTurn(b.react, b.yaw / YAW_UNITS, previousYaw / YAW_UNITS, (REACT_FRAMES[reactClass(b.react)] ?? 0) - b.reactTicks);
   // A body with no hold on where it goes (knocked off its feet, tangled, out cold) does not steer or brake in the air: it
   // flies as it was thrown until it lands.
-  if (!b.grounded && !b.jetThrust && (flags & (MF_ROOTED | MF_OUT)) !== 0) maxDv = 0;
+  if (!b.grounded && !b.jetThrust && (stuck || (flags & MF_LADEN) !== 0)) maxDv = 0;
   if (glide !== 0) {
     // Forward by the stick, faster in a dive, and slipping sideways. The stick back wishes it still, and stops it sooner.
     const forward = mz > 0 ? mz * (diving ? GLIDE_DIVE : GLIDE_SPEED) : 0;
@@ -1352,7 +1362,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   }
   // Let go above the wearer's own sprint, the suit coasts as a glide (glideCoast), so an ordinary jump at any speed is the
   // same as without the suit. Climbing that fast keeps its level speed by coastLevel, blended in over a quarter of that sprint.
-  const coastable = jetEquipped && glide === 0 && !wasGrounded && b.reactTicks === 0 && (flags & (MF_OUT | MF_ROOTED)) === 0;
+  const coastable = jetEquipped && glide === 0 && !wasGrounded && b.reactTicks === 0 && (flags & (MF_OUT | MF_ROOTED | MF_LADEN)) === 0;
   // Begun above that speed with no thrust, a coast lasts until something ends it, so it glides on as it slows.
   // Only speed the suit's own thrust gave this time in the air is coasted on: a bail from a car or a shove falls as any.
   if (!coastable || b.jetThrust === JET_HOVER) b.jetCoast = 0;
