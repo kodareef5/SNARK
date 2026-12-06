@@ -79,7 +79,7 @@ out vec3 vRel, vBulge;
 out vec2 vUv, vCorner;
 flat out vec3 vA, vB, vNormal, vLens;
 flat out float vShows, vGrey, vFloor, vHalf, vShade;
-flat out uint vFlags;
+flat out uint vFlags, vChannels;
 void main() {
   vec2 at = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;
   vRel = vec3(at.x * 8.0, at.y * 8.0 + 2.0, 14.0);
@@ -97,6 +97,7 @@ void main() {
   vFloor = -100.0;
   vHalf = 4.0;
   vFlags = uint(uCard.x);
+  vChannels = 0u;
   gl_Position = vec4(at, 0.0, 1.0);
 }`;
 

@@ -21,7 +21,7 @@ import { AnimState, CUE_HELD, CUE_LAND, CUE_TAKEOFF, CUE_TORPOR, LAYER_FLINCH } 
 import { compileContent } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { hashBytes } from "../../shared/hash.ts";
-import { atlasBytes, CELL, OCCASIONS, effectOf, type Occasion } from "../../shared/pack/details.ts";
+import { atlasBytes, CELL, CELL_GB, CELL_INDEX, CELL_RA, mipOffset, OCCASIONS, effectOf, type Occasion } from "../../shared/pack/details.ts";
 import { detailsAtlas, parsePack } from "../../shared/pack/pack.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
 import { splitPack } from "../../tools/pack/split.ts";
@@ -68,6 +68,27 @@ artTest("the details pack is as new as the sheets and pictures it is made from",
   const d = pack.header.details!;
   expect(d.sheets.find((s) => s.owner === "core:dodo") && Object.keys(d.sheets.find((s) => s.owner === "core:dodo")!.cues).sort()).toEqual(["death", "down", "land", "peck", "splash", "step", "struck", "thrown", "up"]);
   expect(d.atlas.side).toBeLessThanOrEqual(512);
+});
+
+artTest("the splinter and leaf keep their own coverage in the dust cells", () => {
+  const header = pack.header.details!, side = header.atlas.side, bytes = detailsAtlas(pack);
+  const cell = (name: string) => header.pictures.find(p => p.id === `core:details/${name}`)!.cell;
+  for (const [card, dust] of [["splinter", "dust_1"], ["leaf", "dust_2"]] as const) {
+    const picture = cell(card), base = cell(dust), slot = picture & CELL_INDEX;
+    expect(picture & CELL_GB).toBe(CELL_GB);
+    expect(base).toBe(slot | CELL_RA);
+    const mip = 2, n = CELL >> mip, span = side >> mip, across = side / CELL;
+    const offset = mipOffset(side, mip) + 4 * n * (slot % across + Math.floor(slot / across) * span);
+    let solid = 0, soft = 0;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const at = offset + (y * span + x) * 4;
+      if (bytes[at + 2]! > 224 && bytes[at + 1]! > 100) solid++;
+      if (bytes[at + 3]! > 50 && bytes[at + 2]! === 0) soft++;
+    }
+    expect(solid).toBeGreaterThan(n);
+    expect(soft).toBeGreaterThan(0);
+    expect(bytes[offset + 2]).toBe(0);
+  }
 });
 
 test("an effect is read with its defaults, and a sheet that would draw wrong is refused with the field named", () => {
