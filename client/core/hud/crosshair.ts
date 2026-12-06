@@ -101,7 +101,7 @@ function holoTint(c: HudFill, f: HudFrame): number {
 
 export const CROSSHAIR: HudWidget<CrosshairModel> = {
   name: "crosshair",
-  bands: [band(KEY_CONE, 4), band(KEY_CROSS, 1)],
+  bands: [band(KEY_CONE, 4), band(KEY_CROSS, 1), band(17678, 1)],
   make: () => ({ orbit: false, behind: false, cone: -1, holo: false, crossTint: -1 }),
   fill(m, c) {
     const f = c.frame;
@@ -119,6 +119,7 @@ export const CROSSHAIR: HudWidget<CrosshairModel> = {
       const x = m.crossX ?? .5, y = m.crossY ?? .5;
       if (x < 0 || x > 1 || y < 0 || y > 1) return;
       const cross = f.add(KEY_CROSS, K_PANEL, x * W - 2, y * H - 2, 4, 4, S_CROSS);
+      m.combat.harvest?.crosshair(f, x * W, y * H);
       if (m.holo) cross.tint = m.crossTint;
       if (m.cone >= 0) {
         // The strokes stand where the cone's edge is on the screen, and never on the dot.

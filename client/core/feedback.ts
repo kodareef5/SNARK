@@ -21,6 +21,7 @@ const BLOOD_FULL = 50;
 
 /** Positions are fractions of the screen, origin top left. */
 export class CombatModel {
+  harvest: import("./hud/harvest.ts").HarvestHud | null = null;
   /** Opacity of the hit mark at the crosshair, 0 for none. */
   mark = 0;
   markKill = false;
@@ -46,6 +47,10 @@ export class Feedback {
   private noticeAt = -Infinity;
   /** The notice is a death recap, which stays until the body is alive again. */
   private recap = false;
+
+  node(nowMs: number): void {
+    this.markAt = nowMs; this.markKill = this.markHead = false;
+  }
 
   /** Empties session.events. Each hit's number goes to `numbers`, the renderer's. */
   absorb(session: ClientSession, reg: Registry, nowMs: number, numbers: DamageSink | null = null): void {

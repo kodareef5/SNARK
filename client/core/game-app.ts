@@ -1120,6 +1120,7 @@ export class GameApp {
     if (!made) {
       const code = EFFECTS_CODE.code;
       if (!code) return null;
+      this.hud.combat.harvest = new code.HarvestHud();
       const shots = new code.Shots(this.shown), water = new code.WaterHits(this.f.waterHits);
       water.sensitivity = this.splashSensitivity;
       shots.onWater = water.shot;
@@ -1195,15 +1196,18 @@ export class GameApp {
       this.sounds.waterHits = this.f.waterHits;
       this.ui.hear = (key) => this.sounds?.hearUi(code.cueKey(key));
     }
-    const strike = session.strike;
-    session.strike = null;
-    if (strike && session.sessionState === SESSION_ALIVE && !session.airCamera.id && !SKY_CODE.open(session) && session.driving < 0) {
-      if (f.body.firstPerson && session.tickClock - strike.tick < 4) scene.characters.eye.strikeAt = session.tickClock;
-      // After this swing's recovery an old hit would kick the next swing.
-      if (session.tickClock - strike.tick < SWING_TICKS - FISTS.strikeTick && this.ui.settings.viewKick) this.sight.struck(f.nowMs);
-      if (strike.node && session.serverTick - strike.tick < SWING_TICKS) {
-        scene.details.nodeStrike(strike.node, strike.x, strike.y, strike.z, strike.tick, session.renderClock - session.remoteDelay);
-        this.sounds?.build.nodeStrike(strike.node, strike.x, strike.y, strike.z);
+    while (session.strikes.count && this.hud.combat.harvest) {
+      const strike = session.strikes.shift()!;
+      if (session.sessionState === SESSION_ALIVE && !session.airCamera.id && !SKY_CODE.open(session) && session.driving < 0) {
+        this.hud.combat.harvest.strike(strike, f.sceneMs);
+        if (strike.node && !strike.refused) this.feedback.node(f.sceneMs);
+        if (f.body.firstPerson && session.tickClock - strike.tick < 4) scene.characters.eye.strikeAt = session.tickClock;
+        // After this swing's recovery an old hit would kick the next swing.
+        if (session.tickClock - strike.tick < SWING_TICKS - FISTS.strikeTick && this.ui.settings.viewKick) this.sight.struck(f.nowMs);
+        if (strike.node && session.serverTick - strike.tick < SWING_TICKS) {
+          scene.details.nodeStrike(strike.node, strike.x, strike.y, strike.z, strike.tick, session.renderClock - session.remoteDelay);
+          this.sounds?.build.nodeStrike(strike.node, strike.x, strike.y, strike.z);
+        }
       }
     }
     const trees = session.predictedTrees;
@@ -1369,6 +1373,10 @@ export class GameApp {
     f.steady = this.governor.level > 0 ? ` (${this.governor.level} down: ${this.governor.name})` : "";
     fill.session = session; fill.remote = this.remote; fill.fps = this.fps; fill.scale = this.unit; fill.nowMs = nowMs; fill.frame = f;
     fillHud(hud, fill);
+    if (hud.combat.harvest) {
+      hud.combat.harvest.now = f.sceneMs;
+      for (const ev of session.events) hud.combat.harvest.event(ev, this.reg, f.sceneMs);
+    }
     this.feedback.absorb(session, this.reg, f.sceneMs, f.scene.damageTo);
     this.feedback.fill(hud.combat, cam, c.yaw, alive, f.sceneMs, session.hitMarkers);
     fillOverhead(hud.overhead, session, this.remote, cam, f.scene.characters, alive && !hud.out && !hud.feed ? f.eyeNow : -1, c.yaw, c.pitch, f.lookReach);

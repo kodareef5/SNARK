@@ -82,6 +82,7 @@ export function drawBelt(f: UiFrame, m: HotbarModel): void {
     const key = KEY_HOTBAR + i * 3, boxW = Math.min(Math.max(44, size + 2), pitch), boxH = Math.max(44, footing + size + 2);
     // A slot fading out at the shelf's end is not pressed.
     if (edge >= 21) f.add(key, K_PANEL, (left + x - boxW / 2) / u, (foot - boxH) / u, boxW / u, boxH / u, S_HUD_HIT);
+    if (slot.worn) dash(f, KEY_HOTBAR_RAIL + 50 + i, left + x - size / 2, foot - footing, size, 3, 0xff573d, alpha * (.65 + .35 * Math.sin(m.hotbarNow / 180)));
     if (chosen) dash(f, KEY_HOTBAR_LIT + i, left + x - 4.5, foot - 7, 9, 3, 0x90e8ff, alpha);
     const px = (left + x - size / 2) / u, py = (foot - footing - size) / u;
     // An empty slot shows where a thing would stand.

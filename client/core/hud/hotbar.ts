@@ -33,6 +33,7 @@ export interface HotbarCell {
   id?: string;
   name?: string;
   condition?: number;
+  worn?: boolean;
 }
 
 export interface HotbarModel {
@@ -71,7 +72,7 @@ export function fillHotbar(m: HotbarModel, inv: Inventory | null, held: number, 
       cell.number = "";
       cell.id = "";
       cell.name = "";
-      cell.condition = -1;
+      cell.condition = -1; cell.worn = false;
       continue;
     }
     cell.id = def.id;
@@ -82,6 +83,7 @@ export function fillHotbar(m: HotbarModel, inv: Inventory | null, held: number, 
     const slot = first + i, quality = inv!.quality[slot]!;
     const capacity = def.use?.holds?.water ?? Math.round(reg.uses[item]! * (QUALITY_MUL[quality] ?? 1));
     cell.condition = capacity && !(inv!.flags[slot]! & FLAG_BLUEPRINT) ? Math.min(1, inv!.dur[slot]! / capacity) : -1;
+    cell.worn = !!reg.uses[item] && cell.condition >= 0 && cell.condition < .1;
     cell.tint = (palette[c]! << 16) | (palette[c + 1]! << 8) | palette[c + 2]!;
     const count = inv!.count[first + i]!, left = i === held && item === spendItem ? Math.max(0, count - spend) : count;
     cell.number = count > 1 ? String(left) : def.weapon?.ammo ? String(inv!.loaded[first + i]) : "";
@@ -90,7 +92,7 @@ export function fillHotbar(m: HotbarModel, inv: Inventory | null, held: number, 
 
 export const HOTBAR: HudWidget<HotbarModel> = {
   name: "hotbar",
-  bands: [band(KEY_AMMO, 1), band(KEY_HOTBAR, 30), band(KEY_HOTBAR_LIT, 10), band(KEY_HOTBAR_NUMBER, 10), band(KEY_BUILD_SAYS, 1), band(KEY_PLACEMENT, 5), band(KEY_HOTBAR_RAIL, 50)],
+  bands: [band(KEY_AMMO, 1), band(KEY_HOTBAR, 30), band(KEY_HOTBAR_LIT, 10), band(KEY_HOTBAR_NUMBER, 10), band(KEY_BUILD_SAYS, 1), band(KEY_PLACEMENT, 5), band(KEY_HOTBAR_RAIL, 60)],
   make: () => ({ hotbar: [], held: -1, ammo: "", buildSays: "", buildTitle: "", buildStatus: "", dockPreview: -1, dockBelt: null, hotbarNow: 0 }),
   fill(m, c) {
     m.hotbarNow = c.nowMs ?? m.hotbarNow;
@@ -140,6 +142,7 @@ export const HOTBAR: HudWidget<HotbarModel> = {
         const size = cell - 7;
         const center = x + cell/2;
         f.add(key, K_PANEL, x, bottom-cell, cell, cell, S_HUD_HIT);
+        if (c.worn) line(f, KEY_HOTBAR_RAIL+50+i, x+1, bottom-cell, cell-2, cell, 0xff573d, .20 + .13 * Math.sin(m.hotbarNow / 180));
         if (selected) {
           line(f, KEY_HOTBAR_LIT+i, x+1, bottom-Math.min(cell,size+2), cell-2, Math.min(cell,size+2), 0x2476aa, .42);
           line(f, KEY_HOTBAR_RAIL+10+i, x+1, bottom-2, cell-2, 2, 0xa3e6ff, 1);
