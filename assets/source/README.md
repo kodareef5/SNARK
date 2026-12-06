@@ -24,6 +24,8 @@ other source libraries. The human clip asset selects takes for the game and sets
 contact fits. A seated take gives its seat height in metres and keeps its feet on the floor.
 Build it with `bun run art -- core:human-clips`.
 
+For a project-generated model, record the concept, generator and version, rigging and animation, and game adaptation in its `ref/SOURCES.md`. Identify the original files with SHA-256 and link the terms for the service actually used. A short `CREDIT.txt` beside `asset.ts` carries the origin disclosure with the downloadable art.
+
 Git holds each folder's recipe: `asset.ts`, scripts, notes and credits. The packs, pictures,
 models and sounds are installed from the `art` release by `bun run media art`, as read-only
 links ([distribution](../../distribution/README.md)). A few small assets keep their files in Git

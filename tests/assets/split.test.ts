@@ -58,18 +58,30 @@ test("streamed joint motion poses sockets, skin and hit capsules at the same sca
     joints: [{ bone: 1, offsets, scales }] };
   const spec: PackRig = { id: "test:rig", skeleton: "rig", names: ["shell", "leg", "toe"], parent: [-1, 0, 1],
     rest: [0, 0, 0, 0, 1, 0, 0, 2, 0], caps: [1, 2, 0, 0, 0, 0, 1, 0, .2] };
-  const file = buildPack([], defaultPalette(), [clip], [spec]);
+  const alias = { ...clip, id: "test:rig/guard" };
+  const file = buildPack([], defaultPalette(), [clip, alias], [spec]);
   const ordered = orderPack(file);
   const previous = buildPack([], defaultPalette(), [{ ...clip, joints: undefined }], [spec]);
   const settled = settlePack(ordered, previous).file;
   const { files, manifest } = splitPack(settled, "joint-test");
-  expect(manifest.clips?.[0]?.rig).toBe(spec.id);
+  const headers = parsePack(settled).header.clips;
+  expect(headers[0]!.rotOffset).toBe(headers[1]!.rotOffset);
+  expect(headers[0]!.rootOffset).toBe(headers[1]!.rootOffset);
+  const group = manifest.clips![0]!;
+  expect(group.rig).toBe(spec.id);
+  expect(group.clips[1]!.sameAs).toBe(0);
+  const invalid = structuredClone(manifest);
+  invalid.clips![0]!.clips[1]!.frames++;
+  expect(() => parseManifest(JSON.stringify(invalid))).toThrow("invalid clip alias");
+
   const boot = parsePack(files[0]!.bytes);
   const streamed = allClips(parseManifest(JSON.stringify(manifest)), boot, f => files[f]!.bytes, inflateRawSync);
   expect(streamed.hash).toBe(parsePack(ordered).clips.hash);
   expect(streamed.hash).not.toBe(parsePack(previous).clips.hash);
   const rig = buildRig(spec, streamed)!;
   const tuck = rig.clips.get("tuck")!;
+  expect(rig.clips.get("guard")!.joints).toBe(tuck.joints);
+  expect(rig.clips.get("guard")!.rot).toBe(tuck.rot);
   sampleClip(tuck, 1, rig.a);
   solve(rig, rig.a, rig.solved);
   const toe = [0, 0, 0];

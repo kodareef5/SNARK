@@ -1,9 +1,12 @@
 """Close the cut edges of the mouth lining while keeping its upper and lower skins separate."""
 from collections import defaultdict
 from mathutils import Vector
+from tex.atlas_layout import seal_uv
 
 
-def close_mouth(points, weights, faces, uvs, normals, materials):
+def close_mouth(points, weights, faces, uvs, normals):
+    u, v = seal_uv(1)
+    lining = (u, 1 - v)
     # Points on the game mesh coincide at UV seams even when their skin weights differ.
     ids = {}
     points_at = [ids.setdefault(tuple(p), len(ids)) for p in points]
@@ -83,10 +86,8 @@ def close_mouth(points, weights, faces, uvs, normals, materials):
             weights.append([(name, share / total) for name, share in ranked])
             for a, b, i in loop:
                 faces.append([b, a, pole])
-                norm = (points[a] - points[b]).cross(centre - points[b]).normalized()
-                normals.extend([norm] * 3)
-                uvs.extend([(.25, .5)] * 3)
-                materials.append(1)
+                normals.extend([(0, 0, 0)] * 3)
+                uvs.extend([lining] * 3)
 
         closed = group + list(range(added_from, len(faces)))
         centre = points[faces[closed[0]][0]]

@@ -1,0 +1,4 @@
+Carbonemys was created for SNARK. The concept image was AI-generated with ChatGPT.
+Tencent HY 3D 3.6, accessed through the Tencent Cloud API, generated the base 3D model.
+An AI agent rigged and animated the turtle. SNARK adapted the meshes, materials and motion
+for the game and fitted the saddle.

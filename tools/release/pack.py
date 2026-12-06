@@ -10,8 +10,8 @@ beside new ones, an asset that did not change is never uploaded again, and a clo
 exactly the files its manifest names. Packing the same files twice gives the same archive.
 
 With --private REPO, an archive the manifest doesn't pin yet (new or changed art) is pinned to REPO's `art` release
-instead of the public one, and an archive pinned there before stays there. It prints the files to upload to each
-repository. tools/private/publish.py won't publish a manifest that pins private archives.
+instead of the public one. Previously packed archives keep their location during a private build. Without --private,
+the selected archives move to the public release. It prints the files to upload to each repository. tools/private/publish.py won't publish a manifest that pins private archives.
 
 With --only PREFIX, only the assets whose names start with PREFIX are packed, and every other asset keeps the archive
 the manifest pins, so a few new assets need only their own files installed (core-screens- for the default screen media).
@@ -114,7 +114,7 @@ def pack_art(output, root, private=None, only=None):
     for name, paths in sorted(groups.items()):
         entry = archive(output, name, root, paths)
         known = pinned.get(entry["file"])
-        repo = known.get("repository") if known else private
+        repo = known.get("repository") if known and private else private
         if repo:
             entry["repository"] = repo
         files.append(entry)
@@ -123,7 +123,7 @@ def pack_art(output, root, private=None, only=None):
     # The id names this exact set of archives. The installer leaves it in assets/.art-installed once all are in place.
     write_manifest({"art": {"release": "art", "id": hashlib.sha256(listing.encode()).hexdigest()[:16], "files": files}})
     print(f'{len(files)} art archives, {sum(f["bytes"] for f in files) / 2**30:.2f} GiB, in {output}')
-    new = [f for f in files if f["file"] not in pinned]
+    new = [f for f in files if f["file"] not in pinned or f.get("repository") != pinned[f["file"]].get("repository")]
     for repo in sorted({f.get("repository", "the public repository") for f in new}):
         names = [f["file"] for f in new if f.get("repository", "the public repository") == repo]
         print(f"{len(names)} new archives to upload to {repo}'s art release:")

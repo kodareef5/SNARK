@@ -438,10 +438,18 @@ function readJoints(c: PackClip, bytes: Uint8Array): JointTrack[] {
 export function decodeClips(list: readonly PackClip[], blob: Uint8Array): ClipSet {
   const index = new Map<string, number>();
   const seed = hashString("snark-clips-2");
+  const samples = new Map<number, { header: PackClip; clip: Clip }>();
   let hash = 0;
   const clips: Clip[] = list.map((c, i) => {
     const rotBytes = c.frames * clipRotBytes(c.bones);
     if (!(c.frames > 0 && c.bones > 0) || c.rotOffset + rotBytes > blob.length || c.rotOffset < 0 || c.rootOffset < 0 || c.rootOffset + clipMotionBytes(c) > blob.length) throw new Error(`pack: clip ${c.id} points outside the file`);
+    index.set(c.id, i);
+    const own = hashBytes(blob.subarray(c.rootOffset, c.rootOffset + clipMotionBytes(c)), hashBytes(blob.subarray(c.rotOffset, c.rotOffset + rotBytes), hashString(`${c.id}:${c.bones}:${c.frames}:${c.loop}`, seed)));
+    hash = (hash + own) >>> 0;
+    const prior = samples.get(c.rotOffset);
+    if (prior && prior.header.rootOffset === c.rootOffset && prior.header.jointBytes === c.jointBytes && prior.header.bones === c.bones && prior.header.frames === c.frames) {
+      return { ...prior.clip, id: c.id, loop: c.loop };
+    }
     const rot = new Float32Array(c.frames * c.bones * 4);
     const n = c.frames * c.bones * 3;
     for (let b = 0, at = c.rotOffset; b < c.bones; b++) {
@@ -474,10 +482,9 @@ export function decodeClips(list: readonly PackClip[], blob: Uint8Array): ClipSe
         last = x;
       }
     }
-    index.set(c.id, i);
-    const own = hashBytes(blob.subarray(c.rootOffset, c.rootOffset + clipMotionBytes(c)), hashBytes(blob.subarray(c.rotOffset, c.rotOffset + rotBytes), hashString(`${c.id}:${c.bones}:${c.frames}:${c.loop}`, seed)));
-    hash = (hash + own) >>> 0;
-    return { id: c.id, bones: c.bones, frames: c.frames, loop: c.loop, rot, root, ...(c.jointBytes ? { joints: readJoints(c, blob.subarray(c.rootOffset + c.frames * CLIP_ROOT_BYTES, c.rootOffset + clipMotionBytes(c))) } : {}) };
+    const clip = { id: c.id, bones: c.bones, frames: c.frames, loop: c.loop, rot, root, ...(c.jointBytes ? { joints: readJoints(c, blob.subarray(c.rootOffset + c.frames * CLIP_ROOT_BYTES, c.rootOffset + clipMotionBytes(c))) } : {}) };
+    samples.set(c.rotOffset, { header: c, clip });
+    return clip;
   });
   return { clips, index, hash };
 }

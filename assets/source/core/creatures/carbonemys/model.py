@@ -4,15 +4,15 @@ from rig import B, METRES, bone_name, source
 from seal import close_mouth
 
 
-def build(src=None, name='carbonemys_body', body_material='razorback'):
-    src = src or source()
-    positions, normals, triangles, coords, sections, skin = [], [], [], [], [], []
+def build():
+    src = source()
+    positions, normals, triangles, coords, skin = [], [], [], [], []
     joints = src.doc['skins'][0]['joints']
     vertex_ids = {}
+    mouth_faces = []
     for prim in src.doc['meshes'][0]['primitives']:
         attrs = {key: src.values(index) for key, index in prim['attributes'].items()}
         indices = src.values(prim['indices']).reshape(-1, 3)
-        material = prim['material']
         local = {}
         for face in indices:
             verts = []
@@ -30,27 +30,26 @@ def build(src=None, name='carbonemys_body', body_material='razorback'):
                     local[vi] = vertex_ids[key]
                 verts.append(local[vi])
                 normals.append(B(attrs['NORMAL'][vi]))
-                if material in (1, 3):
-                    coords.append((.25 if material == 1 else .75, .5))
-                else:
-                    u, v = attrs['TEXCOORD_0'][vi]
-                    coords.append((u, 1-v))
+                u, v = attrs['TEXCOORD_0'][vi]
+                coords.append((u, 1 - v))
             if len({tuple(positions[v]) for v in verts}) < 3:
                 del normals[-3:], coords[-3:]
                 continue
+            if prim['material'] in (1, 3):
+                mouth_faces.append(len(triangles))
             triangles.append(verts)
-            sections.append(1 if material == 3 else material)
-    close_mouth(positions, skin, triangles, coords, normals, sections)
-    mesh = bpy.data.meshes.new(name)
+    close_mouth(positions, skin, triangles, coords, normals)
+    # Smooth oral surfaces share a vertex across adjacent faces as the engine simplifies the distant beak.
+    for i in mouth_faces:
+        normals[3 * i:3 * i + 3] = [(0, 0, 0)] * 3
+    mesh = bpy.data.meshes.new('carbonemys_body')
     mesh.from_pydata(positions, [], triangles)
     mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
+    obj = bpy.data.objects.new(mesh.name, mesh)
     bpy.context.collection.objects.link(obj)
-    for material in (body_material, 'mouth_lining', 'socket_scutes'):
-        mesh.materials.append(bpy.data.materials.get(material) or bpy.data.materials.new(material))
+    mesh.materials.append(bpy.data.materials.new('razorback'))
     uv = mesh.uv_layers.new(name='Surface')
     uv.data.foreach_set('uv', [channel for pair in coords for channel in pair])
-    mesh.polygons.foreach_set('material_index', sections)
     mesh.polygons.foreach_set('use_smooth', [True] * len(triangles))
     mesh.normals_split_custom_set(normals)
     groups = {bone.name: obj.vertex_groups.new(name=bone.name)

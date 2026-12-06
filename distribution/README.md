@@ -83,6 +83,7 @@ source art for the masks, small mips and other texture formats.
    asset and pins them in `distribution/release.json`. An unchanged asset packs to the same file
    as before. `--only PREFIX` packs only those assets, so new art needs only its own files
    installed: `--only core-screens-` packs the default screen media.
+   To move a staged archive to the public release, run the same command with its exact asset name after `--only` and omit `--private`. The packer lists the file to upload and keeps its digest.
 2. On the machine that built the cities, `bun tools/maps/kit.ts pack all`, then
    `python3 tools/release/pack.py kits OUTPUT`.
 3. Upload the new files, then commit the manifest:

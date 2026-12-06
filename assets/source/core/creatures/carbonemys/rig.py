@@ -40,8 +40,11 @@ class Source:
         view = self.doc['bufferViews'][acc['bufferView']]
         dtype = {5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}[acc['componentType']]
         size = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[acc['type']]
-        return np.frombuffer(self.buffer, dtype, acc['count'] * size,
-                             view.get('byteOffset', 0) + acc.get('byteOffset', 0)).reshape(-1, size)
+        values = np.frombuffer(self.buffer, dtype, acc['count'] * size,
+                               view.get('byteOffset', 0) + acc.get('byteOffset', 0)).reshape(-1, size)
+        if acc.get('normalized'):
+            return values.astype(np.float32) / np.iinfo(dtype).max
+        return values
 
 
 @lru_cache(maxsize=1)

@@ -6,7 +6,7 @@ import { artTest } from "../fixtures/needs-art.ts";
 import { Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { ZONE_ARM_L, ZONE_FOOT_L, ZONE_HAND_L, ZONE_HEAD, ZONE_LEG_L, ZONE_TAIL, ZONE_TORSO } from "../../shared/anim/human.ts";
 import { buildRig } from "../../shared/anim/rigs.ts";
-import { rayZones, solve } from "../../shared/anim/skeleton.ts";
+import { rayZones, solve, zoneHit } from "../../shared/anim/skeleton.ts";
 import { parsePack, type PackHitSurface, type PackRig } from "../../shared/pack/pack.ts";
 import type { CreatureAsset, ZoneSpec } from "../../tools/art/spec.ts";
 import { withStatedZones, zoneFaults } from "../../tools/pack/creature.ts";
@@ -78,6 +78,19 @@ artTest("shots follow the Carbonemys armor as its feet and head withdraw", () =>
   expect(side(.09, -1.05)).toBe(ZONE_FOOT_L);
   expect(side(.91, -1.94)).toBe(ZONE_TAIL);
 
+  for (const [clip, frame, jawY, jawZ, skullY, skullZ] of [
+    ["idle", 0, 1.51, 2.04, 1.63, 1.82], ["attack", 7, 1.61, 1.85, 1.74, 1.69],
+    ["attack", 12, 1.16, 2.31, 1.33, 2.36],
+  ] as const) {
+    sampleClip(rig.clips.get(clip)!, frame, rig.a);
+    solve(rig, rig.a, rig.solved);
+    for (const shape of ["skin", "capsules"] as const) {
+      for (const [bone, y, z] of [["jaw", jawY, jawZ], ["skull", skullY, skullZ]] as const) {
+        expect(rayZones(rig, rig.solved, 3, y, z, -1, 0, 0, 5, 0, shape)).toBe(ZONE_HEAD);
+        expect(rig.names[zoneHit.bone]).toBe(bone);
+      }
+    }
+  }
   const retract = rig.clips.get("retract")!;
   sampleClip(retract, retract.frames - 1, rig.a);
   solve(rig, rig.a, rig.solved);

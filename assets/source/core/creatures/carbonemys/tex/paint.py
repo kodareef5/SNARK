@@ -1,13 +1,11 @@
-"""Bake the rig's native paint, six dye masks and injury layers on its close UVs."""
+"""GLB input, pigmentation and six-region palette conversion for the sculpt bake."""
 import io
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import distance_transform_edt
 
 HERE = Path(__file__).resolve().parent
 BOX = Image.Resampling.BOX
@@ -36,40 +34,6 @@ class Source:
         view = self.doc['bufferViews'][picture['bufferView']]
         start = view.get('byteOffset', 0)
         return Image.open(io.BytesIO(self.binary[start:start + view['byteLength']])).convert('RGB')
-
-
-def chart(source, primitive, size):
-    attr = primitive['attributes']
-    joints = np.array([source.doc['nodes'][i]['name'] for i in source.doc['skins'][0]['joints']])
-    influencing = joints[source.accessor(attr['JOINTS_0'])]
-    weights = source.accessor(attr['WEIGHTS_0']).astype(np.float32)
-    weights /= weights.sum(axis=1, keepdims=True)
-    shell = (weights * (influencing == 'Shell')).sum(axis=1)
-    toes = (weights * np.char.endswith(influencing, '.Toes')).sum(axis=1)
-    points = source.accessor(attr['POSITION'])
-    fields = np.column_stack([points, shell, toes])
-    triangles = source.accessor(primitive['indices']).reshape(-1, 3)
-    uvs = source.accessor(attr['TEXCOORD_0'])[triangles] * size
-    atlas = np.zeros((size, size, fields.shape[1]), np.float32)
-    covered = np.zeros((size, size), bool)
-    for tri, uv in zip(triangles, uvs):
-        x0, y0 = np.maximum(np.floor(uv.min(0)).astype(int), 0)
-        x1, y1 = np.minimum(np.ceil(uv.max(0)).astype(int), size)
-        a, b, c = uv
-        ab, ac = b-a, c-a
-        det = ab[0]*ac[1] - ab[1]*ac[0]
-        if abs(det) < 1e-8 or x0 >= x1 or y0 >= y1:
-            continue
-        y, x = np.ogrid[y0:y1, x0:x1]
-        x, y = x + .5 - a[0], y + .5 - a[1]
-        s = (ac[1]*x-ac[0]*y)/det
-        t = (ab[0]*y-ab[1]*x)/det
-        inside = (s >= 0) & (t >= 0) & (s+t <= 1)
-        A, B, C = fields[tri]
-        atlas[y0:y1, x0:x1][inside] = A + (B-A)*s[inside, None] + (C-A)*t[inside, None]
-        covered[y0:y1, x0:x1] |= inside
-    nearest = distance_transform_edt(~covered, return_distances=False, return_indices=True)
-    return atlas[tuple(nearest)]
 
 
 def ramp(lo, hi, value):
@@ -106,7 +70,7 @@ def anatomy(fields, pigment):
     back = shell*(1-plastron)*(1-rim)
     zone = np.stack([body*(1-markings), body*markings, back*(1-ridges), back*ridges,
                      shell*(1-plastron)*rim, shell*plastron], axis=2)
-    return np.floor(255 * .70 * zone).astype('uint8')
+    return np.floor(255 * .70 * np.clip(zone, 0, 1)).astype('uint8')
 
 
 def reference_colours():
@@ -175,65 +139,3 @@ def layers(fields, pigment):
     fresh, rot = [np.array(to_image(a).resize((resolution,resolution), BOX)) for a in (fresh,rot)]
     rot[fresh[:,:,3] > 0, 3] = 0
     return Image.fromarray(fresh), Image.fromarray(rot)
-
-
-def build(path, name, reference):
-    source = Source(path)
-    body, lining, closure, tongue = source.doc['materials']
-    pbr = body['pbrMetallicRoughness']
-    pigment = source.image(pbr['baseColorTexture'])
-    size = pigment.width // 2
-    small = pigment.resize((size,size), BOX)
-    fields = chart(source, source.doc['meshes'][0]['primitives'][0], size)
-    masks = anatomy(fields, small)
-    # glTF's unbound occlusion defaults to white. Its baked roughness sits in green.
-    packed = np.array(source.image(pbr['metallicRoughnessTexture']).resize((size,size), BOX))
-    packed[:,:,0] = 255
-    normal = source.image(body['normalTexture'])
-    hurt, decay = layers(fields, small)
-    output = {
-        f'{name}_base': reference_base(pigment, masks, reference),
-        f'{name}_normal': normal,
-        f'{name}_packed': Image.fromarray(packed),
-        f'{name}_mask': Image.fromarray(masks[:,:,:3]),
-        f'{name}_mask2': Image.fromarray(masks[:,:,3:]),
-        f'{name}_hurt': hurt,
-        f'{name}_decay': decay,
-    }
-    if name == 'razorback':
-        output.update(mouth_and_closure(source, lining, closure, tongue, reference))
-    for key, image in output.items():
-        target = HERE / f'{key}.png'
-        temp = target.with_suffix('.tmp.png')
-        image.save(temp)
-        temp.replace(target)
-    print(name, 'dye coverage:', np.round(masks.mean(axis=(0,1))/255, 3).tolist())
-
-
-def mouth_and_closure(source, lining, closure, tongue, reference):
-    output = {}
-    cp = closure['pbrMetallicRoughness']
-    closure_image = source.image(cp['baseColorTexture']).resize((512,512), Image.Resampling.LANCZOS)
-    closure_masks = np.zeros((512,512,6), np.uint8)
-    closure_masks[:,:,5] = 46
-    output['closure_base'] = reference_base(closure_image, closure_masks, reference)
-    output['closure_packed'] = Image.new('RGB', (64,64), (255,round(cp['roughnessFactor']*255),0))
-    output['closure_mask'] = Image.fromarray(closure_masks[:,:,:3]).resize((64,64), BOX)
-    output['closure_mask2'] = Image.fromarray(closure_masks[:,:,3:]).resize((64,64), BOX)
-    mouth, rough = Image.new('RGB',(64,64)), Image.new('RGB',(64,64))
-    for i, material in enumerate((lining,tongue)):
-        mp = material['pbrMetallicRoughness']
-        colour = tuple(np.rint(srgb(np.array(mp['baseColorFactor'][:3]))*255).astype(int))
-        box = (32*i,0,32*(i+1),64)
-        mouth.paste(colour, box)
-        rough.paste((255,round(mp['roughnessFactor']*255),0), box)
-    output.update(mouth_base=mouth, mouth_packed=rough)
-    return output
-
-
-if __name__ == '__main__':
-    reference = reference_colours()
-    source = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parent / 'source.glb'
-    build(source, 'razorback', reference)
-    for donor in ('03','06','09'):
-        build(HERE.parent / 'lods' / f'{donor}.glb', f'razorback_{donor}', reference)

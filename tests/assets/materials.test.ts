@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { parseManifest } from "../../shared/pack/manifest.ts";
 import { MATERIAL_CUTOUT, MATERIAL_TWO_SIDED, parsePack, type PackMaterial } from "../../shared/pack/pack.ts";
 import { RAMP_BASE, REGION_BASE, SKIN_BASE, defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
+import { readAccessor, readGltf } from "../../tools/pack/gltf.ts";
 import { findAssets, type Asset } from "../../tools/art/assets.ts";
 import { convertModel, convertPieces, packOf, repack, type Built } from "../../tools/art/build.ts";
 import { bothWays, checkAsset } from "../../tools/art/check.ts";
@@ -362,16 +363,33 @@ artTest("the Carbonemys carries six separate dye regions and a bare beak", () =>
   const folder = join(import.meta.dir, "../../assets/source/core/creatures/carbonemys/tex");
   const first = readPicture(join(folder, "razorback_mask.png"));
   const second = readPicture(join(folder, "razorback_mask2.png"));
+  const source = readGltf(join(folder, "../source.glb"));
+  const body = source.json.meshes![0]!.primitives[0]!;
+  const indices = readAccessor(source, body.indices!).data;
+  const pos = readAccessor(source, body.attributes.POSITION!).data;
+  const uv = readAccessor(source, body.attributes.TEXCOORD_0!).data;
   const probes = [
-    { patch: "foreleg", u: .6587, v: .9300, region: 0 },
-    { patch: "cheek marking", u: .8372, v: .8562, region: 1 },
-    { patch: "dorsal plate", u: .8303, v: .6536, region: 2 },
-    { patch: "scute ridge", u: .8625, v: .8772, region: 3 },
-    { patch: "outer rim", u: .3030, v: .1008, region: 4 },
-    { patch: "lower shell", u: .8621, v: .3743, region: 5 },
-    { patch: "beak tip", u: .6101, v: .8923, region: -1 },
+    { patch: "foreleg", point: [.17689, .12447, .24667], region: 0 },
+    { patch: "cheek marking", point: [.06167, .41340, .45240], region: 1 },
+    { patch: "dorsal plate", point: [.08441, .46026, -.07268], region: 2 },
+    { patch: "scute ridge", point: [.12232, .45585, -.15819], region: 3 },
+    { patch: "outer rim", point: [.25764, .25161, -.18781], region: 4 },
+    { patch: "lower shell", point: [-.00371, .12461, -.03675], region: 5 },
+    { patch: "beak tip", point: [-.00509, .38306, .53638], region: -1 },
   ];
-  for (const { patch, u, v, region } of probes) {
+  for (const { patch, point, region } of probes) {
+    let nearest = Infinity, face = 0;
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = indices[i]! * 3, b = indices[i+1]! * 3, c = indices[i+2]! * 3;
+      const x = (pos[a]! + pos[b]! + pos[c]!) / 3 - point[0]!;
+      const y = (pos[a+1]! + pos[b+1]! + pos[c+1]!) / 3 - point[1]!;
+      const z = (pos[a+2]! + pos[b+2]! + pos[c+2]!) / 3 - point[2]!;
+      const d = x*x + y*y + z*z;
+      if (d < nearest) { nearest = d; face = i; }
+    }
+    expect(nearest, patch).toBeLessThan(.0005 ** 2);
+    const a = indices[face]! * 2, b = indices[face+1]! * 2, c = indices[face+2]! * 2;
+    const u = (uv[a]! + uv[b]! + uv[c]!) / 3, v = (uv[a+1]! + uv[b+1]! + uv[c+1]!) / 3;
     const weights = [first, second].flatMap(map => {
       const at = (Math.floor(v * map.height) * map.width + Math.floor(u * map.width)) * map.channels;
       return [...map.data.slice(at, at + 3)];

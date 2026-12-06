@@ -533,6 +533,18 @@ function movesAt(a: CreatureAnim, speed: number, back: boolean): readonly GaitCl
   return single;
 }
 
+/** A measured gait's nominal speed can fall on the boundary between two network speed steps. */
+function motionPace(a: CreatureAnim, st: AnimState): number {
+  const speed = st.speed * (st.mode === MODE_FLYER ? FLY_SPEED_STEP : SPEED_STEP);
+  const nominal = a.rig.gaitSpeeds;
+  if (nominal && speed && st.mode === MODE_WALK) {
+    const half = SPEED_STEP * .5 + 1e-6;
+    if (nominal.walk !== undefined && Math.abs(speed - nominal.walk) <= half) return nominal.walk;
+    if (nominal.run !== undefined && Math.abs(speed - nominal.run) <= half) return nominal.run;
+  }
+  return speed;
+}
+
 /** Whether it floats on its swim clips. Without them a swimmer moves as it does on foot. */
 function afloat(a: CreatureAnim, st: AnimState): boolean {
   return st.mode === MODE_SWIM && a.swimGait !== null;
@@ -553,7 +565,7 @@ export function creatureStride(a: CreatureAnim, st: AnimState, speed: number): n
   if (afloat(a, st)) return gaitShares(a.swimGaits, speed, true, a.rig.w);
   const moves = movesAt(a, speed, backward(st.dir));
   // The idle takes what the slowest leaves, but not under a run that only a walk played by time comes before.
-  return moves ? gaitShares(moves, speed, moves !== single || moves[0] === a.walkGait, a.rig.w) : 0;
+  return moves ? gaitShares(moves, speed, moves !== single || moves[0] === a.walkGait, a.rig.w, !!a.rig.gaitSpeeds) : 0;
 }
 
 /** Whether a layer changes a leg chain, including a body ancestor above its branch. */
@@ -611,7 +623,7 @@ export function creatureFootfalls(a: CreatureAnim, domain: number, speed: number
   if (!moves || feet.length * 2 > out.length || !(speed > 0)) return 0;
   const w = a.rig.w;
   if (charge) w[0] = 1;
-  else gaitShares(moves, speed, moves !== single || moves[0] === a.walkGait, w);
+  else gaitShares(moves, speed, moves !== single || moves[0] === a.walkGait, w, !!a.rig.gaitSpeeds);
   const backward = domain === FOOTFALL_REVERSE && !a.backupGaits;
   for (let f = 0; f < feet.length; f++) {
     const bone = feet[f]!;
@@ -648,7 +660,7 @@ export function creatureFootfalls(a: CreatureAnim, domain: number, speed: number
 export function advanceCreature(a: CreatureAnim, g: Gait, st: AnimState, tick: number, x: number, z: number, yaw: number, size: number, distanceScale = 1): void {
   const before = g.tick;
   const submerged = a.aquatic && afloat(a, st);
-  const metres = g.track(x, z, yaw, tick, st.speed * (st.mode === MODE_FLYER ? FLY_SPEED_STEP : SPEED_STEP), a.turn || a.rig.planted.length > 0 ? 0 : a.rig.turn, size, distanceScale, !submerged && !aloft(a, st));
+  const metres = g.track(x, z, yaw, tick, motionPace(a, st), a.turn || a.rig.planted.length > 0 ? 0 : a.rig.turn, size, distanceScale, !submerged && !aloft(a, st), !!a.rig.gaitSpeeds && st.mode === MODE_WALK);
   const stride = creatureStride(a, st, g.speed);
   if (metres < 0) g.phase = tickPhase(tick + st.seed, g.speed, stride);
   // Its speed through water includes vertical travel, even when it stays over one point on the bed.
@@ -729,7 +741,7 @@ function onFoot(a: CreatureAnim, st: AnimState, t: number, out: Pose, gait: Gait
     blendPose(out, out, rig.b, weight);
     return;
   }
-  const speed = gait ? gait.speed : st.speed * SPEED_STEP * distanceScale;
+  const speed = gait ? gait.speed : motionPace(a, st) * distanceScale;
   const moves = speed > 0 ? movesAt(a, speed, backward(st.dir)) : null;
   const clip = speed > 0 && !moves ? (speed >= a.runAt && a.run ? a.run : (a.walk ?? a.run)) : null;
   const stride = moves ? creatureStride(a, st, speed) : 0;

@@ -31,16 +31,21 @@ export function gaitClip(clip: Clip, stride: number, start: number, footfalls: r
  * both have a share. Past the fastest it plays alone and faster. Below the slowest, with `idle`, the rest is the idle's,
  * and without it the slowest plays alone and slower. 0 means standing.
  */
-export function gaitShares(gaits: readonly GaitClip[], speed: number, idle: boolean, w: Float64Array): number {
+export function gaitShares(gaits: readonly GaitClip[], speed: number, idle: boolean, w: Float64Array, paced = false): number {
   const n = gaits.length;
   for (let i = 0; i < n; i++) w[i] = 0;
   if (n === 0 || !(speed > 0)) return 0;
-  if (speed <= gaits[0]!.speed) w[0] = idle ? speed / gaits[0]!.speed : 1;
+  if (speed <= gaits[0]!.speed) w[0] = idle ? Math.min(1, speed / (gaits[0]!.speed * (paced ? .25 : 1))) : 1;
   else if (speed >= gaits[n - 1]!.speed) w[n - 1] = 1;
   else {
     let k = 0;
     while (speed >= gaits[k + 1]!.speed) k++;
-    const t = (speed - gaits[k]!.speed) / (gaits[k + 1]!.speed - gaits[k]!.speed);
+    let t = (speed - gaits[k]!.speed) / (gaits[k + 1]!.speed - gaits[k]!.speed);
+    // A gait with a measured pace keeps its planted stroke through small speed changes.
+    if (paced) {
+      t = Math.max(0, Math.min(1, (t - .25) * 2));
+      t *= t * (3 - 2 * t);
+    }
     w[k] = 1 - t;
     w[k + 1] = t;
   }
@@ -184,7 +189,7 @@ export class Gait {
    * to set. `radius` is how far its feet stand from where it turns, as made, so turning on the spot steps. It is drawn
    * `size` times as large as it was made. With `holds`, one sent moving that is drawn standing eases its legs to rest.
    */
-  track(x: number, z: number, yaw: number, tick: number, speed: number, radius: number, size: number, distanceScale = 1, holds = true): number {
+  track(x: number, z: number, yaw: number, tick: number, speed: number, radius: number, size: number, distanceScale = 1, holds = true, measured = false): number {
     speed *= distanceScale;
     const dt = tick - this.tick;
     const dx = x - this.x;
@@ -214,10 +219,8 @@ export class Gait {
     if (holds && speed > 0 && moved < speed * seconds * STAND_SHARE) this.stood += seconds;
     else this.stood = 0;
     if (this.stood >= STAND_AFTER) speed = 0;
-    // A very slow body (especially a juvenile) can move below the replicated
-    // speed word's first step. Its observed ground displacement still supplies
-    // a gait rate. A teleport must not become an enormous one-frame stride.
-    if (speed === 0 && moved * size <= JUMP) speed = moved / seconds;
+    // Ground travel resolves authored gait speeds between motion-word steps and slow juveniles below the first step.
+    if ((measured || speed === 0) && moved * size <= JUMP) speed = moved / seconds;
     const want = speed > arc / seconds ? speed : arc / seconds;
     this.speed += ((want - this.speed) * seconds) / (EASE + seconds);
     if (moved * size > JUMP) {

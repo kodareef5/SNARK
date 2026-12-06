@@ -1,5 +1,6 @@
 import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
+import { writeBones } from "../../client/core/render/characters.ts";
 import { CARBONEMYS } from "../../content/creatures/carbonemys.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { CreatureAnim, creaturePose } from "../../shared/anim/creature.ts";
@@ -10,6 +11,8 @@ import { join } from "node:path";
 import { buildRig } from "../../shared/anim/rigs.ts";
 import { boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
+import { skin } from "../../tools/art/measure.ts";
+import { meshDistance } from "../../tools/pack/mesh-ray.ts";
 import { unpackMeshes } from "../../tools/pack/write.ts";
 import { CREATURE_ASSETS } from "../fixtures/assets.ts";
 import { test } from "../fixtures/needs-art.ts";
@@ -155,16 +158,23 @@ test("the Carbonemys pack keeps the source's steps, strike and shell closure", (
   const bones = { shell: "Shell", neck_1: "Neck.Base", skull: "Skull", jaw: "Jaw",
     fore_toes_l: "Fore.L.Toes", fore_toes_r: "Fore.R.Toes", hind_toes_l: "Hind.L.Toes",
     hind_toes_r: "Hind.R.Toes", socket_liners: "Socket.Liners" };
+  const stored = (name: string) => pack.header.clips.find(c => c.id.endsWith("/" + name))!;
+  for (const alias of ["torpor_in", "death"]) {
+    expect(stored(alias).rotOffset).toBe(stored("retract").rotOffset);
+    expect(stored(alias).rootOffset).toBe(stored("retract").rootOffset);
+  }
   const point = new Float64Array(3);
   for (const [clip, take, frame, srcFrame] of [
     ["walk", "Walk", 19, 19], ["run", "Run", 12, 12], ["backup", "Backup", 40, 40],
     ["turn", "Turn", 63, 63], ["attack", "Bite", 12, 32], ["torpor_in", "Retract", 32, 32],
-    ["torpor_in", "Retract", 37, 37], ["torpor_in", "Retract", 84, 84],
+    ["torpor_in", "Retract", 37, 37], ["torpor_in", "Retract", 84, 84], ["torpor_out", "Retract", 52, 32],
   ] as const) {
     const matrices = deliveryPose(src, take, srcFrame);
     sampleClip(rig.clips.get(clip)!, frame, rig.a);
     solve(rig, rig.a, rig.solved);
     for (const [name, sourceName] of Object.entries(bones)) {
+      // Ground strokes retarget the legs to a longer step. The shell, neck and head keep the delivery motion.
+      if ((clip === "walk" || clip === "run") && name.includes("_toes_")) continue;
       const bone = rig.names.indexOf(name), matrix = matrices[src.json.nodes!.findIndex(n => n.name === sourceName)]!;
       // An off-centre point also witnesses the jaw rotation and the liner's expansion.
       boneToModel(rig.solved, bone, .1, .2, .3, point);
@@ -229,4 +239,66 @@ test("shell orders follow the packed joints in both directions across a tick wra
       expect(rig.a.rot).toEqual(rig.b.rot);
     }
   }
+});
+
+test("the distant Carbonemys keeps one body draw and a small mouth interior", () => {
+  const asset = CREATURE_ASSETS.find(a => a.id === "core:carbonemys")!;
+  const pack = parsePack(readFileSync(asset.file)), body = unpackMeshes(pack).find(m => m.id === asset.id)!;
+  const header = pack.header.meshes[pack.meshIndex.get(asset.id)!]!;
+  const level = body.flat! - 1, surface = body.lods[level]!;
+  const fine = header.lods[0]!, distant = header.lods[level]!, flat = header.lods[level + 1]!;
+  expect(body.materials).toHaveLength(1);
+  expect(fine.sections).toEqual([fine.sections![0]!, 0, fine.indexCount]);
+  expect(distant.sections).toEqual([fine.sections![0]!, 0, distant.indexCount]);
+  expect(fine.vertexCount).toBeLessThan(fine.indexCount / 3 * .70);
+  expect(distant.error).toBeLessThan(flat.error * .8);
+  let mouth = 0;
+  // Both mouth swatches occupy the bottom 12 rows of the 2K atlas.
+  for (let i = 0; i < surface.indices.length; i += 3) {
+    if ([0, 1, 2].every(k => surface.uvs![surface.indices[i + k]! * 2 + 1]! > 1 - 12 / 2048)) mouth++;
+  }
+  expect(mouth).toBeGreaterThan(0);
+  expect(mouth).toBeLessThan(surface.indices.length / 3 * .05);
+});
+
+test("the Carbonemys forefoot keeps the original weighted bend into its toes", () => {
+  const asset = CREATURE_ASSETS.find(a => a.id === "core:carbonemys")!;
+  const pack = parsePack(readFileSync(asset.file)), rig = buildRig(pack.header.rigs[0]!, pack.clips)!;
+  const body = unpackMeshes(pack).find(m => m.id === asset.id)!.lods[0]!;
+  const glb = readGltf(join(asset.dir, "source.glb"));
+  const attrs = glb.json.meshes![0]!.primitives[0]!.attributes;
+  const positions = readAccessor(glb, attrs.POSITION!).data, weights = readAccessor(glb, attrs.WEIGHTS_0!).data;
+  const joints = readAccessor(glb, attrs.JOINTS_0!).data;
+  const names = glb.json.skins![0]!.joints.map(j => glb.json.nodes![j]!.name);
+  const at = weights.findIndex((w, i) => i % 4 === 0 && w > .68 && w < .8 && weights[i + 1]! > .2 &&
+    names[joints[i]!] === "Fore.R.Foot" && names[joints[i + 1]!] === "Fore.R.Toes");
+  expect(at).toBeGreaterThanOrEqual(0);
+  const point = Array.from(positions.slice(at / 4 * 3, at / 4 * 3 + 3), n => n * 4.04);
+  let nearest = Infinity, vertex = -1;
+  for (let v = 0; v < body.positions.length; v += 3) {
+    const distance = Math.hypot(...point.map((n, axis) => n - body.positions[v + axis]!));
+    if (distance < nearest) { nearest = distance; vertex = v / 3; }
+  }
+  expect(nearest).toBeLessThan(.0002);
+  for (const [slot, name] of ["fore_foot_r", "fore_toes_r"].entries()) {
+    expect(rig.names[body.joints![4 * vertex + slot]!]).toBe(name);
+    expect(body.weights![4 * vertex + slot]!).toBeCloseTo(weights[at + slot]!, 2);
+  }
+});
+
+test("the distant tucked shell covers the leg openings with its moving scutes", () => {
+  const asset = CREATURE_ASSETS.find(a => a.id === "core:carbonemys")!;
+  const pack = parsePack(readFileSync(asset.file)), rig = buildRig(pack.header.rigs[0]!, pack.clips)!;
+  const body = unpackMeshes(pack).find(m => m.id === asset.id)!;
+  const clip = rig.clips.get("retract")!;
+  sampleClip(clip, clip.frames - 1, rig.a);
+  solve(rig, rig.a, rig.solved);
+  const matrices = new Float32Array(rig.bones * 12);
+  writeBones(matrices, 0, rig.solved, rig.rest, null, 0, 0, 0, 0);
+  const furthest = body.lods.at(-1)!, liner = rig.names.indexOf("socket_liners");
+  const points = new Float64Array(furthest.positions.length);
+  skin(furthest, matrices, points);
+  const scutes = { ...furthest, positions: Float32Array.from(points), indices: furthest.indices.filter(v => furthest.bones![v] === liner) };
+  expect(meshDistance(scutes, [3, .38, .62], [-1, 0, 0])).toBeLessThan(2.50);
+  expect(meshDistance(scutes, [3, .43, -.96], [-1, 0, 0])).toBeLessThan(2.50);
 });

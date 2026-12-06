@@ -78,6 +78,7 @@ export interface SourceMesh {
 export class PackBlob {
   readonly parts: Uint8Array[] = [];
   size = 0;
+  private readonly clipData = new Map<string, { rotOffset: number; rootOffset: number }>();
 
   /** Returns where the bytes start in the blob. */
   append(bytes: Uint8Array): number {
@@ -90,6 +91,16 @@ export class PackBlob {
       this.size += pad;
     }
     return at;
+  }
+
+  /** Identical encoded samples share storage while every clip retains its own header and name. */
+  appendClip(rot: Uint8Array, root: Uint8Array): { rotOffset: number; rootOffset: number } {
+    const key = rot.length + ":" + createHash("sha256").update(rot).update(root).digest("hex");
+    const prior = this.clipData.get(key);
+    if (prior) return prior;
+    const offsets = { rotOffset: this.append(rot), rootOffset: this.append(root) };
+    this.clipData.set(key, offsets);
+    return offsets;
   }
 
   /** The pack file: the header as JSON, then the blob. */
@@ -332,7 +343,7 @@ export function buildPack(meshes: SourceMesh[], palette: Uint8Array, clips: read
   for (const clip of [...clips].sort(byId)) {
     const { rot, root } = encodeClip(clip);
     const jointBytes = root.length - clip.frames * CLIP_ROOT_BYTES;
-    header.clips.push({ id: clip.id, bones: clip.bones, frames: clip.frames, loop: clip.loop, rotOffset: append(rot), rootOffset: append(root),
+    header.clips.push({ id: clip.id, bones: clip.bones, frames: clip.frames, loop: clip.loop, ...blob.appendClip(rot, root),
       ...(jointBytes ? { jointBytes } : {}) });
   }
 

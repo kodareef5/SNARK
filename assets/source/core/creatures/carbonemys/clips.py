@@ -64,6 +64,88 @@ def sample(name, phase):
             bone.scale = a + (b - a) * alpha
 
 
+# A longer support stroke reaches under the shell, keeping the outer reach and both segment lengths.
+strides = {'walk': (1.26, .085 * 2.4 * METRES, 1.49, -1.242),
+           'run': (1.80, .292 * METRES, 1.541, -1.297)}
+parents = {b.name: b.parent.name if b.parent else None for b in arm.data.bones}
+rest = {b.name: (b.parent.matrix_local.inverted() @ b.matrix_local if b.parent else b.matrix_local.copy())
+        for b in arm.data.bones}
+
+
+def joint_matrices():
+    matrices = {}
+    for bone in arm.pose.bones:
+        local = rest[bone.name] @ bone.matrix_basis
+        parent = parents[bone.name]
+        matrices[bone.name] = matrices[parent] @ local if parent else local
+    return matrices
+
+
+def toes_at(matrices, limb, side):
+    name = f'{limb}_toes_{side}'
+    offset = (.04 if side == 'l' else -.04, -.08, .045 if limb == 'fore' else .09)
+    return matrices[name] @ (basis[name].inverted() @ B(offset))
+
+
+def planted_strokes(name, take, frames):
+    points = {(limb, side): [] for limb in ('fore', 'hind') for side in ('l', 'r')}
+    for frame in range(frames):
+        reset()
+        sample(take, frame / frames)
+        matrices = joint_matrices()
+        for limb, side in points:
+            points[limb, side].append(toes_at(matrices, limb, side))
+    stride, native, fore_limit, hind_limit = strides[name]
+    gain = stride / native
+    for (limb, side), track in points.items():
+        forward = [-p.y for p in track]
+        first, last = forward.index(max(forward)), forward.index(min(forward))
+        planted = (last - first) % frames
+        support = [(first + i) % frames for i in range(planted + 1)]
+        limit = fore_limit if limb == 'fore' else hind_limit
+        reach = [limit + gain * (z - limit) for z in forward]
+        anchor = sum(reach[f] + stride * i / frames for i, f in enumerate(support)) / len(support)
+        anchor += -.035 if limb == 'fore' else .035
+        side_x = sum(track[f].x for f in support) / len(support)
+        for frame, p in enumerate(track):
+            since = (frame - first) % frames
+            if since > (frames + planted) / 2:
+                since -= frames
+            outside = max(0, -since, since - planted)
+            blend = min(1, outside / (frames * .055))
+            blend *= blend * (3 - 2 * blend)
+            z = (anchor - stride * since / frames) * (1 - blend) + reach[frame] * blend
+            track[frame] = Vector(((side_x - p.x) * (1 - blend), -(z - forward[frame]), 0))
+    return points
+
+
+def stride_pose(offsets, frame):
+    matrices = joint_matrices()
+    for limb in ('fore', 'hind'):
+        for side in ('l', 'r'):
+            upper, lower, foot = [f'{limb}_{joint}_{side}' for joint in ('upper', 'lower', 'foot')]
+            hip, knee, ankle = [matrices[j].translation.copy() for j in (upper, lower, foot)]
+            target = ankle + offsets[limb, side][frame % len(offsets[limb, side])]
+            chord = ankle - hip
+            axis = (target - hip).normalized()
+            shin, thigh = (ankle - knee).length, (knee - hip).length
+            # Swing into full extension at the outer reach without stretching either segment.
+            reach = max(abs(shin - thigh) + .00001, min(shin + thigh - .00001, (target - hip).length))
+            target = hip + axis * reach
+            along = (reach * reach + thigh * thigh - shin * shin) / (2 * reach)
+            normal = chord.normalized()
+            bend = ((knee - hip) - normal * (knee - hip).dot(normal)).normalized()
+            bend = normal.rotation_difference(axis) @ bend
+            joint = hip + axis * along + bend * math.sqrt(max(0, thigh * thigh - along * along))
+            thigh_turn = (knee - hip).rotation_difference(joint - hip)
+            shin_turn = (ankle - knee).rotation_difference(target - joint)
+            for j, delta in [(upper, thigh_turn), (lower, thigh_turn.inverted() @ shin_turn),
+                             (foot, shin_turn.inverted())]:
+                global_rot = matrices[j].to_quaternion()
+                pose = arm.pose.bones[j]
+                pose.rotation_quaternion = pose.rotation_quaternion @ global_rot.inverted() @ delta @ global_rot
+
+
 def paddle(phase, quiet):
     gain = .34 if quiet else 1
     for side, sign in [('l', 1), ('r', -1)]:
@@ -109,6 +191,7 @@ def make(name, frames, take=None):
     arm.animation_data_create()
     action = bpy.data.actions.new(name)
     arm.animation_data.action = action
+    offsets = planted_strokes(name, take, frames) if name in strides else None
     for frame in range(frames + 1):
         reset()
         if name == 'attack':
@@ -117,6 +200,8 @@ def make(name, frames, take=None):
             sample(take, tick / 54)
         elif take:
             sample(take, frame / frames)
+            if offsets:
+                stride_pose(offsets, frame)
         else:
             extra(name, frame / frames)
         for bone in arm.pose.bones:

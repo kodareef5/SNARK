@@ -270,8 +270,8 @@ export function orderPack(file: Uint8Array): Uint8Array {
     if (mesh.faces) mesh.faces.offset = out.append(meshFaces(pack, mesh)!);
   }
   for (const c of header.clips) {
-    c.rotOffset = out.append(blob.subarray(c.rotOffset, c.rotOffset + c.frames * clipRotBytes(c.bones)));
-    c.rootOffset = out.append(blob.subarray(c.rootOffset, c.rootOffset + clipMotionBytes(c)));
+    Object.assign(c, out.appendClip(blob.subarray(c.rotOffset, c.rotOffset + c.frames * clipRotBytes(c.bones)),
+      blob.subarray(c.rootOffset, c.rootOffset + clipMotionBytes(c))));
   }
   return out.file(header);
 }

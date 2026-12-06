@@ -6,18 +6,18 @@ import { sockets } from "./sockets.ts";
 
 export default {
   kind: "creature",
-  source: { scripts: ["rig.py", "model.py", "levels.py", "saddle.py", "clips.py"] },
+  source: { scripts: ["rig.py", "model.py", "saddle.py", "clips.py"] },
   scale: 1,
   ...rigSpec,
   authoredTurn: true,
   sockets,
   regions: CARBONEMYS_REGIONS.map(region => ({ name: region.name, sample: region.colors[0]![0] })),
   materials: bodyMaterials,
-  authoredSurface: true,
-  flat: 4,
+  preserveBones: ["socket_liners"],
+  flat: 3,
   budgets: {
-    triangles: [43000, 16000, 4900, 1500, 800, 400],
-    texture: { top: 2048, megabytes: 45, layer: 256 },
+    triangles: [43000, 12500, 5200, 1000, 650],
+    texture: { top: 2048, megabytes: 35, layer: 256 },
   },
   worn: [{
     item: "core:saddle_carbonemys", object: "saddle",

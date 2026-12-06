@@ -176,17 +176,27 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
   const streamed: ManifestClips[] = [];
   let end = PARTS_HEADER_BYTES;
   for (const [rig, list] of skeletons) {
-    const bytes = list.reduce((sum, c) => sum + c.frames * clipRotBytes(c.bones) + clipMotionBytes(c), 0);
+    const seen = new Map<string, number>();
+    const clips: ManifestClips["clips"] = [];
+    const samples: Uint8Array[] = [];
+    let bytes = 0;
+    for (const source of list) {
+      const { rotOffset, rootOffset, ...c } = source;
+      const key = [rotOffset, rootOffset, c.frames, c.bones, c.jointBytes ?? 0].join("/");
+      const prior = seen.get(key);
+      if (prior === undefined) {
+        seen.set(key, clips.length);
+        const r = rot(source), m = root(source);
+        samples.push(r, m);
+        bytes += r.length + m.length;
+        clips.push(c);
+      } else clips.push({ ...c, sameAs: prior });
+    }
     if (!bytes || (bytes <= HELD_LEVEL_BYTES && rig !== "human/skate")) continue;
     const part = new Uint8Array(bytes);
     let at = 0;
-    for (const c of list) {
-      for (const run of [rot(c), root(c)]) {
-        part.set(run, at);
-        at += run.length;
-      }
-    }
-    streamed.push({ rig, file: 2, at: end, part: { bytes, hash: "" }, clips: list.map(({ rotOffset, rootOffset, ...clip }) => clip) });
+    for (const run of samples) { part.set(run, at); at += run.length; }
+    streamed.push({ rig, file: 2, at: end, part: { bytes, hash: "" }, clips });
     parts.push(part);
     end += bytes;
   }
@@ -205,7 +215,7 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
     end += grips.length;
   }
   const away = new Set(streamed.map((e) => e.rig));
-  for (const c of pack.header.clips) if (!away.has(rigOf(c))) headers[0]!.clips.push({ ...c, rotOffset: blobs[0]!.append(rot(c)), rootOffset: blobs[0]!.append(root(c)) });
+  for (const c of pack.header.clips) if (!away.has(rigOf(c))) headers[0]!.clips.push({ ...c, ...blobs[0]!.appendClip(rot(c), root(c)) });
 
   // Skin-fitted hulls use four decimal places. Other authored precision stays in the header.
   const boot = headers[0]!, blob = blobs[0]!;

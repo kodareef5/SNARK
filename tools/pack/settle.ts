@@ -251,8 +251,8 @@ export function settlePack(fresh: Uint8Array, committed: Uint8Array, options: Se
       && mine.rot.every((v, i) => Math.abs(v - theirs.rot[i]!) <= CLIP_ROT) && mine.root.every((v, i) => Math.abs(v - theirs.root[i]!) <= CLIP_ROOT);
     const from = same ? k : f, at = same ? k.header.clips[was]! : f.header.clips[c]!;
     if (!same) clips.push(clip.id);
-    clip.rotOffset = out.append(from.blob.subarray(at.rotOffset, at.rotOffset + at.frames * clipRotBytes(at.bones)));
-    clip.rootOffset = out.append(from.blob.subarray(at.rootOffset, at.rootOffset + clipMotionBytes(at)));
+    Object.assign(clip, out.appendClip(from.blob.subarray(at.rotOffset, at.rotOffset + at.frames * clipRotBytes(at.bones)),
+      from.blob.subarray(at.rootOffset, at.rootOffset + clipMotionBytes(at))));
   });
   // What is measured from the meshes is the committed pack's when all of them are: a material's span.
   if (made.length === 0 && header.materials && k.header.materials) {
@@ -263,7 +263,8 @@ export function settlePack(fresh: Uint8Array, committed: Uint8Array, options: Se
   }
   // Nothing new, nothing gone and the rest of what the headers say alike: the committed file, not a file like it.
   const rest = (h: PackHeader): string => JSON.stringify({ materials: h.materials, textures: h.textures, finishes: h.finishes, landmarks: h.landmarks, details: h.details && { ...h.details, atlas: { ...h.details.atlas, offset: 0 } } });
-  const whole = made.length === 0 && rigs.length === 0 && clips.length === 0 && !facesMade
+  const uniqueClips = (h: PackHeader): number => new Set(h.clips.map(c => c.rotOffset)).size;
+  const whole = uniqueClips(header) === uniqueClips(k.header) && made.length === 0 && rigs.length === 0 && clips.length === 0 && !facesMade
     && f.header.meshes.length === k.header.meshes.length && f.header.rigs.length === k.header.rigs.length && f.header.clips.length === k.header.clips.length
     && rest(header) === rest(k.header) && sameBytes(f.palette, k.palette) && sameBytes(detailsAtlas(f), detailsAtlas(k));
   return { file: whole ? committed : out.file(header), kept, made, layout, told, rigs, clips };
