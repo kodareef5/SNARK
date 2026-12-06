@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 873 of them: 536 take effect,
+is listed here, 874 of them: 537 take effect,
 148 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -307,6 +307,7 @@ the admin's settings page may change a setting without a restart.
 | `SuitHoverSeconds` | 10 | Seconds of climbing or hovering on a full reserve. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitBoostSeconds` | 5 | Seconds of boost (Shift in the air) on a full reserve. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitRechargeSeconds` | 5 | Seconds on the ground to refill an empty reserve in the whole suit; twice that with a piece missing. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
+| `SuitHaulSeconds` | 30 | Seconds the greaves walk a survivor carrying more than it can, Sprint held, on a full reserve. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitBurstCost` | 0.8 | Reserve an up-burst (Space twice) takes, in seconds of hovering. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitPunchCost` | 0.7 | Reserve a flying punch takes, in seconds of hovering. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |
 | `SuitBurstRecovery` | 1.1 | Seconds from one up-burst or punch before the next may fire. *Ours. ARK gives no figure for its Tek suit's flight.* | yes |

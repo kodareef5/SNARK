@@ -5,6 +5,7 @@ import { glass } from "../ui/skin.ts";
 import { lineHeight } from "../ui/nodes.ts";
 import { S_LABEL } from "../ui/style.ts";
 import { band, type HudWidget } from "./widget.ts";
+import { HEAVY_SHARE } from "./vitals.ts";
 
 export interface CompassModel {
   /** The compass at the top of the screen and the arrow on the maps: the heading as shown, on its spring. */
@@ -29,7 +30,7 @@ export const COMPASS: HudWidget<CompassModel> = {
       // What holds the top left: by touch the bar, else the readout and the voice's lines where they show.
       let held = left - 8;
       if (touch) {
-        const extra = Number(m.vitals[4]!.fraction < 1) + Number(m.vitals[5]!.fraction > 0);
+        const extra = Number(m.vitals[4]!.fraction < 1) + Number(m.vitals[5]!.fraction > 0) + Number(m.vitals[6]!.fraction >= HEAVY_SHARE);
         held = touch.topEnd + extra * touch.vitalPitch;
       } else {
         if (readout) held = Math.max(held, left + Math.min(right - left, 400));

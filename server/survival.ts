@@ -8,7 +8,8 @@ import type { SpeciesDef } from "../shared/content/defs.ts";
 import { drainAt, torporAt } from "../shared/content/wild.ts";
 import type { Registry } from "../shared/content/registry.ts";
 import { TICK_RATE } from "../shared/coords.ts";
-import { JET_HELMET, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MF_DOWN, STAMINA_UNITS } from "../shared/sim/character.ts";
+import { JET_GREAVES, JET_HELMET, MF_LADEN, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MF_DOWN, STAMINA_UNITS } from "../shared/sim/character.ts";
+import { ARMOR_SLOTS, type Inventory } from "../shared/sim/items.ts";
 import type { EntityStore } from "../shared/sim/entities.ts";
 import { STAT_NAMES, statValue, type Genome, type StatName } from "../shared/sim/genome.ts";
 import { GAME_HOUR_TICKS, MICRO } from "../shared/sim/lazy.ts";
@@ -74,16 +75,17 @@ const HEAVY_SPEED = 0.6;
  * Recomputes entity `e`'s movement modifiers from its stat points and load. Swim speed comes from oxygen, as in ARK.
  * Returns the full-grown carrying capacity used for movement. `swimGain` scales the swim speed each oxygen level gives.
  */
-export function refreshMods(reg: Registry, ents: EntityStore, e: number, g: Genome | null, carriedKg = 0, speedMul = 1, rooted = false, out = false, swimGain = 1): number {
+export function refreshMods(reg: Registry, ents: EntityStore, e: number, g: Genome | null, carriedKg = 0, speedMul = 1, rooted = false, out = false, swimGain = 1, worn: WornCarry = NO_WORN_CARRY): number {
   const def = reg.defs[ents.kind[e]!] as SpeciesDef;
-  const capacity = statOf(def, g, STAT_WEIGHT, Infinity);
+  const capacity = statOf(def, g, STAT_WEIGHT, Infinity) * worn.times;
   const load = carriedKg / capacity;
   let flags = (rooted ? MF_ROOTED | MF_NO_SPRINT : 0) | (out ? MF_OUT : 0);
   // Buffs (an injury, a stun) slow it through speedMul.
   let speed = Math.max(1, Math.min(4095, Math.round(ratioQ(def, g, STAT_SPEED) * speedMul)));
   // Too heavy to move, a flyer cannot take off either, and in the air is put down as one out of stamina is, not felled as a
   // bola fells it (shared/sim/character.ts). Encumbered, it cannot sprint or roll.
-  if (load >= 1) flags |= MF_ROOTED | MF_NO_SPRINT | (reg.flies[ents.kind[e]!] ? MF_NO_JUMP : 0);
+  // Greaves that work walk it instead, Sprint held, on the suit's reserve (shared/sim/character.ts MF_LADEN).
+  if (load >= 1) flags |= worn.greaves ? MF_LADEN | MF_NO_SPRINT | MF_NO_JUMP : MF_ROOTED | MF_NO_SPRINT | (reg.flies[ents.kind[e]!] ? MF_NO_JUMP : 0);
   else if (load >= HEAVY) {
     flags |= MF_NO_SPRINT;
     speed = Math.max(1, Math.round(speed * HEAVY_SPEED));
@@ -97,6 +99,28 @@ export function refreshMods(reg: Registry, ents: EntityStore, e: number, g: Geno
   // The server's flags are recomputed here. MF_WINDED belongs to the step and MF_DOWN to a fall (server/falls.ts): both are kept.
   ents.mflags[e] = (ents.mflags[e]! & (MF_WINDED | MF_DOWN)) | flags;
   return capacity;
+}
+
+/** What worn pieces do for what a body carries: times its capacity, and whether working greaves walk it when over. */
+export interface WornCarry {
+  times: number;
+  greaves: boolean;
+}
+const NO_WORN_CARRY: WornCarry = { times: 1, greaves: false };
+
+/** Only pieces not worn out count, as for the suit's jets (server/host.ts). Fills `out` and returns it. */
+export function wornCarry(reg: Registry, inv: Inventory, out: WornCarry): WornCarry {
+  out.times = 1;
+  out.greaves = false;
+  const first = inv.armor;
+  if (first < 0) return out;
+  for (let k = 0; k < ARMOR_SLOTS; k++) {
+    const s = first + k, item = inv.item[s]!;
+    if (item === 0 || inv.dur[s]! <= 0) continue;
+    if (reg.wearCarry[item]! > 0) out.times *= reg.wearCarry[item]!;
+    if (((reg.wearJet[item]! << k) & JET_GREAVES) !== 0) out.greaves = true;
+  }
+  return out;
 }
 
 export const CAUSE_STARVED = 1;

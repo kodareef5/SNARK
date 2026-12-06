@@ -4,7 +4,8 @@ import { JET_ARMS } from "../../content/vehicles/jet.ts";
 import { BTN_JUMP } from "../../shared/sim/character.ts";
 import { afterAll, expect, test } from "bun:test";
 import { CARD } from "../../client/core/ui/equipment-card.ts";
-import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_EQUIP, PACK_TRANSFER } from "../../client/core/ui/survivor-pack.ts";
+import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_EQUIP, PACK_TRANSFER, PACK_WEIGHT } from "../../client/core/ui/survivor-pack.ts";
+import { kilograms } from "../../client/core/ui/item-words.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -571,6 +572,8 @@ artTest("the client draws what is worn and held, and the hotbar and inventory sc
     for (const key of [PACK_BAG, PACK_BELT, PACK_EQUIP, PACK_TRANSFER, PACK_ARRANGE, CARD, KEY_INV_USE, KEY_INV_ACTION]) expect(f.find(key)?.interactive, `${name} ${key}`).toBe(true);
     expect(f.find(cell(slotOf("rifle")))!.interactive).toBe(true);
   }
+  // Each tile closes its name's line with its stack's weight.
+  expect(f.find(PACK_WEIGHT + slotOf("rifle"))!.text).toBe(`${kilograms(h.reg.weight[id("rifle")]!)} kg`);
   run(50);
   const choose = (slot: number): void => click(cell(slot));
   // Move, then the rifle: rounds put on it set its ammunition, and a scope put on it is fitted.

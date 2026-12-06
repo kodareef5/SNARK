@@ -1,9 +1,9 @@
 import { skinPart, ICON_SIZE } from "./skin.ts";
-import { K_BUTTON, type UiFrame } from "./nodes.ts";
+import { K_BUTTON, type UiFrame, type UiNode } from "./nodes.ts";
 import { S_HUD_HIT, S_WARNING } from "./style.ts";
 
 /** Three shared sprites per vital; only the foreground's source and destination rectangles change. */
-export function filledVital(f: UiFrame, key: number, kind: number, x: number, y: number, size: number, value: number, label: string, interactive: boolean, showWarning = true): void {
+export function filledVital(f: UiFrame, key: number, kind: number, x: number, y: number, size: number, value: number, label: string, interactive: boolean, showWarning = true): UiNode {
   const fraction = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
   const warning = kind === 5 || kind === 6 ? fraction > .8 : fraction < .2;
   const k = 3000000 + key * 4;
@@ -16,4 +16,5 @@ export function filledVital(f: UiFrame, key: number, kind: number, x: number, y:
   hit.label = `${label} ${Math.round(fraction * 100)}%`;
   hit.value = fraction;
   hit.interactive = interactive;
+  return hit;
 }

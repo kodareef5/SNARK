@@ -4,7 +4,7 @@ import { FLAG_BLUEPRINT, HOTBAR_SLOTS, QUALITY_MUL } from "../../../shared/sim/i
 import type { ClientSession } from "../session.ts";
 import { CARD } from "./equipment-card.ts";
 import { KEY_INV_ACTION, KEY_INV_HALF, KEY_INV_INFO, KEY_INV_SLOT, KEY_INV_TITLE, KEY_INV_USE } from "./inventory.ts";
-import { itemLabel } from "./item-words.ts";
+import { itemLabel, kilograms } from "./item-words.ts";
 import { fitText, K_BUTTON, K_INPUT, K_PANEL, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { S_INPUT, S_LABEL, S_SLOT, S_SWATCH, S_TITLE } from "./style.ts";
@@ -13,6 +13,8 @@ export const PACK_KEYS = 10000000;
 export const PACK_BAG = PACK_KEYS, PACK_BELT = PACK_KEYS+1, PACK_EQUIP = PACK_KEYS+2;
 export const PACK_SEARCH = PACK_KEYS+3, PACK_TRANSFER = PACK_KEYS+4;
 export const PACK_ARRANGE = PACK_KEYS+16;
+/** Each slot's stack weight on its tile, by slot, in the second half of the pack's keys (inventory.ts bands). */
+export const PACK_WEIGHT = PACK_KEYS+1600;
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export class SurvivorPack {
@@ -83,10 +85,11 @@ export class SurvivorPack {
     panelField(f,PACK_KEYS+7,x,y+header,w,bottom-y-header);
     panelWords(f,PACK_KEYS+8,x+pad,y+3*u,w*.54,this.arranging ? "CHOOSE A DESTINATION SLOT" : "PERSONAL INVENTORY","muted");
     panelWords(f,KEY_INV_TITLE,x+pad,y+27*u,w*.57-pad,"Survivor pack","title");
-    const load = s.carryWeight;
-    const weight = load ? load[0].toFixed(1)+" / "+load[1]+" kg" : inv.weight(reg).toFixed(1)+" kg";
-    panelWords(f,PACK_KEYS+9,x+w*.59,y+9*u,w*.41-pad,"Carry weight","muted");
-    panelWords(f,PACK_KEYS+10,x+w*.59,y+32*u,w*.41-pad,weight);
+    const load = s.carryWeight, over = !!load && load[1] > 0 && load[0] >= load[1];
+    const weight = load ? kilograms(load[0])+" / "+kilograms(load[1])+" kg" : kilograms(inv.weight(reg))+" kg";
+    panelWords(f,PACK_KEYS+9,x+w*.59,y+9*u,w*.41-pad,over ? "Overweight" : "Carry weight","muted");
+    const carried = panelWords(f,PACK_KEYS+10,x+w*.59,y+32*u,w*.41-pad,weight);
+    if (over) carried.panelClass += " panel-warn";
     const tabY = y+68*u, tabW = Math.min((w-2*pad)*.18,84*u);
     panelButton(f,PACK_BAG,x+pad,tabY,tabW,44*u,"Bag",true,!belt);
     panelButton(f,PACK_BELT,x+pad+tabW,tabY,tabW,44*u,"Hotbar",inv.hotbar>=0,belt);
@@ -114,7 +117,10 @@ export class SurvivorPack {
       }
       const badge = inv.flags[slot]!&FLAG_BLUEPRINT ? "BP" : "×"+inv.count[slot];
       panelWords(f,key+2,cx+cellW-39*u,cy+2*u,37*u,badge,"muted");
-      panelWords(f,PACK_KEYS+80+slot,cx+6*u,cy+cellH-24*u,cellW-12*u,fitText(name,cellW-12*u,S_LABEL));
+      // The stack's weight closes its name's line.
+      const kg = kilograms(reg.weight[id]!*inv.count[slot]!)+" kg", kgW = (kg.length*7.5+4)*u;
+      panelWords(f,PACK_WEIGHT+slot,cx+cellW-6*u-kgW,cy+cellH-24*u,kgW,kg,"muted");
+      panelWords(f,PACK_KEYS+80+slot,cx+6*u,cy+cellH-24*u,cellW-16*u-kgW,fitText(name,cellW-16*u-kgW,S_LABEL));
     });
     if (!slots.length) panelWords(f,PACK_KEYS+11,x+pad,gy+10*u,gridW,term ? "No matching items" : belt ? "Hotbar empty" : "Bag empty");
     if (item) {

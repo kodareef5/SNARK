@@ -117,7 +117,7 @@ export class InventoryScreen implements Screen {
   private readonly pack = new SurvivorPack();
   private readonly visit: ContainerVisit;
   private lastItem = -1;
-  readonly bands = [{ from: EQUIP_FROM, count: 65536 }, { from: STORED, count: STORE_END - STORED }, ...STATION_WORK_BANDS, { from: PACK_KEYS, count: 1600 }, { from: KEY_WRECK_HEADER, count: 9 }, { from: KEY_WRECK_STACK, count: 4 * 65536 }, { from: CARD, count: 100 }, { from: KEY_OPEN_ORDER, count: KEY_OPEN_SLOT + 300 - KEY_OPEN_ORDER }, { from: KEY_STATION_PANEL, count: KEY_STATION_SLOTS + 100 - KEY_STATION_PANEL }, { from: KEY_VEHICLE_SERVICE, count: KEY_INV_DYE + 3 * WARDROBE_SLOTS - KEY_VEHICLE_SERVICE }];
+  readonly bands = [{ from: EQUIP_FROM, count: 65536 }, { from: STORED, count: STORE_END - STORED }, ...STATION_WORK_BANDS, { from: PACK_KEYS, count: 3200 }, { from: KEY_WRECK_HEADER, count: 9 }, { from: KEY_WRECK_STACK, count: 4 * 65536 }, { from: CARD, count: 100 }, { from: KEY_OPEN_ORDER, count: KEY_OPEN_SLOT + 300 - KEY_OPEN_ORDER }, { from: KEY_STATION_PANEL, count: KEY_STATION_SLOTS + 100 - KEY_STATION_PANEL }, { from: KEY_VEHICLE_SERVICE, count: KEY_INV_DYE + 3 * WARDROBE_SLOTS - KEY_VEHICLE_SERVICE }];
   open = false;
   /** Take all, while it is still asking for stacks. */
   readonly taking = new TakeAll();
