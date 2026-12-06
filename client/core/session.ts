@@ -115,7 +115,7 @@ import {
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
-  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, GATHER_BROKE,
+  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
   OWN_OVERHEAD,
@@ -2760,6 +2760,8 @@ export class ClientSession {
       const health = node ? r.u8() : 0, refused = !!node && r.bool(), picked = !!node && r.bool();
       if (!r.overflow) this.strikes.push(tick, node, x, y, z, health, refused, picked);
       return;
+    } else if (kind === EVENT_HAND_PICK) {
+      ev.id = r.u16() * 65536 + r.u8();
     } else if (kind === EVENT_GAINED) {
       ev.item = r.varint(); ev.amount = r.varint();
     } else if (kind === EVENT_GATHER_NOTICE) {

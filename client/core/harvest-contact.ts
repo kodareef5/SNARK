@@ -1,5 +1,6 @@
 // The swing poses and the harvest ray share the contact tick. Only the owner receives yield and health.
 import { actElapsed, AnimState, ACT_PICK, ANIM_ACTION_SHIFT, PITCH_STEPS } from "../../shared/anim/pose.ts";
+import { EVENT_HAND_PICK, HARVEST_SEEN } from "../../shared/net/protocol.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { survivorKind } from "../../shared/sim/blockers.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
@@ -55,7 +56,18 @@ export class HarvestContact {
 
   private others(f: AppFrame): void {
     const r = f.remote, s = f.session, self = handleIndex(s.ownHandle);
-    if (this.app.governor.level > 0 || Math.floor(r.tick) === this.watchedAt) return;
+    if (this.app.governor.level > 0) return;
+    const field = s.nodeField;
+    for (let i = 0; field && i < s.events.length; i++) {
+      const ev = s.events[i]!;
+      if (ev.kind !== EVENT_HAND_PICK) continue;
+      const chunk = ev.id >>> 16, slot = ev.id & 65535, kind = field.standing(chunk, slot);
+      if (!kind) continue;
+      const table = field.store.chunks[chunk]!, x = table.x[slot]!, y = table.y[slot]!, z = table.z[slot]!;
+      const dx = f.bx - x, dz = f.bz - z, length = Math.hypot(dx, dz) || 1;
+      this.surface(f, ev.id, kind, 0, x, y, z, dx / length, 0, dz / length, false, true);
+    }
+    if (Math.floor(r.tick) === this.watchedAt) return;
     this.watchedAt = Math.floor(r.tick);
     if (r.tick >= this.cleaned + 30 || r.tick < this.cleaned) {
       for (const [id, at] of this.watched) if (Math.abs(r.tick - at) > 30) this.watched.delete(id);
@@ -66,7 +78,7 @@ export class HarvestContact {
       const action = (word >>> ANIM_ACTION_SHIFT) & 7;
       if ((action !== ACT_SWING && action !== ACT_PICK) || id === self || r.seat[i]) continue;
       const x = r.x[i]!, y = r.y[i]!, z = r.z[i]!, kind = r.kind[i]!;
-      if ((x - f.bx) ** 2 + (y - f.by) ** 2 + (z - f.bz) ** 2 > 1600 || !survivorKind(f.reg, kind)) continue;
+      if ((x - f.bx) ** 2 + (y - f.by) ** 2 + (z - f.bz) ** 2 > HARVEST_SEEN ** 2 || !survivorKind(f.reg, kind)) continue;
       const st = this.remotePose, held = r.gear[i * GEAR_COUNT + GEAR_HELD]!, w = f.reg.weapon[held] ?? FISTS;
       st.unpack(word, r.cue[i]!, r.emote[i]!, r.react[i]!);
       if ((st.action & 7) !== ACT_SWING || st.dead || st.out || st.sportGrip || w.kind === W_THROWN) continue;

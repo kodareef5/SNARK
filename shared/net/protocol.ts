@@ -959,6 +959,9 @@ export const EVENT_GAINED = eventKind();
 /** The owner's gather notice byte. A broken tool adds its item varint. */
 export const EVENT_GATHER_NOTICE = eventKind();
 export const GATHER_FULL = 0, GATHER_EMPTY = 1, GATHER_BROKE = 2;
+/** A nearby hand pick on a still-standing plant. A chunk u16 and slot u8 locate its leaves. */
+export const EVENT_HAND_PICK = eventKind();
+export const HARVEST_SEEN = 40;
 
 /** A removal older than this many ticks is sent as taken, without its cause. */
 export const REMOVAL_NEWS_TICKS = 60;

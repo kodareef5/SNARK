@@ -6,7 +6,7 @@ import type { CreatureHarvestFacet, ItemDef, NodeDef } from "../shared/content/d
 import { stanceEye } from "../shared/sim/character.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
 import { BitReader, BitWriter } from "../shared/net/codec.ts";
-import { EVENT_STRIKE, S_EVENT, S_NODES } from "../shared/net/protocol.ts";
+import { EVENT_HAND_PICK, EVENT_STRIKE, HARVEST_SEEN, S_EVENT, S_NODES } from "../shared/net/protocol.ts";
 import { Rng } from "../shared/rng.ts";
 import { GAME_HOUR_TICKS } from "../shared/sim/lazy.ts";
 import { leftAtPeriod } from "../shared/sim/breeding.ts";
@@ -163,6 +163,18 @@ export class Harvest {
     const y = ents.y[e]! + stanceEye(this.world.reg.move[ents.kind[e]!]!, ents.stance[e]!) + this.dir[1]! * t;
     if (this.hit(this.records.byPid.get(c.pid), chunk, index, true) !== true) return false;
     this.tellStrike(c, chunk, index, node, x, y, z, false, true);
+    const def = this.world.reg.defs[node];
+    if (def?.type === "node" && def.material === "plant" && this.field.standing(chunk, index)) {
+      const w = this.game.begin(S_EVENT);
+      w.u8(EVENT_HAND_PICK);
+      w.u16(chunk);
+      w.u8(index);
+      for (const other of this.game.clients) {
+        if (!other?.active || other.closed || other === c || other.ent < 0) continue;
+        const body = other.body;
+        if ((body.x - x) ** 2 + (body.y - y) ** 2 + (body.z - z) ** 2 <= HARVEST_SEEN ** 2) this.game.endOwn(other);
+      }
+    }
     return true;
   }
 
