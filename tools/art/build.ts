@@ -22,7 +22,7 @@ import { bindHash, buildPack, unpackMeshes, type SourceDetails, type SourceLod, 
 import type { Asset } from "./assets.ts";
 import { RAW, blender, withScratch } from "./blender.ts";
 import { convertBodies, convertClipLibraries } from "./human.ts";
-import { describe, materialsOf, type Described } from "./materials.ts";
+import { describe, glowAsSaid, materialsOf, type Described } from "./materials.ts";
 import type { CreatureAsset, PieceSpec, PiecesAsset, SkyAsset, WaterAsset } from "./spec.ts";
 
 export interface Built {
@@ -437,6 +437,10 @@ export function repack(file: Uint8Array, levels: boolean, asset?: Asset): Uint8A
   const spec = asset?.spec;
   const rigs = pack.header.rigs.map((r) => (spec?.kind === "creature" && r.id === asset!.id ? withMotion(withStatedZones(r, spec, faults), spec, pack.clips.clips, faults) : r));
   if (spec?.kind === "creature" && spec.materials) withLayers(meshes, asset as Asset & { spec: CreatureAsset }, palette, faults);
+  if (asset) {
+    const said = new Map(materialsOf(asset).map((d) => [d.id, d.spec]));
+    for (const m of meshes) if (m.materials) m.materials = m.materials.map((material) => glowAsSaid(material, said.get(material.id)));
+  }
   if (faults.length > 0) throw new Error(`${asset!.id}: ${faults.join("; ")}`);
   return buildPack(meshes, palette, pack.clips.clips, rigs, pack.header.details ? { header: pack.header.details, atlas: detailsAtlas(pack).slice() } : null, [], pack.header.finishes ?? []);
 }

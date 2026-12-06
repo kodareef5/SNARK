@@ -41,6 +41,16 @@ export function materialsOf(asset: Asset): Material[] {
   return Object.entries(named).map(([name, m]) => ({ name, id: m.id ?? `${asset.id}/${name}`, spec: m, dir: m.dir ?? asset.dir }));
 }
 
+/** A packed material with its flare and its glow and glass regions as its asset says them now (a repack, no Blender). */
+export function glowAsSaid(material: PackMaterial, spec: MaterialSpec | undefined): PackMaterial {
+  if (!spec) return material;
+  const { glowRegion: _glow, glassRegion: _glass, ...rest } = material;
+  return {
+    ...rest, flags: (material.flags & ~MATERIAL_FLARE) | (spec.flare ? MATERIAL_FLARE : 0),
+    ...(spec.glowRegion !== undefined ? { glowRegion: spec.glowRegion } : {}), ...(spec.glassRegion !== undefined ? { glassRegion: spec.glassRegion } : {}),
+  };
+}
+
 /** The picture files of a material, by what each is. A packed map of layers and masks made by hand are several. */
 export function pictureFiles(m: Material): Record<string, string> {
   const { base, normal, packed, regions, height, small, hurt, decay } = m.spec;
