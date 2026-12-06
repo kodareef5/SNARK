@@ -127,10 +127,10 @@ const ARMOR_MAKING: Readonly<Record<string, { level: number; cost: number | PerP
 // A used-up node grows back an hour after, as the reference game's metal rocks do; its wiki gives no other figure, and says
 // only that nodes are back after some hours where no survivor and nothing built is near.
 const REGROW = minutes(60);
-const TREE_YIELDS: NodeDef["yields"] = [{ item: "core:thatch", min: 2, max: 4 }, { item: "core:wood", min: 0, max: 1 }, { item: "core:wood", min: 1, max: 2, tool: true }];
+const TREE_YIELDS: NodeDef["yields"] = [{ item: "core:thatch", min: 2, max: 4, flat: true }, { item: "core:wood", min: 0, max: 1 }, { item: "core:wood", min: 1, max: 2, tool: true }];
 const ROCK_YIELDS: NodeDef["yields"] = [{ item: "core:stone", min: 1, max: 2 }, { item: "core:flint", min: 1, max: 2, tool: true }];
 const tree = (name: string, hits: number, half: NodeDef["half"], top: NonNullable<NodeDef["top"]>, size: NodeDef["size"], variants: NodeVariant[]): NodeDef => ({ type: "node", id: id(name), mesh: "box", color: 3, half, top, hits, respawnHours: REGROW, material: "wood", yields: TREE_YIELDS, xp: 1, size, variants });
-const plant = (name: string, color: number, hits: number, half: NodeDef["half"], yields: NodeDef["yields"], size: NodeDef["size"], variants: NodeVariant[]): NodeDef => ({ type: "node", id: id(name), mesh: "box", color, half, soft: true, hits, respawnHours: REGROW, yields, xp: 0.5, size, variants });
+const plant = (name: string, color: number, hits: number, half: NodeDef["half"], yields: NodeDef["yields"], size: NodeDef["size"], variants: NodeVariant[]): NodeDef => ({ type: "node", id: id(name), mesh: "box", color, half, soft: true, hits, respawnHours: REGROW, material: "plant", yields, xp: 0.5, size, variants });
 
 // What each kind grows as, with what is left of it used up, as the art's makers print them: `python3
 // assets/source/core/nodes/trees/content.py`, `bun assets/source/core/nodes/plants/facts.ts` and `python3
@@ -294,12 +294,12 @@ const NODES: NodeDef[] = [
   // a hit, times the pick's 3, a quarter of the ore it gives.
   { type: "node", id: id("metal_rock"), mesh: "box", color: 4, half: [1, 0.7, 0.9], hits: 15, respawnHours: REGROW, material: "stone", yields: [{ item: "core:stone", min: 1, max: 1 }, { item: "core:ore", min: 1, max: 3, tool: true }, { item: "core:obsidian", min: 0, max: 1, tool: true }], xp: 1, size: [0.75, 1.2], variants: METAL_ROCKS, footing: { reach: 4, fall: 1.95 } },
   // Berry bushes, their berries red. How many narcoberries each picking gives is chosen, as the wiki gives no figure.
-  plant("bush", 46, 4, [0.5, 0.4, 0.5], [{ item: "core:berry", min: 3, max: 6 }, { item: "core:fiber", min: 2, max: 5 }, { item: "core:narcoberry", min: 0, max: 2 }, { item: "core:stimberry", min: 0, max: 2 }], [0.8, 1.2], BUSHES),
+  plant("bush", 46, 4, [0.5, 0.4, 0.5], [{ item: "core:berry", min: 3, max: 6, flat: true }, { item: "core:fiber", min: 2, max: 5 }, { item: "core:narcoberry", min: 0, max: 2, flat: true }, { item: "core:stimberry", min: 0, max: 2, flat: true }], [0.8, 1.2], BUSHES),
   // Saw palmetto bears a few berries. A fern bears none.
-  plant("palmetto", 17, 4, [0.7, 0.5, 0.7], [{ item: "core:fiber", min: 3, max: 6 }, { item: "core:berry", min: 1, max: 3 }, { item: "core:narcoberry", min: 0, max: 1 }], [0.75, 1.25], PALMETTOS),
+  plant("palmetto", 17, 4, [0.7, 0.5, 0.7], [{ item: "core:fiber", min: 3, max: 6 }, { item: "core:berry", min: 1, max: 3, flat: true }, { item: "core:narcoberry", min: 0, max: 1, flat: true }], [0.75, 1.25], PALMETTOS),
   plant("fern", 7, 3, [0.45, 0.35, 0.45], [{ item: "core:fiber", min: 3, max: 6 }], [0.75, 1.3], FERNS),
   // Sea grape is a berry bush of the shore. Creeper, a mass of vine, gives fibre and nothing else.
-  plant("seagrape", 12, 4, [0.9, 0.8, 0.9], [{ item: "core:berry", min: 3, max: 6 }, { item: "core:fiber", min: 2, max: 4 }, { item: "core:narcoberry", min: 0, max: 2 }], [0.8, 1.2], SEAGRAPES),
+  plant("seagrape", 12, 4, [0.9, 0.8, 0.9], [{ item: "core:berry", min: 3, max: 6, flat: true }, { item: "core:fiber", min: 2, max: 4 }, { item: "core:narcoberry", min: 0, max: 2, flat: true }], [0.8, 1.2], SEAGRAPES),
   plant("creeper", 16, 3, [0.8, 0.6, 0.5], [{ item: "core:fiber", min: 4, max: 8 }], [0.8, 1.25], CREEPERS),
 ];
 

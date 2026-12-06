@@ -19,6 +19,11 @@ export const SEA_DRY = 0;
 export const SEA_UNDER = 1;
 export const SEA_EITHER = 2;
 
+/** The use key picks plants and soft resources such as clams. */
+export function handPickable(material: string | undefined): boolean {
+  return material === "plant" || material === undefined;
+}
+
 export interface NodeSpot {
   /** Content index, or 0 if the slot is empty on this map. */
   kind: number;

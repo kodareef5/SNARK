@@ -32,7 +32,7 @@ import type { Camera } from "../render/camera.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_LIT, DETAIL_PUFF, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, DETAIL_WAKE, GLOW_STEPS, MAX_DETAILS, SMOKE_STEPS, SPECKS_LEAST, SPECKS_MOST, type FramePacket } from "../render/packet.ts";
 import type { RemoteSample } from "../session.ts";
 import { footInWater, type WaterHit, type WaterHitReader, type WaterHitRing } from "../water-hits.ts";
-import { BREAK_CHIPS, BREAK_NEAR, BREAK_SHARE, breakEffects } from "./breaks.ts";
+import { BREAK_NEAR, BREAK_SHARE, breakEffects } from "./breaks.ts";
 import { GROUND_WATER, dustColour, groundAt } from "./ground.ts";
 import { Pool } from "./pool.ts";
 import { splashEffects } from "./water.ts";
@@ -227,7 +227,8 @@ export class Details {
     // A pack made before an effect could glow says nothing of it.
     const effects = (details?.effects ?? []).map((e) => (e.appear === undefined ? { ...e, glow: e.glow ?? 0, opacity: e.opacity ?? 1, thick: e.thick ?? false, stain: e.stain ?? false, appear: 0.08 } : e));
     this.pictures = details?.pictures ?? [];
-    this.treeDust = effects.findIndex(e => e.id.includes("dust") && e.colour !== "body" && e.pass === "blend");
+    const groundDust = effects.findIndex(e => e.id === "core:details/dust_ring");
+    this.treeDust = groundDust >= 0 ? groundDust : effects.findIndex(e => e.id.includes("dust") && e.colour !== "body" && e.pass === "blend");
     this.breakFirst = effects.length;
     const withBreaks = this.treeDust < 0 ? effects : effects.concat(breakEffects(this.pictures, effects[this.treeDust]!.pictures));
     this.effects = withBreaks.concat(splashEffects(this.pictures));
@@ -265,13 +266,9 @@ export class Details {
     );
   }
 
-  /** A landed tool shakes a few chips loose at the contact point. Their colour comes from the node. */
-  nodeStrike(kind: number, x: number, y: number, z: number, tick: number, due: number): void {
-    const node = this.reg.defs[kind];
-    if (node?.type !== "node" || !node.material) return;
-    const c = node.color * 4;
-    const colour = this.palette[c]! | (this.palette[c + 1]! << 8) | (this.palette[c + 2]! << 16);
-    this.breakBurst(BREAK_CHIPS, kind, x, y, z, NaN, tick, due, 0.22, 4, colour);
+  tint(slot: number): number {
+    const at = slot * 4;
+    return this.palette[at]! | (this.palette[at + 1]! << 8) | (this.palette[at + 2]! << 16);
   }
 
   /** A witnessed tree fracture reuses authored dust and the ordinary global particle/fill/distance budgets. */

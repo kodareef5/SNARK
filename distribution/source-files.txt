@@ -2957,6 +2957,8 @@ assets/source/core/details/pictures/dust_2.png
 assets/source/core/details/pictures/dust_3.png
 assets/source/core/details/pictures/dust_4.png
 assets/source/core/details/pictures/grit.png
+assets/source/core/details/pictures/harvest-preview.png
+assets/source/core/details/pictures/leaf.png
 assets/source/core/details/pictures/preview.png
 assets/source/core/details/pictures/ripple.png
 assets/source/core/details/pictures/source_art/drop.png
@@ -2970,6 +2972,7 @@ assets/source/core/details/pictures/source_art/qa_native_dust.png
 assets/source/core/details/pictures/source_art/qa_small_sizes.png
 assets/source/core/details/pictures/source_art/qa_water.png
 assets/source/core/details/pictures/source_art/ripple.png
+assets/source/core/details/pictures/splinter.png
 assets/source/core/events/ufo/tex/burnt_base.png
 assets/source/core/events/ufo/tex/burnt_height.png
 assets/source/core/events/ufo/tex/burnt_normal.png

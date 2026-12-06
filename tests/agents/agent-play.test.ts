@@ -142,9 +142,15 @@ test("harvest walks to a tree and cuts five wood with a hatchet, and picks a bus
   const picked = await p.call("harvest", { id: bush, wait_s: 50 });
   expect(picked).toMatchObject({ state: "done", node: "gone" });
   expect((picked.gathered as Record<string, number>).berry).toBeGreaterThanOrEqual(12);
+  expect((picked.gathered as Record<string, number>).fiber).toBeGreaterThanOrEqual(8);
   expect(p.h.host.harvest!.goneCount).toBe(1);
   expect(await p.call("harvest", { id: bush })).toEqual({ state: "refused", reason: `${bush} is used up, or was never there` });
   expect((await p.call("harvest", { id: "s65536" })).state).toBe("refused");
+  await p.typed("give sickle");
+  const next = ((await p.call("observe", { radius: 64 })).bush as [string][])[0]![0];
+  const reaped = await p.call("harvest", { id: next, tool: "sickle", until: { item: "fiber", count: 1 }, wait_s: 50 });
+  expect(reaped).toMatchObject({ state: "done", node: "standing" });
+  expect((reaped.gathered as Record<string, number>).fiber).toBeGreaterThanOrEqual(10);
   expect(p.h.host.items.audit()).toEqual([]);
 });
 

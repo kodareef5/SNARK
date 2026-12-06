@@ -19,7 +19,7 @@ go_to, harvest, attack, open, craft at a station, place, mount, carry, structure
 - Swimming at the surface costs no breath. go_to swims where that is the way.
 
 ## Gathering and crafting
-- harvest a tree with a hatchet for wood and thatch, a rock with a pick for stone and flint, a bush by hand for berries and fibre, a dead body for meat and hide.
+- harvest a tree with a hatchet for wood and thatch, a rock with a pick for stone and flint, a bush by hand for berries and fibre or with a sickle for extra fibre, a dead body for meat and hide.
 - snark://recipes lists what each thing takes, where it is made and whether you know it. craft with learn true spends engram points; they come with levels.
 
 ## Stations

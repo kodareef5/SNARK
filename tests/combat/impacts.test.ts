@@ -35,8 +35,8 @@ test("a punch on a dummy tells the puncher and a bystander which bone it struck,
     pilot.buttons = 0;
     h.run(800);
     expect(h.host.combat.hits).toBe(hits + 1);
-    expect(ada.strike?.node).toBe(0);
-    expect(bo.strike).toBeNull();
+    expect(ada.strikes.peek()?.node).toBe(0);
+    expect(bo.strikes.peek()).toBeNull();
     for (const who of [ada, bo]) {
       const seen = who.impacts.filter((im) => im.id === e);
       expect(seen.length).toBe(1);
@@ -47,6 +47,9 @@ test("a punch on a dummy tells the puncher and a bystander which bone it struck,
       expect(im.dz).toBeGreaterThan(0.9);
       expect(im.strength).toBeGreaterThan(0);
       expect(im.kind).toBe(IMPACT_MELEE);
+      expect(im.x).toBeCloseTo(0, 1);
+      expect(im.y!).toBeWithin(0.8, 1.65);
+      expect(im.z!).toBeWithin(-0.5, 0);
     }
   } finally { h.host.shutdown(); }
 });

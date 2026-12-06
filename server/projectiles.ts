@@ -1437,6 +1437,7 @@ export class Projectiles {
         const dy = ents.y[s.ent]! - y;
         if (dx * dx + dz * dz > PICKUP_REACH * PICKUP_REACH || dy < -1 || dy > 2.2 || !this.stands(s)) continue;
         if (items.mint(rec, s.ammo, 1) !== 1) continue;
+        c.gain(s.ammo, 1);
         ents.destroy(s.ent);
         stuck.splice(i--, 1);
         this.recovered++;

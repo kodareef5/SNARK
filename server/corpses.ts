@@ -950,7 +950,7 @@ export class Corpses {
 
   /** The yield of one blow on `b`, as `struck` gives it. Exposed for the tests that run it without a swing. */
   take(by: EntityRecord, b: Body, damage: number, tool: number): Take {
-    const { world, items, rules, lists, progression, death } = this.ctx;
+    const { world, items, rules, lists, progression } = this.ctx;
     const reg = world.reg;
     const def = reg.defs[b.kind] as SpeciesDef;
     const drops = def.drops ?? [];
@@ -996,8 +996,7 @@ export class Corpses {
       let got = 0;
       let bagged = 0;
       if (n > 0 && item !== 0) {
-        got = items.mint(by, item, n, 0, 0, -1, "harvest");
-        if (got < n && death) bagged = death.overflow(by, item, n - got);
+        ({ got, bagged } = items.harvest(by, item, n));
         if (got + bagged > 0) items.bus.after(HARVEST, { pid: by.pid, node: reg.ids[b.kind]!, item: reg.ids[item]!, n: got + bagged });
       }
       last.got.push(got);

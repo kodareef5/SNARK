@@ -15,17 +15,18 @@ test("each blow on a tree or rock reports its surface point only to the gatherer
     const land = (): number => {
       let count = 0;
       const run = (ms: number): void => h.run(ms, () => {
-        if (!owner.strike) return;
-        expect(owner.strike.node).toBe(expectedKind);
+        const strike = owner.strikes.peek();
+        if (!strike) return;
+        expect(strike.node).toBe(expectedKind);
         const e = h.ent(owner), ents = h.world.ents;
-        const dx = owner.strike.x - ents.x[e]!, dy = owner.strike.y - (ents.y[e]! + 1.62), dz = owner.strike.z - ents.z[e]!;
+        const dx = strike.x - ents.x[e]!, dy = strike.y - (ents.y[e]! + 1.62), dz = strike.z - ents.z[e]!;
         const distance = Math.hypot(dx, dy, dz);
         expect(distance).toBeGreaterThan(0);
         expect(distance).toBeLessThanOrEqual(2.21);
         const along = (dx * Math.sin(pilot.yaw) + dz * Math.cos(pilot.yaw)) * Math.cos(pilot.pitch) + dy * Math.sin(pilot.pitch);
         expect(along / distance).toBeGreaterThan(0.99);
         count++;
-        owner.strike = null;
+        owner.strikes.shift();
       });
       pilot.buttons = BTN_PRIMARY;
       run(290);
@@ -45,7 +46,7 @@ test("each blow on a tree or rock reports its surface point only to the gatherer
       expect(harvest.field.standing(node!.chunk, node!.index)).toBe(0);
       expect(land()).toBe(0);
     }
-    expect(witness.strike).toBeNull();
+    expect(witness.strikes.peek()).toBeNull();
   } finally {
     h.host.shutdown();
   }

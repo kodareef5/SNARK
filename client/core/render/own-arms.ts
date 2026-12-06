@@ -4,6 +4,10 @@
 // or stance.
 // Only what this client draws of itself: the server and every other client keep the shared pose.
 
+import { TICK_RATE } from "../../../shared/coords.ts";
+import { clamp } from "../../../shared/math/scalar.ts";
+import { ARM_POSES } from "./arm-poses.ts";
+import { caughtStrikeTick, hasContact, strikeBounce, type StrikeContact } from "./strike-contact.ts";
 import { toward } from "../../../shared/anim/ik.ts";
 import { reach } from "../../../shared/anim/limb-pose.ts";
 import { PoseBuilder } from "../../../shared/anim/pose-builder.ts";
@@ -11,13 +15,13 @@ import { blendPose, type Pose } from "../../../shared/anim/clip.ts";
 import { B_FINGERS_L, B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN } from "../../../shared/anim/human.ts";
 import { WIND_TICKS, actElapsed, castShare, castTick, holdsBall, smooth, swingShare, type AnimState } from "../../../shared/anim/pose.ts";
 import { poseSportArms } from "../../../shared/anim/sport-throw.ts";
-import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_AT, S_BEND, S_CURL, S_EYE, S_JOIN, S_LEFT, S_POLE, S_RIGHT, S_ROLL, gripRotation, poseArm, sampleMove, strikeMove, type EyeFrame, type Move } from "../../../shared/anim/strikes.ts";
+import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_AT, S_BEND, S_CURL, S_EYE, S_EYE_HAFT, S_EYE_EDGE, TOOL_HOLDS, S_JOIN, S_LEFT, S_POLE, S_RIGHT, S_ROLL, gripRotation, poseArm, sampleMove, strikeMove, type ArmKey, type EyeFrame, type Move } from "../../../shared/anim/strikes.ts";
 import { reactAge } from "../../../shared/anim/reactions.ts";
 import { seatEyeKeys } from "../../../shared/anim/seat-eye.ts";
 import { seatMovePhase } from "../../../shared/anim/seat-phase.ts";
 import { quatAxis, quatMul, quatNormalize, quatRotate, quatUnrotate } from "../../../shared/math/quat.ts";
 import type { Camera } from "./camera.ts";
-import { JET_FIST, MODE_WALK } from "../../../shared/sim/character.ts";
+import { JET_FIST, MODE_WALK, STANCE_CROUCH } from "../../../shared/sim/character.ts";
 import { ACT_EQUIP, ACT_SWING, EQUIP_TICKS, HOLD_HANDS, HOLD_TOOL, SWING_TICKS } from "../../../shared/sim/weapon.ts";
 
 /** Metres a carried hand rides up and down, and side to side, with a full stride; and the speed it rides that far at. */
@@ -123,6 +127,99 @@ export class PunchGuard {
   }
 }
 
+/** A critically damped spring stepped in animation ticks. */
+class Spring {
+  value = 0;
+  rate = 0;
+
+  step(goal: number, dt: number, frequency: number): void {
+    const offset = this.value - goal, fall = Math.exp(-frequency * dt);
+    const drift = this.rate + frequency * offset;
+    this.value = goal + (offset + drift * dt) * fall;
+    this.rate = (this.rate - frequency * drift * dt) * fall;
+  }
+
+  reset(value: number): void {
+    this.value = value;
+    this.rate = 0;
+  }
+}
+
+const HOLD_FIELDS = [S_EYE, S_EYE_HAFT, S_EYE_EDGE] as const;
+const MAX_SWAY = 1.5 * Math.PI / 180;
+
+/** The tool follows the feet and trails the turn of its owner's eye. */
+export class ToolCarry {
+  private last = -Infinity;
+  private ground = true;
+  private lastYaw = 0;
+  private lastPitch = 0;
+  private fallSpeed = 0;
+  private readonly speed = new Spring();
+  private readonly crouch = new Spring();
+  private readonly air = new Spring();
+  private readonly landing = new Spring();
+  private readonly yaw = new Spring();
+  private readonly pitch = new Spring();
+  private readonly row = new Float64Array(9);
+
+  step(st: AnimState, tick: number, speed: number, yaw: number, pitch: number, vy: number): void {
+    const dt = tick - this.last, crouch = st.stance === STANCE_CROUCH ? 1 : 0, air = st.grounded ? 0 : 1;
+    if (dt < 0 || dt > TICK_RATE / 2) {
+      this.speed.reset(speed); this.crouch.reset(crouch); this.air.reset(air);
+      this.landing.reset(0); this.yaw.reset(0); this.pitch.reset(0);
+    } else if (dt > 0) {
+      this.speed.step(speed, dt, .40);
+      this.air.step(air, dt, .45);
+      this.crouch.step(crouch, dt, .65);
+      if (!this.ground && st.grounded) this.landing.rate -= .05 * Math.E * .65 * clamp(this.fallSpeed / 7, 0, 1);
+      this.landing.step(0, dt, .65);
+      const dy = yaw - this.lastYaw;
+      this.yaw.step(clamp(-Math.atan2(Math.sin(dy), Math.cos(dy)) / dt, -MAX_SWAY, MAX_SWAY), dt, .7);
+      this.pitch.step(clamp(-(pitch - this.lastPitch) / dt, -MAX_SWAY, MAX_SWAY), dt, .7);
+    }
+    this.last = tick; this.lastYaw = yaw; this.lastPitch = pitch;
+    this.ground = st.grounded;
+    this.fallSpeed = st.grounded ? 0 : -vy;
+  }
+
+  private blend(key: ArmKey, share: number): void {
+    if (share <= 0) return;
+    const row = this.row, at = key.eye!, haft = key.eyeHaft ?? key.haft!, edge = key.eyeEdge ?? key.edge!;
+    for (let i = 0; i < 3; i++) {
+      row[i]! += (at[i]! - row[i]!) * share;
+      row[i + 3]! += (haft[i]! - row[i + 3]!) * share;
+      row[i + 6]! += (edge[i]! - row[i + 6]!) * share;
+    }
+  }
+
+  apply(out: Float64Array, phase: number, share: number): void {
+    if (share <= 0) return;
+    const h = TOOL_HOLDS, speed = this.speed.value;
+    const walk = smooth(speed / 1.4), run = smooth((speed - 1.5) / 3), sprint = smooth((speed - 4.6) / 2.6);
+    this.blend(h.idle, 1); this.blend(h.walk, walk); this.blend(h.run, run); this.blend(h.sprint, sprint);
+    this.blend(h.crouch, this.crouch.value); this.blend(h.air, this.air.value);
+    const ground = 1 - this.air.value, step = Math.sin(phase * Math.PI * 2) * walk * ground;
+    const breath = Math.sin(this.last * (Math.PI / (2 * TICK_RATE))) * (1 - walk) * ground;
+    const row = this.row;
+    row[0]! += RIDE_SIDE * step;
+    row[1]! += Math.sin(phase * 4 * Math.PI) * RIDE_UP * walk * ground + .004 * breath + this.landing.value;
+    row[2]! += step * (.012 + .048 * run) * (1 - .7 * this.crouch.value);
+    const pitch = this.pitch.value + step * (.035 + .09 * run);
+    const roll = .5 * Math.PI / 180 * breath + .65 * this.yaw.value;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(this.yaw.value), sy = Math.sin(this.yaw.value);
+    const cr = Math.cos(roll), sr = Math.sin(roll);
+    for (let field = 0; field < HOLD_FIELDS.length; field++) {
+      const i = field * 3, j = HOLD_FIELDS[field]!;
+      const x = row[i]!, y = cp * row[i + 1]! + sp * row[i + 2]!, z = cp * row[i + 2]! - sp * row[i + 1]!;
+      const side = cy * x + sy * z;
+      out[j]! += (cr * side - sr * y - out[j]!) * share;
+      out[j + 1]! += (sr * side + cr * y - out[j + 1]!) * share;
+      out[j + 2]! += (cy * z - sy * x - out[j + 2]!) * share;
+    }
+  }
+}
+
 /** Below this pitch the right forearm can point opposite its rest axis during the catch. */
 const BALL_PITCH = -Math.PI / 9;
 const forearm = new Float64Array(4), swing = new Float64Array(4), along = new Float64Array(3);
@@ -156,7 +253,7 @@ function downwardBallArm(b: PoseBuilder, move: Move, pitch: number): void {
  * any. The eye is `eyeY` over the body's origin and `ahead` of it, pitched `pitch` radians up; `phase` and `speed` are
  * its gait's.
  */
-export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, ahead: number, pitch: number, phase: number, speed: number, guard?: PunchGuard, rest = HUMAN.rest, halfFov = 35 * Math.PI / 180, aspect = 16 / 9): boolean {
+export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, ahead: number, pitch: number, phase: number, speed: number, guard?: PunchGuard, rest = HUMAN.rest, halfFov = 35 * Math.PI / 180, aspect = 16 / 9, tool?: ToolCarry, contact?: StrikeContact): boolean {
   const act = st.action & 7, hold = st.action >>> 3;
   const bare = hold === HOLD_HANDS;
   const fist = bare && !(st.jet && st.jetMode === JET_FIST);
@@ -170,7 +267,8 @@ export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, a
   }
   const ball = holdsBall(st);
   if (!canPose || (!fist && hold !== HOLD_TOOL && !ball)) return false;
-  const e = actElapsed(st, tick);
+  const hit = hasContact(st, tick, contact) ? contact : null;
+  const e = actElapsed(st, hit ? caughtStrikeTick(tick, hit) : tick);
   // A ball's swing is its cast, played over the whole act.
   const at = act === ACT_SWING ? (ball ? castTick(st, e) : e) : 0;
   const swing = act !== ACT_SWING ? null : ball ? BALL_CAST_MOVE : strikeMove(hold, st.pick, (st.actionStart & 1) !== 0);
@@ -180,6 +278,19 @@ export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, a
   if (right <= 0 && left <= 0) return false;
   const move = swing ?? (fist ? strikeMove(HOLD_HANDS, false, false)! : ball ? BALL_CARRY_MOVE : CARRY_MOVE);
   sampleMove(move, swing ? at : 0, sample);
+  if (hold === HOLD_TOOL) {
+    tool?.apply(sample, phase, 1 - k);
+    if (hit) {
+      const reach = clamp(hit.strikeDistance, .35, .65) - .46;
+      sample[S_EYE + 2]! += reach * smooth((8.2 - e) / 2.3);
+      const angle = strikeBounce(tick, hit), c = Math.cos(angle), s = Math.sin(angle);
+      for (let i = 1; i < HOLD_FIELDS.length; i++) {
+        const j = HOLD_FIELDS[i]!, up = sample[j + 1]!, ahead = sample[j + 2]!;
+        sample[j + 1] = c * up + s * ahead;
+        sample[j + 2] = c * ahead - s * up;
+      }
+    }
+  }
   if (wind) {
     let held = (tick - st.actionStart) % 256;
     if (held < 0) held += 256;
@@ -188,7 +299,7 @@ export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, a
     sample[S_RIGHT + S_EYE + 1]! -= 0.07 * c;
     sample[S_RIGHT + S_EYE + 2]! -= 0.16 * c;
   }
-  const ride = Math.min(1, speed / RIDE_SPEED) * (st.grounded ? 1 : 0);
+  const ride = hold === HOLD_TOOL ? 0 : Math.min(1, speed / RIDE_SPEED) * (st.grounded ? 1 : 0);
   const aperture = Math.tan(halfFov) / Math.tan(35 * Math.PI / 180);
   eye.width = Math.min(1, aperture * aspect / (16 / 9));
   eye.height = Math.min(1, aperture);
@@ -215,3 +326,5 @@ function arm(pose: Pose, from: Pose, share: number, first: number, to: number, f
   blendPose(pose, pose, from, share, prop, prop + 1);
   blendPose(pose, pose, from, share, tips, tips + 1);
 }
+
+ARM_POSES.code = { ownArms, ownSeatArms, PunchGuard, ToolCarry };

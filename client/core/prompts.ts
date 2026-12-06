@@ -2,6 +2,7 @@
 // server casts it: at what was built, at the bodies near, at a node. What it is on is kept here for the keys' rows
 // (keys.ts) to act on; the server's answer is the one that counts.
 
+import { handPickable } from "../../shared/world/nodes.ts";
 import { holdIsVehicle, holdWord } from "../../shared/sim/loot.ts";
 import { CMD_STRUCT, RESULT_OK, RESULT_SEARCHED } from "../../shared/net/protocol.ts";
 import { CUE_DEAD, CUE_HELD, CUE_OUT } from "../../shared/anim/pose.ts";
@@ -530,11 +531,11 @@ export class Prompts implements FramePart {
     // Aimed at nothing, E steps onto a free board of the tribe nearby, as after a fall (server/urban.ts nearbyBoard).
     if (node < 0 && struck !== HIT_STRUCTURE && s.tribe.team !== 0 && DASH_CODE.code?.nearbyBoard(reg, r, s.tribe.team, ox, s.own.y, oz)) return "E  ride skateboard";
     if (node < 0 || !s.nodeField) return "";
-    // A node without a material is a bush, picked with the use key. Trees and rocks are struck. What is left of a used-up one is neither.
+    // The use key can pick a plant with any tool in hand.
     const def = reg.defs[s.nodeField.standing(Math.floor(node / 65536), node & 0xffff)];
     if (def?.type !== "node") return "";
     const what = def.id.slice(def.id.indexOf(":") + 1).replaceAll("_", " ");
-    if (def.material === undefined) return `E  pick ${what}`;
+    if (handPickable(def.material)) return `E  pick ${what}`;
     const weapon = reg.weapon[s.own.held];
     if (!s.weaponsAllowed || s.own.glide !== 0 || (weapon && weapon.kind !== W_MELEE)) return "";
     const reach = reg.reach[weapon ? s.own.held : s.own.kind]!;

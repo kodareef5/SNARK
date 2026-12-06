@@ -30,7 +30,7 @@ import { hashBytes } from "../shared/hash.ts";
 import { SURFACE_BUILT } from "../shared/net/rockets.ts";
 import { LoopbackNet, type LoopbackEnd } from "../shared/net/loopback.ts";
 import { BitReader } from "../shared/net/codec.ts";
-import { KEY_BYTES, S_CHUNK } from "../shared/net/protocol.ts";
+import { EVENT_GAINED, EVENT_STRIKE, KEY_BYTES, S_CHUNK, S_EVENT } from "../shared/net/protocol.ts";
 import { defaultLook } from "../shared/anim/look.ts";
 import { nodeForms, scatterNodes, type NodeSpot } from "../shared/world/nodes.ts";
 import { parsePack } from "../shared/pack/pack.ts";
@@ -385,6 +385,17 @@ section("Everyone working: 100 players striking nodes and moving items");
   const quiet = host.game.clients.map((c) => (c ? (c.conn as LoopbackEnd).bytesSent : 0));
   const botOf = new Map(bots.map((b) => [b.end.peer as unknown, b]));
   commitTimes.length = 0;
+  let gainBytes = 0, strikeBytes = 0;
+  const restore = host.game.clients.flatMap(c => {
+    if (!c) return [];
+    const send = c.conn.send.bind(c.conn);
+    c.conn.send = (ch, data) => {
+      if (data[0] === S_EVENT && data[1] === EVENT_GAINED) gainBytes += data.byteLength + 1;
+      if (data[0] === S_EVENT && data[1] === EVENT_STRIKE) strikeBytes += data.byteLength + 1;
+      send(ch, data);
+    };
+    return [() => { c.conn.send = send; }];
+  });
   const hitsBefore = harvest.hits;
   const [toldBefore, goneBefore] = [harvest.told, harvest.goneCount];
   const commandsBefore = host.game.stats.commands;
@@ -396,7 +407,12 @@ section("Everyone working: 100 players striking nodes and moving items");
       if (!c?.active || c.ent < 0) continue;
       // Strike the first node in the body's own chunk.
       const table = harvest.field.store.chunks[c.chunk];
-      if (table) for (let slot = 0; slot < table.high; slot++) if (table.kind[slot] !== 0 && harvest.strike(c, c.chunk, slot)) break;
+      if (table) for (let slot = 0; slot < table.high; slot++) {
+        const node = harvest.field.standing(c.chunk, slot);
+        if (!node || !harvest.strike(c, c.chunk, slot)) continue;
+        harvest.tellStrike(c, c.chunk, slot, node, table.x[slot]!, table.y[slot]!, table.z[slot]!, false, false);
+        break;
+      }
       const rec = host.records.byPid.get(c.pid);
       const bot = botOf.get(c.conn);
       if (rec?.inv && bot) {
@@ -407,6 +423,9 @@ section("Everyone working: 100 players striking nodes and moving items");
   }
   work.sort((a, b) => a - b);
   commitTimes.sort((a, b) => a - b);
+  for (const undo of restore) undo();
+  record("gains per worker", gainBytes / seconds / host.game.playerCount, "B/s");
+  record("strike confirmations per worker", strikeBytes / seconds / host.game.playerCount, "B/s");
   record("node hits landed", harvest.hits - hitsBefore, "");
   record("commands run", host.game.stats.commands - commandsBefore, "");
   record("tick time, median", percentile(work, 0.5), "ms", 8);

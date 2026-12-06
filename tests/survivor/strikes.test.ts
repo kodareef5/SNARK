@@ -149,6 +149,16 @@ artTest("a carried tool changes the right arm alone", () => {
   }
 });
 
+artTest("a carried tool follows the right arm through the running stride", () => {
+  const runner = state(HOLD_TOOL, -1), idle = state(HOLD_TOOL, -1);
+  runner.speed = 8;
+  runner.stride = idle.stride = 0;
+  const phase = coreAnim().strideRate(runner);
+  const forward = striker(runner, 0), back = striker(runner, .5 / phase);
+  expect(forward[2]! - back[2]!).toBeGreaterThan(.10);
+  expect(striker(idle, 0)[2]!).toBeCloseTo(striker(idle, .5 / phase)[2]!, 1);
+});
+
 test("every move starts and ends where its hold rests", () => {
   const first = new Float64Array(SAMPLE), last = new Float64Array(SAMPLE), carry = new Float64Array(SAMPLE), ball = new Float64Array(SAMPLE);
   sampleMove(MOVES.get("human/tool_carry")!, 0, carry);

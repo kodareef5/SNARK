@@ -606,7 +606,7 @@ export class Combat {
     // A bite across a shell its biter does not pass is refused.
     if (this.fields.table.rows > 0 && this.walled(by, ents.x[e]!, ents.y[e]! + world.reg.bodyHeight[ents.kind[e]!]! * 0.5, ents.z[e]!, point[0], point[1], point[2])) return;
     const hits = this.hits;
-    this.land(src, target, zone, point[0], point[1], point[2], 0, undefined, !ongoing);
+    this.land(src, target, zone, point[0], point[1], point[2], 0, undefined, !ongoing, -1, !ongoing);
     if (!ongoing && this.hits > hits && this.last.damage > 0 && !this.last.killed) this.onCreatureHit.emit(by, target, attack, mode);
   }
 
@@ -619,7 +619,7 @@ export class Combat {
       type: DAMAGE_TYPES.indexOf(attack.type), quality: 1, draw: 1,
       attack: statOf(world.reg.defs[by.kind] as SpeciesDef, by.genome, STAT_MELEE, 1),
       torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, pierce: mode?.pierce ?? attack.pierce ?? 0,
-    }, ref, point[0], point[1], point[2]);
+    }, ref, point[0], point[1], point[2], 1, true);
   }
 
   /** A blow nobody's session swings: a creature's bite, or a flown body's (`punch` the charge of its flying punch, or -1). */
@@ -694,37 +694,32 @@ export class Combat {
     src.pierce = 0;
     const wears = item !== 0 && reg.uses[item]! > 0;
     let landed = false;
-    let node = 0;
     if (body >= 0) {
       // Harvest damage is the blow's damage as the attacker's melee and the weapon's quality make it, times the server's rule.
       landed = corpses!.struck(rec, body, src.base * src.quality * src.attack * this.ctx.rules.num(c ? "PlayerHarvestingDamageMultiplier" : "DinoHarvestingDamageMultiplier"), item);
       if (wears) items.wear(rec, slot, 1);
     } else if (target >= 0) {
       const t = this.t;
-      this.land(src, target, this.zone, ox + d[0]! * t, oy + d[1]! * t, oz + d[2]! * t, t, undefined, true, this.panel);
+      this.land(src, target, this.zone, ox + d[0]! * t, oy + d[1]! * t, oz + d[2]! * t, t, undefined, true, this.panel, true);
       landed = true;
       if (wears) items.wear(rec, slot, 1);
     } else if (what === HIT_NODE && harvest) {
       const chunk = Math.floor(ref / 65536), index = ref & 0xffff;
       if (c) {
-        node = harvest.field.standing(chunk, index);
-        landed = harvest.struck(c, chunk, index);
+        const node = harvest.field.standing(chunk, index);
+        const result = harvest.struck(c, chunk, index);
+        if (result) harvest.tellStrike(c, chunk, index, node, ox + d[0]! * worldT, oy + d[1]! * worldT, oz + d[2]! * worldT, result === "pick", false);
       } else if (gathers === "berries") harvest.browse(rec, chunk, index);
     } else if (what === HIT_STRUCTURE) {
       landed = true;
-      const damage = this.hitStructure(src, ref, ox + d[0]! * worldT, oy + d[1]! * worldT, oz + d[2]! * worldT);
+      const damage = this.hitStructure(src, ref, ox + d[0]! * worldT, oy + d[1]! * worldT, oz + d[2]! * worldT, 1, true);
       if (damage > 0 && wears) items.wear(rec, slot, 1);
     } else if (what === HIT_NONE && field >= 0) this.strikeField(field, src, 1, false, ox + d[0]! * shell, oy + d[1]! * shell, oz + d[2]! * shell);
     if (c && landed) {
       const game = this.ctx.game, w = game.begin(S_EVENT);
       w.u8(EVENT_STRIKE);
       w.u32(world.tick);
-      w.varint(node);
-      if (node !== 0) {
-        w.f32(ox + d[0]! * worldT);
-        w.f32(oy + d[1]! * worldT);
-        w.f32(oz + d[2]! * worldT);
-      }
+      w.varint(0);
       game.endOwn(c);
     }
   }
@@ -1387,7 +1382,7 @@ export class Combat {
   }
 
   /** `far` is metres from where `src` came. The harm applies to the body as it is now, even when the hit was judged at an earlier tick. */
-  land(src: Source, target: number, zone: number, x: number, y: number, z: number, far: number, impact?: CorpseImpact, present = true, panel = -1): void {
+  land(src: Source, target: number, zone: number, x: number, y: number, z: number, far: number, impact?: CorpseImpact, present = true, panel = -1, melee = false): void {
     const { world, records, items, survival, creatures, buffs } = this.ctx;
     const ents = world.ents;
     const reg = world.reg;
@@ -1496,7 +1491,7 @@ export class Combat {
     }
 
     if (play && vkind === this.survivor && src.sport && !killed) this.onSportImpact(target, src.sport, spared ? null : by);
-    this.impact(src, target, taken, killed, x, y, z, impact, play);
+    this.impact(src, target, taken, killed, x, y, z, impact, play, melee);
     if (!present && !killed) return;
     const game = this.ctx.game;
     const shown = Math.min(65535, Math.max(taken > 0 ? 1 : 0, Math.round(taken)));
@@ -1541,7 +1536,7 @@ export class Combat {
    * it hit, where one did, the way it came, and how hard, so that every watcher sees the place struck snap back from it
    * (client/core/render/impact-springs.ts). Bounded to IMPACTS_PER_TICK a client, the weakest left out.
    */
-  private impact(src: Source, target: number, taken: number, killed: boolean, x: number, y: number, z: number, crash?: CorpseImpact, play = false): void {
+  private impact(src: Source, target: number, taken: number, killed: boolean, x: number, y: number, z: number, crash?: CorpseImpact, play = false, melee = false): void {
     const { world, game } = this.ctx;
     const ents = world.ents;
     const aimed = this.aimedAt === target;
@@ -1559,7 +1554,7 @@ export class Combat {
       kind = IMPACT_VEHICLE;
     } else if (aimed) {
       dx = this.ray[0]!; dy = this.ray[1]!; dz = this.ray[2]!;
-      kind = src.type === DMG_MELEE ? IMPACT_MELEE : IMPACT_SHOT;
+      kind = melee ? IMPACT_MELEE : IMPACT_SHOT;
     } else {
       dx = ents.x[target]! - src.x; dy = 0; dz = ents.z[target]! - src.z;
       kind = src.type === DMG_EXPLOSIVE ? IMPACT_BLAST : IMPACT_MELEE;
@@ -1576,6 +1571,7 @@ export class Combat {
     const fraction = src.sport ? src.sport.balance / 9 : taken / IMPACT_FULL;
     const strength = Math.min(255, Math.max(1, Math.round(fraction * 255)));
     const bone = src.sport?.bone ?? (aimed ? this.aimedBone : -1);
+    const flesh = melee && !world.reg.vehicle[ents.kind[target]!];
     const tick = world.tick;
     for (const c of game.clients) {
       if (!c?.active || c.closed) continue;
@@ -1593,12 +1589,18 @@ export class Combat {
       w.u8(Math.round(Math.asin(dy) / (Math.PI / 2) * 127) & 255);
       w.u8(strength);
       w.bits(kind, 2);
+      w.bool(flesh);
+      if (flesh) {
+        w.sbits(Math.max(-128, Math.min(127, Math.round((x - ents.x[target]!) * 8))), 8);
+        w.sbits(Math.max(-128, Math.min(127, Math.round((y - ents.y[target]!) * 8))), 8);
+        w.sbits(Math.max(-128, Math.min(127, Math.round((z - ents.z[target]!) * 8))), 8);
+      }
       game.endOwn(c);
     }
   }
 
   /** `src`, times `share`, lands on the structure `ref` at (x, y, z). Returns the damage done. */
-  hitStructure(src: Source, ref: number, x: number, y: number, z: number, share = 1): number {
+  hitStructure(src: Source, ref: number, x: number, y: number, z: number, share = 1, melee = false): number {
     const { world, buffs, rules } = this.ctx;
     const structs = world.structs;
     const t = structs.chunks[Math.floor(ref / 65536)];
@@ -1631,7 +1633,10 @@ export class Combat {
     const [kind, owner] = [world.reg.ids[t.kind[slot]!]!, t.owner[slot]!];
     if (bus.n[DAMAGE] !== 0 && hit.rule !== 0) hit.rule *= this.asked("structure", ref, kind, owner, src.by, src.item, type, ZONE_NONE);
     resolveDamage();
-    if (!(harm.health > 0)) return 0;
+    if (!(harm.health > 0)) {
+      if (melee) this.builtHit(src.by, x, y, z, 0, false, placed || t.kind[slot]!, true);
+      return 0;
+    }
     const before = t.hp[slot]!;
     // What the attacker is told it struck: a city piece as the map placed it, whatever form it has or is about to lose.
     const was = t.kind[slot]!;
@@ -1675,12 +1680,12 @@ export class Combat {
           this.blastSurfaceZ = z + push.z;
         }
       }
-    } else this.builtHit(src.by, x, y, z, done, left === 0, struck);
+    } else this.builtHit(src.by, x, y, z, done, left === 0, struck, melee);
     return done;
   }
 
   /** Tells `by`'s client that it did `done` to what is built at (x, y, z), and whether that destroyed any of it (EVENT_HIT). */
-  private builtHit(by: EntityRecord | null, x: number, y: number, z: number, done: number, gone: boolean, struck: number): void {
+  private builtHit(by: EntityRecord | null, x: number, y: number, z: number, done: number, gone: boolean, struck: number, melee = false): void {
     const ac = by ? this.clientOf(by.pid) ?? this.controllingRider(by) : null;
     if (!ac) return;
     const w = this.ctx.game.begin(S_EVENT);
@@ -1689,10 +1694,11 @@ export class Combat {
     w.f32(y);
     w.f32(z);
     w.bits(ZONE_NONE, 4);
-    w.u16(Math.min(65535, Math.max(1, Math.round(done))));
+    w.u16(Math.min(65535, Math.max(done > 0 ? 1 : 0, Math.round(done))));
     w.bool(gone);
     w.bool(false);
     w.u16(struck);
+    w.bool(melee);
     this.ctx.game.endOwn(ac);
   }
 

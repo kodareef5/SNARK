@@ -9,6 +9,7 @@ import { Camera } from "../../client/core/render/camera.ts";
 import { FramePacket } from "../../client/core/render/packet.ts";
 import { STRIKE_NODE, STRIKE_SHELL } from "../../client/core/shots.ts";
 import { STRIKES_A_FRAME, STRIKES_A_SECOND, STRIKE_PARTICLES, ShotStrikes } from "../../client/core/shot-strikes-late.ts";
+import { BLOWS_A_SECOND } from "../../client/core/impacts-late.ts";
 import { madeBy } from "../../shared/net/made.ts";
 import { MADE_METAL, MADE_STONE, MADE_THATCH, MADE_UNKNOWN, MADE_WOOD, SURFACE_AIR, SURFACE_BODY, SURFACE_BUILT, SURFACE_GROUND, SURFACE_VEHICLE, SURFACE_WATER } from "../../shared/net/rockets.ts";
 import { nodeForms } from "../../shared/world/nodes.ts";
@@ -169,4 +170,71 @@ test("a structure's and a node's material says what it is made of, on either sid
   expect(["core:mat_thatch", "core:mat_wood", "core:mat_stone", "core:zzzzzzmat_concrete", "core:mat_metal", "core:zzzzzzmat_sheet", "wood", "stone", undefined].map(madeBy))
     .toEqual([MADE_THATCH, MADE_WOOD, MADE_STONE, MADE_STONE, MADE_METAL, MADE_METAL, MADE_WOOD, MADE_STONE, MADE_UNKNOWN]);
   expect(madeBy((reg.defs[id("half_wall_wood")] as { material?: string }).material)).toBe(MADE_WOOD);
+});
+
+test("wood, plants and stone shed cutouts and dust in the node's colour", () => {
+  const r = range();
+  const effects = pack.header.details!.effects;
+  const pool = r.details.pool;
+  for (const [name, part, least, most, puffs] of [
+    ["tree", "splinters", 5, 8, 2], ["bush", "leaves", 6, 10, 1], ["rock", "stone_chips", 4, 6, 2],
+  ] as const) {
+    const kind = id(name), node = reg.defs[kind]!;
+    if (node.type !== "node") throw new Error(name);
+    const before = pool.count;
+    r.strikes.blow(kind, 0, X, 1, Z + 2, 0, 0, -1, 10, true);
+    const chips = pool.count - before - puffs;
+    expect(chips).toBeGreaterThanOrEqual(least);
+    expect(chips).toBeLessThanOrEqual(most);
+    for (let i = before; i < pool.count; i++) {
+      expect(effects[pool.effect[i]!]!.id).toBe(`core:details/${i - before < chips ? part : "hit_dust"}`);
+      expect(pool.z[i]!).toBeLessThanOrEqual(Z + 2);
+    }
+    const tint = pack.palette.slice(node.color * 4, node.color * 4 + 3);
+    expect(r.colour(before).every((c, i) => Math.abs(c - tint[i]!) < Math.max(2, tint[i]! * .19))).toBe(true);
+  }
+});
+
+test("every third pick strike throws short sparks, with more for metal", () => {
+  for (const [tool, least, most] of [["pick", 1, 2], ["pick_metal", 2, 4]] as const) {
+    const r = range();
+    for (let i = 1; i <= 3; i++) {
+      const pool = r.details.pool, start = pool.count;
+      r.strikes.blow(id("rock"), id(tool), X, 1, Z + 2, 0, 0, -1, i * 400, true);
+      const sparks = r.details.effectOf("core:details/blast_sparks");
+      const count = pool.effect.slice(start, pool.count).filter(e => e === sparks).length;
+      expect(count).toBeGreaterThanOrEqual(i === 3 ? least : 0);
+      expect(count).toBeLessThanOrEqual(i === 3 ? most : 0);
+    }
+  }
+});
+
+test("the blow cap keeps room for the local player and drops remote work first", () => {
+  const r = range();
+  const tree = id("tree");
+  const hit = (own: boolean, ms: number): boolean => r.strikes.blow(tree, 0, X, 1, Z + 2, 0, 0, -1, ms, own);
+  for (let i = 0; i < 50; i++) hit(false, 0);
+  expect(r.strikes.blows).toBeGreaterThan(0);
+  expect(r.strikes.blows).toBeLessThan(BLOWS_A_SECOND);
+  expect(hit(true, 0)).toBe(true);
+  for (let i = 0; i < 50; i++) hit(true, 999);
+  expect(r.strikes.blows).toBe(BLOWS_A_SECOND);
+  expect(hit(false, 1000)).toBe(true);
+  const base = tierOf("medium");
+  const cut = range({ ...base, details: { ...base.details, share: base.details.share / 2 } });
+  expect(cut.strikes.blow(tree, 0, X, 1, Z + 2, 0, 0, -1, 0, false)).toBe(false);
+  expect(cut.strikes.blow(tree, 0, X, 1, Z + 2, 0, 0, -1, 0, true)).toBe(true);
+});
+
+test("a hundred blows allocate no objects per impact", () => {
+  const r = range(), kind = id("tree");
+  const hit = (i: number): void => {
+    r.details.pool.count = 0;
+    r.strikes.blow(kind, 0, X, 1, Z + 3, 0, 0, -1, i * 500, false);
+  };
+  for (let i = 0; i < 100; i++) hit(i);
+  const before = heapStats().objectCount;
+  for (let i = 100; i < 200; i++) hit(i);
+  expect(heapStats().objectCount - before).toBeLessThan(20);
+  expect(r.strikes.blows).toBe(200);
 });

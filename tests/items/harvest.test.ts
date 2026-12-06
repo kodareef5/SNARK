@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ClientSession } from "../../client/core/session.ts";
+import { BitReader } from "../../shared/net/codec.ts";
+import { EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_STRIKE, GATHER_BROKE, GATHER_EMPTY, GATHER_FULL, S_EVENT } from "../../shared/net/protocol.ts";
 import { SWING_TICKS } from "../../shared/sim/weapon.ts";
 import { WorldStore } from "../../server/persist/store.ts";
 import { CMD_CRAFT, CMD_LEARN, CMD_REPAIR, CMD_SPEND, RESULT_DENIED, RESULT_INVALID, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
@@ -146,6 +148,124 @@ test("a tree used up and grown back is told past the largest near field a tier h
   h.run(300);
   expect(harvest.goneCount).toBe(0);
   expect(watchers.map(seen)).toEqual([[kind, tree.form], [kind, tree.form], [kind, tree.form]]);
+});
+
+test("a refused swing rustles a plant and sickles reap extra fiber", () => {
+  const { h, s, pilot, have, harvest, items, rec, id } = setup();
+  const c = h.client(s)!;
+  const strikes: [health: number, refused: boolean, picked: boolean][] = [];
+  const gained: [item: number, n: number][] = [], notices: number[] = [];
+  const send = c.conn.send.bind(c.conn);
+  c.conn.send = (channel, data) => {
+    const r = new BitReader(data);
+    if (r.u8() === S_EVENT) {
+      const event = r.u8();
+      if (event === EVENT_STRIKE) {
+        r.u32();
+        if (r.varint()) {
+          r.f32(); r.f32(); r.f32();
+          strikes.push([r.u8(), r.bool(), r.bool()]);
+        }
+      } else if (event === EVENT_GAINED) gained.push([r.varint(), r.varint()]);
+      else if (event === EVENT_GATHER_NOTICE) {
+        const reason = r.u8();
+        notices.push(reason);
+        if (reason === GATHER_BROKE) expect(r.varint()).toBe(id("core:sickle_stone"));
+      }
+    }
+    send(channel, data);
+  };
+  const bush = nodesOf(h, "core:bush", 256, 256).find((b) => standFacing(h, s, pilot, b, 1.4))!;
+  const swing = () => holdSwing(h, pilot, 1, SWING_TICKS);
+  swing();
+  expect(strikes).toEqual([[255, true, false]]);
+  expect(gained).toEqual([]);
+  expect(harvest.hits).toBe(0);
+  for (const [name, power] of [["sickle_stone", 3], ["sickle", 5]] as const) {
+    h.say(s, `give ${name}`);
+    const slot = takeInHand(h, s, id(`core:${name}`), power === 3 ? 0 : 1);
+    if (power === 3) items.setDur(rec, slot, 1);
+    const fiber = have("core:fiber"), berry = have("core:berry");
+    gained.length = 0;
+    swing();
+    const extra = have("core:fiber") - fiber;
+    expect(extra).toBeGreaterThanOrEqual(2 * power);
+    expect(extra % power).toBe(0);
+    expect(have("core:berry") - berry).toBeLessThanOrEqual(6);
+    expect(gained).toContainEqual([id("core:fiber"), extra]);
+    expect(strikes.at(-1)).toEqual([power === 3 ? 191 : 128, false, false]);
+  }
+  expect(notices).toEqual([GATHER_BROKE]);
+  harvest.field.store.chunks[bush.chunk]!.hp[bush.index] = 1;
+  const pick = () => {
+    pilot.buttons = BTN_USE;
+    h.run(120);
+    pilot.buttons = 0;
+    h.run(180);
+  };
+  pick();
+  expect(strikes.at(-1)).toEqual([0, false, true]);
+  pick();
+  expect(notices).toEqual([GATHER_BROKE, GATHER_EMPTY]);
+  gained.length = 0;
+  const fiber = id("core:fiber");
+  items.harvest(rec, fiber, 2);
+  items.harvest(rec, fiber, 3);
+  h.run(100);
+  expect(gained).toEqual([[fiber, 5]]);
+  h.host.shutdown();
+});
+
+test("a full bag drops the harvest at the owner's feet and reports it once", () => {
+  const { h, s, id, items, rec, pilot } = setup();
+  const c = h.client(s)!, inv = items.inv(rec);
+  const bush = nodesOf(h, "core:bush", 256, 256).find((b) => standFacing(h, s, pilot, b, 1.4));
+  expect(bush).toBeDefined();
+  const fiber = id("core:fiber"), berry = id("core:berry");
+  items.mint(rec, fiber, items.table.stack[fiber]! - 1);
+  items.mint(rec, id("core:waterskin"), inv.bag);
+  const start = inv.total(fiber), marks: number[] = [];
+  const send = c.conn.send.bind(c.conn);
+  c.conn.send = (ch, data) => {
+    const r = new BitReader(data);
+    if (r.u8() === S_EVENT && r.u8() === EVENT_GATHER_NOTICE) marks.push(r.u8());
+    send(ch, data);
+  };
+  pilot.buttons = BTN_USE;
+  h.run(200);
+  pilot.buttons = 0;
+  const bags = [...h.host.records.byPid.values()].filter((r) => r.kind === id("core:bag"));
+  expect(bags).toHaveLength(1);
+  const bag = bags[0]!, ents = h.world.ents;
+  expect([bag.x, bag.z]).toEqual([ents.x[c.ent], ents.z[c.ent]]);
+  expect(inv.total(fiber) - start).toBe(1);
+  expect(bag.inv!.total(fiber)).toBeGreaterThanOrEqual(1);
+  expect(bag.inv!.total(berry)).toBeGreaterThanOrEqual(3);
+  expect(items.minted[fiber]! - start).toBe(bag.inv!.total(fiber) + 1);
+  expect(marks).toEqual([GATHER_FULL]);
+  const large = items.table.stack[fiber]! * bag.inv!.bag * 5;
+  expect(items.harvest(rec, fiber, large)).toEqual({ got: 0, bagged: large });
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("hatchets keep the hand's thatch roll and multiply wood", () => {
+  function fell(axe: boolean) {
+    const { h, s, have, pilot, id } = setup();
+    if (axe) {
+      h.say(s, "give hatchet");
+      takeInHand(h, s, id("core:hatchet"));
+    }
+    const tree = nodesOf(h, "core:tree", 256, 256).find((b) => standFacing(h, s, pilot, b));
+    expect(tree).toBeDefined();
+    holdSwing(h, pilot, 1, SWING_TICKS);
+    const result = { thatch: have("core:thatch"), wood: have("core:wood") };
+    h.host.shutdown();
+    return result;
+  }
+  const fist = fell(false), axe = fell(true);
+  expect(axe.thatch).toBe(fist.thatch);
+  expect(axe.wood).toBeGreaterThan(fist.wood);
 });
 
 test("a pick gets three times the stone and flint besides, wears with each hit, and breaks; a bush is picked, not struck", () => {

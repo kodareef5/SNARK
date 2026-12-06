@@ -8,7 +8,7 @@
 // so light with no surface (DETAIL_GLOW) is added over what is behind it, in the same draw as the dust that hides it.
 
 import { STREET_GLSL } from "./street-finish.ts";
-import { CELL } from "../../../shared/pack/details.ts";
+import { CELL, CELL_INDEX, CELL_RA, CELL_GB } from "../../../shared/pack/details.ts";
 import { AIR } from "./atmosphere.ts";
 import { FADE_ORDER } from "./hand.ts";
 import { FIRE_BLOOMS, UNGRADED } from "./fire-light.ts";
@@ -66,12 +66,13 @@ out vec3 vRel, vBulge;
 out vec2 vUv, vCorner;
 flat out vec3 vA, vB, vNormal, vLens;
 flat out float vShows, vGrey, vFloor, vHalf, vShade;
-flat out uint vFlags;
+flat out uint vFlags, vChannels;
 ${lit ? SMOKE_SHADE : ""}${FIELD_COORDS_GLSL}void main() {
   vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
   float width = iMisc.y == ${DETAIL_GLASS}u && c.y > 0.0 ? iFloor : 1.0;
   vec3 p = iMiddle + c.x * width * iAcross + c.y * iAlong;
-  float cell = float(iMisc.x);
+  float cell = float(iMisc.x & ${CELL_INDEX}u);
+  vChannels = iMisc.x & ${CELL_GB | CELL_RA}u;
   vUv = (vec2(mod(cell, uCells), floor(cell / uCells)) + vec2(c.x, -c.y) * 0.5 + 0.5) / uCells;
   vRel = p;
   vCorner = c;
@@ -176,7 +177,7 @@ const INS = `in vec3 vRel, vBulge;
 in vec2 vUv, vCorner;
 flat in vec3 vA, vB, vNormal;
 flat in float vShows, vGrey, vFloor, vHalf, vShade;
-flat in uint vFlags;
+flat in uint vFlags, vChannels;
 `;
 
 /** Area coverage of blades swept around their axle: chord / circumference, with softened roots/tips. */
@@ -502,7 +503,11 @@ ${SWEEP_LIGHT}  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
   if (lamp || rotor) {
     vec3 s = pool ? pooled(vCorner) : lamp ? lampOf(vCorner) : rotorOf(vCorner, vGrey);
     t = vec4(s.z, s.y, 0.0, s.x);
-  } else t = texture(uDetails, vUv);
+  } else {
+    t = texture(uDetails, vUv);
+    if (vChannels == ${CELL_RA}u) t.gb = vec2(0.0);
+    if (vChannels == ${CELL_GB}u) t = vec4(t.g, 0.0, 0.0, t.b);
+  }
   float a = covers(t.a) * (vFlags == ${DETAIL_SHADED_POOL}u ? poolShade(vRel, vLens, uint(vFloor + 0.5)) : 1.0);
   if (a < 0.004) discard;
   vec3 v = -normalize(vRel);

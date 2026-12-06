@@ -1,6 +1,7 @@
 // What an agent sees in place of a picture: the floor about it as a square of letters, north up, and the nearest things by id.
 // On the ground the letters are judged as the ground's way finder judges it; on a floor, at the storey the body stands on.
 
+import { handPickable } from "../shared/world/nodes.ts";
 import { ownIndex, type ClientSession, type RemoteSample } from "../client/core/session.ts";
 import type { NodeDef, PropDef } from "../shared/content/defs.ts";
 import type { Registry } from "../shared/content/registry.ts";
@@ -320,5 +321,5 @@ export function observe(session: ClientSession, remote: RemoteSample, radius = 3
 }
 
 function letterOf(def: NodeDef): number {
-  return def.material === undefined ? BUSH : def.material === "wood" ? TREE : ROCK;
+  return handPickable(def.material) ? BUSH : def.material === "wood" ? TREE : ROCK;
 }

@@ -258,21 +258,20 @@ export class Death {
     let given = 0;
     const last = this.lying(rec.pid, this.bag, x, y, z, 2);
     if (last) {
-      given += items.mint(last, item, n, 0, 0, -1, "harvest");
+      given += items.storeYield(last, item, n);
       if (given > 0) {
         this.renew(last);
         this.show(last);
       }
     }
-    // A bag of ten stacks holds a 50x server's blow: four new ones are more than enough.
-    for (let k = 0; k < 4 && given < n; k++) {
+    while (given < n) {
       const bag = records.create(this.bag, "bag");
       bag.x = x;
       bag.z = z;
       const ground = world.hf.heightAt(x, z);
       bag.y = ground > y ? ground : y;
       bag.expiresAt = world.tick + this.lifetime(this.bag);
-      const got = items.mint(bag, item, n - given, 0, 0, -1, "harvest");
+      const got = items.storeYield(bag, item, n - given);
       if (got === 0) {
         records.delete(bag.pid);
         break;

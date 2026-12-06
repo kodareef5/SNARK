@@ -1,6 +1,7 @@
 // The effects' code, kept out of the script a page waits for before its first frame (effects-load.ts says when it is
 // asked for and what stands in until then). Tests and tools import it up front.
 
+import "./render/own-arms.ts";
 import { EFFECTS_CODE, type SceneParts, type SceneEffects } from "./effects-load.ts";
 import { Blasts } from "./render/blasts.ts";
 import { DamageNumbers } from "./render/damage-numbers.ts";
@@ -14,6 +15,8 @@ import { Splashes } from "./render/splashes.ts";
 import { BreakEffects } from "./break-effects.ts";
 import { Rubble } from "./render/passes/rubble.ts";
 import { Falling } from "./rubble.ts";
+import { HarvestContact } from "./harvest-contact.ts";
+import { HarvestHud } from "./hud/harvest.ts";
 import { Shots } from "./shots.ts";
 import { TreeFalls } from "./tree-fall.ts";
 import { WaterHits } from "./water-bodies.ts";
@@ -37,4 +40,4 @@ function sceneEffects(s: SceneParts): SceneEffects {
 }
 
 LATE.screens = { vertex: FACE_VERTEX, fragment: FACE_FRAGMENT };
-EFFECTS_CODE.code = { Shots, WaterHits, BreakEffects, Falling, sceneEffects };
+EFFECTS_CODE.code = { HarvestContact, HarvestHud, Shots, WaterHits, BreakEffects, Falling, sceneEffects };

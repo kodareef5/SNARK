@@ -878,7 +878,7 @@ export const MARKER_DEATH = 1;
 /**
  * Kinds of S_EVENT, each after a u8 naming it.
  * HIT, to the attacker: position (3 x f32), zone 4 bits, damage u16, killed 1 bit, armor stopped some 1 bit.
- *   Zone NONE adds the struck structure kind u16 (its map kind for a city piece, 0 for a body).
+ *   Zone NONE adds the struck structure kind u16 (its map kind for a city piece, 0 for a body). A structure adds one melee bit.
  * HURT, to the victim: damage u16, the side it came from (u8, 256ths of a turn, as a facing), zone 4 bits, and
  *   whether the side is shown 1 bit (0 for a silenced shot, whose side is then sent as 0: planning/reference/weapons-plan.md, M10).
  * DEATH, to the victim: the HURT fields, then killer name string, weapon content index u16 (0 for bare hands), distance u16 (tenths of a metre).
@@ -918,7 +918,8 @@ export const EVENT_BALL = eventKind();
  * IMPACT, to clients within IMPACT_HEARD of a body a blow landed on, at most IMPACTS_PER_TICK a tick each:
  * the body's handle u32, the bone the blow's ray hit u8 (255 for none: a blast, a bite or a car), the way the blow went as a
  * facing u8 (256ths of a turn) and a pitch s8 (127ths of a quarter turn, up positive), how hard u8 (255 for IMPACT_FULL
- * damage or more), and its kind 2 bits (IMPACT_). Every watcher's draw of that body snaps back from it
+ * damage or more), its kind 2 bits (IMPACT_) and a flesh-contact bit. Flesh adds 3 x s8 from the feet in eighths of a metre.
+ * Every watcher's draw of that body snaps back from it
  * (client/core/render/impact-springs.ts); it changes nothing the server judges.
  */
 export const EVENT_IMPACT = eventKind();
@@ -953,11 +954,19 @@ export const SHOT_HEARD = 260;
  * it later is told then. Its blast says its number.
  */
 export const EVENT_ROCKET = eventKind();
-/** A survivor's own swing landed: server tick u32, node kind varint (0 for other targets), then world position (3 x f32) for a node. */
+/** The owner's contact tick and node kind. A node adds its point, remaining health byte, refused bit and hand-pick bit. */
 export const EVENT_STRIKE = eventKind();
 /** Item, contact position, normal speed in eighths of a metre per second and body flag. */
 export const EVENT_SPORT_CONTACT = eventKind();
 export const EVENT_CRASH = eventKind();
+/** The owner's item and amount gained this tick, both varints. */
+export const EVENT_GAINED = eventKind();
+/** The owner's gather notice byte. A broken tool adds its item varint. */
+export const EVENT_GATHER_NOTICE = eventKind();
+export const GATHER_FULL = 0, GATHER_EMPTY = 1, GATHER_BROKE = 2;
+/** A nearby hand pick on a still-standing plant. A chunk u16 and slot u8 locate its leaves. */
+export const EVENT_HAND_PICK = eventKind();
+export const HARVEST_SEEN = 40;
 
 /** A removal older than this many ticks is sent as taken, without its cause. */
 export const REMOVAL_NEWS_TICKS = 60;

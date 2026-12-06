@@ -97,10 +97,12 @@ const ARMS: Def[] = [
   ...made("pick_metal", "Metal pick", 20, 6, 1, 5, [["ingot", 1], ["wood", 1], ["hide", 10]], "smithy"),
   { type: "item", class: "weapon", id: id("hatchet_metal"), label: "metal hatchet", stack: 1, weight: 2, color: 2, tool: { on: "wood", power: 5, uses: 533 }, weapon: { kind: "melee", damage: 40, type: "melee", uses: 533, mesh: id("hatchet_metal"), hold: "tool" } },
   ...made("hatchet_metal", "Metal hatchet", 20, 6, 1, 5, [["ingot", 8], ["wood", 1], ["hide", 10]], "smithy", ["hatchet"]),
+  // The starter sickle follows the stone hatchet's power and durability.
+  { type: "item", class: "weapon", id: id("sickle_stone"), label: "stone sickle", stack: 1, weight: 1, color: 5, tool: { on: "plant", power: 3, uses: 60 }, weapon: { kind: "melee", damage: 20, type: "melee", uses: 60, mesh: id("sickle"), hold: "tool" } },
+  ...making("sickle_stone", "Stone sickle", 2, 3, 1, 3, [["flint", 1], ["wood", 1], ["thatch", 10]], 1.6),
   // Metal Sickle: weight 2, melee 50, durability 40 (what a use costs is not given: the metal tools' 533 uses); 18 ingots,
-  // 4 wood and 16 hide at the smithy; level 30, 12 points, after the metal hatchet and pick. It strikes. That it reaps
-  // fibre from plants is not built.
-  { type: "item", class: "weapon", id: id("sickle"), label: "metal sickle", stack: 1, weight: 2, color: 2, weapon: { kind: "melee", damage: 50, type: "melee", uses: 533, mesh: id("sickle"), hold: "tool" } },
+  // 4 wood and 16 hide at the smithy; level 30, 12 points, after the metal hatchet and pick.
+  { type: "item", class: "weapon", id: id("sickle"), label: "metal sickle", stack: 1, weight: 2, color: 2, tool: { on: "plant", power: 5, uses: 533 }, weapon: { kind: "melee", damage: 50, type: "melee", uses: 533, mesh: id("sickle"), hold: "tool" } },
   ...made("sickle", "Metal sickle", 30, 12, 1, 5, [["ingot", 18], ["wood", 4], ["hide", 16]], "smithy", ["hatchet_metal", "pick_metal"]),
   // Electric Prod: weight 6, melee 1 and 400 torpor a strike, and it is spent by one; 120 polymer, 130 ingots, 120
   // electronics, 70 paste, 120 crystal and 15 AnglerGel at the fabricator in 5 s; level 95, 60 points. Charging it again

@@ -56,6 +56,8 @@ export interface SceneParts {
 }
 
 export interface EffectsCode {
+  readonly HarvestContact: typeof import("./harvest-contact.ts").HarvestContact;
+  readonly HarvestHud: typeof import("./hud/harvest.ts").HarvestHud;
   readonly Shots: typeof Shots;
   readonly WaterHits: typeof WaterHits;
   readonly BreakEffects: typeof BreakEffects;

@@ -3,8 +3,8 @@
 // CMD_TAKE. Thrown at a survivor, it strikes them once.
 import { expect, test } from "bun:test";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
-import type { BitWriter } from "../../shared/net/codec.ts";
-import { BOX_SELF, CMD_MOVE, CMD_SELECT, CMD_TAKE, CMD_THROW, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
+import { BitReader, type BitWriter } from "../../shared/net/codec.ts";
+import { BOX_SELF, CMD_MOVE, CMD_SELECT, CMD_TAKE, CMD_THROW, EVENT_GAINED, S_EVENT, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
 import { GEAR_COUNT, GEAR_HELD } from "../../shared/sim/entities.ts";
 import { inFlight } from "../../shared/sim/loose-flight.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
@@ -79,12 +79,22 @@ test("a pistol thrown flies, is seen in flight, lies flat as a bag showing it, a
   const k = [...seen.kind.subarray(0, seen.count)].indexOf(id("bag"));
   expect(seen.gear[k * GEAR_COUNT + GEAR_HELD]).toBe(id("pistol"));
   // Out of reach it is not taken; walked to, it is, whole, and the bag is gone.
+  const gains: number[][] = [];
+  for (const [index, s] of [ada, bo].entries()) {
+    const c = h.client(s)!, forward = c.conn.send.bind(c.conn);
+    c.conn.send = (ch, data) => {
+      const r = new BitReader(data);
+      if (r.u8() === S_EVENT && r.u8() === EVENT_GAINED) gains.push([index, r.varint(), r.varint()]);
+      forward(ch, data);
+    };
+  }
   expect(send(CMD_TAKE, (w) => w.u32(e))).toBe(RESULT_INVALID);
   h.say(ada, `tp ${(ents.x[e]! - 1).toFixed(2)} ${ents.z[e]!.toFixed(2)}`);
   h.run(300);
   expect(send(CMD_TAKE, (w) => w.u32(e))).toBe(RESULT_OK);
   expect(items.inv(rec).item.includes(id("pistol"))).toBe(true);
   expect(bags().length).toBe(0);
+  expect(gains).toEqual([[0, id("pistol"), 1]]);
   expect(items.audit()).toEqual([]);
 });
 

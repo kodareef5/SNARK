@@ -17,7 +17,7 @@ import { CreatureContacts } from "./creature-combat.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
 
 import { withContent, type Registry } from "../shared/content/registry.ts";
-import { CHOOSE_ARRIVED, CHOOSE_DIED, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_NAME, CMD_OPEN, CMD_COMPANION, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_TRIBE, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
+import { CHOOSE_ARRIVED, CHOOSE_DIED, GATHER_BROKE, GATHER_EMPTY, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_NAME, CMD_OPEN, CMD_COMPANION, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_TRIBE, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
 import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
@@ -815,6 +815,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const spawnVehicle = (id: string, x: number, z: number, ownerTeam = 0, yaw = 0, start: VehicleStart = {}): number => parkVehicle(id, x, z, ownerTeam, yaw, "admin", start);
   const containers = new Containers({ world, game, records, items });
   const death = new Death({ world, game, records, items, survival, creatures, persistence, deadlines, rules, bus, containers });
+  items.spillHarvest = (rec, item, n) => death.overflow(rec, item, n);
   containers.emptied = (box) => death.remove(box);
   const progression = new Progression(world, records, items, deadlines);
   progression.rules = rules;
@@ -1468,6 +1469,15 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const voice = new Voice({ game, muted: (listener, speaker) => chat.muted(listener.name, speaker.name), everywhere: () => rules.on("globalVoiceChat") }, (out) => void crypto.getRandomValues(out));
   /** Lingering bodies are not counted. */
   const sessionOf = (pid: number) => game.clients.find((c) => c?.active && !c.closed && c.pid === pid) ?? null;
+  items.onGained = (rec, item, n) => sessionOf(rec.pid)?.gain(item, n);
+  items.onFull = (rec) => {
+    const c = sessionOf(rec.pid);
+    if (c) c.gatherFull = true;
+  };
+  items.onToolBroke = (rec, item) => {
+    const c = sessionOf(rec.pid);
+    if (c) game.gatherNotice(c, GATHER_BROKE, item);
+  };
   function notice(pid: number, text: string): void {
     const to = sessionOf(pid);
     if (to) game.sendText(to, TEXT_NOTICE, text);
@@ -1670,7 +1680,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   buffs.onChange = (rec) => refreshBody(rec);
   const use = new Use({ world, game, records, items, survival, buffs });
   // E with nothing else to use picks a bush, else drinks the water the survivor stands in.
-  containers.onUse.on((c) => void (harvest?.pick(c) || use.drink(c)));
+  containers.onUse.on((c) => {
+    const picked = harvest?.pick(c);
+    if (picked === "empty") game.gatherNotice(c, GATHER_EMPTY);
+    else if (!picked) use.drink(c);
+  });
   if (harvest) {
     if (persistence) {
       if (!loaded!.fresh) for (const row of persistence.store.loadBlobs(harvest.tag)) harvest.decode(row.chunk, row.data);
@@ -3303,6 +3317,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // Each session's feeds, just before its snapshot, and what follows the view it was sent.
     { replicate: (c) => motion.sync(c) },
     { replicate: (c) => syncOwn(own, c) },
+    { replicate: (c) => game.syncGains(c) },
     ...(harvest ? [{ replicate: (c: Client) => harvest.sync(c) }] : []),
     { replicate: (c) => tactical.sync(c) },
     { replicate: (c) => sight.sync(c) },

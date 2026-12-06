@@ -25,8 +25,7 @@ export interface ArmKey {
   /** Where the elbow bends toward. */
   pole?: V;
   /**
-   * A hand on a tool: the way its haft runs from the grip to the head. Its striking side leads the knuckles, so it faces
-   * the way the forearm points, as near as the haft lets it; `edge` is added to that way, to lean it.
+   * A hand on a tool: the direction from grip to head. The edge points toward the cutting side.
    */
   haft?: V;
   edge?: V;
@@ -40,6 +39,7 @@ export interface ArmKey {
   eye?: V;
   /** Direction of the haft in the first-person view. */
   eyeHaft?: V;
+  eyeEdge?: V;
 }
 
 export interface Key {
@@ -63,9 +63,10 @@ export const S_EDGE = 9;
 export const S_ROLL = 12;
 export const S_CURL = 13;
 export const S_EYE = 14;
-const S_EYE_HAFT = 17;
+export const S_EYE_HAFT = 17;
 export const S_BEND = 20;
-const ARM = 21;
+export const S_EYE_EDGE = 21;
+const ARM = 24;
 export const S_RIGHT = 0;
 export const S_LEFT = ARM;
 export const S_TWIST = 2 * ARM;
@@ -104,8 +105,8 @@ const LEFT_PASSES = 4;
 const FOREARM_SHARE = 0.65;
 
 const ARM_REST: Readonly<Record<Side, ArmKey>> = {
-  [-1]: { at: [-0.27, 0.95, 0.03], pole: [-0.5, -0.3, -1], haft: [0, 0.6, 0.8], edge: [0, -0.1, 0.1], roll: 20, curl: 0.3 },
-  [1]: { at: [0.27, 0.95, 0.03], pole: [0.5, -0.3, -1], haft: [0, 0.6, 0.8], edge: [0, -0.1, 0.1], roll: 20, curl: 0.3 },
+  [-1]: { at: [-0.27, 0.95, 0.03], pole: [-0.5, -0.3, -1], haft: [0, 0.6, 0.8], edge: [0, -0.8, 0.6], roll: 20, curl: 0.3 },
+  [1]: { at: [0.27, 0.95, 0.03], pole: [0.5, -0.3, -1], haft: [0, 0.6, 0.8], edge: [0, -0.8, 0.6], roll: 20, curl: 0.3 },
 };
 
 export function compile(id: string, grip: number, keys: readonly Key[]): Move {
@@ -117,7 +118,7 @@ export function compile(id: string, grip: number, keys: readonly Key[]): Move {
   let twist = 0, lean = 0, tip = 0, join = 0;
   keys.forEach((k, i) => {
     // A key that moves a wrist and gives no `eye` for it is seen where the body has it.
-    r = { ...r, ...k.r, eye: k.r?.eye ?? (k.r?.at ? undefined : r.eye), eyeHaft: k.r?.eyeHaft ?? (k.r?.haft ? undefined : r.eyeHaft) };
+    r = { ...r, ...k.r, eye: k.r?.eye ?? (k.r?.at ? undefined : r.eye), eyeHaft: k.r?.eyeHaft ?? (k.r?.haft ? undefined : r.eyeHaft), eyeEdge: k.r?.eyeEdge ?? (k.r?.edge ? undefined : r.eyeEdge) };
     l = { ...l, ...k.l, eye: k.l?.eye ?? (k.l?.at ? undefined : l.eye) };
     twist = k.twist ?? twist;
     lean = k.lean ?? lean;
@@ -131,6 +132,7 @@ export function compile(id: string, grip: number, keys: readonly Key[]): Move {
       rows.set(arm.haft!, o + at + S_HAFT);
       rows.set(arm.eyeHaft ?? arm.haft!, o + at + S_EYE_HAFT);
       rows.set(arm.edge!, o + at + S_EDGE);
+      rows.set(arm.eyeEdge ?? arm.edge!, o + at + S_EYE_EDGE);
       rows[o + at + S_ROLL] = arm.roll!;
       rows[o + at + S_CURL] = arm.curl!;
       rows[o + at + S_BEND] = arm.bend ?? 0;
@@ -145,6 +147,15 @@ export function compile(id: string, grip: number, keys: readonly Key[]): Move {
   for (let i = 1; i < n - 1; i++) {
     const span = times[i + 1]! - times[i - 1]!;
     for (let c = 0; c < SAMPLE; c++) slopes[i * SAMPLE + c] = (rows[(i + 1) * SAMPLE + c]! - rows[(i - 1) * SAMPLE + c]!) / span;
+    if (grip === GRIP_RIGHT || grip === GRIP_BOTH) {
+      // Eye directions and wrists turn through the key without overshooting its projected arc.
+      for (const from of [S_EYE, S_EYE_HAFT, S_EYE_EDGE]) for (let k = from; k < from + 3; k++) {
+        const o = i * SAMPLE + k;
+        const before = (rows[o]! - rows[o - SAMPLE]!) / (times[i]! - times[i - 1]!);
+        const after = (rows[o + SAMPLE]! - rows[o]!) / (times[i + 1]! - times[i]!);
+        slopes[o] = before * after > 0 ? 2 * before * after / (before + after) : 0;
+      }
+    }
   }
   return { id, grip, length: times[n - 1]!, times, rows, slopes };
 }
@@ -296,7 +307,7 @@ export function poseArm(b: PoseBuilder, m: Move, s: Float64Array, side: Side, ey
   if (side < 0 || held <= 0) reach(b, upper, lower, armLength, foreLength, [x, y, z], pole, roll);
   if (held > 0) {
     turned(s, S_RIGHT + (eye ? S_EYE_HAFT : S_HAFT), eye, 3, true);
-    turned(s, o + S_EDGE, eye, 6);
+    turned(s, o + (eye ? S_EYE_EDGE : S_EDGE), eye, 6, true);
     if (side > 0) {
       // The left hand goes to the haft above the right. Where its wrist is depends on how the hand is turned, and that on
       // where the wrist is, so it is solved a few times over, first with the wrist on the haft itself.
@@ -316,7 +327,7 @@ export function poseArm(b: PoseBuilder, m: Move, s: Float64Array, side: Side, ey
         reach(b, upper, lower, armLength, foreLength, [wx, wy, wz], pole, roll);
         if (!eye) forearmGrip(b, side, lower, hand);
       }
-    } else forearmGrip(b, side, lower, hand);
+    } else gripRotation(side, dir[3]!, dir[4]!, dir[5]!, dir[6]!, dir[7]!, dir[8]!, grip);
     // The forearm takes its share of the hand's turn about its length, and the wrist the rest.
     b.rotation(lower, fore, 0);
     quatMulConj(rel, 0, fore, 0, grip, 0);
@@ -366,7 +377,16 @@ export function poseMove(b: PoseBuilder, m: Move, tick: number): void {
 // --- The moves -------------------------------------------------------------------------------------------------------
 
 /** A tool carried: the forearm ahead, the head of the tool up. Every tool move starts and ends on it. */
-const CARRY: ArmKey = { at: [-0.25, 1.08, 0.2], eye: [-0.28, -0.3, 0.22], pole: [-0.5, -0.4, -1], haft: [0.1, 0.6, 0.8], curl: 1 };
+const CARRY: ArmKey = { at: [-0.25, 1.08, 0.2], eye: [-0.28, -0.3, 0.22], pole: [-0.5, -0.4, -1], haft: [0.1, 0.6, 0.8], edge: [0.42, -0.67, 0.58], curl: 1 };
+/** The first-person grips between swings, from a relaxed hand to a tucked or lowered tool. */
+export const TOOL_HOLDS = {
+  idle: CARRY,
+  walk: { eye: [-.27, -.30, .235], eyeHaft: [.13, .55, .82], eyeEdge: [.72, -.42, .55] },
+  run: { eye: [-.32, -.36, .26], eyeHaft: [.16, .21, .96], eyeEdge: [.89, .28, -.21] },
+  sprint: { eye: [-.36, -.39, .26], eyeHaft: [-.61, .13, .78], eyeEdge: [.42, .86, -.20] },
+  crouch: { eye: [-.24, -.24, .215], eyeHaft: [.13, .62, .77], eyeEdge: [.4, -.72, .56] },
+  air: { eye: [-.29, -.25, .24], eyeHaft: [.12, .65, .75], eyeEdge: [.72, -.42, .55] },
+} as const satisfies Record<string, ArmKey>;
 /** The free arm beside a one-handed blow, a little forward of hanging. */
 const FREE_L: ArmKey = { at: [0.26, 0.97, 0.06], pole: [0.5, -0.3, -1], roll: 30, curl: 0.5 };
 const PICK_L: ArmKey = { ...FREE_L, eye: [0.22, -0.24, 0.26] };
@@ -453,49 +473,49 @@ const MOVES_: readonly Move[] = [
   // A steep chop from over the shoulder: lifted, cocked, driven down, a bite, a short way on, and drawn back.
   compile("human/chop_a", GRIP_RIGHT, [
     { t: 0, r: CARRY, l: FREE_L },
-    { t: 1.3, r: { at: [-0.3, 1.38, 0.12], eye: [-0.22, -0.16, 0.29], eyeHaft: [-0.05, 0.86, 0.50], pole: [-0.8, -0.5, -0.4], haft: [-0.1, 0.85, -0.5] }, twist: -8, lean: -2 },
-    { t: 2.6, r: { at: [-0.27, 1.62, -0.02], eye: [-0.21, -0.10, 0.31], eyeHaft: [-0.25, 0.86, 0.44], pole: OUT, haft: [-0.15, 0.35, -0.92] }, l: { at: [0.24, 1.02, 0.12] }, twist: -18, lean: -4 },
-    { t: 3.9, r: { at: [-0.2, 1.58, 0.2], eye: [-0.19, -0.10, 0.31], eyeHaft: [-0.06, 0.88, 0.46], pole: OUT, haft: [-0.05, 0.95, 0.3] }, twist: -6, lean: 2 },
-    { t: 5, r: { at: [-0.1, 1.34, 0.34], eye: [-0.15, -0.2, 0.27], pole: DOWN, haft: [0.12, 0.62, 0.77] }, l: { at: [0.26, 1.0, -0.02] }, twist: 14, lean: 10 },
-    { t: 5.9, r: { at: [-0.07, 1.26, 0.35], eye: [-0.13, -0.25, 0.28], haft: [0.18, 0.4, 0.9] }, twist: 17, lean: 13 },
-    { t: 8.2, r: { at: [-0.14, 1.22, 0.33], eye: [-0.2, -0.27, 0.26], pole: [-0.7, -0.6, -0.4], haft: [0.14, 0.5, 0.85] }, twist: 9, lean: 6 },
-    { t: 11.5, r: { at: [-0.22, 1.12, 0.26], eye: [-0.26, -0.29, 0.23], pole: TUCK, haft: [0.1, 0.58, 0.81] }, l: FREE_L, twist: 2, lean: 2 },
+    { t: 1.3, r: { at: [-0.3, 1.38, 0.12], eye: [-0.22, -0.1, 0.23], eyeHaft: [-0.22, 0.93, 0.26], eyeEdge: [0.44, -0.12, 0.89], pole: [-0.8, -0.5, -0.4], haft: [-0.1, 0.85, -0.5], edge: [0.25, 0.45, 0.86] }, twist: -8, lean: -2 },
+    { t: 2.6, r: { at: [-0.27, 1.62, -0.02], eye: [-0.245, 0.05, 0.15], eyeHaft: [-0.32, 0.93, -0.18], eyeEdge: [0.23, 0.25, 0.94], pole: OUT, haft: [-0.15, 0.35, -0.92], edge: [0.23, 0.9, 0.38] }, l: { at: [0.24, 1.02, 0.12] }, twist: -18, lean: -4 },
+    { t: 3.9, r: { at: [-0.2, 1.58, 0.2], eye: [-0.095, -0.274, 0.089], eyeHaft: [0.14, 0.98, 0.09], eyeEdge: [0.15, -0.25, 0.96], pole: OUT, haft: [-0.05, 0.95, 0.3], edge: [0.13, -0.65, 0.75] }, twist: -6, lean: 2 },
+    { t: 5, r: { at: [-0.1, 1.34, 0.34], eye: [-0.086, -0.3, 0.263], eyeHaft: [0.18, 0.98, 0.035], eyeEdge: [0.03, -0.04, 1], pole: DOWN, haft: [0.12, 0.62, 0.77], edge: [0.12, -0.79, 0.6] }, l: { at: [0.26, 1.0, -0.02] }, twist: 14, lean: 10 },
+    { t: 5.9, r: { at: [-0.07, 1.26, 0.35], eye: [-0.084, -0.303, 0.331], eyeHaft: [0.18, 0.98, 0.035], eyeEdge: [0.03, -0.04, 1], haft: [0.18, 0.4, 0.9], edge: [0.12, -0.9, 0.42] }, twist: 17, lean: 13 },
+    { t: 8.2, r: { at: [-0.14, 1.22, 0.33], eye: [-0.15, -0.29, 0.28], eyeHaft: [0.42, 0.62, 0.65], eyeEdge: [0.45, -0.75, 0.48], pole: [-0.7, -0.6, -0.4], haft: [0.14, 0.5, 0.85], edge: [0.43, -0.78, 0.5] }, twist: 9, lean: 6 },
+    { t: 11.5, r: { at: [-0.22, 1.12, 0.26], eye: [-0.25, -0.29, 0.23], eyeHaft: [0.15, 0.59, 0.8], eyeEdge: [0.43, -0.68, 0.57], pole: TUCK, haft: [0.1, 0.58, 0.81], edge: [0.43, -0.68, 0.57] }, l: FREE_L, twist: 2, lean: 2 },
     { t: 15, r: CARRY, twist: 0, lean: 0 },
   ]),
   // A flatter chop from out at the side, across the body.
   compile("human/chop_b", GRIP_RIGHT, [
     { t: 0, r: CARRY, l: FREE_L },
-    { t: 1.3, r: { at: [-0.38, 1.3, 0.06], eye: [-0.22, -0.17, 0.28], eyeHaft: [-0.24, 0.68, 0.68], pole: [-0.8, -0.6, -0.4], haft: [-0.5, 0.8, -0.3] }, twist: -10, lean: -1 },
-    { t: 2.6, r: { at: [-0.45, 1.45, -0.08], eye: [-0.24, -0.10, 0.31], eyeHaft: [-0.44, 0.71, 0.55], pole: [-0.7, -0.5, -0.5], haft: [-0.8, 0.3, -0.5] }, l: { at: [0.24, 1.02, 0.12] }, twist: -24, lean: -2 },
-    { t: 3.9, r: { at: [-0.34, 1.4, 0.18], eye: [-0.21, -0.12, 0.30], eyeHaft: [-0.45, 0.53, 0.72], pole: [-0.8, -0.6, -0.1], haft: [-0.75, 0.3, 0.55] }, twist: -8, lean: 2 },
-    { t: 5, r: { at: [-0.04, 1.32, 0.36], eye: [-0.03, -0.2, 0.28], pole: [-0.7, -0.7, 0], haft: [-0.25, 0.2, 0.95] }, l: { at: [0.26, 1.0, -0.02] }, twist: 16, lean: 7 },
-    { t: 5.9, r: { at: [0.04, 1.28, 0.34], eye: [0.05, -0.23, 0.27], haft: [0.05, 0.15, 0.98] }, twist: 20, lean: 8 },
-    { t: 8.2, r: { at: [-0.1, 1.22, 0.33], eye: [-0.15, -0.27, 0.26], pole: [-0.7, -0.6, -0.4], haft: [0.05, 0.4, 0.9] }, twist: 10, lean: 5 },
-    { t: 11.5, r: { at: [-0.22, 1.12, 0.26], eye: [-0.26, -0.29, 0.23], pole: TUCK, haft: [0.1, 0.58, 0.81] }, l: FREE_L, twist: 2, lean: 2 },
+    { t: 1.3, r: { at: [-0.38, 1.3, 0.06], eye: [-0.22, -0.1, 0.23], eyeHaft: [-0.22, 0.93, 0.26], eyeEdge: [0.44, -0.12, 0.89], pole: [-0.8, -0.6, -0.4], haft: [-0.5, 0.8, -0.3], edge: [0.25, 0.45, 0.86] }, twist: -10, lean: -1 },
+    { t: 2.6, r: { at: [-0.45, 1.45, -0.08], eye: [-0.32, 0.05, 0.15], eyeHaft: [-0.68, 0.7, -0.18], eyeEdge: [0.64, 0.48, 0.74], pole: [-0.7, -0.5, -0.5], haft: [-0.8, 0.3, -0.5], edge: [0.58, 0.44, 0.71] }, l: { at: [0.24, 1.02, 0.12] }, twist: -24, lean: -2 },
+    { t: 3.9, r: { at: [-0.34, 1.4, 0.18], eye: [-0.151, -0.284, 0.089], eyeHaft: [0.28, 0.98, 0.09], eyeEdge: [0.15, -0.25, 0.96], pole: [-0.8, -0.6, -0.1], haft: [-0.75, 0.3, 0.55], edge: [0.94, -0.1, 0.33] }, twist: -8, lean: 2 },
+    { t: 5, r: { at: [-0.04, 1.32, 0.36], eye: [-0.129, -0.3, 0.263], eyeHaft: [0.32, 0.98, 0.035], eyeEdge: [0.03, -0.04, 1], pole: [-0.7, -0.7, 0], haft: [-0.25, 0.2, 0.95], edge: [0.84, -0.27, 0.47] }, l: { at: [0.26, 1.0, -0.02] }, twist: 16, lean: 7 },
+    { t: 5.9, r: { at: [0.04, 1.28, 0.34], eye: [-0.127, -0.303, 0.331], eyeHaft: [0.32, 0.98, 0.035], eyeEdge: [0.03, -0.04, 1], haft: [0.05, 0.15, 0.98], edge: [0.82, -0.36, 0.44] }, twist: 20, lean: 8 },
+    { t: 8.2, r: { at: [-0.1, 1.22, 0.33], eye: [-0.15, -0.29, 0.28], eyeHaft: [0.42, 0.62, 0.65], eyeEdge: [0.45, -0.75, 0.48], pole: [-0.7, -0.6, -0.4], haft: [0.05, 0.4, 0.9], edge: [0.43, -0.78, 0.5] }, twist: 10, lean: 5 },
+    { t: 11.5, r: { at: [-0.22, 1.12, 0.26], eye: [-0.25, -0.29, 0.23], eyeHaft: [0.15, 0.59, 0.8], eyeEdge: [0.43, -0.68, 0.57], pole: TUCK, haft: [0.1, 0.58, 0.81], edge: [0.43, -0.68, 0.57] }, l: FREE_L, twist: 2, lean: 2 },
     { t: 15, r: CARRY, twist: 0, lean: 0 },
   ]),
   // Both hands on the haft, up over the head and straight down.
   compile("human/pick_a", GRIP_BOTH, [
     { t: 0, r: CARRY, l: PICK_L, join: 0 },
-    { t: 1.3, r: { at: [-0.14, 1.42, 0.18], eye: [-0.13, -0.17, 0.29], eyeHaft: [0.08, 0.77, 0.64], pole: [-0.9, -0.4, -0.2], haft: [0.05, 0.9, -0.4] }, l: { eye: [0.18, -0.16, 0.27], curl: 1 }, join: 0.35, lean: -3 },
-    { t: 2.6, r: { at: [-0.1, 1.72, 0], eye: [-0.11, -0.07, 0.29], eyeHaft: [-0.18, 0.84, 0.52], pole: [-1, -0.1, 0.3], haft: [0.05, 0.4, -0.9] }, join: 1, lean: -8 },
-    { t: 3.9, r: { at: [-0.08, 1.66, 0.22], eye: [-0.08, -0.08, 0.30], eyeHaft: [0.03, 0.84, 0.54], pole: [-1, -0.2, 0.2], haft: [0.03, 0.95, 0.3] }, lean: 0 },
-    { t: 5, r: { at: [-0.06, 1.3, 0.34], eye: [-0.07, -0.22, 0.28], pole: [-0.9, -0.5, 0], haft: [0.04, 0.5, 0.86] }, lean: 16 },
-    { t: 5.9, r: { at: [-0.06, 1.22, 0.35], eye: [-0.07, -0.27, 0.29], haft: [0.04, 0.3, 0.95] }, lean: 19 },
-    { t: 8.2, r: { at: [-0.1, 1.22, 0.33], eye: [-0.12, -0.28, 0.27], pole: [-0.8, -0.6, -0.3], haft: [0.06, 0.45, 0.89] }, lean: 9 },
-    { t: 11.5, r: { at: [-0.2, 1.12, 0.26], eye: [-0.24, -0.29, 0.23], pole: TUCK, haft: [0.1, 0.56, 0.82] }, join: 1, lean: 3 },
+    { t: 1.3, r: { at: [-0.14, 1.42, 0.18], eye: [-0.16, -0.1, 0.23], eyeHaft: [-0.22, 0.93, 0.26], eyeEdge: [0.44, -0.12, 0.89], pole: [-0.9, -0.4, -0.2], haft: [0.05, 0.9, -0.4], edge: [0.25, 0.45, 0.86] }, l: { eye: [0.18, -0.16, 0.27], curl: 1 }, join: 0.35, lean: -3 },
+    { t: 2.6, r: { at: [-0.1, 1.72, 0], eye: [-0.245, 0.05, 0.15], eyeHaft: [-0.32, 0.93, -0.18], eyeEdge: [0.23, 0.25, 0.94], pole: [-1, -0.1, 0.3], haft: [0.05, 0.4, -0.9], edge: [0.23, 0.9, 0.38] }, join: 1, lean: -8 },
+    { t: 3.9, r: { at: [-0.08, 1.66, 0.22], eye: [-0.095, -0.255, 0.021], eyeHaft: [0.14, 0.98, 0.09], eyeEdge: [0.15, -0.25, 0.96], pole: [-1, -0.2, 0.2], haft: [0.03, 0.95, 0.3], edge: [0.13, -0.65, 0.75] }, lean: 0 },
+    { t: 5, r: { at: [-0.06, 1.3, 0.34], eye: [-0.086, -0.281, 0.195], eyeHaft: [0.18, 0.98, 0.035], eyeEdge: [0.03, -0.04, 1], pole: [-0.9, -0.5, 0], haft: [0.04, 0.5, 0.86], edge: [0.12, -0.79, 0.6] }, lean: 16 },
+    { t: 5.9, r: { at: [-0.06, 1.22, 0.35], eye: [-0.084, -0.284, 0.263], eyeHaft: [0.18, 0.98, 0.035], eyeEdge: [0.03, -0.04, 1], haft: [0.04, 0.3, 0.95], edge: [0.12, -0.9, 0.42] }, lean: 19 },
+    { t: 8.2, r: { at: [-0.1, 1.22, 0.33], eye: [-0.15, -0.29, 0.28], eyeHaft: [0.42, 0.62, 0.65], eyeEdge: [0.45, -0.75, 0.48], pole: [-0.8, -0.6, -0.3], haft: [0.06, 0.45, 0.89], edge: [0.43, -0.78, 0.5] }, lean: 9 },
+    { t: 11.5, r: { at: [-0.2, 1.12, 0.26], eye: [-0.25, -0.29, 0.23], eyeHaft: [0.15, 0.59, 0.8], eyeEdge: [0.43, -0.68, 0.57], pole: TUCK, haft: [0.1, 0.56, 0.82], edge: [0.43, -0.68, 0.57] }, join: 1, lean: 3 },
     { t: 15, r: CARRY, l: PICK_L, join: 0, lean: 0 },
   ]),
   // The same from over the right shoulder, the chest turning into it.
   compile("human/pick_b", GRIP_BOTH, [
     { t: 0, r: CARRY, l: PICK_L, join: 0 },
-    { t: 1.3, r: { at: [-0.24, 1.4, 0.14], eye: [-0.18, -0.17, 0.28], eyeHaft: [-0.19, 0.74, 0.64], pole: [-0.9, -0.4, -0.2], haft: [-0.2, 0.85, -0.45] }, l: { eye: [0.18, -0.16, 0.27], curl: 1 }, join: 0.35, twist: -8, lean: -2 },
-    { t: 2.6, r: { at: [-0.26, 1.68, -0.02], eye: [-0.15, -0.06, 0.29], eyeHaft: [-0.28, 0.82, 0.50], pole: [-1, -0.1, 0.2], haft: [-0.3, 0.4, -0.85] }, join: 1, twist: -20, lean: -6 },
-    { t: 3.9, r: { at: [-0.2, 1.62, 0.2], eye: [-0.15, -0.09, 0.30], eyeHaft: [-0.17, 0.80, 0.58], pole: [-1, -0.2, 0.1], haft: [-0.15, 0.93, 0.3] }, twist: -8, lean: 0 },
-    { t: 5, r: { at: [-0.06, 1.3, 0.34], eye: [-0.07, -0.22, 0.28], pole: [-0.9, -0.5, 0], haft: [0.12, 0.5, 0.85] }, twist: 12, lean: 15 },
-    { t: 5.9, r: { at: [-0.04, 1.22, 0.35], eye: [-0.05, -0.27, 0.29], haft: [0.16, 0.3, 0.94] }, twist: 15, lean: 18 },
-    { t: 8.2, r: { at: [-0.1, 1.22, 0.33], eye: [-0.12, -0.28, 0.27], pole: [-0.8, -0.6, -0.3], haft: [0.1, 0.45, 0.89] }, twist: 8, lean: 8 },
-    { t: 11.5, r: { at: [-0.2, 1.12, 0.26], eye: [-0.24, -0.29, 0.23], pole: TUCK, haft: [0.1, 0.56, 0.82] }, join: 1, twist: 2, lean: 3 },
+    { t: 1.3, r: { at: [-0.24, 1.4, 0.14], eye: [-0.16, -0.1, 0.23], eyeHaft: [-0.22, 0.93, 0.26], eyeEdge: [0.44, -0.12, 0.89], pole: [-0.9, -0.4, -0.2], haft: [-0.2, 0.85, -0.45], edge: [0.25, 0.45, 0.86] }, l: { eye: [0.18, -0.16, 0.27], curl: 1 }, join: 0.35, twist: -8, lean: -2 },
+    { t: 2.6, r: { at: [-0.26, 1.68, -0.02], eye: [-0.32, 0.05, 0.15], eyeHaft: [-0.68, 0.7, -0.18], eyeEdge: [0.64, 0.48, 0.74], pole: [-1, -0.1, 0.2], haft: [-0.3, 0.4, -0.85], edge: [0.58, 0.44, 0.71] }, join: 1, twist: -20, lean: -6 },
+    { t: 3.9, r: { at: [-0.2, 1.62, 0.2], eye: [-0.151, -0.265, 0.021], eyeHaft: [0.28, 0.98, 0.09], eyeEdge: [0.15, -0.25, 0.96], pole: [-1, -0.2, 0.1], haft: [-0.15, 0.93, 0.3], edge: [0.94, -0.1, 0.33] }, twist: -8, lean: 0 },
+    { t: 5, r: { at: [-0.06, 1.3, 0.34], eye: [-0.129, -0.281, 0.195], eyeHaft: [0.32, 0.98, 0.035], eyeEdge: [0.03, -0.04, 1], pole: [-0.9, -0.5, 0], haft: [0.12, 0.5, 0.85], edge: [0.84, -0.27, 0.47] }, twist: 12, lean: 15 },
+    { t: 5.9, r: { at: [-0.04, 1.22, 0.35], eye: [-0.127, -0.284, 0.263], eyeHaft: [0.32, 0.98, 0.035], eyeEdge: [0.03, -0.04, 1], haft: [0.16, 0.3, 0.94], edge: [0.82, -0.36, 0.44] }, twist: 15, lean: 18 },
+    { t: 8.2, r: { at: [-0.1, 1.22, 0.33], eye: [-0.15, -0.29, 0.28], eyeHaft: [0.42, 0.62, 0.65], eyeEdge: [0.45, -0.75, 0.48], pole: [-0.8, -0.6, -0.3], haft: [0.1, 0.45, 0.89], edge: [0.43, -0.78, 0.5] }, twist: 8, lean: 8 },
+    { t: 11.5, r: { at: [-0.2, 1.12, 0.26], eye: [-0.25, -0.29, 0.23], eyeHaft: [0.15, 0.59, 0.8], eyeEdge: [0.43, -0.68, 0.57], pole: TUCK, haft: [0.1, 0.56, 0.82], edge: [0.43, -0.68, 0.57] }, join: 1, twist: 2, lean: 3 },
     { t: 15, r: CARRY, l: PICK_L, join: 0, twist: 0, lean: 0 },
   ]),
   compile("human/ball_carry", GRIP_PALM, [{ t: 0, r: BALL_CARRY }]),
@@ -522,9 +542,17 @@ let clips: readonly Clip[] | null = null;
 
 /** The moves as clips: each over its own length at FRAMES_A_TICK, the cast at CAST_FRAMES_A_TICK, a carry as one frame. */
 export function strikeClips(): readonly Clip[] {
-  return (clips ??= MOVES_.map((m) => {
+  if (clips) return clips;
+  const baked = MOVES_.map((m) => {
     if (m.times.length === 1) return clip(m.id, 1, true, (b) => poseMove(b, m, 0));
     const frames = m.length * (m === BALL_CAST_MOVE ? CAST_FRAMES_A_TICK : FRAMES_A_TICK) + 1;
     return clip(m.id, frames, false, (b, phase) => poseMove(b, m, phase * m.length));
-  }));
+  });
+  const running = compile("human/tool_carry_run", GRIP_RIGHT, [
+    { t: 0, r: { ...CARRY, at: [-.28, 1.16, .30], haft: [.05, .44, .89] } },
+    { t: 1, r: { at: [-.30, .98, .065], haft: [.1, .22, .97] } },
+    { t: 2, r: { ...CARRY, at: [-.28, 1.16, .30], haft: [.05, .44, .89] } },
+  ]);
+  baked.push(clip(running.id, 8, true, (b, phase) => poseMove(b, running, phase * running.length)));
+  return (clips = baked);
 }

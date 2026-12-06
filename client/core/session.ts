@@ -1,3 +1,4 @@
+import { StrikeRing } from "./strike-ring.ts";
 import { skateClock, skateWordMotion } from "../../shared/sim/skate-state.ts";
 import { makeBuildPreview, readBuildPreview } from "../../shared/net/build-preview.ts";
 import { PREDICTED_REACH } from "./map-first.ts";
@@ -19,7 +20,7 @@ import { SNAP_BODIES, SNAP_CONTACTS, SNAP_HEAD, SNAP_OWN, SNAP_REST, type NetTap
 import type { Registry } from "../../shared/content/registry.ts";
 import { deriveRegistry, parseTuning } from "../../shared/content/tuning.ts";
 import { CHUNK_SIZE, STRUCT_UNITS, TICK_DT, TICK_RATE, YAW_UNITS, chunkAt, chunkCx, chunkCz, type MapDims } from "../../shared/coords.ts";
-import { handleIndex, makeHandle } from "../../shared/ids.ts";
+import { handleGen, handleIndex, makeHandle } from "../../shared/ids.ts";
 import { PI, TAU } from "../../shared/math/scalar.ts";
 import { bolt, readBolt } from "../../shared/net/bolts.ts";
 import { blast, readBlast, readRocket, rocket } from "../../shared/net/rockets.ts";
@@ -115,7 +116,7 @@ import {
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
-  EVENT_STRIKE,
+  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
   OWN_OVERHEAD,
@@ -317,6 +318,11 @@ const MAX_RUBBLE_QUEUED = 2048;
 
 /** A blow that landed on body `id` (an entity index): the bone hit or -1, the unit way it went, how hard 0 to 1, and its IMPACT_ kind. */
 export interface Impact {
+  /** Melee contact relative to the feet, in metres, when the blow struck flesh. */
+  readonly x?: number;
+  readonly y?: number;
+  readonly z?: number;
+  readonly generation?: number;
   readonly id: number;
   readonly bone: number;
   readonly dx: number;
@@ -499,6 +505,8 @@ const MAX_ROCKET_EVENTS = 256;
 
 /** One S_EVENT as received. Fields its kind does not carry are zero. See EVENT_* in shared/net/protocol.ts. */
 export interface CombatEvent {
+  amount?: number;
+  reason?: number;
   kind: number;
   /** Ball contact speed in metres per second. Only the server reports a bounce. */
   contactSpeed?: number;
@@ -512,6 +520,7 @@ export interface CombatEvent {
   zone: number;
   /** For the attacker's hit with no zone, the kind of what is built that it landed on, a city piece as its map placed it: 0 for nothing built. */
   struck?: number;
+  melee?: boolean;
   /** Set once BreakEffects.blows has taken the hit in. */
   blown?: boolean;
   damage: number;
@@ -808,8 +817,7 @@ export class ClientSession {
   readonly events: CombatEvent[] = [];
   /** Blows that landed on bodies near, oldest first (EVENT_IMPACT). The scene takes them each frame. */
   readonly impacts: Impact[] = [];
-  /** The latest unpresented contact from this survivor's own swing. */
-  strike: { tick: number; node: number; x: number; y: number; z: number } | null = null;
+  readonly strikes = new StrikeRing();
   /**
    * Collapses told since they were last taken (EVENT_COLLAPSE), for the dust drawn over them from afar: the middle of what
    * fell, its foot, and how far across and how tall it stood, in metres. The oldest goes when a ninth comes.
@@ -2263,7 +2271,7 @@ export class ClientSession {
         if (handle !== s.ownHandle) {
           s.ownStride = 0;
           s.ownEmote = 0;
-          s.strike = null;
+          s.strikes.count = 0;
         }
         s.ownHandle = handle;
         s.dayOffset = dayOffset;
@@ -2692,8 +2700,10 @@ export class ClientSession {
       ev.damage = r.u16();
       ev.kill = r.bool();
       ev.blocked = r.bool();
-      if (ev.zone === ZONE_NONE) ev.struck = r.u16();
-      else if (r.bool()) ev.sportHit = true;
+      if (ev.zone === ZONE_NONE) {
+        ev.struck = r.u16();
+        if (ev.struck && r.bool()) ev.melee = true;
+      } else if (r.bool()) ev.sportHit = true;
     } else if (kind === EVENT_HURT || kind === EVENT_DEATH) {
       ev.damage = r.u16();
       ev.bearing = r.u8();
@@ -2725,8 +2735,16 @@ export class ClientSession {
     } else if (kind === EVENT_STRIKE) {
       const tick = r.u32(), node = r.varint();
       const x = node ? r.f32() : 0, y = node ? r.f32() : 0, z = node ? r.f32() : 0;
-      if (!r.overflow) this.strike = { tick, node, x, y, z };
+      const health = node ? r.u8() : 0, refused = !!node && r.bool(), picked = !!node && r.bool();
+      if (!r.overflow) this.strikes.push(tick, node, x, y, z, health, refused, picked);
       return;
+    } else if (kind === EVENT_HAND_PICK) {
+      ev.id = r.u16() * 65536 + r.u8();
+    } else if (kind === EVENT_GAINED) {
+      ev.item = r.varint(); ev.amount = r.varint();
+    } else if (kind === EVENT_GATHER_NOTICE) {
+      ev.reason = r.u8();
+      if (ev.reason === GATHER_BROKE) ev.item = r.varint();
     } else if (kind === EVENT_GROAN) {
       // Not a combat event: a building near is about to come down.
       const gave = { x: r.f32(), y: r.f32(), z: r.f32() };
@@ -2736,11 +2754,12 @@ export class ClientSession {
       return;
     } else if (kind === EVENT_IMPACT) {
       // Not a combat event: where a blow landed on a body, for its draw to snap back from it (render/impact-springs.ts).
-      const handle = r.u32(), bone = r.u8(), facing = r.u8(), pitch = (r.u8() << 24) >> 24, strength = r.u8(), how = r.bits(2);
+      const handle = r.u32(), bone = r.u8(), facing = r.u8(), pitch = (r.u8() << 24) >> 24, strength = r.u8(), how = r.bits(2), flesh = r.bool();
+      const x = flesh ? r.sbits(8) / 8 : undefined, y = flesh ? r.sbits(8) / 8 : undefined, z = flesh ? r.sbits(8) / 8 : undefined;
       if (r.overflow) return;
       const up = (pitch / 127) * (Math.PI / 2), level = Math.cos(up), turn = (facing / 256) * Math.PI * 2;
       if (this.impacts.length >= MAX_IMPACTS) this.impacts.shift();
-      this.impacts.push({ id: handleIndex(handle), bone: bone === 255 ? -1 : bone, dx: Math.sin(turn) * level, dy: Math.sin(up), dz: Math.cos(turn) * level, strength: strength / 255, kind: how });
+      this.impacts.push({ id: handleIndex(handle), bone: bone === 255 ? -1 : bone, dx: Math.sin(turn) * level, dy: Math.sin(up), dz: Math.cos(turn) * level, strength: strength / 255, kind: how, generation: handleGen(handle), x, y, z });
       return;
     } else return;
     if (r.overflow) return;

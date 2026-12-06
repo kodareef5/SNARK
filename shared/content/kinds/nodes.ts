@@ -44,7 +44,7 @@ export interface NodeDef extends Named {
   readonly hits: number;
   /** In-game hours until it grows back. */
   readonly respawnHours: number;
-  /** Matched against a tool's `on`. Omitted for things picked by hand with the use key. */
+  /** Matched against a tool's `on`. The use key also picks plants and resources without a material. */
   readonly material?: string;
   /**
    * What each hit gives. `tool` true means only with the right tool. A right tool multiplies every yield by its power but

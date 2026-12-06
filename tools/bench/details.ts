@@ -45,7 +45,7 @@ export function benchDetails(section: Section, record: Row): void {
   const structs = new StructureStore({ chunksX: 32, chunksZ: 32 }, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
   const walls = ["core:half_wall_stone", "core:half_wall_wood"].map((id, k) => structs.add(reg.index.get(id)!, X - 2 + k * 4, hf.heightAt(X, Z + 12), Z + 12, 0, 0, 1));
   /** With `strikes`, that many a second are told, in turn on the ground, a wall, a vehicle and a body; drawn when `drawing`. */
-  const run = (title: string, tier: string, birds: number, place: (k: number) => [number, number], set: (s: AnimState, t: number) => void, out: { section: Section; record: Row } = { section, record }, plunges = false, strikes = 0, drawing = true): void => {
+  const run = (title: string, tier: string, birds: number, place: (k: number) => [number, number], set: (s: AnimState, t: number) => void, out: { section: Section; record: Row } = { section, record }, plunges = false, strikes = 0, drawing = true, harvest = false): void => {
     out.section(title);
     const details = new Details(reg, pack.header.details, pack.palette, (k) => characters.creature(k));
     // With plunges: a body falls into water every half second, a dodo to a rex in turn, 10 to 30 m off (render/splashes.ts).
@@ -61,6 +61,8 @@ export function benchDetails(section: Section, record: Row): void {
     const st = new AnimState();
     const spots = Array.from({ length: birds }, (_, k) => place(k));
     const struck = strikes > 0 && drawing ? new ShotStrikes(reg, { details, cam, tier: p.tier, world: { hf, structs } }) : null;
+    const tree = reg.index.get("core:tree")!, hatchet = reg.index.get("core:hatchet")!;
+    const choppers = Array.from({ length: 4 }, (_, i) => [X - 3 + 2 * i, Z + 8] as const);
     let told = 0;
     const times: number[] = [];
     let [alive, drawn, fill, bytes] = [0, 0, 0, 0];
@@ -97,6 +99,12 @@ export function benchDetails(section: Section, record: Row): void {
         const sx = wall ? X - 2 + (told % 2) * 4 : x, sz = wall ? Z + 11.9 : z, sy = hf.heightAt(sx, sz) + (kind === 0 ? 0 : 1);
         struck?.tell(sx, sy, sz, 0, kind === 0 ? 1 : 0, kind === 0 ? 0 : -1, [SURFACE_GROUND, SURFACE_BUILT, SURFACE_VEHICLE, SURFACE_BODY][kind]!, wall ? walls[told % 2]! : 3, 0, ms);
       }
+      if (harvest && f % 30 === 0) {
+        for (let i = 0; i < choppers.length; i++) {
+          const [x, z] = choppers[i]!;
+          struck!.blow(tree, hatchet, x, hf.heightAt(x, z) + 1.2, z, 0, .1, -.995, ms, i === 0);
+        }
+      }
       struck?.flush();
       details.frame(p, cam, r, [], [], null, hf, p.tier, ms);
       times.push(performance.now() - t0);
@@ -113,7 +121,8 @@ export function benchDetails(section: Section, record: Row): void {
     out.record("bytes of particles sent in a frame, at most", bytes / 1024, "KB", 160);
     out.record(`see-through dust's share of the screen at most (the tier's ${p.tier.details.fill})`, fill, "screens", p.tier.details.fill * 1.25);
     out.record("bursts thinned for the screen's fill", details.thinned, "particles");
-    if (strikes > 0) out.record("strikes' particles alive at most", alive, "", 100);
+    if (harvest) out.record("chopping impacts drawn", struck!.blows, "");
+    if (strikes > 0 && !harvest) out.record("strikes' particles alive at most", alive, "", 100);
     if (struck) out.record(`strikes drawn of ${told} told`, struck.drawn, "");
   };
 
@@ -143,6 +152,7 @@ export function benchDetails(section: Section, record: Row): void {
   for (const [told, drawing] of [[30, false], [30, true], [240, true]] as const) {
     run(`Small details (medium): ${told} strikes a second 5 to 40 m off${drawing ? "" : ", none drawn"}`, "medium", 0, () => [X, Z], landing, { section, record }, false, told, drawing);
   }
+  run("Harvest (medium): four choppers at two blows/s and 240 shot strikes/s", "medium", 0, () => [X, Z], landing, { section, record }, false, 240, true, true);
 }
 
 if (import.meta.main) {
