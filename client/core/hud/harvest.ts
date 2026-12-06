@@ -1,6 +1,7 @@
 // The gatherer's confirmed yield and the condition of the node under the crosshair.
 import type { Registry } from "../../../shared/content/registry.ts";
 import { EVENT_GAINED, EVENT_GATHER_NOTICE, GATHER_BROKE, GATHER_EMPTY, GATHER_FULL } from "../../../shared/net/protocol.ts";
+import { KEY_NODE_HEALTH } from "./crosshair.ts";
 import type { CombatEvent } from "../session.ts";
 import type { NodeStrike } from "../strike-ring.ts";
 import { K_IMAGE, type UiFrame, type UiImage } from "../ui/nodes.ts";
@@ -9,7 +10,7 @@ import { S_CROSS, S_LABEL, S_NOTICE } from "../ui/style.ts";
 const FEED_MS = 3000, NOTICE_MS = 2000;
 const IMAGE_HEALTH = 46;
 const KEY_GAIN = 17660, KEY_NOTICE = KEY_GAIN + 10;
-export const KEY_NODE_HEALTH = 17678;
+
 
 export class HarvestHud {
   readonly rows = Array.from({ length: 5 }, () => ({ item: 0, amount: 0, at: -Infinity, icon: "", text: "" }));

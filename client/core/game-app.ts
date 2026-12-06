@@ -41,7 +41,7 @@ import { GLIDER_KEY_TICKS, Prompts } from "./prompts.ts";
 import { Shimmer } from "./shimmer.ts";
 import { Shine } from "./shine.ts";
 import { Sight } from "./sight.ts";
-import { SKY_CODE, SkyPart } from "./sky-load.ts";
+import { SkyPart } from "./sky-load.ts";
 import { Director } from "./view/director.ts";
 import { FallenPart } from "./ragdoll-load.ts";
 import { seatedOrDriving, waitForVehicles } from "./vehicle-load.ts";

@@ -1,5 +1,5 @@
 // The swing poses and the harvest ray share the contact tick. Only the owner receives yield and health.
-import { actElapsed, AnimState, ANIM_ACTION_SHIFT, PITCH_STEPS } from "../../shared/anim/pose.ts";
+import { actElapsed, AnimState, ACT_PICK, ANIM_ACTION_SHIFT, PITCH_STEPS } from "../../shared/anim/pose.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { survivorKind } from "../../shared/sim/blockers.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
@@ -32,7 +32,10 @@ export class HarvestContact {
   private watchedAt = -Infinity;
   private readonly dir = new Float64Array(3);
 
-  constructor(private readonly app: GameApp, f: AppFrame, shots: Shots) {
+  private readonly app: GameApp;
+
+  constructor(app: GameApp, f: AppFrame, shots: Shots) {
+    this.app = app;
     this.impacts = strikes(f, shots);
     this.contacts = new ContactDetails(f);
   }
@@ -60,12 +63,13 @@ export class HarvestContact {
     }
     for (let i = 0; i < r.count; i++) {
       const word = r.anim[i]!, id = r.id[i]!;
-      if (((word >>> ANIM_ACTION_SHIFT) & 7) !== ACT_SWING || id === self || r.seat[i]) continue;
+      const action = (word >>> ANIM_ACTION_SHIFT) & 7;
+      if ((action !== ACT_SWING && action !== ACT_PICK) || id === self || r.seat[i]) continue;
       const x = r.x[i]!, y = r.y[i]!, z = r.z[i]!, kind = r.kind[i]!;
       if ((x - f.bx) ** 2 + (y - f.by) ** 2 + (z - f.bz) ** 2 > 1600 || !survivorKind(f.reg, kind)) continue;
       const st = this.remotePose, held = r.gear[i * GEAR_COUNT + GEAR_HELD]!, w = f.reg.weapon[held] ?? FISTS;
       st.unpack(word, r.cue[i]!, r.emote[i]!, r.react[i]!);
-      if (st.dead || st.out || st.sportGrip || w.kind === W_THROWN) continue;
+      if ((st.action & 7) !== ACT_SWING || st.dead || st.out || st.sportGrip || w.kind === W_THROWN) continue;
       const age = actElapsed(st, r.tick), tick = Math.round(r.tick - age) + contactTick(w);
       if (r.tick < tick || r.tick - tick >= SWING_TICKS / 2 || this.watched.get(id) === tick) continue;
       this.watched.set(id, tick);
@@ -159,16 +163,17 @@ export class HarvestContact {
   private surface(f: AppFrame, ref: number, kind: number, held: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, own: boolean, pick: boolean): void {
     const def = f.reg.defs[kind], field = f.session.nodeField;
     if (def?.type !== "node") return;
-    if (ref >= 0 && field) {
+    if (pick && ref >= 0 && field) {
       const c = field.store.chunks[ref >>> 16]!, slot = ref & 65535;
-      if (pick) y = c.y[slot]! + field.forms.halfY[c.kind[slot]!]!;
-      if (def.material === "wood" || def.material === "plant") {
-        f.scene.shakeNode(ref, nx, nz, f.sceneMs);
-        const recent = this.recent[this.next++ % this.recent.length]!;
-        recent.ref = ref; recent.tick = f.session.serverTick; recent.dx = -nx; recent.dz = -nz;
-      }
+      y = c.y[slot]! + field.forms.halfY[c.kind[slot]!]!;
     }
-    this.impacts.blow(kind, held, x, y, z, nx, ny, nz, f.sceneMs, own, pick ? "pick" : "swing");
+    const shown = this.impacts.blow(kind, held, x, y, z, nx, ny, nz, f.sceneMs, own, pick ? "pick" : "swing");
+    if (!own && !shown) return;
+    if (ref >= 0 && (def.material === "wood" || def.material === "plant")) {
+      f.scene.shakeNode(ref, nx, nz, f.sceneMs);
+      const recent = this.recent[this.next++ % this.recent.length]!;
+      recent.ref = ref; recent.tick = f.session.serverTick; recent.dx = -nx; recent.dz = -nz;
+    }
     this.app.sounds?.build.nodeStrike(kind, x, y, z);
   }
 

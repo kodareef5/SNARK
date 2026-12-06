@@ -3,6 +3,8 @@ import { BOX_SELF, CMD_MOVE, CMD_SELECT } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
 import type { NodeSpot } from "../../shared/world/nodes.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
+import { flatMap } from "./map.ts";
 import type { Harness, Pilot } from "./net.ts";
 
 export interface Found extends NodeSpot {
@@ -75,4 +77,14 @@ export function takeInHand(h: Harness, s: ClientSession, item: number, hotbar = 
   s.command(CMD_SELECT, (w) => w.u8(hotbar));
   h.run(200);
   return to;
+}
+
+/** A tree, a rock and a bush stand eight metres apart along the north side of the range. */
+export function harvestRange(): Uint8Array<ArrayBuffer> {
+  return writeMap(flatMap(4, { nodes: [{
+    kinds: ["core:tree", "core:rock", "core:bush"],
+    first: Uint32Array.from({ length: 17 }, (_, c) => c > 10 ? 3 : 0),
+    kind: Uint8Array.of(0, 1, 2), x: Uint16Array.of(8192, 16384, 24576),
+    z: new Uint16Array(3).fill(8192), yaw: new Uint16Array(3),
+  }] }));
 }

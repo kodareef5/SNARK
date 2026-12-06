@@ -127,7 +127,7 @@ test("what a thing is built of decides what harms it: fists and a hatchet bring 
   face(6);
   swing(h, pilot);
   expect([hp(wood), hp(stone), combat.structureHits]).toEqual([10000, 10000, 1]);
-  expect(s.strikes.peek()!.tick).toBeGreaterThan(firstContact);
+  expect(s.strikes.shift()!.tick).toBeGreaterThan(firstContact);
   expect(s.events.filter(ev => ev.melee && !ev.damage).map(ev => ev.struck)).toEqual([id("wall_wood"), id("wall")]);
   // A blow that does nothing costs the hatchet no durability.
   const slot = arm("tools", "hatchet", 700);

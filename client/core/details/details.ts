@@ -32,7 +32,7 @@ import type { Camera } from "../render/camera.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_LIT, DETAIL_PUFF, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, DETAIL_WAKE, GLOW_STEPS, MAX_DETAILS, SMOKE_STEPS, SPECKS_LEAST, SPECKS_MOST, type FramePacket } from "../render/packet.ts";
 import type { RemoteSample } from "../session.ts";
 import { footInWater, type WaterHit, type WaterHitReader, type WaterHitRing } from "../water-hits.ts";
-import { BREAK_CHIPS, BREAK_NEAR, BREAK_SHARE, breakEffects } from "./breaks.ts";
+import { BREAK_NEAR, BREAK_SHARE, breakEffects } from "./breaks.ts";
 import { GROUND_WATER, dustColour, groundAt } from "./ground.ts";
 import { Pool } from "./pool.ts";
 import { splashEffects } from "./water.ts";
@@ -269,14 +269,6 @@ export class Details {
   tint(slot: number): number {
     const at = slot * 4;
     return this.palette[at]! | (this.palette[at + 1]! << 8) | (this.palette[at + 2]! << 16);
-  }
-
-  /** A landed tool shakes a few chips loose at the contact point. Their colour comes from the node. */
-  nodeStrike(kind: number, x: number, y: number, z: number, tick: number, due: number): void {
-    const node = this.reg.defs[kind];
-    if (node?.type !== "node" || !node.material) return;
-    const colour = this.tint(node.color);
-    this.breakBurst(BREAK_CHIPS, kind, x, y, z, NaN, tick, due, 0.22, 4, colour);
   }
 
   /** A witnessed tree fracture reuses authored dust and the ordinary global particle/fill/distance budgets. */
