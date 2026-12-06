@@ -215,7 +215,7 @@ export class Impacts {
   blow(kind: number, tool: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, atMs: number, own: boolean, action: HarvestAction = "swing"): boolean {
     const material = this.nodeLook[kind] ?? LOOK_NONE;
     let look = material;
-    if (action === "regrow") look = material === PLANT || material === WOOD ? BUD : LOOK_NONE;
+    if (action === "regrow") look = material === STONE ? LOOK_GROUND : material === PLANT || material === WOOD ? BUD : LOOK_NONE;
     if (action === "pick" && material === PLANT) look = PICK;
     if (action === "deplete") look = material === STONE ? CRUMBLE : material === PLANT ? STRIP : LOOK_NONE;
     if (!this.admit(look, x, y, z, atMs, own)) return false;

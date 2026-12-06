@@ -62,7 +62,7 @@ export function benchDetails(section: Section, record: Row): void {
     const spots = Array.from({ length: birds }, (_, k) => place(k));
     const struck = strikes > 0 && drawing ? new ShotStrikes(reg, { details, cam, tier: p.tier, world: { hf, structs } }) : null;
     const tree = reg.index.get("core:tree")!, hatchet = reg.index.get("core:hatchet")!;
-    const choppers = Array.from({ length: 4 }, (_, i) => ahead(i, 2, 14, 4));
+    const choppers = Array.from({ length: 4 }, (_, i) => [X - 3 + 2 * i, Z + 8] as const);
     let told = 0;
     const times: number[] = [];
     let [alive, drawn, fill, bytes] = [0, 0, 0, 0];
