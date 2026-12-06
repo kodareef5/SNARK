@@ -1,6 +1,7 @@
 // The effects' code, kept out of the script a page waits for before its first frame (effects-load.ts says when it is
 // asked for and what stands in until then). Tests and tools import it up front.
 
+import "./render/own-arms.ts";
 import { EFFECTS_CODE, type SceneParts, type SceneEffects } from "./effects-load.ts";
 import { Blasts } from "./render/blasts.ts";
 import { DamageNumbers } from "./render/damage-numbers.ts";

@@ -262,3 +262,21 @@ artTest("the long rifle's muzzle socket lies on the front rim of its cooked barr
   expect(socketFaults(mesh, [0, 0.05, rifle.muzzle[2]!], rifle.hold).join()).toMatch(/outside its rim/);
   expect(socketFaults(mesh, [0, 0.022, 0.9], rifle.hold).join()).toMatch(/past its socket/);
 });
+
+artTest("the pick point and hatchet blade project along the prop's positive Y axis", async () => {
+  const meshes = await heldMeshes(["items/stone-tools/stone-tools", "items/hand-tools/hand-tools"]);
+  for (const id of ["core:hatchet", "core:pick", "core:hatchet_metal", "core:pick_metal"]) {
+    const lod = meshes.get(id)!.lods[0]!, [lo, hi] = boundsOf(lod), p = lod.positions;
+    expect(new Set(lod.bones)).toEqual(new Set([B_PROP_R]));
+    expect(hi[1], id).toBeGreaterThan(Math.abs(lo[1]!) + .03);
+    // The outermost millimetre of the bit is thin across the face and sits high on the haft.
+    let count = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      if (p[i + 1]! < hi[1]! - .001) continue;
+      expect(p[i + 2]!, id).toBeGreaterThan(.2);
+      expect(Math.abs(p[i]!), id).toBeLessThan(.012);
+      count++;
+    }
+    expect(count).toBeGreaterThan(0);
+  }
+});

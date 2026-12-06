@@ -1,4 +1,5 @@
 import { JACKED_OUT, JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, seatMoveOf } from "../../../shared/anim/reactions.ts";
+import { strikeLunge } from "../render/strike-contact.ts";
 import { seatRecoil } from "../../../shared/anim/seat-phase.ts";
 import { isSkateboard, isWheelVehicle } from "../../../shared/sim/vehicle.ts";
 // Where the camera goes, by what the view's subject is: behind or inside a vehicle the body drives, behind the mount it
@@ -281,9 +282,12 @@ function onFoot(d: Director, f: AppFrame): void {
   // Knocked down or dying, the view rides the ragdoll (fallen.ts).
   const k = f.fallen, body = d.own, eye = d.posedEye;
   const resting = !k.on && f.alive && body.state.emote !== 0 && f.scene.characters.restingEye(body.kind, body.look, body.state, body.tick, body.id, body.yaw, eye);
-  const x = k.on ? k.x : f.bx + (resting ? eye[0]! : 0);
-  const y = k.on ? k.y : f.by + (resting ? eye[1]! : f.eye);
-  const z = k.on ? k.z : f.bz + (resting ? eye[2]! : 0);
+  const lunge = body.firstPerson && f.alive && !k.on && !resting && !d.orbit.inUse && f.ui.settings.viewKick
+    ? strikeLunge(body.state, body.tick) : 0;
+  const forward = lunge * Math.cos(f.lookPitch);
+  const x = k.on ? k.x : f.bx + (resting ? eye[0]! : forward * Math.sin(f.lookYaw));
+  const y = k.on ? k.y : f.by + (resting ? eye[1]! : f.eye + lunge * Math.sin(f.lookPitch));
+  const z = k.on ? k.z : f.bz + (resting ? eye[2]! : forward * Math.cos(f.lookYaw));
   const pitch = resting && !f.third ? Math.min(1.5, f.lookPitch + eye[3]!) : f.lookPitch;
   const orbit = d.orbit.place(d.view.own(d.viewRig, f.lookYaw, pitch), ORBIT_BACK, f.dt);
   if (orbit) d.view.placeRig(f.cam, f.world, x, y, z, orbit, f.dt);
