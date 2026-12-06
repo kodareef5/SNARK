@@ -104,6 +104,7 @@ import { makePassword, passwordHash } from "./permissions/secrets.ts";
 import { applyPlan, type Applied, type ImportPlan } from "./permissions/import.ts";
 import { TribeStore } from "./tribe-store.ts";
 import { TribeBook } from "./tribe-book.ts";
+import { savedAlliances } from "./trust.ts";
 import { IdRegister, catchUp, tellLost } from "./permissions/register.ts";
 import { RANK_CLUSTER, RANK_MAP, RANK_NAMES, RANK_STAFF } from "../shared/ranks.ts";
 import { CHEAT_GUESSES } from "../shared/console.ts";
@@ -322,6 +323,7 @@ export interface Host {
   readonly buffs: Buffs;
   readonly rules: Rules;
   readonly tribes: Tribes;
+  readonly tribeBook: TribeBook;
   /** When each body last fought another team (server/fought.ts). */
   readonly fought: Fought;
   readonly chat: Chat;
@@ -845,8 +847,6 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   combat.onFought = (pidA, teamA, pidB, teamB) => fought.mark(pidA, teamA, pidB, teamB, world.tick);
   tribes.rules = rules;
   tribes.bus = bus;
-  if (persistence && !loaded!.fresh) world.trust.alliances.restore(persistence.store.meta("alliances"));
-  persistence?.sidecar("alliances", world.trust.alliances);
   if (persistence && !loaded!.fresh) tribes.restore(persistence.store.meta("tribes"));
   const survivorLog = new SurvivorLog({ world, records, tribes, rules, persistence, opAdmin: OP_ADMIN, opActs: [OP_STAFF, OP_OPEN], opDeath: OP_DEATH, causes: CAUSE_WORDS, say }, opts.survivorLog);
   opened.push({ close: () => survivorLog.stop() });
@@ -935,7 +935,17 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // MaxNumberOfPlayersInTribe counts a tribe on every world of the cluster. A save put back or started afresh no longer
   // holds some survivors the register placed here: they stop counting, unless they left by a transfer.
   tribes.book = tribeStore;
-  const tribeBook = new TribeBook(tribeStore, tribes, records, ids);
+  const tribeBook = new TribeBook(tribeStore, tribes, records, ids, world);
+  if (persistence) {
+    const storeId = tribeStore.revision().id;
+    const imported = persistence.store.meta("alliance_store") === storeId;
+    persistence.sidecar("alliance_store", { dirty: false, serialize: () => storeId });
+    if (!imported) {
+      const groups = savedAlliances(persistence.store.meta("alliances"));
+      if (groups.length) tribeStore.alliances.importSave(persistence.saveId, groups);
+      persistence.writeSidecar("alliance_store");
+    }
+  }
   let rosterFailing = false;
   try {
     const swept = tribes.book.sweep((id, name) => ids.find(id) !== null || (cluster?.away.has(name) ?? false));
@@ -3313,6 +3323,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     buffs,
     rules,
     tribes,
+    tribeBook,
     fought,
     chat,
     voice,

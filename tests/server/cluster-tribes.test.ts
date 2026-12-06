@@ -9,7 +9,7 @@ import type { EntityRecord } from "../../server/records.ts";
 import { idText } from "../../server/survivor-ids.ts";
 import { RANK_MEMBER, RANK_OWNER } from "../../server/tribes.ts";
 import { makePlanCommit, writePlanCommit } from "../../shared/net/plan.ts";
-import { CMD_PLAN_COMMIT, CMD_SELECT } from "../../shared/net/protocol.ts";
+import { CMD_PLAN_COMMIT, CMD_SELECT, RESULT_LOCKED, RESULT_OK } from "../../shared/net/protocol.ts";
 import { encodeBlueprint, makeBlueprint } from "../../shared/world/blueprint.ts";
 import { pieceBook, placePieces, planGround } from "../../shared/world/plan.ts";
 import { flatGround } from "../fixtures/arena.ts";
@@ -303,6 +303,62 @@ test("plans and shared pins last until the last member on any world leaves", () 
   expect(restored.h.host.pins.of(team)).toEqual([]);
   restored.h.host.shutdown();
   b.h.host.shutdown();
+});
+
+test("a door on another world opens for an ally until its owner's tribe ends", () => {
+  const [a, b, clock] = worlds("allied-door", 2);
+  const outpost = t.server("Outpost", a.folder, clock);
+  try {
+    const ada = arrive(a, "ada", a.world), bob = arrive(b, "bob", b.world);
+    found(a, ada.me);
+    expect(b.h.host.tribes.create(bob.me, "Owls")).toBe("");
+    const team = bob.me.team;
+    const door = a.h.world.structs.add(t.id("door_wood"), 10, 1, 10, 0, team, 100);
+    outpost.h.world.structs.add(t.id("foundation_wood"), 10, 1, 10, 0, team, 100);
+    a.h.host.fixtures.ensure(door).lock = 1;
+    const open = () => a.h.host.build.use(a.h.client(ada.session)!, door);
+    expect(open()).toBe(RESULT_LOCKED);
+    expect(a.h.say(ada.session, "alliance propose Owls as Flock")).toEqual(["You invited Owls to form Flock."]);
+    expect(b.h.say(bob.session, "alliance").join("\n")).toContain("Offer from Raptors");
+    expect(b.h.say(bob.session, "alliance accept Raptors")).toEqual(["Raptors and Owls formed the alliance Flock."]);
+    expect(b.h.world.trust.mayUse(ada.me.team, team)).toBe(true);
+    a.h.run(1000);
+    expect(open()).toBe(RESULT_OK);
+    outpost.h.run(1000);
+    expect(outpost.h.world.trust.mayBuildNear(ada.me.team, team)).toBe(true);
+    expect(b.h.host.tribes.leave(bob.me)).toBe("");
+    expect(b.h.world.trust.mayUse(ada.me.team, team)).toBe(false);
+    a.h.run(1000);
+    expect(open()).toBe(RESULT_LOCKED);
+    expect(a.h.host.tribes.book!.alliances.of(ada.me.team)).toEqual([]);
+    outpost.h.run(1000);
+    expect(outpost.h.world.trust.mayBuildNear(ada.me.team, team)).toBe(false);
+  } finally { a.h.host.shutdown(); b.h.host.shutdown(); outpost.h.host.shutdown(); }
+});
+
+test("restoring an old world save cannot bring back an imported alliance", () => {
+  const [a, b, clock] = worlds("old-alliances", 2);
+  const ada = arrive(a, "ada", a.world), bob = arrive(b, "bob", b.world);
+  found(a, ada.me);
+  expect(b.h.host.tribes.create(bob.me, "Owls")).toBe("");
+  commit(a);
+  const store = a.h.host.persistence!.store;
+  store.setMeta("alliances", JSON.stringify([[7, [ada.me.team, bob.me.team]]]));
+  store.db.query("DELETE FROM meta WHERE key = 'alliance_store'").run();
+  const old = t.backup(a, "before-alliance-import.db");
+  const first = t.restore(a, old, clock);
+  try {
+    const book = b.h.host.tribes.book!;
+    expect(first.h.host.persistence!.store.meta("alliance_store")).toBe(book.revision().id);
+    expect(first.h.world.trust.mayUse(ada.me.team, bob.me.team)).toBe(true);
+    expect(book.alliances.of(bob.me.team)).toHaveLength(1);
+    expect(b.h.say(bob.session, "alliance leave Alliance 7")).toEqual(["Owls left Alliance 7.", "Alliance 7 ended."]);
+    const restored = t.restore(first, old, clock);
+    try {
+      expect(restored.h.world.trust.mayUse(ada.me.team, bob.me.team)).toBe(false);
+      expect(book.alliances.of(bob.me.team)).toEqual([]);
+    } finally { restored.h.host.shutdown(); }
+  } finally { b.h.host.shutdown(); }
 });
 
 test("the first world to open an old save gives the tribe its name and owner", () => {

@@ -1,6 +1,7 @@
 // A cluster shares each tribe's name, owner and membership in its permissions register.
 
 import type { Database } from "bun:sqlite";
+import { AllianceStore, type AllianceLog } from "./alliance-store.ts";
 import type { Issued, PermissionStore } from "./permissions/store.ts";
 
 export interface TribeRow {
@@ -53,6 +54,7 @@ export class TribeStore {
   private readonly store: PermissionStore;
   private readonly db: Database;
   readonly world: number;
+  readonly alliances: AllianceStore;
   private readonly now: () => number;
 
   constructor(store: PermissionStore, world: number, now: () => number) {
@@ -60,14 +62,17 @@ export class TribeStore {
     this.db = store.open();
     this.world = world;
     this.now = now;
-    this.transaction(() => this.db.exec(SCHEMA));
+    this.alliances = this.transaction(() => {
+      this.db.exec(SCHEMA);
+      return new AllianceStore(this, this.db, now);
+    });
   }
 
   transaction<T>(write: () => T): T {
     return this.db.inTransaction ? write() : this.store.transaction(write);
   }
 
-  private raise(): void {
+  raise(): void {
     this.db.query("UPDATE tribe_meta SET revision = revision + 1 WHERE singleton = 1").run();
   }
 
@@ -77,6 +82,13 @@ export class TribeStore {
 
   row(team: number): TribeRow | null {
     return this.db.query<TribeRow, [number]>("SELECT * FROM tribes WHERE team = ?").get(team);
+  }
+
+  named(name: string): TribeRow[] {
+    const exact = this.db.query<TribeRow, [string]>("SELECT * FROM tribes WHERE name = ?").all(name);
+    if (exact.length) return exact;
+    const wanted = name.toLowerCase().trim().replace(/\s+/g, " ");
+    return this.db.query<TribeRow, []>("SELECT * FROM tribes").all().filter((row) => row.name.toLowerCase() === wanted);
   }
 
   rows(teams: readonly number[]): TribeRow[] {
@@ -115,12 +127,14 @@ export class TribeStore {
     });
   }
 
-  drop(team: number): void {
-    this.transaction(() => {
+  drop(team: number): AllianceLog[] {
+    return this.transaction(() => {
       const ended = this.db.query("INSERT OR IGNORE INTO tribe_ended (team, revision, world) SELECT ?, revision + 1, ? FROM tribe_meta").run(team, this.world);
-      if (!ended.changes) return;
+      if (!ended.changes) return [];
+      const logs = this.alliances.drop(team);
       this.db.query("DELETE FROM tribes WHERE team = ?").run(team);
       this.raise();
+      return logs;
     });
   }
 

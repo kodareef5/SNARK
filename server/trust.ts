@@ -10,13 +10,24 @@ export const REL_ALLY = 3;
 
 const validId = (id: unknown): id is number => typeof id === "number" && Number.isSafeInteger(id) && id > 0;
 
+export function savedAlliances(saved: string | number | null): [number, number[]][] {
+  if (typeof saved !== "string") return [];
+  let rows: unknown;
+  try { rows = JSON.parse(saved); } catch { return []; }
+  if (!Array.isArray(rows)) return [];
+  const groups: [number, number[]][] = [];
+  for (const row of rows) {
+    if (Array.isArray(row) && validId(row[0]) && Array.isArray(row[1])) groups.push([row[0], row[1].filter(validId)]);
+  }
+  return groups;
+}
+
 export class Alliances {
   private readonly members = new Map<number, Set<number>>();
   private readonly joined = new Map<number, Set<number>>();
   readonly changed = new Signal<[teams: ReadonlySet<number>]>();
   rules: Rules | null = null;
   version = 0;
-  dirty = false;
 
   allied(a: number, b: number): boolean {
     const groups = this.joined.get(a);
@@ -72,30 +83,65 @@ export class Alliances {
 
   dropTribe(tribe: number): void {
     const groups = this.joined.get(tribe);
-    if (groups) for (const id of groups) this.remove(id, tribe);
+    if (!groups) return;
+    const affected = new Set<number>();
+    for (const id of groups) {
+      const members = this.members.get(id)!;
+      const kept = new Set(members);
+      kept.delete(tribe);
+      if (kept.size < 2) kept.clear();
+      this.setMembers(id, members, kept, affected);
+    }
+    this.publish(affected);
   }
 
   private publish(teams: ReadonlySet<number>): void {
-    this.dirty = true;
     this.version++;
-    if (teams.size > 1) this.changed.emit(teams);
+    this.changed.emit(teams);
   }
 
-  serialize(): string {
-    return JSON.stringify(Array.from(this.members, ([id, tribes]) => [id, [...tribes]]));
+  replace(rows: readonly { alliance: number; team: number }[]): void {
+    const next = new Map<number, Set<number>>();
+    for (const { alliance, team } of rows) {
+      let members = next.get(alliance);
+      if (!members) next.set(alliance, members = new Set());
+      members.add(team);
+    }
+    const affected = new Set<number>();
+    for (const [id, old] of this.members) {
+      if (!next.has(id)) this.setMembers(id, old, undefined, affected);
+    }
+    for (const [id, members] of next) {
+      const old = this.members.get(id);
+      if (old?.size === members.size && sameMembers(old, members)) continue;
+      this.setMembers(id, old, members, affected);
+    }
+    if (affected.size) this.publish(affected);
   }
 
-  /** Loads the world's memberships before players arrive, even if the limits fell since the save. */
-  restore(saved: string | number | null): void {
-    if (typeof saved !== "string") return;
-    let rows: unknown;
-    try { rows = JSON.parse(saved); } catch { return; }
-    if (!Array.isArray(rows)) return;
-    for (const row of rows) {
-      if (!Array.isArray(row) || !validId(row[0]) || !Array.isArray(row[1])) continue;
-      for (const tribe of row[1]) if (validId(tribe)) this.join(row[0], tribe);
+  private setMembers(id: number, old: Set<number> | undefined, next: Set<number> | undefined, affected: Set<number>): void {
+    if (old) for (const team of old) {
+      affected.add(team);
+      if (next?.has(team)) continue;
+      const groups = this.joined.get(team)!;
+      groups.delete(id);
+      if (!groups.size) this.joined.delete(team);
+    }
+    if (!next?.size) { this.members.delete(id); return; }
+    this.members.set(id, next);
+    for (const team of next) {
+      affected.add(team);
+      if (old?.has(team)) continue;
+      let groups = this.joined.get(team);
+      if (!groups) this.joined.set(team, groups = new Set());
+      groups.add(id);
     }
   }
+}
+
+function sameMembers(old: Set<number>, next: Set<number>): boolean {
+  for (const team of next) if (!old.has(team)) return false;
+  return true;
 }
 
 export class Trust {

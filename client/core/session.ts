@@ -1211,7 +1211,7 @@ export class ClientSession {
     return this.command(CMD_EMOTE, (w) => (w.bits(op, 2), w.u16(n), w.varint(target + 1)));
   }
 
-  /** `channel` is TEXT_GLOBAL, TEXT_LOCAL or TEXT_TRIBE. The server decides who reads it. */
+  /** The server chooses who hears the line on this channel. */
   chat(channel: number, words: string): number {
     const cut = words.length > MAX_CHAT_CHARS ? words.slice(0, MAX_CHAT_CHARS) : words;
     return this.command(CMD_CHAT, (w) => (w.bits(channel, 3), w.string(cut)));

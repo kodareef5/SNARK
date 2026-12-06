@@ -11,6 +11,7 @@ import type { EntityRecord, Records } from "./records.ts";
 import type { ServerWorld } from "./world.ts";
 import { idText } from "./survivor-ids.ts";
 import type { TribeRow, TribeStore } from "./tribe-store.ts";
+import type { AllianceLog } from "./alliance-store.ts";
 
 /** Worldless callers have no alliances. Server callers ask their world's Trust. */
 export { sameTribe as friendly } from "../shared/tribe.ts";
@@ -263,11 +264,16 @@ export class Tribes {
     if (limit !== "") return limit;
     // The cluster's count and the joiner's place in it are one write, last, so two worlds cannot both fill the last place.
     const id = idText(rec);
+    let allianceLogs: AllianceLog[] = [];
     if (this.book && id !== "") {
       let had: number;
       try {
         const book = this.book;
-        had = book.transaction(() => book.join(id, rec.name, tribe.id, most, this.localCount(tribe, book), rec.pid));
+        had = book.transaction(() => {
+          const size = book.join(id, rec.name, tribe.id, most, this.localCount(tribe, book), rec.pid);
+          if (size >= 0) allianceLogs = book.alliances.drop(rec.team);
+          return size;
+        });
       } catch {
         return TRIBE_UNWRITTEN;
       }
@@ -282,6 +288,7 @@ export class Tribes {
     const moved = this.world.claims.total(was) > 0 ? this.world.structs.reown(was, tribe.id, (chunk) => this.world.claims.has(was, chunk)) : 0;
     if (moved > 0) this.bus.after(STRUCTURE_OWNER, { from: was, to: tribe.id, n: moved });
     this.onMerged?.(was, tribe.id);
+    this.writeAllianceLogs(allianceLogs);
     for (const other of this.records.byPid.values()) {
       if (other.claim?.from === was) {
         other.claim.from = tribe.id;
@@ -520,11 +527,10 @@ export class Tribes {
         }
       }
       const last = !local && (book?.count(tribe.id, 0) ?? 0) === 0;
-      if (last) book?.drop(tribe.id);
-      if (last || !wasOwner) return { last, heir: null };
+      if (last || !wasOwner) return { last, heir: null, logs: last ? book?.drop(tribe.id) : undefined };
       const heir = local ? { pid: local.pid, id: idText(local), name: local.name } : book?.members(tribe.id)[0];
       if (heir) book?.owner(tribe.id, heir.id, heir.pid);
-      return { last, heir };
+      return { last, heir, logs: undefined };
     };
     let result: ReturnType<typeof decide>;
     try {
@@ -533,6 +539,7 @@ export class Tribes {
       return TRIBE_UNWRITTEN;
     }
     const { last, heir } = result;
+    if (result.logs) this.writeAllianceLogs(result.logs);
     rec.team = next;
     rec.rank = RANK_MEMBER;
     this.onLeft?.(rec, tribe.id, last);
@@ -600,6 +607,10 @@ export class Tribes {
     this.logs.dirty.add(team);
     this.bus.after(TRIBE_LOG, { team, text: line });
     return true;
+  }
+
+  writeAllianceLogs(lines: readonly AllianceLog[]): void {
+    for (const line of lines) for (const team of line.teams) this.writeLog(team, line.text);
   }
 
   /** A tribe's log, oldest first. Empty for a team that is no tribe. */

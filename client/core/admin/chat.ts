@@ -1,11 +1,12 @@
 import type { AdminChatChannel, AdminChatLine } from "../../../shared/admin.ts";
-import { TEXT_GLOBAL, TEXT_LOCAL, TEXT_TRIBE } from "../../../shared/net/protocol.ts";
+import { TEXT_ALLIANCE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_TRIBE } from "../../../shared/net/protocol.ts";
 import { esc } from "./format.ts";
 
 export const chatChannels: Record<AdminChatChannel, string> = {
   [TEXT_GLOBAL]: "Global",
   [TEXT_LOCAL]: "Local",
   [TEXT_TRIBE]: "Tribe",
+  [TEXT_ALLIANCE]: "Alliance",
 };
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
