@@ -23,7 +23,7 @@ import { handleIndex, makeHandle } from "../../shared/ids.ts";
 import { PI, TAU } from "../../shared/math/scalar.ts";
 import { bolt, readBolt } from "../../shared/net/bolts.ts";
 import { blast, readBlast, readRocket, rocket } from "../../shared/net/rockets.ts";
-import { BitReader, BitWriter } from "../../shared/net/codec.ts";
+import { BitReader, BitWriter, fitBytes } from "../../shared/net/codec.ts";
 import { makePlaced, readPlaced, type Placed } from "../../shared/net/placed.ts";
 import { readChat, type TextRun } from "../../shared/net/chat.ts";
 import { ContactBaseline, ContactSnapshot, readContacts } from "../../shared/net/contact.ts";
@@ -1201,9 +1201,7 @@ export class ClientSession {
 
   /** Send a console line. */
   text(line: string): number {
-    // Cut by characters. At most three bytes each keeps the line under the server's limit.
-    const cut = line.length > MAX_TEXT_BYTES / 3 ? line.slice(0, Math.floor(MAX_TEXT_BYTES / 3)) : line;
-    return this.command(CMD_TEXT, (w) => w.string(cut));
+    return this.command(CMD_TEXT, (w) => w.string(fitBytes(line, MAX_TEXT_BYTES)));
   }
 
   /** An emote (shared/anim/emotes.ts): play (op 0) its number, at `target` for a pair; stop (1); join (2) `target`'s dance. */

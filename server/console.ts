@@ -1,7 +1,7 @@
 // One table of text commands, used by network sessions, the operator's terminal and tests.
 // A line is only a request. Each command decides whether to obey.
 
-import { tokenize } from "../shared/console.ts";
+import { maskSecret, tokenize } from "../shared/console.ts";
 import type { Def } from "../shared/content/defs.ts";
 import { find } from "../shared/content/find.ts";
 import type { Registry } from "../shared/content/registry.ts";
@@ -104,7 +104,8 @@ export class Console {
     if (cmd.admin && !this.isAdmin(ctx) && !this.granted(ctx, cmd)) return "denied: cheats are not enabled for you";
     if (cmd.rank !== undefined && this.rankOf(ctx) < cmd.rank) return `denied: this needs the ${RANK_NAMES[cmd.rank]} rank or above`;
     // A module hears the line as the journal would have it: without a password, and for a secret command without anything.
-    const told = { byPid: ctx.client?.pid ?? 0, name, line: cmd.secret ? name : cmd.redact ? cmd.redact(words.slice(1)) : line, source: ctx.client ? "session" : "operator" };
+    const recorded = cmd.secret ? name : cmd.redact ? cmd.redact(words.slice(1)) : line;
+    const told = { byPid: ctx.client?.pid ?? 0, name, line: maskSecret(recorded) ?? recorded, source: ctx.client ? "session" : "operator" };
     const refused = this.bus.before(COMMAND, { ...told });
     if (refused !== "") return `denied: ${refused}`;
     let out: string;
@@ -114,7 +115,7 @@ export class Console {
       return `${name} failed: ${err instanceof Error ? err.message : String(err)}`;
     }
     if (cmd.admin && !cmd.secret) {
-      ctx.host.acts.write(actorOf(ctx), cmd.redact ? cmd.redact(words.slice(1)) : line);
+      ctx.host.acts.write(actorOf(ctx), told.line);
     }
     this.bus.after(COMMAND_RAN, told);
     return out;

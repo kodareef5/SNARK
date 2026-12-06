@@ -31,10 +31,7 @@ export const SECRET_SETTINGS: readonly string[] = ["serverpassword", "serveradmi
 /** Words before a line that run the rest of it as a command (server/commands/permissions.ts). */
 const RUN_PREFIXES: readonly string[] = ["cheat", "admincheat"];
 
-/**
- * The line with a secret command's arguments, or a secret setting's value, shown as ****, or null when it carries no
- * secret. It sees through a chat box's leading slash and through `cheat` and `admincheat`, in any case.
- */
+/** The console and chat hide secret arguments in echoes and skip their lines in history. */
 export function maskSecret(line: string): string | null {
   const trimmed = line.trim();
   const slash = trimmed.startsWith("/");
@@ -43,9 +40,16 @@ export function maskSecret(line: string): string | null {
   while (at < words.length - 1 && RUN_PREFIXES.includes(words[at]!.toLowerCase())) at++;
   if (at >= words.length - 1) return null;
   const name = words[at]!.toLowerCase();
-  // `setting <name> <value>` carries a secret only for a secret row, and only once a value is given.
-  const shown = name === "setting" ? (at < words.length - 2 && SECRET_SETTINGS.includes(words[at + 1]!.toLowerCase()) ? at + 2 : -1) : SECRET_COMMANDS.includes(name) ? at + 1 : -1;
-  if (shown < 0) return null;
+  let shown = at + 1;
+  if (!SECRET_COMMANDS.includes(name)) {
+    if (at + 2 >= words.length) return null;
+    const sub = words[at + 1]!.toLowerCase();
+    if (name === "tribe" && sub === "discord") {
+      const arg = words[at + 2]!.toLowerCase();
+      if (words.length === at + 3 && (arg === "off" || arg === "test")) return null;
+    } else if (name !== "setting" || !SECRET_SETTINGS.includes(sub)) return null;
+    shown++;
+  }
   return `${slash ? "/" : ""}${words.slice(0, shown).join(" ")} ****`;
 }
 

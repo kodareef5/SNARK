@@ -9,7 +9,7 @@ import { UiFrame } from "../../client/core/ui/nodes.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { SECRET_COMMANDS, SECRET_SETTINGS, maskSecret } from "../../shared/console.ts";
 import { CATALOG } from "../../server/settings/catalog.ts";
-import { TEXT_CONSOLE, TEXT_GLOBAL } from "../../shared/net/protocol.ts";
+import { MAX_TEXT_BYTES, TEXT_CONSOLE, TEXT_GLOBAL } from "../../shared/net/protocol.ts";
 import { Harness } from "../fixtures/net.ts";
 
 /** Types each line into a fresh console: what it sent, printed and remembered, and what Up brings back. */
@@ -35,6 +35,57 @@ test("a password given through cheat or admincheat is masked and not remembered"
   expect(got.sent).toEqual(["who", "cheat enablecheats hunter2", "admincheat enablecheats hunter2", "/enablecheats hunter2"]);
   expect(got.lines).toEqual(["> who", "> cheat enablecheats ****", "> admincheat enablecheats ****", "> /enablecheats ****"]);
   expect([got.history, got.up]).toEqual([["who"], "who"]);
+});
+
+test("the console hides pasted webhooks and remembers status, off and test", () => {
+  const visible = ["tribe discord", "tribe discord off", "tribe discord test"];
+  const masked = "/admincheat TRIBE Discord";
+  const got = typed(...visible, masked + " wrong-url", "tribe discord off wrong-url");
+  expect(got.history).toEqual(visible);
+  expect(got.lines.slice(-2)).toEqual(["> " + masked + " ****", "> tribe discord ****"]);
+  const c = new ConsoleState();
+  c.edit("who");
+  c.submit(() => {});
+  c.edit("tribe discord wrong-url");
+  c.recall(-1);
+  c.recall(1);
+  expect(c.input).toBe("");
+});
+
+test("the console fits whole characters within the server's byte limit", () => {
+  const head = "x".repeat(MAX_TEXT_BYTES - 4);
+  expect(typed(head + "🦉!").sent).toEqual([head + "🦉"]);
+  expect(typed(head + "x🦉").sent).toEqual([head + "x"]);
+});
+
+test("the console and slash chat send the whole webhook and hide its token", () => {
+  const discord = { now: () => 0, fetch: async () => new Response(null, { status: 204 }) };
+  const h = new Harness({}, 1, 60, { discord });
+  try {
+    const ada = h.join("ada");
+    h.run(500);
+    h.say(ada, "tribe create Owls");
+    const con = new ConsoleState(), chat = new ChatState();
+    const token = "abcdef1234".repeat(7);
+    const url = "https://canary.discord.com/api/v10/webhooks/123456789012345678/" + token;
+    con.edit("tribe discord " + url);
+    con.submit(line => ada.text(line));
+    h.run(300);
+    const hook = () => h.host.tribes.book!.hook(ada.tribe.team)?.webhook;
+    expect(hook()).toBe(url);
+    expect(con.lines).toEqual(["> tribe discord ****"]);
+    expect(con.history).toEqual([]);
+    chat.begin(TEXT_GLOBAL, ada);
+    chat.edit("/tribe discord " + url + "2");
+    chat.submit(ada);
+    h.run(300);
+    expect(hook()).toBe(url + "2");
+    chat.absorb(ada);
+    chat.begin(TEXT_GLOBAL, ada);
+    chat.recall(-1);
+    expect(chat.input).toBe("");
+    expect(JSON.stringify([chat.lines, ada.log])).not.toContain(token);
+  } finally { h.host.shutdown(); }
 });
 
 test("a password typed as a slash command in the chat box is sent and shown nowhere", () => {
@@ -82,8 +133,7 @@ test("radio drafts and recall do not keep unsent slash passwords", () => {
 
   chat.edit(secret);
   chat.cycle(null);
-  chat.cycle(null);
-  chat.cycle(null);
+  chat.begin(TEXT_GLOBAL, null);
   expect(chat.input).toBe("");
 
   chat.edit(secret);

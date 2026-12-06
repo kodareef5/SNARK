@@ -38,8 +38,6 @@ export interface Tribe {
   readonly members: number[];
   owner: number;
   ownerId?: string;
-  /** Its log, oldest first, as many lines as MaxTribeLogs keeps. Absent until a line is written. */
-  log?: TribeLine[];
 }
 
 /** One line of a tribe's log. */
@@ -92,6 +90,7 @@ export class Tribes {
   rules: Rules | null = null;
   bus: Bus = NO_BUS;
   readonly byId = new Map<number, Tribe>();
+  private readonly lines = new Map<number, TribeLine[]>();
   /** Counts every change to any tribe or invitation, for sending. */
   version = 0;
   /** Called when something that is saved changed. */
@@ -449,7 +448,7 @@ export class Tribes {
         changed = true;
       }
     }
-    if (renamed) this.writeLog(tribe.id, `The tribe was named ${row.name}.`);
+    if (renamed) this.writeLog(tribe.id, `The tribe was named ${row.name}.`, "cluster");
     if (inherited) {
       const heir = this.records.byPid.get(tribe.owner);
       let name = heir?.name;
@@ -460,7 +459,7 @@ export class Tribes {
           name = row.owner_id;
         }
       }
-      this.writeLog(tribe.id, `${name ?? "The longest member"} owns the tribe now.`);
+      this.writeLog(tribe.id, `${name ?? "The longest member"} owns the tribe now.`, "cluster");
       if (heir) this.onNotice?.(heir.pid, `${tribe.name} is yours now.`);
     }
     if (changed) {
@@ -486,7 +485,7 @@ export class Tribes {
     rec.rank = RANK_MEMBER;
     this.onLeft?.(rec, team, false);
     if (tribe) {
-      this.writeLog(team, `${rec.name} was put out.`);
+      this.writeLog(team, `${rec.name} was put out.`, "cluster");
       this.onNotice?.(rec.pid, `You were put out of ${tribe.name}.`);
       for (const pid of tribe.members) if (pid !== rec.pid) this.onNotice?.(pid, `${rec.name} was put out of ${tribe.name}.`);
       this.unlist(tribe, rec.pid);
@@ -501,13 +500,14 @@ export class Tribes {
       const rec = this.records.byPid.get(pid);
       if (rec?.team === team) this.applyKick(rec);
     }
+    this.dropLog(team);
     this.onGone?.(team);
   }
 
   private unlist(tribe: Tribe, pid: number): void {
     const at = tribe.members.indexOf(pid);
     if (at >= 0) tribe.members.splice(at, 1);
-    if (tribe.members.length === 0) this.forget(tribe.id);
+    if (tribe.members.length === 0) this.byId.delete(tribe.id);
   }
 
   private remove(tribe: Tribe, rec: EntityRecord, why: string): string {
@@ -554,10 +554,13 @@ export class Tribes {
         this.onNotice?.(promoted.pid, `${tribe.name} is yours now.`);
       }
     }
-    if (last) this.onGone?.(tribe.id);
+    if (last) {
+      this.dropLog(tribe.id);
+      this.onGone?.(tribe.id);
+    }
     this.changed(rec);
     this.bus.after(TRIBE_LEAVE, { team: tribe.id, pid: rec.pid, why, heir: heir?.pid ?? 0, disbanded: last });
-    this.writeLog(tribe.id, `${rec.name} ${why === "left" ? "left" : "was put out"}.${heir ? ` ${heir.name} owns the tribe now.` : ""}`);
+    if (!last) this.writeLog(tribe.id, `${rec.name} ${why === "left" ? "left" : "was put out"}.${heir ? ` ${heir.name} owns the tribe now.` : ""}`);
     return "";
   }
 
@@ -596,16 +599,26 @@ export class Tribes {
     this.onSave?.();
   }
 
-  /** Writes a line in a tribe's log. A team that is no tribe has no log. Answers whether it was written. */
-  writeLog(team: number, text: string): boolean {
-    const tribe = this.byId.get(team);
+  /** A world's log can receive a line while every member of the tribe is away. */
+  writeLog(team: number, text: string, source?: "cluster" | "discord"): boolean {
     const line = text.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, TRIBE_LINE_MOST);
-    if (!tribe || line === "") return false;
-    const log = (tribe.log ??= []);
+    if (!team || !line) return false;
+    let log = this.lines.get(team);
+    if (!log) {
+      if (!this.byId.has(team)) {
+        try {
+          if (!this.book?.row(team)) return false;
+        } catch {
+          return false;
+        }
+      }
+      log = [];
+      this.lines.set(team, log);
+    }
     log.push({ tick: this.world.tick, text: line });
     this.trim(log);
     this.logs.dirty.add(team);
-    this.bus.after(TRIBE_LOG, { team, text: line });
+    this.bus.after(TRIBE_LOG, source ? { team, text: line, source } : { team, text: line });
     return true;
   }
 
@@ -615,7 +628,7 @@ export class Tribes {
 
   /** A tribe's log, oldest first. Empty for a team that is no tribe. */
   logOf(team: number): readonly TribeLine[] {
-    const log = this.byId.get(team)?.log;
+    const log = this.lines.get(team);
     if (!log) return [];
     this.trim(log);
     return log;
@@ -626,18 +639,17 @@ export class Tribes {
     tag: TAG_TRIBE_LOG,
     dirty: new Set<number>(),
     encode: (team: number): Uint8Array | null => {
-      const log = this.byId.get(team)?.log;
+      const log = this.lines.get(team);
       return log?.length ? new TextEncoder().encode(JSON.stringify(log.map((l) => [l.tick, l.text]))) : null;
     },
     all: (): void => {
-      for (const id of this.byId.keys()) this.logs.dirty.add(id);
+      for (const id of this.lines.keys()) this.logs.dirty.add(id);
     },
   };
 
   /** Gives a restored tribe its saved log. A log of a tribe that is gone is dropped. */
   restoreLog(team: number, data: Uint8Array): void {
-    const tribe = this.byId.get(team);
-    if (!tribe) {
+    if (!this.byId.has(team) && !this.book?.row(team)) {
       this.logs.dirty.add(team);
       return;
     }
@@ -645,15 +657,14 @@ export class Tribes {
       const raw: unknown = JSON.parse(new TextDecoder().decode(data));
       if (!Array.isArray(raw)) return;
       const log = raw.flatMap((l): TribeLine[] => (Array.isArray(l) && typeof l[0] === "number" && typeof l[1] === "string" ? [{ tick: l[0], text: l[1] }] : []));
-      if (log.length > 0) tribe.log = log;
+      if (log.length > 0) this.lines.set(team, log);
     } catch {
       return;
     }
   }
 
-  private forget(team: number): void {
-    this.byId.delete(team);
-    this.logs.dirty.add(team);
+  private dropLog(team: number): void {
+    if (this.lines.delete(team)) this.logs.dirty.add(team);
   }
 
   /** Drops the oldest lines past MaxTribeLogs, which may have been lowered since the last line. */
@@ -694,7 +705,7 @@ export class Tribes {
       if (tribe && rec.kind === this.survivor && !tribe.members.includes(rec.pid)) tribe.members.push(rec.pid);
     }
     for (const tribe of [...this.byId.values()]) {
-      if (tribe.members.length === 0) this.forget(tribe.id);
+      if (tribe.members.length === 0) this.byId.delete(tribe.id);
       else if (tribe.owner && !tribe.ownerId && !tribe.members.includes(tribe.owner)) tribe.owner = tribe.members[0]!;
     }
   }

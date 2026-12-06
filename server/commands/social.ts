@@ -9,6 +9,8 @@ import type { Host } from "../host.ts";
 import { NAME_UNCLEAR, meant } from "../names.ts";
 import { heldTags } from "../permissions/chat-tags.ts";
 import type { EntityRecord } from "../records.ts";
+import { idText } from "../survivor-ids.ts";
+import { maskedWebhook } from "../tribe-discord.ts";
 import { INVITE_RANGE } from "../tribes.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { allianceCommand } from "./alliance.ts";
@@ -16,6 +18,37 @@ import { allianceCommand } from "./alliance.ts";
 const needsSurvivor = "this needs a survivor; you have none right now";
 /** Lines of a tribe's log that `tribe log` shows, the newest. */
 const LOG_SHOWN = 20;
+
+function discordLog(host: Host, rec: EntityRecord, arg: string): string {
+  if (!host.tribes.of(rec)) return "You are not in a tribe.";
+  const store = host.tribes.book!;
+  const team = rec.team;
+  const owner = idText(rec);
+  const denied = "Only the tribe's owner can do that.";
+  try {
+    const current = store.hook(team)?.webhook ?? "";
+    if (!arg) {
+      const masked = maskedWebhook(current);
+      return masked ? `The tribe log's Discord webhook is ${masked}.` : "The tribe has no Discord webhook.";
+    }
+    if (!owner || store.row(team)?.owner_id !== owner) return denied;
+    const off = arg.toLowerCase() === "off";
+    if (!off && !host.rules.on("TribeLogDiscord")) return "This world has turned off tribe logs to Discord.";
+    if (arg.toLowerCase() === "test") {
+      if (!current) return "The tribe has no Discord webhook.";
+      host.tribeDiscord.enqueue(team, "This is a test of the tribe log.");
+      return "The tribe log has queued a test for Discord.";
+    }
+    if (!off && !maskedWebhook(arg)) return "Give a Discord webhook URL.";
+    if (!store.setHook(team, owner, off ? "" : arg)) return denied;
+    if (off || arg !== current) host.tribeDiscord.forget(team);
+    if (off) return "The tribe log's Discord webhook is off.";
+    host.tribes.writeLog(team, `${rec.name} sent the tribe log to Discord.`);
+    return "The tribe log now goes to Discord.";
+  } catch {
+    return "The tribe's Discord webhook could not be read or changed just now.";
+  }
+}
 
 function survivorOf(host: Host, c: Client | null): EntityRecord | null {
   return c ? (host.records.byPid.get(c.pid) ?? null) : null;
@@ -118,6 +151,8 @@ export function addSocialCommands(con: Console): void {
             return tribes.kick(rec, rest) || `${rest} is out of the tribe.`;
           case "name":
             return tribes.rename(rec, rest) || `The tribe is now ${tribes.of(rec)!.name}.`;
+          case "discord":
+            return discordLog(host, rec, rest);
           case "log": {
             if (!tribes.of(rec)) return "You are in no tribe, so there is no log.";
             const lines = tribes.logOf(rec.team).slice(-LOG_SHOWN);

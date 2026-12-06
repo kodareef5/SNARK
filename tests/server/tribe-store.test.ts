@@ -80,6 +80,64 @@ test("the first save supplies the tribe and both worlds see a committed change",
   for (const s of stores) s.close();
 });
 
+test("an old tribe keeps its owner and starts with its webhook off", () => {
+  const store = new PermissionStore(":memory:");
+  try {
+    const db = store.open();
+    db.exec("CREATE TABLE tribes (team INTEGER PRIMARY KEY, name TEXT NOT NULL, " +
+      "owner_id TEXT NOT NULL, owner_pid INTEGER NOT NULL, made INTEGER NOT NULL, renamed INTEGER NOT NULL)");
+    const ada = idOf(1, 1);
+    db.query("INSERT INTO tribes VALUES (?, 'Owls', ?, 101, 1, 0)").run(TEAM, ada);
+    const book = new TribeStore(store, 1, () => 2);
+    expect(book.hook(TEAM)).toEqual({ name: "Owls", webhook: "" });
+    expect(book.row(TEAM)?.owner_id).toBe(ada);
+  } finally { store.close(); }
+});
+
+test("worlds share the owner's webhook and keep it out of ordinary tribe rows", () => {
+  const { one, two, stores } = pair();
+  try {
+    const ada = idOf(1, 1), bob = idOf(2, 1);
+    const first = "https://discord.com/api/webhooks/1234/first";
+    const next = "https://discord.com/api/webhooks/5678/second";
+    one.seed(TEAM, "Owls", ada, 101);
+    const before = one.revision().revision;
+    expect(one.setHook(TEAM, ada, first)).toBe(true);
+    expect(two.hook(TEAM)).toEqual({ name: "Owls", webhook: first });
+    expect(two.revision().revision).toBeGreaterThan(before);
+    for (const row of [two.row(TEAM), ...two.rows([TEAM]), ...two.named("Owls"), ...two.named("owls")]) {
+      expect(row).not.toHaveProperty("webhook");
+    }
+    two.owner(TEAM, bob, 202);
+    expect(one.setHook(TEAM, ada, "")).toBe(false);
+    expect(two.setHook(TEAM, bob, next)).toBe(true);
+    const changed = one.revision();
+    expect(one.clearHook(TEAM, first)).toBe(false);
+    expect(one.revision()).toEqual(changed);
+    expect(one.hook(TEAM)?.webhook).toBe(next);
+    expect(one.clearHook(TEAM, next)).toBe(true);
+    expect(two.clearHook(TEAM, next)).toBe(false);
+    expect(two.hook(TEAM)?.webhook).toBe("");
+  } finally { for (const store of stores) store.close(); }
+});
+
+test("worlds share each webhook's send interval and Discord's longer wait", () => {
+  const { one, two, stores } = pair();
+  try {
+    const before = one.revision();
+    expect(one.reservePost("1234", 1000, 3000)).toBe(0);
+    expect(two.reservePost("1234", 1000, 3000)).toBe(4000);
+    expect(two.reservePost("5678", 1000, 3000)).toBe(0);
+    two.delayPost("1234", 9500);
+    one.delayPost("1234", 5000);
+    expect(one.reservePost("1234", 9499, 3000)).toBe(9500);
+    expect(two.reservePost("1234", 9500, 3000)).toBe(0);
+    expect(one.reservePost("1234", 9500, 3000)).toBe(12500);
+    expect(stores[0]!.open().query("SELECT id FROM tribe_discord_posts").all()).toEqual([{ id: "1234" }]);
+    expect(two.revision()).toEqual(before);
+  } finally { for (const store of stores) store.close(); }
+});
+
 test("a kick survives a stale register write until the survivor joins again", () => {
   const { one, two, stores } = pair();
   const ada = idOf(1, 1), bob = idOf(2, 1);
