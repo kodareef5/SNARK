@@ -14,6 +14,7 @@ import { Splashes } from "./render/splashes.ts";
 import { BreakEffects } from "./break-effects.ts";
 import { Rubble } from "./render/passes/rubble.ts";
 import { Falling } from "./rubble.ts";
+import { HarvestHud } from "./hud/harvest.ts";
 import { Shots } from "./shots.ts";
 import { TreeFalls } from "./tree-fall.ts";
 import { WaterHits } from "./water-bodies.ts";
@@ -37,4 +38,4 @@ function sceneEffects(s: SceneParts): SceneEffects {
 }
 
 LATE.screens = { vertex: FACE_VERTEX, fragment: FACE_FRAGMENT };
-EFFECTS_CODE.code = { Shots, WaterHits, BreakEffects, Falling, sceneEffects };
+EFFECTS_CODE.code = { HarvestHud, Shots, WaterHits, BreakEffects, Falling, sceneEffects };

@@ -1,3 +1,4 @@
+import { StrikeRing } from "./strike-ring.ts";
 import { skateClock, skateWordMotion } from "../../shared/sim/skate-state.ts";
 import { makeBuildPreview, readBuildPreview } from "../../shared/net/build-preview.ts";
 import { PREDICTED_REACH } from "./map-first.ts";
@@ -114,7 +115,7 @@ import {
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
-  EVENT_STRIKE,
+  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
   OWN_OVERHEAD,
@@ -497,6 +498,8 @@ const MAX_ROCKET_EVENTS = 256;
 
 /** One S_EVENT as received. Fields its kind does not carry are zero. See EVENT_* in shared/net/protocol.ts. */
 export interface CombatEvent {
+  amount?: number;
+  reason?: number;
   kind: number;
   /** Ball contact speed in metres per second. Only the server reports a bounce. */
   contactSpeed?: number;
@@ -806,8 +809,7 @@ export class ClientSession {
   readonly events: CombatEvent[] = [];
   /** Blows that landed on bodies near, oldest first (EVENT_IMPACT). The scene takes them each frame. */
   readonly impacts: Impact[] = [];
-  /** The latest unpresented contact from this survivor's own swing. */
-  strike: { tick: number; node: number; x: number; y: number; z: number } | null = null;
+  readonly strikes = new StrikeRing();
   /**
    * Collapses told since they were last taken (EVENT_COLLAPSE), for the dust drawn over them from afar: the middle of what
    * fell, its foot, and how far across and how tall it stood, in metres. The oldest goes when a ninth comes.
@@ -2263,7 +2265,7 @@ export class ClientSession {
         if (handle !== s.ownHandle) {
           s.ownStride = 0;
           s.ownEmote = 0;
-          s.strike = null;
+          s.strikes.count = 0;
         }
         s.ownHandle = handle;
         s.dayOffset = dayOffset;
@@ -2747,8 +2749,14 @@ export class ClientSession {
     } else if (kind === EVENT_STRIKE) {
       const tick = r.u32(), node = r.varint();
       const x = node ? r.f32() : 0, y = node ? r.f32() : 0, z = node ? r.f32() : 0;
-      if (!r.overflow) this.strike = { tick, node, x, y, z };
+      const health = node ? r.u8() : 0, refused = !!node && r.bool(), picked = !!node && r.bool();
+      if (!r.overflow) this.strikes.push(tick, node, x, y, z, health, refused, picked);
       return;
+    } else if (kind === EVENT_GAINED) {
+      ev.item = r.varint(); ev.amount = r.varint();
+    } else if (kind === EVENT_GATHER_NOTICE) {
+      ev.reason = r.u8();
+      if (ev.reason === GATHER_BROKE) ev.item = r.varint();
     } else if (kind === EVENT_GROAN) {
       // Not a combat event: a building near is about to come down.
       const gave = { x: r.f32(), y: r.f32(), z: r.f32() };

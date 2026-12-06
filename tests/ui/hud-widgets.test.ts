@@ -1,4 +1,8 @@
 import { expect, test } from "bun:test";
+import { HarvestHud, KEY_NODE_HEALTH } from "../../client/core/hud/harvest.ts";
+import { StrikeRing } from "../../client/core/strike-ring.ts";
+import { UiFrame } from "../../client/core/ui/nodes.ts";
+import { EVENT_GAINED } from "../../shared/net/protocol.ts";
 import { BOARD_ON } from "../../shared/sim/skate-state.ts";
 import { BOARD_ID } from "../../content/vehicles/skateboard.ts";
 import { KEY_SKATE, KEY_TRICKS } from "../../client/core/hud/skate.ts";
@@ -117,4 +121,41 @@ test("a driver's dash waits for the vehicles' code, then fills", () => {
     DASH_CODE.code = code;
     h?.host.shutdown();
   }
+});
+
+test("gathered items share five reusable rows and expire after three seconds", () => {
+  const hud = new HarvestHud(), f = new UiFrame(), h = new Harness();
+  try {
+    const items = ["fiber", "stone", "flint", "thatch", "berry", "wood"].map(id => h.reg.index.get("core:" + id)!);
+    const pool = new Set(hud.rows);
+    const gain = (i: number, amount: number, at: number): void => hud.event({ kind: EVENT_GAINED, item: items[i]!, amount }, h.reg, at);
+    for (let i = 0; i < 5; i++) gain(i, 1, 10);
+    gain(0, 3, 20);
+    gain(5, 2, 30);
+    expect(hud.rows[1]!.text).toBe("+4 Fiber");
+    expect(hud.rows.some(row => row.item === items[1])).toBe(false);
+    expect(new Set(hud.rows)).toEqual(pool);
+    hud.now = 3000; hud.draw(f);
+    expect(f.nodes[0]!.alpha).toBeGreaterThan(0);
+    expect(f.nodes[0]!.alpha).toBeLessThan(1);
+    f.begin(1); hud.now = 3030; hud.draw(f);
+    expect(f.count).toBe(0);
+    gain(0, 2, 3031);
+    expect(hud.rows[0]!.text).toBe("+2 Fiber");
+  } finally { h.host.shutdown(); }
+});
+
+test("two contacts survive one frame, and a refusal keeps the last health", () => {
+  const ring = new StrikeRing(), hud = new HarvestHud(), f = new UiFrame();
+  ring.push(2, 1, 0, 0, 0, 128, false, false);
+  ring.push(3, 2, 0, 0, 0, 255, true, false);
+  hud.strike(ring.shift()!, 0);
+  hud.strike(ring.shift()!, 10);
+  expect(ring.shift()).toBeNull();
+  expect(hud.health).toBe(128);
+  hud.now = 1999; hud.crosshair(f, 100, 100); hud.draw(f);
+  expect(f.find(KEY_NODE_HEALTH)).toBeDefined();
+  expect(f.nodes.slice(0, f.count).filter(n => n.text === "E to pick")).toHaveLength(1);
+  f.begin(1); hud.now = 2010; hud.crosshair(f, 100, 100); hud.draw(f);
+  expect(f.count).toBe(0);
 });
