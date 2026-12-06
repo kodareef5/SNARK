@@ -123,6 +123,19 @@ Each world is at its city's path, `/miami/`, `/tampa/`, behind one front on `127
 first lines of `deploy/mac/cluster.sh` list what else it takes, and [the server's notes](../server/README.md#a-cluster)
 say how a cluster works.
 
+Every city reads the same settings folder, so rates set in its `GameUserSettings.ini` and `Game.ini` hold on every
+city from their next start. To change them while the cities run, say for a weekend of boosted taming, start with
+`FLAGS=-UseDynamicConfig` and edit `DynamicConfig.ini` in that folder:
+
+```ini
+TamingSpeedMultiplier=3
+HarvestAmountMultiplier=2
+```
+
+Each city reads it again every `AutoSavePeriodMinutes` (15 by default), or at once when an admin types
+`forceupdatedynamicconfig`. To end the boost, write the old values in it: a line taken out keeps its value until the
+city restarts.
+
 ## Keeping it running
 
 A world that exits starts again by itself. To start the whole cluster at boot, on Mac or Linux with pm2

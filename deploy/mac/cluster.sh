@@ -27,6 +27,9 @@
 # A world is told the tunnel's whole address when it is a development world or asks to be listed, since a list reads
 # it there; otherwise its path alone, so the host in front may change its name.
 # CONFIG names the folder of settings every world starts from (config/official). Logs go to var/logs/<cluster>/.
+# FLAGS adds flags to every world's command line, space-separated: FLAGS=-UseDynamicConfig has each world read the
+# DynamicConfig.ini in that folder again every AutoSavePeriodMinutes, so an edit to it changes the rates on every world
+# without a restart (forceupdatedynamicconfig reads it at once).
 # A world that exits starts again after 5 s; one that stops within a minute of starting three times running is given up.
 # Ctrl+C stops the tunnel and the front, then every world the way that lets it save.
 set -u
@@ -63,6 +66,7 @@ flags=()
 [ -n "${DEV:-}" ] && flags=(--dev) && unset SNARK_ADMIN_PASSWORD SNARK_CLUSTER_PASSWORD
 listed=
 [ -n "${LIST:-}" ] && [ "$LIST" != 0 ] && flags+=(--list) && listed=1
+if [ -n "${FLAGS:-}" ]; then read -r -a extra <<< "$FLAGS"; flags+=("${extra[@]}"); fi
 [ -n "${SNARK_DIRECTORY_URL:-}" ] && listed=1
 whole=
 [ -n "$address" ] && { [ -n "${DEV:-}" ] || [ -n "$listed" ]; } && whole=$address
