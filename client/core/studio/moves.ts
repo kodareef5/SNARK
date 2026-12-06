@@ -52,9 +52,9 @@ export type HumanClip = (typeof HUMAN_GROUPS)[number][1][number][0];
 
 /** A creature's clips by group: each name in RIG_CLIPS falls in the first group that lists it; idles go first. */
 const RIG_GROUPS: readonly (readonly [string, readonly string[]])[] = [
-  ["Moving", ["idle", "walk", "run", "turn", "jump", "fall", "land", "swim_idle", "swim", "take_off", "hover", "fly", "fly_fast", "glide", "dive", "barrel_roll"]],
+  ["Moving", ["idle", "walk", "backup", "run", "turn", "jump", "fall", "land", "swim_idle", "swim", "take_off", "hover", "fly", "fly_fast", "glide", "dive", "barrel_roll"]],
   ["Fighting", ["attack", "attack_right", "attack_air", "charge_windup", "charge", "charge_stop", "impale_in", "impale_hold", "impale_out", "grab", "carry", "release"]],
-  ["Calls and reactions", ["call", "startled", "startled_swim", "flinch", "land_swim"]],
+  ["Calls and reactions", ["retract", "call", "startled", "startled_swim", "flinch", "land_swim"]],
   ["Plates", ["plate_switch", "plate_hardened", "plate_heavy", "plate_sharpened"]],
   ["Knocked out", ["torpor_in", "torpor_idle", "torpor_eat", "torpor_out", "torpor_out_swim", "torpor_fall"]],
   ["Death", ["death", "death_air"]],

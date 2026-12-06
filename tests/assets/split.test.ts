@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { allClips } from "../../shared/pack/clips.ts";
 import { authoredClips } from "../../shared/anim/authored.ts";
-import { Pose } from "../../shared/anim/clip.ts";
+import { Pose, blendPose, sampleClip } from "../../shared/anim/clip.ts";
 import { HUMAN_BONES } from "../../shared/anim/human.ts";
 import { HumanAnim } from "../../shared/anim/pose.ts";
 import { EMOTE_GROUP } from "../../shared/anim/emotes.ts";
@@ -33,6 +33,12 @@ import { fillSlot, slotsOf } from "../../shared/content/slots.ts";
 import type { Def } from "../../shared/content/defs.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
+import { buildRig } from "../../shared/anim/rigs.ts";
+import { boneToModel, rayZones, solve } from "../../shared/anim/skeleton.ts";
+import { writeBones } from "../../client/core/render/characters.ts";
+import { orderPack } from "../../tools/pack/order.ts";
+import { settlePack } from "../../tools/pack/settle.ts";
+
 /** The core pack split as the build splits it, made once for the tests that read it. */
 let paged: (ReturnType<typeof splitPack> & { pack: ReturnType<typeof parsePack> }) | undefined;
 function pagedCore(): NonNullable<typeof paged> {
@@ -40,6 +46,49 @@ function pagedCore(): NonNullable<typeof paged> {
   const whole = corePackBytes(), pack = parsePack(whole);
   return (paged = { ...splitPack(whole, "core", paging(coreRegistry(), pack)), pack });
 }
+
+test("streamed joint motion poses sockets, skin and hit capsules at the same scale", () => {
+  const frames = 120, bones = 3;
+  const offsets = new Float32Array(frames * 3);
+  offsets[3] = 1;
+  const scales = new Float32Array(frames).fill(1);
+  scales[1] = .5;
+  const clip = { id: "test:rig/tuck", frames, bones, loop: false, root: new Float32Array(frames * 3),
+    rot: Float32Array.from({ length: frames * bones * 4 }, (_, i) => +(i % 4 === 3)),
+    joints: [{ bone: 1, offsets, scales }] };
+  const spec: PackRig = { id: "test:rig", skeleton: "rig", names: ["shell", "leg", "toe"], parent: [-1, 0, 1],
+    rest: [0, 0, 0, 0, 1, 0, 0, 2, 0], caps: [1, 2, 0, 0, 0, 0, 1, 0, .2] };
+  const file = buildPack([], defaultPalette(), [clip], [spec]);
+  const ordered = orderPack(file);
+  const previous = buildPack([], defaultPalette(), [{ ...clip, joints: undefined }], [spec]);
+  const settled = settlePack(ordered, previous).file;
+  const { files, manifest } = splitPack(settled, "joint-test");
+  expect(manifest.clips?.[0]?.rig).toBe(spec.id);
+  const boot = parsePack(files[0]!.bytes);
+  const streamed = allClips(parseManifest(JSON.stringify(manifest)), boot, f => files[f]!.bytes, inflateRawSync);
+  expect(streamed.hash).toBe(parsePack(ordered).clips.hash);
+  expect(streamed.hash).not.toBe(parsePack(previous).clips.hash);
+  const rig = buildRig(spec, streamed)!;
+  const tuck = rig.clips.get("tuck")!;
+  sampleClip(tuck, 1, rig.a);
+  solve(rig, rig.a, rig.solved);
+  const toe = [0, 0, 0];
+  boneToModel(rig.solved, 2, 0, 1, 0, toe);
+  expect(toe).toEqual([1, 2, 0]);
+  const rows = new Float32Array(bones * 12);
+  writeBones(rows, 0, rig.solved, rig.rest, null, 0, 0, 0, 0);
+  expect(rows[24]).toBe(.5);
+  expect(rows[29]! * 3 + rows[31]!).toBe(toe[1]);
+  expect(rayZones(rig, rig.solved, 1.11, 1.25, 1, 0, 0, -1, 2)).toBe(0);
+  expect(rayZones(rig, rig.solved, 1.09, 1.25, 1, 0, 0, -1, 2)).toBe(2);
+  sampleClip(tuck, .5, rig.b);
+  blendPose(rig.a, rig.a, rig.c, .5);
+  expect(rig.a.joint).toEqual(rig.b.joint);
+  sampleClip({ ...clip, joints: undefined }, 0, rig.a);
+  solve(rig, rig.a, rig.solved);
+  boneToModel(rig.solved, 2, 0, 1, 0, toe);
+  expect(toe).toEqual([0, 3, 0]);
+});
 
 test("rocket flames and blast lobes can draw before the first streamed page", () => {
   const whole = buildPack(fireMeshes(), defaultPalette());

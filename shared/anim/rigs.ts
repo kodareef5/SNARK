@@ -21,7 +21,7 @@ import { Solved, type Skeleton } from "./skeleton.ts";
  * in the air when knocked out, and dying in the air. A flyer lands by "land".
  */
 export const RIG_CLIPS = [
-  "idle", "walk", "run", "attack", "swim", "swim_idle", "fall", "land", "turn", "startled", "flinch", "call",
+  "idle", "walk", "backup", "run", "attack", "swim", "swim_idle", "fall", "land", "turn", "startled", "flinch", "call",
   "torpor_in", "torpor_idle", "torpor_eat", "torpor_out", "death", "held", "carried", "jump",
   "take_off", "hover", "fly", "fly_fast", "glide", "dive", "attack_air", "barrel_roll", "grab", "carry", "release",
   "torpor_fall", "death_air",
@@ -50,6 +50,7 @@ export interface Rig extends Skeleton {
   readonly clips: ReadonlyMap<string, Clip>;
   /** Metres one turn of a clip carries the body, for the clips its asset gives a stride. */
   readonly strides: ReadonlyMap<string, number>;
+  readonly gaitSpeeds?: Readonly<Record<string, number>>;
   readonly footfalls: ReadonlyMap<string, readonly PackFootfall[]>;
   /** The bones it stands on. Gaits are lined up by the first. */
   readonly feet: readonly number[];
@@ -130,7 +131,7 @@ export function buildRig(r: PackRig, clips: ClipSet): Rig | null {
   return {
     ...skeleton,
     clips: own,
-    strides,
+    strides, gaitSpeeds: r.gaitSpeeds,
     footfalls,
     feet,
     sockets,
@@ -141,7 +142,7 @@ export function buildRig(r: PackRig, clips: ClipSet): Rig | null {
     turn: footRadius(skeleton, feet),
     ragdoll: ragdollOf(r, skeleton),
     ground,
-    planted: plantLegs(skeleton, feet, ground, sections),
+    planted: r.authoredTurn ? [] : plantLegs(skeleton, feet, ground, sections),
     sections,
     live: liveRagdoll(skeleton, sections),
     a: new Pose(bones),

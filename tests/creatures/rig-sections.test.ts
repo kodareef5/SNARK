@@ -27,8 +27,9 @@ const PARTS: Record<string, { spine: string; neck: string; head: string; jaw: st
     legs: ["hind_upper_l hind_lower_l hind_ankle_l hind_foot_l", "hind_upper_r hind_lower_r hind_ankle_r hind_foot_r", "fore_upper_l fore_lower_l fore_ankle_l fore_foot_l", "fore_upper_r fore_lower_r fore_ankle_r fore_foot_r"],
   },
   "core:carbonemys": {
-    spine: "shell", neck: "neck_1 neck_2 neck_3", head: "skull", jaw: "jaw", tail: "tail_1 tail_2",
-    legs: ["fore_upper_l fore_lower_l fore_foot_l", "fore_upper_r fore_lower_r fore_foot_r", "hind_upper_l hind_lower_l hind_foot_l", "hind_upper_r hind_lower_r hind_foot_r"],
+    spine: "shell", neck: "neck_1 neck_2", head: "skull", jaw: "jaw", tail: "tail_1 tail_2 tail_3",
+    legs: ["fore_socket_l fore_upper_l fore_lower_l fore_foot_l fore_toes_l", "fore_socket_r fore_upper_r fore_lower_r fore_foot_r fore_toes_r",
+      "hind_socket_l hind_upper_l hind_lower_l hind_foot_l hind_toes_l", "hind_socket_r hind_upper_r hind_lower_r hind_foot_r hind_toes_r"],
   },
   "core:dodo": {
     spine: "pelvis belly chest", neck: "neck_1 neck_2 neck_3 neck_4", head: "skull", jaw: "jaw", tail: "tail_1 tail_2",

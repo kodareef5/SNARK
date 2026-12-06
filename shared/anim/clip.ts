@@ -3,6 +3,12 @@
 
 import { quatNlerp } from "../math/quat.ts";
 
+export interface JointTrack {
+  readonly bone: number;
+  readonly offsets?: Float32Array;
+  readonly scales?: Float32Array;
+}
+
 export interface Clip {
   readonly id: string;
   readonly bones: number;
@@ -13,6 +19,8 @@ export interface Clip {
   readonly rot: Float32Array;
   /** frames * 3 numbers, the root bone's offset from its rest position. */
   readonly root: Float32Array;
+  /** Only joints whose parent-relative translation or uniform scale changes. */
+  readonly joints?: readonly JointTrack[];
 }
 
 export interface ClipSet {
@@ -34,6 +42,9 @@ export class Pose {
   readonly rot: Float32Array;
   readonly root = new Float32Array(3);
 
+  /** XYZ offsets and uniform scale minus one, allocated on first use. */
+  joint?: Float32Array;
+
   constructor(bones: number) {
     this.rot = new Float32Array(bones * 4);
     this.rest();
@@ -43,6 +54,7 @@ export class Pose {
     this.rot.fill(0);
     for (let i = 3; i < this.rot.length; i += 4) this.rot[i] = 1;
     this.root.fill(0);
+    this.joint?.fill(0);
   }
 }
 
@@ -68,6 +80,18 @@ export function sampleClip(clip: Clip, frame: number, out: Pose): void {
   } else {
     for (let i = 0; i < width; i += 4) quatNlerp(o, i, rot, a + i, rot, b + i, t);
   }
+  out.joint?.fill(0);
+  if (clip.joints) {
+    const joint = out.joint ??= new Float32Array(out.rot.length);
+    for (const { bone, offsets, scales } of clip.joints) {
+      const at = bone * 4;
+      if (offsets) for (let k = 0; k < 3; k++) {
+        const start = offsets[f0 * 3 + k]!;
+        joint[at + k] = start + (offsets[f1 * 3 + k]! - start) * t;
+      }
+      if (scales) joint[at + 3] = scales[f0]! - 1 + (scales[f1]! - scales[f0]!) * t;
+    }
+  }
   const root = clip.root;
   for (let k = 0; k < 3; k++) out.root[k] = root[f0 * 3 + k]! + (root[f1 * 3 + k]! - root[f0 * 3 + k]!) * t;
 }
@@ -83,10 +107,19 @@ export function blendPose(out: Pose, a: Pose, b: Pose, t: number, from = 0, to =
     return;
   }
   for (let i = from * 4; i < to * 4; i += 4) quatNlerp(out.rot, i, a.rot, i, b.rot, i, t);
+  if (out.joint || a.joint || b.joint) {
+    const joint = out.joint ??= new Float32Array(out.rot.length);
+    for (let i = from * 4; i < to * 4; i++) {
+      const start = a.joint?.[i] ?? 0;
+      joint[i] = start + ((b.joint?.[i] ?? 0) - start) * t;
+    }
+  }
   if (from === 0) for (let k = 0; k < 3; k++) out.root[k] = a.root[k]! + (b.root[k]! - a.root[k]!) * t;
 }
 
 function copyBones(out: Pose, src: Pose, from: number, to: number): void {
   for (let i = from * 4; i < to * 4; i++) out.rot[i] = src.rot[i]!;
+  if (src.joint) (out.joint ??= new Float32Array(out.rot.length)).set(src.joint.subarray(from * 4, to * 4), from * 4);
+  else out.joint?.fill(0, from * 4, to * 4);
   if (from === 0) for (let k = 0; k < 3; k++) out.root[k] = src.root[k]!;
 }

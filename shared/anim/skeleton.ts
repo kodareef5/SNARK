@@ -28,6 +28,12 @@ export interface Skeleton {
 export class Solved {
   readonly rot: Float32Array;
   readonly pos: Float32Array;
+  stretch?: Float32Array;
+
+  copyStretch(source?: Float32Array): void {
+    if (source) (this.stretch ??= new Float32Array(this.pos.length / 3)).set(source);
+    else this.stretch?.fill(1);
+  }
 
   constructor(bones: number) {
     this.rot = new Float32Array(bones * 4);
@@ -45,11 +51,15 @@ const v = new Float64Array(3);
 export function solve(skel: Skeleton, pose: Pose, out: Solved, rest: Float32Array = skel.rest, scale: Float32Array | null = null, jointOffsets?: Float32Array): void {
   const rot = out.rot;
   const pos = out.pos;
+  const joint = pose.joint;
+  const stretch = joint ? (out.stretch ??= new Float32Array(skel.bones)) : undefined;
+  if (!joint) out.stretch?.fill(1);
   for (let b = 0; b < skel.bones; b++) {
     const p = skel.parent[b]!;
+    if (stretch) stretch[b] = (p < 0 ? 1 : stretch[p]!) * (1 + joint![b * 4 + 3]!);
     if (p < 0) {
       for (let k = 0; k < 4; k++) rot[b * 4 + k] = pose.rot[b * 4 + k]!;
-      for (let k = 0; k < 3; k++) pos[b * 3 + k] = rest[b * 3 + k]! + pose.root[k]! + (jointOffsets?.[b * 3 + k] ?? 0);
+      for (let k = 0; k < 3; k++) pos[b * 3 + k] = rest[b * 3 + k]! + pose.root[k]! + (jointOffsets?.[b * 3 + k] ?? 0) + (joint?.[b * 4 + k] ?? 0);
       continue;
     }
     quatMul(rot, b * 4, rot, p * 4, pose.rot, b * 4);
@@ -60,6 +70,11 @@ export function solve(skel: Skeleton, pose: Pose, out: Solved, rest: Float32Arra
       ox += jointOffsets[b * 3]!;
       oy += jointOffsets[b * 3 + 1]!;
       oz += jointOffsets[b * 3 + 2]!;
+    }
+    if (joint && stretch) {
+      ox = (ox + joint[b * 4]!) * stretch[p]!;
+      oy = (oy + joint[b * 4 + 1]!) * stretch[p]!;
+      oz = (oz + joint[b * 4 + 2]!) * stretch[p]!;
     }
     if (scale) {
       ox *= scale[p * 3]!;
@@ -90,6 +105,8 @@ export class BoundSkeleton {
   reset(): void { this.rest = undefined; }
 
   solve(pose: Pose, out: Solved, rest: Float32Array, scale: Float32Array | null): void {
+    if (pose.joint) return solve(this.skeleton, pose, out, rest, scale);
+    out.stretch?.fill(1);
     const bones = this.skeleton.bones, parent = this.skeleton.parent, offsets = this.offsets;
     if (this.rest !== rest || this.scale !== scale) {
       for (let b = 0; b < bones; b++) {
@@ -192,7 +209,10 @@ export function rayZones(skel: Skeleton, pose: Solved, ox: number, oy: number, o
     // Move the ray into the bone's space, where its capsule is fixed.
     quatUnrotate(pose.rot, b * 4, ox - pose.pos[b * 3]!, oy - pose.pos[b * 3 + 1]!, oz - pose.pos[b * 3 + 2]!, o, 0);
     quatUnrotate(pose.rot, b * 4, dx, dy, dz, d, 0);
-    const t = hull ? rayHulls(hull, o, d, best, padding) : rayCapsule(o[0]!, o[1]!, o[2]!, d[0]!, d[1]!, d[2]!, A[b * 3]!, A[b * 3 + 1]!, A[b * 3 + 2]!, B[b * 3]!, B[b * 3 + 1]!, B[b * 3 + 2]!, skel.capR[b]! + padding);
+    const stretch = pose.stretch?.[b] ?? 1;
+    if (stretch !== 1) for (let k = 0; k < 3; k++) o[k]! /= stretch;
+    const localPadding = padding / stretch;
+    const t = stretch * (hull ? rayHulls(hull, o, d, best / stretch, localPadding) : rayCapsule(o[0]!, o[1]!, o[2]!, d[0]!, d[1]!, d[2]!, A[b * 3]!, A[b * 3 + 1]!, A[b * 3 + 2]!, B[b * 3]!, B[b * 3 + 1]!, B[b * 3 + 2]!, skel.capR[b]! + localPadding));
     if (t >= 0 && (t < best || (t === best && zone === 0))) {
       best = t;
       zone = hull?.zone ?? skel.zone[b]!;
@@ -218,7 +238,8 @@ export function rayZones(skel: Skeleton, pose: Solved, ox: number, oy: number, o
 }
 
 export function boneToModel(pose: Solved, bone: number, x: number, y: number, z: number, out: Float32Array | Float64Array | number[]): void {
-  quatRotate(pose.rot, bone * 4, x, y, z, out, 0);
+  const stretch = pose.stretch?.[bone] ?? 1;
+  quatRotate(pose.rot, bone * 4, x * stretch, y * stretch, z * stretch, out, 0);
   out[0]! += pose.pos[bone * 3]!;
   out[1]! += pose.pos[bone * 3 + 1]!;
   out[2]! += pose.pos[bone * 3 + 2]!;

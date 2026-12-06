@@ -21,7 +21,7 @@
 // committed one and whose layout has moved keeps the committed mesh, and the build says so. Only a shape that has
 // really changed is new, and then its pictures are to be painted again whichever machine made it.
 
-import { CLIP_ROOT_BYTES, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, detailsAtlas, lodIndices, lodSkin, lodSurface, lodVertices, meshFaces, parsePack, type Pack, type PackHeader, type PackLod, type PackMesh, type PackRig } from "../../shared/pack/pack.ts";
+import { clipMotionBytes, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, detailsAtlas, lodIndices, lodSkin, lodSurface, lodVertices, meshFaces, parsePack, type Pack, type PackClip, type PackHeader, type PackLod, type PackMesh, type PackRig } from "../../shared/pack/pack.ts";
 import { PackBlob } from "./write.ts";
 
 /** Steps of a stored position, texture coordinate, normal's or tangent's part and skin weight that two builds of one thing may lie apart. */
@@ -187,6 +187,11 @@ function sameFaces(a: Uint8Array, b: Uint8Array | null): boolean {
   return b !== null && a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
+function jointBytes(pack: Pack, c: PackClip): Uint8Array {
+  const end = c.rootOffset + clipMotionBytes(c);
+  return pack.blob.subarray(end - (c.jointBytes ?? 0), end);
+}
+
 export function settlePack(fresh: Uint8Array, committed: Uint8Array, options: SettleOptions = {}): Settled {
   const f = parsePack(fresh), k = parsePack(committed);
   const header = structuredClone(f.header) as PackHeader;
@@ -241,12 +246,13 @@ export function settlePack(fresh: Uint8Array, committed: Uint8Array, options: Se
   header.clips.forEach((clip, c) => {
     const was = k.header.clips.findIndex((x) => x.id === clip.id);
     const mine = f.clips.clips[c]!, theirs = was < 0 ? null : k.clips.clips[was]!;
-    const same = theirs !== null && mine.bones === theirs.bones && mine.frames === theirs.frames && mine.loop === theirs.loop
+    const previous = k.header.clips[was];
+    const same = previous && theirs !== null && sameBytes(jointBytes(f, clip), jointBytes(k, previous)) && mine.bones === theirs.bones && mine.frames === theirs.frames && mine.loop === theirs.loop
       && mine.rot.every((v, i) => Math.abs(v - theirs.rot[i]!) <= CLIP_ROT) && mine.root.every((v, i) => Math.abs(v - theirs.root[i]!) <= CLIP_ROOT);
     const from = same ? k : f, at = same ? k.header.clips[was]! : f.header.clips[c]!;
     if (!same) clips.push(clip.id);
     clip.rotOffset = out.append(from.blob.subarray(at.rotOffset, at.rotOffset + at.frames * clipRotBytes(at.bones)));
-    clip.rootOffset = out.append(from.blob.subarray(at.rootOffset, at.rootOffset + at.frames * CLIP_ROOT_BYTES));
+    clip.rootOffset = out.append(from.blob.subarray(at.rootOffset, at.rootOffset + clipMotionBytes(at)));
   });
   // What is measured from the meshes is the committed pack's when all of them are: a material's span.
   if (made.length === 0 && header.materials && k.header.materials) {

@@ -22,8 +22,8 @@ export interface GaitClip {
   readonly footfalls: readonly PackFootfall[] | null;
 }
 
-export function gaitClip(clip: Clip, stride: number, start: number, footfalls: readonly PackFootfall[] | null = null): GaitClip {
-  return { clip, stride, start, speed: (stride * TICK_RATE) / clip.frames, footfalls };
+export function gaitClip(clip: Clip, stride: number, start: number, footfalls: readonly PackFootfall[] | null = null, speed = stride * TICK_RATE / clip.frames): GaitClip {
+  return { clip, stride, start, speed, footfalls };
 }
 
 /**

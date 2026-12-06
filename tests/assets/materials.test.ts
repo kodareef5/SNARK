@@ -21,7 +21,8 @@ import { tangentsOf } from "../../tools/pack/surface.ts";
 import { buildPack, unpackMeshes, type SourceLod } from "../../tools/pack/write.ts";
 import { importGlb } from "../../tools/pack/glb.ts";
 import { corePack } from "../fixtures/pack.ts";
-import { tubeGlb, tubeMesh, tubePictures } from "../fixtures/textured.ts";
+import { artTest } from "../fixtures/needs-art.ts";
+import { tubeGlb, tubeMesh, tubePictures, writeGlb } from "../fixtures/textured.ts";
 
 const palette = defaultPalette();
 const EXAMPLES = await findAssets(join(import.meta.dir, "../../tools/blender/example"));
@@ -326,4 +327,58 @@ test("the check faults pictures that would draw wrong, and a vertex whose triang
   const wall = parsePack(buildPack([{ id: "t:wall", lods: [lod], flat: 1, materials: [material], textures: [] }], palette));
   const report = checkAsset({ id: "t:walls", name: "walls", dir: "", file: "", spec: { kind: "pieces", source: { scripts: [] }, pieces: [{ id: "t:wall", object: "wall" }], budgets: { triangles: [2] } } }, wall);
   expect(report.faults.filter((f) => !f.includes("hole"))).toEqual(["t:wall level 0: 2 vertices are shared by triangles that lay the picture both ways round, so one side of each is lit wrongly (the first at 0.000, 0.000, 0.000). A model whose export writes tangents has such vertices twice"]);
+});
+
+test("a distant atlas takes its span and plain colour from the mesh that uses it", async () => {
+  await scratch(dir => {
+    const file = join(dir, "plates.glb");
+    const attributes = { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 };
+    writeFileSync(file, writeGlb({
+      scene: 0, scenes: [{ nodes: [0, 1] }],
+      nodes: [{ mesh: 0, name: "plate" }, { mesh: 1, name: "plate_LOD1" }],
+      materials: [{ name: "near" }, { name: "far" }],
+      meshes: [0, 1].map(material => ({ primitives: [{ attributes, material }] })),
+    }, [
+      [new Float32Array([0,0,0, 4,0,0, 0,3,0]), "VEC3"],
+      [new Float32Array([0,0,1, 0,0,1, 0,0,1]), "VEC3"],
+      [new Float32Array([0,0, 1,0, 0,1]), "VEC2"],
+    ]));
+    const spec: PiecesAsset = {
+      kind: "pieces", source: { scripts: [] }, pieces: [{ id: "t:plate", object: "plate" }],
+      materials: { near: { tint: [1,0,0] }, far: { tint: [0,0,1] } },
+      budgets: { triangles: [1,1] },
+    };
+    const out = built();
+    convertPieces({ id: "t:plates", name: "plates", dir, file, spec }, { plate: file }, out);
+    const mesh = out.meshes[0]!;
+    expect(out.faults).toEqual([]);
+    expect(mesh.materials!.find(m => m.id.endsWith("/far"))!.span).toBeCloseTo(Math.sqrt(12), 4);
+    const far = mesh.lods[1]!;
+    expect(far.colors[far.indices[2]!]).toBe(nearestColour(palette, 0, 0, 255));
+  });
+});
+
+artTest("the Carbonemys carries six separate dye regions and a bare beak", () => {
+  const folder = join(import.meta.dir, "../../assets/source/core/creatures/carbonemys/tex");
+  const first = readPicture(join(folder, "razorback_mask.png"));
+  const second = readPicture(join(folder, "razorback_mask2.png"));
+  const probes = [
+    { patch: "foreleg", u: .6587, v: .9300, region: 0 },
+    { patch: "cheek marking", u: .8372, v: .8562, region: 1 },
+    { patch: "dorsal plate", u: .8303, v: .6536, region: 2 },
+    { patch: "scute ridge", u: .8625, v: .8772, region: 3 },
+    { patch: "outer rim", u: .3030, v: .1008, region: 4 },
+    { patch: "lower shell", u: .8621, v: .3743, region: 5 },
+    { patch: "beak tip", u: .6101, v: .8923, region: -1 },
+  ];
+  for (const { patch, u, v, region } of probes) {
+    const weights = [first, second].flatMap(map => {
+      const at = (Math.floor(v * map.height) * map.width + Math.floor(u * map.width)) * map.channels;
+      return [...map.data.slice(at, at + 3)];
+    });
+    const sum = weights.reduce((a, b) => a + b, 0);
+    expect(sum, patch).toBeLessThanOrEqual(255);
+    if (region < 0) expect(sum, patch).toBe(0);
+    else expect(weights[region], patch).toBeGreaterThan(sum * .60);
+  }
 });

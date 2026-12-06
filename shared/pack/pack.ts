@@ -40,7 +40,7 @@
 //   faces     a mesh's face table (shared/people/faces.ts), one run of bytes the pack does not read: the client fetches
 //             it after the first frame and keeps it as bytes, never on the graphics card
 
-import type { Clip, ClipSet } from "../anim/clip.ts";
+import type { Clip, ClipSet, JointTrack } from "../anim/clip.ts";
 import { hashBytes, hashString } from "../hash.ts";
 import { ATLAS_MOST, CELL, atlasBytes, type PackDetails } from "./details.ts";
 import type { LandmarkFarRow } from "./far.ts";
@@ -244,6 +244,8 @@ export interface PackRig {
   /** Two distinct named airway witnesses, sampled from the posed head during unconsciousness and recovery. */
   breath?: [string, string];
   strides?: Record<string, number>;
+  gaitSpeeds?: Record<string, number>;
+  authoredTurn?: boolean;
   footfalls?: Record<string, PackFootfall[]>;
   /** Optional grounded pose fitting. Angles are degrees; distances are metres at native size. */
   ground?: { maxTilt: number; maxStep: number; probe: number; legs: { upper: number; lower: number; end: number; socket: string }[] };
@@ -258,6 +260,8 @@ export interface PackClip {
   loop: boolean;
   rotOffset: number;
   rootOffset: number;
+  /** Bytes after the root samples for joints with animated translation or scale. */
+  jointBytes?: number;
 }
 
 export const HIT_PLANE_UNITS = 10000;
@@ -296,6 +300,12 @@ export function clipRotBytes(bones: number): number {
   return bones * 6;
 }
 export const CLIP_ROOT_BYTES = 12;
+
+export function clipMotionBytes(c: { frames: number; jointBytes?: number }): number {
+  const extra = c.jointBytes ?? 0;
+  if (!Number.isSafeInteger(extra) || extra < 0) throw new Error("pack: invalid joint track size");
+  return c.frames * CLIP_ROOT_BYTES + extra;
+}
 /** Steps a rotation parameter and a metre of the root's offset are counted in. Rounded to them, a bone turns at most 0.025 degrees from its clip. */
 export const CLIP_ROT_STEPS = 8192;
 export const CLIP_ROOT_STEPS = 4096;
@@ -399,6 +409,31 @@ export function checkZones(zones: readonly number[], sections: readonly number[]
 
 const unzig = (z: number): number => (z >>> 1) ^ -(z & 1);
 
+/** Each track names a bone and its channels, followed by the frame samples in little-endian order. */
+function readJoints(c: PackClip, bytes: Uint8Array): JointTrack[] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const tracks: JointTrack[] = [];
+  const used = new Set<number>();
+  let at = 0;
+  function read(count: number, positive = false): Float32Array {
+    if (at + count * 4 > bytes.length) throw new Error(`pack: short joint track in ${c.id}`);
+    const values = new Float32Array(count);
+    for (let i = 0; i < count; i++, at += 4) {
+      const value = view.getFloat32(at, true);
+      if (!Number.isFinite(value) || (positive && value <= 0)) throw new Error(`pack: invalid joint sample in ${c.id}`);
+      values[i] = value;
+    }
+    return values;
+  }
+  while (at < bytes.length) {
+    const bone = bytes[at++]!, channels = bytes[at++]!;
+    if (bone >= c.bones || used.has(bone) || !(channels >= 1 && channels <= 3)) throw new Error(`pack: invalid joint track in ${c.id}`);
+    used.add(bone);
+    tracks.push({ bone, offsets: channels & 1 ? read(c.frames * 3) : undefined, scales: channels & 2 ? read(c.frames, true) : undefined });
+  }
+  return tracks;
+}
+
 /** The clips `list` names in `blob`. A clip's hash is taken over the bytes it is stored in. */
 export function decodeClips(list: readonly PackClip[], blob: Uint8Array): ClipSet {
   const index = new Map<string, number>();
@@ -406,7 +441,7 @@ export function decodeClips(list: readonly PackClip[], blob: Uint8Array): ClipSe
   let hash = 0;
   const clips: Clip[] = list.map((c, i) => {
     const rotBytes = c.frames * clipRotBytes(c.bones);
-    if (!(c.frames > 0 && c.bones > 0) || c.rotOffset + rotBytes > blob.length || c.rootOffset + c.frames * CLIP_ROOT_BYTES > blob.length) throw new Error(`pack: clip ${c.id} points outside the file`);
+    if (!(c.frames > 0 && c.bones > 0) || c.rotOffset + rotBytes > blob.length || c.rotOffset < 0 || c.rootOffset < 0 || c.rootOffset + clipMotionBytes(c) > blob.length) throw new Error(`pack: clip ${c.id} points outside the file`);
     const rot = new Float32Array(c.frames * c.bones * 4);
     const n = c.frames * c.bones * 3;
     for (let b = 0, at = c.rotOffset; b < c.bones; b++) {
@@ -440,9 +475,9 @@ export function decodeClips(list: readonly PackClip[], blob: Uint8Array): ClipSe
       }
     }
     index.set(c.id, i);
-    const own = hashBytes(blob.subarray(c.rootOffset, c.rootOffset + c.frames * CLIP_ROOT_BYTES), hashBytes(blob.subarray(c.rotOffset, c.rotOffset + rotBytes), hashString(`${c.id}:${c.bones}:${c.frames}:${c.loop}`, seed)));
+    const own = hashBytes(blob.subarray(c.rootOffset, c.rootOffset + clipMotionBytes(c)), hashBytes(blob.subarray(c.rotOffset, c.rotOffset + rotBytes), hashString(`${c.id}:${c.bones}:${c.frames}:${c.loop}`, seed)));
     hash = (hash + own) >>> 0;
-    return { id: c.id, bones: c.bones, frames: c.frames, loop: c.loop, rot, root };
+    return { id: c.id, bones: c.bones, frames: c.frames, loop: c.loop, rot, root, ...(c.jointBytes ? { joints: readJoints(c, blob.subarray(c.rootOffset + c.frames * CLIP_ROOT_BYTES, c.rootOffset + clipMotionBytes(c))) } : {}) };
   });
   return { clips, index, hash };
 }

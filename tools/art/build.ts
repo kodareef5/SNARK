@@ -74,9 +74,11 @@ function measureSpans(meshes: readonly SourceMesh[]): void {
   const span = new Map<string, number>();
   for (const mesh of meshes) {
     if (!mesh.flat) continue;
+    const surfaces = mesh.lods.slice(0, mesh.flat);
     mesh.materials!.forEach((m, k) => {
-      const used = mesh.lods[0]!.sections ? mesh.lods[0]!.sections.includes(k) : k === 0;
-      if (used && m.span === 0) span.set(m.id, Math.max(span.get(m.id) ?? 0, spanOf(mesh.lods[0]!, k)));
+      if (m.span !== 0) return;
+      const first = surfaces.find(lod => lod.sections ? lod.sections.includes(k) : k === 0);
+      if (first) span.set(m.id, Math.max(span.get(m.id) ?? 0, spanOf(first, k)));
     });
   }
   for (const mesh of meshes) for (const m of mesh.materials ?? []) if (m.span === 0) m.span = span.get(m.id) ?? 1;
@@ -231,7 +233,7 @@ export function convertPieces(asset: Asset & { spec: PiecesAsset }, files: Reado
       // the pictures' local colours while those pictures are streaming, as generated
       // levels do; one atlas-wide mean would turn wood, steel and enamel the same shade.
       if (maps.has(mesh.id) && mesh.flat) {
-        const colour = baker(mesh.lods[0]!, mesh.materials ?? [], maps.get(mesh.id)!, palette), stated = flatColours.get(mesh.id)!;
+        const colour = baker(mesh.lods[0]!, mesh.materials ?? [], maps.get(mesh.id)!, palette, mesh.lods.slice(1, mesh.flat)), stated = flatColours.get(mesh.id)!;
         mesh = { ...mesh, lods: mesh.lods.map((lod, level) => {
           if (level >= mesh.flat!) return lod;
           const colors = colour(lod);

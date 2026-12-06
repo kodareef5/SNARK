@@ -2,14 +2,14 @@
 // the colours its pictures give. On the tube, and on shapes that ask more of a simplifier.
 import { expect, test } from "bun:test";
 import { lodSkin, parsePack, type PackMaterial } from "../../shared/pack/pack.ts";
-import { REGION_BASE, defaultPalette } from "../../shared/pack/palette.ts";
+import { REGION_BASE, defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
 import { surfaceError } from "../../tools/pack/error.ts";
 import { unpack } from "../../tools/pack/image.ts";
 import { readMasks } from "../../tools/pack/mask.ts";
 import { simplifySurface, withSurfaceLevels } from "../../tools/pack/simplify.ts";
 import type { MaterialMaps } from "../../tools/pack/texture.ts";
 import { buildPack, type SourceLod } from "../../tools/pack/write.ts";
-import { RING_ISLANDS, block, plainMaterial, plate, ring } from "../fixtures/shapes.ts";
+import { RING_ISLANDS, block, picture, plainMaterial, plate, ring } from "../fixtures/shapes.ts";
 import { TUBE_LENGTH, TUBE_REGIONS, TUBE_RIG, tubeClips, tubeMesh, tubePictures } from "../fixtures/textured.ts";
 
 const palette = defaultPalette();
@@ -154,6 +154,19 @@ test("authored textured levels keep their surface and bake their own paint", () 
   expect(lod.error).toBeGreaterThan(0);
   expect(() => withSurfaceLevels(source, { ...plan, budgets: [1] })).toThrow("triangle budget");
   expect(() => withSurfaceLevels(tube, plan)).toThrow("expected 2 authored");
+});
+
+test("a lower creature atlas bakes its own plain pigment", () => {
+  const tube = tubeMesh();
+  const coarse = tube.lods[1]!;
+  const lower = { ...coarse, sections: coarse.sections!.map(() => 2) };
+  const materials = [...tube.materials!, plainMaterial("t:coarse")];
+  const { base, mask, mask2 } = tubePictures();
+  const mesh = withSurfaceLevels({ ...tube, lods: [tube.lods[0]!, lower], materials }, {
+    flat: 2, authoredSurface: true, budgets: [tris(coarse)], palette,
+    maps: [{ base, mask, mask2 }, { base }, { base: picture(64, () => [69, 88, 99]) }],
+  });
+  expect([...new Set(mesh.lods[1]!.colors)]).toEqual([nearestColour(palette, 69, 88, 99)]);
 });
 
 test("an authored far silhouette follows generated levels and retains its bone bindings", () => {

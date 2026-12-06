@@ -1274,6 +1274,7 @@ export class Characters {
     const posed = g.tiltedStand;
     if (g.tiltedFrame === this.frame) return posed;
     g.tiltedFrame = this.frame;
+    posed.copyStretch(neutral.stretch);
     for (let b = 0; b < c.anim.rig.bones; b++) {
       const at = b * 3;
       quatRotate(q, 0, neutral.pos[at]! - pivot[0]!, neutral.pos[at + 1]! - pivot[1]!, neutral.pos[at + 2]! - pivot[2]!, posed.pos, at);
@@ -2031,6 +2032,7 @@ export class Characters {
     else {
       h.solved.rot.set(g.shown.rot.subarray(0, bones * 4));
       h.solved.pos.set(g.shown.pos.subarray(0, bones * 3));
+      h.solved.copyStretch(g.shown.stretch?.subarray(0, bones));
     }
     h.missingPanels = c.vehicle ? g.shownMissing : 0;
     h.layer = c.vehicle ? g.shownLayer : 0;
@@ -3492,6 +3494,7 @@ function hidePanels(rows: Float32Array, first: number, bones: Int16Array, missin
 }
 
 function orientSolved(source: Solved, rotation: Float64Array, out: Solved): void {
+  out.copyStretch(source.stretch);
   for (let b = 0; b < source.rot.length / 4; b++) {
     quatMul(out.rot, b * 4, rotation, 0, source.rot, b * 4);
     quatRotate(rotation, 0, source.pos[b * 3]!, source.pos[b * 3 + 1]!, source.pos[b * 3 + 2]!, out.pos, b * 3);
@@ -3575,7 +3578,8 @@ export function writeBones(out: Float32Array, at: number, solved: Solved, rest: 
   const bones = rot.length >> 2;
   for (let b = 0; b < bones; b++) {
     const qx = rot[b * 4]!, qy = rot[b * 4 + 1]!, qz = rot[b * 4 + 2]!, qw = rot[b * 4 + 3]!;
-    const sx = (scale ? scale[b * 3]! : 1) * size, sy = (scale ? scale[b * 3 + 1]! : 1) * size, sz = (scale ? scale[b * 3 + 2]! : 1) * size;
+    const stretch = size * (solved.stretch?.[b] ?? 1);
+    const sx = (scale?.[b * 3] ?? 1) * stretch, sy = (scale?.[b * 3 + 1] ?? 1) * stretch, sz = (scale?.[b * 3 + 2] ?? 1) * stretch;
     // The bone's rotation matrix with its stretch applied first, so its columns are scaled. Rows r0, r1, r2.
     const r00 = (1 - 2 * (qy * qy + qz * qz)) * sx, r01 = 2 * (qx * qy - qz * qw) * sy, r02 = 2 * (qx * qz + qy * qw) * sz;
     const r10 = 2 * (qx * qy + qz * qw) * sx, r11 = (1 - 2 * (qx * qx + qz * qz)) * sy, r12 = 2 * (qy * qz - qx * qw) * sz;

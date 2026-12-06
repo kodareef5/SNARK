@@ -134,12 +134,12 @@ test("default poles bend outward, authored poles redirect knees, and absent grou
   expect(fitRiderControls(f.pose, f.solved, rest, f.scale, t)).toBe(0); expect([...f.pose.rot]).toEqual([...saved]);
 });
 
-test("mounted parasaur riders reach both grips and plant both soles on the irons", () => {
+test.each(["parasaur", "carbonemys"])("%s riders reach both grips and plant both soles on the irons", name => {
   const reg = coreRegistry();
-  const seat = reg.saddleSeats[reg.index.get("core:saddle_parasaur")!]![0]!;
-  const animal = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
-  const rig = buildRig(animal.header.rigs.find(r => r.id === "core:parasaur")!, animal.clips);
-  if (!rig) throw new Error("The Parasaur pack needs a working rig");
+  const seat = reg.saddleSeats[reg.index.get("core:saddle_" + name)!]![0]!;
+  const animal = parsePack(readFileSync(new URL(`../../assets/source/core/creatures/${name}/${name}.snpk`, import.meta.url)));
+  const rig = buildRig(animal.header.rigs.find(r => r.id === "core:" + name)!, animal.clips);
+  if (!rig) throw new Error(`The ${name} pack needs a working rig`);
   const targets = new Float64Array(RIDER_TARGET_FLOATS);
   solve(rig, rig.a, rig.solved);
   expect(riderTargets(rig, rig.solved, seat, targets)).toBe(true);

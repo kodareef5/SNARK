@@ -336,3 +336,35 @@ test("a teleport discards a pilot's previous joint velocities", () => {
   gait.track(50,0,0,11,6,0.12,1);
   expect(gait.flightJoints).toBeUndefined();
 });
+
+artTest("Carbonemys backs up on its reverse stride and pivots on the authored feet", () => {
+  const rig = rigs.get("core:carbonemys")!, anim = species(rig, 1.6);
+  const state = new AnimState(), gait = new Gait();
+  state.grounded = true;
+  state.speed = 4;
+  state.dir = 8;
+  gait.speed = 1;
+  gait.phase = .28;
+  expect(anim.walkGait!.speed).toBe(1.05);
+  expect(anim.runGait!.speed).toBe(2.1);
+  const back = anim.backupGaits![0]!;
+  expect(creatureStride(anim, state, gait.speed)).toBe(back.stride);
+  creaturePose(anim, state, 100, rig.a, gait);
+  sampleClip(back.clip, (back.start + gait.phase) * back.clip.frames, rig.b);
+  const toe = rig.names.indexOf("fore_toes_l");
+  solve(rig, rig.a, rig.solved);
+  const position = rig.solved.pos.slice(toe * 3, toe * 3 + 3);
+  solve(rig, rig.b, rig.solved);
+  expect(position).toEqual(rig.solved.pos.slice(toe * 3, toe * 3 + 3));
+
+  state.speed = gait.speed = 0;
+  state.dir = 0;
+  gait.turned = Math.PI / 4;
+  gait.spin = anim.spinAt;
+  creaturePose(anim, state, 100, rig.a, gait);
+  sampleClip(anim.turn!, (anim.turn!.frames - 1) / 2, rig.b);
+  solve(rig, rig.a, rig.solved);
+  const pivot = rig.solved.pos.slice(toe * 3, toe * 3 + 3);
+  solve(rig, rig.b, rig.solved);
+  for (let k = 0; k < 3; k++) expect(pivot[k]!).toBeCloseTo(rig.solved.pos[toe * 3 + k]!, 4);
+});

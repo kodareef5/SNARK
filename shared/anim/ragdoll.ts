@@ -188,6 +188,8 @@ export class Ragdoll {
   private readonly contactSegment: Float64Array;
   private readonly contactRadius: Float64Array;
   private readonly rel: Float64Array;
+  private jointSpan?: Float64Array;
+  private stretch?: Float32Array;
   /** Scratch for a pose, in full precision. */
   private readonly boneRot: Float64Array;
   private readonly bonePos: Float64Array;
@@ -367,22 +369,33 @@ export class Ragdoll {
     this.yawQ[1] = detSin(yaw / 2);
     this.yawQ[2] = 0;
     this.yawQ[3] = detCos(yaw / 2);
+    this.stretch = now.stretch?.slice();
+    this.jointSpan = undefined;
+    if (this.stretch) {
+      const spans = this.jointSpan = new Float64Array(skel.bones * 3);
+      for (let b = 1; b < skel.bones; b++) {
+        const p = skel.parent[b]!;
+        quatUnrotate(now.rot, p * 4, now.pos[b * 3]! - now.pos[p * 3]!, now.pos[b * 3 + 1]! - now.pos[p * 3 + 1]!,
+          now.pos[b * 3 + 2]! - now.pos[p * 3 + 2]!, spans, b * 3);
+      }
+    }
     let widest = 0;
     for (let i = 0; i < n; i++) {
       const b = def.bone[i]!;
+      const boneSize = size * (now.stretch?.[b] ?? 1);
       const ax = skel.capA[b * 3]!, ay = skel.capA[b * 3 + 1]!, az = skel.capA[b * 3 + 2]!;
       const bx = skel.capB[b * 3]!, by = skel.capB[b * 3 + 1]!, bz = skel.capB[b * 3 + 2]!;
       const mx = (ax + bx) / 2, my = (ay + by) / 2, mz = (az + bz) / 2;
-      const sx = ((bx - ax) / 2) * size, sy = ((by - ay) / 2) * size, sz = ((bz - az) / 2) * size;
-      const r = skel.capR[b]! * size;
+      const sx = ((bx - ax) / 2) * boneSize, sy = ((by - ay) / 2) * boneSize, sz = ((bz - az) / 2) * boneSize;
+      const r = skel.capR[b]! * boneSize;
       if (r > widest) widest = r;
       this.rad[i] = r;
       set3(this.seg, i, sx, sy, sz);
       const centre = def.massCentres?.[i];
       const cx = centre?.[0] ?? mx, cy = centre?.[1] ?? my, cz = centre?.[2] ?? mz;
-      const offsetX = (mx - cx) * size, offsetY = (my - cy) * size, offsetZ = (mz - cz) * size;
+      const offsetX = (mx - cx) * boneSize, offsetY = (my - cy) * boneSize, offsetZ = (mz - cz) * boneSize;
       if (this.primaryOffset) set3(this.primaryOffset, i, offsetX, offsetY, offsetZ);
-      set3(this.jc, i, -cx * size, -cy * size, -cz * size);
+      set3(this.jc, i, -cx * boneSize, -cy * boneSize, -cz * boneSize);
       // The limits' axis runs from the joint through the capsule's middle, or along it where the middle is at the joint.
       let dx = mx, dy = my, dz = mz;
       if (Math.sqrt(dx * dx + dy * dy + dz * dz) < 1e-3) [dx, dy, dz] = [sx, sy, sz];
@@ -410,23 +423,25 @@ export class Ragdoll {
         this.place(pose, b);
         const jx = t3[0]!, jy = t3[1]!, jz = t3[2]!;
         mulInto(qs, i * 4, this.yawQ, 0, pose.rot, b * 4);
-        quatRotate(qs, i * 4, cx * size, cy * size, cz * size, t3, 0);
+        const sampleSize = size * (pose.stretch?.[b] ?? 1);
+        quatRotate(qs, i * 4, cx * sampleSize, cy * sampleSize, cz * sampleSize, t3, 0);
         set3(xs, i, jx + t3[0]!, jy + t3[1]!, jz + t3[2]!);
       }
     }
     this.stillMove = widest * SLEEP_MOVE;
     for (let c = 0; c < this.contactBone.length; c++) {
       const b = this.contactBone[c]!, i = this.contactOwner[c]!;
+      const boneSize = size * (now.stretch?.[b] ?? 1);
       const ax = skel.capA[b * 3]!, ay = skel.capA[b * 3 + 1]!, az = skel.capA[b * 3 + 2]!;
       const bx = skel.capB[b * 3]!, by = skel.capB[b * 3 + 1]!, bz = skel.capB[b * 3 + 2]!;
       this.place(now, b);
       const jx = t3[0]!, jy = t3[1]!, jz = t3[2]!;
       mulInto(g4, 0, this.yawQ, 0, now.rot, b * 4);
-      quatRotate(g4, 0, (ax + bx) * size / 2, (ay + by) * size / 2, (az + bz) * size / 2, t3, 0);
+      quatRotate(g4, 0, (ax + bx) * boneSize / 2, (ay + by) * boneSize / 2, (az + bz) * boneSize / 2, t3, 0);
       quatUnrotate(this.q, i * 4, jx + t3[0]! - this.x[i * 3]!, jy + t3[1]! - this.x[i * 3 + 1]!, jz + t3[2]! - this.x[i * 3 + 2]!, this.contactCentre, c * 3);
-      quatRotate(g4, 0, (bx - ax) * size / 2, (by - ay) * size / 2, (bz - az) * size / 2, t3, 0);
+      quatRotate(g4, 0, (bx - ax) * boneSize / 2, (by - ay) * boneSize / 2, (bz - az) * boneSize / 2, t3, 0);
       quatUnrotate(this.q, i * 4, t3[0]!, t3[1]!, t3[2]!, this.contactSegment, c * 3);
-      this.contactRadius[c] = skel.capR[b]! * size;
+      this.contactRadius[c] = skel.capR[b]! * boneSize;
     }
     if (this.contactBone.length) {
       // Retain each authored mass and centre, but estimate its scalar moment
@@ -833,7 +848,9 @@ export class Ragdoll {
       rot[r + 3] = cy * gw - sy * gy;
       const p = skel.parent[b]!;
       if (p >= 0) {
-        quatRotate(rot, p * 4, rest[b * 3]! - rest[p * 3]!, rest[b * 3 + 1]! - rest[p * 3 + 1]!, rest[b * 3 + 2]! - rest[p * 3 + 2]!, t3, 0);
+        const span = this.jointSpan;
+        quatRotate(rot, p * 4, span?.[b * 3] ?? (rest[b * 3]! - rest[p * 3]!), span?.[b * 3 + 1] ?? (rest[b * 3 + 1]! - rest[p * 3 + 1]!),
+          span?.[b * 3 + 2] ?? (rest[b * 3 + 2]! - rest[p * 3 + 2]!), t3, 0);
         pos[b * 3] = pos[p * 3]! + t3[0]!;
         pos[b * 3 + 1] = pos[p * 3 + 1]! + t3[1]!;
         pos[b * 3 + 2] = pos[p * 3 + 2]! + t3[2]!;
@@ -848,6 +865,7 @@ export class Ragdoll {
     }
     out.rot.set(rot);
     out.pos.set(pos);
+    out.copyStretch(this.stretch);
   }
 
   /** How far body `i` is swung and twisted from its rest direction against its parent, in radians. */

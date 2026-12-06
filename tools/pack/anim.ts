@@ -6,7 +6,7 @@ import { Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { B_FINGERTIPS_L, B_FOOT_L, B_FOOT_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { quatMul, quatMulConj, quatNlerp, quatNormalize, quatRotate } from "../../shared/math/quat.ts";
+import { quatMul, quatMulConj, quatNlerp, quatNormalize, quatRotate, quatUnrotate } from "../../shared/math/quat.ts";
 import { checkReach, fitContacts, type ContactFit } from "./contacts.ts";
 import { nodeParents, readAccessor, type Gltf } from "./gltf.ts";
 
@@ -102,11 +102,11 @@ export function convertHumanClips(g: Gltf, specs: readonly ClipSpec[], overrides
 
 /**
  * `joints` names the source joint that drives each bone, or null. `parents` gives each bone's parent, with -1 for the
- * root, the only bone whose travel is kept. A bone's parent need not be its joint's parent in the source. Each bone's
+ * root. Assets opt into joint travel and uniform scaling. A bone's parent need not be its joint's parent in the source. Each bone's
  * rotation is its joint's turn from rest in model space, relative to the same turn of its parent bone.
  * Returns the clips and, in the same order, the spec each came from.
  */
-export function convertClips(g: Gltf, joints: readonly (string | null)[], parents: ArrayLike<number>, specs: readonly ClipSpec[], scale = 1): { clips: Clip[]; specs: ClipSpec[]; warnings: string[] } {
+export function convertClips(g: Gltf, joints: readonly (string | null)[], parents: ArrayLike<number>, specs: readonly ClipSpec[], scale = 1, keepJointMotion = false): { clips: Clip[]; specs: ClipSpec[]; warnings: string[] } {
   const BONES = joints.length;
   let rootBone = 0;
   for (let b = 0; b < BONES; b++) if (parents[b]! < 0) rootBone = b;
@@ -136,12 +136,15 @@ export function convertClips(g: Gltf, joints: readonly (string | null)[], parent
   const worldT = new Float64Array(n * 3);
   const worldR = new Float64Array(n * 4);
   const worldS = new Float64Array(n);
+  const uniformScale = (s: ArrayLike<number>): boolean => Number.isFinite(s[0]) && s[0]! > 0 &&
+    Math.abs(s[0]! - s[1]!) <= 1e-4 && Math.abs(s[0]! - s[2]!) <= 1e-4;
   const restLocal = (i: number): void => {
     const node = nodes[i]!;
     if (node.matrix) throw new Error(`${g.path}: node "${node.name}" uses a matrix; export with translation, rotation and scale`);
     for (let k = 0; k < 3; k++) localT[i * 3 + k] = node.translation?.[k] ?? 0;
     for (let k = 0; k < 4; k++) localR[i * 4 + k] = node.rotation?.[k] ?? (k === 3 ? 1 : 0);
     const s = node.scale ?? [1, 1, 1];
+    if (keepJointMotion && !uniformScale(s)) throw new Error(`${g.path}: joint motion needs positive uniform scale on "${node.name}"`);
     if (Math.abs(s[0]! - s[1]!) > 1e-4 || Math.abs(s[0]! - s[2]!) > 1e-4) warnings.push(`node "${node.name}" has a non-uniform scale, read as ${s[0]}`);
     localS[i] = s[0]!;
   };
@@ -166,6 +169,8 @@ export function convertClips(g: Gltf, joints: readonly (string | null)[], parent
   for (let i = 0; i < n; i++) restLocal(i);
   solveWorld();
   const restR = worldR.slice();
+  const restT = worldT.slice();
+  const restS = worldS.slice();
   const restHips = [0, 1, 2].map((k) => worldT[joint[rootBone]! * 3 + k]!);
 
   const clips: Clip[] = [];
@@ -206,6 +211,10 @@ export function convertClips(g: Gltf, joints: readonly (string | null)[], parent
     }
     const rot = new Float32Array(frames * BONES * 4);
     const root = new Float32Array(frames * 3);
+    const motion = keepJointMotion ? joint.map((j, bone) => {
+      if (j < 0) throw new Error(`${g.path}: joint motion needs a source for every bone`);
+      return { bone, offsets: new Float32Array(frames * 3), scales: new Float32Array(frames) };
+    }) : [];
     const value = new Float64Array(4);
     for (let f = 0; f < frames; f++) {
       const time = (first + f) / TICK_RATE;
@@ -216,7 +225,11 @@ export function convertClips(g: Gltf, joints: readonly (string | null)[], parent
           for (let k = 0; k < 4; k++) localR[t.node * 4 + k] = value[k]!;
           quatNormalize(localR, t.node * 4);
         } else if (t.path === "translation") for (let k = 0; k < 3; k++) localT[t.node * 3 + k] = value[k]!;
-        else if (t.path === "scale") localS[t.node] = value[0]!;
+        else if (t.path === "scale") {
+          if (keepJointMotion && !uniformScale(value))
+            throw new Error(`${g.path}: "${spec.source}" needs positive uniform scale on "${nodes[t.node]!.name}"`);
+          localS[t.node] = value[0]!;
+        }
       }
       solveWorld();
       // Each joint's turn from rest in model space is world(t) * world(rest)^-1.
@@ -240,9 +253,28 @@ export function convertClips(g: Gltf, joints: readonly (string | null)[], parent
           for (let k = 0; k < 4; k++) rot[at + k] = scratch[k]!;
         }
       }
+      for (const track of motion) {
+        const b = track.bone, j = joint[b]!, p = parents[b]!;
+        const ratio = worldS[j]! / restS[j]!;
+        if (p < 0) {
+          track.scales[f] = ratio;
+          continue;
+        }
+        const parentJoint = joint[p]!, parentRatio = worldS[parentJoint]! / restS[parentJoint]!;
+        track.scales[f] = ratio / parentRatio;
+        for (let k = 0; k < 3; k++) v[k] = (worldT[j * 3 + k]! - worldT[parentJoint * 3 + k]!) / parentRatio;
+        quatUnrotate(delta, p * 4, v[0]!, v[1]!, v[2]!, v, 0);
+        for (let k = 0; k < 3; k++)
+          track.offsets[f * 3 + k] = (v[k]! - (restT[j * 3 + k]! - restT[parentJoint * 3 + k]!)) * scale;
+      }
       for (let k = 0; k < 3; k++) root[f * 3 + k] = (worldT[joint[rootBone]! * 3 + k]! - restHips[k]!) * scale;
     }
-    clips.push({ id: spec.id, bones: BONES, frames, loop, rot, root });
+    const animated = motion.flatMap(({ bone, offsets, scales }) => {
+      const moves = offsets.some(value => Math.abs(value) > 1e-5);
+      const scalesJoint = scales.some(value => Math.abs(value - 1) > 1e-5);
+      return moves || scalesJoint ? [{ bone, ...(moves && { offsets }), ...(scalesJoint && { scales }) }] : [];
+    });
+    clips.push({ id: spec.id, bones: BONES, frames, loop, rot, root, ...(animated.length > 0 ? { joints: animated } : {}) });
     done.push(spec);
   }
   return { clips, specs: done, warnings };

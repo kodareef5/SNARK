@@ -125,6 +125,7 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
   readonly slot: number;
   /** Its walk, run and swim as gaits, where its asset gives each a stride; a swim without one plays at its own rate at the swim speed. */
   readonly walkGait: GaitClip | null;
+  readonly backupGaits: readonly GaitClip[] | null;
   readonly runGait: GaitClip | null;
   readonly swimGait: GaitClip | null;
   readonly swimGaits: readonly GaitClip[];
@@ -234,9 +235,11 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     this.slot = this.idle ? this.idle.frames * Math.max(1, Math.ceil(longest / this.idle.frames)) : 1;
     const gait = (clip: Clip | null, name: RigClip): GaitClip | null => {
       const stride = rig.strides.get(name);
-      return clip && clip.loop && stride !== undefined ? gaitClip(clip, stride, rig.feet.length > 0 ? footStart(rig, clip, rig.feet[0]!, rig.a, rig.solved) : 0, rig.footfalls.get(name) ?? null) : null;
+      return clip && clip.loop && stride !== undefined ? gaitClip(clip, stride, rig.feet.length > 0 ? footStart(rig, clip, rig.feet[0]!, rig.a, rig.solved) : 0, rig.footfalls.get(name) ?? null, rig.gaitSpeeds?.[name]) : null;
     };
     this.walkGait = gait(this.walk, "walk");
+    const backup = gait(named("backup"), "backup");
+    this.backupGaits = backup ? [backup] : null;
     this.runGait = gait(this.run, "run");
     this.chargeGait = gait(named("charge"), "charge");
     const moving = [this.walk ? this.walkGait : undefined, this.run ? this.runGait : undefined].filter((g) => g !== undefined);
@@ -367,6 +370,10 @@ function turnedBones(clip: Clip, legs: Uint8Array): Uint8Array {
   const out: number[] = [];
   for (let b = 0; b < clip.bones; b++) {
     if (legs[b] === 1) continue;
+    if (clip.joints?.some(j => j.bone === b)) {
+      out.push(b);
+      continue;
+    }
     for (let f = 0; f < clip.frames; f++) {
       const i = (f * clip.bones + b) * 4;
       if (Math.abs(clip.rot[i]!) > 1e-6 || Math.abs(clip.rot[i + 1]!) > 1e-6 || Math.abs(clip.rot[i + 2]!) > 1e-6) {
@@ -408,7 +415,9 @@ function mirrored(clip: Clip, rig: Rig): Clip {
     root[f * 3 + 1] = clip.root[f * 3 + 1]!;
     root[f * 3 + 2] = clip.root[f * 3 + 2]!;
   }
-  const result = { id: `${clip.id}/mirrored`, bones: clip.bones, frames: clip.frames, loop: clip.loop, rot, root };
+  const joints = clip.joints?.map(j => ({ ...j, bone: other[j.bone]!,
+    offsets: j.offsets?.map((value, i) => i % 3 === 0 ? -value : value) }));
+  const result = { ...clip, id: `${clip.id}/mirrored`, rot, root, joints };
   bank.set(clip, result);
   return result;
 }
@@ -490,6 +499,15 @@ export function layer(out: Pose, clip: Clip, frame: number, bones: Uint8Array, w
   const t = f - f0;
   const f1 = f0 + 1 < n ? f0 + 1 : clip.loop ? 0 : f0;
   const rot = clip.rot;
+  if (clip.joints) {
+    const joint = out.joint ??= new Float32Array(out.rot.length);
+    for (const { bone, offsets, scales } of clip.joints) {
+      if (!bones.includes(bone)) continue;
+      const at = bone * 4;
+      if (offsets) for (let k = 0; k < 3; k++) joint[at + k]! += w * (offsets[f0 * 3 + k]! * (1 - t) + offsets[f1 * 3 + k]! * t);
+      if (scales) joint[at + 3] = (1 + joint[at + 3]!) * (1 + w * (scales[f0]! * (1 - t) + scales[f1]! * t - 1)) - 1;
+    }
+  }
   r[0] = r[1] = r[2] = 0;
   r[3] = 1;
   for (let k = 0; k < bones.length; k++) {
@@ -503,7 +521,8 @@ export function layer(out: Pose, clip: Clip, frame: number, bones: Uint8Array, w
 }
 
 /** The gaits that carry it on foot at `speed`. Where every moving clip has a stride they all blend. Otherwise it walks below `runAt` and runs from it, and a clip with no stride is played by time: null then. */
-function movesAt(a: CreatureAnim, speed: number): readonly GaitClip[] | null {
+function movesAt(a: CreatureAnim, speed: number, back: boolean): readonly GaitClip[] | null {
+  if (back && a.backupGaits) return a.backupGaits;
   if (a.gaits.length > 0) return a.gaits;
   const g = a.run && (speed >= a.runAt || !a.walk) ? a.runGait : a.walkGait;
   if (!g) return null;
@@ -529,7 +548,7 @@ export function creatureStride(a: CreatureAnim, st: AnimState, speed: number): n
     return 0;
   }
   if (afloat(a, st)) return gaitShares(a.swimGaits, speed, true, a.rig.w);
-  const moves = movesAt(a, speed);
+  const moves = movesAt(a, speed, backward(st.dir));
   // The idle takes what the slowest leaves, but not under a run that only a walk played by time comes before.
   return moves ? gaitShares(moves, speed, moves !== single || moves[0] === a.walkGait, a.rig.w) : 0;
 }
@@ -584,12 +603,12 @@ export function creatureFootfalls(a: CreatureAnim, domain: number, speed: number
   if (domain === FOOTFALL_NONE) return 0;
   const charge = domain === FOOTFALL_CHARGE && a.chargeGait;
   if (charge) single[0] = charge;
-  const moves = charge ? single : movesAt(a, speed), feet = a.rig.feet;
+  const moves = charge ? single : movesAt(a, speed, domain === FOOTFALL_REVERSE), feet = a.rig.feet;
   if (!moves || feet.length * 2 > out.length || !(speed > 0)) return 0;
   const w = a.rig.w;
   if (charge) w[0] = 1;
   else gaitShares(moves, speed, moves !== single || moves[0] === a.walkGait, w);
-  const backward = domain === FOOTFALL_REVERSE;
+  const backward = domain === FOOTFALL_REVERSE && !a.backupGaits;
   for (let f = 0; f < feet.length; f++) {
     const bone = feet[f]!;
     let first = -1, sum = 0, total = 0;
@@ -707,7 +726,7 @@ function onFoot(a: CreatureAnim, st: AnimState, t: number, out: Pose, gait: Gait
     return;
   }
   const speed = gait ? gait.speed : st.speed * SPEED_STEP * distanceScale;
-  const moves = speed > 0 ? movesAt(a, speed) : null;
+  const moves = speed > 0 ? movesAt(a, speed, backward(st.dir)) : null;
   const clip = speed > 0 && !moves ? (speed >= a.runAt && a.run ? a.run : (a.walk ?? a.run)) : null;
   const stride = moves ? creatureStride(a, st, speed) : 0;
   // The idle is under whatever share the gaits leave.
@@ -726,10 +745,10 @@ function onFoot(a: CreatureAnim, st: AnimState, t: number, out: Pose, gait: Gait
     }
   }
   // Moving away from where it faces, it plays its gait in reverse.
-  const back = backward(st.dir);
+  const back = backward(st.dir) && !a.backupGaits;
   if (moves) {
     const phase = gait ? gait.phase : tickPhase(t, speed, stride);
-    if (a.cornerGaits && steering && st.grounded && st.mode === MODE_WALK) {
+    if (a.cornerGaits && moves !== a.backupGaits && steering && st.grounded && st.mode === MODE_WALK) {
       // A left arc played backwards turns to the right. The mirrored cycle exchanges its feet half a stride apart.
       const corners = a.cornerGaits[(steering > 0) !== back ? 0 : 1];
       const share = Math.abs(steering);
@@ -1116,7 +1135,7 @@ function peck(a: CreatureAnim, s: number, out: Pose): void {
   const f = a.rig.f;
   sampleClip(a.attack, s, f);
   const bones = a.biteBones;
-  for (let i = 0; i < bones.length; i++) quatNlerp(out.rot, bones[i]! * 4, out.rot, bones[i]! * 4, f.rot, bones[i]! * 4, k);
+  for (const b of bones) blendPose(out, out, f, k, b, b + 1);
 }
 
 /** Its bite in the air, on its neck and head: its own clip turned further onto its flight, or else its bite on the ground. */
@@ -1152,7 +1171,7 @@ function holding(a: CreatureAnim, t: number, out: Pose, w: number): void {
   const f = a.rig.f;
   sampleClip(a.carry!, t, f);
   const bones = a.carryBones;
-  for (let i = 0; i < bones.length; i++) quatNlerp(out.rot, bones[i]! * 4, out.rot, bones[i]! * 4, f.rot, bones[i]! * 4, w);
+  for (const b of bones) blendPose(out, out, f, w, b, b + 1);
 }
 
 /** Getting up, from lying into what it does now. Without its own clip it rises over GET_UP ticks. */

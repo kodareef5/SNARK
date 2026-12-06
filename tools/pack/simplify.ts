@@ -720,7 +720,6 @@ export function withSurfaceLevels(mesh: SourceMesh, plan: LevelPlan): SourceMesh
   if (plan.flat < 1 || !first.uvs || !first.normals) throw new Error(`${mesh.id}: the finest level must have a surface and keep it, so the first flat level is 1 or later`);
   // A vertex has one tangent at every level, so where the mesh came without them they are worked out here, on the finest.
   const fine: SourceLod = first.tangents ? first : { ...first, tangents: tangentsOf({ ...first, uvs: first.uvs, normals: first.normals }) };
-  const colours = baker(fine, mesh.materials ?? [], plan.maps, plan.palette);
   const worth = (made: SourceLod, last: SourceLod): boolean => made.indices.length <= last.indices.length * 0.8;
   const surface = [fine];
   if (plan.authoredSurface) {
@@ -737,6 +736,7 @@ export function withSurfaceLevels(mesh: SourceMesh, plan: LevelPlan): SourceMesh
       surface.push(made.lod);
     }
   }
+  const colours = baker(fine, mesh.materials ?? [], plan.maps, plan.palette, plan.authoredSurface ? surface.slice(1) : []);
   const flat = surface.map(colours);
   const lods = surface.map((lod, level) => painted(lod, flat[level]!));
   const budgets = plan.budgets.slice(plan.flat - 1);

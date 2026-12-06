@@ -1,4 +1,14 @@
 import { expect } from "bun:test";
+import { readFileSync } from "node:fs";
+import { CARBONEMYS } from "../../content/creatures/carbonemys.ts";
+import { sampleClip } from "../../shared/anim/clip.ts";
+import { readAccessor, readGltf, restMatrices, type Gltf } from "../../tools/pack/gltf.ts";
+import { join } from "node:path";
+import { buildRig } from "../../shared/anim/rigs.ts";
+import { boneToModel, solve } from "../../shared/anim/skeleton.ts";
+import { parsePack } from "../../shared/pack/pack.ts";
+import { unpackMeshes } from "../../tools/pack/write.ts";
+import { CREATURE_ASSETS } from "../fixtures/assets.ts";
 import { test } from "../fixtures/needs-art.ts";
 import { Harness } from "../fixtures/net.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -34,6 +44,34 @@ function mount(species: string, terrain: Partial<MapData> = {}) {
   pilot.yaw = 0; pilot.pitch = 0;
   return { h, e, rec, owner, ents, pilot: h.pilots[0]! };
 }
+
+test("the Carbonemys rider sits on the shell and both soles meet the stirrup treads", () => {
+  const pack = parsePack(readFileSync(CREATURE_ASSETS.find(a => a.id === "core:carbonemys")!.file));
+  const rig = buildRig(pack.header.rigs[0]!, pack.clips)!;
+  const worn = unpackMeshes(pack).find(m => m.id === "core:saddle_carbonemys/worn")!.lods[0]!;
+  const item = CARBONEMYS.find(d => d.type === "item" && d.class === "saddle");
+  if (item?.type !== "item") throw new Error("Missing Carbonemys saddle");
+  const seat = item.saddle!.seats![0]!, soles = seat.rider!.soles!;
+  solve(rig, rig.a, rig.solved);
+  const point = (name: string) => {
+    const socket = rig.sockets.get(name)!, at = new Float64Array(3);
+    expect(rig.names[socket.bone]).toBe("shell");
+    boneToModel(rig.solved, socket.bone, socket.x, socket.y, socket.z, at);
+    return at;
+  };
+  const cushion = point(seat.socket!);
+  seat.anchor.forEach((position, axis) => expect(cushion[axis]).toBeCloseTo(position, 3));
+  for (const socket of soles.sockets) {
+    const [x, y, z] = point(socket);
+    for (const dx of [-soles.half[0], soles.half[0]]) for (const dz of [-soles.half[1], soles.half[1]]) {
+      let distance = Infinity;
+      for (let i = 0; i < worn.positions.length; i += 3) {
+        distance = Math.min(distance, Math.hypot(worn.positions[i]! - x! - dx, worn.positions[i + 1]! - y!, worn.positions[i + 2]! - z! - dz));
+      }
+      expect(distance).toBeLessThan(.002);
+    }
+  }
+});
 
 test("the ridden Carbonemys browses a bush into its own inventory and cannot jump on land", () => {
   const first = new Uint32Array(17); first.fill(1, 6);
@@ -92,4 +130,80 @@ test("aiming the Rex bite at a real fallen animal harvests its carcass into the 
     expect(loot.some(id => h.host.items.inv(f.rec).total(id) > 0)).toBe(true);
     expect(loot.every(id => h.host.items.inv(f.owner).total(id) === 0)).toBe(true);
   } finally { f.h.host.shutdown(); }
+});
+
+function deliveryPose(source: Gltf, take: string, frame: number) {
+  const nodes = source.json.nodes!.map(node => ({ ...node }));
+  const action = source.json.animations!.find(a => a.name === take)!;
+  for (const channel of action.channels) {
+    const node = nodes[channel.target.node!]!, path = channel.target.path;
+    if (node.name === "Root" || (path !== "scale" && path !== "translation" && path !== "rotation")) continue;
+    const sampler = action.samplers[channel.sampler]!;
+    const values = readAccessor(source, sampler.output);
+    node[path] = Array.from(values.data.subarray(frame * values.size, (frame + 1) * values.size));
+  }
+  return restMatrices({ ...source, json: { ...source.json, nodes } });
+}
+
+test("the Carbonemys pack keeps the source's steps, strike and shell closure", () => {
+  const asset = CREATURE_ASSETS.find(a => a.id === "core:carbonemys")!;
+  const src = readGltf(join(asset.dir, "source.glb"));
+  const pack = parsePack(readFileSync(asset.file)), rig = buildRig(pack.header.rigs[0]!, pack.clips)!;
+  const bones = { shell: "Shell", neck_1: "Neck.Base", skull: "Skull", jaw: "Jaw",
+    fore_toes_l: "Fore.L.Toes", fore_toes_r: "Fore.R.Toes", hind_toes_l: "Hind.L.Toes",
+    hind_toes_r: "Hind.R.Toes", socket_liners: "Socket.Liners" };
+  const point = new Float64Array(3);
+  for (const [clip, take, frame, srcFrame] of [
+    ["walk", "Walk", 19, 19], ["run", "Run", 12, 12], ["backup", "Backup", 40, 40],
+    ["turn", "Turn", 63, 63], ["attack", "Bite", 12, 32], ["torpor_in", "Retract", 32, 32],
+    ["torpor_in", "Retract", 37, 37], ["torpor_in", "Retract", 84, 84],
+  ] as const) {
+    const matrices = deliveryPose(src, take, srcFrame);
+    sampleClip(rig.clips.get(clip)!, frame, rig.a);
+    solve(rig, rig.a, rig.solved);
+    for (const [name, sourceName] of Object.entries(bones)) {
+      const bone = rig.names.indexOf(name), matrix = matrices[src.json.nodes!.findIndex(n => n.name === sourceName)]!;
+      // An off-centre point also witnesses the jaw rotation and the liner's expansion.
+      boneToModel(rig.solved, bone, .1, .2, .3, point);
+      for (let k = 0; k < 3; k++) {
+        const native = matrix[k]! * .1 + matrix[4 + k]! * .2 + matrix[8 + k]! * .3 + matrix[12 + k]! * 4.04;
+        expect(Math.abs(point[k]! - native)).toBeLessThan(.0015);
+      }
+    }
+  }
+});
+
+test("the plated collar stays rigid and the shell grounds before the toes lift", () => {
+  const asset = CREATURE_ASSETS.find(a => a.id === "core:carbonemys")!;
+  const pack = parsePack(readFileSync(asset.file)), rig = buildRig(pack.header.rigs[0]!, pack.clips)!;
+  const body = unpackMeshes(pack).find(mesh => mesh.id === asset.id)!.lods[0]!;
+  const shell = rig.names.indexOf("shell");
+  let belly = Infinity, collar = 0, loose = 0;
+  for (let i = 0; i < body.bones!.length; i++) {
+    const x = body.positions[3 * i]!, y = body.positions[3 * i + 1]!, z = body.positions[3 * i + 2]!;
+    const plated = body.joints![4 * i] === shell && body.weights![4 * i]! > .999;
+    if (plated) belly = Math.min(belly, y);
+    if (z > .6 && z < .9 && Math.abs(x) > .38 && y > 1.58) {
+      collar++;
+      if (!plated) loose++;
+    }
+  }
+  expect(collar).toBeGreaterThan(0);
+  expect(loose).toBe(0);
+  const tuck = rig.clips.get("torpor_in")!;
+  for (const frame of [32, 37]) {
+    sampleClip(tuck, frame, rig.a);
+    solve(rig, rig.a, rig.solved);
+    expect(Math.abs(belly + rig.a.root[1]!)).toBeLessThan(.002);
+    for (const bone of rig.feet) {
+      for (let axis = 0; axis < 3; axis++) {
+        const at = 3 * bone + axis;
+        expect(Math.abs(rig.solved.pos[at]! - rig.rest[at]!)).toBeLessThan(.002);
+      }
+    }
+  }
+  sampleClip(tuck, 47, rig.a);
+  solve(rig, rig.a, rig.solved);
+  const toe = rig.names.indexOf("fore_toes_l") * 3 + 1;
+  expect(rig.solved.pos[toe]! - rig.rest[toe]!).toBeGreaterThan(.15);
 });
