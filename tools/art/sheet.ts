@@ -16,6 +16,7 @@ import { SNAP_CACHE, rgbaOf, type RgbaTexture } from "../snap/files.ts";
 import { GLYPH_HEIGHT, GLYPH_WIDTH, glyphPixel } from "../snap/font.ts";
 import { isNode, type Asset } from "./assets.ts";
 import { Poser, levelStarts, type Report } from "./check.ts";
+import { motionOf } from "./shared-rig.ts";
 import { materialsOf } from "./materials.ts";
 
 type Rgb = readonly [number, number, number];
@@ -777,7 +778,7 @@ function clipRows(page: Page, s: Subject, report: Report, names: readonly string
   const lod = s.mesh.lods[0]!;
   const frames = 6;
   for (const name of names) {
-    const clip = s.pack.clips.clips[s.pack.clips.index.get(`${s.id}/${name}`) ?? -1];
+    const clip = s.rig!.clips.get(name);
     const facts = report.clips.find((c) => c.name === name);
     if (!clip || !facts) continue;
     const at = Array.from({ length: frames }, (_, i) => (clip.loop ? Math.round((i * clip.frames) / frames) % clip.frames : Math.round((i * (clip.frames - 1)) / (frames - 1))));
@@ -816,14 +817,14 @@ function clipRows(page: Page, s: Subject, report: Report, names: readonly string
   poser.set(null, 0);
 }
 
-function subjectOf(views: Views, meshes: SourceMesh[], id: string, colours: readonly number[], cells: SheetCell[], node = false): Subject | null {
+function subjectOf(asset: Asset, views: Views, meshes: SourceMesh[], id: string, colours: readonly number[], cells: SheetCell[], node = false): Subject | null {
   const pack = views.pack;
   const mesh = meshes.find((m) => m.id === id);
   const index = pack.meshIndex.get(id);
   if (!mesh || index === undefined) return null;
   const header = pack.header.meshes[index]!;
   const packRig = header.rig === undefined ? undefined : pack.header.rigs[header.rig];
-  const rig = packRig ? buildRig(packRig, pack.clips) : null;
+  const rig = packRig ? buildRig(packRig, motionOf(asset, pack, packRig)) : null;
   const poser = rig ? new Poser(rig) : null;
   poser?.set(null, 0);
   const centre: [number, number, number] = [...header.center];
@@ -883,7 +884,7 @@ export function drawSheet(asset: Asset, pack: Pack, report: Report, cache: strin
     first.line(`its materials are drawn flat here, as its pictures could not be made into textures: ${(e as Error).message}`, BAD);
   }
   ids.forEach((id, n) => {
-    const s = subjectOf(views, meshes, id, spec.kind === "creature" ? spec.regions.map((r) => r.sample) : [15], cells, isNode(asset));
+    const s = subjectOf(asset, views, meshes, id, spec.kind === "creature" ? spec.regions.map((r) => r.sample) : [15], cells, isNode(asset));
     if (!s) return;
     const tag = tagOf(id);
     const page = n === 0 ? first : new Page(`${tag}views`);

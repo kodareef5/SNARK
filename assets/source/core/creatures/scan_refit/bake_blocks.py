@@ -89,7 +89,7 @@ def condition(raw):
         out[mark] = np.rint((filtered[mark] + 1) * 127.5)
         eligible |= mark
 
-    if len(raw) >= 1024:
+    if len(raw) >= 256:
         reference = vectors(out[:, :, :2])
         trials = [(75, 10, .55), (85, 10, .55), (85, 36, .76)] if len(raw) >= 2048 else [(85, 10, .55), (85, 56, .80), (95, 5, .55)]
         for quality, passes, blend in trials:
@@ -101,25 +101,29 @@ def condition(raw):
     return out, changed
 
 
-def normal_steps(tex):
+def normal_steps(tex, top=None):
     original = np.asarray(Image.open(tex / 'body_normal.png').convert('RGB'))
     if original.shape[0] != original.shape[1] or len(original) & (len(original) - 1):
         raise ValueError('Normal mips need a square power-of-two source')
     curve = (np.arange(256, dtype='f8') / 255 * 2 - 1).astype('f4')
     mean = unit(curve[original].astype('f8')).astype('f4')
+    top = len(mean) if top is None else top
+    if not 1 <= top <= len(mean) or top & (top - 1):
+        raise ValueError('The stored normal cap must be a power of two within the source')
     output = tex / 'normal'
     output.mkdir(exist_ok=True)
     while True:
         side = len(mean)
         source = mean.astype('f8')
-        raw = np.clip(unit(source) * 127.5 + 128, 0, 255).astype('u1')
-        rgb, touched = condition(raw)
-        shift = angles(vectors(raw[:, :, :2]), vectors(rgb[:, :, :2]))
-        print(f'Normal {side}: {100*touched.mean():.1f}% of blocks conditioned, '
-              f'mean change {shift.mean():.3f}°, 95th percentile {np.percentile(shift, 95):.3f}°', flush=True)
-        temp = output / f'{side}.tmp.png'
-        Image.fromarray(rgb).save(temp, compress_level=5)
-        temp.replace(output / f'{side}.png')
+        if side <= top:
+            raw = np.clip(unit(source) * 127.5 + 128, 0, 255).astype('u1')
+            rgb, touched = condition(raw)
+            shift = angles(vectors(raw[:, :, :2]), vectors(rgb[:, :, :2]))
+            print(f'Normal {side}: {100*touched.mean():.1f}% of blocks conditioned, '
+                  f'mean change {shift.mean():.3f}°, 95th percentile {np.percentile(shift, 95):.3f}°', flush=True)
+            temp = output / f'{side}.tmp.png'
+            Image.fromarray(rgb).save(temp, compress_level=5)
+            temp.replace(output / f'{side}.png')
         if side == 1:
             break
         # Match the engine: average the original unit normals before renormalizing each mip.
@@ -129,4 +133,6 @@ def normal_steps(tex):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('texture_directory', type=Path)
-    normal_steps(parser.parse_args().texture_directory)
+    parser.add_argument('--top', type=int)
+    args = parser.parse_args()
+    normal_steps(args.texture_directory, args.top)

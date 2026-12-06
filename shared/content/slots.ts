@@ -63,14 +63,16 @@ export function slotsOf(defs: readonly Def[]): SlotUse[] {
       const keys = actions ? (d.type === "species" && d.aquatic ? waterActions : landActions) : s.keys === undefined ? [""] : s.keys === "hair" ? styles(HAIR_STYLES) : s.keys === "beard" ? styles(BEARD_STYLES) : s.keys === "any" ? [] : s.keys;
       const sexes = s.from.includes("{sex}") ? SEX_IDS : [""];
       const cut = s.from.includes("{body}") ? bodies : [""];
-      const family = d.type === "species" && d.family && (s.asset === "rig" || s.asset === "clip") ? meshes.get(d.family.base) ?? d.family.base : undefined;
+      const family = d.type === "species" && d.family ? meshes.get(d.family.base) ?? d.family.base : undefined;
       for (const body of cut) {
         for (const sex of sexes) {
           for (const k of keys) {
-            const vars: Vars = family ? { key: k, sex, body, mesh: family } : { key: k, sex, body };
+            const vars: Vars = family && s.asset === "clip" ? { key: k, sex, body, mesh: family } : { key: k, sex, body };
             const id = fill(s.from, d, vars);
             const key = [body.slice(body.indexOf(":") + 1), sex, k].filter((part) => part !== "").join("/");
-            out.push({ owner: d.id, slot, key, asset: s.asset, need: s.need, id, fallback: s.fallback.map((f) => (f.includes("{") ? fill(f, d, vars) : f)) });
+            const fallback = s.fallback.map(f => f.includes("{") ? fill(f, d, vars) : f);
+            if (family && s.asset === "rig") fallback.unshift(family);
+            out.push({ owner: d.id, slot, key, asset: s.asset, need: s.need, id, fallback });
           }
         }
       }

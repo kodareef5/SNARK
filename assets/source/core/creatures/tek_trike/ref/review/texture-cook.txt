@@ -1,81 +1,112 @@
-Tek Trike texture cook
+Tek Trike preview cook
 
-The cook used the final atlas, glass masks and native normal mip filter. Sizes are stored desktop BC bytes including every coarser mip. The game loads mro and the neutral mask at 256, the crystal and line mask at 512, the damage layer at 256, and base colour and normal at 2048.
+The preview bake took 100.4 seconds. Its 2048 atlas covers 73.11%. It used four subpixel samples and four occlusion rays per sample. Both flanks share their registered charts.
 
-Stored bytes at each decision
-The first hand-back used 5,047,419 bytes on High and 2,795,596 bytes on Medium.
-Rebake before normal conditioning, three maps at 512: High 6808692 bytes, Medium 2768412 bytes
-Conditioned normals, three maps at 512: High 4507055 bytes, Medium 2359397 bytes
-mro at 256 alone: High 4278193 bytes, Medium 2130535 bytes
-mask at 256 alone: High 4326812 bytes, Medium 2179154 bytes
-mask2 at 256 alone: High 4384172 bytes, Medium 2236514 bytes
-BC downloads: High 4097950 bytes, Medium 1950292 bytes
+The desktop downloads are 2,703,241 bytes on High and 1,928,190 bytes on Medium, including all coarser mips. The budgets are 3,500,000 and 2,000,000 bytes. The previous fit used 4,097,950 and 1,950,292 bytes with a 2048 normal. This fit stores a 2048 base and a 1024 normal. The 64 range includes steps 1 through 64. The other ranges are individual steps.
 
-The controlled raw run uses the same rebaked pixels with the normal mip filter disabled. Conditioning the normal saves 2,301,637 bytes on High and 409,015 on Medium. Dropping the 512 MRO range saves another 228,862 bytes on both tiers. Dropping the 512 neutral mask saves 180,243 bytes. The 512 crystal and line mask costs 122,883 bytes above its 256 mip and retains the narrow night edges. High exceeds 3.5 MB by 597,950 bytes. Medium comes in 49,708 bytes under 2 MB.
+The bake keeps region 3 inside the pane rims and region 4 inside the lines and lenses. The bilateral survey found zero optical weight on 7,471 near and 7,706 far metal samples at each of ten mips. The packed ranges below include independent BC7 and ASTC checks against the authored paint. The block conditioner preserves every protected zero. The 512 and 256 normal candidates passed at q95. Their BC blocks cost fewer bytes.
 
-Normal changes in the authoring mips
-A block qualifies only if the player's BC5 encoding of the raw normal or a decoded AVIF candidate moves a texel more than five degrees. Every other block stays byte-identical. The filter checks this while baking.
-Normal 2048: 12.0% of blocks conditioned, mean change 1.581°, 95th percentile 9.188°
-Normal 1024: 20.0% of blocks conditioned, mean change 2.868°, 95th percentile 19.231°
-Normal 512: 21.6% of blocks conditioned, mean change 3.842°, 95th percentile 24.845°
-Normal 256: 28.5% of blocks conditioned, mean change 5.208°, 95th percentile 29.382°
-Normal 128: 32.3% of blocks conditioned, mean change 5.870°, 95th percentile 31.336°
-Normal 64: 28.1% of blocks conditioned, mean change 5.074°, 95th percentile 30.747°
-Normal 32: 21.9% of blocks conditioned, mean change 3.344°, 95th percentile 22.300°
-Normal 16: 12.5% of blocks conditioned, mean change 2.027°, 95th percentile 12.674°
+Bake measurements
+Mask 64: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
+Mask 8: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
+Mask 128: 3 blocks conditioned, 0.018% glass and line weight removed; BC7 and ASTC stay inside the painted support.
+Mask 512: 44 blocks conditioned, 0.027% glass and line weight removed; BC7 and ASTC stay inside the painted support.
+Mask 16: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
+Mask 256: 9 blocks conditioned, 0.011% glass and line weight removed; BC7 and ASTC stay inside the painted support.
+Mask 32: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
+Mask 4: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
+Mask 2: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
+Mask 1: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
+Dye-neutral grey 0.0581, default pigment error 0.25/255 per channel
+Normal 1024: 19.9% of blocks conditioned, mean change 2.843°, 95th percentile 19.272°
+Normal 512: 31.2% of blocks conditioned, mean change 4.691°, 95th percentile 26.977°
+Normal 256: 38.4% of blocks conditioned, mean change 6.121°, 95th percentile 31.508°
+Normal 128: 31.9% of blocks conditioned, mean change 5.700°, 95th percentile 30.286°
+Normal 64: 28.1% of blocks conditioned, mean change 4.895°, 95th percentile 29.443°
+Normal 32: 20.3% of blocks conditioned, mean change 3.097°, 95th percentile 21.269°
+Normal 16: 12.5% of blocks conditioned, mean change 1.974°, 95th percentile 11.281°
 Normal 8: 0.0% of blocks conditioned, mean change 0.000°, 95th percentile 0.000°
 Normal 4: 0.0% of blocks conditioned, mean change 0.000°, 95th percentile 0.000°
 Normal 2: 0.0% of blocks conditioned, mean change 0.000°, 95th percentile 0.000°
 Normal 1: 0.0% of blocks conditioned, mean change 0.000°, 95th percentile 0.000°
+Atlas coverage 73.11%. Nearest fallback 5.38%.
 
-Candidate picture bytes and quality
-The gate compares the decoded AVIF after the player's fast BC7 or BC5 encoding. Base colour needs at least 40 dB. Normals need mean error at most 1.5 degrees and at most 1% of texels above five degrees. The cook picks the first passing quality smaller than the stored blocks.
-base 2048 q60 388455 bytes PSNR=36.638dB miss
-base 2048 q75 597675 bytes PSNR=38.928dB miss
-base 2048 q85 775966 bytes PSNR=40.129dB pass
-base 2048 q95 1440029 bytes PSNR=42.331dB pass
-base 1024 q60 140468 bytes PSNR=34.410dB miss
-base 1024 q75 217302 bytes PSNR=36.905dB miss
-base 1024 q85 277573 bytes PSNR=38.171dB miss
-base 1024 q95 490003 bytes PSNR=40.390dB pass
-normal 2048 q60 693601 bytes mean=1.8944deg over5=6.9243% miss
-normal 2048 q75 1073472 bytes mean=1.4250deg over5=2.5275% miss
-normal 2048 q85 1371692 bytes mean=1.1397deg over5=0.9955% pass
-normal 2048 q95 2296572 bytes mean=0.8629deg over5=0.5999% pass
-normal 1024 q60 230009 bytes mean=2.5525deg over5=12.4100% miss
-normal 1024 q75 365130 bytes mean=1.8516deg over5=3.9781% miss
-normal 1024 q85 463359 bytes mean=1.4108deg over5=0.9930% pass
-normal 1024 q95 745809 bytes mean=1.0728deg over5=0.4436% pass
+Cook ladder and stored ranges
+stored mask2 1 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 2 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 4 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 8 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 16 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 32 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 64 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 128 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 256 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 512 optical samples outside the paint: BC7 0, ASTC 0
+stored normal 1 BC5 mean=0.0000deg over5=0.0000% pass
+stored normal 2 BC5 mean=0.1124deg over5=0.0000% pass
+stored normal 4 BC5 mean=0.4985deg over5=0.0000% pass
+stored normal 8 BC5 mean=1.1689deg over5=0.0000% pass
+stored normal 16 BC5 mean=1.1944deg over5=0.0000% pass
+stored normal 32 BC5 mean=1.4782deg over5=0.0000% pass
+stored normal 64 BC5 mean=1.4487deg over5=0.0732% pass
+stored normal 128 BC5 mean=1.4624deg over5=0.1099% pass
+stored normal 256 BC5 mean=1.1205deg over5=0.0504% pass
+stored normal 512 BC5 mean=0.9416deg over5=0.0427% pass
+stored normal 1024 AVIF+BC5 mean=1.4225deg over5=0.9915% pass
+base 64 blocks 5344 bytes
+base 128 blocks 15234 bytes
+base 256 blocks 57518 bytes
+base 512 blocks 222513 bytes
+base 1024 AVIF 488526 bytes
+base 2048 AVIF 775051 bytes
+mask 64 blocks 5017 bytes
+mask 128 blocks 13898 bytes
+mask 256 blocks 51177 bytes
+mask2 64 blocks 3928 bytes
+mask2 128 blocks 10803 bytes
+mask2 256 blocks 38654 bytes
+mask2 512 blocks 119864 bytes
+mro 64 blocks 5451 bytes
+mro 128 blocks 15800 bytes
+mro 256 blocks 60383 bytes
+normal 64 blocks 5477 bytes
+normal 128 blocks 15883 bytes
+normal 256 blocks 59717 bytes
+normal 512 blocks 225804 bytes
+normal 1024 AVIF 466936 bytes
+layer 64 blocks 4632 bytes
+layer 128 blocks 12770 bytes
+layer 256 AVIF 22861 bytes
+BC downloads: High 2703241 bytes, Medium 1928190 bytes
+base 2048 q60 389185 bytes PSNR=36.751dB miss
+base 2048 q75 597586 bytes PSNR=39.056dB miss
+base 2048 q85 775051 bytes PSNR=40.261dB pass
+base 2048 q95 1434890 bytes PSNR=42.501dB pass
+base 1024 q60 140627 bytes PSNR=34.547dB miss
+base 1024 q75 216833 bytes PSNR=36.999dB miss
+base 1024 q85 277102 bytes PSNR=38.292dB miss
+base 1024 q95 488526 bytes PSNR=40.525dB pass
+base 512 q60 47944 bytes PSNR=32.610dB miss
+base 512 q75 74844 bytes PSNR=35.378dB miss
+base 512 q85 94420 bytes PSNR=36.705dB miss
+base 512 q95 159627 bytes PSNR=38.729dB miss
+base 256 q60 14134 bytes PSNR=31.432dB miss
+base 256 q75 21846 bytes PSNR=33.932dB miss
+base 256 q85 27853 bytes PSNR=35.313dB miss
+base 256 q95 47603 bytes PSNR=37.620dB miss
+normal 1024 q60 231582 bytes mean=2.5687deg over5=12.5974% miss
+normal 1024 q75 368083 bytes mean=1.8548deg over5=3.9737% miss
+normal 1024 q85 466936 bytes mean=1.4225deg over5=0.9915% pass
+normal 1024 q95 750592 bytes mean=1.0774deg over5=0.4125% pass
+normal 512 q60 73794 bytes mean=3.1504deg over5=19.0266% miss
+normal 512 q75 117596 bytes mean=2.1322deg over5=5.0442% miss
+normal 512 q85 147068 bytes mean=1.6063deg over5=1.0029% miss
+normal 512 q95 227323 bytes mean=1.2575deg over5=0.2911% pass
+normal 256 q60 22769 bytes mean=3.6563deg over5=25.3204% miss
+normal 256 q75 35839 bytes mean=2.4103deg over5=6.9000% miss
+normal 256 q85 44294 bytes mean=1.8158deg over5=1.3657% miss
+normal 256 q95 66740 bytes mean=1.4483deg over5=0.2350% pass
 
-Stored ranges used for the cap trials
-The first range contains every mip from 1 to 64. Each later range contains one mip. High and Medium omit the two 512 ranges for mro and mask.
-base 64 blocks 5349 bytes
-base 128 blocks 15247 bytes
-base 256 blocks 57571 bytes
-base 512 blocks 222896 bytes
-base 1024 AVIF 490003 bytes
-base 2048 AVIF 775966 bytes
-mask 64 blocks 5014 bytes
-mask 128 blocks 13888 bytes
-mask 256 blocks 51048 bytes
-mask 512 blocks 180243 bytes
-mask2 64 blocks 4294 bytes
-mask2 128 blocks 11464 bytes
-mask2 256 blocks 40311 bytes
-mask2 512 blocks 122883 bytes
-mro 64 blocks 5464 bytes
-mro 128 blocks 15801 bytes
-mro 256 blocks 60408 bytes
-mro 512 blocks 228862 bytes
-normal 64 blocks 5476 bytes
-normal 128 blocks 15915 bytes
-normal 256 blocks 59789 bytes
-normal 512 blocks 225885 bytes
-normal 1024 AVIF 463359 bytes
-normal 2048 AVIF 1371692 bytes
-layer 64 blocks 4694 bytes
-layer 128 blocks 12923 bytes
-layer 256 AVIF 40610 bytes
-
-Reproduce from the repository root
+Commands from the repository root
+nice -n 20 ~/.venvs/snark-art/bin/python -I -B assets/source/core/creatures/scan_refit/bake.py tek_trike --quality preview
 nice -n 20 bun assets/source/core/creatures/scan_refit/cook.ts tek_trike --trials

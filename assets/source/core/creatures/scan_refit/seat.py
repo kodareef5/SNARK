@@ -103,10 +103,10 @@ def replace(path, data, compress):
     temporary.replace(path)
 
 
-def rider_relief(surface, spec):
+def rider_relief(surface, spec, key='rider_relief'):
     stamp = json.dumps(spec, sort_keys=True)
-    if 'rider_relief' in surface:
-        if str(surface['rider_relief']) != stamp:
+    if key in surface:
+        if str(surface[key]) != stamp:
             raise ValueError('Rebuild the surface before changing its rider clearance')
         return False
     points, normals = surface['points'], surface['normals']
@@ -136,7 +136,7 @@ def rider_relief(surface, spec):
         surface['scan'][affected] += np.einsum('nij,nj->ni', mat[:, :, :3], delta)
         normal_matrix = mat[:, :, :3].transpose(0, 2, 1)
         surface['scan_normals'][affected] = unit(np.linalg.solve(normal_matrix, normals[affected, :, None])[:, :, 0])
-    surface['rider_relief'] = np.asarray(stamp)
+    surface[key] = np.asarray(stamp)
     return True
 
 
@@ -156,11 +156,12 @@ def main():
     parser.add_argument('species')
     parser.add_argument('--scratch', type=Path, default=Path('/private/tmp/snark-tek'))
     parser.add_argument('--rider', action='store_true', help='clear the boots after closing the castings')
+    parser.add_argument('--surface', type=Path, help='closed low mesh to clear for the rider')
     args = parser.parse_args()
     folder = HERE.parent / args.species
     plan = json.loads((folder / 'landmarks.json').read_text())
     if args.rider:
-        high_path, low_path = args.scratch / 'high.npz', folder / 'low0.npz'
+        high_path, low_path = args.scratch / 'high.npz', args.surface or folder / 'low0.npz'
         with np.load(high_path) as h, np.load(low_path) as l:
             high, low = dict(h), dict(l)
         if 'exterior_count' not in low:

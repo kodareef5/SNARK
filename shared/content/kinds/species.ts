@@ -207,7 +207,7 @@ export interface SpeciesDef extends Named {
   readonly tamedHealth?: number;
   /** How big its body is, for the loot it holds (BODY_SIZES, shared/sim/loot.ts); medium where not given. */
   readonly size?: BodySize;
-  /** A related species with its own body and genome, sharing the base species' rig and saddle. */
+  /** A related species with its own body and genome, sharing the base species' saddle and motion. */
   readonly family?: { readonly base: string; readonly chance: number; readonly levelScale: number };
 
   // The rest are stubs: declared, checked and read by nothing yet. The catalogue says what each waits for.

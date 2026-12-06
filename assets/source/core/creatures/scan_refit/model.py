@@ -16,6 +16,16 @@ def build(folder):
     native = folder.parent / family
     sys.path.insert(0, str(native))
     rig = runpy.run_path(str(native / 'rig.py'))['build']()
+    if (folder / 'bind.json').is_file():
+        bind = json.loads((folder / 'bind.json').read_text())
+        bpy.ops.object.mode_set(mode='EDIT')
+        for name, head, length in zip(bind['names'], bind['heads'], bind['lengths'], strict=True):
+            bone = rig.data.edit_bones[name]
+            direction, roll = bone.tail - bone.head, bone.roll
+            bone.head = blender(np.asarray(head))
+            bone.tail = bone.head + (direction if length is None else direction.normalized() * length)
+            bone.roll = roll
+        bpy.ops.object.mode_set(mode='OBJECT')
     material = bpy.data.materials.new('body')
     for level, path in enumerate(sorted(folder.glob('low[0-9].npz'))):
         if path.stem != f'low{level}':

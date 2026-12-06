@@ -109,17 +109,16 @@ def main():
         shots = json.loads((review / 'shots.json').read_text())
         size = shots['width'], shots['height']
         for name in config['glassShots']:
-            full = raster(review, 'normal-2048-' + name, size)
-            small = raster(review, 'normal-1024-' + name, size)
+            full = raster(review, 'normal-full-' + name, size)
+            small = raster(review, 'normal-half-' + name, size)
             pair(review / ('normal-cap-' + name + '.jpg'), full, small,
-                 ('Desktop BC   /   Normal 2048', 'Desktop BC   /   Normal 1024'))
+                 ('Desktop BC   /   Stored normal', 'Desktop BC   /   Half-size normal'))
             print(name, json.dumps(differences(full, small)))
     if args.only in (None, 'high'):
-        from fit import solve
         plan = json.loads((directory / 'landmarks.json').read_text())
-        native = json.loads((scratch / plan['family'] / 'rig.json').read_text())
-        scale, offset, _ = solve(plan, native)
-        (review / 'placement.json').write_text(json.dumps(dict(scale=float(scale), offset=np.asarray(offset).tolist())))
+        with np.load(scratch / 'high.npz') as high:
+            placement = dict(scale=float(high['scale']), offset=high['offset'].tolist())
+        (review / 'placement.json').write_text(json.dumps(placement))
         subprocess.run(['blender', '-b', '-t', '4', '--factory-startup', '--python-exit-code', '1',
                         '--python', str(HERE / 'review_blender.py'), '--', str(scratch),
                         str(args.scan_dir / plan['source']), str(directory)], check=True)

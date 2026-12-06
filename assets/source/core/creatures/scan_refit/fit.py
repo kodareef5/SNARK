@@ -27,22 +27,22 @@ def ramp(v, a, b):
     return t * t * (3 - 2 * t)
 
 
-def bone_map(a, b, c, d):
+def bone_map(a, b, c, d, stretch=True):
     axis, target = unit(b - a), unit(d - c)
     cross = np.cross(axis, target)
     angle = np.arctan2(np.linalg.norm(cross), axis @ target)
     if angle > np.pi - 1e-6:
         cross = np.cross(axis, np.eye(3)[np.argmin(np.abs(axis))])
     turn = Rotation.from_rotvec(unit(cross) * angle).as_matrix()
-    stretch = np.linalg.norm(d - c) / np.linalg.norm(b - a)
-    linear = turn @ (np.eye(3) + (stretch - 1) * np.outer(axis, axis))
+    ratio = np.linalg.norm(d - c) / np.linalg.norm(b - a)
+    linear = turn @ (np.eye(3) + (ratio - 1) * np.outer(axis, axis)) if stretch else turn
     mat = np.eye(4)
     mat[:3, :3] = linear
     mat[:3, 3] = c - linear @ a
     return mat
 
 
-def solve(plan, rig):
+def placement(plan, rig):
     names = rig['names']
     rest = np.array(rig['rest']).reshape(-1, 3)
     marks = {k: np.array(v) for k, v in plan['landmarks'].items()}
@@ -54,6 +54,14 @@ def solve(plan, rig):
     root = plan['origin']
     offset = rest[names.index(root)] - scale * marks[root]
     offset[1] = 0
+    return scale, offset
+
+
+def solve(plan, rig):
+    names = rig['names']
+    rest = np.array(rig['rest']).reshape(-1, 3)
+    marks = {k: np.array(v) for k, v in plan['landmarks'].items()}
+    scale, offset = placement(plan, rig)
     pose = []
     for i, name in enumerate(names):
         if name in plan['segments']:

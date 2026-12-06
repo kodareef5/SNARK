@@ -17,7 +17,7 @@ import { spanOf, tangentsOf } from "../pack/surface.ts";
 import type { MaterialMaps } from "../pack/texture.ts";
 import { buildDetails } from "../pack/details.ts";
 import { stateFinishes } from "./finishes.ts";
-import { rigOwner } from "./shared-rig.ts";
+import { checkClipSource, rigOwner } from "./shared-rig.ts";
 import { bindHash, buildPack, unpackMeshes, type SourceDetails, type SourceLod, type SourceMesh } from "../pack/write.ts";
 import type { Asset } from "./assets.ts";
 import { RAW, blender, withScratch } from "./blender.ts";
@@ -103,7 +103,10 @@ function surfaceFaults(mesh: SourceMesh): string[] {
 export function convertModel(asset: Asset & { spec: CreatureAsset }, glb: string, out: Built): void {
   const spec = asset.spec;
   const palette = defaultPalette();
-  const made = convertCreature(readGltf(glb), asset.id, spec, palette);
+  const donor = spec.clipSource && rigOwner(asset, spec.clipSource);
+  if ((spec.sharedRig && donor) || (spec.sharedWorn?.length && !donor)) throw new Error(`${asset.id}: a clip source needs an owned rig`);
+  const made = convertCreature(readGltf(glb), asset.id, spec, palette, donor ? donor.clips.clips : undefined);
+  if (donor) checkClipSource(made.rig, donor.rig, unpackMeshes(donor.pack));
   const pictured = described(asset, palette, out);
   // The body, its worn saddles and its saddled model name their materials in one list: a name is one material.
   const given = new Map<string, string>();
@@ -435,7 +438,13 @@ export function repack(file: Uint8Array, levels: boolean, asset?: Asset): Uint8A
   });
   // A creature's rig takes what its asset now says of where it is hit, how it moves and how it dies.
   const spec = asset?.spec;
-  const rigs = pack.header.rigs.map((r) => (spec?.kind === "creature" && r.id === asset!.id ? withMotion(withStatedZones(r, spec, faults), spec, pack.clips.clips, faults) : r));
+  const rigs = pack.header.rigs.map(r => {
+    if (!asset || spec?.kind !== "creature" || r.id !== asset.id) return r;
+    const donor = spec.clipSource && rigOwner(asset, spec.clipSource);
+    const rig = withMotion(withStatedZones(r, spec, faults), spec, donor ? donor.clips.clips : pack.clips.clips, faults);
+    if (donor) checkClipSource(rig, donor.rig, unpackMeshes(donor.pack));
+    return rig;
+  });
   if (spec?.kind === "creature" && spec.materials) withLayers(meshes, asset as Asset & { spec: CreatureAsset }, palette, faults);
   if (asset) {
     const said = new Map(materialsOf(asset).map((d) => [d.id, d.spec]));

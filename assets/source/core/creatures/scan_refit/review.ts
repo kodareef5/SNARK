@@ -10,7 +10,7 @@ import { createMountMotion, mountPose } from "../../../../../shared/anim/mount.t
 import { RiderGrips } from "../../../../../shared/anim/rider-grips.ts";
 import { soleOffsets } from "../../../../../shared/anim/rider-soles.ts";
 import { fitRiderControls, RIDER_TARGET_FLOATS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT } from "../../../../../shared/anim/rider-controls.ts";
-import { buildRig } from "../../../../../shared/anim/rigs.ts";
+import { buildRig, type Rig } from "../../../../../shared/anim/rigs.ts";
 import { riderTargets, seatFrame, SEAT_FLOATS } from "../../../../../shared/anim/seat.ts";
 import { solve } from "../../../../../shared/anim/skeleton.ts";
 import { CORE_CONTENT } from "../../../../../content/core.ts";
@@ -59,7 +59,18 @@ async function asset(dir: string): Promise<Asset> {
 
 const baseAsset = await asset(resolve(directory, "..", plan.rig));
 const base = parsePack(readFileSync(baseAsset.file));
-const rig = buildRig(base.header.rigs[0]!, base.clips)!;
+if (process.argv.includes("--native-motion")) {
+  const donor = buildRig(base.header.rigs[0]!, base.clips)!;
+  writeClips(donor);
+  writeFileSync(join(output, "footfalls.json"), JSON.stringify(Object.fromEntries(donor.footfalls)));
+  process.exit(0);
+}
+const bodyAsset = await asset(directory);
+const file = readFileSync(bodyAsset.file), body = parsePack(file);
+const index = body.meshIndex.get(bodyAsset.id)!;
+const meta = body.header.meshes[index]!;
+const localRig = meta.rig === undefined ? undefined : body.header.rigs[meta.rig];
+const rig = buildRig(localRig ?? base.header.rigs[0]!, base.clips)!;
 const turns = new Float32Array(BONE_FLOATS * rig.bones);
 const poses = plan.shots.map(shot => {
   sampleClip(rig.clips.get(shot.clip)!, shot.frame, rig.a);
@@ -159,10 +170,6 @@ async function ridden(target: ModelView, shot: ModelShot): Promise<void> {
   overlay(view, target);
 }
 
-const bodyAsset = await asset(directory);
-const file = readFileSync(bodyAsset.file), body = parsePack(file);
-const index = body.meshIndex.get(bodyAsset.id)!;
-const meta = body.header.meshes[index]!;
 const skinned = unpackMeshes(body)[index]!;
 if (bodyAsset.spec.kind !== "creature") throw new Error("The review needs a creature asset");
 const colors = bodyAsset.spec.regions.map(r => r.sample);
@@ -188,11 +195,12 @@ if (process.argv.includes("--normal-cap")) {
   const view = makeView(body, bodyAsset, [index], maps);
   const slot = body.header.textures!.findIndex(t => t.role === "normal");
   const normals = maps.get("normal")!;
-  for (const top of [2048, 1024]) {
+  const full = body.header.textures![slot]!.top;
+  for (const [name, top] of [["full", full], ["half", full / 2]] as const) {
     view.texture(slot, "normal", normals.slice(0, Math.log2(top) + 1));
     for (const pose of detailShots) {
       shoot(view, pose, 12);
-      floats("normal-" + top + "-" + pose.name + ".rgba", view.raster.color);
+      floats("normal-" + name + "-" + pose.name + ".rgba", view.raster.color);
     }
   }
   process.exit(0);
@@ -260,17 +268,22 @@ for (const [level, surface] of skinned.lods.entries()) {
   floats(path + "joints.u8", joints);
   floats(path + "weights.f32", weights);
 }
-const clips: Record<string, number> = {};
-for (const [name, clip] of rig.clips) {
-  const sequence = new Float32Array(turns.length * clip.frames);
-  for (let i = 0; i < clip.frames; i++) {
-    sampleClip(clip, i, rig.a);
-    solve(rig, rig.a, rig.solved);
-    writeBones(sequence, i * turns.length, rig.solved, rig.rest, null, 0, 0, 0, 0);
+function writeClips(rig: Rig): Record<string, number> {
+  const clips: Record<string, number> = {};
+  const stride = BONE_FLOATS * rig.bones;
+  for (const [name, clip] of rig.clips) {
+    const sequence = new Float32Array(stride * clip.frames);
+    for (let i = 0; i < clip.frames; i++) {
+      sampleClip(clip, i, rig.a);
+      solve(rig, rig.a, rig.solved);
+      writeBones(sequence, i * stride, rig.solved, rig.rest, null, 0, 0, 0, 0);
+    }
+    floats(name + ".f32", sequence);
+    clips[name] = clip.frames;
   }
-  floats(name + ".f32", sequence);
-  clips[name] = clip.frames;
+  return clips;
 }
+const clips = writeClips(rig);
 const baseMesh = unpackMeshes(base).find(m => m.id === baseAsset.id)!.lods[0]!;
 const soles = (p: Float32Array, bones: Uint8Array) => rig.feet.map(b => {
   const leg = new Set([b, rig.parent[b]!, ...rig.names.flatMap((_, k) => rig.parent[k] === b ? [k] : [])]);
@@ -279,9 +292,11 @@ const soles = (p: Float32Array, bones: Uint8Array) => rig.feet.map(b => {
   return { foot: rig.names[b], metres: y };
 });
 const assembly = parsePack(file);
-assembly.header.rigs = [base.header.rigs[0]!];
-assembly.header.meshes[index]!.rig = 0;
-delete assembly.header.meshes[index]!.sharedRig;
+if (meta.sharedRig) {
+  assembly.header.rigs = [base.header.rigs[0]!];
+  assembly.header.meshes[index]!.rig = 0;
+  delete assembly.header.meshes[index]!.sharedRig;
+}
 const blob = new PackBlob();
 blob.append(assembly.blob);
 const split = splitPack(orderPack(blob.file(assembly.header)), creature, { boot: () => false });
@@ -296,7 +311,8 @@ const levels = manifest.meshes[0]!.levels.map(l => ({
 }));
 const pagePart = manifest.pages![0]!.part;
 const storedBytes = levels.reduce((sum, l) => sum + l.meshBytes, pagePart.stored ?? pagePart.bytes);
-const report = { levels, storedBytes, nativeBytes: file.length, sha256: createHash("sha256").update(file).digest("hex"), nativeBind: meta.sharedRig, baseSoles: soles(baseMesh.positions, baseMesh.bones!),
+const report = { levels, storedBytes, nativeBytes: file.length, sha256: createHash("sha256").update(file).digest("hex"),
+  rig: rig.id, clipSource: localRig?.clipSource, nativeBind: meta.sharedRig, baseSoles: soles(baseMesh.positions, baseMesh.bones!),
   soles: soles(lod.positions, lod.bones!), names: rig.names, clips };
 writeFileSync(join(output, "pack.json"), JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report));

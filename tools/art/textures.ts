@@ -92,8 +92,9 @@ function measure(asset: Asset, m: Material, pack: Pack, deep: boolean, faults: s
     const h = header(file);
     out.layers.push({ what, file: short, ...h });
     if (h.width !== h.height) faults.push(`${m.id}: its ${what} picture is ${h.width} by ${h.height}, and a texture is square`);
-    else if (what.startsWith("normal ")) {
-      if (what !== `normal ${h.width}` || !Number.isInteger(Math.log2(h.width)) || h.depth !== 8) faults.push(`${m.id}: ${what} needs an 8-bit normal mip of that size`);
+    else if (/^(normal|mask2) /.test(what)) {
+      const role = what.split(" ")[0];
+      if (what !== `${role} ${h.width}` || !Number.isInteger(Math.log2(h.width)) || h.depth !== 8) faults.push(`${m.id}: ${what} needs an 8-bit ${role} mip of that size`);
     } else if (sideOf(h) < STEP0_SIZE && what !== "height" && !what.startsWith("small")) faults.push(`${m.id}: its ${what} picture is ${h.width} pixels across, and a texture is ${STEP0_SIZE} at least`);
   }
   if (!held) faults.push(`${m.id}: the pack has no such material. Build the asset again`);
@@ -176,7 +177,10 @@ const MAKES: Readonly<Record<string, TextureRole>> = { base: "base", normal: "no
 function contentNotes(m: Material, tops: Partial<Record<TextureRole, number>>, others: readonly Material[]): string[] {
   const notes: string[] = [];
   const mips = materialMips(readMaps(m), coverageOf(m.spec));
-  if (m.spec.normalSteps && mips.normal) mips.normal = mipsOf(m, "normal", 2 ** (mips.normal.length - 1));
+  for (const [role, steps] of [["normal", m.spec.normalSteps], ["mask2", m.spec.mask2Steps]] as const) {
+    const all = mips[role];
+    if (steps && all) mips[role] = mipsOf(m, role, 2 ** (all.length - 1));
+  }
   const neutral = new Set<TextureRole>();
   for (const [role, top] of Object.entries(tops) as [TextureRole, number][]) {
     const all = mips[role];

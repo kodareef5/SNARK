@@ -22,7 +22,7 @@ import { detailInputs } from "../pack/details.ts";
 import { SLOW_MOST, slowSurfaceError, surfaceError } from "../pack/error.ts";
 import { boundsOf } from "../pack/lying.ts";
 import { spanOf } from "../pack/surface.ts";
-import { rigOwner } from "./shared-rig.ts";
+import { motionOf, rigOwner } from "./shared-rig.ts";
 import { bindHash, unpackMeshes, type SourceLod, type SourceMesh } from "../pack/write.ts";
 import { landmarkOf, type Asset } from "./assets.ts";
 import { HOLD_BONES } from "./build.ts";
@@ -511,7 +511,8 @@ function checkCreature(asset: Asset, spec: CreatureAsset, pack: Pack, meshes: So
   const { faults, notes } = report;
   const shared = spec.sharedRig ? rigOwner(asset, spec.sharedRig) : null;
   const packRig = shared?.rig ?? pack.header.rigs.find((r) => r.id === asset.id);
-  const rig = packRig && buildRig(packRig, shared?.clips ?? pack.clips);
+  const rig = packRig && buildRig(packRig, shared?.clips ?? motionOf(asset, pack, packRig));
+  if (spec.clipSource !== packRig?.clipSource || (spec.clipSource && pack.clips.clips.length)) faults.push(`${asset.id}: the pack must reference its clip source`);
   const mesh = meshes.find((m) => m.id === asset.id);
   if (!rig || !packRig || !mesh) {
     faults.push(`${asset.id}: the pack has no ${mesh ? "rig" : "mesh"} of that id`);
@@ -527,7 +528,7 @@ function checkCreature(asset: Asset, spec: CreatureAsset, pack: Pack, meshes: So
 
   const tall = report.meshes[0]!.size[1];
   for (const c of spec.clips) {
-    const clip = pack.clips.clips[pack.clips.index.get(`${asset.id}/${c.name}`) ?? -1];
+    const clip = rig.clips.get(c.name);
     if (!clip || clip.bones !== rig.bones) {
       faults.push(`clip "${c.name}" is not in the pack`);
       continue;
@@ -556,7 +557,7 @@ function checkCreature(asset: Asset, spec: CreatureAsset, pack: Pack, meshes: So
       else faults.push(says);
     }
   }
-  if (spec.ragdoll) report.ragdoll = checkRagdoll(rig, spec, pack, faults, notes);
+  if (spec.ragdoll) report.ragdoll = checkRagdoll(rig, spec, faults, notes);
   if (spec.breath !== undefined) {
     if (!Array.isArray(spec.breath) || spec.breath.length !== 2 || spec.breath[0] === spec.breath[1] || !rig.breath || spec.breath.some((name, i) => rig.sockets.get(name) !== rig.breath![i])) faults.push("breathing: missing or invalid native airway pair; build the asset again");
   } else if (!shared && packRig.breath !== undefined) faults.push("breathing: native airway pair is absent from the asset; build the asset again");
@@ -590,7 +591,7 @@ function checkCreature(asset: Asset, spec: CreatureAsset, pack: Pack, meshes: So
  * the first, a share of the mass not above 0, a limp frame past the death clip. Noted: a limit narrower than a clip bends
  * the joint, which the ragdoll then starts past and closes in from.
  */
-function checkRagdoll(rig: Rig, spec: CreatureAsset, pack: Pack, faults: string[], notes: string[]): Report["ragdoll"] {
+function checkRagdoll(rig: Rig, spec: CreatureAsset, faults: string[], notes: string[]): Report["ragdoll"] {
   const def = rig.ragdoll;
   const listed = spec.ragdoll!.bodies;
   if (!def || def.bone.length !== listed.length) {
@@ -621,7 +622,7 @@ function checkRagdoll(rig: Rig, spec: CreatureAsset, pack: Pack, faults: string[
   const pose = new Pose(rig.bones);
   const solved = new Solved(rig.bones);
   for (const c of spec.clips) {
-    const clip = pack.clips.clips[pack.clips.index.get(`${rig.id}/${c.name}`) ?? -1];
+    const clip = rig.clips.get(c.name);
     if (!clip || clip.bones !== rig.bones) continue;
     for (let f = 0; f < clip.frames; f++) {
       sampleClip(clip, f, pose);

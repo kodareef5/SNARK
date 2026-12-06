@@ -55,7 +55,9 @@ export function glowAsSaid(material: PackMaterial, spec: MaterialSpec | undefine
 export function pictureFiles(m: Material): Record<string, string> {
   const { base, normal, packed, regions, height, small, hurt, decay } = m.spec;
   const out: Record<string, string | undefined> = { base, normal, height, "small base": small?.base, "small normal": small?.normal, hurt, decay };
-  for (const [side, file] of Object.entries(m.spec.normalSteps ?? {})) out[`normal ${side}`] = file;
+  for (const [role, steps] of [["normal", m.spec.normalSteps], ["mask2", m.spec.mask2Steps]] as const) {
+    for (const [side, file] of Object.entries(steps ?? {})) out[`${role} ${side}`] = file;
+  }
   if (typeof packed === "string") out.packed = packed;
   else if (packed) Object.assign(out, { occlusion: packed.occlusion, roughness: packed.roughness, metal: packed.metal });
   if (typeof regions === "string") out.regions = regions;
@@ -235,14 +237,15 @@ export function mipsOf(m: Material, role: TextureRole, top: number): Uint8Array[
     const picture = readPicture(pictureFiles(m)[role]!);
     return (role === "base" ? baseMips(picture) : packedMips(picture)).slice(0, Math.log2(top) + 1);
   }
+  const steps = role === "normal" ? m.spec.normalSteps : role === "mask2" ? m.spec.mask2Steps : undefined;
   let derived: Uint8Array[] | undefined;
   return Array.from({ length: Math.log2(top) + 1 }, (_, level) => {
     const side = 2 ** level;
-    const file = role === "normal" ? m.spec.normalSteps?.[side] : undefined;
+    const file = steps?.[side];
     if (file) {
       const p = readPicture(join(m.dir, file));
       if (p.width !== side || p.height !== side || p.channels < 3 || p.depth !== 8) {
-        throw new Error(`${m.id}: its ${side}-pixel normal mip needs an 8-bit RGB or RGBA picture of that size`);
+        throw new Error(`${m.id}: its ${side}-pixel ${role} mip needs an 8-bit RGB or RGBA picture of that size`);
       }
       const rgba = new Uint8Array(side * side * 4);
       for (let i = 0, at = 0; i < rgba.length; i += 4, at += p.channels) {

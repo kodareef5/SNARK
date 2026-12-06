@@ -193,9 +193,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('species')
     parser.add_argument('--scratch', type=Path, default=Path('/private/tmp/snark-tek'))
+    parser.add_argument('--output', type=Path, help='destination of the closed survey surface')
     args = parser.parse_args()
     folder = HERE.parent / args.species
-    path = folder / 'low0.npz'
+    path = args.output or folder / 'low0.npz'
     with np.load(args.scratch / 'low.npz') as data:
         if 'exterior_count' in data:
             raise ValueError('Run shells on the continuous seated surface from low.py and seat.py')

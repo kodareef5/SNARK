@@ -1,4 +1,4 @@
 Tek Trike
 
 Tencent HY 3D generated this AI model from the project owner's concept picture.
-SNARK adapted its surface and textures to the playable Trike rig and saddle.
+SNARK adapted its surface, textures and skeleton for the playable Trike animations and saddle.

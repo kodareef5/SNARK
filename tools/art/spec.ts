@@ -105,6 +105,8 @@ export interface MaterialSpec {
   readonly normal?: string;
   /** Optional normal mips keyed by their side, filtered for the block encoder after downsampling. */
   readonly normalSteps?: Readonly<Record<number, string>>;
+  /** Authored mips for regions 3 to 5, keyed by side. Thin panes can end before their filter reaches metal. */
+  readonly mask2Steps?: Readonly<Record<number, string>>;
   /** Occlusion in red, roughness in green and metalness in blue, as one picture or as grey layers of one size. */
   readonly packed?: string | { readonly occlusion: string; readonly roughness: string; readonly metal?: string };
   /**
@@ -254,6 +256,10 @@ export interface CreatureAsset {
   readonly kind: "creature";
   /** Native rig of a sibling creature whose exact bind joints this mesh follows. */
   readonly sharedRig?: string;
+  /** Sibling rig supplying rotations on the same ordered joint hierarchy. */
+  readonly clipSource?: string;
+  /** Worn meshes from the clip source with matching bind positions on all weighted bones. */
+  readonly sharedWorn?: readonly string[];
   readonly source: ModelSource;
   /** Metres to one of the model's units. */
   readonly scale: number;
