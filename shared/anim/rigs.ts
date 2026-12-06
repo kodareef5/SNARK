@@ -111,7 +111,7 @@ export function buildRig(r: PackRig, clips: ClipSet): Rig | null {
     if (rest[b * 3 + 1]! > top) top = rest[b * 3 + 1]!;
   }
   const own = new Map<string, Clip>();
-  const prefix = `${r.clipSource ?? r.id}/`;
+  const prefix = `${r.id}/`;
   for (const c of clips.clips) if (c.id.startsWith(prefix) && c.bones === bones) own.set(c.id.slice(prefix.length), c);
   const strides = new Map<string, number>();
   for (const [name, stride] of Object.entries(r.strides ?? {})) if (stride > 0) strides.set(name, stride);

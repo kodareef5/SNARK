@@ -1,7 +1,8 @@
 import type { CreatureAsset } from "../../../../../tools/art/spec.ts";
+import { retarget } from "../scan_refit/motion.ts";
 import native from "../trike/asset.ts";
 import bind from "./bind.json";
-import { REGIONS } from "../../../../../content/creatures/tek_trike.ts";
+import { REGIONS, TEK_TRIKE } from "../../../../../content/creatures/tek_trike.ts";
 
 const tops = { normal: 1024, mask: 256, mask2: 512, mro: 256 };
 
@@ -22,11 +23,16 @@ function offset(xyz: readonly [number, number, number], factor: number): [number
   return [xyz[0] * factor, xyz[1] * factor, xyz[2] * factor];
 }
 
+// The retargeted hind legs twist up to 53 degrees at the hip, 42 at the knee and 71 at the hock.
+const hindTwist: Record<string, number> = {
+  back_upper_l: 55, back_upper_r: 55, back_lower_l: 45, back_lower_r: 45, back_foot_l: 75, back_foot_r: 75,
+};
+const tek = TEK_TRIKE.find(d => d.type === "species")!;
+
 export default {
   kind: "creature",
   modelCredit: "Tencent HY 3D generated this model from the owner's concept picture. SNARK adapted it.",
-  clipSource: "core:trike",
-  sharedWorn: ["core:saddle_trike/worn"],
+  makeClips: (id, bones) => retarget(id, bones, tek.combat),
   source: { scripts: ["model.py"] },
   scale: 1,
   skeleton: native.skeleton,
@@ -40,12 +46,12 @@ export default {
   clips: native.clips,
   feet: native.feet,
   breath: native.breath,
-  gaits: Object.fromEntries(Object.entries(native.gaits).map(([name, gait]) => [
-    name, { ...gait, stride: gait.stride * bind.legScale },
-  ])),
+  gaits: native.gaits,
   ground: { ...native.ground, maxStep: native.ground.maxStep * bind.legScale, probe: native.ground.probe * bind.legScale },
-  ragdoll: { ...native.ragdoll, bodies: native.ragdoll.bodies.map(body => body.massCentre
-    ? { ...body, massCentre: offset(body.massCentre, scale(body.bone)) } : body) },
+  ragdoll: { ...native.ragdoll, bodies: native.ragdoll.bodies.map(body => ({
+    ...body, twist: hindTwist[body.bone] ?? body.twist,
+    ...(body.massCentre && { massCentre: offset(body.massCentre, scale(body.bone)) }),
+  })) },
   regions: REGIONS.map(region => ({ name: region.name, sample: region.colors[0]![0] })),
   materials: { body: {
     base: "tex/body_base.png", normal: "tex/body_normal.png", packed: "tex/body_packed.png",

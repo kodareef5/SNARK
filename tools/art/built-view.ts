@@ -1,6 +1,5 @@
 // bun tools/art/built-view.ts core:trike --dist client/dist --format bc --out var/trike-bc.png
 // Native source geometry, source sample dyes and a named clip, with the actual prepared build's texture bytes.
-import { motionOf } from "./shared-rig.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -41,7 +40,7 @@ if (centre.length !== 3 || !centre.every(Number.isFinite)) throw new Error("--ce
 const radius = numeric("--radius", Math.hypot(...row.half)); if (radius <= 0) throw new Error("--radius must be positive");
 const rigSpec = row.rig === undefined ? pack.header.rigs?.find(r => r.skeleton === row.skeleton) : pack.header.rigs?.[row.rig];
 if (row.skeleton && (!rigSpec || rigSpec.skeleton !== row.skeleton)) throw new Error(`${meshName} has no matching native rig`);
-const rig = row.skeleton && rigSpec ? buildRig(rigSpec, motionOf(asset, pack, rigSpec)) : null;
+const rig = row.skeleton && rigSpec ? buildRig(rigSpec, pack.clips) : null;
 if (row.skeleton && !rig) throw new Error(`${meshName} could not build its native rig`);
 const clip = option("--clip", "idle");
 if (rig) {

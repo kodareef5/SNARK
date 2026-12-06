@@ -1,4 +1,4 @@
-"""Draw the pack and scan side by side, and audit every native animation frame."""
+"""Draw the pack beside the scan and audit every packed animation frame."""
 import argparse
 import json
 from pathlib import Path
@@ -28,6 +28,21 @@ def pair(path, first, second, labels):
     image.save(path, quality=95, subsampling=0)
 
 
+def gait_sheet(path, shot, size):
+    width, height = size
+    frames = shot['frames']
+    rows = (len(frames) + 1) // 2
+    image = Image.new('RGB', (2 * width + 2, rows * (height + 34)), (24, 31, 33))
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.load_default(size=17)
+    for i, frame in enumerate(frames):
+        x, y = i % 2 * (width + 2), i // 2 * (height + 34)
+        name = shot['name']
+        image.paste(raster(path, f'{name}-{frame}', size), (x, y + 34))
+        draw.text((x + 14, y + 6), f"{shot['clip'].capitalize()}   /   frame {frame}", fill='white', font=font)
+    image.save(path / (shot['name'] + '-frames.jpg'), quality=95, subsampling=0)
+
+
 def together(path, config):
     plan = json.loads((path / 'shots.json').read_text())
     size = plan['width'], plan['height']
@@ -40,6 +55,8 @@ def together(path, config):
         origin = 'Original scan pose' if name in ('profile', 'quarter', 'head') else 'Fitted high mesh'
         pair(path / (name + '.jpg'), reference, raster(path, name, size),
              (origin + '   /   Blender', f"Desktop BC   /   {name.capitalize()}   /   {shot['clip']} frame {shot['frame']}"))
+        if shot.get('frames'):
+            gait_sheet(path, shot, size)
     for name in config['glassShots']:
         pair(path / ('glass-' + name + '.jpg'), raster(path, 'day-' + name, size), raster(path, 'night-' + name, size),
              ('Day   /   12:00', 'Night   /   00:00'))
@@ -127,8 +144,9 @@ def main():
     if args.only in (None, 'audit'):
         from review_motion import audit
         from review_rider import check_rider
-        audit(review, directory)
-        check_rider(review, directory)
+        failures = audit(review, directory) + check_rider(review, directory)
+        if failures:
+            sys.exit('\n'.join(failures))
 
 
 if __name__ == '__main__':

@@ -597,7 +597,7 @@ export class Characters {
   readonly anims: (CreatureAnim | null)[];
   private readonly waiting: { kind: number; body: Creature }[];
   private readonly rigs: readonly PackRig[];
-  private readonly streamedRigs = new Map<string, Rig>();
+  private readonly streamedRigs = new Map<number, Rig>();
   /** Per content index. */
   private readonly worn: (Worn | null)[];
   /** Per item: the skin zones a garment hides while its cut is drawn, a bit each; 0 for anything else. */
@@ -919,23 +919,20 @@ export class Characters {
       if (d?.type !== "species" || d.skeleton === undefined || d.skeleton === HUMAN.id) return null;
       const id = bind.id(d.id, "rig");
       const rig = rigs.get(id);
-      const on = (m: number): number => (m >= 0 && pack.header.rigs[table.rig[m]!]?.id === id ? m : -1);
+      const on = (m: number, owner = id): number => (m >= 0 && pack.header.rigs[table.rig[m]!]?.id === owner ? m : -1);
       let mesh = bind.own(d.id, "body");
       if (d.family && on(mesh) < 0) mesh = on(bind.own(d.family.base, "body"));
       if (!rig || mesh < 0) return null;
-      const native = pack.header.rigs.find(r => r.id === id)!;
       const saddled = on(bind.own(d.id, "saddled"));
       const worn = new Map<number, number>();
+      const saddleRig = d.family ? bind.id(d.family.base, "rig") : id;
       reg.saddleFits.forEach((fits, item) => {
-        if (fits !== reg.family[i]) return;
-        const m = bind.own(reg.ids[item]!, "worn");
-        if (m < 0) return;
-        const shared = native.sharedWorn?.includes(assets.manifest.meshes[m]!.id) && pack.header.rigs[table.rig[m]!]?.id === native.clipSource;
-        if (shared || on(m) >= 0) worn.set(item, m);
+        const m = fits === reg.family[i] ? on(bind.own(reg.ids[item]!, "worn"), saddleRig) : -1;
+        if (m >= 0) worn.set(item, m);
       });
       const wreck = bind.own(d.id, "wreck");
       const flatColors = d.class === "creature" && d.regions ? Uint8Array.from(d.regions, (r) => r?.colors[0]?.[0] ?? 0) : null;
-      return { flatColors, heat: kindHeat(reg, i), wreck, wreckError: wreck >= 0 ? table.error[wreck]! : [], anim: speciesAnim(reg, i, rig), clips: table.skeletons.get(native.clipSource ?? id) ?? -1, mesh, color: d.color, error: table.bodyError[mesh]!, saddled, saddledError: saddled >= 0 ? table.error[saddled]! : [], worn, vehicle: vehicleRig(reg.vehicle[i] ?? null, rig.names), wear: storiesOf(reg.vehicle[i] ?? null), oriented: new Solved(rig.bones) };
+      return { flatColors, heat: kindHeat(reg, i), wreck, wreckError: wreck >= 0 ? table.error[wreck]! : [], anim: speciesAnim(reg, i, rig), clips: table.skeletons.get(id) ?? -1, mesh, color: d.color, error: table.bodyError[mesh]!, saddled, saddledError: saddled >= 0 ? table.error[saddled]! : [], worn, vehicle: vehicleRig(reg.vehicle[i] ?? null, rig.names), wear: storiesOf(reg.vehicle[i] ?? null), oriented: new Solved(rig.bones) };
     });
     this.dogKind = reg.index.get(PITBULL_BODY) ?? -1;
     const dog = this.creatures[this.dogKind], pupRig = rigs.get(PITBULL_PUP), pupMesh = table.find(PITBULL_PUP);
@@ -2510,10 +2507,10 @@ export class Characters {
         this.waiting[kept++] = entry;
         continue;
       }
-      let rig = this.streamedRigs.get(c.anim.rig.id);
+      let rig = this.streamedRigs.get(c.clips);
       if (!rig) {
         rig = buildRig(this.rigs.find((r) => r.id === c.anim.rig.id)!, set)!;
-        this.streamedRigs.set(c.anim.rig.id, rig);
+        this.streamedRigs.set(c.clips, rig);
       }
       c.anim = speciesAnim(this.reg, kind, rig);
       if (c !== this.puppy) this.anims[kind] = c.anim;

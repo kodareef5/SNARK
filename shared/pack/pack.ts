@@ -226,10 +226,6 @@ export function rigsWithHits(rigs: readonly PackRig[], text: string): PackRig[] 
 
 /** Rig proportions and anatomy, with each rest joint in model space. */
 export interface PackRig {
-  /** Read clips from this rig on the same ordered joints. Its rest positions can differ. */
-  clipSource?: string;
-  /** Worn meshes of the clip source that share this rig's bind on their weighted bones. */
-  sharedWorn?: string[];
   hitSurfaces?: PackHitSurface[];
   id: string;
   skeleton: string;

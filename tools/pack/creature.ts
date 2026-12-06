@@ -133,7 +133,7 @@ export function withStatedZones(rig: PackRig, spec: CreatureAsset, faults: strin
  * `rig` with what its asset says of how it moves and dies, by bone index: its feet, the stride of each gait, and the
  * bodies of its ragdoll with their limits. What names a bone the rig lacks is a fault. `clips` are its own.
  */
-export function withMotion(rig: PackRig, spec: CreatureAsset, clips: readonly Clip[], faults: string[]): PackRig {
+export function withMotion(rig: PackRig, spec: CreatureAsset, clips: readonly Clip[], faults: string[], strides?: Readonly<Record<string, number>>): PackRig {
   const names = rig.names ?? [];
   const bone = (name: string, what: string): number => {
     const b = names.indexOf(name);
@@ -141,10 +141,6 @@ export function withMotion(rig: PackRig, spec: CreatureAsset, clips: readonly Cl
     return b;
   };
   const out: PackRig = { ...rig, feet: spec.feet.map((f) => bone(f, "foot")).filter((b) => b >= 0) };
-  if (spec.clipSource) out.clipSource = spec.clipSource;
-  else delete out.clipSource;
-  if (spec.sharedWorn?.length) out.sharedWorn = [...spec.sharedWorn];
-  else delete out.sharedWorn;
   delete out.strides;
   delete out.footfalls;
   delete out.ragdoll;
@@ -174,16 +170,16 @@ export function withMotion(rig: PackRig, spec: CreatureAsset, clips: readonly Cl
       if (leg.upper < 0 || leg.lower < 0 || leg.end < 0 || rig.parent?.[leg.lower] !== leg.upper || rig.parent?.[leg.end] !== leg.lower || b !== leg.end) faults.push(`ground chain for "${leg.socket}" is not upper/lower/end with a descendant sole socket`);
     }
   }
-  if (Object.keys(spec.gaits).length > 0) out.strides = Object.fromEntries(Object.entries(spec.gaits).map(([clip, g]) => [clip, g.stride]));
+  if (Object.keys(spec.gaits).length > 0) out.strides = Object.fromEntries(Object.entries(spec.gaits).map(([clip, g]) => [clip, strides?.[clip] ?? g.stride]));
   for (const [name, gait] of Object.entries(spec.gaits)) if (gait.footfalls) {
     const rows = gait.footfalls.map(f => ({ bone: bone(f.foot, "footfall"), plant: f.plant, lift: f.lift }));
-    const clip = clips.find(c => c.id === `${out.clipSource ?? rig.id}/${name}`);
+    const clip = clips.find(c => c.id === `${rig.id}/${name}`);
     if (!clip?.loop || rows.length < 2 || rows.length > 8 || rows.length !== out.feet!.length || new Set(rows.map(f => f.bone)).size !== rows.length || rows.some(f => !out.feet!.includes(f.bone) || !Number.isFinite(f.plant) || !Number.isFinite(f.lift) || !(f.plant >= 0 && f.plant < 1 && f.lift >= 0 && f.lift < 1) || f.plant === f.lift)) faults.push(`footfalls for "${name}" require a loop and one finite distinct plant/lift phase per foot (2..8 feet)`);
     (out.footfalls ??= {})[name] = rows;
   }
   const r = spec.ragdoll;
   if (r && r.bodies.length > 0) {
-    const death = clips.find((c) => c.id === `${out.clipSource ?? rig.id}/death`);
+    const death = clips.find((c) => c.id === `${rig.id}/death`);
     const bodies = r.bodies.map((b) => {
       const body = { bone: bone(b.bone, "ragdoll body"), mass: b.mass, swing: b.swing ?? 0, twist: b.twist ?? 0 };
       if (b.massCentre === undefined) return body;
@@ -215,7 +211,7 @@ type Level = { positions: number[]; colors: number[]; bones: number[]; indices: 
  * meshes of their own and are not the bare body's. `palette` gives the flat colour of a worn saddle's or the saddled
  * model's material that is not one of the regions and has no pictures: the nearest to its base colour.
  */
-export function convertCreature(g: Gltf, id: string, spec: CreatureAsset, palette: Uint8Array = defaultPalette(), borrowed?: readonly Clip[]): ConvertedCreature {
+export function convertCreature(g: Gltf, id: string, spec: CreatureAsset, palette: Uint8Array = defaultPalette()): ConvertedCreature {
   const skeleton = spec.skeleton;
   const nodes = g.json.nodes ?? [];
   const parentNode = nodeParents(g);
@@ -459,12 +455,12 @@ export function convertCreature(g: Gltf, id: string, spec: CreatureAsset, palett
   });
 
   const specs: ClipSpec[] = spec.clips.map((c) => ({ source: c.source, id: `${id}/${c.name}`, loop: c.loop, from: c.from, to: c.to }));
-  const made = borrowed ? { clips: [], warnings: [] } : convertClips(g, names, parent, specs, scale);
-  const motion = borrowed ?? made.clips;
-  warnings.push(...made.warnings);
-  for (const c of spec.clips) if (!motion.some(m => m.id === `${spec.clipSource ?? id}/${c.name}` && m.bones === names.length)) faults.push(`clip "${c.name}" was not made`);
+  const authored = spec.makeClips?.(id, names);
+  const made = authored ?? convertClips(g, names, parent, specs, scale);
+  if ("warnings" in made) warnings.push(...made.warnings);
+  for (const c of spec.clips) if (!made.clips.some(m => m.id === `${id}/${c.name}` && m.bones === names.length)) faults.push(`clip "${c.name}" was not made on this skeleton`);
   faults.push(...zoneFaults(spec));
-  const rig = withMotion({ id, skeleton: skeleton.id, rest: rest.map((v) => +v.toFixed(5)), names, parent, caps, sockets }, spec, motion, faults);
+  const rig = withMotion({ id, skeleton: skeleton.id, rest: rest.map((v) => +v.toFixed(5)), names, parent, caps, sockets }, spec, made.clips, faults, authored?.strides);
   if (spec.hitSurfaces) rig.hitSurfaces = spec.hitSurfaces.map(s => fitHitSurface(s, fine, names, parent, rest, caps));
   const meshes = parts.filter((p) => p.levels.length > 0).map((p): SourceMesh => {
     const lods = p.levels.map((l): SourceLod => {

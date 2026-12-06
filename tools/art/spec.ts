@@ -1,3 +1,4 @@
+import type { Clip } from "../../shared/anim/clip.ts";
 import type { SourceLod } from "../pack/write.ts";
 // What an asset says of itself. One folder is one asset: assets/source/<pack>/<group>/<name>/ is "<pack>:<name>", and its
 // asset.ts exports one of these as its default. `bun run art -- <pack>:<name>` builds the folder's <name>.snpk from it.
@@ -256,10 +257,6 @@ export interface CreatureAsset {
   readonly kind: "creature";
   /** Native rig of a sibling creature whose exact bind joints this mesh follows. */
   readonly sharedRig?: string;
-  /** Sibling rig supplying rotations on the same ordered joint hierarchy. */
-  readonly clipSource?: string;
-  /** Worn meshes from the clip source with matching bind positions on all weighted bones. */
-  readonly sharedWorn?: readonly string[];
   readonly source: ModelSource;
   /** Metres to one of the model's units. */
   readonly scale: number;
@@ -294,6 +291,8 @@ export interface CreatureAsset {
    */
   readonly materials?: Readonly<Record<string, MaterialSpec>>;
   readonly clips: readonly CreatureClip[];
+  /** Build the tracks and their measured gait strides on this rig's ordered bind joints. */
+  readonly makeClips?: (id: string, names: readonly string[]) => { clips: Clip[]; strides: Record<string, number> };
 
   /** The bones that stand on the ground. `--check` watches them in each gait. */
   readonly feet: readonly string[];

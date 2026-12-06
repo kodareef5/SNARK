@@ -4,6 +4,7 @@ import { basename, join, resolve } from "node:path";
 import { writeBones } from "../../../../../client/core/render/characters.ts";
 import { BONE_FLOATS } from "../../../../../client/core/render/packet.ts";
 import { sampleClip } from "../../../../../shared/anim/clip.ts";
+import { speciesAnim, type CreatureAnim } from "../../../../../shared/anim/creature.ts";
 import { defaultLook, lookColors, REGION_MAIN, REGION_SECOND, REGION_TRIM } from "../../../../../shared/anim/look.ts";
 import { HUMAN } from "../../../../../shared/anim/human.ts";
 import { createMountMotion, mountPose } from "../../../../../shared/anim/mount.ts";
@@ -30,6 +31,7 @@ import { PackBlob, unpackMeshes } from "../../../../../tools/pack/write.ts";
 import { ModelView, type ModelShot } from "../../../../../tools/snap.ts";
 import { rgbaOf } from "../../../../../tools/snap/files.ts";
 import { desktopPictures } from "./review_textures.ts";
+import { sampleReviewPose } from "./review_pose.ts";
 
 interface Shot {
   name: string;
@@ -39,6 +41,7 @@ interface Shot {
   above: number;
   centre: [number, number, number];
   distance: number;
+  frames?: number[];
 }
 interface Review { rig: string; saddle: string; armourRegions: number[]; glassShots: string[]; surfaceShots: string[]; shots: Shot[] }
 
@@ -70,10 +73,13 @@ const file = readFileSync(bodyAsset.file), body = parsePack(file);
 const index = body.meshIndex.get(bodyAsset.id)!;
 const meta = body.header.meshes[index]!;
 const localRig = meta.rig === undefined ? undefined : body.header.rigs[meta.rig];
-const rig = buildRig(localRig ?? base.header.rigs[0]!, base.clips)!;
+const clipsForBody = localRig ? body.clips : base.clips;
+const rig = buildRig(localRig ?? base.header.rigs[0]!, clipsForBody)!;
+const registry = compileContent(CORE_CONTENT).registry!;
+const anim = speciesAnim(registry, registry.index.get(bodyAsset.id)!, rig);
 const turns = new Float32Array(BONE_FLOATS * rig.bones);
 const poses = plan.shots.map(shot => {
-  sampleClip(rig.clips.get(shot.clip)!, shot.frame, rig.a);
+  sampleReviewPose(anim, shot.clip, shot.frame, rig.a);
   solve(rig, rig.a, rig.solved);
   writeBones(turns, 0, rig.solved, rig.rest, null, 0, 0, 0, 0);
   return { ...shot, matrices: Array.from(turns) };
@@ -109,10 +115,12 @@ function overlay(front: ModelView, target: ModelView): void {
 
 async function ridden(target: ModelView, shot: ModelShot): Promise<void> {
   const saddle = base.meshIndex.get(plan.saddle + "/worn")!;
+  const worn = unpackMeshes(base)[saddle]!.lods[0]!;
+  floats("saddle.f32", worn.positions);
+  floats("saddle.u32", worn.indices);
   const saddleView = makeView(base, baseAsset, [saddle]);
   saddleView.draw({ ...shot, mesh: saddle, colors: [] });
   overlay(saddleView, target);
-  const registry = compileContent(CORE_CONTENT).registry!;
   const seat = registry.saddleSeats[registry.index.get(plan.saddle)!]![0]!;
   const humanAsset = await asset(resolve(directory, "../../humans/human-bodies"));
   const human = parsePack(readFileSync(humanAsset.file));
@@ -157,7 +165,10 @@ async function ridden(target: ModelView, shot: ModelShot): Promise<void> {
   const controls = seat.rider;
   const contactsOn = controls ? [...controls.hands, ...controls.feet, ...(controls.knees ?? []), ...(controls.soles?.sockets ?? [])] : [];
   const fixed = contactsOn.every(name => rig.sockets.get(name)?.bone === socket.bone);
-  writeFileSync(join(output, "seat.json"), JSON.stringify({ bone: socket.bone, fixed }));
+  const fixedSaddle = worn.weights && worn.joints
+    ? worn.weights.every((weight, i) => !weight || worn.joints![i] === socket.bone)
+    : worn.bones?.every(bone => bone === socket.bone) ?? false;
+  writeFileSync(join(output, "seat.json"), JSON.stringify({ bone: socket.bone, fixed, fixedSaddle }));
   const view = makeView(human, humanAsset, pieces);
   const colors = new Uint8Array(6);
   lookColors(defaultLook(), colors);
@@ -182,7 +193,7 @@ const sources = body.header.textures!.map(t => {
 });
 const maps = await desktopPictures(sources, python);
 function shoot(view: ModelView, pose: Shot, hour?: number): ModelShot {
-  sampleClip(rig.clips.get(pose.clip)!, pose.frame, rig.a);
+  sampleReviewPose(anim, pose.clip, pose.frame, rig.a);
   solve(rig, rig.a, rig.solved);
   const shot: ModelShot = { ...pose, perspective: { distance: pose.distance, fovY }, radius: 6, level: 0,
     mesh: index, rig, colors, textured: true, ...(hour === undefined ? { studio: {} } : { hour }) };
@@ -250,6 +261,10 @@ for (const pose of poses) {
   const shot = shoot(view, pose);
   if (pose.name === "ridden") await ridden(view, shot);
   writeFileSync(join(output, pose.name + ".rgba"), view.raster.color);
+  for (const frame of pose.frames ?? []) {
+    shoot(view, { ...pose, frame });
+    floats(pose.name + "-" + frame + ".rgba", view.raster.color);
+  }
 }
 
 function floats(path: string, values: ArrayBufferView): void {
@@ -268,13 +283,14 @@ for (const [level, surface] of skinned.lods.entries()) {
   floats(path + "joints.u8", joints);
   floats(path + "weights.f32", weights);
 }
-function writeClips(rig: Rig): Record<string, number> {
+function writeClips(rig: Rig, anim?: CreatureAnim): Record<string, number> {
   const clips: Record<string, number> = {};
   const stride = BONE_FLOATS * rig.bones;
   for (const [name, clip] of rig.clips) {
     const sequence = new Float32Array(stride * clip.frames);
     for (let i = 0; i < clip.frames; i++) {
-      sampleClip(clip, i, rig.a);
+      if (anim) sampleReviewPose(anim, name, i, rig.a);
+      else sampleClip(clip, i, rig.a);
       solve(rig, rig.a, rig.solved);
       writeBones(sequence, i * stride, rig.solved, rig.rest, null, 0, 0, 0, 0);
     }
@@ -283,7 +299,7 @@ function writeClips(rig: Rig): Record<string, number> {
   }
   return clips;
 }
-const clips = writeClips(rig);
+const clips = writeClips(rig, anim);
 const baseMesh = unpackMeshes(base).find(m => m.id === baseAsset.id)!.lods[0]!;
 const soles = (p: Float32Array, bones: Uint8Array) => rig.feet.map(b => {
   const leg = new Set([b, rig.parent[b]!, ...rig.names.flatMap((_, k) => rig.parent[k] === b ? [k] : [])]);
@@ -312,7 +328,7 @@ const levels = manifest.meshes[0]!.levels.map(l => ({
 const pagePart = manifest.pages![0]!.part;
 const storedBytes = levels.reduce((sum, l) => sum + l.meshBytes, pagePart.stored ?? pagePart.bytes);
 const report = { levels, storedBytes, nativeBytes: file.length, sha256: createHash("sha256").update(file).digest("hex"),
-  rig: rig.id, clipSource: localRig?.clipSource, nativeBind: meta.sharedRig, baseSoles: soles(baseMesh.positions, baseMesh.bones!),
+  rig: rig.id, nativeBind: meta.sharedRig, baseSoles: soles(baseMesh.positions, baseMesh.bones!),
   soles: soles(lod.positions, lod.bones!), names: rig.names, clips };
 writeFileSync(join(output, "pack.json"), JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report));

@@ -17,6 +17,7 @@ import { authoredClips } from "../../shared/anim/authored.ts";
 import type { Clip } from "../../shared/anim/clip.ts";
 import type { LandmarkFarRow } from "../../shared/pack/far.ts";
 import { REGION_BASE, WATER_COLOR, defaultPalette } from "../../shared/pack/palette.ts";
+import { checkFamilySaddles } from "../art/shared-rig.ts";
 import { SOURCE, filesUnder, readPacks, type SourceArt } from "../art/source.ts";
 import { importGlb } from "./glb.ts";
 import { mannequinMeshes } from "./mannequin.ts";
@@ -247,6 +248,7 @@ export function coreTurretMeshes(source = SOURCE): SourceMesh[] {
 export function buildCorePack(extra: SourceMesh[] = [], landmarks: readonly LandmarkFarRow[] = [], flatMeshes?: ReadonlySet<string>): Uint8Array {
   const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...sportsMeshes(), ...supplyMeshes(), ...airSupportMeshes(), ...blockoutMeshes(), ...fireMeshes(), ...splashMeshes(), ...slotMeshes(), ...mapEventMeshes(), ...fieldMeshes(), ...coreTurretMeshes(), ...teleporterMeshes(), ...uplinkMeshes()];
   const art = coreArt();
+  checkFamilySaddles(CORE_CONTENT, art.meshes, art.rigs);
   const rigs = new Map(art.rigs.map((rig) => [rig.id, rig]));
   const available = new Set([...made, ...art.meshes, ...extra].map((m) => m.id));
   for (const d of CORE_CONTENT) {

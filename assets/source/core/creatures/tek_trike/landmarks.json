@@ -1,6 +1,14 @@
 {
   "family": "trike",
-  "legLengths": "native",
+  "legLengths": "scan",
+  "posture": {
+    "back": ["tail_1", "neck"],
+    "rear": "pelvis",
+    "neck": "neck",
+    "skull": "skull",
+    "tail": ["tail_1", "tail_2", "tail_3", "tail_tip"],
+    "rootLift": 0.10
+  },
   "source": "tek_trike.glb",
   "axes": [[0, 0, -1], [0, 1, 0], [1, 0, 0]],
   "landmarks": {

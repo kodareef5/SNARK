@@ -67,11 +67,12 @@ export function slotsOf(defs: readonly Def[]): SlotUse[] {
       for (const body of cut) {
         for (const sex of sexes) {
           for (const k of keys) {
-            const vars: Vars = family && s.asset === "clip" ? { key: k, sex, body, mesh: family } : { key: k, sex, body };
+            const vars: Vars = { key: k, sex, body };
             const id = fill(s.from, d, vars);
             const key = [body.slice(body.indexOf(":") + 1), sex, k].filter((part) => part !== "").join("/");
-            const fallback = s.fallback.map(f => f.includes("{") ? fill(f, d, vars) : f);
-            if (family && s.asset === "rig") fallback.unshift(family);
+            const inherited = family && (s.asset === "clip" || s.asset === "rig") ? { ...vars, mesh: family } : undefined;
+            const fallback = s.fallback.flatMap(f => f.includes("{") && inherited ? [fill(f, d, vars), fill(f, d, inherited)] : [fill(f, d, vars)]);
+            if (inherited) fallback.unshift(fill(s.from, d, inherited));
             out.push({ owner: d.id, slot, key, asset: s.asset, need: s.need, id, fallback });
           }
         }

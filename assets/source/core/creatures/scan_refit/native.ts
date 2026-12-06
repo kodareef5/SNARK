@@ -18,3 +18,12 @@ for (const key of ["positions", "indices", "joints", "weights", "bones", "normal
 }
 const saddle = meshes.find(m => m.id.endsWith("/worn"));
 if (saddle) writeFileSync(join(out, "saddle.bin"), new Uint8Array(saddle.lods[0]!.positions.buffer));
+if (process.argv.includes("--motion")) {
+  const clips = pack.clips.clips.filter(clip => clip.id.startsWith(rig.id + "/")).map(clip => {
+    const name = clip.id.slice(rig.id.length + 1);
+    writeFileSync(join(out, name + ".rot.f32"), Buffer.from(clip.rot.buffer, clip.rot.byteOffset, clip.rot.byteLength));
+    writeFileSync(join(out, name + ".root.f32"), Buffer.from(clip.root.buffer, clip.root.byteOffset, clip.root.byteLength));
+    return { name, frames: clip.frames, loop: clip.loop };
+  });
+  writeFileSync(join(out, "clips.json"), JSON.stringify({ clips, footfalls: rig.footfalls, strides: rig.strides }));
+}

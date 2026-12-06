@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import type { Clip } from "../../shared/anim/clip.ts";
 import { effectOf, type PackDetails } from "../../shared/pack/details.ts";
 import { detailsAtlas, parsePack, type PackRig } from "../../shared/pack/pack.ts";
-import { checkClipSource } from "./shared-rig.ts";
 import { rockGrainHeader, rockGrainMesh } from "./rock-grain.ts";
 import { artInstalled, BUNDLED_ART } from "./installed.ts";
 import { unpackMeshes, type SourceDetails, type SourceMesh } from "../pack/write.ts";
@@ -106,11 +105,6 @@ export function readPacks(dir: string = SOURCE): SourceArt {
       claim("details", "", file);
       out.details = { header: withBlastEffects(pack.header.details, dirname(file)), atlas: detailsAtlas(pack).slice() };
     }
-  }
-  for (const rig of out.rigs) if (dir === SOURCE && rig.clipSource) {
-    const donor = out.rigs.find(r => r.id === rig.clipSource);
-    if (!donor) throw new Error(`${rig.id}: the source packs lack its clip source ${rig.clipSource}`);
-    checkClipSource(rig, donor, out.meshes);
   }
   for (const mesh of out.meshes) if (dir === SOURCE && mesh.sharedRig && !from.has("rig " + mesh.sharedRig.id)) {
     throw new Error(`${mesh.id}: the source packs lack its shared rig ${mesh.sharedRig.id}`);
