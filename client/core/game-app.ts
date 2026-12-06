@@ -65,7 +65,7 @@ import type { Falling } from "./rubble.ts";
 import { isWheelVehicle, isSkateboard, thrustersOf } from "../../shared/sim/vehicle.ts";
 import { BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD } from "../../shared/sim/character.ts";
 import { CUE_HELD } from "../../shared/anim/pose.ts";
-import { FISTS, SWING_TICKS } from "../../shared/sim/weapon.ts";
+import type { HarvestContact } from "./harvest-contact.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { DashPart, FeedPart, PlacementPart, SeatAimPart } from "./dash-load.ts";
 import { SeatNotice, type Ridden } from "./seat-notice.ts";
@@ -380,15 +380,23 @@ export class GameApp {
     const nodeSpot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 };
     session.onNode = (chunk, index, used, crushed, priorForm) => {
       const field = session.nodeField;
-      if (!used || !crushed || !field || !this.scene) return;
+      if (!field || !this.scene) return;
       const ref = chunk * 65536 + index;
       if (session.predictedTrees?.hidden(ref)) return;
       field.source.at(chunk, index, nodeSpot);
       if (Math.hypot(nodeSpot.x - session.own.x, nodeSpot.y - session.own.y, nodeSpot.z - session.own.z) > 64) return;
+      const def = this.reg.defs[nodeSpot.kind];
+      if (def?.type !== "node") return;
+      if (!used || def.material !== "wood") {
+        if (def.material) this.harvest?.impacts.blow(nodeSpot.kind, 0, nodeSpot.x, nodeSpot.y + .25, nodeSpot.z, 0, 1, 0,
+          this.scene.now, false, used ? "deplete" : "regrow");
+        return;
+      }
+      const direction = this.harvest?.fallDirection(ref, session.serverTick);
       const form = priorForm || nodeSpot.form;
       const trees = this.scene.fx?.treeFalls;
       if (!trees) wantEffects();
-      trees?.add({ action: "break", ref, kind: nodeSpot.kind, form, x: nodeSpot.x, y: nodeSpot.y, z: nodeSpot.z, yaw: nodeSpot.yaw, dx: nodeSpot.x - session.own.x, dz: nodeSpot.z - session.own.z, tick: session.serverTick }, this.scene.now);
+      trees?.add({ action: "break", ref, kind: nodeSpot.kind, form, x: nodeSpot.x, y: nodeSpot.y, z: nodeSpot.z, yaw: nodeSpot.yaw, dx: direction?.dx ?? nodeSpot.x - session.own.x, dz: direction?.dz ?? nodeSpot.z - session.own.z, tick: session.serverTick }, this.scene.now);
       this.scene.details.nodeBreak(nodeSpot.kind, chunk * 256 + index, nodeSpot.x, nodeSpot.y, nodeSpot.z,
         session.renderClock - session.remoteDelay, field.forms.size[form]! / 64);
     };
@@ -944,6 +952,7 @@ export class GameApp {
       ...(tools ? [["tool lines", tools.lines] as const] : []),
       // The camera's subject and its view; the instruments of a vehicle driven, whose speed widens the view; the aim and any sight.
       ["director", this.director],
+      ["harvest", { step: f => this.harvest?.step(f) }],
       ["dash", this.dash],
       ["sight", this.sight],
       // A teleport's show, which widens the view a traveller has from the lock.
@@ -1138,10 +1147,11 @@ export class GameApp {
     if (this.scene && this.scene.shots !== made.shots) {
       this.scene.shots = made.shots;
       // What shots strike, and where a vehicle's gun is, come in a file the first frame does not wait for.
-      void import("./shot-strikes-late.ts").then((m) => m.strikes(this.f, made.shots), () => {});
+      this.harvest = new EFFECTS_CODE.code!.HarvestContact(this, this.f, made.shots);
     }
     return made;
   }
+  harvest: HarvestContact | null = null;
   private effectsMade: EffectsMade | null = null;
 
   /** The soul balls' shows, made once their code has come and handed to the scene once there is one. */
@@ -1196,20 +1206,6 @@ export class GameApp {
       this.sounds.waterHits = this.f.waterHits;
       this.ui.hear = (key) => this.sounds?.hearUi(code.cueKey(key));
     }
-    while (session.strikes.count && this.hud.combat.harvest) {
-      const strike = session.strikes.shift()!;
-      if (session.sessionState === SESSION_ALIVE && !session.airCamera.id && !SKY_CODE.open(session) && session.driving < 0) {
-        this.hud.combat.harvest.strike(strike, f.sceneMs);
-        if (strike.node && !strike.refused) this.feedback.node(f.sceneMs);
-        if (f.body.firstPerson && session.tickClock - strike.tick < 4) scene.characters.eye.strikeAt = session.tickClock;
-        // After this swing's recovery an old hit would kick the next swing.
-        if (session.tickClock - strike.tick < SWING_TICKS - FISTS.strikeTick && this.ui.settings.viewKick) this.sight.struck(f.nowMs);
-        if (strike.node && session.serverTick - strike.tick < SWING_TICKS) {
-          scene.details.nodeStrike(strike.node, strike.x, strike.y, strike.z, strike.tick, session.renderClock - session.remoteDelay);
-          this.sounds?.build.nodeStrike(strike.node, strike.x, strike.y, strike.z);
-        }
-      }
-    }
     const trees = session.predictedTrees;
     if (trees) for (const event of trees.present()) {
       scene.hideNode(event.ref, event.action === "break");
@@ -1255,6 +1251,7 @@ export class GameApp {
       shots.absorb(session, world, sceneMs, this.remote);
       shots.step(world, this.remote, session.tickClock, sceneMs);
     } else this.heldShots.hold(session, sceneMs);
+    this.harvest?.impacts.flush();
     scene.shotTick = session.tickClock;
     // Blows that landed on bodies near: each is drawn snapping back where it was struck (render/impact-springs.ts).
     if (session.impacts.length > 0) {
