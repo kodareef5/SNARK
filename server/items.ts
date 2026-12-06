@@ -58,6 +58,11 @@ export class Items {
   /** An inventory changed. The host queues derived body updates, so transfers finish before any refresh. */
   onChange: ((rec: EntityRecord) => void) | null = null;
 
+  spillHarvest: ((rec: EntityRecord, item: number, n: number) => number) | null = null;
+  onGained: ((rec: EntityRecord, item: number, n: number) => void) | null = null;
+  onFull: ((rec: EntityRecord) => void) | null = null;
+  onToolBroke: ((rec: EntityRecord, item: number) => void) | null = null;
+
   private changed(rec: EntityRecord): void {
     this.records.dirty.add(rec.pid);
     this.onChange?.(rec);
@@ -284,12 +289,30 @@ export class Items {
   mint(rec: EntityRecord, item: number, n: number, quality = 0, dur = 0, at = -1, why = "", flags = 0, limit = Infinity): number {
     if (!this.isItem(item) || !(n > 0) || !Number.isInteger(n)) return 0;
     if ((flags & FLAG_BLUEPRINT) !== 0 && this.reg.blueprints[item] === 0) return 0;
-    if (this.bus.n[ITEM_GAIN] !== 0) {
-      const asked = { pid: rec.pid, item: this.reg.ids[item]!, why, n };
-      if (this.bus.before(ITEM_GAIN, asked) !== "") return 0;
-      n = Math.floor(Math.min(Number(asked.n), limit));
-      if (!(n > 0)) return 0;
+    n = this.asked(rec, item, n, why, limit);
+    if (n <= 0) return 0;
+    return this.storeMint(rec, item, n, quality, dur, at, flags);
+  }
+
+  /** Modules adjust the whole yield once, before the bag and the ground divide it. */
+  harvest(rec: EntityRecord, item: number, n: number): { got: number; bagged: number } {
+    const allowed = this.asked(rec, item, n, "harvest", Infinity);
+    const got = allowed > 0 ? this.storeYield(rec, item, allowed) : 0;
+    let bagged = 0;
+    if (got > 0) this.onGained?.(rec, item, got);
+    if (got < allowed) {
+      this.onFull?.(rec);
+      bagged = this.spillHarvest?.(rec, item, allowed - got) ?? 0;
     }
+    return { got, bagged };
+  }
+
+  /** The inventory or a dropped bag accepts its share of an approved harvest. */
+  storeYield(rec: EntityRecord, item: number, n: number): number {
+    return this.storeMint(rec, item, n, 0, 0, -1, 0);
+  }
+
+  private storeMint(rec: EntityRecord, item: number, n: number, quality: number, dur: number, at: number, flags: number): number {
     // 0 means new, with all its uses. A blueprint has none to wear.
     if (dur === 0 && flags === 0) dur = this.maxDur(item, quality);
     const made = n - (at < 0 ? this.inv(rec) : rec.inv!).add(item, n, quality, flags === 0 ? dur : 0, at < 0 ? this.world.tick : at, this.table, 0, flags);
@@ -355,13 +378,13 @@ export class Items {
     return true;
   }
 
-  /** How many of `n` new `item` a module lets `rec` have, which is never more than `n`: all of them where none listens. */
-  private asked(rec: EntityRecord, item: number, n: number, why: string): number {
+  /** Modules can change the amount within the caller's limit. */
+  private asked(rec: EntityRecord, item: number, n: number, why: string, limit = n): number {
     if (this.bus.n[ITEM_GAIN] === 0) return n;
     const asked = { pid: rec.pid, item: this.reg.ids[item]!, why, n };
     if (this.bus.before(ITEM_GAIN, asked) !== "") return 0;
-    const most = Math.floor(Math.min(Number(asked.n), n));
-    return most > 0 ? most : 0;
+    const most = Math.floor(Math.min(Number(asked.n), limit));
+    return Number.isFinite(most) && most > 0 ? most : 0;
   }
 
   /**
@@ -549,8 +572,10 @@ export class Items {
   /** Returns the uses left. At 0 the item is broken. It stays in its slot and can be repaired, and its attachment goes off. */
   wear(rec: EntityRecord, slot: number, n: number): number {
     const inv = this.inv(rec);
-    const left = inv.dur[slot]! - n;
+    const before = inv.dur[slot]!, left = before - n;
     inv.setDur(slot, left > 0 ? left : 0);
+    const item = inv.item[slot]!;
+    if (before > 0 && left <= 0 && (this.reg.defs[item] as ItemDef | null)?.tool) this.onToolBroke?.(rec, item);
     if (left <= 0 && (inv.flags[slot]! & FLAG_ON) !== 0) inv.setFlags(slot, inv.flags[slot]! & ~FLAG_ON);
     this.changed(rec);
     return inv.dur[slot]!;

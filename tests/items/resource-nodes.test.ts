@@ -123,6 +123,7 @@ test("a pick gets each rock's resource as the pages give it, a hatchet only ston
   const harvest = h.host.harvest!;
   goTo(h, s, clam);
   expect([harvest.field.standing(clam.chunk, clam.index), harvest.struck(h.client(s)!, clam.chunk, clam.index)]).toEqual([clam.kind, false]);
+  expect(harvest.nearest(clam.x, clam.z, .5, "fiber")).toBe(-1);
   const pearls = work(h, s, clam, ["core:silica_pearls"])["core:silica_pearls"]!;
   expect([pearls.length, within(pearls, 2, 4)]).toEqual([1, true]);
   expect(h.host.items.audit()).toEqual([]);

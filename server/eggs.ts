@@ -124,7 +124,9 @@ export class Eggs {
     const inv = egg.inv ? items.inv(egg) : null;
     const item = inv ? inv.item[0]! : 0;
     if (!inv || item === 0) return RESULT_INVALID;
-    if (!items.give(egg, me, item, inv.total(item))) return RESULT_FULL;
+    const n = inv.total(item);
+    if (!items.give(egg, me, item, n)) return RESULT_FULL;
+    items.onGained?.(me, item, n);
     const x = egg.x;
     const z = egg.z;
     world.ents.destroy(e);
@@ -141,6 +143,7 @@ export class Eggs {
     const item = world.reg.propFertile[egg.kind]!;
     if (item === 0) return RESULT_INVALID;
     if (items.mintRef(me, item, egg.pid) < 0) return RESULT_FULL;
+    items.onGained?.(me, item, 1);
     egg.x = world.ents.x[e]!;
     egg.y = world.ents.y[e]!;
     egg.z = world.ents.z[e]!;

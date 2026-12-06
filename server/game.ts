@@ -16,6 +16,7 @@ import {
   SESSION_ALIVE,
   CHOOSE_DIED,
   S_OWN,
+  S_EVENT, EVENT_GAINED, EVENT_GATHER_NOTICE, GATHER_FULL, GATHER_BROKE,
   S_RESULT,
   S_RESTART,
   S_TEXT,
@@ -108,6 +109,11 @@ export class Client {
   /** Survivor record id, set by the host. 0 until the session has had a body. */
   pid = 0;
   state = SESSION_ALIVE;
+  readonly gained = new Map<number, number>();
+  gatherFull = false;
+  gain(item: number, amount: number): void {
+    this.gained.set(item, (this.gained.get(item) ?? 0) + amount);
+  }
   /** Cheats enabled. Belongs to the connection, never saved. */
   admin = false;
   /** An admin who asked to be sent bases as a stranger is (the `sight` command), to test what one sees. */
@@ -512,6 +518,30 @@ export class GameServer {
     w.reset();
     w.u8(type);
     return w;
+  }
+
+  gatherNotice(c: Client, reason: number, item = 0): void {
+    const w = this.begin(S_EVENT);
+    w.u8(EVENT_GATHER_NOTICE);
+    w.u8(reason);
+    if (reason === GATHER_BROKE) w.varint(item);
+    this.endOwn(c);
+  }
+
+  syncGains(c: Client): void {
+    if (c.gatherFull) {
+      this.gatherNotice(c, GATHER_FULL);
+      c.gatherFull = false;
+    }
+    if (c.gained.size === 0) return;
+    for (const [item, amount] of c.gained) {
+      const w = this.begin(S_EVENT);
+      w.u8(EVENT_GAINED);
+      w.varint(item);
+      w.varint(amount);
+      this.endOwn(c);
+    }
+    c.gained.clear();
   }
 
   /** A result with no sequence number, for news no command asked for. */

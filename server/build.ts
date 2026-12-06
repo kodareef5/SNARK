@@ -837,7 +837,9 @@ export class Build {
       if (this.ionWaits(ref)) return RESULT_WAIT;
       const window = rules.on("AlwaysAllowStructurePickup") ? 0 : rules.num("StructurePickupTimeAfterPlacement") * TICK_RATE;
       if (window > 0 && !(tick - (this.placedAt.get(ref) ?? -Infinity) <= window)) return RESULT_WAIT;
-      if (items.mint(rec, item, 1) === 0) return RESULT_FULL;
+      const gained = items.mint(rec, item, 1);
+      if (!gained) return RESULT_FULL;
+      c.gain(item, gained);
       this.take(ref, rec, STRUCT_PICKUP);
       this.pickedUp++;
       return RESULT_OK;

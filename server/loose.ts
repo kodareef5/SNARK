@@ -179,7 +179,9 @@ export class Loose {
     let slot = 0;
     while (slot < inv.cap && inv.item[slot] === 0) slot++;
     const item = inv.item[slot]!;
-    if (!items.give(bag, me, item, inv.total(item))) return RESULT_FULL;
+    const n = inv.total(item);
+    if (!items.give(bag, me, item, n)) return RESULT_FULL;
+    c.gain(item, n);
     death.remove(bag);
     return RESULT_OK;
   }

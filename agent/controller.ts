@@ -1,6 +1,7 @@
 // The hands on the controls. One task at a time is walked, aimed and swung as a player would do it, a tick at a time: the
 // controller only decides which way to look and which buttons are down, and the session sends that like any client's input.
 
+import { handPickable } from "../shared/world/nodes.ts";
 import { ownIndex, type ClientSession, type RemoteSample } from "../client/core/session.ts";
 import { CUE_DEAD, CUE_OUT } from "../shared/anim/pose.ts";
 import type { ItemDef, NodeDef } from "../shared/content/defs.ts";
@@ -1273,6 +1274,13 @@ export class Controller {
     this.phase(now, t, "facing");
   }
 
+  private picks(t: Task): boolean {
+    if (t.kind !== "harvest") return false;
+    const reg = this.session.registry, material = (reg.defs[t.target.kind] as NodeDef).material;
+    const tool = reg.defs[t.tool];
+    return handPickable(material) && !(material === "plant" && tool?.type === "item" && tool.tool?.on === material);
+  }
+
   /** Before gathering: the tool is taken in hand, or a weapon that is no tool is put away, and how near to stand is worked out. */
   private ready(now: number, t: Task): void {
     const s = this.session;
@@ -1298,7 +1306,7 @@ export class Controller {
       return;
     }
     // A bush is picked with the use button. A tree, a rock or a body is struck, from as far as what is in hand reaches.
-    const byHand = t.kind !== "attack" && (reg.defs[t.target.kind] as NodeDef).material === undefined;
+    const byHand = this.picks(t);
     t.stop = t.ranged ? t.range : t.target.half + (byHand ? 1.5 : this.reach() - 1.1);
     this.phase(now, t, "walking");
   }
@@ -1327,7 +1335,7 @@ export class Controller {
     const flat = Math.hypot(g.x - b.x, g.z - b.z);
     let yaw = Math.atan2(g.x - b.x, g.z - b.z);
     let want = within(Math.atan2(ay - eye, Math.max(flat, 0.05)), 1.5);
-    const byHand = t.kind === "harvest" && (s.registry.defs[g.kind] as NodeDef).material === undefined;
+    const byHand = this.picks(t);
     if (t.kind === "harvest") {
       // A leaning trunk is not over its foot: the look is the first near the middle that meets it, worked out once.
       if (t.step === 0) {
@@ -1546,7 +1554,7 @@ export class Controller {
       this.gainAt = now;
     } else if (now - this.gainAt > BARREN_MS) return this.end({ state: "blocked", reason: "nothing more comes of it: the bag may be full" });
     // A pick is one press of the use button, twice a second. A strike repeats while the button is held.
-    if ((s.registry.defs[g.kind] as NodeDef).material !== undefined) this.buttons |= BTN_PRIMARY;
+    if (!this.picks(t)) this.buttons |= BTN_PRIMARY;
     else if ((now - t.since) % 500 < 100) this.buttons |= BTN_USE;
   }
 

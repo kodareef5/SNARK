@@ -694,7 +694,6 @@ export class Combat {
     src.pierce = 0;
     const wears = item !== 0 && reg.uses[item]! > 0;
     let landed = false;
-    let node = 0;
     if (body >= 0) {
       // Harvest damage is the blow's damage as the attacker's melee and the weapon's quality make it, times the server's rule.
       landed = corpses!.struck(rec, body, src.base * src.quality * src.attack * this.ctx.rules.num(c ? "PlayerHarvestingDamageMultiplier" : "DinoHarvestingDamageMultiplier"), item);
@@ -707,8 +706,9 @@ export class Combat {
     } else if (what === HIT_NODE && harvest) {
       const chunk = Math.floor(ref / 65536), index = ref & 0xffff;
       if (c) {
-        node = harvest.field.standing(chunk, index);
-        landed = harvest.struck(c, chunk, index);
+        const node = harvest.field.standing(chunk, index);
+        const result = harvest.struck(c, chunk, index);
+        if (result) harvest.tellStrike(c, chunk, index, node, ox + d[0]! * worldT, oy + d[1]! * worldT, oz + d[2]! * worldT, result === "pick", false);
       } else if (gathers === "berries") harvest.browse(rec, chunk, index);
     } else if (what === HIT_STRUCTURE) {
       landed = true;
@@ -719,12 +719,7 @@ export class Combat {
       const game = this.ctx.game, w = game.begin(S_EVENT);
       w.u8(EVENT_STRIKE);
       w.u32(world.tick);
-      w.varint(node);
-      if (node !== 0) {
-        w.f32(ox + d[0]! * worldT);
-        w.f32(oy + d[1]! * worldT);
-        w.f32(oz + d[2]! * worldT);
-      }
+      w.varint(0);
       game.endOwn(c);
     }
   }
