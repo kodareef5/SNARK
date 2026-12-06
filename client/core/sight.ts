@@ -115,6 +115,7 @@ export class Sight implements FramePart {
   private glassOptic: OpticFacet | null = null;
   private glassPressed = false;
   private readonly shook = new Float64Array(2);
+  private strikeKick = HIT_KICK;
   private struckAt = -Infinity;
   private readonly jolted = new Jolt();
   /**
@@ -150,8 +151,9 @@ export class Sight implements FramePart {
     this.jolted.add(amount);
   }
 
-  /** A blow of the viewer's own landed, the server says, at `nowMs`. */
-  struck(nowMs: number): void {
+  /** A blow of the viewer's own landed at `nowMs`. Its kick is in radians. */
+  struck(nowMs: number, kick = HIT_KICK): void {
+    this.strikeKick = kick;
     this.struckAt = nowMs;
   }
 
@@ -275,7 +277,7 @@ export class Sight implements FramePart {
         lookYaw += ((start & 1) !== 0 ? BLOW_SIDE : -BLOW_SIDE) * by;
       }
       const since = (nowMs - this.struckAt) / HIT_KICK_MS;
-      if (since >= 0 && since < 1) lookPitch += HIT_KICK * (1 - since) * (1 - since);
+      if (since >= 0 && since < 1) lookPitch += this.strikeKick * (1 - since) * (1 - since);
     }
     if (this.jolted.trauma > 0) {
       // A break near shakes the view for a moment; the look sent does not move.
