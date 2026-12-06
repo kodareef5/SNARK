@@ -410,7 +410,7 @@ test("the front sends each path to its world and the site to the lowest world, s
 });
 
 test("the front knows only worlds running and listening, routes a path to its world and the rest to the lowest reached at a path, and closes a socket as it may", () => {
-  const a = { world: 2, saveId: "", save: "", name: "", map: "", mapId: "", port: 8799, url: "/tampa", players: 0, max: 70, content: 0, survivors: true, items: true, at: 100_000 };
+  const a = { world: 2, saveId: "", save: "", name: "", map: "", mapId: "", port: 8799, url: "/tampa", players: 0, max: 70, content: 0, survivors: true, items: true, creatures: true, at: 100_000 };
   const seen = frontWorlds([a, { ...a, world: 1, url: "/miami", port: 8798 }, { ...a, world: 3, url: "/old", at: 1 }, { ...a, world: 4, url: "/wiki" }, { ...a, world: 5, url: "/x", port: 0 }], 100_500);
   expect(seen).toEqual([{ world: 1, path: "/miami", port: 8798 }, { world: 2, path: "/tampa", port: 8799 }]);
   expect([frontRoute(seen, "/tampa/ws")?.port, frontRoute(seen, "/tampa")?.port, frontRoute(seen, "/tampaz")?.port, frontRoute(seen, "/wiki/")?.port, frontRoute([], "/")]).toEqual([8799, 8799, 8798, 8798, null]);
@@ -434,7 +434,7 @@ test("the front answers a world's built files and map parts from disk itself, wh
   const gone = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
   const port = gone.port;
   gone.stop(true);
-  const a = { world: 1, saveId: "", save: "", name: "", map: "", mapId: "", port, url: "/miami", players: 0, max: 70, content: 0, survivors: true, items: true, at: Date.now(), files: { client, parts } };
+  const a = { world: 1, saveId: "", save: "", name: "", map: "", mapId: "", port, url: "/miami", players: 0, max: 70, content: 0, survivors: true, items: true, creatures: true, at: Date.now(), files: { client, parts } };
   new ClusterFolder(saves).announce(a);
   const front = startFront(saves, 0, "127.0.0.1");
   running.push(front);

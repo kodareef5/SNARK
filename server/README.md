@@ -71,7 +71,8 @@ Because only `main.ts`, `front.ts` and `directory.ts` open sockets, tests run wh
 ## A cluster
 
 Servers of one cluster share a folder and nothing else. A survivor travels between them with
-what it carries. Give each the same `-clusterid`, its own save and its own port.
+what it carries, soul balls and their tames too, as far as each server's transfer settings let it. Give each the same
+`-clusterid`, its own save and its own port.
 
 Two cities on one machine, after `bun run build`, `bun run media kit miami` and
 `bun tools/maps/city.ts miami` (and the same for Tampa):

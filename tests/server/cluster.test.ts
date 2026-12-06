@@ -192,6 +192,64 @@ test("a survivor goes from one map to another and back with its level, engrams, 
   b.h.host.shutdown();
 });
 
+test("a tame and a car kept in soul balls travel in their survivor's bag and come out on the other map as they went in", () => {
+  const clock = { ms: Date.now() };
+  const a = server("Island", "balls", clock);
+  const b = server("Miami", "balls", clock);
+  const folder = a.h.host.cluster!.folder;
+  const ada = survivor(a, "ada");
+  const { items, balls, records, taming } = a.h.host;
+  const ents = a.h.world.ents;
+  const me = a.h.ent(ada.session);
+  const ball = (): number => (items.mint(ada.me, id("soul_ball"), 1), items.inv(ada.me).item.findIndex((k, s) => k === id("soul_ball") && items.inv(ada.me).refOf(s) === 0));
+  const raptor = records.byPid.get(ents.pid[a.h.host.spawnCreature("core:raptor", ents.x[me]! + 4, ents.z[me]!, 12)]!)!;
+  expect(taming.give(raptor, ada.me, 0.75)).toBe(true);
+  raptor.name = "Bitey";
+  raptor.saddle = id("saddle_raptor");
+  raptor.follow = ada.me.pid;
+  const car = records.byPid.get(ents.pid[a.h.host.spawnVehicle("core:compact", ents.x[me]! - 8, ents.z[me]!, ada.me.team, 0)]!)!;
+  car.name = "Magpie";
+  a.h.run(100);
+  const level = raptor.genome!.level;
+  const rs = ball();
+  expect(balls.keepIn(ada.me, rs, records.entOf.get(raptor.pid)!)).toBe("");
+  expect(balls.keepIn(ada.me, ball(), records.entOf.get(car.pid)!)).toBe("");
+  const charge = items.inv(ada.me).spoilAt[rs]! - a.h.world.tick;
+  a.h.run(100);
+  commit(a, b);
+
+  beat(a, b);
+  const ticket = travel(a, ada.session, b.world) as Uint8Array;
+  expect(ticket).toBeInstanceOf(Uint8Array);
+  expect([places(raptor.pid, folder, a, b), places(car.pid, folder, a, b)]).toEqual([["sealed"], ["sealed"]]);
+  const there = b.h.join("ada", {}, { key: keyAt("ada", 2), ticket });
+  b.h.run(400);
+  rise(b, there);
+  expect([places(raptor.pid, folder, a, b), places(car.pid, folder, a, b)]).toEqual([["world 2"], ["world 2"]]);
+
+  // On Miami the balls still hold them, with the time in transit off their charge, and they come out there.
+  const her = rec(b, "ada")!;
+  const binv = b.h.host.items.inv(her);
+  const [rb, cb] = [binv.ref!.indexOf(raptor.pid), binv.ref!.indexOf(car.pid)];
+  expect([binv.item[rb], binv.item[cb]]).toEqual([id("soul_ball_full"), id("soul_ball_full")]);
+  expect(binv.spoilAt[rb]! - b.h.world.tick).toBeLessThanOrEqual(charge);
+  const bents = b.h.world.ents;
+  const body = b.h.ent(there);
+  const [x, z] = [bents.x[body]!, bents.z[body]!];
+  // The car first: a vehicle waits out the chill a loosing gives.
+  expect(b.h.host.balls.looseAt(her, cb, x - 8, b.h.world.hf.heightAt(x - 8, z), z, 0)).toBe("");
+  expect(b.h.host.balls.looseAt(her, rb, x + 4, b.h.world.hf.heightAt(x + 4, z), z, 0)).toBe("");
+  const bitey = b.h.host.records.byPid.get(raptor.pid)!;
+  const magpie = b.h.host.records.byPid.get(car.pid)!;
+  expect([bitey.name, bitey.saddle, bitey.genome!.level, bitey.team, bitey.follow, bitey.stored]).toEqual(["Bitey", id("saddle_raptor"), level, her.team, ada.me.pid, 0]);
+  expect([magpie.name, magpie.team, magpie.stored]).toEqual(["Magpie", her.team, 0]);
+  expect([b.h.host.records.entOf.has(raptor.pid), b.h.host.records.entOf.has(car.pid)]).toEqual([true, true]);
+  expect(b.h.host.taming.count(her.team).ours).toBe(1);
+  expect(audit(a, b)).toEqual([]);
+  a.h.host.shutdown();
+  b.h.host.shutdown();
+});
+
 test("the page at an obelisk's terminal lists the other servers on E, leaves for one on a click, and goes to its address with the ticket, where the survivor arrives", async () => {
   const clock = { ms: Date.now() };
   const a = server("Island", "page", clock);
