@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { KEY_NODE_HEALTH } from "../../client/core/hud/crosshair.ts";
+import { fillHotbar, KEY_HOTBAR_RAIL } from "../../client/core/hud/hotbar.ts";
+import { GEAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
 import { HarvestHud } from "../../client/core/hud/harvest.ts";
 import { StrikeRing } from "../../client/core/strike-ring.ts";
 import { UiFrame } from "../../client/core/ui/nodes.ts";
@@ -8,7 +10,7 @@ import { BOARD_ON } from "../../shared/sim/skate-state.ts";
 import { BOARD_ID } from "../../content/vehicles/skateboard.ts";
 import { KEY_SKATE, KEY_TRICKS } from "../../client/core/hud/skate.ts";
 import { FAM_FLIP, FAM_OLLIE } from "../../shared/sim/skate-tricks.ts";
-import { camp, screen, until, vehicle } from "../kit/kit.ts";
+import { camp, direct, screen, until, vehicle } from "../kit/kit.ts";
 import { App } from "../../client/core/app.ts";
 import { HudModel } from "../../client/core/hud.ts";
 import { HUD_WIDGETS } from "../../client/core/hud/widgets.ts";
@@ -173,4 +175,21 @@ test("each gather notice appears once and expires two seconds after its last eve
     f.begin(1); hud.now = 2100; hud.draw(f);
     expect(f.count).toBe(0);
   } finally { h.host.shutdown(); }
+});
+
+test("desktop and touch hotbars flash a tool below ten percent durability", () => {
+  for (const finger of [false, true]) {
+    const d = direct(1280, 720, [], { finger }), reg = d.session.registry;
+    const pick = reg.index.get("core:pick")!, inv = new Inventory(1 + GEAR_SLOTS, 1);
+    const key = KEY_HOTBAR_RAIL + 50;
+    inv.set(inv.hotbar, pick, 1, 0, 5, 0);
+    fillHotbar(d.hud, inv, 0, reg, pack.palette);
+    const first = d.build().find(key)?.alpha;
+    expect(first).toBeGreaterThan(0);
+    d.hud.hotbarNow = 180;
+    expect(d.build().find(key)!.alpha).toBeGreaterThan(first!);
+    inv.set(inv.hotbar, pick, 1, 0, 6, 0);
+    fillHotbar(d.hud, inv, 0, reg, pack.palette);
+    expect(d.build().find(key)).toBeNull();
+  }
 });

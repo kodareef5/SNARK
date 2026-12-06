@@ -135,9 +135,11 @@ test("a new level lights the bar for a moment", () => {
   expect(say(0, 18, 2).find(LIT)).toBeNull();
   let f = say(1000, 25, 3);
   expect([f.find(WORDS)!.text, f.find(LIT)!.style, f.find(LIT)!.alpha, f.find(LIT)!.value]).toEqual(["Lv 3", S_STAMINA, 1, f.find(BAR)!.value]);
+  expect(f.find(KEY_LEVEL + 4)?.text).toBe("Level 3 reached");
   f = at(2000);
   expect(f.find(LIT)!.alpha > 0 && f.find(LIT)!.alpha < 1).toBe(true);
   expect(at(4000).find(LIT)).toBeNull();
+  expect(at(4000).find(KEY_LEVEL + 4)).toBeNull();
 });
 
 test("the desktop level bar offers unspent points and the idle touch dock stays clear", () => {
