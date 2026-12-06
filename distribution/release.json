@@ -2,14 +2,14 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "713d2bcc195d7c74",
+    "id": "27c12f74e0bddfe5",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
       {"name": "core-creatures-argentavis", "file": "core-creatures-argentavis.0436899e5111.tar.zst", "bytes": 2862380, "sha256": "0436899e51118c28977329697cfdb0d1739c24e80dc00ce33db9f98463d18e0b"},
       {"name": "core-creatures-brachio", "file": "core-creatures-brachio.0547c0ac3052.tar.zst", "bytes": 9208326, "sha256": "0547c0ac3052e0bee9390f8a135b5a091a02253e86d434e4228c467e15617143"},
       {"name": "core-creatures-bronto", "file": "core-creatures-bronto.fab2be2b7b2c.tar.zst", "bytes": 2893421, "sha256": "fab2be2b7b2c9bc1c3305deee00627a6ba27ecee842be7210b07612791cf0d45"},
-      {"name": "core-creatures-carbonemys", "file": "core-creatures-carbonemys.3201b8e3ee05.tar.zst", "bytes": 41375439, "sha256": "3201b8e3ee05250a22c2062b8c50beea07d79adcec3ef496b9d729235f707c5c", "repository": "kodareef5/snark_private"},
+      {"name": "core-creatures-carbonemys", "file": "core-creatures-carbonemys.73aa9f7f7d43.tar.zst", "bytes": 41370613, "sha256": "73aa9f7f7d433ceee46de7104356c6a3a2321b5d1dd6880f1638e483d11176d0", "repository": "kodareef5/snark_private"},
       {"name": "core-creatures-carno", "file": "core-creatures-carno.8a9fc4ad4e27.tar.zst", "bytes": 2424300, "sha256": "8a9fc4ad4e27511e0d74122c4b223641df15ce0648c43e0fd47a58df33d1cda1"},
       {"name": "core-creatures-castoroides", "file": "core-creatures-castoroides.a7d41c1340bf.tar.zst", "bytes": 2808538, "sha256": "a7d41c1340bfcf4cd1f6008af42b242cb0619373e660991645ad32db2642889e"},
       {"name": "core-creatures-compy", "file": "core-creatures-compy.f682ff80bdf4.tar.zst", "bytes": 4381534, "sha256": "f682ff80bdf466ba460aa342f80560ffc8ffcd5be8c3073b0a8a72b557c0d5ab"},

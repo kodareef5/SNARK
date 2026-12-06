@@ -10,7 +10,9 @@ const zones: ZoneSpec[] = [
   // The armoured belly meets the floor 0.535 m below the shell pivot.
   { zone: "torso", on: "shell", covers: ["shell"], a: [0, .29, -1.04], b: [0, .29, .49], radius: .825 },
   ...["neck_1", "neck_2", "skull", "jaw"].map(on => ({ zone: "head" as const, on, covers: [on] })),
-  ...["tail_1", "tail_2", "tail_3"].map(on => ({ zone: "tail" as const, on, covers: [on] })),
+  { zone: "tail", on: "tail_1", covers: ["tail_1"], from: "tail_1", to: "tail_2" },
+  { zone: "tail", on: "tail_2", covers: ["tail_2"], from: "tail_2", to: "tail_3" },
+  { zone: "tail", on: "tail_3", covers: ["tail_3"], from: "tail_2", to: "tail_3" },
 ];
 for (const [limb, side, shaft, pad] of limbs) {
   for (const part of ["upper", "lower", "foot"]) {

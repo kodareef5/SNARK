@@ -22,5 +22,3 @@ bun run media art core-creatures-carbonemys --copy
 python3 assets/source/core/creatures/carbonemys/tex/paint.py
 bun run art -- core:carbonemys --no-sheet
 ```
-
-[Size, motion and LOD choices](../../../../../../planning/workstreams/carbonemys-rig.md)
