@@ -60,6 +60,14 @@ export function blockingReach(reg: Registry, kind: number): number {
   return reg.ids[kind] === SHELL_SPECIES ? Math.max(torso, SHELL_REACH) : torso;
 }
 
+/** The widest reach of any kind that can block. The server and the predicting client gather bodies within it. */
+export function mostBlockingReach(reg: Registry): number {
+  let most = 0;
+  // A vehicle never blocks a walker here, so its reach does not widen the search.
+  for (let k = 0; k < reg.footRadius.length; k++) if (reg.footRadius[k]! > 0 && !reg.vehicle[k]) most = Math.max(most, blockingReach(reg, k));
+  return most;
+}
+
 /** The two ends in plan of the segment of a body of `kind` at (x, z) facing `yaw` radians, into `out` as ax, az, bx, bz. */
 export function stadium(reg: Registry, kind: number, x: number, z: number, yaw: number, out: Float64Array): void {
   const r = reg.footRadius[kind]!;

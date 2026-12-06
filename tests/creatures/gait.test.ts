@@ -341,7 +341,7 @@ test("a teleport discards a pilot's previous joint velocities", () => {
 artTest("Carbonemys covers its walk and sprint stride with grounded toes", () => {
   const rig = rigs.get("core:carbonemys")!, anim = species(rig, 1.6);
   const reg = coreRegistry(), move = reg.move[reg.index.get("core:carbonemys")!]!;
-  for (const [velocity, seconds] of [[move.walkSpeed, 2.10], [move.walkSpeed * move.sprintMul, 1.8 / 2.1]] as const) {
+  for (const [velocity, seconds] of [[move.walkSpeed, 1.26 / 1.05], [move.walkSpeed * move.sprintMul, 1.8 / 2.1]] as const) {
     const speed = Math.fround(velocity), state = new AnimState(), gait = new Gait(), track: Track = [];
     state.setMotion(0, speed, 0, 0);
     state.grounded = true;
@@ -370,7 +370,7 @@ artTest("Carbonemys backs up on its reverse stride and pivots on the authored fe
   state.dir = 8;
   gait.speed = 1;
   gait.phase = .28;
-  expect(anim.walkGait!.speed).toBe(.60);
+  expect(anim.walkGait!.speed).toBe(1.05);
   expect(anim.runGait!.speed).toBe(2.1);
   const back = anim.backupGaits![0]!;
   expect(creatureStride(anim, state, gait.speed)).toBe(back.stride);

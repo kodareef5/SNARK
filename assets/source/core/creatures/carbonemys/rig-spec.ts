@@ -46,7 +46,7 @@ export const rigSpec = {
     "swim", "swim_idle", "call", "startled", "flinch", "fall", "land", "torpor_in",
     "torpor_idle", "torpor_eat", "torpor_out", "death"].map(name => ({ name, source: name, loop: loops.has(name) })),
   gaits: {
-    walk: { stride: 1.26, speed: .60 },
+    walk: { stride: 1.26, speed: 1.05 },
     run: { stride: 1.80, speed: 2.10 },
     backup: { stride: .060 * 2.8 * 4.04, stated: "The reverse steps move the body backward." },
     swim: { stride: 3.84, stated: "The four feet paddle freely in water." },

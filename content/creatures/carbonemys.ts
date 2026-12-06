@@ -18,7 +18,7 @@ export const CARBONEMYS: readonly Def[] = [
     mesh: "core:carbonemys", skeleton: "carbonemys", color, regions: CARBONEMYS_REGIONS,
     radius: .88, height: 2.21, eyeHeight: 1.82, mass: 800, drag: 250,
     footprint: { back: -1.84, front: 1.36, radius: 1.27, head: { ahead: 1.91, up: 1.68, radius: .34 } },
-    walkSpeed: .60, sprintMul: 3.5, swimSpeed: 3.2, swimAccel: 3.15, turn: 62, strafe: false, jumpSpeed: 0,
+    walkSpeed: 1.05, sprintMul: 2, swimSpeed: 3.2, turn: 62, strafe: false, jumpSpeed: 0,
     fists: 13, bite: { harvest: "berries", reach: 2.7, ticks: 24, lands: 12, stamina: 6 },
     playable: true,
     temper: "defends", alarm: 12, leash: 30, defendsEgg: true,

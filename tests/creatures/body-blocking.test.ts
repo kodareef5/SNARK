@@ -189,6 +189,17 @@ test("a closing Carbonemys clears the neck but keeps its shell solid", () => {
   } finally { h.host.shutdown(); }
 });
 
+test("the client and the server gather bodies within the same reach", () => {
+  const { h, s } = yard();
+  try {
+    h.pilots[0]!.moveZ = 127;
+    h.run(200);
+    const reach = h.server.players.blocking["reach"];
+    expect(reach).toBeGreaterThan(0);
+    expect(s["blockReach"]).toBe(reach);
+  } finally { h.host.shutdown(); }
+});
+
 test("survivors block survivors, but tribemates pass through each other, and a dodo blocks nobody", () => {
   for (const mates of [false, true]) {
     const { h, c, a, owner, place } = yard();

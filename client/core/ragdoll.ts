@@ -540,6 +540,7 @@ export class Corpses {
       poseCreatureOn(m, st, tick, world, x, y, z, wireYaw(r.yaw[i]!), corpseSize(r.span[i]!), gaits.get(f.id) ?? null);
       alive.root.set(rig.a.root);
       alive.rot.set(rig.a.rot);
+      if (rig.a.joint) alive.joint = rig.a.joint.slice();
     }
     const c = corpseOf(r, i, tick, x, y, z, falling, alive, rig.bones);
     this.byId.set(c.id, c);

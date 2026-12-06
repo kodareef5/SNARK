@@ -7,7 +7,7 @@
 // A young body neither blocks nor is blocked: the stadium is a grown body's, far past where a hatchling stands.
 
 import { dequantX, dequantY, quantX, quantY, type SentView } from "../shared/net/view.ts";
-import { BLOCK_LIGHT, BLOCK_MOST, Blockers, blockingReach, bodyBlocks, pairing } from "../shared/sim/blockers.ts";
+import { BLOCK_LIGHT, BLOCK_MOST, Blockers, blockingReach, bodyBlocks, mostBlockingReach, pairing } from "../shared/sim/blockers.ts";
 import { bodyMass } from "../shared/sim/body-mass.ts";
 import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
 import { BodyGrid } from "./bodies.ts";
@@ -57,17 +57,10 @@ export class BodyBlocking {
     // Cells a metre across: in a pack, a walker reads little more than the cells its own stadium and its neighbours' reach.
     this.grid = new BodyGrid(world.dims, BLOCK_CELL);
     const reg = world.reg;
-    let reach = 0;
     this.reachOf = new Float64Array(reg.footRadius.length);
     this.strideOf = Float64Array.from(reg.move, (m) => (m ? 2 * m.walkSpeed * m.sprintMul * TICK_DT + 0.05 : 1));
-    for (let k = 0; k < reg.footRadius.length; k++) {
-      const r = reg.footRadius[k]!;
-      if (!(r > 0)) continue;
-      if (reg.vehicle[k]) continue;
-      this.reachOf[k] = blockingReach(reg, k);
-      reach = Math.max(reach, this.reachOf[k]!);
-    }
-    this.reach = reach;
+    for (let k = 0; k < reg.footRadius.length; k++) if (reg.footRadius[k]! > 0 && !reg.vehicle[k]) this.reachOf[k] = blockingReach(reg, k);
+    this.reach = mostBlockingReach(reg);
     this.survivor = Uint8Array.from(reg.defs, (d) => (d?.type === "species" && d.class === "survivor" ? 1 : 0));
   }
 

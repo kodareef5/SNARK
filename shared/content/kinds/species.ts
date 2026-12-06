@@ -68,8 +68,6 @@ export interface SpeciesDef extends Named {
   readonly strafe?: boolean;
   /** Metres per second in water. Defaults to 60% of the walk speed. */
   readonly swimSpeed?: number;
-  /** Metres per second squared while swimming. */
-  readonly swimAccel?: number;
   /** Lives and moves wholly in water. */
   readonly aquatic?: boolean;
   readonly breach?: Partial<BreachTuning> & { readonly shape: BreachShape };
@@ -375,7 +373,6 @@ const FIELDS = {
   turn: f("number"),
   strafe: f("switch"),
   swimSpeed: f("number"),
-  swimAccel: f("number", "metres per second squared while swimming"),
   breach: f("facet", "a ridden swimmer's surge and leap"),
   aquatic: f("switch", "moves only in a water column deep enough for its body and breathes through gills"),
   swimDepth: f("number", "the origin's depth below water while floating, independent of tall plates or horns"),
@@ -545,7 +542,7 @@ function moveParams(d: SpeciesDef): MoveParams {
     swimDepth: d.swimDepth,
     swimEyeHeight: d.swimEyeHeight,
     swimSprintMul: 1.5,
-    accelSwim: d.swimAccel ?? (d.aquatic ? d.swimSpeed! : d.walkSpeed) * 3,
+    accelSwim: (d.aquatic ? d.swimSpeed! : d.walkSpeed) * 3,
     // Whole stamina units per tick, so both sides count the same integers.
     staminaSprint: Math.round(((d.stamina?.sprint ?? STAMINA_DEFAULT.sprint) * STAMINA_UNITS) / TICK_RATE),
     staminaRegen: Math.round(((d.stamina?.regen ?? STAMINA_DEFAULT.regen) * STAMINA_UNITS) / TICK_RATE),
@@ -680,7 +677,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       ark: "a creature's character, its status component and its entry",
       shelf: "creatures",
       must: [...BODY, "stats"],
-      may: ["skeleton", "turn", "strafe", "swimSpeed", "swimAccel", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss"],
+      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss"],
       slots: {
         body: mesh("must", "{mesh}", "box"),
         rig: { asset: "rig", need: "must", when: "skeleton", from: "{mesh}", fallback: ["rigid"] },
@@ -722,7 +719,6 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     // A slow walk may have a much faster sprint (Trike: 1.5 -> 6.075 m/s). This is a ratio, not an absolute speed cap.
     positive(d, "sprintMul", d.sprintMul, 8);
     if (!Number.isFinite(d.jumpSpeed) || d.jumpSpeed < 0 || d.jumpSpeed > 30) errors.push(`${d.id}: jumpSpeed must be between 0 and 30`);
-    if (d.swimAccel !== undefined) positive(d, "swimAccel", d.swimAccel, 120);
     if (d.swimSpeed !== undefined) positive(d, "swimSpeed", d.swimSpeed, 40);
     if (d.breach !== undefined && (!d.aquatic || !d.breach || typeof d.breach !== "object" || Array.isArray(d.breach))) errors.push(`${d.id}: breach needs an aquatic species and a settings block`);
     if (d.breach) {

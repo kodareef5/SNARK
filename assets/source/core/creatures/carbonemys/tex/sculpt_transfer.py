@@ -8,6 +8,7 @@ from scipy.spatial import cKDTree
 from PIL import Image
 
 from atlas_layout import SIZE, MOUTH_HEIGHT
+from normal_blocks import soften
 from paint import anatomy, layers, linear, reference_base, reference_colours, srgb, BOX
 
 
@@ -241,7 +242,7 @@ def bake(low, sculpt, uvs, frames, folder, size=SIZE, supersample=2):
         wear.append(Image.fromarray(a))
     output = {
         'base': reference_base(pigment, mask, reference_colours()),
-        'normal': picture((canvas[:, :, 6:9] * 127 + 128) / 255),
+        'normal': Image.fromarray(soften(picture((canvas[:, :, 6:9] * 127 + 128) / 255))),
         'packed': picture(canvas[:, :, 3:6]).resize((mask_size, mask_size), BOX),
         'mask': Image.fromarray(mask[:, :, :3]),
         'mask2': Image.fromarray(mask[:, :, 3:]),

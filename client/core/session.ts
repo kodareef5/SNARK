@@ -3,7 +3,7 @@ import { skateClock, skateWordMotion } from "../../shared/sim/skate-state.ts";
 import { makeBuildPreview, readBuildPreview } from "../../shared/net/build-preview.ts";
 import { PREDICTED_REACH } from "./map-first.ts";
 export { PREDICTED_REACH } from "./map-first.ts";
-import { Blockers, blockingReach, bodyBlocks, survivorKind } from "../../shared/sim/blockers.ts";
+import { Blockers, bodyBlocks, mostBlockingReach, survivorKind } from "../../shared/sim/blockers.ts";
 import "./fields-load.ts";
 import type { SessionFields } from "./fields-load.ts";
 import { chainedEmote, bedCarriesBody, emoteAt } from "../../shared/anim/emote.ts";
@@ -1892,11 +1892,7 @@ export class ClientSession {
     if (!v) return null;
     const reg = this.registry, list = this.blockers;
     list.clear();
-    if (this.blockReach < 0) {
-      let reach = 0;
-      for (let j = 0; j < reg.footRadius.length; j++) if (reg.footRadius[j]! > 0) reach = Math.max(reach, blockingReach(reg, j));
-      this.blockReach = reach;
-    }
+    if (this.blockReach < 0) this.blockReach = mostBlockingReach(reg);
     // The own body is not in its view: its team is the survivor's, which the server meets bodies by too.
     const own = this.driving >= 0 ? this.driving : handleIndex(this.ownHandle), team = this.tribe.team;
     // As the server gathers them (server/blocking.ts inView), with the own body's travel this tick.
