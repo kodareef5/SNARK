@@ -70,6 +70,7 @@ export class TribeBook {
     this.world.claims.addOwners(owners);
     for (const rec of this.records.byPid.values()) if (rec.team) owners.add(rec.team);
     this.world.trust.alliances.replace(this.store.alliances.memberships([...owners]));
+    if (previous !== stamp.revision) this.tribes.panel.refresh();
     this.seen = stamp;
     this.localVersion = this.tribes.version;
   }

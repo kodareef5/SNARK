@@ -5,7 +5,7 @@ import { ContainerVisit } from "./container-visit.ts";
 import { TAB_STATS, characterDock, inventoryDock } from "./bag-dock.ts";
 import type { UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { screenRows } from "./screen-rows.ts";
+import { SESSION_SCREENS, screenRows } from "./screen-rows.ts";
 import { buildWaiting, retried } from "./screens-load.ts";
 import { GameUi } from "./game-ui.ts";
 
@@ -98,6 +98,6 @@ export function playUi(load: () => Promise<typeof import("./bag-panels.ts")> = (
     });
   };
   const inventory = new WaitingInventory(request), character = new WaitingCharacter(request);
-  const ui = new GameUi(screenRows(() => character, () => inventory));
+  const ui = new GameUi(screenRows(() => character, () => inventory), SESSION_SCREENS);
   return ui;
 }

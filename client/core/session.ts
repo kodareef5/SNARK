@@ -76,6 +76,7 @@ import {
   RULE_THIRD_PERSON,
   MAX_TUNING_BYTES,
   OWN_TRIBE,
+  OWN_TRIBE_LOG,
   OWN_VOICE,
   CMD_CHAT,
   CMD_EMOTE,
@@ -192,6 +193,7 @@ import { F_PROP, GEAR_COUNT, GEAR_WORN, WORN_LENGTH } from "../../shared/sim/ent
 import { FootContacts, FootVehicles } from "../../shared/sim/foot-contact.ts";
 import { Inventory } from "../../shared/sim/items.ts";
 import type { Kept } from "./balls.ts";
+import { readTribe, readTribeLog, TribeState } from "./tribe.ts";
 import { readPins, type PinView } from "./pins.ts";
 import { readTalk, type TalkView } from "./talk.ts";
 import { V_COUNT, Vitals } from "../../shared/sim/vitals.ts";
@@ -785,7 +787,7 @@ export class ClientSession {
    * and invite is "" for none. Each `version` counts updates.
    */
   readonly voice = { slot: 0, token: new Uint8Array(TOKEN_BYTES), rights: 0, version: 0 };
-  readonly tribe = { team: 0, name: "", rank: 0, members: [] as { name: string; online: boolean; owner: boolean }[], invite: "", inviteBy: "", version: 0 };
+  readonly tribe = new TribeState();
   /** Each is a buff's content index and the tick it ends, or 0 for no end. */
   readonly buffs: { buff: number; until: number }[] = [];
   /** Predicted shots of its own body, oldest first. Shots.absorb empties it. */
@@ -2465,30 +2467,8 @@ export class ClientSession {
         s.voice.version++;
       },
     });
-    ownKinds.add({
-      kind: OWN_TRIBE,
-      read(s, r) {
-        const team = r.varint();
-        const name = r.string(MAX_NAME_BYTES * 3);
-        let rank = 0;
-        const members: { name: string; online: boolean; owner: boolean }[] = [];
-        if (name !== "") {
-          rank = r.u8();
-          for (let k = r.u8(); k > 0 && !r.overflow; k--) members.push({ name: r.string(MAX_NAME_BYTES * 3), online: r.bool(), owner: r.bool() });
-        }
-        const invite = r.string(MAX_NAME_BYTES * 3);
-        const inviteBy = invite !== "" ? r.string(MAX_NAME_BYTES * 3) : "";
-        if (r.overflow) return;
-        const t = s.tribe;
-        t.team = team;
-        t.name = name;
-        t.rank = rank;
-        t.members = members;
-        t.invite = invite;
-        t.inviteBy = inviteBy;
-        t.version++;
-      },
-    });
+    ownKinds.add({ kind: OWN_TRIBE, read: (s, r) => readTribe(s.tribe, r) });
+    ownKinds.add({ kind: OWN_TRIBE_LOG, read: (s, r) => readTribeLog(s.tribe, r) });
     ownKinds.add({
       kind: OWN_BUFFS,
       read(s, r) {

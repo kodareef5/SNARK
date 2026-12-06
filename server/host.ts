@@ -1,3 +1,4 @@
+import { tribePanelCommand } from "./tribe-panel.ts";
 import { SurvivorActivity } from "./survivor-activity.ts";
 import { bodyFields } from "../shared/sim/fields.ts";
 import { SurvivorIds, idText } from "./survivor-ids.ts";
@@ -16,7 +17,7 @@ import { CreatureContacts } from "./creature-combat.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
 
 import { withContent, type Registry } from "../shared/content/registry.ts";
-import { CHOOSE_ARRIVED, CHOOSE_DIED, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_NAME, CMD_OPEN, CMD_COMPANION, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
+import { CHOOSE_ARRIVED, CHOOSE_DIED, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_NAME, CMD_OPEN, CMD_COMPANION, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_TRIBE, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
 import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
@@ -1847,6 +1848,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   });
   const reoption = (): void => {
     const o = game.opts;
+    if (turned("SessionName")) tribes.panel.refresh();
     if (turned("TribeLogDiscord") && !rules.on("TribeLogDiscord")) tribeDiscord.clear();
     if (turned("ServerPassword")) o.password = rules.text("ServerPassword");
     if (turned("Duration")) o.motdSeconds = rules.num("Duration");
@@ -2429,8 +2431,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (c.state === SESSION_DEAD) c.why = cluster?.arriving.has(c.pid) ? CHOOSE_ARRIVED : beds.whyOf(c.pid);
     // One still making its survivor is told of when it has made it.
     if (c.pid !== 0) joined(c);
-    // Tribe member lists show who is online.
-    tribes.version++;
+    const rec = records.byPid.get(c.pid);
+    if (rec) tribes.panel.refresh(rec.team);
     // The Message setting separates its lines with a literal backslash and n.
     const name = rules.text("SessionName");
     if (name !== "") game.sendText(c, TEXT_MOTD, name);
@@ -2447,7 +2449,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (c.closed) activity.leave(c.pid);
     else activity.login(c.pid);
     bus.after(SESSION_PRESENCE, { pid: c.pid, connected: !c.closed });
-    tribes.version++;
+    const rec = records.byPid.get(c.pid);
+    if (rec) tribes.panel.refresh(rec.team);
     // The voice socket belonged to the old connection.
     voice.revoke(c);
   });
@@ -2455,7 +2458,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     activity.leave(c.pid);
     survivorLog.leave(c, c.left);
     bus.after(SESSION_LEAVE, { pid: c.pid, why: c.left });
-    tribes.version++;
+    const rec = records.byPid.get(c.pid);
+    if (rec) tribes.panel.refresh(rec.team);
     voice.revoke(c);
     moved(focus.get(c.id) ?? -1, -1);
     focus.delete(c.id);
@@ -2902,7 +2906,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   progression.onChange = (rec) => refreshBody(rec);
   addOwnCommands(own);
   addOwnState(own);
-  tribes.tell(game, (pid) => sessionOf(pid) !== null, (world, id) => cluster?.online.get(world)?.has(id) ?? false);
+  tribes.tell(game, pid => sessionOf(pid) !== null, (world, id) => cluster?.online.get(world)?.has(id) ?? false,
+    id => id === records.worldId ? rules.text("SessionName") || mapLabel(world.reg, world.mapId) : cluster?.serverName(id) ?? `world ${id}`);
   tellStation(game, records);
 
   function refreshInventories(): void {
@@ -3537,6 +3542,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       cluster?.stop();
     },
   };
+  game.handle(CMD_TRIBE, (c, r) => tribePanelCommand(host, c, r));
   game.handle(CMD_VEHICLE, (c, r) => vehicles.command(c, r));
   game.handle(CMD_CLOCK, (c, r) => creative.turn(c, r));
   game.handle(CMD_PLACE, (c, r, seq) => build.place(c, r, seq));

@@ -3,11 +3,13 @@
 
 import { expect, test } from "bun:test";
 import { Readers } from "../../client/core/readers.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { newScreenState, writeScreens, SHOW_VIDEO, NO_CHANNEL } from "../../shared/video/screen.ts";
-import { OWN_BUFFS, OWN_HELD, OWN_LOOK, OWN_MARKERS, OWN_PROGRESSION, OWN_RULES, OWN_SCREEN, OWN_SESSION, OWN_SLOTS, OWN_TRIBE, OWN_VITALS, OWN_VOICE, OWN_WEIGHT, OWN_XP, S_OWN, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { CMD_TRIBE, TRIBE_LOG, OWN_TRIBE_LOG, OWN_BUFFS, OWN_HELD, OWN_LOOK, OWN_MARKERS, OWN_PROGRESSION, OWN_RULES, OWN_SCREEN, OWN_SESSION, OWN_SLOTS, OWN_TRIBE, OWN_VITALS, OWN_VOICE, OWN_WEIGHT, OWN_XP, S_OWN, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { CH_RELIABLE } from "../../shared/net/transport.ts";
 import { Harness } from "../fixtures/net.ts";
+import { beat, keyAt, TestCluster, travel } from "../fixtures/cluster.ts";
 
 /** A kind no part of the game has. */
 const OWN_TEST = 200;
@@ -101,4 +103,122 @@ test("a session keeps what the server says its screens play", () => {
   h.client(ada)!.conn.send(CH_RELIABLE, new Uint8Array([S_OWN, OWN_SCREEN, ...w.bytes()]));
   h.run(60);
   expect(ada.screens).toEqual([{ manifest: "0123456789abcdef", show: SHOW_VIDEO, flags: 3, clip: 2, start: -450, next: 0, scene: -1, channel: NO_CHANNEL, epoch: 0, wall: 0 }]);
+});
+
+test("only the session watching a tribe log receives its newest forty lines", () => {
+  const h = new Harness({}, 1, 30);
+  const ada = h.join("ada"), bob = h.join("bob");
+  h.run(400);
+  const tribes = h.host.tribes;
+  const owner = h.host.records.byPid.get(h.client(ada)!.pid)!;
+  const member = h.host.records.byPid.get(h.client(bob)!.pid)!;
+  expect(tribes.create(owner, "Herons")).toBe("");
+  expect(tribes.invite(owner, member, true)).toBe("");
+  expect(tribes.accept(member)).toBe("");
+  const adaSent = ownSent(h, 0), bobSent = ownSent(h, 1);
+  const logs = (sent: number[][]) => sent.filter(m => m[0] === OWN_TRIBE_LOG);
+  const watch = (on: boolean) => ada.command(CMD_TRIBE, w => { w.u8(TRIBE_LOG); w.bool(on); });
+  const lines = Array.from({ length: 41 }, (_, i) => `${i} ${"河".repeat(156)}`);
+  for (const text of lines) tribes.writeLog(owner.team, text);
+  h.run(100);
+  expect(logs(adaSent)).toHaveLength(0);
+  watch(true);
+  h.run(100);
+  expect(logs(adaSent)).toHaveLength(1);
+  expect(ada.tribe.log.map(l => l.text)).toEqual(lines.slice(1).reverse());
+  tribes.writeLog(owner.team, "The gate opened.");
+  h.run(100);
+  expect(ada.tribe.log[0]?.text).toBe("The gate opened.");
+  watch(false);
+  h.run(100);
+  tribes.writeLog(owner.team, "The gate closed.");
+  h.run(100);
+  expect(logs(adaSent)).toHaveLength(2);
+  expect(logs(bobSent)).toHaveLength(0);
+  watch(true);
+  h.run(100);
+  expect(ada.tribe.log[0]?.text).toBe("The gate closed.");
+  h.say(ada, "tribe leave");
+  h.say(ada, "tribe create Owls");
+  expect(logs(adaSent)).toHaveLength(3);
+  expect(ada.tribe.log).toEqual([]);
+});
+
+test("setting a webhook changes just one bit in the tribe packet", () => {
+  const h = new Harness({}, 1, 30);
+  const ada = h.join("ada");
+  h.run(400);
+  const sent = ownSent(h, 0);
+  h.say(ada, "tribe create Herons");
+  const before = sent.findLast(m => m[0] === OWN_TRIBE)!;
+  const url = "https://discord.com/api/webhooks/123456789012345678/" + "Ab9_xY-".repeat(10);
+  h.say(ada, "tribe discord " + url);
+  const after = sent.findLast(m => m[0] === OWN_TRIBE)!;
+  expect(ada.tribe.discord).toBe(true);
+  expect(after.length).toBe(before.length);
+  const changed = after.map((byte, i) => byte ^ before[i]!).filter(bits => bits !== 0);
+  expect(changed).toHaveLength(1);
+  expect(changed[0]! & (changed[0]! - 1)).toBe(0);
+});
+
+test("tribes receive their own changes and only owners receive offers", () => {
+  const h = new Harness({}, 1, 30);
+  const ada = h.join("ada"), bob = h.join("bob"), cy = h.join("cy");
+  h.run(400);
+  const tribes = h.host.tribes;
+  const record = (session: typeof ada) => h.host.records.byPid.get(h.client(session)!.pid)!;
+  h.say(ada, "tribe create Herons");
+  h.say(bob, "tribe create Owls");
+  expect(tribes.invite(record(bob), record(cy), true)).toBe("");
+  expect(tribes.accept(record(cy))).toBe("");
+  h.run(100);
+  const sent = ownSent(h, 0);
+  h.say(bob, "tribe name Raptors");
+  h.world.tick += 5 * TICK_RATE;
+  h.run(100);
+  expect(sent.filter(m => m[0] === OWN_TRIBE)).toHaveLength(0);
+  h.say(ada, "alliance propose Raptors as Flock");
+  expect(ada.tribe.offers).toEqual([{ incoming: false, team: bob.tribe.team, tribe: "Raptors", alliance: 0, name: "Flock" }]);
+  expect(bob.tribe.offers).toEqual([{ incoming: true, team: ada.tribe.team, tribe: "Herons", alliance: 0, name: "Flock" }]);
+  expect(cy.tribe.offers).toEqual([]);
+  h.say(bob, "alliance accept Herons");
+  expect(cy.tribe.alliances[0]?.tribes.toSorted()).toEqual(["Herons", "Raptors"]);
+  expect(cy.tribe.alliances[0]?.name).toBe("Flock");
+  expect(ada.tribe.offers).toEqual([]);
+});
+
+test("the tribe roster shows a traveller's world and connection there", () => {
+  const cluster = new TestCluster();
+  const clock = { ms: Date.now() };
+  const island = cluster.server("Island", "roster", clock);
+  const valley = cluster.server("Valley", "roster", clock);
+  try {
+    const ada = cluster.survivor(island, "ada"), bob = cluster.survivor(island, "bob");
+    const { h } = island, tribes = h.host.tribes;
+    h.host.setSetting("MaxNumberOfPlayersInTribe", "6");
+    expect(tribes.create(ada.me, "Herons")).toBe("");
+    expect(tribes.invite(ada.me, bob.me, true)).toBe("");
+    expect(tribes.accept(bob.me)).toBe("");
+    const ticket = travel(island, bob.session, valley.world);
+    expect(ticket).toBeInstanceOf(Uint8Array);
+    const there = valley.h.join("bob", {}, { key: keyAt("bob", valley.world), ticket: ticket as Uint8Array });
+    valley.h.run(400);
+    beat(valley, island);
+    h.run(100);
+    const panel = ada.session.tribe;
+    expect([panel.count, panel.cap]).toEqual([2, 6]);
+    expect(panel.members).toEqual([
+      { name: "ada", world: "Island", owner: true, online: true },
+      { name: "bob", world: "Valley", owner: false, online: true },
+    ]);
+    there.close();
+    valley.h.run(100);
+    beat(valley, island);
+    h.run(100);
+    expect(panel.members[1]?.online).toBe(false);
+  } finally {
+    island.h.host.shutdown();
+    valley.h.host.shutdown();
+    cluster.cleanup();
+  }
 });

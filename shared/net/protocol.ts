@@ -622,6 +622,9 @@ export const CMD_ION = command();
 export const CMD_PLAY = command();
 export const PLAY_LOOSE = 0;
 export const PLAY_PLAY = 1;
+/** A tribe action uses a TRIBE_ op byte. KICK carries the roster varint and member index u8. */
+export const CMD_TRIBE = command();
+export const TRIBE_FOUND = 0, TRIBE_INVITE = 1, TRIBE_ACCEPT = 2, TRIBE_DECLINE = 3, TRIBE_LEAVE = 4, TRIBE_KICK = 5, TRIBE_RENAME = 6, TRIBE_LOG = 7, TRIBE_DISCORD = 8, TRIBE_DISCORD_TEST = 9, TRIBE_ALLY_PROPOSE = 10, TRIBE_ALLY_ACCEPT = 11, TRIBE_ALLY_DECLINE = 12, TRIBE_ALLY_LEAVE = 13;
 /** Chunks from its own within which a client says what it kept: the server's structRadius and the one more it lets go at. */
 export const HAVE_REACH = 4;
 export const SPOT_TICKS = 1800;
@@ -780,11 +783,11 @@ export const RULE_SURVIVORS_PASS = ruleFlag();
 export const RULE_SEARCH_STREET = ruleFlag();
 export const RULE_SEARCH_WRECKS = ruleFlag();
 export const RULE_PVE = ruleFlag();
-/**
- * team varint, tribe name string (empty for a survivor alone, and then rank and members are absent), rank u8, members (count
- * u8, then per member: name string, online 1 bit, owner 1 bit). Then a pending invitation: tribe name string (empty for
- * none) and, if there is one, the inviter's name string.
- */
+/** Team varint and name string. A named tribe adds rank u8 and members (count u8, then name string, online bit, owner bit).
+ * Cap, cluster count and roster number are varints. World names (count u8, strings) precede one world index u8 per member.
+ * Alliances (count u8, at most 32) give id varint, name string, tribe count varint and tribe name strings.
+ * Offers (count varint) give incoming bit, other team varint, other tribe name string, alliance id varint and name string.
+ * A webhook bit precedes the inviting tribe name string (empty for none) and, if invited, the inviter name string. */
 export const OWN_TRIBE = ownKind();
 /** What the session needs to open the voice socket: speaker number u16, token (8 bytes), permissions u8 (bit 0: speak). */
 export const OWN_VOICE = ownKind();
@@ -867,6 +870,8 @@ export const OWN_EYE = ownKind();
  * of their maximum (thousandths, 10 bits each). Sent as play starts and ends, and as a share changes, five a second at most.
  */
 export const OWN_PLAY = ownKind();
+/** The watched tribe log gives its newest lines first (count u8, at most 40, then tick u32 and text string per line). */
+export const OWN_TRIBE_LOG = ownKind();
 
 export const MARKER_DEATH = 1;
 
@@ -969,6 +974,7 @@ export const TEXT_ALLIANCE = 6;
 /** Both in characters. */
 export const MAX_CHAT_CHARS = 120;
 export const MAX_TRIBE_NAME = 24;
+export const TRIBE_INVITE_RANGE = 8;
 
 /**
  * The snapshot input margin when no input has arrived yet. The client must not steer its clock by it. A margin is the

@@ -40,6 +40,7 @@ const HELP: readonly string[] = [
   "V changes the view, O opens Settings, I the inventory, M the corner map (Shift+M the whole map), F3 diagnostics.",
   "F2 or , opens the field menus and F4 or ; the actions: arrows browse, Enter chooses, Escape goes back.",
   "Hold N (or the middle button) to raise the helmet's visor: the wheel zooms it, a tap of N changes its view (plain, night, heat).",
+  "\\ opens Tribe. Tab and arrows reach every action. Enter chooses or saves a field. Escape backs out.",
   "E talks to a person in the street: 1 to 4 answer, and E or Escape says goodbye.",
 ];
 const HELP_TICKS = 20 * 30;

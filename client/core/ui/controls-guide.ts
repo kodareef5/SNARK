@@ -6,6 +6,7 @@ export const CONTROL_GROUPS=["Move","Combat","World","Build","Flight","Menus","S
 export interface Binding { title: string; detail: string; group: number }
 const b=(group:number,title:string,detail=""):Binding=>({group,title,detail});
 const FIELD_KEYS: Readonly<Record<string,Binding>>={
+  Backslash:b(5,"Tribe","Open the roster, alliances and log. Tab or arrows move, Enter selects or saves, and Escape backs out."),
   F2:b(5,"Field menus","Browse destinations with the arrow keys and open one with Enter. Comma does the same."),
   Comma:b(5,"Field menus","As F2, where the F keys need Fn."),
   F3:b(5,"Diagnostics","Show frame rate and coordinates. Shift+F3 opens the debug drawer."),

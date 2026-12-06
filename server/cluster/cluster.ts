@@ -284,6 +284,7 @@ export class Cluster {
     for (const a of this.livePeers()) {
       if (Array.isArray(a.online)) this.online.set(a.world, new Set(a.online));
     }
+    this.ctx?.tribes.panel.refresh();
   }
 
   private livePeers(): Announcement[] {

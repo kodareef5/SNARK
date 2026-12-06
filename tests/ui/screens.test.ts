@@ -14,6 +14,8 @@ import { flatWorld } from "../fixtures/world.ts";
 import { CHOOSE_DIED, RESULT_DENIED, SESSION_ALIVE, SESSION_CREATING, SESSION_DEAD } from "../../shared/net/protocol.ts";
 import { KEY_TRAVEL_BUTTON, type TravelScreen } from "../../client/core/ui/travel.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
+import { cueKey } from "../../shared/sound/cues.ts";
+import { SESSION_SCREENS } from "../../client/core/ui/screen-rows.ts";
 import { K_BUTTON, K_INPUT, K_SLIDER, baseKey } from "../../client/core/ui/nodes.ts";
 import { KEY_SETTINGS_PARTS, KEY_SETTINGS_TAB, SETTING_GROUPS, type SettingsTab } from "../../client/core/ui/settings.ts";
 import { INPUT_SETTINGS } from "../../client/core/ui/settings-input.ts";
@@ -580,4 +582,12 @@ test("a field on a settings tab of another file types: the menu lets its keys th
   } finally {
     groups.pop();
   }
+});
+
+test("every screen a key opens among the bag's has its open and close sounds", () => {
+  // Screens a session adds as it starts (the tribe's) and the rest.
+  const keyed = [...new Ui().screens, ...SESSION_SCREENS.map((make) => make())].filter((s) => s.hotkey && s.group === "bag");
+  expect(keyed.map((s) => s.name)).toContain("tribe");
+  // The bag's screens play screen/<sound or name>/open as they open; a cue that is not listed throws there.
+  for (const s of keyed) for (const end of ["open", "close"]) expect(() => cueKey(`screen/${s.sound ?? s.name}/${end}`)).not.toThrow();
 });

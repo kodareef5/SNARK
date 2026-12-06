@@ -7,7 +7,8 @@ import { MapScreen } from "./screens.ts";
 import { playScreens } from "./screens-load.ts";
 import { StructMenu } from "./structure.ts";
 import { TravelScreen } from "./travel.ts";
+import { TribePanel } from "./tribe-panel.ts";
 
-export const PLAY_SCREENS = { EmoteMenu, MapScreen, NamePanel, StructMenu, TravelScreen };
+export const PLAY_SCREENS = { EmoteMenu, MapScreen, NamePanel, StructMenu, TravelScreen, TribePanel };
 
 playScreens.code = PLAY_SCREENS;

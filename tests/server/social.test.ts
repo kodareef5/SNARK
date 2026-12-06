@@ -5,10 +5,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ClientSession } from "../../client/core/session.ts";
+import { mapLabel } from "../../server/cluster/cluster.ts";
+import type { BitWriter } from "../../shared/net/codec.ts";
 import { LOCAL_RANGE, cleanChat } from "../../server/chat.ts";
 import type { Source } from "../../server/combat.ts";
 import { INVITE_TICKS, RANK_MEMBER, RANK_OWNER, REL_NONE, REL_OTHER, REL_SAME } from "../../server/tribes.ts";
-import { CMD_CHAT, MAX_CHAT_CHARS, RESULT_BUSY, RESULT_DENIED, RESULT_INVALID, RESULT_OK, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../../shared/net/protocol.ts";
+import { CMD_CHAT, CMD_TRIBE, MAX_CHAT_CHARS, RESULT_BUSY, RESULT_DENIED, RESULT_INVALID, RESULT_OK, RESULT_STALE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE, TRIBE_ACCEPT, TRIBE_ALLY_ACCEPT, TRIBE_ALLY_DECLINE, TRIBE_ALLY_LEAVE, TRIBE_ALLY_PROPOSE, TRIBE_DECLINE, TRIBE_DISCORD, TRIBE_DISCORD_TEST, TRIBE_FOUND, TRIBE_INVITE, TRIBE_KICK, TRIBE_LEAVE, TRIBE_RENAME } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { DMG_EXPLOSIVE, DMG_PIERCE } from "../../shared/sim/damage.ts";
 import { ZONE_TORSO } from "../../shared/anim/human.ts";
@@ -60,6 +62,7 @@ const heard = (s: ClientSession, channel: number, from = 0): string[] =>
 test("a tribe: founded, joined face to face with everything the joiner owns, safe from its own, left with nothing, and passed on", () => {
   const { h, sessions, at, rec } = gather(["ada", "bob", "cy"]);
   const [ada, bob, cy] = sessions as [ClientSession, ClientSession, ClientSession];
+  const world = mapLabel(h.reg, h.world.mapId);
   const tribes = h.host.tribes;
   const structs = h.world.structs;
   const [ra, rb, rc] = [rec(ada), rec(bob), rec(cy)];
@@ -89,7 +92,7 @@ test("a tribe: founded, joined face to face with everything the joiner owns, saf
   expect([ra.team, ra.rank]).toEqual([ta, RANK_OWNER]);
   expect(h.say(ada, "tribe create Another")[0]).toContain("in a tribe already");
   expect([ada.tribe.name, ada.tribe.rank]).toEqual(["Night Shift", RANK_OWNER]);
-  expect(ada.tribe.members).toEqual([{ name: "ada", online: true, owner: true }]);
+  expect(ada.tribe.members).toEqual([{ name: "ada", world, online: true, owner: true }]);
 
   expect(h.say(bob, "tribe invite ada")[0]).toContain("you are not in a tribe");
   expect(h.say(ada, "tribe invite nobody")[0]).toContain('nobody called "nobody" is here');
@@ -121,7 +124,7 @@ test("a tribe: founded, joined face to face with everything the joiner owns, saf
   for (const s of [ada, bob]) {
     expect(s.tribe.name).toBe("Night Shift");
     expect(s.tribe.team).toBe(ta);
-    expect(s.tribe.members).toEqual([{ name: "ada", online: true, owner: true }, { name: "bob", online: true, owner: false }]);
+    expect(s.tribe.members).toEqual([{ name: "ada", world, online: true, owner: true }, { name: "bob", world, online: true, owner: false }]);
   }
   expect(bob.tribe.rank).toBe(RANK_MEMBER);
   expect(h.say(ada, "tribe")).toEqual(["Night Shift: 2 members", "  ada  owner", "  bob"]);
@@ -174,7 +177,7 @@ test("a tribe: founded, joined face to face with everything the joiner owns, saf
 
   bob.close();
   h.run(300);
-  expect(ada.tribe.members[1]).toEqual({ name: "bob", online: false, owner: false });
+  expect(ada.tribe.members[1]).toEqual({ name: "bob", world, online: false, owner: false });
   expect(h.say(ada, "tribe")[2]).toBe("  bob  away");
   const bob2 = h.join("bob");
   h.run(600);
@@ -200,7 +203,7 @@ test("a tribe: founded, joined face to face with everything the joiner owns, saf
   expect(h.say(ada, "tribe leave")[0]).toBe("You left Day Shift. What you had there stays with the tribe.");
   expect(ra.team).not.toBe(ta);
   expect([tribes.byId.get(ta)!.owner, rb.rank, rb.team]).toEqual([rb.pid, RANK_OWNER, ta]);
-  expect(bob2.tribe.members).toEqual([{ name: "bob", online: true, owner: true }]);
+  expect(bob2.tribe.members).toEqual([{ name: "bob", world, online: true, owner: true }]);
   expect(heard(bob2, TEXT_NOTICE).slice(-2)).toEqual(["Day Shift is yours now.", "ada left Day Shift."]);
   expect(ada.tribe.name).toBe("");
   expect(h.say(ada, "tribe leave")[0]).toBe("you are not in a tribe");
@@ -212,9 +215,90 @@ test("a tribe: founded, joined face to face with everything the joiner owns, saf
   expect(h.host.items.audit()).toEqual([]);
 });
 
+function panel(h: Harness, session: ClientSession, op: number, body?: (w: BitWriter) => void) {
+  let code = -1;
+  const from = session.logVersion;
+  session.onResult = (_seq, value) => { code = value; };
+  session.command(CMD_TRIBE, w => {
+    w.u8(op);
+    body?.(w);
+  });
+  h.run(300);
+  return [code, heard(session, TEXT_NOTICE, from).at(-1)];
+}
+
+test("the panel gives the console's tribe replies and refuses an old roster", () => {
+  const { h, sessions, at } = gather(["ada", "bob", "cy"]);
+  const [ada, bob, cy] = sessions as [ClientSession, ClientSession, ClientSession];
+  expect(panel(h, ada, TRIBE_FOUND, w => w.string("Night Shift"))).toEqual([
+    RESULT_OK, "You founded Night Shift. Everything you own is the tribe's.",
+  ]);
+  expect(panel(h, ada, TRIBE_FOUND, w => w.string("Another"))).toEqual([
+    RESULT_DENIED, h.say(ada, "tribe create Another")[0],
+  ]);
+  h.say(bob, `tp ${at.x} ${at.z + 12}`);
+  expect(panel(h, ada, TRIBE_INVITE, w => w.varint(h.ent(bob) + 1))[1]).toBe(h.say(ada, "tribe invite bob")[0]);
+  h.say(bob, `tp ${at.x} ${at.z + APART}`);
+  expect(panel(h, ada, TRIBE_INVITE, w => w.varint(h.ent(bob) + 1))).toEqual([RESULT_OK, "You invited bob."]);
+  expect(panel(h, bob, TRIBE_DECLINE)).toEqual([RESULT_OK, "You declined."]);
+  h.say(ada, "tribe invite bob");
+  expect(panel(h, bob, TRIBE_ACCEPT)).toEqual([RESULT_OK, "You joined Night Shift. Everything you owned is the tribe's."]);
+  expect(panel(h, bob, TRIBE_RENAME, w => w.string("Mine"))).toEqual([RESULT_DENIED, h.say(bob, "tribe name Mine")[0]]);
+  expect(panel(h, ada, TRIBE_RENAME, w => w.string("Day Shift"))).toEqual([RESULT_OK, "The tribe is now Day Shift."]);
+  h.say(ada, "tribe invite cy");
+  h.say(cy, "tribe accept");
+  const old = ada.tribe.roster;
+  h.say(bob, "tribe leave");
+  const kick = (number: number) => panel(h, ada, TRIBE_KICK, w => { w.varint(number); w.u8(1); });
+  expect(kick(old)).toEqual([RESULT_STALE, "The tribe roster changed. Choose a member again."]);
+  expect(cy.tribe.name).toBe("Day Shift");
+  expect(kick(ada.tribe.roster)).toEqual([RESULT_OK, "cy is out of the tribe."]);
+  expect(cy.tribe.name).toBe("");
+  expect(panel(h, ada, TRIBE_LEAVE)).toEqual([RESULT_OK, "You left Day Shift. What you had there stays with the tribe."]);
+});
+
+test("panel alliance offers reach the other owner and carry the chosen group", () => {
+  const { h, sessions, at } = gather(["ada", "bob", "cy"]);
+  const [ada, bob, cy] = sessions as [ClientSession, ClientSession, ClientSession];
+  h.say(ada, "tribe create Raptors");
+  h.say(bob, "tribe create Herons");
+  h.say(cy, "tribe create Owls");
+  h.say(bob, `tp ${at.x} ${at.z + 16}`);
+  const offer = (to: ClientSession, group: number, name: string) => panel(h, ada, TRIBE_ALLY_PROPOSE, w => {
+    w.varint(h.ent(to) + 1);
+    w.varint(group);
+    w.string(name);
+  });
+  const by = (w: BitWriter) => w.varint(ada.tribe.team);
+  expect(offer(bob, 0, "River Watch")).toEqual([RESULT_OK, "You invited Herons to form River Watch."]);
+  expect(panel(h, bob, TRIBE_ALLY_DECLINE, by)).toEqual([RESULT_OK, "You declined the offer from Raptors."]);
+  offer(bob, 0, "River Watch");
+  expect(panel(h, bob, TRIBE_ALLY_ACCEPT, by)).toEqual([RESULT_OK, "Raptors and Herons formed the alliance River Watch."]);
+  const group = h.host.tribes.book!.alliances.of(ada.tribe.team)[0]!.id;
+  expect(offer(cy, group, "")).toEqual([RESULT_OK, "You invited Owls to join River Watch."]);
+  expect(panel(h, cy, TRIBE_ALLY_ACCEPT, by)).toEqual([RESULT_OK, "Owls joined River Watch."]);
+  expect(panel(h, cy, TRIBE_ALLY_LEAVE, w => w.varint(group))).toEqual([RESULT_OK, "Owls left River Watch."]);
+});
+
+test("panel webhook changes need the owner and keep the address out of replies", () => {
+  const { h, sessions } = gather(["ada", "bob"]);
+  const [ada, bob] = sessions as [ClientSession, ClientSession];
+  h.say(ada, "tribe create Raptors");
+  h.say(ada, "tribe invite bob");
+  h.say(bob, "tribe accept");
+  const url = "https://discord.com/api/webhooks/1234567890/sample";
+  expect(panel(h, bob, TRIBE_DISCORD, w => w.string(url))).toEqual([RESULT_DENIED, h.say(bob, "tribe discord off")[0]]);
+  expect(panel(h, ada, TRIBE_DISCORD, w => w.string(url))).toEqual([RESULT_OK, "The tribe log now goes to Discord."]);
+  expect(panel(h, ada, TRIBE_DISCORD)).toEqual([RESULT_INVALID, undefined]);
+  expect(panel(h, ada, TRIBE_DISCORD_TEST)).toEqual([RESULT_OK, "The tribe log has queued a test for Discord."]);
+  expect(panel(h, ada, TRIBE_DISCORD, w => w.string(""))).toEqual([RESULT_OK, "The tribe log's Discord webhook is off."]);
+  expect(panel(h, ada, TRIBE_DISCORD_TEST)).toEqual([RESULT_DENIED, h.say(ada, "tribe discord test")[0]]);
+});
+
 test("each member is sent the whole roster of a tribe of a hundred and fifty, not its first hundred; the wire holds 255", () => {
   const { h, sessions, rec } = gather(["ada"]);
   const ada = sessions[0]!;
+  const world = mapLabel(h.reg, h.world.mapId);
   h.say(ada, "tribe create Crowd");
   const me = rec(ada);
   const tribe = h.host.tribes.of(me)!;
@@ -223,13 +307,13 @@ test("each member is sent the whole roster of a tribe of a hundred and fifty, no
     member.team = tribe.id;
     tribe.members.push(member.pid);
   }
-  h.host.tribes.version++;
+  h.host.tribes.panel.refresh(tribe.id);
   h.run(300);
   expect([ada.tribe.name, ada.tribe.members.length]).toEqual(["Crowd", 150]);
-  expect([ada.tribe.members[0], ada.tribe.members[149]]).toEqual([{ name: "ada", online: true, owner: true }, { name: "member149", online: false, owner: false }]);
+  expect([ada.tribe.members[0], ada.tribe.members[149]]).toEqual([{ name: "ada", world, online: true, owner: true }, { name: "member149", world, online: false, owner: false }]);
   // The count is one byte on the wire, so a tribe of three hundred is sent as its first 255, whole.
   for (let k = 150; k < 300; k++) tribe.members.push(h.host.records.create(me.kind, `member${k}`).pid);
-  h.host.tribes.version++;
+  h.host.tribes.panel.refresh(tribe.id);
   h.run(300);
   expect([ada.tribe.name, ada.tribe.members.length, ada.tribe.members[254]!.name]).toEqual(["Crowd", 255, "member254"]);
 });
@@ -259,8 +343,9 @@ test("tribes are part of the world: a restart keeps who is in which, whose it is
   const cy2 = h.join("cy");
   const ada2 = h.join("ada");
   h.run(600);
+  const world = mapLabel(h.reg, h.world.mapId);
   expect(cy2.tribe.name).toBe("The Long Table");
-  expect(cy2.tribe.members).toEqual([{ name: "bob", online: false, owner: true }, { name: "cy", online: true, owner: false }]);
+  expect(cy2.tribe.members).toEqual([{ name: "bob", world, online: false, owner: true }, { name: "cy", world, online: true, owner: false }]);
   expect([ada2.tribe.name, ada2.tribe.team]).toEqual(["", alone]);
   h.host.shutdown();
 });

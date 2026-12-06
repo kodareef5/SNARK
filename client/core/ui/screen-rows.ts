@@ -17,6 +17,10 @@ import { NamePrompt } from "./tame.ts";
 import { StructBase } from "./structure-base.ts";
 import { TalkPanel } from "./talk.ts";
 import { TravelBase } from "./travel-base.ts";
+import { TribeBase } from "./tribe-base.ts";
+
+/** These screens join the list when the interface has a player session. */
+export const SESSION_SCREENS: readonly ScreenRow[] = [() => new TribeBase()];
 
 export function screenRows(character: ScreenRow, inventory: ScreenRow): readonly ScreenRow[] {
   return [

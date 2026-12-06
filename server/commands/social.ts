@@ -1,7 +1,7 @@
 // Tribe and mute commands.
 
 import { EMOTES, EMOTE_NUMBER, emoteOf } from "../../shared/anim/emotes.ts";
-import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_OK } from "../../shared/net/protocol.ts";
+import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_OK, TRIBE_ACCEPT, TRIBE_DECLINE, TRIBE_DISCORD, TRIBE_DISCORD_TEST, TRIBE_FOUND, TRIBE_INVITE, TRIBE_KICK, TRIBE_LEAVE, TRIBE_RENAME } from "../../shared/net/protocol.ts";
 import type { Console, ConsoleCommand } from "../console.ts";
 import { EMOTE_JOIN, EMOTE_PLAY, EMOTE_STOP } from "../emote.ts";
 import type { Client } from "../game.ts";
@@ -9,46 +9,13 @@ import type { Host } from "../host.ts";
 import { NAME_UNCLEAR, meant } from "../names.ts";
 import { heldTags } from "../permissions/chat-tags.ts";
 import type { EntityRecord } from "../records.ts";
-import { idText } from "../survivor-ids.ts";
-import { maskedWebhook } from "../tribe-discord.ts";
-import { INVITE_RANGE } from "../tribes.ts";
+import { tribeAction } from "../tribe-panel.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { allianceCommand } from "./alliance.ts";
 
 const needsSurvivor = "this needs a survivor; you have none right now";
 /** Lines of a tribe's log that `tribe log` shows, the newest. */
 const LOG_SHOWN = 20;
-
-function discordLog(host: Host, rec: EntityRecord, arg: string): string {
-  if (!host.tribes.of(rec)) return "You are not in a tribe.";
-  const store = host.tribes.book!;
-  const team = rec.team;
-  const owner = idText(rec);
-  const denied = "Only the tribe's owner can do that.";
-  try {
-    const current = store.hook(team)?.webhook ?? "";
-    if (!arg) {
-      const masked = maskedWebhook(current);
-      return masked ? `The tribe log's Discord webhook is ${masked}.` : "The tribe has no Discord webhook.";
-    }
-    if (!owner || store.row(team)?.owner_id !== owner) return denied;
-    const off = arg.toLowerCase() === "off";
-    if (!off && !host.rules.on("TribeLogDiscord")) return "This world has turned off tribe logs to Discord.";
-    if (arg.toLowerCase() === "test") {
-      if (!current) return "The tribe has no Discord webhook.";
-      host.tribeDiscord.enqueue(team, "This is a test of the tribe log.");
-      return "The tribe log has queued a test for Discord.";
-    }
-    if (!off && !maskedWebhook(arg)) return "Give a Discord webhook URL.";
-    if (!store.setHook(team, owner, off ? "" : arg)) return denied;
-    if (off || arg !== current) host.tribeDiscord.forget(team);
-    if (off) return "The tribe log's Discord webhook is off.";
-    host.tribes.writeLog(team, `${rec.name} sent the tribe log to Discord.`);
-    return "The tribe log now goes to Discord.";
-  } catch {
-    return "The tribe's Discord webhook could not be read or changed just now.";
-  }
-}
 
 function survivorOf(host: Host, c: Client | null): EntityRecord | null {
   return c ? (host.records.byPid.get(c.pid) ?? null) : null;
@@ -121,38 +88,29 @@ export function addSocialCommands(con: Console): void {
             if (invite) out.push(`${invite.by} has invited you to join ${invite.tribe.name}: "tribe accept" or "tribe decline".`);
             return out.join("\n");
           }
-          case "create": {
-            const wrong = tribes.create(rec, rest);
-            return wrong || `You founded ${tribes.of(rec)!.name}. Everything you own is the tribe's.`;
-          }
+          case "create":
+          case "found":
+            return tribeAction(host, ctx.client, { op: TRIBE_FOUND, name: rest })[1];
           case "invite": {
             const to = sessionNamed(host, rest);
             if (to === NAME_UNCLEAR) return `more than one survivor here could be "${rest}"; give the name exactly`;
-            const target = survivorOf(host, to);
-            if (!to || !target || to.ent < 0) return `nobody called "${rest}" is here`;
-            const c = ctx.client;
-            const dx = to.body.x - c.body.x;
-            const dy = to.body.y - c.body.y;
-            const dz = to.body.z - c.body.z;
-            const near = c.ent >= 0 && dx * dx + dy * dy + dz * dz <= INVITE_RANGE * INVITE_RANGE;
-            return tribes.invite(rec, target, near) || `You invited ${target.name}.`;
+            if (!to || to.ent < 0 || !host.records.byPid.has(to.pid)) return `nobody called "${rest}" is here`;
+            return tribeAction(host, ctx.client, { op: TRIBE_INVITE, entity: to.ent })[1];
           }
-          case "accept": {
-            const wrong = tribes.accept(rec);
-            return wrong || `You joined ${tribes.of(rec)!.name}. Everything you owned is the tribe's.`;
-          }
+          case "accept":
+            return tribeAction(host, ctx.client, { op: TRIBE_ACCEPT })[1];
           case "decline":
-            return tribes.decline(rec) || "You declined.";
-          case "leave": {
-            const name = tribes.of(rec)?.name;
-            return tribes.leave(rec) || `You left ${name}. What you had there stays with the tribe.`;
-          }
+            return tribeAction(host, ctx.client, { op: TRIBE_DECLINE })[1];
+          case "leave":
+            return tribeAction(host, ctx.client, { op: TRIBE_LEAVE })[1];
           case "kick":
-            return tribes.kick(rec, rest) || `${rest} is out of the tribe.`;
+            return tribeAction(host, ctx.client, { op: TRIBE_KICK, name: rest })[1];
           case "name":
-            return tribes.rename(rec, rest) || `The tribe is now ${tribes.of(rec)!.name}.`;
+          case "rename":
+            return tribeAction(host, ctx.client, { op: TRIBE_RENAME, name: rest })[1];
           case "discord":
-            return discordLog(host, rec, rest);
+            if (rest.toLowerCase() === "test") return tribeAction(host, ctx.client, { op: TRIBE_DISCORD_TEST })[1];
+            return tribeAction(host, ctx.client, { op: TRIBE_DISCORD, url: rest.toLowerCase() === "off" ? "" : rest || null })[1];
           case "log": {
             if (!tribes.of(rec)) return "You are in no tribe, so there is no log.";
             const lines = tribes.logOf(rec.team).slice(-LOG_SHOWN);

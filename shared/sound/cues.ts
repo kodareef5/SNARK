@@ -23,7 +23,7 @@ export const VARIANTS: Readonly<Record<string, readonly string[]>> = {
   biome: ["beach", "jungle", "grass"],
   time: ["day", "night"],
   order: ["follow", "stay", "attack", "all"],
-  screen: ["inventory", "map", "character", "options", "station", "structure", "tame", "chat"],
+  screen: ["inventory", "map", "character", "options", "station", "structure", "tame", "chat", "tribe"],
   road: ["asphalt", "gravel", "dirt", "grass", "mud", "sand"],
   revs: ["idle", "low", "mid", "high"],
 };

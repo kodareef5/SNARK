@@ -1,10 +1,11 @@
 // Everything ownable carries one team number. A survivor alone is a team of one, and a tribe takes its founder's
 // team as its own. The world keeps its rules for owners and allies in Trust.
 
+import { TRIBE_OWNER_RANK as RANK_OWNER } from "../shared/tribe.ts";
 import { NO_BUS, event, type Bus } from "./events/bus.ts";
 import type { Rules } from "./settings/rules.ts";
 import { TICK_RATE } from "../shared/coords.ts";
-import { MAX_TRIBE_NAME, OWN_TRIBE } from "../shared/net/protocol.ts";
+import { MAX_TRIBE_NAME } from "../shared/net/protocol.ts";
 import { NAME_UNCLEAR, meant } from "./names.ts";
 import type { GameServer } from "./game.ts";
 import type { EntityRecord, Records } from "./records.ts";
@@ -12,24 +13,22 @@ import type { ServerWorld } from "./world.ts";
 import { idText } from "./survivor-ids.ts";
 import type { TribeRow, TribeStore } from "./tribe-store.ts";
 import type { AllianceLog } from "./alliance-store.ts";
+import { TribeState } from "./tribe-state.ts";
 
 /** Worldless callers have no alliances. Server callers ask their world's Trust. */
 export { sameTribe as friendly } from "../shared/tribe.ts";
 export { REL_NONE, REL_SAME, REL_OTHER, REL_ALLY } from "./trust.ts";
 
-/** The count is one byte on the wire. A larger tribe sends only its first members. */
-const MAX_MEMBERS_SENT = 255;
-
 /** 1 is reserved for an admin rank. */
 export const RANK_MEMBER = 0;
-export const RANK_OWNER = 2;
+export { RANK_OWNER };
 
 /** Lines a tribe's log keeps where no rules are given, as MaxTribeLogs defaults. */
 const TRIBE_LOGS_DEFAULT = 400;
 
 export const INVITE_TICKS = 60 * TICK_RATE;
 /** Metres. An invitation is made face to face. */
-export const INVITE_RANGE = 8;
+export { TRIBE_INVITE_RANGE as INVITE_RANGE } from "../shared/net/protocol.ts";
 
 export interface Tribe {
   readonly id: number;
@@ -60,7 +59,7 @@ export const TRIBE_UNWRITTEN = "the tribe's roster could not be written just now
 
 export type ArrivalTribe = TribeRow | "out" | null;
 
-interface TribeMember {
+export interface TribeMember {
   id: string;
   pid: number;
   name: string;
@@ -87,11 +86,12 @@ export const TAG_TRIBE_LOG = 3;
 const STRUCTURE_OWNER = event("structure.owner");
 
 export class Tribes {
+  readonly panel: TribeState;
   rules: Rules | null = null;
   bus: Bus = NO_BUS;
   readonly byId = new Map<number, Tribe>();
   private readonly lines = new Map<number, TribeLine[]>();
-  /** Counts every change to any tribe or invitation, for sending. */
+  /** The bed list and the cluster poll follow local membership changes. */
   version = 0;
   /** Called when something that is saved changed. */
   onSave: (() => void) | null = null;
@@ -115,43 +115,15 @@ export class Tribes {
 
   constructor(world: ServerWorld, records: Records) {
     this.world = world;
+    this.panel = new TribeState(this, world);
     this.records = records;
     this.survivor = world.reg.index.get("core:survivor") ?? 0;
   }
 
-  /**
-   * Registers what a session is told of its tribe and of an invitation to one (OWN_TRIBE). It is sent whenever any tribe
-   * changes, a session comes or goes, or the invitation it was shown expires. `online` says whether a member is connected.
-   */
-  tell(game: GameServer, online: (pid: number) => boolean, awayOnline?: (world: number, id: string) => boolean): void {
+  tell(game: GameServer, online: (pid: number) => boolean, awayOnline?: (world: number, id: string) => boolean, worldName?: (id: number) => string): void {
     this.online = online;
     if (awayOnline) this.awayOnline = awayOnline;
-    game.own.group(OWN_TRIBE, (c, rec) => {
-      // The version it was sent, and the tick the invitation it was shown expires, or 0.
-      const sent = (c.sent[OWN_TRIBE] ??= { version: -1, until: 0 }) as { version: number; until: number };
-      if (this.version === sent.version && (sent.until === 0 || this.world.tick < sent.until)) return;
-      const invite = this.inviteOf(rec);
-      const tribe = this.of(rec);
-      const w = game.beginOwn(OWN_TRIBE);
-      w.varint(rec.team);
-      w.string(tribe ? tribe.name : "");
-      if (tribe) {
-        w.u8(rec.rank);
-        const n = Math.min(tribe.members.length, MAX_MEMBERS_SENT);
-        w.u8(n);
-        for (let i = 0; i < n; i++) {
-          const pid = tribe.members[i]!;
-          w.string(this.records.byPid.get(pid)?.name ?? "");
-          w.bool(online(pid));
-          w.bool(pid === tribe.owner);
-        }
-      }
-      w.string(invite ? invite.tribe.name : "");
-      if (invite) w.string(invite.by);
-      game.endOwn(c);
-      sent.version = this.version;
-      sent.until = invite ? invite.until : 0;
-    });
+    this.panel.tell(game, worldName);
   }
 
   /** Returns a REL_ value. */
@@ -175,10 +147,12 @@ export class Tribes {
     const tribe = this.byId.get(team);
     if (!tribe && !this.book?.row(team)) return members;
     const here = new Set<string>();
+    const out = new Set(this.book?.pending([team]).map(kick => kick.id));
     for (const pid of tribe?.members ?? []) {
       const rec = this.records.byPid.get(pid);
       if (!rec) continue;
       const id = idText(rec);
+      if (out.has(id)) continue;
       here.add(id);
       members.push({ id, pid, name: rec.name, world: this.records.worldId, online: this.online(pid) });
     }
@@ -195,7 +169,6 @@ export class Tribes {
     const tribe = this.byId.get(inv.tribe);
     if (!tribe || this.world.tick >= inv.until) {
       this.invites.delete(rec.pid);
-      this.version++;
       return null;
     }
     return { tribe, by: this.records.byPid.get(inv.by)?.name ?? "", until: inv.until };
@@ -245,7 +218,6 @@ export class Tribes {
     const refused = this.bus.before(TRIBE_INVITE, { byPid: by.pid, pid: target.pid });
     if (refused !== "") return refused;
     this.invites.set(target.pid, { tribe: tribe.id, by: by.pid, until: this.world.tick + INVITE_TICKS });
-    this.version++;
     this.onNotice?.(target.pid, `${by.name} invites you to join ${tribe.name}. Type "tribe accept" or "tribe decline".`);
     return "";
   }
@@ -312,7 +284,6 @@ export class Tribes {
     const inv = this.inviteOf(rec);
     if (!inv) return "nobody has invited you";
     this.invites.delete(rec.pid);
-    this.version++;
     return "";
   }
 
@@ -326,21 +297,26 @@ export class Tribes {
     return "";
   }
 
-  kick(by: EntityRecord, name: string): string {
+  kick(by: EntityRecord, member: string | TribeMember): string {
     const tribe = this.of(by);
     if (!tribe) return "you are not in a tribe";
     if (tribe.owner !== by.pid) return "only the tribe's owner may put a member out";
-    let members: TribeMember[];
-    try {
-      members = this.roster(tribe.id);
-    } catch {
-      return TRIBE_UNWRITTEN;
+    let target: TribeMember | undefined;
+    if (typeof member === "string") {
+      let members: TribeMember[];
+      try {
+        members = this.roster(tribe.id);
+      } catch {
+        return TRIBE_UNWRITTEN;
+      }
+      const names = members.map((m) => m.name);
+      const which = meant(names, member);
+      if (which === NAME_UNCLEAR || (which >= 0 && names.lastIndexOf(names[which]!) !== which)) return `more than one member of ${tribe.name} could be ${member}; give the name exactly`;
+      target = members[which];
+      if (!target) return `nobody called ${member} is in ${tribe.name}`;
+    } else {
+      target = member;
     }
-    const names = members.map((m) => m.name);
-    const which = meant(names, name);
-    if (which === NAME_UNCLEAR || (which >= 0 && names.lastIndexOf(names[which]!) !== which)) return `more than one member of ${tribe.name} could be ${name}; give the name exactly`;
-    const target = members[which];
-    if (!target) return `nobody called ${name} is in ${tribe.name}`;
     if (target.pid === by.pid) return "leave the tribe instead";
     const rec = this.records.byPid.get(target.pid);
     if (rec && tribe.members.includes(rec.pid)) {
@@ -349,10 +325,11 @@ export class Tribes {
       this.onNotice?.(rec.pid, `You were put out of ${tribe.name}.`);
     } else {
       try {
-        if (!this.book?.kick(target.id, tribe.id, idText(by))) return `nobody called ${name} is in ${tribe.name}`;
+        if (!this.book?.kick(target.id, tribe.id, idText(by))) return `nobody called ${typeof member === "string" ? member : target.name} is in ${tribe.name}`;
       } catch {
         return TRIBE_UNWRITTEN;
       }
+      this.panel.refresh(tribe.id);
       this.writeLog(tribe.id, `${target.name} was put out.`);
       this.bus.after(TRIBE_LEAVE, { team: tribe.id, pid: target.pid, why: "put out", heir: 0, disbanded: false });
     }
@@ -372,6 +349,7 @@ export class Tribes {
       return TRIBE_UNWRITTEN;
     }
     tribe.name = clean;
+    this.panel.refresh();
     this.version++;
     this.onSave?.();
     this.bus.after(TRIBE_RENAMED, { team: tribe.id, name: clean });
@@ -427,6 +405,7 @@ export class Tribes {
     if (row) this.applyRow(tribe, row);
     rec.rank = tribe.owner === rec.pid ? RANK_OWNER : RANK_MEMBER;
     this.records.dirty.add(rec.pid);
+    this.panel.refresh(tribe.id);
     this.version++;
     this.onSave?.();
   }
@@ -463,6 +442,7 @@ export class Tribes {
       if (heir) this.onNotice?.(heir.pid, `${tribe.name} is yours now.`);
     }
     if (changed) {
+      this.panel.refresh(tribe.id);
       this.version++;
       this.onSave?.();
     }
@@ -505,6 +485,7 @@ export class Tribes {
   }
 
   private unlist(tribe: Tribe, pid: number): void {
+    this.panel.refresh(tribe.id);
     const at = tribe.members.indexOf(pid);
     if (at >= 0) tribe.members.splice(at, 1);
     if (tribe.members.length === 0) this.byId.delete(tribe.id);
@@ -555,6 +536,7 @@ export class Tribes {
       }
     }
     if (last) {
+      this.panel.refresh();
       this.dropLog(tribe.id);
       this.onGone?.(tribe.id);
     }
@@ -595,6 +577,7 @@ export class Tribes {
   private changed(rec: EntityRecord): void {
     this.records.dirty.add(rec.pid);
     this.onTeam?.(rec);
+    this.panel.refresh(rec.team);
     this.version++;
     this.onSave?.();
   }

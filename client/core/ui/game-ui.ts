@@ -104,8 +104,17 @@ export class GameUi {
   /** A console line this client answers itself, without the server: the answer, or null for a line to send. */
   local: ((line: string) => string | null) | null = null;
 
-  constructor(rows: readonly ScreenRow[]) {
+  private sessionRows?: readonly ScreenRow[];
+
+  constructor(rows: readonly ScreenRow[], sessionRows?: readonly ScreenRow[]) {
+    this.sessionRows = sessionRows;
     this.activeScreens.push(...rows.map((make) => make()), this.survivorVitals);
+  }
+
+  private join(session: ClientSession | null): void {
+    if (!session || !this.sessionRows) return;
+    for (const make of this.sessionRows) this.activeScreens.push(make());
+    this.sessionRows = undefined;
   }
 
   replaceScreen(before: Screen, after: Screen): void {
@@ -345,6 +354,7 @@ export class GameUi {
 
   /** Returns true if the interface used the key. The shell must then suppress the browser's own handling. */
   key(code: string, down: boolean, repeat: boolean, session: ClientSession | null): boolean {
+    this.join(session);
     // A screen that takes every key has them first, and adjusts its focused control through the ctx.
     const top = this.takingAll();
     if (top) return top.key?.(code, down, repeat, this.at(session)) ?? false;
@@ -383,7 +393,7 @@ export class GameUi {
         return true;
       }
       const focused = this.frame.find(this.menuFocus);
-      if (focusing && down && !repeat && (code === "Enter" || code === "Space") && focused?.interactive && session) {
+      if (focusing && down && !repeat && (code === "Enter" || code === "NumpadEnter" || code === "Space") && focused?.interactive && session) {
         return focusing.pointer?.(0, this.menuFocus, focused.x + focused.w / 2, focused.y + focused.h / 2, 0, this.at(session)) ?? false;
       }
       // An open screen of the list has its keys, then a screen's keys in play.
@@ -517,6 +527,7 @@ export class GameUi {
   }
 
   build(aspect: number, hud: HudModel, session: ClientSession | null): void {
+    this.join(session);
     const f = this.frame;
     f.begin(aspect, this.canvasHeight);
     // The debug bar keeps its room at the foot, and everything anchored there stands over it.

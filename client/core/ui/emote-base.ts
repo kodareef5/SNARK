@@ -3,7 +3,7 @@
 // opens (screens-load.ts).
 
 import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_OK } from "../../../shared/net/protocol.ts";
-import type { ClientSession } from "../session.ts";
+import type { ClientSession, RemoteSample } from "../session.ts";
 import type { UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
 import { buildWaiting, playScreens, retried } from "./screens-load.ts";
@@ -35,6 +35,7 @@ export class EmoteBase implements Screen {
   /** The survivor a pair's emote goes to: the one the crosshair is on, set each frame by the app. -1 for none. */
   target = -1;
   targetName = "";
+  people: RemoteSample | null = null;
   /** Whether an emote can be played here: its clip is loaded. */
   has: (n: number) => boolean = () => true;
   notice = "";

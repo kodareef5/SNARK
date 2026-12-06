@@ -198,6 +198,7 @@ export class Prompts implements FramePart {
     this.eggAimed = -1;
     // A move for two goes to the survivor the crosshair is on.
     const emotes = f.ui.screen<EmoteBase>("emotes"), characters = f.scene.characters;
+    emotes.people = r;
     emotes.tick(nowMs);
     emotes.target = -1;
     emotes.targetName = "";
