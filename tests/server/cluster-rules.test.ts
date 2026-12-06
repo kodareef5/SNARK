@@ -15,6 +15,7 @@ import { PARCEL_FORMAT, hex, openParcel, parcelRecords, sealParcel, type ParcelH
 import { createHost } from "../../server/host.ts";
 import { hashKey } from "../../server/records.ts";
 import { loadConfig } from "../../server/settings/config.ts";
+import { RANK_MEMBER, RANK_OWNER } from "../../server/tribes.ts";
 import { RecordCodec, idMap } from "../../server/persist/codec.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { REJECT_FULL, REJECT_TRAVEL, RESULT_FAR } from "../../shared/net/protocol.ts";
@@ -345,7 +346,7 @@ test("a transfer's file carries any record, as a save keeps it: a creature with 
   a.h.host.shutdown();
 });
 
-test("a tribe follows its members: one whose owner leaves passes to the member who stays, and the owner takes it back on return", () => {
+test("a travelling owner keeps the tribe on both worlds and on return", () => {
   const clock = { ms: Date.now() };
   const a = t.server("Island", "tribe", clock);
   const b = t.server("Miami", "tribe", clock);
@@ -358,17 +359,20 @@ test("a tribe follows its members: one whose owner leaves passes to the member w
   const team = ada.me.team;
   beat(a, b);
   const ticket = travel(a, ada.session, b.world) as Uint8Array;
-  expect(tribes.of(bea.me)).toMatchObject({ id: team, owner: bea.me.pid, members: [bea.me.pid] });
+  expect(tribes.of(bea.me)).toMatchObject({ id: team, owner: ada.me.pid, members: [bea.me.pid] });
+  expect(bea.me.rank).toBe(RANK_MEMBER);
+  expect(tribes.rename(bea.me, "Wolves")).toBe("only the tribe's owner may rename it");
   const there = b.h.join("ada", {}, { key: keyAt("ada", 2), ticket });
   b.h.run(400);
   rise(b, there);
   expect(b.h.host.tribes.of(rec(b, "ada")!)).toMatchObject({ id: team, name: "Raptors", owner: ada.me.pid });
+  expect(rec(b, "ada")!.rank).toBe(RANK_OWNER);
   beat(a, b);
   const back = travel(b, there, a.world) as Uint8Array;
   a.h.join("ada", {}, { key: keyAt("ada", 1), ticket: back });
   a.h.run(400);
   expect(tribes.of(rec(a, "ada")!)).toMatchObject({ id: team, owner: ada.me.pid, members: [bea.me.pid, ada.me.pid] });
-  expect([rec(a, "ada")!.rank, bea.me.rank]).toEqual([2, 0]);
+  expect([rec(a, "ada")!.rank, bea.me.rank]).toEqual([RANK_OWNER, RANK_MEMBER]);
   a.h.host.shutdown();
   b.h.host.shutdown();
 });

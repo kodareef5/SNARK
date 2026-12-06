@@ -103,6 +103,7 @@ import { changeWords } from "../shared/permissions/commands.ts";
 import { makePassword, passwordHash } from "./permissions/secrets.ts";
 import { applyPlan, type Applied, type ImportPlan } from "./permissions/import.ts";
 import { TribeStore } from "./tribe-store.ts";
+import { TribeBook } from "./tribe-book.ts";
 import { IdRegister, catchUp, tellLost } from "./permissions/register.ts";
 import { RANK_CLUSTER, RANK_MAP, RANK_NAMES, RANK_STAFF } from "../shared/ranks.ts";
 import { CHEAT_GUESSES } from "../shared/console.ts";
@@ -888,6 +889,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // Before anything can make an ID or a team, so a save put back from a backup or started afresh makes none twice.
   const behindFrom = catchUp(permissions, records, say);
   const register = new IdRegister(permissions, records, say);
+  const tribeStore = new TribeStore(permissionStore, records.worldId, () => permissions.now());
   // What the cluster's folder says came and went that the save does not know is done again now, before anything resumes.
   cluster?.start(
     {
@@ -932,7 +934,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   register.write();
   // MaxNumberOfPlayersInTribe counts a tribe on every world of the cluster. A save put back or started afresh no longer
   // holds some survivors the register placed here: they stop counting, unless they left by a transfer.
-  tribes.book = new TribeStore(permissionStore, records.worldId, () => permissions.now());
+  tribes.book = tribeStore;
+  const tribeBook = new TribeBook(tribeStore, tribes, records, ids);
+  let rosterFailing = false;
   try {
     const swept = tribes.book.sweep((id, name) => ids.find(id) !== null || (cluster?.away.has(name) ?? false));
     if (swept > 0) say(`the tribe roster let go of ${swept} ${swept === 1 ? "survivor" : "survivors"} this save no longer holds`);
@@ -2878,7 +2882,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   progression.onChange = (rec) => refreshBody(rec);
   addOwnCommands(own);
   addOwnState(own);
-  tribes.tell(game, (pid) => sessionOf(pid) !== null);
+  tribes.tell(game, (pid) => sessionOf(pid) !== null, (world, id) => cluster?.online.get(world)?.has(id) ?? false);
   tellStation(game, records);
 
   function refreshInventories(): void {
@@ -3002,6 +3006,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       world.ents.setGear(e, gear);
     }
   }
+  tribeBook.start();
   refreshInventories();
 
   const con = new Console();
@@ -3156,6 +3161,17 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     {
       step: () => {
         register.write();
+        if (cluster && world.tick % TICK_RATE === 0) {
+          try {
+            tribeBook.poll();
+            if (rosterFailing) say("the tribe roster can be read again");
+            rosterFailing = false;
+          } catch (err) {
+            // Said once, not each second, until it reads again.
+            if (!rosterFailing) say(`the tribe roster could not be read: ${err instanceof Error ? err.message : String(err)}`);
+            rosterFailing = true;
+          }
+        }
         permissions.poll();
         settleStanding();
       },

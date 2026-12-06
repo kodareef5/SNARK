@@ -28,6 +28,8 @@ export interface Announcement {
   port: number;
   url: string;
   players: number;
+  /** Older announcements omit the IDs of connected survivors. */
+  online?: string[];
   max: number;
   password?:boolean;
   /** The content hash of what it runs, as written (Registry.coreHash). A survivor carries only what both servers know. */

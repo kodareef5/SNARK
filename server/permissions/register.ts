@@ -81,14 +81,14 @@ export class IdRegister {
     const id = idText(rec);
     if (id === "") return;
     this.known.delete(id);
-    this.minted.set(id, { id, name: rec.name, team: rec.team });
+    this.minted.set(id, { id, name: rec.name, team: rec.team, pid: rec.pid });
   }
 
   /** A survivor whose ID was made before or elsewhere, or whose team changed: the rule asks who is in a tribe. */
   knows(rec: EntityRecord): void {
     const id = idText(rec);
     if (id === "") return;
-    (this.minted.has(id) ? this.minted : this.known).set(id, { id, name: rec.name, team: rec.team });
+    (this.minted.has(id) ? this.minted : this.known).set(id, { id, name: rec.name, team: rec.team, pid: rec.pid });
   }
 
   /** Whether there is anything to write. Two compares when there is not. */

@@ -1,18 +1,165 @@
-// A tribe's members across a cluster, as the permissions register keeps each survivor's team (server/permissions/store.ts
-// `issued`). The cluster's worlds share that file, so the count and the joiner's team are written in one transaction, and
-// two worlds cannot both take a tribe past MaxNumberOfPlayersInTribe. A world on its own has the file beside its save.
+// A cluster shares each tribe's name, owner and membership in its permissions register.
 
-import type { PermissionStore } from "./permissions/store.ts";
+import type { Database } from "bun:sqlite";
+import type { Issued, PermissionStore } from "./permissions/store.ts";
+
+export interface TribeRow {
+  team: number;
+  name: string;
+  owner_id: string;
+  owner_pid: number;
+  made: number;
+  renamed: number;
+}
+
+export interface TribeOut {
+  id: string;
+  team: number;
+  at: number;
+  by: string;
+}
+
+export interface TribeRevision {
+  id: string;
+  revision: number;
+}
+
+const REFUSED_TEAM = `NEW.team != 0 AND (
+  EXISTS (SELECT 1 FROM tribe_out WHERE id = NEW.id AND team = NEW.team) OR
+  EXISTS (SELECT 1 FROM tribe_ended WHERE team = NEW.team))`;
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS tribes (
+    team INTEGER PRIMARY KEY, name TEXT NOT NULL, owner_id TEXT NOT NULL, owner_pid INTEGER NOT NULL,
+    made INTEGER NOT NULL, renamed INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS tribe_out (
+    id TEXT NOT NULL, team INTEGER NOT NULL, at INTEGER NOT NULL, by TEXT NOT NULL, PRIMARY KEY (id, team)
+  );
+  CREATE INDEX IF NOT EXISTS tribe_out_team ON tribe_out (team);
+  CREATE TABLE IF NOT EXISTS tribe_meta (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1), id TEXT NOT NULL, revision INTEGER NOT NULL
+  );
+  INSERT OR IGNORE INTO tribe_meta VALUES (1, lower(hex(randomblob(16))), 0);
+  CREATE TABLE IF NOT EXISTS tribe_ended (team INTEGER PRIMARY KEY, revision INTEGER NOT NULL, world INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS tribe_ended_revision ON tribe_ended (revision);
+  CREATE TRIGGER IF NOT EXISTS issued_old_team_insert AFTER INSERT ON issued WHEN ${REFUSED_TEAM}
+  BEGIN UPDATE issued SET team = 0 WHERE id = NEW.id; END;
+  CREATE TRIGGER IF NOT EXISTS issued_old_team_update AFTER UPDATE OF team ON issued WHEN ${REFUSED_TEAM}
+  BEGIN UPDATE issued SET team = CASE WHEN OLD.team = NEW.team THEN 0 ELSE OLD.team END WHERE id = NEW.id; END;
+`;
 
 export class TribeStore {
   private readonly store: PermissionStore;
-  private readonly world: number;
+  private readonly db: Database;
+  readonly world: number;
   private readonly now: () => number;
 
   constructor(store: PermissionStore, world: number, now: () => number) {
     this.store = store;
+    this.db = store.open();
     this.world = world;
     this.now = now;
+    this.transaction(() => this.db.exec(SCHEMA));
+  }
+
+  transaction<T>(write: () => T): T {
+    return this.db.inTransaction ? write() : this.store.transaction(write);
+  }
+
+  private raise(): void {
+    this.db.query("UPDATE tribe_meta SET revision = revision + 1 WHERE singleton = 1").run();
+  }
+
+  revision(): TribeRevision {
+    return this.db.query<TribeRevision, []>("SELECT id, revision FROM tribe_meta WHERE singleton = 1").get()!;
+  }
+
+  row(team: number): TribeRow | null {
+    return this.db.query<TribeRow, [number]>("SELECT * FROM tribes WHERE team = ?").get(team);
+  }
+
+  rows(teams: readonly number[]): TribeRow[] {
+    if (teams.length === 0) return [];
+    return this.db.query<TribeRow, [string]>("SELECT * FROM tribes WHERE team IN (SELECT value FROM json_each(?))").all(JSON.stringify(teams));
+  }
+
+  seed(team: number, name: string, ownerId: string, ownerPid: number): void {
+    this.transaction(() => {
+      const result = this.db.query(
+        "INSERT OR IGNORE INTO tribes (team, name, owner_id, owner_pid, made, renamed) " +
+        "SELECT ?, ?, ?, ?, ?, 0 WHERE NOT EXISTS (SELECT 1 FROM tribe_ended WHERE team = ?)",
+      ).run(team, name, ownerId, ownerPid, this.now(), team);
+      if (result.changes) this.raise();
+    });
+  }
+
+  rename(team: number, name: string): void {
+    this.transaction(() => {
+      if (this.db.query("UPDATE tribes SET name = ?, renamed = ? WHERE team = ?").run(name, this.now(), team).changes) this.raise();
+    });
+  }
+
+  owner(team: number, id: string, pid: number): void {
+    this.transaction(() => {
+      if (this.db.query("UPDATE tribes SET owner_id = ?, owner_pid = ? WHERE team = ?").run(id, pid, team).changes) this.raise();
+    });
+  }
+
+  resolveOwner(row: TribeRow, pid: number): TribeRow {
+    return this.transaction(() => {
+      const current = this.row(row.team);
+      if (!current || current.owner_id !== row.owner_id || current.owner_pid) return current ?? row;
+      this.owner(row.team, row.owner_id, pid);
+      return { ...current, owner_pid: pid };
+    });
+  }
+
+  drop(team: number): void {
+    this.transaction(() => {
+      const ended = this.db.query("INSERT OR IGNORE INTO tribe_ended (team, revision, world) SELECT ?, revision + 1, ? FROM tribe_meta").run(team, this.world);
+      if (!ended.changes) return;
+      this.db.query("DELETE FROM tribes WHERE team = ?").run(team);
+      this.raise();
+    });
+  }
+
+  endedSince(revision: number, includeHere = true): number[] {
+    return this.db.query<{ team: number }, [number, number]>("SELECT team FROM tribe_ended WHERE revision > ? AND world != ?").all(revision, includeHere ? -1 : this.world).map((r) => r.team);
+  }
+
+  ended(team: number): boolean {
+    return !!this.db.query("SELECT 1 FROM tribe_ended WHERE team = ?").get(team);
+  }
+
+  members(team: number): (Issued & { pid: number })[] {
+    return this.db.query<Issued & { pid: number }, [number]>("SELECT id, name, world, at, team, pid FROM issued WHERE team = ? ORDER BY at, id").all(team);
+  }
+
+  out(id: string, team: number): TribeOut | null {
+    return this.db.query<TribeOut, [string, number]>("SELECT * FROM tribe_out WHERE id = ? AND team = ?").get(id, team);
+  }
+
+  /** A traveller can arrive before the register has written its new world. */
+  pending(teams?: readonly number[]): TribeOut[] {
+    if (teams) {
+      if (teams.length === 0) return [];
+      return this.db.query<TribeOut, [string]>("SELECT * FROM tribe_out WHERE team IN (SELECT value FROM json_each(?))").all(JSON.stringify(teams));
+    }
+    return this.db.query<TribeOut, [number]>("SELECT o.* FROM tribe_out o JOIN issued i ON o.id = i.id WHERE i.world = ?").all(this.world);
+  }
+
+  kick(id: string, team: number, by: string): boolean {
+    return this.transaction(() => {
+      const put = this.db.query(
+        "INSERT OR IGNORE INTO tribe_out (id, team, at, by) SELECT i.id, i.team, ?, ? FROM issued i JOIN tribes t ON t.team = i.team " +
+        "WHERE i.id = ? AND i.team = ? AND t.owner_id = ? AND i.id != t.owner_id",
+      ).run(this.now(), by, id, team, by);
+      if (!put.changes) return false;
+      this.store.clearTeam(id);
+      this.raise();
+      return true;
+    });
   }
 
   /** Members of `team` on every world, and never fewer than `here`, those this world holds. */
@@ -20,36 +167,36 @@ export class TribeStore {
     return Math.max(here, this.store.countInTeam(team));
   }
 
-  /**
-   * Writes survivor `id` into `team` unless that takes it past `most` members (0: no limit), counting at least `here`.
-   * Returns how many the tribe had, or -1 when it is full. Throws when the file cannot be written.
-   */
-  join(id: string, name: string, team: number, most: number, here: number): number {
-    return this.store.transaction(() => {
+  /** A join returns the previous size, -1 for a full tribe and -2 for one that ended. */
+  join(id: string, name: string, team: number, most: number, here: number, pid = 0): number {
+    return this.transaction(() => {
+      if (this.ended(team)) return -2;
       const n = this.count(team, here);
       if (most > 0 && n >= most) return -1;
-      this.store.putKnown({ id, name, world: this.world, at: this.now(), team });
+      this.db.query("DELETE FROM tribe_out WHERE id = ? AND team = ?").run(id, team);
+      this.store.putKnown({ id, name, world: this.world, at: this.now(), team, pid });
+      this.raise();
       return n;
     });
   }
 
-  /** Writes survivor `id`'s new team at once, as it leaves a tribe or is put out. */
-  setTeam(id: string, name: string, team: number): void {
-    this.store.putKnown({ id, name, world: this.world, at: this.now(), team });
+  setTeam(id: string, name: string, team: number, pid = 0): void {
+    this.transaction(() => {
+      this.store.putKnown({ id, name, world: this.world, at: this.now(), team, pid });
+      this.raise();
+    });
   }
 
-  /**
-   * Rows that place a survivor here in a team stop counting where `kept` says this world neither holds it nor sent it
-   * away: a save put back from a backup or started afresh. Returns how many.
-   */
+  /** A survivor absent from its restored world counts out unless it left by a transfer. */
   sweep(kept: (id: string, name: string) => boolean): number {
-    return this.store.transaction(() => {
+    return this.transaction(() => {
       let n = 0;
       for (const r of this.store.issuedInTeamsOn(this.world)) {
         if (kept(r.id, r.name)) continue;
         this.store.clearTeam(r.id);
         n++;
       }
+      if (n) this.raise();
       return n;
     });
   }

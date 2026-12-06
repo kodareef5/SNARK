@@ -7,7 +7,9 @@ import { App } from "../../client/core/app.ts";
 import { arrivalOf } from "../../client/core/travel.ts";
 import { KEY_TRAVEL_BUTTON } from "../../client/core/ui/travel.ts";
 import { TICKET_SECONDS } from "../../server/cluster/cluster.ts";
+import { LIVE_MS } from "../../server/cluster/folder.ts";
 import { clusterList } from "../../server/main.ts";
+import { idText } from "../../server/survivor-ids.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { REJECT_TRAVEL, SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
@@ -27,6 +29,33 @@ const id = (name: string): number => t.id(name);
 const server = t.server.bind(t);
 const audit = t.audit.bind(t);
 const survivor = t.survivor.bind(t);
+
+test("a world sees connected survivors on live peers", () => {
+  const clock = { ms: Date.now() };
+  const a = server("Island", "online", clock);
+  const b = server("Miami", "online", clock);
+  const peers = a.h.host.cluster!.online;
+  const ada = survivor(b, "ada");
+  const bob = survivor(b, "bob");
+  beat(b, a);
+  expect(peers.get(b.world)).toEqual(new Set([idText(ada.me), idText(bob.me)]));
+  expect(peers.has(a.world)).toBe(false);
+
+  ada.session.close();
+  b.h.run(100);
+  beat(b, a);
+  expect(peers.get(b.world)).toEqual(new Set([idText(bob.me)]));
+
+  clock.ms += LIVE_MS;
+  beat(a);
+  expect(peers.has(b.world)).toBe(false);
+  beat(b, a);
+  expect(peers.get(b.world)?.has(idText(bob.me))).toBe(true);
+  b.h.host.shutdown();
+  beat(a);
+  expect(peers.has(b.world)).toBe(false);
+  a.h.host.shutdown();
+});
 
 test("a map with a landmark of its own and a map without are one cluster: a survivor travels between them, and the landmark's own definitions stay", () => {
   const clock = { ms: Date.now() };

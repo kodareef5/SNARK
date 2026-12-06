@@ -40,7 +40,7 @@ const SCHEMA =
   "CREATE TABLE IF NOT EXISTS secrets (id TEXT PRIMARY KEY, hash TEXT NOT NULL, at INTEGER NOT NULL DEFAULT 0);" +
   "CREATE TABLE IF NOT EXISTS documents (name TEXT PRIMARY KEY COLLATE NOCASE, body TEXT NOT NULL);" +
   "CREATE TABLE IF NOT EXISTS tags (id TEXT NOT NULL, tag TEXT NOT NULL COLLATE NOCASE, show INTEGER NOT NULL, PRIMARY KEY (id, tag));" +
-  "CREATE TABLE IF NOT EXISTS issued (id TEXT PRIMARY KEY, name TEXT NOT NULL, world INTEGER NOT NULL, at INTEGER NOT NULL, team INTEGER NOT NULL DEFAULT 0);" +
+  "CREATE TABLE IF NOT EXISTS issued (id TEXT PRIMARY KEY, name TEXT NOT NULL, world INTEGER NOT NULL, at INTEGER NOT NULL, team INTEGER NOT NULL DEFAULT 0, pid INTEGER NOT NULL DEFAULT 0);" +
   "CREATE INDEX IF NOT EXISTS issued_name ON issued (name COLLATE NOCASE);" +
   "CREATE TABLE IF NOT EXISTS marks (world INTEGER NOT NULL, kind TEXT NOT NULL, next INTEGER NOT NULL, PRIMARY KEY (world, kind));" +
   "CREATE TABLE IF NOT EXISTS history (seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, world INTEGER NOT NULL, name TEXT NOT NULL," +
@@ -74,6 +74,7 @@ export interface Issued {
   readonly world: number;
   readonly at: number;
   readonly team: number;
+  readonly pid?: number;
 }
 
 /** What a world's mark counts. */
@@ -120,14 +121,17 @@ export class PermissionStore {
     this.historyKept = Math.max(1, Math.floor(opts.historyKept ?? HISTORY_KEPT));
   }
 
-  private open(): Database {
+  /** The tribe book and permissions register share this connection and its write transactions. */
+  open(): Database {
     if (this.db) return this.db;
     const db = new Database(this.path, { create: true });
     // The default journal, not WAL: each commit changes permissions.sqlite itself, whose time the worlds watch.
     db.exec("PRAGMA busy_timeout=2500;" + SCHEMA);
     db.transaction(() => {
       // A file made before the register kept each survivor's team has no `team`. The index is made after the column.
-      if (!(db.query("PRAGMA table_info(issued)").all() as { name: string }[]).some((c) => c.name === "team")) db.exec("ALTER TABLE issued ADD COLUMN team INTEGER NOT NULL DEFAULT 0");
+      const columns = new Set(db.query<{ name: string }, []>("PRAGMA table_info(issued)").all().map((c) => c.name));
+      if (!columns.has("team")) db.exec("ALTER TABLE issued ADD COLUMN team INTEGER NOT NULL DEFAULT 0");
+      if (!columns.has("pid")) db.exec("ALTER TABLE issued ADD COLUMN pid INTEGER NOT NULL DEFAULT 0");
       db.exec("CREATE INDEX IF NOT EXISTS issued_team ON issued (team)");
       // A file made before survivors claimed their own password has no `at`, and every password in it was made by an
       // admin who saw it. Each is retired, as a replaced one is, and its survivor claims a new one.
@@ -318,7 +322,7 @@ export class PermissionStore {
 
   /** Registers an ID just made, over any row it had. */
   putMinted(row: Issued): void {
-    this.open().query("INSERT OR REPLACE INTO issued (id, name, world, at, team) VALUES (?, ?, ?, ?, ?)").run(row.id, row.name, row.world, row.at, row.team);
+    this.open().query("INSERT OR REPLACE INTO issued (id, name, world, at, team, pid) VALUES (?, ?, ?, ?, ?, ?)").run(row.id, row.name, row.world, row.at, row.team, row.pid ?? 0);
   }
 
   /** The survivor IDs last known in team `team`, on any world. */
@@ -348,10 +352,11 @@ export class PermissionStore {
   putKnown(row: Issued): void {
     this.open()
       .query(
-        "INSERT INTO issued (id, name, world, at, team) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, world = excluded.world, team = excluded.team" +
-          " WHERE name IS NOT excluded.name OR world IS NOT excluded.world OR team IS NOT excluded.team",
+        "INSERT INTO issued (id, name, world, at, team, pid) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, world = excluded.world, team = excluded.team," +
+          " pid = CASE WHEN excluded.pid = 0 THEN issued.pid ELSE excluded.pid END" +
+          " WHERE name IS NOT excluded.name OR world IS NOT excluded.world OR team IS NOT excluded.team OR (excluded.pid != 0 AND pid != excluded.pid)",
       )
-      .run(row.id, row.name, row.world, row.at, row.team);
+      .run(row.id, row.name, row.world, row.at, row.team, row.pid ?? 0);
   }
 
   /** Adds a row of history and drops what falls past the newest kept. Call it inside the change's own `transaction`. */

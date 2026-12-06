@@ -53,3 +53,75 @@ test("rows a world put back from a backup no longer holds stop counting; those s
   expect([swept, two.count(TEAM, 0)]).toEqual([1, 3]);
   for (const s of stores) s.close();
 });
+
+test("the first save supplies the tribe and both worlds see a committed change", () => {
+  const { one, two, stores } = pair();
+  const ada = idOf(1, 1), bob = idOf(2, 1);
+  const first = one.revision();
+  expect(two.revision()).toEqual(first);
+  one.seed(TEAM, "Raptors", ada, 101);
+  const seeded = two.revision();
+  expect(seeded.id).toBe(first.id);
+  expect(seeded.revision).toBeGreaterThan(first.revision);
+  two.seed(TEAM, "Cats", bob, 202);
+  expect(two.revision()).toEqual(seeded);
+  expect(two.row(TEAM)).toMatchObject({ name: "Raptors", owner_id: ada, owner_pid: 101 });
+  expect(() => one.transaction(() => {
+    one.rename(TEAM, "Foxes");
+    one.owner(TEAM, bob, 202);
+    throw new Error("undo");
+  })).toThrow("undo");
+  expect(two.revision()).toEqual(seeded);
+  expect(two.row(TEAM)?.name).toBe("Raptors");
+  one.rename(TEAM, "Herons");
+  one.owner(TEAM, bob, 202);
+  one.seed(TEAM + 1, "Cats", ada, 101);
+  expect(two.rows([TEAM, TEAM + 2])).toEqual([{ team: TEAM, name: "Herons", owner_id: bob, owner_pid: 202, made: 1, renamed: 1 }]);
+  for (const s of stores) s.close();
+});
+
+test("a kick survives a stale register write until the survivor joins again", () => {
+  const { one, two, stores } = pair();
+  const ada = idOf(1, 1), bob = idOf(2, 1);
+  one.seed(TEAM, "Raptors", ada, 101);
+  one.setTeam(ada, "ada", TEAM, 101);
+  const original = { id: bob, name: "bob", world: 2, at: 94, team: TEAM, pid: 202 };
+  stores[1]!.putKnown(original);
+  expect(one.kick(ada, TEAM, bob)).toBe(false);
+  expect(one.kick(bob, TEAM, ada)).toBe(true);
+  expect(two.count(TEAM, 0)).toBe(1);
+  stores[1]!.putKnown(original);
+  expect(stores[1]!.issued(bob)?.team).toBe(0);
+  expect(two.pending()).toEqual([{ id: bob, team: TEAM, at: 1, by: ada }]);
+  expect(one.pending()).toEqual([]);
+  expect(one.pending([TEAM])).toEqual(two.pending());
+  expect(two.pending([TEAM + 1])).toEqual([]);
+  two.setTeam(bob, "bob", TEAM + 1);
+  stores[1]!.putKnown(original);
+  expect(stores[1]!.issued(bob)?.team).toBe(TEAM + 1);
+  expect(two.join(bob, "bob", TEAM, 1, 0)).toBe(-1);
+  expect(one.out(bob, TEAM)).not.toBeNull();
+  expect(two.join(bob, "bob", TEAM, 0, 0)).toBe(1);
+  expect(one.out(bob, TEAM)).toBeNull();
+  expect(two.members(TEAM)).toEqual([
+    { id: ada, name: "ada", world: 1, at: 1, team: TEAM, pid: 101 },
+    original,
+  ]);
+  for (const s of stores) s.close();
+});
+
+test("an old save and a stale invitation cannot bring back a tribe that ended", () => {
+  const { one, two, stores } = pair();
+  const ada = idOf(1, 1);
+  one.seed(TEAM, "Raptors", ada, 101);
+  const before = two.revision().revision;
+  one.drop(TEAM);
+  const after = two.revision().revision;
+  expect(two.endedSince(before)).toEqual([TEAM]);
+  expect(two.endedSince(after)).toEqual([]);
+  two.seed(TEAM, "Raptors", ada, 101);
+  expect(two.join(ada, "ada", TEAM, 0, 0)).toBe(-2);
+  two.setTeam(ada, "ada", TEAM);
+  expect([one.row(TEAM), one.count(TEAM, 0)]).toEqual([null, 0]);
+  for (const s of stores) s.close();
+});
