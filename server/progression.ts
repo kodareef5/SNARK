@@ -259,15 +259,25 @@ export class Progression {
 
   /** Queues a job on `on` for the crafter `by`, who may be `on` itself. `bp` is the quality of the blueprint it is made from, or -1 for the engram. */
   private queue(on: EntityRecord, by: EntityRecord, craft: CraftFacet, item: number, count: number, bp = -1): number {
-    if (bp < 0 && !this.knows(by, this.engramOf[item]!)) return RESULT_DENIED;
-    if (bp < 0 && craft.level !== undefined && this.level(by) < craft.level) return RESULT_SHORT;
+    if (bp < 0 && !this.knows(by, this.engramOf[item]!)) {
+      this.onNotice?.(by.pid, `Learn the ${this.made(item)} engram first.`);
+      return RESULT_DENIED;
+    }
+    if (bp < 0 && craft.level !== undefined && this.level(by) < craft.level) {
+      this.onNotice?.(by.pid, `${this.made(item)} needs level ${craft.level}.`);
+      return RESULT_SHORT;
+    }
     // A powered station takes no job while it is out, from the engram or a blueprint (planning/reference/stations-plan.md, M5).
     if (on !== by && this.unpowered(on)) {
       this.onNotice?.(by.pid, "It needs fuel and must be on.");
       return RESULT_SHORT;
     }
     if (on.jobs.length >= MAX_JOBS) return RESULT_FULL;
-    if (on.jobs.length === 0 && !this.canStart(on, craft, item, bp)) return RESULT_SHORT;
+    if (on.jobs.length === 0 && !this.canStart(on, craft, item, bp)) {
+      const lacks = this.lacking(on, craft, bp);
+      if (lacks) this.onNotice?.(by.pid, on === by ? `You need ${lacks} to make ${this.made(item)}.` : `It needs ${lacks} to make ${this.made(item)}.`);
+      return RESULT_SHORT;
+    }
     // A module may refuse the job, or change how many are made.
     const asked = { pid: by.pid, item: this.world.reg.ids[item]!, count };
     if (this.bus.before(CRAFT_START, asked) !== "") return RESULT_DENIED;
@@ -378,6 +388,28 @@ export class Progression {
   }
 
   /** Whether a unit can start: the ingredients are there, and for one from a blueprint of quality `bp`, that blueprint. */
+  /** What `rec` holds too little of to start `craft`, in words ("1 more stone and 5 more thatch"), or "". */
+  private lacking(rec: EntityRecord, craft: CraftFacet, bp: number): string {
+    const inv = this.items.inv(rec), reg = this.world.reg;
+    const short: string[] = [];
+    for (const n of craft.needs) {
+      const k = reg.index.get(n.item)!, want = bp >= 0 ? blueprintCost(n.count, bp) : n.count, have = inv.total(k);
+      if (have < want) short.push(`${want - have} more ${this.label(k).toLowerCase()}`);
+    }
+    return short.length <= 1 ? (short[0] ?? "") : `${short.slice(0, -1).join(", ")} and ${short.at(-1)}`;
+  }
+
+  /** An item's name, or its engram's where the item has none (the stone pick's is the engram's). */
+  private made(item: number): string {
+    const def = this.world.reg.defs[item] as ItemDef | null, engram = this.world.reg.defs[this.engramOf[item] ?? 0] as EngramDef | null;
+    return def?.label ?? engram?.label ?? this.label(item);
+  }
+
+  private label(item: number): string {
+    const id = this.world.reg.ids[item] ?? "";
+    return (this.world.reg.defs[item] as ItemDef | null)?.label ?? id.slice(id.indexOf(":") + 1).replaceAll("_", " ");
+  }
+
   private canStart(rec: EntityRecord, craft: CraftFacet, item: number, bp: number): boolean {
     const inv = this.items.inv(rec);
     if (bp >= 0 && inv.blueprint(item, bp) < 0) return false;
