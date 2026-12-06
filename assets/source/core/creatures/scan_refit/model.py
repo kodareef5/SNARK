@@ -1,0 +1,49 @@
+"""Load fitted surfaces into Blender for the family pack's regular exporter."""
+import json
+import runpy
+import sys
+
+import bpy
+import numpy as np
+
+
+def blender(points):
+    return points[..., [0, 2, 1]] * np.array([1, -1, 1], 'f4')
+
+
+def build(folder):
+    family = json.loads((folder / 'landmarks.json').read_text())['family']
+    native = folder.parent / family
+    sys.path.insert(0, str(native))
+    rig = runpy.run_path(str(native / 'rig.py'))['build']()
+    material = bpy.data.materials.new('body')
+    for level, path in enumerate(sorted(folder.glob('low[0-9].npz'))):
+        if path.stem != f'low{level}':
+            raise ValueError('Authored surface levels must be consecutive')
+        with np.load(path) as low:
+            name = folder.name + '_body' + (f'_LOD{level}' if level else '')
+            mesh = bpy.data.meshes.new(name)
+            tri = low['tri']
+            mesh.from_pydata(blender(low['points']).tolist(), [], tri.tolist())
+            mesh.update()
+            obj = bpy.data.objects.new(name, mesh)
+            bpy.context.collection.objects.link(obj)
+            mesh.materials.append(material)
+            uv = mesh.uv_layers.new(name='Surface')
+            uv.data.foreach_set('uv', low['uv'].astype('f4').ravel())
+            mesh.polygons.foreach_set('use_smooth', np.ones(len(tri), bool))
+            if 'normals' in low:
+                normals = blender(low['normals'])
+                if normals.ndim == 2:
+                    mesh.normals_split_custom_set_from_vertices(normals.tolist())
+                else:
+                    mesh.normals_split_custom_set(normals.reshape(-1, 3).tolist())
+            groups = [obj.vertex_groups.new(name=str(bone)) for bone in low['bones']]
+            for i, (joints, weights) in enumerate(zip(low['joints'], low['weights'])):
+                for joint, weight in zip(joints, weights):
+                    if weight:
+                        groups[joint].add([i], weight, 'REPLACE')
+            obj.parent = rig
+            obj.modifiers.new('Family rig', 'ARMATURE').object = rig
+    if not (folder / 'low0.npz').is_file():
+        raise FileNotFoundError('Prepare the close mesh before building this asset')

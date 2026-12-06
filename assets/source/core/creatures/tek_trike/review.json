@@ -1,0 +1,19 @@
+{
+  "rig": "trike",
+  "saddle": "core:saddle_trike",
+  "riddenClips": ["idle", "idle_look", "idle_graze", "walk", "run", "attack", "charge", "charge_windup", "charge_stop"],
+  "armourRegions": [0, 1, 3],
+  "glassShots": ["frill", "quarter"],
+  "surfaceShots": ["head", "quarter", "frill"],
+  "shots": [
+    {"name":"profile","clip":"idle","frame":0,"around":88,"above":5,"centre":[0,1.62,-0.35],"distance":12.5},
+    {"name":"quarter","clip":"idle","frame":0,"around":42,"above":12,"centre":[0,1.63,-0.30],"distance":12.0},
+    {"name":"head","clip":"idle","frame":0,"around":40,"above":9,"centre":[0,2.31,2.29],"distance":6.1},
+    {"name":"frill","clip":"idle","frame":0,"around":29,"above":9,"centre":[0.18,2.95,1.6],"distance":3.0},
+    {"name":"walk","clip":"walk","frame":9,"around":74,"above":7,"centre":[0,1.6,-0.35],"distance":12.5},
+    {"name":"run","clip":"run","frame":6,"around":77,"above":7,"centre":[0,1.6,-0.35],"distance":12.5},
+    {"name":"attack","clip":"attack","frame":10,"around":53,"above":10,"centre":[0,1.68,0.12],"distance":11.8},
+    {"name":"death","clip":"death","frame":75,"around":66,"above":19,"centre":[0,1.10,-0.42],"distance":12.1},
+    {"name":"ridden","clip":"idle","frame":0,"around":53,"above":13,"centre":[0,2.71,-0.05],"distance":10.2}
+  ]
+}

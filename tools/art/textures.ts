@@ -14,7 +14,7 @@ import { asPicture, baseMips, normalAgainstHeight, normalMips, readPicture, seam
 import { checkMasks, readRegions, regionMasks } from "../pack/mask.ts";
 import { isNeutral, materialMips, neededSide } from "../pack/texture.ts";
 import type { Asset } from "./assets.ts";
-import { coverageOf, materialsOf, pictureFiles, readMaps, sideOf, type Material } from "./materials.ts";
+import { coverageOf, materialsOf, mipsOf, pictureFiles, readMaps, sideOf, type Material } from "./materials.ts";
 
 /**
  * A picture that tiles jumps across its edge about as hard as inside it: 1. Pictures that do tile measure up to
@@ -92,7 +92,9 @@ function measure(asset: Asset, m: Material, pack: Pack, deep: boolean, faults: s
     const h = header(file);
     out.layers.push({ what, file: short, ...h });
     if (h.width !== h.height) faults.push(`${m.id}: its ${what} picture is ${h.width} by ${h.height}, and a texture is square`);
-    else if (sideOf(h) < STEP0_SIZE && what !== "height" && !what.startsWith("small")) faults.push(`${m.id}: its ${what} picture is ${h.width} pixels across, and a texture is ${STEP0_SIZE} at least`);
+    else if (what.startsWith("normal ")) {
+      if (what !== `normal ${h.width}` || !Number.isInteger(Math.log2(h.width)) || h.depth !== 8) faults.push(`${m.id}: ${what} needs an 8-bit normal mip of that size`);
+    } else if (sideOf(h) < STEP0_SIZE && what !== "height" && !what.startsWith("small")) faults.push(`${m.id}: its ${what} picture is ${h.width} pixels across, and a texture is ${STEP0_SIZE} at least`);
   }
   if (!held) faults.push(`${m.id}: the pack has no such material. Build the asset again`);
   const side = (what: string): number => sideOf(out.layers.find((l) => l.what === what) ?? { width: 0 });
@@ -174,6 +176,7 @@ const MAKES: Readonly<Record<string, TextureRole>> = { base: "base", normal: "no
 function contentNotes(m: Material, tops: Partial<Record<TextureRole, number>>, others: readonly Material[]): string[] {
   const notes: string[] = [];
   const mips = materialMips(readMaps(m), coverageOf(m.spec));
+  if (m.spec.normalSteps && mips.normal) mips.normal = mipsOf(m, "normal", 2 ** (mips.normal.length - 1));
   const neutral = new Set<TextureRole>();
   for (const [role, top] of Object.entries(tops) as [TextureRole, number][]) {
     const all = mips[role];

@@ -1,5 +1,4 @@
 Tek Trike
 
-SNARK authored the chassis, armor, mechanisms, optics and procedural surface maps.
-The body uses the SNARK Trike skeleton and its native gameplay animations.
-Paint with python3 assets/source/core/creatures/tek_surfaces.py tek_trike.
+Tencent HY 3D generated this AI model from the project owner's concept picture.
+SNARK adapted its surface and textures to the playable Trike rig and saddle.

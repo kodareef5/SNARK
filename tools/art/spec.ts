@@ -103,6 +103,8 @@ export interface MaterialSpec {
   readonly base?: string;
   /** x in red, y in green and pointing up the picture, z in blue. */
   readonly normal?: string;
+  /** Optional normal mips keyed by their side, filtered for the block encoder after downsampling. */
+  readonly normalSteps?: Readonly<Record<number, string>>;
   /** Occlusion in red, roughness in green and metalness in blue, as one picture or as grey layers of one size. */
   readonly packed?: string | { readonly occlusion: string; readonly roughness: string; readonly metal?: string };
   /**

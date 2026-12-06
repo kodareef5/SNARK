@@ -3,12 +3,12 @@ import { naturalRegion } from "../colours.ts";
 import { TRIKE } from "./trike.ts";
 
 export const REGIONS = [
-  naturalRegion("Painted armor", 0x426c6b, 0x51545a, 0x655d51),
-  naturalRegion("Ceramic guards", 0xabab98, 0x8f9797, 0xafa293),
-  naturalRegion("Underbody", 0x535f64, 0x66605c, 0x384653),
-  naturalRegion("Inlay", 0x4c7b88, 0x7a6e50, 0x4a657a),
-  naturalRegion("Optical circuit", 0xe2ae63, 0xe4b16c, 0xa68fcd),
-  naturalRegion("Bearing collars", 0xa87a59, 0x93928b, 0xab946e),
+  naturalRegion("Silver armor", 0x727074, 0x786e73, 0x646e78),
+  naturalRegion("Steel edges", 0xb6b6c0, 0xa6aeb8, 0xa9a7a1),
+  naturalRegion("Graphite underbody", 0x13141c, 0x23272b, 0x222327),
+  naturalRegion("Frill crystal", 0x115f5f, 0x267f99, 0x286a89),
+  naturalRegion("Light strips and lenses", 0x1ae3f0, 0x29c8fb, 0x41d9e5),
+  naturalRegion("Joint mechanisms", 0x393d41, 0x2b3640, 0x3c383f),
 ];
 
 const base = TRIKE.find(d => d.type === "species")!;

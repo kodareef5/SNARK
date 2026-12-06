@@ -1,0 +1,81 @@
+Tek Trike texture cook
+
+The cook used the final atlas, glass masks and native normal mip filter. Sizes are stored desktop BC bytes including every coarser mip. The game loads mro and the neutral mask at 256, the crystal and line mask at 512, the damage layer at 256, and base colour and normal at 2048.
+
+Stored bytes at each decision
+The first hand-back used 5,047,419 bytes on High and 2,795,596 bytes on Medium.
+Rebake before normal conditioning, three maps at 512: High 6808692 bytes, Medium 2768412 bytes
+Conditioned normals, three maps at 512: High 4507055 bytes, Medium 2359397 bytes
+mro at 256 alone: High 4278193 bytes, Medium 2130535 bytes
+mask at 256 alone: High 4326812 bytes, Medium 2179154 bytes
+mask2 at 256 alone: High 4384172 bytes, Medium 2236514 bytes
+BC downloads: High 4097950 bytes, Medium 1950292 bytes
+
+The controlled raw run uses the same rebaked pixels with the normal mip filter disabled. Conditioning the normal saves 2,301,637 bytes on High and 409,015 on Medium. Dropping the 512 MRO range saves another 228,862 bytes on both tiers. Dropping the 512 neutral mask saves 180,243 bytes. The 512 crystal and line mask costs 122,883 bytes above its 256 mip and retains the narrow night edges. High exceeds 3.5 MB by 597,950 bytes. Medium comes in 49,708 bytes under 2 MB.
+
+Normal changes in the authoring mips
+A block qualifies only if the player's BC5 encoding of the raw normal or a decoded AVIF candidate moves a texel more than five degrees. Every other block stays byte-identical. The filter checks this while baking.
+Normal 2048: 12.0% of blocks conditioned, mean change 1.581°, 95th percentile 9.188°
+Normal 1024: 20.0% of blocks conditioned, mean change 2.868°, 95th percentile 19.231°
+Normal 512: 21.6% of blocks conditioned, mean change 3.842°, 95th percentile 24.845°
+Normal 256: 28.5% of blocks conditioned, mean change 5.208°, 95th percentile 29.382°
+Normal 128: 32.3% of blocks conditioned, mean change 5.870°, 95th percentile 31.336°
+Normal 64: 28.1% of blocks conditioned, mean change 5.074°, 95th percentile 30.747°
+Normal 32: 21.9% of blocks conditioned, mean change 3.344°, 95th percentile 22.300°
+Normal 16: 12.5% of blocks conditioned, mean change 2.027°, 95th percentile 12.674°
+Normal 8: 0.0% of blocks conditioned, mean change 0.000°, 95th percentile 0.000°
+Normal 4: 0.0% of blocks conditioned, mean change 0.000°, 95th percentile 0.000°
+Normal 2: 0.0% of blocks conditioned, mean change 0.000°, 95th percentile 0.000°
+Normal 1: 0.0% of blocks conditioned, mean change 0.000°, 95th percentile 0.000°
+
+Candidate picture bytes and quality
+The gate compares the decoded AVIF after the player's fast BC7 or BC5 encoding. Base colour needs at least 40 dB. Normals need mean error at most 1.5 degrees and at most 1% of texels above five degrees. The cook picks the first passing quality smaller than the stored blocks.
+base 2048 q60 388455 bytes PSNR=36.638dB miss
+base 2048 q75 597675 bytes PSNR=38.928dB miss
+base 2048 q85 775966 bytes PSNR=40.129dB pass
+base 2048 q95 1440029 bytes PSNR=42.331dB pass
+base 1024 q60 140468 bytes PSNR=34.410dB miss
+base 1024 q75 217302 bytes PSNR=36.905dB miss
+base 1024 q85 277573 bytes PSNR=38.171dB miss
+base 1024 q95 490003 bytes PSNR=40.390dB pass
+normal 2048 q60 693601 bytes mean=1.8944deg over5=6.9243% miss
+normal 2048 q75 1073472 bytes mean=1.4250deg over5=2.5275% miss
+normal 2048 q85 1371692 bytes mean=1.1397deg over5=0.9955% pass
+normal 2048 q95 2296572 bytes mean=0.8629deg over5=0.5999% pass
+normal 1024 q60 230009 bytes mean=2.5525deg over5=12.4100% miss
+normal 1024 q75 365130 bytes mean=1.8516deg over5=3.9781% miss
+normal 1024 q85 463359 bytes mean=1.4108deg over5=0.9930% pass
+normal 1024 q95 745809 bytes mean=1.0728deg over5=0.4436% pass
+
+Stored ranges used for the cap trials
+The first range contains every mip from 1 to 64. Each later range contains one mip. High and Medium omit the two 512 ranges for mro and mask.
+base 64 blocks 5349 bytes
+base 128 blocks 15247 bytes
+base 256 blocks 57571 bytes
+base 512 blocks 222896 bytes
+base 1024 AVIF 490003 bytes
+base 2048 AVIF 775966 bytes
+mask 64 blocks 5014 bytes
+mask 128 blocks 13888 bytes
+mask 256 blocks 51048 bytes
+mask 512 blocks 180243 bytes
+mask2 64 blocks 4294 bytes
+mask2 128 blocks 11464 bytes
+mask2 256 blocks 40311 bytes
+mask2 512 blocks 122883 bytes
+mro 64 blocks 5464 bytes
+mro 128 blocks 15801 bytes
+mro 256 blocks 60408 bytes
+mro 512 blocks 228862 bytes
+normal 64 blocks 5476 bytes
+normal 128 blocks 15915 bytes
+normal 256 blocks 59789 bytes
+normal 512 blocks 225885 bytes
+normal 1024 AVIF 463359 bytes
+normal 2048 AVIF 1371692 bytes
+layer 64 blocks 4694 bytes
+layer 128 blocks 12923 bytes
+layer 256 AVIF 40610 bytes
+
+Reproduce from the repository root
+nice -n 20 bun assets/source/core/creatures/scan_refit/cook.ts tek_trike --trials

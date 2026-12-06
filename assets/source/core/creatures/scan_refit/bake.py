@@ -1,0 +1,327 @@
+"""Project the rest-pose scan and its PBR maps into the mirrored game atlas."""
+
+import argparse
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+import cv2
+from embreex.mesh_construction import TriangleMesh
+from embreex.rtcore_scene import EmbreeScene
+import numpy as np
+from PIL import Image
+from scipy.ndimage import distance_transform_edt
+from scipy.spatial import cKDTree
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from bake_blocks import normal_steps
+from bake_paint import Crystal, linear, neutral_base, optical_apertures, pixels, reference_colours, regions, wear
+from bake_panes import PanePrint
+from source import read_glb
+
+
+def dot(a, b):
+    return np.einsum('...i,...i->...', a, b)
+
+
+def unit(v):
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
+
+
+def interp(corners, bary):
+    return np.einsum('ijk,ij->ik', corners, bary)
+
+
+def sample(image, uv):
+    xy = uv * np.array(image.shape[1::-1], 'f4') - .5
+    loc = np.floor(xy).astype('i4')
+    u, v = (xy - loc).astype('f4').T
+    x, y = loc.T
+    h, w = image.shape[:2]
+    a = image[y % h, x % w] * (1 - u[:, None]) + image[y % h, (x + 1) % w] * u[:, None]
+    b = image[(y + 1) % h, x % w] * (1 - u[:, None]) + image[(y + 1) % h, (x + 1) % w] * u[:, None]
+    return (a * (1 - v[:, None]) + b * v[:, None]) / 255
+
+
+def raster(uv, faces, side, jitter):
+    face = np.full((side, side), -1, 'i4')
+    bary = np.empty((side, side, 2), 'f4')
+    for i in faces:
+        t = uv[i] * side
+        a, b, c = t
+        ab, ac = b - a, c - a
+        det = ab[0] * ac[1] - ab[1] * ac[0]
+        if abs(det) < 1e-9:
+            continue
+        x0, y0 = np.maximum(0, np.floor(t.min(0)).astype(int))
+        x1, y1 = np.minimum(side, np.ceil(t.max(0)).astype(int))
+        yy, xx = np.ogrid[y0:y1, x0:x1]
+        x, y = xx + jitter[0] - a[0], yy + jitter[1] - a[1]
+        u, v = (x * ac[1] - y * ac[0]) / det, (ab[0] * y - ab[1] * x) / det
+        take = (u >= 0) & (v >= 0) & (u + v <= 1)
+        face[y0:y1, x0:x1][take] = i
+        patch = bary[y0:y1, x0:x1]
+        patch[..., 0][take] = u[take]
+        patch[..., 1][take] = v[take]
+    return face.ravel(), bary.reshape(-1, 2)
+
+
+def closest(points, normal, triangles):
+    # For each candidate, use its face projection inside the triangle and its nearest edge outside.
+    a, b, c = triangles.transpose(2, 0, 1, 3)
+    ab, ac, aq = b - a, c - a, points[:, None] - a
+    bb, bc, cc = dot(ab, ab), dot(ab, ac), dot(ac, ac)
+    qb, qc = dot(aq, ab), dot(aq, ac)
+    det = np.maximum(bb * cc - bc * bc, 1e-18)
+    u, v = (cc * qb - bc * qc) / det, (bb * qc - bc * qb) / det
+    gap = np.linalg.norm(aq - ab * u[..., None] - ac * v[..., None], axis=-1)
+    gap[(u < 0) | (v < 0) | (u + v > 1)] = np.inf
+    for start, edge, corner in [(a, ab, 0), (a, ac, 1), (b, c - b, 2)]:
+        delta = points[:, None] - start
+        t = np.clip(dot(delta, edge) / np.maximum(dot(edge, edge), 1e-18), 0, 1)
+        dist = np.linalg.norm(delta - t[..., None] * edge, axis=-1)
+        use = dist < gap
+        gap[use] = dist[use]
+        u[use] = (t[use] if corner == 0 else 0 if corner == 1 else 1 - t[use])
+        v[use] = (0 if corner == 0 else t[use])
+    penalty = np.maximum(.15 - dot(unit(np.cross(ab, ac)), normal[:, None]), 0)
+    best = np.argmin(gap + .025 * penalty, axis=1)
+    rows = np.arange(len(points))
+    return best, np.column_stack([u[rows, best], v[rows, best]])
+
+
+class High:
+    def __init__(self, archive, scan, paint):
+        self.points = archive['points']
+        self.normals = archive['normals']
+        self.tri = archive['tri']
+        self.uv = archive['uv']
+        self.images = {role: np.array(Image.open(io.BytesIO(jpeg)).convert('RGB')) for role, jpeg in scan['images'].items()}
+        pigment = sample(self.images['base'], scan['uv'])
+        self.crystal = Crystal(paint['crystal']).panels(scan['points'], scan['tri'], pigment)
+        self.panes = PanePrint(paint['panes'], scan, self.images['base'], self.crystal, sample) if 'panes' in paint else None
+        self.scene = EmbreeScene()
+        self.mesh = TriangleMesh(self.scene, self.points, self.tri)
+        self.tree = cKDTree(self.points[self.tri].mean(axis=1))
+        self.extent = np.ptp(self.points, axis=0).max()
+        self.missed = 0
+        self.sampled = 0
+
+    def project(self, points, normal):
+        best = np.full(len(normal), np.inf, 'f4')
+        idx = np.zeros(len(normal), 'i4')
+        uv = np.zeros((len(normal), 2), 'f4')
+        for sign in (1, -1):
+            direction = np.ascontiguousarray(normal * sign, dtype='f4')
+            hit = self.scene.run(points - direction * .00001, direction, output=1)
+            near = hit['tfar']
+            take = (hit['primID'] >= 0) & (near < self.extent * .044) & (near < best)
+            take[take] &= dot(unit(hit['Ng'][take]), normal[take]) > .05
+            idx[take], best[take] = hit['primID'][take], near[take]
+            uv[take] = np.column_stack([hit['u'][take], hit['v'][take]])
+        missing = ~np.isfinite(best)
+        self.missed += missing.sum()
+        self.sampled += len(points)
+        if missing.any():
+            pts = points[missing]
+            candidates = self.tree.query(pts, k=12)[1]
+            choose, b = closest(pts, normal[missing], self.points[self.tri[candidates]])
+            idx[missing], uv[missing] = candidates[np.arange(len(pts)), choose], b
+        return self.tri[idx], np.column_stack([1 - uv.sum(1), uv])
+
+    def occlusion(self, points, normals, rays):
+        # A fixed cosine-weighted Fibonacci disk keeps flat surfaces quiet in the preview.
+        axis = np.zeros_like(normals)
+        axis[:, 1] = np.abs(normals[:, 1]) < .9
+        axis[:, 0] = 1 - axis[:, 1]
+        tangent = unit(np.cross(normals, axis))
+        bitangent = np.cross(normals, tangent)
+        origin = np.ascontiguousarray(points + normals * (self.extent * .00038), dtype='f4')
+        radius = self.extent * .055
+        distance = np.empty(len(points), 'f4')
+        seen = np.zeros(len(points), 'f4')
+        for i in range(rays):
+            r = np.sqrt((i + .5) / rays)
+            phi = i * 2.399963229728653
+            d = tangent * (r * np.cos(phi)) + bitangent * (r * np.sin(phi)) + normals * np.sqrt(1 - r * r)
+            # Embree replaces every maximum distance with that ray's hit distance.
+            distance.fill(radius)
+            shade = self.scene.run(origin, np.ascontiguousarray(d, dtype='f4'), dists=distance, query='DISTANCE')
+            seen += np.minimum(1, shade / radius)
+        return seen / rays
+
+    def read(self, points, normal, rays, guide):
+        ids, bary = self.project(points, normal)
+        tri = self.points[ids]
+        p = interp(tri, bary)
+        high_normal = unit(interp(self.normals[ids], bary))
+        uv = self.uv[ids]
+        texel = interp(uv, bary)
+        base = sample(self.images['base'], texel)
+        panel = dot(self.crystal[ids], bary) > .5
+        if self.panes:
+            self.panes.apply(base, panel, guide)
+        packed = sample(self.images['packed'], texel)
+        packed[:, 0] = self.occlusion(p, high_normal, rays)
+        bump = unit(sample(self.images['normal'], texel) * 2 - 1)
+        ab, ac = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+        u, v = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+        det = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+        along = (ab * v[:, 1, None] - ac * u[:, 1, None]) * np.sign(det[:, None])
+        tangent = unit(along - high_normal * dot(along, high_normal)[:, None])
+        # The source UV starts at the top. Green points toward smaller image y.
+        bitangent = np.cross(high_normal, tangent) * -np.sign(det[:, None])
+        detail = unit(tangent * bump[:, :1] + bitangent * bump[:, 1:2] + high_normal * bump[:, 2:3])
+        mask = regions(base, packed, panel)
+        return linear(base), packed, detail, mask
+
+
+def register_flanks(left, right, counts, size):
+    both = (counts[0] > 0) & (counts[1] > 0)
+    mixed = (left + right) / np.maximum(1, (counts > 0).sum(0))[:, None]
+    if not both.any():
+        return mixed
+    left = left.reshape(size, size, -1)
+    right = right.reshape(size, size, -1)
+    shared = both.reshape(size, size)
+    def frame(field):
+        luma = np.sqrt(np.maximum(0, field[:, :, :3] @ np.array([.2126, .7152, .0722], 'f4')))
+        return pixels(np.where(shared, luma, 0))
+    flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM).calc(frame(left), frame(right), None)
+    y, x = np.indices((size, size), 'f4')
+    uv = np.dstack((x, y)) + np.clip(flow, -24, 24)
+    def warp(field):
+        return cv2.remap(field, uv, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    aligned = warp(right)
+    # A flow across a UV cut cannot sample the neighbouring chart.
+    allowed = (warp(shared.astype('f4')) > .995) & (np.linalg.norm(aligned[:, :, 15:] - left[:, :, 15:], axis=2) < .23)
+    aligned[~allowed] = right[~allowed]
+    merged = .5 * (left + aligned)
+    # A casting can have vents on one side only. Average the finish while keeping the source flank's engraving.
+    log_diff = np.log((aligned[:, :, :3] + .008) / (left[:, :, :3] + .008))
+    local = cv2.GaussianBlur(log_diff * shared[:, :, None], (0, 0), 4)
+    local /= np.maximum(.01, cv2.GaussianBlur(shared.astype('f4'), (0, 0), 4))[:, :, None]
+    match = np.exp(-np.square(log_diff.mean(2) / .38))[:, :, None]
+    merged[:, :, :3] = np.maximum(0, (left[:, :, :3] + .008) * np.exp(.5 * (match * log_diff + (1 - match) * local)) - .008)
+    mixed[both] = merged[shared]
+    return mixed
+
+
+def bake(folder, high, low, frames, quality, size=2048):
+    ss, rays = (2, 4) if quality == 'preview' else (3, 48)
+    points, tri, uv = low['points'], low['tri'], low['uv'].copy()
+    uv[:, :, 1] = 1 - uv[:, :, 1]
+    u, v = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+    sense = u[:, 0] * v[:, 1] > u[:, 1] * v[:, 0]
+    normal, tangent, sign = (frames[key] for key in ('normals', 'tangents', 'sign'))
+    # Each UV winding has one surface per texel. Midline charts have one contribution.
+    halves = np.zeros((2, size * size, 18), 'f4')
+    counts = np.zeros((2, size * size), 'u1')
+    start = time.monotonic()
+    exterior = int(low['exterior_count']) if 'exterior_count' in low else len(tri)
+    for y in range(ss):
+        for x in range(ss):
+            for side in (True, False):
+                face, bary = raster(uv, np.flatnonzero(sense[:exterior] == side), size, ((x + .5) / ss, (y + .5) / ss))
+                valid = np.flatnonzero(face >= 0)
+                for first in range(0, len(valid), 32768):
+                    pix = valid[first:first + 32768]
+                    f, b = face[pix], bary[pix]
+                    w = np.column_stack([1 - b.sum(axis=1), b])
+                    p = interp(points[tri[f]], w)
+                    n = unit(interp(normal[f], w))
+                    t = interp(tangent[f], w)
+                    t = unit(t - n * dot(n, t)[:, None])
+                    bitan = np.cross(n, t) * np.sign(interp(sign[f], w))
+                    flank = (f >= exterior // 2).astype('i4')
+                    guide = p.copy()
+                    opposite = flank.astype(bool)
+                    paired = f[opposite] - exterior // 2
+                    mirror = np.max(abs(uv[paired, ::-1] - uv[f[opposite]]), axis=(1, 2)) < 1.e-5
+                    indices = np.flatnonzero(opposite)[mirror]
+                    guide[indices] = interp(points[tri[f[indices] - exterior // 2]], w[indices, ::-1])
+                    base, packed, direction, masks = high.read(p, n, rays, guide)
+                    bump = unit(np.column_stack([dot(direction, t), dot(direction, bitan), np.maximum(.03, dot(direction, n))]))
+                    # Mirrored positions meet on the same texel; wear uses distance from the midline.
+                    p[:, 0] = np.abs(p[:, 0])
+                    halves[flank, pix] += np.column_stack([base, packed, bump, masks, p])
+                    counts[flank, pix] += 1
+                print(f'{high.sampled:,} surface samples in {time.monotonic() - start:.1f} s', flush=True)
+
+    valid = counts.any(0).reshape(size, size)
+    halves /= np.maximum(counts[:, :, None], 1)
+    canvas = register_flanks(*halves, counts, size)
+    del halves
+    canvas = canvas.reshape(size, size, -1)
+    # Grow the border through the mip footprint without filling the empty atlas with texture noise.
+    distance, src = distance_transform_edt(~valid, return_indices=True)
+    border = (~valid) & (distance <= max(4, size // 150))
+    canvas[border] = canvas[src[0, border], src[1, border]]
+    empty = ~valid & ~border
+    cap = linear(48 / 255)
+    canvas[empty, :9] = [cap, cap, cap, .76, .55, .55, 0, 0, 1]
+    small = min(512, size // 2)
+    def shrink(field, side):
+        return cv2.resize(field, (side, side), interpolation=cv2.INTER_AREA)
+    masks = pixels(shrink(canvas[:, :, 9:15], small)).astype('f4') / 255
+    paint = json.loads((folder / 'paint.json').read_text())
+    if 'optics' in paint:
+        optical_apertures(masks, canvas[:, :, :3], low, uv, paint['optics'])
+    # The four neutral pigments use steps; the crystal and narrow lights retain their full weights.
+    neutral = [0, 1, 2, 5]
+    masks[:, :, neutral] = np.rint(masks[:, :, neutral] * 24) / 24
+    masks /= np.maximum(1, masks.sum(2))[:, :, None]
+    masks = pixels(masks).astype('f4') / 255
+    if 'neutralTop' in paint:
+        from bake_masks import mixed_masks
+        masks = mixed_masks(masks)
+    palette = reference_colours(folder)
+    base = neutral_base(canvas[:, :, :3], masks, palette, paint.get('neutralTop'))
+    norm = pixels(unit(canvas[:, :, 6:9]) * .5 + .5)
+    damage, rust = wear(canvas[:, :, 15:18].reshape(-1, 3), canvas[:, :, :3].reshape(-1, 3), high.extent)
+    layers = []
+    for layer in (damage, rust):
+        layer = layer.reshape(size, size, 4)
+        layer[empty, 3] = 0
+        layers.append(pixels(shrink(layer, min(256, size))))
+    hurt, decay = layers
+    decay[hurt[:, :, 3] > 0, 3] = 0
+    output = dict(base=base, packed=pixels(shrink(canvas[:, :, 3:6], small)), normal=norm,
+                  mask=pixels(masks[:, :, :3]), mask2=pixels(masks[:, :, 3:]), hurt=hurt, decay=decay)
+    tex = folder / 'tex'
+    tex.mkdir(exist_ok=True)
+    for role, rgb in output.items():
+        path = tex / f'body_{role}.png'
+        temp = path.with_suffix('.tmp.png')
+        Image.fromarray(rgb).save(temp, compress_level=5)
+        temp.replace(path)
+    normal_steps(tex)
+    print(f'Atlas coverage {valid.mean():.2%}. Nearest fallback {high.missed / high.sampled:.2%}.', flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('species')
+    parser.add_argument('--quality', choices=['preview', 'final'], default='preview')
+    parser.add_argument('--scratch', type=Path, default=Path('/private/tmp/snark-tek'))
+    parser.add_argument('--scan-dir', type=Path, default=(Path(__file__).resolve().parents[5] / 'var/tek-scans'))
+    args = parser.parse_args()
+    start = time.monotonic()
+    folder = HERE.parent / args.species
+    plan = json.loads((folder / 'landmarks.json').read_text())
+    source = read_glb(args.scan_dir / plan['source'])
+    high = High(np.load(args.scratch / 'high.npz'), source, json.loads((folder / 'paint.json').read_text()))
+    low = folder / 'low0.npz'
+    frames = args.scratch / 'frames.npz'
+    subprocess.run(['blender', '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1',
+                    '--python', str(HERE / 'bake_frames.py'), '--', str(low), str(frames)], check=True)
+    bake(folder, high, np.load(low), np.load(frames), args.quality)
+    print(f'{args.quality} bake: {time.monotonic() - start:.1f} s', flush=True)
+
+
+if __name__ == '__main__':
+    main()

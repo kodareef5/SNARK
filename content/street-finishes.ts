@@ -17,7 +17,7 @@ const materials = new Map<string, number>();
 // Each body or wearable supplies the exact finishes that can receive its local reflection.
 const creatureFinishes = new Map<string, readonly string[]>([
   ["core:tek_stego", ["core:tek_stego/tek_shell"]],
-  ["core:tek_trike", ["core:tek_trike/tek_shell"]],
+  ["core:tek_trike", ["core:tek_trike/body"]],
   ["core:tek_anky", ["core:tek_anky/carapace"]],
   ["core:tek_parasaur", ["core:tek_parasaur/tek_shell"]],
   ["core:saddle_great_white_shark_tek", ["core:great_white_shark/tek_shark_shell"]],

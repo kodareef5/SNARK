@@ -115,5 +115,5 @@ def build(folder):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('species',choices=['tek_stego','tek_trike'])
+    parser.add_argument('species',choices=['tek_stego'])
     build(Path(__file__).resolve().parent/parser.parse_args().species/'tex')

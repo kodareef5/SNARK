@@ -45,6 +45,7 @@ export function materialsOf(asset: Asset): Material[] {
 export function pictureFiles(m: Material): Record<string, string> {
   const { base, normal, packed, regions, height, small, hurt, decay } = m.spec;
   const out: Record<string, string | undefined> = { base, normal, height, "small base": small?.base, "small normal": small?.normal, hurt, decay };
+  for (const [side, file] of Object.entries(m.spec.normalSteps ?? {})) out[`normal ${side}`] = file;
   if (typeof packed === "string") out.packed = packed;
   else if (packed) Object.assign(out, { occlusion: packed.occlusion, roughness: packed.roughness, metal: packed.metal });
   if (typeof regions === "string") out.regions = regions;
@@ -121,12 +122,13 @@ export function describe(m: Material, top: number, palette: Uint8Array, layer = 
   if (maps.normal) tops.normal = Math.min(sideOf(maps.normal), most);
   if (maps.mro) tops.mro = Math.min(sideOf(maps.mro), under);
   if (masks) tops.mask = Math.min(1 << (masks.mask.length - 1), under);
+  if (masks?.mask2) tops.mask2 = tops.mask;
   const told = m.spec.tops ?? {};
   for (const [role, side] of Object.entries(told) as [TextureRole, number][]) {
     if (stepOf(side) < 0) throw new Error(`${m.id}: it stores its ${role} at ${side} pixels, and a texture is a power of two from ${STEP0_SIZE} to ${stepSize(LAST_STEP)}`);
     if (tops[role] !== undefined) tops[role] = Math.min(tops[role]!, side);
   }
-  if (masks?.mask2) tops.mask2 = tops.mask;
+  if (masks?.mask2 && told.mask2 === undefined) tops.mask2 = tops.mask;
   const lender = m.spec.borrows ? `${m.id.slice(0, m.id.length - m.name.length)}${m.spec.borrows.from}` : null;
   const owner = (role: TextureRole): string => (lender && m.spec.borrows!.roles.includes(role) ? lender : m.id);
   const textures = (Object.keys(tops) as TextureRole[]).sort().map((role): PackTexture => ({ id: `${owner(role)}/${role}`, role, top: tops[role]! }));
@@ -223,9 +225,28 @@ export function mipsOf(m: Material, role: TextureRole, top: number): Uint8Array[
     const picture = readPicture(pictureFiles(m)[role]!);
     return (role === "base" ? baseMips(picture) : packedMips(picture)).slice(0, Math.log2(top) + 1);
   }
-  const mips = materialMips(readMaps(m, [role]), coverageOf(m.spec))[role];
-  if (!mips || mips.length < Math.log2(top) + 1) throw new Error(`${m.id}: its pictures do not make a ${role} texture ${top} pixels across`);
-  return mips.slice(0, Math.log2(top) + 1);
+  let derived: Uint8Array[] | undefined;
+  return Array.from({ length: Math.log2(top) + 1 }, (_, level) => {
+    const side = 2 ** level;
+    const file = role === "normal" ? m.spec.normalSteps?.[side] : undefined;
+    if (file) {
+      const p = readPicture(join(m.dir, file));
+      if (p.width !== side || p.height !== side || p.channels < 3 || p.depth !== 8) {
+        throw new Error(`${m.id}: its ${side}-pixel normal mip needs an 8-bit RGB or RGBA picture of that size`);
+      }
+      const rgba = new Uint8Array(side * side * 4);
+      for (let i = 0, at = 0; i < rgba.length; i += 4, at += p.channels) {
+        rgba[i] = p.data[at]!;
+        rgba[i + 1] = p.data[at + 1]!;
+        rgba[i + 2] = p.data[at + 2]!;
+        rgba[i + 3] = 255;
+      }
+      return rgba;
+    }
+    derived ??= materialMips(readMaps(m, [role]), coverageOf(m.spec))[role];
+    if (!derived?.[level]) throw new Error(`${m.id}: its pictures do not make a ${role} texture ${top} pixels across`);
+    return derived[level]!;
+  });
 }
 
 /**
