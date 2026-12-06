@@ -2,7 +2,7 @@
 
 import { maskSecret } from "../../../shared/console.ts";
 import { runText, type TextRun } from "../../../shared/net/chat.ts";
-import { MAX_CHAT_CHARS, TEXT_ALLIANCE, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_MOTD, TEXT_NOTICE, TEXT_TRIBE } from "../../../shared/net/protocol.ts";
+import { MAX_CHAT_CHARS, MAX_TEXT_BYTES, TEXT_ALLIANCE, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_MOTD, TEXT_NOTICE, TEXT_TRIBE } from "../../../shared/net/protocol.ts";
 import type { ClientSession } from "../session.ts";
 import type { TouchPlan } from "./touch.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
@@ -114,7 +114,8 @@ export class ChatState {
   }
 
   edit(value: string): void {
-    this.input = value.length > MAX_CHAT_CHARS ? value.slice(0, MAX_CHAT_CHARS) : value;
+    const limit = value.trimStart().startsWith("/") ? MAX_TEXT_BYTES + 1 : MAX_CHAT_CHARS;
+    this.input = value.slice(0, limit);
   }
 
   recall(by: number): void {

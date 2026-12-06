@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 869 of them: 529 take effect,
+is listed here, 870 of them: 530 take effect,
 151 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -148,6 +148,7 @@ the admin's settings page may change a setting without a restart.
 | `RepositoryUrl` | `https://github.com/kodareef5/SNARK` | Where the source code link of the game's menu and of the start screen goes: an http or https address, or a path of the site the page came from. Empty hides the link. *Ours. ARK has no key.* | yes |
 | `ServerDescription` | none | A line or two about the server, shown with it in the server lists of the directories it is listed in (SNARK_DIRECTORY_URL). Up to 300 characters. *Ours. ARK has no key.* | yes |
 | `DiscordUrl` | none | The server's Discord invite, shown with it in server lists: https://discord.gg/... or https://discord.com/invite/.... Anything else is not shown. *Ours. ARK has no key.* | yes |
+| `TribeLogDiscord` | True | Tribe owners may set a Discord webhook. This world sends each tribe's log to its webhook while the setting is on. *Ours. ARK has no key.* | yes |
 | `SignIn` | `key` | How survivors sign in. key is the browser's own key and asks nothing. discord lets in only those signed in with Discord, and each survivor is its Discord account's, on any browser. *Ours. ARK has no key. A word that names no way to sign in lets nobody in.* | yes |
 | `DiscordClientId` | none | The id of the host's Discord application, for SignIn=discord. Each world's page address followed by /signin/discord/callback is listed among the application's redirects. *Ours. ARK has no key.* | yes |
 | `DiscordClientSecret` | none | The Discord application's client secret; empty takes SNARK_DISCORD_SECRET from the environment. *Ours. Read as the server starts, from the host's files only.* | no |

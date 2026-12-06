@@ -275,7 +275,7 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 | `tribe.joined` | after | `pid`, `team` |  |  | `server/tribes.ts` | wired |
 | `tribe.leave` | after | `team`, `pid`, `why`, `heir`, `disbanded` |  | leaving, removal and the passing of ownership | `server/tribes.ts` | wired |
 | `tribe.renamed` | after | `team`, `name` |  | the rename request | `server/tribes.ts` | wired |
-| `tribe.log` | after | `team`, `text` |  | the tribe log | `server/tribes.ts` | wired |
+| `tribe.log` | after | `team`, `text`, `source` |  | the tribe log | `server/tribes.ts` | wired |
 | `tribe.rank` | after | `team`, `pid`, `rank` |  | promote and demote | `server/tribes.ts` | planned: tribes |
 | `tribe.war` | after | `team`, `other` |  | the tribe-war call | `server/tribes.ts` | planned: tribes |
 | `tribe.alliance` | after | `team`, `other` |  | the alliance question | `server/tribes.ts` | planned: tribes |
@@ -287,7 +287,7 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 - **`tribe.joined`.** A survivor joined a tribe.
 - **`tribe.leave`.** A survivor left a tribe or was put out of it.
 - **`tribe.renamed`.** A tribe has a new name.
-- **`tribe.log`.** A line was written to a tribe's log.
+- **`tribe.log`.** The tribe log gained a line. A change copied from another world sets `source` to `cluster`. A webhook refusal sets it to `discord`. Other lines omit it.
 - **`tribe.rank`.** A member's rank changed.
 - **`tribe.war`.** Two tribes are at war, or no longer.
 - **`tribe.alliance`.** Two tribes are allied, or no longer.

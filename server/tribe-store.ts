@@ -1,4 +1,4 @@
-// A cluster shares each tribe's name, owner and membership in its permissions register.
+// A cluster shares each tribe's name, owner, membership and Discord webhook in its permissions register.
 
 import type { Database } from "bun:sqlite";
 import { AllianceStore, type AllianceLog } from "./alliance-store.ts";
@@ -25,6 +25,13 @@ export interface TribeRevision {
   revision: number;
 }
 
+interface TribeHook {
+  name: string;
+  webhook: string;
+}
+
+const TRIBE_ROWS = "SELECT team, name, owner_id, owner_pid, made, renamed FROM tribes";
+
 const REFUSED_TEAM = `NEW.team != 0 AND (
   EXISTS (SELECT 1 FROM tribe_out WHERE id = NEW.id AND team = NEW.team) OR
   EXISTS (SELECT 1 FROM tribe_ended WHERE team = NEW.team))`;
@@ -32,8 +39,10 @@ const REFUSED_TEAM = `NEW.team != 0 AND (
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS tribes (
     team INTEGER PRIMARY KEY, name TEXT NOT NULL, owner_id TEXT NOT NULL, owner_pid INTEGER NOT NULL,
-    made INTEGER NOT NULL, renamed INTEGER NOT NULL
+    made INTEGER NOT NULL, renamed INTEGER NOT NULL, webhook TEXT NOT NULL DEFAULT ''
   );
+  CREATE TABLE IF NOT EXISTS tribe_discord_posts (id TEXT PRIMARY KEY, until INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS tribe_discord_until ON tribe_discord_posts (until);
   CREATE TABLE IF NOT EXISTS tribe_out (
     id TEXT NOT NULL, team INTEGER NOT NULL, at INTEGER NOT NULL, by TEXT NOT NULL, PRIMARY KEY (id, team)
   );
@@ -64,6 +73,9 @@ export class TribeStore {
     this.now = now;
     this.alliances = this.transaction(() => {
       this.db.exec(SCHEMA);
+      if (!this.db.query("SELECT 1 FROM pragma_table_info('tribes') WHERE name = 'webhook'").get()) {
+        this.db.exec("ALTER TABLE tribes ADD COLUMN webhook TEXT NOT NULL DEFAULT ''");
+      }
       return new AllianceStore(this, this.db, now);
     });
   }
@@ -81,19 +93,58 @@ export class TribeStore {
   }
 
   row(team: number): TribeRow | null {
-    return this.db.query<TribeRow, [number]>("SELECT * FROM tribes WHERE team = ?").get(team);
+    return this.db.query<TribeRow, [number]>(TRIBE_ROWS + " WHERE team = ?").get(team);
   }
 
   named(name: string): TribeRow[] {
-    const exact = this.db.query<TribeRow, [string]>("SELECT * FROM tribes WHERE name = ?").all(name);
+    const exact = this.db.query<TribeRow, [string]>(TRIBE_ROWS + " WHERE name = ?").all(name);
     if (exact.length) return exact;
     const wanted = name.toLowerCase().trim().replace(/\s+/g, " ");
-    return this.db.query<TribeRow, []>("SELECT * FROM tribes").all().filter((row) => row.name.toLowerCase() === wanted);
+    return this.db.query<TribeRow, []>(TRIBE_ROWS).all().filter((row) => row.name.toLowerCase() === wanted);
   }
 
   rows(teams: readonly number[]): TribeRow[] {
     if (teams.length === 0) return [];
-    return this.db.query<TribeRow, [string]>("SELECT * FROM tribes WHERE team IN (SELECT value FROM json_each(?))").all(JSON.stringify(teams));
+    return this.db.query<TribeRow, [string]>(TRIBE_ROWS + " WHERE team IN (SELECT value FROM json_each(?))").all(JSON.stringify(teams));
+  }
+
+  hook(team: number): TribeHook | null {
+    return this.db.query<TribeHook, [number]>("SELECT name, webhook FROM tribes WHERE team = ?").get(team);
+  }
+
+  setHook(team: number, ownerId: string, webhook: string): boolean {
+    if (!ownerId) return false;
+    return this.transaction(() => {
+      const updated = this.db.query("UPDATE tribes SET webhook = ? WHERE team = ? AND owner_id = ?").run(webhook, team, ownerId);
+      if (updated.changes) this.raise();
+      return updated.changes > 0;
+    });
+  }
+
+  clearHook(team: number, expected: string): boolean {
+    if (!expected) return false;
+    return this.transaction(() => {
+      const updated = this.db.query("UPDATE tribes SET webhook = '' WHERE team = ? AND webhook = ?").run(team, expected);
+      if (updated.changes) this.raise();
+      return updated.changes > 0;
+    });
+  }
+
+  /** Each webhook gets one post per interval across all worlds. A caller that must wait gets its deadline in milliseconds. */
+  reservePost(id: string, now: number, delay: number): number {
+    const read = this.db.query<{ until: number }, [string]>("SELECT until FROM tribe_discord_posts WHERE id = ?");
+    const held = read.get(id);
+    if (held && held.until > now) return held.until;
+    return this.transaction(() => {
+      this.db.query("DELETE FROM tribe_discord_posts WHERE until <= ?").run(now);
+      const reserved = this.db.query("INSERT OR IGNORE INTO tribe_discord_posts (id, until) VALUES (?, ?)").run(id, now + delay);
+      return reserved.changes ? 0 : read.get(id)!.until;
+    });
+  }
+
+  delayPost(id: string, until: number): void {
+    this.db.query("INSERT INTO tribe_discord_posts (id, until) VALUES (?, ?) " +
+      "ON CONFLICT (id) DO UPDATE SET until = excluded.until WHERE excluded.until > until").run(id, until);
   }
 
   seed(team: number, name: string, ownerId: string, ownerPid: number): void {

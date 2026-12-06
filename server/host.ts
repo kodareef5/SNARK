@@ -103,6 +103,7 @@ import { changeWords } from "../shared/permissions/commands.ts";
 import { makePassword, passwordHash } from "./permissions/secrets.ts";
 import { applyPlan, type Applied, type ImportPlan } from "./permissions/import.ts";
 import { TribeStore } from "./tribe-store.ts";
+import { TribeDiscord } from "./tribe-discord.ts";
 import { TribeBook } from "./tribe-book.ts";
 import { savedAlliances } from "./trust.ts";
 import { IdRegister, catchUp, tellLost } from "./permissions/register.ts";
@@ -154,7 +155,7 @@ import { LIVE_FILE, applyLive, emptyReport, formatReport } from "./settings/conf
 import { difficultyOf, tuningOf, wildLevel } from "./settings/tune.ts";
 import { deriveRegistry, tuningText, type Tuning } from "../shared/content/tuning.ts";
 import { withSurfaces } from "../shared/world/structures.ts";
-import { hourOfDay, offsetForHour } from "../shared/sim/clock.ts";
+import { formatHour, hourOfDay, offsetForHour } from "../shared/sim/clock.ts";
 import { CAUSE_WORDS, Survival, refreshMods } from "./survival.ts";
 import { createMapWorld, provingFile, type ServerWorld } from "./world.ts";
 import { reachBarred, settle, settleNear } from "./place.ts";
@@ -269,7 +270,7 @@ export interface HostOptions {
   adminPassword?: string;
   /** The cluster's password, which `enablecheats` and the admin pages take at the cluster's rank. */
   clusterPassword?: string;
-  /** For SignIn=discord: the application's secret and its bot's token, before the settings of those names; `fetch` in place of the network; `site`, the server's address, said to Discord with each call; `page`, its --public-url. */
+  /** Discord sign-in uses the application credentials and addresses. Tribe log delivery shares the fetch and wall clock. */
   discord?: { secret?: string; botToken?: string; fetch?: Fetch; site?: string; now?: () => number; page?: string };
   /** Development server. Cheats need no password. Never set it in a public deployment. */
   dev?: boolean;
@@ -323,6 +324,7 @@ export interface Host {
   readonly buffs: Buffs;
   readonly rules: Rules;
   readonly tribes: Tribes;
+  readonly tribeDiscord: TribeDiscord;
   readonly tribeBook: TribeBook;
   /** When each body last fought another team (server/fought.ts). */
   readonly fought: Fought;
@@ -520,10 +522,7 @@ export interface Host {
   refreshBody(rec: EntityRecord): void;
   /** Run a console line as the operator, or as `client`. Returns what it printed. */
   exec(line: string, client?: Client): string;
-  /**
-   * Call between ticks, when there is time to spare. Does work that would otherwise stop a tick: the database checkpoint,
-   * and with `spareMs` (milliseconds until the next tick is due) Cast's region reads.
-   */
+  /** Time between ticks goes to tribe log posts, the database checkpoint and Cast's region reads. */
   idle(spareMs?: number): void;
   /** Commit and close the store. */
   shutdown(): void;
@@ -936,6 +935,15 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // MaxNumberOfPlayersInTribe counts a tribe on every world of the cluster. A save put back or started afresh no longer
   // holds some survivors the register placed here: they stop counting, unless they left by a transfer.
   tribes.book = tribeStore;
+  const tribeDiscord = new TribeDiscord(bus, {
+    tribes, store: tribeStore, enabled: () => rules.on("TribeLogDiscord"),
+    prefix: () => {
+      const name = (rules.text("SessionName") || mapLabel(world.reg, world.mapId)).slice(0, 100).replace(/\s+/g, " ");
+      return `[${name} ${formatHour(hourOfDay(world.tick, world.dayOffset, world.clock))}]`;
+    },
+    ...(opts.discord?.fetch && { fetch: opts.discord.fetch }),
+    ...(opts.discord?.now && { now: opts.discord.now }),
+  });
   const tribeBook = new TribeBook(tribeStore, tribes, records, ids, world);
   if (persistence) {
     const storeId = tribeStore.revision().id;
@@ -1853,6 +1861,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   });
   const reoption = (): void => {
     const o = game.opts;
+    if (turned("TribeLogDiscord") && !rules.on("TribeLogDiscord")) tribeDiscord.clear();
     if (turned("ServerPassword")) o.password = rules.text("ServerPassword");
     if (turned("Duration")) o.motdSeconds = rules.num("Duration");
     if (turned("PendingPerAddress")) o.pendingPerAddress = rules.num("PendingPerAddress");
@@ -2762,7 +2771,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // A command that threw may have left the world half done. Its ledger is what a save is checked by as it loads, so while that
   // balances the world goes on; else the server stops as at any other throw, saving nothing but the refusal.
   game.players.onFault = (c, op, command, err) => {
-    say(`a command of ${c.name} (survivor ${c.pid}) threw at tick ${world.tick}; it is put out, and its device and machine refused for 10 minutes. Op ${op}, the message ${Buffer.from(command).toString("hex")}:\n${err instanceof Error ? err.stack : String(err)}`);
+    const detail = op === CMD_TEXT ? "console text withheld" : `the message ${Buffer.from(command).toString("hex")}:\n${err instanceof Error ? err.stack : String(err)}`;
+    say(`a command of ${c.name} (survivor ${c.pid}) threw at tick ${world.tick}; it is put out, and its device and machine refused for 10 minutes. Op ${op}, ${detail}`);
     const wrong = items.audit();
     if (wrong.length === 0) return true;
     say(`the item ledger does not balance after it, so the server stops without saving the tick:\n${wrong.join("\n")}`);
@@ -3338,6 +3348,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     buffs,
     rules,
     tribes,
+    tribeDiscord,
     tribeBook,
     fought,
     chat,
@@ -3508,6 +3519,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     skating,
     exec: (line, client) => con.exec({ host, client: client ?? null }, line),
     idle: (spareMs = 0) => {
+      tribeDiscord.idle();
       persistence?.idle();
       castHost.idle(spareMs);
     },
@@ -3517,6 +3529,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       // Told at once: there is no later tick to tell it in.
       bus.after(SERVER_STOP, { why: "stopped" });
       bus.flush();
+      tribeDiscord.clear();
       impale.stop();
       register.write();
       permissionStore.close();

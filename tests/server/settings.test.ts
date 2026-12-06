@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CATALOG, catalogCounts, catalogFaults, rowOf } from "../../server/settings/catalog.ts";
+import { applyLive, emptyReport } from "../../server/settings/config.ts";
 import { field, isList, parseIni, toNumber, toSwitch, unquote, writeNode, type IniList } from "../../server/settings/ini.ts";
 import { EVENTS } from "../../server/events/catalog.ts";
 import { CLASSES } from "../../shared/content/classes.ts";
@@ -24,6 +25,14 @@ test("every row of the catalogue is whole: one of each name, a meaning, a defaul
 
 test("a setting named for a password is marked secret, so it is never shown", () => {
   expect(CATALOG.filter((r) => /password/i.test(r.name) && !r.secret).map((r) => r.name)).toEqual([]);
+});
+
+test("the host can turn Discord tribe logs off while the world runs", () => {
+  const rules = new Rules();
+  expect(rowOf("TribeLogDiscord")?.at).toBe("snark");
+  expect(rules.on("TribeLogDiscord")).toBe(true);
+  applyLive(rules, "TribeLogDiscord=False", emptyReport());
+  expect(rules.on("TribeLogDiscord")).toBe(false);
 });
 
 test("keys are found whatever their case, and a command-line flag is not the file key of the same letters", () => {

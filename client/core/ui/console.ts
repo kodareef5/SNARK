@@ -2,15 +2,15 @@ import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./pa
 // Sending a line and receiving text are the session's job. This file only edits the console's state.
 
 import { maskSecret } from "../../../shared/console.ts";
-import { TEXT_NOTICE } from "../../../shared/net/protocol.ts";
+import { fitBytes } from "../../../shared/net/codec.ts";
+import { MAX_TEXT_BYTES, TEXT_NOTICE } from "../../../shared/net/protocol.ts";
 import type { ClientSession } from "../session.ts";
 import { columns, lineHeight, wrap, K_INPUT, type UiFrame } from "./nodes.ts";
 import { S_CONSOLE_TEXT, S_INPUT } from "./style.ts";
 
 const HISTORY = 50;
 const SCROLLBACK = 300;
-/** Longest line the server accepts, in characters (see ClientSession.text). */
-export const MAX_LINE = 66;
+export const MAX_LINE = MAX_TEXT_BYTES;
 
 /** What the line that shows a secret says before it, and what it says once the console has closed. */
 export const SECRET_SHOWN = "Your password, shown this once: ";
@@ -44,7 +44,7 @@ export class ConsoleState {
   private shownAt = -1;
 
   edit(value: string): void {
-    this.input = value.length > MAX_LINE ? value.slice(0, MAX_LINE) : value;
+    this.input = fitBytes(value, MAX_LINE);
     this.at = -1;
   }
 
@@ -69,7 +69,7 @@ export class ConsoleState {
     if (n === 0) return;
     if (this.at < 0) {
       if (dir > 0) return;
-      this.draft = this.input;
+      this.draft = maskSecret(this.input) === null ? this.input : "";
       this.at = n - 1;
     } else {
       this.at += dir;
