@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { ownIndex, type ClientSession, type RemoteSample } from "../client/core/session.ts";
 import { CUE_DEAD, CUE_HELD } from "../shared/anim/pose.ts";
 import { TICK_RATE } from "../shared/coords.ts";
@@ -7,6 +8,7 @@ import { RULE_ARC } from "../shared/decide/rules.ts";
 import { DrivingArcs } from "../shared/driving/arc.ts";
 import { Driver, inCone, type CarState } from "../shared/driving/drive.ts";
 import { roadTerrain } from "../shared/driving/terrain.ts";
+import { trainedDrivers } from "../shared/driving/trained-driver.ts";
 import type { DrivingWorld, Mover } from "../shared/driving/world.ts";
 import { isWheelVehicle } from "../shared/sim/vehicle.ts";
 import { capsuleFree } from "../shared/world/collide.ts";
@@ -17,12 +19,17 @@ interface SeenMover extends Mover {
   tick: number;
 }
 
+/** The trained road driver's weights, the ones Cast's cars drive by. */
+const DRIVE_WEIGHTS = new URL("../server/drive-weights/ordinary.json", import.meta.url);
+/** One network and one obstacle grid for every pilot on a world. */
+const fleets = new WeakMap<object, () => Driver>();
+
 /** A wheel driver's controls for one go_to. Its map and traffic come from the player's session. */
 export class RoadPilot {
   moveX = 0;
   moveZ = 0;
   handbrake = false;
-  private readonly driver = new Driver();
+  private readonly driver: Driver;
   private readonly road: DrivingWorld;
   private readonly traffic = new Map<number, SeenMover>();
   private readonly nearby: Mover[] = [];
@@ -41,6 +48,9 @@ export class RoadPilot {
     this.session = session;
     this.remote = remote;
     const w = session.world!;
+    let fleet = fleets.get(w);
+    if (!fleet) fleets.set(w, (fleet = trainedDrivers(w, () => JSON.parse(readFileSync(DRIVE_WEIGHTS, "utf8")))));
+    this.driver = fleet();
     this.road = {
       ...roadTerrain(w, (x, y, z, r, h) => capsuleFree(w, x, y, z, r, h)),
       rate: TICK_RATE,

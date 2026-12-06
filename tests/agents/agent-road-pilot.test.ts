@@ -3,6 +3,7 @@ import { RoadPilot } from "../../agent/road-pilot.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { DrivingArcs } from "../../shared/driving/arc.ts";
 import { Driver } from "../../shared/driving/drive.ts";
+import { TrainedRoadDriver } from "../../shared/driving/trained-driver.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { play } from "../fixtures/agent.ts";
 import { flatGround } from "../fixtures/arena.ts";
@@ -36,15 +37,20 @@ test("go_to chooses a driving arc around a parked car and stops at its destinati
   }
 });
 
-test("go_to drives around a wall the client received", async () => {
+test("go_to drives around a received wall with the trained driver", async () => {
   const { p, g, x, car } = await mounted();
   const wall = p.id("wall_stone");
   for (let dx = -4; dx <= 4; dx += 2) {
     p.h.world.structs.add(wall, x + dx, g.y + p.h.reg.halfY[wall]!, g.z + 31, 0, 1, 1000);
   }
   p.run(500);
-  const goal = { x, z: g.z + 54 };
-  expect(await p.call("go_to", { ...goal, wait_s: 50 })).toMatchObject({ state: "done" });
+  const goal = { x, z: g.z + 54 }, trained = spyOn(TrainedRoadDriver.prototype, "turn");
+  try {
+    expect(await p.call("go_to", { ...goal, wait_s: 50 })).toMatchObject({ state: "done" });
+    expect(trained).toHaveBeenCalled();
+  } finally {
+    trained.mockRestore();
+  }
   const e = p.h.world.ents;
   expect(Math.hypot(e.x[car]! - goal.x, e.z[car]! - goal.z)).toBeLessThan(4.5);
 });
