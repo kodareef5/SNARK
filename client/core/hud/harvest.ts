@@ -47,7 +47,9 @@ export class HarvestHud {
       if (e.reason === GATHER_FULL) this.notice(1, "Inventory full", now);
       if (e.reason === GATHER_EMPTY) this.notice(2, "Nothing left", now);
       if (e.reason === GATHER_BROKE && def?.type === "item") {
-        this.notice(3, `Your ${(def.label ?? def.id.slice(5)).toLowerCase()} broke`, now);
+        const recipe = def.label ? null : reg.defs.find(d => d?.type === "engram" && d.item === def.id);
+        const name = def.label ?? (recipe?.type === "engram" ? recipe.label : def.id.split(":")[1]!.replaceAll("_", " "));
+        this.notice(3, `Your ${name.toLowerCase()} broke`, now);
       }
       return;
     }
