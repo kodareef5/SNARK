@@ -948,11 +948,16 @@ export const SHOT_HEARD = 260;
  * it later is told then. Its blast says its number.
  */
 export const EVENT_ROCKET = eventKind();
-/** A survivor's own swing landed: server tick u32, node kind varint (0 for other targets), then world position (3 x f32) for a node. */
+/** The owner's contact tick and node kind. A node adds its point, remaining health byte, refused bit and hand-pick bit. */
 export const EVENT_STRIKE = eventKind();
 /** Item, contact position, normal speed in eighths of a metre per second and body flag. */
 export const EVENT_SPORT_CONTACT = eventKind();
 export const EVENT_CRASH = eventKind();
+/** The owner's item and amount gained this tick, both varints. */
+export const EVENT_GAINED = eventKind();
+/** The owner's gather notice byte. A broken tool adds its item varint. */
+export const EVENT_GATHER_NOTICE = eventKind();
+export const GATHER_FULL = 0, GATHER_EMPTY = 1, GATHER_BROKE = 2;
 
 /** A removal older than this many ticks is sent as taken, without its cause. */
 export const REMOVAL_NEWS_TICKS = 60;
