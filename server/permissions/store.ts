@@ -327,6 +327,23 @@ export class PermissionStore {
     return (this.open().query("SELECT id FROM issued WHERE team = ?").all(team) as { id: unknown }[]).map((r) => r.id).filter((id): id is string => typeof id === "string");
   }
 
+  /** How many survivor IDs were last known in team `team`, on any world. */
+  countInTeam(team: number): number {
+    if (!Number.isSafeInteger(team) || team <= 0) return 0;
+    return Number((this.open().query("SELECT COUNT(*) AS n FROM issued WHERE team = ?").get(team) as { n: unknown }).n) || 0;
+  }
+
+  /** The IDs last known on world `world` in a team, with their survivors' names. */
+  issuedInTeamsOn(world: number): { id: string; name: string }[] {
+    return (this.open().query("SELECT id, name FROM issued WHERE world = ? AND team != 0").all(world) as { id: unknown; name: unknown }[])
+      .filter((r): r is { id: string; name: string } => typeof r.id === "string" && typeof r.name === "string");
+  }
+
+  /** Puts an ID in no team. */
+  clearTeam(id: string): void {
+    this.open().query("UPDATE issued SET team = 0 WHERE id = ?").run(id);
+  }
+
   /** Registers an ID made before or elsewhere: it is added where absent, and its name, world and team follow. */
   putKnown(row: Issued): void {
     this.open()

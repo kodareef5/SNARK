@@ -9,6 +9,8 @@ import { NAME_UNCLEAR, meant } from "./names.ts";
 import type { GameServer } from "./game.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { ServerWorld } from "./world.ts";
+import { idText } from "./survivor-ids.ts";
+import type { TribeStore } from "./tribe-store.ts";
 
 /** Worldless callers have no alliances. Server callers ask their world's Trust. */
 export { sameTribe as friendly } from "../shared/tribe.ts";
@@ -53,6 +55,8 @@ interface Invite {
   until: number;
 }
 
+const full = (tribe: Tribe, most: number): string => `${tribe.name} has as many members as a tribe may have (${most})`;
+
 /** Returns "" if the name cannot be a tribe's name. */
 export function cleanTribeName(name: string): string {
   const clean = name.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
@@ -83,6 +87,8 @@ export class Tribes {
   onTeam: ((rec: EntityRecord) => void) | null = null;
   onNotice: ((pid: number, text: string) => void) | null = null;
   tameMerge: ((from: number, to: number) => string) | null = null;
+  /** Each survivor's tribe on every world of the cluster, which MaxNumberOfPlayersInTribe counts. Null counts this world's. */
+  book: TribeStore | null = null;
   /** Called when everything of team `from` becomes team `to`'s, and when a team's last member has left it. */
   onMerged: ((from: number, to: number) => void) | null = null;
   onGone: ((team: number) => void) | null = null;
@@ -187,6 +193,8 @@ export class Tribes {
     if (tribe.owner !== by.pid) return "only the tribe's owner may invite";
     if (target.pid === by.pid || target.team === tribe.id) return `${target.name} is in the tribe already`;
     if (!near) return `${target.name} is too far away: an invitation is made face to face`;
+    const most = this.mostMembers();
+    if (most > 0 && this.size(tribe) >= most) return full(tribe, most);
     const refused = this.bus.before(TRIBE_INVITE, { byPid: by.pid, pid: target.pid });
     if (refused !== "") return refused;
     this.invites.set(target.pid, { tribe: tribe.id, by: by.pid, until: this.world.tick + INVITE_TICKS });
@@ -200,12 +208,23 @@ export class Tribes {
     if (!inv) return "nobody has invited you";
     if (this.of(rec)) return "you are in a tribe already; leave it first";
     const tribe = inv.tribe;
-    const most = this.rules ? this.rules.num("MaxNumberOfPlayersInTribe") : 0;
-    if (most > 0 && tribe.members.length >= most) return `${tribe.name} has as many members as a tribe may here (${most})`;
+    const most = this.mostMembers();
+    if (most > 0 && tribe.members.length >= most) return full(tribe, most);
     const refused = this.bus.before(TRIBE_JOIN, { pid: rec.pid, team: tribe.id });
     if (refused !== "") return refused;
     const limit = this.tameMerge?.(rec.team, tribe.id) ?? "";
     if (limit !== "") return limit;
+    // The cluster's count and the joiner's place in it are one write, last, so two worlds cannot both fill the last place.
+    const id = idText(rec);
+    if (this.book && id !== "") {
+      let had: number;
+      try {
+        had = this.book.join(id, rec.name, tribe.id, most, tribe.members.length);
+      } catch {
+        return "the tribe's roster could not be written just now; try again";
+      }
+      if (had < 0) return full(tribe, most);
+    }
     this.invites.delete(rec.pid);
     const was = rec.team;
     // What it built and tamed joins the tribe, and stays if it later leaves.
@@ -338,6 +357,13 @@ export class Tribes {
   private remove(tribe: Tribe, rec: EntityRecord, why: string): void {
     tribe.members.splice(tribe.members.indexOf(rec.pid), 1);
     rec.team = this.records.newTeam();
+    // The cluster counts it out at once; failing that, the register writes its team at the next tick.
+    const id = idText(rec);
+    if (this.book && id !== "") {
+      try {
+        this.book.setTeam(id, rec.name, rec.team);
+      } catch {}
+    }
     this.onLeft?.(rec, tribe.id, tribe.members.length === 0);
     rec.rank = RANK_MEMBER;
     const wasOwner = tribe.owner === rec.pid;
@@ -358,6 +384,21 @@ export class Tribes {
     this.changed(rec);
     this.bus.after(TRIBE_LEAVE, { team: tribe.id, pid: rec.pid, why, heir: wasOwner && tribe.members.length > 0 ? tribe.owner : 0, disbanded: tribe.members.length === 0 });
     this.writeLog(tribe.id, `${rec.name} ${why === "left" ? "left" : "was put out"}.${wasOwner && tribe.members.length > 0 ? ` ${this.records.byPid.get(tribe.owner)?.name ?? "The longest member"} owns the tribe now.` : ""}`);
+  }
+
+  /** MaxNumberOfPlayersInTribe, 0 for no limit. */
+  private mostMembers(): number {
+    return this.rules ? this.rules.num("MaxNumberOfPlayersInTribe") : 0;
+  }
+
+  /** A tribe's members on every world of the cluster, or this world's where the roster cannot be read. */
+  private size(tribe: Tribe): number {
+    if (!this.book) return tribe.members.length;
+    try {
+      return this.book.count(tribe.id, tribe.members.length);
+    } catch {
+      return tribe.members.length;
+    }
   }
 
   private changed(rec: EntityRecord): void {

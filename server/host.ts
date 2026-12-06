@@ -102,6 +102,7 @@ import { CHANGED_MEANWHILE, type PermissionOp } from "../shared/permissions/mode
 import { changeWords } from "../shared/permissions/commands.ts";
 import { makePassword, passwordHash } from "./permissions/secrets.ts";
 import { applyPlan, type Applied, type ImportPlan } from "./permissions/import.ts";
+import { TribeStore } from "./tribe-store.ts";
 import { IdRegister, catchUp, tellLost } from "./permissions/register.ts";
 import { RANK_CLUSTER, RANK_MAP, RANK_NAMES, RANK_STAFF } from "../shared/ranks.ts";
 import { CHEAT_GUESSES } from "../shared/console.ts";
@@ -929,6 +930,15 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     else register.knows(rec);
   }
   register.write();
+  // MaxNumberOfPlayersInTribe counts a tribe on every world of the cluster. A save put back or started afresh no longer
+  // holds some survivors the register placed here: they stop counting, unless they left by a transfer.
+  tribes.book = new TribeStore(permissionStore, records.worldId, () => permissions.now());
+  try {
+    const swept = tribes.book.sweep((id, name) => ids.find(id) !== null || (cluster?.away.has(name) ?? false));
+    if (swept > 0) say(`the tribe roster let go of ${swept} ${swept === 1 ? "survivor" : "survivors"} this save no longer holds`);
+  } catch (err) {
+    say(`the tribe roster could not be swept: ${err instanceof Error ? err.message : String(err)}`);
+  }
   if (behindFrom >= 0) tellLost(permissions, records.worldId, behindFrom, (id) => ids.find(id) !== null, say);
   const tameLimits = new TameLimits({ world, records, rules, remove: discardCreature, tell: (team, text) => {
     tribes.writeLog(team, text);
