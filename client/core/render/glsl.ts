@@ -1,3 +1,4 @@
+import { NODE_SWAY } from "./node-sway.ts";
 // The shader text of the flat renderer: palette colours, one bone a vertex, the face normal for light. It is the text
 // low poly has always been drawn with, and a test pins its hash so that it stays so. A WebGL2 shell compiles it as is.
 // The lit tiers draw the same vertices with LIT, which lights them as surface.ts does.
@@ -385,9 +386,10 @@ ${PIECE_PLACE}  if (uSkin > 0.5) {
     float s = sin(t), c = cos(t);
     if (uSkin < -0.5 && uSkin > -1.5) l *= float(iRegB.y) / ${SIZE_UNITS.toFixed(1)};
 ${BEND_PLACE}${PIECE_FIT_PLACE}    p = vec3(c * l.x + s * l.z, l.y, c * l.z - s * l.x) + iPos + uOffset;
-  }
+${NODE_SWAY}  }
   uint i = aColor;
   if (i >= ${REGION_BASE}u) { uint r = i - ${REGION_BASE}u; i = r < 4u ? iRegA[r] : iRegB[r - 4u]; }
+  if (uSkin == -1.0 && aColor == ${REGION_BASE + 4}u) i = 0u;
   if (uOneColor > 0.5) i = uint(uOneColor) - 1u;
   vColor = texelFetch(uPalette, ivec2(int(i), 0), 0).rgb;
 ${PIECE_SHADE}${PIECE_FIT_SHADE}  vRel = p;

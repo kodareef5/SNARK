@@ -1,3 +1,4 @@
+import { NODE_SWAY } from "./node-sway.ts";
 // How the lit tiers light what they draw. A mesh with materials has its base colour dyed by the instance's region
 // colours; a flat draw (LIT) is its palette colour on a fully rough surface that is not metal. Either is lit in linear
 // light by the sun, the moon and the sky as the frame block has them, then exposed, put through the tone curve and
@@ -657,11 +658,11 @@ ${PIECE_FIT_PLACE}    mat3 r = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
     vec3 bn = aNormal, bt = aTangent.xyz;
     if (uSkin < -2.5) l = bent(l, bn, bt);
     p = r * (uSkin < -0.5 && uSkin > -1.5 ? l * (float(iRegB.y) / ${f(SIZE_UNITS)}) : l) + iPos + uOffset;
-    if (uSkin < -1.5 && uSkin > -2.5) p.y = onGround(p, l.y);
+${NODE_SWAY}    if (uSkin < -1.5 && uSkin > -2.5) p.y = onGround(p, l.y);
     n = r * bn;
     t = r * bt;
   }
-${printed ? PRINT_VERTEX_MAIN : ""}${dyed ? `  uvec3 regions = base ? piece.gba : iRegA.xyz;\n  vDye = mat3(dye(regions.x), dye(regions.y), ${printed ? "vec3(1.0)" : "dye(regions.z)"});\n  vDye2 = uPiece > 0.5 || base ? mat3(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0) : mat3(dye(iRegA.w), dye(iRegB.x), dye(uSkin < -0.5 && uSkin > -1.5 ? 0u : iRegB.y));\n` : ""}  // A built piece's stage goes with the wheel's side, under 0, where a wheel's is over it: no varying is added for it.
+${printed ? PRINT_VERTEX_MAIN : ""}${dyed ? `  uvec3 regions = base ? piece.gba : iRegA.xyz;\n  vDye = mat3(dye(regions.x), dye(regions.y), ${printed ? "vec3(1.0)" : "dye(regions.z)"});\n  vDye2 = uPiece > 0.5 || base ? mat3(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0) : mat3(dye(iRegA.w), dye(uSkin == -1.0 ? 0u : iRegB.x), dye(uSkin < -0.5 && uSkin > -1.5 ? 0u : iRegB.y));\n` : ""}  // A built piece's stage goes with the wheel's side, under 0, where a wheel's is over it: no varying is added for it.
   if (base) vWheel.w = -float((piece.r >> ${PIECE_WEAR_SHIFT}u) & ${PIECE_STAGE}u);
   else if (uPiece > 0.5) vWheel.w = -float(iRegB.x & ${PIECE_STAGE}u);
 ${drops ? TRANSFER_HEIGHT : ""}  vRel = p;

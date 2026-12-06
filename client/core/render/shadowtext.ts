@@ -1,3 +1,4 @@
+import { NODE_SWAY } from "./node-sway.ts";
 // The sun's shadow maps as shader text: the depth programs that draw each cascade from the sun, and the lookup the lit
 // programs make to know how much of the sun reaches a pixel. Shadows are drawn by WebGL alone (D203, D264): the
 // software rasterizer lights everything as if in the sun, and the numbers here are what the lit probe holds the GPU to.
@@ -399,7 +400,7 @@ ${PIECE_PLACE}  if (uSkin > 0.5) {
     float s = sin(a), c = cos(a);
     if (uSkin < -0.5 && uSkin > -1.5) l *= float(iRegB.y) / ${g(SIZE_UNITS)};
 ${BEND_PLACE}${PIECE_FIT_PLACE}    p = vec3(c * l.x + s * l.z, l.y, c * l.z - s * l.x) + iPos + uOffset;
-  }
+${NODE_SWAY}  }
 ${TRANSFER_HEIGHT}  vUv = uUv.xy + aUv * uUv.zw;
   gl_Position = uViewProj * vec4(p, 1.0);
 ${PIECE_END}}`);
