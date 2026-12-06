@@ -120,13 +120,13 @@ test("what a thing is built of decides what harms it: fists and a hatchet bring 
   const told = s.events.filter((ev) => ev.kind === EVENT_HIT);
   expect(told.map((ev) => [ev.zone, ev.damage, ev.kill])).toEqual([[ZONE_NONE, 8, false]]);
   expect(s.strikes.peek()?.node).toBe(0);
-  const firstContact = s.strike!.tick;
+  const firstContact = s.strikes.shift()!.tick;
   face(0);
   swing(h, pilot);
   face(6);
   swing(h, pilot);
   expect([hp(wood), hp(stone), combat.structureHits]).toEqual([10000, 10000, 1]);
-  expect(s.strike!.tick).toBeGreaterThan(firstContact);
+  expect(s.strikes.shift()!.tick).toBeGreaterThan(firstContact);
   // A blow that does nothing costs the hatchet no durability.
   const slot = arm("tools", "hatchet", 700);
   const inv = h.host.items.inv(rec);

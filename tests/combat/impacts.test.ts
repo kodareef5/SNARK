@@ -36,7 +36,7 @@ test("a punch on a dummy tells the puncher and a bystander which bone it struck,
     h.run(800);
     expect(h.host.combat.hits).toBe(hits + 1);
     expect(ada.strikes.peek()?.node).toBe(0);
-    expect(bo.strike).toBeNull();
+    expect(bo.strikes.peek()).toBeNull();
     for (const who of [ada, bo]) {
       const seen = who.impacts.filter((im) => im.id === e);
       expect(seen.length).toBe(1);

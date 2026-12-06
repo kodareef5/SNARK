@@ -222,7 +222,7 @@ export function hurtStage(health: number, max: number): number {
  * In the word alone: a swing that is a pick's blow, with a tool in hand; with empty hands, a flying punch winding. No body's
  * act is ever this (shared/sim/weapon.ts stops at ACT_COOL).
  */
-const ACT_PICK = 7;
+export const ACT_PICK = 7;
 
 /** Everything a pose depends on besides the tick, as whole numbers. */
 export class AnimState {

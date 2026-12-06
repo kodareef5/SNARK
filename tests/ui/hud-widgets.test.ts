@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { HarvestHud, KEY_NODE_HEALTH } from "../../client/core/hud/harvest.ts";
+import { KEY_NODE_HEALTH } from "../../client/core/hud/crosshair.ts";
+import { HarvestHud } from "../../client/core/hud/harvest.ts";
 import { StrikeRing } from "../../client/core/strike-ring.ts";
 import { UiFrame } from "../../client/core/ui/nodes.ts";
-import { EVENT_GAINED } from "../../shared/net/protocol.ts";
+import { EVENT_GAINED, EVENT_GATHER_NOTICE, GATHER_FULL, GATHER_BROKE, GATHER_EMPTY } from "../../shared/net/protocol.ts";
 import { BOARD_ON } from "../../shared/sim/skate-state.ts";
 import { BOARD_ID } from "../../content/vehicles/skateboard.ts";
 import { KEY_SKATE, KEY_TRICKS } from "../../client/core/hud/skate.ts";
@@ -158,4 +159,18 @@ test("two contacts survive one frame, and a refusal keeps the last health", () =
   expect(f.nodes.slice(0, f.count).filter(n => n.text === "E to pick")).toHaveLength(1);
   f.begin(1); hud.now = 2010; hud.crosshair(f, 100, 100); hud.draw(f);
   expect(f.count).toBe(0);
+});
+
+test("each gather notice appears once and expires two seconds after its last event", () => {
+  const hud = new HarvestHud(), f = new UiFrame(), h = new Harness();
+  try {
+    const item = h.reg.index.get("core:hatchet")!;
+    for (const reason of [GATHER_FULL, GATHER_EMPTY, GATHER_BROKE, GATHER_FULL]) {
+      hud.event({ kind: EVENT_GATHER_NOTICE, item, reason }, h.reg, 100);
+    }
+    hud.now = 200; hud.draw(f);
+    expect(f.nodes.slice(0, f.count).map(n => n.text)).toEqual(["Inventory full", "Nothing left", "Your stone hatchet broke"]);
+    f.begin(1); hud.now = 2100; hud.draw(f);
+    expect(f.count).toBe(0);
+  } finally { h.host.shutdown(); }
 });

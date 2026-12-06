@@ -15,6 +15,7 @@ import { S_CROSS } from "../ui/style.ts";
 import { band, type HudFill, type HudFrame, type HudWidget } from "./widget.ts";
 
 export const KEY_CROSS = 30;
+export const KEY_NODE_HEALTH = 17678;
 /** Four strokes about the crosshair at the held weapon's cone. */
 export const KEY_CONE = 24;
 /** The cone's strokes: their length, and how near the dot they come, in canvas units. */
@@ -101,7 +102,7 @@ function holoTint(c: HudFill, f: HudFrame): number {
 
 export const CROSSHAIR: HudWidget<CrosshairModel> = {
   name: "crosshair",
-  bands: [band(KEY_CONE, 4), band(KEY_CROSS, 1), band(17678, 1)],
+  bands: [band(KEY_CONE, 4), band(KEY_CROSS, 1), band(KEY_NODE_HEALTH, 1)],
   make: () => ({ orbit: false, behind: false, cone: -1, holo: false, crossTint: -1 }),
   fill(m, c) {
     const f = c.frame;
