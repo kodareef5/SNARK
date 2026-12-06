@@ -113,6 +113,7 @@ export interface Issue {
   readonly id: string;
   readonly name: string;
   readonly team?: number;
+  readonly pid?: number;
 }
 
 /** One write to the register (`Permissions.register`). */
@@ -613,12 +614,12 @@ export class Permissions {
         for (const m of r.minted) {
           if (!isSurvivorId(m.id)) continue;
           dropped += this.store.dropRowsOf(m.id);
-          this.store.putMinted({ id: m.id, name: m.name, world: this.world, at: now, team: m.team ?? 0 });
+          this.store.putMinted({ ...m, world: this.world, at: now, team: m.team ?? 0 });
           counted(m.id);
         }
         for (const k of r.known) {
           if (!isSurvivorId(k.id)) continue;
-          this.store.putKnown({ id: k.id, name: k.name, world: this.world, at: now, team: k.team ?? 0 });
+          this.store.putKnown({ ...k, world: this.world, at: now, team: k.team ?? 0 });
           counted(k.id);
         }
         if (r.survivors !== undefined) marks.set(r.origin, Math.max(marks.get(r.origin) ?? 0, r.survivors));

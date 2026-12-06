@@ -19,7 +19,8 @@ import type { Persistence } from "../persist/persistence.ts";
 import { TRANSFER_IN, TRANSFER_OUT, type TransferRow, type WorldStore } from "../persist/store.ts";
 import { MAX_TEAM_WORLD, hashKey, type EntityRecord, type Records } from "../records.ts";
 import type { Rules } from "../settings/rules.ts";
-import type { Tribes } from "../tribes.ts";
+import { idText } from "../survivor-ids.ts";
+import { TRIBE_UNWRITTEN, type ArrivalTribe, type Tribes } from "../tribes.ts";
 import type { ServerWorld } from "../world.ts";
 import { ClusterFolder, LIVE_MS, type Announcement, type ParcelPlace } from "./folder.ts";
 import { PARCEL_FORMAT, hex, openParcel, parcelRecords, sealParcel, sha256, unhex, type Parcel, type ParcelHead } from "./parcel.ts";
@@ -111,6 +112,8 @@ export class Cluster {
   readonly recovered: string[] = [];
   /** Names given out here whose survivor is elsewhere. */
   readonly away = new Map<string, Away>();
+  /** Each live peer lists the survivors connected there at its last announcement. */
+  readonly online = new Map<number, ReadonlySet<string>>();
   /**
    * Survivors that came from another server and have not chosen where to rise. Until they do they have no body, as a survivor
    * out of the world has none (DEV08): nothing reaches them or what they carry, and their clock is stopped. Their owner is
@@ -199,12 +202,14 @@ export class Cluster {
     this.rebuildAway();
     this.expire(this.resumes);
     this.announce();
+    this.readOnline();
   }
 
   /** Every tick. Says how the server is, every few seconds, and takes back what it sent that is past its ticket. */
   step(tick: number): void {
     if (tick % ANNOUNCE_TICKS !== 0 || this.stopped) return;
     try {
+      this.readOnline();
       this.announce();
       const names = this.ctx!.persistence.survivors;
       if (names.size !== this.namesAt) {
@@ -241,8 +246,14 @@ export class Cluster {
   }
 
   private announcement(): Announcement {
-    const { rules, world, game, reg } = this.ctx!;
+    const { rules, world, game, reg, records } = this.ctx!;
     const map = mapLabel(reg, world.mapId);
+    const online: string[] = [];
+    for (const client of game.clients) {
+      if (!client?.active || client.closed) continue;
+      const rec = records.byPid.get(client.pid);
+      if (rec?.sid) online.push(idText(rec));
+    }
     return {
       world: this.world,
       saveId: this.saveId,
@@ -253,6 +264,7 @@ export class Cluster {
       port: this.port,
       url: this.url,
       players: game.playerCount,
+      online,
       password:!!game.opts.password,
       max: game.opts.maxClients,
       content: reg.coreHash,
@@ -265,6 +277,18 @@ export class Cluster {
 
   private announce(): void {
     this.folder.announce(this.announcement());
+  }
+
+  private readOnline(): void {
+    this.online.clear();
+    for (const a of this.livePeers()) {
+      if (Array.isArray(a.online)) this.online.set(a.world, new Set(a.online));
+    }
+  }
+
+  private livePeers(): Announcement[] {
+    const oldest = this.now() - LIVE_MS;
+    return this.folder.announcements().filter((a) => a.world !== this.world && a.at > 0 && a.at > oldest);
   }
 
   /** The name a world of the cluster goes by. */
@@ -281,10 +305,7 @@ export class Cluster {
 
   /** The other servers of the cluster that are running, each with why a survivor of this one cannot go there now. */
   destinations(): Destination[] {
-    const now = this.now();
-    return this.folder
-      .announcements()
-      .filter((a) => a.world !== this.world && a.at > now - LIVE_MS)
+    return this.livePeers()
       .map((a) => ({ world: a.world, name: a.name, map: a.map, mapId: a.mapId, port: a.port, url: a.url, players: a.players, max: a.max, why: this.whyNot(a) }));
   }
 
@@ -452,9 +473,15 @@ export class Cluster {
     if (owner && this.accountsRequired() && (head.signedAs || this.signedAs(key)) !== owner) return "this survivor belongs to another account";
     const refused = ctx.bus.before(TRANSFER_IN_EVENT, { op: "survivor", what: head.name });
     if (refused !== "") return refused;
+    let tribe: ArrivalTribe;
+    try {
+      tribe = this.arrivalTribe(head, recs[0]!);
+    } catch {
+      return TRIBE_UNWRITTEN;
+    }
     const keyHash = hashKey(key);
     if (!this.folder.take(id, head.from, this.world, hex(keyHash))) return `${head.name} went back to ${this.serverName(head.from)}`;
-    this.takeIn(parcel, recs, keyHash, false);
+    this.takeIn(parcel, recs, keyHash, false, tribe);
     ctx.bus.after(TRANSFER_DONE, { op: "survivor", what: head.name });
     ctx.say(`${head.name} came from ${this.serverName(head.from)} by transfer ${id}`);
     return "";
@@ -511,8 +538,14 @@ export class Cluster {
       this.ctx!.say(`${head.name} cannot come back: ${err instanceof Error ? err.message : String(err)}; its file stays sealed for an operator`);
       return false;
     }
+    let tribe: ArrivalTribe;
+    try {
+      tribe = this.arrivalTribe(head, recs[0]!);
+    } catch {
+      return false;
+    }
     if (!this.folder.take(head.id, head.from, this.world, head.key || NO_KEY)) return false;
-    this.takeIn(parcel, recs, head.key ? unhex(head.key) : new Uint8Array(0), loading);
+    this.takeIn(parcel, recs, head.key ? unhex(head.key) : new Uint8Array(0), loading, tribe);
     return true;
   }
 
@@ -554,7 +587,7 @@ export class Cluster {
   }
 
   /** Puts records that came by `parcel` in the world. `key` is the device key hash of whoever took it. */
-  private takeIn(parcel: Parcel, recs: EntityRecord[], key: Uint8Array, loading: boolean): void {
+  private takeIn(parcel: Parcel, recs: EntityRecord[], key: Uint8Array, loading: boolean, tribe = this.arrivalTribe(parcel.head, recs[0]!)): void {
     const ctx = this.ctx!;
     const { world, records, items, persistence } = ctx;
     const head = parcel.head;
@@ -588,10 +621,15 @@ export class Cluster {
       if (Math.floor(r.sid / ID_COUNT_RANGE) === this.world && r.sid % ID_COUNT_RANGE >= records.nextSurvivor) records.nextSurvivor = (r.sid % ID_COUNT_RANGE) + 1;
     }
     if (persistence.survivors.get(head.name) !== rec.pid) persistence.bindSurvivor(head.name, rec.pid);
-    ctx.tribes.arrived(rec, head.tribe?.team === rec.team ? head.tribe.name : "", head.tribe?.owner ?? false);
+    ctx.tribes.arrived(rec, head.tribe?.team === rec.team ? head.tribe.name : "", head.tribe?.owner ?? false, tribe);
     this.note(head, TRANSFER_IN);
     this.away.delete(head.name);
     if (!loading) ctx.adopt(rec);
+  }
+
+  private arrivalTribe(head: ParcelHead, rec: EntityRecord): ArrivalTribe {
+    const tribe = head.tribe?.team === rec.team ? head.tribe : null;
+    return this.ctx!.tribes.arrival(rec, tribe?.name ?? "", tribe?.owner ?? false);
   }
 
   /** The record and the records it carries: what its slots stand for (a fertilised egg). */

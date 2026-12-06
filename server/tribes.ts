@@ -10,7 +10,7 @@ import type { GameServer } from "./game.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { ServerWorld } from "./world.ts";
 import { idText } from "./survivor-ids.ts";
-import type { TribeStore } from "./tribe-store.ts";
+import type { TribeRow, TribeStore } from "./tribe-store.ts";
 
 /** Worldless callers have no alliances. Server callers ask their world's Trust. */
 export { sameTribe as friendly } from "../shared/tribe.ts";
@@ -33,9 +33,10 @@ export const INVITE_RANGE = 8;
 export interface Tribe {
   readonly id: number;
   name: string;
-  /** Record ids in the order they joined. The owner is one of them. */
+  /** Local record ids in the order they joined. The owner may be on another world. */
   readonly members: number[];
   owner: number;
+  ownerId?: string;
   /** Its log, oldest first, as many lines as MaxTribeLogs keeps. Absent until a line is written. */
   log?: TribeLine[];
 }
@@ -56,6 +57,17 @@ interface Invite {
 }
 
 const full = (tribe: Tribe, most: number): string => `${tribe.name} has as many members as a tribe may have (${most})`;
+export const TRIBE_UNWRITTEN = "the tribe's roster could not be written just now; try again";
+
+export type ArrivalTribe = TribeRow | "out" | null;
+
+interface TribeMember {
+  id: string;
+  pid: number;
+  name: string;
+  world: number;
+  online: boolean;
+}
 
 /** Returns "" if the name cannot be a tribe's name. */
 export function cleanTribeName(name: string): string {
@@ -87,8 +99,10 @@ export class Tribes {
   onTeam: ((rec: EntityRecord) => void) | null = null;
   onNotice: ((pid: number, text: string) => void) | null = null;
   tameMerge: ((from: number, to: number) => string) | null = null;
-  /** Each survivor's tribe on every world of the cluster, which MaxNumberOfPlayersInTribe counts. Null counts this world's. */
+  /** The name, owner and membership that the worlds share. */
   book: TribeStore | null = null;
+  private online: (pid: number) => boolean = () => false;
+  private awayOnline: (world: number, id: string) => boolean = () => false;
   /** Called when everything of team `from` becomes team `to`'s, and when a team's last member has left it. */
   onMerged: ((from: number, to: number) => void) | null = null;
   onGone: ((team: number) => void) | null = null;
@@ -109,7 +123,9 @@ export class Tribes {
    * Registers what a session is told of its tribe and of an invitation to one (OWN_TRIBE). It is sent whenever any tribe
    * changes, a session comes or goes, or the invitation it was shown expires. `online` says whether a member is connected.
    */
-  tell(game: GameServer, online: (pid: number) => boolean): void {
+  tell(game: GameServer, online: (pid: number) => boolean, awayOnline?: (world: number, id: string) => boolean): void {
+    this.online = online;
+    if (awayOnline) this.awayOnline = awayOnline;
     game.own.group(OWN_TRIBE, (c, rec) => {
       // The version it was sent, and the tick the invitation it was shown expires, or 0.
       const sent = (c.sent[OWN_TRIBE] ??= { version: -1, until: 0 }) as { version: number; until: number };
@@ -153,6 +169,25 @@ export class Tribes {
     return this.byId.get(rec.team) ?? null;
   }
 
+  /** This world's members in join order, followed by members registered elsewhere. */
+  roster(team: number): TribeMember[] {
+    const members: TribeMember[] = [];
+    const tribe = this.byId.get(team);
+    if (!tribe && !this.book?.row(team)) return members;
+    const here = new Set<string>();
+    for (const pid of tribe?.members ?? []) {
+      const rec = this.records.byPid.get(pid);
+      if (!rec) continue;
+      const id = idText(rec);
+      here.add(id);
+      members.push({ id, pid, name: rec.name, world: this.records.worldId, online: this.online(pid) });
+    }
+    for (const { id, name, world, pid } of this.book?.members(team) ?? []) {
+      if (!here.has(id)) members.push({ id, name, world, pid, online: this.awayOnline(world, id) });
+    }
+    return members;
+  }
+
   /** The invitation `rec` has not answered, or null. An expired one is deleted here. */
   inviteOf(rec: EntityRecord): { tribe: Tribe; by: string; until: number } | null {
     const inv = this.invites.get(rec.pid);
@@ -177,7 +212,19 @@ export class Tribes {
     const refused = this.bus.before(TRIBE_CREATE, asked);
     const named = cleanTribeName(String(asked.name));
     if (refused !== "" || named === "") return refused === "" ? `a tribe's name is 1 to ${MAX_TRIBE_NAME} characters` : refused;
-    this.byId.set(rec.team, { id: rec.team, name: named, members: [rec.pid], owner: rec.pid });
+    const ownerId = idText(rec);
+    if (this.book) {
+      const book = this.book;
+      try {
+        book.transaction(() => {
+          book.seed(rec.team, named, ownerId, rec.pid);
+          if (ownerId) book.setTeam(ownerId, rec.name, rec.team, rec.pid);
+        });
+      } catch {
+        return TRIBE_UNWRITTEN;
+      }
+    }
+    this.byId.set(rec.team, { id: rec.team, name: named, members: [rec.pid], owner: rec.pid, ownerId });
     rec.rank = RANK_OWNER;
     this.invites.delete(rec.pid);
     this.changed(rec);
@@ -209,7 +256,7 @@ export class Tribes {
     if (this.of(rec)) return "you are in a tribe already; leave it first";
     const tribe = inv.tribe;
     const most = this.mostMembers();
-    if (most > 0 && tribe.members.length >= most) return full(tribe, most);
+    if (most > 0 && tribe.members.length >= most && this.size(tribe) >= most) return full(tribe, most);
     const refused = this.bus.before(TRIBE_JOIN, { pid: rec.pid, team: tribe.id });
     if (refused !== "") return refused;
     const limit = this.tameMerge?.(rec.team, tribe.id) ?? "";
@@ -219,10 +266,12 @@ export class Tribes {
     if (this.book && id !== "") {
       let had: number;
       try {
-        had = this.book.join(id, rec.name, tribe.id, most, tribe.members.length);
+        const book = this.book;
+        had = book.transaction(() => book.join(id, rec.name, tribe.id, most, this.localCount(tribe, book), rec.pid));
       } catch {
-        return "the tribe's roster could not be written just now; try again";
+        return TRIBE_UNWRITTEN;
       }
+      if (had === -2) return "nobody has invited you";
       if (had < 0) return full(tribe, most);
     }
     this.invites.delete(rec.pid);
@@ -265,7 +314,8 @@ export class Tribes {
   leave(rec: EntityRecord): string {
     const tribe = this.of(rec);
     if (!tribe) return "you are not in a tribe";
-    this.remove(tribe, rec, "left");
+    const why = this.remove(tribe, rec, "left");
+    if (why) return why;
     for (const pid of tribe.members) this.onNotice?.(pid, `${rec.name} left ${tribe.name}.`);
     return "";
   }
@@ -274,14 +324,32 @@ export class Tribes {
     const tribe = this.of(by);
     if (!tribe) return "you are not in a tribe";
     if (tribe.owner !== by.pid) return "only the tribe's owner may put a member out";
-    const members = tribe.members.map((pid) => this.records.byPid.get(pid));
-    const which = meant(members.map((m) => m?.name ?? ""), name);
-    if (which === NAME_UNCLEAR) return `more than one member of ${tribe.name} could be ${name}; give the name exactly`;
+    let members: TribeMember[];
+    try {
+      members = this.roster(tribe.id);
+    } catch {
+      return TRIBE_UNWRITTEN;
+    }
+    const names = members.map((m) => m.name);
+    const which = meant(names, name);
+    if (which === NAME_UNCLEAR || (which >= 0 && names.lastIndexOf(names[which]!) !== which)) return `more than one member of ${tribe.name} could be ${name}; give the name exactly`;
     const target = members[which];
     if (!target) return `nobody called ${name} is in ${tribe.name}`;
     if (target.pid === by.pid) return "leave the tribe instead";
-    this.remove(tribe, target, "put out");
-    this.onNotice?.(target.pid, `You were put out of ${tribe.name}.`);
+    const rec = this.records.byPid.get(target.pid);
+    if (rec && tribe.members.includes(rec.pid)) {
+      const why = this.remove(tribe, rec, "put out");
+      if (why) return why;
+      this.onNotice?.(rec.pid, `You were put out of ${tribe.name}.`);
+    } else {
+      try {
+        if (!this.book?.kick(target.id, tribe.id, idText(by))) return `nobody called ${name} is in ${tribe.name}`;
+      } catch {
+        return TRIBE_UNWRITTEN;
+      }
+      this.writeLog(tribe.id, `${target.name} was put out.`);
+      this.bus.after(TRIBE_LEAVE, { team: tribe.id, pid: target.pid, why: "put out", heir: 0, disbanded: false });
+    }
     for (const pid of tribe.members) if (pid !== by.pid) this.onNotice?.(pid, `${target.name} was put out of ${tribe.name}.`);
     return "";
   }
@@ -292,6 +360,11 @@ export class Tribes {
     if (tribe.owner !== by.pid) return "only the tribe's owner may rename it";
     const clean = cleanTribeName(name);
     if (clean === "") return `a tribe's name is 1 to ${MAX_TRIBE_NAME} characters`;
+    try {
+      this.book?.rename(tribe.id, clean);
+    } catch {
+      return TRIBE_UNWRITTEN;
+    }
     tribe.name = clean;
     this.version++;
     this.onSave?.();
@@ -300,90 +373,185 @@ export class Tribes {
     return "";
   }
 
-  /**
-   * The survivor left for another server of the cluster, in its tribe still. Its team goes with it and what the tribe owns here
-   * keeps it, so it is the tribe's again when the survivor comes back. A tribe is listed where its members are: this one
-   * passes to its longest-standing member here, if its owner left, and with nobody left here it is forgotten here. Nobody is
-   * told: ARK's tribe log has no line for a survivor's transfer.
-   */
+  /** Travel removes only the local member and invitation. */
   departed(rec: EntityRecord): void {
     this.invites.delete(rec.pid);
     const tribe = this.of(rec);
     if (!tribe) return;
-    const at = tribe.members.indexOf(rec.pid);
-    if (at >= 0) tribe.members.splice(at, 1);
-    if (tribe.members.length === 0) this.forget(tribe.id);
-    else if (tribe.owner === rec.pid) {
-      tribe.owner = tribe.members[0]!;
-      const heir = this.records.byPid.get(tribe.owner);
-      if (heir) {
-        heir.rank = RANK_OWNER;
-        this.records.dirty.add(heir.pid);
-      }
-    }
+    this.unlist(tribe, rec.pid);
     this.version++;
     this.onSave?.();
   }
 
-  /**
-   * The survivor came from another server of the cluster, with the team it had there. A tribe of that team here takes it in,
-   * and where there is none it is made under the name it had there (`name`, "" for a survivor in no tribe). One that `owned` it
-   * there owns it here, and one that finds the tribe's owner away holds it until the owner comes.
-   */
-  arrived(rec: EntityRecord, name: string, owned: boolean): void {
-    if (rec.team === 0) return;
-    let tribe = this.byId.get(rec.team);
-    if (!tribe) {
+  /** Check the store before a world takes a sealed parcel so a failed read leaves the ticket usable. */
+  arrival(rec: EntityRecord, name: string, owned: boolean): ArrivalTribe {
+    const book = this.book;
+    if (!book || !rec.team) return null;
+    const id = idText(rec);
+    if (book.out(id, rec.team)) return "out";
+    let row = book.row(rec.team);
+    if (!row) {
+      if (book.ended(rec.team)) return "out";
       const clean = cleanTribeName(name);
-      if (clean === "") return;
-      tribe = { id: rec.team, name: clean, members: [], owner: rec.pid };
-      this.byId.set(tribe.id, tribe);
-    }
-    if (!tribe.members.includes(rec.pid)) tribe.members.push(rec.pid);
-    if (owned || !tribe.members.includes(tribe.owner)) {
-      const was = tribe.owner !== rec.pid ? this.records.byPid.get(tribe.owner) : undefined;
-      if (was) {
-        was.rank = RANK_MEMBER;
-        this.records.dirty.add(was.pid);
+      if (owned && clean) {
+        book.seed(rec.team, clean, id, rec.pid);
+        row = book.row(rec.team);
       }
-      tribe.owner = rec.pid;
     }
+    return row && !row.owner_pid && row.owner_id === id ? book.resolveOwner(row, rec.pid) : row;
+  }
+
+  /** Old parcels carry a name and owner flag from before the worlds shared a tribe store. */
+  arrived(rec: EntityRecord, name: string, owned: boolean, row = this.arrival(rec, name, owned)): void {
+    if (!rec.team) return;
+    if (row === "out") {
+      this.applyKick(rec);
+      return;
+    }
+    const local = this.of(rec);
+    const clean = row?.name ?? local?.name ?? cleanTribeName(name);
+    if (!clean) return;
+    const tribe: Tribe = local ?? { id: rec.team, name: clean, members: [], owner: row?.owner_pid ?? 0 };
+    if (!row && owned && !tribe.owner) {
+      tribe.owner = rec.pid;
+      tribe.ownerId = idText(rec);
+    }
+    this.byId.set(tribe.id, tribe);
+    if (!tribe.members.includes(rec.pid)) tribe.members.push(rec.pid);
+    if (row) this.applyRow(tribe, row);
     rec.rank = tribe.owner === rec.pid ? RANK_OWNER : RANK_MEMBER;
     this.records.dirty.add(rec.pid);
     this.version++;
     this.onSave?.();
   }
 
-  private remove(tribe: Tribe, rec: EntityRecord, why: string): void {
-    tribe.members.splice(tribe.members.indexOf(rec.pid), 1);
-    rec.team = this.records.newTeam();
-    // The cluster counts it out at once; failing that, the register writes its team at the next tick.
-    const id = idText(rec);
-    if (this.book && id !== "") {
-      try {
-        this.book.setTeam(id, rec.name, rec.team);
-      } catch {}
-    }
-    this.onLeft?.(rec, tribe.id, tribe.members.length === 0);
-    rec.rank = RANK_MEMBER;
-    const wasOwner = tribe.owner === rec.pid;
-    if (tribe.members.length === 0) {
-      // The last member left, so the tribe is gone. What it owned keeps the team id, which no one can act for now.
-      this.forget(tribe.id);
-      this.onGone?.(tribe.id);
-    } else if (tribe.owner === rec.pid) {
-      // Ownership passes to the longest-standing member.
-      tribe.owner = tribe.members[0]!;
-      const heir = this.records.byPid.get(tribe.owner);
-      if (heir) {
-        heir.rank = RANK_OWNER;
-        this.records.dirty.add(heir.pid);
-        this.onNotice?.(heir.pid, `${tribe.name} is yours now.`);
+  /** A world takes the store's name and owner and records changes made elsewhere. */
+  applyRow(tribe: Tribe, row: TribeRow): void {
+    const renamed = tribe.name !== row.name;
+    const inherited = tribe.owner !== row.owner_pid;
+    let changed = renamed || inherited || tribe.ownerId !== row.owner_id;
+    tribe.name = row.name;
+    tribe.owner = row.owner_pid;
+    tribe.ownerId = row.owner_id;
+    for (const pid of tribe.members) {
+      const rec = this.records.byPid.get(pid);
+      const rank = pid === tribe.owner ? RANK_OWNER : RANK_MEMBER;
+      if (rec && rec.rank !== rank) {
+        rec.rank = rank;
+        this.records.dirty.add(pid);
+        changed = true;
       }
     }
+    if (renamed) this.writeLog(tribe.id, `The tribe was named ${row.name}.`);
+    if (inherited) {
+      const heir = this.records.byPid.get(tribe.owner);
+      let name = heir?.name;
+      if (!name && this.book) {
+        try {
+          name = this.book.members(tribe.id).find((m) => m.id === row.owner_id)?.name;
+        } catch {
+          name = row.owner_id;
+        }
+      }
+      this.writeLog(tribe.id, `${name ?? "The longest member"} owns the tribe now.`);
+      if (heir) this.onNotice?.(heir.pid, `${tribe.name} is yours now.`);
+    }
+    if (changed) {
+      this.version++;
+      this.onSave?.();
+    }
+  }
+
+  /** A kick stays in the store in case an old save or parcel is read again. */
+  applyKick(rec: EntityRecord): void {
+    const team = rec.team;
+    const next = this.records.newTeam();
+    const id = idText(rec);
+    if (id && this.book) {
+      try {
+        this.book.setTeam(id, rec.name, next, rec.pid);
+      } catch {
+        // The kick already freed the place. The register retries the new personal team.
+      }
+    }
+    const tribe = this.of(rec);
+    rec.team = next;
+    rec.rank = RANK_MEMBER;
+    this.onLeft?.(rec, team, false);
+    if (tribe) {
+      this.writeLog(team, `${rec.name} was put out.`);
+      this.onNotice?.(rec.pid, `You were put out of ${tribe.name}.`);
+      for (const pid of tribe.members) if (pid !== rec.pid) this.onNotice?.(pid, `${rec.name} was put out of ${tribe.name}.`);
+      this.unlist(tribe, rec.pid);
+    }
     this.changed(rec);
-    this.bus.after(TRIBE_LEAVE, { team: tribe.id, pid: rec.pid, why, heir: wasOwner && tribe.members.length > 0 ? tribe.owner : 0, disbanded: tribe.members.length === 0 });
-    this.writeLog(tribe.id, `${rec.name} ${why === "left" ? "left" : "was put out"}.${wasOwner && tribe.members.length > 0 ? ` ${this.records.byPid.get(tribe.owner)?.name ?? "The longest member"} owns the tribe now.` : ""}`);
+  }
+
+  /** An ended team may still have plans, pins or alliances on a world with no members. */
+  ended(team: number): void {
+    const tribe = this.byId.get(team);
+    for (const pid of [...(tribe?.members ?? [])]) {
+      const rec = this.records.byPid.get(pid);
+      if (rec?.team === team) this.applyKick(rec);
+    }
+    this.onGone?.(team);
+  }
+
+  private unlist(tribe: Tribe, pid: number): void {
+    const at = tribe.members.indexOf(pid);
+    if (at >= 0) tribe.members.splice(at, 1);
+    if (tribe.members.length === 0) this.forget(tribe.id);
+  }
+
+  private remove(tribe: Tribe, rec: EntityRecord, why: string): string {
+    const book = this.book;
+    const next = this.records.newTeam();
+    const id = idText(rec);
+    const decide = () => {
+      const current = book?.row(tribe.id);
+      const wasOwner = current ? current.owner_pid === rec.pid || (!!id && current.owner_id === id) : tribe.owner === rec.pid;
+      if (id) book?.setTeam(id, rec.name, next, rec.pid);
+      let local: EntityRecord | undefined;
+      for (const pid of tribe.members) {
+        const member = this.records.byPid.get(pid);
+        if (member && pid !== rec.pid && !book?.out(idText(member), tribe.id)) {
+          local = member;
+          break;
+        }
+      }
+      const last = !local && (book?.count(tribe.id, 0) ?? 0) === 0;
+      if (last) book?.drop(tribe.id);
+      if (last || !wasOwner) return { last, heir: null };
+      const heir = local ? { pid: local.pid, id: idText(local), name: local.name } : book?.members(tribe.id)[0];
+      if (heir) book?.owner(tribe.id, heir.id, heir.pid);
+      return { last, heir };
+    };
+    let result: ReturnType<typeof decide>;
+    try {
+      result = book ? book.transaction(decide) : decide();
+    } catch {
+      return TRIBE_UNWRITTEN;
+    }
+    const { last, heir } = result;
+    rec.team = next;
+    rec.rank = RANK_MEMBER;
+    this.onLeft?.(rec, tribe.id, last);
+    this.unlist(tribe, rec.pid);
+    if (heir) {
+      tribe.owner = heir.pid;
+      tribe.ownerId = heir.id;
+      const promoted = this.records.byPid.get(heir.pid);
+      if (promoted) {
+        promoted.rank = RANK_OWNER;
+        this.records.dirty.add(promoted.pid);
+        this.onNotice?.(promoted.pid, `${tribe.name} is yours now.`);
+      }
+    }
+    if (last) this.onGone?.(tribe.id);
+    this.changed(rec);
+    this.bus.after(TRIBE_LEAVE, { team: tribe.id, pid: rec.pid, why, heir: heir?.pid ?? 0, disbanded: last });
+    this.writeLog(tribe.id, `${rec.name} ${why === "left" ? "left" : "was put out"}.${heir ? ` ${heir.name} owns the tribe now.` : ""}`);
+    return "";
   }
 
   /** MaxNumberOfPlayersInTribe, 0 for no limit. */
@@ -391,11 +559,24 @@ export class Tribes {
     return this.rules ? this.rules.num("MaxNumberOfPlayersInTribe") : 0;
   }
 
+  /** A member already put out has freed a place even if this world has yet to poll. */
+  private localCount(tribe: Tribe, book: TribeStore): number {
+    const kicks = book.pending([tribe.id]);
+    if (!kicks.length) return tribe.members.length;
+    const out = new Set(kicks.map((k) => k.id));
+    let n = 0;
+    for (const pid of tribe.members) {
+      const rec = this.records.byPid.get(pid);
+      if (rec && !out.has(idText(rec))) n++;
+    }
+    return n;
+  }
+
   /** A tribe's members on every world of the cluster, or this world's where the roster cannot be read. */
   private size(tribe: Tribe): number {
     if (!this.book) return tribe.members.length;
     try {
-      return this.book.count(tribe.id, tribe.members.length);
+      return this.book.count(tribe.id, this.localCount(tribe, this.book));
     } catch {
       return tribe.members.length;
     }
@@ -471,7 +652,7 @@ export class Tribes {
   }
 
   serialize(): string {
-    return JSON.stringify([...this.byId.values()].map((t) => ({ id: t.id, name: t.name, owner: t.owner, members: t.members })));
+    return JSON.stringify([...this.byId.values()].map((t) => ({ id: t.id, name: t.name, owner: t.owner, ownerId: t.ownerId, members: t.members })));
   }
 
   /**
@@ -487,7 +668,7 @@ export class Tribes {
       return;
     }
     if (!Array.isArray(parsed)) return;
-    for (const raw of parsed as { id?: unknown; name?: unknown; owner?: unknown; members?: unknown }[]) {
+    for (const raw of parsed as { id?: unknown; name?: unknown; owner?: unknown; ownerId?: unknown; members?: unknown }[]) {
       if (typeof raw !== "object" || raw === null || typeof raw.id !== "number" || typeof raw.name !== "string" || !Array.isArray(raw.members)) continue;
       const name = cleanTribeName(raw.name);
       if (name === "" || raw.id <= 0 || this.byId.has(raw.id)) continue;
@@ -495,7 +676,7 @@ export class Tribes {
         const rec = typeof pid === "number" ? this.records.byPid.get(pid) : undefined;
         return !!rec && rec.team === raw.id && rec.kind === this.survivor;
       });
-      this.byId.set(raw.id, { id: raw.id, name, members: [...new Set(members)], owner: typeof raw.owner === "number" ? raw.owner : 0 });
+      this.byId.set(raw.id, { id: raw.id, name, members: [...new Set(members)], owner: typeof raw.owner === "number" ? raw.owner : 0, ownerId: typeof raw.ownerId === "string" ? raw.ownerId : "" });
     }
     for (const rec of this.records.byPid.values()) {
       const tribe = this.byId.get(rec.team);
@@ -503,7 +684,7 @@ export class Tribes {
     }
     for (const tribe of [...this.byId.values()]) {
       if (tribe.members.length === 0) this.forget(tribe.id);
-      else if (!tribe.members.includes(tribe.owner)) tribe.owner = tribe.members[0]!;
+      else if (tribe.owner && !tribe.ownerId && !tribe.members.includes(tribe.owner)) tribe.owner = tribe.members[0]!;
     }
   }
 }
