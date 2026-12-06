@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { TRANSFER_CLIP, TRANSFER_FRAGMENT, TRANSFER_HEIGHT, TRANSFER_RIM, TRANSFER_VERTEX } from "../../client/core/render/transfer-cut.ts";
 import { TIERS } from "../../client/core/assets/tiers.ts";
+import { NODE_SWAY } from "../../client/core/render/node-sway.ts";
+import { REGION_BASE } from "../../shared/pack/palette.ts";
 import { FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_TERRAIN_VERTEX } from "../../client/core/render/glsl.ts";
 import { DRAW_BLEND, DRAW_CUTOUT, DRAW_NEAR, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FramePacket } from "../../client/core/render/packet.ts";
 import { PIECE_FIT_GLSL, PIECE_FIT_PLACE, PIECE_FIT_SHADE } from "../../client/core/render/piece-fit.ts";
@@ -165,7 +167,9 @@ test("the flat renderer's shader text is the text low poly was always drawn with
   for (const part of [TRANSFER_VERTEX, TRANSFER_HEIGHT]) expect(FLAT_MESH_VERTEX).toContain(part);
   for (const part of [TRANSFER_VERTEX, TRANSFER_HEIGHT, TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM]) expect(part.startsWith("#ifdef TRANSFER_CUT\n") && part.endsWith("#endif\n")).toBe(true);
   const fragment = FLAT_FRAGMENT.replace(TRANSFER_FRAGMENT, "").replace(TRANSFER_CLIP, "").replace(TRANSFER_RIM, "");
-  const uncut = (vertex: string): string => vertex.replace(TRANSFER_VERTEX, "").replace(TRANSFER_HEIGHT, "");
+  expect(FLAT_MESH_VERTEX).toContain(NODE_SWAY);
+  const uncut = (vertex: string): string => vertex.replace(TRANSFER_VERTEX, "").replace(TRANSFER_HEIGHT, "")
+    .replace(NODE_SWAY, "").replace(`  if (uSkin == -1.0 && aColor == ${REGION_BASE + 4}u) i = 0u;\n`, "");
   expect(hashString(fragment + uncut(unbent).replace(sizing, "") + originalTerrain)).toBe(2880639374);
   expect(hashString(fragment + uncut(unbent) + originalTerrain)).toBe(1010688119);
   expect(hashString(fragment + uncut(unkeyed) + originalTerrain)).toBe(3957629961);

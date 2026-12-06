@@ -10,6 +10,8 @@
 export const CELL = 128;
 /** The largest atlas at full resolution. */
 export const ATLAS_MOST = 512;
+/** A shared cell has two undyed pictures. Their shade and alpha occupy RA and GB. */
+export const CELL_RA = 64, CELL_GB = 128, CELL_INDEX = 63;
 
 /** The shapes low poly draws in place of a picture, and that a picture names as its own. */
 export const FLAT_SHAPES = ["feather", "puff", "drop", "ring", "grain"] as const;
@@ -157,7 +159,7 @@ export function mipOffset(side: number, level: number): number {
 
 /** A sheet as written in an asset's folder. */
 export interface SheetSource {
-  pictures?: Record<string, { file: string; regions?: string; flat: string }>;
+  pictures?: Record<string, { file: string; regions?: string; flat: string; shareCell?: string }>;
   effects?: Record<string, Record<string, unknown>>;
   cues?: Record<string, { sounds?: DetailSound[]; effects?: { effect: string; from?: string; at?: string | number; count?: [number, number]; on?: string[] }[] }>;
 }

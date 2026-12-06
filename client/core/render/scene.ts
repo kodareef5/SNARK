@@ -1,3 +1,4 @@
+import type { NodeShakes } from "../node-shakes-late.ts";
 import type { TideEyeSite } from "../../../shared/world/tide-eye.ts";
 import type { OrbSite } from "../../../shared/world/orb.ts";
 import { writeEyeSky } from "./tide-eye.ts";
@@ -655,6 +656,8 @@ export class Scene {
   set layOutMs(ms: number) { this.nearStore.layOutMs = ms; }
   /** Last frame's first layouts: chunks laid out, chunks left for a later frame, and their ms (near-store.ts). */
   get layStats(): { readonly first: number; readonly left: number; readonly ms: number } { return this.nearStore.layStats; }
+  nodeShakes: NodeShakes | null = null;
+  shakeNode(ref: number, nx: number, nz: number, now: number): void { this.nodeShakes?.add(ref, nx, nz, now); }
   hideNode(ref: number, hide: boolean): void { this.nearStore.hideNode(ref, hide); }
   /** The chunks' batches and the rooms' finder, which the rooms' tests read. */
   get batches(): NearStore["batches"] { return this.nearStore.batches; }
@@ -1007,6 +1010,7 @@ export class Scene {
     this.put.order();
     at = this.lap(3, at);
     const p = this.packet;
+    this.nodeShakes?.write(this.now, p);
     this.streetDraws.write(p);
     markJoins(p);
     // The frame's count, from which the next frame's crowns near take their squeeze.

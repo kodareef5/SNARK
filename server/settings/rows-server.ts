@@ -203,7 +203,9 @@ s.under("Transfers")
   .b("PreventUploadItems", false, "Nothing may leave this server: a survivor carrying anything may not travel.", live({ live: true, note: "Uploading things on their own waits for terminals; what a survivor carries is refused now, as ARK refuses it." }))
   .b("PreventDownloadItems", false, "Nothing may come to this server: a survivor carrying anything may not come.", live({ live: true, note: "Downloading things on their own waits for terminals; a survivor carrying anything is refused now, as ARK refuses it." }))
   .b("noTributeDownloads", false, "Nothing may come to this server from another: no survivor, creature or thing.", live({ live: true }))
-  .offs(["PreventDownloadDinos", "PreventUploadDinos", "CrossARKAllowForeignDinoDownloads"], "What creatures may be carried between servers.", plan("transfers"))
+  .b("PreventUploadDinos", false, "No creature may leave this server: a survivor carrying a full soul ball may not travel.", live({ live: true, note: "Uploading creatures on their own waits for terminals; a full soul ball is refused now, tame or vehicle." }))
+  .b("PreventDownloadDinos", false, "No creature may come to this server: a survivor carrying a full soul ball may not come.", live({ live: true, note: "Downloading creatures on their own waits for terminals; a full soul ball is refused now, tame or vehicle." }))
+  .b("CrossARKAllowForeignDinoDownloads", false, "Creatures native to another of ARK's maps may come.", plan("transfers"))
   .f("MinimumDinoReuploadInterval", 0, "Seconds before a creature may be carried off again.", plan("transfers"))
   .i("TributeCharacterExpirationSeconds", 0, "Seconds an uploaded survivor is kept. 0 is for ever.", plan("transfers"))
   .i("TributeDinoExpirationSeconds", 86400, "Seconds an uploaded creature is kept.", plan("transfers"))
@@ -311,6 +313,11 @@ new Sheet(SERVER_ROWS, "snark", "Admin and session")
   .i("BackupKeepHours", 0, "Keep the newest backup in each of this many hours with backups. 0 turns off hourly retention.", live({ live: true, max: 1000000, note: "Takes effect at the next backup." }))
   .f("BackupMaxGigabytes", 0, "Disk limit for one world's backups in GiB. 0 leaves retention to the copy counts. When backups exceed this limit the oldest hourly copies go first, then daily and recent copies. The newest stays.", live({ live: true, max: 1000000, note: "Each backup removes at most 24 old copies." }))
   .b("CreativeForAll", true, "While bShowCreativeMode is on, every survivor who joins has the admin role without the password, as enablecheats gives it, and so has cheats from the moment it is in the world. A server open to strangers sets this False, or bShowCreativeMode False. Switched on while the server runs, those already in get it too; switched off, those with no other reason for it lose it at once, with whatever a cheat left running.", live({ live: true, note: "Ours. ARK has no key; off is its behaviour, and was ours until D956 made it on unless set. It gives the role in the game only: the admin pages still ask for the password. Each grant is told to modules as session.admin, and who shows it." }));
+
+new Sheet(SERVER_ROWS, "snark", "Transfers")
+  .n("PreventTransferForItemClassNames", "Things that may not leave this server or come to it, besides those that never travel: a survivor carrying one is refused.", live({ live: true, note: "Ours. ARK has no key; its things that never travel are Element, tributes and trophies." }))
+  .n("AllowTransferForItemClassNames", "Things that travel although the game keeps them on their server, such as Element.", live({ live: true, note: "Ours. ARK has no key." }))
+  .i("TravelTicketSeconds", 600, "Seconds a survivor that left has to arrive. Past them it goes back to the server it left.", live({ live: true, min: 10, max: 86400, note: "Ours. ARK has no ticket: an upload waits in the cluster." }));
 
 new Sheet(SERVER_ROWS, "snark", "Structures")
   .i("MaxStructuresPerChunk", 12000, "Up to 12,000 built pieces by default in each 64 m square, across all tribes. 0 turns this limit off. A chunk has 65,535 slots in total, including those kept for the map.", live({ live: true, note: "Ours." }));

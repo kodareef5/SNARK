@@ -70,7 +70,7 @@ import { heatOfShown, LAYER_LEVELS, NEUTRAL, bodyMirror, bounce, bumped, direct,
 import type { AssetUpload } from "../../client/core/assets/residency.ts";
 import type { Manifest } from "../../shared/pack/manifest.ts";
 import { finishTable, type FinishTable } from "../../shared/pack/finish.ts";
-import { CELL, mipOffset } from "../../shared/pack/details.ts";
+import { CELL, CELL_INDEX, CELL_GB, CELL_RA, mipOffset } from "../../shared/pack/details.ts";
 import { INSTANCE_BYTES, VERTEX_BYTES, detailsAtlas, lodSkin, lodSurface, lodVertices, readIndices, type Pack } from "../../shared/pack/pack.ts";
 import { REGION_BASE } from "../../shared/pack/palette.ts";
 import { MAP_ROLES, TEXTURE_ROLES, pictureBytes, type TextureRole } from "../../shared/pack/texture.ts";
@@ -1491,6 +1491,7 @@ export class Rasterizer {
     for (let k = 0; k < p.drawInstances[d]!; k++) {
       const inst = p.drawFirst[d]! + k;
       const at = inst * INSTANCE_BYTES;
+      const sway = sized && !skinned ? data[at + 18]! : 0;
       const marked = piece && (data[at + 17]! & TEK_WALL_INSTANCE) !== 0;
       this.tekMask = marked ? data[at + 15]! : 0;
       this.tekAmount = marked ? data[at + 16]! / 255 : 0;
@@ -1546,6 +1547,7 @@ export class Rasterizer {
           out[v * 3] = c * lx + s * lz + ix;
           out[v * 3 + 1] = ly + iy;
           out[v * 3 + 2] = -s * lx + c * lz + iz;
+          if (sway) swayVertex(out, v, ly, sway);
         }
       }
       const kind = far ? PICK_FAR : transient ? PICK_ENTITY : PICK_STRUCTURE;
@@ -1573,7 +1575,7 @@ export class Rasterizer {
         this.made |= worn;
         this.pieceBits = worn === 0 ? 0 : PIECE_OWN | (plain ? PIECE_PLAIN : 0) | (solid ? PIECE_ALLOY : 0) | (color >= REGION_BASE || inlay ? 0 : PIECE_FIXED) | (pieceSeed(view.getUint32(at, true), view.getUint32(at + 4, true), view.getUint32(at + 8, true)) << PIECE_SEED);
         if (piece && color < REGION_BASE && (lod.bones[last]! & FACE_WEARS) !== 0) this.pieceBits += (data[at + 14]! + 1) * 65536;
-        if (color >= REGION_BASE) color = data[at + 14 + color - REGION_BASE]!;
+        if (color >= REGION_BASE) color = sway && color === REGION_BASE + 4 ? 0 : data[at + 14 + color - REGION_BASE]!;
         // As FLAT_MESH_VERTEX's uOneColor: a piece about to be built is one colour.
         if (tint > 0) color = tint - 1;
         this.bone = skinned ? lod.bones[last]! + 1 : 0;
@@ -1927,6 +1929,8 @@ export class Rasterizer {
 
   /** The atlas at corner (cx, cy) of `cell`, read between texels and between its two levels nearest `level`, as the card reads it. */
   private detailTexel(atlas: Uint8Array, side: number, cells: number, cell: number, cx: number, cy: number, level: number, out: number[]): void {
+    const channels = cell & (CELL_RA | CELL_GB);
+    cell &= CELL_INDEX;
     const u = ((cell % cells) + cx * 0.5 + 0.5) / cells;
     const v = (Math.floor(cell / cells) - cy * 0.5 + 0.5) / cells;
     out.fill(0);
@@ -1943,6 +1947,11 @@ export class Rasterizer {
         for (let c = 0; c < 4; c++) out[c]! += (atlas[at + c]! / 255) * w * weight;
       }
     }
+    if (channels === CELL_GB) {
+      out[0] = out[1]!;
+      out[3] = out[2]!;
+    }
+    if (channels) out[1] = out[2] = 0;
   }
 
   /**
@@ -2101,7 +2110,7 @@ export class Rasterizer {
       s.print = printed ? data[at + 14 + PRINT_REGION]! - 1 : -1;
       if (printed) this.dyes.fill(1, PRINT_REGION * 3, PRINT_REGION * 3 + 3);
       // A sized instance's last region is its size, and dyes nothing.
-      if ((flags & DRAW_SIZED) !== 0) this.dyes.fill(1, SIZE_REGION * 3, SIZE_REGION * 3 + 3);
+      if ((flags & DRAW_SIZED) !== 0) this.dyes.fill(1, (SIZE_REGION - 1) * 3, SIZE_REGION * 3 + 3);
       // A built piece's last three are its material, state and fit, and it is darker by its stage.
       if ((flags & DRAW_PIECE) !== 0) this.dyes.fill(1, 9, 18);
       s.pieceWear = (flags & DRAW_PIECE) !== 0 ? data[at + PIECE_STATE_AT]! & PIECE_STAGE : 0;
@@ -2130,6 +2139,7 @@ export class Rasterizer {
     const first = view.getUint16(at + 12, true);
     let px = view.getFloat32(at, true), py = view.getFloat32(at + 4, true), pz = view.getFloat32(at + 8, true);
     const k = mode === -1 ? view.getUint8(at + 14 + SIZE_REGION) / SIZE_UNITS : 1;
+    const sway = mode === -1 ? view.getUint8(at + 18) : 0;
     const bend = mode === -3 ? s.bend : null;
     if (bend && (!s.bent || s.bent.length < n * 3)) s.bent = new Float32Array(n * 3);
     const fit = mode <= 0 && (p.drawFlags[d]! & DRAW_PIECE) !== 0 ? this.pieceFit : null;
@@ -2175,6 +2185,7 @@ export class Rasterizer {
       out[v * 3] = m[0]! * lx + m[1]! * ly + m[2]! * lz + m[3]!;
       out[v * 3 + 1] = m[4]! * lx + m[5]! * ly + m[6]! * lz + m[7]!;
       out[v * 3 + 2] = m[8]! * lx + m[9]! * ly + m[10]! * lz + m[11]!;
+      if (sway) swayVertex(out, v, ly, sway);
       const bone = lod.bones[v]!;
       if (mode === 1 && s.rest && bone < 32 && (s.wheelBones & (1 << bone))) deflectTire(p.frame,first,bone,s.rest,positions,v,px,py,pz,m,out);
       if (mode === -2) out[v * 3 + 1] = this.onGround(p, out[v * 3]!, out[v * 3 + 1]!, out[v * 3 + 2]!, ly);
@@ -2965,6 +2976,7 @@ export class Rasterizer {
               [lx, ly, lz] = [fit.x, fit.y, fit.z];
             }
             place.set([co * lx + s * lz + ix, ly + iy, -s * lx + co * lz + iz], v * 3);
+            if ((flags & DRAW_SIZED) && data[at + 18]) swayVertex(place, v, ly, data[at + 18]!);
           }
         }
         const rows = (p.pieceRowOf.get(p.casterBuffer[e]!) ?? 0) * 9;
@@ -3002,4 +3014,10 @@ export class Rasterizer {
       }
     }
   }
+}
+
+function swayVertex(out: Float32Array, v: number, y: number, bits: number): void {
+  const height = Math.max(0, Math.min(6, y)) * .01;
+  out[v * 3]! += ((bits >>> 4) - 8) * height;
+  out[v * 3 + 2]! += ((bits & 15) - 8) * height;
 }

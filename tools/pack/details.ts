@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
-import { ATLAS_MOST, CELL, FLAT_SHAPES, GROUNDS, OCCASIONS, atlasBytes, effectOf, knownFrom, type DetailEffect, type DetailEntry, type DetailPicture, type DetailSheet, type Occasion, type PackDetails, type SheetSource } from "../../shared/pack/details.ts";
+import { ATLAS_MOST, CELL, CELL_RA, CELL_GB, mipOffset, FLAT_SHAPES, GROUNDS, OCCASIONS, atlasBytes, effectOf, knownFrom, type DetailEffect, type DetailEntry, type DetailPicture, type DetailSheet, type Occasion, type PackDetails, type SheetSource } from "../../shared/pack/details.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { ART, SOURCE, filesUnder } from "../art/source.ts";
 import { halvings, readPicture, square, unpack, type Picture } from "./image.ts";
@@ -13,7 +13,7 @@ import { readRegions } from "./mask.ts";
 import type { SourceDetails } from "./write.ts";
 
 /** Changes when what the build makes of the same files changes, so the pack is made again. */
-const VERSION = "details-1";
+const VERSION = "details-2";
 /** Where the shared library is, under the source tree. */
 export const LIBRARY = "core/details";
 /** A region with less than this share of a picture's dyed cover is not one of its two. */
@@ -117,6 +117,7 @@ export function buildDetails(source: string = SOURCE, packs: ReadonlyMap<string,
   const sheets = findSheets(source);
   const pictures: DetailPicture[] = [];
   const cells: Float32Array[] = [];
+  const shared = new Map<number, Float32Array>();
   const effects: DetailEffect[] = [];
   const out: DetailSheet[] = [];
   const lines: string[] = [];
@@ -132,9 +133,20 @@ export function buildDetails(source: string = SOURCE, packs: ReadonlyMap<string,
       const base = readPicture(join(s.dir, p.file));
       if (base.width !== base.height) throw new Error(`${where}: picture ${name} is ${base.width} by ${base.height}, and a picture is square`);
       const made = cellOf(base, p.regions ? readPicture(join(s.dir, p.regions)) : null, `${where}: picture ${name}`);
-      cells.push(shrink(made.texels, base.width, `${where}: picture ${name}`));
+      const pixels = shrink(made.texels, base.width, `${where}: picture ${name}`);
+      let cell = cells.length;
+      if (p.shareCell) {
+        const other = pictures[pictureIndex.get(`${s.owner}/${p.shareCell}`) ?? -1];
+        if (!other || other.cell >= CELL_RA || p.regions || s.sheet.pictures![p.shareCell]?.regions) {
+          throw new Error(`${where}: ${name} needs an earlier undyed picture with a free channel pair`);
+        }
+        cell = other.cell;
+        shared.set(cell, pixels);
+        other.cell |= CELL_RA;
+        cell |= CELL_GB;
+      } else cells.push(pixels);
       pictureIndex.set(id, pictures.length);
-      pictures.push({ id, cell: pictures.length, regions: made.regions, grey: made.grey, flat });
+      pictures.push({ id, cell, regions: made.regions, grey: made.grey, flat });
       lines.push(`${id.padEnd(30)} ${base.width} px, regions ${made.regions.filter((r) => r >= 0).join(" and ") || "none"}, grey ${made.grey}`);
     }
     for (const [name, raw] of Object.entries(s.sheet.effects ?? {})) {
@@ -183,6 +195,19 @@ export function buildDetails(source: string = SOURCE, packs: ReadonlyMap<string,
   while ((side / CELL) ** 2 < cells.length) side *= 2;
   if (side > ATLAS_MOST) throw new Error(`the details have ${cells.length} pictures, and the atlas holds ${(ATLAS_MOST / CELL) ** 2}; it is time it moved to the streamed textures`);
   const atlas = atlasOf(cells, side);
+  for (const [cell, pixels] of shared) {
+    const levels = halvings(pixels, CELL, 4).reverse();
+    for (let mip = 0; mip < levels.length; mip++) {
+      const n = CELL >> mip, stride = side >> mip, across = side / CELL;
+      const start = mipOffset(side, mip) + ((cell % across) + Math.floor(cell / across) * stride) * n * 4;
+      const level = levels[mip]!;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const src = (y * n + x) * 4, dst = start + (y * stride + x) * 4, alpha = level[src + 3]!;
+        atlas[dst + 1] = alpha > 0 ? Math.round(toSrgb(Math.min(1, level[src]! / alpha)) * 255) : 0;
+        atlas[dst + 2] = Math.round(alpha * 255);
+      }
+    }
+  }
   const header: PackDetails = { atlas: { offset: 0, side }, pictures, effects, sheets: out, inputs: detailInputs(source) };
   lines.push(`atlas ${side} px, ${cells.length} of ${(side / CELL) ** 2} cells, ${atlas.length} bytes with its mips`);
   return { details: { header, atlas }, lines };

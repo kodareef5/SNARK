@@ -247,7 +247,7 @@ cue("felled", "node", "build", "world", "fire", "a wood node's slot is used up (
 cue("crumble", "node", "build", "world", "fire", "a stone node's slot is used up", { falls: ["{owner}/crumble", "core:node/crumble/stone"] });
 cue("picked", "node", "build", "world", "fire", "a plant node's slot is used up", { falls: ["{owner}/picked", "core:node/picked/foliage"] });
 cue("struck/{material}", "node", "hit", "world", "fire", "the server confirms a harvesting blow at its contact point", { falls: ["{owner}/struck", "core:surface/impact/{material}"] });
-cue("regrow", "node", "build", "world", "waits:polish", "a node's slot is freed");
+cue("regrow", "node", "build", "world", "hook", "a harvested node grows back", { falls: ["core:body/rustle/foliage"] });
 
 // ---- The interface, never placed. Shared family core:ui.
 // The interface fires these (client/core/ui/ui.ts, client/core/sound/actions.ts); the rest have their moment in the

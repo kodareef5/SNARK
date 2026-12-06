@@ -222,7 +222,7 @@ export function hurtStage(health: number, max: number): number {
  * In the word alone: a swing that is a pick's blow, with a tool in hand; with empty hands, a flying punch winding. No body's
  * act is ever this (shared/sim/weapon.ts stops at ACT_COOL).
  */
-const ACT_PICK = 7;
+export const ACT_PICK = 7;
 
 /** Everything a pose depends on besides the tick, as whole numbers. */
 export class AnimState {
@@ -511,7 +511,7 @@ export function bodySeed(id: number): number {
 export const ACT_GROUP = "human/act";
 export const ACT_CLIPS: ReadonlySet<string> = new Set([
   "human/punch", "human/punch_cross", "human/jab", "human/cross", "human/chop_a", "human/chop_b", "human/pick_a", "human/pick_b",
-  "human/tool_carry", "human/tool_swing", "human/spear_thrust", "human/throw", "human/ball_carry", "human/ball_cast",
+  "human/tool_carry", "human/tool_carry_run", "human/tool_swing", "human/spear_thrust", "human/throw", "human/ball_carry", "human/ball_cast",
   "human/glide", "human/glide_dive", "human/glide_flare", "human/glide_folded",
 ]);
 
@@ -538,6 +538,7 @@ export class HumanAnim {
   chopB: Clip | null = null;
   pickA: Clip | null = null;
   pickB: Clip | null = null;
+  toolCarryRun: Clip | null = null;
   toolCarry: Clip | null = null;
   toolSwing: Clip | null = null;
   spearThrust: Clip | null = null;
@@ -649,6 +650,7 @@ export class HumanAnim {
     this.chopB = find("human/chop_b") ?? this.chopB;
     this.pickA = find("human/pick_a") ?? this.pickA;
     this.pickB = find("human/pick_b") ?? this.pickB;
+    this.toolCarryRun = find("human/tool_carry_run") ?? this.toolCarryRun;
     this.toolCarry = find("human/tool_carry") ?? this.toolCarry;
     this.toolSwing = find("human/tool_swing") ?? this.toolSwing;
     this.spearThrust = find("human/spear_thrust") ?? this.spearThrust;
@@ -1170,6 +1172,11 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
   if (carry && st.mode === MODE_WALK && (st.stance !== STANCE_PRONE || !st.grounded)) {
     const up = act === ACT_EQUIP ? smooth(e / EQUIP_TICKS) : 1;
     sampleClip(carry, 0, a);
+    if (hold === HOLD_TOOL && st.grounded && st.stance === STANCE_STAND && speed > 1 && anim.toolCarryRun) {
+      const stride = phase === phase ? phase : tickPhase(t, speed, gaitShares(anim.standing, speed, true, anim.w));
+      sampleClip(anim.toolCarryRun, (reverse ? -stride : stride) * anim.toolCarryRun.frames, b);
+      blendPose(a, a, b, smooth((speed - 1) / 3), CARRY_FROM, CARRY_TO);
+    }
     blendPose(out, out, a, up, CARRY_FROM, CARRY_TO);
     blendPose(out, out, a, up, B_FINGERS_R, B_PROP_L);
     blendPose(out, out, a, up, B_PROP_R, B_FINGERTIPS_L);

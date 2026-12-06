@@ -32,6 +32,7 @@ const K = {
   burn: cueKey("fire/burn"),
   felled: cueKey("felled"),
   crumble: cueKey("crumble"),
+  regrow: cueKey("regrow"),
   picked: cueKey("picked"),
   glass: cueKey("impact/glass"),
   bark: cueKey("struck/wood"),
@@ -148,13 +149,14 @@ export class BuildSounds implements BreakSounds {
   nodeStrike(kind: number, x: number, y: number, z: number): void {
     const node = this.reg.defs[kind];
     if (node?.type !== "node" || !node.material) return;
-    const key = node.material === "wood" ? K.bark : K.stone;
+    const key = node.material === "wood" ? K.bark : node.material === "stone" ? K.stone : K.picked;
     this.queue.push(() => this.hear!(this.nodeOwner[kind]!, key, -1, x, y, z, 0.15, 0.85, false));
   }
 
   /** A node used up (ClientSession.onNode), of `kind` at (x, y, z). */
-  node(kind: number, x: number, y: number, z: number): void {
-    this.queue.push(() => this.heardNode(kind, x, y, z));
+  node(kind: number, x: number, y: number, z: number, regrew = false): void {
+    if (regrew) this.queue.push(() => this.hear!(this.nodeOwner[kind]!, K.regrow, -1, x, y, z, .15, .4, false));
+    else this.queue.push(() => this.heardNode(kind, x, y, z));
   }
 
   /** A nearby physical tree break layers a short hull thud under its existing wood crack. */

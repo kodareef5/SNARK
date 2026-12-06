@@ -3,6 +3,7 @@
 // the look, the world first (pieces, nodes, the ground), then any body nearer on the ray. The target is named in the
 // gateway's ids (s… a piece, n…… a node, e… a body), with how far it is and what the use key would do to it.
 
+import { handPickable } from "../shared/world/nodes.ts";
 import { ownIndex, type ClientSession, type RemoteSample } from "../client/core/session.ts";
 import type { FocusChannel } from "../grunt/protocol.ts";
 import { stanceEye } from "../shared/sim/character.ts";
@@ -67,7 +68,7 @@ export function focusOf(s: ClientSession, remote: RemoteSample, yaw: number, pit
   if (struck === HIT_NODE && s.nodeField) {
     const def = reg.defs[s.nodeField.standing(Math.floor(ref / 65536), ref & 0xffff)];
     if (def?.type !== "node") return { target: null, distance: at };
-    return { target: `n${Math.floor(ref / 65536)}.${ref & 0xffff}`, distance: at, verbs: best <= USE || (def as { material?: string }).material !== undefined ? ["harvest"] : [] };
+    return { target: `n${Math.floor(ref / 65536)}.${ref & 0xffff}`, distance: at, verbs: best <= USE || !handPickable(def.material) ? ["harvest"] : [] };
   }
   return { target: null, ...(struck !== HIT_NONE ? { distance: at } : {}) };
 }

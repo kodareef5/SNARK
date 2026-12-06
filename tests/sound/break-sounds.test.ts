@@ -82,10 +82,12 @@ test("a city piece's rows are left to its cell, and other rows are heard as befo
   expect(run().map(([key]) => key)).toEqual(["place/stone", "hit/stone", "door/open/wood", "demolish"]);
 });
 
-test("tree and rock contacts play their own surface sounds once", () => {
+test("resource contacts and regrowth play their surface sounds once", () => {
   const { build, run } = sounds();
   build.nodeStrike(k("core:tree"), 1, 2, 3);
   build.nodeStrike(k("core:rock"), 4, 5, 6);
-  expect(run().map(([key]) => key)).toEqual(["struck/wood", "struck/stone"]);
+  build.nodeStrike(k("core:bush"), 7, 8, 9);
+  build.node(k("core:bush"), 7, 8, 9, true);
+  expect(run().map(([key]) => key)).toEqual(["struck/wood", "struck/stone", "picked", "regrow"]);
   expect(run()).toEqual([]);
 });

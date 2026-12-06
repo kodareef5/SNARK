@@ -94,6 +94,7 @@ export function ownBody(d: Director, f: AppFrame): void {
   }
   body.state.mode = session.own.mode;
   body.state.grounded = session.own.grounded;
+  f.scene.characters.eye.verticalSpeed = session.own.vy;
   body.state.stance = session.own.stance;
   body.state.setMotion(session.own.vx, session.own.vz, body.yaw, c.pitch);
   body.state.setJet(session.own.jetThrust, session.own.jetGear);

@@ -1,8 +1,9 @@
 import { makeHandle } from "../../../shared/ids.ts";
 import { copySkateMotion, type SkateMotionState } from "../../../shared/sim/skate-state.ts";
 import type { SkateBlend } from "../../../shared/anim/skate-rig.ts";
-import { caughtStrikeTick } from "./strike-contact.ts";
-import { ownArms, ownSeatArms, PunchGuard } from "./own-arms.ts";
+import type { StrikeMaterial } from "./strike-contact.ts";
+import type { PunchGuard, ToolCarry } from "./own-arms.ts";
+import { ARM_POSES } from "./arm-poses.ts";
 import { ImpactSprings } from "./impact-springs.ts";
 import { jetPoseOf, jetRig, type JetPose, type JetRig } from "./jet-bones.ts";
 import { askJet, JET_CODE, type JetPartsCode } from "../jet-load.ts";
@@ -43,7 +44,7 @@ import { ROUND_HELD, ROUND_SLIDE } from "../../../shared/anim/launcher-pose.ts";
 import { wield } from "../../../shared/anim/wield.ts";
 import { HELD_MUZZLE, HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
 import { handsAt } from "../../../shared/anim/hold.ts";
-import { ACT_COOL, ACT_NONE, ACT_RELOAD, HOLD_CARRY, POSE_BALL } from "../../../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_NONE, ACT_RELOAD, HOLD_CARRY, HOLD_TOOL, POSE_BALL } from "../../../shared/sim/weapon.ts";
 import { sportCenter } from "../../../shared/anim/sport-throw.ts";
 import { castAt, castAway } from "../../../shared/anim/ball-cast.ts";
 import { JET_BOOST, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
@@ -452,6 +453,7 @@ class Stride extends Gait {
   readonly shownColors = new Uint8Array(6);
   grips: RiderGrips | null = null;
   punchGuard?: PunchGuard;
+  toolCarry?: ToolCarry;
   armRest?: Solved;
   /** Its feet planted as it turns where it stands (planted.ts), once it first has. */
   planted: Planted | null = null;
@@ -552,7 +554,7 @@ export class Characters {
   override: { id: number; clip: Clip; frame: number } | null = null;
   fresh = 0;
   /** The camera's pitch and half the height of its view, in radians, which the scene sets for the viewer's body (eyeRoom). */
-  readonly eye = { pitch: 0, half: 35 * Math.PI / 180, aspect: 16 / 9, strikeAt: -Infinity };
+  readonly eye = { pitch: 0, half: 35 * Math.PI / 180, aspect: 16 / 9, verticalSpeed: 0, strikeAt: -Infinity, strikeDistance: 0, strikeMaterial: null as StrikeMaterial | null };
   ownCamera?: Camera;
   doorFallActor = -1;
   private readonly seatArmRest = new Solved(HUMAN_BONES);
@@ -2691,7 +2693,7 @@ export class Characters {
           if (scales) solve(HUMAN, REST_POSE, this.seatArmRest, set.rest, scales);
           const side = vehicleSeat.definition.entry[0] >= 0 ? 1 : -1;
           const door = vehicleSeat.vehicle?.doors[vehicleSeat.definition.door ?? -1];
-          if (door && ownSeatArms(this.pose, st.react, tick, side, door.openTicks, this.ownCamera, this.rotation, this.origin, scales ? this.seatArmRest.pos : set.rest, door.open))
+          if (door && ARM_POSES.code?.ownSeatArms(this.pose, st.react, tick, side, door.openTicks, this.ownCamera, this.rotation, this.origin, scales ? this.seatArmRest.pos : set.rest, door.open))
             solve(HUMAN, this.pose, solved, set.rest, scales);
         }
         orientSolved(solved, this.rotation, this.mounted);
@@ -3077,15 +3079,17 @@ export class Characters {
     solve(HUMAN, this.pose, solved, set.rest, scales, onFoot ? this.joints : undefined);
     if (onFoot && scales) plantLookFeet(this.pose, solved, scales, set.rest);
     if (onFoot && g.planted) this.plantFeet(g.planted, g.trail, set.rest, scales, solved, upright);
-    if (upright) {
+    const arms = ARM_POSES.code;
+    if (upright && arms) {
       if (!g.armRest) {
         g.armRest = new Solved(HUMAN_BONES);
         solve(HUMAN, REST_POSE, g.armRest, set.rest, scales, this.joints);
       }
       const ahead = this.eyeRoom(solved, set.rest, this.eyeDrop);
-      const guard = g.punchGuard ??= new PunchGuard();
-      const armTick = caughtStrikeTick(st, tick, this.eye.strikeAt);
-      if (ownArms(this.pose, st, armTick, -this.eyeDrop, ahead, this.eye.pitch, g.phase, g.speed, guard, g.armRest.pos, this.eye.half, this.eye.aspect)) solve(HUMAN, this.pose, solved, set.rest, scales, this.joints);
+      const guard = g.punchGuard ??= new arms.PunchGuard();
+      const tool = st.action >>> 3 === HOLD_TOOL ? g.toolCarry ??= new arms.ToolCarry() : undefined;
+      tool?.step(st, tick, g.speed, yaw, this.eye.pitch, this.eye.verticalSpeed);
+      if (arms.ownArms(this.pose, st, tick, -this.eyeDrop, ahead, this.eye.pitch, g.phase, g.speed, guard, g.armRest.pos, this.eye.half, this.eye.aspect, tool, this.eye)) solve(HUMAN, this.pose, solved, set.rest, scales, this.joints);
     } else g.punchGuard?.lower();
     if (st.sportGrip && onFoot && st.stance !== STANCE_PRONE && !st.dead && !st.out && !st.emote) {
       const eye = upright ? { y: -this.eyeDrop, ahead: this.eyeRoom(solved, set.rest, this.eyeDrop), pitch: this.eye.pitch } : undefined;

@@ -1,0 +1,6 @@
+{
+  "cues": {
+    "step": { "effects": [{ "effect": "sand_kick", "from": "foot", "on": ["sand", "grass"], "count": [1, 2] }] },
+    "land": { "effects": [{ "effect": "scuff", "from": "ground", "on": ["sand", "grass"], "count": [3, 4] }] }
+  }
+}

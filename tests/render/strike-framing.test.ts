@@ -1,4 +1,5 @@
 import { expect } from "bun:test";
+import { NEAR_BODY } from "../../client/core/render/camera.ts";
 import { BONE_FLOATS, DRAW_NEAR, type FramePacket } from "../../client/core/render/packet.ts";
 import type { OwnBody } from "../../client/core/render/scene.ts";
 import { B_FINGERTIPS_L, B_FINGERTIPS_R, B_HAND_L, B_HAND_R, B_PROP_L, B_PROP_R, B_THUMB_L, B_THUMB_R } from "../../shared/anim/human.ts";
@@ -38,10 +39,11 @@ function scene() {
   cam.x = own.x;
   cam.z = own.z;
   cam.yaw = 0;
+  cam.near = NEAR_BODY;
   return { view, own };
 }
 
-test("the tool head stays in view through the lift on wide and narrow screens", () => {
+test("the tool head stays in view through contact on wide and narrow screens", () => {
   const { view, own } = scene();
   const { cam } = view;
   for (const [fov, aspect, pitch, stance] of [[70, 16 / 9, 0, STANCE_STAND], [55, 4 / 3, -0.7, STANCE_CROUCH], [70, 0.6, -0.35, STANCE_STAND]] as const) {
@@ -58,7 +60,7 @@ test("the tool head stays in view through the lift on wide and narrow screens", 
       for (const item of ["pick", "hatchet"]) for (const start of [1000, 1015]) {
         own.gear[GEAR_HELD] = view.reg.index.get(`core:${item}`)!;
         own.state.setAction(ACT_SWING, item === "pick" ? HOLD_TOOL | HOLD_PICK : HOLD_TOOL, start);
-        for (let t = 1.5; t <= 5; t += 0.5) {
+        for (const t of [3.9, 4.5, 5, 5.5, 6]) {
           own.tick = start + t;
           const bones = ownBones(view.scene.build(cam, view.remote));
           const [x, y, z] = point(bones, rig, B_PROP_R, 0, 0.31);

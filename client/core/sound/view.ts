@@ -80,11 +80,11 @@ export function hearSession(session: ClientSession, sounds: Sounds): void {
   session.onNode = (chunk, index, used, crushed, form) => {
     beforeNode?.(chunk, index, used, crushed, form);
     const field = session.nodeField;
-    if (!used || !field || crushed && session.predictedTrees?.hidden(chunk * 65536 + index)) return;
+    if (!field || crushed && session.predictedTrees?.hidden(chunk * 65536 + index)) return;
     field.source.at(chunk, index, spot);
     if (spot.kind !== 0) {
       if (crushed) sounds.build.treeImpact(spot.kind, spot.x, spot.y, spot.z);
-      else sounds.build.node(spot.kind, spot.x, spot.y, spot.z);
+      else sounds.build.node(spot.kind, spot.x, spot.y, spot.z, !used);
     }
   };
 }

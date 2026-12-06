@@ -6,9 +6,34 @@
     "dust_4": { "file": "pictures/dust_4.png", "flat": "puff" },
     "grit": { "file": "pictures/grit.png", "flat": "grain" },
     "drop": { "file": "pictures/drop.png", "flat": "drop" },
-    "ripple": { "file": "pictures/ripple.png", "flat": "ring" }
+    "ripple": { "file": "pictures/ripple.png", "flat": "ring" },
+    "splinter": { "file": "pictures/splinter.png", "flat": "grain", "shareCell": "dust_1" },
+    "leaf": { "file": "pictures/leaf.png", "flat": "feather", "shareCell": "dust_2" }
   },
   "effects": {
+    "splinters": {
+      "pictures": ["splinter"], "shape": { "sphere": 0.055 }, "speed": [1.4, 2.8], "up": 0.55,
+      "size": [0.11, 0.19], "life": [0.32, 0.55], "gravity": 0.95, "fade": 0.12, "drag": 0.55,
+      "flutter": { "hz": 3, "rock": 1.1, "turn": 7 }, "colour": [183, 145, 96], "vary": 0.18,
+      "pass": "cutout", "face": "free", "reach": 48
+    },
+    "leaves": {
+      "pictures": ["leaf"], "shape": { "sphere": 0.12 }, "speed": [0.85, 1.8], "up": 0.48,
+      "size": [0.09, 0.16], "life": [0.45, 0.78], "gravity": 0.52, "fade": 0.2, "drag": 1.6,
+      "flutter": { "sway": 0.07, "hz": 3.2, "rock": 0.9, "turn": 5 }, "colour": [118, 151, 68],
+      "vary": 0.18, "pass": "cutout", "face": "free", "reach": 45
+    },
+    "stone_chips": {
+      "pictures": ["grit"], "shape": { "sphere": 0.055 }, "speed": [1.4, 2.5], "up": 0.62,
+      "size": [0.08, 0.15], "life": [0.27, 0.48], "fade": 0.1, "gravity": 1, "drag": 0.4,
+      "colour": [177, 171, 156], "vary": 0.14, "face": "free", "pass": "cutout", "reach": 48
+    },
+    "hit_dust": {
+      "pictures": ["dust_1", "dust_2", "dust_3"], "shape": { "sphere": 0.09 }, "speed": [0.3, 0.75],
+      "up": 0.6, "size": [0.17, 0.32], "grow": 1.7, "life": [0.24, 0.42], "fade": 0.2,
+      "drag": 2.3, "gravity": -0.04, "opacity": 0.52, "colour": [197, 191, 171],
+      "vary": 0.08, "face": "camera", "pass": "blend", "reach": 45
+    },
     "dust_ring": {
       "pictures": ["dust_1", "dust_2", "dust_3", "dust_4"],
       "count": [10, 13], "shape": { "ring": 0.32 }, "speed": [0.6, 1.2], "up": 0.12,

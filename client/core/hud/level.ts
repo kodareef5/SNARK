@@ -5,7 +5,7 @@ import type { Registry } from "../../../shared/content/registry.ts";
 import { SESSION_ALIVE } from "../../../shared/net/protocol.ts";
 import { HOTBAR_SLOTS } from "../../../shared/sim/items.ts";
 import { K_BAR, textWidth } from "../ui/nodes.ts";
-import { S_HUD_KEY, S_OXYGEN, S_SLOT_TEXT, S_STAMINA } from "../ui/style.ts";
+import { S_NOTICE, S_HUD_KEY, S_OXYGEN, S_SLOT_TEXT, S_STAMINA } from "../ui/style.ts";
 import { hotbarBottom, hotbarCell, hotbarLeft } from "./layout.ts";
 import { band, type HudWidget } from "./widget.ts";
 
@@ -68,6 +68,7 @@ export class LevelBar {
   /** 0 to 1, from this level's threshold to the next. */
   fraction = 0;
   label = "";
+  banner = "";
   /** The keyboard hint for unspent points. */
   spend = "";
   /** What the gain line adds up to, its words, and how strongly they show. */
@@ -101,7 +102,7 @@ export interface LevelModel {
 
 export const LEVEL: HudWidget<LevelModel> = {
   name: "level",
-  bands: [band(KEY_LEVEL, 4)],
+  bands: [band(KEY_LEVEL, 5)],
   make: () => ({ levelBar: new LevelBar() }),
   fill(m, c) {
     const s = c.session, p = s.progress, v = m.levelBar, now = c.nowMs;
@@ -124,7 +125,7 @@ export const LEVEL: HudWidget<LevelModel> = {
       v.fraction = levelFraction(v.table, p.level, p.xp);
       // A model updated outside time shows no gain: there is no clock to end it by.
       if (now !== undefined && earned >= GAIN_LEAST) { v.gain += earned; v.gainAt = now; v.gainText = gainText(v.gain); }
-      if (now !== undefined && risen) v.flashAt = now;
+      if (now !== undefined && risen) { v.flashAt = now; v.banner = `Level ${p.level} reached`; }
     }
     v.gainAlpha = now === undefined || v.gain === 0 ? 0 : Math.min(1, (GAIN_MS - (now - v.gainAt)) / FADE_MS);
     v.flash = now === undefined ? 0 : Math.max(0, 1 - (now - v.flashAt) / FLASH_MS);
@@ -132,6 +133,7 @@ export const LEVEL: HudWidget<LevelModel> = {
   build(f, m, at) {
     const v = m.levelBar;
     if (!v.shown) return;
+    if (v.flash > 0) f.text(KEY_LEVEL + 4, f.width / 2 - 120, f.height * .32, 240, S_NOTICE, v.banner).alpha = Math.min(1, 2 * v.flash);
     if (at.touch) {
       if (m.dockPreview >= 0 || (v.gainAlpha <= 0 && v.flash <= 0)) return;
       const text = [v.flash > 0 ? v.label : "", v.gainText].filter(Boolean).join(" · ");

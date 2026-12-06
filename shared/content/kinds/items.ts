@@ -68,7 +68,7 @@ export interface ItemDef extends Named, WeaponFields {
   readonly label?: string;
   /** Palette index of its swatch in the interface. */
   readonly color?: number;
-  /** What it works on ("wood", "stone"), how many times stronger than bare hands it is, and how many uses it lasts. */
+  /** What it works on ("wood", "stone", "plant"), how many times stronger than bare hands it is, and how many uses it lasts. */
   readonly tool?: { readonly on: string; readonly power: number; readonly uses: number };
   readonly wear?: WearFacet;
   /** Clothing worn in a wardrobe slot, over the body and under any armor. It gives no armor. */

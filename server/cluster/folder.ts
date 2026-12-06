@@ -38,6 +38,8 @@ export interface Announcement {
   survivors: boolean;
   /** It takes things a survivor carries from another server: neither PreventDownloadItems nor noTributeDownloads is set. */
   items: boolean;
+  /** It takes full soul balls from another server: neither PreventDownloadDinos nor noTributeDownloads is set. */
+  creatures: boolean;
   /** Wall clock, milliseconds, of the last time it said so. */
   at: number;
   /**
